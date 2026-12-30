@@ -7,11 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Converse
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Converse
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -23,7 +24,7 @@ import CslibFrontier.Tactic.RealizePPT
 Original library infrastructure (no cited theorem) lifting the two-party, single-session,
 static-corruption UC signature construction (`UCSignature.{Realize,Concrete,ExecCut,Converse}`) onto
 the statically typed single-token push runtime (`UC.TypedPush.{PullBridge,PullBridgeConcrete,
-Concrete}`; advancing `#8377`, `#10521`, `#11047`).
+Concrete}`; advancing `#11047`).
 
 ## Scope and model boundary
 
@@ -33,9 +34,9 @@ external-query bounds on `Z` and `A` and sufficient fuel `ucPullBridgeFuel`. No 
 interactive Turing machine UC security ([Canetti2004], [Canetti2020]) or arbitrary native
 `PushComponent` adversaries/environments is claimed. `UCSignature` boundaries remain in force:
 three-step pull exchanges (`tickKeyGen`, `tickSign`, `tickVerify`); sealed `(pk, sk)` in
-`sigResource S` for corrupt signer `0 ∈ C` (`#8377`); and `sigSource` / `sigExecCutSource`
-(`AdversaryRequestCostBounded` and poly-time `WordInterface.requestCost` bounds on `Z`, `#5293`,
-`#10521`) plus explicit external-query and fuel hypotheses.
+`sigResource S` for corrupt signer `0 ∈ C`; and `sigSource` / `sigExecCutSource`
+(`AdversaryRequestCostBounded` and poly-time `WordInterface.requestCost` bounds on `Z`, `#5293`)
+plus explicit external-query and fuel hypotheses.
 
 ## References
 
@@ -100,14 +101,6 @@ theorem isExtQueryBounded_compSim_sigSim (S : WordSignatureScheme) {Q R : Type}
     ((compSim (sigSim S) A) κ C).IsExtQueryBounded (2 * qA) := by
   simpa only [compSim, Nat.mul_comm] using hA.comp (sigSim_isExtQueryBounded_two S κ C)
 
-private theorem isQueryBounded_probSample {ι α : Type} {spec : ι → Type}
-    {p : ProbComp α} {n : ℕ} (hp : OracleComp.IsQueryBounded p n) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) p) n := by
-  induction hp with
-  | pure _ _ => exact OracleComp.IsCostBounded.pure _ _
-  | liftBind _ _ _ _ ih =>
-    exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by omega, fun a => (ih a).mono (by omega)⟩
-
 private theorem sigProtocol_isBounded (S : WordSignatureScheme) (κ qK qS : ℕ) (C : Finset (Fin 2))
     (hK : (S.keyGen κ).IsQueryBounded qK) (hS : ∀ sk msg, (S.sign sk msg).IsQueryBounded qS) :
     (sigProtocol S κ C).IsBounded (max qK qS) := by
@@ -133,7 +126,7 @@ private theorem sigProtocol_isBounded (S : WordSignatureScheme) (κ qK qS : ℕ)
       · exact OracleComp.IsCostBounded.pure _ _
       · exact OracleComp.IsCostBounded.pure _ _
       · exact OracleComp.IsCostBounded.pure _ _
-      · exact ((isQueryBounded_probSample (hS sk _)).bind
+      · exact ((Machine.isQueryBounded_sample (hS sk _)).bind
           fun _ => OracleComp.IsCostBounded.pure _ 0).mono (le_max_right qK qS)
     · dsimp only [sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine,
         sigHybrid, sigResource, Machine.comp, StateT.run]
@@ -164,7 +157,8 @@ private theorem sigSim_isBounded (S : WordSignatureScheme) (κ qK qS : ℕ) (C :
   · exact h1 _ _ _ (by omega)
   · refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by omega, fun r => ?_⟩
     rcases r with _ | (_ | (_ | msg) | _ | _) <;> try exact OracleComp.IsCostBounded.pure _ _
-    exact ((isQueryBounded_probSample (hS sk msg)).bind fun _ => h1 _ _ 1 le_rfl).mono (by omega)
+    exact ((Machine.isQueryBounded_sample (hS sk msg)).bind
+      fun _ => h1 _ _ 1 le_rfl).mono (by omega)
   · refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by omega, fun r => ?_⟩
     rcases r with _ | (_ | _ | (_ | ⟨_, _, _⟩) | _) <;> try exact OracleComp.IsCostBounded.pure _ _
     exact h1 _ _ _ (by omega)
@@ -178,9 +172,10 @@ theorem isQueryBounded_run_fsig_typedPush (S : WordSignatureScheme) {Q R : Type}
     (hA : (A κ C).IsBounded tA) (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) :
     let tS := ucCompSimBound (max qK (qS + 2)) tA
     (run (ucTypedPushSystem fsig.toProtocol (compSim (sigSim S) A) C Z κ) z fuel).IsQueryBounded
-      (tS + 0 + fuel * max tZ (max tS 0)) :=
-  isQueryBounded_run_ucTypedPushSystem (fsig_isBounded κ C)
-    (hA.comp (sigSim_isBounded S κ qK qS C hK hS)) hZ fuel
+      (tS + fuel * max tZ tS) := by
+  simpa only [Nat.add_zero, Nat.max_zero] using
+    isQueryBounded_run_ucTypedPushSystem (fsig_isBounded κ C)
+      (hA.comp (sigSim_isBounded S κ qK qS C hK hS)) hZ fuel
 
 /-! ### 2. Concrete typed-push security (corrupt signer and EUF-CMA reduction) -/
 
@@ -208,23 +203,11 @@ theorem sig_typedPush_corrupt_indistinguishableWithin (S : WordSignatureScheme) 
     eval_exec_sigProtocol_of_mem S A (hcor κ r test hw) test.env κ test.aux
   rw [heq, Game.advantage_self]
 
-/-- Absorbed signing-query upper bound `max tA 1 * bZ` for `ucForger`. -/
-theorem sig_typedPush_ucForger_isQueryBounded (S : WordSignatureScheme) {Q R : Type}
-    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) (C : Finset (Fin 2))
-    (Z : Environment 2 SigInput SigOutput Q R) (κ bZ tA : ℕ) (z pk : List Bool)
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A κ C).IsExtQueryBounded tA) :
-    (ucForger S C (absorbAdversary C A Z) (fun _ => pure z) κ pk).IsQueryBounded
-      (max tA 1 * bZ) := by
-  refine isQueryBounded_ucForger S C (absorbAdversary C A Z) (fun _ => pure z) κ _ pk fun _ hz => ?_
-  rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hz
-  subst hz
-  exact Machine.isExtQueryBounded_link
-    (Machine.isExtQueryBounded_liftRight (partySpec 2 SigInput SigOutput) hA) hZ
-
-/-- Concrete honest-signer (`0 ∉ C`) EUF-CMA upper bound for `ucTypedPushSystem`. -/
+/-- Concrete EUF-CMA upper bound for `ucTypedPushSystem` at every static corruption set `C` (the
+advantage is `0` when the signer `0 ∈ C`). -/
 theorem sig_typedPush_advantage_le_eufCma (S : WordSignatureScheme) {Q R : Type}
-    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) {C : Finset (Fin 2)}
-    (h0 : (0 : Fin 2) ∉ C) (Z : Environment 2 SigInput SigOutput Q R) (κ : ℕ) (z : List Bool)
+    (A : ExecAdversary 2 SigInput SigOutput SigNetQ Unit Q R) (C : Finset (Fin 2))
+    (Z : Environment 2 SigInput SigOutput Q R) (κ : ℕ) (z : List Bool)
     {bZ tA fuel₁ fuel₂ : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
     (hA : (A κ C).IsExtQueryBounded tA) (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁)
     (hfuel₂ : ucPullBridgeFuel bZ (2 * tA) ≤ fuel₂) :
@@ -235,8 +218,11 @@ theorem sig_typedPush_advantage_le_eufCma (S : WordSignatureScheme) {Q R : Type}
   rw [eval_exec_ucTypedPushSystem (sigProtocol S) A C Z κ z hZ hA hfuel₁,
     eval_exec_ucTypedPushSystem fsig.toProtocol (compSim (sigSim S) A) C Z κ z hZ
       (isExtQueryBounded_compSim_sigSim S A κ tA C hA) hfuel₂]
-  simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] using
-    advantage_sigProtocol_le_eufCma S A h0 Z (fun _ => pure z) κ
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · rw [eval_exec_sigProtocol_of_mem S A h0 Z κ z, Game.advantage_self]
+    exact zero_le
+  · simpa only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] using
+      advantage_sigProtocol_le_eufCma S A h0 Z (fun _ => pure z) κ
 
 /-! ### 3. Asymptotic `Computational.Close` and `Profile.execCut` lifts -/
 
@@ -438,123 +424,17 @@ theorem eufCma_of_typedPush_dummy (S : WordSignatureScheme)
   fun _ _ => queryParty 0 .keyGen >>= fun _ => queryAdv (.inr .tickKeyGen) >>= fun _ =>
     queryParty 0 (.sign []) >>= fun _ => queryAdv (.inr .tickSign) >>= fun _ => pure true
 
-section UCSt
-
-variable {In Out NetQ NetR AdvQ AdvR : Type}
-  {π : UC.Protocol 2 In Out NetQ NetR} {A : UC.ExecAdversary 2 In Out NetQ NetR AdvQ AdvR}
-  {C : Finset (Fin 2)} {Z : UC.Environment 2 In Out AdvQ AdvR} {κ : ℕ}
-
-private abbrev ucSt (sE : Option (UCEnvCont 2 In Out AdvQ AdvR))
-    (sA : UCAdvState 2 In Out NetQ NetR AdvR (A κ C).State) (sP : (π κ C).State) :
-    SystemState (ucTypedPushSystem π A C Z κ) :=
-  ⟨sE, fun | .adv => sA | .proto => sP⟩
-
-private theorem ucSt_updateAdv (sE : Option (UCEnvCont 2 In Out AdvQ AdvR))
-    (sA sA' : UCAdvState 2 In Out NetQ NetR AdvR (A κ C).State) (sP : (π κ C).State) :
-    (ucSt (π := π) (A := A) (C := C) (Z := Z) (κ := κ) sE sA sP).updateNode .adv sA' =
-      ucSt sE sA' sP :=
-  congrArg (SystemState.mk (S := ucTypedPushSystem π A C Z κ) sE)
-    (funext fun | .adv => rfl | .proto => rfl)
-
-private theorem ucSt_updateProto (sE : Option (UCEnvCont 2 In Out AdvQ AdvR))
-    (sA : UCAdvState 2 In Out NetQ NetR AdvR (A κ C).State) (sP sP' : (π κ C).State) :
-    (ucSt (π := π) (A := A) (C := C) (Z := Z) (κ := κ) sE sA sP).updateNode .proto sP' =
-      ucSt sE sA sP' :=
-  congrArg (SystemState.mk (S := ucTypedPushSystem π A C Z κ) sE)
-    (funext fun | .adv => rfl | .proto => rfl)
-
-private abbrev UCSched :=
-  SchedulerState (ucEnvSig 2 In Out AdvQ AdvR) (ucNodeSig 2 In Out NetQ NetR AdvQ AdvR)
-
-private theorem runFrom_env_ucSt {f : ℕ} {ts : UCSched (In := In) (Out := Out)
-      (NetQ := NetQ) (NetR := NetR) (AdvQ := AdvQ) (AdvR := AdvR)}
-    {d : EnvDelivery (ucEnvSig 2 In Out AdvQ AdvR)} {sE sE' : Option (UCEnvCont 2 In Out AdvQ AdvR)}
-    {sA : UCAdvState 2 In Out NetQ NetR AdvR (A κ C).State} {sP : (π κ C).State}
-    {out : EnvOutcome (ucEnvSig 2 In Out AdvQ AdvR)} (ho : ts.output = none)
-    (ht : ts.token = .env d) (hh : (ucEnvComp Z κ).handle d sE = pure (out, sE')) :
-    runFrom (ucTypedPushSystem π A C Z κ) (f + 1) ts (ucSt sE sA sP) =
-      runFrom (ucTypedPushSystem π A C Z κ) f
-        (ts.stepEnv (ucWiring 2 In Out NetQ NetR AdvQ AdvR) out) (ucSt sE' sA sP) :=
-  runFrom_succ_env_of_pure (ucTypedPushSystem π A C Z κ) f ho ht hh
-
-private theorem runFrom_adv_ucSt {f : ℕ} {ts : UCSched (In := In) (Out := Out)
-      (NetQ := NetQ) (NetR := NetR) (AdvQ := AdvQ) (AdvR := AdvR)}
-    {input : PortInput (ucAdvSig 2 In Out NetQ NetR AdvQ AdvR)}
-    {sE : Option (UCEnvCont 2 In Out AdvQ AdvR)}
-    {sA sA' : UCAdvState 2 In Out NetQ NetR AdvR (A κ C).State} {sP : (π κ C).State}
-    {out : PushOutcome (ucAdvSig 2 In Out NetQ NetR AdvQ AdvR)} (ho : ts.output = none)
-    (ht : ts.token = .node .adv input) (hn : PushRole.adv ∉ ts.halted)
-    (hh : (ucAdvComp A κ C).handle input sA = pure (out, sA')) :
-    runFrom (ucTypedPushSystem π A C Z κ) (f + 1) ts (ucSt sE sA sP) =
-      runFrom (ucTypedPushSystem π A C Z κ) f
-        (ts.stepNode (ucWiring 2 In Out NetQ NetR AdvQ AdvR) .adv out) (ucSt sE sA' sP) := by
-  rw [runFrom_succ_node_of_pure (ucTypedPushSystem π A C Z κ) f ho ht hn
-    (show ((ucTypedPushSystem π A C Z κ).comp .adv).handle input
-      ((ucSt (π := π) (A := A) (C := C) (Z := Z) (κ := κ) sE sA sP).node .adv) =
-        pure (out, sA') from hh), ucSt_updateAdv]
-  rfl
-
-private theorem runFrom_proto_ucSt {f : ℕ} {ts : UCSched (In := In) (Out := Out)
-      (NetQ := NetQ) (NetR := NetR) (AdvQ := AdvQ) (AdvR := AdvR)}
-    {input : PortInput (ucProtoSig 2 In Out NetQ NetR)} {sE : Option (UCEnvCont 2 In Out AdvQ AdvR)}
-    {sA : UCAdvState 2 In Out NetQ NetR AdvR (A κ C).State} {sP sP' : (π κ C).State}
-    {out : PushOutcome (ucProtoSig 2 In Out NetQ NetR)} (ho : ts.output = none)
-    (ht : ts.token = .node .proto input) (hn : PushRole.proto ∉ ts.halted)
-    (hh : (ucProtoComp π κ C).handle input sP = pure (out, sP')) :
-    runFrom (ucTypedPushSystem π A C Z κ) (f + 1) ts (ucSt sE sA sP) =
-      runFrom (ucTypedPushSystem π A C Z κ) f
-        (ts.stepNode (ucWiring 2 In Out NetQ NetR AdvQ AdvR) .proto out) (ucSt sE sA sP') := by
-  rw [runFrom_succ_node_of_pure (ucTypedPushSystem π A C Z κ) f ho ht hn
-    (show ((ucTypedPushSystem π A C Z κ).comp .proto).handle input
-      ((ucSt (π := π) (A := A) (C := C) (Z := Z) (κ := κ) sE sA sP).node .proto) =
-        pure (out, sP') from hh), ucSt_updateProto]
-  rfl
-
-private theorem eval_run_eq_pure_of_init {fuel : ℕ} {z : List Bool} {b : Option Bool}
-    (h : ∀ sA ∈ (A κ C).init.eval.support, ∀ sP ∈ (π κ C).init.eval.support,
-      ((fun x => x.1.output) <$> runFrom (ucTypedPushSystem π A C Z κ) fuel
-        (SchedulerState.initial z) (ucSt none (.idle sA) sP)).eval = PMF.pure b) :
-    (run (ucTypedPushSystem π A C Z κ) z fuel).eval = PMF.pure b := by
-  rw [eval_run, eval_init_ucTypedPushSystem, PMF.bind_bind]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b) fun sA hsA => ?_).trans
-    (by simp [PMF.bind_const])
-  rw [PMF.bind_map]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b) fun sP hsP => ?_).trans
-    (by simp [PMF.bind_const])
-  dsimp only [Function.comp_def]
-  change PMF.map (fun x => x.1.output) (runFrom (ucTypedPushSystem π A C Z κ) fuel
-    (SchedulerState.initial z) ⟨none, fun i => PushRole.casesOn i (.idle sA) sP⟩).eval = PMF.pure b
-  rw [show (⟨none, fun i => PushRole.casesOn i (UCAdvState.idle sA) sP⟩ :
-      SystemState (ucTypedPushSystem π A C Z κ)) = ucSt none (.idle sA) sP from
-    congrArg (SystemState.mk (S := ucTypedPushSystem π A C Z κ) none)
-      (funext fun | PushRole.adv => rfl | PushRole.proto => rfl)]
-  exact (ProbComp.eval_map _ _).symm.trans (h sA hsA sP hsP)
-
-end UCSt
-
-private theorem ucProtoComp_handle_net_inr {In Out NetQ NetR : Type}
-    (π : UC.Protocol 2 In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin 2)) (q : NetQ)
-    (sP : (π κ C).State) :
-    (ucProtoComp π κ C).handle ⟨.netQuery, .inr q⟩ sP =
-      (fun y => (PushOutcome.emit PushProtoOut.netReply (Sum.inr y.1), y.2)) <$>
-        Machine.closeProgram (((π κ C).handle (.inr q)).run sP) := by
-  simp only [ucProtoComp, corruptRouter_handle_inr_inr]
-  change (Machine.closeProgram
-    (((π κ C).handle (.inr q)).run sP >>= fun y => pure (Sum.inr y.1, y.2)) >>=
-    fun y : RoutedNetR Out NetR × (π κ C).State =>
-      pure (PushOutcome.emit (sig := ucProtoSig 2 In Out NetQ NetR) .netReply y.1, y.2)) = _
-  simp only [Machine.closeProgram_bind, Machine.closeProgram_pure, bind_assoc, pure_bind,
-    map_eq_bind_pure_comp, Function.comp_def]
-
 private abbrev sigDummy :=
   dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit)
 
 private theorem sigTickKeyGen_runFrom_four (S : WordSignatureScheme) (C : Finset (Fin 2))
     (κ : ℕ) (z : List Bool) (sA : (sigDummy κ C).State) (sP : (sigProtocol S κ C).State) :
     (fun x => x.1.output) <$> runFrom (ucTypedPushSystem (sigProtocol S) sigDummy C
-      sigTickKeyGenEnv κ) 4 (SchedulerState.initial z) (ucSt none (.idle sA) sP) = pure none := by
-  rw [runFrom_env_ucSt rfl rfl (sE' := some ⟨.inr (.inr .tickKeyGen), fun _ => pure true⟩) rfl,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial])
+      sigTickKeyGenEnv κ) 4 (SchedulerState.initial z)
+        (ucSysState _ _ _ _ _ none (.idle sA) sP) = pure none := by
+  rw [runFrom_env_ucSysState rfl rfl
+      (sE' := some ⟨.inr (.inr .tickKeyGen), fun _ => pure true⟩) rfl,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial])
       (sA' := .waiting fun r => pure (r, sA)) rfl]
   have hstep : ∃ sP' : (sigProtocol S κ C).State, (ucProtoComp (sigProtocol S) κ C).handle
       ⟨.netQuery, .inr .tickKeyGen⟩ sP = pure (.emit .netReply (.inr ()), sP') := by
@@ -567,8 +447,8 @@ private theorem sigTickKeyGen_runFrom_four (S : WordSignatureScheme) (C : Finset
           Machine.closeProgram_pure, map_pure]
         rfl⟩
   obtain ⟨sP', hproto⟩ := hstep
-  rw [runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial]) hproto,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
+  rw [runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial]) hproto,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
       (sA' := .idle sA) rfl, runFrom_zero, map_pure]
   exact congrArg pure (by simp [SchedulerState.initial, typed_push_simps])
 
@@ -581,8 +461,9 @@ theorem sig_typedPush_fuel_sharpness (S : WordSignatureScheme) (C : Finset (Fin 
     ucPullBridgeFuel 1 1 = 5 ∧ (run sys z 4).eval none = 1 ∧ (run sys z 5).eval none = 0 ∧
       Game.advantage (exec sys z 4).eval (exec sys z 5).eval = 1 := by
   intro sys
-  have hrun4 : (run sys z 4).eval = PMF.pure none := eval_run_eq_pure_of_init fun sA _ sP _ => by
-    rw [sigTickKeyGen_runFrom_four S C κ z sA sP, ProbComp.eval_pure]
+  have hrun4 : (run sys z 4).eval = PMF.pure none :=
+    eval_run_ucTypedPushSystem_eq_pure_of_init fun sA _ sP _ => by
+      rw [sigTickKeyGen_runFrom_four S C κ z sA sP, ProbComp.eval_pure]
   have hZ1 : ProbOracleComp.IsQueryBounded (sigTickKeyGenEnv κ z) 1 :=
     (ProbOracleComp.IsQueryBounded.query _).bind_pure
   have hrun5 : (run sys z 5).eval = PMF.pure (some true) := by
@@ -624,7 +505,7 @@ private theorem sigKeyAndSign_real_step (S : WordSignatureScheme) (κ : ℕ) (z 
     (sA : (sigDummy κ ∅).State) (pk sk : List Bool) :
     (fun x => x.1.output) <$> runFrom (ucTypedPushSystem (sigProtocol S) sigDummy ∅
       sigKeyAndSignEnv κ) 13 (SchedulerState.initial z)
-        (ucSt none (.idle sA) (mkSigRealSt S κ {} (pk, sk) false)) =
+        (ucSysState _ _ _ _ _ none (.idle sA) (mkSigRealSt S κ {} (pk, sk) false)) =
       (fun _ => some true) <$> S.sign sk [] := by
   let realSys := ucTypedPushSystem (sigProtocol S) sigDummy ∅ sigKeyAndSignEnv κ
   have hkg2 : (ucProtoComp (sigProtocol S) κ ∅).handle ⟨.netQuery, .inr .tickKeyGen⟩
@@ -635,19 +516,19 @@ private theorem sigKeyAndSign_real_step (S : WordSignatureScheme) (κ : ℕ) (z 
       sigResource, Machine.comp, StateT.run, Machine.runFrom_query, Machine.closeProgram_pure,
       map_pure, mkSigRealSt]
     rfl
-  rw [runFrom_env_ucSt rfl rfl (sE' := some ⟨.inl (0, .keyGen), kReqCont⟩) rfl,
-    runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial])
+  rw [runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inl (0, .keyGen), kReqCont⟩) rfl,
+    runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial])
       (sP' := mkSigRealSt S κ { keyGenPending := true } (pk, sk) false) rfl,
-    runFrom_env_ucSt rfl rfl (sE' := some ⟨.inr (.inr .tickKeyGen), kKgCont⟩) rfl,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial])
+    runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inr (.inr .tickKeyGen), kKgCont⟩) rfl,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial])
       (sA' := .waiting fun r => pure (r, sA)) rfl,
-    runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial]) hkg2,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial]) (sA' := .idle sA) rfl,
-    runFrom_env_ucSt rfl rfl (sE' := some ⟨.inl (0, .sign []), kSignCont⟩) rfl,
-    runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
+    runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial]) hkg2,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial]) (sA' := .idle sA) rfl,
+    runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inl (0, .sign []), kSignCont⟩) rfl,
+    runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
       (sP' := mkSigRealSt S κ { pendingSign := some [] } (pk, sk) true) rfl,
-    runFrom_env_ucSt rfl rfl (sE' := some ⟨.inr (.inr .tickSign), fun _ => pure true⟩) rfl,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
+    runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inr (.inr .tickSign), fun _ => pure true⟩) rfl,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
       (sA' := .waiting fun r => pure (r, sA)) rfl,
     runFrom_succ_node realSys 2 (i := .proto) (input := ⟨.netQuery, .inr .tickSign⟩)
       rfl rfl (by simp [SchedulerState.initial, typed_push_simps])]
@@ -663,20 +544,20 @@ private theorem sigKeyAndSign_real_step (S : WordSignatureScheme) (κ : ℕ) (z 
       Machine.closeProgram_sample, Machine.closeProgram_pure, map_eq_bind_pure_comp,
       bind_assoc, pure_bind, Function.comp_def, ↓reduceIte, mkSigRealSt]
     rfl
-  rw [show (ucSt _ _ _).node .proto = _ from rfl, hsign]
+  rw [ucSysState_node_proto, hsign]
   uc_norm
   rw [map_eq_bind_pure_comp]
   refine bind_congr fun _ => ?_
-  rw [ucSt_updateProto,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
+  rw [ucSysState_updateProto,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
       (sA' := .idle sA) rfl,
-    runFrom_env_ucSt rfl rfl (out := .decide true) (sE' := none) rfl, runFrom_zero]
+    runFrom_env_ucSysState rfl rfl (out := .decide true) (sE' := none) rfl, runFrom_zero]
   rfl
 
 private theorem sigKeyAndSign_real_eval (S : WordSignatureScheme) (κ : ℕ) (z : List Bool) :
     (run (ucTypedPushSystem (sigProtocol S) sigDummy ∅ sigKeyAndSignEnv κ) z 13).eval =
       PMF.pure (some true) :=
-  eval_run_eq_pure_of_init fun sA _ sP hsP => by
+  eval_run_ucTypedPushSystem_eq_pure_of_init fun sA _ sP hsP => by
     have h0 : (sigProtocol S κ ∅).init.eval =
         (S.keyGen κ).eval.map fun keys => mkSigRealSt S κ {} keys false := by
       uc_norm [sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine,
@@ -684,20 +565,6 @@ private theorem sigKeyAndSign_real_eval (S : WordSignatureScheme) (κ : ℕ) (z 
     rcases (PMF.support_map _ _ ▸ (h0 ▸ hsP : sP ∈ _)) with ⟨⟨pk, sk⟩, -, rfl⟩
     rw [sigKeyAndSign_real_step S κ z sA pk sk, ProbComp.eval_map]
     exact PMF.map_const (S.sign sk []).eval (some true)
-
-private theorem advance_sample_query {ι α β : Type} {spec : ι → Type}
-    (p : ProbComp α) (q : α → ι) (cont : ∀ a, spec (q a) → ProbOracleComp spec β) :
-    advance (ProbOracleComp.sample p >>= fun a => ProbOracleComp.query (q a) >>= cont a) =
-      p >>= fun a => pure (.wait (q a) (cont a)) := by
-  induction p using OracleComp.induction with
-  | pure _ =>
-    rw [ProbOracleComp.sample_pure, pure_bind, pure_bind]
-    rfl
-  | query_bind k g ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.sample_bind,
-      show OracleComp.query k = ProbComp.unifFin k from rfl, ProbOracleComp.sample_unifFin,
-      bind_assoc, bind_assoc, ← PFunctor.FreeM.bind_eq_bind, advance_sample]
-    exact congrArg (ProbComp.unifFin k >>= ·) (funext ih)
 
 private abbrev idealPollCont (S : WordSignatureScheme) (κ : ℕ) (pk sk : List Bool) :
     RoutedNetR SigOutput SigBackR →
@@ -712,9 +579,10 @@ private theorem sigKeyAndSign_ideal_phase11 (S : WordSignatureScheme) (κ f : �
     let idealSys := ucTypedPushSystem fsig.toProtocol (sigSim S) ∅ sigKeyAndSignEnv κ
     ∃ ts, ts.output = none ∧ ts.token = .node .adv ⟨.netReply, .inr (.signPending (some []))⟩ ∧
       ts.halted = ∅ ∧ runFrom idealSys (f + 14) (SchedulerState.initial z)
-        (ucSt none (.idle (mkSigIdealA S κ (pk, sk))) (mkSigIdealP κ { signerCorrupt := false })) =
-      runFrom idealSys (f + 3) ts (ucSt (some ⟨.inr (.inr .tickSign), fun _ => pure true⟩)
-        (.waiting (idealPollCont S κ pk sk))
+        (ucSysState _ _ _ _ _ none (.idle (mkSigIdealA S κ (pk, sk)))
+          (mkSigIdealP κ { signerCorrupt := false })) =
+      runFrom idealSys (f + 3) ts (ucSysState _ _ _ _ _
+        (some ⟨.inr (.inr .tickSign), fun _ => pure true⟩) (.waiting (idealPollCont S κ pk sk))
         (mkSigIdealP κ { signerCorrupt := false, vk := some pk, pendingSign := some [] })) := by
   intro idealSys
   let H := (ucProtoComp fsig.toProtocol κ ∅).handle
@@ -740,20 +608,20 @@ private theorem sigKeyAndSign_ideal_phase11 (S : WordSignatureScheme) (κ f : �
     · simp only [fsig, Fin.isValue, fsigOnBackdoor, mkSigIdealP,
         IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure, H, P]
       rfl
-  rw [runFrom_env_ucSt rfl rfl (sE' := some ⟨.inl (0, .keyGen), kReqCont⟩) rfl,
-    runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial]) h1,
-    runFrom_env_ucSt rfl rfl (sE' := some ⟨.inr (.inr .tickKeyGen), kKgCont⟩) rfl,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial])
+  rw [runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inl (0, .keyGen), kReqCont⟩) rfl,
+    runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial]) h1,
+    runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inr (.inr .tickKeyGen), kKgCont⟩) rfl,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial])
       (sA' := .waiting fun _ => pure (Sum.inr (), mkSigIdealA S κ (pk, sk))) rfl,
-    runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial]) h2,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial])
+    runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial]) h2,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial])
       (sA' := .idle (mkSigIdealA S κ (pk, sk))) rfl,
-    runFrom_env_ucSt rfl rfl (sE' := some ⟨.inl (0, .sign []), kSignCont⟩) rfl,
-    runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial, typed_push_simps]) h3,
-    runFrom_env_ucSt rfl rfl (sE' := some ⟨.inr (.inr .tickSign), fun _ => pure true⟩) rfl,
-    runFrom_adv_ucSt rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
+    runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inl (0, .sign []), kSignCont⟩) rfl,
+    runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial, typed_push_simps]) h3,
+    runFrom_env_ucSysState rfl rfl (sE' := some ⟨.inr (.inr .tickSign), fun _ => pure true⟩) rfl,
+    runFrom_adv_ucSysState rfl rfl (by simp [SchedulerState.initial, typed_push_simps])
       (sA' := .waiting (idealPollCont S κ pk sk)) rfl,
-    runFrom_proto_ucSt rfl rfl (by simp [SchedulerState.initial, typed_push_simps]) h4]
+    runFrom_proto_ucSysState rfl rfl (by simp [SchedulerState.initial, typed_push_simps]) h4]
   exact ⟨_, rfl, rfl, by simp [SchedulerState.initial, typed_push_simps], rfl⟩
 
 private theorem sigKeyAndSign_ideal_prefix (S : WordSignatureScheme) (κ f : ℕ)
@@ -763,10 +631,10 @@ private theorem sigKeyAndSign_ideal_prefix (S : WordSignatureScheme) (κ f : ℕ
       (∀ sig, (ts sig).output = none ∧ (ts sig).token = .env (.deliver ⟨.advReply, .inr ()⟩) ∧
         (ts sig).halted = ∅) ∧
       (fun x => x.1.output) <$> runFrom idealSys (f + 14) (SchedulerState.initial z)
-          (ucSt none (.idle (mkSigIdealA S κ (pk, sk)))
+          (ucSysState _ _ _ _ _ none (.idle (mkSigIdealA S κ (pk, sk)))
             (mkSigIdealP κ { signerCorrupt := false })) =
         S.sign sk [] >>= fun sig => (fun x => x.1.output) <$> runFrom idealSys f (ts sig)
-          (ucSt (some ⟨.inr (.inr .tickSign), fun _ => pure true⟩)
+          (ucSysState _ _ _ _ _ (some ⟨.inr (.inr .tickSign), fun _ => pure true⟩)
             (.idle (mkSigIdealA S κ (pk, sk))) (mkSigIdealP κ
               { signerCorrupt := false, vk := some pk, sigOut := some sig,
                 signedPairs := [(sig, [])] })) := by
@@ -781,11 +649,11 @@ private theorem sigKeyAndSign_ideal_prefix (S : WordSignatureScheme) (κ f : ℕ
     change ucAdvAction <$> advance (ProbOracleComp.sample (S.sign sk []) >>= fun sig =>
       queryNet (Sum.inr (SigBackQ.deliverSign sig)) >>= fun _ =>
         pure ((Sum.inr () : RoutedNetR SigOutput Unit), (pk, sk))) = _
-    rw [advance_sample_query]
+    rw [advance_sample_bind]
     uc_norm [ucAdvAction, mkSigIdealA]
     rw [map_eq_bind_pure_comp]
     rfl
-  rw [show (ucSt _ _ _).node .adv = _ from rfl, hsim]
+  rw [ucSysState_node_adv, hsim]
   uc_norm
   let tsOf (sig : List Bool) :=
     ((ts0.stepNode idealSys.wiring .adv (.emit .netQuery (.inr (.deliverSign sig)))).stepNode
@@ -801,9 +669,10 @@ private theorem sigKeyAndSign_ideal_prefix (S : WordSignatureScheme) (κ f : ℕ
     simp [IdealFunctionality.toProtocol, fsig, fsigOnBackdoor, SigState.acceptsSig,
       StateT.run, mkSigIdealP]
     rfl
-  rw [ucSt_updateAdv,
-    runFrom_proto_ucSt (by simp [ho0, typed_push_simps]) rfl (by simp [hh0, typed_push_simps]) hp5,
-    runFrom_adv_ucSt (by simp [ho0, typed_push_simps]) rfl (by simp [hh0, typed_push_simps])
+  rw [ucSysState_updateAdv,
+    runFrom_proto_ucSysState (by simp [ho0, typed_push_simps]) rfl
+      (by simp [hh0, typed_push_simps]) hp5,
+    runFrom_adv_ucSysState (by simp [ho0, typed_push_simps]) rfl (by simp [hh0, typed_push_simps])
       (sA' := .idle (mkSigIdealA S κ (pk, sk))) rfl]
   rfl
 
@@ -816,8 +685,8 @@ private theorem sigKeyAndSign_ideal_eval (S : WordSignatureScheme) (κ : ℕ) (z
     (PMF.mem_support_pure_iff _ _).mp <| (show (fsig.toProtocol κ ∅).init.eval =
         PMF.pure (mkSigIdealP κ { signerCorrupt := false }) by
       uc_norm [IdealFunctionality.toProtocol, fsig, mkSigIdealP]) ▸ hsP
-  refine ⟨eval_run_eq_pure_of_init fun ks _ sP hsP => ?_,
-    eval_run_eq_pure_of_init fun ks _ sP hsP => ?_⟩
+  refine ⟨eval_run_ucTypedPushSystem_eq_pure_of_init fun ks _ sP hsP => ?_,
+    eval_run_ucTypedPushSystem_eq_pure_of_init fun ks _ sP hsP => ?_⟩
   · obtain rfl := hinit sP hsP
     obtain ⟨ts, hts, hp⟩ :=
       sigKeyAndSign_ideal_prefix S κ 0 z (unpairIdeal S κ ks).1 (unpairIdeal S κ ks).2
@@ -834,9 +703,8 @@ private theorem sigKeyAndSign_ideal_eval (S : WordSignatureScheme) (κ : ℕ) (z
     refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (some true)) fun sig _ => ?_).trans
       (by simp [PMF.bind_const])
     obtain ⟨ho, ht, -⟩ := hts sig
-    have hend : (ucEnvComp sigKeyAndSignEnv κ).handle (.deliver ⟨.advReply, .inr ()⟩)
-        (some ⟨.inr (.inr .tickSign), fun _ => pure true⟩) = pure (.decide true, none) := rfl
-    rw [runFrom_env_ucSt ho ht hend, runFrom_zero, map_pure, ProbComp.eval_pure]
+    rw [runFrom_env_ucSysState ho ht (out := .decide true) (sE' := none) rfl, runFrom_zero,
+      map_pure, ProbComp.eval_pure]
     rfl
 
 /-- Exact asymmetric real-vs.-ideal fuel separation on `sigKeyAndSignEnv` for every `S` at
@@ -855,13 +723,8 @@ theorem sig_typedPush_asym_fuel_separation (S : WordSignatureScheme) (κ : ℕ) 
   have hr : (run realSys z 13).eval = PMF.pure (some true) := sigKeyAndSign_real_eval S κ z
   obtain ⟨hi14, hi15⟩ : (run idealSys z 14).eval = PMF.pure none ∧
       (run idealSys z 15).eval = PMF.pure (some true) := sigKeyAndSign_ideal_eval S κ z
-  have hrex : (exec realSys z 13).eval = PMF.pure true := by simp [eval_exec, hr]
-  have hiex14 : (exec idealSys z 14).eval = PMF.pure false := by simp [eval_exec, hi14]
-  have hiex15 : (exec idealSys z 15).eval = PMF.pure true := by simp [eval_exec, hi15]
-  refine ⟨by simp [hr], by rw [hi14, PMF.pure_apply_self], by simp [hi15], ?_, ?_⟩
-  · rw [hrex, hiex14, Game.advantage_pure_false, Game.succProbability, PMF.pure_apply_self]
-    rfl
-  · rw [hrex, hiex15, Game.advantage_self]
+  refine ⟨by simp [hr], by simp [hi14], by simp [hi15], ?_, by simp [eval_exec, hr, hi15]⟩
+  simp [eval_exec, hr, hi14, Game.advantage_pure_false, Game.succProbability]
 
 /-! ### 6. Closed non-vacuous inline examples -/
 

@@ -25,7 +25,6 @@ register_result "uc-typedpush-signature" where
     Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_sigProtocol_typedPush,
     Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_fsig_typedPush,
     Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_corrupt_indistinguishableWithin,
-    Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_ucForger_isQueryBounded,
     Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_advantage_le_eufCma,
     Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_close,
     Cslib.Crypto.Protocols.UC.TypedPush.sig_typedPush_execCut_close,
@@ -49,8 +48,8 @@ register_result "uc-typedpush-signature" where
     plus ucPullBridgeFuel scheduler budgets. Covers: (1) sharp external-query budget 2 for \
     sigSim S, 2 * qA for compSim (sigSim S) A, and total sampling-call budgets for fueled runs \
     of sigProtocol S and fsig.toProtocol; (2) exact 0-error corrupt-signer \
-    Game.IndistinguishableWithin, absorbed max tA 1 * bZ ucForger query bound, and honest-signer \
-    concrete EUF-CMA advantage bound; (3) asymptotic Computational.Close lifts of sig_close, \
+    Game.IndistinguishableWithin and a concrete EUF-CMA advantage bound for every static \
+    corruption set; (3) asymptotic Computational.Close lifts of sig_close, \
     sig_execCut_witness, and sig_execCut_dummy_witness plus closed uniform strict-PPT IsPPT \
     encBool output laws on fueled typed-push runs; (4) exact advantage equality on sigForgerEnv \
     against any tS-external-query-bounded simulator (reusing sigForgerEnv_isQueryBounded from \
