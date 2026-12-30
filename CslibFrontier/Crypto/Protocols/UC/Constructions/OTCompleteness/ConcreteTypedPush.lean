@@ -535,7 +535,7 @@ theorem maliciousGMWAuth_composeDyn_dummy_typedPush_indistinguishableWithin {Res
           (dummyAdversary n _ _) fuel₁)
         (ucTypedPushGame (composeDyn ρ (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol)
           (dynHybridSim (maliciousGMWAuthSim n wIn wOut C)) fuel₂) Within (fun _ _ => 0) :=
-  have hS κ Cset := (isExtQueryBounded_dynHybridSim (SID := SID) (In := In) (Out := Out)
+  have hS κ Cset := (dynHybridSim_isExtQueryBounded (SID := SID) (In := In) (Out := Out)
     (NetQ := NetQ) (NetR := NetR)
     (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded).mono
     (Nat.max_comm _ _).le
@@ -570,7 +570,7 @@ theorem maliciousGMWAuth_composeDyn_typedPush_indistinguishableWithin {AdvQ AdvR
         Within (fun _ _ => 0) := by
   obtain ⟨hSB, hInd⟩ :=
     maliciousGMWAuth_composeDyn_indistinguishableWithin n wIn wOut C ρ A hρ hA
-  have hSext κ Cset := (hA κ Cset).isExtQueryBounded.comp ((isExtQueryBounded_dynHybridSim
+  have hSext κ Cset := (hA κ Cset).isExtQueryBounded.comp ((dynHybridSim_isExtQueryBounded
     (maliciousGMWAuthSim_isBounded n wIn wOut C κ Cset).isExtQueryBounded).mono
     (Nat.max_comm _ _).le)
   refine ⟨hSB, hSext, ucTypedPushGame_indistinguishableWithin (hInd.of_within qZ hW)
