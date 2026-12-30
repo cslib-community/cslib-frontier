@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 96 | 0 | 22 | 0 | 18 | **70.6%** | 64.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 180 | 7 | 48 | 0 | 65 | **62.3%** | 60.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 42 | 0 | 10 | 0 | 14 | **63.6%** | 29.6% |
-| Exercise | 440 | 115 | 26.1% | 325 | 153 | 7 | 28 | 1 | 136 | **49.2%** | 36.4% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **471** | **14** | **108** | **1** | **233** | **58.6%** | **46.6%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 157 | 7 | 28 | 1 | 132 | **50.5%** | 37.3% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **475** | **14** | **108** | **1** | **229** | **59.1%** | **47.0%** |
 
 ### Rationale for non-reusable items
 
@@ -35,8 +35,8 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 86 | 0 | 13 | 0 | 7 | **81.1%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
-| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 55 | 3 | 2 | 0 | 7 | **86.6%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 49 | 4 | 6 | 1 | 17 | **68.8%** |
+| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 58 | 3 | 2 | 0 | 4 | **91.0%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 50 | 4 | 6 | 1 | 16 | **70.1%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
@@ -404,7 +404,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **46 covered** (100.0% of f
 
 ## Chapter 5: Majority and threshold functions
 
-Audited 90 items (67 formalizable, 23 not reusable): **58 covered** (86.6% of formalizable; 55 direct, 3 source corrected), 2 partial, 7 not located.
+Audited 90 items (67 formalizable, 23 not reusable): **61 covered** (91.0% of formalizable; 58 direct, 3 source corrected), 2 partial, 4 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -456,14 +456,14 @@ Audited 90 items (67 formalizable, 23 not reusable): **58 covered** (86.6% of fo
 | Ex. 5.1, Integer-weight representations of LTFs and degree-d PTFs | Exercise | 134 | **Covered.** `Cslib.BitString.IsPTF.exists_int_affine_weights` and `Cslib.BitString.IsPTFOn.exists_int_coefficients` in [IntegerThreshold](../CslibFrontier/Foundations/BooleanAnalysis/IntegerThreshold.lean) give integer affine weights and integer coefficients on any allowed family of monomials, in particular all sets of size at most `d`. |
 | Ex. 5.2, Constant-term sign and mean of an LTF | Exercise | 134 | **Covered.** [LinearThresholdInfluence](../CslibFrontier/Foundations/BooleanAnalysis/LinearThresholdInfluence.lean) proves (a) `expect_eq_zero_of_linear_threshold` for the strict representations of p. 114, (b) `expect_nonneg_of_affine_threshold` and `exists_negative_constant_balanced_threshold`, and (c) `IsPTF.exists_linear_threshold_of_expect_eq_zero`. |
 | Ex. 5.3, Ordering of LTF weights matches ordering of coordinate influences | Exercise | 134 | **Covered.** `Cslib.BitString.influence_le_of_abs_weight_le` in [LinearThresholdInfluence](../CslibFrontier/Foundations/BooleanAnalysis/LinearThresholdInfluence.lean) compares any two coordinates, including equal absolute weights. |
-| Ex. 5.4, Upper bound on the number of n-bit LTFs and degree-k PTFs | Exercise | 134 | **Not located.** Chow-parameter counting bound `2^{n^{k+1} + O(n)}` for PTFs is not located. |
+| Ex. 5.4, Upper bound on the number of n-bit LTFs and degree-k PTFs | Exercise | 134 | **Covered.** `Cslib.BitString.card_isPTFOn_le`, `Cslib.BitString.card_isPTF_le_pow_sum_choose`, and `Cslib.BitString.card_isPTF_le` (`≤ 2^{n^{k+1} + n + 2}`, giving `2^{n^2 + O(n)}` for LTFs at `k = 1` and `2^{n^{k+1} + O(n)}` for degree-`k` PTFs) in [PTFCounting.lean](../CslibFrontier/Foundations/BooleanAnalysis/PTFCounting.lean) (registered `odonnell-ptf-counting`). |
 | Ex. 5.5, Homogenization of affine linear forms for Theorem 5.2 | Exercise | 134 | **Covered.** `Cslib.BitString.expect_signVal_none_mul_add_sum_eq` and `Cslib.BitString.expect_sq_le_two_mul_expect_abs_sq_of_mem_lowDegree_one` in [KhintchineKahane.lean](../CslibFrontier/Foundations/BooleanAnalysis/KhintchineKahane.lean). |
 | Ex. 5.6, Unbiased LTF has a coordinate with influence ≥ 1/√(2n) | Exercise | 134 | **Covered.** `Cslib.BitString.IsPTF.exists_le_influence_of_expect_eq_zero` in [LinearThresholdInfluence](../CslibFrontier/Foundations/BooleanAnalysis/LinearThresholdInfluence.lean) gives the printed bound `1/√(2n)` from the level-one weight. |
 | Ex. 5.7, Correlation distillation across Earth-Venus streams | Exercise | 134–135 | **Covered.** [CoordinateCorrelation.lean](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateCorrelation.lean) proves the one-round identity `E[f(a)bᵢ] = f̂(i)ρᵢ` for independent coordinate pairs in `Cslib.BitString.sum_pair_weight_mul_signVal_mul_signVal`. Among Boolean messages with equal singleton coefficients, `fourierCoeff_singleton_le_majority_of_eq` proves that exactly the majority rules in this class maximize the common value, including every eligible tie choice. |
-| Ex. 5.8, Maximum Fourier coefficient of a random Boolean function | Exercise | 135 | **Not located.** High-probability `2 √n 2^{-n/2}` bound for random functions is not located. |
+| Ex. 5.8, Maximum Fourier coefficient of a random Boolean function | Exercise | 135 | **Covered.** `Cslib.BitString.dens_exists_abs_fourierCoeff_signVal_ge_le` in [RandomFourierMax.lean](../CslibFrontier/Probability/BitString/RandomFourierMax.lean) proves `Pr[∃ S, |f̂(S)| ≥ 2 √n 2^{-n/2}] ≤ 2^{-n}` for every finite cube (in particular `n ≥ 2`; registered `odonnell-random-fourier-max`). |
 | Ex. 5.9, Prove Theorem 5.8 | Exercise | 135 | **Not reusable.** Proof-completion exercise duplicating Theorem 5.8 (`Cslib.BitString.IsPTF.eq_of_fourierCoeff_eq`) with no separate reusable statement. |
 | Ex. 5.10, Only parity and its negation require PTF degree n | Exercise | 135 | **Covered.** [ParityPTF.lean](../CslibFrontier/Foundations/BooleanAnalysis/ParityPTF.lean) proves (a) via `Cslib.BitString.isPTF_parity_iff` and `le_of_nonneg_mul_parity`. For (b), `isPTF_card_sub_one_of_ne_parity` drops the full-set character when the function differs from both parity and its negation. |
-| Ex. 5.11, Degree-k PTF with W^{≤k}[f] < 2^{1-k} | Exercise | 135 | **Not located.** Upper-bound witness on `W^{≤k}` for Theorem 5.9 is not located. |
+| Ex. 5.11, Degree-k PTF with W^{≤k}[f] < 2^{1-k} | Exercise | 135 | **Covered.** `Cslib.BitString.exists_isPTF_sum_fourierCoeff_sq_lt` in [PolynomialThresholdWeight.lean](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThresholdWeight.lean) constructs a degree-`k` PTF on any cube of dimension `> k` with `W^{≤k}[f] < 2^{1-k}` (registered `odonnell-ptf-weight-sharpness`). |
 | Ex. 5.12, Threshold-of-parities vs threshold-of-thresholds circuits | Exercise | 135 | **Not located.** Simulation and separation between depth-2 threshold circuits are not located. |
 | Ex. 5.13, PTF sparsity O(n s^3) for size-s DNFs | Exercise | 135 | **Covered.** `Cslib.BitString.exists_isPTFOn_dnf_card_le` in [SparseThreshold.lean](../CslibFrontier/Logics/Propositional/DNF/SparseThreshold.lean) gives strict PTF sparsity at most `4n(2s + 1)²` for every DNF with `s` terms on `n ≥ 1` variables, hence at most `36ns²` for positive size. This proves the requested cubic bound and the quadratic improvement. |
 | Ex. 5.14, Depth-3 AC^0 function needing n^{log n} threshold-of-parities size | Exercise | 135 | **Not located.** Lower bound for threshold-of-parities circuits on inner-product-based AC^0 function is not located. |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **58 covered** (86.6% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **53 covered** (68.8% of formalizable; 49 direct, 4 source corrected), 6 partial, 1 source issue, 17 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **54 covered** (70.1% of formalizable; 50 direct, 4 source corrected), 6 partial, 1 source issue, 16 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -577,7 +577,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **53 covered** (68.8% of fo
 | Ex. 6.17, Dual bent function 2^{n/2} f̂ | Exercise | 165 | **Covered.** `Cslib.BitString.bentDual`, `Cslib.BitString.IsBent.signVal_bentDual`, `Cslib.BitString.IsBent.fourierCoeff_signVal_bentDual`, `Cslib.BitString.IsBent.isBent_bentDual`, and `Cslib.BitString.IsBent.bentDual_bentDual` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`), and `Cslib.BooleanAnalysis.DicksonBent.bentDual` with `Cslib.BooleanAnalysis.DicksonBent.isBent_bentDual_and_involutive` in [DicksonSloaneBerlekampAndBent/BentDuality.lean](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/BentDuality.lean). |
 | Ex. 6.18, Generalized Maiorana–McFarland bent functions IP_{2n}(x, π(y)) g(y) | Exercise | 165 | **Covered.** `Cslib.BitString.isBent_maioranaMcFarland` and `Cslib.BitString.isBent_dotProduct_perm_xor` in [Bent.lean](../CslibFrontier/Foundations/BooleanAnalysis/Bent.lean) (registered `odonnell-bent-functions`), and `Cslib.BooleanAnalysis.DicksonBent.isBent_and_dual_maioranaMcFarland` in [DicksonSloaneBerlekampAndBent/MaioranaMcFarland.lean](../CslibFrontier/Foundations/BooleanAnalysis/DicksonSloaneBerlekampAndBent/MaioranaMcFarland.lean). |
 | Ex. 6.19, Dickson's Theorem characterization of quadratic bent functions | Exercise | 165 | **Not located.** Rank characterization of quadratic bent functions is not located. |
-| Ex. 6.20, Elementary rank computation of the complete quadratic function | Exercise | 166 | **Not located.** Inductive quadratic decomposition of `∑_{i<j} x_i x_j` is not located. |
+| Ex. 6.20, Elementary rank computation of the complete quadratic function | Exercise | 166 | **Covered.** `Cslib.BitString.exists_linearIndependent_dickson_sum_lt_mul` in [CompleteQuadraticDecomposition.lean](../CslibFrontier/Foundations/BooleanAnalysis/CompleteQuadraticDecomposition.lean) expresses `x ↦ ∑_{i < j} x_i x_j` on `Fin n → ZMod 2` in equation (6.8) form with `k = ⌊n / 2⌋` linearly independent pairs by elementary two-step induction without appealing to Dickson's Theorem (registered `odonnell-complete-quadratic-rank`). |
 | Ex. 6.21, Exact Fourier expansion and exponential regularity of mod_3 | Exercise | 166 | **Covered.** `Cslib.BitString.mod3`, `Cslib.BitString.bitVal_mod3_eq_sum`, `Cslib.BitString.fourierCoeff_bitVal_mod3_empty`, `Cslib.BitString.fourierCoeff_bitVal_mod3_of_nonempty`, and `Cslib.BitString.isFourierRegular_bitVal_mod3` in [ModThree.lean](../CslibFrontier/Foundations/BooleanAnalysis/ModThree.lean) (registered `odonnell-mod3-fourier-regularity`). |
 | Ex. 6.22, Individual bit evaluation in poly(ℓ) time for Theorem 6.30 | Exercise | 166 | **Not located.** Certified `poly(ℓ)` bit-access algorithm for AGHP powering is not located. |
 | Ex. 6.23, Improved bias and block-inner-product modification of Theorem 6.30 | Exercise | 166 | **Covered.** Part (a): `Cslib.BitString.isSmallBias_poweringBits_sub_two_zpow` and `Cslib.BitString.exists_isSmallBias_sub_two_zpow` (`2⁻ᵗ - 2⁻ˡ` bias); Part (b): literal `1..n` map (`Cslib.BitString.blockPoweringPos`, `Cslib.BitString.blockPoweringPosBits`, `Cslib.BitString.isSmallBias_blockPoweringPos`, `Cslib.BitString.isSmallBias_blockPoweringPosBits`, `Cslib.BitString.isSmallBias_blockPoweringPosBits_two_zpow`) and combined `0..n-1` map (`Cslib.BitString.blockPowering`, `Cslib.BitString.blockPoweringBits`, `Cslib.BitString.bias_blockPowering`, `Cslib.BitString.isSmallBias_blockPowering`, `Cslib.BitString.isSmallBias_blockPoweringBits`, `Cslib.BitString.isSmallBias_blockPoweringBits_sub_two_zpow`, `Cslib.BitString.exists_isSmallBias_blockPowering`, `Cslib.BitString.exists_isSmallBias_blockPowering_sub_two_zpow`) in [SmallBias/BlockPowering.lean](../CslibFrontier/Probability/SmallBias/BlockPowering.lean) (registered `odonnell-aghp-powering-refinements`). |
