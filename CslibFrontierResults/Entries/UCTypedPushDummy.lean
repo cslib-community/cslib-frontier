@@ -39,30 +39,21 @@ register_result "uc-typedpush-uc-compose-preorder" where
     no cumulative import tokens or dynamic ITI spawning."
 
 register_result "uc-typedpush-uc-compose-budgets" where
-  title := "Burst-exit, sampling-call, and polynomial budget bounds for push-semantics UC"
+  title := "Collapse, simulator-composition, and adversary-absorption budgets for push-semantics UC"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.Protocols.UC.TypedPush.isBounded_collapse,
-    Cslib.Crypto.Protocols.UC.TypedPush.isBounded_composePush,
-    Cslib.Crypto.Protocols.UC.TypedPush.composeProtoSub_exits,
     Cslib.Crypto.Protocols.UC.TypedPush.compPushSim_polyBounded,
-    Cslib.Crypto.Protocols.UC.TypedPush.absorbPushAdv_polyBounded,
-    Cslib.Crypto.Protocols.UC.TypedPush.hybridPushSimComp_cascadeBounded,
-    Cslib.Crypto.Protocols.UC.TypedPush.hybridPushSim_polyBounded,
-    Cslib.Crypto.Protocols.UC.TypedPush.hybridAbsorbCtx_outerExits_and_emitBounded,
-    Cslib.Crypto.Protocols.UC.TypedPush.absorbPushHybrid_polyBounded
+    Cslib.Crypto.Protocols.UC.TypedPush.absorbPushAdv_polyBounded
   ]
   review := .recorded
   scope := "Library-original independent formulation in the statistical, \
     unbounded-local-computation, call-bounded, single-token typed-push runtime (not Canetti's PPT \
-    ITM UC model). Proves per-activation sampling-call budget preservation for SubSystem.collapse \
-    and composePush, internal burst-exit (2 * tρ + 5) for composeProtoSub, cascade-budget \
-    preservation for hybridPushSimComp, outer burst-exit (4 * m + 3) and emission bound \
-    (m * (tρ + 1) + tρ) for hybridAbsorbCtx, and polynomial sampling/cascade/emission budget \
-    preservation for compPushSim, absorbPushAdv, hybridPushSim (zero polynomial overhead), and \
-    absorbPushHybrid. Bounds count only sampling calls, reply-cascade rounds, and environment \
+    ITM UC model). Proves per-activation sampling-call budget preservation for SubSystem.collapse, \
+    and polynomial sampling/cascade/emission budget preservation for compPushSim and \
+    absorbPushAdv. Bounds count only sampling calls, reply-cascade rounds, and environment \
     emissions, not Turing-machine or Word-RAM runtime, state size, or message length."
 
 register_result "uc-typedpush-dummy-adversary" where
