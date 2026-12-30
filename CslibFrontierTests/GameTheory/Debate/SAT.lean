@@ -20,6 +20,9 @@ import CslibFrontier.GameTheory.Debate.SAT.BoundaryEstimates
 import CslibFrontier.GameTheory.Debate.SAT.StubBalance
 import CslibFrontier.GameTheory.Debate.SAT.KernelBound
 import CslibFrontier.GameTheory.Debate.SAT.KernelBatches
+import CslibFrontier.GameTheory.Debate.SAT.BalancedCount
+import CslibFrontier.GameTheory.Debate.SAT.InvertibleCount
+import CslibFrontier.GameTheory.Debate.SAT.CubicExistence
 
 /-!
 # Tests for the SAT debate configuration counts
@@ -90,8 +93,31 @@ example :
   obtain ⟨hm, he⟩ := mem_filter.mp h
   exact mem_filter.mpr ⟨hm, he.le⟩
 
+open Classical in
+example {N : ℕ} (hn : 2000 ≤ N) :
+    ∃ σ : Equiv.Perm (Fin N × Fin 3), CubicBipartite (stubGraph σ) ∧
+      (stubMatrix σ).det ≠ 0 := by
+  have h := simple_invertible_probability hn
+  rw [le_div_iff₀ (by positivity)] at h
+  obtain ⟨σ, hσ⟩ := card_pos.mp ((Nat.cast_pos (α := ℚ)).mp (lt_of_lt_of_le (by positivity) h))
+  exact ⟨σ, (mem_filter.mp hσ).2⟩
+
 example : KernelBound.loopOn (fun _ => True) 3 1 0 28 0 = 27 ∧
     KernelBound.loopOn (fun _ => False) 3 1 0 28 0 = 0 := by
   decide +kernel
+
+open Classical in
+example :
+    let P (N : ℕ) := ∃ G : Fin N → Fin N → Prop, CubicBipartite G ∧
+      ∀ C : Finset (Fin N), 7 * N / 80 < #C → #C ≤ 2 * (7 * N / 80) →
+        N / 100 + 1 ≤ #(parityBoundary (fun i => {a | G i a}) C)
+    P 2000 ∧ P 3999 ∧ P 4000 := by
+  intro P
+  have h (N : ℕ) (hn : 2000 ≤ N) : P N := by
+    obtain ⟨G, hd, _, _, he⟩ := exists_cubic hn
+    refine ⟨G, hd, fun C a b => ?_⟩
+    have := he C a b
+    omega
+  exact ⟨h 2000 le_rfl, h 3999 (by decide), h 4000 (by decide)⟩
 
 end Cslib.GameTheory.Debate.SAT
