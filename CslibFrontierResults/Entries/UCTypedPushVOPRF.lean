@@ -15,7 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.TypedPush
 
 register_result "uc-typedpush-voprf" where
   title := "Typed-push (UC.TypedPush pull-bridge) realization of static-corruption verifiable \
-    2HashDH UC VOPRF with concrete budgets, Profile.execCut lifts, and fuel sharpness"
+    2HashDH UC VOPRF with concrete budgets, a GapCDH Profile.execCut lift, and fuel sharpness"
   topic := "cryptography"
   original := true
   sources := []
@@ -32,11 +32,7 @@ register_result "uc-typedpush-voprf" where
     Cslib.Crypto.Protocols.UC.TypedPush.voprfSampled_typedPush_corrupt_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.voprf_typedPush_prePublishPK_dummy_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.voprf_typedPush_honestTest_eq_pure_true,
-    Cslib.Crypto.Protocols.UC.TypedPush.close_voprfSampled_typedPush_of_gapCDH_oneMoreGapDH_of_cost,
-    Cslib.Crypto.Protocols.UC.TypedPush.voprfSampled_typedPush_execCut_of_gapCDH_oneMoreGapDH,
     Cslib.Crypto.Protocols.UC.TypedPush.voprfSampled_typedPush_execCut_of_gapCDH,
-    Cslib.Crypto.Protocols.UC.TypedPush.voprfSampled_typedPush_execCut_of_oneMoreGapDH,
-    Cslib.Crypto.Protocols.UC.TypedPush.voprfSampled_typedPush_dummy_execCut_of_gapCDH_oneMoreGapDH,
     Cslib.Crypto.Protocols.UC.TypedPush.voprfSampled_typedPush_real_fuel_sharpness,
     Cslib.Crypto.Protocols.UC.TypedPush.voprfSampled_typedPush_ideal_fuel_sharpness,
     Cslib.Crypto.Protocols.UC.TypedPush.not_voprfSampled_typedPush_indistinguishableWithin_lowFuel
@@ -58,13 +54,17 @@ register_result "uc-typedpush-voprf" where
     success probabilities via voprfPushError and voprfDHError with no hardness or \
     reduction-admissibility premises; only the reply-windowed reductions voprfGapCDHRedCut and \
     voprfOMGapDHRedCut carry IsOraclePPTOn), unconditional corrupted-server and exact \
-    pre-publishPK bounds, and exact honest-run correctness on voprfHonestTest; (4) asymptotic \
-    UC.Computational.Close (including non-steady adversaries) and Computational.Profile.execCut \
-    lifts from voprfExecCutSource under exact per-corruption premises ({0, 1} unconditional, {0} \
-    negligible expected inverse group order, empty set GapCDH, {1} OneMoreGapDH), GapCDH alone \
-    when {1} is excluded, OneMoreGapDH alone for any scope, and a bare-voprfSimSampled \
-    dummy-adversary lift deriving a polynomial-time computable query bound directly from \
-    HasPolyRequestCost; and (5) exact one-query fuel-timeout sharpness on voprfProbeEnv: real \
+    pre-publishPK bounds, and exact honest-run correctness on voprfHonestTest; (4) the \
+    execution-capped Computational.Profile.execCut lift voprfSampled_typedPush_execCut_of_gapCDH \
+    from voprfExecCutSource under GapCDH alone when {1} is excluded (the four \
+    OneMoreGapDH-conditional lifts \
+    close_voprfSampled_typedPush_of_gapCDH_oneMoreGapDH_of_cost, \
+    voprfSampled_typedPush_execCut_of_gapCDH_oneMoreGapDH, \
+    voprfSampled_typedPush_execCut_of_oneMoreGapDH, and \
+    voprfSampled_typedPush_dummy_execCut_of_gapCDH_oneMoreGapDH stay proved and documented in \
+    UCVOPRF/TypedPush.lean and are omitted here because \
+    DecodablePrimeOrderGroupFamily.OneMoreGapDH is classified novel in assumptions.md); and (5) \
+    exact one-query fuel-timeout sharpness on voprfProbeEnv: real \
     timeout 1 at fuel 4 vs 0 at 5 = ucPullBridgeFuel 1 1 (all C), ideal timeout 1 at fuel 6 vs 0 \
     at 7 = ucPullBridgeFuel 1 2 (0 not in C, including equal fuel 6), each giving advantage 1 and \
     refuting every one-call bound below 1 whenever one side is under-fueled while the other meets \
