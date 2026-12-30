@@ -25,7 +25,7 @@ namespace Cslib.PRAM.ComponentLabeling.ListPhase
 
 open Equiv Function Algorithms.Cole.Segmented
 open Cslib.ForMathlib.Equiv.Perm
-open Cslib.ForMathlib.Nat (pairSwap)
+open Cslib.ForMathlib.Nat (pairSwap lt_iff_div_two_lt_div_two_of_ne_pairSwap)
 
 variable {m i j : ℕ} {a : Input} {P : Perm (Fin (2 * m))}
 
@@ -82,11 +82,6 @@ private theorem light_iff (hi : i < 2 * m) (hs : a.short i ≠ 0) :
     rw [Input.lightV, ite_eq_left good, H.weights _ (Nat.div_lt_of_lt_mul hj)] at lb
     exact lb.trans_lt lt
 
-omit H in
-private theorem earlier_iff (ne : j ≠ pairSwap i) : j < i ↔ j / 2 < i / 2 := by
-  unfold pairSwap at ne
-  split at ne <;> omega
-
 private theorem repeated_iff (hi : i < 2 * m) (hs : a.short i ≠ 0)
     (hp : a.pres (pairSwap i) ≠ 0) (different : a.lead i ≠ a.lead (pairSwap i)) :
     a.repeated m i ↔ a.light i < a.wt (i / 2) := by
@@ -95,7 +90,7 @@ private theorem repeated_iff (hi : i < 2 * m) (hs : a.short i ≠ 0)
   refine exists_congr fun j => and_congr_right fun hj => and_congr_right fun hg => ?_
   have ne : j ≠ pairSwap i := fun eq =>
     different ((H.window_eq hi hj hg a.ptr).symm.trans (congrArg a.lead eq))
-  rw [earlier_iff ne]
+  rw [lt_iff_div_two_lt_div_two_of_ne_pairSwap ne]
   have hb : a.bucket j = a.bucket i ↔
       a.pres (pairSwap j) ≠ 0 ∧ a.lead (pairSwap j) = a.lead (pairSwap i) := by
     by_cases hjp : a.pres (pairSwap j) ≠ 0 <;> simp [Input.bucket, hjp, hp]
@@ -132,7 +127,8 @@ theorem index_eq (hi : i < 2 * m) (hp : a.pres i ≠ 0) (hk : a.kept i ≠ 0)
   rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, ← H.group_iff hs]
   refine and_congr_right fun hg => ?_
   have ne : j.val ≠ pairSwap i := fun e => H.no_mate hi hp hk hd (e ▸ hg)
-  rw [H.drop_eq j.isLt (H.short_of_group hi j.isLt hg hs), earlier_iff ne,
+  rw [H.drop_eq j.isLt (H.short_of_group hi j.isLt hg hs),
+    lt_iff_div_two_lt_div_two_of_ne_pairSwap ne,
     H.weights _ (Nat.div_lt_of_lt_mul j.isLt), H.weights _ (Nat.div_lt_of_lt_mul hi)]
 
 end Ordered

@@ -42,17 +42,14 @@ namespace Input
   if a.pres i ≠ 0 ∧ a.kept i ≠ 0 ∧ a.drop m i = 0 ∧ a.index m i < a.cap ∧
     i / 2 < a.boundary m i then 1 else 0
 
-/-- Upper neighbor or sentinel. -/
-@[expose] def higher (a : Input) (m : ℕ) :=
-  Segments.higher (2 * m) a.R a.group (a.drop m) (fun i => a.keep m i ≠ 0)
-
 /-- First slot in this sorted list. -/
 @[expose] def first (a : Input) (m i : ℕ) : ℕ :=
   Segments.head (2 * m) a.R a.group (a.drop m) i % (2 * m)
 
 /-- Cyclic successor read from the second sort. -/
 @[expose] def successor (a : Input) (m : ℕ) : ℕ → ℕ :=
-  succOfMinima (2 * m) (fun i => a.keep m i ≠ 0) (a.higher m) (a.first m)
+  succOfMinima (2 * m) (fun i => a.keep m i ≠ 0)
+    (Segments.higher (2 * m) a.R a.group (a.drop m) (fun j => a.keep m j ≠ 0)) (a.first m)
 
 /-- Unstored slots need no threshold. -/
 @[expose] def limit (a : Input) (m i : ℕ) : ℕ :=
@@ -168,7 +165,7 @@ private theorem first_eq (hi : i < 2 * m) (hp : a.keep m i ≠ 0) :
   exact H.least hi (Input.short_of_kept hk) _
 
 private theorem higher_eq (hi : i < 2 * m) (hp : a.keep m i ≠ 0) :
-    a.higher m i = a.up m i := by
+    Segments.higher (2 * m) a.R a.group (a.drop m) (fun j => a.keep m j ≠ 0) i = a.up m i := by
   have hk := (Nat.one_ne_zero.ite_ne_right_iff.1 hp).2.1
   apply (H.retained.higher_least (R := a.R) hi hp).unique
   have eq := Set.image_congr (s := {j | j < 2 * m ∧ a.group j = a.group i})

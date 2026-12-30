@@ -23,7 +23,7 @@ public section
 namespace Cslib.PRAM.ComponentLabeling.ListPhase
 
 open Equiv Algorithms.Cole.Segmented FunctionalGraph.Doubling
-open Cslib.ForMathlib.Nat (pairSwap)
+open Cslib.ForMathlib.Nat (pairSwap pairSwap_pairSwap lt_iff_div_two_lt_div_two_of_ne_pairSwap)
 
 variable {m i j : ℕ} {a : Input} {P : Perm (Fin (2 * m))}
 
@@ -110,10 +110,11 @@ private theorem keep_of_score (hi : i < 2 * m) (hp : a.pres i ≠ 0) (hk : a.kep
   have le := (lb j hj hg).trans (min_le_right ..)
   split
   · rename_i h
-    have ne : j ≠ pairSwap i := fun e => H.no_mate hi hp hk hd (e ▸ hg)
-    have lt := lt_of_le_of_ne (first j hj hg h.1) (fun e => by subst j; omega)
-    unfold pairSwap at ne
-    split at ne <;> omega
+    have ne : i ≠ pairSwap j := fun e =>
+      H.no_mate hi hp hk hd (by rwa [show pairSwap i = j by rw [e, pairSwap_pairSwap]])
+    have lt := (lt_iff_div_two_lt_div_two_of_ne_pairSwap ne).mp
+      (lt_of_le_of_ne (first j hj hg h.1) (fun e => by subst j; omega))
+    omega
   · omega
 
 private theorem score_of_keep (hi : i < 2 * m) (hk : a.kept i ≠ 0)
