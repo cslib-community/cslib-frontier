@@ -89,12 +89,9 @@ theorem word (h : Test m w ρ e p) [Decidable p] :
 
 end Test
 
-theorem eval_min (h : Eval m w ρ e x) (k : Eval m w ρ f y) :
-    Eval m w ρ (.min e f) (min x y) :=
-  ⟨TableTerm.safe_min h.1 k.1, by rw [TableTerm.den_min, h.2, k.2]⟩
-
 theorem Good.read_row {k : ℕ} {a : Input} {ρ : View R} (G : Good m a k ρ)
-    (W : PRAM.Segmented.Width (2 * m) w) (c : Cell) {i : ℕ} (hi : i < 2 * m) (ready : c.level ≤ k) :
+    (W : PRAM.Segmented.Width (2 * m) w) (c : Cell) {i : ℕ} (hi : i < c.used m)
+    (ready : c.level ≤ k) :
     Row m w ρ (read c i) (value m a c i) :=
   ⟨G.read_eval W c hi ready, Nat.le_of_ble_eq_true rfl, Nat.le_of_ble_eq_true rfl⟩
 

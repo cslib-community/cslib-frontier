@@ -7,8 +7,11 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Tests
-public import CslibFrontier.Computability.PRAM.BatchEmbedding
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Workspace
+public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Pipeline
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Tests
+import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Sort
+import CslibFrontier.Computability.PRAM.BatchEmbedding
 
 /-!
 # Invoking the segmented sorter in a phase
@@ -77,14 +80,15 @@ theorem reorder_length (m R : ℕ) (c : Cell) : (reorder m R c).length = 5 + 15 
       (Segments.code (2 * m) a.R (value m a c) i)
 
 variable (W : Width m a.R w) (G : Good m a k ρ) (H : Ordered a P)
-  (hk : 7 ≤ k) (ready : c.level ≤ k) (bound : ∀ i < 2 * m, value m a c i ≤ 2 * m)
+  (hk : 7 ≤ k) (ready : c.level ≤ k) (full : c.used m = 2 * m)
+  (bound : ∀ i < 2 * m, value m a c i ≤ 2 * m)
 
-include W G ready bound in
+include W G ready full bound in
 private theorem encode_eval (hi : i < 2 * m) :
     Row m w ρ (encode m a.R c i) (Segments.code (2 * m) a.R (value m a c) i) := by
   have fit := W.key hi (bound i hi)
   have lit : Eval m w ρ (.lit (2 ^ a.R)) (2 ^ a.R) := .lit W.pow
-  have sum := lit.bin (op := .add) (G.read_eval W.localSize c hi ready)
+  have sum := lit.bin (op := .add) (G.read_eval W.localSize c (by rwa [full]) ready)
     (fit.of_le ((Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt hi)).trans (Nat.le_add_right _ i)))
   have prod := sum.bin (op := .mul) (.lit W.localSize.size)
     (fit.of_le (Nat.le_add_right _ i))
@@ -98,7 +102,7 @@ private def loaded (m : ℕ) (a : Input) (c : Cell) (ρ : View (a.R + 1)) : View
     else if b = .inr (col (.work .rank) 0) then Segments.position a.R a.ptr a.group
     else if b = .inr (col (.work .link) 0) then a.ptr else ρ b
 
-include W G hk ready bound in
+include W G hk ready full bound in
 private theorem load_spec :
     Batch.Step (rows (2 * m)) w (PRAM.Segmented.lanes (2 * m) a.R) mergeSteps mergeRegs ρ
       (Batch.many (2 * m) (inputs a.R) (load m a.R c)) (loaded m a c ρ) := by
@@ -110,7 +114,8 @@ private theorem load_spec :
   · intro b hb i hi
     simp only [inputs, List.mem_cons, List.not_mem_nil, or_false] at hb
     rcases hb with rfl | rfl | rfl
-    · simpa only [Row, Eval, loaded, ↓reduceIte, load, col] using encode_eval W G ready bound hi
+    · simpa only [Row, Eval, loaded, ↓reduceIte, load, col] using
+        encode_eval W G ready full bound hi
     · simpa [Row, Eval, loaded, col, load, value] using
         G.read_row W.localSize .pos hi (show Cell.pos.level ≤ k from hk)
     · simpa [Row, Eval, loaded, col, load, value] using
@@ -126,7 +131,7 @@ theorem SortedBy.result (sorted : SortedBy H c ρ) : Result m a c ρ := by
   rw [← sorted, H.segments.keys_eq (value m a c) hi] at eq
   exact eq
 
-include W G H hk ready bound in
+include W G H hk ready full bound in
 theorem order_spec :
     ∃ σ, Runs m w ρ (order m a.R c) σ ∧ Good m a k σ ∧ SortedBy H c σ := by
   let A := H.segments.layout (value m a c)
@@ -140,14 +145,14 @@ theorem order_spec :
     · simpa [B, loaded, col] using H.segments.layout_backward (value m a c)
   have run := PRAM.Segmented.sort_spec W.localSize W.pow input
   let σ : View (a.R + 1) := Sum.elim (ρ ∘ Sum.inl) (view (state A (3 * a.R)))
-  refine ⟨σ, .cons (load_spec W G hk ready bound) ?_, fun b hb => G b hb, rfl⟩
+  refine ⟨σ, .cons (load_spec W G hk ready full bound) ?_, fun b hb => G b hb, rfl⟩
   refine Batch.Run.embed (len := rows (2 * m)) (f := Sum.inr)
     (fun _ _ eq => Sum.inr.inj eq) run rfl rfl ?_
   rintro (b | b) hb
   · simp [σ, loaded]
   · exact (hb ⟨b, rfl⟩).elim
 
-include W G H ready bound in
+include W G H ready full bound in
 theorem reorder_spec {d : Cell} (before : SortedBy H d ρ) :
     ∃ σ, Runs m w ρ (reorder m a.R c) σ ∧ Good m a k σ ∧ Result m a c σ := by
   let A := H.segments.layout (value m a d)
@@ -165,7 +170,7 @@ theorem reorder_spec {d : Cell} (before : SortedBy H d ρ) :
     · rw [List.length_finRange, PRAM.Segmented.lanes]
       exact Nat.mul_le_mul_right _ (by omega)
     · exact fun _ _ => Batch.effect_fill rfl W.localSize.size.le
-        (fun _ hi => encode_eval W G ready bound hi)
+        (fun _ hi => encode_eval W G ready full bound hi)
     · rintro (b | ⟨f, h⟩) miss
       · rfl
       · refine Eq.trans ?_ (congrFun before (.mk f h)).symm

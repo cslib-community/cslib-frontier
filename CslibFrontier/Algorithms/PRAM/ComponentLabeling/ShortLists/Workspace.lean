@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Retention
-public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Sort
+public import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Columns
+import CslibFrontier.Algorithms.PRAM.Sort.Segmented.Sort
 
 /-!
 # Workspace of a short-list phase
@@ -74,7 +75,7 @@ inductive Cell
   deriving DecidableEq
 
 /-- All scalar columns in storage order. -/
-@[expose] def cells : List Cell :=
+private def cells : List Cell :=
   [.pres, .succ, .thr, .inI, .ptr, .lead, .short, .whole, .kept, .group, .pos, .bucket,
     .drop, .index, .first, .after, .boundary, .keep, .successor, .limit, .jump]
 
@@ -161,9 +162,55 @@ abbrev Term (R : ℕ) := TableTerm (Name R)
 /-- A sequence of barriers in the workspace. -/
 abbrev Code (R : ℕ) := List (List (Batch (Name R)))
 
-/-- Columns whose results have already been established. -/
+/-- Incoming flags are indexed by edge, all other columns by entry. -/
+@[expose] def Cell.used (c : Cell) (m : ℕ) : ℕ :=
+  if c = .inI then m else 2 * m
+
+private theorem used_le (c : Cell) : c.used m ≤ 2 * m := by
+  unfold Cell.used
+  split <;> omega
+
+/-- Established columns agree on the rows used by the phase. Padding is arbitrary. -/
 @[expose] def Good (m : ℕ) (a : Input) (k : ℕ) (ρ : View K) : Prop :=
-  ∀ c : Cell, c.level ≤ k → ρ (.inl c) = value m a c
+  ∀ c : Cell, c.level ≤ k → ∀ i < c.used m, ρ (.inl c) i = value m a c i
+
+/-- A phase takes one incoming flag per edge. Only stored entries need a
+threshold, so a phase may follow another one that clears unused thresholds. -/
+structure Inputs (m : ℕ) (a : Input) (ρ : View K) : Prop where
+  /-- Presence flags on all physical entries. -/
+  pres : ∀ i < 2 * m, ρ (.inl .pres) i = a.pres i
+  /-- Successors, including the slots of absent entries. -/
+  succ : ∀ i < 2 * m, ρ (.inl .succ) i = a.succ i
+  /-- Thresholds on stored entries. -/
+  thr : ∀ i < 2 * m, a.pres i ≠ 0 → ρ (.inl .thr) i = a.thr i
+  /-- Incoming reports, indexed by edge. -/
+  inI : ∀ e < m, ρ (.inl .inI) e = a.inI e
+
+-- The missing entry has a cleared threshold. Row 1 of the one-edge flag
+-- table contains junk. The logical threshold is one even out of range.
+example :
+    let a : Input := ⟨0, 1, 1, id, (1 - ·), id, fun _ => 1, fun _ => 0⟩
+    let ρ : View 0 := fun c i => if c = .inl .pres ∨ c = .inl .thr then 1 - i else i
+    Inputs 1 a ρ := by
+  refine ⟨fun _ _ => rfl, fun _ _ => rfl, ?_, ?_⟩
+  · intro i _ hi
+    change 1 - i ≠ 0 at hi
+    obtain rfl : i = 0 := by omega
+    rfl
+  · intro i hi
+    change i = 0
+    omega
+
+theorem Inputs.ready {ρ : View K} (h : Inputs m a ρ) (H : Ordered a P) :
+    let b := {a with thr := ρ (.inl .thr)}
+    Ordered b P ∧ Good m b 0 ρ := by
+  refine ⟨⟨H.weights, H.top, H.ptr, H.stored⟩, ?_⟩
+  intro c hc
+  cases c <;> simp [Cell.level] at hc
+  · exact h.pres
+  · exact h.succ
+  · exact fun _ _ => rfl
+  · exact h.inI
 
 /-- Width sufficient for the constants and packed keys of the two sorts. -/
 structure Width (m R w : ℕ) : Prop where
@@ -227,13 +274,13 @@ abbrev Eval (m w : ℕ) (ρ : View R) (e : Term R) (x : ℕ) :=
   e.Computes (rows (2 * m)) w ρ x
 
 theorem Good.get {e : Term K} (G : Good m a k ρ) (c : Cell)
-    (idx : Eval m w ρ e i) (hi : i < 2 * m) (ready : c.level ≤ k) :
+    (idx : Eval m w ρ e i) (hi : i < c.used m) (ready : c.level ≤ k) :
     Eval m w ρ (.get (.inl c) e) (value m a c i) :=
-  (idx.get (a := Sum.inl c) hi).congr (congrFun (G c ready) _)
+  (idx.get (a := Sum.inl c) (hi.trans_le (used_le c))).congr (G c ready i hi)
 
 theorem Good.read_eval (G : Good m a k ρ) (W : PRAM.Segmented.Width (2 * m) w)
-    (c : Cell) (hi : i < 2 * m) (ready : c.level ≤ k) :
+    (c : Cell) (hi : i < c.used m) (ready : c.level ≤ k) :
     Eval m w ρ (read c i) (value m a c i) :=
-  G.get c (.lit (W.index hi)) hi ready
+  G.get c (.lit (W.index (hi.trans_le (used_le c)))) hi ready
 
 end Cslib.PRAM.ComponentLabeling.ListPhase.Machine

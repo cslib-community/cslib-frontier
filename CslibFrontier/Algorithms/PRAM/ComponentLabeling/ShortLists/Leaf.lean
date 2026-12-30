@@ -7,8 +7,11 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Identify
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Workspace
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Identify
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Tests
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Winner
+import CslibFrontier.Computability.PRAM.BatchDoubling
 
 /-!
 # Report-only short-list phases
@@ -65,8 +68,8 @@ private theorem offer_eval (G : Good m a 5 ρ) (hi : i < 2 * m) :
         (Test.eq W.one (G.read_eval W .lead hi (by decide))
           (G.read_eval W .lead hj (by decide))))
   have cut : Eval m w ρ _ (min (a.thr i) m) :=
-    eval_min (G.read_eval W .thr hi (by decide)) (.lit (top.of_le (by omega)))
-  refine ⟨eval_min (inside.choose (.lit top) (.lit (top.of_le (by omega))))
+    (G.read_eval W .thr hi (by decide)).min (.lit (top.of_le (by omega)))
+  refine ⟨(inside.choose (.lit top) (.lit (top.of_le (by omega)))).min
     (cut.bin (op := .mul) (.lit (top.of_le (by omega))) (top.of_le ?_)), ?_⟩
   · change min (a.thr i) m * 4 ≤ 4 * m
     omega
@@ -98,15 +101,18 @@ end
 /-- The odd slot codes and even cutoffs fit whenever the sentinel `4 * m` does.
 A leaf needs two lanes per entry and no storage for the sorter. -/
 theorem leaf_outputs (top : WordRAM.Fits w (4 * m)) (H : Ordered a P) (hc : a.cap = 1)
-    (start : Good m a 0 ρ) :
+    (start : Inputs m a ρ) :
     ∃ σ, Batch.Run (Segmented.rows (2 * m)) w (2 * (2 * m)) Segmented.mergeSteps
       Segmented.mergeRegs ρ (leaf m a.R) σ ∧ ∀ i < 2 * m, σ (.inl .keep) i = a.pres' i := by
-  suffices ∃ σ, Runs m w ρ (leaf m a.R) σ ∧ ∀ i < 2 * m, σ (.inl .keep) i = a.pres' i by
+  obtain ⟨ord, good⟩ := start.ready H
+  suffices ∃ σ, Runs m w ρ (leaf m a.R) σ ∧ ∀ i < 2 * m,
+      σ (.inl .keep) i = ({a with thr := ρ (.inl .thr)} : Input).pres' i by
     obtain ⟨σ, run, done⟩ := this
-    exact ⟨σ, run.recount (leaf_narrow m a.R), done⟩
+    exact ⟨σ, run.recount (leaf_narrow m a.R), fun i hi =>
+      (done i hi).trans ((ord.keep_eq hi).symm.trans (H.outputs_of_thresholds start.thr hi).1)⟩
   rcases Nat.eq_zero_or_pos m with rfl | hm
-  · obtain ⟨σ, run, done⟩ := run_leaf (w := 3) ⟨by decide, by decide⟩ (by decide) H hc start
+  · obtain ⟨σ, run, done⟩ := run_leaf (w := 3) ⟨by decide, by decide⟩ (by decide) ord hc good
     exact ⟨σ, run.of_zero_lanes, done⟩
-  exact run_leaf ⟨top.of_le (by omega), top.of_le (by omega)⟩ top H hc start
+  exact run_leaf ⟨top.of_le (by omega), top.of_le (by omega)⟩ top ord hc good
 
 end Cslib.PRAM.ComponentLabeling.ListPhase.Machine

@@ -7,7 +7,8 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Tests
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Operations
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Tests
 
 /-!
 # Finding segments and their positions
@@ -95,7 +96,7 @@ private theorem ptr_spec : Advances (K := K) m w a 0 1 (assign m .ptr ptr) := by
   have hj := pairSwap_lt_two_mul hi
   have ex := Test.and (.nz (G.read_eval W .pres hi (by decide)))
     (Test.and (.nz (G.read_eval W .pres hj (by decide)))
-      (.nz (G.read_eval W .inI (i := i / 2) (by omega) (by decide))))
+      (.nz (G.read_eval W .inI (show i / 2 < m by omega) (by decide))))
   have iff : (a.pres i ≠ 0 ∧ a.pres (pairSwap i) ≠ 0 ∧ a.inI (i / 2) ≠ 0) ↔ a.full i ≠ 0 :=
     Nat.one_ne_zero.ite_ne_right_iff.symm
   exact ⟨(ex.cong iff).choose (G.read_eval W .succ hj (by decide))
@@ -123,7 +124,7 @@ private theorem whole_spec :
     if a.inI (i / 2) ≠ 0 ∧ a.pres (pairSwap i) = 0 then 0 else 1)
     W (by intro d; cases d <;> decide) (by decide) (fun _ => H.ptr_lt) ?_ rfl
   intro ρ G i hi
-  have miss := Test.and (.nz (G.read_eval W .inI (i := i / 2) (by omega) (by decide)))
+  have miss := Test.and (.nz (G.read_eval W .inI (show i / 2 < m by omega) (by decide)))
     (.zero W.one (G.read_eval W .pres (pairSwap_lt_two_mul hi) (by decide)))
   exact ⟨G.read_row W .ptr hi (by decide), miss.choose (.lit (WordRAM.fits_zero w))
     (.lit W.one), Nat.le_of_ble_eq_true rfl, Nat.le_of_ble_eq_true rfl⟩

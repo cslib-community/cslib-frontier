@@ -7,8 +7,11 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Identify
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Readout
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Workspace
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Identify
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Readout
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Tests
+import CslibFrontier.Computability.PRAM.BatchDoubling
 
 /-!
 # A complete short-list phase
@@ -81,7 +84,7 @@ private theorem bound_eval {ρ : View (a.R + 1)} (G : Good m a 10 ρ) {i : ℕ} 
   have r : Eval m w ρ (rejected m a.cap i) (a.rejected m i) :=
     (skip.choose (.lit (W.localSize.size.of_le (show m ≤ 2 * m by omega)))
       (.lit (W.localSize.index (show i / 2 < 2 * m by omega)))).congr (ite_not ..)
-  exact eval_min (G.read_eval W.localSize .thr hi (by decide)) r
+  exact (G.read_eval W.localSize .thr hi (by decide)).min r
 
 include H in
 private theorem boundary_spec : Advances (K := a.R + 1) m w a 10 11
@@ -148,21 +151,23 @@ omit W in
 /-- Recover the three output columns from arbitrary scratch contents.
 Only the packed keys constrain word width. With no slots, zero bits suffice. -/
 theorem phase_outputs {ρ : View (a.R + 1)} (keys : (2 ^ a.R + (2 * m + 1)) * (2 * m) ≤ 2 ^ w)
-    (H : Ordered a P) (start : Good m a 0 ρ) :
+    (H : Ordered a P) (start : Inputs m a ρ) :
     ∃ σ, Runs m w ρ (phase m a.R a.cap) σ ∧ ∀ i < 2 * m,
       σ (.inl .keep) i = a.pres' i ∧ σ (.inl .successor) i = a.succ' m i ∧
         σ (.inl .limit) i = if a.pres' i ≠ 0 then a.nthr i else 0 := by
+  let b := {a with thr := ρ (.inl .thr)}
+  obtain ⟨ord, good⟩ := start.ready H
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · let u := a.R + 4
     have big := Nat.lt_two_pow_self (n := u)
     have width : Width 0 a.R u := by
       refine ⟨?_, Nat.pow_lt_pow_right Nat.one_lt_two (by unfold u; omega), by simp⟩
       exact lt_of_le_of_lt (by unfold u; omega) big
-    obtain ⟨σ, run, _⟩ := phase_spec width H ρ start
+    obtain ⟨σ, run, _⟩ := phase_spec (a := b) width ord ρ good
     exact ⟨σ, run.of_zero_lanes, fun _ hi => by omega⟩
-  obtain ⟨σ, run, done⟩ := phase_spec (.of_keys hm keys) H ρ start
+  obtain ⟨σ, run, done⟩ := phase_spec (a := b) (.of_keys hm keys) ord ρ good
   refine ⟨σ, run, fun i hi => ?_⟩
-  rw [done .keep (by decide), done .successor (by decide), done .limit (by decide)]
-  exact ⟨H.keep_eq hi, H.successor_eq hi, H.limit_eq hi⟩
+  rw [done .keep (by decide) i hi, done .successor (by decide) i hi, done .limit (by decide) i hi]
+  exact H.outputs_of_thresholds start.thr hi
 
 end Cslib.PRAM.ComponentLabeling.ListPhase.Machine

@@ -7,7 +7,9 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.SortCall
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Workspace
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.SortCall
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Tests
 
 /-!
 # Duplicate detection and ranking in the phase program
@@ -125,7 +127,7 @@ private theorem finish {ρ : View (a.R + 1)} (G : Good m a 9 ρ) (S : Result m a
       (Sum.elim (extract m a.R) (fun _ _ => .lit 0))] σ ∧ Good m a 10 σ := by
   let σ : View (a.R + 1) := Sum.elim (fun d => if d ∈ results then value m a d else ρ (.inl d))
     (ρ ∘ Sum.inr)
-  refine ⟨σ, Batch.Step.run ?_, fun b hb => ?_⟩
+  refine ⟨σ, Batch.Step.run ?_, fun b hb i hi => ?_⟩
   · have nd : results.Nodup := by decide
     refine Batch.many_spec (nd.map (fun _ _ h => Sum.inl.inj h)) (fun _ _ => rfl)
       W.localSize.size.le ?_ ?_ ?_
@@ -136,12 +138,12 @@ private theorem finish {ρ : View (a.R + 1)} (G : Good m a 9 ρ) (S : Result m a
     · intro b hb i hi
       obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hb
       simpa only [σ, Sum.elim_inl, ite_eq_left hd, Row, Eval] using extract_spec W S hi d hd
-  · change (if b ∈ results then _ else _) = _
+  · simp only [σ, Sum.elim_inl]
     split
     · rfl
     · rename_i h
       have eq : b.level = 10 → b ∈ results := by cases b <;> decide
-      exact G b (Nat.le_of_lt_succ (hb.lt_of_ne (mt eq h)))
+      exact G b (Nat.le_of_lt_succ (hb.lt_of_ne (mt eq h))) i hi
 
 include W H in
 theorem clean_spec : Advances m w a 8 10 (clean m a.R) := by
@@ -156,12 +158,12 @@ theorem clean_spec : Advances m w a 8 10 (clean m a.R) := by
     change a.drop m i ≤ _
     rw [Input.drop]
     split <;> omega
-  obtain ⟨σ, run, post, sorted⟩ := order_spec W G H (by decide) (by decide) first
+  obtain ⟨σ, run, post, sorted⟩ := order_spec W G H (by decide) (by decide) rfl first
   obtain ⟨τ, discard, good, same⟩ :=
     assign_at W.localSize (c := .drop) (by intro d; cases d <;> decide) post
       (fun _ hi => drop_eval W post sorted.result hi)
   have pre : SortedBy H .bucket τ := same.trans sorted
-  obtain ⟨υ, next, g, result⟩ := reorder_spec W good H (by decide) second pre
+  obtain ⟨υ, next, g, result⟩ := reorder_spec W good H (by decide) rfl second pre
   obtain ⟨out, copy, done⟩ := finish W g result
   exact ⟨out, ((run.append discard).append next).append copy, done⟩
 

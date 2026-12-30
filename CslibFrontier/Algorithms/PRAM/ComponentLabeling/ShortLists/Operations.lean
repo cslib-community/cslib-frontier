@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ShortLists.Workspace
-public import CslibFrontier.Computability.PRAM.BatchDoubling
+public import CslibFrontier.Computability.PRAM.TableDoubling
+import CslibFrontier.Computability.PRAM.BatchDoubling
 
 /-!
 # Assignment and window operations of a phase
@@ -52,13 +53,13 @@ theorem assign_run (W : PRAM.Segmented.Width (2 * m) w) {ρ : View K} {v : ℕ �
 theorem assign_at (W : PRAM.Segmented.Width (2 * m) w) (unique : Single k c) {ρ : View K}
     (G : Good m a k ρ) (eval : ∀ i < 2 * m, Row m w ρ (e i) (value m a c i)) :
     ∃ σ, Runs m w ρ (assign m c e) σ ∧ Good m a (k + 1) σ ∧ σ ∘ Sum.inr = ρ ∘ Sum.inr := by
-  refine ⟨_, assign_run (c := c) W eval, fun b hb => ?_,
+  refine ⟨_, assign_run (c := c) W eval, fun b hb i hi => ?_,
     funext fun _ => update_of_ne (by simp) _ _⟩
-  change update ρ (.inl c) (value m a c) (.inl b) = _
+  change update ρ (.inl c) (value m a c) (.inl b) i = _
   by_cases eq : b = c
   · rw [eq, update_self]
   · rw [update_of_ne (mt Sum.inl.inj eq)]
-    exact G _ (Nat.le_of_lt_succ (hb.lt_of_ne (mt (unique b) eq)))
+    exact G _ (Nat.le_of_lt_succ (hb.lt_of_ne (mt (unique b) eq))) i hi
 
 theorem assign_spec (W : PRAM.Segmented.Width (2 * m) w) (unique : Single k c)
     (eval : ∀ ρ, Good m a k ρ → ∀ i < 2 * m, Row m w ρ (e i) (value m a c i)) :
@@ -136,7 +137,8 @@ private theorem advance_fold (unique : Single k c) {code : Code K} {u : ℕ → 
   obtain ⟨σ, runs, good, done⟩ := run ρ G
   refine ⟨σ, runs, fun b hb => ?_⟩
   by_cases eq : b = c
-  · rwa [eq, result]
+  · rw [eq, result, done]
+    exact fun _ _ => rfl
   · exact good _ (Nat.le_of_lt_succ (hb.lt_of_ne (mt (unique b) eq)))
 
 variable {v f : ℕ → ℕ} (W : PRAM.Segmented.Width (2 * m) w) (unique : Single k c)
