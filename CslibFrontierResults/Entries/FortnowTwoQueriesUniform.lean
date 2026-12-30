@@ -76,7 +76,8 @@ register_result "fortnow-two-queries-uniform-characterization" where
     is none, a padding of z in the proof system E. Formal-setting departures: the satisfiability \
     problem is CNF-SAT (encCNF '' SAT) rather than Circuit-SAT, and strings that do not encode a \
     formula count as unsatisfiable, as in the paper; the gaps considered at scale n have \
-    lengths between n and a polynomial in n, written as words of twice that length, in place \
-    of the gaps of length exactly n with n + 1 bits; and the requests are padded to length at \
+    lengths between n and a polynomial N n, and the flag and the first gap u are N n + 2 bits, \
+    the flag and then N n - |u| zeros, a one and u (Cslib.BitString.encodeWord), in place of \
+    the flag and a gap of length exactly n in n + 1 bits; and the requests are padded to length at \
     least SAT.queryBound n, which bounds the formulas that the self-reduction of a formula of \
     size at most n asks about, where the paper pads to length at least n."

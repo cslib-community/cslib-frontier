@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.PH
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
 public import CslibFrontier.Foundations.Data.BitString.List.LeastBinary
+public import CslibFrontier.Foundations.Data.BitString.List.WordCode
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.WordCode
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -19,12 +21,12 @@ import CslibFrontier.Tactic.PolyTime
 
 [Fortnow2026, Section 7.1] writes the least gap of length `n` as bits `β_n` and observes that
 `{(1ⁿ, i) : β_n[i] = 1}` is in `PH`. Here the set is any `S ∈ PH` of strings and the strings
-considered at scale `n` are those of length between `n` and `M n`. A string is given by a
-*word* of length `2 M n`: the number of `true` bits among the first `M n` says how many bits
-of the second half are the string (`Cslib.Complexity.TwoQueries.decodeWord`). Several words may
-stand for one string. The *first* word, the one of least binary value, among the words whose
-string is in `S` and has length at least `n`, is unique; its bits, after a flag that says
-whether there is such a word, form the language `firstLang`.
+considered at scale `n` are those of length between `n` and `M n`. A string `u` is given by a
+*word* of length `M n + 1`, its code `M n - |u|` zeros, a one, then `u`
+(`Cslib.BitString.encodeWord`), and a word stands for what follows its first one
+(`Cslib.BitString.decodeWord`). The *first* word, the one of least binary value, among the
+words whose string is in `S` and has length at least `n`, is unique; its bits, after a flag that
+says whether there is such a word, form the language `firstLang`.
 
 ## Main results
 
@@ -44,37 +46,12 @@ whether there is such a word, form the language `firstLang`.
 namespace Cslib.Complexity.TwoQueries
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open Cslib.BitString (decodeWord)
 
-/-- **The string that a word of length `2 M` stands for**: the first `M` bits count the bits of
-the second half that belong to the string. -/
-def decodeWord (M : ℕ) (w : Str) : Str := (w.drop M).take ((w.take M).count true)
-
-theorem length_decodeWord_le (M : ℕ) {w : Str} (hw : w.length = 2 * M) :
-    (decodeWord M w).length ≤ M := by
-  unfold decodeWord
-  rw [List.length_take, List.length_drop]
-  omega
-
-/-- **Every string of length at most `M` is stood for by a word of length `2 M`.** -/
-theorem exists_word_decode (M : ℕ) {u : Str} (hu : u.length ≤ M) :
-    ∃ w : Str, w.length = 2 * M ∧ decodeWord M w = u := by
-  refine ⟨List.replicate u.length true ++ List.replicate (M - u.length) false ++
-    (u ++ List.replicate (M - u.length) false), ?_, ?_⟩
-  · simp only [List.length_append, List.length_replicate]
-    omega
-  · have h1 : (List.replicate u.length true ++ List.replicate (M - u.length) false).length =
-        M := by
-      simp only [List.length_append, List.length_replicate]
-      omega
-    unfold decodeWord
-    rw [List.take_append_of_le_length h1.ge, List.take_of_length_le h1.le,
-      List.drop_left' h1]
-    simp [List.count_replicate]
-
-/-- **The words at scale `n`**: of length `2 M n`, standing for a string of `S` of length at
+/-- **The words at scale `n`**: of length `M n + 1`, standing for a string of `S` of length at
 least `n`. -/
 def Cand (S : Set Str) (M : ℕ → ℕ) (n : ℕ) (w : Str) : Prop :=
-  w.length = 2 * M n ∧ n ≤ (decodeWord (M n) w).length ∧ decodeWord (M n) w ∈ S
+  w.length = M n + 1 ∧ n ≤ (decodeWord w).length ∧ decodeWord w ∈ S
 
 /-- **The bits of the first word**: `(n, i)` is in the language when some word at scale `n` is
 the one of least value and `i = 0` (the flag), or bit `i - 1` of that word is `true`. -/
@@ -109,24 +86,22 @@ variable {S : Set Str} {M : ℕ → ℕ}
 
 /-- **The candidate words form a problem in `PH`** when `S` does and `M` is computable in
 polynomial time in unary. -/
-theorem cand_mem_PH (hS : S ∈ PH encBits) (hM : ComputableInPolyTime M encUnary encUnary) :
+private theorem cand_mem_PH (hS : S ∈ PH encBits) (hM : ComputableInPolyTime M encUnary encUnary) :
     {x : ℕ × Str | Cand S M x.1 x.2} ∈ PH (encProd encUnary encBits) := by
-  have hdec : ComputableInPolyTime (fun x : ℕ × Str => decodeWord (M x.1) x.2)
-      (encProd encUnary encBits) encBits := by
-    have := hM
-    unfold decodeWord
-    polytime
-  have hguard : {x : ℕ × Str | x.2.length = 2 * M x.1 ∧
-      x.1 ≤ (decodeWord (M x.1) x.2).length} ∈ P (encProd encUnary encBits) := by
-    refine ⟨fun x => decide (x.2.length = 2 * M x.1) &&
-      decide (x.1 ≤ (decodeWord (M x.1) x.2).length), ?_, fun x => by simp⟩
+  have hdec : ComputableInPolyTime (fun x : ℕ × Str => decodeWord x.2)
+      (encProd encUnary encBits) encBits :=
+    bitsDecodeWord.comp (snd _ _)
+  have hguard : {x : ℕ × Str | x.2.length = M x.1 + 1 ∧
+      x.1 ≤ (decodeWord x.2).length} ∈ P (encProd encUnary encBits) := by
+    refine ⟨fun x => decide (x.2.length = M x.1 + 1) &&
+      decide (x.1 ≤ (decodeWord x.2).length), ?_, fun x => by simp⟩
     have := hM
     have := hdec
     polytime
-  have hpre : {x : ℕ × Str | decodeWord (M x.1) x.2 ∈ S} ∈ PH (encProd encUnary encBits) :=
+  have hpre : {x : ℕ × Str | decodeWord x.2 ∈ S} ∈ PH (encProd encUnary encBits) :=
     (show PolyTimeReducible (encProd encUnary encBits) encBits
-      {x : ℕ × Str | decodeWord (M x.1) x.2 ∈ S} S from
-      ⟨fun x => decodeWord (M x.1) x.2, hdec, fun _ => Iff.rfl⟩).mem_PH hS
+      {x : ℕ × Str | decodeWord x.2 ∈ S} S from
+      ⟨fun x => decodeWord x.2, hdec, fun _ => Iff.rfl⟩).mem_PH hS
   have := inter_mem_PH (P_subset_PH hguard) hpre
   convert this using 1
   ext x
@@ -144,11 +119,11 @@ theorem firstLang_mem_PH (hS : S ∈ PH encBits) (hM : ComputableInPolyTime M en
       (encProd encUnary encBits) {x : (ℕ × ℕ) × Str | Cand S M x.1.1 x.2}
       {x : ℕ × Str | Cand S M x.1 x.2} from
       ⟨fun x => (x.1.1, x.2), by polytime, fun _ => Iff.rfl⟩).mem_PH hc
-  have hN : ComputableInPolyTime (fun x : (ℕ × ℕ) × Str => 2 * M x.1.1)
+  have hN : ComputableInPolyTime (fun x : (ℕ × ℕ) × Str => M x.1.1 + 1)
       (encProd (encProd encUnary encUnary) encBits) encUnary := by
     have := hM
     polytime
-  have h2 : {x : (ℕ × ℕ) × Str | ∀ w' : Str, w'.length = 2 * M x.1.1 → Cand S M x.1.1 w' →
+  have h2 : {x : (ℕ × ℕ) × Str | ∀ w' : Str, w'.length = M x.1.1 + 1 → Cand S M x.1.1 w' →
       Cslib.BitString.binaryValue x.2 ≤ Cslib.BitString.binaryValue w'} ∈
       PH (encProd (encProd encUnary encUnary) encBits) := by
     have hcand' : {y : ((ℕ × ℕ) × Str) × Str | Cand S M y.1.1.1 y.2} ∈
@@ -176,7 +151,7 @@ theorem firstLang_mem_PH (hS : S ∈ PH encBits) (hM : ComputableInPolyTime M en
     refine P_subset_PH ⟨fun x => decide (x.1.2 = 0) || x.2.getD (x.1.2 - 1) false, ?_,
       fun x => by simp⟩
     polytime
-  have hN' : ComputableInPolyTime (fun a : ℕ × ℕ => 2 * M a.1)
+  have hN' : ComputableInPolyTime (fun a : ℕ × ℕ => M a.1 + 1)
       (encProd encUnary encUnary) encUnary := by
     have := hM
     polytime

@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import Cslib.Foundations.Data.Polynomial.Monotone
 import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.WordCode
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -63,6 +64,7 @@ bits say there is no gap, by a proof in `E` of a padding of `z` of length at mos
 namespace Cslib.Complexity.TwoQueries
 
 open Cslib.Logic.PL Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Cslib.Complexity
+open Cslib.BitString (decodeWord encodeWord decodeWord_encodeWord length_encodeWord)
 
 local notation "𝒮" => (encCNF '' SAT : Set Str)
 
@@ -112,7 +114,7 @@ private theorem exists_scaled_proof_system {Ψ : Set (ℕ × Str)}
 
 /-- **The certifiable answers**: `(q, true)` with `q` satisfiable, and `(q, false)` with a proof
 of `q` in `E`. -/
-def certSet (E : Set Str) : Set (Str × Bool) :=
+private def certSet (E : Set Str) : Set (Str × Bool) :=
   {x | (x.2 = true ∧ x.1 ∈ 𝒮) ∨ (x.2 = false ∧ x.1 ∈ E)}
 
 /-- The certifiable answers form a problem in `NP`. -/
@@ -172,10 +174,10 @@ variable (Z : DichotomySetup)
 
 /-- **The attempt under request `i`**: the self-reduction of the formula that `z` encodes, with
 the decoder `V` under the request `q (n, i)` as its decision procedure. -/
-def attempt (x : ℕ × Str) (i : ℕ) : Str :=
+private def attempt (x : ℕ × Str) (i : ℕ) : Str :=
   SAT.search (fun ψ => Z.V (Z.q (x.1, i), encCNF ψ)) (cnfDecoder.decode x.2)
 
-theorem attempt_pt : ComputableInPolyTime (fun y : (ℕ × Str) × ℕ => Z.attempt y.1 y.2)
+private theorem attempt_pt : ComputableInPolyTime (fun y : (ℕ × Str) × ℕ => Z.attempt y.1 y.2)
     (encProd (encProd encUnary encBits) encUnary) encBits := by
   have := Z.hV
   have := Z.hq
@@ -186,11 +188,11 @@ theorem attempt_pt : ComputableInPolyTime (fun y : (ℕ × Str) × ℕ => Z.atte
 
 /-- **The search algorithm** of [Fortnow2026, Theorem 15]: the first attempt that satisfies the
 formula that `z` encodes, as a certificate for `SAT.verifier`, or `[]` if there is none. -/
-def find (x : ℕ × Str) : Str :=
-  (((List.range (2 * Z.Nn.eval x.1 + 1)).map fun i => Z.attempt x i).filter
+private def find (x : ℕ × Str) : Str :=
+  (((List.range (Z.Nn.eval x.1 + 2)).map fun i => Z.attempt x i).filter
     fun c => SAT.verifier (cnfDecoder.decode x.2, c)).getD 0 []
 
-theorem find_pt : ComputableInPolyTime Z.find (encProd encUnary encBits) encBits := by
+private theorem find_pt : ComputableInPolyTime Z.find (encProd encUnary encBits) encBits := by
   have := Z.attempt_pt
   have := cnfDecoder.computableInPolyTime
   have := SAT.computableInPolyTime_verifier
@@ -199,10 +201,10 @@ theorem find_pt : ComputableInPolyTime Z.find (encProd encUnary encBits) encBits
   polytime
 
 /-- **The search succeeds** when `z` encodes a formula that `find (n, z)` satisfies. -/
-def search (x : ℕ × Str) : Bool :=
+private def search (x : ℕ × Str) : Bool :=
   decide (encCNF (cnfDecoder.decode x.2) = x.2) && SAT.verifier (cnfDecoder.decode x.2, Z.find x)
 
-theorem search_pt : ComputableInPolyTime Z.search (encProd encUnary encBits) encBool := by
+private theorem search_pt : ComputableInPolyTime Z.search (encProd encUnary encBits) encBool := by
   have := Z.find_pt
   have := cnfDecoder.computableInPolyTime
   have := SAT.computableInPolyTime_verifier
@@ -212,7 +214,7 @@ theorem search_pt : ComputableInPolyTime Z.search (encProd encUnary encBits) enc
 
 /-- **The search returns satisfying assignments**: it succeeds on `z` exactly when `find (n, z)`
 satisfies a formula that `z` encodes. -/
-theorem search_iff (n : ℕ) (z : Str) :
+private theorem search_iff (n : ℕ) (z : Str) :
     Z.search (n, z) = true ↔ ∃ φ, encCNF φ = z ∧ SAT.verifier (φ, Z.find (n, z)) = true := by
   simp only [search, Bool.and_eq_true, decide_eq_true_eq]
   refine ⟨fun h => ⟨_, h⟩, ?_⟩
@@ -221,53 +223,52 @@ theorem search_iff (n : ℕ) (z : Str) :
   exact ⟨rfl, h⟩
 
 /-- **The search is sound.** -/
-theorem search_sound (n : ℕ) (z : Str) (h : Z.search (n, z) = true) : z ∈ 𝒮 := by
+private theorem search_sound (n : ℕ) (z : Str) (h : Z.search (n, z) = true) : z ∈ 𝒮 := by
   obtain ⟨φ, rfl, h⟩ := (Z.search_iff n z).mp h
   exact ⟨φ, ⟨_, h⟩, rfl⟩
 
 /-- **The problem that the proofs certify**: at scale `n`, the string `z` has size at most `n`
-and there is a list `b` of `2 Nn n + 1` bits, whose entries are `p ⊕ s ∘ q` with each answer
+and there is a list `b` of `Nn n + 2` bits, whose entries are `p ⊕ s ∘ q` with each answer
 `s (q (n, i))` certifiable, such that either the first bit says there is a gap and the
 string `u` of the remaining bits is a gap on which `V` rejects `z`, or it says there is none and a
 padding of `z` has a proof in `E`. -/
-def Phi (a : ℕ × Str) (b : Str) : Prop :=
-  b.length = 2 * Z.Nn.eval a.1 + 1 ∧
-  (∀ i < 2 * Z.Nn.eval a.1 + 1,
+private def Phi (a : ℕ × Str) (b : Str) : Prop :=
+  b.length = Z.Nn.eval a.1 + 2 ∧
+  (∀ i < Z.Nn.eval a.1 + 2,
     (Z.q (a.1, i), xor (b.getD i false) (Z.p (a.1, i))) ∈ certSet Z.E) ∧
-  ((b.getD 0 false = true ∧ Z.V (decodeWord (Z.Nn.eval a.1) (b.drop 1), a.2) = false) ∨
+  ((b.getD 0 false = true ∧ Z.V (decodeWord (b.drop 1), a.2) = false) ∨
     (b.getD 0 false = false ∧ Z.pd a ∈ Z.E))
 
 /-- **The proved instances**. -/
-def Psi : Set (ℕ × Str) := {a | a.2.length ≤ a.1 ∧ ∃ b, Z.Phi a b}
+private def Psi : Set (ℕ × Str) := {a | a.2.length ≤ a.1 ∧ ∃ b, Z.Phi a b}
 
 /-- **The proved instances form a problem in `NP`.** -/
-theorem psi_mem_NP : Z.Psi ∈ NP (encProd encUnary encBits) := by
-  have hT1 : {x : (ℕ × Str) × Str | ∀ i < 2 * Z.Nn.eval x.1.1 + 1,
+private theorem psi_mem_NP : Z.Psi ∈ NP (encProd encUnary encBits) := by
+  have hT1 : {x : (ℕ × Str) × Str | ∀ i < Z.Nn.eval x.1.1 + 2,
       (Z.q (x.1.1, i), xor (x.2.getD i false) (Z.p (x.1.1, i))) ∈ certSet Z.E} ∈
       NP (encProd (encProd encUnary encBits) encBits) := by
     have := unary_eval Z.Nn
     refine PolyTimeCTTReducible.mem_NP (B := {y : ((ℕ × Str) × Str) × ℕ |
       (Z.q (y.1.1.1, y.2), xor (y.1.2.getD y.2 false) (Z.p (y.1.1.1, y.2))) ∈ certSet Z.E})
-      ⟨fun x => 2 * Z.Nn.eval x.1.1 + 1, id, ⟨by polytime, by polytime⟩, fun _ => Iff.rfl⟩ ?_
+      ⟨fun x => Z.Nn.eval x.1.1 + 2, id, ⟨by polytime, by polytime⟩, fun _ => Iff.rfl⟩ ?_
     · have := Z.hp
       have := Z.hq
       exact PolyTimeReducible.mem_NP ⟨fun y => (Z.q (y.1.1.1, y.2),
           xor (y.1.2.getD y.2 false) (Z.p (y.1.1.1, y.2))), by polytime, fun _ => Iff.rfl⟩
         (certSet_mem_NP Z.hE)
-  have hT2 : {x : (ℕ × Str) × Str | x.2.length = 2 * Z.Nn.eval x.1.1 + 1} ∈
+  have hT2 : {x : (ℕ × Str) × Str | x.2.length = Z.Nn.eval x.1.1 + 2} ∈
       NP (encProd (encProd encUnary encBits) encBits) := by
-    refine P_subset_NP ⟨fun x => decide (x.2.length = 2 * Z.Nn.eval x.1.1 + 1), ?_,
+    refine P_subset_NP ⟨fun x => decide (x.2.length = Z.Nn.eval x.1.1 + 2), ?_,
       fun x => by simp⟩
     have := unary_eval Z.Nn
     polytime
   have hT3a : {x : (ℕ × Str) × Str | x.2.getD 0 false = true ∧
-      Z.V (decodeWord (Z.Nn.eval x.1.1) (x.2.drop 1), x.1.2) = false} ∈
+      Z.V (decodeWord (x.2.drop 1), x.1.2) = false} ∈
       NP (encProd (encProd encUnary encBits) encBits) := by
     refine P_subset_NP ⟨fun x => x.2.getD 0 false &&
-      !Z.V (decodeWord (Z.Nn.eval x.1.1) (x.2.drop 1), x.1.2), ?_, fun x => by simp⟩
+      !Z.V (decodeWord (x.2.drop 1), x.1.2), ?_, fun x => by simp⟩
     have := Z.hV
-    have := unary_eval Z.Nn
-    unfold decodeWord
+    have := bitsDecodeWord
     polytime
   have hT3b : {x : (ℕ × Str) × Str | x.2.getD 0 false = false ∧ Z.pd x.1 ∈ Z.E} ∈
       NP (encProd (encProd encUnary encBits) encBits) :=
@@ -281,12 +282,11 @@ theorem psi_mem_NP : Z.Psi ∈ NP (encProd encUnary encBits) := by
     ext x
     simp only [Phi, Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_union]
   have hex := mem_NP_setOf_exists_mem (enc := encProd encUnary encBits) (D := Decoder.bits)
-    hB (2 * Z.Nn + 1)
+    hB (Z.Nn + 2)
   refine mem_NP_of_guard (c := fun a => decide (a.2.length ≤ a.1)) (by polytime) hex fun a => ?_
   simp only [Psi, Set.mem_ofPred_eq, decide_eq_true_eq]
   refine and_congr_right fun _ => ⟨fun ⟨b, hb⟩ => ⟨b, ?_, hb⟩, fun ⟨b, _, hb⟩ => ⟨b, hb⟩⟩
-  simp only [encBits_apply, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
-    Polynomial.eval_one, hb.1]
+  simp only [encBits_apply, Polynomial.eval_add, Polynomial.eval_ofNat, hb.1]
   have h1 := Z.Nn.eval_mono (show a.1 ≤ (encProd encUnary encBits a).length by
     simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
     omega)
@@ -294,7 +294,7 @@ theorem psi_mem_NP : Z.Psi ∈ NP (encProd encUnary encBits) := by
 
 /-- Bit `i` of a certified list is the membership of `(n, i)` in the language of the least gap:
 the certified answer is `s (q (n, i))`. -/
-theorem getD_iff_mem {n i : ℕ} {b : Str}
+private theorem getD_iff_mem {n i : ℕ} {b : Str}
     (h : (Z.q (n, i), xor (b.getD i false) (Z.p (n, i))) ∈ certSet Z.E) :
     b.getD i false = true ↔ (n, i) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval := by
   classical
@@ -311,7 +311,7 @@ theorem getD_iff_mem {n i : ℕ} {b : Str}
   cases b.getD i false <;> cases Z.p (n, i) <;> simp
 
 /-- **A flag that says there is a gap** gives a least word at scale `n`. -/
-theorem exists_least {n : ℕ} (h : (n, 0) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval) :
+private theorem exists_least {n : ℕ} (h : (n, 0) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval) :
     ∃ w₀, Cslib.BitString.IsLeastBinary (Cand ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval n) w₀ := by
   simp only [firstLang, Set.mem_ofPred_eq] at h
   obtain ⟨w, hw, -⟩ := h
@@ -319,17 +319,17 @@ theorem exists_least {n : ℕ} (h : (n, 0) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.N
 
 /-- **The remaining bits of a correct list are the least word**, whose string is a gap of length
 at least `n` when the flag says there is one. -/
-theorem gap_of_flag {n : ℕ} {b : Str} (hb : b.length = 2 * Z.Nn.eval n + 1)
-    (hbits : ∀ i < 2 * Z.Nn.eval n + 1,
+private theorem gap_of_flag {n : ℕ} {b : Str} (hb : b.length = Z.Nn.eval n + 2)
+    (hbits : ∀ i < Z.Nn.eval n + 2,
       (b.getD i false = true ↔ (n, i) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval))
     (h0 : b.getD 0 false = true) :
-    decodeWord (Z.Nn.eval n) (b.drop 1) ∉ 𝒮 ∧ decodeWord (Z.Nn.eval n) (b.drop 1) ∉ Z.E ∧
-      n ≤ (decodeWord (Z.Nn.eval n) (b.drop 1)).length := by
+    decodeWord (b.drop 1) ∉ 𝒮 ∧ decodeWord (b.drop 1) ∉ Z.E ∧
+      n ≤ (decodeWord (b.drop 1)).length := by
   obtain ⟨w₀, hw₀⟩ := Z.exists_least ((hbits 0 (by omega)).1 h0)
   have hdrop : b.drop 1 = w₀ := by
     refine List.ext_getElem (by simp only [List.length_drop, hb, hw₀.1.1]; omega)
       fun j h1 h2 => ?_
-    have hj : j < 2 * Z.Nn.eval n := hw₀.1.1 ▸ h2
+    have hj : j < Z.Nn.eval n + 1 := hw₀.1.1 ▸ h2
     have h3 := hbits (j + 1) (by omega)
     rw [mem_firstLang_iff hw₀] at h3
     have h4 : b.getD (j + 1) false = (b.drop 1)[j] := by
@@ -345,15 +345,15 @@ theorem gap_of_flag {n : ℕ} {b : Str} (hb : b.length = 2 * Z.Nn.eval n + 1)
   exact ⟨hu.1, hu.2, hw₀.1.2.1⟩
 
 /-- **Soundness of the proofs**: an instance with a certificate is unsatisfiable. -/
-theorem psi_sound {n : ℕ} {z : Str} (h : (n, z) ∈ Z.Psi) : z ∉ 𝒮 := by
+private theorem psi_sound {n : ℕ} {z : Str} (h : (n, z) ∈ Z.Psi) : z ∉ 𝒮 := by
   obtain ⟨hz, b, hb, hcert, hcase⟩ := h
-  have hbits : ∀ i < 2 * Z.Nn.eval n + 1,
+  have hbits : ∀ i < Z.Nn.eval n + 2,
       (b.getD i false = true ↔ (n, i) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval) :=
     fun i hi => Z.getD_iff_mem (hcert i hi)
   rcases hcase with ⟨h0, hV⟩ | ⟨-, hE⟩
   · obtain ⟨hu1, hu2, hu3⟩ := Z.gap_of_flag hb hbits h0
     intro hzS
-    have hV' : Z.V (decodeWord (Z.Nn.eval n) (b.drop 1), z) = false := hV
+    have hV' : Z.V (decodeWord (b.drop 1), z) = false := hV
     have := (Z.hVc _ z hu1 hu2 (hz.trans hu3)).mpr hzS
     rw [hV'] at this
     exact Bool.false_ne_true this
@@ -361,19 +361,19 @@ theorem psi_sound {n : ℕ} {z : Str} (h : (n, z) ∈ Z.Psi) : z ∉ 𝒮 := by
 
 /-- **Completeness of the proofs**: when every request `q (n, i)` is satisfiable or in `E`, each
 unsatisfiable `z` of size at most `n` has a certificate. -/
-theorem psi_complete {n : ℕ} {z : Str} (hz : z.length ≤ n) (hnz : z ∉ 𝒮)
-    (hall : ∀ i < 2 * Z.Nn.eval n + 1, Z.q (n, i) ∈ 𝒮 ∨ Z.q (n, i) ∈ Z.E) :
+private theorem psi_complete {n : ℕ} {z : Str} (hz : z.length ≤ n) (hnz : z ∉ 𝒮)
+    (hall : ∀ i < Z.Nn.eval n + 2, Z.q (n, i) ∈ 𝒮 ∨ Z.q (n, i) ∈ Z.E) :
     (n, z) ∈ Z.Psi := by
   classical
-  set b : Str := (List.range (2 * Z.Nn.eval n + 1)).map fun i =>
+  set b : Str := (List.range (Z.Nn.eval n + 2)).map fun i =>
     decide ((n, i) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval) with hbdef
-  have hbl : b.length = 2 * Z.Nn.eval n + 1 := by simp [hbdef]
-  have hbget : ∀ i < 2 * Z.Nn.eval n + 1,
+  have hbl : b.length = Z.Nn.eval n + 2 := by simp [hbdef]
+  have hbget : ∀ i < Z.Nn.eval n + 2,
       b.getD i false = decide ((n, i) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval) := by
     intro i hi
     rw [List.getD_eq_getElem _ _ (by omega)]
     simp [hbdef]
-  have hbits : ∀ i < 2 * Z.Nn.eval n + 1,
+  have hbits : ∀ i < Z.Nn.eval n + 2,
       (b.getD i false = true ↔ (n, i) ∈ firstLang ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval) := by
     intro i hi
     rw [hbget i hi]
@@ -399,8 +399,8 @@ theorem psi_complete {n : ℕ} {z : Str} (hz : z.length ≤ n) (hnz : z ∉ 𝒮
         exact decide_eq_false hL0
       · by_contra hE
         have hpdS : Z.pd (n, z) ∉ 𝒮 := fun h => hnz ((Z.hpd_iff _).mp h)
-        obtain ⟨w, hwl, hw⟩ := exists_word_decode (Z.Nn.eval n) (u := Z.pd (n, z))
-          (Z.hpd_le n z hz)
+        obtain ⟨w, hwl, hw⟩ : ∃ w, w.length = Z.Nn.eval n + 1 ∧ decodeWord w = Z.pd (n, z) :=
+          ⟨_, length_encodeWord (Z.hpd_le n z hz), decodeWord_encodeWord _ _⟩
         have hcand : Cand ((𝒮 ∪ Z.E)ᶜ) Z.Nn.eval n w :=
           ⟨hwl, by rw [hw]; exact Z.hpd_ge (n, z), by rw [hw]; simp [hpdS, hE]⟩
         obtain ⟨w₀, hw₀⟩ := Cslib.BitString.exists_isLeastBinary ⟨w, hcand⟩
@@ -410,9 +410,9 @@ theorem psi_complete {n : ℕ} {z : Str} (hz : z.length ≤ n) (hnz : z ∉ 𝒮
 most `n` gets no assignment, no request `q (n, i)` is a gap, since under a gap the decoder `V` is
 right on every formula that the self-reduction of `z₀` asks about
 (`Cslib.Complexity.SAT.verifier_search`). -/
-theorem request_certifiable {n : ℕ} {z₀ : Str} (hz₀ : z₀ ∈ 𝒮) (hl : z₀.length ≤ n)
+private theorem request_certifiable {n : ℕ} {z₀ : Str} (hz₀ : z₀ ∈ 𝒮) (hl : z₀.length ≤ n)
     (hs : Z.search (n, z₀) = false) :
-    ∀ i < 2 * Z.Nn.eval n + 1, Z.q (n, i) ∈ 𝒮 ∨ Z.q (n, i) ∈ Z.E := by
+    ∀ i < Z.Nn.eval n + 2, Z.q (n, i) ∈ 𝒮 ∨ Z.q (n, i) ∈ Z.E := by
   intro i hi
   by_contra hcon
   obtain ⟨h1, h2⟩ := not_or.mp hcon
@@ -423,7 +423,7 @@ theorem request_certifiable {n : ℕ} {z₀ : Str} (hz₀ : z₀ ∈ 𝒮) (hl :
     rw [Z.hVc _ _ h1 h2 (hψ.trans ((SAT.queryBound_mono hl).trans (Z.hq_ge (n, i))))]
     exact ⟨fun ⟨ψ', h, he⟩ => encCNF.injective he ▸ h, fun h => ⟨_, h, rfl⟩⟩
   have hmem : Z.attempt (n, encCNF φ) i ∈
-      ((List.range (2 * Z.Nn.eval n + 1)).map fun j => Z.attempt (n, encCNF φ) j).filter
+      ((List.range (Z.Nn.eval n + 2)).map fun j => Z.attempt (n, encCNF φ) j).filter
         fun c => SAT.verifier (cnfDecoder.decode (encCNF φ), c) := by
     rw [cnfDecoder.decode_enc]
     exact List.mem_filter.mpr ⟨List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩, hv⟩
@@ -440,7 +440,7 @@ theorem request_certifiable {n : ℕ} {z₀ : Str} (hz₀ : z₀ ∈ 𝒮) (hl :
 include Z in
 /-- **A search algorithm that returns assignments and a scaled proof system that cannot both
 fail** [Fortnow2026, Theorem 15 (b)]. -/
-theorem exists_finds : ∃ d : Dichotomy, d.Finds := by
+private theorem exists_finds : ∃ d : Dichotomy, d.Finds := by
   obtain ⟨verify, B, hverify, hlen, hsound, hcomp⟩ := exists_scaled_proof_system Z.psi_mem_NP
   refine ⟨⟨Z.search, verify, B, Z.search_pt, hverify, Z.search_sound,
     fun n z w h => Z.psi_sound (hsound n z w h), hlen, fun n => ?_⟩, Z.find, Z.find_pt,

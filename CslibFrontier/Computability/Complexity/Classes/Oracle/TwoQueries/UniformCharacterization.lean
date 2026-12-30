@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.R
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.S2P
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.DichotomyCollapse
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.WinWinInst
 
 /-!
