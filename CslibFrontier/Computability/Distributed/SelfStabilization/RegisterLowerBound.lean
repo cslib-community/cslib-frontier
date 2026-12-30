@@ -7,7 +7,7 @@ Authors: Sebastian Senge
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.SelfStabilization.RegisterNetwork
+public import CslibFrontier.Computability.Distributed.SelfStabilization.AdmissibleNetwork
 public import Mathlib.Combinatorics.SimpleGraph.Diam
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Distributed.SelfStabilization.RegisterCut
@@ -20,9 +20,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Self-stabilizing shortest paths: few register bits force many rounds
 
-Every self-stabilizing algorithm for shortest path distances with registers of `s` bits needs about
-`√(n / s)` rounds to repair its outputs after one edge weight has decreased, on some networks with
-`n` nodes and a hop diameter of at most `log₂ n + 5`.
+Every self-stabilizing algorithm for shortest path distances with registers of `s` bits needs at
+least about `√(n / (72 * s))` rounds to repair its outputs after one edge weight has decreased, on
+some networks with `n` nodes and a hop diameter of at most `log₂ n + 5`.
 
 The network of the proof has a row node for each row and a path for each column of a matrix `M`. The
 edge from row node `i` to the start of path `j` has the weight `2 ^ L + M i j`. The source has heavy
@@ -32,82 +32,16 @@ the paths are the entries of row `i`, up to a constant. The start configuration 
 every round only one register on each level of the tree brings news to the ends of the paths, so
 `card_pow_le_of_cut` applies.
 
-## Main definitions
-
-* `Cslib.Distributed.SelfStabilization.RegisterNetwork.graph`: the graph without weights.
-* `Cslib.Distributed.SelfStabilization.RegisterNetwork.IsAdmissible`: connected networks with
-  weights in `{1, …, n}`.
-* `Cslib.Distributed.SelfStabilization.RegisterNetwork.IsDecrease`: one edge weight becomes smaller.
-
 ## Main results
 
-* `Cslib.Distributed.SelfStabilization.RegisterAlgorithm.exists_not_isCorrect`: the lower bound.
-* `Cslib.Distributed.SelfStabilization.selfStabilizing_distanceUpdate_of_isAdmissible`: the distance
-  update rule with registers in `{0, …, n * n}` is self-stabilizing on every admissible network, so
-  the lower bound applies to it.
+* `Cslib.Distributed.SelfStabilization.RegisterAlgorithm.exists_not_isCorrect`: the lower bound. By
+  `Cslib.Distributed.SelfStabilization.selfStabilizing_distanceUpdate_of_isAdmissible` it applies to
+  the distance update rule with registers in `{0, …, n * n}` as soon as `n * n < 2 ^ s` for some `s`
+  with `72 * s ≤ n`, for example for `n = 2048` and `s = 23`.
 
-The theorem and its proof are original to this development.
+The theorem and its proof are original to this development. An earlier formalization by the same
+author is in the repository <https://github.com/ssenge/LAIF>.
 -/
-
-public section
-
-namespace Cslib.Distributed.SelfStabilization
-
-variable {n : ℕ} {R : Type*}
-
-namespace RegisterNetwork
-
-/-- The graph of a network without its weights. -/
-@[expose] def graph (N : RegisterNetwork n) : SimpleGraph (Fin n) :=
-  .fromRel fun u v => (N.weight u v).isSome
-
-/-- Connected networks with weights in `{1, …, n}`. -/
-@[expose] def IsAdmissible (N : RegisterNetwork n) : Prop :=
-  (∀ u v a, N.weight u v = some a → 1 ≤ a ∧ a ≤ n) ∧ N.graph.Connected
-
-/-- `N'` is `N` with a smaller weight on one edge. -/
-@[expose] def IsDecrease (N N' : RegisterNetwork n) : Prop :=
-  N.source = N'.source ∧ ∃ u v a b, b < a ∧ N.weight u v = some a ∧ N'.weight u v = some b ∧
-    ∀ x y, s(x, y) ≠ s(u, v) → N'.weight x y = N.weight x y
-
-private lemma exists_walk_le {N : RegisterNetwork n} (hN : N.IsAdmissible) {u v : Fin n}
-    (q : N.graph.Walk u v) {k : ℕ} (hk : N.Walk u k) : ∃ k' ≤ k + n * q.length, N.Walk v k' := by
-  induction q generalizing k with
-  | nil => exact ⟨k, by simp, hk⟩
-  | @cons u w v h q ih =>
-    rw [graph, SimpleGraph.fromRel_adj, N.symm w u, or_self] at h
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp h.2
-    obtain ⟨k', hk', hw⟩ := ih (hk.step ha)
-    have := (hN.1 u w a ha).2
-    refine ⟨k', hk'.trans ?_, hw⟩
-    rw [SimpleGraph.Walk.length_cons, mul_add_one]
-    omega
-
-/-- In an admissible network all distances exist and are at most `n * n`. -/
-private lemma IsAdmissible.exists_isDist_le {N : RegisterNetwork n} (hN : N.IsAdmissible)
-    (v : Fin n) : ∃ d ≤ n * n, N.IsDist v d := by
-  classical
-  obtain ⟨q, hq⟩ := hN.2.preconnected.exists_isPath N.source v
-  obtain ⟨k, hk, hw⟩ := exists_walk_le hN q .start
-  have hex : ∃ k, N.Walk v k := ⟨k, hw⟩
-  refine ⟨Nat.find hex, (Nat.find_min' hex hw).trans (hk.trans ?_), Nat.find_spec hex,
-    fun j hj => Nat.find_min' hex hj⟩
-  rw [zero_add]
-  exact Nat.mul_le_mul_left n (by simpa using hq.length_lt.le)
-
-end RegisterNetwork
-
-/-- The distance update rule with registers in `{0, …, n * n}` is self-stabilizing on every
-admissible network. -/
-theorem selfStabilizing_distanceUpdate_of_isAdmissible {N : RegisterNetwork n}
-    (hN : N.IsAdmissible) :
-    SelfStabilizing ((distanceUpdate n (n * n)).lts N)
-      ((distanceUpdate n (n * n)).Legitimate N) :=
-  selfStabilizing_distanceUpdate (fun u v a h => (hN.1 u v a h).1) hN.exists_isDist_le
-
-end Cslib.Distributed.SelfStabilization
-
-end
 
 namespace Cslib.Distributed.SelfStabilization
 
@@ -343,8 +277,9 @@ private def Inner (t : ℕ) : Node N p h m → Prop
   | .tree d r => t < (r + 1) * 2 ^ (h - d)
   | _ => False
 
-/-- The nodes outside the region of round `t` that are read from the region of round `t + 1`: the
-left child of each inner tree node above leaf `t`. -/
+/-- A set of nodes that contains all nodes outside the region of round `t` that are read from the
+region of round `t + 1`: on each level of the tree at most one left child. It can overlap the region
+of round `t`. -/
 private def Outer (t : ℕ) : Node N p h m → Prop
   | .tree d r => 0 < d.val ∧ r = 2 * (t / 2 ^ (h + 1 - d))
   | _ => False
@@ -403,7 +338,7 @@ private noncomputable def inner (e : Node N p h m ≃ Fin n) (t : ℕ) : Finset 
   {u | Inner t (e.symm u)}
 
 open Classical in
-/-- The numbers of the nodes that are read from outside. -/
+/-- The numbers of the nodes in `Outer t`. -/
 private noncomputable def outer (e : Node N p h m ≃ Fin n) (t : ℕ) : Finset (Fin n) :=
   {u | Outer t (e.symm u)}
 
@@ -492,7 +427,7 @@ private lemma card_pow_le [Fintype R] [Nonempty R] (A : RegisterAlgorithm n R)
 
 private lemma isDecrease_net (e : Node N p h m ≃ Fin n) (M : Fin N → Fin p → Fin (2 ^ L))
     (i : Fin N) : (net e M none).IsDecrease (net e M (some i)) := by
-  refine ⟨rfl, e .src, e (.row i), heavy L h, 1, ?_, by simp [net_weight, wt],
+  refine ⟨rfl, e .src, e (.row i), heavy L h, 1, by simp, ?_, by simp [net_weight, wt],
     by simp [net_weight, wt], fun x y hxy => ?_⟩
   · have := Nat.two_pow_pos L
     have := Nat.two_pow_pos h
@@ -520,7 +455,7 @@ private lemma node_count {n s Y p N : ℕ} (hs : 0 < s) (hY : 2 ≤ Y) (hn : 18 
   nlinarith
 
 /-- With at most `2 ^ s` register values, `Y - 1` rounds are too few to carry the matrix. -/
-private lemma bits_lt {n s L h Y p N : ℕ} (hs : 0 < s) (hY : 2 ≤ Y) (hh : 1 ≤ h) (hL : h ≤ 2 * L)
+private lemma bits_lt {n s L h Y p N : ℕ} (hs : 0 < s) (hY : 2 ≤ Y) (hh : 0 < h) (hL : h ≤ 2 * L)
     (hn : 18 * s * Y ^ 2 ≤ n) (hp : p = n / (4 * Y)) (hN : 4 * s * Y ≤ L * N) :
     s * (p * Y + 2 * Y + N * ((Y - 1) * h)) < L * (N * p) := by
   have hdiv : n < 4 * Y * (p + 1) := hp ▸ Nat.lt_mul_div_succ n (by omega)
@@ -530,17 +465,13 @@ private lemma bits_lt {n s L h Y p N : ℕ} (hs : 0 < s) (hY : 2 ≤ Y) (hh : 1 
     have := Nat.mul_le_mul_left (4 * Y) hcon
     nlinarith
   have hp2 : 2 ≤ p := by nlinarith
-  have hNpos : 0 < N := by
-    rcases Nat.eq_zero_or_pos N with h0 | h0
-    · rw [h0] at hN; nlinarith
-    · exact h0
+  have hNpos : 0 < N := Nat.pos_of_ne_zero (by rintro rfl; rw [mul_zero] at hN; nlinarith)
   have h1 : 2 * (s * (p * Y + 2 * Y)) ≤ L * (N * p) := by
     calc 2 * (s * (p * Y + 2 * Y)) = 2 * s * Y * (p + 2) := by ring
       _ ≤ 2 * s * Y * (2 * p) := Nat.mul_le_mul_left _ (by omega)
       _ = 4 * s * Y * p := by ring
       _ ≤ L * N * p := Nat.mul_le_mul_right _ hN
       _ = L * (N * p) := by ring
-  have hh' : 0 < h := hh
   have h3 : 2 * (s * ((Y - 1) * h)) < L * p := by
     calc 2 * (s * ((Y - 1) * h)) < 2 * (s * (Y * h)) := by
           gcongr
@@ -554,38 +485,30 @@ private lemma bits_lt {n s L h Y p N : ℕ} (hs : 0 < s) (hY : 2 ≤ Y) (hh : 1 
 /-- `2 ^ h` is the largest power of two with `18 * s * (2 ^ h) ^ 2 ≤ n`. -/
 private lemma exists_height {n s : ℕ} (hs : 0 < s) (hn : 72 * s ≤ n) :
     ∃ h, 1 ≤ h ∧ 18 * s * (2 ^ h) ^ 2 ≤ n ∧ n < 72 * s * (2 ^ h) ^ 2 := by
-  have hle : 18 * s * (2 ^ 1) ^ 2 ≤ n := by omega
-  have hbound (k : ℕ) (hk : 18 * s * (2 ^ k) ^ 2 ≤ n) : k ≤ n := by
-    have h1 : k < 2 ^ k := Nat.lt_two_pow_self
-    nlinarith [Nat.mul_le_mul_right ((2 ^ k) ^ 2) hs]
-  have h1n := hbound 1 hle
-  refine ⟨Nat.findGreatest (fun k => 18 * s * (2 ^ k) ^ 2 ≤ n) n,
-    Nat.le_findGreatest h1n hle, Nat.findGreatest_spec (P := fun k => 18 * s * (2 ^ k) ^ 2 ≤ n)
-      h1n hle, ?_⟩
-  set k := Nat.findGreatest (fun k => 18 * s * (2 ^ k) ^ 2 ≤ n) n
-  by_contra! hcon
-  have hk : 18 * s * (2 ^ (k + 1)) ^ 2 ≤ n := by
-    calc 18 * s * (2 ^ (k + 1)) ^ 2 = 72 * s * (2 ^ k) ^ 2 := by ring
-      _ ≤ n := hcon
-  have := Nat.le_findGreatest (P := fun k => 18 * s * (2 ^ k) ^ 2 ≤ n) (hbound _ hk) hk
-  omega
+  have h0 : 0 < 18 * s := by omega
+  have hx : 4 ≤ n / (18 * s) := (Nat.le_div_iff_mul_le h0).mpr (by omega)
+  have h1 := (Nat.le_div_iff_mul_le h0).mp (Nat.pow_log_le_self 4 (x := n / (18 * s)) (by omega))
+  have h2 := (Nat.div_lt_iff_lt_mul h0).mp
+    (Nat.lt_pow_succ_log_self (b := 4) (by norm_num) (n / (18 * s)))
+  have h3 (k : ℕ) : (2 ^ k) ^ 2 = 4 ^ k := by rw [← pow_mul, mul_comm, pow_mul]; norm_num
+  rw [pow_succ] at h2
+  refine ⟨Nat.log 4 (n / (18 * s)), Nat.log_pos (by norm_num) hx, ?_, ?_⟩ <;> rw [h3] <;> linarith
 
 open Node in
 /-- **Few register bits force many rounds.** Let `A` be an algorithm with at most `2 ^ s` register
 values that is self-stabilizing for shortest path distances on all admissible networks with
-`n ≥ max 256 (72 * s)` nodes. Then there are two admissible networks that differ by the decrease of
+`n ≥ 72 * s` nodes. Then there are two admissible networks that differ by the decrease of
 one weight, the second of hop diameter at most `log₂ n + 5`, and a legitimate configuration of the
 first network from which the outputs on the second network are still wrong in some round `t` with
 `t + 1 > √(n / (72 * s))`. -/
 public theorem RegisterAlgorithm.exists_not_isCorrect [Fintype R] [Nonempty R] {s : ℕ} (hs : 0 < s)
-    (hR : Fintype.card R ≤ 2 ^ s) (hn : 256 ≤ n) (hsn : 72 * s ≤ n) (A : RegisterAlgorithm n R)
+    (hR : Fintype.card R ≤ 2 ^ s) (hsn : 72 * s ≤ n) (A : RegisterAlgorithm n R)
     (hA : ∀ N : RegisterNetwork n, N.IsAdmissible → SelfStabilizing (A.lts N) (A.Legitimate N)) :
     ∃ (N N' : RegisterNetwork n) (c : Fin n → R) (t : ℕ), N.IsAdmissible ∧ N'.IsAdmissible ∧
       N.IsDecrease N' ∧ N'.graph.ediam ≤ (Nat.log 2 n + 5 : ℕ) ∧ c ∈ A.Legitimate N ∧
       n < 72 * s * (t + 1) ^ 2 ∧ ¬ A.IsCorrect N' ((A.next N')^[t] c) := by
   obtain ⟨h, hh, hle, hlt⟩ := exists_height hs hsn
   have hY : 2 ≤ 2 ^ h := Nat.le_self_pow (by omega) 2
-  have hlog : 8 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by norm_num) (by omega)
   have hlogh : 2 * h + 4 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by norm_num) <| by
     calc 2 ^ (2 * h + 4) = 16 * 1 * (2 ^ h) ^ 2 := by ring
       _ ≤ 18 * s * (2 ^ h) ^ 2 := by gcongr <;> omega
@@ -604,11 +527,10 @@ public theorem RegisterAlgorithm.exists_not_isCorrect [Fintype R] [Nonempty R] {
     ⟨Fintype.equivFinOfCardEq (by rw [card_eq]; omega)⟩
   have hheavy : heavy L h ≤ n := by unfold heavy; omega
   have hleg (M : Fin N → Fin p → Fin (2 ^ L)) : ∃ c, c ∈ A.Legitimate (net e M none) := by
-    obtain ⟨T, hT⟩ := RegisterAlgorithm.selfStabilizing_lts_iff.mp
-      (hA _ (isAdmissible_net e M none hp hN hheavy)) fun _ => Classical.arbitrary R
-    refine ⟨(A.next (net e M none))^[T] fun _ => Classical.arbitrary R, fun t => ?_⟩
-    rw [← Function.iterate_add_apply]
-    exact hT (t + T) (Nat.le_add_left T t)
+    have hss := hA _ (isAdmissible_net e M none hp hN hheavy)
+    obtain ⟨ss, _, -, hexec⟩ := hss.exists_omegaExecution fun _ => Classical.arbitrary R
+    obtain ⟨T, hT⟩ := hss.eventually_legitimate hexec
+    exact ⟨ss T, hT T le_rfl⟩
   choose C hC using hleg
   obtain ⟨M, i, hMi⟩ : ∃ M i, ¬ A.IsCorrect (net e M (some i))
       ((A.next (net e M (some i)))^[2 ^ h - 1] (C M)) := by
