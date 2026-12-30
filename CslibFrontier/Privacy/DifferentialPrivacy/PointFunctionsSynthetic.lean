@@ -7,9 +7,12 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Fin.BalancedBlocks
 public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplaceHistogram
 public import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Foundations.Data.Finset.TopSelection
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -22,27 +25,30 @@ import Mathlib.Tactic.Ring
 This module formalizes the information-theoretic and synthetic-dataset core of privately releasing
 all point functions `Q_pt(X)` over a finite universe `X` via sparse histograms and deterministic
 rounding to a small synthetic dataset `z : Fin m → X`, inspired by
-[Vadhan2016, §7.1, Theorem 7.1, pp. 58–59] (attributed there to Balcer–Vadhan [2], July 2016).
+[Vadhan2016, §7.1, Theorem 7.1, printed p. 59 / PDF p. 60] (attributed there to Balcer–Vadhan [2],
+July 2016).
 
 The construction combines three modular building blocks:
 
 1. **Top-`k` sparse histogram truncation (`topKSet`, `topKTruncate`, `topKLaplacePointQueries`):**
-   Given a noisy fractional histogram `a : X → ℝ`, `topKTruncate k a` keeps only the `k` largest
-   entries (with canonical tie-breaking via `Fintype.equivFin X`) and zeros all remaining bins
-   (`card_topKSet`, `card_support_topKTruncate_le`). Because any sub-probability vector `p : X → ℝ`
-   (`0 ≤ p u`, `∑ u, p u ≤ 1`) can have at most `k` entries above `1 / (k + 1)` up to noise shift,
-   zeroing out entries outside the top `k` incurs uniform `ℓ∞` error at most `1 / (k + 1) + 2 η`
-   whenever `‖a - p‖∞ ≤ η` (`abs_topKTruncate_sub_le`). Post-processing
-   `discreteLaplacePointQueries` by `topKTruncate k` preserves pure `(ε, 0)`-DP under
-   `HammingAdjacent` (`differentiallyPrivate_topKLaplacePointQueries`) and achieves simultaneous
-   error `1 / (k + 1) + 4 log (2 |X| / β) / (ε n)` (`topKLaplacePointQueries_accuracy`).
+   Given a noisy fractional histogram `a : X → ℝ`, `topKSet k a` selects `min k |X|` indices with
+   largest values via `List.selectLargest` (`card_topKSet`, `le_of_notMem_topKSet_of_mem`), and
+   `topKTruncate k a` preserves entries in `topKSet k a` and zeros all remaining bins
+   (`card_support_topKTruncate_le`). Because any sub-probability vector `p : X → ℝ` (`0 ≤ p u`,
+   `∑ u, p u ≤ 1`) can have at most `k` entries above `1 / (k + 1)` up to noise shift, zeroing out
+   entries outside `topKSet k a` incurs uniform `ℓ∞` error at most `1 / (k + 1) + 2 η` whenever
+   `‖a - p‖∞ ≤ η` (`abs_topKTruncate_sub_le`). Post-processing `discreteLaplacePointQueries` by
+   `topKTruncate k` preserves pure `(ε, 0)`-DP under `HammingAdjacent`
+   (`differentiallyPrivate_topKLaplacePointQueries`) and achieves simultaneous error
+   `1 / (k + 1) + 4 log (2 |X| / β) / (ε n)` (`topKLaplacePointQueries_accuracy`).
 2. **Deterministic rounding to a finite synthetic dataset (`datasetOfHistogram`, `roundToHistogram`,
-   `roundToSynthetic`):** Given any estimate `a : X → ℝ` with `‖a - p‖∞ ≤ η` relative to an
-   empirical point-query distribution `p`, shifting down to `b y = max (a y - η) 0` guarantees
-   `0 ≤ b y ≤ p y` and `∑ y, b y ≤ 1`, so integer floor counts `c y = ⌊m · b y⌋₊` satisfy
-   `∑ y, c y ≤ m`. Distributing the remaining `m - ∑ y, c y` copies evenly across `X` yields an
-   exact-size `m`-row synthetic dataset `z : Fin m → X` (`rowCount_roundToSynthetic`) whose
-   empirical point-query frequencies approximate `p` uniformly within `2 η + 2 / m`
+   `roundToSynthetic`):** Given any estimate `a : X → ℝ` with `‖a - p‖∞ ≤ η` relative to a
+   probability distribution `p` (`0 ≤ p u`, `∑ u, p u = 1`), shifting down to
+   `b y = max (a y - η) 0` guarantees `0 ≤ b y ≤ p y` and `∑ y, b y ≤ 1`, so integer floor counts
+   `c y = ⌊m · b y⌋₊` satisfy `∑ y, c y ≤ m`. Distributing the remaining `m - ∑ y, c y` copies
+   evenly across `X` via `Cslib.ForMathlib.Fin.balancedBlockSize` yields an exact-size `m`-row
+   synthetic dataset `z : Fin m → X` (`rowCount_roundToSynthetic`) whose empirical point-query
+   frequencies approximate `p` uniformly within `2 η + 2 / m`
    (`abs_queryAvg_pointQuery_roundToSynthetic_sub_le`).
 3. **Combined synthetic-dataset point-functions mechanism (`pointFunctionsSynthetic`):** Selecting
    deterministically from public parameters `(n, |X|, ε, δ, β)` among the top-`k` rounded
@@ -84,8 +90,9 @@ computational-efficiency claim of [Vadhan2016, §7.1, Theorem 7.1] remains open.
 
 ## Main results
 
-* `Cslib.Privacy.card_topKSet`, `Cslib.Privacy.card_support_topKTruncate_le`,
-  `Cslib.Privacy.abs_topKTruncate_sub_le`: sparsity and `ℓ∞` error of top-`k` truncation.
+* `Cslib.Privacy.card_topKSet`, `Cslib.Privacy.le_of_notMem_topKSet_of_mem`,
+  `Cslib.Privacy.card_support_topKTruncate_le`, `Cslib.Privacy.abs_topKTruncate_sub_le`:
+  cardinality, dominance, sparsity, and `ℓ∞` error of top-`k` truncation.
 * `Cslib.Privacy.rowCount_datasetOfHistogram`, `Cslib.Privacy.histogramWeight_roundToHistogram`,
   `Cslib.Privacy.abs_queryAvg_pointQuery_roundToSynthetic_sub_le`: exact histogram realization and
   synthetic-dataset rounding error `2 η + 2 / m`.
@@ -104,9 +111,9 @@ computational-efficiency claim of [Vadhan2016, §7.1, Theorem 7.1] remains open.
 
 ## References
 
-* [S. Vadhan, *The Complexity of Differential Privacy*][Vadhan2016], §7.1 Theorem 7.1 (printed
-  pp. 58–59 / PDF pp. 59–60 of the August 9, 2016 tutorial manuscript), as background inspiration;
-  Balcer–Vadhan [2] was not inspected directly.
+* [S. Vadhan, *The Complexity of Differential Privacy*][Vadhan2016], §7.1 Theorem 7.1 (section on
+  printed pp. 58–59 / PDF pp. 59–60, Theorem 7.1 on printed p. 59 / PDF p. 60 of the August 9, 2016
+  tutorial manuscript), as background inspiration; Balcer–Vadhan [2] was not inspected directly.
 -/
 
 open scoped ENNReal
@@ -132,12 +139,14 @@ theorem queryAvg_pointQuery_nonneg {ι X : Type*} [Fintype ι] [DecidableEq X] (
   rw [queryAvg_pointQuery]
   positivity
 
-/-- Point-query empirical averages on a nonempty dataset are at most `1`. -/
-theorem queryAvg_pointQuery_le_one {ι X : Type*} [Fintype ι] [Nonempty ι] [DecidableEq X]
+/-- Point-query empirical averages are at most `1`. -/
+theorem queryAvg_pointQuery_le_one {ι X : Type*} [Fintype ι] [DecidableEq X]
     (x : ι → X) (y : X) : queryAvg (pointQuery y) x ≤ 1 := by
-  rw [queryAvg_pointQuery, rowCount_apply]
-  refine (div_le_one (Nat.cast_pos.mpr Fintype.card_pos)).mpr ?_
-  exact_mod_cast (Finset.card_filter_le Finset.univ fun i => x i = y).trans_eq Finset.card_univ
+  rcases isEmpty_or_nonempty ι with hE | hNE
+  · simp [queryAvg_pointQuery]
+  · rw [queryAvg_pointQuery, rowCount_apply]
+    refine (div_le_one (Nat.cast_pos.mpr Fintype.card_pos)).mpr ?_
+    exact_mod_cast (Finset.card_filter_le Finset.univ fun i => x i = y).trans_eq Finset.card_univ
 
 /-- Point-query empirical averages on a nonempty dataset sum to `1` over the universe. -/
 theorem sum_queryAvg_pointQuery {ι X : Type*} [Fintype ι] [Nonempty ι] [Fintype X] [DecidableEq X]
@@ -154,73 +163,20 @@ section TopKTruncate
 
 variable {X : Type*} [Fintype X]
 
-private noncomputable def rankGt (a : X → ℝ) (u v : X) : Prop :=
-  a v < a u ∨ (a v = a u ∧ (Fintype.equivFin X u).val < (Fintype.equivFin X v).val)
+private noncomputable def univList (X : Type*) [Fintype X] : List X :=
+  (List.finRange (Fintype.card X)).map (Fintype.equivFin X).symm
+
+private theorem nodup_univList (X : Type*) [Fintype X] : (univList X).Nodup :=
+  (List.nodup_finRange _).map (Fintype.equivFin X).symm.injective
+
+private theorem mem_univList (y : X) : y ∈ univList X :=
+  List.mem_map.mpr ⟨Fintype.equivFin X y, List.mem_finRange _, Equiv.symm_apply_apply _ _⟩
 
 open Classical in
-private noncomputable def rankOf (a : X → ℝ) (y : X) : ℕ :=
-  (Finset.univ.filter fun u : X => rankGt a u y).card
-
-private theorem rankGt_irrefl (a : X → ℝ) (u : X) : ¬ rankGt a u u := by
-  intro h
-  rcases h with hlt | ⟨_, hlt⟩
-  · exact lt_irrefl _ hlt
-  · exact lt_irrefl _ hlt
-
-private theorem rankGt_trans (a : X → ℝ) {u v w : X} (huv : rankGt a u v) (hvw : rankGt a v w) :
-    rankGt a u w := by
-  rcases huv with huv | ⟨heq1, hidx1⟩ <;> rcases hvw with hvw | ⟨heq2, hidx2⟩
-  · exact Or.inl (hvw.trans huv)
-  · exact Or.inl (heq2 ▸ huv)
-  · exact Or.inl (heq1 ▸ hvw)
-  · exact Or.inr ⟨heq2.trans heq1, hidx1.trans hidx2⟩
-
-private theorem rankGt_trichotomous (a : X → ℝ) {u v : X} (hne : u ≠ v) :
-    rankGt a u v ∨ rankGt a v u := by
-  rcases lt_trichotomy (a v) (a u) with hlt | heq | hgt
-  · exact Or.inl (Or.inl hlt)
-  · have hidx : (Fintype.equivFin X u).val ≠ (Fintype.equivFin X v).val := fun h =>
-      hne ((Fintype.equivFin X).injective (Fin.ext h))
-    rcases lt_or_gt_of_ne hidx with h1 | h2
-    · exact Or.inl (Or.inr ⟨heq, h1⟩)
-    · exact Or.inr (Or.inr ⟨heq.symm, h2⟩)
-  · exact Or.inr (Or.inl hgt)
-
-private theorem rankOf_lt_card (a : X → ℝ) (y : X) : rankOf a y < Fintype.card X := by
-  classical
-  unfold rankOf
-  refine (Finset.card_le_card fun u hu => ?_).trans_lt
-    (Finset.card_erase_lt_of_mem (Finset.mem_univ y))
-  have hgt : rankGt a u y := (Finset.mem_filter.mp hu).2
-  have huy : u ≠ y := fun h => rankGt_irrefl a y (h ▸ hgt)
-  exact Finset.mem_erase.mpr ⟨huy, Finset.mem_univ u⟩
-
-private theorem rankOf_lt_of_rankGt (a : X → ℝ) {u v : X} (huv : rankGt a u v) :
-    rankOf a u < rankOf a v := by
-  classical
-  unfold rankOf
-  refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨fun w hw => ?_, fun heq => ?_⟩)
-  · exact Finset.mem_filter.mpr ⟨Finset.mem_univ w, rankGt_trans a (Finset.mem_filter.mp hw).2 huv⟩
-  · have hu_in : u ∈ Finset.univ.filter fun w : X => rankGt a w v :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ u, huv⟩
-    rw [← heq] at hu_in
-    exact rankGt_irrefl a u (Finset.mem_filter.mp hu_in).2
-
-private noncomputable def rankEquiv (a : X → ℝ) : X ≃ Fin (Fintype.card X) :=
-  Equiv.ofBijective (fun y => ⟨rankOf a y, rankOf_lt_card a y⟩)
-    ((Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨fun u v huv => by
-        by_contra hne
-        have hval : rankOf a u = rankOf a v := congrArg Fin.val huv
-        rcases rankGt_trichotomous a hne with h1 | h2
-        · exact (rankOf_lt_of_rankGt a h1).ne hval
-        · exact (rankOf_lt_of_rankGt a h2).ne hval.symm, by simp⟩)
-
-open Classical in
-/-- Canonical set of the `min k |X|` indices with the largest values of `a : X → ℝ`, breaking ties
-by `Fintype.equivFin X`. -/
+/-- Canonical set of `min k |X|` indices with the largest values of `a : X → ℝ`, chosen via
+`List.selectLargest`. -/
 noncomputable def topKSet (k : ℕ) (a : X → ℝ) : Finset X :=
-  Finset.univ.filter fun y : X => rankOf a y < k
+  List.selectLargest a k (univList X)
 
 open Classical in
 /-- Top-`k` sparse truncation of `a : X → ℝ`: preserves entries in `topKSet k a` and zeros all
@@ -242,32 +198,14 @@ theorem topKTruncate_of_notMem {k : ℕ} {a : X → ℝ} {y : X} (hy : y ∉ top
 theorem card_topKSet (k : ℕ) (a : X → ℝ) :
     (topKSet k a).card = min k (Fintype.card X) := by
   classical
-  have hcard : (topKSet k a).card =
-      (Finset.univ.filter fun i : Fin (Fintype.card X) => i.val < k).card := by
-    refine Finset.card_bij (fun y _ => rankEquiv a y) ?_ ?_ ?_
-    · intro y hy
-      simp only [topKSet, Finset.mem_filter, Finset.mem_univ, true_and] at hy ⊢
-      exact hy
-    · intro u _ v _ h
-      exact (rankEquiv a).injective h
-    · intro i hi
-      refine ⟨(rankEquiv a).symm i, ?_, (rankEquiv a).apply_symm_apply i⟩
-      simp only [topKSet, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      change (rankEquiv a ((rankEquiv a).symm i)).val < k
-      rwa [Equiv.apply_symm_apply]
-  rw [hcard]
-  have hrange : (Finset.univ.filter fun i : Fin (Fintype.card X) => i.val < k).card =
-      (Finset.range (min k (Fintype.card X))).card := by
-    refine Finset.card_bij (fun i _ => i.val) ?_ ?_ ?_
-    · intro i hi
-      rw [Finset.mem_range, lt_min_iff]
-      exact ⟨(Finset.mem_filter.mp hi).2, i.isLt⟩
-    · intro i _ j _ h
-      exact Fin.ext h
-    · intro n hn
-      rw [Finset.mem_range, lt_min_iff] at hn
-      exact ⟨⟨n, hn.2⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hn.1⟩, rfl⟩
-  rw [hrange, Finset.card_range]
+  simpa [topKSet, univList] using List.card_selectLargest a k (nodup_univList X)
+
+/-- Dominance property of `topKSet k a`: every omitted entry has value at most every selected
+entry. -/
+theorem le_of_notMem_topKSet_of_mem {k : ℕ} {a : X → ℝ} {y u : X}
+    (hy : y ∉ topKSet k a) (hu : u ∈ topKSet k a) : a y ≤ a u := by
+  classical
+  exact List.weight_le_of_notMem_selectLargest a k (univList X) (mem_univList y) hy hu
 
 /-- `topKTruncate k a` has at most `k` nonzero entries. -/
 theorem card_support_topKTruncate_le (k : ℕ) (a : X → ℝ) :
@@ -284,15 +222,17 @@ theorem card_support_topKTruncate_le (k : ℕ) (a : X → ℝ) :
 @[simp] theorem topKTruncate_zero (a : X → ℝ) : topKTruncate 0 a = 0 := by
   funext y
   refine topKTruncate_of_notMem ?_
-  simp [topKSet]
+  have hempty : topKSet 0 a = ∅ := Finset.card_eq_zero.mp (by rw [card_topKSet, Nat.zero_min])
+  simp [hempty]
 
 /-- When `|X| ≤ k`, `topKTruncate k a` leaves `a` unchanged. -/
 theorem topKTruncate_of_card_le {k : ℕ} (hk : Fintype.card X ≤ k) (a : X → ℝ) :
     topKTruncate k a = a := by
   funext y
   refine topKTruncate_of_mem ?_
-  simp only [topKSet, Finset.mem_filter, Finset.mem_univ, true_and]
-  exact (rankOf_lt_card a y).trans_le hk
+  have huniv : topKSet k a = Finset.univ :=
+    Finset.eq_univ_of_card _ ((card_topKSet k a).trans (min_eq_right hk))
+  simp [huniv]
 
 /-- **Accuracy of top-`k` sparse truncation:** for any sub-probability vector `p : X → ℝ`
 (`0 ≤ p u`, `∑ u, p u ≤ 1`) and any approximation `a : X → ℝ` with uniform error `|a u - p u| ≤ η`,
@@ -308,33 +248,28 @@ theorem abs_topKTruncate_sub_le {p a : X → ℝ} {η : ℝ} (hp0 : ∀ u, 0 ≤
     have hinv : (0 : ℝ) ≤ 1 / ((k : ℝ) + 1) := by positivity
     linarith [ha y]
   · rw [topKTruncate_of_notMem hy, zero_sub, abs_neg, abs_of_nonneg (hp0 y)]
-    set S : Finset X := Finset.univ.filter fun u : X => rankGt a u y
-    have hk_le : k ≤ S.card := by
-      have hnot : ¬ rankOf a y < k := fun hlt => hy (Finset.mem_filter.mpr ⟨Finset.mem_univ y, hlt⟩)
-      have hcard_eq : rankOf a y = S.card := by
-        unfold rankOf
-        congr 1
-      omega
-    have hy_notMem : y ∉ S := fun h => rankGt_irrefl a y (Finset.mem_filter.mp h).2
+    set S : Finset X := topKSet k a
+    have hk_lt : k < Fintype.card X := by
+      by_contra hle
+      have huniv : S = Finset.univ :=
+        Finset.eq_univ_of_card _ ((card_topKSet k a).trans (min_eq_right (not_lt.mp hle)))
+      exact hy (huniv ▸ Finset.mem_univ y)
+    have hcardS : S.card = k := (card_topKSet k a).trans (min_eq_left hk_lt.le)
     have hsum_ins : p y + ∑ u ∈ S, p u ≤ 1 := by
-      rw [← Finset.sum_insert hy_notMem]
+      rw [← Finset.sum_insert hy]
       exact (Finset.sum_le_univ_sum_of_nonneg hp0).trans hpsum
     have hge_each : ∀ u ∈ S, p y - 2 * η ≤ p u := fun u hu => by
-      have hay_le : a y ≤ a u := by
-        rcases (Finset.mem_filter.mp hu).2 with hlt | ⟨heq, _⟩
-        · exact hlt.le
-        · exact heq.le
+      have hay_le : a y ≤ a u := le_of_notMem_topKSet_of_mem hy hu
       linarith [(abs_le.mp (ha y)).1, (abs_le.mp (ha u)).2]
-    have hsum_ge : (S.card : ℝ) * (p y - 2 * η) ≤ ∑ u ∈ S, p u := by
-      calc (S.card : ℝ) * (p y - 2 * η)
-          = ∑ _u ∈ S, (p y - 2 * η) := by rw [Finset.sum_const, nsmul_eq_mul]
+    have hsum_ge : (k : ℝ) * (p y - 2 * η) ≤ ∑ u ∈ S, p u := by
+      calc (k : ℝ) * (p y - 2 * η)
+          = ∑ _u ∈ S, (p y - 2 * η) := by rw [Finset.sum_const, hcardS, nsmul_eq_mul]
         _ ≤ ∑ u ∈ S, p u := Finset.sum_le_sum hge_each
-    have hs1_pos : (0 : ℝ) < (S.card : ℝ) + 1 := by positivity
-    have hdiv : p y ≤ (1 + 2 * (S.card : ℝ) * η) / ((S.card : ℝ) + 1) :=
-      (le_div_iff₀ hs1_pos).mpr (by nlinarith)
-    have hfrac1 : 1 / ((S.card : ℝ) + 1) ≤ 1 / ((k : ℝ) + 1) := by gcongr
-    have hfrac2 : 2 * (S.card : ℝ) * η / ((S.card : ℝ) + 1) ≤ 2 * η := by
-      rw [div_le_iff₀ hs1_pos]
+    have hk1_pos : (0 : ℝ) < (k : ℝ) + 1 := by positivity
+    have hdiv : p y ≤ (1 + 2 * (k : ℝ) * η) / ((k : ℝ) + 1) :=
+      (le_div_iff₀ hk1_pos).mpr (by nlinarith)
+    have hfrac : 2 * (k : ℝ) * η / ((k : ℝ) + 1) ≤ 2 * η := by
+      rw [div_le_iff₀ hk1_pos]
       nlinarith
     rw [add_div] at hdiv
     linarith
@@ -406,52 +341,38 @@ theorem queryAvg_pointQuery_datasetOfHistogram [DecidableEq X] (h : Histogram X)
     queryAvg (pointQuery y) (datasetOfHistogram h hw) = (h y : ℝ) / m := by
   rw [queryAvg_pointQuery, rowCount_datasetOfHistogram, Fintype.card_fin]
 
-private noncomputable def spreadCounts (r : ℕ) : Histogram X :=
-  fun y => r / Fintype.card X + if (Fintype.equivFin X y).val < r % Fintype.card X then 1 else 0
-
-private theorem histogramWeight_spreadCounts [Nonempty X] (r : ℕ) :
-    histogramWeight (spreadCounts (X := X) r) = r := by
-  set d := Fintype.card X
-  have hrem : r % d < d := Nat.mod_lt r Fintype.card_pos
-  unfold histogramWeight spreadCounts
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul, ← Finset.card_filter]
-  have hbij : (Finset.univ.filter fun y : X => (Fintype.equivFin X y).val < r % d).card =
-      (Finset.range (r % d)).card := by
-    refine Finset.card_bij (fun y _ => (Fintype.equivFin X y).val) ?_ ?_ ?_
-    · intro y hy
-      exact Finset.mem_range.mpr (Finset.mem_filter.mp hy).2
-    · intro u _ v _ h
-      exact (Fintype.equivFin X).injective (Fin.ext h)
-    · intro n hn
-      have hn' : n < r % d := Finset.mem_range.mp hn
-      refine ⟨(Fintype.equivFin X).symm ⟨n, hn'.trans hrem⟩, ?_, ?_⟩
-      · simp [Finset.mem_filter, hn']
-      · simp
-  rw [hbij, Finset.card_range, Nat.div_add_mod]
-
 /-- Deterministic rounding of a noisy fractional frequency vector `a : X → ℝ` with shift tolerance
 `η` into a histogram over `X` (of total weight `m` whenever `X` is nonempty): floors
-`m * max (a y - η) 0` and spreads any residual mass evenly across `X` (falling back to a balanced
-weight-`m` histogram if the floor sum exceeds `m`). -/
-noncomputable def roundToHistogram (m : ℕ) (η : ℝ) (a : X → ℝ) : Histogram X :=
+`m * max (a y - η) 0` and spreads any residual mass evenly across `X` via
+`Cslib.ForMathlib.Fin.balancedBlockSize` (falling back to a balanced weight-`m` histogram if the
+floor sum exceeds `m`). -/
+@[expose] noncomputable def roundToHistogram (m : ℕ) (η : ℝ) (a : X → ℝ) : Histogram X :=
   let c : Histogram X := fun y => ⌊(m : ℝ) * max (a y - η) 0⌋₊
   if histogramWeight c ≤ m then
-    fun y => c y + spreadCounts (m - histogramWeight c) y
+    fun y => c y +
+      Cslib.ForMathlib.Fin.balancedBlockSize (m - histogramWeight c) (Fintype.card X)
+        (Fintype.equivFin X y)
   else
-    spreadCounts m
+    fun y => Cslib.ForMathlib.Fin.balancedBlockSize m (Fintype.card X) (Fintype.equivFin X y)
 
-/-- `roundToHistogram m η a` unconditionally has total weight `m`. -/
+/-- On a nonempty finite universe `X`, `roundToHistogram m η a` has total weight `m` for every
+`η` and `a`. -/
 theorem histogramWeight_roundToHistogram [Nonempty X] (m : ℕ) (η : ℝ) (a : X → ℝ) :
     histogramWeight (roundToHistogram m η a) = m := by
+  have hsum_bal (r : ℕ) :
+      ∑ y : X, Cslib.ForMathlib.Fin.balancedBlockSize r (Fintype.card X)
+        (Fintype.equivFin X y) = r := by
+    rw [Fintype.sum_equiv (Fintype.equivFin X) _
+      (Cslib.ForMathlib.Fin.balancedBlockSize r (Fintype.card X)) fun _ => rfl]
+    exact Cslib.ForMathlib.Fin.sum_balancedBlockSize r Fintype.card_pos
   unfold roundToHistogram
   dsimp only
   split_ifs with hle
-  · change ∑ y : X, (_ + spreadCounts (m - _) y) = m
-    rw [Finset.sum_add_distrib]
-    change histogramWeight _ + histogramWeight (spreadCounts (m - _)) = m
-    rw [histogramWeight_spreadCounts]
+  · unfold histogramWeight
+    rw [Finset.sum_add_distrib, hsum_bal]
+    change histogramWeight _ + (m - histogramWeight _) = m
     omega
-  · exact histogramWeight_spreadCounts m
+  · exact hsum_bal m
 
 /-- Deterministic post-processing converting a noisy fractional frequency vector `a : X → ℝ` into
 an `m`-row synthetic dataset `Fin m → X`. -/
@@ -490,6 +411,7 @@ theorem abs_queryAvg_pointQuery_roundToSynthetic_sub_le [Nonempty X] [DecidableE
     rw [histogramWeight, Nat.cast_sum, Finset.sum_div, ← hpsum]
     exact Finset.sum_le_sum fun u _ => hc_le u
   set r : ℕ := m - histogramWeight c
+  set bal : ℕ := Cslib.ForMathlib.Fin.balancedBlockSize r (Fintype.card X) (Fintype.equivFin X y)
   have hr_div : (r : ℝ) / m ≤ (Fintype.card X : ℝ) * (2 * η + 1 / (m : ℝ)) := by
     have hr_eq : (r : ℝ) / m = ∑ u : X, (p u - (c u : ℝ) / m) := by
       rw [Finset.sum_sub_distrib, hpsum, ← Finset.sum_div, ← Nat.cast_sum]
@@ -498,25 +420,22 @@ theorem abs_queryAvg_pointQuery_roundToSynthetic_sub_le [Nonempty X] [DecidableE
     rw [hr_eq]
     exact (Finset.sum_le_sum (g := fun _ : X => 2 * η + 1 / (m : ℝ)) fun u _ =>
       by linarith [hc_ge u]).trans_eq (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])
-  have hextra_le : (spreadCounts (X := X) r y : ℝ) / m ≤ 2 * η + 2 / (m : ℝ) := by
-    have hnat : spreadCounts (X := X) r y ≤ r / Fintype.card X + 1 := by
-      unfold spreadCounts
-      split_ifs <;> omega
+  have hextra_le : (bal : ℝ) / m ≤ 2 * η + 2 / (m : ℝ) := by
+    have hnat : bal ≤ r / Fintype.card X + 1 :=
+      Cslib.ForMathlib.Fin.balancedBlockSize_le_div_add_one r (Fintype.card X) _
     have hdiv_le : ((r / Fintype.card X : ℕ) : ℝ) ≤ (r : ℝ) / Fintype.card X :=
       (le_div_iff₀ hd_pos).mpr (by exact_mod_cast Nat.div_mul_le_self r (Fintype.card X))
     have hquot : ((r / Fintype.card X : ℕ) : ℝ) / m ≤ 2 * η + 1 / (m : ℝ) :=
       ((div_le_div_of_nonneg_right hdiv_le hm_pos.le).trans_eq (div_right_comm _ _ _)).trans
         ((div_le_div_of_nonneg_right hr_div hd_pos.le).trans_eq (mul_div_cancel_left₀ _ hd_pos.ne'))
-    have hstep : (spreadCounts (X := X) r y : ℝ) / m ≤
-        ((r / Fintype.card X : ℕ) : ℝ) / m + 1 / (m : ℝ) :=
+    have hstep : (bal : ℝ) / m ≤ ((r / Fintype.card X : ℕ) : ℝ) / m + 1 / (m : ℝ) :=
       (div_le_div_of_nonneg_right (by exact_mod_cast hnat) hm_pos.le).trans_eq (add_div _ _ _)
     linarith [show (2 : ℝ) / m = 1 / m + 1 / m by ring]
   rw [roundToSynthetic, queryAvg_pointQuery_datasetOfHistogram]
-  have hval : (roundToHistogram m η a y : ℝ) / m =
-      (c y : ℝ) / m + (spreadCounts (X := X) r y : ℝ) / m := by
-    simp only [roundToHistogram, hS_le, ↓reduceIte, Nat.cast_add, add_div, c, b, r]
+  have hval : (roundToHistogram m η a y : ℝ) / m = (c y : ℝ) / m + (bal : ℝ) / m := by
+    simp only [roundToHistogram, hS_le, ↓reduceIte, Nat.cast_add, add_div, c, b, r, bal]
   rw [hval, abs_sub_le_iff]
-  have hextra0 : (0 : ℝ) ≤ (spreadCounts (X := X) r y : ℝ) / m := by positivity
+  have hbal0 : (0 : ℝ) ≤ (bal : ℝ) / m := by positivity
   have h2m : (1 : ℝ) / m ≤ 2 / m := div_le_div_of_nonneg_right (by norm_num) hm_pos.le
   exact ⟨by linarith [hc_le y, hextra_le], by linarith [hc_ge y]⟩
 
@@ -689,9 +608,9 @@ discrete-Laplace regime, and `max 1 ⌈1 / η_S⌉₊` in the stability-histogra
 @[expose] noncomputable def pointFunctionsSyntheticSize (n cardX : ℕ) (ε δ β : ℝ) : ℕ :=
   let ηL := laplacePointError n cardX ε β
   let ηS := stabilityPointError n ε δ β
-  if 1 ≤ 8 * ηL ∧ (2 < δ ∨ 1 ≤ 4 * ηS) then
+  if 1 ≤ 8 * ηL ∧ 1 ≤ 4 * ηS then
     1
-  else if 2 < δ ∨ 8 * ηL ≤ 4 * ηS then
+  else if 8 * ηL ≤ 4 * ηS then
     max 1 ⌈1 / ηL⌉₊
   else
     max 1 ⌈1 / ηS⌉₊
@@ -703,19 +622,17 @@ theorem pointFunctionsSyntheticSize_pos (n cardX : ℕ) (ε δ β : ℝ) :
   dsimp only
   split_ifs <;> omega
 
-/-- **`O(1 / α)` synthetic-dataset size bound:** whenever `0 < ηL`, `0 < ηS`, and `δ ≤ 2`, the
-synthetic dataset size `pointFunctionsSyntheticSize n cardX ε δ β` is at most `8 / α + 1`, where
+/-- **`O(1 / α)` synthetic-dataset size bound:** whenever `0 < ηL` and `0 < ηS`, the synthetic
+dataset size `pointFunctionsSyntheticSize n cardX ε δ β` is at most `8 / α + 1`, where
 `α = min (8 * ηL) (min (4 * ηS) 1)`. -/
 theorem pointFunctionsSyntheticSize_le {n cardX : ℕ} {ε δ β : ℝ}
-    (hL : 0 < laplacePointError n cardX ε β) (hS : 0 < stabilityPointError n ε δ β)
-    (hδ2 : δ ≤ 2) :
+    (hL : 0 < laplacePointError n cardX ε β) (hS : 0 < stabilityPointError n ε δ β) :
     (pointFunctionsSyntheticSize n cardX ε δ β : ℝ) ≤
       8 / min (8 * laplacePointError n cardX ε β)
         (min (4 * stabilityPointError n ε δ β) 1) + 1 := by
   set ηL := laplacePointError n cardX ε β
   set ηS := stabilityPointError n ε δ β
   set α := min (8 * ηL) (min (4 * ηS) 1)
-  have hnot_gt : ¬ (2 < δ) := not_lt.mpr hδ2
   have hceil_bound : ∀ {u : ℝ}, 0 < u → u ≤ 1 →
       ((max 1 ⌈1 / u⌉₊ : ℕ) : ℝ) ≤ 1 / u + 1 := fun {u} hu0 hu1 => by
     have h1u : (1 : ℝ) ≤ 1 / u := (one_le_div hu0).mpr hu1
@@ -729,36 +646,25 @@ theorem pointFunctionsSyntheticSize_le {n cardX : ℕ} {ε δ β : ℝ}
   dsimp only
   split_ifs with h1 h2
   · have hα : α = 1 := by
-      have hS1 : 1 ≤ 4 * ηS := h1.2.resolve_left hnot_gt
-      have hL1 : 1 ≤ 8 * ηL := h1.1
-      simp only [α, min_eq_right hS1, min_eq_right hL1]
+      dsimp only [α]
+      rw [show min (4 * ηS) 1 = 1 from min_eq_right h1.2, min_eq_right h1.1]
     rw [hα]
     norm_num
-  · have hLS : 8 * ηL ≤ 4 * ηS := h2.resolve_left hnot_gt
-    have hL1 : 8 * ηL < 1 := by
-      by_contra hge
-      push Not at hge
-      exact h1 ⟨hge, Or.inr (hge.trans hLS)⟩
-    have hα : α = 8 * ηL := min_eq_left (le_min hLS hL1.le)
+  · have hL1 : 8 * ηL < 1 := lt_of_not_ge fun hge => h1 ⟨hge, hge.trans h2⟩
+    have hα : α = 8 * ηL := min_eq_left (le_min h2 hL1.le)
     rw [hα, show (8 : ℝ) / (8 * ηL) = 1 / ηL by field_simp]
     exact hceil_bound hL (by linarith)
   · push Not at h2
-    have hS1 : 4 * ηS < 1 := by
-      by_contra hge
-      push Not at hge
-      exact h1 ⟨hge.trans h2.2.le, Or.inr hge⟩
+    have hS1 : 4 * ηS < 1 := lt_of_not_ge fun hge => h1 ⟨hge.trans h2.le, hge⟩
     have hα : α = 4 * ηS := by
-      simp only [α]
-      rw [min_eq_left hS1.le, min_eq_right h2.2.le]
+      dsimp only [α]
+      rw [show min (4 * ηS) 1 = 4 * ηS from min_eq_left hS1.le, min_eq_right h2.le]
     have hle := hceil_bound hS (by linarith)
-    have h48 : 1 / ηS ≤ 8 / (4 * ηS) := by
-      have h2x : (8 : ℝ) / (4 * ηS) = 2 * (1 / ηS) := by
-        field_simp
-        ring
-      rw [h2x]
-      linarith [show (0 : ℝ) < 1 / ηS by positivity]
-    rw [hα]
-    linarith
+    have h2x : (8 : ℝ) / (4 * ηS) = 2 * (1 / ηS) := by
+      field_simp
+      ring
+    rw [hα, h2x]
+    linarith [show (0 : ℝ) < 1 / ηS by positivity]
 
 private theorem queryAvg_comp_finCast {X : Type*} {m m' : ℕ} (h : m' = m) (f : X → ℝ)
     (z : Fin m → X) : queryAvg f (z ∘ Fin.cast h) = queryAvg f z := by
@@ -779,9 +685,9 @@ noncomputable def pointFunctionsSynthetic (ε δ β : ℝ) (hε : 0 < ε) (x : �
     PMF (Fin (pointFunctionsSyntheticSize (Fintype.card ι) (Fintype.card X) ε δ β) → X) :=
   let ηL := laplacePointError (Fintype.card ι) (Fintype.card X) ε β
   let ηS := stabilityPointError (Fintype.card ι) ε δ β
-  if h1 : 1 ≤ 8 * ηL ∧ (2 < δ ∨ 1 ≤ 4 * ηS) then
+  if h1 : 1 ≤ 8 * ηL ∧ 1 ≤ 4 * ηS then
     PMF.pure (fun _ => Classical.arbitrary X)
-  else if h2 : 2 < δ ∨ 8 * ηL ≤ 4 * ηS then
+  else if h2 : 8 * ηL ≤ 4 * ηS then
     have hsz : pointFunctionsSyntheticSize (Fintype.card ι) (Fintype.card X) ε δ β =
         max 1 ⌈1 / ηL⌉₊ := by
       simp [pointFunctionsSyntheticSize, ηL, ηS, h1, h2]
@@ -795,7 +701,7 @@ noncomputable def pointFunctionsSynthetic (ε δ β : ℝ) (hε : 0 < ε) (x : �
 /-- Specification equation for `pointFunctionsSynthetic` in the trivial `O(1)` branch. -/
 theorem pointFunctionsSynthetic_eq_trivial {ε δ β : ℝ} (hε : 0 < ε)
     (h1 : 1 ≤ 8 * laplacePointError (Fintype.card ι) (Fintype.card X) ε β ∧
-      (2 < δ ∨ 1 ≤ 4 * stabilityPointError (Fintype.card ι) ε δ β))
+      1 ≤ 4 * stabilityPointError (Fintype.card ι) ε δ β)
     (x : ι → X) :
     pointFunctionsSynthetic (ι := ι) (X := X) ε δ β hε x =
       PMF.pure (fun _ => Classical.arbitrary X) := by
@@ -804,8 +710,8 @@ theorem pointFunctionsSynthetic_eq_trivial {ε δ β : ℝ} (hε : 0 < ε)
 /-- Specification equation for `pointFunctionsSynthetic` in the top-`k` discrete-Laplace branch. -/
 theorem pointFunctionsSynthetic_eq_topKLaplace {ε δ β : ℝ} (hε : 0 < ε)
     (h1 : ¬ (1 ≤ 8 * laplacePointError (Fintype.card ι) (Fintype.card X) ε β ∧
-      (2 < δ ∨ 1 ≤ 4 * stabilityPointError (Fintype.card ι) ε δ β)))
-    (h2 : 2 < δ ∨ 8 * laplacePointError (Fintype.card ι) (Fintype.card X) ε β ≤
+      1 ≤ 4 * stabilityPointError (Fintype.card ι) ε δ β))
+    (h2 : 8 * laplacePointError (Fintype.card ι) (Fintype.card X) ε β ≤
       4 * stabilityPointError (Fintype.card ι) ε δ β)
     (x : ι → X) :
     let ηL := laplacePointError (Fintype.card ι) (Fintype.card X) ε β
@@ -820,8 +726,8 @@ theorem pointFunctionsSynthetic_eq_topKLaplace {ε δ β : ℝ} (hε : 0 < ε)
 /-- Specification equation for `pointFunctionsSynthetic` in the stability-histogram branch. -/
 theorem pointFunctionsSynthetic_eq_stability {ε δ β : ℝ} (hε : 0 < ε)
     (h1 : ¬ (1 ≤ 8 * laplacePointError (Fintype.card ι) (Fintype.card X) ε β ∧
-      (2 < δ ∨ 1 ≤ 4 * stabilityPointError (Fintype.card ι) ε δ β)))
-    (h2 : ¬ (2 < δ ∨ 8 * laplacePointError (Fintype.card ι) (Fintype.card X) ε β ≤
+      1 ≤ 4 * stabilityPointError (Fintype.card ι) ε δ β))
+    (h2 : ¬ (8 * laplacePointError (Fintype.card ι) (Fintype.card X) ε β ≤
       4 * stabilityPointError (Fintype.card ι) ε δ β))
     (x : ι → X) :
     let ηS := stabilityPointError (Fintype.card ι) ε δ β
@@ -839,7 +745,7 @@ theorem differentiallyPrivate_pointFunctionsSynthetic {ε δ β : ℝ} (hε : 0 
       (pointFunctionsSynthetic (ι := ι) (X := X) ε δ β hε) ε (ENNReal.ofReal δ) := by
   set ηL := laplacePointError (Fintype.card ι) (Fintype.card X) ε β
   set ηS := stabilityPointError (Fintype.card ι) ε δ β
-  by_cases h1 : 1 ≤ 8 * ηL ∧ (2 < δ ∨ 1 ≤ 4 * ηS)
+  by_cases h1 : 1 ≤ 8 * ηL ∧ 1 ≤ 4 * ηS
   · have hfn : pointFunctionsSynthetic (ι := ι) (X := X) ε δ β hε =
         fun _ => PMF.pure (fun _ => Classical.arbitrary X) :=
       funext fun x => pointFunctionsSynthetic_eq_trivial hε h1 x
@@ -849,7 +755,7 @@ theorem differentiallyPrivate_pointFunctionsSynthetic {ε δ β : ℝ} (hε : 0 
       rw [← ENNReal.ofReal_one]
       exact ENNReal.ofReal_le_ofReal (Real.one_le_exp hε.le)
     exact (le_mul_of_one_le_left zero_le hone).trans le_self_add
-  · by_cases h2 : 2 < δ ∨ 8 * ηL ≤ 4 * ηS
+  · by_cases h2 : 8 * ηL ≤ 4 * ηS
     · have hsz : pointFunctionsSyntheticSize (Fintype.card ι) (Fintype.card X) ε δ β =
           max 1 ⌈1 / ηL⌉₊ := by
         simp [pointFunctionsSyntheticSize, ηL, ηS, h1, h2]
@@ -915,16 +821,13 @@ theorem pointFunctionsSynthetic_accuracy [Nonempty ι] {ε δ β : ℝ} (hε : 0
   set ηL := laplacePointError (Fintype.card ι) (Fintype.card X) ε β
   set ηS := stabilityPointError (Fintype.card ι) ε δ β
   set α := min (8 * ηL) (min (4 * ηS) 1)
-  have hnot_gt : ¬ (2 < δ) := not_lt.mpr hδ2
   have h2inv : ∀ {u : ℝ}, 0 < u → 2 / ((max 1 ⌈1 / u⌉₊ : ℕ) : ℝ) ≤ 2 * u := fun {u} hu => by
     have hc : 1 / u ≤ ((max 1 ⌈1 / u⌉₊ : ℕ) : ℝ) :=
       (Nat.le_ceil _).trans (Nat.cast_le.mpr (le_max_right _ _))
     exact (div_le_iff₀ (by positivity)).mpr (by linarith [(div_le_iff₀ hu).mp hc])
-  by_cases h1 : 1 ≤ 8 * ηL ∧ (2 < δ ∨ 1 ≤ 4 * ηS)
+  by_cases h1 : 1 ≤ 8 * ηL ∧ 1 ≤ 4 * ηS
   · rw [pointFunctionsSynthetic_eq_trivial hε h1 x]
-    have hα : α = 1 := by simp only [α, min_eq_right (h1.2.resolve_left hnot_gt), min_eq_right h1.1]
-    have : Nonempty (Fin (pointFunctionsSyntheticSize (Fintype.card ι) (Fintype.card X) ε δ β)) :=
-      Fin.pos_iff_nonempty.mp (pointFunctionsSyntheticSize_pos _ _ _ _ _)
+    have hα : α = 1 := by simp only [α, min_eq_right h1.2, min_eq_right h1.1]
     have hempty :
         {z : Fin (pointFunctionsSyntheticSize (Fintype.card ι) (Fintype.card X) ε δ β) → X |
           ∃ y : X, α < |queryAvg (pointQuery y) z - queryAvg (pointQuery y) x|} = ∅ :=
@@ -935,7 +838,7 @@ theorem pointFunctionsSynthetic_accuracy [Nonempty ι] {ε δ β : ℝ} (hε : 0
              by linarith [queryAvg_pointQuery_le_one x y, queryAvg_pointQuery_nonneg z y]⟩
         linarith [hα ▸ hy]
     simp [hempty]
-  · by_cases h2 : 2 < δ ∨ 8 * ηL ≤ 4 * ηS
+  · by_cases h2 : 8 * ηL ≤ 4 * ηS
     · by_cases hLpos : 0 < ηL
       · rw [pointFunctionsSynthetic_eq_topKLaplace hε h1 h2 x, PMF.toOuterMeasure_map_apply]
         have hinv_k : 1 / ((⌈1 / ηL⌉₊ : ℝ) + 1) ≤ ηL :=
@@ -951,9 +854,8 @@ theorem pointFunctionsSynthetic_accuracy [Nonempty ι] {ε δ β : ℝ} (hε : 0
           (topKLaplaceSynthetic_accuracy ⌈1 / ηL⌉₊ (by omega) hε hβ hη x)
         simp only [Set.mem_preimage, Set.mem_ofPred_eq, queryAvg_comp_finCast] at hz ⊢
         obtain ⟨y, hy⟩ := hz
-        have hLS : 8 * ηL ≤ 4 * ηS := h2.resolve_left hnot_gt
         have hα_eq : α = 8 * ηL := min_eq_left
-          (le_min hLS (lt_of_not_ge fun hge => h1 ⟨hge, Or.inr (hge.trans hLS)⟩).le)
+          (le_min h2 (lt_of_not_ge fun hge => h1 ⟨hge, hge.trans h2⟩).le)
         exact ⟨y, lt_of_le_of_lt (by linarith [h2inv hLpos] : 2 * (3 * ηL) +
           2 / ((max 1 ⌈1 / ηL⌉₊ : ℕ) : ℝ) ≤ α) hy⟩
       · exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (ENNReal.one_le_ofReal.mpr
@@ -965,17 +867,12 @@ theorem pointFunctionsSynthetic_accuracy [Nonempty ι] {ε δ β : ℝ} (hε : 0
         simp only [Set.mem_preimage, Set.mem_ofPred_eq, queryAvg_comp_finCast] at hz ⊢
         obtain ⟨y, hy⟩ := hz
         push Not at h2
-        have hS1 : 4 * ηS < 1 := lt_of_not_ge fun hge => h1 ⟨hge.trans h2.2.le, Or.inr hge⟩
-        have hα_eq : α = 4 * ηS := by simp only [α, min_eq_left hS1.le, min_eq_right h2.2.le]
+        have hS1 : 4 * ηS < 1 := lt_of_not_ge fun hge => h1 ⟨hge.trans h2.le, hge⟩
+        have hα_eq : α = 4 * ηS := by simp only [α, min_eq_left hS1.le, min_eq_right h2.le]
         exact ⟨y, lt_of_le_of_lt (by linarith [h2inv hSpos] : 2 * ηS +
           2 / ((max 1 ⌈1 / ηS⌉₊ : ℕ) : ℝ) ≤ α) hy⟩
       · exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (ENNReal.one_le_ofReal.mpr
           (one_le_beta_of_stabilityPointError_nonpos hε hδ0 hδ2 hβ (not_lt.mp hSpos)))
-
-private theorem queryAvg_pointQuery_eq_one_of_subsingleton {α X : Type*} [Fintype α] [Nonempty α]
-    [Subsingleton X] [DecidableEq X] (w : α → X) (y : X) : queryAvg (pointQuery y) w = 1 := by
-  have hall : ∀ i : α, w i = y := fun i => Subsingleton.elim _ _
-  simp [queryAvg_pointQuery, rowCount_apply, hall]
 
 omit [Fintype X] [Nonempty X] [DecidableEq X] in
 private theorem four_mul_stabilityPointError_le_vadhan [Nonempty ι] {ε δ β : ℝ} (hε : 0 < ε)
@@ -1043,23 +940,8 @@ theorem pointFunctionsSynthetic_vadhan_accuracy [Nonempty ι] {ε δ β : ℝ} (
   have hβ0 : 0 < β := hδ0.trans_le hβδ
   have hX_pos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
   by_cases hX1 : Fintype.card X = 1
-  · have : Subsingleton X := Fintype.card_le_one_iff_subsingleton.mp hX1.le
-    have : Nonempty (Fin (pointFunctionsSyntheticSize (Fintype.card ι) (Fintype.card X) ε δ β)) :=
-      Fin.pos_iff_nonempty.mp (pointFunctionsSyntheticSize_pos _ _ _ _ _)
-    have hempty :
-        {z : Fin (pointFunctionsSyntheticSize (Fintype.card ι) (Fintype.card X) ε δ β) → X |
-          ∃ y : X, min (48 * Real.log (Fintype.card X) / (ε * Fintype.card ι))
-              (min (56 * Real.log (1 / δ) / (ε * Fintype.card ι)) 1) <
-            |queryAvg (pointQuery y) z - queryAvg (pointQuery y) x|} = ∅ :=
-      Set.eq_empty_of_forall_notMem fun z ⟨y, hy⟩ => by
-        rw [queryAvg_pointQuery_eq_one_of_subsingleton z y,
-          queryAvg_pointQuery_eq_one_of_subsingleton x y, sub_self, abs_zero, hX1, Nat.cast_one,
-          Real.log_one, mul_zero, zero_div] at hy
-        have hlogδ : 0 ≤ Real.log (1 / δ) := Real.log_nonneg ((one_le_div hδ0).mpr (by linarith))
-        linarith [le_min (le_refl (0 : ℝ)) (le_min (by positivity : (0 : ℝ) ≤
-          56 * Real.log (1 / δ) / (ε * Fintype.card ι)) zero_le_one)]
-    rw [hempty]
-    simp
+  · have h1β : (1 : ℝ) ≤ β := by simpa only [hX1, Nat.cast_one, div_one] using hβX
+    exact (Probability.PMF.toOuterMeasure_le_one _ _).trans (ENNReal.one_le_ofReal.mpr h1β)
   have hX2 : (2 : ℝ) ≤ Fintype.card X := by
     have : 2 ≤ Fintype.card X := Nat.lt_of_le_of_ne Fintype.card_pos (Ne.symm hX1)
     exact_mod_cast this
@@ -1119,9 +1001,10 @@ private example :
     linarith
 
 /-- Non-vacuous witness exercising the active `< 1` error regime of the `log |X|` branch of
-`pointFunctionsSynthetic_vadhan_accuracy` (`|X| = 2`, `n = 1000`, `ε = 1`, `δ = 10⁻⁹`, `β = 1 / 2`):
-both `(1, 10⁻⁹)`-DP and simultaneous point-query error `< 1 / 2 < 1` hold while the `log (1 / δ)`
-branch exceeds `1`. -/
+`pointFunctionsSynthetic_vadhan_accuracy` and `pointFunctionsSyntheticSize_le` (`|X| = 2`,
+`n = 1000`, `ε = 1`, `δ = 10⁻⁹`, `β = 1 / 2`): `(1, 10⁻⁹)`-DP, simultaneous point-query error
+`< 1 / 2 < 1`, and the `O(1 / α)` synthetic dataset size bound hold while the `log (1 / δ)` branch
+exceeds `1`. -/
 private example :
     let ε : ℝ := 1
     let δ : ℝ := 1 / 10 ^ 9
@@ -1131,6 +1014,9 @@ private example :
     DifferentiallyPrivate HammingAdjacent
       (pointFunctionsSynthetic (ι := Fin 1000) (X := Fin 2) ε δ β zero_lt_one)
       ε (ENNReal.ofReal δ) ∧
+    (pointFunctionsSyntheticSize 1000 2 ε δ β : ℝ) ≤
+      8 / min (8 * laplacePointError 1000 2 ε β)
+        (min (4 * stabilityPointError 1000 ε δ β) 1) + 1 ∧
     err < 1 / 2 ∧
     1 < 56 * Real.log (1 / δ) / (ε * Fintype.card (Fin 1000)) ∧
     ∀ x : Fin 1000 → Fin 2,
@@ -1138,9 +1024,6 @@ private example :
         {z | ∃ y : Fin 2, err < |queryAvg (pointQuery y) z - queryAvg (pointQuery y) x|} ≤
       ENNReal.ofReal β := by
   intro ε δ β err
-  have hlog2_lt : Real.log 2 < 1 := by
-    have h2e : (2 : ℝ) < Real.exp 1 := by linarith [Real.add_one_lt_exp one_ne_zero]
-    exact (Real.log_lt_log (by norm_num) h2e).trans_eq (Real.log_exp 1)
   have he1_lt : Real.exp 1 < 3 := by
     have hneg : (5 / 6 : ℝ) < Real.exp (-1 / 6) := by
       linarith [Real.add_one_lt_exp (show (-1 / 6 : ℝ) ≠ 0 by norm_num)]
@@ -1165,11 +1048,23 @@ private example :
     linarith
   have hlog2δ_ge : (1 : ℝ) ≤ Real.log (2 / δ) := by
     linarith [Real.log_le_log (by positivity) (show (1 / δ : ℝ) ≤ 2 / δ by norm_num [δ])]
-  refine ⟨differentiallyPrivate_pointFunctionsSynthetic zero_lt_one (by positivity), ?_, ?_, ?_⟩
+  have hLpos : 0 < laplacePointError 1000 2 ε β := by
+    unfold laplacePointError
+    have hlog8 : 0 < Real.log (2 * (2 : ℝ) / β) := Real.log_pos (by norm_num [β])
+    have : 0 < ε * (1000 : ℝ) := by norm_num [ε]
+    positivity
+  have hSpos : 0 < stabilityPointError 1000 ε δ β := by
+    unfold stabilityPointError
+    have h1 : 0 < Real.log (2 * (1000 : ℝ) / β) := Real.log_pos (by norm_num [β])
+    have h2 : 0 < Real.log (2 / δ) := by linarith
+    have : 0 < 2 / ε := by norm_num [ε]
+    positivity
+  refine ⟨differentiallyPrivate_pointFunctionsSynthetic zero_lt_one (by positivity),
+    pointFunctionsSyntheticSize_le hLpos hSpos, ?_, ?_, ?_⟩
   · refine lt_of_le_of_lt (min_le_left _ _) ?_
     simp only [Fintype.card_fin, ε]
     norm_num
-    linarith
+    linarith [Real.log_two_lt_one]
   · simp only [Fintype.card_fin, ε]
     norm_num
     linarith
@@ -1209,17 +1104,8 @@ private example :
       norm_num
     have he : Real.exp (1 / 2) < 2 := by nlinarith [Real.exp_pos (1 / 2)]
     exact (Real.log_exp (1 / 2)).symm.trans_lt (Real.log_lt_log (Real.exp_pos _) he)
-  have hlogδ_lt : Real.log (1 / δ) < 14 := by
-    have h2e : (2 : ℝ) < Real.exp 1 := by linarith [Real.add_one_lt_exp one_ne_zero]
-    have hexp14 : (Real.exp 1) ^ 14 = Real.exp 14 := by
-      rw [← Real.exp_natCast_mul]
-      norm_num
-    have hpow : (10000 : ℝ) < Real.exp 14 := by
-      calc (10000 : ℝ) < (2 : ℝ) ^ 14 := by norm_num
-        _ < (Real.exp 1) ^ 14 := pow_lt_pow_left₀ h2e (by norm_num) (by norm_num)
-        _ = Real.exp 14 := hexp14
-    rw [show (1 : ℝ) / δ = 10000 by norm_num [δ]]
-    exact (Real.log_lt_log (by norm_num) hpow).trans_eq (Real.log_exp 14)
+  have hlogδ_le : Real.log (1 / δ) ≤ 14 :=
+    Real.log_le_of_le_two_pow (by positivity) (by norm_num [δ])
   have hlog2δ_ge : (1 : ℝ) ≤ Real.log (2 / δ) := by
     have hneg : (5 / 6 : ℝ) < Real.exp (-1 / 6) := by
       linarith [Real.add_one_lt_exp (show (-1 / 6 : ℝ) ≠ 0 by norm_num)]
