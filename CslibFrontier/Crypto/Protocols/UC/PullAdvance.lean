@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 Extracts the single-activation stepping normal form (`CompStep`, `advance`) together with generic
 `runFrom` and `closeProgram` execution unfoldings used by the typed push bridge
 (`CslibFrontier/Crypto/Protocols/UC/TypedPush/PullBridge.lean`) after retirement of the legacy
-untyped `UC.Push` runtime under `#8377`, keeping these helpers in a low-fan-out leaf module
+untyped `UC.Push` runtime, keeping these helpers in a low-fan-out leaf module
 instead of appending to `CslibFrontier/Crypto/Protocols/UC/Execution.lean`.
 
 ## Main definitions

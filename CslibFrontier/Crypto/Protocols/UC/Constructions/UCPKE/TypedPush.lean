@@ -22,16 +22,16 @@ import CslibFrontier.Probability.PMF.Bind
 
 Lifts `UCPKE` (`pkeProtocol`, `fpke`, `pkeSim`, `compSim (pkeSim E) A`) across
 `UCPKE.{Realize,Concrete,ExecCut,Reduction}` into the statically typed pull-to-push bridge
-(`TypedPush.{PullBridge,PullBridgeConcrete,Concrete}`; original work toward `#8377`, `#11047`).
+(`TypedPush.{PullBridge,PullBridgeConcrete,Concrete}`; original library infrastructure).
 
 * **Scope & caveats:** applies strictly to embedded pull wrappers (`ucProtoComp`, `ucAdvComp`,
   `ucEnvComp`), not native push components. No ITM UC equivalence and no IND-CPA claim (`UCPKE`
   uses single-challenge `INDCCA2On` / `WordINDCCA2`). Inherits `fpke`'s differences from
   Canetti-Herzog App. B.2 Fig. 14, sealed-coin corruption (`0 ∈ C`, `C = {1}`), uncapped
-  `pkeTargetProfile` (`#10521`) on `typedPush_of_pkeProtocol_realize`,
+  `pkeTargetProfile` on `typedPush_of_pkeProtocol_realize`,
   `AdversaryRequestCostBounded`/`HasPolyRequestCost` on `pkeExecCutSource`, and
   `PKESavedCoinWithin`'s conditional transfer caveat on `_of_reduction_within` (not standalone
-  concrete security theorems; `#5293`, `#8377`). Concrete scheme instantiations (such as
+  concrete security theorems; `#5293`). Concrete scheme instantiations (such as
   `WordINDCCA2` or Cramer-Shoup) compose their existing `Computational.Witness` directly with
   `typedPush_of_witness` (in `TypedPush.PullBridge`) or the general `INDCCA2On` lifts below.
 * **Budgets:** `pkeProtocol E κ C` needs only a valid-message encryption bound (`E.validMsg κ m =
@@ -105,8 +105,9 @@ theorem not_isExtQueryBounded_one_pkeSim (E : WordPKEScheme) (κ : ℕ) (C : Fin
   dsimp only [pkeSim, StateT.run, queryNet] at h0
   have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp h0).2 (.inr (.pending0 (some .keyGen)))
   simp only [Sum.elim_inr, Nat.sub_self] at h1
-  obtain ⟨_, _, h2⟩ := ProbOracleComp.exists_isQueryBounded_of_sample_bind h1
-  exact ProbOracleComp.not_isQueryBounded_zero_of_query_bind h2
+  obtain ⟨_, hmem⟩ := (E.keyGen κ).eval.support_nonempty
+  exact ProbOracleComp.not_isQueryBounded_zero_of_query_bind
+    ((ProbOracleComp.isQueryBounded_sample_bind_iff.mp h1) _ hmem)
 
 /-! ### 2. Fuel sufficiency and exact 1CCA identity -/
 
@@ -219,7 +220,7 @@ theorem typedPush_pkeProtocol_corruptDecryptor_indistinguishableWithin (E : Word
     (fun _ (_ : Unit) _ => True) κ () Z trivial
 
 /-- Conditional 1CCA transfer step lifted to `ucTypedPushSampled` (`PKESavedCoinWithin`;
-not a standalone concrete security theorem; #5293, #8377). -/
+not a standalone concrete security theorem; #5293). -/
 theorem typedPush_pkeProtocol_indistinguishableWithin_of_reduction_within {E : WordPKEScheme}
     (hdummyValid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
     (hdummyIdem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
@@ -247,7 +248,7 @@ theorem typedPush_pkeProtocol_indistinguishableWithin_of_reduction_within {E : W
     draw hCCA mapRes hops κ r Z hW
 
 /-- Conditional algebraic 1CCA transfer step specialized to `WordINDCCA2` and `fpkeWord`
-(not a standalone concrete security theorem; #5293, #8377). -/
+(not a standalone concrete security theorem; #5293). -/
 theorem typedPush_pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_within
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
@@ -276,7 +277,7 @@ theorem typedPush_pkeProtocol_wordINDCCA2_indistinguishableWithin_of_reduction_w
 
 /-! ### 4. Asymptotic realizations and `Profile.execCut` transfers -/
 
-/-- Lift `witness_pkeProtocol` over `pkeSourceProfile` (uncapped `pkeTargetProfile`, `#10521`). -/
+/-- Lift `witness_pkeProtocol` over `pkeSourceProfile` (uncapped `pkeTargetProfile`). -/
 theorem typedPush_of_pkeProtocol_realize {E : WordPKEScheme}
     (hPPT : E.IsPPT) (hLeak : E.LeakagePPT) (hCorr : E.Correct)
     (hCCA : Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.encrypt E.decrypt)
@@ -295,7 +296,8 @@ theorem typedPush_of_pkeProtocol_realize {E : WordPKEScheme}
         (compSim (pkeSim E) A) C Z κ) z (fuel κ z)) :=
   typedPush_of_close ((witness_pkeProtocol hPPT hLeak hCorr hCCA control A hA).close C Z hZadm)
     hZ hAext (fun κ => (hAext κ).comp (pkeSim_isExtQueryBounded E κ C))
-    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hfuel κ z)) hfuel
+    (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega : tA κ ≤ tA κ * 2)).trans (hfuel κ z))
+    hfuel
 
 /-- Lift `witness_pkeProtocol_execCut_dummy` (`dummyAdversary`, `pkeSim E`) to `UC.TypedPush`. -/
 theorem typedPush_of_pkeProtocol_execCut_dummy {E : WordPKEScheme}
@@ -326,7 +328,7 @@ theorem typedPush_of_pkeProtocol_execCut_dummy {E : WordPKEScheme}
       pkeExecCutSource_eligible_dummy.2 C Z hZadm.2)
     (fun ht => ht.2) hZ (fun _ => Machine.isExtQueryBounded_id _)
     (fun κ => pkeSim_isExtQueryBounded E κ C)
-    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : 1 ≤ 2)).trans (hfuel κ z)) hfuel
+    (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega : 1 ≤ 2)).trans (hfuel κ z)) hfuel
 
 /-- Lift `witness_pkeProtocol_execCut` into `UC.TypedPush` for any `pkeExecCutSource` adversary. -/
 theorem typedPush_of_pkeProtocol_execCut {E : WordPKEScheme} (hPPT : E.IsPPT) (hLeak : E.LeakagePPT)
@@ -352,9 +354,9 @@ theorem typedPush_of_pkeProtocol_execCut {E : WordPKEScheme} (hPPT : E.IsPPT) (h
     (fpke_isPPT E.validMsg E.dummy hLeak.validMsg hLeak.dummy).toProtocol hA.1 rfl hZadm
     (execCap_pkeProtocol_of_cost hPPT hA.1 hA.2 C Z hZadm.2) (fun ht => ht.2) hZ hAext
     (fun κ => (hAext κ).comp (pkeSim_isExtQueryBounded E κ C))
-    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
+    (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
 
-/-- Lift matched `Profile.execCut` emulation (`#10521`-safe) for `OutputBounded` schemes. -/
+/-- Lift matched `Profile.execCut` emulation for `OutputBounded` schemes. -/
 theorem typedPush_of_pkeProtocol_boundedEmulation {E : WordPKEScheme} (hPPT : E.IsPPT)
     (hLeak : E.LeakagePPT) (hCorr : E.Correct) (hOB : E.OutputBounded)
     (hCCA : Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.encrypt E.decrypt)
@@ -379,7 +381,7 @@ theorem typedPush_of_pkeProtocol_boundedEmulation {E : WordPKEScheme} (hPPT : E.
     (WordPort.computable_partyIndex pkeInputPort) (pkeProtocol_isPPT hPPT hLeak.validMsg)
     (fpke_isPPT E.validMsg E.dummy hLeak.validMsg hLeak.dummy).toProtocol hA.1 rfl hZadm hZadm.2
     (fun ht => ht.2) hZ hAext (fun κ => (hAext κ).comp (pkeSim_isExtQueryBounded E κ C))
-    (fun κ z => (ucPullBridgeFuel_mono_adv (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
+    (fun κ z => (ucPullBridgeFuel_mono le_rfl (by omega : tA κ ≤ tA κ * 2)).trans (hf κ z)) hf
 
 /-! ### 5. Exact fuel-timeout sharpness and real-vs-ideal separation -/
 

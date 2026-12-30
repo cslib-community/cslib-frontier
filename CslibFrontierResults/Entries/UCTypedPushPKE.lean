@@ -50,7 +50,7 @@ register_result "uc-typedpush-pke" where
     black-box port corruption for 0 in C and C = {1}, \
     AdversaryRequestCostBounded/HasPolyRequestCost restrictions on pkeExecCutSource, and \
     PKESavedCoinWithin's conditional algebraic transfer caveat on the _of_reduction_within \
-    theorems (not standalone concrete security theorems; #5293, #8377). \
+    theorems (not standalone concrete security theorems; #5293). \
     Covers: (1) valid-message-guarded total-call bound max tK tE for pkeProtocol and exact \
     per-activation external-query bound 2 (refuting 1) for pkeSim independent of E's coin-draw \
     cost; (2) the lifted exact 1CCA identity typedPush_advantage_pkeProtocol_eq_cca2 under \

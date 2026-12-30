@@ -52,7 +52,7 @@ indistinguishability for embedded pull-model components.
 
 ## Contrast with the retired untyped `UC.Push` bridge
 
-This module replaces the legacy untyped 3-node `UC.Push` bridge (retired under `#8377`), which
+This module replaces the legacy untyped 3-node `UC.Push` bridge (since retired), which
 embedded `UC.exec` into an untyped 3-node system using a shared global message type, raw `Fin 3`
 addressing, a runtime control predicate, and per-handler sender/tape checks with bounce-to-`Z`
 fallback. Here `ucTypedPushSystem` keeps the same underlying `UC.Protocol` / `UC.ExecAdversary` /
