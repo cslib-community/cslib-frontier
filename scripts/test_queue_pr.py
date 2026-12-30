@@ -27,6 +27,7 @@ COMMIT_ID = "COMMIT_1"
 
 REAL_FETCH_REVIEW_POSTS = queue_pr.fetch_review_posts
 REAL_CHANGES_LIBRARY = queue_pr.changes_library
+REAL_CHECKOUT_LAG_WARNING = queue_pr._checkout_lag_warning
 
 
 def _default_approval_posts(*_args, **_kwargs) -> list[queue_pr.ReviewPost]:
@@ -39,8 +40,10 @@ def setUpModule() -> None:
     # `main` reads review records over REST on every run; tests that do not exercise them see a
     # PR with a plain counted approval at `SHA` and never reach the network. ReviewRecordTests
     # patch their own. Likewise for the changed files, which `main` reads once review records are
-    # required. Nor do they see a queue freeze, which `main` reads from labelled issues.
-    for target, value in (("changes_library", False), ("freeze_check", (None, False))):
+    # required. Nor do they see a queue freeze, which `main` reads from labelled issues, nor a
+    # local checkout lag warning when the branch lags origin/main.
+    for target, value in (("changes_library", False), ("freeze_check", (None, False)),
+                          ("_checkout_lag_warning", None)):
         patcher = patch.object(queue_pr, target, return_value=value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
@@ -2942,6 +2945,61 @@ class UnifiedParserQueueTests(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         api.assert_not_called()
 
+        # Non-writer approval at SHA does not falsely block a valid check_restack.py carry-forward.
+        uncounted_at_sha = outside(f"**APPROVE** at {SHA} by drive-by", "2026-11-25T04:12:00Z")
+        rc, out, api = self.run_main(
+            [approve(sha=self.OLD), restack_note, uncounted_at_sha], library=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+
+        # Open negative SOURCE verdict on OLD blocks BOTH check_restack.py and Scope: restack of OLD
+        # (for both non-library and library PRs), until cleared by a later SOURCE PASS or Supersedes.
+        old_src_fail = post(
+            f"SOURCE OBJECTION by=src-1 head={self.OLD} reason=citation mismatch",
+            "2026-11-25T04:05:00Z", "src-fail")
+        rc, out, api = self.run_main([approve(sha=self.OLD), old_src_fail, restack_note], library=False)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SOURCE OBJECTION", out)
+        api.assert_not_called()
+
+        whole_old = post(
+            f"**APPROVE** at {self.OLD} by rev-a\n\nScope: whole\n"
+            "Callers: x\nNearest results: x\nStrength: x\nProofs: short\nRemovals: none\n",
+            "2026-11-25T04:00:00Z", "whole-old")
+        restack_app = post(
+            f"**APPROVE** at {SHA} by rev-a\n\nScope: restack of {self.OLD}",
+            "2026-11-25T04:10:00Z", "restack-app")
+        rc, out, api = self.run_main([whole_old, old_src_fail, restack_app], library=True)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SOURCE OBJECTION", out)
+        api.assert_not_called()
+        rc, out, api = self.run_main([whole_old, old_src_fail, restack_app], library=False)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SOURCE OBJECTION", out)
+        api.assert_not_called()
+
+        # A strictly later SOURCE PASS by src-1 at SHA (or OLD) clears the ancestor SOURCE objection.
+        src_pass_sha = post(f"SOURCE PASS by=src-1 head={SHA}", "2026-11-25T04:15:00Z", "src-pass")
+        rc, out, api = self.run_main(
+            [approve(sha=self.OLD), old_src_fail, restack_note, src_pass_sha], library=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+        rc, out, api = self.run_main(
+            [whole_old, old_src_fail, restack_app, src_pass_sha], library=True)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+
+        # Quoted, backtick-wrapped, or negated check_restack.py lines do NOT count as passing restacks.
+        for bad_line in (
+            f"> Restack check: identical to the approved change: ok. Command: python3 scripts/check_restack.py {self.OLD} {SHA}",
+            f"`Restack check: identical to the approved change: ok. Command: python3 scripts/check_restack.py {self.OLD} {SHA}`",
+            f"Did NOT get Restack check: identical to the approved change: ok. Command: python3 scripts/check_restack.py {self.OLD} {SHA}",
+        ):
+            bad_note = post(bad_line, "2026-11-25T04:10:00Z", "bad-restack")
+            rc, out, api = self.run_main([approve(sha=self.OLD), bad_note], library=False)
+            self.assertEqual(rc, 1, (bad_line, out))
+            api.assert_not_called()
+
     def test_non_maintainer_hold_2h_cap_owner_maintainer_restriction_and_signoff(self) -> None:
         # Regular non-maintainer hold posted 3h before NOW (02:00Z) with 10h until is expired at NOW.
         old_hold = post("HOLD owner=rev-b until=2026-11-25T12:00Z reason=wait",
@@ -3014,7 +3072,7 @@ class UnifiedParserQueueTests(unittest.TestCase):
             git("commit", "-qm", "v1")
             v1 = git("rev-parse", "HEAD")
             git("update-ref", "refs/remotes/origin/main", v1)
-            self.assertIsNone(queue_pr._checkout_lag_warning(root))
+            self.assertIsNone(REAL_CHECKOUT_LAG_WARNING(root))
 
             (root / "scripts" / "queue_pr.py").write_text("# v2\n", encoding="utf-8")
             git("add", ".")
@@ -3022,10 +3080,13 @@ class UnifiedParserQueueTests(unittest.TestCase):
             v2 = git("rev-parse", "HEAD")
             git("update-ref", "refs/remotes/origin/main", v2)
             git("checkout", "-q", v1)
-            warn = queue_pr._checkout_lag_warning(root)
+            warn = REAL_CHECKOUT_LAG_WARNING(root)
             self.assertIsNotNone(warn)
             assert warn is not None
             self.assertIn("lags origin/main by 1 commit(s)", warn)
+            # Also verify ROOT resolves at call time (not bound at import time).
+            with patch.object(queue_pr, "ROOT", root):
+                self.assertIn("lags origin/main by 1 commit(s)", REAL_CHECKOUT_LAG_WARNING() or "")
 
 
 if __name__ == "__main__":

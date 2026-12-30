@@ -870,6 +870,36 @@ class UnifiedParserRegressionTests(unittest.TestCase):
         # 41-char hex hash does not match VERDICT or SOURCE.
         self.assertIsNone(gr.verdict_of(post(f"**APPROVE** at {HEAD}a by rev-a")))
         self.assertIsNone(gr.parse_source_line(f"SOURCE FAIL by=src-1 head={HEAD}a"))
+        # SOURCE KV with reason before by= and bold KV form both parse cleanly.
+        self.assertEqual(
+            gr.parse_source_line(f"SOURCE FAIL head={HEAD} reason=mismatch by=src-9"),
+            ("FAIL", HEAD, "src-9"),
+        )
+        self.assertEqual(
+            gr.parse_source_line(f"**SOURCE FAIL** by=src-9 head={HEAD}"),
+            ("FAIL", HEAD, "src-9"),
+        )
+        # Dismissed non-writer review SOURCE line is not reported in ignored_records.
+        dismissed_nw = post(f"SOURCE FAIL by=src-5 head={HEAD}", 1, seq=9,
+                            writer=False, kind="review", state="dismissed")
+        self.assertEqual(gr.ignored_records([dismissed_nw]), [])
+
+    def test_parse_restack_checks_requires_standalone_line(self):
+        old = "b" * 40
+        good = (
+            f"Restack check: identical to the approved change: approved {old[:12]} replayed. "
+            f"Command: python3 scripts/check_restack.py {old} {HEAD}"
+        )
+        self.assertEqual(gr.parse_restack_checks(good), [(old, HEAD)])
+        self.assertEqual(gr.parse_restack_checks(f"- {good}"), [(old, HEAD)])
+        self.assertEqual(gr.parse_restack_checks(f"**{good}**"), [(old, HEAD)])
+        for bad in (
+            f"> {good}",
+            f"`{good}`",
+            f"Did NOT get {good}",
+            f"```\n{good}\n```",
+        ):
+            self.assertEqual(gr.parse_restack_checks(bad), [], bad)
 
 
 if __name__ == "__main__":

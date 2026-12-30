@@ -27,6 +27,8 @@ def other_gates(module=queue_pr):
     stack.enter_context(patch.object(module, "changes_library", return_value=False))
     stack.enter_context(patch.object(module, "freeze_check", return_value=(None, False),
                                      create=True))
+    stack.enter_context(patch.object(module, "_checkout_lag_warning", return_value=None,
+                                     create=True))
     return stack
 
 

@@ -573,12 +573,12 @@ VERDICT = re.compile(r"[ \t]*\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,
 SOURCE_DECISIONS = frozenset({"PASS", "FAIL", "OBJECTION", "BLOCKED"})
 NEGATIVE_SOURCE_DECISIONS = frozenset({"FAIL", "OBJECTION", "BLOCKED"})
 SOURCE_KV_BY_HEAD = re.compile(
-    PREFIX + r"SOURCE[ \t]+(PASS|FAIL|OBJECTION|BLOCKED)[ \t]+"
+    PREFIX + r"(?:\*\*)?SOURCE[ \t]+(PASS|FAIL|OBJECTION|BLOCKED)(?:\*\*)?[ \t]+"
     r"by=`?([^\s`]+)`?[ \t]+head=`?([0-9a-f]{7,40})(?![0-9a-f])`?(?:[ \t]+.*|\*\*|$)"
 )
 SOURCE_KV_HEAD_BY = re.compile(
-    PREFIX + r"SOURCE[ \t]+(PASS|FAIL|OBJECTION|BLOCKED)[ \t]+"
-    r"head=`?([0-9a-f]{7,40})(?![0-9a-f])`?(?:[ \t]+by=`?([^\s`]+)`?)?(?:[ \t]+.*|\*\*|$)"
+    PREFIX + r"(?:\*\*)?SOURCE[ \t]+(PASS|FAIL|OBJECTION|BLOCKED)(?:\*\*)?[ \t]+"
+    r"head=`?([0-9a-f]{7,40})(?![0-9a-f])`?(?:[ \t]+(?:.*\s)?by=`?([^\s`]+)`?)?(?:[ \t]+.*|\*\*|$)"
 )
 SOURCE_BOLD = re.compile(
     r"^[ \t]*\*\*SOURCE[ \t]+(PASS|FAIL|OBJECTION|BLOCKED)\*\*[ \t]+at[ \t]+"
@@ -591,9 +591,11 @@ SUPERSEDES_SEP = re.compile(
     r"\s*[" "\u2014\u2013" r"]\s*|\s*:(?=\s|$)\s*|\s+--?(?=\s|$)\s*"
 )
 RESTACK_CHECK_CMD = re.compile(
+    PREFIX + r"(?:[-*+][ \t]+)?"
     r"Restack check:[ \t]+identical to the approved change:.*?"
     r"Command:[ \t]+python3[ \t]+scripts/check_restack\.py[ \t]+"
     r"`?([0-9a-f]{7,40})(?![0-9a-f])`?[ \t]+`?([0-9a-f]{7,40})(?![0-9a-f])`?"
+    r"(?:[ \t]+--base[ \t]+\S+)?(?:\*\*)?[ \t]*$"
 )
 CLAIM_LEASE = timedelta(minutes=45)
 CI_WAIT_HOLD_LEASE = timedelta(minutes=25)
@@ -695,10 +697,10 @@ def supersedes(body: str, req_by: str | None) -> bool:
 
 
 def parse_restack_checks(body: str) -> list[tuple[str, str]]:
-    """Return `(approved_sha, new_sha)` pairs from unfenced `check_restack.py` pass lines."""
+    """Return `(approved_sha, new_sha)` pairs from standalone unfenced `check_restack.py` pass lines."""
     found: list[tuple[str, str]] = []
     for _, line in unfenced_lines(body):
-        if match := RESTACK_CHECK_CMD.search(line):
+        if match := RESTACK_CHECK_CMD.match(line):
             found.append((match.group(1), match.group(2)))
     return found
 
@@ -953,14 +955,16 @@ def ignored_records(items: list[Post],
                                 f"use `HOLD owner={NEEDS_MAINTAINER_SIGNOFF_OWNER}` for #13224)",
                             ))
             continue
-        if not (post.kind == "review" and post.state.lower() == "dismissed"):
+        dismissed_review = post.kind == "review" and post.state.lower() == "dismissed"
+        if not dismissed_review:
             first = next((line for line in post.lines() if line.strip()), "")
             if VERDICT.match(first):
                 found.append((post, excerpt(first)))
             elif post.kind == "review" and post.state.lower() in ("approved", "changes_requested"):
                 found.append((post, f"a review that {post.state.lower().replace('_', ' ')}"))
         found += [(post, excerpt(line)) for _, line in post.unfenced_lines()
-                  if is_record_line(line)]
+                  if is_record_line(line)
+                  and not (dismissed_review and parse_source_line(line) is not None)]
     return found
 
 

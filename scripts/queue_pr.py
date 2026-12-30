@@ -1041,7 +1041,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     uncounted = [post for post in posts
                  if not post.writer and (verdict := _verdict(post)) is not None
                  and verdict[0] == "APPROVE" and at_head(verdict[1])]
-    if uncounted and not approvals:
+    if uncounted and not approvals and approval_refusal(posts, sha) is not None:
         refusals.append(
             f"the only **APPROVE** at {sha[:12]} is from `{uncounted[-1].author or 'no account'}`, "
             f"an account without write access ({uncounted[-1].url}); an approval counts only "
@@ -1244,13 +1244,77 @@ def ignored_records(posts: list[ReviewPost]) -> list[str]:
     return ignored
 
 
+def _sha_overlap(a: str, b: str) -> bool:
+    return gh_records.sha_matches(a, b) or gh_records.sha_matches(b, a)
+
+
+def _open_source_objection_refusal(
+    posts: list[ReviewPost],
+    target_head: str,
+    current_head: str,
+) -> str | None:
+    """Return a refusal if `target_head` has a counted negative `SOURCE` verdict not cleared by a
+    strictly later `SOURCE PASS` or `Supersedes:` **APPROVE** at `target_head` or `current_head`."""
+    all_source: list[tuple[ReviewPost, str, str, str]] = []
+    all_approvals: list[tuple[ReviewPost, str, str]] = []
+    for post in posts:
+        if not post.writer:
+            continue
+        dismissed_review = post.kind == "review" and post.state.lower() == "dismissed"
+        if not dismissed_review:
+            if (verdict := _verdict(post)) is not None and verdict[0] == "APPROVE":
+                all_approvals.append((post, verdict[1], verdict[2]))
+            for raw in _unfenced_lines(post.body):
+                if (sm := gh_records.parse_source_line(raw)) is not None:
+                    all_source.append((post, sm[0], sm[1], sm[2]))
+
+    def at_target_or_current(s: str) -> bool:
+        return _sha_overlap(s, target_head) or _sha_overlap(s, current_head)
+
+    source_passes = [
+        (sp, rev) for sp, dec, s_sha, rev in all_source
+        if dec == "PASS" and at_target_or_current(s_sha)
+    ]
+    clear_approvals = [
+        ap for ap, a_sha, _ in all_approvals if at_target_or_current(a_sha)
+    ]
+    for src_post, dec, src_sha, src_by in all_source:
+        if dec not in gh_records.NEGATIVE_SOURCE_DECISIONS or not _sha_overlap(src_sha, target_head):
+            continue
+        req_by = src_by or None
+        cleared_pass = any(
+            pass_post.posted > src_post.posted and (
+                (req_by is not None and pass_by == req_by)
+                or supersedes(pass_post.body, req_by)
+            )
+            for pass_post, pass_by in source_passes
+        )
+        cleared_approve = any(
+            app_post.posted > src_post.posted and supersedes(app_post.body, req_by)
+            for app_post in clear_approvals
+        )
+        if not (cleared_pass or cleared_approve):
+            if req_by is not None:
+                return (
+                    f"a `SOURCE {dec}` at restack ancestor {target_head[:12]} by `{req_by}` "
+                    f"({src_post.url}) is not cleared by a later `SOURCE PASS` from `{req_by}` "
+                    f"or with `Supersedes: {req_by} \u2014 <reason>`"
+                )
+            return (
+                f"a `SOURCE {dec}` at restack ancestor {target_head[:12]} ({src_post.url}) is not "
+                "cleared by a later `SOURCE PASS` or **APPROVE** with `Supersedes: <reason>`"
+            )
+    return None
+
+
 def approval_refusal(posts: list[ReviewPost], sha: str) -> str | None:
     """Require at least one counted approval for `sha` (including non-library PRs).
 
     Accepts a counted `APPROVE` verdict at `sha` (when its `Scope:` is `restack of <old>`, also
-    requires `<old>` to lead to a counted approval), or a counted writer post recording a passing
+    requires `<old>` to lead to a counted approval without an uncleared `REQUEST_CHANGES` or
+    negative `SOURCE` verdict), or a counted writer post recording a passing
     `scripts/check_restack.py <old> <sha>` run whose `<old>` has a counted approval without an
-    uncleared `REQUEST_CHANGES`.
+    uncleared `REQUEST_CHANGES` or negative `SOURCE` verdict.
     """
     verdicts = [(post, verdict) for post in posts
                 if post.writer and (verdict := _verdict(post)) is not None]
@@ -1263,7 +1327,7 @@ def approval_refusal(posts: list[ReviewPost], sha: str) -> str | None:
         restacks.extend(gh_records.parse_restack_checks(post.body))
 
     def sha_overlap(a: str, b: str) -> bool:
-        return gh_records.sha_matches(a, b) or gh_records.sha_matches(b, a)
+        return _sha_overlap(a, b)
 
     def has_uncleared_rc(head: str) -> bool:
         head_verdicts = [(p, v) for p, v in verdicts if sha_overlap(v[1], head)]
@@ -1277,7 +1341,10 @@ def approval_refusal(posts: list[ReviewPost], sha: str) -> str | None:
                 return True
         return False
 
+    source_block: str | None = None
+
     def approved_head(head: str, seen: frozenset[str]) -> bool:
+        nonlocal source_block
         for post, verdict in reversed(verdicts):
             if verdict[0] != "APPROVE" or not sha_overlap(verdict[1], head):
                 continue
@@ -1286,6 +1353,9 @@ def approval_refusal(posts: list[ReviewPost], sha: str) -> str | None:
             if scope is not None and scope[1] == "restack of" and scope[2] is not None:
                 prev = scope[2]
                 if any(sha_overlap(prev, old) for old in seen):
+                    continue
+                if (src_err := _open_source_objection_refusal(posts, prev, sha)) is not None:
+                    source_block = src_err
                     continue
                 if approved_head(prev, seen | {prev}) and not has_uncleared_rc(prev):
                     return True
@@ -1296,12 +1366,17 @@ def approval_refusal(posts: list[ReviewPost], sha: str) -> str | None:
                 continue
             if any(sha_overlap(old_sha, old) for old in seen):
                 continue
+            if (src_err := _open_source_objection_refusal(posts, old_sha, sha)) is not None:
+                source_block = src_err
+                continue
             if approved_head(old_sha, seen | {old_sha}) and not has_uncleared_rc(old_sha):
                 return True
         return False
 
     if approved_head(sha, frozenset({sha})):
         return None
+    if source_block is not None:
+        return source_block
     return (f"no counted approval at {sha[:12]}; post `**APPROVE** at {sha} by <reviewer-id>` "
             f"(or record a passing `scripts/check_restack.py <approved> {sha}` run after a "
             "mechanical restack)")
@@ -1393,6 +1468,10 @@ def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, list[str
             elif any(scope[2].startswith(old) or old.startswith(scope[2]) for old in seen):
                 problem = f"its scope refers back to an already visited head ({post.url})"
             else:
+                if scope[1] == "restack of" and (
+                        src_err := _open_source_objection_refusal(posts, scope[2], sha)) is not None:
+                    problem = src_err
+                    continue
                 problem, deeper = follow(scope[2], seen | {scope[2]}, scope[1] == "restack of")
                 chains += [None if chain is None else [post, *chain] for chain in deeper]
         return problem, chains
@@ -1536,9 +1615,10 @@ def _read_git_ref(git_dir: Path, ref: str) -> str | None:
     return None
 
 
-def _checkout_lag_warning(root: Path = ROOT) -> str | None:
+def _checkout_lag_warning(root: Path | None = None) -> str | None:
     """Warn (fail-safe offline) if local `queue_pr.py` or `gh_records.py` lags `origin/main`."""
-    git_marker = root / ".git"
+    target = ROOT if root is None else root
+    git_marker = target / ".git"
     if not git_marker.exists():
         return None
     if git_marker.is_dir():
@@ -1548,11 +1628,12 @@ def _checkout_lag_warning(root: Path = ROOT) -> str | None:
             return None
     try:
         proc = subprocess.Popen(
-            ["git", "-C", str(root), "rev-list", "--count", "HEAD..origin/main", "--",
+            ["git", "-C", str(target), "rev-list", "--count", "HEAD..origin/main", "--",
              "scripts/queue_pr.py", "scripts/gh_records.py"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             env={k: v for k, v in os.environ.items()
-                 if k not in ("GIT_ATTR_SOURCE", "GIT_CONFIG", "GIT_SHALLOW_FILE")
+                 if k not in ("GIT_ATTR_SOURCE", "GIT_CONFIG", "GIT_SHALLOW_FILE",
+                              "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
                  and not k.startswith("GIT_TEST_")},
         )
         stdout, _ = proc.communicate()
