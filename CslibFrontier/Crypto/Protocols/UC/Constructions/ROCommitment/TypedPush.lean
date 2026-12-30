@@ -437,23 +437,7 @@ section Asymptotic
 variable {saltBits outBits : ℕ → ℕ} {AdvQ AdvR : Type}
   {A : ExecAdversary 2 CommitmentInput CommitmentOutput ROCommitFullNetQ ROCommitFullNetR
     AdvQ AdvR} {C : Finset (Fin 2)} {Z : Environment 2 CommitmentInput CommitmentOutput AdvQ AdvR}
-  {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ}
-
-private theorem typedPush_close_two_fuel {S : FcomAdversary AdvQ AdvR}
-    (hclose : Computational.Close (UC.exec (roCommitProtocol saltBits outBits) A C Z)
-      (UC.exec fcom.toProtocol S C Z))
-    (hZb : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAb : ∀ κ, (A κ C).IsExtQueryBounded (tA κ)) (hSb : ∀ κ, (S κ C).IsExtQueryBounded (tS κ))
-    (hfuel₁ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z)
-    (hfuel₂ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) :
-    Computational.Close
-      (fun κ z => exec (ucTypedPushSystem (roCommitProtocol saltBits outBits) A C Z κ)
-        z (fuel₁ κ z))
-      (fun κ z => exec (ucTypedPushSystem fcom.toProtocol S C Z κ) z (fuel₂ κ z)) :=
-  (Computational.Close.of_eval_eq fun κ z =>
-    eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z) (hAb κ) (hfuel₁ κ z)).trans <|
-    hclose.trans <| Computational.Close.of_eval_eq fun κ z =>
-      (eval_exec_ucTypedPushSystem _ _ C Z κ z (hZb κ z) (hSb κ) (hfuel₂ κ z)).symm
+  {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
 
 /-- Asymptotic call-bounded statistical embedded typed-push lift (unbounded local computation;
 wrappers only; not ITM UC [Canetti2020]), with simulator budget `pA * 4 + 3`, negligible error
@@ -505,7 +489,7 @@ theorem roCommit_typedPush_dummy_close (C : Finset (Fin 2))
         (dummyAdversary 2 _ _) C ZD κ) z (fuel₁ κ z))
       (fun κ z => exec (ucTypedPushSystem fcom.toProtocol
         (roCommitSim saltBits outBits) C ZD κ) z (fuel₂ κ z)) :=
-  typedPush_close_two_fuel
+  typedPush_of_close_two_fuel
     ((roCommit_dummy_witness hp hSalt hOut).close C ZD (roCommitSource_tests_dummy C hZ))
     hZb (fun _ => Machine.isExtQueryBounded_id _)
     (fun κ => roCommitSim_isExtQueryBounded saltBits outBits κ C) hfuel₁ hfuel₂
@@ -524,7 +508,7 @@ theorem roCommit_typedPush_admissible_close (control : WordPort AdvQ AdvR)
         z (fuel₁ κ z))
       (fun κ z => exec (ucTypedPushSystem fcom.toProtocol
         (compSim (roCommitSim saltBits outBits) A) C Z κ) z (fuel₂ κ z)) :=
-  typedPush_close_two_fuel ((roCommit_admissible_witness hp hSalt hOut control hA).close C Z hZ)
+  typedPush_of_close_two_fuel ((roCommit_admissible_witness hp hSalt hOut control hA).close C Z hZ)
     hZb hAb (fun κ => isExtQueryBounded_compSim_roCommitSim saltBits outBits (hAb κ)) hfuel₁ hfuel₂
 
 /-- `Profile.execCut`-hardened dummy-adversary lift into `ucTypedPushSystem`, carrying
@@ -547,7 +531,7 @@ theorem roCommit_typedPush_dummy_execCut :
                 (roCommitSim saltBits outBits) C Z κ) z (fuel₂ κ z)) := by
   have hw := roCommit_execCut_dummy_witness hp hSalt hOut
   exact ⟨hw.eligible, fun C Z hZ => ⟨hw.carry C Z hZ, fun hZb hf1 hf2 =>
-    typedPush_close_two_fuel (hw.close C Z hZ) hZb (fun _ => Machine.isExtQueryBounded_id _)
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZb (fun _ => Machine.isExtQueryBounded_id _)
       (fun κ => roCommitSim_isExtQueryBounded saltBits outBits κ C) hf1 hf2⟩⟩
 
 /-- `Profile.execCut`-hardened admissible-adversary lift into `ucTypedPushSystem`, carrying
@@ -570,7 +554,7 @@ theorem roCommit_typedPush_admissible_execCut (control : WordPort AdvQ AdvR)
                 (compSim (roCommitSim saltBits outBits) A) C Z κ) z (fuel₂ κ z)) := by
   have hw := roCommit_execCut_admissible_witness hp hSalt hOut control hA
   exact ⟨hw.eligible, fun C Z hZ => ⟨hw.carry C Z hZ, fun hZb hAb hf1 hf2 =>
-    typedPush_close_two_fuel (hw.close C Z hZ) hZb hAb
+    typedPush_of_close_two_fuel (hw.close C Z hZ) hZb hAb
       (fun κ => isExtQueryBounded_compSim_roCommitSim saltBits outBits (hAb κ)) hf1 hf2⟩⟩
 
 end ComputationalLifts
