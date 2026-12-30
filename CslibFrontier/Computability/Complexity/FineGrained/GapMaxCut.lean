@@ -50,13 +50,12 @@ open Cslib.Logic.PL Turing.MultiTapeTM SimpleMaxCut
 
 private theorem solves_gapKSAT_of_solves_gapSimpleMaxCut {P : GapKSATSpec} {c s p : ℝ}
     {E : ErrorModel} {μ : Graph → ℕ} {K : ℕ}
-    (hsize : ∀ φ, μ (twoSATGraph φ) ≤ K * φ.length) (hw : P.width ≤ 2)
-    (hc : c ≤ (18 + 2 * P.completeness) / 21) (hs : (18 + 2 * P.soundness) / 21 ≤ s)
-    (hsc : s < c) (hp : 0 ≤ p)
+    (hsize : ∀ φ, μ (twoSATGraph φ) ≤ K * φ.length)
+    (hy : Set.MapsTo twoSATGraph (GapKSAT P).yes (GapSimpleMaxCut c s).yes)
+    (hn : Set.MapsTo twoSATGraph (GapKSAT P).no (GapSimpleMaxCut c s).no) (hp : 0 ≤ p)
     (h : SolvesWithErrorInPowerExpTime (GapSimpleMaxCut c s) encGraph E μ p) :
-    SolvesWithErrorInPowerExpTime (GapKSAT P) encCNF E List.length p := by
-  obtain ⟨hy, hn⟩ := mapsTo_twoSATGraph_gap hw hc hs hsc
-  exact h.of_polyTime_linear_promiseReduction computableInPolyTime_twoSATGraph hy hn
+    SolvesWithErrorInPowerExpTime (GapKSAT P) encCNF E List.length p :=
+  h.of_polyTime_linear_promiseReduction computableInPolyTime_twoSATGraph hy hn
     (K := K) (fun φ => (hsize φ).trans (Nat.le_add_right _ K)) hp
 
 private theorem gapSimpleMaxCut_power_lower_bounds_of_measure {c s p : ℝ}
@@ -75,8 +74,9 @@ private theorem gapSimpleMaxCut_power_lower_bounds_of_measure {c s p : ℝ}
   have hs' : (18 + 2 * P.soundness) / 21 ≤ s := by
     dsimp [P]
     linarith
+  obtain ⟨hy, hn⟩ := mapsTo_twoSATGraph_gap (P := P) le_rfl hc' hs' hsc
   have pullback {E : ErrorModel} :=
-    solves_gapKSAT_of_solves_gapSimpleMaxCut (E := E) hsize le_rfl hc' hs' hsc hp.le
+    solves_gapKSAT_of_solves_gapSimpleMaxCut (E := E) hsize hy hn hp.le
   obtain ⟨hdet, hrand⟩ := gapMaxTwoSAT_power_lower_bounds (P := P) le_rfl le_rfl le_rfl hp hp'
   exact ⟨fun h hsolver => hdet h (pullback hsolver), fun h hsolver => hrand h (pullback hsolver)⟩
 
@@ -112,22 +112,13 @@ private theorem exists_gapSimpleMaxCut_power_lower_bounds_of_measure {c s : ℝ}
         encGraph ErrorModel.deterministic μ p) ∧
       (rSH → ¬SolvesWithErrorInPowerExpTime (GapSimpleMaxCut c s)
         encGraph ErrorModel.bounded μ p) := by
-  let P : GapKSATSpec := ⟨2, 7 / 10, (21 * s - 18) / 2,
-    by linarith, by linarith, by norm_num⟩
-  have hsP : 11 / 16 < P.soundness := by
-    dsimp [P]
-    linarith
-  have hc' : c ≤ (18 + 2 * P.completeness) / 21 := by
-    dsimp [P]
-    linarith
-  have hs' : (18 + 2 * P.soundness) / 21 ≤ s := by
-    dsimp [P]
-    linarith
-  obtain ⟨d, hd, hlower⟩ := exists_gapMaxTwoSAT_power_lower_bounds (P := P) le_rfl le_rfl hsP
+  obtain ⟨P, hw, hcomplete, hsound, hy, hn⟩ := exists_twoSATGraph_source_gap hc hs hsc
+  obtain ⟨d, hd, hlower⟩ :=
+    exists_gapMaxTwoSAT_power_lower_bounds (P := P) hw.ge hcomplete.le hsound
   refine ⟨d, hd, fun p hp hdp => ?_⟩
   obtain ⟨hdet, hrand⟩ := hlower p hp hdp
   have pullback {E : ErrorModel} :=
-    solves_gapKSAT_of_solves_gapSimpleMaxCut (E := E) hsize le_rfl hc' hs' hsc hp.le
+    solves_gapKSAT_of_solves_gapSimpleMaxCut (E := E) hsize hy hn hp.le
   exact ⟨fun h hsolver => hdet h (pullback hsolver), fun h hsolver => hrand h (pullback hsolver)⟩
 
 /-- For completeness at most `97 / 105` and soundness strictly above `155 / 168` and below
