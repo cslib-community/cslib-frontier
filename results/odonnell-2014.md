@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 96 | 0 | 22 | 0 | 18 | **70.6%** | 64.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 179 | 7 | 48 | 0 | 66 | **62.0%** | 60.2% |
 | Lemma | 142 | 76 | 53.5% | 66 | 42 | 0 | 10 | 0 | 14 | **63.6%** | 29.6% |
-| Exercise | 440 | 115 | 26.1% | 325 | 150 | 7 | 28 | 1 | 139 | **48.3%** | 35.7% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **467** | **14** | **108** | **1** | **237** | **58.2%** | **46.2%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 151 | 7 | 28 | 1 | 138 | **48.6%** | 35.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **468** | **14** | **108** | **1** | **236** | **58.3%** | **46.3%** |
 
 ### Rationale for non-reusable items
 
@@ -36,7 +36,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 54 | 3 | 2 | 0 | 8 | **85.1%** |
-| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 47 | 4 | 6 | 1 | 19 | **66.2%** |
+| Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 48 | 4 | 6 | 1 | 18 | **67.5%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
@@ -501,7 +501,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **57 covered** (85.1% of fo
 
 ## Chapter 6: Pseudorandomness and F2-polynomials
 
-Audited 87 items (77 formalizable, 10 not reusable): **51 covered** (66.2% of formalizable; 47 direct, 4 source corrected), 6 partial, 1 source issue, 19 not located.
+Audited 87 items (77 formalizable, 10 not reusable): **52 covered** (67.5% of formalizable; 48 direct, 4 source corrected), 6 partial, 1 source issue, 18 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -591,7 +591,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **51 covered** (66.2% of fo
 | Ex. 6.31, Prove Lemma 6.37 | Exercise | 167 | **Not reusable.** Proof-completion exercise duplicating Lemma 6.37 with no separate reusable statement. |
 | Ex. 6.32, Sharpened Lemma 6.38, Corollary 6.39, and Theorem 6.44 | Exercise | 168 | **Covered.** `Cslib.Probability.fools_nonempty_L1_of_isSmallBias` in [FourierFooling.lean](../CslibFrontier/Foundations/Probability/FourierFooling.lean) and `Cslib.BitString.IsSmallBias.fools_sq_sub_expect_sq` (part (a)), together with `Cslib.BitString.exists_sq_sub_le_one_sub_mul_fourierCoeff_sq_derandomizedBLR` and `Cslib.BitString.exists_sqrt_div_sqrt_le_abs_fourierCoeff_of_le_derandomizedBLRAcceptance` (part (b)) in [SmallBias/SharpenedFooling.lean](../CslibFrontier/Probability/SmallBias/SharpenedFooling.lean) (registered `odonnell-sharpened-small-bias-fooling-blr`). |
 | Ex. 6.33, Factor-2 improvement in Theorem 6.44 near acceptance probability 1 | Exercise | 168 | **Source issue.** While the exercise's first sentence restricts to acceptance probability near `1`, its unrestricted "Specifically" clause is formally refuted by `Cslib.BitString.exists_counterexample_odonnell_exercise_6_33` in [SmallBias/SharpenedFooling.lean](../CslibFrontier/Probability/SmallBias/SharpenedFooling.lean) (registered `odonnell-sharpened-small-bias-fooling-blr`): even at `ε = 0` (uniform `X`), `f(x) = (weight x = 1 ∨ weight x = 4)` on `Fin 4 → Bool` passes the derandomized BLR test with probability `83/128 = 1 - 45/128`, yet every Fourier coefficient of `signVal ∘ f` has magnitude at most `3/8 < √(19/64) = √(1 - 2(45/128))` (leaving the near-`1`, `δ → 0` regime untouched). |
-| Ex. 6.34, Gowers U^k uniformity norms and Cauchy–Schwarz–Gowers inequality | Exercise | 168 | **Not located.** Gowers norms `‖f‖_{U^k}` and their monotonicity/inverse properties are not located. |
+| Ex. 6.34, Gowers U^k uniformity norms and Cauchy–Schwarz–Gowers inequality | Exercise | 168–169 | **Covered.** `Cslib.Fourier.gowersInner_one` (a, with diagonal `Cslib.Fourier.gowersNorm_one_eq`), `Cslib.Fourier.gowersInner_two` and `Cslib.Fourier.gowersNorm_two_pow_four_eq_sum_fourier_pow_four` (b), `Cslib.Fourier.gowersInner_succ_eq_expect_mul_conj` (c, eq. (6.9)), `Cslib.Fourier.gowersInner_const`, `Cslib.Fourier.gowersNormPow_re_nonneg`, and `Cslib.Fourier.gowersNormPow_eq_ofReal_norm` (d), `Cslib.Fourier.norm_gowersInner_le_sqrt_mul_sqrt_update` (e), `Cslib.Fourier.norm_gowersInner_le_prod_gowersNorm` (f, eq. (6.10)), `Cslib.Fourier.gowersNorm_add_le` and `Cslib.Fourier.gowersNorm_const_smul` (h), and `Cslib.Fourier.gowersNorm_eq_zero_iff` (i) in [GowersProperties.lean](../CslibFrontier/Foundations/Analysis/Fourier/GowersProperties.lean) (registered `odonnell-gowers-norm-properties`, with corollaries `Cslib.Fourier.gowersNorm_one_eq`, `Cslib.Fourier.gowersNorm_le_succ`, and `Cslib.Fourier.gowersNorm_mono` for (a)/(g) in [GowersNorm.lean](../CslibFrontier/Foundations/Analysis/Fourier/GowersNorm.lean)), proved in the strictly more general setting of `ℂ`-valued functions on any finite abelian group (specializing directly to real functions on `𝔽₂^n`). |
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
