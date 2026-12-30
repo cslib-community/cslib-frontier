@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 import CslibFrontier.Crypto.Computational.SubExp.CloseToHybrid
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Languages.Probabilistic.Traverse.CoinTape
 import CslibFrontier.Tactic.EncLen
@@ -66,14 +67,13 @@ and `hybrid6` under `PrimeLWE.SubExpPrimeDecisionLWE`:
   `CslibFrontier/Crypto/Computational/LWE/SubExp.lean`,
   `CslibFrontier/Crypto/Computational/SubExp/CloseToHybrid.lean`, and
   `CslibFrontier/Languages/Probabilistic/Traverse/CoinTape.lean` (Samuel Schlesinger),
-  `CslibFrontier/Probability/IID/Fintype.lean` (Samuel Schlesinger, Abdulrahman Diaa),
   `CslibFrontier/Crypto/Computational/LWE/PrimeModulus.lean` (Samuel Schlesinger, real-roots),
   `CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean` (Phillipp Schoppmann),
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Int/Binary.lean` and
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/BinaryDiv.lean`
-  (Samuel Schlesinger, Karn Seth), `CslibFrontier/Foundations/Data/List/OfFn.lean`
-  (OpenAI, Karn Seth, Samuel Schlesinger), and `CslibFrontier/Tactic/EncLen.lean`
-  (Christian Reitwiessner, Samuel Schlesinger) in
+  (Samuel Schlesinger, Karn Seth), `CslibFrontier/Foundations/Data/List/Lookup.lean` and
+  `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner, Samuel Schlesinger), and
+  `CslibFrontier/Foundations/Data/List/OfFn.lean` (OpenAI, Karn Seth, Samuel Schlesinger) in
   `https://github.com/cslib-community/cslib-frontier` (Apache-2.0, commit
   `f2029186ac5cd2e15adf7808db57d4a43da22c89`).
 -/
@@ -256,7 +256,8 @@ private theorem keyEntryBound_gap_aux {P : BGG14Params} {m : ℕ} (hm : m ≤ P.
   have hsqrt_s : Real.sqrt (P.sSq : ℝ) ≤ (P.sSq : ℝ) :=
     (Real.sqrt_le_left (by nlinarith)).mpr (by nlinarith)
   have hsqrt_sG : (1 : ℝ) ≤ Real.sqrt (P.sGSq : ℝ) := by
-    rw [← Real.sqrt_one]; exact Real.sqrt_le_sqrt (by linarith)
+    rw [← Real.sqrt_one]
+    exact Real.sqrt_le_sqrt (by linarith)
   have hprod : Real.sqrt (1 + trapdoorSpectralNorm R ^ 2) * Real.sqrt (P.sGSq : ℝ) ≤
       (P.sSq : ℝ) := by
     rw [← Real.sqrt_mul (by linarith [h1s1])]
@@ -285,14 +286,14 @@ private theorem keyEntryBound_real_ge {P : BGG14Params} {m : ℕ} (hm : m ≤ P.
   have hmKey_le : Real.sqrt (P.mKey : ℕ) ≤ (P.mKey + 1 : ℝ) :=
     (Real.sqrt_le_left (by positivity)).mpr (by nlinarith [Nat.cast_nonneg (α := ℝ) P.mKey])
   have hmG_le : Real.sqrt (P.mG : ℕ) ≤ (P.mKey + 1 : ℝ) :=
-    (Real.sqrt_le_sqrt (Nat.cast_le.mpr
-      (by simp only [BGG14Params.mKey, BGG14Params.mG]; omega))).trans hmKey_le
+    (Real.sqrt_le_sqrt (Nat.cast_le.mpr (Nat.le_add_left P.mG P.mA))).trans hmKey_le
   have h3s5 : 3 * Real.sqrt 5 ≤ 7 := by
-    have : Real.sqrt 5 ≤ 7 / 3 := by rw [Real.sqrt_le_left (by norm_num)]; norm_num
+    have : Real.sqrt 5 ≤ 7 / 3 := (Real.sqrt_le_left (by norm_num)).mpr (by norm_num)
     linarith
   have hsSq_rat : (P.sSq : ℝ) ≤ (P.sSq.num.natAbs + 1 : ℝ) := by
     have hnum : (P.sSq.num : ℝ) ≤ (P.sSq.num.natAbs : ℝ) := by
-      rw [← Int.cast_natCast]; exact Int.cast_le.mpr Int.le_natAbs
+      rw [← Int.cast_natCast]
+      exact Int.cast_le.mpr Int.le_natAbs
     have hden : (1 : ℝ) ≤ (P.sSq.den : ℝ) := by exact_mod_cast P.sSq.den_pos
     rw [Rat.cast_def]
     have hdiv : (P.sSq.num : ℝ) / (P.sSq.den : ℝ) ≤ (P.sSq.num.natAbs : ℝ) :=
@@ -314,7 +315,9 @@ private theorem keyEntryBound_real_ge {P : BGG14Params} {m : ℕ} (hm : m ≤ P.
       h3s5 (by positivity) (by positivity)
     linarith
   have htot : (P.sSq : ℝ) * (P.mKey + 1 : ℝ) * (2 * (P.tail : ℝ) + 10) ≤ (keyEntryBound P : ℝ) := by
-    unfold keyEntryBound; push_cast; gcongr
+    unfold keyEntryBound
+    push_cast
+    gcongr
   linarith
 
 private theorem length_enc_keyVec_le {P : BGG14Params} {k : List ℤ}
@@ -455,9 +458,11 @@ theorem length_enc_selectiveViewReal_le {P : BGG14Params} [NeZero P.modulus]
       (mpk.matB.getD idx.val (RowTable.tabulate 0 0 fun _ _ => 0))
   set u : Fin P.n → ZMod P.modulus := decodeModVec P.modulus mpk.targetU
   have hmpk_len : (BGG14Mpk.enc mpk).length ≤ mpkMaxLen P := by
-    have : mpk = mkMpk P A B u := by
-      cases mpk; simp only [mkMpk, BGG14Mpk.mk.injEq]; exact ⟨hA_enc, hB_enc, hu_enc⟩
-    rw [this]; exact length_enc_mkMpk_le A B u
+    have hmpk_mk : mpk = mkMpk P A B u := by
+      cases mpk
+      simp only [mkMpk, BGG14Mpk.mk.injEq]
+      exact ⟨hA_enc, hB_enc, hu_enc⟩
+    exact hmpk_mk ▸ length_enc_mkMpk_le A B u
   have hct_len : (BGG14Ct.enc ct).length ≤ ctMaxLen P.attrLen P.n P.mbar P.width P.modulus :=
     length_encCt_le sampleNoise mpk (by simp) msg hct
   have hQle : circuits.length ≤ L := by
@@ -487,7 +492,8 @@ theorem length_enc_selectiveViewReal_le {P : BGG14Params} [NeZero P.modulus]
   have hC_len : (boolCircuit1Enc ⟨P.attrLen, circuits[i]'(hmap_len ▸ hi)⟩).length ≤ L :=
     Turing.MultiTapeTM.length_le_encList_of_mem boolCircuit1Enc
       (List.mem_map.mpr ⟨circuits[i]'(hmap_len ▸ hi), List.getElem_mem _, rfl⟩)
-  dsimp only; rw [heq, hmpk_eq, hB_enc]
+  dsimp only
+  rw [heq, hmpk_eq, hB_enc]
   exact length_enc_sk_le hC_len B hlen hbd
 
 private theorem length_enc_keyGenRight_le {P : BGG14Params} [NeZero P.modulus]
@@ -843,7 +849,9 @@ private theorem getD_flattenRTop {ℓ mbar mG idx r j : ℕ}
   rw [flattenRTop, Cslib.ForMathlib.List.getD_ofFn_finProd (a := ℓ * mbar) (b := mG)
     (fun p => Rtop (finProdFinEquiv.symm p.1).1 (finProdFinEquiv.symm p.1).2 p.2) false h1 hj,
     show (⟨idx * mbar + r, h1⟩ : Fin (ℓ * mbar)) = finProdFinEquiv (⟨idx, hidx⟩, ⟨r, hr⟩) from
-      Fin.ext (by simp [finProdFinEquiv]; ring), finProdFinEquiv.symm_apply_apply]
+      Fin.ext (by
+        simp [finProdFinEquiv]
+        ring), finProdFinEquiv.symm_apply_apply]
 
 private theorem negIntTable_evalSimExec_eq {ℓ mA n q w : ℕ} (hq : 1 ≤ q)
     (B : Fin ℓ → _root_.Matrix (Fin n) (Fin (n * w)) (ZMod q))
@@ -885,7 +893,10 @@ private theorem cast_rTopColDot {P : BGG14Params} [Fact (Nat.Prime P.modulus)]
           ZMod P.modulus) = 0 := Finset.sum_eq_zero fun r _ => by simp
   rw [hzero, add_zero]
   refine Finset.sum_congr rfl fun r _ => ?_
-  have hrA : r.val < P.mA + 1 := by have := r.isLt; simp only [BGG14Params.mA] at *; omega
+  have hrA : r.val < P.mA + 1 := by
+    have := r.isLt
+    simp only [BGG14Params.mA] at *
+    omega
   rw [getD_decodeZModRows_encMatrix M hrA hcol, getD_flattenRTop Rtop hidx r.isLt hj,
     Int.cast_mul, Int.cast_natCast, ZMod.natCast_zmod_val]
   simp only [Fin.val_castAdd, r.isLt, ↓reduceDIte, Fin.eta]
@@ -904,10 +915,6 @@ private theorem tabulate_eq_encodeModMatrix {r c q : ℕ} {f : ℕ → ℕ → �
   rw [encodeModMatrix, RowTable.entry_tabulate_of_lt _ hi hj, RowTable.entry_tabulate_of_lt _ hi hj]
   simpa [hi, hj] using h ⟨i, hi⟩ ⟨j, hj⟩
 
-private theorem list_map_range_eq_ofFn {α : Type*} (n : ℕ) (f : ℕ → α) (g : Fin n → α)
-    (h : ∀ i : Fin n, f i.val = g i) : (List.range n).map f = List.ofFn g :=
-  List.ext_getElem (by simp) fun i hi _ => by simp [h ⟨i, by simpa using hi⟩]
-
 private theorem buildMatB_eq {P : BGG14Params} [Fact (Nat.Prime P.modulus)]
     (xStar : Fin P.attrLen → Bool)
     (Rtop : Fin P.attrLen → _root_.Matrix (Fin P.mbar) (Fin P.mG) Bool)
@@ -921,7 +928,8 @@ private theorem buildMatB_eq {P : BGG14Params} [Fact (Nat.Prime P.modulus)]
       List.ofFn fun idx => encodeModMatrix (B idx) := by
   intro A B
   have hq : 1 ≤ P.modulus := Nat.Prime.one_le (Fact.out : Nat.Prime P.modulus)
-  refine list_map_range_eq_ofFn _ _ _ fun idx => tabulate_eq_encodeModMatrix fun i j => ?_
+  rw [buildMatB, List.map_range_eq_ofFn]
+  refine congrArg List.ofFn (funext fun idx => tabulate_eq_encodeModMatrix fun i j => ?_)
   refine congrArg Nat.cast <| canonModNat_eq_val_of_cast hq ?_
   rw [Int.cast_sub, cast_rTopColDot Rtop M (Nat.succ_lt_succ i.isLt) idx.isLt j.isLt,
     List.getD_eq_getElem _ _ (by simp [idx.isLt]), List.getElem_ofFn]
@@ -950,10 +958,13 @@ private theorem buildCtFromLWE_eq {P : BGG14Params} [Fact (Nat.Prime P.modulus)]
   have hq : 1 ≤ P.modulus := Nat.Prime.one_le (Fact.out : Nat.Prime P.modulus)
   simp only [buildCtFromLWE, mkCt, encodeModVec]
   congr 1
-  · exact list_map_range_eq_ofFn _ _ _ fun c =>
-      getD_decodeZModRows_encMatrix M (by omega) (Nat.succ_pos _)
-  · refine list_map_range_eq_ofFn _ _ _ fun idx =>
-      list_map_range_eq_ofFn _ _ _ fun j => canonModNat_eq_val_of_cast hq ?_
+  · rw [List.map_range_eq_ofFn]
+    exact congrArg List.ofFn (funext fun c =>
+      getD_decodeZModRows_encMatrix M (by omega) (Nat.succ_pos _))
+  · rw [List.map_range_eq_ofFn]
+    refine congrArg List.ofFn (funext fun idx => ?_)
+    rw [List.map_range_eq_ofFn]
+    refine congrArg List.ofFn (funext fun j => canonModNat_eq_val_of_cast hq ?_)
     rw [Int.cast_add, cast_rTopColDot Rtop M (Nat.succ_pos _) idx.isLt j.isLt,
       Cslib.ForMathlib.List.getD_ofFn_finProd (fun p => eB p.1 p.2) 0 idx.isLt j.isLt]
     rfl
@@ -967,9 +978,10 @@ private theorem buildInitSims_eq (P : BGG14Params)
     (Rtop : Fin P.attrLen → _root_.Matrix (Fin P.mbar) (Fin P.mG) Bool) :
     buildInitSims P (flattenRTop Rtop) =
       List.ofFn fun idx => RowTable.ofMatrix (padTopTrapdoor (Rtop idx)) := by
-  refine list_map_range_eq_ofFn _ _ _ fun idx => RowTable.eq_of_wellFormed_of_entry_eq
+  rw [buildInitSims, List.map_range_eq_ofFn]
+  refine congrArg List.ofFn (funext fun idx => RowTable.eq_of_wellFormed_of_entry_eq
     (RowTable.wellFormed_tabulate _ _ _) (RowTable.wellFormed_ofMatrix _)
-    (by simp) (by simp) fun r hr j hj => ?_
+    (by simp) (by simp) fun r hr j hj => ?_)
   simp only [RowTable.numRows_tabulate, RowTable.numCols_tabulate] at hr hj
   rw [RowTable.entry_tabulate_of_lt _ hr hj, RowTable.entry_ofMatrix_of_lt _ hr hj]
   dsimp only [padTopTrapdoor]
@@ -1019,8 +1031,8 @@ private theorem buildSelectiveView_eq {P : BGG14Params} [Fact (Nat.Prime P.modul
       rfl
   have htargetU : buildTargetU P (PrimeLWE.decodeZModRows P.modulus
       (PrimeLWE.encMatrix (P.mA + 1) (P.n + 1) P.modulus M)) = encodeModVec u :=
-    list_map_range_eq_ofFn _ _ _ fun i =>
-      getD_decodeZModRows_encMatrix M (Nat.lt_succ_self _) (by omega)
+    (List.map_range_eq_ofFn _ _).trans (congrArg List.ofFn (funext fun i =>
+      getD_decodeZModRows_encMatrix M (Nat.lt_succ_self _) (by omega)))
   simp only [buildSelectiveView, hmatA, htargetU, buildInitSims_eq P Rtop,
     buildMatB_eq xStar Rtop M, buildCtFromLWE_eq xStar msg Rtop eB M, mkMpk, aux, List.map_zipWith]
   congr 1
@@ -1122,10 +1134,12 @@ private theorem mapM_keyGenRight_eq_coins {c_sr d_sr : ℕ}
       encodeModMatrix (evalPk P.modulus P.width B C + flatGadget P.n P.modulus P.width),
       RowTable.ofMatrix (-R_C), encodeModVec u, P.sSq, P.sGSq, P.tail, P.prec,
       P.maxTrials⟩).length + 1) ^ d_sr ≤ srCoinLen c_sr d_sr P := by
-    unfold srCoinLen; gcongr
+    unfold srCoinLen
+    gcongr
   rw [eval_keyGenRightProg]
   dsimp only [keyGenRight]
-  rw [hlawSR _ _ hcoin, PMF.map_comp]; rfl
+  rw [hlawSR _ _ hcoin, PMF.map_comp]
+  rfl
 
 private theorem hybrid5_eq_bind_lwe {c_sr d_sr : ℕ}
     {evalSR : SampleRightInput → List Bool → List ℤ}
@@ -1294,7 +1308,7 @@ theorem subExp_hybrid5_hybrid6_of_subExpPrimeDecisionLWE
       (1 + ((P κ).mA : ℝ) * ((P κ).mG : ℝ) *
         ((((P κ).mG + 1) ^ (P κ).maxDepth : ℕ) : ℝ) ^ 2) ≤ ((P κ).sSq : ℝ))
     (msg : Bool) :
-    ∃ d : ℕ, SubExpCircuitIndistinguishableWithExp d
+    SubExpCircuitIndistinguishable
       (fun κ => viewMaxLen (P κ)
         (encList boolCircuit1Enc ((circuits κ).map fun C => ⟨(P κ).attrLen, C⟩)).length)
       (fun κ => (hybrid5 (P κ) (noise.law κ) (xStar κ) (circuits κ) msg).map SelectiveView.enc)

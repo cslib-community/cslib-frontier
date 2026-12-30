@@ -11,10 +11,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 public import CslibFrontier.Foundations.Data.Matrix.Binary
-public import CslibFrontier.Probability.IID.Fintype
+public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.Product
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Notation
+import CslibFrontier.Probability.PMF.BlockFold
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -58,8 +59,8 @@ of the same shape.
 
 * [O. Regev, *On lattices, learning with errors, random linear codes, and cryptography*][Regev2009]
 * [C. Peikert, *A Decade of Lattice Cryptography*][Peikert2016]
-* Builds natively on `CslibFrontier/Probability/IID/Fintype.lean`
-  (Samuel Schlesinger, Abdulrahman Diaa) and
+* Builds natively on `CslibFrontier/Probability/IID.lean` and
+  `CslibFrontier/Probability/PMF/BlockFold.lean` (Samuel Schlesinger) and
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/IntBinary.lean`
   (Samuel Schlesinger, Karn Seth) in `https://github.com/cslib-community/cslib-frontier`
   (Apache-2.0, commit `f2029186ac5cd2e15adf7808db57d4a43da22c89`).
@@ -231,7 +232,13 @@ row `u`. -/
     ext r i
     refine Fin.lastCases ?_ (fun c => ?_) r <;> simp
   right_inv
-    | (A, u) => Prod.ext (by ext i c; simp) (by funext i; simp)
+    | (A, u) => Prod.ext
+        (by
+          ext i c
+          simp)
+        (by
+          funext i
+          simp)
 
 /-- Evaluation of `(splitPubRowEquiv n m R).symm (A, u)` at entry `(r, i)`. -/
 @[simp, scoped grind =]
@@ -254,8 +261,18 @@ transposed prefix plus last row) and `(c0, cu)` (the first column's prefix plus 
     refine Fin.cases ?_ (fun i => ?_) col <;> refine Fin.lastCases ?_ (fun c => ?_) r <;> simp
   right_inv
     | ((A, u), (c0, cu)) => Prod.ext
-        (Prod.ext (by ext i c; simp) (by funext i; simp))
-        (Prod.ext (by funext c; simp) (by simp))
+        (Prod.ext
+          (by
+            ext i c
+            simp)
+          (by
+            funext i
+            simp))
+        (Prod.ext
+          (by
+            funext c
+            simp)
+          (by simp))
 
 /-- Evaluation of `(splitMatrixRowEquiv n m R).symm ((A, u), (c0, cu))` at entry `(r, col)`. -/
 @[simp, scoped grind =]
@@ -319,7 +336,14 @@ theorem publicMatrixLaw_succ_split {R : Type} [CommRing R] [Fintype R] [Nonempty
               noise.map fun eu =>
                 LWE.publicMatrix ((splitPubRowEquiv n m R).symm (A, u)) s
                   (Fin.lastCases eu e0) := by
-  rw [LWE.publicMatrixLaw, PMF.pi_succ_eq_bind_piFin]
+  have hpi : (PMF.pi fun _ : Fin (m + 1) => noise) =
+      (PMF.piFin fun _ : Fin m => noise).bind fun e0 =>
+        noise.map fun eu => Fin.lastCases eu e0 := by
+    rw [← PMF.piFin_eq_pi, PMF.piFin_succ_last]
+    refine congrArg _ (funext fun e0 => congrArg (PMF.map · noise) (funext fun eu => ?_))
+    funext r
+    refine Fin.lastCases ?_ (fun c => ?_) r <;> simp
+  rw [LWE.publicMatrixLaw, hpi]
   have hswap : (do
       let s ← PMF.uniformOfFintype (Fin n → R)
       let M ← PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin n) R)

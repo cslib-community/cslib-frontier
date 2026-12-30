@@ -248,7 +248,7 @@ multi-key IND-CPA ensembles for challenge bits `false` and `true` are
 theorem staticSelectiveINDCPA_subExp_of_subExpPrimeDecisionLWE {εLWE : ℝ}
     (hLWE : PrimeLWE.SubExpPrimeDecisionLWE (fun κ => (P κ).modulus) (fun κ => (P κ).n)
       noise εLWE)
-    {dStat : ℕ} (hdStat : 0 < dStat)
+    {dStat : ℕ}
     (hstat : ∀ᶠ κ in atTop, ∀ m : ℕ, m ^ dStat ≤ κ →
       bgg14StatErr (P κ) (circuits κ).length (noise.bound κ) (noise.tvErr κ) (εG κ) ≤
         ((2 : ℝ≥0) ^ m)⁻¹) :
@@ -260,8 +260,16 @@ theorem staticSelectiveINDCPA_subExp_of_subExpPrimeDecisionLWE {εLWE : ℝ}
   obtain ⟨_, _, _, _, _, _, hLWEsec⟩ := hLWE
   obtain ⟨_, hwIn, hinner⟩ :=
     hLWEsec (fun κ => (P κ).mA + 1) (polynomiallyBounded_mA_succ hP_poly)
-  exact (staticSelectiveINDCPA_subExpWithExp_of_stat_bound P noise xStar circuits hP_poly hC_poly
-    hC_valid hreg hwIn hinner hdStat hstat).subExp
+  rcases Nat.eq_zero_or_pos dStat with rfl | hdStat
+  · have hstat1 : ∀ᶠ κ in atTop, ∀ m : ℕ, m ^ 1 ≤ κ →
+        bgg14StatErr (P κ) (circuits κ).length (noise.bound κ) (noise.tvErr κ) (εG κ) ≤
+          ((2 : ℝ≥0) ^ m)⁻¹ := by
+      filter_upwards [hstat, eventually_ge_atTop 1] with κ hκ hκ1 m _
+      exact hκ m (by simpa only [pow_zero] using hκ1)
+    exact (staticSelectiveINDCPA_subExpWithExp_of_stat_bound P noise xStar circuits hP_poly hC_poly
+      hC_valid hreg hwIn hinner Nat.one_pos hstat1).subExp
+  · exact (staticSelectiveINDCPA_subExpWithExp_of_stat_bound P noise xStar circuits hP_poly hC_poly
+      hC_valid hreg hwIn hinner hdStat hstat).subExp
 
 /-- Nonuniform PPT static (non-adaptive) selective multi-key IND-CPA security under
 `PrimeLWE.SubExpPrimeDecisionLWE` (not adaptive-`KeyGen` selective IND-CPA; both `x^*` and

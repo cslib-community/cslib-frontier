@@ -38,15 +38,6 @@ together with:
 * `Cslib.Probability.PMF.piFintype_comp_equiv`, `Cslib.Probability.PMF.piFintype_eq_bind_erase`,
   `Cslib.Probability.PMF.piFintype_eq_bind_erase_pair`: reindexing and peeling one or two
   distinguished coordinates out of `piFintype μ`.
-* `Cslib.Probability.PMF.pi_succ_eq_bind_piFin`: peeling the last coordinate out of an i.i.d.
-  `(m + 1)`-tuple under `PMF.pi` into `piFin` bound with `μ`.
-
-## References
-
-* Builds natively on `CslibFrontier/Probability/IID.lean` and
-  `CslibFrontier/Probability/PMF/Pointwise.lean` (Samuel Schlesinger;
-  `https://github.com/cslib-community/cslib-frontier`, Apache-2.0, commit
-  `f2029186ac5cd2e15adf7808db57d4a43da22c89`).
 -/
 
 @[expose] public section
@@ -340,29 +331,5 @@ theorem piFintype_finset_eq_bind_erase {α : Type*} [DecidableEq α] {β : Type*
   rfl
 
 end FinsetErase
-
-/-- Peeling the last coordinate `Fin.last m` out of `PMF.pi` for an i.i.d. `(m + 1)`-tuple:
-`PMF.pi (fun _ : Fin (m + 1) => μ)` equals drawing the prefix `v : Fin m → α` from `piFin`,
-independently drawing `a ← μ`, and combining via `Fin.lastCases a v`. -/
-theorem pi_succ_eq_bind_piFin {α : Type*} [Finite α] (m : ℕ) (μ : PMF α) :
-    (PMF.pi fun _ : Fin (m + 1) => μ) =
-      (piFin fun _ : Fin m => μ).bind fun v => μ.map fun a => Fin.lastCases a v := by
-  ext v
-  rw [PMF.pi_apply, Fin.prod_univ_castSucc, PMF.bind_apply]
-  rw [tsum_eq_single (fun c => v c.castSucc) fun e0 he0 => ?_]
-  · rw [piFin_apply, PMF.map_apply, tsum_eq_single (v (Fin.last m)) fun eu heu => ?_]
-    · have hv : v = Fin.lastCases (v (Fin.last m)) (fun c => v c.castSucc) :=
-        funext fun r => Fin.lastCases (by simp) (fun c => by simp) r
-      simp only [← hv, ↓reduceIte]
-    · have hne : v ≠ Fin.lastCases eu (fun c => v c.castSucc) :=
-        fun h => heu (by simpa using (congrFun h (Fin.last m)).symm)
-      simp only [hne, ↓reduceIte]
-  · have hzero : (μ.map fun eu => Fin.lastCases eu e0) v = 0 := by
-      rw [PMF.map_apply, tsum_eq_zero_iff]
-      intro eu
-      have hne : v ≠ Fin.lastCases eu e0 := fun h =>
-        he0 (funext fun c => by simpa using (congrFun h c.castSucc).symm)
-      simp [hne]
-    simp [hzero]
 
 end Cslib.Probability.PMF
