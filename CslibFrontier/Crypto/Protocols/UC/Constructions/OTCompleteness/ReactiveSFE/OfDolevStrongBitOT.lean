@@ -11,9 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Realize
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.SimPPT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Simulation
 import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
-import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionExecCut.Separations
+import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.RequestCostCalls
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 
@@ -106,10 +105,10 @@ target the concrete protocol directly with explicit hypotheses).
     polynomial-time parameter/circuit hypotheses, plus circuit-to-transition agreement `hCeval` for
     the ideal output law). `Computational.Close` quantifies over uniform
     strict-PPT auxiliary-input samplers, while pointwise bounds hold for every `z : List Bool`.
-* **Computability.** `reactiveSFEProtocolOfDolevStrongBitOT` and
-  `reactiveSFEOfDolevStrongBitOTCallSource` are computable Lean definitions (not marked
-  `noncomputable`); the port, simulator, error bound, and two `Computational.Profile` definitions
-  are `noncomputable`.
+* **Computability.** `reactiveSFEProtocolOfDolevStrongBitOT`, `reactiveSFESimOfDolevStrongBitOT`,
+  and `reactiveSFEOfDolevStrongBitOTCallSource` are computable Lean definitions (not marked
+  `noncomputable`); the port, error bound, and two `Computational.Profile` definitions are
+  `noncomputable`.
 
 ## Main definitions
 
@@ -202,7 +201,7 @@ shared broadcast transcript remains). -/
 /-- Straight-line dummy-adversary simulator for `reactiveSFEProtocolOfDolevStrongBitOT` against
 `fReactiveSFE`, layering `reactiveSFESim` over `hybridSim` of
 `authGMWWordSimOfDolevStrongBitOT`. -/
-@[expose] noncomputable def reactiveSFESimOfDolevStrongBitOT (n t : ℕ) (cfg : ReactiveSFEParams)
+@[expose] def reactiveSFESimOfDolevStrongBitOT (n t : ℕ) (cfg : ReactiveSFEParams)
     (C : ReactiveSFECircuitFamily n cfg) :
     Adversary n
       (RoutedNetQ n ReactiveSFEInput (Unit ⊕ AuthGMWOfDolevStrongBitOTRealQ n))
@@ -361,25 +360,6 @@ theorem eval_exec_reactiveSFEProtocolOfDolevStrongBitOT_eq_compose (n t : ℕ)
   symm
   rw [exec_eq_exec_dummy, exec_compose_dummy]
 
-private theorem advantage_dummy_eq_absorb (n t : ℕ) (cfg : ReactiveSFEParams)
-    (C : ReactiveSFECircuitFamily n cfg) {F : ℕ × List Bool → List Bool} (κ : ℕ)
-    (hCeval : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    (Cset : Finset (Fin n))
-    (Z : Environment n ReactiveSFEInput (SFEOutput (List Bool))
-      (RoutedNetQ n ReactiveSFEInput (Unit ⊕ AuthGMWOfDolevStrongBitOTRealQ n))
-      (RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ AuthGMWOfDolevStrongBitOTRealR n)))
-    (z : List Bool) :
-    advantage (reactiveSFEProtocolOfDolevStrongBitOT n t cfg C) (fReactiveSFE n cfg F).toProtocol
-        (dummyAdversary n _ _) (reactiveSFESimOfDolevStrongBitOT n t cfg C) Cset Z κ z =
-      advantage (authGMWWordProtocolOfDolevStrongBitOT n t (reactiveSFECap n cfg C))
-        (fAuthGMWWord n (reactiveSFECap n cfg C)).toProtocol (dummyAdversary n _ _)
-        (compSim (authGMWWordSimOfDolevStrongBitOT n t (reactiveSFECap n cfg C))
-          (dummyAdversary n _ _))
-        Cset (absorbHybrid Cset (reactiveSFEHybrid n cfg C) Z) κ z := by
-  rw [advantage_compSim_dummy, ← advantage_compose, advantage, advantage,
-    reactiveSFESimOfDolevStrongBitOT, ← eval_exec_reactiveSFE_compSim_eq n cfg C κ hCeval]
-  rfl
-
 /-- General-adversary pointwise advantage bound for `reactiveSFEProtocolOfDolevStrongBitOT`
 against `fReactiveSFE` under `Cset.card ≤ t ∨ Cset = Finset.univ` and external-call bound
 `ProbOracleComp.IsQueryBounded` (private coins uncharged; all `n : ℕ`, including `n = 0`;
@@ -409,7 +389,8 @@ theorem advantage_reactiveSFEOfDolevStrongBitOT_compSim_le (n t : ℕ) (cfg : Re
     exact (Machine.isQueryBounded_link (isBounded_routeCorrupt Cset (isBounded_hybridWrap hρ))
       hprog).of_le fun op => by cases op <;> simp
   refine hle.trans ?_
-  rw [advantage_dummy_eq_absorb n t cfg C κ hCeval]
+  rw [reactiveSFEProtocolOfDolevStrongBitOT, reactiveSFESimOfDolevStrongBitOT,
+    advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
   exact advantage_authGMWWordOfDolevStrongBitOT_compSim_le t _ (dummyAdversary n _ _) hCset _ κ _ z
     habs
 
@@ -429,7 +410,8 @@ theorem advantage_reactiveSFEOfDolevStrongBitOT_compSim_le_of_exact (n t : ℕ)
     advantage (reactiveSFEProtocolOfDolevStrongBitOT n t cfg C) (fReactiveSFE n cfg F).toProtocol A
         (compSim (reactiveSFESimOfDolevStrongBitOT n t cfg C) A) Cset Z κ z ≤
       authGMWOfBitOTBaseErr n (reactiveSFECap n cfg C) κ := by
-  rw [advantage_compSim, advantage_dummy_eq_absorb n t cfg C κ hCeval]
+  rw [advantage_compSim, reactiveSFEProtocolOfDolevStrongBitOT, reactiveSFESimOfDolevStrongBitOT,
+    advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
   exact advantage_authGMWWordOfDolevStrongBitOT_compSim_le_of_exact t _ (dummyAdversary n _ _)
     hCset hdown _ κ z
 
@@ -450,7 +432,8 @@ theorem advantage_reactiveSFEOfDolevStrongBitOT_compSim_le_of_empty_or_univ (n t
         (compSim (reactiveSFESimOfDolevStrongBitOT n t cfg C) A) Cset Z κ z ≤
       (pairCount n : ℝ≥0) *
         ((mulExtCap (authGMWPairCap (reactiveSFECap n cfg C)) κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ) := by
-  rw [advantage_compSim, advantage_dummy_eq_absorb n t cfg C κ hCeval]
+  rw [advantage_compSim, reactiveSFEProtocolOfDolevStrongBitOT, reactiveSFESimOfDolevStrongBitOT,
+    advantage_reactiveSFECompose_dummy_eq n cfg C _ _ κ hCeval]
   exact advantage_authGMWWordOfDolevStrongBitOT_compSim_le_of_empty_or_univ t _
     (dummyAdversary n _ _) hCset _ κ z
 
@@ -478,19 +461,6 @@ theorem eval_exec_reactiveSFEOfDolevStrongBitOT_eq_of_le_one {n : ℕ} (hn : n �
   rw [← Game.advantage_eq_zero_iff, ← nonpos_iff_eq_zero]
   exact (advantage_reactiveSFEOfDolevStrongBitOT_compSim_le_of_empty_or_univ n t cfg C κ hCeval A
     hCset Z z).trans_eq (by simp [hp])
-
-private theorem reactiveSFEHybridBudget_le (n : ℕ) (cfg : ReactiveSFEParams)
-    (C : ReactiveSFECircuitFamily n cfg) (κ : ℕ) :
-    reactiveSFEHybridBudget n cfg C κ ≤ 2 * reactiveSFECap n cfg C κ + n := by
-  dsimp only [reactiveSFEHybridBudget, reactiveSFECap]
-  split_ifs with hR
-  · exact Nat.zero_le _
-  · have h1 : reactiveSFECodeStride n (cfg.wState κ) (cfg.wIn κ) (C κ).code ≤
-        cfg.maxRounds κ * reactiveSFECodeStride n (cfg.wState κ) (cfg.wIn κ) (C κ).code :=
-      Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hR)
-    have h2 := reactiveSFECodeStride_eq (C κ)
-    rw [Nat.mul_add, Nat.mul_one]
-    omega
 
 /-- `reactiveSFEOfDolevStrongBitOTErr n cfg C κ (q κ)` is negligible for every `n : ℕ` (including
 `n = 0` and `cfg.maxRounds κ = 0`) whenever `reactiveSFECap n cfg C` and `q` are
@@ -652,10 +622,11 @@ theorem execCap_reactiveSFEProtocolOfDolevStrongBitOT_of_cost
       (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
         (authGMWOfDolevStrongBitOTRealNetPort n))
       ctl (reactiveSFEProtocolOfDolevStrongBitOT n t cfg C) A Cset Z :=
-  have hrouter := (reactiveSFEProtocolOfDolevStrongBitOT_isPPT n t C hR hwS hwI hC).corruptRouter
-    (WordPort.computable_partyIndex reactiveSFEInputPort)
-  ⟨hA.liftAdversary.replyCapOn_of_cost Cset Z hZ, hrouter.replyCapOn_of_cost Cset _
-    (hasPolyRequestCost_absorbAdversary _ _ _ hcostA Cset Z hZ)⟩
+  Computational.execCap_of_cost (reactiveSFEPartyPort n)
+    (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
+      (authGMWOfDolevStrongBitOTRealNetPort n))
+    ctl (WordPort.computable_partyIndex reactiveSFEInputPort)
+    (reactiveSFEProtocolOfDolevStrongBitOT_isPPT n t C hR hwS hwI hC) hA hcostA Cset Z hZ
 
 private theorem close_reactiveSFEOfDolevStrongBitOT_of_cost
     (hcap : PolynomiallyBounded (reactiveSFECap n cfg C))
@@ -781,21 +752,10 @@ theorem isPPT_ideal_exec_reactiveSFEOfDolevStrongBitOT_of_cost
     (hZ : Z.IsPPT (reactiveSFEPartyPort n) ctl)
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
-      (compSim (reactiveSFESimOfDolevStrongBitOT n t cfg C) A) Cset Z κ z) := by
-  have hS := reactiveSFESimOfDolevStrongBitOT_isPPT n t C hR hwS hwI hC
-  have hcaps := execCap_fReactiveSFE_of_cost n cfg
-    (fun p => Cslib.Complexity.evalCircuitOutputs (C p.1).code p.2)
-    (computable_reactiveSFE_wOut_of_code n hwS hC).polynomiallyBounded hS Cset
-    (hasPolyRequestCost_absorbAdversary (reactiveSFEPartyPort n)
-      (reactiveSFEOfDolevStrongBitOTRealNetPort n) ctl hcostA Cset Z hcostZ)
-  refine (isPPT_exec_of_reachable (WordPort.computable_partyIndex reactiveSFEInputPort)
-    (fReactiveSFECircuitFamily_isPPT n C (ComputableInPolyTime.unary_to_binary.comp hR) hwS
-      (ComputableInPolyTime.unary_to_binary.comp hwI) hC).toProtocol
-    hS (hZ.absorbAdversary_of_reachable hA Cset
-      ((hA.liftAdversary (party := reactiveSFEPartyPort n)).replyCapOn_of_cost Cset Z hcostZ))
-    Cset hcaps.1 hcaps.2).congr fun κ z => ?_
-  rw [← exec_compSim]
-  exact eval_exec_fReactiveSFECircuitFamily_eq_fReactiveSFE (C := C) κ (hCeval κ) _ Cset Z z
+      (compSim (reactiveSFESimOfDolevStrongBitOT n t cfg C) A) Cset Z κ z) :=
+  isPPT_ideal_exec_fReactiveSFE_compSim_of_cost n C (ComputableInPolyTime.unary_to_binary.comp hR)
+    hwS hwI hC hCeval (reactiveSFESimOfDolevStrongBitOT_isPPT n t C hR hwS hwI hC) hA hcostA Cset
+    hZ hcostZ
 
 /-- Uniform closed strict-PPT output law for the untruncated real execution of
 `reactiveSFEProtocolOfDolevStrongBitOT n t cfg C`, requiring only `A.IsPPT` and
@@ -817,10 +777,8 @@ theorem isPPT_real_exec_reactiveSFEOfDolevStrongBitOT_of_cost
     (hcostZ : HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z) :
     IsPPT encBool (fun κ z =>
       exec (reactiveSFEProtocolOfDolevStrongBitOT n t cfg C) A Cset Z κ z) :=
-  have hcaps := execCap_reactiveSFEProtocolOfDolevStrongBitOT_of_cost n t C hR hwS hwI hC hA hcostA
-    Cset hcostZ
-  isPPT_exec_of_reachable (WordPort.computable_partyIndex reactiveSFEInputPort)
-    (reactiveSFEProtocolOfDolevStrongBitOT_isPPT n t C hR hwS hwI hC) hA hZ Cset hcaps.1 hcaps.2
+  isPPT_exec_of_cost (WordPort.computable_partyIndex reactiveSFEInputPort)
+    (reactiveSFEProtocolOfDolevStrongBitOT_isPPT n t C hR hwS hwI hC) hA hcostA Cset hZ hcostZ
 
 end Emulation
 
@@ -878,14 +836,16 @@ theorem exists_reactiveSFEOfDolevStrongBitOT_emulatesOn_of_syncBarrier_of_card_l
           (reactiveSFEOfDolevStrongBitOTSource n t ctl)
           (Computational.Profile.all (reactiveSFEIdealNetPort n))
           (reactiveSFEProtocolOfDolevStrongBitOT n t cfg C) (fReactiveSFE n cfg F).toProtocol ∧
-        ∀ A, (reactiveSFEOfDolevStrongBitOTExecCutSource n t ctl).Eligible ctl A →
+        (∀ A, (reactiveSFEOfDolevStrongBitOTExecCutSource n t ctl).Eligible ctl A →
           Computational.ConcreteWitness (reactiveSFEOfDolevStrongBitOTCallSource n t ctl)
             (reactiveSFECallTarget n ctl)
             (reactiveSFEProtocolOfDolevStrongBitOT n t cfg C) (fReactiveSFE n cfg F).toProtocol A
             (compSim (reactiveSFESimOfDolevStrongBitOT n t cfg C) A) (fun _ q => q)
-            (reactiveSFEOfDolevStrongBitOTErr n cfg C) ∧
-          ∀ Cset Z, (reactiveSFEOfDolevStrongBitOTExecCutSource n t ctl).Tests
-              (reactiveSFEPartyPort n) ctl A Cset Z →
+            (reactiveSFEOfDolevStrongBitOTErr n cfg C)) ∧
+        ∀ A, A.IsPPT (reactiveSFEOfDolevStrongBitOTRealNetPort n) ctl →
+          AdversaryRequestCostBounded (reactiveSFEOfDolevStrongBitOTRealNetPort n) ctl A →
+          ∀ Cset Z, Z.IsPPT (reactiveSFEPartyPort n) ctl →
+            HasPolyRequestCost (reactiveSFEPartyPort n) ctl Z →
             IsPPT encBool (fun κ z =>
               exec (reactiveSFEProtocolOfDolevStrongBitOT n t cfg C) A Cset Z κ z) ∧
             IsPPT encBool (fun κ z => exec (fReactiveSFE n cfg F).toProtocol
@@ -901,112 +861,13 @@ theorem exists_reactiveSFEOfDolevStrongBitOT_emulatesOn_of_syncBarrier_of_card_l
           hR hwS hwI hcode hCeval ctl,
         reactiveSFEOfDolevStrongBitOT_emulatesOn_of_syncBarrier_of_card_le n t C
           hR hwS hwI hcode hCeval ctl,
-        fun _ hA => ⟨reactiveSFEOfDolevStrongBitOT_concreteWitness_of_syncBarrier_of_card_le n t C
-            hR hwS hwI hcode hCeval ctl hA,
-          fun Cset _ hZ =>
-            ⟨isPPT_real_exec_reactiveSFEOfDolevStrongBitOT_of_cost n t C hR hwS hwI hcode hA.1
-                hA.2.requestCostBounded Cset hZ.1 hZ.2.1,
-              isPPT_ideal_exec_reactiveSFEOfDolevStrongBitOT_of_cost n t C hR hwS hwI hcode hCeval
-                hA.1 hA.2.requestCostBounded Cset hZ.1 hZ.2.1⟩⟩⟩⟩
-
-/-! ### Inline non-vacuity, boundary, and `#10521` separation witnesses -/
-
--- Positive non-vacuity at `n = 3, t = 1` with non-empty, non-downward-closed `Cset = {1}`
--- (`Cset.card ≤ t`), plus failing outside-guard set `{0, 1}` (`card = 2 > 1`, `≠ Finset.univ`).
-private example :
-    let cfg : ReactiveSFEParams := ⟨fun _ => 2, fun _ => 1, fun _ => 1, fun _ => 1⟩
-    let F : ℕ × List Bool → List Bool := fun p => p.2
-    let Z : Environment 3 ReactiveSFEInput (SFEOutput (List Bool))
-      (RoutedNetQ 3 ReactiveSFEInput (Unit ⊕ AuthGMWOfDolevStrongBitOTRealQ 3))
-      (RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ AuthGMWOfDolevStrongBitOTRealR 3)) :=
-      fun _ _ => pure true
-    let Cset : Finset (Fin 3) := {1}
-    let Cbad : Finset (Fin 3) := {0, 1}
-    (reactiveSFEOfDolevStrongBitOTExecCutSource 3 1
-      (reactiveSFEOfDolevStrongBitOTRealNetPort 3)).Tests (reactiveSFEPartyPort 3)
-      (reactiveSFEOfDolevStrongBitOTRealNetPort 3) (dummyAdversary 3 _ _) Cset Z ∧
-    ¬ (∀ i j : Fin 3, i < j → j ∈ Cset → i ∈ Cset) ∧
-    ¬ (Cbad.card ≤ 1 ∨ Cbad = Finset.univ) ∧
-    ∃ C : ReactiveSFECircuitFamily 3 cfg,
-      Computational.EmulatesOn (reactiveSFEPartyPort 3) (reactiveSFEOfDolevStrongBitOTRealNetPort 3)
-        (reactiveSFEOfDolevStrongBitOTExecCutSource 3 1
-          (reactiveSFEOfDolevStrongBitOTRealNetPort 3))
-        (Computational.Profile.execCut (reactiveSFEPartyPort 3) (reactiveSFEBackPort 3)
-          (reactiveSFEOfDolevStrongBitOTRealNetPort 3) (fReactiveSFE 3 cfg F).toProtocol)
-        (reactiveSFEProtocolOfDolevStrongBitOT 3 1 cfg C) (fReactiveSFE 3 cfg F).toProtocol := by
-  intro cfg F Z Cset Cbad
-  obtain ⟨C, -, -, -, -, -, hrest⟩ :=
-    exists_reactiveSFEOfDolevStrongBitOT_emulatesOn_of_syncBarrier_of_card_le 3 1 (cfg := cfg)
-      (F := F) (.const 2) (.const 1) (.const 1) (.const 1) (.snd encUnary encBits)
-  refine ⟨⟨WordInterface.isOraclePPTOn_lowerWith_pure _ (.const true),
-    ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩, .inl (by decide)⟩, ?_, by decide, C, (hrest _).1⟩
-  intro hdown
-  have h0 : (0 : Fin 3) ∈ Cset := hdown 0 1 (by decide) (by decide)
-  exact absurd h0 (by decide)
-
--- Boundary `n = 0`: exact dual-slot expansion, exact simulation, and negligibility hold.
-private example (cfg : ReactiveSFEParams) (C : ReactiveSFECircuitFamily 0 cfg)
-    {F : ℕ × List Bool → List Bool} (κ : ℕ)
-    (hCeval : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    (A : ExecAdversary 0 ReactiveSFEInput (SFEOutput (List Bool))
-      (Unit ⊕ AuthGMWOfDolevStrongBitOTRealQ 0) (Unit ⊕ AuthGMWOfDolevStrongBitOTRealR 0)
-      Unit Unit)
-    (Cset : Finset (Fin 0)) (Z : Environment 0 ReactiveSFEInput (SFEOutput (List Bool)) Unit Unit)
-    (z : List Bool) (hcap : PolynomiallyBounded (reactiveSFECap 0 cfg C)) :
-    (exec (reactiveSFEProtocolOfDolevStrongBitOT 0 0 cfg C) A Cset Z κ z).eval =
-      (exec (fReactiveSFE 0 cfg F).toProtocol
-        (compSim (reactiveSFESimOfDolevStrongBitOT 0 0 cfg C) A) Cset Z κ z).eval ∧
-    Negligible (fun k => reactiveSFEOfDolevStrongBitOTErr 0 cfg C k 0) :=
-  ⟨eval_exec_reactiveSFEOfDolevStrongBitOT_eq_of_le_one (Nat.zero_le 1) 0 cfg C κ hCeval A Cset Z z,
-    negligible_reactiveSFEOfDolevStrongBitOTErr 0 C hcap (.const 0)⟩
-
--- Boundary `n = 1`: exact simulation equality at `t = 0, Cset = {0}` (headline instantiation is at
--- `n = 3, t = 1` above).
-private example (cfg : ReactiveSFEParams) (C : ReactiveSFECircuitFamily 1 cfg)
-    {F : ℕ × List Bool → List Bool} (κ : ℕ)
-    (hCeval : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    (A : ExecAdversary 1 ReactiveSFEInput (SFEOutput (List Bool))
-      (Unit ⊕ AuthGMWOfDolevStrongBitOTRealQ 1) (Unit ⊕ AuthGMWOfDolevStrongBitOTRealR 1)
-      Unit Unit)
-    (Z : Environment 1 ReactiveSFEInput (SFEOutput (List Bool)) Unit Unit) (z : List Bool) :
-    (exec (reactiveSFEProtocolOfDolevStrongBitOT 1 0 cfg C) A {0} Z κ z).eval =
-      (exec (fReactiveSFE 1 cfg F).toProtocol
-        (compSim (reactiveSFESimOfDolevStrongBitOT 1 0 cfg C) A) {0} Z κ z).eval :=
-  eval_exec_reactiveSFEOfDolevStrongBitOT_eq_of_le_one le_rfl 0 cfg C κ hCeval A {0} Z z
-
--- `#10521` echo-doubling separation strictly reusing `DynamicMultiSessionExecCut.Separations`.
-private example (n t : ℕ) [NeZero n] (cfg : ReactiveSFEParams) (C : ReactiveSFECircuitFamily n cfg)
-    (F : ℕ × List Bool → List Bool) (Cset : Finset (Fin n)) :
-    let realNet := reactiveSFEOfDolevStrongBitOTRealNetPort n
-    let A₁ := dynDoublingAdv n
-      (RoutedNetQ n ReactiveSFEInput (Unit ⊕ AuthGMWOfDolevStrongBitOTRealQ n))
-      (RoutedNetR (SFEOutput (List Bool)) (Unit ⊕ AuthGMWOfDolevStrongBitOTRealR n))
-    let A₂ := dynDoublingAdv n (ReactiveSFEIdealQ n) (ReactiveSFEIdealR n)
-    let Z := dynFeedbackEnv n ReactiveSFEInput (SFEOutput (List Bool))
-    (Computational.Profile.all realNet).Eligible dynEchoBitsPort A₁ ∧
-      (Computational.Profile.all realNet).Tests (reactiveSFEPartyPort n) dynEchoBitsPort A₁ Cset Z ∧
-      (reactiveSFEOfDolevStrongBitOTExecCutSource n t dynEchoBitsPort).Eligible dynEchoBitsPort A₁ ∧
-      ¬ (reactiveSFEOfDolevStrongBitOTExecCutSource n t dynEchoBitsPort).Tests
-        (reactiveSFEPartyPort n) dynEchoBitsPort A₁ Cset Z ∧
-      ¬ (Computational.Profile.execCut (reactiveSFEPartyPort n) (reactiveSFEBackPort n)
-          dynEchoBitsPort (fReactiveSFE n cfg F).toProtocol).Tests
-        (reactiveSFEPartyPort n) dynEchoBitsPort A₂ Cset Z ∧
-      ¬ (Computational.Profile.execCut (reactiveSFEPartyPort n) (reactiveSFEBackPort n)
-          dynEchoBitsPort (fReactiveSFE n cfg F).toProtocol).Tests
-        (reactiveSFEPartyPort n) dynEchoBitsPort
-        (compSim (reactiveSFESimOfDolevStrongBitOT n t cfg C) A₁) Cset Z := by
-  intro realNet A₁ A₂ Z
-  have hA₁ := dynDoublingAdv_isPPT n realNet
-  have hst := dynDoublingAdv_steady n realNet
-  exact ⟨⟨hA₁, trivial⟩, ⟨dynFeedbackEnv_isPPT (reactiveSFEPartyPort n), trivial⟩, ⟨hA₁, hst⟩,
-    fun ⟨_, hcost, _⟩ => not_adversaryCap_dynFeedbackEnv (reactiveSFEPartyPort n) realNet Cset
-      (fun _ _ _ => ⟨_, rfl⟩) (hA₁.liftAdversary.replyCapOn_of_cost Cset Z hcost),
-    fun ⟨_, hc, _⟩ => not_adversaryCap_dynFeedbackEnv (reactiveSFEPartyPort n)
-      (reactiveSFEIdealNetPort n) Cset (fun _ _ _ => ⟨_, rfl⟩) hc,
-    fun ⟨_, hc, _⟩ => not_adversaryCap_dynFeedbackEnv (reactiveSFEPartyPort n)
-      (reactiveSFEIdealNetPort n)
-      (T := compSim (reactiveSFESimOfDolevStrongBitOT n t cfg C) A₁) Cset
-      (fun _ _ ⟨⟨⟩, sS⟩ => ⟨(PUnit.unit, sS), rfl⟩) hc⟩
+        fun _ hA => reactiveSFEOfDolevStrongBitOT_concreteWitness_of_syncBarrier_of_card_le n t C
+          hR hwS hwI hcode hCeval ctl hA,
+        fun _ hA hcostA Cset _ hZ hcostZ =>
+          ⟨isPPT_real_exec_reactiveSFEOfDolevStrongBitOT_of_cost n t C hR hwS hwI hcode hA hcostA
+              Cset hZ hcostZ,
+            isPPT_ideal_exec_reactiveSFEOfDolevStrongBitOT_of_cost n t C hR hwS hwI hcode hCeval hA
+              hcostA Cset hZ hcostZ⟩⟩⟩
 
 end Cslib.Crypto.Protocols.UC
 

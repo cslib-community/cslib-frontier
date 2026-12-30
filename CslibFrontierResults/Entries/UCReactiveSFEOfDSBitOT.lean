@@ -82,8 +82,8 @@ register_result "uc-reactive-sfe-of-ds-bitot-1212" where
     polynomially with z.length) and targets Computational.Profile.execCut. Real-side ExecCap and \
     both untruncated closed IsPPT encBool output laws drop both SteadyAdversaryAdmissible and the \
     corruption threshold, requiring only A.IsPPT and AdversaryRequestCostBounded. \
-    Computability: reactiveSFEProtocolOfDolevStrongBitOT and \
-    reactiveSFEOfDolevStrongBitOTCallSource are computable; the port, simulator, error bound, and \
+    Computability: reactiveSFEProtocolOfDolevStrongBitOT, reactiveSFESimOfDolevStrongBitOT, and \
+    reactiveSFEOfDolevStrongBitOTCallSource are computable; the port, error bound, and \
     two Profile definitions are noncomputable. Single outermost compilation via \
     exists_reactiveSFECircuitFamily covers fReactiveSFE n cfg F and specializes to \
     fReactiveSFECircuitFamily n cfg C via eval_exec_fReactiveSFECircuitFamily_eq_fReactiveSFE."
