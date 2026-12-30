@@ -38,7 +38,9 @@ with `dhReal` (slot `0`) and `fauth` (slot `1`), and certifies fair-coin `dhOtpS
 * `PadScheme.group`, `sampleGroupKey`, `keGroupAdapter`, `keGroupAdapterSim`, `dhOtpSubNetQ`,
   `dhOtpSubNetR`, `DhOtpNetQ`, `DhOtpNetR`, `DhOtpRealQ`, `DhOtpRealR`, `dhOtpSubProtocols`,
   `dhOtpProtocol`, `dhOtpSubSim`, `dhOtpSim`, `dhOtpHopEnv`, `dhOtpRealPort`.
-* `isPPT_dhOtpSim`, `isPPT_dhOtpHopEnv`: uniform strict-PPT simulator and reduction witnesses.
+* `isPPT_keGroupAdapter`, `isReplyBounded_keGroupAdapter`, `isPPT_keGroupAdapterSim`,
+  `isReplyBounded_keGroupAdapterSim`, `isPPT_dhOtpSim`, `isPPT_dhOtpHopEnv`: uniform strict-PPT and
+  reply-bound witnesses for the adapters, simulator, and reduction environment.
 
 ## References
 
@@ -265,10 +267,12 @@ private theorem groupPad_efficient {desc : ℕ → F.Desc}
     Polynomial.eval_X, Polynomial.eval_one] using (hce (desc κ) x).trans
       (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) ke))
 
-private theorem isPPT_keGroupAdapterSim {desc : ℕ → F.Desc}
+/-- Uniform strict-PPT certificate for `keGroupAdapterSim F desc` when `desc` is polytime. -/
+theorem isPPT_keGroupAdapterSim {desc : ℕ → F.Desc}
     (hdesc : ComputableInPolyTime desc encUnary F.encDesc) :
-    (keGroupAdapterSim F desc).IsPPT keNet (keAdaptNetPort F descDecoder) := by
-  let ext := keAdaptNetPort F descDecoder
+    (keGroupAdapterSim F desc).IsPPT keNet
+      (WordPort.sum keParty (WordPort.sum (WordPort.ofDecoder .unit .unit)
+        (dhIdealNetPort F descDecoder))) := by
   let R := RoutedNetR (List Bool) (Unit ⊕ KeGroupNetR F)
   let eB := encProd (encProd (encPPTParam 2) encUnit) (keBackdoorPort F descDecoder).query
   have : Finite KeGroupInput := Finite.of_surjective (fun b => if b then .key else .params)
@@ -279,13 +283,13 @@ private theorem isPPT_keGroupAdapterSim {desc : ℕ → F.Desc}
   have hkeyMap : ComputableInPolyTime (fun r : RoutedNetR (List Bool) (Bool × Bool) =>
       ((match r with | .inl o => .inr (.inr (.inl (Sum.inr <$> o)))
                      | .inr _ => .inr (.inr (.inl none)) : R), ()))
-      keNet.reply (encProd ext.reply encUnit) := (ptime_of_bits (g := fun u =>
-    if !u.headD false && !u.tail.isEmpty then true :: true :: false :: true :: true :: u.tail.tail
-    else [true, true, false]) (by realize_ppt) fun | .inl none | .inl (some _) | .inr _ => rfl).prod
-      (.const ())
+      keNet.reply (encProd (keAdaptNetPort F descDecoder).reply encUnit) :=
+    (ptime_of_bits (g := fun u => if !u.headD false && !u.tail.isEmpty then
+        true :: true :: false :: true :: true :: u.tail.tail else [true, true, false])
+      (by realize_ppt) fun | .inl none | .inl (some _) | .inr _ => rfl).prod (.const ())
   refine isPPTFamily_unit (fun κ C => (keGroupAdapterSim F desc κ C).handle)
-    ((PPTCertificate.ofDecoder_branch Decoder.unit ext (f := fun ⟨⟨p, s⟩, q⟩ =>
-      ProbOracleComp.lowerWith (WordInterface.net keNet) p.replyBound
+    ((PPTCertificate.ofDecoder_branch Decoder.unit (keAdaptNetPort F descDecoder)
+      (f := fun ⟨⟨p, s⟩, q⟩ => ProbOracleComp.lowerWith (WordInterface.net keNet) p.replyBound
         (((keGroupAdapterSim F desc p.secParam p.corrupted).handle q).run s))
       (IsOraclePPTOn.of_sum_snd (keNet.lowerWith_pure (.const ((.inl none : R), ())))
         (IsOraclePPTOn.of_sum_snd (keNet.lowerWith_pure (.const ((.inr (.inl ()) : R), ())))
@@ -303,46 +307,46 @@ private theorem isPPT_keGroupAdapterSim {desc : ℕ → F.Desc}
           by_cases hi : i ∈ p.corrupted <;> simp [hi] <;> rfl).prod (.const ()))
     · exact ((keNet.isOraclePPTOn_netCall (.const (.inl (i, ()))) (by realize_ppt)).map
         hkeyMap).of_eq fun _ => (ProbOracleComp.lowerWith_map _ _ _ _).symm
-  · have hdescB := ((hdesc.comp (by realize_ppt : ComputableInPolyTime PPTParam.secParam _
-      encUnary)).comp ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp
-      (.fst (enc₁ := eB) keNet.reply)))).encoding_comp
-    have hbm : ComputableInPolyTime (fun ⟨⟨⟨p, _⟩, _⟩, r⟩ => ((match r with
+  · have hbm : ComputableInPolyTime (fun ⟨⟨⟨p, _⟩, _⟩, r⟩ => ((match r with
         | .inr st => .inr (.inr (.inr ⟨desc p.secParam, st.1, st.2⟩))
         | .inl _ => .inr (.inr (.inl none)) : R), ())) (encProd eB keNet.reply)
-        (encProd ext.reply encUnit) := (((by realize_ppt : ComputableInPolyTime
-      (fun w : List Bool × List Bool => if w.2.headD false then
-        true :: true :: true :: encProd encBits encBits (w.1, w.2.tail) else [true, true, false])
-      (encProd encBits encBits) encBits).comp (hdescB.prod
-      (ComputableInPolyTime.snd eB keNet.reply).encoding_comp)).of_enc_eq
-      fun ⟨_, r⟩ => by rcases r with _ | ⟨_, _⟩ <;> rfl).prod (.const ())
+        (encProd (keAdaptNetPort F descDecoder).reply encUnit) :=
+      (((by realize_ppt : ComputableInPolyTime (fun w : List Bool × List Bool =>
+        if w.2.headD false then true :: true :: true :: encProd encBits encBits (w.1, w.2.tail)
+        else [true, true, false]) (encProd encBits encBits) encBits).comp
+        ((by realize_ppt : ComputableInPolyTime (fun x : ((PPTParam 2 × Unit) × _) × _ =>
+          match x with | ⟨⟨⟨p, _⟩, _⟩, _⟩ => F.encDesc (desc p.secParam)) _ encBits).prod
+          (ComputableInPolyTime.snd eB keNet.reply).encoding_comp) |>.of_enc_eq
+        fun ⟨_, r⟩ => by rcases r with _ | ⟨_, _⟩ <;> rfl).prod (.const ()))
     exact ((keNet.isOraclePPTOn_netCall (hbackInr.comp (.snd _ _)) (by realize_ppt)).map_with
       hbm).of_eq fun _ => (ProbOracleComp.lowerWith_map _ _ _ _).symm
 
-private theorem isReplyBounded_keGroupAdapterSim {desc : ℕ → F.Desc}
+/-- Every reply of `keGroupAdapterSim F desc` is polynomially bounded when `desc` is polytime. -/
+theorem isReplyBounded_keGroupAdapterSim {desc : ℕ → F.Desc}
     (hdesc : ComputableInPolyTime desc encUnary F.encDesc) :
     Machine.IsReplyBounded (keGroupAdapterSim F desc) (WordInterface.net keNet)
-      (WordInterface.net (keAdaptNetPort F descDecoder)) := by
+      (WordInterface.net (WordPort.sum keParty (WordPort.sum (WordPort.ofDecoder .unit .unit)
+        (dhIdealNetPort F descDecoder)))) := by
   obtain ⟨cR, dR, hcR⟩ := keNet.exists_decodeReply_length_bound
   have hs : ComputableInPolyTime PPTParam.secParam (encPPTParam 2) encUnary := by realize_ppt
   refine ⟨fun p => 2 * (F.encDesc (desc p.secParam)).length + cR * (p.replyBound + 1) ^ dR + 8,
     by growth_poly [hdesc.polyBounded_length.comp (g := PPTParam.secParam) hs.polyBounded_length],
     fun p q ⟨⟩ y hy => ?_⟩
   rcases q with _ | ⟨⟩ | ⟨i, _ | _⟩ | _
-  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ (by omega : 1 ≤ 8).trans (Nat.le_add_left _ _)
-  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ (by omega : 2 ≤ 8).trans (Nat.le_add_left _ _)
+  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.le_add_left_of_le (by decide : 1 ≤ 8)
+  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.le_add_left_of_le (by decide : 2 ≤ 8)
   · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
     by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte]
     · exact show (F.encDesc (desc p.secParam)).length + 5 ≤ _ by omega
-    · exact (by omega : 3 ≤ 8).trans (Nat.le_add_left _ _)
+    · exact Nat.le_add_left_of_le (by decide : 3 ≤ 8)
   · obtain ⟨(_ | k) | _, hr, rfl⟩ := mem_lowerWith_map (WordInterface.net keNet) hy
-    · exact (by omega : 3 ≤ 8).trans (Nat.le_add_left _ _)
-    · obtain ⟨u, hu, hdec⟩ := WordInterface.exists_word_of_mem_support_lowerWith_query _ _ _ hr
-      have hk : k.length + 2 ≤ _ := show (keNet.reply (.inl (some k))).length ≤ _ from
-        (show keNet.replyDecoder.decode u = _ from hdec) ▸ hcR _ u hu
-      exact show k.length + 5 ≤ _ + cR * (p.replyBound + 1) ^ dR + 8 by omega
-    · exact (by omega : 3 ≤ 8).trans (Nat.le_add_left _ _)
+    all_goals try exact Nat.le_add_left_of_le (by decide : 3 ≤ 8)
+    obtain ⟨u, hu, hdec⟩ := WordInterface.exists_word_of_mem_support_lowerWith_query _ _ _ hr
+    have : k.length + 2 ≤ _ := show (keNet.reply (.inl (some k))).length ≤ _ from
+      (show keNet.replyDecoder.decode u = _ from hdec) ▸ hcR _ u hu
+    exact show k.length + 5 ≤ _ + cR * (p.replyBound + 1) ^ dR + 8 by omega
   · obtain ⟨_ | ⟨b0, b1⟩, -, rfl⟩ := mem_lowerWith_map (WordInterface.net keNet) hy
-    · exact (by omega : 3 ≤ 8).trans (Nat.le_add_left _ _)
+    · exact Nat.le_add_left_of_le (by decide : 3 ≤ 8)
     · change (encKeGroupStatus F ⟨desc p.secParam, b0, b1⟩).length + 3 ≤ _
       enc_len [encKeGroupStatus_apply, encKeGroupStatusFields]
 
@@ -365,19 +369,21 @@ theorem isPPT_dhOtpSim {desc : ℕ → F.Desc} (hdesc : ComputableInPolyTime des
     Adversary.IsPPT.hetMultiHybridSim smtParty unitPort padSubPartyPort
       (dhOtpSubBackPort F descDecoder) padSubBackPort hsub)
 
-private theorem isPPT_keGroupAdapter :
-    (keGroupAdapter F).IsPPT keParty unitPort (keGroupPartyPort F descDecoder) := by
+/-- Uniform strict-PPT certificate for `keGroupAdapter F`. -/
+theorem isPPT_keGroupAdapter :
+    (keGroupAdapter F).IsPPT keParty (WordPort.ofDecoder .unit .unit)
+      (keGroupPartyPort F descDecoder) := by
   let sub := keGroupPartyPort F descDecoder
   have hproj : ComputableInPolyTime (fun r : Option (F.Desc ⊕ List Bool) =>
       (r.bind Sum.getRight?, ())) sub.reply (encProd keParty.reply encUnit) := (ptime_of_bits
     (g := fun u => if u.tail.headD false then true :: u.tail.tail else []) (by realize_ppt)
     fun | none | some (.inl _) | some (.inr _) => rfl).prod (.const ())
   exact isPPTFamily_unit (fun κ C => (keGroupAdapter F κ C).handle) (IsOraclePPTOn.finite_cases
-    (tagEncoding := encFinite (WordInterface.protocol keParty unitPort).Channel) (tag := fun
-      ⟨_, ⟨c, _⟩, _⟩ => c) (branch := fun c ⟨p, ⟨_, w⟩, sw⟩ => wordHandle (keGroupAdapter F)
-      (WordInterface.net sub) (WordInterface.protocol keParty unitPort)
-      (fun _ _ => .ofDecoder .unit) p (c, w) sw) ((ComputableInPolyTime.fst _ _).comp
-      ((ComputableInPolyTime.fst _ _).comp (.snd _ _))) fun
+    (tagEncoding := encFinite (WordInterface.protocol keParty unitPort).Channel)
+    (tag := fun ⟨_, ⟨c, _⟩, _⟩ => c) (branch := fun c ⟨p, ⟨_, w⟩, sw⟩ =>
+      wordHandle (keGroupAdapter F) (WordInterface.net sub) (WordInterface.protocol keParty
+        unitPort) (fun _ _ => .ofDecoder .unit) p (c, w) sw)
+    ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))) fun
     | .inl () => (PPTCertificate.ofDecoder_branch .unit keParty (f := fun ⟨⟨p, s⟩, q⟩ =>
         ProbOracleComp.lowerWith (WordInterface.net sub) p.replyBound (((keGroupAdapter F p.secParam
           p.corrupted).handle (.inl q)).run s)) (sub.lowerWith_ite (computable_finset_mem
@@ -388,9 +394,10 @@ private theorem isPPT_keGroupAdapter :
     | .inr () => (PPTCertificate.ofDecoder_branch .unit unitPort (sub.lowerWith_pure
         (lim := fun ⟨⟨p, _⟩, _⟩ => p.replyBound) (.const ((), ())))).congr fun _ _ _ _ => rfl)
 
-private theorem isReplyBounded_keGroupAdapter :
+/-- Every reply of `keGroupAdapter F` is polynomially bounded. -/
+theorem isReplyBounded_keGroupAdapter :
     Machine.IsReplyBounded (keGroupAdapter F) (WordInterface.net (keGroupPartyPort F descDecoder))
-      (WordInterface.protocol keParty unitPort) := by
+      (WordInterface.protocol keParty (WordPort.ofDecoder .unit .unit)) := by
   let sub := keGroupPartyPort F descDecoder
   obtain ⟨cR, dR, hcR⟩ := sub.exists_decodeReply_length_bound
   refine ⟨fun p => cR * (p.replyBound + 1) ^ dR, by growth_poly, fun p q ⟨⟩ y hy => ?_⟩
@@ -411,12 +418,11 @@ private theorem hetSessionHopEnv_fauthClean_eq (desc : ℕ → F.Desc) (κ : ℕ
         (padSubProtocols (PadScheme.group F desc)) (dhOtpSubSim F desc) Z' 0 κ z := by
   simp only [hetSessionHopEnv_apply, SSP.hybridDistinguisherDep, Fin.val_zero,
     Game.hybridFamily_zero]
-  let E := fun j : Fin 2 => protocolSpec 2 (padSubIn j) (padSubOut j)
-    (RoutedNetQ 2 (padSubIn j) (dhOtpSubNetQ j)) (RoutedNetR (padSubOut j) (dhOtpSubNetR F j))
-  let R := SSP.hybridReductionDep (E := E) (0 : Fin 2)
-  have hlk (G : (i : {j : Fin 2 // j ≠ 0}) → Machine OracleSpec.empty (E i.val)) (r : (R G).State)
-      (hG : (G ⟨1, one_ne_zero⟩).init = pure (r 1 one_ne_zero)) (p : ProbOracleComp _ Bool) :
-      (R G).link p = (R G).runFrom p r >>= (pure ·.1) := by
+  let R := SSP.hybridReductionDep (E := fun j : Fin 2 => protocolSpec 2 (padSubIn j) (padSubOut j)
+    (RoutedNetQ 2 (padSubIn j) (dhOtpSubNetQ j)) (RoutedNetR (padSubOut j) (dhOtpSubNetR F j)))
+    (0 : Fin 2)
+  have hlk {α} G (r : (R G).State) (hG : (G ⟨1, one_ne_zero⟩).init = pure (r 1 one_ne_zero))
+      (p : ProbOracleComp _ α) : (R G).link p = (R G).runFrom p r >>= (pure ·.1) := by
     have hi : (R G).init = pure r := (congrArg OracleComp.pi (funext fun j => by
       fin_cases j
       · exact congrArg pure (funext fun h => absurd rfl h)
@@ -427,24 +433,20 @@ private theorem hetSessionHopEnv_fauthClean_eq (desc : ℕ → F.Desc) (κ : ℕ
     hlk _ (fun | 1, _ => ({ secParam := κ } : AuthState)) rfl]
   refine Machine.runFrom_intertwine (R _) (R _) (fun _ => True) (fun r₁ r₂ =>
       (r₁ 1 one_ne_zero : AuthState) = r₂ 1 one_ne_zero ∧ (r₁ 1 one_ne_zero : AuthState).clean
-        (PadScheme.group F desc).ctDom κ = r₁ 1 one_ne_zero) _ (.of_forall (fun q => by
-      cases q <;> trivial) _) _ _ ⟨rfl, rfl⟩ _ _ (fun _ _ _ _ => rfl) ?_
+        (PadScheme.group F desc).ctDom κ = r₁ 1 one_ne_zero) _
+    (.of_forall (fun q => by cases q <;> trivial) _) _ _ ⟨rfl, rfl⟩ _ _ (fun _ _ _ _ => rfl) ?_
   rintro ⟨j, e⟩ r₁ r₂ k₁ k₂ - ⟨heq, hcl⟩ hcont
   fin_cases j
-  · exact (bind_map_left (fun a => (a, r₁)) (ProbOracleComp.query e) k₁).trans
-      ((bind_congr fun a => hcont a r₁ r₂ ⟨heq, hcl⟩).trans
-        (bind_map_left (fun a => (a, r₂)) (ProbOracleComp.query e) k₂).symm)
+  · exact (bind_map_left _ _ k₁).trans ((bind_congr fun a => hcont a r₁ r₂ ⟨heq, hcl⟩).trans
+      (bind_map_left _ _ k₂).symm)
   · obtain ⟨rep, s', h1, h2, hcl'⟩ := fauthClean_routed_step_empty _ κ e hcl
-    have hrun (G : (i : {j : Fin 2 // j ≠ 0}) → Machine OracleSpec.empty (E i.val))
-        (r : (R G).State) s'' (k : SSP.depSessionSpec E ⟨1, e⟩ × (R G).State →
-          ProbOracleComp (E 0) Bool)
+    have hrun G (r : (R G).State) s'' (k : _ → ProbOracleComp _ Bool)
         (h : ((G ⟨1, one_ne_zero⟩).handle e).run (r 1 one_ne_zero) = pure (rep, s'')) :
         (((R G).handle ⟨1, e⟩).run r >>= k) = k (rep, Function.update r 1 fun _ => s'') := by
-      let u : E 1 e × (G ⟨1, one_ne_zero⟩).State → SSP.depSessionSpec E ⟨1, e⟩ × (R G).State :=
-        fun x => (x.1, Function.update r 1 fun _ => x.2)
-      refine (congrArg (fun m => (u <$> ProbOracleComp.sample (Machine.closeProgram m)) >>= k)
-        h).trans ?_
-      rw [Machine.closeProgram_pure, ProbOracleComp.sample_pure, map_pure, pure_bind]
+      refine (congrArg (fun m => ((fun x : _ × _ => (x.1, Function.update r 1 fun _ => x.2)) <$>
+        ProbOracleComp.sample (Machine.closeProgram m)) >>= k) h).trans ?_
+      simp only [Machine.closeProgram_pure, ProbOracleComp.sample_pure, map_pure]
+      exact pure_bind _ _
     exact (hrun _ r₁ s' k₁ h1).trans ((hcont rep _ _ ⟨rfl, hcl'⟩).trans
       (hrun _ r₂ s' k₂ (heq ▸ h2)).symm)
 
@@ -459,19 +461,20 @@ theorem isPPT_dhOtpHopEnv {desc : ℕ → F.Desc} (hdesc : ComputableInPolyTime 
       (dhRealNetPort F descDecoder) := by
   have heff := groupPad_efficient F hdesc
   obtain ⟨ℓ, hℓ⟩ := heff.dom_length
-  have hgt {Q : Fin 2 → Prop} (h : Q 1) : ∀ j : Fin 2, 0 < j → Q j
+  have hgt {Q : Fin 2 → Prop} (h : Q 1) : ∀ j, 0 < j → Q j
     | 0, hj => absurd hj (lt_irrefl 0) | 1, _ => h
   have hhop := Environment.IsPPT.hetSessionHopEnv (π := dhOtpSubClean F desc)
     (φ := padSubProtocols (PadScheme.group F desc)) (S := dhOtpSubSim F desc) ∅ 0
     (WordPort.computable_partyIndex smtIn) (hgt (WordPort.computable_partyIndex authIn))
-    (dhOtpRealPort_eq F descDecoder ▸ hZ.absorbAdversary_of_reachable hA ∅ hcap) (isPPT_padProtocol
-      _ heff.keyDom_poly heff.mask_poly heff.unmask_poly fun κ w hw => hℓ κ w (.inl hw))
-    (padProtocol_isReplyBounded _ heff.unmask_poly) (hgt (isPPT_fauthClean heff.ctDom_poly fun κ w
-      hw => hℓ κ w (.inr hw))) (hgt (fauthClean_isReplyBounded fun κ w hw => hℓ κ w (.inr hw)))
+    (dhOtpRealPort_eq F descDecoder ▸ hZ.absorbAdversary_of_reachable hA ∅ hcap)
+    (isPPT_padProtocol _ heff.keyDom_poly heff.mask_poly heff.unmask_poly)
+    (padProtocol_isReplyBounded _ heff.unmask_poly)
+    (hgt (isPPT_fauthClean heff.ctDom_poly fun κ w hw => hℓ κ w (.inr hw)))
+    (hgt (fauthClean_isReplyBounded fun κ w hw => hℓ κ w (.inr hw)))
     (fun _ hj => absurd hj (Fin.not_lt_zero _)) (fun _ hj => absurd hj (Fin.not_lt_zero _))
   exact Environment.IsPPT.absorbHybrid (WordPort.computable_partyIndex keIn) (hhop.of_eq fun e =>
       congrArg (ProbOracleComp.lowerWith _ e.replyBound)
-        (hetSessionHopEnv_fauthClean_eq F desc e.secParam e.aux (absorbAdversary ∅ A Z)).symm)
+        (hetSessionHopEnv_fauthClean_eq F desc e.secParam e.aux _).symm)
     (isPPT_keGroupAdapter F descDecoder) (isReplyBounded_keGroupAdapter F descDecoder) ∅
 
 end PPT
