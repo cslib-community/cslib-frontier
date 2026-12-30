@@ -41,9 +41,9 @@ prefix and suffix codes [JurgensenKonstantinidis1997, §11, pp. 594–595]:
   `IF`, and `P` infinite and `S` finite for type `FI`.
 
 Here `0`, `1` are distinct letters `a`, `b`. Theorem 11.10(1) holds for every solid code of one
-of the five types, maximal or not. Theorems 11.10(2) and 11.11 are stated for any alphabet: a
-code in `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` that is maximal over a larger alphabet does not exist, so nothing is
-lost. The examples of the "moreover" parts are `{a b^j a^i b^m | 0 < j < m, 0 < i}` (type `IF`,
+of the five types, maximal or not. Theorems 11.10(2), 11.10(4) and 11.11 are stated for any
+alphabet: a code in `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` that is maximal over a larger alphabet does not exist, so
+nothing is lost. The examples of the "moreover" parts are `{a b^j a^i b^m | 0 < j < m, 0 < i}` (type `IF`,
 for `m ≥ 2`) and `{a^{j+c+1} b^j a^i b^{max(1, i-c)} | 0 < j, 0 < i}` (type `II`, for `c ∈ ℕ`);
 the source does not give examples. In Theorem 11.10(4), "recursive" is Mathlib's `Computable`
 for `φ`, `γ : ℕ → ℕ` and `ComputablePred` for `C`, and "recursively enumerable" is `REPred`, over
@@ -1004,20 +1004,21 @@ private theorem computable_of_rePred_mem (hab : a ≠ b) {C : Set (List α)} {φ
     (hre : REPred (· ∈ C)) : Computable φ := by
   obtain ⟨R, hR, hRC⟩ := REPred.exists_computablePred hre
   have hu : Computable Nat.unpair := Primrec.unpair.to_comp
+  have hw : Computable fun p : ℕ × ℕ => p.2.unpair.1.unpair :=
+    hu.comp (Computable.fst.comp (hu.comp Computable.snd))
   -- the search key `n` codes `((m, q), k)`: a word `a^m b^{j+1} a b^q` and a stage `k`
   have hT : ComputablePred fun p : ℕ × ℕ => R (altBlockWord a b p.2.unpair.1.unpair.1
       [p.1 + 1, 1] p.2.unpair.1.unpair.2) p.2.unpair.2 :=
     hR.comp (((computable_altBlockWord a b).comp
-      (((Computable.fst.comp (hu.comp (Computable.fst.comp (hu.comp Computable.snd)))).pair
-        (Computable.succ.comp Computable.fst)).pair ((Computable.const 1).pair
-        (Computable.snd.comp (hu.comp (Computable.fst.comp (hu.comp Computable.snd))))))).pair
+      (((Computable.fst.comp hw).pair (Computable.succ.comp Computable.fst)).pair
+        ((Computable.const 1).pair (Computable.snd.comp hw)))).pair
       (Computable.snd.comp (hu.comp Computable.snd)))
   obtain ⟨c, hc, hcT⟩ := ComputablePred.computable_iff.1 hT
   have e : ∀ j n, c (j, n) = true ↔ R (altBlockWord a b n.unpair.1.unpair.1 [j + 1, 1]
       n.unpair.1.unpair.2) n.unpair.2 := fun j n => (iff_of_eq (congrFun hcT (j, n))).symm
   have hψ : Computable fun j => φ (j + 1) := by
     refine Partrec.of_eq_tot ((Partrec.rfind hc.to₂.partrec₂).map
-      ((Computable.fst.comp (hu.comp (Computable.fst.comp (hu.comp Computable.snd)))).to₂))
+      (Computable.fst.comp hw).to₂)
       fun j => ?_
     obtain ⟨k, hk⟩ := (hRC _).1 ((hCφγ _).2 ⟨j + 1, 1, j.succ_pos, one_pos, rfl⟩)
     obtain ⟨n, hn, -⟩ := Nat.rfind_min' (p := fun n => c (j, n))
