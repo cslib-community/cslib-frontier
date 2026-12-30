@@ -46,9 +46,14 @@ register_result "uc-typedpush-otc-polytime-sfe-twoparty-budgets" where
     ucTypedPushSystem on two probes: bZ queries to the outer Unit channel at every corruption set \
     (real threshold 4 * bZ + 1, ideal threshold 2 * bZ + 1, reusing TypedPush.repeatPushProbeEnv) \
     and one AGMWNetQ.abort query under partial corruption (real threshold 5, ideal threshold 7, \
-    reusing TypedPush.pushProbeEnv). The real-side thresholds are instances of the \
-    protocol-generic uc-typedpush-pullbridge-fuel-sharpness. All gaps are scheduler timeouts, not \
-    protocol attacks."
+    reusing TypedPush.pushProbeEnv). Only the AGMWNetQ.abort probe's real threshold 5 is an \
+    instance of the protocol-generic uc-typedpush-pullbridge-fuel-sharpness; the bZ-query Unit \
+    probe's real threshold 4 * bZ + 1 and ideal threshold 2 * bZ + 1 come from \
+    TypedPush.eval_run_repeatPushProbeEnv_dummy and \
+    TypedPush.eval_run_repeatPushProbeEnv_of_reply. Reuses the shared n-party \
+    maliciousGMWCircuitFamilySim and DenseAuthState helpers in MaliciousGMW.CircuitFamily.Budgets \
+    and the weighted composition and liftSubNet lemmas in UC.ComposeStepConcrete. All gaps are \
+    scheduler timeouts, not protocol attacks."
 
 open Cslib.Crypto.Protocols.UC in
 register_result "uc-typedpush-otc-polytime-sfe-twoparty" where
@@ -86,26 +91,41 @@ register_result "uc-typedpush-otc-polytime-sfe-twoparty" where
     pull-to-push embedding ucTypedPushSystem (not native PushComponent adversaries or \
     EnvComponent environments, not adaptive corruptions, not Computational.Realizes or \
     Computational.BoundedEmulation, not OT completeness, and not Canetti's ITM UC model). For \
-    every deterministic polynomial-time F with unary-computable widths, one uniform circuit \
-    family gives strict-PPT two-party malicious GMW protocols realizing fsfePolyTime 2 wIn wOut F \
-    over (fHCom2Word, fMulOTWord), over (fHComAndWord, fMulOTWord), and over fot Bool in both \
-    directions with inline authenticated channels. Two parties, one session, all four static \
-    corruption sets, local (non-global) ideal subroutines, inheriting the monolithic synchronous \
-    AGMWNetQ.finalizeWire barrier and the Finset.Nonempty-gated AGMWNetQ.abort. Real and ideal \
-    fuels are separate: ucPullBridgeFuel bZ tA and \
+    every deterministic polynomial-time F with unary-computable widths, each of the three \
+    exists_ucTypedPush_* theorems individually quantifies a uniform circuit family C computing F \
+    (while any single uniform C computing F satisfies all three execCut_witness theorems), giving \
+    strict-PPT two-party malicious GMW protocols realizing fsfePolyTime 2 wIn wOut F over \
+    (fHCom2Word, fMulOTWord), over (fHComAndWord, fMulOTWord), and over fot Bool in both \
+    directions with inline authenticated channels (with negligible error for every polynomially \
+    bounded call schedule over fot Bool). Two parties, one session, all four static corruption \
+    sets, local (non-global) ideal subroutines, inheriting the monolithic synchronous \
+    AGMWNetQ.finalizeWire barrier, the Finset.Nonempty-gated AGMWNetQ.abort, and the \
+    ComAndNetQ/MulNetQ challenge and selective-abort stand-ins documented in PolyTimeSFETwoParty. \
+    Real and ideal fuels are separate: ucPullBridgeFuel bZ tA and \
     ucPullBridgeFuel bZ (tA * maliciousGMW2SimExtBound Cset), with the budget from \
-    uc-typedpush-otc-polytime-sfe-twoparty-budgets. Covers: (1) pointwise zero-timeout bounds and \
-    Game.IndistinguishableWithin transfers for every circuit family computing F and all possibly \
-    unbounded adversaries and environments (call-independent errors over the two commitment \
-    hybrids; error indexed by max tA 1 * bZ over fot Bool and call-independent unless \
-    Cset = {1}; exact equality over fHComAndWord when both parties share corruption status); (2) \
-    sampler-averaged bounds with query and fuel bounds only on the sampler support (uncapped \
-    maliciousGMWCircuitFamilyRuntimeTarget over the two commitment hybrids, Profile.execCut over \
-    fot Bool); (3) Profile.execCut transfers with simulators fixed before Cset and Z, for \
+    uc-typedpush-otc-polytime-sfe-twoparty-budgets, under explicit external-query bounds bZ on Z \
+    and tA on A kappa Cset. Covers: (1) pointwise zero-timeout concrete_bound theorems \
+    (single-kappa circuit correctness) and Game.IndistinguishableWithin transfers (all-kappa \
+    circuit correctness) for all possibly unbounded adversaries and environments: \
+    call-independent errors over the two commitment hybrids, with exact equality over \
+    fHComAndWord when both parties share corruption status; over fot Bool, concrete_bound indexes \
+    its error by max tA 1 * bZ and drops the call-indexed term unless Cset = {1}, whereas \
+    indistinguishableWithin takes a caller-supplied q kappa r bounding absorbAdversary (required \
+    only when test.corrupted = {1}) and concludes \
+    maliciousGMW2CircuitFamilyOfBitOTErr wIn wOut C kappa (q kappa r), retaining the \
+    authGMW2OfBitOTOTErr summand when test.corrupted != {1}; (2) sampler-averaged bounds \
+    (single-kappa circuit correctness into uncapped maliciousGMWCircuitFamilyRuntimeTarget over \
+    the two commitment hybrids; all-kappa circuit correctness into Profile.execCut over fot Bool), \
+    with Z's query bound and both fuel bounds restricted to (draw kappa).eval.support while A's \
+    per-activation external-query bound holds over all queries and states of A kappa Cset; (3) \
+    Profile.execCut transfers with simulators fixed before Cset and Z, for \
     SteadyAdversaryAdmissible adversaries (#5293), HasPolyRequestCost environments over all reply \
     sequences, uniform strict-PPT samplers, and pull-model ExecCap; (4) steadiness-free IsPPT \
     encBool real and ideal output laws transferred by equality of output distributions rather \
     than a Turing machine running the push scheduler; and (5) an honest submission run over \
-    fHComAndWord at Cset = empty with exact real fuel threshold 9, in which both parties submit \
-    inputs and observe that no output is released before delivery is scheduled. Honest \
-    completion through wire evaluation, private openings, and output delivery is not proved."
+    fHComAndWord at Cset = empty for arbitrary F and C (no circuit-correctness premise), in which \
+    both parties submit inputs (SFEFamilyState.inputWith silently ignores inputs whose length \
+    differs from wIn kappa) and observe that no output is released before delivery is scheduled, \
+    with exact real fuel threshold 9 (timeout for fuel <= 8, acceptance for fuel >= 9) and ideal \
+    acceptance for fuel >= 9 (no ideal fuel <= 8 lower bound is proved). Honest completion through \
+    wire evaluation, private openings, and output delivery is not proved."

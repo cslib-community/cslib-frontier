@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.TypedPushPolyTimeSFETwoParty.Budgets
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.HybridPPT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.PolyTimeSFETwoParty
 import CslibFrontier.Crypto.Protocols.UC.Machine.RunsTo
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -40,22 +41,29 @@ All results with the suffix `_of_syncBarrier` inherit the boundaries of `PolyTim
   most `tA`, the real run completes by `ucPullBridgeFuel bZ tA` and the ideal run by
   `ucPullBridgeFuel bZ (tA * maliciousGMW2SimExtBound Cset)`. The two schedules are independent, and
   private coins are not charged.
-* **Pointwise layer.** The concrete bounds hold for every circuit family `C` computing `F`, all
-  (possibly unbounded) adversaries and environments, and all four corruption sets. The errors over
-  `fHCom2Word` and `fHComAndWord` do not depend on the number of calls; over `fot Bool` the error is
-  indexed by `max tA 1 * bZ` and is call-independent unless `Cset = {1}`.
+* **Pointwise layer.** The concrete bounds hold for every circuit family `C` computing `F` at the
+  single `κ`, all (possibly unbounded) adversaries and environments, and all four corruption sets.
+  The errors over `fHCom2Word` and `fHComAndWord` do not depend on the number of calls; over
+  `fot Bool` the pointwise error is indexed by `max tA 1 * bZ` and is call-independent unless
+  `Cset = {1}`, while the `Game.IndistinguishableWithin` transfer takes a caller-supplied `q κ r`
+  bounding `absorbAdversary` (required only when `test.corrupted = {1}`) and concludes
+  `maliciousGMW2CircuitFamilyOfBitOTErr wIn wOut C κ (q κ r)`.
 * **Profile layer (`#5293`).** `Profile.execCut` transfers restrict adversaries to
   `SteadyAdversaryAdmissible`, environments to `HasPolyRequestCost` (over all reply sequences), and
   auxiliary-input samplers to uniform strict PPT; `Computational.ExecCap` is certified on the
-  pull-model ideal execution. The sampled bounds over `fHCom2Word` and `fHComAndWord` target the
-  uncapped `maliciousGMWCircuitFamilyRuntimeTarget`; the one over `fot Bool` targets
-  `Profile.execCut`. The `IsPPT encBool` output laws need `AdversaryRequestCostBounded` instead of
-  steadiness and transfer by equality of output distributions, not by a Turing machine executing the
-  push scheduler.
+  pull-model ideal execution. The sampled bounds over `fHCom2Word` and `fHComAndWord` require `C` to
+  compute `F` only at the single `κ` and target the uncapped
+  `maliciousGMWCircuitFamilyRuntimeTarget`; the one over `fot Bool` requires `C` to compute `F` at
+  all `κ` and targets `Profile.execCut`. The `IsPPT encBool` output laws need
+  `AdversaryRequestCostBounded` instead of steadiness and transfer by equality of output
+  distributions, not by a Turing machine executing the push scheduler.
 * **Honest runs.** `maliciousGMW2SubmitEnv` exercises the honest submission phase at `Cset = ∅`
-  only: both parties submit inputs of any length and observe that no output is released before the
-  adversary schedules delivery. Completion of an honest run through wire evaluation, private
-  openings, and output delivery is not proved here for any of the three protocols.
+  only, for arbitrary `F` and `C` (no circuit-correctness premise): both parties submit inputs of
+  any length (`SFEFamilyState.inputWith` silently ignores inputs with `(x i).length ≠ wIn κ`) and
+  observe that no output is released before the adversary schedules delivery. Only the real run has
+  a `fuel ≤ 8` timeout lower bound; the ideal run is shown to accept for `9 ≤ fuel`. Completion of
+  an honest run through wire evaluation, private openings, and output delivery is not proved here
+  for any of the three protocols.
 
 ## Main definitions
 
@@ -66,9 +74,11 @@ All results with the suffix `_of_syncBarrier` inherit the boundaries of `PolyTim
 * `UC.exists_ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_of_syncBarrier`,
   `UC.exists_ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_of_syncBarrier`,
   `UC.exists_ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_of_syncBarrier`: for every
-  polynomial-time `F`, one uniform circuit family whose protocol is strict PPT, has negligible
-  error, and satisfies the `Profile.execCut` transfer below for every control port and eligible
-  adversary.
+  polynomial-time `F`, each theorem produces a uniform circuit family `C` computing `F` whose
+  protocol is strict PPT, has negligible error (for every polynomially bounded call schedule over
+  `fot Bool`), and satisfies the `Profile.execCut` transfer and strict-PPT output laws below for
+  every control port and eligible adversary (any single uniform `C` computing `F` also satisfies all
+  three `execCut_witness` theorems).
 * `UC.ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_execCut_witness_of_syncBarrier`,
   `UC.ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_execCut_witness_of_syncBarrier`,
   `UC.ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_execCut_witness_of_syncBarrier`: asymptotic
@@ -76,7 +86,8 @@ All results with the suffix `_of_syncBarrier` inherit the boundaries of `PolyTim
 * `UC.ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_sampled_bound_of_syncBarrier`,
   `UC.ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_sampled_bound_of_syncBarrier`,
   `UC.ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_sampled_bound_of_syncBarrier`: concrete bounds
-  averaged over a sampler, with query and fuel bounds only on its support.
+  averaged over a sampler, with `Z`'s query bound and both fuel bounds only on its support and `A`'s
+  per-activation bound over all queries and states.
 * `UC.isPPT_exec_ucTypedPushSystem_maliciousGMW2OfHCom2_fsfePolyTime_of_cost`,
   `UC.isPPT_exec_ucTypedPushSystem_maliciousGMW2OfHComAnd_fsfePolyTime_of_cost`,
   `UC.isPPT_exec_ucTypedPushSystem_maliciousGMW2OfBitOT_fsfePolyTime_of_cost`: strict-PPT real and
@@ -91,7 +102,8 @@ All results with the suffix `_of_syncBarrier` inherit the boundaries of `PolyTim
   `UC.ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_indistinguishableWithin_of_syncBarrier`:
   `Game.IndistinguishableWithin` transfers over any resource type and admission predicate.
 * `UC.eval_run_ucTypedPushSystem_maliciousGMW2OfHComAnd_fsfePolyTime_submit`: the honest submission
-  run over `fHComAndWord`, with exact real fuel threshold `9`.
+  run over `fHComAndWord` for arbitrary `F` and `C`, with exact real fuel threshold `9` and ideal
+  acceptance from `9`.
 
 ## References
 
@@ -126,33 +138,45 @@ private abbrev Budgeted (D : Adversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) N)
   ∀ κ Cset, (D κ Cset).IsExtQueryBounded (maliciousGMW2SimExtBound Cset)
 
 -- Zero timeout probability and pull-model output laws at sufficient separate fuels.
-private theorem push_eq_pull (hD : Budgeted D) (Cset : Finset (Fin 2))
-    (Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) Q R) (κ : ℕ) (z : List Bool)
+private theorem push_eq_pull {wIn wOut : ℕ → ℕ} {F : ℕ × List Bool → List Bool}
+    {C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ) (2 * wOut κ)}
+    (π : Protocol 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) N M) (hD : Budgeted D) {κ : ℕ}
+    (hC : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
+    (Cset : Finset (Fin 2))
+    (Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) Q R) (z : List Bool)
     {bZ tA fuel₁ fuel₂ : ℕ} (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
     (hA : (A κ Cset).IsExtQueryBounded tA) (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁)
     (hfuel₂ : ucPullBridgeFuel bZ (tA * maliciousGMW2SimExtBound Cset) ≤ fuel₂) :
     (TypedPush.run (ucTypedPushSystem π A Cset Z κ) z fuel₁).eval none = 0 ∧
-      (TypedPush.run (ucTypedPushSystem ideal (compSim D A) Cset Z κ) z fuel₂).eval none = 0 ∧
+      (TypedPush.run (ucTypedPushSystem (fsfePolyTime 2 wIn wOut F).toProtocol (compSim D A) Cset Z
+        κ) z fuel₂).eval none = 0 ∧
       (TypedPush.exec (ucTypedPushSystem π A Cset Z κ) z fuel₁).eval =
         (UC.exec π A Cset Z κ z).eval ∧
-      (TypedPush.exec (ucTypedPushSystem ideal (compSim D A) Cset Z κ) z fuel₂).eval =
-        (UC.exec ideal (compSim D A) Cset Z κ z).eval :=
+      (TypedPush.exec (ucTypedPushSystem (fsfePolyTime 2 wIn wOut F).toProtocol (compSim D A) Cset Z
+        κ) z fuel₂).eval =
+        (UC.exec (fsfeCircuitFamily 2 wIn wOut C).toProtocol (compSim D A) Cset Z κ z).eval :=
   have hS := hA.comp (hD κ Cset)
   ⟨eval_run_ucTypedPushSystem_none_eq_zero _ _ Cset Z κ z hZ hA hfuel₁,
     eval_run_ucTypedPushSystem_none_eq_zero _ _ Cset Z κ z hZ hS hfuel₂,
     eval_exec_ucTypedPushSystem _ _ Cset Z κ z hZ hA hfuel₁,
-    eval_exec_ucTypedPushSystem _ _ Cset Z κ z hZ hS hfuel₂⟩
+    (eval_exec_ucTypedPushSystem _ (compSim D A) Cset Z κ z hZ hS hfuel₂).trans
+      (eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hC _ Cset Z z).symm⟩
 
 private theorem push_of_concreteWitness {Res₁ Res₂ : Type*}
+    {ideal₀ : Protocol 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) (SFEBackdoor 2)
+      (SFEBackdoorReply 2)}
     {src : Computational.ConcreteProfile 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) N M Q R
       Res₁}
     {tgt : Computational.ConcreteProfile 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
       (SFEBackdoor 2) (SFEBackdoorReply 2) Q R Res₂}
     {Φ : ℕ → Res₁ → Res₂} {ε : ℕ → Res₁ → ℝ≥0} (hD : Budgeted D)
-    (w : Computational.ConcreteWitness src tgt π ideal A (compSim D A) Φ ε)
+    (w : Computational.ConcreteWitness src tgt π ideal₀ A (compSim D A) Φ ε)
     {κ : ℕ} {r : Res₁} {Cset : Finset (Fin 2)}
     {Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) Q R}
-    {draw : Computational.Sampler} (hT : src.tester κ r A Cset Z draw)
+    {draw : Computational.Sampler}
+    (heq : ∀ z, (UC.exec ideal₀ (compSim D A) Cset Z κ z).eval =
+      (UC.exec ideal (compSim D A) Cset Z κ z).eval)
+    (hT : src.tester κ r A Cset Z draw)
     {bZ : List Bool → ℕ} {tA : ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
     (hZ : ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (Z κ z) (bZ z))
     (hA : (A κ Cset).IsExtQueryBounded tA)
@@ -168,7 +192,10 @@ private theorem push_of_concreteWitness {Res₁ Res₂ : Type*}
   rw [ucTypedPushSampled_eq_sampled _ A Cset Z fuel₁ draw hA
       (fun z hz => ⟨bZ z, hZ z hz, hfuel₁ z hz⟩),
     ucTypedPushSampled_eq_sampled _ _ Cset Z fuel₂ draw hS
-      (fun z hz => ⟨bZ z, hZ z hz, hfuel₂ z hz⟩)]
+      (fun z hz => ⟨bZ z, hZ z hz, hfuel₂ z hz⟩),
+    show Computational.sampled (UC.exec ideal (compSim D A) Cset Z) draw κ =
+        Computational.sampled (UC.exec ideal₀ (compSim D A) Cset Z) draw κ by
+      simp only [Computational.sampled, heq]]
   exact w.bound κ r Cset Z draw hT
 
 private theorem push_of_witness {ctl : WordPort Q R}
@@ -193,21 +220,6 @@ private theorem push_of_witness {ctl : WordPort Q R}
   ⟨w.eligible, fun Cset Z hT => ⟨w.carry Cset Z hT, fun hZ hA h₁ h₂ =>
     typedPush_of_close_two_fuel (w.close Cset Z hT) hZ hA
       (fun κ => (hA κ).comp (hD κ Cset)) h₁ h₂⟩⟩
-
-private theorem runtimeWitness_fsfePolyTime {wIn wOut : ℕ → ℕ} {F : ℕ × List Bool → List Bool}
-    {C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ) (2 * wOut κ)} {ctl : WordPort Q R}
-    (hC : ∀ κ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
-    {src : Computational.ConcreteProfile 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) N M Q R
-      Computational.RuntimeBudget} {err : ℕ → ℝ≥0}
-    (w : Computational.ConcreteWitness src (maliciousGMWCircuitFamilyRuntimeTarget 2 ctl) π
-      (fsfeCircuitFamily 2 wIn wOut C).toProtocol A (compSim D A) (fun _ b => b)
-      (fun κ _ => err κ)) :
-    Computational.ConcreteWitness src (maliciousGMWCircuitFamilyRuntimeTarget 2 ctl) π
-      (fsfePolyTime 2 wIn wOut F).toProtocol A (compSim D A) (fun _ b => b)
-      (fun κ _ => err κ) := by
-  simpa only [add_zero] using w.trans (Computational.ConcreteWitness.of_eval_eq
-    (Φ := fun _ b => b) w.eligible (fun _ _ _ _ _ h => h)
-    (fun Cset Z κ => eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ (hC κ) _ Cset Z))
 
 end Transport
 
@@ -244,13 +256,11 @@ theorem ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_concrete_bound_of_syncBarr
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval ≤
           (mulExtCap (authGMW2MulCap (gmwCircuitFamilyCap 2 wIn wOut C)) κ : ℝ≥0) *
             (2 : ℝ≥0)⁻¹ ^ κ) := by
-  intro real ideal
-  obtain ⟨h₁, h₂, hr, hi⟩ := push_eq_pull
-    (π := maliciousGMW2CircuitFamilyProtocolOfHCom2 wIn wOut C)
-    (ideal := (fsfePolyTime 2 wIn wOut F).toProtocol)
-    (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfHCom2 wIn wOut C) Cset Z κ z hZ hA
+  obtain ⟨h₁, h₂, hr, hi⟩ := push_eq_pull (maliciousGMW2CircuitFamilyProtocolOfHCom2 wIn wOut C)
+    (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfHCom2 wIn wOut C) hC Cset Z z hZ hA
     hfuel₁ hfuel₂
-  rw [hr, hi, ← eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hC]
+  dsimp only
+  rw [hr, hi]
   exact ⟨h₁, h₂, advantage_maliciousGMW2CircuitFamilyOfHCom2_compSim_le wIn wOut C A Cset Z κ z,
     fun h => advantage_maliciousGMW2CircuitFamilyOfHCom2_compSim_le_of_iff wIn wOut C A h Z κ z⟩
 
@@ -277,13 +287,11 @@ theorem ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_concrete_bound_of_syncBa
         maliciousGMW2CircuitFamilyOfHComAndErr wIn wOut C κ ∧
       (((0 : Fin 2) ∈ Cset ↔ (1 : Fin 2) ∈ Cset) →
         (TypedPush.exec real z fuel₁).eval = (TypedPush.exec ideal z fuel₂).eval) := by
-  intro real ideal
-  obtain ⟨h₁, h₂, hr, hi⟩ := push_eq_pull
-    (π := maliciousGMW2CircuitFamilyProtocolOfHComAnd wIn wOut C)
-    (ideal := (fsfePolyTime 2 wIn wOut F).toProtocol)
-    (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfHComAnd wIn wOut C) Cset Z κ z hZ hA
+  obtain ⟨h₁, h₂, hr, hi⟩ := push_eq_pull (maliciousGMW2CircuitFamilyProtocolOfHComAnd wIn wOut C)
+    (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfHComAnd wIn wOut C) hC Cset Z z hZ hA
     hfuel₁ hfuel₂
-  rw [hr, hi, ← eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hC]
+  dsimp only
+  rw [hr, hi]
   exact ⟨h₁, h₂, advantage_maliciousGMW2CircuitFamilyOfHComAnd_compSim_le wIn wOut C A Cset Z κ z,
     fun h => eval_exec_maliciousGMW2CircuitFamilyOfHComAnd_compSim_eq wIn wOut C A h Z κ z⟩
 
@@ -316,13 +324,11 @@ theorem ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_concrete_bound_of_syncBarr
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval ≤
           (mulExtCap (authGMW2MulCap (gmwCircuitFamilyCap 2 wIn wOut C)) κ : ℝ≥0) *
             (2 : ℝ≥0)⁻¹ ^ κ) := by
-  intro real ideal
-  obtain ⟨h₁, h₂, hr, hi⟩ := push_eq_pull
-    (π := maliciousGMW2CircuitFamilyProtocolOfBitOT wIn wOut C)
-    (ideal := (fsfePolyTime 2 wIn wOut F).toProtocol)
-    (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfBitOT wIn wOut C) Cset Z κ z hZ hA
+  obtain ⟨h₁, h₂, hr, hi⟩ := push_eq_pull (maliciousGMW2CircuitFamilyProtocolOfBitOT wIn wOut C)
+    (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfBitOT wIn wOut C) hC Cset Z z hZ hA
     hfuel₁ hfuel₂
-  rw [hr, hi, ← eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hC]
+  dsimp only
+  rw [hr, hi]
   exact ⟨h₁, h₂, advantage_maliciousGMW2CircuitFamilyOfBitOT_compSim_le wIn wOut C A Cset Z κ _ z
       (Machine.isExtQueryBounded_link (Machine.isExtQueryBounded_liftRight _ hA) hZ),
     fun h => advantage_maliciousGMW2CircuitFamilyOfBitOT_compSim_le_of_exact wIn wOut C A h Z κ z,
@@ -497,14 +503,16 @@ private theorem eval_exec_fsfePolyTime_submitEnv {AdvQ AdvR : Type}
           (.pure (Q := fun y => y.1 = true) rfl)))))
     _ fun _ hy => congrArg PMF.pure hy
 
-/-- **Honest submission run over `(fHComAndWord, fMulOTWord)`:** at `Cset = ∅`, for all inputs `x`,
-the real push run of `maliciousGMW2SubmitEnv x` times out at every fuel up to `8` and accepts with
-probability `1` from `9` on, and the ideal run also accepts with probability `1` from `9` on (the
-four party queries take `2` steps each and never activate the simulator). No output is delivered in
-this run. -/
+/-- **Honest submission run over `(fHComAndWord, fMulOTWord)`:** at `Cset = ∅`, for every `F`,
+circuit family `C` (no `C`-computes-`F` premise is needed), `κ`, and inputs `x`, the real push run
+of `maliciousGMW2SubmitEnv x` times out at every fuel up to `8` and accepts with probability `1`
+from `9` on, and the ideal run accepts with probability `1` from `9` on (the four party queries take
+`2` steps each and never activate the simulator; no ideal `fuel ≤ 8` lower bound is stated). Inputs
+with `(x i).length ≠ wIn κ` are silently ignored by `SFEFamilyState.inputWith`, and no output is
+delivered in this run. -/
 theorem eval_run_ucTypedPushSystem_maliciousGMW2OfHComAnd_fsfePolyTime_submit
-    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ) (2 * wOut κ)) {κ : ℕ}
-    (hC : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
+    (F : ℕ × List Bool → List Bool)
+    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ) (2 * wOut κ)) (κ : ℕ)
     (x : Fin 2 → List Bool) (z : List Bool) :
     let real := ucTypedPushSystem (maliciousGMW2CircuitFamilyProtocolOfHComAnd wIn wOut C)
       (dummyAdversary 2 _ _) ∅ (maliciousGMW2SubmitEnv x) κ
@@ -514,11 +522,17 @@ theorem eval_run_ucTypedPushSystem_maliciousGMW2OfHComAnd_fsfePolyTime_submit
       (∀ fuel, 9 ≤ fuel → (TypedPush.run real z fuel).eval = PMF.pure (some true)) ∧
       ∀ fuel, 9 ≤ fuel → (TypedPush.run ideal z fuel).eval = PMF.pure (some true) := by
   intro real ideal
+  let FC : ℕ × List Bool → List Bool := fun p =>
+    List.ofFn ((C p.1).eval Boolean.interpretation fun i => p.2.getD i.val false)
+  have hFC : ∀ y j, (C κ).eval Boolean.interpretation y j =
+      (FC (κ, List.ofFn y)).getD j.val false := fun y j => by
+    simp [FC, List.getD_eq_getElem?_getD]
   have hi := eval_exec_fsfePolyTime_submitEnv (wIn := wIn) (wOut := wOut) (F := F)
     (maliciousGMW2CircuitFamilyDummySimOfHComAnd wIn wOut C) x κ z
   have hr := (eval_exec_maliciousGMW2CircuitFamilyOfHComAnd_eq wIn wOut C (Cset := ∅) (by simp)
     (maliciousGMW2SubmitEnv x) κ z).trans
-      ((eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hC _ ∅ _ z).trans hi)
+      ((eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hFC _ ∅ _ z).trans
+        (eval_exec_fsfePolyTime_submitEnv (wIn := wIn) (wOut := wOut) (F := FC) _ x κ z))
   refine ⟨fun fuel hf => eval_run_ucTypedPushSystem_dummy_eq_none _ ∅ _ κ z (k := 8)
       (fun _ _ _ _ => rfl) hf, fun fuel hf => ?_, fun fuel hf => ?_⟩
   · rw [eval_run_ucTypedPushSystem_of_cost _ (dummyAdversary 2 _ _) ∅ _ κ z
@@ -534,20 +548,21 @@ section Efficient
 variable (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ) (2 * wOut κ))
   (hwIn : ComputableInPolyTime wIn encUnary encUnary)
   (hcode : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
-  (hC : ∀ κ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
   {Q R : Type} {ctl : WordPort Q R}
 
-include hwIn hcode hC
+include hwIn hcode
 
 /-- **Sampled concrete transfer over `(fHCom2Word, fMulOTWord)`** (synchronous-barrier stand-in,
-`#1212`): every test admitted by `maliciousGMW2CircuitFamilyOfHCom2RuntimeSource` at budget `r` is
-carried into the uncapped `maliciousGMWCircuitFamilyRuntimeTarget`, and the sampler-averaged
-advantage is at most the pull-model error. Query and fuel bounds are needed only on
-`(draw κ).eval.support`. -/
-theorem ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_sampled_bound_of_syncBarrier
+`#1212`): whenever `C κ` computes `F` at the single `κ`, every test admitted by
+`maliciousGMW2CircuitFamilyOfHCom2RuntimeSource` at budget `r` is carried into the uncapped
+`maliciousGMWCircuitFamilyRuntimeTarget`, and the sampler-averaged advantage is at most the
+pull-model error. `Z`'s query bound and both fuel bounds are needed only on `(draw κ).eval.support`,
+while `hAq` bounds `A κ Cset` over all queries and states. -/
+theorem ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_sampled_bound_of_syncBarrier {κ : ℕ}
+    (hC : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
     {A : ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
       MaliciousGMW2CircuitFamilyOfHCom2NetQ MaliciousGMW2CircuitFamilyOfHCom2NetR Q R}
-    (hA : (maliciousGMW2CircuitFamilyOfHCom2Source ctl).Eligible ctl A) {κ : ℕ}
+    (hA : (maliciousGMW2CircuitFamilyOfHCom2Source ctl).Eligible ctl A)
     {r : Computational.RuntimeBudget} {Cset : Finset (Fin 2)}
     {Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) Q R}
     {draw : Computational.Sampler}
@@ -571,19 +586,20 @@ theorem ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_sampled_bound_of_syncBarri
           maliciousGMW2CircuitFamilyOfHCom2Err wIn wOut C κ :=
   push_of_concreteWitness
     (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfHCom2 wIn wOut C)
-    (runtimeWitness_fsfePolyTime hC
-      (maliciousGMW2CircuitFamilyOfHCom2_concreteWitness_of_syncBarrier C hwIn hcode ctl hA))
-    hT hZ hAq hfuel₁ hfuel₂
+    (maliciousGMW2CircuitFamilyOfHCom2_concreteWitness_of_syncBarrier C hwIn hcode ctl hA)
+    (eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hC _ Cset Z) hT hZ hAq hfuel₁ hfuel₂
 
 /-- **Sampled concrete transfer over `(fHComAndWord, fMulOTWord)`** (synchronous-barrier stand-in,
-`#1212`): every test admitted by `maliciousGMW2CircuitFamilyOfHComAndRuntimeSource` at budget `r` is
-carried into the uncapped `maliciousGMWCircuitFamilyRuntimeTarget`, and the sampler-averaged
-advantage is at most the pull-model error. Query and fuel bounds are needed only on
-`(draw κ).eval.support`. -/
-theorem ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_sampled_bound_of_syncBarrier
+`#1212`): whenever `C κ` computes `F` at the single `κ`, every test admitted by
+`maliciousGMW2CircuitFamilyOfHComAndRuntimeSource` at budget `r` is carried into the uncapped
+`maliciousGMWCircuitFamilyRuntimeTarget`, and the sampler-averaged advantage is at most the
+pull-model error. `Z`'s query bound and both fuel bounds are needed only on `(draw κ).eval.support`,
+while `hAq` bounds `A κ Cset` over all queries and states. -/
+theorem ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_sampled_bound_of_syncBarrier {κ : ℕ}
+    (hC : ∀ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
     {A : ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
       MaliciousGMW2CircuitFamilyOfHComAndNetQ MaliciousGMW2CircuitFamilyOfHComAndNetR Q R}
-    (hA : (maliciousGMW2CircuitFamilyOfHComAndSource ctl).Eligible ctl A) {κ : ℕ}
+    (hA : (maliciousGMW2CircuitFamilyOfHComAndSource ctl).Eligible ctl A)
     {r : Computational.RuntimeBudget} {Cset : Finset (Fin 2)}
     {Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) Q R}
     {draw : Computational.Sampler}
@@ -607,14 +623,20 @@ theorem ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_sampled_bound_of_syncBar
           maliciousGMW2CircuitFamilyOfHComAndErr wIn wOut C κ :=
   push_of_concreteWitness
     (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfHComAnd wIn wOut C)
-    (runtimeWitness_fsfePolyTime hC
-      (maliciousGMW2CircuitFamilyOfHComAnd_concreteWitness_of_syncBarrier C hwIn hcode ctl hA))
-    hT hZ hAq hfuel₁ hfuel₂
+    (maliciousGMW2CircuitFamilyOfHComAnd_concreteWitness_of_syncBarrier C hwIn hcode ctl hA)
+    (eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ hC _ Cset Z) hT hZ hAq hfuel₁ hfuel₂
+
+variable
+  (hC : ∀ κ x j, (C κ).eval Boolean.interpretation x j = (F (κ, List.ofFn x)).getD j.val false)
+
+include hC
 
 /-- **Sampled concrete transfer over `fot Bool`** (synchronous-barrier stand-in, `#1212`): every
 test admitted by `maliciousGMW2CircuitFamilyOfBitOTExecCutCallSource` at call bound `r` is carried
-into `Profile.execCut` of `fsfePolyTime 2 wIn wOut F`, and the sampler-averaged advantage is at most
-the pull-model error. Query and fuel bounds are needed only on `(draw κ).eval.support`. -/
+into `Profile.execCut` of `fsfePolyTime 2 wIn wOut F` (requiring `C` to compute `F` at all `κ`), and
+the sampler-averaged advantage is at most the pull-model error. `Z`'s query bound and both fuel
+bounds are needed only on `(draw κ).eval.support`, while `hAq` bounds `A κ Cset` over all queries
+and states. -/
 theorem ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_sampled_bound_of_syncBarrier
     {A : ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
       MaliciousGMW2CircuitFamilyOfBitOTNetQ MaliciousGMW2CircuitFamilyOfBitOTNetR Q R}
@@ -644,7 +666,7 @@ theorem ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_sampled_bound_of_syncBarri
     (isExtQueryBounded_maliciousGMW2CircuitFamilyDummySimOfBitOT wIn wOut C)
     (maliciousGMW2OfBitOT_execCut_concreteWitness_fsfePolyTime_of_syncBarrier C hwIn hcode hC
       ctl hA)
-    hT hZ hAq hfuel₁ hfuel₂
+    (fun _ => rfl) hT hZ hAq hfuel₁ hfuel₂
   dsimp only at h ⊢
   exact h
 
@@ -839,6 +861,17 @@ end Efficient
 
 /-! ### Arbitrary polynomial-time two-party functions -/
 
+/-- **Two-party polynomial-time SFE over `(fHCom2Word, fMulOTWord)` in embedded `UC.TypedPush`**
+(step toward `#1212` and `#5285` under the module's model boundary: synchronous barriers, local
+ideal subroutines, static corruption, one session, pull-bridge embedding,
+`SteadyAdversaryAdmissible` adversaries `#5293`, and `HasPolyRequestCost` environments). For every
+deterministic polynomial-time `F` with unary-computable widths, one uniform circuit family `C`
+computes `F`, its protocol is strict PPT with negligible error, and every eligible adversary has a
+simulator, fixed before `Cset` and `Z`, that is eligible for `Profile.execCut` of
+`fsfePolyTime 2 wIn wOut F`, carries every admitted test, and, under explicit external-query bounds
+`(bZ, tA)` (with `tA κ` uniform over queries and states of `A κ Cset`) and separate fuel schedules
+meeting `ucPullBridgeFuel`, makes the real and ideal push runs `Computational.Close` with
+strict-PPT output laws. -/
 theorem exists_ucTypedPush_maliciousGMW2OfHCom2_fsfePolyTime_of_syncBarrier
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hwOut : ComputableInPolyTime wOut encUnary encUnary)
@@ -887,8 +920,10 @@ ideal subroutines, static corruption, one session, pull-bridge embedding,
 deterministic polynomial-time `F` with unary-computable widths, one uniform circuit family `C`
 computes `F`, its protocol is strict PPT with negligible error, and every eligible adversary has a
 simulator, fixed before `Cset` and `Z`, that is eligible for `Profile.execCut` of
-`fsfePolyTime 2 wIn wOut F`, carries every admitted test, and makes the real and ideal push runs
-`Computational.Close` with strict-PPT output laws. -/
+`fsfePolyTime 2 wIn wOut F`, carries every admitted test, and, under explicit external-query bounds
+`(bZ, tA)` (with `tA κ` uniform over queries and states of `A κ Cset`) and separate fuel schedules
+meeting `ucPullBridgeFuel`, makes the real and ideal push runs `Computational.Close` with
+strict-PPT output laws. -/
 theorem exists_ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_of_syncBarrier
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hwOut : ComputableInPolyTime wOut encUnary encUnary)
@@ -936,10 +971,12 @@ theorem exists_ucTypedPush_maliciousGMW2OfHComAnd_fsfePolyTime_of_syncBarrier
 subroutines, static corruption, one session, pull-bridge embedding, `SteadyAdversaryAdmissible`
 adversaries `#5293`, and `HasPolyRequestCost` environments). For every deterministic polynomial-time
 `F` with unary-computable widths, one uniform circuit family `C` computes `F`, its protocol is
-strict PPT with negligible error, and every eligible adversary has a simulator, fixed before `Cset`
-and `Z`, that is eligible for `Profile.execCut` of `fsfePolyTime 2 wIn wOut F`, carries every
-admitted test, and makes the real and ideal push runs `Computational.Close` with strict-PPT output
-laws. -/
+strict PPT with negligible error for every polynomially bounded call schedule `q`, and every
+eligible adversary has a simulator, fixed before `Cset` and `Z`, that is eligible for
+`Profile.execCut` of `fsfePolyTime 2 wIn wOut F`, carries every admitted test, and, under explicit
+external-query bounds `(bZ, tA)` (with `tA κ` uniform over queries and states of `A κ Cset`) and
+separate fuel schedules meeting `ucPullBridgeFuel`, makes the real and ideal push runs
+`Computational.Close` with strict-PPT output laws. -/
 theorem exists_ucTypedPush_maliciousGMW2OfBitOT_fsfePolyTime_of_syncBarrier
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hwOut : ComputableInPolyTime wOut encUnary encUnary)
