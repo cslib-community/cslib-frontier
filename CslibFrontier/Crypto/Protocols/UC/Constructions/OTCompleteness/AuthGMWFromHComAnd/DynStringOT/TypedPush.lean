@@ -96,16 +96,17 @@ publicly re-exported here.
 
 ## Main results
 
-* **Hybrid-hop `TypedPush` security:** `eval_run_dynStringOT_hyb_typedPush_of_not_corruptReceiver`,
+* `eval_run_dynStringOT_hyb_typedPush_of_not_corruptReceiver`,
   `advantage_dynStringOT_hyb_typedPush_le`, `closeTo_run_dynStringOT_hyb_typedPush_le`,
-  `dynStringOT_hyb_typedPush_indistinguishableWithin`, `dynStringOT_hyb_typedPush_close`.
-* **End-to-end multi-session lifts:** `realizesWithin_dynStringOT_of_fot`,
-  `dynMultiSession_typedPush_of_emulatesWithin`, `dynMultiSession_typedPush_of_emulates`,
-  `dynStringOT_typedPush_of_emulatesWithin`, `dynStringOT_typedPush_of_emulates`.
-* **Completeness & fuel sharpness:** `isQueryBounded_dynStringOTHonestEnv`,
-  `hasMinDummySteps_dynStringOTHonestEnv`, `eval_exec_dynStringOTHonestEnv`,
-  `eval_run_dynStringOT_typedPush_honest_complete`, `dynStringOT_typedPush_honest_threshold`,
-  `dynStringOT_typedPush_probe_sharpness`.
+  `dynStringOT_hyb_typedPush_indistinguishableWithin`, `dynStringOT_hyb_typedPush_close`:
+  hybrid-hop `UC.TypedPush` security.
+* `realizesWithin_dynStringOT_of_fot`, `dynMultiSession_typedPush_of_emulatesWithin`,
+  `dynMultiSession_typedPush_of_emulates`, `dynStringOT_typedPush_of_emulatesWithin`,
+  `dynStringOT_typedPush_of_emulates`: end-to-end multi-session lifts.
+* `isQueryBounded_dynStringOTHonestEnv`, `hasMinDummySteps_dynStringOTHonestEnv`,
+  `eval_exec_dynStringOTHonestEnv`, `eval_run_dynStringOT_typedPush_honest_complete`,
+  `dynStringOT_typedPush_honest_threshold`, `dynStringOT_typedPush_probe_sharpness`:
+  honest completeness and sharp fuel thresholds.
 
 ## References
 
@@ -133,7 +134,7 @@ section HybridLift
 private theorem advantage_dynStringOT_hyb_le (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     (C : Finset (Fin 2))
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
     (κ : ℕ) (z : List Bool) {qAbs : ℕ}
@@ -168,7 +169,7 @@ private theorem advantage_dynStringOT_hyb_le (SID : Type) [DecidableEq SID] (len
 theorem eval_run_dynStringOT_hyb_typedPush_of_not_corruptReceiver
     (SID : Type) [DecidableEq SID] (len : ℕ → ℕ) {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C)
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
     (κ : ℕ) (z : List Bool) {bZ tA qAbs fuel₁ fuel₂ : ℕ}
@@ -197,7 +198,7 @@ theorem eval_run_dynStringOT_hyb_typedPush_of_not_corruptReceiver
 theorem advantage_dynStringOT_hyb_typedPush_le (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     (C : Finset (Fin 2))
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
     (draw : Computational.Sampler) (κ : ℕ)
@@ -239,7 +240,7 @@ for `dynStringOTProtocol SID len` vs. `dynFixedLenOTHybrid SID len` with
 theorem closeTo_run_dynStringOT_hyb_typedPush_le (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     (C : Finset (Fin 2))
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
     (κ : ℕ) (z : List Bool) {bZ tA qAbs fuel₁ fuel₂ : ℕ}
@@ -268,7 +269,7 @@ vs. `dynFixedLenOTHybrid SID len` with `compSim (dynStringOTHybSim SID len) A` o
 theorem dynStringOT_hyb_typedPush_indistinguishableWithin (SID : Type) [DecidableEq SID]
     (len : ℕ → ℕ) {Q R : Type} {Resource : Type*}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     {Within : ℕ → Resource →
       UCTest 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R → Prop}
     {qAbs : ℕ → Resource → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
@@ -306,7 +307,7 @@ and any shared fuel meeting `ucPullBridgeFuel (pZ.eval κ) (pA.eval κ * 4)`. -/
 theorem dynStringOT_hyb_typedPush_close (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     {pA pZ : Polynomial ℕ} (hA : A.PolyBounded pA)
     (C : Finset (Fin 2))
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
@@ -360,7 +361,7 @@ theorem realizesWithin_dynStringOT_of_fot (SID : Type) [DecidableEq SID] (len : 
     ⟨stringOTSim len, stringOTSim_polyBounded len, fun C Z _ _ κ z =>
       advantage_stringOT_dummy_le len C Z κ z⟩
   have hPπ : (stringOTProtocol len).PolyBounded 2 := fun κ C => by
-    simpa only [Polynomial.eval_ofNat] using isBounded_stringOTProtocol len κ C
+    simpa only [Polynomial.eval_ofNat] using isBounded_stringOTProtocol_two len κ C
   have hpoly : (2 : Polynomial ℕ) * 8 + 1 = 17 := by
     simpa only [map_add, map_mul, map_ofNat, map_one] using
       congrArg (Polynomial.C : ℕ →+* Polynomial ℕ) (show 2 * 8 + 1 = 17 by decide)
@@ -442,7 +443,7 @@ directly against `(fotFixedLen len).multiSession SID`. -/
 theorem dynStringOT_typedPush_of_emulatesWithin (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR AdvQ AdvR)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR AdvQ AdvR)
     {pA : Polynomial ℕ} (hA : A.PolyBounded pA) :
     ∃ (S : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
         (SubSessionBackdoor SID OTBackdoor) OTBackdoorReply AdvQ AdvR) (pS : Polynomial ℕ),
@@ -467,7 +468,7 @@ theorem dynStringOT_typedPush_of_emulates (SID : Type) [DecidableEq SID]
     {len : ℕ → ℕ} (hlen : PolynomiallyBounded len)
     {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR AdvQ AdvR)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR AdvQ AdvR)
     {pA : Polynomial ℕ} (hA : A.PolyBounded pA) :
     ∃ (S : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
         (SubSessionBackdoor SID OTBackdoor) OTBackdoorReply AdvQ AdvR) (pS : Polynomial ℕ),
@@ -494,8 +495,8 @@ section CompletenessAndSharpness
 /-- Execution oracle specification for `dynStringOTProtocol SID len` against `dummyAdversary`. -/
 abbrev DynStringOTExecSpec (SID : Type) :=
   execSpec 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-    (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-    (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+    (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+    (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)
 
 /-- Deliver inner dynamic `fot Bool` sessions `0, …, k - 1` inside outer session `sid`. -/
 @[expose] def dynStringOTDeliverSubLoop (SID : Type) (sid : SID) :
@@ -505,8 +506,8 @@ abbrev DynStringOTExecSpec (SID : Type) :=
     dynStringOTDeliverSubLoop SID sid k
     let _ ← queryAdv (n := 2) (In := SubSessionInput SID (OTInput (List Bool)))
       (Out := OTOutput (List Bool))
-      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)
       (.inr (.sub sid (.inr (.sub k (.inr .deliver)))))
     return ()
 
@@ -517,34 +518,34 @@ and receiver `1` checks that its output equals `some (.delivered (msgs.select b)
 @[expose] def dynStringOTHonestEnv (SID : Type) (len : ℕ → ℕ) (sid : SID)
     (msgs : OTMessages (List Bool)) (b : Bool) :
     Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR) :=
+      (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR) :=
   fun κ _ => do
     let _ ← queryParty (n := 2) (In := SubSessionInput SID (OTInput (List Bool)))
       (Out := OTOutput (List Bool))
-      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)
       0 ⟨sid, .send msgs⟩
     let _ ← queryParty (n := 2) (In := SubSessionInput SID (OTInput (List Bool)))
       (Out := OTOutput (List Bool))
-      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)
       1 ⟨sid, .choose b⟩
     dynStringOTDeliverSubLoop SID sid (stringOTCount len κ)
     let _ ← queryAdv (n := 2) (In := SubSessionInput SID (OTInput (List Bool)))
       (Out := OTOutput (List Bool))
-      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)
       (.inr (.sub sid (.inr (.outer .readCipher))))
     let _ ← queryAdv (n := 2) (In := SubSessionInput SID (OTInput (List Bool)))
       (Out := OTOutput (List Bool))
-      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)
       (.inr (.sub sid (.inr (.outer .deliverCipher))))
     let out ← queryParty (n := 2) (In := SubSessionInput SID (OTInput (List Bool)))
       (Out := OTOutput (List Bool))
-      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+      (AdvQ := RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (AdvR := RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)
       1 ⟨sid, .query⟩
     return decide (out = some (.delivered (msgs.select b)))
 
@@ -578,7 +579,7 @@ private theorem isCostBounded_dynHonestEnv (SID : Type) (len : ℕ → ℕ) (sid
       (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 2 * (1 + 1))))
       (dynStringOTHonestEnv SID len sid msgs b κ z) (4 * stringOTCount len κ + 14) := by
   let cost : ℕ ⊕ ((Fin 2 × SubSessionInput SID (OTInput (List Bool))) ⊕
-      RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID)) → ℕ :=
+      RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID)) → ℕ :=
     Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 2 * (1 + 1)))
   have hq {α : Type} {q : (Fin 2 × SubSessionInput SID (OTInput (List Bool))) ⊕ _} {m : ℕ}
       {k : DynStringOTExecSpec SID q → ProbOracleComp (DynStringOTExecSpec SID) α}
@@ -826,10 +827,10 @@ theorem dynStringOT_typedPush_probe_sharpness (SID : Type) [DecidableEq SID] (le
     {NQ NR : Type}
     (φ : Protocol 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) NQ NR)
     (Sim : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) NQ NR
-      (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR))
+      (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR))
     (C : Finset (Fin 2)) (sid : SID) (κ : ℕ) (z : List Bool) :
-    let q : RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID) :=
+    let q : RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID) :=
       .inr (.sub sid (.inr (.outer .readCipher)))
     Game.advantage
         (ucTypedPushGame (dynStringOTProtocol SID len) (dummyAdversary 2 _ _) (fun _ _ => 4)
@@ -882,7 +883,7 @@ private example :
 -- Concrete `C = {0}` exact-`0` equality and `C = {1}` non-vacuous `CloseTo` bound `1 / 4` at
 -- `κ = 2` on `pushProbeEnv` (`bZ = 1`, `qAbs = 1`, real fuel `5`, ideal fuel `11`).
 private example :
-    let q : RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTCompNetQ ℕ) :=
+    let q : RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTFullNetQ ℕ) :=
       .inr (.sub 0 (.inr (.outer .readCipher)))
     (TypedPush.run (ucTypedPushSystem (dynStringOTProtocol ℕ (fun _ => 1))
       (dummyAdversary 2 _ _) {0} (pushProbeEnv q) 2) [] 5).eval =
@@ -897,8 +898,8 @@ private example :
         (pushProbeEnv q) 2) [] 11).eval ((1 : ℝ≥0) / 4) := by
   intro q
   let Z : Environment 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
-      (RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTCompNetQ ℕ))
-      (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR) := pushProbeEnv q
+      (RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTFullNetQ ℕ))
+      (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR) := pushProbeEnv q
   have hZ : OracleComp.IsQueryBounded (Z 2 []) 1 :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr (Sum.inr q)))
@@ -932,8 +933,8 @@ private example :
 private example
     (Sim : ExecAdversary 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
       (SubSessionBackdoor ℕ OTBackdoor) OTBackdoorReply
-      (RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTCompNetQ ℕ))
-      (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)) :
+      (RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTFullNetQ ℕ))
+      (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR)) :
     ¬ Game.IndistinguishableWithin
         (ucTypedPushGame (dynStringOTProtocol ℕ (fun _ => 1)) (dummyAdversary 2 _ _) fun _ _ => 4)
         (ucGame ((fotFixedLen (fun _ => 1)).multiSession ℕ).toProtocol Sim)

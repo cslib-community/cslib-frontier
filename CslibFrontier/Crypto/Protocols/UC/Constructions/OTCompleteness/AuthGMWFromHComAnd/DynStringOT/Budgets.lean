@@ -23,8 +23,8 @@ All definitions and theorems are original library infrastructure (zero hardness 
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.DynStringOTCompNetQ`,
-  `Cslib.Crypto.Protocols.UC.DynStringOTCompNetR`,
+* `Cslib.Crypto.Protocols.UC.DynStringOTFullNetQ`,
+  `Cslib.Crypto.Protocols.UC.DynStringOTFullNetR`,
   `Cslib.Crypto.Protocols.UC.dynFixedLenOTHybrid`,
   `Cslib.Crypto.Protocols.UC.dynStringOTHybSim`: network, hybrid, and simulator aliases.
 
@@ -32,9 +32,9 @@ All definitions and theorems are original library infrastructure (zero hardness 
 
 * `isBounded_dynMultiSession_of_pure`: `composeDyn (dynMultiSessionHybrid ...) F.toProtocol` makes
   `0` total calls whenever `(F.toProtocol κ C).IsBounded 0`.
-* `isBounded_stringOTProtocol` and `isBounded_dynStringOTProtocol`: uniform total-call budget `2`
-  across all `SID`, `len`, `κ`, and `C` (tightening `8 * pLen + 3 * X + 6` and
-  `48 * pLen + 66 * X + 41`).
+* `isBounded_stringOTProtocol_two` and `isBounded_dynStringOTProtocol`: uniform total-call budget
+  `2` across all `SID`, `len`, `κ`, and `C` (tightening `8 * len κ + 3 * κ + 6` /
+  `8 * pLen + 3 * X + 6` and `48 * pLen + 66 * X + 41`).
 * `isExtQueryBounded_stringOTSim`, `isBounded_dynStringOTHybSim`,
   `isExtQueryBounded_dynStringOTHybSim`, and `isExtQueryBounded_compSim_dynStringOTHybSim`:
   per-activation budgets (`4` external queries, `8` total calls) and composed simulator budget
@@ -53,12 +53,16 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.BitString Cslib.Crypto
 open TypedPush (ucTypedPushSystem ucPullBridgeFuel)
 
-/-- Outer network query type of `dynStringOTProtocol SID len`. -/
-abbrev DynStringOTCompNetQ (SID : Type) : Type :=
+/-- Composed network query type of `dynStringOTProtocol SID len` (`Empty` outer port, distinct from
+the `Unit`-outer-port `DynStringOTCompNetQ` of `dynStringOTWordProtocol` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/StringOT/DynWordRealize.lean`). -/
+abbrev DynStringOTFullNetQ (SID : Type) : Type :=
   DynNetQ SID Empty (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
 
-/-- Outer network reply type of `dynStringOTProtocol SID len`. -/
-abbrev DynStringOTCompNetR : Type :=
+/-- Composed network reply type of `dynStringOTProtocol SID len` (`Empty` outer port, distinct from
+the `Unit`-outer-port `DynStringOTCompNetR` of `dynStringOTWordProtocol` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/StringOT/DynWordRealize.lean`). -/
+abbrev DynStringOTFullNetR : Type :=
   Empty ⊕ RoutedNetR (OTOutput (List Bool)) StringOTCompNetR
 
 /-- Intermediate `fotFixedLen`-hybrid dynamic multi-session protocol targeted by
@@ -165,9 +169,11 @@ theorem isBounded_dynMultiSession_of_pure {SID : Type} [DecidableEq SID] {n : �
       hwrap sσ)
 
 /-- Tight uniform total-call budget `2` for `stringOTProtocol len κ C` across all `len`, `κ`, `C`
-(tightening `8 * pLen + 3 * X + 6`: each `uniformBits` sample costs `1` and `fot Bool` costs
-`0`). -/
-theorem isBounded_stringOTProtocol (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+(tightening `isBounded_stringOTProtocol`'s `8 * len κ + 3 * κ + 6` in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/StringOT/Concrete.lean` and
+`stringOTProtocol_polyBounded`'s `8 * pLen + 3 * X + 6`: each `uniformBits` sample costs `1` and
+`fot Bool` costs `0`). -/
+theorem isBounded_stringOTProtocol_two (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (stringOTProtocol len κ C).IsBounded 2 := by
   have hF0 : (dynSessionRouter (SID := ℕ) C ((fot Bool).toProtocol κ C)).IsBounded 0 :=
     SSP.isBounded_parFinLazy fun _ => isBounded_routeCorrupt C (fot_isBounded Bool κ C)
@@ -208,7 +214,7 @@ theorem isBounded_dynStringOTProtocol (SID : Type) [DecidableEq SID] (len : ℕ 
     (κ : ℕ) (C : Finset (Fin 2)) :
     (dynStringOTProtocol SID len κ C).IsBounded 2 := by
   have hS : (corruptRouter C (stringOTProtocol len κ C)).IsBounded 2 :=
-    isBounded_routeCorrupt C (isBounded_stringOTProtocol len κ C)
+    isBounded_routeCorrupt C (isBounded_stringOTProtocol_two len κ C)
   have hrouter : (dynSessionRouter (SID := SID) C (stringOTProtocol len κ C)).IsBounded 2 :=
     ⟨.pure _ 2, fun ⟨sid, q⟩ s => by
       dsimp only [dynSessionRouter, SSP.parFinLazy, StateT.run]
@@ -270,6 +276,45 @@ theorem isExtQueryBounded_stringOTSim (len : ℕ → ℕ) (κ : ℕ) (C : Finset
       | with_reducible refine hq (ProbOracleComp.IsQueryBounded.sample _) (fun _ => ?_) (by omega)
       | split)
 
+private theorem isCostBounded_dynStringOTHybSim (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (c : ℕ) {b : ℕ} (hb : 1 ≤ b)
+    (hS : ∀ sq st, OracleComp.IsCostBounded (Sum.elim (fun _ => c) (fun _ => 1))
+      (((stringOTSim len κ C).handle sq).run st) b) :
+    ∀ q s, OracleComp.IsCostBounded (Sum.elim (fun _ => c) (fun _ => 1))
+      (((dynStringOTHybSim SID len κ C).handle q).run s) b := by
+  let ideSpec := netSpec
+    (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool)))
+      (DynNetQ SID Empty (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)))
+    (RoutedNetR (OTOutput (List Bool)) (Empty ⊕ RoutedNetR (OTOutput (List Bool)) OTBackdoorReply))
+  have hlift (sid : SID) {α : Type}
+      {p : ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+        (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)) α}
+      (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => c) (fun _ => 1)) p b) :
+      OracleComp.IsCostBounded (Sum.elim (fun _ => c) (fun _ => 1))
+        (liftDynSubNet (In := SubSessionInput SID (OTInput (List Bool)))
+          (Out := OTOutput (List Bool)) (NetQ := Empty) (NetR := Empty) sid p) b :=
+    hp.interpret fun
+      | .inl k => OracleComp.IsCostBounded.query
+          (cost := Sum.elim (fun _ => c) (fun _ => 1)) (Sum.inl k)
+      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => c) (fun _ => 1)) (Sum.inr _))
+  intro q s
+  rcases q with p | e | ⟨sid, sq⟩
+  · change OracleComp.IsCostBounded (Sum.elim (fun _ => c) (fun _ => 1))
+      ((fun r => (outerReply r, s)) <$> ProbOracleComp.query (spec := ideSpec) (Sum.inl p)) b
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((OracleComp.IsCostBounded.query
+        (cost := Sum.elim (fun _ => c) (fun _ => 1)) (Sum.inr _)).mono hb)
+  · exact Empty.elim e
+  · dsimp only [dynStringOTHybSim, dynHybridSim, dynHybridSimMachine, StateT.run]
+    cases s sid with
+    | none =>
+      exact (Nat.zero_add b) ▸
+        (OracleComp.IsCostBounded.pure (cost := Sum.elim (fun _ => c) (fun _ => 1)) _ 0).bind
+          fun st => hlift sid ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st))
+    | some st =>
+      exact hlift sid ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st))
+
 /-- Tight total-call budget `8` for `dynStringOTHybSim SID len κ C` (tightening
 `2 * 8 + 1 = 17`, since `stringOTSim.init` makes `0` calls). -/
 theorem isBounded_dynStringOTHybSim (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
@@ -277,74 +322,23 @@ theorem isBounded_dynStringOTHybSim (SID : Type) [DecidableEq SID] (len : ℕ �
     (dynStringOTHybSim SID len κ C).IsBounded 8 := by
   have hS : (stringOTSim len κ C).IsBounded 8 := by
     simpa only [Polynomial.eval_ofNat] using stringOTSim_polyBounded len κ C
-  let ideSpec := netSpec
-    (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool)))
-      (DynNetQ SID Empty (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)))
-    (RoutedNetR (OTOutput (List Bool)) (Empty ⊕ RoutedNetR (OTOutput (List Bool)) OTBackdoorReply))
-  have hlift (sid : SID) {α : Type}
-      {p : ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
-        (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)) α}
-      (hp : OracleComp.IsQueryBounded p 8) :
-      OracleComp.IsQueryBounded (liftDynSubNet (In := SubSessionInput SID (OTInput (List Bool)))
-        (Out := OTOutput (List Bool)) (NetQ := Empty) (NetR := Empty) sid p) 8 :=
-    hp.interpret fun
-      | .inl k => OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inl k)
-      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (OracleComp.IsCostBounded.query (cost := fun _ => 1) _)
   refine ⟨.pure _ 8, fun q s => ?_⟩
-  rcases q with p | e | ⟨sid, sq⟩
-  · change OracleComp.IsQueryBounded
-      ((fun r => (outerReply r, s)) <$> ProbOracleComp.query (spec := ideSpec) (Sum.inl p)) 8
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).mono (by omega))
-  · exact Empty.elim e
-  · dsimp only [dynStringOTHybSim, dynHybridSim, dynHybridSimMachine, StateT.run]
-    cases s sid with
-    | none =>
-      exact (Nat.zero_add 8) ▸ (OracleComp.IsCostBounded.pure (cost := fun _ => 1) _ 0).bind
-        fun st => hlift sid ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS.2 sq st))
-    | some st =>
-      exact hlift sid ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS.2 sq st))
+  exact (isCostBounded_dynStringOTHybSim SID len κ C 1 (by omega)
+    (fun sq st => (hS.2 sq st).of_le fun x => by cases x <;> rfl) q s).of_le
+    fun x => by cases x <;> rfl
 
 /-- Tight per-activation external-query budget `4` for `dynStringOTHybSim SID len κ C`. -/
 theorem isExtQueryBounded_dynStringOTHybSim (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) :
-    (dynStringOTHybSim SID len κ C).IsExtQueryBounded 4 := by
-  have hS := isExtQueryBounded_stringOTSim len κ C
-  let ideSpec := netSpec
-    (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool)))
-      (DynNetQ SID Empty (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)))
-    (RoutedNetR (OTOutput (List Bool)) (Empty ⊕ RoutedNetR (OTOutput (List Bool)) OTBackdoorReply))
-  have hlift (sid : SID) {α : Type}
-      {p : ProbOracleComp (netSpec (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
-        (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)) α}
-      (hp : ProbOracleComp.IsQueryBounded p 4) :
-      ProbOracleComp.IsQueryBounded (liftDynSubNet (In := SubSessionInput SID (OTInput (List Bool)))
-        (Out := OTOutput (List Bool)) (NetQ := Empty) (NetR := Empty) sid p) 4 :=
-    hp.interpret fun
-      | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.IsQueryBounded.query _)
-  intro q s
-  rcases q with p | e | ⟨sid, sq⟩
-  · change ProbOracleComp.IsQueryBounded
-      ((fun r => (outerReply r, s)) <$> ProbOracleComp.query (spec := ideSpec) (Sum.inl p)) 4
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((ProbOracleComp.IsQueryBounded.query _).mono (by omega))
-  · exact Empty.elim e
-  · dsimp only [dynStringOTHybSim, dynHybridSim, dynHybridSimMachine, StateT.run]
-    cases s sid with
-    | none =>
-      exact (Nat.zero_add 4) ▸ (ProbOracleComp.IsQueryBounded.sample _).bind
-        fun st => hlift sid ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st))
-    | some st =>
-      exact hlift sid ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hS sq st))
+    (dynStringOTHybSim SID len κ C).IsExtQueryBounded 4 :=
+  isCostBounded_dynStringOTHybSim SID len κ C 0 (by omega)
+    (isExtQueryBounded_stringOTSim len κ C)
 
 /-- External-query budget `tA * 4` for `compSim (dynStringOTHybSim SID len) A`. -/
 theorem isExtQueryBounded_compSim_dynStringOTHybSim (SID : Type) [DecidableEq SID]
     (len : ℕ → ℕ) {Q R : Type}
     {A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R}
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R}
     {κ tA : ℕ} {C : Finset (Fin 2)} (hA : (A κ C).IsExtQueryBounded tA) :
     (compSim (dynStringOTHybSim SID len) A κ C).IsExtQueryBounded (tA * 4) :=
   hA.comp (isExtQueryBounded_dynStringOTHybSim SID len κ C)
@@ -354,8 +348,8 @@ budget `b` with zero overhead. -/
 theorem isQueryBounded_absorbDynHybrid_dynMultiSession (SID : Type)
     {C : Finset (Fin 2)}
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
-      (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR))
+      (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTFullNetQ SID))
+      (RoutedNetR (OTOutput (List Bool)) DynStringOTFullNetR))
     (κ : ℕ) (z : List Bool) {b : ℕ} (hZ : OracleComp.IsQueryBounded (Z κ z) b) :
     OracleComp.IsQueryBounded
       (absorbDynHybrid C (dynMultiSessionHybrid SID 2 (OTInput (List Bool)) (OTOutput (List Bool)))
@@ -401,7 +395,7 @@ for every `fuel₁, fuel₂ : ℕ`. -/
 theorem isQueryBounded_run_dynStringOT_typedPush (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {Q R : Type}
     {A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R}
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R}
     {C : Finset (Fin 2)}
     {Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R}
     {κ tA tZ : ℕ} {z : List Bool}
@@ -426,7 +420,7 @@ theorem isQueryBounded_run_dynStringOT_typedPush (SID : Type) [DecidableEq SID] 
 theorem eval_run_dynStringOT_typedPush_none_eq_zero (SID : Type) [DecidableEq SID] (len : ℕ → ℕ)
     {Q R : Type}
     (A : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ SID) DynStringOTCompNetR Q R)
+      (DynStringOTFullNetQ SID) DynStringOTFullNetR Q R)
     (C : Finset (Fin 2))
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) Q R)
     (κ : ℕ) (z : List Bool) {bZ tA fuel₁ fuel₂ : ℕ}

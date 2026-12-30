@@ -24,7 +24,7 @@ register_result "uc-typedpush-otc-dyn-string-ot-budgets" where
   sources := []
   theorems := [
     isBounded_dynMultiSession_of_pure,
-    isBounded_stringOTProtocol,
+    isBounded_stringOTProtocol_two,
     isBounded_dynStringOTProtocol,
     isExtQueryBounded_stringOTSim,
     isBounded_dynStringOTHybSim,
