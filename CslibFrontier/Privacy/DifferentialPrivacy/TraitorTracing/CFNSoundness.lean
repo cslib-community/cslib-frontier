@@ -8,20 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
-public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodeReduction
 public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFN
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodeReduction
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FieldSimp
@@ -49,11 +50,31 @@ open Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 
 section CFNSoundness
 
+/-- Pure-`ℕ` Boneh–Shaw tracing algorithm returning the first `i < n` with
+`b + n * count(i) ≤ n * count(i + 1)` (equivalent to `bonehShawTraceFin`). -/
+private def bonehShawTraceNat (n b : ℕ) (perm : List ℕ) (w : List Bool) : Option ℕ :=
+  (List.range n).find? fun i =>
+    decide (b + n * bonehShawBlockCountList n b perm i w ≤
+      n * bonehShawBlockCountList n b perm (i + 1) w)
+
+private theorem bonehShawTraceNat_eq_map_fin {n b : ℕ} (perm : List ℕ)
+    (w : Fin ((n + 1) * b) → Bool) :
+    bonehShawTraceNat n b perm (List.ofFn w) =
+      (bonehShawTraceFin n b perm w).map Fin.val := by
+  unfold bonehShawTraceNat bonehShawTraceFin
+  have hrange : List.range n = (List.finRange n).map Fin.val := by
+    apply List.ext_getElem
+    · simp
+    · intro i _ _
+      simp
+  rw [hrange, List.find?_map]
+  rfl
+
 private theorem finProdFinEquiv_symm_fst_val {a b : ℕ} (x : Fin (a * b)) :
     (finProdFinEquiv.symm x).fst.val = x.val / b := rfl
 
 /-- `cfnCodebookBit` on `permOfEquiv π` matches `permuteCodebookCols` of `bonehShawBaseMatrix`. -/
-theorem cfnCodebookBit_permOfEquiv {n b : ℕ}
+private theorem cfnCodebookBit_permOfEquiv {n b : ℕ}
     (π : Equiv.Perm (Fin ((n + 1) * b))) (i : Fin n) (j : Fin ((n + 1) * b)) :
     cfnCodebookBit b (permOfEquiv π) i.val j.val =
       permuteCodebookCols (bonehShawBaseMatrix n b) π.symm i j := by
@@ -103,7 +124,7 @@ private theorem bonehShawBlockCountList_permOfEquiv {n b : ℕ}
 
 /-- Agreement of the computable pure-`ℕ` tracer `bonehShawTraceFin` with `bonehShawTrace` for
 every permutation `π` and `1 ≤ b`. -/
-theorem bonehShawTraceFin_permOfEquiv {n b : ℕ} (hb : 1 ≤ b)
+private theorem bonehShawTraceFin_permOfEquiv {n b : ℕ} (hb : 1 ≤ b)
     (π : Equiv.Perm (Fin ((n + 1) * b))) (w : Fin ((n + 1) * b) → Bool) :
     bonehShawTraceFin n b (permOfEquiv π) w =
       bonehShawTrace n b (permuteCodebookCols (bonehShawBaseMatrix n b) π.symm) w := by
@@ -222,7 +243,7 @@ theorem cfn_statefulCompletenessFailure_eq_zero_aux (family : List Bool → List
       permOpt.getD (List.range ((n + 1) * b)) = permOfEquiv π := by
     cases permOpt with
     | none => exact ⟨1, (permOfEquiv_one _).symm⟩
-    | some l => exact mem_support_cfnSamplePerm hpermOpt
+    | some l => exact mem_support_samplePermList hpermOpt
   have htk_bk : bk = tk := by
     obtain ⟨sks, _, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hgen
     exact (congrArg (fun p => p.2.1) hEq.symm).trans (congrArg (fun p => p.2.2) hEq)
@@ -320,7 +341,7 @@ theorem cfn_completeness_negligible
 /-! ### 4b. Multi-Key PRF Soundness Proof and Theorem 6.4 -/
 
 /-- Bundled parameters for oracle-PPT ciphertext construction in the CFN soundness reduction. -/
-structure CfnBuildCtx where
+private structure CfnBuildCtx where
   /-- Security parameter (PRF key and nonce bit-length). -/
   d : ℕ
   /-- Number of users. -/
@@ -336,18 +357,15 @@ structure CfnBuildCtx where
   /-- Concatenated `d`-bit nonces for all `((n + 1) * b) * n` ciphertext slots. -/
   nonceWord : List Bool
 
-/-- Unary-list encoding for permutation lists `List ℕ`. -/
-abbrev encNatList : List ℕ ↪ List Bool := encList encUnary
-
 /-- Structure encoding for `CfnBuildCtx`. -/
-enc_structure encCfnBuildCtx : CfnBuildCtx where
+private enc_structure encCfnBuildCtx : CfnBuildCtx where
   d : encUnary, n : encUnary, b : encUnary, mask : encBits, localKeyWord : encBits,
-  perm : encNatList, nonceWord : encBits
+  perm : encPermList, nonceWord : encBits
 
 /-- Oracle-PPT ciphertext-vector builder for the multi-key PRF reduction: encrypts the permuted
 Boneh–Shaw codebook using `localKeyWord` for coalition members (`mask.getD i false = true`) and
 the multi-key oracle for honest users (`mask.getD i false = false`). -/
-@[expose] noncomputable def cfnBuildCiphertexts
+private noncomputable def cfnBuildCiphertexts
     (family : List Bool → List Bool → List Bool)
     (ctx : CfnBuildCtx) : FunctionOracleComp Unit (List (List (List Bool))) :=
   (List.range ((ctx.n + 1) * ctx.b)).mapM fun j =>
@@ -363,7 +381,7 @@ the multi-key oracle for honest users (`mask.getD i false = false`). -/
           (List.take 1 <$> ProbOracleComp.query ((), encMultiKeyRequest (i, r)))
 
 /-- Coalition key view built directly from `(n, d, mask, localKeyWord)` for the PRF reduction. -/
-@[expose] def cfnCoalitionViewFromWord (d n : ℕ) (mask localKeyWord : List Bool) :
+private def cfnCoalitionViewFromWord (d n : ℕ) (mask localKeyWord : List Bool) :
     List (Option (List Bool)) :=
   (List.range n).map fun i =>
     if mask.getD i false then
@@ -371,7 +389,7 @@ the multi-key oracle for honest users (`mask.getD i false = false`). -/
     else none
 
 /-- Final false-accusation indicator computed in polynomial time by the PRF distinguisher. -/
-@[expose] def cfnFalseAccuseIndicator (n b : ℕ) (mask : List Bool) (perm : List ℕ)
+private def cfnFalseAccuseIndicator (n b : ℕ) (mask : List Bool) (perm : List ℕ)
     (ans : List Bool) : Bool :=
   match bonehShawTraceNat n b perm ans with
   | none => false
@@ -379,7 +397,7 @@ the multi-key oracle for honest users (`mask.getD i false = false`). -/
 
 /-- Multi-key PRF distinguisher realizing the soundness experiment of `cfnUniformTraitorTracing`
 against a uniform strict-PPT coalition sampler `coalGen` and stateful pirate `P`. -/
-noncomputable def cfnSoundnessDistinguisher
+private noncomputable def cfnSoundnessDistinguisher
     (family : List Bool → List Bool → List Bool)
     (n : ℕ → ℕ)
     (coalGen : ℕ → ProbComp (List Bool))
@@ -387,7 +405,7 @@ noncomputable def cfnSoundnessDistinguisher
     OracleDistinguisher := fun d _aux => do
   let mask ← ProbOracleComp.sample (coalGen d)
   let localKeyWord ← ProbOracleComp.sample (BitString.sampleList (n d * d))
-  let permOpt ← ProbOracleComp.sample (cfnSamplePerm (cfnQueryCount n d) d)
+  let permOpt ← ProbOracleComp.sample (samplePermList (cfnQueryCount n d) d)
   let perm := permOpt.getD (List.range (cfnQueryCount n d))
   let nonceWord ← ProbOracleComp.sample (BitString.sampleList (cfnQueryCount n d * n d * d))
   let cs ← cfnBuildCiphertexts family
@@ -410,7 +428,7 @@ private theorem computableInPolyTime_cfnCodebookBit {α : Type} {input : α ↪ 
   polytime
 
 /-- `cfnFalseAccuseIndicator` is computable in polynomial time. -/
-theorem computableInPolyTime_cfnFalseAccuseIndicator {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_cfnFalseAccuseIndicator {α : Type} {input : α ↪ List Bool}
     {n b : α → ℕ} {mask ans : α → List Bool} {perm : α → List ℕ}
     (hn : ComputableInPolyTime n input encUnary)
     (hb : ComputableInPolyTime b input encUnary)
@@ -447,7 +465,7 @@ theorem computableInPolyTime_cfnFalseAccuseIndicator {α : Type} {input : α ↪
   polytime
 
 /-- `cfnCoalitionViewFromWord` is computable in polynomial time. -/
-theorem computableInPolyTime_cfnCoalitionViewFromWord {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_cfnCoalitionViewFromWord {α : Type} {input : α ↪ List Bool}
     {d n : α → ℕ} {mask localKeyWord : α → List Bool}
     (hd : ComputableInPolyTime d input encUnary)
     (hn : ComputableInPolyTime n input encUnary)
@@ -477,7 +495,7 @@ theorem computableInPolyTime_cfnCoalitionViewFromWord {α : Type} {input : α �
   polytime
 
 /-- `cfnBuildCiphertexts` is oracle-PPT in `CfnBuildCtx`. -/
-theorem isOraclePPTOn_cfnBuildCiphertexts
+private theorem isOraclePPTOn_cfnBuildCiphertexts
     {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) :
@@ -551,7 +569,7 @@ private abbrev encDistStep4 := encProd encDistStep3 (encSilentOption (encList en
 private abbrev encDistStep5 := encProd encDistStep4 encBits
 private abbrev encDistStep6 := encProd encDistStep5 (encList (encList encBits))
 
-theorem isOraclePPT_cfnSoundnessDistinguisher
+private theorem isOraclePPT_cfnSoundnessDistinguisher
     {family : List Bool → List Bool → List Bool}
     (hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -572,8 +590,8 @@ theorem isOraclePPT_cfnSoundnessDistinguisher
       (fun x => BitString.sampleList (n x.1.1 * x.1.1))).isOraclePPTOn (Operation := Unit)
   have h3 : IsOraclePPTOn (Operation := Unit) encDistStep3 (encSilentOption (encList encUnary))
       (fun x => ProbOracleComp.sample
-        (cfnSamplePerm (cfnQueryCount n x.1.1.1) x.1.1.1)) :=
-    (isPPTOn_cfnSamplePerm (by polytime) (by polytime)).isOraclePPTOn
+        (samplePermList (cfnQueryCount n x.1.1.1) x.1.1.1)) :=
+    (isPPTOn_samplePermList (by polytime) (by polytime)).isOraclePPTOn
       (Operation := Unit)
   have h4 : IsOraclePPTOn (Operation := Unit) encDistStep4 encBits
       (fun x => ProbOracleComp.sample
@@ -799,7 +817,7 @@ private theorem toOuterMeasure_cfnFalseAccuse_eq {m b : ℕ} {α : Type*}
     rw [Set.indicator_of_notMem hmemL, ite_eq_right (mt (hE ans).mp hacc), mul_zero]
 
 /-- Exact evaluation law of the real multi-key PRF game on `cfnSoundnessDistinguisher`. -/
-theorem eval_prfPolyMultiRealGame_cfn
+private theorem eval_prfPolyMultiRealGame_cfn
     (family : List Bool → List Bool → List Bool) (n : ℕ → ℕ)
     (coalGen : ℕ → ProbComp (List Bool))
     (P : ℕ → List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool)) (d : ℕ) :
@@ -810,7 +828,7 @@ theorem eval_prfPolyMultiRealGame_cfn
       (cfnSoundnessDistinguisher family n coalGen P) d) =
     (ProbComp.eval (coalGen d)).bind fun mask =>
       (PMF.uniformOfFintype (Fin m → BitString d)).bind fun sks =>
-        (ProbComp.eval (cfnSamplePerm k d)).bind fun permOpt =>
+        (ProbComp.eval (samplePermList k d)).bind fun permOpt =>
           let perm := permOpt.getD (List.range k)
           (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
             let cs : Fin k → List (List Bool) := fun j => List.ofFn fun i : Fin m =>
@@ -866,7 +884,7 @@ theorem eval_prfPolyMultiRealGame_cfn
 
 /-- **Hop 0**: the real multi-key PRF game on `cfnSoundnessDistinguisher` has success probability
 identically equal to the soundness failure probability of `cfnUniformTraitorTracing`. -/
-theorem succProbability_prfPolyMultiRealGame_cfn
+private theorem succProbability_prfPolyMultiRealGame_cfn
     (family : List Bool → List Bool → List Bool) (n : ℕ → ℕ)
     (coalGen : ℕ → ProbComp (List Bool))
     (P : ℕ → List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool)) (d : ℕ) :
@@ -892,73 +910,19 @@ theorem succProbability_prfPolyMultiRealGame_cfn
 
 /-- Pointwise nonce-collision bound: for `j₁ ≠ j₂` and any `i`, uniform `d`-bit nonces collide
 at `(j₁, i)` and `(j₂, i)` with probability `(2 ^ d : ℝ≥0∞)⁻¹`. -/
-theorem prob_nonce_pair_eq {k m d : ℕ} (i : Fin m) {j₁ j₂ : Fin k} (hne : j₁ ≠ j₂) :
+private theorem prob_nonce_pair_eq {k m d : ℕ} (i : Fin m) {j₁ j₂ : Fin k} (hne : j₁ ≠ j₂) :
     (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).toOuterMeasure
       {rs | rs j₁ i = rs j₂ i} = ((2 ^ d : ℕ) : ℝ≥0∞)⁻¹ := by
-  let S := Finset.univ.filter fun rs : Fin k → Fin m → BitString d => rs j₁ i = rs j₂ i
-  have hcard : S.card * Fintype.card (BitString d) =
-      Fintype.card (Fin k → Fin m → BitString d) := by
-    rw [← Finset.card_univ (α := BitString d), ← Finset.card_product, ← Finset.card_univ]
-    refine Finset.card_bij
-      (fun p _ => Function.update p.1 j₁ (Function.update (p.1 j₁) i p.2))
-      (fun _ _ => Finset.mem_univ _)
-      (fun ⟨r₁, v₁⟩ h₁ ⟨r₂, v₂⟩ h₂ heq => ?_)
-      (fun r _ => ⟨(Function.update r j₁ (Function.update (r j₁) i (r j₂ i)), r j₁ i), ?_, ?_⟩)
-    · have hv : v₁ = v₂ := by
-        have := congrFun (congrFun heq j₁) i
-        simpa using this
-      subst hv
-      have hr : r₁ = r₂ := by
-        funext j u
-        by_cases hj : j = j₁
-        · subst j
-          by_cases hu : u = i
-          · subst u
-            have h1 := (Finset.mem_filter.mp (Finset.mem_product.mp h₁).1).2
-            have h2 := (Finset.mem_filter.mp (Finset.mem_product.mp h₂).1).2
-            have hj2 := congrFun (congrFun heq j₂) i
-            simp only [Function.update_of_ne hne.symm] at hj2
-            exact h1.trans (hj2.trans h2.symm)
-          · have := congrFun (congrFun heq j₁) u
-            simpa [Function.update_of_ne hu] using this
-        · have := congrFun (congrFun heq j) u
-          simpa [Function.update_of_ne hj] using this
-      exact Prod.ext hr rfl
-    · refine Finset.mem_product.mpr
-        ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, Finset.mem_univ _⟩
-      simp [Function.update_of_ne hne.symm]
-    · funext j u
-      by_cases hj : j = j₁
-      · subst j
-        by_cases hu : u = i
-        · subst u
-          simp
-        · simp
-      · simp [hj]
-  have hS : (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).toOuterMeasure
-      {rs | rs j₁ i = rs j₂ i} =
-      (S.card : ℝ≥0∞) / (Fintype.card (Fin k → Fin m → BitString d) : ℝ≥0∞) := by
-    rw [PMF.toOuterMeasure_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Set.indicator_apply, Set.mem_ofPred_eq,
-      ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, S, div_eq_mul_inv]
-  have hcardB : Fintype.card (BitString d) = 2 ^ d := by simp [BitString]
-  have hpos : (Fintype.card (Fin k → Fin m → BitString d) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hmul :
-      (S.card : ℝ≥0∞) * (2 ^ d : ℕ) = (Fintype.card (Fin k → Fin m → BitString d) : ℝ≥0∞) := by
-    exact_mod_cast hcardB ▸ hcard
-  rw [hS, ← hmul, ENNReal.div_eq_inv_mul,
-    ENNReal.mul_inv (Or.inr (ENNReal.natCast_ne_top _)) (Or.inl (ENNReal.natCast_ne_top _))]
-  have hSpos : (S.card : ℝ≥0∞) ≠ 0 := by
-    intro h0
-    rw [h0, zero_mul] at hmul
-    exact hpos hmul.symm
-  rw [mul_comm ((S.card : ℝ≥0∞)⁻¹), mul_assoc,
-    ENNReal.inv_mul_cancel hSpos (ENNReal.natCast_ne_top _), mul_one]
+  have heq := PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin k) (Fin m) (BitString d))
+  rw [← heq, PMF.toOuterMeasure_map_apply]
+  have hpair := Probability.PMF.toOuterMeasure_uniformOfFintype_pi_eq_pair
+    (ι := Fin k × Fin m) (α := BitString d) (r₀ := (j₁, i)) (r₁ := (j₂, i))
+    (fun h => hne (congrArg Prod.fst h))
+  simpa [Equiv.curry, BitString] using hpair
 
 /-- Union bound for nonce collisions across all `m` users and `k` queries:
 `Pr[∃ i j₁ j₂, j₁ ≠ j₂ ∧ rs j₁ i = rs j₂ i] ≤ (m * k ^ 2 : ℝ) / 2 ^ d`. -/
-theorem prob_not_injective_nonces_le (k m d : ℕ) :
+private theorem prob_not_injective_nonces_le (k m d : ℕ) :
     ((PMF.uniformOfFintype (Fin k → Fin m → BitString d)).toOuterMeasure
       {rs | ¬ ∀ i : Fin m, Function.Injective (fun j => rs j i)}).toReal ≤
       (m : ℝ) * (k : ℝ) ^ 2 / (2 : ℝ) ^ d := by
@@ -991,100 +955,51 @@ theorem prob_not_injective_nonces_le (k m d : ℕ) :
   rw [div_eq_mul_inv]
   exact mul_le_mul_of_nonneg_right hcard (by positivity)
 
-private theorem pmf_eq_uniformOfFintype_of_const {α : Type*} [Fintype α] [Nonempty α]
-    (μ : PMF α) (a₀ : α) (hconst : ∀ a, μ a = μ a₀) :
-    μ = PMF.uniformOfFintype α := by
-  have hsum : (Fintype.card α : ℝ≥0∞) * μ a₀ = 1 := by
-    calc (Fintype.card α : ℝ≥0∞) * μ a₀
-        = ∑ _a : α, μ a₀ := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      _ = ∑ a : α, μ a := Finset.sum_congr rfl fun a _ => (hconst a).symm
-      _ = ∑' a, μ a := (tsum_fintype _).symm
-      _ = 1 := μ.tsum_coe
-  have h0 : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have htop : (Fintype.card α : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hc : μ a₀ = (Fintype.card α : ℝ≥0∞)⁻¹ := by
-    calc μ a₀ = (Fintype.card α : ℝ≥0∞)⁻¹ * ((Fintype.card α : ℝ≥0∞) * μ a₀) := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel h0 htop, one_mul]
-      _ = (Fintype.card α : ℝ≥0∞)⁻¹ := by rw [hsum, mul_one]
-  ext a
-  rw [hconst a, hc, PMF.uniformOfFintype_apply]
-
 /-- **Non-adaptive OTP pushforward**: if `0 < d` and for every user `i` the nonces `j ↦ rs j i`
 are pairwise distinct, then evaluating `m` independent uniform random functions at `(i, rs j i)`
 and XORing bit `0` with any fixed matrix `B : Fin k → Fin m → Bool` produces the exact uniform
 distribution `PMF.uniformOfFintype (Fin k → Fin m → Bool)`. -/
-theorem map_uniform_tables_eq_uniform_pads {k m d : ℕ} (hd : 0 < d)
+private theorem map_uniform_tables_eq_uniform_pads {k m d : ℕ} (hd : 0 < d)
     {rs : Fin k → Fin m → BitString d}
     (hinj : ∀ i : Fin m, Function.Injective (fun j => rs j i))
     (B : Fin k → Fin m → Bool) :
     (PMF.uniformOfFintype (Fin m → BitString d → BitString d)).map
         (fun tables j i => (tables i (rs j i) ⟨0, hd⟩) ^^ B j i) =
       PMF.uniformOfFintype (Fin k → Fin m → Bool) := by
-  classical
-  let eval0 (tables : Fin m → BitString d → BitString d) : Fin k → Fin m → Bool :=
-    fun j i => tables i (rs j i) ⟨0, hd⟩
-  let xorB : Equiv.Perm (Fin k → Fin m → Bool) :=
-    { toFun := fun p j i => p j i ^^ B j i
-      invFun := fun p j i => p j i ^^ B j i
-      left_inv := fun p => by
-        funext j i
-        simp
-      right_inv := fun p => by
-        funext j i
-        simp }
-  rw [show (fun tables : Fin m → BitString d → BitString d =>
-        fun j i => (tables i (rs j i) ⟨0, hd⟩) ^^ B j i) = xorB ∘ eval0 from rfl, ← PMF.map_comp]
-  suffices heval0 : (PMF.uniformOfFintype (Fin m → BitString d → BitString d)).map eval0 =
-      PMF.uniformOfFintype (Fin k → Fin m → Bool) by
-    rw [heval0, PMF.uniformOfFintype_map_equiv xorB]
-  let shift (Δ : Fin k → Fin m → Bool) : Equiv.Perm (Fin m → BitString d → BitString d) :=
-    { toFun := fun tables i x idx =>
-        if idx.val = 0 then
-          if h : ∃ j : Fin k, rs j i = x then tables i x idx ^^ Δ (Classical.choose h) i
-          else tables i x idx
-        else tables i x idx
-      invFun := fun tables i x idx =>
-        if idx.val = 0 then
-          if h : ∃ j : Fin k, rs j i = x then tables i x idx ^^ Δ (Classical.choose h) i
-          else tables i x idx
-        else tables i x idx
-      left_inv := fun tables => by
-        funext i x idx
-        by_cases h0 : idx.val = 0 <;> simp [h0]
-        by_cases hex : ∃ j : Fin k, rs j i = x <;> simp [hex]
-      right_inv := fun tables => by
-        funext i x idx
-        by_cases h0 : idx.val = 0 <;> simp [h0]
-        by_cases hex : ∃ j : Fin k, rs j i = x <;> simp [hex] }
-  have heval_shift (Δ : Fin k → Fin m → Bool) (tables : Fin m → BitString d → BitString d) :
-      eval0 (shift Δ tables) = fun j i => eval0 tables j i ^^ Δ j i := by
-    funext j i
-    have hex : ∃ j' : Fin k, rs j' i = rs j i := ⟨j, rfl⟩
-    have hch : Classical.choose hex = j := hinj i (Classical.choose_spec hex)
-    simp only [eval0, shift, Equiv.coe_fn_mk, ↓reduceIte, hex, ↓reduceDIte, hch]
-  refine pmf_eq_uniformOfFintype_of_const _ (fun _ _ => false) fun p => ?_
-  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv (shift p), PMF.map_comp]
-  simp only [PMF.map_apply, Function.comp_def, heval_shift]
-  congr 1
-  funext tables
-  have hiff : (p = fun j i => eval0 tables j i ^^ p j i) ↔
-      (fun _ _ => false) = eval0 tables := by
-    constructor
-    · intro h
-      funext j i
-      have hji := congrFun (congrFun h j) i
-      clear h
-      cases h1 : eval0 tables j i <;> cases h2 : p j i <;> simp_all
-    · intro h
-      funext j i
-      have := congrFun (congrFun h j) i
-      simp [← this]
-  simp [hiff]
+  let bz : Bool ≃ ZMod 2 :=
+    { toFun := fun b => if b then 1 else 0
+      invFun := fun z => decide (z = 1)
+      left_inv := fun b => by cases b <;> rfl
+      right_inv := fun z => by fin_cases z <;> rfl }
+  let eDom : ((Fin m × BitString d × Fin d) → ZMod 2) ≃ (Fin m → BitString d → BitString d) :=
+    { toFun := fun f i x idx => bz.symm (f (i, x, idx))
+      invFun := fun t p => bz (t p.1 p.2.1 p.2.2)
+      left_inv := fun f => funext fun ⟨i, x, idx⟩ => by simp
+      right_inv := fun t => funext fun i => funext fun x => funext fun idx => by simp }
+  let g : (Fin k × Fin m) → (Fin m × BitString d × Fin d) := fun p => (p.2, rs p.1 p.2, ⟨0, hd⟩)
+  have hg : Function.Injective g := fun ⟨j₁, i₁⟩ ⟨j₂, i₂⟩ h => by
+    have hi : i₁ = i₂ := congrArg Prod.fst h
+    subst hi
+    exact Prod.ext (hinj i₁ (congrArg (fun p => p.2.1) h)) rfl
+  let eOut : ((Fin k × Fin m) → ZMod 2) ≃ (Fin k → Fin m → Bool) :=
+    { toFun := fun f j i => bz.symm (f (j, i)) ^^ B j i
+      invFun := fun p q => bz (p q.1 q.2 ^^ B q.1 q.2)
+      left_inv := fun f => funext fun ⟨j, i⟩ => by simp
+      right_inv := fun p => funext fun j => funext fun i => by simp }
+  rw [← PMF.uniformOfFintype_map_equiv eDom, PMF.map_comp]
+  have hcomp :
+      ((fun tables : Fin m → BitString d → BitString d =>
+          fun j i => (tables i (rs j i) ⟨0, hd⟩) ^^ B j i) ∘ eDom) =
+        eOut ∘ (fun f : (Fin m × BitString d × Fin d) → ZMod 2 => f ∘ g) := by
+    funext f j i
+    rfl
+  rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_comp hg,
+    PMF.uniformOfFintype_map_equiv eOut]
 
 /-- OTP hybrid experiment (Hop 2): replaces all honest-user ciphertexts (`i ∉ S`) with independent
 uniform random bits `pads j i`, completely independent of the permuted Boneh–Shaw codebook bits
 for `i ∉ S`. -/
-noncomputable def cfnOTPExperiment
+private noncomputable def cfnOTPExperiment
     (family : List Bool → List Bool → List Bool) (n : ℕ → ℕ)
     (coalGen : ℕ → ProbComp (List Bool))
     (P : ℕ → List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool))
@@ -1094,7 +1009,7 @@ noncomputable def cfnOTPExperiment
   let k := (m + 1) * b
   (ProbComp.eval (coalGen d)).bind fun mask =>
     (PMF.uniformOfFintype (Fin m → BitString d)).bind fun sks =>
-      (ProbComp.eval (cfnSamplePerm k d)).bind fun permOpt =>
+      (ProbComp.eval (samplePermList k d)).bind fun permOpt =>
         let perm := permOpt.getD (List.range k)
         (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
           (PMF.uniformOfFintype (Fin k → Fin m → Bool)).bind fun pads =>
@@ -1112,7 +1027,7 @@ noncomputable def cfnOTPExperiment
 
 /-- Law of the ideal multi-key PRF game on `cfnSoundnessDistinguisher` for `0 < d`, with all
 randomness reordered so the uniform random functions appear inside the nonce draw. -/
-theorem eval_prfPolyMultiIdealGame_cfn
+private theorem eval_prfPolyMultiIdealGame_cfn
     (family : List Bool → List Bool → List Bool) (n : ℕ → ℕ)
     (coalGen : ℕ → ProbComp (List Bool))
     (P : ℕ → List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool))
@@ -1124,7 +1039,7 @@ theorem eval_prfPolyMultiIdealGame_cfn
       (cfnSoundnessDistinguisher family n coalGen P) d) =
     (ProbComp.eval (coalGen d)).bind fun mask =>
       (PMF.uniformOfFintype (Fin m → BitString d)).bind fun sks =>
-        (ProbComp.eval (cfnSamplePerm k d)).bind fun permOpt =>
+        (ProbComp.eval (samplePermList k d)).bind fun permOpt =>
           let perm := permOpt.getD (List.range k)
           (PMF.uniformOfFintype (Fin k → Fin m → BitString d)).bind fun rs =>
             ((PMF.uniformOfFintype (Fin m → BitString d → BitString d)).map
@@ -1195,7 +1110,7 @@ theorem eval_prfPolyMultiIdealGame_cfn
 
 /-- **Hop 1 → 2**: the ideal multi-key PRF game success probability exceeds `cfnOTPExperiment` by
 at most the nonce-collision probability `(n d : ℝ) * (cfnQueryCount n d : ℝ) ^ 2 / 2 ^ d`. -/
-theorem succProbability_prfPolyMultiIdealGame_le_otp
+private theorem succProbability_prfPolyMultiIdealGame_le_otp
     (family : List Bool → List Bool → List Bool) (n : ℕ → ℕ)
     (coalGen : ℕ → ProbComp (List Bool))
     (P : ℕ → List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool))
@@ -1267,7 +1182,7 @@ theorem succProbability_prfPolyMultiIdealGame_le_otp
 
 /-- Exact Boneh–Shaw fingerprinting reduction for fixed `(mask, sks)` under an ideal uniform
 column permutation (used in Hop 2 → 3). -/
-theorem cfnOTP_idealPerm_le_bonehShaw
+private theorem cfnOTP_idealPerm_le_bonehShaw
     (family : List Bool → List Bool → List Bool) {d m b : ℕ} (hb : 1 ≤ b)
     (P : List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool))
     (mask : List Bool) (sks : Fin m → BitString d) :
@@ -1349,7 +1264,7 @@ theorem cfnOTP_idealPerm_le_bonehShaw
 /-- **Hop 2 → 3**: `cfnOTPExperiment` has success probability at most
 `(2⁻¹ : ℝ) ^ d + (n d : ℝ) * Real.exp (-((Nat.log 2 (d + 2) + 1 : ℝ) ^ 2))`, via
 `closeTo_samplePermList_uniform` and `(bonehShawCode_isStronglySecure hb).soundness`. -/
-theorem succProbability_cfnOTP_le_bonehShaw_add_perm
+private theorem succProbability_cfnOTP_le_bonehShaw_add_perm
     (family : List Bool → List Bool → List Bool) (n : ℕ → ℕ)
     (coalGen : ℕ → ProbComp (List Bool))
     (P : ℕ → List (Option (List Bool)) → List (List (List Bool)) → ProbComp (List Bool))
@@ -1383,7 +1298,7 @@ theorem succProbability_cfnOTP_le_bonehShaw_add_perm
   have hclose : CloseTo (cfnOTPExperiment family n coalGen P d) idealPermExp
       ((2⁻¹ : ℝ≥0∞) ^ d) :=
     CloseTo.bind_right _ fun mask _ => CloseTo.bind_right _ fun sks _ =>
-      (closeTo_cfnSamplePerm_uniform k d).bind_left (cont mask sks)
+      (closeTo_samplePermList_uniform k d).bind_left (cont mask sks)
   have hstep1 := hclose {true}
   rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hstep1
   ennreal_to_real at hstep1
@@ -1402,83 +1317,52 @@ theorem succProbability_cfnOTP_le_bonehShaw_add_perm
   rw [hexp_eq] at hstep2
   linarith [Game.coe_succProbability (cfnOTPExperiment family n coalGen P d)]
 
-/-- Super-polynomial decay of `exp (-(⌊log₂(d + 2)⌋ + 1)²)`: negligible in `d`. -/
-theorem negligible_exp_neg_sq_log :
+/-- Super-polynomial decay of `exp (-(⌊log₂(d + 2)⌋ + 1)²)`: negligible in `d`, proved via
+`Cslib.Crypto.negligible_rpow_neg_log` shifted by `2`. -/
+private theorem negligible_exp_neg_sq_log :
     Negligible (fun d => (Real.exp (-((Nat.log 2 (d + 2) + 1 : ℝ) ^ 2))).toNNReal) := by
-  rw [Cslib.Crypto.negligible_iff_coe]
-  intro c
-  refine Metric.tendsto_atTop.mpr fun ε hε => ?_
-  obtain ⟨N, hN⟩ := exists_nat_gt (1 / ε)
-  refine ⟨max (2 ^ c) N, fun d hd => ?_⟩
-  dsimp only
-  rw [Real.dist_eq, sub_zero, Real.coe_toNNReal _ (Real.exp_pos _).le,
-    abs_of_nonneg (by positivity)]
-  have hd_ge_pow : 2 ^ c ≤ d := le_trans (le_max_left _ _) hd
-  have hd_ge_N : N ≤ d := le_trans (le_max_right _ _) hd
-  have hlog_ge_c : c + 1 ≤ Nat.log 2 (d + 2) + 1 := by
-    have h1 : c ≤ Nat.log 2 (d + 2) :=
-      (Nat.le_log_iff_pow_le (by norm_num) (by omega)).mpr (by omega)
-    omega
-  have hlog_gt_ln : Real.log (d + 2 : ℝ) < (Nat.log 2 (d + 2) + 1 : ℝ) := by
-    have hpow : (d + 2 : ℝ) < (2 : ℝ) ^ (Nat.log 2 (d + 2) + 1) := by
-      exact_mod_cast Nat.lt_pow_succ_log_self (by norm_num) (d + 2)
-    have hln := Real.log_lt_log (by positivity) hpow
-    rw [Real.log_pow] at hln
-    have hln2 : Real.log 2 < 1 := by
-      rw [Real.log_lt_iff_lt_exp (by norm_num)]
-      linarith [Real.add_one_lt_exp (by norm_num : (1 : ℝ) ≠ 0)]
-    have hpos_k : (0 : ℝ) < (Nat.log 2 (d + 2) + 1 : ℝ) := by positivity
-    have hcast :
-        ((Nat.log 2 (d + 2) + 1 : ℕ) : ℝ) = (Nat.log 2 (d + 2) + 1 : ℝ) := by
+  have hshift : Negligible (fun d => ((d + 2 : ℕ) : ℝ≥0) ^ (-Real.log ((d + 2 : ℕ) : ℝ))) := by
+    rw [Cslib.Crypto.negligible_iff_coe]
+    intro c
+    have h0 := (Cslib.Crypto.negligible_iff_coe.mp Cslib.Crypto.negligible_rpow_neg_log c).comp
+      (Filter.tendsto_add_atTop_nat 2)
+    refine squeeze_zero (fun _ => by positivity) (fun d => ?_) h0
+    dsimp only [Function.comp_def]
+    exact mul_le_mul_of_nonneg_right
+      (pow_le_pow_left₀ (by positivity) (by exact_mod_cast Nat.le_add_right d 2) c) (by positivity)
+  refine negligible_of_le hshift fun d => ?_
+  rw [← NNReal.coe_le_coe, Real.coe_toNNReal _ (Real.exp_pos _).le, NNReal.coe_rpow,
+    NNReal.coe_natCast, Real.rpow_def_of_pos (by positivity : (0 : ℝ) < ((d + 2 : ℕ) : ℝ))]
+  apply Real.exp_le_exp.mpr
+  have hpow : ((d + 2 : ℕ) : ℝ) < (2 : ℝ) ^ (Nat.log 2 (d + 2) + 1) := by
+    exact_mod_cast Nat.lt_pow_succ_log_self (by norm_num) (d + 2)
+  have hln := Real.log_lt_log (by positivity) hpow
+  rw [Real.log_pow] at hln
+  have hln2 : Real.log 2 < 1 := by
+    rw [Real.log_lt_iff_lt_exp (by norm_num)]
+    linarith [Real.add_one_lt_exp (by norm_num : (1 : ℝ) ≠ 0)]
+  have hlog_lt : Real.log ((d + 2 : ℕ) : ℝ) < (Nat.log 2 (d + 2) + 1 : ℝ) := by
+    have hcast : ((Nat.log 2 (d + 2) + 1 : ℕ) : ℝ) = (Nat.log 2 (d + 2) + 1 : ℝ) := by
       push_cast
       rfl
     rw [hcast] at hln
-    nlinarith
-  have hsq : ((c + 1 : ℕ) : ℝ) * Real.log (d + 2 : ℝ) ≤ (Nat.log 2 (d + 2) + 1 : ℝ) ^ 2 := by
-    have hcR : ((c + 1 : ℕ) : ℝ) ≤ (Nat.log 2 (d + 2) + 1 : ℝ) := by exact_mod_cast hlog_ge_c
-    nlinarith [Real.log_nonneg (by linarith : (1 : ℝ) ≤ (d + 2 : ℝ))]
-  have hexp_le : Real.exp (-((Nat.log 2 (d + 2) + 1 : ℝ) ^ 2)) ≤
-      1 / ((d + 2 : ℝ) ^ (c + 1)) := by
-    calc Real.exp (-((Nat.log 2 (d + 2) + 1 : ℝ) ^ 2))
-        ≤ Real.exp (-(((c + 1 : ℕ) : ℝ) * Real.log (d + 2 : ℝ))) :=
-          Real.exp_le_exp.mpr (by linarith)
-      _ = Real.exp (Real.log (d + 2 : ℝ) * (-((c + 1 : ℕ) : ℝ))) := by ring_nf
-      _ = ((d + 2 : ℝ) ^ (-((c + 1 : ℕ) : ℤ))) := by
-          rw [← Real.rpow_def_of_pos (by positivity), ← Real.rpow_intCast]
-          congr 1
-          push_cast
-          ring
-      _ = 1 / ((d + 2 : ℝ) ^ (c + 1)) := by rw [zpow_neg, zpow_natCast, one_div]
-  have hdc : (d : ℝ) ^ c ≤ (d + 2 : ℝ) ^ c :=
-    pow_le_pow_left₀ (by positivity) (by linarith) c
-  have hbound : (d : ℝ) ^ c * Real.exp (-((Nat.log 2 (d + 2) + 1 : ℝ) ^ 2)) ≤
-      1 / (d + 2 : ℝ) := by
-    calc (d : ℝ) ^ c * Real.exp (-((Nat.log 2 (d + 2) + 1 : ℝ) ^ 2))
-        ≤ (d + 2 : ℝ) ^ c * (1 / ((d + 2 : ℝ) ^ (c + 1))) :=
-          mul_le_mul hdc hexp_le (by positivity) (by positivity)
-      _ = 1 / (d + 2 : ℝ) := by
-          rw [pow_succ]
-          field_simp [show (d + 2 : ℝ) ≠ 0 by positivity]
-  have hlt_eps : 1 / (d + 2 : ℝ) < ε := by
-    rw [div_lt_iff₀ (by positivity)]
-    have h1 : 1 < (N : ℝ) * ε := (div_lt_iff₀ hε).mp hN
-    have h2 : (N : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd_ge_N
-    nlinarith
-  exact lt_of_le_of_lt hbound hlt_eps
-
-private theorem negligible_inv_two_pow : Negligible (fun d => ((2⁻¹ : ℝ≥0) ^ d)) := by
-  rw [Cslib.Crypto.negligible_iff_coe]
-  intro c
-  have h : (fun d : ℕ => (d : ℝ) ^ c * (((2⁻¹ : ℝ≥0) ^ d : ℝ≥0) : ℝ)) =
-      fun d : ℕ => (d : ℝ) ^ c * (2⁻¹ : ℝ) ^ d := by
-    funext d
-    push_cast
-    rfl
-  rw [h]
-  exact tendsto_pow_const_mul_const_pow_of_lt_one c (by norm_num) (by norm_num)
+    nlinarith [show (0 : ℝ) < (Nat.log 2 (d + 2) + 1 : ℝ) by positivity]
+  nlinarith [Real.log_nonneg (by exact_mod_cast (by omega : 1 ≤ d + 2) :
+    (1 : ℝ) ≤ ((d + 2 : ℕ) : ℝ))]
 
 /-- **Soundness of `cfnUniformTraitorTracing`**: negligible false-accusation probability for
-every uniform strict-PPT coalition sampler and stateful pirate. -/
+every uniform strict-PPT coalition sampler and stateful pirate.
+
+Proof-length rationale (503L combined private chain across 11 modular steps, each ≤ 60L):
+- **Route:** 3-hop hybrid reduction (`real multi-key PRF game → ideal random tables → non-adaptive
+  OTP hybrid up to nonce collision → ideal column permutation + Boneh–Shaw soundness`) plus the
+  explicit uniform oracle-PPT certificate for the multi-key PRF distinguisher.
+- **Facts:** `PseudorandomFunctionOver.multiKey`, `toOuterMeasure_uniformOfFintype_pi_eq_pair`,
+  `uniformOfFintype_map_comp`, `closeTo_samplePermList_uniform`, `bonehShawCode_isStronglySecure`,
+  `negligible_inv_two_pow`, and `negligible_rpow_neg_log`.
+- **Tactics:** Each hop and polytime/oracle-PPT certificate is isolated as its own ≤ 60L step
+  (`polytime`, `realize_ppt`, `ennreal_to_real`); the multi-stage hybrid structure cannot be
+  collapsed below 100L without omitting oracle-PPT realization or one of the three game hops. -/
 theorem cfn_soundness_negligible
     {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFunction family)
     {n : ℕ → ℕ} (hn_poly : ComputableInPolyTime n encUnary encUnary) (hn_pos : ∀ d, 1 ≤ n d)
@@ -1498,16 +1382,18 @@ theorem cfn_soundness_negligible
   let D := cfnSoundnessDistinguisher family n coalGen P
   have hprf_neg := hprf.multiKey (by polytime) hn_poly D
     (isOraclePPT_cfnSoundnessDistinguisher hprf.polyTime hn_poly hcoal hP)
-  have hn_pb := polynomiallyBounded_of_unaryPolyTime hn_poly
-  have hk_pb := polynomiallyBounded_of_unaryPolyTime (computableInPolyTime_cfnQueryCount hn_poly)
+  have hn_pb := hn_poly.polynomiallyBounded
+  have hk_pb := (computableInPolyTime_cfnQueryCount hn_poly).polynomiallyBounded
+  have hinv2 : Negligible (fun d => ((2⁻¹ : ℝ≥0) ^ d)) := by
+    simpa only [inv_pow] using Cslib.Crypto.negligible_inv_two_pow
   have hcoll_neg : Negligible (fun d =>
       ((n d * (cfnQueryCount n d) ^ 2 : ℕ) : ℝ≥0) * ((2⁻¹ : ℝ≥0) ^ d)) :=
-    negligible_inv_two_pow.polynomiallyBounded_mul (by fun_prop)
+    hinv2.polynomiallyBounded_mul (by fun_prop)
   have hbs_neg : Negligible (fun d =>
       (n d : ℝ≥0) * (Real.exp (-((Nat.log 2 (d + 2) + 1 : ℝ) ^ 2))).toNNReal) :=
     negligible_exp_neg_sq_log.polynomiallyBounded_mul hn_pb
   refine negligible_of_le
-    (hprf_neg.add_fun (hcoll_neg.add_fun (negligible_inv_two_pow.add_fun hbs_neg))) fun d => ?_
+    (hprf_neg.add_fun (hcoll_neg.add_fun (hinv2.add_fun hbs_neg))) fun d => ?_
   rw [← NNReal.coe_le_coe]
   have h0 := succProbability_prfPolyMultiRealGame_cfn family n coalGen P d
   have h1 := succProbability_prfPolyMultiIdealGame_le_otp family n coalGen P (hn_pos d)

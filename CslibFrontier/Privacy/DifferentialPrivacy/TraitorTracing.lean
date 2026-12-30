@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFN
 
@@ -415,6 +416,139 @@ private example :
     rw [pow_zero, one_mul, h1 d, NNReal.coe_one] at hd
     exact lt_irrefl _ hd
   exact ⟨hnot, fun hs => hnot hs.isStatefulSecure⟩
+
+/-- Falsification witness for `UniformStatefulTraitorTracing.IsStronglyStatefulSecure.soundness`:
+a 2-user uniform scheme whose tracer always accuses user `1` trivially satisfies completeness
+(`accused = some 1 ≠ none`), yet directly violates `IsStronglyStatefulSecure.soundness` against
+coalition `S = {0}` with false-accusation probability `1`. -/
+private example :
+    let U : UniformStatefulTraitorTracing Bool encBool :=
+      { userCount := fun _ => 2
+        queryCount := fun _ => 1
+        BK := fun _ => Unit
+        TK := fun _ => Unit
+        TraceState := fun _ => Unit
+        scheme := fun _ =>
+          { gen := PMF.pure (fun _ => [], (), ())
+            enc := fun _ m => PMF.pure m
+            dec := fun _ c => c }
+        tracer := fun _ =>
+          { traceQuery := fun _ => PMF.pure ((), fun _ => true)
+            traceFinish := fun _ _ => PMF.pure (some 1) }
+        correct := fun _ _ _ _ _ _ _ _ hc => by simpa [PMF.mem_support_pure_iff] using hc }
+    (∀ d (S : Finset (Fin 2)) P, (U.scheme d).statefulCompletenessFailure (U.tracer d) S P = 0) ∧
+      ¬ U.IsStronglyStatefulSecure := by
+  intro U
+  refine ⟨fun d S P => ?_, fun hsec => ?_⟩
+  · unfold TraitorTracingScheme.statefulCompletenessFailure
+    have h0 : ((U.scheme d).statefulExperiment (U.tracer d) S P).toOuterMeasure
+        {o | IsCooperative (U.scheme d).enc o.bk o.ciphertexts o.answers ∧
+          o.accused = none} = 0 := by
+      rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
+      intro o
+      by_cases ho : o ∈ ((U.scheme d).statefulExperiment (U.tracer d) S P).support
+      · refine Set.indicator_of_notMem (fun h => ?_) _
+        simp only [U, TraitorTracingScheme.statefulExperiment, PMF.pure_bind,
+          PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at ho
+        obtain ⟨_, _, _, rfl, rfl⟩ := ho
+        exact Option.some_ne_none 1 h.2
+      · have h0 : ((U.scheme d).statefulExperiment (U.tracer d) S P) o = 0 := by
+          simpa [PMF.mem_support_iff] using ho
+        simp [h0]
+    rw [h0, ENNReal.toReal_zero]
+  · let coalGen : ℕ → ProbComp (List Bool) := fun _ => pure [true, false]
+    let P : ℕ → List (Option (List Bool)) → List Bool → ProbComp (List Bool) :=
+      fun _ _ _ => pure []
+    have hneg := hsec.soundness coalGen (by realize_ppt) P (by realize_ppt)
+    have h1 : ∀ d, (((ProbComp.eval (coalGen d)).bind fun mask =>
+        (U.scheme d).statefulExperiment (U.tracer d) (maskToFinset (U.userCount d) mask)
+          (uniformPirateToFin (P d) (maskToFinset (U.userCount d) mask))
+        |>.map fun o => (mask, o)).toOuterMeasure
+        {p | ∃ i ∉ maskToFinset (U.userCount d) p.1, p.2.accused = some i}).toNNReal = 1 := by
+      intro d
+      simp only [U, coalGen, P, TraitorTracingScheme.statefulExperiment, uniformPirateToFin,
+        ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, PMF.toOuterMeasure_pure_apply]
+      rw [ite_eq_left]
+      · simp
+      · exact ⟨1, by simp [maskToFinset], rfl⟩
+    have htend := Cslib.Crypto.negligible_iff_coe.mp hneg 0
+    obtain ⟨d, hd⟩ := (htend.eventually (gt_mem_nhds zero_lt_one)).exists
+    dsimp only at hd
+    rw [pow_zero, one_mul, h1 d, NNReal.coe_one] at hd
+    exact lt_irrefl _ hd
+
+/-- Concrete quantitative witness: evaluates `traitorTracing_dp_tradeoff_strong_sum` at admitted
+non-trivial parameters (`n = 1`, `d = 1`, `b = 1`, `ε = 0`, `δ = 1 / 2`, `β = 1 / 2`) on
+`cfnScheme` + `cfnTracer`, together with concrete `cfnQueryCount` and `cfnScheme_keyLength`. -/
+private example :
+    let tts := cfnScheme (fun _ _ => [false]) 1 2
+    let tr := cfnTracer (fun _ _ => [false]) 1 2 1
+    let M : (Fin 1 → List Bool) → (Fin 3 → List (List Bool)) → PMF (Fin 3 → ℝ) :=
+      fun x qs => (PMF.uniformOfFintype Bool).map fun coin =>
+        if coin then countingQueryVec (fun j key => tts.dec key (qs j)) x else fun _ => 0
+    let roundR : ℝ → Bool := fun r => decide (1 / 2 ≤ r)
+    1 - (1 / 2 : ℝ) - tts.statefulTraceFailure tr (Finset.univ.erase (Fin.last 1))
+        (pirateOfQueryMechanism M id roundR (equivEraseSlot (Fin.last 1))) ≤
+      Real.exp 0 * (∑ i₀ : Fin 1,
+        tts.statefulSoundnessFailure tr (Finset.univ.erase i₀.castSucc)
+          (pirateOfQueryMechanism M id roundR (equivEraseSlot i₀.castSucc))) +
+        (1 : ℝ) * (ENNReal.ofReal (1 / 2)).toReal ∧
+      cfnQueryCount (fun _ => 2) 1 = 96 ∧
+      (∀ keys bk tk, (keys, bk, tk) ∈ tts.gen.support → ∀ i, (keys i).length = 3) := by
+  intro tts tr M roundR
+  have h2 : (2 : ℝ≥0∞)⁻¹ = ENNReal.ofReal (1 / 2) := by
+    rw [one_div, ENNReal.ofReal_inv_of_pos (by norm_num), ENNReal.ofReal_ofNat]
+  have hM : ∀ qs, DifferentiallyPrivate HammingAdjacent (fun x => M x qs) 0
+      (ENNReal.ofReal (1 / 2)) := by
+    intro qs x y _ E
+    classical
+    rw [Real.exp_zero, ENNReal.ofReal_one, one_mul,
+      PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply,
+      PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, tsum_fintype, tsum_fintype,
+      Fintype.sum_bool, Fintype.sum_bool]
+    simp only [Set.indicator, Set.mem_preimage, PMF.uniformOfFintype_apply, Fintype.card_bool,
+      Nat.cast_ofNat, ↓reduceIte, Bool.false_eq_true, h2]
+    split_ifs <;> simp [add_comm]
+  have hacc : ∀ (x : Fin 1 → List Bool) (qs : Fin 3 → List (List Bool)),
+      ((M x qs).toOuterMeasure {a | ∃ j : Fin 3,
+        1 / 2 ≤ |a j - countingQueryVec (fun j key => tts.dec key (qs j)) x j|}).toReal ≤
+        1 / 2 := by
+    intro x qs
+    classical
+    have hle : (M x qs).toOuterMeasure {a | ∃ j : Fin 3,
+        1 / 2 ≤ |a j - countingQueryVec (fun j key => tts.dec key (qs j)) x j|} ≤
+        ENNReal.ofReal (1 / 2) := by
+      rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, tsum_fintype, Fintype.sum_bool]
+      simp only [Set.indicator, Set.mem_preimage, Set.mem_ofPred_eq, PMF.uniformOfFintype_apply,
+        Fintype.card_bool, Nat.cast_ofNat, ↓reduceIte, Bool.false_eq_true, sub_self, abs_zero, h2]
+      have hnt : ¬ ∃ _ : Fin 3, (1 / 2 : ℝ) ≤ 0 := by norm_num
+      rw [ite_eq_right hnt, zero_add]
+      split_ifs <;> simp
+    exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hle).trans_eq
+      (ENNReal.toReal_ofReal (by norm_num))
+  have hlog3 : Nat.log 2 3 = 1 := by
+    have h1 : 1 ≤ Nat.log 2 3 :=
+      (Nat.le_log_iff_pow_le (by norm_num) (by norm_num)).mpr (by norm_num)
+    have h2' : Nat.log 2 3 < 2 :=
+      (Nat.log_lt_iff_lt_pow (by norm_num) (by norm_num)).mpr (by norm_num)
+    omega
+  have htrade := traitorTracing_dp_tradeoff_strong_sum (n := 1) (k := 3) le_rfl
+    (tts := tts) (cfnScheme_isCorrect _ 1 2) tr (evalQ := fun c key => tts.dec key c)
+    (compile := id) (fun _ _ => rfl) (valAns := id) (roundAns := roundR)
+    (fun a ha => by
+      simp only [id_eq, roundR, decide_eq_false_iff_not, not_le] at ha ⊢
+      linarith [(abs_lt.mp ha).2])
+    (fun a ha => by
+      simp only [id_eq, roundR, decide_eq_true_eq] at ha ⊢
+      linarith [(abs_lt.mp ha).1])
+    hM ENNReal.ofReal_ne_top hacc
+  have hq : cfnQueryCount (fun _ => 2) 1 = 96 := by
+    simp [cfnQueryCount, cfnBlockLen, hlog3]
+  have hkl : ∀ keys bk tk, (keys, bk, tk) ∈ tts.gen.support → ∀ i, (keys i).length = 3 := by
+    intro keys bk tk hgen i
+    have hk := cfnScheme_keyLength (fun _ _ => [false]) 1 2 hgen i
+    rw [hk, cfnIdxWidth, hlog3]
+  exact ⟨by simpa using htrade, hq, hkl⟩
 
 end Witnesses
 

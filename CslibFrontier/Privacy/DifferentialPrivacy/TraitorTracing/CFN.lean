@@ -8,14 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Sampling.FisherYates
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.Basic
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
-import CslibFrontier.Crypto.Protocols.McEliece.Samplers
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -220,66 +217,22 @@ theorem cfnScheme_keyLength (family : List Bool → List Bool → List Bool) (d 
   ((List.range ((n + 1) * b)).filter fun j =>
     decide ((perm.getD j 0) / b = k) && w.getD j false).length
 
-/-- Computable pure-`ℕ` Boneh–Shaw tracing algorithm returning the first `i < n` with
+/-- Typed `Option (Fin n)` Boneh–Shaw tracing algorithm returning the first `i < n` with
 `b + n * count(i) ≤ n * count(i + 1)` (equivalent to `bonehShawTrace` for `1 ≤ b`). -/
-@[expose] def bonehShawTraceNat (n b : ℕ) (perm : List ℕ) (w : List Bool) : Option ℕ :=
-  (List.range n).find? fun i =>
-    decide (b + n * bonehShawBlockCountList n b perm i w ≤
-      n * bonehShawBlockCountList n b perm (i + 1) w)
-
-/-- Typed `Option (Fin n)` wrapper around `bonehShawTraceNat`. -/
 @[expose] def bonehShawTraceFin (n b : ℕ) (perm : List ℕ) (w : Fin ((n + 1) * b) → Bool) :
     Option (Fin n) :=
   (List.finRange n).find? fun i =>
     decide (b + n * bonehShawBlockCountList n b perm i.val (List.ofFn w) ≤
       n * bonehShawBlockCountList n b perm (i.val + 1) (List.ofFn w))
 
-/-- `bonehShawTraceNat` returns the `Fin.val` image of `bonehShawTraceFin`. -/
-theorem bonehShawTraceNat_eq_map_fin {n b : ℕ} (perm : List ℕ)
-    (w : Fin ((n + 1) * b) → Bool) :
-    bonehShawTraceNat n b perm (List.ofFn w) =
-      (bonehShawTraceFin n b perm w).map Fin.val := by
-  unfold bonehShawTraceNat bonehShawTraceFin
-  have hrange : List.range n = (List.finRange n).map Fin.val := by
-    apply List.ext_getElem
-    · simp
-    · intro i _ _
-      simp
-  rw [hrange, List.find?_map]
-  rfl
-
-/-- Strict-PPT near-uniform column-permutation sampler for `cfnTracer` (backed by Fisher–Yates
-rejection sampling with failure probability `≤ 2⁻ᵈ`). -/
-noncomputable def cfnSamplePerm (k d : ℕ) : ProbComp (Option (List ℕ)) :=
-  Protocols.McEliece.samplePermList k d
-
-/-- Every `some l` in the support of `cfnSamplePerm k d` is a valid permutation of `Fin k`. -/
-theorem mem_support_cfnSamplePerm {k d : ℕ} {l : List ℕ}
-    (hl : some l ∈ (ProbComp.eval (cfnSamplePerm k d)).support) :
-    ∃ π : Equiv.Perm (Fin k), l = permOfEquiv π :=
-  Protocols.McEliece.mem_support_samplePermList hl
-
-/-- `cfnSamplePerm k d` is `(2⁻¹) ^ d`-close in total variation to the uniform permutation law. -/
-theorem closeTo_cfnSamplePerm_uniform (k d : ℕ) :
-    CloseTo (ProbComp.eval (cfnSamplePerm k d))
-      ((PMF.uniformOfFintype (Equiv.Perm (Fin k))).map fun π => some (permOfEquiv π))
-      ((2⁻¹ : ℝ≥0∞) ^ d) :=
-  Protocols.McEliece.closeTo_samplePermList_uniform k d
-
-/-- `cfnSamplePerm` is uniform strict-PPT for any polynomial-time `(k, d)`. -/
-theorem isPPTOn_cfnSamplePerm {α : Type} {encA : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolyTime f encA encUnary) (hg : ComputableInPolyTime g encA encUnary) :
-    IsPPTOn encA (encOption encPermList) (fun a => cfnSamplePerm (f a) (g a)) :=
-  Protocols.McEliece.isPPTOn_samplePermList hf hg
-
 /-- Boneh–Shaw stateful tracer for `cfnScheme` ([Vadhan2016, Theorem 6.4, p. 53]): samples a
-near-uniform column permutation via `cfnSamplePerm ((n + 1) * b) d` (falling back to the identity
+near-uniform column permutation via `samplePermList ((n + 1) * b) d` (falling back to the identity
 list `List.range ((n + 1) * b)` on `none`), encrypts the permuted Boneh–Shaw codebook, and runs
 `bonehShawTraceFin`. -/
 @[expose] noncomputable def cfnTracer (family : List Bool → List Bool → List Bool) (d n b : ℕ) :
     StatefulTracer n ((n + 1) * b) (Fin n → List Bool) (List (List Bool)) (List ℕ) where
   traceQuery tk :=
-    (ProbComp.eval (cfnSamplePerm ((n + 1) * b) d)).bind fun permOpt =>
+    (ProbComp.eval (samplePermList ((n + 1) * b) d)).bind fun permOpt =>
       let perm := permOpt.getD (List.range ((n + 1) * b))
       (PMF.uniformOfFintype (Fin ((n + 1) * b) → Fin n → BitString d)).map fun rs =>
         (perm, fun j => List.ofFn fun i =>

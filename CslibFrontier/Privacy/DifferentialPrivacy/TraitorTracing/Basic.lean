@@ -308,7 +308,7 @@ every `r ≠ i₀` at `r.castSucc`. -/
 /-- Rounding an accurate counting-query answer vector `a : Fin k → Answer` (error `< 1 / 2` on all
 `k` decryption counting queries) yields cooperative answers whenever the traitor-tracing scheme is
 correct and `1 ≤ n`. -/
-theorem isCooperative_round_of_correct {n k : ℕ} (hn : 1 ≤ n)
+private theorem isCooperative_round_of_correct {n k : ℕ} (hn : 1 ≤ n)
     {Key BK TK CT Q Answer : Type*} {tts : TraitorTracingScheme (n + 1) Key BK TK CT}
     (hcorr : tts.IsCorrect) {evalQ : Q → Key → Bool} {compile : CT → Q}
     (hcomp : ∀ c key, evalQ (compile c) key = tts.dec key c)
@@ -1252,17 +1252,10 @@ private theorem finMechanismOfBitWord_acc {n k keyLen : ℕ} {Q Answer : Type}
   rw [List.getElem?_eq_getElem hjlt] at hjbad
   linarith
 
-/-- Every unary polynomial-time function `ℕ → ℕ` is polynomially bounded. -/
-theorem polynomiallyBounded_of_unaryPolyTime {f : ℕ → ℕ}
-    (hf : ComputableInPolyTime f encUnary encUnary) : PolynomiallyBounded f := by
-  obtain ⟨bound, hbound, hle⟩ := hf.polyBounded
-  exact hbound.mono (Filter.Eventually.of_forall fun d => by
-    simpa only [encUnary_apply, List.length_replicate] using hle d)
-
 private theorem polynomiallyBounded_dyadicSize_of_polyTime {n : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary) :
     PolynomiallyBounded (fun d => dyadicSize (n d)) := by
-  have hn_pb := polynomiallyBounded_of_unaryPolyTime hn
+  have hn_pb := hn.polynomiallyBounded
   have h2 : PolynomiallyBounded (fun d => 2 * (n d + 1)) := by fun_prop
   exact h2.mono (Filter.Eventually.of_forall fun d => dyadicSize_le (n d))
 
