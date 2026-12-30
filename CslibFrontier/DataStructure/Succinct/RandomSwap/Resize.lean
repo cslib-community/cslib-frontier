@@ -60,7 +60,7 @@ private theorem state_hw0 {wCell : ℕ} (s : SplitTape.State wCell) : 0 < wCell 
     Nat.not_lt_zero _ (Nat.lt_of_lt_of_eq s.bitLen_lt (by rw [h0, Nat.mul_zero]))
 
 /-- `wordLen` never exceeds `M / wCell`. -/
-theorem wordLen_le_div {wCell K : ℕ} (sd : Seed wCell K) (M : ℕ) :
+private theorem wordLen_le_div {wCell K : ℕ} (sd : Seed wCell K) (M : ℕ) :
     wordLen wCell sd M ≤ M / wCell := by
   dsimp only [wordLen]
   split_ifs
@@ -98,55 +98,26 @@ theorem lt_of_lt_mul_wordLen {wCell K M q : ℕ} (sd : Seed wCell K)
   have h3 := Nat.mul_le_mul_left wCell h1
   omega
 
-/-- Decoding a little-endian `Fin n` slice of `s.flatBit` at `i * wCell` as `s.readSlot`. -/
-private theorem ofBits_eq_readSlot_and (s : TailedSpace.State) (wCell i n : ℕ)
-    (hn : n ≤ slotWidth wCell s.bitLen i) :
-    (Nat.ofBits fun k : Fin n => s.bit (i * wCell + k.val)) =
-      s.readSlot wCell i &&& (2 ^ n - 1) := by
-  refine Nat.eq_of_testBit_eq fun r => ?_
-  rw [Nat.testBit_and, Nat.testBit_two_pow_sub_one, TailedSpace.State.testBit_readSlot]
-  by_cases hr : r < n
-  · rw [Nat.testBit_ofBits_lt _ _ hr, ite_eq_left (hr.trans_le hn), decide_eq_true hr,
-      Bool.and_true]
-  · rw [Nat.testBit_ofBits_ge _ _ (Nat.le_of_not_lt hr), decide_eq_false hr, Bool.and_false]
-
-/-- Decoding a little-endian `Fin len` slice of `e.flatBit` in the extra tape into a masked
-`s.readSlot`. -/
-private theorem ofBits_extra_eq_readSlot {wCell len : ℕ} (e : SplitTape.State wCell)
-    (s : TailedSpace.State) (off slot : ℕ) (hlen : len ≤ slotWidth wCell s.bitLen slot)
-    (hbit : ∀ k : Fin len,
-      e.flatBit (wCell * e.wordLen + off + k.val) = s.bit (slot * wCell + k.val)) :
-    (Nat.ofBits fun k : Fin len => e.flatBit (wCell * e.wordLen + off + k.val)) =
-      s.readSlot wCell slot &&& (2 ^ len - 1) := by
-  rw [funext hbit]
-  exact ofBits_eq_readSlot_and s wCell slot len hlen
-
-/-- Bit `r` of `s.readSlot wCell i` when `i < s.bitLen / wCell` and `r < wCell`. -/
-theorem testBit_readSlot_of_lt (s : TailedSpace.State) {wCell i r : ℕ}
-    (hi : i < s.bitLen / wCell) (hr : r < wCell) :
+/-- Bit `r` of `s.readSlot wCell i` when `r < wCell`. -/
+theorem testBit_readSlot_of_lt (s : TailedSpace.State) {wCell i r : ℕ} (hr : r < wCell) :
     (s.readSlot wCell i).testBit r = s.bit (i * wCell + r) := by
-  rw [TailedSpace.State.testBit_readSlot, slotWidth_of_lt hi, ite_eq_left hr]
+  rw [TailedSpace.State.testBit_readSlot]
+  by_cases hsw : r < slotWidth wCell s.bitLen i
+  · exact ite_eq_left hsw
+  · rw [ite_eq_right hsw]
+    dsimp only [slotWidth] at hsw
+    exact (s.bit_eq_false_of_ge (by omega)).symm
 
-/-- Bit `r` of `s.readSlot wCell (s.bitLen / wCell)` when `r < s.bitLen % wCell`. -/
-theorem testBit_readSlot_tail (s : TailedSpace.State) {wCell r : ℕ} (hw : 1 ≤ wCell)
-    (hr : r < s.bitLen % wCell) :
-    (s.readSlot wCell (s.bitLen / wCell)).testBit r = s.bit (s.bitLen / wCell * wCell + r) := by
-  rw [TailedSpace.State.testBit_readSlot, slotWidth_of_eq hw, ite_eq_left hr]
-
-/-- Extracting `s.word j` from `e.flatBit` when `e.flatBit` agrees with `s.bit` on live words. -/
+/-- Extracting `e.word j` from `e.flatBit` when `e.flatBit` agrees with `s.bit` on live words. -/
 theorem word_eq_readSlot_of_flatBit {wCell : ℕ} (e : SplitTape.State wCell)
-    (s : TailedSpace.State) {j : ℕ} (hj : j < e.wordLen) (hj' : j < s.bitLen / wCell)
+    (s : TailedSpace.State) {j : ℕ} (hj : j < e.wordLen)
     (h : ∀ q < wCell * e.wordLen, e.flatBit q = s.bit q) :
     e.word j = s.readSlot wCell j := by
-  have hw0 := state_hw0 e
   refine Nat.eq_of_testBit_eq fun r => ?_
   by_cases hr : r < wCell
   · have hlt : j * wCell + r < wCell * e.wordLen := by
-      have hm := Nat.mul_le_mul_right wCell hj
-      rw [Nat.add_one_mul, Nat.mul_comm e.wordLen wCell] at hm
-      omega
-    rw [← e.flatBit_word hj hr, h _ hlt, TailedSpace.State.testBit_readSlot,
-      slotWidth_of_lt hj', ite_eq_left hr]
+      simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hj hr
+    rw [← e.flatBit_word hj hr, h _ hlt, testBit_readSlot_of_lt s hr]
   · have hpow : 2 ^ wCell ≤ 2 ^ r := Nat.pow_le_pow_right Nat.two_pos (Nat.le_of_not_lt hr)
     rw [Nat.testBit_lt_two_pow ((e.word_fits j).trans_le hpow),
       Nat.testBit_lt_two_pow ((s.readSlot_fits wCell j).trans_le hpow)]
@@ -203,11 +174,19 @@ theorem step_allocBit_lens {wCell : ℕ} (s : SplitTape.State wCell)
   exact ⟨congrArg Cslib.WordRAM.AddressSpace.frontier h'.1,
     congrArg Cslib.WordRAM.AddressSpace.frontier h'.2⟩
 
-/-- Stepping an admissible `releaseBit` decrements `bitLen` and preserves `wordLen`. -/
-theorem step_releaseBit_lens {wCell : ℕ} (s : SplitTape.State wCell) (h : 1 ≤ s.bitLen) :
+private theorem pop_getD_frontier (t : Cslib.WordRAM.AddressSpace) :
+    (t.pop?.getD t).frontier = t.frontier - 1 := by
+  dsimp only [Cslib.WordRAM.AddressSpace.pop?]
+  split_ifs with h
+  · rfl
+  · dsimp only [Option.getD_none]
+    omega
+
+/-- Stepping `releaseBit` decrements `bitLen` (saturating at `0`) and preserves `wordLen`. -/
+theorem step_releaseBit_lens {wCell : ℕ} (s : SplitTape.State wCell) :
     (SplitTape.step wCell s .releaseBit).1.wordLen = s.wordLen ∧
       (SplitTape.step wCell s .releaseBit).1.bitLen = s.bitLen - 1 :=
-  ⟨rfl, congrArg Cslib.WordRAM.AddressSpace.frontier (SplitTape.step_releaseBit_bits s h)⟩
+  ⟨rfl, pop_getD_frontier (s.store .bits)⟩
 
 /-- Stepping `allocWord` increments `wordLen` and preserves `bitLen`. -/
 theorem step_allocWord_lens {wCell : ℕ} (s : SplitTape.State wCell) :
@@ -215,11 +194,11 @@ theorem step_allocWord_lens {wCell : ℕ} (s : SplitTape.State wCell) :
       (SplitTape.step wCell s .allocWord).1.bitLen = s.bitLen :=
   ⟨congrArg Cslib.WordRAM.AddressSpace.frontier (SplitTape.step_allocWord_words s), rfl⟩
 
-/-- Stepping an admissible `releaseWord` decrements `wordLen` and preserves `bitLen`. -/
-theorem step_releaseWord_lens {wCell : ℕ} (s : SplitTape.State wCell) (h : 1 ≤ s.wordLen) :
+/-- Stepping `releaseWord` decrements `wordLen` (saturating at `0`) and preserves `bitLen`. -/
+theorem step_releaseWord_lens {wCell : ℕ} (s : SplitTape.State wCell) :
     (SplitTape.step wCell s .releaseWord).1.wordLen = s.wordLen - 1 ∧
       (SplitTape.step wCell s .releaseWord).1.bitLen = s.bitLen :=
-  ⟨congrArg Cslib.WordRAM.AddressSpace.frontier (SplitTape.step_releaseWord_words s h), rfl⟩
+  ⟨pop_getD_frontier (s.store .words), rfl⟩
 
 /-- Stepping `allocWord` adds `wCell` to `totalBits`. -/
 theorem step_allocWord_totalBits {wCell : ℕ} (s : SplitTape.State wCell) :
@@ -246,19 +225,12 @@ theorem step_allocBit_totalBits {wCell : ℕ} (s : SplitTape.State wCell)
 /-- Stepping `releaseBit` does not increase `totalBits`. -/
 theorem step_releaseBit_totalBits_le {wCell : ℕ} (s : SplitTape.State wCell) :
     (SplitTape.step wCell s .releaseBit).1.totalBits ≤ s.totalBits := by
-  by_cases h : 1 ≤ s.bitLen
-  · dsimp only [SplitTape.State.totalBits]
-    rw [(step_releaseBit_lens s h).1, (step_releaseBit_lens s h).2]
-    omega
-  · have hpop : (s.store .bits).pop? = none := by
-      dsimp only [Cslib.WordRAM.AddressSpace.pop?]
-      exact ite_eq_right h
-    dsimp only [SplitTape.step, SplitTape.State.ofTapes, SplitTape.State.totalBits,
-      SplitTape.State.wordLen, SplitTape.State.bitLen]
-    rw [hpop, Option.getD_none]
+  dsimp only [SplitTape.State.totalBits]
+  rw [(step_releaseBit_lens s).1, (step_releaseBit_lens s).2]
+  omega
 
 /-- `SplitTape.rmwBits` preserves `totalBits`. -/
-theorem rmwBits_totalBits {wCell : ℕ} (s : SplitTape.State wCell) (off n m v : ℕ) :
+private theorem rmwBits_totalBits {wCell : ℕ} (s : SplitTape.State wCell) (off n m v : ℕ) :
     ((SplitTape.spec wCell).clientState s (SplitTape.rmwBits off n m v)).totalBits =
       s.totalBits := by
   dsimp only [SplitTape.State.totalBits]
@@ -446,8 +418,7 @@ theorem step_releaseWord_flatBit {wCell : ℕ} (s : SplitTape.State wCell) (h : 
     rw [Function.update_of_ne (Nat.ne_of_lt hqdiv)]
   · rw [ite_eq_right hqw]
     dsimp only [SplitTape.State.flatBit, SplitTape.State.extraBit]
-    have hmul : wCell * (s.wordLen - 1) + wCell = wCell * s.wordLen := by
-      rw [← Nat.mul_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel h]
+    have hmul := mul_pred_add wCell s.wordLen h
     have hnot : ¬ q + wCell < wCell * s.wordLen := by omega
     rw [hwl, ite_eq_right hqw, ite_eq_right hnot,
       show q - wCell * (s.wordLen - 1) = q + wCell - wCell * s.wordLen by omega]
@@ -460,7 +431,6 @@ theorem totalBits_rmw_releaseWord {wCell : ℕ} (e : SplitTape.State wCell) (i m
       e.totalBits - wCell := by
   dsimp only [SplitTape.State.totalBits]
   have hl := step_releaseWord_lens (SplitTape.step wCell e (.rmwWord i m v)).1
-    (step_rmwWord_wordLen e i m v ▸ h)
   rw [hl.1, hl.2, step_rmwWord_wordLen]
   have hm := mul_pred_add wCell e.wordLen h
   change wCell * (e.wordLen - 1) + e.bitLen = wCell * e.wordLen + e.bitLen - wCell
@@ -518,6 +488,14 @@ private theorem RunsTo.le {wCell : ℕ} {α : Type} {e : SplitTape.State wCell} 
     RunsTo e p pk' P :=
   h.weaken hpk fun _ _ hp => hp
 
+/-- Any `RunsTo` triple bounds its initial state's `totalBits` by `pk`. -/
+private theorem RunsTo.totalBits_le {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
+    {p : SplitTape.Prog α} {pk : ℕ} {Q : SplitTape.State wCell → α → Prop}
+    (h : RunsTo e p pk Q) : e.totalBits ≤ pk := by
+  cases p with
+  | pure _ => exact h.2.1
+  | liftBind _ _ => exact (le_max_left _ _).trans h.2.1
+
 /-- Sequential composition for `RunsTo`. -/
 private theorem RunsTo.bind {wCell : ℕ} {α β : Type} {e : SplitTape.State wCell}
     {p : SplitTape.Prog α} {q : α → SplitTape.Prog β} {pk₁ pk₂ : ℕ}
@@ -550,69 +528,42 @@ private theorem RunsTo.call_rmwWord {wCell : ℕ} (e : SplitTape.State wCell) (i
 private theorem RunsTo.call_rmwBit {wCell : ℕ} (e : SplitTape.State wCell) (p m v : ℕ)
     (hp : p < e.bitLen) (hm : Fits 1 m) (hv : Fits 1 v) :
     RunsTo e (SplitTape.call (.rmwBit p m v)) e.totalBits fun e' r =>
-      e' = (SplitTape.step wCell e (.rmwBit p m v)).1 ∧ r = (e.extraBit p).toNat := by
-  have htot : (SplitTape.step wCell e (.rmwBit p m v)).1.totalBits = e.totalBits := by
-    dsimp only [SplitTape.State.totalBits, SplitTape.State.wordLen, SplitTape.State.bitLen]
-    rw [SplitTape.step_rmwBit_bits e m v hp]
-    dsimp only
-    rfl
-  exact ⟨⟨⟨hp, hm, hv⟩, trivial⟩, by rw [SplitTape.peakBits_call, htot, max_self],
+      e' = (SplitTape.step wCell e (.rmwBit p m v)).1 ∧ r = (e.extraBit p).toNat :=
+  ⟨⟨⟨hp, hm, hv⟩, trivial⟩,
+    (SplitTape.peakBits_call wCell _ e).trans_le (max_le le_rfl (step_rmwBit_totalBits e p m v).le),
     rfl, (e.toNat_extraBit p).symm⟩
 
 /-- `RunsTo` rule for an admissible `allocBit`. -/
 private theorem RunsTo.call_allocBit {wCell : ℕ} (e : SplitTape.State wCell)
     (h : e.bitLen + 1 < 2 * wCell) :
     RunsTo e (SplitTape.call .allocBit) (e.totalBits + 1) fun e' _ =>
-      e' = (SplitTape.step wCell e .allocBit).1 := by
-  obtain ⟨hw, hb⟩ := SplitTape.step_allocBit_tapes e h
-  have htot : (SplitTape.step wCell e .allocBit).1.totalBits = e.totalBits + 1 := by
-    dsimp only [SplitTape.State.totalBits, SplitTape.State.wordLen, SplitTape.State.bitLen]
-    rw [hw, hb]
-    dsimp only [SplitTape.State.bitLen]
-    omega
-  exact ⟨⟨h, trivial⟩,
-    (SplitTape.peakBits_call wCell _ e).trans_le (htot ▸ Nat.max_le.mpr ⟨by omega, le_rfl⟩), rfl⟩
+      e' = (SplitTape.step wCell e .allocBit).1 :=
+  ⟨⟨h, trivial⟩, (SplitTape.peakBits_call wCell _ e).trans_le
+    (max_le (Nat.le_succ _) (step_allocBit_totalBits e h).le), rfl⟩
 
 /-- `RunsTo` rule for an admissible `releaseBit`. -/
 private theorem RunsTo.call_releaseBit {wCell : ℕ} (e : SplitTape.State wCell) (h : 1 ≤ e.bitLen) :
     RunsTo e (SplitTape.call .releaseBit) e.totalBits fun e' _ =>
-      e' = (SplitTape.step wCell e .releaseBit).1 := by
-  have hb := SplitTape.step_releaseBit_bits e h
-  have htot : (SplitTape.step wCell e .releaseBit).1.totalBits ≤ e.totalBits := by
-    have hw' : (SplitTape.step wCell e .releaseBit).1.wordLen = e.wordLen := rfl
-    dsimp only [SplitTape.State.totalBits, SplitTape.State.bitLen] at ⊢
-    rw [hw', hb]
-    dsimp only [SplitTape.State.bitLen]
-    omega
-  exact ⟨⟨h, trivial⟩,
-    (SplitTape.peakBits_call wCell _ e).trans_le (Nat.max_le.mpr ⟨le_rfl, htot⟩), rfl⟩
+      e' = (SplitTape.step wCell e .releaseBit).1 :=
+  ⟨⟨h, trivial⟩, (SplitTape.peakBits_call wCell _ e).trans_le
+    (max_le le_rfl (step_releaseBit_totalBits_le e)), rfl⟩
 
 /-- `RunsTo` rule for `allocWord`. -/
 private theorem RunsTo.call_allocWord {wCell : ℕ} (e : SplitTape.State wCell) :
     RunsTo e (SplitTape.call .allocWord) (e.totalBits + wCell) fun e' _ =>
-      e' = (SplitTape.step wCell e .allocWord).1 := by
-  have hws := SplitTape.step_allocWord_words e
-  have htot : (SplitTape.step wCell e .allocWord).1.totalBits = e.totalBits + wCell := by
-    have hb' : (SplitTape.step wCell e .allocWord).1.bitLen = e.bitLen := rfl
-    dsimp only [SplitTape.State.totalBits, SplitTape.State.wordLen] at ⊢
-    rw [hb', hws]
-    dsimp only [SplitTape.State.wordLen]
-    rw [Nat.mul_add, Nat.mul_one]
-    omega
-  exact ⟨⟨trivial, trivial⟩,
-    (SplitTape.peakBits_call wCell _ e).trans_le (htot ▸ max_le (by omega) le_rfl), rfl⟩
+      e' = (SplitTape.step wCell e .allocWord).1 :=
+  ⟨⟨trivial, trivial⟩, (SplitTape.peakBits_call wCell _ e).trans_le
+    (max_le (Nat.le_add_right _ _) (step_allocWord_totalBits e).le), rfl⟩
 
 /-- `RunsTo` rule for an admissible `releaseWord`. -/
 private theorem RunsTo.call_releaseWord {wCell : ℕ} (e : SplitTape.State wCell)
     (h : 1 ≤ e.wordLen) :
     RunsTo e (SplitTape.call .releaseWord) e.totalBits fun e' _ =>
-      e' = (SplitTape.step wCell e .releaseWord).1 := by
-  have hws := SplitTape.step_releaseWord_words e h
-  have htot : (SplitTape.step wCell e .releaseWord).1.totalBits ≤ e.totalBits := by
-    dsimp only [SplitTape.State.totalBits, SplitTape.State.wordLen, SplitTape.State.bitLen]
-    rw [hws]
-    exact Nat.add_le_add_right (Nat.mul_le_mul_left wCell (Nat.sub_le _ 1)) _
-  exact ⟨⟨h, trivial⟩, (SplitTape.peakBits_call wCell _ e).trans_le (max_le le_rfl htot), rfl⟩
+      e' = (SplitTape.step wCell e .releaseWord).1 :=
+  ⟨⟨h, trivial⟩, (SplitTape.peakBits_call wCell _ e).trans_le (max_le le_rfl (by
+    dsimp only [SplitTape.State.totalBits]
+    rw [(step_releaseWord_lens e).1, (step_releaseWord_lens e).2]
+    exact Nat.add_le_add_right (Nat.mul_le_mul_left wCell (Nat.sub_le _ 1)) _)), rfl⟩
 
 /-- `RunsTo` rule for `SplitTape.rmwBits`. -/
 private theorem RunsTo.rmwBits {wCell : ℕ} (e : SplitTape.State wCell) (off n m v : ℕ)
@@ -672,25 +623,25 @@ theorem RunsTo.ite_rmwWord {wCell : ℕ} (c : Prop) [Decidable c] (e : SplitTape
 
 /-- Decode `len` extra bits of `encode` into a masked slot value from `s.readSlot`. -/
 theorem ofBits_encode_extra {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
-    (s : TailedSpace.State) (off len slot : ℕ) (hslot : slot < s.bitLen / wCell)
-    (hlen : len ≤ wCell)
+    (s : TailedSpace.State) (off len slot : ℕ)
     (hbit : ∀ k : Fin len, (encode wCell hw sd s).extraBit (off + k.val) =
       (s.readSlot wCell slot).testBit k.val) :
     (Nat.ofBits fun k : Fin len => (encode wCell hw sd s).flatBit
         (wCell * (encode wCell hw sd s).wordLen + off + k.val)) =
-      s.readSlot wCell slot &&& (2 ^ len - 1) :=
-  ofBits_extra_eq_readSlot (encode wCell hw sd s) s off slot
-    (hlen.trans (slotWidth_of_lt hslot).ge) fun k => by
-      rw [Nat.add_assoc, SplitTape.State.flatBit_extra, hbit k,
-        testBit_readSlot_of_lt s hslot (k.isLt.trans_le hlen)]
+      s.readSlot wCell slot &&& (2 ^ len - 1) := by
+  refine Nat.eq_of_testBit_eq fun r => ?_
+  rw [Nat.testBit_and, Nat.testBit_two_pow_sub_one]
+  by_cases hr : r < len
+  · rw [Nat.testBit_ofBits_lt _ _ hr, Nat.add_assoc, SplitTape.State.flatBit_extra,
+      hbit ⟨r, hr⟩, decide_eq_true hr, Bool.and_true]
+  · rw [Nat.testBit_ofBits_ge _ _ (Nat.le_of_not_lt hr), decide_eq_false hr, Bool.and_false]
 
 /-- Read bit `k` of word `i` via flattened-bit agreement with `s'`. -/
 theorem testBit_word_of_flatBit {wCell : ℕ} (e : SplitTape.State wCell)
-    (s' : TailedSpace.State) {i k : ℕ} (h1 : i < e.wordLen) (h2 : i < s'.bitLen / wCell)
-    (hk : k < wCell) (hflat : ∀ q < wCell * e.wordLen, e.flatBit q = s'.bit q) :
+    (s' : TailedSpace.State) {i k : ℕ} (h1 : i < e.wordLen) (hk : k < wCell)
+    (hflat : ∀ q < wCell * e.wordLen, e.flatBit q = s'.bit q) :
     (e.word i).testBit k = s'.bit (i * wCell + k) := by
-  rw [word_eq_readSlot_of_flatBit e s' h1 h2 hflat, TailedSpace.State.testBit_readSlot,
-    slotWidth_of_lt h2, ite_eq_left hk]
+  rw [word_eq_readSlot_of_flatBit e s' h1 hflat, testBit_readSlot_of_lt s' hk]
 
 /-- Simplified `step_rmwWord_flatBit` when the mask is `2 ^ T - 1`. -/
 theorem step_rmwWord_flatBit_loMask {wCell : ℕ} (e : SplitTape.State wCell)
@@ -737,26 +688,31 @@ theorem runsTo_pure {wCell : ℕ} {α : Type} {e : SplitTape.State wCell} (a : �
 /-- Bind-ready `RunsTo` rule for `SplitTape.call (.rmwWord i m v)`. -/
 theorem runsTo_rmwWord {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
     {i m v pk : ℕ} {k : ℕ → SplitTape.Prog α} {Q : SplitTape.State wCell → α → Prop}
-    (hi : i < e.wordLen) (hm : Fits wCell m) (hv : Fits wCell v) (hpk : e.totalBits ≤ pk)
+    (hi : i < e.wordLen) (hm : Fits wCell m) (hv : Fits wCell v)
     (hk : RunsTo (SplitTape.step wCell e (.rmwWord i m v)).1 (k (e.word i)) pk Q) :
     RunsTo e (SplitTape.call (.rmwWord i m v) >>= k) pk Q :=
-  RunsTo.bind_pk (RunsTo.call_rmwWord e i m v hi hm hv) hpk fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
+  RunsTo.bind_pk (RunsTo.call_rmwWord e i m v hi hm hv)
+    ((step_rmwWord_totalBits e i m v).symm.trans_le hk.totalBits_le)
+    fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
 
 /-- Bind-ready `RunsTo` rule for `SplitTape.call (.rmwBit p m v)`. -/
 theorem runsTo_rmwBit {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
     {p m v pk : ℕ} {k : ℕ → SplitTape.Prog α} {Q : SplitTape.State wCell → α → Prop}
-    (hp : p < e.bitLen) (hm : Fits 1 m) (hv : Fits 1 v) (hpk : e.totalBits ≤ pk)
+    (hp : p < e.bitLen) (hm : Fits 1 m) (hv : Fits 1 v)
     (hk : RunsTo (SplitTape.step wCell e (.rmwBit p m v)).1 (k (e.extraBit p).toNat) pk Q) :
     RunsTo e (SplitTape.call (.rmwBit p m v) >>= k) pk Q :=
-  RunsTo.bind_pk (RunsTo.call_rmwBit e p m v hp hm hv) hpk fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
+  RunsTo.bind_pk (RunsTo.call_rmwBit e p m v hp hm hv)
+    ((step_rmwBit_totalBits e p m v).symm.trans_le hk.totalBits_le)
+    fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
 
 /-- Bind-ready `RunsTo` rule for `SplitTape.call .allocBit`. -/
 theorem runsTo_allocBit {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
     {pk : ℕ} {k : Unit → SplitTape.Prog α} {Q : SplitTape.State wCell → α → Prop}
-    (h : e.bitLen + 1 < 2 * wCell) (hpk : e.totalBits + 1 ≤ pk)
+    (h : e.bitLen + 1 < 2 * wCell)
     (hk : RunsTo (SplitTape.step wCell e .allocBit).1 (k ()) pk Q) :
     RunsTo e (SplitTape.call .allocBit >>= k) pk Q :=
-  RunsTo.bind_pk (RunsTo.call_allocBit e h) hpk fun _ _ he => he ▸ hk
+  RunsTo.bind_pk (RunsTo.call_allocBit e h)
+    ((step_allocBit_totalBits e h).symm.trans_le hk.totalBits_le) fun _ _ he => he ▸ hk
 
 /-- Bind-ready `RunsTo` rule for `SplitTape.call .releaseBit`. -/
 theorem runsTo_releaseBit {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
@@ -769,10 +725,10 @@ theorem runsTo_releaseBit {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
 /-- Bind-ready `RunsTo` rule for `SplitTape.call .allocWord`. -/
 theorem runsTo_allocWord {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
     {pk : ℕ} {k : Unit → SplitTape.Prog α} {Q : SplitTape.State wCell → α → Prop}
-    (hpk : e.totalBits + wCell ≤ pk)
     (hk : RunsTo (SplitTape.step wCell e .allocWord).1 (k ()) pk Q) :
     RunsTo e (SplitTape.call .allocWord >>= k) pk Q :=
-  RunsTo.bind_pk (RunsTo.call_allocWord e) hpk fun _ _ he => he ▸ hk
+  RunsTo.bind_pk (RunsTo.call_allocWord e)
+    ((step_allocWord_totalBits e).symm.trans_le hk.totalBits_le) fun _ _ he => he ▸ hk
 
 /-- Bind-ready `RunsTo` rule for `SplitTape.call .releaseWord`. -/
 theorem runsTo_releaseWord {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
@@ -785,25 +741,27 @@ theorem runsTo_releaseWord {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
 /-- Bind-ready read-only `RunsTo` rule for `SplitTape.rmwBits off n 0 0`. -/
 theorem runsTo_rmwBits_read {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
     {off n pk : ℕ} {k : ℕ → SplitTape.Prog α} {Q : SplitTape.State wCell → α → Prop}
-    (h : off + n ≤ e.bitLen) (hpk : e.totalBits ≤ pk)
+    (h : off + n ≤ e.bitLen)
     (hk : RunsTo e (k (Nat.ofBits fun j : Fin n =>
       e.flatBit (wCell * e.wordLen + off + j.val))) pk Q) :
     RunsTo e (SplitTape.rmwBits off n 0 0 >>= k) pk Q :=
-  RunsTo.bind_pk (RunsTo.rmwBits_read e off n h) hpk fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
+  RunsTo.bind_pk (RunsTo.rmwBits_read e off n h) hk.totalBits_le fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
 
 /-- Bind-ready `RunsTo` rule for `SplitTape.rmwBits`. -/
 theorem runsTo_rmwBits {wCell : ℕ} {α : Type} {e : SplitTape.State wCell}
     {off n m v pk : ℕ} {k : ℕ → SplitTape.Prog α} {Q : SplitTape.State wCell → α → Prop}
-    (h : off + n ≤ e.bitLen) (hpk : e.totalBits ≤ pk)
+    (h : off + n ≤ e.bitLen)
     (hk : RunsTo ((SplitTape.spec wCell).clientState e (SplitTape.rmwBits off n m v))
       (k (Nat.ofBits fun j : Fin n => e.extraBit (off + j.val))) pk Q) :
     RunsTo e (SplitTape.rmwBits off n m v >>= k) pk Q :=
-  RunsTo.bind_pk (RunsTo.rmwBits e off n m v h) hpk fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
+  RunsTo.bind_pk (RunsTo.rmwBits e off n m v h)
+    ((rmwBits_totalBits e off n m v).symm.trans_le hk.totalBits_le)
+    fun _ _ ⟨he, hr⟩ => he ▸ hr ▸ hk
 
 /-- Finish `reswap` by writing `(off, n)` on the bit tape and matching `encode wCell hw sd s'`. -/
 theorem runsTo_rmwBits_encode {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCell K)
     (s' : TailedSpace.State) (e : SplitTape.State wCell) (off n m v : ℕ)
-    (h : off + n ≤ e.bitLen) (hpk : e.totalBits ≤ s'.bitLen)
+    (h : off + n ≤ e.bitLen)
     (hwl : e.wordLen = wordLen wCell sd s'.bitLen) (hbl : e.bitLen = bitLen wCell sd s'.bitLen)
     (hflat : ∀ q < s'.bitLen,
       (if wCell * e.wordLen + off ≤ q ∧ q < wCell * e.wordLen + off + n ∧
@@ -812,9 +770,8 @@ theorem runsTo_rmwBits_encode {wCell K : ℕ} (hw : 1 ≤ wCell) (sd : Seed wCel
       else e.flatBit q) = s'.bit (swapIdx wCell sd s'.bitLen q)) :
     RunsTo e (SplitTape.rmwBits off n m v >>= fun _ => pure ()) s'.bitLen fun e' _ =>
       e' = encode wCell hw sd s' := by
-  refine runsTo_rmwBits h hpk ((RunsTo.pure _ _).weaken (rmwBits_totalBits e off n m v ▸ hpk)
-    fun e' _ ⟨he', _⟩ => ?_)
-  subst he'
+  refine runsTo_rmwBits h (runsTo_pure _
+    ((rmwBits_totalBits e off n m v).trans (totalBits_eq_of_lens hwl hbl)).le ?_)
   have hst := SplitTape.rmwBits_lens e off n m v
   refine SplitTape.State.ext_flatBits (hst.1.trans hwl) (hst.2.trans hbl) fun q hq => ?_
   have hq' : q < s'.bitLen := totalBits_eq_of_lens (hst.1.trans hwl) (hst.2.trans hbl) ▸ hq
