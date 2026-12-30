@@ -631,124 +631,102 @@ theorem hasMinDummySteps_dynStringOTHonestEnv (SID : Type) (len : ℕ → ℕ) (
   rw [show 4 * stringOTCount len κ + 14 - 2 - 2 = 4 * stringOTCount len κ + 10 by omega]
   exact hloop (stringOTCount len κ) 10 _ htail
 
+private abbrev tagDynSessionHandler (SID : Type) {ιE : Type} (E : ιE → Type) (sid : SID) :=
+  OracleComp.sumHandler
+    (fun k => OracleComp.query (spec := probOracleSpec (SSP.dynSessionSpec SID E)) (.inl k))
+    fun q => ProbOracleComp.query (spec := SSP.dynSessionSpec SID E) (sid, q)
+
 private theorem eval_run_parFinLazy_tagDynSessionProg {SID : Type} [DecidableEq SID]
     {ιE : Type} {E : ιE → Type} {α : Type} (sid : SID)
     (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) :
     ((SSP.parFinLazy fun _ : SID => M).run
-      (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => OracleComp.query (spec := probOracleSpec (SSP.dynSessionSpec SID E)) (.inl k))
-          fun q => ProbOracleComp.query (spec := SSP.dynSessionSpec SID E) (sid, q))
-        prog)).eval = (M.run prog).eval := by
-  let I := OracleComp.sumHandler
-    (fun k => OracleComp.query (spec := probOracleSpec (SSP.dynSessionSpec SID E)) (.inl k))
-    (fun q => ProbOracleComp.query (spec := SSP.dynSessionSpec SID E) (sid, q))
+      (OracleComp.interpret (tagDynSessionHandler SID E sid) prog)).eval = (M.run prog).eval := by
+  have hdraw {ιJ : Type} {J : ιJ → Type} (N : Machine OracleSpec.empty J) (st : N.State) (k : ℕ)
+      (f : Fin (k + 1) → ProbOracleComp J α) :
+      (Machine.closeEval (N.runFrom (OracleComp.query (Sum.inl k) >>= f) st)).map Prod.fst =
+        (ProbComp.unifFin k).eval.bind fun a =>
+          (Machine.closeEval (N.runFrom (f a) st)).map Prod.fst := by
+    rw [← ProbOracleComp.sample_unifFin, Machine.runFrom_bind, Machine.runFrom_sample,
+      bind_map_left, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
   have hrun : ∀ (p : ProbOracleComp E α) (s : (SSP.parFinLazy fun _ : SID => M).State),
       (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M).runFrom
-        (OracleComp.interpret I p) s)).map Prod.fst =
+        (OracleComp.interpret (tagDynSessionHandler SID E sid) p) s)).map Prod.fst =
       (match (s : SID → Option M.State) sid with
        | some sM => PMF.pure sM
        | none => M.init.eval).bind fun sM => (Machine.closeEval (M.runFrom p sM)).map Prod.fst := by
     intro p
     induction p using OracleComp.induction with
-    | pure a =>
-      exact fun s => by
-        cases (s : SID → Option M.State) sid <;>
-          simp only [OracleComp.interpret_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-            PMF.pure_map, PMF.bind_const]
+    | pure _ => exact fun s => by cases (s : SID → Option M.State) sid <;> simp
     | query_bind u cont ih =>
       intro s
       rw [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind]
       rcases u with k | e
       · rw [OracleComp.interpret_query]
         change (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M).runFrom
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
-            OracleComp.interpret I (cont a)) s)).map Prod.fst = _
-        rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
-          Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
-        simp_rw [show ∀ sM : M.State,
-            (Machine.closeEval (M.runFrom (OracleComp.query (Sum.inl k) >>= cont) sM)).map
-              Prod.fst =
-            (ProbComp.unifFin k).eval.bind fun a =>
-              (Machine.closeEval (M.runFrom (cont a) sM)).map Prod.fst from fun sM => by
-          rw [← ProbOracleComp.sample_unifFin, Machine.runFrom_bind, Machine.runFrom_sample,
-            bind_map_left, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]]
-        cases hs : (s : SID → Option M.State) sid with
-        | some _ =>
-          exact (PMF.pure_bind _ _).symm ▸ congrArg (PMF.bind _) (funext fun a => by
-            simpa only [hs, PMF.pure_bind] using ih a s)
-        | none =>
-          pmf_swap
+          (OracleComp.query (Sum.inl k) >>= fun a =>
+            OracleComp.interpret (tagDynSessionHandler SID E sid) (cont a)) s)).map Prod.fst = _
+        rw [hdraw]
+        simp_rw [hdraw]
+        cases hs : (s : SID → Option M.State) sid
+        · pmf_swap
           simpa only [hs] using ih _ s
+        · exact (PMF.pure_bind _ _).symm ▸ congrArg (PMF.bind _) (funext fun a => by
+            simpa only [hs, PMF.pure_bind] using ih a s)
       · have hupd (a : E e) (sM' : M.State) :=
-          let s' : (SSP.parFinLazy fun _ : SID => M).State :=
-            Function.update (s : SID → Option M.State) sid (some sM')
-          have hu : (s' : SID → Option M.State) sid = some sM' := ite_eq_left rfl
-          by simpa only [hu, PMF.pure_bind] using ih a s'
+          by simpa only [show Function.update (s : SID → Option M.State) sid (some sM') sid =
+            some sM' from ite_eq_left rfl, PMF.pure_bind] using
+            ih a (Function.update (s : SID → Option M.State) sid (some sM'))
         cases hs : (s : SID → Option M.State) sid <;>
-          uc_norm [OracleComp.interpret_query, I, SSP.parFinLazy, hs, StateT.run,
-            Machine.runFrom_query]
+          uc_norm [OracleComp.interpret_query, tagDynSessionHandler, SSP.parFinLazy, hs,
+            StateT.run, Machine.runFrom_query]
         · exact congrArg (PMF.bind _) (funext fun _ =>
             congrArg (PMF.bind _) (funext fun x => hupd x.1 x.2))
         · exact congrArg (PMF.bind _) (funext fun x => hupd x.1 x.2)
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
-  rw [show (SSP.parFinLazy fun _ : SID => M).init.eval = PMF.pure (fun _ => none) from
-    ProbComp.eval_pure (fun _ => none)]
+  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
+    show (SSP.parFinLazy fun _ : SID => M).init.eval = PMF.pure (fun _ => none) from
+      ProbComp.eval_pure _]
   exact (PMF.pure_bind _ _).trans (hrun prog (fun _ => none))
 
 private theorem absorb_dynStringOTHonestEnv (SID : Type) (len : ℕ → ℕ)
     (sid : SID) (msgs : OTMessages (List Bool)) (b : Bool) (κ : ℕ) (z : List Bool) :
     absorbDynHybrid ∅ (dynMultiSessionHybrid SID 2 (OTInput (List Bool)) (OTOutput (List Bool)))
       (dynStringOTHonestEnv SID len sid msgs b) κ z =
-      OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => OracleComp.query (spec := probOracleSpec
-            (SSP.dynSessionSpec SID (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
-              (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-              (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)))) (.inl k))
-          fun q => ProbOracleComp.query (spec := SSP.dynSessionSpec SID _) (sid, q))
+      OracleComp.interpret (tagDynSessionHandler SID
+        (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
+          (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
+          (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)) sid)
         (stringOTHonestEnv len msgs b κ z) := by
-  let M := routeCorrupt ∅ (dynHybridWrap
-    (NQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
+  let M := routeCorrupt ∅ (dynHybridWrap (NQ := RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
     (NR := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR)
     (dynMultiSessionHybrid SID 2 (OTInput (List Bool)) (OTOutput (List Bool)) κ ∅))
   let s₀ : M.State := ()
   have hloop (k : ℕ) : M.runFrom (dynStringOTDeliverSubLoop SID sid k) s₀ =
-      (fun a => (a, s₀)) <$> OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => OracleComp.query (spec := probOracleSpec (SSP.dynSessionSpec SID _)) (.inl k))
-          fun q => ProbOracleComp.query (spec := SSP.dynSessionSpec SID _) (sid, q))
+      (fun a => (a, s₀)) <$> OracleComp.interpret (tagDynSessionHandler SID _ sid)
         (stringOTDeliverSubLoop k) := by
     induction k with
     | zero => rfl
     | succ k ih =>
-      rw [dynStringOTDeliverSubLoop, stringOTDeliverSubLoop, OracleComp.interpret_bind]
-      change M.runFrom (dynStringOTDeliverSubLoop SID sid k >>= _) s₀ = _
-      rw [Machine.runFrom_bind, ih, bind_map_left, map_bind]
+      rw [dynStringOTDeliverSubLoop, stringOTDeliverSubLoop, OracleComp.interpret_bind,
+        show M.runFrom _ s₀ = _ from Machine.runFrom_bind M _ _ s₀, ih, bind_map_left, map_bind]
       refine bind_congr fun _ => ?_
-      change M.runFrom (ProbOracleComp.query _ >>= _) s₀ = _
-      rw [Machine.runFrom_bind, Machine.runFrom_query]
+      rw [show M.runFrom _ s₀ = _ from Machine.runFrom_bind M _ _ s₀, Machine.runFrom_query]
       uc_norm [M, s₀, routeCorrupt, routeNet, dynHybridWrap, hybridWrapWith, dynMultiSessionHybrid,
-        StateT.run, OracleComp.interpret_bind, OracleComp.interpret_query]
-  have hparty (i : Fin 2) (x : OTInput (List Bool)) :
-      (M.handle (Sum.inl (i, ⟨sid, x⟩))).run s₀ =
-        (fun a => (a, s₀)) <$> ProbOracleComp.query (spec := SSP.dynSessionSpec SID _)
-          (sid, Sum.inl (i, x)) := by
+        tagDynSessionHandler, StateT.run, OracleComp.interpret_bind, OracleComp.interpret_query]
+  have hparty i x : (M.handle (Sum.inl (i, ⟨sid, x⟩))).run s₀ = (fun a => (a, s₀)) <$>
+      ProbOracleComp.query (spec := SSP.dynSessionSpec SID _) (sid, Sum.inl (i, x)) := by
     uc_norm [M, s₀, routeCorrupt, dynHybridWrap, hybridWrapWith, dynMultiSessionHybrid, StateT.run]
   have hnet (nq : StringOTNetQ) :
       (M.handle (Sum.inr (Sum.inr (DynNetQ.sub sid (Sum.inr (DynNetQ.outer nq)))))).run s₀ =
-        (fun a => (Sum.inr (Sum.inr a), s₀)) <$>
-          ProbOracleComp.query (spec := SSP.dynSessionSpec SID _)
-            (sid, Sum.inr (Sum.inr (DynNetQ.outer nq))) := by
+        (fun a => (Sum.inr (Sum.inr a), s₀)) <$> ProbOracleComp.query
+          (spec := SSP.dynSessionSpec SID _) (sid, Sum.inr (Sum.inr (DynNetQ.outer nq))) := by
     uc_norm [M, s₀, routeCorrupt, routeNet, dynHybridWrap, hybridWrapWith, dynMultiSessionHybrid,
       StateT.run]
-  dsimp only [absorbDynHybrid, Machine.link, dynStringOTHonestEnv, stringOTHonestEnv]
-  change (ProbOracleComp.sample (pure s₀) >>= fun s => Prod.fst <$> M.runFrom _ s) = _
-  rw [ProbOracleComp.sample_pure, pure_bind]
-  dsimp only [queryParty, queryAdv]
-  simp only [Machine.runFrom_bind, Machine.runFrom_query, hparty, hnet, hloop, bind_map_left,
-    map_bind, OracleComp.interpret_bind, OracleComp.interpret_pure,
-    Machine.runFrom_pure, map_pure]
+  rw [show absorbDynHybrid ∅ _ _ κ z =
+    ProbOracleComp.sample (pure s₀) >>= fun s => Prod.fst <$> M.runFrom _ s from rfl,
+    ProbOracleComp.sample_pure, pure_bind]
+  simp only [dynStringOTHonestEnv, stringOTHonestEnv, queryParty, queryAdv, Machine.runFrom_bind,
+    Machine.runFrom_query, hparty, hnet, hloop, bind_map_left, map_bind, OracleComp.interpret_bind,
+    OracleComp.interpret_pure, Machine.runFrom_pure, map_pure]
   rfl
 
 /-- Pull-model honest-run completeness of `dynStringOTProtocol SID len` in outer session `sid`,
@@ -758,12 +736,10 @@ theorem eval_exec_dynStringOTHonestEnv (SID : Type) [DecidableEq SID] (len : ℕ
     (hm₀ : msgs.m₀.length = len κ) (hm₁ : msgs.m₁.length = len κ) :
     (exec (dynStringOTProtocol SID len) (dummyAdversary 2 _ _) ∅
       (dynStringOTHonestEnv SID len sid msgs b) κ z).eval = PMF.pure true := by
-  rw [exec_composeDyn_dummy, absorb_dynStringOTHonestEnv]
-  have h := eval_run_parFinLazy_tagDynSessionProg sid
-    (corruptRouter ∅ (stringOTProtocol len κ ∅)) (stringOTHonestEnv len msgs b κ z)
-  exact h.trans (by
-    simpa only [exec, execMachine, dummyAdversary, Machine.liftRight_id, Machine.run_comp,
-      Machine.link_id] using eval_exec_stringOTHonestEnv len msgs b κ z hm₀ hm₁)
+  rw [exec_composeDyn_dummy, absorb_dynStringOTHonestEnv, dynSessionRouter,
+    eval_run_parFinLazy_tagDynSessionProg]
+  simpa only [exec, execMachine, dummyAdversary, Machine.liftRight_id, Machine.run_comp,
+    Machine.link_id] using eval_exec_stringOTHonestEnv len msgs b κ z hm₀ hm₁
 
 /-- Honest-run completeness in `UC.TypedPush`: at any `fuel ≥ 4 * stringOTCount len κ + 15`
 (and hence at `ucPullBridgeFuel (stringOTCount len κ + 5) 1 = 4 * stringOTCount len κ + 21`),
