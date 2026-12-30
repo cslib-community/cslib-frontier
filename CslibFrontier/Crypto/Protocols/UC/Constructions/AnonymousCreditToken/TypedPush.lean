@@ -72,9 +72,11 @@ transporting the pull statements along `ucTypedPushSystem`:
 * `not_voleACT_fact_typedPush_immediateIssue_indistinguishableWithin_lt`,
   `not_voleACT_fact_typedPush_stmtBound_indistinguishableWithin_lt`: concrete
   `¬ Game.IndistinguishableWithin` forms.
+* `VOLEACTPushEmulatesFactOn.mono`: contravariant monotonicity in the source profile.
 * `not_voleACTPushEmulatesFactOn_execCut_immediateIssue`,
-  `not_voleACTPushEmulatesFactOn_execCut_stmtBound`: asymptotic non-emulation on the
-  execution-capped source profile.
+  `not_voleACTPushEmulatesFactOn_execCut_stmtBound`: unconditional asymptotic non-emulation on the
+  `ExecCap`-restricted source profile `(voleACTExecCutSource n control).andTester (ExecCap ...)`,
+  with no computability or PPT hypothesis on `cfg`.
 
 ## Scope and model boundary
 
@@ -530,38 +532,34 @@ abbrev factPushSystem (maxCredit ctxBound : ℕ → ℕ) (κ : ℕ) (C : Finset 
     (S : FactPushSimulator n Q R) (Z : ACTPushEnvironment n Q R) :=
   execSystem (ucProtoComp (fact n maxCredit ctxBound).toProtocol κ C) S Z
 
-private theorem queryParty_partyOnly (i : Fin (n + 1)) (x : ACTInput) :
-    ProbOracleComp.QueriesSatisfy (fun q => q.isLeft)
-      (queryParty (Out := ACTOutput n) (AdvQ := Q) (AdvR := R) i x) :=
-  OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inl (i, x))) rfl
-
 section Core
 
 variable {cfg : VOLEACTConfig} {κ b : ℕ} {C : Finset (Fin (n + 1))}
   {Z : Environment (n + 1) ACTInput (ACTOutput n) Q R} {z : List Bool}
 
 private theorem eval_exec_push_separation
-    (hparty : ProbOracleComp.QueriesSatisfy (fun q => q.isLeft) (Z κ z))
+    {Z₀ : Environment (n + 1) ACTInput (ACTOutput n) Unit Unit}
+    {prog : ProbOracleComp (partySpec (n + 1) ACTInput (ACTOutput n)) Bool}
+    (hZ : Z κ z = liftParty prog) (hZ₀ : Z₀ κ z = liftParty prog)
     (hb : ProbOracleComp.IsQueryBounded (Z κ z) b)
-    (hideal : ∀ S, (UC.exec (fact n cfg.maxCredit cfg.ctxBound).toProtocol S C Z κ z).eval =
+    (hideal : ∀ S, (UC.exec (fact n cfg.maxCredit cfg.ctxBound).toProtocol S C Z₀ κ z).eval =
       PMF.pure true)
-    (hadv : ∀ A S, Game.advantage (ucGame (voleACTProtocol cfg n) A ⟨C, Z, z⟩ κ)
-      (ucGame (fact n cfg.maxCredit cfg.ctxBound).toProtocol S ⟨C, Z, z⟩ κ) = 1)
+    (hadv : ∀ A S, Game.advantage (ucGame (voleACTProtocol cfg n) A ⟨C, Z₀, z⟩ κ)
+      (ucGame (fact n cfg.maxCredit cfg.ctxBound).toProtocol S ⟨C, Z₀, z⟩ κ) = 1)
     (hnone : ∀ (S : FactPushSimulator n Q R) (fuel : ℕ), fuel < ucPullBridgeFuel b 0 →
       (run (factPushSystem cfg.maxCredit cfg.ctxBound κ C S (ucEnvComp Z κ)) z fuel).eval =
         PMF.pure none)
-    [Nonempty R] (A : VOLEACTPushAdversary n Q R) (S : FactPushSimulator n Q R) (fuel₁ fuel₂ : ℕ) :
+    (A : VOLEACTPushAdversary n Q R) (S : FactPushSimulator n Q R) (fuel₁ fuel₂ : ℕ) :
     (exec (voleACTPushSystem cfg κ C A (ucEnvComp Z κ)) z fuel₁).eval = PMF.pure false ∧
       (exec (factPushSystem cfg.maxCredit cfg.ctxBound κ C S (ucEnvComp Z κ)) z fuel₂).eval =
         PMF.pure (decide (ucPullBridgeFuel b 0 ≤ fuel₂)) := by
-  obtain ⟨r⟩ := ‹Nonempty R›
-  let idle {NQ NR : Type} : ExecAdversary (n + 1) ACTInput (ACTOutput n) NQ NR Q R := fun _ _ =>
-    { State := PUnit, init := pure PUnit.unit, handle := fun _ => pure r }
+  let idle {NQ NR : Type} : ExecAdversary (n + 1) ACTInput (ACTOutput n) NQ NR Unit Unit :=
+    fun _ _ => { State := PUnit, init := pure PUnit.unit, handle := fun _ => pure () }
   constructor
   · let f := max fuel₁ (ucPullBridgeFuel b 0)
     have hfalse : (exec (voleACTPushSystem cfg κ C A (ucEnvComp Z κ)) z f).eval =
         PMF.pure false := by
-      rw [eval_exec_execSystem_of_partyOnly _ A C Z κ z idle hparty hb (le_max_right _ _)]
+      rw [eval_exec_execSystem_of_liftParty _ A C Z κ z idle Z₀ hZ hZ₀ hb (le_max_right _ _)]
       have h1 := hadv idle idle
       simp only [ucGame] at h1
       rw [hideal idle, Game.advantage_pure_true, Game.failProbability_eq] at h1
@@ -576,7 +574,7 @@ private theorem eval_exec_push_separation
     rw [typedPushGame, hfalse]
     simp
   · by_cases hf : ucPullBridgeFuel b 0 ≤ fuel₂
-    · rw [eval_exec_execSystem_of_partyOnly _ S C Z κ z idle hparty hb hf, hideal idle,
+    · rw [eval_exec_execSystem_of_liftParty _ S C Z κ z idle Z₀ hZ hZ₀ hb hf, hideal idle,
         decide_eq_true hf]
     · rw [eval_exec, hnone S fuel₂ (Nat.lt_of_not_le hf), PMF.pure_map, decide_eq_false hf]
       rfl
@@ -608,7 +606,7 @@ section ImmediateIssue
 variable (cfg : VOLEACTConfig) {κ : ℕ} {C : Finset (Fin (n + 1))} {client : Fin (n + 1)}
   {ctx : List Bool} {amt : ℕ} (h0C : (0 : Fin (n + 1)) ∉ C) (hc0 : client ≠ 0) (hcC : client ∉ C)
   (hctx : ctx.length ≤ cfg.ctxBound κ) (hamt₁ : 1 ≤ amt) (hamt₂ : amt < cfg.maxCredit κ)
-  (z : List Bool) [Nonempty R]
+  (z : List Bool)
 include h0C hc0 hcC hctx hamt₁ hamt₂
 
 /-- **Exact push separation on immediate issuance.** For every native push adversary `A` and every
@@ -623,12 +621,18 @@ theorem advantage_voleACT_fact_typedPush_immediateIssue (A : VOLEACTPushAdversar
     Game.advantage (exec (voleACTPushSystem cfg κ C A Z) z fuel₁).eval
       (exec (factPushSystem cfg.maxCredit cfg.ctxBound κ C S Z) z fuel₂).eval =
         if ucPullBridgeFuel 2 0 ≤ fuel₂ then 1 else 0 := by
-  refine advantage_push_separation (eval_exec_push_separation ?_ ?_
+  let prog : ProbOracleComp (partySpec (n + 1) ACTInput (ACTOutput n)) Bool := do
+    let _ ← ProbOracleComp.query (client, .issueReq ctx amt)
+    let out ← ProbOracleComp.query (0, .pollPendingIssue)
+    return out.isSome
+  have hlift (Q' R' : Type) :
+      actImmediateIssueEnv n (AdvQ := Q') (AdvR := R') client ctx amt κ z = liftParty prog := by
+    simp only [actImmediateIssueEnv, prog, liftParty_bind, liftParty_query, liftParty_pure]
+  refine advantage_push_separation (eval_exec_push_separation (hlift Q R) (hlift Unit Unit) ?_
     (fun S => eval_exec_fact_of_runFrom S fun sS => ?_)
     (fun A S => advantage_voleACT_vs_fact_immediateIssue_eq_one cfg A S C h0C hc0 hcC hctx hamt₁
       hamt₂ z) (fun S _ hlt => eval_run_execSystem_party_party_eq_none _ S C κ
         (cont := fun _ out => pure out.isSome) rfl hlt) A S fuel₁ fuel₂)
-  · exact (queryParty_partyOnly _ _).bind fun _ => (queryParty_partyOnly _ _).bind fun _ => .pure _
   · exact (actImmediateIssueEnv_withinCalls n client ctx amt C z κ).of_le fun q => by
       cases q <;> simp
   · dsimp only [actImmediateIssueEnv]
@@ -668,7 +672,7 @@ variable (cfg : VOLEACTConfig) {κ : ℕ} {C : Finset (Fin (n + 1))} {client : F
       ∀ o ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
         cfg.stmtBound κ < (encActNIZKStmt (ck,
           .issue ⟨ctx, actCom cfg.toVOLEACTRelConfig κ ck nf ctx amt o, amt⟩)).length)
-  (z : List Bool) [Nonempty R]
+  (z : List Bool)
 include hc0 hcC hctx hamt₁ hamt₂ hstmt
 
 /-- **Exact push separation on the statement-length bound.** When `cfg.stmtBound κ` rejects the
@@ -683,12 +687,17 @@ theorem advantage_voleACT_fact_typedPush_stmtBound (A : VOLEACTPushAdversary n Q
     Game.advantage (exec (voleACTPushSystem cfg κ C A Z) z fuel₁).eval
       (exec (factPushSystem cfg.maxCredit cfg.ctxBound κ C S Z) z fuel₂).eval =
         if ucPullBridgeFuel 1 0 ≤ fuel₂ then 1 else 0 := by
-  refine advantage_push_separation (eval_exec_push_separation ?_ ?_
+  let prog : ProbOracleComp (partySpec (n + 1) ACTInput (ACTOutput n)) Bool := do
+    let out ← ProbOracleComp.query (client, .issueReq ctx amt)
+    return out.isSome
+  have hlift (Q' R' : Type) :
+      actIssueAckEnv n (AdvQ := Q') (AdvR := R') client ctx amt κ z = liftParty prog := by
+    simp only [actIssueAckEnv, prog, liftParty_bind, liftParty_query, liftParty_pure]
+  refine advantage_push_separation (eval_exec_push_separation (hlift Q R) (hlift Unit Unit) ?_
     (fun S => eval_exec_fact_of_runFrom S fun sS => ?_)
     (fun A S => advantage_voleACT_vs_fact_stmtBound_eq_one cfg A S C hc0 hcC hctx hamt₁ hamt₂ hstmt
       z) (fun S _ hlt => eval_run_execSystem_party_eq_none _ S C κ
         (cont := fun out => pure out.isSome) rfl hlt) A S fuel₁ fuel₂)
-  · exact (queryParty_partyOnly _ _).bind fun _ => .pure _
   · exact (actIssueAckEnv_withinCalls n client ctx amt C z κ).of_le fun q => by cases q <;> simp
   · dsimp only [actIssueAckEnv]
     rw [runFrom_fact_queryParty_bind cfg.maxCredit cfg.ctxBound S hcC]
@@ -740,64 +749,61 @@ schedules. -/
 
 variable {cfg control}
 
+/-- Monotonicity of `VOLEACTPushEmulatesFactOn`: contravariant in source adversary eligibility and
+test admission, matching `Computational.EmulatesOn.mono`. -/
+theorem VOLEACTPushEmulatesFactOn.mono
+    {p p' : Computational.Profile (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n)
+      (ACTFullNetR n) Q R}
+    (h : VOLEACTPushEmulatesFactOn cfg control p)
+    (hpE : ∀ A, p'.Eligible control A → p.Eligible control A)
+    (hpT : ∀ A, p'.Eligible control A → ∀ C Z,
+      p'.Tests (actPartyPort n) control A C Z → p.Tests (actPartyPort n) control A C Z) :
+    VOLEACTPushEmulatesFactOn cfg control p' := fun A hA =>
+  let ⟨S, hS⟩ := h A (hpE A hA)
+  ⟨S, fun C Z hZ => hS C Z (hpT A hA C Z hZ)⟩
+
 private theorem not_voleACTPushEmulatesFactOn_of_advantage {t : ℕ} {C : Finset (Fin (n + 1))}
+    {p : Computational.Profile (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
+    {A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R}
     {Z : Environment (n + 1) ACTInput (ACTOutput n) Q R}
-    (hpull : ¬ Computational.EmulatesOn (actPartyPort n) control
-      ((voleACTExecCutSource n control).andTester
-        (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n)))
-      (factExecCutTarget n cfg.maxCredit cfg.ctxBound control)
-      (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol)
-    (hZ : Z.IsPPT (actPartyPort n) control) (hcost : HasPolyRequestCost (actPartyPort n) control Z)
+    (hA : p.Eligible control A) (hT : p.Tests (actPartyPort n) control A C Z)
     (hadv : ∃ᶠ κ in Filter.atTop, ∀ (A : VOLEACTPushAdversary n Q R) (S : FactPushSimulator n Q R)
       (fuel₁ fuel₂ : ℕ), Game.advantage
         (exec (voleACTPushSystem cfg κ C A (ucEnvComp Z κ)) [] fuel₁).eval
         (exec (factPushSystem cfg.maxCredit cfg.ctxBound κ C S (ucEnvComp Z κ)) [] fuel₂).eval =
           if t ≤ fuel₂ then 1 else 0) :
-    ¬ VOLEACTPushEmulatesFactOn cfg control (voleACTExecCutSource n control) ∧
-      (IsPPTOn encUnary encBits cfg.nullifierSample →
-        ¬ VOLEACTPushEmulatesFactOn cfg control ((voleACTExecCutSource n control).andTester
-          (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
-            (voleACTProtocol cfg n)))) := by
-  obtain ⟨A, hA⟩ : ∃ A, (voleACTExecCutSource n control).Eligible control A := by
-    by_contra! hno
-    exact hpull fun A hA => (hno A hA).elim
-  have hcore : ∀ p : Computational.Profile (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n)
-      (ACTFullNetR n) Q R, p.Eligible control A → p.Tests (actPartyPort n) control A C Z →
-        ¬ VOLEACTPushEmulatesFactOn cfg control p := fun p hp hT hem => by
-    obtain ⟨S, hS⟩ := hem A hp
-    obtain ⟨fuel₀, hclose⟩ := hS C Z hT
-    have hneg := hclose (fun κ z => fuel₀ κ z + t) (fun _ _ => Nat.le_add_right _ _)
-      (fun _ => pure []) (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
-    refine not_negligible_of_frequently_ge one_ne_zero (hadv.mono fun κ h => ?_) hneg
-    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
-    exact ((h (ucAdvComp A κ C) (S κ C) _ _).trans (ite_eq_left (Nat.le_add_left _ _))).ge
-  exact ⟨hcore _ hA ⟨hZ, hcost⟩, fun hnull => hcore _ hA ⟨hZ, hcost,
-    (voleACTExecCutTarget_tests_of_source cfg n hnull control hA C ⟨hZ, hcost⟩).2⟩⟩
+    ¬ VOLEACTPushEmulatesFactOn cfg control p := fun hem => by
+  obtain ⟨S, hS⟩ := hem A hA
+  obtain ⟨fuel₀, hclose⟩ := hS C Z hT
+  have hneg := hclose (fun κ z => fuel₀ κ z + t) (fun _ _ => Nat.le_add_right _ _)
+    (fun _ => pure []) (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+  refine not_negligible_of_frequently_ge one_ne_zero (hadv.mono fun κ h => ?_) hneg
+  simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+  exact ((h (ucAdvComp A κ C) (S κ C) _ _).trans (ite_eq_left (Nat.le_add_left _ _))).ge
 
 /-- **Push lift of `not_emulatesOn_voleACT_fact_execCut_immediateIssue`:** no family of native push
-simulators emulates `fact` for `voleACTProtocol cfg n` in push execution, already on the
-request-cost-bounded strict-PPT source `voleACTExecCutSource`. The second part keeps this on the
-narrower source whose tests also carry `ExecCap`, for a strict-PPT nullifier sampler. -/
+simulators emulates `fact` for `voleACTProtocol cfg n` in push execution on the `ExecCap`-restricted
+source profile `(voleACTExecCutSource n control).andTester (ExecCap ...)`, with no computability or
+PPT hypothesis on `cfg`. Subsumes non-emulation on `voleACTExecCutSource`, `voleACTExecCutTarget`,
+and `Computational.Profile.all (actRealNetPort n)` via `VOLEACTPushEmulatesFactOn.mono`. -/
 theorem not_voleACTPushEmulatesFactOn_execCut_immediateIssue {C : Finset (Fin (n + 1))}
     (h0C : (0 : Fin (n + 1)) ∉ C) {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
     {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
     (hfreq : ∃ᶠ κ in Filter.atTop, ctx.length ≤ cfg.ctxBound κ ∧ amt < cfg.maxCredit κ) :
-    ¬ VOLEACTPushEmulatesFactOn cfg control (voleACTExecCutSource n control) ∧
-      (IsPPTOn encUnary encBits cfg.nullifierSample →
-        ¬ VOLEACTPushEmulatesFactOn cfg control ((voleACTExecCutSource n control).andTester
-          (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
-            (voleACTProtocol cfg n)))) := by
-  have : Nonempty R := ⟨control.replyDecoder.decode []⟩
-  exact not_voleACTPushEmulatesFactOn_of_advantage
-    (not_emulatesOn_voleACT_fact_execCut_immediateIssue cfg control _ C h0C hc0 hcC hamt₁ hfreq)
-    (actImmediateIssueEnv_isPPT n control client ctx amt)
-    (actImmediateIssueEnv_hasPolyRequestCost n control client ctx amt)
+    ¬ VOLEACTPushEmulatesFactOn cfg control ((voleACTExecCutSource n control).andTester
+      (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
+        (voleACTProtocol cfg n))) := by
+  obtain ⟨A, hA, hT⟩ := exists_eligible_execCap_actIssueEnv n control
+  exact not_voleACTPushEmulatesFactOn_of_advantage hA (hT cfg C hc0 hcC ctx amt).1
     (hfreq.mono fun κ ⟨hctx, hamt₂⟩ => advantage_voleACT_fact_typedPush_immediateIssue cfg h0C hc0
       hcC hctx hamt₁ hamt₂ [])
 
-/-- **Push lift of `not_emulatesOn_voleACT_fact_execCut_stmtBound`:** the same two non-emulation
-statements, on the one-query test, whenever `cfg.stmtBound` infinitely often rejects the issuance
-statement of a request that `fact` admits. The issuer may be corrupted. -/
+/-- **Push lift of `not_emulatesOn_voleACT_fact_execCut_stmtBound`:** the same unconditional
+non-emulation on `(voleACTExecCutSource n control).andTester (ExecCap ...)`, witnessed by the
+one-query test, whenever `cfg.stmtBound` infinitely often rejects the issuance statement of a
+request that `fact` admits. The issuer may be corrupted, and no computability or PPT hypothesis on
+`cfg` is assumed. Subsumes `voleACTExecCutSource`, `voleACTExecCutTarget`, and
+`Computational.Profile.all (actRealNetPort n)` via `VOLEACTPushEmulatesFactOn.mono`. -/
 theorem not_voleACTPushEmulatesFactOn_execCut_stmtBound {C : Finset (Fin (n + 1))}
     {client : Fin (n + 1)} (hc0 : client ≠ 0) (hcC : client ∉ C)
     {ctx : List Bool} {amt : ℕ} (hamt₁ : 1 ≤ amt)
@@ -807,16 +813,11 @@ theorem not_voleACTPushEmulatesFactOn_execCut_stmtBound {C : Finset (Fin (n + 1)
           ∀ o ∈ (ProbComp.eval (cfg.com.openSample κ)).support,
             cfg.stmtBound κ < (encActNIZKStmt (ck,
               .issue ⟨ctx, actCom cfg.toVOLEACTRelConfig κ ck nf ctx amt o, amt⟩)).length) :
-    ¬ VOLEACTPushEmulatesFactOn cfg control (voleACTExecCutSource n control) ∧
-      (IsPPTOn encUnary encBits cfg.nullifierSample →
-        ¬ VOLEACTPushEmulatesFactOn cfg control ((voleACTExecCutSource n control).andTester
-          (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
-            (voleACTProtocol cfg n)))) := by
-  have : Nonempty R := ⟨control.replyDecoder.decode []⟩
-  exact not_voleACTPushEmulatesFactOn_of_advantage
-    (not_emulatesOn_voleACT_fact_execCut_stmtBound cfg control _ C hc0 hcC hamt₁ hfreq)
-    (actIssueAckEnv_isPPT n control client ctx amt)
-    (actIssueAckEnv_hasPolyRequestCost n control client ctx amt)
+    ¬ VOLEACTPushEmulatesFactOn cfg control ((voleACTExecCutSource n control).andTester
+      (Computational.ExecCap (actPartyPort n) (actFullNetPort n) control
+        (voleACTProtocol cfg n))) := by
+  obtain ⟨A, hA, hT⟩ := exists_eligible_execCap_actIssueEnv n control
+  exact not_voleACTPushEmulatesFactOn_of_advantage hA (hT cfg C hc0 hcC ctx amt).2
     (hfreq.mono fun κ ⟨hctx, hamt₂, hstmt⟩ => advantage_voleACT_fact_typedPush_stmtBound cfg hc0 hcC
       hctx hamt₁ hamt₂ hstmt [])
 
@@ -826,17 +827,19 @@ end Separation
 
 /-! ### Closed witnesses -/
 
--- Exact ideal thresholds `5` and `3` for every base configuration and all native participants.
-private example (cfg : VOLEACTConfig) (κ : ℕ) (A : VOLEACTPushAdversary 1 Unit Unit)
-    (S : FactPushSimulator 1 Unit Unit) :
+-- Exact ideal thresholds `5` and `3` for every base configuration, witnessed at empty control reply
+-- type `R = Empty` by always-yielding native components.
+private example (cfg : VOLEACTConfig) (κ : ℕ) :
     let c : VOLEACTConfig :=
       { cfg with maxCredit := fun _ => 2, ctxBound := fun _ => 0, stmtBound := fun _ => 0 }
-    let adv (Z : Environment 2 ACTInput (ACTOutput 1) Unit Unit) (f₁ f₂ : ℕ) :=
+    let A : VOLEACTPushAdversary 1 Unit Empty := .ofPure Unit () fun _ _ => (.yield, ())
+    let S : FactPushSimulator 1 Unit Empty := .ofPure Unit () fun _ _ => (.yield, ())
+    let adv (Z : Environment 2 ACTInput (ACTOutput 1) Unit Empty) (f₁ f₂ : ℕ) :=
       Game.advantage (exec (voleACTPushSystem c κ ∅ A (ucEnvComp Z κ)) [] f₁).eval
         (exec (factPushSystem c.maxCredit c.ctxBound κ ∅ S (ucEnvComp Z κ)) [] f₂).eval
     adv (actImmediateIssueEnv 1 1 [] 1) 0 5 = 1 ∧ adv (actImmediateIssueEnv 1 1 [] 1) 5 4 = 0 ∧
       adv (actIssueAckEnv 1 1 [] 1) 0 3 = 1 ∧ adv (actIssueAckEnv 1 1 [] 1) 3 2 = 0 := by
-  intro c adv
+  intro c A S adv
   have h1 := advantage_voleACT_fact_typedPush_immediateIssue c (κ := κ) (C := ∅) (client := 1)
     (ctx := []) (amt := 1) (by simp) (by decide) (by simp) le_rfl le_rfl Nat.one_lt_two [] A S
   have h2 := advantage_voleACT_fact_typedPush_stmtBound c (κ := κ) (C := ∅) (client := 1)
@@ -847,13 +850,24 @@ private example (cfg : VOLEACTConfig) (κ : ℕ) (A : VOLEACTPushAdversary 1 Uni
   exact ⟨(h1 0 5).trans (ite_eq_left (by decide)), (h1 5 4).trans (ite_eq_right (by decide)),
     (h2 0 3).trans (ite_eq_left (by decide)), (h2 3 2).trans (ite_eq_right (by decide))⟩
 
--- Closed asymptotic non-emulation over every control port.
+-- Closed asymptotic non-emulation over every control port on the `ExecCap`-restricted source,
+-- and on `voleACTExecCutSource` and `voleACTExecCutTarget` via `VOLEACTPushEmulatesFactOn.mono`.
 private example (cfg : VOLEACTConfig) {Q R : Type} (control : WordPort Q R) :
     let c : VOLEACTConfig := { cfg with maxCredit := fun _ => 2, ctxBound := fun _ => 0 }
-    ¬ VOLEACTPushEmulatesFactOn (n := 1) c control (voleACTExecCutSource 1 control) :=
-  (not_voleACTPushEmulatesFactOn_execCut_immediateIssue (C := ∅) (client := 1) (ctx := [])
-    (amt := 1) (by simp) (by decide) (by simp) le_rfl
-    (Filter.Frequently.of_forall fun _ => ⟨le_rfl, Nat.one_lt_two⟩)).1
+    ¬ VOLEACTPushEmulatesFactOn (n := 1) c control
+        ((voleACTExecCutSource 1 control).andTester
+          (Computational.ExecCap (actPartyPort 1) (actFullNetPort 1) control
+            (voleACTProtocol c 1))) ∧
+      ¬ VOLEACTPushEmulatesFactOn (n := 1) c control (voleACTExecCutSource 1 control) ∧
+      ¬ VOLEACTPushEmulatesFactOn (n := 1) c control (voleACTExecCutTarget c 1 control) := by
+  intro c
+  have h := not_voleACTPushEmulatesFactOn_execCut_immediateIssue (n := 1) (cfg := c)
+    (control := control) (C := ∅) (client := 1) (ctx := []) (amt := 1) (by simp) (by decide)
+    (by simp) le_rfl (Filter.Frequently.of_forall fun _ => ⟨le_rfl, Nat.one_lt_two⟩)
+  exact ⟨h,
+    fun hem => h (hem.mono (fun _ hA => hA) fun _ _ _ _ ⟨hZ, hcost, _⟩ => ⟨hZ, hcost⟩),
+    fun hem => h (hem.mono (fun _ ⟨hAp, _⟩ => ⟨hAp, trivial⟩)
+      fun _ _ _ _ ⟨hZ, _, hcap⟩ => ⟨hZ, hcap⟩)⟩
 
 -- Spend-order anonymity from a state holding two spendable notes, at the step budget `13`.
 private example (C : Finset (Fin 3)) :

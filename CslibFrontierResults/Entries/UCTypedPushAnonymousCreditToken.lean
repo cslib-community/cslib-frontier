@@ -22,6 +22,8 @@ register_result "uc-typedpush-party-only-environments" where
   original := true
   sources := []
   theorems := [
+    eval_run_execSystem_of_liftParty,
+    eval_exec_execSystem_of_liftParty,
     eval_run_execSystem_of_partyOnly,
     eval_exec_execSystem_of_partyOnly,
     eval_run_execSystem_party_eq_none,
@@ -32,7 +34,10 @@ register_result "uc-typedpush-party-only-environments" where
     claimed; no computational hardness assumption). For an embedded pull environment that queries \
     only the party port, at most b times, the push run of an embedded protocol (ucProtoComp) \
     against any native PushComponent adversary, with no query bound on it, has the output law of \
-    the pull execution once 2 * b + 1 scheduler steps are available. The threshold is shown tight \
+    the pull execution once 2 * b + 1 scheduler steps are available. The cross-port UC.liftParty \
+    form lets the pull adversary live over any adversary port (such as (Unit, Unit)), requiring no \
+    nonemptiness assumption on the push adversary's reply type; the same-port QueriesSatisfy form \
+    follows by stripping the unused adversary port. The threshold is shown tight \
     for environments opening with one or two party queries (undecided with probability 1 below 3, \
     respectively 5, steps). Environments are embedded, not native EnvComponent participants; no \
     equivalence with interactive Turing machine UC (Canetti2020) is claimed."
@@ -61,6 +66,7 @@ register_result "uc-typedpush-anonymous-credit-token" where
     advantage_voleACT_fact_typedPush_stmtBound,
     not_voleACT_fact_typedPush_immediateIssue_indistinguishableWithin_lt,
     not_voleACT_fact_typedPush_stmtBound_indistinguishableWithin_lt,
+    VOLEACTPushEmulatesFactOn.mono,
     not_voleACTPushEmulatesFactOn_execCut_immediateIssue,
     not_voleACTPushEmulatesFactOn_execCut_stmtBound
   ]
@@ -80,7 +86,10 @@ register_result "uc-typedpush-anonymous-credit-token" where
     separation of voleACTProtocol from fact by a two-query environment (the issuer sees issuance \
     requests immediately in fact but only after delivery in the protocol) and a one-query \
     environment (cfg.stmtBound rejects a request fact admits): exact advantage 1 from ideal fuel \
-    5, respectively 3, and 0 below, against every native simulator, hence non-emulation on \
-    voleACTExecCutSource (and on its ExecCap restriction for a strict-PPT nullifier sampler). \
+    5, respectively 3, and 0 below, against every native simulator and over every control port \
+    (no nonemptiness assumption on the control reply type), hence unconditional non-emulation on \
+    the ExecCap-restricted source profile (voleACTExecCutSource n control).andTester (ExecCap ...) \
+    with no computability or PPT hypothesis on cfg (subsuming voleACTExecCutSource, \
+    voleACTExecCutTarget, and Profile.all via VOLEACTPushEmulatesFactOn.mono). \
     The separations concern this formulation of fact and are not attacks on the published \
     VOLE-ACT protocol; no simulator and no UC realization of fact is claimed."

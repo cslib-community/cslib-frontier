@@ -100,8 +100,10 @@ theorems here are original library infrastructure (not cited theorems of `[VOLEA
 * `Cslib.Crypto.Protocols.UC.VOLEACT.actImmediateIssueEnv_isPPT`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.actImmediateIssueEnv_hasPolyRequestCost`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.actIssueAckEnv_isPPT`,
-  `Cslib.Crypto.Protocols.UC.VOLEACT.actIssueAckEnv_hasPolyRequestCost`: PPT and cost certificates
-  for the Difference #1 and #5 distinguishing environments.
+  `Cslib.Crypto.Protocols.UC.VOLEACT.actIssueAckEnv_hasPolyRequestCost`,
+  `Cslib.Crypto.Protocols.UC.VOLEACT.exists_eligible_execCap_actIssueEnv`: PPT, cost, and
+  computability-free `ExecCap` admission certificates for the Difference #1 and #5 distinguishing
+  environments.
 * `Cslib.Crypto.Protocols.UC.VOLEACT.not_emulatesOn_voleACT_fact_execCut_immediateIssue`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.exists_runtimeBudget_not_concreteEmulates_immediateIssue`,
   `Cslib.Crypto.Protocols.UC.VOLEACT.not_emulatesOn_voleACT_fact_execCut_stmtBound`,
@@ -669,6 +671,31 @@ private theorem protocolCap_constAdv_issue (cfg : VOLEACTConfig) {n : ℕ} {Q R 
     rw [hpoll] at hm2
     exact WordInterface.eq_of_mem_lowerWith_pure hm2 ▸ hnone
 
+/-- Library theorem (no cited result): for every control port `control`, there is a single
+`voleACTExecCutSource`-eligible adversary (witnessed by a stateless constant-reply adversary)
+against which both `actImmediateIssueEnv` and `actIssueAckEnv` are admitted by
+`(voleACTExecCutSource n control).andTester (ExecCap ...)` for every configuration `cfg`, corruption
+set `C`, and honest client `client`, with **no** computability or PPT hypotheses on `cfg`. -/
+theorem exists_eligible_execCap_actIssueEnv (n : ℕ) {Q R : Type} (control : WordPort Q R) :
+    ∃ A : ExecAdversary (n + 1) ACTInput (ACTOutput n) (ACTFullNetQ n) (ACTFullNetR n) Q R,
+      (voleACTExecCutSource n control).Eligible control A ∧
+      ∀ (cfg : VOLEACTConfig) (C : Finset (Fin (n + 1))) {client : Fin (n + 1)},
+        client ≠ 0 → client ∉ C → ∀ (ctx : List Bool) (amt : ℕ),
+          let p := (voleACTExecCutSource n control).andTester
+            (ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n))
+          p.Tests (actPartyPort n) control A C (actImmediateIssueEnv n client ctx amt) ∧
+            p.Tests (actPartyPort n) control A C (actIssueAckEnv n client ctx amt) := by
+  obtain ⟨hAppt, hAcost⟩ := constAdv_eligible n control
+  refine ⟨_, ⟨hAppt, hAcost⟩, fun cfg C {client} hc0 hcC ctx amt => ?_⟩
+  have h1 := actImmediateIssueEnv_hasPolyRequestCost n control client ctx amt
+  have h2 := actIssueAckEnv_hasPolyRequestCost n control client ctx amt
+  exact ⟨⟨actImmediateIssueEnv_isPPT n control client ctx amt, h1,
+      (hAppt.liftAdversary (party := actPartyPort n)).replyCapOn_of_cost C _ h1,
+      protocolCap_constAdv_issue cfg control C hc0 hcC ctx amt true⟩,
+    ⟨actIssueAckEnv_isPPT n control client ctx amt, h2,
+      (hAppt.liftAdversary (party := actPartyPort n)).replyCapOn_of_cost C _ h2,
+      protocolCap_constAdv_issue cfg control C hc0 hcC ctx amt false⟩⟩
+
 /-- Library theorem (no cited result): Difference #1 `¬ EmulatesOn` separation from the intersected
 source profile `(voleACTExecCutSource n control).andTester (ExecCap ...)` to any target profile `t`,
 with **no** computability or PPT hypotheses on `cfg`. Subsumes `¬ EmulatesOn` from
@@ -685,17 +712,11 @@ theorem not_emulatesOn_voleACT_fact_execCut_immediateIssue (cfg : VOLEACTConfig)
       ((voleACTExecCutSource n control).andTester
         (ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n))) t
       (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun hem => by
-  have hA := constAdv_eligible n control
-  obtain ⟨S, w⟩ := hem _ hA
-  have hZp := actImmediateIssueEnv_isPPT n control client ctx amt
-  have hZc := actImmediateIssueEnv_hasPolyRequestCost n control client ctx amt
-  have hcap : ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n) _ C
-      (actImmediateIssueEnv n client ctx amt) :=
-    ⟨(hA.1.liftAdversary (party := actPartyPort n)).replyCapOn_of_cost C _ hZc,
-      protocolCap_constAdv_issue cfg control C hc0 hcC ctx amt true⟩
+  obtain ⟨A, hA, hT⟩ := exists_eligible_execCap_actIssueEnv n control
+  obtain ⟨S, w⟩ := hem A hA
   exact not_close_of_freq_adv_eq_one (hfreq.mono fun _ ⟨hctx, hamt₂⟩ =>
-    advantage_voleACT_vs_fact_immediateIssue_eq_one cfg _ S C h0C hc0 hcC hctx hamt₁ hamt₂ [])
-    (w.close C _ ⟨hZp, hZc, hcap⟩)
+    advantage_voleACT_vs_fact_immediateIssue_eq_one cfg A S C h0C hc0 hcC hctx hamt₁ hamt₂ [])
+    (w.close C _ (hT cfg C hc0 hcC ctx amt).1)
 
 /-- Library theorem (no cited result): Difference #1 concrete `RuntimeBudget` separation: for every
 polynomially bounded reply-cap floor `minCap`, there is a polynomial `RuntimeBudget` schedule
@@ -745,17 +766,11 @@ theorem not_emulatesOn_voleACT_fact_execCut_stmtBound (cfg : VOLEACTConfig) {n :
       ((voleACTExecCutSource n control).andTester
         (ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n))) t
       (voleACTProtocol cfg n) (fact n cfg.maxCredit cfg.ctxBound).toProtocol := fun hem => by
-  have hA := constAdv_eligible n control
-  obtain ⟨S, w⟩ := hem _ hA
-  have hZp := actIssueAckEnv_isPPT n control client ctx amt
-  have hZc := actIssueAckEnv_hasPolyRequestCost n control client ctx amt
-  have hcap : ExecCap (actPartyPort n) (actFullNetPort n) control (voleACTProtocol cfg n) _ C
-      (actIssueAckEnv n client ctx amt) :=
-    ⟨(hA.1.liftAdversary (party := actPartyPort n)).replyCapOn_of_cost C _ hZc,
-      protocolCap_constAdv_issue cfg control C hc0 hcC ctx amt false⟩
+  obtain ⟨A, hA, hT⟩ := exists_eligible_execCap_actIssueEnv n control
+  obtain ⟨S, w⟩ := hem A hA
   exact not_close_of_freq_adv_eq_one (hfreq.mono fun _ ⟨hctx, hamt₂, hsb⟩ =>
-    advantage_voleACT_vs_fact_stmtBound_eq_one cfg _ S C hc0 hcC hctx hamt₁ hamt₂ hsb [])
-    (w.close C _ ⟨hZp, hZc, hcap⟩)
+    advantage_voleACT_vs_fact_stmtBound_eq_one cfg A S C hc0 hcC hctx hamt₁ hamt₂ hsb [])
+    (w.close C _ (hT cfg C hc0 hcC ctx amt).2)
 
 /-- Library theorem (no cited result): Difference #5 concrete `RuntimeBudget` separation (holds even
 when `0 ∈ C`): for every polynomially bounded `minCap`, a polynomial `RuntimeBudget` schedule rules

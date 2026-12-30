@@ -27,10 +27,16 @@ machine UC is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_execSystem_of_liftParty`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_execSystem_of_liftParty`: cross-port form for
+  environments lifted from a common `UC.partySpec` program via `UC.liftParty`, equating the push run
+  against any native adversary component over `(AdvQ, AdvR)` with `UC.exec π A C Z'` for any pull
+  adversary `A` over any `(AdvQ', AdvR')` (for instance `(Unit, Unit)`, so `AdvR` need not be
+  nonempty) once `ucPullBridgeFuel b 0 = 2 * b + 1` steps are available.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_execSystem_of_partyOnly`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_execSystem_of_partyOnly`: for a party-port-only
-  environment making at most `b` queries, every native adversary component gives the output law of
-  the pull execution `UC.exec π A C Z` once `ucPullBridgeFuel b 0 = 2 * b + 1` steps are available.
+  `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_execSystem_of_partyOnly`: same-port
+  `ProbOracleComp.QueriesSatisfy` form, derived by stripping the unused adversary port into
+  `UC.partySpec`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_execSystem_party_eq_none`,
   `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_execSystem_party_party_eq_none`: an environment that
   opens with one (respectively two) party queries is undecided at every smaller step budget, so the
@@ -44,6 +50,55 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 open Cslib.Probability
 
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+
+private theorem liftParty_sample_bind {α : Type} (k : ℕ)
+    (cont : Fin (k + 1) → ProbOracleComp (UC.partySpec n In Out) α) :
+    UC.liftParty (NetQ := AdvQ) (NetR := AdvR)
+        (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont) =
+      PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) fun a => UC.liftParty (cont a) := by
+  simp only [PFunctor.FreeM.bind_eq_bind, UC.liftParty, OracleComp.interpret_bind,
+    OracleComp.interpret_query]
+
+private theorem liftParty_party_bind {α : Type} (i : Fin n) (x : In)
+    (cont : Option Out → ProbOracleComp (UC.partySpec n In Out) α) :
+    UC.liftParty (NetQ := AdvQ) (NetR := AdvR)
+        (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (i, x))) cont) =
+      PFunctor.FreeM.bind (OracleComp.query (Sum.inr (Sum.inl (i, x))))
+        fun o => UC.liftParty (cont o) := by
+  simp only [PFunctor.FreeM.bind_eq_bind, UC.liftParty, OracleComp.interpret_bind,
+    OracleComp.interpret_query]
+  rfl
+
+private def stripAdvPort {α : Type} :
+    (prog : ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) α) →
+    ProbOracleComp.QueriesSatisfy (fun q => q.isLeft) prog →
+    ProbOracleComp (UC.partySpec n In Out) α
+  | .pure a, _ => .pure a
+  | .liftBind (.inl k) cont, h =>
+    .liftBind (.inl k) fun a =>
+      stripAdvPort (cont a) ((OracleComp.QueriesSatisfy.liftBind_iff.mp h).2 a)
+  | .liftBind (.inr (.inl p)) cont, h =>
+    .liftBind (.inr p) fun o =>
+      stripAdvPort (cont o) ((OracleComp.QueriesSatisfy.liftBind_iff.mp h).2 o)
+  | .liftBind (.inr (.inr _)) _, h =>
+    absurd (OracleComp.QueriesSatisfy.liftBind_iff.mp h).1 (by simp)
+
+private theorem liftParty_stripAdvPort {α : Type}
+    (prog : ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) α)
+    (h : ProbOracleComp.QueriesSatisfy (fun q => q.isLeft) prog) :
+    UC.liftParty (stripAdvPort prog h) = prog := by
+  induction prog with
+  | pure _ => rfl
+  | liftBind u cont ih =>
+    have h' := OracleComp.QueriesSatisfy.liftBind_iff.mp h
+    rcases u with k | ⟨i, x⟩ | q
+    · change UC.liftParty (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) _) = _
+      rw [liftParty_sample_bind]
+      exact congrArg _ (funext fun a => ih a (h'.2 a))
+    · change UC.liftParty (PFunctor.FreeM.bind (OracleComp.query (Sum.inr (i, x))) _) = _
+      rw [liftParty_party_bind]
+      exact congrArg _ (funext fun o => ih o (h'.2 o))
+    · exact absurd h'.1 (by simp)
 
 section EnvStep
 
@@ -108,47 +163,49 @@ private theorem envRun_party_step {ts : NativeSched n In Out NetQ NetR AdvQ AdvR
   rw [nativeState_updateProto π S C Z κ _ sS sP y.2]
   rfl
 
-private theorem envRun_eq_closeProgram {ts : NativeSched n In Out NetQ NetR AdvQ AdvR}
-    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (sA : (A κ C).State) (prog : ProbOracleComp (UC.execSpec n In Out AdvQ AdvR) Bool) {b f : ℕ}
-    (hparty : ProbOracleComp.QueriesSatisfy (fun q => q.isLeft) prog)
-    (hb : ProbOracleComp.IsQueryBounded prog b) (ho : ts.output = none) (hh : ts.halted = ∅)
-    (hf : 2 * b ≤ f) :
-    envRun π S C Z κ f ts sS sP prog = (some ∘ Prod.fst) <$>
-      Machine.closeProgram ((UC.execMachine π A κ C).runFrom prog (sA, sP)) := by
+private theorem envRun_liftParty_eq_closeProgram {AdvQ' AdvR' : Type}
+    {ts : NativeSched n In Out NetQ NetR AdvQ AdvR}
+    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ' AdvR')
+    (sA : (A κ C).State) (prog : ProbOracleComp (UC.partySpec n In Out) Bool) {b f : ℕ}
+    (hb : ProbOracleComp.IsQueryBounded (UC.liftParty (NetQ := AdvQ) (NetR := AdvR) prog) b)
+    (ho : ts.output = none) (hh : ts.halted = ∅) (hf : 2 * b ≤ f) :
+    envRun π S C Z κ f ts sS sP (UC.liftParty prog) = (some ∘ Prod.fst) <$>
+      Machine.closeProgram ((UC.execMachine π A κ C).runFrom (UC.liftParty prog) (sA, sP)) := by
   let W := ucWiring n In Out NetQ NetR AdvQ AdvR
   induction prog using OracleComp.induction generalizing b f ts sP with
   | pure a =>
-    rw [envRun, UC.advance_pure, map_pure, pure_bind]
+    rw [UC.liftParty_pure, UC.liftParty_pure, envRun, UC.advance_pure, map_pure, pure_bind]
     simp only [ucEnvAction]
     rw [runFrom_of_output_isSome _ f (by simp)]
     rfl
   | query_bind u cont ih =>
-    obtain ⟨hu, hcontP⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hparty
-    obtain ⟨hle, hcontB⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hb
-    rcases u with k | ⟨i, x⟩ | q
-    · rw [← Machine.closeProgram_map,
-        show (UC.execMachine π A κ C).runFrom
-            (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont) (sA, sP) = _ from
-          UC.machine_runFrom_sample (UC.execMachine π A κ C) k cont (sA, sP),
+    rcases u with k | ⟨i, x⟩
+    · rw [liftParty_sample_bind] at hb
+      rw [liftParty_sample_bind (AdvQ := AdvQ), liftParty_sample_bind (AdvQ := AdvQ')]
+      obtain ⟨_, hcontB⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hb
+      rw [← Machine.closeProgram_map,
+        UC.machine_runFrom_sample (UC.execMachine π A κ C) k _ (sA, sP),
         show envRun π S C Z κ f ts sS sP
-            (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont) =
-              ProbComp.unifFin k >>= fun a => envRun π S C Z κ f ts sS sP (cont a) by
+            (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) fun a => UC.liftParty (cont a)) =
+              ProbComp.unifFin k >>= fun a =>
+                envRun π S C Z κ f ts sS sP (UC.liftParty (cont a)) by
           simp only [envRun, map_bind]
           rfl]
       uc_norm
-      exact bind_congr fun a => ih a sP (hcontP a) (hcontB a) ho hh hf
-    · simp only [Sum.elim_inr] at hle hcontB
+      exact bind_congr fun a => ih a sP (hcontB a) ho hh hf
+    · rw [liftParty_party_bind] at hb
+      rw [liftParty_party_bind (AdvQ := AdvQ), liftParty_party_bind (AdvQ := AdvQ')]
+      obtain ⟨hle, hcontB⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hb
+      simp only [Sum.elim_inr] at hle hcontB
       obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 + 1 := ⟨f - 2, by omega⟩
-      refine (envRun_party_step π S C Z κ sS sP (f' + 1) i x cont ho hh).trans ?_
+      refine (envRun_party_step π S C Z κ sS sP (f' + 1) i x _ ho hh).trans ?_
       rw [← Machine.closeProgram_map, UC.execMachine_runFrom_party, map_bind,
         Machine.closeProgram_bind]
       refine bind_congr fun y => ?_
       rw [Machine.closeProgram_map, runFrom_succ_env (nativeSystem π S C Z κ) f'
         (ts := (ts.stepEnv W (.emit .partyQuery (i, x))).stepNode W .proto (.emit .partyReply y.1))
         (d := .deliver ⟨.partyReply, y.1⟩) ho rfl]
-      exact ih y.1 y.2 (hcontP y.1) (hcontB y.1) ho (by simp [hh]) (by omega)
-    · exact absurd hu (by simp)
+      exact ih y.1 y.2 (hcontB y.1) ho (by simp [hh]) (by omega)
 
 private theorem eval_envRun_party_of_lt_two {ts : NativeSched n In Out NetQ NetR AdvQ AdvR}
     {f : ℕ} (hf : f < 2) (i : Fin n) (x : In)
@@ -186,6 +243,58 @@ private theorem eval_run_nativeSystem (f : ℕ) :
     ← ProbComp.eval_map]
   rfl
 
+/-- **Cross-port party-only pull-to-push correspondence:** if `Z κ z` and `Z' κ z` are both lifted
+via `UC.liftParty` from the same party-port program `prog` (possibly over different adversary ports
+`(AdvQ, AdvR)` and `(AdvQ', AdvR')`) and `Z κ z` makes at most `b` queries, then for every native
+adversary component `S` (with no query bound) and every pull adversary `A` over `(AdvQ', AdvR')`,
+the `fuel`-step push run of `Z` has the output law of `UC.exec π A C Z' κ z` once
+`ucPullBridgeFuel b 0 ≤ fuel`. Choosing `(AdvQ', AdvR') = (Unit, Unit)` avoids requiring `AdvR` to
+be nonempty. -/
+theorem eval_run_execSystem_of_liftParty {AdvQ' AdvR' : Type}
+    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ' AdvR')
+    (Z' : UC.Environment n In Out AdvQ' AdvR')
+    {prog : ProbOracleComp (UC.partySpec n In Out) Bool}
+    (hZ : Z κ z = UC.liftParty prog) (hZ' : Z' κ z = UC.liftParty prog)
+    {b fuel : ℕ} (hb : ProbOracleComp.IsQueryBounded (Z κ z) b)
+    (hfuel : ucPullBridgeFuel b 0 ≤ fuel) :
+    (run (execSystem (ucProtoComp π κ C) S (ucEnvComp Z κ)) z fuel).eval =
+      (UC.exec π A C Z' κ z).eval.map some := by
+  simp only [ucPullBridgeFuel] at hfuel
+  obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+  have hf : 2 * b ≤ f := by omega
+  obtain ⟨sA₀, -⟩ := (A κ C).init.eval.support_nonempty
+  let G (sA : (A κ C).State) : PMF (Option Bool) := (π κ C).init.eval.bind fun sP =>
+    ((some ∘ Prod.fst) <$> Machine.closeProgram
+      ((UC.execMachine π A κ C).runFrom (Z' κ z) (sA, sP))).eval
+  have hG : ∀ sS sA, ((π κ C).init.eval.bind fun sP =>
+      (envRun π S C Z κ f (SchedulerState.initial z) sS sP (Z κ z)).eval) = G sA := fun sS sA =>
+    congrArg (π κ C).init.eval.bind (funext fun sP => by
+      rw [hZ, hZ']
+      exact congrArg ProbComp.eval (envRun_liftParty_eq_closeProgram π S C Z κ sS sP A sA prog
+        (hZ ▸ hb) rfl rfl hf))
+  obtain ⟨sS₀, -⟩ := S.init.eval.support_nonempty
+  refine (eval_run_nativeSystem π S C Z κ z f).trans ((congrArg S.init.eval.bind
+    (funext fun sS => hG sS sA₀)).trans ((PMF.bind_const _ _).trans ?_))
+  rw [UC.eval_exec_eq_bind_closeProgram, PMF.map_bind]
+  refine ((congrArg (PMF.bind _) (funext fun sA => ?_)).trans (PMF.bind_const _ (G sA₀))).symm
+  refine Eq.trans ?_ ((hG sS₀ sA).symm.trans (hG sS₀ sA₀))
+  simp only [G, PMF.map_bind, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+
+/-- `exec` form of `eval_run_execSystem_of_liftParty`: the Boolean output law of the push run of `Z`
+against any native adversary component equals that of `UC.exec π A C Z' κ z` over any adversary port
+`(AdvQ', AdvR')`. -/
+theorem eval_exec_execSystem_of_liftParty {AdvQ' AdvR' : Type}
+    (A : UC.ExecAdversary n In Out NetQ NetR AdvQ' AdvR')
+    (Z' : UC.Environment n In Out AdvQ' AdvR')
+    {prog : ProbOracleComp (UC.partySpec n In Out) Bool}
+    (hZ : Z κ z = UC.liftParty prog) (hZ' : Z' κ z = UC.liftParty prog)
+    {b fuel : ℕ} (hb : ProbOracleComp.IsQueryBounded (Z κ z) b)
+    (hfuel : ucPullBridgeFuel b 0 ≤ fuel) :
+    (exec (execSystem (ucProtoComp π κ C) S (ucEnvComp Z κ)) z fuel).eval =
+      (UC.exec π A C Z' κ z).eval := by
+  rw [eval_exec, eval_run_execSystem_of_liftParty π S C Z κ z A Z' hZ hZ' hb hfuel, PMF.map_comp]
+  exact PMF.map_id _
+
 /-- **Party-port-only pull-to-push correspondence:** if `Z κ z` queries only the party port, at most
 `b` times, then for every native adversary component `S`, with no query bound on it, the
 `fuel`-step push run has the output law of the pull execution `UC.exec π A C Z κ z` (for any pull
@@ -194,25 +303,9 @@ theorem eval_run_execSystem_of_partyOnly (A : UC.ExecAdversary n In Out NetQ Net
     {b fuel : ℕ} (hparty : ProbOracleComp.QueriesSatisfy (fun q => q.isLeft) (Z κ z))
     (hb : ProbOracleComp.IsQueryBounded (Z κ z) b) (hfuel : ucPullBridgeFuel b 0 ≤ fuel) :
     (run (execSystem (ucProtoComp π κ C) S (ucEnvComp Z κ)) z fuel).eval =
-      (UC.exec π A C Z κ z).eval.map some := by
-  simp only [ucPullBridgeFuel] at hfuel
-  obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
-  have hf : 2 * b ≤ f := by omega
-  obtain ⟨sA₀, -⟩ := (A κ C).init.eval.support_nonempty
-  let G (sA : (A κ C).State) : PMF (Option Bool) := (π κ C).init.eval.bind fun sP =>
-    ((some ∘ Prod.fst) <$> Machine.closeProgram
-      ((UC.execMachine π A κ C).runFrom (Z κ z) (sA, sP))).eval
-  have hG : ∀ sS sA, ((π κ C).init.eval.bind fun sP =>
-      (envRun π S C Z κ f (SchedulerState.initial z) sS sP (Z κ z)).eval) = G sA := fun sS sA =>
-    congrArg (π κ C).init.eval.bind (funext fun sP => congrArg ProbComp.eval
-      (envRun_eq_closeProgram π S C Z κ sS sP A sA (Z κ z) hparty hb rfl rfl hf))
-  obtain ⟨sS₀, -⟩ := S.init.eval.support_nonempty
-  refine (eval_run_nativeSystem π S C Z κ z f).trans ((congrArg S.init.eval.bind
-    (funext fun sS => hG sS sA₀)).trans ((PMF.bind_const _ _).trans ?_))
-  rw [UC.eval_exec_eq_bind_closeProgram, PMF.map_bind]
-  refine ((congrArg (PMF.bind _) (funext fun sA => ?_)).trans (PMF.bind_const _ (G sA₀))).symm
-  refine Eq.trans ?_ ((hG sS₀ sA).symm.trans (hG sS₀ sA₀))
-  simp only [G, PMF.map_bind, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+      (UC.exec π A C Z κ z).eval.map some :=
+  let h := (liftParty_stripAdvPort (Z κ z) hparty).symm
+  eval_run_execSystem_of_liftParty π S C Z κ z A Z h h hb hfuel
 
 /-- `exec` form of `eval_run_execSystem_of_partyOnly`: the Boolean output law of the push run
 against any native adversary component equals that of `UC.exec π A C Z κ z`. -/
