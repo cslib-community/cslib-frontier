@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.DynamicMatching
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 public import Mathlib.Logic.Function.Iterate
-import Mathlib.Tactic.Set
 import Mathlib.Tactic.SplitIfs
 
 /-!
@@ -38,8 +36,6 @@ infrastructure.
   active and satisfies circular-successor minimality around the query ball.
 * `Cslib.DataStructure.Succinct.scanCircleStepPure_spec`: equates the scanned successor with
   `DynamicMatching.roundMatchOpt`.
-* `Cslib.DataStructure.Succinct.round_act_mem_iff`: translates bit-packed active ball and bin
-  masks into the `Finset` membership predicate expected by the scan theorems.
 
 ## References
 
@@ -52,7 +48,6 @@ public section
 namespace Cslib.DataStructure.Succinct
 
 open Cslib.DataStructure.Dictionary
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 
 /-- Six-word accumulator state for the circular successor scan on `[0, N)`. -/
 structure ScanCircleState where
@@ -240,7 +235,7 @@ theorem scanCircleStepPure_spec {U' n' : ℕ} (π : DynamicMatching.RoundPerm U'
   intro N pa out nextZ
   obtain ⟨hlt, hact_nz, hcw⟩ := scanCircleStepPure_nextZ_spec π A B a ha act perm hact hperm
   have hlt' : nextZ < U' + n' := hlt
-  set nz : Fin (U' + n') := ⟨nextZ, hlt⟩
+  let nz : Fin (U' + n') := ⟨nextZ, hlt⟩
   ext b
   rw [DynamicMatching.roundMatchOpt_eq_some_iff]
   refine ⟨fun hif => ?_, fun ⟨_, hbB, hcw_b⟩ => ?_⟩
@@ -263,29 +258,6 @@ theorem scanCircleStepPure_spec {U' n' : ℕ} (π : DynamicMatching.RoundPerm U'
     have hnz_val : nextZ = U' + b.val := congrArg Fin.val (π.injective hp_eq)
     rw [dite_eq_left (hnz_val ▸ Nat.le_add_right U' b.val)]
     exact congrArg some (Fin.ext (by simp only [hnz_val, Nat.add_sub_cancel_left]))
-
-/-- Translates bit-level active ball/bin tables at `actOff` into the Finset membership predicate
-required by `scanCircleStepPure_nextZ_spec` and `scanCircleStepPure_spec`. -/
-theorem round_act_mem_iff {U' n' : ℕ} (A : Finset (Fin U')) (B : Finset (Fin n'))
-    {mem : ℕ → ℕ} {actOff w streamBase : ℕ}
-    (hA : ∀ u : Fin U', readBitsAt streamBase (actOff + u.val) 1 w mem = if u ∈ A then 1 else 0)
-    (hB : ∀ b : Fin n',
-      readBitsAt streamBase (actOff + U' + b.val) 1 w mem = if b ∈ B then 1 else 0)
-    (z : Fin (U' + n')) :
-    readBitsAt streamBase (actOff + z.val) 1 w mem = 1 ↔
-      (if h : z.val < U' then (⟨z.val, h⟩ : Fin U') ∈ A else ⟨z.val - U', by omega⟩ ∈ B) := by
-  cases z using Fin.addCases with
-  | left a =>
-    simp only [Fin.val_castAdd, a.isLt, ↓reduceDIte, Fin.eta, hA a]
-    split_ifs with h
-    · exact ⟨fun _ => h, fun _ => rfl⟩
-    · exact ⟨fun h0 => absurd h0 (by decide), fun ha => absurd ha h⟩
-  | right b =>
-    simp only [Fin.val_natAdd, Nat.not_lt.mpr (Nat.le_add_right U' b.val), ↓reduceDIte,
-      Nat.add_sub_cancel_left, Fin.eta, ← Nat.add_assoc, hB b]
-    split_ifs with h
-    · exact ⟨fun _ => h, fun _ => rfl⟩
-    · exact ⟨fun h0 => absurd h0 (by decide), fun hb => absurd hb h⟩
 
 end Cslib.DataStructure.Succinct
 
