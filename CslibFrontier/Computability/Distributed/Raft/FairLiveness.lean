@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.Raft.Defs
+public import CslibFrontier.Foundations.Data.List.CommonPrefix
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 import CslibFrontier.Computability.Distributed.AsyncNet
 import CslibFrontier.Computability.Distributed.Raft.CoreInvariant
@@ -22,8 +23,8 @@ election and commit liveness over `raftLts` ([OngaroOusterhout2014], Fig. 2, p. 
 
 ## Main definitions and results
 
-* `Cslib.Distributed.Raft.commonPrefixLen`,
-  `Cslib.Distributed.Raft.exists_max_logUpToDate_in_quorum`: common-prefix length and quorum max.
+* `Cslib.Distributed.Raft.exists_max_logUpToDate_in_quorum`,
+  `Cslib.Distributed.Raft.logMatchAt_iff_le_lcpLen`: quorum max log and `lcpLen` match.
 * `Cslib.Distributed.Raft.RaftPostStabilizationWindow`,
   `Cslib.Distributed.Raft.RaftPostStabilizationFair`: majority isolation and weak fairness.
 * `Cslib.Distributed.Raft.raft_fair_election_liveness`,
@@ -45,17 +46,9 @@ public section
 namespace Cslib.Distributed.Raft
 
 open Cslib Cslib.ωSequence
+open Cslib.ForMathlib.List (lcpLen le_lcpLen_iff)
 
-/-! ### `LogUpToDate` total preorder and common-prefix length -/
-
-/-- `LogUpToDate` is transitive. -/
-theorem LogUpToDate.trans {t₁ i₁ t₂ i₂ t₃ i₃ : ℕ}
-    (h₁₂ : LogUpToDate t₁ i₁ t₂ i₂) (h₂₃ : LogUpToDate t₂ i₂ t₃ i₃) : LogUpToDate t₁ i₁ t₃ i₃ :=
-  by grind [LogUpToDate]
-
-/-- `LogUpToDate` is total on `(lastLogTerm, lastLogIndex)` pairs. -/
-theorem LogUpToDate.total (t₁ i₁ t₂ i₂ : ℕ) :
-    LogUpToDate t₁ i₁ t₂ i₂ ∨ LogUpToDate t₂ i₂ t₁ i₁ := by grind [LogUpToDate]
+/-! ### Quorum maximal log and longest common prefix -/
 
 /-- Every nonempty server subset `Q` contains a server with a maximally up-to-date log in `Q`. -/
 theorem exists_max_logUpToDate_in_quorum {P V : Type*} {Q : Finset P}
@@ -66,68 +59,12 @@ theorem exists_max_logUpToDate_in_quorum {P V : Type*} {Q : Finset P}
     (fun p => toLex (lastLogTerm (s.servers p).log, lastLogIndex (s.servers p).log)) hQ
   ⟨L, hLQ, fun p hp => by simpa [Prod.Lex.le_iff, LogUpToDate, eq_comm] using hmax p hp⟩
 
-/-- Length of the longest common prefix of two Raft logs. -/
-@[expose] def commonPrefixLen {V : Type*} [DecidableEq V] :
-    List (LogEntry V) → List (LogEntry V) → ℕ
-  | [], _ | _, [] => 0
-  | e₁ :: es₁, e₂ :: es₂ => if e₁ = e₂ then commonPrefixLen es₁ es₂ + 1 else 0
-
-/-- Common prefix with an empty left log has length `0`. -/
-@[simp, scoped grind =] theorem commonPrefixLen_nil_left {V : Type*} [DecidableEq V]
-    (l : List (LogEntry V)) : commonPrefixLen [] l = 0 := rfl
-
-/-- Common prefix with an empty right log has length `0`. -/
-@[simp, scoped grind =] theorem commonPrefixLen_nil_right {V : Type*} [DecidableEq V]
-    (l : List (LogEntry V)) : commonPrefixLen l [] = 0 := by cases l <;> rfl
-
-/-- `commonPrefixLen l₁ l₂` is at most `l₁.length`. -/
-theorem commonPrefixLen_le_left {V : Type*} [DecidableEq V] :
-    ∀ (l₁ l₂ : List (LogEntry V)), commonPrefixLen l₁ l₂ ≤ l₁.length
-  | [], _ | _ :: _, [] => Nat.zero_le _
-  | e₁ :: es₁, e₂ :: es₂ => by
-    by_cases h : e₁ = e₂ <;> simp [commonPrefixLen, h, commonPrefixLen_le_left es₁ es₂]
-scoped grind_pattern commonPrefixLen_le_left => commonPrefixLen l₁ l₂
-
-/-- `commonPrefixLen l₁ l₂` is at most `l₂.length`. -/
-theorem commonPrefixLen_le_right {V : Type*} [DecidableEq V] :
-    ∀ (l₁ l₂ : List (LogEntry V)), commonPrefixLen l₁ l₂ ≤ l₂.length
-  | [], _ | _ :: _, [] => Nat.zero_le _
-  | e₁ :: es₁, e₂ :: es₂ => by
-    by_cases h : e₁ = e₂ <;> simp [commonPrefixLen, h, commonPrefixLen_le_right es₁ es₂]
-scoped grind_pattern commonPrefixLen_le_right => commonPrefixLen l₁ l₂
-
-/-- Two logs agree on the prefix of length `commonPrefixLen l₁ l₂`. -/
-theorem take_commonPrefixLen {V : Type*} [DecidableEq V] :
-    ∀ (l₁ l₂ : List (LogEntry V)), l₁.take (commonPrefixLen l₁ l₂) = l₂.take (commonPrefixLen l₁ l₂)
-  | [], _ | _ :: _, [] => rfl
-  | e₁ :: es₁, e₂ :: es₂ => by
-    by_cases h : e₁ = e₂ <;> simp [commonPrefixLen, h, take_commonPrefixLen es₁ es₂]
-
-/-- Any common prefix length `k` bounded by both logs is at most `commonPrefixLen l₁ l₂`. -/
-theorem le_commonPrefixLen_of_take_eq {V : Type*} [DecidableEq V] :
-    ∀ {l₁ l₂ : List (LogEntry V)} {k : ℕ},
-      k ≤ l₁.length → k ≤ l₂.length → l₁.take k = l₂.take k → k ≤ commonPrefixLen l₁ l₂
-  | _, _, 0, _, _, _ => Nat.zero_le _
-  | [], _, _ + 1, h₁, _, _ => by simp at h₁
-  | _ :: _, [], _ + 1, _, h₂, _ => by simp at h₂
-  | _ :: es₁, _ :: es₂, k + 1, h₁, h₂, htk => by
-    simp only [List.take_succ_cons, List.cons.injEq] at htk
-    simpa [commonPrefixLen, htk.1] using le_commonPrefixLen_of_take_eq
-      (Nat.le_of_succ_le_succ h₁) (Nat.le_of_succ_le_succ h₂) htk.2
-
-/-- Extending the right log never decreases `commonPrefixLen`. -/
-theorem commonPrefixLen_le_append_right {V : Type*} [DecidableEq V] (l₁ l₂ r : List (LogEntry V)) :
-    commonPrefixLen l₁ l₂ ≤ commonPrefixLen l₁ (l₂ ++ r) :=
-  le_commonPrefixLen_of_take_eq (commonPrefixLen_le_left l₁ l₂)
-    (le_trans (commonPrefixLen_le_right l₁ l₂) (by simp))
-    ((List.take_append_of_le_length (commonPrefixLen_le_right l₁ l₂)).symm ▸
-      take_commonPrefixLen l₁ l₂)
-
-/-- Every index `k ≤ commonPrefixLen l₁ l₂` satisfies `LogMatchAt l₁ k (logTerm l₂ k)`. -/
-theorem logMatchAt_of_le_commonPrefixLen {V : Type*} [DecidableEq V]
-    {l₁ l₂ : List (LogEntry V)} {k : ℕ} (hk : k ≤ commonPrefixLen l₁ l₂) :
-    LogMatchAt l₁ k (logTerm l₂ k) := ⟨le_trans hk (commonPrefixLen_le_left l₁ l₂), by
-  rw [← logTerm_take_of_le hk, take_commonPrefixLen l₁ l₂, logTerm_take_of_le hk]⟩
+/-- Every index `k ≤ lcpLen l₁ l₂` satisfies `LogMatchAt l₁ k (logTerm l₂ k)`. -/
+theorem logMatchAt_of_le_lcpLen {V : Type*} [DecidableEq V]
+    {l₁ l₂ : List (LogEntry V)} {k : ℕ} (hk : k ≤ lcpLen l₁ l₂) :
+    LogMatchAt l₁ k (logTerm l₂ k) :=
+  let ⟨h₁, _, htk⟩ := le_lcpLen_iff.mp hk
+  ⟨h₁, by rw [← logTerm_take_of_le le_rfl, htk, logTerm_take_of_le le_rfl]⟩
 
 private lemma shadow_of_reachable {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {s : RaftState P V} (hr : RaftReachable s) :
@@ -138,12 +75,12 @@ private lemma shadow_of_reachable {P V : Type*} [Fintype P] [DecidableEq P] [Dec
   ⟨_, raftInvariant_of_mTr h.mtr raftInvariant_init, h.msgs_sub, h.servers_eq⟩
 
 /-- In any reachable Raft state, `LogMatchAt (s.servers p).log k (logTerm (s.servers L).log k)`
-holds iff `k ≤ commonPrefixLen (s.servers p).log (s.servers L).log`. -/
-theorem logMatchAt_iff_le_commonPrefixLen {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
+holds iff `k ≤ lcpLen (s.servers p).log (s.servers L).log`. -/
+theorem logMatchAt_iff_le_lcpLen {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {s : RaftState P V} (hr : RaftReachable s) {p L : P} {k : ℕ} :
     LogMatchAt (s.servers p).log k (logTerm (s.servers L).log k) ↔
-      k ≤ commonPrefixLen (s.servers p).log (s.servers L).log := by
-  refine ⟨fun hmat => ?_, logMatchAt_of_le_commonPrefixLen⟩
+      k ≤ lcpLen (s.servers p).log (s.servers L).log := by
+  refine ⟨fun hmat => ?_, logMatchAt_of_le_lcpLen⟩
   cases k with
   | zero => exact Nat.zero_le _
   | succ m =>
@@ -157,10 +94,10 @@ theorem logMatchAt_iff_le_commonPrefixLen {P V : Type*} [Fintype P] [DecidableEq
           logTerm (s.servers L).log (m + 1) = 0))
       omega
     | some e₂ =>
-      exact le_commonPrefixLen_of_take_eq hmat.1 (logEntry?_some_le he₂)
-        (raft_logMatching hr (LTS.CanReach.refl _ s) he₁ he₂
+      exact le_lcpLen_iff.mpr ⟨hmat.1, logEntry?_some_le he₂,
+        raft_logMatching hr (LTS.CanReach.refl _ s) he₁ he₂
           ((logTerm_eq_of_logEntry?_some he₁).symm.trans
-            (hmat.2.trans (logTerm_eq_of_logEntry?_some he₂))))
+            (hmat.2.trans (logTerm_eq_of_logEntry?_some he₂)))⟩
 
 /-! ### Post-stabilization isolation window and fair-execution predicates -/
 
@@ -635,56 +572,61 @@ private lemma window_ae_msg_props {k : ℕ} (hk : k₀ + 1 ≤ k)
     (shadow_leaderLog_eq hinv hsrv hlead (window_leader_inv hexec hw k hk).1)) ▸ ⟨hlen, hpt, hes⟩
 
 /-- When follower `p ∈ Q \ {L}` receives a term-`t` `AppendEntries` from leader `L` with
-`pi ≤ commonPrefixLen p.log L.log`, `p`'s log matches `L`'s through `pi + es.length`, `p` emits
+`pi ≤ lcpLen p.log L.log`, `p`'s log matches `L`'s through `pi + es.length`, `p` emits
 `appendEntriesReply t p L true (pi + es.length)`, and `p.commitIndex ≥ min lc (pi + es.length)`. -/
 theorem window_recvAE_succeeds {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L) {k : ℕ} (hk : k₀ + 1 ≤ k)
     (hlead : ((ss k).servers L).role = .leader) {pi pt lc : ℕ} {es : List (LogEntry V)}
     (hact : xs k = .recvAppendEntries p t L pi pt es lc)
-    (hpi : pi ≤ commonPrefixLen ((ss k).servers p).log ((ss k).servers L).log) :
-    pi + es.length ≤ commonPrefixLen ((ss (k + 1)).servers p).log ((ss k).servers L).log ∧
+    (hpi : pi ≤ lcpLen ((ss k).servers p).log ((ss k).servers L).log) :
+    pi + es.length ≤ lcpLen ((ss (k + 1)).servers p).log ((ss k).servers L).log ∧
       RaftMsg.appendEntriesReply t p L true (pi + es.length) ∈ (ss (k + 1)).msgs ∧
       min lc (pi + es.length) ≤ ((ss (k + 1)).servers p).commitIndex := by
   obtain ⟨_, hinv, _, hsrv⟩ := shadow_of_reachable (raftReachable_of_omega hr₀ hexec k)
   obtain ⟨hlen, hpt, hes⟩ := window_ae_msg_props hr₀ hexec hw hk hlead
     (by simpa [hact, raftEnabled, raftEnabledCore] using (hexec k).1 : _ ∧ _).2
-  have hmat : LogMatchAt ((ss k).servers p).log pi pt := hpt ▸ logMatchAt_of_le_commonPrefixLen hpi
+  have hmat : LogMatchAt ((ss k).servers p).log pi pt := hpt ▸ logMatchAt_of_le_lcpLen hpi
   have ⟨_, htk, _⟩ := (hsrv ▸ (hinv.log.server_goodLog p).1).mergeLog_dichotomy
     (hsrv ▸ (hinv.log.server_goodLog L).1) (hpt ▸ hmat) hlen hes
   simp only [(hexec k).2, hact, raftStep, raftStepCore, recvAppendEntriesStep_def,
     stepTermDown_ct_eq (window_follower_term_le hexec hw hpQ hpL k (by omega)),
     lt_self_iff_false, ↓reduceIte, stepTermDown_log, hmat]
-  exact ⟨le_commonPrefixLen_of_take_eq (le_length_mergeLog hmat.1) hlen htk,
+  exact ⟨le_lcpLen_iff.mpr ⟨le_length_mergeLog hmat.1, hlen, htk⟩,
     Finset.mem_insert_self _ _, le_max_right _ _⟩
 
-/-- While `L` is leader in term `t`, `commonPrefixLen ((ss k).servers p).log ((ss k).servers L).log`
+/-- While `L` is leader in term `t`, `lcpLen ((ss k).servers p).log ((ss k).servers L).log`
 is monotone non-decreasing for every follower `p ∈ Q \ {L}`. -/
-theorem window_commonPrefixLen_mono {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
+theorem window_lcpLen_mono {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ k₂ : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hle : k₁ ≤ k₂) (hlead : ((ss k₁).servers L).role = .leader) :
-    commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log ≤
-      commonPrefixLen ((ss k₂).servers p).log ((ss k₂).servers L).log :=
+    lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log ≤
+      lcpLen ((ss k₂).servers p).log ((ss k₂).servers L).log :=
   Nat.le_induction le_rfl (fun k hk ih => by
     have hlead_k := (window_leader_persists hr₀ hexec hw hk₁ hk hlead).1
-    obtain ⟨r, hr⟩ :=
+    obtain ⟨_, hr⟩ :=
       (window_leader_persists hr₀ hexec hw (hk₁.trans hk) (Nat.le_succ k) hlead_k).2.2.1
-    refine ih.trans (le_trans (commonPrefixLen_le_append_right _ _ r) ?_)
-    rw [← hr, (hexec k).2, raftStep_servers_eq_shadow]
+    obtain ⟨h₁, h₂, htk⟩ := le_lcpLen_iff.mp
+      (le_refl (lcpLen ((ss k).servers p).log ((ss k).servers L).log))
+    refine ih.trans ?_
+    have hlog_p : ((ss (k + 1)).servers p).log =
+        ((shadowStep (mkShadow (ss k)) (xs k)).state.servers p).log := by
+      rw [(hexec k).2, raftStep_servers_eq_shadow]
+    rw [hlog_p]
     rcases shadowStep_log_eq_or (mkShadow (ss k)) (xs k) p with h | ⟨cmd, hact, _⟩ |
         ⟨_, _, _, _, _, _, hact, hle_p, hmat, _, hlog⟩
-    · exact h ▸ le_rfl
+    · rw [h, ← hr]
+      exact le_lcpLen_iff.mpr
+        ⟨h₁, h₂.trans (by simp), (List.take_append_of_le_length h₂).symm ▸ htk⟩
     · exact absurd hact (hw.no_stale_clientRequest_Q k (by omega) p hpQ hpL cmd)
     · obtain ⟨rfl, rfl⟩ := window_recvAE_term_leader hw hpQ (by omega) hact hle_p
       obtain ⟨_, _, hes⟩ := window_ae_msg_props hr₀ hexec hw (hk₁.trans hk) hlead_k
         (by simpa [hact, raftEnabled, raftEnabledCore] using (hexec k).1 : _ ∧ _).2
-      have ⟨h1, h2⟩ := mergeLog_preserves_common_prefix hmat.1 hes
-        (commonPrefixLen_le_left _ _) (take_commonPrefixLen _ _)
-      rw [hlog, hr, (hexec k).2, hact, step_servers_ne_of_recvAE hpL]
-      exact le_commonPrefixLen_of_take_eq h1 (commonPrefixLen_le_right _ _)
-        (h2.trans (take_commonPrefixLen _ _))) k₂ hle
+      have ⟨hm₁, hm₂⟩ := mergeLog_preserves_common_prefix hmat.1 hes h₁ htk
+      rw [hlog, (hexec k).2, hact, step_servers_ne_of_recvAE hpL]
+      exact le_lcpLen_iff.mpr ⟨hm₁, h₂, hm₂.trans htk⟩) k₂ hle
 
-private lemma window_ae_reply_le_commonPrefixLen {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
+private lemma window_ae_reply_le_lcpLen {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     (k : ℕ) (hk : k₀ + 1 ≤ k) : ((ss k).servers L).role = .leader →
     ∀ m, RaftMsg.appendEntriesReply t p L true m ∈ (ss k).msgs →
-      m ≤ commonPrefixLen ((ss k).servers p).log ((ss k).servers L).log :=
+      m ≤ lcpLen ((ss k).servers p).log ((ss k).servers L).log :=
   Nat.le_induction (fun hlead => absurd ((window_role_cand_base hexec hw).symm.trans hlead)
       (by decide)) (fun k hk ih _ m hm =>
     have hm_sh : RaftMsg.appendEntriesReply t p L true m ∈
@@ -694,13 +636,13 @@ private lemma window_ae_reply_le_commonPrefixLen {p : P} (hpQ : p ∈ Q) (hpL : 
     if hlead_k : ((ss k).servers L).role = .leader then
       (shadowStep_mem_appendEntriesReply_true hm_sh).elim
         (fun hold => (ih hlead_k m hold).trans
-          (window_commonPrefixLen_mono hr₀ hexec hw hpQ hpL hk (Nat.le_succ k) hlead_k))
+          (window_lcpLen_mono hr₀ hexec hw hpQ hpL hk (Nat.le_succ k) hlead_k))
         (fun ⟨_, _, _, _, hact, _, hmat, hmeq⟩ => by
           obtain ⟨_, hpt, _⟩ := window_ae_msg_props hr₀ hexec hw hk hlead_k
             (by simpa [hact, raftEnabled, raftEnabledCore] using (hexec k).1 : _ ∧ _).2
           rw [hmeq, (hexec k).2, hact, step_servers_ne_of_recvAE hpL, ← hact, ← (hexec k).2]
           exact (window_recvAE_succeeds hr₀ hexec hw hpQ hpL hk hlead_k hact
-            ((logMatchAt_iff_le_commonPrefixLen (raftReachable_of_omega hr₀ hexec k)).mp
+            ((logMatchAt_iff_le_lcpLen (raftReachable_of_omega hr₀ hexec k)).mp
               (hpt ▸ hmat))).1)
     else
       let ⟨_, hinv, hsub, _, hnel⟩ :=
@@ -737,18 +679,18 @@ private lemma window_nextIndex_bounds (p : P) (k : ℕ) (hk : k₀ + 1 ≤ k) :
       all_goals exact heq ▸ ih (by simpa [heq] using hlead)) k hk
 
 /-- Multi-step bound: `nextIndex p - 1` at `k₂ ≥ k₁` is at most
-`max (((ss k₁).servers L).nextIndex p - 1) (commonPrefixLen (ss k₂))`. -/
-theorem window_nextIndex_le_max_cpl {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
+`max (((ss k₁).servers L).nextIndex p - 1) (lcpLen (ss k₂))`. -/
+theorem window_nextIndex_le_max_lcp {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ k₂ : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hle : k₁ ≤ k₂)
     (hlead : ((ss k₁).servers L).role = .leader) :
     ((ss k₂).servers L).nextIndex p - 1 ≤ max (((ss k₁).servers L).nextIndex p - 1)
-      (commonPrefixLen ((ss k₂).servers p).log ((ss k₂).servers L).log) :=
+      (lcpLen ((ss k₂).servers p).log ((ss k₂).servers L).log) :=
   Nat.le_induction (le_max_left _ _) (fun k hk ih => by
     have hlk := (window_leader_persists hr₀ hexec hw hk₁ hk hlead).1
     have hmono :=
-      window_commonPrefixLen_mono hr₀ hexec hw hpQ hpL (hk₁.trans hk) (Nat.le_add_right k 1) hlk
+      window_lcpLen_mono hr₀ hexec hw hpQ hpL (hk₁.trans hk) (Nat.le_add_right k 1) hlk
     suffices hstep : ((ss (k + 1)).servers L).nextIndex p - 1 ≤ max (((ss k).servers L).nextIndex p
-        - 1) (commonPrefixLen ((ss (k + 1)).servers p).log ((ss (k + 1)).servers L).log) from
+        - 1) (lcpLen ((ss (k + 1)).servers p).log ((ss (k + 1)).servers L).log) from
       hstep.trans (max_le (ih.trans (max_le_max_left _ hmono)) (le_max_right _ _))
     obtain ⟨hct, hvf, _, _⟩ := window_leader_inv hexec hw k (hk₁.trans hk)
     rcases window_leader_step hexec hw (hk₁.trans hk) hct hvf with heq | ⟨_, hc, _⟩ | ⟨hc, _⟩ |
@@ -761,30 +703,30 @@ theorem window_nextIndex_le_max_cpl {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
       · simp [heq, hpf]
     case inr.inr.inr.inr.inr.inl =>
       rcases eq_or_ne p f with rfl | hpf
-      · have := window_ae_reply_le_commonPrefixLen hr₀ hexec hw hpQ hpL k (hk₁.trans hk) hlk mi hmem
+      · have := window_ae_reply_le_lcpLen hr₀ hexec hw hpQ hpL k (hk₁.trans hk) hlk mi hmem
         simp only [heq, ↓reduceIte] at hmono ⊢
         omega
       · simp [heq, hpf]
     all_goals exact heq ▸ le_max_left _ _) k₂ hle
 
-/-- Excess backtracking distance `nextIndex p - 1 - commonPrefixLen` is non-increasing. -/
+/-- Excess backtracking distance `nextIndex p - 1 - lcpLen` is non-increasing. -/
 theorem window_backtrackDist_mono {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ k₂ : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hle : k₁ ≤ k₂) (hlead : ((ss k₁).servers L).role = .leader) :
     ((ss k₂).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss k₂).servers p).log ((ss k₂).servers L).log ≤
+        lcpLen ((ss k₂).servers p).log ((ss k₂).servers L).log ≤
       ((ss k₁).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log := by
-  have := window_commonPrefixLen_mono hr₀ hexec hw hpQ hpL hk₁ hle hlead
-  rcases le_max_iff.mp (window_nextIndex_le_max_cpl hr₀ hexec hw hpQ hpL hk₁ hle hlead) with
+        lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log := by
+  have := window_lcpLen_mono hr₀ hexec hw hpQ hpL hk₁ hle hlead
+  rcases le_max_iff.mp (window_nextIndex_le_max_lcp hr₀ hexec hw hpQ hpL hk₁ hle hlead) with
     h | h <;> omega
 
-/-- Multi-step persistence of `nextIndex p - 1 ≤ commonPrefixLen` once achieved. -/
+/-- Multi-step persistence of `nextIndex p - 1 ≤ lcpLen` once achieved. -/
 theorem window_caughtUp_persists {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ k₂ : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hle : k₁ ≤ k₂) (hlead : ((ss k₁).servers L).role = .leader)
     (hcu : ((ss k₁).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log) :
+      lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log) :
     ((ss k₂).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss k₂).servers p).log ((ss k₂).servers L).log := by
+      lcpLen ((ss k₂).servers p).log ((ss k₂).servers L).log := by
   have := window_backtrackDist_mono hr₀ hexec hw hpQ hpL hk₁ hle hlead
   omega
 
@@ -803,19 +745,19 @@ theorem window_sendAE_mem {p : P} {j c : ℕ} (hj : k₀ + 1 ≤ j)
       (by omega : ((ss j).servers L).nextIndex p - 1 ≤ ((ss j).servers L).log.length)]⟩
 
 /-- When follower `p ∈ Q \ {L}` receives a term-`t` `AppendEntries` whose `prevIdx` exceeds
-`commonPrefixLen`, `p` rejects it and emits `.appendEntriesReply t p L false 0`. -/
+`lcpLen`, `p` rejects it and emits `.appendEntriesReply t p L false 0`. -/
 theorem window_recvAE_fails {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {j₁ j₂ pi lc : ℕ} {es : List (LogEntry V)} (hj₁ : k₀ + 1 ≤ j₁) (hle : j₁ ≤ j₂)
     (hlead₁ : ((ss j₁).servers L).role = .leader)
     (hact : xs j₂ = .recvAppendEntries p t L pi (logTerm ((ss j₁).servers L).log pi) es lc)
-    (hgt : ¬ pi ≤ commonPrefixLen ((ss j₂).servers p).log ((ss j₂).servers L).log) :
+    (hgt : ¬ pi ≤ lcpLen ((ss j₂).servers p).log ((ss j₂).servers L).log) :
     (((ss j₂).servers p).recvAppendEntriesStep p t L pi
       (logTerm ((ss j₁).servers L).log pi) es lc).2 = .appendEntriesReply t p L false 0 ∧
       RaftMsg.appendEntriesReply t p L false 0 ∈ (ss (j₂ + 1)).msgs := by
   obtain ⟨_, hsuf⟩ := (window_leader_persists hr₀ hexec hw hj₁ hle hlead₁).2.2.1
   have hnotmat : ¬ LogMatchAt ((ss j₂).servers p).log pi (logTerm ((ss j₁).servers L).log pi) :=
     fun hmat => if hpi_len : pi ≤ ((ss j₁).servers L).log.length then hgt <|
-      (logMatchAt_iff_le_commonPrefixLen (raftReachable_of_omega hr₀ hexec j₂)).mp <| by
+      (logMatchAt_iff_le_lcpLen (raftReachable_of_omega hr₀ hexec j₂)).mp <| by
         rwa [← hsuf, logTerm_append_left hpi_len]
     else
       let ⟨e, he⟩ := logEntry?_isSome_of_bounds (by omega) hmat.1
@@ -832,19 +774,19 @@ theorem window_recvAE_fails {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
       stepTermDown_log, hnotmat]⟩
 
 /-- Delivering a false `AppendEntriesReply` at step `j₃ ≥ k₁` strictly decreases positive
-backtracking distance `nextIndex p - 1 - commonPrefixLen` by step `j₃ + 1`. -/
+backtracking distance `nextIndex p - 1 - lcpLen` by step `j₃ + 1`. -/
 theorem window_backtrack_dec_of_false_reply {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ j₃ : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hle : k₁ ≤ j₃) (hlead : ((ss k₁).servers L).role = .leader)
     (hpos : 0 < ((ss k₁).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log)
+      lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log)
     (hact₃ : xs j₃ = .recvAppendEntriesReply L t p false 0) :
     ((ss (j₃ + 1)).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss (j₃ + 1)).servers p).log ((ss (j₃ + 1)).servers L).log <
+      lcpLen ((ss (j₃ + 1)).servers p).log ((ss (j₃ + 1)).servers L).log <
     ((ss k₁).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log := by
+      lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log := by
   have hlead₃ := (window_leader_persists hr₀ hexec hw hk₁ hle hlead).1
   have := window_backtrackDist_mono hr₀ hexec hw hpQ hpL hk₁ hle hlead
-  have := window_commonPrefixLen_mono hr₀ hexec hw hpQ hpL (hk₁.trans hle)
+  have := window_lcpLen_mono hr₀ hexec hw hpQ hpL (hk₁.trans hle)
     (Nat.le_add_right j₃ 1) hlead₃
   have hni : ((ss (j₃ + 1)).servers L).nextIndex p = max 1 (((ss j₃).servers L).nextIndex p - 1) :=
     by simp [(hexec j₃).2, hact₃, raftStep, raftStepCore, recvAppendEntriesReplyStep,
@@ -920,18 +862,18 @@ private lemma fair_send_deliver_ae {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
 private lemma fair_backtrack_step {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hlead : ((ss k₁).servers L).role = .leader)
     (hpos : 0 < ((ss k₁).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log) :
+      lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log) :
     ∃ k₂, k₁ ≤ k₂ ∧
       ((ss k₂).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss k₂).servers p).log ((ss k₂).servers L).log <
+        lcpLen ((ss k₂).servers p).log ((ss k₂).servers L).log <
       ((ss k₁).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log :=
+        lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log :=
   let hw := hf.toRaftPostStabilizationWindow
   let ⟨j₁, j₂, _, hj₁, hj₂, _, _, hact₂⟩ := fair_send_deliver_ae hr₀ hexec hf hpQ hpL hk₁ hlead
   let hlead₁ := (window_leader_persists hr₀ hexec hw hk₁ hj₁ hlead).1
   if hpi_le : ((ss j₁).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss j₂).servers p).log ((ss j₂).servers L).log then
-    (le_max_iff.mp (window_nextIndex_le_max_cpl hr₀ hexec hw hpQ hpL (hk₁.trans hj₁)
+      lcpLen ((ss j₂).servers p).log ((ss j₂).servers L).log then
+    (le_max_iff.mp (window_nextIndex_le_max_lcp hr₀ hexec hw hpQ hpL (hk₁.trans hj₁)
       (le_of_lt hj₂) hlead₁)).elim (fun _ => ⟨j₂, by omega, by omega⟩)
       fun _ => ⟨j₂, by omega, by omega⟩
   else
@@ -942,13 +884,13 @@ private lemma fair_backtrack_step {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
       (by omega) hlead hpos hact₃⟩
 
 /-- **Universal Fair Backtracking Termination:** under `RaftPostStabilizationFair`, every follower
-`p ∈ Q \ {L}` eventually catches up its `nextIndex p - 1` to at most `commonPrefixLen`. -/
+`p ∈ Q \ {L}` eventually catches up its `nextIndex p - 1` to at most `lcpLen`. -/
 theorem raft_fair_follower_catchUp {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hlead : ((ss k₁).servers L).role = .leader) :
     ∃ k₂, k₁ ≤ k₂ ∧ ((ss k₂).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss k₂).servers p).log ((ss k₂).servers L).log := by
+      lcpLen ((ss k₂).servers p).log ((ss k₂).servers L).log := by
   generalize hd : ((ss k₁).servers L).nextIndex p - 1 -
-    commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log = d
+    lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log = d
   induction d using Nat.strong_induction_on generalizing k₁ with
   | ind d ih =>
     if hd0 : d = 0 then exact ⟨k₁, le_rfl, by omega⟩
@@ -963,18 +905,18 @@ private lemma fair_follower_send_recv {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ idx : ℕ} (hk₁ : k₀ + 1 ≤ k₁) (hlead : ((ss k₁).servers L).role = .leader)
     (hidx : idx ≤ ((ss k₁).servers L).log.length)
     (hcu : ((ss k₁).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss k₁).servers p).log ((ss k₁).servers L).log) :
+      lcpLen ((ss k₁).servers p).log ((ss k₁).servers L).log) :
     ∃ j₂ m, k₁ ≤ j₂ ∧ idx ≤ m ∧
       RaftMsg.appendEntriesReply t p L true m ∈ (ss (j₂ + 1)).msgs ∧
       min ((ss k₁).servers L).commitIndex idx ≤ ((ss (j₂ + 1)).servers p).commitIndex ∧
-      idx ≤ commonPrefixLen ((ss (j₂ + 1)).servers p).log ((ss (j₂ + 1)).servers L).log := by
+      idx ≤ lcpLen ((ss (j₂ + 1)).servers p).log ((ss (j₂ + 1)).servers L).log := by
   let hw := hf.toRaftPostStabilizationWindow
   obtain ⟨j₁, j₂, c, hj₁, hj₂, hc, _, hact₂⟩ := fair_send_deliver_ae hr₀ hexec hf hpQ hpL hk₁ hlead
   obtain ⟨hlead₁, _, hpref₁, hci₁, _⟩ := window_leader_persists hr₀ hexec hw hk₁ hj₁ hlead
   have ⟨hcpl, hrep, hci_p⟩ := window_recvAE_succeeds hr₀ hexec hw hpQ hpL (by omega)
     (window_leader_persists hr₀ hexec hw (hk₁.trans hj₁) (le_of_lt hj₂) hlead₁).1 hact₂
     ((window_caughtUp_persists hr₀ hexec hw hpQ hpL hk₁ hj₁ hlead hcu).trans
-      (window_commonPrefixLen_mono hr₀ hexec hw hpQ hpL (hk₁.trans hj₁) (le_of_lt hj₂) hlead₁))
+      (window_lcpLen_mono hr₀ hexec hw hpQ hpL (hk₁.trans hj₁) (le_of_lt hj₂) hlead₁))
   have hidx_le : idx ≤ ((ss j₁).servers L).nextIndex p - 1 +
       ((((ss j₁).servers L).log.drop (((ss j₁).servers L).nextIndex p - 1)).take c).length := by
     have := hpref₁.length_le
@@ -989,13 +931,13 @@ private lemma raft_fair_commit_advance {k₁ idx : ℕ} {v : V} (hk₁ : k₀ + 
     (hlog₁ : logEntry? ((ss k₁).servers L).log idx = some ⟨t, v⟩) :
     ∃ k_c, k₁ ≤ k_c ∧ idx ≤ ((ss k_c).servers L).commitIndex ∧
       ∀ p ∈ Q, p ≠ L → ((ss k_c).servers L).nextIndex p - 1 ≤
-        commonPrefixLen ((ss k_c).servers p).log ((ss k_c).servers L).log := by
+        lcpLen ((ss k_c).servers p).log ((ss k_c).servers L).log := by
   let hw := hf.toRaftPostStabilizationWindow
   have hidx_len₁ := logEntry?_some_le hlog₁
   have hmiL₁ := hidx_len₁.trans (window_leader_log_le_matchIndex hexec hw k₁ hk₁ hlead₁)
   have hmatch_Q : ∀ p ∈ Q, ∃ k_p, k₁ ≤ k_p ∧ idx ≤ ((ss k_p).servers L).matchIndex p ∧
       (p ≠ L → ((ss k_p).servers L).nextIndex p - 1 ≤
-        commonPrefixLen ((ss k_p).servers p).log ((ss k_p).servers L).log) := fun p hpQ =>
+        lcpLen ((ss k_p).servers p).log ((ss k_p).servers L).log) := fun p hpQ =>
     if hpL : p = L then ⟨k₁, le_rfl, hpL ▸ hmiL₁, fun h => absurd hpL h⟩ else by
       obtain ⟨k_cu, hk_cu, hcu⟩ := raft_fair_follower_catchUp hr₀ hexec hf hpQ hpL hk₁ hlead₁
       have hpers := window_leader_persists hr₀ hexec hw hk₁ hk_cu hlead₁
@@ -1061,8 +1003,8 @@ theorem raft_fair_commit_liveness {k_req : ℕ} {v : V} (hk_req : k₀ ≤ k_req
       let ⟨_, hsuf⟩ := (window_leader_persists hr₀ hexec hw
         (by omega : k₀ + 1 ≤ k_req + 1) (by omega : k_req + 1 ≤ j₂ + 1) hlead₁).2.2.1
       exact ⟨j₂ + 1, by omega, by omega, (le_min hci_L le_rfl).trans hci_p,
-        by rw [← logEntry?_take_of_le hcpl, take_commonPrefixLen, logEntry?_take_of_le hcpl,
-          ← hsuf, logEntry?_append_left hidx_len₁, hlog₁]⟩
+        by rw [← logEntry?_take_of_le le_rfl, (le_lcpLen_iff.mp hcpl).2.2,
+          logEntry?_take_of_le le_rfl, ← hsuf, logEntry?_append_left hidx_len₁, hlog₁]⟩
   choose! appStep happ_ge happAt using happ_Q
   exact ⟨max k_c (Q.sup appStep), by omega, fun p hpQ k hk =>
     window_appliedAt_persists hr₀ hexec hw hpQ (le_trans (by omega : k₀ ≤ k_c) (happ_ge p hpQ))

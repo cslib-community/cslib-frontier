@@ -56,6 +56,7 @@ public section
 namespace Cslib.Distributed.Raft
 
 open Cslib Cslib.ωSequence Cslib.Distributed.Consensus
+open Cslib.ForMathlib.List (lcpLen le_lcpLen_iff)
 
 /-! ### Timed trace projection onto `Consensus.TimedTrace` -/
 
@@ -253,9 +254,8 @@ private lemma heartbeat_no_election_while_leader {P V : Type*} [Fintype P] [Deci
   have hex : ∃ m, k_contact0 ≤ m ∧ clock k ≤ clock m + Δ := ⟨k, le_of_lt hk, Nat.le_add_right _ _⟩
   have ⟨hm_ge0, hm_ck⟩ := Nat.find_spec hex
   have hm_le : Nat.find hex ≤ k := Nat.find_min' hex ⟨le_of_lt hk, Nat.le_add_right _ _⟩
-  rcases hhb.reactive (Nat.find hex) (lt_of_le_of_ne hm_ge0 fun h => by
-        rw [← h] at hm_ck
-        omega)
+  rcases hhb.reactive (Nat.find hex) (lt_of_le_of_ne hm_ge0 fun h =>
+        absurd (by rwa [← h] at hm_ck : clock k ≤ clock k_contact0 + Δ) (by omega))
       (fun i hi1 hi2 => hlead_upto i hi1 (hi2.trans hm_le)) with
     hle0 | ⟨j, hj0, hjm, hck_m, c, hact⟩
   · omega
@@ -264,32 +264,25 @@ private lemma heartbeat_no_election_while_leader {P V : Type*} [Fintype P] [Deci
       (hgst.trans (hmono hj0)) (by simp [hL]) (by simp [hp])
       (⟨j, rfl, hact ▸ rfl⟩ : (raftTimedTrace ss xs clock).SentAt (clock j)
         ⟨L, p, ((ss j).servers L).makeAppendEntries L p c⟩)
-    have hck_eq : clock k_del = t_del := hck_del
-    exact absurd (hto p hp hpL k_del k
-      (by_contra fun h => not_le.mpr (by omega : clock k_del < clock k) (hmono (not_lt.mp h)))
-      (by
-        have hdel' : RaftActionEvent (ss k_del) (xs k_del) (.deliver
-            ⟨L, p, ((ss j).servers L).makeAppendEntries L p c⟩) := hdel
-        simp only [makeAppendEntries, (hlead_upto j hj0 (by omega)).2] at hdel'
-        simp [deliver_appendEntries_eq hdel', LeaderContact]) hse) (by omega)
+    have hcon : LeaderContact L t p (xs k_del) := by
+      have hdel' : RaftActionEvent (ss k_del) (xs k_del)
+          (.deliver ⟨L, p, ((ss j).servers L).makeAppendEntries L p c⟩) := hdel
+      simp only [makeAppendEntries, (hlead_upto j hj0 (by omega)).2] at hdel'
+      simp [deliver_appendEntries_eq hdel', LeaderContact]
+    have hck_del' : clock k_del = t_del := hck_del
+    exact absurd (hto p hp hpL k_del k (by_contra fun h =>
+      not_le.mpr (by omega : clock k_del < clock k) (hmono (not_lt.mp h))) hcon hse) (by omega)
 
 private lemma step_term_le {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {t : ℕ} {s : RaftState P V} {act : RaftAction P V}
     (hen : raftEnabled s act) (hct : ∀ q, (s.servers q).currentTerm ≤ t)
     (hmsg : ∀ m ∈ s.msgs, msgTerm m ≤ t) (hno_se : ∀ q, act ≠ .startElection q) (r : P) :
     ((raftStep s act).servers r).currentTerm ≤ t := by
-  rcases eq_or_ne (some r) act.target? with htgt | htgt
-  · cases act <;> simp only [RaftAction.target?, Option.some.injEq, reduceCtorEq] at htgt
-    all_goals subst htgt
-    case startElection => exact absurd rfl (hno_se r)
-    case becomeLeader | clientRequest | advanceCommitIndex | restart =>
-      simp [raftStep, raftStepCore, becomeLeaderStep, clientRequestStep, hct]
-    case recvRequestVote | recvAppendEntries | recvRequestVoteReply | recvAppendEntriesReply =>
-      simp only [raftStep, raftStepCore, ↓reduceIte, recvRequestVoteStep_def,
-        recvAppendEntriesStep_def, recvRequestVoteReplyStep, recvAppendEntriesReplyStep,
-        stepTermDown]
-      split_ifs <;> first | exact hmsg _ hen | exact hmsg _ hen.2 | exact hct r
-  · exact (raftStepCore_servers_ne true s act htgt.symm).symm ▸ hct r
+  cases act <;> simp only [raftStep, raftStepCore, becomeLeaderStep, clientRequestStep,
+    recvRequestVoteStep_def, recvAppendEntriesStep_def, recvRequestVoteReplyStep,
+    recvAppendEntriesReplyStep, stepTermDown]
+  all_goals (try split_ifs) <;> first
+    | exact absurd rfl (hno_se _) | exact hmsg _ hen | exact hmsg _ hen.2 | exact hct _
 
 private lemma step_leader_keeps {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {L : P} {t : ℕ} {s : RaftState P V} {act : RaftAction P V}
@@ -305,20 +298,16 @@ private lemma step_leader_keeps {P V : Type*} [Fintype P] [DecidableEq P] [Decid
     case restart => exact absurd rfl hno_r
     case clientRequest | advanceCommitIndex =>
       simp [raftStep, raftStepCore, clientRequestStep, hlead, hctL]
-    case recvRequestVote tm _ _ _ | recvAppendEntriesReply tm _ _ _ =>
+    case recvRequestVote tm _ _ _ | recvRequestVoteReply tm _ _ | recvAppendEntriesReply tm _ _ _ =>
       have hnt : ¬ (s.servers L).currentTerm < tm := Nat.not_lt.mpr (hctL.symm ▸ hmsg _ hen)
       simp only [raftStep, raftStepCore, ↓reduceIte, recvRequestVoteStep_def,
-        recvAppendEntriesReplyStep, stepTermDown_eq_self hnt, hnt]
+        recvRequestVoteReplyStep, recvAppendEntriesReplyStep, stepTermDown_eq_self hnt, hnt]
       split_ifs <;> exact ⟨hlead, hctL⟩
-    case recvRequestVoteReply tm _ _ =>
-      simp [raftStep, raftStepCore, recvRequestVoteReplyStep, hlead, hctL,
-        show ¬ t < tm from Nat.not_lt.mpr (hmsg _ hen)]
     case recvAppendEntries tm leader pi pt es lc =>
-      have hlt : tm < t := lt_of_le_of_ne (hmsg _ hen.2) fun ht => hr.elim fun _ hmtr => by
-        subst ht
+      have hlt : tm < t := lt_of_le_of_ne (hmsg _ hen.2) fun ht => hr.elim fun _ hmtr =>
         let hsim := mTr_sim_shadow hmtr shadowInit Finset.Subset.rfl rfl
         let hinv := raftInvariant_of_mTr hsim.mtr raftInvariant_init
-        exact hen.1 (Option.some.inj (((hctL ▸ hsim.servers_eq ▸
+        hen.1 (Option.some.inj (((ht ▸ hctL ▸ hsim.servers_eq ▸
           hinv.term.leader_elected (hsim.servers_eq ▸ hlead)).symm).trans
           (hinv.log.ae_msg_inv _ leader L pi pt es lc (hsim.msgs_sub hen.2)).1))
       simp [raftStep, raftStepCore, recvAppendEntriesStep_def,
@@ -547,20 +536,20 @@ private lemma timed_backtrack_step (hsend : SendBound Q L k₀ c_send ss xs cloc
     {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L)
     {k₁ : ℕ} (hk₁ : k₀ ≤ k₁) (hlead : ((ss (k₁ + 1)).servers L).role = .leader)
     (hpos : 0 < ((ss (k₁ + 1)).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log) :
+      lcpLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log) :
     ∃ k₂, k₁ ≤ k₂ ∧ clock k₂ ≤ clock k₁ + 2 * Δ + c_send ∧
       ((ss (k₂ + 1)).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss (k₂ + 1)).servers p).log ((ss (k₂ + 1)).servers L).log <
+        lcpLen ((ss (k₂ + 1)).servers p).log ((ss (k₂ + 1)).servers L).log <
       ((ss (k₁ + 1)).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log := by
+        lcpLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log := by
   obtain ⟨j₁, j₂, _, hj₁_gt, hj₂_gt, hck₁, hck₂, _, _, hact₂⟩ :=
     timed_send_deliver_ae hr₀ hexec hw hmono hgst hc hsend hpQ hpL hk₁ hlead
   have hlead₁ := (window_leader_persists hr₀ hexec hw (by omega) (by omega : k₁ + 1 ≤ j₁) hlead).1
   if hpi_le : ((ss j₁).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss j₂).servers p).log ((ss j₂).servers L).log then
+      lcpLen ((ss j₂).servers p).log ((ss j₂).servers L).log then
     have := window_backtrackDist_mono hr₀ hexec hw hpQ hpL (by omega) (by omega : j₂ ≤ j₂ + 1)
       (window_leader_persists hr₀ hexec hw (by omega) (by omega : j₁ ≤ j₂) hlead₁).1
-    rcases le_max_iff.mp (window_nextIndex_le_max_cpl hr₀ hexec hw hpQ hpL (by omega)
+    rcases le_max_iff.mp (window_nextIndex_le_max_lcp hr₀ hexec hw hpQ hpL (by omega)
       (by omega : j₁ ≤ j₂) hlead₁) with h | h <;> exact ⟨j₂, by omega, by omega, by omega⟩
   else
     have hrep := (window_recvAE_fails hr₀ hexec hw hpQ hpL (by omega) (by omega : j₁ ≤ j₂)
@@ -575,7 +564,7 @@ private lemma timed_backtrack_step (hsend : SendBound Q L k₀ c_send ss xs cloc
 /-- **Timed Follower Catch-Up (`≤ D * (2 * Δ + c_send)`):** under `CausalDelayBounded` and leader
 `AppendEntries` send reaction bound `c_send`, if follower `p ∈ Q \ {L}` has initial `nextIndex`
 overshoot at most `D` at step `k₁ + 1`, then within `D * (2 * Δ + c_send)` ticks `nextIndex p - 1`
-drops to at most `commonPrefixLen`. -/
+drops to at most `lcpLen`. -/
 theorem raft_timed_follower_catchUp
     (hsend : ∀ k, k₀ ≤ k → ((ss (k + 1)).servers L).role = .leader →
       ∀ p ∈ Q, p ≠ L → ∃ k', k < k' ∧ clock k' ≤ clock k + c_send ∧
@@ -583,14 +572,14 @@ theorem raft_timed_follower_catchUp
     {p : P} (hpQ : p ∈ Q) (hpL : p ≠ L) :
     ∀ D k₁, k₀ ≤ k₁ → ((ss (k₁ + 1)).servers L).role = .leader →
       ((ss (k₁ + 1)).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log ≤ D →
+        lcpLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log ≤ D →
       ∃ k₂, k₁ ≤ k₂ ∧ clock k₂ ≤ clock k₁ + D * (2 * Δ + c_send) ∧
         ((ss (k₂ + 1)).servers L).nextIndex p - 1 ≤
-          commonPrefixLen ((ss (k₂ + 1)).servers p).log ((ss (k₂ + 1)).servers L).log
+          lcpLen ((ss (k₂ + 1)).servers p).log ((ss (k₂ + 1)).servers L).log
   | 0, k₁, _, _, hD => ⟨k₁, le_rfl, by simp, by omega⟩
   | d + 1, k₁, hk₁, hlead, hD =>
     if hzero : ((ss (k₁ + 1)).servers L).nextIndex p - 1 -
-        commonPrefixLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log = 0 then
+        lcpLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log = 0 then
       ⟨k₁, le_rfl, Nat.le_add_right _ _, by omega⟩
     else by
       obtain ⟨k₂, hk₂, hck₂, hlt⟩ := timed_backtrack_step hr₀ hexec hw hmono hgst hc hsend
@@ -606,11 +595,11 @@ private lemma timed_follower_send_recv (hsend : SendBound Q L k₀ c_send ss xs 
     {k₁ idx : ℕ} (hk₁ : k₀ ≤ k₁) (hlead : ((ss (k₁ + 1)).servers L).role = .leader)
     (hidx : idx ≤ ((ss (k₁ + 1)).servers L).log.length)
     (hcu : ((ss (k₁ + 1)).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log) :
+      lcpLen ((ss (k₁ + 1)).servers p).log ((ss (k₁ + 1)).servers L).log) :
     ∃ j₂ m, k₁ < j₂ ∧ clock j₂ ≤ clock k₁ + Δ + c_send ∧ idx ≤ m ∧
       RaftActionEvent (ss j₂) (xs j₂) (.send ⟨p, L, .appendEntriesReply t p L true m⟩) ∧
       min ((ss (k₁ + 1)).servers L).commitIndex idx ≤ ((ss (j₂ + 1)).servers p).commitIndex ∧
-      idx ≤ commonPrefixLen ((ss (j₂ + 1)).servers p).log ((ss (j₂ + 1)).servers L).log := by
+      idx ≤ lcpLen ((ss (j₂ + 1)).servers p).log ((ss (j₂ + 1)).servers L).log := by
   obtain ⟨j₁, j₂, c, hj₁_gt, hj₂_gt, hck₁, hck₂, hc_len, hpi_len, hact₂⟩ :=
     timed_send_deliver_ae hr₀ hexec hw hmono hgst hc hsend hpQ hpL hk₁ hlead
   obtain ⟨hlead₁, _, hpref₁, hci₁, _⟩ :=
@@ -619,7 +608,7 @@ private lemma timed_follower_send_recv (hsend : SendBound Q L k₀ c_send ss xs 
     window_leader_persists hr₀ hexec hw (by omega) (by omega : j₁ ≤ j₂) hlead₁
   have hpi_le := (window_caughtUp_persists hr₀ hexec hw hpQ hpL (by omega)
       (by omega : k₁ + 1 ≤ j₁) hlead hcu).trans
-    (window_commonPrefixLen_mono hr₀ hexec hw hpQ hpL (by omega) (by omega : j₁ ≤ j₂) hlead₁)
+    (window_lcpLen_mono hr₀ hexec hw hpQ hpL (by omega) (by omega : j₁ ≤ j₂) hlead₁)
   obtain ⟨hcpl, _, hci_p⟩ := window_recvAE_succeeds hr₀ hexec hw hpQ hpL (by omega)
     hlead₂ hact₂ hpi_le
   set pi := ((ss j₁).servers L).nextIndex p - 1
@@ -630,7 +619,7 @@ private lemma timed_follower_send_recv (hsend : SendBound Q L k₀ c_send ss xs 
     omega
   have hmat : LogMatchAt ((ss j₂).servers p).log pi (logTerm ((ss j₁).servers L).log pi) := by
     rw [← logTerm_append_left hpi_len, hsuf]
-    exact logMatchAt_of_le_commonPrefixLen hpi_le
+    exact logMatchAt_of_le_lcpLen hpi_le
   have hct_sd : (stepTermDown ((ss j₂).servers p) t).currentTerm = t := by
     have := window_follower_term_le hexec hw hpQ hpL j₂ (by omega)
     by_cases hlt : ((ss j₂).servers p).currentTerm < t <;> simp [stepTermDown, hlt]
@@ -647,16 +636,16 @@ private lemma raft_timed_quorum_match {k_req idx D : ℕ}
     (hk_req : k₀ ≤ k_req) (hlead₁ : ((ss (k_req + 1)).servers L).role = .leader)
     (hidx_len₁ : idx ≤ ((ss (k_req + 1)).servers L).log.length)
     (hD : ∀ p ∈ Q, p ≠ L → ((ss (k_req + 1)).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log ≤ D) :
+      lcpLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log ≤ D) :
     ∃ k_m, k_req ≤ k_m ∧ clock k_m ≤ clock k_req + (2 * D + 2) * Δ + (D + 1) * c_send ∧
       (∀ q ∈ Q, idx ≤ ((ss (k_m + 1)).servers L).matchIndex q) ∧
       ∀ p ∈ Q, p ≠ L → ((ss (k_m + 1)).servers L).nextIndex p - 1 ≤
-        commonPrefixLen ((ss (k_m + 1)).servers p).log ((ss (k_m + 1)).servers L).log := by
+        lcpLen ((ss (k_m + 1)).servers p).log ((ss (k_m + 1)).servers L).log := by
   classical
   have hmatch_Q : ∀ p ∈ Q.erase L, ∃ k_p, k_req ≤ k_p ∧
       clock k_p ≤ clock k_req + (2 * D + 2) * Δ + (D + 1) * c_send ∧
       idx ≤ ((ss (k_p + 1)).servers L).matchIndex p ∧ ((ss (k_p + 1)).servers L).nextIndex p - 1 ≤
-        commonPrefixLen ((ss (k_p + 1)).servers p).log ((ss (k_p + 1)).servers L).log :=
+        lcpLen ((ss (k_p + 1)).servers p).log ((ss (k_p + 1)).servers L).log :=
       fun p hp => by
     obtain ⟨hpL, hpQ⟩ := Finset.mem_erase.mp hp
     obtain ⟨k_cu, hk_cu, hck_cu, hcu⟩ := raft_timed_follower_catchUp hr₀ hexec hw hmono hgst hc
@@ -702,11 +691,11 @@ private lemma raft_timed_leader_commit_advance {k_req idx D : ℕ} {v : V}
     (hk_req : k₀ ≤ k_req) (hlead₁ : ((ss (k_req + 1)).servers L).role = .leader)
     (hlog₁ : logEntry? ((ss (k_req + 1)).servers L).log idx = some ⟨t, v⟩)
     (hD : ∀ p ∈ Q, p ≠ L → ((ss (k_req + 1)).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log ≤ D) :
+      lcpLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log ≤ D) :
     ∃ k_c, k_req ≤ k_c ∧ clock k_c ≤ clock k_req + (2 * D + 2) * Δ + (D + 1) * c_send + c_comm ∧
       idx ≤ ((ss (k_c + 1)).servers L).commitIndex ∧
       ∀ p ∈ Q, p ≠ L → ((ss (k_c + 1)).servers L).nextIndex p - 1 ≤
-        commonPrefixLen ((ss (k_c + 1)).servers p).log ((ss (k_c + 1)).servers L).log :=
+        lcpLen ((ss (k_c + 1)).servers p).log ((ss (k_c + 1)).servers L).log :=
   let ⟨k_m, hk_m, hck_m, hmi_Q, hcu_m⟩ := raft_timed_quorum_match hr₀ hexec hw hmono hgst hc
     hreact.send_react hk_req hlead₁ (logEntry?_some_le hlog₁) hD
   if hci : idx ≤ ((ss (k_m + 1)).servers L).commitIndex then ⟨k_m, hk_m, by omega, hci, hcu_m⟩
@@ -735,7 +724,7 @@ theorem raft_timed_postGST_commit_bound {k_req D : ℕ} {v : V}
     (hreact : RaftTimedCommitReacts Q L k₀ c_send c_comm ss xs clock)
     (hk_req : k₀ ≤ k_req) (hreq : xs k_req = .clientRequest L v)
     (hD : ∀ p ∈ Q, p ≠ L → ((ss (k_req + 1)).servers L).nextIndex p - 1 -
-      commonPrefixLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log ≤ D) :
+      lcpLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log ≤ D) :
     ∃ k_comm, k_req ≤ k_comm ∧
       clock k_comm ≤ clock k_req + (2 * D + 3) * Δ + (D + 2) * c_send + c_comm ∧
       ∀ p ∈ Q, ∀ k, k_comm + 1 ≤ k →
@@ -761,8 +750,8 @@ theorem raft_timed_postGST_commit_bound {k_req D : ℕ} {v : V}
     obtain ⟨_, hsuf⟩ := (window_leader_persists hr₀ hexec hw (by omega)
       (by omega : k_req + 1 ≤ j₂ + 1) hlead₁).2.2.1
     exact ⟨j₂, le_of_lt hj₂, by omega, by omega, (le_min hci_L le_rfl).trans hci_p, by
-      rw [← logEntry?_take_of_le hcpl, take_commonPrefixLen, logEntry?_take_of_le hcpl, ← hsuf,
-        logEntry?_append_left hidx_len₁, hlog₁]⟩
+      rw [← logEntry?_take_of_le le_rfl, (le_lcpLen_iff.mp hcpl).2.2,
+        logEntry?_take_of_le le_rfl, ← hsuf, logEntry?_append_left hidx_len₁, hlog₁]⟩
   choose! appStep happ_ge happ_ck happAt using happ_f
   exact ⟨max k_c ((Q.erase L).sup appStep), by omega, clock_max_sup_le (by omega) happ_ck,
     fun p hpQ k hk => if hpL : p = L then
@@ -784,7 +773,7 @@ theorem raft_timed_postGST_commit_bound_caughtUp {k_req : ℕ} {v : V}
     (hreact : RaftTimedCommitReacts Q L k₀ c_send c_comm ss xs clock)
     (hk_req : k₀ ≤ k_req) (hreq : xs k_req = .clientRequest L v)
     (hcu : ∀ p ∈ Q, p ≠ L → ((ss (k_req + 1)).servers L).nextIndex p - 1 ≤
-      commonPrefixLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log) :
+      lcpLen ((ss (k_req + 1)).servers p).log ((ss (k_req + 1)).servers L).log) :
     ∃ k_comm, k_req ≤ k_comm ∧
       clock k_comm ≤ clock k_req + 3 * Δ + (2 * c_send + c_comm) ∧
       ∀ p ∈ Q, ∀ k, k_comm + 1 ≤ k →
@@ -830,8 +819,8 @@ private lemma violPre7_loop : ∀ r : Fin 3,
       refine forall_fin2 ?_ ?_ <;> exact ⟨by decide, by decide, by decide, by decide, by decide,
         by decide, forall_fin2 (by decide) (by decide), forall_fin2 (by decide) (by decide)⟩⟩
 
-private lemma fold_take_succ {l : List (RaftAction (Fin 2) Unit)} {s₀ : RaftState (Fin 2) Unit}
-    {n : ℕ} (hn : n < l.length) :
+private lemma fold_take_succ {P : Type*} [DecidableEq P]
+    {l : List (RaftAction P Unit)} {s₀ : RaftState P Unit} {n : ℕ} (hn : n < l.length) :
     raftStep ((l.take n).foldl raftStep s₀) l[n] = (l.take (n + 1)).foldl raftStep s₀ := by
   simp only [List.take_succ_eq_append_getElem hn, List.foldl_append, List.foldl_cons,
     List.foldl_nil]
@@ -968,16 +957,25 @@ end HeartbeatViolation
 
 section PositiveTimedWitness
 
-private def posIdx (n : ℕ) : ℕ := if n < 4 then n else 4 + (n - 4) % 3
+private def posList : List (RaftAction (Fin 3) Unit) :=
+  [.startElection 0, .recvRequestVote 1 1 0 0 0, .recvRequestVoteReply 0 1 1 true,
+   .becomeLeader 0, .clientRequest 0 (), .sendAppendEntries 0 1 1,
+   .recvAppendEntries 1 1 0 0 0 [⟨1, ()⟩] 0, .recvAppendEntriesReply 0 1 1 true 1,
+   .advanceCommitIndex 0 1, .sendAppendEntries 0 1 1,
+   .recvAppendEntries 1 1 0 1 1 [] 1, .recvAppendEntriesReply 0 1 1 true 1]
 
-private lemma posIdx_lt7 (n : ℕ) : posIdx n < 7 := by grind [posIdx]
+private def posIdx (n : ℕ) : ℕ := if n < 9 then n else 9 + (n - 9) % 3
 
-private def posAct (n : ℕ) : RaftAction (Fin 2) Unit :=
-  violList[posIdx n]'(Nat.lt_trans (posIdx_lt7 n) (by decide))
+private lemma posIdx_lt12 (n : ℕ) : posIdx n < 12 := by grind [posIdx]
 
-private def posSt (n : ℕ) : RaftState (Fin 2) Unit := violPre (min n 7)
+private def posPre (i : ℕ) : RaftState (Fin 3) Unit :=
+  (posList.take i).foldl raftStep raftInitState
 
-private def posActOk : RaftAction (Fin 2) Unit → Bool
+private def posAct (n : ℕ) : RaftAction (Fin 3) Unit := posList[posIdx n]'(posIdx_lt12 n)
+
+private def posSt (n : ℕ) : RaftState (Fin 3) Unit := posPre (min n 12)
+
+private def posActOk : RaftAction (Fin 3) Unit → Bool
   | .drop _ | .restart _ | .startElection _ => false
   | .clientRequest p _ => p == 0
   | .recvRequestVote _ tm c _ _ => tm == 1 && c == 0
@@ -985,78 +983,104 @@ private def posActOk : RaftAction (Fin 2) Unit → Bool
   | .recvAppendEntries _ tm l _ _ _ _ => tm == 1 && l == 0
   | _ => true
 
-private lemma posIdx_eq_of_lt7 {n : ℕ} (h : n < 7) : posIdx n = n := by grind [posIdx]
+private lemma posPre12_loop : ∀ r : Fin 3,
+    raftEnabled (posPre 12) (posList[9 + r.val]'(show 9 + r.val < 12 by omega)) ∧
+      raftStep (posPre 12) (posList[9 + r.val]'(show 9 + r.val < 12 by omega)) = posPre 12
+  | 0 | 1 | 2 => ⟨by decide, RaftState.eq_of_fields (by decide) (by decide)⟩
+
+private lemma posIdx_eq_of_lt12 {n : ℕ} (h : n < 12) : posIdx n = n := by grind [posIdx]
 
 private lemma pos_omega :
     raftLts.OmegaExecution (ωSequence.mk posSt) (ωSequence.mk posAct) := fun n => by
   change raftEnabled (posSt n) (posAct n) ∧ posSt (n + 1) = raftStep (posSt n) (posAct n)
-  if h7 : n < 7 then
-    simp only [posSt, posAct, Nat.min_eq_left (by omega : n ≤ 7),
-      Nat.min_eq_left (by omega : n + 1 ≤ 7), posIdx_eq_of_lt7 h7]
-    exact ⟨(by decide : ∀ i : Fin 7, raftEnabled (violPre i) violList[i]) ⟨n, h7⟩,
-      (fold_take_succ (show n < violList.length from show n < 13 by omega)).symm⟩
+  if h12 : n < 12 then
+    simp only [posSt, posAct, Nat.min_eq_left (by omega : n ≤ 12),
+      Nat.min_eq_left (by omega : n + 1 ≤ 12), posIdx_eq_of_lt12 h12]
+    exact ⟨(by decide : ∀ i : Fin 12, raftEnabled (posPre i) posList[i]) ⟨n, h12⟩,
+      (fold_take_succ (show n < posList.length from h12)).symm⟩
   else
-    simp only [posSt, posAct, Nat.min_eq_right (by omega : 7 ≤ n),
-      Nat.min_eq_right (by omega : 7 ≤ n + 1),
-      show posIdx n = 4 + (n - 4) % 3 from ite_eq_right (by omega)]
-    exact ⟨(violPre7_loop ⟨(n - 4) % 3, Nat.mod_lt _ (by decide)⟩).1,
-      (violPre7_loop ⟨(n - 4) % 3, Nat.mod_lt _ (by decide)⟩).2.symm⟩
+    simp only [posSt, posAct, Nat.min_eq_right (by omega : 12 ≤ n),
+      Nat.min_eq_right (by omega : 12 ≤ n + 1),
+      show posIdx n = 9 + (n - 9) % 3 from ite_eq_right (by omega)]
+    exact ⟨(posPre12_loop ⟨(n - 9) % 3, Nat.mod_lt _ (by decide)⟩).1,
+      (posPre12_loop ⟨(n - 9) % 3, Nat.mod_lt _ (by decide)⟩).2.symm⟩
+
+private def posDelIdx : Fin 12 → Fin 12
+  | 0 => 1 | 1 => 2 | 5 => 6 | 6 => 7 | 9 => 10 | 10 => 11 | i => i
+
+private lemma pos_deliver {env : Envelope (Fin 3) (RaftMsg (Fin 3) Unit)} (hdest : env.dest ≠ 2) :
+    ∀ i : Fin 12, RaftActionEvent (posPre i) posList[i] (.send env) →
+      (posDelIdx i).val = i.val + 1 ∧
+      RaftActionEvent (posPre (posDelIdx i)) posList[posDelIdx i] (.deliver env)
+  | 0, ⟨0, hne, _⟩ => absurd rfl hne
+  | 0, ⟨2, _, h⟩ => absurd (congrArg Envelope.dest (TimedEventKind.send.inj h)) hdest
+  | 0, ⟨1, _, h⟩ | 5, h | 9, h => ⟨rfl, TimedEventKind.send.inj h ▸ Or.inl (by decide)⟩
+  | 1, Or.inr h | 6, Or.inr h | 10, Or.inr h =>
+    ⟨rfl, TimedEventKind.send.inj h ▸ congrArg TimedEventKind.deliver (by decide)⟩
+  | 1, Or.inl h | 6, Or.inl h | 10, Or.inl h
+  | 2, h | 3, h | 4, h | 7, h | 8, h | 11, h => by cases h
 
 private lemma pos_causal :
-    CausalDelayBounded ∅ 0 1 (ωSequence.mk posSt) (ωSequence.mk posAct) (ωSequence.mk id) :=
-  fun k env _ _ hsent => ⟨k + 1, Nat.lt_succ_self k, by simp, by
+    CausalDelayBounded (Finset.univ \ ({0, 1} : Finset (Fin 3))) 0 1
+      (ωSequence.mk posSt) (ωSequence.mk posAct) (ωSequence.mk id) :=
+  fun k env _ hdest hsent => ⟨k + 1, Nat.lt_succ_self k, by simp, by
     change RaftActionEvent (posSt k) (posAct k) (.send env) at hsent
     change RaftActionEvent (posSt (k + 1)) (posAct (k + 1)) (.deliver env)
-    if h7 : k < 7 then
-      simp only [posSt, posAct, Nat.min_eq_left (by omega : k ≤ 7), posIdx_eq_of_lt7 h7] at hsent
-      obtain ⟨hdel_idx, _, hdel⟩ := viol_deliver ⟨k, by omega⟩ hsent
-      obtain ⟨heq, hlt⟩ := hdel_idx h7
-      have hlt' : k + 1 < 7 := heq ▸ hlt
-      simpa [posSt, posAct, Nat.min_eq_left (by omega : k + 1 ≤ 7),
-        posIdx_eq_of_lt7 hlt', heq] using hdel
+    if h12 : k < 12 then
+      simp only [posSt, posAct, Nat.min_eq_left (by omega : k ≤ 12), posIdx_eq_of_lt12 h12] at hsent
+      have hd2 : env.dest ≠ 2 := fun h => hdest (by simp [h])
+      obtain ⟨heq, hdel⟩ := pos_deliver hd2 ⟨k, h12⟩ hsent
+      have hlt' : k + 1 < 12 := heq ▸ (posDelIdx ⟨k, h12⟩).isLt
+      simpa [posSt, posAct, Nat.min_eq_left (by omega : k + 1 ≤ 12),
+        posIdx_eq_of_lt12 hlt', heq] using hdel
     else
-      simp only [posSt, posAct, Nat.min_eq_right (by omega : 7 ≤ k),
-        Nat.min_eq_right (by omega : 7 ≤ k + 1),
-        show posIdx k = 4 + (k - 4) % 3 from ite_eq_right (by omega),
-        show posIdx (k + 1) = 4 + (k + 1 - 4) % 3 from ite_eq_right (by omega)] at hsent ⊢
-      rcases (by omega : (k - 4) % 3 = 0 ∨ (k - 4) % 3 = 1 ∨ (k - 4) % 3 = 2) with h0 | h1 | h2
-      · simp only [h0, show (k + 1 - 4) % 3 = 1 by omega, violList, RaftActionEvent] at hsent ⊢
-        exact TimedEventKind.send.inj hsent ▸ Or.inl rfl
-      · simp only [h1, show (k + 1 - 4) % 3 = 2 by omega, violList, RaftActionEvent] at hsent ⊢
-        exact hsent.elim (fun h => by cases h) fun h => TimedEventKind.send.inj h ▸ rfl
-      · simp [h2, violList, RaftActionEvent] at hsent⟩
+      simp only [posSt, posAct, Nat.min_eq_right (by omega : 12 ≤ k),
+        Nat.min_eq_right (by omega : 12 ≤ k + 1),
+        show posIdx k = 9 + (k - 9) % 3 from ite_eq_right (by omega),
+        show posIdx (k + 1) = 9 + (k + 1 - 9) % 3 from ite_eq_right (by omega)] at hsent ⊢
+      rcases (by omega : (k - 9) % 3 = 0 ∨ (k - 9) % 3 = 1 ∨ (k - 9) % 3 = 2) with h0 | h1 | h2
+      · simp only [h0, show (k + 1 - 9) % 3 = 1 by omega, posList, RaftActionEvent] at hsent ⊢
+        exact TimedEventKind.send.inj hsent ▸ Or.inl (by decide)
+      · simp only [h1, show (k + 1 - 9) % 3 = 2 by omega, posList, RaftActionEvent] at hsent ⊢
+        exact hsent.elim (fun h => by cases h) fun h =>
+          TimedEventKind.send.inj h ▸ congrArg TimedEventKind.deliver (by decide)
+      · simp [h2, posList, RaftActionEvent] at hsent⟩
 
 private lemma posAct_ok {j : ℕ} (hj : 0 < j) : posActOk (posAct j) = true :=
-  (by decide : ∀ i : Fin 7, i.val ≠ 0 → posActOk violList[i] = true) ⟨posIdx j, posIdx_lt7 j⟩
+  (by decide : ∀ i : Fin 12, i.val ≠ 0 → posActOk posList[i] = true) ⟨posIdx j, posIdx_lt12 j⟩
     (by grind [posIdx])
 
-/-- Positive timed witness on `Fin 2`: satisfies `RaftPostStabilizationWindow`, `CausalDelayBounded`
-(`Δ = 1`), `RaftTimedCommitReacts`, `TimeoutRespectsContact` (`eTimeout = 5`), and reactive
-`PeriodicHeartbeats` under `StrictMono` clock (`hInt = 3`, `hInt + Δ < 5`) and at `hInt = 0`. -/
+/-- Positive timed witness on `Fin 3` with proper strict-majority quorum `Q = {0, 1}`: satisfies
+`RaftPostStabilizationWindow`, `CausalDelayBounded` (`Δ = 1`), `RaftTimedCommitReacts` (exercising
+`.clientRequest 0 ()` and `commit_react` non-vacuously at step 8), `TimeoutRespectsContact`
+(`eTimeout = 5`), and reactive `PeriodicHeartbeats` under `StrictMono` clock (`hInt = 3`,
+`hInt + Δ < 5`) and at `hInt = 0`. -/
 private example :
-    ∃ (ss : ωSequence (RaftState (Fin 2) Unit)) (xs : ωSequence (RaftAction (Fin 2) Unit))
+    ∃ (ss : ωSequence (RaftState (Fin 3) Unit)) (xs : ωSequence (RaftAction (Fin 3) Unit))
       (clock : ωSequence ℕ),
       ss 0 = raftInitState ∧ raftLts.OmegaExecution ss xs ∧ StrictMono clock ∧
-      RaftPostStabilizationWindow Finset.univ 0 1 0 ss xs ∧
-      CausalDelayBounded (Finset.univ \ Finset.univ) 0 1 ss xs clock ∧
-      RaftTimedCommitReacts Finset.univ 0 0 3 1 ss xs clock ∧
-      TimeoutRespectsContact Finset.univ 0 1 5 xs clock ∧
-      PeriodicHeartbeats 0 1 1 3 5 ss xs clock ∧
-      PeriodicHeartbeats 0 1 1 0 5 ss xs (ωSequence.const 0) := by
-  have ok {j : ℕ} {a : RaftAction (Fin 2) Unit} (h : posAct j = a) (hne : a ≠ .startElection 0) :
+      RaftPostStabilizationWindow ({0, 1} : Finset (Fin 3)) 0 1 0 ss xs ∧
+      CausalDelayBounded (Finset.univ \ ({0, 1} : Finset (Fin 3))) 0 1 ss xs clock ∧
+      RaftTimedCommitReacts ({0, 1} : Finset (Fin 3)) 0 0 4 1 ss xs clock ∧
+      TimeoutRespectsContact ({0, 1} : Finset (Fin 3)) 0 1 5 xs clock ∧
+      PeriodicHeartbeats 0 1 1 3 6 ss xs clock ∧
+      PeriodicHeartbeats 0 1 1 0 6 ss xs (ωSequence.const 0) ∧
+      xs 4 = .clientRequest 0 () ∧ CanAdvanceCommit ((ss 8).servers 0) 1 ∧
+      xs 8 = .advanceCommitIndex 0 1 := by
+  have ok {j : ℕ} {a : RaftAction (Fin 3) Unit} (h : posAct j = a) (hne : a ≠ .startElection 0) :
       posActOk a = true := h ▸ posAct_ok (Nat.pos_of_ne_zero fun hj0 =>
         hne (h.symm.trans (hj0 ▸ rfl)))
-  have hsend (m : ℕ) : posAct (4 + 3 * m) = .sendAppendEntries 0 1 0 := by
-    have hi : posIdx (4 + 3 * m) = 4 := by
+  have hsend (m : ℕ) : posAct (9 + 3 * m) = .sendAppendEntries 0 1 1 := by
+    have hi : posIdx (9 + 3 * m) = 9 := by
       rw [posIdx, ite_eq_right (by omega)]
       omega
-    simp [posAct, hi, violList]
-  have h0 (n : ℕ) : ((posSt n).servers 0).log.length = 0 :=
-    (by decide : ∀ i : Fin 8, ((violPre i).servers 0).log.length = 0) ⟨min n 7, by omega⟩
+    simp [posAct, hi, posList]
+  have hlen (n : ℕ) : ((posSt n).servers 0).log.length ≤ 1 :=
+    (by decide : ∀ i : Fin 13, ((posPre i).servers 0).log.length ≤ 1) ⟨min n 12, by omega⟩
   refine ⟨ωSequence.mk posSt, ωSequence.mk posAct, ωSequence.mk id, rfl, pos_omega, fun _ _ h => h,
     ⟨by decide, by decide, rfl, by decide,
-      fun _ _ => by simp [posSt, violPre, raftInitState, raftInitServer],
-      fun _ _ => by simp [posSt, violPre, raftInitState, raftInitServer, LogUpToDate.refl],
+      fun _ _ => by simp [posSt, posPre, raftInitState, raftInitServer],
+      fun _ _ => by simp [posSt, posPre, raftInitState, raftInitServer, LogUpToDate.refl],
       fun _ _ _ _ h => by simpa [posActOk] using ok h (by simp),
       fun j hj _ _ h => by simpa [show posAct j = _ from h, posActOk] using posAct_ok hj,
       fun _ _ _ _ hp _ h => by simpa [posActOk, hp] using ok h (by simp),
@@ -1067,20 +1091,29 @@ private example :
         let ⟨ht, hl⟩ := (by simpa [posActOk] using ok h (by simp) : _ ∧ _)
         ⟨le_of_eq ht, fun _ => hl, fun hlt => absurd ht (ne_of_lt hlt)⟩,
       fun _ _ _ _ _ _ _ _ h => le_of_eq (by simpa [posActOk] using ok h (by simp))⟩,
-    by simpa using pos_causal, ⟨fun k _ hlead p _ hp0 => ?_, fun k _ _ hadv =>
-      absurd (hadv.2.1.trans_le (h0 (k + 1) ▸ hadv.2.2.1)) (Nat.not_lt_zero _)⟩,
+    pos_causal, ⟨fun k _ hlead p hp hp0 => ?_, fun k idx _ hadv => ?_⟩,
     fun _ _ _ _ k₂ hlt _ hse => by
       simpa [show posAct k₂ = _ from hse, posActOk] using posAct_ok (show 0 < k₂ by omega),
-    ⟨⟨rfl, rfl, rfl⟩, fun k hk _ => if h8 : k ≤ 8 then Or.inl (show k ≤ 5 + 3 by omega)
-      else Or.inr ⟨4 + 3 * ((k - 5) / 3), by omega, by omega,
-        show k ≤ 4 + 3 * ((k - 5) / 3) + 3 by omega, 0, hsend _⟩⟩,
-    ⟨⟨rfl, rfl, rfl⟩, fun _ _ _ => Or.inl le_rfl⟩⟩
-  have hp1 : p = 1 := match p with | ⟨0, _⟩ => absurd rfl hp0 | ⟨1, _⟩ => rfl
-  have hk3 : 3 ≤ k := by_contra fun h =>
-    (by decide : ∀ i : Fin 4, ((violPre i).servers 0).role ≠ .leader) ⟨k + 1, by omega⟩
-      (by simpa [posSt, Nat.min_eq_left (by omega : k + 1 ≤ 7)] using hlead)
-  exact hp1.symm ▸ ⟨4 + 3 * ((k - 1) / 3), by omega, show 4 + 3 * ((k - 1) / 3) ≤ k + 3 by omega,
-    0, le_of_eq (h0 _), hsend _⟩
+    ⟨⟨rfl, rfl, rfl⟩, fun k hk _ => if h9 : k ≤ 9 then Or.inl (show k ≤ 6 + 3 by omega)
+      else Or.inr ⟨9 + 3 * ((k - 10) / 3), by omega, by omega,
+        show k ≤ 9 + 3 * ((k - 10) / 3) + 3 by omega, 1, hsend _⟩⟩,
+    ⟨⟨rfl, rfl, rfl⟩, fun _ _ _ => Or.inl le_rfl⟩, rfl, by decide, rfl⟩
+  · have hp1 : p = 1 := Finset.mem_singleton.mp ((Finset.mem_insert.mp hp).resolve_left hp0)
+    have hk3 : 3 ≤ k := by_contra fun h =>
+      (by decide : ∀ i : Fin 4, ((posPre i).servers 0).role ≠ .leader) ⟨k + 1, by omega⟩
+        (by simpa [posSt, Nat.min_eq_left (by omega : k + 1 ≤ 12)] using hlead)
+    exact hp1.symm ▸ if h5 : k < 5 then ⟨5, h5, show 5 ≤ k + 4 by omega, 1, hlen 5, rfl⟩
+      else ⟨9 + 3 * ((k - 6) / 3), by omega, show 9 + 3 * ((k - 6) / 3) ≤ k + 4 by omega,
+        1, hlen _, hsend _⟩
+  · have hidx1 : idx = 1 := by
+      have : ((posSt (k + 1)).servers 0).commitIndex < idx := hadv.2.1
+      have : idx ≤ ((posSt (k + 1)).servers 0).log.length := hadv.2.2.1
+      have := hlen (k + 1)
+      omega
+    have hk7 : min (k + 1) 12 = 8 := by_contra fun hne =>
+      (by decide : ∀ i : Fin 13, i.val ≠ 8 → ¬ CanAdvanceCommit ((posPre i).servers 0) 1)
+        ⟨min (k + 1) 12, by omega⟩ hne (hidx1 ▸ hadv)
+    exact ⟨8, by omega, show 8 ≤ k + 1 by omega, 1, by omega, rfl⟩
 
 end PositiveTimedWitness
 
