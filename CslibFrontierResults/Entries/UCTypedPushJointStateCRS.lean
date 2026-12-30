@@ -64,8 +64,10 @@ register_result "uc-typedpush-joint-state-crs" where
     honestJucCRSEnv), sufficient m-independent reachable-run sampling budgets (linear 3 * w for \
     jucCRSProtocol where w = kappa + |encNat (F.order (d kappa))|, and jucCRSSimBound F d kappa \
     for jucCRSSim), ideal zero-timeout completion, and two-phase honest-run completion \
-    (PMF.pure (some true)) at sufficient bridge fuel ucPullBridgeFuel (8 * m) 1 = 32 * m + 1 (not \
-    the 24 * m + 1 per-instance step minimum); (2) exact zero-error PMF Bool equality \
+    (PMF.pure (some true)) at sufficient weighted-cost fuel 24 * m + 1 via \
+    eval_run_ucTypedPushSystem_of_cost (charging 2 per party query and 4 per adversary query, \
+    down from ucPullBridgeFuel (8 * m) 1 = 32 * m + 1; no matching 24 * m lower bound is proved); \
+    (2) exact zero-error PMF Bool equality \
     when both parties are corrupted at ideal fuel \
     ucPullBridgeFuel bZ 0, unconditional corrupted-committer bounds (F.order (d kappa))^-1 + \
     1 / 2 ^ kappa (dummy and compSim), and factor-1 concrete joint-state composition through \
@@ -84,7 +86,8 @@ register_result "uc-typedpush-joint-state-crs" where
     (5) sharp fuel lower bounds and advantage-1 truncation separations: jucCRSReadCRSEnv m k \
     gives real timeout 1 for all f <= 4 * k vs. completion at ucPullBridgeFuel k 1 = 4 * k + 1, \
     ideal timeout 1 for all f <= 2 * k vs. completion at ucPullBridgeFuel k 0 = 2 * k + 1, and \
-    advantage 1 at fuel 4 * k for all k >= 1 and all C; jucCRSDeliverCommitEnv j (j : Fin m) at \
+    advantage 1 at fuel 4 * k for all k >= 1 and all C; TypedPush.pushProbeEnv delivering an empty \
+    commitment { c1 := [], c2 := [] } on j : Fin m at \
     C = {0} gives ideal timeout 1 for all f <= 6 vs. completion at ucPullBridgeFuel 1 2 = 7, \
     real completion at 5, advantage 1 at fuel 6, and refutes IsExtQueryBounded 1 for jucCRSSim. \
     Model boundaries: embedded pull-model components only (ucProtoComp, ucAdvComp, ucEnvComp), not \

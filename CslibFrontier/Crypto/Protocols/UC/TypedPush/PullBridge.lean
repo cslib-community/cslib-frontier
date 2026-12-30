@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.ThreeRole
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -106,15 +107,16 @@ strict-PPT eligibility alone does not supply query bounds.
   adversary starts `.idle`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem_of_cost`,
   `eval_run_ucTypedPushSystem`, `eval_exec_ucTypedPushSystem`,
-  `eval_exec_ucTypedPushSystem_of_polyBounded`: exact output-distribution equality with `UC.exec`
-  once `fuel` meets the weighted per-query step-cost bound or uniform query-bound threshold.
+  `eval_exec_ucTypedPushSystem_of_polyBounded`, `bind_eval_exec_ucTypedPushSystem`: exact
+  output-distribution equality with `UC.exec` once `fuel` meets the weighted per-query step-cost
+  bound or uniform query-bound threshold (including under a `PMF (List Bool)` bind on its support).
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_ucTypedPushSystem_dummy_eq_none`: exact timeout
   (`PMF.pure none`) for any protocol under `UC.dummyAdversary` when `fuel` does not exceed a
   `HasMinDummySteps` lower bound.
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_of_emulatesWithin`, `typedPush_of_emulates`,
-  `typedPush_of_close`: lifting call-bounded `UC.EmulatesWithin`, `UC.Emulates` (hence
-  `UC.Realizes`), and query-bounded `UC.Computational.Close` into embedded typed-push
-  indistinguishability.
+  `typedPush_of_close_two_fuel`, `typedPush_of_close`: lifting call-bounded `UC.EmulatesWithin`,
+  `UC.Emulates` (hence `UC.Realizes`), and query-bounded `UC.Computational.Close` into embedded
+  typed-push indistinguishability.
 
 ## References
 
@@ -655,6 +657,20 @@ theorem eval_exec_ucTypedPushSystem_of_polyBounded {n : ℕ} {In Out NetQ NetR A
     ((hZ κ z).of_le fun q => by cases q <;> simp)
     (fun q s => ((hA κ C).2 q s).of_le fun q' => by cases q' <;> simp) hfuel
 
+/-- Binding an auxiliary-input distribution `μ` over `TypedPush.exec` agrees with binding over
+`UC.exec` whenever `Z κ z` and `fuel z` satisfy the pull-to-push threshold on `μ.support`. -/
+theorem bind_eval_exec_ucTypedPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (μ : PMF (List Bool)) (κ : ℕ)
+    {bZ fuel : List Bool → ℕ} {tA : ℕ}
+    (hZ : ∀ z ∈ μ.support, ProbOracleComp.IsQueryBounded (Z κ z) (bZ z))
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
+    (hfuel : ∀ z ∈ μ.support, 2 * bZ z * (tA + 1) + 1 ≤ fuel z) :
+    (μ.bind fun z => (exec (ucTypedPushSystem π A C Z κ) z (fuel z)).eval) =
+      μ.bind fun z => (UC.exec π A C Z κ z).eval :=
+  PMF.bind_congr_on_support μ _ _ fun z hz =>
+    eval_exec_ucTypedPushSystem π A C Z κ z (hZ z hz) hA (hfuel z hz)
+
 /-! ### Lifting `UC.Emulates` and `UC.Computational.Close` to embedded `UC.TypedPush` -/
 
 /-- Lift concrete call-bounded emulation (`UC.EmulatesWithin`) into `ucTypedPushSystem`: for every
@@ -710,6 +726,32 @@ theorem typedPush_of_emulates {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ 
   exact hbound C Z hZ κ z
 
 /-- Lift `UC.Computational.Close` between pull executions into `UC.Computational.Close` between
+embedded `ucTypedPushSystem` executions with separate real and ideal fuel schedules `fuel₁` and
+`fuel₂`, conditional on explicit per-run query bounds on `Z`, per-activation external-query bounds
+on `A` and `S`, and each fuel meeting its own query-bound threshold (embedded pull components only;
+strict-PPT eligibility alone does not supply query bounds). -/
+theorem typedPush_of_close_two_fuel {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
+    {X : UC.Protocol n I O N₁ R₁} {F : UC.Protocol n I O N₂ R₂}
+    {A : UC.ExecAdversary n I O N₁ R₁ Q R} {S : UC.ExecAdversary n I O N₂ R₂ Q R}
+    {C : Finset (Fin n)} {Z : UC.Environment n I O Q R}
+    (hclose : UC.Computational.Close (UC.exec X A C Z) (UC.exec F S C Z))
+    {bZ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
+    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
+    (hA : ∀ κ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
+    (hS : ∀ κ q s, ProbOracleComp.IsQueryBounded (((S κ C).handle q).run s) (tS κ))
+    (hfuelA : ∀ κ z, 2 * bZ κ z * (tA κ + 1) + 1 ≤ fuel₁ κ z)
+    (hfuelS : ∀ κ z, 2 * bZ κ z * (tS κ + 1) + 1 ≤ fuel₂ κ z) :
+    UC.Computational.Close
+      (fun κ z => exec (ucTypedPushSystem X A C Z κ) z (fuel₁ κ z))
+      (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (fuel₂ κ z)) :=
+  Game.Indistinguishable.trans
+    (UC.Computational.Close.of_eval_eq fun κ z =>
+      eval_exec_ucTypedPushSystem X A C Z κ z (hZ κ z) (hA κ) (hfuelA κ z))
+    (Game.Indistinguishable.trans hclose
+      (UC.Computational.Close.of_eval_eq fun κ z =>
+        (eval_exec_ucTypedPushSystem F S C Z κ z (hZ κ z) (hS κ) (hfuelS κ z)).symm))
+
+/-- Lift `UC.Computational.Close` between pull executions into `UC.Computational.Close` between
 embedded `ucTypedPushSystem` executions, conditional on explicit per-run query bounds on `Z`,
 per-activation external-query bounds on `A` and `S`, and `fuel` meeting both query-bound thresholds
 (embedded pull components only; strict-PPT eligibility alone does not supply query bounds). -/
@@ -727,11 +769,6 @@ theorem typedPush_of_close {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
     UC.Computational.Close
       (fun κ z => exec (ucTypedPushSystem X A C Z κ) z (fuel κ z))
       (fun κ z => exec (ucTypedPushSystem F S C Z κ) z (fuel κ z)) :=
-  Game.Indistinguishable.trans
-    (UC.Computational.Close.of_eval_eq fun κ z =>
-      eval_exec_ucTypedPushSystem X A C Z κ z (hZ κ z) (hA κ) (hfuelA κ z))
-    (Game.Indistinguishable.trans hclose
-      (UC.Computational.Close.of_eval_eq fun κ z =>
-        (eval_exec_ucTypedPushSystem F S C Z κ z (hZ κ z) (hS κ) (hfuelS κ z)).symm))
+  typedPush_of_close_two_fuel hclose hZ hA hS hfuelA hfuelS
 
 end Cslib.Crypto.Protocols.UC.TypedPush
