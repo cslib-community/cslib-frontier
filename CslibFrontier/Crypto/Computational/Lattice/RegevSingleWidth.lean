@@ -33,9 +33,10 @@ p. 18, §3.3 pp. 28-30, and Lemma 4.3 p. 31, in the May 2, 2009 author PDF). The
 corollaries `exists_hybridQPT_dgs_of_singleWidth_torusLWE`,
 `exists_hybridQPT_sivp_of_singleWidth_avgSearchLWE`, and
 `exists_hybridQPT_gapSVP_of_singleWidth_avgSearchLWE` are registered in
-`CslibFrontierResults/Entries/RegevReduction.lean` (`regev-2009-worst-case-to-average-case-lwe`);
-rank-indexed (`n = id`) post-quantum headlines live in `Regev2009Headlines`, and the word-level
-`PrimeLWE.searchGame` variants remain unregistered companions.
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-worst-case-to-average-case-lwe`); rank-indexed (`n = id`) post-quantum headlines live
+in `Regev2009Headlines`, and the word-level `PrimeLWE.searchGame` variants remain unregistered
+companions.
 
 ## Scope and model boundaries
 

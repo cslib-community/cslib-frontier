@@ -27,9 +27,10 @@ pp. 30-31, and §5 p. 34, in the May 2, 2009 author PDF), together with contrapo
 results for `PrimeLWE.PrimeDecisionLWE` and the library's `novel` `PrimeLWE.PrimeSearchLWE`. The
 classical contrapositive corollaries `primeDecisionLWE_of_worstCaseQuantumSIVPHard` and
 `primeDecisionLWE_of_gapSVP_worstCaseQuantumHard` are registered in
-`CslibFrontierResults/Entries/RegevReduction.lean` (`regev-2009-worst-case-to-average-case-lwe`),
-while post-quantum headlines live in `RegevQuantumDecisionLWE` and `Regev2009Headlines` and the two
-`PrimeSearchLWE` theorems remain unregistered original results.
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-worst-case-to-average-case-lwe`), while post-quantum headlines live in
+`RegevQuantumDecisionLWE` and `Regev2009Headlines` and the two `PrimeSearchLWE` theorems remain
+unregistered original results.
 
 Without duplicating either upstream layer, this module proves:
 

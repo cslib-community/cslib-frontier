@@ -38,8 +38,9 @@ sample space `(Fin n → ZMod q) × ZMod (q * 2 ^ g)` of
 `CslibFrontier.Crypto.Computational.LWE.TorusGrid`. The main fine-grid and discretized endpoints
 (`isPPTOn_sweepWidthTorusLWESolver`, `succProb_sweepWidthTorusLWESolver_exp_ge`, and
 `succProb_sweepWidthTorusLWESolver_discretize_exp_ge`) are registered in
-`CslibFrontierResults/Entries/RegevReduction.lean` (`regev-2009-unknown-width-sweep`); the
-word-level `PrimeLWE.searchGame` wrapper remains an unregistered companion helper.
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-unknown-width-sweep`); the word-level `PrimeLWE.searchGame` wrapper remains an
+unregistered companion helper.
 
 Given a classical uniform strict-PPT single-width `√alphaSq`, `(p : ℝ)⁻¹`-success uniform-secret
 search-LWE solver `W` (on fine-grid torus, rounded-Gaussian, or word-level `PrimeLWE.searchGame`

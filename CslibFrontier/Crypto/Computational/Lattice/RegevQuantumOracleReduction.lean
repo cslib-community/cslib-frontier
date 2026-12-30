@@ -36,7 +36,8 @@ unitary-oracle reductions back the rank-indexed (`n = id`) headlines in `Regev20
 the mid-circuit channel corollaries `exists_hybridQPT_dgs_of_singleWidth_channelTorusLWE`,
 `exists_hybridQPT_sivp_of_singleWidth_channelAvgSearchLWE`, and
 `exists_hybridQPT_gapSVP_of_singleWidth_channelAvgSearchLWE` are registered in
-`CslibFrontierResults/Entries/RegevReduction.lean` (`regev-2009-worst-case-to-average-case-lwe`).
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-worst-case-to-average-case-lwe`).
 
 ## Scope and model boundaries
 

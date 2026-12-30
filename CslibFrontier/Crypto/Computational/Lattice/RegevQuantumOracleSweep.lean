@@ -29,8 +29,8 @@ Fixed-width quantum-oracle deferred-measurement wrappers for Regev's unknown-wid
 re-indexing (`QuantumLWESolverCircuit.padDim`). The quantum sweep and discretization corollaries
 (`exists_sweptQuantumLWESolverCircuit`, `succProb_sweptQuantumLWESolver_of_seven_eighths`, and
 `exists_discretizedQuantumLWESolverCircuit`) are registered in
-`CslibFrontierResults/Entries/RegevReduction.lean` (`regev-2009-unknown-width-sweep` and
-`regev-2009-discrete-to-continuous-lwe`).
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-unknown-width-sweep` and `regev-2009-discrete-to-continuous-lwe`).
 
 ## Scope and model boundaries
 

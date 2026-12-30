@@ -28,8 +28,9 @@ single-width `IsHybridQPTOn` worst-case lattice reductions in
 (`exists_hybridQPT_{dgs,sivp,gapSVP}_of_quantumPrimeDecisionLWE_advantage`,
 `quantumPrimeDecisionLWE_of_worstCaseQuantumSIVPHard`, and
 `quantumPrimeDecisionLWE_of_gapSVP_worstCaseQuantumHard`) are registered in
-`CslibFrontierResults/Entries/RegevReduction.lean` (`regev-2009-worst-case-to-average-case-lwe`),
-and the rank-indexed (`n = id`) headlines live in `Regev2009Headlines`.
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-worst-case-to-average-case-lwe`), and the rank-indexed (`n = id`) headlines live in
+`Regev2009Headlines`.
 
 Without duplicating either upstream layer, this module proves:
 
