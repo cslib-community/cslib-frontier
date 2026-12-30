@@ -28,7 +28,7 @@ Original formalization (no cited theorem) lifting the fair-coin sampled Beaver�
 adaptive DH-OTP channel `bhOTPChannelSampled` and simulator `bhOTPSimSampled`
 (`UCAdaptiveOTPChannel.ErasingSampling`, `ErasingSamplingPPT`, `ErasingSamplingRealize`) into the
 execution-capped computational adaptive UC framework of
-`CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut` (`#8377`, `#10521`, `#10559`).
+`CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut`.
 
 ## Proof structure
 
@@ -40,13 +40,12 @@ execution-capped computational adaptive UC framework of
   `WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder` (`encFinite (Fin 2)`) and
   `WordInterface.adaptiveExec` (`encFinite (Finset (Fin 2))`), while sharing identical reply words
   on the routed network port and agreeing definitionally with `fsmtAdaptiveNetPort` on the ideal
-  side. Reusing `ppt_bhDummyInterface` (`ErasingComposition`) for the canonical-to-legacy
-  environment direction, polynomial-time `WordInterface.PortMap` adapters transport legacy
-  environments, adversaries, and `bhOTPSimSampled` across the two presentations. Because
-  `isPPT_compAdaptiveSim_bhOTPSimSampled`
-  composes with *every* strict-PPT adversary over `bhAdaptiveNetPort`, transporting `A` yields
-  strict-PPT `compAdaptiveSim (bhOTPSimSampled F d C₀) A` with **no** `AdaptiveAdversary.IsSteady`
-  or request-cost restriction on `A`.
+  side. `ppt_bhDummyInterface` (`ErasingComposition`) transports canonical environments to
+  `bhDummyInterface`, and `ErasingSamplingPPT` exports the reply bound and bounded-state strict-PPT
+  certificate of `bhOTPSimSampled` directly over the canonical port `bhCanonNetPort`. Composing that
+  certificate with *every* strict-PPT adversary `A` over the canonical port yields strict-PPT
+  `compAdaptiveSim (bhOTPSimSampled F d C₀) A` with **no** `AdaptiveAdversary.IsSteady` or
+  request-cost restriction on `A`.
 * **Reachable reply bounds and `AdaptiveExecCap`.** Whenever `fun κ => F.elemLenBound (d κ)` is
   `PolynomiallyBounded` (no computability of `d` or `C₀`), `bhOTPChannelSampled F d` satisfies
   `AdaptiveProtocol.IsReachableReplyBounded` (the ideal-side counterpart for `fsmtGroupAdaptive`
@@ -71,8 +70,8 @@ execution-capped computational adaptive UC framework of
   `UCAdaptiveOTPChannel.ErasingExecCut.FsmtPPT` proves the matching closed `IsPPT encBool` law for
   `fsmtGroupAdaptive` together with `not_isPPT_fsmtGroupAdaptive` (unsanitized `s.smt.msg` exposure
   on unreachable states), showing `Computational.AdaptiveBoundedEmulation` fails for
-  `fsmtGroupAdaptive` as defined (`#8377`, `#10521`). Exposing a standalone
-  `AdaptiveProtocol.IsPPT` certificate for `bhOTPChannelSampled` is deferred to `#8377`.
+  `fsmtGroupAdaptive` as defined. A standalone `AdaptiveProtocol.IsPPT` certificate for
+  `bhOTPChannelSampled` is not included here.
 
 ## Model and scope
 
@@ -99,24 +98,18 @@ and coin exposure ([Canetti2020]). Single-session composition under erasing hybr
   `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled_execCut_dummy_witness_of_ddh`: asymptotic
   `.adaptive`-mode `AdaptiveEmulatesOn` and explicit `AdaptiveWitness` theorems at matched
   `AdaptiveProfile.execCut` profiles under `PrimeOrderGroupFamily.DDH` (no steadiness restriction).
-* `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled_execCut_dummy_witness_of_nonempty`,
-  `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled_execCut_witness_of_nonempty`: DDH-free
-  `AdaptiveWitness` theorems at matched `AdaptiveProfile.execCut` when initial corruptions are
+* `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled_execCut_witness_of_nonempty`: DDH-free
+  `AdaptiveWitness` theorem at matched `AdaptiveProfile.execCut` when initial corruptions are
   always nonempty.
 * `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled_execCut_concrete_ddh`: concrete
   `AdaptiveProfile.execCut` DDH reduction lemma (`DDH + 5 / 2 ^ κ`, fixed and sampled auxiliary
   input) bundling ideal eligibility, tester carry, and strict-PPT certificates for
   `bhDDHDistinguisher` and `bhDDHDistinguisherSampled`.
-* `Cslib.Crypto.Protocols.UC.bhOTPSimSampled_isReplyBounded_adaptiveNet`,
-  `Cslib.Crypto.Protocols.UC.bhOTPSimSampled_isPPT_adaptiveNet`,
-  `Cslib.Crypto.Protocols.UC.isPPT_compAdaptiveSim_bhOTPSimSampled_adaptiveNet`,
-  `Cslib.Crypto.Protocols.UC.isPPT_bhDDHDistinguisher_of_adaptiveEnv`,
-  `Cslib.Crypto.Protocols.UC.isPPT_bhDDHDistinguisherSampled_of_adaptiveEnv`: canonical-port
-  reply-bound and strict-PPT certificates for `bhOTPSimSampled`, `compAdaptiveSim`, and the DDH
-  distinguishers.
-* `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled_isReachableReplyBounded`,
-  `Cslib.Crypto.Protocols.UC.adaptiveExecCap_bhOTPChannelSampled_iff`: reachable reply bound and
-  exact reduction of `AdaptiveExecCap` to `AdaptiveAdversaryCap` for `bhOTPChannelSampled`.
+* `Cslib.Crypto.Protocols.UC.isPPT_bhDDHDistinguisher_of_adaptiveEnv`,
+  `Cslib.Crypto.Protocols.UC.isPPT_bhDDHDistinguisherSampled_of_adaptiveEnv`: strict-PPT
+  certificates for the DDH distinguishers from canonical-port environments.
+* `Cslib.Crypto.Protocols.UC.bhOTPChannelSampled_isReachableReplyBounded`: reachable reply bound for
+  `bhOTPChannelSampled`.
 * `Cslib.Crypto.Protocols.UC.isPPT_adaptiveExec_bhOTPChannelSampled`: DDH-free closed strict-PPT
   output law for untruncated `adaptiveExec` of `bhOTPChannelSampled` in every `CorruptionMode`.
 
@@ -140,47 +133,11 @@ open scoped NNReal
 
 /-! ### 1. Canonical adaptive word-port transport and strict-PPT certificates -/
 
-private noncomputable abbrev bhCanonNetPort :
-    WordPort (AdaptiveNetQ 2 SmtInput BHNetQ) (AdaptiveNetR (List Bool) BHNetR BHView) :=
-  WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder
-
 private abbrev fsmtViewDec : Decoder (encSilentOption encBits) := Decoder.option Decoder.bits
-
-private def bhReqConvert {e₁ : Fin 2 ↪ List Bool} (d₁ : Decoder e₁) (e₂ : Fin 2 ↪ List Bool)
-    (w : List Bool) : List Bool :=
-  if w.headD false && !w.tail.headD false then
-    true :: false :: e₂ (d₁.decode w.tail.tail)
-  else w
-
-private theorem cpt_bhReqConvert {e₁ : Fin 2 ↪ List Bool} (d₁ : Decoder e₁)
-    (e₂ : Fin 2 ↪ List Bool) :
-    ComputableInPolyTime (bhReqConvert d₁ e₂) encBits encBits := by
-  have _ : ComputableInPolyTime e₂ e₁ encBits := .of_finite e₂
-  have _ := d₁.computableInPolyTime
-  realize_ppt [bhReqConvert]
-
-private theorem bhCanonNetPort_reply_eq (r : AdaptiveNetR (List Bool) BHNetR BHView) :
-    bhCanonNetPort.reply r = bhAdaptiveNetPort.reply r := by
-  rcases r with _ | (_ | ⟨_, _⟩) | _ <;> rfl
 
 private theorem bhCanonNetPort_decodeReply_eq (w : List Bool) :
     bhCanonNetPort.replyDecoder.decode w = bhAdaptiveNetPort.replyDecoder.decode w := by
   rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _⟩⟩ <;> rfl
-
-private theorem bhReqToLegacy_decode (w : List Bool) :
-    bhAdaptiveNetPort.queryDecoder.decode
-        (bhReqConvert (Decoder.finite (Fin 2)) (encFinEnum (Fin 2)) w) =
-      bhCanonNetPort.queryDecoder.decode w := by
-  rcases w with _ | ⟨_ | _, _ | ⟨_ | _, _⟩⟩ <;> try rfl
-  · exact congrArg AdaptiveNetQ.corrupt ((WordPort.finDecoder 2).decode_enc _)
-  · exact congrArg AdaptiveNetQ.corrupt ((WordPort.finDecoder 2).decode_enc _)
-
-private theorem bhReqToLegacy_query (q : AdaptiveNetQ 2 SmtInput BHNetQ) :
-    bhReqConvert (Decoder.finite (Fin 2)) (encFinEnum (Fin 2)) (bhCanonNetPort.query q) =
-      bhAdaptiveNetPort.query q := by
-  rcases q with _ | i | _ <;> try rfl
-  exact congrArg (fun j => true :: false :: encFinEnum (Fin 2) j)
-    ((Decoder.finite (Fin 2)).decode_enc i)
 
 private theorem bhReqToCanon_query (q : AdaptiveNetQ 2 SmtInput BHNetQ) :
     bhReqConvert (WordPort.finDecoder 2) (encFinite (Fin 2)) (bhAdaptiveNetPort.query q) =
@@ -188,24 +145,6 @@ private theorem bhReqToCanon_query (q : AdaptiveNetQ 2 SmtInput BHNetQ) :
   rcases q with _ | i | _ <;> try rfl
   exact congrArg (fun j => true :: false :: encFinite (Fin 2) j)
     ((WordPort.finDecoder 2).decode_enc i)
-
-private noncomputable def bhNetToLegacy :
-    WordInterface.PortMap (WordInterface.net bhCanonNetPort)
-      (WordInterface.net bhAdaptiveNetPort) where
-  queryMap := id
-  replyBack _ := id
-  channelMap := id
-  wordMap _ := bhReqConvert (Decoder.finite (Fin 2)) (encFinEnum (Fin 2))
-  replyMap _ := id
-  channelMap_channel _ := rfl
-  wordMap_request := bhReqToLegacy_query
-  decodeReply_replyMap _ := bhCanonNetPort_decodeReply_eq
-  wordMap_poly := (cpt_bhReqConvert (Decoder.finite (Fin 2)) (encFinEnum (Fin 2))).comp (.snd _ _)
-  replyMap_poly := .snd _ _
-
-private theorem simulate_id_query {ι α : Type} {J : ι → Type} (p : ProbOracleComp J α) :
-    ProbOracleComp.simulate (fun q => id <$> ProbOracleComp.query (spec := J) q) p = p := by
-  simp only [id_map, ProbOracleComp.simulate_query_self]
 
 private noncomputable def bhStatusToLegacy (w : List Bool) : List Bool :=
   bhAdaptivePartyInterface.reply .status ((Decoder.finite (Finset (Fin 2))).decode w)
@@ -228,7 +167,7 @@ private noncomputable def bhExecToCanon :
     · exact bhAdaptivePartyInterface.decodeReply_reply .status _
     · exact (bhCanonNetPort_decodeReply_eq w).symm
   wordMap_poly := WordInterface.computable_sum_channel_word (.snd _ _)
-    ((cpt_bhReqConvert (WordPort.finDecoder 2) (encFinite (Fin 2))).comp (.snd _ _))
+    ((computable_bhReqConvert (WordPort.finDecoder 2) (encFinite (Fin 2))).comp (.snd _ _))
   replyMap_poly := by
     have hst : ComputableInPolyTime bhStatusToLegacy encBits encBits :=
       (ComputableInPolyTime.of_finite (fun C : Finset (Fin 2) =>
@@ -246,8 +185,9 @@ private theorem env_of_bhDummy
   have hprep : ComputableInPolyTime
       (fun e : EnvParam => { e with replyBound := e.replyBound + 4 })
       encEnvParam encEnvParam := by realize_ppt
-  have hadapt : ∀ p : ProbOracleComp BHDummySpec Bool, bhExecToCanon.adapt p = p :=
-    simulate_id_query
+  have hadapt (p : ProbOracleComp BHDummySpec Bool) : bhExecToCanon.adapt p = p := by
+    change ProbOracleComp.simulate (fun q => id <$> ProbOracleComp.query q) p = p
+    simp only [id_map, ProbOracleComp.simulate_query_self]
   exact (WordInterface.isOraclePPTOn_lowerWith_adapt bhExecToCanon (r := EnvParam.replyBound)
     (program := fun e => E e.secParam e.aux) (hE.preprocess hprep) (by realize_ppt)
     (fun _ c _ => by
@@ -259,108 +199,28 @@ private theorem env_of_bhDummy
       congrArg (ProbOracleComp.lowerWith (WordInterface.adaptiveExec smtParty bhCanonNetPort)
         e.replyBound) (hadapt (E e.secParam e.aux))
 
-private theorem adv_isPPT_to_legacy {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
-    {A : AdaptiveAdversary 2 SmtInput (List Bool) BHNetQ BHNetR BHView AdvQ AdvR}
-    (hA : A.IsPPT bhCanonNetPort control) : A.IsPPT bhAdaptiveNetPort control := by
-  obtain ⟨cert⟩ := hA
-  let iE := WordInterface.net control
-  let eH := encHandlerCall (encPPTParam 0) (encFinite iE.Channel) encBits
-  let prog (x : PPTParam 0 × (iE.Channel × List Bool) × List Bool) :=
-    let p := x.1
-    let rest := x.2
-    let req := rest.1
-    let q := iE.decodeQuery req.1 req.2
-    (fun r => (iE.reply q r.1, (cert.codec p.secParam p.corrupted).enc r.2)) <$>
-      (((A.machine p.secParam).handle q).run ((cert.codec p.secParam p.corrupted).decode rest.2))
-  have hh0 : IsOraclePPTOn eH (encProd encBits encBits) fun x =>
-      ProbOracleComp.lowerWith (WordInterface.net bhCanonNetPort) x.1.replyBound (prog x) :=
-    cert.handle.of_eq fun _ => (ProbOracleComp.lowerWith_map _ _ _ _).symm
-  have hlim : ComputableInPolyTime
-      (fun x : PPTParam 0 × (iE.Channel × List Bool) × List Bool => x.1.replyBound) eH encUnary :=
-    (by fun_prop : ComputableInPolyTime PPTParam.replyBound (encPPTParam 0) encUnary).comp
-      (.fst _ _)
-  have hh := (WordInterface.isOraclePPTOn_lowerWith_adapt bhNetToLegacy hh0 hlim
-    (fun _ _ _ => List.length_take_le _ _)).of_eq fun x => by
-      rw [show bhNetToLegacy.adapt (prog x) = prog x from simulate_id_query _,
-        ProbOracleComp.lowerWith_map]
-  refine ⟨⟨cert.codec, cert.init, hh, cert.normalize, cert.growth, cert.growth_poly, ?_⟩⟩
-  intro p req s res hres
-  refine cert.preserve p req s res ?_
-  have hsup := bhNetToLegacy.support_lowerWith_adapt (fun _ _ => rfl) p.replyBound
-    (prog (p, req, (cert.codec p.secParam p.corrupted).enc s))
-  rw [show bhNetToLegacy.adapt _ = _ from simulate_id_query _,
-    ProbOracleComp.lowerWith_map, ProbOracleComp.lowerWith_map] at hsup
-  exact hsup ▸ hres
-
 private theorem cpt_decide_nonempty {C₀ : ℕ → Finset (Fin 2)}
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin 2)))) :
     ComputableInPolyTime (fun κ => decide (C₀ κ ≠ ∅)) encUnary encBool :=
   (ComputableInPolyTime.of_finite (fun C : Finset (Fin 2) => decide (C ≠ ∅))).comp hC₀
 
-/-- Global reply-length bound for `bhOTPSimSampled F d C₀` over `fsmtAdaptiveNetPort` and the
-canonical `WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder`, assuming only
-`PolynomiallyBounded fun κ => F.elemLenBound (d κ)`. -/
-theorem bhOTPSimSampled_isReplyBounded_adaptiveNet (F : DecodablePrimeOrderGroupFamily)
-    {d : ℕ → F.Desc} (C₀ : ℕ → Finset (Fin 2))
-    (hB : PolynomiallyBounded fun κ => F.elemLenBound (d κ)) :
-    Machine.IsReplyBounded (n := 0) (fun κ _ => (bhOTPSimSampled F d C₀).machine κ)
-      (WordInterface.net fsmtAdaptiveNetPort)
-      (WordInterface.net (WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder)) := by
-  obtain ⟨b, hb, hle⟩ := bhOTPSimSampled_isReplyBounded F C₀ hB
-  refine ⟨b, hb, fun p q st y hy => ?_⟩
-  change (bhCanonNetPort.reply y.1).length ≤ b p
-  rw [bhCanonNetPort_reply_eq]
-  exact hle p q st y hy
-
-/-- Uniform strict-PPT certificate for `bhOTPSimSampled F d C₀` over `fsmtAdaptiveNetPort` and the
-canonical `WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder`. -/
-theorem bhOTPSimSampled_isPPT_adaptiveNet (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    {C₀ : ℕ → Finset (Fin 2)} (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin 2)))) :
-    (bhOTPSimSampled F d C₀).IsPPT fsmtAdaptiveNetPort
-      (WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder) := by
-  obtain ⟨cert⟩ := bhOTPSimSampled_isPPT F hd hC₀
-  let conv := bhReqConvert (Decoder.finite (Fin 2)) (encFinEnum (Fin 2))
-  have _ : ComputableInPolyTime conv encBits encBits :=
-    cpt_bhReqConvert (Decoder.finite (Fin 2)) (encFinEnum (Fin 2))
-  have hprep : ComputableInPolyTime
-      (fun x : PPTParam 0 × (Unit × List Bool) × List Bool =>
-        let rest := x.2
-        let req := rest.1
-        (x.1, (req.1, conv req.2), rest.2))
-      (encProd (encPPTParam 0) (encProd (encProd (encFinite Unit) encBits) encBits))
-      (encProd (encPPTParam 0) (encProd (encProd (encFinite Unit) encBits) encBits)) := by
-    realize_ppt
-  have hpair : ComputableInPolyTime (fun x : PPTParam 0 × List Bool => (x.1, conv x.2))
-      (encProd (encPPTParam 0) encBits) (encProd (encPPTParam 0) encBits) := by realize_ppt
-  have hwh : ∀ p w sw,
-      wordHandle (fun κ _ => (bhOTPSimSampled F d C₀).machine κ)
-        (WordInterface.net fsmtAdaptiveNetPort) (WordInterface.net bhAdaptiveNetPort)
-        cert.codec p ((), conv w) sw =
-      wordHandle (fun κ _ => (bhOTPSimSampled F d C₀).machine κ)
-        (WordInterface.net fsmtAdaptiveNetPort) (WordInterface.net bhCanonNetPort)
-        cert.codec p ((), w) sw := fun _ w _ => by
-    dsimp only [wordHandle, WordInterface.net, conv]
-    rw [bhReqToLegacy_decode w]
-    simp only [bhCanonNetPort_reply_eq]
-  have hgp := cert.growth_poly.comp hpair.polyBounded_length
-  exact ⟨⟨cert.codec, cert.init, (cert.handle.preprocess hprep).of_eq fun ⟨p, ⟨(), w⟩, sw⟩ =>
-      hwh p w sw, cert.normalize, fun p w => cert.growth p (conv w), hgp,
-    fun p ⟨(), w⟩ s res hres => cert.preserve p ((), conv w) s res ((hwh p w _).symm ▸ hres)⟩⟩
-
 /-- Composing `bhOTPSimSampled F d C₀` with any uniform strict-PPT adaptive adversary `A` over the
 canonical `WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder` yields a uniform strict-PPT ideal
 adaptive adversary over `fsmtAdaptiveNetPort` and `control`, with no steadiness or request-cost
 hypothesis on `A`. -/
-theorem isPPT_compAdaptiveSim_bhOTPSimSampled_adaptiveNet (F : DecodablePrimeOrderGroupFamily)
-    {d : ℕ → F.Desc} {C₀ : ℕ → Finset (Fin 2)}
+private theorem isPPT_compAdaptiveSim_bhOTPSimSampled_adaptiveNet
+    (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc} {C₀ : ℕ → Finset (Fin 2)}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin 2))))
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     {A : AdaptiveAdversary 2 SmtInput (List Bool) BHNetQ BHNetR BHView AdvQ AdvR}
     (hA : A.IsPPT (WordPort.adaptiveNet smtParty bhNetPort bhViewDecoder) control) :
-    (compAdaptiveSim (bhOTPSimSampled F d C₀) A).IsPPT fsmtAdaptiveNetPort control :=
-  isPPT_compAdaptiveSim_bhOTPSimSampled F hd hC₀ control (adv_isPPT_to_legacy hA)
+    (compAdaptiveSim (bhOTPSimSampled F d C₀) A).IsPPT fsmtAdaptiveNetPort control := by
+  obtain ⟨certS, B, hB, hstate⟩ :=
+    exists_bhOTPSimSampled_cert_boundedState_adaptiveNet F hd hC₀
+  exact hA.elim fun certA => certA.isPPT_comp_of_replyBounded_boundedState certS
+    (bhOTPSimSampled_isReplyBounded_adaptiveNet F C₀
+      (polynomiallyBounded_elemLenBound F.toPrimeOrderGroupFamily hd)) B hB hstate
 
 /-- Uniform strict-PPT witness for `bhDDHDistinguisher F C₀ Z z` from a canonical
 `AdaptiveEnvironment.IsPPT` certificate on `Z` and a polynomial-time non-emptiness test for `C₀`. -/
@@ -430,7 +290,7 @@ theorem bhOTPChannelSampled_isReachableReplyBounded (F : DecodablePrimeOrderGrou
 /-- Because `bhOTPChannelSampled F d` is `.erasing` and reachably reply-bounded, its
 `AdaptiveExecCap` reduces to `AdaptiveAdversaryCap` alone in every `CorruptionMode` (no
 computability of `d` or `A.initial` required). -/
-theorem adaptiveExecCap_bhOTPChannelSampled_iff (mode : CorruptionMode)
+private theorem adaptiveExecCap_bhOTPChannelSampled_iff (mode : CorruptionMode)
     (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hB : PolynomiallyBounded fun κ => F.elemLenBound (d κ))
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
@@ -470,7 +330,7 @@ private theorem bhOTP_dummy_witness_of_close (F : DecodablePrimeOrderGroupFamily
     fun Z hz => hclose Z hz.1⟩
 
 /-- Concrete `AdaptiveProfile.execCut` DDH reduction lemma (not a runtime-indexed security theorem;
-`#8377`, `#10521`, `#11047`): for every polynomial-time computable group schedule `d`, every
+see `#11047`): for every polynomial-time computable group schedule `d`, every
 control port, and every `execCut`-eligible adaptive adversary `A` (no steadiness restriction),
 `S = compAdaptiveSim (bhOTPSimSampled F d A.initial) A` is ideal `execCut`-eligible, carries every
 admitted real test `Z` to an admitted ideal test, and for both fixed auxiliary input `z` and
@@ -536,8 +396,8 @@ theorem bhOTPChannelSampled_execCut_concrete_ddh (F : DecodablePrimeOrderGroupFa
 /-- Original DDH-free dummy-adversary `AdaptiveWitness` at matched `AdaptiveProfile.execCut`
 profiles in `.adaptive` mode whenever `C₀` is polynomial-time computable and always nonempty
 (pairing with the `4 / 2 ^ κ` bound `advantage_bhOTPChannelSampled_fsmt_of_nonempty`). -/
-theorem bhOTPChannelSampled_execCut_dummy_witness_of_nonempty (F : DecodablePrimeOrderGroupFamily)
-    {d : ℕ → F.Desc} {C₀ : ℕ → Finset (Fin 2)}
+private theorem bhOTPChannelSampled_execCut_dummy_witness_of_nonempty
+    (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc} {C₀ : ℕ → Finset (Fin 2)}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin 2))))
     (hne : ∀ κ, C₀ κ ≠ ∅) :
@@ -620,7 +480,7 @@ theorem bhOTPChannelSampled_execCut_witness_of_ddh (F : DecodablePrimeOrderGroup
 
 /-- Original execution-capped computational adaptive UC emulation theorem (single-session,
 two-party, pull-only, snapshot erasing word-port model; not static `Realizes`/`BoundedEmulation`,
-not `AdaptiveBoundedEmulation`, and not ITM UC [Canetti2020]; `#8377`, `#10521`): under
+not `AdaptiveBoundedEmulation`, and not ITM UC [Canetti2020]): under
 `PrimeOrderGroupFamily.DDH` for `fun n => PMF.pure (d n)` and a polynomial-time computable group
 schedule `d`, `bhOTPChannelSampled F d` adaptively emulates `fsmtGroupAdaptive F d` between matched
 `AdaptiveProfile.execCut` profiles over every control port, with no steadiness restriction on the

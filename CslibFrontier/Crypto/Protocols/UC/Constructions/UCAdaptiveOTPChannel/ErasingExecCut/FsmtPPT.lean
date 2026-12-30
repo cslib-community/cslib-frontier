@@ -22,7 +22,7 @@ import CslibFrontier.Tactic.SuppCases
 
 Original formalization (no cited theorem) establishing the ideal-side efficiency and boundary
 results for `fsmtGroupAdaptive` used by `UCAdaptiveOTPChannel.ErasingExecCut` and
-`UCAdaptiveOTPChannel.ErasingExecCut.Composition` (`#8377`, `#10521`).
+`UCAdaptiveOTPChannel.ErasingExecCut.Composition`.
 
 ## Proof structure and scope
 
@@ -46,7 +46,7 @@ pull-only, snapshot erasing adaptive-corruption, uniform strict-PPT word-port UC
   `AdaptiveProtocol.IsPPT` (`not_isPPT_fsmtGroupAdaptive`) because `fsmtGroupReveal` returns
   `s.smt.msg` unsanitized on unreachable `AdaptiveSmtState`s, violating the state-independent
   `AdaptiveProtocol.PPTCertificate.view_le` bound. Hence `Computational.AdaptiveBoundedEmulation`
-  does not hold for `fsmtGroupAdaptive` as defined (`#8377`, `#10521`).
+  does not hold for `fsmtGroupAdaptive` as defined.
 
 ## Main results
 
@@ -75,22 +75,6 @@ open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM Computational
 private abbrev fsmtViewDec : Decoder (encSilentOption encBits) := Decoder.option Decoder.bits
 
 /-! ### 1. Reachable reply bound and `AdaptiveExecCap` characterization -/
-
-/-- Encoding-length bound for `bhSanitizeOpt`: a sanitized optional word is either `none` or a valid
-encoded group element, so its `encSilentOption encBits` encoding has length at most
-`F.elemLenBound desc + 1`. -/
-theorem length_encSilentOption_bhSanitizeOpt_le (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc)
-    (o : Option (List Bool)) :
-    (encSilentOption encBits (bhSanitizeOpt F desc o)).length ≤ F.elemLenBound desc + 1 := by
-  cases o with
-  | none => simp [bhSanitizeOpt]
-  | some w =>
-    dsimp only [bhSanitizeOpt]
-    split_ifs with hw
-    · obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
-      have _ := F.length_encode_le_elemLenBound desc x
-      enc_len
-    · simp
 
 private theorem fsmt_polyBounded_elem (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc} (k : ℕ)
     (hB : PolynomiallyBounded fun κ => F.elemLenBound (d κ)) :
@@ -455,7 +439,7 @@ theorem isPPT_adaptiveExec_fsmtGroupAdaptive (mode : CorruptionMode)
 
 end FsmtPPT
 
-/-- Unreachable-state obstruction (`#8377`, `#10521`): `fsmtGroupAdaptive F d` fails
+/-- Unreachable-state obstruction: `fsmtGroupAdaptive F d` fails
 `AdaptiveProtocol.IsPPT` (and hence `Computational.AdaptiveBoundedEmulation`) because
 `fsmtGroupReveal` exposes `s.smt.msg` unsanitized on unreachable `AdaptiveSmtState`s, violating the
 state-independent `AdaptiveProtocol.PPTCertificate.view_le` bound. -/

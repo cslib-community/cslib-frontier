@@ -12,12 +12,10 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChann
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition.CorruptSyncSim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingExecCut.FsmtPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingComposition
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingCorrupt
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSync
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveExecCut.Separations
@@ -30,19 +28,17 @@ import CslibFrontier.Tactic.SuppCases
 Original formalization (no cited theorem) lifting the standalone `AdaptiveProfile.execCut`
 emulation of `UCAdaptiveOTPChannel.ErasingExecCut` and the sampled-channel composition results of
 `UCAdaptiveOTPChannel.ErasingSamplingComposition` through single-session `composeAdaptive` under any
-`.erasing`, strict-PPT, reachably reply-bounded outer hybrid protocol `ρ` (`#8377`, `#10521`,
-`#10559`).
+`.erasing`, strict-PPT, reachably reply-bounded outer hybrid protocol `ρ`.
 
 ## Exact regrouping without all-states `CorruptSync`
 
 `bhOTPSimSampled` does not satisfy all-states `AdaptiveAdversary.CorruptSync` (witnessed inline
 below): on an unreachable state where `i ∈ st.bh.corrupted` while `i ∉ rs.corrupted`, it answers
 `.corrupt i` from its local record without querying `fsmtGroupAdaptive`, so
-`adaptiveComposeDummy_execCut_of_erasing` cannot be applied directly. Instead, combining
-`eval_adaptiveExec_compose_sim_of_invariant` (`AdaptiveComposition.CorruptSyncSim`) with the
-query-discipline and reachable `st.bh.corrupted ⊆ C` invariant lemmas of `ErasingSamplingCorrupt`
-gives exact ideal-world regrouping for the unmodified `bhOTPSimSampled` with no call-bound or
-`CorruptSync` hypotheses.
+`adaptiveComposeDummy_execCut_of_erasing` cannot be applied directly. Instead,
+`eval_adaptiveExec_compose_fsmt_bhOTPSimSampled` (`ErasingSamplingComposition`), which rests on the
+reachable `st.bh.corrupted ⊆ C` invariant, gives exact ideal-world regrouping for the unmodified
+`bhOTPSimSampled` with no call-bound or `CorruptSync` hypotheses.
 
 ## Model and scope
 
@@ -69,9 +65,8 @@ transfer is claimed (`#11047`).
   asymptotic `.adaptive`-mode `AdaptiveEmulatesOn` and explicit `AdaptiveWitness` theorems at
   matched `AdaptiveProfile.execCut` profiles under `PrimeOrderGroupFamily.DDH` (no steadiness
   restriction).
-* `Cslib.Crypto.Protocols.UC.composeAdaptive_bhOTPChannelSampled_execCut_dummy_witness_of_nonempty`,
-  `Cslib.Crypto.Protocols.UC.composeAdaptive_bhOTPChannelSampled_execCut_witness_of_nonempty`:
-  DDH-free composed `AdaptiveWitness` theorems at matched `AdaptiveProfile.execCut` when initial
+* `Cslib.Crypto.Protocols.UC.composeAdaptive_bhOTPChannelSampled_execCut_witness_of_nonempty`:
+  DDH-free composed `AdaptiveWitness` theorem at matched `AdaptiveProfile.execCut` when initial
   corruptions are always nonempty (requiring no `ρ.IsPPT` or party-index-decoding premise).
 * `Cslib.Crypto.Protocols.UC.composeAdaptive_bhOTPChannelSampled_execCut_concrete_ddh`: concrete
   `DDH + 5 / 2 ^ κ` reduction lemma (fixed and sampled auxiliary input) for `execCut`-eligible outer
@@ -95,34 +90,10 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM Computational BHSimSampledInternal
+open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM Computational
 open scoped NNReal
 
-/-! ### 1. Exact ideal-world regrouping for `bhOTPSimSampled` -/
-
-private theorem eval_adaptiveExec_compose_bhOTPSimSampled
-    {In Out NetQ NetR Viewρ : Type}
-    (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (C₀ : ℕ → Finset (Fin 2))
-    {ρ : AdaptiveHybridProtocol 2 In Out NetQ NetR SmtInput (List Bool) Viewρ}
-    (hρ_view : ρ.ViewStableOnCorrupt)
-    (Z : AdaptiveEnvironment 2 In Out (AdaptiveNetQ 2 In (NetQ ⊕ RoutedNetQ 2 SmtInput BHNetQ))
-      (AdaptiveNetR Out (NetR ⊕ RoutedNetR (List Bool) BHNetR) (AdaptiveHybridView Viewρ BHView)))
-    (κ : ℕ) (z : List Bool) :
-    (adaptiveExec .adaptive (composeAdaptive ρ (fsmtGroupAdaptive F d))
-        (adaptiveHybridSim .adaptive C₀ (bhOTPSimSampled F d C₀)) Z κ z).eval =
-      (adaptiveExec .adaptive (fsmtGroupAdaptive F d) (bhOTPSimSampled F d C₀)
-        (absorbAdaptiveHybrid .adaptive C₀ ρ Z) κ z).eval :=
-  eval_adaptiveExec_compose_sim_of_invariant ρ (fsmtGroupAdaptive F d) hρ_view (.of_erasing rfl) κ
-    (S := bhOTPSimSampled F d C₀)
-    (fun q _ => (queriesSatisfy_bhSimSyncSampled F κ (d κ) q _).bind fun st =>
-      queriesSatisfy_bhSimBodySampled F κ (d κ) q st)
-    (fun st C => st.bh.corrupted ⊆ C) z
-    (fun s hs => by
-      supp_cases hs [bhOTPSimSampled]
-      exact subset_rfl)
-    (fun q st rs hJ => bhOTPSimSampled_corrupted_subset F d C₀ κ q st rs hJ) Z
-
-/-! ### 2. Execution-capped single-session composition theorems -/
+/-! ### 1. Execution-capped single-session composition theorems -/
 
 section Compose
 
@@ -173,7 +144,7 @@ private theorem composeDummy_of_close (F : DecodablePrimeOrderGroupFamily) {d : 
           .adaptive C₀ _)⟩,
     fun Z hz => close_of_eval_congr
       (fun _ _ => by rw [adaptiveExec_compose_dummy .adaptive C₀ ρ _ hρV (.of_erasing rfl)])
-      (eval_adaptiveExec_compose_bhOTPSimSampled F d C₀ hρV Z) (hclose Z hz.1)⟩
+      (eval_adaptiveExec_compose_fsmt_bhOTPSimSampled F d C₀ hρV Z) (hclose Z hz.1)⟩
 
 /-- Original composed dummy-adversary `AdaptiveWitness` at matched `AdaptiveProfile.execCut`
 profiles in `.adaptive` mode under `PrimeOrderGroupFamily.DDH`, for any `.erasing`, strict-PPT,
@@ -248,7 +219,7 @@ theorem composeAdaptive_bhOTPChannelSampled_execCut_witness_of_ddh
 
 /-- Original execution-capped single-session adaptive UC composition theorem for
 `bhOTPChannelSampled` (two-party, pull-only, snapshot erasing word-port model; not [Canetti2020]
-Theorem 3; `#8377`, `#10521`): under `PrimeOrderGroupFamily.DDH` for `fun n => PMF.pure (d n)`,
+Theorem 3): under `PrimeOrderGroupFamily.DDH` for `fun n => PMF.pure (d n)`,
 replacing `fsmtGroupAdaptive F d` by `bhOTPChannelSampled F d` inside any `.erasing`, strict-PPT,
 reachably reply-bounded hybrid caller `ρ` achieves `AdaptiveEmulatesOn` between matched
 `AdaptiveProfile.execCut` profiles over every control port, with no steadiness or request-cost
@@ -282,7 +253,7 @@ theorem composeAdaptive_bhOTPChannelSampled_emulatesOn_execCut_of_ddh
 `AdaptiveProfile.execCut` profiles whenever `C₀` is polynomial-time computable and always nonempty.
 Because `close_bhOTPChannelSampled_fsmt_of_nonempty` is information-theoretic (`4 / 2 ^ κ`), neither
 `ρ.IsPPT` nor polynomial-time party-index decoding is required. -/
-theorem composeAdaptive_bhOTPChannelSampled_execCut_dummy_witness_of_nonempty
+private theorem composeAdaptive_bhOTPChannelSampled_execCut_dummy_witness_of_nonempty
     (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc} {C₀ : ℕ → Finset (Fin 2)}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin 2))))
@@ -342,7 +313,7 @@ theorem composeAdaptive_bhOTPChannelSampled_execCut_witness_of_nonempty
     (isPPT_compAdaptiveSim_adaptiveHybridSim_bhOTPSimSampled F hd party raw dVρ control hA.1 hA.2)
 
 /-- Concrete composed `AdaptiveProfile.execCut` DDH reduction lemma (not a runtime-indexed security
-theorem; `#8377`, `#10521`, `#11047`): for any `.erasing`, strict-PPT, reachably reply-bounded
+theorem; see `#11047`): for any `.erasing`, strict-PPT, reachably reply-bounded
 hybrid caller `ρ` and any `execCut`-eligible outer adversary `A` (no steadiness restriction), the
 composed simulator is ideal `execCut`-eligible, carries every admitted real test `Z`, and yields
 uniform strict-PPT `bhDDHDistinguisher` and `bhDDHDistinguisherSampled` on
@@ -416,7 +387,7 @@ theorem composeAdaptive_bhOTPChannelSampled_execCut_concrete_ddh
     (congrArg ProbComp.eval (adaptiveExec_compAdaptiveSim .adaptive
       (composeAdaptive ρ (fsmtGroupAdaptive F d))
       (adaptiveHybridSim .adaptive A.initial (bhOTPSimSampled F d A.initial)) A Z κ z)).trans
-      (eval_adaptiveExec_compose_bhOTPSimSampled F d A.initial hρV
+      (eval_adaptiveExec_compose_fsmt_bhOTPSimSampled F d A.initial hρV
         (absorbAdaptiveAdversary A Z) κ z)
   refine ⟨⟨hZ, adaptiveAdversaryCap_compAdaptiveSim capA capHS,
       adaptiveProtocolCap_composeAdaptive .adaptive hρV (.of_erasing rfl)
@@ -492,11 +463,11 @@ theorem isPPT_adaptiveExec_composeAdaptive_fsmtGroupAdaptive_bhOTPSimSampled
   exact (isPPT_adaptiveExec_fsmtGroupAdaptive .adaptive F hd sNet
     (bhOTPSimSampled_isPPT_adaptiveNet F hd hAinit) hAinit hE capS).congr fun _ _ => by
       rw [adaptiveExec_compAdaptiveSim,
-        eval_adaptiveExec_compose_bhOTPSimSampled F d A.initial (.of_erasing hρE)]
+        eval_adaptiveExec_compose_fsmt_bhOTPSimSampled F d A.initial (.of_erasing hρE)]
 
 end Compose
 
-/-! ### 3. Inline composition non-vacuity and boundary witnesses -/
+/-! ### 2. Inline composition non-vacuity and boundary witnesses -/
 
 noncomputable section Witnesses
 
@@ -634,7 +605,7 @@ private example :
     isPPT_adaptiveExec_composeAdaptive_fsmtGroupAdaptive_bhOTPSimSampled F hd compExNet hidx
       compExFwd_isPPT rfl compExFwd_reachable hD hC₁ hZ hcap⟩
 
-/-- Composed control-port echo-doubling sharpness (`#10521`), instantiating
+/-- Composed control-port echo-doubling sharpness, instantiating
 `exists_adaptive_control_echoDouble_separation` on `composeAdaptive compExFwd bhOTPChannelSampled`
 and verifying ideal `execCut` eligibility of the composed simulator via
 `composeAdaptive_bhOTPChannelSampled_execCut_concrete_ddh`. -/
