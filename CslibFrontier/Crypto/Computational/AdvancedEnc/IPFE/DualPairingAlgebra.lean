@@ -502,9 +502,9 @@ theorem polynomiallyBounded_dpvsWordWidth (F : PrimeOrderGroupFamily) (C : F.Com
 theorem length_encDPVSView_le (F : PrimeOrderGroupFamily) (C : F.Companion)
     {descLen N qU qV : ℕ → ℕ} {κ : ℕ} (v : DPVSView F)
     (hdesc : (F.encDesc v.desc).length ≤ descLen κ)
-    (hLlen : v.leftWords.length = qU κ) (hRlen : v.rightWords.length = qV κ)
-    (hLvec : ∀ row ∈ v.leftWords, row.length = N κ ∧ ∀ w ∈ row, w ∈ Set.range (F.encode v.desc))
-    (hRvec : ∀ row ∈ v.rightWords, row.length = N κ ∧ ∀ w ∈ row, w ∈ Set.range (C.encode v.desc)) :
+    (hLlen : v.leftWords.length ≤ qU κ) (hRlen : v.rightWords.length ≤ qV κ)
+    (hLvec : ∀ row ∈ v.leftWords, row.length ≤ N κ ∧ ∀ w ∈ row, w ∈ Set.range (F.encode v.desc))
+    (hRvec : ∀ row ∈ v.rightWords, row.length ≤ N κ ∧ ∀ w ∈ row, w ∈ Set.range (C.encode v.desc)) :
     (encDPVSView F v).length ≤ dpvsWordWidth F C descLen N qU qV κ := by
   unfold dpvsWordWidth; dsimp only
   set b₀ := F.exists_length_encode_le.choose *
@@ -517,18 +517,18 @@ theorem length_encDPVSView_le (F : PrimeOrderGroupFamily) (C : F.Companion)
   have hle₁ : ∀ g : C.Carrier v.desc, (C.encode v.desc g).length ≤ b₁ := fun g =>
     (C.toFamily.exists_length_encode_le.choose_spec.choose_spec v.desc g).trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hdesc 1) _))
-  have hL : (encElemMat v.leftWords).length ≤ qU κ * (2 * (N κ * (2 * b₀ + 1)) + 1) := by
-    simpa only [hLlen] using length_encList_le encElemVec v.leftWords
-      (b := N κ * (2 * b₀ + 1)) fun row hrow => by
-        obtain ⟨hrl, hrm⟩ := hLvec row hrow
-        simpa only [hrl] using length_encList_le encBits row (b := b₀) fun w hw => by
-          obtain ⟨g, rfl⟩ := hrm w hw; exact hle₀ g
-  have hR : (encElemMat v.rightWords).length ≤ qV κ * (2 * (N κ * (2 * b₁ + 1)) + 1) := by
-    simpa only [hRlen] using length_encList_le encElemVec v.rightWords
-      (b := N κ * (2 * b₁ + 1)) fun row hrow => by
-        obtain ⟨hrl, hrm⟩ := hRvec row hrow
-        simpa only [hrl] using length_encList_le encBits row (b := b₁) fun w hw => by
-          obtain ⟨g, rfl⟩ := hrm w hw; exact hle₁ g
+  have hL : (encElemMat v.leftWords).length ≤ qU κ * (2 * (N κ * (2 * b₀ + 1)) + 1) :=
+    (length_encList_le encElemVec v.leftWords (b := N κ * (2 * b₀ + 1)) fun row hrow => by
+      obtain ⟨hrl, hrm⟩ := hLvec row hrow
+      exact (length_encList_le encBits row (b := b₀) fun w hw => by
+        obtain ⟨g, rfl⟩ := hrm w hw; exact hle₀ g).trans (Nat.mul_le_mul_right _ hrl)).trans
+      (Nat.mul_le_mul_right _ hLlen)
+  have hR : (encElemMat v.rightWords).length ≤ qV κ * (2 * (N κ * (2 * b₁ + 1)) + 1) :=
+    (length_encList_le encElemVec v.rightWords (b := N κ * (2 * b₁ + 1)) fun row hrow => by
+      obtain ⟨hrl, hrm⟩ := hRvec row hrow
+      exact (length_encList_le encBits row (b := b₁) fun w hw => by
+        obtain ⟨g, rfl⟩ := hrm w hw; exact hle₁ g).trans (Nat.mul_le_mul_right _ hrl)).trans
+      (Nat.mul_le_mul_right _ hRlen)
   have htot : (encDPVSView F v).length =
       2 * (F.encDesc v.desc).length + 2 * (encElemMat v.leftWords).length +
         (encElemMat v.rightWords).length + 2 := by
@@ -541,12 +541,12 @@ theorem dpvsIdealView_support_le (F : PrimeOrderGroupFamily) (C : F.Companion)
     (hdesc : (F.encDesc d).length ≤ descLen κ)
     {rIdx sIdx : Fin (N κ)}
     {U V : List (Fin (N κ) → ZMod (F.order d))}
-    (hU : U.length = qU κ) (hV : V.length = qV κ) :
+    (hU : U.length ≤ qU κ) (hV : V.length ≤ qV κ) :
     ∀ bs ∈ (dpvsIdealView F C d rIdx sIdx U V).support,
       bs.length ≤ dpvsWordWidth F C descLen N qU qV κ := by
   intro bs hbs
   supp_cases hbs [dpvsIdealView] with ⟨B, r, s, rfl⟩
-  refine length_encDPVSView_le F C _ hdesc (by simp [hU]) (by simp [hV]) ?_ ?_
+  refine length_encDPVSView_le F C _ hdesc (by simpa using hU) (by simpa using hV) ?_ ?_
   · intro row hrow
     obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hrow
     refine ⟨by simp, fun w hw => ?_⟩
@@ -626,12 +626,12 @@ theorem dpvsIdealEnsemble_length_le (F : PrimeOrderGroupFamily) (C : F.Companion
     (setup : ℕ → PMF F.Desc) {descLen N qU qV : ℕ → ℕ} {κ : ℕ}
     (hdesc : ∀ d ∈ (setup κ).support, (F.encDesc d).length ≤ descLen κ)
     {rIdx sIdx : Fin (N κ)} {U V : List (List ℕ)}
-    (hU : U.length = qU κ) (hV : V.length = qV κ) :
+    (hU : U.length ≤ qU κ) (hV : V.length ≤ qV κ) :
     ∀ bs ∈ (dpvsIdealEnsemble F C setup κ rIdx sIdx U V).support,
       bs.length ≤ dpvsWordWidth F C descLen N qU qV κ := by
   intro bs hbs
   supp_cases hbs [dpvsIdealEnsemble] with ⟨d, hd, hbs'⟩
-  exact dpvsIdealView_support_le F C (hdesc d hd) (by simp [hU]) (by simp [hV]) bs hbs'
+  exact dpvsIdealView_support_le F C (hdesc d hd) (by simpa using hU) (by simpa using hV) bs hbs'
 
 /-! ### Zero-padding and polynomial-time rank-`≤ ℓ` matrix factorization over `ZMod q` -/
 
@@ -693,24 +693,36 @@ theorem slotVec_mem_lt {q : ℕ} (hq : 0 < q) (ℓ : ℕ) (a b : List ℕ) :
   · exact hq
   · exact hq
 
+private theorem getD_slotVec (q ℓ : ℕ) (a b : List ℕ) (i : ℕ) :
+    (slotVec q ℓ a b).getD i 0 =
+      if i < ℓ then a.getD i 0 % q
+      else if i < 2 * ℓ then b.getD (i - ℓ) 0 % q
+      else 0 := by
+  simp only [slotVec, List.getD_eq_getElem?_getD, List.getElem?_append,
+    List.length_append, List.length_map, length_padZero]
+  by_cases h1 : i < ℓ
+  · have hlt : i < ℓ + ℓ := by omega
+    simp [h1, hlt, padZero]
+  · by_cases h2 : i < 2 * ℓ
+    · have hlt : i < ℓ + ℓ := by omega
+      have hsub : i - ℓ < ℓ := by omega
+      simp [h1, h2, hlt, padZero, hsub]
+    · have hge : ¬ i < ℓ + ℓ := by omega
+      by_cases h0 : i - (ℓ + ℓ) = 0
+      · simp [h1, h2, hge, h0]
+      · by_cases h1' : i - (ℓ + ℓ) = 1
+        · simp [h1, h2, hge, h1']
+        · have hge2 : ([0, 0] : List ℕ).length ≤ i - (ℓ + ℓ) := by simp; omega
+          simp [h1, h2, hge, List.getElem?_eq_none hge2]
+
 /-- Coordinatewise semantics of `toZModVec q (2 * ℓ + 2) (slotVec q ℓ a b)`. -/
 theorem toZModVec_slotVec_apply (q ℓ : ℕ) (a b : List ℕ) (i : Fin (2 * ℓ + 2)) :
     toZModVec q (2 * ℓ + 2) (slotVec q ℓ a b) i =
       if i.val < ℓ then (a.getD i.val 0 : ZMod q)
       else if i.val < 2 * ℓ then (b.getD (i.val - ℓ) 0 : ZMod q)
       else 0 := by
-  simp only [toZModVec_apply, slotVec, List.getD_eq_getElem?_getD, List.getElem?_append,
-    List.length_append, List.length_map, length_padZero]
-  by_cases h1 : i.val < ℓ
-  · have hlt : i.val < ℓ + ℓ := by omega
-    simp [h1, hlt, padZero]
-  · by_cases h2 : i.val < 2 * ℓ
-    · have hlt : i.val < ℓ + ℓ := by omega
-      have hsub : i.val - ℓ < ℓ := by omega
-      simp [h1, h2, hlt, padZero, hsub]
-    · have hge : ¬ i.val < ℓ + ℓ := by omega
-      rcases (show i.val - (ℓ + ℓ) = 0 ∨ i.val - (ℓ + ℓ) = 1 by omega) with h | h <;>
-        simp [h1, h2, hge, h]
+  rw [toZModVec_apply, getD_slotVec]
+  split_ifs <;> simp
 
 /-- `negVec q ℓ a` represents `-toZModVec q ℓ a` in `ZMod q`. -/
 theorem toZModVec_negVec {q : ℕ} [NeZero q] (ℓ : ℕ) (a : List ℕ) :
@@ -734,13 +746,13 @@ theorem toZModVec_slotVec_last_right (q ℓ : ℕ) (a b : List ℕ) :
 /-- Encoding a modular matrix-vector product `matVecMulMod (F.order d) (ofZModMat M) v` in the
 exponent of `F.generator d` matches `M *ᵥ toZModVec (F.order d) N v`. -/
 theorem encode_matVecMulMod_ofZModMat {F : PrimeOrderGroupFamily} (d : F.Desc) {N : ℕ}
-    (M : Matrix (Fin N) (Fin N) (ZMod (F.order d))) {v : List ℕ} (hv : v.length = N) :
+    (M : Matrix (Fin N) (Fin N) (ZMod (F.order d))) (v : List ℕ) :
     (matVecMulMod (F.order d) (ofZModMat M) v).map
         (fun c => F.smul (d, c, F.encode d (F.generator d))) =
       List.ofFn fun i : Fin N =>
         F.encode d ((M *ᵥ toZModVec (F.order d) N v) i • F.generator d) := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  rw [matVecMulMod_ofZModMat M hv, zmodVecToNatList, List.map_ofFn]
+  rw [matVecMulMod_ofZModMat M v, zmodVecToNatList, List.map_ofFn]
   exact List.ofFn_inj.mpr (funext fun i => by simp [F.smul_encode])
 
 /-- Row-wise hybrid prefix-suffix splice `B.take k ++ A.drop k` for step-by-step DPVS shift
@@ -750,8 +762,9 @@ hybrids. -/
 
 /-- Length preservation of `dpvsMixRows`. -/
 theorem length_dpvsMixRows {m k : ℕ} {A B : List (List ℕ)}
-    (hA : A.length = m) (hB : B.length = m) (hk : k ≤ m) : (dpvsMixRows A B k).length = m := by
-  simp only [dpvsMixRows, List.length_append, List.length_take, List.length_drop, hA, hB]; omega
+    (hA : A.length = m) (hB : B.length = m) : (dpvsMixRows A B k).length = m := by
+  simp only [dpvsMixRows, List.length_append, List.length_take, List.length_drop, hA, hB]
+  omega
 
 /-- Every row of `dpvsMixRows A B k` belongs to `A` or `B`. -/
 theorem mem_dpvsMixRows {A B : List (List ℕ)} {k : ℕ} {x : List ℕ} (hx : x ∈ dpvsMixRows A B k) :
@@ -763,23 +776,23 @@ theorem mem_dpvsMixRows {A B : List (List ℕ)} {k : ℕ} {x : List ℕ} (hx : x
 /-- Single-step coordinate transition of `dpvsMixRows`: advancing `k` to `k + 1` shifts only row
 `k` by `δ` in `ZMod q`. -/
 theorem toZModVec_dpvsMixRows_step {q N m k : ℕ} {A B : List (List ℕ)} {δ : List ℕ}
-    (hB : B.length = m) (hk : k < m)
+    (hB : k < B.length) (hk : k < m)
     (hshift : toZModVec q N (B.getD k []) = toZModVec q N (A.getD k []) + toZModVec q N δ) :
     ∀ i : Fin m,
       toZModVec q N ((dpvsMixRows A B (k + 1)).getD i.val []) =
         toZModVec q N ((dpvsMixRows A B k).getD i.val []) +
           if i = ⟨k, hk⟩ then toZModVec q N δ else 0 := by
   intro i
-  have hget (t : ℕ) (ht : t ≤ m) (j : ℕ) :
+  have hget (t : ℕ) (ht : t ≤ B.length) (j : ℕ) :
       (dpvsMixRows A B t).getD j [] = if j < t then B.getD j [] else A.getD j [] := by
     simp only [dpvsMixRows, List.getD_eq_getElem?_getD]
     by_cases hjt : j < t
-    · rw [List.getElem?_append_left (by simp [hB, Nat.min_eq_left ht, hjt]),
+    · rw [List.getElem?_append_left (by simp [Nat.min_eq_left ht, hjt]),
         List.getElem?_take_of_lt hjt, ite_eq_left hjt]
-    · rw [List.getElem?_append_right (by simp [hB, Nat.min_eq_left ht]; omega),
-        List.length_take, hB, Nat.min_eq_left ht, List.getElem?_drop,
+    · rw [List.getElem?_append_right (by simp [Nat.min_eq_left ht]; omega),
+        List.length_take, Nat.min_eq_left ht, List.getElem?_drop,
         Nat.add_sub_of_le (Nat.le_of_not_lt hjt), ite_eq_right hjt]
-  rw [hget (k + 1) hk i.val, hget k hk.le i.val]
+  rw [hget (k + 1) hB i.val, hget k hB.le i.val]
   by_cases hik : i = ⟨k, hk⟩
   · subst hik
     rw [ite_eq_left (Nat.lt_succ_self k), ite_eq_right (Nat.lt_irrefl k), ite_eq_left rfl]
@@ -827,25 +840,25 @@ theorem dotProduct_slotVec (q ℓ : ℕ) (a₁ b₁ a₂ b₂ : List ℕ) :
 /-- Swapping the two `ℓ`-dimensional slots of `slotVec` preserves `dpvsIdealView` identically via
 the orthogonal involution `slotSwapGL`. -/
 theorem dpvsIdealView_slotSwap (F : PrimeOrderGroupFamily) (C : F.Companion)
-    (d : F.Desc) (ℓ : ℕ) (X Y : List (List ℕ)) :
+    (d : F.Desc) (q ℓ : ℕ) (X Y : List (List ℕ)) :
     dpvsIdealView F C d ⟨2 * ℓ, by omega⟩ ⟨2 * ℓ + 1, by omega⟩
-        ((X.map fun x => slotVec (F.order d) ℓ [] x).map (toZModVec (F.order d) (2 * ℓ + 2)))
-        ((Y.map fun y => slotVec (F.order d) ℓ [] y).map (toZModVec (F.order d) (2 * ℓ + 2))) =
+        ((X.map fun x => slotVec q ℓ [] x).map (toZModVec (F.order d) (2 * ℓ + 2)))
+        ((Y.map fun y => slotVec q ℓ [] y).map (toZModVec (F.order d) (2 * ℓ + 2))) =
       dpvsIdealView F C d ⟨2 * ℓ, by omega⟩ ⟨2 * ℓ + 1, by omega⟩
-        ((X.map fun x => slotVec (F.order d) ℓ x []).map (toZModVec (F.order d) (2 * ℓ + 2)))
-        ((Y.map fun y => slotVec (F.order d) ℓ y []).map (toZModVec (F.order d) (2 * ℓ + 2))) := by
+        ((X.map fun x => slotVec q ℓ x []).map (toZModVec (F.order d) (2 * ℓ + 2)))
+        ((Y.map fun y => slotVec q ℓ y []).map (toZModVec (F.order d) (2 * ℓ + 2))) := by
   have hfixR : slotSwapPerm ℓ ⟨2 * ℓ, by omega⟩ = ⟨2 * ℓ, by omega⟩ := by
     ext; dsimp [slotSwapPerm]; rw [dite_eq_right (by omega), dite_eq_right (by omega)]
   have hfixS : slotSwapPerm ℓ ⟨2 * ℓ + 1, by omega⟩ = ⟨2 * ℓ + 1, by omega⟩ := by
     ext; dsimp [slotSwapPerm]; rw [dite_eq_right (by omega), dite_eq_right (by omega)]
   have hmap (Z : List (List ℕ)) :
-      (Z.map fun z => slotVec (F.order d) ℓ [] z).map (toZModVec (F.order d) (2 * ℓ + 2)) =
-      ((Z.map fun z => slotVec (F.order d) ℓ z []).map (toZModVec (F.order d) (2 * ℓ + 2))).map
+      (Z.map fun z => slotVec q ℓ [] z).map (toZModVec (F.order d) (2 * ℓ + 2)) =
+      ((Z.map fun z => slotVec q ℓ z []).map (toZModVec (F.order d) (2 * ℓ + 2))).map
         ((slotSwapGL (F.order d) ℓ).val *ᵥ ·) := by
     simp only [List.map_map]
     refine List.map_congr_left fun z _ => funext fun i => ?_
-    simp only [Function.comp_apply, slotSwapGL_mulVec, toZModVec_slotVec_apply, slotSwapPerm,
-      Equiv.coe_fn_mk]
+    simp only [Function.comp_apply, slotSwapGL_mulVec, toZModVec_apply, getD_slotVec,
+      slotSwapPerm, Equiv.coe_fn_mk]
     by_cases h1 : i.val < ℓ
     · simp [h1, show ¬ i.val + ℓ < ℓ by omega, show i.val + ℓ < 2 * ℓ by omega]
     · by_cases h2 : i.val < 2 * ℓ
@@ -859,10 +872,9 @@ theorem dpvsIdealView_slotSwap (F : PrimeOrderGroupFamily) (C : F.Companion)
       (fun v _ b => by rw [dualMat_slotSwapGL]; exact slotSwapGL_mulVec_update_fixed _ ℓ v hfixS b)
 
 /-- Swapping the two `ℓ`-dimensional slots of `slotVec` preserves `dpvsIdealEnsemble`
-identically whenever every group description in the support of `setup κ` has order `q`. -/
+identically. -/
 theorem dpvsIdealEnsemble_slotSwap (F : PrimeOrderGroupFamily) (C : F.Companion)
-    (setup : ℕ → PMF F.Desc) {κ q ℓ : ℕ}
-    (hq : ∀ d ∈ (setup κ).support, F.order d = q) (X Y : List (List ℕ)) :
+    (setup : ℕ → PMF F.Desc) {κ q ℓ : ℕ} (X Y : List (List ℕ)) :
     dpvsIdealEnsemble F C setup κ
         (⟨2 * ℓ, by omega⟩ : Fin (2 * ℓ + 2)) ⟨2 * ℓ + 1, by omega⟩
         (X.map fun x => slotVec q ℓ [] x) (Y.map fun y => slotVec q ℓ [] y) =
@@ -871,10 +883,7 @@ theorem dpvsIdealEnsemble_slotSwap (F : PrimeOrderGroupFamily) (C : F.Companion)
         (X.map fun x => slotVec q ℓ x []) (Y.map fun y => slotVec q ℓ y []) := by
   ext bs
   simp only [dpvsIdealEnsemble, PMF.bind_apply]
-  refine tsum_congr fun d => ?_
-  by_cases hd : setup κ d = 0
-  · simp [hd]
-  · rw [← hq d hd, dpvsIdealView_slotSwap]
+  exact tsum_congr fun d => by rw [dpvsIdealView_slotSwap]
 
 /-- Exact `X.length × Y.length` inner-product matrix `M[i][j] = ⟨X[i], Y[j]⟩ mod q` in dimension
 `ℓ`. -/
@@ -958,31 +967,58 @@ private theorem foldl_reduceCoeffs_spec {q N : ℕ} (hq : 0 < q) (B : PivotBasis
       rw [Fin.val_zero, add_zero, h0, htail, add_left_comm, hstep.2.2.2,
         toZModVec_subScaledMod hq c₀ hcur hprLen, add_sub_cancel]
 
-/-- Whenever `v` lies in `spanOfBasis q N B`, `reduceCoeffs q B v` gives exact coordinates of
-`toZModVec q N v` in the pivot basis `B`. -/
-theorem reduceCoeffs_spec {q N : ℕ} (hq : 0 < q) {B : PivotBasis} {v : List ℕ}
-    (hB : IsPivotBasis q N B) (hv : v.length = N)
+/-- Whenever `v` has length at least `N` and lies in `spanOfBasis q N B`, `reduceCoeffs q B v`
+gives exact coordinates of `toZModVec q N v` in the pivot basis `B`. -/
+theorem reduceCoeffs_spec {q N : ℕ} {B : PivotBasis} {v : List ℕ}
+    (hB : IsPivotBasis q N B) (hv : N ≤ v.length)
     (hmem : toZModVec q N v ∈ spanOfBasis q N B) :
     (reduceCoeffs q B v).length = B.length ∧
       ∑ t : Fin B.length, ((reduceCoeffs q B v).getD t.val 0 : ZMod q) • toZModVec q N B[t].row =
         toZModVec q N v := by
-  have hBlen : ∀ pr ∈ B, pr.row.length = N := fun pr hpr => (hB.1 pr hpr).2.1
-  have hsp := foldl_reduceCoeffs_spec hq B hBlen (modVec q v) [] (by rw [modVec_length, hv])
-  have hin : inSpanBool q B v = true := (inSpanBool_eq_true_iff hq hB hv).mpr hmem
-  have hall : ∀ x ∈ reduceVec q B v, x = 0 :=
-    (firstNonzero_eq_none_iff _).mp (Option.isNone_iff_eq_none.mp hin)
-  have hrem0 : toZModVec q N (reduceVec q B v) = 0 := by
-    have hrlen := reduceVec_length (p := q) hBlen hv
-    funext i
-    rw [toZModVec_apply, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hrlen ▸ i.isLt),
-      Option.getD_some, hall _ (List.getElem_mem _), Nat.cast_zero, Pi.zero_apply]
-  refine ⟨by simpa [reduceCoeffs] using hsp.2.1, ?_⟩
-  have hsum := hsp.2.2.2
-  rw [hsp.1] at hsum
-  change toZModVec q N (reduceVec q B v) +
-      ∑ t : Fin B.length, ((reduceCoeffs q B v).getD (0 + t.val) 0 : ZMod q) •
-        toZModVec q N B[t].row = toZModVec q N (modVec q v) at hsum
-  simpa only [hrem0, zero_add, toZModVec_modVec] using hsum
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · cases B with
+    | nil =>
+      rw [spanOfBasis_nil, Submodule.mem_bot] at hmem
+      simp [reduceCoeffs, hmem]
+    | cons pr B' =>
+      obtain ⟨hidx, hlen, hlt, _⟩ := hB.1 pr (List.mem_cons_self ..)
+      exact absurd (hlt _ (List.getElem_mem (hlen.symm ▸ hidx))) (Nat.not_lt_zero _)
+  · have hBlen : ∀ pr ∈ B, pr.row.length = N := fun pr hpr => (hB.1 pr hpr).2.1
+    have htakeVec : toZModVec q N (v.take N) = toZModVec q N v := funext fun i => by
+      simp [toZModVec_apply, List.getD_eq_getElem?_getD, i.isLt]
+    have hrcEq : reduceCoeffs q B v = reduceCoeffs q B (v.take N) := by
+      cases B with
+      | nil => rfl
+      | cons pr B' =>
+        obtain ⟨hidx, hlen, _, _⟩ := hB.1 pr (List.mem_cons_self ..)
+        have hc : (modVec q v).getD pr.index 0 = (modVec q (v.take N)).getD pr.index 0 := by
+          rw [modVec_getD, modVec_getD]
+          simp [List.getD_eq_getElem?_getD, hidx]
+        have hzip : (modVec q v).zip pr.row = (modVec q (v.take N)).zip pr.row := by
+          refine List.ext_getElem (by simp [modVec_length, hlen, hv]) fun i hi _ => ?_
+          simp only [List.length_zip, modVec_length, hlen, Nat.min_eq_right hv] at hi
+          simp [modVec]
+        simp only [reduceCoeffs, List.foldl_cons, hc, subScaledMod, hzip]
+    have hvTake : (v.take N).length = N := by simp [hv]
+    rw [hrcEq, ← htakeVec]
+    have hsp := foldl_reduceCoeffs_spec hq B hBlen (modVec q (v.take N)) []
+      (by rw [modVec_length, hvTake])
+    have hin : inSpanBool q B (v.take N) = true :=
+      (inSpanBool_eq_true_iff hq hB hvTake).mpr (htakeVec.symm ▸ hmem)
+    have hall : ∀ x ∈ reduceVec q B (v.take N), x = 0 :=
+      (firstNonzero_eq_none_iff _).mp (Option.isNone_iff_eq_none.mp hin)
+    have hrem0 : toZModVec q N (reduceVec q B (v.take N)) = 0 := funext fun i => by
+      have hi : i.val < (reduceVec q B (v.take N)).length := by
+        rw [reduceVec_length (p := q) hBlen hvTake]; exact i.isLt
+      rw [toZModVec_apply, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
+        Option.getD_some, hall _ (List.getElem_mem _), Nat.cast_zero, Pi.zero_apply]
+    refine ⟨by simpa [reduceCoeffs] using hsp.2.1, ?_⟩
+    have hsum := hsp.2.2.2
+    rw [hsp.1] at hsum
+    change toZModVec q N (reduceVec q B (v.take N)) +
+        ∑ t : Fin B.length, ((reduceCoeffs q B (v.take N)).getD (0 + t.val) 0 : ZMod q) •
+          toZModVec q N B[t].row = toZModVec q N (modVec q (v.take N)) at hsum
+    simpa only [hrem0, zero_add, toZModVec_modVec] using hsum
 
 private theorem innerProdMatrix_basis_length_le {q ℓ : ℕ} [Fact q.Prime] (X Y : List (List ℕ)) :
     let M := innerProdMatrix q ℓ X Y
@@ -1031,7 +1067,6 @@ theorem factorInnerProdMatrix_spec {q ℓ : ℕ} [Fact q.Prime] (X Y : List (Lis
         dotProduct (toZModVec q ℓ (p.1.getD i.val [])) (toZModVec q ℓ (p.2.getD j.val [])) =
           dotProduct (toZModVec q ℓ (X.getD i.val [])) (toZModVec q ℓ (Y.getD j.val []))) := by
   intro M p
-  have hq : q.Prime := Fact.out
   have hMlen : M.length = X.length := by simp [M, innerProdMatrix]
   have hMrow : ∀ r ∈ M, r.length = Y.length := fun r hr => by
     rcases List.mem_map.mp hr with ⟨x, _, rfl⟩; simp
@@ -1042,7 +1077,7 @@ theorem factorInnerProdMatrix_spec {q ℓ : ℕ} [Fact q.Prime] (X Y : List (Lis
     fun i j => ?_⟩
   have hiM : i.val < M.length := hMlen.symm ▸ i.isLt
   have hMiMem : M[i.val]'hiM ∈ M := List.getElem_mem hiM
-  have hrc := reduceCoeffs_spec hq.pos hB (hMrow _ hMiMem)
+  have hrc := reduceCoeffs_spec hB (hMrow _ hMiMem).ge
     (hSpan.symm ▸ Submodule.subset_span ⟨_, hMiMem, rfl⟩)
   have hp1 : p.1.getD i.val [] = padZero ℓ (reduceCoeffs q B (M[i.val]'hiM)) := by
     simp [p, factorInnerProdMatrix, B, List.getD_eq_getElem?_getD, hiM]

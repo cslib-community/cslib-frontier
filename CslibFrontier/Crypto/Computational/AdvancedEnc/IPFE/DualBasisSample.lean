@@ -217,9 +217,9 @@ private theorem matTranspose_ofZModMat {q N : ℕ} (M : Matrix (Fin N) (Fin N) (
   simp [List.getD_eq_getElem?_getD, hi]
 
 /-- `matVecMulMod` computes `M *ᵥ toZModVec q N v` on canonical list representations for any
-length-`N` list `v`. -/
+list `v` (truncating beyond `N` and zero-padding missing entries). -/
 theorem matVecMulMod_ofZModMat {q N : ℕ} [NeZero q]
-    (M : Matrix (Fin N) (Fin N) (ZMod q)) {v : List ℕ} (hv : v.length = N) :
+    (M : Matrix (Fin N) (Fin N) (ZMod q)) (v : List ℕ) :
     matVecMulMod q (ofZModMat M) v = zmodVecToNatList (M *ᵥ toZModVec q N v) := by
   refine List.ext_getElem (by simp [matVecMulMod, ofZModMat, zmodVecToNatList]) fun i hi _ => ?_
   simp only [matVecMulMod, ofZModMat, List.length_map, List.length_ofFn] at hi
@@ -227,13 +227,28 @@ theorem matVecMulMod_ofZModMat {q N : ℕ} [NeZero q]
   have hcast : (dotProductNat q (List.ofFn fun j => (M ⟨i, hi⟩ j).val) v : ZMod q) =
       (M *ᵥ toZModVec q N v) ⟨i, hi⟩ := by
     rw [dotProductNat_cast]
-    have hzip : (List.ofFn fun j => (M ⟨i, hi⟩ j).val).zip v =
-        List.ofFn fun j : Fin N => ((M ⟨i, hi⟩ j).val, v.getD j.val 0) :=
-      List.ext_getElem (by simp [hv]) fun j hj _ => by
-        simp only [List.length_zip, List.length_ofFn, hv, min_self] at hj
-        simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hv.symm ▸ hj)]
-    rw [hzip, List.map_ofFn, List.sum_ofFn]
-    exact Finset.sum_congr rfl fun j _ => by simp [toZModVec_apply]
+    have hzip : ((List.ofFn fun j : Fin N => (M ⟨i, hi⟩ j).val).zip v).map
+        (fun p => (p.1 : ZMod q) * (p.2 : ZMod q)) =
+        List.ofFn fun j : Fin (min N v.length) =>
+          M ⟨i, hi⟩ ⟨j.val, Nat.lt_of_lt_of_le j.isLt (min_le_left _ _)⟩ *
+            (v.getD j.val 0 : ZMod q) := by
+      refine List.ext_getElem (by simp) fun j hj _ => ?_
+      simp only [List.length_map, List.length_zip, List.length_ofFn] at hj
+      have hjv : j < v.length := lt_of_lt_of_le hj (min_le_right _ _)
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjv]
+    rw [hzip, List.sum_ofFn, Matrix.mulVec, dotProduct,
+      ← Finset.sum_filter_of_ne (p := fun j : Fin N => j.val < min N v.length)]
+    · refine Finset.sum_nbij
+        (fun j : Fin (min N v.length) =>
+          (⟨j.val, Nat.lt_of_lt_of_le j.isLt (min_le_left _ _)⟩ : Fin N))
+        (fun j _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.isLt⟩)
+        (fun a _ b _ h => Fin.ext (by simpa using congrArg Fin.val h))
+        (fun j hj => ⟨⟨j.val, (Finset.mem_filter.mp hj).2⟩, Finset.mem_univ _, Fin.ext rfl⟩)
+        fun j _ => by simp [toZModVec_apply]
+    · intro j _ hne
+      by_contra hlt
+      have hge : v.length ≤ j.val := by omega
+      exact hne (by simp [toZModVec_apply, List.getD_eq_getElem?_getD, List.getElem?_eq_none hge])
   have hval := congrArg ZMod.val hcast
   rwa [ZMod.val_natCast_of_lt (dotProductNat_lt (NeZero.pos q) _ _)] at hval
 
