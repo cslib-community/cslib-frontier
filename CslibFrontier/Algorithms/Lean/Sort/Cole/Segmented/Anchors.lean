@@ -66,7 +66,7 @@ theorem Backward.anchor_next (B : A.Backward f) (hi : i < D) (h : ℕ) :
   · rename_i hb
     exact ((A.anchor_step h i).trans (ite_eq_right hb)).symm
 
-/-- The first slot of a nonempty right child. -/
+/-- At a live slot, this tests whether the slot starts a right child. -/
 @[expose] def RightSlot (A : Layout D R) (h i : ℕ) : Prop :=
   A.side h i = true ∧ A.anchor h i = i
 

@@ -88,9 +88,6 @@ theorem ordinal_le : ordinal D R g v i ≤ D :=
 theorem head_pos (hi : i < D) : 0 < head D R g v i :=
   (next_bound (mem_code hi) (code_pos hi)).1
 
-theorem head_slot (hi : i < D) : head D R g v i % D < D :=
-  Nat.mod_lt _ (Nat.zero_lt_of_lt hi)
-
 theorem ordinal_eq (hi : i < D) :
     let j := head D R g v i % D
     ordinal D R g v i =
