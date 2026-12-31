@@ -13,7 +13,6 @@ public import Mathlib.LinearAlgebra.Matrix.Permanent
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Alternating
 import Mathlib.Algebra.Order.Interval.Finset.SuccPred
-import Mathlib.Data.Nat.Choose.Basic
 
 /-!
 # Fixed-Point Inclusion–Exclusion and Off-Diagonal Attenuation for Matrix Permanents

@@ -12,7 +12,6 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.Nat.Choose.Sum
 
 /-!
