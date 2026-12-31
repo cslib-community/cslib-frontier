@@ -709,6 +709,33 @@ theorem PerfectSemiHonestPrivateLe.proper_of_succ_eq
     PerfectSemiHonestPrivateProper proto W f S :=
   fun I hI => h I (Nat.le_of_lt_succ (by simpa [← htm] using Finset.card_lt_card (Ne.lt_top hI)))
 
+/-- A protocol with proper-coalition perfect semi-honest privacy on at least one party
+(`[NeZero m]`) has the exact same joint output distribution as the ideal functionality `f`. -/
+theorem PerfectSemiHonestPrivateProper.map_snd_evalWith
+    {m : ℕ} [NeZero m] {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In Coins Out : Fin m → Type}
+    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
+    {f : Functionality m In Out}
+    {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
+    (hPriv : PerfectSemiHonestPrivateProper proto W f S) (x : (i : Fin m) → In i) :
+    (proto.evalWith W x).map Prod.snd = ProbComp.eval (f x) := by
+  have hne : Finset.univ.erase (0 : Fin m) ≠ Finset.univ := fun h =>
+    (Finset.notMem_erase (0 : Fin m) Finset.univ) (h.symm ▸ Finset.mem_univ 0)
+  have h1 := congrArg (PMF.map Prod.snd) (hPriv (Finset.univ.erase 0) hne x)
+  have hlhs : (ProbComp.eval (idealJoint f (Finset.univ.erase 0)
+      (S (Finset.univ.erase 0)) x)).map Prod.snd = ProbComp.eval (f x) := by
+    simp only [eval_idealJoint, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    have hconst (a : (i : Fin m) → Out i) :
+        (ProbComp.eval (S (Finset.univ.erase 0) ((Finset.univ.erase 0).restrict x)
+          ((Finset.univ.erase 0).restrict a))).map (fun _ => a) = PMF.pure a :=
+      PMF.map_const _ _
+    simp_rw [hconst, PMF.bind_pure]
+  have hrhs : (proto.realJoint W (Finset.univ.erase 0) x).map Prod.snd =
+      (proto.evalWith W x).map Prod.snd := by
+    simp only [Protocol.realJoint, PMF.map_comp]
+    rfl
+  exact hrhs.symm.trans (h1.symm.trans hlhs)
+
 /-- Bridge lemma ([Goldreich2004], Def. 7.5.1, Eqs. 7.39–7.40, p. 696; cf. Def. 7.2.1,
 Eqs. 7.7–7.10, p. 620, and equivalence remark on p. 621; locator not verified): for a deterministic
 functionality `f`, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8)

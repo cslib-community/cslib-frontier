@@ -30,6 +30,8 @@ bounded function is superpolynomial (`not_superPolynomial_of_polynomiallyBounded
 * `Cslib.superPolynomial_two_pow`: `2 ^ n` is superpolynomial.
 * `Cslib.not_superPolynomial_of_polynomiallyBounded`: polynomially bounded functions are not
   superpolynomial.
+* `Cslib.superPolynomial_tsub`, `Cslib.superPolynomial_min`: closure under subtracting a
+  polynomially bounded function and pointwise minimum.
 -/
 
 public section
@@ -64,5 +66,25 @@ theorem not_superPolynomial_of_polynomiallyBounded {p : ℕ → ℕ} (hp : Polyn
   obtain ⟨n, hn2, hle⟩ := (hlt.and (Filter.eventually_ge_atTop 2)).exists
   have hstrict : n ^ d < n ^ (d + 1) := Nat.pow_lt_pow_right (by omega) (by omega)
   omega
+
+/-- Subtracting a polynomially bounded function from a superpolynomial function remains
+superpolynomial. -/
+theorem superPolynomial_tsub {s p : ℕ → ℕ} (hs : SuperPolynomial s)
+    (hp : PolynomiallyBounded p) : SuperPolynomial (fun n => s n - p n) := by
+  intro d
+  obtain ⟨k, hk⟩ := hp
+  let e : ℕ := max d k + 1
+  filter_upwards [hs e, hk, Filter.eventually_ge_atTop 2] with n hse hnk hn2
+  have h1 : n ^ d ≤ n ^ max d k := Nat.pow_le_pow_right (by omega) (le_max_left d k)
+  have h2 : n ^ k ≤ n ^ max d k := Nat.pow_le_pow_right (by omega) (le_max_right d k)
+  have h3 : n ^ max d k + n ^ max d k ≤ n ^ e := by
+    have : 2 * n ^ max d k ≤ n * n ^ max d k := Nat.mul_le_mul_right _ hn2
+    simpa [e, Nat.pow_succ, two_mul, Nat.mul_comm] using this
+  omega
+
+/-- Pointwise minimum of two superpolynomial functions is superpolynomial. -/
+theorem superPolynomial_min {s₁ s₂ : ℕ → ℕ} (h₁ : SuperPolynomial s₁)
+    (h₂ : SuperPolynomial s₂) : SuperPolynomial (fun n => min (s₁ n) (s₂ n)) := fun d =>
+  ((h₁ d).and (h₂ d)).mono fun _ ⟨ha, hb⟩ => le_min ha hb
 
 end Cslib
