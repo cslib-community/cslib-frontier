@@ -167,7 +167,7 @@ end ConeFactorizationAndLift
 
 section ConicLiftsAndFaces
 variable {E V : Type*} [AddCommGroup E] [Module ℝ E]
-  [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+  [AddCommGroup V] [Module ℝ V] [TopologicalSpace V]
 /-- A **`K`-lift** of `C ⊆ E` into `K : ProperCone ℝ V`: `proj '' (K ∩ subspace) = C`
 [GouveiaParriloThomas2013, Definition 2.1, p. 3]. -/
 structure ConicLift (C : Set E) (K : ProperCone ℝ V) where
@@ -239,7 +239,7 @@ private theorem hasConicLift_of_subsingleton [Subsingleton E] (C : Set E) (K : P
     rwa [Subsingleton.elim (0 : E) x₀]
 
 /-- Any cone embedding `ι` with linear retraction `ρ` lifts any `K'`-lift to a `K`-lift. -/
-def ConicLift.mapRetract {W : Type*} [NormedAddCommGroup W] [InnerProductSpace ℝ W]
+def ConicLift.mapRetract {W : Type*} [AddCommGroup W] [Module ℝ W] [TopologicalSpace W]
     {C : Set E} {K' : ProperCone ℝ W} {K : ProperCone ℝ V}
     (ι : W →ₗ[ℝ] V) (ρ : V →ₗ[ℝ] W) (hρι : ∀ w, ρ (ι w) = w)
     (hK : ∀ w, w ∈ K' ↔ ι w ∈ K) (L : ConicLift C K') : ConicLift C K where
@@ -262,6 +262,7 @@ theorem isConeFace_iff {K F : ProperCone ℝ V} :
     IsConeFace K F ↔ IsExtreme ℝ (K : Set V) (F : Set V) :=
   Iff.rfl
 
+omit [TopologicalSpace V] in
 private theorem pointedCone_span_subset_diff (P : PointedCone ℝ V) :
     (Submodule.span ℝ (P : Set V) : Set V) ⊆ {v : V | ∃ a ∈ P, ∃ b ∈ P, v = a - b} := by
   let S : Submodule ℝ V :=
@@ -289,6 +290,11 @@ private theorem extreme_pointedCone_eq_inter_span {K : ProperCone ℝ V} {P : Po
 theorem IsConeFace.eq_inter_span {K F : ProperCone ℝ V} (hF : IsConeFace K F) :
     (F : Set V) = (K : Set V) ∩ (Submodule.span ℝ (F : Set V) : Set V) :=
   extreme_pointedCone_eq_inter_span (P := F.toPointedCone) hF
+
+end ConicLiftsAndFaces
+
+section NiceCones
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
 
 /-- A proper cone `K` is **nice** if `K* + (span F)^⊥` is closed for every face `F` of `K`
 [GouveiaParriloThomas2013, Definition 2.5, p. 5]. -/
@@ -344,13 +350,13 @@ theorem isNiceCone_iff_dual_face_eq [FiniteDimensional ℝ V] {K : ProperCone �
         (Submodule.mem_orthogonal _ _).mp hv x hxSpan]
   exact congrArg SetLike.coe (hSdual ▸ ProperCone.innerDual_innerDual S)
 
-end ConicLiftsAndFaces
+end NiceCones
 
 /-! ### 2. Conic Hahn-Banach separation, minimal faces, and affine-graph lifts -/
 
-section SeparationAndFaces
+section Separation
 
-variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V]
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V] [CompleteSpace V]
 
 /-- Cone separation via geometric Hahn-Banach: if a nonempty convex set `B` is disjoint from
 `interior K`, there is `u ∈ K*` strictly positive on `w₀ ∈ interior K` and nonpositive on `B`. -/
@@ -469,6 +475,12 @@ theorem exists_dual_eq_max_of_mem_interior {K : ProperCone ℝ V} {L : AffineSub
       ⟨w_opt, hwoptL, show β ≤ ⟪d, w_opt⟫_ℝ by rw [real_inner_comm, hatt]⟩ hdisj
     exact exists_dual_of_sep_ge hw₀L hwoptK hwoptL (L.direction.smul_mem _ hv'_dir) hv₀_d hatt
       huK hu_w₀ fun w hwL hwd => huB w ⟨hwL, (real_inner_comm d w ▸ hwd : β ≤ ⟪d, w⟫_ℝ)⟩
+
+end Separation
+
+section FiniteDimFaces
+
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V]
 
 /-- Dual certificate attaining the maximum of any linear functional `φ : F →ₗ[ℝ] ℝ` on a properly
 lifted set `C ⊆ F`. -/
@@ -698,7 +710,13 @@ theorem hasKFactorization_of_face_isNiceCone {ι κ : Type*} {S : ι → κ → 
     rw [← hBP j, inner_add_right,
       (Submodule.mem_orthogonal _ _).mp (hP j) (fac.left i : V) (fac.left i).property, add_zero]⟩⟩
 
-omit [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V] in
+end FiniteDimFaces
+
+section ConverseLift
+
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V] [CompleteSpace V]
+
+omit [NormedAddCommGroup V] [InnerProductSpace ℝ V] [CompleteSpace V] in
 private theorem exists_linearExtensionOfAffineGraph {V' F : Type*} [AddCommGroup V']
     [Module ℝ V'] [AddCommGroup F] [Module ℝ F] {L : AffineSubspace ℝ (F × V')} {x₀ : F} {z₀ : V'}
     (h0 : (x₀, z₀) ∈ L) (hinj : ∀ u : F, (u, (0 : V')) ∈ L.direction → u = 0)
@@ -784,21 +802,22 @@ private theorem exists_conicLift_of_slack_kFactorization {F ι κ : Type*} [AddC
       (hmemL (v i) (fac.left i)).mpr fun j => (hS i j ▸ fac.inner_eq i j).symm
     exact ⟨fac.left i, ⟨fac.left_mem i, ⟨(v i, fac.left i), hiL, rfl⟩⟩, hπ (v i) _ hiL⟩
 
-end SeparationAndFaces
+end ConverseLift
 
 /-! ### 3. General convex body equivalence ([GouveiaParriloThomas2013, Thm 2.4, Cor 2.6]) -/
 
 section ConvexBodyEquivalence
 variable {E V : Type*}
   [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-  [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V]
+  [NormedAddCommGroup V] [InnerProductSpace ℝ V]
 omit [FiniteDimensional ℝ E] in
 /-- **Conic lift implies full slack factorization** [GouveiaParriloThomas2013, Theorem 2.4 and
 Remark 2.3, p. 4]: a proper `K`-lift of a convex body `C` in a nontrivial inner product space `E`
 (without requiring `[FiniteDimensional ℝ E]`) induces a `K`-factorization of `fullSlackOperator C`
 over `C × C°`. The `[Nontrivial E]` guard excludes `C = {0}` in a 0-dimensional space, which has a
 proper `{0}`-lift while `1 - ⟪0, 0⟫ = 1` admits no `{0}`-factorization. -/
-theorem exists_kFactorization_fullSlackOperator_of_properConicLift [Nontrivial E] {C : Set E}
+theorem exists_kFactorization_fullSlackOperator_of_properConicLift [Nontrivial E]
+    [FiniteDimensional ℝ V] {C : Set E}
     (hC : IsConvexBody C) {K : ProperCone ℝ V} (hL : HasProperConicLift C K) :
     HasKFactorization (fullSlackOperator C).eval K :=
   exists_kFactorization_of_properConicLift_linear hC.isCompact hC.nontrivial hL
@@ -812,8 +831,8 @@ omit [FiniteDimensional ℝ E] in
 p. 4]: restricting `exists_kFactorization_fullSlackOperator_of_properConicLift` to
 `ext(C) × ext(C°)` yields a `K`-factorization of `slackOperator C` for any convex body `C` in a
 nontrivial inner product space `E` (omitting `[FiniteDimensional ℝ E]`). -/
-theorem exists_kFactorization_of_properConicLift [Nontrivial E] {C : Set E} (hC : IsConvexBody C)
-    {K : ProperCone ℝ V} (hL : HasProperConicLift C K) :
+theorem exists_kFactorization_of_properConicLift [Nontrivial E] [FiniteDimensional ℝ V] {C : Set E}
+    (hC : IsConvexBody C) {K : ProperCone ℝ V} (hL : HasProperConicLift C K) :
     HasKFactorization (slackOperator C).eval K := by
   obtain ⟨F⟩ := exists_kFactorization_fullSlackOperator_of_properConicLift hC hL
   exact ⟨⟨fun x => F.left ⟨x.val, extremePoints_subset x.property⟩,
@@ -832,7 +851,7 @@ private theorem forall_mem_realPolar_le_of_extremePoints {C : Set E} (hC : IsCon
 p. 4]: a `K`-factorization of `slackOperator C` over `ext(C) × ext(C°)` for a convex body `C` in a
 finite-dimensional inner product space `E` yields a `K`-lift `C = π(K ∩ L)` (reconstructing `C`
 from `ext(C)` via Minkowski's theorem and from `ext(C°)` via polarity). -/
-theorem exists_conicLift_of_kFactorization {C : Set E} (hC : IsConvexBody C)
+theorem exists_conicLift_of_kFactorization [CompleteSpace V] {C : Set E} (hC : IsConvexBody C)
     {K : ProperCone ℝ V} (hF : HasKFactorization (slackOperator C).eval K) :
     HasConicLift C K := by
   have : Nonempty (slackOperator C).primal :=
@@ -873,8 +892,8 @@ omit [FiniteDimensional ℝ E] in
 Corollary 2.6, p. 5]: for a nice proper cone `K` and a convex body `C` in a nontrivial inner
 product space `E` (omitting `[FiniteDimensional ℝ E]`), any `K`-lift restricts to a proper face
 lift and lifts its factorization to a `K`-factorization of `slackOperator C`. -/
-theorem hasKFactorization_of_isNiceCone [Nontrivial E] {C : Set E} (hC : IsConvexBody C)
-    {K : ProperCone ℝ V} (hnice : IsNiceCone K) (hL : HasConicLift C K) :
+theorem hasKFactorization_of_isNiceCone [Nontrivial E] [FiniteDimensional ℝ V] {C : Set E}
+    (hC : IsConvexBody C) {K : ProperCone ℝ V} (hnice : IsNiceCone K) (hL : HasConicLift C K) :
     HasKFactorization (slackOperator C).eval K := by
   obtain ⟨L⟩ := hL
   obtain ⟨F, hF_face, LF, hLF_prop⟩ := L.exists_proper_face_lift hC.nonempty
@@ -885,20 +904,18 @@ theorem hasKFactorization_of_isNiceCone [Nontrivial E] {C : Set E} (hC : IsConve
 a convex body `C` in a finite-dimensional nontrivial inner product space `E` admits a `K`-lift into
 a nice proper cone `K` iff `slackOperator C` admits a `K`-factorization (`[Nontrivial E]` excludes
 the degenerate 0-dimensional body `{0}`). -/
-theorem hasConicLift_iff_hasKFactorization_of_isNiceCone [Nontrivial E] {C : Set E}
-    (hC : IsConvexBody C) {K : ProperCone ℝ V} (hnice : IsNiceCone K) :
+theorem hasConicLift_iff_hasKFactorization_of_isNiceCone [Nontrivial E] [FiniteDimensional ℝ V]
+    {C : Set E} (hC : IsConvexBody C) {K : ProperCone ℝ V} (hnice : IsNiceCone K) :
     HasConicLift C K ↔ HasKFactorization (slackOperator C).eval K :=
   ⟨hasKFactorization_of_isNiceCone hC hnice, exists_conicLift_of_kFactorization hC⟩
 end ConvexBodyEquivalence
 
 /-! ### 4. Geometric stability of conic lifts ([GouveiaParriloThomas2013, Props. 2.8-2.9]) -/
 
-section StabilityBasic
-variable {E E₁ E₂ V V₁ V₂ : Type*}
+section StabilityGeneral
+variable {E E₁ E₂ V : Type*}
   [AddCommGroup E] [Module ℝ E] [AddCommGroup E₁] [Module ℝ E₁] [AddCommGroup E₂] [Module ℝ E₂]
-  [NormedAddCommGroup V] [InnerProductSpace ℝ V]
-  [NormedAddCommGroup V₁] [InnerProductSpace ℝ V₁]
-  [NormedAddCommGroup V₂] [InnerProductSpace ℝ V₂]
+  [AddCommGroup V] [Module ℝ V] [TopologicalSpace V]
 /-- **[GouveiaParriloThomas2013, Proposition 2.8(1), p. 6]**: linear images preserve `K`-lifts. -/
 def ConicLift.mapLinear {C : Set E₁} {K : ProperCone ℝ V} (L : ConicLift C K) (f : E₁ →ₗ[ℝ] E₂) :
     ConicLift (f '' C) K where
@@ -928,7 +945,7 @@ def ConicLift.interHyperplane {C : Set E} {K : ProperCone ℝ V} (L : ConicLift 
             LinearMap.coe_toAffineMap, LinearMap.comp_apply, AffineSubspace.mem_mk',
             Submodule.mem_bot, vsub_eq_sub, sub_eq_zero, hvx] using hgx⟩, hvx⟩⟩
 /-- **[GouveiaParriloThomas2013, Proposition 2.8(3), p. 6]**: exposed faces preserve `K`-lifts. -/
-theorem ConicLift.exposedFace {E' : Type*} [NormedAddCommGroup E'] [NormedSpace ℝ E']
+theorem ConicLift.exposedFace {E' : Type*} [AddCommGroup E'] [Module ℝ E'] [TopologicalSpace E']
     {C F : Set E'} {K : ProperCone ℝ V} (L : ConicLift C K) (hF : IsExposed ℝ C F) :
     HasConicLift F K := by
   rcases F.eq_empty_or_nonempty with rfl | hFne
@@ -940,6 +957,14 @@ theorem ConicLift.exposedFace {E' : Type*} [NormedAddCommGroup E'] [NormedSpace 
       ⟨fun ⟨hxC, hmax⟩ => ⟨hxC, le_antisymm (hx₀'.2 x hxC) (hmax x₀ hx₀'.1)⟩,
        fun ⟨hxC, heq⟩ => ⟨hxC, fun y hy => heq ▸ hx₀'.2 y hy⟩⟩)
     exact hFeq ▸ ⟨L.interHyperplane l.toLinearMap (l x₀)⟩
+
+end StabilityGeneral
+
+section StabilityProd
+variable {E E₁ E₂ V₁ V₂ : Type*}
+  [AddCommGroup E] [Module ℝ E] [AddCommGroup E₁] [Module ℝ E₁] [AddCommGroup E₂] [Module ℝ E₂]
+  [NormedAddCommGroup V₁] [InnerProductSpace ℝ V₁]
+  [NormedAddCommGroup V₂] [InnerProductSpace ℝ V₂]
 
 /-- Product of two proper cones in `WithLp 2 (V₁ × V₂)`. -/
 def prodProperCone (K₁ : ProperCone ℝ V₁) (K₂ : ProperCone ℝ V₂) :
@@ -1000,7 +1025,7 @@ noncomputable def ConicLift.add {C₁ C₂ : Set E} {K₁ : ProperCone ℝ V₁}
     (LinearMap.fst ℝ E E + LinearMap.snd ℝ E E) '' (C₁ ×ˢ C₂) = C₁ + C₂) ▸
     (L₁.prod L₂).mapLinear (LinearMap.fst ℝ E E + LinearMap.snd ℝ E E)
 
-end StabilityBasic
+end StabilityProd
 
 section StabilityConvexBody
 variable {E V : Type*}
@@ -1099,18 +1124,23 @@ theorem exists_conicLift_convexHull_union {V₁ V₂ : Type*}
 
 /-- **[GouveiaParriloThomas2013, Proposition 2.9, pp. 6-7]**: projective maps
 `x ↦ (1 + ⟪c, x⟫)⁻¹ • P x` preserving convex bodies preserve `K`-lifts. -/
-theorem exists_conicLift_projective {C : Set E} (hC : IsConvexBody C) {K : ProperCone ℝ V}
-    (hL : HasConicLift C K) (P : E →ₗ[ℝ] E) (c : E) (hd : ∀ x ∈ C, 0 < 1 + ⟪c, x⟫_ℝ)
+theorem exists_conicLift_projective {E₂ : Type*} [NormedAddCommGroup E₂]
+    [InnerProductSpace ℝ E₂] [FiniteDimensional ℝ E₂] {C : Set E} (hC : IsConvexBody C)
+    {K : ProperCone ℝ V} (hL : HasConicLift C K) (P : E →ₗ[ℝ] E₂) (c : E)
+    (hd : ∀ x ∈ C, 0 < 1 + ⟪c, x⟫_ℝ)
     (hΦC : IsConvexBody ((fun x => (1 + ⟪c, x⟫_ℝ)⁻¹ • P x) '' C)) :
     HasConicLift ((fun x => (1 + ⟪c, x⟫_ℝ)⁻¹ • P x) '' C) K := by
   classical
   rcases subsingleton_or_nontrivial E with _ | _
-  · exact hasConicLift_of_subsingleton _ _
+  · rcases subsingleton_or_nontrivial E₂ with _ | _
+    · exact hasConicLift_of_subsingleton _ _
+    · obtain ⟨_, ⟨x₁, _, rfl⟩, _, ⟨x₂, _, rfl⟩, hne⟩ := hΦC.nontrivial
+      exact absurd (Subsingleton.elim x₁ x₂ ▸ rfl) hne
   · obtain ⟨L⟩ := hL
     obtain ⟨F, hF_face, LF, hLF_prop⟩ := L.exists_proper_face_lift hC.nonempty
     obtain ⟨G⟩ := exists_kFactorization_fullSlackOperator_of_properConicLift hC ⟨LF, hLF_prop⟩
-    let Pc : E →L[ℝ] E := LinearMap.toContinuousLinearMap P
-    let Φ : E → E := fun x => (1 + ⟪c, x⟫_ℝ)⁻¹ • P x
+    let Pc : E →L[ℝ] E₂ := LinearMap.toContinuousLinearMap P
+    let Φ : E → E₂ := fun x => (1 + ⟪c, x⟫_ℝ)⁻¹ • P x
     choose pre hpreC hpre_eq using
       fun u : (slackOperator (Φ '' C)).primal => (extremePoints_subset u.property : u.val ∈ Φ '' C)
     have hpol (y : (slackOperator (Φ '' C)).dual) : Pc.adjoint y.val - c ∈ realPolar C :=
@@ -1178,7 +1208,7 @@ end StabilityAffine
 
 section PolytopeYannakakis
 variable {ι μ ν W : Type*} [Fintype ι] [Finite ν]
-  [NormedAddCommGroup W] [InnerProductSpace ℝ W] [FiniteDimensional ℝ W]
+  [NormedAddCommGroup W] [InnerProductSpace ℝ W]
 private def rowLinear (A : Matrix μ ι ℝ) (i : μ) : (ι → ℝ) →ₗ[ℝ] ℝ where
   toFun x := A i ⬝ᵥ x
   map_add' _ _ := dotProduct_add _ _ _
@@ -1191,8 +1221,8 @@ proper `K`-lift of a nontrivial polytope `P = conv(range V)` satisfying `A *ᵥ 
 Definition 3.1] (vertices × facets);
 `hP_nt : P.Nontrivial` generalizes full-dimensional polytopes containing `0` while ruling out
 singleton counterexamples (`{0}` with `x ≤ 1` has a proper `⊤`-lift yet nonzero slack). -/
-theorem exists_kFactorization_slackMatrix_of_properConicLift {P : Set (ι → ℝ)}
-    {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
+theorem exists_kFactorization_slackMatrix_of_properConicLift [FiniteDimensional ℝ W]
+    {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     (hV : P = convexHull ℝ (Set.range V)) (hP_nt : P.Nontrivial)
     (hvalid : ∀ x ∈ P, A *ᵥ x ≤ b) {K : ProperCone ℝ W} (hL : HasProperConicLift P K) :
     HasKFactorization (Cslib.ForMathlib.Matrix.slackMatrix A b V)ᵀ K := by
@@ -1224,7 +1254,7 @@ to match the vertices × facets convention of [GouveiaParriloThomas2013, Definit
 nontrivial polytope `P = {x | A *ᵥ x ≤ b} = conv(range V)` yields a `K`-lift of `P`. The
 `hP_nt : P.Nontrivial` guard is necessary because `{1}` with `x ≤ 1, -x ≤ -1` has zero slack matrix
 and hence a `{0}`-factorization, yet admits no `{0}`-lift. -/
-theorem exists_conicLift_of_kFactorization_slackMatrix {P : Set (ι → ℝ)}
+theorem exists_conicLift_of_kFactorization_slackMatrix [CompleteSpace W] {P : Set (ι → ℝ)}
     {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     (hH : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V)) (hP_nt : P.Nontrivial)
     {K : ProperCone ℝ W}
@@ -1263,8 +1293,8 @@ theorem exists_conicLift_of_kFactorization_slackMatrix {P : Set (ι → ℝ)}
 polytope `P = {x | A *ᵥ x ≤ b} = conv(range V)` admits a `K`-lift into a nice proper cone `K` iff
 `(slackMatrix A b V)ᵀ` (transposed from `Cslib.ForMathlib.Matrix.slackMatrix` to match GPT13's
 vertices × facets orientation) admits a `K`-factorization. -/
-theorem hasConicLift_iff_hasKFactorization_slackMatrix_of_isNiceCone {P : Set (ι → ℝ)}
-    {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
+theorem hasConicLift_iff_hasKFactorization_slackMatrix_of_isNiceCone [FiniteDimensional ℝ W]
+    {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     (hH : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V)) (hP_nt : P.Nontrivial)
     {K : ProperCone ℝ W} (hnice : IsNiceCone K) :
     HasConicLift P K ↔ HasKFactorization (Cslib.ForMathlib.Matrix.slackMatrix A b V)ᵀ K := by
@@ -1278,8 +1308,8 @@ theorem hasConicLift_iff_hasKFactorization_slackMatrix_of_isNiceCone {P : Set (�
 when `K` is nice and self-dual (`K* = K`), swapping factors via `KFactorization.dual` removes the
 transpose, giving `HasConicLift P K ↔ HasKFactorization (slackMatrix A b V) K` directly for the
 facets × vertices matrix `Cslib.ForMathlib.Matrix.slackMatrix A b V`. -/
-theorem hasConicLift_iff_hasKFactorization_slackMatrix_of_selfDual {P : Set (ι → ℝ)}
-    {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
+theorem hasConicLift_iff_hasKFactorization_slackMatrix_of_selfDual [FiniteDimensional ℝ W]
+    {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
     (hH : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V)) (hP_nt : P.Nontrivial)
     {K : ProperCone ℝ W} (hnice : IsNiceCone K) (hsd : ProperCone.innerDual (K : Set W) = K) :
     HasConicLift P K ↔ HasKFactorization (Cslib.ForMathlib.Matrix.slackMatrix A b V) K := by

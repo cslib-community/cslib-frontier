@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PsdRank
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -63,9 +64,12 @@ if none exists.
 
 Reuses `Matrix.nonnegRank` and `Cslib.ForMathlib.Matrix.psdRank` from
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank`, `PsdRank`, and
-`CslibFrontier.Foundations.Data.ENat.IInf` (Samuel Schlesinger), and
+`CslibFrontier.Foundations.Data.ENat.IInf` (Samuel Schlesinger),
 `Matrix.fromBlocks_posSemidef_diagonal` from
-`CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder` (Christian Reitwiessner).
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder` (Christian Reitwiessner),
+and `Cslib.ForMathlib.Matrix.rank_mul_le_card` from
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank` (Samuel Schlesinger, Karn Seth,
+Sam McGuire).
 
 ## References
 
@@ -74,6 +78,8 @@ Reuses `Matrix.nonnegRank` and `Cslib.ForMathlib.Matrix.psdRank` from
 * [LeeRaghavendraSteurer2015], Section 1.3 (Definition 1.7, p. 8; Proposition 1.10, p. 10)
 * [FioriniMassarPokuttaTiwaryDeWolf2015], Section 4 (p. 16)
 * `CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder` (Christian Reitwiessner)
+* `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank` (Samuel Schlesinger, Karn Seth,
+  Sam McGuire)
 -/
 
 public section
@@ -573,22 +579,13 @@ private theorem card_upperTriangle (r : ℕ) :
       right_inv := fun ⟨_, ⟨_, _⟩⟩ => rfl }
   rw [Fintype.card_congr e, Fintype.card_sigma]
   simp only [Fintype.card_fin]
-  have h2 : 2 * ∑ k ∈ Finset.range r, (k + 1) = r * (r + 1) := by
-    clear e
-    induction r with
-    | zero => simp only [Finset.range_zero, Finset.sum_empty, mul_zero, zero_mul]
-    | succ k ih =>
-      rw [Finset.sum_range_succ, mul_add, ih]
-      ring
-  have hsum : ∑ b : Fin r, (b.val + 1) = ∑ k ∈ Finset.range r, (k + 1) :=
-    Fin.sum_univ_eq_sum_range (fun k => k + 1) r
-  rw [hsum]
-  omega
+  rw [Fin.sum_univ_eq_sum_range (fun k => k + 1) r, ← add_zero (∑ i ∈ Finset.range r, (i + 1)),
+    ← Finset.sum_range_succ' (fun k => k) r, Finset.sum_range_id, Nat.add_sub_cancel, mul_comm]
 
 /-- **Symmetric-dimension rank bound** [GouveiaParriloThomas2013, Proposition 4.7, p. 14]: a real
 PSD factorization of size `r` factors `M` through the `r(r + 1) / 2`-dimensional space of `r × r`
 real symmetric matrices, so `2 * M.rank ≤ r * (r + 1)` (equivalently `M.rank ≤ r * (r + 1) / 2`). -/
-theorem RealPsdFactorization.rank_le_choose [Finite n] {M : Matrix m n ℝ} {r : ℕ}
+theorem RealPsdFactorization.rank_le_choose {M : Matrix m n ℝ} {r : ℕ}
     (F : RealPsdFactorization M r) : M.rank ≤ r * (r + 1) / 2 := by
   let idx := {p : Fin r × Fin r // p.1 ≤ p.2}
   let T : Matrix m idx ℝ := Matrix.of fun i p => F.left i p.val.1 p.val.2
@@ -633,12 +630,11 @@ theorem RealPsdFactorization.rank_le_choose [Finite n] {M : Matrix m n ℝ} {r :
         ((if b = a then (1 : ℝ) else 2) * F.right j b a) else 0),
       Finset.sum_comm (f := fun a b => F.left i b a * F.right j a b)] at h2eq
     linarith
-  exact hTU ▸ (Matrix.rank_mul_le_right T U).trans
-    ((Matrix.rank_le_card_height U).trans_eq (card_upperTriangle r))
+  exact hTU ▸ (rank_mul_le_card T U).trans_eq (card_upperTriangle r)
 
 /-- **Symmetric-dimension rank bound in `ℕ∞`** [GouveiaParriloThomas2013, Proposition 4.7,
 p. 14]: `2 * M.rank ≤ realPsdRank M * (realPsdRank M + 1)`. -/
-theorem two_mul_rank_le_realPsdRank_mul_succ [Finite n] {M : Matrix m n ℝ} :
+theorem two_mul_rank_le_realPsdRank_mul_succ {M : Matrix m n ℝ} :
     2 * (M.rank : ℕ∞) ≤ realPsdRank M * (realPsdRank M + 1) := by
   by_cases htop : realPsdRank M = ⊤
   · rw [htop, top_add]

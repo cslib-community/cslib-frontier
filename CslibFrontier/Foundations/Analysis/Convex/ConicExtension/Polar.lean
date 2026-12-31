@@ -91,7 +91,46 @@ theorem exists_pos_smul_sub_add_mem_of_mem_intrinsicInterior {D : Set E} {x y : 
 
 end InteriorSteps
 
-section PolarAndBodies
+section ConvexBodies
+
+variable {E : Type*} [TopologicalSpace E] [AddCommMonoid E] [Module ℝ E]
+
+/-- A **convex body** in `E`: a compact convex set with `0` in its interior
+[GouveiaParriloThomas2013, Section 2, p. 3]. -/
+structure IsConvexBody (C : Set E) : Prop where
+  /-- Compactness of `C`. -/
+  isCompact : IsCompact C
+  /-- Convexity of `C`. -/
+  convex : Convex ℝ C
+  /-- The origin lies in the topological interior of `C`. -/
+  zero_mem_interior : (0 : E) ∈ interior C
+
+theorem IsConvexBody.zero_mem {C : Set E} (hC : IsConvexBody C) : (0 : E) ∈ C :=
+  interior_subset hC.zero_mem_interior
+
+theorem IsConvexBody.nonempty {C : Set E} (hC : IsConvexBody C) : C.Nonempty := ⟨0, hC.zero_mem⟩
+
+theorem IsConvexBody.isClosed [T2Space E] {C : Set E} (hC : IsConvexBody C) : IsClosed C :=
+  hC.isCompact.isClosed
+
+end ConvexBodies
+
+section ConvexBodiesNormed
+
+theorem IsConvexBody.isBounded {E : Type*} [NormedAddCommGroup E] [Module ℝ E] {C : Set E}
+    (hC : IsConvexBody C) : Bornology.IsBounded C :=
+  hC.isCompact.isBounded
+
+theorem IsConvexBody.nontrivial {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [Nontrivial E] {C : Set E} (hC : IsConvexBody C) : C.Nontrivial := by
+  obtain ⟨v, hv⟩ := exists_ne (0 : E)
+  obtain ⟨t, ht, htv⟩ := exists_pos_smul_add_mem_of_mem_interior hC.zero_mem_interior v
+  exact ⟨0, hC.zero_mem, t • v, by simpa only [zero_add] using htv,
+    (smul_ne_zero ht.ne' hv).symm⟩
+
+end ConvexBodiesNormed
+
+section Polar
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
@@ -159,32 +198,8 @@ theorem realPolar_realPolar_eq [CompleteSpace E] {C : Set E}
   rw [hfeq x, inv_mul_le_iff₀ hu, mul_one] at hxy
   linarith
 
-/-- A **convex body** in `E`: a compact convex set with `0` in its interior
-[GouveiaParriloThomas2013, Section 2, p. 3]. -/
-structure IsConvexBody (C : Set E) : Prop where
-  /-- Compactness of `C`. -/
-  isCompact : IsCompact C
-  /-- Convexity of `C`. -/
-  convex : Convex ℝ C
-  /-- The origin lies in the topological interior of `C`. -/
-  zero_mem_interior : (0 : E) ∈ interior C
-
-theorem IsConvexBody.isClosed {C : Set E} (hC : IsConvexBody C) : IsClosed C :=
-  hC.isCompact.isClosed
-theorem IsConvexBody.zero_mem {C : Set E} (hC : IsConvexBody C) : (0 : E) ∈ C :=
-  interior_subset hC.zero_mem_interior
-theorem IsConvexBody.nonempty {C : Set E} (hC : IsConvexBody C) : C.Nonempty := ⟨0, hC.zero_mem⟩
-theorem IsConvexBody.isBounded {C : Set E} (hC : IsConvexBody C) : Bornology.IsBounded C :=
-  hC.isCompact.isBounded
 theorem IsConvexBody.realPolar_realPolar [CompleteSpace E] {C : Set E} (hC : IsConvexBody C) :
     realPolar (realPolar C) = C := realPolar_realPolar_eq hC.isClosed hC.convex hC.zero_mem
-
-theorem IsConvexBody.nontrivial [Nontrivial E] {C : Set E} (hC : IsConvexBody C) :
-    C.Nontrivial := by
-  obtain ⟨v, hv⟩ := exists_ne (0 : E)
-  obtain ⟨t, ht, htv⟩ := exists_pos_smul_add_mem_of_mem_interior hC.zero_mem_interior v
-  exact ⟨0, hC.zero_mem, t • v, by simpa only [zero_add] using htv,
-    (smul_ne_zero ht.ne' hv).symm⟩
 
 /-- The real polar of a convex body in finite dimensions is compact. -/
 theorem IsConvexBody.isCompact_realPolar [FiniteDimensional ℝ E] {C : Set E}
@@ -223,7 +238,7 @@ theorem IsConvexBody.isConvexBody_realPolar [FiniteDimensional ℝ E] {C : Set E
   ⟨hC.isCompact_realPolar, convex_realPolar C,
     zero_mem_interior_realPolar_of_isBounded hC.isBounded⟩
 
-end PolarAndBodies
+end Polar
 
 section Minkowski
 
