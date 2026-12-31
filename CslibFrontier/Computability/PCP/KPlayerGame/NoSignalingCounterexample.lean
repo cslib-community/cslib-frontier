@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.KPlayerGame.NoSignaling
+public import Mathlib.Order.Fin.SuccAboveOrderIso
 import CslibFrontier.Computability.PCP.KPlayerGame.NoSignalingRepetition
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
@@ -543,35 +544,21 @@ end StructuralNS
 
 section AntiCorrelationProp41
 
-/-- Explicit order-preserving bijection from `{j : Fin k // j ≠ ℓ}` onto `Fin (k - 1)`. -/
-private def omitEquiv {k : ℕ} (ℓ : Fin k) : {j : Fin k // j ≠ ℓ} ≃ Fin (k - 1) where
-  toFun j := ⟨if j.val.val < ℓ.val then j.val.val else j.val.val - 1, by
-    have := Fin.val_ne_of_ne j.property
-    split_ifs <;> omega⟩
-  invFun x := ⟨⟨if x.val < ℓ.val then x.val else x.val + 1, by split_ifs <;> omega⟩, fun h => by
-    have hv := congrArg Fin.val h
-    dsimp only at hv
-    split_ifs at hv <;> omega⟩
-  left_inv j := Subtype.ext (Fin.ext (by
-    have := Fin.val_ne_of_ne j.property
-    dsimp only
-    split_ifs <;> omega))
-  right_inv x := Fin.ext (by
-    dsimp only
-    split_ifs <;> omega)
-
-/-- Uniform-permutation answer distribution on the `k - 1` players receiving `true`. -/
-private noncomputable def antiCorrAns (k : ℕ) (hk : 2 ≤ k) (ℓ : Fin k) :
-    PMF (Fin k → Fin (k - 1)) :=
-  (Probability.PMF.uniformOfFintype (Equiv.Perm (Fin (k - 1)))).map fun σ i =>
-    if hi : i ≠ ℓ then σ (omitEquiv ℓ ⟨i, hi⟩) else ⟨0, by omega⟩
+/-- Uniform-permutation answer distribution on the `n + 1` players receiving `true`. -/
+private noncomputable def antiCorrAns {n : ℕ} (ℓ : Fin (n + 2)) :
+    PMF (Fin (n + 2) → Fin (n + 1)) :=
+  (Probability.PMF.uniformOfFintype (Equiv.Perm (Fin (n + 1)))).map fun σ i =>
+    if hi : i ∈ ({ℓ}ᶜ : Finset (Fin (n + 2))) then
+      σ ((Fin.succAboveOrderIso ℓ).symm ⟨i, hi⟩)
+    else 0
 
 /-- Answer kernel for `antiCorrelationHonestRefereeStrategy`. -/
-private noncomputable def antiCorrHonestAns (k : ℕ) (hk : 2 ≤ k) (q : Fin k → Bool) :
-    PMF (Fin k → Fin (k - 1)) :=
-  open scoped Classical in
-  if h : ∃ ℓ : Fin k, q = antiCorrelationQuestion ℓ then antiCorrAns k hk h.choose
-  else PMF.pure fun _ => ⟨0, by omega⟩
+private noncomputable def antiCorrHonestAns :
+    (k : ℕ) → 2 ≤ k → (Fin k → Bool) → PMF (Fin k → Fin (k - 1))
+  | n + 2, _, q =>
+    open scoped Classical in
+    if h : ∃ ℓ : Fin (n + 2), q = antiCorrelationQuestion ℓ then antiCorrAns h.choose
+    else PMF.pure fun _ => (0 : Fin (n + 1))
 
 /-- Honest-referee no-signaling proof for `antiCorrelationHonestRefereeStrategy`. -/
 private theorem antiCorrelationHonestRefereeStrategy_noSignaling (k : ℕ) [NeZero k] (hk : 2 ≤ k)
@@ -581,37 +568,40 @@ private theorem antiCorrelationHonestRefereeStrategy_noSignaling (k : ℕ) [NeZe
     ((antiCorrHonestAns k hk q₁).map fun a (i : S) => a i.val) =
       ((antiCorrHonestAns k hk q₂).map fun a (i : S) => a i.val) := by
   classical
-  obtain ⟨ℓ₁, rfl⟩ := (mem_support_antiCorrelationGame_iff k q₁).mp hq₁
-  obtain ⟨ℓ₂, rfl⟩ := (mem_support_antiCorrelationGame_iff k q₂).mp hq₂
-  have h1 : ∃ ℓ : Fin k, antiCorrelationQuestion ℓ₁ = antiCorrelationQuestion ℓ := ⟨ℓ₁, rfl⟩
-  have h2 : ∃ ℓ : Fin k, antiCorrelationQuestion ℓ₂ = antiCorrelationQuestion ℓ := ⟨ℓ₂, rfl⟩
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hk
+  obtain ⟨ℓ₁, rfl⟩ := (mem_support_antiCorrelationGame_iff (n + 2) q₁).mp hq₁
+  obtain ⟨ℓ₂, rfl⟩ := (mem_support_antiCorrelationGame_iff (n + 2) q₂).mp hq₂
+  have h1 : ∃ ℓ : Fin (n + 2), antiCorrelationQuestion ℓ₁ = antiCorrelationQuestion ℓ := ⟨ℓ₁, rfl⟩
+  have h2 : ∃ ℓ : Fin (n + 2), antiCorrelationQuestion ℓ₂ = antiCorrelationQuestion ℓ := ⟨ℓ₂, rfl⟩
   have hc₁ : h1.choose = ℓ₁ := (antiCorrelationQuestion_injective h1.choose_spec).symm
   have hc₂ : h2.choose = ℓ₂ := (antiCorrelationQuestion_injective h2.choose_spec).symm
   rcases eq_or_ne ℓ₁ ℓ₂ with rfl | hne
   · rfl
-  · have hnot₁ (i : Fin k) (hi : i ∈ S) : i ≠ ℓ₁ := fun heq => by
+  · have hnot₁ (i : Fin (n + 2)) (hi : i ∈ S) : i ∈ ({ℓ₁}ᶜ : Finset (Fin (n + 2))) := by
+      refine Finset.mem_compl.mpr (Finset.notMem_singleton.mpr fun heq => ?_)
       simpa [heq, antiCorrelationQuestion_apply, hne] using hS i hi
-    have hnot₂ (i : Fin k) (hi : i ∈ S) : i ≠ ℓ₂ := fun heq => by
+    have hnot₂ (i : Fin (n + 2)) (hi : i ∈ S) : i ∈ ({ℓ₂}ᶜ : Finset (Fin (n + 2))) := by
+      refine Finset.mem_compl.mpr (Finset.notMem_singleton.mpr fun heq => ?_)
       simpa [heq, antiCorrelationQuestion_apply, hne.symm] using hS i hi
-    let e₁ := omitEquiv ℓ₁
-    let e₂ := omitEquiv ℓ₂
-    let S₁ : Finset (Fin (k - 1)) := Finset.univ.filter fun x => (e₁.symm x).val ∈ S
-    let S₂ : Finset (Fin (k - 1)) := Finset.univ.filter fun x => (e₂.symm x).val ∈ S
-    let fS : {x : Fin (k - 1) // x ∈ S₁} ≃ {x : Fin (k - 1) // x ∈ S₂} :=
+    let e₁ := (Fin.succAboveOrderIso ℓ₁).symm
+    let e₂ := (Fin.succAboveOrderIso ℓ₂).symm
+    let S₁ : Finset (Fin (n + 1)) := Finset.univ.filter fun x => (e₁.symm x).val ∈ S
+    let S₂ : Finset (Fin (n + 1)) := Finset.univ.filter fun x => (e₂.symm x).val ∈ S
+    let fS : {x : Fin (n + 1) // x ∈ S₁} ≃ {x : Fin (n + 1) // x ∈ S₂} :=
       { toFun := fun ⟨x, hx⟩ => ⟨e₂ ⟨(e₁.symm x).val, hnot₂ _ (Finset.mem_filter.mp hx).2⟩,
           Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [(Finset.mem_filter.mp hx).2]⟩⟩
         invFun := fun ⟨y, hy⟩ => ⟨e₁ ⟨(e₂.symm y).val, hnot₁ _ (Finset.mem_filter.mp hy).2⟩,
           Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [(Finset.mem_filter.mp hy).2]⟩⟩
         left_inv := fun ⟨_, _⟩ => Subtype.ext (by simp)
         right_inv := fun ⟨_, _⟩ => Subtype.ext (by simp) }
-    let fC : {x : Fin (k - 1) // x ∉ S₁} ≃ {x : Fin (k - 1) // x ∉ S₂} :=
+    let fC : {x : Fin (n + 1) // x ∉ S₁} ≃ {x : Fin (n + 1) // x ∉ S₂} :=
       Fintype.equivOfCardEq (by
         simp [Fintype.card_subtype_compl,
           show S₁.card = S₂.card by simpa using Fintype.card_congr fS])
-    let τ : Equiv.Perm (Fin (k - 1)) :=
+    let τ : Equiv.Perm (Fin (n + 1)) :=
       (Equiv.sumCompl (· ∈ S₁)).symm.trans
         ((Equiv.sumCongr fS fC).trans (Equiv.sumCompl (· ∈ S₂)))
-    have hτ (i : Fin k) (hi : i ∈ S) : τ (e₁ ⟨i, hnot₁ i hi⟩) = e₂ ⟨i, hnot₂ i hi⟩ := by
+    have hτ (i : Fin (n + 2)) (hi : i ∈ S) : τ (e₁ ⟨i, hnot₁ i hi⟩) = e₂ ⟨i, hnot₂ i hi⟩ := by
       have hmem : e₁ ⟨i, hnot₁ i hi⟩ ∈ S₁ :=
         Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [hi]⟩
       simp [τ, Equiv.sumCompl_symm_apply_of_pos hmem, fS]
@@ -637,16 +627,14 @@ noncomputable def antiCorrelationHonestRefereeStrategy (k : ℕ) [NeZero k] (hk 
 
 /-- Pointwise evaluation of `antiCorrelationHonestRefereeStrategy` on supported queries. -/
 @[simp]
-theorem antiCorrelationHonestRefereeStrategy_answers (k : ℕ) [NeZero k] (hk : 2 ≤ k) (ℓ : Fin k) :
-    (antiCorrelationHonestRefereeStrategy k hk).answers (antiCorrelationQuestion ℓ) =
-      (Probability.PMF.uniformOfFintype (Equiv.Perm (Fin (k - 1)))).map fun σ i =>
-        if hi : i ≠ ℓ then
-          σ ⟨if i.val < ℓ.val then i.val else i.val - 1, by
-            have := Fin.val_ne_of_ne hi
-            split_ifs <;> omega⟩
-        else ⟨0, by omega⟩ := by
+theorem antiCorrelationHonestRefereeStrategy_answers (n : ℕ) (hk : 2 ≤ n + 2) (ℓ : Fin (n + 2)) :
+    (antiCorrelationHonestRefereeStrategy (n + 2) hk).answers (antiCorrelationQuestion ℓ) =
+      (Probability.PMF.uniformOfFintype (Equiv.Perm (Fin (n + 1)))).map fun σ i =>
+        if hi : i ∈ ({ℓ}ᶜ : Finset (Fin (n + 2))) then
+          σ ((Fin.succAboveOrderIso ℓ).symm ⟨i, hi⟩)
+        else 0 := by
   classical
-  have h : ∃ ℓ' : Fin k, antiCorrelationQuestion ℓ = antiCorrelationQuestion ℓ' := ⟨ℓ, rfl⟩
+  have h : ∃ ℓ' : Fin (n + 2), antiCorrelationQuestion ℓ = antiCorrelationQuestion ℓ' := ⟨ℓ, rfl⟩
   have hc : h.choose = ℓ := (antiCorrelationQuestion_injective h.choose_spec).symm
   dsimp only [antiCorrelationHonestRefereeStrategy, antiCorrHonestAns]
   rw [dite_eq_left_of_eq_true (eq_true h), hc]
@@ -659,14 +647,15 @@ the source's `k ≥ 3` statement). -/
 @[simp, scoped grind =]
 theorem honestRefereeNSValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 ≤ k) :
     (antiCorrelationGame k).honestRefereeNSValue = 1 := by
-  refine le_antisymm (antiCorrelationGame k).honestRefereeNSValue_le_one ?_
-  have h1 : (antiCorrelationGame k).honestRefereeNSWinProb
-      (antiCorrelationHonestRefereeStrategy k hk) = 1 := by
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hk
+  refine le_antisymm (antiCorrelationGame (n + 2)).honestRefereeNSValue_le_one ?_
+  have h1 : (antiCorrelationGame (n + 2)).honestRefereeNSWinProb
+      (antiCorrelationHonestRefereeStrategy (n + 2) hk) = 1 := by
     rw [honestRefereeNSWinProb_eq, answersWinProb_eq, ENNReal.toReal_eq_one_iff,
       PMF.toOuterMeasure_apply_eq_one_iff]
     rintro ⟨q, a⟩ hqa
     obtain ⟨q', hq', ha⟩ := (PMF.mem_support_bind_iff _ _ _).mp hqa
-    obtain ⟨ℓ, rfl⟩ := (mem_support_antiCorrelationGame_iff k q').mp hq'
+    obtain ⟨ℓ, rfl⟩ := (mem_support_antiCorrelationGame_iff (n + 2) q').mp hq'
     rw [antiCorrelationHonestRefereeStrategy_answers, PMF.mem_support_map_iff] at ha
     obtain ⟨a', ha', hpair⟩ := ha
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
@@ -674,14 +663,14 @@ theorem honestRefereeNSValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 �
     rw [Set.mem_ofPred_eq, antiCorrelationGame_accepts]
     intro i j hij hi hj
     simp only [antiCorrelationQuestion_apply, decide_eq_true_eq] at hi hj
-    simp only [eq_true hi, eq_true hj, ↓reduceDIte]
+    have hi' : i ∈ ({ℓ}ᶜ : Finset (Fin (n + 2))) :=
+      Finset.mem_compl.mpr (Finset.notMem_singleton.mpr hi)
+    have hj' : j ∈ ({ℓ}ᶜ : Finset (Fin (n + 2))) :=
+      Finset.mem_compl.mpr (Finset.notMem_singleton.mpr hj)
+    simp only [eq_true hi', eq_true hj', ↓reduceDIte]
     intro hEq
-    have hval := congrArg Fin.val (σ.injective hEq)
-    have := Fin.val_ne_of_ne hi
-    have := Fin.val_ne_of_ne hj
-    dsimp only at hval
-    split_ifs at hval <;> exact hij (Fin.ext (by omega))
-  exact h1 ▸ (antiCorrelationGame k).honestRefereeNSWinProb_le_honestRefereeNSValue _
+    exact hij (congrArg Subtype.val ((Fin.succAboveOrderIso ℓ).symm.injective (σ.injective hEq)))
+  exact h1 ▸ (antiCorrelationGame (n + 2)).honestRefereeNSWinProb_le_honestRefereeNSValue _
 
 /-- **Holmgren-Yang Proposition 4.1 (sub-no-signaling value)** ([Holmgren and Yang, ECCC TR18-121,
 Section 3 Proposition 3.6 and Section 4 Proposition 4.1, pp. 10-11][HolmgrenYang2019]): for every
