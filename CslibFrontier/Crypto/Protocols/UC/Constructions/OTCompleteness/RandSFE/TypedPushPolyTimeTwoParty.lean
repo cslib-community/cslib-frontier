@@ -7,9 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.PolyTimeTwoParty
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.PolyTime
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushPolyTimeTwoParty.Budgets
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.PolyTimeTwoParty
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushPolyTimeTwoParty.Sharpness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushPolyTimeTwoParty.Thresholds
 import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
@@ -20,8 +21,8 @@ import CslibFrontier.Tactic.PolyTime
 
 Lifts `randSFE2ProtocolOfBitOT`, `randSFE2ProtocolOfHCom2`, and `randSFE2ProtocolOfHComAnd`
 (targeting `fsfeRandPolyTime 2 wIn wRand wOut F`) into `ucTypedPushSystem` (`ucTypedPushGame`),
-using `.Budgets` alongside `.Sharpness` and `.Thresholds`. Original intermediate steps toward
-`#1212` (`#5285`, `#5293`); neither `Computational.Realizes` nor `Computational.BoundedEmulation`.
+using `.Budgets` alongside `.Sharpness` and `.Thresholds`. Original intermediate pull-bridge
+infrastructure (neither `Computational.Realizes` nor `Computational.BoundedEmulation`).
 Inherits `RandSFE.TwoParty` and `RandSFE.PolyTimeTwoParty`: pull-bridge embedding (`ucProtoComp`,
 `ucAdvComp`, `ucEnvComp`), not native `PushComponent`/`EnvComponent`, adaptive corruptions, or ITM
 UC [Canetti2020]; fixed `n = 2`, one session, static `Cset`, monolithic synchronous barriers and
@@ -42,7 +43,8 @@ for `OfHCom2`/`OfHComAnd`), and steadiness-free `IsPPT encBool` output laws.
   `Cslib.Crypto.Protocols.UC.exists_ucTypedPush_randSFE2OfHComAnd_fsfeRandPolyTime_of_syncBarrier`:
   `UC.TypedPush` lifts of all three two-party randomized polynomial-time SFE endpoints.
 * `Cslib.Crypto.Protocols.UC.eval_exec_ucTypedPushSystem_fsfeRandPolyTime_eq_fsfePolyTime`:
-  exact `ucTypedPushSystem` recovery of deterministic `fsfePolyTime` when `wRand κ = 0`.
+  exact `ucTypedPushSystem` recovery of deterministic `fsfePolyTime` when `wRand κ = 0` (all `n`,
+  including `n = 0`).
 
 ## References
 
@@ -164,11 +166,10 @@ private theorem typedPush_ctl_of_execCut {NQ NR AdvQ AdvR : Type}
     (htest : ∀ A Cset Z, src.tester A Cset Z → HasPolyRequestCost (sfeFamilyPartyPort 2) ctl Z)
     (hrt : ∀ A, src.Eligible ctl A → Computational.ConcreteWitness
       (ConcreteProfile.ofRuntime (sfeFamilyPartyPort 2) ctl src (fun _ => 0))
-      (ConcreteProfile.ofRuntime (sfeFamilyPartyPort 2) ctl (Profile.execCut
-        (sfeFamilyPartyPort 2) (sfeBackPort 2) ctl
-        (fsfeRandPolyTime 2 wIn wRand wOut F).toProtocol) (fun _ => 0))
-      π (fsfeRandPolyTime 2 wIn wRand wOut F).toProtocol A (compSim S A)
-      (fun _ b => b) (fun κ _ => err κ))
+      (ConcreteProfile.ofRuntime (sfeFamilyPartyPort 2) ctl (Profile.execCut (sfeFamilyPartyPort 2)
+        (sfeBackPort 2) ctl (fsfeRandPolyTime 2 wIn wRand wOut F).toProtocol) (fun _ => 0))
+      π (fsfeRandPolyTime 2 wIn wRand wOut F).toProtocol A (compSim S A) (fun _ b => b)
+      (fun κ _ => err κ))
     (hppt : ∀ A, A.IsPPT net' ctl → AdversaryRequestCostBounded net' ctl A → ∀ Cset Z,
       Z.IsPPT (sfeFamilyPartyPort 2) ctl → HasPolyRequestCost (sfeFamilyPartyPort 2) ctl Z →
       IsPPT encBool (UC.exec π A Cset Z) ∧ IsPPT encBool (UC.exec
@@ -213,25 +214,23 @@ private theorem typedPush_ctl_of_execCut {NQ NR AdvQ AdvR : Type}
     fun A hA => ?_, fun A hA hcostA Cset Z hZ hcostZ bZ fuel₁ fuel₂ tA hZq hAq hf₁ hf₂ => ?_⟩
   · have hcw := hrt A hA
     refine ⟨hcw.eligible, hcw.carry κ b Cset Z draw hT, ?_⟩
-    rw [ucTypedPushSampled_eq_sampled _ A Cset Z fuel₁ draw hAq
-        (fun z hz => ⟨bZ z, hZq z hz, hf₁ z hz⟩),
-      ucTypedPushSampled_eq_sampled _ _ Cset Z fuel₂ draw
-        (isExtQueryBounded_compSim_of_bound (hS κ Cset) hAq)
-        (fun z hz => ⟨bZ z, hZq z hz, hf₂ z hz⟩)]
+    rw [ucTypedPushSampled_eq_sampled _ A Cset Z fuel₁ draw hAq (fun z hz => ⟨bZ z, hZq z hz,
+      hf₁ z hz⟩), ucTypedPushSampled_eq_sampled _ _ Cset Z fuel₂ draw
+      (isExtQueryBounded_compSim_of_bound (hS κ Cset) hAq) (fun z hz => ⟨bZ z, hZq z hz, hf₂ z hz⟩)]
     exact hcw.bound κ b Cset Z draw hT
   · have hcw := hrt A hA
     refine ⟨hcw.eligible, fun Cset Z hZ => ⟨⟨hZ.1, execCap_fsfeRandPolyTime_of_eval hC
-      (execCap_fsfeRandCircuitFamily_of_cost C hwOut.polynomiallyBounded
-        hcw.eligible.1 Cset (htest A Cset Z hZ.2))⟩, fun hZq hAq hf₁ hf₂ =>
-      typedPush_close_of_pull_close (fun κ => hS κ Cset) (fun _ _ => negligible_of_le hneg fun κ =>
-          Game.advantage_bind_le_of_support _ _ _ fun z _ => hpt A Cset Z κ z) hZq hAq hf₁ hf₂⟩⟩
+      (execCap_fsfeRandCircuitFamily_of_cost C hwOut.polynomiallyBounded hcw.eligible.1 Cset
+        (htest A Cset Z hZ.2))⟩, fun hZq hAq hf₁ hf₂ => typedPush_close_of_pull_close
+      (fun κ => hS κ Cset) (fun _ _ => negligible_of_le hneg fun κ =>
+        Game.advantage_bind_le_of_support _ _ _ fun z _ => hpt A Cset Z κ z) hZq hAq hf₁ hf₂⟩⟩
   · obtain ⟨hpr, hpi⟩ := hppt A hA hcostA Cset Z hZ hcostZ
     exact ⟨isPPT_typedPush_of_eq hpr hZq hAq hf₁, isPPT_typedPush_of_eq hpi hZq
         (fun κ => isExtQueryBounded_compSim_of_bound (hS κ Cset) (hAq κ)) hf₂⟩
 
 /-! ### Endpoint 1: two-party randomized polytime SFE over local ideal bit OT -/
 
-/-- **Intermediate `UC.TypedPush` lift toward `#1212`/`#5285` over local ideal bit OT**
+/-- **Intermediate `UC.TypedPush` lift over local ideal bit OT**
 (`_of_syncBarrier` stand-ins of `RandSFE.TwoParty` and `RandSFE.PolyTimeTwoParty`;
 see module doc). -/
 theorem exists_ucTypedPush_randSFE2OfBitOT_fsfeRandPolyTime_of_syncBarrier
@@ -385,8 +384,8 @@ theorem exists_ucTypedPush_randSFE2OfBitOT_fsfeRandPolyTime_of_syncBarrier
 
 /-! ### Endpoint 2: two-party randomized polytime SFE over `fHCom2Word` and `fMulOTWord` -/
 
-/-- **Intermediate `UC.TypedPush` lift toward `#1212`/`#5285` over ideal `fHCom2Word` and
-`fMulOTWord`** (`_of_syncBarrier` stand-ins; see module doc). -/
+/-- **Intermediate `UC.TypedPush` lift over ideal `fHCom2Word` and `fMulOTWord`**
+(`_of_syncBarrier` stand-ins; see module doc). -/
 theorem exists_ucTypedPush_randSFE2OfHCom2_fsfeRandPolyTime_of_syncBarrier
     {wIn wRand wOut : ℕ → ℕ} {F : ℕ × List Bool → List Bool}
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
@@ -504,9 +503,8 @@ theorem exists_ucTypedPush_randSFE2OfHCom2_fsfeRandPolyTime_of_syncBarrier
 
 /-! ### Endpoint 3: two-party randomized polytime SFE over `fHComAndWord` and `fMulOTWord` -/
 
-/-- **Intermediate `UC.TypedPush` lift toward `#1212`/`#5285` over ideal `fHComAndWord` and
-`fMulOTWord`** (`_of_syncBarrier` stand-ins; see module doc), plus exact equality on
-equal status. -/
+/-- **Intermediate `UC.TypedPush` lift over ideal `fHComAndWord` and `fMulOTWord`**
+(`_of_syncBarrier` stand-ins; see module doc), plus exact equality on equal status. -/
 theorem exists_ucTypedPush_randSFE2OfHComAnd_fsfeRandPolyTime_of_syncBarrier
     {wIn wRand wOut : ℕ → ℕ} {F : ℕ × List Bool → List Bool}
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
@@ -608,17 +606,19 @@ theorem exists_ucTypedPush_randSFE2OfHComAnd_fsfeRandPolyTime_of_syncBarrier
 
 /-! ### Zero-tape deterministic recovery in `UC.TypedPush` -/
 
-/-- Exact `ucTypedPushSystem` recovery of deterministic `fsfePolyTime` whenever `wRand κ = 0`. -/
+/-- Exact `ucTypedPushSystem` recovery of deterministic `fsfePolyTime` whenever `wRand κ = 0`,
+for every party count `n` (including `n = 0`). -/
 theorem eval_exec_ucTypedPushSystem_fsfeRandPolyTime_eq_fsfePolyTime
-    {wIn wRand wOut : ℕ → ℕ} (F : ℕ × List Bool → List Bool) {κ : ℕ} (hwRand : wRand κ = 0)
-    {AdvQ AdvR : Type} (A : ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor 2) (SFEBackdoorReply 2) AdvQ AdvR) (Cset : Finset (Fin 2))
-    (Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
+    {n : ℕ} {wIn wRand wOut : ℕ → ℕ} (F : ℕ × List Bool → List Bool) {κ : ℕ}
+    (hwRand : wRand κ = 0) {AdvQ AdvR : Type}
+    (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
+      (SFEBackdoor n) (SFEBackdoorReply n) AdvQ AdvR) (Cset : Finset (Fin n))
+    (Z : Environment n (SFEInput (List Bool)) (SFEOutput (List Bool)) AdvQ AdvR)
     (z : List Bool) {bZ tA fuel : ℕ} (hZ : (Z κ z).IsQueryBounded bZ)
     (hA : (A κ Cset).IsExtQueryBounded tA) (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (TypedPush.exec (ucTypedPushSystem (fsfeRandPolyTime 2 wIn wRand wOut F).toProtocol
+    (TypedPush.exec (ucTypedPushSystem (fsfeRandPolyTime n wIn wRand wOut F).toProtocol
         A Cset Z κ) z fuel).eval = (TypedPush.exec
-      (ucTypedPushSystem (fsfePolyTime 2 wIn wOut F).toProtocol A Cset Z κ) z fuel).eval := by
+      (ucTypedPushSystem (fsfePolyTime n wIn wOut F).toProtocol A Cset Z κ) z fuel).eval := by
   rw [eval_exec_ucTypedPushSystem _ A Cset Z κ z hZ hA hfuel,
     eval_exec_ucTypedPushSystem _ A Cset Z κ z hZ hA hfuel]
   exact eval_exec_fsfeRandPolyTime_eq_fsfePolyTime_of_wRand_eq_zero F hwRand A Cset Z z
@@ -644,11 +644,9 @@ private example (z : List Bool) :
         let π := randSFE2ProtocolOfBitOT w w w C
         let F := (fsfeRandPolyTime 2 w w w xorCoin2).toProtocol
         let D := randSFE2SimOfBitOT w w w C
-        let port := randSFE2OfBitOTRealNetPort
         let A := dummyAdversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) RandSFE2OfBitOTNetQ)
           (RoutedNetR (SFEOutput (List Bool)) RandSFE2OfBitOTNetR)
-        let Z : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) _ _ :=
-          fun _ _ => pure true
+        let Z : SFE2Env _ _ := fun _ _ => pure true
         let qA : RoutedNetQ 2 (SFEInput (List Bool)) RandSFE2OfBitOTNetQ :=
           randSFE2OuterQ (NQ := HComMulOfBitOTRealQ) .abort
         let rE κ z' := TypedPush.exec (ucTypedPushSystem π A {1} Z κ) z' 1
@@ -657,8 +655,8 @@ private example (z : List Bool) :
           (TypedPush.exec (ucTypedPushSystem π A Cset (pushProbeEnv qA) 0) z f).eval
           (TypedPush.exec (ucTypedPushSystem F D Cset (pushProbeEnv qA) 0) z f).eval
         ¬ (D 0 {1}).IsExtQueryBounded 5 ∧
-          (Profile.execCut (sfeFamilyPartyPort 2) (sfeBackPort 2) port F).Tests
-            (sfeFamilyPartyPort 2) port (compSim D A) {1} Z ∧
+          (Profile.execCut (sfeFamilyPartyPort 2) (sfeBackPort 2) randSFE2OfBitOTRealNetPort
+            F).Tests (sfeFamilyPartyPort 2) randSFE2OfBitOTRealNetPort (compSim D A) {1} Z ∧
           Computational.Close rE iE ∧ IsPPT encBool rE ∧ IsPPT encBool iE ∧
           ¬ Game.IndistinguishableWithin (ucTypedPushGame π A fun _ _ => 4) (ucGame F D)
             (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
@@ -681,22 +679,18 @@ private example (z : List Bool) :
   have hZ1 : Z0.IsPPT (sfeFamilyPartyPort 2) randSFE2OfBitOTRealNetPort :=
     (ComputableInPolyTime.const true).isOraclePPTOn
   have hb1 : randSFE2SimExtBound ({1} : Finset (Fin 2)) = 6 := by decide
-  have hf2 : ∀ (_ : ℕ) (_ : List Bool),
-      ucPullBridgeFuel 0 (1 * randSFE2SimExtBound ({1} : Finset (Fin 2))) ≤ 1 :=
-    fun _ _ => hb1 ▸ by decide
+  have hf2 (_ : ℕ) (_ : List Bool) : ucPullBridgeFuel 0 (1 * randSFE2SimExtBound ({1} : Finset
+      (Fin 2))) ≤ 1 := hb1 ▸ by decide
   let hcz : HasPolyRequestCost (sfeFamilyPartyPort 2) randSFE2OfBitOTRealNetPort Z0 :=
     ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩
   obtain ⟨hT1, hcl1⟩ := (hwit1 _ hD1).2 {1} Z0 ⟨hZ1, hcz⟩
-  have hcl1' := hcl1 (fuel₁ := fun _ _ => 1) (fuel₂ := fun _ _ => 1) hZq hDq (fun _ _ => by decide)
-    hf2
   obtain ⟨hpr1, hpi1⟩ := hppt1 _ hD1.1 hD1.2.requestCostBounded {1} Z0 hZ1 hcz
     (fuel₁ := fun _ _ => 1) (fuel₂ := fun _ _ => 1) hZq hDq (fun _ _ => by decide) hf2
   let qA : RoutedNetQ 2 (SFEInput (List Bool)) RandSFE2OfBitOTNetQ :=
     randSFE2OuterQ (NQ := HComMulOfBitOTRealQ) .abort
-  obtain ⟨_, _, hu1⟩ := eval_run_ucTypedPushSystem_randSFE2OfBitOT_univ_probe_threshold
-    w w w C1 xorCoin2 qA 1 0 z
+  obtain ⟨_, _, hu1⟩ :=
+    eval_run_ucTypedPushSystem_randSFE2OfBitOT_univ_probe_threshold w w w C1 xorCoin2 qA 1 0 z
   have hpr : repeatPushProbeEnv (n := 2) (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-      (AdvQ := RoutedNetQ 2 (SFEInput (List Bool)) RandSFE2OfBitOTNetQ)
       (AdvR := RoutedNetR (SFEOutput (List Bool)) RandSFE2OfBitOTNetR) qA 1 = pushProbeEnv qA := by
     funext _ _
     simp only [repeatPushProbeEnv, pushProbeEnv, bind_pure_comp]
@@ -704,10 +698,9 @@ private example (z : List Bool) :
     w w w C1 xorCoin2 (Cset := {1}) (by decide) (by decide) 0 z
   refine ⟨by decide, hb1, by decide, C1,
     not_isExtQueryBounded_randSFE2SimOfBitOT_five w w w C1 (by decide) (by decide) (by decide),
-    hT1, hcl1', hpr1, hpi1, not_ucTypedPushGame_indistinguishableWithin_four
-      (randSFE2ProtocolOfBitOT w w w C1) (fsfeRandPolyTime 2 w w w xorCoin2).toProtocol
-      (randSFE2SimOfBitOT w w w C1) (Within := fun _ (_ : Unit) _ => True)
-      (ε := fun _ _ => (1 / 2 : ℝ≥0)) (κ := 0) (r := ()) (C := {1}) (q := qA) (z := z)
+    hT1, hcl1 (fuel₁ := fun _ _ => 1) (fuel₂ := fun _ _ => 1) hZq hDq (fun _ _ => by decide) hf2,
+    hpr1, hpi1, not_ucTypedPushGame_indistinguishableWithin_four _ _ _ (Within := fun _ (_ : Unit)
+      _ => True) (ε := fun _ _ => (1 / 2 : ℝ≥0)) (κ := 0) (r := ()) (C := {1}) (q := qA) (z := z)
       trivial (by norm_num), ?_, (ha1 6 6 (by decide)).trans (ite_eq_left (by decide)),
     (ha1 7 7 (by decide)).trans (ite_eq_right (by decide))⟩
   dsimp only
@@ -717,19 +710,20 @@ private example (z : List Bool) :
 /-- Non-vacuity for `OfHCom2` and `OfHComAnd` at `xorCoin2` (`w = 1`, `Cset = {1}`). -/
 private example :
     let w : ℕ → ℕ := fun _ => 1
+    let F := (fsfeRandPolyTime 2 w w w xorCoin2).toProtocol
     (∃ C : (κ : ℕ) → Circuit Boolean.signature (2 * w κ + w κ) (2 * w κ),
       ¬ (randSFE2SimOfHCom2 w w w C 0 {1}).IsExtQueryBounded 5 ∧
-        (Profile.execCut (sfeFamilyPartyPort 2) (sfeBackPort 2) randSFE2OfHCom2RealNetPort
-          (fsfeRandPolyTime 2 w w w xorCoin2).toProtocol).Tests (sfeFamilyPartyPort 2)
-          randSFE2OfHCom2RealNetPort (compSim (randSFE2SimOfHCom2 w w w C) (dummyAdversary 2 _ _))
-          {1} (fun _ _ => pure true)) ∧
+        (Profile.execCut (sfeFamilyPartyPort 2) (sfeBackPort 2) randSFE2OfHCom2RealNetPort F).Tests
+          (sfeFamilyPartyPort 2) randSFE2OfHCom2RealNetPort
+          (compSim (randSFE2SimOfHCom2 w w w C) (dummyAdversary 2 _ _)) {1}
+          (fun _ _ => pure true)) ∧
     (∃ C : (κ : ℕ) → Circuit Boolean.signature (2 * w κ + w κ) (2 * w κ),
       ¬ (randSFE2SimOfHComAnd w w w C 0 {1}).IsExtQueryBounded 5 ∧
         (Profile.execCut (sfeFamilyPartyPort 2) (sfeBackPort 2) randSFE2OfHComAndRealNetPort
-          (fsfeRandPolyTime 2 w w w xorCoin2).toProtocol).Tests (sfeFamilyPartyPort 2)
-          randSFE2OfHComAndRealNetPort (compSim (randSFE2SimOfHComAnd w w w C)
-          (dummyAdversary 2 _ _)) {1} (fun _ _ => pure true)) := by
-  intro w
+          F).Tests (sfeFamilyPartyPort 2) randSFE2OfHComAndRealNetPort
+          (compSim (randSFE2SimOfHComAnd w w w C) (dummyAdversary 2 _ _)) {1}
+          (fun _ _ => pure true)) := by
+  intro w F
   let hw : ComputableInPolyTime w encUnary encUnary := .const 1
   obtain ⟨C2, _, _, _, _, _, _, _, hctl2⟩ :=
     exists_ucTypedPush_randSFE2OfHCom2_fsfeRandPolyTime_of_syncBarrier.{0} hw hw hw
@@ -738,12 +732,12 @@ private example :
     exists_ucTypedPush_randSFE2OfHComAnd_fsfeRandPolyTime_of_syncBarrier.{0} hw hw hw
       computableInPolyTime_xorCoin2
   exact ⟨⟨C2, not_isExtQueryBounded_randSFE2SimOfHCom2_five w w w C2 (by decide) (by decide)
-      (by decide), (((hctl2 randSFE2OfHCom2RealNetPort).2.1 _ ⟨Adversary.isPPT_dummyAdversary 2 _,
+      (by decide), (((hctl2 _).2.1 _ ⟨Adversary.isPPT_dummyAdversary 2 _,
       steadyAdversaryAdmissible_dummy 2 _⟩).2 {1} (fun _ _ => pure true)
       ⟨(ComputableInPolyTime.const true).isOraclePPTOn,
         ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩⟩).1⟩,
     ⟨C3, not_isExtQueryBounded_randSFE2SimOfHComAnd_five w w w C3 (by decide) (by decide)
-      (by decide), (((hctl3 randSFE2OfHComAndRealNetPort).2.1 _ ⟨Adversary.isPPT_dummyAdversary 2 _,
+      (by decide), (((hctl3 _).2.1 _ ⟨Adversary.isPPT_dummyAdversary 2 _,
       steadyAdversaryAdmissible_dummy 2 _⟩).2 {1} (fun _ _ => pure true)
       ⟨(ComputableInPolyTime.const true).isOraclePPTOn,
         ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩⟩).1⟩⟩

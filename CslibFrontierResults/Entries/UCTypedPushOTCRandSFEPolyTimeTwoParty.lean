@@ -33,7 +33,7 @@ register_result "uc-typedpush-otc-randsfe-polytime-twoparty-budgets" where
     Cslib.Crypto.Protocols.UC.isExtQueryBounded_randSFE2SimOfHComAnd
   ]
   review := .recorded
-  scope := "Original library result (original := true, sources := []) supporting #1212 and #5285, \
+  scope := "Original library result (original := true, sources := []), \
     with no computational hardness assumptions, for the three fixed-party (n = 2), \
     single-session, static-corruption, pull-based simulators randSFE2SimOfBitOT, \
     randSFE2SimOfHCom2, and randSFE2SimOfHComAnd (arbitrary widths and circuit families). Proves \
@@ -60,7 +60,7 @@ register_result "uc-typedpush-otc-randsfe-polytime-twoparty-sharpness" where
     Cslib.Crypto.Protocols.UC.not_isExtQueryBounded_randSFE2SimOfHComAnd_five
   ]
   review := .recorded
-  scope := "Original library result (original := true, sources := []) supporting #1212 and #5285, \
+  scope := "Original library result (original := true, sources := []), \
     with no computational hardness assumptions, matching the upper bounds in \
     uc-typedpush-otc-randsfe-polytime-twoparty-budgets over arbitrary simulator pre-states: \
     refutes bound 1 at Cset = empty via finalizeOpen on gmwZeroBarrier 2, and refutes bound 5 at \
@@ -84,7 +84,7 @@ register_result "uc-typedpush-otc-randsfe-polytime-twoparty-thresholds" where
     Cslib.Crypto.Protocols.UC.eval_run_ucTypedPushSystem_fsfeRandPolyTime_honest_threshold
   ]
   review := .recorded
-  scope := "Original library result (original := true, sources := []) supporting #1212 and #5285, \
+  scope := "Original library result (original := true, sources := []), \
     with no computational hardness assumptions, inside ucTypedPushSystem for n = 2 and static \
     corruption Cset (timeout separations reflect fuel exhaustion, not cryptographic attacks): \
     (1) asymmetric fuel-timeout separations reusing TypedPush.repeatPushProbeEnv (ideal 2*bZ+1 \
@@ -108,7 +108,7 @@ register_result "uc-typedpush-otc-randsfe-polytime-twoparty" where
     Cslib.Crypto.Protocols.UC.eval_exec_ucTypedPushSystem_fsfeRandPolyTime_eq_fsfePolyTime
   ]
   review := .recorded
-  scope := "Original intermediate step toward #1212, #5285, and #5293 (original := true, \
+  scope := "Original intermediate UC.TypedPush pull-bridge step (original := true, \
     sources := []), with no computational hardness assumptions, in this library's statically \
     typed three-role pull-to-push embedding ucTypedPushSystem (not native PushComponent \
     adversaries or EnvComponent environments, not adaptive corruptions, not \
@@ -131,4 +131,4 @@ register_result "uc-typedpush-otc-randsfe-polytime-twoparty" where
     samplers, and pull-model ExecCap (reply-cap floor 0 for OfHCom2 and OfHComAnd); (4) \
     steadiness-free IsPPT encBool output laws transferred via equality of output distributions \
     rather than a Turing machine running the push scheduler; and (5) exact zero-tape recovery of \
-    fsfePolyTime."
+    fsfePolyTime for every party count n : Nat (including n = 0)."
