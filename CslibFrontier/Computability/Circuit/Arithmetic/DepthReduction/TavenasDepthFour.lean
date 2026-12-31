@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Dept
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Monomials
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
@@ -61,7 +62,10 @@ and permanent over arbitrary commutative semirings and rings
 * Reuses `SPCircuit` from `CslibFrontier/Computability/Circuit/Arithmetic/SPCircuit.lean`
   (author: Karn Seth), `detFamily`, `permFamily`, `genericMatrix`, and `detFamily_mem_VP` from
   `CslibFrontier/Computability/Circuit/Arithmetic/Determinant.lean` (authors: Paul Cadman,
-  Samuel Schlesinger, Aviv Bar Natan), `SPFormula.formalDegree` and
+  Samuel Schlesinger, Aviv Bar Natan), `card_support_permanent_genericMatrix` and
+  `card_support_det_genericMatrix` from
+  `CslibFrontier/Computability/Circuit/Arithmetic/Determinant/Monomials.lean` (authors: Swarat
+  Chaudhuri, Samuel Schlesinger), `SPFormula.formalDegree` and
   `SPFormula.HasBottomProdFanInLe` from
   `CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/DepthFourBound.lean`,
   `Cslib.logb_add_choose_le` from `CslibFrontier/Foundations/Data/Nat/Choose/Real.lean` (authors:
@@ -153,10 +157,6 @@ theorem length_topFactors_le_topProdFanIn (D : HomogDepthFourCircuit K n) (i : F
 /-- Every level-1 multiplication gate has fan-in at most `D.bottomDeg`. -/
 theorem length_bottomInputs_le_bottomDeg (D : HomogDepthFourCircuit K n) (j : Fin D.numBottomProd) :
     (D.bottomInputs j).length ≤ D.bottomDeg := D.bottomDeg_le_iff.mp le_rfl j
-/-- The bottom multiplication layer plus the top sum gate fit inside `D.size`. -/
-theorem numBottomProd_add_one_le_size (D : HomogDepthFourCircuit K n) :
-    D.numBottomProd + 1 ≤ D.size :=
-  show D.numBottomProd + 1 ≤ 1 + D.topFanIn + D.numBottomSum + D.numBottomProd by omega
 
 /-- Every level-1 gate computes a homogeneous polynomial of degree `(D.bottomInputs j).length`. -/
 theorem isHomogeneous_bottomProdPoly [CommSemiring K] (D : HomogDepthFourCircuit K n)
@@ -193,10 +193,9 @@ theorem IsHomogeneous.isHomogeneous_polynomial [CommSemiring K] {D : HomogDepthF
       exact (hL (degOf q) (D.bottomSumTerms q) (hbot q)).mul ih
   exact IsHomogeneous.sum _ _ _ fun i _ => (htop i ▸ hprod (D.topFactors i)).C_mul (D.topCoeff i)
 
-/-! #### Combinators: `rename`, `sumFin`, and `ofMonomials` -/
+/-! #### Internal combinators: `rename`, `sumFin`, and `ofMonomials` -/
 
-/-- Variable-renaming functor on `HomogDepthFourCircuit`. -/
-@[expose] def rename {m : ℕ} (ι : Fin m → Fin n) (D : HomogDepthFourCircuit K m) :
+private def rename {m : ℕ} (ι : Fin m → Fin n) (D : HomogDepthFourCircuit K m) :
     HomogDepthFourCircuit K n where
   numBottomProd := D.numBottomProd
   bottomInputs j := (D.bottomInputs j).map ι
@@ -206,8 +205,7 @@ theorem IsHomogeneous.isHomogeneous_polynomial [CommSemiring K] {D : HomogDepthF
   topCoeff := D.topCoeff
   topFactors := D.topFactors
 
-/-- Variable renaming commutes with circuit polynomial evaluation. -/
-@[simp, scoped grind =] theorem polynomial_rename [CommSemiring K] {m : ℕ} (ι : Fin m → Fin n)
+private theorem polynomial_rename [CommSemiring K] {m : ℕ} (ι : Fin m → Fin n)
     (D : HomogDepthFourCircuit K m) :
     (D.rename ι).polynomial = MvPolynomial.rename ι D.polynomial := by
   have h1 : ∀ j, (D.rename ι).bottomProdPoly j = MvPolynomial.rename ι (D.bottomProdPoly j) :=
@@ -231,25 +229,22 @@ theorem IsHomogeneous.isHomogeneous_polynomial [CommSemiring K] {D : HomogDepthF
   rw [show (D.rename ι).topCoeff = D.topCoeff from rfl, map_sum]
   exact Finset.sum_congr rfl fun i _ => by rw [map_mul, rename_C, h3]
 
-/-- Variable renaming preserves syntactic homogeneity. -/
-theorem IsHomogeneous.rename {m d : ℕ} {D : HomogDepthFourCircuit K m} (hD : D.IsHomogeneous d)
-    (ι : Fin m → Fin n) : (D.rename ι).IsHomogeneous d := by
+private theorem IsHomogeneous.rename {m d : ℕ} {D : HomogDepthFourCircuit K m}
+    (hD : D.IsHomogeneous d) (ι : Fin m → Fin n) : (D.rename ι).IsHomogeneous d := by
   obtain ⟨degOf, hbot, htop⟩ := hD
   exact ⟨degOf, fun q t ht => by simpa [HomogDepthFourCircuit.rename] using hbot q t ht, htop⟩
 
-/-- Variable renaming preserves `topProdFanIn`. -/
-@[simp, scoped grind =] theorem topProdFanIn_rename {m : ℕ} (ι : Fin m → Fin n)
+private theorem topProdFanIn_rename {m : ℕ} (ι : Fin m → Fin n)
     (D : HomogDepthFourCircuit K m) : (D.rename ι).topProdFanIn = D.topProdFanIn := rfl
-/-- Variable renaming preserves `bottomDeg`. -/
-@[simp, scoped grind =] theorem bottomDeg_rename {m : ℕ} (ι : Fin m → Fin n)
+
+private theorem bottomDeg_rename {m : ℕ} (ι : Fin m → Fin n)
     (D : HomogDepthFourCircuit K m) : (D.rename ι).bottomDeg = D.bottomDeg :=
   Finset.sup_congr rfl fun _ _ => List.length_map ι
-/-- Variable renaming preserves `size`. -/
-@[simp, scoped grind =] theorem size_rename {m : ℕ} (ι : Fin m → Fin n)
+
+private theorem size_rename {m : ℕ} (ι : Fin m → Fin n)
     (D : HomogDepthFourCircuit K m) : (D.rename ι).size = D.size := rfl
 
-/-- Disjoint-layer sum of a `Fin m`-indexed family of depth-four circuits. -/
-@[expose] def sumFin {m : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n) :
+private def sumFin {m : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n) :
     HomogDepthFourCircuit K n where
   numBottomProd := ∑ r : Fin m, (Ds r).numBottomProd
   bottomInputs j := (Ds (finSigmaFinEquiv.symm j).1).bottomInputs (finSigmaFinEquiv.symm j).2
@@ -263,27 +258,22 @@ theorem IsHomogeneous.rename {m d : ℕ} {D : HomogDepthFourCircuit K m} (hD : D
     let p := finSigmaFinEquiv.symm i
     ((Ds p.1).topFactors p.2).map fun q => finSigmaFinEquiv ⟨p.1, q⟩
 
-/-- Disjoint-layer summation evaluates to the sum of the component circuit polynomials. -/
-@[simp, scoped grind =] theorem polynomial_sumFin [CommSemiring K] {m : ℕ}
+private theorem polynomial_sumFin [CommSemiring K] {m : ℕ}
     (Ds : Fin m → HomogDepthFourCircuit K n) :
     (sumFin Ds).polynomial = ∑ r : Fin m, (Ds r).polynomial := by
-  have h1 : ∀ (r : Fin m) (j : Fin (Ds r).numBottomProd),
-      (sumFin Ds).bottomProdPoly (finSigmaFinEquiv ⟨r, j⟩) = (Ds r).bottomProdPoly j :=
-    fun r j => by
-      unfold bottomProdPoly
-      dsimp only [sumFin]
-      rw [Equiv.symm_apply_apply]
-  have h2 : ∀ (r : Fin m) (q : Fin (Ds r).numBottomSum),
-      (sumFin Ds).bottomSumPoly (finSigmaFinEquiv ⟨r, q⟩) = (Ds r).bottomSumPoly q := fun r q => by
-    unfold bottomSumPoly
-    dsimp only [sumFin]
+  have h1 (r : Fin m) (j : Fin (Ds r).numBottomProd) :
+      (sumFin Ds).bottomProdPoly (finSigmaFinEquiv ⟨r, j⟩) = (Ds r).bottomProdPoly j := by
+    simp only [bottomProdPoly, sumFin]
+    rw [Equiv.symm_apply_apply]
+  have h2 (r : Fin m) (q : Fin (Ds r).numBottomSum) :
+      (sumFin Ds).bottomSumPoly (finSigmaFinEquiv ⟨r, q⟩) = (Ds r).bottomSumPoly q := by
+    simp only [bottomSumPoly, sumFin]
     rw [Equiv.symm_apply_apply, List.map_map]
     exact congrArg List.sum (List.map_congr_left fun t _ =>
       congrArg (MvPolynomial.C t.1 * ·) (h1 r t.2))
-  have h3 : ∀ (r : Fin m) (i : Fin (Ds r).topFanIn),
-      (sumFin Ds).topProdPoly (finSigmaFinEquiv ⟨r, i⟩) = (Ds r).topProdPoly i := fun r i => by
-    unfold topProdPoly
-    dsimp only [sumFin]
+  have h3 (r : Fin m) (i : Fin (Ds r).topFanIn) :
+      (sumFin Ds).topProdPoly (finSigmaFinEquiv ⟨r, i⟩) = (Ds r).topProdPoly i := by
+    simp only [topProdPoly, sumFin]
     rw [Equiv.symm_apply_apply, List.map_map]
     exact congrArg List.prod (List.map_congr_left fun q _ => h2 r q)
   let e : Fin (sumFin Ds).topFanIn ≃ Σ r : Fin m, Fin (Ds r).topFanIn := finSigmaFinEquiv.symm
@@ -292,32 +282,27 @@ theorem IsHomogeneous.rename {m d : ℕ} {D : HomogDepthFourCircuit K m} (hD : D
   · exact Fintype.sum_sigma _
   · intro i
     have hi : finSigmaFinEquiv (e i) = i := Equiv.apply_symm_apply _ i
-    change MvPolynomial.C ((Ds (e i).1).topCoeff (e i).2) * (sumFin Ds).topProdPoly i = _
-    conv_lhs =>
-      arg 2
-      rw [← hi]
-    rw [h3]
+    exact congrArg (MvPolynomial.C ((Ds (e i).1).topCoeff (e i).2) * ·)
+      (by simpa only [hi] using h3 (e i).1 (e i).2)
 
-/-- `topProdFanIn` of `sumFin Ds` is bounded by any uniform bound on its components. -/
-theorem topProdFanIn_sumFin_le {m a : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n)
+private theorem topProdFanIn_sumFin_le {m a : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n)
     (h : ∀ r, (Ds r).topProdFanIn ≤ a) : (sumFin Ds).topProdFanIn ≤ a :=
   (topProdFanIn_le_iff _).mpr fun i => by
     simpa [sumFin] using
       ((Ds (finSigmaFinEquiv.symm i).1).length_topFactors_le_topProdFanIn _).trans (h _)
-/-- `bottomDeg` of `sumFin Ds` is bounded by any uniform bound on its components. -/
-theorem bottomDeg_sumFin_le {m b : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n)
+
+private theorem bottomDeg_sumFin_le {m b : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n)
     (h : ∀ r, (Ds r).bottomDeg ≤ b) : (sumFin Ds).bottomDeg ≤ b :=
   (bottomDeg_le_iff _).mpr fun j =>
     ((Ds (finSigmaFinEquiv.symm j).1).length_bottomInputs_le_bottomDeg _).trans (h _)
-/-- `size` of `sumFin Ds` is at most `1 + ∑ r, (Ds r).size`. -/
-theorem size_sumFin_le {m : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n) :
+
+private theorem size_sumFin_le {m : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n) :
     (sumFin Ds).size ≤ 1 + ∑ r : Fin m, (Ds r).size := by
   simp only [size, sumFin, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
     Fintype.card_fin, smul_eq_mul, mul_one]
   omega
 
-/-- Trivial depth-two (`ΣΠ`) polynomial expansion embedded as a `HomogDepthFourCircuit`. -/
-@[expose] def ofMonomials [One K] (L : List (K × List (Fin n))) : HomogDepthFourCircuit K n where
+private def ofMonomials [One K] (L : List (K × List (Fin n))) : HomogDepthFourCircuit K n where
   numBottomProd := L.length
   bottomInputs j := L[j].2
   numBottomSum := 1
@@ -326,8 +311,7 @@ theorem size_sumFin_le {m : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n) :
   topCoeff _ := 1
   topFactors _ := [0]
 
-/-- `ofMonomials L` computes the weighted sum of monomials listed in `L`. -/
-@[simp, scoped grind =] theorem polynomial_ofMonomials [CommSemiring K]
+private theorem polynomial_ofMonomials [CommSemiring K]
     (L : List (K × List (Fin n))) :
     (ofMonomials L).polynomial = (L.map fun t => MvPolynomial.C t.1 * (t.2.map X).prod).sum := by
   dsimp only [polynomial, ofMonomials]
@@ -336,23 +320,21 @@ theorem size_sumFin_le {m : ℕ} (Ds : Fin m → HomogDepthFourCircuit K n) :
     List.prod_nil, mul_one, bottomSumPoly, bottomProdPoly, List.map_ofFn, Function.comp_def]
   exact congrArg List.sum (List.ext_getElem (by simp) fun a _ _ => by simp)
 
-/-- `ofMonomials L` is homogeneous of degree `d` when every monomial has length `d`. -/
-theorem isHomogeneous_ofMonomials [One K] {L : List (K × List (Fin n))} {d : ℕ}
+private theorem isHomogeneous_ofMonomials [One K] {L : List (K × List (Fin n))} {d : ℕ}
     (hL : ∀ t ∈ L, t.2.length = d) : (ofMonomials L).IsHomogeneous d := by
   refine ⟨fun _ => d, fun _ t ht => ?_, fun _ => by simp [ofMonomials]⟩
   obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ht
   exact hL L[j] (List.getElem_mem j.isLt)
 
-/-- `ofMonomials L` has top product fan-in `1`. -/
-@[simp, scoped grind =] theorem topProdFanIn_ofMonomials [One K] (L : List (K × List (Fin n))) :
+private theorem topProdFanIn_ofMonomials [One K] (L : List (K × List (Fin n))) :
     (ofMonomials L).topProdFanIn = 1 :=
   Finset.sup_const (s := (Finset.univ : Finset (Fin 1))) Finset.univ_nonempty 1
-/-- `bottomDeg` of `ofMonomials L` is at most `b` when every monomial has length `≤ b`. -/
-theorem bottomDeg_ofMonomials_le [One K] {L : List (K × List (Fin n))} {b : ℕ}
+
+private theorem bottomDeg_ofMonomials_le [One K] {L : List (K × List (Fin n))} {b : ℕ}
     (hL : ∀ t ∈ L, t.2.length ≤ b) : (ofMonomials L).bottomDeg ≤ b :=
   (bottomDeg_le_iff _).mpr fun j => hL L[j] (List.getElem_mem j.isLt)
-/-- `ofMonomials L` has gate count `L.length + 3`. -/
-@[simp, scoped grind =] theorem size_ofMonomials [One K] (L : List (K × List (Fin n))) :
+
+private theorem size_ofMonomials [One K] (L : List (K × List (Fin n))) :
     (ofMonomials L).size = L.length + 3 :=
   Nat.add_comm 3 L.length
 
@@ -575,7 +557,7 @@ theorem exists_homogDepthFourCircuit_of_mulBalancedCircuit {n a : ℕ}
     (B : MulBalancedCircuit K n) (ha : 1 ≤ a) (hd : a ≤ B.outDeg) :
     let σ := B.circuit.size + n
     ∃ D : HomogDepthFourCircuit K n,
-      D.polynomial = B.polynomial ∧ D.IsHomogeneous B.outDeg ∧
+      D.polynomial = B.circuit.polynomial ∧ D.IsHomogeneous B.outDeg ∧
       D.topProdFanIn ≤ 8 * a ∧ D.bottomDeg ≤ B.outDeg / a ∧
       D.topFanIn ≤ Nat.choose (σ + 8 * a) (8 * a) ∧ D.numBottomSum = σ ∧
       D.numBottomProd = Nat.choose (n + B.outDeg / a) (B.outDeg / a) := by
@@ -597,7 +579,7 @@ theorem exists_homogDepthFourCircuit_of_mulBalancedCircuit {n a : ℕ}
   let eE₃ := (Fintype.equivFinOfCardEq (Fintype.card_coe P.support)).symm
   let D := cutCircuit B t b eWire eE₁ eE₃
   refine ⟨D, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
-  · rw [MulBalancedCircuit.polynomial, ← B.aeval_cutPoly t (B.circuit.outputs 0)]
+  · rw [← B.wirePoly_output, ← B.aeval_cutPoly t (B.circuit.outputs 0)]
     conv_rhs => rw [show B.cutPoly t (B.circuit.outputs 0) = P from rfl, P.as_sum, map_sum]
     refine (Fintype.sum_equiv (eE₃ : Fin D.topFanIn ≃ {e // e ∈ P.support})
       (fun i : Fin D.topFanIn => MvPolynomial.C (D.topCoeff i) * D.topProdPoly i)
@@ -738,7 +720,7 @@ private theorem tavenas_Ls_le_R {d : ℕ} {L_s L_n : ℝ} (hd1 : 1 ≤ d) (hLs1 
     Real.sqrt_le_sqrt (by nlinarith : L_s ^ 2 ≤ (d : ℝ) * L_s * L_n)
 
 private theorem logb_sigma_le {s d Hsz m Bsz : ℕ} (hH : Hsz ≤ (d + 1) ^ 2 * (s + 1))
-    (hm : m ≤ 2 * s + 1) (hB : Bsz ≤ (Hsz + m + 1) ^ 4) :
+    (hm : m ≤ s + 1) (hB : Bsz ≤ (Hsz + m + 1) ^ 4) :
     Real.logb 2 (((Bsz + m : ℕ) : ℝ) + 2) ≤ 9 * tavenasLs s d := by
   have hbase : Hsz + m + 1 ≤ (d + 2) ^ 2 * (s + 2) := by
     have hsq : (d + 2) ^ 2 = (d + 1) ^ 2 + 2 * d + 3 := by ring
@@ -768,7 +750,7 @@ private theorem exists_homogDepthFourCircuit_of_balanced_param {K : Type u} [Com
     {m n d k a : ℕ} {ι : Fin m → Fin n} (c : Circuit (arithSignature K) n 1)
     (c' : Circuit (arithSignature K) m 1) (hsz_eq : c'.size = c.size)
     (hren : MvPolynomial.rename ι (c'.polynomial 0) = c.polynomial 0)
-    (hms : m ≤ 2 * c.size + 1) (hk1 : 1 ≤ k) (hkd : k ≤ d)
+    (hms : m ≤ c.size + 1) (hk1 : 1 ≤ k) (hkd : k ≤ d)
     (hR1k : √((d : ℝ) * tavenasLs c.size d / tavenasLn n) < k) (ha1 : 1 ≤ a) (hak : a ≤ k)
     (haα : (a : ℝ) ≤ √((d : ℝ) * tavenasLn n / tavenasLs c.size d))
     (hka : ((k / a : ℕ) : ℝ) ≤ 2 * √((d : ℝ) * tavenasLs c.size d / tavenasLn n) + 1)
@@ -846,7 +828,7 @@ theorem exists_homogDepthFourCircuit_component {K : Type u} [CommSemiring K]
   have hβ0 : 0 ≤ β := Real.sqrt_nonneg _
   obtain ⟨m, ι, c', hm_le, _, hsz_eq, hren⟩ := exists_restricted_arithCircuit c
   have hmn : m ≤ n := hm_le.trans (min_le_left _ _)
-  have hms : m ≤ 2 * c.size + 1 := hm_le.trans (min_le_right _ _)
+  have hms : m ≤ c.size + 1 := hm_le.trans (min_le_right _ _)
   by_cases hR1k : (k : ℝ) ≤ β
   · obtain ⟨D₀, hpoly, hhom, htop, hbot, hsz⟩ :=
       exists_ofMonomials_eq ((c'.polynomial 0).homogeneousComponent k)
@@ -944,14 +926,8 @@ theorem exists_homogDepthFourCircuit_of_circuit {K : Type u} [CommSemiring K] {n
     exact ⟨D, hpoly.trans (by simpa using homogeneousComponent_of_mem hhom (m := d)),
       fun _ => hDhom, htop, hbot,
       hsz.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))⟩
-  · have hex : ∀ k : Fin (d + 1), ∃ D : HomogDepthFourCircuit K n,
-        D.polynomial = (c.polynomial 0).homogeneousComponent k.val ∧
-        (D.topProdFanIn : ℝ) ≤ 8 * α + 1 ∧ (D.bottomDeg : ℝ) ≤ 2 * β + 1 ∧
-        (D.size : ℝ) ≤ (2 : ℝ) ^ (290 * R) := fun k => by
-      obtain ⟨D, hpoly, _, htop, hbot, hsz⟩ :=
-        exists_homogDepthFourCircuit_component c hd1 (Nat.lt_succ_iff.mp k.isLt)
-      exact ⟨D, hpoly, htop, hbot, hsz⟩
-    choose Ds hDpoly hDtop hDbot hDsz using hex
+  · choose Ds hDpoly _ hDtop hDbot hDsz using fun k : Fin (d + 1) =>
+      exists_homogDepthFourCircuit_component c hd1 (Nat.lt_succ_iff.mp k.isLt)
     refine ⟨HomogDepthFourCircuit.sumFin Ds, ?_, fun h => absurd h hhom,
       (Nat.cast_le.mpr (HomogDepthFourCircuit.topProdFanIn_sumFin_le Ds fun r =>
         Nat.le_floor (hDtop r))).trans (Nat.floor_le (by linarith)),
@@ -970,8 +946,12 @@ theorem exists_homogDepthFourCircuit_of_circuit {K : Type u} [CommSemiring K] {n
           1 + ((d + 1 : ℕ) : ℝ) * (2 : ℝ) ^ (290 * R) := by
         have hle := Nat.cast_le (α := ℝ).mpr (HomogDepthFourCircuit.size_sumFin_le Ds)
         push_cast at hle
-        exact hle.trans (add_le_add_right
-          ((Finset.sum_le_sum fun r _ => hDsz r).trans_eq (by simp)) 1)
+        have hsum_le : ∑ r : Fin (d + 1), ((Ds r).size : ℝ) ≤
+            ((d + 1 : ℕ) : ℝ) * (2 : ℝ) ^ (290 * R) :=
+          (Finset.sum_le_sum fun r _ => (hDsz r : ((Ds r).size : ℝ) ≤ (2 : ℝ) ^ (290 * R))).trans_eq
+            (by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+              R, L_s, L_n])
+        exact hle.trans (add_le_add_right hsum_le 1)
       have hge1 : (1 : ℝ) ≤ ((d + 1 : ℕ) : ℝ) * (2 : ℝ) ^ (290 * R) :=
         one_le_mul_of_one_le_of_one_le (by exact_mod_cast (by omega : 1 ≤ d + 1))
           (Real.one_le_rpow (by norm_num) (by linarith))
@@ -980,26 +960,24 @@ theorem exists_homogDepthFourCircuit_of_circuit {K : Type u} [CommSemiring K] {n
             rw [Real.rpow_one]
             exact (by linarith : _ ≤ 2 * (((d + 1 : ℕ) : ℝ) * (2 : ℝ) ^ (290 * R))).trans
               (by gcongr)
-        _ = (2 : ℝ) ^ (1 + (R + 290 * R)) := by
+        _ ≤ (2 : ℝ) ^ (292 * R) := by
             rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
-        _ ≤ (2 : ℝ) ^ (292 * R) := Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
+            exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
 
 private theorem exists_pow_bound_of_polynomiallyBounded {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
     ∃ M : ℕ, 3 ≤ M ∧ ∀ n : ℕ, 1 ≤ n → (n + 2) * (f n + 2) ≤ (n + 2) ^ M := by
-  obtain ⟨d, hd⟩ := hf
-  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hd
-  let B := ∑ i ∈ Finset.range (N + 1), f i
-  refine ⟨d + B + 3, by omega, fun n hn => (Nat.mul_le_mul_left (n + 2) ?_).trans_eq
-    (pow_succ' (n + 2) (d + B + 2)).symm⟩
-  rcases le_or_gt N n with hge | hlt
-  · have h1 : f n ≤ (n + 2) ^ d := (hN n hge).trans (Nat.pow_le_pow_left (by omega) d)
-    exact (by have := Nat.one_le_pow d (n + 2) (by omega)
-              rw [pow_succ]
-              nlinarith : f n + 2 ≤ (n + 2) ^ (d + 1)).trans
-      (Nat.pow_le_pow_right (by omega) (by omega))
-  · exact ((Nat.add_le_add_right (Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-        (Finset.mem_range.mpr (by omega))) 2).trans (Nat.lt_two_pow_self (n := B + 2)).le).trans <|
-      (Nat.pow_le_pow_left (by omega) _).trans (Nat.pow_le_pow_right (by omega) (by omega))
+  obtain ⟨C, d, hCd⟩ := polynomiallyBounded_iff_le.mp hf
+  refine ⟨C + d + 3, by omega, fun n _ => ?_⟩
+  have h1 : f n + 2 ≤ (C + 2) * (n + 2) ^ d := by
+    have := Nat.one_le_pow d (n + 2) (by omega)
+    have := (hCd n).trans (Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by omega : n + 1 ≤ n + 2) d))
+    nlinarith
+  have hC : C + 2 ≤ (n + 2) ^ (C + 2) :=
+    (Nat.lt_two_pow_self (n := C + 2)).le.trans (Nat.pow_le_pow_left (by omega) _)
+  calc (n + 2) * (f n + 2) ≤ (n + 2) * ((n + 2) ^ (C + 2) * (n + 2) ^ d) :=
+        Nat.mul_le_mul_left _ (h1.trans (Nat.mul_le_mul_right _ hC))
+    _ = (n + 2) ^ (C + d + 3) := by
+        rw [← pow_add, ← pow_succ', show C + 2 + d + 1 = C + d + 3 by omega]
 
 private theorem exists_homogDepthFourCircuit_of_polySize {K : Type u} [CommSemiring K]
     (f : ∀ n, MvPolynomial (Fin (n * n)) K) (hhom : ∀ n, (f n).IsHomogeneous n)
@@ -1241,75 +1219,6 @@ private theorem card_support_depthFour_le [CommSemiring K] {n v : ℕ}
     (card_monomialSupport_prod_le hP).trans
       (Nat.pow_le_pow_left (Nat.add_le_add_right hE_card 1) v)
 
-private noncomputable def permExp (n : ℕ) (σ : Equiv.Perm (Fin n)) : Fin (n * n) →₀ ℕ :=
-  ∑ i : Fin n, Finsupp.single (finProdFinEquiv (σ i, i)) 1
-
-private theorem permExp_apply (n : ℕ) (σ : Equiv.Perm (Fin n)) (r c : Fin n) :
-    permExp n σ (finProdFinEquiv (r, c)) = if σ c = r then 1 else 0 := by
-  classical
-  change (FunLike.evalAddMonoidHom (Fin (n * n) →₀ ℕ) (finProdFinEquiv (r, c))) (permExp n σ) = _
-  rw [permExp, map_sum, Finset.sum_eq_single c]
-  · simp [FunLike.evalAddMonoidHom_apply, Finsupp.single_apply, eq_comm]
-  · exact fun c' _ hc' => by
-      simp only [FunLike.evalAddMonoidHom_apply]
-      exact Finsupp.single_eq_of_ne fun h =>
-        hc' (congrArg Prod.snd (finProdFinEquiv.injective h)).symm
-  · exact fun h => absurd (Finset.mem_univ c) h
-
-private theorem permExp_injective (n : ℕ) : Function.Injective (permExp n) := fun σ τ h =>
-  Equiv.ext fun i => by
-    have h1 := congrArg (fun f => f (finProdFinEquiv (σ i, i))) h
-    rw [permExp_apply, permExp_apply, ite_eq_left rfl] at h1
-    by_contra hne
-    rw [ite_eq_right (Ne.symm hne)] at h1
-    omega
-
-private theorem prod_X_perm (K : Type u) [CommSemiring K] (n : ℕ) (σ : Equiv.Perm (Fin n)) :
-    (∏ i : Fin n, genericMatrix K n (σ i) i) = MvPolynomial.monomial (permExp n σ) 1 := by
-  simpa only [genericMatrix, Matrix.of_apply, permExp] using
-    MvPolynomial.prod_X_eq_monomial (R := K) Finset.univ fun i : Fin n =>
-      finProdFinEquiv (σ i, i)
-
-private theorem factorial_le_card_support_of_permExp [CommSemiring K] {n : ℕ}
-    {p : MvPolynomial (Fin (n * n)) K} (hp : ∀ σ : Equiv.Perm (Fin n), p.coeff (permExp n σ) ≠ 0) :
-    n.factorial ≤ p.support.card := by
-  classical
-  calc n.factorial = Fintype.card (Equiv.Perm (Fin n)) := by
-        rw [Fintype.card_perm, Fintype.card_fin]
-    _ = (Finset.univ.image (permExp n)).card :=
-        (Finset.card_image_of_injective _ (permExp_injective n)).symm
-    _ ≤ p.support.card := Finset.card_le_card fun e he => by
-        obtain ⟨σ, -, rfl⟩ := Finset.mem_image.mp he
-        exact MvPolynomial.mem_support_iff.mpr (hp σ)
-
-/-- The `n × n` generic permanent has `≥ n!` monomials over any nontrivial commutative semiring. -/
-theorem factorial_le_card_support_permanent [CommSemiring K] [Nontrivial K] (n : ℕ) :
-    n.factorial ≤ (genericMatrix K n).permanent.support.card := by
-  refine factorial_le_card_support_of_permExp fun σ => ?_
-  rw [Matrix.permanent, MvPolynomial.coeff_sum, Finset.sum_eq_single σ]
-  · rw [prod_X_perm K n σ, MvPolynomial.coeff_monomial, ite_eq_left rfl]
-    exact one_ne_zero
-  · exact fun τ _ hτσ => by
-      rw [prod_X_perm K n τ, MvPolynomial.coeff_monomial,
-        ite_eq_right fun h => hτσ (permExp_injective n h).symm]
-  · exact fun h => absurd (Finset.mem_univ σ) h
-
-/-- The `n × n` generic determinant has `≥ n!` monomials over any nontrivial commutative ring. -/
-theorem factorial_le_card_support_det [CommRing K] [Nontrivial K] (n : ℕ) :
-    n.factorial ≤ (genericMatrix K n).det.support.card := by
-  refine factorial_le_card_support_of_permExp fun σ => ?_
-  have hC : ∀ τ : Equiv.Perm (Fin n), Equiv.Perm.sign τ • MvPolynomial.monomial (permExp n τ)
-      (1 : K) = MvPolynomial.C ((Equiv.Perm.sign τ : ℤ) : K) * MvPolynomial.monomial (permExp n τ)
-      1 := fun τ => by rw [Units.smul_def, zsmul_eq_mul, map_intCast]
-  rw [Matrix.det_apply, MvPolynomial.coeff_sum, Finset.sum_eq_single σ]
-  · rw [prod_X_perm K n σ, hC σ, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_monomial,
-      ite_eq_left rfl, mul_one]
-    rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;> simp [h]
-  · exact fun τ _ hτσ => by
-      rw [prod_X_perm K n τ, hC τ, MvPolynomial.coeff_C_mul, MvPolynomial.coeff_monomial,
-        ite_eq_right fun h => hτσ (permExp_injective n h).symm, mul_zero]
-  · exact fun h => absurd (Finset.mem_univ σ) h
-
 private theorem two_rpow_le_of_factorial_le_pow {n v S : ℕ} (hn : 4 ≤ n) (hv : 1 ≤ v)
     (hfac : n.factorial ≤ S ^ v) :
     (2 : ℝ) ^ (((n : ℝ) / (3 * (v : ℝ))) * Real.logb 2 ((n : ℝ) / 3)) ≤ (S : ℝ) := by
@@ -1346,7 +1255,8 @@ theorem size_lower_bound_of_topProdFanIn_le [CommSemiring K] {m n v : ℕ}
   have h1 : n.factorial ≤ (D.numBottomProd + 1) ^ v := hcard.trans <|
     card_support_depthFour_le D fun i _ => (D.length_topFactors_le_topProdFanIn i).trans hv
   exact ⟨h1, fun hn hv1 => two_rpow_le_of_factorial_le_pow hn hv1
-    (h1.trans (Nat.pow_le_pow_left D.numBottomProd_add_one_le_size v))⟩
+    (h1.trans (Nat.pow_le_pow_left
+      (show D.numBottomProd + 1 ≤ 1 + D.topFanIn + D.numBottomSum + D.numBottomProd by omega) v))⟩
 
 /-- **Tavenas Theorem 3** ([Tavenas2015, §7 Thm. 3, pp. 12-13]): homogeneous degree-`n` depth-four
 circuits with `≥ n!` monomials and bottom multiplication fan-in `≥ t ≥ 1` satisfy
@@ -1379,7 +1289,9 @@ theorem size_lower_bound_of_bottomFanIn_ge [CommSemiring K] {m n t : ℕ}
     omega
   · refine (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_).trans
       (two_rpow_le_of_factorial_le_pow hn hpos
-        (h1.trans (Nat.pow_le_pow_left D.numBottomProd_add_one_le_size (n / t))))
+        (h1.trans (Nat.pow_le_pow_left
+          (show D.numBottomProd + 1 ≤ 1 + D.topFanIn + D.numBottomSum + D.numBottomProd by omega)
+          (n / t))))
     have hdiv : ((n / t : ℕ) : ℝ) * (t : ℝ) ≤ (n : ℝ) := by exact_mod_cast Nat.div_mul_le_self n t
     have hnr : (4 : ℝ) ≤ n := by exact_mod_cast hn
     exact mul_le_mul_of_nonneg_right
@@ -1405,7 +1317,8 @@ theorem det_depthFour_tight (K : Type u) [CommRing K] [Nontrivial K] :
   refine ⟨exists_homogDepthFourCircuit_det K, fun c hc => ?_⟩
   let C₂ : ℝ := min (1 / (3 * (c + 1))) (c / 6)
   refine ⟨C₂, lt_min (by positivity) (by positivity), fun n hn D hpoly hbranch => ?_⟩
-  have hcard : n.factorial ≤ D.polynomial.support.card := hpoly ▸ factorial_le_card_support_det n
+  have hcard : n.factorial ≤ D.polynomial.support.card :=
+    hpoly ▸ (card_support_det_genericMatrix (K := K) n).ge
   have hnr : (4 : ℝ) ≤ n := by exact_mod_cast hn
   have hsqn : 2 ≤ √(n : ℝ) := by
     simpa [show (4 : ℝ) = 2 ^ 2 by norm_num] using Real.sqrt_le_sqrt hnr
@@ -1472,6 +1385,7 @@ private example : ∃ D : HomogDepthFourCircuit ℤ (2 * 2),
   refine ⟨D, hpoly, hhom, by rw [D.polynomial_toSPCircuit, hpoly], D.productDepth_toSPCircuit_le,
     Eq.mp (congrArg D.toSPFormula.HasBottomProdFanInLe hbot) D.hasBottomProdFanInLe_toSPFormula,
     D.formalDegree_toSPFormula_le hhom, (size_lower_bound_of_topProdFanIn_le D
-      (hpoly ▸ factorial_le_card_support_permanent 2) (by simp [D])).1⟩
+      (hpoly ▸ (card_support_permanent_genericMatrix (K := ℤ) 2).ge)
+      (HomogDepthFourCircuit.topProdFanIn_ofMonomials _).le).1⟩
 
 end Cslib.Circuits.Arithmetic.DepthReduction
