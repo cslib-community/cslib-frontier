@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
 public import CslibFrontier.Computability.PCP.TwoProverGame.Schmidt
 public import CslibFrontier.Foundations.Quantum.Bell
 public import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
-public import Cslib.Probability.PMF
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.Algebra.CStar
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Doubled two-prover games and perfect projective commuting strategies
@@ -38,7 +35,6 @@ state `|Φ_d⟩` (Alice measuring `M`, Bob measuring `Mᵀ`), commuting on pairs
 
 ## Main definitions
 
-* `Cslib.Quantum.POVM.ofKraus`: completes sub-normalized Kraus factors into a `POVM`.
 * `Cslib.PCP.TwoProverGame.doubled`: the doubled game on `Bool × X`.
 * `Cslib.PCP.TwoProverGame.PCCStrategy`: a finite-dimensional maximally-entangled projective
   commuting-on-support synchronous strategy on `G.doubled`.
@@ -51,10 +47,7 @@ state `|Φ_d⟩` (Alice measuring `M`, Bob measuring `Mᵀ`), commuting on pairs
 
 ## Main results
 
-* `Cslib.Quantum.posSemidef_of_diagDom`: Hermitian `ℓ¹` diagonal dominance implies `PosSemidef`.
 * `Cslib.PCP.TwoProverGame.quantumValue_doubled`: `G.doubled.quantumValue = G.quantumValue`.
-* `Cslib.PCP.TwoProverGame.quantumWinProb_of_map_uniformFin`: finite-sum winning probability
-  formula for games whose question distribution pushes forward `PMF.uniformOfFintype (Fin N)`.
 * `Cslib.PCP.TwoProverGame.PCCStrategy.prob_eq_trace`: trace correlation formula
   `Tr(E_a F_b) / d` on `|Φ_d⟩`.
 * `Cslib.PCP.TwoProverGame.PCCStrategy.isSynchronous`: every `PCCStrategy` is synchronous on
@@ -82,146 +75,6 @@ state `|Φ_d⟩` (Alice measuring `M`, Bob measuring `Mᵀ`), commuting on pairs
 -/
 
 public section
-
-namespace Cslib.Quantum.POVM
-
-open Matrix Finset
-open scoped ComplexOrder
-
-/-- Complete a family of sub-normalized Kraus factors `C : Fin nAns → Matrix (Fin d) (Fin d) ℂ`
-with `1 - ∑_a C_aᴴ C_a ≥ 0` into a `POVM` by absorbing the positive remainder into outcome `0`. -/
-noncomputable def ofKraus {d nAns : ℕ} (hn : 0 < nAns)
-    (C : Fin nAns → Matrix (Fin d) (Fin d) ℂ)
-    (hrem : (1 - ∑ a : Fin nAns, (C a)ᴴ * C a).PosSemidef) : POVM (Fin nAns) (Fin d) where
-  effect a :=
-    let E := (C a)ᴴ * C a
-    if a = ⟨0, hn⟩ then E + (1 - ∑ b : Fin nAns, (C b)ᴴ * C b) else E
-  posSemidef a := by
-    dsimp only
-    split_ifs
-    · exact (Matrix.posSemidef_conjTranspose_mul_self (C a)).add hrem
-    · exact Matrix.posSemidef_conjTranspose_mul_self (C a)
-  sum_effect := by
-    have hite (a : Fin nAns) :
-        (if a = ⟨0, hn⟩ then (C a)ᴴ * C a + (1 - ∑ b : Fin nAns, (C b)ᴴ * C b)
-          else (C a)ᴴ * C a) =
-          (C a)ᴴ * C a + if a = ⟨0, hn⟩ then (1 - ∑ b : Fin nAns, (C b)ᴴ * C b) else 0 := by
-      split_ifs <;> simp
-    simp only [hite, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-      add_sub_cancel]
-
-/-- Every effect of `POVM.ofKraus` dominates `(C a)ᴴ * C a` in the Loewner order. -/
-theorem ofKraus_effect_ge {d nAns : ℕ} (hn : 0 < nAns)
-    (C : Fin nAns → Matrix (Fin d) (Fin d) ℂ)
-    (hrem : (1 - ∑ a : Fin nAns, (C a)ᴴ * C a).PosSemidef) (a : Fin nAns) :
-    ((ofKraus hn C hrem).effect a - (C a)ᴴ * C a).PosSemidef := by
-  dsimp only [ofKraus]
-  split_ifs
-  · simpa only [add_sub_cancel_left] using hrem
-  · simpa only [sub_self] using Matrix.PosSemidef.zero
-
-end Cslib.Quantum.POVM
-
-namespace Cslib.Quantum
-
-open Matrix Finset
-open scoped ComplexOrder
-
-private theorem sum_erase_symm_half {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (w : ι → ι → ℝ) (v : ι → ℝ) (hsym : ∀ i j, w j i = w i j) :
-    (∑ i : ι, ∑ j ∈ Finset.univ.erase i, w i j * ((v i + v j) / 2)) =
-      ∑ i : ι, (∑ j ∈ Finset.univ.erase i, w i j) * v i := by
-  have hsplit (i : ι) :
-      ∑ j ∈ Finset.univ.erase i, w i j * ((v i + v j) / 2) =
-        (∑ j ∈ Finset.univ.erase i, w i j * (v i / 2)) +
-        (∑ j ∈ Finset.univ.erase i, w i j * (v j / 2)) := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun j _ => by ring
-  simp_rw [hsplit, Finset.sum_add_distrib]
-  have hswap :
-      (∑ i : ι, ∑ j ∈ Finset.univ.erase i, w i j * (v j / 2)) =
-      (∑ i : ι, ∑ j ∈ Finset.univ.erase i, w i j * (v i / 2)) := by
-    have herase (i : ι) (f : ι → ℝ) :
-        ∑ j ∈ Finset.univ.erase i, f j = ∑ j : ι, if j = i then 0 else f j := by
-      rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, ← Finset.filter_ne']
-    simp_rw [herase]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    by_cases hji : j = i
-    · simp [hji]
-    · simp [hji, Ne.symm hji, hsym j i]
-  rw [hswap]
-  simp_rw [← Finset.sum_mul]
-  rw [← Finset.sum_add_distrib]
-  exact Finset.sum_congr rfl fun i _ => by ring
-
-/-- **Hermitian `ℓ¹` diagonal dominance implies `Matrix.PosSemidef`** via
-`2 ‖u_i‖ ‖u_j‖ ≤ ‖u_i‖² + ‖u_j‖²`. -/
-theorem posSemidef_of_diagDom {ι : Type*} [Fintype ι] [DecidableEq ι] {H : Matrix ι ι ℂ}
-    (hH : H.IsHermitian)
-    (hdom : ∀ i : ι,
-      ∑ j ∈ Finset.univ.erase i, (|(H i j).re| + |(H i j).im|) ≤ (H i i).re) :
-    H.PosSemidef := by
-  refine Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg hH fun u => ?_
-  have hsym (i j : ι) : |(H j i).re| + |(H j i).im| = |(H i j).re| + |(H i j).im| := by
-    have hij : H j i = star (H i j) := by
-      simpa [Matrix.conjTranspose_apply] using (congrFun (congrFun hH.eq j) i).symm
-    rw [hij, Complex.star_def, Complex.conj_re, Complex.conj_im, abs_neg]
-  have hoff_le (i j : ι) :
-      -(star (u i) * H i j * u j).re ≤
-        (|(H i j).re| + |(H i j).im|) * ((‖u i‖ ^ 2 + ‖u j‖ ^ 2) / 2) := by
-    have h1 : -(star (u i) * H i j * u j).re ≤ ‖star (u i) * H i j * u j‖ :=
-      (neg_le_abs _).trans (Complex.abs_re_le_norm _)
-    have h2 : ‖star (u i) * H i j * u j‖ = ‖H i j‖ * (‖u i‖ * ‖u j‖) := by
-      simp only [norm_mul, norm_star]
-      ring
-    have h3 : ‖u i‖ * ‖u j‖ ≤ (‖u i‖ ^ 2 + ‖u j‖ ^ 2) / 2 := by
-      nlinarith [sq_nonneg (‖u i‖ - ‖u j‖)]
-    have h4 := Complex.norm_le_abs_re_add_abs_im (H i j)
-    have h5 : 0 ≤ |(H i j).re| + |(H i j).im| := add_nonneg (abs_nonneg _) (abs_nonneg _)
-    nlinarith [norm_nonneg (H i j), norm_nonneg (u i), norm_nonneg (u j)]
-  have hsplit : (star u ⬝ᵥ (H *ᵥ u)).re =
-      (∑ i : ι, (H i i).re * ‖u i‖ ^ 2) +
-        ∑ i : ι, ∑ j ∈ Finset.univ.erase i, (star (u i) * H i j * u j).re := by
-    simp only [dotProduct, mulVec, Finset.mul_sum, Complex.re_sum, Pi.star_apply,
-      ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Finset.add_sum_erase Finset.univ (fun j => (star (u i) * (H i j * u j)).re)
-      (Finset.mem_univ i)]
-    have hdiag : (star (u i) * (H i i * u i)).re = (H i i).re * ‖u i‖ ^ 2 := by
-      have him : (H i i).im = 0 := by
-        have hself := congrArg Complex.im (congrFun (congrFun hH.eq i) i)
-        simp only [Matrix.conjTranspose_apply, Complex.star_def, Complex.conj_im] at hself
-        linarith
-      have hcomm : star (u i) * (H i i * u i) = H i i * (star (u i) * u i) := by ring
-      rw [hcomm, Complex.mul_re, him, zero_mul, sub_zero]
-      congr 1
-      rw [Complex.star_def, Complex.conj_mul', ← Complex.ofReal_pow, Complex.ofReal_re]
-    rw [hdiag]
-    congr 1
-    exact Finset.sum_congr rfl fun j _ => by ring_nf
-  have hbound : -(∑ i : ι, ∑ j ∈ Finset.univ.erase i, (star (u i) * H i j * u j).re) ≤
-      ∑ i : ι, (H i i).re * ‖u i‖ ^ 2 := by
-    calc -(∑ i : ι, ∑ j ∈ Finset.univ.erase i, (star (u i) * H i j * u j).re)
-        = ∑ i : ι, ∑ j ∈ Finset.univ.erase i, -(star (u i) * H i j * u j).re := by simp
-      _ ≤ ∑ i : ι, ∑ j ∈ Finset.univ.erase i,
-            (|(H i j).re| + |(H i j).im|) * ((‖u i‖ ^ 2 + ‖u j‖ ^ 2) / 2) :=
-          Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => hoff_le i j
-      _ = ∑ i : ι, (∑ j ∈ Finset.univ.erase i, (|(H i j).re| + |(H i j).im|)) * ‖u i‖ ^ 2 :=
-          sum_erase_symm_half (fun i j => |(H i j).re| + |(H i j).im|) (fun i => ‖u i‖ ^ 2) hsym
-      _ ≤ ∑ i : ι, (H i i).re * ‖u i‖ ^ 2 :=
-          Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (hdom i) (sq_nonneg _)
-  change 0 ≤ (star u ⬝ᵥ (H *ᵥ u)).re
-  linarith
-
--- Concrete Hermitian `ℓ¹` diagonally dominant `2 × 2` matrix certified PSD.
-private example : (Matrix.of ![![(2 : ℂ), (1 : ℂ)], ![(1 : ℂ), (2 : ℂ)]]).PosSemidef := by
-  refine posSemidef_of_diagDom ?_ fun i => ?_
-  · ext i j
-    fin_cases i <;> fin_cases j <;> simp
-  · fin_cases i <;> simp
-
-end Cslib.Quantum
 
 namespace Cslib.PCP
 
@@ -659,59 +512,6 @@ private example :
     simp [TwoProverGame.quantumWinProb, TwoProverGame.answersWinProb_eq,
       TwoProverGame.acceptsRound_eq, G]
   linarith
-
-/-! ## Finite-sum winning probability for uniform-seed games -/
-
-/-- Finite-sum formula for `TwoProverGame.quantumWinProb` when `G.questions` is pushed forward
-from `PMF.uniformOfFintype (Fin N)` (`NeZero N`). -/
-theorem quantumWinProb_of_map_uniformFin {X Y A B ι κ : Type*}
-    [Fintype A] [Fintype B] [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
-    {N : ℕ} [NeZero N] (G : TwoProverGame X Y A B) (pairFn : Fin N → X × Y)
-    (hq : G.questions = (PMF.uniformOfFintype (Fin N)).map pairFn)
-    (S : QuantumStrategy X Y A B ι κ) [∀ x y a b, Decidable (G.accepts x y a b)] :
-    G.quantumWinProb S =
-      (∑ r : Fin N, ∑ a : A, ∑ b : B,
-        if G.accepts (pairFn r).1 (pairFn r).2 a b then
-          S.prob (pairFn r).1 (pairFn r).2 a b
-        else 0) / N := by
-  rw [TwoProverGame.quantumWinProb, TwoProverGame.answersWinProb_eq, hq, PMF.bind_map,
-    PMF.toOuterMeasure_bind_apply]
-  have hnonneg (r : Fin N) : 0 ≤ ∑ a : A, ∑ b : B,
-      if G.accepts (pairFn r).1 (pairFn r).2 a b then
-        S.prob (pairFn r).1 (pairFn r).2 a b
-      else 0 :=
-    Finset.sum_nonneg fun a _ => Finset.sum_nonneg fun b _ => by
-      split_ifs
-      · exact S.prob_nonneg _ _ _ _
-      · exact le_rfl
-  have hinner (r : Fin N) :
-      ((S.answers (pairFn r).1 (pairFn r).2).map fun ab => (pairFn r, ab)).toOuterMeasure
-        {z | G.AcceptsRound z} =
-      ENNReal.ofReal (∑ a : A, ∑ b : B,
-        if G.accepts (pairFn r).1 (pairFn r).2 a b then
-          S.prob (pairFn r).1 (pairFn r).2 a b
-        else 0) := by
-    rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, tsum_fintype,
-      Fintype.sum_prod_type]
-    rw [ENNReal.ofReal_sum_of_nonneg fun a _ => Finset.sum_nonneg fun b _ => by
-      split_ifs
-      · exact S.prob_nonneg _ _ _ _
-      · exact le_rfl]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [ENNReal.ofReal_sum_of_nonneg fun b _ => by
-      split_ifs
-      · exact S.prob_nonneg _ _ _ _
-      · exact le_rfl]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    by_cases hacc : G.accepts (pairFn r).1 (pairFn r).2 a b
-    · simp [TwoProverGame.acceptsRound_eq, hacc, QuantumStrategy.answers_apply,
-        QuantumStrategy.prob, POVM.prob, POVM.kronecker]
-    · simp [TwoProverGame.acceptsRound_eq, hacc]
-  simp only [Function.comp_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype,
-    hinner, ← Finset.mul_sum]
-  rw [← ENNReal.ofReal_sum_of_nonneg fun r _ => hnonneg r, div_eq_inv_mul]
-  ennreal_to_real
-  rw [ENNReal.toReal_ofReal (Finset.sum_nonneg fun r _ => hnonneg r)]
 
 end TwoProverGame
 

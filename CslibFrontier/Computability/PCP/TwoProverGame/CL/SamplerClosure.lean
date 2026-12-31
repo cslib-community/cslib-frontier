@@ -20,7 +20,10 @@ This module lifts the pure-math closure operations in
 conditionally linear samplers (`Cslib.PCP.CL.CLSampler`), preserving explicit factored
 `CLSampler.TimeBound` certificates via degree-tracked universal simulation
 ([Ji, Natarajan, Vidick, Wright and Yuen, §5.2][JNVWY2020],
-[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4)).
+[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4)). It also includes unconditional
+bitstring query-reduction lemmas for disjoint direct sums and two-level anchoring, and a closed
+9-level non-vacuity witness
+(`Cslib.PCP.CL.CLSampler.exists_anchored_bitLenIdentitySampler_clLevels`).
 
 ## Main definitions
 
@@ -28,13 +31,19 @@ conditionally linear samplers (`Cslib.PCP.CL.CLSampler`), preserving explicit fa
 
 ## Main results
 
+* `Cslib.PCP.CL.vecToBits_eval_truncate_prodDirectSum`,
+  `Cslib.PCP.CL.vecToBits_mapOfPrefix_prodDirectSum`,
+  `Cslib.PCP.CL.indicatorBits_factorOfPrefix_prodDirectSum`: unconditional bitstring query
+  reductions for disjoint direct sums.
+* `Cslib.PCP.CL.vecToBits_eval_truncate_anchor`,
+  `Cslib.PCP.CL.vecToBits_mapOfPrefix_anchor`,
+  `Cslib.PCP.CL.indicatorBits_factorOfPrefix_anchor`: unconditional bitstring query reductions
+  for two-level anchoring.
 * `Cslib.PCP.CL.CLSampler.exists_directSum`: `CLSampler` closure under disjoint direct sum.
 * `Cslib.PCP.CL.CLSampler.exists_anchor`: `CLSampler` closure under two-level anchoring
   (`ℓ → ℓ + 2`, lifting 7-level base samplers to `clLevels = 9`).
 * `Cslib.PCP.CL.CLSampler.exists_marginalize`: `CLSampler` closure under stage marginalization.
 * `Cslib.PCP.CL.CLSampler.exists_reindex`: `CLSampler` closure under polynomial-time reindexing.
-* `Cslib.PCP.CL.CLSampler.exists_anchored_bitLenIdentitySampler_clLevels`: concrete non-vacuity
-  witness for an anchored 9-level `CLSampler clLevels` on `Fin (2 + (encNat n).length)`.
 
 ## References
 
@@ -209,91 +218,199 @@ private theorem bitsToVec_comp_natAddEmb {s₁ s₂ : ℕ} (w : List Bool) :
   simp only [Function.comp_apply, bitsToVec, toZModSpace_apply, Fin.natAddEmb_apply,
     Fin.val_natAdd, List.getD_eq_getElem?_getD, List.getElem?_drop]
 
-private theorem prodDirectSum_emb_disjoint (s₁ s₂ : ℕ) :
-    Disjoint (Finset.univ.map (Fin.castAddEmb s₂)) (Finset.univ.map (Fin.natAddEmb s₁)) ∧
-    (∀ (i : Fin s₁) (j : Fin s₂), Fin.natAddEmb s₁ j ≠ Fin.castAdd s₂ i) ∧
-    (∀ (i : Fin s₂) (j : Fin s₁), Fin.castAddEmb s₂ j ≠ Fin.natAdd s₁ i) := by
-  have hne : ∀ (i : Fin s₁) (j : Fin s₂), Fin.natAddEmb s₁ j ≠ Fin.castAdd s₂ i := by
-    intro i j h
-    have hv : s₁ + j.val = i.val := congrArg Fin.val h
-    omega
-  refine ⟨Finset.disjoint_left.mpr fun _ h1 h2 => ?_, hne, fun i j h => hne j i h.symm⟩
-  obtain ⟨i₁, -, rfl⟩ := Finset.mem_map.mp h1
-  obtain ⟨i₂, -, heq⟩ := Finset.mem_map.mp h2
-  exact hne i₁ i₂ heq
+private theorem disjoint_map_of_forall_ne {ι ι₁ ι₂ : Type*}
+    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
+    (S₁ : Finset ι₁) (S₂ : Finset ι₂) : Disjoint (S₁.map e₁) (S₂.map e₂) := by
+  refine Finset.disjoint_left.mpr fun _ h1 h2 => ?_
+  obtain ⟨i, -, rfl⟩ := Finset.mem_map.mp h1
+  obtain ⟨j, -, heq⟩ := Finset.mem_map.mp h2
+  exact hdisj i j heq
+
+private theorem regComplProj_union_map_comp {F : Type*} [Semiring F]
+    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
+    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
+    (S₁ : Finset ι₁) (S₂ : Finset ι₂) (x : ι → F) :
+    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₁ = regComplProj S₁ (x ∘ e₁) ∧
+    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₂ = regComplProj S₂ (x ∘ e₂) := by
+  refine ⟨funext fun i => ?_, funext fun j => ?_⟩
+  · have hnot : e₁ i ∉ S₂.map e₂ := by
+      simp only [Finset.mem_map, not_exists, not_and]
+      exact fun j _ => hdisj i j
+    simp [hnot]
+  · have hnot : e₂ j ∉ S₁.map e₁ := by
+      simp only [Finset.mem_map, not_exists, not_and]
+      exact fun i _ => (hdisj i j).symm
+    simp [hnot]
+
+private theorem eval_truncate_mapEmb_directSum {F : Type*} [Semiring F]
+    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
+    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
+    {ℓ : ℕ} (k : ℕ) (P : CLFun F ι₁ ℓ) (Q : CLFun F ι₂ ℓ) (x : ι → F) :
+    (∀ i, (((P.mapEmb e₁).directSum (Q.mapEmb e₂)).truncate k).eval x (e₁ i) =
+      (P.truncate k).eval (x ∘ e₁) i) ∧
+    (∀ j, (((P.mapEmb e₁).directSum (Q.mapEmb e₂)).truncate k).eval x (e₂ j) =
+      (Q.truncate k).eval (x ∘ e₂) j) := by
+  induction k generalizing ℓ P Q x with
+  | zero => exact ⟨fun _ => rfl, fun _ => rfl⟩
+  | succ k ih =>
+    cases P with
+    | zero =>
+      cases Q with
+      | zero => exact ⟨fun _ => by simp [CLFun.mapEmb, CLFun.directSum],
+          fun _ => by simp [CLFun.mapEmb, CLFun.directSum]⟩
+    | cons S₁ L₁ next₁ =>
+      cases Q with
+      | cons S₂ L₂ next₂ =>
+        have hS := disjoint_map_of_forall_ne hdisj S₁ S₂
+        have hL₁ : (L₁.mapEmb e₁ x) ∘ e₁ = L₁ (x ∘ e₁) := funext (L₁.mapEmb_apply_emb e₁ x)
+        have hL₂ : (L₂.mapEmb e₂ x) ∘ e₂ = L₂ (x ∘ e₂) := funext (L₂.mapEmb_apply_emb e₂ x)
+        obtain ⟨hC₁, hC₂⟩ := regComplProj_union_map_comp hdisj S₁ S₂ x
+        have hstep :
+            ((((CLFun.cons S₁ L₁ next₁).mapEmb e₁).directSum
+                ((CLFun.cons S₂ L₂ next₂).mapEmb e₂)).truncate (k + 1)).eval x =
+              L₁.mapEmb e₁ x + L₂.mapEmb e₂ x +
+                ((((next₁ (L₁ (x ∘ e₁))).mapEmb e₁).directSum
+                  ((next₂ (L₂ (x ∘ e₂))).mapEmb e₂)).truncate k).eval
+                  (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) := by
+          simp only [CLFun.mapEmb, CLFun.directSum, CLFun.truncate_succ_cons, CLFun.eval_cons]
+          rw [(L₁.mapEmb e₁).regProj_left_directSum (L₂.mapEmb e₂) hS x,
+            (L₁.mapEmb e₁).regProj_right_directSum (L₂.mapEmb e₂) hS x,
+            hL₁, hL₂, RegLinear.directSum_apply]
+        obtain ⟨ih₁, ih₂⟩ := ih (next₁ (L₁ (x ∘ e₁))) (next₂ (L₂ (x ∘ e₂)))
+          (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x)
+        refine ⟨fun i => ?_, fun j => ?_⟩
+        · rw [congrFun hstep (e₁ i), Pi.add_apply, Pi.add_apply, L₁.mapEmb_apply_emb,
+            L₂.mapEmb_apply_of_forall_ne e₂ x (hdisj i), add_zero, ih₁ i, hC₁,
+            CLFun.truncate_succ_cons, CLFun.eval_cons, Pi.add_apply]
+        · rw [congrFun hstep (e₂ j), Pi.add_apply, Pi.add_apply, L₂.mapEmb_apply_emb,
+            L₁.mapEmb_apply_of_forall_ne e₁ x (fun i => (hdisj i j).symm), zero_add, ih₂ j, hC₂,
+            CLFun.truncate_succ_cons, CLFun.eval_cons, Pi.add_apply]
+
+private theorem mapOfPrefix_mapEmb_directSum {F : Type*} [Semiring F]
+    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
+    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
+    {ℓ : ℕ} (P : CLFun F ι₁ ℓ) (Q : CLFun F ι₂ ℓ) (k : ℕ) (u y : ι → F) :
+    (∀ i, ((P.mapEmb e₁).directSum (Q.mapEmb e₂)).mapOfPrefix k u y (e₁ i) =
+      P.mapOfPrefix k (u ∘ e₁) (y ∘ e₁) i) ∧
+    (∀ j, ((P.mapEmb e₁).directSum (Q.mapEmb e₂)).mapOfPrefix k u y (e₂ j) =
+      Q.mapOfPrefix k (u ∘ e₂) (y ∘ e₂) j) := by
+  induction P generalizing k u with
+  | zero => cases Q with | zero => exact ⟨fun _ => rfl, fun _ => rfl⟩
+  | cons S₁ L₁ next₁ ih =>
+    cases Q with
+    | cons S₂ L₂ next₂ =>
+      cases k with
+      | zero =>
+        refine ⟨fun i => ?_, fun j => ?_⟩
+        · change ((L₁.mapEmb e₁).directSum (L₂.mapEmb e₂)) y (e₁ i) = L₁ (y ∘ e₁) i
+          simp only [RegLinear.directSum_apply, Pi.add_apply, L₁.mapEmb_apply_emb,
+            L₂.mapEmb_apply_of_forall_ne e₂ y (hdisj i), add_zero]
+        · change ((L₁.mapEmb e₁).directSum (L₂.mapEmb e₂)) y (e₂ j) = L₂ (y ∘ e₂) j
+          simp only [RegLinear.directSum_apply, Pi.add_apply, L₂.mapEmb_apply_emb,
+            L₁.mapEmb_apply_of_forall_ne e₁ y (fun i => (hdisj i j).symm), zero_add]
+      | succ k =>
+        have hP₁ : (regProj (S₁.map e₁) u) ∘ e₁ = regProj S₁ (u ∘ e₁) := funext fun _ => by simp
+        have hP₂ : (regProj (S₂.map e₂) u) ∘ e₂ = regProj S₂ (u ∘ e₂) := funext fun _ => by simp
+        obtain ⟨hC₁, hC₂⟩ := regComplProj_union_map_comp hdisj S₁ S₂ u
+        obtain ⟨ih₁, ih₂⟩ := ih (regProj S₁ (u ∘ e₁)) (next₂ (regProj S₂ (u ∘ e₂))) k
+          (regComplProj (S₁.map e₁ ∪ S₂.map e₂) u)
+        refine ⟨fun i => ?_, fun j => ?_⟩
+        · change (((next₁ ((regProj (S₁.map e₁) (regProj (S₁.map e₁ ∪ S₂.map e₂) u)) ∘ e₁)).mapEmb
+            e₁).directSum ((next₂ ((regProj (S₂.map e₂) (regProj (S₁.map e₁ ∪ S₂.map e₂) u)) ∘
+            e₂)).mapEmb e₂)).mapOfPrefix k (regComplProj (S₁.map e₁ ∪ S₂.map e₂) u) y (e₁ i) = _
+          rw [regProj_regProj_of_subset Finset.subset_union_left,
+            regProj_regProj_of_subset Finset.subset_union_right, hP₁, hP₂, ih₁ i, hC₁,
+            CLFun.mapOfPrefix_cons_succ]
+        · change (((next₁ ((regProj (S₁.map e₁) (regProj (S₁.map e₁ ∪ S₂.map e₂) u)) ∘ e₁)).mapEmb
+            e₁).directSum ((next₂ ((regProj (S₂.map e₂) (regProj (S₁.map e₁ ∪ S₂.map e₂) u)) ∘
+            e₂)).mapEmb e₂)).mapOfPrefix k (regComplProj (S₁.map e₁ ∪ S₂.map e₂) u) y (e₂ j) = _
+          rw [regProj_regProj_of_subset Finset.subset_union_left,
+            regProj_regProj_of_subset Finset.subset_union_right, hP₁, hP₂, ih₂ j, hC₂,
+            CLFun.mapOfPrefix_cons_succ]
+
+private theorem factorOfPrefix_mapEmb_directSum {F : Type*} [Semiring F]
+    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
+    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
+    {ℓ : ℕ} (P : CLFun F ι₁ ℓ) (Q : CLFun F ι₂ ℓ) (k : ℕ) (u : ι → F) :
+    ((P.mapEmb e₁).directSum (Q.mapEmb e₂)).factorOfPrefix k u =
+      (P.factorOfPrefix k (u ∘ e₁)).map e₁ ∪ (Q.factorOfPrefix k (u ∘ e₂)).map e₂ := by
+  induction P generalizing k u with
+  | zero => cases Q with | zero => simp [CLFun.mapEmb, CLFun.directSum]
+  | cons S₁ L₁ next₁ ih =>
+    cases Q with
+    | cons S₂ L₂ next₂ =>
+      cases k with
+      | zero => rfl
+      | succ k =>
+        have hP₁ : (regProj (S₁.map e₁) u) ∘ e₁ = regProj S₁ (u ∘ e₁) := funext fun _ => by simp
+        have hP₂ : (regProj (S₂.map e₂) u) ∘ e₂ = regProj S₂ (u ∘ e₂) := funext fun _ => by simp
+        obtain ⟨hC₁, hC₂⟩ := regComplProj_union_map_comp hdisj S₁ S₂ u
+        simp only [CLFun.mapEmb, CLFun.directSum, CLFun.factorOfPrefix_cons_succ,
+          regProj_regProj_of_subset Finset.subset_union_left,
+          regProj_regProj_of_subset Finset.subset_union_right, hP₁, hP₂]
+        rw [ih _ _ k _, hC₁, hC₂]
 
 /-- Bitstring representation of a `prodDirectSum` marginal splits into left/right `take`/`drop`. -/
 theorem vecToBits_eval_truncate_prodDirectSum {s₁ s₂ ℓ : ℕ}
-    {P : CLFun (ZMod 2) (Fin s₁) ℓ} {Q : CLFun (ZMod 2) (Fin s₂) ℓ}
-    (hP : P.SupportedOn Finset.univ) (hQ : Q.SupportedOn Finset.univ) (j : ℕ) (w : List Bool) :
+    (P : CLFun (ZMod 2) (Fin s₁) ℓ) (Q : CLFun (ZMod 2) (Fin s₂) ℓ) (j : ℕ) (w : List Bool) :
     vecToBits (((P.prodDirectSum Q).truncate j).eval (bitsToVec (s₁ + s₂) w)) =
       vecToBits ((P.truncate j).eval (bitsToVec s₁ (w.take s₁))) ++
         vecToBits ((Q.truncate j).eval (bitsToVec s₂ (w.drop s₁))) := by
-  obtain ⟨hdisj, hne₁, hne₂⟩ := prodDirectSum_emb_disjoint s₁ s₂
+  obtain ⟨hL, hR⟩ := eval_truncate_mapEmb_directSum (e₁ := Fin.castAddEmb s₂)
+    (e₂ := Fin.natAddEmb s₁)
+    (fun i j h => Nat.ne_of_gt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right s₁ j.val))
+      (congrArg Fin.val h)) j P Q (bitsToVec (s₁ + s₂) w)
   rw [vecToBits_append_of_split]
   congr 1
   · congr 1
     funext i
-    simp only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight]
-    rw [(hP.mapEmb _).eval_truncate_directSum (hQ.mapEmb _) hdisj]
-    simp only [Pi.add_apply,
-      Q.eval_truncate_mapEmb_of_forall_ne _ j _ (hne₁ i), add_zero]
-    change ((P.mapEmb (Fin.castAddEmb s₂)).truncate j).eval _ ((Fin.castAddEmb s₂) i) = _
-    rw [P.eval_truncate_mapEmb_emb (Fin.castAddEmb s₂), bitsToVec_comp_castAddEmb]
+    simpa only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight,
+      bitsToVec_comp_castAddEmb, Fin.castAddEmb_apply] using hL i
   · congr 1
     funext i
-    simp only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight]
-    rw [(hP.mapEmb _).eval_truncate_directSum (hQ.mapEmb _) hdisj]
-    simp only [Pi.add_apply,
-      P.eval_truncate_mapEmb_of_forall_ne _ j _ (hne₂ i), zero_add]
-    change ((Q.mapEmb (Fin.natAddEmb s₁)).truncate j).eval _ ((Fin.natAddEmb s₁) i) = _
-    rw [Q.eval_truncate_mapEmb_emb (Fin.natAddEmb s₁), bitsToVec_comp_natAddEmb]
+    simpa only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight,
+      bitsToVec_comp_natAddEmb, Fin.natAddEmb_apply] using hR i
 
 /-- Bitstring representation of a `prodDirectSum` stage linear map splits into `take`/`drop`. -/
 theorem vecToBits_mapOfPrefix_prodDirectSum {s₁ s₂ ℓ : ℕ}
-    {P : CLFun (ZMod 2) (Fin s₁) ℓ} {Q : CLFun (ZMod 2) (Fin s₂) ℓ}
-    (hP : P.SupportedOn Finset.univ) (hQ : Q.SupportedOn Finset.univ) (k : ℕ) (u y : List Bool) :
+    (P : CLFun (ZMod 2) (Fin s₁) ℓ) (Q : CLFun (ZMod 2) (Fin s₂) ℓ) (k : ℕ) (u y : List Bool) :
     vecToBits ((P.prodDirectSum Q).mapOfPrefix k (bitsToVec (s₁ + s₂) u)
         (bitsToVec (s₁ + s₂) y)) =
       vecToBits (P.mapOfPrefix k (bitsToVec s₁ (u.take s₁)) (bitsToVec s₁ (y.take s₁))) ++
         vecToBits (Q.mapOfPrefix k (bitsToVec s₂ (u.drop s₁)) (bitsToVec s₂ (y.drop s₁))) := by
-  obtain ⟨hdisj, hne₁, hne₂⟩ := prodDirectSum_emb_disjoint s₁ s₂
+  obtain ⟨hL, hR⟩ := mapOfPrefix_mapEmb_directSum (e₁ := Fin.castAddEmb s₂)
+    (e₂ := Fin.natAddEmb s₁)
+    (fun i j h => Nat.ne_of_gt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right s₁ j.val))
+      (congrArg Fin.val h)) P Q k (bitsToVec (s₁ + s₂) u) (bitsToVec (s₁ + s₂) y)
   rw [vecToBits_append_of_split]
   congr 1
   · congr 1
     funext i
-    simp only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight]
-    rw [(hP.mapEmb _).mapOfPrefix_directSum (hQ.mapEmb _) hdisj]
-    simp only [Pi.add_apply,
-      Q.mapOfPrefix_mapEmb_of_forall_ne _ k _ _ (hne₁ i), add_zero]
-    change (P.mapEmb (Fin.castAddEmb s₂)).mapOfPrefix k _ _ ((Fin.castAddEmb s₂) i) = _
-    rw [P.mapOfPrefix_mapEmb_emb (Fin.castAddEmb s₂), bitsToVec_comp_castAddEmb,
-      bitsToVec_comp_castAddEmb]
+    have hi := hL i
+    rw [bitsToVec_comp_castAddEmb, bitsToVec_comp_castAddEmb] at hi
+    simpa only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight,
+      Fin.castAddEmb_apply] using hi
   · congr 1
     funext i
-    simp only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight]
-    rw [(hP.mapEmb _).mapOfPrefix_directSum (hQ.mapEmb _) hdisj]
-    simp only [Pi.add_apply,
-      P.mapOfPrefix_mapEmb_of_forall_ne _ k _ _ (hne₂ i), zero_add]
-    change (Q.mapEmb (Fin.natAddEmb s₁)).mapOfPrefix k _ _ ((Fin.natAddEmb s₁) i) = _
-    rw [Q.mapOfPrefix_mapEmb_emb (Fin.natAddEmb s₁), bitsToVec_comp_natAddEmb,
-      bitsToVec_comp_natAddEmb]
+    have hi := hR i
+    rw [bitsToVec_comp_natAddEmb, bitsToVec_comp_natAddEmb] at hi
+    simpa only [Function.comp_apply, CLFun.prodDirectSum, CLFun.embedLeft, CLFun.embedRight,
+      Fin.natAddEmb_apply] using hi
 
 /-- Factor indicator bitstring of `prodDirectSum` splits into left/right `take`/`drop`. -/
 theorem indicatorBits_factorOfPrefix_prodDirectSum {s₁ s₂ ℓ : ℕ}
-    {P : CLFun (ZMod 2) (Fin s₁) ℓ} {Q : CLFun (ZMod 2) (Fin s₂) ℓ}
-    (hP : P.SupportedOn Finset.univ) (hQ : Q.SupportedOn Finset.univ) (k : ℕ) (u : List Bool) :
+    (P : CLFun (ZMod 2) (Fin s₁) ℓ) (Q : CLFun (ZMod 2) (Fin s₂) ℓ) (k : ℕ) (u : List Bool) :
     indicatorBits ((P.prodDirectSum Q).factorOfPrefix k (bitsToVec (s₁ + s₂) u)) =
       indicatorBits (P.factorOfPrefix k (bitsToVec s₁ (u.take s₁))) ++
         indicatorBits (Q.factorOfPrefix k (bitsToVec s₂ (u.drop s₁))) := by
   unfold CLFun.prodDirectSum CLFun.embedLeft CLFun.embedRight
-  rw [(hP.mapEmb _).factorOfPrefix_directSum (hQ.mapEmb _) (prodDirectSum_emb_disjoint s₁ s₂).1,
-    CLFun.factorOfPrefix_mapEmb, CLFun.factorOfPrefix_mapEmb,
+  rw [factorOfPrefix_mapEmb_directSum
+      (fun i j h => Nat.ne_of_gt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right s₁ j.val))
+        (congrArg Fin.val h)) P Q k (bitsToVec (s₁ + s₂) u),
     bitsToVec_comp_castAddEmb, bitsToVec_comp_natAddEmb, indicatorBits_union_map_castAdd_natAdd]
 
 private theorem prodDirectSum_prefix_split {s₁ s₂ ℓ : ℕ}
-    {P : CLFun (ZMod 2) (Fin s₁) ℓ} {Q : CLFun (ZMod 2) (Fin s₂) ℓ}
-    (hP : P.SupportedOn Finset.univ) (hQ : Q.SupportedOn Finset.univ)
+    (P : CLFun (ZMod 2) (Fin s₁) ℓ) (Q : CLFun (ZMod 2) (Fin s₂) ℓ)
     (k : ℕ) (x : Fin (s₁ + s₂) → ZMod 2) :
     let u := vecToBits (((P.prodDirectSum Q).truncate k).eval x)
     min u.length s₁ = s₁ ∧
@@ -303,7 +420,7 @@ private theorem prodDirectSum_prefix_split {s₁ s₂ ℓ : ℕ}
   have hsplit : u =
       vecToBits ((P.truncate k).eval (bitsToVec s₁ ((vecToBits x).take s₁))) ++
         vecToBits ((Q.truncate k).eval (bitsToVec s₂ ((vecToBits x).drop s₁))) := by
-    have h := vecToBits_eval_truncate_prodDirectSum hP hQ k (vecToBits x)
+    have h := vecToBits_eval_truncate_prodDirectSum P Q k (vecToBits x)
     rwa [bitsToVec_vecToBits] at h
   refine ⟨?_, ⟨bitsToVec s₁ ((vecToBits x).take s₁), ?_⟩,
     ⟨bitsToVec s₂ ((vecToBits x).drop s₁), ?_⟩⟩
@@ -401,8 +518,7 @@ private theorem directSum_runs_marginal {ℓ deg₁ deg₂ : ℕ} {T₁ T₂ : �
   have h2 := runWord_marg_bits (hbd₂ n) w hj1 hjℓ (z := z.drop (S₁.dim n)) (by simp [hz])
   simp only [directSumPost, directSumSubQuery, decCLQuery.decode_enc, hdim₁, Option.getD_some,
     ofBits_encNat, hmin, ↓reduceIte, Bool.false_eq_true, h1, h2]
-  exact (vecToBits_eval_truncate_prodDirectSum (S₁.exact n w).supportedOn
-    (S₂.exact n w).supportedOn j z).symm
+  exact (vecToBits_eval_truncate_prodDirectSum (S₁.funOf n w) (S₂.funOf n w) j z).symm
 
 private theorem directSum_runs_linear {ℓ deg₁ deg₂ : ℕ} {T₁ T₂ : ℕ → ℕ}
     {S₁ S₂ : CLSampler ℓ} (hbd₁ : S₁.TimeBound T₁ deg₁) (hbd₂ : S₂.TimeBound T₂ deg₂)
@@ -421,16 +537,14 @@ private theorem directSum_runs_linear {ℓ deg₁ deg₂ : ℕ} {T₁ T₂ : ℕ
         (bitsToVec (S₁.dim n + S₂.dim n) u) (bitsToVec (S₁.dim n + S₂.dim n) y)) := by
   subst hu
   have hdim₁ := runWord_dim_bits (hbd₁ n)
-  obtain ⟨hmu, hu₁, hu₂⟩ := prodDirectSum_prefix_split (S₁.exact n w).supportedOn
-    (S₂.exact n w).supportedOn (j - 1) x
+  obtain ⟨hmu, hu₁, hu₂⟩ := prodDirectSum_prefix_split (S₁.funOf n w) (S₂.funOf n w) (j - 1) x
   have hmy : min y.length (S₁.dim n) = S₁.dim n := Nat.min_eq_right (by omega)
   have h1 := runWord_lin_bits (hbd₁ n) w hj1 hjℓ hu₁ (y := y.take (S₁.dim n))
     (List.length_take_of_le (by omega))
   have h2 := runWord_lin_bits (hbd₂ n) w hj1 hjℓ hu₂ (y := y.drop (S₁.dim n)) (by simp [hy])
   simp only [directSumPost, directSumSubQuery, decCLQuery.decode_enc, hdim₁, Option.getD_some,
     ofBits_encNat, hmu, hmy, ↓reduceIte, Bool.false_eq_true, h1, h2]
-  exact (vecToBits_mapOfPrefix_prodDirectSum (S₁.exact n w).supportedOn
-    (S₂.exact n w).supportedOn (j - 1) _ y).symm
+  exact (vecToBits_mapOfPrefix_prodDirectSum (S₁.funOf n w) (S₂.funOf n w) (j - 1) _ y).symm
 
 private theorem directSum_runs_factor {ℓ deg₁ deg₂ : ℕ} {T₁ T₂ : ℕ → ℕ}
     {S₁ S₂ : CLSampler ℓ} (hbd₁ : S₁.TimeBound T₁ deg₁) (hbd₂ : S₂.TimeBound T₂ deg₂)
@@ -448,14 +562,12 @@ private theorem directSum_runs_factor {ℓ deg₁ deg₂ : ℕ} {T₁ T₂ : ℕ
         (bitsToVec (S₁.dim n + S₂.dim n) u)) := by
   subst hu
   have hdim₁ := runWord_dim_bits (hbd₁ n)
-  obtain ⟨hmu, hu₁, hu₂⟩ := prodDirectSum_prefix_split (S₁.exact n w).supportedOn
-    (S₂.exact n w).supportedOn (j - 1) x
+  obtain ⟨hmu, hu₁, hu₂⟩ := prodDirectSum_prefix_split (S₁.funOf n w) (S₂.funOf n w) (j - 1) x
   have h1 := runWord_fac_bits (hbd₁ n) w hj1 hjℓ hu₁
   have h2 := runWord_fac_bits (hbd₂ n) w hj1 hjℓ hu₂
   simp only [directSumPost, directSumSubQuery, decCLQuery.decode_enc, hdim₁, Option.getD_some,
     ofBits_encNat, hmu, ↓reduceIte, Bool.false_eq_true, h1, h2]
-  exact (indicatorBits_factorOfPrefix_prodDirectSum (S₁.exact n w).supportedOn
-    (S₂.exact n w).supportedOn (j - 1) _).symm
+  exact (indicatorBits_factorOfPrefix_prodDirectSum (S₁.funOf n w) (S₂.funOf n w) (j - 1) _).symm
 
 /-- **`CLSampler` closure under direct sum:** given two `ℓ`-level CL samplers `S₁` and `S₂` with
 binary-computable degree-tracked step bounds, there exists an `ℓ`-level `CLSampler` presenting
@@ -631,23 +743,17 @@ private theorem anchor_bit_eq_zero_iff {s : ℕ} (w : Player) (z : List Bool) :
 
 private theorem anchor_prefix_facts {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) (Fin s) ℓ)
     (k : ℕ) (x : Fin (2 + s) → ZMod 2) :
-    let uVec := ((P.anchor w).truncate (k + 2)).eval x
-    let u := vecToBits uVec
+    let u := vecToBits (((P.anchor w).truncate (k + 2)).eval x)
     (x (anchorIdx w s) = 0 → u.getD (anchorPos w) false = false) ∧
       (x (anchorIdx w s) ≠ 0 → u.getD (anchorPos w) false = true) ∧
-      regProj {anchorIdx w s} uVec (anchorIdx w s) = x (anchorIdx w s) ∧
-      (regComplProj {anchorIdx w.other s} (regComplProj {anchorIdx w s} uVec)) ∘
-        (Fin.natAddEmb 2) = uVec ∘ (Fin.natAddEmb 2) ∧
       (x (anchorIdx w s) = 0 → u.drop 2 = vecToBits ((P.truncate k).eval (x ∘ Fin.natAdd 2))) := by
-  intro uVec u
-  have htr : uVec (anchorIdx w s) = x (anchorIdx w s) := by
+  intro u
+  have htr : ((P.anchor w).truncate (k + 2)).eval x (anchorIdx w s) = x (anchorIdx w s) := by
     cases k with
     | zero =>
-      change ((P.anchor w).truncate 2).eval x (anchorIdx w s) = x (anchorIdx w s)
       rw [eval_truncate_anchor_le_two w P (j := 2) (by omega) (by omega)]
       simp
     | succ k =>
-      change ((P.anchor w).truncate (k + 3)).eval x (anchorIdx w s) = x (anchorIdx w s)
       rw [eval_truncate_anchor_ge_two w P (j := k + 3) (by omega)]
       split_ifs with hx0
       · rw [hx0, CLFun.embedRight,
@@ -660,7 +766,7 @@ private theorem anchor_prefix_facts {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
     simp only [u, vecToBits, List.getElem_ofFn, toZModSpace_symm_apply]
     exact congrArg bitEquiv htr
-  refine ⟨?_, ?_, by rw [regProj_apply, ite_eq_left (Finset.mem_singleton_self _), htr], ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro hx0
     rw [hbit, hx0]
     rfl
@@ -674,28 +780,24 @@ private theorem anchor_prefix_facts {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 
       simpa [hv1] using (ZMod.natCast_zmod_val (x (anchorIdx w s))).symm
     rw [h1]
     rfl
-  · funext i
-    simp [Function.comp_apply, Fin.natAddEmb_apply, natAdd_ne_anchorIdx w s i,
-      natAdd_ne_anchorIdx w.other s i]
   · intro hx0
-    have hval : uVec ∘ Fin.natAdd 2 = (P.truncate k).eval (x ∘ Fin.natAdd 2) := by
+    have hval : (((P.anchor w).truncate (k + 2)).eval x) ∘ Fin.natAdd 2 =
+        (P.truncate k).eval (x ∘ Fin.natAdd 2) := by
       cases k with
       | zero =>
         funext i
-        rw [Function.comp_apply, show uVec = ((P.anchor w).truncate 2).eval x from rfl,
-          eval_truncate_anchor_le_two w P (j := 2) (by omega) (by omega)]
+        rw [Function.comp_apply, eval_truncate_anchor_le_two w P (j := 2) (by omega) (by omega)]
         simp only [natAdd_ne_anchorIdx w s i, ↓reduceIte, CLFun.truncate_zero, CLFun.eval_zero,
           Pi.zero_apply]
       | succ k =>
         funext i
-        rw [Function.comp_apply, show uVec = ((P.anchor w).truncate (k + 3)).eval x from rfl,
-          eval_truncate_anchor_ge_two w P (j := k + 3) (by omega), ite_eq_left hx0,
-          CLFun.embedRight]
+        rw [Function.comp_apply, eval_truncate_anchor_ge_two w P (j := k + 3) (by omega),
+          ite_eq_left hx0, CLFun.embedRight]
         change ((P.mapEmb (Fin.natAddEmb 2)).truncate (k + 1)).eval x ((Fin.natAddEmb 2) i) = _
         rw [P.eval_truncate_mapEmb_emb (Fin.natAddEmb 2)]
         rfl
-    rw [show u = vecToBits uVec from rfl, vecToBits_append_of_split (s₁ := 2),
-      List.drop_left' (length_vecToBits _), hval]
+    rw [show u = vecToBits (((P.anchor w).truncate (k + 2)).eval x) from rfl,
+      vecToBits_append_of_split (s₁ := 2), List.drop_left' (length_vecToBits _), hval]
 
 private def anchorSubQuery (p : ℕ × List Bool) : List Bool :=
   match decCLQuery.decode p.2 with
@@ -755,14 +857,14 @@ theorem computableInPolyTime_anchorMask {α : Type} {encIn : α ↪ List Bool}
   unfold anchorMask
   polytime
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_anchorBit {α : Type} {encIn : α ↪ List Bool}
     {w : α → Player} {z : α → List Bool}
     (hw : ComputableInPolyTime w encIn encPlayer) (hz : ComputableInPolyTime z encIn encBits) :
     ComputableInPolyTime (fun a => anchorBit (w a) (z a)) encIn encBool :=
   ComputableInPolyTime.bitsGetDWithInput hz (computableInPolyTime_anchorPos.comp hw) false
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_anchorPad {α : Type} {encIn : α ↪ List Bool}
     {f : α → Option (List Bool)} (hf : ComputableInPolyTime f encIn (encSilentOption encBits)) :
     ComputableInPolyTime (fun a => anchorPad (f a)) encIn encBits := by
@@ -804,25 +906,47 @@ private theorem computableInPolyTime_anchorPost :
     |>.of_enc_eq fun r => by
       cases h : decCLQuery.decode r.1.2 <;> simp [anchorPost, encCLQuery_elim, encCLQuery_toSum, h]
 
+private theorem regProj_anchor_bitsToVec_eq_zero_iff {s : ℕ} (w : Player) (u : List Bool) :
+    regProj {anchorIdx w s} (bitsToVec (2 + s) u) (anchorIdx w s) = 0 ↔
+      u.getD (anchorPos w) false = false := by
+  rw [regProj_apply, ite_eq_left (Finset.mem_singleton_self _), anchor_bit_eq_zero_iff]
+
+private theorem regComplProj_anchor_bitsToVec {s : ℕ} (w : Player) (u : List Bool) :
+    (regComplProj {anchorIdx w.other s} (regComplProj {anchorIdx w s} (bitsToVec (2 + s) u))) ∘
+      (Fin.natAddEmb 2) = bitsToVec s (u.drop 2) := by
+  funext i
+  simp only [Function.comp_apply, regComplProj_apply, Fin.natAddEmb_apply, Finset.mem_singleton,
+    natAdd_ne_anchorIdx w s i, natAdd_ne_anchorIdx w.other s i, ↓reduceIte,
+    bitsToVec, toZModSpace_apply, Fin.val_natAdd, List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+private theorem bitsToVec_anchorFactorSub (s : ℕ) (w : Player) (u : List Bool) :
+    bitsToVec s (if u.getD (anchorPos w) false then List.replicate (u.length - 2) false
+      else u.drop 2) = if u.getD (anchorPos w) false then 0 else bitsToVec s (u.drop 2) := by
+  split_ifs
+  · funext i
+    simp only [bitsToVec, toZModSpace_apply, List.getD_eq_getElem?_getD, Pi.zero_apply]
+    by_cases h : i.val < u.length - 2 <;> simp [h]
+  · rfl
+
 /-- Bitstring marginal reduction for an anchored presentation `P.anchor w`. -/
 theorem vecToBits_eval_truncate_anchor {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) (Fin s) ℓ)
-    {j : ℕ} {z : List Bool} (hj1 : 1 ≤ j) (hz : z.length = 2 + s) :
+    {j : ℕ} (hj1 : 1 ≤ j) (z : List Bool) :
     vecToBits (((P.anchor w).truncate j).eval (bitsToVec (2 + s) z)) =
       let a := z.getD (anchorPos w) false
-      if j ≤ 2 || a then anchorMask w a z.length
+      if j ≤ 2 || a then anchorMask w a (2 + s)
       else [false, false] ++ vecToBits ((P.truncate (j - 2)).eval (bitsToVec s (z.drop 2))) := by
   have hvec : (fun i : Fin (2 + s) =>
       if i = anchorIdx w s then bitsToVec (2 + s) z (anchorIdx w s) else 0) =
       (fun i => if i = anchorIdx w s then
         bitEquiv.symm (z.getD (anchorPos w) false) else 0) := rfl
   by_cases hj2 : j ≤ 2
-  · rw [eval_truncate_anchor_le_two w _ hj1 hj2, hvec, vecToBits_anchorSingle, ← hz]
+  · rw [eval_truncate_anchor_le_two w _ hj1 hj2, hvec, vecToBits_anchorSingle]
     simp [hj2]
   · rw [eval_truncate_anchor_ge_two w _ (by omega)]
     by_cases ha : z.getD (anchorPos w) false = true
     · have hnz : bitsToVec (2 + s) z (anchorIdx w s) ≠ 0 := fun h0 =>
         absurd (ha.symm.trans ((anchor_bit_eq_zero_iff w z).mp h0)) (by decide)
-      rw [ite_eq_right hnz, hvec, vecToBits_anchorSingle, ← hz]
+      rw [ite_eq_right hnz, hvec, vecToBits_anchorSingle]
       simp only [ha, Bool.or_true, ↓reduceIte]
     · have haf : z.getD (anchorPos w) false = false := Bool.eq_false_iff.mpr ha
       rw [ite_eq_left ((anchor_bit_eq_zero_iff w z).mpr haf)]
@@ -872,26 +996,12 @@ private theorem factorOfPrefix_anchor_succ_succ {s ℓ : ℕ} (w : Player)
         else (P.embedRight 2).zeroLike).factorOfPrefix k
           (regComplProj {anchorIdx w.other s} (regComplProj {anchorIdx w s} u)) := rfl
 
-private theorem anchor_prefix_facts_rt {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) (Fin s) ℓ)
-    (k : ℕ) (x : Fin (2 + s) → ZMod 2) :
-    let u := vecToBits (((P.anchor w).truncate (k + 2)).eval x)
-    let uVec := bitsToVec (2 + s) u
-    (x (anchorIdx w s) = 0 → u.getD (anchorPos w) false = false) ∧
-      (x (anchorIdx w s) ≠ 0 → u.getD (anchorPos w) false = true) ∧
-      regProj {anchorIdx w s} uVec (anchorIdx w s) = x (anchorIdx w s) ∧
-      (regComplProj {anchorIdx w.other s} (regComplProj {anchorIdx w s} uVec)) ∘
-        (Fin.natAddEmb 2) = uVec ∘ (Fin.natAddEmb 2) ∧
-      (x (anchorIdx w s) = 0 → u.drop 2 = vecToBits ((P.truncate k).eval (x ∘ Fin.natAdd 2))) := by
-  have h := anchor_prefix_facts w P k x
-  simpa only [bitsToVec_vecToBits] using h
-
 /-- Bitstring stage-map reduction for an anchored presentation `P.anchor w`. -/
 theorem vecToBits_mapOfPrefix_anchor {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) (Fin s) ℓ)
-    {j : ℕ} {u y : List Bool} {x : Fin (2 + s) → ZMod 2} (hj1 : 1 ≤ j)
-    (hu : u = vecToBits (((P.anchor w).truncate (j - 1)).eval x)) (hy : y.length = 2 + s) :
+    {j : ℕ} (hj1 : 1 ≤ j) (u y : List Bool) :
     vecToBits ((P.anchor w).mapOfPrefix (j - 1) (bitsToVec (2 + s) u) (bitsToVec (2 + s) y)) =
-      if j = 1 then anchorMask w (y.getD (anchorPos w) false) y.length
-      else if j = 2 || u.getD (anchorPos w) false then List.replicate y.length false
+      if j = 1 then anchorMask w (y.getD (anchorPos w) false) (2 + s)
+      else if j = 2 || u.getD (anchorPos w) false then List.replicate (2 + s) false
       else [false, false] ++
         vecToBits (P.mapOfPrefix (j - 3) (bitsToVec s (u.drop 2)) (bitsToVec s (y.drop 2))) := by
   by_cases hj1' : j = 1
@@ -906,21 +1016,19 @@ theorem vecToBits_mapOfPrefix_anchor {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod
       · simp only [regProj_apply, Finset.mem_singleton, hi, ↓reduceIte]
     change vecToBits ((P.anchor w).mapOfPrefix 0 _ (bitsToVec (2 + s) y)) = _
     simp only [↓reduceIte, CLFun.anchor, CLFun.mapOfPrefix_cons_zero,
-      RegLinear.id_apply, hvec, vecToBits_anchorSingle, ← hy]
+      RegLinear.id_apply, hvec, vecToBits_anchorSingle]
   · by_cases hj2' : j = 2
     · subst hj2'
       change vecToBits ((P.anchor w).mapOfPrefix 1 _ (bitsToVec (2 + s) y)) = _
       simp only [show (2 : ℕ) ≠ 1 by omega, ↓reduceIte, decide_true, Bool.true_or,
         CLFun.anchor, CLFun.mapOfPrefix_cons_succ, CLFun.mapOfPrefix_cons_zero,
-        RegLinear.zero_apply, vecToBits_zero, ← hy]
+        RegLinear.zero_apply, vecToBits_zero]
     · obtain ⟨k, rfl⟩ : ∃ k, j = k + 3 := ⟨j - 3, by omega⟩
-      have hu' : u = vecToBits (((P.anchor w).truncate (k + 2)).eval x) := hu
-      subst hu'
-      obtain ⟨hbf, hbt, hproj, hcompl, _⟩ := anchor_prefix_facts_rt w P k x
       change vecToBits ((P.anchor w).mapOfPrefix (k + 2) _ (bitsToVec (2 + s) y)) = _
-      by_cases hx0 : x (anchorIdx w s) = 0
-      · rw [mapOfPrefix_anchor_succ_succ_eq_zero w P k (hproj.trans hx0)]
-        simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, hbf hx0, decide_false,
+      by_cases ha : u.getD (anchorPos w) false = false
+      · rw [mapOfPrefix_anchor_succ_succ_eq_zero w P k
+          ((regProj_anchor_bitsToVec_eq_zero_iff w u).mpr ha)]
+        simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, ha, decide_false,
           Bool.or_false, Bool.false_eq_true, ↓reduceIte, CLFun.embedRight]
         rw [vecToBits_zero_two_append _
           (P.mapOfPrefix_mapEmb_of_forall_ne (Fin.natAddEmb 2) k _ _
@@ -931,54 +1039,49 @@ theorem vecToBits_mapOfPrefix_anchor {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod
         funext i
         rw [Function.comp_apply]
         change (P.mapEmb (Fin.natAddEmb 2)).mapOfPrefix k _ _ ((Fin.natAddEmb 2) i) = _
-        rw [P.mapOfPrefix_mapEmb_emb (Fin.natAddEmb 2), hcompl, bitsToVec_comp_natAddEmb,
+        rw [P.mapOfPrefix_mapEmb_emb (Fin.natAddEmb 2), regComplProj_anchor_bitsToVec,
           bitsToVec_comp_natAddEmb]
         rfl
-      · rw [mapOfPrefix_anchor_succ_succ_ne_zero w P k (hproj.symm ▸ hx0)]
-        simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, hbt hx0, decide_false,
-          Bool.or_true, ↓reduceIte, vecToBits_zero, hy]
+      · have hat : u.getD (anchorPos w) false = true := Bool.eq_true_of_not_eq_false ha
+        have hnz : regProj {anchorIdx w s} (bitsToVec (2 + s) u) (anchorIdx w s) ≠ 0 := fun h0 =>
+          ha ((regProj_anchor_bitsToVec_eq_zero_iff w u).mp h0)
+        rw [mapOfPrefix_anchor_succ_succ_ne_zero w P k hnz]
+        simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, hat, decide_false,
+          Bool.or_true, ↓reduceIte, vecToBits_zero]
 
 /-- Bitstring factor-indicator reduction for an anchored presentation `P.anchor w`. -/
 theorem indicatorBits_factorOfPrefix_anchor {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) (Fin s) ℓ)
-    {j : ℕ} {u : List Bool} {x : Fin (2 + s) → ZMod 2} (hj1 : 1 ≤ j)
-    (hu : u = vecToBits (((P.anchor w).truncate (j - 1)).eval x)) :
+    {j : ℕ} (hj1 : 1 ≤ j) (u : List Bool) :
     indicatorBits ((P.anchor w).factorOfPrefix (j - 1) (bitsToVec (2 + s) u)) =
-      if j = 1 then anchorMask w true u.length
-      else if j = 2 then anchorMask w.other true u.length
-      else
-        let a := u.getD (anchorPos w) false
-        [false, false] ++ indicatorBits (P.factorOfPrefix (j - 3)
-          (bitsToVec s (if a then List.replicate (u.length - 2) false else u.drop 2))) := by
+      if j = 1 then anchorMask w true (2 + s)
+      else if j = 2 then anchorMask w.other true (2 + s)
+      else [false, false] ++ indicatorBits (P.factorOfPrefix (j - 3)
+        (if u.getD (anchorPos w) false then 0 else bitsToVec s (u.drop 2))) := by
   by_cases hj1' : j = 1
   · subst hj1'
     change indicatorBits ((P.anchor w).factorOfPrefix 0 _) = _
     simp only [↓reduceIte, CLFun.anchor, CLFun.factorOfPrefix_cons_zero,
-      hu, length_vecToBits, indicatorBits_anchorSingleton]
+      indicatorBits_anchorSingleton]
   · by_cases hj2' : j = 2
     · subst hj2'
       change indicatorBits ((P.anchor w).factorOfPrefix 1 _) = _
       simp only [show (2 : ℕ) ≠ 1 by omega, ↓reduceIte, CLFun.anchor,
         CLFun.factorOfPrefix_cons_succ, CLFun.factorOfPrefix_cons_zero,
-        hu, length_vecToBits, indicatorBits_anchorSingleton]
+        indicatorBits_anchorSingleton]
     · obtain ⟨k, rfl⟩ : ∃ k, j = k + 3 := ⟨j - 3, by omega⟩
-      have hu' : u = vecToBits (((P.anchor w).truncate (k + 2)).eval x) := hu
-      subst hu'
-      obtain ⟨hbf, hbt, hproj, hcompl, _⟩ := anchor_prefix_facts_rt w P k x
       change indicatorBits ((P.anchor w).factorOfPrefix (k + 2) _) = _
-      rw [factorOfPrefix_anchor_succ_succ, hproj]
-      by_cases hx0 : x (anchorIdx w s) = 0
-      · simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, hbf hx0, Bool.false_eq_true,
-          ↓reduceIte, Nat.add_sub_cancel, hx0, CLFun.embedRight, CLFun.factorOfPrefix_mapEmb,
-          hcompl, bitsToVec_comp_natAddEmb, indicatorBits_map_natAdd_two]
-      · have hlen_sub :
-            (vecToBits (((P.anchor w).truncate (k + 2)).eval x)).length - 2 = s := by
-          rw [length_vecToBits]
-          omega
-        have h0vec : bitsToVec s (List.replicate s false) = 0 := by
-          rw [← vecToBits_zero s, bitsToVec_vecToBits]
-        simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, hbt hx0, hlen_sub,
-          ↓reduceIte, Nat.add_sub_cancel, h0vec, hx0, CLFun.factorOfPrefix_zeroLike,
-          CLFun.embedRight, CLFun.factorOfPrefix_mapEmb, indicatorBits_map_natAdd_two]
+      rw [factorOfPrefix_anchor_succ_succ]
+      by_cases ha : u.getD (anchorPos w) false = false
+      · have h0 := (regProj_anchor_bitsToVec_eq_zero_iff (s := s) w u).mpr ha
+        simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, ha, Bool.false_eq_true,
+          ↓reduceIte, Nat.add_sub_cancel, h0, CLFun.embedRight, CLFun.factorOfPrefix_mapEmb,
+          regComplProj_anchor_bitsToVec, indicatorBits_map_natAdd_two]
+      · have hat : u.getD (anchorPos w) false = true := Bool.eq_true_of_not_eq_false ha
+        have hnz : regProj {anchorIdx w s} (bitsToVec (2 + s) u) (anchorIdx w s) ≠ 0 := fun h0 =>
+          ha ((regProj_anchor_bitsToVec_eq_zero_iff (s := s) w u).mp h0)
+        simp only [show k + 3 ≠ 1 by omega, show k + 3 ≠ 2 by omega, hat, ↓reduceIte,
+          Nat.add_sub_cancel, hnz, CLFun.factorOfPrefix_zeroLike, CLFun.embedRight,
+          CLFun.factorOfPrefix_mapEmb, indicatorBits_map_natAdd_two]
         rfl
 
 private theorem anchor_factor_sub_valid {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) (Fin s) ℓ)
@@ -986,7 +1089,7 @@ private theorem anchor_factor_sub_valid {s ℓ : ℕ} (w : Player) (P : CLFun (Z
     let u := vecToBits (((P.anchor w).truncate (k + 2)).eval x)
     ∃ x', (if u.getD (anchorPos w) false then List.replicate (u.length - 2) false
       else u.drop 2) = vecToBits ((P.truncate k).eval x') := by
-  obtain ⟨hbf, hbt, _, _, hdrop⟩ := anchor_prefix_facts w P k x
+  obtain ⟨hbf, hbt, hdrop⟩ := anchor_prefix_facts w P k x
   by_cases hx0 : x (anchorIdx w s) = 0
   · exact ⟨x ∘ Fin.natAdd 2, by simp only [hbf hx0, Bool.false_eq_true, ↓reduceIte, hdrop hx0]⟩
   · have hlen : (vecToBits (((P.anchor w).truncate (k + 2)).eval x)).length - 2 = s := by
@@ -1018,17 +1121,16 @@ theorem CLSampler.exists_anchor {ℓ deg : ℕ} {T : ℕ → ℕ}
         Option.getD_some, ofBits_encNat, Nat.add_comm (S.dim n) 2] using hq n .dimension⟩
     runs_marginal := fun n w j z hj1 hjℓ hz => ⟨B n (.marginal w j z), by
       have h := hq n (.marginal w j z)
-      rw [vecToBits_eval_truncate_anchor w (S.funOf n w) hj1 hz]
+      rw [vecToBits_eval_truncate_anchor w (S.funOf n w) hj1 z, ← hz]
       by_cases hc : (j ≤ 2 || z.getD (anchorPos w) false) = true
       · simpa only [anchorPost, anchorBit, decCLQuery.decode_enc, hc, ↓reduceIte] using h
       · have hj3 : 3 ≤ j := Nat.lt_of_not_ge fun h2 => hc (by simp [h2])
         simpa only [anchorPost, anchorBit, anchorPad, anchorSubQuery, decCLQuery.decode_enc, hc,
           Bool.false_eq_true, ↓reduceIte, runWord_marg_bits (hbd n) w (j := j - 2) (z := z.drop 2)
             (by omega) (by omega) (by simp [hz]), Option.getD_some] using h⟩
-    runs_linear := fun n w j u y hj1 hjℓ hu hy => ⟨B n (.linear w j u y), by
-      obtain ⟨x, hx⟩ := hu
+    runs_linear := fun n w j u y hj1 hjℓ ⟨x, hx⟩ hy => ⟨B n (.linear w j u y), by
       have h := hq n (.linear w j u y)
-      rw [vecToBits_mapOfPrefix_anchor w (S.funOf n w) hj1 hx hy]
+      rw [vecToBits_mapOfPrefix_anchor w (S.funOf n w) hj1 u y, ← hy]
       by_cases h1 : j = 1
       · simpa only [anchorPost, anchorBit, decCLQuery.decode_enc, h1, ↓reduceIte] using h
       · by_cases h2 : (j = 2 || u.getD (anchorPos w) false) = true
@@ -1037,19 +1139,18 @@ theorem CLSampler.exists_anchor {ℓ deg : ℕ} {T : ℕ → ℕ}
           obtain ⟨k, rfl⟩ : ∃ k, j = k + 3 := ⟨j - 3, by omega⟩
           have hu' : u = vecToBits ((((S.funOf n w).anchor w).truncate (k + 2)).eval x) := hx
           subst hu'
-          obtain ⟨_, hbt, _, _, hdrop⟩ := anchor_prefix_facts_rt w (S.funOf n w) k x
+          obtain ⟨_, hbt, hdrop⟩ := anchor_prefix_facts w (S.funOf n w) k x
           have hx0 : x (anchorIdx w (S.dim n)) = 0 :=
             by_contra fun hnz => h2 (by simp only [hbt hnz, Bool.or_true])
           simp only [anchorPost, anchorBit, anchorPad, anchorSubQuery, decCLQuery.decode_enc, h1,
             h2, Option.getD_some, Bool.false_eq_true, ↓reduceIte, show k + 3 - 2 = k + 1 from rfl,
             runWord_lin_bits (hbd n) w (j := k + 1) (by omega) (by omega)
               ⟨x ∘ Fin.natAdd 2, hdrop hx0⟩ (y := y.drop 2) (by simp [hy])] at h ⊢
-          exact h.trans (congrArg (fun m => some ([false, false] ++
-            vecToBits (((S.funOf n w).mapOfPrefix m _).toLinearMap _))) (by omega))⟩
-    runs_factor := fun n w j u hj1 hjℓ hu => ⟨B n (.factor w j u), by
-      obtain ⟨x, hx⟩ := hu
+          exact h⟩
+    runs_factor := fun n w j u hj1 hjℓ ⟨x, hx⟩ => ⟨B n (.factor w j u), by
       have h := hq n (.factor w j u)
-      rw [indicatorBits_factorOfPrefix_anchor w (S.funOf n w) hj1 hx]
+      rw [indicatorBits_factorOfPrefix_anchor w (S.funOf n w) hj1 u,
+        ← show u.length = 2 + S.dim n by rw [hx, length_vecToBits]]
       by_cases h1 : j = 1
       · simpa only [anchorPost, decCLQuery.decode_enc, h1, ↓reduceIte] using h
       · by_cases h2 : j = 2
@@ -1060,7 +1161,7 @@ theorem CLSampler.exists_anchor {ℓ deg : ℕ} {T : ℕ → ℕ}
           simpa only [anchorPost, anchorPad, anchorSubQuery, decCLQuery.decode_enc, h1, h2,
             ↓reduceIte, Nat.add_sub_cancel, show k + 3 - 2 = k + 1 from rfl, Option.getD_some,
             runWord_fac_bits (hbd n) w (j := k + 1) (by omega) (by omega)
-              (anchor_factor_sub_valid w (S.funOf n w) k x)] using h⟩
+              (anchor_factor_sub_valid w (S.funOf n w) k x), bitsToVec_anchorFactorSub] using h⟩
     halts := fun n x => ⟨_, Option.isSome_iff_exists.mpr ⟨_, hrun n x⟩⟩
   }, C, K, df, ⟨rfl, fun _ _ => rfl⟩, hbd'⟩
 
@@ -1122,8 +1223,8 @@ private theorem computableInPolyTime_marginalizePost (k : ℕ) :
     cases decCLQuery.decode r.1.2 <;> rfl
 
 private theorem marginalize_runs_marginal {ℓ deg : ℕ} {T : ℕ → ℕ} (S : CLSampler ℓ)
-    {k n j : ℕ} {w : Player} {z : List Bool} (hk : k ≤ ℓ) (hbd : S.TimeBound T deg)
-    (hj1 : 1 ≤ j) (hz : z.length = S.dim n) :
+    {k n j : ℕ} {w : Player} {z : List Bool} (hbd : S.TimeBound T deg)
+    (hj1 : 1 ≤ j) (hjℓ : j ≤ ℓ) (hz : z.length = S.dim n) :
     marginalizePost k ((n, encCLQuery (.marginal w j z)),
       Universal.runWord S.desc
         (encIndexedBits (n, marginalizeSubQuery k (n, encCLQuery (.marginal w j z))))
@@ -1139,7 +1240,7 @@ private theorem marginalize_runs_marginal {ℓ deg : ℕ} {T : ℕ → ℕ} (S :
       · exact (Nat.min_eq_left hjk).symm
       · exact (Nat.min_eq_right (by omega)).symm
     have hsub := runWord_marg_bits (hbd n) w (j := min j k) (z := z)
-      (by omega) ((Nat.min_le_right j k).trans hk) hz
+      (by omega) ((Nat.min_le_left j k).trans hjℓ) hz
     simp only [hk0, ↓reduceIte, marginalizeSubQuery, decCLQuery.decode_enc, hmin, hsub,
       Option.getD_some]
 
@@ -1185,11 +1286,11 @@ private theorem marginalize_runs_factor {ℓ deg : ℕ} {T : ℕ → ℕ} (S : C
     ((S.exact n w).supportedOn.factorOfPrefix_marginalize_eval_truncate k (j - 1) x).symm
 
 /-- **`CLSampler` closure under marginalization:** given an `ℓ`-level CL sampler `S` with a
-binary-computable degree-tracked step bound and any stage cutoff `k ≤ ℓ`, there exists an
+binary-computable degree-tracked step bound and any stage cutoff `k : ℕ`, there exists an
 `ℓ`-level `CLSampler` presenting `(S.funOf n w).marginalize k` with an explicit polynomial
 `TimeBound` in `T n + (encNat n).length + 1`. -/
 theorem CLSampler.exists_marginalize {ℓ deg : ℕ} {T : ℕ → ℕ}
-    (S : CLSampler ℓ) (k : ℕ) (hk : k ≤ ℓ) (hbd : S.TimeBound T deg)
+    (S : CLSampler ℓ) (k : ℕ) (hbd : S.TimeBound T deg)
     (hT : ComputableInPolyTime T encNat encNat) :
     ∃ (S' : CLSampler ℓ) (C K deg_out : ℕ),
       (∃ hdim : S'.dim = S.dim,
@@ -1209,10 +1310,10 @@ theorem CLSampler.exists_marginalize {ℓ deg : ℕ} {T : ℕ → ℕ}
       simp only [marginalizePost, marginalizeSubQuery, decCLQuery.decode_enc, h1,
         Option.getD_some] at h
       exact h⟩
-    runs_marginal := fun n w j z hj1 _ hz => ⟨_, by
+    runs_marginal := fun n w j z hj1 hjℓ hz => ⟨_, by
       have h : Universal.runWord d (encIndexedCLQuery (n, .marginal w j z)) _ = _ :=
         hrun n (encCLQuery (.marginal w j z))
-      rwa [marginalize_runs_marginal S hk hbd hj1 hz] at h⟩
+      rwa [marginalize_runs_marginal S hbd hj1 hjℓ hz] at h⟩
     runs_linear := fun n w j u y hj1 hjℓ hu hy => ⟨_, by
       obtain ⟨x, hx⟩ := hu
       have h : Universal.runWord d (encIndexedCLQuery (n, .linear w j u y)) _ = _ :=

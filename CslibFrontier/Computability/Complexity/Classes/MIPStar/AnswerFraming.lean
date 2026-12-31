@@ -315,7 +315,8 @@ theorem sentinelFrame_sentinelUnframe {T : ℕ} {w u : List Bool}
 
 /-- Fixed-length `Fin B → Bool` encoding of a `BoundedAns T` (round-trips when `T + 1 ≤ B`). -/
 @[expose] def sentinelFrameFin (T B : ℕ) (u : BoundedAns T) : Fin B → Bool :=
-  fun i => (sentinelFrame (B - 1) u.val).getD i false
+  let w := sentinelFrame (B - 1) u.val
+  fun i => w.getD i false
 
 /-- `List.ofFn (sentinelFrameFin T B u)` recovers `sentinelFrame (B - 1) u.val` for `T + 1 ≤ B`. -/
 @[simp, scoped grind =]
