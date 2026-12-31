@@ -141,7 +141,7 @@ theorem IsDrawing.disjoint_clipped_route_vertexBox (hD : D.IsDrawing) (hO : D.Is
 incidence of that edge at the vertex. A loop can have two cut points in the same box. -/
 theorem IsDrawing.clipped_route_vertexBox_contact (hD : D.IsDrawing) (hO : D.IsOrthogonal)
     (hG : G.IsWellFormed) (e : G.EdgeCopy) (v : PeriodicGraph.VertexCopy V d)
-    (hv : v.vertex ∈ G.vertices) {k radius : ℕ} (hr : 0 < radius) (hk : 2 * radius < k)
+    (hv : v.vertex ∈ G.vertices) {k radius : ℕ} (hk : 2 * radius < k)
     {p : ℝ × ℝ} (hp : p ∈ support (clipEnds k radius (D.liftRoute e)))
     (hb : inPointBox ((D.dilate k).liftPoint v) radius p) :
     ∃ i : PeriodicGraph.Incidence G.EdgeCopy, i.edge = e ∧ i.vertexCopy = v ∧
@@ -172,15 +172,11 @@ theorem IsDrawing.clipped_route_vertexBox_contact (hD : D.IsDrawing) (hO : D.IsO
     rw [hpart, hvertex, ← liftPoint_dilate]
     exact hb
   obtain ⟨c, x, hcenter, hcut, hp'⟩ :=
-    clipEnds_endpointBox_contact hl (hO.lift e) hS hr hk b hp hpbox
+    clipEnds_endpointBox_contact hl (hO.lift e) hS hk b hp hpbox
   let i : PeriodicGraph.Incidence G.EdgeCopy := ⟨e, c⟩
   have hi : i.vertexCopy = v := by
-    have hm : i.vertexCopy.vertex ∈ G.vertices := by
-      cases c
-      · exact (e.endpoints_mem hG).1
-      · exact (e.endpoints_mem hG).2
     rw [hpart, hpart, hvertex] at hcenter
-    exact hD.liftPoint_injOn hm hv hcenter
+    exact hD.liftPoint_injOn (i.vertex_mem hG) hv hcenter
   have hx := Option.some.inj (hcut.symm.trans (clipped_route_endpoint hD i k radius))
   rw [hi] at hx
   exact ⟨i, rfl, hi, hp'.trans (congrArg realPoint hx)⟩

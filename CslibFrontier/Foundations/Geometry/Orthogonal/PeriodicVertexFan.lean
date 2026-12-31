@@ -228,12 +228,6 @@ private theorem centeredReplacement_in_box [DecidableEq V] {D : PeriodicDrawing 
       rcases hstep with rfl | rfl | rfl | rfl <;> decide
     simpa [inPointBox] using support_bounds_of_points hbounds hp
 
-private theorem inPointBox_translate {p : ℝ × ℝ} (v : Point) {r : ℕ}
-    (h : inPointBox 0 r p) : inPointBox v r (p + realPoint v) := by
-  simp only [inPointBox, realPoint, Prod.fst_add, Prod.snd_add, Prod.fst_zero,
-    Prod.snd_zero, Int.cast_zero, zero_sub, zero_add] at h ⊢
-  exact ⟨by linarith [h.1], by linarith [h.2.1], by linarith [h.2.2.1], by linarith [h.2.2.2]⟩
-
 private theorem replacementAt_in_box [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hO : D.IsOrthogonal) (chosen : ∀ v, G.degree v = 3 → G.ProtoEnds v)
     (j : PeriodicGraph.Incidence G.EdgeCopy) {p : ℝ × ℝ}
@@ -241,7 +235,9 @@ private theorem replacementAt_in_box [DecidableEq V] {D : PeriodicDrawing G}
     inPointBox (32 • D.liftPoint j.vertexCopy) 8 p := by
   rw [replacementAt, support_translate] at hp
   obtain ⟨q, hq, rfl⟩ := hp
-  exact inPointBox_translate _ (centeredReplacement_in_box hD hO chosen j hq)
+  simpa only [zero_add] using
+    (inPointBox_translate_iff 0 (32 • D.liftPoint j.vertexCopy) 8 q).mpr
+      (centeredReplacement_in_box hD hO chosen j hq)
 
 private theorem straight_cardinalPort {u v : Point} (hu : UnitVector u) (hv : UnitVector v)
     (hp : realPoint (8 • u) ∈ support [0, 8 • v]) : u = v := by
@@ -279,14 +275,10 @@ private theorem replacementAt_contact_core [DecidableEq V] {D : PeriodicDrawing 
     (hj : p ∈ support (replacementAt hD hO chosen j))
     (he : p ∈ support (clipEnds 32 8 (D.liftRoute e))) :
     j.edge = e ∧ p = realPoint (32 • D.liftPoint j.vertexCopy + 8 • D.exitDirection j) := by
-  have hv : j.vertexCopy.vertex ∈ G.vertices := by
-    cases hb : j.atTarget
-    · simpa [PeriodicGraph.Incidence.vertexCopy, hb] using (j.edge.endpoints_mem hG).1
-    · simpa [PeriodicGraph.Incidence.vertexCopy, hb] using (j.edge.endpoints_mem hG).2
   have hbox := replacementAt_in_box hD hO chosen j hj
   rw [← liftPoint_dilate] at hbox
   obtain ⟨i, hi, hv', hp⟩ :=
-    hD.1.clipped_route_vertexBox_contact hO hG e j.vertexCopy hv (by decide) (by decide) he hbox
+    hD.1.clipped_route_vertexBox_contact hO hG e j.vertexCopy (j.vertex_mem hG) (by decide) he hbox
   have hmem : realPoint (8 • D.exitDirection i) ∈ support (centeredReplacement hD hO chosen j) := by
     rw [hp, add_comm, realPoint_add] at hj
     exact (mem_support_translate_iff ..).mp hj
@@ -351,11 +343,17 @@ private theorem replacementAt_pair_contact [DecidableEq V] {D : PeriodicDrawing 
   rw [hcenter]
   simp [realPoint]
 
+private theorem vertex_ne_replacement_port (D : PeriodicDrawing G)
+    (j : PeriodicGraph.Incidence G.EdgeCopy) :
+    32 • D.liftPoint j.vertexCopy ≠ 32 • D.liftPoint j.vertexCopy + 8 • D.exitDirection j := by
+  simpa only [zero_smul, add_zero] using
+    (nsmul_unit_injective (32 • D.liftPoint j.vertexCopy) _ (D.exitDirection_unit j)).ne
+      (by decide : (0 : ℕ) ≠ 8)
+
 private theorem replacementAt_length [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hO : D.IsOrthogonal) (chosen : ∀ v, G.degree v = 3 → G.ProtoEnds v)
     (j : PeriodicGraph.Incidence G.EdgeCopy) : 2 ≤ (replacementAt hD hO chosen j).length := by
   obtain ⟨hs, ht⟩ := replacementAt_endpoints hD hO chosen j
-  have hd := nsmul_unit_injective (32 • D.liftPoint j.vertexCopy) _ (D.exitDirection_unit j)
   cases he : replacementAt hD hO chosen j with
   | nil => simp [he] at hs
   | cons a r =>
@@ -363,10 +361,7 @@ private theorem replacementAt_length [DecidableEq V] {D : PeriodicDrawing G}
     | nil =>
       rw [he] at hs ht
       simp only [List.head?_cons, List.getLast?_singleton, Option.some_inj] at hs ht
-      have h := hd (by simpa only [zero_smul, add_zero] using hs.symm.trans ht :
-        32 • D.liftPoint j.vertexCopy + 0 • D.exitDirection j =
-          32 • D.liftPoint j.vertexCopy + 8 • D.exitDirection j)
-      omega
+      exact (D.vertex_ne_replacement_port j (hs.symm.trans ht)).elim
     | cons b r => simp
 
 private theorem reverse_join {p : Point} {a b : Route}
@@ -622,7 +617,7 @@ theorem isOrthogonal_replaceVertices [DecidableEq V] {D : PeriodicDrawing G}
     ((isOrthogonal_reverse_iff _).mpr (replacementAt_orthogonal hD hO chosen dst))
 
 /-- Different replaced edges meet only at the positions of graph vertices they share. -/
-theorem replaceVertices_isSharedEndpoint [DecidableEq V] {D : PeriodicDrawing G}
+private theorem replaceVertices_isSharedEndpoint [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hO : D.IsOrthogonal) (hG : G.IsWellFormed)
     (chosen : ∀ v, G.degree v = 3 → G.ProtoEnds v) {e f : G.EdgeCopy} (hef : e ≠ f)
     {p : ℝ × ℝ} (hp : p ∈ support ((replaceVertices hD hO chosen).liftRoute e))
@@ -638,16 +633,8 @@ theorem replaceVertices_isSharedEndpoint [DecidableEq V] {D : PeriodicDrawing G}
     let j : PeriodicGraph.Incidence G.EdgeCopy := ⟨f, c⟩
     have hij : i ≠ j := fun h => hef (congrArg PeriodicGraph.Incidence.edge h)
     obtain ⟨hv, hp⟩ := replacementAt_pair_contact hD hO hG chosen hij hp hq
-    refine ⟨i.vertexCopy, ?_, ?_, ?_⟩
-    · cases b
-      · exact .inl rfl
-      · exact .inr rfl
-    · rw [hv]
-      cases c
-      · exact .inl rfl
-      · exact .inr rfl
-    · rw [liftPoint_replaceVertices]
-      exact hp
+    exact ⟨i.vertexCopy, i.vertexCopy_eq_endpoint, hv.symm ▸ j.vertexCopy_eq_endpoint,
+      by rwa [liftPoint_replaceVertices]⟩
 
 private theorem replaceVertices_avoidsVertices [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hO : D.IsOrthogonal) (hG : G.IsWellFormed)
@@ -661,19 +648,13 @@ private theorem replaceVertices_avoidsVertices [DecidableEq V] {D : PeriodicDraw
       (by decide) (by decide)
       (by rwa [liftPoint_dilate]))
   · let j : PeriodicGraph.Incidence G.EdgeCopy := ⟨e, b⟩
-    have hj : j.vertexCopy.vertex ∈ G.vertices := by
-      cases b
-      · exact (e.endpoints_mem hG).1
-      · exact (e.endpoints_mem hG).2
     have hbox := replacementAt_in_box hD hO chosen j hp
     have hvbox : inPointBox (32 • D.liftPoint v) 8 (realPoint (32 • D.liftPoint v)) := by
       simp only [inPointBox, realPoint]
       exact ⟨by linarith, by linarith, by linarith, by linarith⟩
-    have heq := hD.1.liftPoint_injOn hv hj (eq_of_inPointBoxes (by decide : 2 * 8 < 32) hvbox hbox)
-    rw [heq]
-    cases b
-    · exact .inl rfl
-    · exact .inr rfl
+    have heq := hD.1.liftPoint_injOn hv (j.vertex_mem hG)
+      (eq_of_inPointBoxes (by decide : 2 * 8 < 32) hvbox hbox)
+    exact heq.symm ▸ j.vertexCopy_eq_endpoint
 
 private theorem replaceVertexEnds_simple [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hO : D.IsOrthogonal) (hG : G.IsWellFormed)
@@ -707,34 +688,13 @@ private theorem replaceVertexEnds_simple [DecidableEq V] {D : PeriodicDrawing G}
     List.head?_reverse.trans (replacementAt_endpoints hD hO chosen dst).2
   have hf : last.getLast? = some z :=
     List.getLast?_reverse.trans (replacementAt_endpoints hD hO chosen dst).1
-  have hne (u : PeriodicGraph.Incidence G.EdgeCopy) :
-      32 • D.liftPoint u.vertexCopy ≠ 32 • D.liftPoint u.vertexCopy + 8 • D.exitDirection u := by
-    intro heq
-    have hd := nsmul_unit_injective (32 • D.liftPoint u.vertexCopy) _ (D.exitDirection_unit u)
-    have heq' : 32 • D.liftPoint u.vertexCopy + 0 • D.exitDirection u =
-        32 • D.liftPoint u.vertexCopy + 8 • D.exitDirection u := by simpa using heq
-    exact (by decide : (0 : ℕ) ≠ 8) (hd heq')
   have hscaled := (hD.1.dilate (by decide : (32 : ℕ) ≠ 0)).liftRoute_simple e
   rw [liftRoute_dilate] at hscaled
   obtain ⟨_, hS⟩ := hscaled
-  have hposition := position_eq_of_eval_clipEnds_eq hlen (hO.lift e)
+  obtain ⟨hcSimple, hcEnds⟩ := isSimple_and_start_ne_finish_clipEnds hlen (hO.lift e)
     (by decide : (0 : ℕ) < 8) (by decide : 2 * 8 < (32 : ℕ)) hS
-  let C := toPolygonalRoute core hcore
-  have hcSimple : C.IsSimple := fun _ _ _ _ ht hu heq => .inl (hposition _ _ _ _ ht hu heq)
-  have hyw : y ≠ w := by
-    intro h
-    have hstart := start_toPolygonalRoute_of_head hcore hc
-    have hfinish := finish_toPolygonalRoute_of_last hcore hd
-    have hfin : C.eval (Fin.last C.bends) 1 = C.finish := by rw [C.eval_one, Fin.succ_last]; rfl
-    have hEval : C.eval 0 0 = C.eval (Fin.last C.bends) 1 :=
-      (C.eval_zero 0).trans (hstart.trans ((congrArg complexPoint h).trans
-        (hfinish.symm.trans hfin.symm)))
-    have heq := hposition 0 (Fin.last C.bends) 0 1 ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩ hEval
-    have heq' : (0 : ℝ) = (C.bends : ℝ) + 1 := by
-      simpa only [Polygonal.Route.position, Fin.val_zero, Fin.val_last, Nat.cast_zero, zero_add]
-        using heq
-    have hpos : (0 : ℝ) < (C.bends : ℝ) + 1 := by positivity
-    exact hpos.ne heq'
+  have hyw : y ≠ w := fun h => hcEnds ((start_toPolygonalRoute_of_head hcore hc).trans
+    ((congrArg complexPoint h).trans (finish_toPolygonalRoute_of_last hcore hd).symm))
   have hxw : x ≠ w := by
     intro h
     have hv : src.vertexCopy.vertex ∈ G.vertices := (e.endpoints_mem hG).1
@@ -745,12 +705,12 @@ private theorem replaceVertexEnds_simple [DecidableEq V] {D : PeriodicDrawing G}
   have hleft : (toPolygonalRoute (first ++ core.tail) hmid).IsSimple :=
     isSimple_toPolygonalRoute_join hfirst hcore
       (isSimple_toPolygonalRoute (replacementAt_simple hD hO chosen src) hfirst)
-      hcSimple ha hb hc hd (hne src) hyw
+      hcSimple ha hb hc hd (D.vertex_ne_replacement_port src) hyw
       (fun _ hp hq => .inl (replacementAt_contact_core hD hO hG chosen src e hp hq).2)
   refine ⟨htotal, isSimple_toPolygonalRoute_join hmid hlast hleft
     (isSimple_toPolygonalRoute ((isSimple_reverse_iff _).mpr
       (replacementAt_simple hD hO chosen dst)) hlast) ?_ ((last_join hb hc).trans hd) he hf
-    hxw (hne dst).symm ?_⟩
+    hxw (D.vertex_ne_replacement_port dst).symm ?_⟩
   · simp only [List.head?_append, ha, Option.some_or]
   · intro p hp hq
     rw [support_join hb hc, Set.mem_union] at hp
@@ -768,11 +728,7 @@ private theorem replacementAt_in_cell [DecidableEq V] {D : PeriodicDrawing G}
     (i : PeriodicGraph.Incidence G.EdgeCopy) {p : ℝ × ℝ}
     (hp : p ∈ support (replacementAt hD hO chosen i)) :
     p ∈ (D.dilate 32).cellBox i.vertexCopy.cell := by
-  have hi : i.vertexCopy.vertex ∈ G.vertices := by
-    cases hb : i.atTarget
-    · simpa [PeriodicGraph.Incidence.vertexCopy, hb] using (i.edge.endpoints_mem hG).1
-    · simpa [PeriodicGraph.Incidence.vertexCopy, hb] using (i.edge.endpoints_mem hG).2
-  have hint := hD.1.interior i.vertexCopy.vertex hi
+  have hint := hD.1.interior i.vertexCopy.vertex (i.vertex_mem hG)
   have hbox := replacementAt_in_box hD hO chosen i hp
   have hx : (1 : ℤ) ≤ (D.vertexPosition i.vertexCopy.vertex).1 := by omega
   have hy : (1 : ℤ) ≤ (D.vertexPosition i.vertexCopy.vertex).2 := by omega
