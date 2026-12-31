@@ -21,15 +21,16 @@ import Mathlib.Tactic.Positivity
 # Internal `BF-ROM` Engine for Salted Multi-Target Preimage and OWF Inversion
 
 Internal proof machinery privately imported by
-`CslibFrontier.Crypto.Models.AIROM.SaltedMultiTarget`. Provides:
-* Cylinder target-set induction (`cylinderAcc_hitTargetVec_le`) for unfixed salts.
-* Product-measure splicing (`toPMF_splice_eq`) and slice-permutation invariance
-  (`toPMF_apply_permSlice`) for `BitFixingOracle.toPMF`.
-* Input-hitting guard monitor (`guardInputProg`, `hitInputProg`, `avoidInputHitTargetProg`) and
-  cyclic shift averaging (`hitInputProg_avg_le`, `hitTargetVec_splice_bound`).
--/
+`CslibFrontier.Crypto.Models.AIROM.SaltedMultiTarget`.
 
-public section
+Public interface (`Cslib.Crypto.AIROM.SaltedMultiTarget.Internal`):
+* `hitTargetVecProg`, `hitTargetVec_unfixed_le`: unfixed-salt target-hitting bound
+  `m * (T + 1) / |R|` (proved via private cylinder target-set induction).
+* `avg_over_salts_le`, `sum_mul_scalar_sum_comm`: salt-averaging and sum-swapping lemmas.
+* `hitInputProg`, `hitInputProg_avg_le`, `hitTargetVec_splice_bound`: input-hitting monitor
+  and cyclic slice-shift averaging (proved via private oracle splicing, slice-permutation
+  invariance, and `ZMod (Fintype.card X)` cyclic shift averaging).
+-/
 
 namespace Cslib.Crypto.AIROM.SaltedMultiTarget.Internal
 
@@ -42,7 +43,7 @@ variable {K X R : Type} [Fintype K] [DecidableEq K]
 variable [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R] [DecidableEq R]
 
 /-- Execute a multi-target solver `p` and verify its output `(i, x)` against `H (a, x) = y i`. -/
-@[expose] noncomputable def hitTargetVecProg {m : ℕ} (a : K) (y : Fin m → R)
+@[expose] public noncomputable def hitTargetVecProg {m : ℕ} (a : K) (y : Fin m → R)
     (p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)) :
     ProbOracleComp (fun _ : K × X => R) Bool := do
   let ix ← p
@@ -58,14 +59,14 @@ private theorem hitTargetVecProg_bind {m : ℕ} {α : Type} (a : K) (y : Fin m �
   simp [hitTargetVecProg, bind_assoc]
 
 /-- Average of `c + 1` real values bounded by `B` is at most `B`. -/
-theorem inv_mul_sum_fin_le (c : ℕ) (f : Fin (c + 1) → ℝ) {B : ℝ} (h : ∀ i, f i ≤ B) :
+private theorem inv_mul_sum_fin_le (c : ℕ) (f : Fin (c + 1) → ℝ) {B : ℝ} (h : ∀ i, f i ≤ B) :
     ((c + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (c + 1), f i ≤ B :=
   (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => h i) (by positivity)).trans_eq <| by
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
       inv_mul_cancel₀ (by positivity), one_mul]
 
 /-- Swap a weighted outer sum with a scaled inner sum. -/
-theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
+public theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
     (w : ι → ℝ) (c : ℝ) (f : ι → κ → ℝ) :
     (∑ i : ι, w i * (c * ∑ j : κ, f i j)) = c * ∑ j : κ, ∑ i : ι, w i * f i j := by
   calc _ = ∑ i : ι, ∑ j : κ, c * (w i * f i j) := Finset.sum_congr rfl fun i _ => by
@@ -77,7 +78,7 @@ theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
           exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
 
 /-- Base case of `cylinderAcc_hitTargetVec_le` for a pure output `ix`. -/
-theorem cylinderAcc_hitTargetVec_pure_le {P m : ℕ} (O : BitFixingOracle (K × X) R P)
+private theorem cylinderAcc_hitTargetVec_pure_le {P m : ℕ} (O : BitFixingOracle (K × X) R P)
     {a : K} (ha : ∀ x : X, (a, x) ∉ O.fixed) (y : Fin m → R) (ix : Fin m × X) (n : ℕ)
     (J : Finset (K × X)) (hJI : Disjoint J O.fixed) (z : K × X → R)
     (hyJ : ∀ x : X, (a, x) ∈ J → z (a, x) ∉ Finset.univ.image y) :
@@ -108,7 +109,7 @@ theorem cylinderAcc_hitTargetVec_pure_le {P m : ℕ} (O : BitFixingOracle (K × 
     · exact fun h => absurd (Finset.mem_univ _) h
 
 /-- On-salt fresh-query step of `cylinderAcc_hitTargetVec_le`. -/
-theorem cylinderAcc_hitTargetVec_fresh_eq {P m n : ℕ} (O : BitFixingOracle (K × X) R P)
+private theorem cylinderAcc_hitTargetVec_fresh_eq {P m n : ℕ} (O : BitFixingOracle (K × X) R P)
     {a : K} (y : Fin m → R) {J : Finset (K × X)} (hJI : Disjoint J O.fixed) (z : K × X → R)
     (hyJ : ∀ x : X, (a, x) ∈ J → z (a, x) ∉ Finset.univ.image y) {q : K × X} (hqI : q ∉ O.fixed)
     (hqJ : q ∉ J)
@@ -159,7 +160,7 @@ theorem cylinderAcc_hitTargetVec_fresh_eq {P m n : ℕ} (O : BitFixingOracle (K 
 /-- **Cylinder Target-Set Induction.** For an unfixed salt `a`, any `k`-query algorithm hits one
 of `m` targets `y` on slice `a` with cylinder acceptance mass at most
 `(|image y| * (k + 1) / |R|) * (1 / |R| ^ |J|)`. -/
-theorem cylinderAcc_hitTargetVec_le {P m : ℕ} (O : BitFixingOracle (K × X) R P)
+private theorem cylinderAcc_hitTargetVec_le {P m : ℕ} (O : BitFixingOracle (K × X) R P)
     {a : K} (ha : ∀ x : X, (a, x) ∉ O.fixed) (y : Fin m → R)
     {p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)} {k : ℕ} (hp : p.IsQueryBounded k) :
     ∀ (J : Finset (K × X)), Disjoint J O.fixed → ∀ (z : K × X → R),
@@ -209,7 +210,7 @@ theorem cylinderAcc_hitTargetVec_le {P m : ℕ} (O : BitFixingOracle (K × X) R 
                 field_simp [hR_pos.ne']).trans_le (by gcongr; omega)
 
 /-- Unfixed-salt target-hitting upper bound `m * (T + 1) / |R|`. -/
-theorem hitTargetVec_unfixed_le {P m T : ℕ} (O : BitFixingOracle (K × X) R P)
+public theorem hitTargetVec_unfixed_le {P m T : ℕ} (O : BitFixingOracle (K × X) R P)
     {a : K} (ha : ∀ x : X, (a, x) ∉ O.fixed) (y : Fin m → R)
     {p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)} (hp : p.IsQueryBounded T) :
     Pr[evalAgainstOracle O.toPMF (hitTargetVecProg a y p)] ≤
@@ -224,7 +225,7 @@ theorem hitTargetVec_unfixed_le {P m T : ℕ} (O : BitFixingOracle (K × X) R P)
 
 omit [DecidableEq K] [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R] [DecidableEq R] in
 /-- Average a bounded quantity over uniform salts, charging `1` on fixed salts and `B` off them. -/
-theorem avg_over_salts_le [Nonempty K] {P : ℕ} (O : BitFixingOracle (K × X) R P)
+public theorem avg_over_salts_le [Nonempty K] {P : ℕ} (O : BitFixingOracle (K × X) R P)
     (f : K → ℝ) {B : ℝ} (hB : 0 ≤ B) (hf1 : ∀ a, f a ≤ 1)
     (hfB : ∀ a, (∀ x : X, (a, x) ∉ O.fixed) → f a ≤ B) :
     (Fintype.card K : ℝ)⁻¹ * ∑ a : K, f a ≤ (P : ℝ) / (Fintype.card K : ℝ) + B := by
@@ -289,7 +290,7 @@ private theorem toPMF_eq_pi {P : ℕ} (O : BitFixingOracle (K × X) R P) :
     exact (Finset.prod_eq_zero (Finset.mem_univ q) (by simp [hq, hne])).symm
 
 /-- Splice two oracles: take `H1` on `{(a, x) | x in S}` and `H2` everywhere else. -/
-@[expose] def spliceOracle (a : K) (S : Finset X) (H₁ H₂ : K × X → R) : K × X → R :=
+private def spliceOracle (a : K) (S : Finset X) (H₁ H₂ : K × X → R) : K × X → R :=
   fun q => if q.1 = a ∧ q.2 ∈ S then H₁ q else H₂ q
 
 omit [Fintype R] [Nonempty R] [DecidableEq R] in
@@ -336,13 +337,13 @@ private theorem pi_splice_eq [Finite R] (p : K × X → PMF R) (a : K) (S : Fins
 
 omit [DecidableEq R] in
 /-- Splicing two independent draws from `O.toPMF` along any slice subset preserves `O.toPMF`. -/
-theorem toPMF_splice_eq {P : ℕ} (O : BitFixingOracle (K × X) R P) (a : K) (S : Finset X) :
+private theorem toPMF_splice_eq {P : ℕ} (O : BitFixingOracle (K × X) R P) (a : K) (S : Finset X) :
     (O.toPMF.bind fun H₁ => O.toPMF.map fun H₂ => spliceOracle a S H₁ H₂) = O.toPMF := by
   rw [toPMF_eq_pi O]
   exact pi_splice_eq _ a S
 
 /-- Permute the `X`-coordinates of slice `a` inside an oracle `K x X -> R`. -/
-@[expose] def permSlice (a : K) (π : Equiv.Perm X) : (K × X → R) ≃ (K × X → R) where
+private def permSlice (a : K) (π : Equiv.Perm X) : (K × X → R) ≃ (K × X → R) where
   toFun H q := if q.1 = a then H (a, π q.2) else H q
   invFun H q := if q.1 = a then H (a, π.symm q.2) else H q
   left_inv H := funext fun ⟨k, x⟩ => by by_cases hk : k = a <;> simp [hk]
@@ -367,7 +368,7 @@ private theorem toPMF_apply_permSlice {P : ℕ} (O : BitFixingOracle (K × X) R 
 
 /-- Execute `p` while intercepting any query `(a, x)` with `x in S` by returning `onHit`, and
 finishing with `onDone ix` on the final output `ix`. -/
-@[expose] noncomputable def guardInputProg {m : ℕ} (a : K) (S : Finset X) (onHit : Bool)
+private noncomputable def guardInputProg {m : ℕ} (a : K) (S : Finset X) (onHit : Bool)
     (onDone : Fin m × X → ProbOracleComp (fun _ : K × X => R) Bool) :
     ProbOracleComp (fun _ : K × X => R) (Fin m × X) → ProbOracleComp (fun _ : K × X => R) Bool
   | .pure ix => onDone ix
@@ -377,13 +378,13 @@ finishing with `onDone ix` on the final output `ix`. -/
       else .liftBind (.inr q) fun r => guardInputProg a S onHit onDone (cont r)
 
 /-- Monitor whether a program queries `(a, x)` with `x in S` or outputs `ix.2 in S`. -/
-@[expose] noncomputable def hitInputProg {m : ℕ} (a : K) (S : Finset X)
+public noncomputable def hitInputProg {m : ℕ} (a : K) (S : Finset X)
     (p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)) :
     ProbOracleComp (fun _ : K × X => R) Bool :=
   guardInputProg a S true (fun ix => pure (decide (ix.2 ∈ S))) p
 
 /-- Run `hitTargetVecProg a y p` while aborting with `false` on any query or output in `S`. -/
-@[expose] noncomputable def avoidInputHitTargetProg {m : ℕ} (a : K) (S : Finset X) (y : Fin m → R)
+private noncomputable def avoidInputHitTargetProg {m : ℕ} (a : K) (S : Finset X) (y : Fin m → R)
     (p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)) :
     ProbOracleComp (fun _ : K × X => R) Bool :=
   guardInputProg a S false (fun ix =>
@@ -432,7 +433,7 @@ private theorem run_guardInputProg_splice {m : ℕ} (a : K) (S : Finset X) (onHi
 
 omit [Fintype K] [Fintype X] [Fintype R] [Nonempty R] in
 /-- Bad-event / good-event split for `hitTargetVecProg` against an input set `S`. -/
-theorem prob_hitTargetVec_split {m : ℕ} (a : K) (S : Finset X) (y : Fin m → R)
+private theorem prob_hitTargetVec_split {m : ℕ} (a : K) (S : Finset X) (y : Fin m → R)
     (H : K × X → R) (p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)) :
     Pr[(hitTargetVecProg a y p).run fun q => pure (H q)] ≤
       Pr[(hitInputProg a S p).run fun q => pure (H q)] +
@@ -470,7 +471,7 @@ theorem prob_hitTargetVec_split {m : ℕ} (a : K) (S : Finset X) (y : Fin m → 
 
 omit [Fintype K] [Fintype X] [Fintype R] [Nonempty R] [DecidableEq R] in
 /-- Union bound for `hitInputProg` across elements of `S`. -/
-theorem prob_hitInputProg_le_sum {m : ℕ} (a : K) (S : Finset X) (H : K × X → R)
+private theorem prob_hitInputProg_le_sum {m : ℕ} (a : K) (S : Finset X) (H : K × X → R)
     (p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)) :
     Pr[(hitInputProg a S p).run fun q => pure (H q)] ≤
       ∑ x ∈ S, Pr[(hitInputProg a {x} p).run fun q => pure (H q)] := by
@@ -513,7 +514,7 @@ theorem prob_hitInputProg_le_sum {m : ℕ} (a : K) (S : Finset X) (H : K × X �
 
 omit [Fintype K] [Fintype R] [Nonempty R] [DecidableEq R] in
 /-- A `k`-query algorithm hits at most `k + 1` singleton targets in sum over `X`. -/
-theorem sum_prob_hitInputProg_singleton_le {m k : ℕ} (a : K) (H : K × X → R)
+private theorem sum_prob_hitInputProg_singleton_le {m k : ℕ} (a : K) (H : K × X → R)
     {p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)} (hp : p.IsQueryBounded k) :
     ∑ x : X, Pr[(hitInputProg a {x} p).run fun q => pure (H q)] ≤ ((k + 1 : ℕ) : ℝ) := by
   induction hp with
@@ -563,14 +564,14 @@ theorem sum_prob_hitInputProg_singleton_le {m k : ℕ} (a : K) (H : K × X → R
           (ih (H q))).trans (by cast_linarith)
 
 /-- Cyclic shift permutation on a finite nonempty type `X` via `ZMod (Fintype.card X)`. -/
-@[expose] noncomputable def shiftPerm [Nonempty X] (d : ZMod (Fintype.card X)) : Equiv.Perm X :=
+private noncomputable def shiftPerm [Nonempty X] (d : ZMod (Fintype.card X)) : Equiv.Perm X :=
   have : NeZero (Fintype.card X) := ⟨Fintype.card_ne_zero⟩
   let e : X ≃ ZMod (Fintype.card X) := (Fintype.equivFin X).trans (ZMod.finEquiv _).toEquiv
   (e.trans (Equiv.addRight d)).trans e.symm
 
 omit [Fintype K] [Fintype R] [Nonempty R] [DecidableEq R] in
 /-- Averaging `hitInputProg` over cyclic shifts of `X` yields at most `|S| * (T + 1) / |X|`. -/
-theorem hitInputProg_avg_shift_le [Nonempty X] {m T : ℕ} (a : K) (S : Finset X)
+private theorem hitInputProg_avg_shift_le [Nonempty X] {m T : ℕ} (a : K) (S : Finset X)
     (H₂ : K × X → R) {p : ProbOracleComp (fun _ : K × X => R) (Fin m × X)}
     (hp : p.IsQueryBounded T) :
     (Fintype.card X : ℝ)⁻¹ * ∑ d : ZMod (Fintype.card X),
@@ -598,10 +599,35 @@ theorem hitInputProg_avg_shift_le [Nonempty X] {m T : ℕ} (a : K) (S : Finset X
           (by rw [Finset.sum_const, nsmul_eq_mul, inv_mul_eq_div, Nat.cast_mul])
 
 omit [DecidableEq R] in
+/-- Simultaneous cyclic shift of `xs` and slice `a` preserves the joint expectation over
+`(xs, H1, H2)`. -/
+private theorem sum_hitInputProg_shift_eq [Nonempty X] {P m : ℕ}
+    (O : BitFixingOracle (K × X) R P) {a : K} (ha : ∀ x : X, (a, x) ∉ O.fixed)
+    (B : K × (Fin m → R) → ProbOracleComp (fun _ : K × X => R) (Fin m × X))
+    (d : ZMod (Fintype.card X)) :
+    (∑ xs : Fin m → X, ∑ H₁ : K × X → R, (O.toPMF H₁).toReal *
+      ∑ H₂ : K × X → R, (O.toPMF H₂).toReal *
+        Pr[(hitInputProg a (Finset.univ.image xs)
+          (B (a, fun i => H₁ (a, xs i)))).run fun q => pure (H₂ q)]) =
+    ∑ xs : Fin m → X, ∑ H₁ : K × X → R, (O.toPMF H₁).toReal *
+      ∑ H₂ : K × X → R, (O.toPMF H₂).toReal *
+        Pr[(hitInputProg a ((Finset.univ.image xs).image (shiftPerm d).symm)
+          (B (a, fun i => H₁ (a, xs i)))).run fun q => pure (H₂ q)] := by
+  classical
+  let xsEquiv : (Fin m → X) ≃ (Fin m → X) := Equiv.piCongrRight fun _ => (shiftPerm d).symm
+  refine (Fintype.sum_equiv xsEquiv _ _ fun xs =>
+    Fintype.sum_equiv (permSlice a (shiftPerm d)) _ _ fun H₁ => ?_).symm
+  have hy : (fun i => permSlice a (shiftPerm d) H₁ (a, xsEquiv xs i)) =
+      (fun i => H₁ (a, xs i)) := funext fun i => by simp [permSlice, xsEquiv]
+  have hImg : Finset.univ.image (xsEquiv xs) =
+      (Finset.univ.image xs).image (shiftPerm d).symm := by ext x; simp [xsEquiv]
+  rw [toPMF_apply_permSlice O ha (shiftPerm d) H₁, hy, hImg]
+
+omit [DecidableEq R] in
 /-- On an unfixed salt `a`, averaging over uniform `xs : Fin m -> X` and independent
 `H1, H2 <- O.toPMF`, any `T`-query algorithm receiving `y i := H1 (a, xs i)` hits
 `Finset.univ.image xs` on `H2` with probability at most `m * (T + 1) / |X|`. -/
-theorem hitInputProg_avg_le [Nonempty X] {P m T : ℕ}
+public theorem hitInputProg_avg_le [Nonempty X] {P m T : ℕ}
     (O : BitFixingOracle (K × X) R P) {a : K} (ha : ∀ x : X, (a, x) ∉ O.fixed)
     (B : K × (Fin m → R) → ProbOracleComp (fun _ : K × X => R) (Fin m × X))
     (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -634,15 +660,7 @@ theorem hitInputProg_avg_le [Nonempty X] {P m T : ℕ}
         ∑ H₂ : K × X → R, (O.toPMF H₂).toReal * F 0 xs H₁ H₂) =
       ∑ xs : Fin m → X, ∑ H₁ : K × X → R, (O.toPMF H₁).toReal *
         ∑ H₂ : K × X → R, (O.toPMF H₂).toReal * F d xs H₁ H₂ := by
-    simp_rw [hF0]
-    let xsEquiv : (Fin m → X) ≃ (Fin m → X) := Equiv.piCongrRight fun _ => (shiftPerm d).symm
-    refine (Fintype.sum_equiv xsEquiv _ _ fun xs =>
-      Fintype.sum_equiv (permSlice a (shiftPerm d)) _ _ fun H₁ => ?_).symm
-    have hy : (fun i => permSlice a (shiftPerm d) H₁ (a, xsEquiv xs i)) =
-        (fun i => H₁ (a, xs i)) := funext fun i => by simp [permSlice, xsEquiv]
-    have hImg : Finset.univ.image (xsEquiv xs) =
-        (Finset.univ.image xs).image (shiftPerm d).symm := by ext x; simp [xsEquiv]
-    rw [toPMF_apply_permSlice O ha (shiftPerm d) H₁, hy, hImg]
+    simpa only [hF0] using sum_hitInputProg_shift_eq O ha B d
   simp_rw [← hF0]
   calc _ = (Fintype.card X : ℝ)⁻¹ * ∑ d : ZMod (Fintype.card X),
             ((Fintype.card (Fin m → X) : ℝ)⁻¹ * ∑ xs : Fin m → X, ∑ H₁ : K × X → R,
@@ -672,7 +690,7 @@ theorem hitInputProg_avg_le [Nonempty X] {P m T : ℕ}
             Finset.card_univ, nsmul_eq_mul, ← mul_assoc, inv_mul_cancel₀ hXS_pos.ne', one_mul]
 
 /-- Per-tuple splicing decomposition on an unfixed salt `a`. -/
-theorem hitTargetVec_splice_bound {P m T : ℕ} (O : BitFixingOracle (K × X) R P)
+public theorem hitTargetVec_splice_bound {P m T : ℕ} (O : BitFixingOracle (K × X) R P)
     {a : K} (ha : ∀ x : X, (a, x) ∉ O.fixed) (xs : Fin m → X)
     (B : K × (Fin m → R) → ProbOracleComp (fun _ : K × X => R) (Fin m × X))
     (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -722,7 +740,7 @@ theorem hitTargetVec_splice_bound {P m T : ℕ} (O : BitFixingOracle (K × X) R 
           rw [← h1, ← h2]
           exact (prob_hitTargetVec_split a S (tgt H₁) (spliceOracle a S H₁ H₂) _).1
     _ ≤ _ := by
-        simp_rw [mul_add, Finset.sum_add_distrib]
+        simp_rw [mul_add (R := ℝ), Finset.sum_add_distrib]
         refine add_le_add le_rfl ?_
         calc _ ≤ ∑ H₁ : K × X → R, (O.toPMF H₁).toReal *
                 (((m * (T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ)) := by
@@ -733,7 +751,6 @@ theorem hitTargetVec_splice_bound {P m T : ℕ} (O : BitFixingOracle (K × X) R 
                 hitTargetVec_unfixed_le O ha (tgt H₁) (hB _)
           _ = ((m * (T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
               rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-          _ ≤ _ := by rw [Nat.mul_add, Nat.mul_one]
 
 end Helpers
 

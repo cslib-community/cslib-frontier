@@ -31,10 +31,10 @@ register_result "airom-salted-multi-target-inversion" where
     airom_saltedMultiInvert_le_two,
     negligible_airom_saltedMultiPreimage,
     negligible_airom_saltedMultiInvert,
-    succProbability_saltedMultiInvertGame_unsaltedFullTable
+    succProbability_saltedMultiInvertGame_unsaltedMultiTarget
   ]
   corollaries := [
-    unsaltedFullTableAdversary_isQueryBounded
+    unsaltedMultiTargetAdversary_isQueryBounded
   ]
   scope := "Self-contained information-theoretic query-bounded formalization of salted \
     multi-target random-target preimage search (`saltedMultiPreimageGame`) and salted \

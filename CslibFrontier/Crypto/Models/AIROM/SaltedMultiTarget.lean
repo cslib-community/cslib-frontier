@@ -45,7 +45,7 @@ achieving success probability `1` whenever `0 < m` and `|R -> X| <= 2 ^ S`.
   `Cslib.Crypto.AIROM.SaltedMultiTarget.saltedMultiPreimageGame`: salted multi-target preimage.
 * `Cslib.Crypto.AIROM.SaltedMultiTarget.saltedMultiInvertExp`,
   `Cslib.Crypto.AIROM.SaltedMultiTarget.saltedMultiInvertGame`: salted multi-target OWF inversion.
-* `Cslib.Crypto.AIROM.SaltedMultiTarget.unsaltedFullTableAdversary`: zero-query unsalted inverter.
+* `Cslib.Crypto.AIROM.SaltedMultiTarget.unsaltedMultiTargetAdversary`: zero-query unsalted inverter.
 
 ## Main results
 
@@ -57,8 +57,8 @@ achieving success probability `1` whenever `0 < m` and `|R -> X| <= 2 ^ S`.
   `Cslib.Crypto.AIROM.SaltedMultiTarget.airom_saltedMultiInvert_le_two`: concrete `AI-ROM` lifts.
 * `Cslib.Crypto.AIROM.SaltedMultiTarget.negligible_airom_saltedMultiPreimage`,
   `Cslib.Crypto.AIROM.SaltedMultiTarget.negligible_airom_saltedMultiInvert`: asymptotic security.
-* `Cslib.Crypto.AIROM.SaltedMultiTarget.unsaltedFullTableAdversary_isQueryBounded`,
-  `Cslib.Crypto.AIROM.SaltedMultiTarget.succProbability_saltedMultiInvertGame_unsaltedFullTable`:
+* `Cslib.Crypto.AIROM.SaltedMultiTarget.unsaltedMultiTargetAdversary_isQueryBounded`,
+  `Cslib.Crypto.AIROM.SaltedMultiTarget.succProbability_saltedMultiInvertGame_unsaltedMultiTarget`:
   unsalted (`K = Unit`) zero-query separation with success probability `1`.
 
 ## References
@@ -441,7 +441,7 @@ variable {X R : Type} [Fintype X] [Nonempty X] [Fintype R] [DecidableEq R]
 
 /-- Zero-query full-table preprocessing adversary for unsalted (`K = Unit`) multi-target OWF
 inversion whenever `0 < m` and `|R -> X| <= 2 ^ S`. -/
-@[expose] noncomputable def unsaltedFullTableAdversary {m S : ℕ} (hm : 0 < m)
+@[expose] noncomputable def unsaltedMultiTargetAdversary {m S : ℕ} (hm : 0 < m)
     (hS : Fintype.card (R → X) ≤ 2 ^ S) :
     AIROMAdversary (Unit × X) R S (Unit × (Fin m → R)) (Fin m × X) :=
   open scoped Classical in
@@ -454,24 +454,24 @@ inversion whenever `0 < m` and `|R -> X| <= 2 ^ S`. -/
   { preprocess := fun H => emb (preimageTable H)
     online := fun σ c => pure (⟨0, hm⟩, dec σ (c.2 ⟨0, hm⟩)) }
 
-/-- `unsaltedFullTableAdversary` makes zero online oracle queries. -/
+/-- `unsaltedMultiTargetAdversary` makes zero online oracle queries. -/
 @[simp]
-theorem unsaltedFullTableAdversary_isQueryBounded {m S : ℕ} (hm : 0 < m)
+theorem unsaltedMultiTargetAdversary_isQueryBounded {m S : ℕ} (hm : 0 < m)
     (hS : Fintype.card (R → X) ≤ 2 ^ S) :
-    (unsaltedFullTableAdversary hm hS).IsQueryBounded 0 :=
+    (unsaltedMultiTargetAdversary hm hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted Zero-Query Separation.** When `K = Unit`, `0 < m`, and `|R -> X| <= 2 ^ S`, the
-zero-query `unsaltedFullTableAdversary` wins `saltedMultiInvertGame m` with probability `1`. -/
-theorem succProbability_saltedMultiInvertGame_unsaltedFullTable [DecidableEq X] [Nonempty R]
+zero-query `unsaltedMultiTargetAdversary` wins `saltedMultiInvertGame m` with probability `1`. -/
+theorem succProbability_saltedMultiInvertGame_unsaltedMultiTarget [DecidableEq X] [Nonempty R]
     {m S : ℕ} (hm : 0 < m) (hS : Fintype.card (R → X) ≤ 2 ^ S) :
-    Game.succProbability (saltedMultiInvertGame m (unsaltedFullTableAdversary hm hS)) = 1 := by
+    Game.succProbability (saltedMultiInvertGame m (unsaltedMultiTargetAdversary hm hS)) = 1 := by
   classical
   have hcard : Fintype.card (R → X) ≤ Fintype.card (BitString S) := by
     simpa [Fintype.card_fun] using hS
   let emb : (R → X) ↪ BitString S := Classical.choice (Function.Embedding.nonempty_of_card_le hcard)
-  have hgame : saltedMultiInvertGame m (unsaltedFullTableAdversary hm hS) = PMF.pure true := by
-    unfold saltedMultiInvertGame airomGame saltedMultiInvertExp unsaltedFullTableAdversary
+  have hgame : saltedMultiInvertGame m (unsaltedMultiTargetAdversary hm hS) = PMF.pure true := by
+    unfold saltedMultiInvertGame airomGame saltedMultiInvertExp unsaltedMultiTargetAdversary
     simp only [run_bind, run_sample, run_evalTargets, run_query, run_pure, pure_bind,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
@@ -580,28 +580,35 @@ private example :
 
 /-- Closed separation and non-vacuity witness for `saltedMultiInvertGame`: at `X = R = BitString 4`,
 `m = 2`, `S = 64`, `T = 0`, unsalted (`K = Unit`) OWF inversion breaks with `0` queries and
-probability `1`, whereas with salt `K = BitString 12` a concrete `(64, 0)`-adversary satisfies both
-`0 < succProbability` and `succProbability < 3 / 4`. -/
+probability `1`, whereas with salt `K = BitString 12`, some `(64, 0)`-adversary has
+`0 < succProbability` (non-vacuity) and every `(64, 0)`-adversary satisfies
+`succProbability < 3 / 4`. -/
 private example :
     (∃ (hS : Fintype.card (BitString 4 → BitString 4) ≤ 2 ^ 64),
-      (unsaltedFullTableAdversary (m := 2) (by decide) hS).IsQueryBounded 0 ∧
+      (unsaltedMultiTargetAdversary (m := 2) (by decide) hS).IsQueryBounded 0 ∧
       Game.succProbability (saltedMultiInvertGame 2
-        (unsaltedFullTableAdversary (m := 2) (by decide) hS)) = 1) ∧
-    (∃ A : AIROMAdversary (BitString 12 × BitString 4) (BitString 4) 64
+        (unsaltedMultiTargetAdversary (m := 2) (by decide) hS)) = 1) ∧
+    (∃ A₀ : AIROMAdversary (BitString 12 × BitString 4) (BitString 4) 64
         (BitString 12 × (Fin 2 → BitString 4)) (Fin 2 × BitString 4),
-      A.IsQueryBounded 0 ∧
-      (0 : ℝ) < (Game.succProbability (saltedMultiInvertGame 2 A) : ℝ) ∧
+      A₀.IsQueryBounded 0 ∧
+      (0 : ℝ) < (Game.succProbability (saltedMultiInvertGame 2 A₀) : ℝ)) ∧
+    (∀ A : AIROMAdversary (BitString 12 × BitString 4) (BitString 4) 64
+        (BitString 12 × (Fin 2 → BitString 4)) (Fin 2 × BitString 4),
+      A.IsQueryBounded 0 →
       (Game.succProbability (saltedMultiInvertGame 2 A) : ℝ) < 3 / 4) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · have hS : Fintype.card (BitString 4 → BitString 4) ≤ 2 ^ 64 := by
       calc Fintype.card (BitString 4 → BitString 4) = (2 ^ 4) ^ (2 ^ 4) := by
             simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
         _ ≤ 2 ^ 64 := by norm_num
-    exact ⟨hS, unsaltedFullTableAdversary_isQueryBounded (by decide) hS,
-      succProbability_saltedMultiInvertGame_unsaltedFullTable (by decide) hS⟩
-  · let A := constAdversary (K := BitString 12) (X := BitString 4) (R := BitString 4)
+    exact ⟨hS, unsaltedMultiTargetAdversary_isQueryBounded (by decide) hS,
+      succProbability_saltedMultiInvertGame_unsaltedMultiTarget (by decide) hS⟩
+  · let A₀ := constAdversary (K := BitString 12) (X := BitString 4) (R := BitString 4)
       (m := 2) (S := 64) 0 (fun _ => false)
-    have hA : A.IsQueryBounded 0 := AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
+    exact ⟨A₀, AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0,
+      const_invert_succ_pos (K := BitString 12) (X := BitString 4) (R := BitString 4)
+        (S := 64) 0 (fun _ => false)⟩
+  · intro A hA
     have hbound := airom_saltedMultiInvert_le_two A hA (P := 201) (slack := 3)
       (by norm_num) (by norm_num)
     have hcardK : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
@@ -610,12 +617,9 @@ private example :
       rw [Real.rpow_neg zero_le_two]
       norm_num
     rw [hcardK, hcard4, h2pow] at hbound
-    exact ⟨A, hA,
-      const_invert_succ_pos (K := BitString 12) (X := BitString 4) (R := BitString 4)
-        (S := 64) 0 (fun _ => false),
-      by linarith [show (2 : ℝ) * ((201 : ℝ) / ((2 ^ 12 : ℕ) : ℝ) +
-        ((2 * (0 + 1) : ℕ) : ℝ) / ((2 ^ 4 : ℕ) : ℝ) +
-        ((2 * (0 + 1) : ℕ) : ℝ) / ((2 ^ 4 : ℕ) : ℝ)) + 1 / 8 < 3 / 4 by norm_num]⟩
+    linarith [show (2 : ℝ) * ((201 : ℝ) / ((2 ^ 12 : ℕ) : ℝ) +
+      ((2 * (0 + 1) : ℕ) : ℝ) / ((2 ^ 4 : ℕ) : ℝ) +
+      ((2 * (0 + 1) : ℕ) : ℝ) / ((2 ^ 4 : ℕ) : ℝ)) + 1 / 8 < 3 / 4 by norm_num]
 
 /-- Joint satisfiability witness for both asymptotic `Negligible` theorems on `BitString n`. -/
 private example :
