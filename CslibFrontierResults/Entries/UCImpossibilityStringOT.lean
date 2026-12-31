@@ -80,9 +80,10 @@ register_result "uc-impossibility-string-ot" where
     oblivious transfer fotFixedLen len against any finite n-exchange alternating plain-model \
     protocol PlainStringOT n (covering n = 0 one-message sender-to-receiver, n = 1 with \
     InitMsg = Unit two-message receiver-then-sender, and general (2n)/(2n+1)-message protocols) \
-    under static corruptions C : Finset (Fin 2). Couples a C = {0} straight-line sender-input \
-    extraction attack (running simulator S0 twice against fotFixedLenSenderView without \
-    rewinding) with a zero-rewinding C = {1} attack achieving \
+    under static corruptions C : Finset (Fin 2). Invokes C = {0} indistinguishability at both \
+    choice bits b = false and b = true (where simulator S0 interacts with choice-independent \
+    fotFixedLenSenderView), coupled with a single-run, zero-rewinding C = {1} corrupt-receiver \
+    attack embedding S0 to extract both sender inputs, achieving \
     acceptProb false + acceptProb true <= 1 + 2^(-len k) + adv0(false) + adv0(true) + adv1, \
     plus concrete Game.IndistinguishableWithin, EmulatesDummyWithin, and RealizesWithin \
     impossibility bounds and asymptotic impossibility for growing len or len k >= 1 with \
@@ -115,7 +116,8 @@ register_result "uc-impossibility-string-ot-typedpush" where
     (ucPullBridgeFuel) run equivalences for honestStringOTEnv, corruptStringOTSenderEnv, and \
     corruptStringOTReceiverEnv, a general concrete ucTypedPushGame trade-off with separate \
     C = {0} and C = {1} simulators, resource predicates, error bounds, and fuel schedules, \
-    single-simulator Game.IndistinguishableWithin refutation below the 1 + 2^(-len k) barrier, \
+    single-simulator Game.IndistinguishableWithin refutation above the 1 + 2^(-len k) barrier \
+    (when acceptance sum exceeds 1 + 2^(-len k) + 3*eps), \
     and a scheduler fuel-deficit sharpness separation on repeatPushProbeEnv holding even at \
     len = fun _ => 0. Applies strictly to embedded pull-model wrappers (ucProtoComp, ucAdvComp, \
     ucEnvComp), not arbitrary native PushComponent or EnvComponent participants or ITM UC \
