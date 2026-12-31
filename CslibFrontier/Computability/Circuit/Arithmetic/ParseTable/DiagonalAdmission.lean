@@ -26,8 +26,11 @@ which is linear in the volume scale
 also bounds the guess rows of a position by the constant `C`.
 
 `fits_diagonalAdmissionBound` shows that the admission bound fits a word of `wc` bits when the
-volume fits the `n * R` active words and the word holds the packing stage and the admission work
-of `DiagonalDirectoryFits`.
+word holds the volume, the packing stage and the admission work of `DiagonalDirectoryFits`.
+`DiagonalAdmissionAt.fits_words` then fits the words of the admission: the shape bounds of the
+grid, the writer capacity, the table bound and the stage words, which are the word premises of
+`diagonal_job_column`. A producer of `DiagonalAdmission` for valid tables comes in a later step of
+the series.
 
 ## Main definitions
 
@@ -40,6 +43,7 @@ of `DiagonalDirectoryFits`.
 ## Main results
 
 * `NativeLocalJob.fits_diagonalAdmissionBound`: the admission bound fits the word.
+* `NativeLocalJob.DiagonalAdmissionAt.fits_words`: the words of the admission fit the word.
 -/
 
 public section
@@ -78,26 +82,31 @@ times a power of the small scale `S`. -/
 /-- The admission at one layout is linear in the volume with constant `C` and exponent `e`: the
 envelope `shiftedBound` and every stage word are at most `diagonalAdmissionBound`, and a position
 has at most `C` guess rows. -/
-@[expose] def DiagonalAdmissionAt (T : BlockTables K D) (i t : Params) (C e workBase r k W : ℕ) :
-    Prop :=
-  let s := DecisionRoot.stateAt T i t (workBase + 28 * (k + 1)) r (k + 1) W
-  shiftedBound T i t workBase r k W ≤ diagonalAdmissionBound T C e workBase r k W ∧
-  guessRows T.port 0 T.degrees 1 ≤ C ∧
-  ∀ p ∈ iterationLayoutStages T r (k + 1) (T.inputLanes r (k + 1)) s.cursor,
-    p.2 * (41 * ((T.fieldGrowth + 1) ^ (k + 1) * (s.cursor.widthBound + 1)) ^ 2) ≤
-      diagonalAdmissionBound T C e workBase r k W
+structure DiagonalAdmissionAt (T : BlockTables K D) (i t : Params) (C e workBase r k W : ℕ) :
+    Prop where
+  /-- The envelope of the decision is at most the admission bound. -/
+  envelope : shiftedBound T i t workBase r k W ≤ diagonalAdmissionBound T C e workBase r k W
+  /-- A position has at most `C` guess rows. -/
+  guesses : guessRows T.port 0 T.degrees 1 ≤ C
+  /-- Every stage word of the iteration is at most the admission bound. -/
+  stages :
+    let s := DecisionRoot.stateAt T i t (workBase + 28 * (k + 1)) r (k + 1) W
+    ∀ p ∈ iterationLayoutStages T r (k + 1) (T.inputLanes r (k + 1)) s.cursor,
+      p.2 * (41 * ((T.fieldGrowth + 1) ^ (k + 1) * (s.cursor.widthBound + 1)) ^ 2) ≤
+        diagonalAdmissionBound T C e workBase r k W
 
 /-- The admission is linear in the volume with constant `C` and exponent `e` at every layout. -/
 abbrev DiagonalAdmission (T : BlockTables K D) (i t : Params) (C e : ℕ) : Prop :=
   ∀ workBase r k W, DiagonalAdmissionAt T i t C e workBase r k W
 
-/-- **The admission bound fits the word.** Let the volume `workBase + V * (wc + 1)` fit the
-`n * R` active words, and let the word width `wc` hold the packing stage (`hstage`) and the
+/-- **The admission bound fits the word.** Let the volume `workBase + V * (wc + 1)` be at most
+`n * R * (wc + 1) ^ 2`, and let the word width `wc` hold the packing stage (`hstage`) and the
 admission work (`hdecision`), as in the fields `stage` and `decision` of `DiagonalDirectoryFits`.
 Then `diagonalAdmissionBound` fits `wc` bits. -/
 theorem fits_diagonalAdmissionBound {T : BlockTables K D} {C e workBase r k W wc n R : ℕ}
     (hstage : stageBits T.fieldGrowth W + (k + 1) * Nat.clog 2 (T.fieldGrowth + 1) + 2 ≤ wc)
-    (hbase : workBase + T.inputLanes r (k + 1) * 2 ^ T.inputLanes r (k + 1) * (wc + 1) ≤ n * R)
+    (hbase : workBase + T.inputLanes r (k + 1) * 2 ^ T.inputLanes r (k + 1) * (wc + 1) ≤
+      n * R * (wc + 1) ^ 2)
     (hdecision : Fits wc (C * (n * R * (wc + 1) ^ 2 + 1) *
       (T.inputLanes r (k + 1) + (k + 1) + (T.fieldGrowth + 1) ^ (k + 1) * (W + 1) +
         T.outputBases (k + 1) (T.inputLanes r (k + 1)) + 10) ^ e)) :
@@ -107,9 +116,27 @@ theorem fits_diagonalAdmissionBound {T : BlockTables K D} {C e workBase r k W wc
   have hB : workBase + T.inputLanes r (k + 1) * 2 ^ T.inputLanes r (k + 1) *
       (stageBits T.fieldGrowth W + Nat.clog 2 (T.fieldGrowth + 1) + 1) ≤
         n * R * (wc + 1) ^ 2 :=
-    (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) workBase).trans
-      (hbase.trans (Nat.le_mul_of_pos_right _ (by positivity)))
+    (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) workBase).trans hbase
   exact hdecision.of_le (Nat.mul_le_mul (Nat.mul_le_mul_left C (Nat.add_le_add_right hB 1))
     (Nat.pow_le_pow_left (by omega) e))
+
+/-- **The admission words fit.** If the admission at a layout is at most `diagonalAdmissionBound`
+and that bound fits `wc` bits, then the shape bounds of the grid, the writer capacity, the table
+bound and every stage word of the iteration from `workBase + 28 * (k + 1)` fit `wc` bits. These
+are the word premises `grid`, `writer`, `table` and `hFitStages` of `diagonal_job_column` at the
+source `workBase + 28 * (k + 1)`. -/
+theorem DiagonalAdmissionAt.fits_words {T : BlockTables K D} {i t : Params}
+    {C e workBase r k W wc : ℕ} (hadm : DiagonalAdmissionAt T i t C e workBase r k W)
+    (hfit : Fits wc (diagonalAdmissionBound T C e workBase r k W)) :
+    let s := DecisionRoot.stateAt T i t (workBase + 28 * (k + 1)) r (k + 1) W
+    (∀ z, Fits wc (T.grid.shape z).bound) ∧ Fits wc (writerCapacity T i t s) ∧
+    Fits wc (tableBound T r s.shapes (k + 1) (T.inputLanes r (k + 1)) s.cursor s.raw) ∧
+    let stages := iterationLayoutStages T r (k + 1) (T.inputLanes r (k + 1)) s.cursor
+    ∀ m : Fin stages.length, Fits wc (stages[m.val].2 *
+      (41 * ((T.fieldGrowth + 1) ^ (k + 1) * (s.cursor.widthBound + 1)) ^ 2)) := by
+  have part (j : Fin 3) := (hfit.of_le hadm.envelope).of_le (Finset.le_sup (Finset.mem_univ j))
+  exact ⟨fun z => (part 0).of_le (Finset.le_sup (f := fun z => (T.grid.shape z).bound)
+    (Finset.mem_univ z)), part 1, part 2,
+    fun m => hfit.of_le (hadm.stages _ (List.getElem_mem m.isLt))⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
