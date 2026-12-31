@@ -29,8 +29,8 @@ register_result "mittal-kplayer-general-parallel-repetition" where
   sources := [
     { paper := Mittal2026,
       theorem := "Theorem 1.1, Proposition 3.3, and Lemmas 3.2, 3.5, 3.6, and 3.8",
-      locator := "ECCC TR26-372 (2026), Sections 1 and 3.1-3.3 (unrefereed preprint exposing a \
-        proof by Gemini, 2026)" }
+      locator := "arXiv:2612.19512v1, §§1, 3.1-3.3; ECCC TR26-372 (2026), Sections 1 and 3.1-3.3 \
+        (unrefereed preprint exposing a proof by Gemini, 2026)" }
   ]
   theorems := [
     Cslib.PCP.KPlayerGame.exists_exp_decay_of_value_lt_one,
@@ -40,12 +40,15 @@ register_result "mittal-kplayer-general-parallel-repetition" where
   ]
   corollaries := [
     Cslib.PCP.KPlayerGame.hasNoConsistentWin_drop_pair,
+    Cslib.PCP.KPlayerGame.CloningTransform.agree_gridTransform_iff,
     Cslib.PCP.KPlayerGame.CloningTransform.agree_gridTransform_iff_axisLine,
     Cslib.PCP.KPlayerGame.coordExt_mem_support,
     Cslib.PCP.KPlayerGame.accepts_combLine_of_accepts_coordExt,
     Cslib.PCP.KPlayerGame.exists_exp_decay_of_isRefutable,
     Cslib.PCP.KPlayerGame.value_pow_le_exp_of_unsat_apply,
     Cslib.PCP.KPlayerGame.pow_value_le_value_clone,
+    Cslib.PCP.KPlayerGame.mem_support_clone_iff,
+    Cslib.PCP.KPlayerGame.clone_pow_eq_pow_clone,
     Cslib.PCP.KPlayerGame.value_clone_pow
   ]
   review := .recorded
@@ -69,8 +72,8 @@ register_result "mittal-anticorrelation-three-cloning-decay" where
   sources := [
     { paper := Mittal2026,
       theorem := "Appendix A, Proposition A.2",
-      locator := "ECCC TR26-372 (2026), Appendix A (unrefereed preprint exposing a proof by \
-        Gemini, 2026)" },
+      locator := "arXiv:2612.19512v1, Appendix A (Definition A.1, Proposition A.2, Figure 1); \
+        ECCC TR26-372 (2026), Appendix A (unrefereed preprint exposing a proof by Gemini, 2026)" },
     { paper := HolmgrenYang2019,
       theorem := "Section 4, 3-player anti-correlation game",
       locator := "ECCC TR18-121 (2018), Section 4" }
@@ -90,4 +93,7 @@ register_result "mittal-anticorrelation-three-cloning-decay" where
   scope := "Constructs an explicit 3-step L = 2 player-cloning refutation of antiCorrelationGame \
     3 with T = 8 copies and an unsatisfiable supported query of exact probability 1 / 27, \
     proving ((antiCorrelationGame 3).pow n).value <= Real.exp (-(n : Real) / 216) for all \
-    n : Nat."
+    n : Nat. Lean's antiCorrelationGame 3 adopts Holmgren-Yang Definition 4.2's question \
+    convention (false to the excluded player, true to the other two, answers in Fin 2), which \
+    matches Mittal's Appendix A, Definition A.1 by negating each question bit and identifying \
+    Fin 2 ≃ Bool (matching CslibFrontier/Computability/PCP/KPlayerGame/Bridges.lean)."

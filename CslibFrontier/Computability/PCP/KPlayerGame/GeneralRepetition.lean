@@ -380,9 +380,9 @@ theorem accepts_combLine_of_accepts_coordExt {C : Type} (G : KPlayerGame P Q A)
 /-- Gluing all `N` coordinate extensions `coordExt Φ N j y` along the player-copy pairs where
 player `i₀` sees `x₀` in every grid coordinate lies in the support of the cloned grid game
 (unrefereed ECCC preprint [Mittal, TR26-372, Section 3.3, proof of Lemma 3.5][Mittal2026]). -/
-theorem coordExt_step_mem_support {C : Type} (G : KPlayerGame P Q A) (Φ : CloningTransform P C)
-    (N : ℕ) (hN : 1 ≤ N) (i₀ : P) (x₀ : Q i₀) {y : ∀ p : C × P, Q p.2}
-    (hy : y ∈ (Φ.apply G).questions.support) :
+private theorem coordExt_step_mem_support {C : Type} (G : KPlayerGame P Q A)
+    (Φ : CloningTransform P C) (N : ℕ) (hN : 1 ≤ N) (i₀ : P) (x₀ : Q i₀)
+    {y : ∀ p : C × P, Q p.2} (hy : y ∈ (Φ.apply G).questions.support) :
     (fun ⟨⟨j, g⟩, i⟩ => coordExt Φ N j y (g, i)) ∈
       (((Φ.gridTransform N).step
         { p | p.2 = i₀ ∧ ∀ k : Fin N, y (CloningTransform.gridEquiv Φ N p.1 k, i₀) = x₀ }
