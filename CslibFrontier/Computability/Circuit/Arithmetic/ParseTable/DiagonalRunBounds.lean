@@ -27,7 +27,8 @@ words (the grid bounds, the writer capacity, the table bound and the stage words
 tier 3 starts at an address of at most the clock, the arena ends within the word, and the clock
 covers the job column `NativeJobColumnSingleton.columnClock`, with the admission, gather, issue,
 tally and entry clocks of the tail. `diagonal_run_bounds` derives all of them from
-`DiagonalScale`, a `DiagonalAdmission` with the constants of the scale, an entry clock within
+`DiagonalScale`, a `DiagonalAdmissionAt` at the run with the constants of the scale, an entry
+clock within
 twice the header budget, and the advice term at a sixteenth of the clock:
 
 * the admission bound fits the word by `fits_diagonalAdmissionBound` once tier 3 starts at an
@@ -130,8 +131,8 @@ structure DiagonalRunBounds (T : BlockTables K D) (i t : Params) (extra per : �
         (diagonalIssueBudget L.J arena) (LocalGuardTail.tallyClock L.Kcard L.J) entryT) ≤ clock
 
 /-- The query block of the verifier's space covers four clocks: `clock ≤ n * R` and
-`4 * (n * R) ≤ 6 * (R * (2 * n - 1))` for `n ≥ 1`. -/
-private theorem four_clock_le_space {n R sz clock : ℕ} (hn : 1 ≤ n) (hclock : clock ≤ n * R) :
+`4 * (n * R) ≤ 6 * (R * (2 * n - 1))`. -/
+private theorem four_clock_le_space {n R sz clock : ℕ} (hclock : clock ≤ n * R) :
     4 * clock ≤ RecordWords.NativeVerifier.space sz n (2 * n - 1) R := by
   have hq := RecordWords.NativeVerifier.packedLayout_query_le_space sz n (2 * n - 1) R
   have hR : n * R ≤ R * (2 * n - 1) := by
@@ -145,7 +146,8 @@ least `2` (each block at least halves the positions), and let the scales of a ru
 `DiagonalScale` with the register count of the admission and a Cartier bank of `rCartier` registers,
 for the decision parameters `i`, `t` and `per`, an admission constant `C`, an exponent `e` and a
 header budget `budget`. Let the admission be linear in the volume with the constant `C` and the
-exponent `e` (`DiagonalAdmission`), let the entry clock `entryT` be at most `2 * budget`, and let
+exponent `e` at the run itself (`DiagonalAdmissionAt` at the layout's `tier3Base`, `r`, `k` and
+`W`), let the entry clock `entryT` be at most `2 * budget`, and let
 `100000 * (wc + 1) ^ 4` times the advice term `(6 * n + 144) * adviceLen` of the layout
 `diagonalLayout` at the port width `diagonalPortWidth T r k m wc clockC` be at most `clock / 16`.
 Then the run at that layout has `DiagonalRunBounds` with the base bound `diagonalBaseLength` of the
@@ -156,14 +158,15 @@ theorem diagonal_run_bounds {T : BlockTables K D} (factor : 2 ≤ divisor T.degr
     (hscale : DiagonalScale T card i t per C e
       (LocalGuardTail.totalRegs (AdmissionAndDirectory.regs T i t extra) rCartier) hdrBound c_loc
       d_loc n R sz wc clock clockC m r k Rc pad budget)
-    (hadm : DiagonalAdmission T i t C e) (htime : entryT ≤ 2 * budget) (topPtr graphAdvLen : ℕ) :
+    (htime : entryT ≤ 2 * budget) (topPtr graphAdvLen : ℕ) :
     let W := diagonalPortWidth T r k m wc clockC
     let L := diagonalLayout T topPtr pad n sz graphAdvLen card r k W Rc
+    DiagonalAdmissionAt T i t C e L.tier3Base r k W →
     100000 * (wc + 1) ^ 4 * ((6 * n + 144) * L.adviceLen) ≤ clock / 16 →
     DiagonalRunBounds T i t extra per L k W wc
       (diagonalBaseLength T (k + 1) W W.size (clockRoot m) m (localPadded T (k + 1) W) L.qDir wc
         hdrBound) m.log2 entryT clock n := by
-  intro W L hadv
+  intro W L adm hadv
   let lanes := T.inputLanes r (k + 1)
   let step := DecisionRoot.positionTicks T i t (T.degrees.map (2 ^ ·)).sum per W
   let halo := unionLengthBound T T.fieldGrowth (k + 1) W
@@ -172,9 +175,8 @@ theorem diagonal_run_bounds {T : BlockTables K D} (factor : 2 ≤ divisor T.degr
     ((Nat.le_add_left ..).trans hscale.layout.time) hadv
   have hcap : L.winCap + L.laneCap ≤ 2 * clock :=
     (Nat.add_le_add hscale.inputTime hscale.inputTime).trans_eq (Nat.two_mul _).symm
-  have hf : Fits wc (4 * clock) := hscale.space.of_le ((four_clock_le_space (sz := sz)
-    ((by decide : 1 ≤ 4096).trans hscale.large) hscale.clockMax).trans (by omega))
-  have adm := hadm L.tier3Base r k W
+  have hf : Fits wc (4 * clock) :=
+    hscale.space.of_le ((four_clock_le_space (sz := sz) hscale.clockMax).trans (by omega))
   have hfit := fits_diagonalAdmissionBound hscale.directory.stage
     ((htier.trans hscale.clockMax).trans (Nat.le_mul_of_pos_right _ (by positivity)))
     hscale.directory.decision
