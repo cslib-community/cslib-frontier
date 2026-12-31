@@ -7,8 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM
-import CslibFrontier.Crypto.Negligible.Basic
+public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
@@ -222,19 +221,6 @@ theorem saltedPRGIdealGame_eq {A D R : Type}
 
 section BFROMBounds
 
-private theorem sum_mul_inv_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (w : ι → ℝ) (c : ℝ) (f : ι → κ → ℝ) :
-    (∑ i : ι, w i * (c * ∑ j : κ, f i j)) = c * ∑ j : κ, ∑ i : ι, w i * f i j := by
-  calc (∑ i : ι, w i * (c * ∑ j : κ, f i j))
-      = ∑ i : ι, ∑ j : κ, c * (w i * f i j) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
-    _ = ∑ j : κ, ∑ i : ι, c * (w i * f i j) := Finset.sum_comm
-    _ = c * ∑ j : κ, ∑ i : ι, w i * f i j := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
-
 private theorem sum_card_salt_slice {A D R : Type} [Fintype A] [DecidableEq A] {P : ℕ}
     (O : BitFixingOracle (A × D) R P) :
     ∑ a : A, (O.fixed.filter fun p => p.1 = a).card = O.fixed.card := by
@@ -279,7 +265,7 @@ private theorem prob_evalAgainstOracle_sample_uniform {ι α : Type}
       Probability.PMF.uniformOfFintype_apply_toReal]
     rw [← Finset.mul_sum]
   simp_rw [hrun, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  exact sum_mul_inv_sum_comm (fun H => (O.toPMF H).toReal) (Fintype.card ι : ℝ)⁻¹ _
+  exact sum_mul_scalar_sum_comm (fun H => (O.toPMF H).toReal) (Fintype.card ι : ℝ)⁻¹ _
 
 omit [Nonempty A] [Nonempty D] in
 private theorem saltedPRG_term_diff_unfixed {P : ℕ} (O : BitFixingOracle (A × D) R P) (a : A)
@@ -295,61 +281,14 @@ private theorem saltedPRG_term_diff_unfixed {P : ℕ} (O : BitFixingOracle (A ×
     Pr[ν.bind fun H => ProbComp.eval ((B (a, H (a, s))).run fun p => pure (H p))])
     (O.toPMF_bind_update_uniform hs).symm
   simp only [pmf_norm, Function.update_self, Probability.PMF.bind_apply_toReal,
-    Probability.PMF.uniformOfFintype_apply_toReal] at hprob
-  have hideal : Pr[evalAgainstOracle O.toPMF (saltedPRGIdealSlice a B)] =
-      (Fintype.card R : ℝ)⁻¹ * ∑ y : R, ∑ H : A × D → R, (O.toPMF H).toReal *
-        Pr[(B (a, y)).run fun p => pure (H p)] := by
-    rw [saltedPRGIdealSlice, prob_evalAgainstOracle_sample_uniform]
-    congr 1; exact Finset.sum_congr rfl fun y _ => by
-      rw [evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  rw [hprob]
-  simp_rw [← Finset.mul_sum]
-  rw [sum_mul_inv_sum_comm (fun H => (O.toPMF H).toReal) (Fintype.card R : ℝ)⁻¹ _,
-    hideal, ← mul_sub, abs_mul,
+    Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum] at hprob
+  rw [hprob, sum_mul_scalar_sum_comm (fun H => (O.toPMF H).toReal) (Fintype.card R : ℝ)⁻¹ _,
+    saltedPRGIdealSlice, prob_evalAgainstOracle_sample_uniform, ← mul_sub, abs_mul,
     abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-  refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans ?_) (by positivity)
-  refine Finset.sum_le_sum fun y _ => ?_
-  rw [← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun H _ => ?_)
-  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-
-omit [Nonempty A] [Nonempty D] in
-private theorem saltedPRG_sens_sum_le {P T : ℕ} (O : BitFixingOracle (A × D) R P) (a : A)
-    (B : A × R → ProbOracleComp (fun _ : A × D => R) Bool)
-    (hB : ∀ y : R, (B (a, y)).IsQueryBounded T) :
-    ∑ s : D, (Fintype.card R : ℝ)⁻¹ * ∑ y : R, ∑ H : A × D → R, (O.toPMF H).toReal *
-      |Pr[(B (a, y)).run fun p => pure (Function.update H (a, s) y p)] -
-        Pr[(B (a, y)).run fun p => pure (H p)]| ≤ (T : ℝ) := by
-  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  rw [← Finset.mul_sum, Finset.sum_comm]
-  calc (Fintype.card R : ℝ)⁻¹ * ∑ y : R, ∑ s : D, ∑ H : A × D → R, (O.toPMF H).toReal *
-          |Pr[(B (a, y)).run fun p => pure (Function.update H (a, s) y p)] -
-            Pr[(B (a, y)).run fun p => pure (H p)]|
-      = (Fintype.card R : ℝ)⁻¹ * ∑ y : R, ∑ H : A × D → R, (O.toPMF H).toReal *
-          ∑ s : D, |Pr[(B (a, y)).run fun p => pure (Function.update H (a, s) y p)] -
-            Pr[(B (a, y)).run fun p => pure (H p)]| := by
-        congr 1; refine Finset.sum_congr rfl fun y _ => ?_
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun H _ => (Finset.mul_sum _ _ _).symm
-    _ ≤ (Fintype.card R : ℝ)⁻¹ * ∑ _y : R, ∑ H : A × D → R, (O.toPMF H).toReal * (T : ℝ) := by
-        gcongr with y _ H _
-        calc ∑ s : D, |Pr[(B (a, y)).run fun p => pure (Function.update H (a, s) y p)] -
-                Pr[(B (a, y)).run fun p => pure (H p)]|
-            ≤ ∑ a' : A, ∑ s : D, |Pr[(B (a, y)).run fun p => pure (Function.update H (a', s) y p)] -
-                Pr[(B (a, y)).run fun p => pure (H p)]| :=
-              Finset.single_le_sum
-                (f := fun a' : A => ∑ s : D,
-                  |Pr[(B (a, y)).run fun p => pure (Function.update H (a', s) y p)] -
-                    Pr[(B (a, y)).run fun p => pure (H p)]|)
-                (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _)
-                (Finset.mem_univ a)
-          _ = ∑ x : A × D, |Pr[(B (a, y)).run fun p => pure (Function.update H x y p)] -
-                Pr[(B (a, y)).run fun p => pure (H p)]| := by
-              rw [Fintype.sum_prod_type]
-          _ ≤ (T : ℝ) := pointUpdate_sensitivity_le (hB y) H y
-    _ = (T : ℝ) := by
-        simp only [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul, Finset.sum_const,
-          Finset.card_univ, nsmul_eq_mul, ← mul_assoc, inv_mul_cancel₀ hR_pos.ne', one_mul]
+  refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
+    (Finset.sum_le_sum fun y _ => ?_)) (by positivity)
+  simpa only [evalAgainstOracle, Probability.PMF.bind_apply_toReal] using
+    abs_sum_mul_sub_le (fun H => (O.toPMF H).toReal) _ _ fun _ => ENNReal.toReal_nonneg
 
 omit [Nonempty A] in
 /-- Per-salt `BF-ROM` distinguishing bound for the salted PRG: for a fixed salt `a : A`, the
@@ -369,53 +308,56 @@ theorem bfrom_saltedPRG_slice_le {P T : ℕ} (O : BitFixingOracle (A × D) R P) 
     (Fintype.card R : ℝ)⁻¹ * ∑ y : R, ∑ H : A × D → R, (O.toPMF H).toReal *
       |Pr[(B (a, y)).run fun p => pure (Function.update H (a, s) y p)] -
         Pr[(B (a, y)).run fun p => pure (H p)]|
+  have hreal : Pr[evalAgainstOracle O.toPMF (saltedPRGRealSlice a B)] =
+      (Fintype.card D : ℝ)⁻¹ * ∑ s : D, realTerm s := by
+    rw [saltedPRGRealSlice, prob_evalAgainstOracle_sample_uniform]
+    congr 1; exact Finset.sum_congr rfl fun s _ => by
+      simp only [realTerm, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
+        run_bind, run_query, pure_bind]
   have hslice : |Pr[evalAgainstOracle O.toPMF (saltedPRGRealSlice a B)] - idealVal| ≤
       (Fintype.card D : ℝ)⁻¹ * ∑ s : D, |realTerm s - idealVal| := by
-    calc |Pr[evalAgainstOracle O.toPMF (saltedPRGRealSlice a B)] - idealVal|
-        = |(Fintype.card D : ℝ)⁻¹ * ∑ s : D, (realTerm s - idealVal)| := by
-          have hreal : Pr[evalAgainstOracle O.toPMF (saltedPRGRealSlice a B)] =
-              (Fintype.card D : ℝ)⁻¹ * ∑ s : D, realTerm s := by
-            rw [saltedPRGRealSlice, prob_evalAgainstOracle_sample_uniform]
-            congr 1; refine Finset.sum_congr rfl fun s _ => ?_
-            simp only [realTerm, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
-              run_bind, run_query, pure_bind]
-          rw [hreal, Finset.sum_sub_distrib, Finset.sum_const,
-            Finset.card_univ, nsmul_eq_mul, mul_sub, ← mul_assoc,
-            inv_mul_cancel₀ hD_pos.ne', one_mul]
-      _ = (Fintype.card D : ℝ)⁻¹ * |∑ s : D, (realTerm s - idealVal)| := by
-          rw [abs_mul, abs_of_nonneg (by positivity)]
-      _ ≤ (Fintype.card D : ℝ)⁻¹ * ∑ s : D, |realTerm s - idealVal| :=
-          mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (by positivity)
+    nth_rw 1 [hreal, show idealVal = (Fintype.card D : ℝ)⁻¹ * ∑ _s : D, idealVal by
+      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
+        inv_mul_cancel₀ hD_pos.ne', one_mul]]
+    rw [← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
+    exact mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (by positivity)
   have hterm (s : D) :
       |realTerm s - idealVal| ≤ (if (a, s) ∈ O.fixed then (1 : ℝ) else 0) + sens s := by
     by_cases hs : (a, s) ∈ O.fixed
     · rw [ite_eq_left hs]
-      have hreal_nn : 0 ≤ realTerm s := Finset.sum_nonneg fun _ _ => by positivity
-      have hreal_le : realTerm s ≤ 1 := (Probability.PMF.bind_apply_toReal ..).symm.trans_le
-        (Probability.PMF.toReal_apply_le_one _ _)
-      have hideal_nn : 0 ≤ idealVal := ENNReal.toReal_nonneg
-      have hideal_le : idealVal ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
-      have hsens_nn : 0 ≤ sens s := by dsimp only [sens]; positivity
-      exact abs_le.mpr ⟨by linarith, by linarith⟩
+      have h1 : |realTerm s - idealVal| ≤ 1 := by
+        simpa only [realTerm, idealVal, Game.coe_advantage, Game.coe_succProbability,
+          ← Probability.PMF.bind_apply_toReal] using
+          NNReal.coe_le_one.mpr
+            (Game.advantage_le_one _ (evalAgainstOracle O.toPMF (saltedPRGIdealSlice a B)))
+      exact h1.trans (le_add_of_nonneg_right (by dsimp only [sens]; positivity))
     · simpa [hs] using saltedPRG_term_diff_unfixed O a s hs B
   have hcard : (Finset.univ.filter fun s : D => (a, s) ∈ O.fixed).card =
       (O.fixed.filter fun p => p.1 = a).card :=
-    Finset.card_bij (fun s _ => (a, s))
+    Finset.card_nbij' (fun s => (a, s)) Prod.snd
       (fun _ hs => Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hs).2, rfl⟩)
-      (fun _ _ _ _ h => (Prod.mk.inj h).2)
-      (fun ⟨_, s⟩ hp => by
-        obtain ⟨hmem, rfl⟩ := Finset.mem_filter.mp hp
-        exact ⟨s, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmem⟩, rfl⟩)
+      (fun p hp => Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, (Finset.mem_filter.mp hp).2 ▸ (Finset.mem_filter.mp hp).1⟩)
+      (fun _ _ => rfl) (fun p hp => Prod.ext (Finset.mem_filter.mp hp).2.symm rfl)
+  have hsens : ∑ s : D, sens s ≤ (T : ℝ) := by
+    have hfull := expected_pointUpdate_sensitivity_le O.toPMF hB
+    rw [Fintype.sum_prod_type] at hfull
+    dsimp only [sens]
+    exact (Finset.single_le_sum (f := fun a' => ∑ s : D, (Fintype.card R : ℝ)⁻¹ * ∑ y : R,
+        ∑ H : A × D → R, (O.toPMF H).toReal *
+          |Pr[(B (a, y)).run fun q => pure (Function.update H (a', s) y q)] -
+            Pr[(B (a, y)).run fun q => pure (H q)]|)
+      (fun _ _ => Finset.sum_nonneg fun _ _ => by positivity) (Finset.mem_univ a)).trans hfull
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
   calc |Pr[evalAgainstOracle O.toPMF (saltedPRGRealSlice a B)] - idealVal|
       ≤ (Fintype.card D : ℝ)⁻¹ * ∑ s : D, ((if (a, s) ∈ O.fixed then (1 : ℝ) else 0) + sens s) :=
-        hslice.trans <| mul_le_mul_of_nonneg_left
-          (Finset.sum_le_sum fun s _ => hterm s) (by positivity)
+        hslice.trans (mul_le_mul_of_nonneg_left
+          (Finset.sum_le_sum fun s _ => hterm s) (by positivity))
     _ = (((O.fixed.filter fun p => p.1 = a).card : ℝ) + ∑ s : D, sens s) /
           (Fintype.card D : ℝ) := by
         rw [Finset.sum_add_distrib, Finset.sum_boole, hcard, inv_mul_eq_div]
     _ ≤ (((O.fixed.filter fun p => p.1 = a).card : ℝ) + (T : ℝ)) / (Fintype.card D : ℝ) := by
-        gcongr; exact saltedPRG_sens_sum_le O a B hB
+        gcongr
 
 /-- **`BF-ROM` Salted PRG Distinguishing Bound.** Against any `P`-bit-fixing oracle `O` on
 `A x D -> R`, every `T`-query online algorithm distinguishes `H(a, s)` from uniform `y <- $t R`
@@ -463,18 +405,6 @@ theorem bfromMaxAdvantage_saltedPRG_le (P T : ℕ) :
   simpa [bound] using NNReal.coe_le_coe.mpr hle
 
 end BFROMBounds
-
-/-- Strict improvement of the salted `BF-ROM` PRG distinguishing bound over the unsalted bound
-whenever `2 <= |A|` and `1 <= P`. -/
-private theorem bfrom_saltedPRG_bound_lt_unsalted {A D : Type} [Fintype A] [Fintype D] [Nonempty D]
-    {P T : ℕ} (hA : 2 ≤ Fintype.card A) (hP : 1 ≤ P) :
-    ((P : ℝ) / (Fintype.card A : ℝ) + (T : ℝ)) / (Fintype.card D : ℝ) <
-      ((P : ℝ) + (T : ℝ)) / (Fintype.card D : ℝ) := by
-  have hA' : (1 : ℝ) < Fintype.card A := by exact_mod_cast (lt_of_lt_of_le one_lt_two hA)
-  have hP' : (0 : ℝ) < P := by exact_mod_cast hP
-  have hD' : (0 : ℝ) < Fintype.card D := by exact_mod_cast Fintype.card_pos (α := D)
-  have hdiv : (P : ℝ) / (Fintype.card A : ℝ) < (P : ℝ) := div_lt_self hP' hA'
-  gcongr
 
 /-! ### `AI-ROM` Salted PRG Distinguishing Bounds and Asymptotic Security -/
 
@@ -613,25 +543,25 @@ theorem negligible_airom_saltedPRG
     [∀ n, Fintype (D n)] [∀ n, Nonempty (D n)] [∀ n, DecidableEq (D n)]
     [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)]
     {S T : ℕ → ℕ} (hT : PolynomiallyBounded T)
-    (hcardD : ∀ n, 2 ^ n ≤ Fintype.card (D n))
-    (hcardA : ∀ n, (S n + (n + 1)) * (T n + 1) ≤ Fintype.card (A n))
+    (hcardD : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (D n))
+    (hcardA : ∀ᶠ n in Filter.atTop, (S n + (n + 1)) * (T n + 1) ≤ Fintype.card (A n))
     (adv : ∀ n, AIROMAdversary (A n × D n) (R n) (S n) (A n × R n) Bool)
     (hadv : ∀ n, (adv n).IsQueryBounded (T n)) :
     Negligible (fun n =>
       Game.advantage (saltedPRGRealGame (adv n)) (saltedPRGIdealGame (adv n))) := by
-  have hle : ∀ n,
+  have hle : ∀ᶠ n in Filter.atTop,
       Game.advantage (saltedPRGRealGame (adv n)) (saltedPRGIdealGame (adv n)) ≤
         (T n : ℝ≥0) / (2 : ℝ≥0) ^ n +
           3 * ((2 : ℝ≥0) ^ (n / 2))⁻¹ +
           ((2 : ℝ≥0) ^ n)⁻¹ +
-          ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
+          ((2 : ℝ≥0) ^ (n + 1))⁻¹ := (hcardD.and hcardA).mono fun n ⟨hd, ha⟩ => by
     rw [← NNReal.coe_le_coe]
     have hslack : (0 : ℝ) < ((n + 1 : ℕ) : ℝ) := by positivity
     have hA_cond : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) ≤
         (Fintype.card (A n) : ℝ) := by
-      exact_mod_cast hcardA n
+      exact_mod_cast ha
     have hb := airom_saltedPRG_le_defeat (adv n) (hadv n) hslack hA_cond
-    have hD_ge : (2 : ℝ) ^ n ≤ (Fintype.card (D n) : ℝ) := by exact_mod_cast hcardD n
+    have hD_ge : (2 : ℝ) ^ n ≤ (Fintype.card (D n) : ℝ) := by exact_mod_cast hd
     have hA_ge : (1 : ℝ) ≤ (Fintype.card (A n) : ℝ) := by
       exact_mod_cast Fintype.card_pos (α := A n)
     have hsqrt_ge : (2 : ℝ) ^ (n / 2) ≤ Real.sqrt (Fintype.card (D n) : ℝ) := by
@@ -657,7 +587,7 @@ theorem negligible_airom_saltedPRG
   have h1 : Negligible (fun n : ℕ => (T n : ℝ≥0) / (2 : ℝ≥0) ^ n) := by negligible
   have h2 : Negligible (fun n : ℕ => 3 * ((2 : ℝ≥0) ^ (n / 2))⁻¹) := hhalf.const_mul 3
   have h4 : Negligible (fun n : ℕ => ((2 : ℝ≥0) ^ (n + 1))⁻¹) := by negligible
-  negligible using hle
+  negligible eventually hle
 
 /-! ### Unsalted Embedding and Zero-Query Fixed-Advice Separation -/
 
@@ -855,13 +785,5 @@ private example :
   have hR : Fintype.card (BitString 2) = 4 := by simp [BitString]
   rw [hD, hR] at hge
   linarith
-
-/-- Concrete witness of strict `BF-ROM` improvement from salting (`A = BitString 4`, `P = 16`). -/
-private example :
-    (((16 : ℕ) : ℝ) / (Fintype.card (BitString 4) : ℝ) + ((1 : ℕ) : ℝ)) /
-        (Fintype.card (BitString 8) : ℝ) <
-      (((16 : ℕ) : ℝ) + ((1 : ℕ) : ℝ)) / (Fintype.card (BitString 8) : ℝ) :=
-  bfrom_saltedPRG_bound_lt_unsalted (A := BitString 4) (D := BitString 8) (P := 16) (T := 1)
-    (by simp [BitString]) (by decide)
 
 end Cslib.Crypto.AIROM
