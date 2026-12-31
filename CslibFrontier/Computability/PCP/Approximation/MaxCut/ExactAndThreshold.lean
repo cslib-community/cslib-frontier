@@ -226,11 +226,11 @@ theorem computableInPolyTime_simpleEdges :
 /-- The flip involution `0 ↔ 1` on `Fin 2`. -/
 @[expose] def flipFin2 : Fin 2 → Fin 2 := fun b => b + 1
 
-theorem bijective_flipFin2 : Function.Bijective flipFin2 := by
+private theorem bijective_flipFin2 : Function.Bijective flipFin2 := by
   refine ⟨fun a b h => ?_, fun b => ⟨b + 1, by fin_cases b <;> rfl⟩⟩
   fin_cases a <;> fin_cases b <;> simp [flipFin2] at h ⊢
 
-theorem flipFin2_eq_iff (a b : Fin 2) : flipFin2 a = b ↔ a ≠ b := by
+private theorem flipFin2_eq_iff (a b : Fin 2) : flipFin2 a = b ↔ a ≠ b := by
   fin_cases a <;> fin_cases b <;> decide
 
 /-- Reduction from exact bipartiteness (`(1, 1)`-Max-Cut) of a binary-encoded `Graph` to a
@@ -431,7 +431,7 @@ theorem ExactThreeLinThreshold_npHard {β : ℝ} (hβ0 : 1 / 2 < β) (hβ1 : β 
 
 /-- **Theorem 7.34 (`(β, β)`-approximating Max-E3-Lin implies `P = NP`)**
 [O'Donnell, Theorem 7.34, p. 189][ODonnell2014]: for every fixed `β ∈ (1 / 2, 1)`, if a
-polynomial-time algorithm `A` outputs an assignment satisfying at least `β * F.length` equations on
+deterministic polynomial-time algorithm `A` outputs an assignment satisfying at least `β * F.length` equations on
 every distinct-variable 3-XOR instance of value at least `β`, then `P = NP`. -/
 theorem P_eq_NP_of_maxExactThreeLin_beta_approx {A : CSP Bool ℕ → List ℕ} {β : ℝ}
     (hβ0 : 1 / 2 < β) (hβ1 : β < 1)
@@ -1035,8 +1035,9 @@ private theorem GapSimpleMaxCut_mem_PromiseP_of_threshold_cut {cut : Graph → �
 
 /-- **Theorem 7.34 (`(β, β)`-approximating Max-Cut implies `P = NP`)**
 [O'Donnell, Theorem 7.34, p. 189][ODonnell2014]: for every fixed `β ∈ (1 / 2, 1)`, if a
-polynomial-time algorithm `A` outputs a cut crossing at least `β * m` edges whenever a simple graph
-has `maxCut G ≥ β * m`, then `P = NP`. -/
+deterministic polynomial-time algorithm `A` outputs a cut crossing at least `β * m` edges whenever
+a simple graph has `maxCut G ≥ β * m`, then `P = NP` (simple graphs only; no weights or
+multi-edges). -/
 theorem P_eq_NP_of_simpleMaxCut_beta_approx {A : Graph → List ℕ} {β : ℝ}
     (hβ0 : 1 / 2 < β) (hβ1 : β < 1)
     (hA : ComputableInPolyTime A encGraph (encList encNat))

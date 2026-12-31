@@ -51,7 +51,7 @@ register_result "odonnell-maxcut-e3lin-beta-hardness" where
     Cslib.Complexity.P_eq_NP_of_simpleMaxCut_beta_approx
   ]
   scope := "All real thresholds `β ∈ (1 / 2, 1)`. Establishes gap NP-hardness, fixed-threshold \
-    `(β, β)`-distinguishing NP-hardness, and `P = NP` from any polynomial-time \
-    `(β, β)`-approximation algorithm for both distinct-variable Max-E3-Lin (`GapExactThreeLin`) \
+    `(β, β)`-distinguishing NP-hardness, and `P = NP` from any deterministic \
+    polynomial-time `(β, β)`-approximation algorithm for both distinct-variable Max-E3-Lin (`GapExactThreeLin`) \
     and unweighted simple Max-Cut (`GapSimpleMaxCut`, via constant-ratio disjoint even-clique \
     padding)."
