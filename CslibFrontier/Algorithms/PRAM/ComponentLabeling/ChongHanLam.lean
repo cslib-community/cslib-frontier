@@ -17,6 +17,9 @@ parallel edges. The only output is the updated label column. Preparation
 projects endpoints to their old representatives. Use slot numbers as
 weights. Pull the result back through the old labels in one last gather.
 
+## Main results
+
+* `code_spec` gives the updated partition and confines writes to labels and scratch.
 * `backend` implements the common component labeling interface. Its scratch
   may be any region containing the supplied workspace block.
 * `limit_time` and `limit_space` account for preparation, labeling and output.
@@ -46,6 +49,7 @@ variable (dis : Separate layout space) (sub : Set.range space.cell ⊆ scratch)
   (hp : workers n e ≤ P) (hw : bits n e ≤ w)
 
 include dis sub hp hw in
+/-- Merge the old classes along enabled edges and return flat labels. -/
 theorem code_spec {memory : Memory M w} {label : Fin n → Fin n} (addr : M ≤ 2 ^ w)
     (flat : layout.ReadsFlatLabels memory label) (ok : layout.ValidEdges memory) :
     (code layout space : Program P).FramedSpec .crew memory

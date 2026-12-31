@@ -84,6 +84,7 @@ private theorem dst_eval {mem : Memory M w} (frame : Modifies (Set.range space.c
     exact read
 
 include dis lanes addr stored in
+/-- Project both endpoints through the stored map. A disabled slot becomes a loop. -/
 theorem prepare_spec :
     (prepare layout space : Program P).FramedSpec .crew memory (Set.range space.cell)
       (prepareLimit e M) (Ranked.Endpoints (packed space) (label ∘ Records.first ok)

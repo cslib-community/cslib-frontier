@@ -16,6 +16,11 @@ import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ChongHanLam
 For `n` vertices and `e` edge slots, use `S = n + e + 2`, including
 disabled slots. Place the four caller columns before the entire workspace.
 The machine for this placement needs no additional assumptions on space.
+
+## Main results
+
+* `shared_le` bounds the entire layout, including the input.
+* `machine_spec` gives the partition and resource bounds for one execution.
 -/
 
 public section
@@ -49,6 +54,7 @@ def machine (n e : ℕ) :
     Backend (packed n e) (Set.range (workspace n e).cell) .crew (workers n e) (bits n e) :=
   backend (separate n e) Set.Subset.rfl le_rfl le_rfl
 
+/-- Count the label column, both endpoints, all flags and the workspace. -/
 theorem shared_le (n e : ℕ) : shared n e ≤ 184 * (n + e + 2) * logSize n e := by
   have := Ranked.words_le n e
   have lo := Nat.le_mul_of_pos_right (3 * (n + e + 2)) (Ranked.log_pos n e)
