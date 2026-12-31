@@ -18,18 +18,20 @@ and prove the main hierarchy relationships of Cook and Nguyen ([CookNguyen2010],
 and 8):
 
 * `V^i ≤ TV^i ≤ V^{i+1}` for every `i : ℕ` (specializing to `V^0 ≤ TV^0 ≤ V^1 ≤ TV^1 ≤ V^2`).
-* Derived schemes in `TV^i`: `Σᵢᴮ-IND` (`i ≥ 0`), `Σᵢ₊₁ᴮ-SMAX`, `Σᵢ₊₁ᴮ-SMIN`, `Σ₀ᴮ-BIT-REC`,
-  and `Σᵢ₊₁ᴮ-COMP` (`i ≥ 1`).
-* Bridges from `VPV`: `TV^0 ≤ VPV` and `Σ₀ᴮ-BIT-REC` directly via `limRecVal`.
+* Derived schemes in `TV^i`: `Σᵢᴮ-IND`, `Σ₀ᴮ-BIT-REC`, and `Σᵢᴮ-COMP` for all `i ≥ 0`, together
+  with `Σᵢ₊₁ᴮ-SMAX` and `Σᵢ₊₁ᴮ-SMIN` for `i + 1 ≥ 1`.
+* Bridges from `VPV`: `TV^0 ≤ VPV` (via `limRecVal`) and `Σ₀ᴮ-BIT-REC` in `cutStr` form.
 * Standard `(ℕ, ℕ)` model `standardTViModel` witnessing consistency for `TV^i`.
 
 All theorem, lemma, and definition locators for `[CookNguyen2010]` follow the September 3, 2008
 author draft numbering (verified against `manual/sources/bounded-arithmetic.md`). Note that the
-2008 draft states Theorem 8.42 (`Σᵢᴮ-SMIN`/`SMAX` in `TV^i`) and Theorem 8.52 (`Σ₀ᴮ-BIT-REC` in
-`TV^0`) for `i ≥ 0`, whereas the `SIND` witness formula in Theorem 8.42 is `Σ₁ᴮ` at `i = 0`;
-accordingly `TViModel.sigmaIB_smax`, `TViModel.sigmaIB_smin`, and `TViModel.sigma0B_bitRec` are
-formalized soundly for `TV^{i+1}` (`i ≥ 1`), while `VPVModel.sigma0B_bitRec` and
-`VPVModel.toTV0Model` establish `Σ₀ᴮ-BIT-REC` and `TV^0 ≤ VPV` directly in `VPVModel`.
+2008 draft states Theorem 8.42 (`Σᵢᴮ-SMIN`/`SMAX` in `TV^i`) for `i ≥ 0`, whereas the `i = 0`
+case genuinely fails (`V^0 + Σ₀ᴮ-SMAX ⊢ Σ₁ᴮ-COMP`, while `TV^0 ≤ VPV`); accordingly
+`TViModel.sigmaIB_smax` and `TViModel.sigmaIB_smin` are formalized soundly for `TV^{i+1}`
+(`i + 1 ≥ 1`). By contrast, Theorem 8.52 (`TV^0 ⊢ Σ₀ᴮ-BIT-REC`) holds at `i = 0` (only the 2008
+draft proof route via Theorem 8.42 fails at `i = 0`), and `TViModel.sigma0B_bitRec` proves it
+for every `TV^i` (`i ≥ 0`, including `TV0Model`) directly via `Σ₀ᴮ-SIND` without using
+`Σᵢᴮ-SMAX`.
 
 ## Main definitions
 
@@ -46,7 +48,7 @@ formalized soundly for `TV^{i+1}` (`i ≥ 1`), while `VPVModel.sigma0B_bitRec` a
 * `Cslib.Logic.BoundedArithmetic.TViModel.sigmaIB_ind`, `TViModel.sigmaIB_smax`,
   `TViModel.sigmaIB_smin`, `TViModel.sigma0B_bitRec`, `TViModel.sigmaIB_comp`: `TV^i`
   bootstrapping ([CookNguyen2010], §8C Lemma 8.37, Theorem 8.42 for `i ≥ 1`, Definition 8.51, and
-  Theorem 8.52 proved soundly at `TV^{i+1}`).
+  Theorem 8.52 for all `i ≥ 0` including `TV^0`).
 * `Cslib.Logic.BoundedArithmetic.VPVModel.sigma0B_bitRec`, `VPVModel.sigma0B_sind`:
   `Σ₀ᴮ-BIT-REC` and `TV^0 ≤ VPV` ([CookNguyen2010], §8C.1 Theorem 8.48, §8C.2 Definition 8.51).
 
@@ -205,6 +207,14 @@ private theorem exists_isAddPow2 {i : ℕ} (M : ViModel.{u} i) {L : M.Str} {r n 
     M.exists_tailSetBit (M.le_trans hL (M.b8 n M.one)) ((M.b11 q n).mp hqn)
   exact ⟨U, q, hrq, hqn, hnLq, fun t hrt htq => Classical.byContradiction fun hnLt =>
     hmin t htq ⟨hrt, hnLt⟩, hUlen, hUbit⟩
+
+private theorem isAddPow2_zero_of_isStrSucc {i : ℕ} (M : ViModel.{u} i) {X X' : M.Str} {n : M.Num}
+    (hX : M.le (M.len X) n) (hsucc : M.IsStrSucc X X') :
+    IsAddPow2 M.toL2Interp X X' M.zero n := by
+  obtain ⟨U, hadd⟩ := M.exists_isAddPow2 hX (M.b9 n)
+  have hUeq : U = X' := M.strLe_antisymm ((M.isAddPow2_zero_isStrSucc hadd).2 X' hsucc.1)
+    (hsucc.2 U (M.isAddPow2_zero_isStrSucc hadd).1)
+  exact hUeq ▸ hadd
 
 private theorem isAddPow2_setBit {i : ℕ} (M : ViModel.{u} i) {L Mk U : M.Str} {p n : M.Num}
     (hpn : M.lt p n) (hlow : ∀ j : M.Num, M.le j p → ¬ M.bit L j)
@@ -469,13 +479,10 @@ theorem sigmaIB_ind {i : ℕ} (M : TViModel.{u} i) {Δ : List Sort2}
     (fun X X' _ hsucc ih => by
       have hX := (hreal X).mp ih
       refine (hreal X').mpr ?_
-      obtain ⟨U, hadd⟩ := M.exists_isAddPow2 (M.le_refl (M.len X)) (M.b9 (M.len X))
-      have hUeq : U = X' := M.strLe_antisymm ((M.isAddPow2_zero_isStrSucc hadd).2 X' hsucc.1)
-        (hsucc.2 U (M.isAddPow2_zero_isStrSucc hadd).1)
-      subst hUeq
-      have hle1 : M.le (M.len U) (M.add (M.len X) M.one) := hadd.choose_spec.2.2.2.2.1
-      have hge : M.le (M.len X) (M.len U) := M.len_le_of_strLe (Or.inr hsucc.1)
-      by_cases heq : M.len U = M.add (M.len X) M.one
+      have hadd := M.isAddPow2_zero_of_isStrSucc (M.le_refl (M.len X)) hsucc
+      have hle1 : M.le (M.len X') (M.add (M.len X) M.one) := hadd.choose_spec.2.2.2.2.1
+      have hge : M.le (M.len X) (M.len X') := M.len_le_of_strLe (Or.inr hsucc.1)
+      by_cases heq : M.len X' = M.add (M.len X) M.one
       · exact heq ▸ hstep (M.len X) hX
       · exact M.b7 _ _ (M.le_of_lt_succ ⟨hle1, heq⟩) hge ▸ hX)
   exact hYeq ▸ (hreal Y).mp hres
@@ -601,171 +608,489 @@ private theorem revIdx_lt_of_lt (M : V0Model.{u}) {a j r s : M.Num}
   M.not_le_iff_lt.mp fun hsa =>
     M.not_lt_of_le (M.b2 _ _ heq ▸ M.add_le_add hsa (M.le_refl r)) (M.add_lt_add_left hrj a)
 
-private theorem exists_revStr (M : V0Model.{u}) (W : M.Str) (y : M.Num) :
-    ∃ Z : M.Str, M.le (M.len Z) y ∧
-      ∀ a b : M.Num, M.lt a y → M.lt b y → M.add (M.add a b) M.one = y →
-        (M.bit Z b ↔ M.bit W a) := by
+private def IsRevPrefix (I : L2Interp.{u}) (W P : I.Str) (y j : I.Num) : Prop :=
+  I.le (I.len P) j ∧
+    ∀ r : I.Num, I.lt r j → ∀ s : I.Num, I.lt s y → I.add (I.add s r) I.one = y →
+      (I.bit P r ↔ I.bit W s)
+
+private theorem exists_revPrefix (M : V0Model.{u}) (W : M.Str) (y j : M.Num) :
+    ∃ P : M.Str, IsRevPrefix M.toL2Interp W P y j := by
   let revF : BoundedFormula2 [.num, .num, .str] :=
     .bExNum (.var (.there .here))
       (.and (.eqNum (.add (.add (.var .here) (.var (.there .here))) .one)
           (.var (.there (.there .here))))
         (.bit (.there (.there (.there .here))) (.var .here)))
-  obtain ⟨Z, hZlen, hZbit⟩ := M.comp revF (by trivial)
-    (ScopedEnv.cons y (ScopedEnv.cons W ScopedEnv.empty)) y
-  refine ⟨Z, hZlen, fun a b hay hby hab => ?_⟩
-  rw [hZbit b]
-  change M.lt b y ∧ (∃ a', M.lt a' y ∧ M.add (M.add a' b) M.one = y ∧ M.bit W a') ↔ _
-  refine ⟨fun ⟨_, a', _, ha'b, hWa'⟩ => ?_, fun hWa => ⟨hby, a, hay, hab, hWa⟩⟩
-  have heq : a' = a := M.add_right_cancel (M.b2 _ _ (ha'b.trans hab.symm))
-  exact heq ▸ hWa'
+  obtain ⟨P, hPlen, hPbit⟩ := M.comp revF (by trivial)
+    (ScopedEnv.cons y (ScopedEnv.cons W ScopedEnv.empty)) j
+  refine ⟨P, hPlen, fun r hrj s hsy hsr => ?_⟩
+  rw [hPbit r]
+  change M.lt r j ∧ (∃ s', M.lt s' y ∧ M.add (M.add s' r) M.one = y ∧ M.bit W s') ↔ _
+  refine ⟨fun ⟨_, s', _, hs'r, hWs'⟩ => ?_, fun hWs => ⟨hrj, s, hsy, hsr, hWs⟩⟩
+  exact (M.add_right_cancel (M.b2 _ _ (hs'r.trans hsr.symm))) ▸ hWs'
 
-private def bitRecRen {Δ : List Sort2} :
-    ∀ {s : Sort2}, ScopedVar (.num :: .str :: Δ) s →
-      ScopedVar (.str :: .num :: .num :: .str :: .num :: Δ) s
-  | _, .here => .there .here
-  | _, .there .here => .here
-  | _, .there (.there v) => .there (.there (.there (.there (.there v))))
+private def liftN {Γ Γ' : List Sort2} (fN : ScopedVar Γ .num → ScopedVar Γ' .num) :
+    ScopedVar (.num :: Γ) .num → ScopedVar (.num :: Γ') .num
+  | .here => .here
+  | .there v => .there (fN v)
 
-private def bitRecValidFormula {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ)) :
+private def liftS {Γ Γ' : List Sort2} (fS : ScopedVar Γ .str → Option (ScopedVar Γ' .str)) :
+    ScopedVar (.num :: Γ) .str → Option (ScopedVar (.num :: Γ') .str)
+  | .there v => (fS v).map .there
+
+private def substTerm {Γ Γ' : List Sort2} (vl : ScopedVar Γ' .num)
+    (fN : ScopedVar Γ .num → ScopedVar Γ' .num)
+    (fS : ScopedVar Γ .str → Option (ScopedVar Γ' .str)) : L2NumTerm Γ → L2NumTerm Γ'
+  | .var v => .var (fN v)
+  | .zero => .zero
+  | .one => .one
+  | .add a b => .add (substTerm vl fN fS a) (substTerm vl fN fS b)
+  | .mul a b => .mul (substTerm vl fN fS a) (substTerm vl fN fS b)
+  | .len X => match fS X with | none => .var vl | some Y => .len Y
+
+private theorem eval2_substTerm (I : L2Interp.{u}) {Γ Γ' : List Sort2}
+    (vl : ScopedVar Γ' .num) (fN : ScopedVar Γ .num → ScopedVar Γ' .num)
+    (fS : ScopedVar Γ .str → Option (ScopedVar Γ' .str))
+    (ρ : Env I.Num I.Str Γ) (ρ' : Env I.Num I.Str Γ') {P : I.Str}
+    (hvl : ρ' vl = I.len P) (hN : ∀ v, ρ' (fN v) = ρ v)
+    (hS : ∀ v, match fS v with | none => ρ v = P | some Y => ρ' Y = ρ v) (t : L2NumTerm Γ) :
+    (substTerm vl fN fS t).eval2 I ρ' = t.eval2 I ρ := by
+  induction t with
+  | var v => exact hN v
+  | zero | one => rfl
+  | add _ _ iha ihb | mul _ _ iha ihb => simp only [substTerm, L2NumTerm.eval2, iha, ihb]
+  | len X =>
+    have hX := hS X
+    cases h : fS X <;>
+      simp only [substTerm, L2NumTerm.eval2, h] at hX ⊢ <;>
+      simp only [hX, hvl]
+
+private def revBitF {Γ' : List Sort2} (vW : ScopedVar Γ' .str) (vy vj : ScopedVar Γ' .num)
+    (t : L2NumTerm Γ') : BoundedFormula2 Γ' :=
+  .and (.ltNum t (.var vj))
+    (.bExNum (.var vy)
+      (.and (.eqNum (.add (.add (.var .here) (t.ren fun v => .there v)) .one) (.var (.there vy)))
+        (.bit (.there vW) (.var .here))))
+
+private theorem realize_revBitF (M : V0Model.{u}) {Γ' : List Sort2}
+    (vW : ScopedVar Γ' .str) (vy vj : ScopedVar Γ' .num) (t : L2NumTerm Γ')
+    (ρ' : Env M.Num M.Str Γ') {P : M.Str}
+    (hjy : M.le (ρ' vj) (ρ' vy)) (hP : IsRevPrefix M.toL2Interp (ρ' vW) P (ρ' vy) (ρ' vj)) :
+    (revBitF vW vy vj t).Realize M.toL2Interp ρ' ↔ M.bit P (t.eval2 M.toL2Interp ρ') := by
+  simp only [revBitF, BoundedFormula2.Realize, BoundedFormula2.realize_ltNum, L2NumTerm.eval2,
+    L2NumTerm.eval2_ren, env_cons_num_here, env_cons_num_there]
+  have ht : ∀ s : M.Num, t.eval2 M.toL2Interp
+      ⟨fun v => (ScopedEnv.cons (D := SortCarrier M.Num M.Str) (i := .num) s ρ') (.there v)⟩ =
+      t.eval2 M.toL2Interp ρ' := fun s => congrArg (t.eval2 M.toL2Interp)
+    (BoundedFormula2.envPull_eq (fun {s'} (v : ScopedVar Γ' s') => ScopedVar.there v) ρ'
+      fun _ => rfl)
+  refine ⟨fun ⟨htj, s, hsy, hsr, hWs⟩ => (hP.2 _ htj s hsy (ht s ▸ hsr)).mpr hWs, fun hPt => ?_⟩
+  have htj : M.lt (t.eval2 M.toL2Interp ρ') (ρ' vj) := M.lt_of_lt_of_le (M.l1 P _ hPt) hP.1
+  obtain ⟨s, hsy, hsr⟩ := exists_revIdx M (M.lt_of_lt_of_le htj hjy)
+  exact ⟨htj, s, hsy, (ht s).symm ▸ hsr, (hP.2 _ htj s hsy hsr).mp hPt⟩
+
+private def revEqStrF {Γ' : List Sort2} (vW : ScopedVar Γ' .str) (vy vj vl : ScopedVar Γ' .num)
+    (vX : ScopedVar Γ' .str) : BoundedFormula2 Γ' :=
+  .and (.eqNum (.len vX) (.var vl))
+    (.bAllNum (.var vl)
+      (.iff (.bit (.there vX) (.var .here))
+        (revBitF (.there vW) (.there vy) (.there vj) (.var .here))))
+
+private theorem realize_revEqStrF (M : V0Model.{u}) {Γ' : List Sort2}
+    (vW : ScopedVar Γ' .str) (vy vj vl : ScopedVar Γ' .num) (vX : ScopedVar Γ' .str)
+    (ρ' : Env M.Num M.Str Γ') {P : M.Str} (hvl : ρ' vl = M.len P)
+    (hjy : M.le (ρ' vj) (ρ' vy)) (hP : IsRevPrefix M.toL2Interp (ρ' vW) P (ρ' vy) (ρ' vj)) :
+    (revEqStrF vW vy vj vl vX).Realize M.toL2Interp ρ' ↔ ρ' vX = P := by
+  simp only [revEqStrF, BoundedFormula2.Realize, BoundedFormula2.realize_iff, L2NumTerm.eval2,
+    env_cons_num_here, env_cons_num_there]
+  refine ⟨fun ⟨hlen, hbits⟩ => M.se _ P (hlen.trans hvl) fun r hr => ?_,
+    fun h => ⟨h ▸ hvl.symm, fun r _ => ?_⟩⟩
+  · have hb := hbits r (by rwa [← hlen])
+    rwa [realize_revBitF M (.there vW) (.there vy) (.there vj) (.var .here) _ hjy hP] at hb
+  · rw [realize_revBitF M (.there vW) (.there vy) (.there vj) (.var .here) _ hjy hP, h]
+    rfl
+
+private def substRev : {Γ Γ' : List Sort2} → (vW : ScopedVar Γ' .str) →
+    (vy vj vl : ScopedVar Γ' .num) → (ScopedVar Γ .num → ScopedVar Γ' .num) →
+    (ScopedVar Γ .str → Option (ScopedVar Γ' .str)) → BoundedFormula2 Γ → BoundedFormula2 Γ'
+  | _, _, _, _, _, vl, fN, fS, .eqNum a b => .eqNum (substTerm vl fN fS a) (substTerm vl fN fS b)
+  | _, _, vW, vy, vj, vl, _, fS, .eqStr X Y =>
+      match fS X, fS Y with
+      | none, none => .eqNum .zero .zero
+      | none, some Y' => revEqStrF vW vy vj vl Y'
+      | some X', none => revEqStrF vW vy vj vl X'
+      | some X', some Y' => .eqStr X' Y'
+  | _, _, _, _, _, vl, fN, fS, .leNum a b => .leNum (substTerm vl fN fS a) (substTerm vl fN fS b)
+  | _, _, vW, vy, vj, vl, fN, fS, .bit X a =>
+      match fS X with
+      | none => revBitF vW vy vj (substTerm vl fN fS a)
+      | some X' => .bit X' (substTerm vl fN fS a)
+  | _, _, vW, vy, vj, vl, fN, fS, .not φ => .not (substRev vW vy vj vl fN fS φ)
+  | _, _, vW, vy, vj, vl, fN, fS, .and φ ψ =>
+      .and (substRev vW vy vj vl fN fS φ) (substRev vW vy vj vl fN fS ψ)
+  | _, _, vW, vy, vj, vl, fN, fS, .or φ ψ =>
+      .or (substRev vW vy vj vl fN fS φ) (substRev vW vy vj vl fN fS ψ)
+  | _, _, vW, vy, vj, vl, fN, fS, .imp φ ψ =>
+      .imp (substRev vW vy vj vl fN fS φ) (substRev vW vy vj vl fN fS ψ)
+  | _, _, vW, vy, vj, vl, fN, fS, .bAllNum t φ => .bAllNum (substTerm vl fN fS t)
+      (substRev (.there vW) (.there vy) (.there vj) (.there vl) (liftN fN) (liftS fS) φ)
+  | _, _, vW, vy, vj, vl, fN, fS, .bExNum t φ => .bExNum (substTerm vl fN fS t)
+      (substRev (.there vW) (.there vy) (.there vj) (.there vl) (liftN fN) (liftS fS) φ)
+  | _, _, _, _, _, _, _, _, .bAllStr _ _ | _, _, _, _, _, _, _, _, .bExStr _ _ => .eqNum .zero .zero
+
+private theorem substRev_isSigma0B {Γ Γ' : List Sort2} (vW : ScopedVar Γ' .str)
+    (vy vj vl : ScopedVar Γ' .num) (fN : ScopedVar Γ .num → ScopedVar Γ' .num)
+    (fS : ScopedVar Γ .str → Option (ScopedVar Γ' .str)) (φ : BoundedFormula2 Γ) :
+    (substRev vW vy vj vl fN fS φ).IsSigma0B := by
+  induction φ generalizing Γ' with
+  | eqNum _ _ | leNum _ _ | bAllStr _ _ | bExStr _ _ => trivial
+  | eqStr X Y =>
+    dsimp only [substRev]
+    cases fS X <;> cases fS Y <;> trivial
+  | bit X _ =>
+    dsimp only [substRev]
+    cases fS X <;> trivial
+  | not _ ih => exact (BoundedFormula2.isPiB_zero_iff _).mpr (ih _ _ _ _ _ _)
+  | and _ _ ih1 ih2 | or _ _ ih1 ih2 => exact ⟨ih1 _ _ _ _ _ _, ih2 _ _ _ _ _ _⟩
+  | imp _ _ ih1 ih2 =>
+    exact ⟨(BoundedFormula2.isPiB_zero_iff _).mpr (ih1 _ _ _ _ _ _), ih2 _ _ _ _ _ _⟩
+  | bAllNum _ _ ih | bExNum _ _ ih => exact ih _ _ _ _ _ _
+
+private theorem realize_substRev (M : V0Model.{u}) {Γ Γ' : List Sort2}
+    (vW : ScopedVar Γ' .str) (vy vj vl : ScopedVar Γ' .num)
+    (fN : ScopedVar Γ .num → ScopedVar Γ' .num)
+    (fS : ScopedVar Γ .str → Option (ScopedVar Γ' .str)) (φ : BoundedFormula2 Γ)
+    (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Γ) (ρ' : Env M.Num M.Str Γ') {P : M.Str}
+    (hvl : ρ' vl = M.len P) (hjy : M.le (ρ' vj) (ρ' vy))
+    (hP : IsRevPrefix M.toL2Interp (ρ' vW) P (ρ' vy) (ρ' vj))
+    (hN : ∀ v, ρ' (fN v) = ρ v)
+    (hS : ∀ v, match fS v with | none => ρ v = P | some Y => ρ' Y = ρ v) :
+    (substRev vW vy vj vl fN fS φ).Realize M.toL2Interp ρ' ↔ φ.Realize M.toL2Interp ρ := by
+  induction φ generalizing Γ' with
+  | eqNum _ _ | leNum _ _ =>
+    simp only [substRev, BoundedFormula2.Realize,
+      eval2_substTerm M.toL2Interp vl fN fS ρ ρ' hvl hN hS]
+  | eqStr X Y =>
+    have hX := hS X
+    have hY := hS Y
+    cases hfx : fS X <;> cases hfy : fS Y <;>
+      simp only [substRev, BoundedFormula2.Realize, hfx, hfy,
+        realize_revEqStrF M vW vy vj vl _ ρ' hvl hjy hP] at hX hY ⊢ <;>
+      simp only [hX, hY]
+    · exact ⟨fun _ => rfl, fun _ => trivial⟩
+    · exact eq_comm
+  | bit X _ =>
+    have hX := hS X
+    cases hfx : fS X <;>
+      simp only [substRev, BoundedFormula2.Realize, hfx,
+        realize_revBitF M vW vy vj _ ρ' hjy hP,
+        eval2_substTerm M.toL2Interp vl fN fS ρ ρ' hvl hN hS] at hX ⊢ <;>
+      simp only [hX]
+  | not _ ih =>
+    exact not_congr (ih vW vy vj vl fN fS ((BoundedFormula2.isPiB_zero_iff _).mp hφ)
+      ρ ρ' hvl hjy hP hN hS)
+  | and _ _ ih1 ih2 | or _ _ ih1 ih2 =>
+    simp only [substRev, BoundedFormula2.Realize,
+      ih1 vW vy vj vl fN fS hφ.1 ρ ρ' hvl hjy hP hN hS,
+      ih2 vW vy vj vl fN fS hφ.2 ρ ρ' hvl hjy hP hN hS]
+  | imp _ _ ih1 ih2 =>
+    simp only [substRev, BoundedFormula2.Realize,
+      ih1 vW vy vj vl fN fS ((BoundedFormula2.isPiB_zero_iff _).mp hφ.1) ρ ρ' hvl hjy hP hN hS,
+      ih2 vW vy vj vl fN fS hφ.2 ρ ρ' hvl hjy hP hN hS]
+  | bAllNum _ ψ ih | bExNum _ ψ ih =>
+    simp only [substRev, BoundedFormula2.Realize,
+      eval2_substTerm M.toL2Interp vl fN fS ρ ρ' hvl hN hS]
+    have hstep : ∀ z : M.Num, (substRev (.there vW) (.there vy) (.there vj) (.there vl)
+        (liftN fN) (liftS fS) ψ).Realize M.toL2Interp
+          (ScopedEnv.cons (D := SortCarrier M.Num M.Str) (i := .num) z ρ') ↔
+        ψ.Realize M.toL2Interp
+          (ScopedEnv.cons (D := SortCarrier M.Num M.Str) (i := .num) z ρ) := fun z =>
+      ih (.there vW) (.there vy) (.there vj) (.there vl) _ _ hφ
+        (ScopedEnv.cons (D := SortCarrier M.Num M.Str) (i := .num) z ρ)
+        (ScopedEnv.cons (D := SortCarrier M.Num M.Str) (i := .num) z ρ') hvl hjy hP
+        (fun | .here => rfl | .there u => hN u)
+        (fun | .there u => by cases h : fS u <;> simpa [liftS, h] using hS u)
+    simp only [hstep]
+  | bAllStr _ _ | bExStr _ _ => exact False.elim hφ
+
+private def revLenF {Γ' : List Sort2} (vW : ScopedVar Γ' .str)
+    (vy vj vl : ScopedVar Γ' .num) : BoundedFormula2 Γ' :=
+  .and (.leNum (.var vl) (.var vj))
+    (.and (.bAllNum (.var vj)
+        (.imp (.leNum (.var (.there vl)) (.var .here))
+          (.not (revBitF (.there vW) (.there vy) (.there vj) (.var .here)))))
+      (.or (.eqNum (.var vl) .zero)
+        (.bExNum (.var vj)
+          (.and (.eqNum (.add (.var .here) .one) (.var (.there vl)))
+            (revBitF (.there vW) (.there vy) (.there vj) (.var .here))))))
+
+private theorem realize_revLenF (M : V0Model.{u}) {Γ' : List Sort2}
+    (vW : ScopedVar Γ' .str) (vy vj vl : ScopedVar Γ' .num) (ρ' : Env M.Num M.Str Γ')
+    {P : M.Str} (hjy : M.le (ρ' vj) (ρ' vy))
+    (hP : IsRevPrefix M.toL2Interp (ρ' vW) P (ρ' vy) (ρ' vj)) :
+    (revLenF vW vy vj vl).Realize M.toL2Interp ρ' ↔ ρ' vl = M.len P := by
+  have hrb := fun r : M.Num => realize_revBitF M (.there vW) (.there vy) (.there vj) (.var .here)
+    (ScopedEnv.cons (D := SortCarrier M.Num M.Str) (i := .num) r ρ') hjy hP
+  simp only [revLenF, BoundedFormula2.Realize, L2NumTerm.eval2, env_cons_num_here,
+    env_cons_num_there, hrb]
+  refine ⟨fun ⟨_, hhi, hlo⟩ => M.b7 _ _ ?_ ?_, fun heq => ⟨heq ▸ hP.1,
+    fun r _ hlr hPr => M.not_lt_of_le (heq ▸ hlr) (M.l1 P r hPr), ?_⟩⟩
+  · exact hlo.elim (·.symm ▸ M.b9 _) fun ⟨m, _, hm1, hPm⟩ => hm1 ▸ M.succ_le_of_lt (M.l1 P m hPm)
+  · refine M.not_lt_iff_le.mp fun hlt => ?_
+    obtain ⟨m, _, hm⟩ := M.b12 (x := M.len P) fun h0 => M.not_lt_zero _ (h0 ▸ hlt)
+    exact hhi m (M.lt_of_lt_of_le (hm ▸ M.lt_succ_self m) hP.1)
+      ((M.b11 _ m).mpr (hm.symm ▸ hlt)) (M.l2 P m hm)
+  · by_cases h0 : M.len P = M.zero
+    · exact Or.inl (heq.trans h0)
+    · obtain ⟨m, _, hm⟩ := M.b12 h0
+      exact Or.inr ⟨m, M.lt_of_lt_of_le (hm ▸ M.lt_succ_self m) hP.1, hm.trans heq.symm,
+        M.l2 P m hm⟩
+
+private def bitRecFN {Δ : List Sort2} :
+    ScopedVar (.num :: .str :: Δ) .num → ScopedVar (.num :: .num :: .str :: .num :: Δ) .num
+  | .here => .there .here
+  | .there (.there v) => .there (.there (.there (.there v)))
+
+private def bitRecFS {Δ : List Sort2} :
+    ScopedVar (.num :: .str :: Δ) .str →
+      Option (ScopedVar (.num :: .num :: .str :: .num :: Δ) .str)
+  | .there .here => none
+  | .there (.there v) => some (.there (.there (.there (.there v))))
+
+private def bitRecEvalF {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ)) :
+    BoundedFormula2 (.num :: .str :: .num :: Δ) :=
+  .bExNum (.add (.var .here) .one)
+    (.and (revLenF (.there (.there .here)) (.there (.there (.there .here))) (.there .here) .here)
+      (substRev (.there (.there .here)) (.there (.there (.there .here))) (.there .here) .here
+        bitRecFN bitRecFS φ))
+
+private theorem bitRecEvalF_isSigma0B {Δ : List Sort2}
+    (φ : BoundedFormula2 (.num :: .str :: Δ)) : (bitRecEvalF φ).IsSigma0B := by
+  unfold bitRecEvalF
+  exact ⟨by trivial, substRev_isSigma0B _ _ _ _ _ _ φ⟩
+
+private theorem realize_bitRecEvalF (M : V0Model.{u}) {Δ : List Sort2}
+    (φ : BoundedFormula2 (.num :: .str :: Δ)) (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ)
+    {W P : M.Str} {y j : M.Num} (hjy : M.le j y) (hP : IsRevPrefix M.toL2Interp W P y j) :
+    (bitRecEvalF φ).Realize M.toL2Interp
+        (ScopedEnv.cons j (ScopedEnv.cons W (ScopedEnv.cons y ρ))) ↔
+      φ.Realize M.toL2Interp (ScopedEnv.cons j (ScopedEnv.cons P ρ)) := by
+  have hlen := fun l => realize_revLenF M (.there (.there .here))
+    (.there (.there (.there .here))) (.there .here) .here
+    (ScopedEnv.cons l (ScopedEnv.cons j (ScopedEnv.cons W (ScopedEnv.cons y ρ)))) hjy hP
+  have hsub := fun l (hl : l = M.len P) => realize_substRev M (.there (.there .here))
+    (.there (.there (.there .here))) (.there .here) .here bitRecFN bitRecFS φ hφ
+    (ScopedEnv.cons j (ScopedEnv.cons P ρ))
+    (ScopedEnv.cons l (ScopedEnv.cons j (ScopedEnv.cons W (ScopedEnv.cons y ρ)))) hl hjy hP
+    (fun | .here => rfl | .there (.there _) => rfl)
+    (fun | .there .here => rfl | .there (.there _) => rfl)
+  simp only [bitRecEvalF, BoundedFormula2.Realize, L2NumTerm.eval2, env_cons_num_here]
+  exact ⟨fun ⟨l, _, hl, hs⟩ => (hsub l ((hlen l).mp hl)).mp hs,
+    fun h => ⟨M.len P, (M.b11 _ _).mp hP.1, (hlen (M.len P)).mpr rfl, (hsub (M.len P) rfl).mpr h⟩⟩
+
+private def revTopF {Δ : List Sort2} : BoundedFormula2 (.num :: .str :: .num :: Δ) :=
+  revBitF (.there .here) (.there (.there .here)) (.there (.there .here)) (.var .here)
+
+private def bitRecMatchF {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ)) :
+    BoundedFormula2 (.num :: .str :: .num :: Δ) :=
+  .iff revTopF (bitRecEvalF φ)
+
+private def bitRecMatchRen {Δ : List Sort2} :
+    ∀ {s : Sort2}, ScopedVar (.num :: .str :: .num :: Δ) s →
+      ScopedVar (.num :: .num :: .str :: .num :: Δ) s
+  | _, .here => .here
+  | _, .there v => .there (.there v)
+
+private def bitRecSindF {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ)) :
     BoundedFormula2 (.str :: .num :: Δ) :=
-  let revEq : BoundedFormula2 (.str :: .num :: .num :: .str :: .num :: Δ) :=
-    .bAllNum (.var (.there .here))
-      (.bAllNum (.var (.there (.there (.there (.there (.there .here))))))
-        (.imp (.eqNum (.add (.add (.var .here) (.var (.there .here))) .one)
-            (.var (.there (.there (.there (.there (.there (.there .here))))))))
-          (.iff (.bit (.there (.there .here)) (.var (.there .here)))
-            (.bit (.there (.there (.there (.there (.there .here))))) (.var .here)))))
-  .bAllNum (.var (.there .here))
-    (.bAllNum (.var (.there (.there .here)))
-      (.imp (.eqNum (.add (.add (.var (.there .here)) (.var .here)) .one)
-          (.var (.there (.there (.there .here)))))
-        (.imp (.bit (.there (.there .here)) (.var (.there .here)))
-          (.bExStr (.var .here) (.and revEq (φ.ren bitRecRen))))))
+  .bExNum (.var (.there .here))
+    (.and (.bAllNum (.var .here) ((bitRecMatchF φ).ren bitRecMatchRen))
+      (.and (.not revTopF) (bitRecEvalF φ)))
 
-private theorem realize_bitRecValidFormula (I : L2Interp.{u}) {Δ : List Sort2}
+private theorem realize_revTopF (M : V0Model.{u}) {Δ : List Sort2} (ρ : Env M.Num M.Str Δ)
+    (W : M.Str) {y r s : M.Num} (hry : M.lt r y) (hsy : M.lt s y)
+    (hsr : M.add (M.add s r) M.one = y) :
+    revTopF.Realize M.toL2Interp (ScopedEnv.cons r (ScopedEnv.cons W (ScopedEnv.cons y ρ))) ↔
+      M.bit W s := by
+  obtain ⟨Z, hZ⟩ := exists_revPrefix M W y y
+  rw [revTopF, realize_revBitF M (.there .here) (.there (.there .here)) (.there (.there .here))
+    (.var .here) _ (M.le_refl y) hZ]
+  exact hZ.2 r hry s hsy hsr
+
+private theorem realize_bitRecSindF (I : L2Interp.{u}) {Δ : List Sort2}
     (φ : BoundedFormula2 (.num :: .str :: Δ)) (ρ : Env I.Num I.Str Δ) (W : I.Str) (y : I.Num) :
-    (bitRecValidFormula φ).Realize I (ScopedEnv.cons W (ScopedEnv.cons y ρ)) ↔
-      ∀ a : I.Num, I.lt a y → ∀ b : I.Num, I.lt b y → I.add (I.add a b) I.one = y → I.bit W a →
-        ∃ P : I.Str, I.le (I.len P) b ∧
-          (∀ r : I.Num, I.lt r b → ∀ s : I.Num, I.lt s y → I.add (I.add s r) I.one = y →
-            (I.bit P r ↔ I.bit W s)) ∧
-          φ.Realize I (ScopedEnv.cons b (ScopedEnv.cons P ρ)) := by
-  unfold bitRecValidFormula
-  simp only [BoundedFormula2.Realize, BoundedFormula2.realize_iff, L2NumTerm.eval2,
-    env_cons_num_here, env_cons_num_there, env_cons_str_here, env_cons_str_there]
-  exact forall_congr' fun _ => imp_congr_right fun _ => forall_congr' fun b =>
-    imp_congr_right fun _ => imp_congr_right fun _ => imp_congr_right fun _ =>
-    exists_congr fun P => and_congr_right fun _ => and_congr_right fun _ =>
-      realize_ren_eq I bitRecRen φ (ScopedEnv.cons b (ScopedEnv.cons P ρ))
-        fun {s} v => by rcases v with _ | _ | u <;> first | rfl | cases s <;> rfl
+    let ρW : Env I.Num I.Str (.str :: .num :: Δ) := ScopedEnv.cons W (ScopedEnv.cons y ρ)
+    (bitRecSindF φ).Realize I ρW ↔ ∃ j : I.Num, I.lt j y ∧
+      (∀ r : I.Num, I.lt r j → (bitRecMatchF φ).Realize I (ScopedEnv.cons r ρW)) ∧
+      ¬ revTopF.Realize I (ScopedEnv.cons j ρW) ∧
+      (bitRecEvalF φ).Realize I (ScopedEnv.cons j ρW) := by
+  simp only [bitRecSindF, BoundedFormula2.Realize, L2NumTerm.eval2, env_cons_num_here]
+  exact exists_congr fun _ => and_congr_right fun _ => and_congr_left fun _ =>
+    forall_congr' fun _ => imp_congr_right fun _ =>
+      realize_ren_eq I bitRecMatchRen (bitRecMatchF φ) _ fun v => by cases v <;> rfl
 
-/-- `Σ₀ᴮ-BIT-REC` holds in every `TV^{i+1}` model (`i ≥ 1`): every `Σ₀ᴮ` bit-recursion predicate
-defines a string `Z` of length `≤ y` whose bit `j < y` satisfies `Z(j) ↔ φ(j, Z^{< j})`.
+private theorem bitRec_least_mismatch (M : V0Model.{u}) {Δ : List Sort2}
+    (φ : BoundedFormula2 (.num :: .str :: Δ)) (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ)
+    (y : M.Num)
+    (hno : ¬ ∃ Z : M.Str, M.le (M.len Z) y ∧ ∀ j : M.Num, M.lt j y →
+      ∀ P : M.Str, M.le (M.len P) j → (∀ r : M.Num, M.lt r j → (M.bit P r ↔ M.bit Z r)) →
+        (M.bit Z j ↔ φ.Realize M.toL2Interp (ScopedEnv.cons j (ScopedEnv.cons P ρ))))
+    (W : M.Str) :
+    let ρW : Env M.Num M.Str (.str :: .num :: Δ) := ScopedEnv.cons W (ScopedEnv.cons y ρ)
+    ∃ j : M.Num, M.lt j y ∧
+      (∀ r : M.Num, M.lt r j → (bitRecMatchF φ).Realize M.toL2Interp (ScopedEnv.cons r ρW)) ∧
+      ¬ (bitRecMatchF φ).Realize M.toL2Interp (ScopedEnv.cons j ρW) := by
+  intro ρW
+  have hex : ∃ j₀ : M.Num, M.lt j₀ y ∧
+      ¬ (bitRecMatchF φ).Realize M.toL2Interp (ScopedEnv.cons j₀ ρW) := by
+    by_contra hall
+    obtain ⟨Z, hZ⟩ := exists_revPrefix M W y y
+    refine hno ⟨Z, hZ.1, fun j hjy P hPlen hPbit => ?_⟩
+    have hm := Classical.byContradiction fun hnm => hall ⟨j, hjy, hnm⟩
+    have hP : IsRevPrefix M.toL2Interp W P y j := ⟨hPlen, fun r hrj s hsy hsr =>
+      (hPbit r hrj).trans (hZ.2 r (M.lt_trans hrj hjy) s hsy hsr)⟩
+    rwa [bitRecMatchF, BoundedFormula2.realize_iff, revTopF,
+      realize_revBitF M _ _ _ (.var .here) _ (M.le_refl y) hZ,
+      realize_bitRecEvalF M φ hφ ρ hjy.1 hP] at hm
+  obtain ⟨j₀, hj₀y, hnm₀⟩ := hex
+  have hsig : (BoundedFormula2.not (bitRecMatchF φ)).IsSigma0B :=
+    (BoundedFormula2.isPiB_zero_iff _).mpr ⟨⟨by trivial, bitRecEvalF_isSigma0B φ⟩,
+      ⟨(BoundedFormula2.isPiB_zero_iff _).mpr (bitRecEvalF_isSigma0B φ), by trivial⟩⟩
+  obtain ⟨j, hjj₀, hnm, hmin⟩ := M.sigmaIB_min (.not (bitRecMatchF φ)) hsig ρW (y := j₀) hnm₀
+  exact ⟨j, M.lt_of_le_of_lt hjj₀ hj₀y, fun r hrj => Classical.not_not.mp (hmin r hrj), hnm⟩
 
-Note on [CookNguyen2010] 2008 draft numbering: §8C.2 Definition 8.51 and Theorem 8.52 state
-`Σ₀ᴮ-BIT-REC` for `TV^0` via draft Theorem 8.42, whose `i = 0` SMAX step uses a `Σ₁ᴮ` witness
-formula; this theorem proves the sound `TV^{i+1}` (`i ≥ 1`) version, while `VPVModel.sigma0B_bitRec`
-proves `Σ₀ᴮ-BIT-REC` directly in `VPVModel`. -/
-theorem sigma0B_bitRec {i : ℕ} (M : TViModel.{u} (i + 1)) {Δ : List Sort2}
+private theorem bitRec_agree_high (M : V0Model.{u}) {Δ : List Sort2}
+    (φ : BoundedFormula2 (.num :: .str :: Δ)) (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ)
+    (W W' : M.Str) {y j a : M.Num} (hjy : M.lt j y) (haj : M.add (M.add a j) M.one = y)
+    (hhi : ∀ s, M.lt a s → (M.bit W' s ↔ M.bit W s)) :
+    let ρW : Env M.Num M.Str (.str :: .num :: Δ) := ScopedEnv.cons W (ScopedEnv.cons y ρ)
+    let ρW' : Env M.Num M.Str (.str :: .num :: Δ) := ScopedEnv.cons W' (ScopedEnv.cons y ρ)
+    (∀ {r}, M.le r j → ((bitRecEvalF φ).Realize M.toL2Interp (ScopedEnv.cons r ρW') ↔
+      (bitRecEvalF φ).Realize M.toL2Interp (ScopedEnv.cons r ρW))) ∧
+    (∀ {r}, M.lt r j → ((bitRecMatchF φ).Realize M.toL2Interp (ScopedEnv.cons r ρW') ↔
+      (bitRecMatchF φ).Realize M.toL2Interp (ScopedEnv.cons r ρW))) := by
+  intro ρW ρW'
+  have hev : ∀ {r}, M.le r j → ((bitRecEvalF φ).Realize M.toL2Interp (ScopedEnv.cons r ρW') ↔
+      (bitRecEvalF φ).Realize M.toL2Interp (ScopedEnv.cons r ρW)) := fun {r} hrj => by
+    obtain ⟨P, hP⟩ := exists_revPrefix M W y r
+    rw [realize_bitRecEvalF M φ hφ ρ (M.le_trans hrj hjy.1) ⟨hP.1, fun t htr s hsy hst =>
+        (hP.2 t htr s hsy hst).trans
+          (hhi s (revIdx_lt_of_lt M (hst.trans haj.symm) (M.lt_of_lt_of_le htr hrj))).symm⟩,
+      realize_bitRecEvalF M φ hφ ρ (M.le_trans hrj hjy.1) hP]
+  refine ⟨hev, fun {r} hrj => ?_⟩
+  obtain ⟨s, hsy, hsr⟩ := exists_revIdx M (M.lt_trans hrj hjy)
+  simp only [bitRecMatchF, BoundedFormula2.realize_iff, ρW, ρW',
+    realize_revTopF M ρ W' (M.lt_trans hrj hjy) hsy hsr,
+    realize_revTopF M ρ W (M.lt_trans hrj hjy) hsy hsr,
+    hhi s (revIdx_lt_of_lt M (hsr.trans haj.symm) hrj), hev hrj.1]
+
+/-- `Σ₀ᴮ-BIT-REC` holds in every `TV^i` model for all `i : ℕ` (including `TV0Model`),
+formalizing [CookNguyen2010], §8C.2 Definition 8.51 and Theorem 8.52 directly via `Σ₀ᴮ-SIND`:
+every `Σ₀ᴮ` bit-recursion predicate defines a string `Z` of length `≤ y` whose bit `j < y`
+satisfies `Z(j) ↔ φ(j, Z^{< j})`. -/
+theorem sigma0B_bitRec {i : ℕ} (M : TViModel.{u} i) {Δ : List Sort2}
     (φ : BoundedFormula2 (.num :: .str :: Δ)) (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ)
     (y : M.Num) :
     ∃ Z : M.Str, M.le (M.len Z) y ∧
       ∀ j : M.Num, M.lt j y →
         ∀ P : M.Str, M.le (M.len P) j → (∀ r : M.Num, M.lt r j → (M.bit P r ↔ M.bit Z r)) →
           (M.bit Z j ↔ φ.Realize M.toL2Interp (ScopedEnv.cons j (ScopedEnv.cons P ρ))) := by
+  by_contra hno
   obtain ⟨F, hFlen, hFbit⟩ := M.exists_fullStr y
-  obtain ⟨E, hElen, hEbit⟩ := M.exists_emptyStr
-  have hvalid_sig : (bitRecValidFormula φ).IsSigmaB (i + 1) := by
-    refine ⟨by trivial, by trivial, ?_⟩
-    rw [BoundedFormula2.hasRank_bExStr_succ]
-    exact ⟨(by trivial : BoundedFormula2.IsSigma0B _).toSigmaB _, (hφ.ren _).toSigmaB _⟩
-  obtain ⟨W, hWleF, hWsat, hWmax⟩ := M.sigmaIB_smax (bitRecValidFormula φ) hvalid_sig
-    (ScopedEnv.cons y ρ) (M.strLe_fullStr_of_len_le (hElen.symm ▸ M.b9 y) hFbit)
-    ((realize_bitRecValidFormula M.toL2Interp φ ρ E y).mpr
-      fun a _ _ _ _ hEa => absurd hEa (hEbit a))
-  have hWlen : M.le (M.len W) y := M.le_trans (M.len_le_of_strLe hWleF) hFlen
-  obtain ⟨Z, hZlen, hZrev⟩ := exists_revStr M.toViModel W y
-  refine ⟨Z, hZlen, fun j hjy P hPlen hPbit => ?_⟩
-  obtain ⟨a, hay, haj⟩ := exists_revIdx M.toViModel hjy
-  rw [hZrev a j hay hjy haj]
-  refine ⟨fun hWa => ?_, fun hφP => ?_⟩
-  · obtain ⟨P', hP'len, hP'rev, hφP'⟩ :=
-      (realize_bitRecValidFormula M.toL2Interp φ ρ W y).mp hWsat a hay j hjy haj hWa
-    have hPP' : P' = P := M.str_ext fun r => by
-      by_cases hrj : M.lt r j
-      · obtain ⟨s, hsy, hsr⟩ := exists_revIdx M.toViModel (M.lt_trans hrj hjy)
-        rw [hP'rev r hrj s hsy hsr, ← hZrev s r hsy (M.lt_trans hrj hjy) hsr, hPbit r hrj]
-      · exact ⟨fun h => absurd (M.lt_of_lt_of_le (M.l1 P' r h) hP'len) hrj,
-          fun h => absurd (M.lt_of_lt_of_le (M.l1 P r h) hPlen) hrj⟩
-    exact hPP' ▸ hφP'
-  · by_contra hnWa
-    obtain ⟨W', hW'len, hW'b⟩ := M.exists_tailSetBit hWlen hay
-    have hWW' : M.strLt W W' := ⟨a, hnWa, (hW'b a).mpr (Or.inl rfl), fun t hat => by
-      rw [hW'b t]
-      simp only [Ne.symm hat.2, hat, false_or, true_and]⟩
-    refine hWmax W' hWW' (M.strLe_fullStr_of_len_le hW'len hFbit)
-      ((realize_bitRecValidFormula M.toL2Interp φ ρ W' y).mpr fun a' ha'y b' hb'y ha'b' hW'a' => ?_)
-    rcases (hW'b a').mp hW'a' with rfl | ⟨haa', hWa'⟩
-    · have hb'j : b' = j := M.add_left_cancel (M.b2 _ _ (ha'b'.trans haj.symm))
-      subst hb'j
-      refine ⟨P, hPlen, fun r hrj s hsy hsr => ?_, hφP⟩
-      have has := revIdx_lt_of_lt M.toViModel (hsr.trans haj.symm) hrj
-      rw [hW'b s]
-      simp only [Ne.symm has.2, has, false_or, true_and]
-      rw [hPbit r hrj, hZrev s r hsy (M.lt_trans hrj hjy) hsr]
-    · obtain ⟨P', hP'len, hP'rev, hφP'⟩ :=
-        (realize_bitRecValidFormula M.toL2Interp φ ρ W y).mp hWsat a' ha'y b' hb'y ha'b' hWa'
-      refine ⟨P', hP'len, fun r hrb' s hsy hsr => ?_, hφP'⟩
-      have has := M.lt_trans haa' (revIdx_lt_of_lt M.toViModel (hsr.trans ha'b'.symm) hrb')
-      rw [hW'b s]
-      simp only [Ne.symm has.2, has, false_or, true_and]
-      exact hP'rev r hrb' s hsy hsr
+  have hsind0 : (bitRecSindF φ).IsSigma0B :=
+    ⟨(BoundedFormula2.IsSigma0B.ren bitRecMatchRen
+      ⟨⟨by trivial, bitRecEvalF_isSigma0B φ⟩,
+        ⟨(BoundedFormula2.isPiB_zero_iff _).mpr (bitRecEvalF_isSigma0B φ), by trivial⟩⟩),
+      by trivial, bitRecEvalF_isSigma0B φ⟩
+  have hF := (realize_bitRecSindF M.toL2Interp φ ρ F y).mp
+    (M.sind (bitRecSindF φ) (hsind0.toSigmaB i) (ScopedEnv.cons y ρ) F ?_ ?_)
+  · obtain ⟨j, hjy, _, hnbit, _⟩ := hF
+    obtain ⟨a, hay, haj⟩ := exists_revIdx M.toViModel hjy
+    exact hnbit ((realize_revTopF M.toViModel ρ F hjy hay haj).mpr ((hFbit a).mpr hay))
+  · intro E hE
+    obtain ⟨j, hjy, hall, hmis⟩ := bitRec_least_mismatch M.toViModel φ hφ ρ y hno E
+    obtain ⟨a, hay, haj⟩ := exists_revIdx M.toViModel hjy
+    have hnbit : ¬ revTopF.Realize M.toL2Interp
+        (ScopedEnv.cons j (ScopedEnv.cons E (ScopedEnv.cons y ρ))) := fun h =>
+      M.not_lt_zero a (hE ▸ M.l1 E a ((realize_revTopF M.toViModel ρ E hjy hay haj).mp h))
+    exact (realize_bitRecSindF M.toL2Interp φ ρ E y).mpr ⟨j, hjy, hall, hnbit,
+      Classical.byContradiction fun hne => hmis ⟨fun h => absurd h hnbit, fun h => absurd h hne⟩⟩
+  · intro W W' hWF hsucc ih
+    obtain ⟨j, hjy, hall, hnbit, heval⟩ := (realize_bitRecSindF M.toL2Interp φ ρ W y).mp ih
+    obtain ⟨a, hay, haj⟩ := exists_revIdx M.toViModel hjy
+    rcases M.isAddPow2_zero_of_isStrSucc (M.le_trans (M.len_le_of_strLe (Or.inr hWF)) hFlen) hsucc
+      with ⟨q, _, _, _, hqlow, _, hW'bit⟩
+    have hqa : M.le q a := M.not_lt_iff_le.mp fun haq =>
+      hnbit ((realize_revTopF M.toViModel ρ W hjy hay haj).mpr (hqlow a (M.b9 a) haq))
+    obtain ⟨heval_eq, hmatch_eq⟩ :=
+      bitRec_agree_high M.toViModel φ hφ ρ W W' hjy haj fun s has => by
+        have hqs := M.lt_of_le_of_lt hqa has
+        rw [hW'bit s]
+        simp only [Ne.symm hqs.2, hqs, false_or, true_and]
+    by_cases hqeq : q = a
+    · obtain ⟨j', hj'y, hall', hmis'⟩ := bitRec_least_mismatch M.toViModel φ hφ ρ y hno W'
+      have hjj' : M.lt j j' := M.not_le_iff_lt.mp fun hj'j => by
+        by_cases heq : j' = j
+        · refine hmis' ?_
+          rw [heq, bitRecMatchF, BoundedFormula2.realize_iff,
+            realize_revTopF M.toViModel ρ W' hjy hay haj, heval_eq (M.le_refl j)]
+          exact ⟨fun _ => heval, fun _ => (hW'bit a).mpr (Or.inl hqeq.symm)⟩
+        · exact hmis' ((hmatch_eq ⟨hj'j, heq⟩).mpr (hall j' ⟨hj'j, heq⟩))
+      obtain ⟨a', ha'y, ha'j'⟩ := exists_revIdx M.toViModel hj'y
+      have ha'q : M.lt a' q := hqeq ▸ revIdx_lt_of_lt M.toViModel (haj.trans ha'j'.symm) hjj'
+      have hnbit' : ¬ revTopF.Realize M.toL2Interp
+          (ScopedEnv.cons j' (ScopedEnv.cons W' (ScopedEnv.cons y ρ))) := fun h =>
+        ((hW'bit a').mp ((realize_revTopF M.toViModel ρ W' hj'y ha'y ha'j').mp h)).elim
+          ha'q.2 fun ⟨h2, _⟩ => M.not_lt_of_le ha'q.1 h2
+      exact (realize_bitRecSindF M.toL2Interp φ ρ W' y).mpr ⟨j', hj'y, hall', hnbit',
+        Classical.byContradiction fun hne =>
+          hmis' ⟨fun h => absurd h hnbit', fun h => absurd h hne⟩⟩
+    · refine (realize_bitRecSindF M.toL2Interp φ ρ W' y).mpr ⟨j, hjy,
+        fun r hr => (hmatch_eq hr).mpr (hall r hr), fun h => ?_, (heval_eq (M.le_refl j)).mpr heval⟩
+      exact hnbit ((realize_revTopF M.toViModel ρ W hjy hay haj).mpr
+        (((hW'bit a).mp ((realize_revTopF M.toViModel ρ W' hjy hay haj).mp h)).elim
+          (fun e => absurd e.symm hqeq) (·.2)))
 
-/-- `Σᵢ₊₁ᴮ-COMP` holds in every `TV^{i+1}` model via `Σᵢ₊₁ᴮ-SMAX`. -/
-theorem sigmaIB_comp {i : ℕ} (M : TViModel.{u} (i + 1)) {Δ : List Sort2}
-    (φ : BoundedFormula2 (.num :: Δ)) (hφ : φ.IsSigmaB (i + 1)) (ρ : Env M.Num M.Str Δ)
+/-- `Σᵢᴮ-COMP` holds in every `TV^i` model for all `i : ℕ` (from `V^0` at `i = 0`, and via
+`Σᵢᴮ-SMAX` for `i ≥ 1`). -/
+theorem sigmaIB_comp {i : ℕ} (M : TViModel.{u} i) {Δ : List Sort2}
+    (φ : BoundedFormula2 (.num :: Δ)) (hφ : φ.IsSigmaB i) (ρ : Env M.Num M.Str Δ)
     (y : M.Num) :
     ∃ X : M.Str, M.le (M.len X) y ∧
       ∀ z : M.Num, M.bit X z ↔ M.lt z y ∧ φ.Realize M.toL2Interp (ScopedEnv.cons z ρ) := by
-  obtain ⟨F, hFlen, hFbit⟩ := M.exists_fullStr y
-  let ψ : BoundedFormula2 (.str :: .num :: Δ) :=
-    .bAllNum (.var (.there .here)) (.imp (.bit (.there .here) (.var .here)) (φ.ren skip2Ren))
-  let ρy : Env M.Num M.Str (.num :: Δ) := ScopedEnv.cons y ρ
-  have hreal : ∀ X : M.Str, ψ.Realize M.toL2Interp (ScopedEnv.cons X ρy) ↔
-      ∀ z : M.Num, M.lt z y → M.bit X z →
-        φ.Realize M.toL2Interp (ScopedEnv.cons z ρ) := fun X => by
-    simp only [ψ, ρy, BoundedFormula2.Realize, L2NumTerm.eval2, env_cons_num_here,
-      env_cons_num_there, env_cons_str_here, env_cons_str_there]
-    exact forall_congr' fun z => imp_congr_right fun _ => imp_congr_right fun _ =>
-      realize_ren_eq M.toL2Interp skip2Ren φ (ScopedEnv.cons z ρ) fun v => by cases v <;> rfl
-  obtain ⟨E, hElen, hEbit⟩ := M.exists_emptyStr
-  obtain ⟨X, hXleF, hXsat, hXmax⟩ := M.sigmaIB_smax ψ ⟨by trivial, hφ.ren skip2Ren⟩ ρy
-    (M.strLe_fullStr_of_len_le (hElen.symm ▸ M.b9 y) hFbit)
-    ((hreal E).mpr fun z _ h => absurd h (hEbit z))
-  have hXlen : M.le (M.len X) y := M.le_trans (M.len_le_of_strLe hXleF) hFlen
-  refine ⟨X, hXlen, fun z => ⟨fun hXz =>
-    ⟨M.lt_of_lt_of_le (M.l1 X z hXz) hXlen, (hreal X).mp hXsat z
-      (M.lt_of_lt_of_le (M.l1 X z hXz) hXlen) hXz⟩, fun ⟨hzy, hφz⟩ => ?_⟩⟩
-  by_contra hnXz
-  obtain ⟨X', hX'len, hX'b⟩ := M.exists_setBit hXlen hzy
-  have hXX' : M.strLt X X' := ⟨z, hnXz, (hX'b z).mpr (Or.inr rfl), fun t hzt => by
-    rw [hX'b t]
-    simp only [Ne.symm hzt.2, or_false]⟩
-  exact hXmax X' hXX' (M.strLe_fullStr_of_len_le hX'len hFbit) ((hreal X').mpr fun t hty h =>
-    ((hX'b t).mp h).elim ((hreal X).mp hXsat t hty) (· ▸ hφz))
+  cases i with
+  | zero => exact M.comp φ hφ ρ y
+  | succ i =>
+    obtain ⟨F, hFlen, hFbit⟩ := M.exists_fullStr y
+    let ψ : BoundedFormula2 (.str :: .num :: Δ) :=
+      .bAllNum (.var (.there .here)) (.imp (.bit (.there .here) (.var .here)) (φ.ren skip2Ren))
+    let ρy : Env M.Num M.Str (.num :: Δ) := ScopedEnv.cons y ρ
+    have hreal : ∀ X : M.Str, ψ.Realize M.toL2Interp (ScopedEnv.cons X ρy) ↔
+        ∀ z : M.Num, M.lt z y → M.bit X z →
+          φ.Realize M.toL2Interp (ScopedEnv.cons z ρ) := fun X => by
+      simp only [ψ, ρy, BoundedFormula2.Realize, L2NumTerm.eval2, env_cons_num_here,
+        env_cons_num_there, env_cons_str_here, env_cons_str_there]
+      exact forall_congr' fun z => imp_congr_right fun _ => imp_congr_right fun _ =>
+        realize_ren_eq M.toL2Interp skip2Ren φ (ScopedEnv.cons z ρ) fun v => by cases v <;> rfl
+    obtain ⟨E, hElen, hEbit⟩ := M.exists_emptyStr
+    obtain ⟨X, hXleF, hXsat, hXmax⟩ := M.sigmaIB_smax ψ ⟨by trivial, hφ.ren skip2Ren⟩ ρy
+      (M.strLe_fullStr_of_len_le (hElen.symm ▸ M.b9 y) hFbit)
+      ((hreal E).mpr fun z _ h => absurd h (hEbit z))
+    have hXlen : M.le (M.len X) y := M.le_trans (M.len_le_of_strLe hXleF) hFlen
+    refine ⟨X, hXlen, fun z => ⟨fun hXz =>
+      ⟨M.lt_of_lt_of_le (M.l1 X z hXz) hXlen, (hreal X).mp hXsat z
+        (M.lt_of_lt_of_le (M.l1 X z hXz) hXlen) hXz⟩, fun ⟨hzy, hφz⟩ => ?_⟩⟩
+    by_contra hnXz
+    obtain ⟨X', hX'len, hX'b⟩ := M.exists_setBit hXlen hzy
+    have hXX' : M.strLt X X' := ⟨z, hnXz, (hX'b z).mpr (Or.inr rfl), fun t hzt => by
+      rw [hX'b t]
+      simp only [Ne.symm hzt.2, or_false]⟩
+    exact hXmax X' hXX' (M.strLe_fullStr_of_len_le hX'len hFbit) ((hreal X').mpr fun t hty h =>
+      ((hX'b t).mp h).elim ((hreal X).mp hXsat t hty) (· ▸ hφz))
 
 /-- `TV^i ⊢ V^i` for all `i : ℕ` (every `TV^i` model is a `V^i` model). -/
-@[expose] def toVi : {i : ℕ} → TViModel.{u} i → ViModel.{u} i
-  | 0, M => M.toViModel
-  | _ + 1, M =>
-    { toTwoBasicModel := M.toTwoBasicModel
-      comp := M.sigmaIB_comp }
-
-/-- `TViModel.toVi` preserves the underlying `TwoBasicModel`. -/
-@[simp, scoped grind =]
-theorem toVi_toTwoBasicModel {i : ℕ} (M : TViModel.{u} i) :
-    M.toVi.toTwoBasicModel = M.toTwoBasicModel := by
-  cases i <;> rfl
+@[expose] def toVi {i : ℕ} (M : TViModel.{u} i) : ViModel.{u} i where
+  toTwoBasicModel := M.toTwoBasicModel
+  comp := M.sigmaIB_comp
 
 end TViModel
 
@@ -826,121 +1151,6 @@ private theorem realize_evalSigma0BOpen {Γ Δ' : List Sort2} (φ : BoundedFormu
         (args.eval M.toLFPInterp ρ)) ↔ _
   rw [realize_ren_eq M.toL2Interp (fun v => .there v) φ (args.eval M.toLFPInterp ρ) fun _ => rfl]
   exact and_iff_right M.toV0Model.zero_lt_one
-
-private def bitRecStepTerm {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ))
-    (hφ : φ.IsSigma0B) : LFPStrTerm (.num :: .str :: Δ) :=
-  .compStr (.add (.var .here) .one)
-    (.or (.and (.and (.leNum (.var .here) (.var (.there .here)))
-          (.not (.eqNum (.var .here) (.var (.there .here)))))
-        (.bit (.svar (.there (.there .here))) (.var .here)))
-      (.and (.eqNum (.var .here) (.var (.there .here)))
-        (evalSigma0BOpen φ hφ (renTermEnv fun v => .there v))))
-    (renTermEnv id)
-
-private theorem bitRec_step_and_len {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ))
-    (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ) :
-    let G : LFPStrTerm Δ := .compStr .zero (.not (.eqNum .zero .zero)) .nil
-    let H := bitRecStepTerm φ hφ
-    let tBound : L2NumTerm (.num :: Δ) := .add (.var .here) .one
-    let F : M.Num → M.Str := fun k => M.limRecVal G H tBound k ρ
-    (∀ k : M.Num, M.le (M.len (F k)) k) ∧
-    (∀ k j : M.Num, M.bit (F (M.add k M.one)) j ↔
-      (M.lt j k ∧ M.bit (F k) j) ∨
-        (j = k ∧ φ.Realize M.toL2Interp (ScopedEnv.cons k (ScopedEnv.cons (F k) ρ)))) := by
-  intro G H tBound F
-  refine ⟨fun k => ?_, fun k j => ?_⟩
-  · by_cases hk0 : k = M.zero
-    · subst hk0
-      dsimp only [F]
-      rw [M.limRec_zero]
-      exact M.compStr_len_le .zero _ ScopedEnv.empty
-    · obtain ⟨p, _, hp⟩ := M.b12 hk0
-      exact hp ▸ M.limRec_succ_len_le G H tBound p ρ
-  · change M.bit (M.limRecVal G H tBound (M.add k M.one) ρ) j ↔ _
-    rw [M.limRec_succ]
-    change M.lt j (M.add k M.one) ∧
-      M.bit ((bitRecStepTerm φ hφ).eval M.toLFPInterp
-        (ScopedEnv.cons k (ScopedEnv.cons (F k) ρ))) j ↔ _
-    have hthere : (renTermEnv fun v => .there v).eval M.toLFPInterp
-        (ScopedEnv.cons j (ScopedEnv.cons k (ScopedEnv.cons (F k) ρ)) :
-          Env M.Num M.Str (.num :: .num :: .str :: Δ)) =
-        (ScopedEnv.cons k (ScopedEnv.cons (F k) ρ) : Env M.Num M.Str (.num :: .str :: Δ)) :=
-      M.eval_renTermEnv_eq _ _ fun _ => rfl
-    unfold bitRecStepTerm
-    simp only [L2NumTerm.eval, LFPStrTerm.eval, M.eval_renTermEnv_id, M.compStr_bit,
-      OpenFormula.Realize, M.realize_evalSigma0BOpen, LFPNumTerm.eval, env_cons_num_here,
-      env_cons_num_there, env_cons_str_here, hthere]
-    exact ⟨fun ⟨_, _, h⟩ => h, fun h =>
-      have hj : M.lt j (M.add k M.one) := h.elim
-        (fun ⟨hjk, _⟩ => M.toV0Model.lt_of_lt_of_le hjk (M.b8 k M.one))
-        (fun ⟨e, _⟩ => e ▸ M.toV0Model.lt_succ_self k)
-      ⟨hj, hj, h⟩⟩
-
-private theorem bitRec_stab {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ))
-    (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ) {a k r : M.Num} (hra : M.lt r a) (hak : M.le a k) :
-    let G : LFPStrTerm Δ := .compStr .zero (.not (.eqNum .zero .zero)) .nil
-    let H := bitRecStepTerm φ hφ
-    let tBound : L2NumTerm (.num :: Δ) := .add (.var .here) .one
-    M.bit (M.limRecVal G H tBound k ρ) r ↔ M.bit (M.limRecVal G H tBound a ρ) r := by
-  intro G H tBound
-  have hFstep := (M.bitRec_step_and_len φ hφ ρ).2
-  let FkT : LFPStrTerm (.num :: .num :: .num :: Δ) :=
-    .limRec G H tBound (.var .here) (renTermEnv fun v => .there (.there (.there v)))
-  let FaT : LFPStrTerm (.num :: .num :: .num :: Δ) :=
-    .limRec G H tBound (.var (.there .here)) (renTermEnv fun v => .there (.there (.there v)))
-  let stabF : OpenFormula (.num :: .num :: .num :: Δ) :=
-    .imp (.leNum (.var (.there .here)) (.var .here))
-      (.and (.imp (.bit FkT (.var (.there (.there .here))))
-          (.bit FaT (.var (.there (.there .here)))))
-        (.imp (.bit FaT (.var (.there (.there .here))))
-          (.bit FkT (.var (.there (.there .here))))))
-  have hst : ∀ m : M.Num,
-      stabF.Realize M.toLFPInterp (ScopedEnv.cons m (ScopedEnv.cons a (ScopedEnv.cons r ρ))) ↔
-        (M.le a m →
-          (M.bit (M.limRecVal G H tBound m ρ) r ↔ M.bit (M.limRecVal G H tBound a ρ) r)) :=
-    fun m => by
-      simp only [stabF, FkT, FaT, OpenFormula.Realize, LFPStrTerm.eval, LFPNumTerm.eval,
-        M.eval_renTermEnv, env_cons_num_here, env_cons_num_there]
-      exact imp_congr_right fun _ => ⟨fun ⟨h1, h2⟩ => ⟨h1, h2⟩, fun h => ⟨h.mp, h.mpr⟩⟩
-  refine (hst k).mp (M.open_ind stabF (ScopedEnv.cons a (ScopedEnv.cons r ρ))
-    ((hst M.zero).mpr fun ha0 => by rw [M.toV0Model.eq_zero_of_le_zero ha0])
-    (fun m ih => (hst (M.add m M.one)).mpr fun ham1 => by
-      by_cases heq : a = M.add m M.one
-      · rw [heq]
-      · have ham : M.le a m := M.toV0Model.le_of_lt_succ ⟨ham1, heq⟩
-        have hrm : M.lt r m := M.toV0Model.lt_of_lt_of_le hra ham
-        rw [hFstep m r]
-        exact ⟨fun h => ((hst m).mp ih ham).mp (h.elim (·.2) fun ⟨e, _⟩ => absurd e hrm.2),
-          fun h => Or.inl ⟨hrm, ((hst m).mp ih ham).mpr h⟩⟩) k) hak
-
-/-- `Σ₀ᴮ-BIT-REC` holds in every `VPVModel` directly via `limRecVal`
-([CookNguyen2010], §8C.2 Definition 8.51). -/
-theorem sigma0B_bitRec {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ))
-    (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ) (y : M.Num) :
-    ∃ Z : M.Str, M.le (M.len Z) y ∧
-      ∀ j : M.Num, M.lt j y →
-        (M.bit Z j ↔
-          φ.Realize M.toL2Interp (ScopedEnv.cons j (ScopedEnv.cons (M.cutStr Z j) ρ))) := by
-  let G : LFPStrTerm Δ := .compStr .zero (.not (.eqNum .zero .zero)) .nil
-  let H := bitRecStepTerm φ hφ
-  let tBound : L2NumTerm (.num :: Δ) := .add (.var .here) .one
-  let F : M.Num → M.Str := fun k => M.limRecVal G H tBound k ρ
-  have ⟨hFlen, hFstep⟩ := M.bitRec_step_and_len φ hφ ρ
-  refine ⟨F y, hFlen y, fun j hjy => ?_⟩
-  have hcut : M.cutStr (F y) j = F j := M.str_ext fun r => by
-    rw [M.cutStr_bit]
-    by_cases hrj : M.lt r j
-    · have hst := M.bitRec_stab φ hφ ρ hrj hjy.1
-      dsimp only at hst
-      rw [hst]
-      exact ⟨(·.2), fun h => ⟨hrj, h⟩⟩
-    · exact ⟨fun h => absurd h.1 hrj,
-        fun h => absurd (M.toV0Model.lt_of_lt_of_le (M.l1 _ r h) (hFlen j)) hrj⟩
-  have hstj := M.bitRec_stab φ hφ ρ (M.toV0Model.lt_succ_self j) (M.toV0Model.succ_le_of_lt hjy)
-  dsimp only at hstj
-  rw [hcut, hstj, hFstep j j]
-  exact ⟨fun h => h.elim (fun ⟨hjj, _⟩ => absurd hjj (M.toV0Model.lt_irrefl j)) (·.2),
-    fun h => Or.inr ⟨rfl, h⟩⟩
 
 private def addPow2QFormula : OpenFormula [.num, .str, .num, .num] :=
   .and (.leNum (.var (.there (.there .here))) (.var .here))
@@ -1215,6 +1425,19 @@ theorem sigma0B_sind {Δ : List Sort2} (φ : BoundedFormula2 (.str :: Δ)) (hφ 
   toViModel := M.toV0Model
   sind := M.sigma0B_sind
 
+/-- `Σ₀ᴮ-BIT-REC` in `cutStr` form holds in every `VPVModel` ([CookNguyen2010], §8C.2 Definition
+8.51 and Theorem 8.52), derived from `VPVModel.toTV0Model` and `TViModel.sigma0B_bitRec`. -/
+theorem sigma0B_bitRec {Δ : List Sort2} (φ : BoundedFormula2 (.num :: .str :: Δ))
+    (hφ : φ.IsSigma0B) (ρ : Env M.Num M.Str Δ) (y : M.Num) :
+    ∃ Z : M.Str, M.le (M.len Z) y ∧
+      ∀ j : M.Num, M.lt j y →
+        (M.bit Z j ↔
+          φ.Realize M.toL2Interp (ScopedEnv.cons j (ScopedEnv.cons (M.cutStr Z j) ρ))) := by
+  obtain ⟨Z, hZlen, hZbit⟩ := M.toTV0Model.sigma0B_bitRec φ hφ ρ y
+  exact ⟨Z, hZlen, fun j hjy =>
+    hZbit j hjy (M.cutStr Z j) (M.cutStr_len_le Z j) fun r hrj =>
+      (M.cutStr_bit Z j r).trans (and_iff_right hrj)⟩
+
 end VPVModel
 
 /-! ### 4. Standard `(ℕ, ℕ)` `TV^i` Model and Non-Vacuity Witnesses -/
@@ -1236,12 +1459,13 @@ private example : Nonempty V0Model.{0} ∧ Nonempty TV0Model.{0} ∧ Nonempty (V
   let tv0 : TV0Model.{0} := v1.toTViModel
   ⟨⟨tv0.toViModel⟩, ⟨tv0⟩, ⟨v1⟩, ⟨tv1⟩⟩
 
-private example (i : ℕ) (M : ViModel.{u} (i + 1)) (V : VPVModel.{u}) :
+private example (i : ℕ) (M : ViModel.{u} (i + 1)) (T : TViModel.{u} i) (V : VPVModel.{u}) :
     (standardViModel i).Num = ℕ ∧
       (standardViModel i).toTwoBasicModel = standardTwoBasicModel ∧
       (standardTViModel i).toTwoBasicModel = standardTwoBasicModel ∧
       M.toTViModel.toL2Interp = M.toL2Interp ∧
+      T.toVi.toTwoBasicModel = T.toTwoBasicModel ∧
       V.toTV0Model.toL2Interp = V.toL2Interp :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Cslib.Logic.BoundedArithmetic
