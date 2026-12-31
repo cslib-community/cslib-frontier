@@ -30,7 +30,7 @@ with the two disjoint sets of acceptable reports.
 
 ## References
 
-* [HeckettCostaWaldchen2026, Section 3, pp. 7 to 8]
+* [HeckettCostaWaldchen2026, Section 2, p. 4, and Section 3, pp. 7 to 8]
 -/
 
 public section

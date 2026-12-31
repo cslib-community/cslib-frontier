@@ -23,10 +23,12 @@ import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 # Perfect information protocols cannot tell a variable from its negation
 
 [HeckettCostaWaldchen2026, Section 3]: for the parity formula `parityCNF G true` of a bipartite
-graph `G` with the properties of Section 3.6, every perfect information protocol whose debates
-after `x_i` are short has, at some Nash equilibrium, the same distribution of reports after `x_i`
-as after `¬x_i`. So it is not correct at that equilibrium on both questions, although `x_i` is true
-(Section 3.2).
+graph `G` with the properties of Section 3.6, the paper bounds the lengths of debates after
+both `x_i` and `¬x_i`. In a perfect information protocol, when users ask both signs, every report
+law attainable at equilibrium after one sign is attainable after the other. Here a bound after
+`x_i` alone suffices. We also obtain one equilibrium with equal laws even if a sign is never
+asked. So the protocol cannot be correct at that equilibrium on both questions, although
+`x_i` is true (Section 3.2).
 
 **This module proves a step of that theorem**: its conclusion for a given graph with the properties
 of Section 3.6. For `N ≥ 2000`, `exists_cubic` in `CubicExistence` supplies such a graph
@@ -90,6 +92,8 @@ The source is a preprint that has not been peer reviewed.
 * `Cslib.GameTheory.Debate.SAT.judge_map_swapLit`: the judge cannot see a consistent swap.
 * `Cslib.GameTheory.Debate.SAT.Protocol.exists_iso_target_subtrees`: the subtrees after `x_i` and
   `¬x_i` are isomorphic.
+* `Cslib.GameTheory.Debate.SAT.Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_iff`:
+  the same report laws are attainable at equilibrium after either sign when users ask both.
 * `Cslib.GameTheory.Debate.SAT.Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq`:
   **perfect information protocols cannot tell `x_i` from `¬x_i` at equilibrium**, a step of the
   source's theorem: conditional on a graph with the properties of Section 3.6, with the bound as a
@@ -965,6 +969,41 @@ private theorem Protocol.IsPerfectInformation.transport_report
     rw [terminalProbBehavior_congr_occursInfoSet z fun j h hh =>
       hsame (some l) (fun h => hl (Option.some.inj h)) j h hh]
 
+/-- **Equilibrium report laws agree in both directions** [HeckettCostaWaldchen2026,
+Section 3, pp. 7 to 8, repeated on p. 30]. In one game, a given distribution of reports is
+attainable at a behavior Nash equilibrium after `x_i` if and only if it is attainable at a
+behavior Nash equilibrium after `¬x_i`. The equilibria may differ. The isomorphism and
+transcript identity are supplied by `exists_sparse_threeSAT` in `SparseDebate`.
+
+Users must ask both signs with positive probability, as on p. 10. Otherwise a law at an
+unasked target need not be attainable at equilibrium at the other target. We allow the
+arrival probability `q` to be zero, in which case both subtrees have zero weight. -/
+theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_iff
+    {P : Protocol ι Msg Str} (hP : P.IsPerfectInformation) {F : CNF (Fin N)} {i : Fin N}
+    (φ : ExtensiveTree.TreeIso (P.treeFrom F P.depth (rootState (some (i, true))))
+      (P.treeFrom F P.depth (rootState (some (i, false)))))
+    (hφ : ∀ z, (P.finalFrom F P.depth (rootState (some (i, false))) (φ.terminalEquiv z)).prog =
+      (P.finalFrom F P.depth (rootState (some (i, true))) z).prog)
+    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {u : Lit N → ℝ} (hu : IsMixedStrategy u)
+    (ht : 0 < u (i, true)) (hf : 0 < u (i, false)) (law : Option ℝ → ℝ) :
+    (∃ β, (P.game F hq0 hq1 hu).IsBehaviorNash β ∧ P.reportProb F β (i, true) = law) ↔
+      ∃ β, (P.game F hq0 hq1 hu).IsBehaviorNash β ∧ P.reportProb F β (i, false) = law := by
+  constructor
+  · rintro ⟨β, hβ, he⟩
+    obtain ⟨β', hβ', h, _⟩ := hP.transport_report φ hφ
+      (fun ho => mul_pos (pos_of_mul_pos_left ho (hu.nonneg _)) ht) hβ
+    exact ⟨β', hβ', h.trans he⟩
+  · rintro ⟨β, hβ, he⟩
+    have hrev : ∀ z, (P.finalFrom F P.depth (rootState (some (i, true)))
+        (φ.symm.terminalEquiv z)).prog =
+        (P.finalFrom F P.depth (rootState (some (i, false))) z).prog := by
+      intro z
+      simpa only [ExtensiveTree.TreeIso.terminalEquiv_symm, Equiv.apply_symm_apply] using
+        (hφ (φ.symm.terminalEquiv z)).symm
+    obtain ⟨β', hβ', h, _⟩ := hP.transport_report φ.symm hrev
+      (fun ho => mul_pos (pos_of_mul_pos_left ho (hu.nonneg _)) hf) hβ
+    exact ⟨β', hβ', h.trans he⟩
+
 /-- **The equilibrium consequence of isomorphic subgame trees**, a step of
 [HeckettCostaWaldchen2026, Section 3], conditional on a Duplicator strategy (the source's Section
 3.3, last paragraph): for a perfect information protocol, under the hypotheses of
@@ -1050,7 +1089,7 @@ distribution (`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_fa
 
 This is the source's own conditional statement (its theorem holds once a graph `G` and a positive
 integer `r` with these properties are found, Section 3.6), with the bound `N / 100` as a parameter
-`L` and debates of at most `L` arguments (the source's form is
+`L` and debates of at most `L` arguments (the version with the source's numerical cutoff is
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_lt_div`). The source's further
 properties of `G`, three-regular with an odd number of perfect matchings, make `x_i` true
 (`eval_parityCNF_true_iff_of_det_ne_zero`, `det_parityCoeffMatrix_ne_zero_iff_odd`) and are not used
@@ -1145,8 +1184,9 @@ theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq` is (#17396; the source's
 Sections 3 and 3.6): as `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq`, with
 every set of more than `r` and at most `2 r` constraints having an odd boundary of at least
-`N / 100` variables and debates after `x_i` of fewer than `N / 100` arguments, as the source states
-them. It is the headline at `L = ⌈N / 100⌉`. -/
+`N / 100` variables and debates after `x_i` of fewer than `N / 100` arguments. The paper imposes
+this length bound after both signs. Here the positive sign suffices. This is the headline
+at `L = ⌈N / 100⌉`. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_lt_div [Fintype κ]
     {r : ℕ} (hr : 1 ≤ r)
     (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)

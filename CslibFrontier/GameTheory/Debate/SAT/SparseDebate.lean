@@ -28,7 +28,7 @@ apply `Protocol.reportEventProb_add_le_one` from `ReportAccuracy` to the same eq
 
 ## References
 
-* [HeckettCostaWaldchen2026, Section 3, pp. 6 to 8 and 15 to 16]
+* [HeckettCostaWaldchen2026, Section 3, pp. 6 to 8, 10 and 15 to 16, and Appendix A, p. 30]
 -/
 
 public section
@@ -40,16 +40,23 @@ noncomputable section
 variable {N : ℕ}
 
 /-- **Perfect information protocols need long debates** [HeckettCostaWaldchen2026,
-Section 3]. A uniquely satisfiable formula of width three has at most six other variables
-sharing clauses with each variable. It works for all protocols.
+Section 3]. For each `N ≥ 2000` there is a uniquely satisfiable formula of width three on
+`N` variables in which each variable shares clauses with at most six others. The same formula
+works for all protocols, with any type of players.
 
 The strict expansion estimate in `CubicExistence` allows up to `N / 100 + 1` arguments
 with natural division, including the target, on the positive side alone. The tree
 isomorphisms preserve final program transcripts. The tree maps ignore information sets.
-Under perfect information the information sets on the tree are singletons, so these are
-game isomorphisms. One equilibrium for a given protocol and root distribution works
-at every variable satisfying the bound. Missing reports count as neither answer. The simultaneous
-conclusion, the larger cutoff and the occurrence counts are deductions here. -/
+Under perfect information they are singletons
+(`Protocol.IsPerfectInformation.hasSingletonInfoSets_game`), so these are game isomorphisms.
+When users ask both signs, apply
+`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_iff` to transfer any equilibrium
+report law between them (pp. 7 to 8 and 10).
+
+Separately, one equilibrium for a given protocol and root distribution works at every variable
+satisfying the bound, even at zero probability. Reports may be real or missing. Missing reports
+count as neither answer. We allow `0 ≤ q ≤ 1` and paths that run out of fuel. The simultaneous
+conclusion, larger one-sided cutoff and occurrence counts are deductions here. -/
 theorem exists_sparse_threeSAT (hn : 2000 ≤ N) :
     ∃ F : CNF (Fin N), F.length = 4 * N ∧
       (∀ d ∈ F, d.length = 3 ∧ (d.map Prod.fst).Nodup) ∧

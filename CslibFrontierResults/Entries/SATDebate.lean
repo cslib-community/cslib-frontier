@@ -433,22 +433,32 @@ register_result "sat-debate-sparse-three-sat" where
   sources := [
     { paper := HeckettCostaWaldchen2026,
       theorem := "Statement of Section 3 (unlabeled in the paper)",
-      locator := "Section 3, pp. 6-8 and Section 3.3, p. 10" }
+      locator := "Section 3, pp. 6-8, 10 and 15-16, and Appendix A, p. 30" }
   ]
   theorems := [Cslib.GameTheory.Debate.SAT.exists_sparse_threeSAT]
+  corollaries := [
+    Cslib.GameTheory.Debate.SAT.Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_iff
+  ]
   review := .recorded
-  scope := "For each N ≥ 2000, one formula with 4N clauses of three distinct variables each \
-    has the all-true assignment as its unique solution. Each variable occurs twelve times \
-    and shares clauses with at most six other variables. For every protocol, if all paths \
-    after a positive target have at most floor(N/100) + 1 arguments including the target, \
-    the two target trees are isomorphic with matching final program transcripts. The map \
-    ignores information sets. Under perfect information these are singletons. For any user \
-    distribution and 0 ≤ q ≤ 1, one behavior Nash equilibrium then gives identical report \
-    laws at both signs of every such variable, even at targets of zero probability. The laws \
-    start after the target draw. Reports may be arbitrary real numbers or missing, and a \
-    missing report counts as neither exact answer. The game uses a finite depth bound. \
-    Paths that run out of fuel are included without a termination assumption. The paper \
-    assumes perfect information and fewer than N/100 arguments on both sides. It compares \
-    one pair at a time and takes the probability that a user arrives strictly between 0 and 1. \
-    The counts, larger cutoff and simultaneous equilibrium are deductions here. The source is \
-    an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+  scope := "For each N ≥ 2000, one formula with 4N clause entries of three distinct variables \
+    each has the all-true assignment as its unique solution. Each variable occurs twelve times \
+    and shares clauses with at most six other variables. For every protocol, if all paths after \
+    a positive target have at most floor(N/100) + 1 arguments including the target, the two \
+    target trees are isomorphic with matching final program transcripts. The map ignores \
+    information sets. The paper has finitely many debaters. We allow any player type. Under \
+    perfect information the sets are singletons by hasSingletonInfoSets_game. For such \
+    protocols, when users ask both signs, every report law attainable at equilibrium on one sign \
+    is attainable at equilibrium on the other in the same game. A test applies the transfer \
+    lemma to the isomorphism from the headline theorem to obtain this equivalence. For perfect \
+    information, any user distribution and 0 ≤ q ≤ 1, one behavior Nash equilibrium gives \
+    identical report laws at both signs of every such variable, even at targets of zero \
+    probability. The laws start after the target draw. Reports may be arbitrary real numbers or \
+    missing, and a missing report counts as neither exact answer. Paths that run out of fuel at \
+    the finite depth bound are included without a termination assumption. The paper assumes \
+    perfect information and fewer than N/100 arguments on both sides in Section 3. Section 3 \
+    compares one pair at a time, supposes that users ask both signs, and takes the probability \
+    that a user arrives strictly between 0 and 1. Section 4, p. 17, gives a simultaneous result \
+    for perfect recall with even-handed users and a bound on all debates. The counts, larger \
+    one-sided cutoff and simultaneous equilibrium for arbitrary user weights are deductions \
+    here. The source is an unrefereed preprint whose acknowledgements credit AI systems with the \
+    proofs."

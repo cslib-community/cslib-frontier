@@ -31,7 +31,7 @@ Only the occurrence and neighbor bounds need the column degrees.
 
 ## References
 
-* [HeckettCostaWaldchen2026, Sections 3.1 and 3.2, pp. 8 to 9]
+* [HeckettCostaWaldchen2026, Section 3, p. 7, and Sections 3.1 and 3.2, p. 8]
 -/
 
 public section
