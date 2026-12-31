@@ -10,17 +10,13 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.AnswerFraming
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 public import CslibFrontier.Computability.PCP.TwoProverGame.CL.Sampler
-public import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PCP.TwoProverGame.CL.SamplerClosure
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
 
 /-!
@@ -93,11 +89,9 @@ certifying `GameVerifier.IsPolyTime` from explicit polynomial clocks.
   Thomas Vidick, `https://github.com/vidick/MIPRE-formalization` (commit
   `5926bdff5db621f44682a101007ef2fe3ae8d970`, Apache-2.0; architectural reference only, no code
   copied).
-* Direct `CslibFrontier` dependencies authored by Christian Reitwiessner (`MIPStar/Defs`,
-  `Complexity/PolyTime/List`), Erik Demaine (`Complexity/PolyTime/List`,
-  `ResourceBounds/Polynomial/Automation`), Karn Seth (`Complexity/PolyTime/Nat/Binary`,
-  `Probability/PMF/Uniform`), and Josha Dekker, Devon Tuma, Kexing Ying, Renfei Zhou
-  (`Probability/PMF/Uniform`, `Foundations/Data/BitString/Binary`) in
+* Direct `CslibFrontier` dependencies authored by Christian Reitwiessner (`MIPStar/Defs`),
+  Karn Seth (`Complexity/PolyTime/Nat/Binary`, `Probability/PMF/Uniform`), and Josha Dekker,
+  Devon Tuma, Kexing Ying, and Renfei Zhou (`Probability/PMF/Uniform`) in
   `https://github.com/cslib-community/cslib-frontier` (Apache-2.0).
 -/
 
@@ -349,30 +343,14 @@ end NormalFormVerifier
 
 /-! ## Bridge to `Cslib.Complexity.GameVerifier` -/
 
-private def finPrefixSplitEquiv {s B : ℕ} (hs : s ≤ B) :
-    (Fin B → Bool) ≃ (Fin s → Bool) × (Fin (B - s) → Bool) where
-  toFun r := (fun i => r (Fin.castLE hs i), fun j => r ⟨s + j.val, by omega⟩)
-  invFun p i := if h : i.val < s then p.1 ⟨i.val, h⟩ else p.2 ⟨i.val - s, by omega⟩
-  left_inv r := funext fun i => by
-    by_cases h : i.val < s
-    · simp [h]
-    · simp only [h, ↓reduceDIte]
-      exact congrArg r (Fin.ext (by simp [Nat.add_sub_of_le (Nat.le_of_not_lt h)]))
-  right_inv p := Prod.ext (funext fun i => by simp [Fin.castLE, i.isLt])
-    (funext fun j => by simp [show ¬ (s + j.val < s) by omega])
-
 private theorem uniformBool_map_take {s B : ℕ} (hs : s ≤ B) :
     (PMF.uniformOfFintype (Fin B → Bool)).map (fun r => (List.ofFn r).take s) =
       (PMF.uniformOfFintype (Fin s → Bool)).map List.ofFn := by
-  have htake (r : Fin B → Bool) :
-      (List.ofFn r).take s = List.ofFn (finPrefixSplitEquiv hs r).1 := by
-    refine List.ext_getElem (by simp [hs]) fun i hi _ => ?_
-    simp [finPrefixSplitEquiv]
   have hfun : (fun r : Fin B → Bool => (List.ofFn r).take s) =
-      List.ofFn ∘ Prod.fst ∘ finPrefixSplitEquiv hs := funext fun r => htake r
-  rw [hfun, ← PMF.map_comp, ← PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_map_equiv (finPrefixSplitEquiv hs),
-    Cslib.Probability.PMF.uniformOfFintype_prod_map_fst]
+      List.ofFn ∘ fun r i => r (Fin.castLEEmb hs i) := funext fun r =>
+    List.ext_getElem (by simp [hs]) fun i _ _ => by simp
+  rw [hfun, ← PMF.map_comp,
+    Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding (Fin.castLEEmb hs)]
 
 /-- Compile a uniform family of `ℓ`-level normal-form verifiers `V : α → NormalFormVerifier ℓ`
 evaluated at index `idx : α → ℕ` into a native `Cslib.Complexity.GameVerifier α` using sentinel-bit
@@ -774,138 +752,5 @@ theorem NormalFormVerifier.exists_anchored_witness :
         Polynomial.eval_C, hSdim n]
       omega) (by simp [lenPoly]) (hbdS n) (hbdD n)]
   exact V.hasPerfectPCC_implies_valStar_eq_one (hprop n).1
-
-/-! ## Raw CL-sampled games, finite-index bridge, and polytime helpers -/
-
-/-- The two-prover game at index `n₀` for a CL sampler family `sampler`, answer bound `ansBound`,
-arbitrary decider description `d`, and parameter `lam`. -/
-@[expose] noncomputable def clGameOfDesc {ℓ : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ : ℕ)
-    (ansBound : ℕ → ℕ) (d : Universal.Desc) (lam : ℕ) :
-    TwoProverGame (List Bool) (List Bool)
-      (BoundedAns (ansBound lam)) (BoundedAns (ansBound lam)) where
-  questions := (sampler lam).questionBitDist n₀
-  accepts x y a b := DeciderAccepts d n₀ x y a.val b.val
-
-/-- Finite-index answer view of `clGameOfDesc` over `Fin (2 ^ (ansBound lam + 1))`. -/
-@[expose] noncomputable def clFinGame {ℓ : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ) :
-    TwoProverGame (List Bool) (List Bool) (Fin (2 ^ (ansBound lam + 1)))
-      (Fin (2 ^ (ansBound lam + 1))) where
-  questions := (sampler lam).questionBitDist n₀
-  accepts x y a b :=
-    (sentinelFramedGame (ansBound lam) (ansBound lam + 1)
-      (clGameOfDesc sampler n₀ ansBound dD lam)).accepts x y
-      ((equivFin (ansBound lam + 1)).symm a) ((equivFin (ansBound lam + 1)).symm b)
-
-/-- Seed-to-question-pair map of a CL sampler `S` at index `n₀`. -/
-@[expose] noncomputable def clPairFn {ℓ : ℕ} (S : CLSampler ℓ) (n₀ : ℕ)
-    (r : Fin (2 ^ S.dim n₀)) : List Bool × List Bool :=
-  let seed := lowBits (S.dim n₀) r.val
-  (vecToBits ((S.funOf n₀ .alice).eval (bitsToVec (S.dim n₀) seed)),
-    vecToBits ((S.funOf n₀ .bob).eval (bitsToVec (S.dim n₀) seed)))
-
-/-- `clFinGame` has the exact same entangled value as `clGameOfDesc`. -/
-theorem clFinGame_quantumValue {ℓ : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ) :
-    (clFinGame sampler n₀ ansBound dD lam).quantumValue =
-      (clGameOfDesc sampler n₀ ansBound dD lam).quantumValue := by
-  let Gf := sentinelFramedGame (ansBound lam) (ansBound lam + 1)
-    (clGameOfDesc sampler n₀ ansBound dD lam)
-  let eqAns := (equivFin (ansBound lam + 1)).symm
-  rw [← quantumValue_sentinelFramed_eq (B := ansBound lam + 1) le_rfl]
-  have hEmb : Gf = (clFinGame sampler n₀ ansBound dD lam).embedAnswers
-      (fun u => some (eqAns.symm u)) (fun v => some (eqAns.symm v)) := by
-    cases hGf : Gf with
-    | mk qG aG =>
-      have hq : qG = (sampler lam).questionBitDist n₀ := by
-        simpa [Gf, sentinelFramedGame, TwoProverGame.embedAnswers, clGameOfDesc] using
-          congrArg TwoProverGame.questions hGf.symm
-      subst hq
-      congr 1
-      funext x y u v
-      simp [clFinGame, Gf, hGf, eqAns]
-  change (clFinGame sampler n₀ ansBound dD lam).quantumValue = Gf.quantumValue
-  rw [hEmb, TwoProverGame.quantumValue_embedAnswers_eq _ _ _ eqAns eqAns
-    (fun _ => by simp) (fun _ => by simp)]
-
-/-- The question distribution of `clFinGame` pushes forward `PMF.uniformOfFintype` via
-`clPairFn`. -/
-theorem clFinGame_questions {ℓ : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ) :
-    (clFinGame sampler n₀ ansBound dD lam).questions =
-      (PMF.uniformOfFintype (Fin (2 ^ (sampler lam).dim n₀))).map
-        (clPairFn (sampler lam) n₀) := by
-  change (sampler lam).questionBitDist n₀ = _
-  rw [(sampler lam).questionBitDist_eq_map_uniformBool n₀]
-  relabel_uniform (equivFin ((sampler lam).dim n₀)) with r
-  have hlow : lowBits ((sampler lam).dim n₀) (equivFin ((sampler lam).dim n₀) r).val =
-      List.ofFn r := by
-    rw [lowBits_eq_ofFn_equivFin_symm, Equiv.symm_apply_apply]
-  simp only [clPairFn, hlow, bitsToVec_ofFn]
-
-/-- Surjective map from natural numbers to arbitrary bitstrings by stripping the leading `true`
-bit of `encNat t`. -/
-@[expose] def bitsFromNat (t : ℕ) : List Bool := (encNat t).reverse.tail.reverse
-
-/-- Right inverse for `bitsFromNat`. -/
-theorem bitsFromNat_ofBits_append_true (w : List Bool) :
-    bitsFromNat (ofBits (w ++ [true])) = w := by
-  simp [bitsFromNat, encNat]
-
-/-- `bitsFromNat` is polynomial-time computable from unary naturals. -/
-theorem computableInPolyTime_bitsFromNat :
-    ComputableInPolyTime bitsFromNat encUnary encBits := by
-  have _ : ComputableInPolyTime (fun t : ℕ => encNat t) encUnary encBits :=
-    ComputableInPolyTime.encoding_comp ComputableInPolyTime.unary_to_binary
-  polytime [bitsFromNat]
-
-/-- Saturating power of two `min (2 ^ k) cap`, computed by at most `cap` doublings. -/
-@[expose] def pow2Capped (cap k : ℕ) : ℕ :=
-  (List.range (min k cap)).foldl (fun acc _ => min cap (2 * acc)) 1
-
-/-- Exact value of `pow2Capped cap k` for `1 ≤ cap`. -/
-theorem pow2Capped_eq {cap : ℕ} (hcap : 1 ≤ cap) (k : ℕ) :
-    pow2Capped cap k = min (2 ^ k) cap := by
-  have hfold (j : ℕ) :
-      (List.range j).foldl (fun acc _ => min cap (2 * acc)) 1 = min (2 ^ j) cap := by
-    induction j with
-    | zero => simp [hcap]
-    | succ j ih =>
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih, pow_succ']
-      omega
-  rw [pow2Capped, hfold]
-  by_cases h : k ≤ cap
-  · rw [Nat.min_eq_left h]
-  · have hge : cap ≤ k := Nat.le_of_not_ge h
-    rw [Nat.min_eq_right hge, Nat.min_eq_right Nat.lt_two_pow_self.le,
-      Nat.min_eq_right (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) hge))]
-
-/-- `pow2Capped` is polynomial-time computable from a unary cap and binary exponent. -/
-theorem computableInPolyTime_pow2Capped {α : Type} {enc : α ↪ List Bool}
-    {cap k : α → ℕ} (hcap : ComputableInPolyTime cap enc encUnary)
-    (hk : ComputableInPolyTime k enc encNat) :
-    ComputableInPolyTime (fun a => pow2Capped (cap a) (k a)) enc encUnary := by
-  have _ : ComputableInPolyTime (fun a => min (k a) (cap a)) enc encUnary :=
-    (ComputableInPolyTime.binary_min_unary' hcap hk).of_enc_eq fun _ =>
-      congrArg encUnary (Nat.min_comm _ _)
-  have hq := ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary
-  have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => min p.1.1 (2 * p.1.2))
-      (encProd (encProd encUnary encUnary) encUnary) encUnary :=
-    ComputableInPolyTime.unary_min.comp (hq.fst'.prod
-      (ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hq.snd')))
-  have hle (c : ℕ) (l : List ℕ) (init : ℕ) (hi : init ≤ c + 1) :
-      l.foldl (fun acc _ => min c (2 * acc)) init ≤ c + 1 := by
-    induction l generalizing init with
-    | nil => exact hi
-    | cons _ l ih => exact ih _ ((Nat.min_le_left _ _).trans (Nat.le_succ _))
-  have hB : PolyBounded (fun a => (enc a).length) (fun a => cap a + 1) := by
-    have hp := hcap.polyBounded_length
-    simp only [encUnary_apply, List.length_replicate] at hp
-    growth_poly
-  exact ComputableInPolyTime.foldlWith (encA := encUnary) (encL := encList encUnary)
-    (encP := encUnary) (par := cap) (list := fun a => List.range (min (k a) (cap a)))
-    (step := fun c acc _ => min c (2 * acc)) hcap (by polytime) (ComputableInPolyTime.const 1)
-    hstep (B := fun a => cap a + 1) hB fun a i _ => by
-      simpa only [encUnary_apply, List.length_replicate] using hle (cap a) _ 1 (by omega)
 
 end Cslib.Complexity.MIPStar
