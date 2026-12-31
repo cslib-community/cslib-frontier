@@ -46,9 +46,10 @@ four algebraic mechanisms:
    its support, the locator
    `pronyLocator ω f = ∏_{m ∈ f.support} (X - C (monomialEval ω m))` is the unique minimal-degree
    monic annihilator of the `2 * s` Hankel evaluation window (`pronyLocator_dvd_of_hankel_eq_zero`,
-   `eq_pronyLocator_of_monic_hankel`). If `ω` separates a known superset `S` of the support,
-   `#S` geometric evaluations recover all coefficients (`vandermondeExtractCoeff_eq_coeff`,
-   `vandermondeInterpolate_eq_self`). Concrete separating generators are constructed both in
+   `eq_pronyLocator_of_monic_hankel`). Over a field, if `ω` separates a known finite superset
+   `S` of the support, `#S` geometric evaluations recover all coefficients
+   (`vandermondeExtractCoeff_eq_coeff`, `vandermondeInterpolate_eq_self`).
+   Concrete separating generators are constructed both in
    characteristic zero (`injOn_monomialEval_kroneckerGenerator_two`) and in finite fields / prime
    fields `ZMod p` via cyclic unit generators (`exists_unit_injOn_monomialEval_kroneckerGenerator`,
    `exists_zmod_unit_unique_sparse_recovery`).
@@ -132,11 +133,13 @@ four algebraic mechanisms:
    `s ≥ 1` and at least `2 * s` candidate exponents.
 * `Cslib.Circuits.Arithmetic.SparseAllCharInterp.pronyLocator_hankel_eq_zero`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.pronyLocator_dvd_of_hankel_eq_zero`,
-  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.eq_pronyLocator_of_monic_hankel`,
-  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeExtractCoeff_eq_coeff`,
-  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeInterpolate_eq_self`: Prony locator
-   uniqueness from `s` equations on `2 * s` samples under monomial separation and exact
-   Vandermonde–Lagrange coefficient recovery.
+  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.eq_pronyLocator_of_monic_hankel`:
+  over an integral domain, `s` equations on `2 * s` samples determine the minimal monic locator
+  for an `s`-sparse polynomial when `ω` separates its support.
+* `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeExtractCoeff_eq_coeff`,
+  `Cslib.Circuits.Arithmetic.SparseAllCharInterp.vandermondeInterpolate_eq_self`:
+  over a field, `#S` samples recover the coefficients by Vandermonde–Lagrange interpolation
+  when `ω` separates a known finite superset `S` of the support.
 * `Cslib.Circuits.Arithmetic.SparseAllCharInterp.exists_unit_injOn_monomialEval_kroneckerGenerator`,
   `Cslib.Circuits.Arithmetic.SparseAllCharInterp.exists_zmod_unit_unique_sparse_recovery`:
   primitive-root `2 * s`-query sparse recovery over finite fields and `ZMod p`.
