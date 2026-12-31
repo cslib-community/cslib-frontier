@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 102 | 0 | 18 | 0 | 16 | **75.0%** | 68.0% |
-| Theorem | 309 | 9 | 2.9% | 300 | 195 | 7 | 43 | 0 | 55 | **67.3%** | 65.4% |
+| Definition | 150 | 14 | 9.3% | 136 | 103 | 0 | 17 | 0 | 16 | **75.7%** | 68.7% |
+| Theorem | 309 | 9 | 2.9% | 300 | 196 | 7 | 43 | 0 | 54 | **67.7%** | 65.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 180 | 7 | 24 | 1 | 113 | **57.5%** | 42.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **525** | **15** | **89** | **1** | **197** | **65.3%** | **51.9%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 180 | 8 | 24 | 1 | 112 | **57.8%** | 42.7% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **527** | **16** | **88** | **1** | **195** | **65.7%** | **52.2%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 67 | 5 | 1 | 1 | 3 | **93.5%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 34 | 1 | 12 | 0 | 17 | **54.7%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 36 | 2 | 11 | 0 | 15 | **59.4%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **72 covered** (93.5% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **35 covered** (54.7% of formalizable; 34 direct, 1 source corrected), 12 partial, 17 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **38 covered** (59.4% of formalizable; 36 direct, 2 source corrected), 11 partial, 15 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -613,10 +613,10 @@ Audited 84 items (64 formalizable, 20 not reusable): **35 covered** (54.7% of fo
 | 7.10, Definition 7.10 (r-query string testing algorithm) | Definition | 178 | **Covered.** `Cslib.PCP.LocalTest` over arbitrary finite index/alphabet types in [PCP/LocalTest.lean](../CslibFrontier/Computability/PCP/LocalTest.lean). |
 | 7.11, Definition 7.11 (Local tester for a string property) | Definition | 178 | **Covered.** `Cslib.PCP.LocalTest.IsLocalTester` over arbitrary finite index/alphabet types `P → Γ` in [PCP/LocalTest/Property.lean](../CslibFrontier/Computability/PCP/LocalTest/Property.lean) (registered `odonnell-local-tester-amplification`). |
 | 7.12, Example 7.12 (Local testers for all-zero and all-equal; untestability of odd parity) | Lemma | 179 | **Not reusable.** Illustrative introductory examples of 1-query and 2-query string testers (odd-parity lower bound is tracked in Exercise 7.5). |
-| 7.13, Definition 7.13 (r-query, length-ℓ PCPP system) | Definition | 179 | **Partial.** Assignment testers and Hadamard PCPP components exist in [PCP/AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean); a standalone general PCPP-system predicate matching Definition 7.13 is not defined. |
+| 7.13, Definition 7.13 (r-query, length-ℓ PCPP system) | Definition | 179 | **Covered.** `Cslib.PCP.LocalTest.IsPCPP`, `Cslib.PCP.LocalTest.IsPCPP.acceptProb_lt_of_far`, `Cslib.PCP.LocalTest.IsPCPP.acceptProb_le_of_far`, and `Cslib.PCP.LocalTest.IsPCPP.mono` in [PCP/LocalTest/Property.lean](../CslibFrontier/Computability/PCP/LocalTest/Property.lean) (registered `odonnell-pcpp-system`), complementing assignment testers in [PCP/AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean). |
 | 7.14, Remark 7.14 (Role of query count, proof length, and rejection rate in PCPPs) | Lemma | 180 | **Not reusable.** Expository commentary explaining parameter priorities in PCPP design. |
 | 7.15, Example 7.15 (3-query, length-(n-1) PCPP for odd parity) | Lemma | 180 | **Not reusable.** Toy worked example (partial-sum proof string for odd parity) illustrating PCPP definitions. |
-| 7.16, Theorem 7.16 (3-query, length-2^{2^n} PCPP for any string property) | Theorem | 181 | **Not located.** Double-exponential long-code PCPP for arbitrary string properties is not located. |
+| 7.16, Theorem 7.16 (3-query, length-2^{2^n} PCPP for any string property) | Theorem | 181 | **Covered.** `Cslib.BitString.longCodePcppTest`, `Cslib.BitString.isPCPP_longCodePcppTest`, and `Cslib.BitString.exists_isPCPP_of_set` in [PropertyTesting/PCPP.lean](../CslibFrontier/Computability/PropertyTesting/PCPP.lean) (registered `odonnell-pcpp-long-code`), proving 3-query, length-`2^(2^n)` PCPP systems with rejection rate `1 / 1000` for every string property. |
 | 7.17, Definition 7.17 (PCPP reduction for Boolean circuits) | Definition | 182 | **Not located.** General circuit-to-PCPP reduction interface is not defined. |
 | 7.18, Theorem 7.18 (3-query PCPP reduction of length 2^{2^n}) | Theorem | 183 | **Not located.** Circuit PCPP reduction via long-code truth table is not located. |
 | 7.19, Theorem 7.19 (3-query exponential-length PCPP reduction via Hadamard) | Theorem | 183 | **Partial.** The quadratic Hadamard/tensor/equation assignment tester core is formalized in [HadamardTester.lean](../CslibFrontier/Foundations/BooleanAnalysis/HadamardTester.lean) and [PCP/AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean), without the full circuit-to-3-query-PCPP reduction wrapper. |
@@ -665,9 +665,9 @@ Audited 84 items (64 formalizable, 20 not reusable): **35 covered** (54.7% of fo
 | Ex. 7.11, Splitting wide CNF clauses into width-3 / exact-width-3 clauses | Exercise | 196 | **Partial.** `Cslib.Complexity.polyTimeReducible_SAT_ThreeSAT` in [Problems/ThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ThreeSAT.lean) and `Cslib.Complexity.ExactThreeSAT.padClause` / `Cslib.Complexity.toExactThreeSAT` in [Problems/ExactThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ExactThreeSAT.lean) formalize 3-CNF and exact-3-CNF reductions, without Exercise 7.11(a)'s explicit `(w - 2)s` clause and `(w - 3)s` auxiliary-variable bounds, and `padClause` repeats literals rather than enforcing distinct variables per clause (Definition 7.24). |
 | Ex. 7.12, Reducing an r-query PCPP reduction to a 3-query 3-OR PCPP reduction | Exercise | 197 | **Not located.** Generic query-reduction transformation for PCPP reductions is not located. |
 | Ex. 7.13, Tseitin circuit-to-3CNF reduction and NP-hardness of (1,1)-Max-3-Sat | Exercise | 197 | **Not located.** Direct Circuit-SAT to 3CNF Tseitin reduction is not located in this exact form (Cook–Levin `ThreeSAT_npComplete` goes via TMSAT/tableaux). |
-| Ex. 7.14, Efficient (1, 1)-approximation (2-coloring) algorithm for Max-Cut | Exercise | 197 | **Covered.** `Cslib.Complexity.SimpleMaxCut.toFlipUniqueGame`, `SimpleMaxCut.bipartiteCut`, `SimpleMaxCut.computableInPolyTime_bipartiteCut`, `SimpleMaxCut.card_interedges_bipartiteCut_eq_of_bipartite`, `GapSimpleMaxCut_one_mem_PromiseP`, and `bipartite_simpleMaxCut_mem_P` in [PCP/Approximation/MaxCut/ExactAndThreshold.lean](../CslibFrontier/Computability/PCP/Approximation/MaxCut/ExactAndThreshold.lean) (registered `odonnell-max-cut-exact-approx`), built on `UniqueGames.Propagation.computableInPolyTime_labellingList` in [PCP/Approximation/UniqueGames/Complexity.lean](../CslibFrontier/Computability/PCP/Approximation/UniqueGames/Complexity.lean). |
-| Ex. 7.15, 3-query local tester for linear/affine subspace character classes | Exercise | 197 | **Not located.** Subspace-projected BLR tester is not located. |
-| Ex. 7.16, 3-query length-2^n PCPP for any affine subspace | Exercise | 197 | **Not located.** Hadamard-based PCPP for affine subspaces is not located. |
+| Ex. 7.14, Efficient (1, 1)-approximation (2-coloring) algorithm for Max-Cut | Exercise | 197 | **Not located.** Polynomial-time bipartite-graph 2-coloring algorithm for exact Max-Cut is not located. |
+| Ex. 7.15, 3-query local tester for linear/affine subspace character classes | Exercise | 197 | **Covered (source corrected).** `Cslib.BitString.affineSubspaceBlrTest`, `Cslib.BitString.acceptProb_affineSubspaceBlrTest`, `Cslib.BitString.isLocalTester_affineSubspaceBlrTest`, `Cslib.BitString.exists_hammingDist_affineSubspaceCharacters_le_of_nonneg_max`, and `Cslib.BitString.not_isLocalTester_affineSubspaceBlrTest_of_gt_three_fourths` in [PropertyTesting/PCPP.lean](../CslibFrontier/Computability/PropertyTesting/PCPP.lean) (registered `odonnell-affine-subspace-blr-tester`). Source correction: the hinted test with acceptance `1/2 + (1/2) ⟨φ_H * f, f * f⟩` has sharp unconditional rejection rate `3/4` rather than `1` (counterexample: `H = 𝔽₂^2`, `f = OR_2`, rejection `9/16 = (3/4) * dist`, ruling out every `λ > 3/4`); rate `1` holds whenever `max_{γ ∈ a + H^⊥} f̂(γ) ≥ 0`. |
+| Ex. 7.16, 3-query length-2^n PCPP for any affine subspace | Exercise | 197 | **Covered.** `Cslib.BitString.affineCoset`, `Cslib.BitString.affineSubspacePcppTest`, and `Cslib.BitString.isPCPP_affineSubspacePcppTest` in [PropertyTesting/PCPP.lean](../CslibFrontier/Computability/PropertyTesting/PCPP.lean) (registered `odonnell-affine-subspace-pcpp`), proving a 3-query, length-`2^n` PCPP system with rejection rate `1 / 16` for every affine subspace. |
 | Ex. 7.17, 3-query length-O(n) PCPP for IP_n and complete quadratic | Exercise | 197 | **Not located.** Linear-length PCPPs for `IP_n` and `CQ_n` are not located. |
 | Ex. 7.18, Prove Theorem 7.19 via Freivalds and Hadamard quadratic test | Exercise | 197 | **Partial.** `Cslib.BitString.one_div_four_le_expect_hadamardCode_tensor`, `Cslib.BitString.eq_tensor_of_lt_tensorTestAcceptance`, and `Cslib.BitString.exists_forall_hadamardCode_tensor_eq_of_le_blrAcceptance` in [HadamardTester.lean](../CslibFrontier/Foundations/BooleanAnalysis/HadamardTester.lean) prove the core matrix/tensor/equation tests; full circuit PCPP wrapper is not packaged. |
 | Ex. 7.19, Verify Opt(P) vs circuit satisfiability in Theorem 7.35 sketch | Exercise | 198 | **Not reusable.** Proof-completion exercise duplicating the proof sketch of Theorem 7.35 with no separate reusable statement. |

@@ -111,7 +111,7 @@ theorem mem_simpleEdges {G : Graph} {p : ℕ × ℕ} :
 
 /-- Any duplicate-free list of strictly ordered pairs `(a, b)` with `a < b` has duplicate-free
 orientations. -/
-theorem nodup_orientations_of_lt {E : List (ℕ × ℕ)} (hnd : E.Nodup)
+private theorem nodup_orientations_of_lt {E : List (ℕ × ℕ)} (hnd : E.Nodup)
     (hlt : ∀ e ∈ E, e.1 < e.2) : (orientations E).Nodup := by
   unfold orientations
   rw [List.nodup_flatMap]
@@ -484,13 +484,13 @@ theorem P_eq_NP_of_maxExactThreeLin_beta_approx {A : CSP Bool ℕ → List ℕ} 
 namespace SimpleMaxCut
 
 /-- Vertex ID of vertex `v` in copy `i < d` of `G` (always even). -/
-def copyVert (d i v : ℕ) : ℕ := 2 * (d * v + i)
+private def copyVert (d i v : ℕ) : ℕ := 2 * (d * v + i)
 
 /-- Vertex ID of vertex `j < 2 * r` in clique copy `t` (always odd). -/
-def cliqueVert (r t j : ℕ) : ℕ := 2 * (2 * r * t + j) + 1
+private def cliqueVert (r t j : ℕ) : ℕ := 2 * (2 * r * t + j) + 1
 
 /-- Strictly oriented edges `(j₁, j₂)` (`j₁ < j₂ < 2 * r`) of a single `K_{2r}` clique. -/
-def cliquePairs (r : ℕ) : List (ℕ × ℕ) :=
+private def cliquePairs (r : ℕ) : List (ℕ × ℕ) :=
   (List.range (2 * r)).flatMap fun j₁ =>
     ((List.range (2 * r)).filter fun j₂ => decide (j₁ < j₂)).map (j₁, ·)
 
@@ -510,7 +510,7 @@ def padWithEvenCliques (d k r : ℕ) (G : Graph) : Graph :=
     (cliquePairs r).map fun p => (cliqueVert r t p.1, cliqueVert r t p.2)
   ⟨copyVs ++ cliqueVs, copyEs ++ cliqueEs⟩
 
-theorem copyVert_inj {d i₁ i₂ v₁ v₂ : ℕ} (hi₁ : i₁ < d) (hi₂ : i₂ < d)
+private theorem copyVert_inj {d i₁ i₂ v₁ v₂ : ℕ} (hi₁ : i₁ < d) (hi₂ : i₂ < d)
     (h : copyVert d i₁ v₁ = copyVert d i₂ v₂) : i₁ = i₂ ∧ v₁ = v₂ := by
   have h1 : d * v₁ + i₁ = d * v₂ + i₂ := by unfold copyVert at h; omega
   have hmod : i₁ = i₂ := by
@@ -520,7 +520,7 @@ theorem copyVert_inj {d i₁ i₂ v₁ v₂ : ℕ} (hi₁ : i₁ < d) (hi₂ : i
   have hd : 0 < d := Nat.zero_lt_of_lt hi₁
   exact ⟨rfl, Nat.eq_of_mul_eq_mul_left hd (by omega)⟩
 
-theorem cliqueVert_inj {r t₁ t₂ j₁ j₂ : ℕ} (hj₁ : j₁ < 2 * r) (hj₂ : j₂ < 2 * r)
+private theorem cliqueVert_inj {r t₁ t₂ j₁ j₂ : ℕ} (hj₁ : j₁ < 2 * r) (hj₂ : j₂ < 2 * r)
     (h : cliqueVert r t₁ j₁ = cliqueVert r t₂ j₂) : t₁ = t₂ ∧ j₁ = j₂ := by
   have h1 : 2 * r * t₁ + j₁ = 2 * r * t₂ + j₂ := by unfold cliqueVert at h; omega
   have hmod : j₁ = j₂ := by
@@ -530,7 +530,7 @@ theorem cliqueVert_inj {r t₁ t₂ j₁ j₂ : ℕ} (hj₁ : j₁ < 2 * r) (hj�
   have hr : 0 < 2 * r := Nat.zero_lt_of_lt hj₁
   exact ⟨Nat.eq_of_mul_eq_mul_left hr (by omega), rfl⟩
 
-theorem mem_cliquePairs {r : ℕ} {p : ℕ × ℕ} :
+private theorem mem_cliquePairs {r : ℕ} {p : ℕ × ℕ} :
     p ∈ cliquePairs r ↔ p.1 < 2 * r ∧ p.2 < 2 * r ∧ p.1 < p.2 := by
   simp only [cliquePairs, List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_range,
     decide_eq_true_eq]
@@ -540,7 +540,7 @@ theorem mem_cliquePairs {r : ℕ} {p : ℕ × ℕ} :
   · rintro ⟨h1, h2, hlt⟩
     exact ⟨p.1, h1, p.2, ⟨h2, hlt⟩, rfl⟩
 
-theorem nodup_cliquePairs (r : ℕ) : (cliquePairs r).Nodup := by
+private theorem nodup_cliquePairs (r : ℕ) : (cliquePairs r).Nodup := by
   unfold cliquePairs
   rw [List.nodup_flatMap]
   refine ⟨fun a _ => ((List.nodup_range.filter _).map fun _ _ h => (Prod.mk.inj h).2), ?_⟩
@@ -549,7 +549,7 @@ theorem nodup_cliquePairs (r : ℕ) : (cliquePairs r).Nodup := by
     obtain ⟨_, _, h⟩ := List.mem_map.1 hp₂
     exact hne (congrArg Prod.fst h).symm
 
-theorem length_cliquePairs (r : ℕ) : (cliquePairs r).length = r * (2 * r - 1) := by
+private theorem length_cliquePairs (r : ℕ) : (cliquePairs r).length = r * (2 * r - 1) := by
   have hlen : ∀ n : ℕ, ((List.range n).flatMap fun a =>
       ((List.range n).filter fun b => decide (a < b)).map (a, ·)).length = n * (n - 1) / 2 := by
     intro n
@@ -597,12 +597,53 @@ theorem length_cliquePairs (r : ℕ) : (cliquePairs r).length = r * (2 * r - 1) 
     rw [mul_assoc, Nat.mul_div_cancel_left _ zero_lt_two]
   exact h2.trans hdiv
 
-/-- On `K_{2r}`, the crossing count of any coloring `side` equals `a * (2 * r - a)` where `a` is
-the number of `true`-colored vertices, which is at most `r * r`. -/
-theorem crossCount_cliquePairs_le (r : ℕ) (side : ℕ → Bool) :
+/-- On `K_{2r}`, the crossing count of a coloring `side` is the product of the sizes of its two
+color classes. -/
+private theorem crossCount_cliquePairs (r : ℕ) (side : ℕ → Bool) :
+    crossCount (cliquePairs r) side =
+      ((Finset.range (2 * r)).filter fun j => side j = true).card *
+        ((Finset.range (2 * r)).filter fun j => side j = false).card := by
+  set S : Finset ℕ := (Finset.range (2 * r)).filter fun j => side j = true
+  set T : Finset ℕ := (Finset.range (2 * r)).filter fun j => side j = false
+  unfold crossCount
+  rw [List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup ((nodup_cliquePairs r).filter _)]
+  have heq : ((cliquePairs r).filter fun e => side e.1 != side e.2).toFinset =
+      (S ×ˢ T).image (fun p => if p.1 < p.2 then p else p.swap) := by
+    ext ⟨a, b⟩
+    simp only [List.mem_toFinset, List.mem_filter, mem_cliquePairs, bne_iff_ne,
+      Finset.mem_image, Finset.mem_product, Finset.mem_filter, Finset.mem_range, S, T]
+    constructor
+    · rintro ⟨⟨ha, hb, hlt⟩, hne⟩
+      cases hsa : side a <;> cases hsb : side b
+      · exact absurd (hsa.trans hsb.symm) hne
+      · exact ⟨(b, a), ⟨⟨hb, hsb⟩, ⟨ha, hsa⟩⟩, by simp [not_lt_of_gt hlt, Prod.swap]⟩
+      · exact ⟨(a, b), ⟨⟨ha, hsa⟩, ⟨hb, hsb⟩⟩, by simp [hlt]⟩
+      · exact absurd (hsa.trans hsb.symm) hne
+    · rintro ⟨⟨x, y⟩, ⟨⟨hx, hsx⟩, ⟨hy, hsy⟩⟩, hxy⟩
+      have hne : x ≠ y := fun h => by subst h; simp [hsx] at hsy
+      split_ifs at hxy with hlt
+      · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩
+        exact ⟨⟨hx, hy, hlt⟩, by simp [hsx, hsy]⟩
+      · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩
+        exact ⟨⟨hy, hx, lt_of_le_of_ne (not_lt.1 hlt) hne.symm⟩, by simp [hsx, hsy]⟩
+  rw [heq, Finset.card_image_of_injOn, Finset.card_product]
+  rintro ⟨x₁, y₁⟩ h1 ⟨x₂, y₂⟩ h2 h
+  simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_filter, S, T] at h1 h2
+  dsimp only at h
+  split_ifs at h with c1 c2 c2
+  · exact h
+  · rcases Prod.mk.inj h with ⟨rfl, rfl⟩
+    simp [h1.1.2] at h2
+  · rcases Prod.mk.inj h with ⟨rfl, rfl⟩
+    simp [h1.1.2] at h2
+  · exact Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h)
+
+/-- On `K_{2r}`, every coloring `side` cuts at most `r * r` edges. -/
+private theorem crossCount_cliquePairs_le (r : ℕ) (side : ℕ → Bool) :
     crossCount (cliquePairs r) side ≤ r * r := by
-  let S : Finset ℕ := (Finset.range (2 * r)).filter fun j => side j = true
-  let T : Finset ℕ := (Finset.range (2 * r)).filter fun j => side j = false
+  set S : Finset ℕ := (Finset.range (2 * r)).filter fun j => side j = true
+  set T : Finset ℕ := (Finset.range (2 * r)).filter fun j => side j = false
   have hst : S.card + T.card = 2 * r := by
     have hdisj : Disjoint S T :=
       Finset.disjoint_filter.2 fun _ _ h1 h2 => by simp [h1] at h2
@@ -611,68 +652,27 @@ theorem crossCount_cliquePairs_le (r : ℕ) (side : ℕ → Bool) :
       simp only [Finset.mem_union, Finset.mem_filter, S, T]
       cases side j <;> simp
     rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_range]
-  have hcard : crossCount (cliquePairs r) side = S.card * T.card := by
-    unfold crossCount
-    rw [List.countP_eq_length_filter,
-      ← List.toFinset_card_of_nodup ((nodup_cliquePairs r).filter _)]
-    have heq : ((cliquePairs r).filter fun e => side e.1 != side e.2).toFinset =
-        (S ×ˢ T).image (fun p => if p.1 < p.2 then p else p.swap) := by
-      ext ⟨a, b⟩
-      simp only [List.mem_toFinset, List.mem_filter, mem_cliquePairs, bne_iff_ne,
-        Finset.mem_image, Finset.mem_product, Finset.mem_filter, Finset.mem_range, S, T]
-      constructor
-      · rintro ⟨⟨ha, hb, hlt⟩, hne⟩
-        cases hsa : side a <;> cases hsb : side b
-        · exact absurd (hsa.trans hsb.symm) hne
-        · exact ⟨(b, a), ⟨⟨hb, hsb⟩, ⟨ha, hsa⟩⟩, by simp [not_lt_of_gt hlt, Prod.swap]⟩
-        · exact ⟨(a, b), ⟨⟨ha, hsa⟩, ⟨hb, hsb⟩⟩, by simp [hlt]⟩
-        · exact absurd (hsa.trans hsb.symm) hne
-      · rintro ⟨⟨x, y⟩, ⟨⟨hx, hsx⟩, ⟨hy, hsy⟩⟩, hxy⟩
-        have hne : x ≠ y := fun h => by subst h; simp [hsx] at hsy
-        split_ifs at hxy with hlt
-        · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩
-          exact ⟨⟨hx, hy, hlt⟩, by simp [hsx, hsy]⟩
-        · rcases Prod.mk.inj hxy with ⟨rfl, rfl⟩
-          exact ⟨⟨hy, hx, lt_of_le_of_ne (not_lt.1 hlt) hne.symm⟩, by simp [hsx, hsy]⟩
-    rw [heq, Finset.card_image_of_injOn, Finset.card_product]
-    rintro ⟨x₁, y₁⟩ h1 ⟨x₂, y₂⟩ h2 h
-    simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_filter, S, T] at h1 h2
-    dsimp only at h
-    split_ifs at h with c1 c2 c2
-    · exact h
-    · rcases Prod.mk.inj h with ⟨rfl, rfl⟩
-      simp [h1.1.2] at h2
-    · rcases Prod.mk.inj h with ⟨rfl, rfl⟩
-      simp [h1.1.2] at h2
-    · exact Prod.ext (congrArg Prod.snd h) (congrArg Prod.fst h)
-  rw [hcard]
+  rw [crossCount_cliquePairs]
   have hsq : ((S.card : ℤ) - T.card) ^ 2 ≥ 0 := sq_nonneg _
   have hsum : (S.card : ℤ) + T.card = 2 * r := by exact_mod_cast hst
   have hprod : (S.card : ℤ) * T.card ≤ (r : ℤ) * r := by nlinarith
   exact_mod_cast hprod
 
 /-- The balanced half-coloring `j < r` achieves `r * r` crossing edges on `K_{2r}`. -/
-theorem crossCount_cliquePairs_half (r : ℕ) :
+private theorem crossCount_cliquePairs_half (r : ℕ) :
     crossCount (cliquePairs r) (fun j => decide (j < r)) = r * r := by
-  unfold crossCount
-  rw [List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup ((nodup_cliquePairs r).filter _)]
-  have heq : ((cliquePairs r).filter fun e => decide (e.1 < r) != decide (e.2 < r)).toFinset =
-      Finset.range r ×ˢ Finset.Ico r (2 * r) := by
-    ext ⟨a, b⟩
-    simp only [List.mem_toFinset, List.mem_filter, mem_cliquePairs, bne_iff_ne,
-      Finset.mem_product, Finset.mem_range, Finset.mem_Ico]
-    constructor
-    · rintro ⟨⟨ha, hb, hlt⟩, hne⟩
-      by_cases har : a < r <;> by_cases hbr : b < r
-      · exact absurd (by simp [har, hbr]) hne
-      · exact ⟨har, not_lt.1 hbr, hb⟩
-      · omega
-      · exact absurd (by simp [har, hbr]) hne
-    · rintro ⟨har, hbr, hb⟩
-      refine ⟨⟨by omega, hb, by omega⟩, ?_⟩
-      simp [har, not_lt.2 hbr]
-  rw [heq, Finset.card_product, Finset.card_range, Nat.card_Ico, show 2 * r - r = r by omega]
+  have h1 : ((Finset.range (2 * r)).filter fun j => decide (j < r) = true) = Finset.range r := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_range, decide_eq_true_eq]
+    omega
+  have h2 : ((Finset.range (2 * r)).filter fun j => decide (j < r) = false) =
+      Finset.Ico r (2 * r) := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_range, decide_eq_false_iff_not, not_lt,
+      Finset.mem_Ico]
+    omega
+  rw [crossCount_cliquePairs, h1, h2, Finset.card_range, Nat.card_Ico,
+    show 2 * r - r = r by omega]
 
 private theorem nodup_edges_padWithEvenCliques {d k r : ℕ} (G : Graph) :
     (padWithEvenCliques d k r G).edges.Nodup := by
@@ -749,13 +749,16 @@ private theorem padWithEvenCliques_edge_mem_vertices {d k r : ℕ} (G : Graph)
       List.mem_append_right _ (List.mem_flatMap.2 ⟨t, ht,
         List.mem_map.2 ⟨p.2, List.mem_range.2 h2, rfl⟩⟩)⟩
 
+private theorem nodup_orientations_padWithEvenCliques {d k r : ℕ} (G : Graph) :
+    (orientations (padWithEvenCliques d k r G).edges).Nodup :=
+  nodup_orientations_of_lt (nodup_edges_padWithEvenCliques G)
+    fun _ h => padWithEvenCliques_edge_lt G h
+
 /-- Exact edge count of `padWithEvenCliques d k r G`. -/
 theorem card_edgeFinset_padWithEvenCliques {d k r : ℕ} (G : Graph) :
     (padWithEvenCliques d k r G).induced.edgeFinset.card =
       (d + k * (r * (2 * r - 1))) * G.induced.edgeFinset.card := by
-  rw [card_edgeFinset_eq_length _
-    (nodup_orientations_of_lt (nodup_edges_padWithEvenCliques G)
-      fun _ h => padWithEvenCliques_edge_lt G h)
+  rw [card_edgeFinset_eq_length _ (nodup_orientations_padWithEvenCliques G)
     fun _ h => padWithEvenCliques_edge_mem_vertices G h]
   unfold padWithEvenCliques
   simp only [List.length_append, List.length_flatMap, List.length_map, List.map_const',
@@ -771,11 +774,10 @@ private theorem crossCount_padWithEvenCliques (d k r : ℕ) (G : Graph) (side : 
   simp only [List.countP_append, List.countP_flatMap, List.countP_map, Function.comp_def]
 
 /-- Upper bound on the maximum cut of `padWithEvenCliques d k r G`. -/
-theorem maxCut_padWithEvenCliques_le {d k r : ℕ} (G : Graph) :
+private theorem maxCut_padWithEvenCliques_le {d k r : ℕ} (G : Graph) :
     maxCut (padWithEvenCliques d k r G) ≤
       d * maxCut G + k * (r * r) * G.induced.edgeFinset.card := by
-  have hnd := nodup_orientations_of_lt (nodup_edges_padWithEvenCliques (d := d) (k := k) (r := r) G)
-    fun _ h => padWithEvenCliques_edge_lt G h
+  have hnd := nodup_orientations_padWithEvenCliques (d := d) (k := k) (r := r) G
   have hV : ∀ e ∈ (padWithEvenCliques d k r G).edges,
       e.1 ∈ (padWithEvenCliques d k r G).vertices ∧ e.2 ∈ (padWithEvenCliques d k r G).vertices :=
     fun _ he => padWithEvenCliques_edge_mem_vertices G he
@@ -813,11 +815,10 @@ theorem maxCut_padWithEvenCliques_le {d k r : ℕ} (G : Graph) :
     _ ≤ d * maxCut G + k * (r * r) * G.induced.edgeFinset.card := Nat.add_le_add h1 h2
 
 /-- Lower bound on the maximum cut of `padWithEvenCliques d k r G`. -/
-theorem le_maxCut_padWithEvenCliques {d k r : ℕ} (G : Graph) :
+private theorem le_maxCut_padWithEvenCliques {d k r : ℕ} (G : Graph) :
     d * maxCut G + k * (r * r) * G.induced.edgeFinset.card ≤
       maxCut (padWithEvenCliques d k r G) := by
-  have hnd := nodup_orientations_of_lt (nodup_edges_padWithEvenCliques (d := d) (k := k) (r := r) G)
-    fun _ h => padWithEvenCliques_edge_lt G h
+  have hnd := nodup_orientations_padWithEvenCliques (d := d) (k := k) (r := r) G
   have hV : ∀ e ∈ (padWithEvenCliques d k r G).edges,
       e.1 ∈ (padWithEvenCliques d k r G).vertices ∧ e.2 ∈ (padWithEvenCliques d k r G).vertices :=
     fun _ he => padWithEvenCliques_edge_mem_vertices G he
