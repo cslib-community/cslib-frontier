@@ -38,24 +38,25 @@ De Morgan circuits `MultiBoolCircuit`, combining:
 * Tagged single-instance BGG+14 policy circuits `policyCircuit`
   (`CslibFrontier/Crypto/Computational/Obfuscation/FE/Succinct/GKP13/PolicyCircuits.lean`).
 
-Explicit linear-in-`outLen` encryption time (`ComputesInTimeOn`) and full 1-key selective SIM/IND
-security are proved in the companion `EncTime` and `Security` modules.
+Explicit encryption-time bounds (`ComputesInTimeOn`) and full 1-key selective SIM/IND security are
+left to follow-up work (planned `EncTime` and `Security` modules).
 
 ## Main definitions
 
 * `Cslib.Crypto.Obfuscation.FE.GKP13.GKP13Params`, `GKP13Params.encCompact`, `GKP13Params.enc`,
   `GKP13Params.WellFormed`: scheme parameter bundle with both compact (binary `outLen`) and unary
   encodings.
-* `Cslib.Crypto.Obfuscation.FE.GKP13.GKP13Mpk`, `GKP13Msk`, `GKP13Sk`, `GKP13OutputCt`,
-  `GKP13Ct`: master keys, function secret keys, and ciphertexts.
+* `Cslib.Crypto.Obfuscation.FE.GKP13.GKP13Sk`, `GKP13OutputCt`, `GKP13Ct`: function secret keys
+  and ciphertexts (master keys reuse `BGG14Mpk` and `BGG14Msk` directly).
 * `Cslib.Crypto.Obfuscation.FE.GKP13.KeyGenInput`, `EncInput` (`encCompact`, `enc`),
   `EncShared`, `DecInput`: runtime input structures with framing encodings.
 * `Cslib.Crypto.Obfuscation.FE.GKP13.setup`, `keyGen`, `encBase`, `encOneOutput`, `enc`,
   `decOneOutput`, `dec`: full GKP+13 PK-FE algorithms.
 * `Cslib.Crypto.Obfuscation.FE.GKP13.garbledFnLen`, `outputCtMaxLen`, `ctMaxLen`: explicit
-  ciphertext length bounds linear in `P.outLen` for fixed `P.abe` (giving
-  `P.outLen * poly(λ, l, D, log P.outLen)` under `P.WellFormed`) and independent of circuit size
-  `S`.
+  ciphertext length bounds independent of circuit size `S`, where `ctMaxLen P` is the positive
+  base FHE-ciphertext framing term (retained when `P.outLen = 0`) plus `P.outLen` times the
+  per-output term `2 * outputCtMaxLen P + 1` evaluated at the supplied parameters (see
+  `polynomiallyBounded_ctMaxLen` for the checked polynomial bound in the encoded parameters).
 
 ## Main results
 
@@ -156,12 +157,6 @@ end GKP13Params
 
 open scoped GKP13Params
 
-/-- GKP+13 master public key (a single BGG+14 KP-ABE master public key). -/
-abbrev GKP13Mpk := BGG14Mpk
-
-/-- GKP+13 master secret key (a single BGG+14 KP-ABE master secret key). -/
-abbrev GKP13Msk := BGG14Msk
-
 /-- GKP+13 function secret key for a multi-output circuit `C`, carrying `2 * outLen * cW` BGG+14
 secret keys indexed by `o * (2 * cW) + 2 * j + b.toNat`. -/
 structure GKP13Sk where
@@ -235,7 +230,7 @@ structure KeyGenInput where
   /-- GKP+13 parameter bundle. -/
   params : GKP13Params
   /-- Master secret key. -/
-  msk : GKP13Msk
+  msk : BGG14Msk
   /-- Target multi-output circuit. -/
   circuit : MultiBoolCircuit
 
@@ -254,7 +249,7 @@ structure EncInput where
   /-- GKP+13 parameter bundle. -/
   params : GKP13Params
   /-- Master public key. -/
-  mpk : GKP13Mpk
+  mpk : BGG14Mpk
   /-- Plaintext message bit string `msg`. -/
   msg : List Bool
   deriving DecidableEq, Repr
@@ -311,13 +306,13 @@ open scoped DecInput
 /-! ### 2. GKP+13 PK-FE algorithms -/
 
 /-- GKP+13 master setup: generates a single BGG+14 KP-ABE master key pair `(mpk, msk)`. -/
-@[expose] noncomputable def setup (P : GKP13Params) : ProbComp (GKP13Mpk × GKP13Msk) :=
+@[expose] noncomputable def setup (P : GKP13Params) : ProbComp (BGG14Mpk × BGG14Msk) :=
   BGG14.setup P.abe
 
 /-- GKP+13 key generation for a multi-output circuit `C`: issues `2 * P.outLen * cW` BGG+14 secret
 keys for the tagged homomorphic-evaluation policies `policyCircuit P.fheK P.fheP P.outLen C o j b`.
 -/
-@[expose] noncomputable def keyGen (P : GKP13Params) (msk : GKP13Msk) (C : MultiBoolCircuit) :
+@[expose] noncomputable def keyGen (P : GKP13Params) (msk : BGG14Msk) (C : MultiBoolCircuit) :
     ProbComp GKP13Sk := do
   let cW := ciphertextWidth P.fheK P.fheP
   let abeKeys ← (List.range (P.outLen * (2 * cW))).mapM fun idx =>
@@ -342,7 +337,7 @@ BGG+14-encrypts all `2 * cW * (P.gcK + 2)` wire-label bits under the tagged attr
 `attrBits P.fheK P.fheP P.msgLen P.outLen fheCts o j b`. -/
 @[expose] noncomputable def encOneOutput (P : GKP13Params)
     (abeNoise : ProbComp (ZMod P.abe.modulus)) (prg : PRG.NC0PRGFamily)
-    (mpk : GKP13Mpk) (skFhe : List Bool) (fheCts : List (List Bool)) (o : ℕ) :
+    (mpk : BGG14Mpk) (skFhe : List Bool) (fheCts : List (List Bool)) (o : ℕ) :
     ProbComp GKP13OutputCt := do
   let f := decValidCircuit P.fheK P.fheP skFhe
   let g ← (PointPermute.scheme (GGM.eval prg.doublingWord)).garble P.gcK f
@@ -362,7 +357,7 @@ BGG+14-encrypts all `2 * cW * (P.gcK + 2)` wire-label bits under the tagged attr
 samplers and the `NC^0` PRG family `prg`. -/
 @[expose] noncomputable def enc (P : GKP13Params)
     (abeNoise : ProbComp (ZMod P.abe.modulus)) (fheNoise : ProbComp (ZMod P.fheP))
-    (prg : PRG.NC0PRGFamily) (mpk : GKP13Mpk) (msg : List Bool) : ProbComp GKP13Ct := do
+    (prg : PRG.NC0PRGFamily) (mpk : BGG14Mpk) (msg : List Bool) : ProbComp GKP13Ct := do
   let (skFhe, fheCts) ← encBase P fheNoise msg
   let outputCts ← (List.range P.outLen).mapM (encOneOutput P abeNoise prg mpk skFhe fheCts)
   return ⟨fheCts, outputCts⟩
@@ -747,7 +742,7 @@ theorem computableInPolyTime_dec (prg : PRG.NC0PRGFamily) :
 
 end Efficiency
 
-/-! ### 4. Ciphertext compactness (linear in `P.outLen` for fixed `P.abe`, independent of `S`) -/
+/-! ### 4. Ciphertext compactness (base term plus `P.outLen` output blocks, independent of `S`) -/
 
 /-- Exact bit length of the garbled `PrimeGSW` decryption circuit `F_o`, depending only on
 `(gcK, fheK, fheP)` and independent of `skFhe`, `outLen`, and circuit size `S`. -/
@@ -764,9 +759,11 @@ end Efficiency
       2 * ciphertextWidth P.fheK P.fheP * (P.gcK + 2) *
         (2 * BGG14.ctMaxLen P.abe.attrLen P.abe.n P.abe.mbar P.abe.width P.abe.modulus + 1))
 
-/-- Explicit upper bound on `(GKP13Ct.enc ct).length`: linear (degree 1) in `P.outLen` for fixed
-`P.abe`, giving `P.outLen * poly(λ, l, D, log P.outLen)` under `P.WellFormed` and strictly
-independent of circuit size `S`. -/
+/-- Explicit upper bound on `(GKP13Ct.enc ct).length`, independent of circuit size `S`: the
+positive base FHE-ciphertext framing term (retained even when `P.outLen = 0`) plus `P.outLen` times
+the per-output term `2 * outputCtMaxLen P + 1`, evaluated at the supplied parameters `P` (affine in
+`P.outLen` for fixed remaining parameters). See `polynomiallyBounded_ctMaxLen` for the checked
+polynomial bound in the encoded parameters `(GKP13Params.enc (P κ)).length`. -/
 @[expose] def ctMaxLen (P : GKP13Params) : ℕ :=
   2 * (P.msgLen * (2 * ciphertextWidth P.fheK P.fheP + 1)) + 1 +
     P.outLen * (2 * outputCtMaxLen P + 1)
@@ -789,7 +786,7 @@ private theorem fheCts_lengths_of_encryptSerialized {k m p : ℕ} {pk : List Boo
 /-- Encoded length bound for a list of `2 * ciphertextWidth * (gcK + 2)` per-output BGG+14
 wire-label ciphertexts encrypted under `attrBits`. -/
 theorem length_encList_labelCts_le {P : GKP13Params} (hWF : P.WellFormed)
-    (abeNoise : ProbComp (ZMod P.abe.modulus)) (mpk : GKP13Mpk) (fheCts : List (List Bool))
+    (abeNoise : ProbComp (ZMod P.abe.modulus)) (mpk : BGG14Mpk) (fheCts : List (List Bool))
     (o : ℕ) (bitOf : ℕ → Bool) {labelCts : List BGG14Ct}
     (hcts : labelCts ∈ (ProbComp.eval ((List.range (2 * ciphertextWidth P.fheK P.fheP *
       (P.gcK + 2))).mapM fun idx =>
@@ -815,7 +812,7 @@ theorem length_encList_labelCts_le {P : GKP13Params} (hWF : P.WellFormed)
 `outputCtMaxLen P` bits, independent of circuit size `S`. -/
 theorem length_encOutputCt_le {P : GKP13Params} (hWF : P.WellFormed)
     (abeNoise : ProbComp (ZMod P.abe.modulus)) (prg : PRG.NC0PRGFamily)
-    (mpk : GKP13Mpk) (skFhe : List Bool) (fheCts : List (List Bool)) (o : ℕ)
+    (mpk : BGG14Mpk) (skFhe : List Bool) (fheCts : List (List Bool)) (o : ℕ)
     {outCt : GKP13OutputCt}
     (hout : outCt ∈ (ProbComp.eval (encOneOutput P abeNoise prg mpk skFhe fheCts o)).support) :
     (GKP13OutputCt.enc outCt).length ≤ outputCtMaxLen P := by
@@ -834,12 +831,15 @@ theorem length_encOutputCt_le {P : GKP13Params} (hWF : P.WellFormed)
     PointPermute.scheme, hfn, hdec]
   omega
 
-/-- Every ciphertext in the support of `enc` encodes in at most `ctMaxLen P` bits: linear in
-`P.outLen` for fixed `P.abe` (giving `P.outLen * poly(λ, l, D, log P.outLen)` under
-`P.WellFormed`) and completely independent of any circuit size `S`. -/
+/-- Every ciphertext in the support of `enc` encodes in at most `ctMaxLen P` bits, independent of
+circuit size `S`: the positive base FHE-ciphertext framing term (still present when `P.outLen = 0`,
+which `P.WellFormed` admits) plus `P.outLen` times the per-output term `2 * outputCtMaxLen P + 1`,
+evaluated at the supplied parameters `P` (affine in `P.outLen` for fixed remaining parameters).
+`P.WellFormed` imposes no growth bounds on the remaining `BGG14` or FHE parameters; see
+`polynomiallyBounded_ctMaxLen` for the checked polynomial bound in the encoded parameters. -/
 theorem length_encCt_le {P : GKP13Params} (hWF : P.WellFormed)
     (abeNoise : ProbComp (ZMod P.abe.modulus)) (fheNoise : ProbComp (ZMod P.fheP))
-    (prg : PRG.NC0PRGFamily) (mpk : GKP13Mpk) {msg : List Bool} (hmsg : msg.length = P.msgLen)
+    (prg : PRG.NC0PRGFamily) (mpk : BGG14Mpk) {msg : List Bool} (hmsg : msg.length = P.msgLen)
     {ct : GKP13Ct}
     (hct : ct ∈ (ProbComp.eval (enc P abeNoise fheNoise prg mpk msg)).support) :
     (GKP13Ct.enc ct).length ≤ ctMaxLen P := by
@@ -1010,7 +1010,7 @@ private theorem decrypt_labelBit_eq {P : GKP13Params} (hWF : P.WellFormed)
         Real.sqrt (1 + LWE.Trapdoor.trapdoorSpectralNorm R ^ 2) * Real.sqrt (P.abe.mG : ℕ) *
           ((P.abe.tail : ℝ) * sG + 3 * Real.sqrt 5) ≤ (keyBound : ℝ))
     (hmod : 4 * BGG14.totalNoiseBound P.abe abeNoiseBound keyBound + 2 < P.abe.modulus)
-    {mpk : GKP13Mpk} {msk : GKP13Msk}
+    {mpk : BGG14Mpk} {msk : BGG14Msk}
     (hkeys : (mpk, msk) ∈ (ProbComp.eval (setup P)).support)
     {C : MultiBoolCircuit} (hIn : C.numInputs = P.msgLen) (hOut : C.numOutputs = P.outLen)
     (hDepth : C.circuit.depth ≤ P.maxDepth)
@@ -1100,7 +1100,7 @@ theorem decrypt_correct {P : GKP13Params} (hWF : P.WellFormed)
       (ZMod.valMinAbs e).natAbs ≤ fheNoiseBound)
     (hfheMargin : 8 * P.fheM * fheNoiseBound * (rows P.fheK P.fheP + 1) ^ (2 * P.maxDepth) < P.fheP)
     (prg : PRG.NC0PRGFamily)
-    {mpk : GKP13Mpk} {msk : GKP13Msk}
+    {mpk : BGG14Mpk} {msk : BGG14Msk}
     (hkeys : (mpk, msk) ∈ (ProbComp.eval (setup P)).support)
     (C : MultiBoolCircuit) (hIn : C.numInputs = P.msgLen) (hOut : C.numOutputs = P.outLen)
     (hDepth : C.circuit.depth ≤ P.maxDepth)
