@@ -37,9 +37,7 @@ namespace Cslib.ForMathlib
 
 open Finset
 
-/-- The alternating binomial inversion kernel is `1` at `s = t` and `0` otherwise.
-Extending the upper endpoint past `s` contributes only zero summands. -/
-theorem sum_Icc_alternating_choose_mul_choose {s b : ℕ} (hsb : s ≤ b) (t : ℕ) :
+private theorem sum_Icc_alternating_choose_mul_choose_int {s b : ℕ} (hsb : s ≤ b) (t : ℕ) :
     ∑ r ∈ Icc t b, (-1 : ℤ) ^ (r - t) * (s.choose r : ℤ) * (r.choose t : ℤ) =
       if s = t then 1 else 0 := by
   rw [← sum_subset (Icc_subset_Icc_right hsb) fun r hr hnot => by
@@ -62,6 +60,15 @@ theorem sum_Icc_alternating_choose_mul_choose {s b : ℕ} (hsb : s ≤ b) (t : �
     exact sum_eq_zero fun r hr => by
       have := (mem_Icc.mp hr).1
       rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, mul_zero, zero_mul]
+
+/-- The alternating binomial inversion kernel is `1` at `s = t` and `0` otherwise.
+Extending the upper endpoint past `s` contributes only zero summands. -/
+theorem sum_Icc_alternating_choose_mul_choose {R : Type*} [Ring R] {s b : ℕ} (hsb : s ≤ b) (t : ℕ) :
+    ∑ r ∈ Icc t b, (-1 : R) ^ (r - t) * (s.choose r : R) * (r.choose t : R) =
+      if s = t then 1 else 0 := by
+  have h := congrArg (Int.castRingHom R) (sum_Icc_alternating_choose_mul_choose_int hsb t)
+  simpa only [map_sum, map_mul, map_pow, map_neg, map_one, map_zero, apply_ite,
+    Int.coe_castRingHom, Int.cast_natCast] using h
 
 variable (R : Type*) [Ring R]
 

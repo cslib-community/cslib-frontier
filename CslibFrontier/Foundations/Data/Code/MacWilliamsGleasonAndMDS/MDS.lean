@@ -208,12 +208,9 @@ private theorem binomial_inversion_range {R : Type*} [CommRing R] {k t : ℕ}
       have := (mem_Icc.mp hr).2
       rw [← hmoment r (mem_range.mpr (by omega))]]
     sum_ring]
-  rw [sum_congr rfl fun s hs => congrArg (B s * ·) (show _ = if s = t then 1 else 0 by
-    have h := congrArg (Int.castRingHom R)
-      (Cslib.ForMathlib.sum_Icc_alternating_choose_mul_choose
-        (Nat.le_sub_one_of_lt (mem_range.mp hs)) t)
-    simpa only [map_sum, map_mul, map_pow, map_neg, map_one, map_zero, apply_ite,
-      Int.coe_castRingHom, Int.cast_natCast] using h)]
+  rw [sum_congr rfl fun s hs => congrArg (B s * ·)
+    (Cslib.ForMathlib.sum_Icc_alternating_choose_mul_choose (R := R)
+      (Nat.le_sub_one_of_lt (mem_range.mp hs)) t)]
   simp [htk]
 
 /-- A specified triangular array of binomial moments uniquely determines the

@@ -93,7 +93,7 @@ theorem Few_subset_SPP : Few enc ⊆ SPP enc := by
     ComputableInPolyTime.unary_sub' (hr.comp (.fst enc encUnary)) (.snd enc encUnary)
   have hdelta (x : α × ℕ) :
       ∑ j ∈ range (r x.1 - x.2), w (x, j) = if f x.1 = x.2 then 1 else 0 := by
-    have h := Cslib.ForMathlib.sum_Icc_alternating_choose_mul_choose (hq x.1) x.2
+    have h := Cslib.ForMathlib.sum_Icc_alternating_choose_mul_choose (R := ℤ) (hq x.1) x.2
     rw [← Ico_add_one_right_eq_Icc, sum_Ico_eq_sum_range] at h
     simpa only [r, w, Nat.add_sub_cancel_left] using h
   have htest : ComputableInPolyTime V e encBool :=
