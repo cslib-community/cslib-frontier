@@ -199,17 +199,26 @@ theorem drawing_isOrthogonal (hG : G.IsWellFormed) (hlocal : G.IsLocal)
     (isOrthogonal_join hsl hc (hfan ⟨i, false⟩) (core_orthogonal hG i _ hstep))
     ((isOrthogonal_translate_iff ..).2 ((isOrthogonal_reverse_iff _).2 (hfan ⟨i, true⟩)))
 
-private theorem port_row_of_translate {M y : ℝ} (hM : 2 < M) (z t : ℤ)
+private theorem shift_eq_zero_of_interval {M x y : ℝ} (hM : 0 ≤ M) (z : ℤ)
+    (hx : 0 ≤ x ∧ x < M) (hy : 0 ≤ y ∧ y < M) (he : x = y + M * z) : z = 0 := by
+  rcases lt_trichotomy z 0 with h | h | h
+  · have hz : (z : ℝ) ≤ -1 := by exact_mod_cast (show z ≤ -1 by omega)
+    have hshift := mul_le_mul_of_nonneg_left hz hM
+    linarith only [hshift, he, hx.1, hy.2]
+  · exact h
+  · have hz : (1 : ℝ) ≤ z := by exact_mod_cast (show 1 ≤ z by omega)
+    have hshift := mul_le_mul_of_nonneg_left hz hM
+    linarith only [hshift, he, hx.2, hy.1]
+
+private theorem port_row_of_translate {M y : ℝ} (hM : 3 < M) (z t : ℤ)
     (hy : 1 ≤ y ∧ y ≤ 3) (he : y + M * z = M * t + 3) : y = 3 := by
-  have hM' : 0 ≤ M := by linarith only [hM]
-  rcases lt_trichotomy z t with h | rfl | h
-  · have hzt : (z : ℝ) + 1 ≤ t := by exact_mod_cast (show z + 1 ≤ t by omega)
-    have hshift := mul_le_mul_of_nonneg_left hzt hM'
-    linarith only [hshift, he, hy.2, hM]
-  · linarith only [he]
-  · have htz : (t : ℝ) + 1 ≤ z := by exact_mod_cast (show t + 1 ≤ z by omega)
-    have hshift := mul_le_mul_of_nonneg_left htz hM'
-    linarith only [hshift, he, hy.1, hM]
+  have hz := shift_eq_zero_of_interval (x := y) (y := 3)
+    (by linarith only [hM]) (t - z)
+    ⟨by linarith only [hy.1], hy.2.trans_lt hM⟩ ⟨by norm_num, hM⟩ (by
+      push_cast
+      linarith only [he])
+  rw [sub_eq_zero.mp hz] at he
+  linarith only [he]
 
 omit [DecidableEq V] in
 private theorem translated_strip_ne_gate (i : Fin G.edges.length) {x : ℝ}
@@ -220,15 +229,11 @@ private theorem translated_strip_ne_gate (i : Fin G.edges.length) {x : ℝ}
     exact_mod_cast gateColumn_bounds G i
   have hM : (0 : ℝ) ≤ period G := Nat.cast_nonneg _
   intro h
-  rcases lt_trichotomy z 0 with hz | rfl | hz
-  · have hneg : (z : ℝ) ≤ 0 := by exact_mod_cast hz.le
-    have hshift := mul_nonpos_of_nonneg_of_nonpos hM hneg
-    linarith only [h, hx', hg.1, hshift]
-  · simp only [Int.cast_zero, mul_zero, add_zero] at h
-    exact hg.1.not_ge (h ▸ hx'.le)
-  · have hpos : (1 : ℝ) ≤ z := by exact_mod_cast (show 1 ≤ z by omega)
-    have hshift := mul_le_mul_of_nonneg_left hpos hM
-    linarith only [h, hx, hg.2, hshift]
+  have hz := shift_eq_zero_of_interval hM z
+    ⟨Nat.cast_nonneg _, hg.2⟩ ⟨hx, hx'.trans (hg.1.trans hg.2)⟩ h.symm
+  subst z
+  simp only [Int.cast_zero, mul_zero, add_zero] at h
+  exact hg.1.not_ge (h ▸ hx'.le)
 
 private theorem fan_top_contact (hG : G.IsWellFormed) (orthogonal : Bool)
     (hdegree : orthogonal = true → G.DegreeAtMost 4)
@@ -240,7 +245,7 @@ private theorem fan_top_contact (hG : G.IsWellFormed) (orthogonal : Bool)
   · exact orthogonalFan_top_contact hp hy
   · exact straightFan_top_contact hp hy
 
-private theorem core_strip_row (hG : G.IsWellFormed) (i : Fin G.edges.length) (step : Point)
+private theorem core_strip_row (i : Fin G.edges.length) (step : Point)
     (hstep : step = 0 ∨ UnitVector step) (z : Fin d → ℤ) {q : ℝ × ℝ}
     (hx : 0 ≤ q.1) (hx' : q.1 < (2 + 3 * G.vertices.length + 2 * G.edges.length : ℕ))
     (hy : 1 ≤ q.2) (hy' : q.2 ≤ 3)
@@ -256,8 +261,9 @@ private theorem core_strip_row (hG : G.IsWellFormed) (i : Fin G.edges.length) (s
       (q + realPoint (cellShift (G := G) z)).2 ≤ (period G : ℝ) * (cellCoordinates z).2 + 3 := by
     rw [hcoord]
     exact ⟨by linarith only [hy], by linarith only [hy']⟩
-  have hM : (2 : ℝ) < period G := by exact_mod_cast (show 2 < period G by unfold period; omega)
-  rcases core_port_strip_contact hG i step hstep hp (cellCoordinates z).2 hs with h | h | h
+  have hM : (3 : ℝ) < period G := by
+    exact_mod_cast (show 3 < period G by unfold period; omega)
+  rcases core_port_strip_contact i step hstep hp (cellCoordinates z).2 hs with h | h | h
   · have he := congrArg Prod.snd (hcoord.symm.trans h)
     exact port_row_of_translate hM (cellCoordinates z).2 0 ⟨hy, hy'⟩ (by
       simpa only [realPoint, Int.cast_ofNat, Int.cast_zero, mul_zero, zero_add] using he)
@@ -278,7 +284,7 @@ private theorem core_translated_fan_contact (hG : G.IsWellFormed) (orthogonal : 
   rw [support_translate] at hf
   obtain ⟨q, hq, rfl⟩ := hf
   obtain ⟨hx, hx', hy, hy'⟩ := fan_in_strip hG orthogonal hdegree j hq
-  have hqrow := core_strip_row hG i step hstep z hx hx' hy hy' hp
+  have hqrow := core_strip_row i step hstep z hx hx' hy hy' hp
   rw [fan_top_contact hG orthogonal hdegree j hq hqrow, realPoint_add]
 
 private theorem fan_simple (hG : G.IsWellFormed) (orthogonal : Bool)
@@ -318,7 +324,7 @@ private theorem fan_same_cell_contact (hG : G.IsWellFormed) (orthogonal : Bool)
       (hb : p ∈ support (fan hG orthogonal hdegree b))
       (hlt : G.vertices.idxOf (G.protoVertex a) < G.vertices.idxOf (G.protoVertex b)) : False := by
     have hgap : max (vertexColumn G (G.protoVertex a) : ℝ) (portColumn G a) + 1 <
-        vertexColumn G (G.protoVertex b) := by exact_mod_cast fanColumn_separated hG hlt
+        vertexColumn G (G.protoVertex b) := by exact_mod_cast fanColumn_separated hlt
     have hleft := (fan_bounds hG orthogonal hdegree a ha).2.1
     have hright := (fan_bounds hG orthogonal hdegree b hb).1
     linarith only [hgap, hleft, hright]
@@ -334,17 +340,6 @@ private theorem fan_same_cell_contact (hG : G.IsWellFormed) (orthogonal : Bool)
     exact straightFan_pair_contact hv hij hi hj
   · simp only [fan, ↓reduceDIte] at hi hj
     exact orthogonalFan_pair_contact hv hij hi hj
-
-private theorem shift_eq_zero_of_interval {M x y : ℝ} (hM : 0 ≤ M) (z : ℤ)
-    (hx : 0 ≤ x ∧ x < M) (hy : 0 ≤ y ∧ y < M) (he : x = y + M * z) : z = 0 := by
-  rcases lt_trichotomy z 0 with h | h | h
-  · have hz : (z : ℝ) ≤ -1 := by exact_mod_cast (show z ≤ -1 by omega)
-    have hshift := mul_le_mul_of_nonneg_left hz hM
-    linarith only [hshift, he, hx.1, hy.2]
-  · exact h
-  · have hz : (1 : ℝ) ≤ z := by exact_mod_cast (show 1 ≤ z by omega)
-    have hshift := mul_le_mul_of_nonneg_left hz hM
-    linarith only [hshift, he, hx.2, hy.1]
 
 private theorem fan_translated_fan_contact (hG : G.IsWellFormed) (orthogonal : Bool)
     (hdegree : orthogonal = true → G.DegreeAtMost 4)
@@ -448,7 +443,7 @@ omit [DecidableEq V] in
 private theorem cellShift_eq_zero (hd : d = 1 ∨ d = 2) {z : Fin d → ℤ}
     (hz : cellShift (G := G) z = 0) : z = 0 := by
   have hM : (period G : ℤ) ≠ 0 := by unfold period; omega
-  apply cellCoordinates_injective hd
+  apply cellCoordinates_injective (by omega)
   rw [cellCoordinates_zero]
   refine Prod.ext (mul_left_cancel₀ hM ?_) (mul_left_cancel₀ hM ?_)
   · simpa only [cellShift, Prod.zero_eq_mk, mul_zero] using congrArg Prod.fst hz
@@ -488,11 +483,11 @@ private theorem fan_vertex_contact (hG : G.IsWellFormed) (hd : d = 1 ∨ d = 2)
   refine ⟨?_, cellShift_eq_zero hd hshift⟩
   rcases lt_trichotomy (G.vertices.idxOf v) (G.vertices.idxOf (G.protoVertex i)) with h | h | h
   · have hc : (vertexColumn G v : ℝ) + 1 < vertexColumn G (G.protoVertex i) := by
-      exact_mod_cast vertexColumn_separated G hv h
+      exact_mod_cast vertexColumn_separated G h
     linarith only [hc, hb.1]
   · exact (List.idxOf_inj hv).mp h
   · have hc : max (vertexColumn G (G.protoVertex i) : ℝ) (portColumn G i) + 1 <
-        vertexColumn G v := by exact_mod_cast fanColumn_separated hG h
+        vertexColumn G v := by exact_mod_cast fanColumn_separated h
     linarith only [hc, hb.2.1]
 
 private theorem core_avoids_translated_vertex (hG : G.IsWellFormed) (i : Fin G.edges.length)
@@ -501,7 +496,7 @@ private theorem core_avoids_translated_vertex (hG : G.IsWellFormed) (i : Fin G.e
     realPoint (position G v) + realPoint (cellShift (G := G) z) ∉ support (core i step) := by
   intro hp
   have hcol := (vertexColumn_bounds hG hv).2
-  have h := core_strip_row hG i step hstep z (by simp [position, realPoint])
+  have h := core_strip_row i step hstep z (by simp [position, realPoint])
     (by simpa only [position, realPoint, Int.cast_natCast] using (show
       (vertexColumn G v : ℝ) < (2 + 3 * G.vertices.length + 2 * G.edges.length : ℕ) by
         exact_mod_cast hcol))

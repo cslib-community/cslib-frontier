@@ -67,10 +67,12 @@ def cellCoordinates (z : Fin d → ℤ) : Point :=
   simp [cellCoordinates, coordinate_zero, Prod.zero_eq_mk]
 
 /-- A plane cell address has at most two coordinates, so the projection retains the address. -/
-theorem cellCoordinates_injective (hd : d = 1 ∨ d = 2) :
+theorem cellCoordinates_injective (hd : d ≤ 2) :
     Function.Injective (cellCoordinates (d := d)) := by
   intro z w h
-  rcases hd with rfl | rfl
+  have hd' : d = 0 ∨ d = 1 ∨ d = 2 := by omega
+  rcases hd' with rfl | rfl | rfl
+  · exact Subsingleton.elim z w
   · funext i
     fin_cases i
     simpa [cellCoordinates, coordinate] using congrArg Prod.fst h

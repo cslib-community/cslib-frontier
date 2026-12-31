@@ -323,7 +323,7 @@ private theorem row_eq_of_port_strip {M y : ℝ} (hM : 0 ≤ M) (z t : ℤ)
     linarith only [hshift, hhi, hslo]
 
 private theorem segment_port_strip_contact {a b : Point} {p : ℝ × ℝ} {M : ℝ}
-    (hM : 0 ≤ M) (z t : ℤ) (haxis : AxisAligned a b) (hp : p ∈ segment a b)
+    (hM : 0 ≤ M) (z t : ℤ) (haxis : a.1 = b.1 ∨ a.2 = b.2) (hp : p ∈ segment a b)
     (hstrip : M * z + 1 ≤ p.2 ∧ p.2 ≤ M * z + 3)
     (ha : M * t + 3 ≤ (a.2 : ℝ)) (ha' : (a.2 : ℝ) ≤ M * t + M)
     (hb : M * t + 3 ≤ (b.2 : ℝ)) (hb' : (b.2 : ℝ) ≤ M * t + M)
@@ -335,7 +335,7 @@ private theorem segment_port_strip_contact {a b : Point} {p : ℝ × ℝ} {M : �
   have hhi : p.2 ≤ M * t + M := hy.elim (·.2.trans hb') (·.2.trans ha')
   have hrow := row_eq_of_port_strip hM z t hlo hhi hstrip.1 hstrip.2
   refine ⟨?_, hrow⟩
-  rcases haxis.1 with hv | hh
+  rcases haxis with hv | hh
   · have hxp : p.1 = (a.1 : ℝ) := by simpa only [hv, Set.uIcc_self, Set.mem_singleton_iff] using hx
     rcases hy with hy | hy
     · left
@@ -358,7 +358,7 @@ theorem core_length [DecidableEq V] (i : Fin G.edges.length) (step : Point) :
 
 /-- A core can enter a translated vertex strip only at an incidence port or on the
 private gate column that passes the vertex blocks during a vertical seam crossing. -/
-theorem core_port_strip_contact [DecidableEq V] (hG : G.IsWellFormed)
+theorem core_port_strip_contact [DecidableEq V]
     (i : Fin G.edges.length) (step : Point) (hstep : step = 0 ∨ UnitVector step)
     {p : ℝ × ℝ} (hp : p ∈ support (core i step)) (z : ℤ)
     (hstrip : (period G : ℝ) * z + 1 ≤ p.2 ∧ p.2 ≤ (period G : ℝ) * z + 3) :
@@ -375,7 +375,6 @@ theorem core_port_strip_contact [DecidableEq V] (hG : G.IsWellFormed)
   have hhighInt : (3 : ℤ) < trackRow i true ∧ (trackRow i true : ℤ) < period G := by
     exact_mod_cast trackRow_bounds i true
   obtain ⟨e, he, hpe⟩ := mem_support_segment (core_length i step) hp
-  have ha := core_orthogonal hG i step hstep e he
   let source : Point := (PeriodicPortColumns.portColumn G ⟨i, false⟩, 3)
   let target : Point := (PeriodicPortColumns.portColumn G ⟨i, true⟩ + period G * step.1,
     3 + period G * step.2)
@@ -384,6 +383,7 @@ theorem core_port_strip_contact [DecidableEq V] (hG : G.IsWellFormed)
   change p = realPoint source ∨ p = realPoint target ∨ p.1 = gateColumn G i
   have hgeometry :
       p.1 = gateColumn G i ∨ ∃ t : ℤ,
+        (e.1.1 = e.2.1 ∨ e.1.2 = e.2.2) ∧
         (period G : ℝ) * t + 3 ≤ (e.1.2 : ℝ) ∧ (e.1.2 : ℝ) ≤ (period G : ℝ) * t + period G ∧
         (period G : ℝ) * t + 3 ≤ (e.2.2 : ℝ) ∧ (e.2.2 : ℝ) ≤ (period G : ℝ) * t + period G ∧
         ((period G : ℝ) * t + 3 < (e.1.2 : ℝ) ∨ (period G : ℝ) * t + 3 < (e.2.2 : ℝ)) ∧
@@ -404,7 +404,8 @@ theorem core_port_strip_contact [DecidableEq V] (hG : G.IsWellFormed)
       | exact Or.inl (mem_vertical.mp (by
           simpa only [segment, realPoint, Int.cast_natCast, Int.cast_add, Int.cast_neg]
             using hpe)).1
-      | refine Or.inr ⟨segmentRow, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      | refine Or.inr ⟨segmentRow, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · first | exact Or.inl rfl | exact Or.inr rfl
         -- Other core segments stay entirely above the ports in one row of cells.
         all_goals
           simp (disch := omega) only [segmentRow, row, ite_eq_left, ite_eq_right, Int.cast_zero,
@@ -425,7 +426,7 @@ theorem core_port_strip_contact [DecidableEq V] (hG : G.IsWellFormed)
           | intro h
             exfalso
             linarith only [h, hlow.1, hhigh.1]
-  rcases hgeometry with hgate | ⟨t, ha₀, ha₁, hb₀, hb₁, hs, hsource, htarget⟩
+  rcases hgeometry with hgate | ⟨t, ha, ha₀, ha₁, hb₀, hb₁, hs, hsource, htarget⟩
   · exact Or.inr (Or.inr hgate)
   obtain ⟨hp, hy⟩ := segment_port_strip_contact hM z t ha hpe hstrip ha₀ ha₁ hb₀ hb₁ hs
   rcases hp with rfl | rfl
