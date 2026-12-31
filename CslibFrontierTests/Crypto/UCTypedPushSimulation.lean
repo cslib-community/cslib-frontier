@@ -209,7 +209,7 @@ private theorem relayBurst_hopStep (x₁ : SysCfg directRelaySys) (x₂ : SysCfg
       rw [runFrom_succ_node_of_pure bufferedRelaySys (m' + 1) ho₂ ht₂ hfnot (s' := ()) (by rfl),
         runFrom_succ_node_of_pure bufferedRelaySys m' hmidOut hmidTok hmidHalted (s' := ())
           (by rfl)]
-    rw [hrun, show m' + 2 - 2 = m' by omega]
+    rw [runOut, runOut, hrun, show m' + 2 - 2 = m' by omega]
   · intro m hm c
     rw [PMF.pure_map, PMF.pure_bind]
     cases m with
@@ -220,7 +220,7 @@ private theorem relayBurst_hopStep (x₁ : SysCfg directRelaySys) (x₂ : SysCfg
         have hrun1 : runFrom bufferedRelaySys 1 x₂.1 x₂.2 = pure mid := by
           rw [runFrom_succ_node_of_pure bufferedRelaySys 0 ho₂ ht₂ hfnot (s' := ()) (by rfl),
             runFrom_zero]
-        rw [hrun1, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, hmidOut]
+        rw [runOut, hrun1, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, hmidOut]
         simp only [reduceCtorEq, ↓reduceIte, zero_le]
       | succ m'' =>
         have hrun : runFrom bufferedRelaySys (m'' + 2) x₂.1 x₂.2 =
@@ -229,7 +229,7 @@ private theorem relayBurst_hopStep (x₁ : SysCfg directRelaySys) (x₂ : SysCfg
               (by rfl),
             runFrom_succ_node_of_pure bufferedRelaySys m'' hmidOut hmidTok hmidHalted (s' := ())
               (by rfl)]
-        rw [hrun, show m'' + 1 + 1 - 1 = m'' + 1 by omega]
+        rw [runOut, runOut, hrun, show m'' + 1 + 1 - 1 = m'' + 1 by omega]
         exact eval_runFrom_some_mono bufferedRelaySys (Nat.le_succ m'') y₂.1 y₂.2 c
 
 private def relayBurstSim : BurstSim directRelaySys bufferedRelaySys 2 where
@@ -450,14 +450,12 @@ private theorem burstFastSlow_step_match {k : ℕ} (hk : 3 ≤ k) :
       rw [hhd, pure_bind]
     let x₁' : SysCfg burstFastSystem := (ts₁.stepEnv burstWiring (.decide true), st₁)
     let x₂' : SysCfg (burstSlowSystem k) := ({ ts₂ with output := some true }, st₂)
-    have hx2 (r' : ℕ) : ((runFrom (burstSlowSystem k) r' x₂'.1 x₂'.2).eval.map (·.1.output)) =
-        PMF.pure (some true) := by
-      rw [runFrom_of_output_isSome (burstSlowSystem k) _ (by simp [x₂'])]
+    have hx2 (r' : ℕ) : runOut (burstSlowSystem k) r' x₂'.1 x₂'.2 = PMF.pure (some true) := by
+      rw [runOut, runFrom_of_output_isSome (burstSlowSystem k) _ (by simp [x₂'])]
       simp [x₂']
-    have hts (r' : ℕ) (hge : k ≤ r') :
-        ((runFrom (burstSlowSystem k) r' ts₂ st₂).eval.map (·.1.output)) =
-          PMF.pure (some true) := by
-      rw [runFrom_burstSlow_start hk aux ts₂ ho2 ht2 hh2 st₂ hc2]
+    have hts (r' : ℕ) (hge : k ≤ r') : runOut (burstSlowSystem k) r' ts₂ st₂ =
+        PMF.pure (some true) := by
+      rw [runOut, runFrom_burstSlow_start hk aux ts₂ ho2 ht2 hh2 st₂ hc2]
       simp [hge]
     refine ⟨PMF.pure (x₁', x₂'), ?_, ?_, ?_, ?_⟩
     · intro y hy
@@ -471,7 +469,7 @@ private theorem burstFastSlow_step_match {k : ℕ} (hk : 3 ≤ k) :
       rw [PMF.pure_bind, hx2 (m - k), hts m hm]
     · intro m _ b
       by_cases hmk : m < k
-      · rw [runFrom_burstSlow_start hk aux ts₂ ho2 ht2 hh2 st₂ hc2]
+      · rw [runOut, runFrom_burstSlow_start hk aux ts₂ ho2 ht2 hh2 st₂ hc2]
         simp [Nat.not_le.mpr hmk, PMF.pure_apply]
       · rw [PMF.pure_map]
         dsimp only

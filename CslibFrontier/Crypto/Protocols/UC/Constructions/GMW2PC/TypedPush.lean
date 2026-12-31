@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -85,6 +84,7 @@ open Cslib Cslib.Circuits Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.MPC (circuitFunctionality)
 open TypedPush (ActiveToken EnvDelivery EnvOutcome PortInput PortSig PushComponent PushOutcome
   PushRole SchedulerState SystemState TypedSystem UCEnvCont UCAdvState execSystem pushWiring
+  runOut runOut_map_getD runOut_none_of_succ runOut_pure_node runOut_succ_env runOut_zero
   ucAdvAction ucAdvComp ucAdvSig ucEnvAction ucEnvComp ucEnvSig ucNodeSig ucProtoComp
   ucPullBridgeFuel ucTypedPushGame ucTypedPushSystem)
 open scoped ENNReal NNReal
@@ -523,44 +523,6 @@ deciding `true` on reply. -/
       (GMWPassiveNetQ n gCount) (GMWPassiveNetR n k gCount) :=
   fun _ _ => queryAdv (.inr (.outer gq)) >>= fun _ => pure true
 
-section RunOut
-
-variable {eSig : PortSig} {nSig : PushRole → PortSig} (S : TypedSystem eSig nSig)
-
-private noncomputable abbrev runOut (f : ℕ) (ts : SchedulerState eSig nSig) (st : SystemState S) :
-    PMF (Option Bool) :=
-  (TypedPush.runFrom S f ts st).eval.map fun x => x.1.output
-private theorem runOut_succ_env {f : ℕ} {ts : SchedulerState eSig nSig}
-    {d : EnvDelivery eSig} {st : SystemState S} {o : EnvOutcome eSig} {e' : S.env.State}
-    (ho : ts.output = none) (ht : ts.token = .env d) (h : S.env.handle d st.env = pure (o, e')) :
-    runOut S (f + 1) ts st = runOut S f (ts.stepEnv S.wiring o) { st with env := e' } := by
-  simp only [runOut, TypedPush.runFrom_succ_env_of_pure S f ho ht h]
-private theorem runOut_pure_node (i : PushRole) {f : ℕ} {ts : SchedulerState eSig nSig}
-    {inp : PortInput (nSig i)} {st : SystemState S} {o : PushOutcome (nSig i)}
-    {s' : (S.comp i).State} (ho : ts.output = none) (ht : ts.token = .node i inp)
-    (hh : ts.halted = ∅) (h : (S.comp i).handle inp (st.node i) = pure (o, s')) :
-    runOut S (f + 1) ts st = runOut S f (ts.stepNode S.wiring i o) (st.updateNode i s') := by
-  simp only [runOut, TypedPush.runFrom_succ_node_of_pure S f ho ht (by simp [hh]) h]
-private theorem runOut_none_of_succ {f : ℕ} {ts : SchedulerState eSig nSig} {st : SystemState S}
-    (h : runOut S (f + 1) ts st = PMF.pure none) : runOut S f ts st = PMF.pure none :=
-  pmf_eq_pure <| le_antisymm (PMF.coe_le_one _ _) <| by
-    have hsub := ProbComp.eval_iterate_none_antitone
-      (step := fun y : SchedulerState _ _ × SystemState S => TypedPush.step S y.1 y.2)
-      (output := fun y => y.1.output)
-      (fun y _ hy => TypedPush.step_of_output_isSome S (by simp only [hy, Option.isSome_some]) y.2)
-      (pure (ts, st)) (Nat.le_succ f)
-    have h1 : runOut S (f + 1) ts st none = 1 := by simp only [h, PMF.pure_apply_self]
-    simp only [pure_bind, ProbComp.eval_map] at hsub
-    exact h1.symm.trans_le hsub
-private theorem runOut_map_getD {f : ℕ} {ts : SchedulerState eSig nSig} {st : SystemState S}
-    {o : Option Bool} (h : runOut S f ts st = PMF.pure o) :
-    (TypedPush.runFrom S f ts st).eval.map (fun y => y.1.output.getD false) =
-      PMF.pure (o.getD false) := by
-  simpa only [runOut, PMF.map_comp, Function.comp_def, PMF.pure_map] using
-    congrArg (PMF.map fun x : Option Bool => x.getD false) h
-
-end RunOut
-
 private theorem runOut_decide_end {m : ℕ} {PI PO NQ NR Q R : Type} {π : Protocol m PI PO NQ NR}
     {A : ExecAdversary m PI PO NQ NR Q R} {C : Finset (Fin m)} {Z : Environment m PI PO Q R}
     {κ f : ℕ} {ts : SchedulerState (ucEnvSig m PI PO Q R) (ucNodeSig m PI PO NQ NR Q R)}
@@ -570,10 +532,10 @@ private theorem runOut_decide_end {m : ℕ} {PI PO NQ NR Q R : Type} {π : Proto
     runOut (ucTypedPushSystem π A C Z κ) f ts st =
       if f = 0 then PMF.pure none else PMF.pure (some true) := by
   rcases hf with rfl | rfl
-  · simp [runOut, TypedPush.runFrom_zero, ho]
+  · simp [runOut_zero, ho]
   · rw [runOut_succ_env (ucTypedPushSystem π A C Z κ) ho ht (o := .decide true) (e' := none)
       (he ▸ rfl)]
-    simp [runOut, TypedPush.runFrom_zero]
+    simp [runOut_zero]
 
 private theorem runOut_singleNet_real {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k)) (C : Finset (Fin 2)) (gq : GMWNetQ)
