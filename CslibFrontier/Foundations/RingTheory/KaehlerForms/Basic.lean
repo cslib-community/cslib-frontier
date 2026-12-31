@@ -39,10 +39,6 @@ differentials over arbitrary field extensions [StacksProject, Tags 031U, 0320-03
 
 * `Cslib.ForMathlib.KaehlerForms.DiffForm`: the `A`-module `⋀[A]^d Ω[A⁄R]` of Kähler
   differential `d`-forms of an `R`-algebra `A`.
-* `Cslib.ForMathlib.KaehlerForms.DiffForm.wedge`: exterior wedge product of differential
-  forms `DiffForm R A k →ₗ[A] DiffForm R A l →ₗ[A] DiffForm R A (k + l)`.
-* `Cslib.ForMathlib.KaehlerForms.DiffForm.wedgeLeft`: left exterior multiplication by a
-  `1`-form `Ω[A⁄R] →ₗ[A] DiffForm R A k →ₗ[A] DiffForm R A (k + 1)`.
 * `Cslib.ForMathlib.KaehlerForms.DiffForm.wedgeD`: pure `d`-form
   `df₀ ∧ ⋯ ∧ df_{d-1}` associated to a tuple `f : Fin d → A`.
 * `Cslib.ForMathlib.KaehlerForms.kaehlerMapAlgHom`: semilinear pushforward of Kähler
@@ -57,7 +53,7 @@ differentials over arbitrary field extensions [StacksProject, Tags 031U, 0320-03
   `B ⊗[A] DiffForm R A d ≃ₗ[B] DiffForm R B d` for formally étale and localized algebras.
 * `Cslib.ForMathlib.KaehlerForms.DiffForm.mvPolynomialBasis` and
   `Cslib.ForMathlib.KaehlerForms.DiffForm.mvPolynomialFractionBasis`: canonical bases
-  `dX_{i₁} ∧ ⋯ ∧ dX_{i_d}` for polynomial rings and their fraction fields.
+  `dX_{i₁} ∧ ⋯ ∧ dX_{i_d}` for polynomial rings and their total fraction rings.
 * `Cslib.ForMathlib.KaehlerForms.kaehlerBasisOfIsTranscendenceBasis` and
   `Cslib.ForMathlib.KaehlerForms.diffFormBasisOfIsTranscendenceBasis`: bases of
   `Ω[K⁄F]` and `DiffForm F K d` induced by a transcendence basis in characteristic zero.
@@ -95,9 +91,10 @@ differentials over arbitrary field extensions [StacksProject, Tags 031U, 0320-03
   Corollary 16.17][Eisenbud1995]
 * [R. Hartshorne, *Algebraic Geometry*, Proposition II.8.2A and Theorem II.8.6A][Hartshorne1977]
 * Direct in-repo exterior-power imports by Abdulrahman Diaa:
-  `CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/Contraction.lean` (`wedgeLeft`) and
+  `CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/Contraction.lean`
+  (`wedgeLeft`, `wedgeLeft_apply_ιMulti`, `wedge_ιMulti`) and
   `CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/Determinant.lean`
-  (`exteriorPowerEquiv`, `ιMulti_eq_det_smul`, `ιMulti_ne_zero_of_linearIndependent`).
+  (`exteriorPowerEquiv`, `linearIndependent_iff_ιMulti_ne_zero`, `semilinearMap_ext`).
 * Direct in-repo polynomial partial-derivative imports by Aviv Bar Natan
   (`CslibFrontier/Foundations/Data/MvPolynomial/PDerivConst.lean`,
   `MvPolynomial.eq_C_of_pderiv_eq_zero`) and lean-canny contributors, Erik Demaine
@@ -115,48 +112,6 @@ open scoped TensorProduct BigOperators
 
 namespace Cslib.ForMathlib.KaehlerForms
 
-/-! ### Exterior-power helper lemmas -/
-
-section ExteriorHelpers
-
-/-- Over a field `K`, a finite tuple `v : Fin d → V` is linearly independent if and only if its
-pure exterior product `exteriorPower.ιMulti K d v` is nonzero. -/
-theorem linearIndependent_iff_ιMulti_ne_zero {K V : Type*} [Field K] [AddCommGroup V]
-    [Module K V] {d : ℕ} (v : Fin d → V) :
-    LinearIndependent K v ↔ exteriorPower.ιMulti K d v ≠ 0 :=
-  ⟨Cslib.ForMathlib.ExteriorPower.ιMulti_ne_zero_of_linearIndependent,
-    fun hne => not_not.mp (mt ((exteriorPower.ιMulti K d).map_linearDependent v) hne)⟩
-
-/-- Applying a `d × d` matrix `C` of linear combinations to a `d`-tuple of vectors `ω` scales the
-pure exterior product `exteriorPower.ιMulti A d ω` by `C.det`. -/
-theorem ιMulti_linearCombination_eq_det_smul {A E : Type*} [CommRing A] [AddCommGroup E]
-    [Module A E] {d : ℕ} (ω : Fin d → E) (C : Matrix (Fin d) (Fin d) A) :
-    exteriorPower.ιMulti A d (fun j => ∑ i : Fin d, C i j • ω i) =
-      C.det • exteriorPower.ιMulti A d ω := by
-  let L : (Fin d → A) →ₗ[A] E := Fintype.linearCombination A ω
-  have hcol : (fun j : Fin d => ∑ i : Fin d, C i j • ω i) =
-      L ∘ (fun j i => C i j) := by
-    ext j
-    simp [L, Fintype.linearCombination_apply]
-  have hbasis : L ∘ Pi.basisFun A (Fin d) = ω := by
-    ext i
-    simp [L, Fintype.linearCombination_apply, Pi.basisFun_apply]
-  have hdet : (Pi.basisFun A (Fin d)).det (fun j i => C i j) = C.det := by
-    rw [Module.Basis.det_apply]
-    congr 1
-  calc
-    exteriorPower.ιMulti A d (fun j => ∑ i : Fin d, C i j • ω i)
-        = exteriorPower.map d L (exteriorPower.ιMulti A d (fun j i => C i j)) := by
-          rw [exteriorPower.map_apply_ιMulti, hcol]
-    _ = exteriorPower.map d L
-          ((Pi.basisFun A (Fin d)).det (fun j i => C i j) •
-            exteriorPower.ιMulti A d (Pi.basisFun A (Fin d))) := by
-          rw [Cslib.ForMathlib.ExteriorPower.ιMulti_eq_det_smul]
-    _ = C.det • exteriorPower.ιMulti A d ω := by
-          rw [map_smul, hdet, exteriorPower.map_apply_ιMulti, hbasis]
-
-end ExteriorHelpers
-
 /-! ### Differential `d`-forms and wedge products -/
 
 /-- The `A`-module `⋀[A]^d Ω[A⁄R]` of Kähler differential `d`-forms of an `R`-algebra `A`. -/
@@ -169,23 +124,6 @@ section Basic
 
 variable (R A : Type*) [CommRing R] [CommRing A] [Algebra R A]
 
-/-- Exterior wedge product `DiffForm R A k →ₗ[A] DiffForm R A l →ₗ[A] DiffForm R A (k + l)`. -/
-def wedge (k l : ℕ) : DiffForm R A k →ₗ[A] DiffForm R A l →ₗ[A] DiffForm R A (k + l) :=
-  exteriorPower.wedge A Ω[A⁄R] k l
-
-/-- Definitional formula `wedge R A k l = exteriorPower.wedge A Ω[A⁄R] k l`. -/
-theorem wedge_eq (k l : ℕ) : wedge R A k l = exteriorPower.wedge A Ω[A⁄R] k l := by
-  rw [wedge]
-
-/-- Left exterior multiplication by a Kähler `1`-form `Ω[A⁄R]`. -/
-def wedgeLeft (k : ℕ) : Ω[A⁄R] →ₗ[A] DiffForm R A k →ₗ[A] DiffForm R A (k + 1) :=
-  Cslib.ForMathlib.ExteriorPower.wedgeLeft A Ω[A⁄R] k
-
-/-- Definitional formula `wedgeLeft R A k = ExteriorPower.wedgeLeft A Ω[A⁄R] k`. -/
-theorem wedgeLeft_eq (k : ℕ) :
-    wedgeLeft R A k = Cslib.ForMathlib.ExteriorPower.wedgeLeft A Ω[A⁄R] k := by
-  rw [wedgeLeft]
-
 /-- The pure differential `d`-form `df₀ ∧ ⋯ ∧ df_{d-1}` associated to `f : Fin d → A`. -/
 def wedgeD {d : ℕ} (f : Fin d → A) : DiffForm R A d :=
   exteriorPower.ιMulti A d (fun i => KaehlerDifferential.D R A (f i))
@@ -195,51 +133,28 @@ theorem wedgeD_eq_ιMulti {d : ℕ} (f : Fin d → A) :
     wedgeD R A f = exteriorPower.ιMulti A d (fun i => KaehlerDifferential.D R A (f i)) := by
   rw [wedgeD]
 
-/-- Wedging two pure `ιMulti` forms appends their underlying `1`-form tuples. -/
-@[simp, scoped grind =]
-theorem wedge_ιMulti {k l : ℕ} (u : Fin k → Ω[A⁄R]) (v : Fin l → Ω[A⁄R]) :
-    wedge R A k l (exteriorPower.ιMulti A k u) (exteriorPower.ιMulti A l v) =
-      exteriorPower.ιMulti A (k + l) (Fin.append u v) := by
-  apply Subtype.ext
-  change (exteriorPower.ιMulti A k u : ExteriorAlgebra A Ω[A⁄R]) *
-      (exteriorPower.ιMulti A l v : ExteriorAlgebra A Ω[A⁄R]) =
-    (exteriorPower.ιMulti A (k + l) (Fin.append u v) : ExteriorAlgebra A Ω[A⁄R])
-  rw [exteriorPower.ιMulti_apply_coe, exteriorPower.ιMulti_apply_coe,
-    exteriorPower.ιMulti_apply_coe, ExteriorAlgebra.ιMulti_mul_ιMulti]
-
 /-- Wedging two pure exact forms `wedgeD f` and `wedgeD g` gives `wedgeD (Fin.append f g)`. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem wedge_wedgeD {k l : ℕ} (f : Fin k → A) (g : Fin l → A) :
-    wedge R A k l (wedgeD R A f) (wedgeD R A g) = wedgeD R A (Fin.append f g) := by
+    exteriorPower.wedge A Ω[A⁄R] k l (wedgeD R A f) (wedgeD R A g) =
+      wedgeD R A (Fin.append f g) := by
   unfold wedgeD
-  rw [wedge_ιMulti]
+  rw [Cslib.ForMathlib.ExteriorPower.wedge_ιMulti]
   congr 1
   ext i
   refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;> simp
 
-/-- Left wedging a `1`-form onto a pure `ιMulti` prepends it via `Fin.cons`. -/
-@[simp, scoped grind =]
-theorem wedgeLeft_apply_ιMulti (k : ℕ) (ω : Ω[A⁄R]) (v : Fin k → Ω[A⁄R]) :
-    wedgeLeft R A k ω (exteriorPower.ιMulti A k v) =
-      exteriorPower.ιMulti A (k + 1) (Fin.cons ω v) :=
-  Cslib.ForMathlib.ExteriorPower.wedgeLeft_apply_ιMulti k ω v
-
 /-- Left wedging `df₀` onto `wedgeD f` yields `wedgeD (Fin.cons f₀ f)`. -/
 @[simp, scoped grind =]
 theorem wedgeLeft_apply_wedgeD {k : ℕ} (a : A) (f : Fin k → A) :
-    wedgeLeft R A k (KaehlerDifferential.D R A a) (wedgeD R A f) =
+    Cslib.ForMathlib.ExteriorPower.wedgeLeft A Ω[A⁄R] k (KaehlerDifferential.D R A a)
+        (wedgeD R A f) =
       wedgeD R A (Fin.cons a f) := by
   unfold wedgeD
-  rw [wedgeLeft_apply_ιMulti]
+  rw [Cslib.ForMathlib.ExteriorPower.wedgeLeft_apply_ιMulti]
   congr 1
   ext i
   cases i using Fin.cases <;> simp
-
-/-- Left wedging twice with the same `1`-form yields zero. -/
-@[simp, scoped grind =]
-theorem wedgeLeft_self_wedgeLeft (k : ℕ) (ω : Ω[A⁄R]) (η : DiffForm R A k) :
-    wedgeLeft R A (k + 1) ω (wedgeLeft R A k ω η) = 0 :=
-  Cslib.ForMathlib.ExteriorPower.wedgeLeft_self_wedgeLeft k ω η
 
 /-- Evaluating `exteriorPower.zeroEquiv` on the empty `wedgeD` gives `1`. -/
 @[simp, scoped grind =]
@@ -303,20 +218,6 @@ theorem kaehler_semilinear_ext {B M : Type*} [Semiring B] [AddCommMonoid M] [Mod
     rw [map_add, map_add, hu, hv]
   · intro a u _ hu
     rw [map_smulₛₗ, map_smulₛₗ, hu]
-
-/-- Extensionality for semilinear maps out of `DiffForm R A d`: agreement on `ιMulti` suffices. -/
-theorem DiffForm.semilinear_ext {B M : Type*} [Semiring B] [AddCommMonoid M] [Module B M]
-    {σ : A →+* B} {d : ℕ} {f g : DiffForm R A d →ₛₗ[σ] M}
-    (h : ∀ v : Fin d → Ω[A⁄R],
-      f (exteriorPower.ιMulti A d v) = g (exteriorPower.ιMulti A d v)) :
-    f = g := by
-  refine LinearMap.ext fun x => ?_
-  have hx : x ∈ Submodule.span A (Set.range (exteriorPower.ιMulti A d (M := Ω[A⁄R]))) :=
-    (exteriorPower.ιMulti_span A d Ω[A⁄R]).symm ▸ Submodule.mem_top
-  refine Submodule.span_induction (fun _ hy => ?_) (by simp)
-    (fun _ _ _ _ hu hv => by simp [hu, hv]) (fun _ _ _ hu => by simp [hu]) hx
-  rcases hy with ⟨v, rfl⟩
-  exact h v
 
 variable {B C : Type*} [CommRing B] [CommRing C] [Algebra R B] [Algebra R C]
 
@@ -471,7 +372,7 @@ theorem map_wedgeD (φ : A →ₐ[R] B) {d : ℕ} (f : Fin d → A) :
 @[simp, scoped grind =]
 theorem map_id (d : ℕ) (ω : DiffForm R A d) : map (AlgHom.id R A) d ω = ω := by
   have h : map (AlgHom.id R A) d = (LinearMap.id : DiffForm R A d →ₗ[A] DiffForm R A d) :=
-    semilinear_ext fun v => by
+    Cslib.ForMathlib.ExteriorPower.semilinearMap_ext fun v => by
       rw [map_ιMulti]
       change exteriorPower.ιMulti A d (fun i => kaehlerMapAlgHom (AlgHom.id R A) (v i)) =
         exteriorPower.ιMulti A d v
@@ -485,7 +386,7 @@ theorem map_id (d : ℕ) (ω : DiffForm R A d) : map (AlgHom.id R A) d ω = ω :
 theorem map_comp (ψ : B →ₐ[R] C) (φ : A →ₐ[R] B) (d : ℕ) (ω : DiffForm R A d) :
     map (ψ.comp φ) d ω = map ψ d (map φ d ω) := by
   have h : map (ψ.comp φ) d = (map ψ d).comp (map φ d) :=
-    semilinear_ext fun v => by
+    Cslib.ForMathlib.ExteriorPower.semilinearMap_ext fun v => by
       rw [map_ιMulti, LinearMap.comp_apply, map_ιMulti, map_ιMulti]
       congr 1
       ext i
@@ -493,42 +394,46 @@ theorem map_comp (ψ : B →ₐ[R] C) (φ : A →ₐ[R] B) (d : ℕ) (ω : DiffF
   exact LinearMap.congr_fun h ω
 
 /-- `DiffForm.map` preserves exterior wedge products. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem map_wedge (φ : A →ₐ[R] B) (k l : ℕ) (α : DiffForm R A k) (β : DiffForm R A l) :
-    map φ (k + l) (wedge R A k l α β) = wedge R B k l (map φ k α) (map φ l β) := by
+    map φ (k + l) (exteriorPower.wedge A Ω[A⁄R] k l α β) =
+      exteriorPower.wedge B Ω[B⁄R] k l (map φ k α) (map φ l β) := by
   let L₁ : DiffForm R A k →ₛₗ[φ.toRingHom] DiffForm R A l →ₛₗ[φ.toRingHom] DiffForm R B (k + l) :=
-    { toFun := fun x => (map φ (k + l)).comp (wedge R A k l x)
+    { toFun := fun x => (map φ (k + l)).comp (exteriorPower.wedge A Ω[A⁄R] k l x)
       map_add' := fun x₁ x₂ => LinearMap.ext fun y => by
         simp only [LinearMap.coe_comp, Function.comp_apply, LinearMap.add_apply, map_add]
       map_smul' := fun a x => LinearMap.ext fun y => by
         simp only [LinearMap.coe_comp, Function.comp_apply, LinearMap.smul_apply, map_smulₛₗ,
           RingHom.id_apply] }
   let L₂ : DiffForm R A k →ₛₗ[φ.toRingHom] DiffForm R A l →ₛₗ[φ.toRingHom] DiffForm R B (k + l) :=
-    { toFun := fun x => (wedge R B k l (map φ k x)).comp (map φ l)
+    { toFun := fun x => (exteriorPower.wedge B Ω[B⁄R] k l (map φ k x)).comp (map φ l)
       map_add' := fun x₁ x₂ => LinearMap.ext fun y => by
         simp only [LinearMap.coe_comp, Function.comp_apply, LinearMap.add_apply, map_add]
       map_smul' := fun a x => LinearMap.ext fun y => by
         simp only [LinearMap.coe_comp, Function.comp_apply, LinearMap.smul_apply, map_smulₛₗ,
           RingHom.id_apply] }
-  have h : L₁ = L₂ := semilinear_ext fun u => semilinear_ext fun v => by
-    simp only [L₁, L₂, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.coe_comp, Function.comp_apply,
-      wedge_ιMulti, map_ιMulti]
-    congr 1
-    ext i
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;> simp
+  have h : L₁ = L₂ :=
+    Cslib.ForMathlib.ExteriorPower.semilinearMap_ext fun u =>
+      Cslib.ForMathlib.ExteriorPower.semilinearMap_ext fun v => by
+        simp only [L₁, L₂, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.coe_comp, Function.comp_apply,
+          Cslib.ForMathlib.ExteriorPower.wedge_ιMulti, map_ιMulti]
+        congr 1
+        ext i
+        refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;> simp
   exact LinearMap.congr_fun (LinearMap.congr_fun h α) β
 
 /-- `DiffForm.map` preserves left exterior multiplication by a `1`-form. -/
 @[simp, scoped grind =]
 theorem map_wedgeLeft (φ : A →ₐ[R] B) (k : ℕ) (ω : Ω[A⁄R]) (η : DiffForm R A k) :
-    map φ (k + 1) (wedgeLeft R A k ω η) =
-      wedgeLeft R B k (kaehlerMapAlgHom φ ω) (map φ k η) := by
+    map φ (k + 1) (Cslib.ForMathlib.ExteriorPower.wedgeLeft A Ω[A⁄R] k ω η) =
+      Cslib.ForMathlib.ExteriorPower.wedgeLeft B Ω[B⁄R] k (kaehlerMapAlgHom φ ω) (map φ k η) := by
   let L₁ : DiffForm R A k →ₛₗ[φ.toRingHom] DiffForm R B (k + 1) :=
-    (map φ (k + 1)).comp (wedgeLeft R A k ω)
+    (map φ (k + 1)).comp (Cslib.ForMathlib.ExteriorPower.wedgeLeft A Ω[A⁄R] k ω)
   let L₂ : DiffForm R A k →ₛₗ[φ.toRingHom] DiffForm R B (k + 1) :=
-    (wedgeLeft R B k (kaehlerMapAlgHom φ ω)).comp (map φ k)
-  have h : L₁ = L₂ := semilinear_ext fun v => by
-    simp only [L₁, L₂, LinearMap.coe_comp, Function.comp_apply, wedgeLeft_apply_ιMulti, map_ιMulti]
+    (Cslib.ForMathlib.ExteriorPower.wedgeLeft B Ω[B⁄R] k (kaehlerMapAlgHom φ ω)).comp (map φ k)
+  have h : L₁ = L₂ := Cslib.ForMathlib.ExteriorPower.semilinearMap_ext fun v => by
+    simp only [L₁, L₂, LinearMap.coe_comp, Function.comp_apply,
+      Cslib.ForMathlib.ExteriorPower.wedgeLeft_apply_ιMulti, map_ιMulti]
     congr 1
     ext i
     cases i using Fin.cases <;> simp
@@ -646,23 +551,24 @@ theorem mapLinear_eq_map (d : ℕ) (ω : DiffForm R A d) :
         rw [(mapLinear R A B d).map_smul]
         exact (algebraMap_smul B a _).symm }
   have h : g = map (IsScalarTower.toAlgHom R A B) d :=
-    semilinear_ext fun v => by
+    Cslib.ForMathlib.ExteriorPower.semilinearMap_ext fun v => by
       simp only [g, LinearMap.coe_mk, AddHom.coe_mk, mapLinear_ιMulti, map_ιMulti,
         kaehlerMapAlgHom_toAlgHom]
   exact LinearMap.congr_fun h ω
 
 /-- `mapLinear` preserves exterior wedge products. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem mapLinear_wedge (k l : ℕ) (α : DiffForm R A k) (β : DiffForm R A l) :
-    mapLinear R A B (k + l) (wedge R A k l α β) =
-      wedge R B k l (mapLinear R A B k α) (mapLinear R A B l β) := by
+    mapLinear R A B (k + l) (exteriorPower.wedge A Ω[A⁄R] k l α β) =
+      exteriorPower.wedge B Ω[B⁄R] k l (mapLinear R A B k α) (mapLinear R A B l β) := by
   simp only [mapLinear_eq_map, map_wedge]
 
 /-- `mapLinear` preserves left exterior multiplication by a `1`-form. -/
 @[simp, scoped grind =]
 theorem mapLinear_wedgeLeft (k : ℕ) (ω : Ω[A⁄R]) (η : DiffForm R A k) :
-    mapLinear R A B (k + 1) (wedgeLeft R A k ω η) =
-      wedgeLeft R B k (KaehlerDifferential.map R R A B ω) (mapLinear R A B k η) := by
+    mapLinear R A B (k + 1) (Cslib.ForMathlib.ExteriorPower.wedgeLeft A Ω[A⁄R] k ω η) =
+      Cslib.ForMathlib.ExteriorPower.wedgeLeft B Ω[B⁄R] k
+        (KaehlerDifferential.map R R A B ω) (mapLinear R A B k η) := by
   simp only [mapLinear_eq_map, map_wedgeLeft, kaehlerMapAlgHom_toAlgHom]
 
 end ScalarTower
@@ -1230,7 +1136,8 @@ over `F` if and only if `DiffForm.wedgeD F K f ≠ 0`. -/
 theorem DiffForm.algebraicIndependent_iff_wedgeD_ne_zero {d : ℕ} (f : Fin d → K) :
     AlgebraicIndependent F f ↔ DiffForm.wedgeD F K f ≠ 0 :=
   (algebraicIndependent_iff_linearIndependent_D f).trans
-    (linearIndependent_iff_ιMulti_ne_zero (fun i => KaehlerDifferential.D F K (f i)))
+    (Cslib.ForMathlib.ExteriorPower.linearIndependent_iff_ιMulti_ne_zero
+      (fun i => KaehlerDifferential.D F K (f i)))
 
 /-- Over a characteristic-zero field `F`, polynomials `f : Fin d → MvPolynomial σ F` in an
 arbitrary variable type `σ` are algebraically independent over `F` if and only if

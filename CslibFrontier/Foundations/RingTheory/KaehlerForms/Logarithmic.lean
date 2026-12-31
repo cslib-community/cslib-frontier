@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.LinearAlgebra.ExteriorPower.Contraction
 public import CslibFrontier.Foundations.RingTheory.KaehlerForms.Basic
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 
+import CslibFrontier.Foundations.LinearAlgebra.ExteriorPower.Determinant
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 import Mathlib.Tactic.FinCases
 
@@ -66,6 +68,11 @@ invariance corollary), and the characteristic-zero logarithmic algebraic-indepen
 * [P. Deligne, *Equations Différentielles à Points Singuliers Réguliers*, LNM 163][Deligne1970]
 * [Z. Guo, *Deterministic Depth-4 Polynomial Identity Testing I: Logarithmic Differentials and
   Residues*, ECCC TR26-377 (unrefereed motivating preprint)][Guo2026DepthFourPIT]
+* Direct in-repo exterior-power imports by Abdulrahman Diaa:
+  `CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/Contraction.lean`
+  (`wedgeLeft`, `wedgeLeft_apply_ιMulti`, `wedge_ιMulti`) and
+  `CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/Determinant.lean`
+  (`ιMulti_linearCombination_eq_det_smul`).
 -/
 
 public section
@@ -209,19 +216,20 @@ theorem oneEquiv_dlogWedgeUnits (u : Fin 1 → Aˣ) :
 `dlogWedgeUnits R A (Fin.cons v u)`. -/
 @[simp, scoped grind =]
 theorem wedgeLeft_dlog_dlogWedgeUnits {d : ℕ} (v : Aˣ) (u : Fin d → Aˣ) :
-    DiffForm.wedgeLeft R A d (dlog R A v) (dlogWedgeUnits R A u) =
+    Cslib.ForMathlib.ExteriorPower.wedgeLeft A Ω[A⁄R] d (dlog R A v) (dlogWedgeUnits R A u) =
       dlogWedgeUnits R A (Fin.cons v u) := by
-  rw [dlogWedgeUnits_eq_ιMulti, dlogWedgeUnits_eq_ιMulti, DiffForm.wedgeLeft_apply_ιMulti]
+  rw [dlogWedgeUnits_eq_ιMulti, dlogWedgeUnits_eq_ιMulti,
+    Cslib.ForMathlib.ExteriorPower.wedgeLeft_apply_ιMulti]
   exact congrArg (exteriorPower.ιMulti A (d + 1))
     (funext fun i => Fin.cases rfl (fun _ => rfl) i)
 
 /-- Wedging two unit logarithmic wedges appends their tuples via `Fin.append`. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem wedge_dlogWedgeUnits {k l : ℕ} (u : Fin k → Aˣ) (v : Fin l → Aˣ) :
-    DiffForm.wedge R A k l (dlogWedgeUnits R A u) (dlogWedgeUnits R A v) =
+    exteriorPower.wedge A Ω[A⁄R] k l (dlogWedgeUnits R A u) (dlogWedgeUnits R A v) =
       dlogWedgeUnits R A (Fin.append u v) := by
   rw [dlogWedgeUnits_eq_ιMulti, dlogWedgeUnits_eq_ιMulti, dlogWedgeUnits_eq_ιMulti,
-    DiffForm.wedge_ιMulti]
+    Cslib.ForMathlib.ExteriorPower.wedge_ιMulti]
   exact congrArg (exteriorPower.ιMulti A (k + l))
     (funext fun i => Fin.addCases (fun _ => by simp) (fun _ => by simp) i)
 
@@ -255,8 +263,9 @@ theorem dlogWedgeUnits_matrix_zpow {d : ℕ} (u : Fin d → Aˣ) (M : Matrix (Fi
     rw [dlog_prod]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [dlog_zpow, Matrix.map_apply, eq_intCast, ← Int.cast_smul_eq_zsmul A (M i j)]
-  rw [hfun, ιMulti_linearCombination_eq_det_smul (fun i => dlog R A (u i))
-    (M.map (Int.castRingHom A))]
+  rw [hfun,
+    Cslib.ForMathlib.ExteriorPower.ιMulti_linearCombination_eq_det_smul (fun i => dlog R A (u i))
+      (M.map (Int.castRingHom A))]
   have hdet : (M.map (Int.castRingHom A)).det = (M.det : A) := by
     change ((Int.castRingHom A).mapMatrix M).det = _
     rw [← RingHom.map_det]
@@ -469,21 +478,21 @@ theorem oneEquiv_dlogWedge (f : Fin 1 → K) :
 /-- Left wedging `dlogField F K x` onto `dlogWedge F K f` gives `dlogWedge F K (Fin.cons x f)`. -/
 @[simp, scoped grind =]
 theorem wedgeLeft_dlogField_dlogWedge {d : ℕ} (x : K) (f : Fin d → K) :
-    DiffForm.wedgeLeft F K d (dlogField F K x) (dlogWedge F K f) =
+    Cslib.ForMathlib.ExteriorPower.wedgeLeft K Ω[K⁄F] d (dlogField F K x) (dlogWedge F K f) =
       dlogWedge F K (Fin.cons x f) := by
   unfold dlogWedge
-  rw [DiffForm.wedgeLeft_apply_ιMulti]
+  rw [Cslib.ForMathlib.ExteriorPower.wedgeLeft_apply_ιMulti]
   congr 1
   ext i
   cases i using Fin.cases <;> simp
 
 /-- Wedging two logarithmic wedges appends their tuples via `Fin.append`. -/
-@[simp, scoped grind =]
+@[scoped grind =]
 theorem wedge_dlogWedge {k l : ℕ} (f : Fin k → K) (g : Fin l → K) :
-    DiffForm.wedge F K k l (dlogWedge F K f) (dlogWedge F K g) =
+    exteriorPower.wedge K Ω[K⁄F] k l (dlogWedge F K f) (dlogWedge F K g) =
       dlogWedge F K (Fin.append f g) := by
   unfold dlogWedge
-  rw [DiffForm.wedge_ιMulti]
+  rw [Cslib.ForMathlib.ExteriorPower.wedge_ιMulti]
   congr 1
   ext i
   refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;> simp
@@ -545,7 +554,8 @@ theorem dlogWedge_matrix_zpow {d : ℕ} (f : Fin d → K) (M : Matrix (Fin d) (F
       refine Finset.sum_congr rfl fun i _ => ?_
       rw [dlogField_zpow, RingHom.mapMatrix_apply, Matrix.map_apply, eq_intCast,
         ← Int.cast_smul_eq_zsmul K (M i j)]
-    rw [hfun, ιMulti_linearCombination_eq_det_smul, ← RingHom.map_det, eq_intCast]
+    rw [hfun, Cslib.ForMathlib.ExteriorPower.ιMulti_linearCombination_eq_det_smul,
+      ← RingHom.map_det, eq_intCast]
 
 /-- `GL_d(ℤ)` invariance of nonvanishing of `dlogWedge` over any field `K` (arbitrary
 characteristic and arbitrary tuple `f : Fin d → K`). -/
