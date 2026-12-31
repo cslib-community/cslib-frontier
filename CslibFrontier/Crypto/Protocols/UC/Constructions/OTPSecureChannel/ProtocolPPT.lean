@@ -24,8 +24,7 @@ two-party (`Fin 2`) static-corruption pull model; no ITM UC equivalence [Canetti
 
 ## Main definitions and results
 
-* `padSubPartyPort`, `padHetRealPort`, `otpUnitPort`: subroutine party ports,
-  `WordPort.hetMultiNet` real port, and trivial `Unit` port.
+* `padSubPartyPort`, `padHetRealPort`: subroutine party ports and `WordPort.hetMultiNet` real port.
 * `isPPT_compSim_padSimCleanWith_het`, `isPPT_padProtocol`, `padProtocol_isReplyBounded`.
 
 ## References
@@ -47,9 +46,6 @@ abbrev padSubPartyPort : (j : Fin 2) → WordPort (Fin 2 × padSubIn j) (Option 
 noncomputable abbrev padHetRealPort : WordPort PadRealQ PadRealR :=
   WordPort.sum smtParty (WordPort.hetMultiNet (WordPort.ofDecoder .unit .unit) fun j =>
     WordPort.sum (padSubPartyPort j) (match j with | 0 => keBack | 1 => authBack))
-
-/-- Trivial binary `WordPort` for `Unit` queries and `Unit` replies. -/
-abbrev otpUnitPort : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
 
 private noncomputable abbrev padI := hetMultiPartyInterface padSubPartyPort
 
@@ -146,9 +142,6 @@ theorem isPPT_compSim_padSimCleanWith_het (P : PadScheme) {gen : ℕ → ProbCom
   exact certM.isPPT_comp_of_replyBounded_boundedState (padSimCleanHetCert P h)
     (padSimCleanWith_isReplyBounded_het P h) B hB hstate
 
-private dec_structure encPadProtoState padProtoStateDecoder : PadState where
-  pending : (Decoder.option Decoder.bits), sent : Decoder.bool
-
 private theorem isOraclePPTOn_hetPartyCall {α : Type} {e : α ↪ List Bool} (j : Fin 2)
     {q : α → Fin 2 × padSubIn j} {lim : α → ℕ}
     (hq : ComputableInPolyTime q e (padSubPartyPort j).query)
@@ -178,8 +171,8 @@ private theorem support_padProtocol_party (p : PPTParam 2) (i : Fin 2) (inp : Sm
     (s : PadState) {y : Option (List Bool) × PadState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith padI p.replyBound
       (((padProtocol P p.secParam p.corrupted).handle (.inl (i, inp))).run s))) :
-    (encPadProtoState y.2).length ≤
-        (encPadProtoState s).length + 2 * ((smtParty.query (i, inp)).length + 1) ∧
+    (encPadState y.2).length ≤
+        (encPadState s).length + 2 * ((smtParty.query (i, inp)).length + 1) ∧
       (y.1 = none ∨ ∃ u₁ u₂ k ct, u₁.length ≤ p.replyBound ∧ u₂.length ≤ p.replyBound ∧
         keParty.replyDecoder.decode u₁ = some k ∧ authPartyPort.replyDecoder.decode u₂ = some ct ∧
         y.1 = some (P.unmask p.secParam k ct)) := by
@@ -190,15 +183,15 @@ private theorem support_padProtocol_party (p : PPTParam 2) (i : Fin 2) (inp : Sm
     · split_ifs <;> simp
   have hpen (t : PadState) (h : t.pending = s.pending ∨ t.pending = none ∨
       ∃ m, inp = .send m ∧ t.pending = some m) :
-      (encPadProtoState t).length ≤
-        (encPadProtoState s).length + 2 * ((smtParty.query (i, inp)).length + 1) := by
+      (encPadState t).length ≤
+        (encPadState s).length + 2 * ((smtParty.query (i, inp)).length + 1) := by
     rcases h with hp | hn | ⟨m, rfl, ht⟩
-    · enc_len [encPadProtoState_apply, encPadProtoStateFields, hp]
-    · enc_len [encPadProtoState_apply, encPadProtoStateFields, hn]
+    · enc_len [length_encPadState, hp]
+    · enc_len [length_encPadState, hn]
     · have hm : m.length + 1 ≤ (smtParty.query (i, .send m)).length := by
         change m.length + 1 ≤ (encProd (encFinEnum (Fin 2)) smtIn.query (i, .send m)).length
         enc_len [show (smtIn.query (.send m)).length = m.length + 1 from rfl]
-      enc_len [encPadProtoState_apply, encPadProtoStateFields, ht]
+      enc_len [length_encPadState, ht]
   rcases WordInterface.mem_lowerWith_ite hy with ⟨_, h⟩ | ⟨_, h⟩
   · exact WordInterface.eq_of_mem_lowerWith_pure h ▸ ⟨hpen s (.inl rfl), .inl rfl⟩
   · rcases WordInterface.mem_lowerWith_ite h with ⟨_, h0⟩ | ⟨_, h1⟩
@@ -230,21 +223,14 @@ private theorem support_padProtocol_party (p : PPTParam 2) (i : Fin 2) (inp : Sm
            obtain ⟨u₂, hu₂, hct⟩ := padI.exists_word_of_mem_support_lowerWith_query _ _ hc
            exact .inr ⟨u₁, u₂, k, ct, hu₁, hu₂, hk, hct, rfl⟩)
 
-include hmsg in
-private theorem computable_padState_clean :
-    ComputableInPolyTime (fun x : ℕ × PadState => x.2.clean P x.1)
-      (encProd encUnary encPadProtoState) encPadProtoState := by
-  have _ := hmsg
-  realize_ppt [PadState.clean]
-
 include hmsg hmask hunmask in
 open ComputableInPolyTime in
 private theorem isOraclePPTOn_padProtocol_party :
-    IsOraclePPTOn (encProd (encProd (encPPTParam 2) encPadProtoState) smtParty.query)
-      (encProd smtParty.reply encPadProtoState) fun ⟨⟨p, s⟩, q⟩ => ProbOracleComp.lowerWith padI
+    IsOraclePPTOn (encProd (encProd (encPPTParam 2) encPadState) smtParty.query)
+      (encProd smtParty.reply encPadState) fun ⟨⟨p, s⟩, q⟩ => ProbOracleComp.lowerWith padI
         p.replyBound (((padProtocol P p.secParam p.corrupted).handle (.inl q)).run s) := by
   let X := (PPTParam 2 × PadState) × (Fin 2 × SmtInput)
-  let ePS := encProd (encPPTParam 2) encPadProtoState
+  let ePS := encProd (encPPTParam 2) encPadState
   let paramOf : X → PPTParam 2 := fun ((p, _), _) => p
   let recOf : X → PadState := fun ((p, s), (_, i)) => (s.clean P p.secParam).record P p.secParam i
   have _ := computable_padState_clean P hmsg
@@ -256,10 +242,10 @@ private theorem isOraclePPTOn_padProtocol_party :
   have hsec := (by realize_ppt : ComputableInPolyTime PPTParam.secParam _ encUnary).comp hp
   have hlim := (by realize_ppt : ComputableInPolyTime PPTParam.replyBound _ encUnary).comp hp
   have hcl := (computable_padState_clean P hmsg).comp (hsec.prod ((snd _ _).comp (fst _ _)))
-  have hrec : ComputableInPolyTime recOf (encProd ePS smtParty.query) encPadProtoState :=
+  have hrec : ComputableInPolyTime recOf (encProd ePS smtParty.query) encPadState :=
     ((by realize_ppt : ComputableInPolyTime (fun ((k, sc), i) => (SmtInput.equivOption i).elim sc
       fun m => if sc.pending.isNone && P.msgDom k m then { sc with pending := some m } else sc)
-      _ encPadProtoState).comp ((hsec.prod hcl).prod ((snd _ _).comp (snd _ _)))).of_enc_eq
+      _ encPadState).comp ((hsec.prod hcl).prod ((snd _ _).comp (snd _ _)))).of_enc_eq
         fun ⟨_, _, i⟩ => by cases i <;> rfl
   have hsecO := hsec.comp (fst (encProd ePS smtParty.query) keParty.reply)
   have hlimO := hlim.comp (fst (encProd ePS smtParty.query) keParty.reply)
@@ -271,7 +257,7 @@ private theorem isOraclePPTOn_padProtocol_party :
     realize_ppt
   have hcall j q := isOraclePPTOn_hetPartyCall j (q := fun _ : X => q) (const q) hlim
   have hcond := (by realize_ppt : ComputableInPolyTime (fun s : PadState =>
-    s.pending.isSome && !s.sent) encPadProtoState encBool).comp hrec
+    s.pending.isSome && !s.sent) encPadState encBool).comp hrec
   refine padI.isOraclePPTOn_lowerWith_ite (computable_finset_mem (by realize_ppt)
     ((fst _ _).comp (snd _ _))) (padI.isOraclePPTOn_lowerWith_pure (by realize_ppt))
     (padI.isOraclePPTOn_lowerWith_ite (by realize_ppt) (padI.isOraclePPTOn_lowerWith_cond hcond
@@ -303,21 +289,22 @@ include hmsg hmask hunmask in
 /-- `padProtocol P` is uniform strict PPT when `P.msgDom`, `P.mask`, and `P.unmask` are polytime. -/
 theorem isPPT_padProtocol :
     (padProtocol P).IsPPT smtParty (WordPort.ofDecoder .unit .unit) padSubPartyPort := by
-  let d := padProtoStateDecoder
+  let d := padStateDecoder
   have _ := computable_padState_clean P hmsg
   exact ⟨{
     codec := fun _ _ => .ofDecoder d, normalize := WordCodec.computable_normalize_ofDecoder d
     init := (isPPTOn_iff_encoded.mp (ComputableInPolyTime.const (encIn := encPPTParam 2)
-      (encOut := encPadProtoState) ({} : PadState)).isPPTOn).congr fun _ => rfl
+      (encOut := encPadState) ({} : PadState)).isPPTOn).congr fun _ => rfl
     handle := IsOraclePPTOn.finite_cases (tag := fun ⟨_, ⟨c, _⟩, _⟩ => c) (by realize_ppt)
-      (tagEncoding := encFinite (WordInterface.protocol smtParty otpUnitPort).Channel)
-      (branch := fun c ⟨p, ⟨_, w⟩, sw⟩ => wordHandle (padProtocol P) padI
-        (WordInterface.protocol smtParty otpUnitPort) (fun _ _ => .ofDecoder d) p (c, w) sw) fun
+      (tagEncoding := encFinite (WordInterface.protocol smtParty (.ofDecoder .unit .unit)).Channel)
+      (branch := fun c ⟨p, ⟨_, w⟩, sw⟩ => wordHandle (padProtocol P) padI (.protocol smtParty
+        (.ofDecoder .unit .unit)) (fun _ _ => .ofDecoder d) p (c, w) sw) fun
       | .inl () => (PPTCertificate.ofDecoder_branch d smtParty
           (isOraclePPTOn_padProtocol_party P hmsg hmask hunmask)).congr fun _ _ _ _ => rfl
-      | .inr () => (PPTCertificate.ofDecoder_branch d otpUnitPort (padI.isOraclePPTOn_lowerWith_pure
-          (lim := fun ((p, _), _) => p.replyBound) (by realize_ppt : ComputableInPolyTime
-            (fun ((p, s), ()) => ((), s.clean P p.secParam)) _ _))).congr fun _ _ _ _ => rfl
+      | .inr () => (PPTCertificate.ofDecoder_branch d (.ofDecoder .unit .unit)
+          (padI.isOraclePPTOn_lowerWith_pure (lim := fun ((p, _), _) => p.replyBound)
+            (by realize_ppt : ComputableInPolyTime
+              (fun ((p, s), ()) => ((), s.clean P p.secParam)) _ _))).congr fun _ _ _ _ => rfl
     growth := fun _ w => 2 * ((smtParty.query (smtParty.queryDecoder.decode w)).length + 1)
     growth_poly := ((PolyBounded.const 2).mul (smtParty.queryDecoder.computableInPolyTime
       |>.polyBounded_length.add (.const 1))).comp (ComputableInPolyTime.snd _ _).polyBounded_length
@@ -326,13 +313,12 @@ theorem isPPT_padProtocol :
       rcases c with ⟨⟩ | ⟨⟩
       · exact d.decode_enc s ▸ (support_padProtocol_party P p _ _ _ hy).1
       · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
-        change (encPadProtoState ((d.decode (encPadProtoState s)).clean P p.secParam)).length ≤ _
+        change (encPadState ((d.decode (encPadState s)).clean P p.secParam)).length ≤ _
         rw [d.decode_enc s]
         obtain ⟨_ | m, _⟩ := (s : PadState)
         · exact Nat.le_add_right _ _
         · dsimp only [PadState.clean, Option.filter]
-          split_ifs <;> first | exact Nat.le_add_right _ _ |
-            enc_len [encPadProtoState_apply, encPadProtoStateFields] }⟩
+          split_ifs <;> first | exact Nat.le_add_right _ _ | enc_len [length_encPadState] }⟩
 
 include hunmask in
 /-- Every reply of `padProtocol P` from any state is polynomially bounded for polytime `unmask`. -/

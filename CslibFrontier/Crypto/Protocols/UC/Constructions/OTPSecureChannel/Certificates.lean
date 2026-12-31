@@ -26,7 +26,7 @@ import CslibFrontier.Tactic.RealizePPT
 Certifies the one-time-pad channel simulator in the uniform strict-PPT model, exports pointwise
 exact `PMF Bool` output-law equality (`eval_exec_padProtocol_eq_padSimClean`) for every adversary,
 and derives uniform strict-PPT `Computational.EmulatesOn` (`pad_emulatesOn_exact`,
-`xorPad_emulatesOn`) via `Computational.Close.of_eval_eq`. Scope (#8377, #5293): two fixed parties
+`xorPad_emulatesOn`) via `Computational.Close.of_eval_eq`. Scope: two fixed parties
 (`Fin 2`), static corruption, pull-based backdoors, fixed per-`κ` word domains, and uniform
 strict-PPT per-activation certificates. Generic `P` relies on the information-theoretic pad law
 (`PadScheme.secrecy`), not a computational hardness assumption; `pad_emulatesOn_exact` does not
@@ -59,6 +59,12 @@ which applies `PadSimState.clean` at each activation.
   `Cslib.Crypto.Protocols.UC.length_encKeState`, `Cslib.Crypto.Protocols.UC.computable_keRouted`:
   binary codec for `KeState`, its exact encoded length, and polytime routed `fke` transitions,
   shared with `CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.ExecCut`.
+* `Cslib.Crypto.Protocols.UC.encPadState`, `Cslib.Crypto.Protocols.UC.padStateDecoder`,
+  `Cslib.Crypto.Protocols.UC.length_encPadState`,
+  `Cslib.Crypto.Protocols.UC.computable_padState_clean`: binary codec for `PadState`, its exact
+  encoded length, and polytime `PadState.clean`, shared with
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.ExecCut` and
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.ProtocolPPT`.
 
 ## References
 
@@ -130,6 +136,26 @@ dec_structure encKeState keStateDecoder : KeState where
 theorem length_encKeState (s : KeState) :
     (encKeState s).length = 2 * s.secParam + 2 * (encSilentOption encBits s.key).length + 15 := by
   enc_len [encKeState_apply, encKeStateFields]
+
+/-! ### Shared binary codec for `PadState` -/
+
+/-- Binary encoding and total decoder for `PadState` in declaration field order
+`(pending, sent)`. -/
+dec_structure encPadState padStateDecoder : PadState where
+  pending : (Decoder.option Decoder.bits), sent : Decoder.bool
+
+/-- Exact encoded length of `PadState` under `encPadState`. -/
+theorem length_encPadState (s : PadState) :
+    (encPadState s).length = 2 * (encSilentOption encBits s.pending).length + 2 := by
+  enc_len [encPadState_apply, encPadStateFields]
+
+/-- `PadState.clean P` is polytime in unary `κ` and the state when `P.msgDom` is polytime. -/
+theorem computable_padState_clean (P : PadScheme)
+    (hmsg : ComputableInPolyTime (fun x : ℕ × List Bool => P.msgDom x.1 x.2)
+      (encProd encUnary encBits) encBool) :
+    ComputableInPolyTime (fun x : ℕ × PadState => x.2.clean P x.1)
+      (encProd encUnary encPadState) encPadState := by
+  realize_ppt [PadState.clean, Option.filter]
 
 /-! ### Private state encoding, combinators, and step proofs -/
 
