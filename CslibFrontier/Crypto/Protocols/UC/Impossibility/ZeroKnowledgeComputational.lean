@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeWitness.WordPort
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.SplitSessionPPT
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.ZeroKnowledge
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 public import CslibFrontier.Crypto.Game.WitnessSearch
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.SplitSessionPPT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -29,17 +29,19 @@ UC-emulates `fzk R` is accepted only with negligible probability when prover and
 independent sessions.
 
 The extractor runs an ideal execution to its end and reads the witness from the state of `fzk R`.
-For this to be efficient, replies along the ideal execution must stay polynomially long. That is the
-condition `Computational.ExecCap` of the target profile. For the corrupted-prover environment no
-such assumption is needed: the internally run `fzk` records the statement at the first message, and
-its replies are short afterwards.
+The reply caps (`Computational.ExecCap`) along this ideal execution are derived automatically from
+strict PPT of the simulators and the polynomial request cost of the environment: while `fzk R` has
+not recorded a statement every reply has length at most one (bounding the simulator's queries and
+state at `replyBound = 1`), and once a statement is recorded it is immutable and all replies remain
+short.
 
 ## Model boundary
 
 Corruption is static, adversaries and auxiliary inputs are uniform, and closeness is
 `Computational.Close`. The source profile must admit the dummy adversary and all strict-PPT
-environments with a polynomial-time computable request cost. `WitnessHard` is a hypothesis about `R`
-and `Gen`. The library does not prove it for any relation.
+environments with a polynomial-time computable request cost; no reply-cap restriction is needed on
+the target profile. `WitnessHard` is a hypothesis about `R` and `Gen`. The library does not prove it
+for any relation.
 
 ## Main definitions
 
@@ -50,9 +52,6 @@ and `Gen`. The library does not prove it for any relation.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.run_corruptRouter_fzk_recorded`,
-  `Cslib.Crypto.Protocols.UC.replyCapOn_fzk_simulatedProverStage`: replies of `fzk` are short once a
-  statement is recorded, and hence along the corrupted-prover environment.
 * `Cslib.Crypto.Protocols.UC.isPPT_corruptVerifierEnv`,
   `Cslib.Crypto.Protocols.UC.isPPT_corruptProverEnv`,
   `Cslib.Crypto.Protocols.UC.isPPT_extractWitness`: efficiency.
@@ -145,7 +144,7 @@ private theorem isOraclePPTOn_zkSplitTail :
   exact party.reply.injective.eq_iff
 
 /-- The split experiment with an efficient schedule is strict PPT in the encoded pair. -/
-theorem isOraclePPTOn_zkSplitProgram :
+private theorem isOraclePPTOn_zkSplitProgram :
     IsOraclePPTOn encEnvParam encBool fun e : EnvParam =>
       ProbOracleComp.lowerWith
         ((zkSessionInterface decX decW net).sum (zkSessionInterface decX decW net)) e.replyBound
@@ -158,7 +157,7 @@ theorem isOraclePPTOn_zkSplitProgram :
   exact (computable_proveQuery hpair (by realize_ppt)).encoding_comp
 
 /-- The request cost of the split experiment has a polynomial-time computable bound. -/
-theorem exists_cost_zkSplitProgram :
+private theorem exists_cost_zkSplitProgram :
     ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
       ∀ κ z, OracleComp.IsCostBounded
         ((zkSessionInterface decX decW net).sum (zkSessionInterface decX decW net)).requestCost
@@ -210,53 +209,8 @@ theorem isPPT_corruptVerifierEnv {π : Protocol 2 (ZKInput X W) (ZKOutput X) NQ 
       (isOraclePPTOn_zkSplitProgram hsched hpair) hM {0} cap hcap hreach,
     B, hB, fun κ z => Machine.isCostBounded_link_absorbRight (fun _ => le_rfl) _ (hle κ z)⟩
 
-/-- Bound on the encoded replies of `fzk` once `x` is recorded. -/
-def recordedReplyBound (decX : Decoder encX) (decW : Decoder encW) (x : X) : ℕ :=
-  ((zkPartyPort decX decW).reply none).length +
-    ((zkPartyPort decX decW).reply (some (.verified x))).length +
-    ((zkWitnessBackPort decX decW).reply none).length +
-    ((zkWitnessBackPort decX decW).reply (some x)).length + 1
-
-omit [DecidableEq X] in
-/-- Once `x` is recorded, `fzk` steps without sampling, keeps the record and replies briefly. -/
-theorem run_corruptRouter_fzk_recorded (R : W → X → Prop) [∀ w x, Decidable (R w x)] (κ : ℕ) (x : X)
-    (w : W) (q : (Fin 2 × ZKInput X W) ⊕ RoutedNetQ 2 (ZKInput X W) (ZKWitnessBackdoor X W))
-    (s : ZKWitnessState X W) (hs : s.proved = some (x, w)) :
-    ∃ (r : protocolSpec 2 (ZKInput X W) (ZKOutput X)
-        (RoutedNetQ 2 (ZKInput X W) (ZKWitnessBackdoor X W))
-        (RoutedNetR (ZKOutput X) (Option X)) q) (s' : ZKWitnessState X W),
-      ((corruptRouter {1} ((fzk R).toProtocol κ {1})).handle q).run s = pure (r, s') ∧
-      ((WordInterface.exec (zkPartyPort decX decW)
-        (WordPort.sum (zkPartyPort decX decW) (zkWitnessBackPort decX decW))).reply q r).length ≤
-          recordedReplyBound decX decW x ∧ s'.proved = some (x, w) := by
-  obtain ⟨c, _, d⟩ := s
-  obtain rfl : _ = some (x, w) := hs
-  have h₁ : ((zkPartyPort decX decW).reply none).length < recordedReplyBound decX decW x := by
-    unfold recordedReplyBound; omega
-  have h₂ : ((zkPartyPort decX decW).reply (some (.verified x))).length <
-      recordedReplyBound decX decW x := by
-    unfold recordedReplyBound; omega
-  have h₃ : ((zkWitnessBackPort decX decW).reply none).length < recordedReplyBound decX decW x := by
-    unfold recordedReplyBound; omega
-  have h₄ : ((zkWitnessBackPort decX decW).reply (some x)).length <
-      recordedReplyBound decX decW x := by
-    unfold recordedReplyBound; omega
-  rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | q
-  · fin_cases i <;> rcases inp with ⟨x', w'⟩ | _ <;> exact ⟨_, _, rfl, h₁.le, rfl⟩
-  · fin_cases i
-    · exact ⟨_, _, rfl, h₁, rfl⟩
-    · rcases inp with ⟨x', w'⟩ | _
-      · exact ⟨_, _, rfl, h₁, rfl⟩
-      · cases d
-        · exact ⟨_, _, rfl, h₁, rfl⟩
-        · exact ⟨_, _, rfl, h₂, rfl⟩
-  · rcases q with _ | ⟨x', w'⟩ | _
-    · exact ⟨_, _, rfl, h₄, rfl⟩
-    · cases c <;> exact ⟨_, _, rfl, h₃, rfl⟩
-    · exact ⟨_, _, rfl, h₃, rfl⟩
-
 /-- The stage of the corrupted-prover environment in front of `fzk`. -/
-@[expose] def simulatedProverStage (S₁ : ZKSim X W NQ NR) (sched : ZKSchedule X W NQ NR)
+private def simulatedProverStage (S₁ : ZKSim X W NQ NR) (sched : ZKSchedule X W NQ NR)
     (w₀ : W) (κ : ℕ) (x : X) :
     ProbOracleComp (zkSessionSpec X W NQ NR ⊕ₒ protocolSpec 2 (ZKInput X W) (ZKOutput X)
       (RoutedNetQ 2 (ZKInput X W) (ZKWitnessBackdoor X W)) (RoutedNetR (ZKOutput X) (Option X)))
@@ -281,8 +235,8 @@ private theorem simulatedProverStage_eq (S₁ : ZKSim X W NQ NR) (w₀ : W) (κ 
 
 /-- The replies of the internally run `fzk` are bounded along the corrupted-prover environment: its
 first message records `x`. -/
-theorem replyCapOn_fzk_simulatedProverStage (S₁ : ZKSim X W NQ NR) (w₀ : W) {st : List Bool → X}
-    (hst : ComputableInPolyTime st encBits encX) :
+private theorem replyCapOn_fzk_simulatedProverStage (S₁ : ZKSim X W NQ NR) (w₀ : W)
+    {st : List Bool → X} (hst : ComputableInPolyTime st encBits encX) :
     Computational.ReplyCapOn
       (fun κ C => (corruptRouter C ((fzk fun (_ : W) (_ : X) => True).toProtocol κ C)).absorbRight
         (zkSessionSpec X W NQ NR))
@@ -294,55 +248,36 @@ theorem replyCapOn_fzk_simulatedProverStage (S₁ : ZKSim X W NQ NR) (w₀ : W) 
   obtain ⟨bound, hpoly, hle⟩ := WordInterface.exists_polyBounded_reply_take (n := 2) I
   obtain ⟨c, d, hcd⟩ := hpoly.exists_le
   let param : EnvParam → PPTParam 2 := fun e => ⟨e.secParam, e.replyBound, {1}⟩
-  let cap : EnvParam → ℕ := fun e => c * ((encPPTParam 2 (param e)).length + 1) ^ d +
-    recordedReplyBound decX decW (st e.aux)
-  refine ⟨cap, ?_, fun e State oracle sO s0 hs0 => ?_⟩
-  · have h₀ : ComputableInPolyTime (fun e : EnvParam => some (st e.aux)) encEnvParam
-        (encSilentOption encX) := by realize_ppt
-    have h₁ : ComputableInPolyTime
-        (fun e : EnvParam => (zkPartyPort decX decW).reply (some (.verified (st e.aux))))
-        encEnvParam encBits := h₀.encoding_comp.of_enc_eq fun _ => rfl
-    have h₂ : ComputableInPolyTime
-        (fun e : EnvParam => (zkWitnessBackPort decX decW).reply (some (st e.aux)))
-        encEnvParam encBits := h₀.encoding_comp.of_enc_eq fun _ => rfl
-    realize_ppt [cap, param, recordedReplyBound]
+  let cap (e : EnvParam) :=
+    c * ((encPPTParam 2 (param e)).length + 1) ^ d + (encX (st e.aux)).length + 2
+  refine ⟨cap, by realize_ppt [cap, param], fun e State oracle sO s0 hs0 => ?_⟩
   obtain ⟨k, hk⟩ := simulatedProverStage_eq (sched := sched) S₁ w₀ e.secParam (st e.aux)
-  let M := (corruptRouter {1} ((fzk fun (_ : W) (_ : X) => True).toProtocol e.secParam {1}))
-  have hpure {q r} {t t' : ZKWitnessState X W} (h : (M.handle q).run t = pure (r, t')) :
-      ((M.absorbRight (zkSessionSpec X W NQ NR)).handle (.inr q)).run t = pure (r, t') :=
-    (congrArg (fun p => ProbOracleComp.sample (Machine.closeProgram p)) h).trans rfl
   simp only [hk]
   refine RepliesFitOn.bind_sample_iff.mpr fun s _ => ?_
   obtain rfl : s0 = ({} : ZKWitnessState X W) :=
     PMF.mem_support_pure_iff _ _ |>.mp (ProbComp.eval_pure (α := ZKWitnessState X W) _ ▸ hs0)
-  have hfirst := hpure (q := .inl (0, .prove (st e.aux) w₀)) (t := ({} : ZKWitnessState X W))
-    (r := none) (t' := { proved := some (st e.aux, w₀) }) rfl
-  have hout {y} (hy : y ∈ (ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith I e.replyBound
-      (((M.absorbRight (zkSessionSpec X W NQ NR)).handle
-        (.inr (.inl (0, .prove (st e.aux) w₀)))).run ({} : ZKWitnessState X W))) sO).support) :
-      y = ((none, { proved := some (st e.aux, w₀) }), sO) := by
-    rw [hfirst] at hy
-    exact (PMF.mem_support_pure_iff _ _).mp hy
-  refine .query (fun y hy => ?_) (fun y hy => ?_) <;> rw [hout hy]
-  · dsimp only [cap, recordedReplyBound]
-    exact (show _ ≤ _ from le_refl ((zkPartyPort decX decW).reply none).length).trans (by omega)
+  have hfirst : (((corruptRouter {1} ((fzk fun _ _ => True).toProtocol e.secParam {1})).absorbRight
+      (zkSessionSpec X W NQ NR)).handle (.inr (.inl (0, .prove (st e.aux) w₀)))).run
+      ({} : ZKWitnessState X W) = pure (none, { proved := some (st e.aux, w₀) }) := rfl
+  refine .query (fun y hy => ?_) (fun y hy => ?_) <;>
+    rw [hfirst, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff] at hy <;> rw [hy]
+  · exact Nat.zero_le _
   refine RepliesFitOn.of_inv _ I _ e.replyBound (cap e)
-    (fun t : ZKWitnessState X W => t.proved = some (st e.aux, w₀)) (fun q t y ht hy => ?_)
-    oracle _ _ rfl _
-  rcases q with q | q
-  · obtain ⟨r, hr, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp
-      ((ProbOracleComp.lowerWith_bind I _ (ProbOracleComp.query q) fun r => pure (r, t)) ▸ hy)
-    rw [ProbOracleComp.lowerWith_pure] at hret
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hret
-    obtain ⟨u, hu, rfl⟩ := I.exists_word_of_mem_support_lowerWith_query _ q hr
-    have hlen := (hle (param e) q u).trans (hcd _)
-    rw [List.take_of_length_le hu] at hlen
-    exact ⟨hlen.trans (Nat.le_add_right _ _), ht⟩
-  · obtain ⟨r, t', hrun, hlen, ht'⟩ := run_corruptRouter_fzk_recorded (decX := decX) (decW := decW)
-      (fun _ _ => True) e.secParam (st e.aux) w₀ q t ht
-    rw [hpure hrun] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-    exact ⟨hlen.trans (Nat.le_add_left _ _), ht'⟩
+    (fun t : ZKWitnessState X W => t.proved = some (st e.aux, w₀)) (fun
+    | .inl q, t, y, ht, hy => by
+      obtain ⟨r, hr, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp
+        ((ProbOracleComp.lowerWith_bind I _ (ProbOracleComp.query q) fun r => pure (r, t)) ▸ hy)
+      obtain rfl := OracleComp.eq_of_mem_supportWith_pure (ProbOracleComp.lowerWith_pure .. ▸ hret)
+      obtain ⟨u, hu, rfl⟩ := I.exists_word_of_mem_support_lowerWith_query _ q hr
+      exact ⟨((List.take_of_length_le hu ▸ hle (param e) q u).trans (hcd _)).trans
+        (by dsimp only [cap]; omega), ht⟩
+    | .inr q, t, y, ht, hy => by
+      have hstep := (corruptRouter_fzk_step (decX := decX) (decW := decW) (fun _ _ => True) {1}
+        e.secParam 0 q t (mem_support_lowerWith_empty_of_mem_closeProgram 0 _
+          ((ProbOracleComp.support_sample _).subset (ProbOracleComp.lowerWith_sample .. ▸
+            hy)))).2 _ _ ht
+      exact ⟨hstep.1.trans (by dsimp only [cap]; omega), hstep.2⟩) oracle _ _ rfl _
 
 /-- The corrupted-prover environment that reads the statement from its auxiliary word is strict PPT
 and has a polynomial-time computable request cost, for every strict-PPT simulator inside it. -/
@@ -359,42 +294,29 @@ theorem isPPT_corruptProverEnv {S₁ : ZKSim X W NQ NR}
   let I := zkSessionInterface decX decW net
   have hpair : ComputableInPolyTime (fun z => (st z, w₀)) encBits (encProd encX encW) := by
     realize_ppt
-  let Z₁ : ℕ → List Bool → _ := fun κ z =>
-    Machine.swapProgram (zkSplitProgram sched κ (st z) w₀)
-  have hcost : ∃ B : ℕ × List Bool → ℕ,
-      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-        ∀ κ z, OracleComp.IsCostBounded (I.sum I).requestCost (Z₁ κ z) (B (κ, z)) :=
-    let ⟨B, hB, hle⟩ := exists_cost_zkSplitProgram hsched hpair
-    ⟨B, hB, fun κ z => by
-      refine Eq.mp (congrArg (OracleComp.IsCostBounded · _ _) ?_)
-        (Machine.isCostBounded_swapProgram (hle κ z))
-      funext q
-      rcases q with _ | _ | _ <;> rfl⟩
-  have hZ₁ := Machine.isOraclePPTOn_lowerWith_swapProgram
-    (isOraclePPTOn_zkSplitProgram hsched hpair) (by realize_ppt)
+  let Z₁ : ℕ → List Bool → _ := fun κ z => Machine.swapProgram (zkSplitProgram sched κ (st z) w₀)
+  obtain ⟨B, hB, hle0⟩ := exists_cost_zkSplitProgram hsched hpair
+  have hle : ∀ κ z, OracleComp.IsCostBounded (I.sum I).requestCost (Z₁ κ z) (B (κ, z)) :=
+    fun κ z => Eq.mp (congrArg (OracleComp.IsCostBounded · _ _) (by
+      funext q; rcases q with _ | _ | _ <;> rfl)) (Machine.isCostBounded_swapProgram (hle0 κ z))
   have hM₁ := Machine.IsPPTFamily.liftRight (iL := I)
     (Adversary.IsPPT.liftAdversary (party := zkPartyPort decX decW) hS)
-  obtain ⟨cap₁, hcap₁, hreach₁⟩ := hM₁.replyCapOn_of_cost {1} Z₁ hcost
-  have hstage := Machine.isOraclePPTOn_lowerWith_link_of_reachable (Z := Z₁) hZ₁ hM₁ {1} cap₁ hcap₁
-    hreach₁
-  have hF : Protocol.IsPPT (fzk fun (_ : W) (_ : X) => True).toProtocol (zkPartyPort decX decW)
-      (zkWitnessBackPort decX decW) :=
-    (fzk_isPPT decX decW _ (by simpa using ComputableInPolyTime.const true)).toProtocol
-  have hr : Protocol.IsPPT (fun κ C => corruptRouter C
-      ((fzk fun (_ : W) (_ : X) => True).toProtocol κ C)) (zkPartyPort decX decW)
-      (WordPort.sum (zkPartyPort decX decW) (zkWitnessBackPort decX decW)) :=
-    hF.corruptRouter (WordPort.computable_partyIndex _)
-  have hM := Machine.IsPPTFamily.absorbRight (i₁ := I) hr
+  obtain ⟨cap₁, hcap₁, hreach₁⟩ := hM₁.replyCapOn_of_cost {1} Z₁ ⟨B, hB, hle⟩
+  have hstage := Machine.isOraclePPTOn_lowerWith_link_of_reachable (Z := Z₁)
+    (Machine.isOraclePPTOn_lowerWith_swapProgram (isOraclePPTOn_zkSplitProgram hsched hpair)
+      (by realize_ppt)) hM₁ {1} cap₁ hcap₁ hreach₁
+  have hM := Machine.IsPPTFamily.absorbRight (i₁ := I) (((fzk_isPPT decX decW (fun _ _ => True)
+    (by simpa using ComputableInPolyTime.const true)).toProtocol).corruptRouter
+    (WordPort.computable_partyIndex _))
   obtain ⟨cap, hcap, hreach⟩ := replyCapOn_fzk_simulatedProverStage (sched := sched) (decX := decX)
     (decW := decW) (net := net) S₁ w₀ hst
-  have h := Machine.isOraclePPTOn_lowerWith_link_of_reachable
-    (Z := fun κ z => simulatedProverStage S₁ sched w₀ κ (st z)) hstage hM {1} cap hcap hreach
-  obtain ⟨B, hB, hle⟩ := hcost
-  refine ⟨h.of_eq fun e => ?_, B, hB, fun κ z => ?_⟩
-  · exact congrArg _ (corruptProverEnv_eq S₁ w₀ e.secParam (st e.aux) e.aux).symm
-  · dsimp only [corruptProverEnv]
-    rw [Machine.link_absorbLeft_eq_swap]
-    exact Machine.isCostBounded_link_absorbRight (fun _ => le_rfl) _ (hle κ z)
+  exact ⟨(Machine.isOraclePPTOn_lowerWith_link_of_reachable (Z := fun κ z =>
+      simulatedProverStage S₁ sched w₀ κ (st z)) hstage hM {1} cap hcap hreach).of_eq fun e =>
+      congrArg _ (corruptProverEnv_eq S₁ w₀ e.secParam (st e.aux) e.aux).symm,
+    B, hB, fun κ z => by
+      dsimp only [corruptProverEnv]
+      rw [Machine.link_absorbLeft_eq_swap]
+      exact Machine.isCostBounded_link_absorbRight (fun _ => le_rfl) _ (hle κ z)⟩
 
 end Environments
 
@@ -446,8 +368,7 @@ private theorem computable_provedWitness :
   exact (h₂.comp h₁).comp (zkWitnessStateDecoder decX decW).computableInPolyTime
 
 /-- The extractor is strict PPT in the encoded statement when both simulators are strict PPT, the
-relation is decidable in polynomial time and the ideal execution with the corrupted-prover
-simulator is reply-capped. -/
+relation is decidable in polynomial time, and the schedule is efficient. -/
 theorem isPPT_extractWitness {R : W → X → Prop} [∀ w x, Decidable (R w x)]
     (hR : ComputableInPolyTime (fun p : W × X => decide (R p.1 p.2)) (encProd encW encX) encBool)
     {S₁ S₀ : ZKSim X W NQ NR}
@@ -456,18 +377,16 @@ theorem isPPT_extractWitness {R : W → X → Prop} [∀ w x, Decidable (R w x)]
     (hS₀ : S₀.IsPPT (WordPort.sum (zkPartyPort decX decW) (zkWitnessBackPort decX decW))
       (WordPort.sum (zkPartyPort decX decW) net))
     (hsched : sched.IsEfficient decX decW net) (w₀ : W) {st : List Bool → X}
-    (hst : ComputableInPolyTime st encBits encX)
-    (hcap : Computational.ExecCap (zkPartyPort decX decW) (zkWitnessBackPort decX decW)
-      (WordPort.sum (zkPartyPort decX decW) net) (fzk R).toProtocol S₀ {0}
-      (fun κ z => corruptProverEnv S₁ sched w₀ (st z) κ z)) :
+    (hst : ComputableInPolyTime st encBits encX) :
     IsPPT (encSilentOption encW) fun κ z => extractWitness R S₁ S₀ sched w₀ κ (st z) := by
   obtain ⟨certF, hcodec⟩ := exists_fzk_pptCertificate decX decW R hR
   let cert : PPTCertificate (fun κ C => corruptRouter C ((fzk R).toProtocol κ C))
       WordInterface.empty (WordInterface.exec (zkPartyPort decX decW)
         (WordPort.sum (zkPartyPort decX decW) (zkWitnessBackPort decX decW))) :=
     certF.toProtocol.routeCorrupt (WordPort.computable_partyIndex _)
-  have hZ := (isPPT_corruptProverEnv hS₁ hsched w₀ hst).1.absorbAdversary_of_reachable hS₀ {0}
-    hcap.1
+  obtain ⟨hEnv, hCost⟩ := isPPT_corruptProverEnv hS₁ hsched w₀ hst
+  have hcap := execCap_fzk_of_cost (decX := decX) (decW := decW) R hS₀ {0} _ hCost
+  have hZ := hEnv.absorbAdversary_of_reachable hS₀ {0} hcap.1
   refine (Machine.isPPT_finalState_of_reachable hZ cert {0} hcap.2
     (computable_provedWitness (decX := decX) (decW := decW))).congr fun κ z => ?_
   have hout (s : ZKWitnessState X W) : ((zkWitnessStateDecoder decX decW).decode
@@ -524,9 +443,9 @@ variable [DecidableEq X] {decX : Decoder encX} {decW : Decoder encW} {net : Word
   corruptProverEnv S₁ sched w₀ (decX.decode z) κ z
 
 /-- **Asymptotic extraction bound for fixed simulators.** Let `S1` and `S0` be strict-PPT
-simulators for a corrupted verifier and a corrupted prover, let the ideal execution with `S0` be
-reply-capped, and let the real and ideal executions of the two environments be computationally
-close. If witnesses for `Gen` are hard to find, the split acceptance probability is negligible. -/
+simulators for a corrupted verifier and a corrupted prover, and let the real and ideal executions of
+the two environments be computationally close. If witnesses for `Gen` are hard to find, the split
+acceptance probability is negligible. -/
 theorem negligible_zkSplitGame_of_close {R : W → X → Prop} [∀ w x, Decidable (R w x)]
     (hR : ComputableInPolyTime (fun p : W × X => decide (R p.1 p.2)) (encProd encW encX) encBool)
     {π : Protocol 2 (ZKInput X W) (ZKOutput X) NQ NR} {S₁ S₀ : ZKSim X W NQ NR}
@@ -538,9 +457,6 @@ theorem negligible_zkSplitGame_of_close {R : W → X → Prop} [∀ w x, Decidab
     (hGen : IsPPTOn encUnary (encProd encX encW) Gen)
     (hvalid : ∀ κ, ∀ p ∈ (Gen κ).eval.support, R p.2 p.1) (hhard : WitnessHard R encX encW Gen)
     (w₀ : W)
-    (hcap : Computational.ExecCap (zkPartyPort decX decW) (zkWitnessBackPort decX decW)
-      (WordPort.sum (zkPartyPort decX decW) net) (fzk R).toProtocol S₀ {0}
-      (statementProverEnv decX S₁ sched w₀))
     (close₁ : Computational.Close
       (exec π (dummyAdversary 2 _ _) {1} (pairVerifierEnv decX decW π sched))
       (exec (fzk R).toProtocol S₁ {1} (pairVerifierEnv decX decW π sched)))
@@ -556,7 +472,7 @@ theorem negligible_zkSplitGame_of_close {R : W → X → Prop} [∀ w x, Decidab
   let G₀ : Computational.Sampler := fun κ => (fun q => encX q.1) <$> Gen κ
   have adv₁ := close₁ G₁ (isPPTOn_iff_encoded.mp hGen)
   have adv₀ := close₀ G₀ (hGen.map (by realize_ppt))
-  have hF := hhard _ (isPPT_extractWitness hR hS₁ hS₀ hsched w₀ decX.computableInPolyTime hcap)
+  have hF := hhard _ (isPPT_extractWitness hR hS₁ hS₀ hsched w₀ decX.computableInPolyTime)
   refine negligible_of_le ((hF.add adv₀).add adv₁) fun κ => ?_
   have hdec (q : X × W) : dec (encProd encX encW q) = q := (Decoder.pair decX decW).decode_enc q
   have hreal : Computational.sampled (exec π (dummyAdversary 2 _ _) {1} Z₁) G₁ κ =
@@ -598,8 +514,8 @@ messages between two independent sessions of `pi`, the verifier accepts only wit
 probability.
 
 The source profile must admit the dummy adversary and every strict-PPT environment with a
-polynomial-time computable request cost. The target profile must enforce `Computational.ExecCap`, so
-that the ideal execution is itself efficient. -/
+polynomial-time computable request cost. No reply-cap condition is required on the target
+profile. -/
 theorem negligible_zkSplitGame_of_emulatesOn {R : W → X → Prop} [∀ w x, Decidable (R w x)]
     (hR : ComputableInPolyTime (fun p : W × X => decide (R p.1 p.2)) (encProd encW encX) encBool)
     {π : Protocol 2 (ZKInput X W) (ZKOutput X) NQ NR} (hπ : π.IsPPT (zkPartyPort decX decW) net)
@@ -616,9 +532,6 @@ theorem negligible_zkSplitGame_of_emulatesOn {R : W → X → Prop} [∀ w x, De
       p.Tests (zkPartyPort decX decW) (WordPort.sum (zkPartyPort decX decW) net)
         (dummyAdversary 2 _ _) C Z)
     (htnet : t.network = WordPort.sum (zkPartyPort decX decW) (zkWitnessBackPort decX decW))
-    (htcap : ∀ S C Z, t.Tests (zkPartyPort decX decW) (WordPort.sum (zkPartyPort decX decW) net)
-        S C Z → Computational.ExecCap (zkPartyPort decX decW) (zkWitnessBackPort decX decW)
-          (WordPort.sum (zkPartyPort decX decW) net) (fzk R).toProtocol S C Z)
     (hemu : Computational.EmulatesOn (zkPartyPort decX decW)
       (WordPort.sum (zkPartyPort decX decW) net) p t π (fzk R).toProtocol) :
     Negligible fun κ => Game.succProbability
@@ -631,8 +544,7 @@ theorem negligible_zkSplitGame_of_emulatesOn {R : W → X → Prop} [∀ w x, De
     (Decoder.pair decX decW).computableInPolyTime
   obtain ⟨h₀, c₀⟩ := isPPT_corruptProverEnv hS hsched w₀ decX.computableInPolyTime
   exact negligible_zkSplitGame_of_close hR hS hS hsched hGen hvalid hhard w₀
-    (htcap _ _ _ (hw.carry {0} _ (htests {0} _ h₀ c₀))) (hw.close {1} _ (htests {1} _ h₁ c₁))
-    (hw.close {0} _ (htests {0} _ h₀ c₀))
+    (hw.close {1} _ (htests {1} _ h₁ c₁)) (hw.close {0} _ (htests {0} _ h₀ c₀))
 
 end Main
 

@@ -29,12 +29,14 @@ uniform strict-PPT algorithms.
   computable function of the security parameter. Longer messages have to be sent symbol by symbol.
   For arbitrary message types and schedules use `negligible_zkSplitGame_of_emulatesOn`, where the
   schedule is assumed efficient.
-* Emulation is `Computational.EmulatesOn` from `zkCostSource` to `Computational.Profile.execCut`.
-  Environments have a polynomial-time computable request cost, and the target enforces reply caps,
-  so that the ideal execution is efficient. No condition mentions a number of calls.
+* Emulation is `Computational.EmulatesOn` from `zkCostSource` to `Computational.Profile.all`
+  (which strictly implies `Computational.Profile.execCut` via `Computational.EmulatesOn.mono`).
+  Environments have a polynomial-time computable request cost, and no reply-cap restriction is
+  needed on the target profile. No condition mentions a number of calls.
 * Hardness is the hypothesis `WitnessHard`. It cannot hold for a relation that is decided by finite
-  search, and the example at the end of this file uses the theorem in the contrapositive direction:
-  the finite protocol there is efficient and complete, so an emulation would refute hardness.
+  search, and the closed example at the end of this file both constructs an `EmulatesOn` witness on
+  `zkCostSource → Profile.all` for a complete finite protocol and applies the theorem to refute
+  hardness for that relation.
 
 ## Main definitions
 
@@ -100,15 +102,9 @@ private theorem relay_eq_iterate (T : ℕ) :
       rw [pure_bind, iterate_relayStep_false, pure_bind]
     rw [OracleComp.iterate_succ_bind, relay]
     simp only [relayStep, ite_true, bind_assoc]
-    refine bind_congr fun m => ?_
-    rcases m with _ | _ | m
-    · exact hdead
-    · exact hdead
+    refine bind_congr fun | .inl _ | .inr none => hdead | .inr (some m) => ?_
     simp only [pendingMsg, Option.elim, bind_assoc]
-    refine bind_congr fun _ => bind_congr fun c => ?_
-    rcases c with _ | _ | c
-    · exact hdead
-    · exact hdead
+    refine bind_congr fun _ => bind_congr fun | .inl _ | .inr none => hdead | .inr (some c) => ?_
     simp only [bind_assoc, pure_bind]
     exact bind_congr fun _ => ih
 
@@ -186,32 +182,29 @@ private theorem isOraclePPTOn_relayStep :
 
 /-- The cost of `relay` is linear in the number of rounds when messages come from a finite
 alphabet. -/
-theorem exists_cost_relay :
+private theorem exists_cost_relay :
     ∃ L : ℕ, ∀ T, OracleComp.IsCostBounded
       ((zkSessionInterface decX decW net).sum (zkSessionInterface decX decW net)).requestCost
       (relay X W Msg T) (T * L) := by
-  let party := WordPort.sum (zkPartyPort decX decW) net
-  obtain ⟨L, hL⟩ := Finite.exists_le fun q : PlainZKNetQ Msg => (party.query (.inr q)).length + 1
+  obtain ⟨L, hL⟩ := Finite.exists_le fun q : PlainZKNetQ Msg =>
+    ((WordPort.sum (zkPartyPort decX decW) net).query (.inr q)).length + 1
   let I := (zkSessionInterface decX decW net).sum (zkSessionInterface decX decW net)
   have hq (q : _) (h : (I.request q).length + 1 ≤ L) : OracleComp.IsCostBounded I.requestCost
       (ProbOracleComp.query (spec := relaySpec X W Msg) q) L :=
     (OracleComp.IsCostBounded.query (Sum.inr q)).mono h
   refine ⟨4 * L, fun T => ?_⟩
   induction T with
-  | zero => exact OracleComp.IsCostBounded.pure _ _
+  | zero => exact .pure _ _
   | succ T ih =>
-    have hT : (T + 1) * (4 * L) = L + (L + (L + (L + T * (4 * L)))) := by ring
-    rw [hT, relay]
-    refine (hq (.inl (.inr (.inr .readToVerifier))) (hL .readToVerifier)).bind fun m => ?_
-    rcases m with _ | _ | m
-    · exact OracleComp.IsCostBounded.pure _ _
-    · exact OracleComp.IsCostBounded.pure _ _
-    refine (hq (.inr (.inr (.inr (.deliverToVerifier m)))) (hL (.deliverToVerifier m))).bind
-      fun _ => (hq (.inr (.inr (.inr .readToProver))) (hL .readToProver)).bind fun c => ?_
-    rcases c with _ | _ | c
-    · exact OracleComp.IsCostBounded.pure _ _
-    · exact OracleComp.IsCostBounded.pure _ _
-    exact (hq (.inl (.inr (.inr (.deliverToProver c)))) (hL (.deliverToProver c))).bind fun _ => ih
+    rw [show (T + 1) * (4 * L) = L + (L + (L + (L + T * (4 * L)))) by ring, relay]
+    refine (hq (.inl (.inr (.inr .readToVerifier))) (hL .readToVerifier)).bind fun
+      | .inl _ | .inr none => .pure _ _
+      | .inr (some m) => (hq (.inr (.inr (.inr (.deliverToVerifier m))))
+          (hL (.deliverToVerifier m))).bind fun _ =>
+        (hq (.inr (.inr (.inr .readToProver))) (hL .readToProver)).bind fun
+          | .inl _ | .inr none => .pure _ _
+          | .inr (some c) => (hq (.inl (.inr (.inr (.deliverToProver c))))
+              (hL (.deliverToProver c))).bind fun _ => ih
 
 /-- Carrying messages from a finite alphabet for a polynomial-time computable number of rounds is
 an efficient schedule. -/
@@ -260,14 +253,14 @@ theorem PlainZKProtocol.not_emulatesOn_fzk [DecidableEq X] [DecidableEq Msg] [Fi
       ((Gen κ).eval.bind fun p => P.acceptGame (T κ) κ p.1 p.2)) :
     ¬ Computational.EmulatesOn (zkPartyPort decX decW) (WordPort.sum (zkPartyPort decX decW) net)
       (zkCostSource decX decW net)
-      (Computational.Profile.execCut (zkPartyPort decX decW) (zkWitnessBackPort decX decW)
-        (WordPort.sum (zkPartyPort decX decW) net) (fzk R).toProtocol)
+      (Computational.Profile.all
+        (WordPort.sum (zkPartyPort decX decW) (zkWitnessBackPort decX decW)))
       P.toProtocol (fzk R).toProtocol := by
   intro hemu
   refine hcomplete ?_
   have h := negligible_zkSplitGame_of_emulatesOn hR hP (isEfficient_relay decX decW net hT) hGen
     hvalid hhard ⟨Adversary.isPPT_dummyAdversary 2 _, trivial⟩ (fun _ _ hZ hcost => ⟨hZ, hcost⟩) rfl
-    (fun _ _ _ ht => ht.2) hemu
+    hemu
   refine negligible_of_le h fun κ => le_of_eq (congrArg _ (congrArg _ (funext fun p => ?_)))
   exact (P.zkSplitGame_toProtocol (T κ) κ p.1 p.2).symm
 
@@ -316,20 +309,81 @@ private theorem isPPT_boolProtocol : (canonicalWitnessProtocol eqRel).toProtocol
         · exact hite (.pure _) (.pure _))
   exact ⟨cert⟩
 
-/-- All hypotheses of the impossibility theorem other than hardness hold for a complete finite
-protocol. If that protocol UC-emulates `fzk`, then finding witnesses is not hard. -/
-private example (h : Computational.EmulatesOn (zkPartyPort Decoder.bool Decoder.bool)
+private theorem emulatesOn_boolProtocol :
+    Computational.EmulatesOn (zkPartyPort Decoder.bool Decoder.bool)
       (WordPort.sum (zkPartyPort Decoder.bool Decoder.bool) boolNet)
       (zkCostSource Decoder.bool Decoder.bool boolNet)
-      (Computational.Profile.execCut (zkPartyPort Decoder.bool Decoder.bool)
-        (zkWitnessBackPort Decoder.bool Decoder.bool)
-        (WordPort.sum (zkPartyPort Decoder.bool Decoder.bool) boolNet) (fzk eqRel).toProtocol)
-      (canonicalWitnessProtocol eqRel).toProtocol (fzk eqRel).toProtocol) :
-    ¬ WitnessHard eqRel encBool encBool fun _ => pure (true, true) := by
-  intro hhard
+      (Computational.Profile.all (WordPort.sum (zkPartyPort Decoder.bool Decoder.bool)
+        (zkWitnessBackPort Decoder.bool Decoder.bool)))
+      (canonicalWitnessProtocol eqRel).toProtocol (fzk eqRel).toProtocol := by
+  let party := zkPartyPort Decoder.bool Decoder.bool
+  let realNet := WordPort.sum party boolNet
+  let idealNet := WordPort.sum party (zkWitnessBackPort Decoder.bool Decoder.bool)
+  have : Finite (ZKInput Bool Bool) :=
+    .of_surjective (fun o : Option (Bool × Bool) => o.elim .query fun p => .prove p.1 p.2) (by
+      rintro (⟨x, w⟩ | _)
+      exacts [⟨some (x, w), rfl⟩, ⟨none, rfl⟩])
+  have : Finite (ZKOutput Bool) := .of_surjective ZKOutput.verified (by rintro ⟨x⟩; exact ⟨x, rfl⟩)
+  have : Finite (RoutedNetQ 2 (ZKInput Bool Bool) (PlainZKNetQ (Bool × Bool))) :=
+    inferInstanceAs (Finite ((Fin 2 × ZKInput Bool Bool) ⊕ PlainZKNetQ (Bool × Bool)))
+  have : ∀ q : RoutedNetQ 2 (ZKInput Bool Bool) (ZKWitnessBackdoor Bool Bool),
+      Finite (netSpec (RoutedNetQ 2 (ZKInput Bool Bool) (ZKWitnessBackdoor Bool Bool))
+        (RoutedNetR (ZKOutput Bool) (Option Bool)) q) := fun _ =>
+    inferInstanceAs (Finite (Option (ZKOutput Bool) ⊕ Option Bool))
+  have hite {β : Type} {c : Prop} [Decidable c] {a b : ProbOracleComp
+      (netSpec (RoutedNetQ 2 (ZKInput Bool Bool) (ZKWitnessBackdoor Bool Bool))
+        (RoutedNetR (ZKOutput Bool) (Option Bool))) β}
+      (ha : AreDyadicDraws a) (hb : AreDyadicDraws b) : AreDyadicDraws (if c then a else b) := by
+    split <;> assumption
+  have (C : Finset (Fin 2)) : Finite (canonicalWitnessSim eqRel 0 C).State :=
+    inferInstanceAs (Finite Bool)
+  have hq {β : Type} (q : RoutedNetQ 2 (ZKInput Bool Bool) (ZKWitnessBackdoor Bool Bool))
+      {k : RoutedNetR (ZKOutput Bool) (Option Bool) → ProbOracleComp _ β}
+      (hk : ∀ r, AreDyadicDraws (k r)) :
+      AreDyadicDraws (queryNet (NetR := RoutedNetR (ZKOutput Bool) (Option Bool)) q >>= k) :=
+    OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) hk
+  obtain ⟨certSim, B, hB⟩ := PPTCertificate.exists_of_fixedFinite
+    (fun C => canonicalWitnessSim eqRel 0 C) (WordInterface.net idealNet)
+    (WordInterface.net realNet) (fun _ => .pure _) (fun C q (used : Bool) => by
+      rcases q with _ | _ | _ | m | m <;> dsimp only [canonicalWitnessSim, StateT.run]
+      · exact .pure _
+      · exact hite (.pure _) (hq _ fun _ => .pure _)
+      · exact .pure _
+      · exact hite (.pure _) (hite (hq _ fun _ => hq _ fun _ => .pure _)
+          (hite (.pure _) (hq _ fun r => by
+            rcases r with _ | _ | x
+            · exact .pure _
+            · exact .pure _
+            · exact hite (hq _ fun _ => .pure _) (.pure _))))
+      · exact hite (hq _ fun _ => .pure _) (.pure _))
+  obtain ⟨L, hL⟩ := Finite.exists_le fun r : RoutedNetR (ZKOutput Bool) (Option (Bool × Bool)) =>
+    (realNet.reply r).length
+  have hrb : Machine.IsReplyBounded (canonicalWitnessSim eqRel)
+      (WordInterface.net idealNet) (WordInterface.net realNet) :=
+    ⟨fun _ => L, PolyBounded.const L, fun _ _ _ x _ => hL x.1⟩
+  intro A ⟨⟨certA⟩, _⟩
+  refine ⟨compSim (canonicalWitnessSim eqRel) A,
+    ⟨certA.isPPT_comp_of_replyBounded_boundedState certSim hrb (fun _ => B) (PolyBounded.const B)
+      (fun p _ _ y _ => (hB p.secParam p.corrupted y.2).trans (le_max_left _ _)), trivial⟩,
+    fun _ _ hz => ⟨hz.1, trivial⟩, fun C Z _ => Computational.Close.of_eval_eq fun κ z => ?_⟩
+  rw [exec_eq_exec_dummy, exec_canonicalWitnessProtocol_eq, exec_compSim]
+
+/-- Closed satisfiability witness on `zkCostSource` → `Profile.all` and contrapositive check of
+`PlainZKProtocol.not_emulatesOn_fzk`: `canonicalWitnessProtocol eqRel` UC-emulates `fzk eqRel`,
+which rules out `WitnessHard` for `eqRel`. -/
+private example :
+    Computational.EmulatesOn (zkPartyPort Decoder.bool Decoder.bool)
+        (WordPort.sum (zkPartyPort Decoder.bool Decoder.bool) boolNet)
+        (zkCostSource Decoder.bool Decoder.bool boolNet)
+        (Computational.Profile.all (WordPort.sum (zkPartyPort Decoder.bool Decoder.bool)
+          (zkWitnessBackPort Decoder.bool Decoder.bool)))
+        (canonicalWitnessProtocol eqRel).toProtocol (fzk eqRel).toProtocol ∧
+      ¬ WitnessHard eqRel encBool encBool fun _ => pure (true, true) := by
+  refine ⟨emulatesOn_boolProtocol, fun hhard => ?_⟩
   refine (canonicalWitnessProtocol eqRel).not_emulatesOn_fzk (T := fun _ => 1)
     (.of_finite _) isPPT_boolProtocol (.const 1)
-    (ComputableInPolyTime.const (true, true)).isPPTOn (fun κ p hp => ?_) hhard (fun hneg => ?_) h
+    (ComputableInPolyTime.const (true, true)).isPPTOn (fun κ p hp => ?_) hhard (fun hneg => ?_)
+    emulatesOn_boolProtocol
   · have hp' : p = (true, true) :=
       (PMF.mem_support_pure_iff _ _).mp (by simpa only [ProbComp.eval_pure] using hp)
     rw [hp']

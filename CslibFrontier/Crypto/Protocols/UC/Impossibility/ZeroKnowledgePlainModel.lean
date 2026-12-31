@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.ZeroKnowledge
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
 
@@ -237,15 +238,6 @@ theorem isCostBounded_relay {c : _ → ℕ} (hc : ∀ q, c q ≤ 1) (T : ℕ) :
     · exact OracleComp.IsCostBounded.pure _ _
     exact (hq _).bind fun _ => ih
 
-/-- A raw network query passes through corruption routing. -/
-private theorem closeEval_corruptRouter_net {n : ℕ} {In Out NetQ NetR : Type} (C : Finset (Fin n))
-    (M : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)) (b : NetQ) (s : M.State) :
-    Machine.closeEval (((corruptRouter C M).handle (.inr (.inr b))).run s) =
-      (Machine.closeEval ((M.handle (.inr b)).run s)).map fun r => (.inr r.1, r.2) := by
-  rw [corruptRouter_handle_inr_inr]
-  exact (congrArg Machine.closeEval (StateT.run_map (m := ProbOracleComp OracleSpec.empty)
-    Sum.inr (M.handle (.inr b)) s)).trans (Machine.closeEval_map _ _)
-
 section Split
 
 variable [DecidableEq Msg] (P : PlainZKProtocol X W Msg) (κ : ℕ)
@@ -269,7 +261,7 @@ private theorem prover_deliver (c : Msg) (p : P.PState) (s : P.State) (hp : s.pr
         { s with prover := some r.2, toVerifier := r.1, toProver := none }) := by
   obtain ⟨q, v, tv, tp⟩ := s
   obtain rfl : q = some p := hp
-  refine (closeEval_corruptRouter_net {1} (P.toProtocol κ {1}) _ _).trans ?_
+  refine (closeEval_corruptRouter_inr_inr {1} (P.toProtocol κ {1}) _ _).trans ?_
   refine (congrArg _ (Machine.closeEval_map _
     (ProbOracleComp.sample (P.respond κ c p)))).trans ?_
   rw [Machine.closeEval_sample]
@@ -284,7 +276,7 @@ private theorem verifier_deliver (m : Msg) (s : P.State) :
         (.inr (.inr (.deliverToVerifier m)))).run s) =
       (P.challenge κ m s.verifier).eval.map fun r => (.inr none,
         { s with verifier := r.2, toVerifier := none, toProver := r.1 }) := by
-  refine (closeEval_corruptRouter_net {0} (P.toProtocol κ {0}) _ _).trans ?_
+  refine (closeEval_corruptRouter_inr_inr {0} (P.toProtocol κ {0}) _ _).trans ?_
   refine (congrArg _ (Machine.closeEval_map _
     (ProbOracleComp.sample (P.challenge κ m s.verifier)))).trans ?_
   rw [Machine.closeEval_sample]
@@ -296,7 +288,7 @@ private theorem verifier_output (s : P.State) :
 
 /-- From a prover state with pending message `m`, the verifier's final state after `relay` in two
 independent sessions has the law of `interact`. -/
-theorem splitEval_relay (T : ℕ) (m : Option Msg) (p : P.PState) (sL sR : P.State)
+private theorem splitEval_relay (T : ℕ) (m : Option Msg) (p : P.PState) (sL sR : P.State)
     (hp : sL.prover = some p) (hm : sL.toVerifier = m) :
     (Machine.splitEval (zkProverSession P.toProtocol κ) (zkVerifierSession P.toProtocol κ)
         (relay X W Msg T) (sL, sR)).map (fun (_, _, s) => (s : P.State).verifier) =
@@ -486,11 +478,6 @@ section Step
 
 variable [DecidableEq X] [DecidableEq W] (R : W → X → Prop) [∀ w x, Decidable (R w x)]
 
-private theorem corruption_cases (C : Finset (Fin 2)) :
-    C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
-  revert C
-  decide
-
 omit [DecidableEq X] [DecidableEq W] [∀ w x, Decidable (R w x)] in
 private theorem canonicalMessage_eq {x : X} {w : W} (h : R w x) :
     canonicalMessage R x = some (x, (⟨w, h⟩ : ∃ w, R w x).choose) :=
@@ -593,7 +580,7 @@ private theorem canonical_step (κ : ℕ) (C : Finset (Fin 2)) {β : Type}
       (((execMachine (fzk R).toProtocol (canonicalWitnessSim R) κ C).handle q).run (u, f)
         >>= k₂) := by
   rcases q with ⟨i, ⟨x, w⟩ | _⟩ | ⟨i, ⟨x, w⟩ | _⟩ | _ | _ | m | m <;>
-    rcases corruption_cases C with rfl | rfl | rfl | rfl <;> cases hs <;>
+    rcases finset_fin2_cases C with rfl | rfl | rfl | rfl <;> cases hs <;>
     (try fin_cases i) <;> (try cases u) <;> try canonical_case hk
   · exact canonical_prove R (by decide) x w k₁ k₂ hk
   · exact canonical_prove R (by decide) x w k₁ k₂ hk
@@ -602,7 +589,7 @@ private theorem canonical_step (κ : ℕ) (C : Finset (Fin 2)) {β : Type}
 
 omit [∀ w x, Decidable (R w x)] in
 /-- Two activations of the simulator's backdoor suffice. -/
-theorem canonicalWitnessSim_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
+private theorem canonicalWitnessSim_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
     (canonicalWitnessSim (W := W) R κ C).IsBounded 2 := by
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q used => ?_⟩
   have hq {α : Type} (b : RoutedNetQ 2 (ZKInput X W) (ZKWitnessBackdoor X W)) {n : ℕ}

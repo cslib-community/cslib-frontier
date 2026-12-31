@@ -226,7 +226,7 @@ theorem eval_run_link_absorbLeft (M₁ : Machine OracleSpec.empty E₁)
     | .inr q => ProbOracleComp.query (spec := E₂ ⊕ₒ E₁) (.inl q)) program
 
 /-- Absorbing the left machine is absorbing it on the right after exchanging the interfaces. -/
-theorem runFrom_absorbLeft_eq_swap (M : Machine OracleSpec.empty E₁)
+private theorem runFrom_absorbLeft_eq_swap (M : Machine OracleSpec.empty E₁)
     (program : ProbOracleComp (E₁ ⊕ₒ E₂) α) (s : M.State) :
     (absorbLeft E₂ M).runFrom program s = (absorbRight E₂ M).runFrom (swapProgram program) s := by
   unfold swapProgram
@@ -260,7 +260,7 @@ theorem link_absorbLeft_eq_swap (M : Machine OracleSpec.empty E₁)
   simp only [link, runFrom_absorbLeft_eq_swap]
 
 /-- Running a right-port program against an absorbed machine is running it privately. -/
-theorem runFrom_absorbRight_liftRightProgram (M : Machine OracleSpec.empty E₂)
+private theorem runFrom_absorbRight_liftRightProgram (M : Machine OracleSpec.empty E₂)
     (program : ProbOracleComp E₂ α) (s : M.State) :
     (absorbRight E₁ M).runFrom (liftRightProgram E₁ program) s =
       ProbOracleComp.sample (closeProgram (M.runFrom program s)) := by

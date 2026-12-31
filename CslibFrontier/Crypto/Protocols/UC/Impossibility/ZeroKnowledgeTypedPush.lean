@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.ZeroKnowledgeComputational
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.SplitSessionPPT
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.ZeroKnowledgePlainModel
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 
 /-!
 # Typed-push form of the plain-model impossibility of UC zero knowledge
@@ -49,7 +51,7 @@ variable {W X NQ NR : Type} [DecidableEq X]
 /-! ### External calls of the two environments -/
 
 /-- The split experiment makes two external calls more than its schedule. -/
-theorem isExtQueryBounded_zkSplitProgram {sched : ZKSchedule X W NQ NR} {κ q : ℕ} {x : X}
+private theorem isExtQueryBounded_zkSplitProgram {sched : ZKSchedule X W NQ NR} {κ q : ℕ} {x : X}
     (h : ProbOracleComp.IsQueryBounded (sched κ x) q) (w : W) :
     ProbOracleComp.IsQueryBounded (zkSplitProgram sched κ x w) (q + 2) := by
   have hq : q + 2 = 1 + (q + (1 + 0)) := by omega
@@ -58,7 +60,8 @@ theorem isExtQueryBounded_zkSplitProgram {sched : ZKSchedule X W NQ NR} {κ q : 
     (OracleComp.IsCostBounded.query (Sum.inr _)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- Running the honest verifier internally does not add external calls. -/
-theorem isExtQueryBounded_corruptVerifierEnv (π : UC.Protocol 2 (ZKInput X W) (ZKOutput X) NQ NR)
+private theorem isExtQueryBounded_corruptVerifierEnv
+    (π : UC.Protocol 2 (ZKInput X W) (ZKOutput X) NQ NR)
     {sched : ZKSchedule X W NQ NR} {κ q : ℕ} {x : X}
     (h : ProbOracleComp.IsQueryBounded (sched κ x) q) (w : W) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (corruptVerifierEnv π sched x w κ z) (q + 2) :=
@@ -66,7 +69,7 @@ theorem isExtQueryBounded_corruptVerifierEnv (π : UC.Protocol 2 (ZKInput X W) (
 
 /-- Running the simulated prover internally does not add external calls, whatever the simulator
 does. -/
-theorem isExtQueryBounded_corruptProverEnv (S₁ : ZKSim X W NQ NR)
+private theorem isExtQueryBounded_corruptProverEnv (S₁ : ZKSim X W NQ NR)
     {sched : ZKSchedule X W NQ NR} {κ q : ℕ} {x : X}
     (h : ProbOracleComp.IsQueryBounded (sched κ x) q) (w₀ : W) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (corruptProverEnv S₁ sched w₀ x κ z) (q + 2) := by
@@ -74,15 +77,6 @@ theorem isExtQueryBounded_corruptProverEnv (S₁ : ZKSim X W NQ NR)
   rw [Machine.link_absorbLeft_eq_swap]
   exact Machine.isCostBounded_link_absorbRight (fun _ => le_rfl) _
     (Machine.isCostBounded_swapProgram (isExtQueryBounded_zkSplitProgram h w₀))
-
-omit [DecidableEq X] in
-private theorem dummy_external_le (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 (ZKInput X W) NQ)
-    (s : (dummyAdversary 2 _ (RoutedNetR (ZKOutput X) NR) κ C).State) (t : ℕ) :
-    ProbOracleComp.IsQueryBounded
-      (((dummyAdversary 2 _ (RoutedNetR (ZKOutput X) NR) κ C).handle q).run s) (max 1 t) := by
-  refine OracleComp.IsCostBounded.mono ?_ (le_max_left 1 t)
-  change OracleComp.IsCostBounded _ ((fun a => (a, s)) <$> ProbOracleComp.query q) _
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query (Sum.inr q))
 
 /-! ### The trade-off -/
 
@@ -114,9 +108,11 @@ theorem zkSplitAcceptProb_le_extract_add_typedPush_advantage (R : W → X → Pr
             ⟨{0}, corruptProverEnv S₁ sched w₀ x, z₀⟩ κ) := by
   have h₁ := isExtQueryBounded_corruptVerifierEnv π hq w z₁
   have h₀ := isExtQueryBounded_corruptProverEnv S₁ hq w₀ z₀
-  rw [ucTypedPushGame_eq_ucGame π _ fuel₁ h₁ (fun r s => dummy_external_le κ {1} r s t₁) hfuel₁,
+  rw [ucTypedPushGame_eq_ucGame π _ fuel₁ h₁ (fun r s => (Machine.isExtQueryBounded_id _ r s).mono
+      (le_max_left 1 t₁)) hfuel₁,
     ucTypedPushGame_eq_ucGame _ S₁ fuel₁ h₁ (fun r s => (hS₁ r s).mono (le_max_right 1 t₁)) hfuel₁,
-    ucTypedPushGame_eq_ucGame π _ fuel₀ h₀ (fun r s => dummy_external_le κ {0} r s t₀) hfuel₀,
+    ucTypedPushGame_eq_ucGame π _ fuel₀ h₀ (fun r s => (Machine.isExtQueryBounded_id _ r s).mono
+      (le_max_left 1 t₀)) hfuel₀,
     ucTypedPushGame_eq_ucGame _ S₀ fuel₀ h₀ (fun r s => (hS₀ r s).mono (le_max_right 1 t₀)) hfuel₀]
   exact zkSplitAcceptProb_le_extract_add_advantage R π S₁ S₀ sched w₀ hxw κ z₁ z₀
 
@@ -171,8 +167,8 @@ private theorem close_of_typedPush_close {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R 
 
 /-- **Asymptotic typed-push form for fixed simulators.** Closeness of the typed push executions of
 the two environments at sufficient scheduler fuel makes the split acceptance probability negligible
-when witnesses for `Gen` are hard to find. Strict PPT and the reply cap concern the embedded pull
-components; the external call bounds enter only through the fuel. -/
+when witnesses for `Gen` are hard to find. Strict PPT concerns the embedded pull components; the
+external call bounds enter only through the fuel. -/
 theorem negligible_zkSplitGame_of_typedPush_close {encX : X ↪ List Bool} {encW : W ↪ List Bool}
     {decX : Decoder encX} {decW : Decoder encW} {net : WordPort NQ NR} {R : W → X → Prop}
     [∀ w x, Decidable (R w x)]
@@ -186,9 +182,6 @@ theorem negligible_zkSplitGame_of_typedPush_close {encX : X ↪ List Bool} {encW
     {Gen : ℕ → ProbComp (X × W)} (hGen : IsPPTOn encUnary (encProd encX encW) Gen)
     (hvalid : ∀ κ, ∀ p ∈ (Gen κ).eval.support, R p.2 p.1) (hhard : WitnessHard R encX encW Gen)
     (w₀ : W)
-    (hcap : UC.Computational.ExecCap (zkPartyPort decX decW) (zkWitnessBackPort decX decW)
-      (WordPort.sum (zkPartyPort decX decW) net) (fzk R).toProtocol S₀ {0}
-      (statementProverEnv decX S₁ sched w₀))
     {q t₁ t₀ : ℕ → ℕ} (hq : ∀ κ x, ProbOracleComp.IsQueryBounded (sched κ x) (q κ))
     (ht₁ : ∀ κ r s, ProbOracleComp.IsQueryBounded (((S₁ κ {1}).handle r).run s) (t₁ κ))
     (ht₀ : ∀ κ r s, ProbOracleComp.IsQueryBounded (((S₀ κ {0}).handle r).run s) (t₀ κ))
@@ -210,10 +203,12 @@ theorem negligible_zkSplitGame_of_typedPush_close {encX : X ↪ List Bool} {encW
   have h₁ κ z := isExtQueryBounded_corruptVerifierEnv π
     (hq κ ((Decoder.pair decX decW).decode z).1) ((Decoder.pair decX decW).decode z).2 z
   have h₀ κ z := isExtQueryBounded_corruptProverEnv S₁ (hq κ (decX.decode z)) w₀ z
-  exact negligible_zkSplitGame_of_close hR hS₁ hS₀ hsched hGen hvalid hhard w₀ hcap
-    (close_of_typedPush_close h₁ (fun κ r s => dummy_external_le κ {1} r s (t₁ κ))
+  exact negligible_zkSplitGame_of_close hR hS₁ hS₀ hsched hGen hvalid hhard w₀
+    (close_of_typedPush_close h₁
+      (fun κ r s => (Machine.isExtQueryBounded_id _ r s).mono (le_max_left 1 (t₁ κ)))
       (fun κ r s => (ht₁ κ r s).mono (le_max_right 1 _)) hfuel₁ close₁)
-    (close_of_typedPush_close h₀ (fun κ r s => dummy_external_le κ {0} r s (t₀ κ))
+    (close_of_typedPush_close h₀
+      (fun κ r s => (Machine.isExtQueryBounded_id _ r s).mono (le_max_left 1 (t₀ κ)))
       (fun κ r s => (ht₀ κ r s).mono (le_max_right 1 _)) hfuel₀ close₀)
 
 /-! ### Example -/

@@ -284,7 +284,7 @@ private theorem handle_fzk_prove (R : W → X → Prop) [∀ w x, Decidable (R w
 /-- **Witness independence of the simulated prover.** For a valid pair `(x, w)`, the corrupted
 verifier's simulator run against `fzk R` on `(x, w)` behaves like the simulated prover, which is
 started on the placeholder `w0`. -/
-theorem splitRun_fzk_eq_simulatedProver [DecidableEq X] (R : W → X → Prop)
+private theorem splitRun_fzk_eq_simulatedProver [DecidableEq X] (R : W → X → Prop)
     [∀ w x, Decidable (R w x)] (S₁ : ZKSim X W NQ NR) (sched : ZKSchedule X W NQ NR)
     (V : ℕ → Machine OracleSpec.empty (zkSessionSpec X W NQ NR)) (w₀ : W) {x : X} {w : W}
     (hxw : R w x) (κ : ℕ) :
@@ -434,8 +434,8 @@ theorem zkSplitAcceptProb_le_extract_add_advantage [DecidableEq X] (R : W → X 
 /-! ### Call budgets -/
 
 /-- The split experiment makes two calls more than the schedule. -/
-theorem isQueryBounded_zkSplitProgram [DecidableEq X] {sched : ZKSchedule X W NQ NR} {κ q : ℕ}
-    {x : X} (h : OracleComp.IsQueryBounded (sched κ x) q) (w : W) :
+private theorem isQueryBounded_zkSplitProgram [DecidableEq X] {sched : ZKSchedule X W NQ NR}
+    {κ q : ℕ} {x : X} (h : OracleComp.IsQueryBounded (sched κ x) q) (w : W) :
     OracleComp.IsQueryBounded (zkSplitProgram sched κ x w) (q + 2) := by
   have hq : q + 2 = 1 + (q + (1 + 0)) := by omega
   rw [hq]
@@ -444,7 +444,7 @@ theorem isQueryBounded_zkSplitProgram [DecidableEq X] {sched : ZKSchedule X W NQ
 
 /-- Call budget of the corrupted-verifier environment when the honest verifier of `pi` makes at most
 `tV` calls per activation. -/
-theorem isQueryBounded_corruptVerifierEnv [DecidableEq X]
+private theorem isQueryBounded_corruptVerifierEnv [DecidableEq X]
     {π : Protocol 2 (ZKInput X W) (ZKOutput X) NQ NR} {sched : ZKSchedule X W NQ NR} {κ q tV : ℕ}
     {x : X} (hV : (π κ {0}).IsBounded tV) (h : OracleComp.IsQueryBounded (sched κ x) q) (w : W)
     (z : List Bool) :
@@ -455,7 +455,7 @@ theorem isQueryBounded_corruptVerifierEnv [DecidableEq X]
 
 /-- Call budget of the corrupted-prover environment when the corrupted-verifier simulator makes at
 most `t1` calls per activation. -/
-theorem isQueryBounded_corruptProverEnv [DecidableEq X] {S₁ : ZKSim X W NQ NR}
+private theorem isQueryBounded_corruptProverEnv [DecidableEq X] {S₁ : ZKSim X W NQ NR}
     {sched : ZKSchedule X W NQ NR} {κ q t₁ : ℕ} {x : X} (hS : (S₁ κ {1}).IsBounded t₁)
     (h : OracleComp.IsQueryBounded (sched κ x) q) (w₀ : W) (z : List Bool) :
     OracleComp.IsQueryBounded (corruptProverEnv S₁ sched w₀ x κ z)
