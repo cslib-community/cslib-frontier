@@ -190,21 +190,28 @@ theorem PP_eq :
     have hall : ∀ p, p.Prime → p ∣ y → p ≠ 2 → p % 4 = 1 := by
       intro p hp hpy _
       refine prime_mod_four_of_dvd_two_pow_two_pow_sub_one (j := j) hp ?_ ?_
-      · rw [← hy3]; exact hpy.mul_left 3
+      · rw [← hy3]
+        exact hpy.mul_left 3
       · rintro rfl
         exact h9 (hy3 ▸ Nat.mul_dvd_mul_left 3 hpy)
-    have hyV : y ∈ V :=
-      ⟨by omega, fun h7 => by have := hall 7 (by norm_num) h7 (by norm_num); omega⟩
+    have hyV : y ∈ V := by
+      refine ⟨by omega, fun h7 => ?_⟩
+      have := hall 7 (by norm_num) h7 (by norm_num)
+      omega
     refine ⟨⟨⟨2 ^ j, rfl⟩, y, ⟨hyV, (notMem_Q3_mul_V_iff hyV).2 hall⟩, ?_⟩, hbig⟩
     simp only [dpow]
     omega
   · rintro ⟨⟨⟨m, rfl⟩, y, ⟨hyV, hyQ⟩, hy⟩, h16⟩
     have h16 : 2 ^ 16 ≤ 2 ^ m := h16
     have hy : 3 * y + 1 = 2 ^ m := hy
-    have hm0 : m ≠ 0 := by rintro rfl; simp at h16
+    have hm0 : m ≠ 0 := by
+      rintro rfl
+      simp at h16
     obtain ⟨ν, s, hs, rfl⟩ := Nat.exists_eq_two_pow_mul_odd hm0
     rcases Nat.lt_or_ge s 3 with hs3 | hs3
-    · obtain rfl : s = 1 := by obtain ⟨k, rfl⟩ := hs; omega
+    · obtain rfl : s = 1 := by
+        obtain ⟨k, rfl⟩ := hs
+        omega
       refine ⟨ν, show 4 ≤ ν from ?_, by simp [dpow]⟩
       by_contra hν
       have : 2 ^ ν ≤ 2 ^ 3 := Nat.pow_le_pow_right (by norm_num) (by omega)
@@ -216,7 +223,9 @@ theorem PP_eq :
       have hqdvd : q ∣ 3 * y := by
         have := Nat.sub_dvd_pow_sub_pow (2 ^ s) 1 (2 ^ ν)
         rw [one_pow, ← pow_mul, mul_comm s] at this
-        rw [hq]; convert this using 1; omega
+        rw [hq]
+        convert this using 1
+        omega
       have hq3 : q % 3 = 1 := by
         have h := two_pow_modEq_two_pow_mod 2 s
         have hs2 : s % 2 = 1 := Nat.odd_iff.1 hs
@@ -227,7 +236,9 @@ theorem PP_eq :
         omega
       have hq4 : q % 4 = 3 := by
         obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hs3
-        have : 2 ^ s = 4 * 2 ^ (k + 1) := by rw [hk, pow_add]; ring
+        have : 2 ^ s = 4 * 2 ^ (k + 1) := by
+          rw [hk, pow_add]
+          ring
         omega
       have hcop : Nat.Coprime q 3 :=
         (Nat.coprime_comm).1 ((Nat.Prime.coprime_iff_not_dvd Nat.prime_three).2 (by omega))

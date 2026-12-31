@@ -254,41 +254,48 @@ theorem exists_extends_mul (hC : C.WellFormed) (hS : C.HasValue S) (hT : C.HasVa
   refine ⟨_, (extends_snoc (g := .mul i j) hC (by simp [Gate.preds, hi, hj])).mono
     (by split <;> omega) (by simp [isComplexAdd]), hasValue_snoc C _⟩
 
-/-- A translation `S + n` by an input gate is free. -/
-theorem exists_extends_translate (hC : C.WellFormed) (hS : C.HasValue S) (n : ℕ) :
-    ∃ C', C.Extends C' 0 0 ∧ C'.HasValue ((· + n) '' S) := by
+/-- Appending the input gate `{n}` and then a binary gate `op i ℓ`, reading the gate `i` and that
+input gate `ℓ`, is free when `op` is not complex once one predecessor is an input gate: this covers
+addition and multiplication. -/
+private theorem exists_extends_op_const {op : ℕ → ℕ → Gate} {f : Set ℕ → Set ℕ → Set ℕ}
+    (hpreds : ∀ i j, (op i j).preds = [i, j])
+    (heval : ∀ vals i j, (op i j).eval vals = f (vals.getD i ∅) (vals.getD j ∅))
+    (hfree : ∀ (D : Circuit) i j, D.IsInputAt j →
+      D.isComplexMul (op i j) = false ∧ D.isComplexAdd (op i j) = false)
+    (hC : C.WellFormed) (hS : C.HasValue S) (n : ℕ) :
+    ∃ C', C.Extends C' 0 0 ∧ C'.HasValue (f S {n}) := by
   obtain ⟨i, hi, rfl⟩ := hS
   set C₁ := C.snoc (.const n)
   have h₁ : C.Extends C₁ 0 0 := extends_snoc_free hC (by simp [Gate.preds]) rfl rfl
   have hl : C₁.gates.length = C.gates.length + 1 := by simp [C₁]
-  have h₂ : C₁.Extends (C₁.snoc (.add i C.gates.length)) 0 0 :=
-    extends_snoc_free h₁.wellFormed (fun x hx => by
-        simp only [Gate.preds, List.mem_cons, List.not_mem_nil, or_false] at hx; omega) rfl
-      (by simp [isComplexAdd, isInputAt_snoc_of_lt _ (show C.gates.length < C₁.gates.length
-        by omega), C₁])
+  have hpred : ∀ x ∈ (op i C.gates.length).preds, x < C₁.gates.length := by
+    rw [hpreds, hl]
+    intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    omega
+  have hinput : (C₁.snoc (op i C.gates.length)).IsInputAt C.gates.length := by
+    simp [isInputAt_snoc_of_lt _ (show C.gates.length < C₁.gates.length by omega), C₁]
+  obtain ⟨hm, ha⟩ := hfree _ i _ hinput
+  have h₂ : C₁.Extends (C₁.snoc (op i C.gates.length)) 0 0 :=
+    extends_snoc_free h₁.wellFormed hpred hm ha
   refine ⟨_, h₁.trans_free h₂, ?_⟩
-  convert hasValue_snoc C₁ (.add i C.gates.length) using 1
-  change _ = C₁.values.getD i ∅ + C₁.values.getD C.gates.length ∅
-  rw [getD_values_snoc_of_lt _ hi, getD_values_snoc_length]
-  simp [Gate.eval, Set.add_singleton]
+  convert hasValue_snoc C₁ (op i C.gates.length) using 1
+  rw [heval, getD_values_snoc_of_lt _ hi, getD_values_snoc_length]
+  rfl
+
+/-- A translation `S + n` by an input gate is free. -/
+theorem exists_extends_translate (hC : C.WellFormed) (hS : C.HasValue S) (n : ℕ) :
+    ∃ C', C.Extends C' 0 0 ∧ C'.HasValue ((· + n) '' S) := by
+  simpa [Set.add_singleton] using exists_extends_op_const (op := .add) (f := (· + ·))
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ _ h => by simp [isComplexMul, isComplexAdd, h])
+    hC hS n
 
 /-- A dilation `n S` by an input gate is free. -/
 theorem exists_extends_dilate (hC : C.WellFormed) (hS : C.HasValue S) (n : ℕ) :
     ∃ C', C.Extends C' 0 0 ∧ C'.HasValue ((n * ·) '' S) := by
-  obtain ⟨i, hi, rfl⟩ := hS
-  set C₁ := C.snoc (.const n)
-  have h₁ : C.Extends C₁ 0 0 := extends_snoc_free hC (by simp [Gate.preds]) rfl rfl
-  have hl : C₁.gates.length = C.gates.length + 1 := by simp [C₁]
-  have h₂ : C₁.Extends (C₁.snoc (.mul C.gates.length i)) 0 0 :=
-    extends_snoc_free h₁.wellFormed (fun x hx => by
-        simp only [Gate.preds, List.mem_cons, List.not_mem_nil, or_false] at hx; omega)
-      (by simp [isComplexMul, isInputAt_snoc_of_lt _ (show C.gates.length < C₁.gates.length
-        by omega), C₁]) rfl
-  refine ⟨_, h₁.trans_free h₂, ?_⟩
-  convert hasValue_snoc C₁ (.mul C.gates.length i) using 1
-  change _ = C₁.values.getD C.gates.length ∅ * C₁.values.getD i ∅
-  rw [getD_values_snoc_of_lt _ hi, getD_values_snoc_length]
-  simp [Gate.eval, Set.singleton_mul]
+  simpa [mul_comm S, Set.singleton_mul] using exists_extends_op_const (op := .mul)
+    (f := (· * ·)) (fun _ _ => rfl) (fun _ _ _ => rfl)
+    (fun _ _ _ h => by simp [isComplexMul, isComplexAdd, h]) hC hS n
 
 /-- A gate computing `S` can be made the output gate. -/
 theorem HasValue.exists_extends_eval (hC : C.WellFormed) (hS : C.HasValue S) :
