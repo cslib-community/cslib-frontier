@@ -63,9 +63,9 @@ register_result "odonnell-dvnn-smoothing-trick" where
     and arity bound rMax, smoothTest a q rMax F expands each check uniformly over independent \
     digit tables Fin rMax → Fin n → Fin q, evaluates every h : (Fin n → Bool) → ℝ at \
     noiseOp (1 - 2 a / q) h (part (a)), reduces dictator completeness by at most \
-    rMax * (a / q) = rMax * δ / 2, and converts any smoothed-function (α, β)-DvNN test \
-    (IsSmoothedDictatorVsNoNotables) into an unrestricted (α, β - rMax * (a / q))-DvNN test \
-    over the same predicate set Ψ (part (b))."
+    rMax * (a / q) = rMax * δ / 2, and, under the strict gap α < β - rMax * (a / q), converts \
+    any smoothed-function (α, β)-DvNN test (IsSmoothedDictatorVsNoNotables) into an \
+    unrestricted (α, β - rMax * (a / q))-DvNN test over the same predicate set Ψ (part (b))."
 
 register_result "odonnell-dvnn-no-influentials-suffices" where
   title := "Dictator-vs.-No-Influentials tests suffice for Dictator-vs.-No-Notables tests"

@@ -38,9 +38,10 @@ This module formalizes four structural results on Dictator-vs.-No-Notables tests
   independently with `f(y)` for `y ~ N_{1 - δ}(x)` at rational flip probability `a / q`
   (`δ = 2 a / q`, `Logic.PL.CSP.smoothTest`) evaluates any `h` at `noiseOp (1 - 2 a / q) h`
   (`Logic.PL.CSP.expectedSatFraction_smoothTest`), lowers dictator completeness by at most
-  `rMax * (a / q) = rMax * δ / 2` (`Logic.PL.CSP.satFraction_dictator_smoothTest`), and converts a
-  smoothed-function DvNN test (`Logic.PL.CSP.IsSmoothedDictatorVsNoNotables`) into a general
-  `(α, β - rMax * (a / q))`-DvNN test (`Logic.PL.CSP.isDictatorVsNoNotables_smoothTest`).
+  `rMax * (a / q) = rMax * δ / 2` (`Logic.PL.CSP.satFraction_dictator_smoothTest`), and, under the
+  strict gap `α < β - rMax * (a / q)`, converts a smoothed-function DvNN test
+  (`Logic.PL.CSP.IsSmoothedDictatorVsNoNotables`) into a general `(α, β - rMax * (a / q))`-DvNN
+  test (`Logic.PL.CSP.isDictatorVsNoNotables_smoothTest`).
 * **Dictator-vs.-No-Influentials suffices** [O'Donnell, Exercise 7.26][ODonnell2014]: applying the
   smoothing trick to any `(α, β)`-Dictator-vs.-No-Influentials test
   (`Logic.PL.CSP.IsDictatorVsNoInfluentials`, using ordinary influences `influence i g` in place of

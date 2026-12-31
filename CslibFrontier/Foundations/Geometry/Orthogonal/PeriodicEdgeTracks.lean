@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicPortColumns
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Subdivision
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
+import Mathlib.Tactic.Linarith
 
 /-! # Private rows and columns for periodic edge routes
 
@@ -306,5 +307,331 @@ theorem core_simple [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.lengt
               List.mem_singleton, List.not_mem_nil, and_false, or_false, or_true, lt_irrefl,
               false_or]
           all_goals omega
+
+private theorem row_eq_of_port_strip {M y : ℝ} (hM : 0 ≤ M) (z t : ℤ)
+    (hlo : M * t + 3 ≤ y) (hhi : y ≤ M * t + M)
+    (hslo : M * z + 1 ≤ y) (hshi : y ≤ M * z + 3) : y = M * t + 3 := by
+  rcases lt_trichotomy z t with h | rfl | h
+  · have hzt : (z : ℝ) ≤ t := by exact_mod_cast h.le
+    have hshift : M * z + 3 ≤ M * t + 3 := by
+      linarith only [mul_le_mul_of_nonneg_left hzt hM]
+    exact le_antisymm (hshi.trans hshift) hlo
+  · exact le_antisymm hshi hlo
+  · have htz : (t : ℝ) + 1 ≤ z := by exact_mod_cast (show t + 1 ≤ z by omega)
+    have hshift := mul_le_mul_of_nonneg_left htz hM
+    exfalso
+    linarith only [hshift, hhi, hslo]
+
+private theorem segment_port_strip_contact {a b : Point} {p : ℝ × ℝ} {M : ℝ}
+    (hM : 0 ≤ M) (z t : ℤ) (haxis : a.1 = b.1 ∨ a.2 = b.2) (hp : p ∈ segment a b)
+    (hstrip : M * z + 1 ≤ p.2 ∧ p.2 ≤ M * z + 3)
+    (ha : M * t + 3 ≤ (a.2 : ℝ)) (ha' : (a.2 : ℝ) ≤ M * t + M)
+    (hb : M * t + 3 ≤ (b.2 : ℝ)) (hb' : (b.2 : ℝ) ≤ M * t + M)
+    (hstrict : M * t + 3 < (a.2 : ℝ) ∨ M * t + 3 < (b.2 : ℝ)) :
+    (p = realPoint a ∨ p = realPoint b) ∧ p.2 = M * t + 3 := by
+  obtain ⟨hx, hy⟩ := mem_segment_bounds hp
+  rw [Set.mem_uIcc] at hy
+  have hlo : M * t + 3 ≤ p.2 := hy.elim (ha.trans ·.1) (hb.trans ·.1)
+  have hhi : p.2 ≤ M * t + M := hy.elim (·.2.trans hb') (·.2.trans ha')
+  have hrow := row_eq_of_port_strip hM z t hlo hhi hstrip.1 hstrip.2
+  refine ⟨?_, hrow⟩
+  rcases haxis with hv | hh
+  · have hxp : p.1 = (a.1 : ℝ) := by simpa only [hv, Set.uIcc_self, Set.mem_singleton_iff] using hx
+    rcases hy with hy | hy
+    · left
+      exact Prod.ext hxp (le_antisymm (hrow.le.trans ha) hy.1)
+    · right
+      exact Prod.ext (by simpa only [realPoint, hv] using hxp) (le_antisymm (hrow.le.trans hb) hy.1)
+  · have hy' : (a.2 : ℝ) ≤ p.2 := hy.elim (·.1) fun hy => by simpa only [hh] using hy.1
+    have hstrict' : M * t + 3 < (a.2 : ℝ) := hstrict.elim id fun ht => by simpa only [hh] using ht
+    exact False.elim (not_lt_of_ge (hy'.trans hrow.le) hstrict')
+
+/-- A track core has at least one segment for every cell displacement. -/
+theorem core_length [DecidableEq V] (i : Fin G.edges.length) (step : Point) :
+    2 ≤ (core i step).length := by
+  unfold core
+  split <;> dsimp only
+  all_goals
+    first
+    | simp only [List.length_cons, List.length_nil]; decide
+    | split <;> simp
+
+/-- A core can enter a translated vertex strip only at an incidence port or on the
+private gate column that passes the vertex blocks during a vertical seam crossing. -/
+theorem core_port_strip_contact [DecidableEq V]
+    (i : Fin G.edges.length) (step : Point) (hstep : step = 0 ∨ UnitVector step)
+    {p : ℝ × ℝ} (hp : p ∈ support (core i step)) (z : ℤ)
+    (hstrip : (period G : ℝ) * z + 1 ≤ p.2 ∧ p.2 ≤ (period G : ℝ) * z + 3) :
+    p = realPoint ((PeriodicPortColumns.portColumn G ⟨i, false⟩ : ℤ), 3) ∨
+      p = realPoint ((PeriodicPortColumns.portColumn G ⟨i, true⟩ : ℤ) + period G * step.1,
+        3 + period G * step.2) ∨ p.1 = gateColumn G i := by
+  have hM : (0 : ℝ) ≤ period G := Nat.cast_nonneg _
+  have hlow : (3 : ℝ) < trackRow i false ∧ (trackRow i false : ℝ) < period G := by
+    exact_mod_cast trackRow_bounds i false
+  have hhigh : (3 : ℝ) < trackRow i true ∧ (trackRow i true : ℝ) < period G := by
+    exact_mod_cast trackRow_bounds i true
+  have hlowInt : (3 : ℤ) < trackRow i false ∧ (trackRow i false : ℤ) < period G := by
+    exact_mod_cast trackRow_bounds i false
+  have hhighInt : (3 : ℤ) < trackRow i true ∧ (trackRow i true : ℤ) < period G := by
+    exact_mod_cast trackRow_bounds i true
+  obtain ⟨e, he, hpe⟩ := mem_support_segment (core_length i step) hp
+  let source : Point := (PeriodicPortColumns.portColumn G ⟨i, false⟩, 3)
+  let target : Point := (PeriodicPortColumns.portColumn G ⟨i, true⟩ + period G * step.1,
+    3 + period G * step.2)
+  let row (y : ℤ) : ℤ := if y < 0 then -1 else if (period G : ℤ) ≤ y then 1 else 0
+  let segmentRow := row e.1.2
+  change p = realPoint source ∨ p = realPoint target ∨ p.1 = gateColumn G i
+  have hgeometry :
+      p.1 = gateColumn G i ∨ ∃ t : ℤ,
+        (e.1.1 = e.2.1 ∨ e.1.2 = e.2.2) ∧
+        (period G : ℝ) * t + 3 ≤ (e.1.2 : ℝ) ∧ (e.1.2 : ℝ) ≤ (period G : ℝ) * t + period G ∧
+        (period G : ℝ) * t + 3 ≤ (e.2.2 : ℝ) ∧ (e.2.2 : ℝ) ≤ (period G : ℝ) * t + period G ∧
+        ((period G : ℝ) * t + 3 < (e.1.2 : ℝ) ∨ (period G : ℝ) * t + 3 < (e.2.2 : ℝ)) ∧
+        ((e.1.2 : ℝ) = (period G : ℝ) * t + 3 → e.1 = source ∨ e.1 = target) ∧
+        ((e.2.2 : ℝ) = (period G : ℝ) * t + 3 → e.2 = source ∨ e.2 = target) := by
+    rcases hstep with rfl | rfl | rfl | rfl | rfl
+    all_goals
+      simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero, mul_one,
+        mul_neg_one, sub_eq_add_neg,
+        add_comm (period G : ℤ) (PeriodicPortColumns.portColumn G ⟨i, true⟩ : ℤ)] at he
+      try split at he
+    all_goals
+      simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons,
+        List.zip_nil_right, List.mem_cons, List.not_mem_nil, or_false] at he
+      repeat' rcases he with rfl | he
+    all_goals
+      first
+      | exact Or.inl (mem_vertical.mp (by
+          simpa only [segment, realPoint, Int.cast_natCast, Int.cast_add, Int.cast_neg]
+            using hpe)).1
+      | refine Or.inr ⟨segmentRow, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        · first | exact Or.inl rfl | exact Or.inr rfl
+        -- Other core segments stay entirely above the ports in one row of cells.
+        all_goals
+          simp (disch := omega) only [segmentRow, row, ite_eq_left, ite_eq_right, Int.cast_zero,
+            Int.cast_one, Int.cast_ofNat, Int.cast_natCast, Int.cast_neg, Int.cast_add, mul_zero,
+            mul_one, mul_neg, zero_add]
+          solve
+          | linarith only [hlow.1, hlow.2, hhigh.1, hhigh.2]
+          | left
+            linarith only [hlow.1, hhigh.1]
+          | right
+            linarith only [hlow.1, hhigh.1]
+          | intro _
+            left
+            simp only [source]
+          | intro _
+            right
+            simp only [target, Prod.zero_eq_mk, mul_zero, mul_one, mul_neg_one, add_zero]
+          | intro h
+            exfalso
+            linarith only [h, hlow.1, hhigh.1]
+  rcases hgeometry with hgate | ⟨t, ha, ha₀, ha₁, hb₀, hb₁, hs, hsource, htarget⟩
+  · exact Or.inr (Or.inr hgate)
+  obtain ⟨hp, hy⟩ := segment_port_strip_contact hM z t ha hpe hstrip ha₀ ha₁ hb₀ hb₁ hs
+  rcases hp with rfl | rfl
+  · exact (hsource hy).imp (congrArg realPoint) (Or.inl ∘ congrArg realPoint)
+  · exact (htarget hy).imp (congrArg realPoint) (Or.inl ∘ congrArg realPoint)
+
+private def horizontalCell (step : Point) (upper : Bool) : ℤ :=
+  if step.2 = 1 ∧ upper = false then 1
+  else if step.2 = -1 ∧ upper = true then -1
+  else 0
+
+private theorem core_horizontal_track [DecidableEq V] (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {e : Point × Point}
+    (he : e ∈ (core i step).consecutivePairs) (hh : e.1.2 = e.2.2) :
+    ∃ u : Bool, e.1.2 = trackRow i u + horizontalCell step u * period G := by
+  have hlo := trackRow_bounds i false
+  have hhi := trackRow_bounds i true
+  have hrow : trackRow i true = trackRow i false + 1 := rfl
+  rcases hstep with rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero, mul_one,
+      mul_neg_one] at he
+    try split at he
+  all_goals
+    simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+      List.mem_cons, List.not_mem_nil, or_false] at he
+    repeat' rcases he with rfl | he
+  all_goals
+    dsimp only at hh
+    solve
+    | omega
+    | refine ⟨false, ?_⟩
+      simp [horizontalCell, sub_eq_add_neg, add_comm]
+    | refine ⟨true, ?_⟩
+      simp [horizontalCell, sub_eq_add_neg, add_comm]
+
+private theorem core_horizontal_eq_of_row [DecidableEq V] (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {e f : Point × Point}
+    (he : e ∈ (core i step).consecutivePairs) (hf : f ∈ (core i step).consecutivePairs)
+    (hh : e.1.2 = e.2.2) (hh' : f.1.2 = f.2.2) (hrow : e.1.2 = f.1.2) : e = f := by
+  have hlo := trackRow_bounds i false
+  have hhi := trackRow_bounds i true
+  have hsucc : trackRow i true = trackRow i false + 1 := rfl
+  rcases hstep with rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero, mul_one,
+      mul_neg_one] at he hf
+    try
+      split at he <;> rename_i hsplit <;> simp only [hsplit, ↓reduceIte] at hf
+  all_goals
+    simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+      List.mem_cons, List.not_mem_nil, or_false] at he hf
+    repeat' rcases he with rfl | he
+    repeat' rcases hf with rfl | hf
+  all_goals
+    first
+    | rfl
+    | dsimp only at hh hh' hrow
+      omega
+
+/-- A horizontal track in the lift determines the protoedge, its vertical address, and
+the horizontal segment of that protoedge. Horizontal shifts along that track are unrestricted. -/
+theorem translated_core_horizontal_track_unique [DecidableEq V]
+    (step : Fin G.edges.length → Point) {i j : Fin G.edges.length}
+    (hi : step i = 0 ∨ UnitVector (step i)) (hj : step j = 0 ∨ UnitVector (step j))
+    {a b c d' : Point} (he : (a, b) ∈ (core i (step i)).consecutivePairs)
+    (hf : (c, d') ∈ (core j (step j)).consecutivePairs) (hh : a.2 = b.2) (hh' : c.2 = d'.2)
+    {z w : ℤ} (h : a.2 + z * period G = c.2 + w * period G) :
+    i = j ∧ z = w ∧ (a, b) = (c, d') := by
+  obtain ⟨u, hu⟩ := core_horizontal_track i (step i) hi he hh
+  obtain ⟨v, hv⟩ := core_horizontal_track j (step j) hj hf hh'
+  rw [hu, hv, add_assoc, ← add_mul, add_assoc, ← add_mul] at h
+  obtain ⟨rfl, rfl, hw⟩ := trackRow_translate_injective h
+  have hzw : z = w := add_left_cancel hw
+  exact ⟨rfl, hzw, core_horizontal_eq_of_row i (step i) hi he hf hh hh' (hu.trans hv.symm)⟩
+
+/-- A translated port column identifies its incidence and its horizontal cell address. -/
+theorem portColumn_translate_injective [DecidableEq V] (hG : G.IsWellFormed)
+    {i j : PeriodicGraph.Incidence (Fin G.edges.length)} {z w : ℤ}
+    (h : (PeriodicPortColumns.portColumn G i : ℤ) + z * period G =
+      PeriodicPortColumns.portColumn G j + w * period G) :
+    i = j ∧ z = w := by
+  have hub (a : PeriodicGraph.Incidence (Fin G.edges.length)) :
+      PeriodicPortColumns.portColumn G a < period G :=
+    (PeriodicPortColumns.portColumn_bounds hG a).2.trans
+      ((gateColumn_bounds G i.edge).1.trans (gateColumn_bounds G i.edge).2)
+  have hbase := base_coordinate_eq (hub i) (hub j) h
+  exact ⟨PeriodicPortColumns.portColumn_injective hG hbase,
+    shift_eq (by simp [period]) (hbase ▸ h)⟩
+
+private theorem translated_column_ne_seam {M a : ℕ} (ha : 0 < a) (ha' : a < M)
+    (z w : ℤ) : (a : ℤ) + z * M ≠ w * M := by
+  intro h
+  have hbase := base_coordinate_eq ha' (ha.trans ha') (show (a : ℤ) + z * M = 0 + w * M by
+    simpa only [zero_add] using h)
+  omega
+
+/-- Even after translation, a port column cannot coincide with a cell seam. -/
+theorem portColumn_translate_ne_seam [DecidableEq V] (hG : G.IsWellFormed)
+    (i : PeriodicGraph.Incidence (Fin G.edges.length)) (z w : ℤ) :
+    (PeriodicPortColumns.portColumn G i : ℤ) + z * period G ≠ w * period G := by
+  obtain ⟨hpos, hbound⟩ := PeriodicPortColumns.portColumn_bounds hG i
+  have hg := gateColumn_bounds G i.edge
+  exact translated_column_ne_seam hpos (hbound.trans (hg.1.trans hg.2)) z w
+
+/-- Even after translation, a gate column cannot coincide with a cell seam. -/
+theorem gateColumn_translate_ne_seam (G : PeriodicGraph V d) (i : Fin G.edges.length) (z w : ℤ) :
+    (gateColumn G i : ℤ) + z * period G ≠ w * period G := by
+  have hg := gateColumn_bounds G i
+  exact translated_column_ne_seam (by omega) hg.2 z w
+
+/-- Inside one local core, a vertical column can carry at most one segment. -/
+theorem core_vertical_eq_of_column [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {a b c d' : Point}
+    (he : (a, b) ∈ (core i step).consecutivePairs) (hf : (c, d') ∈ (core i step).consecutivePairs)
+    (hv : a.1 = b.1) (hv' : c.1 = d'.1) (hcol : a.1 = c.1) : (a, b) = (c, d') := by
+  suffices unique : ∀ (e f : Point × Point), e ∈ (core i step).consecutivePairs →
+      f ∈ (core i step).consecutivePairs → e.1.1 = e.2.1 → f.1.1 = f.2.1 →
+      e.1.1 = f.1.1 → e = f from unique (a, b) (c, d') he hf hv hv' hcol
+  clear he hf hv hv' hcol a b c d'
+  intro e f he hf hv hv' hcol
+  have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
+  have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
+  have hg := gateColumn_bounds G i
+  have hne := portColumn_source_ne_target hG i
+  rcases hstep with rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero, mul_one,
+      mul_neg_one] at he hf
+    try
+      split at he <;> rename_i hsplit <;> simp only [hsplit, ↓reduceIte] at hf
+  all_goals
+    simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+      List.mem_cons, List.not_mem_nil, or_false] at he hf
+    repeat' rcases he with rfl | he
+    repeat' rcases hf with rfl | hf
+  all_goals
+    first
+    | rfl
+    | dsimp only at hv hv' hcol
+      omega
+
+/-- A vertical core segment uses an incidence column, a private gate, or a horizontal
+cell seam. On a seam, its vertical span is exactly the gap between its two track rows. -/
+theorem core_vertical_column [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {a b : Point}
+    (he : (a, b) ∈ (core i step).consecutivePairs) (hv : a.1 = b.1) :
+    (∃ target : Bool, a.1 = PeriodicPortColumns.portColumn G ⟨i, target⟩ +
+        (if target then step.1 else 0) * period G) ∨
+      a.1 = gateColumn G i ∨
+      (a.1 = (if step.1 = 1 then 1 else 0) * (period G : ℤ) ∧
+        a.2 = trackRow i false ∧ b.2 = trackRow i true) := by
+  have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
+  have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
+  have hg := gateColumn_bounds G i
+  have hne := portColumn_source_ne_target hG i
+  rcases hstep with rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero, mul_one,
+      mul_neg_one] at he
+    try split at he
+  all_goals
+    simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+      List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at he
+    repeat' rcases he with ⟨rfl, rfl⟩ | he
+  all_goals
+    dsimp only at hv ⊢
+    solve
+    | omega
+    | left; refine ⟨false, ?_⟩; simp
+    | left; refine ⟨true, ?_⟩; simp [sub_eq_add_neg, add_comm]
+    | right; right; simp
+
+/-- Every listed point of a local core is a vertical segment endpoint. Except for the
+two ports, every listed point is also a horizontal segment endpoint. -/
+theorem core_segments_at_listed_point [DecidableEq V] (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {p : Point} (hp : p ∈ core i step) :
+    (∃ a b : Point, (a, b) ∈ (core i step).consecutivePairs ∧ a.1 = b.1 ∧ (p = a ∨ p = b)) ∧
+    (p = ((PeriodicPortColumns.portColumn G ⟨i, false⟩ : ℤ), 3) ∨
+      p = ((PeriodicPortColumns.portColumn G ⟨i, true⟩ : ℤ) + period G * step.1,
+        3 + period G * step.2) ∨
+      ∃ a b : Point, (a, b) ∈ (core i step).consecutivePairs ∧ a.2 = b.2 ∧ (p = a ∨ p = b)) := by
+  rcases hstep with rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero, mul_one,
+      mul_neg_one, sub_eq_add_neg,
+      add_comm (period G : ℤ) (PeriodicPortColumns.portColumn G ⟨i, true⟩ : ℤ)] at hp ⊢
+    try
+      split at hp <;> rename_i hsplit <;> simp only [hsplit, ↓reduceIte]
+  all_goals
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+    repeat' rcases hp with rfl | hp
+  all_goals
+    simp [List.consecutivePairs, or_and_right, exists_or, Prod.mk.injEq]
+
+/-- Horizontal segments lie on track rows and cannot reach a translated port row. -/
+theorem core_horizontal_ne_port_row [DecidableEq V] (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {a b : Point}
+    (he : (a, b) ∈ (core i step).consecutivePairs) (hh : a.2 = b.2) (z w : ℤ) :
+    a.2 + z * period G ≠ 3 + w * period G := by
+  obtain ⟨u, hu⟩ := core_horizontal_track i step hstep he hh
+  intro h
+  rw [hu, add_assoc, ← add_mul] at h
+  have hb := trackRow_bounds i u
+  have hbase := base_coordinate_eq hb.2 (hb.1.trans hb.2) h
+  omega
 
 end Cslib.Orthogonal.PeriodicEdgeTracks

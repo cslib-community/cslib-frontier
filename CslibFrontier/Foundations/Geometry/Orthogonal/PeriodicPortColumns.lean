@@ -43,11 +43,13 @@ private theorem block_separated (G : PeriodicGraph V d) {i j : ℕ}
 def vertexColumn (G : PeriodicGraph V d) (v : V) : ℕ :=
   blockStart G (G.vertices.idxOf v) + 1
 
-private noncomputable def incidenceRank (G : PeriodicGraph V d) (i : PeriodicGraph.Incidence
+/-- The index of an edge end among all incidences at its protovertex. -/
+noncomputable def incidenceRank (G : PeriodicGraph V d) (i : PeriodicGraph.Incidence
     (Fin G.edges.length)) : ℕ :=
   (Fintype.equivFin (G.ProtoEnds (G.protoVertex i)) ⟨i, rfl⟩).val
 
-private theorem incidenceRank_lt (G : PeriodicGraph V d)
+/-- Each incidence rank is strictly less than the degree of its protovertex. -/
+theorem incidenceRank_lt (G : PeriodicGraph V d)
     (i : PeriodicGraph.Incidence (Fin G.edges.length)) :
     incidenceRank G i < G.degree (G.protoVertex i) :=
   (Fintype.equivFin (G.ProtoEnds (G.protoVertex i)) ⟨i, rfl⟩).isLt
@@ -56,6 +58,13 @@ private theorem incidenceRank_lt (G : PeriodicGraph V d)
 noncomputable def portColumn (G : PeriodicGraph V d)
     (i : PeriodicGraph.Incidence (Fin G.edges.length)) : ℕ :=
   blockStart G (G.vertices.idxOf (G.protoVertex i)) + incidenceRank G i
+
+/-- The port of rank one aligns with the center, with the other ranks occupying
+consecutive columns relative to it. -/
+theorem portColumn_add_one (G : PeriodicGraph V d)
+    (i : PeriodicGraph.Incidence (Fin G.edges.length)) :
+    portColumn G i + 1 = vertexColumn G (G.protoVertex i) + incidenceRank G i := by
+  simp only [portColumn, vertexColumn, add_right_comm]
 
 private theorem block_column_bound {j : ℕ} (hG : G.IsWellFormed) (hj : j < G.vertices.length) :
     blockStart G j + G.degree G.vertices[j] + 3 ≤
@@ -104,39 +113,73 @@ theorem vertexColumn_injOn (G : PeriodicGraph V d) :
     omega
 
 /-- Port columns of different vertex blocks have at least three intervening columns. -/
-theorem portColumn_separated (hG : G.IsWellFormed)
+theorem portColumn_separated
     {i j : PeriodicGraph.Incidence (Fin G.edges.length)}
     (h : G.vertices.idxOf (G.protoVertex i) < G.vertices.idxOf (G.protoVertex j)) :
     portColumn G i + 3 < portColumn G j := by
-  have hi := List.idxOf_lt_length_iff.mpr (hG.protoVertex_mem i)
+  have hi := h.trans_le List.idxOf_le_length
   have hs := block_separated G hi h
   rw [List.getElem_idxOf hi] at hs
   have hr := incidenceRank_lt G i
   unfold portColumn
   omega
 
-private theorem incidenceRank_injective_on (v : V) (i j : G.ProtoEnds v)
-    (h : incidenceRank G i.val = incidenceRank G j.val) : i.val = j.val := by
-  have rank (k : G.ProtoEnds v) : incidenceRank G k.val =
-      (Fintype.equivFin (G.ProtoEnds v) k).val := by
-    rcases k with ⟨k, hk⟩
-    subst v
+/-- The strip spanned by a vertex center and an incidence port ends before the next block. -/
+theorem fanColumn_separated
+    {i : PeriodicGraph.Incidence (Fin G.edges.length)} {v : V}
+    (h : G.vertices.idxOf (G.protoVertex i) < G.vertices.idxOf v) :
+    max (vertexColumn G (G.protoVertex i)) (portColumn G i) + 1 < vertexColumn G v := by
+  have hi := h.trans_le List.idxOf_le_length
+  have hs := block_separated G hi h
+  rw [List.getElem_idxOf hi] at hs
+  have hr := incidenceRank_lt G i
+  unfold vertexColumn portColumn
+  omega
+
+/-- Centers of different vertex blocks have at least one intervening column. -/
+theorem vertexColumn_separated (G : PeriodicGraph V d) {u v : V}
+    (h : G.vertices.idxOf u < G.vertices.idxOf v) :
+    vertexColumn G u + 1 < vertexColumn G v := by
+  have hs := block_separated G (h.trans_le List.idxOf_le_length) h
+  unfold vertexColumn
+  omega
+
+/-- At a single protovertex, an incidence rank identifies the incident edge end. -/
+theorem incidenceRank_injective_of_protoVertex_eq (G : PeriodicGraph V d)
+    {i j : PeriodicGraph.Incidence (Fin G.edges.length)}
+    (hv : G.protoVertex i = G.protoVertex j) (h : incidenceRank G i = incidenceRank G j) :
+    i = j := by
+  let v := G.protoVertex j
+  let a : G.ProtoEnds v := ⟨i, hv⟩
+  let b : G.ProtoEnds v := ⟨j, rfl⟩
+  have rank {w : V} (k : G.ProtoEnds w) : incidenceRank G k.val =
+      (Fintype.equivFin (G.ProtoEnds w) k).val := by
+    obtain ⟨k, hk⟩ := k
+    subst w
     rfl
-  rw [rank i, rank j] at h
+  change incidenceRank G a.val = incidenceRank G b.val at h
+  rw [rank a, rank b] at h
   exact congrArg Subtype.val ((Fintype.equivFin _).injective (Fin.ext h))
+
+/-- At a single protovertex, a port column identifies the incident edge end. -/
+theorem portColumn_injective_of_protoVertex_eq (G : PeriodicGraph V d)
+    {i j : PeriodicGraph.Incidence (Fin G.edges.length)}
+    (hv : G.protoVertex i = G.protoVertex j) (h : portColumn G i = portColumn G j) : i = j := by
+  have hi := portColumn_add_one G i
+  have hj := portColumn_add_one G j
+  rw [hv] at hi
+  exact incidenceRank_injective_of_protoVertex_eq G hv (by omega)
 
 /-- Distinct protoedge ends have distinct port columns, even when they belong to the same loop. -/
 theorem portColumn_injective (hG : G.IsWellFormed) : Function.Injective (portColumn G) := by
   intro i j he
   rcases lt_trichotomy (G.vertices.idxOf (G.protoVertex i))
       (G.vertices.idxOf (G.protoVertex j)) with h | h | h
-  · have hs := portColumn_separated hG h
+  · have hs := portColumn_separated h
     omega
   · have hv := (List.idxOf_inj (hG.protoVertex_mem i)).mp h
-    unfold portColumn at he
-    rw [h] at he
-    exact incidenceRank_injective_on (G.protoVertex j) ⟨i, hv⟩ ⟨j, rfl⟩ (Nat.add_left_cancel he)
-  · have hs := portColumn_separated hG h
+    exact portColumn_injective_of_protoVertex_eq G hv he
+  · have hs := portColumn_separated h
     omega
 
 end Cslib.Orthogonal.PeriodicPortColumns
