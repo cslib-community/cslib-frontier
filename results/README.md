@@ -110,8 +110,8 @@ Spec-Author Review Guide), rendered interactively on the
 ## Source-pinned coverage audits and notes
 
 In addition to the notes above, `results/` holds source-pinned textbook and monograph coverage
-audits across areas, a citation index, and a paper proof note. The nineteen textbook/monograph
-audits listed in [tools/viz/audits.py](../tools/viz/audits.py) (`BOOKS`) are browsable with
+audits across areas, a citation index, and a paper proof note. The textbook and monograph audits
+listed in [tools/viz/audits.py](../tools/viz/audits.py) (`BOOKS`) are browsable with
 per-chapter scorecards on the
 [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html);
 [katz-lindell-2020.md](katz-lindell-2020.md) is listed there under `CITATION_INDEXES` as a
@@ -119,6 +119,17 @@ searchable citation index rather than a coverage scorecard, while
 [derandomization-without-stretch-growth.md](derandomization-without-stretch-growth.md) (paper
 proof note for [#5452](https://github.com/cslib-community/cslib-frontier/issues/5452), not a
 coverage audit) is not listed in `tools/viz/audits.py`:
+
+The Books page derives totals from the item rows at the last site build. Update those rows,
+including any companion exercises. For counts from a local checkout, run this from the repository root
+with the book key from the page URL.
+
+```sh
+python3 -c 'from pathlib import Path
+from tools.viz import audits
+rows, _ = audits.load_book(Path("."), audits.BOOKS_BY_KEY["immerman"])
+print(audits.summarize(rows))'
+```
 
 | Source | Area | File |
 |---|---|---|
@@ -128,8 +139,10 @@ coverage audit) is not listed in `tools/viz/audits.py`:
 | Vadhan (2012), *Pseudorandomness* | Pseudorandomness | [vadhan-2012.md](vadhan-2012.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 1 | Coding theory | [roth-2006-chapter-1.md](roth-2006-chapter-1.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 2 | Coding theory | [roth-2006-chapter-2.md](roth-2006-chapter-2.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 3 | Coding theory | [roth-2006-chapter-3.md](roth-2006-chapter-3.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 4 | Coding theory | [roth-2006-chapter-4.md](roth-2006-chapter-4.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 5 | Coding theory | [roth-2006-chapter-5.md](roth-2006-chapter-5.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 6 | Coding theory | [roth-2006-chapter-6.md](roth-2006-chapter-6.md) |
 | O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |

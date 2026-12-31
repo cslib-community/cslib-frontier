@@ -176,6 +176,7 @@ import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Density
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.BitFreeCapture
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure.Converse
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
@@ -221,7 +222,9 @@ import CslibFrontier.Computability.Complexity.FineGrained.Schoening
 import CslibFrontier.Computability.Complexity.FineGrained.SchoeningMachine
 import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 import CslibFrontier.Computability.Complexity.Gradel
+import CslibFrontier.Computability.Complexity.Gradel.OrderOnly
 import CslibFrontier.Computability.Complexity.ImmermanVardi
+import CslibFrontier.Computability.Complexity.ImmermanVardi.OrderOnly
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
 import CslibFrontier.Computability.Complexity.Problems.BoundedTermination
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
@@ -5133,45 +5136,88 @@ are not registered.
 -/
 
 register_result "immerman-vardi" where
-  title := "Immerman–Vardi: FO(LFP) captures polynomial time on ordered structures"
+  title := "Immerman-Vardi: FO(LFP) and FO(IFP) capture polynomial time on ordered structures"
   topic := "descriptive complexity"
   sources := [
-    { paper := Immerman1986, theorem := "Theorem 1", locator := "Section 3" }
+    { paper := Immerman1986, theorem := "Theorem 1", locator := "Section 3, pp. 6-8" },
+    { paper := Gradel2007, theorem := "Theorem 3.3.16 (LFP) and Proposition 3.3.46 (IFP)",
+      locator := "Section 3.3.2, p. 157 and Section 3.3.8, p. 174" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.orderLFPDefinable_iff_encodedLanguage_mem_P,
+    Cslib.Logic.FO.Ordered.orderIFPDefinable_iff_encodedLanguage_mem_P
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.lfpDefinable_iff_encodedLanguage_mem_P,
     Cslib.Logic.FO.Ordered.LFPDefinable.of_encodedLanguage_mem_P
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Immerman1986 \
+    (query.pdf, Section 3, Theorem 1, pp. 6-8) and Gradel2007 (FMTbook-Chapter3.pdf, Section \
+    3.3.2 Theorem 3.3.16 p. 157 and Section 3.3.8 Proposition 3.3.46 p. 174): faithful. Verified \
+    OrderLFPDefinable (positivity-checked LFP.Formula) and OrderIFPDefinable (unrestricted \
+    IFP.Formula, no positivity check) over pure orderLanguage L = (L, <=) with zero hidden BIT, \
+    succ, 0, 1, or max, capturing native P under source-only encStructure. Historical credit to \
+    Vardi1982 (STOC 1982, pp. 137-146; scanned stoc82.pdf without text layer, locator unverified) \
+    and GurevichShelah1986 (paywalled, locator unverified) is kept outside sources. Pinned \
+    sources: Immerman1986 query.pdf (https://people.cs.umass.edu/~immerman/pub/query.pdf, \
+    SHA-256 f47e9e244634); Gradel2007 FMTbook-Chapter3.pdf \
+    (https://www.logic.rwth-aachen.de/pub/graedel/FMTbook-Chapter3.pdf, SHA-256 33a61c7dfe37)."
   scope := "Queries over a finite relational vocabulary on canonically ordered structures Fin n \
-    with n ≥ 2. Order, BIT, 0, 1 and max are canonical numeric symbols computed from n, not \
-    input tables. A query is defined by one checked FO(LFP) sentence iff its language is in \
-    native P under encStructure (unary cardinality, then framed truth tables); malformed \
-    table shapes and universes below two are rejected."
+    with n ≥ 2. OrderLFPDefinable uses one positivity-checked FO(LFP) sentence (LFP.Formula), \
+    whereas OrderIFPDefinable uses one unrestricted FO(IFP) sentence (IFP.Formula, without a \
+    positivity check), both over the BIT-free order-only vocabulary orderLanguage L = (L, <=) \
+    (adjoining only weak linear order <=, without built-in BIT, 0, 1, max, or succ); \
+    orderLFPDefinable_iff_encodedLanguage_mem_P and orderIFPDefinable_iff_encodedLanguage_mem_P \
+    capture native P under source-only encStructure (unary cardinality, then framed truth \
+    tables; historical credit to Vardi1982 and GurevichShelah1986). The corollaries \
+    lfpDefinable_iff_encodedLanguage_mem_P and LFPDefinable.of_encodedLanguage_mem_P retain the \
+    equivalent full numeric-vocabulary form over Ordered.language L (with canonical <=, BIT, 0, \
+    1, and max computed from n, not supplied as input tables). Malformed table shapes and \
+    universes below two are rejected."
 
 register_result "gradel-so-horn-captures-p" where
-  title := "Grädel (BIT-proviso form): SO∃-Horn with canonical numeric symbols captures P on \
-    ordered structures"
+  title := "Grädel: SO∃-Horn captures P on ordered structures"
   topic := "descriptive complexity"
-  original := true
   sources := [
-    { paper := Gradel2007, theorem := "Theorems 3.2.17-3.2.18 and Exercise 3.2.20 (background)",
-      locator := "Section 3.2.3, pp. 147-148" },
-    { paper := Gradel1992, theorem := unverified, locator := unverified }
+    { paper := Gradel2007, theorem := "Theorem 3.2.18 (Sigma^1_1-HORN) and Exercise 3.2.20",
+      locator := "Section 3.2.3, p. 148" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.succHornDefinable_iff_encodedLanguage_mem_P,
+    Cslib.Logic.FO.Ordered.orderHornDefinable_iff_encodedLanguage_mem_P
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.hornDefinable_iff_encodedLanguage_mem_P,
     Cslib.Logic.FO.Ordered.HornDefinable.encodedLanguage_mem_P,
     Cslib.Logic.FO.Ordered.HornDefinable.of_encodedLanguage_mem_P
   ]
-  scope := "BIT-proviso formulation for queries over a finite relational vocabulary on canonically \
-    ordered structures Fin n with n ≥ 2. HornDefinable asks for one SO∃-Horn sentence with \
-    quantifier-free guards over language (succLanguage L), retaining primitive non-wrapping \
-    successor alongside the canonical numeric symbols (order, BIT, 0, 1 and max); \
-    hornDefinable_iff_exists_sentence identifies this fragment with arbitrary first-order guards \
-    over language L (which also retain built-in BIT). A query is HornDefinable iff its language \
-    is in native P under encStructure; malformed table shapes and universes below two are \
-    rejected. The BIT-free endpoints of Gradel2007 (Theorem 3.2.18 over FO[<] without BIT and \
-    Exercise 3.2.20 over {succ, 0, max} without BIT) and Gradel1992 remain open."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Gradel2007 \
+    (FMTbook-Chapter3.pdf, Section 3.2.3, Theorem 3.2.18 and Exercise 3.2.20, p. 148): faithful \
+    for the existential fragment Sigma^1_1-HORN (ESO.Horn.Sentence). Verified SuccHornDefinable \
+    over pure succEndpointLanguage L = (L, succ, 0, max) (IsQF guards, DNF-equivalent to Exercise \
+    3.2.20 literal conjunctions, zero hidden BIT, <=, or 1) and OrderHornDefinable over pure \
+    orderLanguage L = (L, <=) (arbitrary FO guards, zero hidden BIT, succ, or constants), both \
+    capturing native P under source-only encStructure. Historical credit to Gradel1992 (paywalled, \
+    abstract-only consultation, locator unverified) is kept outside sources. Pinned source: \
+    Gradel2007 FMTbook-Chapter3.pdf \
+    (https://www.logic.rwth-aachen.de/pub/graedel/FMTbook-Chapter3.pdf, SHA-256 33a61c7dfe37)."
+  scope := "Queries over a finite relational vocabulary on canonically ordered structures Fin n \
+    with n ≥ 2, capturing native P under source-only encStructure (unary cardinality, then \
+    framed truth tables; malformed table shapes and universes below two are rejected). Lean \
+    formalizes the existential fragment Sigma^1_1-HORN (ESO.Horn.Sentence, without universal \
+    second-order quantifiers of full SO-HORN). Both BIT-free endpoints are formalized: \
+    SuccHornDefinable uses one SO∃-Horn sentence with quantifier-free guards (IsQF guards, \
+    equivalent via DNF clause splitting to Exercise 3.2.20's literal conjunctions) over \
+    succEndpointLanguage L = (L, succ, 0, max) (no built-in BIT, <=, or 1; Gradel2007 Exercise \
+    3.2.20, historical credit to Gradel1992), and OrderHornDefinable uses one SO∃-Horn sentence \
+    with arbitrary first-order guards over orderLanguage L = (L, <=) (no built-in BIT, succ, or \
+    constants; Gradel2007 Theorem 3.2.18). The corollaries retain the equivalent HornDefinable \
+    formulation with quantifier-free guards over language (succLanguage L) (canonical <=, BIT, 0, \
+    1, max, and non-wrapping succ)."
 
 register_result "fo-tc-nl" where
   title := "FO(TC) is contained in NL on ordered structures"
@@ -5209,18 +5255,41 @@ register_result "immerman-nl-capture" where
   title := "Immerman: FO(TC) and FO(positive TC) capture NL on ordered structures"
   topic := "descriptive complexity"
   sources := [
-    { paper := Immerman1987, theorem := "Theorem 3.1", locator := unverified },
-    { paper := Immerman1988, theorem := "Corollary 3", locator := unverified }
+    { paper := Immerman1987, theorem := "Theorem 3.1 and Lemma 3.2",
+      locator := "Section 3, pp. 6-7" },
+    { paper := Immerman1988, theorem := "Corollary 3(1)", locator := "p. 4" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.succTCDefinable_iff_encodedLanguage_mem_NL,
+    Cslib.Logic.FO.Ordered.succPosTCDefinable_iff_encodedLanguage_mem_NL,
+    Cslib.Logic.FO.Ordered.succTCDefinable_iff_succPosTCDefinable
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.tcDefinable_iff_encodedLanguage_mem_NL,
     Cslib.Logic.FO.Ordered.posTCDefinable_iff_encodedLanguage_mem_NL
   ]
-  scope := "Canonically ordered finite structures over a finite relational vocabulary, with \
-    universes Fin n, n ≥ 2, and numeric symbols order, BIT, zero, one and maximum computed \
-    from the size. One FO(TC) sentence defines the query iff its source-only encoded language \
-    (encStructure) is in native NL; positive closures suffice. Malformed table shapes and \
-    universes below two are rejected."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Immerman1987 \
+    (capture.pdf, Section 3, Theorem 3.1 and Lemma 3.2, pp. 6-7) and Immerman1988 (space.pdf, \
+    Corollary 3(1), p. 4): faithful. Verified SuccTCDefinable and SuccPosTCDefinable over pure \
+    non-wrapping succLanguage L = (L, succ) with zero hidden BIT, <=, 0, 1, or max, capturing \
+    native NL under source-only encStructure (Corollary 3(2) single-TC normal form is not \
+    formalized here). Pinned sources: Immerman1987 capture.pdf \
+    (https://people.cs.umass.edu/~immerman/pub/capture.pdf, SHA-256 d3790a48e149); Immerman1988 \
+    space.pdf (https://people.cs.umass.edu/~immerman/pub/space.pdf, SHA-256 c4c9cbffb1dd)."
+  scope := "Canonically ordered finite structures over a finite relational vocabulary with \
+    universes Fin n, n ≥ 2, under source-only encStructure (malformed table shapes and universes \
+    below two are rejected). SuccTCDefinable and SuccPosTCDefinable formalize the BIT-free \
+    capture over the pure non-wrapping successor vocabulary succLanguage L = (L, succ) with no \
+    built-in BIT, <=, 0, 1, or max (eliminating numeric symbols via Immerman1987 Lemma 3.2 and \
+    BitReachability, and omitting 0 and max since both are FO-definable from successor on Fin n, \
+    n ≥ 2): one FO(TC) or positive FO(TC) sentence over succLanguage L defines the query iff its \
+    encoded language is in native NL, and positive closures suffice \
+    (succTCDefinable_iff_succPosTCDefinable; Immerman1988 Corollary 3(2)'s single quantifier-free \
+    TC normal form is not formalized here). The corollaries retain the equivalent full \
+    numeric-vocabulary capture over Ordered.language L (with canonical <=, BIT, 0, 1, and max \
+    computed from n)."
 
 register_result "immerman-reach-nl-complete" where
   title := "Immerman: REACH is NL-complete under ordered first-order reductions"
@@ -5286,17 +5355,37 @@ register_result "immerman-l-capture" where
   title := "Immerman: FO(DTC) captures L on ordered structures"
   topic := "descriptive complexity"
   sources := [
-    { paper := Immerman1987, theorem := "Theorem 4.2", locator := unverified }
+    { paper := Immerman1987, theorem := "Theorem 4.2(1) and Lemma 3.2",
+      locator := "Section 4, p. 11 (Theorem 4.2(1), proof p. 12) and Section 3, pp. 6-7 \
+        (Lemma 3.2)" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.succDTCDefinable_iff_encodedLanguage_mem_L
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.dtcDefinable_iff_encodedLanguage_mem_L
   ]
-  scope := "Canonically ordered finite structures over a finite relational vocabulary, with \
-    universes Fin n, n ≥ 2, and numeric symbols order, BIT, zero, one and maximum computed \
-    from the size. One FO(DTC) sentence defines the query iff its source-only encoded \
-    language (encStructure) is in native L. Deterministic closure is reflexive transitive \
-    closure of the deterministic reduct on tuples of fixed width. Malformed table shapes and \
-    universes below two are rejected."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Immerman1987 \
+    (capture.pdf, Section 4 Theorem 4.2(1) p. 11, proof p. 12, and Section 3 Lemma 3.2 pp. 6-7): \
+    faithful. Verified SuccDTCDefinable over pure non-wrapping succLanguage L = (L, succ) with \
+    zero hidden BIT, <=, 0, 1, or max and DTC.interpretation matching phi_d / TC(phi_d) verbatim, \
+    capturing native L under source-only encStructure (Theorem 4.2(2) 1GAP FO-completeness is not \
+    formalized here). Pinned source: Immerman1987 capture.pdf \
+    (https://people.cs.umass.edu/~immerman/pub/capture.pdf, SHA-256 d3790a48e149)."
+  scope := "Canonically ordered finite structures over a finite relational vocabulary with \
+    universes Fin n, n ≥ 2, under source-only encStructure (malformed table shapes and universes \
+    below two are rejected). SuccDTCDefinable formalizes the BIT-free capture over the pure \
+    non-wrapping successor vocabulary succLanguage L = (L, succ) with no built-in BIT, <=, 0, 1, \
+    or max (eliminating numeric symbols via Immerman1987 Lemma 3.2 and BitReachability, and \
+    omitting 0 and max since both are FO-definable from successor on Fin n, n ≥ 2): one FO(DTC) \
+    sentence over succLanguage L defines the query iff its encoded language is in native L \
+    (Immerman1987 Theorem 4.2(1); Theorem 4.2(2)'s 1GAP first-order completeness is not \
+    formalized here). Deterministic closure is reflexive transitive closure of the deterministic \
+    reduct on tuples of fixed width. The corollary dtcDefinable_iff_encodedLanguage_mem_L retains \
+    the equivalent full numeric-vocabulary capture over Ordered.language L (with canonical <=, \
+    BIT, 0, 1, and max computed from n)."
 
 register_result "ordered-projection-reducibility" where
   title := "Immerman-Landau: ordered FO and QF projections compose and refine FO reductions"
@@ -10662,45 +10751,49 @@ register_result "pedersen-commitment-hiding-native" where
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_statisticalHiding
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Pedersen1991 \
-    (CRYPTO '91 LNCS 576, Section 3, p. 131, Theorem 3.1 first sentence) and BonehShoup2023 \
-    (Version 0.6, Section 8.12, pp. 344 and 346, cited in scope): faithful on all six criteria; \
-    uses the scheme's own fair-coin samplers and transparently states the generated-key h = 0 and \
-    4/2^n statistical distance deviations. Pinned source: Wayback copy of \
-    https://link.springer.com/content/pdf/10.1007/3-540-46766-1_9.pdf (CRYPTO '91 LNCS 576, pp. \
-    129-140; SHA-256 79c0634a04b7); \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Version 0.6; SHA-256 \
-    67bc4507f755)."
+  review := .recorded
   scope := "A statistical variant of the first sentence of Theorem 3.1, whose exact form is \
     pedersen-commitment-hiding, stated directly as CommitmentScheme.StatisticalHiding for \
     pedersenScheme under pedersenKeyDistProb, with both keys and commitments drawn by the \
-    scheme's own fair-coin samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, \
-    by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly and \
-    concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). \
-    Here the group is any prime-order group family, written additively, so the commitment is \
-    m·g + r·h, and the conclusion is a negligible game advantage, not an equality of \
-    distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
-    the group d from an arbitrary setup law, with no efficiency condition, then the key h = α·g \
-    with α from the fair-coin program sampleExp (pedersenKeyGenProb), and gives the adversary \
-    the encoded key (d, h). The adversary chooses two words and receives the commitment string, \
-    without the opening, for the word selected by the hidden bit, with r drawn by \
-    pedersenScheme.commitDist n = ProbComp.eval (pedersenCommitProb n), again by sampleExp; each \
-    draw is within statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary \
-    words of naturals below q, read as elements of Z_q; if either word is not one, both worlds \
-    commit to the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 \
-    (p. 344), for a scheme with a public key (Section 8.12's schemes have none), played against \
-    every Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). \
-    The key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
-    error: advantage_pedersenHidingGame_le bounds the advantage by 1/m + 4/2^n when every group \
-    in the setup's support has order at least m. The theorem therefore asks that every group in \
-    the support at parameter n have order at least m n > 0 with 1/m n negligible, where Pedersen \
-    asks only that q be a large prime; it does not apply to groups of bounded order, which the \
-    exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
-    (advantage_pedersenHidingForKey_le_of_ne_zero). The samplers in the game are the ones proved \
-    correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
-    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb)."
+    scheme's own fair-coin nonzero samplers. Pedersen fixes g and h, chosen so that nobody knows \
+    log_g h, by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly \
+    and concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, \
+    p. 130). Here the group is any prime-order group family, written additively, so the \
+    commitment is m·g + r·h, and the conclusion is a negligible game advantage, not an equality \
+    of distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
+    the group d from an arbitrary setup law, with no efficiency condition, then \
+    the non-identity key h = α·g with nonzero α from the fair-coin program \
+    sampleNonzeroExp (pedersenKeyGenProb, within statistical distance 1/2^n of \
+    uniform on (Z_q)ˣ via advantage_bind_pedersenKeyGenProb_units_le, \
+    guaranteeing key.element ≠ 0 on support via mem_support_pedersenKeyGenProb_iff), \
+    and gives the adversary the encoded key (d, h). The adversary chooses two \
+    words and receives the commitment string, without the opening, for the word \
+    selected by the hidden bit, with r drawn by pedersenScheme.commitDist n = \
+    (ProbComp.eval (pedersenCommitProb n)).map (·.getD ([], [])), where \
+    pedersenCommitProb validates validPedersenMessageBool (returning pure none \
+    on invalid or non-canonical messages) and samples nonzero blinding r via \
+    sampleNonzeroExp (within 1/q + 1/2^n of uniform on Z_q, matched by \
+    deterministic public evaluation in pedersenPublicOperations). Messages are \
+    canonical binary words of naturals below q, read as elements of Z_q; if \
+    either word is not one, both worlds commit to the first word (yielding \
+    ([], []) when msg₀ itself is invalid). This is the hiding experiment of \
+    [BonehShoup2023], Section 8.12 (p. 344), for a scheme with a public key \
+    (Section 8.12's schemes have none), played against every \
+    Encryption.WordAdversary with no efficiency bound, as in unconditional \
+    hiding (p. 346). Because every generated key has h ≠ 0, there is no \
+    zero-key loss: at any fixed key h ≠ 0 the fair-coin bound is \
+    2 * (order d)⁻¹ + 2 / 2 ^ n (advantage_pedersenHidingForKey_le_of_ne_zero), \
+    and advantage_pedersenHidingGame_le (with concrete wrapper \
+    indistinguishableWithin_pedersenHidingGame) bounds the advantage by \
+    2 / m + 2 / 2 ^ n when every group in the setup's support has order at \
+    least m > 0. The theorem therefore asks that every group in the support at \
+    parameter n have order at least m n > 0 with 1/m n negligible, where \
+    Pedersen asks only that q be a large prime; it does not apply to groups of \
+    bounded order, which the exact statement covers. The samplers and native \
+    hiding experiment in the game are proved correct with valid messages and \
+    nonzero openings (pedersenVerify_of_mem_support_pedersenCommitProb) and \
+    strict PPT (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb, \
+    isPPTOn_pedersenHidingProbExperiment)."
 
 register_result "pedersen-commitment-binding" where
   title := "Pedersen commitments are computationally binding under the discrete-logarithm \
@@ -10708,77 +10801,72 @@ register_result "pedersen-commitment-binding" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Theorem 10.4 and Fact 10.3",
-      locator := "Section 10.6.1, pp. 414–415; binding: Section 8.12, pp. 344 and 346" },
+      locator := "Section 10.6.1, pp. 414-415; binding: Section 8.12, pp. 344 and 346" },
     { paper := Pedersen1991, theorem := "Theorem 3.1 (second sentence)",
       locator := "Section 3, p. 131" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Boneh-Shoup \
-    v0.6 (Jan. 2023), Section 10.6.1, Fact 10.3 and Theorem 10.4 (printed pp. 414-415, PDF pp. \
-    430-431) with Section 8.12 binding (pp. 344, 346), and Pedersen 1991 (CRYPTO '91, LNCS 576), \
-    Section 3, Theorem 3.1 second sentence (printed p. 131, PDF p. 3, SHA-256 verified). Verified \
-    that pedersenScheme_binding_pedersenKeyDistProb faithfully formalizes computational binding \
-    under PrimeOrderGroupFamily.DiscreteLog with certified PPT extraction. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Version 0.6, Jan. 2023; \
-    SHA-256 67bc4507f755); https://reaction.la/security/pedersons_secret_sharing.pdf (Pedersen, \
-    CRYPTO '91, Springer LNCS 576, pp. 129-140, byte-identical to publisher PDF recorded in \
-    manual/sources.md; SHA-256 79c0634a04b7)."
+  review := .recorded
   scope := "Over any prime-order group family and setup law for the group, under the \
     discrete-logarithm assumption DiscreteLog for that setup law (Attack Game 10.4 and \
     Definition 10.6, p. 409), Pedersen's scheme pedersenScheme is binding \
     (CommitmentScheme.Binding, the binding experiment of Section 8.12, p. 344) under the key \
-    law pedersenKeyDistProb: draw the group d, then h = α·g with α from the fair-coin program \
-    sampleExp, within statistical distance 1/2^n of uniform on Z_q, where Theorem 10.4 draws h \
-    uniformly. Adversaries are uniform strict PPT word programs reading 1^n and the encoded key \
-    (d, h) and outputting (c, (m₀, o₀), (m₁, o₁)); they win when m₀ ≠ m₁ and both openings \
-    verify. Messages must be canonical binary words of naturals below q, while openings may be \
-    any words, read modulo q, which admits more adversaries than canonical openings would. A \
-    binding break is a collision of H_dl(m, o) = g^m h^o, so the scheme is Section 8.12's \
-    commitment from a collision-resistant hash (p. 346) with the hash H_dl of Section 10.6.1; \
-    the explicit reduction pedersenToDLAdversary computes the logarithm as in Fact 10.3 and is \
-    certified strict PPT (isPPTOn_pedersenToDLAdversary). The setup law need not be efficiently \
-    samplable; the assumption is Boneh–Shoup's when it is. Asymptotic; the per-parameter bound \
-    succProbability_pedersenBindingGame_pedersenKeyDistProb_le adds 1/2^n to the \
-    discrete-logarithm success probability. The second sentence of [Pedersen1991], \
-    Theorem 3.1, is the extraction identity: if s ≠ s' and E(s, t) = E(s', t'), then \
-    t ≠ t' mod q and log_g h = (s − s')/(t' − t) mod q, which is what pedersenToDLAdversary \
-    computes (extractNat_eq_of_pedersenCommit_eq). Pedersen reads it as binding unless the \
-    committer can find log_g h, for g and h chosen so that nobody knows log_g h (p. 131); the \
-    binding game and the discrete-logarithm assumption are Boneh–Shoup's."
+    law pedersenKeyDistProb: draw the group d, then h = α·g with nonzero α from the fair-coin \
+    program sampleNonzeroExp (pedersenKeyGenProb), within statistical distance 1/2^n of uniform \
+    on (Z_q)ˣ (guaranteeing h ≠ 0 on support via mem_support_pedersenKeyGenProb_iff), where \
+    Theorem 10.4 draws h uniformly. Adversaries are uniform strict PPT word programs reading 1^n \
+    and the encoded key (d, h) and outputting (c, (m₀, o₀), (m₁, o₁)); they win when m₀ ≠ m₁ and \
+    both openings verify. Messages must be canonical binary words of naturals below q \
+    (validPedersenMessageBool), while openings may be any words, read modulo q, which admits more \
+    adversaries than canonical openings would. A binding break is a collision of \
+    H_dl(m, o) = g^m h^o, so the scheme is Section 8.12's commitment from a collision-resistant \
+    hash (p. 346) with the hash H_dl of Section 10.6.1; the explicit reduction \
+    pedersenToDLAdversary computes the logarithm as in Fact 10.3 and is certified strict PPT \
+    (isPPTOn_pedersenToDLAdversary). The setup law need not be efficiently samplable; the \
+    assumption is Boneh-Shoup's when it is. Asymptotic; the per-parameter bound \
+    succProbability_pedersenBindingGame_pedersenKeyDistProb_le adds only 1/2^n (with zero \
+    1/q loss) to the discrete-logarithm success probability: \
+    advantage_bind_pedersenKeyGenProb_units_le replaces pedersenKeyGenProb with uniform \
+    (Z_q)ˣ at cost 1/2^n, and because isBindingCollision_pedersenScheme_zero_eq_false rules \
+    out binding collisions at h = 0 (so pedersenToDLAdversary outputs 0 = α with probability \
+    1 at α = 0), uniform_units_bind_le_uniform_zmod bridges uniform (Z_q)ˣ to uniform Z_q \
+    with zero extra loss (complemented by the converse reduction in \
+    pedersen-commitment-hiding-sharpness-and-converse-dl). The second sentence of \
+    [Pedersen1991], Theorem 3.1, is the extraction identity: if s ≠ s' and \
+    E(s, t) = E(s', t'), then t ≠ t' mod q and log_g h = (s - s')/(t' - t) mod q, which is \
+    what pedersenToDLAdversary computes (extractNat_eq_of_pedersenCommit_eq). Pedersen reads \
+    it as binding unless the committer can find log_g h, for g and h chosen so that nobody \
+    knows log_g h (p. 131); the binding game and the discrete-logarithm assumption are \
+    Boneh-Shoup's."
 
 register_result "dlog-from-two-representations" where
   title := "Two different representations of one group element relative to g and h give \
-    log_g h = (α − α′)/(β′ − β)"
+    log_g h = (α - α′)/(β′ - β)"
   topic := "cryptography"
   sources := [
-    { paper := BonehShoup2023, theorem := "Fact 10.3", locator := "Section 10.6.1, pp. 414–415" }
+    { paper := BonehShoup2023, theorem := "Fact 10.3", locator := "Section 10.6.1, pp. 414-415" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.extractNat_eq_of_pedersenCommit_eq,
     Cslib.Crypto.PrimeOrderGroupFamily.extractNat_eq_of_isBindingCollision_pedersenScheme
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 10.6.1, Fact 10.3, printed pp. 414-415): verified \
-    extractNat_eq_of_pedersenCommit_eq and extractNat_eq_of_isBindingCollision_pedersenScheme \
-    (with computableInPolyTime_extractNat in DiscreteLog/Extract.lean) match Fact 10.3. Pinned \
-    source: https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A \
-    Graduate Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
+  review := .recorded
   scope := "In the group of any description d of a PrimeOrderGroupFamily, of prime order q with \
     generator g and written additively, a representation of an element relative to g and h is \
     a pair (m, r) with m·g + r·h equal to it (pedersenCommit d h m r), the book's g^α h^β. \
     extractNat_eq_of_pedersenCommit_eq: if h = α·g and two pairs (m₀, r₀) ≠ (m₁, r₁), natural \
     numbers read in Z_q, represent the same element, then extractNat q r₁ m₀ r₀ m₁, which is \
-    (r₁ − r₀)⁻¹(m₀ − m₁) in Z_q, the book's (α − α′)/(β′ − β), equals α. \
+    (r₁ - r₀)⁻¹(m₀ - m₁) in Z_q, the book's (α - α′)/(β′ - β), equals α. \
     extractNat_eq_of_isBindingCollision_pedersenScheme states the same for a word-level binding \
-    collision of pedersenScheme, whose two messages are distinct canonical numbers below q. \
-    extractNat computes on natural numbers and inverts by Fermat's little theorem; \
-    computableInPolyTime_extractNat, in DiscreteLog/Extract.lean, certifies that it is \
+    collision of pedersenScheme, whose two messages are distinct canonical binary words of \
+    naturals below q (validated by validPedersenMessageBool) and whose honest sampler \
+    pedersenCommitProb emits nonzero openings in {1, ..., q - 1} via sampleNonzeroExp \
+    (pedersenVerify_of_mem_support_pedersenCommitProb), while pedersenVerify accepts arbitrary \
+    opening words read modulo q and isBindingCollision_pedersenScheme_zero_eq_false rules out \
+    collisions at h = 0. extractNat computes on natural numbers and inverts by Fermat's little \
+    theorem; computableInPolyTime_extractNat, in DiscreteLog/Extract.lean, certifies that it is \
     polynomial time in the group description and the four binary numbers, which is the book's \
     'efficiently compute'. It is not listed because the theorems of one entry share a defining \
     module."
