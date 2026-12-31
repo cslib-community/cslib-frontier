@@ -24,9 +24,11 @@ the statically typed three-role pull-to-push bridge (`UC.TypedPush`). The signat
 ## Main definitions and results
 
 * Exact `0`-error simulations in `ucTypedPushSystem`:
-  `eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal` (dummy adversary, threshold `t`),
+  `eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal` (dummy adversary, threshold `t`,
+  separate real/ideal fuels `ucPullBridgeFuel bZ 1` / `ucPullBridgeFuel bZ 2`),
   `eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal_adv` (general adversary with
-  per-activation external-query bound `tA`), and
+  per-activation external-query bound `tA`, separate fuels `ucPullBridgeFuel bZ tA` /
+  `ucPullBridgeFuel bZ (tA * 2)`), and
   `eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal_of_cap_zero_or_univ` (sharp `0`-query
   ideal fuel `ucPullBridgeFuel bZ 0` when `cap κ = 0 ∨ C = Finset.univ`). `Computational.Close`
   follows directly via `Computational.Close.of_eval_eq`.
@@ -46,7 +48,8 @@ the statically typed three-role pull-to-push bridge (`UC.TypedPush`). The signat
   `isPPT_ideal_exec_multiDS_execCut_typedPush`.
 * Separations and sharpness in `ucTypedPushGame`:
   `not_typedPush_multiDSWord_indistinguishableWithin_of_lt_card` (per-`C` threshold sharpness
-  lifting `multiDSEquivTest`, even at `msgCap κ = 0`), plus `multiDSBroadcastStepProbeEnv` and
+  lifting `multiDSEquivTest` against every unbounded simulator at every ideal fuel, even at
+  `msgCap κ = 0`), plus `multiDSBroadcastStepProbeEnv` and
   `typedPush_multiDSWord_broadcastStepProbe_sharp` (exact `6`-vs-`7` real and `8`-vs-`9` ideal
   fuel separation witnessing `multiDSWordSim` spending `2` external queries in one activation).
 
@@ -61,8 +64,9 @@ Theorem 3. `Profile.execCut` lifts inherit `SteadyAdversaryAdmissible` and `HasP
 from `CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/MultiExecCut.lean`; strict-PPT
 eligibility alone does not supply external-query
 bounds, so `bZ` and `tA` appear as explicit hypotheses for the pull-to-push bridge. Dummy-adversary
-`execCut` strict-PPT laws need no extra adversary query hypothesis and keep tight real-only fuel
-`ucPullBridgeFuel (bZ κ z) 1`.
+`execCut` strict-PPT laws need no extra adversary query hypothesis, with tight real-only fuel
+`ucPullBridgeFuel (bZ κ z) 1` on `isPPT_real_exec_multiDS_execCut_dummy_typedPush` and
+`ucPullBridgeFuel (bZ κ z) 2` on `isPPT_ideal_exec_multiDS_execCut_dummy_typedPush`.
 
 ## References
 
@@ -106,6 +110,18 @@ private theorem eval_exec_multiDSWordProtocol_eq_ideal_of_cap_zero_or_univ_aux
   · exact eval_exec_multiDSWordProtocol_eq_ideal_adv t cap msgCap A Finset.univ
       (Or.inr rfl) Z κ z
 
+private theorem compSim_multiDSWordSim_isExtQueryBounded_zero {n κ : ℕ} {Q R : Type}
+    (t : ℕ) (cap msgCap : ℕ → ℕ)
+    (A : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
+      (MultiDSFullNetQ n) (DSFullNetR n (List Bool)) Q R)
+    (C : Finset (Fin n)) (h : cap κ = 0 ∨ C = Finset.univ) {tA : ℕ}
+    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA) :
+    (compSim (multiDSWordSim n t cap msgCap) A κ C).IsExtQueryBounded 0 := by
+  rw [show compSim (multiDSWordSim n t cap msgCap) A κ C =
+    (A κ C).comp (multiDSWordSim n t cap msgCap κ C) from rfl, ← Nat.mul_zero tA]
+  exact Machine.IsExtQueryBounded.comp hA
+    (multiDSWordSim_isBounded_zero n t cap msgCap κ h).isExtQueryBounded
+
 end Budgets
 
 /-! ### Exact `0`-error simulations in `ucTypedPushSystem` -/
@@ -113,49 +129,50 @@ end Budgets
 section ExactSimulations
 
 /-- Exact `0`-error dummy-adversary simulation of `multiDSWordProtocol` against `fMultiBCWord`
-inside `ucTypedPushSystem` for `C.card ≤ t ∨ C = Finset.univ` once `ucPullBridgeFuel bZ 2 ≤ fuel`.
-Apply `Computational.Close.of_eval_eq` to obtain `Computational.Close`. -/
+inside `ucTypedPushSystem` for `C.card ≤ t ∨ C = Finset.univ` with separate real/ideal fuel
+budgets `ucPullBridgeFuel bZ 1 ≤ fuel₁` and `ucPullBridgeFuel bZ 2 ≤ fuel₂`. Apply
+`Computational.Close.of_eval_eq` to obtain `Computational.Close`. -/
 theorem eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal {n : ℕ} (t : ℕ)
     (cap msgCap : ℕ → ℕ) (C : Finset (Fin n)) (hC : C.card ≤ t ∨ C = Finset.univ)
     (Z : Environment n (MultiBCInput n) (BroadcastOutput (List Bool))
       (RoutedNetQ n (MultiBCInput n) (MultiDSFullNetQ n))
       (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))))
-    (κ : ℕ) (z : List Bool) {bZ fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hfuel : ucPullBridgeFuel bZ 2 ≤ fuel) :
+    (κ : ℕ) (z : List Bool) {bZ fuel₁ fuel₂ : ℕ}
+    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
+    (hfuel₁ : ucPullBridgeFuel bZ 1 ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ 2 ≤ fuel₂) :
     (TypedPush.exec (ucTypedPushSystem (multiDSWordProtocol n t cap msgCap)
-        (dummyAdversary n _ _) C Z κ) z fuel).eval =
+        (dummyAdversary n _ _) C Z κ) z fuel₁).eval =
       (TypedPush.exec (ucTypedPushSystem (fMultiBCWord n cap msgCap).toProtocol
-        (multiDSWordSim n t cap msgCap) C Z κ) z fuel).eval := by
+        (multiDSWordSim n t cap msgCap) C Z κ) z fuel₂).eval := by
   rw [eval_exec_ucTypedPushSystem _ (dummyAdversary n _ _) C Z κ z hZ
-        (Machine.isExtQueryBounded_id _)
-        ((ucPullBridgeFuel_mono le_rfl (by omega : 1 ≤ 2)).trans hfuel),
+        (Machine.isExtQueryBounded_id _) hfuel₁,
     eval_exec_ucTypedPushSystem _ (multiDSWordSim n t cap msgCap) C Z κ z hZ
-      (multiDSWordSim_isBounded n t cap msgCap κ C).isExtQueryBounded hfuel]
+      (multiDSWordSim_isBounded n t cap msgCap κ C).isExtQueryBounded hfuel₂]
   exact eval_exec_multiDSWordProtocol_eq_ideal t cap msgCap C hC Z κ z
 
 /-- Exact `0`-error general-adversary simulation of `multiDSWordProtocol` against `fMultiBCWord`
 inside `ucTypedPushSystem` under `C.card ≤ t ∨ C = Finset.univ`, per-run environment query bound
-`bZ`, and per-activation adversary external-query bound `tA`. Apply `Computational.Close.of_eval_eq`
-to obtain `Computational.Close`. -/
+`bZ`, per-activation adversary external-query bound `tA`, and separate real/ideal fuel budgets
+`ucPullBridgeFuel bZ tA ≤ fuel₁` and `ucPullBridgeFuel bZ (tA * 2) ≤ fuel₂`. Apply
+`Computational.Close.of_eval_eq` to obtain `Computational.Close`. -/
 theorem eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal_adv {n : ℕ} {Q R : Type}
     (t : ℕ) (cap msgCap : ℕ → ℕ)
     (A : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
       (MultiDSFullNetQ n) (DSFullNetR n (List Bool)) Q R)
     (C : Finset (Fin n)) (hC : C.card ≤ t ∨ C = Finset.univ)
     (Z : Environment n (MultiBCInput n) (BroadcastOutput (List Bool)) Q R)
-    (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
+    (κ : ℕ) (z : List Bool) {bZ tA fuel₁ fuel₂ : ℕ}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
     (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA)
-    (hfuel : ucPullBridgeFuel bZ (tA * 2) ≤ fuel) :
+    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ (tA * 2) ≤ fuel₂) :
     (TypedPush.exec (ucTypedPushSystem (multiDSWordProtocol n t cap msgCap) A C Z κ)
-        z fuel).eval =
+        z fuel₁).eval =
       (TypedPush.exec (ucTypedPushSystem (fMultiBCWord n cap msgCap).toProtocol
-        (compSim (multiDSWordSim n t cap msgCap) A) C Z κ) z fuel).eval := by
-  rw [eval_exec_ucTypedPushSystem _ A C Z κ z hZ hA
-        ((ucPullBridgeFuel_mono le_rfl (by omega : tA ≤ tA * 2)).trans hfuel),
+        (compSim (multiDSWordSim n t cap msgCap) A) C Z κ) z fuel₂).eval := by
+  rw [eval_exec_ucTypedPushSystem _ A C Z κ z hZ hA hfuel₁,
     eval_exec_ucTypedPushSystem _ (compSim (multiDSWordSim n t cap msgCap) A) C Z κ z hZ
       (Machine.IsExtQueryBounded.comp hA
-        (multiDSWordSim_isBounded n t cap msgCap κ C).isExtQueryBounded) hfuel]
+        (multiDSWordSim_isBounded n t cap msgCap κ C).isExtQueryBounded) hfuel₂]
   exact eval_exec_multiDSWordProtocol_eq_ideal_adv t cap msgCap A C hC Z κ z
 
 /-- Exact `0`-error simulation at `cap κ = 0 ∨ C = Finset.univ` for arbitrary `t`, `C`, and `A`:
@@ -175,14 +192,9 @@ theorem eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal_of_cap_zero_or_
         z fuel₁).eval =
       (TypedPush.exec (ucTypedPushSystem (fMultiBCWord n cap msgCap).toProtocol
         (compSim (multiDSWordSim n t cap msgCap) A) C Z κ) z fuel₂).eval := by
-  have hS0 : (compSim (multiDSWordSim n t cap msgCap) A κ C).IsExtQueryBounded 0 := by
-    rw [show compSim (multiDSWordSim n t cap msgCap) A κ C =
-      (A κ C).comp (multiDSWordSim n t cap msgCap κ C) from rfl, ← Nat.mul_zero tA]
-    exact Machine.IsExtQueryBounded.comp hA
-      (multiDSWordSim_isBounded_zero n t cap msgCap κ h).isExtQueryBounded
   rw [eval_exec_ucTypedPushSystem _ A C Z κ z hZ hA hfuel₁,
-    eval_exec_ucTypedPushSystem _ (compSim (multiDSWordSim n t cap msgCap) A) C Z κ z hZ hS0
-      hfuel₂]
+    eval_exec_ucTypedPushSystem _ (compSim (multiDSWordSim n t cap msgCap) A) C Z κ z hZ
+      (compSim_multiDSWordSim_isExtQueryBounded_zero t cap msgCap A C h hA) hfuel₂]
   exact eval_exec_multiDSWordProtocol_eq_ideal_of_cap_zero_or_univ_aux t cap msgCap A C h Z z
 
 end ExactSimulations
@@ -359,20 +371,18 @@ theorem typedPush_multiDSWord_indistinguishableWithin_of_cap_zero_or_univ {n : �
       (ucTypedPushGame (multiDSWordProtocol n t cap msgCap) A f₁)
       (ucTypedPushGame (fMultiBCWord n cap msgCap).toProtocol
         (compSim (multiDSWordSim n t cap msgCap) A) f₂)
-      Within (fun _ _ => 0) := by
-  intro κ r test hw
-  obtain ⟨b₁, hZ₁, hf₁⟩ := h₁ κ r test hw
-  obtain ⟨b₂, hZ₂, hf₂⟩ := h₂ κ r test hw
-  have hmin : ProbOracleComp.IsQueryBounded (test.env κ test.aux) (min b₁ b₂) := by
-    by_cases hle : b₁ ≤ b₂
-    · simpa [min_eq_left hle] using hZ₁
-    · simpa [min_eq_right (le_of_not_ge hle)] using hZ₂
-  have heq := eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal_of_cap_zero_or_univ
-    t cap msgCap A test.corrupted (h0 κ r test hw) test.env test.aux hmin
-    (hA κ test.corrupted)
-    ((ucPullBridgeFuel_mono (min_le_left b₁ b₂) le_rfl).trans hf₁)
-    ((ucPullBridgeFuel_mono (min_le_right b₁ b₂) le_rfl).trans hf₂)
-  simp only [ucTypedPushGame, typedPushGame, heq, Game.advantage_self, le_rfl]
+      Within (fun _ _ => 0) :=
+  ucTypedPushGame_indistinguishableWithin
+    (fun κ r test hw => by
+      simp only [ucGame,
+        eval_exec_multiDSWordProtocol_eq_ideal_of_cap_zero_or_univ_aux t cap msgCap A
+          test.corrupted (h0 κ r test hw) test.env test.aux,
+        Game.advantage_self, le_rfl])
+    (fun κ r test hw => let ⟨b, hZ, hf⟩ := h₁ κ r test hw
+      ⟨b, tA κ, hZ, hA κ test.corrupted, hf⟩)
+    (fun κ r test hw => let ⟨b, hZ, hf⟩ := h₂ κ r test hw
+      ⟨b, 0, hZ, compSim_multiDSWordSim_isExtQueryBounded_zero t cap msgCap A test.corrupted
+        (h0 κ r test hw) (hA κ test.corrupted), hf⟩)
 
 end ConcreteGames
 
@@ -397,10 +407,10 @@ theorem multiDSWord_execCut_dummy_typedPush_of_card_le (n t : ℕ) [NeZero n]
     (hZb : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
     (hfuel₁ : ∀ κ z, ucPullBridgeFuel (bZ κ z) 1 ≤ fuel₁ κ z)
     (hfuel₂ : ∀ κ z, ucPullBridgeFuel (bZ κ z) 2 ≤ fuel₂ κ z) :
-    let outer := multiDSRoutedNetPort n
-    (multiDSExecCutTarget n cap msgCap outer).Eligible outer (multiDSWordSim n t cap msgCap) ∧
-      (multiDSExecCutTarget n cap msgCap outer).Tests (multiBCPartyPort n) outer
-        (multiDSWordSim n t cap msgCap) C Z ∧
+    (multiDSExecCutTarget n cap msgCap (multiDSRoutedNetPort n)).Eligible
+        (multiDSRoutedNetPort n) (multiDSWordSim n t cap msgCap) ∧
+      (multiDSExecCutTarget n cap msgCap (multiDSRoutedNetPort n)).Tests (multiBCPartyPort n)
+        (multiDSRoutedNetPort n) (multiDSWordSim n t cap msgCap) C Z ∧
       Computational.Close
         (fun κ z => TypedPush.exec (ucTypedPushSystem (multiDSWordProtocol n t cap msgCap)
           (dummyAdversary n _ _) C Z κ) z (fuel₁ κ z))
@@ -553,9 +563,10 @@ end ExecCutLifts
 section Sharpness
 
 /-- Per-`C` threshold sharpness lifted into `ucTypedPushGame`: when `t < C.card`,
-`C.card + 2 ≤ n`, `0 < cap κ`, and `(t + 1) * (n - C.card + 1) + 5 ≤ qZ`, no simulator `Sim`
-with per-activation external-query bound `tS` achieves `ε κ qZ < 1` (even when `msgCap κ = 0`). -/
-theorem not_typedPush_multiDSWord_indistinguishableWithin_of_lt_card {n t κ qZ tS : ℕ}
+`C.card + 2 ≤ n`, `0 < cap κ`, `(t + 1) * (n - C.card + 1) + 5 ≤ qZ`, and real fuel covers
+the attack's own query count, no simulator `Sim` (with no query or runtime bound) achieves
+`ε κ qZ < 1` at any ideal fuel schedule `f₂` (even when `msgCap κ = 0`). -/
+theorem not_typedPush_multiDSWord_indistinguishableWithin_of_lt_card {n t κ qZ : ℕ}
     (cap msgCap : ℕ → ℕ)
     (Sim : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
       (MultiBCBackQ n) (BroadcastBackR n (List Bool))
@@ -563,10 +574,9 @@ theorem not_typedPush_multiDSWord_indistinguishableWithin_of_lt_card {n t κ qZ 
       (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))))
     {f₁ f₂ : ℕ → List Bool → ℕ} {ε : ℕ → ℕ → ℝ≥0}
     (C : Finset (Fin n)) (ht : t < C.card) (hhon : C.card + 2 ≤ n) (hcap : 0 < cap κ)
-    (hS : ∀ q s, ProbOracleComp.IsQueryBounded (((Sim κ C).handle q).run s) tS)
     (hq : (t + 1) * (n - C.card + 1) + 5 ≤ qZ)
-    (hfuel₁ : ucPullBridgeFuel qZ 1 ≤ f₁ κ [])
-    (hfuel₂ : ucPullBridgeFuel qZ tS ≤ f₂ κ []) (hε : ε κ qZ < 1) :
+    (hfuel₁ : ucPullBridgeFuel ((t + 1) * (n - C.card + 1) + 5) 1 ≤ f₁ κ [])
+    (hε : ε κ qZ < 1) :
     ¬ Game.IndistinguishableWithin
       (ucTypedPushGame (multiDSWordProtocol n t cap msgCap) (dummyAdversary n _ _) f₁)
       (ucTypedPushGame (fMultiBCWord n cap msgCap).toProtocol Sim f₂)
@@ -580,24 +590,27 @@ theorem not_typedPush_multiDSWord_indistinguishableWithin_of_lt_card {n t κ qZ 
     obtain ⟨h₁, hh₁, h₂, hh₂, hne⟩ := (Finset.one_lt_card (s := Cᶜ)).mp
       (by simpa only [Finset.card_compl, Fintype.card_fin] using (by omega : 1 < n - C.card))
     let test := multiDSEquivTest n t C sender cosigners h₁ h₂ []
-    have hcalls : ucWithinCalls κ qZ test :=
-      (multiDSEquivTest_ucWithinCalls n t C sender cosigners h₁ h₂ [] κ).mono hq
-    have hZ : ProbOracleComp.IsQueryBounded (test.env κ test.aux) qZ :=
-      hcalls.of_le fun q => by cases q <;> simp
+    have hcalls₀ := multiDSEquivTest_ucWithinCalls n t C sender cosigners h₁ h₂ [] κ
+    have hZ₀ : ProbOracleComp.IsQueryBounded (test.env κ test.aux)
+        ((t + 1) * (n - C.card + 1) + 5) :=
+      hcalls₀.of_le fun q => by cases q <;> simp
     have hreal : ucTypedPushGame (multiDSWordProtocol n t cap msgCap)
         (dummyAdversary n _ _) f₁ test κ = PMF.pure true := by
       rw [ucTypedPushGame_eq_ucGame (multiDSWordProtocol n t cap msgCap)
-        (dummyAdversary n _ _) f₁ hZ (Machine.isExtQueryBounded_id _) hfuel₁]
+        (dummyAdversary n _ _) f₁ hZ₀ (Machine.isExtQueryBounded_id _) hfuel₁]
       exact ucDummyGame_multiDSWord_equivTest_eq_pure_true cap msgCap [] hcap
         (by simpa [hch] using htake) (hch ▸ C.nodup_toList.take)
         (fun p hp => Finset.mem_toList.mp (List.mem_of_mem_take (hch ▸ hp)))
         (Finset.mem_compl.mp hh₁) (Finset.mem_compl.mp hh₂) hne
     have hideal : ucTypedPushGame (fMultiBCWord n cap msgCap).toProtocol Sim f₂ test κ =
-        PMF.pure false := by
-      rw [ucTypedPushGame_eq_ucGame (fMultiBCWord n cap msgCap).toProtocol Sim f₂ hZ hS hfuel₂]
-      exact ucGame_fMultiBCWord_equivTest_eq_pure_false cap msgCap Sim C sender cosigners h₁ h₂ []
+        PMF.pure false :=
+      eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false
+        (fMultiBCWord n cap msgCap).toProtocol Sim test.corrupted test.env κ test.aux
+        (ucGame_fMultiBCWord_equivTest_eq_pure_false cap msgCap Sim C sender cosigners
+          h₁ h₂ [])
+        (f₂ κ test.aux)
     intro hind
-    have hle := hind κ qZ test ⟨rfl, hcalls⟩
+    have hle := hind κ qZ test ⟨rfl, hcalls₀.mono hq⟩
     rw [hreal, hideal] at hle
     have h1 : Game.advantage (PMF.pure true) (PMF.pure false) = 1 := by
       simp [Game.advantage, Game.succProbability, PMF.pure_apply]
@@ -651,8 +664,7 @@ private theorem eval_run_multiDSBroadcastStepProbe_real {n : ℕ}
   rw [eval_run, eval_init_ucTypedPush_pure (sA := PUnit.unit) (sP := []) rfl rfl, PMF.pure_bind]
   let ts0 : UCSched n (MultiBCInput n) (BroadcastOutput (List Bool)) (MultiDSFullNetQ n)
     (DSFullNetR n (List Bool)) (RoutedNetQ n (MultiBCInput n) (MultiDSFullNetQ n))
-    (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))) :=
-    SchedulerState.initial z
+    (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))) := .initial z
   let ts1 := ts0.stepEnv S.wiring (.emit .partyQuery (sender, x))
   let ts2 := ts1.stepNode S.wiring .proto (.emit .partyReply none)
   let ts3 := ts2.stepEnv S.wiring (.emit .advQuery qAdv)
@@ -777,8 +789,7 @@ private theorem eval_run_multiDSBroadcastStepProbe_ideal {n : ℕ}
   rw [eval_run, eval_init_ucTypedPush_pure (sA := sA0) (sP := sP0) rfl rfl, PMF.pure_bind]
   let ts0 : UCSched n (MultiBCInput n) (BroadcastOutput (List Bool)) (MultiBCBackQ n)
     (BroadcastBackR n (List Bool)) (RoutedNetQ n (MultiBCInput n) (MultiDSFullNetQ n))
-    (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))) :=
-    SchedulerState.initial z
+    (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))) := .initial z
   let ts1 := ts0.stepEnv S.wiring (.emit .partyQuery (sender, x))
   let ts2 := ts1.stepNode S.wiring .proto (.emit .partyReply none)
   let ts3 := ts2.stepEnv S.wiring (.emit .advQuery qAdv)
@@ -792,8 +803,7 @@ private theorem eval_run_multiDSBroadcastStepProbe_ideal {n : ℕ}
       TypedPush.runFrom S m ts8 (ucSysState _ _ _ _ _ sE2 (.idle sA1) sP2) := fun m => by
     have hAc1 : (S.comp .adv).handle ⟨.advQuery, qAdv⟩ (.idle sA0) =
         pure (.emit .netQuery qPoll, .waiting kPoll) := by
-      change ucAdvAction <$> advance (((multiDSWordSim n t cap msgCap κ C).handle qAdv).run sA0)
-        = _
+      change ucAdvAction <$> advance (((multiDSWordSim n t cap msgCap κ C).handle qAdv).run sA0) = _
       exact (congrArg (ucAdvAction <$> advance ·) hA1).trans
         ((congrArg (ucAdvAction <$> ·) (advance_query _ _)).trans (map_pure _ _))
     have hPc (q : RoutedNetQ n (MultiBCInput n) (MultiBCBackQ n))
@@ -803,8 +813,8 @@ private theorem eval_run_multiDSBroadcastStepProbe_ideal {n : ℕ}
           (.inr q)).run s = pure (r, s')) :
         (S.comp .proto).handle ⟨.netQuery, q⟩ s = pure (.emit .netReply r, s') := by
       have h : Machine.closeProgram (((corruptRouter C
-          ((fMultiBCWord n cap msgCap).toProtocol κ C)).handle (.inr q)).run s) =
-          pure (r, s') := by rw [hp]; exact Machine.closeProgram_pure (r, s')
+          ((fMultiBCWord n cap msgCap).toProtocol κ C)).handle (.inr q)).run s) = pure (r, s') := by
+        rw [hp]; exact Machine.closeProgram_pure (r, s')
       exact (ucProtoComp_handle_net (π := (fMultiBCWord n cap msgCap).toProtocol) (C := C)
         (κ := κ) q s).trans ((congrArg ((fun y : _ × _ =>
           (PushOutcome.emit (sig := ucProtoSig n (MultiBCInput n) (BroadcastOutput (List Bool))
@@ -819,16 +829,14 @@ private theorem eval_run_multiDSBroadcastStepProbe_ideal {n : ℕ}
         ProbOracleComp.simulate_bind, queryNet, ProbOracleComp.simulate_query,
         multiDSLiftSimQuery, bcBackQFits, ProbOracleComp.simulate_pure, map_bind, map_pure]
       change ucAdvAction <$> advance (PFunctor.FreeM.bind (OracleComp.query (Sum.inr qFin)) _) = _
-      rw [advance_query, map_pure]
-      rfl
+      rw [advance_query, map_pure]; rfl
     have hPc1 := hPc qPoll rPoll sP1 sP1b hPoll
     have hPc2 := hPc qFin rFin sP1b sP2 hFin
     have hAc3 : (S.comp .adv).handle ⟨.netReply, rFin⟩
         (.waiting fun _ => pure (Sum.inr (Sum.inl DSNetR.ack), sA1)) =
         pure (.emit .advReply (.inr (.inl .ack)), .idle sA1) := by
       change ucAdvAction <$> advance (pure (Sum.inr (Sum.inl DSNetR.ack), sA1)) = _
-      rw [advance_pure, map_pure]
-      rfl
+      rw [advance_pure, map_pure]; rfl
     have hneA : PushRole.adv ∉ ts0.halted := by simp [ts0, SchedulerState.initial]
     rw [show m + 8 = (m + 6) + 2 by omega,
       runFrom_party_round (cont := fun _ => queryAdv qAdv >>= fun _ => pure true)
@@ -890,14 +898,10 @@ theorem typedPush_multiDSWord_broadcastStepProbe_sharp {n : ℕ} (t κ : ℕ)
           (dummyAdversary n _ _) C (multiDSBroadcastStepProbeEnv sender) κ) z 7)
         (typedPushGame (ucTypedPushSystem (fMultiBCWord n cap msgCap).toProtocol
           (multiDSWordSim n t cap msgCap) C (multiDSBroadcastStepProbeEnv sender) κ) z 9) = 0 := by
-  have hr6 := eval_run_multiDSBroadcastStepProbe_real t κ cap msgCap sender C z hs hcap 6
-    (Or.inl rfl)
-  have hr7 := eval_run_multiDSBroadcastStepProbe_real t κ cap msgCap sender C z hs hcap 7
-    (Or.inr rfl)
-  have hi8 := eval_run_multiDSBroadcastStepProbe_ideal t κ cap msgCap sender C z hs hcap 8
-    (Or.inl rfl)
-  have hi9 := eval_run_multiDSBroadcastStepProbe_ideal t κ cap msgCap sender C z hs hcap 9
-    (Or.inr rfl)
+  have hr := eval_run_multiDSBroadcastStepProbe_real t κ cap msgCap sender C z hs hcap
+  have hi := eval_run_multiDSBroadcastStepProbe_ideal t κ cap msgCap sender C z hs hcap
+  have hr6 := hr 6 (.inl rfl); have hr7 := hr 7 (.inr rfl)
+  have hi8 := hi 8 (.inl rfl); have hi9 := hi 9 (.inr rfl)
   simp only [↓reduceIte] at hr6 hi8
   simp only [show (7 = 6) = False by decide, show (9 = 8) = False by decide, ↓reduceIte] at hr7 hi9
   exact ⟨by simp [eval_typedPushTimeoutGame_true, hr6],
@@ -912,15 +916,20 @@ end Sharpness
 /-! ### Closed non-vacuous sanity checks -/
 
 private example :
+    let env : Environment 2 (MultiBCInput 2) (BroadcastOutput (List Bool))
+        (RoutedNetQ 2 (MultiBCInput 2) (MultiDSFullNetQ 2))
+        (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 2 (List Bool))) := fun _ _ => do
+      let r₁ ← queryParty 0 (⟨0, 0⟩, .broadcast [])
+      let r₂ ← queryAdv (.inr (.inl (⟨0, 0⟩, .stepParty 0)))
+      pure (decide (r₁ = none ∧ r₂ = .inr (.inl .ack)))
     (TypedPush.exec (ucTypedPushSystem (multiDSWordProtocol 2 1 (fun _ => 1) (fun _ => 1))
-        (dummyAdversary 2 _ _) {1}
-        (pushProbeEnv (.inr (.inl (⟨0, 0⟩, .stepParty 0)))) 0) [] (ucPullBridgeFuel 1 2)).eval =
+        (dummyAdversary 2 _ _) {1} env 0) [] (ucPullBridgeFuel 2 1)).eval =
       (TypedPush.exec (ucTypedPushSystem (fMultiBCWord 2 (fun _ => 1) (fun _ => 1)).toProtocol
-        (multiDSWordSim 2 1 (fun _ => 1) (fun _ => 1)) {1}
-        (pushProbeEnv (.inr (.inl (⟨0, 0⟩, .stepParty 0)))) 0) [] (ucPullBridgeFuel 1 2)).eval :=
+        (multiDSWordSim 2 1 (fun _ => 1) (fun _ => 1)) {1} env 0) []
+        (ucPullBridgeFuel 2 2)).eval :=
   eval_exec_ucTypedPushSystem_multiDSWordProtocol_eq_ideal 1 (fun _ => 1) (fun _ => 1) {1}
-    (Or.inl (by decide)) _ 0 []
-    ((repeatPushProbeEnv_isQueryBounded _ 1 0 []).of_le fun q => by cases q <;> simp) le_rfl
+    (Or.inl (by decide)) _ 0 [] ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0) le_rfl le_rfl
 
 private example :
     Game.advantage
@@ -941,24 +950,24 @@ private example :
       (ucTypedPushGame (multiDSWordProtocol 3 0 (fun _ => 1) (fun _ => 0))
         (dummyAdversary 3 _ _) (fun _ _ => ucPullBridgeFuel 8 1))
       (ucTypedPushGame (fMultiBCWord 3 (fun _ => 1) (fun _ => 0)).toProtocol
-        (multiDSWordSim 3 0 (fun _ => 1) (fun _ => 0)) (fun _ _ => ucPullBridgeFuel 8 2))
+        (multiDSWordSim 3 0 (fun _ => 1) (fun _ => 0)) (fun _ _ => 0))
       (fun κ q test => test.corrupted = {0} ∧ ucWithinCalls κ q test) (fun _ _ => 0) :=
   not_typedPush_multiDSWord_indistinguishableWithin_of_lt_card
-    (t := 0) (κ := 0) (qZ := 8) (tS := 2) (fun _ => 1) (fun _ => 0)
+    (t := 0) (κ := 0) (qZ := 8) (fun _ => 1) (fun _ => 0)
     (multiDSWordSim 3 0 (fun _ => 1) (fun _ => 0)) {0}
-    (by decide) (by decide) (by decide)
-    (multiDSWordSim_isBounded 3 0 (fun _ => 1) (fun _ => 0) 0 {0}).isExtQueryBounded
-    (by decide) le_rfl le_rfl zero_lt_one
+    (by decide) (by decide) (by decide) (by decide) le_rfl zero_lt_one
 
 private example :
-    Game.advantage
-      (typedPushGame (ucTypedPushSystem (multiDSWordProtocol 2 1 (fun _ => 1) (fun _ => 0))
-        (dummyAdversary 2 _ _) {1} (multiDSBroadcastStepProbeEnv 0) 0) [] 7)
-      (typedPushGame (ucTypedPushSystem (fMultiBCWord 2 (fun _ => 1) (fun _ => 0)).toProtocol
-        (multiDSWordSim 2 1 (fun _ => 1) (fun _ => 0)) {1} (multiDSBroadcastStepProbeEnv 0) 0)
-        [] 8) = 1 :=
-  (typedPush_multiDSWord_broadcastStepProbe_sharp 1 0 (fun _ => 1) (fun _ => 0) 0 {1} []
-    (by decide) (by decide)).2.2.2.2.1
+    let sysR := ucTypedPushSystem (multiDSWordProtocol 2 1 (fun _ => 1) (fun _ => 0))
+      (dummyAdversary 2 _ _) {1} (multiDSBroadcastStepProbeEnv 0) 0
+    let sysI := ucTypedPushSystem (fMultiBCWord 2 (fun _ => 1) (fun _ => 0)).toProtocol
+      (multiDSWordSim 2 1 (fun _ => 1) (fun _ => 0)) {1} (multiDSBroadcastStepProbeEnv 0) 0
+    Game.advantage (typedPushGame sysR [] 7) (typedPushGame sysI [] 8) = 1 ∧
+      Game.advantage (typedPushGame sysR [] 7) (typedPushGame sysI [] 9) = 0 :=
+  let ⟨_, _, _, _, hsep, heq⟩ :=
+    typedPush_multiDSWord_broadcastStepProbe_sharp 1 0 (fun _ => 1) (fun _ => 0) 0 {1} []
+      (by decide) (by decide)
+  ⟨hsep, heq⟩
 
 private example :
     IsPPT encBool (fun κ z => TypedPush.exec (ucTypedPushSystem
@@ -969,27 +978,23 @@ private example :
         (multiDSWordSim 2 1 (fun _ => 1) (fun _ => 1)) {1}
         (pushProbeEnv (.inr (.inl (⟨0, 0⟩, .stepParty 0)))) κ) z (ucPullBridgeFuel 1 2)) := by
   let q : RoutedNetQ 2 (MultiBCInput 2) (MultiDSFullNetQ 2) := .inr (.inl (⟨0, 0⟩, .stepParty 0))
-  let qi : (Fin 2 × MultiBCInput 2) ⊕ RoutedNetQ 2 (MultiBCInput 2) (MultiDSFullNetQ 2) :=
-    Sum.inr q
-  let env : Environment 2 (MultiBCInput 2) (BroadcastOutput (List Bool))
-      (RoutedNetQ 2 (MultiBCInput 2) (MultiDSFullNetQ 2))
-      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 2 (List Bool))) := pushProbeEnv q
+  let env := pushProbeEnv (n := 2) (In := MultiBCInput 2) (Out := BroadcastOutput (List Bool))
+    (AdvR := RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 2 (List Bool))) q
   let iface := WordInterface.exec (multiBCPartyPort 2) (multiDSRoutedNetPort 2)
-  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
   have hppt : env.IsPPT (multiBCPartyPort 2) (multiDSRoutedNetPort 2) :=
-    iface.isOraclePPTOn_lowerWith_queryIgnore (fun _ => qi) (.const _) (.const _) hlim
-      (iface.isOraclePPTOn_lowerWith_pure (.const true))
+    iface.isOraclePPTOn_lowerWith_queryIgnore (fun _ => Sum.inr q) (.const _) (.const _)
+      (by fun_prop) (iface.isOraclePPTOn_lowerWith_pure (.const true))
   have hcost : ∀ κ z, OracleComp.IsCostBounded iface.requestCost
-      (env κ z) (iface.requestCost (Sum.inr qi)) := fun _ _ =>
-    (OracleComp.IsCostBounded.query (cost := iface.requestCost) (Sum.inr qi)).bind
-      fun _ => .pure true 0
+      (env κ z) (iface.requestCost (Sum.inr (Sum.inr q))) := fun _ _ =>
+    (OracleComp.IsCostBounded.query (cost := iface.requestCost) _).bind fun _ => .pure true 0
   have hZ : (multiDSExecCutSource 2 (multiDSRoutedNetPort 2)).Tests (multiBCPartyPort 2)
       (multiDSRoutedNetPort 2) (dummyAdversary 2 _ _) {1} env :=
-    ⟨hppt, fun _ => iface.requestCost (Sum.inr qi), .const _, hcost⟩
-  have hcap : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encNat := .const 1
+    ⟨hppt, fun _ => iface.requestCost (Sum.inr (Sum.inr q)), .const _, hcost⟩
   have hZb : ∀ κ z, ProbOracleComp.IsQueryBounded (env κ z) 1 := fun κ z =>
     (repeatPushProbeEnv_isQueryBounded q 1 κ z).of_le fun q' => by cases q' <;> simp
-  exact ⟨isPPT_real_exec_multiDS_execCut_dummy_typedPush 2 1 hcap hcap hZ hZb (fun _ _ => le_rfl),
-    isPPT_ideal_exec_multiDS_execCut_dummy_typedPush 2 1 hcap hcap hZ hZb (fun _ _ => le_rfl)⟩
+  exact ⟨isPPT_real_exec_multiDS_execCut_dummy_typedPush 2 1 (.const 1) (.const 1) hZ hZb
+      (fun _ _ => le_rfl),
+    isPPT_ideal_exec_multiDS_execCut_dummy_typedPush 2 1 (.const 1) (.const 1) hZ hZb
+      (fun _ _ => le_rfl)⟩
 
 end Cslib.Crypto.Protocols.UC.DolevStrong

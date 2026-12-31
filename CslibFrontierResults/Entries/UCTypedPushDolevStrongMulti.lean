@@ -50,22 +50,26 @@ register_result "uc-typedpush-dolevstrong-multi" where
     and no equivalence with ITM UC [Canetti2020] is claimed). Fixed n and t with static \
     corruptions; omits the two-value relay cap and O(n^2) communication bound of \
     [DolevStrong1983] Theorem 3. Exact .eval equalities hold at error 0 for C.card <= t or \
-    C = Finset.univ (Computational.Close follows directly via Computational.Close.of_eval_eq), \
-    and drop ideal fuel to ucPullBridgeFuel bZ 0 when cap k = 0 or C = Finset.univ because \
-    multiDSWordSim is 0-bounded there. Concrete Game.IndistinguishableWithin realizations cover \
-    threshold-t dummy and general adversaries, the explicit UC.compose form, dishonest majority \
-    (t = n - 1), and the 0-query cap-zero-or-univ branch under per-test external-query bounds \
-    ProbOracleComp.IsQueryBounded on Z (dishonest-majority general adversaries retain \
+    C = Finset.univ with separate real/ideal fuel budgets (Computational.Close follows directly \
+    via Computational.Close.of_eval_eq), and for general adversaries A drop ideal fuel to \
+    ucPullBridgeFuel bZ 0 (keeping real fuel ucPullBridgeFuel bZ tA) when cap k = 0 or \
+    C = Finset.univ because multiDSWordSim is 0-bounded there. Concrete \
+    Game.IndistinguishableWithin realizations cover threshold-t dummy and general adversaries, \
+    the explicit UC.compose form, dishonest majority (t = n - 1), and the general-adversary \
+    0-query ideal-fuel cap-zero-or-univ branch under per-test external-query bounds \
+    ProbOracleComp.IsQueryBounded on Z (dishonest-majority general adversaries require \
     Machine.IsBounded (qA k) to also certify ucCompSimBound 2 (qA k)). Profile.execCut lifts \
     preserve multiDSExecCutTarget eligibility and test admission and transfer Computational.Close \
     and closed uniform strict-PPT output laws (arbitrary t and C), inheriting \
     SteadyAdversaryAdmissible and HasPolyRequestCost from \
     CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/MultiExecCut.lean while \
     taking explicit external-query bounds bZ and tA for the pull-to-push bridge (dummy-adversary \
-    strict-PPT laws need no extra adversary query bound and use tight real-only fuel \
-    ucPullBridgeFuel (bZ k z) 1). Per-C threshold sharpness lifts multiDSEquivTest into \
-    ucTypedPushGame (refuting every simulator with per-activation external-query bound tS when \
-    t < C.card, C.card + 2 <= n, and 0 < cap k, even at msgCap k = 0). \
-    multiDSBroadcastStepProbeEnv proves exact 6-vs-7 real and 8-vs-9 ideal fuel separation \
-    (advantage 1 at (7, 8), 0 at (7, 9)), witnessing multiDSWordSim spending 2 external queries \
-    in a reachable activation (also at msgCap k = 0)."
+    strict-PPT laws need no extra adversary query bound, with tight real-only fuel \
+    ucPullBridgeFuel (bZ k z) 1 on isPPT_real_exec_multiDS_execCut_dummy_typedPush and \
+    ucPullBridgeFuel (bZ k z) 2 on isPPT_ideal_exec_multiDS_execCut_dummy_typedPush). Per-C \
+    threshold sharpness lifts multiDSEquivTest into ucTypedPushGame (refuting every unbounded \
+    simulator Sim at every ideal fuel schedule f2 when t < C.card, C.card + 2 <= n, 0 < cap k, \
+    and real fuel meets ucPullBridgeFuel ((t + 1) * (n - C.card + 1) + 5) 1, even at \
+    msgCap k = 0). multiDSBroadcastStepProbeEnv proves exact 6-vs-7 real and 8-vs-9 ideal fuel \
+    separation (advantage 1 at (7, 8), 0 at (7, 9)), witnessing multiDSWordSim spending 2 \
+    external queries in a reachable activation (also at msgCap k = 0)."
