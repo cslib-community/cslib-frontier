@@ -7,7 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Debate.SAT.CubicFormula
+public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 public import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 import CslibFrontier.GameTheory.Debate.SAT.JointDebate
 import CslibFrontier.GameTheory.Debate.SAT.ReportAccuracy
