@@ -33,9 +33,11 @@ visit, the arguments of the graph link into the next one. The register forms
 expressions in the frame's words, with the base counts multiplied only by lane spans and fixed
 numbers. Each frame of the iteration asks to fit its cursor's base, its frontier, its raw refresh
 index, its width bound and its lane span (`NativeBlock.two_pow_laneBits_le_roomBound`), so these
-are at most `tableBound`, and so is the countdown. Its guess words end below the first guess word
-plus `NativeBlock.guessSize` (`NativeBlock.ranges_of_mem_publicLayouts`), which is at most the
-base count times a constant times `tableBound` (`NativeBlock.selectionSize_le`).
+are at most `tableBound`, and so is the countdown. Each earlier visit reads at most a constant
+times the base count after the last visit times `tableBound` guess words (`guessRows_le`), and
+the number of visits is at most that base count when it is nonzero, since a visit at least
+doubles the bases. So every frame's guess words start below the first guess word plus a constant
+times the square of that base count times `tableBound`.
 
 ## Main results
 
