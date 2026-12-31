@@ -20,6 +20,31 @@ with its activation call-budget theorems `toProtocol_isBounded` and `toProtocol_
 
 See `CslibFrontier.Crypto.Protocols.UC.Impossibility.CRS` for the split-execution attack,
 quantitative lower bounds, impossibility theorems against `fcrs 2 sample`, and closed witnesses.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.LocalCRSParty`, `Cslib.Crypto.Protocols.UC.PlainCRSProtocol`:
+  local reactive party and two-party plain-model protocol without shared setup.
+* `Cslib.Crypto.Protocols.UC.CRSNetQ`, `Cslib.Crypto.Protocols.UC.CRSNetR`,
+  `Cslib.Crypto.Protocols.UC.crsExecSpec`, `Cslib.Crypto.Protocols.UC.PlainCRSProtocol.toProtocol`:
+  unauthenticated network ports and `UC.Protocol` compilation.
+* `Cslib.Crypto.Protocols.UC.runPair`, `Cslib.Crypto.Protocols.UC.honestRun`,
+  `Cslib.Crypto.Protocols.UC.honestMarg0`, `Cslib.Crypto.Protocols.UC.honestMarg1`:
+  simultaneous-round honest execution and output marginals.
+* `Cslib.Crypto.Protocols.UC.maxAtom`, `Cslib.Crypto.Protocols.UC.someProb`,
+  `Cslib.Crypto.Protocols.UC.disagreePred`, `Cslib.Crypto.Protocols.UC.disagreeProb`:
+  maximum CRS atom mass, output presence probability, and independent marginal disagreement.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.PlainCRSProtocol.toProtocol_isBounded`,
+  `Cslib.Crypto.Protocols.UC.PlainCRSProtocol.toProtocol_polyBounded`:
+  per-activation and polynomial call budgets of `PlainCRSProtocol.toProtocol`.
+
+## References
+
+* [R. Canetti and M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001], Sec. 3.
+* [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and static corruptions.
 -/
 
 @[expose] public section

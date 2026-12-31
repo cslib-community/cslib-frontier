@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Plain-Model Impossibility Trade-Offs for Ideal UC CRS (`fcrs`)
@@ -35,9 +34,10 @@ round schedule `r : Nat -> Nat`:
    success against `fcrs 2 sample` is exact `0` for every simulator `S` (even unbounded).
 
 Combining `splitCRSEnv` with three honest-run checks gives the round-independent bound
-`1 - maxAtom (sample kappa).eval <= 3 * epsH + epsS` (`r = 0` suffices for asymptotic `Realizes`
-against eager `fcrs`; `not_emulatesDummyWithin_fcrs` and `not_realizesWithin_fcrs` cover arbitrary
-polynomial schedules `pR`).
+`1 - maxAtom (sample kappa).eval <= 3 * epsH + epsS`. At `r = 0`, `honestCRSEnv (fun _ => 0)`
+suffices with call budget `2` and zero query-bound assumptions on `P`, refuting `Realizes` whenever
+`1 - maxAtom (sample kappa).eval` is not `Negligible`; `not_emulatesDummyWithin_fcrs` and
+`not_realizesWithin_fcrs` cover arbitrary polynomial schedules `pR`.
 
 ## Honest scope and model boundaries
 
@@ -49,13 +49,39 @@ polynomial schedules `pR`).
 - Closed witnesses: `constCRSProtocol` (`0`), `coinCRSProtocol` (2-round XOR coin flip,
   `0 < 1/2 < 1`), and `localCoinCRSProtocol` (0-round, `1/2`).
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.pollBothEnv`: generic prefix-and-poll environment.
+* `Cslib.Crypto.Protocols.UC.honestCRSEnv`: honest relaying environment for schedule `r`.
+* `Cslib.Crypto.Protocols.UC.splitCRSEnv`: split-execution partition environment.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.eval_exec_fcrs_pollBothEnv`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_fcrs_pollBothEnv_disagree`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_fcrs_pollBothEnv_some`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_fcrs_pollBothEnv_eq`: ideal `fcrs` invariance laws for
+  any `pollBothEnv` and any unbounded simulator `S`.
+* `Cslib.Crypto.Protocols.UC.isExtQueryBounded_honestCRSEnv`,
+  `Cslib.Crypto.Protocols.UC.honestCRSEnv_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_splitCRSEnv`,
+  `Cslib.Crypto.Protocols.UC.splitCRSEnv_polyBounded`: external and total call budgets.
+* `Cslib.Crypto.Protocols.UC.eval_exec_real_honestCRSEnv`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_real_splitCRSEnv`,
+  `Cslib.Crypto.Protocols.UC.succProbability_exec_real_splitCRSEnv`: exact real-world evaluations.
+* `Cslib.Crypto.Protocols.UC.disagreeProb_eq_advantage_split`,
+  `Cslib.Crypto.Protocols.UC.one_sub_maxAtom_le_advantages`: quantitative trade-offs against `fcrs`.
+* `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fcrs`,
+  `Cslib.Crypto.Protocols.UC.not_realizesWithin_fcrs`,
+  `Cslib.Crypto.Protocols.UC.not_realizes_fcrs`: concrete and asymptotic plain-model impossibility.
+
 ## References
 
 * [R. Canetti and M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001], Sec. 3.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and static corruptions.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -119,34 +145,24 @@ private theorem disagree_add_agree_eq_mul_someProb {CRS : Type} [DecidableEq CRS
   exact congrArg (μ0 (some c0) * ·) <| congrArg (μ1 (some c0) + ·) <|
     tsum_congr fun c1 => by by_cases h : c1 = c0 <;> simp [h, Ne.symm]
 
-private theorem agree_tsum_le {CRS : Type} (μ0 μ1 : PMF (Option CRS)) (ρ : PMF CRS)
-    {ε : ℝ≥0} (h1 : ∀ c, (μ1 (some c)).toNNReal ≤ (ρ c).toNNReal + ε) :
-    ∑' c, μ0 (some c) * μ1 (some c) ≤ ((maxAtom ρ + ε : ℝ≥0) : ℝ≥0∞) := by
-  have hpt (c : CRS) : μ1 (some c) ≤ ((maxAtom ρ + ε : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top μ1 (some c)), ENNReal.coe_le_coe]
-    exact (h1 c).trans (by gcongr; exact toNNReal_apply_le_maxAtom ρ c)
-  exact (tsum_le_tsum fun c => mul_le_mul_of_nonneg_left (hpt c) zero_le).trans <| by
-    rw [ENNReal.tsum_mul_right (f := fun c => μ0 (some c))]
-    refine (mul_le_mul_of_nonneg_right (?_ : ∑' c, μ0 (some c) ≤ 1) zero_le).trans_eq
-      (one_mul _)
-    rw [← someProb_eq_tsum_ennreal, ← ENNReal.coe_one, ENNReal.coe_le_coe]
-    exact toNNReal_apply_le_one _ true
-
 private theorem one_sub_maxAtom_le_disagreeProb_add {CRS : Type} [DecidableEq CRS]
     (μ0 μ1 : PMF (Option CRS)) (ρ : PMF CRS) {ε0 ε1 εc : ℝ≥0}
     (h0 : 1 ≤ someProb μ0 + ε0) (h1 : 1 ≤ someProb μ1 + ε1)
     (hc : ∀ c, (μ1 (some c)).toNNReal ≤ (ρ c).toNNReal + εc) :
     1 - maxAtom ρ ≤ ε0 + ε1 + εc + disagreeProb μ0 μ1 := by
-  have hne : ∑' c, μ0 (some c) * μ1 (some c) ≠ ⊤ :=
-    ((agree_tsum_le μ0 μ1 ρ hc).trans_lt ENNReal.coe_lt_top).ne
-  have heq : (disagreeProb μ0 μ1 : ℝ) + (∑' c, μ0 (some c) * μ1 (some c)).toReal =
-      (someProb μ0 : ℝ) * (someProb μ1 : ℝ) := by
-    have h := congrArg ENNReal.toReal (disagree_add_agree_eq_mul_someProb μ0 μ1)
-    rwa [ENNReal.toReal_add ENNReal.coe_ne_top hne, ENNReal.toReal_mul,
-      ENNReal.coe_toReal, ENNReal.coe_toReal, ENNReal.coe_toReal] at h
-  have hag : (∑' c, μ0 (some c) * μ1 (some c)).toReal ≤ (maxAtom ρ : ℝ) + (εc : ℝ) := by
-    have h := ENNReal.toReal_mono ENNReal.coe_ne_top (agree_tsum_le μ0 μ1 ρ hc)
-    rwa [ENNReal.coe_toReal, NNReal.coe_add] at h
+  have hts : ∑' c, μ0 (some c) * μ1 (some c) ≤ ((maxAtom ρ + εc : ℝ≥0) : ℝ≥0∞) := by
+    have hpt (c : CRS) : μ1 (some c) ≤ ((maxAtom ρ + εc : ℝ≥0) : ℝ≥0∞) := by
+      rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top μ1 (some c)), ENNReal.coe_le_coe]
+      exact (hc c).trans (by gcongr; exact toNNReal_apply_le_maxAtom ρ c)
+    refine (tsum_le_tsum fun c => mul_le_mul_of_nonneg_left (hpt c) zero_le).trans ?_
+    rw [ENNReal.tsum_mul_right, ← someProb_eq_tsum_ennreal]
+    refine (mul_le_mul_of_nonneg_right ?_ zero_le).trans_eq (one_mul _)
+    rw [← ENNReal.coe_one, ENNReal.coe_le_coe]; exact toNNReal_apply_le_one _ true
+  have heq := congrArg ENNReal.toReal (disagree_add_agree_eq_mul_someProb μ0 μ1)
+  rw [ENNReal.toReal_add ENNReal.coe_ne_top (hts.trans_lt ENNReal.coe_lt_top).ne,
+    ENNReal.toReal_mul, ENNReal.coe_toReal, ENNReal.coe_toReal, ENNReal.coe_toReal] at heq
+  have hag := ENNReal.toReal_mono ENNReal.coe_ne_top hts
+  rw [ENNReal.coe_toReal, NNReal.coe_add] at hag
   have hmul : 1 - (ε0 : ℝ) - (ε1 : ℝ) ≤ (someProb μ0 : ℝ) * (someProb μ1 : ℝ) := by
     by_cases hε0 : (ε0 : ℝ) ≤ 1 <;> by_cases hε1 : (ε1 : ℝ) ≤ 1
     · have hs0 := NNReal.coe_le_coe.mpr h0; have hs1 := NNReal.coe_le_coe.mpr h1
@@ -156,8 +172,7 @@ private theorem one_sub_maxAtom_le_disagreeProb_add {CRS : Type} [DecidableEq CR
         mul_nonneg (NNReal.coe_nonneg ε0) (NNReal.coe_nonneg ε1)]
     all_goals nlinarith [NNReal.coe_nonneg ε0, NNReal.coe_nonneg ε1,
       NNReal.coe_nonneg (someProb μ0), NNReal.coe_nonneg (someProb μ1)]
-  refine NNReal.coe_le_coe.mp ?_
-  rw [NNReal.coe_sub (maxAtom_le_one ρ)]; push_cast; linarith
+  refine NNReal.coe_le_coe.mp (by rw [NNReal.coe_sub (maxAtom_le_one ρ)]; push_cast; linarith)
 
 /-! ### Generic ideal `fcrs` invariance for poll-both environments -/
 
@@ -171,121 +186,6 @@ def pollBothEnv {CRS AdvQ AdvR : Type}
     let o0 ← queryParty 0 ()
     let o1 ← queryParty 1 ()
     return pred o0 o1
-
-private theorem mem_support_pure_eq {α : Type} {a b : α} (h : a ∈ (PMF.pure b).support) :
-    a = b := by
-  simpa [PMF.mem_support_iff, PMF.pure_apply] using h
-
-private theorem fcrs_runWith_preserves_crs {CRS α : Type}
-    {sample : ℕ → ProbComp CRS} (κ : ℕ) (m : ProbOracleComp (netSpec _ _) α) (t : CRS)
-    {x : α} {t' : CRS}
-    (hx : (x, t') ∈ (ProbOracleComp.runWith
-      (fun nq s => Machine.closeEval
-        (((corruptRouter ∅ ((fcrs 2 sample).toProtocol κ ∅)).handle (.inr nq)).run s))
-      m t).support) : t' = t := by
-  induction m using OracleComp.induction generalizing t with
-  | pure a => exact (Prod.mk.inj (mem_support_pure_eq hx)).2
-  | query_bind nq k ih =>
-    rw [PFunctor.FreeM.bind_eq_bind] at hx
-    let orch : (q : RoutedNetQ 2 Unit Unit) → CRS → PMF (RoutedNetR CRS CRS × CRS) :=
-      fun nq s => Machine.closeEval
-        (((corruptRouter ∅ ((fcrs 2 sample).toProtocol κ ∅)).handle (.inr nq)).run s)
-    obtain ⟨⟨nr, t1⟩, h1, h2⟩ := (PMF.mem_support_bind_iff _ _ _).mp
-      ((ProbOracleComp.runWith_bind orch (OracleComp.query nq) k t) ▸ hx)
-    have ht1 : t1 = t := by
-      cases nq with
-      | inl c =>
-        have hs : ProbOracleComp.runWith orch (OracleComp.query (Sum.inl c)) t =
-            (ProbComp.eval (OracleComp.query c)).map (·, t) :=
-          ProbOracleComp.runWith_sample orch (OracleComp.query c) t
-        rw [hs, PMF.support_map] at h1
-        obtain ⟨y, _, hy⟩ := h1; exact (Prod.mk.inj hy).2.symm
-      | inr nq =>
-        have hq : ProbOracleComp.runWith orch (OracleComp.query (.inr nq)) t = orch nq t :=
-          ProbOracleComp.runWith_query _ _ _
-        rw [hq] at h1
-        rcases nq with ⟨j, ⟨⟩⟩ | ⟨⟩
-        · have h0 : orch (.inl (j, ())) t = PMF.pure (.inl none, t) := by
-            uc_norm [orch, corruptRouter, routeNet, StateT.run]
-          exact (Prod.mk.inj (mem_support_pure_eq (h0 ▸ h1))).2
-        · have h0 : orch (.inr ()) t = PMF.pure (.inr t, t) := by
-            uc_norm [orch, corruptRouter, routeNet, IdealFunctionality.toProtocol, fcrs, StateT.run]
-          exact (Prod.mk.inj (mem_support_pure_eq (h0 ▸ h1))).2
-    exact (ih nr t1 h2).trans ht1
-
-private theorem fcrs_handle_preserves_crs {CRS AdvQ AdvR : Type}
-    {sample : ℕ → ProbComp CRS} (S : ExecAdversary 2 Unit CRS Unit CRS AdvQ AdvR) (κ : ℕ)
-    (q : (Fin 2 × Unit) ⊕ AdvQ) (sA : (S κ ∅).State) (crs : CRS)
-    {r : execSpec 2 Unit CRS AdvQ AdvR q} {sA' : (S κ ∅).State} {crs' : CRS}
-    (hmem : (r, (sA', crs')) ∈ (Machine.closeEval
-      (((execMachine (fcrs 2 sample).toProtocol S κ ∅).handle q).run (sA, crs))).support) :
-    crs' = crs := by
-  rcases q with ⟨i, ⟨⟩⟩ | a
-  · have heq : Machine.closeEval
-        (((execMachine (fcrs 2 sample).toProtocol S κ ∅).handle (.inl (i, ()))).run (sA, crs)) =
-        PMF.pure (some crs, (sA, crs)) := by
-      uc_norm [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i),
-        IdealFunctionality.toProtocol, fcrs, StateT.run]
-    exact (Prod.mk.inj (Prod.mk.inj (mem_support_pure_eq (heq ▸ hmem))).2).2
-  · have hstep := execMachine_handle_inr (fcrs 2 sample).toProtocol S κ ∅ a (sA, crs)
-    rw [hstep, Machine.closeEval, Machine.closeProgram_map, ProbComp.eval_map,
-      PMF.support_map] at hmem
-    obtain ⟨⟨⟨nr, sA1⟩, crs1⟩, h1, h2⟩ := hmem
-    have hcr : crs1 = crs' := by cases h2; rfl
-    rw [← hcr]
-    change ((nr, sA1), crs1) ∈ (Machine.closeEval ((corruptRouter ∅ ((fcrs 2 sample).toProtocol
-      κ ∅)).runFrom (liftNet (((S κ ∅).handle a).run sA)) crs)).support at h1
-    exact fcrs_runWith_preserves_crs κ (((S κ ∅).handle a).run sA) crs
-      ((closeEval_runFrom_liftNet (corruptRouter ∅ ((fcrs 2 sample).toProtocol κ ∅))
-        (((S κ ∅).handle a).run sA) crs) ▸ h1)
-
-private theorem fcrsExec_closeEval_bind {CRS AdvQ AdvR α β : Type}
-    {sample : ℕ → ProbComp CRS} (S : ExecAdversary 2 Unit CRS Unit CRS AdvQ AdvR) (κ : ℕ)
-    (p : ProbOracleComp (execSpec 2 Unit CRS AdvQ AdvR) α)
-    (k : α → ProbOracleComp (execSpec 2 Unit CRS AdvQ AdvR) β)
-    (sA : (S κ ∅).State) (crs : CRS) :
-    Machine.closeEval ((execMachine (fcrs 2 sample).toProtocol S κ ∅).runFrom (p >>= k) (sA, crs)) =
-      (Machine.closeEval ((execMachine (fcrs 2 sample).toProtocol S κ ∅).runFrom p (sA, crs))).bind
-        fun (x : α × (S κ ∅).State × CRS) =>
-          Machine.closeEval ((execMachine (fcrs 2 sample).toProtocol S κ ∅).runFrom (k x.1) x.2) :=
-  (congrArg Machine.closeEval (Machine.runFrom_bind _ _ _ _)).trans (Machine.closeEval_bind _ _)
-
-private theorem fcrs_runFrom_preserves_crs {CRS AdvQ AdvR α : Type}
-    {sample : ℕ → ProbComp CRS} (S : ExecAdversary 2 Unit CRS Unit CRS AdvQ AdvR) (κ : ℕ)
-    (m : ProbOracleComp (execSpec 2 Unit CRS AdvQ AdvR) α)
-    (sA : (S κ ∅).State) (crs : CRS) {x : α} {sA' : (S κ ∅).State} {crs' : CRS}
-    (hmem : (x, (sA', crs')) ∈ (Machine.closeEval
-      ((execMachine (fcrs 2 sample).toProtocol S κ ∅).runFrom m (sA, crs))).support) :
-    crs' = crs := by
-  induction m using OracleComp.induction generalizing sA crs with
-  | pure a => exact (Prod.mk.inj (Prod.mk.inj (mem_support_pure_eq hmem)).2).2
-  | query_bind q k ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, fcrsExec_closeEval_bind] at hmem
-    obtain ⟨⟨r, ⟨sA1, crs1⟩⟩, h1, h2⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-    cases q with
-    | inl c =>
-      have hs : Machine.closeEval ((execMachine (fcrs 2 sample).toProtocol S κ ∅).runFrom
-          (OracleComp.query (Sum.inl c)) (sA, crs)) =
-          (ProbComp.eval (OracleComp.query c)).map
-            (fun y => (y, ((sA : (S κ ∅).State), (crs : CRS)))) :=
-        (congrArg Machine.closeEval
-          (Machine.runFrom_sample (execMachine (fcrs 2 sample).toProtocol S κ ∅)
-            (OracleComp.query c) (sA, crs))).trans (by
-          rw [Machine.closeEval_map, Machine.closeEval_sample]; rfl)
-      obtain ⟨y, _, hy⟩ := (PMF.support_map _ _ ▸ (hs ▸ h1 : (r, (sA1, crs1)) ∈ _))
-      cases hy; exact ih r sA crs h2
-    | inr q =>
-      have hq : (execMachine (fcrs 2 sample).toProtocol S κ ∅).runFrom
-          (OracleComp.query (Sum.inr q)) (sA, crs) =
-          ((execMachine (fcrs 2 sample).toProtocol S κ ∅).handle q).run (sA, crs) :=
-        Machine.runFrom_query _ _ _
-      exact (ih r sA1 crs1 h2).trans (fcrs_handle_preserves_crs S κ q sA crs (hq ▸ h1))
-
-private theorem pmf_map_fst_pure_bind2 {α β γ σ : Type} (g : σ → α) (h : σ → β) (s : σ)
-    (f : α → β → γ) :
-    ((PMF.pure (g s, s)).bind fun x => (PMF.pure (h x.2, x.2)).bind fun y =>
-      PMF.pure (f x.1 y.1, y.2)).map Prod.fst = PMF.pure (f (g s) (h s)) := by
-  simp [PMF.pure_bind, PMF.pure_map]
 
 /-- Against `fcrs 2 sample` and **any** simulator `S` (even unbounded), every `pollBothEnv`
 execution at `C = empty` yields `(sample kappa).eval.map (fun c => pred (some c) (some c))`. -/
@@ -309,7 +209,19 @@ theorem eval_exec_fcrs_pollBothEnv {CRS AdvQ AdvR : Type}
         s)).map Prod.fst = PMF.pure (pred (some s.2) (some s.2)) := by
     simp only [queryParty, Machine.runFrom_bind, Machine.closeEval_bind, hq,
       Machine.runFrom_pure, Machine.closeEval_pure]
-    exact pmf_map_fst_pure_bind2 (fun t => some t.2) (fun t => some t.2) s pred
+    change (((PMF.pure (some s.2, s)).bind fun x => (PMF.pure (some x.2.2, x.2)).bind fun y =>
+      PMF.pure (pred x.1 y.1, y.2)).map Prod.fst) = PMF.pure (pred (some s.2) (some s.2))
+    simp [PMF.pure_bind, PMF.pure_map]; rfl
+  have hpres (sA : (S κ ∅).State) (crs : CRS) {x : Unit × M.State}
+      (hx : x ∈ (Machine.closeEval (M.runFrom (pref κ z) (sA, crs))).support) :
+      x.2.2 = crs :=
+    (execMachine_invariant_of_mem_support_runFrom (fcrs 2 sample).toProtocol S κ ∅ Eq
+      (fun _ => rfl) (fun h1 h2 => h1.trans h2)
+      (fun q s r hr => by
+        rcases q with ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
+          exact (Prod.mk.inj (Set.mem_singleton_iff.mp
+            ((PMF.support_pure _).subset hr))).2.symm)
+      (pref κ z) (sA, crs) hx).symm
   have hstep (sA : (S κ ∅).State) (crs : CRS) :
       (Machine.closeEval (M.runFrom (pollBothEnv pref pred κ z) (sA, crs))).map Prod.fst =
         PMF.pure (pred (some crs) (some crs)) := by
@@ -323,8 +235,7 @@ theorem eval_exec_fcrs_pollBothEnv {CRS AdvQ AdvR : Type}
             (PMF.map_bind _ _ _))
       exact hb.trans (congrArg (PMF.bind _) <| funext fun x => hpoll x.2)
     rw [hrun]
-    exact bind_eq_pure_of_support _ _ _ fun ⟨_, sA', crs'⟩ hmem => by
-      rw [fcrs_runFrom_preserves_crs S κ (pref κ z) sA crs hmem]
+    exact bind_eq_pure_of_support _ _ _ fun x hx => by rw [hpres sA crs hx]
   rw [exec, Machine.eval_run_eq_bind_closeEval]
   have hinit : M.init.eval =
       (sample κ).eval.bind fun crs => (S κ ∅).init.eval.map fun sA => (sA, crs) := by
@@ -360,8 +271,8 @@ theorem eval_exec_fcrs_pollBothEnv_some {CRS AdvQ AdvR : Type}
   by_cases h : side = 0 <;> simp only [h, ↓reduceIte, Option.isSome_some]
   all_goals exact PMF.map_const _ true
 
-/-- Point-mass tests accept with exact probability `(sample kappa).eval c` against `fcrs 2 sample`.
--/
+/-- Point-mass tests evaluate to the point-mass indicator distribution of `c` under
+`sample kappa`. -/
 theorem eval_exec_fcrs_pollBothEnv_eq {CRS AdvQ AdvR : Type} [DecidableEq CRS]
     (sample : ℕ → ProbComp CRS) (S : ExecAdversary 2 Unit CRS Unit CRS AdvQ AdvR)
     (pref : ℕ → List Bool → ProbOracleComp (execSpec 2 Unit CRS AdvQ AdvR) Unit)
@@ -390,8 +301,7 @@ private theorem extQB_exec_step {Msg0 Msg1 CRS α : Type}
     ProbOracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) (b + 1) := by
   simpa [Nat.add_comm] using (ProbOracleComp.IsQueryBounded.query q).bind hk
 
-/-- Relay `r` simultaneous rounds verbatim between parties `0` and `1`. -/
-def runHonestLoop {Msg0 Msg1 CRS : Type} :
+private def runHonestLoop {Msg0 Msg1 CRS : Type} :
     ℕ → Option Msg0 → Option Msg1 → ProbOracleComp (crsExecSpec Msg0 Msg1 CRS) Unit
   | 0, _, _ => pure ()
   | r + 1, prev0, prev1 => do
@@ -429,8 +339,15 @@ private theorem isQueryBounded_pollBothEnv {Msg0 Msg1 CRS : Type}
   hp.bind (m := 2) fun _ =>
     qb_exec_step _ _ 1 fun _ => qb_exec_step _ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
 
-/-- Total call budget `2 * r kappa + 2` for `honestCRSEnv r pred`. -/
-theorem isQueryBounded_honestCRSEnv {Msg0 Msg1 CRS : Type} (r : ℕ → ℕ)
+private theorem isExtQueryBounded_pollBothEnv {Msg0 Msg1 CRS : Type}
+    {pref : ℕ → List Bool → ProbOracleComp (crsExecSpec Msg0 Msg1 CRS) Unit}
+    {pred : Option CRS → Option CRS → Bool} {κ b : ℕ} {z : List Bool}
+    (hp : ProbOracleComp.IsQueryBounded (pref κ z) b) :
+    ProbOracleComp.IsQueryBounded (pollBothEnv pref pred κ z) (b + 2) :=
+  hp.bind (m := 2) fun _ =>
+    extQB_exec_step _ _ 1 fun _ => extQB_exec_step _ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
+
+private theorem isQueryBounded_honestCRSEnv {Msg0 Msg1 CRS : Type} (r : ℕ → ℕ)
     (pred : Option CRS → Option CRS → Bool) (κ : ℕ) (z : List Bool) :
     OracleComp.IsQueryBounded (honestCRSEnv (Msg0 := Msg0) (Msg1 := Msg1) r pred κ z)
       (2 * r κ + 2) :=
@@ -469,18 +386,9 @@ private theorem closeEval_step0 {Msg0 Msg1 CRS : Type}
       (P.party0.step κ s0 m1).eval.map fun p =>
         ((Sum.inr (CRSNetR.reply0 p.1) : RoutedNetR CRS (CRSNetR Msg0 Msg1)),
           (p.2, s1)) := by
-  refine (congrArg Machine.closeEval (Machine.runFrom_query _ _ _)).trans ?_
-  rw [corruptRouter_handle_inr_inr]
-  have h : Machine.closeEval (ProbOracleComp.sample
-      ((fun p => (CRSNetR.reply0 (Msg1 := Msg1) p.1, (p.2, s1))) <$> P.party0.step κ s0 m1) >>=
-      fun x : CRSNetR Msg0 Msg1 × P.party0.State × P.party1.State =>
-        pure (Sum.inr (α := Option CRS) x.1, x.2)) =
-      (P.party0.step κ s0 m1).eval.map fun p =>
-        ((Sum.inr (CRSNetR.reply0 p.1) : RoutedNetR CRS (CRSNetR Msg0 Msg1)),
-          (p.2, s1)) := by
-    rw [Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map, PMF.bind_map]
-    simp only [Machine.closeEval_pure]; rfl
-  exact h
+  refine (congrArg Machine.closeEval (Machine.runFrom_query _ _ _)).trans
+    ((closeEval_corruptRouter_inr_inr ∅ (P.toProtocol κ ∅) (.step0 m1) (s0, s1)).trans ?_)
+  uc_norm [PlainCRSProtocol.toProtocol, StateT.run]
 
 private theorem closeEval_step1 {Msg0 Msg1 CRS : Type}
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : ℕ) (m0 : Option Msg0)
@@ -490,18 +398,9 @@ private theorem closeEval_step1 {Msg0 Msg1 CRS : Type}
       (P.party1.step κ s1 m0).eval.map fun p =>
         ((Sum.inr (CRSNetR.reply1 p.1) : RoutedNetR CRS (CRSNetR Msg0 Msg1)),
           (s0, p.2)) := by
-  refine (congrArg Machine.closeEval (Machine.runFrom_query _ _ _)).trans ?_
-  rw [corruptRouter_handle_inr_inr]
-  have h : Machine.closeEval (ProbOracleComp.sample
-      ((fun p => (CRSNetR.reply1 (Msg0 := Msg0) p.1, (s0, p.2))) <$> P.party1.step κ s1 m0) >>=
-      fun x : CRSNetR Msg0 Msg1 × P.party0.State × P.party1.State =>
-        pure (Sum.inr (α := Option CRS) x.1, x.2)) =
-      (P.party1.step κ s1 m0).eval.map fun p =>
-        ((Sum.inr (CRSNetR.reply1 p.1) : RoutedNetR CRS (CRSNetR Msg0 Msg1)),
-          (s0, p.2)) := by
-    rw [Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_map, PMF.bind_map]
-    simp only [Machine.closeEval_pure]; rfl
-  exact h
+  refine (congrArg Machine.closeEval (Machine.runFrom_query _ _ _)).trans
+    ((closeEval_corruptRouter_inr_inr ∅ (P.toProtocol κ ∅) (.step1 m0) (s0, s1)).trans ?_)
+  uc_norm [PlainCRSProtocol.toProtocol, StateT.run]
 
 private theorem closeEval_pollBoth_real {Msg0 Msg1 CRS : Type}
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : ℕ) (pred : Option CRS → Option CRS → Bool)
@@ -513,9 +412,6 @@ private theorem closeEval_pollBoth_real {Msg0 Msg1 CRS : Type}
   uc_norm [queryParty, corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty _),
     PlainCRSProtocol.toProtocol, StateT.run]
 
-private theorem pmf_bind_map' {α β γ : Type} (f : α → β) (p : PMF α) (g : β → PMF γ) :
-    (p.map f).bind g = p.bind fun a => g (f a) := PMF.bind_map p f g
-
 private theorem closeEval_runHonestLoop {Msg0 Msg1 CRS : Type}
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ r : ℕ)
     (s0 : P.party0.State) (s1 : P.party1.State) (prev0 : Option Msg0) (prev1 : Option Msg1) :
@@ -526,12 +422,12 @@ private theorem closeEval_runHonestLoop {Msg0 Msg1 CRS : Type}
   | zero => uc_norm [runHonestLoop, runPair]
   | succ r ih =>
     rw [runHonestLoop, crsRouter_closeEval_bind, closeEval_step0]
-    refine (pmf_bind_map' _ _ _).trans ?_
+    refine (PMF.bind_map _ _ _).trans ?_
     rw [runPair, ProbComp.eval_bind, PMF.map_bind]
     refine congrArg (PMF.bind _) <| funext fun ⟨m0, s0'⟩ => ?_
     refine (crsRouter_closeEval_bind P κ _ _ (s0', s1)).trans ?_
     rw [closeEval_step1]
-    refine (pmf_bind_map' _ _ _).trans ?_
+    refine (PMF.bind_map _ _ _).trans ?_
     rw [ProbComp.eval_bind, PMF.map_bind]
     exact congrArg (PMF.bind _) <| funext fun ⟨m1, s1'⟩ => ih s0' s1' (some m0) (some m1)
 
@@ -568,8 +464,7 @@ theorem eval_exec_real_honestCRSEnv {Msg0 Msg1 CRS : Type}
 
 /-! ### Split-execution partition environment -/
 
-/-- Session A of the split-execution attack: drive real party `0` against a local copy of `1`. -/
-def runSplitA {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : ℕ) :
+private def runSplitA {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : ℕ) :
     ℕ → P.party1.State → Option Msg0 → Option Msg1 →
     ProbOracleComp (crsExecSpec Msg0 Msg1 CRS) Unit
   | 0, _, _, _ => pure ()
@@ -581,8 +476,7 @@ def runSplitA {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : 
       | .inr (.reply0 m0) => runSplitA P κ r s1'' (some m0) (some m1')
       | _ => pure ()
 
-/-- Session B of the split-execution attack: drive real party `1` against a local copy of `0`. -/
-def runSplitB {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : ℕ) :
+private def runSplitB {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : ℕ) :
     ℕ → P.party0.State → Option Msg0 → Option Msg1 →
     ProbOracleComp (crsExecSpec Msg0 Msg1 CRS) Unit
   | 0, _, _, _ => pure ()
@@ -594,9 +488,7 @@ def runSplitB {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS) (κ : 
       | .inr (.reply1 m1) => runSplitB P κ r s0'' (some m0') (some m1)
       | _ => pure ()
 
-/-- Prefix of `splitCRSEnv`: sample independent local clones `(s0', s1')` and run both split
-sessions independently for `r kappa` rounds. -/
-def splitPrefix {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS)
+private def splitPrefix {Msg0 Msg1 CRS : Type} (P : PlainCRSProtocol Msg0 Msg1 CRS)
     (r : ℕ → ℕ) (κ : ℕ) (_ : List Bool) : ProbOracleComp (crsExecSpec Msg0 Msg1 CRS) Unit := do
   let s1' ← ProbOracleComp.sample (P.party1.init κ)
   let s0' ← ProbOracleComp.sample (P.party0.init κ)
@@ -643,8 +535,7 @@ private theorem isQueryBounded_runSplitB {Msg0 Msg1 CRS : Type}
     all_goals
       first | exact ih _ _ _ | exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
 
-/-- Total call budget for `splitCRSEnv P r` (counting private samples and external queries). -/
-theorem isQueryBounded_splitCRSEnv {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
+private theorem isQueryBounded_splitCRSEnv {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (r : ℕ → ℕ) {κ bI0 bI1 bS0 bS1 : ℕ} (z : List Bool)
     (hI0 : (P.party0.init κ).IsQueryBounded bI0)
     (hI1 : (P.party1.init κ).IsQueryBounded bI1)
@@ -691,22 +582,13 @@ private theorem isExtQueryBounded_runSplitB {Msg0 Msg1 CRS : Type}
 -/
 theorem isExtQueryBounded_splitCRSEnv {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (r : ℕ → ℕ) (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (splitCRSEnv P r κ z) (2 * r κ + 2) := by
-  have hsp : splitCRSEnv P r κ z =
-      (ProbOracleComp.sample (P.party1.init κ) >>= fun s1' =>
-        ProbOracleComp.sample (P.party0.init κ) >>= fun s0' =>
-          runSplitA P κ (r κ) s1' none none >>= fun _ =>
-            runSplitB P κ (r κ) s0' none none >>= fun _ =>
-              queryParty 0 () >>= fun o0 => queryParty 1 () >>= fun o1 =>
-                pure (disagreePred o0 o1)) := by
-    simp [splitCRSEnv, pollBothEnv, splitPrefix, bind_assoc]
-  rw [hsp]
-  exact ((ProbOracleComp.IsQueryBounded.sample _).bind (m := 2 * r κ + 2) fun s1' =>
-    ((ProbOracleComp.IsQueryBounded.sample _).bind (m := 2 * r κ + 2) fun s0' =>
-      ((isExtQueryBounded_runSplitA P κ (r κ) s1' none none).bind (m := r κ + 2) fun _ =>
-        ((isExtQueryBounded_runSplitB P κ (r κ) s0' none none).bind (m := 2) fun _ =>
-          extQB_exec_step _ _ 1 fun _ => extQB_exec_step _ _ 0 fun _ => .pure _ 0).mono
-          (by omega)).mono (by omega)).mono (by omega)).mono (by omega)
+    ProbOracleComp.IsQueryBounded (splitCRSEnv P r κ z) (2 * r κ + 2) :=
+  isExtQueryBounded_pollBothEnv (b := 2 * r κ) <|
+    ((ProbOracleComp.IsQueryBounded.sample _).bind (m := 2 * r κ) fun s1' =>
+      ((ProbOracleComp.IsQueryBounded.sample _).bind (m := 2 * r κ) fun s0' =>
+        ((isExtQueryBounded_runSplitA P κ (r κ) s1' none none).bind (m := r κ) fun _ =>
+          isExtQueryBounded_runSplitB P κ (r κ) s0' none none).mono (by omega)).mono
+        (by omega)).mono (by omega)
 
 /-- Polynomial call budget for `splitCRSEnv`. -/
 theorem splitCRSEnv_polyBounded {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
@@ -848,13 +730,13 @@ theorem succProbability_exec_real_splitCRSEnv {Msg0 Msg1 CRS : Type} [DecidableE
 
 /-! ### Quantitative trade-offs and plain-model UC impossibility against `fcrs` -/
 
-/-- Exact split-execution advantage lower bound against `fcrs 2 sample` for every simulator `S`. -/
-theorem disagreeProb_le_advantage_split {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
+/-- Exact split-execution advantage against `fcrs 2 sample` for every simulator `S`. -/
+theorem disagreeProb_eq_advantage_split {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (sample : ℕ → ProbComp CRS) (r : ℕ → ℕ)
     (S : ExecAdversary 2 Unit CRS Unit CRS
       (RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1)) (RoutedNetR CRS (CRSNetR Msg0 Msg1)))
     (κ : ℕ) (z : List Bool) :
-    disagreeProb (honestMarg0 P κ (r κ)) (honestMarg1 P κ (r κ)) ≤
+    disagreeProb (honestMarg0 P κ (r κ)) (honestMarg1 P κ (r κ)) =
       advantage P.toProtocol (fcrs 2 sample).toProtocol
         (dummyAdversary 2 (RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1))
           (RoutedNetR CRS (CRSNetR Msg0 Msg1))) S ∅ (splitCRSEnv P r) κ z := by
@@ -890,11 +772,7 @@ theorem one_sub_maxAtom_le_advantages {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
       by_cases hs : side = 0 <;>
         simp [hs, someProb, honestMarg0, honestMarg1, Game.succProbability, PMF.map_comp]
     rw [heq] at hbd
-    have hreal := NNReal.coe_le_coe.mpr hbd
-    have hle1 : someProb (if side = 0 then honestMarg0 P κ (r κ) else honestMarg1 P κ (r κ)) ≤ 1 :=
-      toNNReal_apply_le_one _ true
-    rw [NNReal.coe_sub hle1] at hreal
-    exact NNReal.coe_le_coe.mp (by push_cast at hreal ⊢; linarith)
+    exact tsub_le_iff_left.mp hbd
   have hpt (c : CRS) :
       (honestMarg1 P κ (r κ) (some c)).toNNReal ≤ ((sample κ).eval c).toNNReal + εH := by
     have hbd := hH (fun _ o1 => decide (o1 = some c))
@@ -905,19 +783,16 @@ theorem one_sub_maxAtom_le_advantages {Msg0 Msg1 CRS : Type} [DecidableEq CRS]
     have h1 := Game.succProbability_le_add_of_advantage_le hbd
     have hm1 : Game.succProbability ((honestRun P κ (r κ)).eval.map
         fun p => decide (p.2 = some c)) = (honestMarg1 P κ (r κ) (some c)).toNNReal := by
-      rw [Game.succProbability, honestMarg1]; refine congrArg ENNReal.toNNReal ?_
-      rw [PMF.map_apply, PMF.map_apply]
-      exact tsum_congr fun p => by by_cases h : p.2 = some c <;> simp [h, Ne.symm]
+      simp [Game.succProbability, honestMarg1, PMF.map_apply, eq_comm]
     have hsc : Game.succProbability ((sample κ).eval.map fun x => decide (x = c)) =
         ((sample κ).eval c).toNNReal := by
-      rw [Game.succProbability]; refine congrArg ENNReal.toNNReal ?_
-      rw [PMF.map_apply, tsum_eq_single c (fun x hx => by simp [hx])]; simp
+      rw [Game.succProbability, PMF.map_apply, tsum_eq_single c (fun _ hx => by simp [hx])]
+      simp
     rwa [hm1, hsc] at h1
-  have hmain := one_sub_maxAtom_le_disagreeProb_add
-    (honestMarg0 P κ (r κ)) (honestMarg1 P κ (r κ)) (sample κ).eval
-    (by simpa using hsome 0) (by simpa using hsome 1) hpt
-  have hd := (disagreeProb_le_advantage_split P sample r S κ z).trans hS
-  exact hmain.trans (NNReal.coe_le_coe.mp (by push_cast; linarith [NNReal.coe_le_coe.mpr hd]))
+  exact (one_sub_maxAtom_le_disagreeProb_add (honestMarg0 P κ (r κ)) (honestMarg1 P κ (r κ))
+    (sample κ).eval (by simpa using hsome 0) (by simpa using hsome 1) hpt).trans
+    ((add_le_add_right ((disagreeProb_eq_advantage_split P sample r S κ z).le.trans hS)
+      (εH + εH + εH)).trans_eq (by ring : εH + εH + εH + εS = 3 * εH + εS))
 
 /-- **Concrete Impossibility against `dummyAdversary`.** -/
 theorem not_emulatesDummyWithin_fcrs {Msg0 Msg1 CRS : Type}
@@ -951,30 +826,41 @@ theorem not_realizesWithin_fcrs {Msg0 Msg1 CRS : Type}
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
     not_emulatesDummyWithin_fcrs P sample hI0 hI1 hS0 hS1 pD (ε 1) κ hgap hd
 
-/-- **Asymptotic Plain-Model UC Impossibility of `fcrs`:** no polynomial-call-bounded
-`PlainCRSProtocol` realizes `fcrs 2 sample` whenever `1 - maxAtom (sample kappa).eval` is
-eventually at least a positive constant `c` (`r = 0` suffices for eager `fcrs`). -/
+/-- **Asymptotic Plain-Model UC Impossibility of `fcrs`:** no `PlainCRSProtocol` realizes
+`fcrs 2 sample` whenever `1 - maxAtom (sample kappa).eval` is not `Negligible` (`r = 0`
+`honestCRSEnv` checks suffice with call budget `2` and zero query-bound assumptions on `P`). -/
 theorem not_realizes_fcrs {Msg0 Msg1 CRS : Type}
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (sample : ℕ → ProbComp CRS)
-    {pI0 pI1 pS0 pS1 : Polynomial ℕ}
-    (hI0 : ∀ κ, (P.party0.init κ).IsQueryBounded (pI0.eval κ))
-    (hI1 : ∀ κ, (P.party1.init κ).IsQueryBounded (pI1.eval κ))
-    (hS0 : ∀ κ s0 m1, (P.party0.step κ s0 m1).IsQueryBounded (pS0.eval κ))
-    (hS1 : ∀ κ s1 m0, (P.party1.step κ s1 m0).IsQueryBounded (pS1.eval κ))
-    {c : ℝ≥0} (hc : 0 < c)
-    (hnondeg : ∀ᶠ κ in Filter.atTop, c ≤ 1 - maxAtom (sample κ).eval) :
+    (hnondeg : ¬ Negligible (fun κ => 1 - maxAtom (sample κ).eval)) :
     ¬ Realizes P.toProtocol (fcrs 2 sample) := by
   let _ : DecidableEq CRS := Classical.decEq CRS; intro hreal
   obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨εH, hεH_neg, hεH⟩ := hsim (2 * (0 : Polynomial ℕ) + 2)
-  obtain ⟨εS, hεS_neg, hεS⟩ := hsim (pI0 + pI1 + (0 : Polynomial ℕ) * (pS0 + pS1 + 2) + 2)
-  have ht : Filter.Tendsto (fun κ => 3 * εH κ + εS κ) Filter.atTop (nhds 0) := by
-    simpa using ((hεH_neg.const_mul 3).add hεS_neg) 0
-  obtain ⟨κ, hκ_nd, hκ_lt⟩ := (hnondeg.and (ht.eventually_lt_const hc)).exists
-  exact not_lt_of_ge (hκ_nd.trans <|
-    one_sub_maxAtom_le_advantages P sample (fun κ' => (0 : Polynomial ℕ).eval κ') S κ []
-      (fun pred => hεH ∅ _ (honestCRSEnv_polyBounded pred) κ [])
-      (hεS ∅ _ (splitCRSEnv_polyBounded P hI0 hI1 hS0 hS1) κ [])) hκ_lt
+  obtain ⟨εH, hεH_neg, hεH⟩ := hsim 2
+  refine hnondeg (negligible_of_le (hεH_neg.const_mul 4) fun κ => ?_)
+  have hpoly (pred : Option CRS → Option CRS → Bool) :
+      (honestCRSEnv (Msg0 := Msg0) (Msg1 := Msg1) (fun κ' => (0 : Polynomial ℕ).eval κ')
+        pred).PolyBounded 2 := by
+    simpa using honestCRSEnv_polyBounded (Msg0 := Msg0) (Msg1 := Msg1) (pR := 0) pred
+  have hsplit : advantage P.toProtocol (fcrs 2 sample).toProtocol (dummyAdversary 2 _ _) S ∅
+      (splitCRSEnv P (fun _ => 0)) κ [] =
+      advantage P.toProtocol (fcrs 2 sample).toProtocol (dummyAdversary 2 _ _) S ∅
+        (honestCRSEnv (fun _ => 0) disagreePred) κ [] := by
+    rw [advantage, advantage,
+      show (exec (fcrs 2 sample).toProtocol S ∅ (splitCRSEnv P fun _ => 0) κ []).eval =
+        PMF.pure false from eval_exec_fcrs_pollBothEnv_disagree sample S _ κ [],
+      show (exec (fcrs 2 sample).toProtocol S ∅
+        (honestCRSEnv (fun _ => 0) disagreePred) κ []).eval =
+        PMF.pure false from eval_exec_fcrs_pollBothEnv_disagree sample S _ κ [],
+      eval_exec_real_splitCRSEnv, eval_exec_real_honestCRSEnv]
+    simp only [honestMarg0, honestMarg1, honestRun, runPair, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.pure_bind, PMF.bind_bind,
+      PMF.bind_const]
+  have hS' : advantage P.toProtocol (fcrs 2 sample).toProtocol (dummyAdversary 2 _ _) S ∅
+      (splitCRSEnv P (fun _ => 0)) κ [] ≤ εH κ := by
+    rw [hsplit]
+    exact hεH ∅ _ (by simpa using hpoly disagreePred) κ []
+  refine (one_sub_maxAtom_le_advantages P sample (fun _ => 0) S κ []
+    (fun pred => hεH ∅ _ (by simpa using hpoly pred) κ []) hS').trans_eq (by ring)
 
 /-! ### Closed non-vacuous witnesses -/
 
@@ -1041,19 +927,13 @@ private example :
   have hm := honestMarg_coinCRS 0
   have hd : disagreeProb (honestMarg0 coinCRSProtocol 0 2) (honestMarg1 coinCRSProtocol 0 2) =
       (1 / 2 : ℝ≥0) := by rw [hm.1, hm.2, disagreeProb_uniform_bool]
-  have hI : ((·, (none : Option Bool)) <$> unifBool).IsQueryBounded
-      ((1 : Polynomial ℕ).eval 0) := by
-    rw [Polynomial.eval_one]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr unifBool_isQueryBounded
   refine ⟨by rw [hd]; norm_num, by rw [hd]; norm_num,
-    not_realizes_fcrs coinCRSProtocol (fun _ => unifBool) (pI0 := 1) (pI1 := 1) (pS0 := 0)
-      (pS1 := 0) (c := 1 / 2) (fun _ => by simpa [coinCRSProtocol] using hI)
-      (fun _ => by simpa [coinCRSProtocol] using hI)
-      (fun _ _ _ => by dsimp only [coinCRSProtocol]; rw [Polynomial.eval_zero]; exact .pure _ 0)
-      (fun _ _ _ => by dsimp only [coinCRSProtocol]; rw [Polynomial.eval_zero]; exact .pure _ 0)
-      (by norm_num)
-      (Filter.Eventually.of_forall fun _ => by
-        rw [maxAtom_unifBool, ← NNReal.coe_le_coe, NNReal.coe_sub (by norm_num)]; norm_num)⟩
+    not_realizes_fcrs coinCRSProtocol (fun _ => unifBool) fun h => by
+      obtain ⟨m, hm⟩ := (negligible_iff _).mp h 0 (1 / 2 : ℝ≥0) (by norm_num)
+      have hle := hm m le_rfl
+      rw [pow_zero, one_mul, maxAtom_unifBool, ← NNReal.coe_lt_coe,
+        NNReal.coe_sub (by norm_num)] at hle
+      norm_num at hle⟩
 
 -- Witness 3: zero-round `localCoinCRSProtocol` achieves exact `disagreeProb = 1/2`.
 private example :
