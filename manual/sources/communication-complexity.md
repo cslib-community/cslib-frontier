@@ -8,6 +8,11 @@ Checked against the [NSF-hosted copy](https://par.nsf.gov/servlets/purl/10090758
 The `US` rectangle condition rejects inputs hit zero or at least twice, not just inputs hit zero times as required by a partition of the true entries.
 The rank argument uses rational coefficients instead of real coefficients, and the bound on witness length is exact for every input length.
 
+For nondeterministic covers and weakly-unbounded error, Definition B.1 (p. 44) indexes rectangles by `k` bits and charges `k`, while Definition B.23 (p. 50) uses uniformly random shared bits and charges their number plus the maximum deterministic communication.
+[Nondeterministic/WeaklyUnbounded.lean](../../CslibFrontier/Computability/Communication/Nondeterministic/WeaklyUnbounded.lean) gives a direct argument on total functions: its construction uses `k + 2` shared bits and at most two communicated bits.
+Thus the construction has cost at most `k + 4` under Definition B.23, whereas Lean's `k + 3` bound charges `log₂(1 / (2γ))` for bias `γ`, not the number of shared bits.
+The equality separation is assembled from existing finite-cost equality theorems in the native measure; it does not bound the number of shared random bits in that equality protocol.
+
 [WhichEq.lean](../../CslibFrontier/Computability/Communication/WhichEq.lean) treats the finite bounds behind Observation 7.3 (pp. 35–36), using the partial-function convention (pp. 43–44) and Definitions B.8 and B.32 (pp. 46 and 52).
 With two `m`-bit blocks per party, the relation selects the matching block if exactly one matches.
 The explicit depth-six protocol and the `m`-bit parity upper bound supply the constructions implicit in the observation.
