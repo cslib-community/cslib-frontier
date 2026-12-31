@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE.LinearFH.Core
 public import CslibFrontier.Crypto.Computational.Pairing.SXDH
-import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Crypto.Computational.AdvancedEnc.IPFE.LinearFH.Time
 import CslibFrontier.Foundations.Control.Monad.MapM
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -61,13 +62,11 @@ proof.
   (CRYPTO 2016) and H. Lin (CRYPTO 2017).
 * Reuses existing `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
   Apache-2.0, commit `428361c2f6a65f4b3eb9917c542a9a2bba5d3a1e`), including
-  `CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/Automation.lean`
-  (Samuel Schlesinger, Erik Demaine),
-  `CslibFrontier/Foundations/Control/Monad/MapM.lean` (Samuel Schlesinger, Christian Reitwiessner),
-  `CslibFrontier/Probability/PMF/Bind.lean` (Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth,
-  Samuel Schlesinger), `CslibFrontier/Tactic/EncLen.lean` (Christian Reitwiessner,
-  Samuel Schlesinger), and `Core.lean`, `Time.lean`, `SXDH.lean`, `Traverse.lean`
-  (Samuel Schlesinger).
+  `CslibFrontier/Foundations/Control/Monad/MapM.lean` (Samuel Schlesinger,
+  Christian Reitwiessner), `CslibFrontier/Probability/PMF/Bind.lean` (Josha Dekker, Devon Tuma,
+  Kexing Ying, Karn Seth, Samuel Schlesinger), `CslibFrontier/Tactic/EncLen.lean`
+  (Christian Reitwiessner, Samuel Schlesinger), and `Core.lean`, `Time.lean`, `SXDH.lean`,
+  `FoldBounds.lean`, `ResidueSum.lean`, `Traverse.lean`, `Product.lean` (Samuel Schlesinger).
 -/
 
 public section
@@ -435,47 +434,32 @@ private theorem closeTo_mapM_exps {α β : Type} (F : PrimeOrderGroupFamily) (κ
       (ProbComp.eval (l.mapM fun x => (fun r => f x (r : ZMod (F.order d))) <$> F.sampleExp κ d))
       ((l.length : ℝ≥0∞) * ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞)) := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  induction l with
-  | nil =>
-    have h0 : PMF.uniformOfFintype (Fin 0 → ZMod (F.order d)) = PMF.pure Fin.elim0 := by
-      ext g
-      simp [PMF.uniformOfFintype_apply, PMF.pure_apply, Subsingleton.elim g Fin.elim0]
-    simp [h0]
-  | cons x tl ih =>
-    simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      List.length_cons]
-    have hsplit : PMF.uniformOfFintype (Fin (tl.length + 1) → ZMod (F.order d)) =
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r0 =>
-          (PMF.uniformOfFintype (Fin tl.length → ZMod (F.order d))).map fun rt =>
-            Fin.cons r0 rt := by
-      rw [← PMF.iid_uniformOfFintype, PMF.iid, PMF.monad_bind_eq_bind, PMF.iid_uniformOfFintype]
-    rw [hsplit, PMF.map_bind]
-    have hbind := (F.closeTo_uniform_sampleExp κ d).bind
-      (f := fun r0 => (PMF.uniformOfFintype (Fin tl.length → ZMod (F.order d))).map fun rt =>
-        f x r0 :: List.ofFn fun i : Fin tl.length => f tl[i] (rt i))
-      (g := fun r0 => (ProbComp.eval (tl.mapM fun y =>
-        (fun r => f y (r : ZMod (F.order d))) <$> F.sampleExp κ d)).map fun ys => f x r0 :: ys)
-      fun r0 _ => by simpa only [PMF.map_comp, Function.comp_def] using ih.map (f x r0 :: ·)
-    have hL : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r0 =>
-        ((PMF.uniformOfFintype (Fin tl.length → ZMod (F.order d))).map (Fin.cons r0)).map
-          fun r => List.ofFn fun i : Fin (tl.length + 1) => f (x :: tl)[i] (r i)) =
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r0 =>
-          (PMF.uniformOfFintype (Fin tl.length → ZMod (F.order d))).map fun rt =>
-            f x r0 :: List.ofFn fun i : Fin tl.length => f tl[i] (rt i) := by
-      refine congrArg _ (funext fun r0 => ?_)
-      rw [PMF.map_comp]
-      refine congrArg _ (funext fun rt => ?_)
-      simp [Function.comp_def, List.ofFn_succ]
-    have hR : (((ProbComp.eval (F.sampleExp κ d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind
-        fun r0 => (ProbComp.eval (tl.mapM fun y =>
-          (fun r => f y (r : ZMod (F.order d))) <$> F.sampleExp κ d)).map fun ys => f x r0 :: ys) =
-        ((ProbComp.eval (F.sampleExp κ d)).map fun r => f x (r : ZMod (F.order d))).bind fun y =>
-          (ProbComp.eval (tl.mapM fun z =>
-            (fun r => f z (r : ZMod (F.order d))) <$> F.sampleExp κ d)).bind fun ys =>
-            PMF.pure (y :: ys) := by
-      simp [PMF.map, Function.comp_def]
-    rw [← hL, hR] at hbind
-    exact hbind.mono (le_of_eq (by rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]))
+  let q := F.order d
+  have h := (CloseTo.piFin fun i : Fin l.length =>
+    (F.closeTo_uniform_sampleExp κ d).map (f l[i])).map List.ofFn
+  have hL : (PMF.piFin fun i : Fin l.length =>
+        (PMF.uniformOfFintype (ZMod q)).map (f l[i])).map List.ofFn =
+      (PMF.uniformOfFintype (Fin l.length → ZMod q)).map fun r =>
+        List.ofFn fun i : Fin l.length => f l[i] (r i) := by
+    rw [PMF.piFin_map, PMF.piFin_const, PMF.iid_uniformOfFintype, PMF.map_comp]
+    rfl
+  have hstep : (fun i : Fin l.length =>
+      ((ProbComp.eval (F.sampleExp κ d)).map (Nat.cast : ℕ → ZMod q)).map (f l[i])) =
+      fun i : Fin l.length =>
+        ProbComp.eval ((fun r => f l[i] (r : ZMod q)) <$> F.sampleExp κ d) :=
+    funext fun i => by
+      simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+        Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+  have hR : (PMF.piFin fun i : Fin l.length =>
+        ((ProbComp.eval (F.sampleExp κ d)).map (Nat.cast : ℕ → ZMod q)).map (f l[i])).map
+        List.ofFn =
+      ProbComp.eval (l.mapM fun x => (fun r => f x (r : ZMod q)) <$> F.sampleExp κ d) := by
+    have hl : l = (List.finRange l.length).map fun i => l[i] :=
+      List.ext_getElem (by simp) fun i hi _ => by simp
+    rw [hstep, ← ProbComp.eval_pi_eq_piFin, ProbComp.eval_pi_map_ofFn]
+    conv_rhs => rw [hl, List.mapM_map]
+    rfl
+  rwa [hL, hR] at h
 
 private theorem linFHIdealView_given_msk_eq_bind (P : BiDecodablePairingGroupFamily)
     (ℓ : ℕ) (d : P.G₀.Desc) (X Y : List (List ℕ))
@@ -747,32 +731,6 @@ private enc_structure encLinFHSwitchAux : LinFHSwitchAux where
     meta_.msgVecs.length ddh.groupParameters
   pure (linFHCtSwitchPost P meta_ ddh aux)
 
-private theorem computableInPolyTime_foldl_mod_gen {α β : Type} {encIn : α ↪ List Bool}
-    {encB : β ↪ List Bool} {q : α → ℕ} {l : α → List β} {f : β → ℕ}
-    (hq : ComputableInPolyTime q encIn encNat) (hq_pos : ∀ a, 0 < q a)
-    (hl : ComputableInPolyTime l encIn (encList encB))
-    (hf : ComputableInPolyTime f encB encNat) :
-    ComputableInPolyTime (fun a => (l a).foldl (fun acc x => (acc + f x) % q a) 0)
-      encIn encNat := by
-  let encS := encProd (encProd encNat encNat) encB
-  have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × β => f p.2) encS encNat :=
-    hf.comp (by polytime)
-  refine ComputableInPolyTime.foldlWith (encIn := encIn) (encA := encB) (encB := encNat)
-    (encL := encList encB) (encP := encNat) (par := q) (list := l) (init := fun _ => 0)
-    (step := fun qm acc x => (acc + f x) % qm) hq hl (.const 0) (by polytime)
-    (B := fun a => (encNat (q a)).length) (by growth_poly [hq]) fun a i _ => ?_
-  have hlt : ∀ (xs : List β) (init : ℕ), (encNat init).length ≤ (encNat (q a)).length →
-      (encNat (xs.foldl (fun acc x => (acc + f x) % q a) init)).length ≤
-        (encNat (q a)).length := by
-    intro xs
-    induction xs with
-    | nil => exact fun _ h => h
-    | cons x tl ih =>
-      intro init _
-      rw [List.foldl_cons]
-      exact ih _ (length_encNat_mono (Nat.mod_lt _ (hq_pos a)).le)
-  exact hlt ((l a).take i) 0 (by simp [encNat_apply])
-
 private abbrev LinFHPairIn (F : PrimeOrderGroupFamily) :=
   ((((F.Desc × (ℕ × ℕ)) × (ℕ × ℕ)) × List LinFHSlot) × List ℕ) × (List Bool × List Bool)
 
@@ -818,6 +776,22 @@ private theorem computableInPolyTime_linFHPairTail (F : PrimeOrderGroupFamily)
       (encLinFHPairIn F) (encProd (encProd F.encDesc encBits) (encProd encBits encBits)))
     (computableInPolyTime_linFHPairZip F)
 
+private theorem computableInPolyTime_linFHZipDot (F : PrimeOrderGroupFamily)
+    (f : LinFHSlot → ℕ) (hf : ComputableInPolyTime f encLinFHSlot encNat) :
+    ComputableInPolyTime (fun p : LinFHPairIn F =>
+      (p.1.1.2.zip p.1.2).foldl (fun acc (sl, x) => (acc + f sl * x) % F.order p.1.1.1.1.1) 0)
+      (encLinFHPairIn F) encNat := by
+  have hq : ComputableInPolyTime (fun p : LinFHPairIn F => F.order p.1.1.1.1.1)
+      (encLinFHPairIn F) encNat := F.computableInPolyTime_order.comp (by polytime)
+  have _ : ComputableInPolyTime (fun r : (ℕ × ℕ) × (LinFHSlot × ℕ) => f r.2.1)
+      (encProd (encProd encNat encNat) (encProd encLinFHSlot encNat)) encNat :=
+    hf.comp (by polytime)
+  exact ComputableInPolyTime.foldlWith_nat_le (encA := encProd encLinFHSlot encNat)
+    (encL := encList (encProd encLinFHSlot encNat)) (encP := encNat)
+    (step := fun qm acc (sl, x) => (acc + f sl * x) % qm)
+    hq (computableInPolyTime_linFHPairZip F) (.const 0) hq (by polytime) (fun _ => Nat.zero_le _)
+    (fun p _ _ _ _ => (Nat.mod_lt _ (F.prime_order p.1.1.1.1.1).pos).le)
+
 private theorem computableInPolyTime_linFHKeyFromPair (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
       (fun p : LinFHPairIn F =>
@@ -826,14 +800,10 @@ private theorem computableInPolyTime_linFHKeyFromPair (F : PrimeOrderGroupFamily
       (encLinFHPairIn F) encElemVec := by
   have hd : ComputableInPolyTime (fun p : LinFHPairIn F => p.1.1.1.1.1)
       (encLinFHPairIn F) F.encDesc := by polytime
-  have hq := F.computableInPolyTime_order.comp hd
+  have _ := F.computableInPolyTime_order.comp hd
   have _ := F.computableInPolyTime_generator.comp hd
-  have hpair := computableInPolyTime_linFHPairZip F
-  have _ := hq
-  have _ := computableInPolyTime_foldl_mod_gen hq (fun p => (F.prime_order p.1.1.1.1.1).pos) hpair
-    (by polytime : ComputableInPolyTime (fun p : LinFHSlot × ℕ => p.1.w * p.2) _ _)
-  have _ := computableInPolyTime_foldl_mod_gen hq (fun p => (F.prime_order p.1.1.1.1.1).pos) hpair
-    (by polytime : ComputableInPolyTime (fun p : LinFHSlot × ℕ => p.1.v * p.2) _ _)
+  have _ := computableInPolyTime_linFHZipDot F LinFHSlot.w (by polytime)
+  have _ := computableInPolyTime_linFHZipDot F LinFHSlot.v (by polytime)
   have hh2 : ComputableInPolyTime (fun p : LinFHPairIn F =>
       F.add (p.1.1.1.1.1, F.smul (p.1.1.1.1.1, negModNat (F.order p.1.1.1.1.1)
         ((p.1.1.2.zip p.1.2).foldl (fun acc (sl, x) => (acc + sl.w * x) % F.order p.1.1.1.1.1) 0),
@@ -873,25 +843,29 @@ private theorem computableInPolyTime_linFHCtHead (F : PrimeOrderGroupFamily)
   have _ := F.computableInPolyTime_generator.comp hd
   have hsl : ComputableInPolyTime (fun p : LinFHPairIn F => p.1.1.2)
       (encLinFHPairIn F) (encList encLinFHSlot) := by polytime
-  have hpair := computableInPolyTime_linFHPairZip F
-  have hfW : ComputableInPolyTime (fun sl : LinFHSlot => fSlot sl * sl.w) encLinFHSlot encNat := by
-    have _ := hf
-    polytime
-  have hfV : ComputableInPolyTime (fun sl : LinFHSlot => fSlot sl * sl.v) encLinFHSlot encNat := by
-    have _ := hf
-    polytime
-  have hfY : ComputableInPolyTime (fun p : LinFHSlot × ℕ => fSlot p.1 * p.2)
-      (encProd encLinFHSlot encNat) encNat := by
-    have _ := hf.comp (by polytime : ComputableInPolyTime (fun p : LinFHSlot × ℕ => p.1)
-      (encProd encLinFHSlot encNat) encLinFHSlot)
-    polytime
+  have _ : ComputableInPolyTime (fun r : (ℕ × ℕ) × LinFHSlot => fSlot r.2)
+      (encProd (encProd encNat encNat) encLinFHSlot) encNat :=
+    hf.comp (by polytime)
   have _ := hq
   have _ := hp0
   have _ := hp1
-  have _ := computableInPolyTime_foldl_mod_gen hq (fun p => (F.prime_order p.1.1.1.1.1).pos) hsl hfW
-  have _ := computableInPolyTime_foldl_mod_gen hq (fun p => (F.prime_order p.1.1.1.1.1).pos) hsl hfV
-  have _ := computableInPolyTime_foldl_mod_gen hq (fun p => (F.prime_order p.1.1.1.1.1).pos)
-    hpair hfY
+  have hslotDot (g : LinFHSlot → ℕ) (hg : ComputableInPolyTime g encLinFHSlot encNat) :
+      ComputableInPolyTime (fun p : LinFHPairIn F =>
+        p.1.1.2.foldl (fun acc sl => (acc + fSlot sl * g sl) % F.order p.1.1.1.1.1) 0)
+        (encLinFHPairIn F) encNat :=
+    ComputableInPolyTime.foldlWith_nat_le (encA := encLinFHSlot)
+      (encL := encList encLinFHSlot) (encP := encNat)
+      (step := fun qm acc sl => (acc + fSlot sl * g sl) % qm)
+      hq hsl (.const 0) hq
+      (by
+        have _ : ComputableInPolyTime (fun r : (ℕ × ℕ) × LinFHSlot => g r.2)
+            (encProd (encProd encNat encNat) encLinFHSlot) encNat := hg.comp (by polytime)
+        polytime)
+      (fun _ => Nat.zero_le _)
+      (fun p _ _ _ _ => (Nat.mod_lt _ (F.prime_order p.1.1.1.1.1).pos).le)
+  have _ := hslotDot LinFHSlot.w (by polytime)
+  have _ := hslotDot LinFHSlot.v (by polytime)
+  have _ := computableInPolyTime_linFHZipDot F fSlot hf
   polytime
 
 private theorem computableInPolyTime_linFHCtFromPair (F : PrimeOrderGroupFamily) :
@@ -1021,7 +995,7 @@ theorem isPPTOn_linFHCtSwitchRed (P : BiDecodablePairingGroupFamily) :
                 P.G₁.toFamily.encode d r.1.1.2.leftPublic))))
         (by polytime)))
 
-/-! ### 3. Support-width bounds, algebraic pair identities, and affine relabelings -/
+/-! ### 3. Support-width bounds and algebraic pair identities -/
 
 /-- Support word-length bound for `linFHIdealView`. -/
 theorem linFHIdealView_support_le (P : BiDecodablePairingGroupFamily)
@@ -1232,19 +1206,6 @@ theorem length_encLinFHSwitchMeta_le {q L k qK qC : ℕ} {X2 Y2 : List (List ℕ
   rw [hlen]
   omega
 
-private theorem foldl_mod_sum_zmod_zero (q : ℕ) {α : Type} (f : α → ℕ) (l : List α) :
-    ((l.foldl (fun acc x => (acc + f x) % q) 0 : ℕ) : ZMod q) =
-      (l.map fun x => (f x : ZMod q)).sum := by
-  suffices h : ∀ (init : ℕ), ((l.foldl (fun acc x => (acc + f x) % q) init : ℕ) : ZMod q) =
-      (init : ZMod q) + (l.map fun x => (f x : ZMod q)).sum by
-    simpa only [Nat.cast_zero, zero_add] using h 0
-  induction l with
-  | nil => exact fun _ => by simp
-  | cons x l ih =>
-    intro init
-    rw [List.foldl_cons, ih, List.map_cons, List.sum_cons, ZMod.natCast_mod, Nat.cast_add,
-      add_assoc]
-
 private theorem linFHSlots_zip_eq_ofFn {q L : ℕ} (m : LinFHIdealMsk q L) {v : List ℕ}
     (hv : L ≤ v.length) :
     m.toData.slots.zip v = List.ofFn fun t : Fin L =>
@@ -1259,8 +1220,10 @@ private theorem linFHSlots_zip_foldl_eq_sum {q L : ℕ} (m : LinFHIdealMsk q L)
     (hfg : ∀ t : Fin L, (f ⟨(m.w t).val, (m.v t).val, (m.w' t).val, (m.v' t).val⟩ : ZMod q) = g t) :
     (((m.toData.slots.zip v).foldl (fun acc (sl, x) => (acc + f sl * x) % q) 0 : ℕ) : ZMod q) =
       ∑ t : Fin L, g t * toZModVec q L v t := by
-  rw [foldl_mod_sum_zmod_zero (f := fun p : LinFHSlot × ℕ => f p.1 * p.2),
-    linFHSlots_zip_eq_ofFn m hv, List.map_ofFn, List.sum_ofFn]
+  have hfold := Nat.foldl_add_mod (fun p : LinFHSlot × ℕ => f p.1 * p.2) q (m.toData.slots.zip v) 0
+  rw [Nat.zero_mod, Nat.zero_add] at hfold
+  rw [hfold, ZMod.natCast_mod, linFHSlots_zip_eq_ofFn m hv, List.map_ofFn, List.sum_ofFn,
+    Nat.cast_sum]
   exact Finset.sum_congr rfl fun t _ => by
     simp [hfg t, toZModVec_apply, List.getD_eq_getElem?_getD, show t.val < v.length by omega]
 
@@ -1317,8 +1280,11 @@ theorem linFHCtFromPair_eq_wordOfExps (F : PrimeOrderGroupFamily) (d : F.Desc) {
       ((m.toData.slots.foldl (fun acc sl => (acc + f sl * g sl) % F.order d) 0 : ℕ) :
           ZMod (F.order d)) =
         ∑ t : Fin L, uf t * ug t := by
-    rw [foldl_mod_sum_zmod_zero (f := fun sl : LinFHSlot => f sl * g sl)]
-    simp only [LinFHIdealMsk.toData, List.map_ofFn, List.sum_ofFn]
+    have hfold := Nat.foldl_add_mod (fun sl : LinFHSlot => f sl * g sl) (F.order d)
+      m.toData.slots 0
+    rw [Nat.zero_mod, Nat.zero_add] at hfold
+    rw [hfold, ZMod.natCast_mod]
+    simp only [LinFHIdealMsk.toData, List.map_ofFn, List.sum_ofFn, Nat.cast_sum]
     exact Finset.sum_congr rfl fun t _ => by simp [hf t, hg t]
   unfold linFHCtFromPair linFHCtWordOfExps
   simp only [List.cons_append, List.nil_append, F.smul_encode, F.add_encode, smul_smul, ← add_smul,
