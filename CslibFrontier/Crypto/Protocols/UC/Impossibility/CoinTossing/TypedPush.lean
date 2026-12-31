@@ -61,26 +61,21 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto
 open Cslib.Crypto.Protocols.UC
-open Polynomial
 open scoped NNReal
+
+private theorem extQueryBounded_of_isBounded {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {M : Machine I E} {t : ℕ} (hM : M.IsBounded t) (q : ιE) (s : M.State) :
+    ProbOracleComp.IsQueryBounded ((M.handle q).run s) t :=
+  (hM.2 q s).of_le fun u => by
+    cases u with
+    | inl _ => exact Nat.zero_le _
+    | inr _ => exact le_rfl
 
 private theorem isExtQueryBounded_dummy {n : ℕ} {NetQ NetR : Type}
     (κ : ℕ) (C : Finset (Fin n)) (q : NetQ) (s : Unit) :
     ProbOracleComp.IsQueryBounded
       (((dummyAdversary n NetQ NetR κ C).handle q).run s) 1 :=
-  ((Machine.isBounded_id (fun _ : NetQ => NetR)).2 q s).of_le fun u => by
-    cases u with
-    | inl _ => exact Nat.zero_le _
-    | inr _ => exact le_rfl
-
-private theorem extQueryBounded_of_isBounded {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR} {κ t : ℕ} {C : Finset (Fin n)}
-    (hA : (A κ C).IsBounded t) (q : AdvQ) (s : (A κ C).State) :
-    ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) t :=
-  (hA.2 q s).of_le fun u => by
-    cases u with
-    | inl _ => exact Nat.zero_le _
-    | inr _ => exact le_rfl
+  extQueryBounded_of_isBounded (Machine.isBounded_id _) q s
 
 section TypedPushImpossibility
 
@@ -167,14 +162,7 @@ theorem agreeProb_le_of_typedPush_indistinguishableWithin
   have hcT := h0 κ (4 * t₁ + 5) ⟨{0}, corruptParty0Env S₁ true, z⟩
     (isQueryBounded_corruptParty0Env hS₁ true z)
   simp only [ucTypedPushGame, typedPushGame] at hr1 hcF hcT
-  have h2le : 2 * scheme.agreeProb κ ≤ 2 * (1 / 2 + ε₁ κ (p2 + pF + 5) + ε₀ κ (4 * t₁ + 5)) := by
-    calc
-      2 * scheme.agreeProb κ
-        ≤ 1 + 2 * ε₁ κ (p2 + pF + 5) + ε₀ κ (4 * t₁ + 5) + ε₀ κ (4 * t₁ + 5) :=
-          htr.trans (add_le_add (add_le_add (add_le_add le_rfl
-            (mul_le_mul_of_nonneg_left hr1 (by norm_num))) hcF) hcT)
-      _ = 2 * (1 / 2 + ε₁ κ (p2 + pF + 5) + ε₀ κ (4 * t₁ + 5)) := by ring
-  exact le_of_mul_le_mul_left h2le (by norm_num : (0 : ℝ≥0) < 2)
+  exact half_add_of_two_mul_le htr hr1 hcF hcT
 
 /-- **Concrete Single-Simulator `UC.TypedPush` Refutation:** if `S` has per-activation call budget
 `tS` on `{0}` and `{1}`, fuels satisfy `ucPullBridgeFuel 5 1 <= fuelR kappa z` and
@@ -235,8 +223,6 @@ theorem not_typedPush_emulatesDummy_fcoin
   let fuel := max fuel₁ fuel₀
   have h5₁ : 5 ≤ (p2 + pF + 5).eval κ := by
     simp only [Polynomial.eval_add, Polynomial.eval_ofNat]; omega
-  have h5₀ : 5 ≤ (4 * pS + 5).eval κ := by
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]; omega
   have hfR : ucPullBridgeFuel 5 1 ≤ fuel :=
     (ucPullBridgeFuel_mono h5₁ (le_max_left 1 _)).trans (le_max_left fuel₁ fuel₀)
   have hfI : ucPullBridgeFuel 5 (pS.eval κ) ≤ fuel :=
@@ -254,28 +240,12 @@ theorem not_typedPush_emulatesDummy_fcoin
   have hcF := hε₀ {0} _ (hZ0 false) κ [] (le_max_right fuel₁ fuel₀)
   have hcT := hε₀ {0} _ (hZ0 true) κ [] (le_max_right fuel₁ fuel₀)
   have hle : scheme.agreeProb κ ≤ 1 / 2 + (ε₁ κ + ε₀ κ) := by
-    refine le_of_mul_le_mul_left ?_ (by norm_num : (0 : ℝ≥0) < 2)
-    calc
-      2 * scheme.agreeProb κ
-        ≤ 1 + 2 * ε₁ κ + ε₀ κ + ε₀ κ :=
-          htr.trans (add_le_add (add_le_add (add_le_add le_rfl
-            (mul_le_mul_of_nonneg_left hr1 (by norm_num))) hcF) hcT)
-      _ = 2 * (1 / 2 + (ε₁ κ + ε₀ κ)) := by ring
+    simpa only [add_assoc] using half_add_of_two_mul_le htr hr1 hcF hcT
   exact not_lt_of_ge (hκ_agree.trans hle) (add_lt_add_right hκ_lt (1 / 2))
 
 end TypedPushImpossibility
 
 /-! ### Closed non-vacuous witnesses -/
-
-private theorem senderChoiceCoinScheme_agreeProb_one (κ : ℕ) :
-    senderChoiceCoinScheme.agreeProb κ = 1 := by
-  have hgame : senderChoiceCoinScheme.agreeGame κ = PMF.pure true := by
-    simp only [PlainCoinTossScheme.agreeGame, senderChoiceCoinScheme, ProbComp.eval_bind,
-      ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, PMF.pure_bind, Function.comp_def,
-      decide_true]
-    exact PMF.bind_const _ _
-  simp only [PlainCoinTossScheme.agreeProb, hgame, Game.succProbability, PMF.pure_apply,
-    ↓reduceIte, ENNReal.toNNReal_one]
 
 private example (S : PlainCoinTossSim Bool Unit Unit)
     (hS₁ : (S 0 {1}).IsBounded 0) (hS₀ : (S 0 {0}).IsBounded 0) :
@@ -287,7 +257,7 @@ private example (S : PlainCoinTossSim Bool Unit Unit)
     (fun _ => OracleComp.IsCostBounded.pure _ _)
     (fun _ _ => OracleComp.IsCostBounded.pure _ _)
     hS₁ hS₀ (by decide) (by decide) ?_
-  rw [senderChoiceCoinScheme_agreeProb_one]
+  rw [senderChoiceCoinScheme_agreeProb]
   norm_num
 
 private example :
@@ -307,7 +277,7 @@ private example :
     (fun _ _ => OracleComp.IsCostBounded.pure _ _)
     (fun _ _ _ => OracleComp.IsCostBounded.pure _ _) (c := 1 / 2) (by norm_num)
     (Filter.Eventually.of_forall fun κ => ?_)
-  rw [senderChoiceCoinScheme_agreeProb_one]
+  rw [senderChoiceCoinScheme_agreeProb]
   norm_num
 
 end Cslib.Crypto.Protocols.UC.TypedPush

@@ -139,6 +139,25 @@ private def fcoinFixedExecSt {AdvQ AdvR : Type} (S : FcoinAdversary AdvQ AdvR)
     (c : Bool) (κ : ℕ) (C : Finset (Fin 2)) (stS : (S κ C).State) (s : CoinTossState) :
     (execMachine (fcoinFixed c).toProtocol S κ C).State := (stS, s)
 
+private theorem fcoinFixed_toss_preserves_coin (c : Bool) (startedSelf startedOther : Bool)
+    (s s' sFlip sMark : CoinTossState) {r : Option CoinTossOutput}
+    (hFlip : sFlip.coin = some c) (hMark : sMark.coin = s.coin)
+    (hy : (r, s') ∈ (if startedSelf then pure (none, s)
+        else if startedOther && s.coin.isNone then pure (none, sFlip)
+        else pure (none, sMark) : ProbComp _).eval.support) :
+    s'.coin = s.coin ∨ (s.coin = none ∧ s'.coin = some c) := by
+  by_cases hA : startedSelf
+  · simp only [hA, ↓reduceIte, ProbComp.eval_pure] at hy
+    supp_cases hy
+    exact Or.inl rfl
+  · by_cases hB : startedOther && s.coin.isNone
+    · simp only [hA, hB, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hy
+      supp_cases hy
+      exact Or.inr ⟨Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp hB).2, hFlip⟩
+    · simp only [hA, hB, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hy
+      supp_cases hy
+      exact Or.inl hMark
+
 private theorem fcoinFixed_step_preserves_coin (c : Bool) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × CoinTossInput) ⊕ CoinTossBackdoor) (s : CoinTossState)
     {r : protocolSpec 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) q}
@@ -162,17 +181,8 @@ private theorem fcoinFixed_step_preserves_coin (c : Bool) (κ : ℕ) (C : Finset
         supp_cases hy
         exact Or.inl rfl
       | toss =>
-        by_cases hs0 : s.started0
-        · simp only [hs0, ↓reduceIte, ProbComp.eval_pure] at hy
-          supp_cases hy
-          exact Or.inl rfl
-        · by_cases h1 : s.started1 && s.coin.isNone
-          · simp only [hs0, h1, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hy
-            supp_cases hy
-            exact Or.inr ⟨Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp h1).2, rfl⟩
-          · simp only [hs0, h1, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hy
-            supp_cases hy
-            exact Or.inl rfl
+        exact fcoinFixed_toss_preserves_coin c s.started0 s.started1 s s'
+          { s with started0 := true, coin := some c } { s with started0 := true } rfl rfl hy
     · simp only [hi, ↓reduceIte] at hy
       cases x with
       | query =>
@@ -180,23 +190,22 @@ private theorem fcoinFixed_step_preserves_coin (c : Bool) (κ : ℕ) (C : Finset
         supp_cases hy
         exact Or.inl rfl
       | toss =>
-        by_cases hs1 : s.started1
-        · simp only [hs1, ↓reduceIte, ProbComp.eval_pure] at hy
-          supp_cases hy
-          exact Or.inl rfl
-        · by_cases h0 : s.started0 && s.coin.isNone
-          · simp only [hs1, h0, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hy
-            supp_cases hy
-            exact Or.inr ⟨Option.isNone_iff_eq_none.mp (Bool.and_eq_true_iff.mp h0).2, rfl⟩
-          · simp only [hs1, h0, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] at hy
-            supp_cases hy
-            exact Or.inl rfl
+        exact fcoinFixed_toss_preserves_coin c s.started1 s.started0 s s'
+          { s with started1 := true, coin := some c } { s with started1 := true } rfl rfl hy
   · have hEq : Machine.closeEval
         ((((fcoinFixed c).toProtocol κ C).handle (.inr q)).run (fcoinFixedProtoState c κ C s)) =
         ((fcoin.onBackdoor q).run s).eval := Machine.closeEval_sample _
     rw [hEq] at hy
-    cases q <;> simp only [fcoin, StateT.run, fcoinFixedProtoState, ProbComp.eval_pure] at hy <;>
-      supp_cases hy <;> (try split_ifs) <;> exact Or.inl rfl
+    cases q with
+    | query =>
+      simp only [fcoin, StateT.run, fcoinFixedProtoState, ProbComp.eval_pure] at hy
+      supp_cases hy
+      exact Or.inl rfl
+    | _ =>
+      simp only [fcoin, StateT.run, fcoinFixedProtoState, ProbComp.eval_pure] at hy
+      supp_cases hy
+      split_ifs
+      all_goals exact Or.inl rfl
 
 /-- Any multi-step run against `corruptRouter C ((fcoinFixed c).toProtocol kappa C)` preserves
 `coin in {none, some c}`. -/
@@ -428,6 +437,37 @@ private theorem closeEval_execMachine_fcoin_eq_of_coin_some {AdvQ AdvR α : Type
       exact ih r stS' s' (mem_support_corruptRouter_fcoinFixed_coin_locked c b κ C
         (liftNet (((S κ C).handle q).run stS)) s (x := ((r, stS'), s')) hy hs)
 
+private theorem fcoin_toss_cases_of_coin_none (startedSelf startedOther : Bool)
+    (s sMark : CoinTossState) (sFlip : Bool → CoinTossState)
+    (hs : s.coin = none) (hMark : sMark.coin = none) (hFlip : ∀ c, (sFlip c).coin = some c) :
+    (∃ (r : Option CoinTossOutput) (s' : CoinTossState), s'.coin = none ∧
+        (if startedSelf then (pure (none, s) : ProbComp _)
+          else if startedOther && s.coin.isNone then unifBool >>= fun c => pure (none, sFlip c)
+          else pure (none, sMark)).eval = PMF.pure (r, s') ∧
+        ∀ c, (if startedSelf then (pure (none, s) : ProbComp _)
+          else if startedOther && s.coin.isNone then pure (none, sFlip c)
+          else pure (none, sMark)).eval = PMF.pure (r, s')) ∨
+      (∃ (r : Option CoinTossOutput) (s' : Bool → CoinTossState), (∀ c, (s' c).coin = some c) ∧
+        (if startedSelf then (pure (none, s) : ProbComp _)
+          else if startedOther && s.coin.isNone then unifBool >>= fun c => pure (none, sFlip c)
+          else pure (none, sMark)).eval = unifBool.eval.bind (fun c => PMF.pure (r, s' c)) ∧
+        ∀ c, (if startedSelf then (pure (none, s) : ProbComp _)
+          else if startedOther && s.coin.isNone then pure (none, sFlip c)
+          else pure (none, sMark)).eval = PMF.pure (r, s' c)) := by
+  by_cases hA : startedSelf
+  · left
+    refine ⟨none, s, hs, ?_, fun c => ?_⟩ <;>
+      simp only [hA, ↓reduceIte, ProbComp.eval_pure]
+  · by_cases hB : startedOther
+    · right
+      refine ⟨none, sFlip, hFlip, ?_, fun c => ?_⟩ <;>
+        simp only [hA, hB, hs, Bool.false_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte,
+          ProbComp.eval_bind, ProbComp.eval_pure]
+    · left
+      refine ⟨none, sMark, hMark, ?_, fun c => ?_⟩ <;>
+        simp only [hA, hB, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+          ProbComp.eval_pure]
+
 private theorem fcoin_handle_cases_of_coin_none (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × CoinTossInput) ⊕ CoinTossBackdoor) (s : CoinTossState) (hs : s.coin = none) :
     (∃ (r : protocolSpec 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) q)
@@ -463,38 +503,14 @@ private theorem fcoin_handle_cases_of_coin_none (κ : ℕ) (C : Finset (Fin 2))
             ProbComp.eval_pure] <;> rfl)
     | toss =>
       by_cases hi : i = 0
-      · by_cases hs0 : s.started0
-        · left
-          refine ⟨none, s, hs, ?_, fun c => ?_⟩ <;>
-            simp only [fcoin, fcoinFixed, StateT.run, hi, hs0, ↓reduceIte, ProbComp.eval_pure] <;>
-              rfl
-        · by_cases hs1 : s.started1
-          · right
-            refine ⟨none, fun c => { s with started0 := true, coin := some c }, fun _ => rfl, ?_,
-              fun c => ?_⟩ <;>
-              simp only [fcoin, fcoinFixed, StateT.run, hi, hs0, hs1, hs, Bool.false_eq_true,
-                Option.isNone_none, Bool.and_self, ↓reduceIte, ProbComp.eval_bind,
-                ProbComp.eval_pure] <;> rfl
-          · left
-            refine ⟨none, { s with started0 := true }, hs, ?_, fun c => ?_⟩ <;>
-              simp only [fcoin, fcoinFixed, StateT.run, hi, hs0, hs1, Bool.false_and,
-                Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] <;> rfl
-      · by_cases hs1 : s.started1
-        · left
-          refine ⟨none, s, hs, ?_, fun c => ?_⟩ <;>
-            simp only [fcoin, fcoinFixed, StateT.run, hi, hs1, ↓reduceIte, ProbComp.eval_pure] <;>
-              rfl
-        · by_cases hs0 : s.started0
-          · right
-            refine ⟨none, fun c => { s with started1 := true, coin := some c }, fun _ => rfl, ?_,
-              fun c => ?_⟩ <;>
-              simp only [fcoin, fcoinFixed, StateT.run, hi, hs1, hs0, hs, Bool.false_eq_true,
-                Option.isNone_none, Bool.and_self, ↓reduceIte, ProbComp.eval_bind,
-                ProbComp.eval_pure] <;> rfl
-          · left
-            refine ⟨none, { s with started1 := true }, hs, ?_, fun c => ?_⟩ <;>
-              simp only [fcoin, fcoinFixed, StateT.run, hi, hs1, hs0, Bool.false_and,
-                Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure] <;> rfl
+      · simp only [fcoin, fcoinFixed, fcoinProtoState, fcoinFixedProtoState, StateT.run, hi,
+          ↓reduceIte]
+        exact fcoin_toss_cases_of_coin_none s.started0 s.started1 s { s with started0 := true }
+          (fun c => { s with started0 := true, coin := some c }) hs hs (fun _ => rfl)
+      · simp only [fcoin, fcoinFixed, fcoinProtoState, fcoinFixedProtoState, StateT.run, hi,
+          ↓reduceIte]
+        exact fcoin_toss_cases_of_coin_none s.started1 s.started0 s { s with started1 := true }
+          (fun c => { s with started1 := true, coin := some c }) hs hs (fun _ => rfl)
   · left
     have hF : Machine.closeEval
         (((fcoin.toProtocol κ C).handle (.inr q)).run (fcoinProtoState κ C s)) =
@@ -503,7 +519,12 @@ private theorem fcoin_handle_cases_of_coin_none (κ : ℕ) (C : Finset (Fin 2))
         ((((fcoinFixed c).toProtocol κ C).handle (.inr q)).run (fcoinFixedProtoState c κ C s)) =
         ((fcoin.onBackdoor q).run s).eval := Machine.closeEval_sample _
     simp only [hF, hX]
-    cases q <;> refine ⟨_, _, ?_, rfl, fun _ => rfl⟩ <;> (try split_ifs) <;> exact hs
+    cases q with
+    | query => exact ⟨_, _, hs, rfl, fun _ => rfl⟩
+    | _ =>
+      refine ⟨_, _, ?_, rfl, fun _ => rfl⟩
+      split_ifs
+      all_goals exact hs
 
 private theorem fcoin_cases_map {R₁ R₂ : Type} (tag : R₁ → R₂)
     {p₁ : PMF (R₂ × CoinTossState)} {q₁ : PMF (R₁ × CoinTossState)}
@@ -949,33 +970,27 @@ theorem toProtocol_polyBounded {scheme : PlainCoinTossScheme M1 M2 M3 St0 St1}
   simp only [Polynomial.eval_add]
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q ⟨s0, s1⟩ => ?_⟩
   have h10 : (⟨1, by decide⟩ : Fin 2) ≠ 0 := by decide
-  have hr2 (m1 : M1) :
+  have hsample {α β : Type} {p : ProbComp α} {f : α → β} {n : ℕ} (hp : p.IsQueryBounded n)
+      (hn : n ≤ p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ) :
       OracleComp.IsQueryBounded
-        (ProbOracleComp.sample (spec := OracleSpec.empty) (scheme.round2 κ m1) >>= fun r =>
-          pure (PlainCoinTossNetR.ack (M1 := M1) (M2 := M2) (M3 := M3),
-            (s0, CoinParty1State.sentM2 r.1 r.2)))
+        (ProbOracleComp.sample (spec := OracleSpec.empty) p >>= fun r => pure (f r))
         (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ) :=
-    (Machine.isQueryBounded_sample (h.round2 κ m1)).bind_pure.mono (by omega)
-  have hr3 (m1 : M1) (st0 : St0) (m2 : M2) :
-      OracleComp.IsQueryBounded
-        (ProbOracleComp.sample (spec := OracleSpec.empty) (scheme.round3 κ st0 m2) >>= fun r =>
-          pure (PlainCoinTossNetR.ack (M1 := M1) (M2 := M2) (M3 := M3),
-            (CoinParty0State.done (St0 := St0) m1 r.1 r.2, s1)))
-        (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ) :=
-    (Machine.isQueryBounded_sample (h.round3 κ st0 m2)).bind_pure.mono (by omega)
-  have hrF (m2 : M2) (st1 : St1) (m3 : M3) :
-      OracleComp.IsQueryBounded
-        (ProbOracleComp.sample (spec := OracleSpec.empty) (scheme.finish1 κ st1 m3) >>= fun out1 =>
-          pure (PlainCoinTossNetR.ack (M1 := M1) (M2 := M2) (M3 := M3),
-            (s0, CoinParty1State.done (St1 := St1) m2 out1)))
-        (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ) :=
-    (Machine.isQueryBounded_sample (h.finish1 κ st1 m3)).bind_pure.mono (by omega)
+    ((Machine.isQueryBounded_sample hp).bind fun r =>
+      OracleComp.IsCostBounded.pure (f r) 0).mono (by omega)
+  have hite {P : Prop} [Decidable P] {α : Type}
+      {p : ProbOracleComp OracleSpec.empty α} {a : α}
+      (hp : OracleComp.IsQueryBounded p (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ)) :
+      OracleComp.IsQueryBounded (if P then p else pure a)
+        (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ) := by
+    split_ifs
+    · exact hp
+    · exact OracleComp.IsCostBounded.pure _ _
   rcases q with ⟨i, x⟩ | netQ
   · fin_cases i
     · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> cases s0] <;>
         simp only [toProtocol, StateT.run, h0, ↓reduceIte] <;>
         first
-        | exact (Machine.isQueryBounded_sample (h.round1 κ)).bind_pure.mono (by omega)
+        | exact hsample (h.round1 κ) (by omega)
         | exact OracleComp.IsCostBounded.pure _ _
     · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; cases x <;> cases s1] <;>
         simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>
@@ -984,17 +999,38 @@ theorem toProtocol_polyBounded {scheme : PlainCoinTossScheme M1 M2 M3 St0 St1}
     | readM1 | readM3 => cases s0 <;> exact OracleComp.IsCostBounded.pure _ _
     | readM2 => cases s1 <;> exact OracleComp.IsCostBounded.pure _ _
     | deliverM1 m1 =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; cases s1 <;> cases s0] <;>
-        simp only [toProtocol, StateT.run, h1, ↓reduceIte] <;> (try split_ifs) <;>
-        first | exact hr2 m1 | exact OracleComp.IsCostBounded.pure _ _
+      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [toProtocol, StateT.run, h1, ↓reduceIte]
+      · exact OracleComp.IsCostBounded.pure _ _
+      · cases s1 with
+        | waitingM1 =>
+          by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+          · exact hsample (h.round2 κ m1) (by omega)
+          · cases s0 <;> dsimp only <;> first
+              | exact hite (hsample (h.round2 κ m1) (by omega))
+              | exact OracleComp.IsCostBounded.pure _ _
+        | _ => exact OracleComp.IsCostBounded.pure _ _
     | deliverM2 m2 =>
-      by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases s0 <;> cases s1] <;>
-        simp only [toProtocol, StateT.run, h0, ↓reduceIte] <;> (try split_ifs) <;>
-        first | exact hr3 _ _ m2 | exact OracleComp.IsCostBounded.pure _ _
+      by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [toProtocol, StateT.run, h0, ↓reduceIte]
+      · exact OracleComp.IsCostBounded.pure _ _
+      · cases s0 with
+        | sentM1 m1 st0 =>
+          by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+          · exact hsample (h.round3 κ st0 m2) (by omega)
+          · cases s1 <;> dsimp only <;> first
+              | exact hite (hsample (h.round3 κ st0 m2) (by omega))
+              | exact OracleComp.IsCostBounded.pure _ _
+        | _ => exact OracleComp.IsCostBounded.pure _ _
     | deliverM3 m3 =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; cases s1 <;> cases s0] <;>
-        simp only [toProtocol, StateT.run, h1, ↓reduceIte] <;> (try split_ifs) <;>
-        first | exact hrF _ _ m3 | exact OracleComp.IsCostBounded.pure _ _
+      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [toProtocol, StateT.run, h1, ↓reduceIte]
+      · exact OracleComp.IsCostBounded.pure _ _
+      · cases s1 with
+        | sentM2 m2 st1 =>
+          by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
+          · exact hsample (h.finish1 κ st1 m3) (by omega)
+          · cases s0 <;> dsimp only <;> first
+              | exact hite (hsample (h.finish1 κ st1 m3) (by omega))
+              | exact OracleComp.IsCostBounded.pure _ _
+        | _ => exact OracleComp.IsCostBounded.pure _ _
 
 end PlainCoinTossScheme
 

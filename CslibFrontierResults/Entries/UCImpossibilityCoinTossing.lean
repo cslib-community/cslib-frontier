@@ -45,6 +45,8 @@ register_result "uc-impossibility-cointossing" where
     Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty1Env,
     Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty0Env,
     Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty0Env,
+    Cslib.Crypto.Protocols.UC.half_add_of_two_mul_le,
+    Cslib.Crypto.Protocols.UC.senderChoiceCoinScheme_agreeProb,
     Cslib.Crypto.Protocols.UC.TypedPush.two_mul_agreeProb_le_one_add_typedPush_advantage,
     Cslib.Crypto.Protocols.UC.TypedPush.agreeProb_le_of_typedPush_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.not_ucTypedPushGame_indistinguishableWithin_fcoin,

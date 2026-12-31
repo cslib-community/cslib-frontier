@@ -89,8 +89,10 @@ computation and honest agreement probability eventually bounded strictly above `
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_honestCoinTossEnv`,
   `Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty1Env`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_fcoinFixed_corruptParty1Env_eq`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty0Env_eq`,
   `Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty0Env_eq_exec_fcoinFixed_corruptParty1Env`:
-  exact real and man-in-the-middle execution identities.
+  exact real, fixed-coin ideal, and man-in-the-middle execution identities.
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty1Env`,
   `Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty1Env`,
   `Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty0Env`,
@@ -99,6 +101,7 @@ computation and honest agreement probability eventually bounded strictly above `
 * `Cslib.Crypto.Protocols.UC.succProbability_exec_fcoin_corruptParty0Env_le_half`: unconditional
   ideal-world `1 / 2` cap on forcing `.coin c` for honest party `1`.
 * `Cslib.Crypto.Protocols.UC.two_mul_agreeProb_le_one_add_advantage`,
+  `Cslib.Crypto.Protocols.UC.half_add_of_two_mul_le`,
   `Cslib.Crypto.Protocols.UC.agreeProb_le_of_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fcoin`,
   `Cslib.Crypto.Protocols.UC.not_realizesWithin_fcoin`,
@@ -106,6 +109,8 @@ computation and honest agreement probability eventually bounded strictly above `
   `Cslib.Crypto.Protocols.UC.not_realizes_fcoin_of_perfectlyComplete`: quantitative trade-off,
   concrete `Game.IndistinguishableWithin` bound, and concrete/asymptotic impossibility of UC
   coin tossing in the plain model.
+* `Cslib.Crypto.Protocols.UC.senderChoiceCoinScheme_agreeProb`: perfect completeness of the
+  closed witness `senderChoiceCoinScheme`.
 
 ## References
 
@@ -860,6 +865,20 @@ theorem two_mul_agreeProb_le_one_add_advantage
         add_le_add (add_le_add (hbit false) (hbit true)) le_rfl
     _ = 1 + 2 * adv1 + adv0 false + adv0 true := by ring
 
+/-- Arithmetic reduction turning the Canetti-Fischlin inequality
+`2 * a <= 1 + 2 * d1 + d0f + d0t` together with `d1 <= e1` and `d0f, d0t <= e0` into
+`a <= 1 / 2 + e1 + e0`. -/
+theorem half_add_of_two_mul_le {a d1 d0f d0t e1 e0 : ℝ≥0}
+    (htr : 2 * a ≤ 1 + 2 * d1 + d0f + d0t)
+    (h1 : d1 ≤ e1) (h0f : d0f ≤ e0) (h0t : d0t ≤ e0) :
+    a ≤ 1 / 2 + e1 + e0 := by
+  refine le_of_mul_le_mul_left ?_ (by norm_num : (0 : ℝ≥0) < 2)
+  calc
+    2 * a ≤ 1 + 2 * e1 + e0 + e0 :=
+      htr.trans (add_le_add (add_le_add (add_le_add le_rfl
+        (mul_le_mul_of_nonneg_left h1 (by norm_num))) h0f) h0t)
+    _ = 2 * (1 / 2 + e1 + e0) := by ring
+
 /-- **Concrete `Game.IndistinguishableWithin` Trade-Off for Plain-Model UC Coin Tossing:** given
 pointwise call budgets `p2` for `scheme.round2 kappa`, `pF` for `scheme.finish1 kappa`, and `tS`
 for `S_1 kappa {1}`, query-bounded `Game.IndistinguishableWithin` at `C = {1}` (error `eps_1`)
@@ -896,14 +915,7 @@ theorem agreeProb_le_of_indistinguishableWithin
   have hcT : advantage scheme.toProtocol fcoin.toProtocol (dummyAdversary 2 _ _) S₀ {0}
       (corruptParty0Env S₁ true) κ z ≤ ε₀ κ (4 * tS + 5) :=
     h0 κ (4 * tS + 5) _ (isQueryBounded_corruptParty0Env hS true z)
-  have h2le : 2 * scheme.agreeProb κ ≤ 2 * (1 / 2 + ε₁ κ (p2 + pF + 5) + ε₀ κ (4 * tS + 5)) := by
-    calc
-      2 * scheme.agreeProb κ
-        ≤ 1 + 2 * ε₁ κ (p2 + pF + 5) + ε₀ κ (4 * tS + 5) + ε₀ κ (4 * tS + 5) :=
-          htr.trans (add_le_add (add_le_add (add_le_add le_rfl
-            (mul_le_mul_of_nonneg_left hr1 (by norm_num))) hcF) hcT)
-      _ = 2 * (1 / 2 + ε₁ κ (p2 + pF + 5) + ε₀ κ (4 * tS + 5)) := by ring
-  exact le_of_mul_le_mul_left h2le (by norm_num : (0 : ℝ≥0) < 2)
+  exact half_add_of_two_mul_le htr hr1 hcF hcT
 
 /-- **Concrete Impossibility against the Dummy Adversary (`EmulatesDummyWithin`):** if
 `scheme.round2` and `scheme.finish1` have polynomial call budgets `p2` and `pF` and
@@ -923,15 +935,7 @@ theorem not_emulatesDummyWithin_fcoin
   have hr1 := hadv {1} _ _ (corruptParty1Env_polyBounded h2 hF) κ []
   have hcF := hadv {0} _ _ (corruptParty0Env_polyBounded (fun κ' => hS_poly κ' {1}) false) κ []
   have hcT := hadv {0} _ _ (corruptParty0Env_polyBounded (fun κ' => hS_poly κ' {1}) true) κ []
-  have hle : scheme.agreeProb κ ≤ 1 / 2 + ε (p2 + pF + 5) κ + ε (4 * pD + 5) κ := by
-    refine le_of_mul_le_mul_left ?_ (by norm_num : (0 : ℝ≥0) < 2)
-    calc
-      2 * scheme.agreeProb κ
-        ≤ 1 + 2 * ε (p2 + pF + 5) κ + ε (4 * pD + 5) κ + ε (4 * pD + 5) κ :=
-          htr.trans (add_le_add (add_le_add (add_le_add le_rfl
-            (mul_le_mul_of_nonneg_left hr1 (by norm_num))) hcF) hcT)
-      _ = 2 * (1 / 2 + ε (p2 + pF + 5) κ + ε (4 * pD + 5) κ) := by ring
-  exact not_lt_of_ge hle hgap
+  exact not_lt_of_ge (half_add_of_two_mul_le htr hr1 hcF hcT) hgap
 
 /-- **Concrete Impossibility of UC Coin Tossing (`RealizesWithin`):** if `scheme.round2` and
 `scheme.finish1` have polynomial call budgets `p2` and `pF` and at security parameter `kappa`,
@@ -975,13 +979,7 @@ theorem not_realizes_fcoin
   have hcF := hε₀ {0} _ (corruptParty0Env_polyBounded (fun κ' => hS_poly κ' {1}) false) κ []
   have hcT := hε₀ {0} _ (corruptParty0Env_polyBounded (fun κ' => hS_poly κ' {1}) true) κ []
   have hle : scheme.agreeProb κ ≤ 1 / 2 + (ε₁ κ + ε₀ κ) := by
-    refine le_of_mul_le_mul_left ?_ (by norm_num : (0 : ℝ≥0) < 2)
-    calc
-      2 * scheme.agreeProb κ
-        ≤ 1 + 2 * ε₁ κ + ε₀ κ + ε₀ κ :=
-          htr.trans (add_le_add (add_le_add (add_le_add le_rfl
-            (mul_le_mul_of_nonneg_left hr1 (by norm_num))) hcF) hcT)
-      _ = 2 * (1 / 2 + (ε₁ κ + ε₀ κ)) := by ring
+    simpa only [add_assoc] using half_add_of_two_mul_le htr hr1 hcF hcT
   exact not_lt_of_ge (hκ_agree.trans hle) (add_lt_add_right hκ_lt (1 / 2))
 
 /-- **Asymptotic Impossibility for Perfectly Complete Schemes:** no perfectly complete
@@ -1013,7 +1011,9 @@ it in round `1`; both parties output `.coin b`. -/
   round3 _ st0 _ := pure ((), .coin st0)
   finish1 _ st1 _ := pure (.coin st1)
 
-private theorem senderChoiceCoinScheme_agreeProb (κ : ℕ) :
+/-- `senderChoiceCoinScheme` is perfectly complete: honest parties always agree on party `0`'s
+bit. -/
+theorem senderChoiceCoinScheme_agreeProb (κ : ℕ) :
     senderChoiceCoinScheme.agreeProb κ = 1 := by
   have hgame : senderChoiceCoinScheme.agreeGame κ = PMF.pure true := by
     simp only [PlainCoinTossScheme.agreeGame, senderChoiceCoinScheme, ProbComp.eval_bind,
