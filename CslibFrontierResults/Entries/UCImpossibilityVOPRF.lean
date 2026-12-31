@@ -29,9 +29,10 @@ register_result "uc-impossibility-voprf-potential" where
     defining the adversary-query counter AdvBounded (with monotonicity and bind closure lemmas) \
     and the ENNReal-internal table-potential martingale upper bound \
     execMachine_fvoprf_true_le_of_matchesTargets against fvoprf gen outBits under static \
-    corruption C = {0} and clientCorrupt = false. Model boundaries: call-bounded pull-based UC \
-    with unbounded local computation; relies on unprogrammability of fvoprf's T(some pk*, x) \
-    table; ITM UC and adaptive corruptions are out of scope."
+    corruption C = {0} and clientCorrupt = false, requiring only an external oracle-query bound \
+    (S kappa {0}).IsExtQueryBounded tS (permitting unbounded private randomness and unbounded \
+    local computation). Model boundaries: pull-based UC; relies on unprogrammability of fvoprf's \
+    T(some pk*, x) table; ITM UC and adaptive corruptions are out of scope."
 
 register_result "uc-impossibility-voprf-model" where
   title := "Plain-model VOPRF protocol class and corrupted-server attack environments"
@@ -54,13 +55,15 @@ register_result "uc-impossibility-voprf-model" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
     defining the plain-model two-party VOPRF protocol class PlainVOPRFProtocol (fixed \
-    extraRounds + 1 client-then-server message rounds, explicit publishPK delivery, serverDirect \
-    evaluation, no ROM/CRS/setup), call-budget bounds on PlainVOPRFProtocol.toProtocol, canonical \
-    distinct input sequences seqInputs, the corrupted-server attack environments \
+    extraRounds + 1 client-then-server message rounds, client and server stateless across \
+    distinct evaluations aside from (param, pk)/sk and ticket counters, faithful honest-server \
+    publishPK delivery and network-only corrupted-client interaction, serverDirect evaluation, no \
+    ROM/CRS/setup), pointwise and polynomial call-budget bounds on PlainVOPRFProtocol.toProtocol, \
+    canonical distinct input sequences seqInputs, the corrupted-server attack environments \
     corruptServerEnv and corruptServerEnvSeq at C = {0} with their adversary-query, \
     external-query, total-query, and polynomial bounds, and exact real-world execution laws \
-    against PlainVOPRFProtocol. Model boundaries: static corruption C = {0} and call-bounded \
-    pull-based UC (unbounded local computation); ITM UC and adaptive corruptions are out of scope."
+    against PlainVOPRFProtocol. Model boundaries: static corruption and call-bounded pull-based \
+    UC (unbounded local computation); ITM UC and adaptive corruptions are out of scope."
 
 register_result "uc-impossibility-voprf-plain" where
   title := "Plain-model concrete trade-off and impossibility of UC verifiable OPRF (fvoprf)"
@@ -74,22 +77,23 @@ register_result "uc-impossibility-voprf-plain" where
     Cslib.Crypto.Protocols.UC.VOPRF.not_indistinguishableWithin_fvoprf,
     Cslib.Crypto.Protocols.UC.VOPRF.not_emulatesDummyWithin_fvoprf,
     Cslib.Crypto.Protocols.UC.VOPRF.not_realizesWithin_fvoprf,
-    Cslib.Crypto.Protocols.UC.VOPRF.tendsto_poly_mul_inv_two_pow_succ_zero,
+    Cslib.Crypto.Protocols.UC.VOPRF.not_negligible_advantage_corruptServerEnvSeq_fvoprf,
     Cslib.Crypto.Protocols.UC.VOPRF.not_realizes_fvoprf,
     Cslib.Crypto.Protocols.UC.VOPRF.not_realizes_fvoprf_of_single_input,
     Cslib.Crypto.Protocols.UC.VOPRF.not_realizes_fvoprf_of_perfectlyComplete
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
-    proving the ideal-world upper bound against fvoprf gen outBits, concrete quantitative \
-    trade-offs, and \
-    asymptotic impossibilities refuting Game.IndistinguishableWithin, EmulatesDummyWithin, \
-    RealizesWithin, and Realizes against fvoprf gen outBits whenever 1 <= outBits kappa \
-    eventually (and from a single fixed input when kappa <= outBits kappa eventually). Model \
-    boundaries: static corruption C = {0} and call-bounded pull-based UC (unbounded local \
-    computation); relies on unprogrammability of fvoprf's T(some pk*, x) table rather than ruling \
-    out standalone plain-model OPRFs/VOPRFs or adversary-chosen corrupted-key outputs; ITM UC and \
-    adaptive corruptions are out of scope."
+    proving the ideal-world upper bound against fvoprf gen outBits for external-query-bounded \
+    simulators, concrete quantitative trade-offs, and asymptotic impossibilities refuting \
+    Game.IndistinguishableWithin, EmulatesDummyWithin, RealizesWithin, external-query negligible \
+    advantage on corruptServerEnvSeq, and Realizes against fvoprf gen outBits whenever \
+    1 <= outBits kappa eventually (and from a single fixed input when kappa <= outBits kappa \
+    eventually). Model boundaries: static corruption C = {0} and call-bounded pull-based UC \
+    (unbounded local computation; unbounded private randomness for concrete trade-offs and \
+    external-query impossibility); relies on unprogrammability of fvoprf's T(some pk*, x) table \
+    rather than ruling out standalone plain-model OPRFs/VOPRFs or adversary-chosen corrupted-key \
+    outputs; ITM UC and adaptive corruptions are out of scope."
 
 register_result "uc-impossibility-voprf-typedpush" where
   title := "Statically typed UC.TypedPush lift of plain-model UC verifiable OPRF impossibility"
@@ -112,6 +116,8 @@ register_result "uc-impossibility-voprf-typedpush" where
     pull-to-push execution model ucTypedPushSystem / ucTypedPushGame with explicit scheduler fuel \
     budget voprfAttackFuel P inputs tA = ucPullBridgeFuel (voprfEnvExtQueries P inputs) tA, \
     reachable-run sampling budgets, zero-timeout completion theorems, concrete and asymptotic \
-    impossibility theorems at C = {0}, and exact 4 vs 5 = ucPullBridgeFuel 1 1 real-side fuel \
-    sharpness (plainVOPRF_typedPush_lowFuel_sharpness). Model boundaries: embedded pull components \
-    only (ucEnvComp, ucAdvComp, ucProtoComp), not arbitrary native push components or ITM UC."
+    impossibility theorems over sufficiently fueled external-query-bounded environments and \
+    simulators with per-(C, Z) negligible errors (avoiding fixed-fuel timeout vacuity), and exact \
+    4 vs 5 = ucPullBridgeFuel 1 1 real-side fuel sharpness \
+    (plainVOPRF_typedPush_lowFuel_sharpness). Model boundaries: embedded pull components only \
+    (ucEnvComp, ucAdvComp, ucProtoComp), not arbitrary native push components or ITM UC."
