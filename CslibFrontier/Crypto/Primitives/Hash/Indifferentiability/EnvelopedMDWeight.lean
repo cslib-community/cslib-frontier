@@ -120,7 +120,8 @@ theorem emdWeighted_P_outer {iv₁ iv₂ : H} {env : B ≃ H × T}
             rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
           have hlen : ({ st with table := (p, y) :: st.table }).table.length +
               emdPending iv₁ iv₂ env enc { st with table := (p, y) :: st.table } =
-              st.table.length + emdPending iv₁ iv₂ env enc st := by simp; omega
+              st.table.length + emdPending iv₁ iv₂ env enc st := by
+            simp only [List.length_cons]; omega
           rw [← hlen]; exact hg _ (heq ▸ by simp) h.1 h.2
         · exact zero_le
       | none =>
