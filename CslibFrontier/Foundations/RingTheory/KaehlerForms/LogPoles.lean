@@ -12,17 +12,13 @@ public import CslibFrontier.Foundations.RingTheory.KaehlerForms.Basic
 public import CslibFrontier.Foundations.RingTheory.KaehlerForms.Logarithmic
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.DiscreteValuationRing.Basic
-public import Mathlib.RingTheory.EssentialFiniteness
-public import Mathlib.RingTheory.Ideal.Height
 public import Mathlib.RingTheory.LaurentSeries
 public import Mathlib.RingTheory.LocalRing.ResidueField.Basic
 public import Mathlib.RingTheory.PowerSeries.Inverse
 
 import CslibFrontier.Foundations.LinearAlgebra.ExteriorPower.Determinant
 import Mathlib.Algebra.Module.Injective
-import Mathlib.LinearAlgebra.Alternating.Uncurry.Fin
 import Mathlib.LinearAlgebra.ExteriorPower.BaseChange
-import Mathlib.RingTheory.KrullDimension.PID
 import Mathlib.RingTheory.PowerSeries.Derivative
 
 /-!
@@ -34,9 +30,8 @@ discrete valuation ring `R` over a base ring `F` with fraction field `K` and res
 
 ## Main definitions
 
-* `Cslib.ForMathlib.KaehlerForms.contractDual`: interior contraction on exterior powers.
 * `Cslib.ForMathlib.KaehlerForms.kaehlerBasisOfDVRUniformizer`: free `R`-basis `{du, df_i}` of
-  `Ω[R⁄F]` for an essentially of finite type DVR `R` over a characteristic-zero field `F`.
+  `Ω[R⁄F]` for a DVR `R` with finitely generated `Ω[R⁄F]` over a characteristic-zero field `F`.
 * `Cslib.ForMathlib.KaehlerForms.HasLogPoleBasis`: DVR `R` over `F` with split-injective
   `g ↦ g • du` and injective `DiffForm F R d → DiffForm F (FractionRing R) d` [Tag 0FMV].
 * `regDiffForms`, `reduceModMax`, `logDiffFormsWith`, `logDiffForms`: regular forms, reduction
@@ -44,11 +39,11 @@ discrete valuation ring `R` over a base ring `F` with fraction field `K` and res
 
 ## Main results
 
-* `free_kaehlerDifferential_of_dvr_essFiniteType`, `free_diffForm_of_dvr_essFiniteType`,
-  `mapLinear_injective_of_dvr_essFiniteType`: Kähler freeness and pushforward injectivity for
-  essentially of finite type DVRs over characteristic-zero fields.
-* `HasLogPoleBasis.of_essFiniteType`, `HasLogPoleBasis.powerSeries`: instances for essentially of
-  finite type char-0 DVRs and formal power series `F⟦X⟧` over any field `F`.
+* `free_kaehlerDifferential_of_dvr`, `free_diffForm_of_dvr`, `mapLinear_injective_of_dvr`: Kähler
+  freeness and pushforward injectivity for characteristic-zero DVRs with `[Module.Finite R Ω[R⁄F]]`.
+* `HasLogPoleBasis.of_finite_kaehlerDifferential`, `HasLogPoleBasis.powerSeries`: instances for
+  characteristic-zero DVRs with finitely generated `Ω[R⁄F]` (including essentially of finite type
+  DVRs) and formal power series `F⟦X⟧` over any field `F`.
 * `logDiffFormsWith_eq_of_irreducible`: uniformizer-independence of `logDiffForms`.
 * `dlog_wedge_mem_regDiffForms_iff`: `dlog u ∧ θ ∈ regDiffForms ↔ reduceModMax θ = 0`.
 
@@ -59,9 +54,11 @@ discrete valuation ring `R` over a base ring `F` with fraction field `K` and res
 * [The Stacks project authors, *The Stacks project*, Section 50.15 (Tags 0FMU, 0FMV)][StacksProject]
 * [D. Eisenbud, *Commutative Algebra with a View Toward Algebraic Geometry*,
   Chapter 16][Eisenbud1995]
-* Direct in-repo exterior-power imports by Abdulrahman Diaa:
+* Direct in-repo exterior-power imports by Abdulrahman Diaa (with additions by Samuel Schlesinger):
   `CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/Contraction.lean`
-  (`wedgeLeft`, `wedgeLeft_coe`, `wedgeLeft_apply_ιMulti`, `wedgeLeft_self_wedgeLeft`) and
+  (`wedgeLeft`, `wedgeLeft_apply_ιMulti`, `wedgeLeft_self_wedgeLeft`, `contractDual`,
+  `contractDual_wedgeLeft_zero`, `contractDual_wedgeLeft_succ`,
+  `mem_range_wedgeLeft_of_exteriorPower_map_eq_zero`) and
   `CslibFrontier/Foundations/LinearAlgebra/ExteriorPower/Determinant.lean`
   (`semilinearMap_ext`).
 * Direct in-repo Kähler-form imports by Samuel Schlesinger:
@@ -77,126 +74,6 @@ open scoped TensorProduct BigOperators
 open Cslib.ForMathlib.ExteriorPower
 
 namespace Cslib.ForMathlib.KaehlerForms
-
-/-! ### Interior contraction by a dual functional on exterior powers -/
-
-section ExteriorContraction
-
-/-- Anti-commutativity of successive `wedgeLeft` multiplications over any commutative ring. -/
-theorem wedgeLeft_wedgeLeft_comm {A M : Type*} [CommRing A] [AddCommGroup M] [Module A M]
-    (k : ℕ) (x y : M) (ω : ⋀[A]^k M) :
-    wedgeLeft A M (k + 1) x (wedgeLeft A M k y ω) =
-      -wedgeLeft A M (k + 1) y (wedgeLeft A M k x ω) := Subtype.ext <| by
-  rw [Submodule.coe_neg, wedgeLeft_coe, wedgeLeft_coe, wedgeLeft_coe, wedgeLeft_coe,
-    ← mul_assoc, ← mul_assoc,
-    eq_neg_of_add_eq_zero_left (ExteriorAlgebra.ι_add_mul_swap x y), neg_mul]
-
-variable (A M : Type*) [CommRing A] [AddCommGroup M] [Module A M]
-
-private def dualSmulιMulti (k : ℕ) (φ : Module.Dual A M) :
-    M →ₗ[A] (M [⋀^Fin k]→ₗ[A] ⋀[A]^k M) where
-  toFun m := φ m • exteriorPower.ιMulti A k
-  map_add' x y := by rw [map_add, add_smul]
-  map_smul' a x := by rw [map_smul, RingHom.id_apply, smul_assoc]
-
-/-- Interior contraction `ι_φ : ⋀[A]^(k + 1) M →ₗ[A] ⋀[A]^k M` by a linear functional
-`φ : Module.Dual A M`, sending `v₀ ∧ ⋯ ∧ v_k` to
-`∑ i, (-1)^i • φ(v_i) • (v₀ ∧ ⋯ ∧ v̂_i ∧ ⋯ ∧ v_k)`. -/
-def contractDual (k : ℕ) (φ : Module.Dual A M) : ⋀[A]^(k + 1) M →ₗ[A] ⋀[A]^k M :=
-  exteriorPower.alternatingMapLinearEquiv
-    (AlternatingMap.alternatizeUncurryFin (dualSmulιMulti A M k φ))
-
-/-- Evaluation of `contractDual A M k φ` on a pure exterior product `ιMulti A (k + 1) v`. -/
-@[simp, scoped grind =]
-theorem contractDual_ιMulti (k : ℕ) (φ : Module.Dual A M) (v : Fin (k + 1) → M) :
-    contractDual A M k φ (exteriorPower.ιMulti A (k + 1) v) =
-      ∑ i : Fin (k + 1),
-        ((-1 : ℤ) ^ (i : ℕ)) • (φ (v i) • exteriorPower.ιMulti A k (v ∘ i.succAbove)) := by
-  unfold contractDual
-  rw [exteriorPower.alternatingMapLinearEquiv_apply_ιMulti,
-    AlternatingMap.alternatizeUncurryFin_apply]
-  rfl
-
-/-- Contraction on degree `1`: `contractDual A M 0 φ (v ∧ ω) = φ v • ω`. -/
-@[simp, scoped grind =]
-theorem contractDual_wedgeLeft_zero (φ : Module.Dual A M) (v : M) (ω : ⋀[A]^0 M) :
-    contractDual A M 0 φ (wedgeLeft A M 0 v ω) = φ v • ω := by
-  let L₁ := (contractDual A M 0 φ).comp (wedgeLeft A M 0 v)
-  have h : L₁ = φ v • LinearMap.id := semilinearMap_ext fun w => by
-    change contractDual A M 0 φ (wedgeLeft A M 0 v (exteriorPower.ιMulti A 0 w)) =
-      φ v • exteriorPower.ιMulti A 0 w
-    rw [wedgeLeft_apply_ιMulti, contractDual_ιMulti, Fin.sum_univ_one]
-    simp only [Fin.val_zero, pow_zero, one_zsmul, Fin.cons_zero]
-    congr 2
-  exact LinearMap.congr_fun h ω
-
-/-- Graded Leibniz rule for `contractDual` against left exterior multiplication `wedgeLeft`. -/
-theorem contractDual_wedgeLeft_succ (k : ℕ) (φ : Module.Dual A M) (v : M) (ω : ⋀[A]^(k + 1) M) :
-    contractDual A M (k + 1) φ (wedgeLeft A M (k + 1) v ω) =
-      φ v • ω - wedgeLeft A M k v (contractDual A M k φ ω) := by
-  let L₁ := (contractDual A M (k + 1) φ).comp (wedgeLeft A M (k + 1) v)
-  let L₂ := φ v • LinearMap.id - (wedgeLeft A M k v).comp (contractDual A M k φ)
-  have h : L₁ = L₂ := semilinearMap_ext fun w => by
-    change contractDual A M (k + 1) φ (wedgeLeft A M (k + 1) v (exteriorPower.ιMulti A (k + 1) w)) =
-      φ v • exteriorPower.ιMulti A (k + 1) w -
-        wedgeLeft A M k v (contractDual A M k φ (exteriorPower.ιMulti A (k + 1) w))
-    rw [wedgeLeft_apply_ιMulti, contractDual_ιMulti, contractDual_ιMulti, Fin.sum_univ_succ,
-      map_sum, sub_eq_add_neg, ← Finset.sum_neg_distrib]
-    simp only [Fin.val_zero, pow_zero, one_zsmul, Fin.cons_zero]
-    rw [show Fin.cons (α := fun _ => M) v w ∘ (0 : Fin (k + 2)).succAbove = w from
-      funext fun i => by simp]
-    refine congrArg _ (Finset.sum_congr rfl fun j _ => ?_)
-    rw [Fin.val_succ, pow_succ, mul_neg_one, neg_zsmul, map_zsmul, map_smul,
-      wedgeLeft_apply_ιMulti, Fin.cons_succ]
-    congr 4
-    funext i
-    cases i using Fin.cases with
-    | zero =>
-      simp [Fin.succAbove_of_castSucc_lt _ _ (Fin.castSucc_lt_succ_iff.mpr (Fin.zero_le j))]
-    | succ r => simp [Fin.succ_succAbove_succ]
-  exact LinearMap.congr_fun h ω
-
-/-- Exterior power of `id - φ.smulRight v₀` equals `id - wedgeLeft k v₀ ∘ contractDual k φ`. -/
-theorem exteriorPower_map_id_sub_smulRight (φ : Module.Dual A M) (v₀ : M) :
-    ∀ k : ℕ,
-      exteriorPower.map (k + 1) (LinearMap.id - φ.smulRight v₀) =
-        LinearMap.id - (wedgeLeft A M k v₀).comp (contractDual A M k φ) := by
-  let p : M →ₗ[A] M := LinearMap.id - φ.smulRight v₀
-  intro k
-  induction k with
-  | zero =>
-    refine semilinearMap_ext fun w => ?_
-    have h1 (g : Fin 1 → M) : exteriorPower.ιMulti A 1 g =
-        wedgeLeft A M 0 (g 0) (exteriorPower.ιMulti A 0 Fin.elim0) := by
-      rw [wedgeLeft_apply_ιMulti]
-      exact congrArg (exteriorPower.ιMulti A 1) (funext fun i => by simp [Fin.eq_zero i])
-    have hsucc : w ∘ (0 : Fin 1).succAbove = Fin.elim0 := funext fun i => Fin.elim0 i
-    simp only [LinearMap.sub_apply, LinearMap.id_apply, LinearMap.comp_apply,
-      exteriorPower.map_apply_ιMulti, contractDual_ιMulti, Fin.sum_univ_succ,
-      Finset.univ_eq_empty, Finset.sum_empty, add_zero, Fin.val_zero, pow_zero, one_zsmul,
-      hsucc, map_smul]
-    rw [h1 (p ∘ w), h1 w, Function.comp_apply]
-    simp only [p, LinearMap.sub_apply, LinearMap.id_apply, LinearMap.smulRight_apply,
-      map_sub, map_smul, LinearMap.smul_apply]
-  | succ r ih =>
-    refine semilinearMap_ext fun w => ?_
-    let η : ⋀[A]^(r + 1) M := exteriorPower.ιMulti A (r + 1) (w ∘ Fin.succ)
-    have hcons : exteriorPower.ιMulti A (r + 2) w = wedgeLeft A M (r + 1) (w 0) η := by
-      rw [wedgeLeft_apply_ιMulti]
-      exact congrArg _ (funext fun i => by cases i using Fin.cases <;> rfl)
-    have hmap_wedge : exteriorPower.map (r + 2) p (wedgeLeft A M (r + 1) (w 0) η) =
-        wedgeLeft A M (r + 1) (p (w 0)) (exteriorPower.map (r + 1) p η) := by
-      rw [← hcons, exteriorPower.map_apply_ιMulti, exteriorPower.map_apply_ιMulti,
-        wedgeLeft_apply_ιMulti]
-      exact congrArg _ (funext fun i => by cases i using Fin.cases <;> rfl)
-    rw [hcons, hmap_wedge, ih]
-    simp only [LinearMap.sub_apply, LinearMap.id_apply, LinearMap.comp_apply, p,
-      LinearMap.smulRight_apply, map_sub, map_smul, LinearMap.smul_apply,
-      contractDual_wedgeLeft_succ, wedgeLeft_self_wedgeLeft, smul_zero]
-    rw [wedgeLeft_wedgeLeft_comm r (w 0) v₀]
-    abel
-
-end ExteriorContraction
 
 /-! ### DVR Kähler freeness theorem over characteristic-zero fields -/
 
@@ -370,9 +247,10 @@ private theorem span_D_option_uniformizer_sup_max {u : R} (hu : Irreducible u) {
       ((ω - s) - a • KaehlerDifferential.D F R u) by abel]
   exact Submodule.add_mem_sup (N.add_mem hs_mem ha_mem) hω₂
 
-/-- Over a characteristic-zero field `F`, for an essentially of finite type DVR `R`, lifting any
-transcendence basis of `ResidueField R / F` together with a uniformizer `u` spans `Ω[R⁄F]`. -/
-theorem span_D_option_uniformizer_eq_top [Algebra.EssFiniteType F R] {u : R} (hu : Irreducible u)
+/-- Over a characteristic-zero field `F`, for a DVR `R` with finitely generated Kähler module
+`Ω[R⁄F]`, lifting any transcendence basis of `ResidueField R / F` together with a uniformizer `u`
+spans `Ω[R⁄F]`. -/
+theorem span_D_option_uniformizer_eq_top [Module.Finite R Ω[R⁄F]] {u : R} (hu : Irreducible u)
     {f : ι → R} (hb : IsTranscendenceBasis F (residue R ∘ f)) :
     Submodule.span R (Set.range fun o : Option ι =>
       KaehlerDifferential.D F R (Option.elim' u f o)) = ⊤ :=
@@ -380,10 +258,10 @@ theorem span_D_option_uniformizer_eq_top [Algebra.EssFiniteType F R] {u : R} (hu
     (IsLocalRing.ringJacobson_eq_maximalIdeal (R := R)).ge
     (span_D_option_uniformizer_sup_max hu hb)
 
-/-- **DVR Kähler-freeness theorem (char 0):** for an essentially of finite type DVR `R` over a
-characteristic-zero field `F`, choosing a uniformizer `u` and lifting a transcendence basis of
+/-- **DVR Kähler-freeness theorem (char 0):** for a DVR `R` over a characteristic-zero field `F`
+with `[Module.Finite R Ω[R⁄F]]`, choosing a uniformizer `u` and lifting a transcendence basis of
 `ResidueField R / F` to `f : ι → R` gives a free `R`-basis `{du, df_i}` of `Ω[R⁄F]`. -/
-def kaehlerBasisOfDVRUniformizer [Algebra.EssFiniteType F R] {u : R} (hu : Irreducible u)
+def kaehlerBasisOfDVRUniformizer [Module.Finite R Ω[R⁄F]] {u : R} (hu : Irreducible u)
     {f : ι → R} (hb : IsTranscendenceBasis F (residue R ∘ f)) :
     Module.Basis (Option ι) R Ω[R⁄F] :=
   Module.Basis.mk
@@ -392,21 +270,21 @@ def kaehlerBasisOfDVRUniformizer [Algebra.EssFiniteType F R] {u : R} (hu : Irred
 
 /-- The `none` basis element of `kaehlerBasisOfDVRUniformizer` is `D F R u`. -/
 @[simp, scoped grind =]
-theorem kaehlerBasisOfDVRUniformizer_none [Algebra.EssFiniteType F R] {u : R}
+theorem kaehlerBasisOfDVRUniformizer_none [Module.Finite R Ω[R⁄F]] {u : R}
     (hu : Irreducible u) {f : ι → R} (hb : IsTranscendenceBasis F (residue R ∘ f)) :
     kaehlerBasisOfDVRUniformizer hu hb none = KaehlerDifferential.D F R u := by
   simp [kaehlerBasisOfDVRUniformizer]
 
 /-- The `some i` basis element of `kaehlerBasisOfDVRUniformizer` is `D F R (f i)`. -/
 @[simp, scoped grind =]
-theorem kaehlerBasisOfDVRUniformizer_some [Algebra.EssFiniteType F R] {u : R}
+theorem kaehlerBasisOfDVRUniformizer_some [Module.Finite R Ω[R⁄F]] {u : R}
     (hu : Irreducible u) {f : ι → R} (hb : IsTranscendenceBasis F (residue R ∘ f)) (i : ι) :
     kaehlerBasisOfDVRUniformizer hu hb (some i) = KaehlerDifferential.D F R (f i) := by
   simp [kaehlerBasisOfDVRUniformizer]
 
-/-- For an essentially of finite type DVR `R` over a characteristic-zero field `F`, `Ω[R⁄F]` is a
-free `R`-module. -/
-theorem free_kaehlerDifferential_of_dvr_essFiniteType [Algebra.EssFiniteType F R] :
+/-- For a DVR `R` over a characteristic-zero field `F` with `[Module.Finite R Ω[R⁄F]]`, `Ω[R⁄F]` is
+a free `R`-module. -/
+theorem free_kaehlerDifferential_of_dvr [Module.Finite R Ω[R⁄F]] :
     Module.Free R Ω[R⁄F] := by
   obtain ⟨u, hu⟩ := IsDiscreteValuationRing.exists_irreducible R
   obtain ⟨s, hs⟩ := exists_isTranscendenceBasis F (ResidueField R)
@@ -414,23 +292,23 @@ theorem free_kaehlerDifferential_of_dvr_essFiniteType [Algebra.EssFiniteType F R
   have hcomp : residue R ∘ f = ((↑) : s → ResidueField R) := funext hf
   exact Module.Free.of_basis (kaehlerBasisOfDVRUniformizer hu (hcomp ▸ hs))
 
-/-- For an essentially of finite type DVR `R` over a characteristic-zero field `F`, every exterior
-power `DiffForm F R d` is a free `R`-module. -/
-theorem free_diffForm_of_dvr_essFiniteType [Algebra.EssFiniteType F R] (d : ℕ) :
+/-- For a DVR `R` over a characteristic-zero field `F` with `[Module.Finite R Ω[R⁄F]]`, every
+exterior power `DiffForm F R d` is a free `R`-module. -/
+theorem free_diffForm_of_dvr [Module.Finite R Ω[R⁄F]] (d : ℕ) :
     Module.Free R (DiffForm F R d) := by
   classical
-  have : Module.Free R Ω[R⁄F] := free_kaehlerDifferential_of_dvr_essFiniteType (F := F) (R := R)
+  have : Module.Free R Ω[R⁄F] := free_kaehlerDifferential_of_dvr (F := F) (R := R)
   obtain ⟨ι', b⟩ := Module.Free.exists_basis R Ω[R⁄F]
   let _ : LinearOrder ι' := linearOrderOfSTO WellOrderingRel
   exact Module.Free.of_basis (b.exteriorPower d)
 
-/-- For an essentially of finite type DVR `R` over a characteristic-zero field `F` and any fraction
-field `K` of `R`, the canonical pushforward `DiffForm.mapLinear F R K d` is injective. -/
-theorem mapLinear_injective_of_dvr_essFiniteType [Algebra.EssFiniteType F R]
+/-- For a DVR `R` over a characteristic-zero field `F` with `[Module.Finite R Ω[R⁄F]]` and any
+fraction field `K` of `R`, the canonical pushforward `DiffForm.mapLinear F R K d` is injective. -/
+theorem mapLinear_injective_of_dvr [Module.Finite R Ω[R⁄F]]
     (K : Type*) [Field K] [Algebra F K] [Algebra R K] [IsScalarTower F R K]
     [IsFractionRing R K] (d : ℕ) :
     Function.Injective (DiffForm.mapLinear F R K d) := by
-  have : Module.Free R (DiffForm F R d) := free_diffForm_of_dvr_essFiniteType (F := F) (R := R) d
+  have : Module.Free R (DiffForm F R d) := free_diffForm_of_dvr (F := F) (R := R) d
   exact DiffForm.mapLinear_injective_of_isLocalization_of_free F R K (nonZeroDivisors R) d
     (IsFractionRing.injective R K)
 
@@ -447,21 +325,9 @@ theorem mapLinear_injective_localizationAtPrime {A : Type*} [CommRing A] [IsDoma
     Algebra.EssFiniteType.of_isLocalization _ p.primeCompl
   have : Algebra.EssFiniteType F (Localization.AtPrime p) :=
     Algebra.EssFiniteType.comp F A (Localization.AtPrime p)
-  exact mapLinear_injective_of_dvr_essFiniteType (F := F) (R := Localization.AtPrime p) K d
+  exact mapLinear_injective_of_dvr (F := F) (R := Localization.AtPrime p) K d
 
 end CharZeroFreeness
-
-/-- If the localization `Localization.AtPrime p` of an integral domain `A` at a prime ideal `p` is
-a DVR, then `p` has height `1`. -/
-theorem height_eq_one_of_isDiscreteValuationRing_localizationAtPrime {A : Type*} [CommRing A]
-    [IsDomain A] (p : Ideal A) [p.IsPrime]
-    [IsDiscreteValuationRing (Localization.AtPrime p)] : p.height = 1 := by
-  have hkrull : ringKrullDim (Localization.AtPrime p) = 1 :=
-    IsPrincipalIdealRing.ringKrullDim_eq_one (Localization.AtPrime p)
-      (IsDiscreteValuationRing.not_isField (Localization.AtPrime p))
-  have hheight := IsLocalization.AtPrime.ringKrullDim_eq_height p (Localization.AtPrime p)
-  rw [hkrull] at hheight
-  exact WithBot.coe_inj.mp hheight.symm
 
 end DVRKaehlerFreeness
 
@@ -557,10 +423,10 @@ theorem mapLinear_injective_of_isFractionRing [HasLogPoleBasis F R]
     Function.Injective (DiffForm.mapLinear F R K d) :=
   (mapLinear_injective_iff_isFractionRing K d).mpr (HasLogPoleBasis.mapLinear_injective d)
 
-/-- Every essentially of finite type DVR over a characteristic-zero field satisfies
-`HasLogPoleBasis F R`. -/
-instance of_essFiniteType {F R : Type*} [Field F] [CharZero F] [CommRing R] [IsDomain R]
-    [IsDiscreteValuationRing R] [Algebra F R] [Algebra.EssFiniteType F R] :
+/-- Every DVR over a characteristic-zero field with finitely generated Kähler module `Ω[R⁄F]`
+satisfies `HasLogPoleBasis F R` (in particular, every essentially of finite type char-0 DVR). -/
+instance of_finite_kaehlerDifferential {F R : Type*} [Field F] [CharZero F] [CommRing R]
+    [IsDomain R] [IsDiscreteValuationRing R] [Algebra F R] [Module.Finite R Ω[R⁄F]] :
     HasLogPoleBasis F R := by
   obtain ⟨u, hu⟩ := IsDiscreteValuationRing.exists_irreducible R
   obtain ⟨s, hs⟩ := exists_isTranscendenceBasis F (ResidueField R)
@@ -568,7 +434,7 @@ instance of_essFiniteType {F R : Type*} [Field F] [CharZero F] [CommRing R] [IsD
   have hcomp : residue R ∘ f = ((↑) : s → ResidueField R) := funext hf
   let B := kaehlerBasisOfDVRUniformizer hu (hcomp ▸ hs)
   refine HasLogPoleBasis.of_uniformizer hu ⟨B.coord none, ?_⟩
-    (mapLinear_injective_of_dvr_essFiniteType (F := F) (R := R) (FractionRing R))
+    (mapLinear_injective_of_dvr (F := F) (R := R) (FractionRing R))
   rw [← kaehlerBasisOfDVRUniformizer_none hu (hcomp ▸ hs), Module.Basis.coord_apply,
     Module.Basis.repr_self, Finsupp.single_eq_same]
 
@@ -852,16 +718,14 @@ theorem kaehlerDifferential_map_injective_powerSeries (F : Type*) [Field F] :
   | succ k ih =>
     exact ih (kaehlerDifferential_X_smul_eq_zero_powerSeries (by rwa [pow_succ', mul_smul] at hpow))
 
-/-- Every exterior `d`-form `ω : ⋀[R]^d M` lies in the image of `exteriorPower.map d N.subtype`
-for some finitely generated submodule `N ≤ M`. -/
-theorem exteriorPower_exists_fg_submodule {R M : Type*} [CommRing R] [AddCommGroup M]
+private theorem exteriorPower_exists_fg_submodule {R M : Type*} [CommRing R] [AddCommGroup M]
     [Module R M] (d : ℕ) (ω : ⋀[R]^d M) :
     ∃ N : Submodule R M, N.FG ∧ ω ∈ LinearMap.range (exteriorPower.map d N.subtype) := by
   have hspan : ω ∈ Submodule.span R (Set.range (exteriorPower.ιMulti R d (M := M))) :=
     exteriorPower.ιMulti_span R d M ▸ Submodule.mem_top
   refine Submodule.span_induction ?_ ⟨⊥, Submodule.fg_bot, ⟨0, map_zero _⟩⟩ ?_ ?_ hspan
   · rintro _ ⟨v, rfl⟩
-    refine ⟨Submodule.span R (Set.range v), Submodule.fg_span (Set.finite_range v),
+    exact ⟨Submodule.span R (Set.range v), Submodule.fg_span (Set.finite_range v),
       ⟨exteriorPower.ιMulti R d fun i => ⟨v i, Submodule.subset_span ⟨i, rfl⟩⟩, by
         rw [exteriorPower.map_apply_ιMulti]
         rfl⟩⟩
@@ -874,43 +738,34 @@ theorem exteriorPower_exists_fg_submodule {R M : Type*} [CommRing R] [AddCommGro
   · rintro r _ _ ⟨N, hN, ⟨x, rfl⟩⟩
     exact ⟨N, hN, ⟨r • x, map_smul _ r x⟩⟩
 
-/-- For a finite free module `N` over a domain `R` with fraction field `K`, any injective
-`R`-linear map `f : N →ₗ[R] V` into a `K`-vector space extends to an injective `K`-linear map
-`f.liftBaseChange K : K ⊗[R] N →ₗ[K] V`. -/
-theorem liftBaseChange_injective_of_basis_fin {R K N V : Type*} [CommRing R] [IsDomain R]
+private theorem liftBaseChange_injective {R K N V : Type*} [CommRing R] [IsDomain R]
     [Field K] [Algebra R K] [IsFractionRing R K] [AddCommGroup N] [Module R N]
     [AddCommGroup V] [Module R V] [Module K V] [IsScalarTower R K V]
-    {n : ℕ} (b : Module.Basis (Fin n) R N) {f : N →ₗ[R] V} (hf : Function.Injective f) :
+    {f : N →ₗ[R] V} (hf : Function.Injective f) :
     Function.Injective (f.liftBaseChange K) := by
-  classical
   rw [injective_iff_map_eq_zero]
   intro t ht
-  let bK := b.baseChange K
-  choose pq hq using fun i : Fin n => IsLocalization.surj (nonZeroDivisors R) (bK.repr t i)
-  let s : R := ∏ i : Fin n, ((pq i).2 : R)
-  have hsne : s ≠ 0 :=
-    Finset.prod_ne_zero_iff.mpr fun i _ => nonZeroDivisors.ne_zero (pq i).2.property
-  let r : Fin n → R := fun i => (pq i).1 * ∏ j ∈ Finset.univ.erase i, ((pq j).2 : R)
-  have hsr (i : Fin n) : algebraMap R K s * bK.repr t i = algebraMap R K (r i) := by
-    have hmul : ((pq i).2 : R) * ∏ j ∈ Finset.univ.erase i, ((pq j).2 : R) = s :=
-      Finset.mul_prod_erase Finset.univ (fun j => ((pq j).2 : R)) (Finset.mem_univ i)
-    rw [← hmul, map_mul, mul_comm (algebraMap R K (pq i).2), mul_assoc, mul_comm _ (bK.repr t i),
-      hq i, ← map_mul, mul_comm _ (pq i).1]
-  have hsum0 : f (∑ i : Fin n, r i • b i) = 0 := by
-    have h1 := congrArg (algebraMap R K s • ·) ht
-    rw [smul_zero, ← bK.sum_repr t, map_sum, Finset.smul_sum] at h1
-    rw [map_sum]
-    refine (Finset.sum_congr rfl fun i _ => ?_).symm.trans h1
-    rw [map_smul, map_smul, smul_smul, hsr i, ← algebraMap_smul K (r i)]
-    simp [bK, LinearMap.liftBaseChange_tmul]
-  have hr0 :=
-    Fintype.linearIndependent_iff.mp b.linearIndependent r (hf (hsum0.trans (map_zero f).symm))
-  rw [← bK.sum_repr t]
-  refine Finset.sum_eq_zero fun i _ => ?_
-  have hc0 : bK.repr t i = 0 :=
-    (mul_eq_zero.mp ((hsr i).trans (by rw [hr0 i, map_zero]))).resolve_left
-      ((map_ne_zero_iff _ (IsFractionRing.injective R K)).mpr hsne)
-  rw [hc0, zero_smul]
+  have hcd : ∀ z : K ⊗[R] N, ∃ (s : R) (x : N), s ≠ 0 ∧ algebraMap R K s • z = 1 ⊗ₜ[R] x := by
+    intro z
+    induction z using TensorProduct.inductionOn with
+    | tmul k n =>
+      obtain ⟨⟨r, s⟩, hks⟩ := IsLocalization.surj (nonZeroDivisors R) k
+      refine ⟨s, r • n, nonZeroDivisors.ne_zero s.property, ?_⟩
+      rw [TensorProduct.smul_tmul', smul_eq_mul, mul_comm, hks, TensorProduct.tmul_smul,
+        TensorProduct.smul_tmul', Algebra.smul_def, mul_one]
+    | add _ _ ih₁ ih₂ =>
+      obtain ⟨s₁, x₁, hs₁, h₁⟩ := ih₁
+      obtain ⟨s₂, x₂, hs₂, h₂⟩ := ih₂
+      refine ⟨s₁ * s₂, s₂ • x₁ + s₁ • x₂, mul_ne_zero hs₁ hs₂, ?_⟩
+      rw [smul_add, map_mul, mul_comm (algebraMap R K s₁), mul_smul, h₁,
+        mul_comm (algebraMap R K s₂), mul_smul, h₂, algebraMap_smul, algebraMap_smul,
+        ← TensorProduct.tmul_smul, ← TensorProduct.tmul_smul, TensorProduct.tmul_add]
+  obtain ⟨s, x, hs, hst⟩ := hcd t
+  have hfx : f x = 0 := by
+    simpa [LinearMap.liftBaseChange_tmul, ht] using (congrArg (f.liftBaseChange K) hst).symm
+  rw [hf (hfx.trans (map_zero f).symm), TensorProduct.tmul_zero] at hst
+  exact (smul_eq_zero.mp hst).resolve_left
+    ((map_ne_zero_iff _ (IsFractionRing.injective R K)).mpr hs)
 
 /-- For any PID `R` over `F` and fraction field `K`, injectivity of
 `KaehlerDifferential.map F F R K` implies injectivity of `DiffForm.mapLinear F R K d` for every
@@ -937,7 +792,7 @@ theorem DiffForm.mapLinear_injective_of_pid_of_kaehler_injective {F R K : Type*}
   let ψ : K ⊗[R] N →ₗ[K] Ω[K⁄F] :=
     ((KaehlerDifferential.map F F R K).comp N.subtype).liftBaseChange K
   have hψ_inj : Function.Injective ψ :=
-    liftBaseChange_injective_of_basis_fin b (hinj.comp Subtype.val_injective)
+    liftBaseChange_injective (hinj.comp Subtype.val_injective)
   obtain ⟨ρ, hρ⟩ := ψ.exists_leftInverse_of_injective (LinearMap.ker_eq_bot.mpr hψ_inj)
   have hcomp : exteriorPower.map d ψ (exteriorPower.baseChangeEquiv R N K d (1 ⊗ₜ[R] ωN)) =
       DiffForm.mapLinear F R K d (exteriorPower.map d N.subtype ωN) := by
@@ -1269,48 +1124,6 @@ private theorem map_baseChangeEquiv_tmul_eq_reduceModMax (d : ℕ) (θ : DiffFor
       (funext fun i => by simp [KaehlerDifferential.mapBaseChange_tmul])
   exact LinearMap.congr_fun hL θ
 
-/-- For a linear map `π : V →ₗ[κ] W` over a field `κ` (supplied as `[CommRing κ]` with
-`hκ : IsField κ`) whose kernel is spanned by a single vector `v₀`, any `(k + 1)`-form annihilated
-by `exteriorPower.map (k + 1) π` lies in the range of `wedgeLeft κ V k v₀`. -/
-theorem mem_range_wedgeLeft_of_exteriorPower_map_eq_zero {κ V W : Type*} [CommRing κ]
-    (hκ : IsField κ) [AddCommGroup V] [Module κ V] [AddCommGroup W] [Module κ W]
-    (π : V →ₗ[κ] W) {v₀ : V} (hker : LinearMap.ker π = Submodule.span κ {v₀})
-    (k : ℕ) (x : ⋀[κ]^(k + 1) V) (hx : exteriorPower.map (k + 1) π x = 0) :
-    x ∈ LinearMap.range (wedgeLeft κ V k v₀) := by
-  let _ : Field κ := hκ.toField
-  by_cases hv₀ : v₀ = 0
-  · obtain ⟨s, hs⟩ :=
-      π.exists_leftInverse_of_injective (by rw [hker, hv₀, Submodule.span_zero_singleton])
-    have hcomp : (exteriorPower.map (k + 1) s).comp (exteriorPower.map (k + 1) π) = LinearMap.id :=
-      by rw [← exteriorPower.map_comp, hs, exteriorPower.map_id]
-    have hx0 : x = 0 := by simpa [hx] using (LinearMap.congr_fun hcomp x).symm
-    exact hx0.symm ▸ zero_mem _
-  · obtain ⟨φ, hφ⟩ := Module.Projective.exists_dual_eq_one κ hv₀
-    let p : V →ₗ[κ] V := LinearMap.id - φ.smulRight v₀
-    have hπp : π.comp p = π := LinearMap.ext fun v => by
-      have h0 : π (v - p v) = 0 := LinearMap.mem_ker.mp <| hker.symm ▸ by
-        simpa [p] using Submodule.smul_mem _ (φ v) (Submodule.subset_span (Set.mem_singleton v₀))
-      exact (sub_eq_zero.mp (map_sub π v (p v) ▸ h0)).symm
-    have hπ_inj : LinearMap.ker (π.domRestrict (LinearMap.range p)) = ⊥ := by
-      rw [Submodule.eq_bot_iff]
-      rintro ⟨v, ⟨y, rfl⟩⟩ hv
-      obtain ⟨c, hc⟩ := Submodule.mem_span_singleton.mp (hker ▸ hv : p y ∈ Submodule.span κ {v₀})
-      have hφp : φ (p y) = 0 := by simp [p, hφ]
-      rw [← hc, map_smul, hφ, smul_eq_mul, mul_one] at hφp
-      exact Subtype.ext (show p y = 0 by rw [← hc, hφp, zero_smul])
-    obtain ⟨s, hs⟩ := (π.domRestrict (LinearMap.range p)).exists_leftInverse_of_injective hπ_inj
-    have hsp : ((LinearMap.range p).subtype.comp s).comp π = p := LinearMap.ext fun v => by
-      have h1 := LinearMap.congr_fun hs ⟨p v, ⟨v, rfl⟩⟩
-      have h2 : (π.domRestrict (LinearMap.range p)) ⟨p v, ⟨v, rfl⟩⟩ = π v :=
-        LinearMap.congr_fun hπp v
-      rw [LinearMap.comp_apply, LinearMap.comp_apply, ← h2, Submodule.coe_subtype]
-      exact congrArg Subtype.val h1
-    have hpx0 : exteriorPower.map (k + 1) p x = 0 := by
-      rw [← hsp, exteriorPower.map_comp, LinearMap.comp_apply, hx, map_zero]
-    have hid := LinearMap.congr_fun (exteriorPower_map_id_sub_smulRight κ V φ v₀ k) x
-    simp only [p, hpx0, LinearMap.sub_apply, LinearMap.id_apply, LinearMap.comp_apply] at hid
-    exact ⟨contractDual κ V k φ x, (sub_eq_zero.mp hid.symm).symm⟩
-
 private theorem exists_one_tmul_of_surjective {R' B M : Type*} [CommRing R'] [CommRing B]
     [Algebra R' B] [AddCommGroup M] [Module R' M] (hsurj : Function.Surjective (algebraMap R' B))
     (t : B ⊗[R'] M) : ∃ m : M, (1 : B) ⊗ₜ[R'] m = t := by
@@ -1324,7 +1137,7 @@ private theorem exists_one_tmul_of_surjective {R' B M : Type*} [CommRing R'] [Co
     exact ⟨m₁ + m₂, TensorProduct.tmul_add _ _ _⟩
 
 private theorem ker_exteriorPower_baseChange_one_tmul {R' κ : Type*} [CommRing R']
-    [CommRing κ] (hκ : IsField κ) [Algebra F R'] [Algebra F κ] [Algebra R' κ] [IsScalarTower F R' κ]
+    [Field κ] [Algebra F R'] [Algebra F κ] [Algebra R' κ] [IsScalarTower F R' κ]
     (hsurj : Function.Surjective (algebraMap R' κ)) {u : R'}
     (hker : LinearMap.ker (KaehlerDifferential.mapBaseChange F R' κ) =
       Submodule.span κ {(1 : κ) ⊗ₜ[R'] KaehlerDifferential.D F R' u})
@@ -1333,7 +1146,7 @@ private theorem ker_exteriorPower_baseChange_one_tmul {R' κ : Type*} [CommRing 
       (exteriorPower.baseChangeEquiv R' Ω[R'⁄F] κ (k + 1) (1 ⊗ₜ[R'] θ)) = 0) :
     ∃ α : DiffForm F R' k,
       (1 : κ) ⊗ₜ[R'] (θ - wedgeLeft R' Ω[R'⁄F] k (KaehlerDifferential.D F R' u) α) = 0 := by
-  obtain ⟨y, hy⟩ := mem_range_wedgeLeft_of_exteriorPower_map_eq_zero hκ
+  obtain ⟨y, hy⟩ := mem_range_wedgeLeft_of_exteriorPower_map_eq_zero
     (KaehlerDifferential.mapBaseChange F R' κ) hker k
     (exteriorPower.baseChangeEquiv R' Ω[R'⁄F] κ (k + 1) (1 ⊗ₜ[R'] θ)) hx0
   obtain ⟨α, hα⟩ := exists_one_tmul_of_surjective hsurj
@@ -1369,7 +1182,7 @@ theorem dlog_wedge_mem_regDiffForms_of_reduceModMax_eq_zero {u : R} (hu : Irredu
         smul_dlog_wedge F R K hu 0 β]⟩
   | succ k =>
     obtain ⟨α, h1⟩ := ker_exteriorPower_baseChange_one_tmul (F := F) (R' := R)
-      (κ := ResidueField R) (Field.toIsField (ResidueField R)) residue_surjective
+      (κ := ResidueField R) residue_surjective
       (ker_mapBaseChange_residueField (F' := F) hu) k θ hx0
     obtain ⟨β, hβ⟩ := mem_span_singleton_smul_top u
       (hu.maximalIdeal_eq ▸ ker_tmul_residueField _ h1)
@@ -1455,6 +1268,13 @@ private example :
 /-- Boundary witness (`d = 0`): `logDiffForms ℚ ℚ⟦X⟧ ℚ⸨X⸩ 0 = regDiffForms ℚ ℚ⟦X⟧ ℚ⸨X⸩ 0`. -/
 private example : logDiffForms ℚ ℚ⟦X⟧ ℚ⸨X⸩ 0 = regDiffForms ℚ ℚ⟦X⟧ ℚ⸨X⸩ 0 :=
   logDiffForms_zero ℚ ℚ⟦X⟧ ℚ⸨X⸩
+
+/-- Typeclass witness: `[Algebra.EssFiniteType F R]` synthesizes `HasLogPoleBasis F R` directly via
+`HasLogPoleBasis.of_finite_kaehlerDifferential`. -/
+private example {F R : Type*} [Field F] [CharZero F] [CommRing R] [IsDomain R]
+    [IsDiscreteValuationRing R] [Algebra F R] [Algebra.EssFiniteType F R] :
+    HasLogPoleBasis F R :=
+  inferInstance
 
 end Witnesses
 
