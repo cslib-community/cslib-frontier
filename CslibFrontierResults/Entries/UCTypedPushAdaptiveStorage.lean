@@ -25,9 +25,7 @@ register_result "uc-typedpush-adaptive-storage-budgets" where
     support_runFrom_adaptiveProtoComp_withWriteOnce_tapePrefix
   ]
   corollaries := [
-    isBounded_withWriteOnce,
-    isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce,
-    eval_run_adaptiveTypedPushSystem_withWriteOnce_none_eq_zero
+    isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce
   ]
   review := .recorded
   scope := "Library-original independent formulation (wrapper-only) in the fixed-n-party, \

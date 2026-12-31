@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorageConcrete
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Emulation
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.NativeBridge
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Storage.Budgets
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Storage.Equiv
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Storage.RealSep
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Storage.Separation
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Emulation
 
 /-!
 # Unconditional `0`-Error `.erasing` Emulation and `withWriteOnce` in `UC.TypedPush.Adaptive`
@@ -100,7 +100,7 @@ theorem eval_exec_adaptiveTypedPushSystem_otpReal_eq_otpIdeal (mode : UC.Corrupt
 /-- **Unconditional `.erasing` `Option Bool` equality with write-once wrapping:** once `fuel` meets
 `ucPullBridgeFuel bZ tA`, `otpReal.withWriteOnce .erasing` and `otpIdeal.withWriteOnce .erasing`
 induce identical `Option Bool` output laws in `adaptiveTypedPushSystem` (zero timeout mass follows
-from `eval_run_adaptiveTypedPushSystem_withWriteOnce_none_eq_zero`). -/
+from `eval_run_adaptiveTypedPushSystem_none_eq_zero`). -/
 theorem eval_run_adaptiveTypedPushSystem_otp_withWriteOnce_erasing_eq (mode : UC.CorruptionMode)
     (A : UC.AdaptiveAdversary 2 Bool Bool Unit Unit (UC.WriteOnceView Bool Bool Unit) AdvQ AdvR)
     (Z : UC.AdaptiveEnvironment 2 Bool Bool AdvQ AdvR)
@@ -111,15 +111,13 @@ theorem eval_run_adaptiveTypedPushSystem_otp_withWriteOnce_erasing_eq (mode : UC
     (run (adaptiveTypedPushSystem mode (UC.otpReal.withWriteOnce .erasing) A Z κ) z fuel).eval =
       (run (adaptiveTypedPushSystem mode (UC.otpIdeal.withWriteOnce .erasing) A Z κ) z
         fuel).eval := by
-  rw [eval_run_adaptiveTypedPushSystem_withWriteOnce_erasing_eq mode UC.otpReal A Z κ z fuel,
-    eval_run_adaptiveTypedPushSystem_withWriteOnce_erasing_eq mode UC.otpIdeal A Z κ z fuel]
-  have hA' : ∀ q s, ProbOracleComp.IsQueryBounded
-      (((UC.mapNetRAdversary UC.liftWriteOnceErasingNetR A).machine κ).handle q |>.run s) tA :=
-    fun q s => OracleComp.IsCostBounded.interpret (fun
-      | .inl _ => OracleComp.IsCostBounded.query _
-      | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
-      (hA q s)
-  exact eval_run_adaptiveTypedPushSystem_otpReal_eq_otpIdeal mode _ Z κ z hZ hA' hfuel
+  rw [eval_run_adaptiveTypedPushSystem mode (UC.otpReal.withWriteOnce .erasing) A Z κ z hZ hA
+      hfuel,
+    eval_run_adaptiveTypedPushSystem mode (UC.otpIdeal.withWriteOnce .erasing) A Z κ z hZ hA
+      hfuel,
+    UC.adaptiveExec_withWriteOnce_erasing_eq mode UC.otpReal rfl A Z κ z,
+    UC.adaptiveExec_withWriteOnce_erasing_eq mode UC.otpIdeal rfl A Z κ z,
+    UC.adaptiveExec_otpReal_eq_otpIdeal mode _ Z κ z]
 
 /-- Boolean form of `eval_run_adaptiveTypedPushSystem_otp_withWriteOnce_erasing_eq`. -/
 theorem eval_exec_adaptiveTypedPushSystem_otp_withWriteOnce_erasing_eq (mode : UC.CorruptionMode)
@@ -175,7 +173,7 @@ private example :
         (exec (adaptiveTypedPushSystem .adaptive (UC.otpIdeal.withWriteOnce .erasing)
           (UC.adaptiveDummyAdversary (fun _ => ∅) Unit Unit) UC.otpSepEnv 0) []
           (ucPullBridgeFuel 4 1)).eval = 0 :=
-  ⟨eval_run_adaptiveTypedPushSystem_withWriteOnce_none_eq_zero .adaptive UC.otpReal .erasing
+  ⟨eval_run_adaptiveTypedPushSystem_none_eq_zero .adaptive (UC.otpReal.withWriteOnce .erasing)
       (UC.adaptiveDummyAdversary (fun _ => ∅) Unit Unit) UC.otpSepEnv 0 []
       ((UC.otpSepEnv_isQueryBounded le_rfl).of_le fun q => by cases q <;> simp)
       (fun _ _ => (UC.adaptiveDummyAdversary_polyBounded (fun _ => ∅) Unit Unit 0).2 _ _

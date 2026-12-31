@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.ComponentSim
 
 /-!
@@ -81,11 +81,17 @@ private abbrev mapNetRProg
         (spec := UC.netSpec (UC.AdaptiveNetQ n In NetQ) (UC.AdaptiveNetR Out NetR View₁)) nq)
     prog
 
+private abbrev ProtoQueryPred (Q : UC.AdaptiveNetQ n In NetQ → Prop) :
+    PortInput (adaptiveProtoSig n In Out NetQ NetR View₁) → Prop
+  | ⟨.netQuery, nq⟩ => Q nq
+  | _ => True
+
 private abbrev MapNetRInput
-    (ρ : UC.AdaptiveNetR Out NetR View₁ → UC.AdaptiveNetR Out NetR View₂) : ∀ i : PushRole,
+    (ρ : UC.AdaptiveNetR Out NetR View₁ → UC.AdaptiveNetR Out NetR View₂)
+    (Q : UC.AdaptiveNetQ n In NetQ → Prop) : ∀ i : PushRole,
     PortInput (adaptiveNodeSig n In Out NetQ NetR View₁ AdvQ AdvR i) →
       PortInput (adaptiveNodeSig n In Out NetQ NetR View₂ AdvQ AdvR i) → Prop
-  | .proto => fun x₁ x₂ => x₁ = x₂
+  | .proto => fun x₁ x₂ => x₁ = x₂ ∧ ProtoQueryPred Q x₁
   | .adv => fun x₁ x₂ => match x₁, x₂ with
     | ⟨.advQuery, q₁⟩, ⟨.advQuery, q₂⟩ => q₁ = q₂
     | ⟨.netReply, r₁⟩, ⟨.netReply, r₂⟩ => r₂ = ρ r₁
@@ -99,20 +105,31 @@ private abbrev MapNetRAdvState
   | .waiting c₁, .waiting c₂ => ∀ r₁, c₁ r₁ = mapNetRProg ρ (c₂ (ρ r₁))
   | _, _ => False
 
+private abbrev AdvQueryPred (Q : UC.AdaptiveNetQ n In NetQ → Prop) {S : Type} :
+    AdaptiveAdvState n In Out NetQ NetR View AdvR S → Prop
+  | .idle _ => True
+  | .waiting c => ∀ nr,
+      OracleComp.QueriesSatisfy (fun q => match q with | .inl _ => True | .inr nq => Q nq)
+        (c nr)
+
 private theorem coupled_mapNetR_advance
-    (ρ : UC.AdaptiveNetR Out NetR View₁ → UC.AdaptiveNetR Out NetR View₂) {S : Type}
-    (p : ProbOracleComp
-      (UC.netSpec (UC.AdaptiveNetQ n In NetQ) (UC.AdaptiveNetR Out NetR View₂)) (AdvR × S)) :
+    (ρ : UC.AdaptiveNetR Out NetR View₁ → UC.AdaptiveNetR Out NetR View₂)
+    (Q : UC.AdaptiveNetQ n In NetQ → Prop) {S : Type}
+    {p : ProbOracleComp
+      (UC.netSpec (UC.AdaptiveNetQ n In NetQ) (UC.AdaptiveNetR Out NetR View₂)) (AdvR × S)}
+    (hp : OracleComp.QueriesSatisfy (fun q => match q with | .inl _ => True | .inr nq => Q nq)
+      p) :
     Coupled (adaptiveAdvAction (AdvQ := AdvQ) <$> UC.advance (mapNetRProg ρ p)).eval
       (adaptiveAdvAction (AdvQ := AdvQ) <$> UC.advance p).eval fun y₁ y₂ =>
         NodeOutcomeRel (adaptiveWiring n In Out NetQ NetR View₁ AdvQ AdvR)
-          (adaptiveWiring n In Out NetQ NetR View₂ AdvQ AdvR) Eq (MapNetRInput ρ) .adv y₁.1 y₂.1 ∧
-        MapNetRAdvState ρ y₁.2 y₂.2 := by
+          (adaptiveWiring n In Out NetQ NetR View₂ AdvQ AdvR) Eq (MapNetRInput ρ Q) .adv y₁.1 y₂.1 ∧
+        MapNetRAdvState ρ y₁.2 y₂.2 ∧ AdvQueryPred Q y₂.2 := by
   induction p using OracleComp.induction with
   | pure a =>
     rcases a with ⟨r, s⟩
-    exact rhl_pure ⟨.env rfl, rfl⟩
+    exact rhl_pure ⟨.env rfl, rfl, trivial⟩
   | query_bind q k ih =>
+    obtain ⟨hq, hk⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
     rcases q with u | nq
     · have hL : mapNetRProg ρ (PFunctor.FreeM.bind (OracleComp.query (Sum.inl u)) k) =
           PFunctor.FreeM.bind (OracleComp.query (Sum.inl u)) fun a => mapNetRProg ρ (k a) := by
@@ -120,7 +137,7 @@ private theorem coupled_mapNetR_advance
         exact OracleComp.interpret_bind _ _ _
       rw [hL, UC.advance_sample, UC.advance_sample]
       simp only [map_bind, ProbComp.eval_bind]
-      exact rhl_bind_same _ fun a _ => ih a
+      exact rhl_bind_same _ fun a _ => ih a (hk a)
     · have hL : mapNetRProg ρ (PFunctor.FreeM.bind (OracleComp.query (Sum.inr nq)) k) =
           ProbOracleComp.query nq >>= fun r₁ => mapNetRProg ρ (k (ρ r₁)) := by
         rw [PFunctor.FreeM.bind_eq_bind]
@@ -130,31 +147,35 @@ private theorem coupled_mapNetR_advance
         rw [bind_map_left]
       rw [hL, UC.advance_query]
       simp only [map_pure, ProbComp.eval_pure, adaptiveAdvAction]
-      exact rhl_pure ⟨TokenRel.node rfl, fun _ => rfl⟩
+      exact rhl_pure ⟨TokenRel.node ⟨rfl, hq⟩, fun _ => rfl, hk⟩
 
 private def mapNetRComponentSim (mode : UC.CorruptionMode)
     (P₁ : UC.AdaptiveProtocol n In Out NetQ NetR View₁)
     (P₂ : UC.AdaptiveProtocol n In Out NetQ NetR View₂)
     (ρ : UC.AdaptiveNetR Out NetR View₁ → UC.AdaptiveNetR Out NetR View₂)
+    (Q : UC.AdaptiveNetQ n In NetQ → Prop)
     (A : UC.AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR)
     (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ)
     (R : UC.AdaptiveRouterState (P₁.machine κ).State View₁ n →
       UC.AdaptiveRouterState (P₂.machine κ).State View₂ n → Prop)
+    (hA_q : ∀ q s, OracleComp.QueriesSatisfy
+      (fun q' => match q' with | .inl _ => True | .inr nq => Q nq) (((A.machine κ).handle q).run s))
     (hinit : Coupled (UC.adaptiveRouter mode P₁ κ (A.initial κ)).init.eval
       (UC.adaptiveRouter mode P₂ κ (A.initial κ)).init.eval R)
-    (hproto : ∀ (x : PortInput (adaptiveProtoSig n In Out NetQ NetR View₁)) s₁ s₂, R s₁ s₂ →
+    (hproto : ∀ (x : PortInput (adaptiveProtoSig n In Out NetQ NetR View₁)),
+      ProtoQueryPred Q x → ∀ s₁ s₂, R s₁ s₂ →
       Coupled ((adaptiveProtoComp mode P₁ κ (A.initial κ)).handle x s₁).eval
         ((adaptiveProtoComp mode P₂ κ (A.initial κ)).handle x s₂).eval fun y₁ y₂ =>
           NodeOutcomeRel (adaptiveWiring n In Out NetQ NetR View₁ AdvQ AdvR)
-            (adaptiveWiring n In Out NetQ NetR View₂ AdvQ AdvR) Eq (MapNetRInput ρ)
+            (adaptiveWiring n In Out NetQ NetR View₂ AdvQ AdvR) Eq (MapNetRInput ρ Q)
             .proto y₁.1 y₂.1 ∧ R y₁.2 y₂.2) :
     ComponentSim (adaptiveTypedPushSystem mode P₁ (UC.mapNetRAdversary ρ A) Z κ)
       (adaptiveTypedPushSystem mode P₂ A Z κ) where
   RelDelivery := Eq
-  RelInput := MapNetRInput ρ
+  RelInput := MapNetRInput ρ Q
   RelEnv := Eq
   RelNode
-    | .adv => MapNetRAdvState ρ
+    | .adv => fun s₁ s₂ => MapNetRAdvState ρ s₁ s₂ ∧ AdvQueryPred Q s₂
     | .proto => R
   start_rel _ := rfl
   resume_rel := rfl
@@ -163,38 +184,40 @@ private def mapNetRComponentSim (mode : UC.CorruptionMode)
     | .adv => by
       simp only [adaptiveTypedPushSystem, execSystem, adaptiveAdvComp, UC.mapNetRAdversary,
         ProbComp.eval_map]
-      exact rhl_bind_same _ fun _ _ => rhl_pure rfl
+      exact rhl_bind_same _ fun _ _ => rhl_pure ⟨rfl, trivial⟩
     | .proto => hinit
   env_handle := by
     rintro _ _ _ _ rfl rfl
     refine rhl_refl _ fun ⟨o, _⟩ _ => ⟨?_, rfl⟩
     cases o with
     | decide _ => rfl
-    | emit p _ => cases p <;> exact .node rfl
+    | emit p _ => cases p with
+      | partyQuery => exact .node ⟨rfl, trivial⟩
+      | advQuery => exact .node rfl
   node_handle
-    | .adv => fun hx hs => by
+    | .adv => fun hx hnode => by
       rename_i x₁ x₂ s₁ s₂
+      rcases hnode with ⟨hs, hq⟩
       rcases x₁ with ⟨_ | _, m₁⟩ <;> rcases x₂ with ⟨_ | _, m₂⟩
       · dsimp only [MapNetRInput] at hx
         subst hx
         cases s₁ <;> cases s₂ <;> simp only [MapNetRAdvState] at hs
         · subst hs
-          exact coupled_mapNetR_advance ρ (((A.machine κ).handle m₁).run _)
-        · exact rhl_pure ⟨trivial, hs⟩
+          exact coupled_mapNetR_advance ρ Q (hA_q m₁ _)
+        · exact rhl_pure ⟨trivial, hs, hq⟩
       · exact False.elim hx
       · exact False.elim hx
       · dsimp only [MapNetRInput] at hx
         subst hx
         cases s₁ <;> cases s₂ <;> simp only [MapNetRAdvState] at hs
-        · exact rhl_pure ⟨trivial, hs⟩
+        · exact rhl_pure ⟨trivial, hs, trivial⟩
         · dsimp only [adaptiveTypedPushSystem, execSystem, adaptiveAdvComp]
           rw [hs m₁]
-          exact coupled_mapNetR_advance ρ _
+          exact coupled_mapNetR_advance ρ Q (hq _)
     | .proto => fun hx hs => by
       rename_i x₁ x₂ s₁ s₂
-      dsimp only [MapNetRInput] at hx
-      subst hx
-      exact hproto x₁ s₁ s₂ hs
+      rcases hx with ⟨rfl, hQ⟩
+      exact hproto x₁ hQ s₁ s₂ hs
 
 private theorem coupled_proto_of_rel (mode : UC.CorruptionMode)
     (P₁ : UC.AdaptiveProtocol n In Out NetQ NetR View₁)
@@ -271,6 +294,7 @@ private theorem coupled_proto_corrupt_mapNetR (mode : UC.CorruptionMode)
     (P₁ : UC.AdaptiveProtocol n In Out NetQ NetR View₁)
     (P₂ : UC.AdaptiveProtocol n In Out NetQ NetR View₂) (κ : ℕ) (C₀ : Finset (Fin n))
     (ρ : UC.AdaptiveNetR Out NetR View₁ → UC.AdaptiveNetR Out NetR View₂)
+    (Q : UC.AdaptiveNetQ n In NetQ → Prop)
     (R : UC.AdaptiveRouterState (P₁.machine κ).State View₁ n →
       UC.AdaptiveRouterState (P₂.machine κ).State View₂ n → Prop)
     (hcor_eq : ∀ {s₁ s₂}, R s₁ s₂ → s₁.corrupted = s₂.corrupted)
@@ -285,7 +309,7 @@ private theorem coupled_proto_corrupt_mapNetR (mode : UC.CorruptionMode)
     Coupled ((adaptiveProtoComp mode P₁ κ C₀).handle ⟨.netQuery, .corrupt i⟩ s₁).eval
       ((adaptiveProtoComp mode P₂ κ C₀).handle ⟨.netQuery, .corrupt i⟩ s₂).eval fun y₁ y₂ =>
         NodeOutcomeRel (adaptiveWiring n In Out NetQ NetR View₁ AdvQ AdvR)
-          (adaptiveWiring n In Out NetQ NetR View₂ AdvQ AdvR) Eq (MapNetRInput ρ)
+          (adaptiveWiring n In Out NetQ NetR View₂ AdvQ AdvR) Eq (MapNetRInput ρ Q)
           .proto y₁.1 y₂.1 ∧ R y₁.2 y₂.2 := by
   have hc := hcor_eq hR
   dsimp only [adaptiveProtoComp, adaptiveClosedProtoComp, UC.adaptiveRouter, StateT.run]
@@ -413,16 +437,19 @@ theorem eval_run_adaptiveTypedPushSystem_withWriteOnce_project (mode : UC.Corrup
         (UC.mapNetRAdversary (UC.projectWriteOnceNetR P.memory) A) Z κ) z fuel).eval =
       (run (adaptiveTypedPushSystem mode P A Z κ) z fuel).eval := by
   refine eval_run_eq_of_componentSim (mapNetRComponentSim mode (P.withWriteOnce mem) P
-    (UC.projectWriteOnceNetR P.memory) A Z κ (UC.WriteOnceRouterRel P κ)
+    (UC.projectWriteOnceNetR P.memory) (fun _ => True) A Z κ (UC.WriteOnceRouterRel P κ)
+    (fun _ _ => OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
     (coupled_writeOnce_init mode P mem κ (A.initial κ)) ?_) z fuel
-  intro x s₁ s₂ hR
+  intro x _ s₁ s₂ hR
   refine coupled_proto_of_rel mode (P.withWriteOnce mem) P κ (A.initial κ)
-    (UC.projectWriteOnceNetR P.memory) (MapNetRInput (UC.projectWriteOnceNetR P.memory))
+    (UC.projectWriteOnceNetR P.memory)
+    (MapNetRInput (UC.projectWriteOnceNetR P.memory) (fun _ => True))
     (UC.WriteOnceRouterRel P κ) (fun h => h.corrupted_eq)
     (coupled_writeOnce_party P mem κ) (coupled_writeOnce_net P mem κ)
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) x s₁ s₂ hR fun i _ =>
       coupled_proto_corrupt_mapNetR mode (P.withWriteOnce mem) P κ (A.initial κ)
-        (UC.projectWriteOnceNetR P.memory) (UC.WriteOnceRouterRel P κ) (fun h => h.corrupted_eq)
+        (UC.projectWriteOnceNetR P.memory) (fun _ => True) (UC.WriteOnceRouterRel P κ)
+        (fun h => h.corrupted_eq)
         rfl (fun i _ _ h => by
           simp only [UC.projectWriteOnceNetR, Option.map_some, UC.projectWriteOnceReport,
             UC.AdaptiveProtocol.corruptionReport, UC.AdaptiveProtocol.withWriteOnce, h.inner_eq]
@@ -457,7 +484,9 @@ theorem eval_run_adaptiveTypedPushSystem_withWriteOnce_erasing (mode : UC.Corrup
       (UC.WriteOnceState (P.machine κ).State In Out View n) (UC.WriteOnceView In Out View) n) :=
     rs₁.inner = rs₂.inner ∧ rs₁.corrupted = rs₂.corrupted
   refine eval_run_eq_of_componentSim (mapNetRComponentSim mode (P.withWriteOnce .nonErasing)
-    (P.withWriteOnce .erasing) UC.dropWriteOnceTapeNetR A Z κ R ?_ ?_) z fuel
+    (P.withWriteOnce .erasing) UC.dropWriteOnceTapeNetR (fun _ => True) A Z κ R
+    (fun _ _ => OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) ?_ ?_)
+    z fuel
   · have hinit₁ : ((P.withWriteOnce .nonErasing).machine κ).init.eval =
         (P.machine κ).init.eval.map fun s₀ =>
           (⟨s₀, fun _ => []⟩ : UC.WriteOnceState (P.machine κ).State In Out View n) :=
@@ -471,15 +500,16 @@ theorem eval_run_adaptiveTypedPushSystem_withWriteOnce_erasing (mode : UC.Corrup
     exact rhl_bind_same _ fun s₀ _ => rhl_pure
       ⟨(UC.withWriteOnce_applyInitialCorruptions_eq P .nonErasing κ (A.initial κ) s₀).trans
         (UC.withWriteOnce_applyInitialCorruptions_eq P .erasing κ (A.initial κ) s₀).symm, rfl⟩
-  · intro x s₁ s₂ hR
+  · intro x _ s₁ s₂ hR
     refine coupled_proto_of_rel mode (P.withWriteOnce .nonErasing) (P.withWriteOnce .erasing)
-      κ (A.initial κ) UC.dropWriteOnceTapeNetR (MapNetRInput UC.dropWriteOnceTapeNetR) R
-      (fun h => h.2)
+      κ (A.initial κ) UC.dropWriteOnceTapeNetR
+      (MapNetRInput UC.dropWriteOnceTapeNetR (fun _ => True))
+      R (fun h => h.2)
       (fun _ _ _ _ h => by rw [show _ = _ from h.1]; exact rhl_refl _ fun _ _ => ⟨rfl, rfl, h.2⟩)
       (fun _ _ _ h => by rw [show _ = _ from h.1]; exact rhl_refl _ fun _ _ => ⟨rfl, rfl, h.2⟩)
       (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) x s₁ s₂ hR fun i _ =>
         coupled_proto_corrupt_mapNetR mode (P.withWriteOnce .nonErasing) (P.withWriteOnce .erasing)
-          κ (A.initial κ) UC.dropWriteOnceTapeNetR R (fun h => h.2) rfl
+          κ (A.initial κ) UC.dropWriteOnceTapeNetR (fun _ => True) R (fun h => h.2) rfl
           (fun _ _ _ h => by
             simp [UC.dropWriteOnceTapeNetR, UC.dropWriteOnceTapeReport,
               UC.AdaptiveProtocol.corruptionReport, UC.AdaptiveProtocol.withWriteOnce, h.1])
@@ -535,180 +565,6 @@ theorem eval_exec_adaptiveTypedPushSystem_withWriteOnce_erasing_eq (mode : UC.Co
   rw [eval_exec, eval_exec,
     eval_run_adaptiveTypedPushSystem_withWriteOnce_erasing_eq mode P A Z κ z fuel]
 
-private abbrev NoCorruptInputWO :
-    PortInput (adaptiveProtoSig n In Out NetQ NetR (UC.WriteOnceView In Out View)) → Prop
-  | ⟨.netQuery, .corrupt _⟩ => False
-  | _ => True
-
-private abbrev NoCorruptRIWO (mem' : UC.PartyMemory) : ∀ i : PushRole,
-    PortInput (adaptiveNodeSig n In Out NetQ NetR (UC.WriteOnceView In Out View) AdvQ AdvR i) →
-      PortInput (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR i) → Prop
-  | .proto => fun x y => x = y ∧ NoCorruptInputWO x
-  | .adv => fun x₁ x₂ => match x₁, x₂ with
-    | ⟨.advQuery, q₁⟩, ⟨.advQuery, q₂⟩ => q₁ = q₂
-    | ⟨.netReply, r₁⟩, ⟨.netReply, r₂⟩ => r₂ = UC.projectWriteOnceNetR mem' r₁
-    | _, _ => False
-
-private abbrev AdvNoCorruptWO {S : Type} :
-    AdaptiveAdvState n In Out NetQ NetR View AdvR S → Prop
-  | .idle _ => True
-  | .waiting c => ∀ nr, UC.NoNewCorruptProgram ∅ (c nr)
-
-private theorem coupled_adv_noCorruptWO (mem' : UC.PartyMemory) {S : Type}
-    {p : ProbOracleComp (UC.netSpec (UC.AdaptiveNetQ n In NetQ)
-      (UC.AdaptiveNetR Out NetR View)) (AdvR × S)}
-    (hp : UC.NoNewCorruptProgram ∅ p) :
-    Coupled (adaptiveAdvAction (AdvQ := AdvQ) <$>
-        UC.advance (mapNetRProg (UC.projectWriteOnceNetR mem') p)).eval
-      (adaptiveAdvAction (AdvQ := AdvQ) <$> UC.advance p).eval fun y₁ y₂ =>
-        NodeOutcomeRel
-          (adaptiveWiring n In Out NetQ NetR (UC.WriteOnceView In Out View) AdvQ AdvR)
-          (adaptiveWiring n In Out NetQ NetR View AdvQ AdvR) Eq (NoCorruptRIWO mem')
-          .adv y₁.1 y₂.1 ∧
-        MapNetRAdvState (UC.projectWriteOnceNetR mem') y₁.2 y₂.2 ∧ AdvNoCorruptWO y₂.2 := by
-  induction p using OracleComp.induction with
-  | pure a =>
-    rcases a with ⟨r, s⟩
-    exact rhl_pure ⟨.env rfl, rfl, trivial⟩
-  | query_bind q k ih =>
-    obtain ⟨hq, hk⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    rcases q with u | nq
-    · have hL : mapNetRProg (UC.projectWriteOnceNetR (In := In) mem')
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inl u)) k) =
-          PFunctor.FreeM.bind (OracleComp.query (Sum.inl u)) fun a =>
-            mapNetRProg (UC.projectWriteOnceNetR (In := In) mem') (k a) := by
-        rw [PFunctor.FreeM.bind_eq_bind, PFunctor.FreeM.bind_eq_bind]
-        exact OracleComp.interpret_bind _ _ _
-      rw [hL, UC.advance_sample, UC.advance_sample]
-      simp only [map_bind, ProbComp.eval_bind]
-      exact rhl_bind_same _ fun a _ => ih a (hk a)
-    · have hL : mapNetRProg (UC.projectWriteOnceNetR (In := In) mem')
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr nq)) k) =
-          ProbOracleComp.query nq >>= fun r₁ =>
-            mapNetRProg (UC.projectWriteOnceNetR (In := In) mem')
-              (k (UC.projectWriteOnceNetR (In := In) mem' r₁)) := by
-        rw [PFunctor.FreeM.bind_eq_bind]
-        dsimp only [mapNetRProg]
-        rw [OracleComp.interpret_bind]
-        change (UC.projectWriteOnceNetR (In := In) mem' <$> ProbOracleComp.query nq) >>=
-          (fun r => mapNetRProg (UC.projectWriteOnceNetR (In := In) mem') (k r)) = _
-        rw [bind_map_left]
-      rw [hL, UC.advance_query]
-      simp only [map_pure, ProbComp.eval_pure, adaptiveAdvAction]
-      exact rhl_pure ⟨TokenRel.node ⟨rfl, by
-        cases nq with
-        | party _ _ | net _ => trivial
-        | corrupt i => exact (Finset.notMem_empty i hq).elim⟩, fun _ => rfl, hk⟩
-
-private theorem noCorrupt_adv_handle (mode : UC.CorruptionMode)
-    (P : UC.AdaptiveProtocol n In Out NetQ NetR View) (mem : UC.PartyMemory) (mem' : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ)
-    (hno : ∀ q s, UC.NoNewCorruptProgram ∅ (((A.machine κ).handle q).run s))
-    {x₁ x₂ s₁ s₂} (hx : NoCorruptRIWO mem' .adv x₁ x₂)
-    (hnode : MapNetRAdvState (UC.projectWriteOnceNetR mem') s₁ s₂ ∧ AdvNoCorruptWO s₂) :
-    Coupled
-      (((adaptiveTypedPushSystem mode (P.withWriteOnce mem)
-          (UC.mapNetRAdversary (UC.projectWriteOnceNetR mem') A) Z κ).comp .adv).handle x₁ s₁).eval
-      (((adaptiveTypedPushSystem mode P A Z κ).comp .adv).handle x₂ s₂).eval
-      (fun p₁ p₂ =>
-        NodeOutcomeRel
-          (adaptiveTypedPushSystem mode (P.withWriteOnce mem)
-            (UC.mapNetRAdversary (UC.projectWriteOnceNetR mem') A) Z κ).wiring
-          (adaptiveTypedPushSystem mode P A Z κ).wiring
-          Eq (NoCorruptRIWO mem') .adv p₁.1 p₂.1 ∧
-        (MapNetRAdvState (UC.projectWriteOnceNetR mem') p₁.2 p₂.2 ∧ AdvNoCorruptWO p₂.2)) := by
-  rcases hnode with ⟨hs, hnc⟩
-  rcases x₁ with ⟨_ | _, m₁⟩ <;> rcases x₂ with ⟨_ | _, m₂⟩
-  · dsimp only [NoCorruptRIWO] at hx
-    subst hx
-    dsimp only [adaptiveTypedPushSystem, execSystem, adaptiveAdvComp] at s₁ s₂ hs ⊢
-    cases s₁ <;> cases s₂ <;> simp only [MapNetRAdvState] at hs
-    · rw [hs]
-      exact coupled_adv_noCorruptWO mem' (hno m₁ _)
-    · exact rhl_pure ⟨trivial, hs, hnc⟩
-  · exact False.elim hx
-  · exact False.elim hx
-  · dsimp only [NoCorruptRIWO] at hx
-    subst hx
-    dsimp only [adaptiveTypedPushSystem, execSystem, adaptiveAdvComp, UC.mapNetRAdversary]
-      at s₁ s₂ hs ⊢
-    cases s₁ with
-    | idle _ =>
-      cases s₂ with
-      | idle _ => exact rhl_pure ⟨trivial, hs, trivial⟩
-      | waiting _ => exact False.elim hs
-    | waiting c₁ =>
-      cases s₂ with
-      | idle _ => exact False.elim hs
-      | waiting c₂ =>
-        change Coupled (adaptiveAdvAction <$> UC.advance (c₁ m₁)).eval
-          (adaptiveAdvAction <$> UC.advance (c₂ (UC.projectWriteOnceNetR mem' m₁))).eval _
-        rw [hs m₁]
-        exact coupled_adv_noCorruptWO mem' (hnc _)
-
-private theorem noCorrupt_proto_handle (mode : UC.CorruptionMode)
-    (P : UC.AdaptiveProtocol n In Out NetQ NetR View) (mem : UC.PartyMemory) (mem' : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ)
-    {x₁ x₂ s₁ s₂} (hx : NoCorruptRIWO mem' .proto x₁ x₂)
-    (hR : UC.WriteOnceRouterRel P κ s₁ s₂) :
-    Coupled
-      (((adaptiveTypedPushSystem mode (P.withWriteOnce mem)
-          (UC.mapNetRAdversary (UC.projectWriteOnceNetR mem') A) Z κ).comp .proto).handle
-          x₁ s₁).eval
-      (((adaptiveTypedPushSystem mode P A Z κ).comp .proto).handle x₂ s₂).eval
-      (fun p₁ p₂ =>
-        NodeOutcomeRel
-          (adaptiveTypedPushSystem mode (P.withWriteOnce mem)
-            (UC.mapNetRAdversary (UC.projectWriteOnceNetR mem') A) Z κ).wiring
-          (adaptiveTypedPushSystem mode P A Z κ).wiring
-          Eq (NoCorruptRIWO mem') .proto p₁.1 p₂.1 ∧
-        UC.WriteOnceRouterRel P κ p₁.2 p₂.2) := by
-  rcases hx with ⟨rfl, hnc⟩
-  exact coupled_proto_of_rel mode (P.withWriteOnce mem) P κ (A.initial κ)
-    (UC.projectWriteOnceNetR mem') (NoCorruptRIWO mem') (UC.WriteOnceRouterRel P κ)
-    (fun h => h.corrupted_eq) (coupled_writeOnce_party P mem κ) (coupled_writeOnce_net P mem κ)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) x₁ s₁ s₂ hR fun _ hcor =>
-      False.elim (by subst hcor; exact hnc)
-
-private def noCorruptComponentSim (mode : UC.CorruptionMode)
-    (P : UC.AdaptiveProtocol n In Out NetQ NetR View) (mem mem' : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ)
-    (hno : ∀ q s, UC.NoNewCorruptProgram ∅ (((A.machine κ).handle q).run s)) :
-    ComponentSim
-      (adaptiveTypedPushSystem mode (P.withWriteOnce mem)
-        (UC.mapNetRAdversary (UC.projectWriteOnceNetR mem') A) Z κ)
-      (adaptiveTypedPushSystem mode P A Z κ) where
-  RelDelivery := Eq
-  RelInput := NoCorruptRIWO mem'
-  RelEnv := Eq
-  RelNode
-    | .adv => fun s₁ s₂ =>
-      MapNetRAdvState (UC.projectWriteOnceNetR mem') s₁ s₂ ∧ AdvNoCorruptWO s₂
-    | .proto => UC.WriteOnceRouterRel P κ
-  start_rel _ := rfl
-  resume_rel := rfl
-  env_init := rhl_rnd_eq _
-  node_init
-    | .adv => by
-      simp only [adaptiveTypedPushSystem, execSystem, adaptiveAdvComp, UC.mapNetRAdversary,
-        ProbComp.eval_map]
-      exact rhl_bind_same _ fun _ _ => rhl_pure ⟨rfl, trivial⟩
-    | .proto => coupled_writeOnce_init mode P mem κ (A.initial κ)
-  env_handle := by
-    rintro _ _ _ _ rfl rfl
-    refine rhl_refl _ fun ⟨o, _⟩ _ => ⟨?_, rfl⟩
-    cases o with
-    | decide _ => rfl
-    | emit p _ => cases p with
-      | partyQuery => exact .node ⟨rfl, trivial⟩
-      | advQuery => exact .node rfl
-  node_handle
-    | .adv => fun hx hnode => noCorrupt_adv_handle mode P mem mem' A Z κ hno hx hnode
-    | .proto => fun hx hR => noCorrupt_proto_handle mode P mem mem' A Z κ hx hR
-
 /-- **Unconditional all-fuel corruption-free transparency (`run`):** if `A` never emits `.corrupt`
 queries at `κ`, then `P.withWriteOnce mem` (under `projectWriteOnceNetR mem'` for *any* `mem'` — no
 `P.memory = .nonErasing → mem = .nonErasing` assumption) and `P` produce identical `Option Bool`
@@ -721,8 +577,20 @@ theorem eval_run_adaptiveTypedPushSystem_withWriteOnce_noCorrupt (mode : UC.Corr
     (z : List Bool) (fuel : ℕ) :
     (run (adaptiveTypedPushSystem mode (P.withWriteOnce mem)
         (UC.mapNetRAdversary (UC.projectWriteOnceNetR mem') A) Z κ) z fuel).eval =
-      (run (adaptiveTypedPushSystem mode P A Z κ) z fuel).eval :=
-  eval_run_eq_of_componentSim (noCorruptComponentSim mode P mem mem' A Z κ hno) z fuel
+      (run (adaptiveTypedPushSystem mode P A Z κ) z fuel).eval := by
+  let Q : UC.AdaptiveNetQ n In NetQ → Prop
+    | .corrupt i => i ∈ (∅ : Finset (Fin n))
+    | _ => True
+  refine eval_run_eq_of_componentSim (mapNetRComponentSim mode (P.withWriteOnce mem) P
+    (UC.projectWriteOnceNetR mem') Q A Z κ (UC.WriteOnceRouterRel P κ)
+    (fun q s => (hno q s).mono fun q' hq' => by rcases q' with _ | (_ | _ | _) <;> exact hq')
+    (coupled_writeOnce_init mode P mem κ (A.initial κ)) fun x hQ s₁ s₂ hR =>
+      coupled_proto_of_rel mode (P.withWriteOnce mem) P κ (A.initial κ)
+        (UC.projectWriteOnceNetR mem') (MapNetRInput (UC.projectWriteOnceNetR mem') Q)
+        (UC.WriteOnceRouterRel P κ) (fun h => h.corrupted_eq)
+        (coupled_writeOnce_party P mem κ) (coupled_writeOnce_net P mem κ)
+        (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) x s₁ s₂ hR
+        fun i hcor => False.elim (Finset.notMem_empty i (by subst hcor; exact hQ))) z fuel
 
 /-- Boolean form of `eval_run_adaptiveTypedPushSystem_withWriteOnce_noCorrupt`, reading timeouts as
 `false`. -/

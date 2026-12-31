@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -20,9 +21,9 @@ This module lifts per-party write-once tape prefix monotonicity and sampling cal
 
 1. `support_runFrom_adaptiveProtoComp_withWriteOnce_tapePrefix`: multi-step per-party write-once
    tape prefix monotonicity against arbitrary native push adversaries and environments.
-2. `isBounded_withWriteOnce`, `isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce`, and
-   `eval_run_adaptiveTypedPushSystem_withWriteOnce_none_eq_zero`: zero-overhead sampling budgets
-   and zero timeout mass once `fuel` meets `ucPullBridgeFuel`.
+2. `isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce`: zero-overhead reachable-run
+   sampling budgets for `adaptiveTypedPushSystem` over `P.withWriteOnce mem` (delegating
+   pointwise `Machine.IsBounded` preservation to `UC.isBounded_withWriteOnce`).
 
 ## Model and scope
 
@@ -41,10 +42,9 @@ made.
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_adaptiveProtoComp_withWriteOnce_tapePrefix`:
   arbitrary-native multi-step write-once tape prefix monotonicity.
-* `Cslib.Crypto.Protocols.UC.TypedPush.isBounded_withWriteOnce`,
-  `isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce`,
-  `eval_run_adaptiveTypedPushSystem_withWriteOnce_none_eq_zero`: zero-overhead sampling budgets and
-  zero timeout mass at `ucPullBridgeFuel`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce`:
+  zero-overhead reachable-run sampling budgets for `adaptiveTypedPushSystem` over
+  `P.withWriteOnce mem`.
 
 ## References
 
@@ -148,18 +148,6 @@ theorem support_runFrom_adaptiveProtoComp_withWriteOnce_tapePrefix
               exact support_adaptiveProtoComp_withWriteOnce_step mode P mem κ C₀ inp _ hs
     exact hstep.trans (ih h₂)
 
-/-- Wrapping `P` with `UC.AdaptiveProtocol.withWriteOnce` preserves pointwise `Machine.IsBounded`
-call budgets with zero overhead. -/
-theorem isBounded_withWriteOnce (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (mem : UC.PartyMemory) {κ tP : ℕ} (hP : (P.machine κ).IsBounded tP) :
-    ((P.withWriteOnce mem).machine κ).IsBounded tP :=
-  ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr hP.1, fun q s => by
-    rcases q with ⟨i, x⟩ | nq <;> dsimp only [UC.AdaptiveProtocol.withWriteOnce, StateT.run]
-    · exact OracleComp.IsCostBounded.bind (UC.isQueryBounded_recordCoins (hP.2 (.inl (i, x))
-        s.inner)) fun _ => OracleComp.IsCostBounded.pure _ 0
-    · exact OracleComp.IsCostBounded.bind (hP.2 (.inr nq) s.inner)
-        fun _ => OracleComp.IsCostBounded.pure _ 0⟩
-
 /-- Reachable-run sampling budget for `adaptiveTypedPushSystem` over `P.withWriteOnce mem`, with
 zero overhead relative to `P`. -/
 theorem isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce
@@ -171,20 +159,6 @@ theorem isQueryBounded_run_adaptiveTypedPushSystem_withWriteOnce
     (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
     (run (adaptiveTypedPushSystem mode (P.withWriteOnce mem) A Z κ) z fuel).IsQueryBounded
       (tA + tP + fuel * max tZ (max tA tP)) :=
-  isQueryBounded_run_adaptiveTypedPushSystem mode (isBounded_withWriteOnce P mem hP) hA hZ fuel
-
-/-- Zero timeout mass for `adaptiveTypedPushSystem` over `P.withWriteOnce mem` once `fuel` meets
-`ucPullBridgeFuel bZ tA`. -/
-theorem eval_run_adaptiveTypedPushSystem_withWriteOnce_none_eq_zero
-    (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (mem : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR (UC.WriteOnceView In Out View) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ)
-    (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (run (adaptiveTypedPushSystem mode (P.withWriteOnce mem) A Z κ) z fuel).eval none = 0 :=
-  eval_run_adaptiveTypedPushSystem_none_eq_zero mode (P.withWriteOnce mem) A Z κ z hZ hA hfuel
+  isQueryBounded_run_adaptiveTypedPushSystem mode (UC.isBounded_withWriteOnce P mem hP) hA hZ fuel
 
 end Cslib.Crypto.Protocols.UC.TypedPush
