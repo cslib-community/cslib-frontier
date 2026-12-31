@@ -48,15 +48,22 @@ theorem Pairwise.filter_eq_takeWhile {α : Type*} {p : α → Bool} {l : List α
     · rw [filter_cons_of_neg ha, takeWhile_cons_of_neg ha]
       exact filter_eq_nil_iff.mpr fun b hb hpb => ha (h.1 b hb hpb)
 
+/-- Where does a cut at position `i` go under stable filtering? Drop exactly the retained
+entries before the cut. This works even if the entry at the cut is discarded or `i` is past
+the end. Taking the head locates a retained entry, while cutting a prefix routes a slice. -/
+theorem filter_drop_eq_drop_countP {α : Type*} (xs : List α) (p : α → Bool) (i : ℕ) :
+    (xs.drop i).filter p = (xs.filter p).drop ((xs.take i).countP p) := by
+  have split : xs.filter p = (xs.take i).filter p ++ (xs.drop i).filter p := by
+    rw [← filter_append, take_append_drop]
+  rw [split, countP_eq_length_filter, drop_left]
+
 /-- Among the entries satisfying `p`, entry `r` is preceded by exactly the matching entries of
 `l.take r`. -/
 theorem getElem?_filter_countP_take {α : Type*} (p : α → Bool) {l : List α} {r : ℕ}
     (hr : r < l.length) (hp : p l[r]) :
     (l.filter p)[(l.take r).countP p]? = some l[r] := by
-  have hl : l.filter p = (l.take r).filter p ++ l[r] :: (l.drop (r + 1)).filter p := by
-    conv_lhs => rw [← take_append_drop r l, drop_eq_getElem_cons hr]
-    rw [filter_append, filter_cons_of_pos hp]
-  rw [hl, countP_eq_length_filter, getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl
+  rw [← Nat.add_zero ((l.take r).countP p), ← getElem?_drop, ← filter_drop_eq_drop_countP,
+    drop_eq_getElem_cons hr, filter_cons_of_pos hp, getElem?_cons_zero]
 
 /-- In a list sorted by a key `f`, the entries with key `g` form one block, which starts after
 the entries with smaller key. -/
