@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicPortColumns
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Subdivision
 
 /-! # Private rows and columns for periodic edge routes
 
@@ -94,5 +95,77 @@ theorem gateColumn_ne_portColumn [DecidableEq V] (hG : G.IsWellFormed)
   have hp : PeriodicPortColumns.portColumn G i < period G := lt_trans hport (hgate.1.trans hgate.2)
   have he := base_coordinate_eq hgate.2 hp h
   omega
+
+private noncomputable def sourceColumn [DecidableEq V] (i : Fin G.edges.length) : ℤ :=
+  PeriodicPortColumns.portColumn G ⟨i, false⟩
+
+private noncomputable def targetColumn [DecidableEq V] (i : Fin G.edges.length) : ℤ :=
+  PeriodicPortColumns.portColumn G ⟨i, true⟩
+
+/-- The route between two incidence ports, using the edge's private rows and gate column.
+A horizontal seam may insert one vertical step on the seam so the two horizontal pieces
+use different rows. A vertical seam uses the private gate column. -/
+noncomputable def core [DecidableEq V] (i : Fin G.edges.length) (step : Point) : Route :=
+  let M : ℤ := period G
+  let sx := sourceColumn i
+  let tx := targetColumn i
+  let start : Point := (sx, 3)
+  let finish : Point := (tx + M * step.1, 3 + M * step.2)
+  let low : ℤ := trackRow i false
+  let high : ℤ := trackRow i true
+  let gate : ℤ := gateColumn G i
+  match step with
+  | (0, 0) => [start, (sx, low), (tx, low), finish]
+  | (1, 0) =>
+    if tx < sx then [start, (sx, low), (M + tx, low), finish]
+    else [start, (sx, low), (M, low), (M, high), (M + tx, high), finish]
+  | (-1, 0) =>
+    if sx < tx then [start, (sx, low), (tx - M, low), finish]
+    else [start, (sx, low), (0, low), (0, high), (tx - M, high), finish]
+  | (0, 1) => [start, (sx, high), (gate, high), (gate, M + low), (tx, M + low), finish]
+  | (0, -1) => [start, (sx, low), (gate, low), (gate, high - M), (tx, high - M), finish]
+  | _ => [start, (sx, low), (finish.1, low), finish]
+
+/-- Each core joins its two original incidence ports across the prescribed cell offset. -/
+theorem core_endpoints [DecidableEq V] (i : Fin G.edges.length) (step : Point) :
+    (core i step).head? = some ((PeriodicPortColumns.portColumn G ⟨i, false⟩ : ℤ), 3) ∧
+    (core i step).getLast? =
+      some ((PeriodicPortColumns.portColumn G ⟨i, true⟩ : ℤ) + period G * step.1,
+        3 + period G * step.2) := by
+  unfold core sourceColumn targetColumn
+  dsimp only
+  split
+  all_goals first | exact ⟨rfl, rfl⟩ | (split <;> exact ⟨rfl, rfl⟩)
+
+/-- For a local cell offset, every segment of the core is properly axis aligned. -/
+theorem core_orthogonal [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) : IsOrthogonal (core i step) := by
+  have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
+  have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
+  have hgate := gateColumn_bounds G i
+  have hl := trackRow_bounds i false
+  have hh := trackRow_bounds i true
+  have hne : PeriodicPortColumns.portColumn G ⟨i, false⟩ ≠
+      PeriodicPortColumns.portColumn G ⟨i, true⟩ := fun h =>
+    Bool.false_ne_true (congrArg PeriodicGraph.Incidence.atTarget
+      (PeriodicPortColumns.portColumn_injective hG h))
+  have hrow : trackRow i true = trackRow i false + 1 := rfl
+  rcases hstep with rfl | hstep
+  · simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero,
+      IsOrthogonal, List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+      List.mem_cons, List.not_mem_nil, or_false]
+    intro e he
+    rcases he with rfl | rfl | rfl <;>
+      simp [AxisAligned] <;> omega
+  · rcases hstep with rfl | rfl | rfl | rfl
+    all_goals simp only [core, sourceColumn, targetColumn, mul_zero, add_zero, mul_one, mul_neg_one]
+    all_goals try split
+    all_goals
+      simp only [IsOrthogonal, List.consecutivePairs, List.tail_cons, List.zip_cons_cons,
+        List.zip_nil_right, List.mem_cons, List.not_mem_nil, or_false]
+      intro e he
+      repeat' rcases he with rfl | he
+      all_goals simp [AxisAligned]
+      all_goals omega
 
 end Cslib.Orthogonal.PeriodicEdgeTracks
