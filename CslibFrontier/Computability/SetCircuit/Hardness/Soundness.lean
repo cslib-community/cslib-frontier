@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
+public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
+import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
 import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!

@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
+public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
+import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
 import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Tactic.FinCases

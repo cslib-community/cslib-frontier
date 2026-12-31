@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
+public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
+import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.IntervalCases
@@ -33,9 +34,9 @@ The proof of Proposition 5.2 writes the set as `(Z₁ + Z₂) \ ⋃ κ, (X κ + 
 class of double powers is `PP` intersected with an ultimately periodic set,
 `exists_up_dpow_mod`.
 
-The source fixes an even `T ≥ 200`; the proof of Proposition 5.2 only needs `T ≥ 3`, and that of
-the first part of Proposition 5.6 needs neither a bound on `T` nor that `W` consists of shaped
-numbers.
+The source fixes an even `T ≥ 200`; the proof of Proposition 5.2 needs no bound on `T` (the
+congruences `u ≡ T (mod 30)` with `u > T` already force `u ≥ 30`), and that of the first part of
+Proposition 5.6 needs neither a bound on `T` nor that `W` consists of shaped numbers.
 
 ## Main results
 
@@ -102,7 +103,7 @@ private theorem exists_address_mod {T t K' : ℕ} (hK' : 0 < K') (h : t % 30 = T
 
 /-- The shaped numbers are the sums of `2 ^ z` with `6 ∣ z` and `2 dpow u` with `u > T`,
 `u ≡ T (mod 30)`. -/
-private theorem shaped_eq_add {T : ℕ} (hT : 3 ≤ T) {U : Set ℕ}
+private theorem shaped_eq_add {T : ℕ} {U : Set ℕ}
     (hU : dpow '' {j | 4 ≤ j ∧ j % 30 = T % 30} = PP ∩ U) :
     {N | IsShaped T N} =
       Pow ∩ {n | n % 63 = 1} + affine 2 0 (PP ∩ U ∩ {n | dpow T < n}) := by
@@ -119,7 +120,7 @@ private theorem shaped_eq_add {T : ℕ} (hT : 3 ≤ T) {U : Set ℕ}
 
 /-- The numbers with a split whose address is `3 m` modulo `3 K'` and whose summand violates the
 rule. -/
-private theorem iUnion_bad_eq {T K' s : ℕ} (hT : 3 ≤ T) (hK' : 0 < K') {Y : Fin s → Set ℕ}
+private theorem iUnion_bad_eq {T K' s : ℕ} (hK' : 0 < K') {Y : Fin s → Set ℕ}
     (φ : ℕ → (Fin s → Prop) → Prop) {U : Fin K' → Set ℕ}
     (hU : ∀ m : Fin K', dpow '' {j | 4 ≤ j ∧ j % (10 * (3 * K')) =
       (T + 30 * m) % (10 * (3 * K'))} = PP ∩ U m) :
@@ -144,7 +145,7 @@ private theorem iUnion_bad_eq {T K' s : ℕ} (hT : 3 ≤ T) (hK' : 0 < K') {Y : 
 the set of shaped numbers `N` all of whose splits `(t, y)` satisfy
 `φ (((t - T) / 10) % K) ([y ∈ Y i])ᵢ` costs one complex addition.
 The number theory used is `exists_up_dpow_mod`. -/
-theorem Constructible.insert_rulesOnSplits {T k ℓ s K : ℕ} {F : Set (Set ℕ)} (hT : 3 ≤ T)
+theorem Constructible.insert_rulesOnSplits {T k ℓ s K : ℕ} {F : Set (Set ℕ)}
     (h : Constructible k ℓ F) (hPow : Pow ∈ F) (hPP : PP ∈ F) {Y : Fin s → Set ℕ}
     (hY : ∀ i, Y i ∈ F) (hK : 0 < K) (hK3 : 3 ∣ K) (φ : ℕ → (Fin s → Prop) → Prop) :
     Constructible k (ℓ + 1) (insert {N | IsShaped T N ∧ ∀ t y, IsSplit T N t y →
@@ -202,8 +203,8 @@ theorem Constructible.insert_rulesOnSplits {T k ℓ s K : ℕ} {F : Set (Set ℕ
     (by simp)
   refine h₆.subset (Set.insert_subset ?_ ?_)
   · convert Set.mem_insert _ _ using 1
-    rw [iUnion_bad_eq hT hK' φ hUeq,
-      show Z₁ + Z₂ = {N | IsShaped T N} from (shaped_eq_add hT hU₀eq).symm]
+    rw [iUnion_bad_eq hK' φ hUeq,
+      show Z₁ + Z₂ = {N | IsShaped T N} from (shaped_eq_add hU₀eq).symm]
     ext N
     simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_compl_iff, not_exists, not_and,
       not_not]
