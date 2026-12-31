@@ -313,8 +313,9 @@ private theorem exists_oneWay_of_streaming {σ α β : Type*} {m n b : ℕ} {δ 
     (fun u : List α => u.map Sum.inl) (fun v : List α => v.map Sum.inr) id
   refine ⟨ν, fun u v hu huv => ?_⟩
   rw [hν u v (by simpa using hu) (fun z => ¬ R u v z)]
-  simpa [Randomized.errorProb, List.filterMap_append, List.filterMap_map, Function.comp_def,
-    Sum.getLeft?_inl, Sum.getLeft?_inr, Sum.getRight?_inl, Sum.getRight?_inr]
+  have hleft : (u.map Sum.inl ++ v.map Sum.inr).filterMap Sum.getLeft? = u := by simp
+  have hright : (u.map Sum.inl ++ v.map Sum.inr).filterMap Sum.getRight? = v := by simp
+  simpa only [Randomized.errorProb, hleft, hright]
     using hsolves (u.map Sum.inl ++ v.map Sum.inr) (by simpa using huv)
 
 /-- **Asymptotic `Ω(min(|α|, M² / B))` sanity-bound space lower-bound step for join-size
