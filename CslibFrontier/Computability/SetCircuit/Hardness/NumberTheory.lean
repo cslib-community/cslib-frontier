@@ -104,16 +104,8 @@ theorem exists_up_dpow_mod {π c : ℕ} (hπ : 1 ≤ π) :
     · rintro ⟨j, ⟨hj4, hj⟩, rfl⟩
       exact ⟨⟨j, hj4, rfl⟩, j, hj, rfl⟩
     · rintro ⟨⟨i, hi4, rfl⟩, j, hj, hmod⟩
-      refine ⟨i, ⟨hi4, ?_⟩, rfl⟩
-      rcases Nat.lt_or_ge π 2 with hπ1 | hπ2
-      · obtain rfl : π = 1 := by omega
-        rw [Nat.mod_one, Nat.mod_one]
-      · have h4 : 4 ≤ 2 ^ π := by
-          calc 4 = 2 ^ 2 := rfl
-            _ ≤ 2 ^ π := Nat.pow_le_pow_right (by norm_num) hπ2
-        have h1 := (two_pow_modEq_two_pow_iff (by omega)).1 hmod
-        have h2 := (two_pow_modEq_two_pow_iff hπ2).1 h1
-        exact h2.trans hj
+      exact ⟨i, ⟨hi4, (two_pow_modEq_two_pow_iff.1 (two_pow_modEq_two_pow_iff.1 hmod)).trans hj⟩,
+        rfl⟩
 
 /-! ### Lemma 4.7(c) -/
 

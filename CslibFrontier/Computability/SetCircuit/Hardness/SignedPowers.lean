@@ -28,8 +28,8 @@ and when a signed sum of at most three powers of two is itself plus or minus a p
 
 * `Cslib.SetCircuit.Hardness.two_pow_modEq_neg_one_pow`: `2 ^ x ≡ ± 2 ^ (x % m)` modulo
   `2 ^ m + 1`, with sign `(-1) ^ (x / m)`.
-* `Cslib.SetCircuit.Hardness.two_pow_modEq_two_pow_iff`: for `R ≥ 2`, `2 ^ x ≡ 2 ^ y` modulo
-  `2 ^ R - 1` if and only if `x ≡ y` modulo `R`.
+* `Cslib.SetCircuit.Hardness.two_pow_modEq_two_pow_iff`: `2 ^ x ≡ 2 ^ y` modulo `2 ^ R - 1` if
+  and only if `x ≡ y` modulo `R`.
 * `Cslib.SetCircuit.Hardness.two_pow_add_one_dvd_two_pow_add_one_iff`: `2 ^ M + 1 ∣ 2 ^ m + 1`
   if and only if `m` is an odd multiple of `M`.
 * `Cslib.SetCircuit.Hardness.signed_three_spread`: if three signed powers of two with distinct
@@ -79,19 +79,24 @@ theorem two_pow_modEq_two_pow_mod (R x : ℕ) : 2 ^ x ≡ 2 ^ (x % R) [MOD 2 ^ R
     _ ≡ 1 ^ (x / R) * 2 ^ (x % R) [MOD 2 ^ R - 1] := (h.pow _).mul_right _
     _ = 2 ^ (x % R) := by rw [one_pow, one_mul]
 
-/-- For `R ≥ 2`, `2 ^ x ≡ 2 ^ y` modulo `2 ^ R - 1` exactly when `x ≡ y` modulo `R`. -/
-theorem two_pow_modEq_two_pow_iff {R x y : ℕ} (hR : 2 ≤ R) :
+/-- `2 ^ x ≡ 2 ^ y` modulo `2 ^ R - 1` exactly when `x ≡ y` modulo `R`. -/
+theorem two_pow_modEq_two_pow_iff {R x y : ℕ} :
     2 ^ x ≡ 2 ^ y [MOD 2 ^ R - 1] ↔ x ≡ y [MOD R] := by
-  have hlt : ∀ i < R, 2 ^ i < 2 ^ R - 1 := fun i hi => by
-    have h1 : 2 ^ i ≤ 2 ^ (R - 1) := Nat.pow_le_pow_right (by norm_num : 2 > 0) (by omega)
-    have h2 : 2 ^ R = 2 * 2 ^ (R - 1) := by rw [← pow_succ']; congr 1; omega
-    have h3 : 2 ≤ 2 ^ (R - 1) := by
-      calc 2 = 2 ^ 1 := rfl
-        _ ≤ 2 ^ (R - 1) := Nat.pow_le_pow_right (by norm_num : 2 > 0) (by omega)
-    omega
-  have hR0 : 0 < R := by omega
   constructor
   · intro h
+    rcases Nat.lt_or_ge R 2 with hR | hR
+    · obtain rfl | rfl : R = 0 ∨ R = 1 := by omega
+      · rw [pow_zero, Nat.sub_self, Nat.modEq_zero_iff] at h
+        exact Nat.modEq_zero_iff.2 (Nat.pow_right_injective le_rfl h)
+      · exact Nat.modEq_one
+    have hlt : ∀ i < R, 2 ^ i < 2 ^ R - 1 := fun i hi => by
+      have h1 : 2 ^ i ≤ 2 ^ (R - 1) := Nat.pow_le_pow_right (by norm_num : 2 > 0) (by omega)
+      have h2 : 2 ^ R = 2 * 2 ^ (R - 1) := by rw [← pow_succ']; congr 1; omega
+      have h3 : 2 ≤ 2 ^ (R - 1) := by
+        calc 2 = 2 ^ 1 := rfl
+          _ ≤ 2 ^ (R - 1) := Nat.pow_le_pow_right (by norm_num : 2 > 0) (by omega)
+      omega
+    have hR0 : 0 < R := by omega
     have h' :=
       ((two_pow_modEq_two_pow_mod R x).symm.trans h).trans (two_pow_modEq_two_pow_mod R y)
     have := Nat.ModEq.eq_of_lt_of_lt h' (hlt _ (Nat.mod_lt _ hR0)) (hlt _ (Nat.mod_lt _ hR0))

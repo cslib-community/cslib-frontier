@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
 public import Mathlib.Data.Nat.ModEq
+import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
 import CslibFrontier.Computability.SetCircuit.Hardness.RealizationAddr
 import CslibFrontier.Computability.SetCircuit.Hardness.RealizationArith
 import Mathlib.Data.Nat.ChineseRemainder

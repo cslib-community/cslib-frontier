@@ -55,13 +55,14 @@ theorem two_mul_two_pow_sub_one_dvd {r c n : ℕ} (hc : 1 ≤ c) (hcn : c ≤ n)
 
 /-- Modulo `D_r = 2 ^ (2 ^ r - 1) + 1`, for `n ≥ 1` the double power `dpow n` is congruent to
 `dpow (n % r)` if `r ∤ n`, and to `-2 = -dpow 0` if `r ∣ n`. -/
-theorem dpow_modEq_signed {r n : ℕ} (hr : 2 ≤ r) (hn : 1 ≤ n) :
+theorem dpow_modEq_signed {r n : ℕ} (hn : 1 ≤ n) :
     ((dpow n : ℕ) : ℤ) ≡ (if n % r = 0 then -1 else 1) * 2 ^ 2 ^ (n % r)
       [ZMOD 2 ^ (2 ^ r - 1) + 1] := by
   simp only [dpow]
   push_cast
   split_ifs with h0
-  · have hrn : r ≤ n := Nat.le_of_dvd hn (Nat.dvd_of_mod_eq_zero h0)
+  · have hr : 1 ≤ r := Nat.pos_of_ne_zero fun hr => by rw [hr, Nat.mod_zero] at h0; omega
+    have hrn : r ≤ n := Nat.le_of_dvd hn (Nat.dvd_of_mod_eq_zero h0)
     have key := two_pow_modEq_two_pow_of_dvd (R := 2 ^ r - 1)
       (Nat.pow_le_pow_right (by norm_num) hrn)
       (two_mul_two_pow_sub_one_dvd (by omega) hrn
@@ -133,7 +134,6 @@ and `20 ≤ a < r`. Then `D_r = 2 ^ (2 ^ r - 1) + 1` divides `y + dpow a` if and
 theorem readout_dvd_iff {z u t a r y N : ℕ} (hN : N = 2 ^ z + 2 * dpow u)
     (hy : y = N - dpow t) (hy0 : 0 < y) (hu : 1 ≤ u) (ht : 1 ≤ t) (ha : 20 ≤ a) (har : a < r) :
     2 ^ (2 ^ r - 1) + 1 ∣ y + dpow a ↔ 2 ^ (2 ^ r - 1) + 1 ∣ N ∧ (r : ℤ) ∣ t - a := by
-  have hr2 : 2 ≤ r := by omega
   have hcast : ∀ m : ℕ, 2 ^ (2 ^ r - 1) + 1 ∣ m ↔ (2 ^ (2 ^ r - 1) + 1 : ℤ) ∣ m := fun m => by
     exact_mod_cast Int.natCast_dvd_natCast.symm
   rw [hcast, hcast]
@@ -142,10 +142,10 @@ theorem readout_dvd_iff {z u t a r y N : ℕ} (hN : N = 2 ^ z + 2 * dpow u)
     rw [hy, Nat.cast_add, Nat.cast_sub this, hN]; push_cast; ring
   have hNz : ((N : ℕ) : ℤ) = 2 ^ z + 2 * (dpow u : ℤ) := by rw [hN]; push_cast; ring
   have hamod : a % r = a := Nat.mod_eq_of_lt (by omega)
-  have hρa := dpow_modEq_signed hr2 (n := a) (by omega)
+  have hρa := dpow_modEq_signed (r := r) (n := a) (by omega)
   rw [hamod, ite_eq_right (by omega), one_mul] at hρa
-  have hρt := dpow_modEq_signed hr2 ht
-  have hρu := dpow_modEq_signed hr2 hu
+  have hρt := dpow_modEq_signed (r := r) ht
+  have hρu := dpow_modEq_signed (r := r) hu
   by_cases hj : t % r = a
   · have hdvd : (r : ℤ) ∣ t - a := by
       refine ⟨(t / r : ℕ), ?_⟩
