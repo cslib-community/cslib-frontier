@@ -475,8 +475,9 @@ This includes branches unreachable for all input pairs and supported private coi
 /-- Worst-case bits sent on any input pair and any supported public and private coin choices.
 The input set is not restricted to the support of a distribution used to measure error. -/
 @[expose] noncomputable def reachedCost (π : MixedProtocol X Y Z) : ℕ∞ :=
-  ⨆ P ∈ π.support, P.proto.reachedCostOn
-    {uv | uv.1.2 ∈ P.rhoA.support ∧ uv.2.2 ∈ P.rhoB.support}
+  ⨆ P ∈ π.support, P.proto.reachedCostOn {uv |
+    let ((_, coinA), (_, coinB)) := uv
+    coinA ∈ P.rhoA.support ∧ coinB ∈ P.rhoB.support}
 
 /-- The structural tree depth bounds the number of bits on every run. -/
 theorem reachedCost_le_depth (π : MixedProtocol X Y Z) : π.reachedCost ≤ π.depth := by
