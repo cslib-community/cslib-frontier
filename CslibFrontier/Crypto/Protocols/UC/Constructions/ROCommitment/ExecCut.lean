@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment.PPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.ClampedReal
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
-import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
@@ -35,23 +34,21 @@ existing library module.
   `Cslib.Crypto.Protocols.UC.SteadyAdversaryAdmissible` adversary class of
   `Cslib.Crypto.Protocols.UC.roCommitSource` and replacing its `tester` with the unary
   `Cslib.Crypto.Protocols.UC.WordInterface.requestCost` polynomial bound on environments.
-* `Cslib.Crypto.Protocols.UC.roCommitExecCutTarget`:
-  `Cslib.Crypto.Protocols.UC.Computational.Profile.execCut` target profile for
-  `Cslib.Crypto.Protocols.UC.fcom`.
 * `Cslib.Crypto.Protocols.UC.roCommitExecCutRuntimeSource` and
   `Cslib.Crypto.Protocols.UC.roCommitExecCutRuntimeTarget`: concrete
   `Cslib.Crypto.Protocols.UC.Computational.RuntimeBudget` profile wrappers for
-  `roCommitExecCutSource` and `roCommitExecCutTarget`.
+  `roCommitExecCutSource` and `Cslib.Crypto.Protocols.UC.fcomExecCutTarget`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.adversaryRequestCostBounded_roCommitSim`: unconditional
   `Cslib.Crypto.Protocols.UC.AdversaryRequestCostBounded` bound for
   `Cslib.Crypto.Protocols.UC.roCommitSim`.
-* `Cslib.Crypto.Protocols.UC.fcom_isPPT`, `Cslib.Crypto.Protocols.UC.protocolCap_fcom`,
-  `Cslib.Crypto.Protocols.UC.tests_roCommitExecCutTarget_iff`, and
-  `Cslib.Crypto.Protocols.UC.execCap_fcom_of_cost`: strict-PPT and execution-cap results for
-  `Cslib.Crypto.Protocols.UC.fcom`.
+* `Cslib.Crypto.Protocols.UC.execCap_fcom_of_cost`: execution-cap result for
+  `Cslib.Crypto.Protocols.UC.fcom` (using `Cslib.Crypto.Protocols.UC.fcom_isPPT`,
+  `Cslib.Crypto.Protocols.UC.protocolCap_fcom`, and
+  `Cslib.Crypto.Protocols.UC.tests_fcomExecCutTarget_iff` from
+  `CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment.PPT`).
 * `Cslib.Crypto.Protocols.UC.execCap_roCommitProtocol_of_cost`: real-protocol
   `Cslib.Crypto.Protocols.UC.Computational.ExecCap` under strictly minimal
   `Cslib.Crypto.Protocols.UC.AdversaryRequestCostBounded` and
@@ -82,7 +79,7 @@ standard Lean axioms only: propext, Classical.choice, and Quot.sound.
 * **`#10521` `Profile.execCut` scope and environment assumption:** Because every encoded reply of
   `Cslib.Crypto.Protocols.UC.fcomIdealNetPort` has at most `4` bits,
   `Cslib.Crypto.Protocols.UC.protocolCap_fcom` holds unconditionally, and
-  `Cslib.Crypto.Protocols.UC.tests_roCommitExecCutTarget_iff` reduces target acceptance to
+  `Cslib.Crypto.Protocols.UC.tests_fcomExecCutTarget_iff` reduces target acceptance to
   `Cslib.Crypto.Protocols.UC.Environment.IsPPT` together with
   `Cslib.Crypto.Protocols.UC.Computational.AdversaryCap`.
   `Cslib.Crypto.Protocols.UC.roCommitExecCutSource` restricts environments to a polynomial-time
@@ -144,13 +141,6 @@ budget while remaining independent of both `roCommitProtocol` and `roCommitSim`.
           IsCostBounded (WordInterface.exec fcomPartyPort control).requestCost
             (Z κ z) (B (κ, z)) }
 
-/-- Exec-cut target profile for `fcom` under `Computational.Profile.execCut`. -/
-@[expose] public noncomputable def roCommitExecCutTarget {AdvQ AdvR : Type}
-    (control : WordPort AdvQ AdvR) :
-    Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
-      (Option CommitmentOutput) AdvQ AdvR :=
-  Computational.Profile.execCut fcomPartyPort fcomBackPort control fcom.toProtocol
-
 /-- Concrete `Computational.RuntimeBudget` source profile wrapping `roCommitExecCutSource`. -/
 @[expose] public noncomputable def roCommitExecCutRuntimeSource (saltBits outBits : ℕ → ℕ)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
@@ -159,12 +149,12 @@ budget while remaining independent of both `roCommitProtocol` and `roCommitSim`.
   Computational.ConcreteProfile.ofRuntime fcomPartyPort control (roCommitExecCutSource control)
     (roCommitReplyCap saltBits outBits)
 
-/-- Concrete `Computational.RuntimeBudget` target profile wrapping `roCommitExecCutTarget`. -/
+/-- Concrete `Computational.RuntimeBudget` target profile wrapping `fcomExecCutTarget`. -/
 @[expose] public noncomputable def roCommitExecCutRuntimeTarget {AdvQ AdvR : Type}
     (control : WordPort AdvQ AdvR) :
     Computational.ConcreteProfile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
       (Option CommitmentOutput) AdvQ AdvR Computational.RuntimeBudget :=
-  Computational.ConcreteProfile.ofRuntime fcomPartyPort control (roCommitExecCutTarget control)
+  Computational.ConcreteProfile.ofRuntime fcomPartyPort control (fcomExecCutTarget control)
     (fun _ => 0)
 
 /-- The dummy adversary is eligible for `roCommitExecCutSource roCommitRealNetPort`. -/
@@ -190,78 +180,6 @@ public theorem adversaryRequestCostBounded_roCommitSim (saltBits outBits : ℕ �
   · exact Nat.zero_le 7
   · fin_cases i <;> rcases x with (_ | _) | _ | _ <;> decide
   · cases bq <;> decide
-
-private def commitmentStateEquiv : CommitmentState ≃ Option (Bool × CommitmentPhase) where
-  toFun
-    | .idle => none
-    | .active v phase => some (v, phase)
-  invFun
-    | none => .idle
-    | some (v, phase) => .active v phase
-  left_inv s := by cases s <;> rfl
-  right_inv s := by rcases s with _ | ⟨_, _⟩ <;> rfl
-
-private theorem finite_commitmentState : Finite CommitmentState :=
-  Finite.of_equiv _ commitmentStateEquiv.symm
-
-/-- `fcom` is uniform strict PPT over `fcomPartyPort` and `fcomBackPort`. -/
-public theorem fcom_isPPT : fcom.IsPPT fcomPartyPort fcomBackPort := by
-  have : Finite CommitmentState := finite_commitmentState
-  have : Nonempty CommitmentState := ⟨.idle⟩
-  have : Finite CommitmentInput := finite_commitmentInput
-  have : Finite CommitmentBackdoor := finite_commitmentBackdoor
-  let dS : Decoder (encFinite CommitmentState) := Decoder.finite CommitmentState
-  let sc : WordCodec CommitmentState := WordCodec.ofDecoder dS
-  refine ⟨{
-    stateCodec := sc
-    init := (ComputableInPolyTime.const (encIn := encProd encUnary (encFinite (Finset (Fin 2))))
-      (encFinite CommitmentState .idle)).isPPTOn
-    normalize := dS.computableInPolyTime.encoding_comp
-    onInput := wordStep_pure_of_narrow_isPPT fcomPartyPort dS id id
-      (fun q s => ValComState.stepInput 0 q.1 q.2 s)
-      (fcomPartyPort.queryDecoder.computableInPolyTime) (fun _ _ => rfl)
-    onBackdoor := wordStep_pure_of_narrow_isPPT fcomBackPort dS id id
-      (fun q s => ValComState.stepBackdoor q s)
-      (fcomBackPort.queryDecoder.computableInPolyTime) (fun _ _ => rfl)
-    growth := fun _ => Nat.card CommitmentState
-    growth_poly := PolyBounded.const (Nat.card CommitmentState)
-    preserve_onInput := fun _ _ x _ => by
-      have : Finite fcom.State := finite_commitmentState
-      exact (length_encFinite_lt x.2).le.trans (Nat.le_add_left _ _)
-    preserve_onBackdoor := fun _ _ x _ => by
-      have : Finite fcom.State := finite_commitmentState
-      exact (length_encFinite_lt x.2).le.trans (Nat.le_add_left _ _) }⟩
-
-private theorem fcom_corruptRouter_isReplyBounded :
-    Machine.IsReplyBounded (fun κ C => corruptRouter C (fcom.toProtocol κ C))
-      WordInterface.empty (WordInterface.exec fcomPartyPort fcomIdealNetPort) := by
-  refine ⟨fun _ => 4, PolyBounded.const 4, fun _ q _ ⟨r, _⟩ _ => ?_⟩
-  rcases q with _ | _
-  · exact (length_fcomPartyPort_reply_le r).trans (Nat.le_succ 3)
-  · rcases r with r | r <;> exact Nat.succ_le_succ (length_fcomPartyPort_reply_le r)
-
-/-- Every routed reply of `fcom.toProtocol` has at most `4` bits, so `ProtocolCap` holds
-unconditionally for `fcom` against every simulator and every environment. -/
-public theorem protocolCap_fcom {AdvQ AdvR : Type}
-    (S : ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor
-      (Option CommitmentOutput) AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 CommitmentInput CommitmentOutput AdvQ AdvR) :
-    Computational.ProtocolCap fcomPartyPort fcomBackPort fcom.toProtocol S C Z :=
-  Computational.ReplyCap.of_global (absorbAdversary C S Z) C fcom_corruptRouter_isReplyBounded
-
-/-- Under `roCommitExecCutTarget`, `ProtocolCap` is automatic and test acceptance reduces to
-`Environment.IsPPT` together with `Computational.AdversaryCap`. -/
-@[simp] public theorem tests_roCommitExecCutTarget_iff {AdvQ AdvR : Type}
-    (control : WordPort AdvQ AdvR)
-    (S : ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor
-      (Option CommitmentOutput) AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 CommitmentInput CommitmentOutput AdvQ AdvR) :
-    (roCommitExecCutTarget control).Tests fcomPartyPort control S C Z ↔
-      Z.IsPPT fcomPartyPort control ∧
-        Computational.AdversaryCap fcomPartyPort fcomIdealNetPort control S C Z := by
-  simp only [roCommitExecCutTarget, Computational.Profile.tests_execCut_iff,
-    Computational.ExecCap, and_congr_right_iff]
-  exact fun _ => ⟨fun h => h.1, fun h => ⟨h, protocolCap_fcom S C Z⟩⟩
 
 /-- Every strict-PPT simulator for `fcom` paired with an environment of polynomially bounded
 `WordInterface.requestCost` satisfies full `Computational.ExecCap`. -/
@@ -595,7 +513,7 @@ public theorem roCommit_execCut_dummy_witness {saltBits outBits : ℕ → ℕ}
     (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ)
     (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) :
     Computational.Witness fcomPartyPort roCommitRealNetPort
-      (roCommitExecCutSource roCommitRealNetPort) (roCommitExecCutTarget roCommitRealNetPort)
+      (roCommitExecCutSource roCommitRealNetPort) (fcomExecCutTarget roCommitRealNetPort)
       (roCommitProtocol saltBits outBits) fcom.toProtocol
       (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) (roCommitSim saltBits outBits) :=
   { eligible := ⟨isPPT_roCommitSim hp, trivial⟩
@@ -616,7 +534,7 @@ public theorem roCommit_execCut_admissible_witness {saltBits outBits : ℕ → �
       AdvQ AdvR}
     (hA : (roCommitExecCutSource control).Eligible control A) :
     Computational.Witness fcomPartyPort control
-      (roCommitExecCutSource control) (roCommitExecCutTarget control)
+      (roCommitExecCutSource control) (fcomExecCutTarget control)
       (roCommitProtocol saltBits outBits) fcom.toProtocol
       A (compSim (roCommitSim saltBits outBits) A) :=
   { eligible := ⟨isPPT_compSim_roCommitSim hp hA.2, trivial⟩
@@ -627,7 +545,7 @@ public theorem roCommit_execCut_admissible_witness {saltBits outBits : ℕ → �
         ⟨hZ.1, Machine.IsPPTFamily.replyCapOn_of_cost hA.1.liftAdversary C Z hZ.2⟩ }
 
 /-- Asymptotic uniform strict-PPT `Computational.EmulatesOn` of `fcom.toProtocol` by
-`roCommitProtocol saltBits outBits` into `roCommitExecCutTarget`, for every static corruption
+`roCommitProtocol saltBits outBits` into `fcomExecCutTarget`, for every static corruption
 set `C : Finset (Fin 2)` and every control port. -/
 public theorem roCommit_emulatesOn_execCut_admissible {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits)
@@ -635,7 +553,7 @@ public theorem roCommit_emulatesOn_execCut_admissible {saltBits outBits : ℕ �
     (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
     Computational.EmulatesOn fcomPartyPort control
-      (roCommitExecCutSource control) (roCommitExecCutTarget control)
+      (roCommitExecCutSource control) (fcomExecCutTarget control)
       (roCommitProtocol saltBits outBits) fcom.toProtocol :=
   fun _ hA => ⟨_, roCommit_execCut_admissible_witness hp hSalt hOut control hA⟩
 

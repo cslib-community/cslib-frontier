@@ -19,6 +19,8 @@ import CslibFrontier.Foundations.Data.List.Lookup
 
 * `Cslib.ForMathlib.List.upsertAssoc`: order-preserving in-place association-list update (replaces
   the first matching key in place or appends at the end if absent).
+* `Cslib.ForMathlib.List.assocWeightSum`: total weight of an association list under a per-entry
+  weight function `w`.
 
 ## Main results
 
@@ -41,9 +43,10 @@ import CslibFrontier.Foundations.Data.List.Lookup
 * `Cslib.ForMathlib.List.lookup_upsertAssoc`,
   `Cslib.ForMathlib.List.lookup_upsertAssoc_eq_functionUpdate`: pointwise lookup law and
   `Function.update` bridge for `upsertAssoc`.
-* `Cslib.ForMathlib.List.lookup_map_pair`, `Cslib.ForMathlib.List.lookup_map_const`,
-  `Cslib.ForMathlib.List.lookup_fill`: key-dependent value projection, constant-value association
-  list lookup, and missing-key range fill lookup.
+* `Cslib.ForMathlib.List.lookup_map_pair`, `Cslib.ForMathlib.List.lookup_map_prodMk`,
+  `Cslib.ForMathlib.List.lookup_map_const`, `Cslib.ForMathlib.List.lookup_fill`: key-dependent value
+  projection, tabulated and constant-value association list lookup, and missing-key range fill
+  lookup.
 * `Cslib.ForMathlib.List.map_pair_upsertAssoc`, `Cslib.ForMathlib.List.map_upsertAssoc`:
   key-dependent and value-only projections commute with `upsertAssoc`.
 * `Cslib.ForMathlib.List.mem_upsertAssoc_cases`: membership in `upsertAssoc k v xs` is either
@@ -52,10 +55,16 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `Cslib.ForMathlib.List.upsertAssoc_eq_findIdx`: non-recursive `zipIdx` and `List.findIdx`
   characterizations of `upsertAssoc`.
 * `Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem`,
+  `Cslib.ForMathlib.List.upsertAssoc_length_le`,
   `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem`,
   `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem`,
-  `Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc`: fresh-key append, key-list evolution, and
-  `Nodup` preservation for `upsertAssoc`.
+  `Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc`: fresh-key append, length bound, key-list
+  evolution, and `Nodup` preservation for `upsertAssoc`.
+* `Cslib.ForMathlib.List.assocWeightSum_getD_le`,
+  `Cslib.ForMathlib.List.assocWeightSum_upsertAssoc_le`,
+  `Cslib.ForMathlib.List.assocWeightSum_upsertAssoc_of_some`,
+  `Cslib.ForMathlib.List.assocWeightSum_upsertAssoc_of_none`: lookup and `upsertAssoc` weight
+  bounds and exact hit/miss balance laws for association lists.
 -/
 
 public section
@@ -224,15 +233,22 @@ theorem Cslib.ForMathlib.List.lookup_map_pair {α β γ : Type*} [BEq α] [Lawfu
     · simp only [ih]
     · simp only [beq_iff_eq.mp h, Option.map_some]
 
-/-- Looking up `k` in a constant-value association list `ks.map (·, d)` returns `some d` if and
-only if `k ∈ ks`. -/
-theorem Cslib.ForMathlib.List.lookup_map_const {α β : Type*} [BEq α] [LawfulBEq α]
-    (ks : List α) (d : β) (k : α) :
-    (ks.map fun j => (j, d)).lookup k = if k ∈ ks then some d else none := by
+/-- Looking up `k` in the association list `ks.map fun j => (j, f j)` tabulating `f` on `ks` returns
+`some (f k)` if `k ∈ ks` and `none` otherwise. -/
+theorem Cslib.ForMathlib.List.lookup_map_prodMk {α β : Type*} [BEq α] [LawfulBEq α]
+    (ks : List α) (f : α → β) (k : α) :
+    (ks.map fun j => (j, f j)).lookup k = if k ∈ ks then some (f k) else none := by
   classical
   induction ks with
   | nil => rfl
   | cons hd tl ih => by_cases h : k = hd <;> simp [List.lookup_cons_eq_ite, h, ih]
+
+/-- Looking up `k` in a constant-value association list `ks.map (·, d)` returns `some d` if and
+only if `k ∈ ks`. -/
+theorem Cslib.ForMathlib.List.lookup_map_const {α β : Type*} [BEq α] [LawfulBEq α]
+    (ks : List α) (d : β) (k : α) :
+    (ks.map fun j => (j, d)).lookup k = if k ∈ ks then some d else none :=
+  lookup_map_prodMk ks (fun _ => d) k
 
 /-- Looking up `sid` in an association list `l` prepended with default `(j, d)` for every missing
 key `j < m` returns `some d` when `sid < m` and `l.lookup sid` is `none`, and `l.lookup sid`
@@ -381,6 +397,16 @@ theorem Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem {α β : Type*} [D
     simp only [Cslib.ForMathlib.List.upsertAssoc, hne, ↓reduceIte, List.cons_append]
     exact congrArg ((k', v') :: ·) (ih htl)
 
+/-- `upsertAssoc` increases the length of an association list by at most `1`. -/
+theorem Cslib.ForMathlib.List.upsertAssoc_length_le {α β : Type*} [DecidableEq α]
+    (k : α) (v : β) (xs : List (α × β)) :
+    (Cslib.ForMathlib.List.upsertAssoc k v xs).length ≤ xs.length + 1 := by
+  induction xs with
+  | nil => simp [Cslib.ForMathlib.List.upsertAssoc]
+  | cons _ _ ih =>
+    simp only [Cslib.ForMathlib.List.upsertAssoc]
+    split_ifs <;> simp [ih]
+
 /-- Inserting a fresh key via `upsertAssoc` appends that key to `l.map Prod.fst`. -/
 theorem Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem {α β : Type*} [DecidableEq α]
     (k : α) (v : β) (l : List (α × β)) (h : k ∉ l.map Prod.fst) :
@@ -400,3 +426,95 @@ theorem Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc {α β : Type*} [Decidab
     simp only [List.mem_singleton] at hb
     subst hb
     exact fun heq => hm (heq ▸ ha)
+
+/-- Total weight of an association list under a per-entry weight function `w`. -/
+@[expose] def Cslib.ForMathlib.List.assocWeightSum {α β : Type*} (w : α → β → ℕ)
+    (tbl : List (α × β)) : ℕ :=
+  (tbl.map fun e => w e.1 e.2).sum
+
+/-- Looking up `k` with fallback `dflt` has weight at most `assocWeightSum w tbl + w k dflt`. -/
+theorem Cslib.ForMathlib.List.assocWeightSum_getD_le {α β : Type*} [BEq α] [LawfulBEq α]
+    (w : α → β → ℕ) (tbl : List (α × β)) (k : α) (dflt : β) :
+    w k ((tbl.lookup k).getD dflt) ≤ Cslib.ForMathlib.List.assocWeightSum w tbl + w k dflt := by
+  induction tbl with
+  | nil => exact Nat.le_add_left _ _
+  | cons hd tl ih =>
+    rcases hd with ⟨k', v'⟩
+    simp only [Cslib.ForMathlib.List.assocWeightSum, List.map_cons, List.sum_cons]
+    cases h : k == k' with
+    | false =>
+      simp only [List.lookup_cons, h]
+      dsimp only [Cslib.ForMathlib.List.assocWeightSum] at ih
+      omega
+    | true =>
+      have hk : k = k' := beq_iff_eq.mp h
+      subst hk
+      simp only [List.lookup_cons, beq_self_eq_true, Option.getD_some]
+      omega
+
+/-- Updating key `k` via `upsertAssoc` with weight growth at most `g` over
+`w k ((tbl.lookup k).getD dflt)` increases `assocWeightSum w tbl` by at most `w k dflt + g`. -/
+theorem Cslib.ForMathlib.List.assocWeightSum_upsertAssoc_le {α β : Type*} [BEq α] [LawfulBEq α]
+    [DecidableEq α] (w : α → β → ℕ) (tbl : List (α × β)) (k : α) (dflt v : β) {g : ℕ}
+    (hv : w k v ≤ w k ((tbl.lookup k).getD dflt) + g) :
+    Cslib.ForMathlib.List.assocWeightSum w (Cslib.ForMathlib.List.upsertAssoc k v tbl) ≤
+      Cslib.ForMathlib.List.assocWeightSum w tbl + w k dflt + g := by
+  induction tbl with
+  | nil =>
+    simp only [Cslib.ForMathlib.List.assocWeightSum, Cslib.ForMathlib.List.upsertAssoc,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, List.lookup_nil,
+      Option.getD_none] at hv ⊢
+    omega
+  | cons e rest ih =>
+    rcases e with ⟨k', v'⟩
+    by_cases hk : k' = k
+    · subst hk
+      simp only [Cslib.ForMathlib.List.assocWeightSum, Cslib.ForMathlib.List.upsertAssoc,
+        ↓reduceIte, List.map_cons, List.sum_cons, List.lookup_cons_self,
+        Option.getD_some] at hv ⊢
+      omega
+    · have hlk : ((k', v') :: rest).lookup k = rest.lookup k := by
+        simp only [List.lookup_cons, beq_false_of_ne (Ne.symm hk)]
+      rw [hlk] at hv
+      have hih := ih hv
+      simp only [Cslib.ForMathlib.List.assocWeightSum, Cslib.ForMathlib.List.upsertAssoc, hk,
+        ↓reduceIte, List.map_cons, List.sum_cons] at hih ⊢
+      omega
+
+/-- Exact `assocWeightSum` balance when `upsertAssoc` overwrites the first entry matching `k`. -/
+theorem Cslib.ForMathlib.List.assocWeightSum_upsertAssoc_of_some {α β : Type*}
+    [BEq α] [LawfulBEq α] [DecidableEq α]
+    (w : α → β → ℕ) {xs : List (α × β)} {k : α} {v : β} (v' : β)
+    (h : xs.lookup k = some v) :
+    Cslib.ForMathlib.List.assocWeightSum w (Cslib.ForMathlib.List.upsertAssoc k v' xs) + w k v =
+      Cslib.ForMathlib.List.assocWeightSum w xs + w k v' := by
+  induction xs with
+  | nil => simp at h
+  | cons hd tl ih =>
+    rcases hd with ⟨k', u⟩
+    by_cases hk : k' = k
+    · subst hk
+      simp only [List.lookup_cons, beq_self_eq_true, Option.some.injEq] at h
+      subst h
+      simp only [Cslib.ForMathlib.List.assocWeightSum, Cslib.ForMathlib.List.upsertAssoc,
+        ↓reduceIte, List.map_cons, List.sum_cons]
+      omega
+    · simp only [List.lookup_cons, beq_false_of_ne (Ne.symm hk)] at h
+      have hrec := ih h
+      simp only [Cslib.ForMathlib.List.assocWeightSum, Cslib.ForMathlib.List.upsertAssoc, hk,
+        ↓reduceIte, List.map_cons, List.sum_cons] at hrec ⊢
+      omega
+
+/-- Exact `assocWeightSum` when `upsertAssoc` appends a missing key `k`. -/
+theorem Cslib.ForMathlib.List.assocWeightSum_upsertAssoc_of_none {α β : Type*}
+    [BEq α] [LawfulBEq α] [DecidableEq α]
+    (w : α → β → ℕ) {xs : List (α × β)} {k : α} (v' : β) (h : xs.lookup k = none) :
+    Cslib.ForMathlib.List.assocWeightSum w (Cslib.ForMathlib.List.upsertAssoc k v' xs) =
+      Cslib.ForMathlib.List.assocWeightSum w xs + w k v' := by
+  have hnm : k ∉ xs.map Prod.fst := by
+    intro hm
+    obtain ⟨⟨k', u⟩, hmem, rfl⟩ := List.mem_map.mp hm
+    simpa using List.lookup_eq_none_iff.mp h (k', u) hmem
+  rw [Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem k v' xs hnm]
+  simp only [Cslib.ForMathlib.List.assocWeightSum, List.map_append, List.map_cons, List.map_nil,
+    List.sum_append, List.sum_cons, List.sum_nil, Nat.add_zero]

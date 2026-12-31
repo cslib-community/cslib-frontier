@@ -11,12 +11,13 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Concrete UC Bounds, Composition, Completeness, and Boundaries for String OT
@@ -27,10 +28,11 @@ This module equips the unconditional dynamic-SID bit-OT-to-string-OT protocol `s
 static corruption patterns (`∅`, `{0}`, `{0, 1}`, `{1}`), honest-run completeness call budgets,
 and a corrupted-receiver zero-error impossibility witness:
 
-1. **Exact call budgets (`isBounded_stringOTSim`, `isBounded_stringOTProtocol`):**
-   `stringOTSim len` makes at most `8` calls per activation, `(fotFixedLen len).toProtocol` makes
-   `0` calls per activation (`fotFixedLen_polyBounded`), and `stringOTProtocol len` makes at most
-   `8 * len κ + 3 * κ + 6` calls per activation for an arbitrary length schedule `len`.
+1. **Exact call budgets (`isBounded_stringOTSim`, `isExtQueryBounded_stringOTSim`):**
+   `stringOTSim len` makes at most `8` total calls and `4` external queries per activation,
+   `(fotFixedLen len).toProtocol` makes `0` calls per activation (`fotFixedLen_polyBounded`), and
+   `stringOTProtocol len` makes at most `2` calls per activation for an arbitrary length schedule
+   `len` (`isBounded_stringOTProtocol` in `StringOT.Protocol`).
 2. **Exact `0`-error vs. statistical `(2 : ℝ≥0)⁻¹ ^ (κ + 1)` regimes:**
    Whenever `0 ∈ C ∨ 1 ∉ C` (covering `BothHonest`, `CorruptSender`, and
    `BothCorrupt`), simulation and single/dynamic multi-session composition hold with `0` error.
@@ -73,7 +75,8 @@ surjectivity via `Classical.propDecidable`), so no ITM polynomial-time equivalen
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.isBounded_stringOTSim`,
-  `Cslib.Crypto.Protocols.UC.isBounded_stringOTProtocol`: pointwise call-budget bounds.
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_stringOTSim`: pointwise total-call (`8`) and
+  external-query (`4`) budgets for `stringOTSim len`.
 * `Cslib.Crypto.Protocols.UC.stringOT_exact_dummy_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.stringOT_exact_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.stringOT_exact_compose_dummy_indistinguishableWithin`,
@@ -131,15 +134,33 @@ theorem isBounded_stringOTSim (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)
     ((stringOTSim len) κ C).IsBounded 8 := by
   simpa only [Polynomial.eval_ofNat] using stringOTSim_polyBounded len κ C
 
-/-- Pointwise per-activation call budget `8 * len κ + 3 * κ + 6` for `stringOTProtocol len`,
-holding for an arbitrary length schedule `len : ℕ → ℕ`. -/
-theorem isBounded_stringOTProtocol (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (stringOTProtocol len κ C).IsBounded (8 * len κ + 3 * κ + 6) := by
-  simpa only [stringOTProtocol, composeDyn, Polynomial.eval_add, Polynomial.eval_mul,
-    Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_ofNat,
-    show stringOTHybrid (fun _ => len κ) κ C = stringOTHybrid len κ C from rfl] using
-    stringOTProtocol_polyBounded (len := fun _ => len κ) (pLen := Polynomial.C (len κ))
-      (fun _ => by simp) κ C
+/-- Tight per-activation external-query budget `4` for `stringOTSim len κ C` (private bitstring
+and fiber samples cost `0`). -/
+theorem isExtQueryBounded_stringOTSim (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+    (stringOTSim len κ C).IsExtQueryBounded 4 := by
+  have hst : ProbOracleComp.IsQueryBounded StringOT.queryIdealStatus 1 :=
+    StringOT.queryIdealStatus_isQueryBounded.of_le fun q => by cases q <;> simp
+  have hext b : ProbOracleComp.IsQueryBounded (StringOT.extractIdealMsg b) 3 :=
+    (StringOT.extractIdealMsg_isQueryBounded b).of_le fun q => by cases q <;> simp
+  have hq : ∀ {α : Type} {p : ProbOracleComp StringOT.IdealNetSpec α}
+      {k : α → ProbOracleComp StringOT.IdealNetSpec
+        (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR ×
+          StringOT.StringOTSimState (stringOTCount len κ))} {n r : ℕ},
+      ProbOracleComp.IsQueryBounded p n →
+      (∀ a, ProbOracleComp.IsQueryBounded (k a) (r - n)) → n ≤ r →
+      ProbOracleComp.IsQueryBounded (p >>= k) r := fun hp hk hle =>
+    (hp.bind hk).mono (by omega)
+  intro q (s : StringOT.StringOTSimState (stringOTCount len κ))
+  rcases q with _ | (⟨⟩ | ⟨⟩ | _ | ⟨⟩) | ⟨sid, _ | (⟨⟩ | ⟨⟩ | ⟨⟩)⟩ <;>
+    dsimp only [stringOTSim, StateT.run, StringOT.simReadCipher, StringOT.simReadCipherCorruptRecv,
+      StringOT.simDeliverCipher, StringOT.simDeliverSub, StringOT.simDeliverSubCorruptRecv] <;>
+    repeat (first
+      | with_reducible exact OracleComp.IsCostBounded.pure _ _
+      | with_reducible refine hq hst (fun _ => ?_) (by omega)
+      | with_reducible refine hq (hext _) (fun _ => ?_) (by omega)
+      | with_reducible refine hq (ProbOracleComp.IsQueryBounded.query _) (fun _ => ?_) (by omega)
+      | with_reducible refine hq (ProbOracleComp.IsQueryBounded.sample _) (fun _ => ?_) (by omega)
+      | split)
 
 /-! ### 2. Two-regime concrete UC security (`Game.IndistinguishableWithin`) -/
 
@@ -582,7 +603,7 @@ noncomputable def stringOTDisjointCheckEnv (κ : ℕ) :
   return disjointCipher (3 * κ + 9) r
 
 /-- `UCTest` pairing `C = {1}` with `stringOTDisjointCheckEnv κ`. -/
-noncomputable def stringOTDisjointCheckTest (κ : ℕ) (z : List Bool) :
+@[expose] noncomputable def stringOTDisjointCheckTest (κ : ℕ) (z : List Bool) :
     UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool))
       (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) :=
@@ -600,7 +621,7 @@ noncomputable def stringOTDisjointExtractEnv (κ : ℕ) :
   return otGuessMatch m0 m1 res
 
 /-- `UCTest` pairing `C = {1}` with `stringOTDisjointExtractEnv κ`. -/
-noncomputable def stringOTDisjointExtractTest (κ : ℕ) (z : List Bool) :
+@[expose] noncomputable def stringOTDisjointExtractTest (κ : ℕ) (z : List Bool) :
     UCTest 2 (OTInput (List Bool)) (OTOutput (List Bool))
       (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
       (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) :=
@@ -687,8 +708,7 @@ private theorem prob_uniformList_disjoint (M : ℕ) :
   trans ((PMF.uniformOfFintype (BitString M × BitString M)).map
       fun p => decide (∀ t : Fin M, ¬ (p.1 t = true ∧ p.2 t = true))) true
   · exact congrArg (fun μ : PMF Bool => μ true) <| by
-      rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
-      simp only [uniformList, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+      simp only [← PMF.uniformOfFintype_prod, uniformList, PMF.map, rhl_inline]
       exact pmf_bind2_congr fun p0 _ p1 _ => congrArg PMF.pure <| decide_eq_decide.mpr <| by
         simp only [List.length_ofFn, true_and, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
           Fin.isLt, ↓reduceDIte, Option.getD_some, Fin.eta]
@@ -1020,7 +1040,7 @@ private lemma eval_fot_coin_swap {γ : Type} (κ kFin : ℕ) (ab : Bool)
     change evalFotPre _ _ _ _ (ProbOracleComp.sample (ProbComp.unifFin kFin) >>= _) = _
     uc_norm [evalFotPre, liftNet]
   simp only [evalFotAvg, hpre]
-  pmf_swap
+  rhl_swap left c to_front
 
 private lemma eval_fotSelectedView_guard {β : Type} (κ : ℕ) (ab b : Bool) (gd : β → Bool)
     (k : probOracleSpec IdealOTNetSpec (.inr (.inl (1, .choose b))) →
@@ -1043,13 +1063,12 @@ private lemma eval_fotSelectedView_guard {β : Type} (κ : ℕ) (ab b : Bool) (g
       (PMF.map_comp _ _ _).trans (PMF.map_const _ (gd a))).trans (by uc_norm [liftNet,
         PMF.bind_pure_comp])
   have hsel := succProb_otGuessGame_guard_of_select b view Prod.fst fun p => pure p.2
-  simp_rw [hgd_eq, ProbComp.eval_pure, PMF.pure_bind] at hsel
+  simp only [hgd_eq, rhl_inline] at hsel
   exact (congrArg (· true) (pmf_bind2_congr fun _ _ _ _ => by
-      simp only [view, bind_assoc, eval_fot_choose_step, eval_fotSelectedView_split [_],
-        PMF.bind_bind]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by simp [PMF.map])).le.trans <|
+      simp only [view, eval_fot_choose_step, eval_fotSelectedView_split [_], PMF.map,
+        rhl_inline])).le.trans <|
     hsel.trans (congrArg (fun μ => (1 / 2 : ℝ≥0∞) * μ true) (pmf_bind2_congr fun _ _ _ _ => by
-      simpa only [map_bind] using eval_fot_choose_step ..).symm).le
+      simpa only [map_bind, rhl_inline] using eval_fot_choose_step ..).symm).le
 
 private theorem ideal_preChoice_ratio {β : Type} (κ : ℕ) (ab : Bool)
     (subprog : ProbOracleComp IdealOTNetSpec β) (gd : β → Bool)
@@ -1068,13 +1087,12 @@ private theorem ideal_preChoice_ratio {β : Type} (κ : ℕ) (ab : Bool)
       simp [evalFotAvg, hgd, hf]
     · have havg1 : evalFotAvg κ ab (fun _ _ => pure true) true = 1 := by
         uc_norm [evalFotAvg, evalFotPre, liftNet]
-        simp
+        simp only [PMF.bind_const, PMF.pure_apply, ↓reduceIte]
       have hpre := ENNReal.coe_le_coe.mpr
         (succProb_preChoice_fot κ (fun x : Bool => [x]) ab (tail a) pure)
       simp only [ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_one, ENNReal.coe_ofNat,
-        ← Game.succProbability_eq_iff_apply_true_eq.mp rfl, otGuessGame, ProbComp.eval_pure,
-        PMF.pure_bind] at hpre
-      simp only [pure_bind, hgd, Bool.true_and, map_pure, havg1, mul_one]
+        ← Game.succProbability_eq_iff_apply_true_eq.mp rfl, otGuessGame, rhl_inline] at hpre
+      simp only [rhl_inline, hgd, Bool.true_and, havg1, mul_one]
       dsimp only [evalFotAvg]
       refine le_trans (le_of_eq (congrArg (· true) (pmf_bind2_congr fun _ _ _ _ => ?_))) hpre
       uc_norm [evalFotPre, liftNet, PMF.bind_pure_comp]

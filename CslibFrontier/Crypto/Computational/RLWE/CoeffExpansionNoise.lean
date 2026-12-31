@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Probability.Moments.SubGaussian
 
 import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.Noise
+import CslibFrontier.Crypto.Computational.RLWE.NoiseWitness
 import CslibFrontier.Crypto.Computational.RLWE.SubGaussian
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.BindFailure
@@ -81,6 +82,8 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.CoeffExpansion.toOuterMeasure_expandKSKLaw_bind_le`: tail union bound
+  peeling `expandKSKLaw` in a `PMF.bind` for arbitrary `hm : m ≤ m'` and codomain `β`.
 * `Cslib.Crypto.RLWE.CoeffExpansion.succProbability_expandDecodeErrorGame_le`: general tail union
   bound `(m * ℓ) * δ_ksk + δ_0` on `expandDecodeErrorGame.succProbability` at the true expanded
   constant plaintexts.
@@ -135,6 +138,31 @@ runs `expand`, and outputs `true` iff some `j : Fin (2 ^ m)` fails to decrypt to
     ⟨a, a * z + queryScale q Q m • castPoly (BFV.plainLift s_plain) + castPoly e_0⟩
   return decide (∃ j : Fin (2 ^ m), BFV.decrypt q z (expand hm b ksks ct_s j) ≠ expected j)
 
+/-- Peels `expandKSKLaw` in a `PMF.bind` tail bound for arbitrary `hm : m ≤ m'` and continuation
+codomain `β`: if `expErrLaw` exceeds `ℓ_∞` bound `B_exp` with probability at most `δ_exp` (guarded
+on `m ≠ 0 →`) and `cont expKeys` triggers `ev` with probability at most `errRest` whenever
+`IsExpandKey hm b_pk s expKeys B_exp`, then the total probability is at most
+`(m * ℓ_pk) * δ_exp + errRest`. -/
+theorem toOuterMeasure_expandKSKLaw_bind_le {β : Type*}
+    {m m' q b_pk ℓ_pk B_exp : ℕ} (hm : m ≤ m') [NeZero q]
+    (s : Negacyclic (ZMod q) (2 ^ m'))
+    (expErrLaw : PMF (Negacyclic ℤ (2 ^ m'))) {δ_exp errRest : ℝ≥0}
+    (hexp : m ≠ 0 → expErrLaw.toOuterMeasure {e | ¬ ∀ i, |e.coeffs i| ≤ (B_exp : ℤ)} ≤ δ_exp)
+    (ev : Set β) (cont : ExpandKey m m' q ℓ_pk → PMF β)
+    (hgood : ∀ expKeys, IsExpandKey hm b_pk s expKeys B_exp →
+      (cont expKeys).toOuterMeasure ev ≤ errRest) :
+    ((expandKSKLaw hm ℓ_pk b_pk (expErrLaw.map (castPoly (q := q))) s).bind
+        cont).toOuterMeasure ev ≤
+      ((m * ℓ_pk : ℝ≥0) * δ_exp + errRest : ℝ≥0) := by
+  have hsum : (∑ _r : Fin m, (ℓ_pk : ℝ≥0) * δ_exp) = (m * ℓ_pk : ℝ≥0) * δ_exp := by
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]
+  simp only [expandKSKLaw, PMF.bind_map]
+  rw [← hsum]
+  exact RLWE.toOuterMeasure_pi_kskLaw_bind_le (ι := Fin m) b_pk B_exp (fun _ => expErrLaw)
+    (fun _ => s) (fun r => stepAutomorph hm r s) (fun _ => δ_exp)
+    (fun r => hexp (Nat.ne_of_gt (Nat.zero_lt_of_lt r.isLt))) ev _
+    fun ks hks => hgood (ExpandKey.mk ks) hks
+
 private theorem toOuterMeasure_expandGame_le {m m' q Q ℓ B_ksk : ℕ} (hm : m ≤ m') [NeZero Q]
     (b : ℕ) (secretLaw : PMF (Negacyclic (ZMod Q) (2 ^ m')))
     (kskErrLaw inErrLaw : PMF (Negacyclic ℤ (2 ^ m')))
@@ -154,21 +182,14 @@ private theorem toOuterMeasure_expandGame_le {m m' q Q ℓ B_ksk : ℕ} (hm : m 
         ev ≤
       (((m * ℓ : ℝ≥0) * δ_ksk + δ_0 : ℝ≥0) : ℝ≥0∞) := by
   simp only [expandDecodeErrorGame, pmf_norm]
-  refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun z => ?_
-  simp only [expandKSKLaw, PMF.bind_map]
-  have hsum : (∑ _r : Fin m, (ℓ : ℝ≥0) * δ_ksk) = (m * ℓ : ℝ≥0) * δ_ksk := by
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_assoc]
-  rw [← hsum]
-  refine RLWE.toOuterMeasure_pi_kskLaw_bind_le (ι := Fin m) b B_ksk
-    (fun _ => kskErrLaw) (fun _ => z) (fun r => stepAutomorph hm r z) (fun _ => δ_ksk)
-    (fun r => hksk (Nat.ne_of_gt (Nat.zero_lt_of_lt r.isLt))) ev _ (errRest := δ_0)
-    fun ks hks => ?_
+  refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun z =>
+    toOuterMeasure_expandKSKLaw_bind_le hm z kskErrLaw hksk ev _ fun ksks hks => ?_
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun a =>
     (Probability.PMF.toOuterMeasure_bind_le_add inErrLaw _ badIn ev 0 fun e_0 _ he_0 => ?_).trans
       (by simpa only [add_zero] using hin)
-  have hnot : decide (∃ j : Fin (2 ^ m), BFV.decrypt q z (expand hm b (ExpandKey.mk ks)
+  have hnot : decide (∃ j : Fin (2 ^ m), BFV.decrypt q z (expand hm b ksks
       ⟨a, a * z + queryScale q Q m • castPoly (BFV.plainLift s_plain) + castPoly e_0⟩ j) ≠
-        expected j) ∉ ev := hgood z (ExpandKey.mk ks) a e_0 hks he_0
+        expected j) ∉ ev := hgood z ksks a e_0 hks he_0
   simp only [PMF.toOuterMeasure_pure_apply, ite_eq_right hnot, le_rfl]
 
 /-! ### 2. General, Sub-Gaussian, and Amplified Noise-Shift Theorems -/
@@ -297,14 +318,7 @@ theorem succProbability_expandDecodeErrorGame_noiseShift_eq_one {m m' q Q ℓ B_
 
 /-! ### 3. Concrete Non-Degenerate Witnesses (`m = m' = 2`, `q = 2`, `Q = 2 ^ 24 + 1`) -/
 
-private def witSign (b : Bool) : ℤ := if b then 1 else -1
-
-private noncomputable def witCoinPolyLaw : PMF (Negacyclic ℤ 4) :=
-  (Probability.PMF.pi fun _ : Fin 4 => PMF.uniformOfFintype Bool).map fun ω =>
-    Negacyclic.ofCoeffs fun r => witSign (ω r)
-
-private noncomputable def witSecretLaw : PMF (Negacyclic (ZMod 16777217) 4) :=
-  witCoinPolyLaw.map (castPoly (q := 16777217))
+open NoiseWitness
 
 private def witPlain : Negacyclic (ZMod 2) 4 := Negacyclic.ofCoeffs ![0, 1, 0, 1]
 
@@ -318,16 +332,17 @@ private def witExpected (j : Fin 4) : Negacyclic (ZMod 2) 4 :=
 private example :
     witPlain ≠ 0 ∧
     (expandDecodeErrorGame (m := 2) (m' := 2) (q := 2) (Q := 16777217) le_rfl 3 10
-      witSecretLaw witCoinPolyLaw witCoinPolyLaw witPlain witExpected).succProbability < 1 := by
+      (coinSecretLaw 16777217 4) (coinPolyLaw 4) (coinPolyLaw 4)
+      witPlain witExpected).succProbability < 1 := by
   have hne : witPlain ≠ 0 := fun h => by
     have h1 := congrArg (fun p : Negacyclic (ZMod 2) 4 => p.coeffs 1) h
     exact absurd h1 (by decide)
   have hle := succProbability_expandDecodeErrorGame_le_of_subgaussian
     (m := 2) (m' := 2) (q := 2) (Q := 16777217) (ℓ := 3) (B_ksk := 7) (B_0 := 7)
-    le_rfl ⟨8388608, by decide⟩ 10 (by norm_num) witSecretLaw
-    (fun _ => PMF.uniformOfFintype Bool) witSign 1
+    le_rfl ⟨8388608, by decide⟩ 10 (by norm_num) (coinSecretLaw 16777217 4)
+    (fun _ => PMF.uniformOfFintype Bool) coinSign 1
     (fun _ _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
-    (fun _ => PMF.uniformOfFintype Bool) witSign 1
+    (fun _ => PMF.uniformOfFintype Bool) coinSign 1
     (fun _ => Probability.PMF.hasSubgaussianMGF_fairBoolCoin)
     witPlain (fun i hi => absurd hi (not_le.mpr i.isLt)) (by norm_num)
   refine ⟨hne, hle.trans_lt ?_⟩
@@ -355,7 +370,7 @@ private example :
     let δ_poly : Negacyclic ℤ 4 := (2 ^ 21 : ℤ) • 1
     (∀ r : Fin 4, |δ_poly.coeffs r| < (16777217 / 4 : ℕ)) ∧
     (expandDecodeErrorGame (m := 2) (m' := 2) (q := 2) (Q := 16777217) le_rfl 3 10
-      witSecretLaw witCoinPolyLaw (witCoinPolyLaw.map (· + δ_poly))
+      (coinSecretLaw 16777217 4) (coinPolyLaw 4) ((coinPolyLaw 4).map (· + δ_poly))
       witPlain witExpected).succProbability = 1 := by
   intro δ_poly
   have hsmall : ∀ r : Fin 4, |δ_poly.coeffs r| < (16777217 / 4 : ℕ) := fun r => by
@@ -382,18 +397,15 @@ private example :
     rw [hdiff, hqs]
     ext r
     fin_cases r <;> decide
-  have hcoin : ∀ e ∈ witCoinPolyLaw.support, ∀ r : Fin 4, |e.coeffs r| ≤ (1 : ℤ) := fun e he r => by
-    obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
-    change |witSign (ω r)| ≤ 1
-    cases ω r <;> decide
-  have hksk : witCoinPolyLaw.toOuterMeasure {e | ¬ ∀ i, |e.coeffs i| ≤ (1 : ℤ)} ≤ 0 :=
+  have hksk : (coinPolyLaw 4).toOuterMeasure {e | ¬ ∀ i, |e.coeffs i| ≤ (1 : ℤ)} ≤ 0 :=
     (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
-      fun e he => not_not.mpr (hcoin e he)).le
-  have hin : (witCoinPolyLaw.map (· + δ_poly)).toOuterMeasure
+      fun _ he => not_not.mpr (abs_coeffs_le_of_mem_coinPolyLaw he)).le
+  have hin : ((coinPolyLaw 4).map (· + δ_poly)).toOuterMeasure
       {e | ¬ ∀ i, |(e - δ_poly).coeffs i| ≤ (1 : ℤ)} ≤ 0 :=
     (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun e he => by
       obtain ⟨e₀, he₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
-      simpa only [Set.mem_ofPred_eq, add_sub_cancel_right] using not_not.mpr (hcoin e₀ he₀)).le
+      simpa only [Set.mem_ofPred_eq, add_sub_cancel_right] using
+        not_not.mpr (abs_coeffs_le_of_mem_coinPolyLaw he₀)).le
   have hne : algebraMap (ZMod 2) (Negacyclic (ZMod 2) 4)
       (s_plain'.coeffs (Fin.castLE (Nat.pow_le_pow_right Nat.zero_lt_two (le_refl 2)) 0)) ≠
       witExpected 0 := fun h => by
@@ -401,7 +413,7 @@ private example :
     exact absurd h0 (by decide)
   exact succProbability_expandDecodeErrorGame_noiseShift_eq_one
     (m := 2) (m' := 2) (q := 2) (Q := 16777217) (ℓ := 3) (B_ksk := 1) (B_0 := 1)
-    le_rfl ⟨8388608, by decide⟩ 10 (by norm_num) witSecretLaw witCoinPolyLaw _
+    le_rfl ⟨8388608, by decide⟩ 10 (by norm_num) (coinSecretLaw 16777217 4) (coinPolyLaw 4) _
     witPlain s_plain' witExpected δ_poly (fun i hi => absurd hi (not_le.mpr i.isLt))
     hshift 0 hne (by norm_num) (fun _ => hksk) hin
 

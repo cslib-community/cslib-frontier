@@ -32,16 +32,21 @@ into ordinary existential second-order logic and preserves truth.
 
 ## Main definitions
 
-* `Cslib.Logic.ESO.Horn.Atom`, `Cslib.Logic.ESO.Horn.Clause`, `Cslib.Logic.ESO.Horn.Sentence`:
-  relation-variable atoms, guarded Horn clauses and SO∃-Horn sentences.
+* `Cslib.Logic.ESO.Horn.Atom`, `Cslib.Logic.ESO.Horn.Clause`,
+  `Cslib.Logic.ESO.Horn.Clause.Activates`, `Cslib.Logic.ESO.Horn.Sentence`: relation-variable
+  atoms, guarded Horn clauses, assignment-level clause activation, and SO∃-Horn sentences.
 * `Cslib.Logic.ESO.Horn.Sentence.Realize`, `Cslib.Logic.ESO.Horn.Sentence.IsQF`: truth and
   Grädel's quantifier-free restriction.
 * `Cslib.Logic.ESO.Horn.Sentence.consequence`, `Cslib.Logic.ESO.Horn.Sentence.leastModel`: the
   immediate-consequence operator of the definite clauses and its least fixed point.
+* `Cslib.Logic.ESO.Horn.Atom.mapRel`, `Cslib.Logic.ESO.Horn.Clause.mapRel`: arity-preserving
+  relation-variable renaming on atoms and clauses.
 * `Cslib.Logic.ESO.Horn.Sentence.mapGuards`, `Cslib.Logic.ESO.Horn.Sentence.toESO`: guard
   translation and the existential second-order sentence with the same meaning.
 
 ## Main results
+
+* `Cslib.Logic.ESO.Horn.Clause.holds_mapRel`: truth preservation under relation-variable renaming.
 
 * `Cslib.Logic.ESO.Horn.Sentence.realize_iff_leastModel`: truth is decided by the least model.
 * `Cslib.Logic.ESO.Horn.Sentence.closed_iff_consequence_le`: closed relations are exactly the
@@ -89,6 +94,13 @@ theorem Atom.Holds.mono {β : Type} {a : Atom arity β} {R S : ∀ i, Set (Fin (
     (hRS : R ≤ S) {v : β → M} (h : a.Holds R v) : a.Holds S v :=
   hRS a.rel h
 
+/-- Rename the relation variable of an atom along an arity-preserving map `f : V₁ → V₂`. -/
+@[expose]
+def Atom.mapRel {V₁ V₂ : Type} {arity₁ : V₁ → ℕ} {arity₂ : V₂ → ℕ}
+    (f : V₁ → V₂) (hf : ∀ v, arity₂ (f v) = arity₁ v) {β : Type}
+    (a : Atom arity₁ β) : Atom arity₂ β :=
+  ⟨f a.rel, a.args ∘ Fin.cast (hf a.rel)⟩
+
 /-- A guarded Horn clause `∀ x̄, guard ∧ body → head`. Its variables are `Fin width`. The guard is
 a base-vocabulary formula; the head is one atom (a definite clause) or `⊥` (a goal clause). -/
 structure Clause (L : Language.{u, v}) {V : Type} (arity : V → ℕ) where
@@ -103,6 +115,19 @@ structure Clause (L : Language.{u, v}) {V : Type} (arity : V → ℕ) where
 
 variable {L : Language.{u, v}} {L' : Language.{u, v}}
 
+/-- An assignment `v` activates a clause `C` under relations `R` when its guard and every body
+atom hold at `v`. -/
+@[expose]
+def Clause.Activates [L.Structure M] (C : Clause L arity)
+    (R : ∀ i, Set (Fin (arity i) → M)) (v : Fin C.width → M) : Prop :=
+  C.guard.Realize v ∧ ∀ a ∈ C.body, a.Holds R v
+
+/-- Clause activation is monotone in the interpretation of the relation variables. -/
+theorem Clause.Activates.mono [L.Structure M] {C : Clause L arity}
+    {R S : ∀ i, Set (Fin (arity i) → M)} (hRS : R ≤ S) {v : Fin C.width → M}
+    (h : C.Activates R v) : C.Activates S v :=
+  ⟨h.1, fun a ha => (h.2 a ha).mono hRS⟩
+
 /-- A clause holds under relations `R` when every assignment satisfying its guard and body
 satisfies its head; a goal clause forbids such assignments. -/
 @[expose]
@@ -110,6 +135,13 @@ def Clause.Holds [L.Structure M] (C : Clause L arity) (R : ∀ i, Set (Fin (arit
     Prop :=
   ∀ v : Fin C.width → M, C.guard.Realize v → (∀ a ∈ C.body, a.Holds R v) →
     C.head.elim False fun a => a.Holds R v
+
+/-- A clause holds iff every activating assignment satisfies its head. -/
+theorem Clause.holds_iff_activates [L.Structure M] (C : Clause L arity)
+    (R : ∀ i, Set (Fin (arity i) → M)) :
+    C.Holds R ↔ ∀ v : Fin C.width → M, C.Activates R v →
+      C.head.elim False fun a => a.Holds R v :=
+  forall_congr' fun _ => and_imp.symm
 
 /-- Replace the guard of a clause by its image under a formula translation. -/
 def Clause.mapGuard (f : ∀ {α : Type}, L.Formula α → L'.Formula α) (C : Clause L arity) :
@@ -123,6 +155,29 @@ theorem Clause.holds_mapGuard [L.Structure M] [L'.Structure M]
     (C : Clause L arity) (R : ∀ i, Set (Fin (arity i) → M)) :
     (C.mapGuard f).Holds R ↔ C.Holds R :=
   forall_congr' fun v => imp_congr_left (hf C.guard v)
+
+/-- Rename the relation variables of a clause along an arity-preserving map `f : V₁ → V₂`. -/
+@[expose]
+def Clause.mapRel {V₁ V₂ : Type} {arity₁ : V₁ → ℕ} {arity₂ : V₂ → ℕ}
+    (f : V₁ → V₂) (hf : ∀ v, arity₂ (f v) = arity₁ v)
+    (C : Clause L arity₁) : Clause L arity₂ where
+  width := C.width
+  guard := C.guard
+  body := C.body.map (Atom.mapRel f hf)
+  head := C.head.map (Atom.mapRel f hf)
+
+/-- Pulling relations back along an arity-preserving map `f : V₁ → V₂` preserves clause truth. -/
+theorem Clause.holds_mapRel [L.Structure M] {V₁ V₂ : Type} {arity₁ : V₁ → ℕ} {arity₂ : V₂ → ℕ}
+    (f : V₁ → V₂) (hf : ∀ v, arity₂ (f v) = arity₁ v)
+    (C : Clause L arity₁) (R : ∀ i, Set (Fin (arity₂ i) → M)) :
+    (C.mapRel f hf).Holds R ↔
+      C.Holds fun j => {x | x ∘ Fin.cast (hf j) ∈ R (f j)} := by
+  refine forall_congr' fun v => imp_congr_right fun _ => imp_congr ?_ ?_
+  · change (∀ a ∈ C.body.map (Atom.mapRel f hf), a.Holds R v) ↔ _
+    rw [List.forall_mem_map]
+    rfl
+  · change ((C.head.map (Atom.mapRel f hf)).elim False fun a => a.Holds R v) ↔ _
+    cases C.head <;> rfl
 
 /-! ### Sentences -/
 
@@ -175,11 +230,10 @@ its head and its guard and body hold under `R`. -/
 def consequence (Φ : Sentence L) (M : Type w) [L.Structure M] :
     (∀ i, Set (Fin (Φ.arity i) → M)) →o ∀ i, Set (Fin (Φ.arity i) → M) where
   toFun R i := {x | ∃ C ∈ Φ.clauses, ∃ a, C.head = some a ∧ ∃ v : Fin C.width → M,
-    C.guard.Realize v ∧ (∀ b ∈ C.body, b.Holds R v) ∧
-      (⟨a.rel, v ∘ a.args⟩ : Σ j, Fin (Φ.arity j) → M) = ⟨i, x⟩}
+    C.Activates R v ∧ (⟨a.rel, v ∘ a.args⟩ : Σ j, Fin (Φ.arity j) → M) = ⟨i, x⟩}
   monotone' R S hRS i := by
-    rintro x ⟨C, hC, a, ha, v, hg, hb, he⟩
-    exact ⟨C, hC, a, ha, v, hg, fun b hb' => (hb b hb').mono hRS, he⟩
+    rintro x ⟨C, hC, a, ha, v, hact, he⟩
+    exact ⟨C, hC, a, ha, v, hact.mono hRS, he⟩
 
 /-- The least relations closed under the definite clauses: the least fixed point of the
 immediate-consequence operator. -/
@@ -214,7 +268,7 @@ operator. -/
 theorem closed_iff_consequence_le (Φ : Sentence L) {R : ∀ i, Set (Fin (Φ.arity i) → M)} :
     Φ.Closed R ↔ Φ.consequence M R ≤ R := by
   constructor
-  · rintro hR i x ⟨C, hC, a, ha, v, hg, hb, he⟩
+  · rintro hR i x ⟨C, hC, a, ha, v, ⟨hg, hb⟩, he⟩
     have h := hR C hC (by simp only [ha, Option.isSome_some]) v hg hb
     rw [ha] at h
     cases he
@@ -223,7 +277,7 @@ theorem closed_iff_consequence_le (Φ : Sentence L) {R : ∀ i, Set (Fin (Φ.ari
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hh
     rw [ha]
     change v ∘ a.args ∈ R a.rel
-    exact hR a.rel ⟨C, hC, a, ha, v, hg, hb, rfl⟩
+    exact hR a.rel ⟨C, hC, a, ha, v, ⟨hg, hb⟩, rfl⟩
 
 /-- The least model is below every closed family of relations. -/
 theorem leastModel_le (Φ : Sentence L) {R : ∀ i, Set (Fin (Φ.arity i) → M)}

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
+import CslibFrontier.Computability.Complexity.FineGrained.SATWidthGuard
 import CslibFrontier.Computability.PCP.Approximation.WrappedDeBruijnSATGap
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 import CslibFrontier.Tactic.RealLog
@@ -20,7 +21,8 @@ import CslibFrontier.Tactic.RealLog
 The wrapped de Bruijn verifier and arithmetic amplification give a polynomial-time SAT
 reduction to gap Max-3SAT with nearly linear clause growth. Under deterministic or randomized
 SH, the reduction rules out every positive exponent power below one in the output clause
-count. The time bounds allow a polynomial factor in the actual encoding length.
+count and the distinct-variable count. The time bounds allow a polynomial factor in the actual
+encoding length.
 
 ## Main results
 
@@ -28,6 +30,8 @@ count. The time bounds allow a polynomial factor in the actual encoding length.
   for all subunit powers given a nearly linear clause bound.
 * `Cslib.Complexity.gapThreeSAT_power_lower_bounds`: the bounds for the fixed gap from the
   wrapped de Bruijn reduction.
+* `Cslib.Complexity.gapThreeSAT_numVars_power_lower_bounds`: the corresponding bounds in the
+  number of distinct occurring variables.
 -/
 
 public section
@@ -107,6 +111,42 @@ theorem gapThreeSAT_power_lower_bounds {p : ℝ} (hp : 0 < p) (hp' : p < 1) :
   exact (hlen φ).trans (Nat.mul_le_mul
     (Nat.mul_le_mul_left C (Nat.add_le_add_right hsize 1))
     (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.size_le_size hsize) 1) d))
+
+/-- Transfer deterministic and bounded-error lower bounds from the fixed native Max-3SAT gap.
+A polynomial-time reduction with linear growth in the target parameter preserves the power. -/
+theorem gapThreeSAT_power_lower_bounds_of_polyTime_linear_reduction
+    {β : Type} {enc : β ↪ List Bool} {Q : PromiseProblem β} {μ : β → ℕ} {f : CNF ℕ → β} {K : ℕ}
+    (hf : ComputableInPolyTime f encCNF enc)
+    (hy : Set.MapsTo f (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).yes Q.yes)
+    (hn : Set.MapsTo f (GapThreeSAT (1 - 1 / (3 * 2 ^ 77))).no Q.no)
+    (hlen : ∀ φ, μ (f φ) ≤ K * (φ.length + 1)) {p : ℝ} (hp : 0 < p) (hp' : p < 1) :
+    (SH → ¬SolvesWithErrorInPowerExpTime Q enc ErrorModel.deterministic μ p) ∧
+    (rSH → ¬SolvesWithErrorInPowerExpTime Q enc ErrorModel.bounded μ p) := by
+  have pullback {E : ErrorModel} (h : SolvesWithErrorInPowerExpTime Q enc E μ p) :
+      SolvesWithErrorInPowerExpTime (GapThreeSAT (1 - 1 / (3 * 2 ^ 77)))
+        encCNF E List.length p := by
+    exact h.of_polyTime_linear_promiseReduction hf hy hn
+      (fun φ => by simpa only [Nat.mul_add, Nat.mul_one] using hlen φ) hp.le
+  obtain ⟨hdet, hrand⟩ := gapThreeSAT_power_lower_bounds hp hp'
+  exact ⟨fun h hsolver => hdet h (pullback hsolver), fun h hsolver => hrand h (pullback hsolver)⟩
+
+/-- For the fixed native Max-3SAT gap, SH excludes deterministic solvers and randomized SH
+excludes bounded-error solvers at all positive powers below one in the distinct-variable count.
+The clock allows polynomial overhead in encoded input length. -/
+theorem gapThreeSAT_numVars_power_lower_bounds {p : ℝ} (hp : 0 < p) (hp' : p < 1) :
+    (SH → ¬SolvesWithErrorInPowerExpTime (GapThreeSAT (1 - 1 / (3 * 2 ^ 77)))
+      encCNF ErrorModel.deterministic CNF.numVars p) ∧
+    (rSH → ¬SolvesWithErrorInPowerExpTime (GapThreeSAT (1 - 1 / (3 * 2 ^ 77)))
+      encCNF ErrorModel.bounded CNF.numVars p) := by
+  refine gapThreeSAT_power_lower_bounds_of_polyTime_linear_reduction (K := 3)
+    computableInPolyTime_widthGuard ?_ ?_
+    (fun φ => (numVars_widthGuard_le φ).trans (Nat.mul_le_mul_left 3 (Nat.le_succ _))) hp hp'
+  · intro φ hφ
+    have hwidth := (yes_GapThreeSAT ▸ hφ).1
+    rwa [widthGuard_eq_self hwidth]
+  · intro φ hφ
+    have hwidth := ((mem_no_GapThreeSAT (by norm_num)).mp hφ).1
+    rwa [widthGuard_eq_self hwidth]
 
 private example (h : SH) :
     ¬SolvesWithErrorInPowerExpTime (GapThreeSAT (1 - 1 / (3 * 2 ^ 77)))

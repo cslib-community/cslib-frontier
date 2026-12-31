@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Algebra.Group.ShiftAddSubgroup
 import CslibFrontier.Foundations.Data.ZMod.PrimeSplitting
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Module.ZMod
@@ -25,7 +26,7 @@ equations `PrimeEquation κ` (without auxiliary variables).
 
 When `R` is empty, the inconsistent constant equation `0 ≡ 1 (mod 2)` defines `R`. When `R` is
 nonempty with base point `c ∈ R`, translating yields an additive subgroup
-`H = {x | x + c ∈ R}`. For each distinct prime `q`, multiplying by `a * Q` where
+`H = {x | c + x ∈ R}`. For each distinct prime `q`, multiplying by `a * Q` where
 `Q = ∏ r ∈ (univ.image m).erase q, r` and `a * Q ≡ 1 (mod q)` (coprime / Chinese-remainder
 idempotent splitting) projects `H` onto its `q`-isotypic component inside `H`. Viewing each
 `q`-component as a `ZMod q`-subspace and applying `Submodule.exists_le_ker_of_notMem` separates
@@ -112,7 +113,7 @@ end
 
 namespace Cslib.Complexity.FinCSP
 
-open Cslib.ForMathlib.ZMod
+open Cslib.ForMathlib.AddSubgroup Cslib.ForMathlib.ZMod
 
 theorem exists_separating_primeEquation_of_nonempty {κ : Type*} [Finite κ] (m : κ → ℕ)
     [∀ k, Fact (m k).Prime] {R : Set (∀ k : κ, ZMod (m k))}
@@ -122,48 +123,22 @@ theorem exists_separating_primeEquation_of_nonempty {κ : Type*} [Finite κ] (m 
   classical
   let _ := Fintype.ofFinite κ
   let H : AddSubgroup (∀ k : κ, ZMod (m k)) :=
-    { carrier := {x | x + c ∈ R}
-      zero_mem' := by simpa using hc
-      add_mem' := fun {x y} hx hy => by
-        change x + y + c ∈ R
-        rw [show x + y + c = (x + c) - c + (y + c) by abel]
-        exact hR _ hx _ hc _ hy
-      neg_mem' := fun {x} hx => by
-        change -x + c ∈ R
-        rw [show -x + c = c - (x + c) + c by abel]
-        exact hR _ hc _ hx _ hc }
-  obtain ⟨q, hq_mem, hq_not⟩ : ∃ q ∈ Finset.univ.image m, primeProj m q (a - c) ∉ H := by
+    shiftAddSubgroup (fun x y z hx hy hz => hR x hx y hy z hz) hc
+  obtain ⟨q, ⟨k₀, rfl⟩, hq_not⟩ : ∃ q ∈ Set.range m, primeProj m q (a - c) ∉ H := by
     by_contra! h
-    exact ha (by simpa [H] using (mem_addSubgroup_iff_forall_primeProj m H (a - c)).mpr h)
-  obtain ⟨k₀, _, rfl⟩ := Finset.mem_image.mp hq_mem
+    exact ha (by
+      simpa [H] using
+        (mem_addSubgroup_iff_forall_primeProj m (Set.finite_range m) H (a - c)).mpr h)
   let ι := {k : κ // m k = m k₀}
-  let emb : (ι → ZMod (m k₀)) →+ (∀ k : κ, ZMod (m k)) :=
-    { toFun := fun v k =>
-        if hk : m k = m k₀ then ZMod.castHom (dvd_of_eq hk) (ZMod (m k)) (v ⟨k, hk⟩) else 0
-      map_zero' := by ext k; split_ifs <;> simp only [map_zero, Pi.zero_apply]
-      map_add' := fun u v => by
-        ext k; dsimp only [Pi.add_apply]; split_ifs with hk
-        · exact map_add _ _ _
-        · simp }
-  let proj : (∀ k : κ, ZMod (m k)) →+ (ι → ZMod (m k₀)) :=
-    { toFun := fun x i => ZMod.castHom (dvd_of_eq i.property.symm) (ZMod (m k₀)) (x i.val)
-      map_zero' := by ext i; exact map_zero _
-      map_add' := fun x y => by ext i; exact map_add _ _ _ }
-  have hemb_proj (x : ∀ k, ZMod (m k)) : emb (proj x) = primeProj m (m k₀) x := by
-    have aux : ∀ {n : ℕ} [NeZero n] (h : n = m k₀) (z : ZMod n),
-        ZMod.castHom (dvd_of_eq h) (ZMod n)
-          (ZMod.castHom (dvd_of_eq h.symm) (ZMod (m k₀)) z) = z := by
-      rintro _ _ rfl z; simp
-    ext k
-    simp only [emb, proj, primeProj_apply, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
-    split_ifs with hk
-    · exact aux hk (x k)
-    · rfl
+  let proj := primeBlockProj m (m k₀)
   let W : Submodule (ZMod (m k₀)) (ι → ZMod (m k₀)) :=
-    AddSubgroup.toZModSubmodule (m k₀) (H.comap emb)
-  obtain ⟨f, hf, hker⟩ := Submodule.exists_le_ker_of_notMem (p := W) (v := proj (a - c)) (by
-    simp only [W, AddSubgroup.mem_toZModSubmodule, AddSubgroup.mem_comap, hemb_proj]
-    exact hq_not)
+    AddSubgroup.toZModSubmodule (m k₀) (primeBlockSubgroup m (m k₀) H)
+  have hmem_W (x : ∀ k, ZMod (m k)) : proj x ∈ W ↔ primeProj m (m k₀) x ∈ H := by
+    change proj x ∈ primeBlockSubgroup m (m k₀) H ↔ _
+    rw [mem_primeBlockSubgroup]
+    exact (congrArg (· ∈ H) (primeBlockEmbed_restrict m (m k₀) x)).to_iff
+  obtain ⟨f, hf, hker⟩ := Submodule.exists_le_ker_of_notMem (p := W) (v := proj (a - c))
+    ((hmem_W (a - c)).not.mpr hq_not)
   let e : PrimeEquation κ :=
     ⟨m k₀, (Finset.univ : Finset ι).toList.map fun i => ⟨i.val, (f (Pi.single i 1)).val⟩,
       (f (proj c)).val⟩
@@ -174,9 +149,9 @@ theorem exists_separating_primeEquation_of_nonempty {κ : Type*} [Finite κ] (m 
     · calc _ = ∑ i : ι, f (Pi.single i 1) * proj x i := by
               simp only [e, List.map_map, Function.comp_def, Finset.sum_map_toList]
               refine Finset.sum_congr rfl fun i _ => ?_
-              rw [ZMod.natCast_zmod_val, ← ZMod.cast_eq_val (R := ZMod (m k₀)),
-                ← ZMod.castHom_apply (h := dvd_of_eq i.property.symm)]
-              rfl
+              rw [ZMod.natCast_zmod_val, (by rintro _ _ rfl z; exact ZMod.natCast_zmod_val z :
+                ∀ {n : ℕ} [NeZero n] (h : n = m k₀) (z : ZMod n),
+                  (z.val : ZMod (m k₀)) = h ▸ z) i.property (x i.val), ← primeBlockProj_apply]
         _ = f (∑ i : ι, proj x i • Pi.single i 1) := by
             simp only [map_sum, map_smul, smul_eq_mul]
             exact Finset.sum_congr rfl fun i _ => mul_comm _ _
@@ -185,8 +160,8 @@ theorem exists_separating_primeEquation_of_nonempty {κ : Type*} [Finite κ] (m 
   · obtain ⟨i, _, rfl⟩ := List.mem_map.mp ht
     exact i.property
   · refine (hholds x).mpr (LinearMap.mem_ker.mp (hker ?_))
-    simp only [W, AddSubgroup.mem_toZModSubmodule, AddSubgroup.mem_comap, hemb_proj]
-    exact primeProj_mem_of_addSubgroup m H (m k₀) (show x - c ∈ H by simpa [H] using hx)
+    exact (hmem_W (x - c)).mpr <| primeProj_mem_of_addSubgroup m (Set.finite_range m) H (m k₀)
+      (show x - c ∈ H by simpa [H] using hx)
 
 end Cslib.Complexity.FinCSP
 
