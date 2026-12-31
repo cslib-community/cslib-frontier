@@ -8,8 +8,13 @@ module
 -- upstream: candidate (Mathlib, Mathlib/Analysis/SpecialFunctions/Trigonometric/Series.lean)
 
 public import CslibFrontier.Init
+public import Mathlib.Analysis.Calculus.Deriv.Basic
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Analysis.SpecialFunctions.Exp
+import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+import Mathlib.Tactic.Linarith
 
 /-!
 # Elementary bounds for hyperbolic functions
@@ -28,6 +33,13 @@ power series term by term.
   `tanh x ≤ x` for `x ≥ 0`.
 * `Real.tanh_half_eq_exp_sub_one_div`: `tanh (x / 2) = (exp x - 1) / (exp x + 1)`.
 * `Real.tanh_half_le_exp_sub_one`: `tanh (x / 2) ≤ exp x - 1` for `x ≥ 0`.
+* `Cslib.ForMathlib.Real.cosh_mul_div_cosh_le`: for `|b| ≤ |a|`, the even ratio
+  `cosh (a · x) / cosh (b · x)` is nondecreasing in `|x|`.
+* `Cslib.ForMathlib.Real.hasDerivAt_tanh`, `Cslib.ForMathlib.Real.continuous_tanh`: derivative
+  and continuity of `Real.tanh`.
+* `Cslib.ForMathlib.Real.tanh_ge_sub_cube_div_three`: `x - x³ / 3 ≤ tanh x` for `x ≥ 0`.
+* `Cslib.ForMathlib.Real.log_cosh_ge_sq_div_two_sub_quartic`:
+  `x² / 2 - x⁴ / 12 ≤ log (cosh x)`.
 -/
 
 public section
@@ -127,5 +139,114 @@ theorem tendsto_tanh_atTop : Filter.Tendsto tanh Filter.atTop (nhds 1) := by
     (show (1 - (exp (2 * x))⁻¹) / (1 + (exp (2 * x))⁻¹) =
         (exp (2 * x) - 1) / (exp (2 * x) + 1) by
       field_simp [(exp_pos (2 * x)).ne']).trans (tanh_half_eq_exp_sub_one_div (2 * x)).symm
+
+/-- For `|b| ≤ |a|`, the even ratio `cosh (a · x) / cosh (b · x)` is nondecreasing in `|x|`. -/
+theorem cosh_mul_div_cosh_le {a b u v : ℝ} (hba : |b| ≤ |a|) (huv : |u| ≤ |v|) :
+    cosh (a * u) / cosh (b * u) ≤ cosh (a * v) / cosh (b * v) := by
+  have hcosh (x y : ℝ) (hxy : |x| ≤ |y|) : cosh x ≤ cosh y := by
+    rw [← cosh_abs x, ← cosh_abs y, cosh_eq, cosh_eq]
+    have hprod : 0 ≤ (exp |y| - exp |x|) * (1 - exp (-(|x| + |y|))) :=
+      mul_nonneg (sub_nonneg.mpr (exp_le_exp.mpr hxy))
+        (sub_nonneg.mpr (exp_le_one_iff.mpr (by linarith [abs_nonneg x, abs_nonneg y])))
+    have h1 : exp |y| * exp (-(|x| + |y|)) = exp (-|x|) := by
+      rw [← exp_add]
+      congr 1
+      ring
+    have h2 : exp |x| * exp (-(|x| + |y|)) = exp (-|y|) := by
+      rw [← exp_add]
+      congr 1
+      ring
+    linarith
+  have habs (c x : ℝ) : cosh (c * x) = cosh (|c| * x) := by
+    rcases le_or_gt 0 c with hc | hc
+    · rw [abs_of_nonneg hc]
+    · rw [abs_of_neg hc, neg_mul, cosh_neg]
+  rw [habs a u, habs b u, habs a v, habs b v,
+    ← cosh_abs (|a| * v), ← cosh_abs (|b| * v), abs_mul, abs_mul,
+    abs_of_nonneg (abs_nonneg a), abs_of_nonneg (abs_nonneg b),
+    div_le_div_iff₀ (cosh_pos _) (cosh_pos _)]
+  have hprod (x y : ℝ) : cosh x * cosh y = (cosh (x + y) + cosh (x - y)) / 2 := by
+    rw [cosh_add, cosh_sub]
+    ring
+  rw [hprod, hprod]
+  have ⟨hu1, hu2⟩ := abs_le.mp huv
+  have ha0 : 0 ≤ |a| := abs_nonneg a
+  have hb0 : 0 ≤ |b| := abs_nonneg b
+  have h1 : |(|a|) * u + |b| * (|v|)| ≤ |(|a|) * (|v|) + |b| * u| :=
+    (abs_le.mpr ⟨by nlinarith, by nlinarith⟩).trans (le_abs_self _)
+  have h2 : |(|a|) * u - |b| * (|v|)| ≤ |(|a|) * (|v|) - |b| * u| :=
+    (abs_le.mpr ⟨by nlinarith, by nlinarith⟩).trans (le_abs_self _)
+  gcongr
+  · exact hcosh _ _ h1
+  · exact hcosh _ _ h2
+
+/-- The derivative of `Real.tanh` is `(cosh t)⁻¹ ^ 2`. -/
+theorem hasDerivAt_tanh (t : ℝ) : HasDerivAt tanh ((cosh t)⁻¹ ^ 2) t := by
+  have hfun : tanh = fun s => sinh s / cosh s := funext tanh_eq_sinh_div_cosh
+  rw [hfun]
+  have hc : cosh t ≠ 0 := (cosh_pos t).ne'
+  refine ((hasDerivAt_sinh t).div (hasDerivAt_cosh t) hc).congr_deriv ?_
+  have hcs := cosh_sq_sub_sinh_sq t
+  field_simp [hc]
+  linarith
+
+/-- `Real.tanh` is continuous. -/
+theorem continuous_tanh : Continuous tanh :=
+  (show Differentiable ℝ tanh from fun t => (hasDerivAt_tanh t).differentiableAt).continuous
+
+/-- Third-order lower bound `x - x³ / 3 ≤ tanh x` for `x ≥ 0`. -/
+theorem tanh_ge_sub_cube_div_three {x : ℝ} (hx : 0 ≤ x) :
+    x - x ^ 3 / 3 ≤ tanh x := by
+  let g : ℝ → ℝ := fun t => tanh t - (t - t ^ 3 / 3)
+  have hderiv (t : ℝ) : HasDerivAt g (t ^ 2 - tanh t ^ 2) t := by
+    have h2 : HasDerivAt (fun s : ℝ => s - s ^ 3 / 3) (1 - t ^ 2) t :=
+      ((hasDerivAt_id t).sub ((hasDerivAt_pow 3 t).div_const (3 : ℝ))).congr_deriv (by ring)
+    refine ((hasDerivAt_tanh t).sub h2).congr_deriv ?_
+    have hc : cosh t ≠ 0 := (cosh_pos t).ne'
+    rw [tanh_eq_sinh_div_cosh]
+    have hcs := cosh_sq_sub_sinh_sq t
+    field_simp [hc]
+    linarith
+  have hmono : MonotoneOn g (Set.Ici 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
+      (continuous_tanh.sub (continuous_id.sub ((continuous_pow 3).div_const 3))).continuousOn
+      (fun t _ => (hderiv t).differentiableAt.differentiableWithinAt) fun t ht => ?_
+    rw [interior_Ici] at ht
+    rw [(hderiv t).deriv]
+    have hlt := tanh_le_self ht.le
+    have hnn := tanh_nonneg_iff.mpr ht.le
+    nlinarith
+  have h := hmono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hx) hx
+  simp only [g, tanh_zero, zero_pow (by norm_num : 3 ≠ 0), zero_div, sub_self] at h
+  linarith
+
+/-- Fourth-order lower bound `x² / 2 - x⁴ / 12 ≤ log (cosh x)` for every `x : ℝ`. -/
+theorem log_cosh_ge_sq_div_two_sub_quartic (x : ℝ) :
+    x ^ 2 / 2 - x ^ 4 / 12 ≤ log (cosh x) := by
+  let g : ℝ → ℝ := fun t => log (cosh t) - (t ^ 2 / 2 - t ^ 4 / 12)
+  have hderiv (t : ℝ) : HasDerivAt g (tanh t - (t - t ^ 3 / 3)) t := by
+    have h1 : HasDerivAt (fun s => log (cosh s)) (tanh t) t := by
+      rw [tanh_eq_sinh_div_cosh]
+      exact (hasDerivAt_cosh t).log (cosh_pos t).ne'
+    have h2 : HasDerivAt (fun s : ℝ => s ^ 2 / 2 - s ^ 4 / 12) (t - t ^ 3 / 3) t :=
+      (((hasDerivAt_pow 2 t).div_const 2).sub ((hasDerivAt_pow 4 t).div_const 12)).congr_deriv
+        (by ring)
+    exact h1.sub h2
+  have hmono : MonotoneOn g (Set.Ici 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ici 0)
+      ((continuous_cosh.log fun t => (cosh_pos t).ne').sub
+        (((continuous_pow 2).div_const 2).sub ((continuous_pow 4).div_const 12))).continuousOn
+      (fun t _ => (hderiv t).differentiableAt.differentiableWithinAt) fun t ht => ?_
+    rw [interior_Ici] at ht
+    rw [(hderiv t).deriv]
+    linarith [tanh_ge_sub_cube_div_three ht.le]
+  have h := hmono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr (abs_nonneg x)) (abs_nonneg x)
+  have h4 : |x| ^ 4 = x ^ 4 := by
+    calc |x| ^ 4 = (|x| ^ 2) ^ 2 := by ring
+      _ = (x ^ 2) ^ 2 := by rw [sq_abs]
+      _ = x ^ 4 := by ring
+  simp only [g, cosh_zero, log_one, cosh_abs, sq_abs, h4,
+    zero_pow (by norm_num : 2 ≠ 0), zero_pow (by norm_num : 4 ≠ 0), zero_div, sub_self] at h
+  linarith
 
 end Cslib.ForMathlib.Real

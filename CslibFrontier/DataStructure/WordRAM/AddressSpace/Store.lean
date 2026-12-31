@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace
 public import CslibFrontier.DataStructure.Memory.Spec
+public import CslibFrontier.DataStructure.StateTransition.ClientPeak
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.DataStructure.StateTransition.OfFn
 
@@ -77,6 +78,9 @@ until their first caller. All definitions and results are original library infra
   history admissibility, unit-charge cost, and pointwise peak frontier across `PFunctor.FreeM.bind`.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Store.clientState_ro`: a program never modifies any
   port `t` with `(σ t).canWrite = false`, even without history admissibility.
+* `Cslib.DataStructure.WordRAM.AddressSpace.Store.peak_eq_of_not_canGrow`: a program's peak frontier
+  on any port `t` with `(σ t).canGrow = false` equals `(s t).frontier`, even without history
+  admissibility.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Store.clientResult_weaken`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.clientState_weaken`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.validHistory_weaken`,
@@ -108,7 +112,7 @@ namespace Cslib.DataStructure.WordRAM.AddressSpace.Store
 
 open Cslib.WordRAM
   (AddressSpaceMode AddressSpaceSig AddressSpaceStore Fits clear clear_zero fits_zero)
-open Cslib.WordRAM.AddressSpace (pop?_eq_some push?_eq_some write?_eq_some)
+open Cslib.WordRAM.AddressSpace (pop?_eq_some push_zero_getD write?_eq_some)
 
 universe u
 
@@ -200,9 +204,7 @@ abbrev width {σ : AddressSpaceSig ι} (t : ι) : Prog σ ℕ :=
 intermediate, and final stores along the width-free run. -/
 @[expose] def peak [DecidableEq ι] {σ : AddressSpaceSig ι} {α : Type}
     (p : Prog σ α) (s : AddressSpaceStore ι) (t : ι) : ℕ :=
-  match p with
-  | .pure _ => (s t).frontier
-  | .liftBind o k => max (s t).frontier (peak (k (step s o).2) (step s o).1 t)
+  (spec σ 0).clientPeak (fun s' => (s' t).frontier) s p
 
 /-- Coerce a store program along a pointwise inclusion of port capabilities `σ₁ ≤ σ₂`. -/
 @[expose] def weaken {σ₁ σ₂ : AddressSpaceSig ι} {α : Type}
@@ -278,22 +280,8 @@ theorem cost_bind (p : Prog σ α) (q : α → Prog σ β) (s : AddressSpaceStor
 theorem peak_bind (p : Prog σ α) (q : α → Prog σ β) (s : AddressSpaceStore ι) (t : ι) :
     peak (p.bind q) s t =
       max (peak p s t)
-        (peak (q ((spec σ 0).clientResult s p)) ((spec σ 0).clientState s p) t) := by
-  induction p generalizing s with
-  | pure a =>
-    change peak (q a) s t = max (s t).frontier (peak (q a) s t)
-    symm
-    apply Nat.max_eq_right
-    cases q a with
-    | pure _ => exact le_rfl
-    | liftBind _ _ => exact Nat.le_max_left _ _
-  | liftBind o k ih =>
-    change max (s t).frontier (peak ((k (step s o).2).bind q) (step s o).1 t) =
-      max (max (s t).frontier (peak (k (step s o).2) (step s o).1 t))
-        (peak (q ((spec σ 0).clientResult (step s o).1 (k (step s o).2)))
-          ((spec σ 0).clientState (step s o).1 (k (step s o).2)) t)
-    rw [ih]
-    omega
+        (peak (q ((spec σ 0).clientResult s p)) ((spec σ 0).clientState s p) t) :=
+  (spec σ 0).clientPeak_bind (fun s' => (s' t).frontier) s p q
 
 /-- A store program never modifies any port whose mode forbids writing, without requiring history
 admissibility. -/
@@ -313,6 +301,40 @@ theorem clientState_ro (w : ℕ) (p : Prog σ α) (s : AddressSpaceStore ι)
     | grow _ hq => exact Function.update_of_ne (hne (AddressSpaceMode.canWrite_of_canGrow hq)) _ _
     | shrink _ hq =>
       exact Function.update_of_ne (hne (AddressSpaceMode.canWrite_of_canShrink hq)) _ _
+
+/-- A store program never raises the frontier of any port whose mode forbids growing, so its peak
+frontier on that port equals the initial frontier, without requiring history admissibility. -/
+theorem peak_eq_of_not_canGrow (p : Prog σ α) (s : AddressSpaceStore ι)
+    {t : ι} (hng : (σ t).canGrow = false) :
+    peak p s t = (s t).frontier := by
+  induction p generalizing s with
+  | pure _ => rfl
+  | liftBind o _ ih =>
+    refine (congrArg (max (s t).frontier) (ih (step s o).2 (step s o).1)).trans
+      (Nat.max_eq_left ?_)
+    cases o with
+    | read _ _ | len _ | width _ => exact le_rfl
+    | grow q hq =>
+      have hne : t ≠ q := by
+        rintro rfl
+        cases hng.symm.trans hq
+      exact le_of_eq (congrArg Cslib.WordRAM.AddressSpace.frontier (Function.update_of_ne hne _ _))
+    | write q _ _ _ =>
+      rcases eq_or_ne t q with rfl | hne
+      · dsimp only [step, Cslib.WordRAM.AddressSpace.write?]
+        rw [Function.update_self]
+        split_ifs <;> exact le_rfl
+      · exact le_of_eq
+          (congrArg Cslib.WordRAM.AddressSpace.frontier (Function.update_of_ne hne _ _))
+    | shrink q _ =>
+      rcases eq_or_ne t q with rfl | hne
+      · dsimp only [step, Cslib.WordRAM.AddressSpace.pop?]
+        rw [Function.update_self]
+        split_ifs
+        · exact Nat.sub_le _ _
+        · exact le_rfl
+      · exact le_of_eq
+          (congrArg Cslib.WordRAM.AddressSpace.frontier (Function.update_of_ne hne _ _))
 
 /-- Capability weakening preserves the returned value of a store program. -/
 theorem clientResult_weaken (hσ : σ₁ ≤ σ₂) (w : ℕ) (p : Prog σ₁ α) (s : AddressSpaceStore ι) :
@@ -371,10 +393,6 @@ private theorem write_getD {b : Cslib.WordRAM.AddressSpace} {a v : ℕ}
     (ha : a < b.frontier) (hv : Fits b.width v) :
     (b.write? a v).getD b = ⟨b.width, b.frontier, Function.update b.mem a v⟩ := by
   rw [write?_eq_some.mpr ⟨ha, hv, rfl⟩, Option.getD_some]
-
-private theorem push_zero_getD (b : Cslib.WordRAM.AddressSpace) :
-    (b.push? 0).getD b = ⟨b.width, b.frontier + 1, Function.update b.mem b.frontier 0⟩ := by
-  rw [push?_eq_some.mpr ⟨fits_zero b.width, rfl⟩, Option.getD_some]
 
 private theorem pop_getD {b : Cslib.WordRAM.AddressSpace} (h : 1 ≤ b.frontier) :
     b.pop?.getD b = ⟨b.width, b.frontier - 1, Function.update b.mem (b.frontier - 1) 0⟩ := by
