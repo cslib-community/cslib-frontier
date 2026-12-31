@@ -22,11 +22,12 @@ import Mathlib.Tactic.Ring
 # Directional evaluation of binary read-once formulas
 
 At an AND (respectively OR), finish the first child before querying the second, and skip the
-second if the first is false (respectively true). The two child distributions are fixed, not
-chosen according to the order coin. The strategy is indexed by the formula and compiles to a
-zero-error randomized decision tree. On a read-once formula the same strategy minimizes the
-worst expected cost on each output separately. This does not claim optimality over unrestricted
-decision trees.
+second if the first is false (respectively true). Each child tree is sampled independently
+from its fixed distribution, independently of the order coin. The strategy is indexed by the
+formula and compiles to a zero-error randomized decision tree. For each output bit, we measure
+the largest expected number of queries reached by the tree over assignments giving that bit.
+On a read-once formula the same strategy minimizes both costs. This does not claim optimality
+over unrestricted decision trees.
 
 ## Main definitions
 
@@ -40,9 +41,9 @@ decision trees.
 
 ## References
 
-* [Saks–Wigderson, §III, Lemma 3.1 and Theorem 3.2][SaksWigderson1986].
-* Amano, *On Directional vs. General Randomized Decision Tree Complexity for Read-Once
-  Formulas*, CJTCS 2011, §3 and Theorem 3.1, p. 4.
+* [Amano, CJTCS 2011, §3, Theorem 3.1, p. 4][Amano2011Directional]: binary recurrence and
+  simultaneous attainment.
+* [Saks and Wigderson, FOCS 1986][SaksWigderson1986]: origin of the directional method.
 -/
 
 namespace Cslib.QueryComplexity
@@ -338,7 +339,8 @@ inductive DirectionalStrategy : PosFormula n → Type where
 
 namespace DirectionalStrategy
 
-/-- Compile a directional strategy to the library's finite mixture of decision trees. -/
+/-- Compile a directional strategy to a finite mixture of decision trees, drawing the two fixed
+child trees and the order coin independently at each gate. -/
 noncomputable def toRandomizedTree : {F : PosFormula n} → DirectionalStrategy F →
     RandomizedDecisionTree (Fin n) Bool
   | _, .var i => .single (.node i (.leaf false) (.leaf true))
@@ -555,5 +557,23 @@ private example :
     norm_num [F, directionalBudget_and, directionalBudget_or, max_def]
   rw [← hs, ← h₀, ← h₁]
   exact ⟨bestDirectional_isGreatest F hF false, bestDirectional_isGreatest F hF true⟩
+
+-- A repeated variable prevents either of the single-stopping-child cases.
+private example :
+    let leaf : PosFormula 1 := .var 0
+    let v : DirectionalStrategy leaf := .var 0
+    let F := leaf.and leaf
+    let p : Set.Icc (0 : ℝ) 1 := ⟨0, le_rfl, zero_le_one⟩
+    let s : DirectionalStrategy F := .and p v v
+    F.directionalBudget false = 3 / 2 ∧
+      ∀ x, F.eval x = false → s.toRandomizedTree.expectedCost x = 1 := by
+  intro leaf v F p s
+  constructor
+  · norm_num [F, leaf, directionalBudget_and, max_def]
+  · intro x hx
+    have h : leaf.eval x = false := by simpa only [F, eval_and, Bool.and_self] using hx
+    change (gateMix false p v.toRandomizedTree v.toRandomizedTree).expectedCost x = 1
+    rw [expectedCost_gateMix false p v.computes v.computes, h]
+    simp [v, p, DirectionalStrategy.expectedCost_var]
 
 end Cslib.Circuits.Boolean.PosFormula
