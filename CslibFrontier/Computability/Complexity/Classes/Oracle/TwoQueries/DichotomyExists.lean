@@ -11,21 +11,16 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.D
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
 public import CslibFrontier.Computability.Complexity.Classes.PH
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.FirstGap
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
-import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.NP.Projection
 import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Hypothesis
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Pad
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProofSystem
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
-import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 import Cslib.Foundations.Data.Polynomial.Monotone
-import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.WordCode
 import CslibFrontier.Tactic.PolyTime
 

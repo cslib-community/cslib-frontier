@@ -54,7 +54,11 @@ register_result "fortnow-two-queries-uniform-characterization" where
     After the second review, commit 07386f7b79 dropped the gap decoding hypotheses of \
     exists_finds_of_PH_subset, and a delta check by the same agent passed there \
     (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8238947450). \
-    The checks did not inspect the Lean proofs or rendered page images."
+    These checks did not inspect the Lean proofs or rendered page images. A separate six-point \
+    source check by an AI agent outside the authoring fleet (coordinator-codex-edemaine) at \
+    commit cdc5b6310c read the pinned PDF (same SHA-256) against the statements, their \
+    supporting definitions and the witness construction, and passed with no required fixes \
+    (https://github.com/cslib-community/cslib-frontier/pull/24485#pullrequestreview-6568318895)."
   scope := "twoQueryHypothesis_iff_exists_finds is Theorem 15, under the hypotheses of \
     Theorem 1 named below: P^{NP[2]} ⊆ P^{NP[1]} (the \
     two-queries hypothesis TwoQueryHypothesis, equivalent to the paper's (a) since one query is \
