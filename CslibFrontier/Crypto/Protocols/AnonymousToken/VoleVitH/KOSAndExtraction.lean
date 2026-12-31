@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.VOLE.KOSExtractor
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 public import CslibFrontier.Probability.HashFamily.Polynomial
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -22,65 +23,73 @@ import Mathlib.Tactic.Ring
 /-!
 # 5-Key KOS Interpolation, Binary Small-VOLE Extraction, and Bitness Counterexample
 
-Formalizes the KOS affine-line extraction and binary small-VOLE extraction layers for FAEST v3
-VOLE-in-the-Head (VitH) proofs (following Jonathan Katz's December 2026 MOLE security definitions
-and proofs draft, IETF MOLE work with comments from Chris Patton, and Flamini et al.,
-`eprint.iacr.org/2026/870`, building on [BaumEtAl2026FAEST]), together with a kernel-verified
-counterexample establishing that explicit bitness constraints are necessary for binary small-VOLE
-extraction:
+Formalizes the 5-key KOS consistency check, straight-line binary small-VOLE extraction, and a
+concrete bitness-necessity counterexample for VOLE-in-the-Head (VitH) proofs (following Jonathan
+Katz's December 2026 MOLE security definitions and proofs draft, IETF MOLE work with comments from
+Chris Patton, and Flamini et al., `eprint.iacr.org/2026/870`, building on [BaumEtAl2026FAEST]):
 
-1. **5-Key KOS Linear Hash & Exact `eta` Bound**:
+1. **5-Key KOS Linear Hash, Exact `eta` Bound, and `VOLE.KOSExtractor` Instantiation**:
    * `VithKosKey`, `vithKosHashLinear`: `F(Y)_j = Phi_{k_{j+1}}(Y) + lam_j * Phi_{k_0}(Y)` for
      `j < 4`, with `lam_0..lam_3, k_0..k_3 ∈ F` and a 64-bit key `k_4 ∈ K64` injected via
      `emb64 : K64 ↪ F`.
-   * `vithBracket`, `vithBracket_eq_kosAffineDefect`: proves exact equality between the 3-point
-     collinearity bracket `[B] = (z_2 + z_3) B_1 + (z_3 + z_1) B_2 + (z_1 + z_2) B_3` and
-     `VOLE.kosAffineDefect` over characteristic 2, plus mask cancellation
-     (`vithKosHash_bracket_eq`).
-   * `vithKosEta`, `toOuterMeasure_vithKosHash_eq_le_eta`, `toOuterMeasure_vithHasBadTriple_le`:
-     proves `Pr[F([Y]) = [T]] ≤ N⁻⁴ + ((m - 1) / N)⁴ * min(1, (m - 1) / |K64|)` and the exact
-     `(openings.length.choose 3) * eta` union bound over triples, yielding a unique affine line
-     `Y_delta = V* + W(delta) U*` for all accepted openings
-     (`exists_unique_kosLine_of_not_vithHasBadTriple`).
+   * `vithBracket`, `vithBracket_eq_kosAffineDefect`, `vithKosHash_bracket_eq`: characteristic-2
+     equivalence with `VOLE.kosAffineDefect` and mask cancellation `F([Y]) = [T]`.
+   * `vithKosEta`, `toOuterMeasure_vithKosHash_eq_le_eta`: proves
+     `Pr[F(Y) = t] ≤ N⁻⁴ + ((m - 1) / N)⁴ * min(1, (m - 1) / |K64|)` for every `Y ≠ 0`.
+   * `vithCheckMap`, `vithKosCheckLinear`, `VithKosOpening`,
+     `toOuterMeasure_hasKOSBadTriple_vith_le`, `exists_unique_kosLine_of_not_hasKOSBadTriple`:
+     instantiates `VOLE.KOSExtractor` directly on
+     `H(key)(Y, T) := T + vithKosHashLinear emb64 key m Y`, deriving both the
+     `(openings.length.choose 3) * eta` bad-triple bound and unique affine-line interpolation
+     directly from `VOLE.toOuterMeasure_hasKOSBadTriple_le` and
+     `VOLE.kosExtract_eval_eq_of_not_hasKOSBadTriple`.
 2. **Straight-Line Binary Small-VOLE Extraction under Explicit Bitness Constraints**:
-   * `HasBitnessConstraints`: explicit hypothesis `C_1(w) = ... = C_M(w) = 0 → w ∈ {0, 1}^n`, plus
-     `hasBitnessConstraints_of_bitPolys` (discharged when each wire has `w_r (w_r + 1) = 0`).
+   * `HasBitnessConstraints`: explicit hypothesis `C_0(w) = ... = C_{M-1}(w) = 0 → w ∈ {0, 1}^n`,
+     discharged by `hasBitnessConstraints_of_bitPolys` when each wire has `w_j * (w_j + 1) = 0`.
    * `vithCandidateWitness`, `extract_binary_smallVole_of_bitness`: proves straight-line binary
-     extraction (`∃ i : Fin τ, w* = d + u^(i) + corr_i`) directly from `HasBitnessConstraints` and
-     two distinct challenges `δ ≠ δ'`, without rewinding.
-3. **Concrete Bitness-Necessity Counterexample on `FAEST-EM-128f`**:
+     extraction (`∃ i₀ : Fin τ, w* = d + u^(i₀) + corr_{i₀}`) over any `[Module (ZMod 2) F]`
+     field directly from `HasBitnessConstraints` and two distinct challenges `δ ≠ δ'`, without
+     rewinding.
+3. **17-Block CRT Bitness-Necessity Counterexample**:
    * Constructs 17 kernel-verified pairwise-coprime monic binary polynomials of degrees
-     `(8, 7, ..., 7)` partitioned into `I_0 = {0..7}` (`deg P_0 = 57`) and `I_1 = {8..16}`
-     (`deg P_1 = 63`) inside `BinaryField 128`.
-   * Proves `s = W(P_0) / (W(P_0) + W(P_1)) ∉ {0, 1}` defines a `57`-dimensional `F_2`-subspace
-     `S` of raw challenges (`Module.finrank (ZMod 2) S = 57`) on which a cheating prover
-     (`u^(i) = 0` on `I_0`, `1` on `I_1`, `corr_i = 0`, `d = 0`) passes BOTH KOS and QuickSilver
-     for `C(w) = w_0 + s`, while EVERY binary extractor candidate `w^(i)` (`i : Fin 17`) fails
-     `C(w^(i)) = 0` with probability 1.
+     `(8, 7, ..., 7)` (total degree `120`, matching `FAEST-EM-128f`'s `(τ = 17, λ = 128)`
+     parameters and `(8, 7, ..., 7)` block widths; note that `FAEST-EM-128f` itself in
+     `CslibFrontier/Crypto/Protocols/FAEST/Challenge.lean` splits the 120 non-grinding challenge
+     bits into contiguous slices rather than CRT residues) partitioned into `I_0 = {0..7}`
+     (`deg P_0 = 57`) and `I_1 = {8..16}` (`deg P_1 = 63`) inside `BinaryField 128`.
+   * Builds the explicit `ZMod 2`-linear CRT challenge embedding `crt17W` (`crt17W_injective`) and
+     non-binary slope `crt17CounterSlope ∉ {0, 1}`, and proves `bitness_counterexample_crt17`:
+     all hypotheses (`hWinj`, `hsat`, `hne`, `hsmall`) of `extract_binary_smallVole_of_bitness`
+     hold on a `57`-dimensional `ZMod 2`-subspace (with `u` bound directly through `crt17W`, also
+     satisfying the KOS affine check), while `HasBitnessConstraints` fails and every binary
+     candidate witness `w^(i)` (`i : Fin 17`) fails both the constraint `C_0` and the conclusion
+     of `extract_binary_smallVole_of_bitness`.
 
 ## Main definitions
 
-* `VithKosKey`, `vithKosHashLinear`, `vithBracket`, `vithKosEta`, `VithKosOpening`,
-  `VithHasBadTriple`: 5-key KOS hash, 3-point bracket, `eta` bound, opening record, and
-  bad-triple predicate.
+* `VithKosKey`, `vithKosHashLinear`, `vithCheckMap`, `vithKosCheckLinear`, `vithBracket`,
+  `vithKosEta`, `VithKosOpening`: 5-key KOS hash, combined check map, 3-point bracket, `eta`
+  bound, and opening record.
 * `zmod2ToField`, `HasBitnessConstraints`, `vithCandidateWitness`: binary embedding, explicit
   bitness-constraint predicate, and straight-line candidate witness.
-* `em128fCrtModCodes`, `em128fCrtModPoly`, `em128fP0Poly`, `em128fP1Poly`, `em128fW`,
-  `em128fCounterSlope`, `vecToPoly`, `Em128fRawChal`, `em128fCounterMap`,
-  `em128fCounterSubspace`: concrete 17-modulus `FAEST-EM-128f` bitness-necessity counterexample.
+* `crt17BlockDeg`, `Crt17BlockChal`, `crt17ModCodes`, `crt17ModPoly`, `crt17P0Poly`, `crt17P1Poly`,
+  `crt17FieldEval`, `crt17CounterSlope`, `crt17Decomp`, `crt17Equiv`, `crt17W`,
+  `crt17RawCounterMap`, `crt17CounterMap`, `crt17CounterSubspace`: 17-block CRT challenge-embedding
+  counterexample at `(τ = 17, λ = 128)`.
 
 ## Main results
 
-* `vithBracket_eq_kosAffineDefect`, `vithKosHash_bracket_eq`: char-2 equivalence with
+* `vithBracket_eq_kosAffineDefect`, `vithKosHash_bracket_eq`: characteristic-2 equivalence with
   `VOLE.kosAffineDefect` and mask cancellation.
-* `toOuterMeasure_vithKosHash_eq_le_eta`, `toOuterMeasure_vithHasBadTriple_le`,
-  `exists_unique_kosLine_of_not_vithHasBadTriple`: exact 5-key `eta` bound, `choose 3` union bound,
-  and affine-line extraction.
+* `toOuterMeasure_vithKosHash_eq_le_eta`, `toOuterMeasure_hasKOSBadTriple_vith_le`,
+  `exists_unique_kosLine_of_not_hasKOSBadTriple`: exact 5-key `eta` bound, `choose 3` union bound,
+  and affine-line extraction via `VOLE.KOSExtractor`.
 * `hasBitnessConstraints_of_bitPolys`, `extract_binary_smallVole_of_bitness`: straight-line binary
   extraction under `HasBitnessConstraints`.
-* `em128fCrtModPoly_pairwise_coprime`, `em128fCounterSlope_not_binary`,
-  `em128fCounterSubspace_finrank`, `em128f_bitness_counterexample`: non-vacuous `57`-dimensional
-  `FAEST-EM-128f` refutation of binary extraction when `HasBitnessConstraints` is omitted.
+* `crt17ModPoly_pairwise_coprime`, `crt17Decomp_bijective`, `crt17W_injective`,
+  `crt17CounterSlope_not_binary`, `crt17CounterSubspace_finrank`, `crt17W_counterMask_eq`,
+  `bitness_counterexample_crt17`: non-vacuous `57`-dimensional refutation of the
+  dropped-`HasBitnessConstraints` version of `extract_binary_smallVole_of_bitness`.
 -/
 
 public section
@@ -88,9 +97,10 @@ public section
 namespace Cslib.Crypto.AnonymousToken.VoleVitH
 
 open Finset Cslib Cslib.Probability Cslib.Crypto.Protocols.VOLE
+open Cslib.FieldTheory.OreStickelberger
 open scoped BigOperators ENNReal Polynomial
 
-/-! ### 1. 5-Key KOS Linear Hash, 3-Point Bracket, and Exact `eta` Bound -/
+/-! ### 1. 5-Key KOS Linear Hash, Exact `eta` Bound, and `VOLE.KOSExtractor` Instantiation -/
 
 section VithKOS
 
@@ -217,6 +227,12 @@ theorem vithKosHash_bracket_eq {F V W : Type*} [Field F] [CharP F 2]
   ((N : ℝ) ^ 4)⁻¹ +
     (((m - 1 : ℕ) : ℝ) / (N : ℝ)) ^ 4 *
       min 1 (((m - 1 : ℕ) : ℝ) / (K64card : ℝ))
+
+private theorem vithKosEta_nonneg (N m K64card : ℕ) : 0 ≤ vithKosEta N m K64card := by
+  unfold vithKosEta
+  have hmin : (0 : ℝ) ≤ min 1 (((m - 1 : ℕ) : ℝ) / (K64card : ℝ)) :=
+    le_min zero_le_one (by positivity)
+  positivity
 
 private def deltaLast {F : Type*} [Zero F] (m' : ℕ) (c : F) : Fin (m' + 1) → F :=
   fun i => if i.val = m' then c else 0
@@ -374,112 +390,93 @@ structure VithKosOpening (F : Type) (m : ℕ) where
   /-- Consistency tag `T ∈ F^4`. -/
   tag : Fin 4 → F
 
-/-- Bad-triple predicate for the KOS consistency check
-(`T_delta + F(Y_delta) = Vtilde + z • Utilde`): three openings at pairwise distinct challenges
-have `[Y] ≠ 0` and `F([Y]) = [T]`. -/
-@[expose] def VithHasBadTriple {F : Type} [Field F] {m : ℕ}
-    (Flin : (Fin m → F) →ₗ[F] (Fin 4 → F))
-    (openings : List (VithKosOpening F m)) : Prop :=
-  ∃ p₀ ∈ openings, ∃ p₁ ∈ openings, ∃ p₂ ∈ openings,
-    p₀.chal ≠ p₁.chal ∧ p₀.chal ≠ p₂.chal ∧ p₁.chal ≠ p₂.chal ∧
-    vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp ≠ 0 ∧
-    Flin (vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp) =
-      vithBracket p₀.chal p₁.chal p₂.chal p₀.tag p₁.tag p₂.tag
+/-- Convert a `VithKosOpening` into a `(chal, (resp, tag))` opening for `VOLE.KOSExtractor`. -/
+@[expose] def VithKosOpening.toPair {F : Type} {m : ℕ} (p : VithKosOpening F m) :
+    F × ((Fin m → F) × (Fin 4 → F)) :=
+  (p.chal, (p.resp, p.tag))
 
-private theorem vithBracket_perm_eq {F V : Type*} [Field F]
-    [AddCommGroup V] [Module F V] {α : Type*} [DecidableEq α] (f : α → F) (g : α → V)
-    {i₀ i₁ i₂ j₀ j₁ j₂ : α}
-    (hi₀ : i₀ ∈ ({j₀, j₁, j₂} : Finset α)) (hi₁ : i₁ ∈ ({j₀, j₁, j₂} : Finset α))
-    (hi₂ : i₂ ∈ ({j₀, j₁, j₂} : Finset α))
-    (h₀₁ : i₀ ≠ i₁) (h₀₂ : i₀ ≠ i₂) (h₁₂ : i₁ ≠ i₂) :
-    vithBracket (f i₀) (f i₁) (f i₂) (g i₀) (g i₁) (g i₂) =
-      vithBracket (f j₀) (f j₁) (f j₂) (g j₀) (g j₁) (g j₂) := by
-  simp only [Finset.mem_insert, Finset.mem_singleton] at hi₀ hi₁ hi₂
-  rcases hi₀ with rfl | rfl | rfl <;>
-    rcases hi₁ with rfl | rfl | rfl <;>
-    rcases hi₂ with rfl | rfl | rfl
-  all_goals try contradiction
-  all_goals simp only [vithBracket]
-  all_goals module
+/-- Combined KOS check linear map `(Y, T) ↦ T + Flin Y` pairing a response `Y` with its tag `T`
+for direct instantiation of `VOLE.KOSExtractor`. -/
+@[expose] def vithCheckMap {F : Type} [Field F] {m : ℕ}
+    (Flin : (Fin m → F) →ₗ[F] (Fin 4 → F)) :
+    ((Fin m → F) × (Fin 4 → F)) →ₗ[F] (Fin 4 → F) where
+  toFun p := p.2 + Flin p.1
+  map_add' p q := by
+    simp only [Prod.snd_add, Prod.fst_add, map_add]
+    abel
+  map_smul' c p := by
+    simp only [Prod.smul_snd, Prod.smul_fst, map_smul, RingHom.id_apply, smul_add]
 
-/-- **KOS triple union bound**: over a uniform 5-key challenge `key ← VithKosKey F K64`,
-`VithHasBadTriple` holds on `openings` (of length `R_0`) with probability at most
-`(openings.length.choose 3) * vithKosEta |F| m |K64|`. -/
-theorem toOuterMeasure_vithHasBadTriple_le {F K64 : Type} [Field F] [Fintype F]
+/-- Five-key KOS consistency linear map `(Y, T) ↦ T + vithKosHashLinear emb64 key m Y`. -/
+@[expose] def vithKosCheckLinear {F K64 : Type} [Field F] (emb64 : K64 ↪ F)
+    (key : VithKosKey F K64) (m : ℕ) :
+    ((Fin m → F) × (Fin 4 → F)) →ₗ[F] (Fin 4 → F) :=
+  vithCheckMap (vithKosHashLinear emb64 key m)
+
+private theorem isUniversalHash_vithKosCheckLinear {F K64 : Type} [Field F] [Fintype F]
+    [Fintype K64] [Nonempty K64] (emb64 : K64 ↪ F) (m : ℕ) :
+    IsUniversalHash (PMF.uniformOfFintype (VithKosKey F K64))
+      (fun key p => vithKosCheckLinear emb64 key m p)
+      (ENNReal.ofReal (vithKosEta (Fintype.card F) m (Fintype.card K64))) := by
+  intro p q hpq
+  have hset : {key : VithKosKey F K64 |
+      vithKosCheckLinear emb64 key m p = vithKosCheckLinear emb64 key m q} =
+      {key | vithKosHashLinear emb64 key m (p.1 - q.1) = q.2 - p.2} := by
+    ext key
+    simp only [Set.mem_ofPred_eq, vithKosCheckLinear, vithCheckMap, LinearMap.coe_mk, AddHom.coe_mk,
+      map_sub]
+    constructor
+    · intro h
+      rw [sub_eq_iff_eq_add]
+      calc vithKosHashLinear emb64 key m p.1
+          = (p.2 + vithKosHashLinear emb64 key m p.1) - p.2 := (add_sub_cancel_left _ _).symm
+        _ = (q.2 + vithKosHashLinear emb64 key m q.1) - p.2 := by rw [h]
+        _ = q.2 - p.2 + vithKosHashLinear emb64 key m q.1 := by abel
+    · intro h
+      calc p.2 + vithKosHashLinear emb64 key m p.1
+          = p.2 + (q.2 - p.2 + vithKosHashLinear emb64 key m q.1) := by rw [eq_add_of_sub_eq h]
+        _ = q.2 + vithKosHashLinear emb64 key m q.1 := by abel
+  rw [hset]
+  by_cases hY : p.1 = q.1
+  · have hT : p.2 ≠ q.2 := fun hT => hpq (Prod.ext hY hT)
+    have hemp : {key : VithKosKey F K64 |
+        vithKosHashLinear emb64 key m (p.1 - q.1) = q.2 - p.2} = ∅ := by
+      ext key
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, hY, sub_self, map_zero]
+      exact (sub_ne_zero.mpr hT.symm).symm
+    rw [hemp, MeasureTheory.measure_empty]
+    exact zero_le
+  · exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _)
+      (vithKosEta_nonneg _ _ _)).mpr
+      (toOuterMeasure_vithKosHash_eq_le_eta emb64 (sub_ne_zero.mpr hY) (q.2 - p.2))
+
+/-- **KOS triple union bound (via `VOLE.KOSExtractor`)**: over a uniform 5-key challenge
+`key ← VithKosKey F K64`, `VOLE.HasKOSBadTriple` holds on `openings` under `vithKosCheckLinear`
+with probability at most `(openings.length.choose 3) * vithKosEta |F| m |K64|`. -/
+theorem toOuterMeasure_hasKOSBadTriple_vith_le {F K64 : Type} [Field F] [Fintype F]
     [Fintype K64] [Nonempty K64] (emb64 : K64 ↪ F) {m : ℕ}
     (openings : List (VithKosOpening F m)) :
     ((PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
-        {key | VithHasBadTriple (vithKosHashLinear emb64 key m) openings}).toReal ≤
+        {key | HasKOSBadTriple (vithKosCheckLinear emb64 key m)
+          (openings.map VithKosOpening.toPair)}).toReal ≤
       (openings.length.choose 3 : ℝ) * vithKosEta (Fintype.card F) m (Fintype.card K64) := by
-  classical
-  let triples := (Finset.univ : Finset (Fin openings.length)).powersetCard 3
-  let badSet (T : Finset (Fin openings.length)) : Set (VithKosKey F K64) :=
-    {key | ∃ i₀ ∈ T, ∃ i₁ ∈ T, ∃ i₂ ∈ T, i₀ ≠ i₁ ∧ i₀ ≠ i₂ ∧ i₁ ≠ i₂ ∧
-      let p₀ := openings.get i₀
-      let p₁ := openings.get i₁
-      let p₂ := openings.get i₂
-      vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp ≠ 0 ∧
-      vithKosHashLinear emb64 key m
-          (vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp) =
-        vithBracket p₀.chal p₁.chal p₂.chal p₀.tag p₁.tag p₂.tag}
-  have hbi : (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
-      {key | VithHasBadTriple (vithKosHashLinear emb64 key m) openings} ≤
-      ∑ T ∈ triples, (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure (badSet T) := by
-    refine (MeasureTheory.measure_mono (t := ⋃ T ∈ triples, badSet T) ?_).trans
-      (MeasureTheory.measure_biUnion_finset_le triples badSet)
-    rintro key ⟨_, hp₀, _, hp₁, _, hp₂, hne₀₁, hne₀₂, hne₁₂, hbr, hEq⟩
-    obtain ⟨i₀, rfl⟩ := List.mem_iff_get.mp hp₀
-    obtain ⟨i₁, rfl⟩ := List.mem_iff_get.mp hp₁
-    obtain ⟨i₂, rfl⟩ := List.mem_iff_get.mp hp₂
-    have hi₀₁ : i₀ ≠ i₁ := fun h => hne₀₁ (by rw [h])
-    have hi₀₂ : i₀ ≠ i₂ := fun h => hne₀₂ (by rw [h])
-    have hi₁₂ : i₁ ≠ i₂ := fun h => hne₁₂ (by rw [h])
-    refine Set.mem_iUnion₂.mpr ⟨{i₀, i₁, i₂}, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _,
-      Finset.card_eq_three.mpr ⟨i₀, i₁, i₂, hi₀₁, hi₀₂, hi₁₂, rfl⟩⟩,
-      i₀, by simp, i₁, by simp, i₂, by simp, hi₀₁, hi₀₂, hi₁₂, hbr, hEq⟩
-  ennreal_to_real at hbi
-  refine hbi.trans ((Finset.sum_le_sum
-    (g := fun _ => vithKosEta (Fintype.card F) m (Fintype.card K64)) fun T hT => ?_).trans_eq
-      (by simp [triples, Finset.card_powersetCard]))
-  obtain ⟨j₀, j₁, j₂, _, _, _, rfl⟩ :=
-    Finset.card_eq_three.mp (Finset.mem_powersetCard.mp hT).2
-  let p₀ := openings.get j₀
-  let p₁ := openings.get j₁
-  let p₂ := openings.get j₂
-  set bY := vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp
-  set bT := vithBracket p₀.chal p₁.chal p₂.chal p₀.tag p₁.tag p₂.tag
-  have hsub : badSet {j₀, j₁, j₂} ⊆
-      {key | bY ≠ 0 ∧ vithKosHashLinear emb64 key m bY = bT} := by
-    rintro key ⟨i₀, hi₀, i₁, hi₁, i₂, hi₂, h₀₁, h₀₂, h₁₂, hbr, hEq⟩
-    have heqY := vithBracket_perm_eq (fun i => (openings.get i).chal)
-      (fun i => (openings.get i).resp) hi₀ hi₁ hi₂ h₀₁ h₀₂ h₁₂
-    have heqT := vithBracket_perm_eq (fun i => (openings.get i).chal)
-      (fun i => (openings.get i).tag) hi₀ hi₁ hi₂ h₀₁ h₀₂ h₁₂
-    dsimp only [bY, bT, p₀, p₁, p₂]
-    exact ⟨heqY ▸ hbr, by rwa [← heqY, ← heqT]⟩
-  by_cases h0 : bY = 0
-  · rw [Set.eq_empty_of_subset_empty (hsub.trans (by simp [h0])), MeasureTheory.measure_empty,
-      ENNReal.toReal_zero]
-    unfold vithKosEta
-    have hmin : (0 : ℝ) ≤ min 1 (((m - 1 : ℕ) : ℝ) / (Fintype.card K64 : ℝ)) :=
-      le_min zero_le_one (by positivity)
-    positivity
-  · have hmono : (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure (badSet {j₀, j₁, j₂}) ≤
-        (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
-          {key | vithKosHashLinear emb64 key m bY = bT} :=
-      MeasureTheory.measure_mono fun key hk => (hsub hk).2
-    ennreal_to_real at hmono
-    exact hmono.trans (toOuterMeasure_vithKosHash_eq_le_eta emb64 h0 bT)
+  have h := toOuterMeasure_hasKOSBadTriple_le (isUniversalHash_vithKosCheckLinear emb64 m)
+    (openings.map VithKosOpening.toPair)
+  rw [List.length_map] at h
+  ennreal_to_real at h
+  rw [ENNReal.toReal_ofReal (vithKosEta_nonneg _ _ _), mul_comm] at h
+  exact h
 
-/-- **Affine-line interpolation outside `VithHasBadTriple`**: when `openings` has a unique response
-per challenge and `¬ VithHasBadTriple Flin openings`, for any `(Utilde, Vtilde)` with at least two
-accepted openings `p₀, p₁` (`p₀.chal ≠ p₁.chal`), there exists a unique `line : KOSLine (Fin m → F)`
-matching every accepted opening in `openings`. -/
-theorem exists_unique_kosLine_of_not_vithHasBadTriple {F : Type} [Field F] [CharP F 2] {m : ℕ}
+/-- **Affine-line interpolation outside `VOLE.HasKOSBadTriple`**: instantiating
+`VOLE.kosExtract_eval_eq_of_not_hasKOSBadTriple` via `vithCheckMap Flin`, whenever `openings`
+has a unique response per challenge and `¬ HasKOSBadTriple (vithCheckMap Flin) ...`, any
+`(Utilde, Vtilde)` accepting at least two distinct challenges yields a unique
+`line : KOSLine (Fin m → F)` matching every accepted opening in `openings`. -/
+theorem exists_unique_kosLine_of_not_hasKOSBadTriple {F : Type} [Field F] {m : ℕ}
     (Flin : (Fin m → F) →ₗ[F] (Fin 4 → F))
     {openings : List (VithKosOpening F m)}
     (hgraph : ∀ p ∈ openings, ∀ q ∈ openings, p.chal = q.chal → p.resp = q.resp)
-    (hnobad : ¬ VithHasBadTriple Flin openings)
+    (hnobad : ¬ HasKOSBadTriple (vithCheckMap Flin) (openings.map VithKosOpening.toPair))
     (Utilde Vtilde : Fin 4 → F)
     {p₀ p₁ : VithKosOpening F m}
     (hp₀ : p₀ ∈ openings) (hp₁ : p₁ ∈ openings) (hne : p₀.chal ≠ p₁.chal)
@@ -488,38 +485,46 @@ theorem exists_unique_kosLine_of_not_vithHasBadTriple {F : Type} [Field F] [Char
     ∃! line : KOSLine (Fin m → F),
       ∀ p ∈ openings, p.tag + Flin p.resp = Vtilde + p.chal • Utilde →
         line.eval p.chal = p.resp := by
-  have hd : p₁.chal - p₀.chal ≠ 0 := sub_ne_zero.mpr hne.symm
-  let Ustar : Fin m → F := (p₁.chal - p₀.chal)⁻¹ • (p₁.resp - p₀.resp)
-  let Vstar : Fin m → F := p₀.resp - p₀.chal • Ustar
-  let line : KOSLine (Fin m → F) := ⟨Ustar, Vstar⟩
-  have hdiff (p : VithKosOpening F m) : line.eval p.chal - p.resp =
-      -(p₁.chal - p₀.chal)⁻¹ • kosAffineDefect (p₀.chal, p₀.resp) (p₁.chal, p₁.resp)
-        (p.chal, p.resp) := by
-    simp only [KOSLine.eval, line, Vstar, Ustar, kosAffineDefect, smul_sub, smul_smul,
-      neg_mul, inv_mul_cancel₀ hd, neg_smul, one_smul]
-    module
-  have heval0 : line.eval p₀.chal = p₀.resp := by
-    simp [line, KOSLine.eval, Vstar]
-  have heval1 : line.eval p₁.chal = p₁.resp := by
-    have h := hdiff p₁
-    simp only [kosAffineDefect, sub_self, smul_zero] at h
-    exact sub_eq_zero.mp h
-  refine ⟨line, fun p hp hacc => ?_, fun line' hline' =>
+  classical
+  let target : KOSLine (Fin 4 → F) := ⟨Utilde, Vtilde⟩
+  let acc : List (VithKosOpening F m) :=
+    openings.filter fun p => decide (p.tag + Flin p.resp = Vtilde + p.chal • Utilde)
+  have hacc_mem : ∀ p, p ∈ acc ↔ p ∈ openings ∧ p.tag + Flin p.resp = Vtilde + p.chal • Utilde :=
+    fun p => by simp [acc]
+  have hgraph_acc : IsResponseGraph (acc.map VithKosOpening.toPair) := by
+    intro a ha b hb hchal
+    obtain ⟨pa, hpa, rfl⟩ := List.mem_map.mp ha
+    obtain ⟨pb, hpb, rfl⟩ := List.mem_map.mp hb
+    obtain ⟨hpa_mem, hpa_acc⟩ := (hacc_mem pa).mp hpa
+    obtain ⟨hpb_mem, hpb_acc⟩ := (hacc_mem pb).mp hpb
+    have hchal' : pa.chal = pb.chal := hchal
+    have hresp : pa.resp = pb.resp := hgraph pa hpa_mem pb hpb_mem hchal'
+    have htag : pa.tag = pb.tag := by
+      have heq : pa.tag + Flin pa.resp = pb.tag + Flin pa.resp := by
+        rw [hpa_acc, hchal', ← hpb_acc, hresp]
+      exact add_right_cancel heq
+    exact Prod.ext hresp htag
+  have hnobad_acc : ¬ HasKOSBadTriple (vithCheckMap Flin) (acc.map VithKosOpening.toPair) := by
+    rintro ⟨a₀, ha₀, a₁, ha₁, a₂, ha₂, hne01, hne02, hne12, hdef, hzero⟩
+    have lift : ∀ a ∈ acc.map VithKosOpening.toPair, a ∈ openings.map VithKosOpening.toPair := by
+      intro a ha
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.mp ha
+      exact List.mem_map_of_mem ((hacc_mem p).mp hp).1
+    exact hnobad ⟨a₀, lift a₀ ha₀, a₁, lift a₁ ha₁, a₂, lift a₂ ha₂,
+      hne01, hne02, hne12, hdef, hzero⟩
+  let fullLine := kosExtract (vithCheckMap Flin) (acc.map VithKosOpening.toPair) target
+  let line : KOSLine (Fin m → F) := ⟨Prod.fst fullLine.slope, Prod.fst fullLine.intercept⟩
+  have heval : ∀ p ∈ openings, p.tag + Flin p.resp = Vtilde + p.chal • Utilde →
+      line.eval p.chal = p.resp := by
+    intro p hp hacc
+    have hfull := kosExtract_eval_eq_of_not_hasKOSBadTriple (vithCheckMap Flin) hgraph_acc
+      hnobad_acc target (List.mem_map_of_mem ((hacc_mem p).mpr ⟨hp, hacc⟩))
+      (by simpa [vithCheckMap, VithKosOpening.toPair, target, KOSLine.eval, add_comm] using hacc)
+    simpa [line, KOSLine.eval, VithKosOpening.toPair] using congrArg Prod.fst hfull
+  refine ⟨line, heval, fun line' hline' =>
     KOSLine.eq_of_eval_eq hne
-      ((hline' p₀ hp₀ hacc₀).trans heval0.symm)
-      ((hline' p₁ hp₁ hacc₁).trans heval1.symm)⟩
-  by_cases h0 : p.chal = p₀.chal
-  · rw [h0, heval0, hgraph p hp p₀ hp₀ h0]
-  · by_cases h1 : p.chal = p₁.chal
-    · rw [h1, heval1, hgraph p hp p₁ hp₁ h1]
-    · have hbr0 : vithBracket p₀.chal p₁.chal p.chal p₀.resp p₁.resp p.resp = 0 := by
-        by_contra hbrne
-        exact hnobad ⟨p₀, hp₀, p₁, hp₁, p, hp, hne, Ne.symm h0, Ne.symm h1, hbrne,
-          vithKosHash_bracket_eq Flin Utilde Vtilde hacc₀ hacc₁ hacc⟩
-      rw [vithBracket_eq_kosAffineDefect] at hbr0
-      have h := hdiff p
-      rw [hbr0, smul_zero] at h
-      exact sub_eq_zero.mp h
+      ((hline' p₀ hp₀ hacc₀).trans (heval p₀ hp₀ hacc₀).symm)
+      ((hline' p₁ hp₁ hacc₁).trans (heval p₁ hp₁ hacc₁).symm)⟩
 
 end VithKOS
 
@@ -531,20 +536,12 @@ section BinarySmallVOLE
 @[expose] def zmod2ToField {F : Type*} [Field F] [CharP F 2] : ZMod 2 →+* F :=
   ZMod.castHom dvd_rfl F
 
-/-- `zmod2ToField` maps `0` to `0`. -/
-@[simp] theorem zmod2ToField_zero {F : Type*} [Field F] [CharP F 2] :
-    zmod2ToField (F := F) 0 = 0 := map_zero _
-
-/-- `zmod2ToField` maps `1` to `1`. -/
-@[simp] theorem zmod2ToField_one {F : Type*} [Field F] [CharP F 2] :
-    zmod2ToField (F := F) 1 = 1 := map_one _
-
 /-- Every image of `zmod2ToField` is binary (`0` or `1`). -/
 theorem zmod2ToField_eq_zero_or_one {F : Type*} [Field F] [CharP F 2] (b : ZMod 2) :
     zmod2ToField (F := F) b = 0 ∨ zmod2ToField (F := F) b = 1 := by
   fin_cases b
-  · exact Or.inl zmod2ToField_zero
-  · exact Or.inr zmod2ToField_one
+  · exact Or.inl (map_zero _)
+  · exact Or.inr (map_one _)
 
 private theorem zmod2_eq_zero_or_one (x : ZMod 2) : x = 0 ∨ x = 1 := by
   fin_cases x
@@ -593,7 +590,7 @@ suppose the extracted affine slope `s : Fin n → F` satisfies:
 Then there exists a single repetition index `i₀ : Fin τ` (working simultaneously for all
 `j : Fin n`) such that `w* = zmod2ToField ∘ vithCandidateWitness d u corr i₀`. No rewinding and no
 enumeration of the accepted challenge set are needed. -/
-theorem extract_binary_smallVole_of_bitness {F : Type} [Field F] [CharP F 2] [Algebra (ZMod 2) F]
+theorem extract_binary_smallVole_of_bitness {F : Type} [Field F] [CharP F 2] [Module (ZMod 2) F]
     {τ n M : ℕ} {BlockChal : Fin τ → Type}
     [∀ i, AddCommGroup (BlockChal i)] [∀ i, Module (ZMod 2) (BlockChal i)]
     (W : (∀ i : Fin τ, BlockChal i) →ₗ[ZMod 2] F) (hWinj : Function.Injective W)
@@ -634,7 +631,7 @@ theorem extract_binary_smallVole_of_bitness {F : Type} [Field F] [CharP F 2] [Al
               rw [add_assoc, h2F, add_zero]
         _ = zmod2ToField (d j) := by rw [h0, zero_add]
     · refine ⟨d j + 1, ?_⟩
-      rw [map_add, zmod2ToField_one]
+      rw [map_add, map_one]
       calc s j = (s j + zmod2ToField (d j)) + zmod2ToField (d j) := by
               rw [add_assoc, h2F, add_zero]
         _ = 1 + zmod2ToField (d j) := by rw [h1]
@@ -665,115 +662,87 @@ theorem extract_binary_smallVole_of_bitness {F : Type} [Field F] [CharP F 2] [Al
 
 end BinarySmallVOLE
 
-/-! ### 3. Concrete Bitness-Necessity Counterexample on `FAEST-EM-128f` (`57`-Dim Subspace) -/
+/-! ### 3. Concrete 17-Block CRT Bitness-Necessity Counterexample (`57`-Dim Subspace) -/
 
 section BitnessCounterexample
 
+/-- Block degree `(8, 7, ..., 7)` for each of the 17 CRT challenge blocks (total degree `120`,
+matching the `(τ = 17, λ = 128)` parameters and block widths of `FAEST-EM-128f`; note that
+`FAEST-EM-128f` itself in `CslibFrontier/Crypto/Protocols/FAEST/Challenge.lean` uses contiguous
+bit slices rather than CRT residue blocks). -/
+@[expose] def crt17BlockDeg (i : Fin 17) : ℕ :=
+  if i.val = 0 then 8 else 7
+
+/-- Block challenge space `Fin (crt17BlockDeg i) → ZMod 2` for CRT block `i : Fin 17`. -/
+abbrev Crt17BlockChal (i : Fin 17) : Type :=
+  Fin (crt17BlockDeg i) → ZMod 2
+
 /-- Concrete 17 pairwise-coprime monic binary polynomial codes of degrees `(8, 7, ..., 7)`
-matching `FAEST-EM-128f`'s CRT block sizes (`8 + 16 * 7 = 120`, `I_0 = {0..7}` sum `57`,
-`I_1 = {8..16}` sum `63`). -/
-@[expose] def em128fCrtModCodes : Fin 17 → ℕ :=
+(`8 + 16 * 7 = 120`, `I_0 = {0..7}` sum `57`, `I_1 = {8..16}` sum `63`). -/
+@[expose] def crt17ModCodes : Fin 17 → ℕ :=
   ![283, 131, 137, 143, 145, 157, 167, 171,
     185, 191, 193, 203, 211, 213, 229, 239, 241]
 
-/-- Monic `(ZMod 2)[X]` polynomial `M_i` for `i : Fin 17`. -/
-@[expose] noncomputable def em128fCrtModPoly (i : Fin 17) : (ZMod 2)[X] :=
-  polyOfCode (em128fCrtModCodes i)
+/-- Monic `(ZMod 2)[X]` modulus `M_i` for `i : Fin 17`. -/
+@[expose] noncomputable def crt17ModPoly (i : Fin 17) : (ZMod 2)[X] :=
+  polyOfCode (crt17ModCodes i)
 
-private def divModCodeAux : ℕ → ℕ → ℕ → ℕ → ℕ × ℕ
-  | 0, q, r, _ => (q, r)
-  | fuel + 1, q, r, b =>
-    if r < 2 ^ b.log2 then (q, r)
-    else
-      let s := r.log2 - b.log2
-      divModCodeAux fuel (q ^^^ (1 <<< s)) (r ^^^ (b <<< s)) b
-
-private def egcdCodeAux : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ × ℕ
-  | 0, _, _, u0, _, v0, _ => (u0, v0)
-  | fuel + 1, r0, r1, u0, u1, v0, v1 =>
-    if r1 = 0 then (u0, v0)
-    else
-      let (q, r2) := divModCodeAux (r0.log2 + 1) 0 r0 r1
-      egcdCodeAux fuel r1 r2 u1 (u0 ^^^ mulCode q u1) v1 (v0 ^^^ mulCode q v1)
-
-private def checkPairCoprime (a b : ℕ) : Bool :=
-  let (u, v) := egcdCodeAux 16 a b 1 0 0 1
-  (mulCode u a ^^^ mulCode v b) == 1
-
-private theorem isCoprime_of_checkPairCoprime {a b : ℕ} (h : checkPairCoprime a b = true) :
-    IsCoprime (polyOfCode a) (polyOfCode b) := by
-  unfold checkPairCoprime at h
-  simp only [beq_iff_eq] at h
-  refine ⟨polyOfCode (egcdCodeAux 16 a b 1 0 0 1).1,
-    polyOfCode (egcdCodeAux 16 a b 1 0 0 1).2, ?_⟩
-  have hpoly := congrArg polyOfCode h
-  rwa [polyOfCode_xor, polyOfCode_mulCode, polyOfCode_mulCode, polyOfCode_one] at hpoly
-
-private theorem em128fCrtModCodes_all_coprime :
+private theorem crt17ModCodes_all_coprime :
     ∀ i j : Fin 17, i ≠ j →
-      checkPairCoprime (em128fCrtModCodes i) (em128fCrtModCodes j) = true := by
+      checkPairCoprime (crt17ModCodes i) (crt17ModCodes j) = true := by
   decide +kernel
 
-/-- All 17 `FAEST-EM-128f` counterexample CRT moduli are pairwise coprime in `(ZMod 2)[X]`. -/
-theorem em128fCrtModPoly_pairwise_coprime :
-    ∀ i j : Fin 17, i ≠ j → IsCoprime (em128fCrtModPoly i) (em128fCrtModPoly j) :=
-  fun i j hij => isCoprime_of_checkPairCoprime (em128fCrtModCodes_all_coprime i j hij)
+/-- All 17 CRT counterexample moduli are pairwise coprime in `(ZMod 2)[X]`. -/
+theorem crt17ModPoly_pairwise_coprime :
+    ∀ i j : Fin 17, i ≠ j → IsCoprime (crt17ModPoly i) (crt17ModPoly j) :=
+  fun i j hij => isCoprime_of_checkPairCoprime (crt17ModCodes_all_coprime i j hij)
 
-private theorem em128fCrtModPoly_natDegree (i : Fin 17) :
-    (em128fCrtModPoly i).natDegree = if i.val = 0 then 8 else 7 := by
-  have hne : em128fCrtModCodes i ≠ 0 := by fin_cases i <;> decide
-  rw [em128fCrtModPoly, natDegree_polyOfCode hne]
+private theorem crt17ModPoly_monic_and_natDegree (i : Fin 17) :
+    (crt17ModPoly i).Monic ∧ (crt17ModPoly i).natDegree = crt17BlockDeg i := by
+  have hne : crt17ModCodes i ≠ 0 := by fin_cases i <;> decide
+  refine ⟨monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hne).1, ?_⟩
+  rw [crt17ModPoly, natDegree_polyOfCode hne, crt17BlockDeg]
   fin_cases i <;> decide
 
 /-- Product `P_0 = ∏_{i ∈ I_0} M_i` (`I_0 = {0..7}`) of degree `57`. -/
-@[expose] noncomputable def em128fP0Poly : (ZMod 2)[X] :=
-  ∏ i : Fin 8, em128fCrtModPoly ⟨i.val, by omega⟩
+@[expose] noncomputable def crt17P0Poly : (ZMod 2)[X] :=
+  ∏ i : Fin 8, crt17ModPoly ⟨i.val, by omega⟩
 
 /-- Product `P_1 = ∏_{i ∈ I_1} M_i` (`I_1 = {8..16}`) of degree `63`. -/
-@[expose] noncomputable def em128fP1Poly : (ZMod 2)[X] :=
-  ∏ i : Fin 9, em128fCrtModPoly ⟨i.val + 8, by omega⟩
+@[expose] noncomputable def crt17P1Poly : (ZMod 2)[X] :=
+  ∏ i : Fin 9, crt17ModPoly ⟨i.val + 8, by omega⟩
 
-private theorem em128fP0Poly_monic_and_natDegree :
-    em128fP0Poly.Monic ∧ em128fP0Poly.natDegree = 57 := by
-  have hmon : ∀ i : Fin 8, (em128fCrtModPoly ⟨i.val, by omega⟩).Monic := fun i => by
-    have hne : em128fCrtModCodes ⟨i.val, by omega⟩ ≠ 0 := by fin_cases i <;> decide
-    exact monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hne).1
+private theorem crt17P0Poly_monic_and_natDegree :
+    crt17P0Poly.Monic ∧ crt17P0Poly.natDegree = 57 := by
+  have hmon : ∀ i : Fin 8, (crt17ModPoly ⟨i.val, by omega⟩).Monic :=
+    fun i => (crt17ModPoly_monic_and_natDegree _).1
   refine ⟨Polynomial.monic_prod_of_monic _ _ fun i _ => hmon i, ?_⟩
-  rw [em128fP0Poly, Polynomial.natDegree_prod_of_monic _ _ fun i _ => hmon i]
-  simp_rw [em128fCrtModPoly_natDegree]
+  rw [crt17P0Poly, Polynomial.natDegree_prod_of_monic _ _ fun i _ => hmon i]
+  simp_rw [fun i : Fin 8 => (crt17ModPoly_monic_and_natDegree ⟨i.val, by omega⟩).2]
   decide
 
-private theorem em128fP1Poly_monic_and_natDegree :
-    em128fP1Poly.Monic ∧ em128fP1Poly.natDegree = 63 := by
-  have hmon : ∀ i : Fin 9, (em128fCrtModPoly ⟨i.val + 8, by omega⟩).Monic := fun i => by
-    have hne : em128fCrtModCodes ⟨i.val + 8, by omega⟩ ≠ 0 := by fin_cases i <;> decide
-    exact monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hne).1
+private theorem crt17P1Poly_monic_and_natDegree :
+    crt17P1Poly.Monic ∧ crt17P1Poly.natDegree = 63 := by
+  have hmon : ∀ i : Fin 9, (crt17ModPoly ⟨i.val + 8, by omega⟩).Monic :=
+    fun i => (crt17ModPoly_monic_and_natDegree _).1
   refine ⟨Polynomial.monic_prod_of_monic _ _ fun i _ => hmon i, ?_⟩
-  rw [em128fP1Poly, Polynomial.natDegree_prod_of_monic _ _ fun i _ => hmon i]
-  simp_rw [em128fCrtModPoly_natDegree]
+  rw [crt17P1Poly, Polynomial.natDegree_prod_of_monic _ _ fun i _ => hmon i]
+  simp_rw [fun i : Fin 9 => (crt17ModPoly_monic_and_natDegree ⟨i.val + 8, by omega⟩).2]
   decide
 
-private theorem em128fP0_isCoprime_P1 : IsCoprime em128fP0Poly em128fP1Poly := by
-  unfold em128fP0Poly em128fP1Poly
-  refine IsCoprime.prod_left fun i _ => IsCoprime.prod_right fun j _ => ?_
-  refine em128fCrtModPoly_pairwise_coprime ⟨i.val, by omega⟩ ⟨j.val + 8, by omega⟩ fun h => ?_
-  have hv := congrArg Fin.val h
-  dsimp at hv
-  omega
-
-private theorem em128fP0_add_P1_natDegree : (em128fP0Poly + em128fP1Poly).natDegree = 63 := by
-  have hlt : em128fP0Poly.natDegree < em128fP1Poly.natDegree := by
-    rw [em128fP0Poly_monic_and_natDegree.2, em128fP1Poly_monic_and_natDegree.2]
+private theorem crt17P0_add_P1_natDegree : (crt17P0Poly + crt17P1Poly).natDegree = 63 := by
+  have hlt : crt17P0Poly.natDegree < crt17P1Poly.natDegree := by
+    rw [crt17P0Poly_monic_and_natDegree.2, crt17P1Poly_monic_and_natDegree.2]
     decide
-  rw [Polynomial.natDegree_add_eq_right_of_natDegree_lt hlt, em128fP1Poly_monic_and_natDegree.2]
+  rw [Polynomial.natDegree_add_eq_right_of_natDegree_lt hlt, crt17P1Poly_monic_and_natDegree.2]
 
-/-- Canonical `F_2`-linear CRT evaluation map `W : (ZMod 2)[X] → BinaryField 128` via reduction
-modulo `leastIrreducible 128`. -/
-@[expose] noncomputable def em128fW : (ZMod 2)[X] →+* BinaryField 128 :=
+/-- Canonical field evaluation `(ZMod 2)[X] →+* BinaryField 128` via reduction modulo
+`leastIrreducible 128`. -/
+@[expose] noncomputable def crt17FieldEval : (ZMod 2)[X] →+* BinaryField 128 :=
   AdjoinRoot.mk (leastIrreducible 128)
 
-private theorem em128fW_ne_zero_of_natDegree_lt {p : (ZMod 2)[X]} (hp0 : p ≠ 0)
-    (hdeg : p.natDegree < 128) : em128fW p ≠ 0 := by
+private theorem crt17FieldEval_ne_zero_of_natDegree_lt {p : (ZMod 2)[X]} (hp0 : p ≠ 0)
+    (hdeg : p.natDegree < 128) : crt17FieldEval p ≠ 0 := by
   intro h0
   have hdvd : leastIrreducible 128 ∣ p := AdjoinRoot.mk_eq_zero.mp h0
   have hle : (leastIrreducible 128).natDegree ≤ p.natDegree :=
@@ -781,222 +750,369 @@ private theorem em128fW_ne_zero_of_natDegree_lt {p : (ZMod 2)[X]} (hp0 : p ≠ 0
   rw [natDegree_leastIrreducible (by decide : (128 : ℕ) ≠ 0)] at hle
   omega
 
-private theorem em128fP0_add_P1_ne_zero : em128fP0Poly + em128fP1Poly ≠ 0 := by
+private theorem crt17P0_add_P1_ne_zero : crt17P0Poly + crt17P1Poly ≠ 0 := by
   intro h0
-  have hdeg := em128fP0_add_P1_natDegree
+  have hdeg := crt17P0_add_P1_natDegree
   rw [h0, Polynomial.natDegree_zero] at hdeg
   omega
 
-private theorem em128fW_P0_add_P1_ne_zero :
-    em128fW em128fP0Poly + em128fW em128fP1Poly ≠ 0 := by
+private theorem crt17FieldEval_P0_add_P1_ne_zero :
+    crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly ≠ 0 := by
   rw [← map_add]
-  refine em128fW_ne_zero_of_natDegree_lt em128fP0_add_P1_ne_zero ?_
-  rw [em128fP0_add_P1_natDegree]
+  refine crt17FieldEval_ne_zero_of_natDegree_lt crt17P0_add_P1_ne_zero ?_
+  rw [crt17P0_add_P1_natDegree]
   decide
 
 /-- Non-binary slope `s = W(P_0) / (W(P_0) + W(P_1)) ∈ BinaryField 128`. -/
-@[expose] noncomputable def em128fCounterSlope : BinaryField 128 :=
-  em128fW em128fP0Poly * (em128fW em128fP0Poly + em128fW em128fP1Poly)⁻¹
+@[expose] noncomputable def crt17CounterSlope : BinaryField 128 :=
+  crt17FieldEval crt17P0Poly * (crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly)⁻¹
 
-/-- `em128fCounterSlope` is strictly non-binary (`s ≠ 0` and `s ≠ 1` in `BinaryField 128`). -/
-theorem em128fCounterSlope_not_binary :
-    em128fCounterSlope ≠ 0 ∧ em128fCounterSlope ≠ 1 := by
-  have hp0_ne : em128fW em128fP0Poly ≠ 0 := by
-    refine em128fW_ne_zero_of_natDegree_lt em128fP0Poly_monic_and_natDegree.1.ne_zero ?_
-    rw [em128fP0Poly_monic_and_natDegree.2]
+/-- `crt17CounterSlope` is strictly non-binary (`s ≠ 0` and `s ≠ 1` in `BinaryField 128`). -/
+theorem crt17CounterSlope_not_binary :
+    crt17CounterSlope ≠ 0 ∧ crt17CounterSlope ≠ 1 := by
+  have hp0_ne : crt17FieldEval crt17P0Poly ≠ 0 := by
+    refine crt17FieldEval_ne_zero_of_natDegree_lt crt17P0Poly_monic_and_natDegree.1.ne_zero ?_
+    rw [crt17P0Poly_monic_and_natDegree.2]
     decide
-  have hp1_ne : em128fW em128fP1Poly ≠ 0 := by
-    refine em128fW_ne_zero_of_natDegree_lt em128fP1Poly_monic_and_natDegree.1.ne_zero ?_
-    rw [em128fP1Poly_monic_and_natDegree.2]
+  have hp1_ne : crt17FieldEval crt17P1Poly ≠ 0 := by
+    refine crt17FieldEval_ne_zero_of_natDegree_lt crt17P1Poly_monic_and_natDegree.1.ne_zero ?_
+    rw [crt17P1Poly_monic_and_natDegree.2]
     decide
-  have hsum_ne := em128fW_P0_add_P1_ne_zero
+  have hsum_ne := crt17FieldEval_P0_add_P1_ne_zero
   refine ⟨mul_ne_zero hp0_ne (inv_ne_zero hsum_ne), ?_⟩
   intro h1
-  have heq : em128fW em128fP0Poly = em128fW em128fP0Poly + em128fW em128fP1Poly := by
-    have := congrArg (· * (em128fW em128fP0Poly + em128fW em128fP1Poly)) h1
-    simpa [em128fCounterSlope, mul_assoc, inv_mul_cancel₀ hsum_ne] using this
+  have heq : crt17FieldEval crt17P0Poly =
+      crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly := by
+    have := congrArg (· * (crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly)) h1
+    simpa [crt17CounterSlope, mul_assoc, inv_mul_cancel₀ hsum_ne] using this
   exact hp1_ne (add_left_cancel (heq.symm.trans (add_zero _).symm))
 
-/-- Polynomial of degree `< n` built from a coefficient vector `v : Fin n → ZMod 2`. -/
-@[expose] noncomputable def vecToPoly {n : ℕ} : (Fin n → ZMod 2) →ₗ[ZMod 2] (ZMod 2)[X] where
-  toFun v := ∑ i : Fin n, Polynomial.C (v i) * Polynomial.X ^ i.val
-  map_add' v w := by
-    simp only [Pi.add_apply, map_add, add_mul, Finset.sum_add_distrib]
-  map_smul' c v := by
-    simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply, map_mul, mul_assoc,
-      Finset.mul_sum, Polynomial.smul_eq_C_mul]
+private theorem coeffVecToPoly_add {d : ℕ} (v w : Fin d → ZMod 2) :
+    coeffVecToPoly (v + w) = coeffVecToPoly v + coeffVecToPoly w := by
+  ext k
+  simp only [Polynomial.coeff_add, coeff_coeffVecToPoly, Pi.add_apply]
+  split_ifs <;> simp
 
-private theorem coeff_vecToPoly {n : ℕ} (v : Fin n → ZMod 2) (k : ℕ) :
-    (vecToPoly v).coeff k = if hk : k < n then v ⟨k, hk⟩ else 0 := by
-  simp only [vecToPoly, LinearMap.coe_mk, AddHom.coe_mk, Polynomial.finsetSum_coeff,
-    Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-  split_ifs with hk
-  · rw [Finset.sum_eq_single (⟨k, hk⟩ : Fin n)]
-    · simp
-    · intro i _ hne
-      have : k ≠ i.val := fun h => hne (Fin.ext h.symm)
-      simp [this]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · refine Finset.sum_eq_zero fun i _ => ?_
-    have : k ≠ i.val := fun h => hk (h ▸ i.isLt)
-    simp [this]
+private theorem coeffVecToPoly_zero {d : ℕ} :
+    coeffVecToPoly (0 : Fin d → ZMod 2) = 0 := by
+  ext k
+  simp [coeff_coeffVecToPoly]
 
-private theorem vecToPoly_injective {n : ℕ} : Function.Injective (vecToPoly (n := n)) := by
+private theorem coeffVecToPoly_inj {d : ℕ} :
+    Function.Injective (coeffVecToPoly (F := ZMod 2) (d := d)) := by
   intro v w h
   funext i
-  have hi := congrArg (fun p : (ZMod 2)[X] => p.coeff i.val) h
-  simpa [coeff_vecToPoly, i.isLt] using hi
+  simpa [coeff_coeffVecToPoly, i.isLt] using
+    congrArg (fun p : (ZMod 2)[X] => p.coeff i.val) h
 
-private theorem natDegree_vecToPoly_lt {n : ℕ} (hn : 0 < n) (v : Fin n → ZMod 2) :
-    (vecToPoly v).natDegree < n := by
-  have hle : (vecToPoly v).natDegree ≤ n - 1 := by
-    unfold vecToPoly
-    refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => ?_
-    calc (Polynomial.C (v i) * Polynomial.X ^ i.val).natDegree
-        ≤ (Polynomial.X ^ i.val : (ZMod 2)[X]).natDegree := Polynomial.natDegree_C_mul_le _ _
-      _ ≤ i.val := Polynomial.natDegree_X_pow_le _
-      _ ≤ n - 1 := by omega
-  omega
+/-- Forward CRT decomposition mapping a `120`-bit polynomial coefficient vector to its `17`
+residue blocks modulo `crt17ModPoly i`. -/
+@[expose] noncomputable def crt17Decomp :
+    (Fin 120 → ZMod 2) →ₗ[ZMod 2] (∀ i : Fin 17, Crt17BlockChal i) where
+  toFun r i k := (coeffVecToPoly r %ₘ crt17ModPoly i).coeff k.val
+  map_add' r₁ r₂ := funext fun i => funext fun k => by
+    simp only [Pi.add_apply, coeffVecToPoly_add, Polynomial.add_modByMonic, Polynomial.coeff_add]
+  map_smul' c r := funext fun i => funext fun k => by
+    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    · simp [coeffVecToPoly_zero]
+    · simp
 
-/-- Raw `120`-bit challenge space (`deg r < 120`, matching `FAEST-EM-128f`'s non-grinding
-challenge width). -/
-abbrev Em128fRawChal : Type := Fin 120 → ZMod 2
+/-- The 17-block CRT decomposition `crt17Decomp` is bijective (hence a `ZMod 2`-linear
+equivalence). -/
+theorem crt17Decomp_bijective : Function.Bijective crt17Decomp := by
+  have hinj : Function.Injective crt17Decomp := by
+    rw [injective_iff_map_eq_zero]
+    intro r hr
+    have hdvd_i : ∀ i : Fin 17, crt17ModPoly i ∣ coeffVecToPoly r := fun i => by
+      have hmon := (crt17ModPoly_monic_and_natDegree i).1
+      rw [← Polynomial.modByMonic_eq_zero_iff_dvd hmon]
+      ext k
+      by_cases hk : k < crt17BlockDeg i
+      · exact congrFun (congrFun hr i) ⟨k, hk⟩
+      · have hdeg := Polynomial.degree_modByMonic_lt (coeffVecToPoly r) hmon
+        rw [Polynomial.degree_eq_natDegree hmon.ne_zero,
+          (crt17ModPoly_monic_and_natDegree i).2] at hdeg
+        exact Polynomial.coeff_eq_zero_of_degree_lt
+          (lt_of_lt_of_le hdeg (WithBot.coe_le_coe.mpr (not_lt.mp hk)))
+    have hdvd_all : (∏ i : Fin 17, crt17ModPoly i) ∣ coeffVecToPoly r :=
+      Finset.prod_dvd_of_coprime (fun i _ j _ hij => crt17ModPoly_pairwise_coprime i j hij)
+        (fun i _ => hdvd_i i)
+    have hpoly0 : coeffVecToPoly r = 0 := by
+      by_contra hne
+      have hle := Polynomial.natDegree_le_of_dvd hdvd_all hne
+      have hprod_deg : (∏ i : Fin 17, crt17ModPoly i).natDegree = 120 := by
+        rw [Polynomial.natDegree_prod_of_monic _ _ fun i _ =>
+          (crt17ModPoly_monic_and_natDegree i).1]
+        simp_rw [fun i : Fin 17 => (crt17ModPoly_monic_and_natDegree i).2]
+        decide
+      have hlt := coeffVecToPoly_natDegree_lt r hne
+      omega
+    exact coeffVecToPoly_inj (hpoly0.trans coeffVecToPoly_zero.symm)
+  refine (Fintype.bijective_iff_injective_and_card crt17Decomp).mpr ⟨hinj, ?_⟩
+  rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_pi]
+  simp only [Crt17BlockChal, Fintype.card_fun, Fintype.card_fin, ZMod.card,
+    Finset.prod_pow_eq_pow_sum]
+  decide
 
-/-- Linear embedding `q ↦ (P_0 + P_1) * vecToPoly q` mapping `Fin 57 → ZMod 2` into
-`Em128fRawChal`. Its image is the `57`-dimensional `F_2`-subspace of raw challenges whose
-`I_1`-projection `r_1` (`P_0 ∣ r_1`, `P_1 ∣ r_1 - r`, `deg r_1 < 120`) satisfies
-`em128fCounterSlope * W(r) = W(r_1)`. -/
-@[expose] noncomputable def em128fCounterMap :
-    (Fin 57 → ZMod 2) →ₗ[ZMod 2] Em128fRawChal where
-  toFun q := fun k => ((em128fP0Poly + em128fP1Poly) * vecToPoly q).coeff k.val
-  map_add' q₁ q₂ := funext fun k => by simp [mul_add]
+/-- `ZMod 2`-linear CRT equivalence between `120`-bit coefficient vectors and `17`-block CRT
+challenge vectors of widths `(8, 7, ..., 7)`. -/
+@[expose] noncomputable def crt17Equiv :
+    (Fin 120 → ZMod 2) ≃ₗ[ZMod 2] (∀ i : Fin 17, Crt17BlockChal i) :=
+  LinearEquiv.ofBijective crt17Decomp crt17Decomp_bijective
+
+/-- Explicit `ZMod 2`-linear CRT challenge embedding
+`W : (∀ i : Fin 17, Crt17BlockChal i) →ₗ[ZMod 2] BinaryField 128`, reconstructing the degree-`<120`
+CRT polynomial and reducing modulo `leastIrreducible 128`. -/
+@[expose] noncomputable def crt17W :
+    (∀ i : Fin 17, Crt17BlockChal i) →ₗ[ZMod 2] BinaryField 128 where
+  toFun b := crt17FieldEval (coeffVecToPoly (crt17Equiv.symm b))
+  map_add' b₁ b₂ := by
+    rw [map_add, coeffVecToPoly_add, map_add]
+  map_smul' c b := by
+    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    · simp [coeffVecToPoly_zero]
+    · simp
+
+/-- The CRT challenge embedding `crt17W` is injective (`hWinj` of
+`extract_binary_smallVole_of_bitness`). -/
+theorem crt17W_injective : Function.Injective crt17W := by
+  rw [injective_iff_map_eq_zero]
+  intro b hb
+  have hpoly0 : coeffVecToPoly (crt17Equiv.symm b) = 0 := by
+    by_contra hne
+    have hlt : (coeffVecToPoly (crt17Equiv.symm b)).natDegree < 128 :=
+      lt_trans (coeffVecToPoly_natDegree_lt _ hne) (by decide : 120 < 128)
+    exact crt17FieldEval_ne_zero_of_natDegree_lt hne hlt hb
+  have hvec0 : crt17Equiv.symm b = 0 := coeffVecToPoly_inj (hpoly0.trans coeffVecToPoly_zero.symm)
+  simpa using congrArg crt17Equiv hvec0
+
+/-- Raw `120`-bit coefficient-vector embedding `q ↦ (P_0 + P_1) * coeffVecToPoly q`. -/
+@[expose] noncomputable def crt17RawCounterMap :
+    (Fin 57 → ZMod 2) →ₗ[ZMod 2] (Fin 120 → ZMod 2) where
+  toFun q := fun k => ((crt17P0Poly + crt17P1Poly) * coeffVecToPoly q).coeff k.val
+  map_add' q₁ q₂ := funext fun k => by
+    simp only [Pi.add_apply, coeffVecToPoly_add, mul_add, Polynomial.coeff_add]
   map_smul' c q := funext fun k => by
-    simp only [map_smul, Polynomial.smul_eq_C_mul, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
-    rw [mul_left_comm, Polynomial.coeff_C_mul]
+    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    · simp [coeffVecToPoly_zero]
+    · simp
 
-private theorem vecToPoly_em128fCounterMap (q : Fin 57 → ZMod 2) :
-    vecToPoly (em128fCounterMap q) = (em128fP0Poly + em128fP1Poly) * vecToPoly q := by
+private theorem coeffVecToPoly_crt17RawCounterMap (q : Fin 57 → ZMod 2) :
+    coeffVecToPoly (crt17RawCounterMap q) = (crt17P0Poly + crt17P1Poly) * coeffVecToPoly q := by
   ext k
-  rw [coeff_vecToPoly]
+  rw [coeff_coeffVecToPoly]
   split_ifs with hk
   · rfl
   · symm
     refine Polynomial.coeff_eq_zero_of_natDegree_lt ?_
-    by_cases hq : vecToPoly q = 0
+    by_cases hq : coeffVecToPoly q = 0
     · simp only [hq, mul_zero, Polynomial.natDegree_zero]
       omega
-    · have hd1 := em128fP0_add_P1_natDegree
-      have hd2 := natDegree_vecToPoly_lt (by decide : 0 < 57) q
-      have hmul := Polynomial.natDegree_mul em128fP0_add_P1_ne_zero hq
+    · have hd1 := crt17P0_add_P1_natDegree
+      have hd2 := coeffVecToPoly_natDegree_lt q hq
+      have hmul := Polynomial.natDegree_mul crt17P0_add_P1_ne_zero hq
       omega
 
-private theorem em128fCounterMap_injective : Function.Injective em128fCounterMap := by
+/-- Linear embedding `q ↦ crt17Equiv ((P_0 + P_1) * coeffVecToPoly q)` mapping `Fin 57 → ZMod 2`
+into `∀ i : Fin 17, Crt17BlockChal i`. -/
+@[expose] noncomputable def crt17CounterMap :
+    (Fin 57 → ZMod 2) →ₗ[ZMod 2] (∀ i : Fin 17, Crt17BlockChal i) :=
+  crt17Equiv.toLinearMap.comp crt17RawCounterMap
+
+private theorem crt17CounterMap_injective : Function.Injective crt17CounterMap := by
   intro q₁ q₂ heq
-  have hp := congrArg vecToPoly heq
-  rw [vecToPoly_em128fCounterMap, vecToPoly_em128fCounterMap] at hp
-  exact vecToPoly_injective (mul_left_cancel₀ em128fP0_add_P1_ne_zero hp)
+  have hraw : crt17RawCounterMap q₁ = crt17RawCounterMap q₂ := crt17Equiv.injective heq
+  have hp := congrArg coeffVecToPoly hraw
+  rw [coeffVecToPoly_crt17RawCounterMap, coeffVecToPoly_crt17RawCounterMap] at hp
+  exact coeffVecToPoly_inj (mul_left_cancel₀ crt17P0_add_P1_ne_zero hp)
 
-/-- The `57`-dimensional `F_2`-subspace `S` inside `Em128fRawChal` witnessing the necessity of
-`HasBitnessConstraints`. -/
-@[expose] noncomputable def em128fCounterSubspace : Submodule (ZMod 2) Em128fRawChal :=
-  LinearMap.range em128fCounterMap
+/-- The `57`-dimensional `ZMod 2`-subspace of `17`-block CRT challenges witnessing the necessity
+of `HasBitnessConstraints` in `extract_binary_smallVole_of_bitness`. -/
+@[expose] noncomputable def crt17CounterSubspace :
+    Submodule (ZMod 2) (∀ i : Fin 17, Crt17BlockChal i) :=
+  LinearMap.range crt17CounterMap
 
-/-- Exact `F_2`-dimension of `em128fCounterSubspace` is `57`. -/
-theorem em128fCounterSubspace_finrank :
-    Module.finrank (ZMod 2) em128fCounterSubspace = 57 := by
-  rw [em128fCounterSubspace,
-    ← LinearEquiv.finrank_eq (LinearEquiv.ofInjective em128fCounterMap
-      em128fCounterMap_injective),
+/-- Exact `ZMod 2`-dimension of `crt17CounterSubspace` is `57`. -/
+theorem crt17CounterSubspace_finrank :
+    Module.finrank (ZMod 2) crt17CounterSubspace = 57 := by
+  rw [crt17CounterSubspace,
+    ← LinearEquiv.finrank_eq (LinearEquiv.ofInjective crt17CounterMap crt17CounterMap_injective),
     Module.finrank_fin_fun]
 
-/-- **Concrete `FAEST-EM-128f` Counterexample Proving `HasBitnessConstraints` Is Necessary**:
-without `HasBitnessConstraints`, consider the single degree-1 constraint `C_0(w) = w_0 + s` over
-`BinaryField 128` (`n = 1`, `M = 1`, `s = em128fCounterSlope ∉ {0, 1}`), with `d = 0`,
-`u^(i) = 0` on `I_0 = {0..7}`, `u^(i) = 1` on `I_1 = {8..16}`, `corr_i = 0`.
-Then:
-1. `P_0` and `P_1` are coprime, and `em128fCounterSubspace` has `F_2`-dimension `57`
-   (`2 ^ 57` raw challenges `δ`);
-2. for every `δ ∈ em128fCounterSubspace`, its `I_1`-restriction `r_1` (`P_0 ∣ r_1`,
-   `P_1 ∣ r_1 - r`, `deg r_1 < 120`) satisfies `W(r_1) = s * W(r)`, so the small-VOLE
-   reconstruction lies on the affine line `Y_δ = v* + s * W(r)` and passes both KOS and
-   QuickSilver (`MvPolynomial.eval (fun _ => s) C_0 = 0`);
-3. yet every binary candidate witness `w^(i) = d + u^(i) + corr_i` (`i : Fin 17`) fails `C_0`
-   (`MvPolynomial.eval (zmod2ToField ∘ w^(i)) C_0 ≠ 0`) with probability 1. -/
-theorem em128f_bitness_counterexample
+/-- On every block challenge `δ ∈ crt17CounterSubspace`, zeroing the `I_0 = {0..7}` blocks and
+retaining the `I_1 = {8..16}` blocks multiplies `crt17W δ` by the non-binary field slope
+`crt17CounterSlope`. -/
+theorem crt17W_counterMask_eq {δ : ∀ i : Fin 17, Crt17BlockChal i}
+    (hδ : δ ∈ crt17CounterSubspace) :
+    crt17CounterSlope * crt17W δ =
+      crt17W (fun i => (if i.val < 8 then (0 : ZMod 2) else 1) • δ i) := by
+  obtain ⟨q, rfl⟩ := hδ
+  let r₁ : Fin 120 → ZMod 2 := fun k => (crt17P0Poly * coeffVecToPoly q).coeff k.val
+  have hr₁_poly : coeffVecToPoly r₁ = crt17P0Poly * coeffVecToPoly q := by
+    ext k
+    rw [coeff_coeffVecToPoly]
+    split_ifs with hk
+    · rfl
+    · symm
+      refine Polynomial.coeff_eq_zero_of_natDegree_lt ?_
+      by_cases hq : coeffVecToPoly q = 0
+      · simp only [hq, mul_zero, Polynomial.natDegree_zero]
+        omega
+      · have hd0 := crt17P0Poly_monic_and_natDegree.2
+        have hdq := coeffVecToPoly_natDegree_lt q hq
+        have hmul := Polynomial.natDegree_mul crt17P0Poly_monic_and_natDegree.1.ne_zero hq
+        omega
+  have hcrt_eq : crt17Equiv r₁ =
+      fun i => (if i.val < 8 then (0 : ZMod 2) else 1) • crt17CounterMap q i := by
+    funext i k
+    change (coeffVecToPoly r₁ %ₘ crt17ModPoly i).coeff k.val = _
+    have hmon := (crt17ModPoly_monic_and_natDegree i).1
+    by_cases hi : i.val < 8
+    · have hdvd : crt17ModPoly i ∣ coeffVecToPoly r₁ := by
+        rw [hr₁_poly]
+        exact dvd_mul_of_dvd_left
+          (Finset.dvd_prod_of_mem (fun m : Fin 8 => crt17ModPoly ⟨m.val, by omega⟩)
+            (Finset.mem_univ (⟨i.val, hi⟩ : Fin 8))) _
+      rw [(Polynomial.modByMonic_eq_zero_iff_dvd hmon).mpr hdvd]
+      simp [hi]
+    · have hdvd : crt17ModPoly i ∣
+          (coeffVecToPoly r₁ - coeffVecToPoly (crt17RawCounterMap q)) := by
+        rw [hr₁_poly, coeffVecToPoly_crt17RawCounterMap,
+          show crt17P0Poly * coeffVecToPoly q - (crt17P0Poly + crt17P1Poly) * coeffVecToPoly q =
+            crt17P1Poly * (-coeffVecToPoly q) by ring]
+        have hmem : crt17ModPoly i ∣ crt17P1Poly := by
+          unfold crt17P1Poly
+          have hidx : (⟨i.val - 8, by omega⟩ : Fin 9).val + 8 = i.val := by
+            dsimp
+            omega
+          simpa only [Fin.eta, hidx] using
+            Finset.dvd_prod_of_mem (fun m : Fin 9 => crt17ModPoly ⟨m.val + 8, by omega⟩)
+              (Finset.mem_univ (⟨i.val - 8, by omega⟩ : Fin 9))
+        exact dvd_mul_of_dvd_left hmem _
+      have hmod : coeffVecToPoly r₁ %ₘ crt17ModPoly i =
+          coeffVecToPoly (crt17RawCounterMap q) %ₘ crt17ModPoly i := by
+        have h0 := (Polynomial.modByMonic_eq_zero_iff_dvd hmon).mpr hdvd
+        rw [Polynomial.sub_modByMonic] at h0
+        exact sub_eq_zero.mp h0
+      rw [hmod]
+      simp [hi, crt17CounterMap, crt17Equiv, crt17Decomp]
+  have hWr₁ : crt17W (fun i => (if i.val < 8 then (0 : ZMod 2) else 1) • crt17CounterMap q i) =
+      crt17FieldEval (crt17P0Poly * coeffVecToPoly q) := by
+    rw [← hcrt_eq]
+    simp only [crt17W, LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.symm_apply_apply, hr₁_poly]
+  have hWδ : crt17W (crt17CounterMap q) =
+      crt17FieldEval ((crt17P0Poly + crt17P1Poly) * coeffVecToPoly q) := by
+    simp only [crt17W, crt17CounterMap, LinearMap.coe_mk, AddHom.coe_mk, LinearMap.comp_apply,
+      LinearEquiv.coe_toLinearMap, LinearEquiv.symm_apply_apply, coeffVecToPoly_crt17RawCounterMap]
+  rw [hWr₁, hWδ, map_mul, map_mul, map_add, crt17CounterSlope]
+  calc crt17FieldEval crt17P0Poly *
+          (crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly)⁻¹ *
+          ((crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly) *
+            crt17FieldEval (coeffVecToPoly q))
+      = crt17FieldEval crt17P0Poly *
+          ((crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly)⁻¹ *
+            (crt17FieldEval crt17P0Poly + crt17FieldEval crt17P1Poly)) *
+          crt17FieldEval (coeffVecToPoly q) := by ring
+    _ = crt17FieldEval crt17P0Poly * crt17FieldEval (coeffVecToPoly q) := by
+          rw [inv_mul_cancel₀ crt17FieldEval_P0_add_P1_ne_zero, mul_one]
+
+/-- **Concrete 17-Block CRT Counterexample Refuting the Dropped-`HasBitnessConstraints` Statement
+of `extract_binary_smallVole_of_bitness`**:
+
+Take `F = BinaryField 128`, `τ = 17`, `n = 1`, `M = 1`, explicit injective CRT embedding
+`crt17W` (`crt17W_injective`), single degree-1 constraint `C_0(w) = w_0 + s` where
+`s = crt17CounterSlope ∉ {0, 1}`, and `d = 0`, `u^(i) = 0` on `I_0 = {0..7}`, `u^(i) = 1` on
+`I_1 = {8..16}`, `corr_i = 0`. Then:
+1. `crt17W` is injective (`hWinj`) and `w* = s + d` satisfies `C` (`hsat`);
+2. `crt17CounterSubspace` has `ZMod 2`-dimension `57` (`2 ^ 57` block challenges `δ`), and for
+   every `δ ∈ crt17CounterSubspace`, `u` directly satisfies the small-VOLE linear equation
+   `s j * crt17W δ = crt17W (fun i => (u i j + corr i j) • δ i)` and the KOS affine check
+   `Tδ + Flin Yδ = Vtilde + crt17W δ • Utilde`;
+3. in particular, there exist distinct `δ ≠ δ'` (`hne`) satisfying `hsmall` of
+   `extract_binary_smallVole_of_bitness`;
+4. yet `¬ HasBitnessConstraints C`, the conclusion of `extract_binary_smallVole_of_bitness` is
+   false (`¬ ∃ i₀, ∀ j, s j + zmod2ToField (d j) =
+   zmod2ToField (vithCandidateWitness d u corr i₀ j)`), and every binary candidate witness `w^(i)`
+   (`i : Fin 17`) fails `C 0`. -/
+theorem bitness_counterexample_crt17
     (Flin : (Fin 1 → BinaryField 128) →ₗ[BinaryField 128] (Fin 4 → BinaryField 128))
     (R S_mask : Fin 4 → BinaryField 128) (vStar : Fin 1 → BinaryField 128) :
-    let C₀ : MvPolynomial (Fin 1) (BinaryField 128) :=
-      MvPolynomial.X 0 + MvPolynomial.C em128fCounterSlope
+    let C : Fin 1 → MvPolynomial (Fin 1) (BinaryField 128) :=
+      fun _ => MvPolynomial.X 0 + MvPolynomial.C crt17CounterSlope
     let d : Fin 1 → ZMod 2 := fun _ => 0
     let u : Fin 17 → Fin 1 → ZMod 2 := fun i _ => if i.val < 8 then 0 else 1
     let corr : Fin 17 → Fin 1 → ZMod 2 := fun _ _ => 0
-    let Utilde : Fin 4 → BinaryField 128 := R + Flin (fun _ => em128fCounterSlope)
+    let s : Fin 1 → BinaryField 128 := fun _ => crt17CounterSlope
+    let Utilde : Fin 4 → BinaryField 128 := R + Flin s
     let Vtilde : Fin 4 → BinaryField 128 := S_mask + Flin vStar
-    IsCoprime em128fP0Poly em128fP1Poly ∧
-    Module.finrank (ZMod 2) em128fCounterSubspace = 57 ∧
-    (∀ δ ∈ em128fCounterSubspace,
-      ∃ r₁ : (ZMod 2)[X],
-        r₁.natDegree < 120 ∧
-        em128fP0Poly ∣ r₁ ∧
-        em128fP1Poly ∣ (r₁ - vecToPoly δ) ∧
-        em128fW r₁ = em128fCounterSlope * em128fW (vecToPoly δ) ∧
-        let Yδ : Fin 1 → BinaryField 128 := fun j => vStar j + em128fW r₁
-        let Tδ : Fin 4 → BinaryField 128 := S_mask + em128fW (vecToPoly δ) • R
-        Tδ + Flin Yδ = Vtilde + em128fW (vecToPoly δ) • Utilde) ∧
-    MvPolynomial.eval (fun _ => em128fCounterSlope) C₀ = 0 ∧
+    Function.Injective crt17W ∧
+    (∀ r : Fin 1, MvPolynomial.eval (fun j => s j + zmod2ToField (d j)) (C r) = 0) ∧
+    Module.finrank (ZMod 2) crt17CounterSubspace = 57 ∧
+    (∀ δ ∈ crt17CounterSubspace,
+      (∀ j : Fin 1, s j * crt17W δ = crt17W (fun i => (u i j + corr i j) • δ i)) ∧
+      let Yδ : Fin 1 → BinaryField 128 :=
+        fun j => vStar j + crt17W (fun i => (u i j + corr i j) • δ i)
+      let Tδ : Fin 4 → BinaryField 128 := S_mask + crt17W δ • R
+      Tδ + Flin Yδ = Vtilde + crt17W δ • Utilde) ∧
+    (∃ δ δ' : ∀ i : Fin 17, Crt17BlockChal i, δ ≠ δ' ∧
+      ∀ j : Fin 1, s j * crt17W (δ + δ') = crt17W (fun i => (u i j + corr i j) • (δ i + δ' i))) ∧
+    ¬ HasBitnessConstraints C ∧
+    (¬ ∃ i₀ : Fin 17, ∀ j : Fin 1,
+      s j + zmod2ToField (d j) = zmod2ToField (vithCandidateWitness d u corr i₀ j)) ∧
     (∀ i : Fin 17,
-      MvPolynomial.eval (fun j => zmod2ToField (vithCandidateWitness d u corr i j)) C₀ ≠ 0) := by
-  intro C₀ d u corr Utilde Vtilde
-  refine ⟨em128fP0_isCoprime_P1, em128fCounterSubspace_finrank, ?_, ?_, ?_⟩
-  · intro δ hδ
-    obtain ⟨q, rfl⟩ := hδ
-    have hWr : em128fW (em128fP0Poly * vecToPoly q) =
-        em128fCounterSlope * em128fW (vecToPoly (em128fCounterMap q)) := by
-      rw [vecToPoly_em128fCounterMap, map_mul, map_mul, map_add, em128fCounterSlope]
-      calc em128fW em128fP0Poly * em128fW (vecToPoly q)
-          = em128fW em128fP0Poly *
-              ((em128fW em128fP0Poly + em128fW em128fP1Poly)⁻¹ *
-                (em128fW em128fP0Poly + em128fW em128fP1Poly)) *
-              em128fW (vecToPoly q) := by
-              rw [inv_mul_cancel₀ em128fW_P0_add_P1_ne_zero, mul_one]
-        _ = em128fW em128fP0Poly * (em128fW em128fP0Poly + em128fW em128fP1Poly)⁻¹ *
-              ((em128fW em128fP0Poly + em128fW em128fP1Poly) * em128fW (vecToPoly q)) := by ring
-    refine ⟨em128fP0Poly * vecToPoly q, ?_, dvd_mul_right _ _, ?_, hWr, ?_⟩
-    · by_cases hq : vecToPoly q = 0
-      · simp [hq]
-      · rw [Polynomial.natDegree_mul em128fP0Poly_monic_and_natDegree.1.ne_zero hq,
-          em128fP0Poly_monic_and_natDegree.2]
-        have := natDegree_vecToPoly_lt (by decide : 0 < 57) q
-        omega
-    · rw [vecToPoly_em128fCounterMap]
-      refine ⟨-vecToPoly q, ?_⟩
-      ring
-    · dsimp only
-      have hYeq : (fun j : Fin 1 => vStar j + em128fW (em128fP0Poly * vecToPoly q)) =
-          vStar + em128fW (vecToPoly (em128fCounterMap q)) • (fun _ => em128fCounterSlope) :=
-        funext fun j => by
-          simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, hWr, mul_comm]
-      rw [hYeq, map_add, map_smul]
-      dsimp only [Utilde, Vtilde]
-      rw [smul_add]
-      abel
-  · simp only [C₀, map_add, MvPolynomial.eval_X, MvPolynomial.eval_C]
+      MvPolynomial.eval (fun j => zmod2ToField (vithCandidateWitness d u corr i j)) (C 0) ≠ 0) := by
+  intro C d u corr s Utilde Vtilde
+  have hsat : ∀ r : Fin 1, MvPolynomial.eval (fun j => s j + zmod2ToField (d j)) (C r) = 0 := by
+    intro r
+    simp only [C, s, d, map_zero, add_zero, map_add, MvPolynomial.eval_X, MvPolynomial.eval_C]
     exact CharTwo.add_self_eq_zero _
+  have hsub_small : ∀ δ ∈ crt17CounterSubspace,
+      ∀ j : Fin 1, s j * crt17W δ = crt17W (fun i => (u i j + corr i j) • δ i) := by
+    intro δ hδ j
+    simpa only [s, u, corr, add_zero] using crt17W_counterMask_eq hδ
+  have hnot_bin := crt17CounterSlope_not_binary
+  refine ⟨crt17W_injective, hsat, crt17CounterSubspace_finrank, ?_, ?_, ?_, ?_, ?_⟩
+  · intro δ hδ
+    refine ⟨hsub_small δ hδ, ?_⟩
+    have hYeq : (fun j : Fin 1 => vStar j + crt17W (fun i => (u i j + corr i j) • δ i)) =
+        vStar + crt17W δ • s := funext fun j => by
+      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, ← hsub_small δ hδ j, mul_comm]
+    dsimp only
+    rw [hYeq, map_add, map_smul]
+    dsimp only [Utilde, Vtilde]
+    rw [smul_add]
+    abel
+  · refine ⟨0, crt17CounterMap (fun _ => 1), ?_, ?_⟩
+    · intro h0
+      have hq : (0 : Fin 57 → ZMod 2) = fun _ => 1 :=
+        crt17CounterMap_injective (by simpa only [map_zero] using h0)
+      exact zero_ne_one (congrFun hq 0)
+    · intro j
+      have h := hsub_small (crt17CounterMap (fun _ => 1)) ⟨fun _ => 1, rfl⟩ j
+      simpa only [zero_add, Pi.zero_apply] using h
+  · intro hbit
+    have h01 := hbit (fun j => s j + zmod2ToField (d j)) hsat 0
+    simp only [s, d, map_zero, add_zero] at h01
+    exact h01.elim hnot_bin.1 hnot_bin.2
+  · rintro ⟨i₀, hi₀⟩
+    have h0 := hi₀ 0
+    simp only [s, d, map_zero, add_zero] at h0
+    rcases zmod2ToField_eq_zero_or_one (F := BinaryField 128)
+        (vithCandidateWitness d u corr i₀ 0) with hb | hb
+    · exact hnot_bin.1 (h0.trans hb)
+    · exact hnot_bin.2 (h0.trans hb)
   · intro i hev
-    simp only [C₀, map_add, MvPolynomial.eval_X, MvPolynomial.eval_C] at hev
-    have hbin := zmod2ToField_eq_zero_or_one (F := BinaryField 128)
-      (vithCandidateWitness d u corr i 0)
-    have ⟨hne0, hne1⟩ := em128fCounterSlope_not_binary
-    rcases hbin with h0 | h1
+    simp only [C, map_add, MvPolynomial.eval_X, MvPolynomial.eval_C] at hev
+    rcases zmod2ToField_eq_zero_or_one (F := BinaryField 128)
+        (vithCandidateWitness d u corr i 0) with h0 | h1
     · rw [h0, zero_add] at hev
-      exact hne0 hev
+      exact hnot_bin.1 hev
     · rw [h1] at hev
       have h2 := CharTwo.add_self_eq_zero (1 : BinaryField 128)
-      apply hne1
-      calc em128fCounterSlope = (1 + em128fCounterSlope) + 1 := by
-              rw [add_comm 1, add_assoc, h2, add_zero]
-        _ = 1 := by rw [hev, zero_add]
+      exact hnot_bin.2 (by
+        calc crt17CounterSlope = (1 + crt17CounterSlope) + 1 := by
+                rw [add_comm 1, add_assoc, h2, add_zero]
+          _ = 1 := by rw [hev, zero_add])
 
 end BitnessCounterexample
 
