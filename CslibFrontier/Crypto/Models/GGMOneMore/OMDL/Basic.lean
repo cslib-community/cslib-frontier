@@ -7,16 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.GenericGroup.Basic
+public import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Defs
 public import CslibFrontier.Crypto.Models.GGMOneMore.Core
-public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Probability.PMF.UniformSubset
@@ -24,94 +23,17 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Adaptive OMDL oracle definitions, relabeling, and lazy-permutation coupling
+# Adaptive OMDL relabeling, coin-fixing, and lazy-permutation coupling
 
-This module defines the adaptive One-More Discrete Logarithm (`OMDL`) Generic Group Model oracle
-and game (`OmdlQuery`, `OmdlOracleSpec`, `omdlAnswer`, `runOmdlLabeled`, `IsOmdlBounded`,
-`ggmOmdlGame`), and establishes the internal relabeling, coin-fixing, and lazy-permutation coupling
-used by `CslibFrontier.Crypto.Models.GGMOneMore.OMDL`.
-
-## Main definitions
-
-* `Cslib.Crypto.Models.GGMOneMore.OmdlQuery`, `Cslib.Crypto.Models.GGMOneMore.OmdlOracleSpec`,
-  `Cslib.Crypto.Models.GGMOneMore.omdlAnswer`, `Cslib.Crypto.Models.GGMOneMore.runOmdlLabeled`:
-  generic-group oracle extended with an adaptive discrete-logarithm helper channel.
-* `Cslib.Crypto.Models.GGMOneMore.omdlGroupCost`, `Cslib.Crypto.Models.GGMOneMore.omdlDlogCost`,
-  `Cslib.Crypto.Models.GGMOneMore.IsOmdlBounded`: separate query-budget predicates for `.group`
-  and `.dlog` channels.
-* `Cslib.Crypto.Models.GGMOneMore.ggmOmdlGame`: the adaptive OMDL game in the GGM.
+This module establishes the internal relabeling, coin-fixing, and lazy-permutation coupling for
+`ggmOmdlGame` (defined in `CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Defs`), used by
+`CslibFrontier.Crypto.Models.GGMOneMore.OMDL`.
 -/
-
-public section
 
 namespace Cslib.Crypto.Models.GGMOneMore
 
 open Cslib Cslib.Crypto Cslib.Crypto.GenericGroup Cslib.Probability OracleComp
 open Cslib.Crypto.Models.GGMOneMore.Internal
-open scoped BigOperators ENNReal NNReal
-
-/-! ### Adaptive OMDL oracle and game definitions -/
-
-section OmdlGameDef
-
-variable (q : ℕ) (S : Type)
-
-/-- Queries in the adaptive One-More Discrete Logarithm (OMDL) Generic Group Model: standard
-generic-group queries (`.group`) plus adaptive discrete-logarithm helper queries (`.dlog`). -/
-inductive OmdlQuery where
-  /-- Standard generic-group labeling or linear-combination query. -/
-  | group (query : GroupQuery q S)
-  /-- Adaptive discrete-logarithm helper query returning `beta` for handle `L beta`. -/
-  | dlog (ℓ : S)
-
-/-- Reply types of the adaptive OMDL oracle. -/
-abbrev OmdlOracleSpec : OracleSpec (OmdlQuery q S)
-  | .group query => GroupOracleSpec q S query
-  | .dlog _ => Option (ZMod q)
-
-variable {q S}
-
-/-- The adaptive OMDL oracle determined by a labeling `L : ZMod q -> S`. -/
-@[expose] noncomputable def omdlAnswer (L : ZMod q → S) :
-    (query : OmdlQuery q S) → OmdlOracleSpec q S query
-  | .group query => GenericGroup.answer L query
-  | .dlog ℓ => Function.partialInv L ℓ
-
-/-- Run a randomized OMDL adversary against `omdlAnswer L`. -/
-@[expose] noncomputable def runOmdlLabeled {α : Type} (L : ZMod q → S)
-    (prog : ProbOracleComp (OmdlOracleSpec q S) α) : PMF α :=
-  OracleComp.interpret
-    (OracleComp.sumHandler ProbComp.unifOracle fun query => PMF.pure (omdlAnswer L query)) prog
-
-/-- Query cost counting `1` per `.group` query and `0` per `.dlog` query. -/
-@[expose] def omdlGroupCost : OmdlQuery q S → ℕ
-  | .group _ => 1
-  | .dlog _ => 0
-
-/-- Query cost counting `1` per `.dlog` query and `0` per `.group` query. -/
-@[expose] def omdlDlogCost : OmdlQuery q S → ℕ
-  | .group _ => 0
-  | .dlog _ => 1
-
-/-- Separate per-channel query budget: at most `qG` generic-group queries and at most `qD`
-adaptive discrete-logarithm helper queries on every execution path. -/
-@[expose] def IsOmdlBounded {α : Type} (qG qD : ℕ)
-    (prog : ProbOracleComp (OmdlOracleSpec q S) α) : Prop :=
-  OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (omdlGroupCost (q := q) (S := S))) prog qG ∧
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (omdlDlogCost (q := q) (S := S))) prog qD
-
-/-- The adaptive One-More Discrete Logarithm (OMDL) game in the Generic Group Model: draws a
-uniform injective labeling `L : ZMod q -> S` and `k` uniform exponents `x : Fin k -> ZMod q`, hands
-`L 1` and `fun i => L (x i)` to `A` with adaptive `.group` and `.dlog` oracle access, and returns
-`true` iff `A` recovers all `k` discrete logarithms `x`. -/
-@[expose] noncomputable def ggmOmdlGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)] (k : ℕ)
-    (A : S → (Fin k → S) → ProbOracleComp (OmdlOracleSpec q S) (Fin k → ZMod q)) : Game := do
-  let L ← PMF.uniformOfFintype (ZMod q ↪ S)
-  let x ← PMF.uniformOfFintype (Fin k → ZMod q)
-  let guess ← runOmdlLabeled L (A (L 1) fun i => L (x i))
-  return decide (guess = x)
-
-end OmdlGameDef
 
 /-! ### Internal relabeling, coin-fixing, and symbolic-table coupling -/
 
@@ -122,7 +44,7 @@ section OmdlReduction
 variable {q : ℕ} {S : Type}
 
 /-- Handler translating OMDL queries on `S` to `ZMod q` via an embedding `j : ZMod q -> S`. -/
-@[expose] noncomputable def relabelOmdlHandler (j : ZMod q ↪ S) :
+private noncomputable def relabelOmdlHandler (j : ZMod q ↪ S) :
     (query : OmdlQuery q S) →
       ProbOracleComp (OmdlOracleSpec q (ZMod q)) (OmdlOracleSpec q S query)
   | .group (.label β) =>
@@ -139,13 +61,17 @@ variable {q : ℕ} {S : Type}
       | some x => ProbOracleComp.query (spec := OmdlOracleSpec q (ZMod q)) (.dlog x)
       | none => pure none
 
+public section
+
 /-- Relabel an OMDL adversary from `S` to `ZMod q` through an embedding `j : ZMod q -> S`. -/
-@[expose] noncomputable def relabelOmdl {α : Type} (j : ZMod q ↪ S)
+noncomputable def relabelOmdl {α : Type} (j : ZMod q ↪ S)
     (A : ProbOracleComp (OmdlOracleSpec q S) α) :
     ProbOracleComp (OmdlOracleSpec q (ZMod q)) α :=
   ProbOracleComp.simulate (relabelOmdlHandler j) A
 
-theorem runOmdlLabeled_relabelOmdl {α : Type} (j : ZMod q ↪ S) (σ : Equiv.Perm (ZMod q))
+end
+
+private theorem runOmdlLabeled_relabelOmdl {α : Type} (j : ZMod q ↪ S) (σ : Equiv.Perm (ZMod q))
     (A : ProbOracleComp (OmdlOracleSpec q S) α) :
     runOmdlLabeled (σ : ZMod q → ZMod q) (relabelOmdl j A) =
       runOmdlLabeled (fun β => j (σ β)) A := by
@@ -200,6 +126,8 @@ private theorem isCostBounded_relabelOmdl_of_cost {α : Type} (j : ZMod q ↪ S)
     · exact (OracleComp.IsCostBounded.query (Sum.inr (OmdlQuery.dlog _))).mono (hdlog ℓ _)
     · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
 
+public section
+
 theorem isOmdlBounded_relabelOmdl {α : Type} (j : ZMod q ↪ S) {qG qD : ℕ}
     {A : ProbOracleComp (OmdlOracleSpec q S) α} (hA : IsOmdlBounded qG qD A) :
     IsOmdlBounded qG qD (relabelOmdl j A) :=
@@ -208,7 +136,9 @@ theorem isOmdlBounded_relabelOmdl {α : Type} (j : ZMod q ↪ S) {qG qD : ℕ}
     isCostBounded_relabelOmdl_of_cost j (fun _ => le_rfl) (fun _ _ _ _ _ _ => le_rfl)
       (fun _ _ => le_rfl) hA.2⟩
 
-instance omdlOracleSpecFintype [NeZero q] (query : OmdlQuery q (ZMod q)) :
+end
+
+public instance omdlOracleSpecFintype [NeZero q] (query : OmdlQuery q (ZMod q)) :
     Fintype (OmdlOracleSpec q (ZMod q) query) := by
   cases query with
   | group gq =>
@@ -216,6 +146,8 @@ instance omdlOracleSpecFintype [NeZero q] (query : OmdlQuery q (ZMod q)) :
     · exact inferInstanceAs (Fintype (ZMod q))
     · exact inferInstanceAs (Fintype (Option (ZMod q)))
   | dlog _ => exact inferInstanceAs (Fintype (Option (ZMod q)))
+
+public section
 
 /-- Deterministic permutation-labeled OMDL game over `ZMod q`. -/
 @[expose] noncomputable def detOmdlGame [NeZero q] (k : ℕ)
@@ -225,6 +157,8 @@ instance omdlOracleSpecFintype [NeZero q] (query : OmdlQuery q (ZMod q)) :
     (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun x =>
       (OracleComp.interpret (fun query => PMF.pure (omdlAnswer σ query))
         (D (σ 1) fun i => σ (x i))).bind fun guess => PMF.pure (decide (guess = x))
+
+end
 
 private theorem runOmdlLabeled_eq_bind_fixCoins [NeZero q] {k : ℕ} {α : Type}
     (B : ZMod q → (Fin k → ZMod q) → ProbOracleComp (OmdlOracleSpec q (ZMod q)) α)
@@ -239,7 +173,7 @@ private theorem runOmdlLabeled_eq_bind_fixCoins [NeZero q] {k : ℕ} {α : Type}
       ProbOracleComp.coinLaw (B gu.1 gu.2)) (g, u), PMF.bind_map]
   rfl
 
-theorem ggmOmdlGame_eq_bind_detOmdlGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
+public theorem ggmOmdlGame_eq_bind_detOmdlGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
     (k : ℕ) (A : S → (Fin k → S) → ProbOracleComp (OmdlOracleSpec q S) (Fin k → ZMod q)) :
     ggmOmdlGame k A =
       (PMF.uniformOfFintype (ZMod q ↪ S)).bind fun j =>
@@ -264,6 +198,8 @@ end OmdlReduction
 section OmdlSymbolic
 
 variable {k q : ℕ}
+
+public section
 
 /-- Symbolic OMDL oracle state: handle table and learned linear constraints. -/
 structure OmdlSt (k q : ℕ) where
@@ -301,7 +237,7 @@ abbrev OmdlPrimSpec (k q : ℕ) : OracleSpec (OmdlPrim k q)
 
 /-- Evaluate a symbolic OMDL handle table at `x` to obtain a lazy-permutation cache. -/
 @[expose] def omdlRep (x : Fin k → ZMod q) (tab : List (AffForm k q × ZMod q)) :
-    RandomPermutation.Cache (ZMod q) :=
+    List (ZMod q × ZMod q) :=
   tab.map fun e => (affEval x e.1, e.2)
 
 /-- Look up the symbolic affine form associated with handle `ell`. -/
@@ -328,9 +264,11 @@ abbrev OmdlPrimSpec (k q : ℕ) : OracleSpec (OmdlPrim k q)
     (tab : List (AffForm k q × ZMod q)) : Finset (ZMod q) :=
   Finset.univ.filter fun y => y ∉ tab.map fun e => affEval x e.1
 
+end
+
 /-- Invariant of the real OMDL table handler: `omdlRep x st.tab` is a partial bijection and
 `x in affSol st.cons`. -/
-@[expose] def OmdlRealInv [NeZero q] (x : Fin k → ZMod q) (st : OmdlSt k q) : Prop :=
+private def OmdlRealInv [NeZero q] (x : Fin k → ZMod q) (st : OmdlSt k q) : Prop :=
   RandomPermutation.IsPartialBijection (omdlRep x st.tab) ∧ x ∈ affSol st.cons
 
 private theorem invLookup_omdlRep (x : Fin k → ZMod q) (tab : List (AffForm k q × ZMod q))
@@ -378,6 +316,8 @@ private theorem unusedDomain_omdlRep [NeZero q] (x : Fin k → ZMod q)
     true_and, RandomPermutation.lookup_eq_none_iff, omdlRep, List.mem_map, forall_exists_index,
     and_imp, forall_apply_eq_imp_iff₂, not_exists, not_and]
 
+public section
+
 /-- One flagged step of the symbolic OMDL table handler. -/
 @[expose] noncomputable def omdlSymStep [NeZero q] (x : Fin k → ZMod q) :
     (p : OmdlPrim k q) → OmdlSt k q → PMF (OmdlPrimSpec k q p × (OmdlSt k q × Bool))
@@ -396,7 +336,7 @@ private theorem unusedDomain_omdlRep [NeZero q] (x : Fin k → ZMod q)
     PMF.pure (affEval x K, { st with cons := cons' }, false)
 
 /-- One flagged step of the real OMDL table handler matching the lazy permutation. -/
-@[expose] noncomputable def omdlRealStep [NeZero q] (x : Fin k → ZMod q) :
+noncomputable def omdlRealStep [NeZero q] (x : Fin k → ZMod q) :
     (p : OmdlPrim k q) → OmdlSt k q → PMF (OmdlPrimSpec k q p × (OmdlSt k q × Bool))
   | .fwd K, st =>
     match omdlFindEquiv st.cons st.tab K with
@@ -433,6 +373,8 @@ private theorem unusedDomain_omdlRep [NeZero q] (x : Fin k → ZMod q)
   | .evalDlog K => fun st =>
     let cons' := if affIsConst st.cons K then st.cons else (K, affEval x K) :: st.cons
     PMF.pure (affEval x K, { st with cons := cons' })
+
+end
 
 private theorem omdlRealStep_fwd_map [NeZero q] {x : Fin k → ZMod q} {st : OmdlSt k q}
     (hinv : OmdlRealInv x st) (K : AffForm k q) :
@@ -512,7 +454,7 @@ private theorem omdlRealInv_of_mem_support_realStep [NeZero q] {x : Fin k → ZM
     · exact hinv.2
     · rw [affSol_cons, Finset.mem_filter]; exact ⟨hinv.2, rfl⟩
 
-theorem omdlRealStep_agree [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
+public theorem omdlRealStep_agree [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
     (st : OmdlSt k q) (a : OmdlPrimSpec k q p) (st' : OmdlSt k q) :
     omdlRealStep x p st (a, (st', false)) = omdlSymStep x p st (a, (st', false)) := by
   cases p with
@@ -533,7 +475,7 @@ theorem omdlRealStep_agree [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
         by_cases hbv : b ∈ omdlFreshValues x st.tab <;> simp [hbv])
   | evalDlog K => rfl
 
-theorem omdlSymStep_map_fst [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
+public theorem omdlSymStep_map_fst [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
     (st : OmdlSt k q) :
     (omdlSymStep x p st).map (Prod.map id Prod.fst) = omdlSymOracle x p st := by
   cases p with
@@ -544,12 +486,12 @@ theorem omdlSymStep_map_fst [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
   | evalDlog K => simp [omdlSymStep, omdlSymOracle, pmf_norm]
 
 /-- Initial affine form for generator (`none`) and challenges (`some i`). -/
-@[expose] def omdlStartKey : Option (Fin k) → AffForm k q
+private def omdlStartKey : Option (Fin k) → AffForm k q
   | none => (0, 1)
   | some i => (Pi.single i 1, 0)
 
 /-- Initial scalar value for generator (`none`) and challenges (`some i`) at `x`. -/
-@[expose] def omdlStartVal (x : Fin k → ZMod q) : Option (Fin k) → ZMod q
+private def omdlStartVal (x : Fin k → ZMod q) : Option (Fin k) → ZMod q
   | none => 1
   | some i => x i
 
@@ -558,7 +500,7 @@ private theorem affEval_omdlStartKey (x : Fin k → ZMod q) (o : Option (Fin k))
   cases o <;> simp [affEval, omdlStartKey, omdlStartVal, Pi.single_apply]
 
 /-- Compile one `OmdlQuery` into primitive `OmdlPrim` queries. -/
-@[expose] def omdlToPrim : (query : OmdlQuery q (ZMod q)) →
+private def omdlToPrim : (query : OmdlQuery q (ZMod q)) →
     OracleComp (OmdlPrimSpec k q) (OmdlOracleSpec q (ZMod q) query)
   | .group (.label β) => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (0, β))
   | .group (.op ℓ₁ ℓ₂ c₁ c₂) => do
@@ -572,7 +514,7 @@ private theorem affEval_omdlStartKey (x : Fin k → ZMod q) (o : Option (Fin k))
     return some y
 
 /-- Compile one `OmdlQuery` into bidirectional permutation oracle queries. -/
-@[expose] def omdlToPerm : (query : OmdlQuery q (ZMod q)) →
+private def omdlToPerm : (query : OmdlQuery q (ZMod q)) →
     OracleComp (RandomPermutation.PermOracleSpec (ZMod q)) (OmdlOracleSpec q (ZMod q) query)
   | .group (.label β) =>
       OracleComp.query (spec := RandomPermutation.PermOracleSpec (ZMod q)) (.forward β)
@@ -587,7 +529,7 @@ private theorem affEval_omdlStartKey (x : Fin k → ZMod q) (o : Option (Fin k))
     return some y
 
 /-- Primitive-query translation of a deterministic OMDL adversary `D`. -/
-@[expose] noncomputable def omdlPrimGame
+public noncomputable def omdlPrimGame
     (D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)) :
     OracleComp (OmdlPrimSpec k q) (Fin k → ZMod q) := do
   let u ← tabulateM (R := ZMod q)
@@ -596,7 +538,7 @@ private theorem affEval_omdlStartKey (x : Fin k → ZMod q) (o : Option (Fin k))
   OracleComp.interpret omdlToPrim (D (u none) fun i => u (some i))
 
 /-- Lazy-permutation translation of a deterministic OMDL adversary `D` at `x`. -/
-@[expose] noncomputable def omdlPermGame (x : Fin k → ZMod q)
+private noncomputable def omdlPermGame (x : Fin k → ZMod q)
     (D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)) :
     OracleComp (RandomPermutation.PermOracleSpec (ZMod q)) (Fin k → ZMod q) := do
   let u ← tabulateM (R := ZMod q)
@@ -605,7 +547,7 @@ private theorem affEval_omdlStartKey (x : Fin k → ZMod q) (o : Option (Fin k))
     (Finset.univ : Finset (Option (Fin k))).toList
   OracleComp.interpret omdlToPerm (D (u none) fun i => u (some i))
 
-theorem isCostBounded_tab_omdlPrimGame {qG qD : ℕ}
+public theorem isCostBounded_tab_omdlPrimGame {qG qD : ℕ}
     {D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)}
     (hG : ∀ g u, OracleComp.IsCostBounded omdlGroupCost (D g u) qG)
     (hD : ∀ g u, OracleComp.IsCostBounded omdlDlogCost (D g u) qD) :
@@ -639,7 +581,7 @@ theorem isCostBounded_tab_omdlPrimGame {qG qD : ℕ}
   simp only [Finset.length_toList, Finset.card_univ, Fintype.card_option, Fintype.card_fin]
   omega
 
-theorem isCostBounded_dlog_omdlPrimGame {qD : ℕ}
+public theorem isCostBounded_dlog_omdlPrimGame {qD : ℕ}
     {D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)}
     (hD : ∀ g u, OracleComp.IsCostBounded omdlDlogCost (D g u) qD) :
     OracleComp.IsCostBounded omdlPrimDlogCost (omdlPrimGame D) qD := by
@@ -703,8 +645,7 @@ private theorem omdlRealInv_withBadFlag [NeZero q] (x : Fin k → ZMod q) (p : O
   exact (show z.2.1 = s'.1 from congrArg (fun r => r.2.1) heq) ▸
     omdlRealInv_of_mem_support_realStep hs p hz
 
-/-- One-query simulation equivalence between `omdlRealStep x` and `RandomPermutation.answer`. -/
-theorem omdlRealStep_query_map [NeZero q] (x : Fin k → ZMod q)
+private theorem omdlRealStep_query_map [NeZero q] (x : Fin k → ZMod q)
     (query : OmdlQuery q (ZMod q)) (s : OmdlSt k q × Bool) (hs : OmdlRealInv x s.1) :
     ((OracleComp.interpret (withBadFlag (omdlRealStep x)) (omdlToPrim query)).run s).map
         (fun ⟨a, st, _⟩ => (a, omdlRep x st.tab)) =
@@ -745,8 +686,7 @@ theorem omdlRealStep_query_map [NeZero q] (x : Fin k → ZMod q)
       (omdlRealInv_withBadFlag x (.inv ℓ) s hs) _ _ fun K s₁ _ => by
         simp [StateT.run, withBadFlag, omdlRealStep, r, pmf_norm]
 
-/-- Full-program simulation equivalence between `omdlRealStep x` and `RandomPermutation.answer`. -/
-theorem omdlReal_eq_lazy [NeZero q] (x : Fin k → ZMod q)
+private theorem omdlReal_eq_lazy [NeZero q] (x : Fin k → ZMod q)
     (D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)) :
     ((OracleComp.interpret (withBadFlag (omdlRealStep x)) (omdlPrimGame D)).run
         (⟨[], []⟩, false)).map (fun ⟨a, st, _⟩ => (a, omdlRep x st.tab)) =
@@ -770,7 +710,7 @@ theorem omdlReal_eq_lazy [NeZero q] (x : Fin k → ZMod q)
     (fun q => hinv (omdlToPrim q)) (omdlRealStep_query_map x) (D (u none) fun i => u (some i))
     s₁ hs₁
 
-theorem detOmdlGame_eq_real [NeZero q]
+public theorem detOmdlGame_eq_real [NeZero q]
     (D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)) :
     detOmdlGame k D =
       (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun x =>

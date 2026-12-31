@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Basic
+public import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Defs
+import CslibFrontier.Crypto.Models.GGMOneMore.Core
+import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Basic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -21,21 +23,20 @@ import Mathlib.Data.Nat.Choose.Bounds
 # Adaptive One-More Discrete Logarithm (OMDL) Lower Bounds in the Generic Group Model
 
 This module proves the tight information-theoretic lower bound for the adaptive One-More Discrete
-Logarithm (`OMDL`) game `ggmOmdlGame` defined in `GGMOneMore.OMDL.Basic`, together with a closed
+Logarithm (`OMDL`) game `ggmOmdlGame` defined in `GGMOneMore.OMDL.Defs`, together with a closed
 non-vacuous sharpness witness `omdlHelperGuessAdv`.
 
 ## Proof summary
 
-1. By `Internal.detOmdlGame_eq_real` and `OracleComp.identicalUntilBad_withBadFlag`, the real game
-   success probability is bounded by the sum of the symbolic winning probability and the symbolic
-   bad-flag probability.
+1. By relabeling, coin-fixing, lazy-permutation coupling, and the identical-until-bad lemma, the
+   real game success probability is bounded by the sum of the symbolic winning probability and the
+   symbolic bad-flag probability.
 2. Both terms are bounded directly by structural induction on the deterministic primitive-oracle
-   tree, using exact uniform disintegration over affine solution subspaces
-   (`Internal.uniform_affSol_bind_disintegrate`):
-   * `omdlSymBad_le`: each new table entry collides with existing entries with probability at most
-     `tab.length / q`, summing to `C(3 * qG + qD + k + 1, 2) / q`.
-   * `omdlSymWin_le`: each independent `.dlog` query reduces `affSol C` by a factor of `q`, so
-     after at most `qD <= k` helper queries any final guess succeeds with probability at most
+   tree, using exact uniform disintegration over affine solution subspaces:
+   * each new table entry collides with existing entries with probability at most `tab.length / q`,
+     summing to `C(3 * qG + qD + k + 1, 2) / q`;
+   * each independent `.dlog` query reduces the solution subspace by a factor of `q`, so after at
+     most `qD <= k` helper queries any final guess succeeds with probability at most
      `1 / q ^ (k - qD)`.
 3. `omdlHelperGuessAdv` makes `0` `.group` queries and `min qD k` (at most `qD`, and `qD` when
    `qD <= k`) `.dlog` queries in the adaptive OMDL game and wins `ggmOmdlGame k` with exact
@@ -219,40 +220,32 @@ theorem omdlSymBad_branch_step [NeZero q] (hq : q.Prime) {α : Type}
   conv_rhs => rw [show n = (n - 1) + 1 by omega]
   rw [choose_two_step]
 
-theorem omdlSymBad_evalDlog_step [NeZero q] (hq : q.Prime) {α : Type} {n : ℕ}
-    {st : OmdlSt k q} (hInd : AffIndep st.cons) {K : AffForm k q}
-    {cont : ZMod q → OracleComp (OmdlPrimSpec k q) α}
+theorem uniform_affSol_evalDlog_apply_le [NeZero q] (hq : q.Prime)
+    (st : OmdlSt k q) (hInd : AffIndep st.cons) (K : AffForm k q)
+    {α : Type} (a : α) (B : ℝ≥0∞)
+    (f : ZMod q → OmdlSt k q → (Fin k → ZMod q) → PMF α)
     (hconst : ∀ c,
       ((PMF.uniformOfFinset (affSol st.cons) (affSol_nonempty_of_affIndep hq hInd)).bind fun x =>
-        ((OracleComp.interpret (withBadFlag (omdlSymStep x)) (cont c)).run (st, false)).map
-          fun ⟨_, _, b⟩ => b) true ≤
-        ((((st.tab.length + n).choose 2 - st.tab.length.choose 2) : ℕ) : ℝ≥0∞) / q)
+        f c st x) a ≤ B)
     (hnonconst : ∀ (hc : ¬ affIsConst st.cons K) (y : ZMod q),
       ((PMF.uniformOfFinset (affSol ((K, y) :: st.cons))
         (affSol_nonempty_of_affIndep hq ⟨hInd, hc⟩)).bind fun x =>
-        ((OracleComp.interpret (withBadFlag (omdlSymStep x)) (cont y)).run
-          ({ st with cons := (K, y) :: st.cons }, false)).map fun ⟨_, _, b⟩ => b) true ≤
-        ((((st.tab.length + n).choose 2 - st.tab.length.choose 2) : ℕ) : ℝ≥0∞) / q) :
+        f y { st with cons := (K, y) :: st.cons } x) a ≤ B) :
     ((PMF.uniformOfFinset (affSol st.cons) (affSol_nonempty_of_affIndep hq hInd)).bind fun x =>
-      (omdlSymStep x (.evalDlog K) st).bind fun y =>
-        ((OracleComp.interpret (withBadFlag (omdlSymStep x)) (cont y.1)).run y.2).map
-          fun ⟨_, _, b⟩ => b) true ≤
-      ((((st.tab.length + n).choose 2 - st.tab.length.choose 2) : ℕ) : ℝ≥0∞) / q := by
+      f (affEval x K)
+        { st with cons := if affIsConst st.cons K then st.cons else (K, affEval x K) :: st.cons }
+        x) a ≤ B := by
   have hne := affSol_nonempty_of_affIndep hq hInd
-  simp only [omdlSymStep, PMF.pure_bind]
   by_cases hc : affIsConst st.cons K
   · obtain ⟨c, hc_eq⟩ := hc
     simp only [show affIsConst st.cons K from ⟨c, hc_eq⟩, ↓reduceIte]
-    rw [Cslib.Probability.PMF.bind_congr_on_support _ _
-      (fun x => ((OracleComp.interpret (withBadFlag (omdlSymStep x)) (cont c)).run
-        (st, false)).map fun ⟨_, _, b⟩ => b) fun x hx => by
-        rw [PMF.mem_support_uniformOfFinset_iff] at hx
-        rw [hc_eq x hx]]
+    rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun x => f c st x) fun x hx => by
+      rw [PMF.mem_support_uniformOfFinset_iff] at hx
+      rw [hc_eq x hx]]
     exact hconst c
   · simp only [hc, ↓reduceIte]
-    rw [uniform_affSol_bind_disintegrate hq hne hc (fun y x =>
-      ((OracleComp.interpret (withBadFlag (omdlSymStep x)) (cont y)).run
-        ({ st with cons := (K, y) :: st.cons }, false)).map fun r => r.2.2)]
+    rw [uniform_affSol_bind_disintegrate hq hne hc
+      (fun y x => f y { st with cons := (K, y) :: st.cons } x)]
     exact PMF.bind_apply_le_on_support _ fun y _ => hnonconst hc y
 
 theorem omdlSymBad_le [NeZero q] (hq : q.Prime) {α : Type}
@@ -278,23 +271,21 @@ theorem omdlSymBad_le [NeZero q] (hq : q.Prime) {α : Type}
         (st, false) = _
       rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
       simp only [StateT.run, withBadFlag, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def,
-        Bool.false_or]
-      congr 1
+        Bool.false_or]; congr 1
     simp_rw [hbind_eq, PMF.map_bind]
-    have hmono : ∀ m ≤ n,
+    have hmono {m : ℕ} (hm : m ≤ n) :
         ((((st.tab.length + m).choose 2 - st.tab.length.choose 2) : ℕ) : ℝ≥0∞) / q ≤
           ((((st.tab.length + n).choose 2 - st.tab.length.choose 2) : ℕ) : ℝ≥0∞) / q :=
-      fun _ hm => ENNReal.div_le_div_right (Nat.cast_le.mpr
+      ENNReal.div_le_div_right (Nat.cast_le.mpr
         (Nat.sub_le_sub_right (Nat.choose_le_choose 2 (by omega)) _)) _
     cases p with
     | fwd K =>
       cases hlu : omdlFindEquiv st.cons st.tab K with
       | some e =>
         simp only [omdlSymStep, hlu, PMF.pure_bind]
-        exact (ih e.2 (n - 1) (hn.2 e.2) st hInd).trans (hmono _ (Nat.sub_le n 1))
+        exact (ih e.2 (n - 1) (hn.2 e.2) st hInd).trans (hmono (Nat.sub_le n 1))
       | none =>
-        simp only [omdlSymStep, hlu, PMF.bind_map]
-        rw [PMF.bind_comm]
+        simp only [omdlSymStep, hlu, PMF.bind_map]; rw [PMF.bind_comm]
         exact PMF.bind_apply_le_on_support _ fun ℓ _ =>
           omdlSymBad_branch_step hq hInd hn.1 (omdlSymBad_step_fwd hq hInd hlu)
             (ih ℓ (n - 1) (hn.2 ℓ) { st with tab := (K, ℓ) :: st.tab } hInd)
@@ -302,18 +293,21 @@ theorem omdlSymBad_le [NeZero q] (hq : q.Prime) {α : Type}
       cases hlu : omdlKeyOf st.tab ℓ with
       | some K =>
         simp only [omdlSymStep, hlu, PMF.pure_bind]
-        exact (ih K (n - 1) (hn.2 K) st hInd).trans (hmono _ (Nat.sub_le n 1))
+        exact (ih K (n - 1) (hn.2 K) st hInd).trans (hmono (Nat.sub_le n 1))
       | none =>
-        simp only [omdlSymStep, hlu, PMF.bind_map]
-        rw [PMF.bind_comm]
+        simp only [omdlSymStep, hlu, PMF.bind_map]; rw [PMF.bind_comm]
         exact PMF.bind_apply_le_on_support _ fun b hb =>
           omdlSymBad_branch_step hq hInd hn.1 (omdlSymBad_step_inv hq hInd hb)
             (ih (0, b) (n - 1) (hn.2 (0, b)) { st with tab := ((0, b), ℓ) :: st.tab } hInd)
     | evalDlog K =>
-      exact omdlSymBad_evalDlog_step hq hInd
-        (fun c => ih c n (by simpa [omdlPrimTabCost] using hn.2 c) st hInd)
-        (fun hc y => ih y n (by simpa [omdlPrimTabCost] using hn.2 y)
-          { st with cons := (K, y) :: st.cons } ⟨hInd, hc⟩)
+      simp only [omdlSymStep, PMF.pure_bind]
+      refine uniform_affSol_evalDlog_apply_le hq st hInd K true
+        ((((st.tab.length + n).choose 2 - st.tab.length.choose 2 : ℕ) : ℝ≥0∞) / q)
+        (fun y st' x => ((OracleComp.interpret (withBadFlag (omdlSymStep x)) (cont y)).run
+          (st', false)).map fun ⟨_, _, b⟩ => b) ?_ ?_
+      · exact fun c => ih c n (by simpa [omdlPrimTabCost] using hn.2 c) st hInd
+      · exact fun hc y => ih y n (by simpa [omdlPrimTabCost] using hn.2 y)
+          { st with cons := (K, y) :: st.cons } ⟨hInd, hc⟩
 
 theorem omdlSymWin_pure_le [NeZero q] (hq : q.Prime) {C : List (AffForm k q × ZMod q)}
     (hInd : AffIndep C) {d : ℕ} (guess : Fin k → ZMod q) :
@@ -351,7 +345,6 @@ theorem omdlSymWin_le [NeZero q] (hq : q.Prime)
   | liftBind p cont ih =>
     intro d hd st hInd
     rw [OracleComp.IsCostBounded.liftBind_iff] at hd
-    have hne := affSol_nonempty_of_affIndep hq hInd
     have hbind_eq (x : Fin k → ZMod q) :
         ((OracleComp.interpret (omdlSymOracle x) (.liftBind p cont)).run st) =
           (omdlSymOracle x p st).bind fun y =>
@@ -383,22 +376,13 @@ theorem omdlSymWin_le [NeZero q] (hq : q.Prime)
     | evalDlog K =>
       have hd1 : 1 ≤ d := hd.1
       simp only [omdlSymOracle, PMF.pure_bind]
-      by_cases hc : affIsConst st.cons K
-      · obtain ⟨c, hc_eq⟩ := hc
-        simp only [show affIsConst st.cons K from ⟨c, hc_eq⟩, ↓reduceIte]
-        rw [Cslib.Probability.PMF.bind_congr_on_support _ _
-          (fun x => ((OracleComp.interpret (omdlSymOracle x) (cont c)).run st).bind fun r =>
-            PMF.pure (decide (r.1 = x))) fun x hx => by
-            rw [PMF.mem_support_uniformOfFinset_iff] at hx; rw [hc_eq x hx]]
-        exact (ih c (d - 1) (hd.2 c) st hInd).trans
-          (ENNReal.div_le_div_left (pow_le_pow_right₀ (by exact_mod_cast hq.one_le) (by omega)) 1)
-      · simp only [hc, ↓reduceIte]
-        rw [uniform_affSol_bind_disintegrate hq hne hc (fun y x =>
-          ((OracleComp.interpret (omdlSymOracle x) (cont y)).run
-            { st with cons := (K, y) :: st.cons }).bind fun r => PMF.pure (decide (r.1 = x)))]
-        refine PMF.bind_apply_le_on_support _ fun y _ =>
-          (ih y (d - 1) (hd.2 y) { st with cons := (K, y) :: st.cons } ⟨hInd, hc⟩).trans_eq
-            (by congr 2; simp only [List.length_cons]; omega)
+      refine uniform_affSol_evalDlog_apply_le hq st hInd K true _
+        (fun y st' x => ((OracleComp.interpret (omdlSymOracle x) (cont y)).run st').bind
+          fun r => PMF.pure (decide (r.1 = x)))
+        (fun c => (ih c (d - 1) (hd.2 c) st hInd).trans
+          (ENNReal.div_le_div_left (pow_le_pow_right₀ (by exact_mod_cast hq.one_le) (by omega)) 1))
+        (fun hc y => (ih y (d - 1) (hd.2 y) { st with cons := (K, y) :: st.cons }
+          ⟨hInd, hc⟩).trans_eq (by congr 2; simp only [List.length_cons]; omega))
 
 theorem detOmdlGame_apply_le [NeZero q] (hq : q.Prime) {qG qD : ℕ}
     {D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)}
@@ -452,11 +436,11 @@ end Internal
 
 /-! ### Public adaptive OMDL lower bounds and sharp non-vacuous witness -/
 
-public section
-
 section OmdlBounds
 
 variable {q : ℕ} {S : Type}
+
+public section
 
 /-- **Adaptive OMDL lower bound in the Generic Group Model, sharp binomial form.**
 For prime `q`, `k` challenge handles, and any randomized adversary `A` making at most `qG`
@@ -519,6 +503,8 @@ theorem le_of_half_le_succProbability_ggmOmdlGame [NeZero q] [Fintype S] [Nonemp
 
 /-! #### Sharp non-vacuous witness: querying `qD` challenges to `.dlog` and guessing the rest -/
 
+end
+
 /-- Query `.dlog` on the first `n` challenge handles and fill the remaining coordinates with `0`. -/
 private def omdlQueryPrefix (k : ℕ) (u : Fin k → S) :
     ℕ → ProbOracleComp (OmdlOracleSpec q S) (Fin k → ZMod q)
@@ -530,31 +516,6 @@ private def omdlQueryPrefix (k : ℕ) (u : Fin k → S) :
       return Function.update rest ⟨n, h⟩ (r.getD 0)
     else
       return rest
-
-/-- Witness adversary for adaptive OMDL: queries `.dlog` on the first `qD` challenge handles and
-guesses `0` for the remaining `k - qD` exponents (making `0` generic-group queries). -/
-def omdlHelperGuessAdv (k qD : ℕ) (_g : S) (u : Fin k → S) :
-    ProbOracleComp (OmdlOracleSpec q S) (Fin k → ZMod q) :=
-  omdlQueryPrefix k u qD
-
-/-- `omdlHelperGuessAdv k qD` uses `0` `.group` queries and at most `qD` `.dlog` queries. -/
-theorem isOmdlBounded_omdlHelperGuessAdv (k qD : ℕ) (g : S) (u : Fin k → S) :
-    IsOmdlBounded 0 qD (omdlHelperGuessAdv (q := q) k qD g u) := by
-  unfold omdlHelperGuessAdv
-  induction qD with
-  | zero => exact ⟨.pure _ 0, .pure _ 0⟩
-  | succ n ih =>
-    constructor
-    · refine (ih.1.bind (m := 0) fun rest => ?_).mono (by omega)
-      split_ifs with h
-      · exact ((OracleComp.IsCostBounded.query
-            (Sum.inr (OmdlQuery.dlog (u ⟨n, h⟩)))).bind_pure).mono (by simp [omdlGroupCost])
-      · exact .pure _ 0
-    · refine (ih.2.bind (m := 1) fun rest => ?_).mono (by omega)
-      split_ifs with h
-      · exact ((OracleComp.IsCostBounded.query
-            (Sum.inr (OmdlQuery.dlog (u ⟨n, h⟩)))).bind_pure).mono (by simp [omdlDlogCost])
-      · exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 private theorem runOmdlLabeled_omdlQueryPrefix (L : ZMod q ↪ S) {k : ℕ} (x : Fin k → ZMod q) :
     ∀ n : ℕ, runOmdlLabeled L (omdlQueryPrefix k (fun i => L (x i)) n) =
@@ -602,6 +563,33 @@ private theorem card_filter_prefix_eq [NeZero q] (k qD : ℕ) (hqD : qD ≤ k) :
   rw [← himg, Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fun,
     Fintype.card_fin, ZMod.card]
 
+public section
+
+/-- Witness adversary for adaptive OMDL: queries `.dlog` on the first `qD` challenge handles and
+guesses `0` for the remaining `k - qD` exponents (making `0` generic-group queries). -/
+def omdlHelperGuessAdv (k qD : ℕ) (_g : S) (u : Fin k → S) :
+    ProbOracleComp (OmdlOracleSpec q S) (Fin k → ZMod q) :=
+  omdlQueryPrefix k u qD
+
+/-- `omdlHelperGuessAdv k qD` uses `0` `.group` queries and at most `qD` `.dlog` queries. -/
+theorem isOmdlBounded_omdlHelperGuessAdv (k qD : ℕ) (g : S) (u : Fin k → S) :
+    IsOmdlBounded 0 qD (omdlHelperGuessAdv (q := q) k qD g u) := by
+  unfold omdlHelperGuessAdv
+  induction qD with
+  | zero => exact ⟨.pure _ 0, .pure _ 0⟩
+  | succ n ih =>
+    constructor
+    · refine (ih.1.bind (m := 0) fun rest => ?_).mono (by omega)
+      split_ifs with h
+      · exact ((OracleComp.IsCostBounded.query
+            (Sum.inr (OmdlQuery.dlog (u ⟨n, h⟩)))).bind_pure).mono (by simp [omdlGroupCost])
+      · exact .pure _ 0
+    · refine (ih.2.bind (m := 1) fun rest => ?_).mono (by omega)
+      split_ifs with h
+      · exact ((OracleComp.IsCostBounded.query
+            (Sum.inr (OmdlQuery.dlog (u ⟨n, h⟩)))).bind_pure).mono (by simp [omdlDlogCost])
+      · exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+
 /-- **Sharpness witness for adaptive OMDL:** `omdlHelperGuessAdv k qD` wins `ggmOmdlGame k` with
 exact probability `1 / q ^ (k - qD)` for every `qD <= k`. -/
 theorem succProbability_ggmOmdlGame_omdlHelperGuessAdv [NeZero q] [Fintype S]
@@ -648,8 +636,8 @@ theorem succProbability_ggmOmdlGame_omdlHelperGuessAdv [NeZero q] [Fintype S]
   rw [Game.succProbability, hmass]
   simp
 
-end OmdlBounds
-
 end
+
+end OmdlBounds
 
 end Cslib.Crypto.Models.GGMOneMore

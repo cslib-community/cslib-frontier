@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Models.GGMOneMore.Core
 public import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Relabel
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -31,8 +32,6 @@ and proves `Internal.gapRealStep_agree`, `Internal.gapSymStep_map_fst`,
 namespace Cslib.Crypto.Models.GGMOneMore
 
 open Cslib Cslib.Crypto Cslib.Crypto.GenericGroup Cslib.Probability OracleComp RandomOracle
-open Cslib.Crypto.Models.GGMOneMore.Internal
-open scoped BigOperators ENNReal NNReal
 
 namespace Internal
 
@@ -95,11 +94,6 @@ abbrev GapPrimSpec (k q : ℕ) : OracleSpec (GapPrim k q)
   | .dhMul _ => 1
   | _ => 0
 
-/-- Evaluate a symbolic polynomial handle table at `z` to obtain a lazy-permutation cache. -/
-@[expose] noncomputable def gapRep (z : Option (Fin k) → ZMod q)
-    (tab : List (GapPoly k q × ZMod q)) : List (ZMod q × ZMod q) :=
-  tab.map fun e => (MvPolynomial.eval z e.1, e.2)
-
 /-- Look up the symbolic polynomial associated with handle `ell`. -/
 @[expose] noncomputable def gapKeyOf (tab : List (GapPoly k q × ZMod q)) (ℓ : ZMod q) :
     Option (GapPoly k q) :=
@@ -115,18 +109,25 @@ abbrev GapPrimSpec (k q : ℕ) : OracleSpec (GapPrim k q)
     Finset (ZMod q) :=
   Finset.univ.filter fun b => MvPolynomial.C b ∉ tab.map Prod.fst
 
+end
+
+/-- Evaluate a symbolic polynomial handle table at `z` to obtain a lazy-permutation cache. -/
+private noncomputable def gapRep (z : Option (Fin k) → ZMod q)
+    (tab : List (GapPoly k q × ZMod q)) : List (ZMod q × ZMod q) :=
+  tab.map fun e => (MvPolynomial.eval z e.1, e.2)
+
 /-- Scalar values in `ZMod q` not yet taken at `z` by any polynomial in `tab`. -/
-@[expose] noncomputable def gapFreshValues [NeZero q] (z : Option (Fin k) → ZMod q)
+private noncomputable def gapFreshValues [NeZero q] (z : Option (Fin k) → ZMod q)
     (tab : List (GapPoly k q × ZMod q)) : Finset (ZMod q) :=
   Finset.univ.filter fun y => y ∉ tab.map fun e => MvPolynomial.eval z e.1
 
 /-- Collision predicate: some key of `tab` other than `P` evaluates to `eval z P`. -/
-@[expose] def GapClash (z : Option (Fin k) → ZMod q) (tab : List (GapPoly k q × ZMod q))
+private def GapClash (z : Option (Fin k) → ZMod q) (tab : List (GapPoly k q × ZMod q))
     (P : GapPoly k q) : Prop :=
   ∃ e ∈ tab, e.1 ≠ P ∧ MvPolynomial.eval z e.1 = MvPolynomial.eval z P
 
 /-- Flagged symbolic step for One-More Gap-DH. -/
-@[expose] noncomputable def gapSymStep [NeZero q] (z : Option (Fin k) → ZMod q) :
+public noncomputable def gapSymStep [NeZero q] (z : Option (Fin k) → ZMod q) :
     (p : GapPrim k q) → GapSt k q → PMF (GapPrimSpec k q p × (GapSt k q × Bool))
   | .fwd P, st =>
     open Classical in
@@ -159,7 +160,7 @@ abbrev GapPrimSpec (k q : ℕ) : OracleSpec (GapPrim k q)
           ((gapRep z st.tab).lookup (MvPolynomial.eval z Q)).isSome)
 
 /-- Flagged real step for One-More Gap-DH matching the lazy permutation. -/
-@[expose] noncomputable def gapRealStep [NeZero q] (z : Option (Fin k) → ZMod q) :
+public noncomputable def gapRealStep [NeZero q] (z : Option (Fin k) → ZMod q) :
     (p : GapPrim k q) → GapSt k q → PMF (GapPrimSpec k q p × (GapSt k q × Bool))
   | .fwd P, st =>
     open Classical in
@@ -199,6 +200,8 @@ abbrev GapPrimSpec (k q : ℕ) : OracleSpec (GapPrim k q)
       | none => (draw (gapFreshLabels st.tab)).map fun ℓ =>
           (ℓ, { st with tab := (Q, ℓ) :: st.tab, dhVecs := vecs' }, false)
 
+public section
+
 /-- Unflagged `z`-independent symbolic handler for One-More Gap-DH. -/
 @[expose] noncomputable def gapSymOracle [NeZero q] :
     (p : GapPrim k q) → StateT (GapSt k q) PMF (GapPrimSpec k q p)
@@ -226,7 +229,9 @@ abbrev GapPrimSpec (k q : ℕ) : OracleSpec (GapPrim k q)
     | none => (draw (gapFreshLabels st.tab)).map fun ℓ =>
         (ℓ, { st with tab := (Q, ℓ) :: st.tab, dhVecs := vecs' })
 
-theorem gapRealStep_agree [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPrim k q)
+end
+
+public theorem gapRealStep_agree [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPrim k q)
     (st : GapSt k q) (a : GapPrimSpec k q p) (st' : GapSt k q) :
     gapRealStep z p st (a, (st', false)) = gapSymStep z p st (a, (st', false)) := by
   classical
@@ -261,7 +266,7 @@ theorem gapRealStep_agree [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPri
         simp only [gapRealStep, gapSymStep, h₁, h₂, Option.isSome_some, PMF.pure_apply,
           PMF.map_apply, Prod.mk.injEq, Bool.false_eq_true, and_false, ↓reduceIte, tsum_zero]
 
-theorem gapSymStep_map_fst [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPrim k q)
+public theorem gapSymStep_map_fst [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPrim k q)
     (st : GapSt k q) :
     (gapSymStep z p st).map (Prod.map id Prod.fst) = gapSymOracle p st := by
   classical
@@ -272,11 +277,15 @@ theorem gapSymStep_map_fst [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPr
   | dhMul P =>
     cases h : st.tab.lookup (gapVarY * P) <;> simp [gapSymStep, gapSymOracle, h, pmf_norm]
 
+public section
+
 /-- Bad event of a symbolic One-More Gap-DH state: table collision or DDH false positive at `z`. -/
 @[expose] def GapBadEvent (z : Option (Fin k) → ZMod q) (st : GapSt k q) : Prop :=
   HasImageCollision (MvPolynomial.eval z) st.tab ∨
     ∃ t ∈ st.ddhChecks, t.prod ≠ t.lhs * t.rhs ∧
       MvPolynomial.eval z t.prod = MvPolynomial.eval z t.lhs * MvPolynomial.eval z t.rhs
+
+end
 
 private theorem gapSymStep_support [NeZero q] {z : Option (Fin k) → ZMod q} {st : GapSt k q}
     (p : GapPrim k q) {y : GapPrimSpec k q p × (GapSt k q × Bool)}
@@ -323,7 +332,7 @@ private theorem gapSymStep_support [NeZero q] {z : Option (Fin k) → ZMod q} {s
       exact ⟨e, .tail _ he, (gapVarY * P, ℓ), .head _,
         (bne_iff_ne.mp (List.lookup_eq_none_iff.mp h₁ e he)).symm, (Prod.mk.inj heq).1⟩
 
-theorem gapSymFlag_preserve [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPrim k q)
+public theorem gapSymFlag_preserve [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapPrim k q)
     (s : GapSt k q × Bool) (hs : s.2 = true → GapBadEvent z s.1) (a : GapPrimSpec k q p)
     (s' : GapSt k q × Bool) (h : (a, s') ∈ (withBadFlag (gapSymStep z) p s).support) :
     s'.2 = true → GapBadEvent z s'.1 := by
@@ -333,6 +342,8 @@ theorem gapSymFlag_preserve [NeZero q] (z : Option (Fin k) → ZMod q) (p : GapP
   rcases hs hs' with hcol | ⟨t, ht, hne, hev⟩
   · exact Or.inl (hcol.mono hsubT)
   · exact Or.inr ⟨t, hsubD ht, hne, hev⟩
+
+public section
 
 /-- Initial polynomial for generator (`none`), public key (`some none`), and challenges
 (`some (some i)`). -/
@@ -383,7 +394,7 @@ end
 /-! ### Private lazy-permutation bridge proving `detGapGame_eq_real` -/
 
 /-- Consistency invariant: `gapRep z tab` is a partial bijection. -/
-def GapConsistent (z : Option (Fin k) → ZMod q) (tab : List (GapPoly k q × ZMod q)) :
+private def GapConsistent (z : Option (Fin k) → ZMod q) (tab : List (GapPoly k q × ZMod q)) :
     Prop :=
   RandomPermutation.IsPartialBijection (gapRep z tab)
 
@@ -628,6 +639,45 @@ theorem gapConsistent_withBadFlag [NeZero q] (z : Option (Fin k) → ZMod q) (p 
   exact (show y.2.1 = s'.1 from congrArg (fun r => r.2.1) heq) ▸
     gapConsistent_of_mem_support_realStep hs p hy
 
+private theorem withBadFlag_map_state {I Q Q' B : Type} {spec : I → Type}
+    (step : (i : I) → Q → PMF (spec i × (Q × Bool))) (i : I) (s : Q × Bool) (φ : spec i → B)
+    (r : Q → Q') {m : PMF (B × Q')}
+    (h : ((step i s.1).map fun y => (φ y.1, r y.2.1)) = m) :
+    ((withBadFlag step i).run s).map (fun y => (φ y.1, r y.2.1)) = m := by
+  simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst,
+    Prod.map_snd, id_eq] using h
+
+private theorem withBadFlag_gapRealStep_fwd_map [NeZero q] {z : Option (Fin k) → ZMod q}
+    {s : GapSt k q × Bool} (hs : GapConsistent z s.1.tab) (P : GapPoly k q) :
+    ((withBadFlag (gapRealStep z) (GapPrim.fwd P)).run s).map
+        (fun y => (y.1, gapRep z y.2.1.tab)) =
+      (RandomPermutation.answer (.forward (MvPolynomial.eval z P))).run (gapRep z s.1.tab) :=
+  withBadFlag_map_state (gapRealStep z) (GapPrim.fwd P) s id (gapRep z ·.tab)
+    (gapRealStep_fwd_map hs P)
+
+private theorem withBadFlag_gapRealStep_inv_map [NeZero q] {z : Option (Fin k) → ZMod q}
+    {s : GapSt k q × Bool} (hs : GapConsistent z s.1.tab) (ℓ : ZMod q) :
+    ((withBadFlag (gapRealStep z) (GapPrim.inv ℓ)).run s).map
+        (fun y => (MvPolynomial.eval z y.1, gapRep z y.2.1.tab)) =
+      (RandomPermutation.answer (.inverse ℓ)).run (gapRep z s.1.tab) :=
+  withBadFlag_map_state (gapRealStep z) (GapPrim.inv ℓ) s (MvPolynomial.eval z) (gapRep z ·.tab)
+    (gapRealStep_inv_map hs ℓ)
+
+private theorem gapInv_bind_eq [NeZero q] {B B' : Type} (z : Option (Fin k) → ZMod q)
+    (ℓ : ZMod q) (s : GapSt k q × Bool) (hs : GapConsistent z s.1.tab)
+    (f : GapPoly k q × (GapSt k q × Bool) → PMF (B × (GapSt k q × Bool)))
+    (f' : ZMod q × List (ZMod q × ZMod q) → PMF (B' × List (ZMod q × ZMod q))) (ψ : B → B')
+    (hf : ∀ P s₁, GapConsistent z s₁.1.tab →
+      (f (P, s₁)).map (fun x => (ψ x.1, gapRep z x.2.1.tab)) =
+        f' (MvPolynomial.eval z P, gapRep z s₁.1.tab)) :
+    (((withBadFlag (gapRealStep z) (GapPrim.inv ℓ)).run s).bind f).map
+        (fun x => (ψ x.1, gapRep z x.2.1.tab)) =
+      ((RandomPermutation.answer (.inverse ℓ)).run (gapRep z s.1.tab)).bind f' :=
+  map_bind_eq_of_step (MvPolynomial.eval z) ψ
+    (fun st : GapSt k q × Bool => gapRep z st.1.tab)
+    (fun st : GapSt k q × Bool => GapConsistent z st.1.tab)
+    (withBadFlag_gapRealStep_inv_map hs ℓ) (gapConsistent_withBadFlag z (.inv ℓ) s hs) _ _ hf
+
 /-- One-query simulation equivalence between `gapRealStep z` and `RandomPermutation.answer`. -/
 theorem gapRealStep_query_map [NeZero q] (z : Option (Fin k) → ZMod q)
     (query : OmGapDhQuery q (ZMod q)) (s : GapSt k q × Bool) (hs : GapConsistent z s.1.tab) :
@@ -636,59 +686,38 @@ theorem gapRealStep_query_map [NeZero q] (z : Option (Fin k) → ZMod q)
       (OracleComp.interpret RandomPermutation.answer (gapToPerm (z none) query)).run
         (gapRep z s.1.tab) := by
   let r (st : GapSt k q × Bool) := gapRep z st.1.tab
-  let I (st : GapSt k q × Bool) : Prop := GapConsistent z st.1.tab
-  have hfwd (st : GapSt k q × Bool) (hst : I st) (P : GapPoly k q) :
-      ((withBadFlag (gapRealStep z) (.fwd P)).run st).map (fun y => (y.1, r y.2)) =
-        (RandomPermutation.answer (.forward (MvPolynomial.eval z P))).run (r st) := by
-    simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst,
-      Prod.map_snd, id_eq, r] using gapRealStep_fwd_map hst P
-  have hinv (st : GapSt k q × Bool) (hst : I st) (ℓ : ZMod q) :
-      ((withBadFlag (gapRealStep z) (.inv ℓ)).run st).map
-        (fun y => (MvPolynomial.eval z y.1, r y.2)) =
-        (RandomPermutation.answer (.inverse ℓ)).run (r st) := by
-    simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst,
-      Prod.map_snd, id_eq, r] using gapRealStep_inv_map hst ℓ
-  have hdh (st : GapSt k q × Bool) (hst : I st) (P : GapPoly k q) :
-      ((withBadFlag (gapRealStep z) (.dhMul P)).run st).map (fun y => (y.1, r y.2)) =
-        (RandomPermutation.answer (.forward (z none * MvPolynomial.eval z P))).run (r st) := by
-    simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst,
-      Prod.map_snd, id_eq, r] using gapRealStep_dhMul_map hst P
   cases query with
   | group gq =>
     cases gq with
     | label β =>
       simpa only [gapToPrim, gapToPerm, OracleComp.interpret_query, MvPolynomial.eval_C] using
-        hfwd s hs (MvPolynomial.C β)
+        withBadFlag_gapRealStep_fwd_map hs (MvPolynomial.C β)
     | op ℓ₁ ℓ₂ c₁ c₂ =>
       simp only [gapToPrim, gapToPerm, interp_norm, Probability.PMF.monad_bind_eq_bind,
         Probability.PMF.monad_pure_eq_pure]
-      exact map_bind_eq_of_step (MvPolynomial.eval z) id r I (hinv s hs ℓ₁)
-        (gapConsistent_withBadFlag z (.inv ℓ₁) s hs) _ _ fun P₁ s₁ hs₁ =>
-        map_bind_eq_of_step (MvPolynomial.eval z) id r I (hinv s₁ hs₁ ℓ₂)
-          (gapConsistent_withBadFlag z (.inv ℓ₂) s₁ hs₁) _ _ fun P₂ s₂ hs₂ =>
-        map_bind_eq_of_step id id r (fun _ => True)
-          (by
-            have hev : MvPolynomial.eval z (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂) =
-                c₁ * MvPolynomial.eval z P₁ + c₂ * MvPolynomial.eval z P₂ := by simp
-            exact hev ▸ hfwd s₂ hs₂ (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂))
-          (fun _ _ _ => trivial) _ _ fun _ _ _ => by simp only [PMF.pure_map, id]
+      refine gapInv_bind_eq z ℓ₁ s hs _ _ id fun P₁ s₁ hs₁ =>
+        gapInv_bind_eq z ℓ₂ s₁ hs₁ _ _ id fun P₂ s₂ hs₂ =>
+        map_bind_eq_of_step id id r (fun _ => True) ?_ (fun _ _ _ => trivial) _ _
+          fun _ _ _ => by simp only [PMF.pure_map, id]
+      have hev : MvPolynomial.eval z (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂) =
+          c₁ * MvPolynomial.eval z P₁ + c₂ * MvPolynomial.eval z P₂ := by simp
+      exact hev ▸ withBadFlag_gapRealStep_fwd_map hs₂
+        (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂)
   | ddh ℓ₁ ℓ₂ ℓ₃ =>
     simp only [gapToPrim, gapToPerm, interp_norm, Probability.PMF.monad_bind_eq_bind,
       Probability.PMF.monad_pure_eq_pure]
-    exact map_bind_eq_of_step (MvPolynomial.eval z) id r I (hinv s hs ℓ₁)
-      (gapConsistent_withBadFlag z (.inv ℓ₁) s hs) _ _ fun P₁ s₁ hs₁ =>
-      map_bind_eq_of_step (MvPolynomial.eval z) id r I (hinv s₁ hs₁ ℓ₂)
-        (gapConsistent_withBadFlag z (.inv ℓ₂) s₁ hs₁) _ _ fun P₂ s₂ hs₂ =>
-      map_bind_eq_of_step (MvPolynomial.eval z) id r I (hinv s₂ hs₂ ℓ₃)
-        (gapConsistent_withBadFlag z (.inv ℓ₃) s₂ hs₂) _ _ fun P₃ s₃ _ => by
-          simp [StateT.run, withBadFlag, gapRealStep, r, pmf_norm]
+    exact gapInv_bind_eq z ℓ₁ s hs _ _ id fun P₁ s₁ hs₁ =>
+      gapInv_bind_eq z ℓ₂ s₁ hs₁ _ _ id fun P₂ s₂ hs₂ =>
+      gapInv_bind_eq z ℓ₃ s₂ hs₂ _ _ id fun P₃ s₃ _ => by
+        simp [StateT.run, withBadFlag, gapRealStep, pmf_norm]
   | dhEval ℓ =>
     simp only [gapToPrim, gapToPerm, interp_norm, Probability.PMF.monad_bind_eq_bind,
       Probability.PMF.monad_pure_eq_pure]
-    exact map_bind_eq_of_step (MvPolynomial.eval z) id r I (hinv s hs ℓ)
-      (gapConsistent_withBadFlag z (.inv ℓ) s hs) _ _ fun P s₁ hs₁ =>
-      map_bind_eq_of_step id id r (fun _ => True) (hdh s₁ hs₁ P) (fun _ _ _ => trivial)
-        _ _ fun _ _ _ => by simp only [PMF.pure_map, id]
+    exact gapInv_bind_eq z ℓ s hs _ _ id fun P s₁ hs₁ =>
+      map_bind_eq_of_step id id r (fun _ => True)
+        (withBadFlag_map_state (gapRealStep z) (GapPrim.dhMul P) s₁ id (gapRep z ·.tab)
+          (gapRealStep_dhMul_map hs₁ P))
+        (fun _ _ _ => trivial) _ _ fun _ _ _ => by simp only [PMF.pure_map, id]
 
 /-- Full-program simulation equivalence between `gapRealStep z` and `RandomPermutation.answer`. -/
 theorem gapReal_eq_lazy [NeZero q] {qD : ℕ} (z : Option (Fin k) → ZMod q)
@@ -708,11 +737,9 @@ theorem gapReal_eq_lazy [NeZero q] {qD : ℕ} (z : Option (Fin k) → ZMod q)
   simp only [gapPrimGame, gapPermGame, interp_norm, Probability.PMF.monad_bind_eq_bind]
   refine map_bind_eq_of_step (fun (t : Option (Option (Fin k)) → ZMod q) o => id (t o)) ψ r I
     (map_run_tabulateM _ _ _ _ id rfl r I (gapConsistent_withBadFlag z)
-      (fun o s hs => by
-        simpa only [OracleComp.interpret_query, StateT.run, withBadFlag, PMF.map_comp,
-          Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq, eval_gapStartKey, r] using
-          gapRealStep_fwd_map hs (gapStartKey o)) _ (⟨[], [], []⟩, false)
-      RandomPermutation.isPartialBijection_nil)
+      (fun o s hs => by simpa [OracleComp.interpret_query, eval_gapStartKey] using
+        withBadFlag_gapRealStep_fwd_map hs (gapStartKey o))
+      _ (⟨[], [], []⟩, false) RandomPermutation.isPartialBijection_nil)
     (hinv _ _ RandomPermutation.isPartialBijection_nil) _ _ fun u s₁ hs₁ =>
     map_bind_eq_of_step id ψ r I (by
       rw [OracleComp.interpret_interpret, OracleComp.interpret_interpret]
@@ -727,21 +754,17 @@ theorem gapReal_eq_lazy [NeZero q] {qD : ℕ} (z : Option (Fin k) → ZMod q)
     simp only [interp_norm, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
     exact map_bind_eq_of_step (fun (t : Fin (qD + 1) → GapPoly k q) r => MvPolynomial.eval z (t r))
       ψ r I
-      (map_run_tabulateM (R := GapPoly k q) (R' := ZMod q)
-        (withBadFlag (gapRealStep z)) RandomPermutation.answer
+      (map_run_tabulateM (R := GapPoly k q) (R' := ZMod q) (withBadFlag (gapRealStep z))
+        RandomPermutation.answer
         (fun j => OracleComp.query (spec := GapPrimSpec k q) (.inv (f j).2))
         (fun j => OracleComp.query (spec := RandomPermutation.PermOracleSpec (ZMod q))
           (.inverse (f j).2))
         (MvPolynomial.eval z) (by simp) r I (gapConsistent_withBadFlag z)
-        (fun j s hs => by
-          simpa only [OracleComp.interpret_query, StateT.run, withBadFlag, PMF.map_comp,
-            Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq, r] using
-            gapRealStep_inv_map hs (f j).2) _ s₂ hs₂)
+        (fun j s hs => by simpa [OracleComp.interpret_query] using
+          withBadFlag_gapRealStep_inv_map hs (f j).2) _ s₂ hs₂)
       (hinv _ s₂ hs₂) _ _ fun _ _ _ => by simp [ψ, pmf_norm]
 
-public section
-
-theorem detGapGame_eq_real [NeZero q] {qD : ℕ}
+public theorem detGapGame_eq_real [NeZero q] {qD : ℕ}
     (D : ZMod q → ZMod q → (Fin k → ZMod q) →
       OracleComp (OmGapDhOracleSpec q (ZMod q)) (Option (Fin (qD + 1) → Fin k × ZMod q))) :
     detGapGame k qD D =
@@ -757,8 +780,6 @@ theorem detGapGame_eq_real [NeZero q] {qD : ℕ}
   simp only [PMF.map_comp, Function.comp_def] at hmap
   have heq := hlazy.trans hmap.symm
   simpa only [pmf_norm] using congrArg (·.bind fun out => PMF.pure (truncWin z out)) heq
-
-end
 
 end GapDhSymbolic
 

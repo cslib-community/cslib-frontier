@@ -7,7 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Basic
+public import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Defs
+import CslibFrontier.Crypto.Models.GGMOneMore.Core
+import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Relabel
+import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Basic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -24,26 +27,26 @@ import Mathlib.Data.Nat.Choose.Bounds
 # Adaptive One-More Gap Diffie-Hellman (OMGapDH) Lower Bounds in the Generic Group Model
 
 This module proves the adaptive One-More Gap Diffie-Hellman (`OMGapDH`) lower bound in the Generic
-Group Model (`ggmOmGapDhGame` from `GGMOneMore.GapDH.Basic`), its Gap-CDH (`k = 1, qD = 0`)
+Group Model (`ggmOmGapDhGame` from `GGMOneMore.GapDH.Defs`), its Gap-CDH (`k = 1, qD = 0`)
 specialization with a full 3-element DDH oracle, and a closed non-vacuous witness
 `omGapDhHelperGuessAdv` for every `qD < k`.
 
 ## Proof summary
 
-1. By `Internal.detGapGame_eq_real` and `OracleComp.identicalUntilBad_withBadFlag`, the real game
-   success probability is bounded by the symbolic winning probability plus the symbolic bad-event
-   probability (`Internal.GapBadEvent`).
-2. `GapSymInv` tracks two structural invariants across the `z`-independent symbolic run
-   `gapSymOracle`:
-   * every polynomial in `st.tab` (and every component of every triple in `st.ddhChecks`) has total
-     degree at most `1 + st.dhVecs.length <= qD + 1`;
-   * every `gapCoeffYX P` for `P in st.tab` lies in `Submodule.span (ZMod q) st.dhVecs.toFinset`.
+1. By relabeling, claim truncation, coin-fixing, lazy-permutation coupling, and the
+   identical-until-bad lemma, the real game success probability is bounded by the symbolic winning
+   probability plus the symbolic bad-event probability (a table collision or DDH false positive).
+2. Two structural invariants are maintained across the `z`-independent symbolic run:
+   * every polynomial in the handle table and every DDH-check triple has total degree at most
+     `1 + dhVecs.length <= qD + 1`;
+   * every `Y * X_i` coefficient vector in the handle table lies in the linear span of the
+     vectors added by `.dhEval` queries.
 3. Averaging over uniform `z = (sk, x)`:
    * pairwise table collisions contribute at most `C(N, 2) * (qD + 1) / q` where
      `N = 3 * qG + 3 * qDDH + 3 * qD + k + 3`;
    * DDH false positives contribute at most `2 * qDDH * (qD + 1) / q`;
-   * `exists_ne_Y_mul_X_of_span_le` guarantees at least one output polynomial differs from
-     `gapVarY * gapVarX (idx r)`, contributing at most `(qD + 2) / q` via Schwartz-Zippel.
+   * the `Y * X_i` rank obstruction guarantees at least one output polynomial differs from
+     `Y * X_{idx r}`, contributing at most `(qD + 2) / q` via Schwartz-Zippel.
 4. `omGapDhHelperGuessAdv` makes `0` group queries, `0` DDH queries, and `qD` adaptive `.dhEval`
    queries and wins `ggmOmGapDhGame k qD` with exact probability `(2 * q - 1) / q ^ 2`.
 
@@ -684,11 +687,11 @@ end Internal
 
 /-! ### Public adaptive One-More Gap-DH lower bounds, Gap-CDH specialization, and witness -/
 
-public section
-
 section GapDhBounds
 
 variable {q : ℕ} {S : Type}
+
+public section
 
 /-- **Adaptive One-More Gap-DH lower bound in the Generic Group Model, sharp binomial form.**
 For prime `q`, `k` challenge handles, and any randomized adversary `A` making at most `qG`
@@ -747,6 +750,8 @@ theorem succProbability_ggmGapCdh_le_choose [NeZero q] [Fintype S] [DecidableEq 
 
 /-! #### Closed non-vacuous witness: `qD` adaptive `.dhEval` queries plus one `pk` guess -/
 
+end
+
 /-- Query `.dhEval` on the first `n` challenge handles and collect the resulting `(index, handle)`
 claims. -/
 private def gapQueryPrefix (k : ℕ) (u : Fin k → S) :
@@ -759,14 +764,6 @@ private def gapQueryPrefix (k : ℕ) (u : Fin k → S) :
       return (⟨n, h⟩, r.getD (u ⟨n, h⟩)) :: rest
     else
       return rest
-
-/-- Non-vacuous witness adversary for adaptive One-More Gap-DH: makes `0` `.group` queries, `0`
-`.ddh` queries, and `qD` adaptive `.dhEval` queries on the first `qD` challenge handles, then
-appends the `(qD)`-th challenge paired with `pk` (guessing `x qD = 1` or `sk = 0`). -/
-def omGapDhHelperGuessAdv (k qD : ℕ) (hqD : qD < k) (_g pk : S) (u : Fin k → S) :
-    ProbOracleComp (OmGapDhOracleSpec q S) (List (Fin k × S)) := do
-  let prefixClaims ← gapQueryPrefix k u qD
-  return (⟨qD, hqD⟩, pk) :: prefixClaims
 
 private theorem isOmGapDhBounded_gapQueryPrefix (k : ℕ) (u : Fin k → S) :
     ∀ n : ℕ, IsOmGapDhBounded 0 0 n (gapQueryPrefix (q := q) k u n)
@@ -788,15 +785,6 @@ private theorem isOmGapDhBounded_gapQueryPrefix (k : ℕ) (u : Fin k → S) :
       · exact ((OracleComp.IsCostBounded.query (Sum.inr (OmGapDhQuery.dhEval _))).bind_pure).mono
           (by simp [omGapDhEvalCost])
       · exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
-/-- `omGapDhHelperGuessAdv` uses `0` `.group` queries, `0` `.ddh` queries, and at most `qD`
-`.dhEval` helper queries. -/
-theorem isOmGapDhBounded_omGapDhHelperGuessAdv (k qD : ℕ) (hqD : qD < k) (g pk : S)
-    (u : Fin k → S) :
-    IsOmGapDhBounded 0 0 qD (omGapDhHelperGuessAdv (q := q) k qD hqD g pk u) := by
-  unfold omGapDhHelperGuessAdv
-  have h := isOmGapDhBounded_gapQueryPrefix (q := q) k u qD
-  exact ⟨h.1.bind_pure, h.2.1.bind_pure, h.2.2.bind_pure⟩
 
 private theorem runOmGapDhLabeled_gapQueryPrefix (L : ZMod q ↪ S) (sk : ZMod q) {k : ℕ}
     (x : Fin k → ZMod q) :
@@ -835,6 +823,25 @@ private theorem prob_sk_eq_zero_or_x_eq_one [NeZero q] {k : ℕ} (idx : Fin k) :
   norm_cast
   have := NeZero.pos q
   omega
+
+public section
+
+/-- Non-vacuous witness adversary for adaptive One-More Gap-DH: makes `0` `.group` queries, `0`
+`.ddh` queries, and `qD` adaptive `.dhEval` queries on the first `qD` challenge handles, then
+appends the `(qD)`-th challenge paired with `pk` (guessing `x qD = 1` or `sk = 0`). -/
+def omGapDhHelperGuessAdv (k qD : ℕ) (hqD : qD < k) (_g pk : S) (u : Fin k → S) :
+    ProbOracleComp (OmGapDhOracleSpec q S) (List (Fin k × S)) := do
+  let prefixClaims ← gapQueryPrefix k u qD
+  return (⟨qD, hqD⟩, pk) :: prefixClaims
+
+/-- `omGapDhHelperGuessAdv` uses `0` `.group` queries, `0` `.ddh` queries, and at most `qD`
+`.dhEval` helper queries. -/
+theorem isOmGapDhBounded_omGapDhHelperGuessAdv (k qD : ℕ) (hqD : qD < k) (g pk : S)
+    (u : Fin k → S) :
+    IsOmGapDhBounded 0 0 qD (omGapDhHelperGuessAdv (q := q) k qD hqD g pk u) := by
+  unfold omGapDhHelperGuessAdv
+  have h := isOmGapDhBounded_gapQueryPrefix (q := q) k u qD
+  exact ⟨h.1.bind_pure, h.2.1.bind_pure, h.2.2.bind_pure⟩
 
 /-- **Non-vacuous witness for adaptive One-More Gap-DH:** for prime `q` and every `qD < k`,
 `omGapDhHelperGuessAdv k qD hqD` wins `ggmOmGapDhGame k qD` with exact probability
@@ -899,8 +906,8 @@ theorem succProbability_ggmOmGapDhGame_omGapDhHelperGuessAdv [NeZero q] [Fintype
   · ennreal_to_nnreal [Game.succProbability] using hmass.le
   · ennreal_to_nnreal [Game.succProbability] using hmass.ge
 
-end GapDhBounds
-
 end
+
+end GapDhBounds
 
 end Cslib.Crypto.Models.GGMOneMore
