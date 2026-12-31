@@ -27,15 +27,13 @@ register_result "uc-typedpush-adaptive-to-static" where
     adaptiveTypedPushAdvantage_static_clampStatic_le,
     adaptiveTypedPush_static_of_adaptive_of_queryBounded,
     adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game,
-    adaptiveEmulatesWithin_adaptive_to_adaptiveTypedPush_game,
     adaptiveEmulatesWithin_to_ucTypedPush_game,
     adaptiveEmulatesWithin_to_ucTypedPush_of_unitErasing
   ]
   corollaries := [
     adaptiveTypedPushGame_ofStatic_eq_ucTypedPushGame,
     adaptiveTypedPushGame_static_eq_adaptive_of_noCorrupt,
-    adaptiveTypedPushGame_indistinguishableWithin_adaptiveWorld,
-    adaptiveEmulatesWithin_adaptive_to_ucTypedPush_game
+    adaptiveTypedPushGame_indistinguishableWithin_adaptiveWorld
   ]
   review := .recorded
   scope := "Library-original infrastructure in the statistical, unbounded-local-computation, \

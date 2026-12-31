@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticConcrete
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.StaticBridge
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.StaticBridge
 import CslibFrontier.Probability.PMF.Bool
 
 /-!
@@ -56,9 +58,7 @@ with plain static `ucTypedPushSystem` only on lifted static adversaries
   `adaptiveTypedPush_static_of_adaptive_of_queryBounded`: pointwise concrete and native
   `adaptiveTypedPushSystem` static-from-adaptive transfer with separated real/ideal fuels.
 * `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game`,
-  `adaptiveEmulatesWithin_adaptive_to_adaptiveTypedPush_game`,
   `adaptiveEmulatesWithin_to_ucTypedPush_game`,
-  `adaptiveEmulatesWithin_adaptive_to_ucTypedPush_game`,
   `adaptiveEmulatesWithin_to_ucTypedPush_of_unitErasing`: universe-polymorphic
   `Game.IndistinguishableWithin` transfers into `adaptiveTypedPushGame` and `ucTypedPushGame`.
 
@@ -152,7 +152,9 @@ section StaticFromAdaptive
 
 variable {n : ℕ} {In Out NetQ₁ NetR₁ View₁ NetQ₂ NetR₂ View₂ AdvQ AdvR : Type}
 
-private theorem isExtQueryBounded_clampStatic {NetQ NetR View : Type}
+/-- External-query budget preservation for `UC.AdaptiveAdversary.clampStatic`: clamping `.corrupt`
+queries to `∅` preserves any external-query bound `tA`. -/
+theorem isExtQueryBounded_clampStatic {NetQ NetR View : Type}
     {A : UC.AdaptiveAdversary n In Out NetQ NetR View AdvQ AdvR} {κ tA : ℕ}
     (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) tA) :
     ∀ q s, ProbOracleComp.IsQueryBounded (((A.clampStatic.machine κ).handle q).run s) tA :=
@@ -164,23 +166,21 @@ private theorem isExtQueryBounded_clampStatic {NetQ NetR View : Type}
       exacts [OracleComp.IsCostBounded.query _, (OracleComp.IsCostBounded.pure _ 0).mono (by simp)]
     | .inr (.party _ _) | .inr (.net _) => .query _) (hA q s)
 
-private theorem isExtQueryBounded_statusProbeEnv (C₀ : ℕ → Finset (Fin n)) (κ : ℕ)
+/-- `UC.statusProbeEnv` makes at most `1` external query. -/
+theorem isExtQueryBounded_statusProbeEnv (C₀ : ℕ → Finset (Fin n)) (κ : ℕ)
     (z : List Bool) :
     ProbOracleComp.IsQueryBounded
       (UC.statusProbeEnv (In := In) (Out := Out) (AdvQ := AdvQ) (AdvR := AdvR) C₀ κ z) 1 :=
   (OracleComp.IsCostBounded.query _).bind (m := 0) fun _ => .pure _ 0
 
-private theorem isExtQueryBounded_statusPostEnv (C₀ : ℕ → Finset (Fin n)) (target : Bool)
+/-- `UC.statusPostEnv` adds at most `1` external query (the trailing `.status` probe) to a
+`bZ`-external-query-bounded environment `Z`. -/
+theorem isExtQueryBounded_statusPostEnv (C₀ : ℕ → Finset (Fin n)) (target : Bool)
     {Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR} {κ bZ : ℕ} {z : List Bool}
     (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) :
     ProbOracleComp.IsQueryBounded (UC.statusPostEnv C₀ target Z κ z) (bZ + 1) :=
   hZ.bind (m := 1) fun _ =>
     (OracleComp.IsCostBounded.query _).bind (m := 0) fun _ => .pure _ 0
-
-private theorem isExtQueryBounded_of_total {ι α : Type} {spec : ι → Type}
-    {p : ProbOracleComp spec α} {b : ℕ} (h : OracleComp.IsQueryBounded p b) :
-    ProbOracleComp.IsQueryBounded p b :=
-  h.of_le fun q => by cases q <;> simp
 
 private theorem toReal_sub_le_statusPost
     (P : UC.AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁)
@@ -334,8 +334,11 @@ theorem adaptiveTypedPush_static_of_adaptive_of_queryBounded (mode : UC.Corrupti
 
 /-- Universe-polymorphic (`{Resource : Type*}`) concrete `.static` transfer into
 `adaptiveTypedPushGame` with separated real/ideal fuels, enforcing `S.initial = A.initial` and
-`S.NoNewCorrupt` with zero status-probe shift. -/
+`S.NoNewCorrupt` so the ideal side holds identically in every `mode : UC.CorruptionMode`
+(`StaticBridge`) with zero status-probe shift. (Callers starting from
+`UC.AdaptiveEmulatesWithin .adaptive` compose directly via `.static_of_adaptive`.) -/
 theorem adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game
+    (mode : UC.CorruptionMode)
     {P : UC.AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
     {Q : UC.AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
     {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
@@ -356,62 +359,29 @@ theorem adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game
       (∀ κ, (S.machine κ).IsBounded (g.eval (κ + qA κ))) ∧
       Game.IndistinguishableWithin
         (adaptiveTypedPushGame .static P A fuel₁)
-        (adaptiveTypedPushGame .static Q S fuel₂)
+        (adaptiveTypedPushGame mode Q S fuel₂)
         Within (fun κ r => ε (Polynomial.C (qA κ)) (Polynomial.C (toCalls κ r)) κ) := by
   obtain ⟨S, hinit, hno, hS, hInd⟩ :=
     UC.adaptiveEmulatesWithin_to_static_game h A qA hA toCalls hWithin
   refine ⟨S, hinit, hno, hS, fun κ r test hw => ?_⟩
-  have hZ := isExtQueryBounded_of_total (hWithin κ r test hw)
-  rw [adaptiveTypedPushGame_eq_adaptiveWorld .static P A fuel₁ hZ
-      (fun q s => isExtQueryBounded_of_total ((hA κ).2 q s)) (hfuel₁ κ r test hw),
-    adaptiveTypedPushGame_eq_adaptiveWorld .static Q S fuel₂ hZ
-      (fun q s => isExtQueryBounded_of_total ((hS κ).2 q s)) (hfuel₂ κ r test hw)]
-  exact hInd κ r test hw
-
-/-- Universe-polymorphic `.adaptive`-to-`.static`/`.adaptive` transfer into
-`adaptiveTypedPushGame`: composes `UC.AdaptiveEmulatesWithin.static_of_adaptive` (shifting
-`toCalls κ r` to `toCalls κ r + 1`) and `StaticBridge` so the ideal side holds identically in
-every `mode : UC.CorruptionMode` at the same `fuel₂`. -/
-theorem adaptiveEmulatesWithin_adaptive_to_adaptiveTypedPush_game
-    (mode : UC.CorruptionMode)
-    {P : UC.AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
-    {Q : UC.AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
-    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h : UC.AdaptiveEmulatesWithin .adaptive P Q g ε)
-    (A : UC.AdaptiveAdversary n In Out NetQ₁ NetR₁ View₁ AdvQ AdvR)
-    (qA : ℕ → ℕ) (hA : ∀ κ, (A.machine κ).IsBounded (qA κ))
-    {Resource : Type*}
-    {Within : ℕ → Resource → UC.AdaptiveTest n In Out AdvQ AdvR → Prop}
-    (toCalls : ℕ → Resource → ℕ)
-    (hWithin : ∀ κ r test, Within κ r test → UC.AdaptiveEnvWithin κ (toCalls κ r) test)
-    {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
-    (hfuel₁ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (toCalls κ r) (qA κ) ≤ fuel₁ κ test.aux)
-    (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (toCalls κ r) (g.eval (κ + qA κ)) ≤ fuel₂ κ test.aux) :
-    ∃ S : UC.AdaptiveAdversary n In Out NetQ₂ NetR₂ View₂ AdvQ AdvR,
-      S.initial = A.initial ∧ S.NoNewCorrupt ∧
-      (∀ κ, (S.machine κ).IsBounded (g.eval (κ + qA κ))) ∧
-      Game.IndistinguishableWithin
-        (adaptiveTypedPushGame .static P A fuel₁)
-        (adaptiveTypedPushGame mode Q S fuel₂)
-        Within (fun κ r => ε (Polynomial.C (qA κ)) (Polynomial.C (toCalls κ r + 1)) κ) := by
-  obtain ⟨S, hinit, hno, hS, hInd⟩ :=
-    adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game h.static_of_adaptive A qA hA toCalls
-      hWithin hfuel₁ hfuel₂
-  refine ⟨S, hinit, hno, hS, fun κ r test hw => ?_⟩
+  have hZ : ProbOracleComp.IsQueryBounded (test.env κ test.aux) (toCalls κ r) :=
+    (hWithin κ r test hw).of_le fun q => by cases q <;> simp
   have hm : adaptiveTypedPushGame mode Q S fuel₂ test κ =
       adaptiveTypedPushGame .static Q S fuel₂ test κ := by
     cases mode
     · rfl
     · exact (adaptiveTypedPushGame_static_eq_adaptive_of_noCorrupt Q S hno fuel₂ test κ).symm
-  rw [hm]
-  simpa only [map_add, map_one] using hInd κ r test hw
+  rw [adaptiveTypedPushGame_eq_adaptiveWorld .static P A fuel₁ hZ
+      (UC.Machine.IsBounded.isExtQueryBounded (hA κ)) (hfuel₁ κ r test hw),
+    hm, adaptiveTypedPushGame_eq_adaptiveWorld .static Q S fuel₂ hZ
+      (UC.Machine.IsBounded.isExtQueryBounded (hS κ)) (hfuel₂ κ r test hw)]
+  exact hInd κ r test hw
 
 /-- Universe-polymorphic transfer from `UC.AdaptiveEmulatesWithin .static` to plain static
 `ucTypedPushGame P.toStatic A fuel₁` against `adaptiveTypedPushGame mode Q S fuel₂` (for every
 `mode : UC.CorruptionMode`, using `StaticBridge` on both sides), with zero status-probe shift and
-separated real/ideal fuels. -/
+separated real/ideal fuels. (Callers starting from `UC.AdaptiveEmulatesWithin .adaptive` compose
+directly via `.static_of_adaptive`.) -/
 theorem adaptiveEmulatesWithin_to_ucTypedPush_game
     (mode : UC.CorruptionMode)
     {P : UC.AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
@@ -439,7 +409,7 @@ theorem adaptiveEmulatesWithin_to_ucTypedPush_game
         Within (fun κ r => ε (Polynomial.C (qA κ)) (Polynomial.C (toCalls κ r)) κ) := by
   let Alift : UC.AdaptiveAdversary n In Out NetQ₁ NetR₁ View₁ AdvQ AdvR :=
     UC.AdaptiveAdversary.ofStatic A C
-  obtain ⟨S, hinit, hno, hS, hInd⟩ := adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game h
+  obtain ⟨S, hinit, hno, hS, hInd⟩ := adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game mode h
     Alift qA (fun κ => UC.AdaptiveAdversary.isBounded_ofStatic (hA κ))
     (Within := fun κ r test' => ∃ test, Within κ r test ∧ test' = test.toAdaptive) toCalls
     (fun κ r _ ⟨test, hw, hEq⟩ => hEq ▸ UC.isQueryBounded_liftPartyQuery (hWithin κ r test hw))
@@ -447,46 +417,10 @@ theorem adaptiveEmulatesWithin_to_ucTypedPush_game
     (fun κ r _ ⟨test, hw, hEq⟩ => by subst hEq; exact hfuel₁ κ r test hw)
     (fun κ r _ ⟨test, hw, hEq⟩ => by subst hEq; exact hfuel₂ κ r test hw)
   refine ⟨S, hinit, hno, hS, fun κ r test hw => ?_⟩
-  have hm : adaptiveTypedPushGame mode Q S fuel₂ test.toAdaptive κ =
-      adaptiveTypedPushGame .static Q S fuel₂ test.toAdaptive κ := by
-    cases mode
-    · rfl
-    · exact (adaptiveTypedPushGame_static_eq_adaptive_of_noCorrupt Q S hno fuel₂ _ κ).symm
   dsimp only
   rw [← adaptiveTypedPushGame_ofStatic_eq_ucTypedPushGame .static P A C fuel₁ test κ
-      (hCorrupt κ r test hw), hm]
+    (hCorrupt κ r test hw)]
   exact hInd κ r test.toAdaptive ⟨test, hw, rfl⟩
-
-/-- Adaptive-hypothesis counterpart of `adaptiveEmulatesWithin_to_ucTypedPush_game`, shifting
-`toCalls κ r` to `toCalls κ r + 1`. -/
-theorem adaptiveEmulatesWithin_adaptive_to_ucTypedPush_game
-    (mode : UC.CorruptionMode)
-    {P : UC.AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁}
-    {Q : UC.AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂}
-    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h : UC.AdaptiveEmulatesWithin .adaptive P Q g ε)
-    (A : UC.ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)
-    (C : ℕ → Finset (Fin n)) (qA : ℕ → ℕ) (hA : ∀ κ, (A κ (C κ)).IsBounded (qA κ))
-    {Resource : Type*}
-    {Within : ℕ → Resource → UC.UCTest n In Out AdvQ AdvR → Prop}
-    (toCalls : ℕ → Resource → ℕ)
-    (hCorrupt : ∀ κ r test, Within κ r test → test.corrupted = C κ)
-    (hWithin : ∀ κ r test, Within κ r test → UC.ucWithinCalls κ (toCalls κ r) test)
-    {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
-    (hfuel₁ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (toCalls κ r) (qA κ) ≤ fuel₁ κ test.aux)
-    (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (toCalls κ r) (g.eval (κ + qA κ)) ≤ fuel₂ κ test.aux) :
-    ∃ S : UC.AdaptiveAdversary n In Out NetQ₂ NetR₂ View₂ AdvQ AdvR,
-      S.initial = C ∧ S.NoNewCorrupt ∧
-      (∀ κ, (S.machine κ).IsBounded (g.eval (κ + qA κ))) ∧
-      Game.IndistinguishableWithin
-        (ucTypedPushGame P.toStatic A fuel₁)
-        (fun test κ => adaptiveTypedPushGame mode Q S fuel₂ test.toAdaptive κ)
-        Within (fun κ r => ε (Polynomial.C (qA κ)) (Polynomial.C (toCalls κ r + 1)) κ) := by
-  simpa only [map_add, map_one] using
-    adaptiveEmulatesWithin_to_ucTypedPush_game mode h.static_of_adaptive A C qA hA toCalls
-      hCorrupt hWithin hfuel₁ hfuel₂
 
 /-- Universe-polymorphic static-to-plain-`ucTypedPushGame` transfer for `Unit`-view `.erasing`
 protocols `Q`: compiles to a plain static `ExecAdversary` `S_st` over arbitrary multi-corruption
@@ -517,11 +451,11 @@ theorem adaptiveEmulatesWithin_to_ucTypedPush_of_unitErasing
     UC.adaptiveEmulatesWithin_to_ucGame_of_unitErasing hmem h A qA hA toCalls hWithin
   refine ⟨S_st, hS, ucTypedPushGame_indistinguishableWithin hInd ?_ ?_⟩
   · intro κ r test hw
-    exact ⟨toCalls κ r, qA κ, isExtQueryBounded_of_total (hWithin κ r test hw),
-      fun q s => isExtQueryBounded_of_total ((hA κ test.corrupted).2 q s), hfuel₁ κ r test hw⟩
+    exact ⟨toCalls κ r, qA κ, (hWithin κ r test hw).of_le fun q => by cases q <;> simp,
+      UC.Machine.IsBounded.isExtQueryBounded (hA κ test.corrupted), hfuel₁ κ r test hw⟩
   · intro κ r test hw
-    exact ⟨toCalls κ r, g.eval (κ + qA κ), isExtQueryBounded_of_total (hWithin κ r test hw),
-      fun q s => isExtQueryBounded_of_total ((hS κ test.corrupted).2 q s), hfuel₂ κ r test hw⟩
+    exact ⟨toCalls κ r, g.eval (κ + qA κ), (hWithin κ r test hw).of_le fun q => by cases q <;> simp,
+      UC.Machine.IsBounded.isExtQueryBounded (hS κ test.corrupted), hfuel₂ κ r test hw⟩
 
 end StaticFromAdaptive
 

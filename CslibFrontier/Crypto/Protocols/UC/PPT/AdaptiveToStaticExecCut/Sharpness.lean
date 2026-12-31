@@ -708,9 +708,14 @@ private theorem not_protocolCap_static_echoTrapSim_clampStatic :
   simp only [List.length_singleton, mul_one, pow_succ] at hbig
   omega
 
-/-- Query-bounded counterpart of `exists_adaptive_execCut_clampStatic_protocolCap_failure` exposing
-that the witness environment `Z₁` (`oneNetEnv`) makes at most `1` external query. -/
-theorem exists_adaptive_execCut_clampStatic_protocolCap_failure_queryBounded :
+/-- Sharpness of ideal-side `AdaptiveProtocolCap .static` under `clampStatic`: there exist a
+1-party `.erasing`, strict-PPT protocol `P`, a strict-PPT simulator `S` carrying a full matched
+`AdaptiveWitness .adaptive` from `execCut` to `execCut` against `D.clampStatic`, and a 1-query
+strict-PPT environment `Z₁` (`∀ κ z, IsQueryBounded (Z₁ κ z) 1`) admitted by `execCut .static`
+for `(P, D)`, such that `S.clampStatic` violates `AdaptiveProtocolCap .static` (and hence
+`(AdaptiveProfile.execCut .static ... P).Tests`) with exact exponential threshold
+`2 ^ (κ + 1) + 2 ≤ L`. -/
+theorem exists_adaptive_execCut_clampStatic_protocolCap_failure :
     let uPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
     let bitsP : WordPort (List Bool) (List Bool) := WordPort.ofDecoder Decoder.bits Decoder.bits
     let pP : WordPort (Fin 1 × Unit) (Option Unit) := WordPort.party uPort
@@ -745,38 +750,6 @@ theorem exists_adaptive_execCut_clampStatic_protocolCap_failure_queryBounded :
     not_protocolCap_static_echoTrapSim_clampStatic,
     fun ⟨_, _, hcap⟩ => not_protocolCap_static_echoTrapSim_clampStatic hcap⟩
 
-/-- Sharpness of ideal-side `AdaptiveProtocolCap .static` under `clampStatic`: there exist a
-1-party `.erasing`, strict-PPT protocol `P`, a strict-PPT simulator `S` carrying a full matched
-`AdaptiveWitness .adaptive` from `execCut` to `execCut` against `D.clampStatic`, and a 1-query
-strict-PPT environment `Z₁` admitted by `execCut .static` for `(P, D)`, such that `S.clampStatic`
-violates `AdaptiveProtocolCap .static` (and hence `(AdaptiveProfile.execCut .static ... P).Tests`)
-with exact exponential threshold `2 ^ (κ + 1) + 2 ≤ L`. -/
-theorem exists_adaptive_execCut_clampStatic_protocolCap_failure :
-    let uPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
-    let bitsP : WordPort (List Bool) (List Bool) := WordPort.ofDecoder Decoder.bits Decoder.bits
-    let pP : WordPort (Fin 1 × Unit) (Option Unit) := WordPort.party uPort
-    let aNet := WordPort.adaptiveNet pP bitsP Decoder.unit
-    let D : AdaptiveAdversary 1 Unit Unit (List Bool) (List Bool) Unit
-        (AdaptiveNetQ 1 Unit (List Bool)) (AdaptiveNetR Unit (List Bool) Unit) :=
-      adaptiveDummyAdversary (fun _ => ∅) (List Bool) (List Bool)
-    ∃ (P : AdaptiveProtocol 1 Unit Unit (List Bool) (List Bool) Unit)
-      (S : AdaptiveAdversary 1 Unit Unit (List Bool) (List Bool) Unit
-        (AdaptiveNetQ 1 Unit (List Bool)) (AdaptiveNetR Unit (List Bool) Unit))
-      (Z₁ : AdaptiveEnvironment 1 Unit Unit
-        (AdaptiveNetQ 1 Unit (List Bool)) (AdaptiveNetR Unit (List Bool) Unit)),
-      P.memory = .erasing ∧ P.IsPPT pP bitsP Decoder.unit ∧
-      (AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests pP aNet D Z₁ ∧
-      AdaptiveWitness .adaptive pP aNet
-        (AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P)
-        (AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P)
-        P P D.clampStatic S ∧
-      ¬ AdaptiveProtocolCap .static pP bitsP Decoder.unit P S.clampStatic Z₁ ∧
-      ¬ (AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests
-          pP aNet S.clampStatic Z₁ :=
-  let ⟨P, S, Z₁, h1, h2, _, h3, h4, h5, h6⟩ :=
-    exists_adaptive_execCut_clampStatic_protocolCap_failure_queryBounded
-  ⟨P, S, Z₁, h1, h2, h3, h4, h5, h6⟩
-
 end ClampCapSharpness
 
 /-! ### Inline boundary witness -/
@@ -800,7 +773,7 @@ private example :
       (Z₁ : AdaptiveEnvironment 1 Unit Unit
         (AdaptiveNetQ 1 Unit (List Bool)) (AdaptiveNetR Unit (List Bool) Unit)),
       ¬ AdaptiveProtocolCap .static p1E bW Decoder.unit P S.clampStatic Z₁ :=
-  let ⟨P, S, Z₁, _, _, _, _, hnot, _⟩ := exists_adaptive_execCut_clampStatic_protocolCap_failure
+  let ⟨P, S, Z₁, _, _, _, _, _, hnot, _⟩ := exists_adaptive_execCut_clampStatic_protocolCap_failure
   ⟨⟨adaptiveEmulatesOn_static_steadyExecCut_sep _, not_adaptiveEmulatesOn_adaptive_sep.2⟩,
     ⟨P, S, Z₁, hnot⟩⟩
 
