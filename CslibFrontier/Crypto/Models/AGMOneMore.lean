@@ -299,9 +299,9 @@ abbrev AGMOneMoreGapDHAdversary : Type :=
     (A : AGMOneMoreGapDHAdversary F) (n : ℕ) : Game :=
   (setup n).bind fun d => agmOneMoreGapDHExperiment F d A n
 
-/-- **Algebraic One-More Gap Diffie-Hellman** (`AGMOneMoreGapDH`), an original algebraic
-restriction of `DecodablePrimeOrderGroupFamily.OneMoreGapDH`: every uniform strict oracle-PPT
-algebraic adversary wins `agmOneMoreGapDHGame` with negligible probability.
+/-- **Algebraic One-More Gap Diffie-Hellman** (`AGMOneMoreGapDH`), novel to this library: an
+algebraic restriction of `DecodablePrimeOrderGroupFamily.OneMoreGapDH` where every uniform strict
+oracle-PPT algebraic adversary wins `agmOneMoreGapDHGame` with negligible probability.
 
 **Relation to standard assumptions:** implied by `OneMoreGapDH`
 (`agmOneMoreGapDH_of_oneMoreGapDH`) and implies `DiscreteLog`

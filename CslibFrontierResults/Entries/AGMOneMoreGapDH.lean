@@ -31,17 +31,14 @@ register_result "agm-one-more-gap-dh" where
   Cslib.Crypto.Models.AGM.oneMoreGapDHExperiment_strip,
   Cslib.Crypto.Models.AGM.agmOneMoreGapDHExperiment_le,
   Cslib.Crypto.Models.AGM.succProbability_agmOneMoreGapDHGame_le_oneMoreGapDHAdvantage,
-  Cslib.Crypto.Models.AGM.agmOneMoreGapDH_of_oneMoreGapDH,
   Cslib.Crypto.Models.AGM.agmOneMoreGapDHExperiment_eq_of_algebraic,
   Cslib.Crypto.Models.AGM.isOraclePPTOn_dlToAGMOneMoreGapDH,
   Cslib.Crypto.Models.AGM.agmOneMoreGapDHAccept_dlToAGMOneMoreGapDH,
   Cslib.Crypto.Models.AGM.succProbability_discreteLogGame_le_agmOneMoreGapDHGame,
-  Cslib.Crypto.Models.AGM.discreteLog_of_agmOneMoreGapDH,
   Cslib.Crypto.Models.AGM.isOraclePPTOn_agmOneMoreGapDHGuessZero,
   Cslib.Crypto.Models.AGM.strip_agmOneMoreGapDHGuessZero,
   Cslib.Crypto.Models.AGM.succProbability_agmOneMoreGapDHGame_guessZero,
   Cslib.Crypto.Models.AGM.succProbability_agmOneMoreGapDHGame_guessZero_const,
-  Cslib.Crypto.Models.AGM.AGMOneMoreGapDH.negligible_oneMoreGapDHAdvantage_guessZero,
   Cslib.Crypto.Models.AGM.not_agmOneMoreGapDH_const,
   Cslib.Crypto.Models.AGM.runWith_agmOneMoreGapDHEchoLoop_succ,
   Cslib.Crypto.Models.AGM.isValidWordAlgebraicRep_agmUnitRep,
@@ -57,13 +54,16 @@ register_result "agm-one-more-gap-dh" where
     channels and replies are unchanged, and the adversary must also output a coefficient vector \
     for every dhEval query word (over g, pk and the view at query time) and for every claimed \
     word (over g, pk and the final view), checked with IsValidWordAlgebraicRep from AGM.lean. \
-    DDH query inputs need no representation. Proved: the algebraic advantage is at most the \
-    OneMoreGapDH advantage of the stripped adversary, so OneMoreGapDH implies AGMOneMoreGapDH; \
-    every discrete-logarithm adversary lifts to a strict oracle-PPT algebraic adversary with one \
-    challenge and zero evaluations and at least the same success probability, so \
-    AGMOneMoreGapDH implies DiscreteLog; the algebraic zero-key guesser has exactly the advantage \
-    of the OneMoreGapDH zero-key guesser (the expected inverse group order), so no fixed \
-    group satisfies AGMOneMoreGapDH; and the strict oracle-PPT k-query echo adversary answers \
-    k challenges with valid representations on every run but has one-more advantage 0. No \
-    reduction of AGMOneMoreGapDH to DiscreteLog, q-DLOG or q-SDH is claimed, and the \
+    DDH query inputs need no representation. Proved (registered unconditionally here): the \
+    algebraic advantage is at most the OneMoreGapDH advantage of the stripped adversary; every \
+    discrete-logarithm adversary lifts to a strict oracle-PPT algebraic adversary with one \
+    challenge and zero evaluations and at least the same success probability; the algebraic \
+    zero-key guesser has exactly the advantage of the OneMoreGapDH zero-key guesser (the \
+    expected inverse group order), so no fixed group satisfies AGMOneMoreGapDH; and the strict \
+    oracle-PPT k-query echo adversary answers k challenges with valid representations on every \
+    run but has one-more advantage 0. The three asymptotic consequences resting on the novel \
+    assumptions OneMoreGapDH and AGMOneMoreGapDH (agmOneMoreGapDH_of_oneMoreGapDH, \
+    discreteLog_of_agmOneMoreGapDH, AGMOneMoreGapDH.negligible_oneMoreGapDHAdvantage_guessZero) \
+    remain in CslibFrontier/Crypto/Models/AGMOneMore.lean and are omitted from this results \
+    entry. No reduction of AGMOneMoreGapDH to DiscreteLog, q-DLOG or q-SDH is claimed, and the \
     standard-model OneMoreGapDH assumption is not proved."
