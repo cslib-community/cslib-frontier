@@ -439,7 +439,8 @@ private theorem emdFoldl_bad_le {α β σ : Type}
             rw [← add_mul, ← Nat.cast_add, halg]
 
 omit [DecidableEq M] [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] in
-private theorem emdCoupled_bad_le {σ : Type}
+/-- Generic two-phase quadratic bad-event bound with `(2 * tableLen + 2) * delta` per `P`-call. -/
+theorem emdCoupled_bad_le {σ : Type}
     (hCost : M → ℕ)
     (handler : (q : ℕ ⊕ (M ⊕ (H × B))) →
       StateT σ PMF (probOracleSpec (IndiffSpec M H (H × B) H) q))
@@ -630,7 +631,8 @@ theorem emdPhase2All_mono (iv₁ iv₂ : H) (env : B ≃ H × T) (enc : M → Li
     exact ⟨fun h => hb2 (hb1 h), fun e he => ht2 e (ht1 e he),
       fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
 
-private theorem emdPhase2Blocks_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
+/-- Quadratic bad-event bound for Phase 2 inner block completion. -/
+theorem emdPhase2Blocks_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
     (encInv : List B × T → Option M) (h : H) (bs : List B) (st : EMDCoupledState M H B)
     (hs : st.bad = false) :
     ((emdPhase2Blocks iv₁ iv₂ env encInv h bs).run st).toOuterMeasure {x | x.2.bad = true} ≤
@@ -654,7 +656,8 @@ private theorem emdPhase2Blocks_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
       (fun acc b t _ x hx _ => (emdPhase1_P_grow iv₁ iv₂ env encInv (acc, b) t hx).1)
       bs h st (by simp [hs])
 
-private theorem emdPhase2All_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
+/-- Quadratic bad-event bound for Phase 2 completion of all recorded `H`-queries. -/
+theorem emdPhase2All_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
     (enc : M → List B × T) (encInv : List B × T → Option M) (ms : List M)
     (st : EMDCoupledState M H B) (hs : st.bad = false) :
     ((emdPhase2All iv₁ iv₂ env enc encInv ms).run st).toOuterMeasure {x | x.2.bad = true} ≤
@@ -955,7 +958,8 @@ theorem emdWalk_cons_inner_eq {iv₁ iv₂ : H} {env : B ≃ H × T} {enc : M �
           · exact absurd (Or.inr (Or.inr ⟨r, hr, Or.inr (Or.inr rfl)⟩)) hfresh
       simp [hnone1, hnone2]
 
-private theorem emdGoodInv_cons_inner {iv₁ iv₂ : H} {env : B ≃ H × T} {enc : M → List B × T}
+/-- Preservation of `EMDGoodInv` across a fresh collision-free inner tree-extending transition. -/
+theorem emdGoodInv_cons_inner {iv₁ iv₂ : H} {env : B ≃ H × T} {enc : M → List B × T}
     {st : EMDCoupledState M H B} (hinv : EMDGoodInv iv₁ iv₂ env enc st)
     {p : H × B} {y : H} (hp : st.table.lookup p = none) (hp_ne : p.1 ≠ iv₂)
     (hfresh : ¬emdTouched iv₁ iv₂ env st.table y) (b' : Bool) :
