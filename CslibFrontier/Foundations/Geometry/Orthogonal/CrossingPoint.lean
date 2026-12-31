@@ -7,7 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
+public import CslibFrontier.Foundations.Geometry.Orthogonal
+import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 
 /-!
 # Computing proper transverse crossings
@@ -68,6 +69,15 @@ theorem transverse_iff_crossingPoint {a b c d : Point} {q : ℝ × ℝ} :
   rcases h with ⟨ha, hc, hq, hl, hu, hv, hw⟩ | ⟨ha, hc, hq, hl, hu, hv, hw⟩
   · exact ⟨(c.1, a.2), crossingPoint_eq_some_iff.mpr (Or.inl ⟨ha, hc, rfl, hl, hu, hv, hw⟩), hq⟩
   · exact ⟨(a.1, c.2), crossingPoint_eq_some_iff.mpr (Or.inr ⟨ha, hc, rfl, hl, hu, hv, hw⟩), hq⟩
+
+/-- A transverse crossing belongs to both closed real segments. -/
+theorem Transverse.mem_segments {a b c d : Point} {p : ℝ × ℝ}
+    (h : Transverse a b c d p) : p ∈ segment a b ∧ p ∈ segment c d := by
+  rcases h with ⟨ha, hc, rfl, hxl, hxu, hyl, hyu⟩ | ⟨ha, hc, rfl, hxl, hxu, hyl, hyu⟩
+  · exact ⟨(realPoint_mem_segment_iff (p := (c.1, a.2)) (Or.inr ha)).mpr (by omega),
+      (realPoint_mem_segment_iff (p := (c.1, a.2)) (Or.inl hc)).mpr (by omega)⟩
+  · exact ⟨(realPoint_mem_segment_iff (p := (a.1, c.2)) (Or.inl ha)).mpr (by omega),
+      (realPoint_mem_segment_iff (p := (a.1, c.2)) (Or.inr hc)).mpr (by omega)⟩
 
 /-- Common translation of both segments translates their computed crossing point. -/
 theorem crossingPoint_add (v a b c d : Point) :

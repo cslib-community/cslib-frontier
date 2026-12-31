@@ -150,6 +150,22 @@ theorem isLocal_iff_lift :
     simpa only [PeriodicGraph.EdgeCopy.source, PeriodicGraph.EdgeCopy.target, zero_add] using
       h.2 ⟨i, 0⟩ hp'
 
+/-- A local drawing with two distinct points on a lifted route has positive grid size. -/
+theorem IsLocal.gridSize_pos_of_mem_support_ne {D : PeriodicDrawing G} (hD : D.IsLocal)
+    {e : G.EdgeCopy} {p q : ℝ × ℝ} (hp : p ∈ support (D.liftRoute e))
+    (hq : q ∈ support (D.liftRoute e)) (hpq : p ≠ q) : 0 < D.gridSize := by
+  by_contra! hs
+  have hzero : D.gridSize = 0 := by omega
+  have collapse (z : Fin d → ℤ) {x : ℝ × ℝ} (hx : x ∈ D.cellBox z) :
+      x = realPoint (0, 0) := by
+    have hz : D.cellOffset z = (0, 0) := by simp [cellOffset, hzero]
+    simp only [cellBox, Set.mem_ofPred_eq, hz, hzero, Nat.cast_zero, add_zero] at hx
+    exact Prod.ext (le_antisymm hx.2.1 hx.1) (le_antisymm hx.2.2.2 hx.2.2.1)
+  have point_eq {x : ℝ × ℝ} (hx : x ∈ support (D.liftRoute e)) :
+      x = realPoint (0, 0) :=
+    ((D.isLocal_iff_lift.mp hD).2 e hx).elim (collapse _) (collapse _)
+  exact hpq ((point_eq hp).trans (point_eq hq).symm)
+
 /-- Every protoedge is drawn using proper axis-aligned segments. -/
 def IsOrthogonal : Prop := ∀ i, Orthogonal.IsOrthogonal (D.protoRoute i)
 
@@ -193,6 +209,48 @@ structure IsDrawing : Prop where
   /-- Each lifted edge avoids all vertex copies other than its own endpoints. -/
   avoidsVertices : ∀ e : G.EdgeCopy, ∀ v : PeriodicGraph.VertexCopy V d, v.vertex ∈ G.vertices →
     realPoint (D.liftPoint v) ∈ support (D.liftRoute e) → v = e.source ∨ v = e.target
+
+/-- Distinct listed vertex copies in a valid drawing have distinct positions in the lift,
+including when their cells differ. -/
+theorem IsDrawing.liftPoint_injOn {D : PeriodicDrawing G} (hD : D.IsDrawing) :
+    Set.InjOn D.liftPoint {v | v.vertex ∈ G.vertices} := by
+  intro u hu v hv he
+  have hu' := hD.interior u.vertex hu
+  have hv' := hD.interior v.vertex hv
+  have hn : (0 : ℤ) < D.gridSize := by exact_mod_cast hD.gridSize_pos
+  have separate {x y a b : ℤ} (hx : x < D.gridSize) (hy : 0 < y) (hab : a < b) :
+      x + (D.gridSize : ℤ) * a < y + (D.gridSize : ℤ) * b := by
+    have h := mul_le_mul_of_nonneg_left (show a + 1 ≤ b by omega) hn.le
+    rw [mul_add, mul_one] at h
+    omega
+  have unique {x y a b : ℤ} (hx : 0 < x ∧ x < D.gridSize) (hy : 0 < y ∧ y < D.gridSize)
+      (h : x + (D.gridSize : ℤ) * a = y + (D.gridSize : ℤ) * b) : a = b := by
+    rcases lt_trichotomy a b with hlt | heq | hgt
+    · exact ((separate hx.2 hy.1 hlt).ne h).elim
+    · exact heq
+    · exact ((separate hy.2 hx.1 hgt).ne h.symm).elim
+  have hc (i : Fin d) : u.cell i = v.cell i := by
+    have hi := i.isLt
+    have hcoordU : coordinate u.cell i.val = u.cell i := by
+      simp only [coordinate, hi, ↓reduceDIte]
+    have hcoordV : coordinate v.cell i.val = v.cell i := by
+      simp only [coordinate, hi, ↓reduceDIte]
+    have hi' : i.val = 0 ∨ i.val = 1 := by rcases hD.dimension with h | h <;> omega
+    rcases hi' with h | h
+    · rw [h] at hcoordU hcoordV
+      exact unique ⟨hu'.1, hu'.2.1⟩ ⟨hv'.1, hv'.2.1⟩ (by
+        simpa only [liftPoint, cellOffset, Prod.fst_add, hcoordU, hcoordV] using
+          congrArg Prod.fst he)
+    · rw [h] at hcoordU hcoordV
+      exact unique hu'.2.2 hv'.2.2 (by
+        simpa only [liftPoint, cellOffset, Prod.snd_add, hcoordU, hcoordV] using
+          congrArg Prod.snd he)
+  have hcell : u.cell = v.cell := funext hc
+  have hver : u.vertex = v.vertex :=
+    hD.injective hu hv (add_right_cancel (by simpa only [liftPoint, hcell] using he))
+  cases u
+  cases v
+  exact congrArg₂ PeriodicGraph.VertexCopy.mk hver hcell
 
 /-- Different lifted edges can meet only at shared graph endpoints. -/
 @[expose] def IsPlanar : Prop :=
@@ -310,6 +368,45 @@ private def seamGraph : PeriodicGraph Unit 1 := ⟨[()], [⟨(), (), fun _ => 1�
 
 private def seamDrawing : PeriodicDrawing seamGraph :=
   ⟨3, fun _ => (1, 1), fun _ => [(1, 1), (4, 1)]⟩
+
+private theorem seam_edge (i : Fin seamGraph.edges.length) :
+    seamGraph.edges[i.val] = ⟨(), (), fun _ => 1⟩ := by
+  have hi : i = ⟨0, by decide⟩ := Fin.ext (Nat.lt_one_iff.mp i.isLt)
+  rw [hi]
+  rfl
+
+private example : seamDrawing.IsDrawing := by
+  refine ⟨Or.inl rfl, by decide, fun a _ b _ _ => Subsingleton.elim a b, ?_, ?_, ?_, ?_⟩
+  · intro _ _
+    exact (by decide : (0 : ℤ) < 1 ∧ (1 : ℤ) < 3 ∧ (0 : ℤ) < 1 ∧ (1 : ℤ) < 3)
+  · intro i
+    have hi := seam_edge i
+    simp [seamDrawing, cellOffset_one, hi]
+  · intro i
+    have hs : IsSimple ([(1, 1), (4, 1)] : Route) := by
+      refine ⟨by decide, fun a ha b hb h => ?_⟩
+      exact (h ((List.mem_singleton.mp ha).trans (List.mem_singleton.mp hb).symm)).elim
+    exact ⟨(by decide : 2 ≤ ([(1, 1), (4, 1)] : Route).length),
+      isSimple_toPolygonalRoute hs (by decide)⟩
+  · rintro ⟨i, c⟩ ⟨⟨⟩, z⟩ _ hp
+    have hcell : z 0 = c 0 ∨ z 0 = c 0 + 1 := by
+      simp only [liftPoint, liftRoute, cellOffset_one, seamDrawing, Orthogonal.translate,
+        List.map_cons, List.map_nil, Prod.mk_add_mk, add_zero, mem_support_pair] at hp
+      have hx := (realPoint_mem_segment_iff (a := (1 + 3 * c 0, 1))
+        (b := (4 + 3 * c 0, 1)) (Or.inr rfl)).mp hp
+      omega
+    rcases hcell with h | h
+    · left
+      change (⟨(), z⟩ : PeriodicGraph.VertexCopy Unit 1) = ⟨seamGraph.edges[i.val].source, c⟩
+      rw [seam_edge i]
+      exact congrArg (PeriodicGraph.VertexCopy.mk ()) (funext fun j => by
+        simpa only [Fin.eq_zero j] using h)
+    · right
+      change (⟨(), z⟩ : PeriodicGraph.VertexCopy Unit 1) =
+        ⟨seamGraph.edges[i.val].target, c + seamGraph.edges[i.val].offset⟩
+      rw [seam_edge i]
+      exact congrArg (PeriodicGraph.VertexCopy.mk ()) (funext fun j => by
+        simpa only [Fin.eq_zero j, Pi.add_apply] using h)
 
 private example :
     (seamDrawing.liftRoute ⟨⟨0, by decide⟩, fun _ => 1⟩).getLast? = some (7, 1) := by
