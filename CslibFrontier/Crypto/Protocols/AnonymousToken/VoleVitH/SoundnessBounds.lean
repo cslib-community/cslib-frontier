@@ -36,8 +36,8 @@ bounding is already covered by `VOLE.toOuterMeasure_qsCheck_le_of_embedding`.
      `(alpha, k) ← F × F` yields `alpha * Phi_k(e) + c = 0` with probability at most `M / |F|`.
 2. **Ideal-Cipher Two-Block Leaf Completion Bounds**:
    * `toOuterMeasure_twoPerm_collide_pair_le`, `toOuterMeasure_unusedKey_leafDigest_le`: exact
-     `(N - 1)⁻¹` collision and realization bounds for uniform block permutations, derived from
-     `Cslib.RandomPermutation.toOuterMeasure_perm_twoPoints_eq`.
+     `(N - 1)⁻¹` collision and `|Key| / (N * (N - 1))` realization bounds for uniform block
+     permutations, derived from `Cslib.RandomPermutation.toOuterMeasure_perm_twoPoints_eq`.
 3. **Weak vs. Strong Simulation Extractability Predicates and Composition Step**:
    * `WeakSimExtWin` (fresh statement `x ∉ qSim`) vs. `StrongSimExtWin` (fresh statement-proof pair
      `(x, zkp) ∉ qSimPairs`, needed for full presentation binding under #24661), with
@@ -59,7 +59,8 @@ bounding is already covered by `VOLE.toOuterMeasure_qsCheck_le_of_embedding`.
 * `toOuterMeasure_vithQsLeadingCoeff_eq_zero_le`: QuickSilver leading-coefficient vanishing bound
   `≤ M / |F|` for arbitrary fixed offset `c : F`.
 * `toOuterMeasure_twoPerm_collide_pair_le`, `toOuterMeasure_unusedKey_leafDigest_le`: two-block
-  random-permutation collision and realization bounds `≤ (|Block| - 1)⁻¹`.
+  random-permutation collision (`≤ (|Block| - 1)⁻¹`) and realization
+  (`≤ |Key| / (|Block| * (|Block| - 1))`) bounds.
 * `weakSimExtWin_imp_strongSimExtWin`, `weakSimExt_not_implies_strongSimExt`: implication and
   non-degenerate multi-statement separation between weak and strong simulation extractability
   (#24661).
@@ -209,19 +210,23 @@ theorem toOuterMeasure_twoPerm_collide_pair_le {Block : Type} [Fintype Block] [D
   have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   rw [Nat.cast_mul, mul_inv, ← mul_assoc, mul_inv_cancel₀ hN0, one_mul]
 
-/-- **Unused-key leaf-digest realization bound `≤ 1 / (N - 1)`**: for fixed distinct `(P, P')`
-and fixed target digest `(c₀, c₁)`, across `|Key| = |Block| = N` independent uniform permutations
-`(E_K)_K`, the probability that some key satisfies `E_K P = c₀ ∧ E_K P' = c₁` is at most
-`(N - 1)⁻¹`. -/
+/-- **Unused-key leaf-digest realization bound `≤ |Key| / (N * (N - 1))`**: for fixed distinct
+`(P, P')` and fixed target digest `(c₀, c₁)`, across `|Key|` independent uniform permutations
+`(E_K)_K` on `Block` (`|Block| = N`), the probability that some key satisfies
+`E_K P = c₀ ∧ E_K P' = c₁` is at most `|Key| / (N * (N - 1))`. -/
 theorem toOuterMeasure_unusedKey_leafDigest_le {Key Block : Type} [Fintype Key] [DecidableEq Key]
-    [Fintype Block] [DecidableEq Block] (hcard : Fintype.card Key = Fintype.card Block)
+    [Fintype Block] [DecidableEq Block]
     {P P' : Block} (hPP' : P ≠ P') (c₀ c₁ : Block) :
     ((PMF.uniformOfFintype (Key → Equiv.Perm Block)).toOuterMeasure
         {E | ∃ K : Key, E K P = c₀ ∧ E K P' = c₁}).toReal ≤
-      ((Fintype.card Block - 1 : ℕ) : ℝ)⁻¹ := by
+      (Fintype.card Key : ℝ) / ((Fintype.card Block : ℝ) * (Fintype.card Block - 1 : ℝ)) := by
   classical
   have : Nonempty Block := ⟨P⟩
   set N := Fintype.card Block
+  have hN2 : 2 ≤ N := by
+    have : ({P, P'} : Finset Block).card ≤ N := by
+      simpa [N] using Finset.card_le_univ ({P, P'} : Finset Block)
+    rwa [Finset.card_pair hPP'] at this
   by_cases hc : c₀ = c₁
   · have hemp : {E : Key → Equiv.Perm Block | ∃ K : Key, E K P = c₀ ∧ E K P' = c₁} = ∅ := by
       ext E
@@ -229,6 +234,7 @@ theorem toOuterMeasure_unusedKey_leafDigest_le {Key Block : Type} [Fintype Key] 
       intro K h0 h1
       exact hPP' ((E K).injective (h0.trans (hc.trans h1.symm)))
     rw [hemp, MeasureTheory.measure_empty, ENNReal.toReal_zero]
+    have hN1 : (0 : ℝ) ≤ (N : ℝ) - 1 := sub_nonneg.mpr (by exact_mod_cast (by omega : 1 ≤ N))
     positivity
   · have hunion :
         {E : Key → Equiv.Perm Block | ∃ K : Key, E K P = c₀ ∧ E K P' = c₁} =
@@ -249,13 +255,8 @@ theorem toOuterMeasure_unusedKey_leafDigest_le {Key Block : Type} [Fintype Key] 
           (fun E : Key → Equiv.Perm Block => E K) ⁻¹' {π | π P = c₀ ∧ π P' = c₁} := rfl
       rw [hpre, ← PMF.toOuterMeasure_map_apply, hproj,
         toOuterMeasure_perm_twoPoints_eq hPP' hc, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-    simp_rw [hK, Finset.sum_const, Finset.card_univ, hcard, nsmul_eq_mul]
-    have hN2 : 2 ≤ N := by
-      have : ({P, P'} : Finset Block).card ≤ N := by
-        simpa [N] using Finset.card_le_univ ({P, P'} : Finset Block)
-      rwa [Finset.card_pair hPP'] at this
-    have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    rw [Nat.cast_mul, mul_inv, ← mul_assoc, mul_inv_cancel₀ hN0, one_mul]
+    simp_rw [hK, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    rw [Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ N), Nat.cast_one, div_eq_mul_inv]
 
 end IdealCipherLeaf
 
@@ -372,9 +373,10 @@ theorem toOuterMeasure_weakSimExtWin_le_of_goodLine
             ∃ w, ext ω p.1 p.2 = some w ∧ rel p.1 w)) :
     (μ.toOuterMeasure {ω | WeakSimExtWin rel verify (ext ω) (qSim ω) (outputs ω)}).toReal ≤
       (μ.toOuterMeasure bad).toReal := by
-  have hcov : ∀ ω ∈ μ.support,
-      WeakSimExtWin rel verify (ext ω) (qSim ω) (outputs ω) → ω ∈ bad := by
-    intro ω hω hwin
+  have hsub :
+      μ.toOuterMeasure {ω | WeakSimExtWin rel verify (ext ω) (qSim ω) (outputs ω)} ≤
+      μ.toOuterMeasure bad := by
+    refine μ.toOuterMeasure_mono fun ω ⟨hwin, hω⟩ => ?_
     by_contra hgood
     obtain ⟨p, hp, hv, hfresh, hfail⟩ := hwin
     obtain ⟨d, u, corr, s, δ, δ', hne, hsat, hsmall, hext⟩ := hgood_line ω hω hgood p hp hv hfresh
@@ -388,19 +390,6 @@ theorem toOuterMeasure_weakSimExtWin_le_of_goodLine
       rw [heq]
       exact hsat r
     exact hfail (hext ⟨i₀, hrel_of_sat p.1 _ hsat_cand⟩)
-  have hsub :
-      μ.toOuterMeasure {ω | WeakSimExtWin rel verify (ext ω) (qSim ω) (outputs ω)} ≤
-      μ.toOuterMeasure bad := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun ω => ?_
-    by_cases hω : ω ∈ μ.support
-    · by_cases hw : WeakSimExtWin rel verify (ext ω) (qSim ω) (outputs ω)
-      · rw [Set.indicator_of_mem hw, Set.indicator_of_mem (hcov ω hω hw)]
-      · rw [Set.indicator_of_notMem hw]
-        exact zero_le
-    · have h0 : μ ω = 0 := (PMF.apply_eq_zero_iff μ ω).mpr hω
-      simp only [Set.indicator]
-      split_ifs <;> simp [h0]
   ennreal_to_real at hsub
   exact hsub
 

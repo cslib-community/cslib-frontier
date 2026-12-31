@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.Normal
 public import CslibFrontier.Probability.HashFamily.Polynomial
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
@@ -543,11 +544,6 @@ theorem zmod2ToField_eq_zero_or_one {F : Type*} [Field F] [CharP F 2] (b : ZMod 
   · exact Or.inl (map_zero _)
   · exact Or.inr (map_one _)
 
-private theorem zmod2_eq_zero_or_one (x : ZMod 2) : x = 0 ∨ x = 1 := by
-  fin_cases x
-  · exact Or.inl rfl
-  · exact Or.inr rfl
-
 /-- **Explicit Bitness-Constraint Hypothesis**: every field assignment `w : Fin n → F`
 simultaneously annihilating all constraint polynomials `C_0, ..., C_{M-1}` must be binary
 (`w j ∈ {0, 1}` for all `j : Fin n`). Required for straight-line binary small-VOLE extraction. -/
@@ -639,7 +635,7 @@ theorem extract_binary_smallVole_of_bitness {F : Type} [Field F] [CharP F 2] [Mo
   obtain ⟨sb, hsb⟩ := hsbin
   have hsmul : s j * W (δ + δ') = W (sb • (δ + δ')) := by
     rw [hsb, map_smul]
-    rcases zmod2_eq_zero_or_one sb with rfl | rfl <;> simp
+    rcases ZMod.eq_zero_or_one sb with rfl | rfl <;> simp
   have hvec : sb • (δ + δ') = fun i => (u i j + corr i j) • (δ i + δ' i) :=
     hWinj (hsmul.symm.trans (hsmall j))
   have hcoord := congrFun hvec i₀
@@ -648,8 +644,8 @@ theorem extract_binary_smallVole_of_bitness {F : Type} [Field F] [CharP F 2] [Mo
     by_contra hneq
     have hdiff : sb + (u i₀ j + corr i₀ j) = 1 := by
       generalize hb : u i₀ j + corr i₀ j = b at hneq ⊢
-      rcases zmod2_eq_zero_or_one sb with rfl | rfl <;>
-        rcases zmod2_eq_zero_or_one b with rfl | rfl <;> simp_all
+      rcases ZMod.eq_zero_or_one sb with rfl | rfl <;>
+        rcases ZMod.eq_zero_or_one b with rfl | rfl <;> simp_all
     have hzero : (sb + (u i₀ j + corr i₀ j)) • (δ i₀ + δ' i₀) = 0 := by
       rw [add_smul, hcoord]
       have : ((1 : ZMod 2) + 1) • ((u i₀ j + corr i₀ j) • (δ i₀ + δ' i₀)) = 0 := by
@@ -813,7 +809,7 @@ residue blocks modulo `crt17ModPoly i`. -/
   map_add' r₁ r₂ := funext fun i => funext fun k => by
     simp only [Pi.add_apply, coeffVecToPoly_add, Polynomial.add_modByMonic, Polynomial.coeff_add]
   map_smul' c r := funext fun i => funext fun k => by
-    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    rcases ZMod.eq_zero_or_one c with rfl | rfl
     · simp [coeffVecToPoly_zero]
     · simp
 
@@ -869,7 +865,7 @@ CRT polynomial and reducing modulo `leastIrreducible 128`. -/
   map_add' b₁ b₂ := by
     rw [map_add, coeffVecToPoly_add, map_add]
   map_smul' c b := by
-    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    rcases ZMod.eq_zero_or_one c with rfl | rfl
     · simp [coeffVecToPoly_zero]
     · simp
 
@@ -893,7 +889,7 @@ theorem crt17W_injective : Function.Injective crt17W := by
   map_add' q₁ q₂ := funext fun k => by
     simp only [Pi.add_apply, coeffVecToPoly_add, mul_add, Polynomial.coeff_add]
   map_smul' c q := funext fun k => by
-    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    rcases ZMod.eq_zero_or_one c with rfl | rfl
     · simp [coeffVecToPoly_zero]
     · simp
 
