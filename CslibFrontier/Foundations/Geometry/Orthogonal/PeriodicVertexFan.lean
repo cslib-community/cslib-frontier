@@ -303,11 +303,7 @@ private theorem replacementAt_pair_contact [DecidableEq V] {D : PeriodicDrawing 
     {p : ℝ × ℝ} (hp : p ∈ support (replacementAt hD hO chosen i))
     (hq : p ∈ support (replacementAt hD hO chosen j)) :
     i.vertexCopy = j.vertexCopy ∧ p = realPoint (32 • D.liftPoint i.vertexCopy) := by
-  have hvertex (k : PeriodicGraph.Incidence G.EdgeCopy) : k.vertexCopy.vertex ∈ G.vertices := by
-    cases hb : k.atTarget
-    · simpa [PeriodicGraph.Incidence.vertexCopy, hb] using (k.edge.endpoints_mem hG).1
-    · simpa [PeriodicGraph.Incidence.vertexCopy, hb] using (k.edge.endpoints_mem hG).2
-  have hv := hD.1.liftPoint_injOn (hvertex i) (hvertex j)
+  have hv := hD.1.liftPoint_injOn (i.vertex_mem hG) (j.vertex_mem hG)
     (eq_of_inPointBoxes (by decide : 2 * 8 < 32)
       (replacementAt_in_box hD hO chosen i hp) (replacementAt_in_box hD hO chosen j hq))
   refine ⟨hv, ?_⟩
@@ -382,6 +378,21 @@ noncomputable def replaceVertexEnds [DecidableEq V] {D : PeriodicDrawing G}
   let target := replacementAt hD hO chosen ⟨e, true⟩
   (source ++ (clipEnds 32 8 (D.liftRoute e)).tail) ++ target.reverse.tail
 
+private theorem replaceVertexEnds_joints [DecidableEq V] {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hO : D.IsOrthogonal) (chosen : ∀ v, G.degree v = 3 → G.ProtoEnds v)
+    (e : G.EdgeCopy) :
+    let src : PeriodicGraph.Incidence G.EdgeCopy := ⟨e, false⟩
+    let dst : PeriodicGraph.Incidence G.EdgeCopy := ⟨e, true⟩
+    let core := clipEnds 32 8 (D.liftRoute e)
+    let sourcePort := 32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src
+    let targetPort := 32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst
+    (replacementAt hD hO chosen src).getLast? = some sourcePort ∧
+      core.head? = some sourcePort ∧ core.getLast? = some targetPort ∧
+      (replacementAt hD hO chosen dst).reverse.head? = some targetPort :=
+  ⟨(replacementAt_endpoints hD hO chosen ⟨e, false⟩).2,
+    clipped_route_endpoint hD.1 ⟨e, false⟩ 32 8, clipped_route_endpoint hD.1 ⟨e, true⟩ 32 8,
+    List.head?_reverse.trans (replacementAt_endpoints hD hO chosen ⟨e, true⟩).2⟩
+
 /-- The two fan replacements retain the source and target positions at scale 32. -/
 theorem replaceVertexEnds_endpoints [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hO : D.IsOrthogonal) (chosen : ∀ v, G.degree v = 3 → G.ProtoEnds v)
@@ -393,14 +404,9 @@ theorem replaceVertexEnds_endpoints [DecidableEq V] {D : PeriodicDrawing G}
   let first := replacementAt hD hO chosen src
   let last := replacementAt hD hO chosen dst
   let core := clipEnds 32 8 (D.liftRoute e)
-  obtain ⟨ha, hb⟩ := replacementAt_endpoints hD hO chosen src
-  obtain ⟨hc, hd⟩ := replacementAt_endpoints hD hO chosen dst
-  have hsource : core.head? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
-    clipped_route_endpoint hD.1 src 32 8
-  have htarget : core.getLast? = some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-    clipped_route_endpoint hD.1 dst 32 8
-  have he : last.reverse.head? = some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-    List.head?_reverse.trans hd
+  have ha := (replacementAt_endpoints hD hO chosen src).1
+  have hc := (replacementAt_endpoints hD hO chosen dst).1
+  obtain ⟨hb, hsource, htarget, he⟩ := replaceVertexEnds_joints hD hO chosen e
   change ((first ++ core.tail) ++ last.reverse.tail).head? = _ ∧
     ((first ++ core.tail) ++ last.reverse.tail).getLast? = _
   constructor
@@ -420,14 +426,7 @@ private theorem mem_support_replaceVertexEnds [DecidableEq V] {D : PeriodicDrawi
   let first := replacementAt hD hO chosen src
   let last := replacementAt hD hO chosen dst
   let core := clipEnds 32 8 (D.liftRoute e)
-  have ha : first.getLast? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
-    (replacementAt_endpoints hD hO chosen src).2
-  have hb : core.head? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
-    clipped_route_endpoint hD.1 src 32 8
-  have hc : core.getLast? = some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-    clipped_route_endpoint hD.1 dst 32 8
-  have hd : last.reverse.head? = some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-    List.head?_reverse.trans (replacementAt_endpoints hD hO chosen dst).2
+  obtain ⟨ha, hb, hc, hd⟩ := replaceVertexEnds_joints hD hO chosen e
   change p ∈ support ((first ++ core.tail) ++ last.reverse.tail) ↔ _
   rw [support_join ((last_join ha hb).trans hc) hd, support_join ha hb, support_reverse]
   simp only [Set.mem_union, Bool.exists_bool]
@@ -448,16 +447,9 @@ private theorem replaceVertexEnds_second [DecidableEq V] {D : PeriodicDrawing G}
   · have h : 2 ≤ first.length := replacementAt_length hD hO chosen src
     change ((first ++ core.tail) ++ last.reverse.tail)[1]? = first[1]?
     rw [List.append_assoc, List.getElem?_append_left (by omega)]
-  · have h : 2 ≤ last.length := replacementAt_length hD hO chosen dst
-    have ha : first.getLast? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
-      (replacementAt_endpoints hD hO chosen src).2
-    have hb : core.head? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
-      clipped_route_endpoint hD.1 src 32 8
-    have hc : core.getLast? = some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-      clipped_route_endpoint hD.1 dst 32 8
-    have hd : last.reverse.head? =
-        some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-      List.head?_reverse.trans (replacementAt_endpoints hD hO chosen dst).2
+  · have h : 2 ≤ (replacementAt hD hO chosen ⟨e, true⟩).length :=
+      replacementAt_length hD hO chosen dst
+    obtain ⟨ha, hb, hc, hd⟩ := replaceVertexEnds_joints hD hO chosen e
     change ((first ++ core.tail) ++ last.reverse.tail).reverse[1]? = last[1]?
     rw [reverse_join ((last_join ha hb).trans hc) hd, List.reverse_reverse,
       List.getElem?_append_left (by omega)]
@@ -602,15 +594,7 @@ theorem isOrthogonal_replaceVertices [DecidableEq V] {D : PeriodicDrawing G}
   let last := replacementAt hD hO chosen dst
   let core := clipEnds 32 8 (D.liftRoute e)
   have hcore : Orthogonal.IsOrthogonal core := isOrthogonal_clipEnds (hO.lift e) (by decide)
-  have hfirst : first.getLast? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
-    (replacementAt_endpoints hD hO chosen src).2
-  have hlast : last.reverse.head? =
-      some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-    List.head?_reverse.trans (replacementAt_endpoints hD hO chosen dst).2
-  have hstart : core.head? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
-    clipped_route_endpoint hD.1 src 32 8
-  have hend : core.getLast? = some (32 • D.liftPoint dst.vertexCopy + 8 • D.exitDirection dst) :=
-    clipped_route_endpoint hD.1 dst 32 8
+  obtain ⟨hfirst, hstart, hend, hlast⟩ := replaceVertexEnds_joints hD hO chosen e
   change Orthogonal.IsOrthogonal ((first ++ core.tail) ++ last.reverse.tail)
   exact isOrthogonal_join ((last_join hfirst hstart).trans hend) hlast
     (isOrthogonal_join hfirst hstart (replacementAt_orthogonal hD hO chosen src) hcore)
@@ -681,11 +665,7 @@ private theorem replaceVertexEnds_simple [DecidableEq V] {D : PeriodicDrawing G}
     simp only [List.length_append] at hmid ⊢
     omega
   have ha : first.head? = some x := (replacementAt_endpoints hD hO chosen src).1
-  have hb : first.getLast? = some y := (replacementAt_endpoints hD hO chosen src).2
-  have hc : core.head? = some y := clipped_route_endpoint hD.1 src 32 8
-  have hd : core.getLast? = some w := clipped_route_endpoint hD.1 dst 32 8
-  have he : last.head? = some w :=
-    List.head?_reverse.trans (replacementAt_endpoints hD hO chosen dst).2
+  obtain ⟨hb, hc, hd, he⟩ := replaceVertexEnds_joints hD hO chosen e
   have hf : last.getLast? = some z :=
     List.getLast?_reverse.trans (replacementAt_endpoints hD hO chosen dst).1
   have hscaled := (hD.1.dilate (by decide : (32 : ℕ) ≠ 0)).liftRoute_simple e
