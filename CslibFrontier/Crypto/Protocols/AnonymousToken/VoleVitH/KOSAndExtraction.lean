@@ -14,6 +14,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Module
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -87,7 +88,7 @@ public section
 namespace Cslib.Crypto.AnonymousToken.VoleVitH
 
 open Finset Cslib Cslib.Probability Cslib.Crypto.Protocols.VOLE
-open scoped BigOperators ENNReal NNReal Polynomial
+open scoped BigOperators ENNReal Polynomial
 
 /-! ### 1. 5-Key KOS Linear Hash, 3-Point Bracket, and Exact `eta` Bound -/
 
@@ -212,10 +213,10 @@ theorem vithKosHash_bracket_eq {F V W : Type*} [Field F] [CharP F 2]
 
 /-- Five-key KOS collision bound `eta`:
 `eta(N, m, K64card) = N⁻⁴ + ((m - 1) / N)⁴ * min(1, (m - 1) / K64card)`. -/
-@[expose] noncomputable def vithKosEta (N m K64card : ℕ) : ℝ≥0∞ :=
-  ((N : ℝ≥0∞) ^ 4)⁻¹ +
-    (((m - 1 : ℕ) : ℝ≥0∞) / (N : ℝ≥0∞)) ^ 4 *
-      min 1 (((m - 1 : ℕ) : ℝ≥0∞) / (K64card : ℝ≥0∞))
+@[expose] noncomputable def vithKosEta (N m K64card : ℕ) : ℝ :=
+  ((N : ℝ) ^ 4)⁻¹ +
+    (((m - 1 : ℕ) : ℝ) / (N : ℝ)) ^ 4 *
+      min 1 (((m - 1 : ℕ) : ℝ) / (K64card : ℝ))
 
 private def deltaLast {F : Type*} [Zero F] (m' : ℕ) (c : F) : Fin (m' + 1) → F :=
   fun i => if i.val = m' then c else 0
@@ -264,8 +265,8 @@ with probability at most `vithKosEta |F| m |K64|`. -/
 theorem toOuterMeasure_vithKosHash_eq_le_eta {F K64 : Type} [Field F] [Fintype F]
     [Fintype K64] [Nonempty K64] (emb64 : K64 ↪ F) {m : ℕ}
     {Y : Fin m → F} (hY : Y ≠ 0) (t : Fin 4 → F) :
-    (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
-        {key | vithKosHashLinear emb64 key m Y = t} ≤
+    ((PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
+        {key | vithKosHashLinear emb64 key m Y = t}).toReal ≤
       vithKosEta (Fintype.card F) m (Fintype.card K64) := by
   classical
   cases m with
@@ -339,33 +340,29 @@ theorem toOuterMeasure_vithKosHash_eq_le_eta {F K64 : Type} [Field F] [Fintype F
           rw [hYeq, coeffPolyHash_deltaLast] at h0
           exact hcne h0
         simp [hBempty]
-    have hN0 : (N : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    have hK0 : (K : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    rw [PMF.toOuterMeasure_uniformOfFintype, card_vithKosKey, ← div_eq_mul_inv,
-      ENNReal.div_le_iff (by positivity) (ENNReal.natCast_ne_top _)]
+    have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr Fintype.card_pos
+    have hKpos : (0 : ℝ) < K := Nat.cast_pos.mpr Fintype.card_pos
+    rw [PMF.toOuterMeasure_uniformOfFintype_toReal, card_vithKosKey, Nat.cast_mul, Nat.cast_pow,
+      div_le_iff₀ (by positivity)]
     refine (show ((Finset.univ.filter fun key : VithKosKey F K64 =>
-        vithKosHashLinear emb64 key (m' + 1) Y = t).card : ℝ≥0∞) ≤
-        ((N ^ 4 * K + N ^ 4 * m' ^ 4 * min K m' : ℕ) : ℝ≥0∞) by
+        vithKosHashLinear emb64 key (m' + 1) Y = t).card : ℝ) ≤
+        ((N ^ 4 * K + N ^ 4 * m' ^ 4 * min K m' : ℕ) : ℝ) by
       exact_mod_cast hsplit.trans (Nat.add_le_add hA_le hB_le)).trans_eq ?_
+    change ((N ^ 4 * K + N ^ 4 * m' ^ 4 * min K m' : ℕ) : ℝ) =
+      vithKosEta N (m' + 1) K * ((N : ℝ) ^ 8 * K)
     unfold vithKosEta
-    simp only [Nat.add_sub_cancel, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, add_mul]
-    have hN4 : ((N : ℝ≥0∞) ^ 4)⁻¹ * (N : ℝ≥0∞) ^ 8 = (N : ℝ≥0∞) ^ 4 := by
-      rw [show (N : ℝ≥0∞) ^ 8 = (N : ℝ≥0∞) ^ 4 * (N : ℝ≥0∞) ^ 4 by ring, ← mul_assoc,
-        ENNReal.inv_mul_cancel (pow_ne_zero 4 hN0) (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)),
-        one_mul]
-    have hKmin : min (1 : ℝ≥0∞) ((m' : ℝ≥0∞) / (K : ℝ≥0∞)) * (K : ℝ≥0∞) =
-        min (K : ℝ≥0∞) (m' : ℝ≥0∞) := by
-      rw [(show Monotone (· * (K : ℝ≥0∞)) from fun _ _ h => mul_le_mul' h le_rfl).map_min,
-        one_mul, ENNReal.div_mul_cancel hK0 (ENNReal.natCast_ne_top _)]
-    congr 1
-    · rw [← mul_assoc, hN4]
-    · rw [Nat.mono_cast.map_min, div_eq_mul_inv, mul_pow, ← ENNReal.inv_pow,
-        show (m' : ℝ≥0∞) ^ 4 * ((N : ℝ≥0∞) ^ 4)⁻¹ *
-            min 1 ((m' : ℝ≥0∞) / (K : ℝ≥0∞)) * ((N : ℝ≥0∞) ^ 8 * (K : ℝ≥0∞)) =
-          (m' : ℝ≥0∞) ^ 4 * (((N : ℝ≥0∞) ^ 4)⁻¹ * (N : ℝ≥0∞) ^ 8) *
-            (min 1 ((m' : ℝ≥0∞) / (K : ℝ≥0∞)) * (K : ℝ≥0∞)) by ring,
-        hN4, hKmin]
-      ring
+    simp only [Nat.add_sub_cancel, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.mono_cast.map_min,
+      add_mul, div_eq_mul_inv, mul_pow, inv_pow]
+    have hN4 : ((N : ℝ) ^ 4)⁻¹ * (N : ℝ) ^ 8 = (N : ℝ) ^ 4 := by
+      rw [show (N : ℝ) ^ 8 = (N : ℝ) ^ 4 * (N : ℝ) ^ 4 by ring, ← mul_assoc,
+        inv_mul_cancel₀ (pow_ne_zero 4 hNpos.ne'), one_mul]
+    have hKmin : min (1 : ℝ) ((m' : ℝ) * (K : ℝ)⁻¹) * K = min (K : ℝ) m' := by
+      rw [min_mul_of_nonneg _ _ hKpos.le, one_mul, mul_assoc, inv_mul_cancel₀ hKpos.ne', mul_one]
+    rw [← mul_assoc, hN4,
+      show (m' : ℝ) ^ 4 * ((N : ℝ) ^ 4)⁻¹ * min 1 ((m' : ℝ) * (K : ℝ)⁻¹) * ((N : ℝ) ^ 8 * K) =
+        (((N : ℝ) ^ 4)⁻¹ * (N : ℝ) ^ 8) * (m' : ℝ) ^ 4 *
+          (min 1 ((m' : ℝ) * (K : ℝ)⁻¹) * K) by ring,
+      hN4, hKmin]
 
 /-- An opening triple `(chal, resp, tag)` recorded for a 5-key KOS consistency check. -/
 @[ext]
@@ -411,9 +408,9 @@ private theorem vithBracket_perm_eq {F V : Type*} [Field F]
 theorem toOuterMeasure_vithHasBadTriple_le {F K64 : Type} [Field F] [Fintype F]
     [Fintype K64] [Nonempty K64] (emb64 : K64 ↪ F) {m : ℕ}
     (openings : List (VithKosOpening F m)) :
-    (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
-        {key | VithHasBadTriple (vithKosHashLinear emb64 key m) openings} ≤
-      (openings.length.choose 3 : ℝ≥0∞) * vithKosEta (Fintype.card F) m (Fintype.card K64) := by
+    ((PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
+        {key | VithHasBadTriple (vithKosHashLinear emb64 key m) openings}).toReal ≤
+      (openings.length.choose 3 : ℝ) * vithKosEta (Fintype.card F) m (Fintype.card K64) := by
   classical
   let triples := (Finset.univ : Finset (Fin openings.length)).powersetCard 3
   let badSet (T : Finset (Fin openings.length)) : Set (VithKosKey F K64) :=
@@ -425,11 +422,12 @@ theorem toOuterMeasure_vithHasBadTriple_le {F K64 : Type} [Field F] [Fintype F]
       vithKosHashLinear emb64 key m
           (vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp) =
         vithBracket p₀.chal p₁.chal p₂.chal p₀.tag p₁.tag p₂.tag}
-  refine ((MeasureTheory.measure_mono (t := ⋃ T ∈ triples, badSet T) ?_).trans
-    (MeasureTheory.measure_biUnion_finset_le triples badSet)).trans
-    ((Finset.sum_le_sum (g := fun _ => vithKosEta (Fintype.card F) m (Fintype.card K64))
-      fun T hT => ?_).trans_eq (by simp [triples, Finset.card_powersetCard]))
-  · rintro key ⟨_, hp₀, _, hp₁, _, hp₂, hne₀₁, hne₀₂, hne₁₂, hbr, hEq⟩
+  have hbi : (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
+      {key | VithHasBadTriple (vithKosHashLinear emb64 key m) openings} ≤
+      ∑ T ∈ triples, (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure (badSet T) := by
+    refine (MeasureTheory.measure_mono (t := ⋃ T ∈ triples, badSet T) ?_).trans
+      (MeasureTheory.measure_biUnion_finset_le triples badSet)
+    rintro key ⟨_, hp₀, _, hp₁, _, hp₂, hne₀₁, hne₀₂, hne₁₂, hbr, hEq⟩
     obtain ⟨i₀, rfl⟩ := List.mem_iff_get.mp hp₀
     obtain ⟨i₁, rfl⟩ := List.mem_iff_get.mp hp₁
     obtain ⟨i₂, rfl⟩ := List.mem_iff_get.mp hp₂
@@ -439,26 +437,39 @@ theorem toOuterMeasure_vithHasBadTriple_le {F K64 : Type} [Field F] [Fintype F]
     refine Set.mem_iUnion₂.mpr ⟨{i₀, i₁, i₂}, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _,
       Finset.card_eq_three.mpr ⟨i₀, i₁, i₂, hi₀₁, hi₀₂, hi₁₂, rfl⟩⟩,
       i₀, by simp, i₁, by simp, i₂, by simp, hi₀₁, hi₀₂, hi₁₂, hbr, hEq⟩
-  · obtain ⟨j₀, j₁, j₂, _, _, _, rfl⟩ :=
-      Finset.card_eq_three.mp (Finset.mem_powersetCard.mp hT).2
-    let p₀ := openings.get j₀
-    let p₁ := openings.get j₁
-    let p₂ := openings.get j₂
-    set bY := vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp
-    set bT := vithBracket p₀.chal p₁.chal p₂.chal p₀.tag p₁.tag p₂.tag
-    have hsub : badSet {j₀, j₁, j₂} ⊆
-        {key | bY ≠ 0 ∧ vithKosHashLinear emb64 key m bY = bT} := by
-      rintro key ⟨i₀, hi₀, i₁, hi₁, i₂, hi₂, h₀₁, h₀₂, h₁₂, hbr, hEq⟩
-      have heqY := vithBracket_perm_eq (fun i => (openings.get i).chal)
-        (fun i => (openings.get i).resp) hi₀ hi₁ hi₂ h₀₁ h₀₂ h₁₂
-      have heqT := vithBracket_perm_eq (fun i => (openings.get i).chal)
-        (fun i => (openings.get i).tag) hi₀ hi₁ hi₂ h₀₁ h₀₂ h₁₂
-      dsimp only [bY, bT, p₀, p₁, p₂]
-      exact ⟨heqY ▸ hbr, by rwa [← heqY, ← heqT]⟩
-    by_cases h0 : bY = 0
-    · simp [Set.eq_empty_of_subset_empty (hsub.trans (by simp [h0]))]
-    · exact (MeasureTheory.measure_mono fun key hk => (hsub hk).2).trans
-        (toOuterMeasure_vithKosHash_eq_le_eta emb64 h0 bT)
+  ennreal_to_real at hbi
+  refine hbi.trans ((Finset.sum_le_sum
+    (g := fun _ => vithKosEta (Fintype.card F) m (Fintype.card K64)) fun T hT => ?_).trans_eq
+      (by simp [triples, Finset.card_powersetCard]))
+  obtain ⟨j₀, j₁, j₂, _, _, _, rfl⟩ :=
+    Finset.card_eq_three.mp (Finset.mem_powersetCard.mp hT).2
+  let p₀ := openings.get j₀
+  let p₁ := openings.get j₁
+  let p₂ := openings.get j₂
+  set bY := vithBracket p₀.chal p₁.chal p₂.chal p₀.resp p₁.resp p₂.resp
+  set bT := vithBracket p₀.chal p₁.chal p₂.chal p₀.tag p₁.tag p₂.tag
+  have hsub : badSet {j₀, j₁, j₂} ⊆
+      {key | bY ≠ 0 ∧ vithKosHashLinear emb64 key m bY = bT} := by
+    rintro key ⟨i₀, hi₀, i₁, hi₁, i₂, hi₂, h₀₁, h₀₂, h₁₂, hbr, hEq⟩
+    have heqY := vithBracket_perm_eq (fun i => (openings.get i).chal)
+      (fun i => (openings.get i).resp) hi₀ hi₁ hi₂ h₀₁ h₀₂ h₁₂
+    have heqT := vithBracket_perm_eq (fun i => (openings.get i).chal)
+      (fun i => (openings.get i).tag) hi₀ hi₁ hi₂ h₀₁ h₀₂ h₁₂
+    dsimp only [bY, bT, p₀, p₁, p₂]
+    exact ⟨heqY ▸ hbr, by rwa [← heqY, ← heqT]⟩
+  by_cases h0 : bY = 0
+  · rw [Set.eq_empty_of_subset_empty (hsub.trans (by simp [h0])), MeasureTheory.measure_empty,
+      ENNReal.toReal_zero]
+    unfold vithKosEta
+    have hmin : (0 : ℝ) ≤ min 1 (((m - 1 : ℕ) : ℝ) / (Fintype.card K64 : ℝ)) :=
+      le_min zero_le_one (by positivity)
+    positivity
+  · have hmono : (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure (badSet {j₀, j₁, j₂}) ≤
+        (PMF.uniformOfFintype (VithKosKey F K64)).toOuterMeasure
+          {key | vithKosHashLinear emb64 key m bY = bT} :=
+      MeasureTheory.measure_mono fun key hk => (hsub hk).2
+    ennreal_to_real at hmono
+    exact hmono.trans (toOuterMeasure_vithKosHash_eq_le_eta emb64 h0 bT)
 
 /-- **Affine-line interpolation outside `VithHasBadTriple`**: when `openings` has a unique response
 per challenge and `¬ VithHasBadTriple Flin openings`, for any `(Utilde, Vtilde)` with at least two

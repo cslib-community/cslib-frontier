@@ -80,7 +80,7 @@ public section
 namespace Cslib.Crypto.AnonymousToken.VoleVitH
 
 open Finset Cslib Cslib.Probability Cslib.Crypto.Protocols.VOLE
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal
 
 /-! ### 1. QuickSilver + Preliminary UOV Batching Soundness -/
 
@@ -97,9 +97,9 @@ section QuickSilverBatching
 `alpha * Phi_k(e) + beta * Phi_{k'}(e) = 0` with probability at most `M / |F|`. -/
 theorem toOuterMeasure_vithQsLeadingCoeff_eq_zero_le {F : Type} [Field F] [Fintype F] {M : ℕ}
     {e : Fin M → F} (he : e ≠ 0) :
-    (PMF.uniformOfFintype (F × F × F × F)).toOuterMeasure
-        {p | let (alpha, beta, k, k') := p; vithQsLeadingCoeff alpha beta k k' e = 0} ≤
-      (M : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
+    ((PMF.uniformOfFintype (F × F × F × F)).toOuterMeasure
+        {p | let (alpha, beta, k, k') := p; vithQsLeadingCoeff alpha beta k k' e = 0}).toReal ≤
+      (M : ℝ) / (Fintype.card F : ℝ) := by
   classical
   cases M with
   | zero => exact absurd (funext fun i => i.elim0) he
@@ -163,25 +163,26 @@ theorem toOuterMeasure_vithQsLeadingCoeff_eq_zero_le {F : Type} [Field F] [Finty
     have hcard : Fintype.card (F × F × F × F) = N ^ 4 := by
       simp only [Fintype.card_prod, N]
       ring
-    rw [PMF.toOuterMeasure_uniformOfFintype, hcard, ← div_eq_mul_inv,
-      ENNReal.div_le_iff (by positivity) (ENNReal.natCast_ne_top _)]
+    have hNpos : (0 : ℝ) < N := Nat.cast_pos.mpr Fintype.card_pos
+    rw [PMF.toOuterMeasure_uniformOfFintype_toReal, hcard, Nat.cast_pow,
+      div_le_iff₀ (by positivity)]
     have hnum : ((Finset.univ.filter fun p : F × F × F × F =>
         let (alpha, beta, k, k') := p
-        vithQsLeadingCoeff alpha beta k k' e = 0).card : ℝ≥0∞) ≤
-        (((M' + 1) * N ^ 3 : ℕ) : ℝ≥0∞) := by
+        vithQsLeadingCoeff alpha beta k k' e = 0).card : ℝ) ≤
+        (((M' + 1) * N ^ 3 : ℕ) : ℝ) := by
       exact_mod_cast hsplit.trans ((Nat.add_le_add hA hB).trans_eq (by ring))
     refine hnum.trans_eq ?_
-    rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_pow,
-      show (N : ℝ≥0∞) ^ 4 = (N : ℝ≥0∞) * (N : ℝ≥0∞) ^ 3 by ring,
-      ← mul_assoc, ENNReal.div_mul_cancel hN0 hNt]
+    rw [Nat.cast_mul, Nat.cast_pow,
+      show (N : ℝ) ^ 4 = (N : ℝ) * (N : ℝ) ^ 3 by ring,
+      ← mul_assoc, div_mul_cancel₀ _ hNpos.ne']
 
 /-- **Preliminary UOV block-batching error `1 / |F|`**: for any nonzero block error vector
 `u : Fin B → F` (`u ≠ 0`), uniform independent coefficients `c : Fin B → F` satisfy
 `∑ r, c r * u r = 0` with probability at most `1 / |F|`. -/
 theorem toOuterMeasure_preliminaryBatch_eq_zero_le {F : Type} [Field F] [Fintype F] {B : ℕ}
     {u : Fin B → F} (hu : u ≠ 0) :
-    (PMF.uniformOfFintype (Fin B → F)).toOuterMeasure {c | ∑ r : Fin B, c r * u r = 0} ≤
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
+    ((PMF.uniformOfFintype (Fin B → F)).toOuterMeasure {c | ∑ r : Fin B, c r * u r = 0}).toReal ≤
+      (Fintype.card F : ℝ)⁻¹ := by
   classical
   have ⟨r₀, hr₀⟩ : ∃ r₀ : Fin B, u r₀ ≠ 0 := by
     by_contra h
@@ -212,21 +213,20 @@ theorem toOuterMeasure_preliminaryBatch_eq_zero_le {F : Type} [Field F] [Fintype
           Finset.card_le_card_of_injOn _ (fun _ _ => Finset.mem_univ _) hinj
       _ = Fintype.card F ^ (B - 1) := by
           simp [Fintype.card_subtype_compl]
-  rw [PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fun, Fintype.card_fin, ← div_eq_mul_inv,
-    ENNReal.div_le_iff (by positivity) (ENNReal.natCast_ne_top _)]
+  have hNpos : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
+  rw [PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fun, Fintype.card_fin,
+    Nat.cast_pow, div_le_iff₀ (by positivity)]
   have hBpos : 1 ≤ B := Nat.pos_of_ne_zero fun h => by
     subst h
     exact r₀.elim0
-  have hN0 : (Fintype.card F : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hNt : (Fintype.card F : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  calc (S.card : ℝ≥0∞)
-      ≤ ((Fintype.card F ^ (B - 1) : ℕ) : ℝ≥0∞) := by exact_mod_cast hcardS
-    _ = (Fintype.card F : ℝ≥0∞)⁻¹ * ((Fintype.card F ^ B : ℕ) : ℝ≥0∞) := by
-        rw [Nat.cast_pow, Nat.cast_pow,
-          show (Fintype.card F : ℝ≥0∞) ^ B =
-            (Fintype.card F : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞) ^ (B - 1) by
+  calc (S.card : ℝ)
+      ≤ ((Fintype.card F ^ (B - 1) : ℕ) : ℝ) := by exact_mod_cast hcardS
+    _ = (Fintype.card F : ℝ)⁻¹ * (Fintype.card F : ℝ) ^ B := by
+        rw [Nat.cast_pow,
+          show (Fintype.card F : ℝ) ^ B =
+            (Fintype.card F : ℝ) * (Fintype.card F : ℝ) ^ (B - 1) by
             rw [← pow_succ', Nat.sub_add_cancel hBpos],
-          ← mul_assoc, ENNReal.inv_mul_cancel hN0 hNt, one_mul]
+          ← mul_assoc, inv_mul_cancel₀ hNpos.ne', one_mul]
 
 /-- **QuickSilver degree-`D` root bound**: delegates directly to
 `VOLE.toOuterMeasure_qsCheck_le_of_embedding`, covering both nonzero leading coefficients and
@@ -234,9 +234,10 @@ singleton challenge sets (`1 / |C| ≤ D / |C|`). -/
 theorem toOuterMeasure_vithQsRoot_le {F C : Type} [Field F] [Fintype C] [Nonempty C]
     {D : ℕ} (ι : C ↪ F) {P : Polynomial F} (hdeg : P.natDegree ≤ D) (hne : P.coeff D ≠ 0)
     (reply : Fin D → F) :
-    (PMF.uniformOfFintype C).toOuterMeasure {c | P.eval (ι c) = qsPolySum D reply (ι c)} ≤
-      (D : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞) :=
-  toOuterMeasure_qsCheck_le_of_embedding ι hdeg hne reply
+    ((PMF.uniformOfFintype C).toOuterMeasure {c | P.eval (ι c) = qsPolySum D reply (ι c)}).toReal ≤
+      (D : ℝ) / (Fintype.card C : ℝ) := by
+  have hC0 : (Fintype.card C : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  ennreal_to_real using toOuterMeasure_qsCheck_le_of_embedding ι hdeg hne reply
 
 end QuickSilverBatching
 
@@ -255,9 +256,9 @@ permutation `E ← Equiv.Perm Block` maps `(x₀, x₁) ↦ (y₀, y₁)` with p
 `(N * (N - 1))⁻¹`. -/
 theorem toOuterMeasure_perm_twoPoints_eq {Block : Type} [Fintype Block] [DecidableEq Block]
     {x₀ x₁ y₀ y₁ : Block} (hx : x₀ ≠ x₁) (hy : y₀ ≠ y₁) :
-    (PMF.uniformOfFintype (Equiv.Perm Block)).toOuterMeasure
-        {E | E x₀ = y₀ ∧ E x₁ = y₁} =
-      ((Fintype.card Block * (Fintype.card Block - 1) : ℕ) : ℝ≥0∞)⁻¹ := by
+    ((PMF.uniformOfFintype (Equiv.Perm Block)).toOuterMeasure
+        {E | E x₀ = y₀ ∧ E x₁ = y₁}).toReal =
+      ((Fintype.card Block * (Fintype.card Block - 1) : ℕ) : ℝ)⁻¹ := by
   classical
   set N := Fintype.card Block
   let fiber (p : Block × Block) : Finset (Equiv.Perm Block) :=
@@ -318,32 +319,24 @@ theorem toOuterMeasure_perm_twoPoints_eq {Block : Type} [Fintype Block] [Decidab
     have : ({x₀, x₁} : Finset Block).card ≤ N := by
       simpa [N] using Finset.card_le_univ ({x₀, x₁} : Finset Block)
     rwa [Finset.card_pair hx] at this
-  have hpair_ne0 : ((N * (N - 1) : ℕ) : ℝ≥0∞) ≠ 0 :=
+  have hpair_ne0 : ((N * (N - 1) : ℕ) : ℝ) ≠ 0 :=
     Nat.cast_ne_zero.mpr (Nat.mul_pos (by omega) (by omega)).ne'
-  have hperm_ne0 : (Fintype.card (Equiv.Perm Block) : ℝ≥0∞) ≠ 0 :=
+  have hperm_ne0 : (Fintype.card (Equiv.Perm Block) : ℝ) ≠ 0 :=
     Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [PMF.toOuterMeasure_uniformOfFintype]
-  have hmulE : ((N * (N - 1) : ℕ) : ℝ≥0∞) * ((fiber (y₀, y₁)).card : ℝ≥0∞) =
-      (Fintype.card (Equiv.Perm Block) : ℝ≥0∞) := by exact_mod_cast hmul
-  calc ((fiber (y₀, y₁)).card : ℝ≥0∞) * (Fintype.card (Equiv.Perm Block) : ℝ≥0∞)⁻¹
-      = ((N * (N - 1) : ℕ) : ℝ≥0∞)⁻¹ *
-          (((N * (N - 1) : ℕ) : ℝ≥0∞) * ((fiber (y₀, y₁)).card : ℝ≥0∞)) *
-          (Fintype.card (Equiv.Perm Block) : ℝ≥0∞)⁻¹ := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel hpair_ne0 (ENNReal.natCast_ne_top _), one_mul]
-    _ = ((N * (N - 1) : ℕ) : ℝ≥0∞)⁻¹ *
-          ((Fintype.card (Equiv.Perm Block) : ℝ≥0∞) *
-            (Fintype.card (Equiv.Perm Block) : ℝ≥0∞)⁻¹) := by rw [hmulE, mul_assoc]
-    _ = ((N * (N - 1) : ℕ) : ℝ≥0∞)⁻¹ := by
-          rw [ENNReal.mul_inv_cancel hperm_ne0 (ENNReal.natCast_ne_top _), mul_one]
+  have hmulR : ((N * (N - 1) : ℕ) : ℝ) * ((fiber (y₀, y₁)).card : ℝ) =
+      (Fintype.card (Equiv.Perm Block) : ℝ) := by exact_mod_cast hmul
+  rw [PMF.toOuterMeasure_uniformOfFintype_toReal, div_eq_iff hperm_ne0, ← hmulR, ← mul_assoc,
+    inv_mul_cancel₀ hpair_ne0, one_mul]
+  congr 2
 
 /-- **Two-key leaf-digest collision bound `≤ 1 / (N - 1)`**: for any fixed-point-free increment
 `inc : Block → Block` (`∀ P, inc P ≠ P`), two independent uniform permutations `E₁, E₂` collide on
 `(E P, E (inc P))` at some `P : Block` with probability at most `(N - 1)⁻¹`. -/
 theorem toOuterMeasure_twoPerm_collide_pair_le {Block : Type} [Fintype Block] [DecidableEq Block]
     [Nonempty Block] (inc : Block → Block) (hinc : ∀ P, inc P ≠ P) :
-    (PMF.uniformOfFintype (Equiv.Perm Block × Equiv.Perm Block)).toOuterMeasure
-        {p | ∃ P : Block, p.1 P = p.2 P ∧ p.1 (inc P) = p.2 (inc P)} ≤
-      ((Fintype.card Block - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+    ((PMF.uniformOfFintype (Equiv.Perm Block × Equiv.Perm Block)).toOuterMeasure
+        {p | ∃ P : Block, p.1 P = p.2 P ∧ p.1 (inc P) = p.2 (inc P)}).toReal ≤
+      ((Fintype.card Block - 1 : ℕ) : ℝ)⁻¹ := by
   classical
   set N := Fintype.card Block
   have hunion :
@@ -353,11 +346,16 @@ theorem toOuterMeasure_twoPerm_collide_pair_le {Block : Type} [Fintype Block] [D
     ext p
     simp
   rw [hunion]
-  refine (MeasureTheory.measure_iUnion_fintype_le _ _).trans ?_
+  have hbi := MeasureTheory.measure_iUnion_fintype_le
+    (PMF.uniformOfFintype (Equiv.Perm Block × Equiv.Perm Block)).toOuterMeasure
+    (fun P : Block => {p : Equiv.Perm Block × Equiv.Perm Block |
+      p.1 P = p.2 P ∧ p.1 (inc P) = p.2 (inc P)})
+  ennreal_to_real at hbi
+  refine hbi.trans ?_
   have hP (P : Block) :
-      (PMF.uniformOfFintype (Equiv.Perm Block × Equiv.Perm Block)).toOuterMeasure
-        {p | p.1 P = p.2 P ∧ p.1 (inc P) = p.2 (inc P)} =
-      ((N * (N - 1) : ℕ) : ℝ≥0∞)⁻¹ := by
+      ((PMF.uniformOfFintype (Equiv.Perm Block × Equiv.Perm Block)).toOuterMeasure
+        {p | p.1 P = p.2 P ∧ p.1 (inc P) = p.2 (inc P)}).toReal =
+      ((N * (N - 1) : ℕ) : ℝ)⁻¹ := by
     have hpre' :
         {p : Equiv.Perm Block × Equiv.Perm Block | p.1 P = p.2 P ∧ p.1 (inc P) = p.2 (inc P)} =
         (fun p : Equiv.Perm Block × Equiv.Perm Block => p.1.trans p.2.symm) ⁻¹'
@@ -413,9 +411,8 @@ theorem toOuterMeasure_twoPerm_collide_pair_le {Block : Type} [Fintype Block] [D
     have : ({P₀, inc P₀} : Finset Block).card ≤ N := by
       simpa [N] using Finset.card_le_univ ({P₀, inc P₀} : Finset Block)
     rwa [Finset.card_pair (hinc P₀).symm] at this
-  have hN0 : (N : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  rw [Nat.cast_mul, ENNReal.mul_inv (Or.inl hN0) (Or.inl (ENNReal.natCast_ne_top _)),
-    ← mul_assoc, ENNReal.mul_inv_cancel hN0 (ENNReal.natCast_ne_top _), one_mul]
+  have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  rw [Nat.cast_mul, mul_inv, ← mul_assoc, mul_inv_cancel₀ hN0, one_mul]
 
 /-- **Unused-key leaf-digest realization bound `≤ 1 / (N - 1)`**: for fixed distinct `(P, P')`
 and fixed target digest `(c₀, c₁)`, across `|Key| = |Block| = N` independent uniform permutations
@@ -424,9 +421,9 @@ and fixed target digest `(c₀, c₁)`, across `|Key| = |Block| = N` independent
 theorem toOuterMeasure_unusedKey_leafDigest_le {Key Block : Type} [Fintype Key] [DecidableEq Key]
     [Fintype Block] [DecidableEq Block] (hcard : Fintype.card Key = Fintype.card Block)
     {P P' : Block} (hPP' : P ≠ P') (c₀ c₁ : Block) :
-    (PMF.uniformOfFintype (Key → Equiv.Perm Block)).toOuterMeasure
-        {E | ∃ K : Key, E K P = c₀ ∧ E K P' = c₁} ≤
-      ((Fintype.card Block - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+    ((PMF.uniformOfFintype (Key → Equiv.Perm Block)).toOuterMeasure
+        {E | ∃ K : Key, E K P = c₀ ∧ E K P' = c₁}).toReal ≤
+      ((Fintype.card Block - 1 : ℕ) : ℝ)⁻¹ := by
   classical
   set N := Fintype.card Block
   by_cases hc : c₀ = c₁
@@ -435,17 +432,22 @@ theorem toOuterMeasure_unusedKey_leafDigest_le {Key Block : Type} [Fintype Key] 
       simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists, not_and]
       intro K h0 h1
       exact hPP' ((E K).injective (h0.trans (hc.trans h1.symm)))
-    simp [hemp]
+    rw [hemp, MeasureTheory.measure_empty, ENNReal.toReal_zero]
+    positivity
   · have hunion :
         {E : Key → Equiv.Perm Block | ∃ K : Key, E K P = c₀ ∧ E K P' = c₁} =
         ⋃ K : Key, {E | E K P = c₀ ∧ E K P' = c₁} := by
       ext E
       simp
     rw [hunion]
-    refine (MeasureTheory.measure_iUnion_fintype_le _ _).trans ?_
+    have hbi := MeasureTheory.measure_iUnion_fintype_le
+      (PMF.uniformOfFintype (Key → Equiv.Perm Block)).toOuterMeasure
+      (fun K : Key => {E : Key → Equiv.Perm Block | E K P = c₀ ∧ E K P' = c₁})
+    ennreal_to_real at hbi
+    refine hbi.trans ?_
     have hK (K : Key) :
-        (PMF.uniformOfFintype (Key → Equiv.Perm Block)).toOuterMeasure
-          {E | E K P = c₀ ∧ E K P' = c₁} = ((N * (N - 1) : ℕ) : ℝ≥0∞)⁻¹ := by
+        ((PMF.uniformOfFintype (Key → Equiv.Perm Block)).toOuterMeasure
+          {E | E K P = c₀ ∧ E K P' = c₁}).toReal = ((N * (N - 1) : ℕ) : ℝ)⁻¹ := by
       have hproj := PMF.uniformOfFintype_pi_map_eval (π := fun _ : Key => Equiv.Perm Block) K
       have hpre : {E : Key → Equiv.Perm Block | E K P = c₀ ∧ E K P' = c₁} =
           (fun E : Key → Equiv.Perm Block => E K) ⁻¹' {π | π P = c₀ ∧ π P' = c₁} := rfl
@@ -456,9 +458,8 @@ theorem toOuterMeasure_unusedKey_leafDigest_le {Key Block : Type} [Fintype Key] 
       have : ({P, P'} : Finset Block).card ≤ N := by
         simpa [N] using Finset.card_le_univ ({P, P'} : Finset Block)
       rwa [Finset.card_pair hPP'] at this
-    have hN0 : (N : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    rw [Nat.cast_mul, ENNReal.mul_inv (Or.inl hN0) (Or.inl (ENNReal.natCast_ne_top _)),
-      ← mul_assoc, ENNReal.mul_inv_cancel hN0 (ENNReal.natCast_ne_top _), one_mul]
+    have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    rw [Nat.cast_mul, mul_inv, ← mul_assoc, mul_inv_cancel₀ hN0, one_mul]
 
 end IdealCipherLeaf
 
@@ -563,7 +564,7 @@ theorem weakSimExt_not_implies_strongSimExt :
 @[expose] noncomputable def thm4WeakSimExtBound
     (tau q N qE L_leaf R0 m K64card M D : ℕ) (epsBatch : ℝ) : ℝ :=
   epsChain tau q N + epsLeaf N qE q L_leaf +
-    (q : ℝ) * ((R0.choose 3 : ℕ) : ℝ) * (vithKosEta N m K64card).toReal +
+    (q : ℝ) * ((R0.choose 3 : ℕ) : ℝ) * vithKosEta N m K64card +
     (q : ℝ) * (epsBatch + ((M + D : ℕ) : ℝ) / (N : ℝ))
 
 /-- **Straight-Line Weak Simulation Extractability for FAEST v3 VitH under Explicit Bitness
@@ -608,7 +609,7 @@ theorem thm4_weakSimExt_bound
     (hChain : (μ.toOuterMeasure badChain).toReal ≤ epsChain τ q N)
     (hLeaf : (μ.toOuterMeasure badLeaf).toReal ≤ epsLeaf N qE q L_leaf)
     (hKos : (μ.toOuterMeasure badKos).toReal ≤
-      (q : ℝ) * ((R0.choose 3 : ℕ) : ℝ) * (vithKosEta N m K64card).toReal)
+      (q : ℝ) * ((R0.choose 3 : ℕ) : ℝ) * vithKosEta N m K64card)
     (hQs : (μ.toOuterMeasure badQs).toReal ≤
       (q : ℝ) * (epsBatch + ((M + D : ℕ) : ℝ) / (N : ℝ))) :
     (μ.toOuterMeasure {ω | WeakSimExtWin rel verify (ext ω) (qSim ω) (outputs ω)}).toReal ≤
