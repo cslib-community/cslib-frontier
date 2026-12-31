@@ -7,84 +7,79 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Signature.Protocol
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Plain-Model Impossibility Trade-Offs for Ideal UC Signatures (`fsig`)
+# Statistical Call-Bounded Plain-Model Impossibility for Ideal UC Signatures (`fsig`)
 
-This module proves original quantitative lower bounds and impossibility theorems against the ideal
-two-party pull-port signature functionality `fsig`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`) at `C = empty` (honest signer
-`0` and honest verifier `1`) without authenticated channels or PKI, in the static-corruption
-call-bounded UC execution model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`), reusing the
-wrappers of `CslibFrontier/Crypto/Protocols/UC/Impossibility/Signature/Protocol.lean`.
+This module defines a plain-model two-party signature protocol wrapper (`PlainSigScheme.toProtocol`)
+matching the pull-port `(SigInput, SigOutput)` interface of `fsig`
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/Signature.lean`) and proves original quantitative
+lower bounds and statistical impossibility theorems at `C = empty` (honest signer `0` and honest
+verifier `1`) in the library's static-corruption, call-bounded, statistical UC execution model
+(`CslibFrontier/Crypto/Protocols/UC/Execution.lean`).
 
-## Important Canetti (2004) nuance and two distinct attack surfaces
+## Computational vs. statistical UC realization of `fsig`
 
 In the *computational* (PPT) UC model, an EUF-CMA signature scheme *does* realize `fsig` in the
-plain model when the environment `Z` faithfully copies `pk` from signer `0`'s `pollKey` into
-verifier `1`'s `verify pk msg sig` (Canetti, ePrint 2003/239, Section 2.3; formalized
-computationally in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature.lean`).
-Accordingly, this module separates and states honestly two distinct plain-model obstructions:
+plain model when the environment `Z` copies `pk` from signer `0`'s `pollKey` into verifier `1`'s
+`verify pk msg sig` (Canetti, ePrint 2003/239, Section 2.3; formalized computationally via
+`sig_emulatesOn` in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean`).
 
-1. **Unauthenticated key-delivery MITM (`toUnauthProtocol`, `mitmForgeEnv`):**
-   Signer `0` samples `(pk0, sk0)` and exposes `pk0` on the network (`readPendingKeyGen`); the
-   network delivery command `deliverKeyGen pkNet` registers `pkNet` on signer `0`'s `vk`, mirroring
-   `fsig`'s `SigBackQ.deliverKeyGen pk` transition. An active man-in-the-middle environment
-   `mitmForgeEnv scheme msg` with call budget `bKG + bS + 6` (polynomial whenever `keyGen` and
-   `sign` have polynomial budgets; external query budget `6`, no unbounded local computation)
-   generates `(pkA, skA)`, substitutes `pkA` via
-   `deliverKeyGen pkA`, signs `msg kappa` with `skA`, and verifies under the key returned by
-   `0.pollKey`. In the real world it succeeds with exact probability `scheme.correctProb kappa
-   (msg kappa)`. Against `fsig`, for every simulator `S` (even unbounded), signer `0` is never
-   asked to sign, and `fsig`'s `acceptsKey` and `verdict_of_unsigned` rules force acceptance
-   probability identically `0`.
-
-2. **Statistical call-bounded forgery (`toProtocol`, `forgePredictEnv`):**
-   Even when `deliverKeyGen` ignores its `pkNet` argument so signer `0` always registers its own
-   sampled `pk0` (no network tampering with keys, signatures, or verdicts), in the library's
-   statistical, unbounded-local-computation, call-bounded UC model (`Execution.lean`), an
-   environment `forgePredictEnv guess msg` with constant call budget `6` (`0` private coin draws)
-   queries `1.verify pk (msg kappa) (guess pk)` for an approximately optimal signature `guess pk`.
-   For every `delta > 0`, some deterministic `guess` achieves real acceptance probability at
-   least `scheme.correctProb kappa (msg kappa) - delta`, whereas `fsig` accepts with exact
-   probability `0`. This refutes statistical call-bounded `UC.Realizes`, not computational
-   EUF-CMA realization.
+By contrast, in the library's *statistical*, call-bounded UC execution model (`UC.Realizes`,
+`UC.RealizesWithin`, `UC.EmulatesDummyWithin`), local computation between oracle calls is unbounded
+and budgets count only external queries plus private coin draws. Even though `toProtocol` always
+registers signer `0`'s own sampled public key `pk0` (no network substitution of keys, signatures,
+or verdicts), a constant-call-budget environment `forgePredictEnv guess msg` (call budget `6`, `0`
+private coin draws) never asks signer `0` to sign and instead queries
+`1.verify pk (msg kappa) (guess pk)` for an approximately optimal deterministic predictor
+`guess : List Bool -> List Bool`. For every `delta > 0`, some `guess` achieves real acceptance
+probability at least `scheme.correctProb kappa (msg kappa) - delta`, whereas against `fsig` every
+simulator `S` (even unbounded) forces acceptance probability identically `0`. This refutes
+statistical call-bounded `UC.Realizes`, not computational EUF-CMA realization.
 
 ## Honest scope and model boundaries
 
 - `UC.EmulatesDummyWithin`, `UC.RealizesWithin`, and `UC.Realizes` are statistical, call-bounded
   notions: local computation is unbounded and budgets count external queries plus private coin
-  samples.
+  samples, not polynomial running time.
 - Simulators receive the static corruption set `C` (here `C = empty`) and are fixed before the
   environment is chosen; environment-dependent simulators are not covered.
-- `toUnauthProtocol` models active public-key substitution only via `deliverKeyGen pkNet`;
-  `deliverSign` and `deliverVerify` only release values computed by signer `0` and verifier `1`.
-- In `toUnauthProtocol`, `deliverKeyGen pkNet` overwrites signer `0`'s registered `vk` (discarding
-  `pk0`) so `0.pollKey` returns `pkNet`, mirroring `fsig`'s `SigBackQ.deliverKeyGen pk` transition.
-  This is needed for `mitmForgeEnv` to trigger `fsig`'s unforgeability rule
-  (`SigState.verdict_of_unsigned`), because `fsig` only forces `false` when verifier `1` queries
-  the same key `pk` registered on `0.pollKey` (`s.vk = some pk`); for any `pk' ≠ s.vk`, `fsig` lets
-  the simulator answer freely (keeping `0.pollKey = pk0` while having verifier `1` verify under
-  `pkNet` would instead require verifier `1` to ignore the explicit `pk` input in
-  `SigInput.verify pk msg sig`).
+- `PlainSigScheme.toProtocol` uses authenticated own-key delivery: `deliverKeyGen` registers signer
+  `0`'s own sampled `pk0`, and `deliverSign` / `deliverVerify` only release values computed by
+  signer `0` and verifier `1`.
 - Closed non-vacuous `private example` witnesses instantiate `constSigScheme` (`correctProb = 1`),
   `halfSigScheme` (`correctProb = 1/2`, explicitly proving `0 < 1/2 < 1`), and `rejectSigScheme`
-  (`correctProb = 0`, matching the exact `0` baseline).
+  (`correctProb = 0`, matching the exact `0` baseline of `fsig`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.sigForgeEnv`, `forgePredictEnv`, `mitmForgeEnv`: generic two-phase
-  forgery, statistical predictor, and query-bounded active MITM environments at `C = empty`.
+* `Cslib.Crypto.Protocols.UC.PlainSigScheme`, `PlainSigScheme.correctGame`,
+  `PlainSigScheme.correctProb`: plain-model signature scheme interface and correctness game.
+* `Cslib.Crypto.Protocols.UC.PlainSigNetQ`, `PlainSigNetR`, `PlainSigState`, `plainSigOnInput`,
+  `plainSigOnNet`, `PlainSigScheme.toProtocol`: own-key pull-port UC protocol wrapper matching
+  `fsig`.
+* `Cslib.Crypto.Protocols.UC.honestSigEnv`: honest relaying environment at `C = empty`.
+* `Cslib.Crypto.Protocols.UC.sigForgeEnv`, `forgePredictEnv`: generic no-sign forgery environment
+  and constant-budget statistical predictor environment at `C = empty`.
+* `Cslib.Crypto.Protocols.UC.constSigScheme`, `halfSigScheme`: concrete witness schemes with
+  `correctProb = 1` and `correctProb = 1/2` (reused by `Signature.TypedPush`).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.PlainSigScheme.toProtocol_isBounded`,
+  `PlainSigScheme.toProtocol_polyBounded`: per-activation and polynomial protocol call budgets.
+* `Cslib.Crypto.Protocols.UC.isQueryBounded_honestSigEnv`,
+  `eval_exec_honestSigEnv_toProtocol`: honest relaying call budget (`9`) and exact correctness law.
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_sigForgeEnv`, `isExtQueryBounded_sigForgeEnv`,
   `eval_exec_fsig_sigForgeEnv_eq_pure_false`, `succProbability_exec_fsig_sigForgeEnv_eq_zero`:
   forgery environment budgets and exact zero ideal acceptance against `fsig`.
@@ -92,11 +87,6 @@ Accordingly, this module separates and states honestly two distinct plain-model 
   `eval_exec_real_forgePredictEnv`, `exists_sigPredictor`, `correctProb_le_advantage_add`,
   `not_emulatesDummyWithin_fsig`, `not_realizesWithin_fsig`, `not_realizes_fsig`:
   statistical call-bounded trade-off and impossibility for `toProtocol`.
-* `Cslib.Crypto.Protocols.UC.isQueryBounded_mitmForgeEnv`, `isExtQueryBounded_mitmForgeEnv`,
-  `eval_exec_real_mitmForgeEnv_unauth`, `correctProb_le_advantage_unauth`,
-  `not_emulatesDummyWithin_fsig_unauth`, `not_realizesWithin_fsig_unauth`,
-  `not_realizes_fsig_unauth`: query-bounded active MITM trade-off and impossibility for
-  `toUnauthProtocol`.
 
 ## References
 
@@ -113,19 +103,353 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal ENNReal
 
-/-! ### Generic two-phase forgery environment and exact zero ideal bound for `fsig` -/
+/-! ### Plain-model signature scheme and own-key pull-port protocol wrapper -/
+
+/-- Plain-model two-party signature scheme with signer secret state `SK` and bit-list public
+keys, messages, and signatures matching `fsig`. -/
+structure PlainSigScheme (SK : Type) : Type where
+  /-- Key-generation sampler outputting `(pk, sk)`. -/
+  keyGen : ℕ → ProbComp (List Bool × SK)
+  /-- Signing sampler taking `(sk, msg)` and outputting `sig`. -/
+  sign : ℕ → SK → List Bool → ProbComp (List Bool)
+  /-- Verification sampler taking `(pk, msg, sig)` and outputting a Boolean verdict. -/
+  verify : ℕ → List Bool → List Bool → List Bool → ProbComp Bool
+
+/-- Honest key-generation, signing, and verification game for `scheme` on message `msg`. -/
+noncomputable def PlainSigScheme.correctGame {SK : Type} (scheme : PlainSigScheme SK)
+    (κ : ℕ) (msg : List Bool) : Game :=
+  ProbComp.eval do
+    let (pk, sk) ← scheme.keyGen κ
+    let sig ← scheme.sign κ sk msg
+    scheme.verify κ pk msg sig
+
+/-- Honest signature correctness probability of `scheme` at parameter `kappa` on `msg`. -/
+noncomputable def PlainSigScheme.correctProb {SK : Type} (scheme : PlainSigScheme SK)
+    (κ : ℕ) (msg : List Bool) : ℝ≥0 :=
+  Game.succProbability (scheme.correctGame κ msg)
+
+/-- Network queries for the own-key plain-model signature protocol wrapper. -/
+inductive PlainSigNetQ : Type
+  | readPendingKeyGen
+  | deliverKeyGen
+  | readPendingSign
+  | deliverSign
+  | readPendingVerify
+  | deliverVerify
+  deriving DecidableEq, Repr
+
+/-- Network replies for the own-key plain-model signature protocol wrapper. -/
+inductive PlainSigNetR : Type
+  | pendingKeyGen (pk? : Option (List Bool))
+  | pendingSign (msg? : Option (List Bool))
+  | pendingVerify (req? : Option (List Bool × List Bool × List Bool))
+  | ack
+  deriving DecidableEq, Repr
+
+/-- Machine state of `PlainSigScheme.toProtocol`. -/
+structure PlainSigState (SK : Type) : Type where
+  /-- Signer `0`'s secret key, latched when `keyGen` is submitted. -/
+  sk : Option SK := none
+  /-- Registered public key returned by signer `0`'s `pollKey`. -/
+  vk : Option (List Bool) := none
+  /-- Pending public key generated by signer `0` awaiting network delivery. -/
+  pendingKeyGen : Option (List Bool) := none
+  /-- Pending `(msg, sig)` awaiting network delivery. -/
+  pendingSign : Option (List Bool × List Bool) := none
+  /-- Last delivered signature returned by signer `0`'s `pollSign`. -/
+  sigOut : Option (List Bool) := none
+  /-- Pending `(pk, msg, sig, ok)` awaiting network delivery. -/
+  pendingVerify : Option (List Bool × List Bool × List Bool × Bool) := none
+  /-- Last delivered verdict returned by verifier `1`'s `pollVerify`. -/
+  verifyOut : Option Bool := none
+
+/-- Party-port transition of `PlainSigScheme.toProtocol`. -/
+def plainSigOnInput {SK : Type} (scheme : PlainSigScheme SK) (κ : ℕ) (i : Fin 2) (x : SigInput)
+    (s : PlainSigState SK) : ProbComp (Option SigOutput × PlainSigState SK) :=
+  if i = 0 then
+    match x with
+    | .keyGen =>
+      if s.vk.isNone && s.pendingKeyGen.isNone then do
+        let (pk0, sk0) ← scheme.keyGen κ
+        pure (none, { s with sk := some sk0, pendingKeyGen := some pk0 })
+      else pure (none, s)
+    | .pollKey => pure (s.vk.map .key, s)
+    | .sign msg =>
+      match s.sk with
+      | some sk0 =>
+        if s.vk.isSome && s.pendingSign.isNone then do
+          let sig ← scheme.sign κ sk0 msg
+          pure (none, { s with pendingSign := some (msg, sig), sigOut := none })
+        else pure (none, s)
+      | none => pure (none, s)
+    | .pollSign => pure (s.sigOut.map .signature, s)
+    | _ => pure (none, s)
+  else
+    match x with
+    | .verify pk msg sig =>
+      if s.pendingVerify.isNone then do
+        let ok ← scheme.verify κ pk msg sig
+        pure (none, { s with pendingVerify := some (pk, msg, sig, ok), verifyOut := none })
+      else pure (none, s)
+    | .pollVerify => pure (s.verifyOut.map .verified, s)
+    | _ => pure (none, s)
+
+/-- Pure network transition of `PlainSigScheme.toProtocol`: `deliverKeyGen` registers signer `0`'s
+own sampled `pk0`, and `deliverSign` / `deliverVerify` release locally computed outputs. -/
+def plainSigOnNet {SK : Type} (q : PlainSigNetQ) (s : PlainSigState SK) :
+    PlainSigNetR × PlainSigState SK :=
+  match q with
+  | .readPendingKeyGen => (.pendingKeyGen s.pendingKeyGen, s)
+  | .deliverKeyGen =>
+    match s.pendingKeyGen with
+    | some pk0 =>
+      if s.vk.isNone then (.ack, { s with vk := some pk0, pendingKeyGen := none })
+      else (.ack, s)
+    | none => (.ack, s)
+  | .readPendingSign => (.pendingSign (s.pendingSign.map Prod.fst), s)
+  | .deliverSign =>
+    match s.pendingSign with
+    | some (_, sig) => (.ack, { s with pendingSign := none, sigOut := some sig })
+    | none => (.ack, s)
+  | .readPendingVerify =>
+    (.pendingVerify (s.pendingVerify.map fun (pk, m, sg, _) => (pk, m, sg)), s)
+  | .deliverVerify =>
+    match s.pendingVerify with
+    | some (_, _, _, ok) => (.ack, { s with pendingVerify := none, verifyOut := some ok })
+    | none => (.ack, s)
+
+/-- Plain-model signature protocol wrapper with authenticated own-key delivery matching `fsig`'s
+`(SigInput, SigOutput)` interface. -/
+def PlainSigScheme.toProtocol {SK : Type} (scheme : PlainSigScheme SK) :
+    Protocol 2 SigInput SigOutput PlainSigNetQ PlainSigNetR :=
+  fun κ _ =>
+    { State := PlainSigState SK
+      init := pure {}
+      handle := fun q s =>
+        match q with
+        | .inl (i, x) => ProbOracleComp.sample (plainSigOnInput scheme κ i x s)
+        | .inr nq => pure (plainSigOnNet nq s) }
+
+/-! ### Protocol call budgets -/
+
+private theorem plainSigOnInput_isQueryBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {κ bKG bS bV : ℕ} (i : Fin 2) (x : SigInput) (s : PlainSigState SK)
+    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
+    (hS : ∀ sk m, (scheme.sign κ sk m).IsQueryBounded bS)
+    (hV : ∀ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded bV) :
+    (plainSigOnInput scheme κ i x s).IsQueryBounded (max bKG (max bS bV)) := by
+  have hp : ∀ y : Option SigOutput × PlainSigState SK, (pure y : ProbComp _).IsQueryBounded 0 :=
+    fun y => .pure y 0
+  dsimp only [plainSigOnInput]
+  by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte] <;> cases x <;> dsimp only
+  · split_ifs
+    · exact (hKG.bind fun _ => hp _).mono (by omega)
+    · exact .pure _ _
+  · exact .pure _ _
+  · rcases s.sk with _ | sk0
+    · exact .pure _ _
+    · split_ifs
+      · exact ((hS sk0 _).bind fun _ => hp _).mono (by omega)
+      · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · split_ifs
+    · exact ((hV _ _ _).bind fun _ => hp _).mono (by omega)
+    · exact .pure _ _
+  · exact .pure _ _
+
+/-- Per-activation call budget for `scheme.toProtocol`. -/
+theorem PlainSigScheme.toProtocol_isBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {bKG bS bV : ℕ} (κ : ℕ) (C : Finset (Fin 2))
+    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
+    (hS : ∀ sk m, (scheme.sign κ sk m).IsQueryBounded bS)
+    (hV : ∀ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded bV) :
+    (scheme.toProtocol κ C).IsBounded (max bKG (max bS bV)) := by
+  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | nq
+  · exact Machine.isQueryBounded_sample (plainSigOnInput_isQueryBounded scheme i x s hKG hS hV)
+  · exact OracleComp.IsCostBounded.pure _ _
+
+/-- Polynomial call budget for `scheme.toProtocol`. -/
+theorem PlainSigScheme.toProtocol_polyBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {pKG pS pV : Polynomial ℕ}
+    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
+    (hS : ∀ κ sk m, (scheme.sign κ sk m).IsQueryBounded (pS.eval κ))
+    (hV : ∀ κ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded (pV.eval κ)) :
+    scheme.toProtocol.PolyBounded (pKG + pS + pV) := fun κ C =>
+  (scheme.toProtocol_isBounded κ C (hKG κ) (hS κ) (hV κ)).mono (by
+    simp only [Polynomial.eval_add]
+    omega)
+
+/-! ### Private stepping and query-budget helpers -/
+
+private def plainSigRouterState {SK : Type} (scheme : PlainSigScheme SK)
+    (κ : ℕ) (s : PlainSigState SK) :
+    (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).State := s
+
+private theorem runFrom_plain_inl {SK : Type} (scheme : PlainSigScheme SK)
+    (κ : ℕ) (i : Fin 2) (x : SigInput)
+    (k : Option SigOutput → ProbOracleComp
+      (protocolSpec 2 SigInput SigOutput
+        (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR)) Bool)
+    (s : PlainSigState SK) :
+    Machine.closeEval
+      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+        (queryParty i x >>= k) (plainSigRouterState scheme κ s)) =
+      (plainSigOnInput scheme κ i x s).eval.bind fun (out, s') =>
+        Machine.closeEval
+          ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+            (k out) (plainSigRouterState scheme κ s')) := by
+  rw [queryParty, Machine.closeEval_runFrom_query_bind,
+    corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
+  change (Machine.closeEval (ProbOracleComp.sample (plainSigOnInput scheme κ i x s))).bind _ = _
+  simp only [Machine.closeEval, Machine.closeProgram_sample]
+  rfl
+
+private theorem runFrom_plain_inr {SK : Type} (scheme : PlainSigScheme SK)
+    (κ : ℕ) (nq : PlainSigNetQ)
+    (k : RoutedNetR SigOutput PlainSigNetR → ProbOracleComp
+      (protocolSpec 2 SigInput SigOutput
+        (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR)) Bool)
+    (s : PlainSigState SK) :
+    Machine.closeEval
+      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+        (queryAdv (.inr nq) >>= k) (plainSigRouterState scheme κ s)) =
+      Machine.closeEval
+        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+          (k (.inr (plainSigOnNet nq s).1))
+          (plainSigRouterState scheme κ (plainSigOnNet nq s).2)) := by
+  rw [queryAdv, Machine.closeEval_runFrom_query_bind, corruptRouter_handle_inr_inr]
+  exact PMF.pure_bind _ _
+
+private theorem isQueryBounded_query_bind {ι : Type} {spec : OracleSpec ι} {α : Type}
+    (q : ι) (k : spec q → ProbOracleComp spec α) (b : ℕ)
+    (hk : ∀ r, OracleComp.IsQueryBounded (k r) b) :
+    OracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) (b + 1) := by
+  have hq : OracleComp.IsQueryBounded (ProbOracleComp.query (spec := spec) q) 1 :=
+    OracleComp.IsCostBounded.query (Sum.inr q)
+  simpa [Nat.add_comm] using hq.bind hk
+
+/-! ### Honest relaying environment and exact correctness -/
+
+/-- Honest relaying environment at `C = empty`: generates and delivers signer `0`'s key, requests
+and delivers a signature on `msg kappa`, asks verifier `1` to verify `(pkOut, msg kappa, sig)`,
+delivers the verdict, and returns it. -/
+def honestSigEnv (msg : ℕ → List Bool) :
+    Environment 2 SigInput SigOutput
+      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) :=
+  fun κ _ => do
+    let _ ← queryParty 0 .keyGen
+    let _ ← queryAdv (.inr .deliverKeyGen)
+    let outK ← queryParty 0 .pollKey
+    match outK with
+    | some (.key pkOut) =>
+      let _ ← queryParty 0 (.sign (msg κ))
+      let _ ← queryAdv (.inr .deliverSign)
+      let outS ← queryParty 0 .pollSign
+      match outS with
+      | some (.signature sig) =>
+        let _ ← queryParty 1 (.verify pkOut (msg κ) sig)
+        let _ ← queryAdv (.inr .deliverVerify)
+        let outV ← queryParty 1 .pollVerify
+        match outV with
+        | some (.verified ok) => return ok
+        | _ => return false
+      | _ => return false
+    | _ => return false
+
+/-- Total call budget `9` for `honestSigEnv msg` (which also bounds external calls). -/
+theorem isQueryBounded_honestSigEnv (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (honestSigEnv msg κ z) 9 := by
+  dsimp only [honestSigEnv, queryParty, queryAdv]
+  refine isQueryBounded_query_bind _ _ 8 fun _ =>
+    isQueryBounded_query_bind _ _ 7 fun _ =>
+    isQueryBounded_query_bind _ _ 6 fun outK => ?_
+  rcases outK with _ | (_ | _ | _)
+  · exact .pure _ _
+  · refine isQueryBounded_query_bind _ _ 5 fun _ =>
+      isQueryBounded_query_bind _ _ 4 fun _ =>
+      isQueryBounded_query_bind _ _ 3 fun outS => ?_
+    rcases outS with _ | (_ | _ | _)
+    · exact .pure _ _
+    · exact .pure _ _
+    · refine isQueryBounded_query_bind _ _ 2 fun _ =>
+        isQueryBounded_query_bind _ _ 1 fun _ =>
+        isQueryBounded_query_bind _ _ 0 fun outV => ?_
+      rcases outV with _ | (_ | _ | _) <;> exact .pure _ _
+    · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+
+/-- Exact honest-relaying execution law for `scheme.toProtocol`. -/
+theorem eval_exec_honestSigEnv_toProtocol {SK : Type} (scheme : PlainSigScheme SK)
+    (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
+    (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ (honestSigEnv msg) κ z).eval =
+      scheme.correctGame κ (msg κ) := by
+  rw [exec_dummyAdversary, Machine.run, Machine.link]
+  uc_norm
+  rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).init =
+      pure (plainSigRouterState scheme κ {}) from rfl,
+    ProbComp.eval_pure, PMF.pure_bind]
+  change (Machine.closeEval _).map Prod.fst = _
+  dsimp only [honestSigEnv, PlainSigScheme.correctGame]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, Option.isNone_none, Bool.and_self,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun ⟨pk0, sk0⟩ => ?_)
+  rw [runFrom_plain_inr]
+  simp only [plainSigOnNet, Option.isNone_none, ↓reduceIte]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Option.map_some]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, Option.isSome_some, Option.isNone_none, Bool.and_self,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun sig => ?_)
+  rw [runFrom_plain_inr]
+  dsimp only [plainSigOnNet]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Option.map_some]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+    Option.isNone_none, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind,
+    PMF.pure_bind]
+  have htail : ∀ ok : Bool,
+      PMF.map Prod.fst (Machine.closeEval
+        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+          (do
+            let _ ← queryAdv (.inr .deliverVerify)
+            let outV ← queryParty 1 .pollVerify
+            match outV with
+            | some (.verified b) => pure b
+            | _ => pure false)
+          (plainSigRouterState scheme κ
+            { sk := some sk0, vk := some pk0, sigOut := some sig,
+              pendingVerify := some (pk0, msg κ, sig, ok) }))) = PMF.pure ok := fun ok => by
+    rw [runFrom_plain_inr]
+    dsimp only [plainSigOnNet]
+    rw [runFrom_plain_inl]
+    simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+      ProbComp.eval_pure, PMF.pure_bind, Option.map_some, Machine.runFrom_pure,
+      Machine.closeEval_pure, PMF.pure_map]
+  exact (congrArg (PMF.bind _) (funext htail)).trans (PMF.bind_pure _)
+
+/-! ### Generic no-sign forgery environment and exact zero ideal bound for `fsig` -/
 
 /-- Generic two-phase forgery environment at `C = empty`: never calls `0.sign`, asks `0.keyGen`,
 forwards `keyDelivery a`, polls `0.pollKey` to get `pk`, samples `(msg, sig) <- forge kappa a pk`,
 asks `1.verify pk msg sig`, forwards `verifyDelivery`, and returns the verdict from `1.pollVerify`.
 -/
-def sigForgeEnv {AState : Type}
+def sigForgeEnv {AdvQ AdvR AState : Type}
     (sampleAdv : ℕ → List Bool → ProbComp AState)
-    (keyDelivery : AState → RoutedNetQ 2 SigInput PlainSigNetQ)
+    (keyDelivery : AState → AdvQ)
     (forge : ℕ → AState → List Bool → ProbComp (List Bool × List Bool))
-    (verifyDelivery : RoutedNetQ 2 SigInput PlainSigNetQ) :
-    Environment 2 SigInput SigOutput
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) :=
+    (verifyDelivery : AdvQ) :
+    Environment 2 SigInput SigOutput AdvQ AdvR :=
   fun κ z => do
     let a ← ProbOracleComp.sample (sampleAdv κ z)
     let _ ← queryParty 0 .keyGen
@@ -143,150 +467,121 @@ def sigForgeEnv {AState : Type}
     | _ => return false
 
 /-- Total call budget `bA + bF + 6` for `sigForgeEnv`. -/
-theorem isQueryBounded_sigForgeEnv {AState : Type}
+theorem isQueryBounded_sigForgeEnv {AdvQ AdvR AState : Type}
     {sampleAdv : ℕ → List Bool → ProbComp AState}
-    {keyDelivery : AState → RoutedNetQ 2 SigInput PlainSigNetQ}
+    {keyDelivery : AState → AdvQ}
     {forge : ℕ → AState → List Bool → ProbComp (List Bool × List Bool)}
-    {verifyDelivery : RoutedNetQ 2 SigInput PlainSigNetQ}
+    {verifyDelivery : AdvQ}
     {κ bA bF : ℕ} (z : List Bool)
     (hA : (sampleAdv κ z).IsQueryBounded bA)
     (hF : ∀ a pk, (forge κ a pk).IsQueryBounded bF) :
     OracleComp.IsQueryBounded
-      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery κ z) (bA + bF + 6) := by
+      (sigForgeEnv (AdvR := AdvR) sampleAdv keyDelivery forge verifyDelivery κ z)
+      (bA + bF + 6) := by
   dsimp only [sigForgeEnv, queryParty, queryAdv]
   have h1 : OracleComp.IsQueryBounded
-      (ProbOracleComp.sample
-        (spec := execSpec 2 SigInput SigOutput
-          (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
+      (ProbOracleComp.sample (spec := execSpec 2 SigInput SigOutput AdvQ AdvR)
         (sampleAdv κ z)) bA :=
     Machine.isQueryBounded_sample hA
   refine (h1.bind (m := bF + 6) fun a => ?_).mono (by omega)
-  refine Internal.isQueryBounded_exec_step _ _ (bF + 5) fun _ =>
-    Internal.isQueryBounded_exec_step _ _ (bF + 4) fun _ =>
-    Internal.isQueryBounded_exec_step _ _ (bF + 3) fun outK => ?_
+  refine isQueryBounded_query_bind _ _ (bF + 5) fun _ =>
+    isQueryBounded_query_bind _ _ (bF + 4) fun _ =>
+    isQueryBounded_query_bind _ _ (bF + 3) fun outK => ?_
   rcases outK with _ | (_ | _ | _)
   · exact OracleComp.IsCostBounded.pure _ _
   · refine ((Machine.isQueryBounded_sample (hF a _)).bind (m := 3) fun _ => ?_).mono (by omega)
-    refine Internal.isQueryBounded_exec_step _ _ 2 fun _ =>
-      Internal.isQueryBounded_exec_step _ _ 1 fun _ =>
-      Internal.isQueryBounded_exec_step _ _ 0 fun outV => ?_
+    refine isQueryBounded_query_bind _ _ 2 fun _ =>
+      isQueryBounded_query_bind _ _ 1 fun _ =>
+      isQueryBounded_query_bind _ _ 0 fun outV => ?_
     rcases outV with _ | (_ | _ | _) <;> exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
 
 /-- External query budget `6` for `sigForgeEnv` (independent of private coin draws). -/
-theorem isExtQueryBounded_sigForgeEnv {AState : Type}
+theorem isExtQueryBounded_sigForgeEnv {AdvQ AdvR AState : Type}
     (sampleAdv : ℕ → List Bool → ProbComp AState)
-    (keyDelivery : AState → RoutedNetQ 2 SigInput PlainSigNetQ)
+    (keyDelivery : AState → AdvQ)
     (forge : ℕ → AState → List Bool → ProbComp (List Bool × List Bool))
-    (verifyDelivery : RoutedNetQ 2 SigInput PlainSigNetQ)
+    (verifyDelivery : AdvQ)
     (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded
-      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery κ z) 6 := by
+      (sigForgeEnv (AdvR := AdvR) sampleAdv keyDelivery forge verifyDelivery κ z) 6 := by
   dsimp only [sigForgeEnv, queryParty, queryAdv]
-  refine ((ProbOracleComp.IsQueryBounded.sample (sampleAdv κ z)).bind (m := 6) fun _ => ?_).mono
-    (by omega)
-  refine Internal.isExtQueryBounded_exec_step _ _ 5 fun _ =>
-    Internal.isExtQueryBounded_exec_step _ _ 4 fun _ =>
-    Internal.isExtQueryBounded_exec_step _ _ 3 fun outK => ?_
+  refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+    ProbOracleComp.isCostBounded_query_bind (n := 5) fun _ =>
+    ProbOracleComp.isCostBounded_query_bind (n := 4) fun _ =>
+    ProbOracleComp.isCostBounded_query_bind (n := 3) fun outK => ?_
   rcases outK with _ | (_ | _ | _)
   · exact OracleComp.IsCostBounded.pure _ _
-  · refine ((ProbOracleComp.IsQueryBounded.sample (forge κ _ _)).bind (m := 3) fun _ => ?_).mono
-      (by omega)
-    refine Internal.isExtQueryBounded_exec_step _ _ 2 fun _ =>
-      Internal.isExtQueryBounded_exec_step _ _ 1 fun _ =>
-      Internal.isExtQueryBounded_exec_step _ _ 0 fun outV => ?_
+  · refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      ProbOracleComp.isCostBounded_query_bind (n := 2) fun _ =>
+      ProbOracleComp.isCostBounded_query_bind (n := 1) fun _ =>
+      ProbOracleComp.isCostBounded_query_bind (n := 0) fun outV => ?_
     rcases outV with _ | (_ | _ | _) <;> exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
 
-namespace Internal
+private structure SigForgeInv (s : SigState) : Prop where
+  honest : s.signerCorrupt = false
+  noSigned : s.signedPairs = []
+  noPendingSign : s.pendingSign = none
+  pendingVerifyVk : ∀ pk msg sig, s.pendingVerify = some (pk, msg, sig) → s.vk = some pk
+  notAccepted : s.verifyOut ≠ some true
 
-private def sigPreInv (s : SigState) : Prop :=
-  s.signerCorrupt = false ∧ s.signedPairs = [] ∧ s.pendingSign = none ∧
-    s.pendingVerify = none ∧ s.verifyOut = none
-
-private def sigWaitInv (pk msg sig : List Bool) (s : SigState) : Prop :=
-  s.signerCorrupt = false ∧ s.signedPairs = [] ∧ s.pendingSign = none ∧ s.vk = some pk ∧
-    ((s.pendingVerify = some (pk, msg, sig) ∧ s.verifyOut = none) ∨
-      (s.pendingVerify = none ∧ s.verifyOut = some false))
-
-private theorem sigPreInv_onBackdoor {s : SigState} (hs : sigPreInv s) (q : SigBackQ) :
-    sigPreInv (fsigOnBackdoor q s).2 := by
-  rcases hs with ⟨hc, hsp, hps, hpv, hvo⟩
+private theorem SigForgeInv.onBackdoor {s : SigState} (hs : SigForgeInv s) (q : SigBackQ) :
+    SigForgeInv (fsigOnBackdoor q s).2 := by
   cases q with
-  | pollKeyGen | pollSign | pollVerify => exact ⟨hc, hsp, hps, hpv, hvo⟩
+  | pollKeyGen | pollSign | pollVerify => exact hs
   | deliverKeyGen pk =>
-    rcases fsigOnBackdoor_deliverKeyGen pk s with he | ⟨-, -, he⟩ <;> rw [he] <;>
-      exact ⟨hc, hsp, hps, hpv, hvo⟩
+    rcases fsigOnBackdoor_deliverKeyGen pk s with he | ⟨-, hacc, he⟩
+    · exact he.symm ▸ hs
+    · exact he.symm ▸ ⟨hs.honest, hs.noSigned, hs.noPendingSign,
+        fun _ _ _ hp => absurd (hs.pendingVerifyVk _ _ _ hp)
+          (by simp [SigState.vk_none_of_acceptsKey hacc]),
+        hs.notAccepted⟩
   | deliverSign sig =>
     rcases fsigOnBackdoor_deliverSign sig s with he | ⟨_, hp, -, -⟩
-    · rw [he]; exact ⟨hc, hsp, hps, hpv, hvo⟩
-    · rw [hps] at hp; cases hp
+    · exact he.symm ▸ hs
+    · exact nomatch hs.noPendingSign.symm.trans hp
   | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, he⟩ | ⟨_, _, _, hp, -⟩
-    · rw [he]; exact ⟨hc, hsp, hps, hpv, hvo⟩
-    · rw [hpv] at hp; cases hp
-
-private theorem sigWaitInv_onBackdoor {pk msg sig : List Bool} {s : SigState}
-    (hs : sigWaitInv pk msg sig s) (q : SigBackQ) :
-    sigWaitInv pk msg sig (fsigOnBackdoor q s).2 := by
-  rcases hs with ⟨hc, hsp, hps, hvk, hv⟩
-  cases q with
-  | pollKeyGen | pollSign | pollVerify => exact ⟨hc, hsp, hps, hvk, hv⟩
-  | deliverKeyGen pk' =>
-    rcases fsigOnBackdoor_deliverKeyGen pk' s with he | ⟨-, hacc, -⟩
-    · rw [he]; exact ⟨hc, hsp, hps, hvk, hv⟩
-    · rw [SigState.vk_none_of_acceptsKey hacc] at hvk; cases hvk
-  | deliverSign sig' =>
-    rcases fsigOnBackdoor_deliverSign sig' s with he | ⟨_, hp, -, -⟩
-    · rw [he]; exact ⟨hc, hsp, hps, hvk, hv⟩
-    · rw [hps] at hp; cases hp
-  | deliverVerify ok =>
-    rcases fsigOnBackdoor_deliverVerify ok s with ⟨hp, he⟩ | ⟨pk', msg', sig', hp, he⟩
-    · rw [he]; exact ⟨hc, hsp, hps, hvk, hv⟩
-    · rcases hv with ⟨hp', -⟩ | ⟨hp', -⟩
-      · rw [hp'] at hp
-        rcases Option.some.inj hp with ⟨rfl, rfl, rfl⟩
-        have hfalse := SigState.verdict_of_unsigned (msg := msg) (sig := sig) hvk hc
-          (by simp [hsp]) ok
-        rw [he]
-        exact ⟨hc, hsp, hps, hvk, Or.inr ⟨rfl, by rw [hfalse]⟩⟩
-      · rw [hp'] at hp; cases hp
+    rcases fsigOnBackdoor_deliverVerify ok s with ⟨-, he⟩ | ⟨pk, msg, sig, hp, he⟩
+    · exact he.symm ▸ hs
+    · have hfalse :=
+        SigState.verdict_of_unsigned (msg := msg) (sig := sig) (hs.pendingVerifyVk pk msg sig hp)
+          hs.honest (by simp [hs.noSigned]) ok
+      exact he.symm ▸ ⟨hs.honest, hs.noSigned, hs.noPendingSign, by simp, by simp [hfalse]⟩
 
 private def fsigSt {AdvQ AdvR : Type}
     (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR AdvQ AdvR)
     (κ : ℕ) (sA : (S κ ∅).State) (sP : SigState) :
     (execMachine fsig.toProtocol S κ ∅).State := (sA, sP)
 
-private theorem fsig_adv_step_preserves {AdvQ AdvR : Type}
+private theorem fsig_adv_step_inv {AdvQ AdvR : Type}
     (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR AdvQ AdvR)
-    (κ : ℕ) (P : SigState → Prop)
-    (hP : ∀ q s, P s → P (fsigOnBackdoor q s).2)
-    (aq : AdvQ) (sA : (S κ ∅).State) (sP : SigState)
+    (κ : ℕ) (aq : AdvQ) (sA : (S κ ∅).State) (sP : SigState)
     {r : AdvR} {sA' : (S κ ∅).State} {sP' : SigState}
     (hr : (r, fsigSt S κ sA' sP') ∈ (Machine.closeEval
       (((execMachine fsig.toProtocol S κ ∅).handle (.inr aq)).run
         (fsigSt S κ sA sP))).support)
-    (hs : P sP) : P sP' := by
+    (hs : SigForgeInv sP) : SigForgeInv sP' := by
   rw [execMachine_handle_inr, Machine.closeEval_map] at hr
   supp_cases hr with ⟨⟨⟨_, _⟩, sP''⟩, hz, heq⟩
-  have hEq : sP'' = sP' := congrArg (fun x => x.2.2) heq
-  subst hEq
+  cases heq
   rw [closeEval_runFrom_liftNet] at hz
   refine ProbOracleComp.runWith_invariant
     (oracle := fun q t => Machine.closeEval
       (((corruptRouter (∅ : Finset (Fin 2)) (fsig.toProtocol κ ∅)).handle (.inr q)).run t))
-    (invariant := P) (fun q t ht _ t' hy => ?_) (((S κ ∅).handle aq).run sA) sP hs _ sP'' hz
-  rcases q with ⟨i, x⟩ | bq
+    (invariant := SigForgeInv) (fun q t ht _ t' hy => ?_) (((S κ ∅).handle aq).run sA) sP hs
+    _ sP'' hz
+  rcases q with ⟨i, _⟩ | bq
   · rw [corruptRouter_handle_inr_inl_of_notMem ∅ (fsig.toProtocol κ ∅) (Finset.notMem_empty i),
-      StateT.run_pure, Machine.closeEval_pure, PMF.support_pure, Set.mem_singleton_iff] at hy
-    exact (Prod.mk.inj hy).2 ▸ ht
+      StateT.run_pure, Machine.closeEval_pure] at hy
+    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).2 ▸ ht
   · rw [corruptRouter_handle_inr_inr] at hy
     change _ ∈ (Machine.closeEval
       (pure (Sum.inr (fsigOnBackdoor bq t).1, (fsigOnBackdoor bq t).2))).support at hy
-    simp only [Machine.closeEval_pure, PMF.support_pure] at hy
-    exact (Prod.mk.inj hy).2 ▸ hP bq t ht
+    rw [Machine.closeEval_pure] at hy
+    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).2 ▸ ht.onBackdoor bq
 
 private theorem fsig_party_step {AdvQ AdvR : Type}
     (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR AdvQ AdvR)
@@ -297,194 +592,106 @@ private theorem fsig_party_step {AdvQ AdvR : Type}
         (queryParty i x >>= k) (fsigSt S κ sA sP)) =
       Machine.closeEval ((execMachine fsig.toProtocol S κ ∅).runFrom
         (k (fsigOnInput i x sP).1) (fsigSt S κ sA (fsigOnInput i x sP).2)) := by
-  rw [queryParty, Machine.closeEval_runFrom_query_bind,
-    execMachine_handle_inl_of_notMem fsig.toProtocol S κ ∅ (Finset.notMem_empty i)]
-  change (Machine.closeEval (ProbOracleComp.sample
-    (pure ((fsigOnInput i x sP).1, fsigSt S κ sA (fsigOnInput i x sP).2)))).bind _ = _
-  simp only [Machine.closeEval, Machine.closeProgram_sample, ProbComp.eval_pure]
-  exact PMF.pure_bind _ _
-
-private theorem fsig_runFrom_sigForge_support {AState : Type}
-    (sampleAdv : ℕ → List Bool → ProbComp AState)
-    (keyDelivery : AState → RoutedNetQ 2 SigInput PlainSigNetQ)
-    (forge : ℕ → AState → List Bool → ProbComp (List Bool × List Bool))
-    (verifyDelivery : RoutedNetQ 2 SigInput PlainSigNetQ)
-    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
-    (κ : ℕ) (z : List Bool) (sA₀ : (S κ ∅).State)
-    {out : Bool × (execMachine fsig.toProtocol S κ ∅).State}
-    (hout : out ∈ (Machine.closeEval ((execMachine fsig.toProtocol S κ ∅).runFrom
-      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery κ z)
-      (fsigSt S κ sA₀ { signerCorrupt := false }))).support) :
-    out.1 = false := by
-  dsimp only [sigForgeEnv] at hout
-  rw [Machine.closeEval_runFrom_sample_bind] at hout
-  supp_cases hout with ⟨a, _, hout1⟩
-  rw [fsig_party_step, queryAdv, Machine.closeEval_runFrom_query_bind] at hout1
-  supp_cases hout1 with ⟨⟨r1, st1⟩, hst1, hout2⟩
-  let sA1 : (S κ ∅).State := st1.1
-  let sP1 : SigState := st1.2
-  have hst1' : (r1, fsigSt S κ sA1 sP1) ∈ (Machine.closeEval
-      (((execMachine fsig.toProtocol S κ ∅).handle (.inr (keyDelivery a))).run
-        (fsigSt S κ sA₀ (fsigOnInput 0 .keyGen { signerCorrupt := false }).2))).support := hst1
-  have hPre1 : sigPreInv sP1 := fsig_adv_step_preserves S κ sigPreInv
-    (fun q _ h => sigPreInv_onBackdoor h q) (keyDelivery a) sA₀
-    (fsigOnInput 0 .keyGen { signerCorrupt := false }).2 hst1' ⟨rfl, rfl, rfl, rfl, rfl⟩
-  change out ∈ (Machine.closeEval ((execMachine fsig.toProtocol S κ ∅).runFrom _
-    (fsigSt S κ sA1 sP1))).support at hout2
-  rw [fsig_party_step] at hout2
-  dsimp only [fsigOnInput_zero, SigSlots.onSigner] at hout2
-  rcases hvk : sP1.vk with _ | pk
-  · simp only [hvk, Option.map_none, Machine.runFrom_pure, Machine.closeEval_pure] at hout2
-    supp_cases hout2; rfl
-  · simp only [hvk, Option.map_some, Machine.closeEval_runFrom_sample_bind] at hout2
-    supp_cases hout2 with ⟨⟨msg, sig⟩, _, hout3⟩
-    rw [fsig_party_step, queryAdv, Machine.closeEval_runFrom_query_bind] at hout3
-    supp_cases hout3 with ⟨⟨r2, st2⟩, hst2, hout4⟩
-    let sA2 : (S κ ∅).State := st2.1
-    let sP2 : SigState := st2.2
-    have hst2' : (r2, fsigSt S κ sA2 sP2) ∈ (Machine.closeEval
-        (((execMachine fsig.toProtocol S κ ∅).handle (.inr verifyDelivery)).run
-          (fsigSt S κ sA1 (fsigOnInput 1 (.verify pk msg sig) sP1).2))).support := by
-      rw [← hvk] at hst2
-      exact hst2
-    have hWait1 : sigWaitInv pk msg sig (fsigOnInput 1 (.verify pk msg sig) sP1).2 := by
-      rcases hPre1 with ⟨hc, hsp, hps, hpv, _⟩
-      exact ⟨hc, hsp, by simp [fsigOnInput_one, SigSlots.onVerifier, hpv, hps], hvk,
-        Or.inl (by simp [fsigOnInput_one, SigSlots.onVerifier, hpv])⟩
-    have hWait2 : sigWaitInv pk msg sig sP2 := fsig_adv_step_preserves S κ (sigWaitInv pk msg sig)
-      (fun q _ h => sigWaitInv_onBackdoor h q) verifyDelivery sA1
-      (fsigOnInput 1 (.verify pk msg sig) sP1).2 hst2' hWait1
-    change out ∈ (Machine.closeEval ((execMachine fsig.toProtocol S κ ∅).runFrom _
-      (fsigSt S κ sA2 sP2))).support at hout4
-    rw [fsig_party_step] at hout4
-    rcases hWait2 with ⟨_, _, _, _, ⟨_, hvo⟩ | ⟨_, hvo⟩⟩ <;>
-      simp only [fsigOnInput_one, SigSlots.onVerifier, hvo, Option.map_none, Option.map_some,
-        Machine.runFrom_pure, Machine.closeEval_pure, PMF.support_pure, Set.mem_singleton_iff]
-        at hout4 <;>
-      exact congrArg Prod.fst hout4
-
-private theorem eval_exec_real_sigForgeEnv_toProtocolWith {SK AState : Type}
-    (scheme : PlainSigScheme SK) (unauthKey : Bool)
-    (sampleAdv : ℕ → List Bool → ProbComp AState)
-    (pickPk : AState → List Bool)
-    (forge : ℕ → AState → List Bool → ProbComp (List Bool × List Bool))
-    (κ : ℕ) (z : List Bool) :
-    (exec (scheme.toProtocolWith unauthKey) (dummyAdversary 2 _ _) ∅
-        (sigForgeEnv sampleAdv (fun a => .inr (.deliverKeyGen (pickPk a)))
-          forge (.inr .deliverVerify)) κ z).eval =
-      ProbComp.eval (do
-        let a ← sampleAdv κ z
-        let (pk0, _) ← scheme.keyGen κ
-        let (msg, sig) ← forge κ a (if unauthKey then pickPk a else pk0)
-        scheme.verify κ (if unauthKey then pickPk a else pk0) msg sig) := by
-  rw [exec_dummyAdversary, Machine.run, Machine.link]
-  uc_norm
-  rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).init =
-      pure (Internal.plainSigRouterState scheme unauthKey κ {}) from rfl,
-    ProbComp.eval_pure, PMF.pure_bind]
-  change (Machine.closeEval _).map Prod.fst = _
-  dsimp only [sigForgeEnv]
-  rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun a => ?_)
-  rw [Internal.runFrom_plain_inl]
-  simp only [plainSigOnInput, ↓reduceIte, Option.isNone_none, Bool.and_self,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨pk0, sk0⟩ => ?_)
-  rw [Internal.runFrom_plain_inr]
-  simp only [plainSigOnNet, Option.isNone_none, ↓reduceIte]
-  rw [Internal.runFrom_plain_inl]
-  simp only [plainSigOnInput, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Option.map_some,
-    Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨msg, sig⟩ => ?_)
-  rw [Internal.runFrom_plain_inl]
-  simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
-    Option.isNone_none, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind,
-    PMF.pure_bind]
-  have htail : ∀ ok : Bool,
-      PMF.map Prod.fst (Machine.closeEval
-        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
-          (do
-            let _ ← queryAdv (.inr .deliverVerify)
-            let outV ← queryParty 1 .pollVerify
-            match outV with
-            | some (.verified b) => pure b
-            | _ => pure false)
-          (Internal.plainSigRouterState scheme unauthKey κ
-            { sk := some sk0, vk := some (if unauthKey = true then pickPk a else pk0),
-              pendingVerify := some (if unauthKey = true then pickPk a else pk0, msg, sig, ok) })))
-        = PMF.pure ok := fun ok => by
-    rw [Internal.runFrom_plain_inr]
-    dsimp only [plainSigOnNet]
-    rw [Internal.runFrom_plain_inl]
-    simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
-      ProbComp.eval_pure, PMF.pure_bind, Option.map_some, Machine.runFrom_pure,
-      Machine.closeEval_pure, PMF.pure_map]
-  exact (congrArg (PMF.bind _) (funext htail)).trans (PMF.bind_pure _)
-
-end Internal
+  refine Machine.closeEval_runFrom_query_pure _ (.inl (i, x)) (fsigSt S κ sA sP) _ _ k ?_
+  rw [execMachine_handle_inl_of_notMem fsig.toProtocol S κ ∅ (Finset.notMem_empty i),
+    Machine.closeEval_map]
+  refine (congrArg (PMF.map _) (Machine.closeEval_sample _)).trans ?_
+  dsimp only [fsig, IdealFunctionality.toProtocol, StateT.run, fsigSt]
+  rw [ProbComp.eval_pure, PMF.pure_map]
 
 /-- Exact ideal-world distribution: against `fsig` at `C = empty`, every simulator `S` (even
 unbounded) makes `sigForgeEnv` output `false` with probability `1`. -/
-theorem eval_exec_fsig_sigForgeEnv_eq_pure_false {AState : Type}
+theorem eval_exec_fsig_sigForgeEnv_eq_pure_false {AdvQ AdvR AState : Type}
     (sampleAdv : ℕ → List Bool → ProbComp AState)
-    (keyDelivery : AState → RoutedNetQ 2 SigInput PlainSigNetQ)
+    (keyDelivery : AState → AdvQ)
     (forge : ℕ → AState → List Bool → ProbComp (List Bool × List Bool))
-    (verifyDelivery : RoutedNetQ 2 SigInput PlainSigNetQ)
-    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
+    (verifyDelivery : AdvQ)
+    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR AdvQ AdvR)
     (κ : ℕ) (z : List Bool) :
     (exec fsig.toProtocol S ∅
-        (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery) κ z).eval = PMF.pure false := by
-  have hsupp : ∀ {b : Bool}, b ∈ (exec fsig.toProtocol S ∅
-      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery) κ z).eval.support → b = false := by
-    intro b hb
-    rw [exec, Machine.run, Machine.link] at hb
-    simp only [Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
-      ProbComp.eval_bind, ProbComp.eval_map, PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
-      at hb
-    obtain ⟨st₀, hst₀, out, hout, rfl⟩ := hb
-    obtain ⟨sA₀, sP₀⟩ := st₀
-    have hP₀ : sP₀ = { signerCorrupt := false } := by
-      have hmem := (mem_support_execMachine_init hst₀).2
-      simp only [IdealFunctionality.toProtocol, fsig, ProbComp.eval_pure, PMF.support_pure,
-        Finset.notMem_empty, decide_false] at hmem
-      exact hmem
-    subst hP₀
-    exact Internal.fsig_runFrom_sigForge_support sampleAdv keyDelivery forge verifyDelivery S κ z
-      sA₀ hout
-  have ht : (exec fsig.toProtocol S ∅
-      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery) κ z).eval true = 0 :=
-    (PMF.apply_eq_zero_iff _ true).2 fun hb => Bool.false_ne_true (hsupp hb).symm
-  have hf : (exec fsig.toProtocol S ∅
-      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery) κ z).eval false = 1 := by
-    simpa [ht] using (exec fsig.toProtocol S ∅
-      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery) κ z).eval.tsum_coe
-  ext b
-  cases b <;> simp [ht, hf]
+        (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery) κ z).eval = PMF.pure false :=
+  Game.succProbability_eq_zero_iff.mp <| Game.succProbability_eq_zero_of_support fun b hb => by
+    simp only [exec, Machine.run, Machine.link, Machine.closeProgram_bind,
+      Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_bind,
+      ProbComp.eval_map] at hb
+    supp_cases hb with ⟨st₀, hst₀, out, hout, rfl⟩
+    let sA₀ : (S κ ∅).State := st₀.1
+    let sP₀ : SigState := st₀.2
+    have hmem := (mem_support_execMachine_init hst₀).2
+    simp only [IdealFunctionality.toProtocol, fsig, ProbComp.eval_pure, PMF.support_pure,
+      Finset.notMem_empty, decide_false] at hmem
+    have hP₀ : sP₀ = { signerCorrupt := false } := Set.mem_singleton_iff.mp hmem
+    have hInv₀ : SigForgeInv (fsigOnInput 0 .keyGen sP₀).2 :=
+      hP₀ ▸ ⟨rfl, rfl, rfl, by simp [fsigOnInput_zero, SigSlots.onSigner],
+        by simp [fsigOnInput_zero, SigSlots.onSigner]⟩
+    change out ∈ (Machine.closeEval ((execMachine fsig.toProtocol S κ ∅).runFrom
+      (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery κ z)
+      (fsigSt S κ sA₀ sP₀))).support at hout
+    dsimp only [sigForgeEnv] at hout
+    rw [Machine.closeEval_runFrom_sample_bind] at hout
+    supp_cases hout with ⟨a, _, hout⟩
+    rw [fsig_party_step, queryAdv, Machine.closeEval_runFrom_query_bind] at hout
+    supp_cases hout with ⟨⟨_, st₁⟩, hst₁, hout⟩
+    let sA₁ : (S κ ∅).State := st₁.1
+    let sP₁ : SigState := st₁.2
+    have hInv₁ : SigForgeInv sP₁ :=
+      fsig_adv_step_inv S κ (keyDelivery a) sA₀ (fsigOnInput 0 .keyGen sP₀).2 hst₁ hInv₀
+    change out ∈ (Machine.closeEval ((execMachine fsig.toProtocol S κ ∅).runFrom _
+      (fsigSt S κ sA₁ sP₁))).support at hout
+    rw [fsig_party_step] at hout
+    dsimp only [fsigOnInput_zero, SigSlots.onSigner] at hout
+    rcases hvk : sP₁.vk with _ | pk
+    · simp only [hvk, Option.map_none, Machine.runFrom_pure, Machine.closeEval_pure] at hout
+      exact congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hout)
+    · simp only [hvk, Option.map_some, Machine.closeEval_runFrom_sample_bind] at hout
+      supp_cases hout with ⟨⟨msg, sig⟩, _, hout⟩
+      rw [fsig_party_step, queryAdv, Machine.closeEval_runFrom_query_bind] at hout
+      supp_cases hout with ⟨⟨_, st₂⟩, hst₂, hout⟩
+      let sA₂ : (S κ ∅).State := st₂.1
+      let sP₂ : SigState := st₂.2
+      have hInvV : SigForgeInv (fsigOnInput 1 (.verify pk msg sig) sP₁).2 := by
+        dsimp only [fsigOnInput_one, SigSlots.onVerifier]
+        split_ifs
+        · exact ⟨hInv₁.honest, hInv₁.noSigned, hInv₁.noPendingSign,
+            fun _ _ _ h => (Prod.mk.inj (Option.some.inj h)).1 ▸ hvk, by simp⟩
+        · exact hInv₁
+      have hInv₂ : SigForgeInv sP₂ := by
+        rw [← hvk] at hst₂
+        exact fsig_adv_step_inv S κ verifyDelivery sA₁
+          (fsigOnInput 1 (.verify pk msg sig) sP₁).2 hst₂ hInvV
+      change out ∈ (Machine.closeEval ((execMachine fsig.toProtocol S κ ∅).runFrom _
+        (fsigSt S κ sA₂ sP₂))).support at hout
+      rw [fsig_party_step] at hout
+      rcases hvo : sP₂.verifyOut with _ | (_ | _)
+      · simp only [fsigOnInput_one, SigSlots.onVerifier, hvo, Option.map_none,
+          Machine.runFrom_pure, Machine.closeEval_pure] at hout
+        exact congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hout)
+      · simp only [fsigOnInput_one, SigSlots.onVerifier, hvo, Option.map_some,
+          Machine.runFrom_pure, Machine.closeEval_pure] at hout
+        exact congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hout)
+      · exact absurd hvo hInv₂.notAccepted
 
 /-- Ideal-world acceptance probability of `sigForgeEnv` against `fsig` at `C = empty` is `0`. -/
-theorem succProbability_exec_fsig_sigForgeEnv_eq_zero {AState : Type}
+theorem succProbability_exec_fsig_sigForgeEnv_eq_zero {AdvQ AdvR AState : Type}
     (sampleAdv : ℕ → List Bool → ProbComp AState)
-    (keyDelivery : AState → RoutedNetQ 2 SigInput PlainSigNetQ)
+    (keyDelivery : AState → AdvQ)
     (forge : ℕ → AState → List Bool → ProbComp (List Bool × List Bool))
-    (verifyDelivery : RoutedNetQ 2 SigInput PlainSigNetQ)
-    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
+    (verifyDelivery : AdvQ)
+    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR AdvQ AdvR)
     (κ : ℕ) (z : List Bool) :
     Game.succProbability (exec fsig.toProtocol S ∅
         (sigForgeEnv sampleAdv keyDelivery forge verifyDelivery) κ z).eval = 0 :=
   Game.succProbability_eq_zero_iff.mpr
     (eval_exec_fsig_sigForgeEnv_eq_pure_false _ _ _ _ S κ z)
 
-/-! ### Attack 1: statistical call-bounded predictor against own-key `toProtocol` -/
+/-! ### Statistical call-bounded predictor against own-key `toProtocol` -/
 
 /-- Constant-call-budget environment at `C = empty` submitting `1.verify pk (msg kappa) (guess pk)`
 using the public key returned by `0.pollKey` (`0` private coin draws). -/
 def forgePredictEnv (guess : List Bool → List Bool) (msg : ℕ → List Bool) :
     Environment 2 SigInput SigOutput
       (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) :=
-  sigForgeEnv (fun _ _ => pure ()) (fun _ => .inr (.deliverKeyGen []))
+  sigForgeEnv (fun _ _ => pure ()) (fun _ => .inr .deliverKeyGen)
     (fun κ _ pk => pure (msg κ, guess pk)) (.inr .deliverVerify)
 
 /-- Total call budget `6` for `forgePredictEnv guess msg`. -/
@@ -508,34 +715,66 @@ theorem eval_exec_real_forgePredictEnv {SK : Type} (scheme : PlainSigScheme SK)
       ProbComp.eval (do
         let (pk0, _) ← scheme.keyGen κ
         scheme.verify κ pk0 (msg κ) (guess pk0)) := by
-  simpa [forgePredictEnv, PlainSigScheme.toProtocol] using
-    Internal.eval_exec_real_sigForgeEnv_toProtocolWith scheme false
-      (fun _ _ => pure ()) (fun _ => []) (fun κ _ pk => pure (msg κ, guess pk)) κ z
+  rw [exec_dummyAdversary, Machine.run, Machine.link]
+  uc_norm
+  rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).init =
+      pure (plainSigRouterState scheme κ {}) from rfl,
+    ProbComp.eval_pure, PMF.pure_bind]
+  change (Machine.closeEval _).map Prod.fst = _
+  dsimp only [forgePredictEnv, sigForgeEnv]
+  rw [Machine.closeEval_runFrom_sample_bind, ProbComp.eval_pure, PMF.pure_bind]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, Option.isNone_none, Bool.and_self,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun ⟨pk0, sk0⟩ => ?_)
+  rw [runFrom_plain_inr]
+  simp only [plainSigOnNet, Option.isNone_none, ↓reduceIte]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Option.map_some,
+    Machine.closeEval_runFrom_sample_bind]
+  rw [runFrom_plain_inl]
+  simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+    Option.isNone_none, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind,
+    PMF.pure_bind]
+  have htail : ∀ ok : Bool,
+      PMF.map Prod.fst (Machine.closeEval
+        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+          (do
+            let _ ← queryAdv (.inr .deliverVerify)
+            let outV ← queryParty 1 .pollVerify
+            match outV with
+            | some (.verified b) => pure b
+            | _ => pure false)
+          (plainSigRouterState scheme κ
+            { sk := some sk0, vk := some pk0,
+              pendingVerify := some (pk0, msg κ, guess pk0, ok) }))) = PMF.pure ok := fun ok => by
+    rw [runFrom_plain_inr]
+    dsimp only [plainSigOnNet]
+    rw [runFrom_plain_inl]
+    simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+      ProbComp.eval_pure, PMF.pure_bind, Option.map_some, Machine.runFrom_pure,
+      Machine.closeEval_pure, PMF.pure_map]
+  exact (congrArg (PMF.bind _) (funext htail)).trans (PMF.bind_pure _)
 
 private theorem exists_eps_opt_sig {SK : Type} (scheme : PlainSigScheme SK)
     (msg : ℕ → List Bool) (κ : ℕ) {δ : ℝ≥0} (hδ : 0 < δ) (pk : List Bool) :
     ∃ sig : List Bool, ∀ sig' : List Bool,
       (scheme.verify κ pk (msg κ) sig').eval true ≤
         (scheme.verify κ pk (msg κ) sig).eval true + (δ : ℝ≥0∞) := by
-  let s : ℝ≥0∞ := ⨆ sig' : List Bool, (scheme.verify κ pk (msg κ) sig').eval true
+  let f : List Bool → ℝ≥0∞ := fun sig' => (scheme.verify κ pk (msg κ) sig').eval true
+  let s : ℝ≥0∞ := ⨆ sig', f sig'
   have hne : s ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (iSup_le fun _ => PMF.coe_le_one _ _)
   by_cases hzero : s = 0
-  · refine ⟨[], fun sig' => ?_⟩
-    have h0 : (scheme.verify κ pk (msg κ) sig').eval true ≤ 0 :=
-      hzero ▸ le_iSup (fun sig' => (scheme.verify κ pk (msg κ) sig').eval true) sig'
-    exact h0.trans (by simp)
-  · have hpos : 0 < s.toNNReal := ENNReal.toNNReal_pos hzero hne
-    have hltE : ((s.toNNReal - δ : ℝ≥0) : ℝ≥0∞) < s := by
-      rw [← ENNReal.coe_toNNReal hne]
-      exact ENNReal.coe_lt_coe.mpr (tsub_lt_self hpos hδ)
+  · exact ⟨[], fun sig' => ((le_iSup f sig').trans_eq hzero).trans zero_le⟩
+  · have hltE : ((s.toNNReal - δ : ℝ≥0) : ℝ≥0∞) < s :=
+      (ENNReal.coe_lt_coe.mpr (tsub_lt_self (ENNReal.toNNReal_pos hzero hne) hδ)).trans_eq
+        (ENNReal.coe_toNNReal hne)
     obtain ⟨sig, hsig⟩ := lt_iSup_iff.mp hltE
-    refine ⟨sig, fun sig' => ?_⟩
-    have h1 : (scheme.verify κ pk (msg κ) sig').eval true ≤ s :=
-      le_iSup (fun sig' => (scheme.verify κ pk (msg κ) sig').eval true) sig'
+    refine ⟨sig, fun sig' => (le_iSup f sig').trans ?_⟩
     have h2 : s ≤ ((s.toNNReal - δ : ℝ≥0) : ℝ≥0∞) + (δ : ℝ≥0∞) := by
       rw [← ENNReal.coe_add, ← ENNReal.coe_toNNReal hne]
       exact ENNReal.coe_le_coe.mpr le_tsub_add
-    exact h1.trans (h2.trans (add_le_add hsig.le le_rfl))
+    exact h2.trans (add_le_add hsig.le le_rfl)
 
 /-- For every `delta > 0`, there exists a deterministic predictor `guess` (with constant call
 budget `6`) whose real-world acceptance probability against `scheme.toProtocol` comes within
@@ -668,137 +907,20 @@ theorem not_realizes_fsig {SK : Type} (scheme : PlainSigScheme SK)
   intro κ' z'
   simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z'
 
-/-! ### Attack 2: query-bounded active MITM against unauthenticated `toUnauthProtocol` -/
-
-/-- Active man-in-the-middle environment at `C = empty`: samples
-`(pkA, skA) <- scheme.keyGen kappa`, injects `pkA` via `deliverKeyGen pkA`, signs `msg kappa` with
-`skA`, and asks verifier `1` to verify under the key returned by `0.pollKey`. Unlike
-`forgePredictEnv`, this environment makes no unbounded local computation. -/
-def mitmForgeEnv {SK : Type} (scheme : PlainSigScheme SK) (msg : ℕ → List Bool) :
-    Environment 2 SigInput SigOutput
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) :=
-  sigForgeEnv
-    (fun κ _ => scheme.keyGen κ)
-    (fun (pkA, _) => .inr (.deliverKeyGen pkA))
-    (fun κ (_, skA) _ => (fun sig => (msg κ, sig)) <$> scheme.sign κ skA (msg κ))
-    (.inr .deliverVerify)
-
-/-- Total call budget `bKG + bS + 6` for `mitmForgeEnv scheme msg`. -/
-theorem isQueryBounded_mitmForgeEnv {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) {κ bKG bS : ℕ} (z : List Bool)
-    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
-    (hS : ∀ sk m, (scheme.sign κ sk m).IsQueryBounded bS) :
-    OracleComp.IsQueryBounded (mitmForgeEnv scheme msg κ z) (bKG + bS + 6) :=
-  isQueryBounded_sigForgeEnv z hKG fun (_, skA) _ =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (hS skA (msg κ))
-
-/-- External query budget `6` for `mitmForgeEnv scheme msg`. -/
-theorem isExtQueryBounded_mitmForgeEnv {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
-    ProbOracleComp.IsQueryBounded (mitmForgeEnv scheme msg κ z) 6 :=
-  isExtQueryBounded_sigForgeEnv _ _ _ _ κ z
-
-/-- Exact real-world execution law of `mitmForgeEnv scheme msg` against
-`scheme.toUnauthProtocol`. -/
-theorem eval_exec_real_mitmForgeEnv_unauth {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
-    (exec scheme.toUnauthProtocol (dummyAdversary 2 _ _) ∅
-        (mitmForgeEnv scheme msg) κ z).eval = scheme.correctGame κ (msg κ) := by
-  have h := Internal.eval_exec_real_sigForgeEnv_toProtocolWith scheme true
-    (fun κ _ => scheme.keyGen κ) Prod.fst
-    (fun κ (_, skA) _ => (fun sig => (msg κ, sig)) <$> scheme.sign κ skA (msg κ)) κ z
-  refine h.trans ?_
-  dsimp only [PlainSigScheme.correctGame]
-  rw [ProbComp.eval_bind, ProbComp.eval_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨pkA, skA⟩ => ?_)
-  simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_const, PMF.bind_map,
-    Function.comp_def]
-
-/-- **Active MITM quantitative trade-off for `toUnauthProtocol`:** for every `scheme`, simulator
-`S`, and `(kappa, z)`,
-`scheme.correctProb kappa (msg kappa) <= advantage scheme.toUnauthProtocol fsig.toProtocol
-  (dummyAdversary) S empty (mitmForgeEnv scheme msg) kappa z`. -/
-theorem correctProb_le_advantage_unauth {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool)
-    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
-      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
-    (κ : ℕ) (z : List Bool) :
-    scheme.correctProb κ (msg κ) ≤
-      advantage scheme.toUnauthProtocol fsig.toProtocol
-        (dummyAdversary 2 _ _) S ∅ (mitmForgeEnv scheme msg) κ z := by
-  rw [PlainSigScheme.correctProb, ← eval_exec_real_mitmForgeEnv_unauth scheme msg κ z]
-  have htri := Game.succProbability_le_add_of_advantage_le
-    (g₀ := (exec scheme.toUnauthProtocol (dummyAdversary 2 _ _) ∅
-      (mitmForgeEnv scheme msg) κ z).eval)
-    (g₁ := (exec fsig.toProtocol S ∅ (mitmForgeEnv scheme msg) κ z).eval) le_rfl
-  have hzero : Game.succProbability (exec fsig.toProtocol S ∅
-      (mitmForgeEnv scheme msg) κ z).eval = 0 :=
-    succProbability_exec_fsig_sigForgeEnv_eq_zero _ _ _ _ S κ z
-  rw [hzero, zero_add] at htri
-  exact htri
-
-/-- Concrete active MITM impossibility against the dummy adversary for `toUnauthProtocol`. -/
-theorem not_emulatesDummyWithin_fsig_unauth {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) {pKG pS : Polynomial ℕ}
-    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
-    (hS : ∀ κ sk m, (scheme.sign κ sk m).IsQueryBounded (pS.eval κ))
-    (pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (hgap : err (pKG + pS + 6) κ < scheme.correctProb κ (msg κ)) :
-    ¬ EmulatesDummyWithin scheme.toUnauthProtocol fsig.toProtocol pD err := by
-  rintro ⟨S, _, hadv⟩
-  have hle := correctProb_le_advantage_unauth scheme msg S κ []
-  have hZ : (mitmForgeEnv scheme msg).PolyBounded (pKG + pS + 6) := fun κ' z' => by
-    simpa only [Polynomial.eval_add, Polynomial.eval_ofNat] using
-      isQueryBounded_mitmForgeEnv scheme msg z' (hKG κ') (hS κ')
-  have hbd := hadv ∅ (mitmForgeEnv scheme msg) (pKG + pS + 6) hZ κ []
-  exact not_lt_of_ge (hle.trans hbd) hgap
-
-/-- Concrete active MITM UC impossibility (`RealizesWithin`) for `toUnauthProtocol`. -/
-theorem not_realizesWithin_fsig_unauth {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) {pKG pS : Polynomial ℕ}
-    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
-    (hS : ∀ κ sk m, (scheme.sign κ sk m).IsQueryBounded (pS.eval κ))
-    (g : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (hgap : err 1 (pKG + pS + 6) κ < scheme.correctProb κ (msg κ)) :
-    ¬ RealizesWithin scheme.toUnauthProtocol fsig g err :=
-  fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fsig_unauth scheme msg hKG hS pD (err 1) κ hgap hd
-
-/-- Asymptotic active MITM UC impossibility (`Realizes`) for `toUnauthProtocol` using only the
-query-bounded environment `mitmForgeEnv scheme msg`. -/
-theorem not_realizes_fsig_unauth {SK : Type} (scheme : PlainSigScheme SK)
-    (msg : ℕ → List Bool) {pKG pS : Polynomial ℕ}
-    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
-    (hS : ∀ κ sk m, (scheme.sign κ sk m).IsQueryBounded (pS.eval κ))
-    {c : ℝ≥0} (hc : 0 < c)
-    (hcorr : ∀ᶠ κ in Filter.atTop, c ≤ scheme.correctProb κ (msg κ)) :
-    ¬ Realizes scheme.toUnauthProtocol fsig := by
-  intro hreal
-  obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨ν, hν_neg, hν⟩ := hsim (pKG + pS + 6)
-  have ht : ∀ᶠ κ in Filter.atTop, ν κ < c := by
-    simpa only [pow_zero, one_mul] using (hν_neg 0).eventually_lt_const hc
-  obtain ⟨κ, hκ_corr, hκ_lt⟩ := (hcorr.and ht).exists
-  have hle := correctProb_le_advantage_unauth scheme msg S κ []
-  have hZ : (mitmForgeEnv scheme msg).PolyBounded (pKG + pS + 6) := fun κ' z' => by
-    simpa only [Polynomial.eval_add, Polynomial.eval_ofNat] using
-      isQueryBounded_mitmForgeEnv scheme msg z' (hKG κ') (hS κ')
-  have hbd := hν ∅ (mitmForgeEnv scheme msg) hZ κ []
-  exact not_lt_of_ge (hκ_corr.trans (hle.trans hbd)) hκ_lt
-
 /-! ### Closed non-vacuous and tightness witnesses -/
 
-private def constSigScheme : PlainSigScheme Unit where
+/-- Witness `PlainSigScheme` with exact correctness probability `1` (reused by `TypedPush`). -/
+def constSigScheme : PlainSigScheme Unit where
   keyGen _ := pure ([true], ())
   sign _ _ m := pure m
   verify _ pk m s := pure (decide (pk = [true] ∧ s = m))
 
-private def halfSigScheme : PlainSigScheme Unit where
+/-- Witness `PlainSigScheme` with fractional correctness probability `1/2` (reused by `TypedPush`).
+-/
+noncomputable def halfSigScheme : PlainSigScheme Unit where
   keyGen _ := pure ([], ())
   sign _ _ _ := pure []
-  verify _ _ _ _ := do
-    let bits ← BitString.uniformBits 1
-    pure (bits.headD false)
+  verify _ _ _ _ := ProbComp.uniform Bool
 
 private def rejectSigScheme : PlainSigScheme Unit where
   keyGen _ := pure ([], ())
@@ -812,24 +934,13 @@ private theorem constSigScheme_correctProb (κ : ℕ) (m : List Bool) :
   uc_norm
   simp
 
-private theorem halfSigScheme_correctProb (κ : ℕ) (m : List Bool) :
+/-- Exact fractional correctness probability `1/2` for `halfSigScheme`. -/
+theorem halfSigScheme_correctProb (κ : ℕ) (m : List Bool) :
     halfSigScheme.correctProb κ m = (1 / 2 : ℝ≥0) := by
-  have ht : (((BitString.uniformBits 1).eval.map fun bits : List Bool => bits.headD false) true) =
-      ((2 : ℝ≥0∞)⁻¹) := by
-    rw [BitString.eval_uniformBits, PMF.map_apply, tsum_eq_single [true]]
-    · simp [BitString.uniformList_apply]
-    · intro l hl
-      by_cases hlen : l.length = 1
-      · rcases l with _ | ⟨b, _ | _⟩
-        · simp at hlen
-        · cases b <;> simp_all
-        · simp at hlen
-      · simp [BitString.uniformList_apply, hlen]
   simp only [PlainSigScheme.correctProb, PlainSigScheme.correctGame, halfSigScheme,
-    Game.succProbability]
-  change (ProbComp.eval ((fun bits : List Bool => bits.headD false) <$>
-    BitString.uniformBits 1) true).toNNReal = _
-  rw [ProbComp.eval_map, ht, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
+    Game.succProbability, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+    ProbComp.eval_uniform, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
 -- Non-vacuous witness: `constSigScheme.toProtocol` (`correctProb = 1`) does not statistically
 -- UC-realize `fsig`.
@@ -837,32 +948,16 @@ private example : ¬ Realizes constSigScheme.toProtocol fsig :=
   not_realizes_fsig constSigScheme (fun _ => []) (c := 1) (by norm_num)
     (Filter.Eventually.of_forall fun κ => (constSigScheme_correctProb κ []).ge)
 
--- Non-vacuous witness: `constSigScheme.toUnauthProtocol` does not UC-realize `fsig` via
--- query-bounded `mitmForgeEnv`.
-private example : ¬ Realizes constSigScheme.toUnauthProtocol fsig :=
-  not_realizes_fsig_unauth constSigScheme (fun _ => []) (pKG := 0) (pS := 0)
-    (fun _ => show OracleComp.IsQueryBounded (pure ([true], ()) : ProbComp _) _ from
-      by simpa only [Polynomial.eval_zero] using OracleComp.IsCostBounded.pure ([true], ()) 0)
-    (fun _ _ m => show OracleComp.IsQueryBounded (pure m : ProbComp _) _ from
-      by simpa only [Polynomial.eval_zero] using OracleComp.IsCostBounded.pure m 0)
-    (c := 1) (by norm_num)
-    (Filter.Eventually.of_forall fun κ => (constSigScheme_correctProb κ []).ge)
-
 -- Non-trivial fractional witness: `halfSigScheme` has `0 < correctProb = 1/2 < 1` and fails
 -- concrete `EmulatesDummyWithin` at error bound `1/4 < 1/2`.
 private example :
     0 < halfSigScheme.correctProb 0 [] ∧ halfSigScheme.correctProb 0 [] < 1 ∧
-      ¬ EmulatesDummyWithin halfSigScheme.toUnauthProtocol fsig.toProtocol
-          0 (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  refine ⟨by rw [halfSigScheme_correctProb]; norm_num,
-    by rw [halfSigScheme_correctProb]; norm_num, ?_⟩
-  exact not_emulatesDummyWithin_fsig_unauth halfSigScheme (fun _ => []) (pKG := 0) (pS := 0)
-    (fun _ => show OracleComp.IsQueryBounded (pure ([], ()) : ProbComp _) _ from
-      by simpa only [Polynomial.eval_zero] using OracleComp.IsCostBounded.pure ([], ()) 0)
-    (fun _ _ _ => show OracleComp.IsQueryBounded (pure [] : ProbComp _) _ from
-      by simpa only [Polynomial.eval_zero] using OracleComp.IsCostBounded.pure [] 0)
-    0 (fun _ _ => (1 / 4 : ℝ≥0)) 0
-    (by rw [halfSigScheme_correctProb]; norm_num)
+      ¬ EmulatesDummyWithin halfSigScheme.toProtocol fsig.toProtocol
+          0 (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  ⟨by rw [halfSigScheme_correctProb]; norm_num,
+   by rw [halfSigScheme_correctProb]; norm_num,
+   not_emulatesDummyWithin_fsig halfSigScheme (fun _ => []) 0 (fun _ _ => (1 / 4 : ℝ≥0)) 0
+     (by rw [halfSigScheme_correctProb]; norm_num)⟩
 
 -- Tightness witness: `rejectSigScheme` achieves `correctProb = 0`, matching the exact `0`
 -- baseline of `fsig`.
