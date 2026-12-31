@@ -18,36 +18,37 @@ import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.PolyTime.Init
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Strict PPT Markov-chain simulation and rational-weight Metropolis steps
 
-Bridges the abstract Markov-chain theory in `CslibFrontier.Probability.MarkovChain` to executable,
-strict probabilistic polynomial-time (`Cslib.Probability.IsPPTOn`) samplers over `ProbComp`:
+Bridges the abstract Markov-chain theory in `CslibFrontier.Probability.MarkovChain` to strict
+probabilistic polynomial-time (`Cslib.Probability.IsPPTOn`) samplers over `ProbComp`:
 
 1. **Rational acceptance coins (`sampleRationalCoin`):** draws `B` fair bits via `sampleBinaryNat`
    (unary `B`) and compares `r * b < 2 ^ B * a` in binary arithmetic (`encNat`), yielding a strict
-   PPT sampler whose law is `dyadicRationalCoin B a b` and lies within total-variation distance
-   `(1 / 2) ^ B` of `acceptCoin (a / b)`.
-2. **Bounded chain simulation (`simulateChain`):** wraps `OracleComp.iterate steps step initial`,
-   identifies its law with `(MarkovChain.ofProbComp step ^ steps) initial`, certifies strict PPT
-   via `IsPPTOn.iterateWith_spec`, and combines mixing bounds for an ideal chain `P` with per-step
-   perturbation `δ` into `dist (eval (simulateChain step t x₀)) π ≤ dist ((P ^ t) x₀) π + t * δ`.
+   PPT `ProbComp` sampler whose law is `dyadicRationalCoin B a b` and lies within total-variation
+   distance `(1 / 2) ^ B` of `acceptCoin (a / b)`.
+2. **Bounded chain simulation (`OracleComp.iterate`):** identifies the evaluated law of
+   `OracleComp.iterate steps step initial` with `(MarkovChain.ofProbComp step ^ steps) initial`,
+   specializes `IsPPTOn.iterateWith_spec` to time-independent state invariants, and combines mixing
+   bounds for an ideal chain `P` with per-step perturbation `δ` into
+   `dist (eval (OracleComp.iterate t step x₀)) π ≤ dist ((P ^ t) x₀) π + t * δ`.
 3. **Lazy wrappers and rational-weight Metropolis steps (`lazyStepPPT`, `RationalMetropolisStep`,
    `metropolisStepPPT`):** packages a proposal sampler together with binary-integer acceptance
-   ratio callbacks `(ratioNum, ratioDen)`, certifies explicit support containment, exact
-   symmetric-weight ratio arithmetic, total-variation error at most `δ_prop + (1 / 2) ^ B`
-   against `MarkovChain.metropolis Ψ π`, and strict PPT execution.
+   ratio callbacks `(ratioNum, ratioDen)`, certifies explicit support containment, total-variation
+   error at most `δ_prop + (1 / 2) ^ B` against `MarkovChain.metropolis Ψ π`, and strict PPT
+   execution.
 
 ## Main definitions
 
-* `Cslib.Probability.sampleRationalCoin`: strict-PPT `B`-bit dyadic rational acceptance coin.
+* `Cslib.Probability.sampleRationalCoin`: strict PPT `ProbComp` `B`-bit dyadic rational acceptance
+  coin.
 * `Cslib.Probability.MarkovChain.ofProbComp`: Markov chain induced by a `ProbComp` transition step.
-* `Cslib.Probability.simulateChain`: bounded `t`-step Markov-chain simulation in `ProbComp`.
-* `Cslib.Probability.lazyStepPPT`: fair-coin lazy wrapper for a `ProbComp` transition step.
+* `Cslib.Probability.lazyStepPPT`: strict PPT `ProbComp` fair-coin lazy wrapper for a `ProbComp`
+  transition step.
 * `Cslib.Probability.RationalMetropolisStep`, `Cslib.Probability.metropolisStepPPT`: generic
-  rational-ratio Metropolis-Hastings transition step in `ProbComp`.
+  strict PPT `ProbComp` rational-ratio Metropolis-Hastings transition step.
 
 ## Main results
 
@@ -58,15 +59,15 @@ strict probabilistic polynomial-time (`Cslib.Probability.IsPPTOn`) samplers over
 * `Cslib.Probability.eval_simulateChain_eq_pow`,
   `Cslib.Probability.isPPTOn_simulateChain_of_length_le`,
   `Cslib.Probability.dist_eval_simulateChain_le_on`,
-  `Cslib.Probability.dist_eval_simulateChain_le`: law, strict PPT, and mixing-plus-drift bounds.
+  `Cslib.Probability.dist_eval_simulateChain_le`: law, strict PPT, and mixing-plus-drift bounds
+  for `OracleComp.iterate`.
 * `Cslib.Probability.eval_lazyStepPPT`, `Cslib.Probability.dist_eval_lazyStepPPT_le`,
   `Cslib.Probability.isPPTOn_lazyStepPPT`: law, halved perturbation bound, and PPT certificate.
 * `Cslib.Probability.mem_support_metropolisStepPPT`,
-  `Cslib.Probability.metropolisRatio_of_symmetric_natWeights`,
   `Cslib.Probability.dist_eval_metropolisStepPPT_metropolis_le`,
   `Cslib.Probability.dist_eval_metropolisStepPPT_metropolis_le_of_eq`,
-  `Cslib.Probability.isPPTOn_metropolisStepPPT`: support, arithmetic, TV accuracy, and strict PPT
-  for `metropolisStepPPT`.
+  `Cslib.Probability.isPPTOn_metropolisStepPPT`: support, TV accuracy, and strict PPT for
+  `metropolisStepPPT`.
 
 ## References
 
@@ -158,60 +159,22 @@ noncomputable def MarkovChain.ofProbComp {State : Type} (step : State → ProbCo
 theorem MarkovChain.ofProbComp_apply {State : Type} (step : State → ProbComp State) (s : State) :
     MarkovChain.ofProbComp step s = ProbComp.eval (step s) := by rfl
 
-/-- Simulate `steps` transitions of a probabilistic transition kernel `step` starting from
-`initial`. -/
-def simulateChain {State : Type} (step : State → ProbComp State) (steps : ℕ) (initial : State) :
-    ProbComp State :=
-  OracleComp.iterate steps step initial
-
-/-- Zero simulation steps return the initial state. -/
-@[simp, scoped grind =]
-theorem simulateChain_zero {State : Type} (step : State → ProbComp State) (initial : State) :
-    simulateChain step 0 initial = pure initial := by rfl
-
-/-- One additional step composes `step` after `steps` iterations. -/
-theorem simulateChain_succ {State : Type} (step : State → ProbComp State) (steps : ℕ)
-    (initial : State) :
-    simulateChain step (steps + 1) initial = simulateChain step steps initial >>= step := by rfl
-
-/-- `simulateChain` is `OracleComp.iterate`. -/
-theorem simulateChain_eq_iterate {State : Type} (step : State → ProbComp State) (steps : ℕ)
-    (initial : State) :
-    simulateChain step steps initial = OracleComp.iterate steps step initial := by rfl
-
-/-- Evaluating `simulateChain step steps initial` yields the `steps`-th power of
+/-- Evaluating `OracleComp.iterate steps step initial` yields the `steps`-th power of
 `MarkovChain.ofProbComp step`. -/
 theorem eval_simulateChain_eq_pow {State : Type} (step : State → ProbComp State) (steps : ℕ)
     (initial : State) :
-    ProbComp.eval (simulateChain step steps initial) =
+    ProbComp.eval (OracleComp.iterate steps step initial) =
       ((MarkovChain.ofProbComp step) ^ steps) initial := by
   induction steps with
   | zero => simp [MarkovChain.one_apply]
   | succ steps ih =>
-    rw [simulateChain_succ, ProbComp.eval_bind, ih, MarkovChain.pow_succ_apply]
+    rw [OracleComp.iterate_succ, ProbComp.eval_bind, ih, MarkovChain.pow_succ_apply]
     rfl
 
-/-- Strict PPT certificate and final supported invariant for `simulateChain`, wrapping
-`IsPPTOn.iterateWith_spec`. -/
-theorem isPPTOn_simulateChain {α State : Type} {input : α ↪ List Bool}
-    {stateEncoding : State ↪ List Bool} {initial : α → State} {steps : α → ℕ}
-    {step : α → State → ProbComp State}
-    (hsteps : ComputableInPolyTime steps input encUnary)
-    (hinitial : ComputableInPolyTime initial input stateEncoding)
-    (hstep : IsPPTOn (encProd input stateEncoding) stateEncoding (fun p => step p.1 p.2))
-    (invariant : α → ℕ → State → Prop) (hbase : ∀ a, invariant a 0 (initial a))
-    (hpreserve : ∀ a i s, i < steps a → invariant a i s →
-      ∀ s' ∈ (ProbComp.eval (step a s)).support, invariant a (i + 1) s')
-    {size : α → ℕ} (hsize : PolyBounded (fun a => (input a).length) size)
-    (hbound : ∀ a i s, i ≤ steps a → invariant a i s → (stateEncoding s).length ≤ size a) :
-    IsPPTOn input stateEncoding (fun a => simulateChain (step a) (steps a) (initial a)) ∧
-      ∀ a s, s ∈ (ProbComp.eval (simulateChain (step a) (steps a) (initial a))).support →
-        invariant a (steps a) s :=
-  IsPPTOn.iterateWith_spec hsteps hinitial hstep invariant hbase hpreserve hsize hbound
-
-/-- Fixed-size strict PPT certificate for `simulateChain`: if every transition preserves a
+/-- Fixed-size strict PPT certificate for `OracleComp.iterate`: if every transition preserves a
 time-independent state invariant `valid a s` whose encoded length is polynomially bounded by
-`size a`, then `simulateChain` is strict PPT and preserves `valid`. -/
+`size a`, then `OracleComp.iterate (steps a) (step a) (initial a)` is strict PPT and preserves
+`valid`. -/
 theorem isPPTOn_simulateChain_of_length_le {α State : Type} {input : α ↪ List Bool}
     {stateEncoding : State ↪ List Bool} {initial : α → State} {steps : α → ℕ}
     {step : α → State → ProbComp State}
@@ -222,37 +185,37 @@ theorem isPPTOn_simulateChain_of_length_le {α State : Type} {input : α ↪ Lis
     (hclosed : ∀ a s, valid a s → ∀ s' ∈ (ProbComp.eval (step a s)).support, valid a s')
     {size : α → ℕ} (hsize : PolyBounded (fun a => (input a).length) size)
     (hbound : ∀ a s, valid a s → (stateEncoding s).length ≤ size a) :
-    IsPPTOn input stateEncoding (fun a => simulateChain (step a) (steps a) (initial a)) ∧
-      ∀ a s, s ∈ (ProbComp.eval (simulateChain (step a) (steps a) (initial a))).support →
+    IsPPTOn input stateEncoding (fun a => OracleComp.iterate (steps a) (step a) (initial a)) ∧
+      ∀ a s, s ∈ (ProbComp.eval (OracleComp.iterate (steps a) (step a) (initial a))).support →
         valid a s :=
-  isPPTOn_simulateChain hsteps hinitial hstep (fun a _ s => valid a s) hinit
+  IsPPTOn.iterateWith_spec hsteps hinitial hstep (fun a _ s => valid a s) hinit
     (fun a _ s _ hs s' hs' => hclosed a s hs s' hs') hsize (fun a _ s _ hs => hbound a s hs)
 
-/-- **Closed-subset simulation accuracy**: simulating a step `step` within `δ` of an ideal chain
+/-- **Closed-subset simulation accuracy**: iterating a step `step` within `δ` of an ideal chain
 `P` on a `P`-closed subset `C` stays within `dist ((P ^ steps) initial) π + steps * δ` of `π`. -/
 theorem dist_eval_simulateChain_le_on {State : Type} [Fintype State]
     (step : State → ProbComp State) (P : MarkovChain State) (π : PMF State) {C : Set State}
     (hP : ∀ y ∈ C, (P y).support ⊆ C) {δ : ℝ}
     (hstep : ∀ y ∈ C, dist (P y) (ProbComp.eval (step y)) ≤ δ)
     (steps : ℕ) {initial : State} (hinit : initial ∈ C) :
-    dist (ProbComp.eval (simulateChain step steps initial)) π ≤
+    dist (ProbComp.eval (OracleComp.iterate steps step initial)) π ≤
       dist ((P ^ steps) initial) π + (steps : ℝ) * δ := by
   rw [eval_simulateChain_eq_pow]
   exact MarkovChain.dist_pow_le_add_of_dist_step_on (Q := MarkovChain.ofProbComp step)
     hP hstep steps hinit
 
-/-- **Global simulation accuracy**: simulating a step `step` within `δ` of an ideal chain `P`
+/-- **Global simulation accuracy**: iterating a step `step` within `δ` of an ideal chain `P`
 stays within `P.distToStationary π steps + steps * δ` of `π`. -/
 theorem dist_eval_simulateChain_le {State : Type} [Fintype State]
     (step : State → ProbComp State) (P : MarkovChain State) (π : PMF State) {δ : ℝ}
     (hstep : ∀ y, dist (P y) (ProbComp.eval (step y)) ≤ δ) (steps : ℕ) (initial : State) :
-    dist (ProbComp.eval (simulateChain step steps initial)) π ≤
+    dist (ProbComp.eval (OracleComp.iterate steps step initial)) π ≤
       P.distToStationary π steps + (steps : ℝ) * δ :=
   (dist_eval_simulateChain_le_on step P π (C := Set.univ) (fun _ _ => Set.subset_univ _)
     (fun y _ => hstep y) steps trivial).trans
     (add_le_add (P.dist_le_distToStationary π steps initial) le_rfl)
 
-/-! ### Lazy wrapper for executable `ProbComp` transitions -/
+/-! ### Lazy wrapper for strict PPT `ProbComp` transitions -/
 
 /-- Flip one fair bit and either execute `step x` or hold at `x`. -/
 noncomputable def lazyStepPPT {State : Type} (step : State → ProbComp State) (x : State) :
@@ -325,9 +288,10 @@ theorem isPPTOn_lazyStepPPT {α State : Type} {input : α ↪ List Bool}
 
 /-! ### Generic strict-PPT rational-weight Metropolis-Hastings step -/
 
-/-- Specification of an executable rational-ratio Metropolis-Hastings transition step on `State`:
-a proposal sampler `proposal` together with natural numerator and denominator callbacks `ratioNum`
-and `ratioDen` encoding the Metropolis acceptance ratio `ratioNum x y / ratioDen x y`. -/
+/-- Specification of a strict PPT `ProbComp` rational-ratio Metropolis-Hastings transition step
+on `State`: a proposal sampler `proposal` together with natural numerator and denominator
+callbacks `ratioNum` and `ratioDen` encoding the Metropolis acceptance ratio
+`ratioNum x y / ratioDen x y`. -/
 structure RationalMetropolisStep (State : Type) where
   /-- Proposal distribution `Ψ(x, ·)` as a `ProbComp` sampler. -/
   proposal : State → ProbComp State
@@ -362,9 +326,9 @@ theorem RationalMetropolisStep.ofSymmetricWeights_ratioDen {State : Type}
     (ofSymmetricWeights proposal weightNum weightDen).ratioDen x y =
       weightNum x * weightDen y := by rfl
 
-/-- Executable `B`-bit dyadic Metropolis-Hastings transition step: propose `y ← spec.proposal x`,
-flip `sampleRationalCoin B (spec.ratioNum x y) (spec.ratioDen x y)`, and move to `y` on `true`
-or remain at `x` on `false`. -/
+/-- Strict PPT `ProbComp` `B`-bit dyadic Metropolis-Hastings transition step: propose
+`y ← spec.proposal x`, flip `sampleRationalCoin B (spec.ratioNum x y) (spec.ratioDen x y)`, and
+move to `y` on `true` or remain at `x` on `false`. -/
 noncomputable def metropolisStepPPT {State : Type} (spec : RationalMetropolisStep State)
     (precision : ℕ) (x : State) : ProbComp State := do
   let y ← spec.proposal x
@@ -403,38 +367,6 @@ theorem mem_support_metropolisStepPPT {State : Type} (spec : RationalMetropolisS
   cases b
   · exact Or.inl rfl
   · exact Or.inr hy
-
-/-- Exact `ℝ≥0∞` arithmetic identity for symmetric-proposal Metropolis ratios at states `x, y`
-whose target weights satisfy `π x = c * (wx / dx)` and `π y = c * (wy / dy)` with `dx, dy ≠ 0`,
-valid even when `wx = 0` or `wy = 0`. -/
-theorem metropolisRatio_of_symmetric_natWeights {State : Type*} (Ψ : MarkovChain State)
-    (π : PMF State) {x y : State} {wx dx wy dy : ℕ} {c : ℝ≥0∞} (hc0 : c ≠ 0)
-    (hπx : π x = c * ((wx : ℝ≥0∞) / dx)) (hπy : π y = c * ((wy : ℝ≥0∞) / dy))
-    (hdx : dx ≠ 0) (hdy : dy ≠ 0)
-    (hΨ : Ψ x y = Ψ y x) (hΨ0 : Ψ x y ≠ 0) :
-    MarkovChain.metropolisRatio Ψ π x y =
-      ((wy * dx : ℕ) : ℝ≥0∞) / ((wx * dy : ℕ) : ℝ≥0∞) := by
-  by_cases hc_top : c = ⊤
-  · have hzero : ∀ {z : State} {w d : ℕ}, π z = c * ((w : ℝ≥0∞) / d) → w = 0 :=
-      fun {z w d} hπz => by
-        by_contra hw
-        have hfrac : (w : ℝ≥0∞) / d ≠ 0 := by
-          simp [ENNReal.div_eq_zero_iff, hw, ENNReal.natCast_ne_top]
-        exact PMF.apply_ne_top π z (by rw [hπz, hc_top, ENNReal.top_mul hfrac])
-    rw [MarkovChain.metropolisRatio_of_symm Ψ π hΨ hΨ0, hπy, hπx, hzero hπx, hzero hπy]
-    simp
-  · rw [MarkovChain.metropolisRatio_of_symm Ψ π hΨ hΨ0, hπy, hπx,
-      ENNReal.mul_div_mul_left _ _ hc0 hc_top]
-    have hdx0 : (dx : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hdx
-    have hdy0 : (dy : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hdy
-    have hdx_top : (dx : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    have hdy_top : (dy : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    rw [Nat.cast_mul, Nat.cast_mul, ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul,
-      ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul,
-      ENNReal.mul_inv (Or.inl (ENNReal.inv_ne_zero.mpr hdx_top))
-        (Or.inl (ENNReal.inv_ne_top.mpr hdx0)),
-      inv_inv, ENNReal.mul_inv (Or.inr hdy_top) (Or.inr hdy0)]
-    ring
 
 /-- **Total-variation accuracy of `metropolisStepPPT`**: if `spec.proposal x` is within `δ_prop`
 of `Ψ x` and `spec.ratioNum x y / spec.ratioDen x y` equals `metropolisRatio Ψ π x y` on every
@@ -584,7 +516,7 @@ private example :
     (by simp [spec, Ψ]) fun y _ _ => ?_, by norm_num⟩
   have hπ (z : Bool) : π z = (3 : ℝ≥0∞)⁻¹ * (((if z then 2 else 1 : ℕ) : ℝ≥0∞) / (1 : ℕ)) := by
     cases z <;> simp [π, PMF.ofFintype_apply, div_eq_mul_inv, mul_comm]
-  exact metropolisRatio_of_symmetric_natWeights Ψ π
+  exact MarkovChain.metropolisRatio_of_symmetric_natWeights Ψ π
     (ENNReal.inv_ne_zero.mpr (by norm_num))
     (hπ false) (hπ y) Nat.one_ne_zero Nat.one_ne_zero
     (by simp [Ψ]) (by simp [Ψ, PMF.uniformOfFintype_apply])

@@ -60,8 +60,8 @@ Shared infrastructure for building fully polynomial randomized approximation sch
 ## Main definitions
 
 * `Cslib.Complexity.ratPairVal`, `Cslib.Complexity.ratPairLe`, `Cslib.Complexity.sanitizeRatPair`,
-  `Cslib.Complexity.medianRatPair`, `Cslib.Complexity.medianBoost`: executable median-of-runs
-  confidence amplification for binary `(num, den)` estimates.
+  `Cslib.Complexity.medianRatPair`, `Cslib.Complexity.medianBoost`: computable median helper and
+  strict PPT `ProbComp` median-of-runs confidence amplification for binary `(num, den)` estimates.
 * `Cslib.Complexity.ApproxWithinRat`, `Cslib.Complexity.IsRatFPRAS`: rational-output relative
   approximation and FPRAS predicate under `encRat`.
 * `Cslib.Complexity.ratRowDen`, `Cslib.Complexity.ratTableDen`, `Cslib.Complexity.scaleRatRow`,
@@ -356,8 +356,8 @@ theorem computableInPolyTime_medianRatPair :
         (ComputableInPolyTime.const (0, 1)))
   exact computableInPolyTime_sanitizeRatPair.comp hget
 
-/-- Median-of-runs confidence amplifier: run `2 * (3 * t + 1)` independent trials of `A x p`
-and return their cross-multiplication median. -/
+/-- Strict PPT `ProbComp` median-of-runs confidence amplifier: run `2 * (3 * t + 1)` independent
+trials of `A x p` and return their cross-multiplication median. -/
 noncomputable def medianBoost {α : Type} (A : α → ℕ → ProbComp (ℕ × ℕ)) (x : α) (p t : ℕ) :
     ProbComp (ℕ × ℕ) :=
   medianRatPair <$> OracleComp.replicate (2 * (3 * t + 1)) (A x p)

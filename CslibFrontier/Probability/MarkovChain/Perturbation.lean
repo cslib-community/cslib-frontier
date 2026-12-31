@@ -44,10 +44,12 @@ rapidly mixing Markov chains, without any computability dependencies:
    `MarkovChain.lazy` (`p = 1 / 2`), scales disjoint ergodic flow, conductance, Dirichlet form, and
    spectral gap linearly by `p`, and slows any one-step path-coupling contraction `κ` to
    `1 - p * (1 - κ)`.
-3. **Dyadic rational coins (`dyadicRationalCoin`):** drawing `r` uniformly below `2 ^ B` and testing
+3. **Dyadic rational coins and symmetric-weight Metropolis ratios (`dyadicRationalCoin`,
+   `metropolisRatio_of_symmetric_natWeights`):** drawing `r` uniformly below `2 ^ B` and testing
    `r * b < 2 ^ B * a` approximates `acceptCoin (a / b)` within total-variation distance
    `(1 / 2) ^ B` for all natural `a, b` (matching `acceptCoin` exactly at `a = 0`, `b = 0`, and
-   `b ≤ a`).
+   `b ≤ a`), and symmetric-proposal Metropolis ratios for rational natural weights simplify
+   pointwise without a finiteness precondition on the normalizing constant.
 4. **Abstract rejection filtering (`rejectionFilterOption`, `rejectionFilter`):** running `T`
    independent draws from `μ` within `δ` of `ν` and returning the first hit in `A` (with
    `ν(A) ≥ p₀ > 0`) approximates the conditioned law `ν(. | A)` within total-variation distance
@@ -74,6 +76,8 @@ rapidly mixing Markov chains, without any computability dependencies:
   `Cslib.Probability.MarkovChain.exists_coupling_slow`: invariance and linear scaling under slowing.
 * `Cslib.Probability.MarkovChain.dist_dyadicRationalCoin_acceptCoin`: `(1 / 2) ^ B` TV error bound
   for `dyadicRationalCoin`.
+* `Cslib.Probability.MarkovChain.metropolisRatio_of_symmetric_natWeights`: exact `ℝ≥0∞`
+  symmetric-proposal Metropolis ratio identity for rational natural weights.
 * `Cslib.Probability.MarkovChain.dist_rejectionFilterOption_filter_le`,
   `Cslib.Probability.MarkovChain.dist_rejectionFilter_filter_le`: rejection-filter TV bound
   (sharpening [JerrumSinclairVigoda2004], ECCC TR00-079, Section 2.2, Lemma 2, p. 5).
@@ -438,6 +442,38 @@ theorem dist_dyadicRationalCoin_acceptCoin (B a b : ℕ) :
         nlinarith
       rw [abs_of_nonneg (sub_nonneg.mpr hlo_r)]
       linarith
+
+/-- Exact `ℝ≥0∞` arithmetic identity for symmetric-proposal Metropolis ratios at states `x, y`
+whose target weights satisfy `π x = c * (wx / dx)` and `π y = c * (wy / dy)` with `dx, dy ≠ 0`,
+valid even when `wx = 0` or `wy = 0`. -/
+theorem metropolisRatio_of_symmetric_natWeights {State : Type*} (Ψ : MarkovChain State)
+    (π : PMF State) {x y : State} {wx dx wy dy : ℕ} {c : ℝ≥0∞} (hc0 : c ≠ 0)
+    (hπx : π x = c * ((wx : ℝ≥0∞) / dx)) (hπy : π y = c * ((wy : ℝ≥0∞) / dy))
+    (hdx : dx ≠ 0) (hdy : dy ≠ 0)
+    (hΨ : Ψ x y = Ψ y x) (hΨ0 : Ψ x y ≠ 0) :
+    metropolisRatio Ψ π x y =
+      ((wy * dx : ℕ) : ℝ≥0∞) / ((wx * dy : ℕ) : ℝ≥0∞) := by
+  by_cases hc_top : c = ⊤
+  · have hzero : ∀ {z : State} {w d : ℕ}, π z = c * ((w : ℝ≥0∞) / d) → w = 0 :=
+      fun {z w d} hπz => by
+        by_contra hw
+        have hfrac : (w : ℝ≥0∞) / d ≠ 0 := by
+          simp [ENNReal.div_eq_zero_iff, hw, ENNReal.natCast_ne_top]
+        exact PMF.apply_ne_top π z (by rw [hπz, hc_top, ENNReal.top_mul hfrac])
+    rw [metropolisRatio_of_symm Ψ π hΨ hΨ0, hπy, hπx, hzero hπx, hzero hπy]
+    simp
+  · rw [metropolisRatio_of_symm Ψ π hΨ hΨ0, hπy, hπx,
+      ENNReal.mul_div_mul_left _ _ hc0 hc_top]
+    have hdx0 : (dx : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hdx
+    have hdy0 : (dy : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hdy
+    have hdx_top : (dx : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+    have hdy_top : (dy : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+    rw [Nat.cast_mul, Nat.cast_mul, ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul,
+      ENNReal.div_eq_inv_mul, ENNReal.div_eq_inv_mul,
+      ENNReal.mul_inv (Or.inl (ENNReal.inv_ne_zero.mpr hdx_top))
+        (Or.inl (ENNReal.inv_ne_top.mpr hdx0)),
+      inv_inv, ENNReal.mul_inv (Or.inr hdy_top) (Or.inr hdy0)]
+    ring
 
 end DyadicCoin
 
