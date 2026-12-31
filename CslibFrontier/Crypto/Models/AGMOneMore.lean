@@ -404,12 +404,6 @@ theorem isOraclePPTOn_dlToAGMOneMoreGapDH {B : ℕ → F.Desc × List Bool → P
       (dlToAGMOneMoreGapDH F B) := by
   realize_oracle_ppt [dlToAGMOneMoreGapDH, queryOMChallenge]
 
-/-- Truncating an encoding at `F.elemLenBound d` is the identity. -/
-@[simp]
-theorem take_elemLenBound_encode (d : F.Desc) (x : F.Carrier d) :
-    (F.encode d x).take (F.elemLenBound d) = F.encode d x :=
-  List.take_of_length_le (F.length_encode_le_elemLenBound d x)
-
 /-- The output of `dlToAGMOneMoreGapDH` is accepted whenever the discrete-logarithm guess `a`
 is correct. -/
 theorem agmOneMoreGapDHAccept_dlToAGMOneMoreGapDH (d : F.Desc) (sk : ZMod (F.order d))
@@ -437,7 +431,8 @@ theorem succProbability_discreteLogGame_le_agmOneMoreGapDHGame (setup : ℕ → 
   refine PMF.bind_apply_mono_on_support _ _ fun d _ =>
     PMF.bind_apply_mono_on_support _ _ fun sk _ => ?_
   simp only [dlToAGMOneMoreGapDH, ProbOracleComp.runWith_bind,
-    runWith_agmOneMoreGapDHOracle_queryOMChallenge, take_elemLenBound_encode,
+    runWith_agmOneMoreGapDHOracle_queryOMChallenge,
+    List.take_of_length_le (F.length_encode_le_elemLenBound d _),
     ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_bind,
     Function.comp_def, PMF.pure_map]
   rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod (F.order d))ˣ) ((ProbComp.eval _).bind _)]
@@ -554,24 +549,11 @@ theorem runWith_agmOneMoreGapDHEchoLoop_succ (d : F.Desc) (sk : ZMod (F.order d)
             agmUnitRep (2 * tot + 2) (2 * i + 3) :: y.1.claimReps,
             agmUnitRep (2 * i + 3) (2 * i + 2) :: y.1.evalReps⟩, y.2) := by
   simp only [agmOneMoreGapDHEchoLoop, ProbOracleComp.runWith_bind,
-    runWith_agmOneMoreGapDHOracle_queryOMChallenge, take_elemLenBound_encode,
+    runWith_agmOneMoreGapDHOracle_queryOMChallenge,
+    List.take_of_length_le (F.length_encode_le_elemLenBound d _),
     ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
     runWith_agmOneMoreGapDHOracle_queryOMDHEval F d sk le_rfl, ProbOracleComp.runWith_pure,
     List.append_assoc, List.length_append, List.length_singleton, List.singleton_append]
-
-/-- Indexing the interleaved view `[h_0, sk * h_0, h_1, sk * h_1, ...]`. -/
-theorem getD_flatMap_pair {G : Type*} [Zero G] (f : G → G) (hs : List G) {t : ℕ}
-    (ht : t < hs.length) :
-    (hs.flatMap fun h => [h, f h]).getD (2 * t) 0 = hs.getD t 0 ∧
-      (hs.flatMap fun h => [h, f h]).getD (2 * t + 1) 0 = f (hs.getD t 0) := by
-  induction hs generalizing t with
-  | nil => simp at ht
-  | cons h hs ih =>
-    cases t with
-    | zero => simp
-    | succ t =>
-      obtain ⟨h1, h2⟩ := ih (by simpa using ht)
-      simpa [Nat.mul_succ] using And.intro h1 h2
 
 /-- A unit representation of the `pos`-th basis element is a valid word-level representation. -/
 theorem isValidWordAlgebraicRep_agmUnitRep (P : PrimeOrderGroupFamily) (d : P.Desc)
@@ -652,7 +634,21 @@ theorem agmOneMoreGapDHEcho_spec (d : F.Desc) (sk : ZMod (F.order d)) (n k : ℕ
     mem_support_runWith_agmOneMoreGapDHEchoLoop F d sk k k 0 {} x hx
   simp only [zero_add] at h1 h2 h3
   simp only [List.nil_append, zero_add, List.length_nil] at h4 h5 h6 h7
-  have hview := fun t (ht : t < hs.length) => getD_flatMap_pair (sk • ·) hs ht
+  have hview : ∀ (l : List (F.Carrier d)) (t : ℕ), t < l.length →
+      (l.flatMap fun h => [h, sk • h]).getD (2 * t) 0 = l.getD t 0 ∧
+        (l.flatMap fun h => [h, sk • h]).getD (2 * t + 1) 0 = sk • l.getD t 0 := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons h l ih =>
+      intro t ht
+      cases t with
+      | zero => simp
+      | succ t => simpa [Nat.mul_succ] using ih t (by simpa using ht)
+  have hblen : (agmOneMoreGapDHBasis F d sk x.2).length = 2 * k + 2 := by
+    simp only [agmOneMoreGapDHBasis, h6, List.length_cons, List.length_flatMap, List.length_nil,
+      zero_add, List.map_const', List.sum_replicate, smul_eq_mul, hlen]
+    omega
   have hbasis : agmOneMoreGapDHBasis F d sk x.2 =
       F.generator d :: sk • F.generator d :: hs.flatMap (fun h => [h, sk • h]) := by
     simp [agmOneMoreGapDHBasis, h6]
@@ -668,18 +664,17 @@ theorem agmOneMoreGapDHEcho_spec (d : F.Desc) (sk : ZMod (F.order d)) (n k : ℕ
   · rw [h3, h7, List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
     intro t ht
     rw [List.mem_range] at ht
-    refine isValidWordAlgebraicRep_agmUnitRep _ d _ (by simp [hbasis, hlen]; omega)
-      (by omega) ?_
+    refine isValidWordAlgebraicRep_agmUnitRep _ d _
+      (by simp only [List.length_take, hblen]; omega) (by omega) ?_
     dsimp only
     rw [List.getD_eq_getElem?_getD (l := List.take _ _), List.getElem?_take_of_lt (by omega),
       ← List.getD_eq_getElem?_getD, hbasis, List.getD_cons_succ, List.getD_cons_succ,
-      (hview t (by omega)).1]
+      (hview hs t (by omega)).1]
   · rw [h1, h2, List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
     intro t ht
     rw [List.mem_range] at ht
-    refine isValidWordAlgebraicRep_agmUnitRep _ d _ (by simp [hbasis, hlen]; omega)
-      (by omega) ?_
-    rw [hbasis, List.getD_cons_succ, List.getD_cons_succ, (hview t (by omega)).2]
+    refine isValidWordAlgebraicRep_agmUnitRep _ d _ hblen (by omega) ?_
+    rw [hbasis, List.getD_cons_succ, List.getD_cons_succ, (hview hs t (by omega)).2]
 
 /-- The `k`-query echo adversary is uniform strict oracle-PPT. -/
 theorem isOraclePPTOn_agmOneMoreGapDHEcho (k : ℕ) :
