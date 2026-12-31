@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Defs
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Silence
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Silence
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannelConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -87,8 +87,6 @@ from external literature and no computational hardness assumption).
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution framework context.
 -/
-
-public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -198,7 +196,7 @@ private theorem permute_senderEmitEnv_support_false (P : PlainAnonProtocol n Msg
 for `(c1, c2)`, running `permuteEnv (Equiv.swap c1 c2) (senderEmitEnv sched c1 m)` in the real
 world with `dummyAdversary` never activates `c1`, so `outbox c1` stays empty and the environment
 outputs `false` with probability `1`. -/
-theorem eval_exec_real_permute_senderEmitEnv_eq_false (P : PlainAnonProtocol n Msg)
+public theorem eval_exec_real_permute_senderEmitEnv_eq_false (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
     (m : List Bool) (κ : ℕ) (z : List Bool) :
@@ -211,7 +209,7 @@ theorem eval_exec_real_permute_senderEmitEnv_eq_false (P : PlainAnonProtocol n M
 corruption set `C` leaving honest clients `c1, c2` uncorrupted, and any schedule valid for
 `(c1, c2)`, the packet-emission probability `P.emitProb sched C kappa c1 m` is bounded by the sum
 of dummy-adversary distinguishing advantages on `senderEmitEnv` and its `c1 <-> c2` swap. -/
-theorem emitProb_le_advantage_add (P : PlainAnonProtocol n Msg)
+public theorem emitProb_le_advantage_add (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
@@ -258,7 +256,7 @@ theorem emitProb_le_advantage_add (P : PlainAnonProtocol n Msg)
 
 /-! ### Quantitative trade-offs and UC impossibility theorems -/
 
-theorem sched_avoid_of_valid {c₁ c₂ : Fin (n + 1)} {sched : List (AnonSchedStep n)}
+private theorem sched_avoid_of_valid {c₁ c₂ : Fin (n + 1)} {sched : List (AnonSchedStep n)}
     (hsched : ∀ st ∈ sched, st.Valid c₁ c₂) :
     ∀ st ∈ sched, match st with
       | .otherInput j _ => j ≠ c₁
@@ -275,7 +273,7 @@ protocol `P`, any simulator `S` for `fanon`, any `C` leaving honest clients `c1,
 any schedule valid for `(c1, c2)`, and any `k` distinct payloads `m : Fin k -> List Bool`, the sum
 of delivery probabilities is bounded by `1` plus the `2 * k` dummy-adversary distinguishing
 advantages on `senderEmitEnv` and its `c1 <-> c2` swap. -/
-theorem deliverProb_sum_le_one_add_advantage (P : PlainAnonProtocol n Msg)
+public theorem deliverProb_sum_le_one_add_advantage (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
@@ -294,7 +292,7 @@ theorem deliverProb_sum_le_one_add_advantage (P : PlainAnonProtocol n Msg)
         (m j) κ z)
 
 /-- Two-payload specialization of `deliverProb_sum_le_one_add_advantage` for `m0 != m1`. -/
-theorem deliverProb_add_le_one_add_advantage (P : PlainAnonProtocol n Msg)
+public theorem deliverProb_add_le_one_add_advantage (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
@@ -348,7 +346,7 @@ private theorem deliverProb_sum_le_of_adv_le (P : PlainAnonProtocol n Msg)
 /-- **Concrete `Game.IndistinguishableWithin` lower bound (`k` payloads):** any simulator `S`
 achieving query-bounded `Game.IndistinguishableWithin` with error `eps` at `C` forces
 `sum_j deliverProb P sched C kappa c1 (m j) <= 1 + 2 * k * eps kappa (sched.length + 2)`. -/
-theorem deliverProb_sum_le_of_indistinguishableWithin (P : PlainAnonProtocol n Msg)
+public theorem deliverProb_sum_le_of_indistinguishableWithin (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
@@ -374,7 +372,7 @@ theorem deliverProb_sum_le_of_indistinguishableWithin (P : PlainAnonProtocol n M
 
 /-- Two-payload concrete `Game.IndistinguishableWithin` lower bound:
 `deliverProb ... m0 + deliverProb ... m1 <= 1 + 4 * eps kappa (sched.length + 2)`. -/
-theorem deliverProb_add_le_of_indistinguishableWithin (P : PlainAnonProtocol n Msg)
+public theorem deliverProb_add_le_of_indistinguishableWithin (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
@@ -403,7 +401,7 @@ theorem deliverProb_add_le_of_indistinguishableWithin (P : PlainAnonProtocol n M
 /-- **Concrete impossibility against the dummy adversary (`EmulatesDummyWithin`):** if at security
 parameter `kappa`, `1 + 2 * k * eps (C (sched.length + 2)) kappa < sum_j deliverProb`, then `P`
 does not emulate `fanon` against `dummyAdversary` within `(pD, eps)`. -/
-theorem not_emulatesDummyWithin_fanon (P : PlainAnonProtocol n Msg)
+public theorem not_emulatesDummyWithin_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
@@ -424,7 +422,7 @@ theorem not_emulatesDummyWithin_fanon (P : PlainAnonProtocol n Msg)
 /-- **Concrete impossibility of UC anonymous channel (`RealizesWithin`):** if at `kappa`,
 `1 + 2 * k * eps 1 (C (sched.length + 2)) kappa < sum_j deliverProb`, then `P` does not
 UC-realize `fanon` within `(g, eps)`. -/
-theorem not_realizesWithin_fanon (P : PlainAnonProtocol n Msg)
+public theorem not_realizesWithin_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
@@ -442,7 +440,7 @@ theorem not_realizesWithin_fanon (P : PlainAnonProtocol n Msg)
 over a sender-tagged point-to-point network whose single-active-client delivery completeness across
 `k` distinct payloads eventually sums to at least `1 + c` (for constant `c > 0`) UC-realizes
 `fanon`. -/
-theorem not_realizes_fanon (P : PlainAnonProtocol n Msg)
+public theorem not_realizes_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
@@ -466,7 +464,7 @@ theorem not_realizes_fanon (P : PlainAnonProtocol n Msg)
 
 /-- Plain-model UC impossibility for protocols achieving delivery completeness `1` on two distinct
 payloads `m0 != m1`. -/
-theorem not_realizes_fanon_of_complete (P : PlainAnonProtocol n Msg)
+public theorem not_realizes_fanon_of_complete (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
@@ -489,25 +487,11 @@ private theorem sampled_pure_nil_eq (G : ℕ → List Bool → ProbComp Bool) (�
     Computational.sampled G (fun _ => pure []) κ = (G κ []).eval := by
   simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
 
-theorem negligible_finset_sum {ι : Type*} (s : Finset ι)
-    (f : ι → ℕ → ℝ≥0) (hf : ∀ i ∈ s, Negligible (f i)) :
-    Negligible (fun κ => ∑ i ∈ s, f i κ) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    simpa only [Finset.sum_empty] using (show Negligible (fun _ => 0) from fun _ => by simp)
-  | @insert a s ha ih =>
-    have hsum : (fun κ => ∑ i ∈ insert a s, f i κ) = fun κ => f a κ + ∑ i ∈ s, f i κ :=
-      funext fun κ => Finset.sum_insert ha
-    rw [hsum]
-    exact (hf a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
-
 /-- **Concrete-profile UC lower bound (`Computational.ConcreteWitness`):** for any
 `ConcreteWitness` on `dummyAdversary` with concrete error `eps` whose source profile admits
 `senderEmitEnv sched c1 (m j)` and its `c1 <-> c2` swap at `(kappa, r)` with auxiliary sampler
 `fun _ => pure []`, we have `sum_j deliverProb <= 1 + 2 * k * eps kappa r`. -/
-theorem deliverProb_sum_le_of_concreteWitness {Res₁ Res₂ : Type*}
+public theorem deliverProb_sum_le_of_concreteWitness {Res₁ Res₂ : Type*}
     (P : PlainAnonProtocol n Msg) (reqDom repDom : ℕ → List Bool → Bool)
     {p : Computational.ConcreteProfile (n + 1) AnonInput AnonOutput
       (PlainAnonNetQ n Msg) (PlainAnonNetR n Msg)
@@ -544,7 +528,7 @@ theorem deliverProb_sum_le_of_concreteWitness {Res₁ Res₂ : Type*}
 /-- **`UC.Computational.Close` impossibility:** no simulator `S` can make both `senderEmitEnv`
 and its `c1 <-> c2` swap `Computational.Close` across `k` distinct payloads whose delivery
 completeness eventually sums to at least `1 + c` (`c > 0`). -/
-theorem not_close_fanon (P : PlainAnonProtocol n Msg)
+public theorem not_close_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (S : PlainAnonSim n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
@@ -571,7 +555,8 @@ theorem not_close_fanon (P : PlainAnonProtocol n Msg)
         (senderEmitEnv sched c₁ (m j)) κ [] +
        advantage P.toProtocol (fanon n reqDom repDom).toProtocol (dummyAdversary (n + 1) _ _) S C
         (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) κ [])) := by
-    refine negligible_finset_sum Finset.univ _ fun j _ => ?_
+    rw [← Finset.sum_fn]
+    refine Negligible.sum Finset.univ fun j _ => ?_
     have h1 : Negligible (fun κ => advantage P.toProtocol (fanon n reqDom repDom).toProtocol
         (dummyAdversary (n + 1) _ _) S C (senderEmitEnv sched c₁ (m j)) κ []) := by
       simpa only [advantage, sampled_pure_nil_eq] using hclose j _ hdraw

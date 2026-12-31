@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.ZeroError
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Silence
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 
@@ -631,7 +632,13 @@ public theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProt
             (fanonPushSystem n reqDom repDom κ C S
               (ucEnvComp (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) κ))
             aux fuelS)) :=
-  (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched (sched_avoid_of_valid hsched)
+  (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched
+    (fun st hm => by
+      have h := hsched st hm
+      cases st with
+      | clientInput _ | deliverClient _ => trivial
+      | otherInput _ _ => exact h.1
+      | deliverOther _ _ => exact h)
     hinj).trans <|
     add_le_add le_rfl (Finset.sum_le_sum fun j _ =>
       emitProb_le_typedPush_advantage_add P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched
@@ -793,8 +800,9 @@ public theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
       (hν₁ κ [] (by simp only [Polynomial.eval_C, le_rfl]))
       (hν₂ κ [] (by simp only [Polynomial.eval_C, le_rfl]))⟩
   choose ν hν_neg hν_le using hex
-  have hsum_neg : Negligible (fun κ => ∑ j : Fin k, ν j κ) :=
-    negligible_finset_sum Finset.univ ν fun j _ => hν_neg j
+  have hsum_neg : Negligible (fun κ => ∑ j : Fin k, ν j κ) := by
+    rw [← Finset.sum_fn]
+    exact Negligible.sum Finset.univ fun j _ => hν_neg j
   have ht : Filter.Tendsto (fun κ => ∑ j : Fin k, ν j κ) Filter.atTop (nhds 0) := by
     simpa only [pow_zero, one_mul] using hsum_neg 0
   obtain ⟨κ, hκ_comp, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
