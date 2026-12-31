@@ -34,6 +34,8 @@ Proves the elementary symmetric inequality `(r! : R) * ∑ T ∈ S.powersetCard 
   `r! * ∑ T ∈ S.powersetCard r, ∏ x ∈ T, v x ≤ (∑ x ∈ S, v x) ^ r` for nonnegative `v`.
 * `Cslib.ForMathlib.Finset.sum_powersetCard_prod_ite`:
   `∑ T ∈ s.powersetCard r, ∏ j ∈ T, (if P j then 1 else 0) = C(#(s.filter P), r)`.
+* `Cslib.ForMathlib.Finset.prod_one_sub_ite_eq`:
+  `∏ j ∈ s, (1 - if P j then 1 else 0) = if #(s.filter P) = 0 then 1 else 0`.
 * `Cslib.ForMathlib.Finset.sum_powersetCard_alternating_sub_prod_one_sub`,
   `Cslib.ForMathlib.Finset.abs_prod_one_sub_sub_sum_powersetCard_alternating_le`:
   exact and absolute truncated Bonferroni bounds for finite `{0, 1}` indicator products.
@@ -122,16 +124,15 @@ theorem sum_powersetCard_prod_ite {β R : Type*} [CommSemiring R]
           fun ⟨hsub, hcard⟩ => ⟨⟨hsub.trans (filter_subset P s), hcard⟩, hsub⟩⟩,
     card_powersetCard]
 
-private theorem prod_one_sub_ite_eq {β R : Type*} [CommRing R]
+/-- Product of complemented `{0, 1}` indicators on a finite set `s`:
+`∏ j ∈ s, (1 - if P j then (1 : R) else 0) = if #(s.filter P) = 0 then 1 else 0`. -/
+theorem prod_one_sub_ite_eq {β R : Type*} [CommRing R]
     (s : Finset β) (P : β → Prop) [DecidablePred P] :
     ∏ j ∈ s, (1 - if P j then (1 : R) else 0) = if #(s.filter P) = 0 then 1 else 0 := by
-  by_cases h : #(s.filter P) = 0
-  · exact (prod_eq_one fun j hj => by
-      rw [ite_eq_right fun hp => notMem_empty j (card_eq_zero.mp h ▸ mem_filter.mpr ⟨hj, hp⟩),
-        sub_zero]).trans (ite_eq_left h).symm
-  · obtain ⟨j, hj⟩ := card_pos.mp (Nat.pos_of_ne_zero h)
-    exact (prod_eq_zero (mem_filter.mp hj).1
-      (by rw [ite_eq_left (mem_filter.mp hj).2, sub_self])).trans (ite_eq_right h).symm
+  classical
+  have hterm (j : β) : (1 : R) - (if P j then 1 else 0) = if ¬ P j then 1 else 0 := by
+    rw [apply_ite (1 - ·), sub_self, sub_zero, ite_not]
+  simp only [hterm, prod_boole, card_eq_zero, filter_eq_empty_iff]
 
 /-- Exact truncated Bonferroni remainder for a finite product of `{0, 1}`-valued factors
 `∏ j ∈ s, (1 - if P j then (1 : R) else 0)`. -/
@@ -223,13 +224,9 @@ theorem abs_one_sub_pow_sub_sum_choose_mul_pow_le {R : Type*}
   have hpt (k : ℕ) :
       |(if k = 0 then (1 : R) else 0) - ∑ a ∈ range d, (-1 : R) ^ a * (k.choose a : R)| ≤
         (k.choose d : R) := by
-    have h := abs_prod_one_sub_sub_sum_powersetCard_alternating_le (R := R)
-      (range k) (fun _ => True) d
-    have hprod : ∏ _j ∈ range k, (1 - if True then (1 : R) else 0) =
-        if k = 0 then 1 else 0 := by
-      cases k <;> simp
-    simpa only [sum_powersetCard_prod_ite, filter_true_of_mem (fun _ _ => trivial), card_range,
-      hprod] using h
+    simpa only [prod_one_sub_ite_eq, sum_powersetCard_prod_ite,
+      filter_true_of_mem (fun _ _ => trivial), card_range] using
+      abs_prod_one_sub_sub_sum_powersetCard_alternating_le (R := R) (range k) (fun _ => True) d
   rw [← hL, ← hS d, show (∑ k ∈ range (u + 1), B k * (if k = 0 then (1 : R) else 0)) -
       ∑ a ∈ range d, (-1 : R) ^ a * (u.choose a : R) * θ ^ a =
       ∑ k ∈ range (u + 1), B k * ((if k = 0 then (1 : R) else 0) -

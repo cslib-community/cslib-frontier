@@ -16,10 +16,10 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Standard Janson upper inequality and Harris lower bound
+# Standard Janson upper inequality
 
-Proves the standard upper-tail Janson inequality and Harris positive-correlation lower bound for
-avoiding a finite family of subsets under a finite-subset product Bernoulli measure `Bern(p)^⊗s`
+Proves the standard upper-tail Janson inequality for avoiding a finite family of subsets under a
+finite-subset product Bernoulli measure `Bern(p)^⊗s`
 (`Cslib.Combinatorics.BernoulliSubset.bernProb`), following [AlonSpencer2016], Chapter 8, and Meka
 (SODA 2017, Theorem 3.9). Unlike `CslibFrontier.Foundations.Combinatorics.Janson`, which proves the
 greedy spread-family form, this module proves the classical overlap-sum bound
@@ -27,10 +27,6 @@ greedy spread-family form, this module proves the classical overlap-sum bound
 
 ## Main results
 
-* `Cslib.Combinatorics.BernoulliSubset.bernProb_mul_le_of_antitone`: Harris positive correlation
-  for two antitone events under `Bern(p)^⊗s`.
-* `Cslib.Combinatorics.BernoulliSubset.prod_one_sub_le_bernProb_avoid`: Harris lower bound for
-  avoiding every set in a finite family `S`.
 * `Cslib.Combinatorics.BernoulliSubset.bernProb_avoid_le_exp_delta`: standard Janson upper
   inequality in ordered-pair overlap-sum form.
 
@@ -48,58 +44,12 @@ public section
 
 namespace Cslib.Combinatorics.BernoulliSubset
 
-open Finset Function
+open Finset
 open scoped BigOperators
 
 section JansonUpper
 
 variable {α ι : Type*}
-
-/-- Harris positive correlation for two antitone (decreasing) events under `Bern(p)^⊗s`. -/
-theorem bernProb_mul_le_of_antitone {s : Finset α} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {P Q : Finset α → Prop}
-    (hP : ∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ → P R₂ → P R₁)
-    (hQ : ∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ → Q R₂ → Q R₁) :
-    bernProb s p P * bernProb s p Q ≤ bernProb s p fun R => P R ∧ Q R := by
-  classical
-  have hind : ∀ {E : Finset α → Prop},
-      (∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ → E R₂ → E R₁) →
-      ∀ ⦃R₁ R₂ : Finset α⦄, R₁ ⊆ s → R₂ ⊆ s → R₁ ⊆ R₂ →
-        (if E R₂ then (1 : ℝ) else 0) ≤ if E R₁ then 1 else 0 := fun hE _ _ h₁ h₂ h12 => by
-    split_ifs with h2 h1
-    · exact le_rfl
-    · exact absurd (hE h₁ h₂ h12 h2) h1
-    · norm_num
-    · exact le_rfl
-  exact (harris_antitone_mul_le s hp0 hp1 (hind hP) (hind hQ)).trans_eq
-    (bernExpect_congr fun R _ => by by_cases h1 : P R <;> by_cases h2 : Q R <;> simp [h1, h2])
-
-/-- Harris lower bound for avoiding a family of subsets under `Bern(p)^⊗s`. -/
-theorem prod_one_sub_le_bernProb_avoid {s : Finset α} {I : Finset ι}
-    {S : ι → Finset α} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∏ i ∈ I, (1 - p ^ #(S i)) ≤ bernProb s p (fun R => ∀ i ∈ I, ¬ S i ⊆ R) := by
-  classical
-  induction I using Finset.induction_on with
-  | empty =>
-    rw [prod_empty, bernProb_congr (Q := fun _ => True) fun _ _ => by simp, bernProb_true]
-  | insert a I ha ih =>
-    rw [prod_insert ha]
-    have hfac0 : 0 ≤ 1 - p ^ #(S a) := sub_nonneg.mpr (pow_le_one₀ hp0 hp1)
-    by_cases haS : S a ⊆ s
-    · have hcorr := bernProb_mul_le_of_antitone (s := s) hp0 hp1
-        (P := fun R => ¬ S a ⊆ R) (Q := fun R => ∀ i ∈ I, ¬ S i ⊆ R)
-        (fun _ _ _ _ h12 h hsub => h (hsub.trans h12))
-        (fun _ _ _ _ h12 h i hi hsub => h i hi (hsub.trans h12))
-      rw [bernProb_compl, bernProb_subset haS] at hcorr
-      exact (mul_le_mul_of_nonneg_left ih hfac0).trans
-        (hcorr.trans_eq (bernProb_congr fun R _ => by simp only [mem_insert, forall_eq_or_imp]))
-    · have heq : bernProb s p (fun R => ∀ i ∈ I, ¬ S i ⊆ R) =
-          bernProb s p (fun R => ∀ i ∈ insert a I, ¬ S i ⊆ R) :=
-        bernProb_congr fun R hR =>
-          ⟨fun h i hi => (mem_insert.mp hi).elim (fun e => fun hs => haS ((e ▸ hs).trans hR)) (h i),
-            fun h i hi => h i (mem_insert_of_mem hi)⟩
-      exact (mul_le_of_le_one_left (prod_nonneg fun _ _ => sub_nonneg.mpr (pow_le_one₀ hp0 hp1))
-        (sub_le_self 1 (pow_nonneg hp0 _))).trans (ih.trans_eq heq)
 
 /-- Ordered-pair overlap sum step for `insert a I`: adding `a ∉ I` adds `2 * ∑_{j ∈ I, j ~ a}`. -/
 private theorem sum_overlap_insert [DecidableEq α] [DecidableEq ι] {a : ι} {I : Finset ι}
