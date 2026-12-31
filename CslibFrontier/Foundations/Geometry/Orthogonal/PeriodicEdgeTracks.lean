@@ -195,6 +195,36 @@ private theorem core_points_in_cell_span [DecidableEq V] (hG : G.IsWellFormed)
       repeat' rcases hp with rfl | hp
       all_goals omega
 
+/-- The displacement of each core segment is strictly less than one period along either axis.
+In a horizontal seam route, the test on the two port columns splits the horizontal run
+precisely when it would span at least one period. -/
+theorem core_segment_span [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {a b : Point}
+    (he : (a, b) ∈ (core i step).consecutivePairs) :
+    |b.1 - a.1| < (period G : ℤ) ∧ |b.2 - a.2| < (period G : ℤ) := by
+  have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
+  have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
+  have hg := gateColumn_bounds G i
+  have hl := trackRow_bounds i false
+  have hh := trackRow_bounds i true
+  have hrow : trackRow i true = trackRow i false + 1 := rfl
+  have hM : 1 < period G := by unfold period; omega
+  rcases hstep with rfl | hstep
+  · simp only [Prod.zero_eq_mk, core, sourceColumn, targetColumn, mul_zero, add_zero,
+      List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+      List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with he | he | he <;> cases he <;> simp only [abs_lt] <;> omega
+  · rcases hstep with rfl | rfl | rfl | rfl
+    all_goals
+      simp only [core, sourceColumn, targetColumn, mul_zero, add_zero, mul_one, mul_neg_one] at he
+    all_goals try split at he
+    all_goals
+      simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+        List.mem_cons, List.not_mem_nil, or_false] at he
+      repeat' (first
+        | cases he <;> simp only [abs_lt] <;> omega
+        | rcases he with he | he)
+
 /-- A local core stays in the union of the two closed endpoint cells. -/
 theorem core_support_in_endpoint_cells [DecidableEq V] (hG : G.IsWellFormed)
     (i : Fin G.edges.length) (step : Point) (hstep : step = 0 ∨ UnitVector step)
