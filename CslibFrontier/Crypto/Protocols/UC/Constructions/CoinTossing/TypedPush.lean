@@ -538,9 +538,10 @@ private theorem eval_run_probe_real (κ : ℕ) (z : List Bool) :
     change runOut S (rem + 4) (SchedulerState.initial z) (st none a0 p0) = _
     rw [runOut_succ_env S (d := .start z) rfl rfl hE,
       show ({ env := e1, node := (st none a0 p0).node } : SystemState S) = st e1 a0 p0 from rfl,
-      runOut_pure_node S .adv rfl rfl rfl hadv1, hA,
-      runOut_pure_node S .proto rfl rfl rfl hproto, hP,
-      runOut_pure_node S .adv (inp := ⟨.netReply, .inr (.inl (.bitMsg none))⟩) rfl rfl rfl
+      runOut_pure_node S .adv rfl rfl (Finset.notMem_empty _) hadv1, hA,
+      runOut_pure_node S .proto rfl rfl (Finset.notMem_empty _) hproto, hP,
+      runOut_pure_node S .adv (inp := ⟨.netReply, .inr (.inl (.bitMsg none))⟩) rfl rfl
+        (Finset.notMem_empty _)
         (show (S.comp .adv).handle _ a1 = pure (.emit .advReply _, a0) from rfl), hA]
   refine ⟨?_, ?_⟩
   · rw [h4 0, runOut_zero]

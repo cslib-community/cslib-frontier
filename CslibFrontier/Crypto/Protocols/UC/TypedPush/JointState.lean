@@ -1072,13 +1072,16 @@ private example :
       rw [run, ProbComp.eval_map, eval_runFull_of_pure_init sMux [] (k + 4) st₀ rfl
         (fun | .inl o => o.elim | .inr (.inl ()) | .inr (.inr ()) => rfl)]
       change runOut sMux (k + 4) (SchedulerState.initial []) st₀ = _
-      rw [runOut_succ_env sMux rfl rfl rfl, runOut_pure_node sMux _ rfl rfl rfl rfl,
-        runOut_pure_node sMux _ rfl rfl rfl rfl, runOut_pure_node sMux _ rfl rfl rfl rfl], rfl, rfl⟩
+      rw [runOut_succ_env sMux rfl rfl rfl,
+        runOut_pure_node sMux _ rfl rfl (Finset.notMem_empty _) rfl,
+        runOut_pure_node sMux _ rfl rfl (Finset.notMem_empty _) rfl,
+        runOut_pure_node sMux _ rfl rfl (Finset.notMem_empty _) rfl], rfl, rfl⟩
   refine ⟨?_, by rw [show 4 = 0 + 4 from rfl, hk 0, runOut_zero, ho], ?_⟩
   · rw [run, ProbComp.eval_map, eval_runFull_of_pure_init sPar [] 3
       ⟨(), fun | .inl o => o.elim | .inr _ => false⟩ rfl (fun | .inl o => o.elim | .inr _ => rfl)]
     change runOut sPar 3 (SchedulerState.initial []) _ = _
-    rw [runOut_succ_env sPar rfl rfl rfl, runOut_pure_node sPar _ rfl rfl rfl rfl,
+    rw [runOut_succ_env sPar rfl rfl rfl,
+      runOut_pure_node sPar _ rfl rfl (Finset.notMem_empty _) rfl,
       runOut_succ_env sPar rfl rfl rfl, runOut_zero]
     rfl
   · rw [show 5 = 1 + 4 from rfl, hk 1, runOut_succ_env sMux ho ht rfl, runOut_zero]
