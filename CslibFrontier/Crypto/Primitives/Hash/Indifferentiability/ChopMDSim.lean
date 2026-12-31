@@ -23,8 +23,8 @@ import Mathlib.Tactic.Ring
 This module defines the two-phase coupled execution (`chopCoupledRun`) for Chop-MD
 indifferentiability, proves that its first marginal recovers the ideal game
 `(indiffLazyUniformRO M O, simChopMD iv encInv)` (`chopCoupledRun_map_fst`), proves the explicit
-`Q^2 / |C|` bad-event upper bound (`chopCoupledRun_bad_le`), and establishes the structural tree
-and cache invariants (`ChopMDGoodInv`) preserved on good executions
+`Q^2 / |C|` bad-event upper bound (`Internal.chopCoupledRun_bad_le`), and establishes the
+structural tree and cache invariants (`ChopMDGoodInv`) preserved on good executions
 (`chopCoupledRun_good_inv_and_done`).
 
 It is imported privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.ChopMD` so
@@ -41,16 +41,16 @@ internal coupling state and invariants are not re-exported.
 * `Cslib.Crypto.ChopMDCoupledState`, `Cslib.Crypto.chopPhase1Handler`,
   `Cslib.Crypto.chopPhase2All`, `Cslib.Crypto.chopCoupledRun`: two-phase coupled execution.
 * `Cslib.Crypto.ChopMDGoodInv`, `Cslib.Crypto.chopPending`, `Cslib.Crypto.chopConsistent`,
-  `Cslib.Crypto.chopWeight`: structural invariants, consistency, and extension weight.
+  `Cslib.Crypto.Internal.chopWeight`: structural invariants, consistency, and extension weight.
 
 ## Main results
 
 * `Cslib.Crypto.chopCoupledRun_map_fst`: coupled marginal matches the ideal game.
-* `Cslib.Crypto.chopCoupledRun_bad_le`: explicit `Q^2 / |C|` bad-event upper bound.
+* `Cslib.Crypto.Internal.chopCoupledRun_bad_le`: explicit `Q^2 / |C|` bad-event upper bound.
 * `Cslib.Crypto.chopCoupledRun_good_inv_and_done`: good terminal states satisfy `ChopMDGoodInv`
   and `chopConsistent iv enc f st` for every compression function `f` agreeing with `st.table`.
-* `Cslib.Crypto.chopWeighted_P_step`, `Cslib.Crypto.chopWeighted_H_step`,
-  `Cslib.Crypto.chopPhase2All_weighted`: weighted consistency tower bounds.
+* `Cslib.Crypto.Internal.chopWeighted_P_step`, `Cslib.Crypto.Internal.chopWeighted_H_step`,
+  `Cslib.Crypto.Internal.chopPhase2All_weighted`: weighted consistency tower bounds.
 
 ## References
 
@@ -510,6 +510,8 @@ private theorem chopPhase2All_bad_le {M O C B : Type} [DecidableEq M]
     supp_cases hx with ⟨y, hy, rfl⟩
     exact (chopPhase2Blocks_grow iv encInv iv (enc m) s y hy).1
 
+namespace Internal
+
 /-- Quadratic bad-event upper bound `Q^2 / |C|` for `chopCoupledRun`. -/
 theorem chopCoupledRun_bad_le {M O C B : Type} [DecidableEq M]
     [Fintype O] [Nonempty O] [DecidableEq O]
@@ -547,6 +549,8 @@ theorem chopCoupledRun_bad_le {M O C B : Type} [DecidableEq M]
       cases hc : st.cacheF.lookup m <;> simp only [hc] at hy <;>
         (supp_cases hy; exact ⟨le_rfl, rfl⟩)
   simpa [chopInit, sq] using h
+
+end Internal
 
 /-! ### Structural invariants for Chop-MD -/
 
@@ -1059,6 +1063,8 @@ theorem chopCoupled_run_mono {M O C B : Type} [DecidableEq M]
 
 open Cslib.Probability.PMF
 
+namespace Internal
+
 /-- Extension weight `|O * C|^|table| * |O|^pending` for a coupled state. -/
 @[expose] noncomputable def chopWeight {M O C B : Type}
     [Fintype O] [Fintype C] [DecidableEq O] [DecidableEq C] [DecidableEq B]
@@ -1335,5 +1341,7 @@ theorem chopPhase2All_weighted {M O C B : Type} [DecidableEq M]
         have hold := hy_pend m' hm' hnone
         exact (List.mem_cons.mp (hpend m' hold.1 hold.2)).resolve_left hne)).trans ?_
     exact chopPhase2Blocks_weighted hencInv f iv (enc m) st hc
+
+end Internal
 
 end Cslib.Crypto

@@ -116,8 +116,8 @@ theorem indiffAdvantage_chopMD_le {M O C B : Type} [DecidableEq M]
         (chopPhase1Handler iv encInv)
         (fun st => (chopPhase2All iv enc encInv st.hQueries).run st)
         (chopConsistent iv enc f) (fun s => (Fintype.card (O × C) : ℝ≥0∞) ^ s.table.length)
-        (chopWeight iv enc) (fun _ => True) (fun _ => rfl)
-        (fun st hc => chopPhase2All_weighted hencInv f st.hQueries st hc
+        (Internal.chopWeight iv enc) (fun _ => True) (fun _ => rfl)
+        (fun st hc => Internal.chopPhase2All_weighted hencInv f st.hQueries st hc
           hc.2.1.pending_in_hQueries)
         (fun q' st hc _ y1 y2 hy cont b' x2 hx hxcons => by
           have hmon := chopCoupled_run_mono iv enc encInv (cont y1) y2 x2 b' hx
@@ -134,13 +134,13 @@ theorem indiffAdvantage_chopMD_le {M O C B : Type} [DecidableEq M]
           · exact (hxcons.2.2.1 _ (hmon.2.1 _ (chopPhase1_P_mem_table iv encInv p st hy))).symm)
         (fun q' st hc _ c g hg => by
           rcases q' with m | p
-          · exact chopWeighted_H_step f m st hc c g hg
-          · exact chopWeighted_P_step hencInv f p st hc c g hg)
+          · exact Internal.chopWeighted_H_step f m st hc c g hg
+          · exact Internal.chopWeighted_P_step hencInv f p st hc c g hg)
         D (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) D)
         b (chopInit iv) hc0
-      simpa only [chopCoupledRun, chopCoupledFrom, chopInit, chopWeight, chopPending,
+      simpa only [chopCoupledRun, chopCoupledFrom, chopInit, Internal.chopWeight, chopPending,
         List.length_nil, List.filter_nil, pow_zero, mul_one] using hw)
-    (chopCoupledRun_bad_le iv enc encInv hQ)
+    (Internal.chopCoupledRun_bad_le iv enc encInv hQ)
 
 /-- **Unpadded Chop-MD indifferentiability** over all nonempty block sequences
 `{bs : List B // bs != []}` (after [CoronDodisMalinaudPuniya2005]): for every distinguisher `D`
