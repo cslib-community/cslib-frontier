@@ -30,7 +30,6 @@ register_result "airom-salted-prg-distinguishing-bounds" where
     bfrom_saltedPRG_slice_le,
     bfrom_saltedPRG_le,
     bfromMaxAdvantage_saltedPRG_le,
-    bfrom_saltedPRG_bound_lt_unsalted,
     airom_saltedPRG_exp_le,
     airom_saltedPRG_le,
     airom_saltedPRG_le_balanced,
@@ -50,8 +49,7 @@ register_result "airom-salted-prg-distinguishing-bounds" where
     D, and output space R over oracle H : A x D -> R, proves per-salt and uniform-salt \
     (P, T)-BF-ROM PRG distinguishing bounds (|{p in O.fixed | p.1 = a}| + T) / |D| and \
     (P / |A| + T) / |D| via single-point sensitivity (pointUpdate_sensitivity_le) and unfixed \
-    coordinate resampling (BitFixingOracle.toPMF_bind_update_uniform), with strict improvement \
-    over the unsalted bound when 2 <= |A| and 1 <= P. Lifts through \
+    coordinate resampling (BitFixingOracle.toPMF_bind_update_uniform). Lifts through \
     airom_to_bfrom_distinguish_exp_of_le and airom_to_bfrom_distinguish_of_le to concrete \
     (S, T)-AI-ROM bounds, balances P to obtain \
     T / |D| + 3 * sqrt((S + slack) * (T + 1) / (|A| * |D|)) + 1 / (|A| * |D|) + 2 ^ (-slack), \
