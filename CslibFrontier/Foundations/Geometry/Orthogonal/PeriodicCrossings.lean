@@ -30,7 +30,7 @@ namespace Cslib.Orthogonal.PeriodicDrawing
 variable {V : Type*} {d : ℕ} {G : PeriodicGraph V d}
 
 /-- A proper crossing between two segment interiors of lifted routes. -/
-def CrossesAt (D : PeriodicDrawing G) (e f : G.EdgeCopy) (p : ℝ × ℝ) : Prop :=
+@[expose] def CrossesAt (D : PeriodicDrawing G) (e f : G.EdgeCopy) (p : ℝ × ℝ) : Prop :=
   ∃ a ∈ (D.liftRoute e).consecutivePairs, ∃ b ∈ (D.liftRoute f).consecutivePairs,
     Transverse a.1 a.2 b.1 b.2 p
 

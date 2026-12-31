@@ -49,7 +49,7 @@ namespace PeriodicGraph
 variable {V : Type*} {d : ℕ}
 
 /-- The vertex list is duplicate-free and every edge names listed endpoints. -/
-def IsWellFormed (G : PeriodicGraph V d) : Prop :=
+@[expose] def IsWellFormed (G : PeriodicGraph V d) : Prop :=
   G.vertices.Nodup ∧ ∀ e ∈ G.edges, e.source ∈ G.vertices ∧ e.target ∈ G.vertices
 
 /-- Local edges stay in one period cell or cross to a cell sharing a facet. -/
@@ -87,7 +87,7 @@ instance : DecidableEq G.EdgeCopy :=
 
 /-- Whether two vertex copies are the endpoints of some lifted edge, in either order.
 A zero-offset loop makes a vertex adjacent to itself. -/
-def Adjacent (G : PeriodicGraph V d) (u v : VertexCopy V d) : Prop :=
+@[expose] def Adjacent (G : PeriodicGraph V d) (u v : VertexCopy V d) : Prop :=
   ∃ e : G.EdgeCopy, (e.source = u ∧ e.target = v) ∨ (e.source = v ∧ e.target = u)
 
 /-- Lift adjacency is undirected. -/
