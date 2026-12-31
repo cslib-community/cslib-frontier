@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!

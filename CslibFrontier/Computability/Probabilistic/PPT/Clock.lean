@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PolynomialClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PolynomialClock.Closed
-import Mathlib.Tactic.TypeStar
 
 /-!
 # Intrinsically halting PPT realizations
