@@ -8,6 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Defs
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.RealExec
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Coupling
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealBounds
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.TypedPush
 
@@ -19,9 +22,8 @@ section
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.TypedPush
 
-register_result "uc-impossibility-pake" where
-  title := "Plain-model UC PAKE quantitative trade-off and impossibility against fpake and \
-    fpakeUniform for two-party static-corruption protocols"
+register_result "uc-impossibility-pake-defs" where
+  title := "Call and polynomial budgets for PlainPAKEProtocol, pakeMatchEnv, and pakeExtractEnv"
   topic := "cryptography"
   original := true
   sources := []
@@ -33,10 +35,49 @@ register_result "uc-impossibility-pake" where
     isExtQueryBounded_pakeMatchEnv,
     isQueryBounded_pakeExtractEnv,
     pakeExtractEnv_polyBounded,
-    isExtQueryBounded_pakeExtractEnv,
+    isExtQueryBounded_pakeExtractEnv
+  ]
+  review := .recorded
+  scope := "Per-activation call bounds, PolyBounded witnesses, and external-query budgets for \
+    PlainPAKEProtocol.toProtocol, pakeMatchEnv (2 * rounds k + 2 external queries; \
+    pPwd + pInit + pFin + rounds k * (pStep + 2) + 2 total calls), and pakeExtractEnv \
+    (2 * rounds k + 1 external queries; pPwd + tS + 1 + rounds k * (2 * tS + 2) total calls) \
+    in the two-party (0, 1), static-corruption, fixed-round plain-model UC port model."
+
+register_result "uc-impossibility-pake-real-exec" where
+  title := "Exact honest and corrupted-party-1 real-world execution laws for PlainPAKEProtocol"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
     eval_exec_honestPAKEEnv,
-    eval_exec_real_pakeMatchEnv,
-    succProbability_exec_fpake_pakeMatchEnv_le,
+    eval_exec_real_pakeMatchEnv
+  ]
+  review := .recorded
+  scope := "Exact real-world execution laws matching prot.acceptGame for honest (C = empty) \
+    honestPAKEEnv and corrupted-party-1 (C = {1}) pakeMatchEnv executions against dummyAdversary \
+    in the two-party static-corruption fixed-round plain-model UC port model."
+
+register_result "uc-impossibility-pake-coupling" where
+  title := "Ideal C = {1} matching upper bound for plain-model UC PAKE against fpake"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    succProbability_exec_fpake_pakeMatchEnv_le
+  ]
+  review := .recorded
+  scope := "Ideal C = {1} pakeMatchEnv success probability against any simulator S1 is bounded \
+    by real C = {0} pakeExtractEnv success probability plus epsKey in the two-party \
+    static-corruption fixed-round plain-model UC port model."
+
+register_result "uc-impossibility-pake" where
+  title := "Plain-model UC PAKE quantitative trade-off and impossibility against fpake and \
+    fpakeUniform for two-party static-corruption protocols"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
     acceptProb_le_two_pwd_add_key_add_advantage,
     acceptProb_le_of_indistinguishableWithin,
     not_emulatesDummyWithin_fpake,
@@ -52,20 +93,14 @@ register_result "uc-impossibility-pake" where
   scope := "Original library result (no external theorem claimed; no hardness assumption; \
     plain model without CRS, RO, or PKI) in the two-party (0, 1), static-corruption \
     (C : Finset (Fin 2)), fixed-round PlainPAKEProtocol model against fpake and fpakeUniform. \
-    Covers: (1) per-activation call bounds and PolyBounded witnesses for \
-    PlainPAKEProtocol.toProtocol, pakeMatchEnv (2 * rounds k + 2 external queries; \
-    pPwd + pInit + pFin + rounds k * (pStep + 2) + 2 total calls), and pakeExtractEnv \
-    (2 * rounds k + 1 external queries; pPwd + tS + 1 + rounds k * (2 * tS + 2) total calls); \
-    (2) exact honest (C = empty) and real corrupt-party-1 (C = {1}) execution laws matching \
-    prot.acceptGame; (3) sharp 2 * epsPwd single-online-guess secrecy of fpake at C = {0} \
+    Covers: (1) sharp 2 * epsPwd single-online-guess secrecy of fpake at C = {0} \
     (corollary fpake_single_guess_secrecy_corrupt0, for arbitrary even unbounded simulators S0 \
-    and continuations making no honest party-1 queries) and ideal C = {1} matching upper bound \
-    bounded by real C = {0} extraction probability plus epsKey; (4) concrete quantitative \
-    trade-off acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0 against arbitrary simulators \
-    S1 (for C = {1}) and S0 (for C = {0}), plus Game.IndistinguishableWithin refutations \
-    (not_emulatesDummyWithin_fpake, not_realizesWithin_fpake), asymptotic Realizes refutation \
-    (not_realizes_fpake) for constant-round-bounded protocols (rounds k <= R) against PolyBounded \
-    simulators, and fpakeUniform specializations (not_realizes_fpakeUniform, \
+    and continuations making no honest party-1 queries); (2) concrete quantitative trade-off \
+    acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0 against arbitrary simulators S1 (C = {1}) \
+    and S0 (C = {0}); (3) Game.IndistinguishableWithin refutations (not_emulatesDummyWithin_fpake, \
+    not_realizesWithin_fpake), asymptotic Realizes refutation (not_realizes_fpake) for \
+    constant-round-bounded protocols (rounds k <= R) against PolyBounded simulators, and \
+    fpakeUniform specializations (not_realizes_fpakeUniform, \
     not_realizes_fpakeUniform_of_perfectlyComplete). Model scope: single session sid, fixed \
     round schedule prot.rounds k, plain-model straight-line execution (no rewinding, no \
     CRS/RO/PKI setup); does not rule out PAKE under setup assumptions or non-UC definitions."
@@ -92,7 +127,8 @@ register_result "uc-typedpush-impossibility-pake" where
     bProg and tS with ucPullBridgeFuel (bProg + 1) tS <= fuel k aux; (2) concrete trade-off \
     acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0 with separate ucPullBridgeFuel schedules \
     for real/ideal C = {1} and C = {0}; (3) concrete Game.IndistinguishableWithin refutations \
-    for fpake and fpakeUniform. Same single-session, fixed-round, straight-line plain-model \
-    scope as uc-impossibility-pake."
+    for fpake and fpakeUniform (using IsExtQueryBounded on S0, and IsBounded on S1 because \
+    pakeExtractEnv embeds S1 under ucWithinCalls). Same single-session, fixed-round, \
+    straight-line plain-model scope as uc-impossibility-pake."
 
 end
