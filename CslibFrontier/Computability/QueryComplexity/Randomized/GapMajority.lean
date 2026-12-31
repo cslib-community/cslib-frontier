@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.QueryComplexity.Randomized.Promise.Bas
 public import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan
 import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
-import CslibFrontier.Foundations.Data.BitString.Threshold
 
 /-!
 # Gap Majority in ordinary randomized decision trees
