@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 102 | 0 | 18 | 0 | 16 | **75.0%** | 68.0% |
-| Theorem | 309 | 9 | 2.9% | 300 | 193 | 7 | 43 | 0 | 57 | **66.7%** | 64.7% |
+| Theorem | 309 | 9 | 2.9% | 300 | 194 | 7 | 43 | 0 | 56 | **67.0%** | 65.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 179 | 7 | 24 | 1 | 114 | **57.2%** | 42.3% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **522** | **15** | **89** | **1** | **200** | **64.9%** | **51.6%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 180 | 7 | 24 | 1 | 113 | **57.5%** | 42.5% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **524** | **15** | **89** | **1** | **198** | **65.2%** | **51.8%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 67 | 5 | 1 | 1 | 3 | **93.5%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 31 | 1 | 12 | 0 | 20 | **50.0%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 33 | 1 | 12 | 0 | 18 | **53.1%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **72 covered** (93.5% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **32 covered** (50.0% of formalizable; 31 direct, 1 source corrected), 12 partial, 20 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **34 covered** (53.1% of formalizable; 33 direct, 1 source corrected), 12 partial, 18 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -635,7 +635,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **32 covered** (50.0% of fo
 | 7.31, Definition 7.31 ((α, β)-approximation algorithm for Max-CSP(Ψ)) | Definition | 188 | **Partial.** `Cslib.Complexity.PromiseProblem.gapMax` in [Promise/Reduction.lean](../CslibFrontier/Computability/Complexity/Classes/Promise/Reduction.lean) formalizes the `(α, β)` gap decision/distinguishing problem; search-output randomized `(α, β)`-approximation algorithms are not packaged under one predicate. |
 | 7.32, Example 7.32 (Trivial 1/2-approximation for Max-E3-Lin and Gaussian elimination for (1,1)) | Lemma | 188 | **Not reusable.** Illustrative baseline example showing constant assignments achieve 1/2 on Max-E3-Lin. |
 | 7.33, Theorem 7.33 ((1, 1)-approximating Max-E3-Sat and Max-3-Coloring is NP-hard) | Theorem | 189 | **Covered.** `Cslib.Complexity.EUThreeSAT_npHard` in [Problems/EUThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/EUThreeSAT.lean) (exact-3-SAT with distinct variables per clause `IsExactThreeDistinct`, matching Definition 7.24; repeated-literal variant in `Cslib.Complexity.ExactThreeSAT_npHard` in [Problems/ExactThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ExactThreeSAT.lean)) and `Cslib.Complexity.ThreeColoring_npHard` in [Problems/Coloring.lean](../CslibFrontier/Computability/Complexity/Problems/Coloring.lean). |
-| 7.34, Theorem 7.34 ((β, β)-approximating Max-E3-Lin and Max-Cut is NP-hard for β in (1/2, 1)) | Theorem | 189 | **Not located.** Fixed-ratio `(β, β)` decision NP-hardness for every `β ∈ (1/2, 1)` is not located (Theorem 7.30 gives variable-threshold NP-hardness for Max-Cut). |
+| 7.34, Theorem 7.34 ((β, β)-approximating Max-E3-Lin and Max-Cut is NP-hard for β in (1/2, 1)) | Theorem | 189 | **Covered.** `Cslib.Complexity.GapExactThreeLin_npHard_of_mem_Ioo`, `ExactThreeLinThreshold_npHard`, `P_eq_NP_of_maxExactThreeLin_beta_approx` (Max-E3-Lin), and `GapSimpleMaxCut_npHard_of_mem_Ioo`, `SimpleMaxCutThreshold_npHard`, `P_eq_NP_of_simpleMaxCut_beta_approx` (Max-Cut via `SimpleMaxCut.padWithEvenCliques`) in [PCP/Approximation/MaxCut/ExactAndThreshold.lean](../CslibFrontier/Computability/PCP/Approximation/MaxCut/ExactAndThreshold.lean) (registered `odonnell-maxcut-e3lin-beta-hardness`). |
 | 7.35, Theorem 7.35 (PCP Theorem: (1 - δ_0, 1)-approximating Max-E3-Sat is NP-hard) | Theorem | 189 | **Covered.** `Cslib.Complexity.GapMaxExactThreeSAT_one_npHard` in [PCP/Approximation/Hastad/PerfectSatHardness.lean](../CslibFrontier/Computability/PCP/Approximation/Hastad/PerfectSatHardness.lean) proves NP-hardness of `(7/8 + ε, 1)`-approximating distinct-variable `Max-E3-Sat` (`CNF.IsExactThreeDistinct`, matching Definition 7.24) for every `0 < ε < 1/8` (giving Theorem 7.35 for every `δ_0 < 1/8`), and `Cslib.Complexity.GapExactThreeSAT_npHard` in [PCP/Approximation/MaxExactThreeSAT.lean](../CslibFrontier/Computability/PCP/Approximation/MaxExactThreeSAT.lean) gives the direct Dinur PCP constant `δ_0 = 1 / (3 · 2^77)` with repeated literals allowed. |
 | 7.36, Proposition 7.36 (Random assignment is a (7/8, β)-approximation for Max-E3-Sat) | Theorem | 190 | **Covered.** `Cslib.Logic.PL.CNF.IsExactThreeDistinct.expect_countUnsat`, `Cslib.Logic.PL.CNF.IsExactThreeDistinct.unsatVal_le_one_eighth`, and `Cslib.Logic.PL.CNF.IsExactThreeDistinct.exists_countUnsat_le_div_eight` in [CNF/UnsatVal.lean](../CslibFrontier/Logics/Propositional/CNF/UnsatVal.lean). |
 | 7 §7.4 (Håstad 3-Sat), Håstad's 3-Sat Hardness Theorem | Theorem | 190 | **Covered.** `Cslib.Complexity.GapMaxExactThreeSAT_one_npHard`, `Cslib.Complexity.GapExactThreeSAT_seven_div_eight_add_npHard`, and `Cslib.Complexity.P_eq_NP_of_satisfiable_maxExactThreeSAT_approx` in [PCP/Approximation/Hastad/PerfectSatHardness.lean](../CslibFrontier/Computability/PCP/Approximation/Hastad/PerfectSatHardness.lean) prove unconditional NP-hardness of `(7/8 + ε, 1)`-approximating distinct-variable `Max-E3-Sat` (`CNF.IsExactThreeDistinct`) for every `0 < ε < 1/8` (registered `hastad-max-e3sat-perfect-completeness-inapproximability`). |
@@ -665,7 +665,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **32 covered** (50.0% of fo
 | Ex. 7.11, Splitting wide CNF clauses into width-3 / exact-width-3 clauses | Exercise | 196 | **Partial.** `Cslib.Complexity.polyTimeReducible_SAT_ThreeSAT` in [Problems/ThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ThreeSAT.lean) and `Cslib.Complexity.ExactThreeSAT.padClause` / `Cslib.Complexity.toExactThreeSAT` in [Problems/ExactThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ExactThreeSAT.lean) formalize 3-CNF and exact-3-CNF reductions, without Exercise 7.11(a)'s explicit `(w - 2)s` clause and `(w - 3)s` auxiliary-variable bounds, and `padClause` repeats literals rather than enforcing distinct variables per clause (Definition 7.24). |
 | Ex. 7.12, Reducing an r-query PCPP reduction to a 3-query 3-OR PCPP reduction | Exercise | 197 | **Not located.** Generic query-reduction transformation for PCPP reductions is not located. |
 | Ex. 7.13, Tseitin circuit-to-3CNF reduction and NP-hardness of (1,1)-Max-3-Sat | Exercise | 197 | **Not located.** Direct Circuit-SAT to 3CNF Tseitin reduction is not located in this exact form (Cook–Levin `ThreeSAT_npComplete` goes via TMSAT/tableaux). |
-| Ex. 7.14, Efficient (1, 1)-approximation (2-coloring) algorithm for Max-Cut | Exercise | 197 | **Not located.** Polynomial-time bipartite-graph 2-coloring algorithm for exact Max-Cut is not located. |
+| Ex. 7.14, Efficient (1, 1)-approximation (2-coloring) algorithm for Max-Cut | Exercise | 197 | **Covered.** `Cslib.Complexity.SimpleMaxCut.toFlipUniqueGame`, `SimpleMaxCut.bipartiteCut`, `SimpleMaxCut.computableInPolyTime_bipartiteCut`, `SimpleMaxCut.card_interedges_bipartiteCut_eq_of_bipartite`, `GapSimpleMaxCut_one_mem_PromiseP`, and `bipartite_simpleMaxCut_mem_P` in [PCP/Approximation/MaxCut/ExactAndThreshold.lean](../CslibFrontier/Computability/PCP/Approximation/MaxCut/ExactAndThreshold.lean) (registered `odonnell-max-cut-exact-approx`), built on `UniqueGames.Propagation.computableInPolyTime_labellingList` in [PCP/Approximation/UniqueGames/Complexity.lean](../CslibFrontier/Computability/PCP/Approximation/UniqueGames/Complexity.lean). |
 | Ex. 7.15, 3-query local tester for linear/affine subspace character classes | Exercise | 197 | **Not located.** Subspace-projected BLR tester is not located. |
 | Ex. 7.16, 3-query length-2^n PCPP for any affine subspace | Exercise | 197 | **Not located.** Hadamard-based PCPP for affine subspaces is not located. |
 | Ex. 7.17, 3-query length-O(n) PCPP for IP_n and complete quadratic | Exercise | 197 | **Not located.** Linear-length PCPPs for `IP_n` and `CQ_n` are not located. |
