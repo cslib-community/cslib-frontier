@@ -36,13 +36,15 @@ can therefore replace it
 * `Turing.MultiTapePTM.computableInPolyTime_oracleReplies`: the transcript against an oracle that
   is itself polynomial-time computable is polynomial-time computable, uniformly in a parameter on
   which the oracle and the clock may depend.
+* `Turing.MultiTapePTM.computableInPolyTime_replayAccept`: replay under the same conditions and
+  test whether the output is `[true]`.
 
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Section 3.4.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapePTM
 
@@ -141,6 +143,18 @@ theorem computableInPolyTime_oracleReplies {α : Type} {enc : α ↪ List Bool}
     | zero => rfl
     | succ n ih => rw [Function.iterate_succ_apply', ih, machine.oracleReplies_succ]
   simpa only [heq] using hit
+
+/-- Replay against a polynomial-time reply function and check for the one-symbol accepting output,
+uniformly in the parameter determining the input, reply function and clock. -/
+theorem computableInPolyTime_replayAccept {α : Type} {enc : α ↪ List Bool}
+    {g : α → List Bool → Bool} {T : α → ℕ} {input : α → List Bool}
+    (hg : ComputableInPolyTime (fun p : α × List Bool => g p.1 p.2) (encProd enc encBits) encBool)
+    (hin : ComputableInPolyTime input enc encBits) (hT : ComputableInPolyTime T enc encUnary) :
+    ComputableInPolyTime (fun a =>
+      decide (machine.replayOutput (input a) (machine.oracleReplies (g a) (T a) (input a)) =
+        [true])) enc encBool :=
+  (machine.computableInPolyTime_replayOutput.comp
+    (hin.prod (machine.computableInPolyTime_oracleReplies hg hin hT))).decide_eq' (.const [true])
 
 end PolyTime
 

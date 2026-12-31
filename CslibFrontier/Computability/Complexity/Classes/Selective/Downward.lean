@@ -12,7 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Selective
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Reduction.TuringAutoreducible
-import CslibFrontier.Computability.Complexity.Classes.Selective.Chain
+import CslibFrontier.Computability.Complexity.Classes.Selective.Covering
+import CslibFrontier.Computability.Complexity.Classes.Selective.Fold
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Filter

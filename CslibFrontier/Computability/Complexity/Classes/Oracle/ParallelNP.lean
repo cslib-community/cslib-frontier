@@ -438,18 +438,20 @@ private theorem computableInPolyTime_listReplayDecider {α : Type} {enc : α ↪
           (machine.oracleReplies (fun w => decide (w ∈ yesList))
             (cm * ((enc x.1).length + 1) ^ dm) (enc x.1)) = [true]))
       (encProd enc encBits) encBool := by
+  let e := encProd encBits (encList encBits)
+  have hprepare : ComputableInPolyTime
+      (fun x : α × List Bool => (enc x.1, (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst))
+      (encProd enc encBits) e := by
+    realize_ppt [e]
   have hreply : ComputableInPolyTime
-        (fun p : (α × List Bool) × List Bool =>
-          decide (p.2 ∈ (((gen p.1.1).zip p.1.2).filter Prod.snd).map Prod.fst))
-        (encProd (encProd enc encBits) encBits) encBool :=
-      .decide_mem (by realize_ppt) (by realize_ppt)
-  have _ := machine.computableInPolyTime_oracleReplies
-      (g := fun (x : α × List Bool) w =>
-        decide (w ∈ (((gen x.1).zip x.2).filter Prod.snd).map Prod.fst))
-      (T := fun x => cm * ((enc x.1).length + 1) ^ dm) (input := fun x => enc x.1)
-      hreply (by realize_ppt) (by realize_ppt)
-  have _ := machine.computableInPolyTime_replayOutput
-  realize_ppt
+      (fun p : (List Bool × List (List Bool)) × List Bool => decide (p.2 ∈ p.1.2))
+      (encProd e encBits) encBool :=
+    .decide_mem ((ComputableInPolyTime.snd encBits (encList encBits)).comp (.fst e encBits))
+      (.snd e encBits)
+  exact (machine.computableInPolyTime_replayAccept
+    (g := fun (x : List Bool × List (List Bool)) w => decide (w ∈ x.2))
+    (T := fun x => cm * (x.1.length + 1) ^ dm) hreply (.fst _ _)
+    (by realize_ppt [e])).comp hprepare
 
 open Classical in
 /-- The two facts about the coin-fixed run of the machine of a query-bounded program that let a

@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Selective
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
-import CslibFrontier.Computability.Complexity.Classes.Selective.Chain
+import CslibFrontier.Computability.Complexity.Classes.Selective.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -111,16 +111,6 @@ private theorem computableInPolyTime_clock (M : ClockedOracleMachine) :
     ComputableInPolyTime (fun x : List Bool => M.clock x.length) encBits encUnary := by
   polytime [ClockedOracleMachine.clock]
 
-private theorem computableInPolyTime_replayAccept {α : Type} {input : α ↪ List Bool}
-    (M : ClockedOracleMachine) {answer : α → List Bool → Bool} {word : α → List Bool}
-    (ha : ComputableInPolyTime (fun p : α × List Bool => answer p.1 p.2)
-      (encProd input encBits) encBool)
-    (hw : ComputableInPolyTime word input encBits) :
-    ComputableInPolyTime (fun a => replayAccept M (answer a) (word a)) input encBool :=
-  (M.machine.computableInPolyTime_replayOutput.comp (hw.prod
-    (M.machine.computableInPolyTime_oracleReplies ha hw
-      ((computableInPolyTime_clock M).comp hw)))).decide_eq' (.const [true])
-
 open Classical in
 private theorem replayAccept_eq (M : ClockedOracleMachine)
     {program : List Bool → WordQueryComp Unit Bool}
@@ -153,23 +143,42 @@ private theorem mem_transcriptQueries {M : ClockedOracleMachine} {x t q : List B
   simp only [transcriptQueries, List.mem_map, List.mem_filter, List.mem_range, Bool.and_eq_true,
     beq_iff_eq, and_assoc]
 
-private theorem computableInPolyTime_transcriptQueries (M : ClockedOracleMachine) (b : Bool) :
-    ComputableInPolyTime (fun p : List Bool × List Bool => transcriptQueries M p.1 p.2 b)
-      (encProd encBits encBits) (encList encBits) := by
+private theorem computableInPolyTime_transcriptQueries (M : ClockedOracleMachine) :
+    ComputableInPolyTime (fun p : (List Bool × List Bool) × Bool =>
+      transcriptQueries M p.1.1 p.1.2 p.2)
+      (encProd (encProd encBits encBits) encBool) (encList encBits) := by
   let e := encProd encBits encBits
-  have hlen : ComputableInPolyTime (fun p : List Bool × List Bool => p.2.length) e encUnary :=
-    .length_bits_comp (.snd encBits encBits)
-  have hbit : ComputableInPolyTime (fun p : (List Bool × List Bool) × ℕ => p.1.2.getD p.2 false)
-      (encProd e encUnary) encBool :=
-    .bitsGetDWithInput ((ComputableInPolyTime.snd encBits encBits).comp (.fst e encUnary))
-      (.snd e encUnary) false
-  have htest : ComputableInPolyTime (fun p : (List Bool × List Bool) × ℕ =>
-      (M.machine.pendingQuery (M.machine.replayPrefix p.1.1 p.1.2 p.2)).isSome &&
-        (p.1.2.getD p.2 false == b)) (encProd e encUnary) encBool :=
-    M.machine.replayPrefix_isQuery_pt.bool_and' (hbit.beq (.const b))
+  have hp := ComputableInPolyTime.fst e encBool
+  have hfst := ComputableInPolyTime.fst (encProd e encBool) encUnary
+  have hsnd := ComputableInPolyTime.snd (encProd e encBool) encUnary
+  have ht := (ComputableInPolyTime.snd encBits encBits).comp hp
+  have hargs := (hp.comp hfst).prod hsnd
+  have hbit := ComputableInPolyTime.bitsGetDWithInput (ht.comp hfst) hsnd false
+  have htest := (M.machine.replayPrefix_isQuery_pt.comp hargs).bool_and'
+    (hbit.beq ((ComputableInPolyTime.snd e encBool).comp hfst))
   exact ComputableInPolyTime.mapWithInput
-    (ComputableInPolyTime.filterWithInput (ComputableInPolyTime.range.comp hlen) htest)
-    M.machine.replayPrefix_pendingRequest_pt
+    (ComputableInPolyTime.filterWithInput
+      (ComputableInPolyTime.range.comp (.length_bits_comp ht)) htest)
+    (M.machine.replayPrefix_pendingRequest_pt.comp hargs)
+
+-- A local step, a query to the empty word, a halting step, and one halted instruction.
+private example :
+    let M : ClockedOracleMachine :=
+      { tapes := 0, states := 3, clockCoeff := 4, clockDegree := 0
+        machine :=
+          { initial := 0
+            tr := fun s _ _ _ _ =>
+              if s = 1 then .query () 2
+              else .step
+                { inputTape := 0, workTapes := fun _ => (none, 0), output := none,
+                  state := if s = 0 then some 1 else none }
+                (fun _ => none) (fun _ => 0) } }
+    let t := M.machine.oracleReplies (fun _ => false) (M.clock 0) []
+    t = [false, false, false, false] ∧
+      transcriptQueries M [] (t.take 1) false = [] ∧
+      transcriptQueries M [] (t.take 2) false = [[]] ∧
+      transcriptQueries M [] t false = [[]] := by
+  decide
 
 private theorem mem_canonicalQueries {M : ClockedOracleMachine} {x q : List Bool}
     {answer : List Bool → Bool} {b : Bool} :
@@ -199,18 +208,15 @@ private theorem replayAccept_recorded (M : ClockedOracleMachine) (answer : List 
     let O : Set (List Bool) := {q | q ∈ transcriptQueries M x t b ↔ b = true}
     replayAccept M (fun q => @decide (q ∈ O) (Classical.propDecidable _)) x =
       replayAccept M answer x := by
-  dsimp only
+  dsimp only [replayAccept]
   let t := M.machine.oracleReplies answer (M.clock x.length) x
   let O : Set (List Bool) := {q | q ∈ transcriptQueries M x t b ↔ b = true}
-  let lookup (q : List Bool) := @decide (q ∈ O) (Classical.propDecidable _)
-  suffices ht : t = M.machine.oracleReplies lookup (M.clock x.length) x by
-    unfold replayAccept
-    rw [← ht]
+  refine congrArg (fun bits => decide (M.machine.replayOutput x bits = [true])) ?_
+  symm
   refine M.machine.oracleReplies_congr_of_visited x fun i hi hq => ?_
   let q := M.machine.pendingRequest (M.machine.replayPrefix x t i)
-  change answer q = lookup q
   apply Bool.eq_iff_iff.mpr
-  change _ ↔ @decide (q ∈ O) (Classical.propDecidable _) = true
+  change answer q = true ↔ @decide (q ∈ O) (Classical.propDecidable _) = true
   rw [@decide_eq_true_eq _ (Classical.propDecidable _)]
   change answer q = true ↔ ((q ∈ transcriptQueries M x t b) ↔ b = true)
   have hmem := mem_canonicalQueries (M := M) (x := x) (q := q) (answer := answer) (b := b)
@@ -302,43 +308,38 @@ private theorem exists_oneQueryAction {A B : Set (List Bool)}
   let answer (x q : List Bool) := !replayAccept M (selectorUpper g q) x
   let transcript (x : List Bool) := M.machine.oracleReplies (answer x) (M.clock x.length) x
   let result (x : List Bool) := replayAccept M (answer x) x
-  let queries (b : Bool) (x : List Bool) := transcriptQueries M x (transcript x) b
+  let queries (x : List Bool) := transcriptQueries M x (transcript x) (result x)
   have hu : ComputableInPolyTime (fun p : List Bool × List Bool => selectorUpper g p.1 p.2)
       (encProd encBits encBits) encBool :=
     (hg.ite' (.fst _ _) (.snd _ _)).decide_eq' (.snd _ _)
-  have htest : ComputableInPolyTime (fun p : (List Bool × List Bool) × List Bool => (p.1.2, p.2))
-      (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) :=
-    ((ComputableInPolyTime.snd encBits encBits).comp (.fst _ _)).prod (.snd _ _)
+  have hc := computableInPolyTime_clock M
   have ha : ComputableInPolyTime (fun p : List Bool × List Bool => answer p.1 p.2)
       (encProd encBits encBits) encBool :=
     ComputableInPolyTime.bool_not.comp
-      (computableInPolyTime_replayAccept M
-        (answer := fun p : List Bool × List Bool => selectorUpper g p.2)
-        (word := Prod.fst) (hu.comp htest) (.fst _ _))
+      (M.machine.computableInPolyTime_replayAccept
+        (g := fun p : List Bool × List Bool => selectorUpper g p.2)
+        (T := fun p => M.clock p.1.length) (input := Prod.fst)
+        (by polytime) (.fst _ _) (hc.comp (.fst _ _)))
   have ht : ComputableInPolyTime transcript encBits encBits :=
-    M.machine.computableInPolyTime_oracleReplies ha .id' (computableInPolyTime_clock M)
-  have hr : ComputableInPolyTime result encBits encBool :=
-    computableInPolyTime_replayAccept M ha .id'
-  have hq (b : Bool) : ComputableInPolyTime (queries b) encBits (encList encBits) :=
-    (computableInPolyTime_transcriptQueries M b).comp (ComputableInPolyTime.id'.prod ht)
-  have hqs : ComputableInPolyTime (fun x => queries (result x) x) encBits (encList encBits) := by
-    have heq (x : List Bool) :
-        (if result x then queries true x else queries false x) = queries (result x) x := by
-      cases result x <;> rfl
-    exact (hr.ite' (hq true) (hq false)).of_enc_eq fun x => congrArg (encList encBits) (heq x).symm
-  refine ⟨fun x => oneQueryAction g (result x) (queries (result x) x),
-    (computableInPolyTime_oneQueryAction hg).comp (hr.prod hqs), fun x => (hA x).trans ?_⟩
+    M.machine.computableInPolyTime_oracleReplies (g := answer) ha .id' hc
+  have hr := M.machine.computableInPolyTime_replayOutput.decide_eq'
+    (ComputableInPolyTime.const [true])
+  have hfinish := (computableInPolyTime_oneQueryAction hg).comp
+    ((ComputableInPolyTime.snd _ _).prod (computableInPolyTime_transcriptQueries M))
+  refine ⟨fun x =>
+      let t := transcript x
+      let b := decide (M.machine.replayOutput x t = [true])
+      oneQueryAction g b (transcriptQueries M x t b),
+    (hfinish.comp (ComputableInPolyTime.id'.prod hr)).comp (ComputableInPolyTime.id'.prod ht),
+    fun x => (hA x).trans ?_⟩
   refine (oneQueryAction_correct hsel
     (Accept := fun O => OracleComp.interpret (m := Id) (languageOracle O) (program x) = true)
-    (fun _ _ hle hx => hpos hle hx) (result x) (queries (result x) x) ?_ ?_).symm
-  · let O : Set (List Bool) := {q | q ∈ queries (result x) x ↔ result x = true}
-    let lookup (q : List Bool) := @decide (q ∈ O) (Classical.propDecidable _)
+    (fun _ _ hle hx => hpos hle hx) (result x) (queries x) ?_ ?_).symm
+  · let O : Set (List Bool) := {q | q ∈ queries x ↔ result x = true}
     change OracleComp.interpret (m := Id) (languageOracle O) (program x) = true ↔ result x = true
-    have hreplay : replayAccept M lookup x = result x :=
-      replayAccept_recorded M (answer x) x (result x)
-    rw [← replayAccept_eq M hM (O := O) x (answer := lookup)
-        (fun _ => decide_eq_decide.mpr Iff.rfl),
-      hreplay]
+    rw [← replayAccept_eq M hM (O := O) x
+      (answer := fun q => @decide (q ∈ O) (Classical.propDecidable _)) (fun _ => rfl)]
+    exact Bool.eq_iff_iff.mp (replayAccept_recorded M (answer x) x (result x))
   · intro q hq
     have hb : answer x q = result x :=
       ((mem_canonicalQueries (M := M) (x := x) (answer := answer x)).mp hq).1
