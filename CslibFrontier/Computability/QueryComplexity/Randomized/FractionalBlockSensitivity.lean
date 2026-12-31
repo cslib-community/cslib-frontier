@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.FractionalBlockSensitivity
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.NormNum
 
 /-!
