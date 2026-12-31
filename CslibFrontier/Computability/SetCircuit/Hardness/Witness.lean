@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
 public import CslibFrontier.Foundations.Computability.KleenePostJump
 public import Mathlib.Computability.Partrec
 import CslibFrontier.Computability.Machines.Fractran.Halting
+import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
+import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
 import CslibFrontier.Computability.SetCircuit.Hardness.DoublePowerFamilies
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
 import CslibFrontier.Computability.SetCircuit.Hardness.Readout
@@ -233,7 +235,7 @@ theorem constructible_acceptingWitness (h3 : ThreeFree F) :
   have hPP : PP ∈ ({Pow, PP, Q3 * V} ∪ Set.range fun pos => dplus (Rset F pos) * V) ∪
       Set.range (ruleSet F) := Or.inl (Or.inl (by simp))
   let e := Fintype.equivFin (Option (Bool × Option (Option (Fin F.fractions.length))))
-  have h2 := h1.insert_rulesOnSplits (T := T F) (K := K F) (by unfold T; omega) hPow hPP
+  have h2 := h1.insert_rulesOnSplits (T := T F) (K := K F) hPow hPP
     (Y := ruleSet F ∘ e.symm) (fun i => Or.inr ⟨e.symm i, rfl⟩) (K_pos F)
     ((by norm_num : 3 ∣ 30).trans (thirty_dvd_K F)) (fun κ m => rule F κ fun j => m (e j))
   refine h2.subset (Set.singleton_subset_iff.2 (Or.inl (Set.ext fun N => ?_)))
