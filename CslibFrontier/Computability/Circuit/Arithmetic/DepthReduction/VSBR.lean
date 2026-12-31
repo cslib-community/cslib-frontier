@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Samuel Schlesinger
 -/
 
 module
@@ -112,35 +112,6 @@ private theorem eq_C_of_isHomogeneous_zero {K : Type u} [CommSemiring K] {n : �
     {p : MvPolynomial (Fin n) K} (hp : p.IsHomogeneous 0) :
     p = C (p.coeff 0) := by
   simpa using (homogeneousComponent_of_mem hp (m := 0)).symm
-
-private theorem eq_sum_C_mul_X_of_isHomogeneous_one {K : Type u} [CommSemiring K] {n : ℕ}
-    {p : MvPolynomial (Fin n) K} (hp : p.IsHomogeneous 1) :
-    p = ∑ i : Fin n, C (p.coeff (Finsupp.single i 1)) * X i := by
-  ext e
-  rw [coeff_sum]
-  by_cases hd : e.degree = 1
-  · obtain ⟨i, hi⟩ : e.support.Nonempty := Finset.ne_empty_iff_nonempty.mp fun h => by
-      simp only [Finsupp.degree_apply, h, Finset.sum_empty, zero_ne_one] at hd
-    have hsplit : e i + ∑ j ∈ e.support.erase i, e j = 1 :=
-      (Finset.add_sum_erase e.support e hi).trans (Finsupp.degree_apply e ▸ hd)
-    have hei : e i ≠ 0 := Finsupp.mem_support_iff.mp hi
-    have hrest : ∀ j ∈ e.support.erase i, e j = 0 := Finset.sum_eq_zero_iff.mp (by omega)
-    have he_eq : e = Finsupp.single i 1 := Finsupp.ext fun j => by
-      by_cases hji : j = i
-      · subst hji
-        simp only [Finsupp.single_eq_same]
-        omega
-      · rw [Finsupp.single_eq_of_ne hji]
-        by_cases hj : j ∈ e.support
-        · exact hrest j (Finset.mem_erase.mpr ⟨hji, hj⟩)
-        · exact Finsupp.notMem_support_iff.mp hj
-    rw [he_eq, Finset.sum_eq_single i]
-    · simp [coeff_X]
-    · exact fun j _ hji => by simp [coeff_X, Finsupp.single_eq_single_iff, hji.symm]
-    · simp
-  · rw [hp.coeff_eq_zero hd]
-    refine (Finset.sum_eq_zero fun i _ => ?_).symm
-    simp [coeff_X, show e ≠ Finsupp.single i 1 from fun h => hd (by simp [h])]
 
 /-! ### 2. Syntactically homogeneous circuits and Strassen homogenization -/
 
@@ -509,14 +480,13 @@ theorem exists_homogCircuit_component {K : Type u} [CommSemiring K] {n : ℕ}
 
 /-! ### 3. VSBR heavy-child frontier and partial-polynomial identities -/
 
-namespace HomogCircuit
-
-/-- Internal topological index of a wire (`0` for inputs, `k + 1` for gate `k`). -/
-private def wireIdx {n g : ℕ} : Wire n g → ℕ
+/-- Topological index of a wire in program order (`0` for inputs, `k + 1` for gate `k`). -/
+@[expose] def wireIdx {n g : ℕ} : Wire n g → ℕ
   | .input _ => 0
   | .gate k => k.val + 1
 
-private theorem wireIdx_lines_lt {σ : Signature.{u}} {n g : ℕ}
+/-- Every wire read by gate `k` of a program has strictly smaller `wireIdx` than gate `k`. -/
+theorem wireIdx_lines_lt {σ : Signature.{u}} {n g : ℕ}
     (p : Program σ n g) (k : Fin g) (j : Fin (σ.Arity (p.lines k).op)) :
     wireIdx ((p.lines k).wires j) < wireIdx (.gate k : Wire n g) := by
   cases h : (p.lines k).wires j with
@@ -525,6 +495,8 @@ private theorem wireIdx_lines_lt {σ : Signature.{u}} {n g : ℕ}
     have := p.lt_of_lines_wires_eq_gate k j j' h
     simp only [wireIdx]
     omega
+
+namespace HomogCircuit
 
 section Structural
 
@@ -1083,7 +1055,8 @@ private theorem arith_addDegLeOne {K : Type u} [CommSemiring K] {n g : ℕ}
     obtain ⟨g₂, p₂, hE₂, hsz₂, hsum⟩ := arith_balancedSum_tight p₁ (List.ofFn term) 2 fun x hx => by
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
       exact hterms i (Finset.mem_univ i)
-    rw [List.sum_ofFn, ← eq_sum_C_mul_X_of_isHomogeneous_one hf, List.length_ofFn] at hsum
+    rw [List.sum_ofFn, ← Cslib.ForMathlib.MvPolynomial.eq_sum_C_mul_X_of_isHomogeneous_one hf,
+      List.length_ofFn] at hsum
     simp only [List.length_ofFn, Finset.card_univ, Fintype.card_fin] at hsz₁ hsz₂
     exact ⟨g₂, p₂, hE₁.trans hE₂, by omega, hsum.mono (by omega)⟩
 
@@ -1171,7 +1144,7 @@ private theorem sp_addDegLeOne {K : Type u} [CommSemiring K] {n g : ℕ}
   · obtain ⟨q, hE, hl⟩ := sp_addLinear p (fun i : Fin n => f.coeff (Finsupp.single i 1))
       (fun i : Fin n => X i) 0
       (fun i => ⟨.input i, rfl, by simp only [Program.wireDepthsWith_input, le_rfl]⟩)
-    exact ⟨q, hE, eq_sum_C_mul_X_of_isHomogeneous_one hf ▸ hl⟩
+    exact ⟨q, hE, Cslib.ForMathlib.MvPolynomial.eq_sum_C_mul_X_of_isHomogeneous_one hf ▸ hl⟩
 
 private theorem sp_addSumProd3 {K : Type u} [CommSemiring K] {n g : ℕ}
     (p : Program (sigmaPiSignature K) n g) {α : Type*} (L : List α)
