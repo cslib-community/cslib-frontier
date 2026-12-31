@@ -1192,7 +1192,7 @@ theorem IsCARAMarketEquilibrium.marginal_eq_caraEqStatePrice {S : Type*} [Fintyp
         Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert_of_mem _ ⟨s, rfl⟩)))
   have hμ_eq (j₁ j₂ : ι) : μ j₁ = μ j₂ :=
     eq_of_sum_sub_mul_log_eq_zero (hμ_pos j₁) (hμ_pos j₂)
-      (Submodule.span_induction (p := fun v _ => ∑ ω', (μ j₁ ω' - μ j₂ ω') * v ω' = 0)
+      (Submodule.span_induction (motive := fun v _ => ∑ ω', (μ j₁ ω' - μ j₂ ω') * v ω' = 0)
         (fun v hv => by rcases hv with rfl | ⟨s, rfl⟩
                         · simp only [mul_one, sum_sub_distrib, hμ_sum1, sub_self]
                         · simp only [sub_mul, sum_sub_distrib, hμ_orth, sub_self])
