@@ -9,8 +9,8 @@ module
 -- vendored: state relabeling and its resource-preserving specification are local additions
 -- vendored: `space_seq_le` is stated with the space of run paths since cslib #1122
 -- vendored: the runs of `seq` are stated with `Cfg.mapState` and `handOver` since cslib #1151
--- vendored: `exists_runPath_seq_space_le` (cslib PR #1111) is removed: since cslib #1209 upstream's
--- `exists_runPath_seq` states the space bound itself
+-- vendored: restore the cslib #1209 run-path composition bound from before the prescribed-cell
+-- formulation of tape transformations (cslib #1325)
 
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
