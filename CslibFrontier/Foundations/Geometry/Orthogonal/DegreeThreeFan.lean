@@ -150,33 +150,31 @@ private theorem template_perimeter_check {omitted selected : Fin 4} (h : selecte
 
 /-- Build the isolated fan with the chosen old side fed by the westward route. -/
 def normalize {omitted selected : Fin 4} (h : selected ≠ omitted) :
-    DegreeThreeFan omitted selected := by
-  refine ⟨sideFor omitted selected, template omitted selected, ?_, ?_, ?_, ?_, ?_, ?_,
-    template_simple h, ?_, ?_, ?_⟩
-  · intro i j hij
+    DegreeThreeFan omitted selected where
+  side := sideFor omitted selected
+  route := template omitted selected
+  sides_injective := by
+    intro i j hij
     revert h hij
     fin_cases omitted <;> fin_cases selected <;> fin_cases i <;> fin_cases j <;> decide +kernel
-  · intro i
+  side_ne_omitted := by
+    intro i
     revert h
     fin_cases omitted <;> fin_cases selected <;> fin_cases i <;> decide +kernel
-  · revert h
+  west_side := by
+    revert h
     fin_cases omitted <;> fin_cases selected <;> decide +kernel
-  · intro i
-    obtain ⟨hstart, hend, _⟩ := template_spec h i
-    exact ⟨hstart, hend⟩
-  · intro i
-    obtain ⟨_, _, hdir, _⟩ := template_spec h i
-    exact hdir
-  · intro i
-    obtain ⟨_, _, _, haxis, _⟩ := template_spec h i
-    exact haxis
-  · intro i p hp
+  endpoints i := ⟨(template_spec h i).1, (template_spec h i).2.1⟩
+  direction_eq i := (template_spec h i).2.2.1
+  orthogonal i := (template_spec h i).2.2.2.1
+  simple := template_simple h
+  in_box i p hp := by
     obtain ⟨_, _, _, _, hbounds⟩ := template_spec h i
     simpa [inPointBox] using support_bounds_of_points hbounds hp
-  · intro i j hij p hi hj
+  pair_contacts i j hij p hi hj := by
     obtain ⟨q, hq, rfl⟩ := routeContactCheck_sound (template_pair_check h hij) hi hj
     exact congrArg realPoint (List.mem_singleton.mp hq)
-  · intro i p hi hp
+  perimeter_contact i p hi hp := by
     obtain ⟨q, hq, rfl⟩ := routeContactCheck_sound (template_perimeter_check h i) hi hp
     exact congrArg realPoint (List.mem_singleton.mp hq)
 
