@@ -20,7 +20,10 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.PowersetCard
+import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
+import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -48,23 +51,22 @@ for downstream uniformity certification.
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.RSResilientParams`, `RSResilientParams.toEquiPartitionFamily`,
-  `RSResilientParams.rsResilientCircuit`, `RSResilientParams.rsResilientBits`,
-  `Cslib.Circuits.Boolean.wirePadCircuit`, `Cslib.Circuits.Boolean.wirePadFun`,
+  `RSResilientParams.rsResilientCircuit`, `Cslib.Circuits.Boolean.wirePadFun`,
   `Cslib.Circuits.Boolean.RSResilientWitness`, `RSResilientWitness.circuit`.
 
 ## Main results
 
-* `RSResilientParams.eval_rsResilientCircuit`, `rsResilientBits_eq_rsResilient`,
-  `size_rsResilientCircuit`, `depth_rsResilientCircuit_le`, `fanInAtMost_rsResilientCircuit`,
+* `RSResilientParams.eval_rsResilientCircuit`, `size_rsResilientCircuit`,
+  `depth_rsResilientCircuit_le`, `fanInAtMost_rsResilientCircuit`,
   `noNegation_rsResilientCircuit`, `isDesign_rsPartitionFamily` (Meka 2017, Lemma 7.1),
   `isKWiseIndependentHash_rsShiftFin`, `isLoadBalancing_rsPartitionFamily` (Meka 2017, Lemma 7.2),
   `rsResilient_kWise_bias_and_resilience`.
 * `Braverman.isKWiseResilient_rsResilient`, `Braverman.abs_sum_bitVal_rsResilient_sub_half_le`.
 * `exists_rsResilientWitness`, `RSResilientWitness.bias_le_inv_rpow`,
   `RSResilientWitness.kWiseResilient_wirePadFun`, `exists_rsResilientCircuit_kWise`,
-  `exists_rsResilientCircuit_uniform` (non-uniform circuit steps toward Meka 2017 Corollary 7.4 and
-  Chattopadhyay-Zuckerman 2019 Theorems 3 and 4; polynomial-time uniformity is tracked in #895 and
-  #3041).
+  `exists_rsResilientCircuit_uniformDist` (non-uniform circuit steps toward Meka 2017 Corollary 7.4
+  and Chattopadhyay-Zuckerman 2019 Theorems 3 and 4; polynomial-time uniformity is tracked in #895
+  and #3041).
 
 ## References
 
@@ -75,9 +77,11 @@ for downstream uniformity certification.
 * R. Meka, *Explicit resilient functions matching Ajtai-Linial*, SODA 2017 (arXiv:1509.00092),
   Section 7.1 (Lemmas 7.1-7.3 and Corollary 7.4).
 * Directly imported in-repo modules authored by Karn Seth (`Probability.Resilience`,
-  `Computability.Circuit.Boolean.Braverman.Resilience`), Erik Demaine
-  (`Foundations.Algebra.Polynomial.RootCount`), and Renfei Zhou (`Probability.PMF.Expect`,
-  `Foundations.Data.Finset.PowersetCard`).
+  `Computability.Circuit.Boolean.Braverman.Resilience`, `Foundations.Data.ZMod.Basic`), OpenAI
+  (`Foundations.Data.ZMod.Basic`), Olivia Daniels (`Foundations.Data.Nat.NthRootGrowth`),
+  Erik Demaine (`Foundations.Algebra.Polynomial.RootCount`), and Renfei Zhou
+  (`Probability.PMF.Expect`, `Foundations.Data.Finset.PowersetCard`,
+  `Probability.KWiseIndependent.Restriction`).
 -/
 
 public section
@@ -144,13 +148,6 @@ abbrev numParts : ℕ := P.mG * P.p ^ P.ℓ
 
 /-- Maximum degree `ℓ + kG` of the shift polynomials. -/
 abbrev degreeBound : ℕ := P.ℓ + P.kG
-
-/-- `ZMod.finEquiv p j` equals `(j.val : ZMod p)`. -/
-private theorem finEquiv_eq_natCast {p : ℕ} [NeZero p] (j : Fin p) :
-    ZMod.finEquiv p j = (j.val : ZMod p) := by
-  cases p with
-  | zero => exact (NeZero.ne 0 rfl).elim
-  | succ m => exact (ZMod.natCast_zmod_val (n := m + 1) j).symm
 
 /-- The `j`-th base-`p` digit of coset index `g`. -/
 @[expose] def cosetDigit (g : Fin P.mG) (j : Fin P.kG) : ℕ := (g.val / P.p ^ j.val) % P.p
@@ -237,20 +234,6 @@ theorem rsBlockIdx_injective (hp : 0 < P.p) (α : Fin P.numParts) (j : Fin P.p) 
 @[expose] def rsResilient (hp : 0 < P.p) : BitString P.inputLen → Bool :=
   (P.toEquiPartitionFamily hp).designTribes
 
-/-- Direct executable list-based evaluator for `P.rsResilient hp`. -/
-@[expose] def rsResilientBits (hp : 0 < P.p) (x : BitString P.inputLen) : Bool :=
-  (List.finRange P.numParts).all fun α => (List.finRange P.p).any fun j =>
-    (List.finRange P.w).all fun k => x (P.rsBlockIdx hp α j k)
-
-/-- `rsResilientBits` computes `rsResilient` identically. -/
-theorem rsResilientBits_eq_rsResilient (hp : 0 < P.p) (x : BitString P.inputLen) :
-    P.rsResilientBits hp x = P.rsResilient hp x := by
-  rw [Bool.eq_iff_iff, rsResilientBits, rsResilient, EquiPartitionFamily.designTribes_eq_true_iff]
-  simp only [List.all_eq_true, List.any_eq_true, List.mem_finRange, true_and, true_implies,
-    EquiPartitionFamily.partitionTribes_eq_true_iff, toEquiPartitionFamily, rsBlock, mem_image,
-    mem_univ, forall_exists_index]
-  exact forall_congr' fun _ => exists_congr fun _ => ⟨fun h _ _ e => e ▸ h _, fun h _ => h _ _ rfl⟩
-
 /-- Layer-1 AND gate for block `(α, j)`. -/
 @[expose] def rsBlockCircuit (hp : 0 < P.p) (α : Fin P.numParts) (j : Fin P.p) :
     Circuit Unbounded.signature P.inputLen 1 :=
@@ -310,21 +293,6 @@ theorem monotone_rsResilient (hp : 0 < P.p) : Monotone (P.rsResilient hp) :=
 
 /-! ### Design property (Meka 2017, Lemma 7.1) -/
 
-/-- Base-`p` digit expansion of length `kG` is injective on `{0, ..., p ^ kG - 1}`. -/
-private theorem eq_of_base_digits_eq {p kG a b : ℕ} (hp : 0 < p) (ha : a < p ^ kG)
-    (hb : b < p ^ kG) (h : ∀ j : Fin kG, (a / p ^ j.val) % p = (b / p ^ j.val) % p) :
-    a = b := by
-  induction kG generalizing a b with
-  | zero =>
-    exact (Nat.lt_one_iff.mp (by simpa using ha)).trans (Nat.lt_one_iff.mp (by simpa using hb)).symm
-  | succ k ih =>
-    have h0 : a % p = b % p := by simpa using h ⟨0, Nat.zero_lt_succ k⟩
-    have hdiv : a / p = b / p := ih
-      ((Nat.div_lt_iff_lt_mul hp).mpr (by simpa [pow_succ] using ha))
-      ((Nat.div_lt_iff_lt_mul hp).mpr (by simpa [pow_succ] using hb))
-      fun j => by simpa only [Fin.val_succ, pow_succ', ← Nat.div_div_eq_div_mul] using h j.succ
-    rw [← Nat.div_add_mod a p, ← Nat.div_add_mod b p, hdiv, h0]
-
 /-- Difference polynomial between blocks `(α, j₁)` and `(β, j₂)` over `ZMod P.p`. -/
 private noncomputable def rsShiftDiffPoly (α β : Fin P.numParts) (j₁ j₂ : Fin P.p) :
     (ZMod P.p)[X] :=
@@ -354,8 +322,13 @@ private theorem rsShiftDiffPoly_ne_zero (hmG : P.mG ≤ P.p ^ P.kG)
   have : NeZero P.p := ⟨hp.ne'⟩
   intro hq0
   refine hne (P.partEquiv.injective (Prod.ext ?_ ?_))
-  · refine Fin.ext (eq_of_base_digits_eq hp (lt_of_lt_of_le (P.partEquiv α).1.isLt hmG)
-      (lt_of_lt_of_le (P.partEquiv β).1.isLt hmG) fun j₀ => ?_)
+  · refine Fin.ext (congrArg (Fin.val (n := P.p ^ P.kG)) (finFunctionFinEquiv.symm.injective
+      (a₁ := (⟨(P.partEquiv α).1.val,
+        lt_of_lt_of_le (P.partEquiv α).1.isLt hmG⟩ : Fin (P.p ^ P.kG)))
+      (a₂ := (⟨(P.partEquiv β).1.val,
+        lt_of_lt_of_le (P.partEquiv β).1.isLt hmG⟩ : Fin (P.p ^ P.kG)))
+      (funext fun j₀ => Fin.ext ?_)))
+    rw [finFunctionFinEquiv_symm_apply_val, finFunctionFinEquiv_symm_apply_val]
     have hc := congrArg (fun q => q.coeff (P.ℓ + 1 + j₀.val)) hq0
     simp only [rsShiftDiffPoly, coeff_add, coeff_C, show P.ℓ + 1 + j₀.val ≠ 0 by omega,
       ↓reduceIte, zero_add, finsetSum_coeff, coeff_C_mul_X_pow, coeff_zero] at hc
@@ -406,7 +379,7 @@ theorem isDesign_rsPartitionFamily (hp : Nat.Prime P.p) (hw : P.w ≤ P.p)
     obtain ⟨k', _, hk'⟩ := mem_image.mp (mem_filter.mp hk).2
     obtain ⟨hr, rfl⟩ := Prod.mk.inj (finProdFinEquiv.injective hk')
     have hsum := (ZMod.finEquiv P.p).symm.injective hr
-    simp only [finEquiv_eq_natCast] at hsum
+    simp only [ZMod.finEquiv_eq_natCast] at hsum
     have hse {ι' : Type} (s : Finset ι') (f : ι' → (ZMod P.p)[X]) :
         (∑ i ∈ s, f i).eval (P.evalPt k') = ∑ i ∈ s, (f i).eval (P.evalPt k') :=
       map_sum (Polynomial.evalRingHom (P.evalPt k')) f s
@@ -420,29 +393,6 @@ theorem isDesign_rsPartitionFamily (hp : Nat.Prime P.p) (hw : P.w ≤ P.p)
       ((P.toEquiPartitionFamily hp.pos).card_block α j₁)
 
 /-! ### `ℓ`-wise independence and load balancing (Meka 2017, Lemma 7.2) -/
-
-/-- Coordinatewise output permutations preserve `k`-wise independent hash families. -/
-private theorem isKWiseIndependentHash_coordwise_perm {ι X Y : Type*} [Fintype ι] [Fintype Y]
-    [DecidableEq Y] {k : ℕ} {h : ι → X → Y} (hh : IsKWiseIndependentHash k h)
-    (e : X → Equiv.Perm Y) : IsKWiseIndependentHash k (fun i x => e x (h i x)) where
-  dens_filter_restrict_eq {T} hT z := by
-    rw [← hh.dens_filter_restrict_eq hT fun x => (e x.val).symm (z x)]
-    exact congrArg dens (filter_congr fun _ _ => by
-      simp [funext_iff, restrict, Equiv.eq_symm_apply])
-
-/-- A uniform mixture of `k`-wise independent hash families is `k`-wise independent. -/
-private theorem isKWiseIndependentHash_mixture {G ι X Y : Type*} [Fintype G] [Nonempty G]
-    [Fintype ι] [Fintype Y] [DecidableEq Y] {k : ℕ} {h : G → ι → X → Y}
-    (hh : ∀ g, IsKWiseIndependentHash k (h g)) :
-    IsKWiseIndependentHash k (fun p : G × ι => h p.1 p.2) where
-  dens_filter_restrict_eq {T} hT y := by
-    classical
-    have hdens : dens {p : G × ι | T.restrict (h p.1 p.2) = y} =
-        (∑ g : G, dens {i : ι | T.restrict (h g i) = y}) / (Fintype.card G : ℚ≥0) := by
-      simp only [dens, Fintype.card_prod, Nat.cast_mul, card_filter, Fintype.sum_prod_type,
-        Nat.cast_sum, sum_div, div_mul_eq_div_div, mul_comm (Fintype.card G : ℚ≥0)]
-    rw [hdens, sum_congr rfl fun g _ => (hh g).dens_filter_restrict_eq hT y, sum_const, card_univ,
-      nsmul_eq_mul, mul_div_cancel_left₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
 
 /-- The `Fin P.p`-valued Reed-Solomon coset-union shift family `P.rsShiftFin` is `P.ℓ`-wise
 independent. -/
@@ -460,13 +410,12 @@ theorem isKWiseIndependentHash_rsShiftFin (hp : Nat.Prime P.p) (hw : P.w < P.p) 
         (P.evalPt k))) = fun a => P.rsShiftRaw g a := funext fun a => funext fun k => by
       change P.evalPt k * polynomialHash (fun r => ZMod.finEquiv P.p (a r)) (P.evalPt k) + c k =
         P.rsShiftRaw g a k
-      simp only [c, polynomialHash, rsShiftRaw, Finset.mul_sum, finEquiv_eq_natCast]
+      simp only [c, polynomialHash, rsShiftRaw, Finset.mul_sum, ZMod.finEquiv_eq_natCast]
       exact congrArg (· + _) (sum_congr rfl fun r _ => by rw [pow_succ', mul_left_comm])
-    exact hfun ▸ (isKWiseIndependentHash_coordwise_perm
-      ((isKWiseIndependentHash_polynomialHash (F := ZMod P.p) P.ℓ).comp
-        (P.evalPt_injective hw.le)) perm).comp_seedEquiv
+    exact hfun ▸ (((isKWiseIndependentHash_polynomialHash (F := ZMod P.p) P.ℓ).comp
+        (P.evalPt_injective hw.le)).coordwise_perm perm).comp_seedEquiv
       (Equiv.piCongrRight fun _ => (ZMod.finEquiv P.p).toEquiv)
-  exact ((isKWiseIndependentHash_mixture hcoset).comp_seedEquiv P.partEquiv).map_equiv
+  exact ((IsKWiseIndependentHash.mixture hcoset).comp_seedEquiv P.partEquiv).map_equiv
     (ZMod.finEquiv P.p).symm.toEquiv
 
 /-- Pointwise bound `(if 1 ≤ m then 2 ^ m else 0) ≤ 2 ^ (ℓ - 1) * m + 2 ^ w * C(m, ℓ)`. -/
@@ -578,9 +527,15 @@ private theorem expect_rsBlock_moments (hp : Nat.Prime P.p) (hw : P.w < P.p) (h�
 
 /-- **Load balancing of the Reed-Solomon coset-union family** (Meka 2017, Lemma 7.2). -/
 theorem isLoadBalancing_rsPartitionFamily (hp : Nat.Prime P.p) (hw : P.w < P.p)
-    (hℓ : 1 ≤ P.ℓ) (hmG : 0 < P.mG) (q : ℕ) :
+    (hℓ : 1 ≤ P.ℓ) (q : ℕ) :
     (P.toEquiPartitionFamily hp.pos).IsLoadBalancing q
       ((2 : ℝ) ^ (P.ℓ - 1) + (2 : ℝ) ^ P.w * ((q : ℝ) / P.p) ^ (P.ℓ - 1)) := by
+  rcases Nat.eq_zero_or_pos P.mG with hmG0 | hmG
+  · intro Q _ j
+    have h0 : P.numParts = 0 := by simp [numParts, hmG0]
+    simp only [toEquiPartitionFamily]
+    rw [sum_eq_zero fun α _ => absurd α.isLt (by omega), h0]
+    simp
   rw [(P.toEquiPartitionFamily hp.pos).isLoadBalancing_iff_expect
     (Nat.mul_pos hmG (Nat.pow_pos hp.pos))]
   intro Q hQ j
@@ -609,7 +564,7 @@ theorem isLoadBalancing_rsPartitionFamily (hp : Nat.Prime P.p) (hw : P.w < P.p)
 
 /-- **Concrete non-asymptotic bias and resilience of the Reed-Solomon coset-union circuit**. -/
 theorem rsResilient_kWise_bias_and_resilience (hp : Nat.Prime P.p) (hw : P.w < P.p)
-    (hℓ : 1 ≤ P.ℓ) (hmG0 : 0 < P.mG) (hmG : P.mG ≤ P.p ^ P.kG)
+    (hℓ : 1 ≤ P.ℓ) (hmG : P.mG ≤ P.p ^ P.kG)
     {d_trunc q h t : ℕ} {ε_sub : ℝ} (hε : 0 < ε_sub)
     (ht_bias : (136 * max 4 (Nat.ceil (Real.logb 2
       (((d_trunc * P.p : ℕ) : ℝ) ^ 3 / ε_sub))) + 3) * P.w ≤ t)
@@ -625,7 +580,7 @@ theorem rsResilient_kWise_bias_and_resilience (hp : Nat.Prime P.p) (hw : P.w < P
     IsKWiseResilient t q ((P.numParts : ℝ) * ((1 - (2⁻¹ : ℝ) ^ P.w) ^ (P.p - q) + err) *
       ((2⁻¹ : ℝ) ^ P.w * (τ * (q : ℝ)))) (P.rsResilient hp.pos) := by
   refine ⟨fun D hD => ?_, (P.toEquiPartitionFamily hp.pos).isKWiseResilient_designTribes
-    (P.isLoadBalancing_rsPartitionFamily hp hw hℓ hmG0 q) ht_res⟩
+    (P.isLoadBalancing_rsPartitionFamily hp hw hℓ q) ht_res⟩
   have hbias := (P.toEquiPartitionFamily hp.pos).abs_bias_designTribes_kWise_le hε
     (P.isDesign_rsPartitionFamily hp hw.le hmG) ht_bias hD
   have hγle : Real.exp (((d_trunc : ℝ) ^ 2 * P.p * P.w) * (2⁻¹ : ℝ) ^ (P.w + (P.w - P.degreeBound)))
@@ -650,7 +605,7 @@ open RSResilientParams
 
 /-- **Braverman bridge (resilience)** for `RSResilientParams.rsResilientCircuit` at depth 3. -/
 theorem isKWiseResilient_rsResilient (P : RSResilientParams) (hp : Nat.Prime P.p)
-    (hw : P.w < P.p) (hℓ : 1 ≤ P.ℓ) (hmG : 0 < P.mG) {r q t : ℕ} (hr : 2 ≤ r)
+    (hw : P.w < P.p) (hℓ : 1 ≤ P.ℓ) {r q t : ℕ} (hr : 2 ≤ r)
     (hsize : 2 * (P.numParts * (P.p + 1) + 1) + 6 ≤ 2 ^ r)
     (hfan : max P.numParts (max P.p P.w) ≤ 2 ^ r - 1) (ht : (64 * r) ^ 196 ≤ t) :
     let τ := (2 : ℝ) ^ (P.ℓ - 1) + (2 : ℝ) ^ P.w * ((q : ℝ) / P.p) ^ (P.ℓ - 1)
@@ -662,7 +617,7 @@ theorem isKWiseResilient_rsResilient (P : RSResilientParams) (hp : Nat.Prime P.p
     (hf.symm ▸ P.monotone_rsResilient hp.pos) ((P.fanInAtMost_rsResilientCircuit hp.pos).mono hfan)
     ((P.size_rsResilientCircuit hp.pos).symm ▸ hsize) (P.depth_rsResilientCircuit_le hp.pos)
     (hf.symm ▸ (P.toEquiPartitionFamily hp.pos).isResilient_designTribes
-      (P.isLoadBalancing_rsPartitionFamily hp hw hℓ hmG q)) ht
+      (P.isLoadBalancing_rsPartitionFamily hp hw hℓ q)) ht
 
 /-- **Braverman bridge (bias)** for `RSResilientParams.rsResilientCircuit` at depth 3. -/
 theorem abs_sum_bitVal_rsResilient_sub_half_le (P : RSResilientParams) (hp : 0 < P.p)
@@ -681,45 +636,9 @@ end Braverman
 
 /-! ### Wire-only input padding to arbitrary `n ≥ m` -/
 
-/-- Pad an `m`-input circuit to `n ≥ m` inputs by projecting onto the first `m` coordinates. -/
-@[expose] def wirePadCircuit {m n : ℕ} (hm : m ≤ n) (C : Circuit Unbounded.signature m 1) :
-    Circuit Unbounded.signature n 1 := C.comp (Circuit.wiring Unbounded.signature (Fin.castLE hm))
-
 /-- Pad a Boolean function on `m` bits to `n ≥ m` bits by ignoring coordinates `≥ m`. -/
 @[expose] def wirePadFun {m n : ℕ} (hm : m ≤ n) (f : BitString m → Bool) : BitString n → Bool :=
   fun x => f fun i => x (Fin.castLE hm i)
-
-/-- `wirePadCircuit hm C` computes `wirePadFun hm` of `C`. -/
-@[simp, scoped grind =]
-theorem eval_wirePadCircuit {m n : ℕ} (hm : m ≤ n) (C : Circuit Unbounded.signature m 1)
-    (x : BitString n) : (wirePadCircuit hm C).eval Unbounded.interpretation x 0 =
-      wirePadFun hm (fun y => C.eval Unbounded.interpretation y 0) x := by
-  simp only [wirePadCircuit, wirePadFun, circuit_simps]
-  rfl
-
-/-- Wire-only input padding adds zero gates. -/
-@[simp, scoped grind =]
-theorem size_wirePadCircuit {m n : ℕ} (hm : m ≤ n) (C : Circuit Unbounded.signature m 1) :
-    (wirePadCircuit hm C).size = C.size := by simp [wirePadCircuit, circuit_simps]
-
-/-- Wire-only input padding does not increase circuit depth. -/
-@[circuit_bound]
-theorem depth_wirePadCircuit_le {m n : ℕ} (hm : m ≤ n) (C : Circuit Unbounded.signature m 1) :
-    (wirePadCircuit hm C).depth ≤ C.depth :=
-  (Circuit.depth_comp_le C _).trans_eq (by simp [circuit_simps])
-
-scoped grind_pattern depth_wirePadCircuit_le => (wirePadCircuit hm C).depth
-
-/-- Wire-only input padding preserves fan-in bounds. -/
-theorem fanInAtMost_wirePadCircuit {m n r : ℕ} (hm : m ≤ n) {C : Circuit Unbounded.signature m 1}
-    (hC : C.FanInAtMost r) : (wirePadCircuit hm C).FanInAtMost r :=
-  hC.comp (Circuit.fanInAtMost_wiring _ _)
-
-/-- Wire-only input padding preserves negation-freedom. -/
-theorem noNegation_wirePadCircuit {m n : ℕ} (hm : m ≤ n) {C : Circuit Unbounded.signature m 1}
-    (hC : ∀ k, (C.program.lines k).op ≠ Unbounded.Op.not) :
-    ∀ k, ((wirePadCircuit hm C).program.lines k).op ≠ Unbounded.Op.not :=
-  noNegation_append (fun idx => idx.elim0) hC
 
 /-- Wire-only input padding preserves monotonicity. -/
 theorem monotone_wirePadFun {m n : ℕ} (hm : m ≤ n) {f : BitString m → Bool} (hf : Monotone f) :
@@ -771,30 +690,18 @@ private theorem exp_four_mul_le_two_pow_six_mul (m : ℕ) :
     pow_mul]
   exact pow_le_pow_left₀ (Real.exp_pos 4).le he4 m
 
-/-- Elementary polynomial-vs-exponential bound: `C * w ^ k ≤ 2 ^ (w / 2)` for all large `w`. -/
+/-- Polynomial-vs-exponential bound `C * w ^ k ≤ 2 ^ (w / 2)` for all large `w`, via
+`Nat.eventually_mul_pow_le_two_pow_nthRoot` at `r = 2`. -/
 private theorem exists_mul_pow_le_two_pow_half (C k : ℕ) :
     ∃ W : ℕ, ∀ w ≥ W, C * w ^ k ≤ 2 ^ (w / 2) := by
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · exact ⟨2 * C, fun w hw => by simpa using (show C ≤ w / 2 by omega).trans Nat.lt_two_pow_self.le⟩
-  refine ⟨4 * (C * (8 * k) ^ k + 1), fun w hw => ?_⟩
-  have h1 : w ≤ 4 * k * 2 ^ (w / (4 * k) + 1) :=
-    (Nat.lt_mul_div_succ w (by positivity)).le.trans (Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le)
-  have h3 : w ^ k ≤ (8 * k) ^ k * 2 ^ (w / 4) :=
-    (Nat.pow_le_pow_left h1 k).trans ((by rw [mul_pow, ← pow_mul, add_mul, one_mul,
-      mul_comm (w / (4 * k)) k, pow_add, ← mul_assoc, mul_right_comm _ _ (2 ^ k), ← mul_pow,
-      show 4 * k * 2 = 8 * k by ring] : _ = (8 * k) ^ k * 2 ^ (k * (w / (4 * k)))).trans_le
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos
-        ((Nat.le_div_iff_mul_le (by norm_num : 0 < 4)).mpr
-          (by linarith [Nat.mul_div_le w (4 * k)])))))
-  exact (Nat.mul_le_mul_left C h3).trans ((mul_assoc ..).symm.trans_le
-    ((Nat.mul_le_mul_right _ ((show C * (8 * k) ^ k ≤ w / 4 by omega).trans
-      Nat.lt_two_pow_self.le)).trans ((pow_add ..).symm.trans_le
-      (Nat.pow_le_pow_right two_pos (by omega)))))
-
-/-- Bernoulli lower bound `1 - k * x ≤ (1 - x) ^ k` for `x ≤ 1`. -/
-private theorem one_sub_mul_le_one_sub_pow {x : ℝ} (hx : x ≤ 1) (k : ℕ) :
-    1 - (k : ℝ) * x ≤ (1 - x) ^ k := by
-  simpa only [mul_neg, ← sub_eq_add_neg] using one_add_mul_le_pow (by linarith : (-2 : ℝ) ≤ -x) k
+  obtain ⟨W, hW⟩ := Filter.eventually_atTop.mp
+    (Nat.eventually_mul_pow_le_two_pow_nthRoot (r := 2) two_pos C k)
+  exact ⟨max W 2, fun w hw => (Nat.mul_le_mul_left C (Nat.pow_le_pow_left (Nat.le_succ w) k)).trans
+    ((hW w (le_trans (le_max_left _ _) hw)).trans (Nat.pow_le_pow_right two_pos
+      (by_contra fun h => by
+        have h1 : (w / 2 + 1) ^ 2 ≤ w := (Nat.pow_le_pow_left (by omega) 2).trans
+          (Nat.pow_nthRoot_le (Or.inl two_ne_zero))
+        nlinarith [Nat.div_add_mod w 2, Nat.mod_lt w two_pos, le_trans (le_max_right W 2) hw])))⟩
 
 /-- Bertrand upper bound `p ≤ 2 * c₀ * w * 2 ^ w` rewritten as `p * 2 ^ (-w) ≤ 2 * c₀ * w`. -/
 private theorem mul_half_pow_le_of_le {p w c₀ : ℕ} (hphi : p ≤ 2 * c₀ * w * 2 ^ w) :
@@ -858,21 +765,20 @@ private theorem exists_cosetCount_of_missProb {p w ℓ c₀ : ℕ} {θ : ℝ} (h
       ((mG * p ^ ℓ : ℕ) : ℝ) * θ ≤ 1 ∧
       ((mG * p ^ ℓ : ℕ) : ℝ) ≤ (2 : ℝ) ^ (6 * c₀ * w) := by
   have hp : 0 < p := lt_of_lt_of_le (Nat.pow_pos two_pos) h2wp
-  have hθ1 : θ ≤ 1 := (le_mul_of_one_le_left hθ0.le (Nat.cast_pow (α := ℝ) p ℓ ▸
-    Nat.one_le_cast.mpr (Nat.one_le_pow ℓ p hp))).trans (hpθ.trans
-      (pow_le_one₀ (by norm_num) (by norm_num)))
+  have hθ1 : θ ≤ 1 := (le_mul_of_one_le_left hθ0.le (by exact_mod_cast Nat.one_le_pow ℓ p hp)).trans
+    (hpθ.trans (pow_le_one₀ (by norm_num) (by norm_num)))
   have hexp_lt : Real.exp (-1) < 1 / 2 := (Real.exp_neg 1).symm ▸ (inv_lt_comm₀ (Real.exp_pos 1)
     (by norm_num)).mpr (by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)])
   have hexM : ∃ m : ℕ, (1 - θ) ^ (m * p ^ ℓ) < 1 / 2 := ⟨Nat.ceil (1 / θ), (Real.one_sub_pow_le_exp
-    hθ1 (by
-      cast_nlinarith [Nat.one_le_pow ℓ p hp, one_div_mul_cancel hθ0.ne' ▸
-        mul_le_mul_of_nonneg_right (Nat.le_ceil (1 / θ)) hθ0.le])).trans_lt hexp_lt⟩
+    hθ1 (by cast_nlinarith [Nat.one_le_pow ℓ p hp, one_div_mul_cancel hθ0.ne' ▸
+      mul_le_mul_of_nonneg_right (Nat.le_ceil (1 / θ)) hθ0.le])).trans_lt hexp_lt⟩
+  have hber (m : ℕ) : 1 - (m : ℝ) * θ ≤ (1 - θ) ^ m := by
+    simpa only [mul_neg, ← sub_eq_add_neg] using one_add_mul_le_pow (by linarith : (-2 : ℝ) ≤ -θ) m
   let M := Nat.find hexM
   have hM2 : 2 ≤ M := by_contra fun hlt2 => not_lt.mpr (by
     cast_nlinarith [show M ≤ 1 by omega, show (0 : ℝ) ≤ (p : ℝ) ^ ℓ * θ by positivity,
-      one_sub_mul_le_one_sub_pow hθ1 (M * p ^ ℓ), (pow_le_pow_of_le_one (a := (2⁻¹ : ℝ))
-        (by norm_num) (by norm_num) hw).trans_eq (by norm_num : (2⁻¹ : ℝ) ^ 1 = 1 / 2)] :
-      (1 : ℝ) / 2 ≤ (1 - θ) ^ (M * p ^ ℓ)) (Nat.find_spec hexM)
+      hber (M * p ^ ℓ), (pow_le_pow_of_le_one (a := (2⁻¹ : ℝ)) (by norm_num) (by norm_num) hw)
+        |>.trans_eq (by norm_num : (2⁻¹ : ℝ) ^ 1 = 1 / 2)] : (1 : ℝ) / 2 ≤ _) (Nat.find_spec hexM)
   have hmG_ge := not_lt.mp (Nat.find_min hexM (by omega : M - 1 < M))
   have huθ : (((M - 1) * p ^ ℓ : ℕ) : ℝ) * θ ≤ 1 := by_contra fun hgt => not_lt.mpr hmG_ge
     ((Real.one_sub_pow_le_exp (R := (M - 1) * p ^ ℓ) hθ1 (le_of_not_ge hgt)).trans_lt hexp_lt)
@@ -886,7 +792,7 @@ private theorem exists_cosetCount_of_missProb {p w ℓ c₀ : ℕ} {θ : ℝ} (h
         (by exact_mod_cast h2wp : (2 : ℝ) ^ w ≤ (p : ℝ)) (6 * c₀)))
   · have hlt : (1 - θ) ^ (M * p ^ ℓ) < 1 / 2 := Nat.find_spec hexM
     rw [← Nat.sub_add_cancel (by omega : 1 ≤ M), add_mul, one_mul, pow_add] at hlt
-    nlinarith [Nat.cast_pow (α := ℝ) p ℓ ▸ one_sub_mul_le_one_sub_pow hθ1 (p ^ ℓ),
+    nlinarith [Nat.cast_pow (α := ℝ) p ℓ ▸ hber (p ^ ℓ),
       pow_le_one₀ (n := (M - 1) * p ^ ℓ) (show (0 : ℝ) ≤ 1 - θ by linarith) (by linarith)]
 
 /-- Bundled Bertrand-selected `RSResilientParams` and quantitative invariants for `δ` and `n`. -/
@@ -993,14 +899,16 @@ variable {δ : ℝ} {n : ℕ} (W : RSResilientWitness δ n)
 
 /-- The concrete wire-padded depth-3 monotone Reed-Solomon circuit for witness `W`. -/
 @[expose] def circuit : Circuit Unbounded.signature n 1 :=
-  wirePadCircuit W.inputLen_le (W.params.rsResilientCircuit W.hp.pos)
+  (W.params.rsResilientCircuit W.hp.pos).comp
+    (Circuit.wiring Unbounded.signature (Fin.castLE W.inputLen_le))
 
 /-- `W.circuit` evaluates to `wirePadFun _ (W.params.rsResilient _)`. -/
 @[simp, scoped grind =]
 theorem eval_circuit (x : BitString n) :
     W.circuit.eval Unbounded.interpretation x 0 =
       wirePadFun W.inputLen_le (W.params.rsResilient W.hp.pos) x := by
-  simp only [circuit, eval_wirePadCircuit, W.params.eval_rsResilientCircuit]
+  simp only [circuit, wirePadFun, circuit_simps, W.params.eval_rsResilientCircuit]
+  rfl
 
 /-- Shared `5 ≤ ℓ` from `W.ell_eq`. -/
 private theorem five_le_ell : 5 ≤ W.params.ℓ := W.ell_eq ▸ le_max_left 5 _
@@ -1011,8 +919,9 @@ private theorem four_le_ell_sub : 4 ≤ W.params.ℓ - 1 := Nat.le_sub_of_add_le
 /-- Shared `0 < w` from `W.w_ge`. -/
 private theorem w_pos : 0 < W.params.w := lt_of_lt_of_le (by norm_num) W.w_ge
 
+include W in
 /-- Shared `(1 : ℝ) ≤ n` from `W.two_pow_w_le_n`. -/
-private theorem one_le_n (W : RSResilientWitness δ n) : (1 : ℝ) ≤ (n : ℝ) := by
+private theorem one_le_n : (1 : ℝ) ≤ (n : ℝ) := by
   exact_mod_cast lt_of_lt_of_le (Nat.pow_pos two_pos) W.two_pow_w_le_n
 
 /-- Shared `4 ≤ δ * (ℓ - 1)` inequality from `W.ell_eq`. -/
@@ -1120,7 +1029,7 @@ theorem bias_le_inv_rpow {t : ℕ}
   let K := 2 * (P.kG + P.ℓ + 1)
   let F := P.toEquiPartitionFamily W.hp.pos
   have hmain := (P.rsResilient_kWise_bias_and_resilience W.hp W.w_lt_p
-    (le_trans (by norm_num) W.five_le_ell) W.mG_pos W.mG_le (d_trunc := P.w) (q := 0) (h := 0)
+    (le_trans (by norm_num) W.five_le_ell) W.mG_le (d_trunc := P.w) (q := 0) (h := 0)
     (by positivity) ht_bias (by nlinarith [Nat.le_self_pow (by norm_num : 3 ≠ 0) P.w, ht])).1 D hD
   have hterm1 := mul_le_mul (by
       linarith [W.gamma_sub_one_le,
@@ -1202,12 +1111,13 @@ private theorem resilience_front_factor_le {q : ℕ} (hq2w : (q : ℝ) * (2⁻¹
         ← mul_assoc, ← mul_assoc, ← pow_add, inv_pow, mul_inv_cancel₀ (by positivity), one_mul]
       norm_num)
   have h2w : (2⁻¹ : ℝ) ^ P.w ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+  have hber : 1 - (q : ℝ) * (2⁻¹ : ℝ) ^ P.w ≤ (1 - (2⁻¹ : ℝ) ^ P.w) ^ q := by
+    simpa only [mul_neg, ← sub_eq_add_neg] using
+      one_add_mul_le_pow (by linarith : (-2 : ℝ) ≤ -((2⁻¹ : ℝ) ^ P.w)) q
   rw [mul_add]
-  nlinarith [one_sub_mul_le_one_sub_pow h2w q, W.numParts_mul_missProb_le,
-    ((pow_add (1 - (2⁻¹ : ℝ) ^ P.w) (P.p - q) q).symm.trans (congrArg _
-      (Nat.sub_add_cancel hq_le_p)) : _ = (P.toEquiPartitionFamily W.hp.pos).missProb),
-    mul_nonneg (Nat.cast_nonneg P.numParts) (pow_nonneg (by linarith : 0 ≤ 1 - (2⁻¹ : ℝ) ^ P.w)
-      (P.p - q))]
+  nlinarith [W.numParts_mul_missProb_le, ((pow_add (1 - (2⁻¹ : ℝ) ^ P.w) (P.p - q) q).symm.trans
+      (congrArg _ (Nat.sub_add_cancel hq_le_p)) : _ = (P.toEquiPartitionFamily W.hp.pos).missProb),
+    mul_nonneg (Nat.cast_nonneg P.numParts) (pow_nonneg (sub_nonneg.mpr h2w) (P.p - q))]
 
 /-- Small-coalition bounds for `q < n ^ (1 - δ)`. -/
 private theorem small_coalition_bounds (hδ0 : 0 < δ) {q : ℕ} (hq : (q : ℝ) < (n : ℝ) ^ (1 - δ)) :
@@ -1260,7 +1170,7 @@ theorem kWiseResilient_wirePadFun (hδ0 : 0 < δ) {t : ℕ}
   set L := P.ℓ - 1
   have hres := (P.toEquiPartitionFamily W.hp.pos).isKWiseResilient_designTribes
     (h := 6 * W.c₀ * P.w) (P.isLoadBalancing_rsPartitionFamily W.hp W.w_lt_p
-      (le_trans (by norm_num) W.five_le_ell) W.mG_pos q)
+      (le_trans (by norm_num) W.five_le_ell) q)
     ((by nlinarith [Nat.pow_le_pow_right W.w_pos (by norm_num : 2 ≤ 3),
         Nat.le_self_pow (by norm_num : 3 ≠ 0) P.w] :
       (2 * (6 * W.c₀ * P.w) + 3) * P.w ≤ (14 * W.c₀ + 3) * P.w ^ 3).trans ht)
@@ -1330,18 +1240,21 @@ theorem exists_rsResilientCircuit_kWise {δ : ℝ} (hδ0 : 0 < δ) :
     exact Nat.mul_le_mul (W.mG_le.trans (Nat.pow_le_pow_left hp_le_n _))
       (Nat.pow_le_pow_left hp_le_n _)
   have hsize : W.circuit.size ≤ n ^ (kG + ℓ + 3) := by
-    rw [RSResilientWitness.circuit, size_wirePadCircuit, W.params.size_rsResilientCircuit, pow_add]
+    rw [RSResilientWitness.circuit, Circuit.size_comp, Circuit.size_wiring, zero_add,
+      W.params.size_rsResilientCircuit, pow_add]
     have hcube : 2 * n + 1 ≤ n ^ 3 := by
       rw [pow_succ, sq]
       nlinarith
     nlinarith [Nat.one_le_pow (kG + ℓ) n (by omega), show W.params.p + 1 ≤ 2 * n by omega]
   have hfan : W.circuit.FanInAtMost (n ^ (kG + ℓ + 3)) :=
-    (fanInAtMost_wirePadCircuit hlen (W.params.fanInAtMost_rsResilientCircuit W.hp.pos)).mono
+    ((W.params.fanInAtMost_rsResilientCircuit W.hp.pos).comp
+      (Circuit.fanInAtMost_wiring _ _)).mono
       (max_le (hnum_le.trans (Nat.pow_le_pow_right (by omega) (by omega)))
         (max_le (hp_le_n.trans (Nat.le_self_pow (by omega) n))
           ((W.w_lt_p.le.trans hp_le_n).trans (Nat.le_self_pow (by omega) n))))
-  refine ⟨W, (depth_wirePadCircuit_le hlen _).trans (W.params.depth_rsResilientCircuit_le W.hp.pos),
-    hsize, hfan, noNegation_wirePadCircuit hlen (W.params.noNegation_rsResilientCircuit W.hp.pos),
+  refine ⟨W, by circuit_bound [RSResilientWitness.circuit],
+    hsize, hfan, noNegation_append (fun idx => idx.elim0)
+      (W.params.noNegation_rsResilientCircuit W.hp.pos),
     hf_eq.symm ▸ monotone_wirePadFun hlen (W.params.monotone_rsResilient W.hp.pos), fun t ht => ?_⟩
   have ht_all := cind_mul_w_cube_le_of_log_pow4 W.grow_indep W.two_pow_w_le_n ht
   exact ⟨fun D hD => by
@@ -1360,7 +1273,7 @@ theorem exists_rsResilientCircuit_kWise {δ : ℝ} (hδ0 : 0 < δ) :
 Theorem 3 (falls short of full explicitness because polynomial-time Turing-machine / Word-RAM
 uniformity is not yet proved here; tracked in #895 and #3041; stated in the asymptotic
 `q / n ^ (1 - δ)` resilience form rather than Meka 2017 Lemma 7.3's `(w, v)` parameterization). -/
-theorem exists_rsResilientCircuit_uniform {δ : ℝ} (hδ0 : 0 < δ) :
+theorem exists_rsResilientCircuit_uniformDist {δ : ℝ} (hδ0 : 0 < δ) :
     ∃ (c N : ℕ), ∀ n ≥ N, ∃ W : RSResilientWitness δ n,
       let C := W.circuit
       let f : BitString n → Bool := fun x => C.eval Unbounded.interpretation x 0
@@ -1383,11 +1296,18 @@ private example :
     let P : RSResilientParams := ⟨5, 3, 1, 1, 2⟩
     (P.rsResilientCircuit (by decide)).depth ≤ 3 ∧ (P.rsResilientCircuit (by decide)).size = 61 ∧
     (P.toEquiPartitionFamily (by decide)).IsDesign 1 ∧
-    ∀ x, P.rsResilientBits (by decide) x = P.rsResilient (by decide) x :=
+    (P.rsResilientCircuit (by decide)).eval Unbounded.interpretation (fun _ => true) 0 = true ∧
+    (P.rsResilientCircuit (by decide)).eval Unbounded.interpretation (fun _ => false) 0 = false :=
   let P : RSResilientParams := ⟨5, 3, 1, 1, 2⟩
   ⟨P.depth_rsResilientCircuit_le (by decide), by simp [RSResilientParams.numParts],
     P.isDesign_rsPartitionFamily (by decide) (by decide) (by decide),
-    P.rsResilientBits_eq_rsResilient (by decide)⟩
+    by simp [RSResilientParams.rsResilient, RSResilientParams.toEquiPartitionFamily],
+    by
+      rw [P.eval_rsResilientCircuit, Bool.eq_false_iff, RSResilientParams.rsResilient]
+      intro h
+      obtain ⟨j, hj⟩ := (EquiPartitionFamily.partitionTribes_eq_true_iff _ _ _).mp
+        ((EquiPartitionFamily.designTribes_eq_true_iff _ _).mp h ⟨0, by decide⟩)
+      exact Bool.false_ne_true (hj _ (mem_image.mpr ⟨⟨0, by decide⟩, mem_univ _, rfl⟩))⟩
 
 /-- Negative witness: at `w = p = 2`, `evalPt 1 = 0` in `ZMod 2` and `1`-wise independence fails. -/
 private example :
