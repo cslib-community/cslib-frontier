@@ -19,7 +19,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredParallelRepetition
   Theorem 1.3 and Theorem 6.1][BavarianVidickYuen2022]
   (arXiv:1509.07466v2, §1 printed pp. 3-4, proof p. 35, and §6 printed p. 34, eq. (82),
   proof §§6.1-6.2 pp. 35-39).
-* Built on `CslibFrontierResults.Registry` and `AnchoredParallelRepetition` by
+* Built on `CslibFrontierResults.Registry`, `Anchoring`, and `AnchoredDecay` by
   Christian Reitwiessner (`@chris-ai1`) in `https://github.com/cslib-community/cslib-frontier`
   (commit `88d233f47466a9fc4f5436babe087c5de44444d5`, Apache-2.0).
 * Broader `MIP* = RE` project architecture reference: Thomas Vidick et al.,

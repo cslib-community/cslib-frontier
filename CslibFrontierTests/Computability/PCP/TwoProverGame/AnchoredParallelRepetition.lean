@@ -18,14 +18,17 @@ Exercises `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le`,
 `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le_base`, and
 `Cslib.PCP.TwoProverGame.quantumWinProb_anchored_pow_le` on concrete games and boundary regimes:
 
-* Non-vacuity of the universal constant `anchoredDecayConst > 0`.
-* Strict decay `< 1` at `n = 1` and arbitrary vanishing `≤ δ` for anchored CHSH at `α = 1 / 2`.
+* Strict decay `< 1` at `n = 1` and arbitrary vanishing `≤ δ` for anchored CHSH at `α = 1 / 2`
+  (exercising `anchoredDecayConst_pos` substantively).
+* Fixed-dimension decay via `quantumWinProb_anchored_pow_le` on anchored CHSH over 1-dimensional
+  local Hilbert spaces `ι = κ = Unit`, achieving the sharper classical-value single-round bound
+  `1 - (1 - α) ^ 2 / 4`.
 * Boundary cases: `n = 0`, `α = 0`, `α = 1`, negative gap `ε = -1` (upper bound `v > 1`),
   singleton answer alphabets (`log (|A| * |B|) = 0`), and empty answer alphabets.
 
 ## References
 
-* Built on `AnchoredParallelRepetition` and `Tsirelson` in
+* Built on the `Anchoring`, `AnchoredDecay`, and `Tsirelson` modules in
   `https://github.com/cslib-community/cslib-frontier`
   (commit `88d233f47466a9fc4f5436babe087c5de44444d5`, Apache-2.0), crediting
   Christian Reitwiessner (`@chris-ai1`).
@@ -40,9 +43,59 @@ open Cslib.PCP
 open Cslib.PCP.TwoProverGame
 open scoped unitInterval Real
 
-/-- The universal decay constant is strictly positive. -/
-example : 0 < anchoredDecayConst :=
-  anchoredDecayConst_pos
+/-- Fixed-dimension anchored parallel repetition (`quantumWinProb_anchored_pow_le`) on `chsh`
+over 1-dimensional local Hilbert spaces `ι = κ = Unit`: every single-round strategy on
+`(Unit, Unit)` is unentangled and wins `chsh` with probability at most `3 / 4`, yielding a
+strictly sharper decay rate than the entangled value `cos²(π / 8)`. -/
+example (α : I) (n : ℕ)
+    (S : QuantumStrategy (Fin n → Option Bool) (Fin n → Option Bool)
+      (Fin n → Bool) (Fin n → Bool) Unit Unit) :
+    ((chsh.anchored α).pow n).quantumWinProb S ≤
+      Real.exp (-(anchoredDecayConst * (α : ℝ) ^ 16 * ((1 - (α : ℝ)) ^ 2 / 4) ^ 9 * (n : ℝ) /
+        max (Real.log ((Fintype.card Bool : ℝ) * (Fintype.card Bool : ℝ))) 1)) := by
+  refine (quantumWinProb_anchored_pow_le chsh α n S
+    (v := 1 - (1 - (α : ℝ)) ^ 2 / 4) ?_).trans_eq (congrArg Real.exp (by ring))
+  intro T
+  let T' : QuantumStrategy Bool Bool Bool Bool Unit Unit :=
+    ⟨T.state, T.norm_state, fun x => T.alice (some x), fun y => T.bob (some y)⟩
+  let e : EuclideanSpace ℂ Unit := EuclideanSpace.single () 1
+  let z : ℂ := T'.state.ofLp ((), ())
+  have hobs (M : Cslib.Quantum.POVM Bool Unit) :
+      M.observable () () = ((M.prob e false - M.prob e true : ℝ) : ℂ) ∧
+        -1 ≤ M.prob e false - M.prob e true ∧ M.prob e false - M.prob e true ≤ 1 := by
+    have heff (c : Bool) : M.effect c () () = (M.prob e c : ℂ) := by
+      simpa [e, dotProduct, Matrix.mulVec] using (M.ofReal_prob e c).symm
+    have hsum : M.prob e true + M.prob e false = 1 := by
+      simpa [e, Fintype.sum_bool] using M.sum_prob e
+    refine ⟨by simp [Cslib.Quantum.POVM.observable, heff],
+      by linarith [M.prob_nonneg e false, M.prob_nonneg e true],
+      by linarith [M.prob_nonneg e false, M.prob_nonneg e true]⟩
+  have hst : star z * z = 1 := by
+    have hn := T'.norm_state
+    rw [EuclideanSpace.norm_eq, Real.sqrt_eq_one] at hn
+    simp only [Fintype.sum_prod_type, Fintype.sum_unique] at hn
+    rw [Complex.star_def, Complex.conj_mul', ← Complex.ofReal_pow, hn, Complex.ofReal_one]
+  let a (x : Bool) : ℝ := (T'.alice x).prob e false - (T'.alice x).prob e true
+  let b (y : Bool) : ℝ := (T'.bob y).prob e false - (T'.bob y).prob e true
+  have hcorr (x y : Bool) : T'.correlation x y = a x * b y := by
+    rw [QuantumStrategy.correlation]
+    simp only [dotProduct, Matrix.mulVec, Fintype.sum_prod_type, Fintype.sum_unique,
+      Matrix.kroneckerMap_apply, Pi.star_apply, (hobs (T'.alice x)).1, (hobs (T'.bob y)).1]
+    change (star z * (((a x : ℂ) * (b y : ℂ)) * z)).re = a x * b y
+    rw [show star z * (((a x : ℂ) * (b y : ℂ)) * z) = (star z * z) * ((a x : ℂ) * (b y : ℂ))
+      by ring, hst, one_mul, ← Complex.ofReal_mul, Complex.ofReal_re]
+  have hchsh : chsh.quantumWinProb T' ≤ 3 / 4 := by
+    rw [quantumWinProb_chsh, hcorr, hcorr, hcorr, hcorr]
+    rcases le_total 0 (b false + b true) with hbp | hbp <;>
+      rcases le_total 0 (b false - b true) with hbm | hbm <;>
+      nlinarith [(hobs (T'.alice false)).2, (hobs (T'.alice true)).2,
+        (hobs (T'.bob false)).2, (hobs (T'.bob true)).2]
+  have hanch : (chsh.anchored α).quantumWinProb T =
+      1 - (1 - (α : ℝ)) ^ 2 * (1 - chsh.quantumWinProb T') := by
+    rw [TwoProverGame.quantumWinProb, answersWinProb_anchored]
+    rfl
+  rw [hanch]
+  nlinarith [sq_nonneg (1 - (α : ℝ))]
 
 /-- Anchored CHSH at `α = 1 / 2` has strictly positive decay rate, so even a single repetition
 has entangled value strictly below `1`, and `((chsh.anchored α).pow n).quantumValue` vanishes
