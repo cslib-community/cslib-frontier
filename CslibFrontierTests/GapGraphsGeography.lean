@@ -87,6 +87,22 @@ private theorem nonempty_of_polyTimeReducible {α β : Type} {encA : α ↪ List
   let ⟨f, _, hyes, hno⟩ := h
   ⟨⟨f a, hyes ha⟩, ⟨f b, hno hb⟩⟩
 
+-- Both sides of the sharper Independent Set and Clique promises at ε = 1/16 are inhabited.
+example :
+    ((∃ x, x ∈ (GapIndependentSet (15 / 16)).yes) ∧
+      ∃ x, x ∈ (GapIndependentSet (15 / 16)).no) ∧
+    ((∃ x, x ∈ (GapClique (15 / 16)).yes) ∧
+      ∃ x, x ∈ (GapClique (15 / 16)).no) := by
+  have hy : satFormula ∈ (GapThreeSAT (15 / 16)).yes := by
+    simpa only [yes_GapThreeSAT] using satFormula_mem_yes.1
+  have hn : GapExactThreeSAT.contradiction ∈ (GapThreeSAT (15 / 16)).no := by
+    obtain ⟨hw, _⟩ := (mem_no_GapThreeSAT (by norm_num [s₀])).mp contradiction_mem_no.1
+    exact (mem_no_GapThreeSAT (by norm_num)).mpr
+      ⟨hw, by norm_num [GapExactThreeSAT.unsatVal_contradiction]⟩
+  have h := polyTimeReducible_GapThreeSAT_GapIndependentSet (s := 15 / 16) (by norm_num)
+  exact ⟨nonempty_of_polyTimeReducible h hy hn,
+    nonempty_of_polyTimeReducible (h.trans polyTimeReducible_GapIndependentSet_GapClique) hy hn⟩
+
 /-- Width-three GapLin has both promised sides at the upper soundness endpoint. Empty formulas
 still emit equations. -/
 example :
@@ -129,11 +145,13 @@ example :
 -- The sharper transfer has both promise sides at ε = 1/16. At ε = 1/8 the ratio reaches one.
 example :
     let Q := (GapHittingSet (33 / 32)).restrict {x | x.system.IsTwoUniform}
+    let R := (GapSetCover (33 / 32)).restrict {x | x.system.IsFrequencyTwo}
     ((∃ x, x ∈ (GapVertexCover (33 / 32)).yes) ∧
       ∃ x, x ∈ (GapVertexCover (33 / 32)).no) ∧
     ((∃ x, x ∈ Q.yes) ∧ ∃ x, x ∈ Q.no) ∧
+    ((∃ x, x ∈ R.yes) ∧ ∃ x, x ∈ R.no) ∧
     (GapVertexCover 1).no = ∅ := by
-  have h := polyTimeReducible_GapExactThreeSAT_GapVertexCover (s := 15 / 16) (by norm_num)
+  have h := SAT.mapsTo_toVertexCover_gap (s := 15 / 16) (by norm_num)
   rw [show (1 + (1 - 15 / 16) / 2 : ℝ) = 33 / 32 by norm_num] at h
   have hy : satFormula ∈ (GapExactThreeSAT (15 / 16)).yes := by
     simpa only [yes_GapExactThreeSAT] using satFormula_mem_yes
@@ -141,11 +159,19 @@ example :
     obtain ⟨hw, _⟩ := (mem_no_GapExactThreeSAT (by norm_num [s₀])).mp contradiction_mem_no
     exact (mem_no_GapExactThreeSAT (by norm_num)).mpr
       ⟨hw, by norm_num [GapExactThreeSAT.unsatVal_contradiction]⟩
-  obtain ⟨⟨yesCover, hyes⟩, ⟨noCover, hno⟩⟩ := nonempty_of_polyTimeReducible h hy hn
+  let yesCover := IndependentSet.toVertexCover (SAT.toIndependentSet satFormula)
+  let noCover := IndependentSet.toVertexCover (SAT.toIndependentSet GapExactThreeSAT.contradiction)
+  have hyes : yesCover ∈ (GapVertexCover (33 / 32)).yes := h.1 hy
+  have hno : noCover ∈ (GapVertexCover (33 / 32)).no := h.2 hn
   obtain ⟨hsy, hsn⟩ := VertexCover.mapsTo_toGapHittingSet (33 / 32)
+  obtain ⟨hcy, hcn⟩ := VertexCover.mapsTo_toSetCover_gap (33 / 32)
+  have hfreq (x : VertexCoverInstance) (hnd : x.graph.vertices.Nodup) :
+      (HittingSet.toSetCover (VertexCover.toGapHittingSet x)).system.IsFrequencyTwo :=
+    (VertexCover.isTwoUniform_edgeSetSystem x.graph).isFrequencyTwo_incidenceDual hnd
   refine ⟨⟨⟨yesCover, hyes⟩, ⟨noCover, hno⟩⟩,
     ⟨⟨_, hsy hyes, VertexCover.isTwoUniform_edgeSetSystem yesCover.graph⟩,
-      ⟨_, hsn hno, VertexCover.isTwoUniform_edgeSetSystem noCover.graph⟩⟩, ?_⟩
+      ⟨_, hsn hno, VertexCover.isTwoUniform_edgeSetSystem noCover.graph⟩⟩,
+    ⟨⟨_, hcy hyes, hfreq yesCover (by decide)⟩, ⟨_, hcn hno, hfreq noCover (by decide)⟩⟩, ?_⟩
   ext x
   simp [GapVertexCover, PromiseProblem.mem_no_gapMin]
 
