@@ -342,7 +342,7 @@ theorem exists_kernels_factorJointPMF_eq_sepJoint (L : Matrix X S ℝ) (R : Matr
   refine ⟨Function.extend Subtype.val (factorLeftKernel L R hL) (fun _ => P.map Prod.fst),
     Function.extend Subtype.val (factorRightKernel L R hR) (fun _ => P.map Prod.snd),
     (factorJointPMF_eq_sepJoint L R hL hR hZ).trans ?_⟩
-  simp only [sepJoint, PMF.bind_map, Subtype.val_injective.extend_apply]
+  simp only [sepJoint, PMF.bind_map, Function.comp_def, Subtype.val_injective.extend_apply]
 
 /-- **Ambient state-cardinality bottleneck for normalized nonnegative factors.** -/
 theorem mutualInfo_factorJointPMF_le_log_card (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
