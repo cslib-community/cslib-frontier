@@ -67,13 +67,13 @@ achieving success probability `1` whenever `0 < m` and `|R -> X| <= 2 ^ S`.
   and Non-Uniformity*][CorettiDodisGuoSteinberger2018] (Eurocrypt 2018).
 -/
 
-public section
-
 namespace Cslib.Crypto.AIROM.SaltedMultiTarget
 
 open Cslib.Crypto.AIROM Cslib.Crypto.AIROM.SaltedMultiTarget.Internal
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
+
+public section
 
 /-! ### Experiments and `AI-ROM` Games -/
 
@@ -491,6 +491,8 @@ theorem succProbability_saltedMultiInvertGame_unsaltedMultiTarget [DecidableEq X
   simp [Game.succProbability]
 
 end UnsaltedSeparation
+
+end
 
 /-! ### Checked Concrete Non-Vacuity and Separation Witnesses -/
 
