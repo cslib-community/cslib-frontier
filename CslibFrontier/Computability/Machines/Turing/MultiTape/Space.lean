@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Cslib.Computability.Machines.Turing.MultiTape.Space.Basic
 import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 import CslibFrontier.Foundations.Order.RelSeries
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Space bounds and work-tape windows
