@@ -349,18 +349,11 @@ theorem noSignalingValue_pow_one [Finite P] [∀ i, Finite (Q i)] :
     (G.noSignalingValue_le (G.pow 1).noSignalingValue_nonneg fun S => by
       simpa only [G.noSignalingWinProb_pow 1 S, pow_one] using
         (G.pow 1).noSignalingWinProb_le_noSignalingValue (S.pow 1))
-  have hlaw : (G.pow 1).questions = G.questions.map fun q i _ => q i := by
-    rw [pow_questions, show Probability.PMF.pi (fun _ : Fin 1 => G.questions) =
-        G.questions.map fun q _ => q by
-      ext q
-      rw [Probability.PMF.pi_apply, Fin.prod_univ_one, PMF.map_apply,
-        tsum_eq_single (q 0) fun r hr => ite_eq_right fun h => hr (congrFun h 0).symm]
-      exact (ite_eq_left (funext fun r => by rw [Fin.eq_zero r])).symm, PMF.map_comp]
-    rfl
   let S' := S.comapMap (fun _ x _ => x) (fun _ a => a 0)
   have hwin : (G.pow 1).noSignalingWinProb S = G.noSignalingWinProb S' := by
-    rw [noSignalingWinProb_eq, noSignalingWinProb_eq, answersWinProb_eq, answersWinProb_eq, hlaw,
-      PMF.bind_map, show (G.questions.bind fun q => (S'.answers q).map (q, ·)) =
+    rw [noSignalingWinProb_eq, noSignalingWinProb_eq, answersWinProb_eq, answersWinProb_eq,
+      G.pow_one_questions, PMF.bind_map,
+      show (G.questions.bind fun q => (S'.answers q).map (q, ·)) =
         (G.questions.bind fun q => (S.answers fun i _ => q i).map ((fun i (_ : Fin 1) => q i), ·)
           ).map fun qa => (fun i => qa.1 i 0, fun i => qa.2 i 0) by
       simp only [S', KPlayerNoSignalingStrategy.comapMap_answers, PMF.map_bind, PMF.map_comp,

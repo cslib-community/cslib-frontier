@@ -16,25 +16,48 @@ import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.Product.Reindex
 
 /-!
 # Non-decaying multiplayer no-signaling parallel repetition counterexamples (Holmgren-Yang 2019)
 
 Formalizes the multiplayer (`k ≥ 3`) non-decaying no-signaling parallel repetition counterexamples
-of [Holmgren and Yang, ECCC TR18-121 / STOC 2019][HolmgrenYang2019]: exact tensor and distributed
-repetition multiplicativity (`noSignalingValue_tensor`, `noSignalingValue_distributedPow`),
-Proposition 4.1 (`antiCorrelationGame k` has `honestRefereeNSValue = subNoSignalingValue = 1` vs
-`noSignalingValue = 2 / k`), Section 1.2.1 explicit `3`-player extension
-(`(1 / 3) * G.honestRefereeNSValue ≤ G.noSignalingValue`), Proposition 6.1 and Construction 6.2
-(`((antiCorrelationGame 3).pow n).noSignalingValue = 2 / 3` for all `n ≥ 1`), and Theorem 4
-(`nonDecayingNoSignalingGame k` with constant parallel-repetition value `(2 / 3) ^ (k / 3)`).
+of [Holmgren and Yang, ECCC TR18-121 / STOC 2019][HolmgrenYang2019] in the information-theoretic
+model (no computational bound): full no-signaling strategies constrain all query tuples,
+honest-referee no-signaling strategies constrain only supported query tuples, and sub-no-signaling
+strategies use sub-probability answer weights dominated by coalition marginal majorants. All
+`KPlayerGame` instances here use deterministic acceptance predicates, and `tensor` and
+`distributedPow` use common question and answer alphabets across blocks.
+
+* **Structural no-signaling API** (Section 6.2, Definition 6.3 and Proposition 6.4, pp. 21-23):
+  exact tensor and distributed-repetition multiplicativity (`noSignalingValue_tensor`,
+  `noSignalingValue_distributedPow`, `noSignalingValue_pow_distributedPow`) specialized to
+  deterministic acceptance and common alphabets.
+* **Proposition 4.1 and Definition 4.2** (pp. 10-11): the concrete `antiCorrelationGame k`
+  uniformly omits one player (fixing that player's unused answer preserves value); the source states
+  strict separation `honestRefereeNSValue = subNoSignalingValue = 1` vs `noSignalingValue < 1` for
+  `k ≥ 3` and proves the upper bound `≤ 2 / k`, while the Lean theorems extend this to exact
+  equality `= 2 / k` and include `k = 2` using the existing classical lower bound
+  `value_antiCorrelationGame`.
+* **Section 1.2.1 explicit `3`-player extension** (pp. 4-6): proves the value inequality
+  `(1 / 3) * G.honestRefereeNSValue ≤ G.noSignalingValue` specialized to deterministic acceptance
+  (the source proves pointwise domination in finite games with `[0, 1]`-valued payoffs).
+* **Section 6.1, Proposition 6.1 and Construction 6.2** (starting on p. 20, proof continuing on
+  p. 21): proves exact `((antiCorrelationGame 3).pow n).noSignalingValue = 2 / 3` for every `n ≥ 1`
+  via one shared random tag across rounds and fresh draws within each round, including on
+  off-support inputs.
+* **Section 6, Theorem 4** (exact `(2 / 3) ^ ⌊k / 3⌋` statement on p. 20; distributed-repetition
+  proof in Section 6.2, pp. 21-23): for each `k ≥ 3`, selects one `k`-player game
+  `nonDecayingNoSignalingGame k` (before quantifying over `n ≥ 1`) with constant parallel-repetition
+  no-signaling value `(2 / 3) ^ (k / 3) < 1` for every `n ≥ 1`.
 
 ## Main definitions
 
 * `Cslib.PCP.KPlayerGame.tensor`, `Cslib.PCP.KPlayerNoSignalingStrategy.tensor`,
   `Cslib.PCP.KPlayerGame.trivialGame`, `Cslib.PCP.KPlayerGame.distributedPow`: disjoint-player
-  tensor product, dummy-player game, and `m`-fold distributed repetition.
+  tensor product, dummy-player game, and `m`-fold distributed repetition (common alphabets,
+  deterministic acceptance).
 * `Cslib.PCP.KPlayerGame.antiCorrelationHonestRefereeStrategy`: perfect honest-referee strategy.
 * `Cslib.PCP.KPlayerGame.antiCorrelationThreeRound`,
   `Cslib.PCP.KPlayerGame.antiCorrelationThreePowStrategy`: Construction 6.2 strategy.
@@ -44,13 +67,15 @@ Proposition 4.1 (`antiCorrelationGame k` has `honestRefereeNSValue = subNoSignal
 
 * `Cslib.PCP.KPlayerGame.noSignalingValue_tensor`,
   `Cslib.PCP.KPlayerGame.noSignalingValue_distributedPow`,
-  `Cslib.PCP.KPlayerGame.noSignalingValue_pow_distributedPow`: structural no-signaling identities.
+  `Cslib.PCP.KPlayerGame.noSignalingValue_pow_distributedPow`: structural no-signaling identities
+  (Section 6.2, Proposition 6.4).
 * `Cslib.PCP.KPlayerGame.honestRefereeNSValue_antiCorrelationGame`,
   `Cslib.PCP.KPlayerGame.subNoSignalingValue_antiCorrelationGame`,
   `Cslib.PCP.KPlayerGame.noSignalingValue_antiCorrelationGame`,
-  `Cslib.PCP.KPlayerGame.noSignalingValue_antiCorrelationGame_lt_one`: Holmgren-Yang Prop. 4.1.
+  `Cslib.PCP.KPlayerGame.noSignalingValue_antiCorrelationGame_lt_one`: Holmgren-Yang Prop. 4.1
+  (with exact `= 2 / k` and `k = 2` Lean extensions).
 * `Cslib.PCP.KPlayerGame.one_third_mul_honestRefereeNSValue_le_noSignalingValue`: Holmgren-Yang
-  Section 1.2.1 explicit `3`-player extension inequality.
+  Section 1.2.1 explicit `3`-player extension value inequality (deterministic acceptance).
 * `Cslib.PCP.KPlayerGame.noSignalingValue_pow_antiCorrelationGame_three`: Holmgren-Yang Prop. 6.1.
 * `Cslib.PCP.KPlayerGame.noSignalingValue_pow_nonDecayingNoSignalingGame`,
   `Cslib.PCP.KPlayerGame.exists_nonDecaying_noSignaling_game`: Holmgren-Yang Theorem 4.
@@ -58,12 +83,15 @@ Proposition 4.1 (`antiCorrelationGame k` has `honestRefereeNSValue = subNoSignal
 ## References
 
 * [J. Holmgren and L. Yang, *The Parallel Repetition of Non-Signaling Games: Counterexamples and a
-  Dichotomy*, ECCC TR18-121 / STOC 2019][HolmgrenYang2019] (Section 1.2.1 pp. 4-5, Section 4
-  Proposition 4.1 and Definition 4.2 pp. 10-11, Section 6.1 Proposition 6.1 and Construction 6.2
-  pp. 20-21, Section 6.2 Definition 6.3 and Theorem 4 pp. 20-22).
-* Builds on `CslibFrontier.Probability.PMF.EventBind` authored by Samuel Schlesinger and
-  Renfei Zhou, and `CslibFrontier.Probability.PMF.{Event,Uniform}` authored by Josha Dekker,
-  Devon Tuma, Kexing Ying, Karn Seth, Samuel Schlesinger, and Renfei Zhou.
+  Dichotomy*, STOC 2019; full version ECCC TR18-121 (*Characterizing Parallel Repetition of
+  Non-Signaling Games: Counterexamples and a Dichotomy Theorem*, 2018, 25 pp.)][HolmgrenYang2019]
+  (Section 1.2.1 pp. 4-6; Section 4 Proposition 4.1 and Definition 4.2 pp. 10-11; Section 6
+  Theorem 4 p. 20; Section 6.1 Proposition 6.1 and Construction 6.2 pp. 20-21; Section 6.2
+  Definition 6.3, Proposition 6.4, and Proof of Theorem 4 pp. 21-23).
+* Builds on `CslibFrontier.Probability.PMF.UniformImage` authored by Christian Reitwiessner,
+  `CslibFrontier.Probability.PMF.EventBind` authored by Samuel Schlesinger and Renfei Zhou, and
+  `CslibFrontier.Probability.PMF.{Event,Uniform}` authored by Josha Dekker, Devon Tuma, Kexing
+  Ying, Karn Seth, Samuel Schlesinger, and Renfei Zhou.
 -/
 
 public section
@@ -121,7 +149,7 @@ namespace KPlayerGame
 section StructuralNS
 
 /-- Disjoint-player tensor product of two games sharing question alphabet `Q₀` and answer alphabet
-`A₀`: independent question tuples and conjunctive acceptance. -/
+`A₀`: independent question tuples and deterministic conjunctive acceptance. -/
 noncomputable def tensor {P₁ P₂ : Type*} {Q₀ A₀ : Type*}
     (G₁ : KPlayerGame P₁ (fun _ => Q₀) (fun _ => A₀))
     (G₂ : KPlayerGame P₂ (fun _ => Q₀) (fun _ => A₀)) :
@@ -409,9 +437,10 @@ theorem noSignalingValue_pow_trivialGame (P : Type*) [Finite P] (Q₀ A₀ : Typ
   exact h1 ▸ (((trivialGame P Q₀ A₀ q₀).pow n).winProb_le_value f).trans
     ((trivialGame P Q₀ A₀ q₀).pow n).value_le_noSignalingValue
 
-/-- **`m`-fold distributed repetition** ([Holmgren and Yang, Section 6.2, Definition 6.3,
-p. 21][HolmgrenYang2019]): `m` independent disjoint copies of a game `G` played in parallel by
-`Fin m × P` players. -/
+/-- **`m`-fold distributed repetition** ([Holmgren and Yang, ECCC TR18-121, Section 6.2,
+Definition 6.3, p. 21][HolmgrenYang2019]): `m` independent disjoint copies of a game `G` with
+deterministic acceptance and common question/answer alphabets `Q₀`, `A₀` across players, played in
+parallel by `Fin m × P` players. -/
 noncomputable def distributedPow {P : Type*} {Q₀ A₀ : Type*} [Finite P] [Finite Q₀]
     (G : KPlayerGame P (fun _ => Q₀) (fun _ => A₀)) (m : ℕ) :
     KPlayerGame (Fin m × P) (fun _ => Q₀) (fun _ => A₀) where
@@ -453,8 +482,10 @@ theorem distributedPow_pow {P : Type*} {Q₀ A₀ : Type*} [Finite P] [Finite Q�
     exact propext forall_comm
   exact KPlayerGame.ext hq ha
 
-/-- Exact no-signaling value of `m`-fold distributed repetition:
-`(G.distributedPow m).noSignalingValue = G.noSignalingValue ^ m`. -/
+/-- **Holmgren-Yang Proposition 6.4** ([Holmgren and Yang, ECCC TR18-121, Section 6.2,
+Proposition 6.4, pp. 21-23][HolmgrenYang2019]): exact full no-signaling value multiplicativity of
+`m`-fold distributed repetition, `(G.distributedPow m).noSignalingValue = G.noSignalingValue ^ m`,
+specialized to deterministic acceptance and common alphabets (with no computational bound). -/
 @[simp, scoped grind =]
 theorem noSignalingValue_distributedPow {P : Type*} {Q₀ A₀ : Type*} [Finite P] [Finite Q₀]
     (G : KPlayerGame P (fun _ => Q₀) (fun _ => A₀)) (m : ℕ) :
@@ -594,9 +625,11 @@ private theorem antiCorrelationHonestRefereeStrategy_noSignaling (k : ℕ) [NeZe
       eq_true (hnot₂ i hi), ↓reduceDIte]
     exact congrArg σ (hτ i hi)
 
-/-- Perfect honest-referee no-signaling strategy for `antiCorrelationGame k` (`k ≥ 2`), drawing a
-uniform bijection from the `k - 1` players receiving `true` onto `Fin (k - 1)`
-([Holmgren and Yang, ECCC TR18-121, Section 4, Proposition 4.1, p. 11][HolmgrenYang2019]). -/
+/-- Perfect honest-referee no-signaling strategy for `antiCorrelationGame k` (`k ≥ 2`): on the
+supported query omitting player `ℓ`, draws a uniform bijection from the `k - 1` active players
+receiving `true` onto `Fin (k - 1)` and fixes the omitted player `ℓ`'s unused answer to `0`
+(preserving value because `antiCorrelationGame` never inspects player `ℓ`'s answer)
+([Holmgren and Yang, ECCC TR18-121, Section 4, Proposition 4.1, pp. 10-11][HolmgrenYang2019]). -/
 noncomputable def antiCorrelationHonestRefereeStrategy (k : ℕ) [NeZero k] (hk : 2 ≤ k) :
     HonestRefereeNoSignalingStrategy (antiCorrelationGame k) where
   answers := antiCorrHonestAns k hk
@@ -619,8 +652,10 @@ theorem antiCorrelationHonestRefereeStrategy_answers (k : ℕ) [NeZero k] (hk : 
   rw [dite_eq_left_of_eq_true (eq_true h), hc]
   rfl
 
-/-- **Holmgren-Yang Proposition 4.1 (honest-referee value)**: for every `k ≥ 2`,
-`(antiCorrelationGame k).honestRefereeNSValue = 1`. -/
+/-- **Holmgren-Yang Proposition 4.1 (honest-referee value)** ([Holmgren and Yang, ECCC TR18-121,
+Section 4, Proposition 4.1, pp. 10-11][HolmgrenYang2019]): for every `k ≥ 2`,
+`(antiCorrelationGame k).honestRefereeNSValue = 1` (constraining supported queries; `k = 2` extends
+the source's `k ≥ 3` statement). -/
 @[simp, scoped grind =]
 theorem honestRefereeNSValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 ≤ k) :
     (antiCorrelationGame k).honestRefereeNSValue = 1 := by
@@ -648,8 +683,10 @@ theorem honestRefereeNSValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 �
     split_ifs at hval <;> exact hij (Fin.ext (by omega))
   exact h1 ▸ (antiCorrelationGame k).honestRefereeNSWinProb_le_honestRefereeNSValue _
 
-/-- **Holmgren-Yang Proposition 4.1 (sub-no-signaling value)**: for every `k ≥ 2`,
-`(antiCorrelationGame k).subNoSignalingValue = 1`. -/
+/-- **Holmgren-Yang Proposition 4.1 (sub-no-signaling value)** ([Holmgren and Yang, ECCC TR18-121,
+Section 3 Proposition 3.6 and Section 4 Proposition 4.1, pp. 10-11][HolmgrenYang2019]): for every
+`k ≥ 2`, `(antiCorrelationGame k).subNoSignalingValue = 1` (sub-probability answer weights with
+coalition majorants; `k = 2` extends the source's `k ≥ 3` statement). -/
 @[simp, scoped grind =]
 theorem subNoSignalingValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 ≤ k) :
     (antiCorrelationGame k).subNoSignalingValue = 1 :=
@@ -657,9 +694,11 @@ theorem subNoSignalingValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 ≤
     (honestRefereeNSValue_antiCorrelationGame k hk ▸
       (antiCorrelationGame k).honestRefereeNSValue_le_subNoSignalingValue)
 
-/-- **Holmgren-Yang Proposition 4.1 (no-signaling upper bound)**: by comparing every supported
-query against the all-`true` query and applying the pigeonhole principle on `Fin k → Fin (k - 1)`,
-every full no-signaling strategy wins `antiCorrelationGame k` with probability at most `2 / k`. -/
+/-- **Holmgren-Yang Proposition 4.1 (no-signaling upper bound)** ([Holmgren and Yang, ECCC
+TR18-121, Section 4, Proposition 4.1, p. 11][HolmgrenYang2019]): by comparing every supported
+query against the all-`true` query under full no-signaling (all queries constrained, no
+computational bound) and applying the pigeonhole principle on `Fin k → Fin (k - 1)`, every full
+no-signaling strategy wins `antiCorrelationGame k` with probability at most `2 / k`. -/
 theorem noSignalingWinProb_antiCorrelationGame_le (k : ℕ) [NeZero k]
     (S : KPlayerNoSignalingStrategy (Fin k) (fun _ => Bool) (fun _ => Fin (k - 1))) :
     (antiCorrelationGame k).noSignalingWinProb S ≤ 2 / (k : ℝ) := by
@@ -716,8 +755,11 @@ theorem noSignalingWinProb_antiCorrelationGame_le (k : ℕ) [NeZero k]
   rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal]
   ring
 
-/-- **Holmgren-Yang Proposition 4.1 (exact no-signaling value)**: for every `k ≥ 2`,
-`(antiCorrelationGame k).noSignalingValue = 2 / k`. -/
+/-- **Exact no-signaling value of `antiCorrelationGame k`** (`k ≥ 2`):
+`(antiCorrelationGame k).noSignalingValue = 2 / k`. Proposition 4.1
+([Holmgren and Yang, ECCC TR18-121, Section 4, pp. 10-11][HolmgrenYang2019]) proves the upper bound
+`≤ 2 / k` for `k ≥ 3`; exact equality and `k = 2` are Lean extensions combining that upper bound
+with the existing classical lower bound `value_antiCorrelationGame`. -/
 theorem noSignalingValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 ≤ k) :
     (antiCorrelationGame k).noSignalingValue = 2 / (k : ℝ) :=
   le_antisymm
@@ -725,7 +767,8 @@ theorem noSignalingValue_antiCorrelationGame (k : ℕ) [NeZero k] (hk : 2 ≤ k)
       (noSignalingWinProb_antiCorrelationGame_le k))
     (value_antiCorrelationGame k hk ▸ (antiCorrelationGame k).value_le_noSignalingValue)
 
-/-- **Holmgren-Yang Proposition 4.1 (strict separation)**: for every `k ≥ 3`,
+/-- **Holmgren-Yang Proposition 4.1 (strict separation)** ([Holmgren and Yang, ECCC TR18-121,
+Section 4, Proposition 4.1, pp. 10-11][HolmgrenYang2019]): for every `k ≥ 3`,
 `(antiCorrelationGame k).noSignalingValue < 1` while `honestRefereeNSValue = 1`. -/
 theorem noSignalingValue_antiCorrelationGame_lt_one (k : ℕ) [NeZero k] (hk : 3 ≤ k) :
     (antiCorrelationGame k).noSignalingValue < 1 := by
@@ -836,9 +879,12 @@ private theorem bind_map_snd_left {α β γ : Type*} {μ : PMF (α × β)} {ν�
   rfl
 
 /-- **Holmgren-Yang Section 1.2.1 explicit `3`-player extension** ([Holmgren and Yang, ECCC
-TR18-121, Section 1.2.1, pp. 4-5][HolmgrenYang2019]): every honest-referee no-signaling strategy `H`
-for a `3`-player game extends to a full no-signaling strategy with winning probability at least
-`(1 / 3) * G.honestRefereeNSWinProb H`. -/
+TR18-121, Section 1.2.1, pp. 4-6][HolmgrenYang2019]): every honest-referee no-signaling strategy `H`
+(constrained on supported queries) for a `3`-player game with deterministic acceptance extends to a
+full no-signaling strategy (constrained on all queries, no computational bound) with winning
+probability at least `(1 / 3) * G.honestRefereeNSWinProb H`. Specialized here to the value
+inequality for deterministic acceptance; the source proves pointwise domination in finite games
+with `[0, 1]`-valued payoffs. -/
 theorem exists_noSignaling_extension_three {Q : Fin 3 → Type v} {A : Fin 3 → Type w}
     (G : KPlayerGame (Fin 3) Q A) (H : HonestRefereeNoSignalingStrategy G) :
     ∃ S : KPlayerNoSignalingStrategy (Fin 3) Q A,
@@ -902,8 +948,10 @@ theorem exists_noSignaling_extension_three {Q : Fin 3 → Type v} {A : Fin 3 →
           ).trans_eq' (by simp [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin])) bot_le
     else by simp [(PMF.apply_eq_zero_iff G.questions q).mpr hqs])
 
-/-- **Holmgren-Yang Section 1.2.1 value inequality**: for every `3`-player game `G`,
-`(1 / 3) * G.honestRefereeNSValue ≤ G.noSignalingValue`. -/
+/-- **Holmgren-Yang Section 1.2.1 value inequality** ([Holmgren and Yang, ECCC TR18-121,
+Section 1.2.1, pp. 4-6][HolmgrenYang2019]): for every `3`-player game `G` with deterministic
+acceptance, `(1 / 3) * G.honestRefereeNSValue ≤ G.noSignalingValue` (specialized to deterministic
+acceptance; the source proves pointwise domination in finite games with `[0, 1]`-valued payoffs). -/
 theorem one_third_mul_honestRefereeNSValue_le_noSignalingValue {Q : Fin 3 → Type v}
     {A : Fin 3 → Type w} (G : KPlayerGame (Fin 3) Q A) :
     (1 / 3 : ℝ) * G.honestRefereeNSValue ≤ G.noSignalingValue := by
@@ -940,9 +988,11 @@ private noncomputable def pairEq (b₁ b₂ : Bool) : PMF (Fin 2 × Fin 2) :=
   (Probability.PMF.uniformOfFintype (Fin 2 × Fin 2)).map fun uv =>
     (uv.1, if b₁ && b₂ then uv.1 else uv.2)
 
-/-- Single-round `3`-player kernel for Construction 6.2: when `allTrue = true`, runs the
-player-`b` pivot kernel; when `allTrue = false`, runs the correlated kernel for `b = 0` and the
-anti-correlated kernel for `b ≠ 0`. -/
+/-- Single-round `3`-player kernel for Construction 6.2
+([Holmgren and Yang, ECCC TR18-121, Section 6.1, pp. 20-21][HolmgrenYang2019]): given the shared
+random tag `b : Fin 3`, draws fresh uniform randomness within the round for every query (including
+off-support inputs), running the player-`b` pivot kernel when `allTrue = true` and the correlated
+(`b = 0`) or anti-correlated (`b ≠ 0`) kernel when `allTrue = false`. -/
 noncomputable def antiCorrelationThreeRound (allTrue : Bool) (b : Fin 3) (q : Fin 3 → Bool) :
     PMF (Fin 3 → Fin 2) :=
   (Probability.PMF.uniformOfFintype (Fin 2 × Fin 2 × Fin 2)).map fun ⟨u, v, w⟩ =>
@@ -1040,10 +1090,12 @@ private theorem antiCorrelationThreePowStrategy_noSignaling (n : ℕ) :
       Function.update_of_ne (by fin_cases i <;> decide : i + 1 ≠ i),
       Function.update_of_ne (by fin_cases i <;> decide : i + 2 ≠ i)]
 
-/-- **Holmgren-Yang Construction 6.2** ([Holmgren and Yang, ECCC TR18-121, Section 6.1, p.
-21][HolmgrenYang2019]): explicit `n`-fold no-signaling strategy for `(antiCorrelationGame 3).pow n`
-mixing anti-correlated and correlated rounds over `Fin 3`, achieving winning probability `2 / 3`
-for every `n ≥ 1`. -/
+/-- **Holmgren-Yang Construction 6.2** ([Holmgren and Yang, ECCC TR18-121, Section 6.1,
+pp. 20-21][HolmgrenYang2019], starting on printed p. 20 with proof continuing on p. 21): explicit
+full no-signaling strategy for `(antiCorrelationGame 3).pow n` (all queries constrained, no
+computational bound) that draws one shared random tag `b : Fin 3` across all `n` rounds and fresh
+independent per-round draws via `antiCorrelationThreeRound`, including on off-support inputs,
+achieving winning probability at least `2 / 3` (exact `2 / 3` for `n ≥ 1`). -/
 noncomputable def antiCorrelationThreePowStrategy (n : ℕ) :
     KPlayerNoSignalingStrategy (Fin 3) (fun _ => Fin n → Bool) (fun _ => Fin n → Fin 2) :=
   KPlayerNoSignalingStrategy.ofSingleUpdate (antiCorrThreeAns n)
@@ -1060,8 +1112,9 @@ theorem antiCorrelationThreePowStrategy_answers (n : ℕ) (x : Fin 3 → Fin n �
   rw [antiCorrelationThreePowStrategy, KPlayerNoSignalingStrategy.ofSingleUpdate_answers,
     antiCorrThreeAns]
 
-/-- Construction 6.2 achieves winning probability at least `2 / 3` in
-`(antiCorrelationGame 3).pow n` for every `n : ℕ`. -/
+/-- Construction 6.2 ([Holmgren and Yang, ECCC TR18-121, Section 6.1, pp. 20-21][HolmgrenYang2019])
+achieves winning probability at least `2 / 3` in `(antiCorrelationGame 3).pow n` for every
+`n : ℕ`. -/
 theorem two_thirds_le_noSignalingWinProb_antiCorrelationGame_three_pow (n : ℕ) :
     (2 / 3 : ℝ) ≤ ((antiCorrelationGame 3).pow n).noSignalingWinProb
       (antiCorrelationThreePowStrategy n) := by
@@ -1123,9 +1176,10 @@ theorem two_thirds_le_noSignalingWinProb_antiCorrelationGame_three_pow (n : ℕ)
     · exact mul_le_mul_of_nonneg_left (hpt x hx) bot_le
     · simp [(PMF.apply_eq_zero_iff _ x).mpr hx]
 
-/-- **Holmgren-Yang Proposition 6.1** ([Holmgren and Yang, ECCC TR18-121, Section 6.1, p.
-20][HolmgrenYang2019]): for every `n ≥ 1`, the `n`-fold parallel repetition of the `3`-player
-anti-correlation game has exact no-signaling value `2 / 3` (no decay whatsoever!). -/
+/-- **Holmgren-Yang Proposition 6.1** ([Holmgren and Yang, ECCC TR18-121, Section 6.1,
+pp. 20-21][HolmgrenYang2019], Proposition 6.1 and Construction 6.2 starting on printed p. 20 with
+proof continuing on p. 21): for every `n ≥ 1`, the `n`-fold parallel repetition of the `3`-player
+anti-correlation game has exact full no-signaling value `2 / 3`. -/
 theorem noSignalingValue_pow_antiCorrelationGame_three {n : ℕ} (hn : 1 ≤ n) :
     ((antiCorrelationGame 3).pow n).noSignalingValue = 2 / 3 :=
   le_antisymm
@@ -1142,8 +1196,9 @@ end Construction62
 section Theorem4
 
 /-- **Explicit `k`-player non-decaying no-signaling game** ([Holmgren and Yang, ECCC TR18-121,
-Section 6.2, Theorem 4, pp. 21-22][HolmgrenYang2019]): `k / 3` disjoint copies of
-`antiCorrelationGame 3` tensored with `k % 3` dummy players. -/
+Section 6 Theorem 4 p. 20 and Section 6.2 Definition 6.3 and Proof of Theorem 4
+pp. 21-23][HolmgrenYang2019]): `k / 3` disjoint copies of `antiCorrelationGame 3` tensored with
+`k % 3` dummy players (deterministic acceptance and common alphabets `Bool`, `Fin 2`). -/
 noncomputable def nonDecayingNoSignalingGame (k : ℕ) :
     KPlayerGame (Fin k) (fun _ => Bool) (fun _ => Fin 2) :=
   (((antiCorrelationGame 3).distributedPow (k / 3)).tensor
@@ -1163,8 +1218,11 @@ theorem nonDecayingNoSignalingGame_eq (k : ℕ) :
             (Equiv.sumCongr finProdFinEquiv.symm (Equiv.refl _)))) := by
   rw [nonDecayingNoSignalingGame]
 
-/-- **Holmgren-Yang Theorem 4 (exact value formula)**: for every `k : ℕ` and every `n ≥ 1`,
-`((nonDecayingNoSignalingGame k).pow n).noSignalingValue = (2 / 3) ^ (k / 3)`. -/
+/-- **Holmgren-Yang Theorem 4 (exact value formula)** ([Holmgren and Yang, ECCC TR18-121,
+Section 6 Theorem 4 p. 20 and Section 6.2 Definition 6.3, Proposition 6.4, and Proof of Theorem 4
+pp. 21-23][HolmgrenYang2019]): for every `k : ℕ` and every `n ≥ 1`,
+`((nonDecayingNoSignalingGame k).pow n).noSignalingValue = (2 / 3) ^ (k / 3)`, matching the exact
+`(2 / 3) ^ ⌊k / 3⌋` formula stated on printed p. 20. -/
 theorem noSignalingValue_pow_nonDecayingNoSignalingGame (k : ℕ) {n : ℕ} (hn : 1 ≤ n) :
     ((nonDecayingNoSignalingGame k).pow n).noSignalingValue = (2 / 3 : ℝ) ^ (k / 3) := by
   rw [nonDecayingNoSignalingGame_eq,
@@ -1189,10 +1247,12 @@ theorem noSignalingValue_pow_nonDecayingNoSignalingGame_lt_one {k : ℕ} (hk : 3
   rw [noSignalingValue_pow_nonDecayingNoSignalingGame k hn]
   exact pow_lt_one₀ (by norm_num) (by norm_num) (Nat.div_pos hk (by omega)).ne'
 
-/-- **Holmgren-Yang Theorem 4** ([Holmgren and Yang, ECCC TR18-121 / STOC 2019, Section 6.2,
-Theorem 4, pp. 21-22][HolmgrenYang2019]): for every `k ≥ 3`, there exists a finite `k`-player game
-`G` with `G.noSignalingValue < 1` whose `n`-fold parallel repetition no-signaling value stays
-constantly equal to `(2 / 3) ^ (k / 3) > 0` for all `n ≥ 1`. -/
+/-- **Holmgren-Yang Theorem 4** ([Holmgren and Yang, ECCC TR18-121, Section 6 Theorem 4 p. 20 and
+Section 6.2 Definition 6.3, Proposition 6.4, and Proof of Theorem 4 pp. 21-23][HolmgrenYang2019]):
+for each `k ≥ 3`, selects one finite `k`-player game `G` (before quantifying over `n ≥ 1`, with
+deterministic acceptance and common alphabets, under full no-signaling with no computational bound)
+such that `G.noSignalingValue < 1` and `(G.pow n).noSignalingValue = (2 / 3) ^ (k / 3)` for every
+`n ≥ 1`. -/
 theorem exists_nonDecaying_noSignaling_game {k : ℕ} (hk : 3 ≤ k) :
     ∃ G : KPlayerGame (Fin k) (fun _ => Bool) (fun _ => Fin 2),
       G.noSignalingValue < 1 ∧
@@ -1208,8 +1268,9 @@ end Theorem4
 
 section BoundaryWitnesses
 
-/-- Boundary witness contrasting `k = 2` (where `antiCorrelationGame 2` has `noSignalingValue = 1`)
-against `k = 3, 4, 5, 6` and `n = 0, 1, 100` for Holmgren-Yang Prop. 4.1, Prop. 6.1, and Thm. 4. -/
+/-- Boundary witness distinguishing `k = 2` (`antiCorrelationGame 2` has `noSignalingValue = 1`),
+`k = 3` single-shot vs zero rounds (`n = 0`, value `1`) vs `n = 100` (`2 / 3`), one padded block
+(`k = 4`, `n = 100`, value `2 / 3`), and two blocks (`k = 6`, `n = 100`, value `4 / 9`). -/
 private example :
     (antiCorrelationGame 2).noSignalingValue = 1 ∧
     (antiCorrelationGame 3).honestRefereeNSValue = 1 ∧

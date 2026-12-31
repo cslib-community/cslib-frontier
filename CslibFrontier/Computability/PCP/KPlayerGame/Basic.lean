@@ -401,6 +401,19 @@ theorem pow_questions [Finite P] [∀ i, Finite (Q i)] (n : ℕ) :
       (Probability.PMF.pi fun _ : Fin n => G.questions).map fun q i r => q r i := by
   rw [pow]
 
+/-- The `1`-fold parallel repetition question distribution is `G.questions` wrapped in `Fin 1`. -/
+@[simp, scoped grind =]
+theorem pow_one_questions [Finite P] [∀ i, Finite (Q i)] :
+    (G.pow 1).questions = G.questions.map fun q i _ => q i := by
+  have hpi : Probability.PMF.pi (fun _ : Fin 1 => G.questions) =
+      G.questions.map fun q _ => q := by
+    ext q
+    rw [Probability.PMF.pi_apply, Fin.prod_univ_one, PMF.map_apply,
+      tsum_eq_single (q 0) fun r hr => ite_eq_right fun h => hr (congrFun h 0).symm]
+    exact (ite_eq_left (funext fun r => by rw [Fin.eq_zero r])).symm
+  rw [pow_questions, hpi, PMF.map_comp]
+  rfl
+
 /-- Acceptance predicate of the `n`-fold parallel repetition `G.pow n`. -/
 @[simp]
 theorem pow_accepts [Finite P] [∀ i, Finite (Q i)] (n : ℕ)
@@ -442,21 +455,12 @@ theorem value_pow_zero [Finite P] [∀ i, Finite (Q i)] : (G.pow 0).value = 1 :=
 /-- The `1`-fold parallel repetition has the exact classical value of `G`. -/
 @[simp, scoped grind =]
 theorem value_pow_one [Finite P] [∀ i, Finite (Q i)] : (G.pow 1).value = G.value := by
-  have hlaw : (G.pow 1).questions = G.questions.map fun q i _ => q i := by
-    have hpi : Probability.PMF.pi (fun _ : Fin 1 => G.questions) =
-        G.questions.map fun q _ => q := by
-      ext q
-      rw [Probability.PMF.pi_apply, Fin.prod_univ_one, PMF.map_apply,
-        tsum_eq_single (q 0) fun r hr => ite_eq_right fun h => hr (congrFun h 0).symm]
-      exact (ite_eq_left (funext fun r => by rw [Fin.eq_zero r])).symm
-    rw [pow_questions, hpi, PMF.map_comp]
-    rfl
   refine le_antisymm ((G.pow 1).value_le G.value_nonneg fun f => ?_)
     (G.value_le (G.pow 1).value_nonneg fun f => by
       simpa only [G.winProb_pow 1 f, pow_one] using
         (G.pow 1).winProb_le_value fun i x r => f i (x r))
   have hwin : (G.pow 1).winProb f = G.winProb fun i x => f i (fun _ => x) 0 := by
-    rw [winProb, hlaw, PMF.toOuterMeasure_map_apply, winProb]
+    rw [winProb, G.pow_one_questions, PMF.toOuterMeasure_map_apply, winProb]
     congr 2
     ext q
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, pow_accepts, Fin.forall_fin_one]

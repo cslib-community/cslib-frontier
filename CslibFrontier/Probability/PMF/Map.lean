@@ -20,8 +20,6 @@ import CslibFrontier.Probability.PMF.Bind
 * `Cslib.Probability.PMF.map_apply_le_mul`: relabeling preserves a pointwise ratio bound.
 * `Cslib.Probability.PMF.map_apply_toReal`: finite fiber sums.
 * `Cslib.Probability.PMF.uniformOfFintype_map_apply`: uniform image masses from fiber sizes.
-* `Cslib.Probability.PMF.uniformOfFintype_map_eq_of_card`: fiber-count criterion for equality of
-  mapped uniform distributions.
 * `Cslib.Probability.PMF.bind_map_prodMk_apply`: point masses of a pairing bind.
 * `Cslib.Probability.PMF.map_injective`: injective encodings preserve equality of distributions.
 * `Cslib.Probability.PMF.map_apply_of_injective`: an injective map preserves point masses.
@@ -86,22 +84,6 @@ theorem uniformOfFintype_map_apply [Fintype α] [Nonempty α] (f : α → β) (b
   simp only [PMF.map_apply, uniformOfFintype_apply, tsum_fintype,
     ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv,
     Nat.card_eq_fintype_card, Fintype.card_subtype, eq_comm]
-
-/-- Two mapped finite uniform distributions agree if every fiber has the same relative size. -/
-theorem uniformOfFintype_map_eq_of_card {γ : Type*} [Fintype α] [Nonempty α] [Fintype β]
-    [Nonempty β] [DecidableEq γ] (f : α → γ) (g : β → γ)
-    (h : ∀ c : γ, (Finset.univ.filter fun a => f a = c).card * Fintype.card β =
-      (Finset.univ.filter fun b => g b = c).card * Fintype.card α) :
-    (uniformOfFintype α).map f = (uniformOfFintype β).map g := by
-  ext c
-  rw [uniformOfFintype_map_apply, uniformOfFintype_map_apply, Nat.card_eq_fintype_card,
-    Nat.card_eq_fintype_card, Fintype.card_subtype, Fintype.card_subtype]
-  have ha0 : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hb0 : (Fintype.card β : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  refine (ENNReal.div_eq_div_iff ?_ ?_ ?_ ?_).mpr (by
-      rw [mul_comm, mul_comm (Fintype.card α : ℝ≥0∞)]
-      exact_mod_cast h c) <;>
-    first | exact ha0 | exact hb0 | exact ENNReal.natCast_ne_top _
 
 /-- Evaluating the pairing bind `p.bind fun a => (f a).map (a, ·)` at `pair` gives
 `p pair.1 * f pair.1 pair.2`. -/
