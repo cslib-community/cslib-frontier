@@ -635,6 +635,23 @@ theorem ExactlyOn.prodDirectSum {s₁ s₂ ℓ : ℕ} {P : CLFun F (Fin s₁) �
   rw [← union_map_castAdd_natAdd s₁ s₂]
   exact (hP.mapEmb _).directSum (hQ.mapEmb _) (disjoint_map_castAdd_natAdd s₁ s₂)
 
+end CLFun
+
+/-- Restricting `regComplProj` of a disjoint embedded union `S₁.map e₁ ∪ S₂.map e₂` along `e₁`
+and `e₂` recovers `regComplProj S₁` and `regComplProj S₂` on the respective pullbacks. -/
+theorem regComplProj_union_map_comp {F : Type*} [Semiring F]
+    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
+    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
+    (S₁ : Finset ι₁) (S₂ : Finset ι₂) (x : ι → F) :
+    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₁ = regComplProj S₁ (x ∘ e₁) ∧
+    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₂ = regComplProj S₂ (x ∘ e₂) :=
+  ⟨funext fun i => by simp [Finset.mem_map, hdisj i],
+    funext fun j => by simp [Finset.mem_map, fun i => (hdisj i j).symm]⟩
+
+namespace CLFun
+
+variable {F : Type u} [Semiring F] {ι : Type v} [DecidableEq ι] {ℓ : ℕ}
+
 /-- Truncated evaluation of a disjoint-embedding direct sum splits into the left and right
 truncated evaluations along `e₁` and `e₂`. -/
 theorem eval_truncate_mapEmb_directSum {ι₁ ι₂ : Type*} [DecidableEq ι₁] [DecidableEq ι₂]
@@ -663,10 +680,7 @@ theorem eval_truncate_mapEmb_directSum {ι₁ ι₂ : Type*} [DecidableEq ι₁]
             exact hdisj i j heq
         have hL₁ : (L₁.mapEmb e₁ x) ∘ e₁ = L₁ (x ∘ e₁) := funext (L₁.mapEmb_apply_emb e₁ x)
         have hL₂ : (L₂.mapEmb e₂ x) ∘ e₂ = L₂ (x ∘ e₂) := funext (L₂.mapEmb_apply_emb e₂ x)
-        have hC₁ : (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₁ = regComplProj S₁ (x ∘ e₁) :=
-          funext fun i => by simp [Finset.mem_map, hdisj i]
-        have hC₂ : (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₂ = regComplProj S₂ (x ∘ e₂) :=
-          funext fun j => by simp [Finset.mem_map, fun i => (hdisj i j).symm]
+        obtain ⟨hC₁, hC₂⟩ := regComplProj_union_map_comp hdisj S₁ S₂ x
         have hstep :
             ((((cons S₁ L₁ next₁).mapEmb e₁).directSum
                 ((cons S₂ L₂ next₂).mapEmb e₂)).truncate (k + 1)).eval x =

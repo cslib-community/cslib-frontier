@@ -218,22 +218,6 @@ private theorem bitsToVec_comp_natAddEmb {s₁ s₂ : ℕ} (w : List Bool) :
   simp only [Function.comp_apply, bitsToVec, toZModSpace_apply, Fin.natAddEmb_apply,
     Fin.val_natAdd, List.getD_eq_getElem?_getD, List.getElem?_drop]
 
-private theorem regComplProj_union_map_comp {F : Type*} [Semiring F]
-    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
-    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
-    (S₁ : Finset ι₁) (S₂ : Finset ι₂) (x : ι → F) :
-    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₁ = regComplProj S₁ (x ∘ e₁) ∧
-    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₂ = regComplProj S₂ (x ∘ e₂) := by
-  refine ⟨funext fun i => ?_, funext fun j => ?_⟩
-  · have hnot : e₁ i ∉ S₂.map e₂ := by
-      simp only [Finset.mem_map, not_exists, not_and]
-      exact fun j _ => hdisj i j
-    simp [hnot]
-  · have hnot : e₂ j ∉ S₁.map e₁ := by
-      simp only [Finset.mem_map, not_exists, not_and]
-      exact fun i _ => (hdisj i j).symm
-    simp [hnot]
-
 private theorem mapOfPrefix_mapEmb_directSum {F : Type*} [Semiring F]
     {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
     {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
