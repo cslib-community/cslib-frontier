@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PKE.Protocol
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Plain-Model Unauthenticated MITM Impossibility for UC Public-Key Encryption
@@ -32,8 +34,8 @@ Here, `PlainUnauthPKE SK` (in `CslibFrontier.Crypto.Protocols.UC.Impossibility.P
 over an unauthenticated network (`UnauthPKENetQ` / `UnauthPKENetR`) with no authenticated channel or
 PKI: `deliver0` delivers party `0`'s own generated `pk0` to `0.poll` (never overwriting honest party
 `0`'s local output), party `0` exposes `pk0` on `readKey`, while party `1` encrypts under `netPK`
-delivered via `deliverKey` (ignoring the untrusted `pk'` hint in `PKEInput.encrypt pk' m`) and
-exposes its ciphertext on `readCiphertext`.
+delivered via `deliverKey` (ignoring the `pk'` parameter in `PKEInput.encrypt pk' m` that `fpke`
+treats as authoritative) and exposes its ciphertext on `readCiphertext`.
 
 At `C = empty` with `dummyAdversary`:
 * `mitmEnv P m0 m1 b` lets party `0` output `pk0`, draws a fresh `(pkA, skA) <- P.keyGen kappa`,
@@ -65,13 +67,11 @@ Scope and caveats:
   `Cslib.Crypto.Protocols.UC.UnauthPending0`, `Cslib.Crypto.Protocols.UC.UnauthReady0`,
   `Cslib.Crypto.Protocols.UC.UnauthPKEState`.
 * `Cslib.Crypto.Protocols.UC.PlainUnauthPKE`,
-  `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.ofWordPKEScheme`,
   `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.decryptGame`,
   `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.decryptProb`,
   `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.PerfectlyCorrect`,
   `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.toProtocol`.
-* `Cslib.Crypto.Protocols.UC.fpkeHonestPending1View`,
-  `Cslib.Crypto.Protocols.UC.honestDecryptEnv`, `Cslib.Crypto.Protocols.UC.mitmEnv`.
+* `Cslib.Crypto.Protocols.UC.honestDecryptEnv`, `Cslib.Crypto.Protocols.UC.mitmEnv`.
 
 ## Main results
 
@@ -232,7 +232,7 @@ theorem eval_exec_honestDecryptEnv {SK : Type} (P : PlainUnauthPKE SK)
 /-- Deterministic backdoor step of `corruptRouter empty (fpke validMsg dummy).toProtocol` once
 `s.pk = some pk`, `s.pending0 = none`, `s.decryptorCorrupt = false`, and `s.pending1` is either
 `none` (`false`) or `some (pk, m)` with `dummy kappa m = d` (`true`). -/
-@[expose] def fpkeHonestPending1Step (pk d : List Bool)
+private def fpkeHonestPending1Step (pk d : List Bool)
     (q : RoutedNetQ 2 PKEInput PKEBackQ) (hasPending1 : Bool) :
     RoutedNetR PKEOutput PKEBackR × Bool :=
   match q with
@@ -246,7 +246,7 @@ theorem eval_exec_honestDecryptEnv {SK : Type} (P : PlainUnauthPKE SK)
 
 /-- Single-bit machine capturing the adversary's entire view of `fpke` after party `0` registers
 `pk` and party `1` submits an encryption with leakage `d` (at `C = empty`). -/
-@[expose] def fpkeHonestPending1View (pk d : List Bool) :
+private def fpkeHonestPending1View (pk d : List Bool) :
     Machine OracleSpec.empty
       (netSpec (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) where
   State := Bool
@@ -260,18 +260,6 @@ private def FPKEHonestRel (dummy : ℕ → List Bool → List Bool) (κ : ℕ)
     | false => s.pending1 = none
     | true => ∃ m, s.pending1 = some (pk, m) ∧ dummy κ m = d
 
-private theorem fpke_empty_handle_backdoor
-    (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
-    (κ : ℕ) (bq : PKEBackQ) (s : PKEState) :
-    ((corruptRouter (∅ : Finset (Fin 2)) ((fpke validMsg dummy).toProtocol κ ∅)).handle
-      (.inr (.inr bq))).run s =
-      pure (.inr (PKEState.backdoor dummy bq s).1, (PKEState.backdoor dummy bq s).2) := by
-  rw [corruptRouter_handle_inr_inr]
-  change (Prod.map Sum.inr id <$>
-    ProbOracleComp.sample (pure (PKEState.backdoor dummy bq s))) = _
-  simp only [ProbOracleComp.sample_pure, map_pure]
-  rfl
-
 private theorem handle_corruptRouter_fpke_honestPending1
     (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
     (κ : ℕ) (pk d : List Bool)
@@ -281,235 +269,47 @@ private theorem handle_corruptRouter_fpke_honestPending1
       ((corruptRouter (∅ : Finset (Fin 2)) ((fpke validMsg dummy).toProtocol κ ∅)).handle
         (.inr q)).run s = pure ((fpkeHonestPending1Step pk d q b).1, s') ∧
       FPKEHonestRel dummy κ pk d s' (fpkeHonestPending1Step pk d q b).2 := by
+  rw [(fpke validMsg dummy).corruptRouter_handle_inr_run_pure κ ∅
+    (onIn := PKEState.input validMsg) (onBack := PKEState.backdoor dummy)
+    (fun _ _ _ => rfl) (fun _ _ => rfl) q s]
   obtain ⟨hκ, hcor, hpk, hp0, hp1⟩ := hrel
   rcases q with ⟨i, x⟩ | bq
-  · exact ⟨s, by rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i) x]; rfl,
-      hκ, hcor, hpk, hp0, hp1⟩
-  · cases bq with
-    | readPending0 =>
-      exact ⟨s, by rw [fpke_empty_handle_backdoor]; simp only [PKEState.backdoor, hp0,
-        fpkeHonestPending1Step]; rfl, hκ, hcor, hpk, hp0, hp1⟩
-    | readPending1 =>
-      cases b with
-      | false =>
-        exact ⟨s, by rw [fpke_empty_handle_backdoor]; simp only [PKEState.backdoor, hp1,
-          fpkeHonestPending1Step]; rfl, hκ, hcor, hpk, hp0, hp1⟩
-      | true =>
-        obtain ⟨m, hm, hd⟩ := hp1
-        exact ⟨s, by rw [fpke_empty_handle_backdoor]; simp only [PKEState.backdoor, hm, hcor, hpk,
-          hκ, hd, fpkeHonestPending1Step, Bool.not_false, beq_self_eq_true, Bool.and_self,
-          ↓reduceIte]; rfl, hκ, hcor, hpk, hp0, ⟨m, hm, hd⟩⟩
-    | deliverKeyGen _ =>
-      exact ⟨s, by rw [fpke_empty_handle_backdoor]; simp only [PKEState.backdoor, hpk,
-        fpkeHonestPending1Step, Option.isNone_some, Bool.false_and, Bool.false_eq_true,
-        ↓reduceIte]; rfl, hκ, hcor, hpk, hp0, hp1⟩
-    | deliverEncrypt c =>
-      cases b with
-      | false =>
-        exact ⟨s, by rw [fpke_empty_handle_backdoor]; simp only [PKEState.backdoor, hp1,
-          fpkeHonestPending1Step]; rfl, hκ, hcor, hpk, hp0, hp1⟩
-      | true =>
-        obtain ⟨m, hm, _⟩ := hp1
-        exact ⟨{ s with
-            pending1 := none, ready1 := some (.ciphertext c),
-            table := if !s.decryptorCorrupt && s.pk == some pk
-                     then insertTableIfAbsent s.table c m else s.table },
-          by rw [fpke_empty_handle_backdoor]; simp only [PKEState.backdoor, hm,
-            fpkeHonestPending1Step]; rfl, hκ, hcor, hpk, hp0, rfl⟩
-    | deliverDecrypt _ =>
-      exact ⟨s, by rw [fpke_empty_handle_backdoor]; simp only [PKEState.backdoor, hp0,
-        fpkeHonestPending1Step]; rfl, hκ, hcor, hpk, hp0, hp1⟩
+  · refine ⟨s, ?_, hκ, hcor, hpk, hp0, hp1⟩
+    erw [routedPure_inl_of_notMem _ _ (Finset.notMem_empty i)]
+    rfl
+  · refine ⟨(PKEState.backdoor dummy bq s).2, ?_, ?_⟩
+    · erw [routedPure_inr]
+      refine congrArg (fun r : RoutedNetR PKEOutput PKEBackR => pure (r, _)) ?_
+      cases b
+      · cases bq <;> simp [PKEState.backdoor, fpkeHonestPending1Step, hpk, hp0, hp1]
+      · obtain ⟨m, hm, hd⟩ := hp1
+        cases bq <;> simp [PKEState.backdoor, fpkeHonestPending1Step, hκ, hcor, hpk, hp0, hm, hd]
+    · cases b
+      · cases bq <;> simp [PKEState.backdoor, fpkeHonestPending1Step, FPKEHonestRel,
+          hκ, hcor, hpk, hp0, hp1]
+      · obtain ⟨m, hm, hd⟩ := hp1
+        cases bq
+        · simp [PKEState.backdoor, fpkeHonestPending1Step, FPKEHonestRel, hκ, hcor, hpk, hp0,
+            hm, hd]
+        · simp [PKEState.backdoor, fpkeHonestPending1Step, FPKEHonestRel, hκ, hcor, hpk, hp0,
+            hm, hd]
+        · simp [PKEState.backdoor, fpkeHonestPending1Step, FPKEHonestRel, hκ, hcor, hpk, hp0,
+            hm, hd]
+        · simp [PKEState.backdoor, fpkeHonestPending1Step, FPKEHonestRel, hκ, hcor, hpk, hp0, hm]
+        · simp [PKEState.backdoor, fpkeHonestPending1Step, FPKEHonestRel, hκ, hcor, hpk, hp0,
+            hm, hd]
 
-private theorem eval_bind_runFrom_corruptRouter_fpke
-    (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
-    (κ : ℕ) (pk d : List Bool) {α β : Type}
-    (program : ProbOracleComp
-      (netSpec (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) α)
-    (s : PKEState) (b : Bool) (hrel : FPKEHonestRel dummy κ pk d s b)
-    (cont₁ : α × PKEState → PMF β) (cont₂ : α × Bool → PMF β)
-    (hcont : ∀ a s' b', FPKEHonestRel dummy κ pk d s' b' → cont₁ (a, s') = cont₂ (a, b')) :
-    (Machine.closeProgram
-      ((corruptRouter (∅ : Finset (Fin 2)) ((fpke validMsg dummy).toProtocol κ ∅)).runFrom
-        (liftNet program) s)).eval.bind cont₁ =
-    (Machine.closeProgram
-      ((fpkeHonestPending1View pk d).runFrom program b)).eval.bind cont₂ := by
-  induction program generalizing s b with
-  | pure a =>
-    change (PMF.pure (a, s)).bind cont₁ = (PMF.pure (a, b)).bind cont₂
-    rw [PMF.pure_bind, PMF.pure_bind]
-    exact hcont a s b hrel
-  | liftBind q k ih =>
-    rcases q with u | nq
-    · change (Machine.closeProgram ((corruptRouter ∅ ((fpke validMsg dummy).toProtocol κ ∅)).runFrom
-        (ProbOracleComp.sample (OracleComp.query u) >>= fun r => liftNet (k r)) s)).eval.bind
-          cont₁ =
-        (Machine.closeProgram ((fpkeHonestPending1View pk d).runFrom
-          (ProbOracleComp.sample (OracleComp.query u) >>= k) b)).eval.bind cont₂
-      uc_norm [Machine.runFrom_sample_bind]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
-        exact ih r s b hrel
-    · obtain ⟨s', hs', hrel'⟩ :=
-        handle_corruptRouter_fpke_honestPending1 validMsg dummy κ pk d nq s b hrel
-      change (Machine.closeProgram ((corruptRouter ∅ ((fpke validMsg dummy).toProtocol κ ∅)).runFrom
-        (OracleComp.query (Sum.inr (Sum.inr nq)) >>= fun r => liftNet (k r)) s)).eval.bind
-          cont₁ =
-        (Machine.closeProgram ((fpkeHonestPending1View pk d).runFrom
-          (OracleComp.query (Sum.inr nq) >>= k) b)).eval.bind cont₂
-      uc_norm [Machine.runFrom_bind, hs']
-      refine (ih (fpkeHonestPending1Step pk d nq b).1 s'
-        (fpkeHonestPending1Step pk d nq b).2 hrel').trans ?_
-      change _ = (Machine.closeProgram
-        (pure (fpkeHonestPending1Step pk d nq b) :
-          ProbOracleComp OracleSpec.empty (RoutedNetR PKEOutput PKEBackR × Bool))).eval.bind
-        (fun a : RoutedNetR PKEOutput PKEBackR × Bool =>
-          (Machine.closeProgram ((fpkeHonestPending1View pk d).runFrom (k a.1) a.2)).eval.bind
-            cont₂)
-      rw [Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_bind]
+private def fpkeKeyed (κ : ℕ) (pk : List Bool) : PKEState :=
+  { secParam := κ, decryptorCorrupt := false, pk := some pk, ready0 := some (.publicKey pk) }
 
-private def FPKEKeyInv (κ : ℕ) (s : PKEState) : Prop :=
-  s.secParam = κ ∧ s.decryptorCorrupt = false ∧
-    (∀ pk, s.ready0 = some (.publicKey pk) → s.pk = some pk ∧ s.pending0 = none) ∧
-    s.pending1 = none ∧ (∀ c, s.pending0 ≠ some (.decrypt c))
+private def fpkeKeyInv (κ : ℕ) (s : PKEState) : Prop :=
+  s = { secParam := κ, decryptorCorrupt := false, pending0 := some .keyGen } ∨
+    ∃ pk, s = fpkeKeyed κ pk
 
-private theorem fpke_keyInv_step_backdoor (dummy : ℕ → List Bool → List Bool)
-    (κ : ℕ) (q : PKEBackQ) (s : PKEState) (hinv : FPKEKeyInv κ s) :
-    FPKEKeyInv κ (PKEState.backdoor dummy q s).2 := by
-  obtain ⟨hκ, hcor, hready, hp1, hdec⟩ := hinv
-  cases q with
-  | readPending0 =>
-    cases hp0 : s.pending0 with
-    | none => simpa [PKEState.backdoor, hp0] using ⟨hκ, hcor, hready, hp1, hdec⟩
-    | some p =>
-      cases p with
-      | keyGen => simpa [PKEState.backdoor, hp0] using ⟨hκ, hcor, hready, hp1, hdec⟩
-      | decrypt c => exact (hdec c hp0).elim
-  | readPending1 =>
-    simpa [PKEState.backdoor, hp1] using ⟨hκ, hcor, hready, hp1, hdec⟩
-  | deliverKeyGen pk' =>
-    dsimp only [PKEState.backdoor]
-    split_ifs
-    · refine ⟨hκ, hcor, fun pk hpk => ?_, hp1, fun _ hc => by cases hc⟩
-      have heq : pk' = pk := by simpa using hpk
-      exact ⟨by simp [heq], rfl⟩
-    · exact ⟨hκ, hcor, hready, hp1, hdec⟩
-  | deliverEncrypt _ =>
-    simpa [PKEState.backdoor, hp1] using ⟨hκ, hcor, hready, hp1, hdec⟩
-  | deliverDecrypt _ =>
-    cases hp0 : s.pending0 with
-    | none => simpa [PKEState.backdoor, hp0] using ⟨hκ, hcor, hready, hp1, hdec⟩
-    | some p =>
-      cases p with
-      | keyGen => simpa [PKEState.backdoor, hp0] using ⟨hκ, hcor, hready, hp1, hdec⟩
-      | decrypt c => exact (hdec c hp0).elim
-
-private theorem fpke_keyInv_step_input_zero_keyGen (validMsg : ℕ → List Bool → Bool)
-    (κ : ℕ) (s : PKEState) (hinv : FPKEKeyInv κ s) :
-    FPKEKeyInv κ (PKEState.input validMsg 0 .keyGen s).2 := by
-  obtain ⟨hκ, hcor, hready, hp1, hdec⟩ := hinv
-  dsimp only [PKEState.input]
-  simp only [↓reduceIte]
-  split_ifs with hcond
-  · refine ⟨hκ, hcor, fun pk hpk => ?_, hp1, fun _ hc => by cases hc⟩
-    obtain ⟨hpkEq, _⟩ := hready pk hpk
-    have hnone : s.pk.isNone = true := (Bool.and_eq_true_iff.mp hcond).1
-    simp [hpkEq] at hnone
-  · exact ⟨hκ, hcor, hready, hp1, hdec⟩
-
-private def FPKEPostKeyInv (κ : ℕ) (pk0 : List Bool) (s : PKEState) : Prop :=
-  s.secParam = κ ∧ s.decryptorCorrupt = false ∧ s.pk = some pk0 ∧
-    s.pending0 = none ∧ s.pending1 = none
-
-private theorem fpke_empty_liftNet_inv
-    (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool) (κ : ℕ)
-    (Inv : PKEState → Prop) (hstep : ∀ bq s, Inv s → Inv (PKEState.backdoor dummy bq s).2)
-    {α : Type}
-    (prog : ProbOracleComp
-      (netSpec (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) α)
-    (s₀ : PKEState) (hinv : Inv s₀) (a : α) (s₁ : PKEState)
-    (hmem : (a, s₁) ∈ (Machine.closeProgram
-      ((corruptRouter (∅ : Finset (Fin 2)) ((fpke validMsg dummy).toProtocol κ ∅)).runFrom
-        (liftNet prog) s₀)).eval.support) : Inv s₁ := by
-  induction prog generalizing s₀ with
-  | pure x =>
-    change (a, s₁) ∈ (PMF.pure (x, s₀)).support at hmem
-    rw [PMF.mem_support_pure_iff] at hmem
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hmem
-    exact hinv
-  | liftBind q k ih =>
-    rcases q with u | nq
-    · change (a, s₁) ∈ (Machine.closeProgram ((corruptRouter ∅ ((fpke validMsg dummy).toProtocol
-        κ ∅)).runFrom (ProbOracleComp.sample (OracleComp.query u) >>= fun r =>
-          liftNet (k r)) s₀)).eval.support at hmem
-      uc_norm [Machine.runFrom_sample_bind] at hmem
-      obtain ⟨r, _, hr⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
-      exact ih r s₀ hinv hr
-    · change (a, s₁) ∈ (Machine.closeProgram ((corruptRouter ∅ ((fpke validMsg dummy).toProtocol
-        κ ∅)).runFrom (OracleComp.query (Sum.inr (Sum.inr nq)) >>= fun r =>
-          liftNet (k r)) s₀)).eval.support at hmem
-      uc_norm [Machine.runFrom_bind, runFrom_query_inr] at hmem
-      rcases nq with ⟨i, x⟩ | bq
-      · rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i) x] at hmem
-        uc_norm at hmem
-        exact ih (.inl none) s₀ hinv hmem
-      · rw [fpke_empty_handle_backdoor validMsg dummy κ bq s₀] at hmem
-        uc_norm at hmem
-        exact ih (.inr (PKEState.backdoor dummy bq s₀).1) _ (hstep bq s₀ hinv) hmem
-
-private theorem execMachine_fpke_keyInv_inr
-    (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
-    (S : UnauthPKESim) (κ : ℕ) (q : RoutedNetQ 2 PKEInput UnauthPKENetQ)
-    (st₀ : (S κ ∅).State) (s₀ : PKEState) (Inv : PKEState → Prop) (hinv : Inv s₀)
-    (hstep : ∀ bq s, Inv s → Inv (PKEState.backdoor dummy bq s).2)
-    (st₁ : (S κ ∅).State) (s₁ : PKEState) (r : RoutedNetR PKEOutput UnauthPKENetR)
-    (hmem : (r, (st₁, s₁)) ∈
-      (Machine.closeProgram (((execMachine (fpke validMsg dummy).toProtocol S κ ∅).handle
-        (.inr q)).run (st₀, s₀))).eval.support) : Inv s₁ := by
-  have hstep' := execMachine_handle_inr (fpke validMsg dummy).toProtocol S κ ∅ q (st₀, s₀)
-  rw [hstep', Machine.closeProgram_map, ProbComp.eval_map] at hmem
-  obtain ⟨⟨⟨r', st1'⟩, s1'⟩, hsupp, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-  have hs : s1' = s₁ := by injection heq with _ hp; injection hp
-  subst hs
-  exact fpke_empty_liftNet_inv validMsg dummy κ Inv hstep _ s₀ hinv (r', st1') s1' hsupp
-
-private theorem fpke_postKeyInv_step_backdoor (dummy : ℕ → List Bool → List Bool)
-    (κ : ℕ) (pk0 : List Bool) (q : PKEBackQ) (s : PKEState)
-    (hinv : FPKEPostKeyInv κ pk0 s) :
-    FPKEPostKeyInv κ pk0 (PKEState.backdoor dummy q s).2 := by
-  obtain ⟨hκ, hcor, hpk, hp0, hp1⟩ := hinv
-  cases q with
-  | readPending0 => simpa [PKEState.backdoor, hp0] using ⟨hκ, hcor, hpk, hp0, hp1⟩
-  | readPending1 => simpa [PKEState.backdoor, hp1] using ⟨hκ, hcor, hpk, hp0, hp1⟩
-  | deliverKeyGen _ => simpa [PKEState.backdoor, hpk] using ⟨hκ, hcor, hpk, hp0, hp1⟩
-  | deliverEncrypt _ => simpa [PKEState.backdoor, hp1] using ⟨hκ, hcor, hpk, hp0, hp1⟩
-  | deliverDecrypt _ => simpa [PKEState.backdoor, hp0] using ⟨hκ, hcor, hpk, hp0, hp1⟩
-
-private theorem fpke_empty_init_state
-    (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
-    (S : UnauthPKESim) (κ : ℕ) (st0 : (S κ ∅).State) (s0 : PKEState)
-    (hs0 : (st0, s0) ∈ (execMachine (fpke validMsg dummy).toProtocol S κ ∅).init.eval.support) :
-    s0 = { secParam := κ, decryptorCorrupt := false } := by
-  simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, fpke,
-    IdealFunctionality.toProtocol, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-    Finset.notMem_empty] at hs0
-  obtain ⟨_, _, heq⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs0
-  have h2 : s0 = { secParam := κ, decryptorCorrupt := decide False } :=
-    (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp heq)).2
-  simpa only [decide_false] using h2
-
-private theorem fpke_empty_handle_poll0
-    (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
-    (S : UnauthPKESim) (κ : ℕ) (st : (S κ ∅).State) (s : PKEState) :
-    ((execMachine (fpke validMsg dummy).toProtocol S κ ∅).handle
-      (Sum.inl (0, .poll))).run (st, s) =
-      pure ((PKEState.input validMsg 0 .poll s).1, (st, s)) := by
-  rw [execMachine_handle_inl_of_notMem (fpke validMsg dummy).toProtocol S κ ∅
-    (Finset.notMem_empty 0) .poll (st, s)]
-  change (fun p => (p.1, st, p.2)) <$>
-    ProbOracleComp.sample (pure (PKEState.input validMsg 0 .poll s)) = _
-  simp only [ProbOracleComp.sample_pure, map_pure, PKEState.input, ↓reduceIte]
-  cases s.ready0 with
-  | none => rfl
-  | some rd => cases rd <;> rfl
+private theorem fpkeKeyInv_backdoor (dummy : ℕ → List Bool → List Bool) {κ : ℕ}
+    (q : PKEBackQ) {s : PKEState} (h : fpkeKeyInv κ s) :
+    fpkeKeyInv κ (s.backdoor dummy q).2 := by
+  rcases h with rfl | ⟨pk, rfl⟩ <;> cases q <;> simp [fpkeKeyInv, PKEState.backdoor, fpkeKeyed]
 
 private theorem execMachine_fpke_postKey_mem
     (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
@@ -522,42 +322,45 @@ private theorem execMachine_fpke_postKey_mem
             let _ ← queryParty 0 .keyGen
             let _ ← queryAdv (.inr .deliver0)
             queryParty 0 .poll) s0)).eval.support) :
-    FPKEPostKeyInv κ pk0 s1 := by
+    s1 = fpkeKeyed κ pk0 := by
   rw [ProbComp.eval_bind] at hx
-  obtain ⟨⟨st0, s0⟩, hs0, hx⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
-  have hinv0 : FPKEKeyInv κ s0 := by
-    rw [fpke_empty_init_state validMsg dummy S κ st0 s0 hs0]
-    exact ⟨rfl, rfl, (fun _ h => nomatch h), rfl, (fun _ h => nomatch h)⟩
-  have hk0 : ((execMachine (fpke validMsg dummy).toProtocol S κ ∅).handle
-      (Sum.inl (0, .keyGen))).run (st0, s0) =
-      pure (none, (st0, (PKEState.input validMsg 0 .keyGen s0).2)) := by
-    rw [execMachine_handle_inl_of_notMem _ S κ ∅ (Finset.notMem_empty 0) .keyGen (st0, s0)]
-    change (fun p => (p.1, st0, p.2)) <$>
-      ProbOracleComp.sample (pure (PKEState.input validMsg 0 .keyGen s0)) = _
-    simp only [ProbOracleComp.sample_pure, map_pure, PKEState.input, ↓reduceIte]
-    split_ifs <;> rfl
-  uc_norm [Machine.runFrom_bind, hk0] at hx
-  obtain ⟨⟨r1, ⟨st1', s1'⟩⟩, hs1, hx⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
-  have hinv1 : FPKEKeyInv κ s1' :=
-    execMachine_fpke_keyInv_inr validMsg dummy S κ (.inr .deliver0) st0 _ (FPKEKeyInv κ)
-      (fpke_keyInv_step_input_zero_keyGen validMsg κ s0 hinv0)
-      (fpke_keyInv_step_backdoor dummy κ) st1' s1' r1 hs1
-  dsimp only at hx
-  rw [fpke_empty_handle_poll0 validMsg dummy S κ st1' s1'] at hx
-  obtain ⟨hres, hst⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hx)
-  have hsEq : s1 = s1' := (Prod.mk.inj hst).2
-  subst hsEq
-  obtain ⟨hκ, hcor, hready, hp1, _⟩ := hinv1
-  have hr0 : s1.ready0 = some (.publicKey pk0) := by
-    dsimp only [PKEState.input] at hres
-    simp only [↓reduceIte] at hres
-    cases h : s1.ready0 with
-    | none => simp [h] at hres
-    | some rd =>
-      cases rd <;> simp [h] at hres
-      exact congrArg (some ∘ PKEReady0.publicKey) hres.symm
-  obtain ⟨hpk, hp0⟩ := hready pk0 hr0
-  exact ⟨hκ, hcor, hpk, hp0, hp1⟩
+  obtain ⟨st0, hst0, hx⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
+  have hs0 : st0.2 = { secParam := κ, decryptorCorrupt := false } :=
+    mem_support_execMachine_ideal_init_of_pure (F := fpke validMsg dummy) rfl hst0
+  have hk0 : ((fpke validMsg dummy).onInput 0 .keyGen).run st0.2 =
+      pure (none, { secParam := κ, decryptorCorrupt := false, pending0 := some .keyGen }) := by
+    simp [fpke, PKEState.input, hs0, StateT.run]
+  uc_norm [Machine.runFrom_bind,
+    execMachine_ideal_handle_inl_of_pure (fpke validMsg dummy) S κ ∅ (Finset.notMem_empty 0)
+      .keyGen st0 hk0] at hx
+  obtain ⟨⟨r1, st1'⟩, hs1, hx⟩ := (PMF.mem_support_bind_iff _ _ _).mp hx
+  have hs1' : (r1, st1') ∈
+      (Machine.closeEval ((execMachine (fpke validMsg dummy).toProtocol S κ ∅).runFrom
+        (queryAdv (.inr .deliver0))
+        (st0.1, { secParam := κ, decryptorCorrupt := false, pending0 := some .keyGen }))).support :=
+    (Machine.runFrom_query (execMachine (fpke validMsg dummy).toProtocol S κ ∅)
+      (.inr (.inr .deliver0)) _).symm ▸ hs1
+  have hinv1 : fpkeKeyInv κ st1'.2 :=
+    execMachine_ideal_invariant_of_mem_support_runFrom (fpke validMsg dummy) S κ ∅
+      (Sum.elim (fun _ => False) (fun _ => True)) (fpkeKeyInv κ)
+      (fun _ _ _ h => h.elim) (fun i _ _ hi => (Finset.notMem_empty i hi).elim)
+      (fun bq s hs _ hr => by
+        erw [show ((fpke validMsg dummy).onBackdoor bq).run s =
+            pure (PKEState.backdoor dummy bq s) from rfl,
+          ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
+        exact hr ▸ fpkeKeyInv_backdoor dummy bq hs)
+      (queryAdv (.inr .deliver0)) (.query trivial) (Or.inl rfl) hs1'
+  have hpoll := mem_support_execMachine_ideal_queryParty_of_pure
+    (F := fpke validMsg dummy) (A := S) (κ := κ) (C := ∅) (Finset.notMem_empty 0)
+    (x := .poll) (st := st1') (r := (PKEState.input validMsg 0 .poll st1'.2).1)
+    (s' := st1'.2) (by
+      simp only [fpke, PKEState.input, ↓reduceIte, StateT.run]
+      rcases st1'.2.ready0 with _ | (_ | _ | _) <;> rfl) hx
+  rcases hinv1 with hnone | ⟨pk, hpk⟩
+  · simp [hnone, PKEState.input] at hpoll
+  · simp only [hpk, fpkeKeyed, PKEState.input, ↓reduceIte, Option.some.injEq,
+      PKEOutput.publicKey.injEq] at hpoll
+    exact hpoll.2.2.trans (hpoll.1 ▸ rfl)
 
 /-! ### MITM distinguishing environment and exact real/ideal laws -/
 
@@ -673,7 +476,7 @@ private def mitmEnvSuffix {SK : Type} (P : PlainUnauthPKE SK) (κ : ℕ)
 private theorem eval_exec_fpke_mitmEnv_suffix {SK : Type} (P : PlainUnauthPKE SK)
     (S : UnauthPKESim) {κ : ℕ} {m1 m : List Bool}
     (hm : P.validMsg κ m = true) (pk0 : List Bool) (skA : SK)
-    (st1 : (S κ ∅).State) (s1 : PKEState) (hinv : FPKEPostKeyInv κ pk0 s1) :
+    (st1 : (S κ ∅).State) (s1 : PKEState) (hs1 : s1 = fpkeKeyed κ pk0) :
     (Prod.fst <$> Machine.closeProgram
       ((execMachine (fpke P.validMsg P.dummy).toProtocol S κ ∅).runFrom
         (mitmEnvSuffix P κ pk0 skA m1 m) (st1, s1))).eval =
@@ -685,26 +488,44 @@ private theorem eval_exec_fpke_mitmEnv_suffix {SK : Type} (P : PlainUnauthPKE SK
       | .inr (.ciphertext (some c)) =>
         (P.decrypt κ skA c).eval.map fun m? => decide (m? = some m1)
       | _ => PMF.pure false := by
-  obtain ⟨hκ, hcor, hpk, hp0, hp1⟩ := hinv
-  have hrel : FPKEHonestRel P.dummy κ pk0 (P.dummy κ m)
-      { s1 with pending1 := some (pk0, m) } true := ⟨hκ, hcor, hpk, hp0, ⟨m, rfl, rfl⟩⟩
-  have hstep1 :
-      ((execMachine (fpke P.validMsg P.dummy).toProtocol S κ ∅).handle
-        (Sum.inl (1, .encrypt pk0 m))).run (st1, s1) =
-        pure (none, (st1, { s1 with pending1 := some (pk0, m) })) := by
-    rw [execMachine_handle_inl_of_notMem (fpke P.validMsg P.dummy).toProtocol S κ ∅
-      (Finset.notMem_empty 1) (.encrypt pk0 m) (st1, s1)]
-    change (fun p => (p.1, st1, p.2)) <$>
-      ProbOracleComp.sample (pure (PKEState.input P.validMsg 1 (.encrypt pk0 m) s1)) = _
-    simp only [ProbOracleComp.sample_pure, map_pure, PKEState.input, hp1, hκ, hm,
-      show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, Option.isNone_none, Bool.and_self]
-    rfl
-  uc_norm [mitmEnvSuffix, Machine.runFrom_bind, hstep1,
+  subst hs1
+  have hstep1 : ((fpke P.validMsg P.dummy).onInput 1 (.encrypt pk0 m)).run (fpkeKeyed κ pk0) =
+      pure (none, { fpkeKeyed κ pk0 with pending1 := some (pk0, m) }) := by
+    simp [fpke, PKEState.input, fpkeKeyed, hm, StateT.run]
+  uc_norm [mitmEnvSuffix, Machine.runFrom_bind,
+    execMachine_ideal_handle_inl_of_pure (fpke P.validMsg P.dummy) S κ ∅ (Finset.notMem_empty 1)
+      (.encrypt pk0 m) (st1, fpkeKeyed κ pk0) hstep1,
     execMachine_handle_inr (fpke P.validMsg P.dummy).toProtocol S κ ∅]
-  exact eval_bind_runFrom_corruptRouter_fpke P.validMsg P.dummy κ pk0 (P.dummy κ m)
-    (((S κ ∅).handle (.inr .readCiphertext)).run st1) { s1 with pending1 := some (pk0, m) }
-    true hrel _ _ fun ⟨rc, st2⟩ s2 b2 _ => by
-      rcases rc with _ | ⟨_ | (_ | c) | _⟩ <;> uc_norm [map_eq_bind_pure_comp]
+  let post : RoutedNetR PKEOutput UnauthPKENetR → ProbOracleComp OracleSpec.empty Bool := fun
+    | .inr (.ciphertext (some c)) =>
+      ProbOracleComp.sample (P.decrypt κ skA c) >>= fun m? => pure (decide (m? = some m1))
+    | _ => pure false
+  have hinter := Machine.runFrom_interpret_intertwine
+    (corruptRouter (∅ : Finset (Fin 2)) ((fpke P.validMsg P.dummy).toProtocol κ ∅))
+    (fpkeHonestPending1View pk0 (P.dummy κ m))
+    (fun q => ProbOracleComp.query (.inr q)) ProbOracleComp.query (fun _ => True)
+    (FPKEHonestRel P.dummy κ pk0 (P.dummy κ m))
+    (((S κ ∅).handle (.inr .readCiphertext)).run st1)
+    (OracleComp.QueriesSatisfy.of_forall (p := Sum.elim (fun _ => True) (fun _ => True))
+      (fun q => by cases q <;> trivial) _)
+    { fpkeKeyed κ pk0 with pending1 := some (pk0, m) } true
+    ⟨rfl, rfl, rfl, rfl, ⟨m, rfl, rfl⟩⟩ (fun y => post y.1.1) (fun y => post y.1.1)
+    (fun _ _ _ _ => rfl) fun q s' b' k₁ k₂ _ hrel hk => by
+      obtain ⟨s'', hs'', hrel''⟩ :=
+        handle_corruptRouter_fpke_honestPending1 P.validMsg P.dummy κ pk0 (P.dummy κ m) q s' b' hrel
+      uc_norm [Machine.runFrom_query, hs'', fpkeHonestPending1View]
+      exact hk _ s'' _ hrel''
+  have hsum : (OracleComp.sumHandler (fun k => OracleComp.query (spec := probOracleSpec
+      (netSpec (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR))) (.inl k))
+      ProbOracleComp.query) = OracleComp.query := by
+    funext q; cases q <;> rfl
+  rw [hsum, OracleComp.interpret_query_eq_self] at hinter
+  have heval := congrArg (fun p => (Machine.closeProgram p).eval) hinter
+  simp only [Machine.closeProgram_bind, ProbComp.eval_bind] at heval
+  refine (congrArg (PMF.bind _) (funext fun ⟨⟨rc, _⟩, _⟩ => ?_)).trans
+    (heval.trans (congrArg (PMF.bind _) (funext fun ⟨⟨rc, _⟩, _⟩ => ?_)))
+  · rcases rc with _ | ⟨_ | (_ | c) | _⟩ <;> uc_norm [post, map_eq_bind_pure_comp]
+  · rcases rc with _ | ⟨_ | (_ | c) | _⟩ <;> uc_norm [post, map_eq_bind_pure_comp]
 
 /-- Exact ideal-world message-hiding identity against `fpke P.validMsg P.dummy` and every
 simulator `S`: valid messages with equal leakage yield identically distributed executions of
@@ -743,61 +564,33 @@ theorem eval_exec_fpke_mitmEnv_eq {SK : Type} (P : PlainUnauthPKE SK)
             queryAdv (.inr (.deliverKey pkA)) >>= fun _ =>
               mitmEnvSuffix P κ pk0 skA m1 (if b then m1 else m0)
         | _ => return false) s0)).eval = _
-    simp only [Machine.runFrom_bind, Machine.closeProgram_bind, Machine.closeProgram_sample,
-      Machine.closeProgram_map, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind, PMF.bind_bind]
+    uc_norm [Machine.runFrom_bind, suf]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun s0 _ => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨rpk, st⟩ _ => ?_
-    rcases rpk with _ | ⟨pk0 | _ | _⟩ <;> simp only [Machine.runFrom_pure,
-      Machine.closeProgram_pure, ProbComp.eval_pure, suf, PMF.pure_map]
-    simp only [Machine.runFrom_sample_bind, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, ProbComp.eval_bind, PMF.map_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pkA, skA⟩ _ => ?_
-    simp only [Machine.runFrom_bind, Machine.closeProgram_bind, ProbComp.eval_bind,
-      ProbComp.eval_map, PMF.map_bind]
+    rcases rpk with _ | ⟨pk0 | _ | _⟩ <;> uc_norm [suf]
   rw [hsplit false, hsplit true]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨rpk, st0, s0⟩ hx => ?_
   rcases rpk with _ | ⟨pk0 | _ | _⟩ <;> try rfl
-  have hinv0 := execMachine_fpke_postKey_mem P.validMsg P.dummy S κ pk0 st0 s0 hx
+  have hs0 := execMachine_fpke_postKey_mem P.validMsg P.dummy S κ pk0 st0 s0 hx
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pkA, skA⟩ _ => ?_
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨rdel, st1, s1⟩ hy => ?_
-  have hy' : (rdel, (st1, s1)) ∈
-      (Machine.closeProgram
-        ((M.handle (.inr (.inr (.deliverKey pkA)))).run (st0, s0))).eval.support :=
-    (Machine.runFrom_query M (.inr (.inr (.deliverKey pkA))) (st0, s0)).symm ▸ hy
-  have hinv1 := execMachine_fpke_keyInv_inr P.validMsg P.dummy S κ (.inr (.deliverKey pkA))
-    st0 s0 (FPKEPostKeyInv κ pk0) hinv0 (fpke_postKeyInv_step_backdoor P.dummy κ pk0)
-    st1 s1 rdel hy'
-  have hs0 := eval_exec_fpke_mitmEnv_suffix P S (m1 := m1) hm0 pk0 skA st1 s1 hinv1
-  have hs1 := eval_exec_fpke_mitmEnv_suffix P S (m1 := m1) hm1 pk0 skA st1 s1 hinv1
+  have hs1 : s1 = fpkeKeyed κ pk0 :=
+    execMachine_ideal_invariant_of_mem_support_runFrom (fpke P.validMsg P.dummy) S κ ∅
+      (Sum.elim (fun _ => False) (fun _ => True)) (· = fpkeKeyed κ pk0)
+      (fun _ _ _ h => h.elim) (fun i _ _ hi => (Finset.notMem_empty i hi).elim)
+      (fun bq s hs _ hr => by
+        erw [show ((fpke P.validMsg P.dummy).onBackdoor bq).run s =
+            pure (PKEState.backdoor P.dummy bq s) from rfl,
+          ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
+        subst hr; subst hs
+        cases bq <;> simp [PKEState.backdoor, fpkeKeyed] <;> rfl)
+      (queryAdv (.inr (.deliverKey pkA))) (.query trivial) hs0 hy
+  have h0 := eval_exec_fpke_mitmEnv_suffix P S (m1 := m1) hm0 pk0 skA st1 s1 hs1
+  have h1 := eval_exec_fpke_mitmEnv_suffix P S (m1 := m1) hm1 pk0 skA st1 s1 hs1
   simp only [Bool.false_eq_true, ↓reduceIte]
-  exact hs0.trans ((by rw [hd] : _ = _).trans hs1.symm)
+  exact h0.trans ((by rw [hd] : _ = _).trans h1.symm)
 
 /-! ### Quantitative trade-off and impossibility theorems -/
-
-private theorem succProb_decide_add_le_one {α : Type*} [DecidableEq α]
-    (p : PMF α) {a b : α} (hab : a ≠ b) :
-    Game.succProbability (p.map fun x => decide (x = a)) +
-      Game.succProbability (p.map fun x => decide (x = b)) ≤ 1 := by
-  have hterm (x : α) :
-      (if decide (x = a) = true then p x else 0) +
-        (if decide (x = b) = true then p x else 0) ≤ p x := by
-    by_cases hxa : x = a
-    · subst hxa; simp [hab]
-    · by_cases hxb : x = b
-      · subst hxb; simp [hxa]
-      · simp [hxa, hxb]
-  have hsum :
-      (p.map fun x => decide (x = a)) true + (p.map fun x => decide (x = b)) true ≤ 1 := by
-    calc (p.map fun x => decide (x = a)) true + (p.map fun x => decide (x = b)) true
-        = (∑' x, if true = decide (x = a) then p x else 0) +
-            (∑' x, if true = decide (x = b) then p x else 0) := by simp [PMF.map_apply]
-      _ = ∑' x, ((if decide (x = a) = true then p x else 0) +
-            (if decide (x = b) = true then p x else 0)) := by
-          rw [← tsum_add]; exact tsum_congr fun x => by simp [eq_comm]
-      _ ≤ ∑' x, p x := tsum_le_tsum hterm
-      _ = 1 := PMF.tsum_coe p
-  rw [← ENNReal.coe_le_coe]
-  simpa [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hsum
 
 private theorem succProb_real_mitmEnv_false_add_decryptProb_le_one {SK : Type}
     (P : PlainUnauthPKE SK) {κ : ℕ} {m0 m1 : List Bool}
@@ -815,8 +608,12 @@ private theorem succProb_real_mitmEnv_false_add_decryptProb_le_one {SK : Type}
       Game.succProbability (q.map fun x => decide (x = some m1)) := by
     rw [eval_exec_real_mitmEnv_eq P false hm0 z]
     simp [q, ProbComp.eval_bind, PMF.map_bind]
-  rw [h0, h1]
-  exact succProb_decide_add_le_one q (fun h => hne (Option.some.inj h))
+  have hsum : q (some m0) + q (some m1) ≤ 1 := by
+    rw [← Finset.sum_pair (fun h => hne (Option.some.inj h)), ← q.tsum_coe]
+    exact sum_le_tsum ({some m0, some m1} : Finset (Option (List Bool)))
+  rw [h0, h1, ← ENNReal.coe_le_coe]
+  simpa [Game.succProbability, Probability.PMF.map_decide_eq_apply_true,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hsum
 
 /-- **Quantitative Plain-Model MITM Trade-off:** for distinct valid messages `m0, m1` with equal
 leakage and every simulator `S`, `P.decryptProb kappa m0 + P.decryptProb kappa m1` is at most `1`

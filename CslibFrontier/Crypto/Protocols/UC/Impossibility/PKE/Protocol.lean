@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Defs
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -35,7 +34,6 @@ Modeling fidelity:
   `Cslib.Crypto.Protocols.UC.UnauthPending0`, `Cslib.Crypto.Protocols.UC.UnauthReady0`,
   `Cslib.Crypto.Protocols.UC.UnauthPKEState`.
 * `Cslib.Crypto.Protocols.UC.PlainUnauthPKE`,
-  `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.ofWordPKEScheme`,
   `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.decryptGame`,
   `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.decryptProb`,
   `Cslib.Crypto.Protocols.UC.PlainUnauthPKE.PerfectlyCorrect`,
@@ -129,14 +127,6 @@ structure PlainUnauthPKE (SK : Type) : Type where
   validMsg : ℕ → List Bool → Bool := fun _ _ => true
   /-- Leakage representative matching `fpke`. -/
   dummy : ℕ → List Bool → List Bool := fun _ m => List.replicate m.length false
-
-/-- Embed any `WordPKEScheme` into `PlainUnauthPKE (List Bool)`. -/
-@[expose] def PlainUnauthPKE.ofWordPKEScheme (E : WordPKEScheme) : PlainUnauthPKE (List Bool) where
-  keyGen := E.keyGen
-  encrypt := E.encrypt
-  decrypt κ sk c := pure (E.decrypt κ sk c)
-  validMsg := E.validMsg
-  dummy := E.dummy
 
 /-- Honest key-generation, encryption, and decryption correctness experiment for message `m`. -/
 @[expose] def PlainUnauthPKE.decryptGame {SK : Type} (P : PlainUnauthPKE SK)

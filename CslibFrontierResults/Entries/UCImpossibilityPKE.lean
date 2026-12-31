@@ -31,8 +31,9 @@ register_result "uc-impossibility-pke-protocol" where
     (UnauthPKENetQ, UnauthPKENetR) and proving its pointwise and polynomial call budgets. \
     deliver0 delivers party 0's own generated public key (never overwriting honest party 0's local \
     0.poll output), while deliverKey sets only party 1's network-received key netPK (party 1 \
-    ignores the untrusted pk hint in PKEInput.encrypt pk m), so this does not contradict \
-    UCPKE.Realize (where the environment transports pk authentically to party 1)."
+    ignores the pk parameter in PKEInput.encrypt pk m that fpke treats as authoritative), so \
+    this does not contradict UCPKE.Realize (where the environment transports pk authentically \
+    to party 1)."
 
 register_result "uc-impossibility-pke" where
   title := "Plain-model unauthenticated MITM impossibility and trade-off for UC PKE (fpke)"
@@ -59,9 +60,10 @@ register_result "uc-impossibility-pke" where
     quantitative trade-off against fpke validMsg dummy (single-session pull-port UC PKE \
     functionality) over an unauthenticated network without authenticated channels or PKI. \
     In PlainUnauthPKE.toProtocol, deliver0 delivers party 0's own public key without overwriting \
-    0.poll, and party 1 encrypts under netPK delivered via deliverKey (ignoring the untrusted pk \
-    hint in PKEInput.encrypt pk m), so this does not contradict UCPKE.Realize (where the \
-    environment transports pk authentically to party 1). At C = empty with dummyAdversary, \
+    0.poll, and party 1 encrypts under netPK delivered via deliverKey (ignoring the pk parameter \
+    in PKEInput.encrypt pk m that fpke treats as authoritative), so this does not contradict \
+    UCPKE.Realize (where the environment transports pk authentically to party 1). At C = empty \
+    with dummyAdversary, \
     mitmEnv substitutes a fresh key pair (pkA, skA) on the network while passing party 0's \
     authentic pk0 to fpke, yielding exact ideal-world equality between distinct equal-leakage \
     valid messages against every simulator S regardless of computation or query budget, and \

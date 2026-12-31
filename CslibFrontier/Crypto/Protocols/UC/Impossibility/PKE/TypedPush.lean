@@ -35,8 +35,9 @@ Because `mitmEnv P m0 m1 b` issues at most `6` external queries (private coin dr
   `ucTypedPushGame`, not arbitrary native `PushComponent` adversaries or `EnvComponent`
   environments.
 * Inherits `PlainUnauthPKE`'s unauthenticated network model (party `1` uses `netPK` delivered over
-  the network, ignoring the untrusted `pk'` hint in `PKEInput.encrypt pk' m`), so it does not
-  contradict `UCPKE.TypedPush` (where `Z` transports `pk` authentically).
+  the network, ignoring the `pk'` parameter in `PKEInput.encrypt pk' m` that `fpke` treats as
+  authoritative), so it does not contradict `UCPKE.TypedPush` (where `Z` transports `pk`
+  authentically).
 
 ## Main results
 
