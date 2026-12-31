@@ -42,7 +42,8 @@ guard on corrupted-server delivery.
   `PlainPOPRFSim`, `PlainPOPRFScheme`, `PlainPOPRFScheme.IsPolyBounded`,
   `PlainPOPRFScheme.correctGame`, `PlainPOPRFScheme.correctProb`,
   `PlainPOPRFScheme.PerfectlyCorrect`, `PlainPOPRFScheme.toProtocol`, `POPRFTableCache`,
-  `fpoprfCorruptServerFn` (in namespace `Cslib.Crypto.Protocols.UC.POPRF`).
+  `fpoprfCorruptServerFn`: two-message plain-model POPRF interface, scheme record, UC compilation,
+  and corrupted-server handler in namespace `Cslib.Crypto.Protocols.UC.POPRF`.
 
 ## Main results
 
@@ -364,54 +365,31 @@ private theorem answerList_runWith_fpoprfCorruptServerFn {Param α : Type}
   | pure a => simp [ProbOracleComp.runWith_pure]
   | sample_bind _ _ ih =>
     simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
-    rw [PMF.bind_comm]
-    exact congrArg (PMF.bind _) (funext fun i => ih i st cache)
+    exact (PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun i => ih i st cache))
   | query_bind rq k ih =>
     simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-    have hstep (key : POPRFTableKey)
-        (f : ℕ → RoutedNetR (POPRFOutput Param) (POPRFBackR Param)) :
-        (Cslib.RandomOracle.answerList (fpoprfTableDist outBits secParam) shadow cache).bind
-          (fun c' => ((RandomOracle.answer (fpoprfTableDist outBits secParam) key c').map
-            fun p => (f p.1, st, p.2)).bind fun x =>
-              (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits secParam) (k x.1)
-                x.2).map Prod.fst) =
-          ((RandomOracle.answer (fpoprfTableDist outBits secParam) key cache).map
-            fun p => (f p.1, st, p.2)).bind fun x =>
-              (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits secParam) (k x.1)
-                x.2).map Prod.fst := by
-      simp only [PMF.bind_map, Function.comp_def]
+    let step key (f : ℕ → RoutedNetR (POPRFOutput Param) (POPRFBackR Param)) c :=
+      ((RandomOracle.answer (fpoprfTableDist outBits secParam) key c).map
+        fun p => (f p.1, st, p.2)).bind fun x =>
+          (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits secParam) (k x.1) x.2).map
+            Prod.fst
+    have hstep key f : (Cslib.RandomOracle.answerList (fpoprfTableDist outBits secParam)
+        shadow cache).bind (step key f) = step key f cache := by
+      simp only [step, PMF.bind_map, Function.comp_def]
       rw [← PMF.bind_bind, Cslib.RandomOracle.answerList_bind_answer, PMF.bind_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨v, c₁⟩ => ?_)
-      rw [PMF.bind_map]
-      exact ih (f v) st c₁
+      exact congrArg (PMF.bind _)
+        (funext fun ⟨v, c₁⟩ => (PMF.bind_map _ _ _).trans (ih (f v) st c₁))
+    dsimp only [step] at hstep
     rcases rq with ⟨i, x⟩ | bq
     · by_cases hi : i = 0
       · subst hi
-        cases x
-        case serverEval info inp =>
-          exact hstep { keyTag := none, info := info, input := inp }
-            (fun y => .inl (some (.value y)))
-        all_goals
-          simp only [fpoprfCorruptServerFn, ↓reduceIte, PMF.pure_bind]
-          exact ih _ _ cache
+        cases x <;> simp only [fpoprfCorruptServerFn, ↓reduceIte, PMF.pure_bind] <;>
+          first | exact ih _ _ cache | exact hstep _ (fun y => .inl (some (.value y)))
       · simp only [fpoprfCorruptServerFn, hi, ↓reduceIte, PMF.pure_bind]
         exact ih _ _ cache
-    · cases bq
-      case offlineEval info inp =>
-        cases hck : st.committedKey with
-        | none =>
-          simp only [fpoprfCorruptServerFn, hck, PMF.pure_bind]
-          exact ih _ _ cache
-        | some pk =>
-          simpa only [fpoprfCorruptServerFn, hck] using
-            hstep { keyTag := some pk, info := info, input := inp }
-              (fun y => .inr (.evalResult (some y)))
-      case offlineEvalForKey pk info inp =>
-        exact hstep { keyTag := some pk, info := info, input := inp }
-          (fun y => .inr (.evalResult (some y)))
-      all_goals
-        simp only [fpoprfCorruptServerFn]
-        (try split_ifs) <;> simp only [PMF.pure_bind] <;> exact ih _ _ cache
+    · cases bq <;> simp only [fpoprfCorruptServerFn] <;> (try split_ifs) <;>
+        cases st.committedKey <;> (try simp only [PMF.pure_bind]) <;>
+        first | exact ih _ _ cache | exact hstep _ (fun y => .inr (.evalResult (some y)))
 
 private theorem eval_evalTable_eq_map {Param : Type} (outBits : ℕ → ℕ)
     (key : POPRFTableKey) (s : POPRFState Param) :
@@ -473,22 +451,20 @@ private def CSInv {Param : Type} (κ₀ : ℕ) (s : POPRFState Param) : Prop :=
 private theorem csStep_mem_support {Param : Type} (gen : ℕ → ProbComp Param)
     (outBits : ℕ → ℕ) (κ κ₀ : ℕ) (q : RoutedNetQ 2 POPRFInput POPRFBackQ) (s : POPRFState Param)
     (hs : CSInv κ₀ s) (p) (hp : p ∈ (csStep gen outBits κ q s).support) : CSInv κ₀ p.2 := by
-  have htab : ∀ (t : POPRFState Param) key y t', CSInv κ₀ t →
-      (t.serverCorrupt = false → key.keyTag = none) →
-      (y, t') ∈ (evalTable outBits key t).eval.support → CSInv κ₀ t' :=
-    fun _ _ _ _ ht _ hm => (evalTable_mem_support outBits _ _ hm).elim fun _ hEq => hEq ▸ ht
+  have htab (t : POPRFState Param) key y t' (ht : CSInv κ₀ t)
+      (_ : t.serverCorrupt = false → key.keyTag = none)
+      (hm : (y, t') ∈ (evalTable outBits key t).eval.support) : CSInv κ₀ t' :=
+    (evalTable_mem_support outBits _ _ hm).elim fun _ hEq => hEq ▸ ht
   rcases q with ⟨i, x⟩ | bq
   · rw [csStep_inl] at hp
     split_ifs at hp
     · obtain ⟨⟨_, t⟩, ht, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
-      exact fpoprfOnInput_inv outBits (CSInv κ₀) (fun _ _ h => h) (fun _ _ h _ => h)
+      exact fpoprfOnInput_inv outBits _ (fun _ _ h => h) (fun _ _ h _ => h)
         (fun _ _ _ h => h) htab i x s hs ht
-    · rw [PMF.mem_support_pure_iff] at hp
-      subst hp
-      exact hs
+    · exact ((PMF.mem_support_pure_iff _ _).mp hp) ▸ hs
   · rw [csStep_inr] at hp
     obtain ⟨⟨_, t⟩, ht, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
-    exact fpoprfOnBackdoor_inv outBits (CSInv κ₀) (fun _ _ h _ => h) (fun _ _ h _ => h)
+    exact fpoprfOnBackdoor_inv outBits _ (fun _ _ h _ => h) (fun _ _ h _ => h)
       (fun _ _ _ h => h) htab bq s hs ht
 
 private theorem csStep_inl_view {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -517,41 +493,29 @@ private theorem csStep_inr_view {Param : Type} (gen : ℕ → ProbComp Param) (o
       fpoprfCorruptServerFn outBits s.secParam (.inr bq) (csView s) := by
   rw [csStep_inr]
   cases bq with
-  | status =>
-    simp only [fpoprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-    rfl
+  | status => simp [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus]
   | registerKey pk =>
     by_cases h : s.committedKey.isNone <;>
-      simp only [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, h,
-        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+      simp [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, h]
   | deliver =>
     rcases hnf rfl with hp | hck
-    · simp only [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, hp,
-        Option.map_none, Option.isSome_none, Bool.false_eq_true, false_and, ↓reduceIte,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+    · simp [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, hp]
     · cases hp : s.pending <;>
-        simp only [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, hp, hck,
-          hsc, Option.map_none, Option.map_some, Option.isSome_none, Option.isSome_some,
-          Bool.false_eq_true, and_false, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map,
-          PMF.pure_bind]
+        simp [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, hp, hck, hsc]
   | offlineEval info inp =>
     cases hck : s.committedKey with
-    | none =>
-      simp only [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, hck, hsc,
-        ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+    | none => simp [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, hck, hsc]
     | some pk =>
       simp only [fpoprfOnBackdoor, hck, hsc, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.bind_map, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
       rw [evalTable_bind_csView outBits _ s fun y =>
-        (Sum.inr (POPRFBackR.evalResult (some y)) :
-          RoutedNetR (POPRFOutput Param) (POPRFBackR Param))]
+        (Sum.inr (.evalResult (some y)) : RoutedNetR (POPRFOutput Param) (POPRFBackR Param))]
       simp only [fpoprfCorruptServerFn, csView, POPRFState.toStatus, hck]
   | offlineEvalForKey pk info inp =>
     simp only [fpoprfOnBackdoor, hsc, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.bind_map, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     rw [evalTable_bind_csView outBits _ s fun y =>
-      (Sum.inr (POPRFBackR.evalResult (some y)) :
-        RoutedNetR (POPRFOutput Param) (POPRFBackR Param))]
+      (Sum.inr (.evalResult (some y)) : RoutedNetR (POPRFOutput Param) (POPRFBackR Param))]
     rfl
 
 private theorem csStep_deliver_fire {Param β : Type} (gen : ℕ → ProbComp Param)
@@ -570,17 +534,15 @@ private theorem csStep_deliver_fire {Param β : Type} (gen : ℕ → ProbComp Pa
   simp only [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, hp, hck, hsc, ↓reduceIte,
     POPRFState.toStatus, Option.map_some, Option.isSome_some, and_self, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_def]
-  rw [eval_evalTable_eq_map, PMF.bind_map]
+    Function.comp_def, eval_evalTable_eq_map]
   have hshadow := hG (.inr (.status { s.toStatus with pendingInfo := none }))
     { s.toStatus with pendingInfo := none } (RandomOracle.ofList s.table)
     [{ keyTag := some pk, info := pend.info, input := pend.input }]
-  rw [Cslib.RandomOracle.answerList_cons, show Cslib.RandomOracle.answerList
-    (fpoprfTableDist outBits s.secParam) [] = PMF.pure from funext fun _ => rfl] at hshadow
-  rw [← RandomOracle.memoize_map_ofList, PMF.bind_map] at hshadow
-  simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, POPRFState.toStatus, hck]
-    at hshadow
-  exact hshadow
+  simpa only [Cslib.RandomOracle.answerList_cons,
+    show Cslib.RandomOracle.answerList (fpoprfTableDist outBits s.secParam) [] = PMF.pure from
+      funext fun _ => rfl,
+    PMF.bind_pure, ← RandomOracle.memoize_map_ofList, PMF.bind_map, PMF.bind_bind, PMF.pure_bind,
+    Function.comp_def, POPRFState.toStatus, Option.map_none, hck] using hshadow
 
 /-- **Corrupted-server view (`C = {0}`):** executions against `fpoprf` depend on the state only
 through `s.secParam`, the public status `s.toStatus` (which exposes the pending request's public
@@ -604,8 +566,7 @@ public theorem eval_fst_runFrom_fpoprf_corruptServer {Param α : Type}
   clear hsc
   generalize s.secParam = κ₀ at hinv ⊢
   induction prog using ProbOracleComp.induction generalizing s with
-  | pure a =>
-    rw [ProbOracleComp.runWith_pure, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_map]
+  | pure a => simp [ProbOracleComp.runWith_pure]
   | sample_bind n k ih =>
     simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
     exact congrArg (PMF.bind _) (funext fun i => ih i s hinv)
@@ -616,23 +577,22 @@ public theorem eval_fst_runFrom_fpoprf_corruptServer {Param α : Type}
         (csView p.2)).map Prod.fst) fun p hp =>
           ih p.1 p.2 (csStep_mem_support gen outBits κ κ₀ rq s hinv p hp)) ?_
     obtain ⟨rfl, hsc'⟩ := hinv
-    by_cases hfire : rq = .inr .deliver ∧ s.pending.isSome ∧ s.committedKey.isSome
-    · obtain ⟨rfl, hps, hcks⟩ := hfire
-      obtain ⟨pend, hp⟩ := Option.isSome_iff_exists.mp hps
-      obtain ⟨pk, hck⟩ := Option.isSome_iff_exists.mp hcks
-      exact csStep_deliver_fire gen outBits κ s hsc' hp hck
-        (fun r st => (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits s.secParam) (k r)
-          st).map Prod.fst)
-        fun r st c shadow =>
-          answerList_runWith_fpoprfCorruptServerFn outBits s.secParam shadow (k r) st c
-    · have hview : fpoprfCorruptServerFn outBits s.secParam rq (csView s) =
-          (csStep gen outBits κ rq s).bind (fun p => PMF.pure (p.1, csView p.2)) := by
-        rcases rq with ⟨i, x⟩ | bq
-        · exact (csStep_inl_view gen outBits κ s i x).symm
-        · refine (csStep_inr_view gen outBits κ s hsc' bq fun hbq => ?_).symm
-          subst hbq
-          cases hp : s.pending <;> cases hck : s.committedKey <;> simp_all
-      rw [hview, PMF.bind_bind]
-      exact congrArg (PMF.bind _) (funext fun p => by rw [PMF.pure_bind])
+    rcases rq with ⟨i, x⟩ | bq
+    · simp only [← csStep_inl_view gen outBits κ s i x, PMF.bind_bind, PMF.pure_bind]
+    · cases bq
+      case deliver =>
+        cases hp : s.pending <;> cases hck : s.committedKey
+        case some.some pend pk =>
+          exact csStep_deliver_fire gen outBits κ s hsc' hp hck
+            (fun r st => (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits s.secParam)
+              (k r) st).map Prod.fst)
+            fun r st c shadow =>
+              answerList_runWith_fpoprfCorruptServerFn outBits s.secParam shadow (k r) st c
+        all_goals
+          simp only [← csStep_inr_view gen outBits κ s hsc' .deliver (by simp [hp, hck]),
+            PMF.bind_bind, PMF.pure_bind]
+      all_goals
+        rw [← csStep_inr_view gen outBits κ s hsc'] <;>
+          first | simp only [PMF.bind_bind, PMF.pure_bind] | simp
 
 end Cslib.Crypto.Protocols.UC.POPRF

@@ -24,8 +24,8 @@ their query budgets, and establishes the real-world execution identities.
 ## Main definitions
 
 * `fpoprfExtractInitState`, `extractedInput`, `simExtractRaw`, `simExtract`, `extractedGame`,
-  `honestPOPRFEnv`, `corruptClientEnv`, `corruptServerEnv` (in namespace
-  `Cslib.Crypto.Protocols.UC.POPRF`).
+  `honestPOPRFEnv`, `corruptClientEnv`, `corruptServerEnv`: straight-line extractor, extraction
+  game, and attack environments in namespace `Cslib.Crypto.Protocols.UC.POPRF`.
 
 ## Main results
 

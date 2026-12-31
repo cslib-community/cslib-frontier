@@ -68,8 +68,9 @@ Combining both experiments gives `sum_{x in X} scheme.correctProb kappa info x <
 
 ## Main definitions
 
-* `idealBlindedExtractDist` (in namespace `Cslib.Crypto.Protocols.UC.POPRF`; see `POPRF.Scheme`
-  and `POPRF.Extract` for `PlainPOPRFScheme`, `simExtract`, `corruptClientEnv`, `corruptServerEnv`).
+* `idealBlindedExtractDist`: blinded ideal extraction distribution in namespace
+  `Cslib.Crypto.Protocols.UC.POPRF` (see `POPRF.Scheme` and `POPRF.Extract` for `PlainPOPRFScheme`,
+  `simExtract`, `corruptClientEnv`, `corruptServerEnv`).
 
 ## Main results
 
