@@ -266,10 +266,6 @@ private theorem eval_mul (gs : List Gate) (i j : ℕ) :
 private theorem eval_const (gs : List Gate) (x : ℕ) :
     (Gate.const x).eval (Circuit.mk gs).values = {x} := rfl
 
-private theorem val_concat_lt {gs : List Gate} {g : Gate} {k : ℕ} (hk : k < gs.length) :
-    val (gs ++ [g]) (k) = val (gs) (k) :=
-  Circuit.getD_values_append gs [g] hk
-
 private theorem val_concat_eq {gs : List Gate} {g : Gate} {k : ℕ} (hk : k = gs.length) :
     val (gs ++ [g]) (k) = g.eval (Circuit.mk gs).values := by
   subst hk; ext m; exact Circuit.mem_values_snoc gs g m

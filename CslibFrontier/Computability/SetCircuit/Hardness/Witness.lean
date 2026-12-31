@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
 public import CslibFrontier.Foundations.Computability.KleenePostJump
 public import Mathlib.Computability.Partrec
 import CslibFrontier.Computability.Machines.Fractran.Halting
-import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
 import CslibFrontier.Computability.SetCircuit.Hardness.DoublePowerFamilies
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
 import CslibFrontier.Computability.SetCircuit.Hardness.Readout
@@ -20,7 +19,6 @@ import CslibFrontier.Computability.SetCircuit.Hardness.Realization
 import CslibFrontier.Computability.SetCircuit.Hardness.Soundness
 import CslibFrontier.Computability.SetCircuit.Hardness.Splits
 import CslibFrontier.Computability.SetCircuit.Hardness.Translate
-import Mathlib.Data.Fintype.Option
 
 /-!
 # A witness circuit with two complex multiplications and one complex addition
