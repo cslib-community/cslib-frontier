@@ -494,6 +494,18 @@ algorithms that see only the encoded statement. -/
     Negligible fun κ => Game.succProbability (Game.witnessSearch (Gen κ).eval Prod.fst
       (fun p o => o.any fun w => decide (R w p.1)) fun x => F κ (encX x))
 
+private example (G : ℕ → ProbComp (Bool × Bool)) :
+    WitnessHard (fun _ _ => False) encBool encBool G ∧
+      ¬ WitnessHard (fun (_ _ : Bool) => True) encBool encBool fun _ => pure (false, false) :=
+  ⟨fun _ _ => by simp [Game.succProbability_witnessSearch_eq_zero fun _ _ (o : Option Bool) =>
+      o.elim rfl fun _ => rfl], fun h => by
+    have hw := Game.witnessSearch_eq_pure_true (setup := PMF.pure (false, false)) (pub := Prod.fst)
+      (Hard := fun _ (o : Option Bool) => o.any fun _ => decide True)
+      (solver := fun _ => pure (some false)) (fun _ => some false) (by simp) (by simp)
+    have h0 := h _ (ComputableInPolyTime.const (some false)).isPPT 0
+    simp only [ProbComp.eval_pure, hw] at h0
+    simp [Game.succProbability] at h0⟩
+
 section Main
 
 variable [DecidableEq X] {decX : Decoder encX} {decW : Decoder encW} {net : WordPort NQ NR}

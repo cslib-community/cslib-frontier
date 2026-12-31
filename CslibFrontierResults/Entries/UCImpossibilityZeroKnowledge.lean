@@ -21,11 +21,11 @@ register_result "uc-impossibility-zero-knowledge" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.Protocols.UC.PlainZKProtocol.not_emulatesOn_fzk,
-    Cslib.Crypto.Protocols.UC.exists_cost_relay,
-    Cslib.Crypto.Protocols.UC.isEfficient_relay
+    Cslib.Crypto.Protocols.UC.PlainZKProtocol.not_emulatesOn_fzk
   ]
   corollaries := [
+    Cslib.Crypto.Protocols.UC.exists_cost_relay,
+    Cslib.Crypto.Protocols.UC.isEfficient_relay,
     Cslib.Crypto.Protocols.UC.zkSplitAcceptProb_le_extract_add_advantage,
     Cslib.Crypto.Protocols.UC.zkSplitAcceptProb_le_of_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.PlainZKProtocol.acceptProb_le_extract_add_advantage,
@@ -89,17 +89,20 @@ register_result "uc-impossibility-zero-knowledge" where
     Cslib.Crypto.Protocols.UC.TypedPush.isExtQueryBounded_corruptProverEnv
   ]
   review := .recorded
-  scope := "Independent formulation (original := true, sources := []) of the Canetti-Fischlin \
-    argument for the witness-submission zero-knowledge functionality fzk R in this library's \
-    pull-port UC model with static corruption and the dummy adversary. (1) Unconditional bound: \
-    for every protocol, relation, message schedule and pair of simulators, the probability that \
-    an honest verifier accepts an honest prover in an independent session is at most the \
-    probability that an extractor given only the statement finds a witness, plus the two \
-    distinguishing advantages; also with explicit call budgets. For message-passing protocols \
-    without setup this is the completeness of the honest run. (2) Computational impossibility: a \
-    strict-PPT message-passing protocol over a finite alphabet with polynomially many rounds and \
-    non-negligible completeness does not UC-emulate fzk R (Computational.EmulatesOn, target \
-    profile Profile.execCut) when witnesses are hard to find for uniform strict-PPT algorithms. \
+  scope := "Independent quantitative formulation in this library's pull-port UC model (static \
+    corruption, dummy adversary) and UC.TypedPush extension for the witness-submission \
+    zero-knowledge functionality fzk R; Canetti-Fischlin [CanettiFischlin2001] is cited in module \
+    docstrings as background motivation only. (1) Unconditional bound: for every protocol, \
+    relation, message schedule and pair of simulators, the probability that an honest verifier \
+    accepts an honest prover across two independent sessions sharing only the scheduled messages \
+    is at most the probability that an extractor given only the statement finds a witness, plus \
+    the two distinguishing advantages; also with explicit call budgets. For message-passing \
+    protocols without setup this is the completeness of the honest run. (2) Computational \
+    impossibility: a strict-PPT message-passing protocol over a finite alphabet with polynomially \
+    many rounds and non-negligible completeness does not UC-emulate fzk R \
+    (Computational.EmulatesOn) against reply-capped simulators (target profile Profile.execCut) \
+    when R has a strict-PPT decider, Gen is a strict-PPT instance generator producing valid \
+    pairs, and witnesses are hard to find for uniform strict-PPT algorithms (WitnessHard). \
     Hardness (WitnessHard) is a hypothesis and is not proved for any relation. (3) Positive \
     result: in the call-bounded sense of Realizes, where local computation is free, every \
     relation is realized, and the bound in (1) is attained. (4) Typed-push versions of (1) and \

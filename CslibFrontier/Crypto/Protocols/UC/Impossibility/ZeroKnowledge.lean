@@ -16,7 +16,6 @@ import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Extraction from plain-model UC zero knowledge

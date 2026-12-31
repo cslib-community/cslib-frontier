@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT certificates for callers that run one side internally
