@@ -989,12 +989,15 @@ private example :
   refine ⟨T, ?_, ?_⟩
   · intro hid
     have h : IsPromisePolymorphism T (projOp Bool 1 0) := hid
-    exact (by decide : false ≠ true) (h () (fun _ _ => false) (fun _ => rfl))
-  · let f : (polMinion T).ops 1 := ⟨fun _ => true, fun _ _ _ => rfl⟩
-    let g : (polMinion T).ops 1 := ⟨fun x => !(x 0), by
+    exact (by decide : false ≠ true)
+      (isPromisePolymorphism_iff.mp h () (fun _ _ => false) (fun _ => rfl))
+  · let f : (polMinion T).ops 1 := ⟨fun x => T.hom (x 0), isPromisePolymorphism_hom_proj T 0⟩
+    have hg : IsPromisePolymorphism T (fun x : Fin (1 : ℕ+) → Bool => !(x 0)) := by
+      apply isPromisePolymorphism_iff.mpr
       intro _ X hX
-      change (!(X 0 0)) = true
-      rw [show X 0 0 = false from hX 0]⟩
+      have hx : X 0 0 = false := hX 0
+      exact congrArg Bool.not hx
+    let g : (polMinion T).ops 1 := ⟨fun x => !(x 0), hg⟩
     refine ⟨MinionHom.fromProj _ f, MinionHom.fromProj _ g, ?_⟩
     intro heq
     let evalAtTrue (ξ : MinionHom projMinion (polMinion T)) :=
