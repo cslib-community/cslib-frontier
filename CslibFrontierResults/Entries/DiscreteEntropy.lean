@@ -8,12 +8,34 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Infinite
+import CslibFrontier.Probability.Entropy.Submodularity
+import CslibFrontier.Probability.Shearer
 
 /-!
 # Discrete entropy and the maximizing law
 -/
+
+register_result "binary-entropy-endpoint-slopes" where
+  title := "The derivative of binary entropy diverges at both endpoints"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 1.1 (endpoint slopes)",
+      locator := "CUP prepublication 2024-08-16, p. 9 (PDF p. 34)" }
+  ]
+  theorems := [
+    Cslib.Probability.tendsto_deriv_binaryEntropy_zero,
+    Cslib.Probability.tendsto_deriv_binaryEntropy_one
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 verified Example 1.1 at commit \
+    fc6339bc543168611589a5547c6d83f0928d8679 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25183#independent-source-check)."
+  scope := "For entropy in bits, the derivative tends to positive infinity as the probability \
+    decreases to zero and negative infinity as it increases to one. The one-sided limits \
+    exclude both endpoint values of the totalized derivative."
 
 register_result "discrete-entropy-relabeling" where
   title := "Zero entropy characterizes point masses and relabeling preserves entropy"
@@ -104,3 +126,38 @@ register_result "discrete-entropy-chain-rule" where
     (https://github.com/cslib-community/cslib-frontier/pull/25006#issuecomment-8249575803)."
   scope := "For any joint PMF, H(X,Y) = H(X) + H(Y|X) ≤ H(X) + H(Y) in bits. Entropies may \
     be infinite. Both variables are discrete and neither independence nor full support is assumed."
+
+register_result "discrete-entropy-submodularity" where
+  title := "Discrete entropy is submodular on finite coordinate selections"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.6",
+      locator := "CUP prepublication 2024-08-16, p. 16 (PDF p. 41), (1.8)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.isSubmodular_extendedEntropy_map_restrict
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked this theorem at commit \
+    ab43f894bdf45fb90c6d4d247492b766644568d1 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25180#independent-source-check)."
+  scope := "Entropy in bits can be infinite. Submodularity holds for finite selections from \
+    arbitrary index types."
+
+register_result "discrete-entropy-random-subset" where
+  title := "Shearer's random-subset bound for discrete entropy"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.8",
+      locator := "CUP prepublication 2024-08-16, p. 18 (PDF p. 43), (1.17)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.extendedEntropy_mul_iInf_le_tsum_restrict
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked this theorem at commit \
+    ab43f894bdf45fb90c6d4d247492b766644568d1 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25180#independent-source-check)."
+  scope := "Entropy in bits can be infinite. For a finite vector, independent selection uses one \
+    vector law for each subset. Conditional entropy is expanded as the average of the selected \
+    marginal entropies. The infimum is the minimum for nonempty finite index types."
