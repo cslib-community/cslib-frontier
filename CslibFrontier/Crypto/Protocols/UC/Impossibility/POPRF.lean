@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.POPRF.Scheme
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.POPRF.Extract
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -19,8 +20,8 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 This module proves an original plain-model impossibility theorem and quantitative straight-line
 extraction trade-off against the ideal partially oblivious PRF functionality `fpoprf`
 (`CslibFrontier.Crypto.Protocols.UC.Functionality.POPRF`): no two-message plain-model POPRF
-protocol (no programmable random oracle, no common reference string or other simulator trapdoor in
-`gen`) with polynomial call budgets for `blind` and `finalize` can UC-realize
+protocol (no programmable random oracle, no programmable common reference string or other simulator
+trapdoor in `gen`) with polynomial call budgets for `blind` and `finalize` can UC-realize
 `fpoprf scheme.gen outBits` in the statistical call-bounded model `UC.Realizes`. Non-programmable
 setup `gen : Nat -> ProbComp Param` is included; the pure plain model is `Param := Unit`,
 `gen := fun _ => pure ()`.
@@ -32,14 +33,16 @@ Fix `scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg`,
 `X : Finset (List Bool)`.
 
 1. **Corrupted-client ticket extraction (`C = {1}`, `corruptClientEnv`):** honest server `0`
-   exposes `param` and grants one ticket via `allow info`. Corrupted client `1` samples
-   `(m1, st1) <- blind kappa p info x`, delivers `(info, m1)`, reads the response `m2`, runs
-   `finalize`, and compares against `serverEval info x`. Real execution with `dummyAdversary`
-   equals `scheme.correctProb kappa info x` (`eval_exec_real_corruptClientEnv`). In the ideal
-   world, per-`info` ticket counting (`allowedLog = [info]`, `serverCorrupt = false`) lets any
-   simulator `S1` evaluate the honest table at most once, determining
-   `simExtract outBits S1 kappa p info m1 : Option (List Bool)`; missing `some x` forces a fresh
-   `outBits kappa`-bit digest (`succProbability_exec_fpoprf_corruptClientEnv_le`).
+   exposes `param`, grants one ticket via `allow info`, and publishes its committed public key `pk`
+   via `publishPK`. Corrupted client `1` samples `(m1, st1) <- blind kappa p info x`, reads `pk`
+   from server `0`, delivers `(info, m1)`, reads the response `m2`, runs `finalize kappa p pk st1
+   m2`, and compares against `serverEval info x`. Real execution with `dummyAdversary` equals
+   `scheme.correctProb kappa info x` (`eval_exec_real_corruptClientEnv`). In the ideal world,
+   per-`info` ticket counting (`allowedLog = [info]`, `serverCorrupt = false`) lets any simulator
+   `S1` evaluate the honest table at most once across `publishPK`, `deliverToServer`, and
+   `readResponse`, determining `simExtract outBits S1 kappa p info m1 : Option (List Bool)`;
+   missing `some x` forces a fresh `outBits kappa`-bit digest
+   (`succProbability_exec_fpoprf_corruptClientEnv_le`).
 2. **Corrupted-server input hiding (`C = {0}`, `corruptServerEnv`):** honest client `1` exposes
    `param` and receives `eval info x`. The environment reads the posted request `(info', m1)`, runs
    `simExtract outBits S1 kappa p info' m1`, and tests equality with `some x`. Real execution equals
@@ -82,8 +85,6 @@ Combining both experiments gives `sum_{x in X} scheme.correctProb kappa info x <
 * Original library formalization against `Cslib.Crypto.Protocols.UC.POPRF.fpoprf`; no external
   theorem statement is claimed.
 -/
-
-public section
 
 namespace Cslib.Crypto.Protocols.UC.POPRF
 
@@ -149,67 +150,6 @@ private theorem fpoprfExecStep_inr
     (execMachine_handle_inr (fpoprf gen outBits).toProtocol S κ C q (stS, s))).trans ?_
   exact Machine.closeEval_map _ _
 
-private theorem eval_runFrom_fpoprf_corruptClientEnv
-    (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
-    (outBits : ℕ → ℕ) (S₁ : PlainPOPRFSim Param BlindedMsg RespMsg)
-    (info x : List Bool) (κ : ℕ) (z : List Bool) (p : Param)
-    (st₀ : (S₁ κ {1}).State)
-    (s₀ : (corruptRouter {1} ((fpoprf scheme.gen outBits).toProtocol κ {1})).State)
-    (hs₀ : (s₀ : POPRFState Param) =
-      { secParam := κ, param := p, serverCorrupt := false, clientCorrupt := true }) :
-    PMF.map Prod.fst (Machine.closeEval
-      ((execMachine (fpoprf scheme.gen outBits).toProtocol S₁ κ {1}).runFrom
-        (corruptClientEnv scheme info x κ z) (st₀, s₀))) =
-    (scheme.blind κ p info x).eval.bind fun ⟨m₁, st₁⟩ =>
-      (Machine.closeEval ((corruptRouter {1} ((fpoprf (fun _ => pure p) outBits).toProtocol κ
-          {1})).runFrom
-          (liftNet (((S₁ κ {1}).handle (.inr (.deliverToServer info m₁))).run st₀))
-          { secParam := κ, param := p, serverCorrupt := false, clientCorrupt := true,
-            allowedLog := [info] })).bind fun ⟨⟨_, stS₁⟩, s₁⟩ =>
-        (Machine.closeEval ((corruptRouter {1} ((fpoprf (fun _ => pure p) outBits).toProtocol κ
-            {1})).runFrom (liftNet (((S₁ κ {1}).handle (.inr .readResponse)).run stS₁))
-            s₁)).bind fun ⟨⟨r₂, _⟩, s₂⟩ =>
-          match r₂ with
-          | .inr (.responseMsg (some m₂)) =>
-            (scheme.finalize κ p st₁ m₂).eval.bind fun y =>
-              match y with
-              | some v =>
-                (evalTable outBits { keyTag := none, info := info, input := x } s₂).eval.map
-                  fun (vs : ℕ × POPRFState Param) => decide (v = vs.1)
-              | none => PMF.pure false
-          | _ => PMF.pure false := by
-  have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  have hinl (inp : POPRFInput) := fpoprfExecStep_inl scheme.gen outBits S₁ κ {1} 0 inp h01
-  have hinr := fpoprfExecStep_inr scheme.gen outBits S₁ κ {1}
-  refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_runFrom
-    (execMachine (fpoprf scheme.gen outBits).toProtocol S₁ κ {1})
-    (corruptClientEnv scheme info x κ z) (st₀, s₀))).trans ?_
-  change PMF.map Prod.fst (ProbOracleComp.runWith (fpoprfExecStep scheme.gen outBits S₁ κ {1})
-    (corruptClientEnv scheme info x κ z) (st₀, s₀)) = _
-  simp only [corruptClientEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_map, hinl, hs₀, fpoprfOnInput,
-    ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun ⟨m₁, st₁⟩ => ?_)
-  rw [hinr]; refine (PMF.bind_map _ _ _).trans ?_
-  refine congrArg (PMF.bind _) (funext fun ⟨⟨_, stS₁⟩, s₁⟩ => ?_)
-  rw [Function.comp_apply]; dsimp only
-  rw [fpoprfExecStep_inr scheme.gen outBits S₁ κ {1} (.inr .readResponse) stS₁ s₁]
-  refine (PMF.bind_map _ _ _).trans (congrArg (PMF.bind _) (funext fun ⟨⟨r₂v, _⟩, s₂⟩ => ?_))
-  rw [Function.comp_apply]
-  rcases r₂v with _ | (_ | _ | (_ | m₂) | _)
-  case inr.responseMsg.some =>
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
-    simp only [PMF.map_bind, PMF.bind_map, Function.comp_def]
-    refine congrArg (PMF.bind _) (funext fun y => ?_)
-    cases y with
-    | none => simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-    | some v =>
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-      refine (congrArg (fun d => PMF.bind d _) (hinl (.serverEval info x) _ s₂)).trans ?_
-      simp only [fpoprfOnInput, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-        Function.comp_def, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.map]
-  all_goals simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-
 private theorem eval_exec_fpoprf_corruptClientEnv_eq
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (outBits : ℕ → ℕ) (S₁ : PlainPOPRFSim Param BlindedMsg RespMsg)
@@ -218,41 +158,76 @@ private theorem eval_exec_fpoprf_corruptClientEnv_eq
       (corruptClientEnv scheme info x) κ z).eval =
       (scheme.gen κ).eval.bind fun p =>
         (scheme.blind κ p info x).eval.bind fun (m₁, st₁) =>
-          (simExtractRaw outBits S₁ κ p info m₁).eval.bind fun (r₂, s₂) =>
-            match r₂ with
-            | .inr (.responseMsg (some m₂)) =>
-              (scheme.finalize κ p st₁ m₂).eval.bind fun y =>
+          (simExtractRaw outBits S₁ κ p info m₁).eval.bind fun (res, s₂) =>
+            match res with
+            | some (pk, .inr (.responseMsg (some m₂))) =>
+              (scheme.finalize κ p pk st₁ m₂).eval.bind fun y =>
                 match y with
                 | some v =>
                   (evalTable outBits { keyTag := none, info := info, input := x } s₂).eval.map
                     fun (vs : ℕ × POPRFState Param) => decide (v = vs.1)
                 | none => PMF.pure false
             | _ => PMF.pure false := by
+  have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have hinl (inp : POPRFInput) := fpoprfExecStep_inl scheme.gen outBits S₁ κ {1} 0 inp h01
+  have hinr := fpoprfExecStep_inr scheme.gen outBits S₁ κ {1}
   rw [exec, Machine.eval_run_eq_bind_closeEval, eval_init_execMachine_fpoprf]
   refine Eq.trans (PMF.bind_bind _ _ _) (congrArg (PMF.bind _) (funext fun p => ?_))
-  refine Eq.trans (PMF.bind_bind _ _ _) ?_
-  refine Eq.trans (congrArg (PMF.bind _) (funext fun st₀ => (PMF.pure_bind _ _).trans
-    (eval_runFrom_fpoprf_corruptClientEnv scheme outBits S₁ info x κ z p st₀ _ rfl))) ?_
-  rw [PMF.bind_comm]
+  simp only [simExtractRaw, ProbComp.eval_bind, PMF.bind_bind]
+  rw [PMF.bind_comm (scheme.blind κ p info x).eval]
+  refine Eq.trans (PMF.bind_bind _ _ _) (congrArg (PMF.bind _)
+    (funext fun (st₀ : (S₁ κ {1}).State) => ?_))
+  refine Eq.trans (PMF.pure_bind _ _) ?_
+  refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_runFrom
+    (execMachine (fpoprf scheme.gen outBits).toProtocol S₁ κ {1})
+    (corruptClientEnv scheme info x κ z) _)).trans ?_
+  change PMF.map Prod.fst (ProbOracleComp.runWith (fpoprfExecStep scheme.gen outBits S₁ κ {1})
+    (corruptClientEnv scheme info x κ z)
+    (st₀, ({ secParam := κ, param := p, serverCorrupt := false,
+             clientCorrupt := true } : POPRFState Param))) = _
+  simp only [corruptClientEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_map, hinl, fpoprfOnInput,
+    ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun ⟨m₁, st₁⟩ => ?_)
+  rw [hinr, PMF.bind_map]
+  refine congrArg (PMF.bind _) (funext fun ⟨⟨_, stS₁⟩, (s₁ : POPRFState Param)⟩ => ?_)
+  rw [Function.comp_apply]
   dsimp only
-  rw [eval_simExtractRaw_bind]
-  rfl
-
-private theorem coe_succProb_ennreal (g : Game) :
-    ((Game.succProbability g : ℝ≥0) : ℝ≥0∞) = g true := by
-  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top g true)]
+  cases s₁.committedKey with
+  | none =>
+    simp only [Option.map_none, ProbOracleComp.runWith_pure, PMF.pure_map, ProbComp.eval_pure,
+      PMF.pure_bind]
+  | some pk =>
+    simp only [Option.map_some, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      PMF.map_bind, hinr, PMF.bind_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun ⟨⟨_, stS₂⟩, (s₂ : POPRFState Param)⟩ =>
+      congrArg (PMF.bind _) (funext fun ⟨⟨r₃, _⟩, (s₃ : POPRFState Param)⟩ => ?_))
+    rcases r₃ with _ | (_ | _ | (_ | m₂) | _)
+    case inr.responseMsg.some =>
+      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
+      simp only [PMF.map_bind, PMF.bind_map, Function.comp_def]
+      refine congrArg (PMF.bind _) (funext fun y => ?_)
+      cases y with
+      | none => simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
+      | some v =>
+        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind,
+          hinl (.serverEval info x)]
+        simp only [fpoprfOnInput, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.bind_bind, Function.comp_def, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.map]
+    all_goals simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
 
 private theorem fpoprf_corruptClient_resp_le
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (outBits : ℕ → ℕ) (S₁ : PlainPOPRFSim Param BlindedMsg RespMsg)
     (info x : List Bool) (κ : ℕ) (p : Param) (m₁ : BlindedMsg) (st₁ : ClientState)
-    (r₂ : RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg))
+    (res : Option (List Bool ×
+      RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg)))
     (s₂ : POPRFState Param)
-    (hmem : (r₂, s₂) ∈ (simExtractRaw outBits S₁ κ p info m₁).eval.support) :
-    (match r₂ with
-    | .inr (.responseMsg (some m₂)) =>
-      (scheme.finalize κ p st₁ m₂).eval.bind fun y =>
+    (hmem : (res, s₂) ∈ (simExtractRaw outBits S₁ κ p info m₁).eval.support) :
+    (match res with
+    | some (pk, .inr (.responseMsg (some m₂))) =>
+      (scheme.finalize κ p pk st₁ m₂).eval.bind fun y =>
         match y with
         | some v => (evalTable outBits { keyTag := none, info := info, input := x } s₂).eval.map
             fun (vs : ℕ × POPRFState Param) => decide (v = vs.1)
@@ -260,16 +235,17 @@ private theorem fpoprf_corruptClient_resp_le
     | _ => PMF.pure false) true ≤
     (if extractedInput s₂ = some x then (1 : ℝ≥0∞) else 0) + ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := by
   by_cases hext : extractedInput s₂ = some x
-  · simp only [hext, ↓reduceIte]; exact (PMF.coe_le_one _ true).trans le_self_add
+  · simp only [hext, ↓reduceIte]
+    exact (PMF.coe_le_one _ true).trans le_self_add
   · simp only [hext, ↓reduceIte, zero_add]
     have ⟨hsec, hlu_fn⟩ := simExtractRaw_mem_support_spec outBits S₁ κ p info m₁ hmem x
     have hlu := hlu_fn hext
     have hzero : (PMF.pure false : PMF Bool) true ≤ ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := by
       simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-    rcases r₂ with _ | (_ | _ | (_ | m₂) | _)
-    case inr.responseMsg.some =>
-      calc ∑' y, (scheme.finalize κ p st₁ m₂).eval y * _
-          ≤ ∑' y, (scheme.finalize κ p st₁ m₂).eval y * ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := by
+    rcases res with _ | ⟨pk, _ | (_ | _ | (_ | m₂) | _)⟩
+    case some.inr.responseMsg.some =>
+      calc ∑' y, (scheme.finalize κ p pk st₁ m₂).eval y * _
+          ≤ ∑' y, (scheme.finalize κ p pk st₁ m₂).eval y * ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := by
             refine tsum_le_tsum fun y => mul_le_mul_of_nonneg_left ?_ zero_le
             cases y with
             | none => exact hzero
@@ -281,13 +257,15 @@ private theorem fpoprf_corruptClient_resp_le
                   Prod.fst).map (fun vs => decide (v = vs)) from (PMF.map_comp _ _ _).symm,
                 eval_evalTable_fst_of_none outBits _ hlu, hsec]
               rw [PMF.map_apply, tsum_eq_single v]
-              · simp only [decide_true, ↓reduceIte]; exact eval_dyadicSample_le outBits κ v
-              · intro w hw; simp [Ne.symm hw]
+              · simp only [decide_true, ↓reduceIte]
+                exact eval_dyadicSample_le outBits κ v
+              · intro w hw
+                simp [Ne.symm hw]
         _ = ((2 : ℝ≥0∞) ^ outBits κ)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     all_goals exact hzero
 
 /-- **Ideal-world ticket-extraction bound (`C = {1}`):** missing `some x` forces a fresh digest. -/
-theorem succProbability_exec_fpoprf_corruptClientEnv_le
+public theorem succProbability_exec_fpoprf_corruptClientEnv_le
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (outBits : ℕ → ℕ) (S₁ : PlainPOPRFSim Param BlindedMsg RespMsg)
     (info x : List Bool) (κ : ℕ) (z : List Bool) :
@@ -298,7 +276,7 @@ theorem succProbability_exec_fpoprf_corruptClientEnv_le
         ((2 : ℝ≥0) ^ outBits κ)⁻¹ := by
   rw [← ENNReal.coe_le_coe]
   push_cast
-  simp only [coe_succProb_ennreal, eval_exec_fpoprf_corruptClientEnv_eq, extractedGame,
+  simp only [Game.coe_succProbability_ennreal, eval_exec_fpoprf_corruptClientEnv_eq, extractedGame,
     simExtract, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
   have hsum_add : ∀ {α : Type} (μ : PMF α) (f : α → ℝ≥0∞) (c : ℝ≥0∞),
       (∑' a, μ a * (f a + c)) = (∑' a, μ a * f a) + c := fun μ f c => by
@@ -319,7 +297,7 @@ theorem succProbability_exec_fpoprf_corruptClientEnv_le
     simp [hzero]
 
 /-- Input-independent ideal distribution of the extracted input (`C = {0}`, metadata `info`). -/
-@[expose] noncomputable def idealBlindedExtractDist
+@[expose] public noncomputable def idealBlindedExtractDist
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg) (κ : ℕ) (info : List Bool) :
     PMF (Option (List Bool)) :=
@@ -334,7 +312,7 @@ theorem succProbability_exec_fpoprf_corruptClientEnv_le
         | _ => PMF.pure none
 
 /-- **Ideal-world input hiding (`C = {0}`):** depends on `x` only via `decide (xExt = some x)`. -/
-theorem exec_fpoprf_corruptServerEnv_eq
+public theorem exec_fpoprf_corruptServerEnv_eq
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg)
     (info x : List Bool) (κ : ℕ) (z : List Bool) :
@@ -364,7 +342,7 @@ theorem exec_fpoprf_corruptServerEnv_eq
   have hview := eval_fst_runFrom_fpoprf_corruptServer gen outBits κ
     (((S₀ κ {0}).handle (.inr .readBlinded)).run st₀)
     { secParam := κ, param := p, serverCorrupt := true, clientCorrupt := false,
-      pending := some { info := info, input := x } } rfl rfl
+      pending := some { info := info, input := x } } rfl
   simp only [POPRFState.toStatus, Option.map_some, RandomOracle.ofList_nil] at hview
   refine (PMF.map_bind _ _ _).trans ?_
   have hcont : ∀ r : (RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg) ×
@@ -392,7 +370,7 @@ theorem exec_fpoprf_corruptServerEnv_eq
   rfl
 
 /-- **Ideal-world multi-input hiding bound (`C = {0}`):** summed over any `X`, at most `1`. -/
-theorem sum_succProbability_exec_fpoprf_corruptServerEnv_le_one
+public theorem sum_succProbability_exec_fpoprf_corruptServerEnv_le_one
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg)
     (info : List Bool) (X : Finset (List Bool)) (κ : ℕ) (z : List Bool) :
@@ -401,14 +379,15 @@ theorem sum_succProbability_exec_fpoprf_corruptServerEnv_le_one
         (corruptServerEnv outBits S₁ info x) κ z).eval ≤ 1 := by
   rw [← ENNReal.coe_le_coe]
   push_cast
-  simp only [coe_succProb_ennreal, exec_fpoprf_corruptServerEnv_eq, PMF.bind_apply]
+  simp only [Game.coe_succProbability_ennreal, exec_fpoprf_corruptServerEnv_eq, PMF.bind_apply]
   rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
   calc ∑' xExt, ∑ x ∈ X, idealBlindedExtractDist gen outBits S₁ S₀ κ info xExt *
           PMF.pure (decide (xExt = some x)) true
       = ∑' xExt, idealBlindedExtractDist gen outBits S₁ S₀ κ info xExt *
           ∑ x ∈ X, (if xExt = some x then (1 : ℝ≥0∞) else 0) :=
         tsum_congr fun _ => by
-          rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => by simp [PMF.pure_apply]
+          rw [Finset.mul_sum]
+          exact Finset.sum_congr rfl fun _ _ => by simp [PMF.pure_apply]
     _ ≤ ∑' xExt, idealBlindedExtractDist gen outBits S₁ S₀ κ info xExt * 1 :=
         tsum_le_tsum fun xExt => mul_le_mul_of_nonneg_left (by
           cases xExt with
@@ -419,7 +398,7 @@ theorem sum_succProbability_exec_fpoprf_corruptServerEnv_le_one
 /-! ### Quantitative trade-off and plain-model UC POPRF impossibility -/
 
 /-- Per-input trade-off relating honest correctness to ideal hiding and advantages. -/
-theorem correctProb_le_ideal_add_advantage [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+public theorem correctProb_le_ideal_add_advantage [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (outBits : ℕ → ℕ) (S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg)
     (info x : List Bool) (κ : ℕ) (z : List Bool) :
@@ -445,10 +424,12 @@ theorem correctProb_le_ideal_add_advantage [DecidableEq BlindedMsg] [DecidableEq
         (dummyAdversary 2 _ _) S₀ {0} (corruptServerEnv outBits S₁ info x) κ z := by
     rw [← eval_exec_real_corruptServerEnv scheme outBits S₁ info x κ z]
     exact Game.succProbability_le_add_of_advantage_le le_rfl
-  rw [← NNReal.coe_le_coe] at h1 h2 h3 ⊢; push_cast at h1 h2 h3 ⊢; linarith
+  rw [← NNReal.coe_le_coe] at h1 h2 h3 ⊢
+  push_cast at h1 h2 h3 ⊢
+  linarith
 
 /-- **Quantitative Plain-Model UC POPRF Extraction Trade-Off** summed over `X` at fixed `info`. -/
-theorem sum_correctProb_le_one_add_advantage [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+public theorem sum_correctProb_le_one_add_advantage [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (outBits : ℕ → ℕ) (S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg)
     (info : List Bool) (X : Finset (List Bool)) (κ : ℕ) (z : List Bool) :
@@ -465,16 +446,18 @@ theorem sum_correctProb_le_one_add_advantage [DecidableEq BlindedMsg] [Decidable
   rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib,
     Finset.sum_const, nsmul_eq_mul] at hsum
   rw [Finset.sum_add_distrib]
-  rw [← NNReal.coe_le_coe] at hsum hhide ⊢; push_cast at hsum hhide ⊢; linarith
+  rw [← NNReal.coe_le_coe] at hsum hhide ⊢
+  push_cast at hsum hhide ⊢
+  linarith
 
 /-- **Concrete `Game.IndistinguishableWithin` Trade-Off for Plain-Model UC POPRF.** -/
-theorem sum_correctProb_le_of_indistinguishableWithin
+public theorem sum_correctProb_le_of_indistinguishableWithin
     [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg}
     {info : List Bool} {X : Finset (List Bool)} {κ pB pF tS : ℕ} (z : List Bool)
     (hB : ∀ x ∈ X, ∀ p, (scheme.blind κ p info x).IsQueryBounded pB)
-    (hF : ∀ p st r, (scheme.finalize κ p st r).IsQueryBounded pF)
+    (hF : ∀ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded pF)
     (hS : (S₁ κ {1}).IsBounded tS) {ε₁ ε₀ : ℕ → ℕ → ℝ≥0}
     (h1 : Game.IndistinguishableWithin
       (fun (Z : Environment 2 POPRFInput (POPRFOutput Param)
@@ -491,30 +474,32 @@ theorem sum_correctProb_le_of_indistinguishableWithin
       (fun Z κ' => (exec (fpoprf scheme.gen outBits).toProtocol S₀ {0} Z κ' z).eval)
       (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' z) q) ε₀) :
     ∑ x ∈ X, scheme.correctProb κ info x ≤ 1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
-      (X.card : ℝ≥0) * ε₁ κ (pB + pF + 5) + (X.card : ℝ≥0) * ε₀ κ (5 * tS + 3) := by
+      (X.card : ℝ≥0) * ε₁ κ (pB + pF + 7) + (X.card : ℝ≥0) * ε₀ κ (7 * tS + 3) := by
   have htr := sum_correctProb_le_one_add_advantage scheme outBits S₁ S₀ info X κ z
   have hadv : ∑ x ∈ X,
       (advantage scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol
         (dummyAdversary 2 _ _) S₁ {1} (corruptClientEnv scheme info x) κ z +
       advantage scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol
         (dummyAdversary 2 _ _) S₀ {0} (corruptServerEnv outBits S₁ info x) κ z) ≤
-      (X.card : ℝ≥0) * (ε₁ κ (pB + pF + 5) + ε₀ κ (5 * tS + 3)) := by
+      (X.card : ℝ≥0) * (ε₁ κ (pB + pF + 7) + ε₀ κ (7 * tS + 3)) := by
     refine (Finset.sum_le_sum fun x hx => add_le_add
-      (h1 κ (pB + pF + 5) _ (isQueryBounded_corruptClientEnv (hB x hx) hF z))
-      (h0 κ (5 * tS + 3) _ (isQueryBounded_corruptServerEnv hS info x z))).trans_eq ?_
+      (h1 κ (pB + pF + 7) _ (isQueryBounded_corruptClientEnv (hB x hx) hF z))
+      (h0 κ (7 * tS + 3) _ (isQueryBounded_corruptServerEnv hS info x z))).trans_eq ?_
     simp [Finset.sum_const, nsmul_eq_mul, mul_add]
-  rw [← NNReal.coe_le_coe] at htr hadv ⊢; push_cast at htr hadv ⊢; linarith
+  rw [← NNReal.coe_le_coe] at htr hadv ⊢
+  push_cast at htr hadv ⊢
+  linarith
 
 /-- **Concrete Impossibility against the Dummy Adversary** for `fpoprf`. -/
-theorem not_emulatesDummyWithin_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+public theorem not_emulatesDummyWithin_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
     (hB : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
-    (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
+    (hF : ∀ κ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ))
     (info : List Bool) (X : Finset (List Bool)) (pD : Polynomial ℕ)
     (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : 1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
-      (X.card : ℝ≥0) * ε (pB + pF + 5) κ + (X.card : ℝ≥0) * ε (5 * pD + 3) κ <
+      (X.card : ℝ≥0) * ε (pB + pF + 7) κ + (X.card : ℝ≥0) * ε (7 * pD + 3) κ <
         ∑ x ∈ X, scheme.correctProb κ info x) :
     ¬ EmulatesDummyWithin scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol pD ε := by
   rintro ⟨S, hS_poly, hadv⟩
@@ -525,36 +510,38 @@ theorem not_emulatesDummyWithin_fpoprf [DecidableEq BlindedMsg] [DecidableEq Res
         (dummyAdversary 2 _ _) S {1} (corruptClientEnv scheme info x) κ [] +
       advantage scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol
         (dummyAdversary 2 _ _) S {0} (corruptServerEnv outBits S info x) κ []) ≤
-      (X.card : ℝ≥0) * (ε (pB + pF + 5) κ + ε (5 * pD + 3) κ) := by
+      (X.card : ℝ≥0) * (ε (pB + pF + 7) κ + ε (7 * pD + 3) κ) := by
     refine (Finset.sum_le_sum fun x _ => add_le_add
-      (hadv {1} _ _ (corruptClientEnv_polyBounded hB hF info x) κ [])
+      (hadv {1} _ _ (corruptClientEnv_polyBounded info x (fun κ' p => hB κ' p info x) hF) κ [])
       (hadv {0} _ _ (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) info x) κ
         [])).trans_eq ?_
     simp [Finset.sum_const, nsmul_eq_mul, mul_add]
-  rw [← NNReal.coe_le_coe] at htr hsum ⊢; push_cast at htr hsum ⊢; linarith
+  rw [← NNReal.coe_le_coe] at htr hsum ⊢
+  push_cast at htr hsum ⊢
+  linarith
 
 /-- **Concrete Impossibility of Plain-Model UC POPRF (`RealizesWithin`)** for `fpoprf`. -/
-theorem not_realizesWithin_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+public theorem not_realizesWithin_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
     (hB : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
-    (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
+    (hF : ∀ κ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ))
     (info : List Bool) (X : Finset (List Bool)) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : ∀ pD, SimPolyBound g 1 pD →
       1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
-        (X.card : ℝ≥0) * ε 1 (pB + pF + 5) κ +
-        (X.card : ℝ≥0) * ε 1 (5 * pD + 3) κ < ∑ x ∈ X, scheme.correctProb κ info x) :
+        (X.card : ℝ≥0) * ε 1 (pB + pF + 7) κ +
+        (X.card : ℝ≥0) * ε 1 (7 * pD + 3) κ < ∑ x ∈ X, scheme.correctProb κ info x) :
     ¬ RealizesWithin scheme.toProtocol (fpoprf scheme.gen outBits) g ε :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨hg, hd⟩ =>
     not_emulatesDummyWithin_fpoprf hB hF info X pD (ε 1) κ (hgap pD hg) hd
 
 /-- **Asymptotic Plain-Model UC POPRF Impossibility** for `fpoprf`. -/
-theorem not_realizes_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+public theorem not_realizes_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
     (hB : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
-    (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
+    (hF : ∀ κ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ))
     (info : List Bool) (X : Finset (List Bool)) {c : ℝ≥0} (hc : 0 < c)
     (hcorr : ∀ᶠ κ in Filter.atTop,
       1 + c + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ ≤
@@ -562,8 +549,8 @@ theorem not_realizes_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     ¬ Realizes scheme.toProtocol (fpoprf scheme.gen outBits) := by
   intro hreal
   obtain ⟨S, pD, hS_poly, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (pB + pF + 5)
-  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (5 * pD + 3)
+  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (pB + pF + 7)
+  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (7 * pD + 3)
   have ht : Filter.Tendsto (fun κ => (X.card : ℝ≥0) * (ε₁ κ + ε₀ κ)) Filter.atTop (nhds 0) := by
     simpa using ((hε₁_neg.add hε₀_neg).const_mul (X.card : ℝ≥0)) 0
   obtain ⟨κ, hκ_corr, hκ_lt⟩ := (hcorr.and (ht.eventually_lt_const hc)).exists
@@ -575,19 +562,22 @@ theorem not_realizes_fpoprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
         (dummyAdversary 2 _ _) S {0} (corruptServerEnv outBits S info x) κ []) ≤
       (X.card : ℝ≥0) * (ε₁ κ + ε₀ κ) := by
     refine (Finset.sum_le_sum fun x _ => add_le_add
-      (hε₁ {1} _ (corruptClientEnv_polyBounded hB hF info x) κ [])
+      (hε₁ {1} _ (corruptClientEnv_polyBounded info x (fun κ' p => hB κ' p info x) hF) κ [])
       (hε₀ {0} _ (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) info x) κ
         [])).trans_eq ?_
     simp [Finset.sum_const, nsmul_eq_mul, mul_add]
-  rw [← NNReal.coe_le_coe] at hκ_corr htr hsum; rw [← NNReal.coe_lt_coe] at hκ_lt
-  push_cast at hκ_corr htr hsum hκ_lt; linarith
+  rw [← NNReal.coe_le_coe] at hκ_corr htr hsum
+  rw [← NNReal.coe_lt_coe] at hκ_lt
+  push_cast at hκ_corr htr hsum hκ_lt
+  linarith
 
 /-- **Plain-Model Impossibility for Perfectly Correct Schemes** (`{[], [false], [true]}`). -/
-theorem not_realizes_fpoprf_of_perfectlyCorrect [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+public theorem not_realizes_fpoprf_of_perfectlyCorrect
+    [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
     (hB : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ))
-    (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
+    (hF : ∀ κ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ))
     (hout : ∀ᶠ κ in Filter.atTop, 1 ≤ outBits κ) (hcorr : scheme.PerfectlyCorrect) :
     ¬ Realizes scheme.toProtocol (fpoprf scheme.gen outBits) := by
   let X : Finset (List Bool) := {[], [false], [true]}
@@ -601,7 +591,10 @@ theorem not_realizes_fpoprf_of_perfectlyCorrect [DecidableEq BlindedMsg] [Decida
   have hpow : (2 : ℝ≥0) ≤ (2 : ℝ≥0) ^ outBits κ := by
     simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) hκ
   have hinv : ((2 : ℝ≥0) ^ outBits κ)⁻¹ ≤ (2 : ℝ≥0)⁻¹ := inv_anti₀ (by norm_num) hpow
-  rw [hsum, hcard]; rw [← NNReal.coe_le_coe] at hinv ⊢; push_cast at hinv ⊢; linarith
+  rw [hsum, hcard]
+  rw [← NNReal.coe_le_coe] at hinv ⊢
+  push_cast at hinv ⊢
+  linarith
 
 end
 
@@ -614,13 +607,13 @@ private def trivialPlainPOPRF : PlainPOPRFScheme Unit ℕ (List Bool × List Boo
   serverEval _ _ k info x := pure (k + info.length + x.length)
   blind _ _ info x := pure (x, (info, x))
   serverResp _ _ k info m := pure (k + info.length + m.length)
-  finalize _ _ _ r := pure (some r)
+  finalize _ _ _ _ r := pure (some r)
 
 private example :
     ¬ Realizes trivialPlainPOPRF.toProtocol (fpoprf trivialPlainPOPRF.gen (fun _ => 1)) :=
   not_realizes_fpoprf_of_perfectlyCorrect (pB := 0) (pF := 0)
-    (fun _ _ _ _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
-    (fun _ _ _ _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
+    (fun κ _ _ _ => (Polynomial.eval_zero (R := ℕ) (x := κ)).symm ▸ .pure _ 0)
+    (fun κ _ _ _ _ => (Polynomial.eval_zero (R := ℕ) (x := κ)).symm ▸ .pure _ 0)
     (Filter.Eventually.of_forall fun _ => le_rfl)
     fun _ _ _ => by
       simp [PlainPOPRFScheme.correctProb, PlainPOPRFScheme.correctGame, trivialPlainPOPRF,
@@ -636,17 +629,17 @@ private def twoSessionPOPRFEnv (info x₁ x₂ : List Bool) :
   return (b₁ && b₂)
 
 /-- `trivialPlainPOPRF.toProtocol` completes two sequential honest sessions correctly: delivery
-clears the response and pending slots, so the second session is not blocked. -/
+clears the response and pending slots, and repeated `publishPK` is a no-op once `pk` is set. -/
 private example (κ : ℕ) (z : List Bool) :
     (exec trivialPlainPOPRF.toProtocol (dummyAdversary 2 _ _) ∅
       (twoSessionPOPRFEnv [] [true] [false, true]) κ z).eval = PMF.pure true := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   uc_norm [twoSessionPOPRFEnv, honestPOPRFEnv, exec_dummyAdversary, Machine.run, Machine.link,
     PlainPOPRFScheme.toProtocol, trivialPlainPOPRF, corruptRouter, routeNet, Finset.notMem_empty,
-    ↓reduceIte, h10, StateT.run, bind_pure_comp, List.count_cons_self, List.count_nil,
-    Option.isNone_none, Option.map_some, true_or, zero_add, Nat.lt_add_one, false_or, and_self,
-    true_and, and_true, List.length_cons, List.length_nil, Option.some.injEq, decide_true,
-    Bool.and_self]
+    not_false_eq_true, ↓reduceIte, h10, StateT.run, bind_pure_comp, List.count_cons_self,
+    List.count_nil, Option.isNone_none, Option.isSome_some, Option.map_some, true_or, zero_add,
+    Nat.lt_add_one, false_or, and_self, true_and, and_true, List.length_cons, List.length_nil,
+    Option.some.injEq, Option.some_ne_none, decide_true, Bool.and_self]
 
 private def singleInputPOPRF : PlainPOPRFScheme Unit Unit (List Bool) Unit Bool where
   gen _ := pure ()
@@ -655,7 +648,7 @@ private def singleInputPOPRF : PlainPOPRFScheme Unit Unit (List Bool) Unit Bool 
   serverEval _ _ _ _ _ := pure 1
   blind _ _ _ x := pure ((), x)
   serverResp _ _ _ _ _ := pure true
-  finalize _ _ x _ := pure (if x = [false] then some 1 else none)
+  finalize _ _ _ x _ := pure (if x = [false] then some 1 else none)
 
 private example (κ : ℕ) (info : List Bool) :
     ∑ x ∈ ({[false], [true]} : Finset (List Bool)), singleInputPOPRF.correctProb κ info x = 1 := by

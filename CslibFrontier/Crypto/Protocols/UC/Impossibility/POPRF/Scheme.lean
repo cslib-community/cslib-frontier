@@ -19,24 +19,30 @@ import CslibFrontier.Probability.PMF.Bind
 # Plain-Model Two-Message POPRF Schemes and the Corrupted-Server `fpoprf` View
 
 This module defines `PlainPOPRFScheme`, a two-message plain-model partially oblivious PRF with
-public metadata `info`, its two-party UC compilation `PlainPOPRFScheme.toProtocol` against the
-interface of `fpoprf` (`CslibFrontier/Crypto/Protocols/UC/Functionality/POPRF.lean`), call-budget
-preservation `PlainPOPRFScheme.toProtocol_polyBounded`, and the corrupted-server (`C = {0}`) view
-theorem `eval_fst_runFrom_fpoprf_corruptServer`: against `fpoprf`, an adversary corrupting the
-server sees the pending honest-client request only through the public status `POPRFState.toStatus`
-(public metadata `info`, never the private input `x`).
+public metadata `info` and a server public key `pubKey` passed to `finalize`, its two-party UC
+compilation `PlainPOPRFScheme.toProtocol` against the interface of `fpoprf`
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/POPRF.lean`), call-budget preservation
+`PlainPOPRFScheme.toProtocol_polyBounded`, and the corrupted-server (`C = {0}`) view theorem
+`eval_fst_runFrom_fpoprf_corruptServer`: against `fpoprf`, an adversary corrupting the server sees
+the pending honest-client request only through the public status `POPRFState.toStatus` (public
+metadata `info`, never the private input `x`).
 
-`PlainPOPRFScheme.toProtocol` supports repeated sessions: delivering the server response to the
-honest client clears both the transient response slot and the pending session, so a fresh `eval`
-can start a new session; per-`info` tickets are counted by multiset logs as in `fpoprf`, and the
-server public key lives in a write-once bulletin slot (`publishPK` for an honest server,
-`registerPK` for a corrupted one) mirroring `fpoprf`'s `registerKey`.
+`PlainPOPRFScheme.toProtocol` supports repeated sessions and matches `fpoprf`'s public-key
+interface: delivering the server response to the honest client clears both the transient response
+slot and the pending session so a fresh `eval` can start a new session; per-`info` tickets are
+counted by multiset logs as in `fpoprf`; the server public key lives in a write-once bulletin slot
+(`publishPK` for an honest server, `registerPK` for a corrupted one) mirroring `fpoprf`'s
+`registerKey`; and both `deliverToServer` and `deliverToClient` require a committed public key
+(`s.1.pk = some pk`, with `pk` supplied to `finalize`), matching `fpoprf`'s `committedKey.isSome`
+guard on corrupted-server delivery.
 
 ## Main definitions
 
 * `PlainPOPRFNetQ`, `PlainPOPRFNetR`, `PlainPOPRFServerState`, `PlainPOPRFClientState`,
-  `PlainPOPRFSim`, `PlainPOPRFScheme`, `POPRFTableCache`, `fpoprfCorruptServerFn` (in namespace
-  `Cslib.Crypto.Protocols.UC.POPRF`).
+  `PlainPOPRFSim`, `PlainPOPRFScheme`, `PlainPOPRFScheme.IsPolyBounded`,
+  `PlainPOPRFScheme.correctGame`, `PlainPOPRFScheme.correctProb`,
+  `PlainPOPRFScheme.PerfectlyCorrect`, `PlainPOPRFScheme.toProtocol`, `POPRFTableCache`,
+  `fpoprfCorruptServerFn` (in namespace `Cslib.Crypto.Protocols.UC.POPRF`).
 
 ## Main results
 
@@ -44,8 +50,6 @@ server public key lives in a write-once bulletin slot (`publishPK` for an honest
 * `eval_fst_runFrom_fpoprf_corruptServer`: when `C = {0}`, `fpoprf` executions depend on the state
   only through `s.secParam`, `s.toStatus`, and the lazy table.
 -/
-
-public section
 
 namespace Cslib.Crypto.Protocols.UC.POPRF
 
@@ -56,7 +60,7 @@ open scoped NNReal
 /-! ### Plain-model two-message POPRF schemes -/
 
 /-- Network queries of a two-message plain-model POPRF protocol (server `0`, client `1`). -/
-inductive PlainPOPRFNetQ (BlindedMsg RespMsg : Type) : Type
+public inductive PlainPOPRFNetQ (BlindedMsg RespMsg : Type) : Type
   /-- Read the published server public key, if any. -/
   | readPK
   /-- Publish the honest server's public key once (no effect if `0 in C` or already set). -/
@@ -74,7 +78,7 @@ inductive PlainPOPRFNetQ (BlindedMsg RespMsg : Type) : Type
   deriving DecidableEq, Repr
 
 /-- Network replies of a two-message plain-model POPRF protocol. -/
-inductive PlainPOPRFNetR (BlindedMsg RespMsg : Type) : Type
+public inductive PlainPOPRFNetR (BlindedMsg RespMsg : Type) : Type
   /-- Currently published server public key. -/
   | pubKey (pk : Option (List Bool))
   /-- Currently posted request `(info, blindedMsg)` from client `1`. -/
@@ -86,7 +90,7 @@ inductive PlainPOPRFNetR (BlindedMsg RespMsg : Type) : Type
   deriving DecidableEq, Repr
 
 /-- Local state of server `0` (together with the public-key bulletin slot). -/
-structure PlainPOPRFServerState (Param KeyState RespMsg : Type) : Type where
+public structure PlainPOPRFServerState (Param KeyState RespMsg : Type) : Type where
   /-- Public parameter. -/ param : Param
   /-- Private key state. -/ sk : KeyState
   /-- Write-once published public key. -/ pk : Option (List Bool) := none
@@ -96,23 +100,25 @@ structure PlainPOPRFServerState (Param KeyState RespMsg : Type) : Type where
   deriving DecidableEq, Repr
 
 /-- Local state of client `1`. -/
-structure PlainPOPRFClientState (ClientState BlindedMsg : Type) : Type where
+public structure PlainPOPRFClientState (ClientState BlindedMsg : Type) : Type where
   /-- Active pending session `((info, blindedMsg), clientState)`. -/
   pending : Option ((List Bool × BlindedMsg) × ClientState) := none
   /-- Most recently finalized output ready for `poll`. -/ ready : Option ℕ := none
   deriving DecidableEq, Repr
 
 /-- Dummy-adversary simulator interface for a plain-model two-message POPRF against `fpoprf`. -/
-abbrev PlainPOPRFSim (Param BlindedMsg RespMsg : Type) : Type 1 :=
+public abbrev PlainPOPRFSim (Param BlindedMsg RespMsg : Type) : Type 1 :=
   Adversary 2
     (RoutedNetQ 2 POPRFInput (PlainPOPRFNetQ BlindedMsg RespMsg))
     (RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg))
     (RoutedNetQ 2 POPRFInput POPRFBackQ)
     (RoutedNetR (POPRFOutput Param) (POPRFBackR Param))
 
-/-- Two-message plain-model POPRF protocol with public metadata `info` (no programmable random
-oracle or trapdoor in `gen`; the pure plain model is `Param := Unit`, `gen := fun _ => pure ()`). -/
-structure PlainPOPRFScheme (Param KeyState ClientState BlindedMsg RespMsg : Type) : Type where
+/-- Two-message plain-model POPRF protocol with public metadata `info` and server public key
+`pubKey` passed to `finalize` (no programmable random oracle or trapdoor in `gen`; the pure plain
+model is `Param := Unit`, `gen := fun _ => pure ()`). -/
+public structure PlainPOPRFScheme (Param KeyState ClientState BlindedMsg RespMsg : Type) : Type
+    where
   /-- Public-parameter sampler shared with `fpoprf`. -/ gen : ℕ → ProbComp Param
   /-- Server key generation. -/ keygen : ℕ → Param → ProbComp KeyState
   /-- Server public key. -/ pubKey : ℕ → Param → KeyState → List Bool
@@ -122,14 +128,15 @@ structure PlainPOPRFScheme (Param KeyState ClientState BlindedMsg RespMsg : Type
   blind : ℕ → Param → List Bool → List Bool → ProbComp (BlindedMsg × ClientState)
   /-- Blinded response to `(info, m)`. -/
   serverResp : ℕ → Param → KeyState → List Bool → BlindedMsg → ProbComp RespMsg
-  /-- Finalization. -/ finalize : ℕ → Param → ClientState → RespMsg → ProbComp (Option ℕ)
+  /-- Finalization against committed server public key `pk`. -/
+  finalize : ℕ → Param → List Bool → ClientState → RespMsg → ProbComp (Option ℕ)
 
 namespace PlainPOPRFScheme
 
 variable {Param KeyState ClientState BlindedMsg RespMsg : Type}
 
 /-- Polynomial call budgets for all six probabilistic algorithms of a `PlainPOPRFScheme`. -/
-structure IsPolyBounded
+public structure IsPolyBounded
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (pG pK pE pB pR pF : Polynomial ℕ) : Prop where
   /-- `gen`. -/ gen : ∀ κ, (scheme.gen κ).IsQueryBounded (pG.eval κ)
@@ -139,18 +146,20 @@ structure IsPolyBounded
   /-- `blind`. -/ blind : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ)
   /-- `serverResp`. -/ serverResp : ∀ κ p sk info m,
     (scheme.serverResp κ p sk info m).IsQueryBounded (pR.eval κ)
-  /-- `finalize`. -/ finalize : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ)
+  /-- `finalize`. -/ finalize : ∀ κ p pk st r,
+    (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ)
 
 /-- Standalone correctness experiment for metadata `info` and input `x` at parameter `kappa`. -/
-@[expose] noncomputable def correctGame
+@[expose] public noncomputable def correctGame
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (κ : ℕ) (info x : List Bool) : Game :=
   ProbComp.eval do
     let p ← scheme.gen κ
     let sk ← scheme.keygen κ p
+    let pk := scheme.pubKey κ p sk
     let (m₁, st₁) ← scheme.blind κ p info x
     let m₂ ← scheme.serverResp κ p sk info m₁
-    let y ← scheme.finalize κ p st₁ m₂
+    let y ← scheme.finalize κ p pk st₁ m₂
     match y with
     | some v =>
       let vs ← scheme.serverEval κ p sk info x
@@ -158,18 +167,18 @@ structure IsPolyBounded
     | none => return false
 
 /-- Probability that an honest evaluation on `(info, x)` matches `scheme.serverEval`. -/
-@[expose] noncomputable def correctProb
+@[expose] public noncomputable def correctProb
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (κ : ℕ) (info x : List Bool) : ℝ≥0 :=
   Game.succProbability (scheme.correctGame κ info x)
 
 /-- Perfect correctness: honest evaluation agrees with `serverEval` with probability `1`. -/
-@[expose] def PerfectlyCorrect
+@[expose] public def PerfectlyCorrect
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg) : Prop :=
   ∀ κ info x, scheme.correctProb κ info x = 1
 
 /-- Compile a `PlainPOPRFScheme` into a two-party UC `Protocol` with static corruptions. -/
-@[expose] def toProtocol [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+@[expose] public def toProtocol [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg) :
     Protocol 2 POPRFInput (POPRFOutput Param)
       (PlainPOPRFNetQ BlindedMsg RespMsg) (PlainPOPRFNetR BlindedMsg RespMsg) := fun κ C => {
@@ -196,17 +205,20 @@ structure IsPolyBounded
             return (some (.value y), s)
         | .eval _ _ | .poll => pure (none, s)
       else
-        if (1 : Fin 2) ∈ C then pure (none, s)
-        else match x with
-          | .params => pure (some (.params s.1.param), s)
-          | .publicKey => pure (s.1.pk.map .publicKey, s)
-          | .eval info inp => match s.2.pending with
+        match x with
+        | .params => pure (some (.params s.1.param), s)
+        | .publicKey => pure (s.1.pk.map .publicKey, s)
+        | .eval info inp =>
+          if (1 : Fin 2) ∈ C then pure (none, s)
+          else match s.2.pending with
             | none => do
               let (m, st) ← ProbOracleComp.sample (scheme.blind κ s.1.param info inp)
               return (none, (s.1, { pending := some ((info, m), st), ready := none }))
             | some _ => pure (none, s)
-          | .poll => pure (s.2.ready.map .value, s)
-          | .serverEval _ _ | .allow _ => pure (none, s)
+        | .poll =>
+          if (1 : Fin 2) ∈ C then pure (none, s)
+          else pure (s.2.ready.map .value, s)
+        | .serverEval _ _ | .allow _ => pure (none, s)
     | .inr .readPK => pure (.pubKey s.1.pk, s)
     | .inr .publishPK =>
       if (0 : Fin 2) ∉ C ∧ s.1.pk = none then
@@ -217,23 +229,23 @@ structure IsPolyBounded
       else pure (.ack, s)
     | .inr .readBlinded => pure (.blindedMsg (s.2.pending.map Prod.fst), s)
     | .inr (.deliverToServer info m) =>
-      if s.1.usedLog.count info < s.1.allowedLog.count info ∧
+      if (0 : Fin 2) ∉ C ∧ s.1.pk.isSome ∧ s.1.usedLog.count info < s.1.allowedLog.count info ∧
           ((1 : Fin 2) ∈ C ∨ (s.1.resp.isNone ∧ s.2.pending.map Prod.fst = some (info, m))) then do
         let r ← ProbOracleComp.sample (scheme.serverResp κ s.1.param s.1.sk info m)
         return (.ack, ({ s.1 with usedLog := info :: s.1.usedLog, resp := some r }, s.2))
       else pure (.ack, s)
     | .inr .readResponse => pure (.responseMsg s.1.resp, s)
-    | .inr (.deliverToClient r) => match s.2.pending with
-      | some (_, st) =>
-        if (0 : Fin 2) ∈ C ∨ s.1.resp = some r then do
-          let y ← ProbOracleComp.sample (scheme.finalize κ s.1.param st r)
+    | .inr (.deliverToClient r) => match s.1.pk, s.2.pending with
+      | some pk, some (_, st) =>
+        if (1 : Fin 2) ∉ C ∧ ((0 : Fin 2) ∈ C ∨ s.1.resp = some r) then do
+          let y ← ProbOracleComp.sample (scheme.finalize κ s.1.param pk st r)
           let s₁' := if (0 : Fin 2) ∈ C then s.1 else { s.1 with resp := none }
           return (.ack, (s₁', { pending := none, ready := y }))
         else pure (.ack, s)
-      | none => pure (.ack, s) }
+      | _, _ => pure (.ack, s) }
 
 /-- If `scheme` has polynomial call budgets, `scheme.toProtocol` has budget `pG+pK+pE+pB+pR+pF`. -/
-theorem toProtocol_polyBounded [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+public theorem toProtocol_polyBounded [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {pG pK pE pB pR pF : Polynomial ℕ} (h : scheme.IsPolyBounded pG pK pE pB pR pF) :
     scheme.toProtocol.PolyBounded (pG + pK + pE + pB + pR + pF) := fun κ C => by
@@ -250,7 +262,7 @@ theorem toProtocol_polyBounded [DecidableEq BlindedMsg] [DecidableEq RespMsg]
         first
         | exact (Machine.isQueryBounded_sample (h.serverEval κ _ _ _ _)).bind_pure.mono (by omega)
         | exact .pure _ _
-    · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; cases x] <;>
+    · by_cases h1 : (1 : Fin 2) ∈ C <;> cases x <;>
         simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>
         first
         | (cases s₂.pending with
@@ -261,27 +273,35 @@ theorem toProtocol_polyBounded [DecidableEq BlindedMsg] [DecidableEq RespMsg]
   · cases netQ with
     | readPK | readBlinded | readResponse => exact .pure _ _
     | publishPK | registerPK _ =>
-      simp only [toProtocol, StateT.run]; split_ifs <;> exact .pure _ _
+      simp only [toProtocol, StateT.run]
+      split_ifs <;> exact .pure _ _
     | deliverToServer info m =>
-      simp only [toProtocol, StateT.run]; split_ifs
+      simp only [toProtocol, StateT.run]
+      split_ifs
       · exact (Machine.isQueryBounded_sample (h.serverResp κ _ _ info m)).bind_pure.mono
           (by omega)
       · exact .pure _ _
     | deliverToClient r =>
-      simp only [toProtocol, StateT.run]; cases s₂.pending with
+      simp only [toProtocol, StateT.run]
+      cases s₁.pk with
       | none => exact .pure _ _
-      | some p =>
-        by_cases hcond : (0 : Fin 2) ∈ C ∨ s₁.resp = some r
-        · simp only [hcond, ↓reduceIte]
-          exact (Machine.isQueryBounded_sample (h.finalize κ _ p.2 r)).bind_pure.mono (by omega)
-        · simp only [hcond, ↓reduceIte]; exact .pure _ _
+      | some pk =>
+        cases s₂.pending with
+        | none => exact .pure _ _
+        | some p =>
+          dsimp only
+          split_ifs <;>
+            first
+            | exact (Machine.isQueryBounded_sample (h.finalize κ _ pk p.2 r)).bind_pure.mono
+                (by omega)
+            | exact .pure _ _
 
 end PlainPOPRFScheme
 
 /-! ### Corrupted-server input hiding (`C = {0}`) -/
 
 /-- Lazy-table cache of `fpoprf`, indexed by `POPRFTableKey`. -/
-abbrev POPRFTableCache : Type := RandomOracle.Cache (fun _ : POPRFTableKey => ℕ)
+public abbrev POPRFTableCache : Type := RandomOracle.Cache (fun _ : POPRFTableKey => ℕ)
 
 private noncomputable def fpoprfTableDist (outBits : ℕ → ℕ) (secParam : ℕ) :
     POPRFTableKey → PMF ℕ :=
@@ -289,7 +309,7 @@ private noncomputable def fpoprfTableDist (outBits : ℕ → ℕ) (secParam : �
 
 /-- Input-independent handler for `corruptRouter {0} (fpoprf.toProtocol kappa {0})` acting on the
 public status `POPRFStatus` (which never contains the client input) and the lazy table. -/
-noncomputable def fpoprfCorruptServerFn {Param : Type} (outBits : ℕ → ℕ) (secParam : ℕ)
+public noncomputable def fpoprfCorruptServerFn {Param : Type} (outBits : ℕ → ℕ) (secParam : ℕ)
     (q : RoutedNetQ 2 POPRFInput POPRFBackQ) (st : POPRFStatus Param × POPRFTableCache) :
     PMF (RoutedNetR (POPRFOutput Param) (POPRFBackR Param) ×
       (POPRFStatus Param × POPRFTableCache)) :=
@@ -330,20 +350,6 @@ noncomputable def fpoprfCorruptServerFn {Param : Type} (outBits : ℕ → ℕ) (
       { keyTag := some pk, info := info, input := inp } st.2).map
       fun p => (.inr (.evalResult (some p.1)), (st.1, p.2))
 
-private theorem answerList_answer_map_bind {R S β : Type} (dist : POPRFTableKey → PMF ℕ)
-    (shadow : List POPRFTableKey) (key : POPRFTableKey) (cache : POPRFTableCache) (st : S)
-    (f : ℕ → R) (G : R × S × POPRFTableCache → PMF β)
-    (hG : ∀ v c, (Cslib.RandomOracle.answerList dist shadow c).bind (fun c' => G (f v, st, c')) =
-      G (f v, st, c)) :
-    (Cslib.RandomOracle.answerList dist shadow cache).bind (fun c' =>
-      ((RandomOracle.answer dist key c').map fun p => (f p.1, st, p.2)).bind G) =
-      ((RandomOracle.answer dist key cache).map fun p => (f p.1, st, p.2)).bind G := by
-  simp only [PMF.bind_map, Function.comp_def]
-  rw [← PMF.bind_bind, Cslib.RandomOracle.answerList_bind_answer, PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨v, c₁⟩ => ?_)
-  rw [PMF.bind_map]
-  exact hG v c₁
-
 private theorem answerList_runWith_fpoprfCorruptServerFn {Param α : Type}
     (outBits : ℕ → ℕ) (secParam : ℕ) (shadow : List POPRFTableKey)
     (prog : ProbOracleComp (netSpec
@@ -357,26 +363,45 @@ private theorem answerList_runWith_fpoprfCorruptServerFn {Param α : Type}
   induction prog using ProbOracleComp.induction generalizing st cache with
   | pure a => simp [ProbOracleComp.runWith_pure]
   | sample_bind _ _ ih =>
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]; rw [PMF.bind_comm]
+    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind]
+    rw [PMF.bind_comm]
     exact congrArg (PMF.bind _) (funext fun i => ih i st cache)
   | query_bind rq k ih =>
     simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-    have hstep := fun key (f : ℕ → RoutedNetR (POPRFOutput Param) (POPRFBackR Param)) =>
-      answerList_answer_map_bind (fpoprfTableDist outBits secParam) shadow key cache st f
-        (fun x => (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits secParam) (k x.1)
-          x.2).map Prod.fst) fun v c => ih (f v) st c
+    have hstep (key : POPRFTableKey)
+        (f : ℕ → RoutedNetR (POPRFOutput Param) (POPRFBackR Param)) :
+        (Cslib.RandomOracle.answerList (fpoprfTableDist outBits secParam) shadow cache).bind
+          (fun c' => ((RandomOracle.answer (fpoprfTableDist outBits secParam) key c').map
+            fun p => (f p.1, st, p.2)).bind fun x =>
+              (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits secParam) (k x.1)
+                x.2).map Prod.fst) =
+          ((RandomOracle.answer (fpoprfTableDist outBits secParam) key cache).map
+            fun p => (f p.1, st, p.2)).bind fun x =>
+              (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits secParam) (k x.1)
+                x.2).map Prod.fst := by
+      simp only [PMF.bind_map, Function.comp_def]
+      rw [← PMF.bind_bind, Cslib.RandomOracle.answerList_bind_answer, PMF.bind_bind]
+      refine congrArg (PMF.bind _) (funext fun ⟨v, c₁⟩ => ?_)
+      rw [PMF.bind_map]
+      exact ih (f v) st c₁
     rcases rq with ⟨i, x⟩ | bq
     · by_cases hi : i = 0
-      · subst hi; cases x
+      · subst hi
+        cases x
         case serverEval info inp =>
           exact hstep { keyTag := none, info := info, input := inp }
             (fun y => .inl (some (.value y)))
-        all_goals simp only [fpoprfCorruptServerFn, ↓reduceIte, PMF.pure_bind]; exact ih _ _ cache
-      · simp only [fpoprfCorruptServerFn, hi, ↓reduceIte, PMF.pure_bind]; exact ih _ _ cache
+        all_goals
+          simp only [fpoprfCorruptServerFn, ↓reduceIte, PMF.pure_bind]
+          exact ih _ _ cache
+      · simp only [fpoprfCorruptServerFn, hi, ↓reduceIte, PMF.pure_bind]
+        exact ih _ _ cache
     · cases bq
       case offlineEval info inp =>
         cases hck : st.committedKey with
-        | none => simp only [fpoprfCorruptServerFn, hck, PMF.pure_bind]; exact ih _ _ cache
+        | none =>
+          simp only [fpoprfCorruptServerFn, hck, PMF.pure_bind]
+          exact ih _ _ cache
         | some pk =>
           simpa only [fpoprfCorruptServerFn, hck] using
             hstep { keyTag := some pk, info := info, input := inp }
@@ -396,15 +421,6 @@ private theorem eval_evalTable_eq_map {Param : Type} (outBits : ℕ → ℕ)
   cases hlu : s.table.lookup key <;>
     simp [evalTable, evalRandomOracleOn, evalRandomOracle, memoize, hlu, fpoprfTableDist,
       ProbComp.eval_pure, StateT.run, PMF.map, Function.comp_def]
-
-/-- When `key` is absent from `s.table`, `evalTable` yields `dyadicSample outBits s.secParam`. -/
-theorem eval_evalTable_fst_of_none {Param : Type} (outBits : ℕ → ℕ)
-    (key : POPRFTableKey) {s : POPRFState Param} (hlu : s.table.lookup key = none) :
-    (evalTable outBits key s).eval.map Prod.fst = (dyadicSample outBits s.secParam).eval := by
-  rw [eval_evalTable_eq_map, memoize_of_none _ _ _ hlu, PMF.map_comp]
-  change PMF.map _ ((fpoprfTableDist outBits s.secParam key).bind fun v =>
-    PMF.pure (v, (key, v) :: s.table)) = _
-  simp [Function.comp_def, fpoprfTableDist, PMF.map_bind, PMF.pure_map]
 
 /-- Public view `(toStatus, cache)` of an `fpoprf` state. -/
 private def csView {Param : Type} (s : POPRFState Param) : POPRFStatus Param × POPRFTableCache :=
@@ -434,23 +450,25 @@ private theorem csStep_inl {Param : Type} (gen : ℕ → ProbComp Param) (outBit
       else PMF.pure (.inl none, s) := by
   by_cases hi : i = 0
   · subst hi
-    have hm : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := Finset.mem_singleton_self 0
-    simp only [csStep, corruptRouter, routeNet, hm, ↓reduceIte, IdealFunctionality.toProtocol,
-      fpoprf, StateT.run_map, Machine.closeEval_map]
-    dsimp only [StateT.run]; rw [Machine.closeEval_sample]
+    rw [ite_eq_left rfl]
+    exact (closeEval_corruptRouter_inr_inl_mem ({0} : Finset (Fin 2))
+      ((fpoprf gen outBits).toProtocol κ {0}) (Finset.mem_singleton_self 0) x s).trans
+      (congrArg (PMF.map _) (Machine.closeEval_sample _))
   · have hni : i ∉ ({0} : Finset (Fin 2)) := by simp [hi]
-    simp only [csStep, corruptRouter, routeNet, hni, hi, ↓reduceIte]; rfl
+    rw [ite_eq_right hi]
+    exact closeEval_corruptRouter_inr_inl_notMem ({0} : Finset (Fin 2))
+      ((fpoprf gen outBits).toProtocol κ {0}) hni x s
 
 private theorem csStep_inr {Param : Type} (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) (κ : ℕ)
     (s : POPRFState Param) (bq : POPRFBackQ) :
     csStep gen outBits κ (.inr bq) s =
-      (fpoprfOnBackdoor outBits bq s).eval.map fun p => (.inr p.1, p.2) := by
-  simp only [csStep, corruptRouter, routeNet, IdealFunctionality.toProtocol, fpoprf,
-    StateT.run_map, Machine.closeEval_map]
-  dsimp only [StateT.run]; rw [Machine.closeEval_sample]
+      (fpoprfOnBackdoor outBits bq s).eval.map fun p => (.inr p.1, p.2) :=
+  (closeEval_corruptRouter_inr_inr ({0} : Finset (Fin 2))
+    ((fpoprf gen outBits).toProtocol κ {0}) bq s).trans
+    (congrArg (PMF.map _) (Machine.closeEval_sample _))
 
 private def CSInv {Param : Type} (κ₀ : ℕ) (s : POPRFState Param) : Prop :=
-  s.secParam = κ₀ ∧ s.serverCorrupt = true ∧ s.clientCorrupt = false
+  s.secParam = κ₀ ∧ s.serverCorrupt = true
 
 private theorem csStep_mem_support {Param : Type} (gen : ℕ → ProbComp Param)
     (outBits : ℕ → ℕ) (κ κ₀ : ℕ) (q : RoutedNetQ 2 POPRFInput POPRFBackQ) (s : POPRFState Param)
@@ -465,7 +483,9 @@ private theorem csStep_mem_support {Param : Type} (gen : ℕ → ProbComp Param)
     · obtain ⟨⟨_, t⟩, ht, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
       exact fpoprfOnInput_inv outBits (CSInv κ₀) (fun _ _ h => h) (fun _ _ h _ => h)
         (fun _ _ _ h => h) htab i x s hs ht
-    · rw [PMF.mem_support_pure_iff] at hp; subst hp; exact hs
+    · rw [PMF.mem_support_pure_iff] at hp
+      subst hp
+      exact hs
   · rw [csStep_inr] at hp
     obtain ⟨⟨_, t⟩, ht, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
     exact fpoprfOnBackdoor_inv outBits (CSInv κ₀) (fun _ _ h _ => h) (fun _ _ h _ => h)
@@ -497,7 +517,9 @@ private theorem csStep_inr_view {Param : Type} (gen : ℕ → ProbComp Param) (o
       fpoprfCorruptServerFn outBits s.secParam (.inr bq) (csView s) := by
   rw [csStep_inr]
   cases bq with
-  | status => simp only [fpoprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]; rfl
+  | status =>
+    simp only [fpoprfOnBackdoor, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+    rfl
   | registerKey pk =>
     by_cases h : s.committedKey.isNone <;>
       simp only [fpoprfOnBackdoor, fpoprfCorruptServerFn, csView, POPRFState.toStatus, h,
@@ -563,11 +585,11 @@ private theorem csStep_deliver_fire {Param β : Type} (gen : ℕ → ProbComp Pa
 /-- **Corrupted-server view (`C = {0}`):** executions against `fpoprf` depend on the state only
 through `s.secParam`, the public status `s.toStatus` (which exposes the pending request's public
 `info`, never its private input), and the lazy table. -/
-theorem eval_fst_runFrom_fpoprf_corruptServer {Param α : Type}
+public theorem eval_fst_runFrom_fpoprf_corruptServer {Param α : Type}
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) (κ : ℕ)
     (prog : ProbOracleComp (netSpec
       (RoutedNetQ 2 POPRFInput POPRFBackQ) (RoutedNetR (POPRFOutput Param) (POPRFBackR Param))) α)
-    (s : POPRFState Param) (hsc : s.serverCorrupt = true) (hcc : s.clientCorrupt = false) :
+    (s : POPRFState Param) (hsc : s.serverCorrupt = true) :
     (Machine.closeEval
       ((corruptRouter ({0} : Finset (Fin 2)) ((fpoprf gen outBits).toProtocol κ {0})).runFrom
         (liftNet prog) s)).map Prod.fst =
@@ -578,8 +600,8 @@ theorem eval_fst_runFrom_fpoprf_corruptServer {Param α : Type}
   change (ProbOracleComp.runWith (csStep gen outBits κ) prog s).map Prod.fst =
     (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits s.secParam) prog (csView s)).map
       Prod.fst
-  have hinv : CSInv s.secParam s := ⟨rfl, hsc, hcc⟩
-  clear hsc hcc
+  have hinv : CSInv s.secParam s := ⟨rfl, hsc⟩
+  clear hsc
   generalize s.secParam = κ₀ at hinv ⊢
   induction prog using ProbOracleComp.induction generalizing s with
   | pure a =>
@@ -593,7 +615,7 @@ theorem eval_fst_runFrom_fpoprf_corruptServer {Param α : Type}
       (fun p => (ProbOracleComp.runWith (fpoprfCorruptServerFn outBits κ₀) (k p.1)
         (csView p.2)).map Prod.fst) fun p hp =>
           ih p.1 p.2 (csStep_mem_support gen outBits κ κ₀ rq s hinv p hp)) ?_
-    obtain ⟨rfl, hsc', -⟩ := hinv
+    obtain ⟨rfl, hsc'⟩ := hinv
     by_cases hfire : rq = .inr .deliver ∧ s.pending.isSome ∧ s.committedKey.isSome
     · obtain ⟨rfl, hps, hcks⟩ := hfire
       obtain ⟨pend, hp⟩ := Option.isSome_iff_exists.mp hps

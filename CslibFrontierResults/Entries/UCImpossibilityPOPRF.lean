@@ -34,8 +34,6 @@ register_result "uc-impossibility-poprf" where
   ]
   corollaries := [
     Cslib.Crypto.Protocols.UC.POPRF.PlainPOPRFScheme.toProtocol_polyBounded,
-    Cslib.Crypto.Protocols.UC.POPRF.eval_fst_runFrom_fpoprf_corruptServer,
-    Cslib.Crypto.Protocols.UC.POPRF.simExtractRaw_mem_support_spec,
     Cslib.Crypto.Protocols.UC.POPRF.isQueryBounded_simExtract,
     Cslib.Crypto.Protocols.UC.POPRF.eval_exec_honestPOPRFEnv,
     Cslib.Crypto.Protocols.UC.POPRF.eval_exec_real_corruptClientEnv,
@@ -60,25 +58,29 @@ register_result "uc-impossibility-poprf" where
     UC.TypedPush lift via ucTypedPushSystem and ucPullBridgeFuel. PlainPOPRFScheme.toProtocol is a \
     multi-session two-message compilation matching the fpoprf interface: per-info multiset ticket \
     logs, a write-once public-key slot (publishPK for an honest server, registerPK for a corrupted \
-    one), public metadata info carried with each blinded request, and transient response and \
-    pending-session slots cleared on delivery. For any two-message private-coin scheme \
-    PlainPOPRFScheme (including non-programmable setup gen : Nat -> ProbComp Param with no \
-    simulator trapdoor; pure plain model is Param := Unit, gen := fun _ => pure ()), any \
-    output-length schedule outBits : Nat -> Nat, any public metadata info, and any finite input \
-    set X : Finset (List Bool), honest correctness summed over x in X is bounded above by \
-    1 + |X| * 2^(-outBits kappa) plus the sums over x in X of the dummy-adversary distinguishing \
-    advantages of corruptClientEnv (C = {1}, one allow info ticket, budget pB + pF + 5) and \
-    corruptServerEnv (C = {0}, budget 5 * tS + 3). The corrupted-server experiment uses that \
-    fpoprf reveals only its public status (pendingInfo = some info, never the private input). In \
-    particular, when 1 <= outBits kappa eventually, no perfectly correct two-message plain-model \
-    scheme with polynomial blind and finalize call budgets UC-realizes fpoprf (witnessed by \
-    info = [] and X = {[], [false], [true]}). The UC.TypedPush module lifts every execution \
-    identity, ideal bound, quantitative trade-off, and impossibility statement to \
-    ucTypedPushSystem at explicit ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1 step budgets \
-    (separate real/ideal fuel schedules allowed). Model boundaries: two-message protocols with \
-    private-coin algorithms only (no programmable random oracle, common reference string, or \
-    simulator trapdoor in gen, so this does not contradict random-oracle protocols such as \
-    3HashSDHI); statistical call-bounded model with static corruptions and unbounded local \
+    one) required before deliverToServer and deliverToClient and supplied to finalize, public \
+    metadata info carried with each blinded request, and transient response and pending-session \
+    slots cleared on delivery. For any two-message private-coin scheme PlainPOPRFScheme (including \
+    non-programmable setup gen : Nat -> ProbComp Param with no simulator trapdoor; pure plain \
+    model is Param := Unit, gen := fun _ => pure ()), any output-length schedule outBits : Nat -> \
+    Nat, any public metadata info, and any finite input set X : Finset (List Bool), honest \
+    correctness summed over x in X is bounded above by 1 + |X| * 2^(-outBits kappa) plus the sums \
+    over x in X of the dummy-adversary distinguishing advantages of corruptClientEnv (C = {1}, one \
+    allow info ticket, budget pB + pF + 7) and corruptServerEnv (C = {0}, budget 7 * tS + 3). The \
+    corrupted-server experiment uses that fpoprf reveals only its public status (pendingInfo = \
+    some info, never the private input). In particular, when 1 <= outBits kappa eventually, no \
+    perfectly correct two-message plain-model scheme with polynomial blind and finalize call \
+    budgets UC-realizes fpoprf (witnessed by info = [] and X = {[], [false], [true]}). The \
+    UC.TypedPush module lifts the three real-world execution identities, the ideal-world \
+    input-hiding identity and bounds, the summed quantitative trade-offs, and the dummy-adversary \
+    emulation impossibility theorems (with per-(C, Z) negligible error in the asymptotic \
+    statements) to ucTypedPushSystem at explicit ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1 \
+    step budgets (separate real/ideal fuel schedules allowed); single-input \
+    correctProb_le_ideal_add_advantage and general-adversary Realizes statements are proved in the \
+    pull model (Impossibility/POPRF.lean). Model boundaries: two-message protocols with \
+    private-coin algorithms only (no programmable random oracle, programmable common reference \
+    string, or simulator trapdoor in gen, so this does not contradict random-oracle protocols such \
+    as 3HashSDHI); statistical call-bounded model with static corruptions and unbounded local \
     computation (computational strict-PPT impossibility and multi-round protocols remain open); \
     UC.TypedPush results cover embedded pull-model components (ucEnvComp, ucAdvComp, \
     ucProtoComp), not arbitrary native push components."
