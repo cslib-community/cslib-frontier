@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
@@ -634,35 +633,13 @@ theorem eval_run_ucTypedPush_authGMW2OfBitOT_univ_threshold (cap : ℕ → ℕ)
       (∀ fuel, 3 ≤ fuel → (TypedPush.run ideal z fuel).eval = PMF.pure (some true)) ∧
       (∀ fuel₁ fuel₂, 3 ≤ fuel₂ →
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
-          if fuel₁ ≤ 4 then 1 else 0) := by
-  intro real ideal
-  have hi2 : (TypedPush.run ideal z 2).eval = PMF.pure none := by
-    rw [eval_run, eval_init_ucTypedPushSystem]
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun st hst => ?_
-    supp_cases hst with ⟨sA, -, sP, -, rfl⟩
-    rw [runFrom_succ_env_of_pure ideal 1 rfl rfl rfl,
-      runFrom_succ_node ideal 0 (i := .adv) rfl rfl (Finset.notMem_empty _),
-      ProbComp.eval_bind, PMF.map_bind]
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨out, _⟩ _ => ?_
-    cases out <;> simp [runFrom_zero, SchedulerState.stepNode, SchedulerState.stepEnv,
-      SchedulerState.initial]
-  have hilo (fuel) (hf : fuel ≤ 2) : (TypedPush.run ideal z fuel).eval = PMF.pure none :=
-    eval_run_eq_pure_none_of_le ideal z hf hi2
-  have hihi (fuel) (hf : 3 ≤ fuel) : (TypedPush.run ideal z fuel).eval = PMF.pure (some true) := by
-    have hS : (authGMW2WordSimOfBitOT cap κ Finset.univ).IsExtQueryBounded 0 := by
-      simpa [authGMW2WordSimOfBitOTExtBound] using
-        isExtQueryBounded_authGMW2WordSimOfBitOT cap κ Finset.univ
-    rw [eval_run_ucTypedPushSystem _ _ Finset.univ (pushProbeEnv q) κ z (bZ := 1) (tA := 0)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-      hS hf, eval_exec_pushProbeEnv, PMF.pure_map]
-  refine ⟨hilo, hihi, fun fuel₁ fuel₂ hf₂ => ?_⟩
-  rw [TypedPush.eval_exec, TypedPush.eval_exec, hihi fuel₂ hf₂, PMF.pure_map, Option.getD_some]
-  split_ifs with hf₁
-  · rw [eval_run_eq_pure_none_of_le real z hf₁ (eval_run_typedPush_pushProbeEnv_four _ _ q κ z),
-      PMF.pure_map, Option.getD_none]
-    exact Game.advantage_pure_of_ne (by decide)
-  · rw [eval_run_typedPush_pushProbeEnv_five _ Finset.univ q κ z (by omega),
-      PMF.pure_map, Option.getD_some, Game.advantage_self]
+          if fuel₁ ≤ 4 then 1 else 0) :=
+  eval_run_typedPush_pushProbeEnv_zero_ext_threshold
+    (authGMW2WordProtocolOfBitOT cap) (fAuthGMWWord 2 cap).toProtocol
+    (authGMW2WordSimOfBitOT cap) Finset.univ q κ z
+    (by
+      have h := isExtQueryBounded_authGMW2WordSimOfBitOT cap κ Finset.univ
+      rwa [authGMW2WordSimOfBitOTExtBound, ite_eq_left rfl] at h)
 
 /-- Three-query environment driving input commitment, `startWire`, and `finalizeWire` for party
 `i` on wire `0`, then returning `true`. -/
