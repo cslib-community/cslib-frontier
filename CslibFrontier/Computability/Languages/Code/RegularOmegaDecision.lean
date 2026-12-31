@@ -298,28 +298,44 @@ theorem cutDFA_evalFrom_take_ne_none [Inhabited α] {ls : ωSequence (List α)}
 
 /-! ### The lasso automaton -/
 
+/-- The mark of a letter of `α × Bool × Bool` on the first track. -/
+abbrev trackMark₁ (x : α × Bool × Bool) : Bool := x.2.1
+
+/-- The mark of a letter of `α × Bool × Bool` on the second track. -/
+abbrev trackMark₂ (x : α × Bool × Bool) : Bool := x.2.2
+
 /-- The first marking track of a word over `α × Bool × Bool`. -/
-abbrev track₁ (x : α × Bool × Bool) : α × Bool := (x.1, x.2.1)
+abbrev track₁ (x : α × Bool × Bool) : α × Bool := (x.1, trackMark₁ x)
 
 /-- The second marking track of a word over `α × Bool × Bool`. -/
-abbrev track₂ (x : α × Bool × Bool) : α × Bool := (x.1, x.2.2)
+abbrev track₂ (x : α × Bool × Bool) : α × Bool := (x.1, trackMark₂ x)
+
+/-- The state of the cut automaton of the first track in a state of `pairDFA M`. -/
+abbrev pairCut₁ (s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool) :
+    Option (Option σ) := s.1.1
+
+/-- The state of the cut automaton of the second track in a state of `pairDFA M`. -/
+abbrev pairCut₂ (s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool) :
+    Option (Option σ) := s.1.2
 
 /-- `pairDFA M` runs the cut automaton on both tracks and the divergence automaton on the
 word. -/
 theorem pairDFA_evalFrom (s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool)
     (z : List (α × Bool × Bool)) :
     (pairDFA M).evalFrom s z =
-      (((pairDFA.cutDFA M).evalFrom s.1.1 (z.map track₁),
-        (pairDFA.cutDFA M).evalFrom s.1.2 (z.map track₂)),
+      (((pairDFA.cutDFA M).evalFrom (pairCut₁ s) (z.map track₁),
+        (pairDFA.cutDFA M).evalFrom (pairCut₂ s) (z.map track₂)),
         pairDFA.divergeDFA.evalFrom s.2 z) := by
   obtain ⟨⟨a, b⟩, d⟩ := s
-  simp only [pairDFA, evalFrom_inter, DFA.evalFrom_comap]
+  unfold pairDFA
+  rw [evalFrom_inter, evalFrom_inter, DFA.evalFrom_comap, DFA.evalFrom_comap]
 
 /-- `pairDFA M` together with a record of whether each track has been marked. -/
 @[expose] def lassoDFA :
     DFA (α × Bool × Bool)
       (((Option (Option σ) × Option (Option σ)) × ULift.{v} Bool) × ULift.{v} (Bool × Bool)) where
-  step := fun (s, f) x => ((pairDFA M).step s x, ⟨(f.down.1 || x.2.1, f.down.2 || x.2.2)⟩)
+  step := fun (s, f) x =>
+    ((pairDFA M).step s x, ⟨(f.down.1 || trackMark₁ x, f.down.2 || trackMark₂ x)⟩)
   start := ((pairDFA M).start, ⟨(false, false)⟩)
   accept := ∅
 
@@ -327,7 +343,7 @@ theorem pairDFA_evalFrom (s : (Option (Option σ) × Option (Option σ)) × ULif
 theorem lassoDFA_evalFrom (s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool)
     (f₁ f₂ : Bool) (z : List (α × Bool × Bool)) :
     (lassoDFA M).evalFrom (s, ⟨(f₁, f₂)⟩) z =
-      ((pairDFA M).evalFrom s z, ⟨(f₁ || z.any (·.2.1), f₂ || z.any (·.2.2))⟩) := by
+      ((pairDFA M).evalFrom s z, ⟨(f₁ || z.any trackMark₁, f₂ || z.any trackMark₂)⟩) := by
   induction z generalizing s f₁ f₂ with
   | nil => simp
   | cons x z ih =>
@@ -339,14 +355,14 @@ differed, the first track is at a factor end and the second is not dead, togethe
 from `s` back to `s` that marks both tracks. -/
 @[expose] def HasOmegaLasso : Prop :=
   ∃ s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool,
-    s.1.1 = some none ∧ s.1.2 ≠ none ∧ s.2 = ⟨true⟩ ∧
+    pairCut₁ s = some none ∧ pairCut₂ s ≠ none ∧ s.2 = ⟨true⟩ ∧
       ReachesFrom (pairDFA M) (pairDFA M).start (· = s) ∧
       ReachesFrom (lassoDFA M) (s, ⟨(false, false)⟩) (· = (s, ⟨(true, true)⟩))
 
 instance instDecidableHasOmegaLasso [Fintype α] [Fintype σ] [DecidableEq σ] :
     Decidable (HasOmegaLasso M) :=
   haveI : DecidablePred fun s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool =>
-      s.1.1 = some none ∧ s.1.2 ≠ none ∧ s.2 = ⟨true⟩ ∧
+      pairCut₁ s = some none ∧ pairCut₂ s ≠ none ∧ s.2 = ⟨true⟩ ∧
         ReachesFrom (pairDFA M) (pairDFA M).start (· = s) ∧
         ReachesFrom (lassoDFA M) (s, ⟨(false, false)⟩) (· = (s, ⟨(true, true)⟩)) := fun s =>
     haveI := instDecidableReachesFrom (pairDFA M) (pairDFA M).start (· = s)
@@ -373,6 +389,7 @@ private theorem exists_word_of_hasOmegaLasso (h : HasOmegaLasso M) :
       (∀ n, ∃ m, n ≤ m ∧ (W m).2.1 = true) ∧ (∀ n, ∃ m, n ≤ m ∧ (W m).2.2 = true) ∧
       ∃ i, (W i).2.1 ≠ (W i).2.2 := by
   obtain ⟨s, h₁, h₂, hd, ⟨z₁, hz₁⟩, ⟨z₂, hz₂⟩⟩ := h
+  dsimp only [pairCut₁, pairCut₂] at h₁ h₂
   rw [lassoDFA_evalFrom] at hz₂
   simp only [Prod.mk.injEq, ULift.up.injEq, Bool.false_or] at hz₂
   obtain ⟨hs, hm₁, hm₂⟩ := hz₂
@@ -420,8 +437,8 @@ private theorem exists_word_of_hasOmegaLasso (h : HasOmegaLasso M) :
     rwa [this]
   · have := congrArg (·.2) hz₁
     simp only [pairDFA_evalFrom, hd] at this
-    obtain ⟨⟨a, l, r⟩, hx, hne⟩ := ((divergeDFA_evalFrom _ z₁).mp
-      (congrArg ULift.down this)).resolve_left (by simp [pairDFA, pairDFA.divergeDFA])
+    obtain ⟨x, hx, hne⟩ := ((divergeDFA_evalFrom _ z₁).mp
+      (congrArg ULift.down this)).resolve_left Bool.false_ne_true
     obtain ⟨i, hi, hxi⟩ := List.mem_iff_getElem.mp hx
     refine ⟨i, ?_⟩
     rw [show W i = z₁[i] from ωSequence.get_append_left i z₁ _ hi, hxi]
