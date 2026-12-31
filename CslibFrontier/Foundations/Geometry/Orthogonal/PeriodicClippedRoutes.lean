@@ -61,11 +61,11 @@ theorem clipped_route_endpoint (hD : D.IsDrawing) (i : PeriodicGraph.Incidence G
       Option.getD_some]
     rw [getElem_congr rfl (show r.length - 1 - 1 = r.length - 2 by omega)]
 
-private theorem clipped_support (hD : D.IsDrawing) (hO : D.IsOrthogonal) (e : G.EdgeCopy)
-    {k radius : ℕ} (hr : 0 < radius) (hk : 2 * radius < k) :
+private theorem clipped_support (hO : D.IsOrthogonal) (e : G.EdgeCopy)
+    {k radius : ℕ} (hk : 2 * radius < k) :
     support (clipEnds k radius (D.liftRoute e)) ⊆ support ((D.dilate k).liftRoute e) := by
   rw [liftRoute_dilate]
-  exact support_clipEnds_subset (hD.liftRoute_simple e).choose (hO.lift e) hr hk
+  exact support_clipEnds_subset (hO.lift e) hk
 
 private theorem clip_avoids_endpoint (hD : D.IsDrawing) (hO : D.IsOrthogonal) (e : G.EdgeCopy)
     {k radius : ℕ} (hr : 0 < radius) (hk : 2 * radius < k) (b : Bool) :
@@ -103,7 +103,7 @@ theorem IsPlanar.disjoint_clipped_routes (hD : D.IsPlanar) (hO : D.IsOrthogonal)
   rw [Set.disjoint_left]
   intro p hp hq
   obtain ⟨v, hv, _, rfl⟩ := (hD.dilate (by omega : k ≠ 0)).2 e f hef p
-    (clipped_support hD.1 hO e hr hk hp) (clipped_support hD.1 hO f hr hk hq)
+    (clipped_support hO e hk hp) (clipped_support hO f hk hq)
   rcases hv with rfl | rfl
   · exact clip_avoids_endpoint hD.1 hO e hr hk false hp
   · exact clip_avoids_endpoint hD.1 hO e hr hk true hp
@@ -115,7 +115,7 @@ theorem IsDrawing.clipped_route_avoids_vertex (hD : D.IsDrawing) (hO : D.IsOrtho
     realPoint ((D.dilate k).liftPoint v) ∉ support (clipEnds k radius (D.liftRoute e)) := by
   intro hp
   rcases (hD.dilate (by omega : k ≠ 0)).avoidsVertices e v hv
-      (clipped_support hD hO e hr hk hp) with rfl | rfl
+      (clipped_support hO e hk hp) with rfl | rfl
   · exact clip_avoids_endpoint hD hO e hr hk false hp
   · exact clip_avoids_endpoint hD hO e hr hk true hp
 
@@ -123,12 +123,12 @@ theorem IsDrawing.clipped_route_avoids_vertex (hD : D.IsDrawing) (hO : D.IsOrtho
 theorem IsDrawing.disjoint_clipped_route_vertexBox (hD : D.IsDrawing) (hO : D.IsOrthogonal)
     (e : G.EdgeCopy) (v : PeriodicGraph.VertexCopy V d) (hv : v.vertex ∈ G.vertices)
     (hsource : v ≠ e.source) (htarget : v ≠ e.target)
-    {k radius : ℕ} (hr : 0 < radius) (hk : 2 * radius < k) :
+    {k radius : ℕ} (hk : 2 * radius < k) :
     Disjoint (support (clipEnds k radius (D.liftRoute e)))
       {p | inPointBox ((D.dilate k).liftPoint v) radius p} := by
   rw [Set.disjoint_left]
   intro p hp hbox
-  have hp' := clipped_support hD hO e hr hk hp
+  have hp' := clipped_support hO e hk hp
   rw [liftRoute_dilate, support_dilateRoute] at hp'
   obtain ⟨q, hq, rfl⟩ := hp'
   change inPointBox ((D.dilate k).liftPoint v) radius ((k : ℝ) • q) at hbox

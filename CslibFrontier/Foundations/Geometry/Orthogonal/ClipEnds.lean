@@ -39,6 +39,16 @@ theorem length_clipEnds (k radius : ℕ) (r : Route) : (clipEnds k radius r).len
   unfold clipEnds
   split <;> simp [dilateRoute]
 
+private theorem clipEnds_zero (k : ℕ) (r : Route) : clipEnds k 0 r = dilateRoute k r := by
+  unfold clipEnds
+  split
+  · rfl
+  · apply List.ext_getElem
+    · simp [dilateRoute]
+    · intro i hi hj
+      simp only [List.getElem_mapIdx, dilateRoute, List.getElem_map, cutPoint, zero_smul, add_zero]
+      split_ifs <;> rfl
+
 /-- Clipping commutes with translation when the shift is dilated with the route. -/
 theorem clipEnds_translate (k radius : ℕ) (v : Point) (r : Route) :
     clipEnds k radius (translate v r) = translate (k • v) (clipEnds k radius r) := by
@@ -160,9 +170,14 @@ theorem toPolygonalRoute_clipEnds {r : Route} (hr : 2 ≤ r.length) (ho : IsOrth
   · simp only [h0, hlast, ↓reduceIte, List.getElem_map]
 
 /-- Every point of a clipped route lies on the original dilated route. -/
-theorem support_clipEnds_subset {r : Route} (hr : 2 ≤ r.length) (ho : IsOrthogonal r)
-    {k radius : ℕ} (hrad : 0 < radius) (hscale : 2 * radius < k) :
+theorem support_clipEnds_subset {r : Route} (ho : IsOrthogonal r)
+    {k radius : ℕ} (hscale : 2 * radius < k) :
     support (clipEnds k radius r) ⊆ support (dilateRoute k r) := by
+  by_cases hr : r.length < 2
+  · simp only [clipEnds, hr, ↓reduceIte, Set.Subset.rfl]
+  obtain rfl | hrad := Nat.eq_zero_or_pos radius
+  · rw [clipEnds_zero]
+  have hr : 2 ≤ r.length := by omega
   obtain ⟨s, t, hs, ht, hst, he⟩ := toPolygonalRoute_clipEnds hr ho hrad hscale
   intro p hp
   let q := Complex.equivRealProdCLM.symm p
@@ -186,65 +201,76 @@ theorem position_eq_of_eval_clipEnds_eq {r : Route} (hr : 2 ≤ r.length) (ho : 
   rw [he]
   exact fun i j _ _ hu hv heq => hs.position_cutEnds_eq hs' ht'.le hst i j hu hv heq
 
+private theorem clipEnds_segment (k radius : ℕ) {r : Route} (j : ℕ) (hj : j + 1 < r.length) :
+    (clipEnds k radius r)[j]'(by rw [length_clipEnds]; omega) =
+        (if j = 0 then cutPoint k radius r[j] r[j + 1] else k • r[j]) ∧
+    (clipEnds k radius r)[j + 1]'(by rw [length_clipEnds]; omega) =
+        (if j + 2 = r.length then cutPoint k radius r[j + 1] r[j] else k • r[j + 1]) := by
+  have hr : ¬r.length < 2 := by omega
+  have hfirst : 1 < r.length := by omega
+  have hnext : j + 1 ≠ 0 := by omega
+  simp only [clipEnds, hr, ↓reduceIte, List.getElem_mapIdx, hnext]
+  constructor
+  · by_cases h : j = 0
+    · subst j
+      simp only [↓reduceIte, List.getElem?_eq_getElem hfirst, Option.getD_some]
+    · have hlast : j + 1 ≠ r.length := by omega
+      simp only [h, hlast, ↓reduceIte]
+  · by_cases h : j + 2 = r.length
+    · have hj' : r.length - 2 = j := by omega
+      simp only [h, ↓reduceIte, hj', List.getElem?_eq_getElem (by omega : j < r.length),
+        Option.getD_some]
+    · simp only [h, ↓reduceIte]
+
+private theorem cutPoints_ne {a b : Point} (hab : AxisAligned a b) {k radius : ℕ}
+    (hscale : 2 * radius < k) : cutPoint k radius a b ≠ cutPoint k radius b a := by
+  have hdir : direction b a = -direction a b := by
+    obtain ⟨x, y⟩ := a
+    obtain ⟨u, v⟩ := b
+    have hne := hab.2
+    simp only [ne_eq, Prod.mk.injEq] at hne
+    unfold direction
+    split_ifs <;> simp <;> omega
+  intro h
+  apply cutPoint_ne_endpoint hab hscale
+  simp only [cutPoint, hdir, smul_neg] at h
+  rw [cutPoint, two_mul, add_smul, ← add_assoc, h, neg_add_cancel_right]
+
+private theorem axisAligned_cut_both {a b : Point} (hab : AxisAligned a b) {k radius : ℕ}
+    (hscale : 2 * radius < k) : AxisAligned (cutPoint k radius a b) (cutPoint k radius b a) := by
+  have hscale' := ((axisAligned_nsmul_iff (by omega : k ≠ 0) a b).mpr hab).1
+  have hrad : radius < k := by omega
+  have hleft := (realPoint_mem_segment_iff hscale').mp (cutPoint_mem_segment hab hrad)
+  have hreverse : AxisAligned b a := ⟨hab.1.imp Eq.symm Eq.symm, Ne.symm hab.2⟩
+  have hright := (realPoint_mem_segment_iff hscale').mp
+    (by rw [segment, _root_.segment_symm]; exact cutPoint_mem_segment hreverse hrad)
+  refine ⟨?_, cutPoints_ne hab hscale⟩
+  rcases hscale' with h | h
+  · left
+    omega
+  · right
+    omega
+
 /-- Clipping an orthogonal route preserves proper axis alignment on every segment. -/
-theorem isOrthogonal_clipEnds {r : Route} (hr : 2 ≤ r.length) (ho : IsOrthogonal r)
-    {k radius : ℕ} (hrad : 0 < radius) (hscale : 2 * radius < k)
-    (hS : (toPolygonalRoute (dilateRoute k r) (by simpa [dilateRoute] using hr)).IsSimple) :
-    IsOrthogonal (clipEnds k radius r) := by
-  let c := clipEnds k radius r
-  let a := dilateRoute k r
-  have hc : c.length = r.length := length_clipEnds ..
-  have ha : a.length = r.length := List.length_map _
-  let P := toPolygonalRoute a (by omega)
-  let Q := toPolygonalRoute c (by omega)
-  obtain ⟨s, t, hs, ht, hst, he⟩ := toPolygonalRoute_clipEnds hr ho hrad hscale
-  change Q = P.cutEnds s t at he
-  have hsimple := hS.cutEnds hs.le ht.le hst
-  have hQa : Q.IsSimple := he ▸ hsimple
+theorem isOrthogonal_clipEnds {r : Route} (ho : IsOrthogonal r)
+    {k radius : ℕ} (hscale : 2 * radius < k) : IsOrthogonal (clipEnds k radius r) := by
   rintro ⟨x, y⟩ hxy
-  obtain ⟨j, hj, hx, hy⟩ := List.mem_consecutivePairs_iff_exists_getElem.mp hxy
-  change j + 1 < c.length at hj
-  have hj' : j + 1 < a.length := by omega
-  let i : Fin Q.segments := ⟨j, by
-    change j < c.length - 2 + 1
-    omega⟩
-  let i' : Fin P.segments := ⟨j, by
-    change j < a.length - 2 + 1
-    omega⟩
-  have eval (u : ℝ) : Q.eval i u = P.eval i' (P.cutTime s t i' u) := by
-    have transport (A B : Polygonal.Route) (h : A = B) (m : Fin A.segments) (n : Fin B.segments)
-        (hm : m.val = n.val) : A.eval m u = B.eval n u := by
-      subst B
-      rw [Fin.ext hm]
-    exact (transport Q _ he i i' rfl).trans (P.eval_cutEnds s t i' u)
-  have hstart : Q.eval i 0 = complexPoint x := (Q.eval_zero i).trans (congrArg complexPoint hx)
-  have hfinish : Q.eval i 1 = complexPoint y := (Q.eval_one i).trans (congrArg complexPoint hy)
-  have mem (u : ℝ) (hu : u ∈ Set.Icc 0 1) :
-      Complex.equivRealProdCLM (Q.eval i u) ∈ segment a[j] a[j + 1] := by
-    rw [eval]
-    exact segment_mem_toPolygonalRoute a _ i' (P.cutTime_mem hs.le ht.le hst i' hu)
-  have hm := mem 0 ⟨le_rfl, zero_le_one⟩
-  have hn := mem 1 ⟨zero_le_one, le_rfl⟩
-  rw [hstart, equivRealProd_complexPoint] at hm
-  rw [hfinish, equivRealProd_complexPoint] at hn
-  have hA : IsOrthogonal a := (isOrthogonal_dilateRoute_iff (by omega) r).mpr ho
-  have hseg := hA (a[j], a[j + 1]) (List.getElem_mem_consecutivePairs a j (by omega))
-  refine ⟨?_, fun h => hQa.segment_ne i ?_⟩
-  · have hx' := mem_segment_bounds hm
-    have hy' := mem_segment_bounds hn
-    rcases hseg.1 with h | h
-    · left
-      rw [h] at hx' hy'
-      simp only [Set.uIcc_self, Set.mem_singleton_iff] at hx' hy'
-      have hxy : (x.1 : ℝ) = y.1 := hx'.1.trans hy'.1.symm
-      exact_mod_cast hxy
-    · right
-      rw [h] at hx' hy'
-      simp only [Set.uIcc_self, Set.mem_singleton_iff] at hx' hy'
-      have hxy : (x.2 : ℝ) = y.2 := hx'.2.trans hy'.2.symm
-      exact_mod_cast hxy
-  · exact (Q.eval_zero i).symm.trans (hstart.trans
-      ((congrArg complexPoint h).trans (hfinish.symm.trans (Q.eval_one i))))
+  obtain ⟨j, hj, rfl, rfl⟩ := List.mem_consecutivePairs_iff_exists_getElem.mp hxy
+  rw [length_clipEnds] at hj
+  obtain ⟨ha, hb⟩ := clipEnds_segment k radius j hj
+  have hab := ho (r[j], r[j + 1]) (List.getElem_mem_consecutivePairs r j hj)
+  have hba : AxisAligned r[j + 1] r[j] := ⟨hab.1.imp Eq.symm Eq.symm, hab.2.symm⟩
+  have hd := (axisAligned_nsmul_iff (by omega : k ≠ 0) r[j] r[j + 1]).mpr hab
+  have hrad : radius < k := by omega
+  rw [ha, hb]
+  split_ifs
+  · exact axisAligned_cut_both hab hscale
+  · exact axisAligned_cut_first hd.1 (cutPoint_mem_segment hab hrad)
+      (cutPoint_ne_endpoint hab hrad)
+  · have h := axisAligned_cut_first (hd.1.imp Eq.symm Eq.symm)
+        (cutPoint_mem_segment hba hrad) (cutPoint_ne_endpoint hba hrad)
+    exact ⟨h.1.imp Eq.symm Eq.symm, h.2.symm⟩
+  · exact hd
 
 /-- Clipping a simple dilated route removes each original endpoint from its real support. -/
 theorem endpoint_notMem_support_clipEnds {r : Route} (hr : 2 ≤ r.length) (ho : IsOrthogonal r)
