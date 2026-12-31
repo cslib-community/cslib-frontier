@@ -27,24 +27,19 @@ register_result "uc-typedpush-dhke-multisession-budgets" where
   theorems := [
     dhMultiSim_isExtQueryBounded,
     dhMultiSim_isExtQueryBounded_three,
-    not_dhMultiSim_isExtQueryBounded_zero,
-    not_dhMultiSim_isExtQueryBounded_two_of_honest_corrupt,
-    not_dhMultiSim_isExtQueryBounded_two_empty,
-    dhMultiSim_isExtQueryBounded_iff,
-    eval_run_fkeGroupMulti_dhMultiSim_typedPush_none_eq_zero,
-    eval_run_fkeGroupMulti_compSim_typedPush_none_eq_zero
+    dhMultiSim_isExtQueryBounded_iff
   ]
   review := .recorded
   scope := "Independent formulation characterizing exact \
-    per-activation external-query budgets dhMultiSimExtQueries for dhMultiSim F SID inside \
-    ucTypedPushSystem (1 when both parties are corrupted, 3 otherwise; private dhResolveExps coin \
-    draws uncharged), sharp pre-state tightness refutations across all four static corruption sets \
-    (not 0 on .inr (.inl ()) from [], and not 2 on leak from explicit pre-states for \
-    single-party and empty corruption), and zero-timeout completion for ideal fkeGroupMulti runs \
-    at sufficient ucPullBridgeFuel. Background literature: Canetti2020, CanettiRabin2003. \
-    Model boundaries: embedded pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp) only, fixed \
-    Fin 2, static corruption C : Finset (Fin 2); Machine.IsExtQueryBounded quantifies over all \
-    simulator pre-states and untruncated replies; no equivalence with polynomial-time ITM UC."
+    per-activation external-query budgets dhMultiSimExtQueries for dhMultiSim F SID (1 when both \
+    parties are corrupted, 3 otherwise; private dhResolveExps coin draws uncharged) and sharp \
+    pre-state tightness via dhMultiSim_isExtQueryBounded_iff across all four static corruption \
+    sets (not 0 on .inr (.inl ()) from [], and not 2 on leak from explicit pre-states for \
+    single-party and empty corruption). Background literature: Canetti2020, CanettiRabin2003. \
+    Model boundaries: pull-model simulator dhMultiSim F SID (supplying the IsExtQueryBounded \
+    inputs for ucTypedPushSystem in uc-typedpush-dhke-multisession), fixed Fin 2, static \
+    corruption C : Finset (Fin 2); Machine.IsExtQueryBounded quantifies over all simulator \
+    pre-states and untruncated replies; no equivalence with polynomial-time ITM UC."
 
 register_result "uc-typedpush-dhke-multisession-sharpness" where
   title := "Fuel-timeout sharpness thresholds for multi-session UC DHKE in UC.TypedPush"

@@ -30,8 +30,9 @@ and `dhMultiSim F SID`) from
 typed three-role pull-to-push bridge `ucTypedPushSystem` (`TypedPush.PullBridge`,
 `TypedPush.PullBridgeConcrete`, `TypedPush.Concrete`).
 
-Re-exports `MultiSession.TypedPush.Budgets` (exact external-query budget `dhMultiSimExtQueries`,
-pre-state tightness refutations, and zero-timeout completion). `MultiSession.TypedPush.Sharpness`
+Re-exports `MultiSession.TypedPush.Budgets` (exact external-query budget `dhMultiSimExtQueries` and
+the `dhMultiSim_isExtQueryBounded_iff` pre-state tightness characterization).
+`MultiSession.TypedPush.Sharpness`
 (asymmetric and symmetric `repeatPushProbeEnv` thresholds plus the reachable `2`-query `C = {0}`
 `3`-hop release probe `dhMultiCorruptReleaseEnv`) is imported non-publicly for the closed examples.
 
@@ -740,10 +741,9 @@ private example :
       ¬ (dhMultiSim demoPair Bool 1 {0}).IsExtQueryBounded 2 ∧
       ¬ (dhMultiSim demoPair Bool 1 ∅).IsExtQueryBounded 2 :=
   ⟨by decide, by decide, by decide, by decide,
-    not_dhMultiSim_isExtQueryBounded_zero demoPair Bool 1 {0, 1},
-    not_dhMultiSim_isExtQueryBounded_two_of_honest_corrupt demoPair true false 1
-      (C := {0}) (j := 1) (by decide) (by decide),
-    not_dhMultiSim_isExtQueryBounded_two_empty demoPair true false 1⟩
+    mt (dhMultiSim_isExtQueryBounded_iff demoPair ⟨true⟩ Bool 1 {0, 1} 0).mp (by decide),
+    mt (dhMultiSim_isExtQueryBounded_iff demoPair ⟨true⟩ Bool 1 {0} 2).mp (by decide),
+    mt (dhMultiSim_isExtQueryBounded_iff demoPair ⟨true⟩ Bool 1 ∅ 2).mp (by decide)⟩
 
 -- Witness 1b: reachable 2-query `C = {0}` release sharpness (`12` vs `13`, real `9`).
 private example :
