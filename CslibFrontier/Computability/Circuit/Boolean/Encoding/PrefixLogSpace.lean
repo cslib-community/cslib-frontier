@@ -59,15 +59,11 @@ theorem computableInLogSpace_code_prefixCircuit {α : Type} {enc : α ↪ List B
       (live.unaryAdd (ComputableInLogSpace.ite bit (.const 1) (.const 0)))
       (ite_decide (wire.unaryLt (len.unaryAdd live)) (wire.unarySub len)
         ((live.unaryAdd (.const 2)).unaryAdd (wire.unarySub (len.unaryAdd live)))))
-  have mapped := Circuit.computableInLogSpace_mapCodeWires (c := c) (src := encOp)
+  have mapped := Circuit.computableInLogSpace_mapCodeWires (σ := signature) (src := encOp)
+    (enc := enc) (n := fun a => (r a).length + n a) (m := m) (c := c)
     (fun a => prefixWire (r a) (n a))
     ((bitsLength.comp' hr).unaryAdd hn).computableInPolyTime.polyBounded hc hw
-  have prepend (rows : List (Op × List ℕ)) :
-      ComputableInLogSpace (fun a => (rows ++ (c a).code.1.map (fun g =>
-        (g.1, g.2.map (prefixWire (r a) (n a)))), (c a).code.2.map (prefixWire (r a) (n a))))
-        enc encCode :=
-    pair (listAppend (const rows) mapped.fst') mapped.snd'
-  exact (prepend [(.const false, []), (.const true, [])]).congr_fun fun a =>
-    code_prefixCircuit (r a) (c a)
+  simp only [code_prefixCircuit, prefixCode]
+  exact pair (listAppend (const [(Op.const false, []), (.const true, [])]) mapped.fst') mapped.snd'
 
 end Cslib.Circuits.Boolean

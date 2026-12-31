@@ -108,10 +108,11 @@ theorem exists_logspaceUniformCircuitFamily {α : Type} {enc : α ↪ List Bool}
       ∀ a (x : Fin (n a) → Bool) (j : Fin (m a)),
         (circuits a).eval interpretation x j = (F (a, List.ofFn x)).getD j.val false := by
   obtain ⟨bits, hbits, hsem⟩ := exists_uniformOutputBits hn hF
-  refine ⟨fun a => Circuit.pi (fun j : Fin (m a) => bits a j.val),
-    Circuit.computableInLogSpace_code_pi (cs := bits) (src := encOp) hn hm hbits,
-    fun a x j => ?_⟩
-  exact (congrFun (Circuit.eval_pi _ x) j).trans (hsem a j.val x)
+  have print := Circuit.computableInLogSpace_code_pi (σ := signature) (src := encOp)
+    (enc := enc) (n := n) (m := m) (cs := bits) hn hm hbits
+  refine ⟨fun a => Circuit.pi (fun j : Fin (m a) => bits a j.val), print, fun a x j => ?_⟩
+  rw [Circuit.eval_pi]
+  exact hsem a j.val x
 
 /-- Compile a polynomial-time function family into circuits with prescribed input and output
 widths. One polynomial-time constructor outputs the code for every instance. Output `j` is the
