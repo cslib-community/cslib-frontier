@@ -42,4 +42,3 @@ register_result "airom-salted-collision-resistance" where
     the asymptotic Negligible corollary for polynomially bounded (S, T) with 2^n <= |K| and \
     2^n <= |R|, and a separation: with salt space Unit, |R| < |X|, and |X x X| <= 2^S, a \
     zero-query preprocessing adversary storing one collision succeeds with probability 1."
-
