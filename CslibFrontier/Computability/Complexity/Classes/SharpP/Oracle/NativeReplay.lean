@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Pro
 public import CslibFrontier.Languages.Probabilistic.Sum
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Checker
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -112,7 +111,8 @@ end Turing.MultiTapeMachine
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapeTM Probability
-open _root_.Turing.MultiTapeCTM.Checker (ReplayBound)
+open _root_.Turing.MultiTapeCTM.Checker
+  (ReplayBound finishConfig finishFields computableInPolyTime_finishFields)
 
 variable {k : ℕ} {State : Type}
 
@@ -142,11 +142,8 @@ private def Replay.advance (r : Replay k State) (width : ℕ)
     (storage : Option (Storage (k := k) (State := State))) : Replay k State :=
   ⟨r.remaining.drop width, storage⟩
 
-private def finishStorage (c : Storage (k := k) (State := State)) : Option (List Bool) :=
-  if c.tapes.state.isNone then some c.tapes.output else none
-
 private def finishReplay (r : Replay k State) : Option (List Bool) :=
-  if r.remaining = [] then r.storage.bind finishStorage else none
+  finishFields r.remaining r.storage
 
 private instance [Finite State] : Finite (Instruction (k := k) (State := State)) :=
   Finite.of_injective
@@ -339,23 +336,14 @@ private def checkRaw (M : Machine (k := k) (State := State)) (w : ℕ)
     (p : Polynomial ℕ) (x : List Bool × List Bool) : WordQueryComp Unit Bool :=
   checkFuel M w (p.eval x.1.length) x
 
-private theorem finishReplay_pt [Finite State] :
-    ComputableInPolyTime (finishReplay (k := k) (State := State))
-      encReplay (encSilentOption encBits) := by
-  have hf : ComputableInPolyTime (finishStorage (k := k) (State := State))
-      encFiniteConfig (encSilentOption encBits) := by
-    unfold finishStorage
-    exact ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isNone).comp
-      (g := fun (c : Storage) => c.tapes.state) (by polytime)).ite' (by polytime) (by polytime)
-  exact ComputableInPolyTime.ite_decide
-    ((encReplay_remaining_polyTime ComputableInPolyTime.id').decide_eq' (.const []))
-    ((encReplay_storage_polyTime ComputableInPolyTime.id').optionBind hf) (.const none)
-
 private theorem checkRaw_cert [Finite State] (M : Machine (k := k) (State := State))
     (w : ℕ) (p : Polynomial ℕ) :
     IsOraclePolyTimeOn (encProd encBits encBits) encBool (checkRaw M w p) := by
   apply (runReplay_cert M w p).map_with
-  have hr := finishReplay_pt (k := k) (State := State)
+  have hr : ComputableInPolyTime (finishReplay (k := k) (State := State))
+      encReplay (encSilentOption encBits) := computableInPolyTime_finishFields
+    (encReplay_remaining_polyTime ComputableInPolyTime.id')
+    (encReplay_storage_polyTime ComputableInPolyTime.id')
   have hr' := hr.comp (ComputableInPolyTime.snd (encProd encBits encBits) encReplay)
   have hfinish := hr'.decide_eq' (ComputableInPolyTime.const (some [true]))
   have hlen : ComputableInPolyTime
@@ -490,7 +478,7 @@ private theorem certCount_halted (M : Machine (k := k) (State := State))
     certCount M A w fuel (some c) = if c.tapes.output = [true] then 1 else 0 := by
   induction fuel with
   | zero =>
-    simp [certCount, replayFor_zero, finishReplay, finishStorage, h]
+    simp [certCount, replayFor_zero, finishReplay, finishFields, finishConfig, h]
   | succ fuel ih =>
     obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.two_pow_pos w).ne'
     rw [certCount_succ, hn, List.sum_range_succ']
@@ -520,8 +508,8 @@ private theorem certCount_native (M : Machine (k := k) (State := State))
   induction fuel generalizing c with
   | zero =>
     cases hs : c.tapes.state <;>
-      simp [certCount, replayFor_zero, finishReplay,
-        finishStorage, MultiTapeMachine.languageRun, runConfigFrom,
+      simp [certCount, replayFor_zero, finishReplay, finishFields, finishConfig,
+        MultiTapeMachine.languageRun, runConfigFrom,
         ← h.tapes.state, ← h.tapes.output, hs]
   | succ fuel ih =>
     cases hs : c.tapes.state with

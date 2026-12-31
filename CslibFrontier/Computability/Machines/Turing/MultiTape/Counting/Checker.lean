@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
@@ -78,9 +79,13 @@ def indexStep (machine : MultiTapeCTM k Bool State) (finite : Storage k State) (
       (state, finite.tapes.inputSymbol, finite.tapes.workTapeSymbols))[index]?).map
       (fun action => finite.step action Empty.elim Empty.elim)
 
-/-- A completed replay returns output only when it genuinely halted. -/
-def finish (finite : Storage k State) : Option (List Bool) :=
+/-- Read the terminal output of a finite configuration, independently of its oracle channels. -/
+def finishConfig {Oracle : Type} (finite : FiniteConfig k Bool State Oracle) : Option (List Bool) :=
   if finite.tapes.state.isNone then some finite.tapes.output else none
+
+/-- A completed ordinary replay returns output only when it genuinely halted. -/
+def finish (finite : Storage k State) : Option (List Bool) :=
+  finishConfig finite
 
 /-- Replay all canonical occurrence indices using finite storage. -/
 def output (machine : MultiTapeCTM k Bool State) : Storage k State → List ℕ → Option (List Bool)
@@ -107,7 +112,7 @@ theorem output_eq_decodeCertificate (machine : MultiTapeCTM k Bool State)
   induction indices generalizing finite with
   | nil =>
     cases hs : finite.tapes.state <;>
-      simp [output, finish, decodeCertificate, ← h.state, hs, h.output]
+      simp [output, finish, finishConfig, decodeCertificate, ← h.state, hs, h.output]
   | cons index rest ih =>
     cases hs : finite.tapes.state with
     | none =>
@@ -302,22 +307,41 @@ theorem computableInPolyTime_runBinary [Finite State]
     rw [encRuntime_apply]
     nlinarith
 
+/-- Reading a halted configuration's output is polynomial-time for any finite oracle interface. -/
+theorem computableInPolyTime_finishConfig [Finite State] {Oracle : Type} [Fintype Oracle] :
+    ComputableInPolyTime (finishConfig (k := k) (State := State) (Oracle := Oracle))
+      encFiniteConfig (encSilentOption encBits) := by
+  unfold finishConfig
+  exact ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isNone).comp
+    (g := fun (c : FiniteConfig k Bool State Oracle) => c.tapes.state) (by polytime)).ite'
+    (by polytime) (by polytime)
+
 /-- Read the final output only after an actual simulated halt. -/
 @[fun_prop]
 theorem computableInPolyTime_finish [Finite State] :
     ComputableInPolyTime (finish (k := k) (State := State))
-      encFiniteConfig (encSilentOption encBits) := by
-  unfold finish
-  exact ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isNone).comp
-    (g := fun (c : Storage k State) => c.tapes.state) (by polytime)).ite'
-    (by polytime) (by polytime)
+      encFiniteConfig (encSilentOption encBits) :=
+  computableInPolyTime_finishConfig
+
+/-- Reject unconsumed bits, failed replay, and live configurations before returning an output. -/
+def finishFields {Oracle : Type} (remaining : List Bool)
+    (storage : Option (FiniteConfig k Bool State Oracle)) : Option (List Bool) :=
+  if remaining = [] then storage.bind finishConfig else none
+
+/-- A replay with polynomial-time field projections has a polynomial-time finishing check. -/
+theorem computableInPolyTime_finishFields [Finite State] {Oracle : Type} [Fintype Oracle]
+    {α : Type} {enc : α ↪ List Bool} {remaining : α → List Bool}
+    {storage : α → Option (FiniteConfig k Bool State Oracle)}
+    (hremaining : ComputableInPolyTime remaining enc encBits)
+    (hstorage : ComputableInPolyTime storage enc (encSilentOption encFiniteConfig)) :
+    ComputableInPolyTime (fun x => finishFields (remaining x) (storage x))
+      enc (encSilentOption encBits) :=
+  ComputableInPolyTime.ite_decide (hremaining.decide_eq' (.const []))
+    (hstorage.optionBind computableInPolyTime_finishConfig) (.const none)
 
 /-- A leftover partial block or an invalid/nonhalting replay has no output certificate. -/
 def finishRuntime (runtime : Runtime k State) : Option (List Bool) :=
-  if runtime.remaining = [] then do
-    let finite ← runtime.storage
-    finish finite
-  else none
+  finishFields runtime.remaining runtime.storage
 
 /-- On full-width certificates the actual loop is exactly the canonical index replay. Failure
 remains absorbing, so the equality also covers invalid occurrence indices and padding. -/
@@ -330,7 +354,7 @@ theorem finishRuntime_iterate_binaryStep (machine : MultiTapeCTM k Bool State)
   | zero =>
     have : word = [] := List.length_eq_zero_iff.mp (by simpa using h)
     subst word
-    simp [finishRuntime, binaryIndices, BitString.listRows, output]
+    simp [finishRuntime, finishFields, binaryIndices, BitString.listRows, output, finish]
   | succ count ih =>
     have htake : (word.take width).length = width := by grind
     have hdrop : (word.drop width).length = count * width := by
@@ -359,10 +383,9 @@ theorem finishRuntime_runBinary (machine : MultiTapeCTM k Bool State)
 @[fun_prop]
 theorem computableInPolyTime_finishRuntime [Finite State] :
     ComputableInPolyTime (finishRuntime (k := k) (State := State))
-      encRuntime (encSilentOption encBits) := by
-  unfold finishRuntime
-  option_match_to_elim
-  fun_prop
+      encRuntime (encSilentOption encBits) :=
+  computableInPolyTime_finishFields (encRuntime_remaining_polyTime ComputableInPolyTime.id')
+    (encRuntime_storage_polyTime ComputableInPolyTime.id')
 
 /-- The actual binary checker retains validity independently of its requested terminal verdict. -/
 def checkBinary (machine : MultiTapeCTM k Bool State) (width : ℕ) (verdict : Bool)
