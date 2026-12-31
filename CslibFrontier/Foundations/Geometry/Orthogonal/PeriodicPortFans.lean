@@ -113,6 +113,12 @@ def position (G : PeriodicGraph V d) (v : V) : Point :=
 noncomputable def straightFan (i : PeriodicGraph.Incidence (Fin G.edges.length)) : Route :=
   [position G (G.protoVertex i), (portColumn G i, 3)]
 
+/-- The straight variant runs from the vertex center to the prescribed incidence port. -/
+theorem straightFan_endpoints (i : PeriodicGraph.Incidence (Fin G.edges.length)) :
+    (straightFan i).head? = some (position G (G.protoVertex i)) ∧
+      (straightFan i).getLast? = some ((portColumn G i : ℤ), 3) := by
+  simp [straightFan]
+
 /-- A straight spoke is continuously simple since its endpoints are on different rows. -/
 theorem straightFan_simple (i : PeriodicGraph.Incidence (Fin G.edges.length)) :
     IsSimple (straightFan i) := by
@@ -191,12 +197,12 @@ noncomputable def orthogonalFan (i : PeriodicGraph.Incidence (Fin G.edges.length
 /-- The orthogonal variant uses the same center and port as the straight spoke. -/
 theorem orthogonalFan_endpoints (i : PeriodicGraph.Incidence (Fin G.edges.length))
     (hi : incidenceRank G i < 4) :
-    (orthogonalFan i hi).head? = (straightFan i).head? ∧
-      (orthogonalFan i hi).getLast? = (straightFan i).getLast? := by
+    (orthogonalFan i hi).head? = some (position G (G.protoVertex i)) ∧
+      (orthogonalFan i hi).getLast? = some ((portColumn G i : ℤ), 3) := by
   obtain ⟨hs, ht⟩ := orthogonalSpoke_endpoints ⟨incidenceRank G i, hi⟩
   have hcol := portColumn_add_one G i
-  simp only [orthogonalFan, translate, List.head?_map, List.getLast?_map, hs, ht, straightFan,
-    position, List.head?_cons, List.getLast?_cons_cons, List.getLast?_singleton, Option.map_some,
+  simp only [orthogonalFan, translate, List.head?_map, List.getLast?_map, hs, ht, position,
+    Option.map_some,
     Prod.mk_add_mk, add_zero, zero_add, Option.some.injEq, Prod.mk.injEq, and_true, true_and]
   omega
 
