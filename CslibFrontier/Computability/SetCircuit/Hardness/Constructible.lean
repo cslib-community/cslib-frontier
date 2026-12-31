@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Builder
 public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
-public import Mathlib.Order.Interval.Finset.Nat
-public import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

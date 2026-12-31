@@ -9,25 +9,23 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Address facts for the realization lemma
 
 Facts about the addresses of a Fractran program used in the realization lemma of
-[Anonymous][Anonymous2026SetCircuits], Lemma 7.6: runs from `2 ^ e` to a power of two, the
-configuration of an address `3 ^ a * n * p` for a prime `p` outside `S`, and successors of
-addresses `Q * w * n` with `w` coprime to the denominators.
+[Anonymous][Anonymous2026SetCircuits], Lemma 7.6: runs from `2 ^ e` to a power of two, and the
+configurations and successors of the addresses `3 Q ^ k n p` along such a run.
 
 ## Main results
 
 * `Cslib.SetCircuit.Hardness.Addr.exists_run`: a run from `2 ^ e` to a power of two for
   `e` in the first-return set.
-* `Cslib.SetCircuit.Hardness.Addr.config_three_pow_mul_mul`: `config (3 ^ a * n * p) = n` when
-  the prime factors of `n` lie in `S` and `p` is a prime outside `S`.
-* `Cslib.SetCircuit.Hardness.Addr.succ_mul_of_step`: if `n` steps to `n'`, then
-  `succ (Q * w * n) = some (w * n')` for `3 ∣ w` with `w` coprime to the denominators.
+* `Cslib.SetCircuit.Hardness.Addr.config_three_mul_Q_pow_mul_mul`: `config (3 Q ^ k n p) = n`
+  when the prime factors of `n` lie in `S` and no prime of `S` divides `p`.
+* `Cslib.SetCircuit.Hardness.Addr.succ_three_mul_Q_pow_mul`: if `n` steps to `n'`, then
+  `succ (3 Q ^ (k + 1) n) = some (3 Q ^ k n')`.
 
 ## References
 
@@ -58,72 +56,39 @@ theorem mem_S_of_dvd {q : ℚ} (hq : q ∈ F.fractions) {l : ℕ} (hl : l.Prime)
   · exact Finset.mem_union_left _ (Nat.mem_primeFactors.2 ⟨hl, by rwa [f, fr_of_lt _ hi], hf⟩)
   · exact Finset.mem_union_right _ (Nat.mem_primeFactors.2 ⟨hl, by rwa [g, fr_of_lt _ hi], hg⟩)
 
-/-- The configuration of `v` is `n` when `v` and `n` have the same exponents at the primes of
-`S` and all prime factors of `n` lie in `S`. -/
-theorem config_eq {v n : ℕ} (hn : n ≠ 0) (hsub : ∀ l, l.Prime → l ∣ n → l ∈ S F)
-    (hv : ∀ q ∈ S F, v.factorization q = n.factorization q) : config F v = n := by
-  rw [config, Finset.prod_congr rfl fun q hq => by rw [hv q hq]]
-  conv_rhs => rw [← Nat.prod_factorization_pow_eq_self hn]
-  refine (Finsupp.prod_of_support_subset _ (fun l hl => ?_) _ fun _ _ => pow_zero _).symm
-  rw [Nat.support_factorization] at hl
-  exact hsub l (Nat.prime_of_mem_primeFactors hl) (Nat.dvd_of_mem_primeFactors hl)
+/-- The configuration of `3 Q ^ k n p` is `n` when the prime factors of `n` lie in `S` and no
+prime of `S` divides `p`. -/
+theorem config_three_mul_Q_pow_mul_mul (hF : ThreeFree F) (k : ℕ) {n p : ℕ} (hn : n ≠ 0)
+    (hsub : n.primeFactors ⊆ S F) (hp : ∀ q ∈ S F, ¬q ∣ p) :
+    config F (3 * Q F ^ k * n * p) = n := by
+  rw [config_mul_of_not_dvd F hp, mul_comm (3 * Q F ^ k),
+    config_mul_of_not_dvd F fun q hq => hF.not_dvd_three_mul_Q_pow k hq, config_eq_self F hn hsub]
 
-/-- Multiplying by a power of `3` and by a prime outside `S` does not change a configuration made
-of primes in `S`. -/
-theorem config_three_pow_mul_mul (hF : ThreeFree F) {a n p : ℕ} (hn : n ≠ 0)
-    (hsub : ∀ l, l.Prime → l ∣ n → l ∈ S F) (hp : p.Prime) (hpS : p ∉ S F) :
-    config F (3 ^ a * n * p) = n := by
-  refine config_eq hn hsub fun q hq => ?_
-  have hq' := prime_of_mem_S _ hq
-  rw [Nat.factorization_mul (by positivity) hp.ne_zero,
-    Nat.factorization_mul (by positivity) hn]
-  have h3 : (3 ^ a).factorization q = 0 := Nat.factorization_eq_zero_of_not_dvd fun h => by
-    have := (Nat.prime_dvd_prime_iff_eq hq' Nat.prime_three).1 (hq'.dvd_of_dvd_pow h)
-    exact ThreeFree.three_notMem_S hF (this ▸ hq)
-  have hpq : p.factorization q = 0 := Nat.factorization_eq_zero_of_not_dvd fun h => by
-    have := (Nat.prime_dvd_prime_iff_eq hq' hp).1 h
-    exact hpS (this ▸ hq)
-  simp only [add_apply, h3, hpq, zero_add, add_zero]
-
-private theorem findIdx?_congr {α : Type*} {p r : α → Bool} :
-    ∀ {l : List α}, (∀ x ∈ l, p x = r x) → l.findIdx? p = l.findIdx? r
-  | [], _ => rfl
-  | x :: l, h => by
-    rw [List.findIdx?_cons, List.findIdx?_cons, h x (List.mem_cons_self ..),
-      findIdx?_congr fun y hy => h y (List.mem_cons_of_mem _ hy)]
-
-/-- If the configuration `n` steps to `n'`, the address `Q * w * n`, for `3 ∣ w` coprime to all
-denominators, has the successor `w * n'`. -/
-theorem succ_mul_of_step (hF : ThreeFree F) {n n' w : ℕ} (hstep : F.step n = some n')
-    (hw3 : 3 ∣ w) (hw : ∀ q ∈ F.fractions, q.den.Coprime w) :
-    succ F (Q F * w * n) = some (w * n') := by
-  have hQ : ∀ q ∈ F.fractions, q.den.Coprime (Q F) := fun q hq =>
-    Nat.Coprime.pow_right _ ((Nat.Prime.coprime_iff_not_dvd Nat.prime_three).2 (hF q hq).2).symm
-  have hidx : F.fractions.findIdx? (fun q => decide (q.den ∣ Q F * w * n)) =
-      F.fractions.findIdx? (fun q => decide (q.den ∣ n)) :=
-    findIdx?_congr fun q hq => by
-      rw [decide_eq_decide]
-      exact Nat.Coprime.dvd_mul_left (Nat.Coprime.mul_right (hQ q hq) (hw q hq))
-  rw [Fractran.step, List.find?_eq_bind_findIdx?_getElem?] at hstep
-  obtain ⟨i, hi⟩ : ∃ i, F.fractions.findIdx? (fun q => decide (q.den ∣ n)) = some i := by
-    cases h : F.fractions.findIdx? (fun q => decide (q.den ∣ n)) with
-    | none => rw [h] at hstep; simp at hstep
-    | some i => exact ⟨i, rfl⟩
-  obtain ⟨hlt, hdvd, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hi
-  rw [hi] at hstep
-  simp only [Option.bind_some, List.getElem?_eq_getElem hlt, Option.map_some,
-    Option.some.injEq] at hstep
-  have hdvd : F.fractions[i].den ∣ n := by simpa using hdvd
-  obtain ⟨k, rfl⟩ := hdvd
-  have h3Q : 3 * Q F ∣ Q F * w * (F.fractions[i].den * k) := by
-    obtain ⟨w', rfl⟩ := hw3
-    exact ⟨w' * (F.fractions[i].den * k), by ring⟩
-  simp only [succ, succIdx, h3Q, ↓reduceIte, hidx, hi, Option.map_some, Option.some.injEq, f, g,
-    fr_of_lt _ hlt]
-  rw [← hstep]
+/-- If the configuration `n` steps to `n'`, the address `3 Q ^ (k + 1) n` has the successor
+`3 Q ^ k n'`. -/
+theorem succ_three_mul_Q_pow_mul (hF : ThreeFree F) {n n' : ℕ} (hstep : F.step n = some n')
+    (k : ℕ) : succ F (3 * Q F ^ (k + 1) * n) = some (3 * Q F ^ k * n') := by
+  have hc (i : ℕ) : (g F i).Coprime (3 * Q F ^ (k + 1)) :=
+    Nat.Coprime.mul_right ((Nat.Prime.coprime_iff_not_dvd Nat.prime_three).2 (hF.not_dvd_g i)).symm
+      ((hF.coprime_Q_g i).symm.pow_right _)
+  rw [Fractran.step, Option.map_eq_some_iff] at hstep
+  obtain ⟨q, hq, rfl⟩ := hstep
+  rw [List.find?_eq_bind_findIdx?_getElem?, Option.bind_eq_some_iff] at hq
+  obtain ⟨i, hi, hqi⟩ := hq
+  obtain ⟨hlt, -, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hi
+  rw [List.getElem?_eq_getElem hlt, Option.some_inj] at hqi
+  subst hqi
+  have hs : succIdx F (3 * Q F ^ (k + 1) * n) = some i := by
+    rw [succIdx, ite_eq_left ⟨Q F ^ k * n, by ring⟩,
+      findIdx?_den_congr F fun j => (hc j).dvd_mul_left, hi]
+  obtain ⟨hdvd, hsv⟩ := succ_of_succIdx hF hs
+  obtain ⟨m, rfl⟩ := (hc i).dvd_of_dvd_mul_left ((dvd_mul_left _ _).trans hdvd)
+  rw [hsv, f, g, fr_of_lt F hlt]
   have hd := F.fractions[i].den_pos
-  rw [Nat.mul_div_cancel_left _ hd]
-  refine Nat.div_eq_of_eq_mul_left (Nat.mul_pos (by unfold Q; positivity) hd) ?_
+  rw [Nat.mul_div_cancel_left _ hd, show 3 * Q F ^ (k + 1) * (F.fractions[i].den * m) =
+    Q F * F.fractions[i].den * (3 * Q F ^ k * m) by ring,
+    Nat.mul_div_cancel_left _ (Nat.mul_pos (Q_pos F) hd)]
+  congr 1
   ring
 
 /-- A step multiplies by a fraction of `F`: it keeps positivity, and new prime factors lie in

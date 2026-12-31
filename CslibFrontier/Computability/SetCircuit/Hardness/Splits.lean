@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
-public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
-import Mathlib.Tactic.Positivity
+import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -54,10 +54,6 @@ namespace Cslib.SetCircuit.Hardness
 
 open scoped Pointwise
 open Circuit
-
-private theorem dpow_lt_dpow {a b : ℕ} : dpow a < dpow b ↔ a < b := by
-  simp only [dpow]
-  rw [Nat.pow_lt_pow_iff_right (by norm_num), Nat.pow_lt_pow_iff_right (by norm_num)]
 
 private theorem two_pow_mod_63 (z : ℕ) : 2 ^ z % 63 = 1 ↔ 6 ∣ z := by
   have h6 : 2 ^ z % 63 = 2 ^ (z % 6) % 63 := by

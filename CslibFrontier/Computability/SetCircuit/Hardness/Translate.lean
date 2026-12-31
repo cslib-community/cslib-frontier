@@ -46,7 +46,7 @@ namespace Cslib.SetCircuit.Hardness
 /-! ### Two signed powers of two -/
 
 /-- `σ₁ + σ₂ 2 ^ y = 1 - 2 ^ l` with `y ≥ 1` and `l ≥ 3` forces `σ₁ = 1`, `σ₂ = -1`, `y = l`. -/
-theorem signed_two_eq_one_sub_aux {y l : ℕ} {σ₁ σ₂ : ℤ} (h₁ : σ₁ = 1 ∨ σ₁ = -1)
+private theorem signed_two_eq_one_sub_aux {y l : ℕ} {σ₁ σ₂ : ℤ} (h₁ : σ₁ = 1 ∨ σ₁ = -1)
     (h₂ : σ₂ = 1 ∨ σ₂ = -1) (hy : 1 ≤ y) (hl : 3 ≤ l) (h : σ₁ + σ₂ * 2 ^ y = 1 - 2 ^ l) :
     σ₁ = 1 ∧ y = l ∧ σ₂ = -1 := by
   obtain ⟨y, rfl⟩ := Nat.exists_eq_add_of_le' hy
@@ -90,11 +90,11 @@ theorem signed_two_eq_one_sub {x y l : ℕ} {σ₁ σ₂ : ℤ} (h₁ : σ₁ = 
     rcases h₁ with rfl | rfl <;> rcases h₂ with rfl | rfl <;> omega
 
 /-- `2 * 2 ^ x ≤ 2 ^ m` for `x < m`. -/
-theorem two_mul_two_pow_le {x m : ℕ} (h : x < m) : 2 * (2 : ℤ) ^ x ≤ 2 ^ m := by
+private theorem two_mul_two_pow_le {x m : ℕ} (h : x < m) : 2 * (2 : ℤ) ^ x ≤ 2 ^ m := by
   rw [← pow_succ']; exact pow_le_pow_right₀ (by norm_num) h
 
 /-- The sorted case of `signed_two_ne`. -/
-theorem two_pow_add_two_pow_ne_aux {x y l d : ℕ} (hyx : y ≤ x) (hx : x < d)
+private theorem two_pow_add_two_pow_ne_aux {x y l d : ℕ} (hyx : y ≤ x) (hx : x < d)
     (hl : 2 ≤ l) (hld : l + 3 < d) : (2 : ℤ) ^ x + 2 ^ y ≠ 2 ^ d + 2 - 2 ^ l := by
   intro h
   have hG : (2 : ℤ) ^ d = 2 * 2 ^ (d - 1) := by rw [← pow_succ']; congr 1; omega
@@ -139,7 +139,7 @@ theorem signed_two_ne {x y l d : ℕ} {σ₁ σ₂ : ℤ} (h₁ : σ₁ = 1 ∨ 
 /-! ### Lemma 5.5 -/
 
 /-- `(-1) ^ q = 1` exactly for even `q`, and `(-1) ^ q = -1` exactly for odd `q`. -/
-theorem neg_one_pow_eq_iff (q : ℕ) :
+private theorem neg_one_pow_eq_iff (q : ℕ) :
     ((-1 : ℤ) ^ q = 1 ↔ Even q) ∧ ((-1 : ℤ) ^ q = -1 ↔ Odd q) :=
   ⟨neg_one_pow_eq_one_iff_even (by norm_num), neg_one_pow_eq_neg_one_iff_odd (by norm_num)⟩
 

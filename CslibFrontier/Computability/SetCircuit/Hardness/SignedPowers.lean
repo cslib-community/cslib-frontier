@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Int.ModEq
-public import Mathlib.Data.Nat.Prime.Basic
-public import Mathlib.Algebra.Order.Group.Unbundled.Int
 public import Mathlib.Algebra.Ring.Int.Parity
+public import Mathlib.Data.Int.ModEq
+import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
@@ -127,7 +126,7 @@ theorem eq_one_or_neg_one_of_two_pow_mul_eq {x k : ℕ} {m ε : ℤ} (hε : ε =
     exact absurd hodd.2 (by decide)
 
 /-- Three signed powers of two with exponents `x < y < z` sum to `± 2 ^ k` only if `z = x + 2`. -/
-theorem signed_three_sorted {x y z k : ℕ} {σ₁ σ₂ σ₃ ε : ℤ} (h₁ : σ₁ = 1 ∨ σ₁ = -1)
+private theorem signed_three_sorted {x y z k : ℕ} {σ₁ σ₂ σ₃ ε : ℤ} (h₁ : σ₁ = 1 ∨ σ₁ = -1)
     (h₂ : σ₂ = 1 ∨ σ₂ = -1) (h₃ : σ₃ = 1 ∨ σ₃ = -1) (hε : ε = 1 ∨ ε = -1) (hxy : x < y)
     (hyz : y < z) (h : σ₁ * 2 ^ x + σ₂ * 2 ^ y + σ₃ * 2 ^ z = ε * 2 ^ k) : z = x + 2 := by
   obtain ⟨p, rfl⟩ := Nat.exists_eq_add_of_lt hxy

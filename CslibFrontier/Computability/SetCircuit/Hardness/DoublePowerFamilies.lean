@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
-public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
+import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Positivity
 
@@ -23,8 +23,8 @@ sets `dplus R` with `R` a residue class above a threshold `r₀ ≥ 4` costs a s
 multiplication.
 
 The number theory behind these statements (the description of `PP` through `Q3 * V`, ultimately
-periodic selections of double powers, and `dpow r + 2 ∈ V`) is proved elsewhere. The theorems here
-take the needed facts as explicit hypotheses, named after the corresponding theorems.
+periodic selections of double powers, and `dpow r + 2 ∈ V`) is proved in
+`CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory`; here we only assemble circuits.
 
 We prove that `Pow = V \ (Q₁ * V)` for the odd elements `Q₁` of `V` above `1`
 (`Pow_eq_V_diff_mul_V`).
@@ -106,10 +106,6 @@ theorem purelyConstructible_Pow_PP_Q3 :
   simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hX
   rcases hX with rfl | rfl | rfl <;> simp
 
-private theorem dpow_lt_dpow {a b : ℕ} : dpow a < dpow b ↔ a < b := by
-  simp only [dpow]
-  rw [Nat.pow_lt_pow_iff_right (by norm_num), Nat.pow_lt_pow_iff_right (by norm_num)]
-
 private theorem dplus_eq {r₀ π c : ℕ} (hr₀ : 4 ≤ r₀) {U : Set ℕ}
     (hU : dpow '' {j | 4 ≤ j ∧ j % π = c % π} = PP ∩ U) :
     dplus {r | r₀ < r ∧ r % π = c % π} = affine 1 2 (PP ∩ U ∩ {n | dpow r₀ < n}) := by
@@ -147,8 +143,8 @@ theorem purelyConstructible_Pow_PP_Q3_dplus {ι : Type*} [Finite ι] (r₀ π c 
         simp [hX]
   have h2 := h1.union_range_mul_V (X := fun i => dplus (R i)) (fun i => Or.inr ⟨i, rfl⟩)
     fun i => by
-      rintro _ ⟨r, ⟨hr, -⟩, rfl⟩
-      exact dpow_add_two_mem_V (by have := hr₀ i; omega)
+      rintro _ ⟨r, -, rfl⟩
+      exact dpow_add_two_mem_V r
   exact h2.subset (Set.union_subset_union Set.subset_union_left le_rfl)
 
 end Cslib.SetCircuit.Hardness

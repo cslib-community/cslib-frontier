@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
 public import CslibFrontier.Computability.SetCircuit.Hardness.SignedPowers
-public import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Tactic.LinearCombination
+import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -79,7 +79,7 @@ theorem dpow_modEq_signed {r n : ℕ} (hr : 2 ≤ r) (hn : 1 ≤ n) :
       (two_mul_two_pow_sub_one_dvd (by omega) hle (Nat.dvd_sub_mod n))
 
 /-- `σ = 1 ∨ σ = -1` for the sign `if p then -1 else 1`. -/
-theorem ite_neg_one_one_eq (p : Prop) [Decidable p] :
+private theorem ite_neg_one_one_eq (p : Prop) [Decidable p] :
     ((if p then -1 else 1 : ℤ) = 1 ∨ (if p then -1 else 1 : ℤ) = -1) := by
   split_ifs <;> simp
 
@@ -127,12 +127,11 @@ theorem signed_dpow_ne {i j a k : ℕ} {st su ε : ℤ} (hst : st = 1 ∨ st = -
     · have : 2 ^ (a + 1) ≤ 2 ^ j := Nat.pow_le_pow_right (by norm_num) hlt
       rw [pow_succ] at this; omega
 
-/-- Lemma 5.3 (Readout). Let `N = 2 ^ z + 2 * dpow u` and `y = N - dpow t > 0` with `u, t ≥ 1`,
-`r > T + 5` and `20 ≤ a ≤ T`. Then `D_r = 2 ^ (2 ^ r - 1) + 1` divides `y + dpow a` if and only if
+/-- Lemma 5.3 (Readout). Let `N = 2 ^ z + 2 * dpow u` and `y = N - dpow t > 0` with `u, t ≥ 1`
+and `20 ≤ a < r`. Then `D_r = 2 ^ (2 ^ r - 1) + 1` divides `y + dpow a` if and only if
 `D_r ∣ N` and `r ∣ t - a`. -/
-theorem readout_dvd_iff {T z u t a r y N : ℕ} (hN : N = 2 ^ z + 2 * dpow u)
-    (hy : y = N - dpow t) (hy0 : 0 < y) (hu : 1 ≤ u) (ht : 1 ≤ t) (hr : T + 5 < r)
-    (ha : 20 ≤ a) (haT : a ≤ T) :
+theorem readout_dvd_iff {z u t a r y N : ℕ} (hN : N = 2 ^ z + 2 * dpow u)
+    (hy : y = N - dpow t) (hy0 : 0 < y) (hu : 1 ≤ u) (ht : 1 ≤ t) (ha : 20 ≤ a) (har : a < r) :
     2 ^ (2 ^ r - 1) + 1 ∣ y + dpow a ↔ 2 ^ (2 ^ r - 1) + 1 ∣ N ∧ (r : ℤ) ∣ t - a := by
   have hr2 : 2 ≤ r := by omega
   have hcast : ∀ m : ℕ, 2 ^ (2 ^ r - 1) + 1 ∣ m ↔ (2 ^ (2 ^ r - 1) + 1 : ℤ) ∣ m := fun m => by
@@ -260,7 +259,6 @@ theorem split_tests {T b N t y : ℕ} {R : Set ℕ} (hTe : Even T) (hT : 200 ≤
   have hu1 : 1 ≤ u := by omega
   have ht1 : 1 ≤ t := by omega
   have ha20 : 20 ≤ T' + T' - 10 * b := by omega
-  have haT : T' + T' - 10 * b ≤ T' + T' := by omega
   have hz := two_pow_mod_seven (dvd_trans (by norm_num) hz6)
   have hu := dpow_mod_seven (n := u) (Nat.even_iff.2 (by omega))
   have ht := dpow_mod_seven (n := t) (Nat.even_iff.2 (by omega))
@@ -287,7 +285,7 @@ theorem split_tests {T b N t y : ℕ} {R : Set ℕ} (hTe : Even T) (hT : 200 ≤
   rw [hmem]
   clear hmem
   refine exists_congr fun r => and_congr_right fun hr => ?_
-  rw [readout_dvd_iff (T := T' + T') rfl hy' hy0 hu1 ht1 (hR r hr).1 ha20 haT]
+  rw [readout_dvd_iff rfl hy' hy0 hu1 ht1 ha20 (by have := (hR r hr).1; omega)]
   have h10 : (t : ℤ) - ((T' + T' - 10 * b : ℕ) : ℤ) =
       ((10 * ((t - (T' + T')) / 10 + b) : ℕ) : ℤ) := by
     rw [← Nat.cast_sub (by omega)]

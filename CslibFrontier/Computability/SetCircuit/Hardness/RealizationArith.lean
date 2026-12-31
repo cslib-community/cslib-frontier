@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
+import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
+import CslibFrontier.Computability.SetCircuit.Hardness.SignedPowers
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Positivity
 
 /-!
 # Number theory for the realization lemma
@@ -21,15 +21,19 @@ Facts about numbers of the form `2 ^ n ± 1` used to build accepting witnesses, 
 
 ## Main results
 
-* `Cslib.SetCircuit.Hardness.Realization.two_pow_add_one_dvd_iff`: for odd `A` and `R ≥ 1`,
-  `2 ^ R + 1 ∣ 2 ^ A + 1 ↔ R ∣ A`.
+* `Cslib.SetCircuit.Hardness.Realization.two_pow_R_add_one_dvd_iff`: for odd `A` and `r ≥ 1`,
+  `2 ^ R_r + 1 ∣ 2 ^ z (2 ^ A + 1) ↔ R_r ∣ A`.
+* `Cslib.SetCircuit.Hardness.Realization.le_of_dpow_le`: a split `dpow t + y` of
+  `2 ^ z + 2 * dpow u` with `z ≤ 2 ^ u` has `t ≤ u`.
 * `Cslib.SetCircuit.Hardness.Realization.exists_prime_dvd_split`: for `t < u` and
   `2 ^ t + 2 ≤ z`, the number `2 ^ z + 2 * dpow u - dpow t` has a prime factor `3 mod 4`.
-* `Cslib.SetCircuit.Hardness.Realization.mem_of_dvd_prod`: if `R_r` divides a product of
-  `R_s` over a set of odd primes `s` and `r ≥ 2`, then `r` is one of the `s`.
-* `Cslib.SetCircuit.Hardness.Realization.coprime_fermat`: `2 ^ 2 ^ k + 1` is coprime to `R_r`
-  for odd `r`; `Cslib.SetCircuit.Hardness.Realization.not_dvd_of_mod_eight`: a prime `3 mod 8`
-  divides no `R_r` with odd `r`.
+* `Cslib.SetCircuit.Hardness.Realization.R_dvd_prod_mul_iff`: for a set `D` of primes `s ≥ 3`,
+  a divisor `g` of a Fermat number and a prime `ℓ ≡ 3 (mod 8)`, `R_r` divides
+  `(∏_{s ∈ D} R_s) g ℓ`, for odd `r ≥ 2`, exactly when `r ∈ D`;
+  `Cslib.SetCircuit.Hardness.Realization.prod_R_mul_mod_six`: that number is `5 mod 6` when
+  `g ℓ` is.
+* `Cslib.SetCircuit.Hardness.Realization.fermat_dvd_R_mul_add`: the residue of `R_p X` modulo
+  `2 ^ 2 ^ (e + 1) + 1` is that of `X` when `2 ^ (e + 2) ∣ p - 1`.
 
 ## References
 
@@ -41,65 +45,30 @@ public section
 
 namespace Cslib.SetCircuit.Hardness.Realization
 
-/-- For odd `A` and `R ≥ 1`, `2 ^ R + 1` divides `2 ^ A + 1` exactly when `R` divides `A`. -/
-theorem two_pow_add_one_dvd_iff {R A : ℕ} (hR : 1 ≤ R) (hA : Odd A) :
-    2 ^ R + 1 ∣ 2 ^ A + 1 ↔ R ∣ A := by
-  constructor
-  · intro hd
-    set D := 2 ^ R + 1 with hD
-    have h2R : (2 : ZMod D) ^ R = -1 := by
-      have : ((2 ^ R + 1 : ℕ) : ZMod D) = 0 := ZMod.natCast_self D
-      push_cast at this
-      exact eq_neg_of_add_eq_zero_left this
-    have hA0 : ((2 ^ A + 1 : ℕ) : ZMod D) = 0 := (ZMod.natCast_eq_zero_iff _ _).2 hd
-    have hsR : A % R < R := Nat.mod_lt _ (by omega)
-    have hlt : 2 ^ (A % R) < 2 ^ R := Nat.pow_lt_pow_right (by norm_num) hsR
-    rw [← Nat.div_add_mod A R, pow_add, pow_mul] at hA0
-    push_cast at hA0
-    rw [h2R] at hA0
-    rcases neg_one_pow_eq_or (ZMod D) (A / R) with h | h <;> rw [h] at hA0
-    · exfalso
-      have : ((2 ^ (A % R) + 1 : ℕ) : ZMod D) = 0 := by push_cast; simpa using hA0
-      have := Nat.le_of_dvd (by positivity) ((ZMod.natCast_eq_zero_iff _ _).1 this)
-      omega
-    · have h1 : ((2 ^ (A % R) : ℕ) : ZMod D) = ((1 : ℕ) : ZMod D) := by
-        push_cast; linear_combination -hA0
-      have hD1 : 1 < D := by have := Nat.one_le_two_pow (n := R); omega
-      rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt (a := 2 ^ (A % R)) (by omega),
-        Nat.mod_eq_of_lt (a := 1) hD1] at h1
-      have : A % R = 0 := by
-        by_contra hne
-        have : 2 ≤ 2 ^ (A % R) := Nat.le_self_pow hne 2
-        omega
-      exact Nat.dvd_of_mod_eq_zero this
-  · rintro ⟨k, rfl⟩
-    have hk : Odd k := (Nat.odd_mul.1 hA).2
-    simpa [pow_mul] using hk.nat_add_dvd_pow_add_pow (2 ^ R) 1
+/-- For `r ≥ 1` and odd `A`, `2 ^ R_r + 1` divides `2 ^ z (2 ^ A + 1)` exactly when `R_r`
+divides `A`. -/
+theorem two_pow_R_add_one_dvd_iff {r z A : ℕ} (hr : 1 ≤ r) (hA : Odd A) :
+    2 ^ (2 ^ r - 1) + 1 ∣ 2 ^ z * (2 ^ A + 1) ↔ 2 ^ r - 1 ∣ A := by
+  have hR : 1 ≤ 2 ^ r - 1 := by
+    have : 2 ≤ 2 ^ r := Nat.le_self_pow (by omega) 2
+    omega
+  have hodd : Odd (2 ^ (2 ^ r - 1) + 1) := (Nat.even_pow.2 ⟨even_two, by omega⟩).add_one
+  rw [(Nat.coprime_two_right.2 hodd).pow_right z |>.dvd_mul_left,
+    two_pow_add_one_dvd_two_pow_add_one_iff hR]
+  refine ⟨And.left, fun h => ⟨h, ?_⟩⟩
+  obtain ⟨k, rfl⟩ := h
+  rw [Nat.mul_div_cancel_left _ (by omega)]
+  exact (Nat.odd_mul.1 hA).2
 
-/-- A number `3 mod 4` has a prime factor `3 mod 4`. -/
-theorem exists_prime_dvd_mod_four_eq_three {w : ℕ} (hw : w % 4 = 3) :
-    ∃ p, p.Prime ∧ p ∣ w ∧ p % 4 = 3 := by
-  by_contra! h
-  have key : ∀ n, n ∣ w → n % 4 = 1 := by
-    intro n
-    induction n using Nat.recOnMul with
-    | zero => intro h0; rw [zero_dvd_iff] at h0; omega
-    | one => intro _; rfl
-    | prime p hp =>
-      intro hpw
-      have h3 := h p hp hpw
-      have h2 : p ≠ 2 := by rintro rfl; omega
-      have := hp.eq_one_or_self_of_dvd 2
-      rcases hp.eq_two_or_odd with h' | h'
-      · exact absurd h' h2
-      · omega
-    | mul a b ha hb =>
-      intro hab
-      have h1 := ha (dvd_trans (dvd_mul_right a b) hab)
-      have h2 := hb (dvd_trans (dvd_mul_left b a) hab)
-      rw [Nat.mul_mod, h1, h2]
-  have := key w dvd_rfl
-  omega
+/-- A split `dpow t + y` of `2 ^ z + 2 * dpow u`, with `u ≥ 1` and `z ≤ 2 ^ u`, has `t ≤ u`. -/
+theorem le_of_dpow_le {t u z : ℕ} (hu : 1 ≤ u) (hz : z ≤ 2 ^ u)
+    (h : dpow t ≤ 2 ^ z + 2 * dpow u) : t ≤ u := by
+  by_contra! htu
+  have h1 : dpow (u + 1) ≤ dpow t := not_lt.1 (mt dpow_lt_dpow.1 (by omega))
+  have h2 : 2 ^ z ≤ dpow u := Nat.pow_le_pow_right two_pos hz
+  have h4 : 2 ^ 2 ≤ dpow u := Nat.pow_le_pow_right two_pos (Nat.le_self_pow (by omega) 2)
+  have h3 : dpow (u + 1) = dpow u * dpow u := by rw [dpow, dpow, pow_succ, pow_mul, sq]
+  nlinarith
 
 /-- For `t < u` and `2 ^ t + 2 ≤ z`, the number `2 ^ z + 2 * dpow u - dpow t` has an odd prime
 factor `3 mod 4`. -/
@@ -126,8 +95,12 @@ theorem exists_prime_dvd_split {z u t : ℕ} (htu : t < u) (hz : 2 ^ t + 2 ≤ z
       omega
     rw [hz', hdu, dpow, ← ha]
     omega
-  obtain ⟨p, hp, hpw, hp4⟩ := exists_prime_dvd_mod_four_eq_three hw4
-  exact ⟨p, hp, hy ▸ dvd_mul_of_dvd_right hpw _, by rintro rfl; omega, hp4⟩
+  by_contra! h
+  have := mod_four_eq_one_of_forall_prime_dvd (q := w) (fun p hp hpw hp2 => by
+    have := h p hp (hy ▸ dvd_mul_of_dvd_right hpw _) hp2
+    have := hp.eq_two_or_odd.resolve_left hp2
+    omega) (by omega)
+  omega
 
 private theorem sq_sub_one (x : ℕ) : x ^ 2 - 1 = (x + 1) * (x - 1) := by
   rcases x with _ | y
@@ -137,7 +110,7 @@ private theorem sq_sub_one (x : ℕ) : x ^ 2 - 1 = (x + 1) * (x - 1) := by
     ring
 
 /-- `R_r` and `R_s` are coprime for coprime `r` and `s`. -/
-theorem coprime_two_pow_sub_one {r s : ℕ} (h : r.Coprime s) :
+private theorem coprime_two_pow_sub_one {r s : ℕ} (h : r.Coprime s) :
     (2 ^ r - 1).Coprime (2 ^ s - 1) := by
   rw [Nat.Coprime, Nat.pow_sub_one_gcd_pow_sub_one, h.gcd_eq_one]; norm_num
 
@@ -240,18 +213,48 @@ theorem mem_of_dvd_prod {S : Finset ℕ} (hS : ∀ s ∈ S, s.Prime ∧ 3 ≤ s)
   have h5 : 2 ≤ 2 ^ (r - 1) := Nat.le_self_pow (by omega) 2
   omega
 
-/-- `2 ^ 2 ^ (e + 1) + 1` divides `2 ^ p - 2` when `2 ^ (e + 2)` divides `p - 1`. -/
-theorem fermat_dvd_two_pow_sub_two {e p : ℕ} (hp : 1 ≤ p) (h : 2 ^ (e + 2) ∣ p - 1) :
-    2 ^ 2 ^ (e + 1) + 1 ∣ 2 ^ p - 2 := by
+/-- For a set `D` of primes `s ≥ 3`, a divisor `g` of `2 ^ 2 ^ k + 1` and a prime `ℓ ≡ 3 (mod 8)`,
+`R_r` divides `(∏_{s ∈ D} R_s) g ℓ`, for odd `r ≥ 2`, exactly when `r ∈ D`. -/
+theorem R_dvd_prod_mul_iff {D : Finset ℕ} (hD : ∀ s ∈ D, s.Prime ∧ 3 ≤ s) {k g l : ℕ}
+    (hg : g ∣ 2 ^ 2 ^ k + 1) (hl : l.Prime) (hl8 : l % 8 = 3) {r : ℕ} (hr : Odd r)
+    (hr2 : 2 ≤ r) : 2 ^ r - 1 ∣ (∏ s ∈ D, (2 ^ s - 1)) * (g * l) ↔ r ∈ D := by
+  refine ⟨fun h => mem_of_dvd_prod hD hr2 ?_,
+    fun h => dvd_mul_of_dvd_left (D.dvd_prod_of_mem _ h) _⟩
+  have hcop : (2 ^ r - 1).Coprime (g * l) :=
+    Nat.Coprime.mul_right (Nat.Coprime.coprime_dvd_left hg (coprime_fermat hr)).symm
+      ((Nat.Prime.coprime_iff_not_dvd hl).2 (not_dvd_of_mod_eight hl hl8 hr)).symm
+  exact hcop.dvd_of_dvd_mul_right h
+
+private theorem two_pow_sub_one_mod_six {s : ℕ} (hs : Odd s) : (2 ^ s - 1) % 6 = 1 := by
+  obtain ⟨k, rfl⟩ := hs
+  have h4 : 4 ^ k % 3 = 1 := by rw [Nat.pow_mod]; norm_num
+  have : 2 ^ (2 * k + 1) = 2 * 4 ^ k := by rw [pow_succ, pow_mul]; norm_num; ring
+  rw [this]
+  omega
+
+/-- For a set `D` of odd numbers and `c ≡ 5 (mod 6)`, `(∏_{s ∈ D} R_s) c ≡ 5 (mod 6)`. -/
+theorem prod_R_mul_mod_six {D : Finset ℕ} (hD : ∀ s ∈ D, Odd s) {c : ℕ} (hc : c % 6 = 5) :
+    (∏ s ∈ D, (2 ^ s - 1)) * c % 6 = 5 := by
+  rw [Nat.mul_mod, Finset.prod_nat_mod,
+    Finset.prod_congr rfl (g := fun _ => 1) fun s hs => two_pow_sub_one_mod_six (hD s hs), hc]
+  simp
+
+/-- If `2 ^ (e + 2) ∣ p - 1`, then `R_p X ≡ X` modulo `2 ^ 2 ^ (e + 1) + 1`: if the latter
+divides `X + λ`, it divides `R_p X + λ`. -/
+theorem fermat_dvd_R_mul_add {e p X lam : ℕ} (hp : 1 ≤ p) (h : 2 ^ (e + 2) ∣ p - 1)
+    (hX : 2 ^ 2 ^ (e + 1) + 1 ∣ X + lam) : 2 ^ 2 ^ (e + 1) + 1 ∣ (2 ^ p - 1) * X + lam := by
   have h1 : 2 ^ 2 ^ (e + 1) + 1 ∣ 2 ^ 2 ^ (e + 2) - 1 := by
     have hsq : 2 ^ 2 ^ (e + 2) = (2 ^ 2 ^ (e + 1)) ^ 2 := by rw [pow_succ 2 (e + 1), pow_mul]
     rw [hsq]
     exact ⟨_, sq_sub_one _⟩
   have h2 : 2 ^ 2 ^ (e + 2) - 1 ∣ 2 ^ (p - 1) - 1 :=
     (Nat.pow_sub_one_dvd_pow_sub_one_iff (by norm_num)).2 h
-  have h3 := dvd_mul_of_dvd_right (h1.trans h2) 2
   have h4 : 2 ^ p = 2 * 2 ^ (p - 1) := by rw [← pow_succ']; congr 1; omega
   have h5 : 1 ≤ 2 ^ (p - 1) := Nat.one_le_two_pow
-  rwa [show 2 ^ p - 2 = 2 * (2 ^ (p - 1) - 1) by omega]
+  have : (2 ^ p - 1) * X + lam = 2 * (2 ^ (p - 1) - 1) * X + (X + lam) := by
+    rw [show 2 ^ p - 1 = 2 * (2 ^ (p - 1) - 1) + 1 by omega]
+    ring
+  rw [this]
+  exact dvd_add (dvd_mul_of_dvd_left (dvd_mul_of_dvd_right (h1.trans h2) 2) _) hX
 
 end Cslib.SetCircuit.Hardness.Realization
