@@ -10,6 +10,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.PCP.KPlayerGame.ConnectionGraph
 import CslibFrontier.Computability.PCP.KPlayerGame.ExpandingRepetition
+import CslibFrontier.Probability.MarkovChain.PoincareRounding
 
 /-!
 # Collected results: Exponential parallel repetition for expanding multiplayer games
@@ -32,8 +33,7 @@ register_result "dhvy-expanding-multiplayer-parallel-repetition" where
     Cslib.PCP.KPlayerGame.value_pow_le_exp_of_anchored,
     Cslib.PCP.KPlayerGame.value_pow_anchored_le_exp,
     Cslib.PCP.KPlayerGame.value_pow_le_exp_of_isConnected,
-    Cslib.PCP.KPlayerGame.value_pow_le_exp_of_isConnected_uniform,
-    Cslib.PCP.KPlayerGame.value_pow_le_exp_of_hasCompleteSupport_uniform
+    Cslib.PCP.KPlayerGame.value_pow_le_exp_of_isConnected_uniform
   ]
   corollaries := [
     Cslib.PCP.KPlayerGame.connectionSpectralGap_eq_one_div_card_of_isFreeGame,
@@ -42,14 +42,17 @@ register_result "dhvy-expanding-multiplayer-parallel-repetition" where
     Cslib.PCP.KPlayerGame.inv_card_mul_support_ncard_cube_le_connectionSpectralGap_of_uniform,
     Cslib.PCP.KPlayerGame.connectionSpectralGap_ghzGame,
     Cslib.PCP.KPlayerGame.not_isConnected_ghzGame,
-    Cslib.PCP.KPlayerGame.exists_global_dist_le_sqrt_two_mul_div_spectralGap,
-    Cslib.PCP.KPlayerGame.edgeDist_le_of_punctured_dist
+    Cslib.Probability.MarkovChain.exists_global_dist_le_sqrt_two_mul_div_spectralGap,
+    Cslib.PCP.KPlayerGame.edgeDist_le_of_punctured_dist,
+    Cslib.PCP.KPlayerGame.exists_local_factorization_puncturedCondLaw,
+    Cslib.PCP.KPlayerGame.sum_dist_puncturedCondLaw_le,
+    Cslib.PCP.KPlayerGame.sum_edgeDist_puncturedCondLaw_le
   ]
   review := .recorded
   scope := "Proves the Dinur-Harsha-Venkat-Yuen exponential parallel repetition theorem for all \
     finite k-player one-round games G : KPlayerGame P Q A with nonempty player set [Nonempty P], \
-    G.value <= 1 - eps (0 < eps), and positive (k - 1)-connection spectral gap \
-    0 < lam <= G.connectionSpectralGap (DinurHarshaVenkatYuen2017, Theorem 6 and Corollary 7): \
+    G.value <= 1 - eps, and (k - 1)-connection spectral gap 0 <= lam <= G.connectionSpectralGap \
+    (DinurHarshaVenkatYuen2017, Theorem 6 and Corollary 7): \
     (G.pow n).value <= exp (-(1 / 80000) * eps^5 * lam^2 * n / max 1 (log |Pi i, A i|)) for \
     every n : Nat. Four verified errata in arXiv:1610.08349v2 are corrected and documented: \
     (1) connectionSpectralGap uses the exact normalized-Laplacian Dirichlet form with the 1/2 \
