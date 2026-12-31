@@ -532,29 +532,14 @@ theorem eval_run_ucTypedPushSystem_randSFEOfBitOT_univ_probe_threshold
       (∀ fuel, 3 ≤ fuel → (TypedPush.run ideal z fuel).eval = PMF.pure (some true)) ∧
       (∀ fuel₁ fuel₂, 3 ≤ fuel₂ →
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
-          if fuel₁ ≤ 4 then 1 else 0) := by
-  intro real ideal
-  have hpr : repeatPushProbeEnv (n := n) (In := SFEInput (List Bool))
-      (Out := SFEOutput (List Bool))
-      (AdvR := RoutedNetR (SFEOutput (List Bool)) (RandSFEOfBitOTNetR n)) q 1 =
-      pushProbeEnv q := by
-    funext _ _
-    simp only [repeatPushProbeEnv, pushProbeEnv, bind_pure_comp]
-  have hS : (randSFESimOfBitOT n wIn wRand wOut C κ Finset.univ).IsExtQueryBounded 0 := by
-    simpa [randSFESimOfBitOTExtBound] using
-      isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Finset.univ
-  dsimp only [real, ideal]
-  generalize randSFEProtocolOfBitOT n wIn wRand wOut C = π
-  generalize (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol = φ
-  generalize randSFESimOfBitOT n wIn wRand wOut C = S at hS ⊢
-  have h := eval_run_ucTypedPushSystem_univ_probe_threshold π φ S hS q 1 z
-  rw [hpr] at h
-  refine ⟨fun fuel hf => h.1 fuel (Nat.lt_of_le_of_lt hf (by decide)),
-    fun fuel hf => h.2.1 fuel hf,
-    fun fuel₁ fuel₂ hf₂ => (h.2.2 fuel₁ fuel₂ hf₂).trans ?_⟩
-  by_cases hf₁ : fuel₁ ≤ 4
-  · simp [ucPullBridgeFuel, hf₁, Nat.lt_succ_of_le hf₁]
-  · simp [ucPullBridgeFuel, hf₁, show ¬ fuel₁ < 5 by omega]
+          if fuel₁ ≤ 4 then 1 else 0) :=
+  eval_run_typedPush_pushProbeEnv_zero_ext_threshold
+    (randSFEProtocolOfBitOT n wIn wRand wOut C)
+    (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
+    (randSFESimOfBitOT n wIn wRand wOut C) Finset.univ q κ z
+    (by
+      have h := isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Finset.univ
+      rwa [randSFESimOfBitOTExtBound, ite_eq_left rfl] at h)
 
 private noncomputable abbrev RandSFEHonestSimOfBitOT {n : ℕ} (wIn wRand wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ + wRand κ) (n * wOut κ)) :=
