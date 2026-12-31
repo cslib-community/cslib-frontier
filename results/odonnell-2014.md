@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 102 | 0 | 18 | 0 | 16 | **75.0%** | 68.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 190 | 7 | 44 | 0 | 59 | **65.7%** | 63.8% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 175 | 7 | 27 | 1 | 115 | **56.0%** | 41.4% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **515** | **15** | **93** | **1** | **203** | **64.1%** | **50.9%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 179 | 7 | 27 | 1 | 111 | **57.2%** | 42.3% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **519** | **15** | **93** | **1** | **199** | **64.6%** | **51.3%** |
 
 ### Rationale for non-reusable items
 
@@ -32,12 +32,12 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 92 | 0 | 8 | 0 | 6 | **86.8%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 95 | 0 | 8 | 0 | 3 | **89.6%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 65 | 5 | 1 | 1 | 5 | **90.9%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 34 | 1 | 11 | 0 | 18 | **54.7%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 35 | 1 | 11 | 0 | 17 | **56.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **92 covered** (86.8% of formalizable; 92 direct, 0 source corrected), 8 partial, 6 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **95 covered** (89.6% of formalizable; 95 direct, 0 source corrected), 8 partial, 3 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -221,13 +221,13 @@ Audited 122 items (106 formalizable, 16 not reusable): **92 covered** (86.8% of 
 | Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63–64 | **Covered.** `Cslib.BitString.coordNoiseOp`, `Cslib.BitString.coordNoiseOp_eq_coordExpect_add_coordLaplacian`, `Cslib.BitString.coordNoiseOp_eq_flip_average` (algebraic for all real `ρ`, probabilistic `N_ρ(x_i)` average for `ρ ∈ [-1, 1]`), `Cslib.BitString.coordNoiseOp_comp`, `Cslib.BitString.coordNoiseOp_comm`, `Cslib.BitString.multiNoiseOp`, `Cslib.BitString.multiNoiseOp_const`, `Cslib.BitString.multiNoiseOp_update_one`, `Cslib.BitString.lpNorm_coordNoiseOp_le`, and `Cslib.BitString.lpNorm_multiNoiseOp_le` in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-coord-noise-op`). |
 | Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_neg_of_odd` and `Cslib.BitString.noiseStability_neg_of_even` in [StabilityParity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) (registered `odonnell-noise-stability-parity`), for every real function and every real `ρ`. |
 | Ex. 2.37, Compute Stab_ρ[f] for Exercise 1.1 functions | Exercise | 64 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
-| Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Not located.** Closed-form noise stability of `Tribes_{w,s}` is not located. |
+| Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_signVal_tribes` (and `Cslib.BitString.noiseSensitivity_tribes`) in [TribesStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesStability.lean) (registered `odonnell-tribes-noise-stability`) give the exact closed forms for all `w, s : ℕ` and real `ρ, δ`. |
 | Ex. 2.39, Noise sensitivity bound NS_δ[f] ≤ 2α for nearly constant functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_two_mul_min` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) (registered `odonnell-nearly-constant-noise-sensitivity`). |
 | Ex. 2.40, Verify Fact 2.53 | Exercise | 64 | **Not reusable.** Proof-completion exercise duplicating Fact 2.53 (`Cslib.BitString.hasDerivAt_noiseStability` and `Cslib.BitString.totalStableInfluence_eq_sum`) with no separate reusable statement. |
 | Ex. 2.41, Convexity of Stab_ρ[f] on [0,1] | Exercise | 64 | **Covered.** `Cslib.BitString.convexOn_noiseStability` (on `[0, ∞)`, restricting to `[0, 1]`) in [StabilityConvexity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityConvexity.lean) (registered `odonnell-noise-stability-convex`). |
 | Ex. 2.42, Noise sensitivity bounded by δ times total influence | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_mul_totalInfluence` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean). |
-| Ex. 2.43, Average influence and NS_{1/n}[f] comparison | Exercise | 64 | **Not located.** Comparison between `NS_{1/n}[f]` and average influence `(1/n) I[f]` is not located. |
-| Ex. 2.44, Subadditivity of noise sensitivity under composition | Exercise | 64 | **Not located.** Union bound `NS_δ[g(f_1, ..., f_s)] ≤ ∑ ε_i` is not located. |
+| Ex. 2.43, Average influence and NS_{1/n}[f] comparison | Exercise | 64 | **Covered.** `Cslib.BitString.averageInfluence`, `Cslib.BitString.averageInfluence_signVal_eq_expect`, `Cslib.BitString.averageInfluence_signVal_eq_expect_prod`, `Cslib.BitString.avgTailWeight`, `Cslib.BitString.avgTailWeight_eq_sum`, `Cslib.BitString.avgTailWeight_card`, `Cslib.BitString.mul_avgTailWeight_le_noiseSensitivity`, `Cslib.BitString.noiseSensitivity_le_avgTailWeight`, `Cslib.BitString.mul_averageInfluence_le_noiseSensitivity`, and `Cslib.BitString.noiseSensitivity_le_averageInfluence` in [NoiseSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseSensitivity.lean) (registered `odonnell-average-influence-noise-sensitivity`). |
+| Ex. 2.44, Subadditivity of noise sensitivity under composition | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_comp_le_sum` in [NoiseSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseSensitivity.lean) (registered `odonnell-noise-sensitivity-composition`). |
 | Ex. 2.45, Elementary inequality (1 - δ)^{k-1} k ≤ 1/δ | Exercise | 64 | **Not reusable.** One-line algebraic step inside the proof of Proposition 2.54 (`Cslib.BitString.mul_totalStableInfluence_le` in [StableInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/StableInfluence.lean)) with no independent theorem status. |
 | Ex. 2.46, Lipschitz bound for Stab_ρ[f] | Exercise | 64 | **Covered.** `Cslib.BitString.abs_noiseStability_sub_le` in [StabilityConvexity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityConvexity.lean) (registered `odonnell-noise-stability-lipschitz`). |
 | Ex. 2.47, Transitivity of Aut(f) and uniform image probability | Exercise | 64 | **Partial.** `Cslib.BitString.isPretransitive_aut_iff` in [TransitiveSymmetric.lean](../CslibFrontier/Foundations/BooleanAnalysis/TransitiveSymmetric.lean) formalizes the transitivity equivalence; the uniform probability `Pr_{π∼Aut(f)}[π(i) = j] = 1/n` is not stated. |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **70 covered** (90.9% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **35 covered** (54.7% of formalizable; 34 direct, 1 source corrected), 11 partial, 18 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **36 covered** (56.2% of formalizable; 35 direct, 1 source corrected), 11 partial, 17 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -658,7 +658,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **35 covered** (54.7% of fo
 | Ex. 7.4, Verify the 2-query tester for all-equal strings | Exercise | 195 | **Not reusable.** Routine verification drill for the toy 2-query example in Example 7.12. |
 | Ex. 7.5, Any local tester for odd-weight strings requires n queries | Exercise | 196 | **Covered.** `Cslib.BitString.oddWeightStrings`, `Cslib.BitString.exists_hammingDist_oddWeightStrings_eq_one`, `Cslib.BitString.acceptProb_eq_one_of_card_lt_oddWeightStrings`, and `Cslib.BitString.not_isLocalTester_oddWeightStrings_of_card_lt` in [PropertyTesting/LocalTesterExercises.lean](../CslibFrontier/Computability/PropertyTesting/LocalTesterExercises.lean) (registered `odonnell-odd-weight-query-lower-bound`). |
 | Ex. 7.6, No 2-query local tester for dictators (n > 2) | Exercise | 196 | **Covered.** `Cslib.BitString.acceptProb_strictMajorityOn_eq_one_of_card_le_two` and `Cslib.BitString.not_isLocalTester_dictators_of_card_le_two` in [PropertyTesting/LocalTesterExercises.lean](../CslibFrontier/Computability/PropertyTesting/LocalTesterExercises.lean) (registered `odonnell-dictator-no-two-query-tester`). |
-| Ex. 7.7, No (α, 1)-Dictator-vs.-No-Notables test using Max-E3-Lin | Exercise | 196 | **Not located.** Impossibility of perfect completeness for E3-Lin DvNN tests is not located. |
+| Ex. 7.7, No (α, 1)-Dictator-vs.-No-Notables test using Max-E3-Lin | Exercise | 196 | **Covered.** `Cslib.Logic.PL.CSP.not_isDictatorVsNoNotables_e3Lin_one` in [CSP/DictatorVsNoNotablesTransforms.lean](../CslibFrontier/Logics/Propositional/CSP/DictatorVsNoNotablesTransforms.lean) (registered `odonnell-e3lin-no-perfect-completeness-dvnn`). |
 | Ex. 7.8, 3-query AND-homomorphism dictator test | Exercise | 196 | **Covered.** `Cslib.BitString.andHomTest`, `Cslib.BitString.acceptProb_andHomTest_parityOn`, `Cslib.BitString.acceptProb_andHomTest_parityOn_le`, `Cslib.BitString.expect_andHom_parityOn_le`, `Cslib.BitString.acceptProb_andHomTest_le_add_two_mul_hammingDist`, `Cslib.BitString.oddBlrPlusAndHomTest`, and `Cslib.BitString.isLocalTester_oddBlrPlusAndHomTest` in [PropertyTesting/LocalTesterExercises.lean](../CslibFrontier/Computability/PropertyTesting/LocalTesterExercises.lean) (registered `odonnell-and-homomorphism-dictator-tester`). |
 | Ex. 7.9, Optimize rejection rate constant in Theorem 7.7 | Exercise | 196 | **Not reusable.** Open-ended constant-tuning exercise without a single fixed target theorem. |
 | Ex. 7.10, (α, β)-approximation vs (α, β)-distinguishing and search-to-decision | Exercise | 196 | **Not located.** Equivalence between `(α, β)`-approximation and distinguishing for CSPs is not located. |
