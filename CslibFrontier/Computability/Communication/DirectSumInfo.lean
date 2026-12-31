@@ -55,10 +55,10 @@ The model has the following conventions relative to
    supported private coins reach. For example, a two-copy protocol could send a second bit only
    when both Alice inputs are `true`. If the fill distribution always gives Alice `false`, the
    second bit cannot be reached in the embedding, even on an input outside the distribution's
-   support. For a deterministic optimum, cut the tree at the longest actual run. This leaves
-   every run unchanged up to leaf numbering and yields a minimum-depth tree whose coordinate
-   embeddings attain that cost. `MixedProtocol.reachedCost` measures actual bits, not depth.
-   The repeated-law step leaves prefix-code transport and full amortization open.
+   support. Cut the original tree at the longest actual run, leaving every run unchanged up to
+   leaf numbering. The replay then costs at most that bound. Prepending a fixed bit string
+   fills any gap without changing the answer or information. `MixedProtocol.reachedCost`
+   measures actual bits, not depth. Prefix-code transport and full amortization remain open.
 
 Revealing the other halves of the prefix and suffix can violate the information bound. For two
 independent fair bits held by Alice and no input for Bob, sending their parity costs one bit of
@@ -103,9 +103,9 @@ input bit, so the two embeddings together cost two bits of information.
   `≤ I(T; X | Y) + I(T; Y | X)`
   on arbitrary independent-coordinate distributions `piProd μ`
   [Braverman and Rao, Section 3, proof of Theorem 3.17 (pp. 9–10)][BravermanRao2011].
-* `Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCost_minimal`
-  selects a single-copy protocol meeting the common distributional error bound, preserving the
-  optimum's reached communication, and using at most its internal information per copy.
+* `Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_with_reachedCost_eq`
+  selects a single-copy protocol meeting the common distributional error bound, matching the
+  original tree's reached communication by padding, and using at most its information per copy.
 * `Cslib.Communication.sum_mixedInfoComplexity_le_piProd`,
   `Cslib.Communication.directSum_mixedInfoComplexity`: indexed and homogeneous internal
   information-cost direct sum theorems for `MixedProtocol` with simultaneous worst-case error.
@@ -179,7 +179,7 @@ def SimulRel {X Y Z : Type*} (R : X → Y → Z → Prop) (k : ℕ) :
 
 end PiProdAndSimul
 
-/-! ### Depth-minimal deterministic protocols for per-coordinate error -/
+/-! ### Deterministic protocols for per-coordinate error -/
 
 /-- Every coordinate has distributional error at most `ε` under `piProd μ`. This does not bound
 the probability that at least one coordinate is wrong by `ε`. -/
@@ -200,27 +200,6 @@ private theorem Protocol.SolvesCoordinates.of_run_eq_on_support [Finite X] [Fini
   refine congrArg ENNReal.toReal ((piProd μ).toOuterMeasure_apply_eq_of_inter_support_eq
     (Set.ext fun xy => and_congr_left fun hxy => ?_))
   simp only [Set.mem_ofPred_eq, h xy hxy]
-
-/-- A deterministic protocol of minimum depth for the per-coordinate error constraint sends
-that many bits on some supported input pair. Otherwise truncating one level would preserve all
-outputs on the support and give a strictly shallower feasible protocol. -/
-private theorem Protocol.SolvesCoordinates.exists_runBitCount_eq_depth [Finite X] [Finite Y] {k : ℕ}
-    {p : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z)}
-    {μ : Fin k → PMF (X × Y)} {R : Fin k → X → Y → Z → Prop} {ε : ℝ}
-    (hp : p.SolvesCoordinates μ R ε)
-    (hmin : ∀ q : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z),
-      q.SolvesCoordinates μ R ε → p.depth ≤ q.depth) :
-    ∃ xy ∈ (piProd μ).support, p.runBitCount xy.1 xy.2 = p.depth := by
-  by_cases hzero : p.depth = 0
-  · obtain ⟨xy, hxy⟩ := (piProd μ).support_nonempty
-    exact ⟨xy, hxy, le_antisymm (p.runBitCount_le_depth _ _) (hzero.symm ▸ Nat.zero_le _)⟩
-  by_contra hn
-  have hshort (xy : (Fin k → X) × (Fin k → Y)) (hxy : xy ∈ (piProd μ).support) :
-      p.runBitCount xy.1 xy.2 ≤ p.depth - 1 :=
-    Nat.le_pred_of_lt (lt_of_le_of_ne (p.runBitCount_le_depth _ _) fun he => hn ⟨xy, hxy, he⟩)
-  obtain ⟨q, _, hd, hagree⟩ := p.exists_truncation (p.depth - 1)
-  have hq := hp.of_run_eq_on_support fun xy hxy => (hagree xy.1 xy.2 (hshort xy hxy)).1
-  exact (not_lt_of_ge ((hmin q hq).trans hd)) (Nat.sub_lt (Nat.pos_of_ne_zero hzero) Nat.one_pos)
 
 /-! ### Section 2: Mixed public + finite private-coin protocols -/
 
@@ -1099,95 +1078,6 @@ private theorem depth_embedMixed [Finite X] [Finite Y] {k : ℕ}
     simpa only [MixedProtocol.depth, depth_embedFinite] using
       (PMF.le_maxCost (cost := fun P : FinitePrivateProtocol X Y Z => P.proto.depth) hQ)
 
-private theorem runBitCount_comap {U V : Type*} (p : Protocol X Y Z) (f : U → X) (g : V → Y)
-    (u : U) (v : V) : (p.comap f g).runBitCount u v = p.runBitCount (f u) (g v) := by
-  induction p with
-  | output z => rfl
-  | alice _ _ _ ih₀ ih₁ | bob _ _ _ ih₀ ih₁ =>
-    simp only [Protocol.comap, Protocol.runBitCount, ih₀, ih₁]
-
-private theorem runBitCount_map {W : Type*} (p : Protocol X Y Z) (f : Z → W) (x : X) (y : Y) :
-    (p.map f).runBitCount x y = p.runBitCount x y := by
-  induction p with
-  | output z => rfl
-  | alice _ _ _ ih₀ ih₁ | bob _ _ _ ih₀ ih₁ =>
-    simp only [Protocol.map, Protocol.runBitCount, ih₀, ih₁]
-
-private theorem exists_ofFinite_runBitCount_eq {ΩA ΩB : Type*} [Finite ΩA] [Finite ΩB]
-    (ρA : PMF ΩA) (ρB : PMF ΩB) (p : Protocol (X × ΩA) (Y × ΩB) Z)
-    (x : X) (y : Y) {a : ΩA} {b : ΩB} {n : ℕ}
-    (ha : a ∈ ρA.support) (hb : b ∈ ρB.support) (h : p.runBitCount (x, a) (y, b) = n) :
-    ∃ (rA : Fin (FinitePrivateProtocol.ofFinite ρA ρB p).aliceCoins)
-      (rB : Fin (FinitePrivateProtocol.ofFinite ρA ρB p).bobCoins),
-      rA ∈ (FinitePrivateProtocol.ofFinite ρA ρB p).rhoA.support ∧
-        rB ∈ (FinitePrivateProtocol.ofFinite ρA ρB p).rhoB.support ∧
-          (FinitePrivateProtocol.ofFinite ρA ρB p).proto.runBitCount (x, rA) (y, rB) = n := by
-  let := Fintype.ofFinite ΩA
-  let := Fintype.ofFinite ΩB
-  refine ⟨Fintype.equivFin ΩA a, Fintype.equivFin ΩB b, ?_, ?_, ?_⟩
-  · exact (PMF.mem_support_map_iff ..).mpr ⟨a, ha, rfl⟩
-  · exact (PMF.mem_support_map_iff ..).mpr ⟨b, hb, rfl⟩
-  · simpa only [FinitePrivateProtocol.ofFinite, runBitCount_comap, Prod.map_apply,
-      id_eq, Equiv.symm_apply_apply] using h
-
-/-- On the retained coordinate of a supported input pair, some supported coin draws reconstruct
-the full pair and give an embedded run of the same length. -/
-private theorem runBitCount_embedMixed_of_mem_support [Finite X] [Finite Y] {k : ℕ}
-    (p : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z))
-    (μ : Fin k → PMF (X × Y)) (i : Fin k) {xy : (Fin k → X) × (Fin k → Y)}
-    (hxy : xy ∈ (piProd μ).support) :
-    ∃ Q ∈ (embedMixed (PMF.pure (FinitePrivateProtocol.ofProtocol p)) μ i).support,
-      ∃ (rA : Fin Q.aliceCoins) (rB : Fin Q.bobCoins),
-        rA ∈ Q.rhoA.support ∧ rB ∈ Q.rhoB.support ∧
-          Q.proto.runBitCount (xy.1 i, rA) (xy.2 i, rB) = p.runBitCount xy.1 xy.2 := by
-  let w := (prefixAt i xy.1, suffixAt i xy.2)
-  let xsuf := suffixAt i xy.1
-  let ypre := prefixAt i xy.2
-  have hsplit : (w, (xy.1 i, xy.2 i), xsuf, ypre) ∈
-      ((piProd μ).map (splitPairEquiv X Y i)).support :=
-    (PMF.mem_support_map_iff ..).mpr ⟨xy, hxy, rfl⟩
-  rw [piProd_map_splitPairEquiv, PMF.mem_support_iff, bind_map_prodMk_apply,
-    embedInputRest, bind_map_prodMk_apply, bind_map_prodMk_apply] at hsplit
-  simp only [ne_eq, mul_eq_zero, not_or] at hsplit
-  obtain ⟨hw, _, hA, hB⟩ := hsplit
-  let P := FinitePrivateProtocol.ofProtocol p
-  have hQ : embedFinite P μ i w ∈ (embedMixed (PMF.pure P) μ i).support := by
-    rw [embedMixed, PMF.pure_bind]
-    exact (PMF.mem_support_map_iff ..).mpr ⟨w, hw, rfl⟩
-  let a₀ : Fin P.aliceCoins := (0 : Fin 1)
-  let b₀ : Fin P.bobCoins := (0 : Fin 1)
-  have ha₀ : a₀ ∈ P.rhoA.support := (PMF.mem_support_pure_iff (0 : Fin 1) 0).mpr rfl
-  have hb₀ : b₀ ∈ P.rhoB.support := (PMF.mem_support_pure_iff (0 : Fin 1) 0).mpr rfl
-  have ha : (xsuf, a₀) ∈
-      ((aliceSuffixDist μ i w.2).bind fun u => P.rhoA.map (u, ·)).support :=
-    (PMF.mem_support_bind_iff ..).mpr ⟨xsuf, hA, (PMF.mem_support_map_iff ..).mpr ⟨a₀, ha₀, rfl⟩⟩
-  have hb : (ypre, b₀) ∈
-      ((bobPrefixDist μ i w.1).bind fun u => P.rhoB.map (u, ·)).support :=
-    (PMF.mem_support_bind_iff ..).mpr ⟨ypre, hB, (PMF.mem_support_map_iff ..).mpr ⟨b₀, hb₀, rfl⟩⟩
-  refine ⟨embedFinite P μ i w, hQ, ?_⟩
-  unfold embedFinite
-  refine exists_ofFinite_runBitCount_eq _ _ _ _ _ ha hb ?_
-  simp only [runBitCount_map, runBitCount_comap, P, FinitePrivateProtocol.ofProtocol,
-    w, xsuf, ypre, spliceCoord_prefix_suffix]
-
-private theorem reachedCost_embedMixed_eq_depth_of_mem_support [Finite X] [Finite Y] {k : ℕ}
-    (p : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z))
-    (μ : Fin k → PMF (X × Y)) (i : Fin k) {xy : (Fin k → X) × (Fin k → Y)}
-    (hxy : xy ∈ (piProd μ).support) (hcount : p.runBitCount xy.1 xy.2 = p.depth) :
-    (embedMixed (PMF.pure (FinitePrivateProtocol.ofProtocol p)) μ i).reachedCost = p.depth := by
-  let π : MixedProtocol (Fin k → X) (Fin k → Y) (Fin k → Z) :=
-    PMF.pure (FinitePrivateProtocol.ofProtocol p)
-  have hdepth : π.depth = p.depth := by
-    simp only [π, MixedProtocol.depth, maxCost_pure, FinitePrivateProtocol.ofProtocol,
-      Protocol.depth_comap]
-  apply le_antisymm
-  · exact (MixedProtocol.reachedCost_le_depth _).trans_eq ((depth_embedMixed π μ i).trans hdepth)
-  · obtain ⟨Q, hQ, rA, rB, hA, hB, hrun⟩ := runBitCount_embedMixed_of_mem_support p μ i hxy
-    unfold MixedProtocol.reachedCost
-    refine le_iSup_of_le Q (le_iSup_of_le hQ ?_)
-    rw [← hcount, ← hrun]
-    exact Q.proto.runBitCount_le_reachedCostOn ⟨hA, hB⟩
-
 private theorem spliceCoord_mem_of_support [Finite X] [Finite Y] {k : ℕ}
     {A : Fin k → Set X} {B : Fin k → Set Y}
     (μ : Fin k → PMF (X × Y)) (hμ : ∀ j, ∀ q ∈ (μ j).support, q.1 ∈ A j ∧ q.2 ∈ B j)
@@ -1315,55 +1205,70 @@ private theorem distributionalError_pure_ofProtocol (p : Protocol X Y Z) (ν : P
   rw [FinitePrivateProtocol.errorMass_ofProtocol]
   by_cases h : R xy.1 xy.2 (p.run xy.1 xy.2) <;> simp [h]
 
-private theorem exists_mixedProtocol_le_average_of_depth_minimal [Finite X] [Finite Y] {k : ℕ}
-    (hk : 0 < k) {μ : PMF (X × Y)} {R : X → Y → Z → Prop} {ε : ℝ}
-    {p : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z)}
-    (hp : p.SolvesCoordinates (fun _ => μ) (fun _ => R) ε)
-    (hmin : ∀ q : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z),
-      q.SolvesCoordinates (fun _ => μ) (fun _ => R) ε → p.depth ≤ q.depth) :
-    let avgInfo :=
-      ENNReal.ofReal (Communication.internalInfoCost (p.transcriptLaw (piProd fun _ => μ))) / k
-    ∃ τ : MixedProtocol X Y Z,
-      τ.distributionalError μ R ≤ ε ∧ τ.reachedCost = p.reachedCostOn Set.univ ∧
-        τ.internalInfoCost μ ≤ avgInfo ∧ avgInfo ≤ (p.reachedCostOn Set.univ : ℝ≥0∞) / k := by
-  let μs : Fin k → PMF (X × Y) := fun _ => μ
-  let π : MixedProtocol (Fin k → X) (Fin k → Y) (Fin k → Z) :=
-    PMF.pure (FinitePrivateProtocol.ofProtocol p)
-  obtain ⟨i, hi⟩ := exists_embedMixed_internalInfoCost_le_average hk π μs
-  obtain ⟨xy, hxy, hcount⟩ := hp.exists_runBitCount_eq_depth hmin
-  have hpCost : p.reachedCostOn Set.univ = p.depth := by
-    refine le_antisymm (p.reachedCostOn_le_depth _) ?_
-    rw [← hcount]
-    exact p.runBitCount_le_reachedCostOn (Set.mem_univ (xy.1, xy.2))
-  have hinfo := (MixedProtocol.internalInfoCost_ofPublicCoin (PMF.pure p) (piProd μs)).trans
-    (PublicCoin.internalInfoCost_pure p (piProd μs))
-  simp only [MixedProtocol.ofPublicCoin, PMF.pure_map] at hinfo
-  refine ⟨embedMixed π μs i, ?_, ?_, ?_, ?_⟩
-  · exact (distributionalError_embedMixed π μs i R).trans_le
-      ((distributionalError_pure_ofProtocol p _ _).trans_le (hp i))
-  · exact (reachedCost_embedMixed_eq_depth_of_mem_support p μs i hxy hcount).trans hpCost.symm
-  · simpa only [π, hinfo] using hi
-  · simpa only [hpCost, ENat.toENNReal_coe, ENNReal.ofReal_natCast] using
-      ENNReal.div_le_div_right
-        (ENNReal.ofReal_le_ofReal (p.internalInfoCost_le_depth (piProd μs))) _
+/-! ### Reached-cost padding and the repeated-law distributional bound -/
+
+private def FinitePrivateProtocol.prefixZeros (n : ℕ) (P : FinitePrivateProtocol X Y Z) :
+    FinitePrivateProtocol X Y Z :=
+  { P with proto := Protocol.aliceSend n (fun _ _ => false) fun _ => P.proto }
+
+private theorem exists_leaf_embedding_aliceSend_zeros (n : ℕ) (p : Protocol X Y Z) :
+    let q := Protocol.aliceSend n (fun _ _ => false) fun _ => p
+    ∃ e : Fin p.leafCount ↪ Fin q.leafCount, ∀ x y, q.leaf x y = e (p.leaf x y) := by
+  induction n with
+  | zero => exact ⟨Function.Embedding.refl _, fun _ _ => rfl⟩
+  | succ n ih =>
+    obtain ⟨e, he⟩ := ih
+    exact ⟨e.trans (Fin.castAddEmb _), fun x y => congrArg (Fin.castAdd _) (he x y)⟩
+
+private theorem FinitePrivateProtocol.errorMass_prefixZeros (n : ℕ)
+    (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Prop) (x : X) (y : Y) :
+    (P.prefixZeros n).errorMass R x y = P.errorMass R x y := by
+  simp only [prefixZeros, errorMass, Protocol.run_aliceSend]
+  rfl
+
+private theorem FinitePrivateProtocol.infoCost_prefixZeros [Finite X] [Finite Y] (n : ℕ)
+    (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
+    Communication.internalInfoCost ((P.prefixZeros n).transcriptLaw μ) =
+      Communication.internalInfoCost (P.transcriptLaw μ) := by
+  obtain ⟨e, he⟩ := exists_leaf_embedding_aliceSend_zeros n P.proto
+  exact internalInfoCost_map_congr
+    (T := fun (u, v) => P.proto.leaf u v) (T' := fun (u, v) => (P.prefixZeros n).proto.leaf u v)
+    (P.inputLaw μ) (fun ((x, _), _) => x) (fun (_, (y, _)) => y)
+    e.injective (fun (u, v) _ => he u v)
+
+private theorem prefixZeros_spec [Finite X] [Finite Y] (n : ℕ) (π : MixedProtocol X Y Z)
+    (μ : PMF (X × Y)) (R : X → Y → Z → Prop) :
+    let τ : MixedProtocol X Y Z := π.map (FinitePrivateProtocol.prefixZeros n)
+    τ.distributionalError μ R = π.distributionalError μ R ∧
+      τ.reachedCost = π.reachedCost + n ∧ τ.internalInfoCost μ = π.internalInfoCost μ := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [MixedProtocol.distributionalError, tsum_map_mul,
+      FinitePrivateProtocol.errorMass_prefixZeros]
+  · simp only [MixedProtocol.reachedCost, PMF.support_map, iSup_image]
+    rw [ENat.biSup_add π.support_nonempty]
+    refine iSup_congr fun P => iSup_congr fun _ => ?_
+    obtain ⟨⟨x, y⟩, _⟩ := μ.support_nonempty
+    obtain ⟨a, ha⟩ := P.rhoA.support_nonempty
+    obtain ⟨b, hb⟩ := P.rhoB.support_nonempty
+    exact Protocol.reachedCostOn_aliceSend_const _ _ _ ⟨((x, a), (y, b)), ha, hb⟩
+  · simp only [MixedProtocol.internalInfoCost, tsum_map_mul,
+      FinitePrivateProtocol.infoCost_prefixZeros]
 
 /-- This step is for native binary trees only; transport from prefix-code protocols and the full
 information-equals-amortized-communication theorem remain open.
 
-If `p` minimizes worst-case bits actually sent among deterministic protocols meeting the
-per-coordinate error bound for `k > 0` independent copies of `μ` and `R`, a mixed single-copy
-protocol has the same reached cost and error at most `ε`. Its internal information is at most
-the original internal information per copy, and hence at most the communication per copy.
+For any deterministic `p` meeting the per-coordinate error bound for `k > 0` independent copies
+of `μ` and `R`, a mixed single-copy protocol has error at most `ε` and the same reached cost.
+The cost equality is obtained by prepending fixed bits if the replay is shorter, not by requiring
+the replay itself to attain that cost. The single-copy internal information is at most the
+original internal information per copy, and hence at most the communication per copy.
 The coordinate embedding uses the prefix/suffix sampling idea in the proof of [BravermanRao2011],
 Theorem 3.17 (arXiv:1106.3595v1, pp. 9–10). -/
-theorem Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCost_minimal
+theorem Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_with_reachedCost_eq
     [Finite X] [Finite Y] {k : ℕ}
     (hk : 0 < k) {μ : PMF (X × Y)} {R : X → Y → Z → Prop} {ε : ℝ}
     {p : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z)}
-    (hp : p.SolvesCoordinates (fun _ => μ) (fun _ => R) ε)
-    (hmin : ∀ q : Protocol (Fin k → X) (Fin k → Y) (Fin k → Z),
-      q.SolvesCoordinates (fun _ => μ) (fun _ => R) ε →
-        p.reachedCostOn Set.univ ≤ q.reachedCostOn Set.univ) :
+    (hp : p.SolvesCoordinates (fun _ => μ) (fun _ => R) ε) :
     let avgInfo :=
       ENNReal.ofReal (Communication.internalInfoCost (p.transcriptLaw (piProd fun _ => μ))) / k
     ∃ τ : MixedProtocol X Y Z,
@@ -1376,18 +1281,41 @@ theorem Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCos
     Protocol.reachedCostOn_le_iff.mp hd.ge x y (Set.mem_univ _)
   obtain ⟨q, e, hqd, hagree⟩ := p.exists_truncation d
   have hq := hp.of_run_eq_on_support fun xy _ => (hagree xy.1 xy.2 (hrun xy.1 xy.2)).1
-  have hqDepth : (q.depth : ℕ∞) ≤ p.reachedCostOn Set.univ :=
-    (ENat.natCast_le_natCast.mpr hqd).trans_eq hd
-  have hqCost : q.reachedCostOn Set.univ = p.reachedCostOn Set.univ :=
-    le_antisymm ((q.reachedCostOn_le_depth _).trans hqDepth) (hmin q hq)
+  let μs : Fin k → PMF (X × Y) := fun _ => μ
+  let π : MixedProtocol (Fin k → X) (Fin k → Y) (Fin k → Z) :=
+    PMF.pure (FinitePrivateProtocol.ofProtocol q)
+  obtain ⟨i, hi⟩ := exists_embedMixed_internalInfoCost_le_average hk π μs
+  let τ₀ := embedMixed π μs i
+  have hc : τ₀.reachedCost ≤ d := by
+    refine τ₀.reachedCost_le_depth.trans ?_
+    rw [show τ₀.depth = π.depth from depth_embedMixed π μs i]
+    simpa only [π, MixedProtocol.depth, maxCost_pure, FinitePrivateProtocol.ofProtocol,
+      Protocol.depth_comap, ENat.natCast_le_natCast] using hqd
+  have hc' : (τ₀.reachedCost.toNat : ℕ∞) = τ₀.reachedCost :=
+    ENat.natCast_toNat (ne_top_of_le_ne_top (ENat.natCast_ne_top _) hc)
+  let n := d - τ₀.reachedCost.toNat
+  obtain ⟨he, hcost, hpadInfo⟩ := prefixZeros_spec n τ₀ μ R
   have hinfo : Communication.internalInfoCost (p.transcriptLaw (piProd fun _ => μ)) =
       Communication.internalInfoCost (q.transcriptLaw (piProd fun _ => μ)) := by
     simp only [Protocol.transcriptLaw_eq]
     exact internalInfoCost_map_congr _ Prod.fst Prod.snd e.injective
       fun xy _ => (hagree xy.1 xy.2 (hrun xy.1 xy.2)).2.2.symm
-  simpa only [hinfo, ← hqCost] using
-    exists_mixedProtocol_le_average_of_depth_minimal hk hq fun r hr =>
-      ENat.natCast_le_natCast.mp ((hqDepth.trans (hmin r hr)).trans (r.reachedCostOn_le_depth _))
+  have hπInfo := (MixedProtocol.internalInfoCost_ofPublicCoin (PMF.pure q) (piProd μs)).trans
+    (PublicCoin.internalInfoCost_pure q (piProd μs))
+  simp only [MixedProtocol.ofPublicCoin, PMF.pure_map] at hπInfo
+  refine ⟨τ₀.map (FinitePrivateProtocol.prefixZeros n), ?_, ?_, ?_, ?_⟩
+  · rw [he]
+    exact (distributionalError_embedMixed π μs i R).trans_le
+      ((distributionalError_pure_ofProtocol q _ _).trans_le (hq i))
+  · have hadd : τ₀.reachedCost.toNat + n = d :=
+      Nat.add_sub_of_le (ENat.natCast_le_natCast.mp (hc'.le.trans hc))
+    rw [hcost, ← hd, ← hc', ← Nat.cast_add, hadd]
+  · rw [hpadInfo, hinfo]
+    simpa only [π, hπInfo] using hi
+  · rw [hinfo, ← hd, ENat.toENNReal_coe]
+    simpa only [ENNReal.ofReal_natCast] using ENNReal.div_le_div_right
+      (ENNReal.ofReal_le_ofReal ((q.internalInfoCost_le_depth (piProd μs)).trans
+        (Nat.cast_le.mpr hqd))) _
 
 private example :
     ∃ τ : MixedProtocol Bool Bool Bool,
@@ -1401,8 +1329,7 @@ private example :
   have hpCost : p.reachedCostOn Set.univ = 0 :=
     le_antisymm (p.reachedCostOn_le_depth _) bot_le
   obtain ⟨τ, herr, hcost, hi, hbound⟩ :=
-    hp.exists_mixedProtocol_le_average_of_reachedCost_minimal Nat.one_pos fun q _ =>
-      hpCost.symm ▸ (bot_le : (0 : ℕ∞) ≤ q.reachedCostOn Set.univ)
+    hp.exists_mixedProtocol_le_average_with_reachedCost_eq Nat.one_pos
   rw [hpCost, ENat.toENNReal_zero, ENNReal.zero_div] at hbound
   exact ⟨τ, herr, hcost.trans hpCost, le_antisymm (hi.trans hbound) bot_le⟩
 
@@ -1443,34 +1370,47 @@ private example :
   have hpCost : p.reachedCostOn Set.univ = 2 :=
     le_antisymm (p.reachedCostOn_le_depth _) (p.runBitCount_le_reachedCostOn
       (x := fun _ => false) (y := y) (Set.mem_univ _))
-  have hmin (q : Protocol (Fin 2 → Bool) (Fin 2 → Unit) (Fin 2 → Bool))
-      (hq : q.SolvesCoordinates (fun _ => μ) (fun _ x _ z => z = x) 0) :
-      p.reachedCostOn Set.univ ≤ q.reachedCostOn Set.univ := by
-    by_contra! h
-    have hshort : q.reachedCostOn Set.univ ≤ 1 :=
-      ENat.lt_two_iff.mp (hpCost ▸ h)
-    obtain ⟨r, _, hd, hagree⟩ := q.exists_truncation 1
-    have hqRun (x : Fin 2 → Bool) (i : Fin 2) : q.run x y i = x i := by
-      by_contra! hwrong
-      have hs := (mem_support_piProd_iff (fun _ => μ) x y).mpr fun j =>
-        mem_support_uniformOfFintype (x j, y j)
-      exact (not_lt_of_ge (hq i)) ((toOuterMeasure_toReal_pos_iff _ _).mpr ⟨(x, y), hwrong, hs⟩)
-    have hleft : Function.LeftInverse r.leafOutput (fun x => r.leaf x y) := by
-      intro x
-      rw [← r.run_eq_leafOutput_leaf,
-        (hagree x y (Protocol.reachedCostOn_le_iff.mp hshort x y (Set.mem_univ _))).1]
-      exact funext (hqRun x)
-    have hcard : 4 ≤ r.leafCount := by
-      simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.reducePow] using
-        Fintype.card_le_of_injective _ hleft.injective
-    have hle : r.leafCount ≤ 2 :=
-      r.leafCount_le_two_pow_depth.trans (Nat.pow_le_pow_right two_pos hd)
-    omega
   obtain ⟨τ, herr, hcost, hinfo, hbound⟩ :=
-    hp.exists_mixedProtocol_le_average_of_reachedCost_minimal (by decide) hmin
+    hp.exists_mixedProtocol_le_average_with_reachedCost_eq (by decide)
   rw [hpCost, ENat.toENNReal_ofNat, Nat.cast_ofNat,
     ENNReal.div_self two_ne_zero ENNReal.ofNat_ne_top] at hbound
   exact ⟨τ, herr, hcost.trans hpCost, hinfo.trans hbound⟩
+
+private example :
+    let μ : PMF (Bool × Unit) := PMF.pure (false, ())
+    let out : Protocol (Fin 2 → Bool) (Fin 2 → Unit) (Fin 2 → Unit) := .output fun _ => ()
+    let p := Protocol.alice (· 0) (.alice (· 1) out out)
+      (.alice (· 1) out (.alice (fun _ => false) out out))
+    let replay (i : Fin 2) : Protocol Bool Unit Unit :=
+      (p.comap (fun x j => if j = i then x else false) (fun _ _ => ())).map (· i)
+    p.reachedCostOn Set.univ = 3 ∧
+      (∀ i, (replay i).reachedCostOn Set.univ = 2 ∧
+        (Protocol.aliceSend 1 (fun _ _ => false) fun _ => replay i).reachedCostOn Set.univ = 3) ∧
+      ∃ τ : MixedProtocol Bool Unit Unit,
+        τ.distributionalError μ (fun _ _ _ => True) ≤ 0 ∧ τ.reachedCost = 3 := by
+  intro μ out p replay
+  have hpCost : p.reachedCostOn Set.univ = 3 :=
+    le_antisymm (p.reachedCostOn_le_depth _)
+      (p.runBitCount_le_reachedCostOn (x := fun _ => true) (y := fun _ => ()) (Set.mem_univ _))
+  refine ⟨hpCost, ?_, ?_⟩
+  · intro i
+    have hcount (x : Bool) : (replay i).runBitCount x () = 2 := by
+      fin_cases i <;> cases x <;> rfl
+    have hcost : (replay i).reachedCostOn Set.univ = 2 := by
+      refine le_antisymm (Protocol.reachedCostOn_le_iff.mpr fun x y _ => ?_) ?_
+      · cases y
+        exact (hcount x).le
+      · simpa only [hcount, Nat.cast_ofNat] using (replay i).runBitCount_le_reachedCostOn
+          (x := false) (y := ()) (Set.mem_univ _)
+    exact ⟨hcost, by
+      rw [Protocol.reachedCostOn_aliceSend_const _ _ _ Set.univ_nonempty, hcost]
+      decide⟩
+  · have hp : p.SolvesCoordinates (fun _ => μ) (fun _ _ _ _ => True) 0 := by
+      intro i
+      simp [Protocol.distributionalError, PMF.errorProb]
+    obtain ⟨τ, herr, hcost, _, _⟩ :=
+      hp.exists_mixedProtocol_le_average_with_reachedCost_eq (by decide)
+    exact ⟨τ, herr, hcost.trans hpCost⟩
 
 private example :
     let extra : Protocol (Bool × Fin 2) (Unit × Fin 1) Unit :=

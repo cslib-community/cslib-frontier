@@ -17,6 +17,8 @@ import Mathlib.Logic.Equiv.Fin.Basic
 `Protocol.runBitCount` counts the bits sent on one input pair. `Protocol.reachedCostOn` takes
 the supremum of this count over a set of input pairs, ignoring branches not reached on that set.
 Unlike tree depth, this cost can be smaller if some branches are unreachable.
+Sending an `n`-bit message before a fixed continuation increases the reached cost by `n`
+on any nonempty input set.
 
 `Protocol.exists_truncation` cuts the tree at a bit budget. On every input pair whose original
 run fits the budget, it preserves the output and bit count, and its reached leaf identifies
@@ -67,6 +69,22 @@ theorem runBitCount_le_reachedCostOn {p : Protocol X Y Z} {S : Set (X × Y)} {x 
 theorem reachedCostOn_le_depth (p : Protocol X Y Z) (S : Set (X × Y)) :
     p.reachedCostOn S ≤ p.depth :=
   reachedCostOn_le_iff.mpr fun x y _ => p.runBitCount_le_depth x y
+
+/-- Sending `n` bits before a fixed continuation adds `n` to the reached cost on a nonempty
+set of input pairs. -/
+theorem reachedCostOn_aliceSend_const (n : ℕ) (msg : X → BitString n) (p : Protocol X Y Z)
+    {S : Set (X × Y)} (hS : S.Nonempty) :
+    (aliceSend n msg fun _ => p).reachedCostOn S = p.reachedCostOn S + n := by
+  have hcount (x : X) (y : Y) :
+      (aliceSend n msg fun _ => p).runBitCount x y = p.runBitCount x y + n := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      cases h : msg x 0 <;>
+        simp only [aliceSend, runBitCount, h, Bool.cond_false, Bool.cond_true, ih, Nat.add_assoc]
+  unfold reachedCostOn
+  rw [ENat.biSup_add hS]
+  simp only [hcount, Nat.cast_add]
 
 /-- Truncating at `k` bits gives a tree of depth at most `k`. Any run that sends at most `k`
 bits in the original tree keeps its output, bit count, and leaf up to an injective re-encoding. -/

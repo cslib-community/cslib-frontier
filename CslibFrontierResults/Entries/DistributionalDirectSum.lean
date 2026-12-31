@@ -10,24 +10,24 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Communication.DirectSumInfo
 
 /-!
-# Collected result: Per-coordinate distributional embedding of a binary-tree optimum
+# Collected result: Per-coordinate distributional embedding at equal reached cost
 -/
 
 open Cslib.Communication in
 register_result "binary-tree-reached-cost-distributional-embedding" where
-  title := "Single-copy distributional embedding from a reached-cost-minimal binary tree"
+  title := "Single-copy distributional embedding at equal reached cost"
   topic := "communication complexity"
   original := true
   sources := []
   theorems := [
-    Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCost_minimal
+    Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_with_reachedCost_eq
   ]
   scope := "Independent formulation in the native binary-tree model. For a positive number of \
     independent copies of one input law and relation on finite inputs, a deterministic protocol \
-    minimizing worst-case reached communication over all inputs subject to the same \
-    distributional error bound in each coordinate yields a mixed single-copy protocol \
-    with that error bound, the same worst-case reached communication over all inputs and \
-    supported coins, and at most the original internal information per copy, itself bounded by \
-    the deterministic optimum's communication per copy. The sampling \
+    meeting the same distributional error bound in each coordinate yields a mixed single-copy \
+    protocol with that error bound and at most the original internal information per copy, \
+    itself bounded by the original communication per copy. By prepending fixed bits if needed, \
+    the single-copy protocol matches the original worst-case reached communication, measured \
+    over all inputs and supported coins. No optimality assumption is needed. The sampling \
     argument is based on Braverman–Rao, arXiv:1106.3595v1, proof of Theorem 3.17, pp. 9–10. \
     Prefix-code model transport and full amortization remain open. No source coverage claimed."

@@ -362,10 +362,11 @@ The communication development includes public-coin equality protocols and linear
 
 The [binary-tree embedding](../../CslibFrontier/Computability/Communication/DirectSumInfo.lean)
 bounds each copy's error under the input law. It does not impose a joint error bound on all
-copies. Given a deterministic optimum for `k > 0`
-independent copies, it gives a mixed-coin protocol for one copy with the same error bound and
-the same maximum number of bits actually sent, but at most `1/k` of the original internal
-information. The proof uses the coordinate sampling idea of [Braverman and Rao
+copies. Given any deterministic protocol for `k > 0` independent copies, it gives a mixed-coin
+protocol for one copy with the same error bound and at most `1/k` of the original internal
+information. If replaying the chosen coordinate sends fewer bits in the worst case, the parties
+prepend fixed bits to match the original maximum without revealing any more information.
+This applies in particular to an optimum. The proof uses the coordinate sampling idea of [Braverman and Rao
 (arXiv:1106.3595v1, proof of Theorem 3.17, pp. 9–10)](https://arxiv.org/abs/1106.3595v1).
 This is an independent result for binary trees. Transport from the paper's prefix-code model,
 distributional information-complexity additivity, and full amortization remain open.
