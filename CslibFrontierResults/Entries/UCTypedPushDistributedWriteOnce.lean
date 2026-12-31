@@ -26,7 +26,6 @@ register_result "uc-typedpush-distributed-writeonce-budgets" where
     support_runFrom_adaptiveProtoComp_toWriteOnce_mono
   ]
   corollaries := [
-    isExtQueryBounded_mapNetRAdversary,
     isExtQueryBounded_adaptiveHybridSim,
     isExtQueryBounded_compAdaptiveHybridSim,
     isQueryBounded_run_adaptiveTypedPushSystem_toWriteOnce,
@@ -80,7 +79,6 @@ register_result "uc-typedpush-distributed-writeonce-ppt" where
     isPPT_adaptiveTypedPush_compose_toWriteOnce_sim
   ]
   corollaries := [
-    Computational.isPPT_run_adaptiveRouter_of_erasingRouter,
     Computational.isPPT_run_adaptiveRouter_of_erasingRouter_requestCost,
     Computational.AdaptiveHasPolyRequestCost.absorbAdaptiveAdversary,
     Computational.adversaryRequestCostBounded_adaptiveHybridSim
@@ -93,9 +91,9 @@ register_result "uc-typedpush-distributed-writeonce-ppt" where
     and non-erasing write-once protocols under AdaptiveHasPolyRequestCost, \
     AdversaryRequestCostBounded, and explicit external-query and ucPullBridgeFuel bounds (with \
     CorruptSync on the simulated run, and no steadiness required on A). The pull-side \
-    isPPT_run_adaptiveRouter_of_erasingRouter laws cover any IsErasingRouterPPT protocol, which \
-    requires router memory .erasing; non-erasing write-once protocols are handled via \
-    toWriteOnceAdaptive. Certifies output laws only, not TypedPush scheduler running time."
+    isPPT_run_adaptiveRouter_of_erasingRouter_requestCost law covers any IsErasingRouterPPT \
+    protocol, which requires router memory .erasing; non-erasing write-once protocols are handled \
+    via toWriteOnceAdaptive. Certifies output laws only, not TypedPush scheduler running time."
 
 register_result "uc-typedpush-distributed-writeonce-execcut" where
   title := "Execution-capped composition for write-once hybrids in adaptiveTypedPushSystem"

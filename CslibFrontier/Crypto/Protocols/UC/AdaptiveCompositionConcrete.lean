@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
-public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -44,11 +43,10 @@ expose caller-supplied `AdaptiveProtocol.view` snapshots.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.isExtQueryBounded_mapNetRAdversary`,
-  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_liftSimSubNet`,
+* `Cslib.Crypto.Protocols.UC.isExtQueryBounded_liftSimSubNet`,
   `Cslib.Crypto.Protocols.UC.isExtQueryBounded_adaptiveHybridSim`,
   `Cslib.Crypto.Protocols.UC.isExtQueryBounded_compAdaptiveHybridSim`: external-query budgets
-  (private coins free) for reply-mapped, hybrid, and composed adaptive simulators.
+  (private coins free) for hybrid and composed adaptive simulators.
 * `Cslib.Crypto.Protocols.UC.composeAdaptive_isBounded`,
   `Cslib.Crypto.Protocols.UC.absorbAdaptiveHybrid_isQueryBounded_at`: concrete non-polynomial
   call-budget preservation for `composeAdaptive` (via `adaptiveCompSimBound`) and
@@ -83,18 +81,6 @@ variable {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
   {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ NQ₃ NR₃ Viewρ : Type}
 
 /-! ### External-query budgets for adaptive simulators -/
-
-/-- Mapping network replies via `mapNetRAdversary` preserves external-query budgets with zero
-overhead. -/
-theorem isExtQueryBounded_mapNetRAdversary {View₁' View₂' : Type}
-    (f : AdaptiveNetR Out NetR View₁' → AdaptiveNetR Out NetR View₂')
-    {A : AdaptiveAdversary n In Out NetQ NetR View₂' AdvQ AdvR} {κ tA : ℕ}
-    (hA : (A.machine κ).IsExtQueryBounded tA) :
-    ((mapNetRAdversary f A).machine κ).IsExtQueryBounded tA := fun q s => by
-  refine OracleComp.IsCostBounded.interpret (fun u => ?_) (hA q s)
-  rcases u with k | nq
-  · exact OracleComp.IsCostBounded.query (Sum.inl k)
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query nq)
 
 /-- `liftSimSubNet` translates each subroutine query into at most one composed query, so it
 preserves external-query budgets with zero overhead. -/
