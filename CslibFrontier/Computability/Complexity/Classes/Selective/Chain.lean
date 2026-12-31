@@ -39,8 +39,12 @@ showing that `PSel` is downward closed under polynomial-time positive, disjuncti
 `Cslib.Complexity.PolyTimeDTTReducible.mem_PSel`,
 `Cslib.Complexity.PolyTimeCTTReducible.mem_PSel`), extending the bitstring positive truth-table
 closure of [Selman1982] (Definition 3, Theorem 6(iii)) to arbitrary encodings without `Inhabited` or
-decoder assumptions (the stronger positive adaptive Turing closure of
-[BuhrmanTorenvlietVanEmdeBoas1993], Theorem 1, is not formalized here). Combined with
+decoder assumptions. For binary languages the stronger positive adaptive Turing result is in
+`CslibFrontier/Computability/Complexity/Classes/Selective/PositiveTuring.lean`
+(`Cslib.Complexity.PolyTimePositiveTuringReducible.exists_one_query` and
+`Cslib.Complexity.PolyTimePositiveTuringReducible.mem_PSel`). Its many-one corollary follows
+the proof of Theorem 1 in [BuhrmanTorenvlietVanEmdeBoas1995], which requires a member and a
+nonmember of the target for that conversion, not the unqualified theorem sentence. Combined with
 `Cslib.Complexity.SAT.mem_P_of_mem_PSel` [Selman1979] and Cook–Levin, no `P`-selective set is
 `≤ₚₜₜᵖ`-hard (or `≤_dtt^p`-hard or `≤_ctt^p`-hard) for `NP` unless `P = NP` ([Selman1982],
 Theorem 6(iv), pp. 43–44, printed for a `≤ₚₜₜᵖ`-complete set in `NP` while its proof uses only a
@@ -289,33 +293,33 @@ theorem selectorWinner_mem_cons {α : Type*} (g : α × α → Bool) (a : α) (l
       by_cases hgb : g (a, b) = true <;> simp [hgb]
     · exact List.mem_cons_of_mem a (List.mem_cons_of_mem b h)
 
-/-- If some element of `a :: l` lies in `A`, then `selectorWinner g a l ∈ A`. -/
-theorem selectorWinner_mem {α : Type*} {A : Set α} {g : α × α → Bool}
-    (hsel : ∀ x y, x ∈ A ∨ y ∈ A → (if g (x, y) then x else y) ∈ A) :
-    ∀ (a : α) (l : List α), (∃ x ∈ a :: l, x ∈ A) → selectorWinner g a l ∈ A
-  | a, [], ⟨x, hx, hxA⟩ => by
-    have hxa : x = a := by simpa using hx
-    simpa [selectorWinner, hxa] using hxA
-  | a, b :: bs, ⟨x, hx, hxA⟩ => by
-    unfold selectorWinner
-    rw [List.foldl_cons]
-    apply selectorWinner_mem hsel (if g (a, b) then a else b) bs
+/-- The selector winner belongs to `A` exactly when some input belongs to `A`. -/
+theorem selectorWinner_mem_iff {α : Type*} {A : Set α} {g : α × α → Bool}
+    (hsel : ∀ x y, x ∈ A ∨ y ∈ A → (if g (x, y) then x else y) ∈ A)
+    (a : α) (l : List α) : selectorWinner g a l ∈ A ↔ ∃ x ∈ a :: l, x ∈ A := by
+  refine ⟨fun h => ⟨_, selectorWinner_mem_cons g a l, h⟩, ?_⟩
+  induction l generalizing a with
+  | nil =>
+    rintro ⟨x, hx, hxA⟩
+    simpa only [selectorWinner, List.foldl_nil, List.mem_singleton.mp hx] using hxA
+  | cons b bs ih =>
+    rintro ⟨x, hx, hxA⟩
+    change selectorWinner g (if g (a, b) then a else b) bs ∈ A
+    apply ih
     rcases List.mem_cons.mp hx with hxa | hxb
     · exact ⟨_, List.mem_cons_self, hsel a b (.inl (hxa ▸ hxA))⟩
     · rcases List.mem_cons.mp hxb with hxb' | hxbs
       · exact ⟨_, List.mem_cons_self, hsel a b (.inr (hxb' ▸ hxA))⟩
       · exact ⟨x, List.mem_cons_of_mem _ hxbs, hxA⟩
 
-/-- `selectorLoser` always outputs one of its input elements. -/
-theorem selectorLoser_mem_cons {α : Type*} (g : α × α → Bool) (a : α) (l : List α) :
-    selectorLoser g a l ∈ a :: l :=
-  selectorWinner_mem_cons (fun p => !g p) a l
-
-/-- If some element of `a :: l` lies outside `A`, then `selectorLoser g a l ∉ A`. -/
-theorem selectorLoser_notMem {α : Type*} {A : Set α} {g : α × α → Bool}
+/-- The selector loser belongs to `A` exactly when every input belongs to `A`. -/
+theorem selectorLoser_mem_iff {α : Type*} {A : Set α} {g : α × α → Bool}
     (hsel : ∀ x y, x ∈ A ∨ y ∈ A → (if g (x, y) then x else y) ∈ A)
-    (a : α) (l : List α) (h : ∃ x ∈ a :: l, x ∉ A) : selectorLoser g a l ∉ A :=
-  selectorWinner_mem (A := Aᶜ) (boolSelector_compl hsel) a l h
+    (a : α) (l : List α) : selectorLoser g a l ∈ A ↔ ∀ x ∈ a :: l, x ∈ A := by
+  classical
+  simpa only [selectorLoser, Set.mem_compl_iff, not_exists, not_and, not_not]
+    using not_congr (selectorWinner_mem_iff (A := Aᶜ) (g := fun p => !g p)
+      (boolSelector_compl hsel) a l)
 
 /-- `selectorWinner` is computable in polynomial time. -/
 theorem computableInPolyTime_selectorWinner {α γ : Type} {encIn : γ ↪ List Bool}
@@ -425,8 +429,10 @@ private theorem computableInPolyTime_pttSelector {α β : Type} {encA : α ↪ L
 
 /-- **`PSel` is closed downward under unbounded polynomial-time positive truth-table reductions**,
 extending [Selman1982] (Definition 3 and Theorem 6(iii), pp. 41–44) to arbitrary injective
-encodings without `Inhabited` or decoder assumptions (cf. [BuhrmanTorenvlietVanEmdeBoas1993],
-Theorem 1, p. 202, for the stronger positive adaptive Turing closure). Sorting the combined queries
+encodings without `Inhabited` or decoder assumptions. For positive adaptive Turing reductions
+of binary languages, see `Cslib.Complexity.PolyTimePositiveTuringReducible.mem_PSel`
+in `CslibFrontier/Computability/Complexity/Classes/Selective/PositiveTuring.lean`.
+Sorting the combined queries
 of two inputs `(x, y)` collapses both monotone combiners to monotone functions of the cut index
 `t ≤ r x + r y`, yielding a polynomial-time Boolean selector. -/
 theorem PolyTimePTTReducible.mem_PSel {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}

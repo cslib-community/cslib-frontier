@@ -138,10 +138,12 @@ register_result "psel-ptt-dtt-ctt-closure" where
     for a positive truth-table complete set in NP, its proof on pp. 43–44 uses only a positive \
     truth-table reduction from SAT to the selective target, which directly supports the Lean \
     hardness formulation (P_eq_NP_of_mem_PSel_of_ptt and its encoded Cook–Levin corollary). The \
-    stronger theorem of BuhrmanTorenvlietVanEmdeBoas1993 (§2, Theorem 1, p. 202, yielding both \
-    many-one reducibility for nontrivial targets and selectivity; Corollary 7, p. 204, for the \
-    positive-Turing NP collapse) covers positive adaptive Turing reductions and is not \
-    formalized here. Uninspected background references: Selman1979 (for SAT ∈ PSel ⇒ SAT ∈ P; \
+    stronger positive adaptive Turing result for binary languages is registered separately as \
+    psel-positive-turing-one-query, following the proof of Theorem 1 in the inspected 1995 \
+    revision of Buhrman, Torenvliet and van Emde Boas. It gives selectivity and the \
+    at-most-one-query form without a nontriviality premise, and the many-one form for targets \
+    with a member and a nonmember. Corollary 7's positive-Turing NP collapse remains unregistered. \
+    Uninspected background references: Selman1979 (for SAT ∈ PSel ⇒ SAT ∈ P; \
     abstract and bibliography only) and HemaspaandraTorenvliet2003 (§§5.3–5.4, pp. 85–93; \
     contents and index pp. 87–88 only)."
   review := .externalAgentReviewed
