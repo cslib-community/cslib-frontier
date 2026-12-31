@@ -431,8 +431,9 @@ theorem ExactThreeLinThreshold_npHard {β : ℝ} (hβ0 : 1 / 2 < β) (hβ1 : β 
 
 /-- **Theorem 7.34 (`(β, β)`-approximating Max-E3-Lin implies `P = NP`)**
 [O'Donnell, Theorem 7.34, p. 189][ODonnell2014]: for every fixed `β ∈ (1 / 2, 1)`, if a
-deterministic polynomial-time algorithm `A` outputs an assignment satisfying at least `β * F.length` equations on
-every distinct-variable 3-XOR instance of value at least `β`, then `P = NP`. -/
+deterministic polynomial-time algorithm `A` outputs an assignment satisfying at least
+`β * F.length` equations on every distinct-variable 3-XOR instance of value at least `β`, then
+`P = NP`. -/
 theorem P_eq_NP_of_maxExactThreeLin_beta_approx {A : CSP Bool ℕ → List ℕ} {β : ℝ}
     (hβ0 : 1 / 2 < β) (hβ1 : β < 1)
     (hA : ComputableInPolyTime A (encCSP encBool encNat) (encList encNat))
