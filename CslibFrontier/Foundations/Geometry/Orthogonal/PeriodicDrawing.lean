@@ -13,9 +13,6 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import Mathlib.Data.Finset.Defs
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Int.Interval
 import Mathlib.Tactic.Linarith
 
 /-!
