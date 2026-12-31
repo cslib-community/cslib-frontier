@@ -5,6 +5,7 @@ Kazuyuki Amano, *On Directional vs. General Randomized Decision Tree Complexity 
 Section 3, Theorem 3.1, p. 4 (printed and PDF), gives the leaf and binary AND/OR recurrences for the two output-conditioned budgets of read-once formulas, with a single directional algorithm attaining both.
 Section 3 fixes the child algorithms before choosing their order and completes one child before evaluating the other, if still needed.
 [The Lean result](../../CslibFrontier/Computability/QueryComplexity/AndOrTree/DirectionalGate.lean) represents the binary order distribution by a left-first probability and independently samples each fixed child tree and the order coin.
+Its competitor class does not include arbitrary correlated mixtures of deterministic directional trees or order-dependent choices of child algorithms.
 Every deterministic tree in the compiled distribution's support computes the formula on all inputs.
 Ordinary query cost counts the query nodes visited by the tree on the input.
 Expectation is over trees, whereas the maximum is over assignments giving the specified output, not over a distribution of inputs.

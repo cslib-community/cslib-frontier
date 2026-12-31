@@ -27,13 +27,15 @@ register_result "directional-read-once-formulas" where
   corollaries := [
     Cslib.Circuits.Boolean.PosFormula.DirectionalStrategy.computes
   ]
-  review := .agentReviewed
-  reviewNote := "Independent six-point check on 23e3ea9a17 reported in the 2026-12-31 release \
-    handoff; see manual/sources/directional-query-complexity.md#amano2011directional for the \
-    published PDF and the correspondence. Saks–Wigderson is historical credit only."
+  review := .recorded
+  reviewNote := "See manual/sources/directional-query-complexity.md#amano2011directional for the \
+    published PDF and the mapping to the binary recurrence and simultaneous attainment. \
+    Saks–Wigderson is historical credit only."
   scope := "Variable leaves, binary AND/OR gates, and no repeated variable. A gate uses the same \
     two fixed child strategies in either order; the compilation samples the child trees and \
     order coin independently and short-circuits. For each output bit, the ordinary expected \
     number of queries is maximized over assignments with that output. One zero-error strategy \
     attains both recursive budgets, and each directional competitor has a lower-bound witness \
-    for each output. No unbounded-fan-in, unrestricted-optimality, or NAND transport claim."
+    for each output. Competitors do not include arbitrary correlated mixtures of deterministic \
+    directional trees or order-dependent child strategies. No unbounded-fan-in, \
+    unrestricted-optimality, or NAND transport claim."

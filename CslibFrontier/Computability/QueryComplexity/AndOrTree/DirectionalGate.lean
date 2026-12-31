@@ -27,7 +27,8 @@ from its fixed distribution, independently of the order coin. The strategy is in
 formula and compiles to a zero-error randomized decision tree. For each output bit, we measure
 the largest expected number of queries reached by the tree over assignments giving that bit.
 On a read-once formula the same strategy minimizes both costs. This does not claim optimality
-over unrestricted decision trees.
+over unrestricted decision trees, arbitrary correlated mixtures of deterministic directional
+trees, or strategies that choose their child algorithms according to the order.
 
 ## Main definitions
 
@@ -38,6 +39,10 @@ over unrestricted decision trees.
 
 * `Cslib.Circuits.Boolean.PosFormula.exists_directional_optimal`: simultaneous attainment and
   the two lower bounds against every directional strategy.
+* `Cslib.Circuits.Boolean.PosFormula.directionalBudget_var`,
+  `Cslib.Circuits.Boolean.PosFormula.directionalBudget_and`, and
+  `Cslib.Circuits.Boolean.PosFormula.directionalBudget_or`: the leaf and gate recurrences.
+* `Cslib.Circuits.Boolean.PosFormula.DirectionalStrategy.computes`: zero-error correctness.
 
 ## References
 
@@ -235,15 +240,10 @@ private theorem expectedCost_gateMix_le_gateBudget {ι : Type*} (stop : Bool)
     rw [hr] at h₂
     simp only [gateValue_eq, hl, hr, gateBudget, ite_true]
     calc
-      _ ≤ (p : ℝ) * A stop + (1 - (p : ℝ)) * B stop :=
-        add_le_add (mul_le_mul_of_nonneg_left h₁ hp0)
-          (mul_le_mul_of_nonneg_left h₂ (sub_nonneg.mpr hp1))
-      _ ≤ max (A stop) (B stop) := by
-        calc
-          _ ≤ (p : ℝ) * max (A stop) (B stop) + (1 - (p : ℝ)) * max (A stop) (B stop) :=
-            add_le_add (mul_le_mul_of_nonneg_left (le_max_left ..) hp0)
-              (mul_le_mul_of_nonneg_left (le_max_right ..) (sub_nonneg.mpr hp1))
-          _ = _ := by ring
+      _ ≤ (p : ℝ) * max (A stop) (B stop) + (1 - (p : ℝ)) * max (A stop) (B stop) :=
+        add_le_add (mul_le_mul_of_nonneg_left (h₁.trans (le_max_left ..)) hp0)
+          (mul_le_mul_of_nonneg_left (h₂.trans (le_max_right ..)) (sub_nonneg.mpr hp1))
+      _ = max (A stop) (B stop) := by ring
       _ ≤ _ := max_le
         ((le_add_of_nonneg_right (mul_nonneg (sub_nonneg.mpr hp1) hB0)).trans (le_max_left ..))
         ((le_add_of_nonneg_right (mul_nonneg hp0 hA0)).trans (le_max_right ..))
@@ -324,7 +324,8 @@ open Cslib.QueryComplexity RandomizedDecisionTree
 variable {n : ℕ}
 
 /-- A directional strategy has one fixed strategy for each child and a left-first probability
-at each binary gate. Both choices of order use the same child strategies. -/
+at each binary gate. The child trees are sampled independently of each other and of the order
+coin, and both orders use the same child strategies. -/
 inductive DirectionalStrategy : PosFormula n → Type where
   /-- Read the variable at the leaf. -/
   | var (i : Fin n) : DirectionalStrategy (.var i)
@@ -363,8 +364,7 @@ private theorem expectedCost_var (i : Fin n) (x : Fin n → Bool) :
   simp only [toRandomizedTree, expectedCost_single, DecisionTree.cost_node, DecisionTree.cost_leaf]
   cases x i <;> simp
 
-/-- Expected query cost depends only on the leaf variables of the formula. -/
-theorem expectedCost_eq_of_eq_on_leafSupport {F : PosFormula n} (s : DirectionalStrategy F)
+private theorem expectedCost_eq_of_eq_on_leafSupport {F : PosFormula n} (s : DirectionalStrategy F)
     {x y : Fin n → Bool} (h : ∀ i ∈ F.leafSupport, x i = y i) :
     s.toRandomizedTree.expectedCost x = s.toRandomizedTree.expectedCost y := by
   induction s with
@@ -508,7 +508,9 @@ private theorem bestDirectional_isGreatest (F : PosFormula n) (hF : F.IsReadOnce
 
 /-- For a binary read-once formula, one directional strategy realizes both recursive worst-case
 budgets, and no directional competitor can improve either budget. The maximum of the two is
-therefore the optimum without conditioning on the output. -/
+therefore the optimum without conditioning on the output. Competitors use fixed child strategies
+and independent coins; arbitrary correlated mixtures of deterministic directional trees and
+order-dependent child strategies are outside this class. -/
 theorem exists_directional_optimal (F : PosFormula n) (hF : F.IsReadOnce) :
     ∃ s : DirectionalStrategy F,
       (∀ z, IsGreatest (s.toRandomizedTree.expectedCost '' {x | F.eval x = z})
