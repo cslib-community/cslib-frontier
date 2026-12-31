@@ -42,6 +42,7 @@ public theorem transformsTapes_onWords_embed {k K : ℕ} {Symbol S : Type*}
         ∀ j ≠ Fin.natAdd (k + 1) 0, ws (e j) = [])
       (fun _ ws ws' em => ws' = Function.update ws (e ((Fin.last k).castAdd 2)) y ∧ em = [])
       (t + y.length + 6) (s + 2 * x.length + 2 * y.length + 3 * k + 18 + (K - (k + 1 + 2))) := by
+  rw [← computesTidily_iff_transformsInSpace] at h
   refine ((ComputesTidilyInTimeAndSpace.onWords mark h).extendTapes e).imp
     (fun _ ws ⟨hx, hb⟩ => ?_)
     (fun _ ws ws' _ _ ⟨⟨hv, hy⟩, hx⟩ => ⟨?_, hy⟩) le_rfl le_rfl
@@ -200,7 +201,8 @@ public theorem Transducer.transformsWordsAt_projectWorkWord {k : ℕ} {Symbol Q 
       (Function.update ws (e 0) dst) []
       (4 * src.length + dst.length + 14) (2 * src.length + 2 * dst.length + 18 + (k - 3)) := by
   dsimp only
-  have he := (transformsTapes_onWords_embed (τ.computesTidily (ws (e 1))) mark e).freezeInput
+  have hτ := computesTidily_iff_transformsInSpace.mp (τ.computesTidily (ws (e 1)))
+  have he := (transformsTapes_onWords_embed hτ mark e).freezeInput
   have hb : ∀ j : Fin 3, j ≠ 1 → ws (e j) = [] := by
     intro j hj
     fin_cases j

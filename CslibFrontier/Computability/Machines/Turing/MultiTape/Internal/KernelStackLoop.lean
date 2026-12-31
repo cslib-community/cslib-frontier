@@ -364,6 +364,7 @@ private lemma runs_init {S : Type*} {tm : MultiTapeTM kk Bool S} {y : List Bool}
     RunsBetween (initM tm) (cfgS input [] [] [] [] [] 0 0 0 0 out)
       (cfgS input y [] [] [] [] 0 0 0 0 out)
       (t + y.length + 2) (s' + 2 * y.length + kk + 4 + 5) := by
+  rw [← computesTidily_iff_transformsInSpace] at h
   have := runs_of_spec (input := input) (e := []) (oc := 0) (os := 0) (out := out) (out' := out)
     (ComputesTidilyInTimeAndSpace.outputToWord_extendTapes h (initEmb (kk := kk))) (c := [])
     (f := []) (r := []) (p := [])
