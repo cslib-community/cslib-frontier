@@ -238,19 +238,20 @@ example :
       (by decide) (by decide) (by decide) hfit).simInit (initData 10 3 6 3)).probes
       (fun _ => 0) ≤ 15 := by
   intro hfit ops P
-  have hv : (spec 16 3 6 3 (by decide)).ValidHistory (SketchState.empty 3 6 3) ops := by
+  have hM : 3 ≤ 6 := by decide
+  have hv : (spec 16 3 6 3 hM).ValidHistory (SketchState.empty 3 6 3) ops := by
     simp [ops, StateTransitionSpec.ValidHistory, spec, stepFn, SketchState.empty,
       CountMin.mass, Fits]
   obtain ⟨hEq, hPr⟩ := cellProbe_seq_bound (w := 16) (base := 10) (d := 3) (w₀ := 6) (M := 3)
-    (by decide) (by decide) (by decide) hfit ops hv
+    (by decide) hM (by decide) hfit ops hv
   have hInit := (cellProbe_init_probes (w := 16) (base := 10) (d := 3) (w₀ := 6) (M := 3)
-    (by decide) (by decide) (by decide) hfit).2
+    (by decide) hM (by decide) hfit).2
   -- A query on the reached memory cannot spend credit saved by the two updates.
   have hrep := ((cellProbeImpl (w := 16) (base := 10) (d := 3) (w₀ := 6) (M := 3)
-    (by decide) (by decide) (by decide) hfit).runSeq_ofFn ops hv).2.1
+    (by decide) hM (by decide) hfit).runSeq_ofFn ops hv).2.1
   refine ⟨hEq, hPr, ?_, hInit⟩
   exact cellProbe_worstCase_bound (w := 16) (base := 10) (d := 3) (w₀ := 6) (M := 3)
-    (by decide) (by decide) (by decide) hfit hrep
+    (by decide) hM (by decide) hfit hrep
     (by change 1 < 2 ^ 6; decide)
     (DataStructure.CellProbe.execOp_run P (P.runSeq ops).2 (.query 1))
 
