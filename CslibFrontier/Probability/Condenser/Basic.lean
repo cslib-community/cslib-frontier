@@ -451,15 +451,15 @@ theorem IsStrongCondenser.comp_isStrongExtractor {Input Seed₁ Mid Seed₂ Outp
 /-! ### Block-source extraction and splitting (Vadhan2012, Lemmas 6.27, 6.28, 6.31) -/
 
 /-- **Strong two-block extraction** ([Vadhan2012], Lemma 6.27, strong form): given a `(k₁, k₂)`
-block source `(X₁, X₂)` and strong extractors `ext₁` (from `X₁` with seed `Seed₁`) and `ext₂`
-(from `X₂` outputting `Seed₁ × Out₂`), using `ext₂`'s first output as `ext₁`'s seed produces
+block source `(X₁, X₂)`, an extractor `ext₁` (from `X₁` with seed `Seed₁`), and a strong extractor
+`ext₂` (from `X₂` outputting `Seed₁ × Out₂`), using `ext₂`'s first output as `ext₁`'s seed produces
 `(s₂, ext₁ x₁ y₁, z₂)` within statistical distance `ε₁ + ε₂` of uniform. -/
 theorem IsBlockSource.dist_strongExtractor_comp_le {X₁ X₂ Seed₁ Seed₂ Out₁ Out₂ : Type*}
     [Finite X₁] [Fintype Seed₁] [Nonempty Seed₁] [Fintype Seed₂] [Nonempty Seed₂]
     [Fintype Out₁] [Nonempty Out₁] [Fintype Out₂] [Nonempty Out₂]
     {joint : PMF (X₁ × X₂)} {b : BlockSourceParams} (hb : IsBlockSource joint b)
     {ext₁ : X₁ → Seed₁ → Out₁} {ext₂ : X₂ → Seed₂ → Seed₁ × Out₂} {ε₁ ε₂ : ℝ}
-    (hext₁ : IsStrongExtractor ext₁ b.firstEnt ε₁)
+    (hext₁ : IsExtractor ext₁ b.firstEnt ε₁)
     (hext₂ : IsStrongExtractor ext₂ b.secondEnt ε₂) :
     dist
       (joint.bind fun x => (PMF.uniformOfFintype Seed₂).map fun s₂ =>
@@ -484,20 +484,17 @@ theorem IsBlockSource.dist_strongExtractor_comp_le {X₁ X₂ Seed₁ Seed₂ Ou
     exact dist_bind_right_le_of_le (joint.map Prod.fst) _ _ fun x₁ hx₁ =>
       (dist_map_le _ _ _).trans (hext₂ (conditionalSnd joint x₁) (hb.2 x₁ hx₁))
   have hstep₁ : dist mid (PMF.uniformOfFintype (Seed₂ × Out₁ × Out₂)) ≤ ε₁ := by
-    let proj : (Seed₁ × Out₁) × (Seed₂ × Out₂) → Seed₂ × Out₁ × Out₂ :=
-      fun p => (p.2.1, p.1.2, p.2.2)
+    let kernel : Out₁ → PMF (Seed₂ × Out₁ × Out₂) := fun y₁ =>
+      (PMF.uniformOfFintype (Seed₂ × Out₂)).map fun u => (u.1, y₁, u.2)
     rw [show mid = ((joint.map Prod.fst).bind fun x₁ =>
-            (PMF.uniformOfFintype Seed₁).map fun s₁ => (s₁, ext₁ x₁ s₁)).bind fun q =>
-          (PMF.uniformOfFintype (Seed₂ × Out₂)).map fun u => proj (q, u) by
-        simp only [mid, proj, ← uniformOfFintype_prod, PMF.bind_bind, PMF.bind_map, PMF.map_bind,
+            (PMF.uniformOfFintype Seed₁).map fun s₁ => ext₁ x₁ s₁).bind kernel by
+        simp only [mid, kernel, ← uniformOfFintype_prod, PMF.bind_bind, PMF.bind_map, PMF.map_bind,
           PMF.map_comp, Function.comp_def]
         congr 1 with x₁ : 1
         rw [PMF.bind_comm (PMF.uniformOfFintype Seed₂)],
       show PMF.uniformOfFintype (Seed₂ × Out₁ × Out₂) =
-        (PMF.uniformOfFintype (Seed₁ × Out₁)).bind fun q =>
-          (PMF.uniformOfFintype (Seed₂ × Out₂)).map fun u => proj (q, u) by
-        simp only [proj, ← uniformOfFintype_prod, PMF.bind_bind, PMF.bind_map, PMF.map_bind,
-          PMF.map_comp, Function.comp_def, PMF.bind_const]
+        (PMF.uniformOfFintype Out₁).bind kernel by
+        simp only [kernel, ← uniformOfFintype_prod, PMF.map_bind, PMF.map_comp, Function.comp_def]
         rw [PMF.bind_comm (PMF.uniformOfFintype Seed₂)]]
     exact (dist_bind_le _ _ _).trans (hext₁ (joint.map Prod.fst) hb.1)
   exact (dist_triangle _ mid _).trans (by linarith)
