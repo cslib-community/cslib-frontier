@@ -35,8 +35,6 @@ and ideal executions and for corrupted-client (`C = {1}`) and corrupted-server (
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_honestOPRFEnv`: exact call budget `8` for
-  `honestOPRFEnv x`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_typedPush_honestOPRFEnv`,
   `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_typedPush_real_corruptClientEnv`,
   `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_typedPush_real_corruptServerEnv`,
@@ -81,32 +79,6 @@ private theorem dummyAdv_handle_isQueryBounded {N R : Type} (κ : ℕ) (C : Fins
     ProbOracleComp.IsQueryBounded (((dummyAdversary 2 N R κ C).handle q).run s) 1 := by
   rw [show (1 : ℕ) = 1 + 0 from rfl]
   exact (ProbOracleComp.IsQueryBounded.query q).bind fun r => .pure (r, s) 0
-
-/-- `honestOPRFEnv x kappa z` makes at most `8` total calls. -/
-theorem isQueryBounded_honestOPRFEnv (x : List Bool) (κ : ℕ) (z : List Bool) :
-    OracleComp.IsQueryBounded (honestOPRFEnv (Param := Param)
-      (BlindedMsg := BlindedMsg) (RespMsg := RespMsg) x κ z) 8 := by
-  simp only [honestOPRFEnv]
-  rw [show (8 : ℕ) = 1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + 0))))))) from rfl]
-  refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-    (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-      (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun r₁ => ?_
-  rcases r₁ with _ | ((_ | m₁) | _ | _)
-  · exact .pure _ _
-  · exact .pure _ _
-  · refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-      (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun r₂ => ?_
-    rcases r₂ with _ | (_ | (_ | m₂) | _)
-    · exact .pure _ _
-    · exact .pure _ _
-    · exact .pure _ _
-    · refine (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
-        (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun y =>
-          (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun ys => ?_
-      rcases y with _ | (_ | _) <;> rcases ys with _ | (_ | _) <;> exact .pure _ _
-    · exact .pure _ _
-  · exact .pure _ _
-  · exact .pure _ _
 
 /-- Typed-push honest execution (`C = empty`) equals `scheme.correctGame kappa x` once `fuel`
 meets `ucPullBridgeFuel 8 1 = 33`. -/

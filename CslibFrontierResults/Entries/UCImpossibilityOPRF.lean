@@ -21,15 +21,6 @@ register_result "uc-impossibility-oprf" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.Protocols.UC.OPRF.PlainOPRFScheme.toProtocol_polyBounded,
-    Cslib.Crypto.Protocols.UC.OPRF.eval_fst_runFrom_foprf_corruptServer,
-    Cslib.Crypto.Protocols.UC.OPRF.corruptRouter_foprf_isBounded,
-    Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_simExtractRaw,
-    Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_corruptClientEnv,
-    Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_corruptServerEnv,
-    Cslib.Crypto.Protocols.UC.OPRF.eval_exec_honestOPRFEnv,
-    Cslib.Crypto.Protocols.UC.OPRF.eval_exec_real_corruptClientEnv,
-    Cslib.Crypto.Protocols.UC.OPRF.eval_exec_real_corruptServerEnv,
     Cslib.Crypto.Protocols.UC.OPRF.succProbability_exec_foprf_corruptClientEnv_le,
     Cslib.Crypto.Protocols.UC.OPRF.exec_foprf_corruptServerEnv_eq,
     Cslib.Crypto.Protocols.UC.OPRF.sum_succProbability_exec_foprf_corruptServerEnv_le_one,
@@ -42,7 +33,16 @@ register_result "uc-impossibility-oprf" where
     Cslib.Crypto.Protocols.UC.OPRF.not_realizes_foprf_of_perfectlyCorrect
   ]
   corollaries := [
-    Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_honestOPRFEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.PlainOPRFScheme.toProtocol_polyBounded,
+    Cslib.Crypto.Protocols.UC.OPRF.eval_fst_runFrom_foprf_corruptServer,
+    Cslib.Crypto.Protocols.UC.OPRF.corruptRouter_foprf_isBounded,
+    Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_simExtractRaw,
+    Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_honestOPRFEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_corruptClientEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_corruptServerEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.eval_exec_honestOPRFEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.eval_exec_real_corruptClientEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.eval_exec_real_corruptServerEnv,
     Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_typedPush_honestOPRFEnv,
     Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_typedPush_real_corruptClientEnv,
     Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_typedPush_real_corruptServerEnv,
@@ -64,9 +64,9 @@ register_result "uc-impossibility-oprf" where
     scheme PlainOPRFScheme (including non-programmable setup gen : Nat -> ProbComp Param with no \
     simulator trapdoor; pure plain model is Param := Unit, gen := fun _ => pure ()), any \
     output-length schedule outBits : Nat -> Nat, and any finite input set X : Finset (List Bool), \
-    summing honest correctness over X is bounded above by 1 + |X| * 2^(-outBits kappa) plus the \
-    dummy-adversary distinguishing advantages of corruptClientEnv (C = {1}, budget pB + pF + 5) \
-    and corruptServerEnv (C = {0}, budget 5 * tS + 3). In particular, when outBits kappa >= 1 \
+    honest correctness summed over x in X is bounded above by 1 + |X| * 2^(-outBits kappa) \
+    plus the dummy-adversary distinguishing advantages of corruptClientEnv (C = {1}, budget \
+    pB + pF + 5) and corruptServerEnv (C = {0}, budget 5 * tS + 3). In particular, when \
     eventually, no perfectly correct two-message plain-model scheme with polynomial blind and \
     finalize call budgets UC-realizes foprf (witnessed by X = {[], [false], [true]}). The \
     UC.TypedPush module lifts every execution identity, ideal bound, quantitative trade-off, and \
