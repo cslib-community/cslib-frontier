@@ -18,8 +18,10 @@ Original library infrastructure (no cited external theorem) factoring the weight
 budget, outer-query forwarding reduction, nonempty subroutine-state witness, and `n ≤ 1`
 zero-advantage lemma for `authGMWWordSimOfBitOT` across downstream `UC.TypedPush` lifts.
 
-Every statement holds for all `n : ℕ`, `cap`, `κ`, static `Cset : Finset (Fin n)`, and simulator
-states in the pull-based UC model (not ITM UC [Canetti2020]); private coins are uncharged.
+Every statement holds for all `n : ℕ` (with `hn : n ≤ 1` for
+`advantage_authGMWWordProtocolOfBitOT_le_zero_of_le_one`), `cap`, `κ`, static
+`Cset : Finset (Fin n)`, and simulator states in the pull-based UC model (not ITM UC
+[Canetti2020]); private coins are uncharged.
 
 ## Main results
 
