@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
-import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum

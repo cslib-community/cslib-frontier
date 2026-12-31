@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
-import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
