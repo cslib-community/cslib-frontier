@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Circuit.Encoding.RewireLogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import Mathlib.Data.List.GetD
 
 /-!
 # Printing a circuit with a hardwired prefix

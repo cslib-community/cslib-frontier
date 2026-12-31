@@ -13,9 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Correct
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Projections
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Doubled
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
