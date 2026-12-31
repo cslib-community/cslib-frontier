@@ -1216,12 +1216,12 @@ register_result "sh-chromatic-number-approximation" where
   ]
   theorems := [Cslib.Complexity.chromaticNumber_approximation_power_lower_bounds]
   scope := "For every factor ρ < 4/3 and power 0 < p < 1, SH excludes deterministic \
-    multitape search that returns a proper coloring of the declared vertices using at most \
-    ρ times their chromatic number. Randomized SH gives the same bound with error at most \
-    one third. Time is measured by 2^O((n + 1)^p) times a polynomial in the graph encoding \
-    length, where n is the number of declared vertex entries. The clock includes seed \
-    preparation and holds on every seed. The transfer checks the returned list at color \
-    bound three to decide 3-colorability."
+    multitape search for a proper coloring of the declared vertices whose number of distinct \
+    colors is at most ρ times their chromatic number. Color labels are arbitrary natural \
+    numbers. Randomized SH gives the same bound with error at most one third. Time is measured \
+    by 2^O((n + 1)^p) times a polynomial in the graph encoding length, where n counts declared \
+    vertex entries. The clock includes seed preparation and holds on every seed. The transfer \
+    renumbers the used colors before checking the list at bound three to decide 3-colorability."
 
 register_result "sh-gap-vertex-cover" where
   title := "Gap Vertex Cover vertex-count lower bounds under SH and randomized SH"

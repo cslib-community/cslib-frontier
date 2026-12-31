@@ -12,14 +12,18 @@ public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSearc
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
 public import CslibFrontier.Computability.Complexity.Problems.ChromaticNumber
 import CslibFrontier.Computability.Complexity.FineGrained.GraphProblems
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # Vertex-count lower bounds for chromatic-number approximation
 
 A proper coloring using fewer than four colors certifies 3-colorability. A search algorithm
 with approximation factor below `4/3` must return such a coloring on a 3-colorable input
-whenever it succeeds. Checking the output at color bound three gives a 3-coloring decider
-with the same power in the running time.
+whenever it succeeds. Renumbering the distinct colors used on declared vertices gives a
+bounded list for the existing three-color check. The resulting 3-coloring decider has the same
+power in the running time.
 
 ## Main definitions
 
@@ -38,47 +42,82 @@ namespace Cslib.Complexity
 
 open PromiseProblem Turing.MultiTapeTM
 
-/-- An approximate coloring assigns bounded colors to the declared vertices, with distinct
-colors on adjacent vertices. Color labels are read from the output list at their vertex's first
-occurrence, defaulting to zero for a missing entry. The clock counts declared vertex entries
-and bounds seed preparation and every run. -/
+/-- An approximate coloring uses at most `ρ` times the chromatic number many distinct colors
+on the declared vertices, with different colors on adjacent vertices. Color labels are read
+from the output list at their vertex's first occurrence, defaulting to zero for a missing entry.
+The clock counts declared vertex entries and bounds seed preparation and every run. -/
 @[expose] def ApproximatesChromaticNumberInPowerExpTime (ρ ε p : ℝ) : Prop :=
   SearchesWithErrorInPowerExpTime Set.univ
     (fun (G : Graph) (cs : List ℕ) =>
-      ∃ k : ℕ, ChromaticNumber.checkColoring (⟨G, k⟩, cs) = true ∧
-        (k : ℝ) ≤ ρ * G.induced.chromaticNumber.toNat)
+      (∀ u ∈ G.vertices, ∀ v ∈ G.vertices, G.toSimpleGraph.Adj u v →
+        colorOf G cs u ≠ colorOf G cs v) ∧
+      ((G.vertices.map (colorOf G cs)).toFinset.card : ℝ) ≤ ρ * G.induced.chromaticNumber.toNat)
     encGraph (encList encNat) ε (fun G => G.vertices.length) p
 
+private def usedColors (x : Graph × List ℕ) : List ℕ :=
+  (x.1.vertices.map (colorOf x.1 x.2)).dedup
+
+private def compactColors (x : Graph × List ℕ) : List ℕ :=
+  x.1.vertices.map fun v => (usedColors x).idxOf (colorOf x.1 x.2 v)
+
+private theorem computableInPolyTime_compactColors :
+    ComputableInPolyTime compactColors encColoredGraph (encList encNat) := by
+  have hpalette : ComputableInPolyTime usedColors encColoredGraph (encList encNat) := by
+    unfold usedColors
+    exact ComputableInPolyTime.dedup (by fun_prop)
+  unfold compactColors
+  apply ComputableInPolyTime.mapWithInput (by fun_prop)
+  exact ComputableInPolyTime.unary_to_binary.comp
+    (ComputableInPolyTime.idxOfWithInput_beq (hpalette.comp (ComputableInPolyTime.fst _ _))
+      (by fun_prop))
+
 private def checkThreeColors (x : Graph × List ℕ) : Bool :=
-  ChromaticNumber.checkColoring (⟨x.1, 3⟩, x.2)
+  ChromaticNumber.checkColoring (⟨x.1, 3⟩, compactColors x)
+
+private theorem computableInPolyTime_checkThreeColors :
+    ComputableInPolyTime checkThreeColors encColoredGraph encBool := by
+  unfold checkThreeColors
+  exact ChromaticNumber.computableInPolyTime_checkColoring.comp
+    (ComputableInPolyTime.prod (by fun_prop) computableInPolyTime_compactColors)
+
+-- Arbitrary labels on the endpoints of a single edge still need just two colors.
+private example : checkThreeColors (⟨[0, 1], [(0, 1)]⟩, [8, 11]) = true := by decide
 
 private theorem solvesThreeColoring_of_approximatesChromaticNumber {ρ p : ℝ} {E : ErrorModel}
     (hρ : ρ < 4 / 3) (h : ApproximatesChromaticNumberInPowerExpTime ρ E.yesErr p) :
     SolvesWithErrorInPowerExpTime (ofSet ThreeColoring) encGraph E
       (fun G => G.vertices.length) p := by
   refine SearchesWithErrorInPowerExpTime.solvesWithError h (Set.subset_univ _)
-    (test := checkThreeColors) (by fun_prop [checkThreeColors]) ?_ ?_
+    computableInPolyTime_checkThreeColors ?_ ?_
   · intro G hG cs hcs
-    obtain ⟨k, hcoloring, hbound⟩ := hcs
+    obtain ⟨hproper, hbound⟩ := hcs
     have hχ : G.induced.chromaticNumber ≤ (3 : ℕ) :=
       mem_ChromaticNumber_iff_chromaticNumber_le.1 hG
     have hχ' : G.induced.chromaticNumber.toNat ≤ 3 := ENat.toNat_le_toNat hχ (by simp)
-    have hk : (k : ℝ) < 4 := calc
-      (k : ℝ) ≤ ρ * G.induced.chromaticNumber.toNat := hbound
+    have hk : ((usedColors (G, cs)).length : ℝ) < 4 := calc
+      ((usedColors (G, cs)).length : ℝ) ≤ ρ * G.induced.chromaticNumber.toNat := by
+        simpa only [usedColors, List.card_toFinset] using hbound
       _ ≤ max ρ 0 * 3 := mul_le_mul (le_max_left _ _) (by exact_mod_cast hχ')
         (Nat.cast_nonneg _) (le_max_right _ _)
       _ < 4 := by linarith [max_lt hρ (by norm_num : (0 : ℝ) < 4 / 3)]
-    have hk' : k ≤ 3 := by
-      have : k < 4 := by exact_mod_cast hk
+    have hk' : (usedColors (G, cs)).length ≤ 3 := by
+      have : (usedColors (G, cs)).length < 4 := by exact_mod_cast hk
       omega
-    obtain ⟨hlt, hadj⟩ := (ChromaticNumber.checkColoring_iff (⟨G, k⟩, cs)).1 hcoloring
-    exact (ChromaticNumber.checkColoring_iff (⟨G, 3⟩, cs)).2
-      ⟨fun v hv => (hlt v hv).trans_le hk', hadj⟩
+    have hmem {v} (hv : v ∈ G.vertices) : colorOf G cs v ∈ usedColors (G, cs) :=
+      List.mem_dedup.2 (List.mem_map_of_mem hv)
+    refine (ChromaticNumber.checkColoring_iff (⟨G, 3⟩, compactColors (G, cs))).2 ⟨?_, ?_⟩
+    · intro v hv
+      simp only [compactColors, colorOf_map hv]
+      exact (List.idxOf_lt_length_iff.2 (hmem hv)).trans_le hk'
+    · intro u hu v hv hadj
+      simp only [compactColors, colorOf_map hu, colorOf_map hv]
+      exact fun heq => hproper u hu v hv hadj ((List.idxOf_inj (hmem hu)).1 heq)
   · intro G hG cs
     cases hcheck : checkThreeColors (G, cs)
     · rfl
-    · obtain ⟨hlt, hadj⟩ := (ChromaticNumber.checkColoring_iff (⟨G, 3⟩, cs)).1 hcheck
-      exact (hG (mem_KColoring_iff.2 ⟨colorOf G cs, hlt, hadj⟩)).elim
+    · obtain ⟨hlt, hadj⟩ :=
+        (ChromaticNumber.checkColoring_iff (⟨G, 3⟩, compactColors (G, cs))).1 hcheck
+      exact (hG (mem_KColoring_iff.2 ⟨colorOf G (compactColors (G, cs)), hlt, hadj⟩)).elim
 
 /-- Under SH and randomized SH, deterministic and bounded-error algorithms, respectively, cannot
 return a coloring with approximation factor `ρ < 4/3` at any positive power below one in the
