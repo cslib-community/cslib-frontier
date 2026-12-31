@@ -34,9 +34,15 @@ register_result "aumullerlebedapagh2021-alp-privacy" where
     Cslib.Privacy.stochasticRound_expected_abs_err,
     Cslib.Privacy.alp1Sketch_apply_le
   ]
-  review := .recorded
-  reviewNote := "Pending independent separate-context 6-point primary-source audit against \
-    arXiv:2106.10068v2."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) by tholop-source-alp-projection at commit \
+    0f81ba5549e98b3ecca4894182e430a3d1f122f3 (meaning hash 0960940f12bcbb3c) against \
+    AumullerLebedaPagh2021 (arXiv:2106.10068v2 [cs.CR], 27 September 2021, SHA-256 \
+    d9a50dc5062a1174ff573e4a6135357b6b46297f609420c215979a0db88e440d: §2 Lemma 2.8 p. 3, \
+    §4 Alg. 2 p. 4, Lem. 4.1 pp. 5–6, Alg. 3 p. 6, Lem. 4.12 pp. 8–9, Algs. 4–5 p. 9), \
+    inspecting all opened definitions, registered theorems and corollaries, docstrings, scope, \
+    axioms, and inline witnesses (6-point check PASS)."
   scope := "Exact discrete-PMF formalization of the Approximate Laplace Projection (ALP) mechanism \
     from [AumullerLebedaPagh2021, §2, §4] (corresponding to OpenDP's make_alp_queryable \
     primitive), packaged as OpenDP Measurement values (alpProjectionMeasurement, \
@@ -77,9 +83,15 @@ register_result "aumullerlebedapagh2021-alp-utility" where
     Cslib.Probability.PMF.piFin_coin_lastNonneg_expect_le,
     Cslib.Probability.PMF.piFin_coin_lastNonneg_tail_lt
   ]
-  review := .recorded
-  reviewNote := "Pending independent separate-context 6-point primary-source audit against \
-    arXiv:2106.10068v2."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) by tholop-source-alp-projection at commit \
+    0f81ba5549e98b3ecca4894182e430a3d1f122f3 (meaning hash 6ad9b7263223a337) against \
+    AumullerLebedaPagh2021 (arXiv:2106.10068v2 [cs.CR], 27 September 2021, SHA-256 \
+    d9a50dc5062a1174ff573e4a6135357b6b46297f609420c215979a0db88e440d: §4 pp. 6–9, Lem. 4.4 \
+    pp. 6–7, Lems. 4.6–4.7 p. 7, Lems. 4.8–4.11 p. 8, Lems. 4.14–4.15 p. 9, Appendix A p. 14), \
+    inspecting all opened definitions, registered theorems and corollaries, docstrings, scope, \
+    axioms, and inline witnesses (6-point check PASS)."
   scope := "Exact non-asymptotic utility analysis for ALP1 and ALP over arbitrary finite index \
     types ι, column counts m satisfying β ≤ m * α (resp. β * ε ≤ m * α), and independent \
     two-universal hash families (Cslib.Probability.IsTwoUniversal) with no [Fintype Seed] \
