@@ -296,8 +296,8 @@ wrap-around. When `r` runs out with count `c`, the fragment exits to `exit c`. -
 
 /-- **Division with remainder**, from any count `c < B`: the fragment adds `(c + v) / B` to `t`,
 clears `r` and exits to `exit ((c + v) % B)`, where `v` is the contents of `r`. -/
-theorem divLoop_spec' {r t B b : ℕ} {exit : ℕ → ℕ} (h : M.HasCode b (divLoop r t B b exit))
-    (hrt : r ≠ t) {c : ℕ} (hc : c < B) (regs : ℕ → ℕ) :
+private theorem divLoop_spec' {r t B b : ℕ} {exit : ℕ → ℕ}
+    (h : M.HasCode b (divLoop r t B b exit)) (hrt : r ≠ t) {c : ℕ} (hc : c < B) (regs : ℕ → ℕ) :
     Reaches₁ M.step ⟨b + c, regs⟩
       ⟨exit ((c + regs r) % B), update (update regs r 0) t (regs t + (c + regs r) / B)⟩ := by
   have hdec : ∀ c < B, M.prog[b + c]? = some (.dec r (b + c + 1) (exit c)) := fun c hc =>
