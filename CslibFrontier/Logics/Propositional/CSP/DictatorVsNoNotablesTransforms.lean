@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Dual
 public import CslibFrontier.Logics.Propositional.CSP.DictatorVsNoNotables
 public import CslibFrontier.Logics.Propositional.CSP.HastadTest
+import CslibFrontier.Foundations.BooleanAnalysis.NoiseContraction
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Foundations.Probability.CoordinateExpectation
 import Mathlib.Tactic.Linarith
@@ -120,37 +122,6 @@ private theorem expectedSatFraction_flatMap_toList {Rel V Ω : Type*} [Fintype �
       ring
   rw [expectedSatFraction_def, hsum, hlen, Nat.cast_mul, mul_comm (F.length : ℝ),
     mul_div_mul_left _ _ hcard]
-
-private theorem expect_prod_fin_castLE {α : Type*} [Fintype α] [Nonempty α]
-    {k rMax : ℕ} (hk : k ≤ rMax) (S : Finset (Fin k)) (h : Fin k → α → ℝ) :
-    𝔼 m : Fin rMax → α, (∏ i ∈ S, h i (m ⟨i.val, lt_of_lt_of_le i.isLt hk⟩)) =
-      ∏ i ∈ S, 𝔼 a : α, h i a := by
-  let g : Fin rMax → α → ℝ := fun j a =>
-    if hj : j.val < k then (if ⟨j.val, hj⟩ ∈ S then h ⟨j.val, hj⟩ a else 1) else 1
-  have hg_emb (i : Fin k) (hi : i ∈ S) (a : α) : g (Fin.castLEEmb hk i) a = h i a := by
-    simp [g, i.isLt, hi]
-  have hpoint (m : Fin rMax → α) :
-      ∏ i ∈ S, h i (m (Fin.castLEEmb hk i)) = ∏ j : Fin rMax, g j (m j) := by
-    rw [← Finset.prod_subset (subset_univ (S.map (Fin.castLEEmb hk))), Finset.prod_map]
-    · exact Finset.prod_congr rfl fun i hi => (hg_emb i hi _).symm
-    · intro j _ hj
-      simp only [g]
-      split_ifs with hlt hmem
-      · exact absurd (Finset.mem_map.2 ⟨(⟨j.val, hlt⟩ : Fin k), hmem, Fin.ext rfl⟩) hj
-      · rfl
-      · rfl
-  simp_rw [show ∀ m : Fin rMax → α,
-      (∏ i ∈ S, h i (m ⟨i.val, lt_of_lt_of_le i.isLt hk⟩)) = ∏ j : Fin rMax, g j (m j) from hpoint,
-    ← Cslib.ForMathlib.Fintype.prod_expect g]
-  rw [← Finset.prod_subset (subset_univ (S.map (Fin.castLEEmb hk))), Finset.prod_map]
-  · exact Finset.prod_congr rfl fun i hi =>
-      Finset.expect_congr rfl fun a _ => hg_emb i hi a
-  · intro j _ hj
-    simp only [g]
-    split_ifs with hlt hmem
-    · exact absurd (Finset.mem_map.2 ⟨(⟨j.val, hlt⟩ : Fin k), hmem, Fin.ext rfl⟩) hj
-    · exact expect_const univ_nonempty 1
-    · exact expect_const univ_nonempty 1
 
 private theorem exists_arity_bound {Rel : Type*} (hfin : Finite Rel) (arity : Rel → ℕ) :
     ∃ rMax : ℕ, ∀ r : Rel, arity r ≤ rMax := by
@@ -376,38 +347,45 @@ private theorem expect_foldConstraint_satProb {n : ℕ} (sem : Rel → List Bool
         ∑ a : Fin c.scope.length → Bool,
           meanWeight (fun i => g (if mPrefix i then fun j => !c.scope[i] j else c.scope[i])) a *
             if sem c.rel (List.ofFn (mPrefix + a)) then 1 else 0 := by
-      refine satProb_eq_sum_of_length_eq sem c' g hclen _ _ (fun i => ?_) fun a => ?_
-      · simp only [c', foldConstraint, mPrefix, List.getElem_zipWith,
-          List.getElem_take, List.getElem_ofFn, Fin.getElem_fin]
-        rfl
-      · have hm_len : ((List.ofFn m).take c.scope.length).length = c.scope.length := by
-          simp [List.length_take, hk]
-        have hxs_len : (List.ofFn a).length = c.scope.length := by simp [hclen]
-        rw [show c'.rel = negRel c.rel ((List.ofFn m).take c.scope.length) from rfl,
-          hSem _ _ hm_len hxs_len]
+      refine satProb_eq_sum_of_length_eq sem c' g hclen _ _ (fun i => by
+        simp only [c', foldConstraint, mPrefix, List.getElem_zipWith, List.getElem_take,
+          List.getElem_ofFn, Fin.getElem_fin]
+        rfl) fun a => ?_
+      · rw [show c'.rel = negRel c.rel ((List.ofFn m).take c.scope.length) from rfl,
+          hSem _ _ (by simp [List.length_take, hk]) (by simp [hclen])]
         congr 1
-        refine List.ext_getElem (by simp [hm_len, hxs_len]) fun i hi _ => ?_
-        simp [mPrefix, Pi.add_apply, Bool.add_eq_xor]
+        exact List.ext_getElem (by simp [List.length_take, hk, hclen]) fun i hi _ => by
+          simp [mPrefix, Pi.add_apply, Bool.add_eq_xor]
     rw [hsat, ← sum_meanWeight_mul_eq_sum_fourierCoeff]
     refine Finset.sum_nbij (fun a => mPrefix + a) (fun _ _ => mem_univ _)
       (fun a₁ _ a₂ _ heq => add_left_cancel heq)
       (fun a _ => ⟨mPrefix + a, mem_univ _, funext fun i => by
         simp [Pi.add_apply, Bool.add_eq_xor]⟩)
       fun a _ => ?_
-    congr 1
-    simp only [meanWeight_def]
-    refine Finset.prod_congr rfl fun i _ => ?_
+    rw [meanWeight_def, meanWeight_def]
+    refine congrArg (· * _) (Finset.prod_congr rfl fun i _ => ?_)
     cases hm : m ⟨i.val, lt_of_lt_of_le i.isLt hk⟩ <;> cases ha : a i <;>
       simp [mPrefix, hm, ha, signVal, Pi.add_apply, Bool.add_eq_xor]
   simp_rw [hprob]
   rw [Finset.expect_sum_comm, Constraint.satProb_eq_sum_fourierCoeff]
   refine Finset.sum_congr rfl fun S _ => ?_
-  rw [← mul_expect, expect_prod_fin_castLE hk S
-    (fun i b => signVal b * g (if b then fun j => !c.scope[i] j else c.scope[i]))]
+  rw [← mul_expect]
+  let f : Fin rMax → Bool → ℝ := fun j b =>
+    if hj : j.val < c.scope.length then
+      signVal b * g (if b then fun l => !(c.scope[j.val]'hj) l else c.scope[j.val]'hj)
+    else 1
+  have hmap (m : Fin rMax → Bool) :
+      (∏ i ∈ S, signVal (m ⟨i.val, lt_of_lt_of_le i.isLt hk⟩) *
+        g (if m ⟨i.val, lt_of_lt_of_le i.isLt hk⟩ then fun j => !c.scope[i] j else c.scope[i])) =
+      ∏ j ∈ S.map (Fin.castLEEmb hk), f j (m j) := by
+    rw [Finset.prod_map]
+    exact Finset.prod_congr rfl fun i _ => by simp [f, Fin.castLEEmb, Fin.castLE]
+  simp_rw [hmap, ← Cslib.ForMathlib.Fintype.prod_expect_subset, Finset.prod_map]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [expect_eq_sum_div_card]
-  simp only [card_univ, Fintype.card_bool, Fintype.sum_bool, signVal_true, signVal_false,
+  simp only [f, Fin.castLEEmb_apply, Fin.val_castLE, i.isLt, ↓reduceDIte, Fin.getElem_fin,
+    card_univ, Fintype.card_bool, Fintype.sum_bool, signVal_true, signVal_false,
     Bool.false_eq_true, ↓reduceIte, oddPart_apply, Nat.cast_ofNat]
   ring
 
@@ -579,11 +557,21 @@ private theorem expect_smoothConstraint_satProb {a q rMax n : ℕ} (hq : 0 < q) 
   simp_rw [hprob]
   rw [Finset.expect_sum_comm, Constraint.satProb_eq_sum_fourierCoeff]
   refine Finset.sum_congr rfl fun S _ => ?_
-  rw [← mul_expect, expect_prod_fin_castLE hk S
-    (fun (j : Fin c.scope.length) (m : Fin n → Fin q) =>
-      h (c.scope[j] + fun i => decide ((m i : ℕ) < a)))]
+  rw [← mul_expect]
+  let f : Fin rMax → (Fin n → Fin q) → ℝ := fun j m =>
+    if hj : j.val < c.scope.length then
+      h (c.scope[j.val]'hj + fun i => decide ((m i : ℕ) < a))
+    else 1
+  have hmap (ms : Fin rMax → Fin n → Fin q) :
+      (∏ j ∈ S, h (c.scope[j] +
+        fun i => decide ((ms ⟨j.val, lt_of_lt_of_le j.isLt hk⟩ i : ℕ) < a))) =
+      ∏ j ∈ S.map (Fin.castLEEmb hk), f j (ms j) := by
+    rw [Finset.prod_map]
+    exact Finset.prod_congr rfl fun j _ => by simp [f, Fin.castLEEmb, Fin.castLE]
+  simp_rw [hmap, ← Cslib.ForMathlib.Fintype.prod_expect_subset, Finset.prod_map]
   congr 1
   refine Finset.prod_congr rfl fun j _ => ?_
+  simp only [f, Fin.castLEEmb_apply, Fin.val_castLE, j.isLt, ↓reduceDIte, Fin.getElem_fin]
   rw [noiseOp, show (1 - (1 - 2 * (a : ℝ) / q)) / 2 = a / q by ring]
   exact expect_fin_lt_eq_bernoulliAverage hq ha fun P => h (c.scope[j] + P)
 
@@ -602,22 +590,6 @@ theorem expectedSatFraction_smoothTest {a q rMax n : ℕ} (hq : 0 < q) (ha : a �
   congr 2
   refine congrArg List.sum (List.map_congr_left fun c hc => ?_)
   rw [expect_smoothConstraint_satProb hq ha sem h (hrMax c hc)]
-
-private theorem abs_noiseOp_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) {h : (ι → Bool) → ℝ} (hh : ∀ x, |h x| ≤ 1)
-    (x : ι → Bool) : |noiseOp ρ h x| ≤ 1 := by
-  have hp0 : (0 : ℝ) ≤ (1 - ρ) / 2 := by linarith
-  have hp1 : (1 - ρ) / 2 ≤ 1 := by linarith
-  refine abs_le.2 ⟨?_, ?_⟩
-  · exact (bernoulliAverage_const _ (-1)).symm.trans_le
-      (bernoulliAverage_mono hp0 hp1 fun P => (abs_le.1 (hh (x + P))).1)
-  · exact (bernoulliAverage_mono hp0 hp1 fun P => (abs_le.1 (hh (x + P))).2).trans_eq
-      (bernoulliAverage_const _ 1)
-
-private theorem expect_fin_lt_indicator {q a : ℕ} (ha : a ≤ q) :
-    𝔼 d : Fin q, (if (d : ℕ) < a then (1 : ℝ) else 0) = (a : ℝ) / q := by
-  rw [expect_eq_sum_div_card, card_univ, Fintype.card_fin, sum_boole,
-    Fin.card_filter_val_lt, min_eq_right ha]
 
 private theorem one_sub_expect_smoothConstraint_dictator_le {a q rMax n : ℕ} (hq : 0 < q)
     (ha : a ≤ q) (sem : Rel → List Bool → Bool) {c : Constraint Rel (Fin n → Bool)}
@@ -667,7 +639,7 @@ private theorem one_sub_expect_smoothConstraint_dictator_le {a q rMax n : ℕ} (
         if (m i : ℕ) < a then (1 : ℝ) else 0),
         Finset.expect_pi_eval (j := i) (F := fun d : Fin q =>
           if (d : ℕ) < a then (1 : ℝ) else 0),
-        expect_fin_lt_indicator ha]
+        Cslib.ForMathlib.Fin.expect_fin_lt ha]
     simp [hterm]
   linarith
 
@@ -796,7 +768,9 @@ theorem isDictatorVsNoNotables_smoothTest_of_isDictatorVsNoInfluentials
     · rw [expectedSatFraction_smoothTest hq ha sem
         (fun c hc => (hU.wellFormed n hn c hc).le.trans (hrMax c.rel))]
       refine hsound ε hε hε1 n hn (noiseOp (1 - 2 * a / q) h)
-        (abs_noiseOp_le_one (by linarith) (by linarith) hh) fun i => ?_
+        (fun x => (abs_noiseOp_le (by linarith) (by linarith) h x).trans
+          ((noiseOp_mono (by linarith) (by linarith) hh x).trans_eq (noiseOp_const _ 1 x)))
+        fun i => ?_
       have h1 := influence_noiseOp_le_stableInfluence (by linarith : (0 : ℝ) ≤ 1 - 2 * a / q)
         (by linarith) i h
       have h2 := stableInfluence_mono (by linarith : (0 : ℝ) ≤ 1 - 2 * a / q)
