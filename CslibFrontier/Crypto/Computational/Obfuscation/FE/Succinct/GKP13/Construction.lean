@@ -15,10 +15,9 @@ public import CslibFrontier.Crypto.Computational.Obfuscation.FE.Succinct.GKP13.P
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 public import CslibFrontier.Crypto.Primitives.PRG.NC0
 
-import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.IntBox
+import CslibFrontier.Crypto.Computational.AdvancedEnc.ABE.BGG14.EncryptOfVal
+import CslibFrontier.Crypto.Primitives.Garbling.FoundationsAsymptotic
 import CslibFrontier.Crypto.Primitives.Garbling.SubExp
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -49,12 +48,14 @@ security are proved in the companion `EncTime` and `Security` modules.
   encodings.
 * `Cslib.Crypto.Obfuscation.FE.GKP13.GKP13Mpk`, `GKP13Msk`, `GKP13Sk`, `GKP13OutputCt`,
   `GKP13Ct`: master keys, function secret keys, and ciphertexts.
-* `Cslib.Crypto.Obfuscation.FE.GKP13.KeyGenInput`, `EncInput` (`encCompact`, `encLinear`, `enc`),
+* `Cslib.Crypto.Obfuscation.FE.GKP13.KeyGenInput`, `EncInput` (`encCompact`, `enc`),
   `EncShared`, `DecInput`: runtime input structures with framing encodings.
 * `Cslib.Crypto.Obfuscation.FE.GKP13.setup`, `keyGen`, `encBase`, `encOneOutput`, `enc`,
   `decOneOutput`, `dec`: full GKP+13 PK-FE algorithms.
 * `Cslib.Crypto.Obfuscation.FE.GKP13.garbledFnLen`, `outputCtMaxLen`, `ctMaxLen`: explicit
-  ciphertext length bounds strictly linear in `outLen` and independent of circuit size `S`.
+  ciphertext length bounds linear in `P.outLen` for fixed `P.abe` (giving
+  `P.outLen * poly(λ, l, D, log P.outLen)` under `P.WellFormed`) and independent of circuit size
+  `S`.
 
 ## Main results
 
@@ -73,16 +74,19 @@ security are proved in the companion `EncTime` and `Security` modules.
   Circuits and Succinct Functional Encryption*, STOC 2013 (ePrint 2012/733; bibliographic
   background; exact section/lemma locators are not audited here).
 * Builds natively on `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
-  Apache-2.0, `origin/main` commit `9071a64f565b03f04deb386b57b032f3fafc6500`):
+  Apache-2.0, `origin/main` commit `bc35376e4625ddece4e44cce147c862fe533ccef`):
   `CslibFrontier/Crypto/Computational/AdvancedEnc/ABE/BGG14/Construction.lean`,
+  `CslibFrontier/Crypto/Computational/AdvancedEnc/ABE/BGG14/EncryptOfVal.lean`,
   `CslibFrontier/Crypto/Computational/GGM/Evaluation.lean`,
   `CslibFrontier/Crypto/Computational/Homomorphic/PrimeGSW/Basic.lean`,
   `CslibFrontier/Crypto/Primitives/Garbling/PointPermute.lean`,
   `CslibFrontier/Crypto/Primitives/Garbling/SubExp.lean`,
   `CslibFrontier/Crypto/Primitives/PRG/NC0.lean`,
-  `CslibFrontier/Crypto/Computational/Obfuscation/FE/Succinct/GKP13/PolicyCircuits.lean`, and
-  `CslibFrontier/Crypto/Computational/Obfuscation/FE/Succinct/GKP13/DecryptionGarble.lean`
-  (Samuel Schlesinger).
+  `CslibFrontier/Crypto/Computational/Obfuscation/FE/Succinct/GKP13/PolicyCircuits.lean`,
+  `CslibFrontier/Crypto/Computational/Obfuscation/FE/Succinct/GKP13/DecryptionGarble.lean`, and
+  `CslibFrontier/Languages/Probabilistic/Traverse.lean` (Samuel Schlesinger), and
+  `CslibFrontier/Crypto/Primitives/Garbling/FoundationsAsymptotic.lean`
+  (Samuel Schlesinger, Phillipp Schoppmann).
 -/
 
 public section
@@ -261,12 +265,6 @@ namespace EncInput
 length is `poly(λ, l, D, log outLen)`, independent of circuit size `S`. -/
 enc_structure encCompact : EncInput where
   params : GKP13Params.encCompact, mpk : BGG14Mpk.enc, msg : encBits
-
-/-- Succinct linear-in-`outLen` framing encoding of `EncInput`: `encCompact` paired with
-`encUnary inp.params.outLen`, of total length `2 * |encCompact inp| + 1 + inp.params.outLen`. -/
-@[expose] def encLinear : EncInput ↪ List Bool :=
-  ⟨fun inp => encProd EncInput.encCompact encUnary (inp, inp.params.outLen),
-    fun _ _ h => (Prod.mk.inj ((encProd EncInput.encCompact encUnary).injective h)).1⟩
 
 /-- Standard framing encoding of `EncInput` with `params.outLen` in unary. -/
 enc_structure enc : EncInput where
@@ -522,34 +520,6 @@ theorem isPPTOn_keyGen :
   simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
     PMF.bind_bind, PMF.pure_bind, PMF.map, Function.comp_def]
 
-private theorem isPPTOn_bggEncrypt_of_val {P : α → BGG14Params} {mpk : α → BGG14Mpk}
-    {attrs : α → List Bool} {msg : α → Bool}
-    (hP : ComputableInPolyTime P e BGG14Params.enc)
-    (hmpk : ComputableInPolyTime mpk e BGG14Mpk.enc)
-    (hattrs : ComputableInPolyTime attrs e encBits)
-    (hmsg : ComputableInPolyTime msg e encBool)
-    {sampleNoise : (a : α) → ProbComp (ZMod (P a).modulus)}
-    (hval : IsPPTOn e encNat (fun a => ZMod.val <$> sampleNoise a)) :
-    IsPPTOn e BGG14Ct.enc
-      (fun a => BGG14.encrypt (P a) (sampleNoise a) (mpk a) (attrs a) (msg a)) := by
-  have _ : ComputableInPolyTime
-      (fun q : ((((α × List ℕ) × List ℕ) × ℕ) × List ℤ) =>
-        BGG14.assembleCiphertext (P q.1.1.1.1) (mpk q.1.1.1.1) (attrs q.1.1.1.1)
-          (msg q.1.1.1.1) q.1.1.1.2 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd (encProd e (encList encNat)) (encList encNat)) encNat)
-        (encList encIntBin))
-      BGG14Ct.enc := by
-    have hdiv : ComputableInPolyTime
-        (fun q : ((((α × List ℕ) × List ℕ) × ℕ) × List ℤ) =>
-          (((P q.1.1.1.1).modulus / 2 : ℕ) : ℤ))
-        (encProd (encProd (encProd (encProd e (encList encNat)) (encList encNat)) encNat)
-          (encList encIntBin)) encIntBin :=
-      intBin_natCast.comp (binary_div' (by polytime) (const 2))
-    polytime [BGG14.assembleCiphertext, RowTable.tabulate]
-  have _ := @isPPTOn_sampleModNat
-  have _ := @isPPTOn_sampleIntBox
-  realize_ppt [BGG14.encrypt]
-
 private theorem isPPTOn_gswKeyGen_of_val {k m p prec : α → ℕ}
     (hk : ComputableInPolyTime k e encUnary) (hm : ComputableInPolyTime m e encUnary)
     (hp : ComputableInPolyTime p e encNat) (hprec : ComputableInPolyTime prec e encUnary)
@@ -601,24 +571,6 @@ theorem isPPTOn_encBase_compact {inp : α → EncInput}
   simp only [encBase, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
     PMF.bind_bind, PMF.pure_bind, PMF.map, Function.comp_def]
 
-private theorem isPPTOn_pointPermute_garble (prg : PRG.NC0PRGFamily) {k : α → ℕ}
-    {f : α → ValidCircuit}
-    (hk : ComputableInPolyTime k e encUnary) (hf : ComputableInPolyTime f e encValidCircuit) :
-    IsPPTOn e Scheme.encGarbled
-      (fun a => (PointPermute.scheme (GGM.eval prg.doublingWord)).garble (k a) (f a)) := by
-  have heff := pointPermute_nc0_isEfficient prg
-  have hcoins : ComputableInPolyTime
-      (fun a => (PointPermute.scheme (GGM.eval prg.doublingWord)).coins (k a) (f a)) e encUnary :=
-    heff.coins.comp (hk.prod hf)
-  have hgb : ComputableInPolyTime
-      (fun q : α × List Bool =>
-        (PointPermute.scheme (GGM.eval prg.doublingWord)).gb (k q.1) (f q.1) q.2)
-      (encProd e encBits) Scheme.encGarbled :=
-    heff.gb.comp ((hk.comp (fst e encBits)).prod
-      ((hf.comp (fst e encBits)).prod (snd e encBits)))
-  refine ((IsPPTOn.of_seeded hcoins hgb)).congr fun a => ?_
-  simp only [Scheme.eval_garble, BitString.eval_sampleList, ProbComp.eval_map]
-
 private theorem computableInPolyTime_encLabelAttr {inp : α → EncInput}
     (hinp : ComputableInPolyTime inp e EncInput.encCompact) :
     ComputableInPolyTime
@@ -667,29 +619,22 @@ private theorem isPPTOn_encOneOutput_labelCts {inp : α → EncInput}
     ((fst (encShared e) encNat).comp (fst encQ Scheme.encGarbled))
   have hPP := EncInput.encCompact_params_polyTime (hinp.comp haP)
   have hqR := fst encP encUnary
-  have hposU : ComputableInPolyTime
-      (fun r : ((EncShared α × ℕ) × Scheme.Garbled) × ℕ =>
-        r.2 / ((inp r.1.1.1.input).params.gcK + 2) * ((inp r.1.1.1.input).params.gcK + 2) +
-          r.2 % ((inp r.1.1.1.input).params.gcK + 2))
-      (encProd encP encUnary) encUnary :=
-    (snd encP encUnary).of_enc_eq fun r => congrArg encUnary (Nat.div_add_mod' r.2 _)
-  have hbgg := isPPTOn_bggEncrypt_of_val
-    (GKP13Params.encCompact_abe_polyTime (hPP.comp hqR))
-    ((EncInput.encCompact_mpk_polyTime (hinp.comp haP)).comp hqR)
-    (computableInPolyTime_encLabelAttr hinp)
-    (bitsGetDWithInput (Scheme.encGarbled_encInfo_polyTime ((snd encQ Scheme.encGarbled).comp hqR))
-      hposU false)
+  have hbgg := BGG14.isPPTOn_encrypt_of_val
+    (BGG14.EncryptInput.enc_mk_polyTime
+      (GKP13Params.encCompact_abe_polyTime (hPP.comp hqR))
+      ((EncInput.encCompact_mpk_polyTime (hinp.comp haP)).comp hqR)
+      (computableInPolyTime_encLabelAttr hinp)
+      (bitsGetDWithInput
+        (Scheme.encGarbled_encInfo_polyTime ((snd encQ Scheme.encGarbled).comp hqR))
+        ((snd encP encUnary).of_enc_eq fun r =>
+          congrArg encUnary (Nat.div_add_mod' r.2 ((inp r.1.1.1.input).params.gcK + 2)))
+        false))
     (habe.preprocess (haP.comp hqR))
-  have hlenU : ComputableInPolyTime
-      (fun p : (EncShared α × ℕ) × Scheme.Garbled =>
-        2 * ciphertextWidth (inp p.1.1.input).params.fheK (inp p.1.1.input).params.fheP *
-          ((inp p.1.1.input).params.gcK + 2))
-      encP encUnary := by
-    have _ := computableInPolyTime_ciphertextWidth
-      (GKP13Params.encCompact_fheK_polyTime hPP) (GKP13Params.encCompact_fheP_polyTime hPP)
-    have _ := GKP13Params.encCompact_gcK_polyTime hPP
-    polytime
-  exact hbgg.mapMWith (range.comp hlenU)
+  refine hbgg.mapMWith (range.comp ?_)
+  have _ := computableInPolyTime_ciphertextWidth
+    (GKP13Params.encCompact_fheK_polyTime hPP) (GKP13Params.encCompact_fheP_polyTime hPP)
+  have _ := GKP13Params.encCompact_gcK_polyTime hPP
+  polytime
 
 /-- `encOneOutput` runs in uniform strict PPT on compact shared state and binary output index `o`
 (`encProd (encShared e) encNat`), so its time and coin budget are polynomial in the compact input
@@ -704,9 +649,10 @@ theorem isPPTOn_encOneOutput_compact (prg : PRG.NC0PRGFamily) {inp : α → EncI
   let encQ := encProd (encShared e) encNat
   have hsh := fst (encShared e) encNat
   have hP := EncInput.encCompact_params_polyTime (hinp.comp (encShared_input_polyTime hsh))
-  have hgarb := isPPTOn_pointPermute_garble prg (GKP13Params.encCompact_gcK_polyTime hP)
-    (computableInPolyTime_decValidCircuit (GKP13Params.encCompact_fheK_polyTime hP)
-      (GKP13Params.encCompact_fheP_polyTime hP) (encShared_skFhe_polyTime hsh))
+  have hgarb := (Scheme.isPPTOn_garble (pointPermute_nc0_isEfficient prg)).preprocess
+    ((GKP13Params.encCompact_gcK_polyTime hP).prod
+      (computableInPolyTime_decValidCircuit (GKP13Params.encCompact_fheK_polyTime hP)
+        (GKP13Params.encCompact_fheP_polyTime hP) (encShared_skFhe_polyTime hsh)))
   have hstep := hgarb.keep_input.bind (isPPTOn_encOneOutput_labelCts hinp habe).keep_input
   have hmk : ComputableInPolyTime
       (fun r : ((EncShared α × ℕ) × Scheme.Garbled) × List BGG14Ct =>
@@ -801,7 +747,7 @@ theorem computableInPolyTime_dec (prg : PRG.NC0PRGFamily) :
 
 end Efficiency
 
-/-! ### 4. Ciphertext compactness (linear in `outLen`, independent of circuit size `S`) -/
+/-! ### 4. Ciphertext compactness (linear in `P.outLen` for fixed `P.abe`, independent of `S`) -/
 
 /-- Exact bit length of the garbled `PrimeGSW` decryption circuit `F_o`, depending only on
 `(gcK, fheK, fheP)` and independent of `skFhe`, `outLen`, and circuit size `S`. -/
@@ -818,23 +764,12 @@ end Efficiency
       2 * ciphertextWidth P.fheK P.fheP * (P.gcK + 2) *
         (2 * BGG14.ctMaxLen P.abe.attrLen P.abe.n P.abe.mbar P.abe.width P.abe.modulus + 1))
 
-/-- Explicit upper bound on `(GKP13Ct.enc ct).length`: strictly linear (degree 1) in `P.outLen`,
-polynomial in `(P.abe, P.fheK, bitWidth P.fheP, P.gcK, P.msgLen)`, and strictly independent of
-circuit size `S`. -/
+/-- Explicit upper bound on `(GKP13Ct.enc ct).length`: linear (degree 1) in `P.outLen` for fixed
+`P.abe`, giving `P.outLen * poly(λ, l, D, log P.outLen)` under `P.WellFormed` and strictly
+independent of circuit size `S`. -/
 @[expose] def ctMaxLen (P : GKP13Params) : ℕ :=
   2 * (P.msgLen * (2 * ciphertextWidth P.fheK P.fheP + 1)) + 1 +
     P.outLen * (2 * outputCtMaxLen P + 1)
-
-private theorem mem_support_range_getD {β : Type} {prog : ℕ → ProbComp β} {n : ℕ}
-    {xs : List β} (hxs : xs ∈ (ProbComp.eval ((List.range n).mapM prog)).support)
-    (d : β) {i : ℕ} (hi : i < n) :
-    xs.getD i d ∈ (ProbComp.eval (prog i)).support := by
-  have hfa := (ProbComp.mem_support_mapM_iff ..).mp hxs
-  have hi1 : i < (List.range n).length := by simpa using hi
-  have hi2 : i < xs.length := hfa.length_eq ▸ hi1
-  rw [List.getD_eq_getElem _ _ hi2]
-  simpa only [List.get_eq_getElem, List.getElem_range] using
-    (List.forall₂_iff_get.mp hfa).2 i hi1 hi2
 
 private theorem fheCts_lengths_of_encryptSerialized {k m p : ℕ} {pk : List Bool}
     {bits : List Bool} {fheCts : List (List Bool)}
@@ -899,8 +834,9 @@ theorem length_encOutputCt_le {P : GKP13Params} (hWF : P.WellFormed)
     PointPermute.scheme, hfn, hdec]
   omega
 
-/-- Every ciphertext in the support of `enc` encodes in at most `ctMaxLen P` bits, strictly linear
-in `P.outLen` and completely independent of any circuit size `S`. -/
+/-- Every ciphertext in the support of `enc` encodes in at most `ctMaxLen P` bits: linear in
+`P.outLen` for fixed `P.abe` (giving `P.outLen * poly(λ, l, D, log P.outLen)` under
+`P.WellFormed`) and completely independent of any circuit size `S`. -/
 theorem length_encCt_le {P : GKP13Params} (hWF : P.WellFormed)
     (abeNoise : ProbComp (ZMod P.abe.modulus)) (fheNoise : ProbComp (ZMod P.fheP))
     (prg : PRG.NC0PRGFamily) (mpk : GKP13Mpk) {msg : List Bool} (hmsg : msg.length = P.msgLen)
@@ -938,68 +874,13 @@ theorem GKP13Params.field_le_enc (P : GKP13Params) :
     length_encNat_eq_size, bitWidth]
   omega
 
-/-- Polynomial growth of `(BGG14Params.enc (P κ).abe).length` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_abe {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => (BGG14Params.enc (P κ).abe).length :=
-  PolynomiallyBounded.mono_of_le hP fun κ => (P κ).field_le_enc.1
-
-/-- Polynomial growth of `(P κ).fheK` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_fheK {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => (P κ).fheK :=
-  PolynomiallyBounded.mono_of_le hP fun κ =>
-    le_trans (show (P κ).fheK ≤ _ by omega) (P κ).field_le_enc.2
-
-/-- Polynomial growth of `(P κ).fheM` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_fheM {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => (P κ).fheM :=
-  PolynomiallyBounded.mono_of_le hP fun κ =>
-    le_trans (show (P κ).fheM ≤ _ by omega) (P κ).field_le_enc.2
-
-/-- Polynomial growth of `bitWidth (P κ).fheP` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_bitWidth_fheP {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => bitWidth (P κ).fheP :=
-  PolynomiallyBounded.mono_of_le hP fun κ =>
-    le_trans (show bitWidth (P κ).fheP ≤ _ by omega) (P κ).field_le_enc.2
-
-/-- Polynomial growth of `(P κ).gcK` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_gcK {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => (P κ).gcK :=
-  PolynomiallyBounded.mono_of_le hP fun κ =>
-    le_trans (show (P κ).gcK ≤ _ by omega) (P κ).field_le_enc.2
-
-/-- Polynomial growth of `(P κ).msgLen` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_msgLen {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => (P κ).msgLen :=
-  PolynomiallyBounded.mono_of_le hP fun κ =>
-    le_trans (show (P κ).msgLen ≤ _ by omega) (P κ).field_le_enc.2
-
-/-- Polynomial growth of `(P κ).outLen` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_outLen {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => (P κ).outLen :=
-  PolynomiallyBounded.mono_of_le hP fun κ =>
-    le_trans (show (P κ).outLen ≤ _ by omega) (P κ).field_le_enc.2
-
-/-- Polynomial growth of `(P κ).abe.attrLen` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_abe_attrLen {P : ℕ → GKP13Params}
-    (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
-    PolynomiallyBounded fun κ => (P κ).abe.attrLen :=
-  PolynomiallyBounded.mono_of_le hP fun κ =>
-    le_trans (show (P κ).abe.attrLen ≤ _ by omega) (P κ).field_le_enc.2
-
-/-- Polynomial growth of `BGG14.ctMaxLen` for `(P κ).abe` from `GKP13Params.enc`. -/
-theorem GKP13Params.poly_bggCtMaxLen {P : ℕ → GKP13Params}
+private theorem poly_bggCtMaxLen {P : ℕ → GKP13Params}
     (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
     PolynomiallyBounded fun κ =>
       BGG14.ctMaxLen (P κ).abe.attrLen (P κ).abe.n (P κ).abe.mbar (P κ).abe.width
         (P κ).abe.modulus := by
-  have habe := GKP13Params.poly_abe hP
+  have habe : PolynomiallyBounded fun κ => (BGG14Params.enc (P κ).abe).length :=
+    PolynomiallyBounded.mono_of_le hP fun κ => (P κ).field_le_enc.1
   have habeFields : ∀ κ, (P κ).abe.attrLen + (P κ).abe.n + (P κ).abe.mbar + (P κ).abe.width +
       (P κ).abe.modulus.size ≤ (BGG14Params.enc (P κ).abe).length := fun κ => by
     simp only [BGG14Params.enc_apply, BGG14Params.encFields, length_encProd, encUnary_apply,
@@ -1045,12 +926,16 @@ and output-length parameters are polynomially bounded, independent of circuit si
 theorem polynomiallyBounded_ctMaxLen {P : ℕ → GKP13Params}
     (hP : PolynomiallyBounded fun κ => (GKP13Params.enc (P κ)).length) :
     PolynomiallyBounded fun κ => ctMaxLen (P κ) := by
-  have hkF := GKP13Params.poly_fheK hP
-  have hpF := GKP13Params.poly_bitWidth_fheP hP
-  have hgcK := GKP13Params.poly_gcK hP
-  have hmsg := GKP13Params.poly_msgLen hP
-  have hout := GKP13Params.poly_outLen hP
-  have hbggCt := GKP13Params.poly_bggCtMaxLen hP
+  have mono : ∀ f : GKP13Params → ℕ, (∀ Q, f Q ≤ (GKP13Params.enc Q).length) →
+      PolynomiallyBounded fun κ => f (P κ) := fun f hf =>
+    PolynomiallyBounded.mono_of_le hP fun κ => hf (P κ)
+  have hkF := mono (·.fheK) fun Q => le_trans (show Q.fheK ≤ _ by omega) Q.field_le_enc.2
+  have hpF := mono (fun Q => bitWidth Q.fheP) fun Q =>
+    le_trans (show bitWidth Q.fheP ≤ _ by omega) Q.field_le_enc.2
+  have hgcK := mono (·.gcK) fun Q => le_trans (show Q.gcK ≤ _ by omega) Q.field_le_enc.2
+  have hmsg := mono (·.msgLen) fun Q => le_trans (show Q.msgLen ≤ _ by omega) Q.field_le_enc.2
+  have hout := mono (·.outLen) fun Q => le_trans (show Q.outLen ≤ _ by omega) Q.field_le_enc.2
+  have hbggCt := poly_bggCtMaxLen hP
   have hgarb := polynomiallyBounded_garbledFnLen hkF hpF hgcK
   have hcW : PolynomiallyBounded fun κ => ciphertextWidth (P κ).fheK (P κ).fheP := by
     unfold ciphertextWidth rows
@@ -1159,9 +1044,10 @@ private theorem decrypt_labelBit_eq {P : GKP13Params} (hWF : P.WellFormed)
     omega
   obtain ⟨hd1, hm1, hd2, hm2⟩ := slot_div_mod (q := o) (j := j) (b := b) hslot_lt
   obtain ⟨hdS, hmS, -, -⟩ := slot_div_mod (q := slot) (j := j) (b := b) ht
-  have hskMem := mem_support_range_getD habeKeys ⟨⟨0, falseWordCircuit 0 1⟩, [], [], 0, 0, 0, 0⟩
+  have hskMem := ProbComp.mem_support_mapM_range_getD habeKeys
+    ⟨⟨0, falseWordCircuit 0 1⟩, [], [], 0, 0, 0, 0⟩
     (i := o * (2 * ciphertextWidth P.fheK P.fheP) + slot) (by nlinarith)
-  have hctMem := mem_support_range_getD hlabelCts ⟨[], [], [], 0⟩
+  have hctMem := ProbComp.mem_support_mapM_range_getD hlabelCts ⟨[], [], [], 0⟩
     (i := slot * (P.gcK + 2) + t) (by nlinarith)
   simp only [hd1, hm1, slot, hd2, hm2] at hskMem
   simp only [hdS, hmS, slot, hd2, hm2] at hctMem
@@ -1235,7 +1121,7 @@ theorem decrypt_correct {P : GKP13Params} (hWF : P.WellFormed)
   have hoC : o < C.numOutputs := hOut.symm ▸ ho
   simp only [dec, List.getElem_map, List.getElem_range, MultiBoolCircuit.evalList,
     List.getElem_ofFn]
-  have houtMem := mem_support_range_getD houtCts ⟨[], [], []⟩ ho
+  have houtMem := ProbComp.mem_support_mapM_range_getD houtCts ⟨[], [], []⟩ ho
   supp_cases houtMem [encOneOutput] with ⟨g, hg, labelCts, hlabelCts, houtEq⟩
   have hmar : 8 * P.fheM * fheNoiseBound *
       (rows P.fheK P.fheP + 1) ^ (2 * (singleOutCircuit C o).depth) < P.fheP :=
