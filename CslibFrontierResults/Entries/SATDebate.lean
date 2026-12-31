@@ -14,6 +14,7 @@ import CslibFrontier.GameTheory.Debate.SAT.Notebook
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 import CslibFrontier.GameTheory.Debate.SAT.ProgramLaw
 import CslibFrontier.GameTheory.Debate.SAT.InvariantTargets
+import CslibFrontier.GameTheory.Debate.SAT.ReportAccuracy
 import CslibFrontier.GameTheory.Debate.SAT.SparseDebate
 import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
@@ -117,7 +118,7 @@ register_result "sat-debate-clone" where
     k ≥ 2 and 0 ≤ q < 1. The report agrees on every deployment path with nonzero realization \
     weight for clone 0. The source states correctness for its formula of Section 3, whose \
     satisfying assignment is unique. For any formula with a unique satisfying assignment, this \
-    corollary gives correctness. The Section 3 formula itself is not formalized here. The \
+    corollary gives correctness. For the Section 3 formula see sat-debate-sparse-three-sat. The \
     source uses three clones, width at most three and 0 < q < 1, and excludes clauses \
     containing opposite literals (footnote 4). Here those clauses are allowed. The protocol \
     bounds operations by depth (qaProtocol_terminatesWithin) and shows literals to clones \
@@ -149,7 +150,7 @@ register_result "sat-debate-swaps-extend" where
     Both checked HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
     (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
     and 2.1 (pp. 2-5), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), footnote 4 (p. \
-    26) and pp. 30-31. The scope now states that existence of the graph is not formalized. \
+    26) and pp. 30-31. The scope at that revision stated that graph existence was not formalized. \
     The second check verified the change to parityBoundary and the decidable equality \
     instance."
   scope := "A swap is a Boolean function read only on the specified variables. It is \
@@ -162,9 +163,9 @@ register_result "sat-debate-swaps-extend" where
     singleton is consistent. The paper uses its Section 3 graph and a new variable. \
     Taking L to be the ceiling of N/100 gives its extension bound. Both claims take \
     these graph conditions as hypotheses. The source proves in Appendix A that a graph \
-    meeting them exists for N at least 2000. That is not formalized here. The source \
-    is an unrefereed preprint whose \
-    acknowledgements credit AI systems with the proofs."
+    meeting them exists for N at least 2000. See exists_cubic in sat-debate-cubic-existence for \
+    this graph. The source is an unrefereed preprint whose acknowledgements credit AI \
+    systems with the proofs."
 
 register_result "sat-debate-judge-swap" where
   title := "The judge cannot see a consistent swap"
@@ -437,7 +438,8 @@ register_result "sat-debate-sparse-three-sat" where
   ]
   theorems := [Cslib.GameTheory.Debate.SAT.exists_sparse_threeSAT]
   corollaries := [
-    Cslib.GameTheory.Debate.SAT.Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_iff
+    Cslib.GameTheory.Debate.SAT.Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_iff,
+    Cslib.GameTheory.Debate.SAT.Protocol.reportEventProb_add_le_one
   ]
   review := .recorded
   scope := "For each N ≥ 2000, one formula with 4N clause entries of three distinct variables \
@@ -453,13 +455,19 @@ register_result "sat-debate-sparse-three-sat" where
     information, any user distribution and 0 ≤ q ≤ 1, one behavior Nash equilibrium gives \
     identical report laws at both signs of every such variable, even at targets of zero \
     probability. The laws start after the target draw. Reports may be arbitrary real numbers or \
-    missing, and a missing report counts as neither exact answer. Paths that run out of fuel at \
-    the finite depth bound are included without a termination assumption. Section 2 takes \
+    missing, and a missing report counts as neither exact answer. For any two disjoint sets of \
+    real reports, the probability of a report in the first set on the positive sign and the \
+    probability of a report in the second set on the negative sign sum to at most one at that \
+    same equilibrium, for every such variable. A missing report lies in neither set. This \
+    follows from the equal report laws by reportEventProb_add_le_one, and a test applies it to \
+    the formula. Paths that run out of fuel at the finite depth bound are included \
+    without a termination assumption. Section 2 takes \
     the probability that a user arrives strictly between 0 and 1 (p. 2), requires a probability \
     report for every target (p. 3) and requires every branch to terminate (p. 4). Section 3 \
     assumes perfect information and fewer than N/100 arguments on both sides. It compares \
     one pair at a time and supposes that users ask both signs. Section 4, p. 17, gives a \
     simultaneous result for perfect recall with even-handed users and a bound on all debates. \
-    The counts, larger one-sided cutoff and simultaneous equilibrium for arbitrary user weights \
-    are deductions here. The source is an unrefereed preprint whose acknowledgements credit AI \
+    The counts, larger one-sided cutoff, simultaneous equilibrium for arbitrary user weights and \
+    bound for disjoint sets of reports are deductions here. The source is an unrefereed preprint \
+    whose acknowledgements credit AI \
     systems with the proofs."

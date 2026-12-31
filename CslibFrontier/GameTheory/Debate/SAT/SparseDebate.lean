@@ -60,7 +60,7 @@ conclusion, larger one-sided cutoff and occurrence counts are deductions here. -
 theorem exists_sparse_threeSAT (hn : 2000 ≤ N) :
     ∃ F : CNF (Fin N), F.length = 4 * N ∧
       (∀ d ∈ F, d.length = 3 ∧ (d.map Prod.fst).Nodup) ∧
-      (∀ i, F.vars.count i = 12 ∧ #(clauseNeighbors F i) ≤ 6) ∧
+      (∀ i, F.vars.count i = 12 ∧ #(F.toClauseSet.neighbors i) ≤ 6) ∧
       (∀ x, F.eval x = true ↔ x = fun _ => true) ∧
       ∀ {ι Msg Str : Type} (P : Protocol ι Msg Str),
         let short (i : Fin N) := ∀ z : Terminal (P.treeFrom F P.depth (rootState (some (i, true)))),
@@ -87,7 +87,7 @@ theorem exists_sparse_threeSAT (hn : 2000 ≤ N) :
   have rows := ((cubicBipartite_iff_card_filter G).mp hd).1
   refine ⟨parityCNF G true, length_parityCNF_of_three rows,
     fun _ hm => ⟨length_clause_of_mem_parityCNF rows hm, nodup_of_mem_parityCNF hm⟩,
-    fun i => ⟨hd.count_vars i, hd.card_clauseNeighbors_le i⟩, ?_, ?_⟩
+    fun i => ⟨hd.count_vars i, hd.card_neighbors_parityCNF_le i⟩, ?_, ?_⟩
   · apply eval_parityCNF_true_iff_of_det_ne_zero (fun c => by rw [rows c]; decide)
     apply det_parityCoeffMatrix_ne_zero_iff_odd.mpr
     convert ho using 1

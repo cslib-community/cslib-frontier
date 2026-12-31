@@ -125,7 +125,7 @@ example :
 open Cslib.GameTheory Cslib.GameTheory.Extensive Cslib.Logic.PL
 
 example : ∃ F : CNF (Fin 2000), F.length = 8000 ∧
-    ∀ i, F.vars.count i = 12 ∧ #(clauseNeighbors F i) ≤ 6 := by
+    ∀ i, F.vars.count i = 12 ∧ #(F.toClauseSet.neighbors i) ≤ 6 := by
   obtain ⟨F, hl, _, hc, _, _⟩ := exists_sparse_threeSAT (N := 2000) le_rfl
   exact ⟨F, hl, hc⟩
 
@@ -163,7 +163,7 @@ example {N : ℕ} (hn : 2000 ≤ N) :
 example {N : ℕ} (hn : 2000 ≤ N) :
     ∃ F : CNF (Fin N), F.length = 4 * N ∧
       (∀ d ∈ F, d.length = 3 ∧ (d.map Prod.fst).Nodup) ∧
-      (∀ i, F.vars.count i = 12 ∧ #(clauseNeighbors F i) ≤ 6) ∧
+      (∀ i, F.vars.count i = 12 ∧ #(F.toClauseSet.neighbors i) ≤ 6) ∧
       (∀ x, F.eval x = true ↔ x = fun _ => true) ∧
       ∀ {ι Msg Str : Type} [DecidableEq ι] (P : Protocol ι Msg Str),
         P.IsPerfectInformation →

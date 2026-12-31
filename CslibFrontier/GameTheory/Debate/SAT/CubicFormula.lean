@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Debate.SAT.CubicBipartite
 public import CslibFrontier.GameTheory.Debate.SAT.Swap
+public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 import CslibFrontier.Logics.Propositional.CNF.XorCNF
 
 /-!
@@ -20,14 +21,11 @@ constraints at a vertex bounds the number of different variables sharing a claus
 
 Only the occurrence and neighbor bounds need the column degrees.
 
-## Main definitions
-
-* `clauseNeighbors`
-
 ## Main results
 
 * `length_parityCNF_of_three`
 * `CubicBipartite.count_vars`
+* `CubicBipartite.card_neighbors_parityCNF_le`
 
 ## References
 
@@ -41,10 +39,6 @@ open Finset Cslib.Logic.PL
 noncomputable section
 
 variable {N : ℕ}
-
-/-- Other variables occurring in a clause of `F` together with `i`, ignoring signs. -/
-@[expose] def clauseNeighbors (F : CNF (Fin N)) (i : Fin N) : Finset (Fin N) :=
-  {j | j ≠ i ∧ ∃ d ∈ F, i ∈ d.map Prod.fst ∧ j ∈ d.map Prod.fst}
 
 private theorem four_clauses (B : Finset (Fin N)) (hB : #B = 3) :
     (CNF.parityOnEq B true).length = 4 := by
@@ -81,14 +75,18 @@ theorem nodup_of_mem_parityCNF {d : Clause (Fin N)} (hm : d ∈ parityCNF G true
 
 /-- Each of the three incident constraints gives at most two other variables.
 Repeated neighbors are counted only once. -/
-theorem CubicBipartite.card_clauseNeighbors_le (hd : CubicBipartite G) (i : Fin N) :
-    #(clauseNeighbors (parityCNF G true) i) ≤ 6 := by
+theorem CubicBipartite.card_neighbors_parityCNF_le (hd : CubicBipartite G) (i : Fin N) :
+    #((parityCNF G true).toClauseSet.neighbors i) ≤ 6 := by
   rw [cubicBipartite_iff_card_filter] at hd
   let rows : Finset (Fin N) := {c | G c i}
   let others (c : Fin N) := ({j | G c j} : Finset (Fin N)).erase i
-  have hs : clauseNeighbors (parityCNF G true) i ⊆ rows.biUnion others := by
+  have hs : (parityCNF G true).toClauseSet.neighbors i ⊆ rows.biUnion others := by
     intro j hj
-    obtain ⟨hne, d, hm, hi, hj⟩ := (mem_filter.mp hj).2
+    simp only [ClauseSet.neighbors, mem_filter, mem_univ, true_and, CNF.toClauseSet,
+      List.mem_toFinset, List.mem_map, exists_exists_and_eq_and] at hj
+    obtain ⟨hne, d, hm, hi, hj⟩ := hj
+    have hi : i ∈ d.map Prod.fst := List.mem_map.mpr hi
+    have hj : j ∈ d.map Prod.fst := List.mem_map.mpr hj
     obtain ⟨c, hc⟩ := support hm
     rw [hc, mem_toList] at hi hj
     exact mem_biUnion.mpr ⟨c, mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hi).2⟩,
@@ -115,7 +113,8 @@ private theorem count_block (B : Finset (Fin N)) (hB : #B = 3) (i : Fin N) :
     simp [hi, ho]
   · simp [hi, List.count_eq_zero_of_not_mem (mt mem_toList.mp hi)]
 
-/-- Counting with multiplicity, each variable has twelve occurrences. -/
+/-- Counting with multiplicity, each variable has twelve occurrences.
+This counts list entries, whereas `ClauseSet.occurrences` identifies equal clauses. -/
 theorem CubicBipartite.count_vars (hd : CubicBipartite G) (i : Fin N) :
     (parityCNF G true).vars.count i = 12 := by
   rw [cubicBipartite_iff_card_filter] at hd
