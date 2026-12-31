@@ -199,13 +199,9 @@ private theorem pushCommEnv_afterReceipt_step
       (supp_cases hmem [pushCorruptCommitterEnv]
        exact ⟨by simp, by simp [commEnvAfterReceipt, commEnvBeforeOpen]⟩)
   | afterOpenQuery =>
-    rcases d with _ | ⟨p, r⟩ | _ <;> (try cases p) <;>
-      supp_cases hmem [pushCorruptCommitterEnv]
-    · exact ⟨by simp, by simp [commEnvAfterReceipt, commEnvBeforeOpen]⟩
-    · refine ⟨?_, by simp [commEnvAfterReceipt, commEnvBeforeOpen]⟩
-      intro h
-      rw [EnvOutcome.decide.injEq, decide_eq_true_eq] at h
-      exact htok (by simp [h])
+    rcases d with _ | ⟨p, r⟩ | _ <;> (try cases p) <;> supp_cases hmem [pushCorruptCommitterEnv]
+    case deliver.partyReply =>
+      exact ⟨fun h => htok (by simp_all), by simp [commEnvAfterReceipt, commEnvBeforeOpen]⟩
     all_goals exact ⟨by simp, by simp [commEnvAfterReceipt, commEnvBeforeOpen]⟩
 
 private theorem lockedPostInv_step
@@ -235,11 +231,9 @@ private theorem lockedPostInv_step
       obtain ⟨hne, hpost'⟩ := pushCommEnv_afterReceipt_step S₁ bStar κ d st.env hpost
         (fun h => htok (h1 ▸ congrArg ActiveToken.env h)) hhand
       cases o with
-      | emit p _ =>
-        exact ⟨by cases p <;> simp [SchedulerState.stepEnv, ho], hact, hpost',
-          by cases p <;> simp [SchedulerState.stepEnv, execSystem, pushWiring, ActiveToken.ofDest]⟩
-      | decide _ =>
-        exact ⟨by simpa [SchedulerState.stepEnv] using hne, hact, hpost',
+      | emit p _ => cases p <;> exact ⟨by simp [SchedulerState.stepEnv, ho], hact, hpost',
+          by simp [SchedulerState.stepEnv, execSystem, pushWiring, ActiveToken.ofDest]⟩
+      | decide _ => exact ⟨by simpa [SchedulerState.stepEnv] using hne, hact, hpost',
           by simpa [SchedulerState.stepEnv] using htok⟩
     | node i inp =>
       by_cases hh : i ∈ ts.halted
@@ -250,9 +244,7 @@ private theorem lockedPostInv_step
         supp_cases hst with ⟨⟨o, s'⟩, hhand, rfl, rfl⟩
         cases i with
         | adv =>
-          refine ⟨by cases o <;> simp [SchedulerState.stepNode, h0],
-            by simpa only [SystemState.updateNode_node_ne _ (by decide : PushRole.proto ≠ .adv)]
-              using hact, hpost, ?_⟩
+          refine ⟨by cases o <;> simp [SchedulerState.stepNode, h0], by simpa using hact, hpost, ?_⟩
           cases o with
           | emit p _ =>
             cases p <;> simp [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest]
@@ -262,16 +254,15 @@ private theorem lockedPostInv_step
           rcases inp with ⟨_ | _, q⟩ <;>
             (dsimp only [execSystem, ucProtoComp] at hhand
              supp_cases hhand with ⟨x, hx, hEq⟩
-             cases hEq
-             rw [hph] at hx)
-          · obtain ⟨hne, phase', hp'⟩ := fcom_active_party_preserves κ bStar phase q.1 q.2 x hx
+             cases hEq)
+          · obtain ⟨hne, p', hp'⟩ := fcom_active_party_preserves κ bStar phase q.1 q.2 x (hph ▸ hx)
             exact ⟨by simp [SchedulerState.stepNode, h0],
-              ⟨phase', SystemState.updateNode_node_self st PushRole.proto _ ▸ hp'⟩, hpost,
+              ⟨p', SystemState.updateNode_node_self st _ _ ▸ hp'⟩, hpost,
               by simpa [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest]
                 using hne⟩
-          · obtain ⟨phase', hp'⟩ := fcom_active_step_preserves κ bStar phase q x hx
+          · obtain ⟨p', hp'⟩ := fcom_active_step_preserves κ bStar phase q x (hph ▸ hx)
             exact ⟨by simp [SchedulerState.stepNode, h0],
-              ⟨phase', SystemState.updateNode_node_self st PushRole.proto _ ▸ hp'⟩, hpost,
+              ⟨p', SystemState.updateNode_node_self st _ _ ▸ hp'⟩, hpost,
               by simp [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest]⟩
 
 /-- Once `fcom` at `C = {0}` is active on `bStar` and `pushCorruptCommitterEnv S₁ (!bStar)` is
@@ -405,7 +396,9 @@ private theorem commStep_proj_eq
     · simp only [step, ho, htok, hh, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, commStepProj]
       rfl
     · simp only [step, ho, htok, hh, ↓reduceIte, ProbComp.eval_bind, PMF.map_bind]
-      exact congrArg _ (funext fun ⟨_, _⟩ => by simp [ProbComp.eval_pure, PMF.pure_map]; rfl)
+      exact congrArg _ (funext fun ⟨_, _⟩ => by
+        rw [ProbComp.eval_pure, PMF.pure_map, ProbComp.eval_pure, PMF.pure_map]
+        rfl)
 
 private theorem pushCommitter_beforeOpen_step
     (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (S₀ : PushCommitmentSim CommitMsg OpenMsg)
