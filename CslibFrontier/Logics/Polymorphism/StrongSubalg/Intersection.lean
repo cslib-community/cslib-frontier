@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Polymorphism.Absorption
-public import CslibFrontier.Logics.Polymorphism.Bridge
 public import CslibFrontier.Logics.Polymorphism.StrongSubalg.Basic
 public import CslibFrontier.Logics.Polymorphism.StrongSubalg.Chain
 

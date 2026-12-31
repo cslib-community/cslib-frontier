@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 -- module: exempt (unfolds non-exposed Nat.Partrec.Code.evaln)
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.BlumComplexity.BestPrograms
 import CslibFrontier.Computability.BlumComplexity.BoundedEval
 import CslibFrontier.Computability.BlumComplexity.Compression
 import CslibFrontier.Computability.BlumComplexity.Fuel
@@ -24,6 +25,9 @@ Checks for `Cslib.BlumComplexity`:
 * partial-recursive recovery from a computable graph with Boolean outputs and an undefined input;
 * one honesty bound with memberwise cutoffs for two Boolean-indexed partial functions: each
   returns its inputs of one parity and diverges on the other (including zero for the odd member);
+* a best program preserves both the zero output and divergence of the even member of that family,
+  and the cost comparison with a program for that member applies at arbitrarily large inputs;
+* a uniformly decidable graph under one everywhere bound for a zero program and a diverging one;
 * `fuelMeasure.complexityClass id = ∅` while `(· + 1)` and an almost-everywhere bound admit
   `fun _ => 0`;
 * `fuelPlusInput : BlumMeasure` provides a second concrete `BlumMeasure` instance for recursive
@@ -136,18 +140,20 @@ example : Partrec (fun n : ℕ => if n = 0 then Part.none else Part.some n.bodd)
 private def parityId (odd : Bool) (n : ℕ) : Part ℕ :=
   if n.bodd = odd then Part.some n else Part.none
 
+private theorem computablePred_graph_parityId :
+    ComputablePred (fun (odd, n, z) => z ∈ parityId odd n) := by
+  refine (Cslib.ForMathlib.ComputablePred.and
+    (ComputablePred.eq (Computable.nat_bodd.comp (Computable.fst.comp Computable.snd))
+      Computable.fst)
+    (ComputablePred.eq (Computable.snd.comp Computable.snd)
+      (Computable.fst.comp Computable.snd))).of_eq ?_
+  rintro ⟨odd, n, z⟩
+  by_cases h : n.bodd = odd <;> simp [parityId, h, Part.mem_some_iff]
+
 example : ∃ g : ℕ → ℕ → ℕ, Computable₂ g ∧ ∀ odd : Bool, ∃ (w : Code) (N : ℕ),
     (∀ n ≥ N, ∀ z ∈ w.eval n, ∀ m ∈ fuelMeasure.cost w n, m ≤ g n z) ∧
     ∀ n : ℕ, ((w.eval n).Dom ↔ n.bodd = odd) ∧ (n.bodd = odd → n ∈ w.eval n) := by
-  have hgraph : ComputablePred (fun (odd, n, z) => z ∈ parityId odd n) := by
-    refine (Cslib.ForMathlib.ComputablePred.and
-      (ComputablePred.eq (Computable.nat_bodd.comp (Computable.fst.comp Computable.snd))
-        Computable.fst)
-      (ComputablePred.eq (Computable.snd.comp Computable.snd)
-        (Computable.fst.comp Computable.snd))).of_eq ?_
-    rintro ⟨odd, n, z⟩
-    by_cases h : n.bodd = odd <;> simp [parityId, h, Part.mem_some_iff]
-  obtain ⟨g, hg, hhon⟩ := fuelMeasure.exists_isHonest_of_measured hgraph
+  obtain ⟨g, hg, hhon⟩ := fuelMeasure.exists_isHonest_of_measured computablePred_graph_parityId
   refine ⟨g, hg, fun odd => ?_⟩
   obtain ⟨w, hw, hcost⟩ := isHonest_iff.1 (hhon odd)
   obtain ⟨N, hN⟩ := eventually_atTop.1 hcost
@@ -200,6 +206,30 @@ example : ∃ (c : Code) (g : ℕ → ℕ → ℕ),
   · intro h
     simpa [hc, f] using (evalWithin_eq_some_iff.1 h).2
 
+example : ∃ h : ℕ → Code,
+    ComputablePred (fun (e, x, z) => z ∈ (h e).eval x) ∧
+      0 ∈ (h 0).eval 0 ∧ ¬((h 1).eval 0).Dom := by
+  have hnone : Partrec (fun _ : ℕ => (Part.none : Part ℕ)) := Partrec.none
+  obtain ⟨loop, hloop⟩ := Code.exists_code.1 (Partrec.nat_iff.1 hnone)
+  let h (e : ℕ) : Code := if e = 0 then Code.zero else loop
+  have hh : Computable h := by
+    have htest : Computable fun e : ℕ => decide (e = 0) :=
+      (ComputablePred.eq Computable.id (Computable.const 0)).decide
+    simpa only [h, Bool.cond_decide] using
+      Computable.cond htest (Computable.const Code.zero) (Computable.const loop)
+  have hg : Computable₂ (fun x (_ : ℕ) => x + 1) :=
+    Computable.succ.comp Computable.fst
+  have hcost (e x z : ℕ) (hz : z ∈ (h e).eval x) (m : ℕ)
+      (hm : m ∈ fuelMeasure.cost (h e) x) : m ≤ x + 1 := by
+    by_cases he : e = 0
+    · have hcode : h e = Code.zero := ite_eq_left he
+      rw [hcode, fuelMeasure_cost, evalnFuel_zero, Part.mem_some_iff] at hm
+      exact hm.le
+    · simp [h, he, hloop] at hz
+  refine ⟨h, fuelMeasure.computablePred_graph_of_cost_le hh hg hcost, ?_, ?_⟩
+  · simpa [h] using mem_eval_zero 0
+  · simp [h, hloop]
+
 example : ∃ h : ℕ → Code, Computable h ∧
     (∃ e : ℕ, (h e).eval = fun n => if n = 0 then Part.some 0 else Part.none) ∧
     ¬∃ e : ℕ, (h e).eval = Code.zero.eval := by
@@ -236,5 +266,26 @@ example : ∃ h : ℕ → Code, Computable h ∧
   refine ⟨h, hh, henum, (henum Code.zero.eval).2 (isHonest_iff.2 ⟨Code.zero, rfl, ?_⟩)⟩
   filter_upwards [eventually_fuelMeasure_cost_zero_le] with n hn _ _
   exact hn
+
+example : ∃ g : ℕ → ℕ → ℕ, Computable₂ g ∧ ∃ b e : Code,
+    0 ∈ b.eval 0 ∧ ¬(b.eval 1).Dom ∧ e.eval = parityId false ∧
+      ∀ N : ℕ, ∃ n ≥ N, ∃ k ∈ fuelMeasure.cost e n, ∃ m ∈ fuelMeasure.cost b n, m ≤ g n k := by
+  have hpart : Partrec (parityId false) :=
+    Cslib.ForMathlib.Partrec.of_computablePred_mem
+      (computablePred_graph_parityId.comp ((Computable.const false).pair Computable.id))
+  obtain ⟨e, he⟩ := Code.exists_code.1 (Partrec.nat_iff.1 hpart)
+  obtain ⟨g, hg, hbest⟩ := fuelMeasure.exists_best_program_of_measured computablePred_graph_parityId
+  obtain ⟨b, hb, hcomp⟩ := hbest false
+  obtain ⟨K, hK⟩ := eventually_atTop.1 (hcomp e he)
+  refine ⟨g, hg, b, e, by simp [hb, parityId], by simp [hb, parityId], he, fun N => ?_⟩
+  let n := 2 * max N K
+  have hn : max N K ≤ n := by dsimp only [n]; omega
+  have heven : n.bodd = false := by simp only [n, Nat.bodd_mul, Nat.bodd_two, Bool.false_and]
+  have hd : (parityId false n).Dom := Part.dom_iff_mem.2
+    ⟨n, by simpa only [parityId, ite_eq_left heven] using Part.mem_some n⟩
+  obtain ⟨k, hk⟩ := Part.dom_iff_mem.1 ((fuelMeasure.dom_cost_iff e n).2 (by rwa [he]))
+  obtain ⟨m, hm⟩ := Part.dom_iff_mem.1 ((fuelMeasure.dom_cost_iff b n).2 (by rwa [hb]))
+  exact ⟨n, (le_max_left _ _).trans hn, k, hk, m, hm,
+    hK n ((le_max_right _ _).trans hn) k hk m hm⟩
 
 end CslibFrontierTests.BlumComplexity

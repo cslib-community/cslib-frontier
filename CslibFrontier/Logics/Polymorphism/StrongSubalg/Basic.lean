@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Polymorphism.Absorption
-public import CslibFrontier.Logics.Polymorphism.Bridge
+public import CslibFrontier.Logics.Polymorphism.Absorption.Binary
+public import CslibFrontier.Logics.Polymorphism.Cyclic.Basic
+public import CslibFrontier.Logics.Polymorphism.FourTypes.Basic
 
 import CslibFrontier.Foundations.Order.Irreducible
 import CslibFrontier.Logics.Polymorphism.PCLinear.AffineSum

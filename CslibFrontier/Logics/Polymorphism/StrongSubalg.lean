@@ -1718,7 +1718,7 @@ theorem inter_multiDividing_left_of_rectClosure {sig : AlgSig.{w}}
     {R : SetRel α β} (hR : (A.prod B).IsSubalg R) (hsd : IsSubdirect R)
     {B₁ C₁ : Set α} {B₂ : Set β}
     (hB₁ : A.IsGlobalStrongSubalg Set.univ B₁) (hB₂ : B.IsGlobalStrongSubalg Set.univ B₂)
-    (hC₁ : A.IsMultiDividing (fun _ => True) B₁ C₁)
+    {P₁ : SetRel α α → Prop} (hC₁ : A.IsMultiDividing P₁ B₁ C₁)
     (hRB : (R ∩ (B₁ ×ˢ B₂)).Nonempty)
     (hSC : ((linkedRel R).comp R ∩ (C₁ ×ˢ B₂)).Nonempty) :
     (R ∩ (C₁ ×ˢ B₂)).Nonempty :=
@@ -1743,8 +1743,8 @@ theorem inter_multiDividing_nonempty_of_rectClosure {sig : AlgSig.{w}} {α : Typ
     {R : SetRel α β} (hR : (A.prod B).IsSubalg R) (hsd : IsSubdirect R)
     {B₁ C₁ : Set α} {B₂ C₂ : Set β}
     (hB₁ : A.IsGlobalStrongSubalg Set.univ B₁) (hB₂ : B.IsGlobalStrongSubalg Set.univ B₂)
-    (hC₁ : A.IsMultiDividing (fun _ => True) B₁ C₁)
-    (hC₂ : B.IsMultiDividing (fun _ => True) B₂ C₂)
+    {P₁ : SetRel α α → Prop} (hC₁ : A.IsMultiDividing P₁ B₁ C₁)
+    {P₂ : SetRel β β → Prop} (hC₂ : B.IsMultiDividing P₂ B₂ C₂)
     (hRB : (R ∩ (B₁ ×ˢ B₂)).Nonempty)
     (hSC : ((linkedRel R).comp R ∩ (C₁ ×ˢ C₂)).Nonempty) :
     (R ∩ (C₁ ×ˢ C₂)).Nonempty := by

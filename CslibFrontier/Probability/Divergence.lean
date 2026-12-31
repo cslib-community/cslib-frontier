@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 import CslibFrontier.Probability.ChangeOfMeasure
+import CslibFrontier.Probability.Entropy.CrossEntropy
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Pinsker
 import CslibFrontier.Probability.Product
@@ -214,9 +215,10 @@ private theorem sum_mul_log_div_div_log_two {p q : PMF α} (h : p.support ⊆ q.
 /-- **Gibbs' inequality** in entropy form: the entropy of `p` is at most its cross-entropy
 relative to any `q` whose support contains that of `p`. -/
 theorem entropy_le_sum_mul_surprisal {p q : PMF α} (h : p.support ⊆ q.support) :
-    entropy p ≤ ∑ a, (p a).toReal * surprisal q a :=
-  sub_nonneg.1 <| sum_mul_log_div_div_log_two h ▸
-    div_nonneg (sum_mul_log_div_nonneg h) (by positivity)
+    entropy p ≤ ∑ a, (p a).toReal * surprisal q a := by
+  have he := extendedEntropy_le_crossEntropy p q
+  rwa [extendedEntropy_eq_ofReal, crossEntropy_eq_ofReal h, ENNReal.ofReal_le_ofReal_iff
+      (Finset.sum_nonneg fun i _ => mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg q i))] at he
 
 private theorem sum_surprisal_uniformOfFinset (p : PMF α) {s : Finset α}
     (hs : s.Nonempty) (h : p.support ⊆ s) :
@@ -362,13 +364,12 @@ the product of its marginals. -/
 theorem entropy_eq_entropy_map_fst_add_entropy_map_snd_iff (joint : PMF (α × β)) :
     entropy joint = entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) ↔
       joint = (joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·) := by
-  let : MeasurableSpace α := ⊤
-  let : MeasurableSpace β := ⊤
-  rw [eq_comm, ← sub_eq_zero, entropy_map_fst_add_entropy_map_snd_sub_entropy,
-    ← toMeasure_bind_pair, div_eq_zero_iff, or_iff_left (Real.log_pos one_lt_two).ne',
-    ENNReal.toReal_eq_zero_iff,
-    or_iff_left (klDiv_toMeasure_ne_top_iff.2 (support_subset_bind_map_prodMk joint)),
-    klDiv_eq_zero_iff, PMF.toMeasure_injective.eq_iff]
+  have h := extendedConditionalEntropy_eq_iff joint
+  rw [extendedConditionalEntropy_eq_ofReal,
+    extendedEntropy_eq_ofReal, or_iff_right ENNReal.ofReal_ne_top,
+    ENNReal.ofReal_eq_ofReal_iff (conditionalEntropy_nonneg _) (entropy_nonneg _),
+    conditionalEntropy, sub_eq_iff_eq_add'] at h
+  exact h
 
 end MutualInformation
 
