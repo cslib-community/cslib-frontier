@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Sampling
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
