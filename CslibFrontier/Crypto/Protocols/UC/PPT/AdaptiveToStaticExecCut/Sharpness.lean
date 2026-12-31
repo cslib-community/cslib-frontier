@@ -708,6 +708,43 @@ private theorem not_protocolCap_static_echoTrapSim_clampStatic :
   simp only [List.length_singleton, mul_one, pow_succ] at hbig
   omega
 
+/-- Query-bounded counterpart of `exists_adaptive_execCut_clampStatic_protocolCap_failure` exposing
+that the witness environment `Z₁` (`oneNetEnv`) makes at most `1` external query. -/
+theorem exists_adaptive_execCut_clampStatic_protocolCap_failure_queryBounded :
+    let uPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
+    let bitsP : WordPort (List Bool) (List Bool) := WordPort.ofDecoder Decoder.bits Decoder.bits
+    let pP : WordPort (Fin 1 × Unit) (Option Unit) := WordPort.party uPort
+    let aNet := WordPort.adaptiveNet pP bitsP Decoder.unit
+    let D : AdaptiveAdversary 1 Unit Unit (List Bool) (List Bool) Unit
+        (AdaptiveNetQ 1 Unit (List Bool)) (AdaptiveNetR Unit (List Bool) Unit) :=
+      adaptiveDummyAdversary (fun _ => ∅) (List Bool) (List Bool)
+    ∃ (P : AdaptiveProtocol 1 Unit Unit (List Bool) (List Bool) Unit)
+      (S : AdaptiveAdversary 1 Unit Unit (List Bool) (List Bool) Unit
+        (AdaptiveNetQ 1 Unit (List Bool)) (AdaptiveNetR Unit (List Bool) Unit))
+      (Z₁ : AdaptiveEnvironment 1 Unit Unit
+        (AdaptiveNetQ 1 Unit (List Bool)) (AdaptiveNetR Unit (List Bool) Unit)),
+      P.memory = .erasing ∧ P.IsPPT pP bitsP Decoder.unit ∧
+      (∀ κ z, ProbOracleComp.IsQueryBounded (Z₁ κ z) 1) ∧
+      (AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests pP aNet D Z₁ ∧
+      AdaptiveWitness .adaptive pP aNet
+        (AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P)
+        (AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P)
+        P P D.clampStatic S ∧
+      ¬ AdaptiveProtocolCap .static pP bitsP Decoder.unit P S.clampStatic Z₁ ∧
+      ¬ (AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests
+          pP aNet S.clampStatic Z₁ :=
+  ⟨echoGateProto, echoTrapSim, oneNetEnv, rfl, echoGateProto_isPPT,
+    fun _ _ => (OracleComp.IsCostBounded.query _).bind (m := 0) fun _ => .pure _ 0,
+    oneNetEnv_tests_static,
+    ⟨⟨echoTrapSim_isPPT, .const ∅⟩,
+      fun Z ⟨hZ, _, hcapX⟩ => ⟨hZ,
+        (echoTrapSim_isReplyBounded.isReachableReplyBounded.liftRight
+          (WordInterface.adaptiveParty p1E)).replyCapOn Z ∅,
+        echoTrapSim_protocolCap_adaptive Z hcapX⟩,
+      fun Z _ => echoTrapSim_close_adaptive Z⟩,
+    not_protocolCap_static_echoTrapSim_clampStatic,
+    fun ⟨_, _, hcap⟩ => not_protocolCap_static_echoTrapSim_clampStatic hcap⟩
+
 /-- Sharpness of ideal-side `AdaptiveProtocolCap .static` under `clampStatic`: there exist a
 1-party `.erasing`, strict-PPT protocol `P`, a strict-PPT simulator `S` carrying a full matched
 `AdaptiveWitness .adaptive` from `execCut` to `execCut` against `D.clampStatic`, and a 1-query
@@ -736,15 +773,9 @@ theorem exists_adaptive_execCut_clampStatic_protocolCap_failure :
       ¬ AdaptiveProtocolCap .static pP bitsP Decoder.unit P S.clampStatic Z₁ ∧
       ¬ (AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests
           pP aNet S.clampStatic Z₁ :=
-  ⟨echoGateProto, echoTrapSim, oneNetEnv, rfl, echoGateProto_isPPT, oneNetEnv_tests_static,
-    ⟨⟨echoTrapSim_isPPT, .const ∅⟩,
-      fun Z ⟨hZ, _, hcapX⟩ => ⟨hZ,
-        (echoTrapSim_isReplyBounded.isReachableReplyBounded.liftRight
-          (WordInterface.adaptiveParty p1E)).replyCapOn Z ∅,
-        echoTrapSim_protocolCap_adaptive Z hcapX⟩,
-      fun Z _ => echoTrapSim_close_adaptive Z⟩,
-    not_protocolCap_static_echoTrapSim_clampStatic,
-    fun ⟨_, _, hcap⟩ => not_protocolCap_static_echoTrapSim_clampStatic hcap⟩
+  let ⟨P, S, Z₁, h1, h2, _, h3, h4, h5, h6⟩ :=
+    exists_adaptive_execCut_clampStatic_protocolCap_failure_queryBounded
+  ⟨P, S, Z₁, h1, h2, h3, h4, h5, h6⟩
 
 end ClampCapSharpness
 

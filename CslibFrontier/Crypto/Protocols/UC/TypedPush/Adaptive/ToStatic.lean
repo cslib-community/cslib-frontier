@@ -54,7 +54,7 @@ with plain static `ucTypedPushSystem` only on lifted static adversaries
   unconditional all-fuel `StaticBridge` identities.
 * `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveTypedPushAdvantage_static_clampStatic_le`,
   `adaptiveTypedPush_static_of_adaptive_of_queryBounded`: pointwise concrete and native
-  `adaptiveTypedPushGame` static-from-adaptive transfer with separated real/ideal fuels.
+  `adaptiveTypedPushSystem` static-from-adaptive transfer with separated real/ideal fuels.
 * `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveEmulatesWithin_to_adaptiveTypedPush_static_game`,
   `adaptiveEmulatesWithin_adaptive_to_adaptiveTypedPush_game`,
   `adaptiveEmulatesWithin_to_ucTypedPush_game`,
@@ -292,11 +292,11 @@ theorem adaptiveTypedPushAdvantage_static_clampStatic_le
       decide_eq_false hinit, Game.advantage_pure_true_left, Game.failProbability_eq,
       Game.succProbability_pure_false, tsub_zero]
 
-/-- Typed-push native static-from-adaptive transfer: if `adaptiveTypedPushGame .adaptive` cannot
-distinguish `(P, A.clampStatic, fuel₁')` from `(Q, S, fuel₂')` beyond `e` on `(bZ + 1)`-bounded
-environments, then for every `bZ`-bounded `Z` and every `mode : UC.CorruptionMode` on the ideal
-side (`StaticBridge`), `adaptiveTypedPushGame .static` `(P, A, fuel₁)` and
-`adaptiveTypedPushGame mode` `(Q, S.clampStatic, fuel₂)` have advantage at most `e`. -/
+/-- Typed-push native static-from-adaptive transfer: if `adaptiveTypedPushSystem .adaptive` cannot
+distinguish `(P, A.clampStatic, Z', fuel₁')` from `(Q, S, Z', fuel₂')` beyond `e` on
+`(bZ + 1)`-bounded `Z'`, then for every `bZ`-bounded `Z` and every `mode : UC.CorruptionMode` on
+the ideal side (`StaticBridge`), `adaptiveTypedPushSystem .static` `(P, A, Z, fuel₁)` and
+`adaptiveTypedPushSystem mode` `(Q, S.clampStatic, Z, fuel₂)` have advantage at most `e`. -/
 theorem adaptiveTypedPush_static_of_adaptive_of_queryBounded (mode : UC.CorruptionMode)
     (P : UC.AdaptiveProtocol n In Out NetQ₁ NetR₁ View₁)
     (Q : UC.AdaptiveProtocol n In Out NetQ₂ NetR₂ View₂)

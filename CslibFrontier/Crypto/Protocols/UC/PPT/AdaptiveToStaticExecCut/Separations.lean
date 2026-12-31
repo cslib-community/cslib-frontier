@@ -7,10 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticConcrete
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticSeparation
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticConcrete
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -257,7 +257,10 @@ private noncomputable abbrev aNet2 :
     WordPort (AdaptiveNetQ 2 Unit Unit) (AdaptiveNetR Bool Unit Unit) :=
   WordPort.adaptiveNet p2 uPort Decoder.unit
 
-private theorem adaptLeakReal_isPPT : adaptLeakReal.IsPPT p2 uPort Decoder.unit := by
+/-- `adaptLeakReal` is strict PPT. -/
+theorem adaptLeakReal_isPPT :
+    adaptLeakReal.IsPPT (WordPort.party (WordPort.ofDecoder Decoder.unit Decoder.bool))
+      (WordPort.ofDecoder Decoder.unit Decoder.unit) Decoder.unit := by
   let dSt := Decoder.finite (Bool × Bool)
   let EIn := encHandlerCall (encPPTParam 0) (encFinite (Unit ⊕ Unit)) encBits
   let br : Unit ⊕ Unit → PPTParam 0 × ((Unit ⊕ Unit) × List Bool) × List Bool →
@@ -303,7 +306,10 @@ private theorem adaptLeakReal_isPPT : adaptLeakReal.IsPPT p2 uPort Decoder.unit 
     corrupt_le := fun _ _ (s : Bool × Bool) =>
       (length_encFinite_lt (α := Bool × Bool) _).le.trans (Nat.le_add_left _ _) }⟩
 
-private theorem adaptLeakIdeal_isPPT : adaptLeakIdeal.IsPPT p2 uPort Decoder.unit := by
+/-- `adaptLeakIdeal` is strict PPT. -/
+theorem adaptLeakIdeal_isPPT :
+    adaptLeakIdeal.IsPPT (WordPort.party (WordPort.ofDecoder Decoder.unit Decoder.bool))
+      (WordPort.ofDecoder Decoder.unit Decoder.unit) Decoder.unit := by
   let EIn := encHandlerCall (encPPTParam 0) (encFinite (Unit ⊕ Unit)) encBits
   let br : Unit ⊕ Unit → PPTParam 0 × ((Unit ⊕ Unit) × List Bool) × List Bool →
       List Bool × List Bool
@@ -339,9 +345,12 @@ private theorem adaptLeakIdeal_isPPT : adaptLeakIdeal.IsPPT p2 uPort Decoder.uni
     corruptGrowth := fun _ => 0, corruptGrowth_poly := .const 0
     corrupt_le := fun _ _ _ => le_rfl }⟩
 
-private theorem adaptLeak_reachable (P : AdaptiveProtocol 2 Unit Bool Unit Unit Unit) :
-    P.IsReachableReplyBounded p2 uPort encUnit :=
-  .of_isReplyBounded P.onCorrupt
+/-- Any `2`-party `Unit`-view protocol with empty `net` output is reachably reply-bounded. -/
+theorem adaptLeak_reachable (P : AdaptiveProtocol 2 Unit Bool Unit Unit Unit) :
+    P.IsReachableReplyBounded (WordPort.party (WordPort.ofDecoder Decoder.unit Decoder.bool))
+      (WordPort.ofDecoder Decoder.unit Decoder.unit) encUnit := by
+  change P.IsReachableReplyBounded p2 uPort encUnit
+  exact .of_isReplyBounded P.onCorrupt
     ⟨fun _ => (p2.reply none).length + (p2.reply (some false)).length +
         (p2.reply (some true)).length, .const _, fun _ q _ x _ => by
       rcases q with _ | _
@@ -351,7 +360,11 @@ private theorem adaptLeak_reachable (P : AdaptiveProtocol 2 Unit Bool Unit Unit 
         · cases b <;> omega
       · exact Nat.zero_le _⟩ (.const 0) fun _ _ _ => le_rfl
 
-private theorem adaptLeakEnv_isPPT : adaptLeakEnv.IsPPT p2 aNet2 := by
+/-- `adaptLeakEnv` is strict PPT. -/
+theorem adaptLeakEnv_isPPT :
+    adaptLeakEnv.IsPPT (WordPort.party (WordPort.ofDecoder Decoder.unit Decoder.bool))
+      (WordPort.adaptiveNet (WordPort.party (WordPort.ofDecoder Decoder.unit Decoder.bool))
+        (WordPort.ofDecoder Decoder.unit Decoder.unit) Decoder.unit) := by
   let iE := WordInterface.adaptiveExec p2 aNet2
   have hlast : IsOraclePPTOn encEnvParam encBool fun e =>
       ProbOracleComp.lowerWith iE e.replyBound

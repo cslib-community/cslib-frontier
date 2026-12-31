@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.ToStatic
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut.Clamp
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut.Separations
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveToStaticExecCut.Sharpness
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.ToStatic.Separations
@@ -26,10 +25,12 @@ This module lifts the execution-capped computational static-from-adaptive theore
 `CslibFrontier/Crypto/Protocols/UC/PPT/AdaptiveToStaticExecCut.lean`,
 `CslibFrontier/Crypto/Protocols/UC/PPT/AdaptiveToStaticExecCut/Separations.lean`, and
 `CslibFrontier/Crypto/Protocols/UC/PPT/AdaptiveToStaticExecCut/Sharpness.lean` into the
-statically typed three-role push runtime `adaptiveTypedPushSystem`, pairing every
-`UC.Computational.Close` transfer with closed strict-PPT output-distribution laws (`IsPPT encBool`)
-and reusing `CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/StaticBridge.lean` for
-unconditional all-fuel mode independence and static-bridge agreement.
+statically typed three-role push runtime `adaptiveTypedPushSystem`, pairing `UC.Computational.Close`
+transfers with closed strict-PPT output-distribution laws (`IsPPT encBool`: both endpoints on all
+full `execCut` / `steadyExecCut` / `AdaptiveBoundedEmulation` / `clampStatic` witness transfers,
+and the real endpoint in `adaptiveTypedPush_static_execCut_to_adversaryCap`), and reusing
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/StaticBridge.lean` for unconditional all-fuel
+mode independence and static-bridge agreement.
 
 ## Model and scope
 
@@ -60,14 +61,17 @@ updated by `onCorrupt` rather than isolated per-party local states.
   `adaptiveTypedPush_static_steadyExecCut_of_adaptive`,
   `adaptiveTypedPush_static_execCut_to_adversaryCap`,
   `adaptiveTypedPush_of_adaptiveBoundedEmulation_static`: factor-1 sampled advantage transfer and
-  execution-capped `execCut` / `steadyExecCut` / `AdaptiveBoundedEmulation` lifts with closed
-  `IsPPT encBool` output laws.
+  execution-capped `execCut` / `steadyExecCut` / `AdaptiveBoundedEmulation` lifts with `Close` and
+  closed `IsPPT encBool` output laws on `adaptiveTypedPushSystem` (`to_adversaryCap` certifies the
+  real endpoint only; all others certify both endpoints).
 * `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveTypedPush_execCut_sep_bool`,
   `adaptiveTypedPush_execCut_sep_unit`,
   `exists_adaptiveTypedPush_execCut_clampStatic_protocolCap_failure`: execution-capped `1 / 2`
   and `= 1` separations (the `= 1` witness refuting every unbounded simulator and every ideal fuel
-  `fuel₂` at `9 ≤ fuel₁`) and exponential `2 ^ (κ + 1) + 2 ≤ L` `AdaptiveProtocolCap .static`
-  sharpness under `clampStatic`.
+  `fuel₂` at `9 ≤ fuel₁`, paired with `0`-error static `ucTypedPushGame` equality at every fuel)
+  and `AdaptiveProtocolCap .static` sharpness under `clampStatic` (exposing
+  `IsQueryBounded (Z₁ κ z) 1` and `adaptiveTypedPushSystem .static` equality at `5 ≤ fuel`, with
+  the `2 ^ (κ + 1) + 2 ≤ L` lower bound internal to the upstream witness).
 
 ## References
 
@@ -82,6 +86,8 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 open Cslib.Crypto
 open Cslib.Probability
 open Turing.MultiTapeTM
+open UC.Computational (AdaptiveProfile AdaptiveWitness AdaptiveEmulatesOn AdaptiveBoundedEmulation
+  AdaptiveProtocolCap Close)
 open scoped NNReal
 
 /-! ### Sampled games, `StaticBridge` identities, and `IsPPT` transport -/
@@ -193,11 +199,8 @@ private theorem close_adaptiveTypedPush_of_close {N₁ R₁ V₁ N₂ R₂ V₂ 
       UC.Computational.sampled (UC.adaptiveExec m₁ X A Z) draw κ := fun κ =>
     adaptiveTypedPushSampled_eq_sampled m₁ X A Z fuel₁ draw (hA κ) fun aux _ =>
       ⟨bZ κ aux, hZ κ aux, hf₁ κ aux⟩
-  have h2 : ∀ κ, adaptiveTypedPushSampled m₂ F S Z fuel₂ draw κ =
-      UC.Computational.sampled (UC.adaptiveExec m₂ F S Z) draw κ := fun κ =>
-    adaptiveTypedPushSampled_eq_sampled m₂ F S Z fuel₂ draw (hS κ) fun aux _ =>
-      ⟨bZ κ aux, hZ κ aux, hf₂ κ aux⟩
-  simpa only [h1, h2] using hclose draw hdraw
+  simpa only [h1, fun κ => adaptiveTypedPushSampled_eq_sampled m₂ F S Z fuel₂ draw (hS κ)
+    fun aux _ => ⟨bZ κ aux, hZ κ aux, hf₂ κ aux⟩] using hclose draw hdraw
 end SampledAndPPT
 
 /-! ### Factor-1 sampled transfer and execution-capped `execCut` lifts -/
@@ -279,87 +282,137 @@ theorem adaptiveTypedPush_static_clampStatic_of_adaptive_witness
     (hX : X.IsPPT party realNet dV₁) (hF : F.IsPPT party idealNet dV₂)
     (hA : A.IsPPT (WordPort.adaptiveNet party realNet dV₁) control)
     (hAinit : ComputableInPolyTime A.initial encUnary (encFinite (Finset (Fin n))))
-    (w : UC.Computational.AdaptiveWitness .adaptive party control
-      (UC.Computational.AdaptiveProfile.execCut .adaptive party realNet dV₁ control X)
-      (UC.Computational.AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F)
-      X F A.clampStatic S)
-    (hcapF : ∀ Z,
-      (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests
-        party control A Z →
-      UC.Computational.AdaptiveProtocolCap .static party idealNet dV₂ F S.clampStatic Z)
-    {Z : UC.AdaptiveEnvironment n I O Q R}
-    (hz : (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests
-      party control A Z)
-    {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ}
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hAb : ∀ κ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) (tA κ))
-    (hSb : ∀ κ q s, ProbOracleComp.IsQueryBounded (((S.machine κ).handle q).run s) (tS κ))
-    (hf₁ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z)
-    (hf₂ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) :
-    UC.Computational.AdaptiveWitness .static party control
-      (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X)
-      (UC.Computational.AdaptiveProfile.execCut .static party idealNet dV₂ control F)
-      X F A S.clampStatic ∧
-    UC.Computational.Close
-      (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
-      (fun κ z => exec (adaptiveTypedPushSystem mode F S.clampStatic Z κ) z (fuel₂ κ z)) ∧
-    IsPPT encBool (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z)) ∧
-    IsPPT encBool (fun κ z =>
-      exec (adaptiveTypedPushSystem mode F S.clampStatic Z κ) z (fuel₂ κ z)) := by
+    (w : AdaptiveWitness .adaptive party control
+      (AdaptiveProfile.execCut .adaptive party realNet dV₁ control X)
+      (AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F) X F A.clampStatic S)
+    (hcapF : ∀ Z, (AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests
+        party control A Z → AdaptiveProtocolCap .static party idealNet dV₂ F S.clampStatic Z) :
+    AdaptiveWitness .static party control
+      (AdaptiveProfile.execCut .static party realNet dV₁ control X)
+      (AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F A S.clampStatic ∧
+    ∀ Z, (AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests party control A Z →
+      ∀ {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ},
+        (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
+        (∀ κ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) (tA κ)) →
+        (∀ κ q s, ProbOracleComp.IsQueryBounded (((S.machine κ).handle q).run s) (tS κ)) →
+        (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z) →
+        (∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) →
+        Close (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
+          (fun κ z => exec (adaptiveTypedPushSystem mode F S.clampStatic Z κ) z (fuel₂ κ z)) ∧
+        IsPPT encBool (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z)) ∧
+        IsPPT encBool (fun κ z =>
+          exec (adaptiveTypedPushSystem mode F S.clampStatic Z κ) z (fuel₂ κ z)) := by
   have wSt := w.static_of_adaptive_of_protocolCap hAinit hcapF
-  have hSc : ∀ κ q s,
-      ProbOracleComp.IsQueryBounded (((S.clampStatic.machine κ).handle q).run s) (tS κ) :=
-    fun κ => isExtQueryBounded_clampStatic' (hSb κ)
+  refine ⟨wSt, fun Z hz {bZ fuel₁ fuel₂ tA tS} hZ hAb hSb hf₁ hf₂ => ?_⟩
+  have hSc := fun κ => isExtQueryBounded_clampStatic' (hSb κ)
   have hEqMode : ∀ κ z,
       (exec (adaptiveTypedPushSystem mode F S.clampStatic Z κ) z (fuel₂ κ z)).eval =
-      (exec (adaptiveTypedPushSystem .static F S.clampStatic Z κ) z (fuel₂ κ z)).eval := by
-    intro κ z
-    cases mode
-    · rfl
-    · exact (eval_exec_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt F S.clampStatic
-        S.noNewCorrupt_clampStatic Z κ z (fuel₂ κ z)).symm
+      (exec (adaptiveTypedPushSystem .static F S.clampStatic Z κ) z (fuel₂ κ z)).eval :=
+    fun κ z => mode.casesOn rfl (eval_exec_adaptiveTypedPushSystem_static_eq_adaptive_of_noCorrupt
+      F S.clampStatic S.noNewCorrupt_clampStatic Z κ z (fuel₂ κ z)).symm
   have hRppt := isPPT_adaptiveTypedPush_of_eq .static
     (UC.Computational.isPPT_adaptiveExec_of_reachable .static hrouting hX hA hAinit hz.1 hz.2)
     hZ hAb hf₁
   have hIppt := (isPPT_adaptiveTypedPush_of_eq .static
     (wSt.isPPT_ideal_exec rfl id (fun ht => ht.2) hrouting hF hz) hZ hSc hf₂).congr
-    (fun κ z => (hEqMode κ z).symm)
-  have hCl : UC.Computational.Close
-      (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
-      (fun κ z => exec (adaptiveTypedPushSystem mode F S.clampStatic Z κ) z (fuel₂ κ z)) := by
-    intro draw hdraw
-    have he : ∀ κ, adaptiveTypedPushSampled mode F S.clampStatic Z fuel₂ draw κ =
-        adaptiveTypedPushSampled .static F S.clampStatic Z fuel₂ draw κ :=
-      fun κ => PMF.bind_congr_on_support _ _ _ fun z _ => hEqMode κ z
-    simpa only [he] using
-      close_adaptiveTypedPush_of_close (wSt.close Z hz) hZ hAb hSc hf₁ hf₂ draw hdraw
-  exact ⟨wSt, hCl, hRppt, hIppt⟩
+    fun κ z => (hEqMode κ z).symm
+  exact ⟨fun draw hdraw => by
+      have he : ∀ κ, adaptiveTypedPushSampled mode F S.clampStatic Z fuel₂ draw κ =
+          adaptiveTypedPushSampled .static F S.clampStatic Z fuel₂ draw κ :=
+        fun κ => PMF.bind_congr_on_support _ _ _ fun z _ => hEqMode κ z
+      simpa only [he] using
+        close_adaptiveTypedPush_of_close (wSt.close Z hz) hZ hAb hSc hf₁ hf₂ draw hdraw,
+    hRppt, hIppt⟩
 
 /-- Matched `execCut` `.adaptive`-to-`.static` transfer in `adaptiveTypedPushSystem` for `.erasing`,
-`IsReachableReplyBounded` ideal protocols `F`. -/
+`IsReachableReplyBounded` ideal protocols `F`, bundling `AdaptiveWitness .static` with `Close`
+and real/ideal `IsPPT encBool` output laws under separated fuels. -/
 theorem adaptiveTypedPush_static_execCut_of_adaptive
-    (hFE : F.memory = .erasing)
-    (hFR : F.IsReachableReplyBounded party idealNet encV₂)
-    (h : UC.Computational.AdaptiveEmulatesOn .adaptive party control
-      (UC.Computational.AdaptiveProfile.execCut .adaptive party realNet dV₁ control X)
-      (UC.Computational.AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F) X F) :
-    UC.Computational.AdaptiveEmulatesOn .static party control
-      (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X)
-      (UC.Computational.AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F :=
-  UC.Computational.adaptiveEmulatesOn_static_execCut_of_adaptive hFE hFR h
+    (hrouting : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    (hX : X.IsPPT party realNet dV₁) (hF : F.IsPPT party idealNet dV₂)
+    (hFE : F.memory = .erasing) (hFR : F.IsReachableReplyBounded party idealNet encV₂)
+    (h : AdaptiveEmulatesOn .adaptive party control
+      (AdaptiveProfile.execCut .adaptive party realNet dV₁ control X)
+      (AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F) X F) :
+    AdaptiveEmulatesOn .static party control
+      (AdaptiveProfile.execCut .static party realNet dV₁ control X)
+      (AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F ∧
+    ∀ (A : UC.AdaptiveAdversary n I O N₁ R₁ V₁ Q R),
+      (AdaptiveProfile.execCut .static party realNet dV₁ control X).Eligible control A →
+      ∃ S : UC.AdaptiveAdversary n I O N₂ R₂ V₂ Q R,
+        AdaptiveWitness .static party control
+          (AdaptiveProfile.execCut .static party realNet dV₁ control X)
+          (AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F A S ∧
+        ∀ Z, (AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests party control A Z →
+          ∀ {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ},
+            (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
+            (∀ κ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) (tA κ)) →
+            (∀ κ q s, ProbOracleComp.IsQueryBounded (((S.machine κ).handle q).run s) (tS κ)) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) →
+            Close (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
+              (fun κ z => exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) ∧
+            IsPPT encBool (fun κ z =>
+              exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z)) ∧
+            IsPPT encBool (fun κ z =>
+              exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) := by
+  have hSt := UC.Computational.adaptiveEmulatesOn_static_execCut_of_adaptive hFE hFR h
+  refine ⟨hSt, fun A hA => ?_⟩
+  obtain ⟨S, w⟩ := hSt A hA
+  exact ⟨S, w, fun Z hz _ _ _ _ _ hZ hAb hSb hf₁ hf₂ =>
+    ⟨close_adaptiveTypedPush_of_close (w.close Z hz) hZ hAb hSb hf₁ hf₂,
+      isPPT_adaptiveTypedPush_of_eq .static
+        (UC.Computational.isPPT_adaptiveExec_of_reachable .static hrouting hX hA.1 hA.2 hz.1 hz.2)
+        hZ hAb hf₁,
+      isPPT_adaptiveTypedPush_of_eq .static
+        (w.isPPT_ideal_exec rfl id (fun ht => ht.2) hrouting hF hz) hZ hSb hf₂⟩⟩
 
-/-- Matched `steadyExecCut → execCut` `.adaptive`-to-`.static` transfer in
-`UC.Computational.AdaptiveEmulatesOn` for `.erasing`, `IsReachableReplyBounded` ideal `F`. -/
+/-- Matched `steadyExecCut → execCut` `.adaptive`-to-`.static` transfer in `adaptiveTypedPushSystem`
+for `.erasing`, `IsReachableReplyBounded` ideal `F`, bundling `AdaptiveWitness .static` with `Close`
+and real/ideal `IsPPT encBool` output laws under separated fuels. -/
 theorem adaptiveTypedPush_static_steadyExecCut_of_adaptive
-    (hFE : F.memory = .erasing)
-    (hFR : F.IsReachableReplyBounded party idealNet encV₂)
-    (h : UC.Computational.AdaptiveEmulatesOn .adaptive party control
-      (UC.Computational.AdaptiveProfile.steadyExecCut .adaptive party realNet dV₁ control X)
-      (UC.Computational.AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F) X F) :
-    UC.Computational.AdaptiveEmulatesOn .static party control
-      (UC.Computational.AdaptiveProfile.steadyExecCut .static party realNet dV₁ control X)
-      (UC.Computational.AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F :=
-  UC.Computational.adaptiveEmulatesOn_static_steadyExecCut_of_adaptive hFE hFR h
+    (hrouting : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    (hX : X.IsPPT party realNet dV₁) (hF : F.IsPPT party idealNet dV₂)
+    (hFE : F.memory = .erasing) (hFR : F.IsReachableReplyBounded party idealNet encV₂)
+    (h : AdaptiveEmulatesOn .adaptive party control
+      (AdaptiveProfile.steadyExecCut .adaptive party realNet dV₁ control X)
+      (AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F) X F) :
+    AdaptiveEmulatesOn .static party control
+      (AdaptiveProfile.steadyExecCut .static party realNet dV₁ control X)
+      (AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F ∧
+    ∀ (A : UC.AdaptiveAdversary n I O N₁ R₁ V₁ Q R),
+      (AdaptiveProfile.steadyExecCut .static party realNet dV₁ control X).Eligible control A →
+      ∃ S : UC.AdaptiveAdversary n I O N₂ R₂ V₂ Q R,
+        AdaptiveWitness .static party control
+          (AdaptiveProfile.steadyExecCut .static party realNet dV₁ control X)
+          (AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F A S ∧
+        ∀ Z, (AdaptiveProfile.steadyExecCut .static party realNet dV₁ control X).Tests
+            party control A Z →
+          ∀ {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ},
+            (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
+            (∀ κ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) (tA κ)) →
+            (∀ κ q s, ProbOracleComp.IsQueryBounded (((S.machine κ).handle q).run s) (tS κ)) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) →
+            Close (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
+              (fun κ z => exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) ∧
+            IsPPT encBool (fun κ z =>
+              exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z)) ∧
+            IsPPT encBool (fun κ z =>
+              exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) := by
+  have hSt := UC.Computational.adaptiveEmulatesOn_static_steadyExecCut_of_adaptive hFE hFR h
+  refine ⟨hSt, fun A hA => ?_⟩
+  obtain ⟨S, w⟩ := hSt A hA
+  exact ⟨S, w, fun Z hz _ _ _ _ _ hZ hAb hSb hf₁ hf₂ =>
+    ⟨close_adaptiveTypedPush_of_close (w.close Z hz) hZ hAb hSb hf₁ hf₂,
+      isPPT_adaptiveTypedPush_of_eq .static
+        (UC.Computational.isPPT_adaptiveExec_of_reachable .static hrouting hX hA.1 hA.2.1
+          hz.1 hz.2)
+        hZ hAb hf₁,
+      isPPT_adaptiveTypedPush_of_eq .static
+        (w.isPPT_ideal_exec rfl id (fun ht => ht.2) hrouting hF hz) hZ hSb hf₂⟩⟩
 
 /-- Unconditional `.adaptive`-to-`.static` `execCut` transfer for arbitrary `X` and `F` (dropping
 ideal-side `AdaptiveProtocolCap .static`), bundling `Close` and real `IsPPT encBool` on
@@ -368,30 +421,27 @@ theorem adaptiveTypedPush_static_execCut_to_adversaryCap
     (hrouting : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
       encBits (encFinite (Fin n)))
     (hX : X.IsPPT party realNet dV₁)
-    (h : UC.Computational.AdaptiveEmulatesOn .adaptive party control
-      (UC.Computational.AdaptiveProfile.execCut .adaptive party realNet dV₁ control X)
-      (UC.Computational.AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F) X F)
+    (h : AdaptiveEmulatesOn .adaptive party control
+      (AdaptiveProfile.execCut .adaptive party realNet dV₁ control X)
+      (AdaptiveProfile.execCut .adaptive party idealNet dV₂ control F) X F)
     (A : UC.AdaptiveAdversary n I O N₁ R₁ V₁ Q R)
-    (hA : (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X).Eligible
-      control A) :
+    (hA : (AdaptiveProfile.execCut .static party realNet dV₁ control X).Eligible control A) :
     ∃ S : UC.AdaptiveAdversary n I O N₂ R₂ V₂ Q R,
-      UC.Computational.AdaptiveWitness .static party control
-        (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X)
-        { (UC.Computational.AdaptiveProfile.all
-            (WordPort.adaptiveNet party idealNet dV₂)).withAdversaryCap party control with
+      AdaptiveWitness .static party control
+        (AdaptiveProfile.execCut .static party realNet dV₁ control X)
+        { (AdaptiveProfile.all (WordPort.adaptiveNet party idealNet dV₂)).withAdversaryCap
+            party control with
           adversary := fun S' =>
             ComputableInPolyTime S'.initial encUnary (encFinite (Finset (Fin n))) }
         X F A S ∧
-      ∀ Z, (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests
-          party control A Z →
+      ∀ Z, (AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests party control A Z →
         ∀ {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ},
           (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
           (∀ κ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) (tA κ)) →
           (∀ κ q s, ProbOracleComp.IsQueryBounded (((S.machine κ).handle q).run s) (tS κ)) →
           (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z) →
           (∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) →
-          UC.Computational.Close
-            (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
+          Close (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
             (fun κ z => exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) ∧
           IsPPT encBool (fun κ z =>
             exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z)) := by
@@ -407,34 +457,31 @@ to `AdaptiveBoundedEmulation .static` together with `Close` and closed `IsPPT en
 on both `adaptiveTypedPushSystem .static` endpoints (with separated real/ideal fuels). -/
 theorem adaptiveTypedPush_of_adaptiveBoundedEmulation_static
     (hFE : F.memory = .erasing) (hFR : F.IsReachableReplyBounded party idealNet encV₂)
-    (h : UC.Computational.AdaptiveBoundedEmulation .adaptive party control realNet dV₁
-      idealNet dV₂ X F)
-    (A : UC.AdaptiveAdversary n I O N₁ R₁ V₁ Q R)
-    (hA : (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X).Eligible
-      control A) :
-    UC.Computational.AdaptiveBoundedEmulation .static party control realNet dV₁ idealNet dV₂ X F ∧
-    ∃ S : UC.AdaptiveAdversary n I O N₂ R₂ V₂ Q R,
-      UC.Computational.AdaptiveWitness .static party control
-        (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X)
-        (UC.Computational.AdaptiveProfile.execCut .static party idealNet dV₂ control F)
-        X F A S ∧
-      ∀ Z, (UC.Computational.AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests
-          party control A Z →
-        ∀ {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ},
-          (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
-          (∀ κ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) (tA κ)) →
-          (∀ κ q s, ProbOracleComp.IsQueryBounded (((S.machine κ).handle q).run s) (tS κ)) →
-          (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z) →
-          (∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) →
-          UC.Computational.Close
-            (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
-            (fun κ z => exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) ∧
-          IsPPT encBool (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z)) ∧
-          IsPPT encBool (fun κ z =>
-            exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) := by
+    (h : AdaptiveBoundedEmulation .adaptive party control realNet dV₁ idealNet dV₂ X F) :
+    AdaptiveBoundedEmulation .static party control realNet dV₁ idealNet dV₂ X F ∧
+    ∀ (A : UC.AdaptiveAdversary n I O N₁ R₁ V₁ Q R),
+      (AdaptiveProfile.execCut .static party realNet dV₁ control X).Eligible control A →
+      ∃ S : UC.AdaptiveAdversary n I O N₂ R₂ V₂ Q R,
+        AdaptiveWitness .static party control
+          (AdaptiveProfile.execCut .static party realNet dV₁ control X)
+          (AdaptiveProfile.execCut .static party idealNet dV₂ control F) X F A S ∧
+        ∀ Z, (AdaptiveProfile.execCut .static party realNet dV₁ control X).Tests party control A Z →
+          ∀ {bZ fuel₁ fuel₂ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ},
+            (∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z)) →
+            (∀ κ q s, ProbOracleComp.IsQueryBounded (((A.machine κ).handle q).run s) (tA κ)) →
+            (∀ κ q s, ProbOracleComp.IsQueryBounded (((S.machine κ).handle q).run s) (tS κ)) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z) →
+            (∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) →
+            Close (fun κ z => exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z))
+              (fun κ z => exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) ∧
+            IsPPT encBool (fun κ z =>
+              exec (adaptiveTypedPushSystem .static X A Z κ) z (fuel₁ κ z)) ∧
+            IsPPT encBool (fun κ z =>
+              exec (adaptiveTypedPushSystem .static F S Z κ) z (fuel₂ κ z)) := by
   have hSt := h.static_of_adaptive hFE hFR
+  refine ⟨hSt, fun A hA => ?_⟩
   obtain ⟨S, w, heff⟩ := hSt.exists_efficient_exec A hA
-  exact ⟨hSt, S, w, fun Z hz _ _ _ _ _ hZ hAb hSb hf₁ hf₂ =>
+  exact ⟨S, w, fun Z hz _ _ _ _ _ hZ hAb hSb hf₁ hf₂ =>
     ⟨close_adaptiveTypedPush_of_close (w.close Z hz) hZ hAb hSb hf₁ hf₂,
       isPPT_adaptiveTypedPush_of_eq .static (heff Z hz).1 hZ hAb hf₁,
       isPPT_adaptiveTypedPush_of_eq .static (heff Z hz).2 hZ hSb hf₂⟩⟩
@@ -446,7 +493,7 @@ end ExecCutLifts
 section ExecCutSeparations
 
 /-- Execution-capped `1`-party `Bool`-view `.erasing` separation lifted to `UC.TypedPush`:
-matched `.static` `steadyExecCut` emulation holds over every control port, while
+matched `.static` `steadyExecCut`-to-`execCut` emulation holds over every control port, while
 `adaptiveTypedPushSampled .adaptive` exhibits exact advantage `1 / 2` at real fuel
 `ucPullBridgeFuel 3 1 ≤ fuel₁` and ideal fuel `ucPullBridgeFuel 3 tS ≤ fuel₂` (refuting
 `steadyExecCut → all` and `AdaptiveBoundedEmulation .adaptive`). -/
@@ -454,16 +501,15 @@ theorem adaptiveTypedPush_execCut_sep_bool {Q R : Type} (ctrl : WordPort Q R) :
     let uP : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
     let pP : WordPort (Fin 1 × Unit) (Option Unit) := WordPort.party uP
     let aNet := WordPort.adaptiveNet pP uP Decoder.bool
-    UC.Computational.AdaptiveEmulatesOn .static pP ctrl
-      (UC.Computational.AdaptiveProfile.steadyExecCut .static pP uP Decoder.bool ctrl
-        UC.staticVsAdaptReal)
-      (UC.Computational.AdaptiveProfile.execCut .static pP uP Decoder.bool ctrl
-        UC.staticVsAdaptIdeal)
+    AdaptiveEmulatesOn .static pP ctrl
+      (AdaptiveProfile.steadyExecCut .static pP uP Decoder.bool ctrl UC.staticVsAdaptReal)
+      (AdaptiveProfile.execCut .static pP uP Decoder.bool ctrl UC.staticVsAdaptIdeal)
       UC.staticVsAdaptReal UC.staticVsAdaptIdeal ∧
-    ¬ UC.Computational.AdaptiveEmulatesOn .adaptive pP aNet
-      (UC.Computational.AdaptiveProfile.steadyExecCut .adaptive pP uP Decoder.bool aNet
-        UC.staticVsAdaptReal)
-      (UC.Computational.AdaptiveProfile.all aNet) UC.staticVsAdaptReal UC.staticVsAdaptIdeal ∧
+    ¬ AdaptiveEmulatesOn .adaptive pP aNet
+      (AdaptiveProfile.steadyExecCut .adaptive pP uP Decoder.bool aNet UC.staticVsAdaptReal)
+      (AdaptiveProfile.all aNet) UC.staticVsAdaptReal UC.staticVsAdaptIdeal ∧
+    ¬ AdaptiveBoundedEmulation .adaptive pP aNet uP Decoder.bool uP Decoder.bool
+      UC.staticVsAdaptReal UC.staticVsAdaptIdeal ∧
     ∀ (S : UC.AdaptiveAdversary 1 Unit Unit Unit Unit Bool
           (UC.AdaptiveNetQ 1 Unit Unit) (UC.AdaptiveNetR Unit Unit Bool))
       (draw : UC.Computational.Sampler) (κ : ℕ) {tS fuel₁ fuel₂ : ℕ},
@@ -477,6 +523,7 @@ theorem adaptiveTypedPush_execCut_sep_bool {Q R : Type} (ctrl : WordPort Q R) :
           (fun _ _ => fuel₂) draw κ) = 1 / 2 := by
   refine ⟨UC.Computational.adaptiveEmulatesOn_static_steadyExecCut_sep ctrl,
     UC.Computational.not_adaptiveEmulatesOn_adaptive_sep.1,
+    UC.Computational.not_adaptiveEmulatesOn_adaptive_sep.2,
     fun S draw κ tS fuel₁ fuel₂ hS hf₁ hf₂ => ?_⟩
   have hZ : ∀ z, ProbOracleComp.IsQueryBounded (UC.sepAdaptEnv κ z) 3 := fun z => by
     simpa only [Polynomial.eval_C] using
@@ -509,128 +556,6 @@ private noncomputable abbrev aNet2 :
     WordPort (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit) :=
   WordPort.adaptiveNet p2 uPort2 Decoder.unit
 
--- Kept private to stay strictly additive without editing
--- `UC/PPT/AdaptiveToStaticExecCut/Separations.lean` (where these helpers are private).
-private theorem adaptLeakReal_isPPT' : UC.adaptLeakReal.IsPPT p2 uPort2 Decoder.unit := by
-  let dSt := Decoder.finite (Bool × Bool)
-  let EIn := encHandlerCall (encPPTParam 0) (encFinite (Unit ⊕ Unit)) encBits
-  let br : Unit ⊕ Unit → PPTParam 0 × ((Unit ⊕ Unit) × List Bool) × List Bool →
-      List Bool × List Bool
-    | .inl (), ⟨_, ⟨_, w⟩, stW⟩ =>
-        let st := dSt.decode stW
-        if (p2.queryDecoder.decode w).1 = 0 then
-          (p2.reply none, encFinite (Bool × Bool) (true, st.2))
-        else (p2.reply (some st.2), encFinite (Bool × Bool) st)
-    | .inr (), ⟨_, _, stW⟩ => ([], encFinite (Bool × Bool) (dSt.decode stW))
-  have hh : ComputableInPolyTime (fun ⟨p, ⟨ch, w⟩, st⟩ => br ch (p, (ch, w), st)) EIn
-      (encProd encBits encBits) :=
-    ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Unit ⊕ Unit))
-      (tag := fun ⟨_, ⟨ch, _⟩, _⟩ => ch) (branch := br) (by realize_ppt [EIn, encHandlerCall]) fun
-        | .inl () => by
-          have := p2.queryDecoder.computableInPolyTime; realize_ppt [br, dSt, EIn, encHandlerCall]
-        | .inr () => by realize_ppt [br, dSt, EIn, encHandlerCall]
-  exact ⟨{
-    machine := {
-      codec := fun _ _ => WordCodec.ofDecoder dSt
-      init := (ComputableInPolyTime.const (encFinite (Bool × Bool) (false, false))).isPPTOn.congr
-        fun _ => rfl
-      normalize := WordCodec.computable_normalize_ofDecoder dSt
-      growth := fun _ _ => Nat.card (Bool × Bool), growth_poly := .const _
-      handle := hh.isOraclePPTOn.of_eq fun ⟨_, ⟨ch, w⟩, st⟩ => by
-        rcases ch with ⟨⟩ | ⟨⟩
-        · dsimp only [wordHandle, UC.adaptLeakReal, StateT.run, br, WordInterface.protocol,
-            WordInterface.sum, WordInterface.net, WordCodec.ofDecoder]
-          split_ifs <;> simp [ProbOracleComp.lowerWith_pure]
-        · rfl
-      preserve := fun _ _ _ _ hx => by
-        obtain ⟨⟨_, (s' : Bool × Bool)⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
-        exact (length_encFinite_lt s').le.trans (Nat.le_add_left _ _) }
-    view_poly := .const (), viewBound := fun _ => 0, viewBound_poly := .const 0
-    view_le := fun _ _ _ => le_rfl
-    onCorrupt_poly := by
-      change ComputableInPolyTime (fun x : UC.AdaptiveStateArg 2 =>
-        let st := dSt.decode x.stateWord
-        encFinite (Bool × Bool) (if x.party = 0 then (st.1, st.2 || st.1) else st)) _ encBits
-      realize_ppt [dSt]
-    corruptGrowth := fun _ => Nat.card (Bool × Bool), corruptGrowth_poly := .const _
-    corrupt_le := fun _ _ (s : Bool × Bool) =>
-      (length_encFinite_lt (α := Bool × Bool) _).le.trans (Nat.le_add_left _ _) }⟩
-
-private theorem adaptLeakIdeal_isPPT' : UC.adaptLeakIdeal.IsPPT p2 uPort2 Decoder.unit := by
-  let EIn := encHandlerCall (encPPTParam 0) (encFinite (Unit ⊕ Unit)) encBits
-  let br : Unit ⊕ Unit → PPTParam 0 × ((Unit ⊕ Unit) × List Bool) × List Bool →
-      List Bool × List Bool
-    | .inl (), ⟨_, ⟨_, w⟩, _⟩ =>
-        (if (p2.queryDecoder.decode w).1 = 0 then p2.reply none
-         else p2.reply (some false), [])
-    | .inr (), _ => ([], [])
-  have hh : ComputableInPolyTime (fun ⟨p, ⟨ch, w⟩, st⟩ => br ch (p, (ch, w), st)) EIn
-      (encProd encBits encBits) :=
-    ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Unit ⊕ Unit))
-      (tag := fun ⟨_, ⟨ch, _⟩, _⟩ => ch) (branch := br) (by realize_ppt [EIn, encHandlerCall]) fun
-        | .inl () => by
-          have := p2.queryDecoder.computableInPolyTime
-          realize_ppt [br, EIn, encHandlerCall]
-        | .inr () => by realize_ppt [br, EIn, encHandlerCall]
-  exact ⟨{
-    machine := {
-      codec := fun _ _ => WordCodec.ofDecoder Decoder.unit
-      init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.congr fun _ => rfl
-      normalize := WordCodec.computable_normalize_ofDecoder Decoder.unit
-      growth := fun _ _ => 0, growth_poly := .const 0
-      handle := hh.isOraclePPTOn.of_eq fun ⟨_, ⟨ch, w⟩, _⟩ => by
-        rcases ch with ⟨⟩ | ⟨⟩
-        · dsimp only [wordHandle, UC.adaptLeakIdeal, StateT.run, br, WordInterface.protocol,
-            WordInterface.sum, WordInterface.net, WordCodec.ofDecoder]
-          split_ifs <;> simp [ProbOracleComp.lowerWith_pure]
-        · rfl
-      preserve := fun _ _ _ _ hx => by
-        obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
-        exact le_rfl }
-    view_poly := .const (), viewBound := fun _ => 0, viewBound_poly := .const 0
-    view_le := fun _ _ _ => le_rfl, onCorrupt_poly := .const []
-    corruptGrowth := fun _ => 0, corruptGrowth_poly := .const 0
-    corrupt_le := fun _ _ _ => le_rfl }⟩
-
-private theorem adaptLeak_reachable' (P : UC.AdaptiveProtocol 2 Unit Bool Unit Unit Unit) :
-    P.IsReachableReplyBounded p2 uPort2 encUnit :=
-  .of_isReplyBounded P.onCorrupt
-    ⟨fun _ => (p2.reply none).length + (p2.reply (some false)).length +
-        (p2.reply (some true)).length, .const _, fun _ q _ x _ => by
-      rcases q with _ | _
-      · dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net]
-        rcases x.1 with _ | b
-        · omega
-        · cases b <;> omega
-      · exact Nat.zero_le _⟩ (.const 0) fun _ _ _ => le_rfl
-
-private theorem adaptLeakEnv_isPPT' : UC.adaptLeakEnv.IsPPT p2 aNet2 := by
-  let iE := WordInterface.adaptiveExec p2 aNet2
-  have hlast : IsOraclePPTOn encEnvParam encBool fun e =>
-      ProbOracleComp.lowerWith iE e.replyBound
-        (ProbOracleComp.query
-          (spec := UC.adaptiveExecSpec 2 Unit Bool (UC.AdaptiveNetQ 2 Unit Unit)
-            (UC.AdaptiveNetR Bool Unit Unit)) (.inl (.party 1 ())) >>=
-          fun (out : Option Bool) => pure (out == some true)) := by
-    refine ((iE.isOraclePPTOn_lowerWith_query (input := encEnvParam)
-      (query := fun _ => .inl (.party 1 ())) (limit := EnvParam.replyBound)
-      (.const (iE.channel (.inl (.party 1 ())))) (.const (iE.request (.inl (.party 1 ()))))
-      (by fun_prop)).map (f := fun w => decide (w = p2.reply (some true))) (by realize_ppt)).of_eq
-      fun e => ?_
-    simp only [map_eq_pure_bind, bind_assoc, pure_bind]
-    congr 1
-    funext (out : Option Bool)
-    change pure (decide (p2.reply out = p2.reply (some true))) = pure (out == some true)
-    rw [decide_eq_decide.mpr p2.reply.injective.eq_iff]
-    rcases out with _ | b
-    · rfl
-    · cases b <;> rfl
-  exact iE.isOraclePPTOn_lowerWith_queryIgnore (fun _ => .inl (.party 0 ()))
-    (.const (iE.channel (.inl (.party 0 ())))) (.const (iE.request (.inl (.party 0 ()))))
-    (by fun_prop) (iE.isOraclePPTOn_lowerWith_queryIgnore (fun _ => .inr (.corrupt 0))
-      (.const (iE.channel (.inr (.corrupt 0)))) (.const (iE.request (.inr (.corrupt 0))))
-      (by fun_prop) hlast)
-
 /-- Execution-capped `2`-party `Unit`-view `.erasing` separation lifted to `UC.TypedPush`:
 `AdaptiveBoundedEmulation .static` holds over every control port (and `0`-error static
 `ucTypedPushGame` equality holds at every fuel), while `adaptiveTypedPushSampled .adaptive` has
@@ -647,8 +572,10 @@ theorem adaptiveTypedPush_execCut_sep_unit :
       P.memory = .erasing ∧ Q.memory = .erasing ∧
       P.IsPPT pP uP Decoder.unit ∧ Q.IsPPT pP uP Decoder.unit ∧
       (∀ {AdvQ AdvR : Type} (ctrl : WordPort AdvQ AdvR),
-        UC.Computational.AdaptiveBoundedEmulation .static pP ctrl uP Decoder.unit uP Decoder.unit
-          P Q) ∧
+        AdaptiveBoundedEmulation .static pP ctrl uP Decoder.unit uP Decoder.unit P Q) ∧
+      (∀ {AdvQ AdvR : Type} (A : UC.ExecAdversary 2 Unit Bool Unit Unit AdvQ AdvR)
+          (fuel : ℕ → List Bool → ℕ) (test : UC.UCTest 2 Unit Bool AdvQ AdvR) (κ : ℕ),
+        ucTypedPushGame P.toStatic A fuel test κ = ucTypedPushGame Q.toStatic A fuel test κ) ∧
       Z.IsPPT pP aNet ∧
       (∀ (S : UC.AdaptiveAdversary 2 Unit Bool Unit Unit Unit
             (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit))
@@ -658,11 +585,10 @@ theorem adaptiveTypedPush_execCut_sep_unit :
           (adaptiveTypedPushSampled .adaptive P
             (UC.adaptiveDummyAdversary (fun _ => ∅) Unit Unit) Z (fun _ _ => fuel₁) draw κ)
           (adaptiveTypedPushSampled .adaptive Q S Z (fun _ _ => fuel₂) draw κ) = 1) ∧
-      ¬ UC.Computational.AdaptiveEmulatesOn .adaptive pP aNet
-          (UC.Computational.AdaptiveProfile.steadyExecCut .adaptive pP uP Decoder.unit aNet P)
-          (UC.Computational.AdaptiveProfile.all aNet) P Q ∧
-      ¬ UC.Computational.AdaptiveBoundedEmulation .adaptive pP aNet uP Decoder.unit uP Decoder.unit
-          P Q := by
+      ¬ AdaptiveEmulatesOn .adaptive pP aNet
+          (AdaptiveProfile.steadyExecCut .adaptive pP uP Decoder.unit aNet P)
+          (AdaptiveProfile.all aNet) P Q ∧
+      ¬ AdaptiveBoundedEmulation .adaptive pP aNet uP Decoder.unit uP Decoder.unit P Q := by
   have hadv : ∀ S draw κ {fuel₁ : ℕ} (fuel₂ : ℕ), 9 ≤ fuel₁ →
       Game.advantage
         (adaptiveTypedPushSampled .adaptive UC.adaptLeakReal
@@ -671,51 +597,53 @@ theorem adaptiveTypedPush_execCut_sep_unit :
         (adaptiveTypedPushSampled .adaptive UC.adaptLeakIdeal S UC.adaptLeakEnv
           (fun _ _ => fuel₂) draw κ) = 1 := by
     intro S draw κ fuel₁ fuel₂ hf₁
-    have hR : adaptiveTypedPushSampled .adaptive UC.adaptLeakReal
+    rw [show adaptiveTypedPushSampled .adaptive UC.adaptLeakReal
         (UC.adaptiveDummyAdversary (fun _ => ∅) Unit Unit) UC.adaptLeakEnv
-        (fun _ _ => fuel₁) draw κ = PMF.pure true := by
+        (fun _ _ => fuel₁) draw κ = PMF.pure true by
       simp only [adaptiveTypedPushSampled, UC.Computational.sampled, eval_exec,
         eval_run_adaptiveTypedPushSystem_adaptLeak_real, ite_eq_left hf₁, PMF.pure_map,
-        PMF.bind_const]
-      rfl
-    have hI : adaptiveTypedPushSampled .adaptive UC.adaptLeakIdeal S UC.adaptLeakEnv
-        (fun _ _ => fuel₂) draw κ = PMF.pure false := by
+        PMF.bind_const]; rfl,
+      show adaptiveTypedPushSampled .adaptive UC.adaptLeakIdeal S UC.adaptLeakEnv
+        (fun _ _ => fuel₂) draw κ = PMF.pure false by
       simp only [adaptiveTypedPushSampled, UC.Computational.sampled,
-        eval_exec_adaptiveTypedPushSystem_adaptLeak_ideal, PMF.bind_const]
-    rw [hR, hI, Game.advantage_pure_true_left, Game.failProbability_eq,
-      Game.succProbability_pure_false, tsub_zero]
-  have hnot : ¬ UC.Computational.AdaptiveEmulatesOn .adaptive p2 aNet2
-      (UC.Computational.AdaptiveProfile.steadyExecCut .adaptive p2 uPort2 Decoder.unit aNet2
-        UC.adaptLeakReal)
-      (UC.Computational.AdaptiveProfile.all aNet2) UC.adaptLeakReal UC.adaptLeakIdeal :=
-      fun hem => by
+        eval_exec_adaptiveTypedPushSystem_adaptLeak_ideal, PMF.bind_const],
+      Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability_pure_false,
+      tsub_zero]
+  have hnot : ¬ AdaptiveEmulatesOn .adaptive p2 aNet2
+      (AdaptiveProfile.steadyExecCut .adaptive p2 uPort2 Decoder.unit aNet2 UC.adaptLeakReal)
+      (AdaptiveProfile.all aNet2) UC.adaptLeakReal UC.adaptLeakIdeal := fun hem => by
     let D := UC.adaptiveDummyAdversary (n := 2) (In := Unit) (Out := Bool) (View := Unit)
       (fun _ => ∅) Unit Unit
     obtain ⟨S, w⟩ := hem D ⟨Machine.isPPTFamily_id _, .const ∅,
       UC.steadyAdversaryAdmissible_dummy 0 _⟩
-    have hcl := w.close UC.adaptLeakEnv
-      ⟨adaptLeakEnv_isPPT', UC.Computational.adaptiveAdversaryCap_dummy p2 aNet2 _ UC.adaptLeakEnv,
-        (adaptLeak_reachable' UC.adaptLeakReal).replyCapOn_router Decoder.unit rfl .adaptive _ _⟩
-      _ (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
-    refine not_negligible_const one_ne_zero
-      ((congrArg Negligible (funext fun κ => ?_)).mpr hcl)
+    have hcl := w.close UC.adaptLeakEnv ⟨UC.Computational.adaptLeakEnv_isPPT,
+      UC.Computational.adaptiveAdversaryCap_dummy p2 aNet2 _ UC.adaptLeakEnv,
+      (UC.Computational.adaptLeak_reachable UC.adaptLeakReal).replyCapOn_router
+        Decoder.unit rfl .adaptive _ _⟩ _ (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+    refine not_negligible_const one_ne_zero ((congrArg Negligible (funext fun κ => ?_)).mpr hcl)
     simpa only [D, UC.Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
       UC.adaptiveAdvantage] using (UC.adaptiveAdvantage_adaptLeak_eq_one S κ []).symm
   refine ⟨UC.adaptLeakReal, UC.adaptLeakIdeal, UC.adaptLeakEnv, rfl, rfl,
-    adaptLeakReal_isPPT', adaptLeakIdeal_isPPT', fun ctrl =>
-      ⟨WordPort.computable_partyIndex bPort2, adaptLeakReal_isPPT', adaptLeakIdeal_isPPT',
-        fun A hA => ⟨A, hA, fun Z ⟨hZ', hcapA, _⟩ =>
-          ⟨hZ', hcapA,
-            (adaptLeak_reachable' UC.adaptLeakIdeal).replyCapOn_router Decoder.unit rfl .static
-              _ _⟩,
-          fun Z _ => UC.Computational.Close.of_eval_eq fun κ z =>
+    UC.Computational.adaptLeakReal_isPPT, UC.Computational.adaptLeakIdeal_isPPT, fun ctrl =>
+      ⟨WordPort.computable_partyIndex bPort2, UC.Computational.adaptLeakReal_isPPT,
+        UC.Computational.adaptLeakIdeal_isPPT,
+        fun A hA => ⟨A, hA, fun Z ⟨hZ', hcapA, _⟩ => ⟨hZ', hcapA,
+          (UC.Computational.adaptLeak_reachable UC.adaptLeakIdeal).replyCapOn_router
+            Decoder.unit rfl .static _ _⟩,
+          fun Z _ => Close.of_eval_eq fun κ z =>
             congrArg ProbComp.eval (UC.adaptiveExec_static_adaptLeak_eq A Z κ z)⟩⟩,
-    adaptLeakEnv_isPPT', hadv, hnot, fun hb => hnot (hb.emulates.mono
-      (fun _ ⟨h1, h2, _⟩ => ⟨h1, h2⟩)
-      (fun _ h => ⟨h.1, trivial⟩) (fun _ _ _ h => h) (fun _ _ _ _ _ _ h => ⟨h.1, trivial⟩))⟩
+    fun A fuel test κ => by
+      dsimp only [ucTypedPushGame, typedPushGame]
+      rw [eval_exec, eval_exec, eval_run_ucTypedPushSystem_adaptLeak_eq A test.corrupted test.env κ
+        test.aux (fuel κ test.aux)],
+    UC.Computational.adaptLeakEnv_isPPT, hadv, hnot, fun hb => hnot (hb.emulates.mono
+      (fun _ ⟨h1, h2, _⟩ => ⟨h1, h2⟩) (fun _ h => ⟨h.1, trivial⟩) (fun _ _ _ h => h)
+      (fun _ _ _ _ _ _ h => ⟨h.1, trivial⟩))⟩
 
-/-- Exponential `clampStatic` protocol-cap sharpness paired with `adaptiveTypedPushSystem`
-execution equality at `ucPullBridgeFuel 1 1 = 5 ≤ fuel`. -/
+/-- `clampStatic` protocol-cap sharpness paired with `1`-query witness bound
+(`∀ κ z, IsQueryBounded (Z₁ κ z) 1`) and `adaptiveTypedPushSystem .static` execution equality at
+`ucPullBridgeFuel 1 1 = 5 ≤ fuel` (the explicit `2 ^ (κ + 1) + 2 ≤ L` lower bound is internal to
+the upstream sharpness proof). -/
 theorem exists_adaptiveTypedPush_execCut_clampStatic_protocolCap_failure :
     let uPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
     let bitsP : WordPort (List Bool) (List Bool) := WordPort.ofDecoder Decoder.bits Decoder.bits
@@ -730,24 +658,22 @@ theorem exists_adaptiveTypedPush_execCut_clampStatic_protocolCap_failure :
       (Z₁ : UC.AdaptiveEnvironment 1 Unit Unit
         (UC.AdaptiveNetQ 1 Unit (List Bool)) (UC.AdaptiveNetR Unit (List Bool) Unit)),
       P.memory = .erasing ∧ P.IsPPT pP bitsP Decoder.unit ∧
-      (UC.Computational.AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests
-        pP aNet D Z₁ ∧
-      UC.Computational.AdaptiveWitness .adaptive pP aNet
-        (UC.Computational.AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P)
-        (UC.Computational.AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P)
-        P P D.clampStatic S ∧
-      ¬ UC.Computational.AdaptiveProtocolCap .static pP bitsP Decoder.unit P S.clampStatic Z₁ ∧
-      ¬ (UC.Computational.AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests
+      (∀ κ z, ProbOracleComp.IsQueryBounded (Z₁ κ z) 1) ∧
+      (AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests pP aNet D Z₁ ∧
+      AdaptiveWitness .adaptive pP aNet
+        (AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P)
+        (AdaptiveProfile.execCut .adaptive pP bitsP Decoder.unit aNet P) P P D.clampStatic S ∧
+      ¬ AdaptiveProtocolCap .static pP bitsP Decoder.unit P S.clampStatic Z₁ ∧
+      ¬ (AdaptiveProfile.execCut .static pP bitsP Decoder.unit aNet P).Tests
           pP aNet S.clampStatic Z₁ ∧
-      (∀ κ z {bZ fuel : ℕ},
-        ProbOracleComp.IsQueryBounded (Z₁ κ z) bZ → ucPullBridgeFuel bZ 1 ≤ fuel →
+      (∀ κ z {fuel : ℕ}, 5 ≤ fuel →
         (exec (adaptiveTypedPushSystem .static P D Z₁ κ) z fuel).eval =
           (UC.adaptiveExec .static P D Z₁ κ z).eval) := by
-  obtain ⟨P, S, Z₁, hmem, hPppt, hT, hW, hnotCap, hnotT⟩ :=
-    UC.Computational.exists_adaptive_execCut_clampStatic_protocolCap_failure
-  refine ⟨P, S, Z₁, hmem, hPppt, hT, hW, hnotCap, hnotT, fun κ z bZ fuel hZ hf => ?_⟩
+  obtain ⟨P, S, Z₁, hmem, hPppt, hZ1, hT, hW, hnotCap, hnotT⟩ :=
+    UC.Computational.exists_adaptive_execCut_clampStatic_protocolCap_failure_queryBounded
+  refine ⟨P, S, Z₁, hmem, hPppt, hZ1, hT, hW, hnotCap, hnotT, fun κ z fuel hf => ?_⟩
   exact eval_exec_adaptiveTypedPushSystem .static P
-    (UC.adaptiveDummyAdversary (fun _ => ∅) (List Bool) (List Bool)) Z₁ κ z hZ
+    (UC.adaptiveDummyAdversary (fun _ => ∅) (List Bool) (List Bool)) Z₁ κ z (hZ1 κ z)
     (fun _ _ => (OracleComp.isCostBounded_map_iff ..).mpr (.query _)) hf
 
 end ExecCutSeparations
@@ -756,16 +682,15 @@ end ExecCutSeparations
 
 private example :
     let D := UC.adaptiveDummyAdversary (n := 2) (In := Unit) (Out := Bool) (View := Unit)
-      (fun _ => ∅) Unit Unit
+      (fun _ => Finset.univ) Unit Unit
     IsPPT encBool (fun κ z =>
       exec (adaptiveTypedPushSystem .static UC.adaptLeakIdeal D UC.adaptLeakEnv κ) z 13) ∧
-    IsPPT encBool (fun κ z =>
-      exec (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal D.clampStatic.clampStatic
-        UC.adaptLeakEnv κ) z 13) ∧
-    UC.Computational.Close
-      (fun κ z => exec (adaptiveTypedPushSystem .static UC.adaptLeakIdeal D UC.adaptLeakEnv κ) z 13)
-      (fun κ z => exec (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal
-        D.clampStatic.clampStatic UC.adaptLeakEnv κ) z 13) := by
+    IsPPT encBool (fun κ z => exec (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal
+      D.clampStatic UC.adaptLeakEnv κ) z 13) ∧
+    Close (fun κ z => exec (adaptiveTypedPushSystem .static UC.adaptLeakIdeal D UC.adaptLeakEnv κ)
+        z 13)
+      (fun κ z => exec (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal D.clampStatic
+        UC.adaptLeakEnv κ) z 13) := by
   intro D
   have hD : ∀ κ q s, ProbOracleComp.IsQueryBounded (((D.machine κ).handle q).run s) 1 :=
     fun _ _ _ => (OracleComp.isCostBounded_map_iff ..).mpr (.query _)
@@ -773,26 +698,42 @@ private example :
     (OracleComp.IsCostBounded.query _).bind (m := 2) fun _ =>
       (OracleComp.IsCostBounded.query _).bind (m := 1) fun _ =>
         (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0
-  have hT : (UC.Computational.AdaptiveProfile.execCut .static p2 uPort2 Decoder.unit aNet2
+  have hT : (AdaptiveProfile.execCut .static p2 uPort2 Decoder.unit aNet2
       UC.adaptLeakIdeal).Tests p2 aNet2 D UC.adaptLeakEnv :=
-    ⟨adaptLeakEnv_isPPT', UC.Computational.adaptiveAdversaryCap_dummy p2 aNet2 _ UC.adaptLeakEnv,
-      (adaptLeak_reachable' UC.adaptLeakIdeal).replyCapOn_router Decoder.unit rfl .static _ _⟩
+    ⟨UC.Computational.adaptLeakEnv_isPPT,
+      UC.Computational.adaptiveAdversaryCap_dummy p2 aNet2 _ UC.adaptLeakEnv,
+      (UC.Computational.adaptLeak_reachable UC.adaptLeakIdeal).replyCapOn_router
+        Decoder.unit rfl .static _ _⟩
   have hDp : D.IsPPT aNet2 aNet2 := Machine.isPPTFamily_id _
-  have w : UC.Computational.AdaptiveWitness .adaptive p2 aNet2
-      (UC.Computational.AdaptiveProfile.execCut .adaptive p2 uPort2 Decoder.unit aNet2
-        UC.adaptLeakIdeal)
-      (UC.Computational.AdaptiveProfile.execCut .adaptive p2 uPort2 Decoder.unit aNet2
-        UC.adaptLeakIdeal)
-      UC.adaptLeakIdeal UC.adaptLeakIdeal D.clampStatic D.clampStatic :=
-    ⟨⟨UC.AdaptiveAdversary.IsPPT.clampStatic hDp (.const ∅), .const ∅⟩, fun _ h => h,
-      fun _ _ => UC.Computational.Close.of_eval_eq fun _ _ => rfl⟩
-  obtain ⟨_, hCl, hRppt, hIppt⟩ := adaptiveTypedPush_static_clampStatic_of_adaptive_witness
-    .adaptive (WordPort.computable_partyIndex bPort2) adaptLeakIdeal_isPPT' adaptLeakIdeal_isPPT'
-    hDp (.const ∅) w
-    (fun _ _ => (adaptLeak_reachable' UC.adaptLeakIdeal).replyCapOn_router Decoder.unit rfl
-      .static _ _)
-    hT hZ hD (fun κ => isExtQueryBounded_clampStatic' (hD κ))
-    (fun _ _ => le_rfl) (fun _ _ => le_rfl)
-  exact ⟨hRppt, hIppt, hCl⟩
+  have hEq : D.clampStatic = D := by
+    dsimp only [UC.AdaptiveAdversary.clampStatic]; congr 1; funext κ
+    dsimp only [D, UC.adaptiveDummyAdversary, Machine.id]; congr 1; funext q s
+    cases q <;> simp [UC.clampNetProgram, StateT.lift, bind_pure_comp]
+  have w : AdaptiveWitness .adaptive p2 aNet2
+      (AdaptiveProfile.execCut .adaptive p2 uPort2 Decoder.unit aNet2 UC.adaptLeakIdeal)
+      (AdaptiveProfile.execCut .adaptive p2 uPort2 Decoder.unit aNet2 UC.adaptLeakIdeal)
+      UC.adaptLeakIdeal UC.adaptLeakIdeal D.clampStatic D :=
+    ⟨⟨hDp, .const Finset.univ⟩, fun _ h => by rwa [← hEq],
+      fun _ _ => Close.of_eval_eq fun _ _ => by rw [hEq]⟩
+  obtain ⟨_, hCl⟩ := adaptiveTypedPush_static_clampStatic_of_adaptive_witness .adaptive
+    (WordPort.computable_partyIndex bPort2) UC.Computational.adaptLeakIdeal_isPPT
+    UC.Computational.adaptLeakIdeal_isPPT hDp (.const Finset.univ) w (fun _ _ =>
+      (UC.Computational.adaptLeak_reachable UC.adaptLeakIdeal).replyCapOn_router
+        Decoder.unit rfl .static _ _)
+  obtain ⟨hCl', hRppt, hIppt⟩ :=
+    hCl UC.adaptLeakEnv hT hZ hD hD (fun _ _ => le_rfl) (fun _ _ => le_rfl)
+  exact ⟨hRppt, hIppt, hCl'⟩
+
+private example :
+    ∃ (P : UC.AdaptiveProtocol 1 Unit Unit (List Bool) (List Bool) Unit)
+      (Z₁ : UC.AdaptiveEnvironment 1 Unit Unit
+        (UC.AdaptiveNetQ 1 Unit (List Bool)) (UC.AdaptiveNetR Unit (List Bool) Unit)),
+      (exec (adaptiveTypedPushSystem .static P
+          (UC.adaptiveDummyAdversary (fun _ => ∅) (List Bool) (List Bool)) Z₁ 0) [] 5).eval =
+        (UC.adaptiveExec .static P
+          (UC.adaptiveDummyAdversary (fun _ => ∅) (List Bool) (List Bool)) Z₁ 0 []).eval :=
+  let ⟨P, _, Z₁, _, _, _, _, _, _, _, heq⟩ :=
+    exists_adaptiveTypedPush_execCut_clampStatic_protocolCap_failure
+  ⟨P, Z₁, heq 0 [] le_rfl⟩
 
 end Cslib.Crypto.Protocols.UC.TypedPush

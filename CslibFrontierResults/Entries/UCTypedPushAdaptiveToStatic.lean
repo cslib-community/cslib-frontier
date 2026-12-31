@@ -39,8 +39,8 @@ register_result "uc-typedpush-adaptive-to-static" where
   ]
   review := .recorded
   scope := "Library-original infrastructure in the statistical, unbounded-local-computation, \
-    call-bounded, fixed-n-party, snapshot adaptive-corruption UC model (UC.Adaptive) embedded as \
-    wrapper-only pull components (adaptiveEnvComp, adaptiveAdvComp) inside \
+    call-bounded, fixed-n, single-session, snapshot adaptive-corruption UC model (UC.Adaptive) \
+    embedded as wrapper-only pull components (adaptiveEnvComp, adaptiveAdvComp) inside \
     adaptiveTypedPushSystem, reusing StaticBridge.lean for unconditional all-fuel mode \
     independence and static-bridge agreement. Separates real and ideal scheduler fuels. Snapshot \
     .static mode differs from plain static UC (which agrees only on lifted static adversaries and \
@@ -64,12 +64,12 @@ register_result "uc-typedpush-adaptive-to-static-separations" where
   corollaries := []
   review := .recorded
   scope := "Library-original concrete separations in adaptiveTypedPushSystem vs. ucTypedPushSystem \
-    (wrapper-only embedded pull components, fixed-n-party, snapshot adaptive-corruption model, \
-    not Canetti's PPT ITM UC model or a native-push realization). The 2-party Unit-view .erasing \
-    = 1 separation (adaptLeakReal vs. adaptLeakIdeal) uses shared protocol state updated by \
-    onCorrupt, not isolated per-party local states; it refutes every unbounded simulator and every \
-    ideal fuel at real fuel >= 9 (exact threshold; 8 times out to none). The 1-party Bool-view \
-    1/2 separation separates real and ideal scheduler fuels."
+    (wrapper-only embedded pull components, fixed-n, single-session, snapshot \
+    adaptive-corruption model, not Canetti's PPT ITM UC model or a native-push realization). The \
+    2-party Unit-view .erasing = 1 separation (adaptLeakReal vs. adaptLeakIdeal) uses shared \
+    protocol state updated by onCorrupt, not isolated per-party local states; it refutes every \
+    unbounded simulator and every ideal fuel at real fuel >= 9 (exact threshold; 8 times out to \
+    none). The 1-party Bool-view 1/2 separation separates real and ideal scheduler fuels."
 
 register_result "uc-typedpush-adaptive-to-static-exec-cut" where
   title :=
@@ -82,6 +82,8 @@ register_result "uc-typedpush-adaptive-to-static-exec-cut" where
     isPPT_adaptiveTypedPush_of_eq,
     sampled_advantage_adaptiveTypedPush_static_clampStatic_le,
     adaptiveTypedPush_static_clampStatic_of_adaptive_witness,
+    adaptiveTypedPush_static_execCut_of_adaptive,
+    adaptiveTypedPush_static_steadyExecCut_of_adaptive,
     adaptiveTypedPush_static_execCut_to_adversaryCap,
     adaptiveTypedPush_of_adaptiveBoundedEmulation_static,
     adaptiveTypedPush_execCut_sep_bool,
@@ -90,17 +92,19 @@ register_result "uc-typedpush-adaptive-to-static-exec-cut" where
   ]
   corollaries := [
     adaptiveTypedPushSampled_ofStatic_eq_ucTypedPushSampled,
-    adaptiveTypedPushSampled_static_eq_adaptive_of_noCorrupt,
-    adaptiveTypedPush_static_execCut_of_adaptive,
-    adaptiveTypedPush_static_steadyExecCut_of_adaptive
+    adaptiveTypedPushSampled_static_eq_adaptive_of_noCorrupt
   ]
   review := .recorded
   scope := "Library-original execution-capped computational static-from-adaptive transfers in \
     adaptiveTypedPushSystem (wrapper-only embedded pull components, fixed-n, single-session, \
     snapshot adaptive-corruption model, not Canetti's PPT ITM UC model or a native-push \
-    realization). Pairs UC.Computational.Close with closed IsPPT encBool output-distribution laws \
-    once external query bounds meet ucPullBridgeFuel (does not certify a PPT push scheduler). \
-    Separates real and ideal fuels. Lifts the 1-party Bool-view 1/2 separation, the 2-party \
-    shared-state Unit-view .erasing = 1 separation (against every unbounded simulator and every \
-    ideal fuel at real fuel >= 9), and the 2^(kappa + 1) + 2 <= L clampStatic protocol-cap \
-    sharpness witness."
+    realization). Pairs UC.Computational.Close on adaptiveTypedPushSystem with closed IsPPT \
+    encBool output-distribution laws once external query bounds meet ucPullBridgeFuel (both \
+    endpoints except adaptiveTypedPush_static_execCut_to_adversaryCap, which certifies the real \
+    endpoint only; does not certify a PPT push scheduler). Separates real and ideal fuels. Lifts \
+    the 1-party Bool-view 1/2 separation, the 2-party shared-state Unit-view .erasing = 1 \
+    separation (against every unbounded simulator and every ideal fuel at real fuel >= 9, plus \
+    0-error static ucTypedPushGame equality at every fuel), and the clampStatic protocol-cap \
+    sharpness witness (exposing IsQueryBounded Z1 1, not AdaptiveProtocolCap .static, and \
+    adaptiveTypedPushSystem .static equality at 5 <= fuel; the explicit 2^(kappa + 1) + 2 <= L \
+    lower bound is internal to the upstream witness)."

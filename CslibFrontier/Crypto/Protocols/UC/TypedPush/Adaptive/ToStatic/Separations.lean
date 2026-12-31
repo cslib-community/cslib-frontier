@@ -19,8 +19,9 @@ import CslibFrontier.Tactic.SuppCases
 
 Companion to `CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/ToStatic.lean`, lifting the
 `2`-party `Unit`-view `.erasing` `= 1` separation (`UC.adaptLeakReal` vs. `UC.adaptLeakIdeal`)
-and the `1`-party `Bool`-view `.erasing` `1 / 2` separation (`UC.staticVsAdaptReal` vs.
-`UC.staticVsAdaptIdeal`) into `adaptiveTypedPushSystem` and `ucTypedPushSystem`.
+into both `adaptiveTypedPushSystem` and `ucTypedPushSystem`, and the `1`-party `Bool`-view
+`.erasing` `1 / 2` separation (`UC.staticVsAdaptReal` vs. `UC.staticVsAdaptIdeal`) into
+`adaptiveTypedPushSystem`.
 
 ## Model and scope
 
@@ -69,12 +70,11 @@ private def adaptLeakStaticSim {AdvQ AdvR : Type}
     (A : UC.AdaptiveAdversary 2 Unit Bool Unit Unit Unit AdvQ AdvR)
     (Z : UC.AdaptiveEnvironment 2 Unit Bool AdvQ AdvR) (κ : ℕ) :
     ComponentSim (adaptiveTypedPushSystem .static UC.adaptLeakReal A Z κ)
-      (adaptiveTypedPushSystem .static UC.adaptLeakIdeal A Z κ) := by
-  have htok : ∀ x, TokenRel (eSig₁ := adaptiveEnvSig 2 Unit Bool AdvQ AdvR)
+      (adaptiveTypedPushSystem .static UC.adaptLeakIdeal A Z κ) :=
+  let htok : ∀ x, TokenRel (eSig₁ := adaptiveEnvSig 2 Unit Bool AdvQ AdvR)
       (nSig₁ := adaptiveNodeSig 2 Unit Bool Unit Unit Unit AdvQ AdvR)
       Eq (fun _ => Eq) x x := fun | .env _ => .env rfl | .node _ _ => .node rfl
-  exact {
-    RelDelivery := Eq
+  { RelDelivery := Eq
     RelInput := fun _ => Eq
     RelEnv := Eq
     RelNode
@@ -99,24 +99,19 @@ private def adaptLeakStaticSim {AdvQ AdvR : Type}
       · subst hx; subst hs
         exact rhl_refl _ fun ⟨o, _⟩ _ =>
           ⟨by cases o <;> [exact htok _; exact trivial; exact trivial], rfl⟩
-      · subst hx
-        obtain ⟨hC, hl⟩ := hs
-        rcases s₁ with ⟨⟨act0, leaked⟩, C₁, tr₁⟩
+      · subst hx; obtain ⟨hC, hl⟩ := hs; rcases s₁ with ⟨⟨act0, leaked⟩, C₁, tr₁⟩
         dsimp only at hC hl; subst hC; subst hl
         cases p with
-        | partyQuery =>
-          cases m with
-          | party i u =>
+        | partyQuery => cases m with
+          | party i _ =>
             dsimp only [adaptiveTypedPushSystem, execSystem, adaptiveProtoComp,
               adaptiveClosedProtoComp, UC.adaptiveRouter, UC.adaptLeakReal, UC.adaptLeakIdeal,
               UC.AdaptiveProtocol.recordSnapshot, StateT.run]
             by_cases hi : i ∈ s₂.corrupted <;> fin_cases i <;>
               simp only [hi, ite_true, ite_false] <;> exact rhl_pure ⟨htok _, rfl, rfl⟩
-          | status =>
-            exact rhl_pure ⟨htok _, rfl, rfl⟩
-        | netQuery =>
-          cases m with
-          | party i u =>
+          | status => exact rhl_pure ⟨htok _, rfl, rfl⟩
+        | netQuery => cases m with
+          | party i _ =>
             dsimp only [adaptiveTypedPushSystem, execSystem, adaptiveProtoComp,
               adaptiveClosedProtoComp, UC.adaptiveRouter, UC.adaptLeakReal, UC.adaptLeakIdeal,
               UC.AdaptiveProtocol.recordSnapshot, StateT.run]
@@ -128,8 +123,7 @@ private def adaptLeakStaticSim {AdvQ AdvR : Type}
               UC.AdaptiveProtocol.corruptionReport, StateT.run]
             by_cases hi : i ∈ s₂.corrupted <;> simp only [hi, ite_true, ite_false] <;>
               exact rhl_pure ⟨htok _, rfl, rfl⟩
-          | net u =>
-            exact rhl_pure ⟨htok _, rfl, rfl⟩ }
+          | net _ => exact rhl_pure ⟨htok _, rfl, rfl⟩ }
 
 /-- Unconditional all-fuel `0`-error static `Option Bool` equality between `UC.adaptLeakReal` and
 `UC.adaptLeakIdeal` in `adaptiveTypedPushSystem .static` (including timeout mass at `none`). -/
@@ -144,12 +138,14 @@ theorem eval_run_adaptiveTypedPushSystem_static_adaptLeak_eq {AdvQ AdvR : Type}
 `UC.adaptLeakReal.toStatic` and `UC.adaptLeakIdeal.toStatic` in `ucTypedPushSystem` (reusing
 `StaticBridge.eval_run_adaptiveTypedPushSystem_ofStatic`). -/
 theorem eval_run_ucTypedPushSystem_adaptLeak_eq {AdvQ AdvR : Type}
-    (A : UC.ExecAdversary 2 Unit Bool Unit Unit AdvQ AdvR) (C : ℕ → Finset (Fin 2))
+    (A : UC.ExecAdversary 2 Unit Bool Unit Unit AdvQ AdvR) (C : Finset (Fin 2))
     (Z : UC.Environment 2 Unit Bool AdvQ AdvR) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
-    (run (ucTypedPushSystem UC.adaptLeakReal.toStatic A (C κ) Z κ) z fuel).eval =
-      (run (ucTypedPushSystem UC.adaptLeakIdeal.toStatic A (C κ) Z κ) z fuel).eval := by
-  rw [← eval_run_adaptiveTypedPushSystem_ofStatic .static UC.adaptLeakReal A C Z κ z fuel,
-    ← eval_run_adaptiveTypedPushSystem_ofStatic .static UC.adaptLeakIdeal A C Z κ z fuel]
+    (run (ucTypedPushSystem UC.adaptLeakReal.toStatic A C Z κ) z fuel).eval =
+      (run (ucTypedPushSystem UC.adaptLeakIdeal.toStatic A C Z κ) z fuel).eval := by
+  rw [← eval_run_adaptiveTypedPushSystem_ofStatic .static UC.adaptLeakReal A (fun _ => C) Z κ z
+        fuel,
+    ← eval_run_adaptiveTypedPushSystem_ofStatic .static UC.adaptLeakIdeal A (fun _ => C) Z κ z
+        fuel]
   exact eval_run_adaptiveTypedPushSystem_static_adaptLeak_eq _ _ κ z fuel
 
 /-! ### Exact `9`-step real execution of `UC.adaptLeakReal` -/
@@ -163,24 +159,21 @@ private abbrev adaptLeakSysR (κ : ℕ) :=
 
 private def adaptLeakCont1 :
     Unit → ProbOracleComp (UC.adaptiveExecSpec 2 Unit Bool
-      (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit)) Bool :=
-  fun _ =>
-    ProbOracleComp.query (spec := UC.adaptiveExecSpec 2 Unit Bool _ _)
-      (.inr (.corrupt 0)) >>= fun _ =>
-    ProbOracleComp.query (spec := UC.adaptiveExecSpec 2 Unit Bool _ _)
+      (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit)) Bool := fun _ =>
+  ProbOracleComp.query (spec := UC.adaptiveExecSpec 2 Unit Bool _ _) (.inr (.corrupt 0)) >>=
+    fun _ => ProbOracleComp.query (spec := UC.adaptiveExecSpec 2 Unit Bool _ _)
       (.inl (.party 1 ())) >>= fun (out : Option Bool) => pure (out == some true)
 
 private def adaptLeakCont2 :
     UC.AdaptiveNetR Bool Unit Unit → ProbOracleComp (UC.adaptiveExecSpec 2 Unit Bool
-      (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit)) Bool :=
-  fun _ =>
-    ProbOracleComp.query (spec := UC.adaptiveExecSpec 2 Unit Bool _ _)
-      (.inl (.party 1 ())) >>= fun (out : Option Bool) => pure (out == some true)
+      (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit)) Bool := fun _ =>
+  ProbOracleComp.query (spec := UC.adaptiveExecSpec 2 Unit Bool _ _) (.inl (.party 1 ())) >>=
+    fun (out : Option Bool) => pure (out == some true)
 
 private def adaptLeakCont3 :
     Option Bool → ProbOracleComp (UC.adaptiveExecSpec 2 Unit Bool
-      (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit)) Bool :=
-  fun out => pure (out == some true)
+      (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit)) Bool := fun out =>
+  pure (out == some true)
 
 private theorem runFrom_adaptLeak_step_env {κ : ℕ} {f : ℕ}
     {ts : SchedulerState (adaptiveEnvSig 2 Unit Bool _ _) (adaptiveNodeSig 2 Unit Bool _ _ _ _ _)}
@@ -190,28 +183,28 @@ private theorem runFrom_adaptLeak_step_env {κ : ℕ} {f : ℕ}
     runFrom (adaptLeakSysR κ) (f + 1) ts st =
       runFrom (adaptLeakSysR κ) f (ts.stepEnv (adaptLeakSysR κ).wiring o)
         ⟨e', st.node⟩ := by
-  rw [runFrom_succ]
-  rw [show step (adaptLeakSysR κ) ts st =
+  rw [runFrom_succ, show step (adaptLeakSysR κ) ts st =
       (fun (x : EnvOutcome _ × _) => (ts.stepEnv (adaptLeakSysR κ).wiring x.1, ⟨x.2, st.node⟩)) <$>
         (adaptiveEnvComp UC.adaptLeakEnv κ).handle d st.env by
-    simp only [step, ho, ht, bind_pure_comp]; rfl]
-  rw [hh, map_pure, pure_bind]
+      simp only [step, ho, ht, bind_pure_comp]; rfl, hh, map_pure, pure_bind]
 
-private theorem runFrom_adaptLeak_step_node {κ : ℕ} {f : ℕ} {i : PushRole} {inp o s'}
+private theorem runFrom_adaptLeak_step_node {κ : ℕ} {f : ℕ} {i : PushRole} {inp o s' e a p a' p'}
     {ts : SchedulerState (adaptiveEnvSig 2 Unit Bool _ _) (adaptiveNodeSig 2 Unit Bool _ _ _ _ _)}
-    {st : SystemState (adaptLeakSysR κ)}
     (ho : ts.output = none) (ht : ts.token = .node i inp) (hh : i ∉ ts.halted)
-    (hs : ((adaptLeakSysR κ).comp i).handle inp (st.node i) = pure (o, s')) :
-    runFrom (adaptLeakSysR κ) (f + 1) ts st =
+    (hs : ((adaptLeakSysR κ).comp i).handle inp (PushRole.casesOn i a p) = pure (o, s'))
+    (hu : (SystemState.mk (S := adaptLeakSysR κ) e (fun j => PushRole.casesOn j a p)).updateNode
+      i s' = SystemState.mk (S := adaptLeakSysR κ) e (fun j => PushRole.casesOn j a' p')) :
+    runFrom (adaptLeakSysR κ) (f + 1) ts
+      (SystemState.mk (S := adaptLeakSysR κ) e (fun j => PushRole.casesOn j a p)) =
       runFrom (adaptLeakSysR κ) f (ts.stepNode (adaptLeakSysR κ).wiring i o)
-        (st.updateNode i s') := by
-  rw [runFrom_succ]
-  rw [show step (adaptLeakSysR κ) ts st =
-      (fun (x : PushOutcome _ × _) =>
-        (ts.stepNode (adaptLeakSysR κ).wiring i x.1, st.updateNode i x.2)) <$>
-        ((adaptLeakSysR κ).comp i).handle inp (st.node i) by
-    simp only [step, ho, ht, ite_eq_right hh, bind_pure_comp]]
-  rw [hs, map_pure, pure_bind]
+        (SystemState.mk (S := adaptLeakSysR κ) e (fun j => PushRole.casesOn j a' p')) := by
+  rw [runFrom_succ, show step (adaptLeakSysR κ) ts
+      (SystemState.mk (S := adaptLeakSysR κ) e (fun j => PushRole.casesOn j a p)) =
+      (fun (x : PushOutcome _ × _) => (ts.stepNode (adaptLeakSysR κ).wiring i x.1,
+        (SystemState.mk (S := adaptLeakSysR κ) e (fun j => PushRole.casesOn j a p)).updateNode
+          i x.2)) <$> ((adaptLeakSysR κ).comp i).handle inp (PushRole.casesOn i a p) by
+      simp only [step, ho, ht, ite_eq_right hh, bind_pure_comp],
+    hs, map_pure, pure_bind, hu]
 
 private theorem runFrom_adaptLeak_real_tail (κ f : ℕ) (ts : SchedulerState _ _)
     (ho : ts.output = none)
@@ -226,41 +219,23 @@ private theorem runFrom_adaptLeak_real_tail (κ f : ℕ) (ts : SchedulerState _ 
   intro sP₂
   let sP₃ : (adaptiveProtoComp .adaptive UC.adaptLeakReal κ ∅).State :=
     ⟨(true, true), {0}, fun _ => [(), (), ()]⟩
-  let mkSt := fun e a p => SystemState.mk (S := adaptLeakSysR κ) e
-    (fun i => PushRole.casesOn i a p)
-  have h8 : ∀ f', runFrom (adaptLeakSysR κ) (f' + 1) ts
-      (mkSt (some ⟨.inl (.party 1 ()), adaptLeakCont3⟩) (.idle ()) sP₂) =
-      runFrom (adaptLeakSysR κ) f'
-        (ts.stepNode (adaptLeakSysR κ).wiring .proto (.emit .partyReply (.party (some true))))
-        (mkSt (some ⟨.inl (.party 1 ()), adaptLeakCont3⟩) (.idle ()) sP₃) := fun _ =>
-    (runFrom_adaptLeak_step_node (i := .proto)
-      (o := .emit .partyReply (.party (some true))) (s' := sP₃)
-      ho ht (by simp [hh]) rfl).trans
-      (congrArg (runFrom (adaptLeakSysR κ) _ _)
-        (congrArg (SystemState.mk _) (funext fun i => by cases i <;> rfl)))
-  have h9 : ∀ f' ts', ts'.output = none →
-      ts'.token = .env (.deliver ⟨.partyReply, .party (some true)⟩) →
-      runFrom (adaptLeakSysR κ) (f' + 1) ts'
-        (mkSt (some ⟨.inl (.party 1 ()), adaptLeakCont3⟩) (.idle ()) sP₃) =
-      runFrom (adaptLeakSysR κ) f' (ts'.stepEnv (adaptLeakSysR κ).wiring (.decide true))
-        (mkSt none (.idle ()) sP₃) := fun _ _ ho' ht' =>
-    runFrom_adaptLeak_step_env ho' ht' rfl
-  have hterm : ∀ f' ts' st, ts'.output = some true →
-      runFrom (adaptLeakSysR κ) f' ts' st = pure (ts', st) := by
-    intro f'
+  have h8 := fun f' => runFrom_adaptLeak_step_node (κ := κ) (f := f') (i := .proto)
+    (o := .emit .partyReply (.party (some true))) (s' := sP₃)
+    (e := some ⟨.inl (.party 1 ()), adaptLeakCont3⟩) (a := .idle ()) (p := sP₂) (a' := .idle ())
+    (p' := sP₃) ho ht (by simp [hh]) rfl
+    (congrArg (SystemState.mk _) (funext fun i => by cases i <;> rfl))
+  have hterm : ∀ f' ts' st, ts'.output = some true → runFrom (adaptLeakSysR κ) f' ts' st =
+      pure (ts', st) := fun f' => by
     induction f' with
     | zero => exact fun _ _ _ => rfl
-    | succ f' ih =>
-      intro ts' st ho'
-      rw [runFrom_succ, show step (adaptLeakSysR κ) ts' st = pure (ts', st) by
-        simp only [step, ho'], pure_bind]
-      exact ih ts' st ho'
+    | succ f' ih => intro ts' st ho'; rw [runFrom_succ, show step (adaptLeakSysR κ) ts' st =
+        pure (ts', st) by simp only [step, ho'], pure_bind]; exact ih ts' st ho'
   match f with
   | 0 => simp [runFrom_zero, ho, ProbComp.eval_pure]
   | 1 => rw [h8 0]; simp [runFrom_zero, typed_push_simps, ho, ProbComp.eval_pure]
   | f' + 2 =>
-    rw [h8 (f' + 1), h9 f' _ (by simp [typed_push_simps, ho]) rfl,
-      hterm f' _ _ (by simp [typed_push_simps])]
+    rw [h8 (f' + 1), runFrom_adaptLeak_step_env (e' := none) (o := .decide true)
+        (by simp [typed_push_simps, ho]) rfl rfl, hterm f' _ _ (by simp [typed_push_simps])]
     simp [typed_push_simps, ProbComp.eval_pure]
 
 private theorem runFrom_adaptLeak_real_mid (κ f : ℕ) (ts : SchedulerState _ _)
@@ -276,42 +251,22 @@ private theorem runFrom_adaptLeak_real_mid (κ f : ℕ) (ts : SchedulerState _ _
   intro sP₁
   let sP₂ : (adaptiveProtoComp .adaptive UC.adaptLeakReal κ ∅).State :=
     ⟨(true, true), {0}, fun _ => [(), ()]⟩
-  let mkSt := fun e a p => SystemState.mk (S := adaptLeakSysR κ) e
-    (fun i => PushRole.casesOn i a p)
-  have sn : ∀ {i} {inp} {o} {f'} {ts'} {e a p s' a' p'},
-      ts'.output = none → ts'.token = .node i inp → ts'.halted = ∅ →
-      ((adaptLeakSysR κ).comp i).handle inp (PushRole.casesOn i a p) = pure (o, s') →
-      (mkSt e a p).updateNode i s' = mkSt e a' p' →
-      runFrom (adaptLeakSysR κ) (f' + 1) ts' (mkSt e a p) =
-        runFrom (adaptLeakSysR κ) f' (ts'.stepNode (adaptLeakSysR κ).wiring i o) (mkSt e a' p') :=
-    fun ho' ht' hh' h hu => (runFrom_adaptLeak_step_node ho' ht' (by simp [hh']) h).trans
-      (congrArg (runFrom (adaptLeakSysR κ) _ _) hu)
-  have h4 := fun f' => sn (i := .adv) (o := .emit .netQuery (.corrupt 0))
-    (e := some ⟨.inr (.corrupt 0), adaptLeakCont2⟩) (a := .idle ()) (p := sP₁)
-    (s' := .waiting fun r => pure (r, ())) (a' := .waiting fun r => pure (r, ())) (p' := sP₁)
-    ho ht hh rfl (congrArg (SystemState.mk _) (funext fun j => by cases j <;> rfl)) (f' := f')
-  have h5 := fun f' (ts' : SchedulerState _ _) ho' ht' hh' => sn (i := .proto)
-    (ts' := ts') (inp := ⟨PushProtoIn.netQuery, UC.AdaptiveNetQ.corrupt 0⟩)
-    (e := some ⟨.inr (.corrupt 0), adaptLeakCont2⟩)
-    (a := .waiting fun r => pure (r, ())) (p := sP₁)
+  have h4 := fun f' => runFrom_adaptLeak_step_node (κ := κ) (f := f') (i := .adv)
+    (o := .emit .netQuery (.corrupt 0)) (e := some ⟨.inr (.corrupt 0), adaptLeakCont2⟩)
+    (a := .idle ()) (p := sP₁) (a' := .waiting fun r => pure (r, ())) (p' := sP₁)
+    ho ht (by simp [hh]) rfl (congrArg (SystemState.mk _) (funext fun j => by cases j <;> rfl))
+  have h5 := fun f' (ts' : SchedulerState _ _) ho' ht' hh' => runFrom_adaptLeak_step_node (κ := κ)
+    (f := f') (i := .proto) (inp := ⟨PushProtoIn.netQuery, UC.AdaptiveNetQ.corrupt 0⟩)
     (o := .emit .netReply (.corrupt (some ⟨(), none⟩))) (s' := sP₂)
-    (a' := .waiting fun r => pure (r, ())) (p' := sP₂)
-    ho' ht' hh' rfl (congrArg (SystemState.mk _) (funext fun j => by cases j <;> rfl)) (f' := f')
-  have h6 := fun f' (ts' : SchedulerState _ _) ho' ht' hh' => sn (i := .adv)
-    (ts' := ts') (inp := ⟨PushAdvIn.netReply, UC.AdaptiveNetR.corrupt (some ⟨(), none⟩)⟩)
-    (e := some ⟨.inr (.corrupt 0), adaptLeakCont2⟩)
-    (a := .waiting fun r => pure (r, ())) (p := sP₂)
+    (e := some ⟨.inr (.corrupt 0), adaptLeakCont2⟩) (a := .waiting fun r => pure (r, ()))
+    (p := sP₁) (a' := .waiting fun r => pure (r, ())) (p' := sP₂) (ts := ts') ho' ht' hh' rfl
+    (congrArg (SystemState.mk _) (funext fun j => by cases j <;> rfl))
+  have h6 := fun f' (ts' : SchedulerState _ _) ho' ht' hh' => runFrom_adaptLeak_step_node (κ := κ)
+    (f := f') (i := .adv) (inp := ⟨PushAdvIn.netReply, UC.AdaptiveNetR.corrupt (some ⟨(), none⟩)⟩)
     (o := .emit .advReply (.corrupt (some ⟨(), none⟩))) (s' := .idle ())
-    (a' := .idle ()) (p' := sP₂)
-    ho' ht' hh' rfl (congrArg (SystemState.mk _) (funext fun j => by cases j <;> rfl)) (f' := f')
-  have h7 : ∀ f' ts', ts'.output = none →
-      ts'.token = .env (.deliver ⟨.advReply, .corrupt (some ⟨(), none⟩)⟩) →
-      runFrom (adaptLeakSysR κ) (f' + 1) ts'
-        (mkSt (some ⟨.inr (.corrupt 0), adaptLeakCont2⟩) (.idle ()) sP₂) =
-      runFrom (adaptLeakSysR κ) f'
-        (ts'.stepEnv (adaptLeakSysR κ).wiring (.emit .partyQuery (.party 1 ())))
-        (mkSt (some ⟨.inl (.party 1 ()), adaptLeakCont3⟩) (.idle ()) sP₂) := fun _ _ ho' ht' =>
-    runFrom_adaptLeak_step_env ho' ht' rfl
+    (e := some ⟨.inr (.corrupt 0), adaptLeakCont2⟩) (a := .waiting fun r => pure (r, ()))
+    (p := sP₂) (a' := .idle ()) (p' := sP₂) (ts := ts') ho' ht' hh' rfl
+    (congrArg (SystemState.mk _) (funext fun j => by cases j <;> rfl))
   match f with
   | 0 => simp [runFrom_zero, ho, ProbComp.eval_pure]
   | 1 => rw [h4 0]; simp [runFrom_zero, typed_push_simps, ho, ProbComp.eval_pure]
@@ -321,13 +276,14 @@ private theorem runFrom_adaptLeak_real_mid (κ f : ℕ) (ts : SchedulerState _ _
            h6 0 _ (by simp [typed_push_simps, ho]) rfl (by simp [typed_push_simps, hh])]
          simp [runFrom_zero, typed_push_simps, ho, ProbComp.eval_pure]
   | f' + 4 =>
-    rw [h4 (f' + 3),
-      h5 (f' + 2) _ (by simp [typed_push_simps, ho]) rfl (by simp [typed_push_simps, hh]),
-      h6 (f' + 1) _ (by simp [typed_push_simps, ho]) rfl (by simp [typed_push_simps, hh]),
-      h7 f' _ (by simp [typed_push_simps, ho]) rfl]
+    rw [h4 (f' + 3), h5 (f' + 2) _ (by simp [typed_push_simps, ho]) rfl
+        (by simp [typed_push_simps, hh]), h6 (f' + 1) _ (by simp [typed_push_simps, ho]) rfl
+        (by simp [typed_push_simps, hh]), runFrom_adaptLeak_step_env
+        (e' := some ⟨.inl (.party 1 ()), adaptLeakCont3⟩)
+        (o := .emit .partyQuery (.party 1 ())) (by simp [typed_push_simps, ho]) rfl rfl]
     simp only [show (6 ≤ f' + 4) ↔ (2 ≤ f') by omega]
-    exact runFrom_adaptLeak_real_tail κ f' _ (by simp [typed_push_simps, ho])
-      rfl (by simp [typed_push_simps, hh])
+    exact runFrom_adaptLeak_real_tail κ f' _ (by simp [typed_push_simps, ho]) rfl
+      (by simp [typed_push_simps, hh])
 
 private theorem runFrom_adaptLeak_real_eq (κ : ℕ) (z : List Bool) (fuel : ℕ) :
     let sP₀ : (adaptiveProtoComp .adaptive UC.adaptLeakReal κ ∅).State :=
@@ -338,31 +294,19 @@ private theorem runFrom_adaptLeak_real_eq (κ : ℕ) (z : List Bool) (fuel : ℕ
   intro sP₀
   let sP₁ : (adaptiveProtoComp .adaptive UC.adaptLeakReal κ ∅).State :=
     ⟨(true, false), ∅, fun _ => [(), ()]⟩
-  let mkSt := fun e a p => SystemState.mk (S := adaptLeakSysR κ) e
-    (fun i => PushRole.casesOn i a p)
   have h1 : ∀ f, runFrom (adaptLeakSysR κ) (f + 1) (SchedulerState.initial z)
-      (mkSt none (.idle ()) sP₀) = runFrom (adaptLeakSysR κ) f _
-      (mkSt (some ⟨.inl (.party 0 ()), fun _ => adaptLeakCont1 ()⟩) (.idle ()) sP₀) := fun _ =>
+      (SystemState.mk none fun i => PushRole.casesOn i (.idle ()) sP₀) =
+      runFrom (adaptLeakSysR κ) f ((SchedulerState.initial z).stepEnv (adaptLeakSysR κ).wiring
+        (.emit .partyQuery (.party 0 ()))) (SystemState.mk (some ⟨.inl (.party 0 ()),
+          fun _ => adaptLeakCont1 ()⟩) fun i => PushRole.casesOn i (.idle ()) sP₀) := fun _ =>
     runFrom_adaptLeak_step_env rfl rfl rfl
-  have h2 : ∀ f, runFrom (adaptLeakSysR κ) (f + 1)
-      ((SchedulerState.initial z).stepEnv (adaptLeakSysR κ).wiring
-        (.emit .partyQuery (.party 0 ())))
-      (mkSt (some ⟨.inl (.party 0 ()), fun _ => adaptLeakCont1 ()⟩) (.idle ()) sP₀) =
-      runFrom (adaptLeakSysR κ) f
-        (((SchedulerState.initial z).stepEnv (adaptLeakSysR κ).wiring
-          (.emit .partyQuery (.party 0 ()))).stepNode (adaptLeakSysR κ).wiring .proto
-            (.emit .partyReply (.party none)))
-        (mkSt (some ⟨.inl (.party 0 ()), fun _ => adaptLeakCont1 ()⟩) (.idle ()) sP₁) := fun _ =>
-    (runFrom_adaptLeak_step_node (i := .proto)
-      (o := .emit .partyReply (.party none)) (s' := sP₁) rfl rfl (Finset.notMem_empty _) rfl).trans
-      (congrArg (runFrom (adaptLeakSysR κ) _ _)
-        (congrArg (SystemState.mk _) (funext fun i => by cases i <;> rfl)))
-  have h3 : ∀ f ts, ts.output = none → ts.token = .env (.deliver ⟨.partyReply, .party none⟩) →
-      runFrom (adaptLeakSysR κ) (f + 1) ts
-        (mkSt (some ⟨.inl (.party 0 ()), fun _ => adaptLeakCont1 ()⟩) (.idle ()) sP₁) =
-      runFrom (adaptLeakSysR κ) f (ts.stepEnv _ (.emit .advQuery (.corrupt 0)))
-        (mkSt (some ⟨.inr (.corrupt 0), adaptLeakCont2⟩) (.idle ()) sP₁) := fun _ _ ho ht =>
-    runFrom_adaptLeak_step_env ho ht rfl
+  have h2 := fun f => runFrom_adaptLeak_step_node (κ := κ) (f := f) (i := .proto)
+    (ts := (SchedulerState.initial z).stepEnv (adaptLeakSysR κ).wiring
+      (.emit .partyQuery (.party 0 ()))) (inp := ⟨.partyQuery, .party 0 ()⟩)
+    (o := .emit .partyReply (.party none)) (s' := sP₁)
+    (e := some ⟨.inl (.party 0 ()), fun _ => adaptLeakCont1 ()⟩) (a := .idle ()) (p := sP₀)
+    (a' := .idle ()) (p' := sP₁) rfl rfl (Finset.notMem_empty _) rfl
+    (congrArg (SystemState.mk _) (funext fun i => by cases i <;> rfl))
   match fuel with
   | 0 => simp [runFrom_zero, SchedulerState.initial, ProbComp.eval_pure]
   | 1 => rw [h1 0]; simp [runFrom_zero, SchedulerState.initial, typed_push_simps,
@@ -370,10 +314,12 @@ private theorem runFrom_adaptLeak_real_eq (κ : ℕ) (z : List Bool) (fuel : ℕ
   | 2 => rw [h1 1, h2 0]; simp [runFrom_zero, SchedulerState.initial, typed_push_simps,
       ProbComp.eval_pure]
   | f' + 3 =>
-    rw [h1 (f' + 2), h2 (f' + 1), h3 f' _ rfl rfl]
+    rw [h1 (f' + 2), h2 (f' + 1), runFrom_adaptLeak_step_env
+      (e' := some ⟨.inr (.corrupt 0), adaptLeakCont2⟩)
+      (o := .emit .advQuery (.corrupt 0)) rfl rfl rfl]
     simp only [show (9 ≤ f' + 3) ↔ (6 ≤ f') by omega]
-    exact runFrom_adaptLeak_real_mid κ f' _ rfl rfl
-      (by simp [SchedulerState.initial, typed_push_simps])
+    exact runFrom_adaptLeak_real_mid κ f' _ rfl rfl (by simp [SchedulerState.initial,
+      typed_push_simps])
 
 /-- **Exact `9`-step threshold on `UC.adaptLeakReal`:** against `UC.adaptLeakEnv` and the dummy
 adversary starting from `∅`, `adaptiveTypedPushSystem .adaptive` times out with probability `1`
@@ -384,15 +330,11 @@ theorem eval_run_adaptiveTypedPushSystem_adaptLeak_real (κ : ℕ) (z : List Boo
         (UC.adaptiveDummyAdversary (fun _ => ∅) Unit Unit) UC.adaptLeakEnv κ) z fuel).eval =
       PMF.pure (if 9 ≤ fuel then some true else none) := by
   have hinit : (initSystem (adaptLeakSysR κ)).eval =
-      PMF.pure (SystemState.mk none fun i =>
-        PushRole.casesOn i (AdaptiveAdvState.idle PUnit.unit)
-          (UC.AdaptiveRouterState.mk (false, false) ∅ fun _ => [()])) := by
+      PMF.pure (SystemState.mk none fun i => PushRole.casesOn i (AdaptiveAdvState.idle PUnit.unit)
+        (UC.AdaptiveRouterState.mk (false, false) ∅ fun _ => [()])) := by
     rw [eval_init_adaptiveTypedPushSystem]
-    simp only [adaptLeakD, UC.adaptiveDummyAdversary, Machine.id, UC.adaptiveRouter,
-      UC.adaptLeakReal, UC.AdaptiveProtocol.applyInitialCorruptions, List.finRange_succ,
-      List.finRange_zero, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map,
-      Finset.notMem_empty, ite_false]
+    simp [adaptLeakD, UC.adaptiveDummyAdversary, Machine.id, UC.adaptiveRouter, UC.adaptLeakReal,
+      UC.AdaptiveProtocol.applyInitialCorruptions, ProbComp.eval_pure]
     rfl
   rw [eval_run, hinit, PMF.pure_bind, ← ProbComp.eval_map]
   exact runFrom_adaptLeak_real_eq κ z fuel
@@ -418,73 +360,53 @@ private def adaptLeakIdealContOk :
   | some _ => False
 
 private theorem eq_of_mem_pure_prod {α β : Type} {a a' : α} {b b' : β}
-    (h : (a, b) ∈ (pure (a', b') : ProbComp (α × β)).eval.support) : a = a' ∧ b = b' := by
-  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-  exact Prod.mk.inj h
+    (h : (a, b) ∈ (pure (a', b') : ProbComp (α × β)).eval.support) : a = a' ∧ b = b' :=
+  Prod.mk.inj ((ProbComp.eval_pure _ ▸ PMF.mem_support_pure_iff _ _).mp h)
 
 private theorem adaptLeakIdeal_env_pres
     (S : UC.AdaptiveAdversary 2 Unit Bool Unit Unit Unit
       (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit))
     (κ : ℕ) (ts : SchedulerState _ _)
-    (st : SystemState (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
-      UC.adaptLeakEnv κ))
-    (d) (o) (e')
-    (ho : ts.output = none) (ht : ts.token = .env d) (htok : adaptLeakIdealTokOk ts.token)
-    (hcont : adaptLeakIdealContOk st.env)
+    (st : SystemState (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S UC.adaptLeakEnv κ))
+    (d) (o) (e') (ho : ts.output = none) (ht : ts.token = .env d)
+    (htok : adaptLeakIdealTokOk ts.token) (hcont : adaptLeakIdealContOk st.env)
     (he : (o, e') ∈ ((adaptiveEnvComp UC.adaptLeakEnv κ).handle d st.env).eval.support) :
     (ts.stepEnv (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
       UC.adaptLeakEnv κ).wiring o).output ≠ some true ∧
       adaptLeakIdealTokOk (ts.stepEnv (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
-        UC.adaptLeakEnv κ).wiring o).token ∧
-      adaptLeakIdealContOk e' := by
+        UC.adaptLeakEnv κ).wiring o).token ∧ adaptLeakIdealContOk e' := by
   have htokD : adaptLeakIdealTokOk (.env d) := ht ▸ htok
   cases d with
-  | start z =>
-    rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
-    exact ⟨by simp [typed_push_simps, ho], trivial, rfl⟩
-  | resume =>
-    cases hst : st.env <;> rw [hst] at he hcont <;> rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
-    · exact ⟨by simp [typed_push_simps], htok, trivial⟩
-    · exact ⟨by simp [typed_push_simps], htok, hcont⟩
+  | start z => rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
+               exact ⟨by simp [typed_push_simps, ho], trivial, rfl⟩
+  | resume => cases hst : st.env <;> rw [hst] at he hcont <;>
+      rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩ <;>
+      exact ⟨by simp [typed_push_simps], htok, by first | exact trivial | exact hcont⟩
   | deliver msg =>
     rcases msg with ⟨p, val⟩
     cases hst : st.env with
-    | none =>
-      rw [hst] at he
-      cases p with
-      | partyReply =>
-        cases val <;> rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩ <;>
-          exact ⟨by simp [typed_push_simps], htok, trivial⟩
-      | advReply =>
-        rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
+    | none => rw [hst] at he; cases p <;> [cases val; skip] <;>
+        rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩ <;>
         exact ⟨by simp [typed_push_simps], htok, trivial⟩
     | some c =>
-      rw [hst] at he hcont
-      rcases c with ⟨⟨⟨i, u⟩ | _⟩ | q, cont⟩
+      rw [hst] at he hcont; rcases c with ⟨⟨⟨i, u⟩ | _⟩ | q, cont⟩
       · cases p with
-        | partyReply =>
-          cases val with
+        | partyReply => cases val with
           | status _ => rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
                         exact ⟨by simp [typed_push_simps], htok, hcont⟩
           | party o' =>
             dsimp only [adaptLeakIdealTokOk] at htokD
-            fin_cases i
-            · dsimp only [adaptLeakIdealContOk] at hcont; subst hcont
+            fin_cases i <;> dsimp only [adaptLeakIdealContOk] at hcont <;> subst hcont <;>
               rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
-              exact ⟨by simp [typed_push_simps, ho], trivial, rfl⟩
-            · dsimp only [adaptLeakIdealContOk] at hcont; subst hcont
-              rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
-              exact ⟨by simp [typed_push_simps, htokD], htok, trivial⟩
-        | advReply =>
-          rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
-          exact ⟨by simp [typed_push_simps], htok, hcont⟩
+            · exact ⟨by simp [typed_push_simps, ho], trivial, rfl⟩
+            · exact ⟨by simp [typed_push_simps, htokD], htok, trivial⟩
+        | advReply => rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩
+                      exact ⟨by simp [typed_push_simps], htok, hcont⟩
       · exact False.elim hcont
       · cases p with
-        | partyReply =>
-          cases val <;> rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩ <;>
+        | partyReply => cases val <;> rcases eq_of_mem_pure_prod he with ⟨rfl, rfl⟩ <;>
             exact ⟨by simp [typed_push_simps], htok, hcont⟩
-        | advReply =>
-          cases q with
+        | advReply => cases q with
           | party _ _ | net _ => exact False.elim hcont
           | corrupt i =>
             fin_cases i
@@ -496,10 +418,8 @@ private theorem adaptLeakIdeal_env_pres
 private theorem adaptLeakIdeal_node_pres
     (S : UC.AdaptiveAdversary 2 Unit Bool Unit Unit Unit
       (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit))
-    (κ : ℕ) (ts : SchedulerState _ _)
-    (i : PushRole) (inp) (o) (s')
-    (s : ((adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
-      UC.adaptLeakEnv κ).comp i).State)
+    (κ : ℕ) (ts : SchedulerState _ _) (i : PushRole) (inp) (o) (s')
+    (s : ((adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S UC.adaptLeakEnv κ).comp i).State)
     (ho : ts.output ≠ some true)
     (hs : (o, s') ∈ (((adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
       UC.adaptLeakEnv κ).comp i).handle inp s).eval.support) :
@@ -507,87 +427,60 @@ private theorem adaptLeakIdeal_node_pres
       UC.adaptLeakEnv κ).wiring i o).output ≠ some true ∧
       adaptLeakIdealTokOk (ts.stepNode (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
         UC.adaptLeakEnv κ).wiring i o).token := by
-  have hout : (ts.stepNode (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
-      UC.adaptLeakEnv κ).wiring i o).output = ts.output := by
-    cases o <;> rfl
-  rw [hout]
+  rw [show (ts.stepNode _ i o).output = ts.output by cases o <;> rfl]
   refine ⟨ho, ?_⟩
   cases i with
-  | adv =>
-    cases o with
-    | yield | halt => trivial
-    | emit p _ => cases p <;> trivial
+  | adv => cases o with | yield | halt => trivial | emit p _ => cases p <;> trivial
   | proto =>
     rcases inp with ⟨_ | _, m⟩
     · cases m with
-      | status =>
-        rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩
-        trivial
-      | party j u =>
+      | status => rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩; trivial
+      | party j _ =>
         dsimp only [adaptiveTypedPushSystem, execSystem, adaptiveProtoComp, adaptiveClosedProtoComp,
-          UC.adaptiveRouter, UC.adaptLeakIdeal, UC.AdaptiveProtocol.recordSnapshot,
-          StateT.run, Machine.closeProgram] at hs
+          UC.adaptiveRouter, UC.adaptLeakIdeal, UC.AdaptiveProtocol.recordSnapshot, StateT.run,
+          Machine.closeProgram] at hs
         by_cases hj : j ∈ s.corrupted
         · simp only [hj, ite_true, OracleComp.interpret_pure, pure_bind] at hs
           rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩
-          change ¬ (none : Option Bool) = some true
-          decide
-        · fin_cases j <;>
-            simp only [hj, ite_false, OracleComp.interpret_bind, OracleComp.interpret_pure,
-              pure_bind, bind_assoc] at hs <;>
-            rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩
-          · change ¬ (none : Option Bool) = some true; decide
-          · change ¬ (some false : Option Bool) = some true; decide
+          exact by dsimp only [adaptLeakIdealTokOk]; intro h; cases h
+        · fin_cases j <;> simp only [hj, ite_false, OracleComp.interpret_bind,
+            OracleComp.interpret_pure, pure_bind, bind_assoc] at hs <;>
+            rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩ <;>
+            exact by dsimp only [adaptLeakIdealTokOk]; intro h; cases h
     · dsimp only [adaptiveTypedPushSystem, execSystem, adaptiveProtoComp, adaptiveClosedProtoComp,
         UC.adaptiveRouter, UC.adaptLeakIdeal, UC.AdaptiveProtocol.recordSnapshot,
         UC.AdaptiveProtocol.corruptionReport, StateT.run, Machine.closeProgram] at hs
       cases m with
-      | party j u =>
-        by_cases hj : j ∈ s.corrupted <;> fin_cases j <;>
+      | party j _ => by_cases hj : j ∈ s.corrupted <;> fin_cases j <;>
           simp only [hj, ite_true, ite_false, OracleComp.interpret_bind, OracleComp.interpret_pure,
             pure_bind, bind_assoc] at hs <;>
           rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩ <;> trivial
-      | corrupt j =>
-        by_cases hj : j ∈ s.corrupted <;>
-          simp only [hj, OracleComp.interpret_pure, pure_bind] at hs <;>
-          rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩ <;> trivial
-      | net u =>
-        simp only [OracleComp.interpret_pure, pure_bind] at hs
-        rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩
-        trivial
+      | corrupt j => by_cases hj : j ∈ s.corrupted <;> simp only [hj, OracleComp.interpret_pure,
+          pure_bind] at hs <;> rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩ <;> trivial
+      | net _ => simp only [OracleComp.interpret_pure, pure_bind] at hs
+                 rcases eq_of_mem_pure_prod hs with ⟨rfl, rfl⟩; trivial
 
 private theorem adaptLeakIdeal_step_pres
     (S : UC.AdaptiveAdversary 2 Unit Bool Unit Unit Unit
       (UC.AdaptiveNetQ 2 Unit Unit) (UC.AdaptiveNetR Bool Unit Unit))
     (κ : ℕ) (ts ts' : SchedulerState _ _)
-    (st st' : SystemState (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
-      UC.adaptLeakEnv κ))
+    (st st' : SystemState (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S UC.adaptLeakEnv κ))
     (hInv : ts.output ≠ some true ∧ adaptLeakIdealTokOk ts.token ∧ adaptLeakIdealContOk st.env)
     (hm : (ts', st') ∈ (step (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
       UC.adaptLeakEnv κ) ts st).eval.support) :
     ts'.output ≠ some true ∧ adaptLeakIdealTokOk ts'.token ∧ adaptLeakIdealContOk st'.env := by
   obtain ⟨ho, htok, hcont⟩ := hInv
   cases hOut : ts.output with
-  | some v =>
-    simp only [step, hOut, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
-    rcases hm with ⟨rfl, rfl⟩
-    exact ⟨ho, htok, hcont⟩
+  | some v => supp_cases hm [step, hOut]; exact ⟨ho, htok, hcont⟩
   | none =>
     rcases hT : ts.token with d | ⟨i, inp⟩
-    · simp only [step, hOut, hT, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hm
-      rcases hm with ⟨⟨o, e'⟩, he, hEq⟩
-      rcases Prod.mk.inj hEq with ⟨rfl, rfl⟩
+    · supp_cases hm [step, hOut, hT] with ⟨⟨o, e'⟩, he, hEq⟩
+      rcases hEq with ⟨rfl, rfl⟩
       exact adaptLeakIdeal_env_pres S κ ts st d o e' hOut hT htok hcont he
     · by_cases hH : i ∈ ts.halted
-      · simp only [step, hOut, hT, ite_eq_left hH, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff] at hm
-        rcases hm with ⟨rfl, rfl⟩
-        exact ⟨by simp, trivial, hcont⟩
-      · simp only [step, hOut, hT, ite_eq_right hH, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hm
-        rcases hm with ⟨⟨o, s'⟩, hs, hEq⟩
-        rcases Prod.mk.inj hEq with ⟨rfl, rfl⟩
+      · supp_cases hm [step, hOut, hT, ite_eq_left hH]; exact ⟨by simp, trivial, hcont⟩
+      · supp_cases hm [step, hOut, hT, ite_eq_right hH] with ⟨⟨o, s'⟩, hs, hEq⟩
+        rcases hEq with ⟨rfl, rfl⟩
         have hnp := adaptLeakIdeal_node_pres S κ ts i inp o s' _ ho hs
         exact ⟨hnp.1, hnp.2, hcont⟩
 
@@ -603,42 +496,29 @@ theorem eval_exec_adaptiveTypedPushSystem_adaptLeak_ideal
   have hiter : ∀ (f : ℕ) ts st,
       (ts.output ≠ some true ∧ adaptLeakIdealTokOk ts.token ∧ adaptLeakIdealContOk st.env) →
       ∀ x ∈ (runFrom (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
-        UC.adaptLeakEnv κ) f ts st).eval.support, x.1.output ≠ some true := by
-    intro f
+        UC.adaptLeakEnv κ) f ts st).eval.support, x.1.output ≠ some true := fun f => by
     induction f with
-    | zero =>
-      intro ts st h x hx
-      supp_cases hx [runFrom_zero]
-      exact h.1
-    | succ f ih =>
-      intro ts st h x hx
-      rw [runFrom_succ] at hx
-      supp_cases hx with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
-      exact ih ts₁ st₁ (adaptLeakIdeal_step_pres S κ ts ts₁ st st₁ h h₁) x h₂
+    | zero => intro ts st h x hx; supp_cases hx [runFrom_zero]; exact h.1
+    | succ f ih => intro ts st h x hx; rw [runFrom_succ] at hx
+                   supp_cases hx with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
+                   exact ih ts₁ st₁ (adaptLeakIdeal_step_pres S κ ts ts₁ st st₁ h h₁) x h₂
   have hnone : (run (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
       UC.adaptLeakEnv κ) z fuel₂).eval (some true) = 0 := by
     refine (PMF.apply_eq_zero_iff _ _).mpr fun hm => ?_
     rw [eval_run, eval_init_adaptiveTypedPushSystem] at hm
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hm
-    rcases hm with ⟨_, ⟨sA, _, sP, _, rfl⟩, x, hr, hEq⟩
-    exact hiter fuel₂ _ _
-      ⟨by simp [SchedulerState.initial], by simp [SchedulerState.initial, adaptLeakIdealTokOk],
-        by simp [adaptLeakIdealContOk]⟩ x hr hEq
+    supp_cases hm with ⟨_, ⟨sA, _, sP, _, rfl⟩, x, hr, hEq⟩
+    exact hiter fuel₂ _ _ ⟨by simp [SchedulerState.initial],
+      by simp [SchedulerState.initial, adaptLeakIdealTokOk], by simp [adaptLeakIdealContOk]⟩
+      x hr hEq
   have ht : (exec (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
       UC.adaptLeakEnv κ) z fuel₂).eval true = 0 := by
     rw [eval_exec, PMF.map_apply]
-    refine tsum_eq_zero_iff.mpr fun o => ?_
-    cases o with
-    | none => simp
-    | some b => cases b <;> simp [hnone]
+    exact tsum_eq_zero_iff.mpr fun | none => by simp | some b => by cases b <;> simp [hnone]
   have hsum := Cslib.Probability.PMF.toReal_true_add_toReal_false
     (exec (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S UC.adaptLeakEnv κ) z fuel₂).eval
   rw [ht, ENNReal.toReal_zero, zero_add] at hsum
-  have hf : (exec (adaptiveTypedPushSystem .adaptive UC.adaptLeakIdeal S
-      UC.adaptLeakEnv κ) z fuel₂).eval false = 1 :=
-    (ENNReal.toReal_eq_one_iff _).mp hsum
-  ext b
-  cases b <;> simp [ht, hf]
+  have hf := (ENNReal.toReal_eq_one_iff _).mp hsum
+  ext b; cases b <;> simp [ht, hf]
 
 /-- **Exact `= 1` adaptive separation in `UC.TypedPush`:** for **every** (even unbounded,
 randomized) simulator `S`, every `κ`, every `z`, every `9 ≤ fuel₁`, and **every** ideal fuel
@@ -663,9 +543,9 @@ theorem adaptiveTypedPush_adaptLeak_advantage_eq_one
 
 /-- **Strict static-vs-adaptive separation in `UC.TypedPush`:** `UC.adaptLeakReal.toStatic` and
 `UC.adaptLeakIdeal.toStatic` are `0`-error indistinguishable in `ucTypedPushGame` at **every**
-scheduler fuel `fuel : ℕ` (for every static adversary `A`, schedule `C`, and `Within`), yet in
-`adaptiveTypedPushGame .adaptive` no simulator `S` (even unbounded) at any ideal fuel `fuel₂` can
-achieve error `< 1` at real fuel `9 ≤ fuel₁`. -/
+scheduler fuel `fuel : ℕ → List Bool → ℕ` (for every static adversary `A`, corruption set
+`test.corrupted`, and `Within`), yet in `adaptiveTypedPushGame .adaptive` no simulator `S` (even
+unbounded) at any ideal fuel `fuel₂` can achieve error `< 1` at real fuel `9 ≤ fuel₁ κ z`. -/
 theorem ucTypedPush_static_and_not_adaptive_adaptLeak :
     (∀ {AdvQ AdvR : Type} {Resource : Type*}
         (A : UC.ExecAdversary 2 Unit Bool Unit Unit AdvQ AdvR)
@@ -687,8 +567,8 @@ theorem ucTypedPush_static_and_not_adaptive_adaptLeak :
         ε)) :=
   ⟨fun A fuel _ _ _ test _ => by
       dsimp only [ucTypedPushGame, typedPushGame]
-      rw [eval_exec, eval_exec, eval_run_ucTypedPushSystem_adaptLeak_eq A
-        (fun _ => test.corrupted) test.env _ test.aux _, Game.advantage_self],
+      rw [eval_exec, eval_exec, eval_run_ucTypedPushSystem_adaptLeak_eq A test.corrupted test.env _
+        test.aux _, Game.advantage_self],
     fun S _ _ κ z _ hf₁ hε hle => by
       rw [adaptiveTypedPushGame, adaptiveTypedPushGame, typedPushGame, typedPushGame,
         adaptiveTypedPush_adaptLeak_advantage_eq_one S κ z hf₁ _] at hle
@@ -731,8 +611,8 @@ private example :
       PMF.pure none ∧
     Game.advantage
       (adaptiveTypedPushGame .adaptive UC.adaptLeakReal D (fun _ _ => 9) ⟨UC.adaptLeakEnv, []⟩ 0)
-      (adaptiveTypedPushGame .adaptive UC.adaptLeakIdeal D (fun _ _ => 0) ⟨UC.adaptLeakEnv, []⟩ 0) =
-      1 :=
+      (adaptiveTypedPushGame .adaptive UC.adaptLeakIdeal D (fun _ _ => 0) ⟨UC.adaptLeakEnv, []⟩ 0)
+      = 1 :=
   ⟨by rw [eval_run_adaptiveTypedPushSystem_adaptLeak_real]; norm_num,
     adaptiveTypedPush_adaptLeak_advantage_eq_one _ 0 [] le_rfl 0⟩
 
@@ -750,11 +630,9 @@ private example :
     ⟨A, pA, hA, fun κ => by simp only [Polynomial.eval_X]; omega, fun Z _ _ κ z => by
       rw [UC.adaptiveAdvantage, UC.adaptiveExec_static_adaptLeak_eq]
       exact (Game.advantage_self _).le⟩
-  exact adaptiveEmulatesWithin_to_ucTypedPush_of_unitErasing rfl hst
-    (fun _ _ => Machine.id _) (fun _ => 1)
-    (fun _ _ => ⟨.pure _ 1, fun _ _ => (OracleComp.isCostBounded_map_iff ..).mpr (.query _)⟩)
-    (fun _ _ => 3) (fun _ _ _ hw => hw)
-    (fun _ _ _ _ => le_rfl)
+  exact adaptiveEmulatesWithin_to_ucTypedPush_of_unitErasing rfl hst (fun _ _ => Machine.id _)
+    (fun _ => 1) (fun _ _ => ⟨.pure _ 1, fun _ _ => (OracleComp.isCostBounded_map_iff ..).mpr
+      (.query _)⟩) (fun _ _ => 3) (fun _ _ _ hw => hw) (fun _ _ _ _ => le_rfl)
     (fun κ _ _ _ => by simp only [Polynomial.eval_X]; exact le_rfl)
 
 end Cslib.Crypto.Protocols.UC.TypedPush
