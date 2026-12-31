@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
-public import CslibFrontier.MachineLearning.PACLearning.Halfspaces
-public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 public import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic
 public import Mathlib.Topology.MetricSpace.Pseudo.Defs
-import Mathlib.Analysis.Real.Cardinality -- shake: keep
 
 /-!
 # Borel permissibility and measurable double-sample events
@@ -35,7 +32,7 @@ machinery), inspired by the well-behaved and permissible classes of
 * `HasCountableWitness G`: every `g ∈ G` is measurable, and a countable subclass `G₀ ⊆ G`
   realizes every finite restriction of `G`. This covers countable classes and arbitrary classes on
   countable domains (`hasCountableWitness_of_countable`,
-  `hasCountableWitness_of_countable_domain`), and is closed under `lossClass`.
+  `hasCountableWitness_of_countable_domain`).
 * `IsSigmaCompactThresholdClass G`: Carathéodory parameterization of `G` by a countable union of
   compact subsets `K n` of a pseudometric space `Θ`, via finitely many real-valued functionals
   `Φ t j z` that are continuous on `K n` in `t` and measurable in `z`, combined by a
@@ -43,11 +40,9 @@ machinery), inspired by the well-behaved and permissible classes of
   compactness (`IsCompact.tendsto_subseq`), every finite sign pattern is a countable Borel
   combination of strict and non-strict inequalities over `D n`.
 
-`IsSigmaCompactThresholdClass` strictly extends `HasCountableWitness` (witnessed inline on
-`homogeneousHalfspaces 2`, where rational weight approximations cannot capture all boundary sign
-patterns on collinear triples), transfers through `lossClass`, and instantiates directly to
-finite-dimensional `positivityClass Φ`, `homogeneousHalfspaces d`, and `affineHalfspaces d` on
-`Fin d → ℝ`.
+Loss-class transfer lemmas live in `VCUpperBound.lean` beside `lossClass`, and finite-dimensional
+linear and halfspace instantiations (including the strict separation witness on
+`homogeneousHalfspaces 2`) live in `MeasurableHalfspaces.lean`.
 
 ## Main definitions
 
@@ -60,34 +55,25 @@ finite-dimensional `positivityClass Φ`, `homogeneousHalfspaces d`, and `affineH
 
 ## Main results
 
+* `measurableSet_eval_pi_bool`: sample events determined by coordinatewise evaluation of a
+  measurable Boolean concept are measurable in `Fin m → Z`.
 * `hasMeasurableDoubleSample_of_measurableSet_restriction`: measurability of all finite
   restriction fibers implies `HasMeasurableDoubleSample`.
 * `HasMeasurableDoubleSample.union`, `hasMeasurableDoubleSample_iUnion`: closure under finite and
   countable unions.
-* `HasCountableWitness.hasMeasurableDoubleSample`, `HasCountableWitness.lossClass`: countable
-  witnesses yield measurable double-sample events and transfer to `lossClass`.
+* `HasCountableWitness.hasMeasurableDoubleSample`: countable witnesses yield measurable
+  double-sample events.
 * `IsSigmaCompactThresholdClass.hasMeasurableDoubleSample`,
-  `IsSigmaCompactThresholdClass.lossClass`, `measurableSet_compact_signPattern`: σ-compact
-  Carathéodory threshold classes yield measurable double-sample events on any `MeasurableSpace Z`
-  and transfer to `lossClass`.
-* `hasMeasurableDoubleSample_of_countable`, `hasMeasurableDoubleSample_of_countable_domain`,
-  `hasMeasurableDoubleSample_lossClass_of_countable`,
-  `hasMeasurableDoubleSample_lossClass_of_countable_domain`: countable compatibility bridges.
-* `isSigmaCompactThresholdClass_positivityClass`, `hasMeasurableDoubleSample_positivityClass`,
-  `hasMeasurableDoubleSample_lossClass_positivityClass`,
-  `isSigmaCompactThresholdClass_homogeneousHalfspaces`,
-  `isSigmaCompactThresholdClass_affineHalfspaces`,
-  `hasMeasurableDoubleSample_lossClass_homogeneousHalfspaces`,
-  `hasMeasurableDoubleSample_lossClass_affineHalfspaces`: concrete uncountable instantiations on
-  finite-dimensional linear families and halfspaces in `Fin d → ℝ`.
+  `measurableSet_compact_signPattern`: σ-compact Carathéodory threshold classes yield measurable
+  double-sample events on any `MeasurableSpace Z`.
+* `hasMeasurableDoubleSample_of_countable`, `hasMeasurableDoubleSample_of_countable_domain`:
+  countable compatibility bridges.
 
 ## References
 
 * [A. Blumer, A. Ehrenfeucht, D. Haussler, M. K. Warmuth, *Learnability and the
   Vapnik-Chervonenkis Dimension*][BlumerEhrenfeuchtHausslerWarmuth1989]
 * [D. Pollard, *Convergence of Stochastic Processes*][Pollard1984]
-* [S. Shalev-Shwartz, S. Ben-David, *Understanding Machine Learning: From Theory to
-  Algorithms*][ShalevShwartzBenDavid2014]
 -/
 
 public section
@@ -187,6 +173,13 @@ section MeasurableDoubleSample
 
 variable {Z : Type*} [MeasurableSpace Z]
 
+/-- Any sample event determined by applying a measurable `g : Z → Bool` coordinatewise is
+measurable in `Fin m → Z`. -/
+theorem measurableSet_eval_pi_bool {m : ℕ} {g : Z → Bool} (hg : Measurable g)
+    (E : Set (Fin m → Bool)) :
+    MeasurableSet {T : Fin m → Z | (fun i => g (T i)) ∈ E} :=
+  (measurable_pi_iff.2 fun i => hg.comp (measurable_pi_apply i)) E.toFinite.measurableSet
+
 /-- A Boolean concept class `G` on a measurable space `Z` has *measurable double-sample events*
 if every concept `g ∈ G` is measurable and both `doubleSampleEvent G m k` and `gapEvent G m ε`
 are measurable sets in `(Fin m → Z) × (Fin m → Z)` (compare the well-behaved and permissible
@@ -198,15 +191,6 @@ structure HasMeasurableDoubleSample (G : ConceptClass Z Bool) : Prop where
   measurableSet_doubleSampleEvent : ∀ m k, MeasurableSet (doubleSampleEvent G m k)
   /-- Every uniform-convergence double-sample gap event is measurable. -/
   measurableSet_gapEvent : ∀ m ε, MeasurableSet (gapEvent G m ε)
-
-/-- Fieldwise characterization of `HasMeasurableDoubleSample`. -/
-theorem hasMeasurableDoubleSample_iff {G : ConceptClass Z Bool} :
-    HasMeasurableDoubleSample G ↔
-      (∀ g ∈ G, Measurable g) ∧
-      (∀ m k, MeasurableSet (doubleSampleEvent G m k)) ∧
-      (∀ m ε, MeasurableSet (gapEvent G m ε)) :=
-  ⟨fun h => ⟨h.measurable, h.measurableSet_doubleSampleEvent, h.measurableSet_gapEvent⟩,
-    fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩⟩
 
 /-- The empty concept class has measurable double-sample events. -/
 @[simp]
@@ -317,13 +301,6 @@ structure HasCountableWitness (G : ConceptClass Z Bool) : Prop where
   exists_countable_restriction :
     ∃ G₀ ⊆ G, G₀.Countable ∧ ∀ (m : ℕ) (x : Fin m → Z), restriction G x ⊆ restriction G₀ x
 
-/-- Fieldwise characterization of `HasCountableWitness`. -/
-theorem hasCountableWitness_iff {G : ConceptClass Z Bool} :
-    HasCountableWitness G ↔
-      (∀ g ∈ G, Measurable g) ∧
-      ∃ G₀ ⊆ G, G₀.Countable ∧ ∀ (m : ℕ) (x : Fin m → Z), restriction G x ⊆ restriction G₀ x :=
-  ⟨fun h => ⟨h.measurable, h.exists_countable_restriction⟩, fun ⟨h1, h2⟩ => ⟨h1, h2⟩⟩
-
 /-- Every finite restriction fiber of a class with a countable witness is measurable. -/
 theorem HasCountableWitness.measurableSet_restriction {G : ConceptClass Z Bool}
     (hG : HasCountableWitness G) (N : ℕ) (w : Fin N → Bool) :
@@ -379,55 +356,6 @@ double-sample events. -/
 theorem hasMeasurableDoubleSample_of_countable_domain [MeasurableSingletonClass Z] [Countable Z]
     (G : ConceptClass Z Bool) : HasMeasurableDoubleSample G :=
   (hasCountableWitness_of_countable_domain G).hasMeasurableDoubleSample
-
-/-- Countable witnesses transfer from a binary class `C` to its loss class `lossClass C`. -/
-theorem HasCountableWitness.lossClass {α : Type*} [MeasurableSpace α] {C : ConceptClass α Bool}
-    (hC : HasCountableWitness C) : HasCountableWitness (PACLearning.lossClass C) := by
-  obtain ⟨C₀, hC₀sub, hC₀count, hC₀res⟩ := hC.exists_countable_restriction
-  have hloss_eq : PACLearning.lossClass C₀ = (fun h p => decide (h p.1 ≠ p.2)) '' C₀ :=
-    Set.ext fun _ => mem_lossClass
-  refine ⟨?_, PACLearning.lossClass C₀, ?_, hloss_eq ▸ hC₀count.image _, fun m p w hw => ?_⟩
-  · intro f hf
-    obtain ⟨h, hh, rfl⟩ := mem_lossClass.1 hf
-    exact (measurable_of_countable (fun b : Bool × Bool => decide (b.1 ≠ b.2))).comp
-      (((hC.measurable h hh).comp measurable_fst).prodMk measurable_snd)
-  · intro f hf
-    obtain ⟨h, hh, rfl⟩ := mem_lossClass.1 hf
-    exact mem_lossClass.2 ⟨h, hC₀sub hh, rfl⟩
-  · obtain ⟨f, hf, hpw⟩ := mem_restriction.1 hw
-    obtain ⟨h, hh, rfl⟩ := mem_lossClass.1 hf
-    obtain ⟨h₀, hh₀, hh₀eq⟩ := mem_restriction.1
-      (hC₀res m (fun i => (p i).1) (mem_restriction.2 ⟨h, hh, fun _ => rfl⟩))
-    exact mem_restriction.2 ⟨_, mem_lossClass.2 ⟨h₀, hh₀, rfl⟩,
-      fun i => by simpa [hh₀eq i] using hpw i⟩
-
-/-- For any label type with measurable equality, the loss class of a countable class of measurable
-concepts has measurable double-sample events. -/
-theorem hasMeasurableDoubleSample_lossClass_of_countable {α β : Type*} [MeasurableSpace α]
-    [MeasurableSpace β] [MeasurableEq β] [DecidableEq β] {C : ConceptClass α β}
-    (hCcount : C.Countable) (hCmeas : ∀ h ∈ C, Measurable h) :
-    HasMeasurableDoubleSample (lossClass C) := by
-  have hloss_eq : lossClass C = (fun h p => decide (h p.1 ≠ p.2)) '' C :=
-    Set.ext fun _ => mem_lossClass
-  refine hasMeasurableDoubleSample_of_countable (hloss_eq ▸ hCcount.image _) ?_
-  intro f hf
-  obtain ⟨h, hh, rfl⟩ := mem_lossClass.1 hf
-  refine measurable_to_countable' fun b => ?_
-  cases b
-  · convert (measurableSet_misclassified (hCmeas h hh)).compl using 1
-    ext p
-    simp
-  · convert measurableSet_misclassified (hCmeas h hh) using 1
-    ext p
-    simp
-
-/-- Zero-cost compatibility bridge: on a countable domain and label space with measurable
-singletons, the loss class of any concept class has measurable double-sample events. -/
-theorem hasMeasurableDoubleSample_lossClass_of_countable_domain {α β : Type*} [MeasurableSpace α]
-    [MeasurableSingletonClass α] [Countable α] [MeasurableSpace β] [MeasurableSingletonClass β]
-    [Countable β] [DecidableEq β] (C : ConceptClass α β) :
-    HasMeasurableDoubleSample (lossClass C) :=
-  hasMeasurableDoubleSample_of_countable_domain (lossClass C)
 
 end CountableWitness
 
@@ -657,183 +585,24 @@ theorem IsSigmaCompactThresholdClass.hasMeasurableDoubleSample {G : ConceptClass
     (hG : IsSigmaCompactThresholdClass G) : HasMeasurableDoubleSample G :=
   hasMeasurableDoubleSample_of_measurableSet_restriction hG.measurable hG.measurableSet_restriction
 
-/-- Being a σ-compact Carathéodory threshold class transfers from a binary concept class `C` to
-its loss class `lossClass C`. -/
-theorem IsSigmaCompactThresholdClass.lossClass {α : Type*} [MeasurableSpace α]
-    {C : ConceptClass α Bool} (hC : IsSigmaCompactThresholdClass C) :
-    IsSigmaCompactThresholdClass (PACLearning.lossClass C) := by
-  obtain ⟨Θ, _, K, p, Φ, eval, hK, hcont, hmeas, heval, rfl⟩ := hC
-  refine ⟨Θ, inferInstance, K, p, fun t j q => Φ t j q.1, fun q v => decide (eval q.1 v ≠ q.2),
-    hK, fun n j q => hcont n j q.1, fun t j => (hmeas t j).comp measurable_fst, fun v => ?_, ?_⟩
-  · exact (measurable_of_countable (fun b : Bool × Bool => decide (b.1 ≠ b.2))).comp
-      (((heval v).comp measurable_fst).prodMk measurable_snd)
-  · ext f
-    simp only [mem_lossClass, Set.mem_ofPred_eq]
-    constructor
-    · rintro ⟨_, ⟨n, t, ht, rfl⟩, rfl⟩
-      exact ⟨n, t, ht, rfl⟩
-    · rintro ⟨n, t, ht, rfl⟩
-      exact ⟨_, ⟨n, t, ht, rfl⟩, rfl⟩
+/-- Non-vacuity witness: half-lines `{x ↦ decide (0 < x - t) | t : ℝ}` form a σ-compact
+Carathéodory threshold class on `ℝ` and hence have measurable double-sample events. -/
+private example :
+    HasMeasurableDoubleSample {g : ℝ → Bool | ∃ t : ℝ, (fun x => decide (0 < x - t)) = g} := by
+  refine (isSigmaCompactThresholdClass_of_compact_cover (Θ := ℝ)
+    (fun n => Metric.closedBall (0 : ℝ) (n : ℝ)) (fun t x => x - t)
+    (fun n => isCompact_closedBall _ _)
+    (fun _ x => (continuous_const.sub continuous_id).continuousOn)
+    (fun _ t _ => measurable_id.sub measurable_const) ?_).hasMeasurableDoubleSample
+  ext g
+  simp only [Set.mem_ofPred_eq]
+  constructor
+  · rintro ⟨t, ht⟩
+    obtain ⟨n, hn⟩ := exists_nat_ge (dist t 0)
+    exact ⟨n, t, Metric.mem_closedBall.2 hn, ht⟩
+  · rintro ⟨_, t, _, ht⟩
+    exact ⟨t, ht⟩
 
 end SigmaCompact
-
-/-! ### Finite-dimensional linear families and halfspaces -/
-
-section Halfspaces
-
-/-- Every finite-dimensional linear positivity class `positivityClass Φ` whose functionals are
-measurable is a σ-compact Carathéodory threshold class on any `MeasurableSpace α`. -/
-theorem isSigmaCompactThresholdClass_positivityClass {α V : Type*} [MeasurableSpace α]
-    [AddCommGroup V] [Module ℝ V] [FiniteDimensional ℝ V] (Φ : V →ₗ[ℝ] α → ℝ)
-    (hΦ : ∀ v : V, Measurable (Φ v)) :
-    IsSigmaCompactThresholdClass (positivityClass Φ) := by
-  let b := Module.finBasis ℝ V
-  let d := Module.finrank ℝ V
-  refine isSigmaCompactThresholdClass_of_compact_cover (Θ := Fin d → ℝ)
-    (fun n => Metric.closedBall (0 : Fin d → ℝ) (n : ℝ))
-    (fun t x => Φ (b.equivFun.symm t) x)
-    (fun n => isCompact_closedBall _ _)
-    (fun _ x => ?_)
-    (fun _ _ _ => hΦ _)
-    ?_
-  · have hlin : (fun t : Fin d → ℝ => Φ (b.equivFun.symm t) x) =
-        fun t => ∑ k : Fin d, t k * Φ (b k) x := by
-      ext t
-      have hrepr : b.equivFun.symm t = ∑ k : Fin d, t k • b k := b.equivFun_symm_apply t
-      rw [hrepr, map_sum]
-      simp
-    rw [hlin]
-    exact (by fun_prop : Continuous fun t : Fin d → ℝ => ∑ k : Fin d, t k * Φ (b k) x).continuousOn
-  · ext c
-    simp only [mem_positivityClass, Set.mem_ofPred_eq]
-    constructor
-    · rintro ⟨v, rfl⟩
-      obtain ⟨n, hn⟩ := exists_nat_ge (dist (b.equivFun v) 0)
-      refine ⟨n, b.equivFun v, Metric.mem_closedBall.2 hn, ?_⟩
-      simp
-    · rintro ⟨_, t, -, rfl⟩
-      exact ⟨b.equivFun.symm t, rfl⟩
-
-/-- Every finite-dimensional linear positivity class with measurable functionals has measurable
-double-sample events. -/
-theorem hasMeasurableDoubleSample_positivityClass {α V : Type*} [MeasurableSpace α]
-    [AddCommGroup V] [Module ℝ V] [FiniteDimensional ℝ V] (Φ : V →ₗ[ℝ] α → ℝ)
-    (hΦ : ∀ v : V, Measurable (Φ v)) :
-    HasMeasurableDoubleSample (positivityClass Φ) :=
-  (isSigmaCompactThresholdClass_positivityClass Φ hΦ).hasMeasurableDoubleSample
-
-/-- The loss class of a finite-dimensional linear positivity class with measurable functionals has
-measurable double-sample events. -/
-theorem hasMeasurableDoubleSample_lossClass_positivityClass {α V : Type*} [MeasurableSpace α]
-    [AddCommGroup V] [Module ℝ V] [FiniteDimensional ℝ V] (Φ : V →ₗ[ℝ] α → ℝ)
-    (hΦ : ∀ v : V, Measurable (Φ v)) :
-    HasMeasurableDoubleSample (lossClass (positivityClass Φ)) :=
-  (isSigmaCompactThresholdClass_positivityClass Φ hΦ).lossClass.hasMeasurableDoubleSample
-
-/-- Homogeneous halfspaces in `Fin d → ℝ` form a σ-compact Carathéodory threshold class. -/
-theorem isSigmaCompactThresholdClass_homogeneousHalfspaces (d : ℕ) :
-    IsSigmaCompactThresholdClass (homogeneousHalfspaces d) := by
-  rw [homogeneousHalfspaces_eq_positivityClass]
-  refine isSigmaCompactThresholdClass_positivityClass (homogeneousForm d) fun w => ?_
-  have hcont : Continuous (fun x : Fin d → ℝ => w ⬝ᵥ x) := by
-    change Continuous fun x : Fin d → ℝ => ∑ k : Fin d, w k * x k
-    fun_prop
-  have heq : homogeneousForm d w = fun x : Fin d → ℝ => w ⬝ᵥ x :=
-    funext (homogeneousForm_apply w)
-  exact heq ▸ hcont.measurable
-
-/-- Affine halfspaces in `Fin d → ℝ` form a σ-compact Carathéodory threshold class. -/
-theorem isSigmaCompactThresholdClass_affineHalfspaces (d : ℕ) :
-    IsSigmaCompactThresholdClass (affineHalfspaces d) := by
-  rw [affineHalfspaces_eq_positivityClass]
-  refine isSigmaCompactThresholdClass_positivityClass (affineForm d) fun p => ?_
-  have hcont : Continuous (fun x : Fin d → ℝ => p.1 ⬝ᵥ x + p.2) := by
-    change Continuous fun x : Fin d → ℝ => (∑ k : Fin d, p.1 k * x k) + p.2
-    fun_prop
-  have heq : affineForm d p = fun x : Fin d → ℝ => p.1 ⬝ᵥ x + p.2 :=
-    funext (affineForm_apply p)
-  exact heq ▸ hcont.measurable
-
-/-- Homogeneous halfspaces in `Fin d → ℝ` have measurable double-sample events. -/
-theorem hasMeasurableDoubleSample_homogeneousHalfspaces (d : ℕ) :
-    HasMeasurableDoubleSample (homogeneousHalfspaces d) :=
-  (isSigmaCompactThresholdClass_homogeneousHalfspaces d).hasMeasurableDoubleSample
-
-/-- The loss class of homogeneous halfspaces in `Fin d → ℝ` has measurable double-sample events. -/
-theorem hasMeasurableDoubleSample_lossClass_homogeneousHalfspaces (d : ℕ) :
-    HasMeasurableDoubleSample (lossClass (homogeneousHalfspaces d)) :=
-  (isSigmaCompactThresholdClass_homogeneousHalfspaces d).lossClass.hasMeasurableDoubleSample
-
-/-- Affine halfspaces in `Fin d → ℝ` have measurable double-sample events. -/
-theorem hasMeasurableDoubleSample_affineHalfspaces (d : ℕ) :
-    HasMeasurableDoubleSample (affineHalfspaces d) :=
-  (isSigmaCompactThresholdClass_affineHalfspaces d).hasMeasurableDoubleSample
-
-/-- The loss class of affine halfspaces in `Fin d → ℝ` has measurable double-sample events. -/
-theorem hasMeasurableDoubleSample_lossClass_affineHalfspaces (d : ℕ) :
-    HasMeasurableDoubleSample (lossClass (affineHalfspaces d)) :=
-  (isSigmaCompactThresholdClass_affineHalfspaces d).lossClass.hasMeasurableDoubleSample
-
-/-! ### Inline non-vacuity and separation witnesses -/
-
-/-- Separation witness: `homogeneousHalfspaces 2` on `ℝ²` is a σ-compact Carathéodory threshold
-class (hence has measurable double-sample events) yet fails `HasCountableWitness`, because every
-real slope `r : ℝ` forces a distinct weight ray `(r, -1)` on the triple
-`((1, r), (-1, -r), (r, -1))`. -/
-private example :
-    IsSigmaCompactThresholdClass (homogeneousHalfspaces 2) ∧
-    ¬ HasCountableWitness (homogeneousHalfspaces 2) := by
-  refine ⟨isSigmaCompactThresholdClass_homogeneousHalfspaces 2, fun hcw => ?_⟩
-  obtain ⟨G₀, hG₀sub, hG₀count, hG₀res⟩ := hcw.exists_countable_restriction
-  let x : ℝ → Fin 3 → Fin 2 → ℝ := fun r i =>
-    match i with
-    | 0 => ![1, r]
-    | 1 => ![-1, -r]
-    | 2 => ![r, -1]
-  let pat : Fin 3 → Bool := ![false, false, true]
-  have hreal (r : ℝ) : ∃ g ∈ G₀, ∀ i, g (x r i) = pat i := by
-    refine mem_restriction.1 (hG₀res 3 (x r) (mem_restriction.2 ?_))
-    refine ⟨_, mem_homogeneousHalfspaces.2 ⟨![r, -1], rfl⟩, fun i => ?_⟩
-    fin_cases i
-    · simp [x, pat, dotProduct, Fin.sum_univ_two]
-    · simp [x, pat, dotProduct, Fin.sum_univ_two]
-    · have hpos : (0 : ℝ) < r * r + 1 := by nlinarith
-      simp [x, pat, dotProduct, Fin.sum_univ_two, hpos]
-  choose f hfG₀ hfpat using hreal
-  have hinj : Function.Injective f := fun r₁ r₂ heq => by
-    obtain ⟨w, hw⟩ := mem_homogeneousHalfspaces.1 (hG₀sub (hfG₀ r₁))
-    have h1 := hfpat r₁
-    have h2 := heq ▸ hfpat r₂
-    have hzero (r : ℝ) (hr : ∀ i, f r₁ (x r i) = pat i) :
-        w 0 + w 1 * r = 0 ∧ w 1 < 0 := by
-      have p0 : w 0 + w 1 * r ≤ 0 := by
-        have h0 := hr 0
-        rw [← hw] at h0
-        simpa [x, pat, dotProduct, Fin.sum_univ_two, not_lt] using h0
-      have p1 : -(w 0 + w 1 * r) ≤ 0 := by
-        have h1 := hr 1
-        rw [← hw] at h1
-        have h' : w 0 * (-1) + w 1 * (-r) ≤ 0 := by
-          simpa [x, pat, dotProduct, Fin.sum_univ_two, not_lt] using h1
-        linarith
-      have hsum : w 0 + w 1 * r = 0 := by linarith
-      have p2 : 0 < w 0 * r - w 1 := by
-        have h2 := hr 2
-        rw [← hw] at h2
-        have h' : 0 < w 0 * r + w 1 * (-1) := by
-          simpa [x, pat, dotProduct, Fin.sum_univ_two] using h2
-        linarith
-      have hw0 : w 0 = -(w 1 * r) := by linarith
-      rw [hw0] at p2
-      exact ⟨hsum, by nlinarith [sq_nonneg r]⟩
-    obtain ⟨hz1, hw1⟩ := hzero r₁ h1
-    obtain ⟨hz2, _⟩ := hzero r₂ h2
-    have hmul : w 1 * (r₁ - r₂) = 0 := by linarith
-    exact sub_eq_zero.1 ((mul_eq_zero.1 hmul).resolve_left hw1.ne)
-  have : Countable G₀ := hG₀count.to_subtype
-  exact not_countable (Function.Injective.countable (f := fun r => (⟨f r, hfG₀ r⟩ : G₀))
-    fun r₁ r₂ h => hinj (congrArg Subtype.val h))
-
-end Halfspaces
 
 end Cslib.MachineLearning.PACLearning
