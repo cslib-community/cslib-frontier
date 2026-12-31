@@ -53,10 +53,11 @@ Sections 13.3–13.4):
 
 * `Cslib.Probability.MarkovChain.isWalk_append`,
   `Cslib.Probability.MarkovChain.isWalk_reverse_edges`,
-  `Cslib.Probability.MarkovChain.walkVertices_nodup_edges_and_mem`,
+  `Cslib.Probability.MarkovChain.nodup_of_walkVertices_nodup`,
+  `Cslib.Probability.MarkovChain.forall_mem_walkVertices`,
   `Cslib.Probability.MarkovChain.exists_simple_walk_of_isWalk`,
   `Cslib.Probability.MarkovChain.sub_eq_sum_of_isWalk`: walk concatenation, reversal,
-  loop-erasure to simple walks, and telescoping along a directed walk.
+  visited-vertex invariants, loop-erasure to simple walks, and telescoping along a directed walk.
 * `Cslib.Probability.MarkovChain.isReversible_indepChain`,
   `Cslib.Probability.MarkovChain.isStationary_indepChain`,
   `Cslib.Probability.MarkovChain.dirichletForm_indepChain`,
@@ -186,32 +187,35 @@ theorem edge_ne_of_walkVertices_nodup {l : List (S × S)} {a b : S} (hw : IsWalk
       exact start_mem_walkVertices htail
     · exact ih htail hnd.2 he'
 
-/-- Along a walk `l` from `a` to `b` whose visited vertex list has no duplicates, the edge list
-`l` has no duplicates, `walkVertices a l` has length `l.length + 1`, and any vertex predicate `Q`
-holding on `a` and all edge endpoints holds on every visited vertex. -/
-theorem walkVertices_nodup_edges_and_mem {Q : S → Prop} {l : List (S × S)} {a b : S}
-    (hw : IsWalk l a b) (ha : Q a) (hQ : ∀ e ∈ l, Q e.1 ∧ Q e.2)
-    (hnd : (walkVertices a l).Nodup) :
-    l.Nodup ∧ (walkVertices a l).length = l.length + 1 ∧ ∀ v ∈ walkVertices a l, Q v := by
+/-- If the visited vertex list `walkVertices a l` has no duplicates, then the edge list `l` has
+no duplicates. -/
+theorem nodup_of_walkVertices_nodup {a : S} {l : List (S × S)}
+    (hnd : (walkVertices a l).Nodup) : l.Nodup := by
+  have hfst : ∀ {l' : List (S × S)} {s : S} {e : S × S},
+      e ∈ l' → e.1 ∈ walkVertices s l' := by
+    intro l'
+    induction l' with
+    | nil => exact fun hm => nomatch hm
+    | cons q l' ih =>
+      exact fun hm => (List.mem_cons.mp hm).elim (· ▸ List.mem_cons_self)
+        (fun h => List.mem_cons_of_mem _ (ih h))
   induction l generalizing a with
-  | nil => exact ⟨List.nodup_nil, rfl, fun v hv => (List.mem_singleton.mp hv) ▸ ha⟩
+  | nil => exact List.nodup_nil
   | cons e l ih =>
-    rcases e with ⟨u, w⟩
-    rcases hw with ⟨rfl, htail⟩
     rw [walkVertices_cons, List.nodup_cons] at hnd
-    have he := hQ (u, w) List.mem_cons_self
-    obtain ⟨hlnd, _, hmem⟩ :=
-      ih htail he.2 (fun q hq => hQ q (List.mem_cons_of_mem _ hq)) hnd.2
-    have hfst : ∀ {l' : List (S × S)} {s : S}, (u, w) ∈ l' → u ∈ walkVertices s l' := by
-      intro l'
-      induction l' with
-      | nil => exact fun hm => nomatch hm
-      | cons q l' ih' =>
-        exact fun hm => (List.mem_cons.mp hm).elim (· ▸ List.mem_cons_self)
-          (fun h => List.mem_cons_of_mem _ (ih' h))
-    exact ⟨List.nodup_cons.mpr ⟨fun hm => hnd.1 (hfst hm), hlnd⟩,
-      length_walkVertices u ((u, w) :: l),
-      fun v hv => (List.mem_cons.mp hv).elim (· ▸ he.1) (hmem v)⟩
+    exact List.nodup_cons.mpr ⟨fun hm => hnd.1 (hfst hm), ih hnd.2⟩
+
+/-- If a vertex predicate `Q` holds on `a` and on both endpoints of every edge in `l`, then `Q`
+holds on every vertex of `walkVertices a l`. -/
+theorem forall_mem_walkVertices {Q : S → Prop} {a : S} {l : List (S × S)}
+    (ha : Q a) (hQ : ∀ e ∈ l, Q e.1 ∧ Q e.2) :
+    ∀ v ∈ walkVertices a l, Q v := by
+  induction l generalizing a with
+  | nil => exact fun v hv => (List.mem_singleton.mp hv) ▸ ha
+  | cons e l ih =>
+    have he := hQ e List.mem_cons_self
+    exact fun v hv => (List.mem_cons.mp hv).elim (· ▸ he.1)
+      (ih he.2 (fun q hq => hQ q (List.mem_cons_of_mem _ hq)) v)
 
 /-- Loop erasure: any walk from `x` to `y` whose edges satisfy `P` can be shortened to a simple
 walk (duplicate-free `walkVertices`) from `x` to `y` whose edges still satisfy `P`. -/
