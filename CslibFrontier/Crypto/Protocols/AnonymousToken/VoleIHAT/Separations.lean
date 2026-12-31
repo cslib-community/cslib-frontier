@@ -530,7 +530,7 @@ failure probability (`twoAnchorFailureExp ... true`) by the honest redemption fa
 (`twoAnchorFailureExp ... false`) plus the Definition 3 left-vs-right `Experiment.advantage` of
 `twoAnchorCompletenessAdv ...` on `def3WorldGame`. -/
 theorem maliciousAnchor_failure_le_of_anon_two_anchors [DecidableEq T.PK] [DecidableEq T.Context]
-    (S : MultiShowScheme T) (pk₁ : T.PK) (hpk₁ : S.validPK pk₁ = true) (malResp : T.Req → T.Resp)
+    (S : MultiShowScheme T) (pk₁ : T.PK) (malResp : T.Req → T.Resp)
     (P_rest : List T.PK) (ctxIss ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ) :
     Experiment.succProbability
         (twoAnchorFailureExp S pk₁ malResp P_rest ctxIss ctxRed chal B ctr true) ≤
@@ -560,48 +560,71 @@ theorem maliciousAnchor_failure_le_of_anon_two_anchors [DecidableEq T.PK] [Decid
     cases resp₀? with
     | none => simp [runWith_norm, pmf_norm]
     | some resp₀ =>
-      simp only [runWith_norm, pmf_norm, hpk₁, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      cases hfin₀ : S.finalize st₀ resp₀ with
-      | none =>
-        refine (Probability.PMF.bind_congr_on_support _ _ _ fun key₁ _ => ?_).trans
-          (PMF.bind_const _ _)
-        refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨st₁, req₁⟩ _ => ?_).trans
-          (PMF.bind_const _ _)
-        simp only [runWith_norm, pmf_norm]
-        split_ifs <;> simp [pmf_norm]
-      | some e₀ =>
-        simp only [ProbComp.eval_bind]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun key₁ _ => ?_
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨st₁, req₁⟩ _ => ?_
-        simp only [runWith_norm, pmf_norm]
-        cases hfin₁ : S.finalize st₁ (malResp req₁) with
+      cases hpk₁ : S.validPK pk₁ with
+      | false =>
+        have hbad : (S.validPolicy (kp₀.pk :: P_rest) && S.validBound B && decide (ctr < B) &&
+            decide (kp₀.pk ∈ kp₀.pk :: P_rest) && decide (pk₁ ∈ kp₀.pk :: P_rest)) = false := by
+          by_contra h
+          simp only [Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq] at h
+          exact Bool.false_ne_true (hpk₁ ▸ ((validPolicyList_iff _ _ _).mp h.1.1.1.1).2.2.1 pk₁ h.2)
+        simp only [runWith_norm, pmf_norm, hpk₁, hbad, Bool.false_eq_true, Bool.not_false,
+          ↓reduceIte]
+        cases S.finalize st₀ resp₀ with
+        | none => rfl
+        | some e₀ =>
+          simp only [ProbComp.eval_bind]
+          refine Eq.symm ((Probability.PMF.bind_congr_on_support _ _ _ fun key₁ _ => ?_).trans
+            (PMF.bind_const _ _))
+          refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨st₁, req₁⟩ _ => ?_).trans
+            (PMF.bind_const _ _)
+          cases S.finalize st₁ (malResp req₁) <;> simp only [ProbComp.eval_pure]
+      | true =>
+        simp only [runWith_norm, pmf_norm, hpk₁, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        cases hfin₀ : S.finalize st₀ resp₀ with
         | none =>
+          refine (Probability.PMF.bind_congr_on_support _ _ _ fun key₁ _ => ?_).trans
+            (PMF.bind_const _ _)
+          refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨st₁, req₁⟩ _ => ?_).trans
+            (PMF.bind_const _ _)
+          simp only [runWith_norm, pmf_norm]
           split_ifs <;>
             simp only [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
-        | some e₁ =>
-          have hcond :
-              (S.validPolicy (kp₀.pk :: P_rest) && S.validBound B && decide (ctr < B) &&
-                  decide (ctr < B) && decide (kp₀.pk ∈ kp₀.pk :: P_rest) &&
-                  decide (pk₁ ∈ kp₀.pk :: P_rest) && decide ((false, ctxRed, ctr) ∉ []) &&
-                  decide ((true, ctxRed, ctr) ∉ [])) =
+        | some e₀ =>
+          simp only [ProbComp.eval_bind]
+          refine Probability.PMF.bind_congr_on_support _ _ _ fun key₁ _ => ?_
+          refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨st₁, req₁⟩ _ => ?_
+          simp only [runWith_norm, pmf_norm]
+          cases hfin₁ : S.finalize st₁ (malResp req₁) with
+          | none =>
+            split_ifs <;>
+              simp only [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure,
+                PMF.pure_map]
+          | some e₁ =>
+            have hcond :
                 (S.validPolicy (kp₀.pk :: P_rest) && S.validBound B && decide (ctr < B) &&
-                  decide (kp₀.pk ∈ kp₀.pk :: P_rest) && decide (pk₁ ∈ kp₀.pk :: P_rest)) := by
-            cases S.validPolicy (kp₀.pk :: P_rest) <;> cases S.validBound B <;>
-              cases decide (ctr < B) <;> cases decide (kp₀.pk ∈ kp₀.pk :: P_rest) <;>
-              cases decide (pk₁ ∈ kp₀.pk :: P_rest) <;> simp
-          rw [hcond]
-          cases hg : (S.validPolicy (kp₀.pk :: P_rest) && S.validBound B && decide (ctr < B) &&
-              decide (kp₀.pk ∈ kp₀.pk :: P_rest) && decide (pk₁ ∈ kp₀.pk :: P_rest)) with
-          | true =>
-            simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-              ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-            cases b <;>
-              (simp only [Bool.false_eq_true, ↓reduceIte]
-               refine Probability.PMF.bind_congr_on_support _ _ _ fun pf₁? _ => ?_
-               cases pf₁? <;> simp [pmf_norm, PMF.bind_const])
-          | false =>
-            simp only [Bool.not_false, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
-              ProbOracleComp.runWith_pure, PMF.pure_map]
+                    decide (ctr < B) && decide (kp₀.pk ∈ kp₀.pk :: P_rest) &&
+                    decide (pk₁ ∈ kp₀.pk :: P_rest) && decide ((false, ctxRed, ctr) ∉ []) &&
+                    decide ((true, ctxRed, ctr) ∉ [])) =
+                  (S.validPolicy (kp₀.pk :: P_rest) && S.validBound B && decide (ctr < B) &&
+                    decide (kp₀.pk ∈ kp₀.pk :: P_rest) && decide (pk₁ ∈ kp₀.pk :: P_rest)) := by
+              cases decide (ctr < B) <;>
+                simp only [List.not_mem_nil, not_false_eq_true, decide_true, Bool.and_true,
+                  Bool.and_false, Bool.false_and]
+            rw [hcond]
+            cases hg : (S.validPolicy (kp₀.pk :: P_rest) && S.validBound B && decide (ctr < B) &&
+                decide (kp₀.pk ∈ kp₀.pk :: P_rest) && decide (pk₁ ∈ kp₀.pk :: P_rest)) with
+            | true =>
+              simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+                ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+              cases b <;>
+                (simp only [Bool.false_eq_true, ↓reduceIte]
+                 refine Probability.PMF.bind_congr_on_support _ _ _ fun pf₁? _ => ?_
+                 cases pf₁? <;>
+                   simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_map,
+                     PMF.bind_const])
+            | false =>
+              simp only [Bool.not_false, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
+                ProbOracleComp.runWith_pure, PMF.pure_map]
   rw [Experiment.advantage, hWorld false, hWorld true]
   apply NNReal.coe_le_coe.mp
   rw [NNReal.coe_add, Game.coe_advantage]

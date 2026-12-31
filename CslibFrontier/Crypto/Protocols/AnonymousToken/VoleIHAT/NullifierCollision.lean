@@ -94,7 +94,7 @@ section GenericIdealPerm
 variable {Key Digest Tail State : Type}
 variable [Fintype Key] [Nonempty Key]
 variable [DecidableEq Digest]
-variable [Fintype Tail] [Nonempty Tail]
+variable [Fintype Tail]
 variable [Fintype State] [DecidableEq State]
 
 /-- Nullifier-collision experiment in the ideal-permutation model: draws a uniform permutation
@@ -120,7 +120,6 @@ private def twoFwdCheckProg (stateEquiv : State ≃ Digest × Tail) (x₁ x₂ :
   let y₂ ← OracleComp.query (.forward x₂)
   return decide ((stateEquiv y₁).1 = (stateEquiv y₂).1)
 
-omit [Nonempty Tail] in
 private lemma card_fiber_erase (stateEquiv : State ≃ Digest × Tail) (y₁ : State) :
     ((Finset.univ.erase y₁).filter fun y₂ => (stateEquiv y₁).1 = (stateEquiv y₂).1).card =
       Fintype.card Tail - 1 := by
@@ -143,7 +142,6 @@ private lemma freshAnswers_singleton_forward {x₁ x₂ y₁ : State} :
     simp
   · simp [hy]
 
-omit [Nonempty Tail] in
 /-- For two distinct inputs `x₁ ≠ x₂` to a uniform ideal permutation `π : Equiv.Perm State`,
 the truncated digests `(stateEquiv (π x₁)).1` and `(stateEquiv (π x₂)).1` collide with exact
 probability `(|Tail| - 1) / (|State| - 1)`. -/
@@ -211,7 +209,6 @@ theorem idealPermNullifierCollision_distinct
         card_fiber_erase stateEquiv y₁]
   simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-omit [Nonempty Tail] in
 /-- **Exact ideal-permutation nullifier-collision probability**: for any finite nonempty `Key`
 with injective `encode : Key → State` and `stateEquiv : State ≃ Digest × Tail` (`2 ≤ |State|`),
 `Pr[collide] = |Key|⁻¹ + (1 - |Key|⁻¹) * (|Tail| - 1) / (|State| - 1)`. -/
@@ -273,59 +270,70 @@ theorem idealPermNullifierCollision_eq
   rw [Nat.cast_sub Fintype.card_pos, Nat.cast_one]
   field_simp [hKey_pos.ne']
 
-omit [Fintype Tail] [Nonempty Tail] in
+omit [Fintype Tail] in
 /-- **General upper bound (`|Key|⁻¹ + |Digest|⁻¹`)**: for any `stateEquiv : State ≃ Digest × Tail`
-with `2 ≤ |State|` and injective `encode : Key → State`, the ideal-permutation nullifier-collision
-probability is at most `|Key|⁻¹ + |Digest|⁻¹`. -/
+and injective `encode : Key → State`, the ideal-permutation nullifier-collision probability is at
+most `|Key|⁻¹ + |Digest|⁻¹`. -/
 theorem idealPermNullifierCollision_le [Fintype Digest]
     (stateEquiv : State ≃ Digest × Tail) (encode : Key → State)
-    (henc : Function.Injective encode) (hState : 2 ≤ Fintype.card State) :
+    (henc : Function.Injective encode) :
     (Game.succProbability (idealPermNullifierCollisionGame stateEquiv encode) : ℝ) ≤
       (Fintype.card Key : ℝ)⁻¹ + (Fintype.card Digest : ℝ)⁻¹ := by
-  have : Nonempty State := Fintype.card_pos_iff.mp (by omega)
-  have : Nonempty Digest := ⟨(stateEquiv (Classical.arbitrary State)).1⟩
-  have : Finite Tail := Finite.of_injective
-    (fun t : Tail => stateEquiv.symm (Classical.arbitrary Digest, t))
-    fun _ _ h => (Prod.mk.inj (stateEquiv.symm.injective h)).2
-  let : Fintype Tail := Fintype.ofFinite Tail
-  rw [idealPermNullifierCollision_eq stateEquiv encode henc hState]
-  unfold idealPermNullifierCollisionFormula
-  have hcard : Fintype.card State = Fintype.card Digest * Fintype.card Tail := by
-    simpa [Fintype.card_prod] using Fintype.card_congr stateEquiv
-  have hD_pos : (0 : ℝ) < Fintype.card Digest := Nat.cast_pos.mpr Fintype.card_pos
-  have hS_sub_pos : (0 : ℝ) < ((Fintype.card State - 1 : ℕ) : ℝ) :=
-    Nat.cast_pos.mpr (by omega)
-  have hK_le : 1 - (Fintype.card Key : ℝ)⁻¹ ≤ 1 := by
-    have : (0 : ℝ) ≤ (Fintype.card Key : ℝ)⁻¹ := by positivity
-    linarith
-  have hfrac :
-      ((Fintype.card Tail - 1 : ℕ) : ℝ) / ((Fintype.card State - 1 : ℕ) : ℝ) ≤
-        (Fintype.card Digest : ℝ)⁻¹ := by
-    rw [div_le_iff₀ hS_sub_pos]
-    have hmul :
-        (Fintype.card Digest : ℝ) * ((Fintype.card Tail - 1 : ℕ) : ℝ) ≤
-          ((Fintype.card State - 1 : ℕ) : ℝ) := by
-      have hnat : Fintype.card Digest * (Fintype.card Tail - 1) ≤ Fintype.card State - 1 := by
-        rw [hcard, Nat.mul_sub_left_distrib, mul_one]
-        exact Nat.sub_le_sub_left Fintype.card_pos _
-      exact_mod_cast hnat
-    calc
-      ((Fintype.card Tail - 1 : ℕ) : ℝ)
-          = (Fintype.card Digest : ℝ)⁻¹ *
-              ((Fintype.card Digest : ℝ) * ((Fintype.card Tail - 1 : ℕ) : ℝ)) := by
-            field_simp [hD_pos.ne']
-      _ ≤ (Fintype.card Digest : ℝ)⁻¹ * ((Fintype.card State - 1 : ℕ) : ℝ) :=
-            mul_le_mul_of_nonneg_left hmul (by positivity)
-  have hnonneg :
-      (0 : ℝ) ≤ ((Fintype.card Tail - 1 : ℕ) : ℝ) / ((Fintype.card State - 1 : ℕ) : ℝ) := by
-    positivity
-  have hprod :
-      (1 - (Fintype.card Key : ℝ)⁻¹) *
+  by_cases hState : 2 ≤ Fintype.card State
+  · have : Nonempty State := Fintype.card_pos_iff.mp (by omega)
+    have : Nonempty Digest := ⟨(stateEquiv (Classical.arbitrary State)).1⟩
+    have : Finite Tail := Finite.of_injective
+      (fun t : Tail => stateEquiv.symm (Classical.arbitrary Digest, t))
+      fun _ _ h => (Prod.mk.inj (stateEquiv.symm.injective h)).2
+    let : Fintype Tail := Fintype.ofFinite Tail
+    rw [idealPermNullifierCollision_eq stateEquiv encode henc hState]
+    unfold idealPermNullifierCollisionFormula
+    have hcard : Fintype.card State = Fintype.card Digest * Fintype.card Tail := by
+      simpa [Fintype.card_prod] using Fintype.card_congr stateEquiv
+    have hD_pos : (0 : ℝ) < Fintype.card Digest := Nat.cast_pos.mpr Fintype.card_pos
+    have hS_sub_pos : (0 : ℝ) < ((Fintype.card State - 1 : ℕ) : ℝ) :=
+      Nat.cast_pos.mpr (by omega)
+    have hK_le : 1 - (Fintype.card Key : ℝ)⁻¹ ≤ 1 := by
+      have : (0 : ℝ) ≤ (Fintype.card Key : ℝ)⁻¹ := by positivity
+      linarith
+    have hfrac :
         ((Fintype.card Tail - 1 : ℕ) : ℝ) / ((Fintype.card State - 1 : ℕ) : ℝ) ≤
-        (Fintype.card Digest : ℝ)⁻¹ := by
-    rw [mul_div_assoc]
-    exact (mul_le_of_le_one_left hnonneg hK_le).trans hfrac
-  linarith
+          (Fintype.card Digest : ℝ)⁻¹ := by
+      rw [div_le_iff₀ hS_sub_pos]
+      have hmul :
+          (Fintype.card Digest : ℝ) * ((Fintype.card Tail - 1 : ℕ) : ℝ) ≤
+            ((Fintype.card State - 1 : ℕ) : ℝ) := by
+        have hnat : Fintype.card Digest * (Fintype.card Tail - 1) ≤ Fintype.card State - 1 := by
+          rw [hcard, Nat.mul_sub_left_distrib, mul_one]
+          exact Nat.sub_le_sub_left Fintype.card_pos _
+        exact_mod_cast hnat
+      calc
+        ((Fintype.card Tail - 1 : ℕ) : ℝ)
+            = (Fintype.card Digest : ℝ)⁻¹ *
+                ((Fintype.card Digest : ℝ) * ((Fintype.card Tail - 1 : ℕ) : ℝ)) := by
+              field_simp [hD_pos.ne']
+        _ ≤ (Fintype.card Digest : ℝ)⁻¹ * ((Fintype.card State - 1 : ℕ) : ℝ) :=
+              mul_le_mul_of_nonneg_left hmul (by positivity)
+    have hnonneg :
+        (0 : ℝ) ≤ ((Fintype.card Tail - 1 : ℕ) : ℝ) / ((Fintype.card State - 1 : ℕ) : ℝ) := by
+      positivity
+    have hprod :
+        (1 - (Fintype.card Key : ℝ)⁻¹) *
+          ((Fintype.card Tail - 1 : ℕ) : ℝ) / ((Fintype.card State - 1 : ℕ) : ℝ) ≤
+          (Fintype.card Digest : ℝ)⁻¹ := by
+      rw [mul_div_assoc]
+      exact (mul_le_of_le_one_left hnonneg hK_le).trans hfrac
+    linarith
+  · have hKey_le_State : Fintype.card Key ≤ Fintype.card State :=
+      Fintype.card_le_of_injective encode henc
+    have hKey_pos : 1 ≤ Fintype.card Key := Fintype.card_pos
+    have hKey_eq : Fintype.card Key = 1 := by omega
+    have hprob :
+        (Game.succProbability (idealPermNullifierCollisionGame stateEquiv encode) : ℝ) ≤ 1 :=
+      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    have hD_nonneg : (0 : ℝ) ≤ (Fintype.card Digest : ℝ)⁻¹ := by positivity
+    rw [hKey_eq, Nat.cast_one, inv_one]
+    linarith
 
 end GenericIdealPerm
 

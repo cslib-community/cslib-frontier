@@ -793,7 +793,6 @@ under `WordDef3ReplyBounded`. -/
 theorem maliciousAnchor_failure_le_of_anon_two_anchors_word
     (S : WordMultiShowScheme) (malResp : ℕ → List Bool → List Bool)
     (replyCap : ℕ → List Bool → ℕ) (inp : TwoAnchorWordInput)
-    (hpk₁ : (S.scheme inp.secParam).validPK inp.pk1 = true)
     (hcap : WordDef3ReplyBounded (S.scheme inp.secParam) (replyCap inp.secParam)) :
     Experiment.succProbability
         (twoAnchorFailureExp (S.scheme inp.secParam) inp.pk1 (malResp inp.secParam) inp.pRest
@@ -823,7 +822,7 @@ theorem maliciousAnchor_failure_le_of_anon_two_anchors_word
       eval_wordDef3WorldGame_twoAnchorCompletenessAdvWord_eq S malResp replyCap inp false hcap,
       eval_wordDef3WorldGame_twoAnchorCompletenessAdvWord_eq S malResp replyCap inp true hcap]
   rw [← hAdv]
-  exact maliciousAnchor_failure_le_of_anon_two_anchors (S.scheme inp.secParam) inp.pk1 hpk₁
+  exact maliciousAnchor_failure_le_of_anon_two_anchors (S.scheme inp.secParam) inp.pk1
     (malResp inp.secParam) inp.pRest inp.ctxIss inp.ctxRed inp.chal inp.bound inp.ctr
 
 /-- Concrete non-vacuity inhabitant of `WordMultiShowScheme` and `WordDef3ReplyBounded` with
