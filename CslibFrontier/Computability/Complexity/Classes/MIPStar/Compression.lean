@@ -18,38 +18,40 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Recursive compression and Lin's compressibility criterion
+# Recursive compression and the value-form compressibility criterion
 
-This module proves the abstract recursive-compression and value-form compressibility criteria in
-`cslib-frontier`'s native `Turing.MultiTapeTM.Universal` model, using the polynomial-time Kleene
-self-reference theorem (`CslibFrontier/Computability/Machines/Turing/MultiTape/Halting/Kleene.lean`)
-and succinct bit-query descriptions
+This module proves the abstract measure-growth recursive compression lemma (following the
+recursive-compression pattern of [JNVWY2020], §12, Theorem 12.1) and the value-form
+(complement-semidecider) compressibility criterion (inspired by `vidick/MIPRE-formalization` and
+[JNVWY2020], §12) in `cslib-frontier`'s native `Turing.MultiTapeTM.Universal` model, using the
+polynomial-time Kleene self-reference theorem
+(`CslibFrontier/Computability/Machines/Turing/MultiTape/Halting/Kleene.lean`) and succinct
+bit-query descriptions
 (`CslibFrontier/Computability/Complexity/Classes/MIPStar/SuccinctDesc.lean`):
 
 * `Cslib.Complexity.MIPStar.recursive_compression`: abstract measure-growth recursive compression
   criterion turning a polynomial-time compressor on succinct descriptions into a polynomial-time
   halting reduction.
 * `Cslib.Complexity.MIPStar.compressibility_criterion_nested`,
-  `Cslib.Complexity.MIPStar.compressibility_criterion_levels`,
   `Cslib.Complexity.MIPStar.compressibility_criterion`: value-form compressibility criteria in
-  nested-class (`B₀ n ⊆ B₁ n`), per-level (`A n, B n`), and level-free (`A, B`) forms, replacing
-  entanglement lower bounds with a semidecider for the complement of `B₁ n` and producing a
-  polynomial target level `lam = C * (Universal.descLen e + 1) ^ K`.
+  nested-class (`B₀ n ⊆ B₁ n` for `n₀ ≤ n`) and level-free (`A, B`) forms, replacing entanglement
+  lower bounds with a semidecider for the complement of `B₁ n` and producing a polynomial target
+  level `lam = C * (Universal.descLen e + 1) ^ K`.
 
 ## Main results
 
 * `Cslib.Complexity.MIPStar.recursive_compression`: measure-growth recursive compression lemma.
 * `Cslib.Complexity.MIPStar.compressibility_criterion_nested`,
-  `Cslib.Complexity.MIPStar.compressibility_criterion_levels`,
   `Cslib.Complexity.MIPStar.compressibility_criterion`: value-form compressibility criteria with
   polynomial level parameter `lam = C * (Universal.descLen e + 1) ^ K`.
 
 ## References
 
 * [Z. Ji, A. Natarajan, T. Vidick, J. Wright and H. Yuen, *MIP* = RE*
-  (arXiv:2001.04383v4)][JNVWY2020], §12 (Theorem 12.1).
-* Abstract recursive compression and value-form nested/per-level compressibility criterion informed
-  by Thomas Vidick, `https://github.com/vidick/MIPRE-formalization` (commit
+  (arXiv:2001.04383v4)][JNVWY2020], §12 (Theorem 12.1) for the measure-growth recursive compression
+  pattern.
+* Value-form (complement-semidecider) nested and level-free compressibility criterion informed by
+  Thomas Vidick, `https://github.com/vidick/MIPRE-formalization` (commit
   `5926bdff5db621f44682a101007ef2fe3ae8d970`, Apache-2.0; architectural/math reference only, no
   code copied).
 * Direct `CslibFrontier` dependencies authored by Christian Reitwiessner (`Halting/RE`,
@@ -223,7 +225,7 @@ private theorem exists_succinct_level_threshold {c : Universal.Desc} {Cc Kc : �
   let C_sl := C_s * (Cbl * (Universal.descLen c + 5) ^ 2 + 2) ^ d_s
   let C_all := max (max Ct C_bq) C_sl
   let K_all := max (max Kc (max 1 Kc * bitQueryDeg)) (2 * d_s)
-  obtain ⟨C₀, hC₀1, hC₀⟩ := Cslib.Nat.exists_poly_add_size_le C_all K_all
+  obtain ⟨C₀, hC₀1, hC₀⟩ := Cslib.ForMathlib.Nat.exists_poly_add_size_le C_all K_all
   let C_thr := max C₀ n₀
   refine ⟨C_thr, K_all, hC₀1.trans (le_max_left _ _), le_max_right _ _, fun e m n hmn hn => ?_⟩
   set S := Universal.descLen e + n.size + 1
@@ -347,7 +349,7 @@ theorem recursive_compression
       rw [hfg] at hm
       exact absurd (ENat.natCast_le_natCast.mp hm) (by omega)
 
-/-! ### Value-form compressibility criterion (nested, per-level, and level-free) -/
+/-! ### Value-form compressibility criterion (nested and level-free) -/
 
 private abbrev SearchQuery := (Universal.Desc × Universal.Desc) × ℕ
 
@@ -398,20 +400,20 @@ private theorem exists_searchDesc (S : Universal.Desc) :
       Universal.runWord_mono (le_max_right t₁ t₂) ho, Option.isSome_some]
 
 /-- **Value-form compressibility criterion (nested-class form)** in native `Turing.MultiTapeTM`:
-given per-level classes `A, B₀, B₁ : ℕ → Set (List Bool)` with `B₀ n ⊆ B₁ n`, base witnesses
-`yYes ∈ A n` and `yNo ∈ B₀ n` above `n₀`, a universal semidecider `S` for `x ∉ B₁ n`, and a
-polynomial-time compressor `Compr` preserving `A` and `B₀` from level `2 n + 1` down to `n` on
-succinct descriptions of length `≤ n + 1`, there is a polynomial-time reduction `g` from empty-
-input halting (`e.Halts []`) and polynomial level parameters `C, K` with
+given per-level classes `A, B₀, B₁ : ℕ → Set (List Bool)` with `B₀ n ⊆ B₁ n` for `n₀ ≤ n`, base
+witnesses `yYes ∈ A n` and `yNo ∈ B₀ n` above `n₀`, a universal semidecider `S` for `x ∉ B₁ n` on
+levels `n₀ ≤ n`, and a polynomial-time compressor `Compr` preserving `A` and `B₀` from level
+`2 n + 1` down to `n` on succinct descriptions of length `≤ n + 1`, there is a polynomial-time
+reduction `g` from empty-input halting (`e.Halts []`) and polynomial level parameters `C, K` with
 `lam = C * (Universal.descLen e + 1) ^ K ≥ n₀`, `g e ∈ A lam` on halting `e`, and `g e ∈ B₁ lam`
 on non-halting `e`. -/
 theorem compressibility_criterion_nested
-    (A B₀ B₁ : ℕ → Set (List Bool)) (n₀ : ℕ) (hsub : ∀ n, B₀ n ⊆ B₁ n)
+    (A B₀ B₁ : ℕ → Set (List Bool)) (n₀ : ℕ) (hsub : ∀ n, n₀ ≤ n → B₀ n ⊆ B₁ n)
     (yYes : List Bool) (hyes : ∀ n, n₀ ≤ n → yYes ∈ A n)
     (yNo : List Bool) (hno : ∀ n, n₀ ≤ n → yNo ∈ B₀ n)
     (S : Universal.Desc)
-    (hS : ∀ (x : List Bool) (n : ℕ), S.Halts ((encProd encBits encNat (x, n)).map Universal.eBit) ↔
-      x ∉ B₁ n)
+    (hS : ∀ (x : List Bool) (n : ℕ), n₀ ≤ n →
+      (S.Halts ((encProd encBits encNat (x, n)).map Universal.eBit) ↔ x ∉ B₁ n))
     (C_s d_s : ℕ)
     (Compr : Universal.Desc × ℕ → List Bool)
     (hCompr_pt : ComputableInPolyTime Compr (encProd Universal.eDesc encNat) encBits)
@@ -447,15 +449,17 @@ theorem compressibility_criterion_nested
   obtain ⟨C_thr, K_thr, _, hCn₀, hstep⟩ := exists_succinct_level_threshold
     (body := fun e m n => decBody (c, (e, (m, n)))) (fun e m n => hc (e, (m, n))) n₀ C_s d_s
   let R (e : Universal.Desc) : ℕ := C_thr * (Universal.descLen e + 1) ^ K_thr
+  have hR_ge (e : Universal.Desc) : n₀ ≤ R e :=
+    hCn₀.trans (Nat.le_mul_of_pos_right C_thr (Nat.one_le_pow _ _ (Nat.succ_pos _)))
   have hnoSearch (e : Universal.Desc)
       (hexS : ∃ m, (Universal.runWord uS (encSearchQuery ((c, e), R e))
         (levels (R e) m).size).isSome = true)
       (hnoE : ∀ j ≤ Nat.find hexS, (Universal.runWord e [] (levels (R e) j).size).isSome = false) :
       False :=
-    (hS (decBody (c, (e, (R e, R e)))) (R e)).mp
+    (hS (decBody (c, (e, (R e, R e)))) (R e) (hR_ge e)).mp
       (let ⟨x, _, hcx, hSH⟩ := (huS c e (R e)).mp ⟨_, Nat.find_spec hexS⟩
        Universal.runWord_eq_of_eq_some hcx (hc (e, (R e, R e))) ▸ hSH)
-      (hsub (R e) (level_backward_induction (R := R e) (k := Nat.find hexS)
+      (hsub (R e) (hR_ge e) (level_backward_induction (R := R e) (k := Nat.find hexS)
         (P := fun n => decBody (c, (e, (R e, n))) ∈ B₀ n)
         (by simpa only [decBody, hnoE _ le_rfl, Nat.find_spec hexS, Bool.false_eq_true, ↓reduceIte]
           using hno _ (hstep e (le_levels (R e) _) (le_levels (R e) _)).1)
@@ -465,12 +469,11 @@ theorem compressibility_criterion_nested
             Bool.false_eq_true, ↓reduceIte] using (hCompr _ _ _ hn0 hsl hsucc hyl).2 hih))
   refine ⟨fun e => decBody (c, (e, (R e, R e))), C_thr, K_thr,
     computableInPolyTime_eval_at_poly hdec_pt c C_thr K_thr, fun e =>
-    ⟨hCn₀.trans (Nat.le_mul_of_pos_right C_thr (Nat.one_le_pow _ _ (Nat.succ_pos _))),
-      fun hHalts => ?_, fun hNoHalt => Classical.byContradiction fun hnotB => hnoSearch e
-        (exists_halting_level (R e)
-          ((huS c e (R e)).mpr ⟨_, _, hc (e, (R e, R e)), (hS _ (R e)).mpr hnotB⟩))
-        fun j _ => Bool.eq_false_iff.mpr fun h =>
-          hNoHalt ((Universal.exists_runWord_isSome_iff_halts (w := [])).mp ⟨_, h⟩)⟩⟩
+    ⟨hR_ge e, fun hHalts => ?_, fun hNoHalt => Classical.byContradiction fun hnotB => hnoSearch e
+      (exists_halting_level (R e)
+        ((huS c e (R e)).mpr ⟨_, _, hc (e, (R e, R e)), (hS _ (R e) (hR_ge e)).mpr hnotB⟩))
+      fun j _ => Bool.eq_false_iff.mpr fun h =>
+        hNoHalt ((Universal.exists_runWord_isSome_iff_halts (w := [])).mp ⟨_, h⟩)⟩⟩
   have hex := exists_halting_level (R e)
     ((Universal.exists_runWord_isSome_iff_halts (w := [])).mpr hHalts)
   refine level_backward_induction (R := R e) (k := Nat.find hex)
@@ -485,36 +488,11 @@ theorem compressibility_criterion_nested
             (lt_of_le_of_lt (hi.trans (Nat.find_min' ⟨j, hT⟩ hT)) hj)),
         Bool.false_eq_true, ↓reduceIte] using (hCompr _ _ _ hn0 hsl hsucc hyl).1 hih
 
-/-- **Per-level value-form compressibility criterion** in native `Turing.MultiTapeTM`: the
-equal-class specialization (`B₀ = B₁ = B`) of `compressibility_criterion_nested`. -/
-theorem compressibility_criterion_levels
-    (A B : ℕ → Set (List Bool)) (n₀ : ℕ)
-    (yYes : List Bool) (hyes : ∀ n, n₀ ≤ n → yYes ∈ A n)
-    (yNo : List Bool) (hno : ∀ n, n₀ ≤ n → yNo ∈ B n)
-    (S : Universal.Desc)
-    (hS : ∀ (x : List Bool) (n : ℕ), S.Halts ((encProd encBits encNat (x, n)).map Universal.eBit) ↔
-      x ∉ B n)
-    (C_s d_s : ℕ)
-    (Compr : Universal.Desc × ℕ → List Bool)
-    (hCompr_pt : ComputableInPolyTime Compr (encProd Universal.eDesc encNat) encBits)
-    (hCompr : ∀ (c : Universal.Desc) (x : List Bool) (n : ℕ),
-      n₀ ≤ n → C_s * (Universal.descLen c + n.size + 1) ^ d_s ≤ n →
-      IsSuccinctDesc bitQueryDeg c n x → x.length ≤ n + 1 →
-        (x ∈ A (2 * n + 1) → Compr (c, n) ∈ A n) ∧ (x ∈ B (2 * n + 1) → Compr (c, n) ∈ B n)) :
-    ∃ (g : Universal.Desc → List Bool) (C K : ℕ),
-      ComputableInPolyTime g Universal.eDesc encBits ∧
-      ∀ e : Universal.Desc,
-        let lam := C * (Universal.descLen e + 1) ^ K
-        n₀ ≤ lam ∧
-        (e.Halts [] → g e ∈ A lam) ∧
-        (¬ e.Halts [] → g e ∈ B lam) :=
-  compressibility_criterion_nested A B B n₀ (fun _ => subset_rfl) yYes hyes yNo hno S hS
-    C_s d_s Compr hCompr_pt hCompr
-
 /-- **Level-free value-form compressibility criterion** in native `Turing.MultiTapeTM`:
 for fixed languages `A, B : Set (List Bool)` with witnesses `yYes ∈ A`, `yNo ∈ B`, a universal
 semidecider `S` for `x ∉ B`, and a polynomial-time compressor `Compr` preserving `A` and `B` on
-succinct descriptions, empty-input halting reduces in polynomial time to `(A, B)`. -/
+succinct descriptions of length `≤ n + 1`, empty-input halting reduces in polynomial time to
+`(A, B)`. -/
 theorem compressibility_criterion
     (A B : Set (List Bool))
     (yYes : List Bool) (hyes : yYes ∈ A)
@@ -524,7 +502,7 @@ theorem compressibility_criterion
     (Compr : Universal.Desc × ℕ → List Bool)
     (hCompr_pt : ComputableInPolyTime Compr (encProd Universal.eDesc encNat) encBits)
     (hCompr : ∀ (c : Universal.Desc) (x : List Bool) (n : ℕ),
-      IsSuccinctDesc bitQueryDeg c n x →
+      IsSuccinctDesc bitQueryDeg c n x → x.length ≤ n + 1 →
         (x ∈ A → Compr (c, n) ∈ A) ∧ (x ∈ B → Compr (c, n) ∈ B)) :
     ∃ g : Universal.Desc → List Bool,
       ComputableInPolyTime g Universal.eDesc encBits ∧
@@ -539,12 +517,12 @@ theorem compressibility_criterion
       (Universal.computableInPolyTime_runWord (ComputableInPolyTime.const S)
         (by polytime) (by polytime)))
   obtain ⟨S', hS'⟩ := exists_desc_of_isRE hRE
-  obtain ⟨g, _, _, hg_pt, hg⟩ := compressibility_criterion_levels (fun _ => A) (fun _ => B) 0
-    yYes (fun _ _ => hyes) yNo (fun _ _ => hno) S'
-    (fun x n => by
+  obtain ⟨g, _, _, hg_pt, hg⟩ := compressibility_criterion_nested (fun _ => A) (fun _ => B)
+    (fun _ => B) 0 (fun _ _ => subset_rfl) yYes (fun _ _ => hyes) yNo (fun _ _ => hno) S'
+    (fun x n _ => by
       rw [← Universal.exists_runWord_isSome_iff_halts, ← hS' (x, n)]
       rfl)
-    0 0 Compr hCompr_pt (fun c x n _ _ hsucc _ => hCompr c x n hsucc)
+    0 0 Compr hCompr_pt (fun c x n _ _ hsucc hlen => hCompr c x n hsucc hlen)
   exact ⟨g, hg_pt, fun e => ⟨(hg e).2.1, (hg e).2.2⟩⟩
 
 /-! ### Non-vacuity and boundary witnesses -/
@@ -581,7 +559,7 @@ private example :
   obtain ⟨S, hS⟩ := exists_desc_of_isRE hRE
   refine compressibility_criterion Set.univ Set.univ [] trivial [] trivial S (fun x => ?_)
     (fun _ => []) (ComputableInPolyTime.const [])
-    (fun _ _ _ _ => ⟨fun _ => trivial, fun _ => trivial⟩)
+    (fun _ _ _ _ _ => ⟨fun _ => trivial, fun _ => trivial⟩)
   rw [← Universal.exists_runWord_isSome_iff_halts]
   simpa only [encBits_apply, Set.mem_empty_iff_false, Set.mem_univ, not_true_eq_false] using
     (hS x).symm

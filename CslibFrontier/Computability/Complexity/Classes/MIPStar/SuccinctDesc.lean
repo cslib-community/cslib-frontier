@@ -35,30 +35,19 @@ from `exists_unboundedSearch`.
   compiler.
 * `Cslib.Complexity.MIPStar.bitQueryDesc`: hardwires `(c, w)` into the universal bit-query
   controller to answer bit queries about the output of `c` on `w`.
-* `Cslib.Complexity.MIPStar.collectSuccinctBits`: decodes a list of clocked bit-query responses
-  into `some x` once all prefix queries have halted.
-* `Cslib.Complexity.MIPStar.succinctEvalDesc`: universal evaluator compiling a succinct bit-query
-  description `(c, n)` of a machine `eDesc d` into a `Universal.Desc` running `d`.
 
 ## Main results
 
 * `Cslib.Complexity.MIPStar.IsSuccinctDesc.mono`,
   `Cslib.Complexity.MIPStar.IsSuccinctDesc.unique`: monotonicity in `(n, deg)` and uniqueness of
   the described bit string.
-* `Cslib.Complexity.MIPStar.computableInPolyTime_bitQueryDesc`,
+* `Cslib.Complexity.MIPStar.one_le_bitQueryDeg`,
+  `Cslib.Complexity.MIPStar.computableInPolyTime_bitQueryDesc`,
   `Cslib.Complexity.MIPStar.descLen_bitQueryDesc_le`,
   `Cslib.Complexity.MIPStar.bitQueryDesc_runWord_eq`,
-  `Cslib.Complexity.MIPStar.isSuccinctDesc_bitQueryDesc`: polynomial-time compilation, quadratic
-  description length, explicit clocked evaluation, and succinctness transfer for `bitQueryDesc`.
-* `Cslib.Complexity.MIPStar.collectSuccinctBits_eq_some`,
-  `Cslib.Complexity.MIPStar.computableInPolyTime_collectSuccinctBits`: exact reconstruction of
-  strings of length `≤ n + 1` from clocked succinct bit queries in polynomial time.
-* `Cslib.Complexity.MIPStar.computableInPolyTime_succinctEvalDesc`,
-  `Cslib.Complexity.MIPStar.descLen_succinctEvalDesc_le`,
-  `Cslib.Complexity.MIPStar.succinctEvalDesc_runWord_eq`,
-  `Cslib.Complexity.MIPStar.succinctEvalDesc_runWord_iff`: polynomial-time compilation, quadratic
-  description length, polynomial step transfer, and exact behavioral equivalence of
-  `succinctEvalDesc`.
+  `Cslib.Complexity.MIPStar.isSuccinctDesc_bitQueryDesc`: positive query degree, polynomial-time
+  compilation, quadratic description length, explicit clocked evaluation, and succinctness transfer
+  for `bitQueryDesc`.
 
 ## References
 
@@ -195,35 +184,20 @@ theorem computableInPolyTime_bitQueryDesc :
   exact Universal.computableInPolyTime_hardwire_comp
     (ComputableInPolyTime.const bitQuerySpec.ctrl) (by polytime)
 
-private theorem descLen_hardwire_pair_le {α : Type} (ctrl : Universal.Desc)
-    (encA : α ↪ List Bool) :
-    ∃ C : ℕ, ∀ (c : Universal.Desc) (a : α),
-      Universal.descLen
-          (Universal.hardwire ctrl (delimit (encProd Universal.eDesc encA (c, a)))) ≤
-        C * (Universal.descLen c + (encA a).length + 1) ^ 2 := by
-  let L := 2 * Universal.descLen ctrl + 6
-  refine ⟨2500 * L ^ 2, fun c a => ?_⟩
-  have hhw := Universal.Hardwire.descLen_hardwire_le ctrl
-    (delimit (encProd Universal.eDesc encA (c, a)))
-  have hlen : (encProd Universal.eDesc encBits
-      (ctrl, delimit (encProd Universal.eDesc encA (c, a)))).length ≤
-      L * (Universal.descLen c + (encA a).length + 1) := by
-    simp only [length_encProd, length_delimit, Universal.descLen, encBits_apply, L]
-    nlinarith
-  calc Universal.descLen (Universal.hardwire ctrl (delimit (encProd Universal.eDesc encA (c, a))))
-      ≤ 2500 * (encProd Universal.eDesc encBits
-          (ctrl, delimit (encProd Universal.eDesc encA (c, a)))).length ^ 2 := hhw
-    _ ≤ 2500 * (L * (Universal.descLen c + (encA a).length + 1)) ^ 2 :=
-        Nat.mul_le_mul_left 2500 (Nat.pow_le_pow_left hlen 2)
-    _ = 2500 * L ^ 2 * (Universal.descLen c + (encA a).length + 1) ^ 2 := by
-        rw [Nat.mul_pow, Nat.mul_assoc]
-
 /-- Quadratic upper bound on the encoded description length of `bitQueryDesc c w`. -/
 theorem descLen_bitQueryDesc_le :
     ∃ C : ℕ, ∀ (c : Universal.Desc) (w : List Bool),
       Universal.descLen (bitQueryDesc c w) ≤ C * (Universal.descLen c + w.length + 1) ^ 2 := by
-  obtain ⟨C, hC⟩ := descLen_hardwire_pair_le bitQuerySpec.ctrl encBits
-  exact ⟨C, fun c w => by simpa only [bitQueryDesc, encBits_apply] using hC c w⟩
+  let L := 2 * Universal.descLen bitQuerySpec.ctrl + 6
+  refine ⟨2500 * L ^ 2, fun c w => ?_⟩
+  have hlen : (encProd Universal.eDesc encBits
+      (bitQuerySpec.ctrl, delimit (encProd Universal.eDesc encBits (c, w)))).length ≤
+      L * (Universal.descLen c + w.length + 1) := by
+    simp only [length_encProd, length_delimit, Universal.descLen, encBits_apply, L]
+    nlinarith
+  exact (Universal.Hardwire.descLen_hardwire_le bitQuerySpec.ctrl _).trans
+    ((Nat.mul_le_mul_left 2500 (Nat.pow_le_pow_left hlen 2)).trans_eq
+      (by rw [Nat.mul_pow, Nat.mul_assoc]))
 
 /-- Factored polynomial step bound for `bitQueryDesc c w` answering binary bit query `m`. -/
 theorem bitQueryDesc_runWord_eq :
@@ -288,435 +262,36 @@ theorem isSuccinctDesc_bitQueryDesc :
   refine ⟨C, fun c w y t n ho hlen hbd => ⟨hlen, fun m => ?_⟩⟩
   exact Universal.runWord_mono (Nat.mul_le_mul_right _ hbd) (hC c w y t m ho)
 
-/-! ### Reconstruction from clocked succinct bit queries -/
-
-/-- Reconstruct a bit string from a list of clocked `runWord` query responses at indices
-`0, 1, ..., n`: returns `none` if any query timed out, otherwise collects the payload bits up to
-the first empty out-of-bounds answer `[]`. -/
-@[expose] def collectSuccinctBits (qs : List (Option (List Bool))) : Option (List Bool) :=
-  if qs.all Option.isSome then
-    let ws := qs.map (Option.getD · [])
-    some ((ws.take (ws.idxOf [])).map fun w => w.getD 1 false)
-  else none
-
-/-- Reconstructing bits from clocked succinct bit-query responses is polynomial time. -/
-theorem computableInPolyTime_collectSuccinctBits :
-    ComputableInPolyTime collectSuccinctBits (encList (encSilentOption encBits))
-      (encSilentOption encBits) := by
-  have hall : ComputableInPolyTime (fun qs : List (Option (List Bool)) => qs.all Option.isSome)
-      (encList (encSilentOption encBits)) encBool := by polytime
-  have hws : ComputableInPolyTime (fun qs : List (Option (List Bool)) => qs.map (Option.getD · []))
-      (encList (encSilentOption encBits)) (encList encBits) := by polytime
-  have hidx : ComputableInPolyTime
-      (fun qs : List (Option (List Bool)) => (qs.map (Option.getD · [])).idxOf [])
-      (encList (encSilentOption encBits)) encUnary := by
-    refine (ComputableInPolyTime.idxOfWithInput hws
-      (ComputableInPolyTime.const [])).of_enc_eq fun qs => ?_
-    congr 1
-    induction qs.map (Option.getD · []) with
-    | nil => rfl
-    | cons a l ih =>
-      simp only [List.idxOf_cons]
-      have hbeq : (@BEq.beq (List Bool) instBEqOfDecidableEq a []) =
-          (@BEq.beq (List Bool) List.instBEq a []) := by
-        cases a <;> rfl
-      rw [hbeq, ih]
-  have htake : ComputableInPolyTime
-      (fun qs : List (Option (List Bool)) =>
-        (qs.map (Option.getD · [])).take ((qs.map (Option.getD · [])).idxOf []))
-      (encList (encSilentOption encBits)) (encList encBits) :=
-    ComputableInPolyTime.listTakeWithInput hws hidx
-  have hbits : ComputableInPolyTime
-      (fun qs : List (Option (List Bool)) =>
-        ((qs.map (Option.getD · [])).take ((qs.map (Option.getD · [])).idxOf [])).map
-          fun w => w.getD 1 false)
-      (encList (encSilentOption encBits)) encBits :=
-    ComputableInPolyTime.mapToBitsWithInput htake
-      (ComputableInPolyTime.bitsGetDWithInput (by polytime) (ComputableInPolyTime.const 1) false)
-  have h := ComputableInPolyTime.ite' hall ((ComputableInPolyTime.optionSome encBits).comp hbits)
-    (ComputableInPolyTime.const none)
-  exact h.of_enc_eq fun _ => rfl
-
-private theorem idxOf_eq_of_lt_ne {α : Type*} [BEq α] [LawfulBEq α] (a : α) :
-    ∀ (l : List α) (k : ℕ) (hle : k ≤ l.length),
-      (∀ i (hi : i < k), l[i]'(hi.trans_le hle) ≠ a) →
-      (∀ hk : k < l.length, l[k] = a) → l.idxOf a = k
-  | [], 0, _, _, _ => rfl
-  | x :: xs, 0, _, _, h => by
-    have hx : x = a := h (Nat.zero_lt_succ _)
-    simp [hx]
-  | x :: xs, k + 1, hle, hlt, h => by
-    have hne : x ≠ a := hlt 0 (Nat.zero_lt_succ k)
-    have hbeq : (x == a) = false := beq_false_of_ne hne
-    rw [List.idxOf_cons]
-    simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
-    rw [idxOf_eq_of_lt_ne a xs k (by simpa using hle)
-      (fun i hi => hlt (i + 1) (Nat.succ_lt_succ hi))
-      (fun hk => h (Nat.succ_lt_succ hk))]
-
-/-- If every bit query `m ≤ n` of `x` (with `x.length ≤ n + 1`) halts with its succinct answer
-within `t` steps, then `collectSuccinctBits` recovers `some x`. -/
-theorem collectSuccinctBits_eq_some {c : Universal.Desc} {n t : ℕ} {x : List Bool}
-    (hlen : x.length ≤ n + 1)
-    (hrun : ∀ m ≤ n,
-      Universal.runWord c (encNat m) t = some (encSilentOption encBool x[m]?)) :
-    collectSuccinctBits ((List.range (n + 1)).map fun m => Universal.runWord c (encNat m) t) =
-      some x := by
-  have hall : ((List.range (n + 1)).map fun m => Universal.runWord c (encNat m) t).all
-      Option.isSome = true := by
-    rw [List.all_eq_true]
-    intro o ho
-    obtain ⟨m, hm, rfl⟩ := List.mem_map.mp ho
-    rw [hrun m (Nat.lt_succ_iff.mp (List.mem_range.mp hm))]
-    rfl
-  set ws := ((List.range (n + 1)).map fun m => Universal.runWord c (encNat m) t).map
-    (Option.getD · [])
-  have hws_eq : ws = (List.range (n + 1)).map fun m => encSilentOption encBool x[m]? := by
-    simp only [ws, List.map_map, Function.comp_def]
-    refine List.map_congr_left fun m hm => ?_
-    rw [hrun m (Nat.lt_succ_iff.mp (List.mem_range.mp hm)), Option.getD_some]
-  have hidx : ws.idxOf [] = x.length := by
-    rw [hws_eq]
-    refine idxOf_eq_of_lt_ne [] _ x.length (by simpa using hlen) (fun i hi => ?_) (fun hk => ?_)
-    · simp [List.getElem?_eq_getElem hi]
-    · simp
-  simp only [collectSuccinctBits, hall, ↓reduceIte, Option.some.injEq]
-  change (ws.take (ws.idxOf [])).map (fun w => w.getD 1 false) = x
-  rw [hidx, hws_eq]
-  refine List.ext_getElem (by simp [Nat.min_eq_left hlen]) fun i hi₁ hi₂ => ?_
-  have hin : i < n + 1 := lt_of_lt_of_le hi₂ hlen
-  simp [List.getElem?_eq_getElem hi₂]
-
-/-! ### Universal evaluator for succinct machine descriptions -/
-
-private abbrev SuccinctEvalIn := (Universal.Desc × ℕ) × List Bool
-
-private abbrev encSuccinctEvalInput : SuccinctEvalIn ↪ List Bool :=
-  encProd (encProd Universal.eDesc encNat) encBits
-
-private def succinctEvalStep (q : SuccinctEvalIn) (t : ℕ) :
-    Option (List Bool) :=
-  if t ≤ q.1.2 then none
-  else
-    let qs := (List.range (min t (q.1.2 + 1))).map fun m =>
-      Universal.runWord q.1.1 (encNat m) t
-    (collectSuccinctBits qs).elim none fun x =>
-      Universal.runWord (Universal.decodeDesc x) q.2 t
-
-private theorem computableInPolyTime_succinctEvalStep :
-    ComputableInPolyTime (fun r : SuccinctEvalIn × ℕ => succinctEvalStep r.1 r.2)
-      (encProd encSuccinctEvalInput encUnary) (encSilentOption encBits) := by
-  let encA := encProd encSuccinctEvalInput encUnary
-  have hcond : ComputableInPolyTime (fun r : SuccinctEvalIn × ℕ => decide (r.2 ≤ r.1.1.2))
-      encA encBool :=
-    ComputableInPolyTime.binary_le' (ComputableInPolyTime.unary_to_binary.comp (by polytime))
-      (by polytime)
-  have hrange : ComputableInPolyTime
-      (fun r : SuccinctEvalIn × ℕ => List.range (min r.2 (r.1.1.2 + 1))) encA (encList encUnary) :=
-    ComputableInPolyTime.range.comp (ComputableInPolyTime.binary_min_unary' (by polytime)
-      (ComputableInPolyTime.binary_add' (by polytime) (ComputableInPolyTime.const 1)))
-  have hqBody : ComputableInPolyTime
-      (fun p : (SuccinctEvalIn × ℕ) × ℕ => Universal.runWord p.1.1.1.1 (encNat p.2) p.1.2)
-      (encProd encA encUnary) (encSilentOption encBits) :=
-    Universal.computableInPolyTime_runWord (by polytime)
-      (ComputableInPolyTime.encoding_comp (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
-      (by polytime)
-  have hcol : ComputableInPolyTime
-      (fun r : SuccinctEvalIn × ℕ => collectSuccinctBits
-        ((List.range (min r.2 (r.1.1.2 + 1))).map fun m =>
-          Universal.runWord r.1.1.1 (encNat m) r.2))
-      encA (encSilentOption encBits) :=
-    computableInPolyTime_collectSuccinctBits.comp (ComputableInPolyTime.mapWithInput hrange hqBody)
-  let bodyFn : (SuccinctEvalIn × ℕ) → List Bool → Option (List Bool) :=
-    fun r x => Universal.runWord (Universal.decodeDesc x) r.1.2 r.2
-  have hrunD : ComputableInPolyTime (fun p : (SuccinctEvalIn × ℕ) × List Bool => bodyFn p.1 p.2)
-      (encProd encA encBits) (encSilentOption encBits) :=
-    Universal.computableInPolyTime_runWord
-      (Universal.computableInPolyTime_decodeDesc.comp (by polytime)) (by polytime) (by polytime)
-  have hnone : ComputableInPolyTime
-      (fun _ : SuccinctEvalIn × ℕ => (none : Option (List Bool))) encA (encSilentOption encBits) :=
-    ComputableInPolyTime.const none
-  have helim := hcol.optionElimWithInput hnone hrunD
-  exact (ComputableInPolyTime.ite' hcond hnone helim).of_enc_eq fun r => by
-    unfold succinctEvalStep
-    simp [bodyFn]
-
-private theorem succinctEvalStep_eq_some_of_succinct {c d : Universal.Desc} {n s : ℕ}
-    {w o : List Bool} (hsucc : IsSuccinctDesc bitQueryDeg c n (Universal.eDesc d))
-    (hlen : Universal.descLen d ≤ n + 1)
-    (h : succinctEvalStep ((c, n), w) s = some o) :
-    Universal.runWord d w s = some o := by
-  by_cases hle : s ≤ n
-  · simp [succinctEvalStep, hle] at h
-  · simp only [succinctEvalStep, hle, ↓reduceIte] at h
-    have hmin : min s (n + 1) = n + 1 := Nat.min_eq_right (by omega)
-    rw [hmin] at h
-    set qs := (List.range (n + 1)).map fun m => Universal.runWord c (encNat m) s
-    cases hcol : collectSuccinctBits qs with
-    | none => simp [hcol] at h
-    | some x =>
-      have hall : qs.all Option.isSome = true := by
-        by_contra hfa
-        simp [collectSuccinctBits, hfa] at hcol
-      have hrun : ∀ m ≤ n,
-          Universal.runWord c (encNat m) s =
-            some (encSilentOption encBool (Universal.eDesc d)[m]?) := by
-        intro m hm
-        have hmem : Universal.runWord c (encNat m) s ∈ qs :=
-          List.mem_map.mpr ⟨m, List.mem_range.mpr (by omega), rfl⟩
-        obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (List.all_eq_true.mp hall _ hmem)
-        rw [hu, Universal.runWord_eq_of_eq_some hu (hsucc.2 m)]
-      have hx : x = Universal.eDesc d :=
-        Option.some.inj (hcol.symm.trans (collectSuccinctBits_eq_some hlen hrun))
-      rw [hcol, hx, Option.elim_some, Universal.decodeDesc_eDesc] at h
-      exact h
-
-private structure SuccinctEvalSpec where
-  ctrl : Universal.Desc
-  C : ℕ
-  D : ℕ
-  runs : ∀ (c d : Universal.Desc) (n t : ℕ) (w o : List Bool),
-    IsSuccinctDesc bitQueryDeg c n (Universal.eDesc d) →
-    Universal.descLen d ≤ n + 1 →
-    Universal.runWord d w t = some o →
-    Universal.runWord ctrl (encSuccinctEvalInput ((c, n), w))
-      (C * (max t ((n + 1) * (n.size + 1) ^ bitQueryDeg) +
-        (encSuccinctEvalInput ((c, n), w)).length + 1) ^ D) = some o
-  halts_iff : ∀ (c d : Universal.Desc) (n : ℕ) (w o : List Bool),
-    IsSuccinctDesc bitQueryDeg c n (Universal.eDesc d) →
-    Universal.descLen d ≤ n + 1 →
-    ((∃ t, Universal.runWord ctrl (encSuccinctEvalInput ((c, n), w)) t = some o) ↔
-      ∃ t, Universal.runWord d w t = some o)
-
-private theorem succinctEvalSpec_nonempty : Nonempty SuccinctEvalSpec := by
-  classical
-  obtain ⟨k, State, _, tm, C, D, hrun, hhalts⟩ :=
-    exists_unboundedSearch computableInPolyTime_succinctEvalStep
-  have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let ctrl := Universal.desc eS Universal.eBit tm
-  have hstep_at : ∀ {c d : Universal.Desc} {n t : ℕ} {w o : List Bool},
-      IsSuccinctDesc bitQueryDeg c n (Universal.eDesc d) →
-      Universal.descLen d ≤ n + 1 →
-      Universal.runWord d w t = some o →
-      succinctEvalStep ((c, n), w) (max t ((n + 1) * (n.size + 1) ^ bitQueryDeg)) = some o := by
-    intro c d n t w o hsucc hlen ho
-    set T := max t ((n + 1) * (n.size + 1) ^ bitQueryDeg)
-    have hTge : n + 1 ≤ T :=
-      (Nat.le_mul_of_pos_right (n + 1) (Nat.pow_pos (Nat.succ_pos _))).trans (le_max_right _ _)
-    have hnotle : ¬ T ≤ n := by omega
-    have hmin : min T (n + 1) = n + 1 := Nat.min_eq_right hTge
-    have hq : ∀ m ≤ n, Universal.runWord c (encNat m) T =
-        some (encSilentOption encBool (Universal.eDesc d)[m]?) := fun m hm =>
-      Universal.runWord_mono ((Nat.mul_le_mul_left (n + 1)
-        (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.size_le_size hm) 1) _)).trans
-        (le_max_right _ _)) (hsucc.2 m)
-    simp only [succinctEvalStep, hnotle, ↓reduceIte, hmin, collectSuccinctBits_eq_some hlen hq,
-      Option.elim_some, Universal.decodeDesc_eDesc]
-    exact Universal.runWord_mono (le_max_left _ _) ho
-  have hruns : ∀ (c d : Universal.Desc) (n t : ℕ) (w o : List Bool),
-      IsSuccinctDesc bitQueryDeg c n (Universal.eDesc d) → Universal.descLen d ≤ n + 1 →
-      Universal.runWord d w t = some o →
-      Universal.runWord ctrl (encSuccinctEvalInput ((c, n), w))
-        (C * (max t ((n + 1) * (n.size + 1) ^ bitQueryDeg) +
-          (encSuccinctEvalInput ((c, n), w)).length + 1) ^ D) = some o := by
-    intro c d n t w o hsucc hlen ho
-    have hT := hstep_at hsucc hlen ho
-    have hex : ∃ s, (succinctEvalStep ((c, n), w) s).isSome :=
-      ⟨_, Option.isSome_iff_exists.mpr ⟨o, hT⟩⟩
-    let t₀ := Nat.find hex
-    have ht₀_le : t₀ ≤ max t ((n + 1) * (n.size + 1) ^ bitQueryDeg) :=
-      Nat.find_min' hex (Option.isSome_iff_exists.mpr ⟨o, hT⟩)
-    obtain ⟨o₀, ho₀⟩ := Option.isSome_iff_exists.mp (Nat.find_spec hex)
-    have ho_eq : o₀ = o := Universal.runWord_eq_of_eq_some
-      (succinctEvalStep_eq_some_of_succinct hsucc hlen ho₀) ho
-    subst ho_eq
-    have htm := hrun ((c, n), w) t₀ o₀ (fun s hs => by simpa using Nat.find_min hex hs) ho₀
-    exact Universal.runWord_mono (Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by omega) D))
-      (Universal.runWord_desc_of_computesInTimeAndSpace eS htm)
-  refine ⟨⟨ctrl, C, D, hruns, fun c d n w o hsucc hlen =>
-    ⟨fun ⟨t', ht'⟩ => ?_, fun ⟨t, ht⟩ => ⟨_, hruns c d n t w o hsucc hlen ht⟩⟩⟩⟩
-  have hH : tm.Halts (encSuccinctEvalInput ((c, n), w)) :=
-    (Universal.Desc.halts_desc eS Universal.eBit tm _).mp
-      (Universal.exists_runWord_isSome_iff_halts.mp ⟨t', Option.isSome_iff_exists.mpr ⟨o, ht'⟩⟩)
-  obtain ⟨s, hs⟩ := (hhalts ((c, n), w)).mp hH
-  obtain ⟨o', ho'⟩ := Option.isSome_iff_exists.mp hs
-  have hdRun := succinctEvalStep_eq_some_of_succinct hsucc hlen ho'
-  have hback := hruns c d n s w o' hsucc hlen hdRun
-  exact ⟨s, Universal.runWord_eq_of_eq_some ht' hback ▸ hdRun⟩
-
-private noncomputable def succinctEvalSpec : SuccinctEvalSpec :=
-  Classical.choice succinctEvalSpec_nonempty
-
-/-- Universal evaluator compiling a succinct bit-query description `(c, n)` into a `Universal.Desc`
-that reconstructs the described machine `d` (`descLen d ≤ n + 1`) and executes it. -/
-noncomputable def succinctEvalDesc (c : Universal.Desc) (n : ℕ) : Universal.Desc :=
-  Universal.hardwire succinctEvalSpec.ctrl (delimit (encProd Universal.eDesc encNat (c, n)))
-
-/-- Compiling `(c, n)` into `succinctEvalDesc c n` is polynomial time. -/
-theorem computableInPolyTime_succinctEvalDesc :
-    ComputableInPolyTime (fun p : Universal.Desc × ℕ => succinctEvalDesc p.1 p.2)
-      (encProd Universal.eDesc encNat) Universal.eDesc := by
-  have h1 : ComputableInPolyTime
-      (fun p : Universal.Desc × ℕ => encProd Universal.eDesc encNat p)
-      (encProd Universal.eDesc encNat) encBits :=
-    ComputableInPolyTime.encoding_comp ComputableInPolyTime.id'
-  exact Universal.computableInPolyTime_hardwire_comp
-    (ComputableInPolyTime.const succinctEvalSpec.ctrl) (by polytime)
-
-/-- Quadratic upper bound on the encoded description length of `succinctEvalDesc c n`. -/
-theorem descLen_succinctEvalDesc_le :
-    ∃ C : ℕ, ∀ (c : Universal.Desc) (n : ℕ),
-      Universal.descLen (succinctEvalDesc c n) ≤ C * (Universal.descLen c + n.size + 1) ^ 2 := by
-  obtain ⟨C, hC⟩ := descLen_hardwire_pair_le succinctEvalSpec.ctrl encNat
-  exact ⟨C, fun c n => by
-    simpa only [succinctEvalDesc, encNat_apply, Nat.size_eq_bits_len] using hC c n⟩
-
-/-- Polynomial step-count transfer for `succinctEvalDesc c n` executing a succinctly described
-machine `d` (`descLen d ≤ n + 1`). -/
-theorem succinctEvalDesc_runWord_eq :
-    ∃ C D : ℕ, ∀ (c d : Universal.Desc) (n t : ℕ) (w o : List Bool),
-      IsSuccinctDesc bitQueryDeg c n (Universal.eDesc d) →
-      Universal.descLen d ≤ n + 1 →
-      Universal.runWord d w t = some o →
-      Universal.runWord (succinctEvalDesc c n) w
-        (C * (t + (n + 1) * (n.size + 1) ^ bitQueryDeg + Universal.descLen c + w.length + 1) ^ D) =
-        some o := by
-  let D := max 1 succinctEvalSpec.D
-  refine ⟨12 + succinctEvalSpec.C * 8 ^ succinctEvalSpec.D, D, fun c d n t w o hsucc hlen ho => ?_⟩
-  have hctrl := succinctEvalSpec.runs c d n t w o hsucc hlen ho
-  have hhw := Universal.runWord_hardwire succinctEvalSpec.ctrl
-    (delimit (encProd Universal.eDesc encNat (c, n))) w
-    (succinctEvalSpec.C * (max t ((n + 1) * (n.size + 1) ^ bitQueryDeg) +
-      (encSuccinctEvalInput ((c, n), w)).length + 1) ^ succinctEvalSpec.D)
-  have hcat : delimit (encProd Universal.eDesc encNat (c, n)) ++ w =
-      encSuccinctEvalInput ((c, n), w) := rfl
-  rw [hcat, hctrl] at hhw
-  refine Universal.runWord_mono ?_ hhw
-  set B := t + (n + 1) * (n.size + 1) ^ bitQueryDeg + Universal.descLen c + w.length + 1
-  have hB : 1 ≤ B := Nat.succ_pos _
-  have hns : n.size ≤ (n + 1) * (n.size + 1) ^ bitQueryDeg := by
-    have h1 : 1 ≤ n + 1 := Nat.succ_pos n
-    have h2 : n.size ≤ (n.size + 1) ^ bitQueryDeg :=
-      (Nat.le_succ _).trans (Nat.le_self_pow (Nat.ne_of_gt one_le_bitQueryDeg) _)
-    nlinarith
-  have hprep : 2 * ((delimit (encProd Universal.eDesc encNat (c, n))).length + w.length) + 4 ≤
-      12 * B ^ D := by
-    have hlin : 2 * ((delimit (encProd Universal.eDesc encNat (c, n))).length + w.length) + 4 ≤
-        12 * B := by
-      have hlenP : (delimit (encProd Universal.eDesc encNat (c, n))).length =
-          2 * (2 * Universal.descLen c + 1 + n.size) + 1 := by
-        simp [Universal.descLen, encNat_apply, Nat.size_eq_bits_len]
-      rw [hlenP]
-      dsimp only [B]
-      nlinarith [hns]
-    exact hlin.trans (Nat.mul_le_mul_left 12
-      (by simpa only [pow_one] using Nat.pow_le_pow_right hB (le_max_left 1 succinctEvalSpec.D)))
-  have hsim : succinctEvalSpec.C * (max t ((n + 1) * (n.size + 1) ^ bitQueryDeg) +
-      (encSuccinctEvalInput ((c, n), w)).length + 1) ^ succinctEvalSpec.D ≤
-      succinctEvalSpec.C * 8 ^ succinctEvalSpec.D * B ^ D := by
-    have hbase : max t ((n + 1) * (n.size + 1) ^ bitQueryDeg) +
-        (encSuccinctEvalInput ((c, n), w)).length + 1 ≤ 8 * B := by
-      have hmax : max t ((n + 1) * (n.size + 1) ^ bitQueryDeg) ≤
-          t + (n + 1) * (n.size + 1) ^ bitQueryDeg := by omega
-      have hlenIn : (encSuccinctEvalInput ((c, n), w)).length =
-          2 * (2 * Universal.descLen c + 1 + n.size) + 1 + w.length := by
-        simp [encSuccinctEvalInput, Universal.descLen, encNat_apply, Nat.size_eq_bits_len]
-      rw [hlenIn]
-      dsimp only [B]
-      nlinarith [hns, hmax]
-    calc _ ≤ succinctEvalSpec.C * (8 * B) ^ succinctEvalSpec.D :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hbase _)
-      _ = succinctEvalSpec.C * 8 ^ succinctEvalSpec.D * B ^ succinctEvalSpec.D := by
-          rw [Nat.mul_pow, Nat.mul_assoc]
-      _ ≤ succinctEvalSpec.C * 8 ^ succinctEvalSpec.D * B ^ D :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB (le_max_right 1 succinctEvalSpec.D))
-  exact (Nat.add_le_add hprep hsim).trans_eq (Nat.add_mul _ _ _).symm
-
-/-- Exact input-output equivalence between `succinctEvalDesc c n` and the described machine `d`. -/
-theorem succinctEvalDesc_runWord_iff {c d : Universal.Desc} {n : ℕ} {w o : List Bool}
-    (hsucc : IsSuccinctDesc bitQueryDeg c n (Universal.eDesc d))
-    (hlen : Universal.descLen d ≤ n + 1) :
-    (∃ t, Universal.runWord (succinctEvalDesc c n) w t = some o) ↔
-      ∃ t, Universal.runWord d w t = some o := by
-  rw [← succinctEvalSpec.halts_iff c d n w o hsucc hlen]
-  have hcat : delimit (encProd Universal.eDesc encNat (c, n)) ++ w =
-      encSuccinctEvalInput ((c, n), w) := rfl
-  constructor
-  · rintro ⟨t, ht⟩
-    have h1 := Universal.runWord_mono (Nat.le_add_left t
-      (2 * ((delimit (encProd Universal.eDesc encNat (c, n))).length + w.length) + 4)) ht
-    rw [succinctEvalDesc, Universal.runWord_hardwire, hcat] at h1
-    exact ⟨t, h1⟩
-  · rintro ⟨t, ht⟩
-    refine ⟨2 * ((delimit (encProd Universal.eDesc encNat (c, n))).length + w.length) + 4 + t, ?_⟩
-    rw [succinctEvalDesc, Universal.runWord_hardwire, hcat]
-    exact ht
-
 /-! ### Non-vacuity and boundary witnesses -/
 
--- Empty-word and 1-bit `IsSuccinctDesc` witnesses plus exact `collectSuccinctBits` recovery.
+-- Empty-word, 1-bit, and multi-bit `IsSuccinctDesc` witnesses via `bitQueryDesc`.
 private example :
-    ∃ (c : Universal.Desc) (n : ℕ),
-      IsSuccinctDesc bitQueryDeg c n [] ∧
-      collectSuccinctBits ((List.range (n + 1)).map fun m =>
-        Universal.runWord c (encNat m) ((n + 1) * (n.size + 1) ^ bitQueryDeg)) = some [] := by
+    ∃ (c : Universal.Desc) (n : ℕ), IsSuccinctDesc bitQueryDeg c n [] := by
   obtain ⟨d, Cd, Kd, hd⟩ := Universal.exists_desc_of_polyTime (enc := encBits)
     (ComputableInPolyTime.const [])
   obtain ⟨Cbq, hbq⟩ := isSuccinctDesc_bitQueryDesc
   let n := Cbq * (Cd * 1 ^ Kd + Universal.descLen d + 0 + 1) ^ bitQueryDeg
-  have hsucc : IsSuccinctDesc bitQueryDeg (bitQueryDesc d []) n [] :=
-    hbq d [] [] (Cd * 1 ^ Kd) n (hd []) (Nat.zero_le _) (Nat.le_succ _)
-  refine ⟨bitQueryDesc d [], n, hsucc, collectSuccinctBits_eq_some (Nat.zero_le _) fun m hm => ?_⟩
-  exact Universal.runWord_mono
-    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.size_le_size hm) 1) _))
-    (hsucc.2 m)
+  exact ⟨bitQueryDesc d [], n,
+    hbq d [] [] (Cd * 1 ^ Kd) n (hd []) (Nat.zero_le _) (Nat.le_succ _)⟩
 
 private example :
-    ∃ (c : Universal.Desc) (n : ℕ),
-      IsSuccinctDesc bitQueryDeg c n [true] ∧
-      collectSuccinctBits ((List.range (n + 1)).map fun m =>
-        Universal.runWord c (encNat m) ((n + 1) * (n.size + 1) ^ bitQueryDeg)) = some [true] := by
+    ∃ (c : Universal.Desc) (n : ℕ), IsSuccinctDesc bitQueryDeg c n [true] := by
+  obtain ⟨d, Cd, Kd, hd⟩ := Universal.exists_desc_of_polyTime (enc := encBits)
+    (ComputableInPolyTime.const [true])
   obtain ⟨Cbq, hbq⟩ := isSuccinctDesc_bitQueryDesc
-  let d := Universal.constBitDesc true
-  let n := Cbq * (1 + Universal.descLen d + 0 + 1) ^ bitQueryDeg
-  have hsucc : IsSuccinctDesc bitQueryDeg (bitQueryDesc d []) n [true] :=
-    hbq d [] [true] 1 n (Universal.runWord_constBitDesc true [] le_rfl)
-      (Nat.one_le_pow n 2 (by omega)) (Nat.le_succ _)
-  refine ⟨bitQueryDesc d [], n, hsucc, collectSuccinctBits_eq_some (by simp) fun m hm => ?_⟩
-  exact Universal.runWord_mono
-    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.size_le_size hm) 1) _))
-    (hsucc.2 m)
+  let n := Cbq * (Cd * 1 ^ Kd + Universal.descLen d + 0 + 1) ^ bitQueryDeg
+  exact ⟨bitQueryDesc d [], n,
+    hbq d [] [true] (Cd * 1 ^ Kd) n (hd []) (Nat.one_le_pow n 2 (by omega)) (Nat.le_succ _)⟩
 
--- `collectSuccinctBits` truncates at the first empty terminator `[]` and rejects timed-out `none`.
 private example :
-    collectSuccinctBits [some [true, true], some [], some [true, false]] = some [true] ∧
-    collectSuccinctBits [some [true, true], none, some []] = none :=
-  ⟨rfl, rfl⟩
-
--- A constant word `x = [true, false, true]` admits a succinct bit-query description via
--- `bitQueryDesc` that reconstructs `x` exactly via `collectSuccinctBits`.
-private example :
-    ∃ (c : Universal.Desc) (n : ℕ),
-      IsSuccinctDesc bitQueryDeg c n [true, false, true] ∧
-      collectSuccinctBits ((List.range (n + 1)).map fun m =>
-        Universal.runWord c (encNat m) ((n + 1) * (n.size + 1) ^ bitQueryDeg)) =
-        some [true, false, true] := by
+    ∃ (c : Universal.Desc) (n : ℕ), IsSuccinctDesc bitQueryDeg c n [true, false, true] := by
   obtain ⟨d, Cd, Kd, hd⟩ := Universal.exists_desc_of_polyTime (enc := encBits)
     (ComputableInPolyTime.const [true, false, true])
   obtain ⟨Cbq, hbq⟩ := isSuccinctDesc_bitQueryDesc
   let n := max 2 (Cbq * (Cd * 1 ^ Kd + Universal.descLen d + 0 + 1) ^ bitQueryDeg)
-  have hsucc : IsSuccinctDesc bitQueryDeg (bitQueryDesc d []) n [true, false, true] :=
+  exact ⟨bitQueryDesc d [], n,
     hbq d [] [true, false, true] (Cd * 1 ^ Kd) n (hd [])
       (le_trans (by decide : 3 ≤ 2 ^ 2) (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
-      (le_trans (le_max_right _ _) (Nat.le_succ _))
-  have hlen3 : [true, false, true].length ≤ n + 1 := by
-    have : 2 ≤ n := le_max_left _ _
-    simp only [List.length_cons, List.length_nil]
-    omega
-  refine ⟨bitQueryDesc d [], n, hsucc, collectSuccinctBits_eq_some hlen3 fun m hm => ?_⟩
-  exact Universal.runWord_mono
-    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.size_le_size hm) 1) _))
-    (hsucc.2 m)
+      (le_trans (le_max_right _ _) (Nat.le_succ _))⟩
 
 end Cslib.Complexity.MIPStar

@@ -14,56 +14,49 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Polynomial-time Kleene's second recursion theorem
+# Polynomial-time analogue of Kleene's second recursion theorem
 
-This module generalizes the two-way recursion theorem in
-`CslibFrontier/Computability/Machines/Turing/MultiTape/Halting/Rice.lean` and the description-size
-bounds in `SMNBounds.lean` / `Specialize.lean` to the full **polynomial-time Kleene second
-recursion theorem** with explicit step-count transfer and quadratic encoded description lengths in
-native `Turing.MultiTapeTM.Universal` ([Sipser, 3rd ed., §6.1, Theorem 6.3, p. 248][Sipser2013];
-[Moschovakis, pp. 189-190][Moschovakis2010]; [Kleene, §2, p. 153][Kleene1938]).
+This module proves a **polynomial-time analogue of Kleene's second recursion theorem** with
+explicit step-count transfer and quadratic encoded description lengths in native
+`Turing.MultiTapeTM.Universal` (cf. [Sipser, 3rd ed., §6.1, Theorem 6.3, p. 248 and Theorem 6.8,
+p. 252][Sipser2013]; [Moschovakis, pp. 189-190][Moschovakis2010];
+[Kleene, §2, p. 153][Kleene1938]), complementing the unrestricted computability recursion theorem
+in `CslibFrontier/Computability/Machines/Turing/MultiTape/Halting/Rice.lean` and building on the
+description-size bounds in `SMNBounds.lean` and `Specialize.lean`. Because the hypotheses restrict
+`F` to `ComputableInPolyTime` and equate `runWord` bit-word runs (rather than arbitrary
+`IsComputable` `List ℕ` behaviors), these theorems are polynomial-time variants with step-count
+transfer rather than logical generalizations of the unrestricted computability statement.
 
 For any polynomial-time description transformer `F : Desc × α → Desc`,
 `Turing.MultiTapeTM.Universal.exists_kleene_fixedPoint_param` constructs a polynomial-time family
 `e : α → Desc` whose description length grows quadratically in `(encP p).length + 1`, whose
 `runWord` input-output behavior agrees identically with `F (e p, p)`, and which transfers any
 `t`-step run of `F (e p, p)` to a run of `e p` within `C * (t + (encP p).length + x.length + 1) ^ K`
-steps. Specializing to `Unit` yields the non-parametric fixed-point theorem
+steps. Specializing to `Unit` yields the non-parametric fixed-point variant
 `Turing.MultiTapeTM.Universal.exists_kleene_fixedPoint`. For total polynomial-time self-referential
 functions `body : Desc × α → List Bool`,
 `Turing.MultiTapeTM.Universal.exists_polyTime_selfRef` realizes `a ↦ body (e, a)` directly through
 `Universal.specialize` without universal search overhead.
 
-## Main definitions
-
-* `Turing.MultiTapeTM.Universal.paramSelfDesc`: hardwires both a controller description `G` and a
-  framed parameter `p` into `G` to support parametric self-reference.
-* `Turing.MultiTapeTM.Universal.constBitDesc`: single-step constant-bit machine description.
-
 ## Main results
 
-* `Turing.MultiTapeTM.Universal.runWord_eq_of_eq_some`,
-  `Turing.MultiTapeTM.Universal.exists_runWord_isSome_iff_halts`,
+* `Turing.MultiTapeTM.Universal.exists_runWord_isSome_iff_halts`,
   `Turing.MultiTapeTM.Universal.runWord_hardwire`,
-  `Turing.MultiTapeTM.Universal.runWord_specialize`: determinism, halting equivalence, and exact
-  step-count transfer for `runWord` under `hardwire` and `specialize`.
+  `Turing.MultiTapeTM.Universal.runWord_specialize`: halting equivalence and exact step-count
+  transfer for `runWord` under `hardwire` and `specialize`.
 * `Turing.MultiTapeTM.Universal.exists_desc_of_polyTime`: realizes any polynomial-time bit-output
   function as a `Desc` with an explicit polynomial `runWord` clock.
-* `Turing.MultiTapeTM.Universal.descLen_paramSelfDesc_le`,
-  `Turing.MultiTapeTM.Universal.computableInPolyTime_paramSelfDesc`,
-  `Turing.MultiTapeTM.Universal.runWord_paramSelfDesc`: quadratic length bound, polynomial-time
-  compilation, and exact step map for `paramSelfDesc`.
 * `Turing.MultiTapeTM.Universal.exists_kleene_fixedPoint_param`,
   `Turing.MultiTapeTM.Universal.exists_kleene_fixedPoint`: parametric and non-parametric
-  polynomial-time Kleene fixed-point theorems with explicit polynomial step-count transfer.
+  polynomial-time analogues of Kleene's fixed-point theorem with explicit polynomial step-count
+  transfer.
 * `Turing.MultiTapeTM.Universal.exists_polyTime_selfRef`: direct self-referential polynomial-time
   machine construction.
-* `Turing.MultiTapeTM.Universal.runWord_constBitDesc`: exact one-step evaluation of `constBitDesc`.
 
 ## References
 
-* [M. Sipser, *Introduction to the Theory of Computation* (3rd ed.), §6.1, Theorem 6.3,
-  p. 248][Sipser2013]
+* [M. Sipser, *Introduction to the Theory of Computation* (3rd ed.), §6.1, Theorem 6.3, p. 248 and
+  Theorem 6.8, p. 252][Sipser2013]
 * [Y. N. Moschovakis, *Kleene's Amazing Second Recursion Theorem*, pp. 189-190][Moschovakis2010]
 * [S. C. Kleene, *On Notation for Ordinal Numbers*, §2, p. 153][Kleene1938]
 * Time-transfer formulation of Kleene's fixed-point theorem informed by Thomas Vidick,
@@ -79,14 +72,7 @@ public section
 
 namespace Turing.MultiTapeTM.Universal
 
-/-! ### Determinism, halting, and exact step-count maps for `runWord` -/
-
-/-- Determinism of `runWord`: any two halted runs of `d` on `w` return the same bit word. -/
-theorem runWord_eq_of_eq_some {d : Desc} {w o₁ o₂ : List Bool} {t₁ t₂ : ℕ}
-    (h₁ : runWord d w t₁ = some o₁) (h₂ : runWord d w t₂ = some o₂) : o₁ = o₂ := by
-  rcases le_total t₁ t₂ with h | h
-  · exact Option.some.inj ((runWord_mono h h₁).symm.trans h₂)
-  · exact Option.some.inj (h₁.symm.trans (runWord_mono h h₂))
+/-! ### Halting and exact step-count maps for `runWord` -/
 
 /-- `runWord` eventually succeeds on `w` if and only if `d` halts on `w.map eBit`. -/
 theorem exists_runWord_isSome_iff_halts {d : Desc} {w : List Bool} :
@@ -117,19 +103,6 @@ theorem runWord_specialize (controller program : Desc) (x : List Bool) (t : ℕ)
   unfold runWord
   rw [universal_specialize]
 
-/-- Convert a `ComputesInTimeAndSpace` witness on a finite binary machine into a `runWord`
-equality on its universal description. -/
-theorem runWord_desc_of_computesInTimeAndSpace {k : ℕ} {State : Type} [Fintype State]
-    (eS : State ↪ ℕ) {tm : MultiTapeTM k Bool State} {w o : List Bool} {t s : ℕ}
-    (h : tm.ComputesInTimeAndSpace w o t s) :
-    runWord (desc eS eBit tm) w t = some o := by
-  obtain ⟨p, hp_head, hp_halt, hp_out, hp_len, -⟩ :=
-    tm.computesInTimeAndSpace_iff_exists_runPath.mp h
-  have hlast : p.last = tm.runFrom (tm.initCfg w) p.length :=
-    (tm.runPath_last_eq_runFrom p).trans (congrArg (fun c => tm.runFrom c p.length) hp_head)
-  rw [hlast] at hp_halt hp_out
-  simpa only [hp_out] using runWord_desc_of_halted eS tm hp_halt hp_len
-
 /-- Every polynomial-time bit-output function is realized by a universal description with an
 explicit polynomial `runWord` clock. -/
 theorem exists_desc_of_polyTime {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
@@ -141,15 +114,12 @@ theorem exists_desc_of_polyTime {α : Type} {enc : α ↪ List Bool} {f : α →
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   exact ⟨desc eS eBit tm, C, K, fun a => runWord_desc_of_computesInTimeAndSpace eS (htm a)⟩
 
-/-! ### Parametric self-application prefix -/
+/-! ### Private parametric self-application plumbing -/
 
-/-- Hardwire the self-delimiting encodings of both `G` and parameter `p` before the residual input
-of `G`, matching `encProd eDesc (encProd encP encBits) (G, (p, x))`. -/
-@[expose] def paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) : Desc :=
+private def paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) : Desc :=
   hardwire G (delimit (eDesc G) ++ delimit (encP p))
 
-/-- Producing `paramSelfDesc G encP p` from `(G, p)` is polynomial time. -/
-theorem computableInPolyTime_paramSelfDesc_pair {α : Type} (encP : α ↪ List Bool) :
+private theorem computableInPolyTime_paramSelfDesc_pair {α : Type} (encP : α ↪ List Bool) :
     ComputableInPolyTime (fun q : Desc × α => paramSelfDesc q.1 encP q.2)
       (encProd eDesc encP) eDesc := by
   have h1 : ComputableInPolyTime (fun q : Desc × α => eDesc q.1) (encProd eDesc encP) encBits :=
@@ -158,30 +128,18 @@ theorem computableInPolyTime_paramSelfDesc_pair {α : Type} (encP : α ↪ List 
     ComputableInPolyTime.encoding_comp (ComputableInPolyTime.snd eDesc encP)
   exact computableInPolyTime_hardwire_comp (ComputableInPolyTime.fst eDesc encP) (by polytime)
 
-/-- For fixed controller `G`, `p ↦ paramSelfDesc G encP p` is polynomial time. -/
-theorem computableInPolyTime_paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) :
-    ComputableInPolyTime (paramSelfDesc G encP) encP eDesc :=
-  (computableInPolyTime_paramSelfDesc_pair encP).comp
-    ((ComputableInPolyTime.const G).prod ComputableInPolyTime.id')
-
-/-- Concrete quadratic upper bound on `descLen (paramSelfDesc G encP p)`. -/
-theorem descLen_paramSelfDesc_le {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) :
+private theorem descLen_paramSelfDesc_le {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) :
     descLen (paramSelfDesc G encP p) ≤
       2500 * (4 * descLen G + 3) ^ 2 * ((encP p).length + 1) ^ 2 := by
-  have hhw := Hardwire.descLen_hardwire_le G (delimit (eDesc G) ++ delimit (encP p))
   have hlen : (encProd eDesc encBits (G, delimit (eDesc G) ++ delimit (encP p))).length ≤
       (4 * descLen G + 3) * ((encP p).length + 1) := by
     simp only [length_encProd, List.length_append, length_delimit, descLen, encBits_apply]
     nlinarith
-  calc descLen (paramSelfDesc G encP p)
-      ≤ 2500 * (encProd eDesc encBits (G, delimit (eDesc G) ++ delimit (encP p))).length ^ 2 := hhw
-    _ ≤ 2500 * ((4 * descLen G + 3) * ((encP p).length + 1)) ^ 2 :=
-        Nat.mul_le_mul_left 2500 (Nat.pow_le_pow_left hlen 2)
-    _ = 2500 * (4 * descLen G + 3) ^ 2 * ((encP p).length + 1) ^ 2 := by
-        rw [Nat.mul_pow, Nat.mul_assoc]
+  exact (Hardwire.descLen_hardwire_le G _).trans
+    ((Nat.mul_le_mul_left 2500 (Nat.pow_le_pow_left hlen 2)).trans_eq
+      (by rw [Nat.mul_pow, Nat.mul_assoc]))
 
-/-- Exact step-count map for `paramSelfDesc G encP p` on input `x`. -/
-theorem runWord_paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α)
+private theorem runWord_paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α)
     (x : List Bool) (t : ℕ) :
     runWord (paramSelfDesc G encP p) x
         (4 * descLen G + 4 * (encP p).length + 2 * x.length + 8 + t) =
@@ -192,36 +150,26 @@ theorem runWord_paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (
   rw [paramSelfDesc, hstep, runWord_hardwire]
   simp [encProd, List.append_assoc]
 
-/-! ### Polynomial-time Kleene second recursion theorem -/
+/-! ### Polynomial-time analogue of Kleene's second recursion theorem -/
 
 private theorem kleene_param_time_bound (C_s D_s lenG t lp lx : ℕ) :
     4 * lenG + 4 * lp + 2 * lx + 8 +
       C_s * (t + (2 * lenG + 1 + (2 * lp + 1 + lx)) + 1) ^ D_s ≤
       (4 * lenG + 8 + C_s * (2 * lenG + 3) ^ D_s) * (t + lp + lx + 1) ^ max 1 D_s := by
-  set B := t + lp + lx + 1
-  have hB : 1 ≤ B := Nat.succ_pos _
-  have h1 : 4 * lenG + 4 * lp + 2 * lx + 8 ≤ (4 * lenG + 8) * B ^ max 1 D_s := by
-    have hlin : 4 * lenG + 4 * lp + 2 * lx + 8 ≤ (4 * lenG + 8) * B := by
-      dsimp only [B]
-      nlinarith
-    exact hlin.trans (Nat.mul_le_mul_left _
-      (by simpa only [pow_one] using Nat.pow_le_pow_right hB (le_max_left 1 D_s)))
-  have h2 : C_s * (t + (2 * lenG + 1 + (2 * lp + 1 + lx)) + 1) ^ D_s ≤
-      C_s * (2 * lenG + 3) ^ D_s * B ^ max 1 D_s := by
-    have hbase : t + (2 * lenG + 1 + (2 * lp + 1 + lx)) + 1 ≤ (2 * lenG + 3) * B := by
-      dsimp only [B]
-      nlinarith
-    calc C_s * (t + (2 * lenG + 1 + (2 * lp + 1 + lx)) + 1) ^ D_s
-        ≤ C_s * ((2 * lenG + 3) * B) ^ D_s := Nat.mul_le_mul_left C_s (Nat.pow_le_pow_left hbase _)
-      _ = C_s * (2 * lenG + 3) ^ D_s * B ^ D_s := by rw [Nat.mul_pow, Nat.mul_assoc]
-      _ ≤ C_s * (2 * lenG + 3) ^ D_s * B ^ max 1 D_s :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB (le_max_right 1 D_s))
-  rw [Nat.add_mul]
-  exact Nat.add_le_add h1 h2
+  have hB : 1 ≤ t + lp + lx + 1 := Nat.succ_pos _
+  have hlin : 4 * lenG + 4 * lp + 2 * lx + 8 ≤ (4 * lenG + 8) * (t + lp + lx + 1) := by nlinarith
+  have hbase : t + (2 * lenG + 1 + (2 * lp + 1 + lx)) + 1 ≤
+      (2 * lenG + 3) * (t + lp + lx + 1) := by nlinarith
+  have h1 := hlin.trans (Nat.mul_le_mul_left _
+    (by simpa only [pow_one] using Nat.pow_le_pow_right hB (le_max_left 1 D_s)))
+  have h2 := ((Nat.mul_le_mul_left C_s (Nat.pow_le_pow_left hbase D_s)).trans_eq
+    (by rw [Nat.mul_pow, Nat.mul_assoc])).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB (le_max_right 1 D_s)))
+  exact (Nat.add_le_add h1 h2).trans_eq (Nat.add_mul _ _ _).symm
 
-/-- **Parametric polynomial-time Kleene second recursion theorem**
-([Sipser, 3rd ed., §6.1, Theorem 6.3, p. 248][Sipser2013];
-[Moschovakis, pp. 189-190][Moschovakis2010]; polynomial-time step-transfer strengthening):
+/-- **Parametric polynomial-time analogue of Kleene's second recursion theorem**
+(cf. [Sipser, 3rd ed., §6.1, Theorem 6.3, p. 248 and Theorem 6.8, p. 252][Sipser2013];
+[Moschovakis, pp. 189-190][Moschovakis2010]; polynomial-time variant with step-count transfer):
 for every polynomial-time description transformer `F : Desc × α → Desc`, there is a
 polynomial-time family `e : α → Desc` with quadratic encoded description length whose `runWord`
 behavior equals `F (e p, p)` and which transfers every `t`-step run of `F (e p, p)` to a run of
@@ -241,16 +189,12 @@ theorem exists_kleene_fixedPoint_param {α : Type} {encP : α ↪ List Bool}
     runWord (F (paramSelfDesc q.1 encP q.2.1, q.2.1)) q.2.2 s
   have hstep : ComputableInPolyTime (fun r : (Desc × (α × List Bool)) × ℕ => step r.1 r.2)
       (encProd encIn encUnary) (encSilentOption encBits) := by
-    have hpair : ComputableInPolyTime
+    have hself := (computableInPolyTime_paramSelfDesc_pair encP).comp
+      (by polytime : ComputableInPolyTime
         (fun r : (Desc × (α × List Bool)) × ℕ => (r.1.1, r.1.2.1))
-        (encProd encIn encUnary) (encProd eDesc encP) := by polytime
-    have hself : ComputableInPolyTime (fun r : (Desc × (α × List Bool)) × ℕ =>
-        paramSelfDesc r.1.1 encP r.1.2.1) (encProd encIn encUnary) eDesc :=
-      (computableInPolyTime_paramSelfDesc_pair encP).comp hpair
-    have hFd : ComputableInPolyTime (fun r : (Desc × (α × List Bool)) × ℕ =>
-        F (paramSelfDesc r.1.1 encP r.1.2.1, r.1.2.1)) (encProd encIn encUnary) eDesc :=
-      hF.comp (hself.prod (by polytime))
-    exact computableInPolyTime_runWord hFd (by polytime) (by polytime)
+        (encProd encIn encUnary) (encProd eDesc encP))
+    exact computableInPolyTime_runWord (hF.comp (hself.prod (by polytime)))
+      (by polytime) (by polytime)
   obtain ⟨k, State, _, tm, C_s, D_s, hrun, hhalts⟩ := exists_unboundedSearch hstep
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
@@ -266,34 +210,32 @@ theorem exists_kleene_fixedPoint_param {α : Type} {encP : α ↪ List Bool}
     obtain ⟨o₀, ho₀⟩ := Option.isSome_iff_exists.mp (Nat.find_spec hex)
     have ho_eq : o₀ = o := runWord_eq_of_eq_some ho₀ ho
     subst ho_eq
-    have htm := hrun (G, (p, x)) t₀ o₀ (fun s hs => by simpa using Nat.find_min hex hs) ho₀
-    have hG := runWord_desc_of_computesInTimeAndSpace eS htm
+    have hG := runWord_desc_of_computesInTimeAndSpace eS
+      (hrun (G, (p, x)) t₀ o₀ (fun s hs => by simpa using Nat.find_min hex hs) ho₀)
     rw [← runWord_paramSelfDesc G encP p x] at hG
     refine runWord_mono ?_ hG
     have hlen : (encIn (G, (p, x))).length = 2 * descLen G + 1 + (2 * (encP p).length + 1 +
         x.length) := by simp [encIn, descLen]
     rw [hlen]
-    have hstep_le : t₀ + (2 * descLen G + 1 + (2 * (encP p).length + 1 + x.length)) + 1 ≤
-        t + (2 * descLen G + 1 + (2 * (encP p).length + 1 + x.length)) + 1 := by omega
-    exact (Nat.add_le_add_left (Nat.mul_le_mul_left C_s (Nat.pow_le_pow_left hstep_le D_s)) _).trans
+    exact (Nat.add_le_add_left (Nat.mul_le_mul_left C_s
+      (Nat.pow_le_pow_left (by omega : t₀ + _ + 1 ≤ t + _ + 1) D_s)) _).trans
       (kleene_param_time_bound C_s D_s (descLen G) t (encP p).length x.length)
   refine ⟨e, 2500 * (4 * descLen G + 3) ^ 2, C_t, max 1 D_s,
-    computableInPolyTime_paramSelfDesc G encP, descLen_paramSelfDesc_le G encP, fun p x o => ?_,
-    hfwd⟩
+    (computableInPolyTime_paramSelfDesc_pair encP).comp
+      ((ComputableInPolyTime.const G).prod ComputableInPolyTime.id'),
+    descLen_paramSelfDesc_le G encP, fun p x o => ?_, hfwd⟩
   refine ⟨fun ⟨t', ht'⟩ => ?_, fun ⟨t, ht⟩ => ⟨_, hfwd p x t o ht⟩⟩
   have hGH : G.Halts ((encIn (G, (p, x))).map eBit) := by
     have h1 := exists_runWord_isSome_iff_halts.mp ⟨t', Option.isSome_iff_exists.mpr ⟨o, ht'⟩⟩
     simpa only [e, paramSelfDesc, Desc.halts_hardwire, encIn, encProd_apply, encBits_apply,
       List.append_assoc] using h1
-  have htmH : tm.Halts (encIn (G, (p, x))) := (Desc.halts_desc eS eBit tm _).mp hGH
-  obtain ⟨t, ht⟩ := (hhalts (G, (p, x))).mp htmH
+  obtain ⟨t, ht⟩ := (hhalts (G, (p, x))).mp ((Desc.halts_desc eS eBit tm _).mp hGH)
   obtain ⟨o', ho'⟩ := Option.isSome_iff_exists.mp ht
-  have hback := hfwd p x t o' ho'
-  exact ⟨t, runWord_eq_of_eq_some ht' hback ▸ ho'⟩
+  exact ⟨t, runWord_eq_of_eq_some ht' (hfwd p x t o' ho') ▸ ho'⟩
 
-/-- **Polynomial-time Kleene second recursion theorem**
-([Sipser, 3rd ed., §6.1, Theorem 6.3, p. 248][Sipser2013];
-[Moschovakis, pp. 189-190][Moschovakis2010]; polynomial-time step-transfer strengthening):
+/-- **Polynomial-time analogue of Kleene's second recursion theorem**
+(cf. [Sipser, 3rd ed., §6.1, Theorem 6.3, p. 248 and Theorem 6.8, p. 252][Sipser2013];
+[Moschovakis, pp. 189-190][Moschovakis2010]; polynomial-time variant with step-count transfer):
 for every polynomial-time `F : Desc → Desc`, there is a description `e` with the same `runWord`
 behavior as `F e` and explicit polynomial step-count transfer. -/
 theorem exists_kleene_fixedPoint {F : Desc → Desc} (hF : ComputableInPolyTime F eDesc eDesc) :
@@ -347,30 +289,6 @@ theorem exists_polyTime_selfRef {α : Type} {encA : α ↪ List Bool}
   rw [Nat.add_mul]
   exact Nat.add_le_add hprep hbodyT
 
-/-! ### Single-step constant-bit machine -/
-
-/-- Single-step constant-bit description: on every bit input, halts in one step emitting `[b]`. -/
-@[expose] def constBitDesc (b : Bool) : Desc :=
-  ⟨0, 0, Redirect.bitSyms.map fun r => (⟨0, r, []⟩, ⟨.zero, [], some (eBit b), none⟩)⟩
-
-/-- `constBitDesc b` outputs `[b]` on every bit input `w` at every clock `1 ≤ t`. -/
-theorem runWord_constBitDesc (b : Bool) (w : List Bool) {t : ℕ} (ht : 1 ≤ t) :
-    runWord (constBitDesc b) w t = some [b] := by
-  refine runWord_mono ht ?_
-  have he : ((⟨0, inputSymbol (w.map eBit) 1, []⟩, ⟨.zero, [], some (eBit b), none⟩) : Key × Act) ∈
-      (constBitDesc b).table :=
-    List.mem_map.mpr ⟨_, Redirect.inputSymbol_map_eBit_mem w 1, rfl⟩
-  have hf := Redirect.find?_eq_some_of_mem he fun e' he' _ => by
-    obtain ⟨_, -, rfl⟩ := List.mem_map.mp he'
-    rfl
-  have hstep : step (constBitDesc b) (w.map eBit) (init (constBitDesc b)) =
-      (⟨none, 1, []⟩, some (eBit b)) := by
-    rw [Redirect.step_of_find? (c := init (constBitDesc b)) (q := 0) rfl hf]
-    rfl
-  simp only [runWord, universal, simulate, Function.iterate_one, stepOut, hstep, List.nil_append,
-    Option.toList_some, Option.isNone_none, ↓reduceIte, List.map_cons, List.map_nil]
-  cases b <;> rfl
-
 /-! ### Non-vacuity witnesses -/
 
 -- A polynomial-time quine: a description outputting its own encoding `eDesc e` on every input.
@@ -383,13 +301,15 @@ private example :
   obtain ⟨e, C, K, h⟩ := exists_polyTime_selfRef hbody
   exact ⟨e, C, K, fun x => by simpa only [encBits_apply] using h x⟩
 
--- Non-vacuity of `exists_kleene_fixedPoint` on `constBitDesc true`.
+-- Non-vacuity of `exists_kleene_fixedPoint` on a constant `[true]` machine.
 private example :
-    ∃ (e : Desc) (C K : ℕ),
-      ∀ x : List Bool, runWord e x (C * (1 + x.length + 1) ^ K) = some [true] := by
+    ∃ (e : Desc) (Cd Kd C K : ℕ),
+      ∀ x : List Bool,
+        runWord e x (C * (Cd * (x.length + 1) ^ Kd + x.length + 1) ^ K) = some [true] := by
+  obtain ⟨d, Cd, Kd, hd⟩ := exists_desc_of_polyTime (enc := encBits)
+    (ComputableInPolyTime.const [true])
   obtain ⟨e, C, K, _, htime⟩ :=
-    exists_kleene_fixedPoint (F := fun _ => constBitDesc true)
-      (ComputableInPolyTime.const (constBitDesc true))
-  exact ⟨e, C, K, fun x => htime x 1 [true] (runWord_constBitDesc true x le_rfl)⟩
+    exists_kleene_fixedPoint (F := fun _ => d) (ComputableInPolyTime.const d)
+  exact ⟨e, Cd, Kd, C, K, fun x => htime x (Cd * (x.length + 1) ^ Kd) [true] (hd x)⟩
 
 end Turing.MultiTapeTM.Universal
