@@ -84,10 +84,10 @@ the output of the witness circuit `B`. -/
   gs ++ [.const x, .mul gs.length (n + 3), .inter (gs.length + 1) (n - 1),
     .mul n (gs.length + 2), .compl (gs.length + 3)]
 
-/-- One step of a conjunction: intersect the current gate `s.2.1` with the literal of query
-`s.2.2` with sign `b`. -/
-@[expose] def conjStep (n : ℕ) (s : List Gate × ℕ × ℕ) (b : Bool) : List Gate × ℕ × ℕ :=
-  (s.1 ++ [.inter s.2.1 (litIdx n s.2.2 b)], s.1.length, s.2.2 + 1)
+/-- One step of a conjunction: intersect the current gate `c` with the literal of query `i`
+with sign `b`. -/
+@[expose] def conjStep (n : ℕ) : List Gate × ℕ × ℕ → Bool → List Gate × ℕ × ℕ
+  | (gs, c, i), b => (gs ++ [.inter c (litIdx n i b)], gs.length, i + 1)
 
 /-- The conjunction of the literals given by the bit vector `v`, starting from `ℕ`: the gates and
 the position of the conjunction. -/
@@ -98,7 +98,8 @@ the position of the conjunction. -/
 current disjunction `s.2`. -/
 @[expose] def disjStep (n : ℕ) (s : List Gate × ℕ) (x : List Bool × Bool) : List Gate × ℕ :=
   bif x.2 then
-    ((conj n s.1 x.1).1 ++ [.union s.2 (conj n s.1 x.1).2.1], (conj n s.1 x.1).1.length)
+    match conj n s.1 x.1 with
+    | (gs, c, _) => (gs ++ [.union s.2 c], gs.length)
   else s
 
 /-- The witness circuit followed by the setup gates and the gates of all queries `hs`. -/
@@ -552,7 +553,7 @@ private theorem primrec_addc {α : Type*} [Primcodable α] {f : α → ℕ} (hf 
     Primrec fun a => f a + c :=
   Primrec.nat_add.comp hf (Primrec.const c)
 
-theorem primrec_litIdx : Primrec fun t : ℕ × ℕ × Bool => litIdx t.1 t.2.1 t.2.2 :=
+theorem primrec_litIdx : Primrec fun ((n, i, b) : ℕ × ℕ × Bool) => litIdx n i b :=
   (Primrec.nat_add.comp (Primrec.nat_add.comp (primrec_addc Primrec.fst 7)
     (Primrec.nat_mul.comp (Primrec.const 5) (Primrec.fst.comp Primrec.snd)))
     (Primrec.cond (Primrec.snd.comp Primrec.snd) (Primrec.const 0) (Primrec.const 1))).of_eq
@@ -565,7 +566,8 @@ theorem primrec_setupGates : Primrec setupGates :=
     Primrec.list_cons.comp (primrec_compl.comp (primrec_addc Primrec.id 2)) <|
     Primrec.const []).of_eq fun _ => rfl
 
-theorem primrec_queryStep : Primrec fun t : ℕ × List Gate × ℕ => queryStep t.1 t.2.1 t.2.2 := by
+theorem primrec_queryStep :
+    Primrec fun ((n, gs, x) : ℕ × List Gate × ℕ) => queryStep n gs x := by
   have hN : Primrec fun t : ℕ × List Gate × ℕ => t.1 := Primrec.fst
   have hL : Primrec fun t : ℕ × List Gate × ℕ => t.2.1.length :=
     Primrec.list_length.comp (Primrec.fst.comp Primrec.snd)
@@ -579,7 +581,7 @@ theorem primrec_queryStep : Primrec fun t : ℕ × List Gate × ℕ => queryStep
     Primrec.const []).of_eq fun _ => rfl
 
 theorem primrec_conjStep :
-    Primrec fun t : ℕ × (List Gate × ℕ × ℕ) × Bool => conjStep t.1 t.2.1 t.2.2 := by
+    Primrec fun ((n, s, b) : ℕ × (List Gate × ℕ × ℕ) × Bool) => conjStep n s b := by
   have hS : Primrec fun t : ℕ × (List Gate × ℕ × ℕ) × Bool => t.2.1 :=
     Primrec.fst.comp Primrec.snd
   have hG := Primrec.fst.comp hS
@@ -589,7 +591,8 @@ theorem primrec_conjStep :
         (Primrec.pair hI (Primrec.snd.comp Primrec.snd))))))
     (Primrec.pair (Primrec.list_length.comp hG) (primrec_addc hI 1))).of_eq fun _ => rfl
 
-theorem primrec_conj : Primrec fun t : ℕ × List Gate × List Bool => conj t.1 t.2.1 t.2.2 :=
+theorem primrec_conj :
+    Primrec fun ((n, gs, v) : ℕ × List Gate × List Bool) => conj n gs v :=
   (Primrec.list_foldl (Primrec.snd.comp Primrec.snd)
     (Primrec.pair (Primrec.fst.comp Primrec.snd)
       (Primrec.pair (primrec_addc Primrec.fst 3) (Primrec.const 0)))
@@ -598,7 +601,7 @@ theorem primrec_conj : Primrec fun t : ℕ × List Gate × List Bool => conj t.1
     fun _ => rfl
 
 theorem primrec_disjStep :
-    Primrec fun t : ℕ × (List Gate × ℕ) × (List Bool × Bool) => disjStep t.1 t.2.1 t.2.2 := by
+    Primrec fun ((n, s, x) : ℕ × (List Gate × ℕ) × (List Bool × Bool)) => disjStep n s x := by
   have hS : Primrec fun t : ℕ × (List Gate × ℕ) × (List Bool × Bool) => t.2.1 :=
     Primrec.fst.comp Primrec.snd
   have hX : Primrec fun t : ℕ × (List Gate × ℕ) × (List Bool × Bool) => t.2.2 :=
