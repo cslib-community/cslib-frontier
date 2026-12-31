@@ -53,8 +53,7 @@ All theorem, definition, and exercise locators for `[CookNguyen2010]` follow the
 * Edward Lockhart, `https://github.com/cslib-community/cslib-frontier`
   (`CslibFrontier/Logics/BoundedArithmetic/VPV.lean`, commit
   `cc40325c6eb885d36fc476337a7fc609326ccc66`, Apache-2.0): base `VPV` syntax, semantics,
-  `VPVModel`, and `standardVPVModel` imported read-only; `pd_le` adapted from `VPV.lean`'s
-  private helper.
+  `VPVModel`, `VPVModel.pd_le`, and `standardVPVModel`.
 -/
 
 public section
@@ -63,16 +62,6 @@ namespace Cslib.Logic.BoundedArithmetic
 
 universe u
 
-attribute [ba_simps] env_cons_num_here env_cons_str_here env_cons_num_there env_cons_str_there
-  L2NumTerm.eval2_toL2Interp L2NumTerm.eval2_ren BoundedFormula2.realize_ltNum
-  BoundedFormula2.realize_iff BoundedFormula2.realize_ren BoundedFormula2.hasRank_bExStr_succ
-  BoundedFormula2.isPiB_zero_iff BoundedFormula2.realize_toSigma0B
-  TwoBasicModel.add_zero TwoBasicModel.mul_zero TwoBasicModel.le_refl TwoBasicModel.zero_le
-  TwoBasicModel.lt_irrefl TwoBasicModel.le_zero_iff TwoBasicModel.not_lt_zero
-  TwoBasicModel.strLt_irrefl TwoBasicModel.strLe_refl
-  ViModel.zero_add ViModel.zero_mul ViModel.mul_one ViModel.one_mul
-  ViModel.realize_strLt2 ViModel.realize_strLe2
-
 namespace VPVModel
 
 variable (M : VPVModel.{u})
@@ -80,22 +69,14 @@ variable (M : VPVModel.{u})
 /-! ### 1. Predecessor, Truncated Subtraction, and `Σ₀ᴮ` Maximization -/
 
 /-- `pd(0) = 0` (axiom `B12'`). -/
-@[simp, ba_simps, scoped grind =] theorem pd_zero : M.pd M.zero = M.zero := M.b12'
+@[simp, scoped grind =] theorem pd_zero : M.pd M.zero = M.zero := M.b12'
 
 /-- `x ≠ 0 → pd(x) + 1 = x` (axiom `B12''`). -/
 @[scoped grind =] theorem add_pd_one {x : M.Num} (hx : x ≠ M.zero) : M.add (M.pd x) M.one = x :=
   M.b12'' x hx
 
-/-- `pd(x) ≤ x`. -/
-theorem pd_le (x : M.Num) : M.le (M.pd x) x := by
-  by_cases hx : x = M.zero
-  · rw [hx, M.b12']
-    exact M.toV0Model.le_refl M.zero
-  · simpa only [M.b12'' x hx] using M.b8 (M.pd x) M.one
-scoped grind_pattern pd_le => M.pd x
-
 /-- `pd(x + 1) = x`. -/
-@[simp, ba_simps, scoped grind =] theorem pd_succ (x : M.Num) : M.pd (M.add x M.one) = x :=
+@[simp, scoped grind =] theorem pd_succ (x : M.Num) : M.pd (M.add x M.one) = x :=
   M.b2 _ _ (M.b12'' (M.add x M.one) (M.b1 x))
 
 private theorem pd_lt_self {x : M.Num} (hx : x ≠ M.zero) : M.lt (M.pd x) x := by
@@ -125,7 +106,7 @@ def sub (x y : M.Num) : M.Num :=
     (ScopedEnv.cons x (ScopedEnv.cons y ScopedEnv.empty))
 
 /-- Evaluating `subTermOf a b` computes `M.sub` of the evaluated arguments. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem eval_subTermOf {Γ : List Sort2} (a b : LFPNumTerm Γ) (ρ : Env M.Num M.Str Γ) :
     (subTermOf a b).eval M.toLFPInterp ρ =
       M.sub (a.eval M.toLFPInterp ρ) (b.eval M.toLFPInterp ρ) := by rfl
@@ -160,26 +141,26 @@ theorem sub_le (x y : M.Num) : M.le (M.sub x y) x := by
 scoped grind_pattern sub_le => M.sub x y
 
 /-- `(x + y) ∸ y = x`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem add_sub_cancel_right (x y : M.Num) : M.sub (M.add x y) y = x :=
   M.toV0Model.add_right_cancel (M.sub_add_cancel (M.toV0Model.le_add_left x y))
 
 /-- `(x + y) ∸ x = y`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem add_sub_cancel_left (x y : M.Num) : M.sub (M.add x y) x = y := by
   rw [show M.add x y = M.add y x from M.toV0Model.add_comm x y, M.add_sub_cancel_right]
 
 /-- `x ∸ 0 = x`. -/
-@[simp, ba_simps, scoped grind =] theorem sub_zero (x : M.Num) : M.sub x M.zero = x := by
+@[simp, scoped grind =] theorem sub_zero (x : M.Num) : M.sub x M.zero = x := by
   have h := M.sub_add_cancel (M.b9 x)
   rwa [M.b3] at h
 
 /-- `x ∸ x = 0`. -/
-@[simp, ba_simps, scoped grind =] theorem sub_self (x : M.Num) : M.sub x x = M.zero :=
+@[simp, scoped grind =] theorem sub_self (x : M.Num) : M.sub x x = M.zero :=
   M.sub_eq_zero_of_le (M.toV0Model.le_refl x)
 
 /-- `x ∸ 1 = pd(x)`. -/
-@[simp, ba_simps, scoped grind =] theorem sub_one (x : M.Num) : M.sub x M.one = M.pd x := by
+@[simp, scoped grind =] theorem sub_one (x : M.Num) : M.sub x M.one = M.pd x := by
   by_cases hx : x = M.zero
   · rw [hx, M.sub_eq_zero_of_le (M.b9 M.one), M.b12']
   · have h1x : M.le M.one x := by
@@ -283,11 +264,11 @@ theorem half_eq_of_bounds {x k : M.Num}
     (M.toV0Model.lt_of_lt_of_le (M.toV0Model.lt_of_lt_of_le (M.toV0Model.lt_succ_self _) h2) hlo)
 
 /-- `half(x + x) = x`. -/
-@[simp, ba_simps, scoped grind =] theorem half_double (x : M.Num) : M.half (M.add x x) = x :=
+@[simp, scoped grind =] theorem half_double (x : M.Num) : M.half (M.add x x) = x :=
   M.half_eq_of_bounds (M.toV0Model.le_refl _) (M.b8 _ M.one)
 
 /-- `half(x + x + 1) = x`. -/
-@[simp, ba_simps, scoped grind =] theorem half_double_succ (x : M.Num) :
+@[simp, scoped grind =] theorem half_double_succ (x : M.Num) :
     M.half (M.add (M.add x x) M.one) = x :=
   M.half_eq_of_bounds (M.b8 _ M.one) (M.toV0Model.le_refl _)
 
@@ -298,7 +279,7 @@ private def triTermOf {Γ : List Sort2} (a : LFPNumTerm Γ) : LFPNumTerm Γ :=
 def tri (s : M.Num) : M.Num := M.half (M.mul s (M.add s M.one))
 
 /-- `tri(0) = 0`. -/
-@[simp, ba_simps, scoped grind =] theorem tri_zero : M.tri M.zero = M.zero := by
+@[simp, scoped grind =] theorem tri_zero : M.tri M.zero = M.zero := by
   unfold tri
   rw [show M.mul M.zero (M.add M.zero M.one) = M.zero from M.toV0Model.zero_mul _]
   exact M.toV0Model.eq_zero_of_le_zero (M.half_le M.zero)
@@ -391,7 +372,7 @@ theorem diagNum_spec (p : M.Num) :
     exact Classical.not_not.mp hnot
 
 /-- `diagNum(pairNum x y) = x + y`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem diagNum_pairNum (x y : M.Num) : M.diagNum (M.pairNum x y) = M.add x y := by
   let s := M.add x y
   let p := M.pairNum x y
@@ -409,21 +390,21 @@ theorem diagNum_pairNum (x y : M.Num) : M.diagNum (M.pairNum x y) = M.add x y :=
         (M.le_trans (M.tri_mono (M.toV0Model.succ_le_of_lt hlt)) (M.b8 _ y)) hdhi)
 
 /-- Second projection recovers `y` from `pairNum x y`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem sndNum_pairNum (x y : M.Num) : M.sndNum (M.pairNum x y) = y := by
   unfold sndNum
   rw [M.diagNum_pairNum]
   exact M.add_sub_cancel_left (M.tri (M.add x y)) y
 
 /-- First projection recovers `x` from `pairNum x y`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem fstNum_pairNum (x y : M.Num) : M.fstNum (M.pairNum x y) = x := by
   unfold fstNum
   rw [M.diagNum_pairNum, M.sndNum_pairNum]
   exact M.add_sub_cancel_right x y
 
 /-- Cantor pairing is surjective: `pairNum (fstNum p) (sndNum p) = p`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem pairNum_fstNum_sndNum (p : M.Num) : M.pairNum (M.fstNum p) (M.sndNum p) = p := by
   obtain ⟨hlo, hhi⟩ := M.diagNum_spec p
   have hsum : M.add (M.tri (M.diagNum p)) (M.sndNum p) = p :=
@@ -469,11 +450,11 @@ scoped grind_pattern sndNum_le => M.sndNum p
 def emptyStr : M.Str := M.compStrVal .zero (.not (.eqNum .zero .zero)) ScopedEnv.empty
 
 /-- No bit is set in `emptyStr`. -/
-@[simp, ba_simps] theorem emptyStr_bit (z : M.Num) : ¬ M.bit M.emptyStr z := fun h =>
+@[simp] theorem emptyStr_bit (z : M.Num) : ¬ M.bit M.emptyStr z := fun h =>
   M.toV0Model.not_lt_zero z ((M.compStr_bit _ _ _ z).mp h).1
 
 /-- The empty string has length `0`. -/
-@[simp, ba_simps, scoped grind =] theorem len_emptyStr : M.len M.emptyStr = M.zero :=
+@[simp, scoped grind =] theorem len_emptyStr : M.len M.emptyStr = M.zero :=
   M.toV0Model.eq_zero_of_le_zero (M.compStr_len_le _ _ _)
 
 /-- A string is `emptyStr` iff its length is `0`. -/
@@ -483,7 +464,7 @@ theorem eq_emptyStr_iff_len_eq_zero {X : M.Str} : X = M.emptyStr ↔ M.len X = M
       (M.toV0Model.not_lt_zero i), fun hi => absurd hi (M.emptyStr_bit i)⟩⟩
 
 /-- The empty string is least under `strLe` ([CookNguyen2010], §8C Exercise 8.40(c)). -/
-@[simp, ba_simps] theorem emptyStr_strLe (X : M.Str) : M.toL2Interp.strLe M.emptyStr X :=
+@[simp] theorem emptyStr_strLe (X : M.Str) : M.toL2Interp.strLe M.emptyStr X :=
   M.toV0Model.strLe_iff_not_strLt.mpr fun ⟨m, _, h0, _⟩ => M.emptyStr_bit m h0
 
 /-- Prefix truncation `cutStr X b` keeping bits of `X` strictly below `b`. -/
@@ -492,7 +473,7 @@ def cutStr (X : M.Str) (b : M.Num) : M.Str :=
     (ScopedEnv.cons X (ScopedEnv.cons b ScopedEnv.empty))
 
 /-- Bit specification of prefix truncation: `(cutStr X b)(z) ↔ z < b ∧ X(z)`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem cutStr_bit (X : M.Str) (b z : M.Num) : M.bit (M.cutStr X b) z ↔ M.lt z b ∧ M.bit X z :=
   M.compStr_bit _ _ _ z
 
@@ -517,7 +498,7 @@ scoped grind_pattern cutStr_len_le_len => M.len (M.cutStr X b)
   exact ⟨(·.2), fun hz => ⟨M.toV0Model.lt_of_lt_of_le (M.l1 X z hz) h, hz⟩⟩
 
 /-- Truncating to length `0` yields `emptyStr`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem cutStr_zero (X : M.Str) : M.cutStr X M.zero = M.emptyStr :=
   M.str_ext fun z => by
     rw [M.cutStr_bit]
@@ -541,7 +522,7 @@ def revStr (X : M.Str) (b : M.Num) : M.Str :=
     (ScopedEnv.cons X (ScopedEnv.cons b ScopedEnv.empty))
 
 /-- Bit specification of bounded string reversal: `(revStr X b)(z) ↔ z < b ∧ X(pd(b) ∸ z)`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem revStr_bit (X : M.Str) (b z : M.Num) :
     M.bit (M.revStr X b) z ↔ M.lt z b ∧ M.bit X (M.sub (M.pd b) z) :=
   M.compStr_bit _ _ _ z
@@ -552,7 +533,7 @@ theorem revStr_len_le (X : M.Str) (b : M.Num) : M.le (M.len (M.revStr X b)) b :=
 scoped grind_pattern revStr_len_le => M.len (M.revStr X b)
 
 /-- Reversing twice over window `b` recovers the prefix truncation `cutStr X b`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem revStr_revStr (X : M.Str) (b : M.Num) : M.revStr (M.revStr X b) b = M.cutStr X b := by
   have haux : ∀ {z}, M.lt z b → M.le z (M.pd b) ∧ M.lt (M.pd b) b := fun {z} hzb => by
     have hb0 : b ≠ M.zero := fun h => M.toV0Model.not_lt_zero z (show M.lt z M.zero from h ▸ hzb)
@@ -584,7 +565,7 @@ theorem strCarry_iff {X Y : M.Str} {i : M.Num} : M.strCarry X Y i ↔
       ∀ k : M.Num, M.lt j k → M.lt k i → M.bit X k ∨ M.bit Y k := Iff.rfl
 
 /-- There is no carry into bit position `0`. -/
-@[simp, ba_simps] theorem strCarry_zero (X Y : M.Str) : ¬ M.strCarry X Y M.zero :=
+@[simp] theorem strCarry_zero (X Y : M.Str) : ¬ M.strCarry X Y M.zero :=
   fun ⟨j, hj, _⟩ => M.toV0Model.not_lt_zero j hj
 
 /-- Recurrence for binary addition carries into `i + 1`. -/
@@ -692,21 +673,21 @@ theorem strAdd_comm (X Y : M.Str) : M.strAdd X Y = M.strAdd Y X := M.str_ext fun
     by_cases hc : M.strCarry Y X i <;> simp [hX, hY, hc]
 
 /-- Adding the empty string on the right is the identity. -/
-@[simp, ba_simps, scoped grind =] theorem strAdd_empty (X : M.Str) : M.strAdd X M.emptyStr = X :=
+@[simp, scoped grind =] theorem strAdd_empty (X : M.Str) : M.strAdd X M.emptyStr = X :=
   M.str_ext fun i => by
     rw [M.strAdd_bit]
     have hnc : ¬ M.strCarry X M.emptyStr i := fun ⟨_, _, _, h, _⟩ => M.emptyStr_bit _ h
     by_cases hX : M.bit X i <;> simp [M.emptyStr_bit, hnc, hX]
 
 /-- Adding the empty string on the left is the identity. -/
-@[simp, ba_simps, scoped grind =] theorem empty_strAdd (X : M.Str) : M.strAdd M.emptyStr X = X :=
+@[simp, scoped grind =] theorem empty_strAdd (X : M.Str) : M.strAdd M.emptyStr X = X :=
   (M.strAdd_comm M.emptyStr X).trans (M.strAdd_empty X)
 
 /-- The singleton-bit string `{0}` representing `1` in binary. -/
 def oneStr : M.Str := M.compStrVal .one (.eqNum (.var .here) .zero) ScopedEnv.empty
 
 /-- Bit specification of `oneStr`: `oneStr(i) ↔ i = 0`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem oneStr_bit (i : M.Num) : M.bit M.oneStr i ↔ i = M.zero := by
   unfold oneStr
   rw [M.compStr_bit]
