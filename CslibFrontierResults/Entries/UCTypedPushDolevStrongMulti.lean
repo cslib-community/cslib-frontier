@@ -30,8 +30,6 @@ register_result "uc-typedpush-dolevstrong-multi" where
     typedPush_multiDSWord_dummy_indistinguishableWithin,
     typedPush_multiDSWord_indistinguishableWithin,
     typedPush_multiDSWord_indistinguishableWithin_of_cap_zero_or_univ,
-    multiDSWord_execCut_dummy_typedPush_of_card_le,
-    multiDSWord_execCut_admissible_typedPush_of_card_le,
     not_typedPush_multiDSWord_indistinguishableWithin_of_lt_card,
     typedPush_multiDSWord_broadcastStepProbe_sharp
   ]
@@ -58,10 +56,9 @@ register_result "uc-typedpush-dolevstrong-multi" where
     the explicit UC.compose form, dishonest majority (t = n - 1), and the general-adversary \
     0-query ideal-fuel cap-zero-or-univ branch under per-test external-query bounds \
     ProbOracleComp.IsQueryBounded on Z (dishonest-majority general adversaries require \
-    Machine.IsBounded (qA k) to also certify ucCompSimBound 2 (qA k)). Profile.execCut lifts \
-    preserve multiDSExecCutTarget eligibility and test admission and transfer Computational.Close \
-    and closed uniform strict-PPT output laws (arbitrary t and C), inheriting \
-    SteadyAdversaryAdmissible and HasPolyRequestCost from \
+    Machine.IsBounded (qA k) to also certify ucCompSimBound 2 (qA k)). Profile.execCut strict-PPT \
+    lifts transfer closed uniform strict-PPT output laws (arbitrary t and C) on real and ideal \
+    executions, inheriting SteadyAdversaryAdmissible and HasPolyRequestCost from \
     CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/MultiExecCut.lean while \
     taking explicit external-query bounds bZ and tA for the pull-to-push bridge (dummy-adversary \
     strict-PPT laws need no extra adversary query bound, with tight real-only fuel \
