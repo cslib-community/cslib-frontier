@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PropertyTesting.Distribution.Interacti
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.Entropy.Continuity
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
@@ -27,7 +28,7 @@ import Mathlib.Tactic.Ring
 A property `P` of discrete distributions over a domain `α` is *label-invariant*
 (`IsLabelInvariant`) when it is closed under pushforward along every domain permutation
 `σ : Equiv.Perm α` [HermanRothblum2024, Section 3.1, Definition 3.5, printed p. 11 / PDF p. 13].
-Classic examples include uniformity, support-size predicates (`supportCard`), Shannon entropy
+Classic examples include uniformity, support-size predicates (`p.support.ncard`), Shannon entropy
 predicates, and distance-to-uniform predicates, as well as the `NearTo` and `FarFrom`
 neighborhoods of any label-invariant property.
 
@@ -48,7 +49,7 @@ To compare distributions up to relabeling, we develop two complementary tools:
    label-invariant membership (`nearTo_of_same_approxHistogram`), support size up to `τ`-mass
    truncation (`heavyCount_approxHistogram_le_supportCard`, `nearTo_supportCard_le_heavyCount`),
    distance to uniform (`abs_dist_uniform_sub_estDistUniform_le`), and Shannon entropy via
-   `Cslib.Probability.PMF.abs_conditionalEntropy_sub_le`
+   `Cslib.Probability.PMF.abs_entropy_sub_le`
    (`abs_entropy_sub_le_of_same_approxHistogram`).
 
 The bucket-flattening and histogram-coupling theorems are independent, self-contained formalizations
@@ -57,7 +58,6 @@ of the foundational definitions in [HermanRothblum2024, Section 3.1, Definitions
 
 ## Main definitions
 
-* `Cslib.DistributionTesting.Interactive.supportCard`: cardinality of the support of a finite `PMF`.
 * `Cslib.DistributionTesting.Interactive.IsLabelInvariant`: permutation invariance of a distribution
   property [HermanRothblum2024, Definition 3.5].
 * `Cslib.DistributionTesting.Interactive.flattenByPartition`: distribution flattened uniformly over
@@ -108,98 +108,6 @@ open scoped BigOperators
 universe u v w
 
 variable {α : Type u} {β : Type v} {ι : Type w}
-
-/-! ### Support cardinality -/
-
-/-- Number of elements in the support of a discrete distribution `p` on a finite domain `α`. -/
-noncomputable def supportCard [Fintype α] (p : PMF α) : ℕ :=
-  letI := Classical.decPred (· ∈ p.support)
-  (Finset.univ.filter fun a => a ∈ p.support).card
-
-/-- Express `supportCard p` using any `DecidablePred` for support membership. -/
-theorem supportCard_eq_card_filter [Fintype α] (p : PMF α) [DecidablePred (· ∈ p.support)] :
-    supportCard p = (Finset.univ.filter fun a => a ∈ p.support).card := by
-  unfold supportCard
-  congr 1
-  ext a
-  simp
-
-/-- Every distribution on a finite domain has nonempty support, so `0 < supportCard p`. -/
-theorem supportCard_pos [Fintype α] (p : PMF α) : 0 < supportCard p := by
-  classical
-  rw [supportCard_eq_card_filter, Finset.card_pos]
-  obtain ⟨a, ha⟩ := p.support_nonempty
-  exact ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩⟩
-
-/-- Support cardinality never exceeds the domain size. -/
-theorem supportCard_le_card [Fintype α] (p : PMF α) : supportCard p ≤ Fintype.card α := by
-  classical
-  rw [supportCard_eq_card_filter]
-  exact Finset.card_filter_le _ _
-
-scoped grind_pattern supportCard_pos => supportCard p
-scoped grind_pattern supportCard_le_card => supportCard p
-
-/-- A point mass has support cardinality `1`. -/
-@[simp, scoped grind =] theorem supportCard_pure [Fintype α] (a : α) :
-    supportCard (PMF.pure a) = 1 := by
-  classical
-  rw [supportCard_eq_card_filter]
-  have h : Finset.univ.filter (fun x : α => x ∈ (PMF.pure a).support) = {a} := by
-    ext x
-    simp
-  rw [h, Finset.card_singleton]
-
-/-- The uniform distribution on a nonempty finite type has full support cardinality. -/
-@[simp, scoped grind =] theorem supportCard_uniformOfFintype [Fintype α] [Nonempty α] :
-    supportCard (uniformOfFintype α) = Fintype.card α := by
-  classical
-  rw [supportCard_eq_card_filter]
-  have h :
-      Finset.univ.filter (fun x : α => x ∈ (uniformOfFintype α).support) = Finset.univ := by
-    ext x
-    simp
-  rw [h, Finset.card_univ]
-
-/-- The uniform distribution on a nonempty finset `s` has support cardinality `s.card`. -/
-@[simp, scoped grind =] theorem supportCard_uniformOfFinset [Fintype α]
-    (s : Finset α) (hs : s.Nonempty) :
-    supportCard (uniformOfFinset s hs) = s.card := by
-  classical
-  rw [supportCard_eq_card_filter]
-  have h : Finset.univ.filter (fun x : α => x ∈ (uniformOfFinset s hs).support) = s := by
-    ext x
-    simp
-  rw [h]
-
-/-- Domain bijections preserve support cardinality. -/
-@[simp, scoped grind =] theorem supportCard_map_equiv [Fintype α] [Fintype β]
-    (p : PMF α) (e : α ≃ β) : supportCard (p.map e) = supportCard p := by
-  classical
-  rw [supportCard_eq_card_filter, supportCard_eq_card_filter]
-  refine Finset.card_equiv e.symm fun b => ?_
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, PMF.mem_support_map_iff]
-  exact ⟨fun ⟨a, ha, h⟩ => by simpa [← h] using ha, fun h => ⟨e.symm b, h, by simp⟩⟩
-
-/-- Support cardinality is at most `S` iff `p.support` is contained in some finset of size `≤ S`. -/
-theorem supportCard_le_iff [Fintype α] (p : PMF α) (S : ℕ) :
-    supportCard p ≤ S ↔ ∃ s : Finset α, s.card ≤ S ∧ ∀ a ∈ p.support, a ∈ s := by
-  classical
-  rw [supportCard_eq_card_filter]
-  constructor
-  · intro h
-    exact ⟨Finset.univ.filter (· ∈ p.support), h, fun a ha =>
-      Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩⟩
-  · rintro ⟨s, hs, hsub⟩
-    exact (Finset.card_le_card fun a ha => hsub a (Finset.mem_filter.mp ha).2).trans hs
-
-/-- Conditioning a distribution onto a finset `s` yields support cardinality at most `s.card`. -/
-theorem supportCard_filter_le [Fintype α] (p : PMF α) (s : Finset α)
-    (h : ∃ a ∈ (s : Set α), a ∈ p.support) :
-    supportCard (p.filter (s : Set α) h) ≤ s.card := by
-  rw [supportCard_le_iff]
-  refine ⟨s, le_rfl, fun a ha => ?_⟩
-  exact Finset.mem_coe.mp ((PMF.mem_support_filter_iff h).mp ha).1
 
 /-! ### Label-invariant distribution properties -/
 
@@ -255,11 +163,12 @@ theorem isLabelInvariant_uniform [Fintype α] [Nonempty α] :
   rintro p rfl σ
   simp [uniformOfFintype_map_equiv]
 
-/-- Any property depending only on `supportCard p` is label-invariant. -/
-theorem isLabelInvariant_supportCard [Fintype α] (Q : ℕ → Prop) :
-    IsLabelInvariant {p : PMF α | Q (supportCard p)} := by
+/-- Any property depending only on `p.support.ncard` is label-invariant. -/
+theorem isLabelInvariant_supportCard (Q : ℕ → Prop) :
+    IsLabelInvariant {p : PMF α | Q p.support.ncard} := by
   intro p hp σ
-  simpa only [Set.mem_ofPred_eq, supportCard_map_equiv] using hp
+  simpa only [Set.mem_ofPred_eq, PMF.support_map,
+    Set.ncard_image_of_injective p.support σ.injective] using hp
 
 /-- Any property depending only on Shannon entropy `entropy p` is label-invariant. -/
 theorem isLabelInvariant_entropy [Finite α] (Q : ℝ → Prop) :
@@ -557,7 +466,7 @@ private theorem abs_sub_le_of_same_bucket {n : ℕ} {τ x y : ℝ} (hn : 0 < n) 
     (hx0 : j = 0 → 0 ≤ x ∧ x ≤ ((1 + τ) ^ numBuckets n τ)⁻¹)
     (hy0 : j = 0 → 0 ≤ y ∧ y ≤ ((1 + τ) ^ numBuckets n τ)⁻¹)
     (hxpos : 0 < j.val → ((1 + τ) ^ j.val)⁻¹ < x ∧ x ≤ ((1 + τ) ^ (j.val - 1))⁻¹)
-    (hypos : 0 < j.val → ((1 + τ) ^ j.val)⁻¹ < y ∧ y ≤ ((1 + τ) ^ (j.val - 1))⁻¹) :
+    (hypos : 0 < j.val → ((1 + τ) ^ j.val)⁻¹ ≤ y ∧ y ≤ ((1 + τ) ^ (j.val - 1))⁻¹) :
     |x - y| ≤ if j.val = 0 then τ / (n : ℝ) else τ * x := by
   by_cases hj : j.val = 0
   · have hinv := inv_pow_numBuckets_le hn hτ
@@ -621,13 +530,13 @@ theorem dist_flattenByPartition_approxBucket_le [Fintype α] (p : PMF α) {τ : 
         rw [Finset.sum_const, nsmul_eq_mul, mul_comm]⟩)
       (fun hpos => ⟨lt_toReal_of_approxBucket_pos p hpos, toReal_le_of_approxBucket_pos p hpos⟩)
       (fun hpos => ⟨by
-        rw [hflat, lt_div_iff₀ hFpos]
-        refine lt_of_eq_of_lt (by rw [← mul_comm, ← nsmul_eq_mul, ← Finset.sum_const])
-          (Finset.sum_lt_sum_of_nonempty hFne fun x hx => ?_)
+        rw [hflat, le_div_iff₀ hFpos]
+        refine le_of_eq_of_le (by rw [← mul_comm, ← nsmul_eq_mul, ← Finset.sum_const])
+          (Finset.sum_le_sum fun x hx => ?_)
         have hBx : approxBucket p τ x = B a := (Finset.mem_filter.mp hx).2
         have hxpos : 0 < (approxBucket p τ x).val := by rwa [hBx]
-        have hlt := lt_toReal_of_approxBucket_pos p hxpos
-        rwa [hBx] at hlt,
+        have hle := (lt_toReal_of_approxBucket_pos p hxpos).le
+        rwa [hBx] at hle,
         by
           rw [hflat, div_le_iff₀ hFpos]
           refine (Finset.sum_le_sum
@@ -733,7 +642,7 @@ theorem exists_perm_dist_le_of_same_approxHistogram [Fintype α] {p q : PMF α} 
         (fun hpos => ⟨lt_toReal_of_approxBucket_pos p hpos, toReal_le_of_approxBucket_pos p hpos⟩)
         (fun hpos => by
           have hqpos : 0 < (approxBucket q τ (σ a)).val := by rwa [hσ a]
-          exact ⟨by simpa only [hσ a] using lt_toReal_of_approxBucket_pos q hqpos,
+          exact ⟨by simpa only [hσ a] using (lt_toReal_of_approxBucket_pos q hqpos).le,
             by simpa only [hσ a] using toReal_le_of_approxBucket_pos q hqpos⟩)
   rw [hdist]
   linarith
@@ -750,37 +659,35 @@ theorem nearTo_of_same_approxHistogram [Fintype α] {P : Set (PMF α)} (hP : IsL
       σ.symm_comp_self, PMF.map_id]
   rwa [← hback]
 
-/-- Every heavy element of `approxHistogram p τ` lies in `p.support`, so `heavyCount ≤ supportCard`.
--/
+/-- Every heavy element of `approxHistogram p τ` lies in `p.support`, so
+`heavyCount ≤ p.support.ncard`. -/
 theorem heavyCount_approxHistogram_le_supportCard [Fintype α] (p : PMF α) (τ : ℝ) :
-    (approxHistogram p τ).heavyCount ≤ supportCard p := by
+    (approxHistogram p τ).heavyCount ≤ p.support.ncard := by
   classical
-  rw [ApproxHistogram.heavyCount, approxHistogram_counts, supportCard_eq_card_filter]
-  have hcompl : Fintype.card α - (Finset.univ.filter fun a => approxBucket p τ a = 0).card =
-      (Finset.univ.filter fun a => approxBucket p τ a ≠ 0).card := by
+  set H : Finset α := Finset.univ.filter fun a => approxBucket p τ a ≠ 0
+  have hcompl : (approxHistogram p τ).heavyCount = H.card := by
+    rw [ApproxHistogram.heavyCount, approxHistogram_counts]
     have h := Finset.card_filter_add_card_filter_not (s := Finset.univ)
       (fun a : α => approxBucket p τ a = 0)
-    have heq : (Finset.univ.filter fun a => ¬ approxBucket p τ a = 0) =
-        Finset.univ.filter fun a => approxBucket p τ a ≠ 0 := by
+    have heq : (Finset.univ.filter fun a => ¬ approxBucket p τ a = 0) = H := by
       ext a
-      simp [ne_eq]
+      simp [H, ne_eq]
     rw [Finset.card_univ, heq] at h
     omega
-  rw [hcompl]
-  refine Finset.card_le_card fun a ha => ?_
-  have hne : approxBucket p τ a ≠ 0 := (Finset.mem_filter.mp ha).2
+  rw [hcompl, ← Set.ncard_coe_finset H]
+  refine Set.ncard_le_ncard (fun a ha => ?_) (Set.toFinite _)
+  have hne : approxBucket p τ a ≠ 0 := (Finset.mem_filter.mp (Finset.mem_coe.mp ha)).2
   have hpos : 0 < (approxBucket p τ a).val := Nat.pos_of_ne_zero fun h => hne (Fin.ext h)
   have hτ : 0 < τ := (approxBucket_pos_eq_find p hpos).1
   have hlt : 0 < (p a).toReal :=
     (inv_pos.mpr (pow_pos (by linarith) _)).trans (lt_toReal_of_approxBucket_pos p hpos)
-  exact Finset.mem_filter.mpr ⟨Finset.mem_univ a,
-    (PMF.mem_support_iff p a).mpr fun hzero => by simp [hzero] at hlt⟩
+  exact (PMF.mem_support_iff p a).mpr fun hzero => by simp [hzero] at hlt
 
 /-- For `0 < τ < 1`, truncating `p` to the heavy elements of `approxHistogram p τ` moves `p` by at
-most `τ`, witnessing `NearTo p {q | supportCard q ≤ (approxHistogram p τ).heavyCount} τ`. -/
+most `τ`, witnessing `NearTo p {q | q.support.ncard ≤ (approxHistogram p τ).heavyCount} τ`. -/
 theorem nearTo_supportCard_le_heavyCount [Fintype α] (p : PMF α) {τ : ℝ}
     (hτ0 : 0 < τ) (hτ1 : τ < 1) :
-    NearTo p {q | supportCard q ≤ (approxHistogram p τ).heavyCount} τ := by
+    NearTo p {q | q.support.ncard ≤ (approxHistogram p τ).heavyCount} τ := by
   classical
   have hn : 0 < Fintype.card α := Fintype.card_pos_iff.mpr ⟨p.support_nonempty.choose⟩
   have hnR : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr hn
@@ -806,8 +713,13 @@ theorem nearTo_supportCard_le_heavyCount [Fintype α] (p : PMF α) {τ : ℝ}
     linarith [toOuterMeasure_toReal_add_compl p (H : Set α)]
   have hevent : ∃ a ∈ (H : Set α), a ∈ p.support :=
     (toOuterMeasure_toReal_pos_iff p (H : Set α)).mp hpos
-  refine ⟨p.filter (H : Set α) hevent, (supportCard_filter_le p H hevent).trans_eq hHcard, ?_⟩
-  rwa [dist_filter]
+  refine ⟨p.filter (H : Set α) hevent, ?_, ?_⟩
+  · calc (p.filter (H : Set α) hevent).support.ncard
+        ≤ (H : Set α).ncard :=
+          Set.ncard_le_ncard (fun a ha => ((PMF.mem_support_filter_iff hevent).mp ha).1)
+            H.finite_toSet
+      _ = (approxHistogram p τ).heavyCount := by rw [Set.ncard_coe_finset, hHcard]
+  · rwa [dist_filter]
 
 /-- `ApproxHistogram.estDistUniform` approximates `dist p (uniformOfFintype α)` within `τ`. -/
 theorem abs_dist_uniform_sub_estDistUniform_le [Fintype α] [Nonempty α] (p : PMF α) {τ : ℝ}
@@ -830,27 +742,18 @@ theorem abs_dist_uniform_sub_estDistUniform_le [Fintype α] [Nonempty α] (p : P
       (∑ a, |(p a).toReal - (Fintype.card α : ℝ)⁻¹|) / 2 := by
     simp [dist_eq, uniformOfFintype_apply]
   have hsum : ∑ a, |(p a).toReal - v a| ≤ 2 * τ := by
-    refine sum_le_two_mul_of_bucket_bound p hτ _ fun a => ?_
-    by_cases h0 : (approxBucket p τ a).val = 0
-    · rw [ite_eq_left h0]
-      simp only [v, ite_eq_left h0, sub_zero, abs_of_nonneg ENNReal.toReal_nonneg]
-      exact ((approxBucket_eq_zero_iff p hτ).mp (Fin.ext h0)).trans (inv_pow_numBuckets_le hn hτ)
-    · have hpos : 0 < (approxBucket p τ a).val := Nat.pos_of_ne_zero h0
-      have h1 := lt_toReal_of_approxBucket_pos p hpos
-      have h2 := toReal_le_of_approxBucket_pos p hpos
-      have h1τ : (0 : ℝ) < 1 + τ := by linarith
-      have hpow : (1 + τ) ^ (approxBucket p τ a).val =
-          (1 + τ) ^ ((approxBucket p τ a).val - 1) * (1 + τ) := by
-        rw [← pow_succ, Nat.sub_add_cancel hpos]
-      have hgap : ((1 + τ) ^ ((approxBucket p τ a).val - 1))⁻¹ -
-          ((1 + τ) ^ (approxBucket p τ a).val)⁻¹ =
-          τ * ((1 + τ) ^ (approxBucket p τ a).val)⁻¹ := by
-        rw [hpow, mul_inv]
-        field_simp [h1τ.ne', (pow_pos h1τ _).ne']
-        ring
-      rw [ite_eq_right h0]
-      simp only [v, ite_eq_right h0, abs_of_nonneg (sub_nonneg.mpr h1.le)]
-      nlinarith
+    refine sum_le_two_mul_of_bucket_bound p hτ _ fun a =>
+      abs_sub_le_of_same_bucket hn hτ (approxBucket p τ a)
+        (fun h0 => ⟨ENNReal.toReal_nonneg, (approxBucket_eq_zero_iff p hτ).mp h0⟩)
+        (fun h0 => by
+          simp only [v, h0, Fin.val_zero, ↓reduceIte]
+          exact ⟨le_rfl, inv_nonneg.mpr (pow_nonneg (by linarith) _)⟩)
+        (fun hpos => ⟨lt_toReal_of_approxBucket_pos p hpos, toReal_le_of_approxBucket_pos p hpos⟩)
+        (fun hpos => by
+          have hne : (approxBucket p τ a).val ≠ 0 := hpos.ne'
+          simp only [v, ite_eq_right hne]
+          exact ⟨le_rfl,
+            inv_anti₀ (pow_pos (by linarith) _) (pow_le_pow_right₀ (by linarith) (Nat.sub_le _ 1))⟩)
   have hdiff : |(∑ a, |(p a).toReal - (Fintype.card α : ℝ)⁻¹|) -
       (∑ a, |v a - (Fintype.card α : ℝ)⁻¹|)| ≤ 2 * τ := by
     rw [← Finset.sum_sub_distrib]
@@ -873,15 +776,6 @@ theorem abs_dist_uniform_sub_le_of_same_approxHistogram [Fintype α] [Nonempty �
   rw [← hperm]
   exact (abs_dist_sub_le (p.map σ) q (uniformOfFintype α)).trans hσ
 
-/-- **Uniform continuity of Shannon entropy** via `abs_conditionalEntropy_sub_le`:
-if `dist p q ≤ ε`, then `|entropy p - entropy q| ≤ ε * log₂ |α| + condEntropyModulus ε`. -/
-private theorem abs_entropy_sub_le_of_dist_le [Fintype α] {p q : PMF α} {ε : ℝ}
-    (h : dist p q ≤ ε) :
-    |entropy p - entropy q| ≤ ε * Real.logb 2 (Fintype.card α) + condEntropyModulus ε := by
-  have hd : dist (p.map ((), ·)) (q.map ((), ·)) ≤ ε := by
-    rwa [dist_map_of_injective p q (Prod.mk_right_injective ())]
-  simpa only [conditionalEntropy_map_const] using abs_conditionalEntropy_sub_le hd
-
 /-- Two distributions with identical `τ`-approximate histograms have Shannon entropies within
 `τ * log₂ |α| + condEntropyModulus τ`. -/
 theorem abs_entropy_sub_le_of_same_approxHistogram [Fintype α] {p q : PMF α} {τ : ℝ} (hτ : 0 < τ)
@@ -889,15 +783,7 @@ theorem abs_entropy_sub_le_of_same_approxHistogram [Fintype α] {p q : PMF α} {
     |entropy p - entropy q| ≤ τ * Real.logb 2 (Fintype.card α) + condEntropyModulus τ := by
   obtain ⟨σ, hσ⟩ := exists_perm_dist_le_of_same_approxHistogram hτ h
   rw [← entropy_map_of_injective p σ.injective]
-  exact abs_entropy_sub_le_of_dist_le hσ
-
-/-- Flattening `p` along its `τ`-approximate buckets changes Shannon entropy by at most
-`τ * log₂ |α| + condEntropyModulus τ`. -/
-theorem abs_entropy_sub_flattenByPartition_approxBucket_le [Fintype α] (p : PMF α) {τ : ℝ}
-    (hτ : 0 < τ) :
-    |entropy p - entropy (flattenByPartition p (approxBucket p τ))| ≤
-      τ * Real.logb 2 (Fintype.card α) + condEntropyModulus τ :=
-  abs_entropy_sub_le_of_dist_le (dist_flattenByPartition_approxBucket_le p hτ)
+  exact abs_entropy_sub_le hσ
 
 /-! ### Non-vacuity and boundary witnesses -/
 
@@ -914,14 +800,14 @@ private example :
   have happly := congrArg (fun μ : PMF Bool => μ true) hswap
   simp at happly
 
-/-- Boundary witness for `supportCard`, `flattenByPartition`, and `approxHistogram` on `Bool`:
+/-- Boundary witness for support cardinality, `flattenByPartition`, and `approxHistogram` on `Bool`:
 a point mass has support `1`, flattens to uniform under the constant partition, and shares its
 approximate histogram with the opposite point mass. -/
 private example :
-    supportCard (PMF.pure false) = 1 ∧
+    (PMF.pure false).support.ncard = 1 ∧
       flattenByPartition (PMF.pure false) (fun _ : Bool => ()) = uniformOfFintype Bool ∧
       approxHistogram (PMF.pure false) (1 / 2) = approxHistogram (PMF.pure true) (1 / 2) := by
-  refine ⟨supportCard_pure false, flattenByPartition_const _ (), ?_⟩
+  refine ⟨by simp, flattenByPartition_const _ (), ?_⟩
   have h : (PMF.pure false).map (Equiv.swap false true) = PMF.pure true := by simp
   rw [← h, approxHistogram_map_perm]
 
