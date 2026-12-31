@@ -44,6 +44,8 @@ Karp's set-system problems).
   `Cslib.Complexity.SetSystem.isCoverListImpl`, `Cslib.Complexity.SetSystem.optCoverSize`:
   covering predicates, the executable index-list cover check and its hash-set compiler
   implementation, and minimum cover cardinality on coverable set systems.
+* `Cslib.Complexity.SetSystem.IsFrequencyTwo`: each ground element belongs to exactly two
+  candidate entries.
 * `Cslib.Complexity.SetCoverInstance`, `Cslib.Complexity.encSetCover`,
   `Cslib.Complexity.SetCover`: unweighted Set Cover instances, their encoding, and the decision
   problem.
@@ -112,6 +114,11 @@ attribute [fun_prop] encSetCover_system_polyTime encSetCover_budget_polyTime
   encSetCover_mk_polyTime
 
 namespace SetSystem
+
+/-- Every declared ground element belongs to exactly two candidate entries. Equal candidate
+lists at different indices count separately. -/
+@[expose] def IsFrequencyTwo (S : SetSystem) : Prop :=
+  ∀ u ∈ S.ground, S.sets.countP (fun A => decide (u ∈ A)) = 2
 
 /-- A selection of indices `C` covers `S` when every element of `S.ground` belongs to `S.sets[i]`
 for some `i ∈ C`. -/
@@ -252,6 +259,20 @@ private theorem isCoverList_toFinset_iff (S : SetSystem) {I : List ℕ}
       (encProd encSetSystem (encList encUnary)) encBool := by
   fun_prop [isCoverList]
 
+/-- Cover checking also takes polynomial time when the certificate indices are binary. -/
+@[fun_prop]
+theorem computableInPolyTime_isCoverList_binary :
+    ComputableInPolyTime (fun p : SetSystem × List ℕ => p.1.isCoverList p.2)
+      (encProd encSetSystem (encList encNat)) encBool := by
+  let encCover := encProd encSetSystem (encList encNat)
+  have hlength : ComputableInPolyTime (fun p : SetSystem × List ℕ => p.1.sets.length)
+      encCover encNat := length_list_binary' (by fun_prop)
+  have hget : ComputableInPolyTime
+      (fun p : ((SetSystem × List ℕ) × ℕ) × ℕ => p.1.1.1.sets.getD p.2 [])
+      (encProd (encProd encCover encNat) encNat) (encList encNat) :=
+    listGetD_binary [] (by fun_prop) (by fun_prop)
+  fun_prop [isCoverList]
+
 /-- The minimum number of sets needed to cover `S` when `S.Coverable` holds (and `0` otherwise). -/
 noncomputable def optCoverSize (S : SetSystem) : ℕ :=
   open Classical in
@@ -357,6 +378,15 @@ theorem card_filter_mem_le_card {n : ℕ} (I : Finset ℕ) :
     (Finset.univ.filter fun i : Fin n => (i : ℕ) ∈ I).card ≤ I.card :=
   Finset.card_le_card_of_injOn Fin.val
     (fun _ hi => (Finset.mem_filter.1 hi).2) (fun _ _ _ _ h => Fin.ext h)
+
+/-- A feasible index list has length at least the minimum cover size, even when indices
+repeat. -/
+theorem SetSystem.optCoverSize_le_length_of_isCoverList {S : SetSystem} {I : List ℕ}
+    (hI : S.isCoverList I = true) : S.optCoverSize ≤ I.length := by
+  have hb := (S.isCoverList_eq_true_iff I).1 hI
+  have hC := (S.isCoverList_toFinset_iff hb.1).1 hI
+  exact (S.optCoverSize_le hC).trans
+    ((card_filter_mem_le_card I.toFinset).trans (List.toFinset_card_le I))
 
 private theorem filter_image_val_eq {n : ℕ} (C : Finset (Fin n)) :
     Finset.univ.filter (fun i : Fin n => (i : ℕ) ∈ C.image Fin.val) = C := by

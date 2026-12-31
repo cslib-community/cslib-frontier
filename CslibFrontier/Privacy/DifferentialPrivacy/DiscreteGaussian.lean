@@ -78,6 +78,10 @@ Gaussian ([CanonneKamathSteinke2020, Proposition 27]) are not modelled here.
 
 ## Main results
 
+* `Cslib.Privacy.discreteGaussian_apply`, `Cslib.Privacy.discreteGaussian_norm_eq_gaussianMass`,
+  `Cslib.Privacy.discreteGaussian_norm_eq_zero`, `Cslib.Privacy.discreteGaussian_norm_pos`,
+  `Cslib.Privacy.discreteGaussian_apply_pos`: pointwise mass formula, normalizer identities,
+  and strict positivity of `N_ℤ(μ, σ²)`.
 * `Cslib.Privacy.renyiDiv_discreteGaussian_le`, `Cslib.Privacy.renyiDiv_discreteGaussian_eq`,
   `Cslib.Privacy.zeroConcentratedDP_discreteGaussian`: Rényi divergence bound/equality and zCDP on
   arbitrary discrete lattices `L` (generalizing [CanonneKamathSteinke2020, Proposition 5 and
@@ -292,19 +296,47 @@ private theorem gaussianWeight_sigma_eq (σ : ℝ) (x : ℝ) :
   · simp [hσ]
   · field_simp [hpi, hσ]
 
+/-- The 1-D discrete Gaussian normalizing sum equals the lattice `ZLattice.gaussianMass` at width
+`σ * √(2 π)`. -/
+theorem discreteGaussian_norm_eq_gaussianMass (σ μ : ℝ) :
+    (∑' y : ℤ, Real.exp (-((y : ℝ) - μ) ^ 2 / (2 * σ ^ 2))) =
+      ZLattice.gaussianMass ZLattice.intLatticeReal (σ * Real.sqrt (2 * Real.pi)) μ := by
+  unfold ZLattice.gaussianMass
+  rw [← ZLattice.intLatticeRealEquiv.toEquiv.tsum_eq]
+  exact tsum_congr fun y => by
+    have he : ZLattice.intLatticeRealEquiv.toEquiv y = ZLattice.intLatticeRealEquiv y := rfl
+    rw [he, ZLattice.coe_intLatticeRealEquiv, gaussianWeight_sigma_eq]
+
+/-- Translating the center of the 1-D discrete Gaussian normalizing sum by an integer leaves the
+sum unchanged. -/
+theorem discreteGaussian_norm_eq_zero (σ : ℝ) (μ : ℤ) :
+    (∑' y : ℤ, Real.exp (-((y : ℝ) - (μ : ℝ)) ^ 2 / (2 * σ ^ 2))) =
+      ∑' y : ℤ, Real.exp (-(y : ℝ) ^ 2 / (2 * σ ^ 2)) := by
+  rw [← (Equiv.addRight μ).tsum_eq]
+  refine tsum_congr fun y => ?_
+  change Real.exp (-(((y + μ : ℤ) : ℝ) - (μ : ℝ)) ^ 2 / (2 * σ ^ 2)) = _
+  rw [Int.cast_add, add_sub_cancel_right]
+
+/-- The 1-D discrete Gaussian normalizing sum is strictly positive for every `σ > 0` and `μ : ℝ`. -/
+theorem discreteGaussian_norm_pos {σ : ℝ} (hσ : 0 < σ) (μ : ℝ) :
+    0 < ∑' y : ℤ, Real.exp (-((y : ℝ) - μ) ^ 2 / (2 * σ ^ 2)) := by
+  rw [discreteGaussian_norm_eq_gaussianMass]
+  exact ZLattice.gaussianMass_pos ZLattice.intLatticeReal _ (by positivity) μ
+
 /-- Pointwise mass formula for `discreteGaussian` [CanonneKamathSteinke2020, Definition 1, eq. (1)]:
 `N_ℤ(μ, σ²)(x) = exp (-(x - μ)² / (2 σ²)) / ∑' y : ℤ, exp (-(y - μ)² / (2 σ²))`. -/
 theorem discreteGaussian_apply (σ : ℝ) (hσ : 0 < σ) (μ : ℝ) (x : ℤ) :
     discreteGaussian σ hσ μ x =
       ENNReal.ofReal (Real.exp (-((x : ℝ) - μ) ^ 2 / (2 * σ ^ 2))) /
         ENNReal.ofReal (∑' y : ℤ, Real.exp (-((y : ℝ) - μ) ^ 2 / (2 * σ ^ 2))) := by
-  rw [discreteGaussian, ZLattice.discreteGaussianInt_apply, gaussianWeight_sigma_eq]
-  congr 2
-  unfold ZLattice.gaussianMass
-  rw [← ZLattice.intLatticeRealEquiv.toEquiv.tsum_eq]
-  exact tsum_congr fun y => by
-    have he : ZLattice.intLatticeRealEquiv.toEquiv y = ZLattice.intLatticeRealEquiv y := rfl
-    rw [he, ZLattice.coe_intLatticeRealEquiv, gaussianWeight_sigma_eq]
+  rw [discreteGaussian, ZLattice.discreteGaussianInt_apply, gaussianWeight_sigma_eq,
+    discreteGaussian_norm_eq_gaussianMass]
+
+/-- Every integer has strictly positive probability mass under `discreteGaussian σ hσ μ`. -/
+theorem discreteGaussian_apply_pos {σ : ℝ} (hσ : 0 < σ) (μ : ℝ) (x : ℤ) :
+    0 < discreteGaussian σ hσ μ x := by
+  rw [discreteGaussian_apply, ← ENNReal.ofReal_div_of_pos (discreteGaussian_norm_pos hσ μ)]
+  exact ENNReal.ofReal_pos.mpr (div_pos (Real.exp_pos _) (discreteGaussian_norm_pos hσ μ))
 
 /-- Translating `discreteGaussian σ hσ μ` by an integer `k` shifts its center to `μ + k`. -/
 theorem discreteGaussian_map_add (σ : ℝ) (hσ : 0 < σ) (μ : ℝ) (k : ℤ) :
@@ -369,6 +401,11 @@ theorem renyiDiv_discreteGaussian_int_eq {σ α : ℝ} (hσ : 0 < σ) (hα : 1 <
   have hpi : Real.pi ≠ 0 := Real.pi_pos.ne'
   field_simp [hpi, hσ.ne']
 
+/-- Adding centered discrete Gaussian noise `N_ℤ(0, σ²)` to `q x` produces `N_ℤ(q x, σ²)`. -/
+theorem addNoise_discreteGaussian {D : Type*} (q : D → ℤ) {σ : ℝ} (hσ : 0 < σ) (x : D) :
+    addNoise q (discreteGaussian σ hσ 0) x = discreteGaussian σ hσ (q x) := by
+  rw [addNoise_eq_map, discreteGaussian_map_add, zero_add]
+
 /-- **1-D discrete Gaussian zCDP mechanism** [CanonneKamathSteinke2020, Theorem 4]: adding centered
 discrete Gaussian noise `N_ℤ(0, σ²)` (`σ > 0`) to an integer-valued query `q` of sensitivity `Δ`
 over arbitrary `(D, Adj)` satisfies `(Δ² / (2 σ²))`-zCDP. -/
@@ -377,14 +414,7 @@ theorem zeroConcentratedDP_addNoise_discreteGaussian {D : Type*} {Adj : D → D 
     (hq : Sensitivity Adj (fun x => (q x : ℝ)) Δ) :
     ZeroConcentratedDP Adj (addNoise q (discreteGaussian σ hσ 0)) (Δ ^ 2 / (2 * σ ^ 2)) := by
   refine ⟨by positivity, fun x y hxy α hα => ?_⟩
-  have hadd (z : D) : addNoise q (discreteGaussian σ hσ 0) z = discreteGaussian σ hσ (q z) := by
-    ext r
-    rw [addNoise_apply]
-    have h := congrFun (congrArg DFunLike.coe (discreteGaussian_map_add σ hσ 0 (q z))) r
-    rw [zero_add, Probability.PMF.map_apply_eq_of_unique _ (a₀ := r - q z) (by omega)
-      fun _ _ heq => by omega] at h
-    exact h
-  rw [hadd x, hadd y]
+  rw [addNoise_discreteGaussian q hσ x, addNoise_discreteGaussian q hσ y]
   refine (renyiDiv_discreteGaussian_int_le hσ hα (q x) (q y)).trans ?_
   have hsq : ((q x : ℝ) - q y) ^ 2 ≤ Δ ^ 2 := by
     rw [← sq_abs]

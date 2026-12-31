@@ -63,6 +63,8 @@ SOURCE_CHECK_NAMES = frozenset({
     "Hardness assumptions locator ratchet",
     "Reduction witness gap ratchet",
     "Foundations layering ratchet",
+    "Single-definition standards vectors ratchet",
+    "Crypto game spelling ratchet",
     "Documentation pins",
     "Documentation pins (bump/next)",
     "Dependency pins follow upstream cslib",
@@ -74,8 +76,10 @@ PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
     "Long-proof notice (advisory)",
     "High-fan-in module impact (advisory)",
+    "Semantic faithfulness notices (advisory)",
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
+    "Negative witness coverage (advisory)",
     "PR title",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
@@ -1081,7 +1085,7 @@ class RunnerTests(unittest.TestCase):
             env = run.call_args.kwargs["env"]
             with patch.dict(os.environ, env, clear=True):
                 selected = post_build.select_checks(None, env["BASE"])
-            self.assertEqual(len(selected), 10)
+            self.assertEqual(len(selected), 11)
             self.assertEqual(selected, post_build.select_checks("pull_request", env["BASE"]))
             self.assertEqual(os.environ["GITHUB_EVENT_NAME"], "push")
 
@@ -1129,12 +1133,14 @@ class PrePushAdvisoryTests(unittest.TestCase):
             "scripts/proof_copies.py",
             "scripts/proof_lengths.py",
             "scripts/check_hub_impact.py",
+            "scripts/check_semantic_advisory.py",
             "scripts/parallel_defs.py --base",
             "scripts/parallel_defs.py --theorems",
             "scripts/frontier_lint.py tactics",
             "scripts/frontier_lint.py dead-code --pure-imports",
             "scripts/check_pr_names.py --file",
             "scripts/check_quality_pass.py --file",
+            "scripts/check_negative_witnesses.py --base \"$BASE\" --advisory",
         ):
             self.assertTrue(any(expected in cmd for cmd in commands), expected)
 

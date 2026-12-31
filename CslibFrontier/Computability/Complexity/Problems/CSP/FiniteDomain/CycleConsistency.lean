@@ -30,7 +30,8 @@ language admitting a semilattice polymorphism (`exactCSPSAT_mem_P_of_semilattice
 
 The architecture has three layers:
 1. `FiniteDomain.MultiSorted`: multi-sorted CSP structures, unary-indexed `enc_structure`
-   encodings, path relations, 1-consistency, cycle-consistency, and linkedness.
+   encodings, executable domain/scope tuple filtering (`filterConstraint`), path relations,
+   1-consistency, cycle-consistency, linkedness equivalence, and two-endpoint path synchronization.
 2. `FiniteDomain.CycleConsistency.PowersetReach`: exact `n × 2 ^ d` powerset-propagation
    reachability deciding closed-path diagonal membership in native `ComputableInPolyTime`.
 3. `FiniteDomain.CycleConsistency` (this module): `n * d + 1`-round fixpoint closure alternating
@@ -48,13 +49,19 @@ four-type structure theorem, bridges or reduction soundness, or the full WNU CSP
 
 ## Main definitions
 
-* `Cslib.Complexity.FinCSP.filterConstraint`, `Cslib.Complexity.FinCSP.arcConsistentAt`,
-  `Cslib.Complexity.FinCSP.closureRound`: single-round tuple filtering and domain pruning steps.
+* `Cslib.Complexity.FinCSP.arcConsistentAt`, `Cslib.Complexity.FinCSP.closureRound`: single-round
+  1-consistency support check and cycle-consistency closure step.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.cycleConsistentClosure`: deterministic `n * d + 1`-round
   cycle-consistency closure preserving `numVars` definitionally.
 
 ## Main results
 
+* `Cslib.Complexity.FinCSP.arcConsistentAt_eq_true_iff`,
+  `Cslib.Complexity.FinCSP.mem_domSet_closureRound_iff`,
+  `Cslib.Complexity.FinCSP.closureRound_wellFormed`,
+  `Cslib.Complexity.FinCSP.closureRound_preserves_polymorphism`,
+  `Cslib.Complexity.FinCSP.cycleConsistentClosure_monotone_spec`: single-round support, domain
+  membership, well-formedness, polymorphism preservation, and monotone closure specifications.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.cycleConsistentClosure_spec`: well-formedness,
   cycle-consistency, and exact solution-set preservation of `cycleConsistentClosure d`.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.cycleConsistentClosure_preserves_polymorphism`:
@@ -81,20 +88,6 @@ four-type structure theorem, bridges or reduction soundness, or the full WNU CSP
 public section
 
 namespace Cslib.Complexity.FinCSP
-
-/-- Filter a constraint's tuple table to tuples whose entries lie in the current domains `doms`
-(and `< d`) and agree on repeated scope variables. -/
-@[expose] def filterConstraint (d : ℕ) (doms : List (List ℕ)) (c : MultiConstraint) :
-    MultiConstraint :=
-  let scopeLen := c.scope.length
-  { scope := c.scope
-    tuples := c.tuples.filter fun t =>
-      (List.range scopeLen).all (fun i =>
-        let a := t.getD i d
-        decide (a < d) && (doms.getD (c.scope.getD i 0) []).any (· == a)) &&
-      (List.range scopeLen).all (fun i =>
-        (List.range scopeLen).all (fun j =>
-          !decide (c.scope.getD i 0 = c.scope.getD j 0) || decide (t.getD i d = t.getD j d))) }
 
 /-- Check 1-consistency support for assigning value `a` to variable `x` in `I`: every constraint
 occurrence of `x` at scope position `i` admits some tuple `t ∈ c.tuples` with `t[i] = a`. -/
@@ -130,57 +123,10 @@ namespace Cslib.Complexity.FinCSP
 
 open Cslib.Logic Cslib.Logic.PL Cslib.Complexity Turing.MultiTapeTM
 
-/-! ### Internal proof-decomposition lemmas for closure correctness and polymorphism preservation -/
+/-! ### Closure correctness and polymorphism preservation lemmas -/
 
-theorem filterConstraint_spec {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d)
-    {c : MultiConstraint} (hc : c ∈ I.constraints) :
-    (filterConstraint d I.domains c).WellFormed d I.numVars ∧
-      ∀ t : Fin c.scope.length → Fin d,
-        t ∈ (filterConstraint d I.domains c).relSet d ↔
-          t ∈ c.relSet d ∧
-          (∀ i : Fin c.scope.length, t i ∈ I.domSet d c.scope[i.val]) ∧
-          (∀ i j : Fin c.scope.length, c.scope[i.val] = c.scope[j.val] → t i = t j) := by
-  have hcwf := hwf.2.2 c hc
-  refine ⟨⟨hcwf.1, fun t ht => hcwf.2 t (List.mem_of_mem_filter ht)⟩, fun t => ?_⟩
-  have hlt (i : ℕ) (hi : i < c.scope.length) :
-      (List.ofFn fun k => (t k).val).getD i d = (t ⟨i, hi⟩).val := by
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi, dite_true, Option.getD_some]
-  have hsc (i : ℕ) (hi : i < c.scope.length) : c.scope.getD i 0 = c.scope[i] :=
-    List.getD_eq_getElem _ _ hi
-  simp only [filterConstraint, MultiConstraint.relSet, MultiSortedCSP.domSet, Set.mem_ofPred_eq,
-    List.mem_filter, Bool.and_eq_true, List.all_eq_true, List.mem_range, List.any_eq_true,
-    beq_iff_eq, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
-  refine and_congr_right fun _ => and_congr ?_ ?_
-  · constructor
-    · intro h i
-      obtain ⟨_, a, ha, heq⟩ := h i.val i.isLt
-      rw [hlt i.val i.isLt] at heq
-      rw [hsc i.val i.isLt] at ha
-      exact heq ▸ ha
-    · intro h i hi
-      refine ⟨?_, (t ⟨i, hi⟩).val, ?_, (hlt i hi).symm⟩
-      · rw [hlt i hi]
-        exact (t ⟨i, hi⟩).isLt
-      · rw [hsc i hi]
-        exact h ⟨i, hi⟩
-  · constructor
-    · intro h i j hij
-      apply Fin.ext
-      rcases h i.val i.isLt j.val j.isLt with hne | heq
-      · rw [hsc i.val i.isLt, hsc j.val j.isLt] at hne
-        exact (hne hij).elim
-      · rw [hlt i.val i.isLt, hlt j.val j.isLt] at heq
-        exact heq
-    · intro h i hi j hj
-      by_cases hij : c.scope[i] = c.scope[j]
-      · right
-        rw [hlt i hi, hlt j hj]
-        exact congrArg Fin.val (h ⟨i, hi⟩ ⟨j, hj⟩ hij)
-      · left
-        rw [hsc i hi, hsc j hj]
-        exact hij
-
-theorem arcConsistentAt_eq_true_iff {d : ℕ} {I : MultiSortedCSP}
+/-- Exact semantic characterization of single-variable 1-consistency support `arcConsistentAt`. -/
+public theorem arcConsistentAt_eq_true_iff {d : ℕ} {I : MultiSortedCSP}
     (hcwf : ∀ c ∈ I.constraints, c.WellFormed d I.numVars) (x : ℕ) (a : Fin d) :
     arcConsistentAt d I x a.val = true ↔
       ∀ c ∈ I.constraints, ∀ i : Fin c.scope.length, c.scope[i.val] = x →
@@ -208,20 +154,27 @@ theorem arcConsistentAt_eq_true_iff {d : ℕ} {I : MultiSortedCSP}
       exact congrArg Fin.val hti
     · exact Or.inl hxi
 
-theorem mem_domSet_closureRound_iff {d : ℕ} {I : MultiSortedCSP} {x : ℕ}
-    (hx : x < I.domains.length) {a : Fin d} :
+/-- Exact domain-membership characterization after one `closureRound d` step. -/
+public theorem mem_domSet_closureRound_iff {d : ℕ} {I : MultiSortedCSP} {x : ℕ}
+    {a : Fin d} :
     a ∈ (closureRound d I).domSet d x ↔
       a ∈ I.domSet d x ∧
       arcConsistentAt d ⟨I.numVars, I.domains, I.constraints.map (filterConstraint d I.domains)⟩
         x a.val = true ∧
       cycleConsistentAt d ⟨I.numVars, I.domains, I.constraints.map (filterConstraint d I.domains)⟩
         x a.val = true := by
-  simp only [closureRound, MultiSortedCSP.domSet, Set.mem_ofPred_eq,
-    List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx,
-    List.getElem?_eq_getElem hx, Option.map_some, Option.getD_some, zero_add,
-    List.mem_filter, Bool.and_eq_true]
+  by_cases hx : x < I.domains.length
+  · simp only [closureRound, MultiSortedCSP.domSet, Set.mem_ofPred_eq,
+      List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx,
+      List.getElem?_eq_getElem hx, Option.map_some, Option.getD_some, zero_add,
+      List.mem_filter, Bool.and_eq_true]
+  · have hx' : I.domains.length ≤ x := Nat.le_of_not_lt hx
+    simp only [closureRound, MultiSortedCSP.domSet, Set.mem_ofPred_eq,
+      List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx,
+      List.getElem?_eq_none hx', Option.map_none, Option.getD_none, List.not_mem_nil, false_and]
 
-theorem closureRound_wellFormed {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d) :
+/-- One round of `closureRound d` preserves `MultiSortedCSP.WellFormed d`. -/
+public theorem closureRound_wellFormed {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d) :
     (closureRound d I).WellFormed d := by
   refine ⟨by simp only [closureRound, List.length_map, List.length_zipIdx, hwf.1], ?_, ?_⟩
   · intro dom hdom v hv
@@ -234,17 +187,45 @@ theorem closureRound_wellFormed {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellForm
     exact hwf.2.1 dom' hdom' v (List.mem_of_mem_filter hv)
   · intro c' hc'
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
-    exact (filterConstraint_spec hwf hc).1
+    exact (filterConstraint_spec I.domains (hwf.2.2 c hc)).1
 
-theorem closureRound_domSet_subset (d : ℕ) (I : MultiSortedCSP) (x : ℕ) :
-    (closureRound d I).domSet d x ⊆ I.domSet d x := by
-  intro a ha
-  by_cases hx : x < I.domains.length
-  · exact ((mem_domSet_closureRound_iff hx).mp ha).1
-  · have hx' : I.domains.length ≤ x := Nat.le_of_not_lt hx
-    simp only [closureRound, MultiSortedCSP.domSet, Set.mem_ofPred_eq,
-      List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx,
-      List.getElem?_eq_none hx', Option.map_none, Option.getD_none, List.not_mem_nil] at ha
+/-- A single round of `closureRound d` never enlarges any variable's domain set. -/
+public theorem closureRound_domSet_subset (d : ℕ) (I : MultiSortedCSP) (x : ℕ) :
+    (closureRound d I).domSet d x ⊆ I.domSet d x :=
+  fun _ ha => (mem_domSet_closureRound_iff.mp ha).1
+
+/-- Monotonicity of `cycleConsistentClosure d`: domains shrink, and every input and output
+constraint pairs with an equal-scope counterpart whose tuple list is a subset. -/
+public theorem cycleConsistentClosure_monotone_spec (d : ℕ) (K : MultiSortedCSP) :
+    (∀ y : ℕ, (K.cycleConsistentClosure d).domSet d y ⊆ K.domSet d y) ∧
+    (∀ c' ∈ (K.cycleConsistentClosure d).constraints,
+      ∃ c ∈ K.constraints, c'.scope = c.scope ∧ ∀ l ∈ c'.tuples, l ∈ c.tuples) ∧
+    (∀ c ∈ K.constraints,
+      ∃ c' ∈ (K.cycleConsistentClosure d).constraints,
+        c'.scope = c.scope ∧ ∀ l ∈ c'.tuples, l ∈ c.tuples) := by
+  have hiter (n : ℕ) :
+      (∀ y : ℕ, ((closureRound d)^[n] K).domSet d y ⊆ K.domSet d y) ∧
+      (∀ c' ∈ ((closureRound d)^[n] K).constraints,
+        ∃ c ∈ K.constraints, c'.scope = c.scope ∧ ∀ l ∈ c'.tuples, l ∈ c.tuples) ∧
+      (∀ c ∈ K.constraints,
+        ∃ c' ∈ ((closureRound d)^[n] K).constraints,
+          c'.scope = c.scope ∧ ∀ l ∈ c'.tuples, l ∈ c.tuples) := by
+    induction n with
+    | zero =>
+      exact ⟨fun _ => Set.Subset.rfl, fun c hc => ⟨c, hc, rfl, fun _ hl => hl⟩,
+        fun c hc => ⟨c, hc, rfl, fun _ hl => hl⟩⟩
+    | succ n ih =>
+      rw [Function.iterate_succ_apply']
+      refine ⟨fun y => (closureRound_domSet_subset d _ y).trans (ih.1 y), ?_, ?_⟩
+      · intro c' hc'
+        obtain ⟨c₁, hc₁, rfl⟩ := List.mem_map.mp hc'
+        obtain ⟨c, hc, hsc, hsub⟩ := ih.2.1 c₁ hc₁
+        exact ⟨c, hc, hsc, fun l hl => hsub l (List.mem_filter.mp hl).1⟩
+      · intro c hc
+        obtain ⟨c₁, hc₁, hsc, hsub⟩ := ih.2.2 c hc
+        exact ⟨filterConstraint d ((closureRound d)^[n] K).domains c₁,
+          List.mem_map_of_mem hc₁, hsc, fun l hl => hsub l (List.mem_filter.mp hl).1⟩
+  exact hiter (K.numVars * d + 1)
 
 theorem closureRound_solutionSet_eq {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d) :
     (closureRound d I).solutionSet d = I.solutionSet d := by
@@ -253,21 +234,21 @@ theorem closureRound_solutionSet_eq {d : ℕ} {I : MultiSortedCSP} (hwf : I.Well
   · rintro ⟨hdom, hcs⟩
     refine ⟨fun x => closureRound_domSet_subset d I x.val (hdom x), fun c hc => ?_⟩
     obtain ⟨hscope, hrel⟩ := hcs (filterConstraint d I.domains c) (List.mem_map_of_mem hc)
-    exact ⟨hscope, ((filterConstraint_spec hwf hc).2 _).mp hrel |>.1⟩
+    exact ⟨hscope, ((filterConstraint_spec I.domains (hwf.2.2 c hc)).2 _).mp hrel |>.1⟩
   · intro hσ
     let I₁ : MultiSortedCSP :=
       ⟨I.numVars, I.domains, I.constraints.map (filterConstraint d I.domains)⟩
     have hcwf₁ : ∀ c' ∈ I₁.constraints, c'.WellFormed d I₁.numVars := by
       intro c' hc'
       obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
-      exact (filterConstraint_spec hwf hc).1
+      exact (filterConstraint_spec I.domains (hwf.2.2 c hc)).1
     have hσ₁ : σ ∈ I₁.solutionSet d := by
       refine ⟨hσ.1, fun c' hc' => ?_⟩
       obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
       obtain ⟨hscope, hrel⟩ := hσ.2 c hc
-      exact ⟨hscope, ((filterConstraint_spec hwf hc).2 _).mpr ⟨hrel,
+      exact ⟨hscope, ((filterConstraint_spec I.domains (hwf.2.2 c hc)).2 _).mpr ⟨hrel,
         fun i => hσ.1 ⟨c.scope[i.val], hscope i⟩, fun _ _ hij => congrArg σ (Fin.ext hij)⟩⟩
-    refine ⟨fun x => (mem_domSet_closureRound_iff (hwf.1.symm ▸ x.isLt)).mpr
+    refine ⟨fun x => mem_domSet_closureRound_iff.mpr
       ⟨hσ.1 x, ?_, ?_⟩, hσ₁.2⟩
     · exact (arcConsistentAt_eq_true_iff hcwf₁ x.val (σ x)).mpr fun c' hc' i hi => by
         obtain ⟨hscope, hrel⟩ := hσ₁.2 c' hc'
@@ -283,17 +264,16 @@ theorem closureRound_isCycleConsistent_of_domSet_eq {d : ℕ} {I : MultiSortedCS
   have hcwf₁ : ∀ c' ∈ I₁.constraints, c'.WellFormed d I₁.numVars := by
     intro c' hc'
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
-    exact (filterConstraint_spec hwf hc).1
+    exact (filterConstraint_spec I.domains (hwf.2.2 c hc)).1
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · intro c' hc' t ht
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
-    obtain ⟨_, hdom, hagree⟩ := ((filterConstraint_spec hwf hc).2 t).mp ht
+    obtain ⟨_, hdom, hagree⟩ := ((filterConstraint_spec I.domains (hwf.2.2 c hc)).2 t).mp ht
     refine ⟨fun i => ?_, hagree⟩
     have hi : c.scope[i.val] < I.numVars := (hwf.2.2 c hc).1 _ (List.getElem_mem i.isLt)
     exact (heq _ hi).symm ▸ hdom i
   · intro c' hc' i a ha
-    have hi : c'.scope[i.val] < I.numVars := (hcwf₁ c' hc').1 _ (List.getElem_mem i.isLt)
-    have harc := ((mem_domSet_closureRound_iff (hwf.1.symm ▸ hi)).mp ha).2.1
+    have harc := (mem_domSet_closureRound_iff.mp ha).2.1
     exact (arcConsistentAt_eq_true_iff hcwf₁ _ a).mp harc c' hc' i rfl
   · intro x hx a ha p hp
     have hpath : ∀ {u v : ℕ} {q : List PathStep},
@@ -304,7 +284,7 @@ theorem closureRound_isCycleConsistent_of_domSet_eq {d : ℕ} {I : MultiSortedCS
       | cons s qs ih =>
         obtain ⟨z, hs, hqs⟩ := hq
         exact ⟨z, hs, ih hqs⟩
-    have hcyc := ((mem_domSet_closureRound_iff (hwf.1.symm ▸ hx)).mp ha).2.2
+    have hcyc := (mem_domSet_closureRound_iff.mp ha).2.2
     exact (cycleConsistentAt_eq_true_iff d I₁ hcwf₁ x a).mp hcyc p (hpath hp)
 
 theorem closureRound_eq_self_of_isCycleConsistent {d : ℕ} {I : MultiSortedCSP}
@@ -312,7 +292,7 @@ theorem closureRound_eq_self_of_isCycleConsistent {d : ℕ} {I : MultiSortedCSP}
     closureRound d I = I := by
   have hcs : I.constraints.map (filterConstraint d I.domains) = I.constraints := by
     refine (List.map_congr_left fun c hc => ?_).trans (List.map_id _)
-    obtain ⟨_, hmem⟩ := filterConstraint_spec hwf hc
+    obtain ⟨_, hmem⟩ := filterConstraint_spec I.domains (hwf.2.2 c hc)
     cases c with
     | mk scope tuples =>
       simp only [filterConstraint, id_eq, MultiConstraint.mk.injEq, true_and]
@@ -380,7 +360,9 @@ theorem exists_fixed_round_le {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed
   have := hbound (I.numVars * d + 1) le_rfl
   omega
 
-theorem closureRound_preserves_polymorphism {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d)
+/-- One round of `closureRound d` preserves every arbitrary-arity polymorphism `f`. -/
+public theorem closureRound_preserves_polymorphism {d : ℕ} {I : MultiSortedCSP}
+    (hwf : I.WellFormed d)
     {J : Type*} {f : (J → Fin d) → Fin d} (hpoly : I.HasPolymorphism d f) :
     (closureRound d I).HasPolymorphism d f := by
   let cs₁ := I.constraints.map (filterConstraint d I.domains)
@@ -388,73 +370,40 @@ theorem closureRound_preserves_polymorphism {d : ℕ} {I : MultiSortedCSP} (hwf 
   have hcs₁ : ∀ c' ∈ cs₁, c'.WellFormed d I.numVars ∧ IsPolymorphism f (c'.relSet d) := by
     intro c' hc'
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
-    obtain ⟨hcwf', hiff⟩ := filterConstraint_spec hwf hc
-    refine ⟨hcwf', fun t ht => (hiff _).mpr ⟨hpoly.2 c hc t fun j => ((hiff _).mp (ht j)).1,
-      fun i => hpoly.1 _ ((hwf.2.2 c hc).1 _ (List.getElem_mem i.isLt)) _
-        fun j => ((hiff _).mp (ht j)).2.1 i,
-      fun i₁ i₂ hij => congrArg f (funext fun j => ((hiff _).mp (ht j)).2.2 i₁ i₂ hij)⟩⟩
+    exact ⟨(filterConstraint_spec I.domains (hwf.2.2 c hc)).1,
+      isPolymorphism_filterConstraint (hpoly.2 c hc) fun x hx => hpoly.1 x ((hwf.2.2 c hc).1 x hx)⟩
   have hcwf₁ : ∀ c' ∈ I₁.constraints, c'.WellFormed d I₁.numVars := fun c' hc' => (hcs₁ c' hc').1
   have hpoly₁ : ∀ c' ∈ I₁.constraints, IsPolymorphism f (c'.relSet d) :=
     fun c' hc' => (hcs₁ c' hc').2
   refine ⟨fun x hx a ha => ?_, hpoly₁⟩
-  have hxlen : x < I.domains.length := hwf.1.symm ▸ hx
-  refine (mem_domSet_closureRound_iff hxlen).mpr
-    ⟨hpoly.1 x hx a fun j => ((mem_domSet_closureRound_iff hxlen).mp (ha j)).1, ?_, ?_⟩
+  refine mem_domSet_closureRound_iff.mpr
+    ⟨hpoly.1 x hx a fun j => (mem_domSet_closureRound_iff.mp (ha j)).1, ?_, ?_⟩
   · refine (arcConsistentAt_eq_true_iff hcwf₁ x (f a)).mpr fun c' hc' i hi => ?_
     choose t ht hti using fun j =>
       (arcConsistentAt_eq_true_iff hcwf₁ x (a j)).mp
-        ((mem_domSet_closureRound_iff hxlen).mp (ha j)).2.1 c' hc' i hi
+        (mem_domSet_closureRound_iff.mp (ha j)).2.1 c' hc' i hi
     exact ⟨fun k => f fun j => t j k, hpoly₁ c' hc' t ht, congrArg f (funext hti)⟩
   · exact (cycleConsistentAt_eq_true_iff d I₁ hcwf₁ x (f a)).mpr fun p hp =>
       isPolymorphism_pathRel hpoly₁ hp (fun j _ => a j) fun j =>
         (cycleConsistentAt_eq_true_iff d I₁ hcwf₁ x (a j)).mp
-          ((mem_domSet_closureRound_iff hxlen).mp (ha j)).2.2 p hp
+          (mem_domSet_closureRound_iff.mp (ha j)).2.2 p hp
 
 /-! ### Internal proof-decomposition lemmas for linkedness congruence -/
-
-theorem linkedRel_equivalence (d : ℕ) (I : MultiSortedCSP) (x : ℕ) :
-    Equivalence (fun a b : {a : Fin d // a ∈ I.domSet d x} ↦ (a.val, b.val) ∈ I.linkedRel d x) := by
-  refine ⟨fun a => ⟨a.property, a.property, [], rfl, rfl⟩, ?_, ?_⟩
-  · rintro _ _ ⟨ha, hb, p, hp, hab⟩
-    exact ⟨hb, ha, reversePath p, hp.reverse, mem_pathRel_reverse_iff.mpr hab⟩
-  · rintro _ b _ ⟨ha, _, p₁, hp₁, hab⟩ ⟨_, hc, p₂, hp₂, hbc⟩
-    exact ⟨ha, hc, p₁ ++ p₂, MultiSortedCSP.isPath_append_iff.mpr ⟨x, hp₁, hp₂⟩,
-      mem_pathRel_append_iff.mpr ⟨b.val, hab, hbc⟩⟩
-
-theorem exists_sync_closedPath_of_isCycleConsistent {d : ℕ} {I : MultiSortedCSP}
-    (hcc : I.IsCycleConsistent d) {x : ℕ} (hx : x < I.numVars)
-    (S : Finset (Fin d × Fin d)) (hS : ∀ q ∈ S, q ∈ I.linkedRel d x) :
-    ∃ p : List PathStep, I.IsPath x x p ∧ ∀ q ∈ S, q ∈ pathRel d p := by
-  induction S using Finset.induction_on with
-  | empty => exact ⟨[], rfl, fun _ h => (Finset.notMem_empty _ h).elim⟩
-  | @insert q s _ ih =>
-    obtain ⟨hq1, -, p₂, hp₂, hqp₂⟩ := hS q (Finset.mem_insert_self q s)
-    obtain ⟨p₁, hp₁, hs₁⟩ := ih fun r hr => hS r (Finset.mem_insert_of_mem hr)
-    refine ⟨p₁ ++ p₂, MultiSortedCSP.isPath_append_iff.mpr ⟨x, hp₁, hp₂⟩, fun r hr => ?_⟩
-    rcases Finset.mem_insert.mp hr with rfl | hrs
-    · exact mem_pathRel_append_iff.mpr ⟨r.1, hcc.2 x hx r.1 hq1 p₁ hp₁, hqp₂⟩
-    · have hr2 := (hS r (Finset.mem_insert_of_mem hrs)).2.1
-      exact mem_pathRel_append_iff.mpr ⟨r.2, hs₁ r hrs, hcc.2 x hx r.2 hr2 p₂ hp₂⟩
 
 theorem linkedRel_isPolymorphism {d : ℕ} {I : MultiSortedCSP}
     (hcc : I.IsCycleConsistent d) {x : ℕ} (hx : x < I.numVars)
     {J : Type*} {f : (J → Fin d) → Fin d} (hpoly : I.HasPolymorphism d f) :
     IsPolymorphism f {p : Fin 2 → Fin d | (p 0, p 1) ∈ I.linkedRel d x} := by
-  classical
   intro a ha
-  let S : Finset (Fin d × Fin d) := Finset.univ.filter fun q => ∃ j, (a j 0, a j 1) = q
-  obtain ⟨p, hp, hSp⟩ := exists_sync_closedPath_of_isCycleConsistent hcc hx S fun q hq => by
-    obtain ⟨j, rfl⟩ := (Finset.mem_filter.mp hq).2
-    exact ha j
   exact ⟨hpoly.1 x hx (fun j => a j 0) (fun j => (ha j).1),
     hpoly.1 x hx (fun j => a j 1) (fun j => (ha j).2.1),
-    p, hp,
-    isPolymorphism_pathRel hpoly.2 hp a fun j =>
-      hSp (a j 0, a j 1) (Finset.mem_filter.mpr ⟨Finset.mem_univ _, j, rfl⟩)⟩
+    I.exists_pathRel_apply_of_isCycleConsistent hcc hx (p₀ := []) rfl hpoly.2
+      fun j => ⟨(ha j).1, (ha j).2.2⟩⟩
 
 /-! ### Internal proof-decomposition lemmas for polynomial-time closure -/
 
-theorem length_encMultiSortedCSP_closureRound_le (d : ℕ) (I : MultiSortedCSP) :
+/-- A single round of `closureRound d` does not increase the `encMultiSortedCSP` encoded length. -/
+public theorem length_encMultiSortedCSP_closureRound_le (d : ℕ) (I : MultiSortedCSP) :
     (encMultiSortedCSP (closureRound d I)).length ≤ (encMultiSortedCSP I).length := by
   have hdom : ∀ (doms : List (List ℕ)) (k : ℕ) (f : List ℕ × ℕ → List ℕ),
       (∀ dx, (f dx).Sublist dx.1) →
@@ -487,12 +436,6 @@ theorem length_encMultiSortedCSP_closureRound_le (d : ℕ) (I : MultiSortedCSP) 
     (fun _ => List.filter_sublist)
   enc_len [encMultiSortedCSP_apply, closureRound]
 
-theorem computableInPolyTime_filterConstraint (d : ℕ) :
-    ComputableInPolyTime
-      (fun p : List (List ℕ) × MultiConstraint => filterConstraint d p.1 p.2)
-      (encProd (encList (encList encUnary)) encMultiConstraint) encMultiConstraint := by
-  polytime [filterConstraint]
-
 theorem computableInPolyTime_arcConsistentAt (d : ℕ) :
     ComputableInPolyTime
       (fun p : (MultiSortedCSP × ℕ) × ℕ => arcConsistentAt d p.1.1 p.1.2 p.2)
@@ -505,7 +448,6 @@ theorem computableInPolyTime_arcConsistentAt (d : ℕ) :
 
 theorem computableInPolyTime_closureRound (d : ℕ) :
     ComputableInPolyTime (closureRound d) encMultiSortedCSP encMultiSortedCSP := by
-  have := computableInPolyTime_filterConstraint d
   have := computableInPolyTime_arcConsistentAt d
   polytime [closureRound]
 
@@ -741,10 +683,6 @@ theorem computableInPolyTime_compileToMultiSorted {Rel : Type} [Finite Rel]
   unfold compileToMultiSorted
   polytime
 
-theorem computableInPolyTime_isLocallyNonempty :
-    ComputableInPolyTime MultiSortedCSP.isLocallyNonempty encMultiSortedCSP encBool := by
-  polytime [MultiSortedCSP.isLocallyNonempty]
-
 end Cslib.Complexity.FinCSP
 
 /-! ### Public headline theorems -/
@@ -918,7 +856,7 @@ theorem exactCSPSAT_mem_P_of_semilattice
             List.all_cons, List.isEmpty_nil, Bool.not_true, Bool.false_and, Bool.and_false,
             Bool.false_eq_true, not_false_eq_true])
     exact hred.mem_P ⟨fun I => (I.cycleConsistentClosure d).isLocallyNonempty,
-      computableInPolyTime_isLocallyNonempty.comp
+      MultiSortedCSP.computableInPolyTime_isLocallyNonempty.comp
         (MultiSortedCSP.computableInPolyTime_cycleConsistentClosure d),
       fun _ => Iff.rfl⟩
   · have hEmpty : Cslib.Complexity.ExactCSPSAT D arity sem = ∅ :=

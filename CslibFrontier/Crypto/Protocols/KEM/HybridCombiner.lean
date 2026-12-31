@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -79,10 +79,17 @@ asymptotic word-level security theorems below.
   PDF pp. 529-530; KEM 1CCA definition and part (a) on printed p. 513 / PDF p. 529).
 * F. Giacon, F. Heuer, B. Poettering, *KEM Combiners* (PKC 2018, locator not verified);
   C. Cremers, A. Dax, N. Medinger, *Keeping Up with the KEMs* (USENIX Security 2024, locator not
-  verified); M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner,
-  B. Westerbaan, `draft-connolly-cfrg-xwing-kem` (Section 5.1, locator not verified);
-  D. Connolly, S. Fluhrer, M. Ounsworth, `draft-irtf-cfrg-hybrid-kems` (QSF combiner, locator not
-  verified). Independent primary-source verification is tracked in `#18317`.
+  verified).
+* M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner, B. Westerbaan,
+  *X-Wing: The Hybrid KEM You've Been Looking For* (IACR ePrint 2024/039, locator not verified;
+  defines the `ct_PQ`/`pk_PQ`-omitting, `C2PRI`-based QSF KEM + nominal-group framework underlying
+  X-Wing / `CG`, distinct from the 7-field universal combiner `qsfWordKEM` here).
+* D. Connolly, P. Schwabe, B. Westerbaan, `draft-connolly-cfrg-xwing-kem` (`-05` or later,
+  Section 5.3, "Combiner", locator not verified).
+* [D. Connolly, R. Barnes, P. Grubbs, *Hybrid PQ/T Key Encapsulation
+  Mechanisms*][ConnollyBarnesGrubbs2026] (`draft-irtf-cfrg-hybrid-kems`, Sections 5.1.3 and 5.4,
+  `UniversalCombiner` / `UK` and `UG`/`CG`/`CK` frameworks). Independent primary-source
+  verification for unverified entries is tracked in `#18317`.
 -/
 
 @[expose] public section
@@ -302,12 +309,18 @@ def qsfWordContext (label : ℕ → List Bool) (c : ContextInput) : List Bool :=
 def xWingWordContext (c : ContextInput) : List Bool :=
   c.ct₂ ++ c.pk₂ ++ xWingLabelBits
 
-/-- Word-level QSF hybrid KEM (`draft-irtf-cfrg-hybrid-kems`). -/
+/-- Word-level universal two-KEM combiner corresponding to `UniversalCombiner` / `UK`
+([ConnollyBarnesGrubbs2026], Sections 5.1.3 and 5.4, `draft-irtf-cfrg-hybrid-kems`, in the
+Giacon-Heuer-Poettering PKC 2018 lineage). Despite the legacy `qsfWordKEM` name, this 7-field
+construction binds both `ctPQ` and `pkPQ` and uses a standard-model dual-PRF without a `C2PRI`
+assumption (distinct from the `ct_PQ`/`pk_PQ`-omitting, `C2PRI`-based QSF framework of Barbosa
+et al., IACR ePrint 2024/039). -/
 abbrev qsfWordKEM (kemPQ kemTrad : WordKEM) (kdf : KDFInput → List Bool)
     (label : ℕ → List Bool) : WordKEM :=
   hybridWordKEM kemPQ kemTrad kdf (qsfWordContext label)
 
-/-- Word-level X-Wing hybrid KEM (`draft-connolly-cfrg-xwing-kem`, Section 5.1). -/
+/-- Word-level X-Wing hybrid KEM (`draft-connolly-cfrg-xwing-kem-05` or later, Section 5.3,
+"Combiner", locator not verified). -/
 abbrev xWingWordKEM (kemPQ kemTrad : WordKEM) (kdf : KDFInput → List Bool) : WordKEM :=
   hybridWordKEM kemPQ kemTrad kdf xWingWordContext
 
@@ -1011,10 +1024,8 @@ private theorem eval_kemCCARealGame_hybridToLeftKEMCCA (kem₂ : WordKEM)
     (hybridToLeftKEMCCA kem₁ kem₂ kdf ctx outLen showReal A) n
   simp only [↓reduceIte, pure_bind] at hLeft
   rw [hLeft, eval_hybridWordKEM_ccaGame_eq_run]
-  simp only [hybridToLeftKEMCCA, Decoder.decode_enc, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, pmf_norm]
+  simp only [hybridToLeftKEMCCA, Decoder.decode_enc, rhl_inline]
   peel_binds k1 e1 k2 e2 kStar
-  rw [ProbOracleComp.run_simulate]
   congr 2
   exact funext (run_hybridLeftCCAHandler_eq_real hWF1 hCorr1 k1_mem e1_mem k2.1 k2.2 e2.2)
 
@@ -1087,13 +1098,11 @@ theorem advantage_hybridWordKEM_cca_le_left
     ProbComp.eval (prfIdealGame inLen outLen (hybridToLeftPRF kem₁ kem₂ kdf ctx outLen b A) n)
   have h34 : g true = g false := by
     simp only [g, prfIdealGame, hybridToLeftPRF, hybridToLeftPRFBody, ↓reduceIte,
-      Bool.false_eq_true, ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
-    pmf_hoist (ProbComp.eval (kem₁.keyGen n))
-    pmf_hoist (ProbComp.eval (kem₂.keyGen n))
-    peel_binds k2 k1
-    pmf_hoist (ProbComp.eval (kem₁.encaps n k1.1))
-    pmf_hoist (ProbComp.eval (kem₂.encaps n k2.1))
-    peel_binds e2 e1
+      Bool.false_eq_true, Cslib.Tactic.PRHL.runBindNamed, ProbOracleComp.run_sample,
+      Cslib.Tactic.PRHL.evalBindNamed]
+    rhl_swap left table after e2
+    rhl_swap right table after e2
+    peel_binds k1 k2 e1 e2
     have hqLenStar := challenge_query_length hWF1 hWF2 hctxLen k1_mem k2_mem e1_mem e2_mem
     let xStar := BitString.ofList (inLen n) (e2.1 ++ ctx ⟨n, e1.2, e2.2, k1.1, k2.1⟩)
     simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_uniform,
@@ -1201,14 +1210,20 @@ theorem hybridWordKEM_indCCA_of_right
 
 end FiveGameHops
 
-/-- **Best-of-Both-Worlds Post-Challenge IND-CCA Security for QSF** (after
-`draft-irtf-cfrg-hybrid-kems`, locator not verified; post-challenge-only IND-CCA via
-`Encryption.kemCCARealGame`, with pre-challenge CCA2 and independent primary-source verification
-tracked in `#18317`): `qsfWordKEM kemPQ kemTrad kdf label` is uniform strict oracle-PPT
-post-challenge IND-CCA secure whenever **either** `kemPQ` is IND-CCA + correct with `kdfLeft kdf`
-a PRF (even if `kemTrad` is completely broken), **or** `kemTrad` is IND-CCA + correct with
-`kdfRight kdf` a PRF (even if `kemPQ` is completely broken). No binding assumption on either
-component KEM is required. -/
+/-- **Best-of-Both-Worlds Post-Challenge IND-CCA Security for Universal Two-KEM Combiners
+(`qsfWordKEM` / `UK`)** (after [ConnollyBarnesGrubbs2026], Sections 5.1.3 and 5.4,
+`draft-irtf-cfrg-hybrid-kems`, in the Giacon-Heuer-Poettering PKC 2018 lineage, locator not
+verified; post-challenge-only IND-CCA via `Encryption.kemCCARealGame` under exact `δ = 0`
+correctness and a standard-model dual-PRF without a `C2PRI` assumption, unregistered;
+pre-challenge CCA2 is in `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.INDCCA2` and
+independent primary-source verification is tracked in `#18317`): despite the legacy `qsfWordKEM`
+name, this 7-field two-KEM combiner binds both `ctPQ` and `pkPQ` (distinct from the
+`ct_PQ`/`pk_PQ`-omitting, `C2PRI`-based QSF framework of Barbosa et al., IACR ePrint 2024/039).
+`qsfWordKEM kemPQ kemTrad kdf label` is uniform strict oracle-PPT post-challenge IND-CCA secure
+whenever **either** `kemPQ` is IND-CCA + correct with `kdfLeft kdf` a PRF (even if `kemTrad` is
+completely broken), **or** `kemTrad` is IND-CCA + correct with `kdfRight kdf` a PRF (even if
+`kemPQ` is completely broken). No binding or `C2PRI` assumption on either component KEM is
+required. -/
 theorem qsfWordKEM_bestOfBothWorlds_indCCA
     {kemPQ kemTrad : WordKEM} {kdf : KDFInput → List Bool} {label : ℕ → List Bool}
     {outLen : ℕ → ℕ}
