@@ -11,6 +11,8 @@ import CslibFrontier.Computability.Streaming.GapHammingLowerBound
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
+set_option linter.privateModule false
+
 /-!
 # Client tests for `CslibFrontier.Computability.Streaming.GapHammingLowerBound`
 
