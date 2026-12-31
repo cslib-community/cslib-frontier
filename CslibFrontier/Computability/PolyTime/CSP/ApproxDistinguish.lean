@@ -663,7 +663,8 @@ private theorem findValidVal_some {sem : Rel → List D → Bool} {encRel : Rel 
         obtain ⟨hmem, hres, hd⟩ := ih h
         exact ⟨List.mem_cons_of_mem a hmem, hres, hd⟩
 
-private theorem findValidVal_isSome_of_exists {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
+/-- `findValidVal` succeeds whenever some value in `ds` yields an accepted restriction. -/
+theorem findValidVal_isSome_of_exists {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
     {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) (dec : CSP Rel ℕ → Bool)
     {F : CSP Rel ℕ} {v : ℕ} {ds : List D}
@@ -694,7 +695,8 @@ private theorem findValidVal_isSome_of_exists {sem : Rel → List D → Bool} {e
           exact absurd hdec hG
         · exact ⟨d, htl, F', hres, hdec⟩
 
-private theorem computableInPolyTime_findValidVal {sem : Rel → List D → Bool}
+/-- `findValidVal` over a fixed value list is polynomial-time computable. -/
+theorem computableInPolyTime_findValidVal {sem : Rel → List D → Bool}
     {encRel : Rel ↪ List Bool} {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) {dec : CSP Rel ℕ → Bool}
     (hdec : ComputableInPolyTime dec (encCSP encRel encNat) encBool) (ds : List D) :
@@ -728,7 +730,8 @@ private theorem computableInPolyTime_findValidVal {sem : Rel → List D → Bool
         cases restrictInstance R.restrict p.1 p.2 d <;> rfl
     exact heq ▸ helim
 
-private theorem computableInPolyTime_searchStep {sem : Rel → List D → Bool}
+/-- One step of the self-reduction, `searchStep`, is polynomial-time computable. -/
+theorem computableInPolyTime_searchStep {sem : Rel → List D → Bool}
     {encRel : Rel ↪ List Bool} {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) {dec : CSP Rel ℕ → Bool}
     (hdec : ComputableInPolyTime dec (encCSP encRel encNat) encBool) :
@@ -893,7 +896,7 @@ theorem computableInPolyTime_searchOfDistinguish {sem : Rel → List D → Bool}
   polytime
 
 /-- Semantic invariant preserved across steps of `searchOfDistinguish`. -/
-private def SearchSemInv (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop)
+def SearchSemInv (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop)
     (F : CSP Rel ℕ) (consumed : List ℕ) (st : CSP Rel ℕ × List (ℕ × D)) : Prop :=
   P st.1 ∧
   st.1.Satisfiable sem ∧
@@ -902,7 +905,8 @@ private def SearchSemInv (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Pr
   (∀ σ : ℕ → D, (∀ v ∈ consumed, st.2.lookup v = some (σ v)) →
     (F.eval sem σ = true ↔ st.1.eval sem σ = true))
 
-private theorem searchSemInv_step {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
+/-- `searchStep` preserves `SearchSemInv` when consuming a fresh variable `v`. -/
+theorem searchSemInv_step {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
     {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) {dec : CSP Rel ℕ → Bool}
     (hdec : IsDistinguishAlg sem encRel P 1 1 dec)
