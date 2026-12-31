@@ -366,8 +366,8 @@ private lemma raftInvariant_insert_ae {rsh : RaftShadow P Cmd} (hinv : RaftInvar
       fun t f l k hm => hinv.log.ae_reply_inv t f l k (hne hm (by simp [m]))⟩,
     ⟨fun t q L k v hel hL hk1 hkL hkt hrep => hinv.repl.replicated_current t q L k v hel hL hk1
         hkL hkt (hrep.imp id fun ⟨k', hk', hm⟩ => ⟨k', hk', hne hm (by simp [m])⟩),
-      fun t' v c Lv hv hs hLv t q L k hlt hel hL hk1 hkL hkt hrep =>
-        hinv.repl.replicated_at_vote t' v c Lv hv hs hLv t q L k hlt hel hL hk1 hkL hkt
+      fun t' v c Lv hv hLv t q L k hlt hel hL hk1 hkL hkt hrep =>
+        hinv.repl.replicated_at_vote t' v c Lv hv hLv t q L k hlt hel hL hk1 hkL hkt
           (hrep.imp id fun ⟨k', hk', hm⟩ => ⟨k', hk', hne hm (by simp [m])⟩)⟩,
     ⟨fun q r hr hm => (hinv.commit.matchIndex_inv q r hr hm).imp id fun ⟨k', hk', hmem⟩ =>
         ⟨k', hk', hsub hmem⟩,
