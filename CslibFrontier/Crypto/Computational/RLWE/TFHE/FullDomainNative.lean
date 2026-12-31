@@ -12,10 +12,13 @@ public import CslibFrontier.Crypto.Computational.RLWE.TFHE.FullDomain
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Native
 public import CslibFrontier.Init
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnZip
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -93,6 +96,8 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_circuitBootstrapResidues`,
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_fullDomainPBSResidues`: uniform `@[fun_prop]`
   polynomial-time Turing machine witnesses.
+* `Cslib.Crypto.RLWE.TFHE.fullDomainPBSResidues_enc_le`: output mask-length and
+  `encLWECtResidues` size bound for `fullDomainPBSResidues`.
 
 ## References
 
@@ -136,7 +141,7 @@ abbrev encCircuitBootKeyResidues :
 /-- Canonical residue pair `(maskKeys, bodyKey)` of a `PrivFuncKSKey`. -/
 @[expose] def privFuncKSKResidues {n d q ℓ : ℕ} (ksk : PrivFuncKSKey n d q ℓ) :
     List (List (List ℕ × List ℕ)) × List (List ℕ × List ℕ) :=
-  (List.ofFn fun i => kskResidues (ksk.maskKeys i), kskResidues ksk.bodyKey)
+  (kskFamilyResidues ksk.maskKeys, kskResidues ksk.bodyKey)
 
 /-- Canonical residue triple `(bk, pfksMask, pfksBody)` of a `CircuitBootKey`. -/
 @[expose] def circuitBootKeyResidues {n d q ℓ_br ℓ_pf : ℕ} (cbk : CircuitBootKey n d q ℓ_br ℓ_pf) :
@@ -330,7 +335,7 @@ theorem privFuncKeySwitchResidues_eq {n d q ℓ : ℕ} (b : ℕ)
                 let e := row.getD r ([], [])
                 dig * ((if isMask then e.1 else e.2).getD c' 0 % q) % q).sum % q).map
             fun l => l.getD c 0).sum % q) = polyResidues pM.coeffs := by
-        rw [privFuncKSKResidues, lweCtResidues, polyResidues,
+        rw [privFuncKSKResidues, kskFamilyResidues, lweCtResidues, polyResidues,
           Cslib.ForMathlib.List.zip_ofFn, List.map_ofFn]
         apply List.ext_getElem (by simp [polyResidues]) fun c hc _ => ?_
         have hcd : c < d := by simpa using hc
@@ -754,6 +759,48 @@ theorem computableInPolyTime_fullDomainPBSResidues {α : Type} {enc : α ↪ Lis
   have hse := computableInPolyTime_sampleExtractResidues hd hq hacc
   exact computableInPolyTime_lweKeySwitchResidues hdn hctlen hq hb_ks hℓ_ks hksk hse
 
+/-- Output mask-length and `encLWECtResidues` size bound for `fullDomainPBSResidues`. -/
+theorem fullDomainPBSResidues_enc_le
+    (d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out n B : ℕ)
+    (hB : 2 * (n * (2 * (encNat q).length + 1)) + 1 + (encNat q).length ≤ B)
+    (cbk : List (List (List ℕ × List ℕ) × List (List ℕ × List ℕ)) ×
+      (List (List (List ℕ × List ℕ)) × List (List ℕ × List ℕ)) ×
+      (List (List (List ℕ × List ℕ)) × List (List ℕ × List ℕ)))
+    (ksk : List (List (List ℕ × ℕ))) (f : List ℕ) (ct : List ℕ × ℕ) (hct : ct.1.length ≤ n) :
+    let out := fullDomainPBSResidues d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out cbk ksk f ct
+    out.1.length ≤ n ∧ (encLWECtResidues out).length ≤ B := by
+  let out := fullDomainPBSResidues d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out cbk ksk f ct
+  have hle : out.1.length ≤ n :=
+    (show out.1.length = ct.1.length by simp [out, fullDomainPBSResidues,
+      lweKeySwitchResidues]).le.trans hct
+  have hmem : ∀ v ∈ out.1, v ≤ q := fun v hv => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp (by
+      simpa only [out, fullDomainPBSResidues, lweKeySwitchResidues] using hv)
+    cases q with
+    | zero => simp
+    | succ q => exact (Nat.mod_lt _ (Nat.succ_pos q)).le
+  have hbody : out.2 ≤ q := by
+    cases q with
+    | zero =>
+      have hse0 : sampleExtractResidues d 0 ([], []) = (List.replicate d 0, 0) := Prod.ext
+        (List.ext_getElem (by simp [sampleExtractResidues, sampleExtractAtResidues])
+          fun _ _ _ => by simp [sampleExtractResidues, sampleExtractAtResidues])
+        (by simp [sampleExtractResidues, sampleExtractAtResidues])
+      have hba0 (m b a) : blindRotateAccResidues d 0 b_br ℓ_br cbk.1 m b a = ([], []) := by
+        simp [blindRotateAccResidues, blindRotateAccWithResidues]
+      simp [out, fullDomainPBSResidues, hba0, hse0, lweKeySwitchResidues_zero_ct]
+    | succ q =>
+      have hpos : (0 : ℤ) < ((q + 1 : ℕ) : ℤ) := by omega
+      unfold out fullDomainPBSResidues lweKeySwitchResidues
+      exact ((Int.toNat_lt (Int.emod_nonneg _ hpos.ne')).mpr (Int.emod_lt_of_pos _ hpos)).le
+  have h1 := Nat.mul_le_mul_left 2
+    (length_encList_le_mul encNat hle fun v hv => length_encNat_mono (hmem v hv))
+  have h2 := length_encNat_mono hbody
+  have h3 : (encLWECtResidues out).length ≤
+      2 * (encList encNat out.1).length + 1 + (encNat out.2).length := by
+    enc_len [encLWECtResidues]
+  exact ⟨hle, (h3.trans (Nat.add_le_add (Nat.add_le_add_right h1 1) h2)).trans hB⟩
+
 /-! ### 5. Closed Non-Degenerate and Boundary Witnesses -/
 
 -- W1: non-degenerate `Odd q = 524287`, `d = 4`, `n = 1`, `ℓ_out = 19`, non-negacyclic `f`
@@ -865,8 +912,8 @@ private example :
       ([([0, 0], [0, 0])], [([0, 0], [0, 0])]) := by
     have h := circuitBootstrapResidues_eq (n := 0) (d := 2) (q := 1) 1 1 1 1
       (fun _ _ _ => ⟨0, by decide⟩) cbk1 ⟨Fin.elim0, 0⟩
-    simp only [circuitBootKeyResidues, bkResidues, privFuncKSKResidues, kskResidues,
-      lweCtResidues, polyResidues, List.ofFn_zero, cbk1, rgswResidues, ctResidues,
+    simp only [circuitBootKeyResidues, bkResidues, privFuncKSKResidues, kskFamilyResidues,
+      kskResidues, lweCtResidues, polyResidues, List.ofFn_zero, cbk1, rgswResidues, ctResidues,
       Subsingleton.elim _ (0 : ZMod 1)] at h ⊢
     exact h
   have hfd1 : fullDomainPBSResidues 2 1 1 1 1 1 1 0 0 1
@@ -874,8 +921,8 @@ private example :
     let ksk1 : LWEKeySwitchKey 2 0 1 0 := ⟨fun _ _ => ⟨Fin.elim0, 0⟩⟩
     have h := fullDomainPBSResidues_eq (n := 0) (d := 2) (q := 1) 1 1 1 1 1
       (fun _ _ _ _ => ⟨0, by decide⟩) cbk1 ksk1 (fun _ => 0) ⟨Fin.elim0, 0⟩
-    simp only [circuitBootKeyResidues, bkResidues, privFuncKSKResidues, kskResidues,
-      lweKSKResidues, lweCtResidues, polyResidues, List.ofFn_zero, cbk1, ksk1,
+    simp only [circuitBootKeyResidues, bkResidues, privFuncKSKResidues, kskFamilyResidues,
+      kskResidues, lweKSKResidues, lweCtResidues, polyResidues, List.ofFn_zero, cbk1, ksk1,
       show lutResidues (d := 2) (q := 1) (fun _ => 0) = [0, 0, 0, 0] by decide,
       Subsingleton.elim _ (0 : ZMod 1)] at h ⊢
     exact h
@@ -887,16 +934,19 @@ private example :
     have h := fullDomainPBSResidues_eq (n := 0) (d := 2) (q := 2) (ℓ_ks := 0) 1 1 1 1 0
       (fun h => absurd rfl h) cbk2 ⟨fun _ _ => ⟨Fin.elim0, 0⟩⟩
       (fun i => if i.val = 1 ∨ i.val = 3 then 1 else 0) ⟨Fin.elim0, 1⟩
-    simp only [circuitBootKeyResidues, bkResidues, privFuncKSKResidues, kskResidues,
-      lweKSKResidues, lweCtResidues, polyResidues, List.ofFn_succ, List.ofFn_zero, cbk2,
+    simp only [circuitBootKeyResidues, bkResidues, privFuncKSKResidues, kskFamilyResidues,
+      kskResidues, lweKSKResidues, lweCtResidues, polyResidues, List.ofFn_succ, List.ofFn_zero,
+      cbk2,
       show lutResidues (d := 2) (q := 2) (fun i => if i.val = 1 ∨ i.val = 3 then 1 else 0) =
         [0, 1, 0, 1] by decide] at h ⊢
     simpa only [show ((1 : ZMod 2).val) = 1 by decide] using h
   refine ⟨by decide, by decide, hcb1, hfd2, hfd1, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa [privFuncKSKResidues, kskResidues, lweCtResidues, polyResidues, ctResidues,
+  · simpa [privFuncKSKResidues, kskFamilyResidues, kskResidues, lweCtResidues, polyResidues,
+      ctResidues,
       privFuncKeySwitch] using privFuncKeySwitchResidues_eq (n := 0) (d := 1) (q := 0) (ℓ := 0) 1
         (fun _ h => absurd rfl h) ⟨fun _ => ⟨Fin.elim0⟩, ⟨Fin.elim0⟩⟩ ⟨Fin.elim0, 0⟩
-  · simpa [privFuncKSKResidues, kskResidues, lweCtResidues, polyResidues, ctResidues,
+  · simpa [privFuncKSKResidues, kskFamilyResidues, kskResidues, lweCtResidues, polyResidues,
+      ctResidues,
       privFuncKeySwitch, Radix.digit] using privFuncKeySwitchResidues_eq (n := 0) (d := 1)
         (q := 0) (ℓ := 1) 0 (fun _ _ h => absurd rfl h)
         ⟨fun _ => ⟨fun _ => ⟨0, 0⟩⟩, ⟨fun _ => ⟨0, 0⟩⟩⟩ ⟨Fin.elim0, 0⟩
