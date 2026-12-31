@@ -23,7 +23,7 @@ register_result "gap-majority-ordinary-randomized-query-complexity" where
         and Theorem 5" }
   ]
   theorems := [
-    Cslib.QueryComplexity.randomizedComplexityOn_gapMajority_le_one,
+    Cslib.QueryComplexity.promiseRandomizedComplexity_gapMajority_le_one,
     Cslib.QueryComplexity.div_three_add_one_le_three_mul_randomizedComplexity_of_gapMajority
   ]
   scope := "Finite native formulation for ordinary bit queries at pointwise error 1/3 and \

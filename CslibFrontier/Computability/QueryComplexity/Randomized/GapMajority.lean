@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Promise.Basic
-public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan
 import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
+import CslibFrontier.Foundations.Data.BitString.Threshold
 
 /-!
 # Gap Majority in ordinary randomized decision trees
@@ -23,7 +24,7 @@ import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
 
 ## Main results
 
-* `Cslib.QueryComplexity.randomizedComplexityOn_gapMajority_le_one`: a uniform coordinate query
+* `Cslib.QueryComplexity.promiseRandomizedComplexity_gapMajority_le_one`: a uniform coordinate query
   has error at most `1/3` on the promise.
 * `Cslib.QueryComplexity.div_three_add_one_le_three_mul_randomizedComplexity_of_gapMajority`:
   every total Boolean completion needs at least `(⌊n / 3⌋ + 1) / 3` queries at error `1/3`.
@@ -69,14 +70,15 @@ private theorem threshold_solves_gapMajority {n : ℕ} (hn : 0 < n) {k : ℕ}
     omega
 
 /-- One uniformly sampled bit solves Gap Majority with error at most `1/3` on its promise.
-The threshold function is a representative for the required labels. -/
-theorem randomizedComplexityOn_gapMajority_le_one {n : ℕ} (hn : 0 < n) :
-    randomizedComplexityOn (1 / 3) (gapMajority n hn).promise
-      (threshold n (n / 3 + 1)) ≤ 1 := by
+Use `promiseRandomizedComplexity_eq_of_solvedBy` to express the bound on the restriction of any
+total Boolean completion to the promise. -/
+theorem promiseRandomizedComplexity_gapMajority_le_one {n : ℕ} (hn : 0 < n) :
+    promiseRandomizedComplexity (1 / 3) (gapMajority n hn) ≤ 1 := by
+  have hf := threshold_solves_gapMajority hn (k := n / 3 + 1) (by omega) (by omega)
+  rw [promiseRandomizedComplexity_eq_of_solvedBy _ _ hf]
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
   let g (i : Fin n) : DecisionTree (Fin n) Bool := .node i (.leaf false) (.leaf true)
   have he (x : BitString n) (i : Fin n) : (g i).eval x = x i := by simp [g]
-  have hf := threshold_solves_gapMajority hn (k := n / 3 + 1) (by omega) (by omega)
   have hnR : (0 : ℝ) < n := by exact_mod_cast hn
   refine (randomizedComplexityOn_le_depth (μ := uniformMixture g) ?_).trans ?_
   · intro x hx
