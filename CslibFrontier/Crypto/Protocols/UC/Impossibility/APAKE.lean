@@ -375,11 +375,15 @@ theorem not_realizes_cleartextAPAKE_fapakeUniform (keyLen : ℕ → ℕ) :
     ¬ Realizes cleartextAPAKE.toProtocol (fapakeUniform keyLen) :=
   not_realizes_fapakeUniform_of_perfectlyComplete keyLen ⟨[]⟩ ⟨[]⟩
     (pInit := 0) (pIn := 0) (pNet := 0) (pSched := Polynomial.C 2)
-    (fun _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
+    (fun _ => by
+      rw [Polynomial.eval_zero]
+      exact .pure _ 0)
     (fun _ x _ => by
       rw [Polynomial.eval_zero]
       cases x <;> exact .pure _ 0)
-    (fun _ _ _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
+    (fun _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact .pure _ 0)
     (fun κ => by simpa only [Polynomial.eval_C] using (cleartextSched_budgets ⟨[]⟩ κ).1)
     (fun κ => cleartextAPAKE_avgServerAcceptProb κ ⟨[]⟩ ⟨[]⟩ threePasswords)
 
@@ -392,11 +396,15 @@ theorem not_realizesWithin_cleartextAPAKE_fapakeUniform (keyLen : ℕ → ℕ) (
     (fun κ => BitString.uniformBits (keyLen κ)) (fun κ k => decide (k.length = keyLen κ))
     ⟨[]⟩ ⟨[]⟩ threePasswords_injective
     (pInit := 0) (pIn := 0) (pNet := 0) (pSched := Polynomial.C 2)
-    (fun _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
+    (fun _ => by
+      rw [Polynomial.eval_zero]
+      exact .pure _ 0)
     (fun _ x _ => by
       rw [Polynomial.eval_zero]
       cases x <;> exact .pure _ 0)
-    (fun _ _ _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
+    (fun _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact .pure _ 0)
     (fun κ => by simpa only [Polynomial.eval_C] using (cleartextSched_budgets ⟨[]⟩ κ).1)
     g (fun _ _ _ => (1 : ℝ≥0) / 10) 0 fun _ _ => ?_
   rw [cleartextAPAKE_avgServerAcceptProb]

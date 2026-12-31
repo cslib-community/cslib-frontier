@@ -73,8 +73,6 @@ Canetti2020 and CanettiFischlin2001 are cited as background context only).
   plain-model UC impossibility background context only.
 -/
 
-public section
-
 namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto Cslib.Probability
@@ -98,7 +96,7 @@ private theorem succProbability_typedPush_le_pull {n : ℕ} {In Out NetQ NetR Ad
 /-- Exact real-world `TypedPush.run` equivalence for `corruptClientEnv` under `dummyAdversary`
 once `4 * b0 + 7 <= fuel` (charging `0` per private sample, `2` per party query, and `4` per
 server network query). -/
-theorem eval_run_corruptClientEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+public theorem eval_run_corruptClientEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1)
     {sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1}
     (uid : APAKEUserId) (sid : PAKESessionId) {n : ℕ} (pwd : Fin (n + 1) → List Bool)
@@ -118,7 +116,7 @@ theorem eval_run_corruptClientEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : 
 /-- Exact real-world `TypedPush.run` equivalence for `corruptServerEnv` under `dummyAdversary`
 once `4 * b1 + 3 <= fuel` (charging `0` per private sample, `2` for `clientSession`, and `4` per
 client network query). -/
-theorem eval_run_corruptServerEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+public theorem eval_run_corruptServerEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1)
     (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
     {sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1}
@@ -138,7 +136,8 @@ theorem eval_run_corruptServerEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : 
 
 /-- Ideal-world zero-timeout persistence for `corruptClientEnv` against any external-query
 `tS1`-bounded simulator `S1` once `2 * b0 * (tS1 + 1) + 7 <= fuel`. -/
-theorem eval_run_corruptClientEnv_typedPush_ideal_none_eq_zero {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+public theorem eval_run_corruptClientEnv_typedPush_ideal_none_eq_zero
+    {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1)
     (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
     {S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1}
@@ -160,7 +159,8 @@ theorem eval_run_corruptClientEnv_typedPush_ideal_none_eq_zero {Key NetQ0 NetR0 
 
 /-- Ideal-world zero-timeout persistence for `corruptServerEnv` against any external-query
 `tS0`-bounded simulator `S0` once `2 * b1 * (tS0 + 1) + 3 <= fuel`. -/
-theorem eval_run_corruptServerEnv_typedPush_ideal_none_eq_zero {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+public theorem eval_run_corruptServerEnv_typedPush_ideal_none_eq_zero
+    {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
     (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
     {S₀ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1}
@@ -187,7 +187,7 @@ dummy-adversary fuels meet `4 * b0 + 7 <= fuel1Real` and `4 * b1 + 3 <= fuel2Rea
 ideal fuel pair `fuel1Ideal, fuel2Ideal : Nat` (no lower bound on ideal fuels, no budget on `S0`),
 every `S1`, `S0`, and every `C0` with `1 notin C0`,
 `avgServerAcceptProb <= 2 / (n + 1) + adv_TP(C = {1}) + adv_TP(C0)`. -/
-theorem avgServerAcceptProb_le_two_div_add_typedPush_advantage
+public theorem avgServerAcceptProb_le_two_div_add_typedPush_advantage
     {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1)
     {sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1}
@@ -268,7 +268,7 @@ if `eps1` and `eps0` bound `typedPushGame (ucTypedPushSystem ...)` on `C = {1}` 
 ideal fuels `fuel1Ideal, fuel2Ideal`, then
 `2 / (n + 1) + eps1 kappa (bInit + bIn + bSched * (bNet + 1) + 4) +
   eps0 kappa (tS + bSched * (tS + 1) + 2) < avgServerAcceptProb` is impossible. -/
-theorem not_indistinguishableWithin_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+public theorem not_indistinguishableWithin_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     {P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1}
     {sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1}
     (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
@@ -324,7 +324,7 @@ theorem not_indistinguishableWithin_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR
 the embedded `ucTypedPushSystem` distinguishing advantage negligible for every polynomial-call
 bounded environment once real-side fuels meet `4 * b0(kappa) + 7` and `4 * b1(kappa) + 3` and
 honest acceptance eventually exceeds `2 / (n + 1) + c` (`c > 0`). -/
-theorem not_negligible_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
+public theorem not_negligible_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     {P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1}
     {sched : PlainAPAKESched NetQ0 NetR0 NetQ1 NetR1}
     (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
@@ -384,7 +384,7 @@ theorem not_negligible_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
 at `C = {1}`, `corruptClientEnv cleartextAPAKE (cleartextSched sid) uid sid pwd` completes with
 `PMF.pure (some true)` for every `11 <= fuel` and times out with `PMF.pure none` for every
 `fuel <= 10`. -/
-theorem cleartextAPAKE_corruptClient_typedPush_fuel_sharpness (uid : APAKEUserId)
+public theorem cleartextAPAKE_corruptClient_typedPush_fuel_sharpness (uid : APAKEUserId)
     (sid : PAKESessionId) {n : ℕ} (pwd : Fin (n + 1) → List Bool) (κ : ℕ) (z : List Bool) :
     (∀ fuel, 11 ≤ fuel →
       (run (ucTypedPushSystem cleartextAPAKE.toProtocol (dummyAdversary 2 _ _) {1}
