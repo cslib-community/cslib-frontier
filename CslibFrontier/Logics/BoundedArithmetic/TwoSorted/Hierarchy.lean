@@ -8,20 +8,20 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.BoundedArithmetic.TwoSorted.Arith
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Two-Sorted Bounded Arithmetic Hierarchy Inclusions, `TV^i`, and `VPV` Bridges
 
 This module builds on `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean` and
-`CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Arith.lean` to prove the main hierarchy
-relationships of Cook and Nguyen ([CookNguyen2010], Chapters 5, 6, and 8):
+`CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Arith.lean` to define `TViModel` / `TV0Model`
+and prove the main hierarchy relationships of Cook and Nguyen ([CookNguyen2010], Chapters 5, 6,
+and 8):
 
 * `V^i ≤ TV^i ≤ V^{i+1}` for every `i : ℕ` (specializing to `V^0 ≤ TV^0 ≤ V^1 ≤ TV^1 ≤ V^2`).
 * Derived schemes in `TV^i`: `Σᵢᴮ-IND` (`i ≥ 0`), `Σᵢ₊₁ᴮ-SMAX`, `Σᵢ₊₁ᴮ-SMIN`, `Σ₀ᴮ-BIT-REC`,
   and `Σᵢ₊₁ᴮ-COMP` (`i ≥ 1`).
 * Bridges from `VPV`: `TV^0 ≤ VPV` and `Σ₀ᴮ-BIT-REC` directly via `limRecVal`.
-* Standard `(ℕ, ℕ)` models witnessing consistency for `2-BASIC`, `V^i`, and `TV^i`.
+* Standard `(ℕ, ℕ)` model `standardTViModel` witnessing consistency for `TV^i`.
 
 All theorem, lemma, and definition locators for `[CookNguyen2010]` follow the September 3, 2008
 author draft numbering (verified against `manual/sources/bounded-arithmetic.md`). Note that the
@@ -33,10 +33,12 @@ formalized soundly for `TV^{i+1}` (`i ≥ 1`), while `VPVModel.sigma0B_bitRec` a
 
 ## Main definitions
 
+* `Cslib.Logic.BoundedArithmetic.TViModel`, `TV0Model`: named-field models for
+  `TV^i = V^0 + Σᵢᴮ-SIND` ([CookNguyen2010], §8C Definitions 8.35-8.36).
 * `Cslib.Logic.BoundedArithmetic.ViModel.toTViModel`, `TViModel.toTViModelLe`, `TViModel.toVi`,
   `VPVModel.toTV0Model`: canonical exposed model-inclusion maps across `V^i`, `TV^i`, and `VPV`.
-* `Cslib.Logic.BoundedArithmetic.standardTwoBasicModel`, `standardViModel`, `standardTViModel`:
-  exposed standard `(ℕ, ℕ)` model witnesses for every hierarchy level `i`.
+* `Cslib.Logic.BoundedArithmetic.standardTViModel`: exposed standard `(ℕ, ℕ)` model witness for
+  every hierarchy level `i`.
 
 ## Main results
 
@@ -55,7 +57,7 @@ formalized soundly for `TV^{i+1}` (`i ≥ 1`), while `VPVModel.sigma0B_bitRec` a
 * Edward Lockhart, `https://github.com/cslib-community/cslib-frontier`
   (`CslibFrontier/Logics/BoundedArithmetic/VPV.lean`, commit
   `cc40325c6eb885d36fc476337a7fc609326ccc66`, Apache-2.0): base `VPV` syntax, semantics,
-  `VPVModel`, and `standardVPVModel` imported read-only via
+  `VPVModel`, and `standardVPVModel` imported via
   `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean` and
   `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Arith.lean`.
 -/
@@ -78,7 +80,22 @@ private theorem realize_ren_eq (I : L2Interp.{u}) {Γ Δ : List Sort2}
     (φ.ren r).Realize I ρ₁ ↔ φ.Realize I ρ₂ := by
   rw [BoundedFormula2.realize_ren, BoundedFormula2.envPull_eq r ρ₂ h]
 
-/-! ### 1. Bit-Level Power-of-Two Addition and `TV^i ≤ V^{i+1}` -/
+/-! ### 1. `TV^i` Models, Bit-Level Power-of-Two Addition, and `TV^i ≤ V^{i+1}` -/
+
+/-- A model of Cook and Nguyen's string-induction theory `TV^i = V^0 + Σᵢᴮ-SIND`
+([CookNguyen2010], §8C Definitions 8.35-8.36). -/
+structure TViModel (i : ℕ) extends V0Model.{u} where
+  /-- `Σᵢᴮ-SIND`: induction along the binary string order up to `Y` for `Σᵢᴮ` formulas. -/
+  sind : ∀ {Δ : List Sort2} (φ : BoundedFormula2 (.str :: Δ)), φ.IsSigmaB i →
+    ∀ (ρ : Env Num Str Δ) (Y : Str),
+      (∀ E : Str, len E = zero → φ.Realize toL2Interp (ScopedEnv.cons E ρ)) →
+      (∀ X X' : Str, toL2Interp.strLt X Y → toL2Interp.IsStrSucc X X' →
+        φ.Realize toL2Interp (ScopedEnv.cons X ρ) → φ.Realize toL2Interp (ScopedEnv.cons X' ρ)) →
+      φ.Realize toL2Interp (ScopedEnv.cons Y ρ)
+
+/-- The base string-induction theory `TV^0 = V^0 + Σ₀ᴮ-SIND` ([CookNguyen2010], §8C
+Definition 8.36). -/
+abbrev TV0Model.{v} := TViModel.{v} 0
 
 private def IsAddPow2 (I : L2Interp.{u}) (L U : I.Str) (r n : I.Num) : Prop :=
   ∃ q : I.Num, I.le r q ∧ I.le q n ∧ ¬ I.bit L q ∧
@@ -87,6 +104,65 @@ private def IsAddPow2 (I : L2Interp.{u}) (L U : I.Str) (r n : I.Num) : Prop :=
     (∀ j : I.Num, I.bit U j ↔ j = q ∨ (I.lt q j ∧ I.bit L j))
 
 namespace ViModel
+
+private theorem exists_setBit {i : ℕ} (M : ViModel.{u} i) {L : M.Str} {p n : M.Num}
+    (hL : M.le (M.len L) n) (hpn : M.lt p n) :
+    ∃ X : M.Str, M.le (M.len X) n ∧ ∀ j : M.Num, M.bit X j ↔ M.bit L j ∨ j = p := by
+  let ψ : BoundedFormula2 [.num, .num, .str] :=
+    .or (.bit (.there (.there .here)) (.var .here)) (.eqNum (.var .here) (.var (.there .here)))
+  obtain ⟨X, hXlen, hXbit⟩ := M.comp0 ψ (by trivial)
+    (ScopedEnv.cons p (ScopedEnv.cons L ScopedEnv.empty)) n
+  refine ⟨X, hXlen, fun j => ?_⟩
+  rw [hXbit j]
+  change M.lt j n ∧ (M.bit L j ∨ j = p) ↔ _
+  exact ⟨(·.2), fun h => ⟨h.elim (fun hL' => M.lt_of_lt_of_le (M.l1 L j hL') hL) (· ▸ hpn), h⟩⟩
+
+private theorem exists_tailSetBit {i : ℕ} (M : ViModel.{u} i) {L : M.Str} {q n : M.Num}
+    (hL : M.le (M.len L) n) (hqn : M.lt q n) :
+    ∃ U : M.Str, M.le (M.len U) n ∧ ∀ j : M.Num, M.bit U j ↔ j = q ∨ (M.lt q j ∧ M.bit L j) := by
+  let ψ : BoundedFormula2 [.num, .num, .str] :=
+    .or (.eqNum (.var .here) (.var (.there .here)))
+      (.and (.ltNum (.var (.there .here)) (.var .here)) (.bit (.there (.there .here)) (.var .here)))
+  obtain ⟨U, hUlen, hUbit⟩ := M.comp0 ψ (by trivial)
+    (ScopedEnv.cons q (ScopedEnv.cons L ScopedEnv.empty)) n
+  refine ⟨U, hUlen, fun j => ?_⟩
+  rw [hUbit j]
+  change M.lt j n ∧ (j = q ∨ M.lt q j ∧ M.bit L j) ↔ _
+  exact ⟨(·.2), fun h => ⟨h.elim (· ▸ hqn) fun ⟨_, hLj⟩ => M.lt_of_lt_of_le (M.l1 L j hLj) hL, h⟩⟩
+
+private theorem exists_bitFlip {i : ℕ} (M : ViModel.{u} i) (A : M.Str) (n : M.Num) :
+    ∃ B : M.Str, M.le (M.len B) n ∧ ∀ j : M.Num, M.lt j n → (M.bit B j ↔ ¬ M.bit A j) := by
+  obtain ⟨B, hBlen, hBbit⟩ := M.comp0 (.not (.bit (.there .here) (.var .here)))
+    (by trivial) (ScopedEnv.cons A ScopedEnv.empty) n
+  exact ⟨B, hBlen, fun j hj => by
+    rw [hBbit j]
+    exact ⟨(·.2), fun h => ⟨hj, h⟩⟩⟩
+
+private theorem strLt_bitFlip {i : ℕ} (M : ViModel.{u} i) {n : M.Num} {X₁ X₂ Y₁ Y₂ : M.Str}
+    (hX₂ : M.le (M.len X₂) n) (hY₂ : M.le (M.len Y₂) n)
+    (h1 : ∀ j, M.lt j n → (M.bit Y₁ j ↔ ¬ M.bit X₁ j))
+    (h2 : ∀ j, M.lt j n → (M.bit Y₂ j ↔ ¬ M.bit X₂ j))
+    (hlt : M.strLt X₁ X₂) : M.strLt Y₂ Y₁ := by
+  by_cases hY₁ : M.le (M.len Y₁) n
+  · rcases hlt with ⟨m, hnX₁, hX₂m, hhi⟩
+    have hmn : M.lt m n := M.lt_of_lt_of_le (M.l1 X₂ m hX₂m) hX₂
+    refine ⟨m, fun hY₂m => ((h2 m hmn).mp hY₂m) hX₂m, (h1 m hmn).mpr hnX₁, fun j hj => ?_⟩
+    by_cases hjn : M.lt j n
+    · rw [h2 j hjn, h1 j hjn, hhi j hj]
+    · exact ⟨fun h => absurd (M.lt_of_lt_of_le (M.l1 Y₂ j h) hY₂) hjn,
+        fun h => absurd (M.lt_of_lt_of_le (M.l1 Y₁ j h) hY₁) hjn⟩
+  · have hlt_len : M.lt n (M.len Y₁) := M.not_le_iff_lt.mp hY₁
+    obtain ⟨q, _, hq⟩ := M.b12 fun h0 => M.not_lt_zero n (h0 ▸ hlt_len)
+    have hnq : M.le n q := (M.b11 n q).mpr (hq.symm ▸ hlt_len)
+    refine ⟨q, fun h => M.not_lt_of_le (M.le_trans hY₂ hnq) (M.l1 Y₂ q h), M.l2 Y₁ q hq,
+      fun j hj => ⟨fun h => absurd (M.l1 Y₂ j h) (M.not_lt_of_le (M.le_trans hY₂
+        (M.le_trans hnq hj.1))), fun h => absurd (M.l1 Y₁ j h)
+          (M.not_lt_of_le (hq ▸ M.succ_le_of_lt hj))⟩⟩
+
+private theorem strLe_fullStr_of_len_le {i : ℕ} (M : ViModel.{u} i) {X F : M.Str} {y : M.Num}
+    (hX : M.le (M.len X) y) (hF : ∀ z, M.bit F z ↔ M.lt z y) : M.strLe X F :=
+  M.strLe_iff_not_strLt.mpr fun ⟨m, hnF, hXm, _⟩ =>
+    hnF ((hF m).mpr (M.lt_of_lt_of_le (M.l1 X m hXm) hX))
 
 private theorem isAddPow2_unique {i : ℕ} (M : ViModel.{u} i) {L U₁ U₂ : M.Str} {r n : M.Num}
     (h1 : IsAddPow2 M.toL2Interp L U₁ r n) (h2 : IsAddPow2 M.toL2Interp L U₂ r n) : U₁ = U₂ := by
@@ -686,7 +762,7 @@ theorem sigmaIB_comp {i : ℕ} (M : TViModel.{u} (i + 1)) {Δ : List Sort2}
       comp := M.sigmaIB_comp }
 
 /-- `TViModel.toVi` preserves the underlying `TwoBasicModel`. -/
-@[simp, ba_simps, scoped grind =]
+@[simp, scoped grind =]
 theorem toVi_toTwoBasicModel {i : ℕ} (M : TViModel.{u} i) :
     M.toVi.toTwoBasicModel = M.toTwoBasicModel := by
   cases i <;> rfl
@@ -1141,66 +1217,11 @@ theorem sigma0B_sind {Δ : List Sort2} (φ : BoundedFormula2 (.str :: Δ)) (hφ 
 
 end VPVModel
 
-/-! ### 4. Standard `(ℕ, ℕ)` Models and Non-Vacuity Witnesses -/
-
-/-- Standard `(ℕ, ℕ)` model of `2-BASIC`, projecting from `standardVPVModel`. -/
-@[expose] noncomputable def standardTwoBasicModel : TwoBasicModel.{0} :=
-  standardVPVModel.toTwoBasicModel
-
-private theorem standardViModel_comp {Δ : List Sort2} (φ : BoundedFormula2 (.num :: Δ))
-    (ρ : Env standardTwoBasicModel.Num standardTwoBasicModel.Str Δ)
-    (y : standardTwoBasicModel.Num) :
-    ∃ X : standardTwoBasicModel.Str,
-      standardTwoBasicModel.le (standardTwoBasicModel.len X) y ∧
-      ∀ z : standardTwoBasicModel.Num, standardTwoBasicModel.bit X z ↔
-        standardTwoBasicModel.lt z y ∧
-          φ.Realize standardTwoBasicModel.toL2Interp (ScopedEnv.cons z ρ) := by
-  classical
-  change ∃ X : ℕ, X.size ≤ y ∧ ∀ z : ℕ, X.testBit z = true ↔ (z ≤ y ∧ z ≠ y) ∧
-    φ.Realize standardTwoBasicModel.toL2Interp (ScopedEnv.cons z ρ)
-  induction y with
-  | zero => exact ⟨0, by simp, fun z => by simp⟩
-  | succ k ih =>
-    obtain ⟨X, hXlen, hXbit⟩ := ih
-    have hXlt : X < 2 ^ k := Nat.size_le.mp hXlen
-    by_cases hk : φ.Realize standardTwoBasicModel.toL2Interp (ScopedEnv.cons k ρ)
-    · refine ⟨X ||| (1 <<< k), ?_, fun (z : ℕ) => ?_⟩
-      · refine Nat.size_le.mpr ?_
-        have h1 : (1 <<< k) < 2 ^ (k + 1) := by
-          rw [Nat.shiftLeft_eq, one_mul, Nat.pow_succ]
-          omega
-        have h2 : 2 ^ k < 2 ^ (k + 1) := by
-          rw [Nat.pow_succ]
-          omega
-        exact Nat.or_lt_two_pow (Nat.lt_trans hXlt h2) h1
-      · simp only [Nat.testBit_or, Nat.testBit_shiftLeft, Bool.or_eq_true, Bool.and_eq_true,
-          decide_eq_true_eq, Nat.testBit_one_eq_true_iff_self_eq_zero]
-        by_cases hzk : z = k
-        · subst hzk
-          simp [hk]
-        · have hne : ¬ (k ≤ z ∧ z - k = 0) := by omega
-          simp only [hne, or_false, hXbit z]
-          exact and_congr_left fun _ => by omega
-    · refine ⟨X, Nat.le_succ_of_le hXlen, fun (z : ℕ) => ?_⟩
-      rw [hXbit z]
-      exact ⟨fun ⟨⟨hle, hne⟩, hP⟩ => ⟨⟨by omega, by omega⟩, hP⟩, fun ⟨⟨hle, hne⟩, hP⟩ =>
-        have hzk : z ≠ k := fun e => hk (e ▸ hP)
-        ⟨⟨by omega, hzk⟩, hP⟩⟩
-
-/-- Standard `(ℕ, ℕ)` model of `V^i` for every `i : ℕ`. -/
-@[expose] noncomputable def standardViModel (i : ℕ) : ViModel.{0} i where
-  toTwoBasicModel := standardTwoBasicModel
-  comp := fun φ _ ρ y => by exact standardViModel_comp φ ρ y
+/-! ### 4. Standard `(ℕ, ℕ)` `TV^i` Model and Non-Vacuity Witnesses -/
 
 /-- Standard `(ℕ, ℕ)` model of `TV^i` for every `i : ℕ`. -/
 @[expose] noncomputable def standardTViModel (i : ℕ) : TViModel.{0} i :=
   (standardViModel (i + 1)).toTViModel
-
-/-- `TwoBasicModel` is consistent (non-empty). -/
-noncomputable instance : Nonempty TwoBasicModel.{0} := ⟨standardTwoBasicModel⟩
-
-/-- `ViModel i` is consistent (non-empty) for every `i : ℕ`. -/
-noncomputable instance (i : ℕ) : Nonempty (ViModel.{0} i) := ⟨standardViModel i⟩
 
 /-- `TViModel i` is consistent (non-empty) for every `i : ℕ`. -/
 noncomputable instance (i : ℕ) : Nonempty (TViModel.{0} i) := ⟨standardTViModel i⟩
