@@ -8,20 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.NormalForm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
+import CslibFrontier.Computability.Complexity.Classes.MIPStar.GaussianStrategy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryEval
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.Quantum.POVM.OutcomeVector
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Zero-gap entangled-value semidecider (`ω* > 1/2`) for CL-sampled games
@@ -33,21 +36,25 @@ criterion (as used in `vidick/MIPRE-formalization`) replaces explicit entangleme
 a single universal description semideciding `1 / 2 < ω*(G(d, λ))` with zero soundness-completeness
 gap on succinct `(d, λ)` inputs.
 
-This module provides `Cslib.Complexity.MIPStar.exists_desc_semidecides_valStar_gt_half` for any
-polynomial-time family of `ℓ`-level CL samplers `sampler : ℕ → CLSampler ℓ` at fixed index `n₀` with
-binary-computable answer bound `ansBound : ℕ → ℕ`. Unlike the fixed-slack Frobenius test in
+This module defines the raw CL-sampled game `Cslib.Complexity.MIPStar.clGameOfDesc` and proves
+`Cslib.Complexity.MIPStar.exists_desc_semidecides_valStar_gt_half` for any polynomial-time family
+of `ℓ`-level CL samplers `sampler : ℕ → CLSampler ℓ` at fixed index `n₀` with binary-computable
+answer bound `ansBound : ℕ → ℕ`. Unlike the fixed-slack Frobenius test in
 `CslibFrontier/Computability/Complexity/Classes/MIPStar/RE.lean`, witnesses certify sub-normalized
-Kraus factors `∑_a (C_a / q)ᴴ (C_a / q) ≤ I` via Hermitian `ℓ¹` diagonal dominance
-(`Cslib.Quantum.posSemidef_of_diagDom`), giving arbitrarily small slack `ε > 0` as `q → ∞`.
+Kraus factors `∑_a (C_a / q)ᴴ (C_a / q) ≤ I` via Hermitian diagonal dominance
+(`Cslib.ForMathlib.Matrix.posSemidef_of_isHermitian_diagDominant` combined with
+`Complex.norm_le_abs_re_add_abs_im`), giving arbitrarily small slack `ε > 0` as `q → ∞`.
 
 ## Main definitions
 
 * `Cslib.Complexity.MIPStar.encSemidecInput`: canonical encoding `encProd Universal.eDesc encNat`.
+* `Cslib.Complexity.MIPStar.clGameOfDesc`: the two-prover game at index `n₀` for a CL sampler `S`,
+  answer bound `T`, and arbitrary decider description `d`.
 
 ## Main results
 
 * `Cslib.Complexity.MIPStar.exists_desc_semidecides_valStar_gt_half`: exact zero-gap `IsRE`
-  semidecider for `(1 / 2 : ℝ) < (clGameOfDesc sampler n₀ ansBound d lam).quantumValue`.
+  semidecider for `(1 / 2 : ℝ) < (clGameOfDesc (sampler lam) n₀ (ansBound lam) d).quantumValue`.
 
 ## References
 
@@ -60,10 +67,12 @@ Kraus factors `∑_a (C_a / q)ᴴ (C_a / q) ≤ I` via Hermitian `ℓ¹` diagona
   `5926bdff5db621f44682a101007ef2fe3ae8d970`, Apache-2.0; architectural/math reference only, no
   code copied).
 * Direct `CslibFrontier` dependencies authored by Christian Reitwiessner
-  (`Foundations/Quantum/POVM/OutcomeVector`, `Halting/RE`, `Complexity/PolyTime/List`), Erik Demaine
-  (`Encodings/Decoder/Partial`, `Complexity/PolyTime/List`), Karn Seth
-  (`Complexity/PolyTime/Int/Binary`, `Complexity/PolyTime/Lookup`,
-  `Complexity/PolyTime/Nat/Binary`), and Renfei Zhou (`Foundations/Data/BitString/Binary`) in
+  (`MIPStar/GaussianStrategy`, `Foundations/Quantum/POVM/OutcomeVector`, `Halting/BitsComputable`,
+  `Halting/RE`, `Complexity/PolyTime/List`), Edward Lockhart (`Halting/BitsComputable`),
+  Erik Demaine (`Encodings/Decoder/Partial`, `Complexity/PolyTime/List`), Karn Seth
+  (`Complexity/PolyTime/Lookup`, `Foundations/Data/List/OfFn`), OpenAI
+  (`Foundations/Data/List/OfFn`), Renfei Zhou (`Foundations/Data/BitString/Binary`), and
+  Vincent Liew (`Foundations/LinearAlgebra/Matrix/PosDef`) in
   `https://github.com/cslib-community/cslib-frontier` (Apache-2.0).
 -/
 
@@ -79,12 +88,63 @@ open scoped Kronecker ComplexOrder
 abbrev encSemidecInput : Universal.Desc × ℕ ↪ List Bool :=
   encProd Universal.eDesc encNat
 
+/-- The two-prover game at index `n₀` for a CL sampler `S`, answer bound `T`, and arbitrary decider
+description `d`. -/
+@[expose] noncomputable def clGameOfDesc {ℓ : ℕ} (S : CLSampler ℓ) (n₀ T : ℕ)
+    (d : Universal.Desc) :
+    TwoProverGame (List Bool) (List Bool) (BoundedAns T) (BoundedAns T) where
+  questions := S.questionBitDist n₀
+  accepts x y a b := DeciderAccepts d n₀ x y a.val b.val
+
+/-! ## Finite-index answer view and seed-to-question-pair map -/
+
+private noncomputable def clFinGame {ℓ : ℕ} (S : CLSampler ℓ) (n₀ T : ℕ) (dD : Universal.Desc) :
+    TwoProverGame (List Bool) (List Bool) (Fin (2 ^ (T + 1))) (Fin (2 ^ (T + 1))) where
+  questions := S.questionBitDist n₀
+  accepts x y a b :=
+    (sentinelFramedGame T (T + 1) (clGameOfDesc S n₀ T dD)).accepts x y
+      ((equivFin (T + 1)).symm a) ((equivFin (T + 1)).symm b)
+
+private noncomputable def clPairFn {ℓ : ℕ} (S : CLSampler ℓ) (n₀ : ℕ)
+    (r : Fin (2 ^ S.dim n₀)) : List Bool × List Bool :=
+  let seed := lowBits (S.dim n₀) r.val
+  (vecToBits ((S.funOf n₀ .alice).eval (bitsToVec (S.dim n₀) seed)),
+    vecToBits ((S.funOf n₀ .bob).eval (bitsToVec (S.dim n₀) seed)))
+
+private theorem clFinGame_quantumValue {ℓ : ℕ} (S : CLSampler ℓ) (n₀ T : ℕ) (dD : Universal.Desc) :
+    (clFinGame S n₀ T dD).quantumValue = (clGameOfDesc S n₀ T dD).quantumValue := by
+  let Gf := sentinelFramedGame T (T + 1) (clGameOfDesc S n₀ T dD)
+  let eqAns := (equivFin (T + 1)).symm
+  rw [← quantumValue_sentinelFramed_eq (B := T + 1) le_rfl]
+  have hEmb : Gf = (clFinGame S n₀ T dD).embedAnswers
+      (fun u => some (eqAns.symm u)) (fun v => some (eqAns.symm v)) := by
+    cases hGf : Gf with
+    | mk qG aG =>
+      have hq : qG = S.questionBitDist n₀ := by
+        simpa [Gf, sentinelFramedGame, TwoProverGame.embedAnswers, clGameOfDesc] using
+          congrArg TwoProverGame.questions hGf.symm
+      subst hq
+      congr 1
+      funext x y u v
+      simp [clFinGame, Gf, hGf, eqAns]
+  change (clFinGame S n₀ T dD).quantumValue = Gf.quantumValue
+  rw [hEmb, TwoProverGame.quantumValue_embedAnswers_eq _ _ _ eqAns eqAns
+    (fun _ => by simp) (fun _ => by simp)]
+
+private theorem clFinGame_questions {ℓ : ℕ} (S : CLSampler ℓ) (n₀ T : ℕ) (dD : Universal.Desc) :
+    (clFinGame S n₀ T dD).questions =
+      (PMF.uniformOfFintype (Fin (2 ^ S.dim n₀))).map (clPairFn S n₀) := by
+  change S.questionBitDist n₀ = _
+  rw [S.questionBitDist_eq_map_uniformBool n₀]
+  relabel_uniform (equivFin (S.dim n₀)) with r
+  have hlow : lowBits (S.dim n₀) (equivFin (S.dim n₀) r).val = List.ofFn r := by
+    rw [lowBits_eq_ofFn_equivFin_symm, Equiv.symm_apply_apply]
+  simp only [clPairFn, hlow, bitsToVec_ofFn]
+
 /-! ## Witness encoding and `PartialDecoder` -/
 
-private abbrev Gauss := ℤ × ℤ
-private abbrev encGauss : Gauss ↪ List Bool := encProd encIntBin encIntBin
-private abbrev GaussMat := List (List Gauss)
-private abbrev encGaussMat : GaussMat ↪ List Bool := encList (encList encGauss)
+private abbrev GaussMat := List (List GaussInt)
+private abbrev encGaussMat : GaussMat ↪ List Bool := encList (encList encGaussInt)
 private abbrev GaussMeas := List (List GaussMat)
 private abbrev encGaussMeas : GaussMeas ↪ List Bool := encList (encList encGaussMat)
 private abbrev HalfCertMeta := ((ℕ × ℕ) × (ℕ × ℕ)) × ((ℕ × ℕ) × ℕ)
@@ -109,39 +169,14 @@ private def partialDecHalfCert : PartialDecoder encHalfCert :=
   let dMeas := PartialDecoder.list (PartialDecoder.list dMat)
   PartialDecoder.pair dMeta (PartialDecoder.pair dMat (PartialDecoder.pair dMeas dMeas))
 
-/-! ## Gaussian-integer arithmetic and Kraus-to-POVM construction -/
-
-private def gToC (z : Gauss) : ℂ := ⟨z.1, z.2⟩
-private def gMul (z w : Gauss) : Gauss := (z.1 * w.1 - z.2 * w.2, z.1 * w.2 + z.2 * w.1)
-private def gConj (z : Gauss) : Gauss := (z.1, -z.2)
-private def gAbsL1 (z : Gauss) : ℤ := (z.1.natAbs : ℤ) + (z.2.natAbs : ℤ)
-private def gSqNorm (z : Gauss) : ℤ := z.1 * z.1 + z.2 * z.2
-
-private theorem gToC_mul (z w : Gauss) : gToC (gMul z w) = gToC z * gToC w := by
-  apply Complex.ext <;> simp [gToC, gMul]
-
-private theorem gToC_conj (z : Gauss) : gToC (gConj z) = star (gToC z) := by
-  apply Complex.ext <;> simp [gToC, gConj]
-
-private theorem gSqNorm_cast (z : Gauss) : (gSqNorm z : ℝ) = ‖gToC z‖ ^ 2 := by
-  rw [Complex.sq_norm, Complex.normSq_apply, gSqNorm]
-  simp [gToC]
-
-private theorem gAbsL1_cast (z : Gauss) : (gAbsL1 z : ℝ) = |(gToC z).re| + |(gToC z).im| := by
-  simp [gAbsL1, gToC]
-
-private theorem list_sum_map_range {M : Type*} [AddCommMonoid M] (n : ℕ) (f : ℕ → M) :
-    ((List.range n).map f).sum = ∑ i : Fin n, f i.val :=
-  (List.sum_map_range_eq_sum_range n f).trans (Fin.sum_univ_eq_sum_range f n).symm
-
 /-! ## Polynomial-time certificate checker -/
 
-private def matAt (M : GaussMat) (i j : ℕ) : Gauss := ((M[i]?).getD [])[j]?.getD (0, 0)
+private def matAt (M : GaussMat) (i j : ℕ) : GaussInt := ((M[i]?).getD [])[j]?.getD gZero
 
 private noncomputable def matToC (d₁ d₂ : ℕ) (M : GaussMat) : Matrix (Fin d₁) (Fin d₂) ℂ :=
-  fun i j => gToC (matAt M i j)
+  fun i j => gToComplex (matAt M i j)
 
-private def gramEntry (d nAns q : ℕ) (Mlist : List GaussMat) (i j : ℕ) : Gauss :=
+private def gramEntry (d nAns q : ℕ) (Mlist : List GaussMat) (i j : ℕ) : GaussInt :=
   let sRe := ((List.range nAns).map fun a =>
     ((List.range d).map fun k =>
       (gMul (gConj (matAt (Mlist[a]?.getD []) k i)) (matAt (Mlist[a]?.getD []) k j)).1).sum).sum
@@ -169,7 +204,7 @@ private def ampSq (dA dB : ℕ) (V CA DB : GaussMat) : ℤ :=
 
 private def stateNormSqInt (dA dB : ℕ) (V : GaussMat) : ℤ :=
   ((List.range dA).map fun i =>
-    ((List.range dB).map fun j => gSqNorm (matAt V i j)).sum).sum
+    ((List.range dB).map fun j => gNormSq (matAt V i j)).sum).sum
 
 private def accPairBool (n₀ T T1 bD : ℕ) (dD : Universal.Desc)
     (xy : List Bool × List Bool) (aIdx bIdx : ℕ) : Bool :=
@@ -230,15 +265,15 @@ private def checkHalfCert {ℓ : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ : 
     allDiagDomPOVM W.1.2.1.2 W.1.1.2.2 W.1.2.2 ((pairs.map Prod.snd).dedup).length W.2.2.2 &&
     decide (0 < normSq) && decide ((W.1.1.2.1 : ℤ) * (W.1.2.2 : ℤ) ^ 4 * normSq < 2 * raw)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_matAt {α : Type} {enc : α ↪ List Bool}
     {M : α → GaussMat} {i j : α → ℕ}
     (hM : ComputableInPolyTime M enc encGaussMat)
     (hi : ComputableInPolyTime i enc encUnary) (hj : ComputableInPolyTime j enc encUnary) :
-    ComputableInPolyTime (fun a => matAt (M a) (i a) (j a)) enc encGauss := by
-  polytime [matAt]
+    ComputableInPolyTime (fun a => matAt (M a) (i a) (j a)) enc encGaussInt := by
+  polytime [matAt, gZero]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_gramEntry {α : Type} {enc : α ↪ List Bool}
     {d nAns q i j : α → ℕ} {Mlist : α → List GaussMat}
     (hd : ComputableInPolyTime d enc encUnary) (hn : ComputableInPolyTime nAns enc encUnary)
@@ -246,13 +281,13 @@ private theorem computableInPolyTime_gramEntry {α : Type} {enc : α ↪ List Bo
     (hM : ComputableInPolyTime Mlist enc (encList encGaussMat))
     (hi : ComputableInPolyTime i enc encUnary) (hj : ComputableInPolyTime j enc encUnary) :
     ComputableInPolyTime (fun a => gramEntry (d a) (nAns a) (q a) (Mlist a) (i a) (j a))
-      enc encGauss := by
-  unfold gramEntry gMul gConj
+      enc encGaussInt := by
+  unfold gramEntry
   have _ : ComputableInPolyTime (fun a => (q a : ℤ)) enc encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp hq
   polytime
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_isDiagDomPOVM {α : Type} {enc : α ↪ List Bool}
     {d nAns q : α → ℕ} {Mlist : α → List GaussMat}
     (hd : ComputableInPolyTime d enc encUnary) (hn : ComputableInPolyTime nAns enc encUnary)
@@ -268,13 +303,9 @@ private theorem computableInPolyTime_isDiagDomPOVM {α : Type} {enc : α ↪ Lis
         else gAbsL1 (gramEntry (d p.1) (nAns p.1) (q p.1) (Mlist p.1) p.2 j)).sum ≤
           (gramEntry (d p.1) (nAns p.1) (q p.1) (Mlist p.1) p.2 p.2).1))
     ?_ ComputableInPolyTime.id' (by polytime)
-  have _ : ComputableInPolyTime gAbsL1 encGauss encIntBin := by
-    have _ : ComputableInPolyTime (fun z : ℤ => (z.natAbs : ℤ)) encIntBin encIntBin :=
-      ComputableInPolyTime.intBin_natCast.comp ComputableInPolyTime.intBin_natAbs
-    polytime [gAbsL1]
   polytime
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_allDiagDomPOVM {α : Type} {enc : α ↪ List Bool}
     {d nAns q n : α → ℕ} {M : α → GaussMeas}
     (hd : ComputableInPolyTime d enc encUnary) (hnA : ComputableInPolyTime nAns enc encUnary)
@@ -288,7 +319,7 @@ private theorem computableInPolyTime_allDiagDomPOVM {α : Type} {enc : α ↪ Li
     (test := fun p : α × ℕ => isDiagDomPOVM (d p.1) (nAns p.1) (q p.1) ((M p.1)[p.2]?.getD []))
     (by polytime) ComputableInPolyTime.id' (by polytime)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_ampSq {α : Type} {enc : α ↪ List Bool}
     {dA dB : α → ℕ} {V CA DB : α → GaussMat}
     (hdA : ComputableInPolyTime dA enc encUnary) (hdB : ComputableInPolyTime dB enc encUnary)
@@ -296,9 +327,9 @@ private theorem computableInPolyTime_ampSq {α : Type} {enc : α ↪ List Bool}
     (hCA : ComputableInPolyTime CA enc encGaussMat)
     (hDB : ComputableInPolyTime DB enc encGaussMat) :
     ComputableInPolyTime (fun a => ampSq (dA a) (dB a) (V a) (CA a) (DB a)) enc encIntBin := by
-  polytime [ampSq, gMul]
+  polytime [ampSq]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_accPairBool {α : Type} {enc : α ↪ List Bool} (n₀ : ℕ)
     {T T1 bD aIdx bIdx : α → ℕ} {dD : α → Universal.Desc} {xy : α → List Bool × List Bool}
     (hT : ComputableInPolyTime T enc encNat) (hT1 : ComputableInPolyTime T1 enc encUnary)
@@ -321,7 +352,7 @@ private theorem computableInPolyTime_accPairBool {α : Type} {enc : α ↪ List 
     polytime
   polytime
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_rawScoreInt {α : Type} {enc : α ↪ List Bool} (n₀ : ℕ)
     {T T1 bD nAns dA dB : α → ℕ} {dD : α → Universal.Desc}
     {pairs : α → List (List Bool × List Bool)} {V : α → GaussMat} {C D : α → GaussMeas}
@@ -337,7 +368,7 @@ private theorem computableInPolyTime_rawScoreInt {α : Type} {enc : α ↪ List 
       enc encIntBin := by
   polytime [rawScoreInt]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_seedRunsOf {α : Type} {enc : α ↪ List Bool} (ℓ n₀ : ℕ)
     {bS nSeeds sU : α → ℕ} {dS : α → Universal.Desc}
     (hbS : ComputableInPolyTime bS enc encUnary) (hnS : ComputableInPolyTime nSeeds enc encUnary)
@@ -351,7 +382,7 @@ private theorem computableInPolyTime_seedRunsOf {α : Type} {enc : α ↪ List B
       (ComputableInPolyTime.unary_to_binary.comp (by polytime))
   polytime [seedRunsOf]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_seedPairsOf {α : Type} {enc : α ↪ List Bool} (ℓ n₀ : ℕ)
     {bS nSeeds sU : α → ℕ} {dS : α → Universal.Desc}
     (hbS : ComputableInPolyTime bS enc encUnary) (hnS : ComputableInPolyTime nSeeds enc encUnary)
@@ -385,15 +416,9 @@ private theorem computableInPolyTime_checkHalfCert {ℓ : ℕ} (sampler : ℕ �
       min (ansBound p.1.2 + 1) p.2.1.1.2.2) encIn encUnary :=
     (ComputableInPolyTime.binary_min_unary' (by polytime) (by polytime)).of_enc_eq fun _ =>
       congrArg encUnary (Nat.min_comm _ _)
-  have _ := computableInPolyTime_pow2Capped (cap := fun p : (Universal.Desc × ℕ) × HalfCert =>
-    p.2.1.1.2.1 + 1) (k := fun p => ofBits ((Universal.runWord (sampler p.1.2).desc
-      (encIndexedCLQuery (n₀, .dimension)) p.2.1.1.1.1).getD [])) (by polytime) hs
-  have _ := computableInPolyTime_pow2Capped (cap := fun p : (Universal.Desc × ℕ) × HalfCert =>
-    p.2.1.1.2.2 + 1) (k := fun p => ansBound p.1.2 + 1) (by polytime) (by polytime)
   have _ : ComputableInPolyTime (fun p : (Universal.Desc × ℕ) × HalfCert =>
       stateNormSqInt p.2.1.2.1.1 p.2.1.2.1.2 p.2.2.1) encIn encIntBin := by
-    unfold stateNormSqInt gSqNorm
-    polytime
+    polytime [stateNormSqInt]
   have _ : ComputableInPolyTime (fun p : (Universal.Desc × ℕ) × HalfCert =>
       (p.2.1.1.2.1 : ℤ)) encIn encIntBin :=
     ComputableInPolyTime.intBin_natCast_unary.comp (by polytime)
@@ -415,22 +440,23 @@ private theorem computableInPolyTime_checkHalfCert {ℓ : ℕ} (sampler : ℕ �
 /-! ## Soundness of `checkHalfCert` -/
 
 private theorem gramEntry_cast {d nAns q : ℕ} (Mlist : List GaussMat) (i j : Fin d) :
-    gToC (gramEntry d nAns q Mlist i j) =
+    gToComplex (gramEntry d nAns q Mlist i j) =
       ((q : ℂ) ^ 2 • (1 : Matrix (Fin d) (Fin d) ℂ) -
         ∑ a : Fin nAns,
           (matToC d d (Mlist[a.val]?.getD []))ᴴ * matToC d d (Mlist[a.val]?.getD [])) i j := by
   have h1 (a : Fin nAns) :
       ((matToC d d (Mlist[a.val]?.getD []))ᴴ * matToC d d (Mlist[a.val]?.getD [])) i j =
-        ∑ k : Fin d, gToC (gMul (gConj (matAt (Mlist[a.val]?.getD []) k i))
+        ∑ k : Fin d, gToComplex (gMul (gConj (matAt (Mlist[a.val]?.getD []) k i))
           (matAt (Mlist[a.val]?.getD []) k j)) := by
-    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, matToC, gToC_mul, gToC_conj]
+    simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, matToC, gToComplex_mul,
+      gToComplex_conj]
   apply Complex.ext
-  · simp only [gramEntry, gToC, Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply,
-      Matrix.sum_apply, h1, list_sum_map_range, Int.cast_sub, Int.cast_sum, Complex.sub_re,
+  · simp only [gramEntry, gToComplex, Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply,
+      Matrix.sum_apply, h1, List.sum_map_range, Int.cast_sub, Int.cast_sum, Complex.sub_re,
       Complex.re_sum, smul_eq_mul, sq]
     split_ifs with hij <;> simp_all [Fin.val_ne_of_ne]
-  · simp only [gramEntry, gToC, Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply,
-      Matrix.sum_apply, h1, list_sum_map_range, Int.cast_neg, Int.cast_sum, Complex.sub_im,
+  · simp only [gramEntry, gToComplex, Matrix.sub_apply, Matrix.smul_apply, Matrix.one_apply,
+      Matrix.sum_apply, h1, List.sum_map_range, Int.cast_neg, Int.cast_sum, Complex.sub_im,
       Complex.im_sum, smul_eq_mul, sq]
     split_ifs <;> simp
 
@@ -454,17 +480,17 @@ private theorem povmRem_posSemidef_of_isDiagDom {d nAns q : ℕ} (hq : 0 < q)
       exact Finset.sum_congr rfl fun a _ =>
         (Matrix.posSemidef_conjTranspose_mul_self _).isHermitian.eq
   have hHpsd : H.PosSemidef := by
-    refine posSemidef_of_diagDom hHerm fun i => ?_
+    refine Cslib.ForMathlib.Matrix.posSemidef_of_isHermitian_diagDominant hHerm fun i => ?_
     simp only [isDiagDomPOVM, List.all_eq_true, List.mem_range, decide_eq_true_eq] at hdom
     have hreal : (((List.range d).map fun j =>
         if j == i.val then 0 else gAbsL1 (gramEntry d nAns q Mlist i.val j)).sum : ℝ) ≤
         ((gramEntry d nAns q Mlist i.val i.val).1 : ℝ) := by exact_mod_cast hdom i.val i.isLt
-    have hdiag : ((gramEntry d nAns q Mlist i.val i.val).1 : ℝ) = (H i i).re := by
+    have hdiag : ((gramEntry d nAns q Mlist i.val i.val).1 : ℝ) = RCLike.re (H i i) := by
       have := congrArg Complex.re (gramEntry_cast (d := d) (nAns := nAns) (q := q) Mlist i i)
-      simpa [H, gToC] using this
+      simpa [H, gToComplex] using this
     rw [← hdiag, sum_erase_eq_sum_ite]
     refine le_trans ?_ hreal
-    rw [list_sum_map_range, Int.cast_sum]
+    rw [List.sum_map_range, Int.cast_sum]
     refine Finset.sum_le_sum fun j _ => ?_
     by_cases hji : j = i
     · subst hji
@@ -472,7 +498,7 @@ private theorem povmRem_posSemidef_of_isDiagDom {d nAns q : ℕ} (hq : 0 < q)
     · have hne : (j.val == i.val) = false := beq_false_of_ne (Fin.val_ne_of_ne hji)
       simp only [hji, ↓reduceIte, hne, Bool.false_eq_true, gAbsL1_cast,
         gramEntry_cast (d := d) (nAns := nAns) (q := q) Mlist i j]
-      exact le_rfl
+      exact Complex.norm_le_abs_re_add_abs_im (H i j)
   have hscale : (1 - ∑ a : Fin nAns,
       (((q : ℂ)⁻¹ • matToC d d (Mlist[a.val]?.getD []))ᴴ *
         ((q : ℂ)⁻¹ • matToC d d (Mlist[a.val]?.getD [])))) =
@@ -491,18 +517,18 @@ private theorem povmRem_posSemidef_of_isDiagDom {d nAns q : ℕ} (hq : 0 < q)
 
 private theorem ampSq_cast_eq_norm_sq {dA dB : ℕ} (V CA DB : GaussMat) :
     (ampSq dA dB V CA DB : ℝ) =
-      (star (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2)) ⬝ᵥ
+      (star (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2)) ⬝ᵥ
         ((((matToC dA dA CA)ᴴ * matToC dA dA CA) ⊗ₖ
           ((matToC dB dB DB)ᴴ * matToC dB dB DB)) *ᵥ
-          fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))).re := by
-  let v : Fin dA × Fin dB → ℂ := fun p => gToC (matAt V p.1 p.2)
+          fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))).re := by
+  let v : Fin dA × Fin dB → ℂ := fun p => gToComplex (matAt V p.1 p.2)
   let M := matToC dA dA CA ⊗ₖ matToC dB dB DB
   let w : Fin dA × Fin dB → ℂ := M *ᵥ v
   have hw (k : Fin dA) (l : Fin dB) :
       w (k, l) = ∑ i : Fin dA, ∑ j : Fin dB,
-        gToC (gMul (gMul (matAt CA k i) (matAt DB l j)) (matAt V i j)) := by
+        gToComplex (gMul (gMul (matAt CA k i) (matAt DB l j)) (matAt V i j)) := by
     simp only [w, M, mulVec, dotProduct, Fintype.sum_prod_type, kroneckerMap_apply, v, matToC,
-      gToC_mul]
+      gToComplex_mul]
   have hnorm : ∑ k : Fin dA, ∑ l : Fin dB, ‖w (k, l)‖ ^ 2 =
       (star v ⬝ᵥ ((Mᴴ * M) *ᵥ v)).re := by
     have hdot : star w ⬝ᵥ w = star v ⬝ᵥ ((Mᴴ * M) *ᵥ v) := by
@@ -516,16 +542,16 @@ private theorem ampSq_cast_eq_norm_sq {dA dB : ℕ} (V CA DB : GaussMat) :
       Mᴴ * M := by
     simp only [M, Matrix.conjTranspose_kronecker, Matrix.mul_kronecker_mul]
   rw [hk, ← hnorm]
-  simp only [ampSq, list_sum_map_range, Int.cast_sum, Int.cast_add, Int.cast_mul]
+  simp only [ampSq, List.sum_map_range, Int.cast_sum, Int.cast_add, Int.cast_mul]
   refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
   rw [hw k l, Complex.sq_norm, Complex.normSq_apply]
-  simp only [Complex.re_sum, Complex.im_sum, gToC]
+  simp only [Complex.re_sum, Complex.im_sum, gToComplex]
 
 private theorem stateNormSq_cast_eq_norm_sq {dA dB : ℕ} (V : GaussMat) :
     (stateNormSqInt dA dB V : ℝ) =
-      ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖ ^ 2 := by
+      ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖ ^ 2 := by
   rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-  simp only [stateNormSqInt, list_sum_map_range, Int.cast_sum, gSqNorm_cast]
+  simp only [stateNormSqInt, List.sum_map_range, Int.cast_sum, gNormSq_cast]
 
 private theorem povmOfKraus_prob_ge {dA dB nAns q : ℕ} (hnA : 0 < nAns) (hq : 0 < q)
     (CA : Fin nAns → GaussMat) (DB : Fin nAns → GaussMat)
@@ -533,36 +559,26 @@ private theorem povmOfKraus_prob_ge {dA dB nAns q : ℕ} (hnA : 0 < nAns) (hq : 
       (((q : ℂ)⁻¹ • matToC dA dA (CA a))ᴴ * ((q : ℂ)⁻¹ • matToC dA dA (CA a)))).PosSemidef)
     (hremB : (1 - ∑ b : Fin nAns,
       (((q : ℂ)⁻¹ • matToC dB dB (DB b))ᴴ * ((q : ℂ)⁻¹ • matToC dB dB (DB b)))).PosSemidef)
-    (V : GaussMat) (hnorm : 0 < ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖)
+    (V : GaussMat)
+    (hnorm : 0 < ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖)
     (a b : Fin nAns) :
     (ampSq dA dB V (CA a) (DB b) : ℝ) ≤
-      ((q : ℝ) ^ 4 * ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖ ^ 2) *
-        (((POVM.ofKraus hnA (fun a' => (q : ℂ)⁻¹ • matToC dA dA (CA a')) hremA).kronecker
-          (POVM.ofKraus hnA (fun b' => (q : ℂ)⁻¹ • matToC dB dB (DB b')) hremB)).prob
-          (((‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖⁻¹ : ℝ) : ℂ) •
-            WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))) (a, b)) := by
-  let vVec : EuclideanSpace ℂ (Fin dA × Fin dB) := WithLp.toLp 2 (fun p => gToC (matAt V p.1 p.2))
+      ((q : ℝ) ^ 4 *
+          ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖ ^ 2) *
+        (((POVM.ofKraus (⟨0, hnA⟩ : Fin nAns)
+              (fun a' => (q : ℂ)⁻¹ • matToC dA dA (CA a')) hremA).kronecker
+          (POVM.ofKraus (⟨0, hnA⟩ : Fin nAns)
+              (fun b' => (q : ℂ)⁻¹ • matToC dB dB (DB b')) hremB)).prob
+          (((‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖⁻¹ : ℝ) : ℂ) •
+            WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))) (a, b)) := by
+  let vVec : EuclideanSpace ℂ (Fin dA × Fin dB) :=
+    WithLp.toLp 2 (fun p => gToComplex (matAt V p.1 p.2))
   let ψ : EuclideanSpace ℂ (Fin dA × Fin dB) := ((‖vVec‖⁻¹ : ℝ) : ℂ) • vVec
   let A := (q : ℂ)⁻¹ • matToC dA dA (CA a)
   let B := (q : ℂ)⁻¹ • matToC dB dB (DB b)
-  let MA := POVM.ofKraus hnA (fun a' => (q : ℂ)⁻¹ • matToC dA dA (CA a')) hremA
-  let MB := POVM.ofKraus hnA (fun b' => (q : ℂ)⁻¹ • matToC dB dB (DB b')) hremB
-  have hdiff : (MA.effect a ⊗ₖ MB.effect b - (Aᴴ * A) ⊗ₖ (Bᴴ * B)).PosSemidef := by
-    have hdecomp : MA.effect a ⊗ₖ MB.effect b - (Aᴴ * A) ⊗ₖ (Bᴴ * B) =
-        (MA.effect a - Aᴴ * A) ⊗ₖ MB.effect b + (Aᴴ * A) ⊗ₖ (MB.effect b - Bᴴ * B) := by
-      rw [Matrix.sub_kronecker, Matrix.kronecker_sub]
-      abel
-    rw [hdecomp]
-    exact ((POVM.ofKraus_effect_ge hnA _ hremA a).kronecker (MB.posSemidef b)).add
-      ((Matrix.posSemidef_conjTranspose_mul_self A).kronecker
-        (POVM.ofKraus_effect_ge hnA _ hremB b))
-  have hnn :
-      0 ≤ (star ψ.ofLp ⬝ᵥ ((MA.effect a ⊗ₖ MB.effect b - (Aᴴ * A) ⊗ₖ (Bᴴ * B)) *ᵥ ψ.ofLp)).re :=
-    (Complex.nonneg_iff.mp (hdiff.dotProduct_mulVec_nonneg ψ.ofLp)).1
-  have hsub : (star ψ.ofLp ⬝ᵥ (((Aᴴ * A) ⊗ₖ (Bᴴ * B)) *ᵥ ψ.ofLp)).re ≤
-      ((MA.kronecker MB).prob ψ (a, b)) := by
-    simp only [Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re] at hnn
-    exact sub_nonneg.mp hnn
+  have hsub := POVM.gram_kronecker_le_ofKraus_prob (⟨0, hnA⟩ : Fin nAns) (⟨0, hnA⟩ : Fin nAns)
+    (fun a' => (q : ℂ)⁻¹ • matToC dA dA (CA a')) (fun b' => (q : ℂ)⁻¹ • matToC dB dB (DB b'))
+    hremA hremB ψ a b
   have hsc : (ampSq dA dB V (CA a) (DB b) : ℝ) =
       ((q : ℝ) ^ 4 * ‖vVec‖ ^ 2) * (star ψ.ofLp ⬝ᵥ (((Aᴴ * A) ⊗ₖ (Bᴴ * B)) *ᵥ ψ.ofLp)).re := by
     rw [ampSq_cast_eq_norm_sq]
@@ -589,7 +605,8 @@ private noncomputable def krausPOVM {d nAns q : ℕ} (hnA : 0 < nAns) (hq : 0 < 
     (x : List Bool) : POVM (Fin nAns) (Fin d) :=
   if hx : x ∈ qs then
     let idx := qs.idxOf x
-    POVM.ofKraus hnA (fun a => (q : ℂ)⁻¹ • matToC d d ((M[idx]?.getD [])[a.val]?.getD []))
+    POVM.ofKraus (⟨0, hnA⟩ : Fin nAns)
+      (fun a => (q : ℂ)⁻¹ • matToC d d ((M[idx]?.getD [])[a.val]?.getD []))
       (povmRem_posSemidef_of_isDiagDom hq _ (by
         simp only [allDiagDomPOVM, List.all_eq_true, List.mem_range] at hok
         exact hok idx (List.idxOf_lt_length_of_mem hx)))
@@ -620,11 +637,10 @@ private theorem seedPairsOf_eq_ofFn {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (S : CLSample
   simp only [seedPairsOf, seedRunsOf, List.getElem_map, List.getElem_range, List.getElem_ofFn,
     hwA, hwB, Option.getD_some, heqA, heqB, clPairFn, CLFun.truncate_self]
 
-private theorem accPairBool_implies_clFinGame {ℓ : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ bD : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ) (xy : List Bool × List Bool)
-    (a b : Fin (2 ^ (ansBound lam + 1)))
-    (h : accPairBool n₀ (ansBound lam) (ansBound lam + 1) bD dD xy a.val b.val = true) :
-    (clFinGame sampler n₀ ansBound dD lam).accepts xy.1 xy.2 a b := by
+private theorem accPairBool_implies_clFinGame {ℓ : ℕ} (S : CLSampler ℓ) (n₀ T bD : ℕ)
+    (dD : Universal.Desc) (xy : List Bool × List Bool) (a b : Fin (2 ^ (T + 1)))
+    (h : accPairBool n₀ T (T + 1) bD dD xy a.val b.val = true) :
+    (clFinGame S n₀ T dD).accepts xy.1 xy.2 a b := by
   simp only [accPairBool, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨hoA, hoB⟩, hlenA⟩, hlenB⟩, hrun⟩ := h
   obtain ⟨ua, hua⟩ := Option.isSome_iff_exists.mp hoA
@@ -636,12 +652,13 @@ private theorem accPairBool_implies_clFinGame {ℓ : ℕ} (sampler : ℕ → CLS
 
 private noncomputable def certStrategy {dA dB nAns q : ℕ} (hnA : 0 < nAns) (hq : 0 < q)
     (V : GaussMat) (C D : GaussMeas) (qsA qsB : List (List Bool))
-    (hvPos : 0 < ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖)
+    (hvPos : 0 < ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖)
     (hokA : allDiagDomPOVM dA nAns q qsA.length C = true)
     (hokB : allDiagDomPOVM dB nAns q qsB.length D = true) :
     QuantumStrategy (List Bool) (List Bool) (Fin nAns) (Fin nAns) (Fin dA) (Fin dB) where
-  state := ((‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖⁻¹ : ℝ) : ℂ) •
-    WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))
+  state :=
+    ((‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖⁻¹ : ℝ) : ℂ) •
+      WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))
   norm_state := by
     rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hvPos),
       inv_mul_cancel₀ hvPos.ne']
@@ -649,30 +666,27 @@ private noncomputable def certStrategy {dA dB nAns q : ℕ} (hnA : 0 < nAns) (hq
   bob := krausPOVM hnA hq D qsB hokB
 
 open scoped Classical in
-private theorem rawScoreInt_le_strat_sum {ℓ dA dB q : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ bD : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ) (hq : 0 < q) (V : GaussMat)
-    (C D : GaussMeas)
-    (hvPos : 0 < ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖)
-    (hokA : allDiagDomPOVM dA (2 ^ (ansBound lam + 1)) q
-      (((List.ofFn (clPairFn (sampler lam) n₀)).map Prod.fst).dedup).length C = true)
-    (hokB : allDiagDomPOVM dB (2 ^ (ansBound lam + 1)) q
-      (((List.ofFn (clPairFn (sampler lam) n₀)).map Prod.snd).dedup).length D = true) :
-    let S := sampler lam
-    let T := ansBound lam
+private theorem rawScoreInt_le_strat_sum {ℓ dA dB q : ℕ} (S : CLSampler ℓ) (n₀ T bD : ℕ)
+    (dD : Universal.Desc) (hq : 0 < q) (V : GaussMat) (C D : GaussMeas)
+    (hvPos : 0 < ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖)
+    (hokA : allDiagDomPOVM dA (2 ^ (T + 1)) q
+      (((List.ofFn (clPairFn S n₀)).map Prod.fst).dedup).length C = true)
+    (hokB : allDiagDomPOVM dB (2 ^ (T + 1)) q
+      (((List.ofFn (clPairFn S n₀)).map Prod.snd).dedup).length D = true) :
     let pairs := List.ofFn (clPairFn S n₀)
     let strat := certStrategy (Nat.two_pow_pos (T + 1)) hq V C D
       ((pairs.map Prod.fst).dedup) ((pairs.map Prod.snd).dedup) hvPos hokA hokB
     (rawScoreInt n₀ T (T + 1) bD (2 ^ (T + 1)) dA dB dD pairs V C D : ℝ) ≤
-      ((q : ℝ) ^ 4 * ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToC (matAt V p.1 p.2))‖ ^ 2) *
+      ((q : ℝ) ^ 4 *
+          ‖WithLp.toLp 2 (fun p : Fin dA × Fin dB => gToComplex (matAt V p.1 p.2))‖ ^ 2) *
         ∑ r : Fin (2 ^ S.dim n₀), ∑ a : Fin (2 ^ (T + 1)), ∑ b : Fin (2 ^ (T + 1)),
-          if (clFinGame sampler n₀ ansBound dD lam).accepts
-              (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b then
+          if (clFinGame S n₀ T dD).accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b then
             strat.prob (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b
           else 0 := by
-  intro S T pairs strat
+  intro pairs strat
   dsimp only [rawScoreInt]
   rw [List.map_ofFn, List.sum_ofFn]
-  simp only [Function.comp_apply, list_sum_map_range, Int.cast_sum, Finset.mul_sum]
+  simp only [Function.comp_apply, List.sum_map_range, Int.cast_sum, Finset.mul_sum]
   refine Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun a _ => Finset.sum_le_sum fun b _ => ?_
   have hmem : clPairFn S n₀ r ∈ pairs := List.mem_ofFn.mpr ⟨r, rfl⟩
   have hprA : (clPairFn S n₀ r).1 ∈ (pairs.map Prod.fst).dedup :=
@@ -680,7 +694,7 @@ private theorem rawScoreInt_le_strat_sum {ℓ dA dB q : ℕ} (sampler : ℕ → 
   have hprB : (clPairFn S n₀ r).2 ∈ (pairs.map Prod.snd).dedup :=
     List.mem_dedup.mpr (List.mem_map.mpr ⟨_, hmem, rfl⟩)
   by_cases hacc : accPairBool n₀ T (T + 1) bD dD (clPairFn S n₀ r) a.val b.val = true
-  · have hG := accPairBool_implies_clFinGame sampler n₀ bD ansBound dD lam _ a b hacc
+  · have hG := accPairBool_implies_clFinGame S n₀ T bD dD _ a b hacc
     simp only [hacc, hG, ↓reduceIte]
     simpa only [QuantumStrategy.prob, strat, certStrategy, krausPOVM, hprA, hprB, ↓reduceDIte] using
       povmOfKraus_prob_ge (Nat.two_pow_pos (T + 1)) hq
@@ -698,7 +712,7 @@ private theorem rawScoreInt_le_strat_sum {ℓ dA dB q : ℕ} (sampler : ℕ → 
 private theorem soundness_checkHalfCert {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler : ℕ → CLSampler ℓ)
     (n₀ : ℕ) (ansBound : ℕ → ℕ) {dD : Universal.Desc} {lam : ℕ} {W : HalfCert}
     (hW : checkHalfCert sampler n₀ ansBound dD lam W = true) :
-    (1 / 2 : ℝ) < (clGameOfDesc sampler n₀ ansBound dD lam).quantumValue := by
+    (1 / 2 : ℝ) < (clGameOfDesc (sampler lam) n₀ (ansBound lam) dD).quantumValue := by
   classical
   rcases W with ⟨⟨⟨⟨bS, bD⟩, ⟨nSeeds, nAns⟩⟩, ⟨⟨dA, dB⟩, q⟩⟩, ⟨V, ⟨C, D⟩⟩⟩
   simp only [checkHalfCert, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
@@ -715,10 +729,10 @@ private theorem soundness_checkHalfCert {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler 
       (Universal.runWord_mono (Nat.le_max_right bS t') ht'))
     simp only [hw, Option.getD_some, heq, ofBits_encNat]
   have h2s : 2 ^ S.dim n₀ = nSeeds := by
-    rw [hs_eq, pow2Capped_eq (Nat.succ_pos _)] at hpowS
+    rw [hs_eq, pow2Capped_eq] at hpowS
     omega
   have h2T : 2 ^ (T + 1) = nAns := by
-    rw [pow2Capped_eq (Nat.succ_pos _)] at hpowA
+    rw [pow2Capped_eq] at hpowA
     omega
   have hsU : min (S.dim n₀) nSeeds = S.dim n₀ := Nat.min_eq_left (h2s ▸ Nat.lt_two_pow_self.le)
   have hT1 : min (T + 1) nAns = T + 1 := Nat.min_eq_left (h2T ▸ Nat.lt_two_pow_self.le)
@@ -726,7 +740,8 @@ private theorem soundness_checkHalfCert {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler 
     subst h2s
     exact seedPairsOf_eq_ofFn hℓ S n₀ bS (by simpa only [hs_eq, hsU] using hruns)
   let pairs := List.ofFn (clPairFn S n₀)
-  let vVec : EuclideanSpace ℂ (Fin dA × Fin dB) := WithLp.toLp 2 (fun p => gToC (matAt V p.1 p.2))
+  let vVec : EuclideanSpace ℂ (Fin dA × Fin dB) :=
+    WithLp.toLp 2 (fun p => gToComplex (matAt V p.1 p.2))
   have hvPos : 0 < ‖vVec‖ := by
     have hsq : 0 < ‖vVec‖ ^ 2 := stateNormSq_cast_eq_norm_sq V ▸ by exact_mod_cast hnormPos
     nlinarith [norm_nonneg vVec]
@@ -734,10 +749,10 @@ private theorem soundness_checkHalfCert {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler 
     simpa only [hs_eq, hsU, hpairs, ← h2T] using hokA
   have hokB' : allDiagDomPOVM dB (2 ^ (T + 1)) q ((pairs.map Prod.snd).dedup).length D = true := by
     simpa only [hs_eq, hsU, hpairs, ← h2T] using hokB
-  have hraw := rawScoreInt_le_strat_sum sampler n₀ bD ansBound dD lam hq V C D hvPos hokA' hokB'
+  have hraw := rawScoreInt_le_strat_sum S n₀ T bD dD hq V C D hvPos hokA' hokB'
   let strat := certStrategy (Nat.two_pow_pos (T + 1)) hq V C D
     ((pairs.map Prod.fst).dedup) ((pairs.map Prod.snd).dedup) hvPos hokA' hokB'
-  let Gfin := clFinGame sampler n₀ ansBound dD lam
+  let Gfin := clFinGame S n₀ T dD
   have hscoreR : ((2 ^ S.dim n₀ : ℕ) : ℝ) * (q : ℝ) ^ 4 * ‖vVec‖ ^ 2 <
       2 * (rawScoreInt n₀ T (T + 1) bD (2 ^ (T + 1)) dA dB dD pairs V C D : ℝ) := by
     have hcast : ((nSeeds : ℝ) * (q : ℝ) ^ 4 * (stateNormSqInt dA dB V : ℝ)) <
@@ -745,49 +760,18 @@ private theorem soundness_checkHalfCert {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler 
           (seedPairsOf ℓ n₀ bS nSeeds (min (ofBits ((Universal.runWord S.desc
             (encIndexedCLQuery (n₀, .dimension)) bS).getD [])) nSeeds) S.desc) V C D : ℝ) := by
       exact_mod_cast hscore
-    rw [stateNormSq_cast_eq_norm_sq, hs_eq, hsU, hT1, hpairs, ← h2s, ← h2T] at hcast
-    exact hcast
+    rwa [stateNormSq_cast_eq_norm_sq, hs_eq, hsU, hT1, hpairs, ← h2s, ← h2T] at hcast
   have hwin : (1 / 2 : ℝ) < Gfin.quantumWinProb strat := by
-    have _ : NeZero (2 ^ S.dim n₀) := ⟨(Nat.two_pow_pos _).ne'⟩
-    rw [Gfin.quantumWinProb_of_map_uniformFin (clPairFn S n₀)
-      (clFinGame_questions sampler n₀ ansBound dD lam) strat,
-      lt_div_iff₀ (Nat.cast_pos.mpr (Nat.two_pow_pos _))]
+    have _ : Nonempty (Fin (2 ^ S.dim n₀)) := ⟨⟨0, Nat.two_pow_pos _⟩⟩
+    rw [Gfin.quantumWinProb_of_map_uniform (clPairFn S n₀) (clFinGame_questions S n₀ T dD) strat,
+      Fintype.card_fin, lt_div_iff₀ (Nat.cast_pos.mpr (Nat.two_pow_pos _))]
     have hq4v : 0 < (q : ℝ) ^ 4 * ‖vVec‖ ^ 2 :=
       mul_pos (pow_pos (Nat.cast_pos.mpr hq) 4) (pow_pos hvPos 2)
     nlinarith
-  rw [← clFinGame_quantumValue sampler n₀ ansBound dD lam]
+  rw [← clFinGame_quantumValue S n₀ T dD]
   exact hwin.trans_le (Gfin.quantumWinProb_le_quantumValue strat)
 
 /-! ## Completeness of `checkHalfCert` -/
-
-private noncomputable def roundGauss (q : ℕ) (z : ℂ) : Gauss :=
-  (Int.floor (q * z.re), Int.floor (q * z.im))
-
-private theorem tendsto_floor_div (x : ℝ) :
-    Tendsto (fun q : ℕ => (q : ℝ)⁻¹ * (Int.floor (q * x) : ℝ)) atTop (𝓝 x) := by
-  have hinv : Tendsto (fun q : ℕ => (q : ℝ)⁻¹) atTop (𝓝 0) :=
-    tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop (R := ℝ))
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' (g := fun q : ℕ => x - (q : ℝ)⁻¹)
-    (h := fun _ : ℕ => x) (by simpa using tendsto_const_nhds.sub hinv) tendsto_const_nhds ?_ ?_
-  · filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with q hq
-    have hq' : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-    rw [inv_mul_eq_div, le_div_iff₀ hq']
-    nlinarith [Int.sub_one_lt_floor (q * x), mul_inv_cancel₀ hq'.ne']
-  · filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with q hq
-    rw [inv_mul_eq_div, div_le_iff₀ (Nat.cast_pos.mpr hq)]
-    exact (Int.floor_le (q * x)).trans_eq (mul_comm _ _)
-
-private theorem tendsto_roundGauss_div (z : ℂ) :
-    Tendsto (fun q : ℕ => ((q : ℂ)⁻¹) * gToC (roundGauss q z)) atTop (𝓝 z) := by
-  have hsum := ((Complex.continuous_ofReal.tendsto z.re).comp (tendsto_floor_div z.re)).add
-    (((Complex.continuous_ofReal.tendsto z.im).comp (tendsto_floor_div z.im)).mul_const Complex.I)
-  rw [Complex.re_add_im z] at hsum
-  refine hsum.congr fun q => ?_
-  have hqR : ((q : ℂ)⁻¹) = (((q : ℝ)⁻¹ : ℝ) : ℂ) := by
-    push_cast
-    rfl
-  rw [hqR]
-  apply Complex.ext <;> simp [roundGauss, gToC]
 
 private noncomputable def matToGaussList {d₁ d₂ : ℕ} (q : ℕ) (M : Matrix (Fin d₁) (Fin d₂) ℂ) :
     GaussMat :=
@@ -804,7 +788,7 @@ private noncomputable def roundedPOVM {d nAns : ℕ} (ε : ℝ) (q : ℕ) (M : P
 
 private theorem tendsto_scaled_gramEntry {d nAns : ℕ} (M : POVM (Fin nAns) (Fin d))
     {ε : ℝ} (hε1 : ε < 1) (i j : Fin d) :
-    Tendsto (fun q : ℕ => ((q : ℂ)⁻¹) ^ 2 * gToC (gramEntry d nAns q (roundedPOVM ε q M) i j))
+    Tendsto (fun q : ℕ => ((q : ℂ)⁻¹) ^ 2 * gToComplex (gramEntry d nAns q (roundedPOVM ε q M) i j))
       atTop (𝓝 (if i = j then (ε : ℂ) else 0)) := by
   let A (a : Fin nAns) : Matrix (Fin d) (Fin d) ℂ :=
     ((Real.sqrt (1 - ε) : ℝ) : ℂ) • M.sqrtEffect a
@@ -820,18 +804,19 @@ private theorem tendsto_scaled_gramEntry {d nAns : ℕ} (M : POVM (Fin nAns) (Fi
     split_ifs <;> push_cast <;> ring
   rw [← hsumA]
   have hlim_mat (a : Fin nAns) (k l : Fin d) :
-      Tendsto (fun q : ℕ => ((q : ℂ)⁻¹) * gToC (matAt ((roundedPOVM ε q M)[a.val]?.getD []) k l))
+      Tendsto (fun q : ℕ =>
+          ((q : ℂ)⁻¹) * gToComplex (matAt ((roundedPOVM ε q M)[a.val]?.getD []) k l))
         atTop (𝓝 (A a k l)) := by
     have heq (q : ℕ) :
         matAt ((roundedPOVM ε q M)[a.val]?.getD []) k l = roundGauss q (A a k l) := by
       simp [roundedPOVM, A, a.isLt, matAt_matToGaussList]
     simp_rw [heq]
-    exact tendsto_roundGauss_div (A a k l)
+    exact tendsto_roundGauss (A a k l)
   have hlim_sum :
       Tendsto (fun q : ℕ => (1 : Matrix (Fin d) (Fin d) ℂ) i j -
           ∑ a : Fin nAns, ∑ k : Fin d,
-            star (((q : ℂ)⁻¹) * gToC (matAt ((roundedPOVM ε q M)[a.val]?.getD []) k i)) *
-              (((q : ℂ)⁻¹) * gToC (matAt ((roundedPOVM ε q M)[a.val]?.getD []) k j)))
+            star (((q : ℂ)⁻¹) * gToComplex (matAt ((roundedPOVM ε q M)[a.val]?.getD []) k i)) *
+              (((q : ℂ)⁻¹) * gToComplex (matAt ((roundedPOVM ε q M)[a.val]?.getD []) k j)))
         atTop (𝓝 (((1 : Matrix (Fin d) (Fin d) ℂ) - ∑ a : Fin nAns, (A a)ᴴ * A a) i j)) := by
     simpa only [Matrix.sub_apply, Matrix.sum_apply, Matrix.mul_apply, Matrix.conjTranspose_apply,
       Function.comp_def] using
@@ -857,16 +842,14 @@ private theorem eventually_isDiagDomPOVM_rounded {d nAns : ℕ} (M : POVM (Fin n
         ((List.range d).map fun j =>
           if j == i.val then 0 else gAbsL1 (gramEntry d nAns q (roundedPOVM ε q M) i.val j)).sum ≤
           (gramEntry d nAns q (roundedPOVM ε q M) i.val i.val).1 := by
-    have hdiag : Tendsto (fun q : ℕ =>
-        (((q : ℂ)⁻¹) ^ 2 * gToC (gramEntry d nAns q (roundedPOVM ε q M) i i)).re) atTop (𝓝 ε) := by
+    let G (q : ℕ) (j : Fin d) := gramEntry d nAns q (roundedPOVM ε q M) i.val j.val
+    have hdiag : Tendsto (fun q : ℕ => (((q : ℂ)⁻¹) ^ 2 * gToComplex (G q i)).re) atTop (𝓝 ε) := by
       simpa only [↓reduceIte, Complex.ofReal_re, Function.comp_def] using
         (Complex.continuous_re.tendsto _).comp (tendsto_scaled_gramEntry M hε1 i i)
     have hoff : Tendsto (fun q : ℕ => ∑ j ∈ Finset.univ.erase i,
-        (|((((q : ℂ)⁻¹) ^ 2 * gToC (gramEntry d nAns q (roundedPOVM ε q M) i j)).re)| +
-          |((((q : ℂ)⁻¹) ^ 2 * gToC (gramEntry d nAns q (roundedPOVM ε q M) i j)).im)|))
-        atTop (𝓝 0) := by
-      have hzero : (0 : ℝ) = ∑ _j ∈ Finset.univ.erase i, ((0 : ℝ) + 0) := by simp
-      rw [hzero]
+        (|((((q : ℂ)⁻¹) ^ 2 * gToComplex (G q j)).re)| +
+          |((((q : ℂ)⁻¹) ^ 2 * gToComplex (G q j)).im)|)) atTop (𝓝 0) := by
+      rw [show (0 : ℝ) = ∑ _j ∈ Finset.univ.erase i, ((0 : ℝ) + 0) by simp]
       refine tendsto_finsetSum _ fun j hj => ?_
       have h0 := tendsto_scaled_gramEntry M hε1 i j
       simp only [(Finset.mem_erase.mp hj).1.symm, ↓reduceIte] at h0
@@ -878,21 +861,20 @@ private theorem eventually_isDiagDomPOVM_rounded {d nAns : ℕ} (M : POVM (Fin n
     filter_upwards [Filter.eventually_gt_atTop (0 : ℕ), hdiff.eventually (lt_mem_nhds hε0)] with
       q hq hpos
     have hq2 : (0 : ℝ) < (q : ℝ) ^ 2 := pow_pos (Nat.cast_pos.mpr hq) 2
-    have hscale (z : Gauss) :
-        (((q : ℂ)⁻¹) ^ 2 * gToC z).re = (z.1 : ℝ) / (q : ℝ) ^ 2 ∧
-          (((q : ℂ)⁻¹) ^ 2 * gToC z).im = (z.2 : ℝ) / (q : ℝ) ^ 2 := by
+    have hscale (z : GaussInt) : (((q : ℂ)⁻¹) ^ 2 * gToComplex z).re = (z.1 : ℝ) / (q : ℝ) ^ 2 ∧
+        (((q : ℂ)⁻¹) ^ 2 * gToComplex z).im = (z.2 : ℝ) / (q : ℝ) ^ 2 := by
       have hqR : ((q : ℂ)⁻¹) ^ 2 = ((((q : ℝ) ^ 2)⁻¹ : ℝ) : ℂ) := by
         push_cast
         ring
-      rw [hqR, Complex.re_ofReal_mul, Complex.im_ofReal_mul, gToC]
+      rw [hqR, Complex.re_ofReal_mul, Complex.im_ofReal_mul, gToComplex]
       exact ⟨by ring, by ring⟩
     refine (Int.cast_le (R := ℝ)).mp ?_
-    rw [list_sum_map_range, Int.cast_sum]
+    rw [List.sum_map_range, Int.cast_sum]
     have hsum_eq : (∑ j : Fin d, ((if j.val == i.val then (0 : ℤ)
-          else gAbsL1 (gramEntry d nAns q (roundedPOVM ε q M) i.val j.val) : ℤ) : ℝ)) =
+          else gAbsL1 (G q j) : ℤ) : ℝ)) =
         (q : ℝ) ^ 2 * ∑ j ∈ Finset.univ.erase i,
-          (|((((q : ℂ)⁻¹) ^ 2 * gToC (gramEntry d nAns q (roundedPOVM ε q M) i j)).re)| +
-            |((((q : ℂ)⁻¹) ^ 2 * gToC (gramEntry d nAns q (roundedPOVM ε q M) i j)).im)|) := by
+          (|((((q : ℂ)⁻¹) ^ 2 * gToComplex (G q j)).re)| +
+            |((((q : ℂ)⁻¹) ^ 2 * gToComplex (G q j)).im)|) := by
       rw [sum_erase_eq_sum_ite, Finset.mul_sum]
       refine Finset.sum_congr rfl fun j _ => ?_
       by_cases hji : j = i
@@ -902,8 +884,7 @@ private theorem eventually_isDiagDomPOVM_rounded {d nAns : ℕ} (M : POVM (Fin n
         simp only [hji, ↓reduceIte, hne, Bool.false_eq_true, (hscale _).1, (hscale _).2,
           abs_div, abs_of_pos hq2, gAbsL1, Int.cast_add, Int.natCast_natAbs, Int.cast_abs]
         field_simp [hq2.ne']
-    rw [hsum_eq, show ((gramEntry d nAns q (roundedPOVM ε q M) i.val i.val).1 : ℝ) =
-      (q : ℝ) ^ 2 * (((q : ℂ)⁻¹) ^ 2 * gToC (gramEntry d nAns q (roundedPOVM ε q M) i i)).re by
+    rw [hsum_eq, show ((G q i).1 : ℝ) = (q : ℝ) ^ 2 * (((q : ℂ)⁻¹) ^ 2 * gToComplex (G q i)).re by
       rw [(hscale _).1]
       field_simp [hq2.ne']]
     nlinarith
@@ -929,8 +910,9 @@ private theorem eventually_allDiagDomPOVM_rounded {d nAns : ℕ}
 private theorem norm_triple_roundGauss_sq {dA dB : ℕ} {q : ℕ} (hq : 0 < q)
     (A : Fin dA → ℂ) (B : Fin dB → ℂ) (V : Fin dA → Fin dB → ℂ) :
     ‖∑ i : Fin dA, ∑ j : Fin dB,
-      (((q : ℂ)⁻¹) * gToC (roundGauss q (A i))) * (((q : ℂ)⁻¹) * gToC (roundGauss q (B j))) *
-        (((q : ℂ)⁻¹) * gToC (roundGauss q (V i j)))‖ ^ 2 =
+      (((q : ℂ)⁻¹) * gToComplex (roundGauss q (A i))) *
+        (((q : ℂ)⁻¹) * gToComplex (roundGauss q (B j))) *
+        (((q : ℂ)⁻¹) * gToComplex (roundGauss q (V i j)))‖ ^ 2 =
       ((q : ℝ) ^ 6)⁻¹ *
     (((∑ i : Fin dA, ∑ j : Fin dB,
         (gMul (gMul (roundGauss q (A i)) (roundGauss q (B j))) (roundGauss q (V i j))).1 : ℤ) ^ 2 +
@@ -938,16 +920,18 @@ private theorem norm_triple_roundGauss_sq {dA dB : ℕ} {q : ℕ} (hq : 0 < q)
         (gMul (gMul (roundGauss q (A i)) (roundGauss q (B j))) (roundGauss q (V i j))).2 : ℤ) ^ 2 :
         ℤ) : ℝ) := by
   have hfactor (i : Fin dA) (j : Fin dB) :
-      (((q : ℂ)⁻¹) * gToC (roundGauss q (A i))) * (((q : ℂ)⁻¹) * gToC (roundGauss q (B j))) *
-        (((q : ℂ)⁻¹) * gToC (roundGauss q (V i j))) =
-        (((q : ℝ) ^ 3)⁻¹ : ℂ) * gToC (gMul (gMul (roundGauss q (A i))
+      (((q : ℂ)⁻¹) * gToComplex (roundGauss q (A i))) *
+        (((q : ℂ)⁻¹) * gToComplex (roundGauss q (B j))) *
+        (((q : ℂ)⁻¹) * gToComplex (roundGauss q (V i j))) =
+        (((q : ℝ) ^ 3)⁻¹ : ℂ) * gToComplex (gMul (gMul (roundGauss q (A i))
           (roundGauss q (B j))) (roundGauss q (V i j))) := by
-    rw [gToC_mul, gToC_mul]
+    rw [gToComplex_mul, gToComplex_mul]
     push_cast
     ring
   have hsum : (∑ i : Fin dA, ∑ j : Fin dB,
-      (((q : ℂ)⁻¹) * gToC (roundGauss q (A i))) * (((q : ℂ)⁻¹) * gToC (roundGauss q (B j))) *
-        (((q : ℂ)⁻¹) * gToC (roundGauss q (V i j)))) =
+      (((q : ℂ)⁻¹) * gToComplex (roundGauss q (A i))) *
+        (((q : ℂ)⁻¹) * gToComplex (roundGauss q (B j))) *
+        (((q : ℂ)⁻¹) * gToComplex (roundGauss q (V i j)))) =
       (((q : ℝ) ^ 3)⁻¹ : ℝ) •
         ⟨((∑ i : Fin dA, ∑ j : Fin dB, (gMul (gMul (roundGauss q (A i))
             (roundGauss q (B j))) (roundGauss q (V i j))).1 : ℤ) : ℝ),
@@ -956,7 +940,7 @@ private theorem norm_triple_roundGauss_sq {dA dB : ℕ} {q : ℕ} (hq : 0 < q)
     simp_rw [hfactor, ← Finset.mul_sum, Complex.real_smul]
     push_cast
     congr 1
-    apply Complex.ext <;> simp [Complex.re_sum, Complex.im_sum, gToC]
+    apply Complex.ext <;> simp [Complex.re_sum, Complex.im_sum, gToComplex]
   rw [hsum, norm_smul, Real.norm_eq_abs,
     abs_of_pos (inv_pos.mpr (pow_pos (Nat.cast_pos.mpr hq) 3)),
     mul_pow, inv_pow, ← pow_mul, Complex.sq_norm, Complex.normSq_apply]
@@ -979,16 +963,16 @@ private theorem tendsto_scaled_ampSq {dA dB nAns : ℕ}
   have hlim_sum :
       Tendsto (fun q : ℕ => ∑ k : Fin dA, ∑ l : Fin dB,
           ‖∑ i : Fin dA, ∑ j : Fin dB,
-            (((q : ℂ)⁻¹) * gToC (roundGauss q (A k i))) *
-              (((q : ℂ)⁻¹) * gToC (roundGauss q (B l j))) *
-              (((q : ℂ)⁻¹) * gToC (roundGauss q (Vmat i j)))‖ ^ 2)
+            (((q : ℂ)⁻¹) * gToComplex (roundGauss q (A k i))) *
+              (((q : ℂ)⁻¹) * gToComplex (roundGauss q (B l j))) *
+              (((q : ℂ)⁻¹) * gToComplex (roundGauss q (Vmat i j)))‖ ^ 2)
         atTop (𝓝 (∑ k : Fin dA, ∑ l : Fin dB,
           ‖∑ i : Fin dA, ∑ j : Fin dB, A k i * B l j * Vmat i j‖ ^ 2)) :=
     tendsto_finsetSum Finset.univ fun k _ => tendsto_finsetSum Finset.univ fun l _ =>
       ((continuous_norm.pow 2).tendsto _).comp (tendsto_finsetSum Finset.univ fun i _ =>
         tendsto_finsetSum Finset.univ fun j _ =>
-          ((tendsto_roundGauss_div (A k i)).mul (tendsto_roundGauss_div (B l j))).mul
-            (tendsto_roundGauss_div (Vmat i j)))
+          ((tendsto_roundGauss (A k i)).mul (tendsto_roundGauss (B l j))).mul
+            (tendsto_roundGauss (Vmat i j)))
   have htarget : (∑ k : Fin dA, ∑ l : Fin dB,
       ‖∑ i : Fin dA, ∑ j : Fin dB, A k i * B l j * Vmat i j‖ ^ 2) =
       (1 - ε) ^ 2 * (MA.kronecker MB).prob ψ (a, b) := by
@@ -1006,17 +990,15 @@ private theorem tendsto_scaled_ampSq {dA dB nAns : ℕ}
   rw [← htarget]
   refine hlim_sum.congr' ?_
   filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with q hq
-  simp only [ampSq, list_sum_map_range, Int.cast_sum, matAt_matToGaussList]
+  simp only [ampSq, List.sum_map_range, Int.cast_sum, matAt_matToGaussList]
   rw [Finset.mul_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
   rw [Finset.mul_sum]
   refine Finset.sum_congr rfl fun l _ => ?_
   simpa only [sq] using norm_triple_roundGauss_sq hq (A k) (B l) Vmat
 
-private theorem exists_budgets_of_clGame {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler : ℕ → CLSampler ℓ)
-    (n₀ : ℕ) (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ) :
-    let S := sampler lam
-    let T := ansBound lam
+private theorem exists_budgets_of_clGame {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (S : CLSampler ℓ) (n₀ T : ℕ)
+    (dD : Universal.Desc) :
     ∃ bS bD : ℕ,
       Universal.runWord S.desc (encIndexedCLQuery (n₀, .dimension)) bS = some (encNat (S.dim n₀)) ∧
       (∀ r : Fin (2 ^ S.dim n₀),
@@ -1028,10 +1010,8 @@ private theorem exists_budgets_of_clGame {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler
           some (clPairFn S n₀ r).2) ∧
       ∀ (r : Fin (2 ^ S.dim n₀)) (a b : Fin (2 ^ (T + 1))),
         accPairBool n₀ T (T + 1) bD dD (clPairFn S n₀ r) a.val b.val = true ↔
-          (clFinGame sampler n₀ ansBound dD lam).accepts
-            (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b := by
+          (clFinGame S n₀ T dD).accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b := by
   classical
-  intro S T
   obtain ⟨tDim, htDim⟩ := S.runs_dimension n₀
   have htM (w : Player) (r : Fin (2 ^ S.dim n₀)) : ∃ t, Universal.runWord S.desc
       (encIndexedCLQuery (n₀, .marginal w ℓ (lowBits (S.dim n₀) r.val))) t =
@@ -1055,29 +1035,26 @@ private theorem exists_budgets_of_clGame {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler
         ((le_max_left _ _).trans (le_max_right _ _))) (Classical.choose_spec (htM .alice r)),
       Universal.runWord_mono ((Finset.le_sup (Finset.mem_univ r)).trans
         ((le_max_right _ _).trans (le_max_right _ _))) (Classical.choose_spec (htM .bob r))⟩,
-    fun r a b => ⟨accPairBool_implies_clFinGame sampler n₀ bD ansBound dD lam _ a b, fun h => ?_⟩⟩
+    fun r a b => ⟨accPairBool_implies_clFinGame S n₀ T bD dD _ a b, fun h => ?_⟩⟩
   simp only [clFinGame, sentinelFramedGame, TwoProverGame.embedAnswers, sentinelUnframeBounded,
     ← lowBits_eq_ofFn_equivFin_symm, clGameOfDesc] at h
-  cases huA : sentinelUnframe (lowBits (ansBound lam + 1) a.val) with
-  | none =>
-    simp [huA] at h
+  cases huA : sentinelUnframe (lowBits (T + 1) a.val) with
+  | none => simp [huA] at h
   | some ua =>
-    cases huB : sentinelUnframe (lowBits (ansBound lam + 1) b.val) with
+    cases huB : sentinelUnframe (lowBits (T + 1) b.val) with
     | none =>
       simp only [huA, huB] at h
       split_ifs at h <;> cases h
     | some ub =>
-      have hlenA : ua.length ≤ ansBound lam :=
-        (sentinelFrame_sentinelUnframe huA (length_lowBits _ _)).1
-      have hlenB : ub.length ≤ ansBound lam :=
-        (sentinelFrame_sentinelUnframe huB (length_lowBits _ _)).1
+      have hlenA : ua.length ≤ T := (sentinelFrame_sentinelUnframe huA (length_lowBits _ _)).1
+      have hlenB : ub.length ≤ T := (sentinelFrame_sentinelUnframe huB (length_lowBits _ _)).1
       simp only [huA, huB, hlenA, hlenB, ↓reduceDIte] at h
       have hle : tAcc (r, a, b) ≤ bD := Finset.le_sup (f := tAcc) (Finset.mem_univ (r, a, b))
       have ht : Universal.runWord dD (encDeciderInput (n₀, (clPairFn S n₀ r, (ua, ub))))
           (tAcc (r, a, b)) = some [true] := by
-        simp only [tAcc, T, huA, huB, h, ↓reduceDIte]
+        simp only [tAcc, huA, huB, h, ↓reduceDIte]
         exact Classical.choose_spec h
-      simp only [accPairBool, T, huA, huB, Option.isSome_some, Option.getD_some, hlenA, hlenB,
+      simp only [accPairBool, huA, huB, Option.isSome_some, Option.getD_some, hlenA, hlenB,
         decide_true, Bool.true_and, Universal.runWord_mono hle ht, beq_self_eq_true]
 
 private theorem pos_dim_of_norm_state {dA dB : ℕ}
@@ -1112,10 +1089,10 @@ private theorem tendsto_scaled_stateNormSq {dA dB : ℕ}
     exact this.symm
   rw [h1]
   refine (tendsto_finsetSum Finset.univ fun i _ => tendsto_finsetSum Finset.univ fun j _ =>
-    ((continuous_norm.pow 2).tendsto _).comp (tendsto_roundGauss_div (Vmat i j))).congr' ?_
+    ((continuous_norm.pow 2).tendsto _).comp (tendsto_roundGauss (Vmat i j))).congr' ?_
   filter_upwards [Filter.eventually_gt_atTop (0 : ℕ)] with q _
-  simp only [stateNormSqInt, list_sum_map_range, Int.cast_sum, Finset.mul_sum,
-    matAt_matToGaussList, gSqNorm_cast, Function.comp_def, Pi.pow_apply, norm_mul, norm_inv,
+  simp only [stateNormSqInt, List.sum_map_range, Int.cast_sum, Finset.mul_sum,
+    matAt_matToGaussList, gNormSq_cast, Function.comp_def, Pi.pow_apply, norm_mul, norm_inv,
     Complex.norm_natCast, mul_pow, inv_pow]
 
 private noncomputable def mkHalfCert {dA dB nAns : ℕ} (nSeeds bS bD : ℕ)
@@ -1129,18 +1106,14 @@ private noncomputable def mkHalfCert {dA dB nAns : ℕ} (nSeeds bS bD : ℕ)
         qsB.map fun y => roundedPOVM ε q (strat.bob y))))
 
 open scoped Classical in
-private theorem rawScoreInt_mkHalfCert {ℓ dA dB : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ bD : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ)
+private theorem rawScoreInt_mkHalfCert {ℓ dA dB : ℕ} (S : CLSampler ℓ) (n₀ T bD : ℕ)
+    (dD : Universal.Desc)
     (strat : QuantumStrategy (List Bool) (List Bool)
-      (Fin (2 ^ (ansBound lam + 1))) (Fin (2 ^ (ansBound lam + 1))) (Fin dA) (Fin dB))
-    (hbAcc : ∀ (r : Fin (2 ^ (sampler lam).dim n₀)) (a b : Fin (2 ^ (ansBound lam + 1))),
-      accPairBool n₀ (ansBound lam) (ansBound lam + 1) bD dD
-        (clPairFn (sampler lam) n₀ r) a.val b.val = true ↔
-        (clFinGame sampler n₀ ansBound dD lam).accepts
-          (clPairFn (sampler lam) n₀ r).1 (clPairFn (sampler lam) n₀ r).2 a b)
+      (Fin (2 ^ (T + 1))) (Fin (2 ^ (T + 1))) (Fin dA) (Fin dB))
+    (hbAcc : ∀ (r : Fin (2 ^ S.dim n₀)) (a b : Fin (2 ^ (T + 1))),
+      accPairBool n₀ T (T + 1) bD dD (clPairFn S n₀ r) a.val b.val = true ↔
+        (clFinGame S n₀ T dD).accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b)
     (ε : ℝ) (q : ℕ) :
-    let S := sampler lam
-    let T := ansBound lam
     let pairs := List.ofFn (clPairFn S n₀)
     let Vmat : Matrix (Fin dA) (Fin dB) ℂ := fun i j => strat.state.ofLp (i, j)
     let c : ℂ := ((Real.sqrt (1 - ε) : ℝ) : ℂ)
@@ -1148,16 +1121,15 @@ private theorem rawScoreInt_mkHalfCert {ℓ dA dB : ℕ} (sampler : ℕ → CLSa
       ((pairs.map Prod.fst).dedup.map fun x => roundedPOVM ε q (strat.alice x))
       ((pairs.map Prod.snd).dedup.map fun y => roundedPOVM ε q (strat.bob y)) : ℝ) =
       ∑ r : Fin (2 ^ S.dim n₀), ∑ a : Fin (2 ^ (T + 1)), ∑ b : Fin (2 ^ (T + 1)),
-        if (clFinGame sampler n₀ ansBound dD lam).accepts
-            (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b then
+        if (clFinGame S n₀ T dD).accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b then
           (ampSq dA dB (matToGaussList q Vmat)
             (matToGaussList q (c • (strat.alice (clPairFn S n₀ r).1).sqrtEffect a))
             (matToGaussList q (c • (strat.bob (clPairFn S n₀ r).2).sqrtEffect b)) : ℝ)
         else 0 := by
-  intro S T pairs Vmat c
+  intro pairs Vmat c
   dsimp only [rawScoreInt]
   rw [List.map_ofFn, List.sum_ofFn]
-  simp only [Function.comp_apply, list_sum_map_range, Int.cast_sum]
+  simp only [Function.comp_apply, List.sum_map_range, Int.cast_sum]
   refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun a _ =>
     Finset.sum_congr rfl fun b _ => ?_
   have hmem : clPairFn S n₀ r ∈ pairs := List.mem_ofFn.mpr ⟨r, rfl⟩
@@ -1167,12 +1139,11 @@ private theorem rawScoreInt_mkHalfCert {ℓ dA dB : ℕ} (sampler : ℕ → CLSa
   have hltB : ((pairs.map Prod.snd).dedup).idxOf (clPairFn S n₀ r).2 <
       ((pairs.map Prod.snd).dedup).length :=
     List.idxOf_lt_length_of_mem (List.mem_dedup.mpr (List.mem_map.mpr ⟨_, hmem, rfl⟩))
-  by_cases hacc : (clFinGame sampler n₀ ansBound dD lam).accepts
-      (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b
+  by_cases hacc : (clFinGame S n₀ T dD).accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b
   · have hbt : accPairBool n₀ T (T + 1) bD dD (clPairFn S n₀ r) a.val b.val = true :=
       (hbAcc r a b).mpr hacc
-    have haLt : a.val < 2 ^ (ansBound lam + 1) := a.isLt
-    have hbLt : b.val < 2 ^ (ansBound lam + 1) := b.isLt
+    have haLt : a.val < 2 ^ (T + 1) := a.isLt
+    have hbLt : b.val < 2 ^ (T + 1) := b.isLt
     simp only [hbt, hacc, ↓reduceIte, List.getElem?_map,
       List.getElem?_eq_getElem hltA, List.getElem?_eq_getElem hltB, Option.map_some,
       Option.getD_some, List.getElem_idxOf hltA, List.getElem_idxOf hltB, roundedPOVM,
@@ -1181,33 +1152,14 @@ private theorem rawScoreInt_mkHalfCert {ℓ dA dB : ℕ} (sampler : ℕ → CLSa
       Bool.eq_false_iff.mpr fun h => hacc ((hbAcc r a b).mp h)
     simp [hbf, hacc]
 
-private theorem exists_strategy_gt_half {ℓ : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ)
-    (hgt : (1 / 2 : ℝ) < (clGameOfDesc sampler n₀ ansBound dD lam).quantumValue) :
-    ∃ (dA dB : ℕ) (strat : QuantumStrategy (List Bool) (List Bool)
-      (Fin (2 ^ (ansBound lam + 1))) (Fin (2 ^ (ansBound lam + 1))) (Fin dA) (Fin dB)),
-      (1 / 2 : ℝ) < (clFinGame sampler n₀ ansBound dD lam).quantumWinProb strat := by
-  by_contra hno
-  push Not at hno
-  have hle : (clFinGame sampler n₀ ansBound dD lam).quantumValue ≤ 1 / 2 :=
-    (clFinGame sampler n₀ ansBound dD lam).quantumValue_le (by norm_num) fun {ι κ} _ _ _ _ T' => by
-      rw [← (clFinGame sampler n₀ ansBound dD lam).quantumWinProb_reindex T'
-        (Fintype.equivFin ι) (Fintype.equivFin κ)]
-      exact hno _ _ _
-  linarith [clFinGame_quantumValue sampler n₀ ansBound dD lam]
-
-private theorem tendsto_scaled_rawScoreInt {ℓ dA dB : ℕ} (sampler : ℕ → CLSampler ℓ) (n₀ bD : ℕ)
-    (ansBound : ℕ → ℕ) (dD : Universal.Desc) (lam : ℕ)
+private theorem tendsto_scaled_rawScoreInt {ℓ dA dB : ℕ} (S : CLSampler ℓ) (n₀ T bD : ℕ)
+    (dD : Universal.Desc)
     (strat : QuantumStrategy (List Bool) (List Bool)
-      (Fin (2 ^ (ansBound lam + 1))) (Fin (2 ^ (ansBound lam + 1))) (Fin dA) (Fin dB))
-    (hbAcc : ∀ (r : Fin (2 ^ (sampler lam).dim n₀)) (a b : Fin (2 ^ (ansBound lam + 1))),
-      accPairBool n₀ (ansBound lam) (ansBound lam + 1) bD dD
-        (clPairFn (sampler lam) n₀ r) a.val b.val = true ↔
-        (clFinGame sampler n₀ ansBound dD lam).accepts
-          (clPairFn (sampler lam) n₀ r).1 (clPairFn (sampler lam) n₀ r).2 a b)
+      (Fin (2 ^ (T + 1))) (Fin (2 ^ (T + 1))) (Fin dA) (Fin dB))
+    (hbAcc : ∀ (r : Fin (2 ^ S.dim n₀)) (a b : Fin (2 ^ (T + 1))),
+      accPairBool n₀ T (T + 1) bD dD (clPairFn S n₀ r) a.val b.val = true ↔
+        (clFinGame S n₀ T dD).accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b)
     {ε : ℝ} (hε1 : ε < 1) :
-    let S := sampler lam
-    let T := ansBound lam
     let pairs := List.ofFn (clPairFn S n₀)
     Tendsto (fun q : ℕ => ((q : ℝ) ^ 6)⁻¹ *
         (rawScoreInt n₀ T (T + 1) bD (2 ^ (T + 1)) dA dB dD pairs
@@ -1215,23 +1167,20 @@ private theorem tendsto_scaled_rawScoreInt {ℓ dA dB : ℕ} (sampler : ℕ → 
           ((pairs.map Prod.fst).dedup.map fun x => roundedPOVM ε q (strat.alice x))
           ((pairs.map Prod.snd).dedup.map fun y => roundedPOVM ε q (strat.bob y)) : ℝ))
       atTop (𝓝 (((2 ^ S.dim n₀ : ℕ) : ℝ) *
-        ((1 - ε) ^ 2 * (clFinGame sampler n₀ ansBound dD lam).quantumWinProb strat))) := by
+        ((1 - ε) ^ 2 * (clFinGame S n₀ T dD).quantumWinProb strat))) := by
   classical
-  intro S T pairs
-  let Gfin := clFinGame sampler n₀ ansBound dD lam
-  have _ : NeZero (2 ^ S.dim n₀) := ⟨(Nat.two_pow_pos _).ne'⟩
+  intro pairs
+  let Gfin := clFinGame S n₀ T dD
+  have _ : Nonempty (Fin (2 ^ S.dim n₀)) := ⟨⟨0, Nat.two_pow_pos _⟩⟩
   have hwin_eq : ((2 ^ S.dim n₀ : ℕ) : ℝ) * ((1 - ε) ^ 2 * Gfin.quantumWinProb strat) =
       ∑ r : Fin (2 ^ S.dim n₀), ∑ a : Fin (2 ^ (T + 1)), ∑ b : Fin (2 ^ (T + 1)),
         if Gfin.accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b then
           (1 - ε) ^ 2 * strat.prob (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b
         else 0 := by
-    rw [Gfin.quantumWinProb_of_map_uniformFin (clPairFn S n₀)
-      (clFinGame_questions sampler n₀ ansBound dD lam) strat,
-      mul_left_comm ((2 ^ S.dim n₀ : ℕ) : ℝ) ((1 - ε) ^ 2),
+    rw [Gfin.quantumWinProb_of_map_uniform (clPairFn S n₀) (clFinGame_questions S n₀ T dD) strat,
+      Fintype.card_fin, mul_left_comm ((2 ^ S.dim n₀ : ℕ) : ℝ) ((1 - ε) ^ 2),
       mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr (Nat.two_pow_pos _).ne')]
     simp_rw [Finset.mul_sum, mul_ite, mul_zero]
-    exact Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun a _ =>
-      Finset.sum_congr rfl fun b _ => by split_ifs <;> rfl
   rw [hwin_eq]
   have hterm (r : Fin (2 ^ S.dim n₀)) (a b : Fin (2 ^ (T + 1))) :
       Tendsto (fun q : ℕ => if Gfin.accepts (clPairFn S n₀ r).1 (clPairFn S n₀ r).2 a b then
@@ -1251,34 +1200,36 @@ private theorem tendsto_scaled_rawScoreInt {ℓ dA dB : ℕ} (sampler : ℕ → 
   refine (tendsto_finsetSum Finset.univ fun r _ => tendsto_finsetSum Finset.univ fun a _ =>
     tendsto_finsetSum Finset.univ fun b _ => hterm r a b).congr fun q => ?_
   dsimp only
-  rw [rawScoreInt_mkHalfCert sampler n₀ bD ansBound dD lam strat hbAcc ε q]
+  rw [rawScoreInt_mkHalfCert S n₀ T bD dD strat hbAcc ε q]
   simp_rw [Finset.mul_sum, mul_ite, mul_zero]
   exact Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun a _ =>
     Finset.sum_congr rfl fun b _ => by split_ifs <;> rfl
 
 private theorem completeness_checkHalfCert {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampler : ℕ → CLSampler ℓ)
     (n₀ : ℕ) (ansBound : ℕ → ℕ) {dD : Universal.Desc} {lam : ℕ}
-    (hgt : (1 / 2 : ℝ) < (clGameOfDesc sampler n₀ ansBound dD lam).quantumValue) :
+    (hgt : (1 / 2 : ℝ) < (clGameOfDesc (sampler lam) n₀ (ansBound lam) dD).quantumValue) :
     ∃ W : HalfCert, checkHalfCert sampler n₀ ansBound dD lam W = true := by
   classical
   set S := sampler lam
   set T := ansBound lam
   set nSeeds := 2 ^ S.dim n₀
   set nAns := 2 ^ (T + 1)
-  obtain ⟨dA, dB, strat, hstrat⟩ := exists_strategy_gt_half sampler n₀ ansBound dD lam hgt
+  obtain ⟨dA, dB, strat, hstrat⟩ :=
+    (clFinGame S n₀ T dD).exists_quantumStrategy_lt_quantumWinProb (c := 1 / 2) (by norm_num)
+      (by rwa [clFinGame_quantumValue])
   obtain ⟨hdA, hdB⟩ := pos_dim_of_norm_state strat.norm_state
-  obtain ⟨bS, bD, hbDim, hbPairs, hbAcc⟩ := exists_budgets_of_clGame hℓ sampler n₀ ansBound dD lam
+  obtain ⟨bS, bD, hbDim, hbPairs, hbAcc⟩ := exists_budgets_of_clGame hℓ S n₀ T dD
   obtain ⟨ε, hε0, hε1, hεScore⟩ := exists_eps_mul_gt_half hstrat
   let pairs := List.ofFn (clPairFn S n₀)
   let qsA := (pairs.map Prod.fst).dedup
   let qsB := (pairs.map Prod.snd).dedup
   have hlim_norm := tendsto_scaled_stateNormSq strat.state strat.norm_state
-  have hlim_raw := tendsto_scaled_rawScoreInt sampler n₀ bD ansBound dD lam strat hbAcc hε1
+  have hlim_raw := tendsto_scaled_rawScoreInt S n₀ T bD dD strat hbAcc hε1
   dsimp only at hlim_norm hlim_raw
   have hlim_score := (tendsto_const_nhds (x := (2 : ℝ)).mul hlim_raw).sub
     (tendsto_const_nhds (x := (nSeeds : ℝ)).mul hlim_norm)
   have hpos_lim : 0 < 2 * ((nSeeds : ℝ) * ((1 - ε) ^ 2 *
-      (clFinGame sampler n₀ ansBound dD lam).quantumWinProb strat)) - (nSeeds : ℝ) * 1 := by
+      (clFinGame S n₀ T dD).quantumWinProb strat)) - (nSeeds : ℝ) * 1 := by
     nlinarith [Nat.cast_pos (α := ℝ).mpr (Nat.two_pow_pos (S.dim n₀)), hεScore]
   obtain ⟨q, hq, hqA, hqB, hqNorm, hqScore⟩ := ((Filter.eventually_gt_atTop (0 : ℕ)).and
     ((eventually_allDiagDomPOVM_rounded strat.alice qsA hε0 hε1).and
@@ -1292,18 +1243,15 @@ private theorem completeness_checkHalfCert {ℓ : ℕ} (hℓ : 1 ≤ ℓ) (sampl
     dsimp only [S]
     rw [(hbPairs ⟨r, List.mem_range.mp hr⟩).1, (hbPairs ⟨r, List.mem_range.mp hr⟩).2]
     exact ⟨rfl, rfl⟩
-  have hbDim' : Universal.runWord S.desc (encIndexedCLQuery (n₀, .dimension)) bS =
-      some (encNat (S.dim n₀)) := hbDim
   dsimp only [checkHalfCert, mkHalfCert]
-  rw [show (sampler lam).desc = S.desc from rfl, hbDim', Option.getD_some, ofBits_encNat,
+  rw [show (sampler lam).desc = S.desc from rfl, hbDim, Option.getD_some, ofBits_encNat,
     Nat.min_eq_left (Nat.lt_two_pow_self.le : S.dim n₀ ≤ nSeeds),
     Nat.min_eq_left (Nat.lt_two_pow_self.le : ansBound lam + 1 ≤ 2 ^ (ansBound lam + 1)),
-    seedPairsOf_eq_ofFn hℓ S n₀ bS hruns, pow2Capped_eq (Nat.succ_pos _),
-    pow2Capped_eq (Nat.succ_pos _), Nat.min_eq_left (Nat.le_succ _),
-    Nat.min_eq_left (Nat.le_succ _)]
+    seedPairsOf_eq_ofFn hℓ S n₀ bS hruns, pow2Capped_eq, pow2Capped_eq,
+    Nat.min_eq_left (Nat.le_succ _), Nat.min_eq_left (Nat.le_succ _)]
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, Option.isSome_some, List.all_eq_true]
   refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hdA, hdB⟩, hq⟩, Nat.two_pow_pos _⟩, Nat.two_pow_pos _⟩, trivial⟩, rfl⟩,
-    trivial⟩, hruns⟩, hqA⟩, hqB⟩, ?_⟩, ?_⟩
+    rfl⟩, hruns⟩, hqA⟩, hqB⟩, ?_⟩, ?_⟩
   · exact Int.cast_pos (R := ℝ).mp
       (by nlinarith [hqNorm, inv_pos.mpr (pow_pos (Nat.cast_pos (α := ℝ).mpr hq) 2)])
   · refine (Int.cast_lt (R := ℝ)).mp ?_
@@ -1318,7 +1266,7 @@ private theorem computableInPolyTime_halfCertPred {ℓ : ℕ} (sampler : ℕ →
     (n₀ : ℕ) (ansBound : ℕ → ℕ) (hB : ComputableInPolyTime ansBound encNat encNat) :
     ComputableInPolyTime
       (fun p : (Universal.Desc × ℕ) × ℕ =>
-        (partialDecHalfCert.decode (bitsFromNat p.2)).elim false
+        (partialDecHalfCert.decode (natToBits p.2)).elim false
           (checkHalfCert sampler n₀ ansBound p.1.1 p.1.2))
       (encProd encSemidecInput encUnary) encBool := by
   let encPT := encProd encSemidecInput encUnary
@@ -1329,38 +1277,42 @@ private theorem computableInPolyTime_halfCertPred {ℓ : ℕ} (sampler : ℕ →
       (computableInPolyTime_checkHalfCert sampler hS n₀ ansBound hB).comp
         (by polytime : ComputableInPolyTime (fun q : ((Universal.Desc × ℕ) × ℕ) × HalfCert =>
           (q.1.1, q.2)) (encProd encPT encHalfCert) (encProd encSemidecInput encHalfCert))
-  exact (partialDecHalfCert.computable.comp
-    (computableInPolyTime_bitsFromNat.comp (by polytime))).optionElimWithInput
-      (ComputableInPolyTime.const false) hchk
+  have hnatBits : ComputableInPolyTime (fun p : (Universal.Desc × ℕ) × ℕ => natToBits p.2)
+      encPT encBits :=
+    computableInPolyTime_natToBits.comp (ComputableInPolyTime.unary_to_binary.comp (by polytime))
+  exact (partialDecHalfCert.computable.comp hnatBits).optionElimWithInput
+    (ComputableInPolyTime.const false) hchk
 
 /-- **Zero-gap value semidecider (`ω* > 1/2`):** for any polynomial-time family of `ℓ`-level CL
 samplers (`1 ≤ ℓ`), fixed index `n₀`, and binary-computable answer bound `ansBound`, there exists
-a single universal description `uW` semideciding `(1 / 2 : ℝ) < (clGameOfDesc ...).quantumValue`
-on `encSemidecInput`. -/
+a single universal description `uW` semideciding
+`(1 / 2 : ℝ) < (clGameOfDesc (sampler lam) n₀ (ansBound lam) d).quantumValue` on
+`encSemidecInput`. -/
 theorem exists_desc_semidecides_valStar_gt_half {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (sampler : ℕ → CLSampler ℓ)
     (hS : ComputableInPolyTime (fun lam : ℕ => (sampler lam).desc) encNat Universal.eDesc)
     (n₀ : ℕ) (ansBound : ℕ → ℕ) (hB : ComputableInPolyTime ansBound encNat encNat) :
     ∃ uW : Universal.Desc,
       ∀ (d : Universal.Desc) (lam : ℕ),
-        (1 / 2 : ℝ) < (clGameOfDesc sampler n₀ ansBound d lam).quantumValue ↔
+        (1 / 2 : ℝ) < (clGameOfDesc (sampler lam) n₀ (ansBound lam) d).quantumValue ↔
           ∃ t : ℕ, (Universal.runWord uW (encSemidecInput (d, lam)) t).isSome = true := by
   have hRE : IsRE {x : Universal.Desc × ℕ |
-      (1 / 2 : ℝ) < (clGameOfDesc sampler n₀ ansBound x.1 x.2).quantumValue} encSemidecInput := by
+      (1 / 2 : ℝ) < (clGameOfDesc (sampler x.2) n₀ (ansBound x.2) x.1).quantumValue}
+      encSemidecInput := by
     have hEq : {x : Universal.Desc × ℕ |
-        (1 / 2 : ℝ) < (clGameOfDesc sampler n₀ ansBound x.1 x.2).quantumValue} =
-        {x | ∃ t, (partialDecHalfCert.decode (bitsFromNat t)).elim false
+        (1 / 2 : ℝ) < (clGameOfDesc (sampler x.2) n₀ (ansBound x.2) x.1).quantumValue} =
+        {x | ∃ t, (partialDecHalfCert.decode (natToBits t)).elim false
           (checkHalfCert sampler n₀ ansBound x.1 x.2) = true} := by
       ext ⟨d, lam⟩
       simp only [Set.mem_ofPred_eq]
       constructor
       · intro hgt
         obtain ⟨W, hW⟩ := completeness_checkHalfCert hℓ sampler n₀ ansBound hgt
-        refine ⟨ofBits (encHalfCert W ++ [true]), ?_⟩
-        rw [bitsFromNat_ofBits_append_true, partialDecHalfCert.decode_enc, Option.elim_some]
+        refine ⟨bitsToNat (encHalfCert W), ?_⟩
+        rw [natToBits_bitsToNat, partialDecHalfCert.decode_enc, Option.elim_some]
         exact hW
       · rintro ⟨t, ht⟩
-        cases hdecW : partialDecHalfCert.decode (bitsFromNat t) with
+        cases hdecW : partialDecHalfCert.decode (natToBits t) with
         | none => simp [hdecW] at ht
         | some W =>
           simp only [hdecW, Option.elim_some] at ht
@@ -1380,10 +1332,11 @@ private example :
       ¬ ∃ t, (Universal.runWord uW (encSemidecInput (d, 0)) t).isSome = true := by
   obtain ⟨V, _, _, _, hprop, _, _⟩ := NormalFormVerifier.exists_anchored_witness
   obtain ⟨uW, huW⟩ := exists_desc_semidecides_valStar_gt_half (by decide : 1 ≤ clLevels)
-    (fun _ => V.sampler) (ComputableInPolyTime.const _) 0 id ComputableInPolyTime.id'
-  have h1 : (clGameOfDesc (fun _ => V.sampler) 0 id V.decider 1).quantumValue = 1 :=
+    (fun _ => V.sampler) (ComputableInPolyTime.const _) 0 (fun lam => lam)
+    ComputableInPolyTime.id'
+  have h1 : (clGameOfDesc V.sampler 0 1 V.decider).quantumValue = 1 :=
     V.hasPerfectPCC_implies_valStar_eq_one (hprop 0).1
-  have h0 : (clGameOfDesc (fun _ => V.sampler) 0 id V.decider 0).quantumValue = 0 :=
+  have h0 : (clGameOfDesc V.sampler 0 0 V.decider).quantumValue = 0 :=
     (hprop 0).2.2
   refine ⟨V.decider, uW, (huW V.decider 1).mp (by linarith), ?_⟩
   rw [← huW V.decider 0, h0]

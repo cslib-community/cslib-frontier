@@ -15,9 +15,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.TriFactored
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Ring
 
 /-!
 # Conditionally linear samplers and degree-tracked `MultiTapeTM` bounds
@@ -508,32 +508,6 @@ private theorem factored_pow_deg_bound {A K X d e : ℕ} (hA : A ≤ K * X ^ d) 
     _ = K ^ e * (X ^ d) ^ e := Nat.mul_pow _ _ e
     _ = K ^ e * X ^ (d * e) := by rw [← Nat.pow_mul]
 
-private theorem factored_tri_pow_le {A C K X d e M : ℕ} (hA : A ≤ C * M ^ K * X ^ d) :
-    A ^ e ≤ C ^ e * M ^ (K * e) * X ^ (d * e) := by
-  calc A ^ e ≤ (C * M ^ K * X ^ d) ^ e := Nat.pow_le_pow_left hA e
-    _ = C ^ e * (M ^ K) ^ e * (X ^ d) ^ e := by rw [Nat.mul_pow, Nat.mul_pow]
-    _ = C ^ e * M ^ (K * e) * X ^ (d * e) := by rw [← Nat.pow_mul, ← Nat.pow_mul]
-
-private theorem factored_tri_add_le {a b C₁ C₂ K₁ K₂ d₁ d₂ M X : ℕ} (hM : 1 ≤ M) (hX : 1 ≤ X)
-    (ha : a ≤ C₁ * M ^ K₁ * X ^ d₁) (hb : b ≤ C₂ * M ^ K₂ * X ^ d₂) :
-    a + b ≤ (C₁ + C₂) * M ^ max K₁ K₂ * X ^ max d₁ d₂ := by
-  have h1 := ha.trans (Nat.mul_le_mul
-    (Nat.mul_le_mul_left C₁ (Nat.pow_le_pow_right hM (le_max_left K₁ K₂)))
-    (Nat.pow_le_pow_right hX (le_max_left d₁ d₂)))
-  have h2 := hb.trans (Nat.mul_le_mul
-    (Nat.mul_le_mul_left C₂ (Nat.pow_le_pow_right hM (le_max_right K₁ K₂)))
-    (Nat.pow_le_pow_right hX (le_max_right d₁ d₂)))
-  rw [Nat.add_mul, Nat.add_mul]
-  exact Nat.add_le_add h1 h2
-
-private theorem factored_tri_mul_le {a b C₁ C₂ K₁ K₂ d₁ d₂ M X : ℕ}
-    (ha : a ≤ C₁ * M ^ K₁ * X ^ d₁) (hb : b ≤ C₂ * M ^ K₂ * X ^ d₂) :
-    a * b ≤ (C₁ * C₂) * M ^ (K₁ + K₂) * X ^ (d₁ + d₂) := by
-  calc a * b ≤ (C₁ * M ^ K₁ * X ^ d₁) * (C₂ * M ^ K₂ * X ^ d₂) := Nat.mul_le_mul ha hb
-    _ = (C₁ * C₂) * M ^ (K₁ + K₂) * X ^ (d₁ + d₂) := by
-        rw [Nat.pow_add, Nat.pow_add]
-        ring
-
 private theorem length_encIndexedBits_le_tri {p : ℕ × List Bool} {M : ℕ}
     (hL : (encNat p.1).length + 1 ≤ M) :
     (encIndexedBits p).length ≤ 2 * M ^ 1 * (p.2.length + 1) ^ 1 := by
@@ -582,7 +556,7 @@ theorem computableInO_factored_comp_polyTime {α β : Type} {encA : α ↪ List 
       have hB : T p.1 * X ^ deg ≤ 1 * M ^ 1 * X ^ deg := by
         rw [one_mul, pow_one]
         exact Nat.mul_le_mul_right _ (by omega)
-      simpa only [max_self] using factored_tri_add_le hM hX hA hB
+      simpa only [max_self] using Universal.tri_bound_add hM hX hA hB
     have hprod_len : (encProd encIndexedBits encA (p, f p)).length + 1 ≤
         (c_f + 7) * M ^ 1 * X ^ d0 := by
       have hf_len : (encA (f p)).length ≤ c_f * (T p.1 * X ^ deg + 1) := hc_f p
@@ -597,9 +571,9 @@ theorem computableInO_factored_comp_polyTime {α β : Type} {encA : α ↪ List 
         nlinarith
       exact (by nlinarith : _ ≤ (2 * B + c_f * T p.1 + c_f + 3) * X ^ d0).trans
         (Nat.mul_le_mul_right _ hcoef)
-    have hpow_g := factored_tri_pow_le (e := dg) hprod_len
+    have hpow_g := Universal.tri_bound_pow (e := dg) hprod_len
     rw [one_mul] at hpow_g
-    exact factored_tri_add_le hM hX hAB hpow_g
+    exact Universal.tri_bound_add hM hX hAB hpow_g
   exact hcomp.mono_le hbound hbound
 
 private theorem computableInPolyTime_rawClock {T : ℕ → ℕ}
@@ -636,7 +610,7 @@ private theorem factored_raw_base_bound {d : Universal.Desc} {idx T : ℕ → �
     have h : (encIndexedBits p).length + 1 ≤ 2 * M ^ 1 * X ^ 1 := by
       simpa only [pow_one] using (length_encIndexedBits_succ_le p).trans
         (Nat.mul_le_mul_right X (by omega : _ ≤ 2 * M))
-    simpa only [one_mul] using factored_tri_pow_le (e := k) h
+    simpa only [one_mul] using Universal.tri_bound_pow (e := k) h
   have hIn : (Universal.eIn sim).length + 1 ≤ (c_in * 2 ^ e_in + 1) * M ^ e_in * X ^ e_in := by
     have hle := (hc_in p).trans (Nat.mul_le_mul_left c_in (hpow e_in))
     nlinarith [Nat.mul_pos (Nat.one_le_pow e_in M (Nat.succ_pos _))
@@ -645,9 +619,10 @@ private theorem factored_raw_base_bound {d : Universal.Desc} {idx T : ℕ → �
     simpa only [one_mul, pow_one] using show T p.1 * X ^ deg + 1 ≤ M * X ^ deg by
       nlinarith [Nat.one_le_pow deg X (Nat.succ_pos _),
         Nat.mul_le_mul_right (X ^ deg) (by omega : T p.1 + 1 ≤ M)]
-  exact factored_tri_add_le (Nat.succ_pos _) (Nat.succ_pos _) (hpow d_in) (by
+  exact Universal.tri_bound_add (Nat.succ_pos _) (Nat.succ_pos _) (hpow d_in) (by
     simpa only [mul_one, one_pow, one_mul, Nat.mul_comm e_in 4, Nat.mul_comm deg 2] using
-      factored_tri_mul_le (factored_tri_pow_le (e := 4) hIn) (factored_tri_pow_le (e := 2) hclk))
+      Universal.tri_bound_mul (Universal.tri_bound_pow (e := 4) hIn)
+        (Universal.tri_bound_pow (e := 2) hclk))
 
 /-- **Universal simulation degree closure (raw inputs with index remapping):** simulating a fixed
 description `d` via `Universal.runWord` on `(idx n, x)` with binary-computable clock
@@ -715,7 +690,7 @@ theorem computableInO_runWord_raw (d : Universal.Desc) (deg : ℕ) {idx T : ℕ 
         nlinarith
       have h1 := (hc_out (simIn p)).trans (Nat.mul_le_mul_left c_out hS)
       nlinarith [Nat.one_le_pow baseDeg X hX]
-    exact factored_tri_add_le hM hX hbase (factored_tri_pow_le (e := d_dec) hout1)
+    exact Universal.tri_bound_add hM hX hbase (Universal.tri_bound_pow (e := d_dec) hout1)
   exact (hcomp.mono 2 (fun p => (hstep p).trans (by omega)) fun p =>
     (Nat.add_le_add_right (Nat.add_le_add_left (hsq p) _) _).trans
       ((hstep p).trans (by omega))).of_enc_eq (fun _ => rfl)
@@ -763,7 +738,7 @@ theorem computableInO_runWord_of_factored (d : Universal.Desc) (deg : ℕ) {idx 
       have hB : Tq p.1 * X ^ dq ≤ 1 * M ^ 1 * X ^ dq := by
         rw [one_mul, pow_one]
         exact Nat.mul_le_mul_right _ (by omega)
-      simpa only [max_self] using factored_tri_add_le hM hX hA hB
+      simpa only [max_self] using Universal.tri_bound_add hM hX hA hB
     have hqlen : (q p).length + 1 ≤ (c_q + 1) * M ^ 1 * X ^ dq := by
       have h0 : (q p).length ≤ c_q * (Tq p.1 * X ^ dq + 1) := hc_q p
       have h1X : 1 ≤ X ^ dq := Nat.one_le_pow _ _ hX
@@ -778,10 +753,10 @@ theorem computableInO_runWord_of_factored (d : Universal.Desc) (deg : ℕ) {idx 
       have hTr : C_raw * (T p.1 + (encNat p.1).length + 1) ^ K_raw ≤ C_raw * M ^ K_raw * X ^ 0 := by
         simpa only [pow_zero, mul_one] using
           Nat.mul_le_mul_left C_raw (Nat.pow_le_pow_left (by omega) K_raw)
-      have hpow_q := factored_tri_pow_le (e := deg_raw) hqlen
+      have hpow_q := Universal.tri_bound_pow (e := deg_raw) hqlen
       rw [one_mul] at hpow_q
-      simpa only [Nat.zero_add] using factored_tri_mul_le hTr hpow_q
-    exact factored_tri_add_le hM hX hAB hC
+      simpa only [Nat.zero_add] using Universal.tri_bound_mul hTr hpow_q
+    exact Universal.tri_bound_add hM hX hAB hC
   have hfun : (fun p : ℕ × List Bool =>
       Universal.runWord d (encIndexedBits (idx p.1, q p)) (T p.1 * ((q p).length + 1) ^ deg)) =
       (fun p : ℕ × List Bool =>
