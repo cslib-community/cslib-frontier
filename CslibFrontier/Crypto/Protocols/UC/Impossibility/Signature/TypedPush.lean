@@ -67,11 +67,6 @@ open Cslib.Crypto
 open Cslib.Crypto.Protocols.UC
 open scoped NNReal ENNReal
 
-private theorem probQB_of_oracleQB {ι : Type} {spec : ι → Type} {α : Type}
-    {m : ProbOracleComp spec α} {b : ℕ} (h : OracleComp.IsQueryBounded m b) :
-    ProbOracleComp.IsQueryBounded m b :=
-  h.of_le fun q => by cases q <;> simp
-
 private theorem dummyExtQB {n : ℕ} {In Out NetQ NetR : Type} (κ : ℕ) (C : Finset (Fin n)) :
     ∀ q s, ProbOracleComp.IsQueryBounded
       ((((dummyAdversary n (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) κ C).handle q).run s)
@@ -93,7 +88,8 @@ theorem eval_run_honestSigEnv_typedPush (scheme : PlainSigScheme SK) (unauthKey 
     (run (ucTypedPushSystem (scheme.toProtocolWith unauthKey) (dummyAdversary 2 _ _) ∅
         (honestSigEnv msg) κ) z fuelR).eval = (scheme.correctGame κ (msg κ)).map some := by
   rw [eval_run_ucTypedPushSystem (scheme.toProtocolWith unauthKey) (dummyAdversary 2 _ _) ∅ _ κ z
-      (probQB_of_oracleQB (isQueryBounded_honestSigEnv msg κ z)) (dummyExtQB κ ∅) hfuelR,
+      ((isQueryBounded_honestSigEnv msg κ z).of_le fun q => by cases q <;> simp) (dummyExtQB κ ∅)
+      hfuelR,
     eval_exec_honestSigEnv_toProtocolWith]
 
 /-- Exact real `C = empty` completion law for `mitmForgeEnv scheme msg` in `ucTypedPushSystem` at
@@ -189,8 +185,9 @@ theorem not_plainSig_unauth_typedPush_indistinguishableWithin_of_lt {Resource : 
   not_lt_of_ge (correctProb_le_typedPush_advantage_unauth scheme msg S hS hW hfR hfI hInd) hlt
 
 /-- **Concrete `ucTypedPushGame` statistical refutation for own-key `toProtocol`:** on any test
-class `Within` admitting `forgePredictEnv guess msg` at `(k, r, z)` with sufficient fuel, no
-`tS`-external-query-bounded simulator `S` achieves error `eps k r < correctProb k (msg k)`. -/
+class `Within` admitting `forgePredictEnv guess msg` for every predictor `guess` at `(k, r, z)`
+with sufficient fuel, no `tS`-external-query-bounded simulator `S` achieves error
+`eps k r < correctProb k (msg k)`. -/
 theorem not_plainSig_typedPush_indistinguishableWithin_of_lt {Resource : Type*}
     (scheme : PlainSigScheme SK) (msg : ℕ → List Bool)
     (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
@@ -224,10 +221,11 @@ theorem not_plainSig_typedPush_indistinguishableWithin_of_lt {Resource : Type*}
   linarith [NNReal.coe_lt_coe.mpr hlt]
 
 /-- **Fuel-deficit sharpness separation in `ucTypedPushGame`:** against any simulator `S` that
-answers a routed party query `p` in every state with zero external network queries, dropping
-`fuelR k z` below `ucPullBridgeFuel bZ 1` while `fuelI k z >= ucPullBridgeFuel bZ 0` yields exact
-advantage `1` on `repeatPushProbeEnv (.inl p) bZ` (even for schemes with `correctProb = 0`),
-refuting every `eps k r < 1`. -/
+answers a routed party query `p` in every state deterministically with zero external queries or
+coin draws, dropping `fuelR k z` below `ucPullBridgeFuel bZ 1` while
+`fuelI k z >= ucPullBridgeFuel bZ 0` yields exact advantage `1` on
+`repeatPushProbeEnv (.inl p) bZ` (even for schemes with `correctProb = 0`), refuting every
+`eps k r < 1`. -/
 theorem not_plainSig_typedPush_of_fuel_lt {Resource : Type*}
     (scheme : PlainSigScheme SK) (unauthKey : Bool)
     (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR

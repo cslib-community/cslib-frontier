@@ -57,7 +57,7 @@ open scoped NNReal
 
 /-! ### Plain-model signature scheme and pull-port protocol wrappers -/
 
-/-- Plain-model two-party signature scheme with signer secret state `SK` and byte-list public
+/-- Plain-model two-party signature scheme with signer secret state `SK` and bit-list public
 keys, messages, and signatures matching `fsig`. -/
 structure PlainSigScheme (SK : Type) : Type where
   /-- Key-generation sampler outputting `(pk, sk)`. -/
@@ -395,7 +395,7 @@ def honestSigEnv (msg : ℕ → List Bool) :
       | _ => return false
     | _ => return false
 
-/-- Total and external call budget `10` for `honestSigEnv msg`. -/
+/-- Total call budget `10` for `honestSigEnv msg` (which also bounds external calls). -/
 theorem isQueryBounded_honestSigEnv (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
     OracleComp.IsQueryBounded (honestSigEnv msg κ z) 10 := by
   dsimp only [honestSigEnv, queryParty, queryAdv]

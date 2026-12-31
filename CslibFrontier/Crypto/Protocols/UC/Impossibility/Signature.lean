@@ -37,8 +37,9 @@ Accordingly, this module separates and states honestly two distinct plain-model 
    Signer `0` samples `(pk0, sk0)` and exposes `pk0` on the network (`readPendingKeyGen`); the
    network delivery command `deliverKeyGen pkNet` registers `pkNet` on signer `0`'s `vk`, mirroring
    `fsig`'s `SigBackQ.deliverKeyGen pk` transition. An active man-in-the-middle environment
-   `mitmForgeEnv scheme msg` with purely polynomial call budget `bKG + bS + 6` (external query
-   budget `6`, no unbounded local computation) generates `(pkA, skA)`, substitutes `pkA` via
+   `mitmForgeEnv scheme msg` with call budget `bKG + bS + 6` (polynomial whenever `keyGen` and
+   `sign` have polynomial budgets; external query budget `6`, no unbounded local computation)
+   generates `(pkA, skA)`, substitutes `pkA` via
    `deliverKeyGen pkA`, signs `msg kappa` with `skA`, and verifies under the key returned by
    `0.pollKey`. In the real world it succeeds with exact probability `scheme.correctProb kappa
    (msg kappa)`. Against `fsig`, for every simulator `S` (even unbounded), signer `0` is never
@@ -65,6 +66,14 @@ Accordingly, this module separates and states honestly two distinct plain-model 
   environment is chosen; environment-dependent simulators are not covered.
 - `toUnauthProtocol` models active public-key substitution only via `deliverKeyGen pkNet`;
   `deliverSign` and `deliverVerify` only release values computed by signer `0` and verifier `1`.
+- In `toUnauthProtocol`, `deliverKeyGen pkNet` overwrites signer `0`'s registered `vk` (discarding
+  `pk0`) so `0.pollKey` returns `pkNet`, mirroring `fsig`'s `SigBackQ.deliverKeyGen pk` transition.
+  This is needed for `mitmForgeEnv` to trigger `fsig`'s unforgeability rule
+  (`SigState.verdict_of_unsigned`), because `fsig` only forces `false` when verifier `1` queries
+  the same key `pk` registered on `0.pollKey` (`s.vk = some pk`); for any `pk' ≠ s.vk`, `fsig` lets
+  the simulator answer freely (keeping `0.pollKey = pk0` while having verifier `1` verify under
+  `pkNet` would instead require verifier `1` to ignore the explicit `pk` input in
+  `SigInput.verify pk msg sig`).
 - Closed non-vacuous `private example` witnesses instantiate `constSigScheme` (`correctProb = 1`),
   `halfSigScheme` (`correctProb = 1/2`, explicitly proving `0 < 1/2 < 1`), and `rejectSigScheme`
   (`correctProb = 0`, matching the exact `0` baseline).
@@ -603,25 +612,34 @@ theorem correctProb_le_advantage_add {SK : Type} (scheme : PlainSigScheme SK)
   rw [hzero, zero_add] at htri
   exact add_le_add htri le_rfl
 
+private theorem false_of_forgePredict_adv_le {SK : Type} (scheme : PlainSigScheme SK)
+    (msg : ℕ → List Bool)
+    (S : ExecAdversary 2 SigInput SigOutput SigBackQ SigBackR
+      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR))
+    {κ : ℕ} {e : ℝ≥0} (hgap : e < scheme.correctProb κ (msg κ))
+    (hbd : ∀ guess : List Bool → List Bool,
+      advantage scheme.toProtocol fsig.toProtocol
+        (dummyAdversary 2 _ _) S ∅ (forgePredictEnv guess msg) κ [] ≤ e) : False := by
+  have hδ : 0 < (scheme.correctProb κ (msg κ) - e) / 2 := by
+    have hpos : 0 < scheme.correctProb κ (msg κ) - e := tsub_pos_of_lt hgap
+    positivity
+  obtain ⟨guess, hle⟩ := correctProb_le_advantage_add scheme msg S κ [] hδ
+  have hcomb : (scheme.correctProb κ (msg κ) : ℝ) ≤
+      (e : ℝ) + ((scheme.correctProb κ (msg κ) : ℝ) - (e : ℝ)) / 2 := by
+    have := NNReal.coe_le_coe.mpr (hle.trans (add_le_add (hbd guess) le_rfl))
+    push_cast [NNReal.coe_sub hgap.le] at this
+    exact this
+  linarith [NNReal.coe_lt_coe.mpr hgap]
+
 /-- Concrete statistical impossibility against the dummy adversary for `scheme.toProtocol`. -/
 theorem not_emulatesDummyWithin_fsig {SK : Type} (scheme : PlainSigScheme SK)
     (msg : ℕ → List Bool) (pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : err 6 κ < scheme.correctProb κ (msg κ)) :
     ¬ EmulatesDummyWithin scheme.toProtocol fsig.toProtocol pD err := by
   rintro ⟨S, _, hadv⟩
-  have hδ : 0 < (scheme.correctProb κ (msg κ) - err 6 κ) / 2 := by
-    have hpos : 0 < scheme.correctProb κ (msg κ) - err 6 κ := tsub_pos_of_lt hgap
-    positivity
-  obtain ⟨guess, hle⟩ := correctProb_le_advantage_add scheme msg S κ [] hδ
-  have hZ : (forgePredictEnv guess msg).PolyBounded 6 := fun κ' z' => by
-    simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z'
-  have hbd := hadv ∅ (forgePredictEnv guess msg) 6 hZ κ []
-  have hcomb : (scheme.correctProb κ (msg κ) : ℝ) ≤
-      (err 6 κ : ℝ) + ((scheme.correctProb κ (msg κ) : ℝ) - (err 6 κ : ℝ)) / 2 := by
-    have := NNReal.coe_le_coe.mpr (hle.trans (add_le_add hbd le_rfl))
-    push_cast [NNReal.coe_sub hgap.le] at this
-    exact this
-  linarith [NNReal.coe_lt_coe.mpr hgap]
+  refine false_of_forgePredict_adv_le scheme msg S hgap fun guess => hadv ∅ _ 6 ?_ κ []
+  intro κ' z'
+  simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z'
 
 /-- Concrete statistical UC impossibility (`RealizesWithin`) for `scheme.toProtocol`. -/
 theorem not_realizesWithin_fsig {SK : Type} (scheme : PlainSigScheme SK)
@@ -633,7 +651,7 @@ theorem not_realizesWithin_fsig {SK : Type} (scheme : PlainSigScheme SK)
     not_emulatesDummyWithin_fsig scheme msg pD (err 1) κ hgap hd
 
 /-- Asymptotic statistical UC impossibility (`Realizes`) for `scheme.toProtocol`: no plain-model
-signature scheme whose correctness on `msg kappa` eventually exceeds a positive constant `c`
+signature scheme whose correctness on `msg kappa` is eventually at least a positive constant `c`
 statistically UC-realizes `fsig`. -/
 theorem not_realizes_fsig {SK : Type} (scheme : PlainSigScheme SK)
     (msg : ℕ → List Bool) {c : ℝ≥0} (hc : 0 < c)
@@ -645,27 +663,17 @@ theorem not_realizes_fsig {SK : Type} (scheme : PlainSigScheme SK)
   have ht : ∀ᶠ κ in Filter.atTop, ν κ < c := by
     simpa only [pow_zero, one_mul] using (hν_neg 0).eventually_lt_const hc
   obtain ⟨κ, hκ_corr, hκ_lt⟩ := (hcorr.and ht).exists
-  have hgap : ν κ < scheme.correctProb κ (msg κ) := hκ_lt.trans_le hκ_corr
-  have hδ : 0 < (scheme.correctProb κ (msg κ) - ν κ) / 2 := by
-    have hpos : 0 < scheme.correctProb κ (msg κ) - ν κ := tsub_pos_of_lt hgap
-    positivity
-  obtain ⟨guess, hle⟩ := correctProb_le_advantage_add scheme msg S κ [] hδ
-  have hZ : (forgePredictEnv guess msg).PolyBounded 6 := fun κ' z' => by
-    simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z'
-  have hbd := hν ∅ (forgePredictEnv guess msg) hZ κ []
-  have hcomb : (scheme.correctProb κ (msg κ) : ℝ) ≤
-      (ν κ : ℝ) + ((scheme.correctProb κ (msg κ) : ℝ) - (ν κ : ℝ)) / 2 := by
-    have := NNReal.coe_le_coe.mpr (hle.trans (add_le_add hbd le_rfl))
-    push_cast [NNReal.coe_sub hgap.le] at this
-    exact this
-  linarith [NNReal.coe_lt_coe.mpr hgap]
+  refine false_of_forgePredict_adv_le scheme msg S (hκ_lt.trans_le hκ_corr) fun guess =>
+    hν ∅ _ ?_ κ []
+  intro κ' z'
+  simpa only [Polynomial.eval_ofNat] using isQueryBounded_forgePredictEnv guess msg κ' z'
 
 /-! ### Attack 2: query-bounded active MITM against unauthenticated `toUnauthProtocol` -/
 
-/-- Active man-in-the-middle environment at `C = empty`: samples `(pkA, skA) <- scheme.keyGen k`,
-injects `pkA` via `deliverKeyGen pkA`, signs `msg k` with `skA`, and asks verifier `1` to verify
-under the key returned by `0.pollKey`. Unlike `forgePredictEnv`, this environment makes no
-unbounded local computation. -/
+/-- Active man-in-the-middle environment at `C = empty`: samples
+`(pkA, skA) <- scheme.keyGen kappa`, injects `pkA` via `deliverKeyGen pkA`, signs `msg kappa` with
+`skA`, and asks verifier `1` to verify under the key returned by `0.pollKey`. Unlike
+`forgePredictEnv`, this environment makes no unbounded local computation. -/
 def mitmForgeEnv {SK : Type} (scheme : PlainSigScheme SK) (msg : ℕ → List Bool) :
     Environment 2 SigInput SigOutput
       (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) :=
@@ -823,13 +831,6 @@ private theorem halfSigScheme_correctProb (κ : ℕ) (m : List Bool) :
     BitString.uniformBits 1) true).toNNReal = _
   rw [ProbComp.eval_map, ht, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
-private theorem rejectSigScheme_correctProb (κ : ℕ) (m : List Bool) :
-    rejectSigScheme.correctProb κ m = 0 := by
-  simp only [PlainSigScheme.correctProb, PlainSigScheme.correctGame, rejectSigScheme,
-    Game.succProbability]
-  uc_norm
-  simp
-
 -- Non-vacuous witness: `constSigScheme.toProtocol` (`correctProb = 1`) does not statistically
 -- UC-realize `fsig`.
 private example : ¬ Realizes constSigScheme.toProtocol fsig :=
@@ -865,7 +866,10 @@ private example :
 
 -- Tightness witness: `rejectSigScheme` achieves `correctProb = 0`, matching the exact `0`
 -- baseline of `fsig`.
-private example (κ : ℕ) (m : List Bool) : rejectSigScheme.correctProb κ m = 0 :=
-  rejectSigScheme_correctProb κ m
+private example (κ : ℕ) (m : List Bool) : rejectSigScheme.correctProb κ m = 0 := by
+  simp only [PlainSigScheme.correctProb, PlainSigScheme.correctGame, rejectSigScheme,
+    Game.succProbability]
+  uc_norm
+  simp
 
 end Cslib.Crypto.Protocols.UC
