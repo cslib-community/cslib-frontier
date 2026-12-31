@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRF
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Plain-Model Two-Message OPRF Schemes and Corrupted-Server `foprf` View
@@ -25,8 +24,8 @@ call-budget preservation `PlainOPRFScheme.toProtocol_polyBounded`, and the corru
 ## Main definitions
 
 * `OPRFKey`, `PlainOPRFNetQ`, `PlainOPRFNetR`, `PlainOPRFServerState`, `PlainOPRFClientState`,
-  `PlainOPRFSim`, `PlainOPRFScheme`, `foprfCorruptServerFn` (in namespace
-  `Cslib.Crypto.Protocols.UC.OPRF`).
+  `PlainOPRFSim`, `PlainOPRFScheme`, `foprfCorruptServerFn`: plain-model two-message OPRF
+  interfaces and corrupted-server view helper in namespace `Cslib.Crypto.Protocols.UC.OPRF`.
 
 ## Main results
 

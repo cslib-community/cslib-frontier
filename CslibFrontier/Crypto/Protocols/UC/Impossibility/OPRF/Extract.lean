@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.OPRF.Scheme
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
@@ -23,7 +22,8 @@ budgets, and establishes the real-world execution identities.
 ## Main definitions
 
 * `extractedInput`, `simExtractRaw`, `simExtract`, `extractedGame`, `honestOPRFEnv`,
-  `corruptClientEnv`, `corruptServerEnv` (in namespace `Cslib.Crypto.Protocols.UC.OPRF`).
+  `corruptClientEnv`, `corruptServerEnv`: straight-line extractor and attack environments in
+  namespace `Cslib.Crypto.Protocols.UC.OPRF`.
 
 ## Main results
 

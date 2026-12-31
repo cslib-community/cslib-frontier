@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Impossibility.OPRF.Scheme
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.OPRF.Extract
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Plain-Model Impossibility and Extraction Trade-Off for UC OPRF
@@ -61,8 +60,9 @@ Combining both experiments gives `sum_{x in X} scheme.correctProb kappa x <= 1 +
 
 ## Main definitions
 
-* `idealBlindedExtractDist` (in namespace `Cslib.Crypto.Protocols.UC.OPRF`; see `OPRF.Scheme` and
-  `OPRF.Extract` for `PlainOPRFScheme`, `simExtract`, `corruptClientEnv`, `corruptServerEnv`).
+* `idealBlindedExtractDist`: ideal-world blinded-extraction distribution in namespace
+  `Cslib.Crypto.Protocols.UC.OPRF` (see `OPRF.Scheme` and `OPRF.Extract` for `PlainOPRFScheme`,
+  `simExtract`, `corruptClientEnv`, `corruptServerEnv`).
 
 ## Main results
 
