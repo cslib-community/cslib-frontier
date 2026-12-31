@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
-public import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Circuit.Quantum.Measurement
 import CslibFrontier.Computability.Circuit.Quantum.MultiBitFromPPT
 import CslibFrontier.Computability.Circuit.Quantum.Staged

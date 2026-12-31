@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Quantum.Input
+public import CslibFrontier.Computability.Circuit.Quantum.Classical
+public import CslibFrontier.Computability.Circuit.Quantum.Parallel
+import CslibFrontier.Computability.Circuit.Quantum.Input
 
 /-!
 # Final measurement after register extension and classical gates
