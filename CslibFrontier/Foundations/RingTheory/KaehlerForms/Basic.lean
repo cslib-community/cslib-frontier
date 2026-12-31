@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.ExteriorPower.Basis
 public import Mathlib.RingTheory.Etale.Kaehler
 public import Mathlib.RingTheory.Kaehler.Polynomial
 
+import CslibFrontier.Foundations.Data.MvPolynomial.Derivation
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivConst
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 import CslibFrontier.Foundations.LinearAlgebra.ExteriorPower.Determinant
@@ -100,7 +101,8 @@ differentials over arbitrary field extensions [StacksProject, Tags 031U, 0320-03
   `MvPolynomial.eq_C_of_pderiv_eq_zero`) and lean-canny contributors, Erik Demaine
   (`CslibFrontier/Foundations/Data/MvPolynomial/PDerivDegree.lean`,
   `MvPolynomial.totalDegree_pderiv_lt`).
-* Direct in-repo Jacobian criterion import by Samuel Schlesinger:
+* Direct in-repo derivation and Jacobian imports by Samuel Schlesinger:
+  `CslibFrontier/Foundations/Data/MvPolynomial/Derivation.lean` (`derivation_aeval_eq_sum`) and
   `CslibFrontier/Foundations/RingTheory/AlgebraicIndependent/Jacobian.lean` (`jacobianMatrix`).
 -/
 
@@ -316,29 +318,18 @@ theorem kaehlerEquivOfAlgEquiv_symm_D (e : A ≃ₐ[R] B) (b : B) :
 
 namespace DiffForm
 
-private theorem kaehlerMapAlgHom_update {ι : Type*} [DecidableEq ι] (φ : A →ₐ[R] B)
-    (v : ι → Ω[A⁄R]) (i : ι) (w : Ω[A⁄R]) :
-    (fun j => kaehlerMapAlgHom φ (Function.update v i w j)) =
-      Function.update (fun j => kaehlerMapAlgHom φ (v j)) i (kaehlerMapAlgHom φ w) := by
-  ext j
-  by_cases hj : j = i
-  · subst hj
-    simp
-  · simp [hj]
-
 /-- Auxiliary `A`-alternating map defining `DiffForm.map φ d`. -/
 private def mapAlt (φ : A →ₐ[R] B) (d : ℕ) :
     letI : Module A (DiffForm R B d) := Module.compHom (DiffForm R B d) φ.toRingHom
     Ω[A⁄R] [⋀^Fin d]→ₗ[A] DiffForm R B d :=
   letI : Module A (DiffForm R B d) := Module.compHom (DiffForm R B d) φ.toRingHom
-  { toFun := fun v => exteriorPower.ιMulti B d (fun i => kaehlerMapAlgHom φ (v i))
+  { toFun := fun v => exteriorPower.ιMulti B d (kaehlerMapAlgHom φ ∘ v)
     map_update_add' := fun v i x y => by
-      rw [kaehlerMapAlgHom_update, kaehlerMapAlgHom_update, kaehlerMapAlgHom_update,
-        map_add, AlternatingMap.map_update_add]
+      simp only [Function.comp_update, map_add, AlternatingMap.map_update_add]
     map_update_smul' := fun v i a x => by
-      rw [kaehlerMapAlgHom_update, kaehlerMapAlgHom_update, map_smulₛₗ]
+      rw [Function.comp_update, Function.comp_update, map_smulₛₗ]
       exact (exteriorPower.ιMulti B d).map_update_smul
-        (fun j => kaehlerMapAlgHom φ (v j)) i (φ a) (kaehlerMapAlgHom φ x)
+        (kaehlerMapAlgHom φ ∘ v) i (φ a) (kaehlerMapAlgHom φ x)
     map_eq_zero_of_eq' := fun v i j hv hij =>
       (exteriorPower.ιMulti B d).map_eq_zero_of_eq _ (by simp [hv]) hij }
 
@@ -866,60 +857,6 @@ end DiffForm
 
 section FieldExtensions
 
-/-- Chain rule for any `R`-derivation `D : Derivation R A M` composed with `MvPolynomial.aeval f`:
-for any finite set `s` containing `g.vars`,
-`D (aeval f g) = ∑ i ∈ s, aeval f (pderiv i g) • D (f i)`. -/
-theorem derivation_aeval_eq_sum {R A M ι : Type*} [CommSemiring R] [CommSemiring A] [Algebra R A]
-    [AddCommMonoid M] [Module R M] [Module A M]
-    (D : Derivation R A M) (f : ι → A) (s : Finset ι) (g : MvPolynomial ι R)
-    (hg : g.vars ⊆ s) :
-    D (MvPolynomial.aeval f g) =
-      ∑ i ∈ s, MvPolynomial.aeval f (MvPolynomial.pderiv i g) • D (f i) := by
-  classical
-  induction g using MvPolynomial.induction_on generalizing s with
-  | C r =>
-    simp only [MvPolynomial.aeval_C, Derivation.map_algebraMap, MvPolynomial.pderiv_C, map_zero,
-      zero_smul, Finset.sum_const_zero]
-  | add p q hp hq =>
-    have hstep := calc
-      D (MvPolynomial.aeval f (p + q))
-          = D (MvPolynomial.aeval f p) + D (MvPolynomial.aeval f q) := by rw [map_add, map_add]
-      _ = ∑ i ∈ s ∪ p.vars ∪ q.vars,
-            MvPolynomial.aeval f (MvPolynomial.pderiv i (p + q)) • D (f i) := by
-          rw [hp _ (fun x hx => Finset.mem_union_left _ (Finset.mem_union_right _ hx)),
-            hq _ (fun x hx => Finset.mem_union_right _ hx), ← Finset.sum_add_distrib]
-          refine Finset.sum_congr rfl fun i _ => ?_
-          rw [map_add, map_add, add_smul]
-    rw [hstep]
-    refine (Finset.sum_subset (fun x hx =>
-      Finset.mem_union_left _ (Finset.mem_union_left _ hx)) fun i _ hi => ?_).symm
-    simp [MvPolynomial.pderiv_eq_zero_of_notMem_vars fun h => hi (hg h)]
-  | mul_X p j hp =>
-    let t := insert j (s ∪ p.vars)
-    have hstep :
-        D (MvPolynomial.aeval f (p * MvPolynomial.X j)) =
-          ∑ i ∈ t,
-            MvPolynomial.aeval f (MvPolynomial.pderiv i (p * MvPolynomial.X j)) • D (f i) := by
-      rw [map_mul, MvPolynomial.aeval_X, D.leibniz,
-        hp t (fun x hx => Finset.mem_insert_of_mem (Finset.mem_union_right _ hx)), Finset.smul_sum]
-      have hsingle : MvPolynomial.aeval f p • D (f j) =
-          ∑ i ∈ t, (if i = j then MvPolynomial.aeval f p else 0) • D (f i) := by
-        rw [Finset.sum_eq_single j] <;> simp [t]
-      rw [hsingle, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [MvPolynomial.pderiv_mul, MvPolynomial.pderiv_X, map_add, map_mul, map_mul,
-        MvPolynomial.aeval_X, add_smul, smul_smul]
-      by_cases hij : i = j
-      · subst hij
-        simp only [↓reduceIte, Pi.single_eq_same, map_one, mul_one,
-          mul_comm (f i), add_comm]
-      · simp only [hij, ↓reduceIte, Pi.single_eq_of_ne (Ne.symm hij), map_zero, mul_zero,
-          zero_smul, add_zero, zero_add, mul_comm (f j)]
-    rw [hstep]
-    refine (Finset.sum_subset (fun x hx =>
-      Finset.mem_insert_of_mem (Finset.mem_union_left _ hx)) fun i _ hi => ?_).symm
-    simp [MvPolynomial.pderiv_eq_zero_of_notMem_vars fun h => hi (hg h)]
-
 variable {F K : Type*} [Field F] [CharZero F] [Field K] [Algebra F K]
 
 omit [CharZero F] in
@@ -1061,8 +998,8 @@ theorem algebraicIndependent_iff_linearIndependent_D {ι : Type*} (f : ι → K)
       fun g' hg'0 hg'a => Nat.find_min' hex ⟨g', hg'0, hg'a, rfl⟩
     have hD0 : ∑ i ∈ g.vars, MvPolynomial.aeval f (MvPolynomial.pderiv i g) •
         KaehlerDifferential.D F K (f i) = 0 := by
-      rw [← derivation_aeval_eq_sum (KaehlerDifferential.D F K) f g.vars g Finset.Subset.rfl,
-        hga, map_zero]
+      rw [← Cslib.ForMathlib.MvPolynomial.derivation_aeval_eq_sum
+        (KaehlerDifferential.D F K) f g.vars g Finset.Subset.rfl, hga, map_zero]
     have hp_all : ∀ i : ι, MvPolynomial.pderiv i g = 0 := by
       intro i
       by_cases hi : i ∈ g.vars
