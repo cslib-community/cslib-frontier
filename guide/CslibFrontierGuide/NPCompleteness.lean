@@ -364,11 +364,14 @@ Here is the tree, with the reduction for each edge and the completeness theorem 
   {name}`IndependentSet_npComplete`), which reduces to clique
   ({name}`polyTimeReducible_IndependentSet_Clique`, {name}`Clique_npComplete`) and vertex cover
   ({name}`polyTimeReducible_IndependentSet_VertexCover`, {name}`VertexCover_npComplete`).
+  What changes on bipartite graphs? See {ref "matching-vertex-cover"}[Matching and vertex cover]
+  for an exact size calculation and a factor-two approximation on general graphs.
 * Vertex cover reduces to directed feedback vertex set by replacing every edge with two opposite
   arcs ({name}`polyTimeReducible_VertexCover_FeedbackVertexSet`,
   {name}`FeedbackVertexSet_npComplete`), which reduces to feedback arc set by splitting every
   vertex into an arc ({name}`polyTimeReducible_FeedbackVertexSet_FeedbackArcSet`,
-  {name}`FeedbackArcSet_npComplete`).
+  {name}`FeedbackArcSet_npComplete`). See which approximation guarantees survive the
+  {ref "vertex-cover-gap"}[reduction from vertex cover].
 * Vertex cover reduces to dominating set through a hub adjacent to a copy of every vertex, a
   pendant on the hub, and a vertex for every edge adjacent to the copies of its endpoints
   ({name}`polyTimeReducible_VertexCover_DominatingSet`, {name}`DominatingSet_npComplete`).

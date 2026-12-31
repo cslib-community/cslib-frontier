@@ -10751,45 +10751,49 @@ register_result "pedersen-commitment-hiding-native" where
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_statisticalHiding
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Pedersen1991 \
-    (CRYPTO '91 LNCS 576, Section 3, p. 131, Theorem 3.1 first sentence) and BonehShoup2023 \
-    (Version 0.6, Section 8.12, pp. 344 and 346, cited in scope): faithful on all six criteria; \
-    uses the scheme's own fair-coin samplers and transparently states the generated-key h = 0 and \
-    4/2^n statistical distance deviations. Pinned source: Wayback copy of \
-    https://link.springer.com/content/pdf/10.1007/3-540-46766-1_9.pdf (CRYPTO '91 LNCS 576, pp. \
-    129-140; SHA-256 79c0634a04b7); \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Version 0.6; SHA-256 \
-    67bc4507f755)."
+  review := .recorded
   scope := "A statistical variant of the first sentence of Theorem 3.1, whose exact form is \
     pedersen-commitment-hiding, stated directly as CommitmentScheme.StatisticalHiding for \
     pedersenScheme under pedersenKeyDistProb, with both keys and commitments drawn by the \
-    scheme's own fair-coin samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, \
-    by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly and \
-    concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). \
-    Here the group is any prime-order group family, written additively, so the commitment is \
-    m·g + r·h, and the conclusion is a negligible game advantage, not an equality of \
-    distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
-    the group d from an arbitrary setup law, with no efficiency condition, then the key h = α·g \
-    with α from the fair-coin program sampleExp (pedersenKeyGenProb), and gives the adversary \
-    the encoded key (d, h). The adversary chooses two words and receives the commitment string, \
-    without the opening, for the word selected by the hidden bit, with r drawn by \
-    pedersenScheme.commitDist n = ProbComp.eval (pedersenCommitProb n), again by sampleExp; each \
-    draw is within statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary \
-    words of naturals below q, read as elements of Z_q; if either word is not one, both worlds \
-    commit to the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 \
-    (p. 344), for a scheme with a public key (Section 8.12's schemes have none), played against \
-    every Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). \
-    The key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
-    error: advantage_pedersenHidingGame_le bounds the advantage by 1/m + 4/2^n when every group \
-    in the setup's support has order at least m. The theorem therefore asks that every group in \
-    the support at parameter n have order at least m n > 0 with 1/m n negligible, where Pedersen \
-    asks only that q be a large prime; it does not apply to groups of bounded order, which the \
-    exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
-    (advantage_pedersenHidingForKey_le_of_ne_zero). The samplers in the game are the ones proved \
-    correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
-    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb)."
+    scheme's own fair-coin nonzero samplers. Pedersen fixes g and h, chosen so that nobody knows \
+    log_g h, by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly \
+    and concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, \
+    p. 130). Here the group is any prime-order group family, written additively, so the \
+    commitment is m·g + r·h, and the conclusion is a negligible game advantage, not an equality \
+    of distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
+    the group d from an arbitrary setup law, with no efficiency condition, then \
+    the non-identity key h = α·g with nonzero α from the fair-coin program \
+    sampleNonzeroExp (pedersenKeyGenProb, within statistical distance 1/2^n of \
+    uniform on (Z_q)ˣ via advantage_bind_pedersenKeyGenProb_units_le, \
+    guaranteeing key.element ≠ 0 on support via mem_support_pedersenKeyGenProb_iff), \
+    and gives the adversary the encoded key (d, h). The adversary chooses two \
+    words and receives the commitment string, without the opening, for the word \
+    selected by the hidden bit, with r drawn by pedersenScheme.commitDist n = \
+    (ProbComp.eval (pedersenCommitProb n)).map (·.getD ([], [])), where \
+    pedersenCommitProb validates validPedersenMessageBool (returning pure none \
+    on invalid or non-canonical messages) and samples nonzero blinding r via \
+    sampleNonzeroExp (within 1/q + 1/2^n of uniform on Z_q, matched by \
+    deterministic public evaluation in pedersenPublicOperations). Messages are \
+    canonical binary words of naturals below q, read as elements of Z_q; if \
+    either word is not one, both worlds commit to the first word (yielding \
+    ([], []) when msg₀ itself is invalid). This is the hiding experiment of \
+    [BonehShoup2023], Section 8.12 (p. 344), for a scheme with a public key \
+    (Section 8.12's schemes have none), played against every \
+    Encryption.WordAdversary with no efficiency bound, as in unconditional \
+    hiding (p. 346). Because every generated key has h ≠ 0, there is no \
+    zero-key loss: at any fixed key h ≠ 0 the fair-coin bound is \
+    2 * (order d)⁻¹ + 2 / 2 ^ n (advantage_pedersenHidingForKey_le_of_ne_zero), \
+    and advantage_pedersenHidingGame_le (with concrete wrapper \
+    indistinguishableWithin_pedersenHidingGame) bounds the advantage by \
+    2 / m + 2 / 2 ^ n when every group in the setup's support has order at \
+    least m > 0. The theorem therefore asks that every group in the support at \
+    parameter n have order at least m n > 0 with 1/m n negligible, where \
+    Pedersen asks only that q be a large prime; it does not apply to groups of \
+    bounded order, which the exact statement covers. The samplers and native \
+    hiding experiment in the game are proved correct with valid messages and \
+    nonzero openings (pedersenVerify_of_mem_support_pedersenCommitProb) and \
+    strict PPT (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb, \
+    isPPTOn_pedersenHidingProbExperiment)."
 
 register_result "pedersen-commitment-binding" where
   title := "Pedersen commitments are computationally binding under the discrete-logarithm \
@@ -10797,77 +10801,72 @@ register_result "pedersen-commitment-binding" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Theorem 10.4 and Fact 10.3",
-      locator := "Section 10.6.1, pp. 414–415; binding: Section 8.12, pp. 344 and 346" },
+      locator := "Section 10.6.1, pp. 414-415; binding: Section 8.12, pp. 344 and 346" },
     { paper := Pedersen1991, theorem := "Theorem 3.1 (second sentence)",
       locator := "Section 3, p. 131" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Boneh-Shoup \
-    v0.6 (Jan. 2023), Section 10.6.1, Fact 10.3 and Theorem 10.4 (printed pp. 414-415, PDF pp. \
-    430-431) with Section 8.12 binding (pp. 344, 346), and Pedersen 1991 (CRYPTO '91, LNCS 576), \
-    Section 3, Theorem 3.1 second sentence (printed p. 131, PDF p. 3, SHA-256 verified). Verified \
-    that pedersenScheme_binding_pedersenKeyDistProb faithfully formalizes computational binding \
-    under PrimeOrderGroupFamily.DiscreteLog with certified PPT extraction. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Version 0.6, Jan. 2023; \
-    SHA-256 67bc4507f755); https://reaction.la/security/pedersons_secret_sharing.pdf (Pedersen, \
-    CRYPTO '91, Springer LNCS 576, pp. 129-140, byte-identical to publisher PDF recorded in \
-    manual/sources.md; SHA-256 79c0634a04b7)."
+  review := .recorded
   scope := "Over any prime-order group family and setup law for the group, under the \
     discrete-logarithm assumption DiscreteLog for that setup law (Attack Game 10.4 and \
     Definition 10.6, p. 409), Pedersen's scheme pedersenScheme is binding \
     (CommitmentScheme.Binding, the binding experiment of Section 8.12, p. 344) under the key \
-    law pedersenKeyDistProb: draw the group d, then h = α·g with α from the fair-coin program \
-    sampleExp, within statistical distance 1/2^n of uniform on Z_q, where Theorem 10.4 draws h \
-    uniformly. Adversaries are uniform strict PPT word programs reading 1^n and the encoded key \
-    (d, h) and outputting (c, (m₀, o₀), (m₁, o₁)); they win when m₀ ≠ m₁ and both openings \
-    verify. Messages must be canonical binary words of naturals below q, while openings may be \
-    any words, read modulo q, which admits more adversaries than canonical openings would. A \
-    binding break is a collision of H_dl(m, o) = g^m h^o, so the scheme is Section 8.12's \
-    commitment from a collision-resistant hash (p. 346) with the hash H_dl of Section 10.6.1; \
-    the explicit reduction pedersenToDLAdversary computes the logarithm as in Fact 10.3 and is \
-    certified strict PPT (isPPTOn_pedersenToDLAdversary). The setup law need not be efficiently \
-    samplable; the assumption is Boneh–Shoup's when it is. Asymptotic; the per-parameter bound \
-    succProbability_pedersenBindingGame_pedersenKeyDistProb_le adds 1/2^n to the \
-    discrete-logarithm success probability. The second sentence of [Pedersen1991], \
-    Theorem 3.1, is the extraction identity: if s ≠ s' and E(s, t) = E(s', t'), then \
-    t ≠ t' mod q and log_g h = (s − s')/(t' − t) mod q, which is what pedersenToDLAdversary \
-    computes (extractNat_eq_of_pedersenCommit_eq). Pedersen reads it as binding unless the \
-    committer can find log_g h, for g and h chosen so that nobody knows log_g h (p. 131); the \
-    binding game and the discrete-logarithm assumption are Boneh–Shoup's."
+    law pedersenKeyDistProb: draw the group d, then h = α·g with nonzero α from the fair-coin \
+    program sampleNonzeroExp (pedersenKeyGenProb), within statistical distance 1/2^n of uniform \
+    on (Z_q)ˣ (guaranteeing h ≠ 0 on support via mem_support_pedersenKeyGenProb_iff), where \
+    Theorem 10.4 draws h uniformly. Adversaries are uniform strict PPT word programs reading 1^n \
+    and the encoded key (d, h) and outputting (c, (m₀, o₀), (m₁, o₁)); they win when m₀ ≠ m₁ and \
+    both openings verify. Messages must be canonical binary words of naturals below q \
+    (validPedersenMessageBool), while openings may be any words, read modulo q, which admits more \
+    adversaries than canonical openings would. A binding break is a collision of \
+    H_dl(m, o) = g^m h^o, so the scheme is Section 8.12's commitment from a collision-resistant \
+    hash (p. 346) with the hash H_dl of Section 10.6.1; the explicit reduction \
+    pedersenToDLAdversary computes the logarithm as in Fact 10.3 and is certified strict PPT \
+    (isPPTOn_pedersenToDLAdversary). The setup law need not be efficiently samplable; the \
+    assumption is Boneh-Shoup's when it is. Asymptotic; the per-parameter bound \
+    succProbability_pedersenBindingGame_pedersenKeyDistProb_le adds only 1/2^n (with zero \
+    1/q loss) to the discrete-logarithm success probability: \
+    advantage_bind_pedersenKeyGenProb_units_le replaces pedersenKeyGenProb with uniform \
+    (Z_q)ˣ at cost 1/2^n, and because isBindingCollision_pedersenScheme_zero_eq_false rules \
+    out binding collisions at h = 0 (so pedersenToDLAdversary outputs 0 = α with probability \
+    1 at α = 0), uniform_units_bind_le_uniform_zmod bridges uniform (Z_q)ˣ to uniform Z_q \
+    with zero extra loss (complemented by the converse reduction in \
+    pedersen-commitment-hiding-sharpness-and-converse-dl). The second sentence of \
+    [Pedersen1991], Theorem 3.1, is the extraction identity: if s ≠ s' and \
+    E(s, t) = E(s', t'), then t ≠ t' mod q and log_g h = (s - s')/(t' - t) mod q, which is \
+    what pedersenToDLAdversary computes (extractNat_eq_of_pedersenCommit_eq). Pedersen reads \
+    it as binding unless the committer can find log_g h, for g and h chosen so that nobody \
+    knows log_g h (p. 131); the binding game and the discrete-logarithm assumption are \
+    Boneh-Shoup's."
 
 register_result "dlog-from-two-representations" where
   title := "Two different representations of one group element relative to g and h give \
-    log_g h = (α − α′)/(β′ − β)"
+    log_g h = (α - α′)/(β′ - β)"
   topic := "cryptography"
   sources := [
-    { paper := BonehShoup2023, theorem := "Fact 10.3", locator := "Section 10.6.1, pp. 414–415" }
+    { paper := BonehShoup2023, theorem := "Fact 10.3", locator := "Section 10.6.1, pp. 414-415" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.extractNat_eq_of_pedersenCommit_eq,
     Cslib.Crypto.PrimeOrderGroupFamily.extractNat_eq_of_isBindingCollision_pedersenScheme
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 10.6.1, Fact 10.3, printed pp. 414-415): verified \
-    extractNat_eq_of_pedersenCommit_eq and extractNat_eq_of_isBindingCollision_pedersenScheme \
-    (with computableInPolyTime_extractNat in DiscreteLog/Extract.lean) match Fact 10.3. Pinned \
-    source: https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A \
-    Graduate Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
+  review := .recorded
   scope := "In the group of any description d of a PrimeOrderGroupFamily, of prime order q with \
     generator g and written additively, a representation of an element relative to g and h is \
     a pair (m, r) with m·g + r·h equal to it (pedersenCommit d h m r), the book's g^α h^β. \
     extractNat_eq_of_pedersenCommit_eq: if h = α·g and two pairs (m₀, r₀) ≠ (m₁, r₁), natural \
     numbers read in Z_q, represent the same element, then extractNat q r₁ m₀ r₀ m₁, which is \
-    (r₁ − r₀)⁻¹(m₀ − m₁) in Z_q, the book's (α − α′)/(β′ − β), equals α. \
+    (r₁ - r₀)⁻¹(m₀ - m₁) in Z_q, the book's (α - α′)/(β′ - β), equals α. \
     extractNat_eq_of_isBindingCollision_pedersenScheme states the same for a word-level binding \
-    collision of pedersenScheme, whose two messages are distinct canonical numbers below q. \
-    extractNat computes on natural numbers and inverts by Fermat's little theorem; \
-    computableInPolyTime_extractNat, in DiscreteLog/Extract.lean, certifies that it is \
+    collision of pedersenScheme, whose two messages are distinct canonical binary words of \
+    naturals below q (validated by validPedersenMessageBool) and whose honest sampler \
+    pedersenCommitProb emits nonzero openings in {1, ..., q - 1} via sampleNonzeroExp \
+    (pedersenVerify_of_mem_support_pedersenCommitProb), while pedersenVerify accepts arbitrary \
+    opening words read modulo q and isBindingCollision_pedersenScheme_zero_eq_false rules out \
+    collisions at h = 0. extractNat computes on natural numbers and inverts by Fermat's little \
+    theorem; computableInPolyTime_extractNat, in DiscreteLog/Extract.lean, certifies that it is \
     polynomial time in the group description and the four binary numbers, which is the book's \
     'efficiently compute'. It is not listed because the theorems of one entry share a defining \
     module."
@@ -11118,34 +11117,37 @@ register_result "elgamal-ddh-ind-cpa" where
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcpaOn_elGamalGroupEncryptProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.8, Exercise 11.5(a), printed p. 459): verified \
-    DDH.indcpaOn_elGamalGroupEncryptProb matches asymptotic semantic security of multiplicative \
-    ElGamal under DDH using executable fair-coin samplers, with the open concrete 2*eps bound \
-    clearly noted in scope. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "The scheme E_MEG of the exercise, encrypting a group element m as \
-    (β·g, β·u + m) in additive notation, over a decodable prime-order group family, whose \
-    membership test is polynomial time (the efficiently recognizable groups of \
-    Definition 10.9(1), p. 413). The group is a deterministic polynomial-time schedule d, the \
-    group at parameter n being d n, in place of a randomized system parameterization; DDH \
-    (Attack Game 10.6 and Definition 10.8, pp. 410–411) is assumed for the point-mass setup at d, \
-    which is efficiently samplable, and the public key word carries d n alongside u. Key \
-    generation and encryption are the scheme's own fair-coin strict PPT programs \
-    (elGamalKeyGenProb, elGamalEncryptProb), which draw each exponent with sampleExp, within \
-    statistical distance 1/2^n of uniform on Z_q. The notion is single-challenge IND-CPA \
-    (INDCPAOn: Attack Game 11.1 and Definition 11.2, pp. 436–437) against uniform strict PPT \
-    two-stage adversaries reading 1^n. Equipping each public group F.Carrier (d n) with a \
-    constant effective-length function (Section 2.3.2, Definition 2.9 and Example 2.13(4), \
-    pp. 30–31; Definition 11.3(2), pp. 437–438), a challenge pair is admissible under Attack \
-    Game 11.1's equal-effective-length condition whenever both words encode elements of d n \
-    (elGamalGroupValid), as distinguished from equality of serialized bit lengths; an \
-    inadmissible pair makes both experiments output false. Decryption correctness on the same \
-    programs is elGamalDecryptDet_elGamalEncryptProb. Asymptotic; the exercise's exact concrete \
-    forward bound 2ε remains open."
+  review := .recorded
+  scope := "The scheme E_MEG of the exercise, encrypting a group element m \
+    as (β·g, β·u + m) in additive notation, over a decodable \
+    prime-order group family, whose membership test is polynomial \
+    time (the efficiently recognizable groups of Definition \
+    10.9(1), p. 413). The group is a deterministic polynomial-time \
+    schedule d, the group at parameter n being d n, in place of a \
+    randomized system parameterization; DDH (Attack Game 10.6 and \
+    Definition 10.8, pp. 410-411) is assumed for the point-mass \
+    setup at d, which is efficiently samplable, and the public key \
+    word carries d n alongside u. Key generation and encryption \
+    are the scheme's own fair-coin strict PPT programs \
+    (elGamalKeyGenProb, elGamalEncryptProb), which draw each \
+    nonzero exponent with sampleNonzeroExp (within statistical \
+    distance 1/q + 1/2^n of uniform on Z_q, excluding zero secret \
+    keys and identity ephemerals) and validate canonical \
+    non-identity public keys via isWellFormedElGamalPublicKey \
+    (failing closed on malformed or identity public keys). The \
+    notion is single-challenge IND-CPA (INDCPAOn: Attack Game 11.1 \
+    and Definition 11.2, pp. 436-437) against uniform strict PPT \
+    two-stage adversaries reading 1^n. Equipping each public group \
+    F.Carrier (d n) with a constant effective-length function \
+    (Section 2.3.2, Definition 2.9 and Example 2.13(4), pp. 30-31; \
+    Definition 11.3(2), pp. 437-438), a challenge pair is \
+    admissible under Attack Game 11.1's equal-effective-length \
+    condition whenever both words encode elements of d n \
+    (elGamalGroupValid), as distinguished from equality of \
+    serialized bit lengths; an inadmissible pair makes both \
+    experiments output false. Decryption correctness on the same \
+    programs is elGamalDecryptDet_elGamalEncryptProb. Asymptotic; \
+    the exercise's exact concrete forward bound 2ε remains open."
 
 register_result "dh-anonymous-key-exchange-iff-cdh" where
   title := "Diffie–Hellman anonymous key exchange is key-guessing secure if and only if CDH holds"
@@ -11202,42 +11204,48 @@ register_result "elgamal-ind-cpa-iff-ddh" where
   title := "Multiplicative ElGamal is semantically secure if and only if DDH holds"
   topic := "cryptography"
   sources := [
-    { paper := BonehShoup2023, theorem := "Exercise 11.5(a)–(b)",
+    { paper := BonehShoup2023, theorem := "Exercise 11.5(a)-(b)",
       locator := "Section 11.8, p. 459" }
   ]
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.indcpaOn_elGamalGroupEncryptProb_iff_ddh,
     Cslib.Crypto.PrimeOrderGroupFamily.ddh_of_indcpaOn_elGamalGroupEncryptProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.8, Exercise 11.5(a)-(b), printed p. 459): verified \
-    ddh_of_indcpaOn_elGamalGroupEncryptProb and indcpaOn_elGamalGroupEncryptProb_iff_ddh match \
-    both directions asymptotically with certified strict-PPT reductions. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation ((β·g, β·u + m) under \
-    public key u = α·g) at a deterministic polynomial-time group schedule d : ℕ → F.Desc, with \
-    fair-coin strict PPT key generation and encryption (elGamalKeyGenProb, elGamalEncryptProb, \
-    drawing exponents with sampleExp) and deterministic decryption correctness \
-    elGamalDecryptDet_elGamalEncryptProb. Equipping each public group F.Carrier (d n) with a \
-    constant effective-length function (Section 2.3.2, Definition 2.9 and Example 2.13(4), \
-    pp. 30–31; Definition 11.3(2), pp. 437–438), Attack Game 11.1's equal-effective-length \
-    condition (pp. 436–437) admits every pair of encoded group elements at d n—distinguishing \
-    constant effective length on the group from equality of serialized wire lengths, so the \
-    reverse reduction's pair (encode 0, encode (c·g)) is admissible even when serialized wire \
-    lengths differ. In ddh_of_indcpaOn_elGamalGroupEncryptProb (part (b), whose contrapositive mt \
-    gives ¬ DDH → ¬ INDCPAOn), single-challenge IND-CPA (INDCPAOn) against uniform strict PPT \
-    two-stage adversaries for any admissibility predicate admitting all encoded group-element \
-    pairs at d n implies DDH (Attack Game 10.6 and Definition 10.8, pp. 410–411) on the \
-    point-mass setup PMF.pure (d n), via the certified strict-PPT reduction \
-    ddhWordToElGamalAdversary (isPPT_ddhWordToElGamalAdversary) and quantitative bound \
-    advantage_ddhGame_le_gameOn (+ 5/2^n from fair-coin sampleExp). Combining with \
+  review := .recorded
+  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation \
+    ((β·g, β·u + m) under public key u = α·g) at a deterministic \
+    polynomial-time group schedule d : ℕ → F.Desc, with fair-coin \
+    strict PPT key generation and encryption (elGamalKeyGenProb, \
+    elGamalEncryptProb, drawing nonzero exponents with \
+    sampleNonzeroExp and validating canonical non-identity public \
+    keys) and deterministic decryption correctness \
+    elGamalDecryptDet_elGamalEncryptProb. Equipping each public \
+    group F.Carrier (d n) with a constant effective-length \
+    function (Section 2.3.2, Definition 2.9 and Example 2.13(4), \
+    pp. 30-31; Definition 11.3(2), pp. 437-438), Attack Game \
+    11.1's equal-effective-length condition (pp. 436-437) admits \
+    every pair of encoded group elements at d n, distinguishing \
+    constant effective length on the group from equality of \
+    serialized wire lengths, so the reverse reduction's pair \
+    (encode 0, encode (c·g)) is admissible even when serialized \
+    wire lengths differ. In \
+    ddh_of_indcpaOn_elGamalGroupEncryptProb (part (b), whose \
+    contrapositive mt gives ¬ DDH → ¬ INDCPAOn), single-challenge \
+    IND-CPA (INDCPAOn) against uniform strict PPT two-stage \
+    adversaries for any admissibility predicate admitting all \
+    encoded group-element pairs at d n implies DDH (Attack Game \
+    10.6 and Definition 10.8, pp. 410-411) on the point-mass setup \
+    PMF.pure (d n), via the certified strict-PPT reduction \
+    ddhWordToElGamalAdversary (isPPT_ddhWordToElGamalAdversary) \
+    and quantitative bound advantage_ddhGame_le_gameOn (+ 4/q + \
+    5/2^n from fair-coin sampleNonzeroExp and sampleExp, with 1/q \
+    negligibility discharged from INDCPAOn via a unit-exponent \
+    distinguisher). Combining with \
     DDH.indcpaOn_elGamalGroupEncryptProb (part (a)) yields \
-    indcpaOn_elGamalGroupEncryptProb_iff_ddh over any DecodablePrimeOrderGroupFamily with \
-    admissibility elGamalGroupValid. Asymptotic; the exact concrete forward bound 2ε of \
-    Exercise 11.5(a) remains open."
+    indcpaOn_elGamalGroupEncryptProb_iff_ddh over any \
+    DecodablePrimeOrderGroupFamily with admissibility \
+    elGamalGroupValid. Asymptotic; the exact concrete forward \
+    bound 2ε of Exercise 11.5(a) remains open."
 
 register_result "elgamal-multiplicative-homomorphism" where
   title := "Multiplicative ElGamal ciphertexts combine homomorphically"
@@ -11252,26 +11260,25 @@ register_result "elgamal-multiplicative-homomorphism" where
     Cslib.Crypto.PrimeOrderGroupFamily.elGamalEncrypt_add,
     Cslib.Crypto.PrimeOrderGroupFamily.elGamalDecrypt_add
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.8, Exercise 11.5(c), printed p. 459): verified algebraic, support-membership, \
-    decryption, and polynomial-time word-level combination theorems match the homomorphic property \
-    of multiplicative ElGamal. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation over a \
-    PrimeOrderGroupFamily F. Algebraically, componentwise addition on F.Carrier d × F.Carrier d \
-    sends encryptions under u with plaintexts m₁, m₂ and exponents β₁, β₂ to the encryption of \
-    m₁ + m₂ with exponent β₁ + β₂ (elGamalEncrypt_add) and commutes with decryption \
-    (elGamalDecrypt_add). On framed bit-word ciphertexts encProd encBits encBits (encode v, \
-    encode e), elGamalAddCiphertext applies F.add to both components in deterministic polynomial \
-    time (computableInPolyTime_elGamalAddCiphertext). For any honest key pair in the support of \
-    elGamalKeyGenProb d n and any ciphertexts ct₁, ct₂ in the supports of elGamalEncryptProb for \
-    encode m₁ and encode m₂, elGamalAddCiphertext (d n) ct₁ ct₂ lies in the support of \
-    elGamalEncryptProb for encode (m₁ + m₂) (elGamalAddCiphertext_mem_support_elGamalEncryptProb) \
-    and decrypts via elGamalDecryptDet to encode (m₁ + m₂) \
-    (elGamalDecryptDet_elGamalAddCiphertext)."
+  review := .recorded
+  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation \
+    over a PrimeOrderGroupFamily F. Algebraically, componentwise \
+    addition on F.Carrier d × F.Carrier d sends encryptions under \
+    u with plaintexts m₁, m₂ and exponents β₁, β₂ to the \
+    encryption of m₁ + m₂ with exponent β₁ + β₂ \
+    (elGamalEncrypt_add) and commutes with decryption \
+    (elGamalDecrypt_add). On framed bit-word ciphertexts encProd \
+    encBits encBits (encode v, encode e), elGamalAddCiphertext \
+    applies F.add to both components in deterministic polynomial \
+    time (computableInPolyTime_elGamalAddCiphertext). For any \
+    honest key pair in the support of elGamalKeyGenProb d n and \
+    any ciphertexts ct₁, ct₂ in the supports of elGamalEncryptProb \
+    for encode m₁ and encode m₂, elGamalAddCiphertext (d n) ct₁ \
+    ct₂ decrypts via elGamalDecryptDet to encode (m₁ + m₂) \
+    unconditionally (elGamalDecryptDet_elGamalAddCiphertext), and \
+    lies in the support of elGamalEncryptProb for encode (m₁ + m₂) \
+    whenever the combined ephemeral component is non-identity \
+    (elGamalAddCiphertext_mem_support_elGamalEncryptProb)."
 
 register_result "projective-hash-universal" where
   title := "The Cramer–Shoup projective hash is universal and its tagged form universal₂: exact \
@@ -11363,44 +11370,51 @@ register_result "hashed-elgamal-ddh-kdf-cpa" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Theorem 11.5 (for the variant E′_EG of Remark 11.1)",
-      locator := "Section 11.5.2, Theorem 11.5, pp. 449–451; Section 11.5, Remark 11.1, p. 446" }
+      locator := "Section 11.5.2, Theorem 11.5, pp. 449-451; Section 11.5, Remark 11.1, p. 446" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.DDH.wordINDCPA_hybrid_hashedElGamal,
     Cslib.Crypto.PrimeOrderGroupFamily.DDH.indcpaOn_hybrid_hashedElGamal,
     Cslib.Crypto.PrimeOrderGroupFamily.DDH.indcpaOf_hybrid_hashedElGamal
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.5, Remark 11.1, p. 446; Section 11.5.2, Attack Game 11.3, Def 11.5, Theorem \
-    11.5, pp. 448-451): verified DDH.indcpaOf/indcpaOn/wordINDCPA_hybrid_hashedElGamal and helper \
-    definitions. Uses the scheme's fair-coin sampleExp, E'_EG variant, and standard DDH, \
-    SecureKDF, and one-time DEM assumptions. Pinned source: BonehShoup2023 v0.6 (Jan 2023), \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (SHA-256 67bc4507f755)."
-  scope := "Asymptotic, standard model. The scheme is the variant E′_EG of Remark 11.1: \
-    encapsulation (hashedElGamalEncapsProb) sends v = b • g and derives the key H(d, w) from \
-    w = b • u alone, where Theorem 11.5's E_EG hashes (v, w). Remark 11.1 states that the \
-    security results of Chapter 11 hold for E′_EG as well as for E_EG. The group comes from a \
-    PrimeOrderGroupFamily through a deterministic group schedule d : ℕ → F.Desc computable in \
-    polynomial time from unary n: the system parameterization P(λ) of Section 10.5.2 (p. 413) \
-    taken deterministic, so randomized parameter generation is not covered. Key generation and \
-    encapsulation draw exponents with the fair-coin sampler sampleExp, within statistical \
-    distance 1/2^n of uniform, and are uniform strict PPT; H is polynomial-time and the \
-    symmetric cipher is uniform strict PPT with uniform keyLen n-bit keys. Hypotheses: DDH for \
-    the setup PMF.pure (d n) (Attack Game 10.6); SecureKDF for H, which is Attack Game 11.3 for \
-    the hash of one group element, with two independent uniform group elements public and keys \
-    uniform keyLen n-bit words; and one-time semantic security of the cipher (Attack Game 2.1). \
-    Conclusion: single-challenge IND-CPA (Attack Game 11.1, two-experiment advantage) of the \
-    KEM–DEM hybrid against uniform strict PPT two-stage adversaries. \
-    wordINDCPA_hybrid_hashedElGamal holds the cipher and the scheme to the source's equal-length \
-    rule on bit-word messages; indcpaOn_hybrid_hashedElGamal takes for both any polynomial-time \
-    admissibility predicate that ignores the public key; indcpaOf_hybrid_hashedElGamal admits \
-    every pair for both, the source's notion when all messages have one length. The proof \
-    applies DDH and SecureKDF to certified uniform strict PPT reductions to obtain KEM security \
-    of E′_EG (DDH.kemINDCPA_hashedElGamalEncapsProb, Games 0–2 of the proof of Theorem 11.5), \
-    then the KEM–DEM composition of Exercise 11.9(b) (p. 461). No concrete bound in the form \
-    of (11.14) is stated for the encryption scheme."
+  review := .recorded
+  scope := "Asymptotic, standard model. The scheme is the variant E′_EG of \
+    Remark 11.1: encapsulation (hashedElGamalEncapsProb) validates \
+    canonical non-identity public keys via \
+    isWellFormedElGamalPublicKey (with polynomial-time subgroup \
+    predicate isElem), sends v = b • g, and derives the key H(d, \
+    w) from w = b • u alone, where Theorem 11.5's E_EG hashes (v, \
+    w). Remark 11.1 states that the security results of Chapter 11 \
+    hold for E′_EG as well as for E_EG. The group comes from a \
+    PrimeOrderGroupFamily through a deterministic group schedule d \
+    : ℕ → F.Desc computable in polynomial time from unary n: the \
+    system parameterization P(λ) of Section 10.5.2 (p. 413) taken \
+    deterministic, so randomized parameter generation is not \
+    covered. Key generation and encapsulation draw nonzero \
+    exponents with the fair-coin sampler sampleNonzeroExp, within \
+    statistical distance 1/q + 1/2^n of uniform on Z_q, and are \
+    uniform strict PPT; H and isElem are polynomial-time and the \
+    symmetric cipher is uniform strict PPT with uniform keyLen \
+    n-bit keys. Hypotheses: DDH for the setup PMF.pure (d n) \
+    (Attack Game 10.6); SecureKDF for H, which is Attack Game 11.3 \
+    for the hash of one group element, with two independent \
+    uniform group elements public and keys uniform keyLen n-bit \
+    words; and one-time semantic security of the cipher (Attack \
+    Game 2.1). Conclusion: single-challenge IND-CPA (Attack Game \
+    11.1, two-experiment advantage) of the KEM-DEM hybrid against \
+    uniform strict PPT two-stage adversaries. \
+    wordINDCPA_hybrid_hashedElGamal holds the cipher and the \
+    scheme to the source's equal-length rule on bit-word messages; \
+    indcpaOn_hybrid_hashedElGamal takes for both any \
+    polynomial-time admissibility predicate that ignores the \
+    public key; indcpaOf_hybrid_hashedElGamal admits every pair \
+    for both, the source's notion when all messages have one \
+    length. The proof applies DDH and SecureKDF to certified \
+    uniform strict PPT reductions to obtain KEM security of E′_EG \
+    (DDH.kemINDCPA_hashedElGamalEncapsProb, Games 0-2 of the proof \
+    of Theorem 11.5), then the KEM-DEM composition of Exercise \
+    11.9(b) (p. 461). No concrete bound in the form of (11.14) is \
+    stated for the encryption scheme."
 
 register_result "leftover-hash-secure-kdf" where
   title := "Binary matrix hashing with a public random seed is an unconditionally secure KDF for \
@@ -11531,34 +11545,39 @@ register_result "elgamal-strongly-unpredictable-ciphertexts" where
     Cslib.Crypto.PrimeOrderGroupFamily.stronglyUnpredictable_elGamalEncryptProb,
     Cslib.Crypto.PrimeOrderGroupFamily.stronglyUnpredictable_hybrid_hashedElGamal
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 21.4.1, printed p. 872): verified stronglyUnpredictable_elGamalEncryptProb and \
-    stronglyUnpredictable_hybrid_hashedElGamal match the strongly-unpredictable-ciphertexts \
-    definition and remark for ElGamal-based encryption. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "StronglyUnpredictable (Encryption/StronglyUnpredictable.lean) is the definition of \
-    Section 21.4.1: one negligible ε such that at every n, for every public key word pk, \
-    including malformed or adversarially chosen ones, every message m and every non-error \
-    ciphertext c, Pr[E(pk, m) = c] ≤ ε(n). The book's error output is none; these schemes \
-    never produce it. stronglyUnpredictable_iff_forall, in that module, shows that when the \
-    key, message and ciphertext types are nonempty at each parameter, the single ε is \
-    equivalent to negligibility along every sequence (pk, m, c). The schemes are the \
-    library's ElGamal programs over a PrimeOrderGroupFamily with a deterministic group \
-    schedule d, the group at n being d n: elGamalEncryptProb, the multiplicative ElGamal \
-    scheme E_MEG of Exercise 11.5 (p. 459), for any message encoding; and hybridEncrypt \
-    (hashedElGamalEncapsProb H d) encryptSym, the KEM–DEM form of the variant E′_EG of \
-    Remark 11.1 (p. 446), which hashes w alone, for any hash H and any symmetric encryption \
-    algorithm. E_EG itself, which hashes (v, w), is not an instance, although the argument does \
-    not depend on the hash. Hypothesis: 1/q(d n) is negligible, a condition on the parameters \
-    that CDH or DDH at the point-mass setup implies (CDH.negligible_inv_order and \
-    DDH.negligible_expected_inv_order, DiffieHellman/Order.lean). Both schemes draw the \
-    ephemeral exponent β with the fair-coin sampler sampleExp, and the first ciphertext \
-    component β·g determines β mod q, so ciphertextHitBound_elGamalEncryptProb and \
-    ciphertextHitBound_hybrid_hashedElGamal, in the same module, bound every hit probability by \
-    1/q + 1/2^n. The collision bound of Section 21.9.6 (p. 897) is not part of this entry."
+  review := .recorded
+  scope := "StronglyUnpredictable (Encryption/StronglyUnpredictable.lean) \
+    is the definition of Section 21.4.1: one negligible ε such \
+    that at every n, for every public key word pk, including \
+    malformed or adversarially chosen ones, every message m and \
+    every non-error ciphertext c, Pr[E(pk, m) = c] ≤ ε(n). The \
+    book's error output is none, returned whenever \
+    isWellFormedElGamalPublicKey rejects pk. \
+    stronglyUnpredictable_iff_forall, in that module, shows that \
+    when the key, message and ciphertext types are nonempty at \
+    each parameter, the single ε is equivalent to negligibility \
+    along every sequence (pk, m, c). The schemes are the library's \
+    ElGamal programs over a PrimeOrderGroupFamily with a \
+    deterministic group schedule d, the group at n being d n: \
+    elGamalEncryptProb, the multiplicative ElGamal scheme E_MEG of \
+    Exercise 11.5 (p. 459), for any subgroup predicate isElem and \
+    message encoding; and hybridEncrypt (hashedElGamalEncapsProb \
+    isElem H d) encryptSym, the KEM-DEM form of the variant E′_EG \
+    of Remark 11.1 (p. 446), which hashes w alone, for any isElem, \
+    hash H and symmetric encryption algorithm. E_EG itself, which \
+    hashes (v, w), is not an instance, although the argument does \
+    not depend on the hash. Hypothesis: 1/q(d n) is negligible, a \
+    condition on the parameters that CDH or DDH at the point-mass \
+    setup implies (CDH.negligible_inv_order and \
+    DDH.negligible_expected_inv_order, DiffieHellman/Order.lean). \
+    On valid public keys both schemes draw the nonzero ephemeral \
+    exponent β with the fair-coin sampler sampleNonzeroExp, and \
+    the first ciphertext component β·g determines β mod q, so \
+    ciphertextHitBound_elGamalEncryptProb and \
+    ciphertextHitBound_hybrid_hashedElGamal, in the same module, \
+    bound every non-error hit probability by 1/(q - 1) + 1/2^n. \
+    The collision bound of Section 21.9.6 (p. 897) is not part of \
+    this entry."
 
 register_result "ddh-even-order-parity-attack" where
   title := "DDH does not hold in cyclic groups of even order"
@@ -14373,7 +14392,7 @@ register_result "elgamal-one-way-cdh" where
   sources := [
     { paper := BonehShoup2023,
       theorem := "one-wayness of multiplicative ElGamal under CDH (unnumbered)",
-      locator := "Section 12.6.2, pp. 499–500; Attack Game 12.6 and Definition 12.5, p. 495" }
+      locator := "Section 12.6.2, pp. 499-500; Attack Game 12.6 and Definition 12.5, p. 495" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.CDH.elGamal_oneWay,
@@ -14381,39 +14400,44 @@ register_result "elgamal-one-way-cdh" where
     Cslib.Crypto.PrimeOrderGroupFamily.advantage_elGamalOWProbGame_cdhGame_le,
     Cslib.Crypto.owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 12.6.2, printed pp. 499-500; Attack Game 12.6 and Definition 12.5, printed p. \
-    495): verified owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage, \
-    isPPT_elGamalOWToCDHAdversary, advantage_elGamalOWProbGame_cdhGame_le, and CDH.elGamal_oneWay \
-    match the source. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "Over a PrimeOrderGroupFamily with any setup law setup (which need not be efficiently \
-    samplable; the assumption is the book's when an efficient system parameterization algorithm \
-    samples it, Definition 10.9, p. 413), the scheme at security parameter n and group d is \
-    elGamalProbExplicitCoinPKE n d, written additively over F.Carrier d: key generation and \
-    encryption draw their exponents from (Nat.cast : ℕ → ZMod q) <$> sampleExp n d (certified \
-    strict PPT via isPPTOn_elGamalKeyGenProb and isPPTOn_elGamalEncryptProb, which realize it on \
-    encoded group elements by eval_fst_elGamalKeyGenProb and eval_elGamalEncryptProb_encode), \
-    and decryption is correct by elGamalExplicitCoinPKEWith_correct. In Attack Game 12.6 \
-    (elGamalOWProbGame, p. 495), the challenge message is drawn from sampleGroupElem n d \
-    (certified strict PPT via isPPTOn_encode_sampleGroupElem). Typed adversaries A : \
-    ElGamalOWAdversary read (1^n, d, u, v, y) and write an encoded group element in uniform \
-    strict PPT (ElGamalOWAdversary.IsPPT, matching CDHAdversary.IsPPT; a word-level predicate \
-    would need a group decoder, which a general PrimeOrderGroupFamily lacks). The reduction \
-    elGamalOWToCDHAdversary A draws y ← sampleGroupElem n d, runs A on u and (v, y), and outputs \
-    y − x (computed on encodings via decodeElGamal with secret key 1), certified strict PPT by \
-    isPPT_elGamalOWToCDHAdversary. Deviation from Definition 2.8 (p. 30, negligible runtime \
-    overflow): strict fair-coin sampleExp sampling adds 3/2^n from the challenger's three draws \
-    and 1/2^n from the reduction's draw, giving Game.advantage ≤ 4/2^n \
-    (advantage_elGamalOWProbGame_cdhGame_le) and negligible success under F.CDH setup \
-    (CDH.elGamal_oneWay); owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage gives the exact \
-    fixed-group equality under uniform exponents."
+  review := .recorded
+  scope := "Over a PrimeOrderGroupFamily with any setup law setup (which \
+    need not be efficiently samplable; the assumption is the \
+    book's when an efficient system parameterization algorithm \
+    samples it, Definition 10.9, p. 413), the scheme at security \
+    parameter n and group d is elGamalProbExplicitCoinPKE n d, \
+    written additively over F.Carrier d: key generation and \
+    encryption draw their nonzero exponents from (Nat.cast : ℕ → \
+    ZMod q) <$> sampleNonzeroExp n d (certified strict PPT via \
+    isPPTOn_elGamalKeyGenProb and isPPTOn_elGamalEncryptProb, \
+    which realize it on encoded group elements by \
+    eval_fst_elGamalKeyGenProb and \
+    eval_elGamalEncryptProb_encode), and decryption is correct by \
+    elGamalExplicitCoinPKEWith_correct. In Attack Game 12.6 \
+    (elGamalOWProbGame, p. 495), the challenge message is drawn \
+    from sampleGroupElem n d (certified strict PPT via \
+    isPPTOn_encode_sampleGroupElem). Typed adversaries A : \
+    ElGamalOWAdversary read (1^n, d, u, v, y) and write an encoded \
+    group element in uniform strict PPT (ElGamalOWAdversary.IsPPT, \
+    matching CDHAdversary.IsPPT; a word-level predicate would need \
+    a group decoder, which a general PrimeOrderGroupFamily lacks). \
+    The reduction elGamalOWToCDHAdversary A draws y ← \
+    sampleGroupElem n d, runs A on u and (v, y), and outputs y − x \
+    (computed on encodings via decodeElGamal with secret key 1), \
+    certified strict PPT by isPPT_elGamalOWToCDHAdversary. \
+    Deviation from Definition 2.8 (p. 30, negligible runtime \
+    overflow): strict fair-coin sampleNonzeroExp and sampleExp \
+    sampling adds 2 * E[1/q] + 3/2^n from the challenger's three \
+    draws and 1/2^n from the reduction's draw, giving \
+    Game.advantage ≤ 2 * E[1/q] + 4/2^n \
+    (advantage_elGamalOWProbGame_cdhGame_le) and negligible \
+    success under F.CDH setup (CDH.elGamal_oneWay); \
+    owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage gives the \
+    exact fixed-group equality under uniform exponents."
 
 register_result "elgamal-unpredictable-cdh" where
-  title := "Multiplicative ElGamal is (1/q + 1/2^n)-unpredictable, and unpredictable under CDH"
+  title := "Multiplicative ElGamal is (1/(q - 1) + 1/2^n)-unpredictable, and unpredictable under \
+    CDH"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023,
@@ -14426,31 +14450,32 @@ register_result "elgamal-unpredictable-cdh" where
     Cslib.Crypto.PrimeOrderGroupFamily.epsilonUnpredictable_elGamalProbExplicitCoinPKE,
     Cslib.Crypto.epsilonUnpredictable_elGamalExplicitCoinPKE
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 12.6.2, printed p. 500; Definition 12.6, printed p. 495): verified \
-    epsilonUnpredictable_elGamalExplicitCoinPKE, epsilonUnpredictable_elGamalProbExplicitCoinPKE, \
-    and CDH.elGamal_unpredictable match the source. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "Unpredictability is Definition 12.6 (p. 495): PKE.EpsilonUnpredictable and \
-    Encryption.Unpredictable (where rejected ciphertexts are unconstrained; multiplicative \
-    ElGamal never rejects and is correct by elGamalExplicitCoinPKEWith_correct, so this agrees \
-    with the book's default-message convention). Over any fixed ZMod q-module G with injective \
-    β ↦ β·g and exact uniform coins (elGamalExplicitCoinPKE q g), the first ciphertext component \
+  review := .recorded
+  scope := "Unpredictability is Definition 12.6 (p. 495): \
+    PKE.EpsilonUnpredictable and Encryption.Unpredictable (where \
+    rejected ciphertexts are unconstrained; multiplicative ElGamal \
+    never rejects and is correct by \
+    elGamalExplicitCoinPKEWith_correct, so this agrees with the \
+    book's default-message convention). Over any fixed ZMod \
+    q-module G with injective β ↦ β·g and exact uniform coins \
+    (elGamalExplicitCoinPKE q g), the first ciphertext component \
     β·g determines β, giving exact 1/q-unpredictability \
-    (epsilonUnpredictable_elGamalExplicitCoinPKE). Over a PrimeOrderGroupFamily at security \
-    parameter n and group d, the fair-coin scheme elGamalProbExplicitCoinPKE n d (realized on \
-    encoded group elements by elGamalKeyGenProb, elGamalEncryptProb and elGamalDecryptDet) draws \
-    its encryption coins via sampleExp n d, relaxing exact 1/q (under Definition 2.8's negligible \
-    runtime-overflow model, p. 30) to (1/q + 1/2^n)-unpredictability \
-    (epsilonUnpredictable_elGamalProbExplicitCoinPKE). Along a deterministic group schedule d \
-    (fixing one scheme per security parameter as Encryption.Unpredictable requires; the CDH \
-    assumption is the book's when d is computable in polynomial time), F.CDH at the point-mass \
-    setup makes 1/q negligible (CDH.negligible_inv_order), so (elGamalProbExplicitCoinPKE n \
-    (d n)).toPKE is unpredictable (CDH.elGamal_unpredictable). Strong unpredictability on all \
-    public-key words (§21.4.1) is in elgamal-strongly-unpredictable-ciphertexts."
+    (epsilonUnpredictable_elGamalExplicitCoinPKE). Over a \
+    PrimeOrderGroupFamily at security parameter n and group d, the \
+    fair-coin scheme elGamalProbExplicitCoinPKE n d (realized on \
+    encoded group elements by elGamalKeyGenProb, \
+    elGamalEncryptProb and elGamalDecryptDet) draws its nonzero \
+    encryption coins via sampleNonzeroExp n d, giving (1/(q - 1) + \
+    1/2^n)-unpredictability \
+    (epsilonUnpredictable_elGamalProbExplicitCoinPKE). Along a \
+    deterministic group schedule d (fixing one scheme per security \
+    parameter as Encryption.Unpredictable requires; the CDH \
+    assumption is the book's when d is computable in polynomial \
+    time), F.CDH at the point-mass setup makes 1/q negligible \
+    (CDH.negligible_inv_order), so (elGamalProbExplicitCoinPKE n \
+    (d n)).toPKE is unpredictable (CDH.elGamal_unpredictable). \
+    Strong unpredictability on all public-key words (§21.4.1) is \
+    in elgamal-strongly-unpredictable-ciphertexts."
 
 open Cslib.Crypto.PrimeOrderGroupFamily in
 register_result "dlog-self-reduction-iterated" where
