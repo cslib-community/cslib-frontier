@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
+public import CslibFrontier.Computability.Complexity.Problems.SAT.DistinctVerifier
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -78,7 +79,7 @@ private theorem map_readAssignment {V : Type} [DecidableEq V] {vars : List V} (h
 with exactly one bit per occurring variable. -/
 @[expose] def ThreeSAT.modelWitness (φ : CNF ℕ) (w : List Bool) : Prop :=
   (φ.all fun c => decide (c.length ≤ 3)) = true ∧
-    w.length = φ.distinctVars.length ∧ φ.eval (fun v => w.getD (φ.distinctVars.idxOf v) false) = true
+    w.length = φ.distinctVars.length ∧ SAT.distinctVerifier (φ, w) = true
 
 /-- An exact-one satisfying assignment for a positive exact-three CNF with occurrence bound
 three, in first-occurrence variable order with exactly one bit per occurring variable. -/
@@ -458,10 +459,6 @@ private theorem computableInPolyTime_ofPositiveWitness :
 private def expandWord (x : CNF ℕ × List Bool) : CNF ℕ × List Bool :=
   (x.1, x.1.vars.map (readAssignment x.1.distinctVars x.2))
 
-private theorem expandWord_assignment (φ : CNF ℕ) (w : List Bool) {v : ℕ} (hv : v ∈ φ.vars) :
-    SAT.assignment φ (expandWord (φ, w)).2 v = readAssignment φ.distinctVars w v :=
-  Cslib.ForMathlib.List.getD_map_idxOf _ hv false
-
 @[local fun_prop]
 private theorem computableInPolyTime_expandWord :
     ComputableInPolyTime expandWord encCNFWithBits encCNFWithBits :=
@@ -477,13 +474,10 @@ private theorem modelWord_length_le {φ : CNF ℕ} {w : List Bool}
 theorem ThreeSAT.modelWitness_mem_FNP : modelWitness ∈ FNP encCNF := by
   refine mem_FNP.2 ⟨⟨Polynomial.X, fun φ w h => ?_⟩,
     fun p => (p.1.all fun c => decide (c.length ≤ 3)) &&
-      (p.2.length == p.1.numVars) && SAT.verifier (expandWord p), by fun_prop, ?_⟩
+      (p.2.length == p.1.numVars) && SAT.distinctVerifier p, by fun_prop, ?_⟩
   · simpa only [Polynomial.eval_X] using modelWord_length_le h.2.1
   · intro φ w
-    have he : SAT.verifier (expandWord (φ, w)) =
-        φ.eval (fun v => w.getD (φ.distinctVars.idxOf v) false) :=
-      CNF.eval_congr (fun _ hv => expandWord_assignment φ w hv)
-    simp only [modelWitness, CNF.length_distinctVars, Bool.and_eq_true, beq_iff_eq, he, and_assoc]
+    simp only [modelWitness, CNF.length_distinctVars, Bool.and_eq_true, beq_iff_eq, and_assoc]
 
 /-- Canonical restricted exact-one model words form a polynomially balanced search relation. -/
 theorem PositiveOneInExactThreeSATThree.modelWitness_mem_FNP : modelWitness ∈ FNP encCNF := by
@@ -494,7 +488,7 @@ theorem PositiveOneInExactThreeSATThree.modelWitness_mem_FNP : modelWitness ∈ 
   · intro φ w
     have he : OneSAT.verifier (expandWord (φ, w)) =
         φ.evalOne (fun v => w.getD (φ.distinctVars.idxOf v) false) :=
-      CNF.evalOne_congr (fun _ hv => expandWord_assignment φ w hv)
+      CNF.evalOne_congr (fun _ hv => SAT.assignment_vars_map φ (readAssignment φ.distinctVars w) hv)
     simp only [modelWitness, CNF.length_distinctVars, Bool.and_eq_true, beq_iff_eq, he, and_assoc]
 
 /-- The existing compiler and both directions of its canonical model bijection are
