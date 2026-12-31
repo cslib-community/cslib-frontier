@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Complexity.Classes.AmpMP
+import CslibFrontier.Computability.Complexity.Classes.AmpMP.PH
 import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 import CslibFrontier.Computability.Complexity.Classes.BPPpath.ApproximateCounting
 import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
@@ -35,6 +35,20 @@ register_result "parityp-subset-ampmp" where
     input and a unary m place the decision bit between m zero bits on each side for every m > 0. \
     Lean uses its verifier-count model and standard framing. This proves only the parity-P \
     inclusion of Proposition 4.2."
+
+register_result "ph-subset-ampmp" where
+  title := "The polynomial hierarchy is contained in AmpMP"
+  topic := "counting complexity"
+  sources := [
+    { paper := GreenKoblerReganSchwentickToran1995,
+      theorem := "PH containment in the proof of Proposition 4.7",
+      locator := "Author-hosted manuscript, §4, p. 14; carry from Proposition 4.2, p. 10" }
+  ]
+  theorems := [Cslib.Complexity.PH_subset_AmpMP]
+  review := .recorded
+  scope := "For every input encoding, the proof uniformly amplifies Toda's bounded-error parity \
+    witness in the unary m and uses Toda's counting residues and a carry to pack the decision. \
+    This proves the containment, not the lowness statement of Proposition 4.7."
 
 register_result "qma-subset-a0pp" where
   title := "QMA is contained in A₀PP"
