@@ -45,9 +45,6 @@ namespace Turing.NondeterministicQueryMachine
 
 open MultiTapeTM QueryMachine.Simulation
 
-/-- Encode the framed optional read bit followed by the unframed binary selector. -/
-abbrev encReadChoice := encProd (encSilentOption encBool) encBool
-
 /-- The native query-loop routines and their common representation at round boundaries. -/
 structure RoutineTables (σ : Type) where
   /-- The shared number of work tapes. -/
@@ -170,6 +167,9 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
         (passNext (M.withChoice b)) (enc a) j)).length ≤ L A := by
     rw [hL_eq, QueryMachine.Simulation.streamState_passNext _ _ _ hj]
     exact length_passState_le (enc a) (c := 1) (by rwa [one_mul]) ((hlog a).trans hSA) hj _
+  have hboundary (a : α) (s : σ) {A : ℕ} (hSA : S a ≤ A) (hs : (encS s).length ≤ A) :
+      (encPass encS ⟨s, 0, none⟩).length ≤ L A := by
+    simpa only [streamState_zero] using hscan a s hSA hs false 0 (Nat.zero_le _)
   -- One workspace envelope covers all framed callback arguments and all scratch tapes.
   obtain ⟨U, hU_eq⟩ : ∃ U : ℕ → ℕ, ∀ A, U A = D * (L A + 1) := ⟨_, fun _ => rfl⟩
   have hcallback {A c n : ℕ} (hc : c ≤ D) (hn : n + 1 ≤ 4 * (L A + 1)) :
@@ -216,8 +216,7 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
   · intro a
     let A := S a + (encS (start a)).length
     have hSA : S a ≤ A := Nat.le_add_right ..
-    have hlen := hscan a (start a) hSA (Nat.le_add_left _ _) false 0 (by omega)
-    simp only [streamState_zero] at hlen
+    have hlen := hboundary a (start a) hSA (Nat.le_add_left _ _)
     have hcont := (hC (⟨start a, 0, none⟩ : PassState σ)).imp
       (Q' := fun _ _ ws' e => ws' = B (start a) (!M.halted (start a)) ∧ e = [])
       (fun _ _ h => h)
@@ -242,7 +241,7 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
     have hq (j : ℕ) (hj : j ≤ (enc a).length) : (encPass encS (q j)).length ≤ L A :=
       hscan a s hSA (by dsimp only [A]; omega) false j hj
     have hq' : (encPass encS q').length ≤ L A :=
-      hscan a s' hSA (Nat.le_add_left _ _) false 0 (Nat.zero_le _)
+      hboundary a s' hSA (Nat.le_add_left _ _)
     have hqn := hq (enc a).length le_rfl
     have hsm := hsmall A
     have hspace {j : ℕ} (hj : j ≤ (enc a).length) (bit : Bool) :
@@ -289,8 +288,7 @@ theorem exists_localRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ 
     let A := S a + (encS s).length
     have hSA : S a ≤ A := Nat.le_add_right ..
     let v := delimit (encPass encS (⟨s, 0, none⟩ : PassState σ))
-    have hlen : (encPass encS ⟨s, 0, none⟩).length ≤ L A :=
-      hscan a s hSA (Nat.le_add_left _ _) false 0 (Nat.zero_le _)
+    have hlen := hboundary a s hSA (Nat.le_add_left _ _)
     have hclear := (transformsTapes_clearWork_tapeEmb C (flagWord flag)).imp
       (P' := fun inp ws => inp = enc a ∧ ws = B s flag)
       (Q' := fun _ _ ws' e => ws' = Function.update (fun _ => []) V v ∧ e = [])
@@ -316,30 +314,27 @@ def LocalRoutines.toRoutines {α σ : Type} {M : NondeterministicQueryMachine σ
     {start : α → σ} {enc : α ↪ List Bool} {encS : σ ↪ List Bool} {S : α → ℕ}
     (R : LocalRoutines M start enc encS S) (c : ℕ) (hc : ∀ a choices,
       (encS ((M.withInit (start a)).run (enc a) choices)).length ≤ c * S a) :
-    Routines M start enc S := by
-  have hreach (a : α) (s : σ) (hs : (M.withInit (start a)).Reachable (enc a) s) :
+    Routines M start enc S :=
+  let hreach (a : α) (s : σ) (hs : (M.withInit (start a)).Reachable (enc a) s) :
       (encS s).length ≤ c * S a := by obtain ⟨coins, rfl⟩ := hs; exact hc a coins
-  have hscale (a : α) {m : ℕ} (hm : m ≤ (2 * c + 1) * S a) :
+  let hscale (a : α) {m : ℕ} (hm : m ≤ (2 * c + 1) * S a) :
       R.c * m ≤ (R.c * (2 * c + 1)) * S a :=
     (Nat.mul_le_mul_left _ hm).trans_eq (by ring)
-  refine { toRoutineTables := R.toRoutineTables
-           c := R.c * (2 * c + 1)
-           initial_spec := ?_
-           pass_spec := ?_
-           final_spec := ?_ }
-  · intro a
-    obtain ⟨t, ht⟩ := R.initial_spec a
-    have hlen := hreach a (start a) ((M.withInit (start a)).reachable_init _)
-    exact ⟨t, ht.mono le_rfl (hscale a (by nlinarith only [hlen]))⟩
-  · intro a s hs b flag
-    obtain ⟨t, ht⟩ := R.pass_spec a s b flag
-    have hlen := hreach a s hs
-    have hlen' := hreach a (M.step (enc a) s b) (Reachable.step _ (enc a) hs b)
-    exact ⟨t, ht.mono le_rfl (hscale a (by nlinarith only [hlen, hlen']))⟩
-  · intro a s hs flag
-    obtain ⟨t, ht⟩ := R.final_spec a s flag
-    have hlen := hreach a s hs
-    exact ⟨t, ht.mono le_rfl (hscale a (by nlinarith only [hlen]))⟩
+  { toRoutineTables := R.toRoutineTables
+    c := R.c * (2 * c + 1)
+    initial_spec := fun a => by
+      obtain ⟨t, ht⟩ := R.initial_spec a
+      have hlen := hreach a (start a) ((M.withInit (start a)).reachable_init _)
+      exact ⟨t, ht.mono le_rfl (hscale a (by nlinarith only [hlen]))⟩
+    pass_spec := fun a s hs b flag => by
+      obtain ⟨t, ht⟩ := R.pass_spec a s b flag
+      have hlen := hreach a s hs
+      have hlen' := hreach a (M.step (enc a) s b) (Reachable.step _ (enc a) hs b)
+      exact ⟨t, ht.mono le_rfl (hscale a (by nlinarith only [hlen, hlen']))⟩
+    final_spec := fun a s hs flag => by
+      obtain ⟨t, ht⟩ := R.final_spec a s flag
+      have hlen := hreach a s hs
+      exact ⟨t, ht.mono le_rfl (hscale a (by nlinarith only [hlen]))⟩ }
 
 /-- Compile local callbacks with a uniform bound on the sizes of reachable states. -/
 theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}

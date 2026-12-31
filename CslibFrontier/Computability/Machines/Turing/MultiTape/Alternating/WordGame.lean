@@ -337,7 +337,7 @@ private theorem exists_round {v v' : List Bool}
         (cfg (input := input) N (some (.round R.q₀)) v 0 [])).state ≠ none) ∧
       ((wordGame P R N).next false)^[τ] (cfg (input := input) N (some (.round R.q₀)) v 0 []) =
         cfg N (some .disp0) v' 0 [] := by
-  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase_of_lift (liftCfg .round)
+  obtain ⟨τ, hτ, h1, h2, h3, -⟩ := exists_traced_phase_of_lift (liftCfg .round)
     (fun b _ => next_liftCfg_round b) _ tR
   rw [show liftCfg (S₁ := S₁) .round
       (wordsCfg input (some R.q₀) (Function.update (fun _ => []) N v) []) =
@@ -593,7 +593,7 @@ private theorem exists_prep
         ((wordGame P R N).toPTM.toNTM.initCfg input)).state ≠ none) ∧
       ((wordGame P R N).next false)^[τ] ((wordGame P R N).toPTM.toNTM.initCfg input) =
         dcfg N w₀ := by
-  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase_of_lift (liftCfg .prep)
+  obtain ⟨τ, hτ, h1, h2, h3, -⟩ := exists_traced_phase_of_lift (liftCfg .prep)
     (fun b _ => next_liftCfg_prep b) (Cfg.init P.q₀ input) tP
   rw [hP] at h3
   exact ⟨τ, hτ, h1, h2, h3.trans (cfg_zero _ _ _).symm⟩

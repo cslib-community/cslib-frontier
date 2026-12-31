@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.AcceptingSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
+import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 
 /-!
 # Native alternating control for binary-choice query passes
@@ -45,8 +46,9 @@ round at `Turing.NondeterministicQueryMachine.RoutineTables.boundaryCfg`.
   a common abstract clock.
 * `Turing.NondeterministicQueryMachine.RoutineTables.accepts_atm_iff`: acceptance is acceptance from
   the first round boundary.
-* `Turing.NondeterministicQueryMachine.RoutineTables.exists_acceptsWithin_boundaryCfg_of_halted`: at a
-  halted abstract state, the boundary accepts after the finalizer exactly when the state accepts.
+* `Turing.NondeterministicQueryMachine.RoutineTables.exists_acceptsWithin_boundaryCfg_of_halted`:
+  at a halted abstract state, the boundary accepts after the finalizer exactly when the state
+  accepts.
 * `Turing.NondeterministicQueryMachine.RoutineTables.exists_acceptsWithin_boundaryCfg_of_live`: at a
   live abstract state, the boundary accepts when both (recorded guess `true`) or one (otherwise)
   of the moves lead, after the selected pass, to an accepting boundary.
@@ -151,6 +153,37 @@ theorem runsInTime_altMachine {input : List Bool} {t : ℕ}
   Option.map_eq_none_iff.mp (h (eraseGuessPath I P F C p) hp)
 
 end Native
+
+private structure PhaseAcceptance {k : ℕ} {S : Type} {input : List Bool}
+    (atm : MultiTapeATM k Bool S) (r : ℕ) (c d : Cfg k Bool S input) : Prop where
+  depth : ∃ τ, ∀ n, atm.AcceptsWithin n c ↔ τ ≤ n ∧ atm.AcceptsWithin (n - τ) d
+  inWindow : atm.AcceptsInWindow r d → atm.AcceptsInWindow r c
+
+private theorem PhaseAcceptance.trans {k : ℕ} {S : Type} {input : List Bool}
+    {atm : MultiTapeATM k Bool S} {r : ℕ} {c d e : Cfg k Bool S input}
+    (h₁ : PhaseAcceptance atm r c d) (h₂ : PhaseAcceptance atm r d e) :
+    PhaseAcceptance atm r c e := by
+  obtain ⟨τ₁, ht₁⟩ := h₁.depth
+  obtain ⟨τ₂, ht₂⟩ := h₂.depth
+  exact ⟨⟨τ₁ + τ₂, MultiTapeATM.acceptsWithin_iff_of_phase_trans ht₁ ht₂⟩,
+    h₁.inWindow ∘ h₂.inWindow⟩
+
+private theorem PhaseAcceptance.of_lift {k : ℕ} {S T : Type} {input : List Bool}
+    {D : MultiTapeTM k Bool T} {atm : MultiTapeATM k Bool S} {r : ℕ}
+    (L : Cfg k Bool T input → Cfg k Bool S input)
+    (hstep : ∀ b (d : Cfg k Bool T input), d.state ≠ none → atm.next b (L d) = L (D.step d))
+    (hpos : ∀ d i, (L d).workTapePos i = d.workTapePos i)
+    {d d' : Cfg k Bool T input} {t : ℕ} (hzero : ∀ i, d.workTapePos i = 0)
+    (hspace : (MultiTapeNTM.RunPath.ofDeterministic D d t).space ≤ r)
+    (hd : D.runFrom d t = d') : PhaseAcceptance atm r (L d) (L d') := by
+  obtain ⟨τ, hτ, hnext, hrun, hend, htrace⟩ := MultiTapeATM.exists_traced_phase_of_lift L hstep d t
+  rw [hd] at hend
+  refine ⟨⟨τ, MultiTapeATM.acceptsWithin_iff_of_phase hnext hrun hend⟩, fun h => ?_⟩
+  exact MultiTapeATM.AcceptsInWindow.of_phase (fun j => (atm.next false)^[j] (L d)) hnext hrun
+    (fun j hj i => by
+      rw [htrace j hj.le, hpos]
+      exact D.workTapePos_runFrom_mem_window (hzero i) (hj.le.trans hτ) hspace)
+    (by rwa [hend])
 
 namespace RoutineTables
 
@@ -265,63 +298,82 @@ private theorem next_check (s : σ) (g : Option Bool) (b : Bool) :
   rw [Native.step_check_words, R.boundary_flag, boundaryCfg]
   cases M.halted s <;> rfl
 
-/-- The continuation check after a routine leading to the boundary of `s` takes one move. -/
-private theorem acceptsWithin_check (s : σ) (g : Option Bool) (n : ℕ) :
-    R.atm.AcceptsWithin n
-      (wordsCfg input (some (.check, g)) (R.boundary s (!M.halted s)) []) ↔
-      1 ≤ n ∧ R.atm.AcceptsWithin (n - 1) (R.boundaryCfg M input s g) := by
-  cases n with
-  | zero => exact iff_of_false (MultiTapeATM.not_acceptsWithin_zero _ rfl) (by simp)
-  | succ n =>
-    rw [MultiTapeATM.acceptsWithin_succ_of_next_eq (R.next_check M input s g)]
-    simp
+private theorem checkPhase (s : σ) (g : Option Bool) (r : ℕ) :
+    PhaseAcceptance R.atm r
+      (wordsCfg input (some (.check, g)) (R.boundary s (!M.halted s)) [])
+      (R.boundaryCfg M input s g) := by
+  refine ⟨⟨1, fun n => ?_⟩, fun h => ?_⟩
+  · cases n with
+    | zero => exact iff_of_false (MultiTapeATM.not_acceptsWithin_zero _ rfl) (by simp)
+    | succ n =>
+      rw [MultiTapeATM.acceptsWithin_succ_of_next_eq (R.next_check M input s g)]
+      simp
+  · refine .existsChoice false (by simp [wordsCfg, mem_window]) rfl rfl ?_
+    rwa [R.next_check M input s g]
 
 /-- A pass from the boundary of `s`, followed by its continuation check, leads to the boundary of
 the successor of `s` under the choice of the pass. -/
-private theorem exists_pass (s : σ) (b flag : Bool) (g : Option Bool) {t r : ℕ}
+private theorem passPhase (s : σ) (b flag : Bool) (g : Option Bool) {t r : ℕ}
     (ht : TransformsTapes (R.P b)
       (fun inp ws => inp = input ∧ ws = R.boundary s flag)
       (fun _ _ ws' e => ws' = R.boundary (M.step input s b) (!M.halted (M.step input s b)) ∧ e = [])
       t r) :
-    ∃ τ, ∀ n, R.atm.AcceptsWithin n
-      (wordsCfg input (some (.pass b (R.P b).q₀, g)) (R.boundary s flag) []) ↔
-      τ ≤ n ∧ R.atm.AcceptsWithin (n - τ) (R.boundaryCfg M input (M.step input s b) g) := by
-  obtain ⟨ws', e, hrun, ⟨rfl, rfl⟩, -⟩ :=
+    PhaseAcceptance R.atm r
+      (wordsCfg input (some (.pass b (R.P b).q₀, g)) (R.boundary s flag) [])
+      (R.boundaryCfg M input (M.step input s b) g) := by
+  obtain ⟨ws', e, hrun, ⟨rfl, rfl⟩, hspace⟩ :=
     transformsTapes_iff_runFrom.mp ht input _ [] ⟨rfl, rfl⟩
-  obtain ⟨τ, hτ⟩ := MultiTapeATM.exists_acceptsWithin_iff_of_lift (atm := R.atm)
+  have h := PhaseAcceptance.of_lift (atm := R.atm)
     (fun c : Cfg R.k Bool (R.SP b) input =>
       (c.mapState (Native.passState b)).mapState (Option.map (·, g)))
-    (fun b' c hc => Native.next_pass R.I R.P R.F R.C b' b g c hc) hrun
-  exact ⟨τ + 1, MultiTapeATM.acceptsWithin_iff_of_phase_trans hτ
-    (R.acceptsWithin_check M input _ g)⟩
+    (fun b' c hc => Native.next_pass R.I R.P R.F R.C b' b g c hc)
+    (fun _ _ => rfl) (fun _ => rfl) hspace hrun
+  exact h.trans (R.checkPhase M input _ g r)
 
 /-- The initializer, followed by its continuation check, leads to the boundary of the start. -/
-private theorem exists_init (s : σ) {t r : ℕ}
+private theorem initPhase (s : σ) {t r : ℕ}
     (ht : TransformsTapes R.I (fun inp ws => inp = input ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = R.boundary s (!M.halted s) ∧ e = []) t r) :
-    ∃ τ, ∀ n, R.atm.AcceptsWithin n (R.atm.toPTM.toNTM.initCfg input) ↔
-      τ ≤ n ∧ R.atm.AcceptsWithin (n - τ) (R.boundaryCfg M input s none) := by
-  obtain ⟨ws', e, hrun, ⟨rfl, rfl⟩, -⟩ :=
+    PhaseAcceptance R.atm r (R.atm.toPTM.toNTM.initCfg input)
+      (R.boundaryCfg M input s none) := by
+  obtain ⟨ws', e, hrun, ⟨rfl, rfl⟩, hspace⟩ :=
     transformsTapes_iff_runFrom.mp ht input _ [] ⟨rfl, rfl⟩
-  obtain ⟨τ, hτ⟩ := MultiTapeATM.exists_acceptsWithin_iff_of_lift (atm := R.atm)
+  have h := PhaseAcceptance.of_lift (atm := R.atm)
     (fun c : Cfg R.k Bool R.SI input =>
       (c.mapState Native.initState).mapState (Option.map (·, (none : Option Bool))))
-    (fun b c hc => Native.next_init R.I R.P R.F R.C b none c hc) hrun
+    (fun b c hc => Native.next_init R.I R.P R.F R.C b none c hc)
+    (fun _ _ => rfl) (fun _ => rfl) hspace hrun
   have hinit : R.atm.toPTM.toNTM.initCfg input =
       wordsCfg input (some (.init R.I.q₀, none)) (fun _ => []) [] :=
     Cfg.init_eq_wordsCfg _ _
   rw [hinit]
-  exact ⟨τ + 1, MultiTapeATM.acceptsWithin_iff_of_phase_trans hτ
-    (R.acceptsWithin_check M input _ none)⟩
+  exact h.trans (R.checkPhase M input s none r)
 
 /-- The initializer's specification transfers acceptance to the first round boundary. -/
 theorem accepts_atm_iff (s : σ) {t r : ℕ}
     (ht : TransformsTapes R.I (fun inp ws => inp = input ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = R.boundary s (!M.halted s) ∧ e = []) t r) :
     R.atm.Accepts input ↔ ∃ n, R.atm.AcceptsWithin n (R.boundaryCfg M input s none) := by
-  obtain ⟨τ, hτ⟩ := R.exists_init M input s ht
+  obtain ⟨τ, hτ⟩ := (R.initPhase M input s ht).depth
   exact ⟨fun ⟨n, hn⟩ => ⟨n - τ, ((hτ n).mp hn).2⟩,
     fun ⟨n, hn⟩ => ⟨n + τ, (hτ (n + τ)).mpr ⟨Nat.le_add_left _ _, by rwa [Nat.add_sub_cancel]⟩⟩⟩
+
+private theorem finishPhase (s : σ)
+    (hh : M.halted s = true) (g : Option Bool) {t r : ℕ}
+    (ht : TransformsTapes R.F (fun inp ws => inp = input ∧ ws = R.boundary s false)
+      (fun _ _ _ e => e = [M.accept s]) t r) :
+    ∃ ws, PhaseAcceptance R.atm r (R.boundaryCfg M input s g)
+      (wordsCfg input none ws [M.accept s]) := by
+  obtain ⟨ws', e, hrun, rfl, hspace⟩ := transformsTapes_iff_runFrom.mp ht input _ [] ⟨rfl, rfl⟩
+  have hb : R.boundaryCfg M input s g =
+      wordsCfg input (some (.finish R.F.q₀, g)) (R.boundary s false) [] := by
+    simp [boundaryCfg, hh]
+  rw [hb]
+  exact ⟨ws', PhaseAcceptance.of_lift (atm := R.atm)
+    (fun c : Cfg R.k Bool R.SF input =>
+      (c.mapState Native.finishState).mapState (Option.map (·, g)))
+    (fun b c hc => Native.next_finish R.I R.P R.F R.C b g c hc)
+    (fun _ _ => rfl) (fun _ => rfl) hspace hrun⟩
 
 /-- A correct finalizer transfers acceptance to the verdict of the halted abstract state. -/
 theorem exists_acceptsWithin_boundaryCfg_of_halted (s : σ)
@@ -329,16 +381,9 @@ theorem exists_acceptsWithin_boundaryCfg_of_halted (s : σ)
     (ht : TransformsTapes R.F (fun inp ws => inp = input ∧ ws = R.boundary s false)
       (fun _ _ _ e => e = [M.accept s]) t r) :
     ∃ τ, ∀ n, R.atm.AcceptsWithin n (R.boundaryCfg M input s g) ↔ τ ≤ n ∧ M.accept s = true := by
-  obtain ⟨ws', e, hrun, rfl, -⟩ := transformsTapes_iff_runFrom.mp ht input _ [] ⟨rfl, rfl⟩
-  obtain ⟨τ, hτ⟩ := MultiTapeATM.exists_acceptsWithin_iff_of_lift (atm := R.atm)
-    (fun c : Cfg R.k Bool R.SF input =>
-      (c.mapState Native.finishState).mapState (Option.map (·, g)))
-    (fun b c hc => Native.next_finish R.I R.P R.F R.C b g c hc) hrun
-  have hb : R.boundaryCfg M input s g =
-      wordsCfg input (some (.finish R.F.q₀, g)) (R.boundary s false) [] := by
-    simp [boundaryCfg, hh]
+  obtain ⟨_, h⟩ := R.finishPhase M input s hh g ht
+  obtain ⟨τ, hτ⟩ := h.depth
   refine ⟨τ, fun n => ?_⟩
-  rw [hb]
   refine (hτ n).trans (and_congr_right fun _ => ?_)
   rw [MultiTapeATM.acceptsWithin_of_halted _ (by rfl)]
   simp
@@ -368,7 +413,7 @@ theorem exists_acceptsWithin_boundaryCfg_of_live (s : σ) (hh : M.halted s = fal
         ∃ b, τ b ≤ n ∧ R.atm.AcceptsWithin (n - τ b)
           (R.boundaryCfg M input (M.step input s b) (Native.nextGuess g b)) := by
   choose t r ht using hP
-  choose τ hτ using fun b => R.exists_pass M input s b true (Native.nextGuess g b) (ht b)
+  choose τ hτ using fun b => (R.passPhase M input s b true (Native.nextGuess g b) (ht b)).depth
   have hstate : (R.boundaryCfg M input s g).state = some (.choose, g) := by simp [boundaryCfg, hh]
   refine ⟨τ, fun n => ?_⟩
   by_cases hg : g = some true
@@ -380,30 +425,14 @@ theorem exists_acceptsWithin_boundaryCfg_of_live (s : σ) (hh : M.halted s = fal
     rw [ite_eq_right hg, MultiTapeATM.acceptsWithin_succ_of_existential _ hstate hu]
     exact exists_congr fun b => by rw [R.next_choose M input s hh]; exact hτ b n
 
-private theorem acceptsInWindow_check (s : σ) (g : Option Bool) {r : ℕ}
-    (h : R.atm.AcceptsInWindow r (R.boundaryCfg M input s g)) :
-    R.atm.AcceptsInWindow r (wordsCfg input (some (.check, g)) (R.boundary s (!M.halted s)) []) := by
-  refine .existsChoice false (by simp [wordsCfg, mem_window]) rfl rfl ?_
-  rwa [R.next_check M input s g]
-
 /-- Inserting the initializer and its continuation check preserves the accepting window
 when the initializer fits that window. -/
 theorem acceptsInWindow_init (s : σ) {t r : ℕ}
     (ht : TransformsTapes R.I (fun inp ws => inp = input ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = R.boundary s (!M.halted s) ∧ e = []) t r)
     (h : R.atm.AcceptsInWindow r (R.boundaryCfg M input s none)) :
-    R.atm.AcceptsInWindow r (R.atm.toPTM.toNTM.initCfg input) := by
-  obtain ⟨ws', e, hrun, ⟨rfl, rfl⟩, hspace⟩ :=
-    transformsTapes_iff_runFrom.mp ht input _ [] ⟨rfl, rfl⟩
-  have hinit : R.atm.toPTM.toNTM.initCfg input =
-      wordsCfg input (some (.init R.I.q₀, none)) (fun _ => []) [] :=
-    Cfg.init_eq_wordsCfg _ _
-  rw [hinit]
-  exact MultiTapeATM.AcceptsInWindow.of_lifted_phase
-    (fun c : Cfg R.k Bool R.SI input =>
-      (c.mapState Native.initState).mapState (Option.map (·, (none : Option Bool))))
-    (fun b c hc => Native.next_init R.I R.P R.F R.C b none c hc)
-    (fun _ _ => rfl) (fun _ => rfl) hspace hrun (R.acceptsInWindow_check M input s none h)
+    R.atm.AcceptsInWindow r (R.atm.toPTM.toNTM.initCfg input) :=
+  (R.initPhase M input s ht).inWindow h
 
 /-- A halted accepting round has an accepting tree in the window if its finalizer fits. -/
 theorem acceptsInWindow_boundaryCfg_of_halted (s : σ) (hh : M.halted s = true)
@@ -411,17 +440,8 @@ theorem acceptsInWindow_boundaryCfg_of_halted (s : σ) (hh : M.halted s = true)
     (ht : TransformsTapes R.F (fun inp ws => inp = input ∧ ws = R.boundary s false)
       (fun _ _ _ e => e = [M.accept s]) t r) :
     R.atm.AcceptsInWindow r (R.boundaryCfg M input s g) := by
-  obtain ⟨ws', e, hrun, rfl, hspace⟩ := transformsTapes_iff_runFrom.mp ht input _ [] ⟨rfl, rfl⟩
-  have hb : R.boundaryCfg M input s g =
-      wordsCfg input (some (.finish R.F.q₀, g)) (R.boundary s false) [] := by
-    simp [boundaryCfg, hh]
-  rw [hb]
-  exact MultiTapeATM.AcceptsInWindow.of_lifted_phase
-    (fun c : Cfg R.k Bool R.SF input =>
-      (c.mapState Native.finishState).mapState (Option.map (·, g)))
-    (fun b c hc => Native.next_finish R.I R.P R.F R.C b g c hc)
-    (fun _ _ => rfl) (fun _ => rfl) hspace hrun (.halt (by simp [wordsCfg, mem_window]) rfl
-      (by change [M.accept s] = [true]; rw [ha]))
+  obtain ⟨_, h⟩ := R.finishPhase M input s hh g ht
+  exact h.inWindow (.halt (by simp [wordsCfg, mem_window]) rfl (by simpa [wordsCfg] using ha))
 
 /-- A selected move preserves the accepting window if its pass and the successor's accepting
 tree fit. This lemma does not drop the other move at a universal state: the caller must use it
@@ -433,20 +453,15 @@ theorem acceptsInWindow_next_boundaryCfg (s : σ) (hh : M.halted s = false)
       t r)
     (h : R.atm.AcceptsInWindow r (R.boundaryCfg M input (M.step input s b) (Native.nextGuess g b))) :
     R.atm.AcceptsInWindow r (R.atm.next b (R.boundaryCfg M input s g)) := by
-  obtain ⟨ws', e, hrun, ⟨rfl, rfl⟩, hspace⟩ :=
-    transformsTapes_iff_runFrom.mp ht input _ [] ⟨rfl, rfl⟩
   rw [R.next_choose M input s hh]
-  exact MultiTapeATM.AcceptsInWindow.of_lifted_phase
-    (fun c : Cfg R.k Bool (R.SP b) input =>
-      (c.mapState (Native.passState b)).mapState (Option.map (·, Native.nextGuess g b)))
-    (fun b' c hc => Native.next_pass R.I R.P R.F R.C b' b (Native.nextGuess g b) c hc)
-    (fun _ _ => rfl) (fun _ => rfl) hspace hrun (R.acceptsInWindow_check M input _ _ h)
+  exact (R.passPhase M input s b true (Native.nextGuess g b) ht).inWindow h
 
 /-- The boundary of a live round has the player recorded in the guess register. Every child
 that player requires must have its own accepting tree in the same window. -/
 theorem acceptsInWindow_boundaryCfg_of_live (s : σ) (hh : M.halted s = false)
     (g : Option Bool) {r : ℕ}
-    (h : if g = some true then ∀ b, R.atm.AcceptsInWindow r (R.atm.next b (R.boundaryCfg M input s g))
+    (h : if g = some true then
+      ∀ b, R.atm.AcceptsInWindow r (R.atm.next b (R.boundaryCfg M input s g))
       else ∃ b, R.atm.AcceptsInWindow r (R.atm.next b (R.boundaryCfg M input s g))) :
     R.atm.AcceptsInWindow r (R.boundaryCfg M input s g) := by
   have hs : (R.boundaryCfg M input s g).state = some (.choose, g) := by simp [boundaryCfg, hh]

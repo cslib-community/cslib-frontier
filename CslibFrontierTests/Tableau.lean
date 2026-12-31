@@ -135,7 +135,7 @@ example : {x : List Bool | x.Palindrome} ∈
     AcceptingTreeASPACE (Function.Embedding.refl _) (fun n => Nat.size n + 1) :=
   DTIME_subset_acceptingTreeASPACE id (fun _ => le_rfl) <|
     mem_DTIME_iff_exists_space.mpr
-      ⟨3, 3, fun x => 3 * x.length + 4, decidableInTimeAndSpace_palindrome⟩
+      ⟨3, 3, fun n => 3 * n + 4, decidableInTimeAndSpace_palindrome⟩
 
 end GuessHorizon
 

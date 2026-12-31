@@ -25,7 +25,8 @@ register_result "cks-dtime-accepting-tree-space" where
   theorems := [Cslib.Complexity.DTIME_subset_acceptingTreeASPACE]
   scope := "If T(n) ≥ n, a binary multitape decider with a common affine T(n) bound on both \
     verdicts has a binary alternating recognizer with an accepting tree in radius \
-    O(Nat.size (T n) + 1) on every positive input. No time-constructibility hypothesis. \
+    O(Nat.size (T n) + 1) on every positive input. The statement concerns encoded instances; \
+    it specifies no behavior outside the encoding's image. No time-constructibility hypothesis. \
     The space bound charges visited work cells in one accepting tree, not all branches. \
     The paper allows time-bounded recognition on positives only, counts nonblank cells, \
     and varies the alphabet to allow arbitrary positive space coefficients. The full \

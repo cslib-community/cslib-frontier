@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
-import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 
 /-!
 # Space of an accepting tree
@@ -34,7 +32,7 @@ head at the origin, the number of visited cells bounds its radius.
 
 * `Turing.MultiTapeATM.AcceptsInWindow.exists_acceptsWithin`: a bounded tree witnesses
   ordinary acceptance.
-* `Turing.MultiTapeATM.AcceptsInWindow.of_lifted_phase`: prepend a bounded deterministic phase
+* `Turing.MultiTapeATM.AcceptsInWindow.of_phase`: prepend a bounded deterministic phase
   to a bounded accepting tree.
 
 ## References
@@ -99,7 +97,7 @@ theorem AcceptsInWindow.exists_acceptsWithin (h : atm.AcceptsInWindow s c) :
 
 /-- Prepend a deterministic phase to a bounded accepting tree, without changing its window.
 Both choices must follow the displayed trace. The endpoint starts the given tree. -/
-private theorem AcceptsInWindow.of_phase (trace : ℕ → Cfg k Bool State input) {t : ℕ}
+theorem AcceptsInWindow.of_phase (trace : ℕ → Cfg k Bool State input) {t : ℕ}
     (hnext : ∀ j < t, ∀ b, atm.next b (trace j) = trace (j + 1))
     (hrun : ∀ j < t, (trace j).state ≠ none)
     (hw : ∀ j < t, ∀ i, (trace j).workTapePos i ∈ window s)
@@ -112,23 +110,5 @@ private theorem AcceptsInWindow.of_phase (trace : ℕ → Cfg k Bool State input
   cases hu : atm.universal q with
   | false => exact .existsChoice false (hw j hj) hq hu (hchild false)
   | true => exact .forallChoice (hw j hj) hq hu hchild
-
-/-- A lifted deterministic routine can precede an accepting tree in the same window. Its work
-heads start at the origin and are unchanged by the lift, so the routine's visited-cell bound
-also bounds the radius of the inserted configurations. -/
-theorem AcceptsInWindow.of_lifted_phase {S : Type} {D : MultiTapeTM k Bool S}
-    (L : Cfg k Bool S input → Cfg k Bool State input)
-    (hstep : ∀ b (d : Cfg k Bool S input), d.state ≠ none → atm.next b (L d) = L (D.step d))
-    (hpos : ∀ d i, (L d).workTapePos i = d.workTapePos i)
-    {d d' : Cfg k Bool S input} {t : ℕ} (hzero : ∀ i, d.workTapePos i = 0)
-    (hspace : (MultiTapeNTM.RunPath.ofDeterministic D d t).space ≤ s)
-    (hd : D.runFrom d t = d') (h : atm.AcceptsInWindow s (L d')) :
-    atm.AcceptsInWindow s (L d) := by
-  obtain ⟨τ, hτ, hnext, hrun, hend, htrace⟩ := exists_traced_phase_of_lift L hstep d t
-  exact of_phase (fun j => (atm.next false)^[j] (L d)) hnext hrun
-    (fun j hj i => by
-      rw [htrace j hj.le, hpos]
-      exact D.workTapePos_runFrom_mem_window (hzero i) (hj.le.trans hτ) hspace)
-    (by rwa [hend, hd])
 
 end Turing.MultiTapeATM

@@ -337,7 +337,8 @@ private theorem next_acceptAtBoundary (u b : Bool) (input : List Bool) :
 
 /-- An existential node may omit the child that leaves the radius-zero window. -/
 example (input : List Bool) :
-    (acceptAtBoundary false).AcceptsInWindow 0 ((acceptAtBoundary false).toPTM.toNTM.initCfg input) := by
+    (acceptAtBoundary false).AcceptsInWindow 0
+      ((acceptAtBoundary false).toPTM.toNTM.initCfg input) := by
   obtain ⟨hs, ho, hp⟩ := next_acceptAtBoundary false false input
   have hw (i : Fin 1) : ((acceptAtBoundary false).next false
       ((acceptAtBoundary false).toPTM.toNTM.initCfg input)).workTapePos i ∈ window 0 := by
@@ -348,7 +349,8 @@ example (input : List Bool) :
 /-- Both moves accept, but a universal node cannot omit the one that leaves the window. -/
 example (input : List Bool) :
     (acceptAtBoundary true).Accepts input ∧
-      ¬(acceptAtBoundary true).AcceptsInWindow 0 ((acceptAtBoundary true).toPTM.toNTM.initCfg input) := by
+      ¬(acceptAtBoundary true).AcceptsInWindow 0
+        ((acceptAtBoundary true).toPTM.toNTM.initCfg input) := by
   constructor
   · have h : (acceptAtBoundary true).AcceptsInWindow 1
         ((acceptAtBoundary true).toPTM.toNTM.initCfg input) := by

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.LocalValueGame
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
@@ -345,24 +344,14 @@ theorem exists_accepts_horizonMachineWithin :
     rw [length_takeWhile_horizon_prefix]
     change n + 1 + (d + 0) ≤ H
     omega
-  have hpre : ∀ j ≤ d, W.AcceptsFrom x (.guess n (n + 1 + (d - j))) := by
-    intro j
-    induction j with
-    | zero =>
-      intro _
-      rw [Nat.sub_zero]
-      refine (M.acceptsFrom_restrict_iff x fits).mpr ⟨hguess d le_rfl, false, ?_⟩
-      change W.AcceptsFrom x (.check (outputClaim k State n (n + 1 + d), none))
-      rwa [hd]
-    | succ j ih =>
-      intro hj
-      refine (M.acceptsFrom_restrict_iff x fits).mpr
-        ⟨hguess _ (Nat.sub_le ..), true, ?_⟩
-      change W.AcceptsFrom x (.guess n (n + 1 + (d - (j + 1)) + 1))
-      rw [show n + 1 + (d - (j + 1)) + 1 = n + 1 + (d - j) by omega]
-      exact ih (by omega)
-  change W.AcceptsFrom x (.guess n (n + 1))
-  simpa only [Nat.sub_self, Nat.add_zero] using hpre d le_rfl
+  refine Nat.decreasingInduction (motive := fun j _ => W.AcceptsFrom x (.guess n (n + 1 + j)))
+    (fun j hj ih => ?_) ?_ (Nat.zero_le d)
+  · refine (M.acceptsFrom_restrict_iff x fits).mpr ⟨hguess j hj.le, true, ?_⟩
+    change W.AcceptsFrom x (.guess n (n + 1 + j + 1))
+    rwa [Nat.add_assoc]
+  · refine (M.acceptsFrom_restrict_iff x fits).mpr ⟨hguess d le_rfl, false, ?_⟩
+    change W.AcceptsFrom x (.check (outputClaim k State n (n + 1 + d), none))
+    rwa [hd]
 
 end BoundedAcceptance
 
