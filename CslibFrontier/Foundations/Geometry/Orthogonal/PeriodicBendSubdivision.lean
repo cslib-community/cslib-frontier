@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.PeriodicGraph.Incidence
-public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicCellIndex
+public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicDrawing
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicCellIndex
 import Mathlib.Data.List.FinRange
 
 /-!
@@ -240,6 +241,14 @@ private theorem bendSegmentAt_record (D : PeriodicDrawing G)
     simpa only [List.length_map, bendSubdivisionGraph] using i.isLt
   exact List.getElem_map BendSegment.record (h := hi)
 
+private theorem bendSegmentAt_surjective (D : PeriodicDrawing G) :
+    Function.Surjective D.bendSegmentAt := by
+  intro s
+  have hs : s ∈ D.bendSegments :=
+    List.mem_flatMap.mpr ⟨s.edge, List.mem_finRange _, List.mem_ofFn.mpr ⟨s.index, rfl⟩⟩
+  obtain ⟨i, hi⟩ := List.mem_iff_get.mp hs
+  exact ⟨⟨i.val, by simpa only [bendSubdivisionGraph, List.length_map] using i.isLt⟩, hi⟩
+
 private def BendSegment.endIndex {D : PeriodicDrawing G} (s : BendSegment D) (target : Bool) :
     Fin (D.protoRoute s.edge).length :=
   ⟨s.index.val + target.toNat, by have := s.index.isLt; cases target <;> simp_all <;> omega⟩
@@ -326,7 +335,8 @@ theorem bendSubdivision_degree_original_le [DecidableEq V] (D : PeriodicDrawing 
     (D.bendSegmentAt_injective (BendSegment.eq_of_indices hedge hindex)) hb)
 
 /-- A new vertex has at most two incidences, one for each side of the original bend. -/
-theorem Bend.subdivision_degree_le_two {D : PeriodicDrawing G} [DecidableEq V] (b : Bend D) :
+private theorem Bend.subdivision_degree_le_two {D : PeriodicDrawing G} [DecidableEq V]
+    (b : Bend D) :
     D.bendSubdivisionGraph.degree (Sum.inr b) ≤ 2 := by
   let f (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) : Bool := i.val.atTarget
   change Fintype.card (D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) ≤ Fintype.card Bool
@@ -342,6 +352,37 @@ theorem Bend.subdivision_degree_le_two {D : PeriodicDrawing G} [DecidableEq V] (
   exact Subtype.ext (congrArg₂ PeriodicGraph.Incidence.mk
     (D.bendSegmentAt_injective (BendSegment.eq_of_indices (hi.1.trans hj.1.symm) hindex)) hb)
 
+private theorem Bend.exists_protoEnd {D : PeriodicDrawing G} (b : Bend D) (target : Bool) :
+    ∃ i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b), i.val.atTarget = target := by
+  have hb := b.index.isLt
+  have ht : target.toNat ≤ 1 := by cases target <;> decide
+  let s : BendSegment D := ⟨b.edge, ⟨b.index.val + 1 - target.toNat, by omega⟩⟩
+  obtain ⟨e, he⟩ := D.bendSegmentAt_surjective s
+  let i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length) := ⟨e, target⟩
+  refine ⟨⟨i, ?_⟩, rfl⟩
+  rw [bendSubdivision_protoVertex]
+  change (D.bendOccurrence (D.bendSegmentAt e).edge
+    ((D.bendSegmentAt e).endIndex target)).vertex = Sum.inr b
+  rw [he]
+  have hk : (s.endIndex target).val = b.index.val + 1 := by
+    change b.index.val + 1 - target.toNat + target.toNat = _
+    omega
+  have hzero : (s.endIndex target).val ≠ 0 := by omega
+  have hlast : (s.endIndex target).val + 1 ≠ (D.protoRoute s.edge).length := by
+    change (s.endIndex target).val + 1 ≠ (D.protoRoute b.edge).length
+    omega
+  simp only [bendOccurrence, dite_eq_right hzero, dite_eq_right hlast, Sum.inr.injEq]
+  refine Bend.eq_iff_indices_eq.mpr ⟨rfl, ?_⟩
+  change (s.endIndex target).val - 1 = _
+  omega
+
+/-- Every inserted bend has exactly two incident ends, one for each adjacent segment. -/
+theorem Bend.subdivision_degree_eq_two {D : PeriodicDrawing G} [DecidableEq V] (b : Bend D) :
+    D.bendSubdivisionGraph.degree (Sum.inr b) = 2 := by
+  apply le_antisymm b.subdivision_degree_le_two
+  exact Fintype.card_le_of_surjective
+    (fun i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b) => i.val.atTarget) b.exists_protoEnd
+
 /-- Subdivision at bends preserves every degree bound of at least two. -/
 theorem bendSubdivision_degreeAtMost [DecidableEq V] (D : PeriodicDrawing G) {n : ℕ}
     (hn : 2 ≤ n) (hG : G.DegreeAtMost n) : D.bendSubdivisionGraph.DegreeAtMost n := by
@@ -350,7 +391,7 @@ theorem bendSubdivision_degreeAtMost [DecidableEq V] (D : PeriodicDrawing G) {n 
   | inl v =>
     exact (D.bendSubdivision_degree_original_le v).trans
       (hG v ((D.original_mem_bendSubdivisionGraph v).mp hv))
-  | inr b => exact b.subdivision_degree_le_two.trans hn
+  | inr b => exact b.subdivision_degree_eq_two.le.trans hn
 
 /-- The original segment occurrence represented by a lifted subdivision edge. -/
 def bendSegmentCopy (D : PeriodicDrawing G) (e : D.bendSubdivisionGraph.EdgeCopy) :
@@ -409,10 +450,8 @@ theorem exists_liftRoute_bendSubdivision {D : PeriodicDrawing G} (hD : D.HasEndp
     (s : BendSegment D) (z : Fin d → ℤ) :
     ∃ e : D.bendSubdivisionGraph.EdgeCopy,
       D.bendSubdivisionDrawing.liftRoute e = (⟨s, z⟩ : BendSegmentCopy D).route := by
-  have hs : s ∈ D.bendSegments := by
-    exact List.mem_flatMap.mpr ⟨s.edge, List.mem_finRange _, List.mem_ofFn.mpr ⟨s.index, rfl⟩⟩
-  have hm : s.record ∈ D.bendSubdivisionGraph.edges := List.mem_map.mpr ⟨s, hs, rfl⟩
-  obtain ⟨i, hi⟩ := List.mem_iff_get.mp hm
+  obtain ⟨i, he⟩ := D.bendSegmentAt_surjective s
+  have hi := (D.bendSegmentAt_record i).trans (congrArg BendSegment.record he)
   exact ⟨⟨i, s.source.cell + z⟩, liftRoute_bendSubdivision_of_record hD hi z⟩
 
 end Cslib.Orthogonal.PeriodicDrawing
