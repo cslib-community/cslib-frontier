@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Geometry.Orthogonal
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
-import Mathlib.Analysis.Complex.Basic
 
 /-!
 # Integer routes as polygonal routes
@@ -111,11 +110,7 @@ theorem mem_support_toPolygonalRoute (r : Route) (h : 2 ≤ r.length) (p : ℂ) 
     obtain ⟨t, ht, he⟩ := hm
     refine (Polygonal.Route.mem_support_iff _ _).mpr ⟨j, t, ht, ?_⟩
     apply Complex.equivRealProdCLM.injective
-    have heval : Complex.equivRealProdCLM ((toPolygonalRoute r h).eval j t) =
-        AffineMap.lineMap (Complex.equivRealProdCLM (complexPoint r[i]))
-          (Complex.equivRealProdCLM (complexPoint r[i + 1])) t :=
-      AffineMap.apply_lineMap Complex.equivRealProdCLM.toLinearMap.toAffineMap _ _ t
-    rwa [heval, equivRealProd_complexPoint, equivRealProd_complexPoint, ha, hb]
+    rwa [real_eval_toPolygonalRoute, ha, hb]
 
 /-- In a simple polygonal route made from grid points, distinct segments can intersect only at
 grid points. This includes the joint between the last and first segments of a closed route. -/

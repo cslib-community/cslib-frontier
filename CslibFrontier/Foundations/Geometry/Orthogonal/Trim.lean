@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Subdivision
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Convex.Basic
-import Mathlib.Data.List.Nodup
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
