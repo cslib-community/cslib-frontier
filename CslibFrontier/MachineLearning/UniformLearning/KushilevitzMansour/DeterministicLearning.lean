@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Communication.FourierFolding
 import CslibFrontier.Computability.DecisionTree.SpectralNorm
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.BooleanAnalysis.DeterministicEstimation
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
@@ -162,20 +163,6 @@ private def detTriple {n M : ℕ} (g : Fin M → BitString n) (t : Fin (M * (M *
   let q := finProdFinEquiv.symm p.2
   (g q.1, g q.2, g p.1)
 
-private theorem flatten_ofFn_ofFn {M N : ℕ} {α : Type*} (f : Fin M → Fin N → α) :
-    (List.ofFn fun i : Fin M => List.ofFn (f i)).flatten =
-      List.ofFn fun t : Fin (M * N) =>
-        f (finProdFinEquiv.symm t).1 (finProdFinEquiv.symm t).2 := by
-  rw [List.ofFn_mul]
-  refine congrArg List.flatten (congrArg List.ofFn (funext fun i =>
-    congrArg List.ofFn (funext fun j => ?_)))
-  have hpair : (⟨i.val * N + j.val, by nlinarith [i.isLt, j.isLt]⟩ : Fin (M * N)) =
-      finProdFinEquiv (i, j) := by
-    apply Fin.ext
-    change (i : ℕ) * N + j = j + N * i
-    ring
-  rw [hpair, Equiv.symm_apply_apply]
-
 private theorem detKMTriples_eq_ofFn {n : ℕ} (xs : List (List Bool))
     (hxs : ∀ x ∈ xs, x.length = n) :
     (xs.flatMap fun z => xs.flatMap fun x => xs.map fun y => (x, y, z)) =
@@ -196,11 +183,11 @@ private theorem detKMTriples_eq_ofFn {n : ℕ} (xs : List (List Bool))
     change (xs.map fun x => xs.map fun y => (x, y, z)).flatten = _
     rw [hmap_ofFn]
     simp_rw [hmap_ofFn]
-    exact flatten_ofFn_ofFn fun i j => (xs[i], xs[j], z)
+    exact Cslib.ForMathlib.List.flatten_ofFn_ofFn fun i j => (xs[i], xs[j], z)
   change (xs.map fun z => xs.flatMap fun x => xs.map fun y => (x, y, z)).flatten = _
   rw [hmap_ofFn]
   simp_rw [hinner]
-  rw [flatten_ofFn_ofFn]
+  rw [Cslib.ForMathlib.List.flatten_ofFn_ofFn]
   refine List.ext_getElem (by simp) fun t ht _ => ?_
   simp only [List.getElem_ofFn, detTriple, tripleWords, Prod.map, hof]
 
