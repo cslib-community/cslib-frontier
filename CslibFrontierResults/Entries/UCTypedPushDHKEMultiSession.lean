@@ -105,7 +105,8 @@ register_result "uc-typedpush-dhke-multisession" where
     bounds and fuel schedules strictly inside Computational.Close (never gating target \
     eligibility or test admission); DDH-free closed IsPPT encBool output-law transfers (via \
     eval_exec_ucTypedPushSystem, not a TM simulating the push scheduler directly); and the \
-    7-query ucWithinCalls impossibility separation for external-query-bounded simulators. \
+    7-query ucWithinCalls impossibility separation for every simulator S and every ideal fuel \
+    fuelI (no IsExtQueryBounded or ideal-fuel bound). \
     Model boundaries: embedded pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp) only, not \
     arbitrary native PushComponent or EnvComponent participants; fixed Fin 2, one static \
     corruption set C : Finset (Fin 2) across all SID sessions; general Profile.execCut lifts \

@@ -602,19 +602,17 @@ theorem isPPT_ideal_exec_dhMulti_corrupt_typedPush_execCut (F : DecodablePrimeOr
 
 open Classical in
 /-- **Multi-session `7`-query `ucWithinCalls` impossibility in `ucTypedPushGame`:** for every
-`F, gen, SID, sid₀`, every `tS`-external-query-bounded (even computationally unbounded) simulator
-`S`, and every `qZ ≥ 7` with `ε κ qZ + E[1 / |G|] < 1`, once `fuelR κ [] ≥ ucPullBridgeFuel 7 1`
-and `fuelI κ [] ≥ ucPullBridgeFuel 7 tS`, `dhMultiReal F gen SID` cannot be `ε`-indistinguishable
-from `(fkeGroupMulti F gen SID).toProtocol` under `ucWithinCalls` in `ucTypedPushGame`. -/
+`F, gen, SID, sid₀`, every (even computationally and query-unbounded) simulator `S`, every ideal
+fuel schedule `fuelI`, and every `qZ ≥ 7` with `ε κ qZ + E[1 / |G|] < 1`, once
+`fuelR κ [] ≥ ucPullBridgeFuel 7 1`, `dhMultiReal F gen SID` cannot be `ε`-indistinguishable from
+`(fkeGroupMulti F gen SID).toProtocol` under `ucWithinCalls` in `ucTypedPushGame`. -/
 theorem not_dhMulti_typedPush_indistinguishableWithin_ucWithinCalls
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc) (SID : Type) [DecidableEq SID]
     (sid₀ : SID)
     (S : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
       (KeMultiBackdoor SID) (KeGroupStatus F) (DhMultiRealQ SID) (DhMultiRealR F))
-    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → ℕ → ℝ≥0} {κ qZ tS : ℕ}
-    (hq : 7 ≤ qZ) (hS : (S κ ∅).IsExtQueryBounded tS)
-    (hfR : ucPullBridgeFuel 7 1 ≤ fuelR κ [])
-    (hfI : ucPullBridgeFuel 7 tS ≤ fuelI κ [])
+    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → ℕ → ℝ≥0} {κ qZ : ℕ}
+    (hq : 7 ≤ qZ) (hfR : ucPullBridgeFuel 7 1 ≤ fuelR κ [])
     (hε : ε κ qZ + (∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) < 1) :
     ¬ Game.IndistinguishableWithin
       (ucTypedPushGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _) fuelR)
@@ -637,43 +635,39 @@ theorem not_dhMulti_typedPush_indistinguishableWithin_ucWithinCalls
     obtain ⟨a₂, b₂, hu₂, hv₂, rfl⟩ := of_decide_eq_true h2
     rw [F.smul_generator_injective d (F.encode_injective d hu₂),
       F.smul_generator_injective d (F.encode_injective d (hv₁.symm.trans hv₂))]
-  have hZ : ProbOracleComp.IsQueryBounded (dhMultiKeyCheckEnv F SID sid₀ check κ []) 7 :=
+  let Z := dhMultiKeyCheckEnv F SID sid₀ check
+  have hZ : ProbOracleComp.IsQueryBounded (Z κ []) 7 :=
     (dhMultiKeyCheckEnv_isQueryBounded F SID sid₀ check κ []).of_le fun q => by cases q <;> simp
-  have hle := hInd κ qZ ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩
-    (dhMultiKeyCheckEnv_withinCalls F SID sid₀ check ∅ [] hq)
-  have hR_eq : ucTypedPushGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _) fuelR
-      ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ =
-      ucGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _)
-        ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ :=
-    eval_exec_ucTypedPushSystem _ _ ∅ _ κ [] hZ (Machine.isExtQueryBounded_id _) hfR
-  have hI_eq : ucTypedPushGame (fkeGroupMulti F gen SID).toProtocol S fuelI
-      ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ =
-      ucGame (fkeGroupMulti F gen SID).toProtocol S
-        ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ :=
-    eval_exec_ucTypedPushSystem _ S ∅ _ κ [] hZ hS hfI
-  rw [hR_eq, hI_eq] at hle
-  have hs1 := succProbability_ucDummyGame_dhMultiReal_keyCheck_eq_one F gen SID sid₀ check [] κ
-    hreal
+  have hle := hInd κ qZ ⟨∅, Z, []⟩ (dhMultiKeyCheckEnv_withinCalls F SID sid₀ check ∅ [] hq)
+  have hR_eq : ucTypedPushGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _)
+      fuelR ⟨∅, Z, []⟩ κ =
+      ucGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _) ⟨∅, Z, []⟩ κ :=
+    eval_exec_ucTypedPushSystem _ _ ∅ Z κ [] hZ (Machine.isExtQueryBounded_id _) hfR
+  have hI_le : (ucTypedPushGame (fkeGroupMulti F gen SID).toProtocol S fuelI
+        ⟨∅, Z, []⟩ κ).succProbability ≤
+      (ucGame (fkeGroupMulti F gen SID).toProtocol S ⟨∅, Z, []⟩ κ).succProbability := by
+    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
+    rw [ucTypedPushGame, eval_typedPushGame_true]
+    exact eval_run_ucTypedPushSystem_some_le _ S ∅ Z κ [] (fuelI κ []) true
+  have hs1 : (ucGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _)
+      ⟨∅, Z, []⟩ κ).succProbability = 1 :=
+    succProbability_ucDummyGame_dhMultiReal_keyCheck_eq_one F gen SID sid₀ check [] κ hreal
   have hs2 := succProbability_ucGame_fkeGroupMulti_keyCheck_le F gen SID sid₀ S check [] κ huniq
   have hlt : ε κ qZ < Game.advantage
-      (ucGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _)
-        ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ)
-      (ucGame (fkeGroupMulti F gen SID).toProtocol S
-        ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ) := by
+      (ucTypedPushGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _) fuelR ⟨∅, Z, []⟩ κ)
+      (ucTypedPushGame (fkeGroupMulti F gen SID).toProtocol S fuelI ⟨∅, Z, []⟩ κ) := by
     rw [← NNReal.coe_lt_coe, Game.coe_advantage]
     have hdiff := le_abs_self
-      (((ucGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _)
-          ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ).succProbability : ℝ) -
-        (ucGame (fkeGroupMulti F gen SID).toProtocol S
-          ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ).succProbability)
-    have hs1' : (ucGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _)
-        ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ).succProbability = 1 := hs1
-    rw [hs1', NNReal.coe_one] at hdiff ⊢
-    have hs2r : ((ucGame (fkeGroupMulti F gen SID).toProtocol S
-        ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ).succProbability : ℝ) ≤
+      (((ucTypedPushGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _) fuelR ⟨∅, Z, []⟩
+          κ).succProbability : ℝ) -
+        (ucTypedPushGame (fkeGroupMulti F gen SID).toProtocol S fuelI ⟨∅, Z, []⟩
+          κ).succProbability)
+    rw [hR_eq, hs1, NNReal.coe_one] at hdiff ⊢
+    have hs2r : ((ucTypedPushGame (fkeGroupMulti F gen SID).toProtocol S fuelI ⟨∅, Z, []⟩
+        κ).succProbability : ℝ) ≤
         ((∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) :=
-      NNReal.coe_le_coe.mpr
-        (by simpa only [toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily (gen κ).eval] using hs2)
+      NNReal.coe_le_coe.mpr (hI_le.trans (by
+        simpa only [toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily (gen κ).eval] using hs2))
     have hεr : (ε κ qZ : ℝ) +
         ((∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) < 1 := by
       exact_mod_cast hε
@@ -775,7 +769,8 @@ private example :
     all_goals rfl
 
 -- Witness 2: asymmetric 2-query party-probe threshold (`5` vs `9`, equal fuel `8` gives adv `1`)
--- and 7-query `0`-error `ucWithinCalls` impossibility with `dhMultiSim` (`fuelR = 29, fuelI = 57`).
+-- and 7-query `0`-error `ucWithinCalls` impossibility with `dhMultiSim` (`fuelR = 29`, arbitrary
+-- `fuelI`).
 private example :
     let Zp : Environment 2 (SubSessionInput Bool KeGroupInput) (demoPair.Desc ⊕ List Bool)
         (DhMultiRealQ Bool) (DhMultiRealR demoPair) :=
@@ -785,15 +780,16 @@ private example :
           [] 8).eval
         (exec (ucTypedPushSystem (fkeGroupMulti demoPair demoGen Bool).toProtocol
           (dhMultiSim demoPair Bool) ∅ Zp 1) [] 8).eval = 1 ∧
-      ¬ Game.IndistinguishableWithin
-        (ucTypedPushGame (dhMultiReal demoPair demoGen Bool) (dummyAdversary 2 _ _)
-          fun _ _ => 29)
-        (ucTypedPushGame (fkeGroupMulti demoPair demoGen Bool).toProtocol (dhMultiSim demoPair Bool)
-          fun _ _ => 57)
-        ucWithinCalls (fun _ _ => 0) := by
+      ∀ fuelI : ℕ → List Bool → ℕ,
+        ¬ Game.IndistinguishableWithin
+          (ucTypedPushGame (dhMultiReal demoPair demoGen Bool) (dummyAdversary 2 _ _)
+            fun _ _ => 29)
+          (ucTypedPushGame (fkeGroupMulti demoPair demoGen Bool).toProtocol
+            (dhMultiSim demoPair Bool) fuelI)
+          ucWithinCalls (fun _ _ => 0) := by
   intro Zp
   refine ⟨(dhMulti_typedPush_party_fuel_sharpness demoPair demoGen Bool ∅
-      (0, ⟨false, .params⟩) 2 1 []).2.2.2.2 8 8 (by decide) (by decide), ?_⟩
+      (0, ⟨false, .params⟩) 2 1 []).2.2.2.2 8 8 (by decide) (by decide), fun fuelI => ?_⟩
   have hord :
       (∑' d : demoPair.Desc, ((demoGen 1).eval d).toNNReal * (demoPair.order d : ℝ≥0)⁻¹) < 1 := by
     let d0 : demoPair.Desc := true
@@ -807,9 +803,8 @@ private example :
     rw [hts, hpt, PMF.pure_apply_self, ENNReal.toNNReal_one, one_mul, h11]
     exact show (11 : ℝ≥0)⁻¹ < 1 by norm_num
   exact not_dhMulti_typedPush_indistinguishableWithin_ucWithinCalls demoPair demoGen Bool false
-    (dhMultiSim demoPair Bool) (κ := 1) (qZ := 7) (tS := 3) le_rfl
-    (dhMultiSim_isExtQueryBounded_three demoPair Bool 1 ∅)
-    (by decide) (by decide) (by simpa only [zero_add] using hord)
+    (dhMultiSim demoPair Bool) (fuelI := fuelI) (κ := 1) (qZ := 7) le_rfl (by decide)
+    (by simpa only [zero_add] using hord)
 
 -- Witness 3: non-trivial 1-query network environment (`repeatPushProbeEnv (.inr (.inl ())) 1`),
 -- unconditional `dhMultiExecCutTarget.Tests` admission, exact corrupted equality (`fuel = 5`),
