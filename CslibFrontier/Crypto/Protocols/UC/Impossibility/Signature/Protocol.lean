@@ -1,0 +1,498 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.Norm
+
+/-!
+# Plain-Model Signature Protocol Wrappers and Honest Relaying
+
+This module defines the plain-model two-party signature scheme interface (`PlainSigScheme`), its
+pull-port UC protocol wrappers matching `fsig`'s `(SigInput, SigOutput)` interface (`toProtocol`
+with authenticated own-key delivery and `toUnauthProtocol` with unauthenticated network-key
+delivery mirroring `SigBackQ.deliverKeyGen pk`), call-budget theorems, and exact honest relaying
+correctness (`honestSigEnv`).
+
+These definitions support the quantitative lower bounds and impossibility theorems proved in
+`CslibFrontier/Crypto/Protocols/UC/Impossibility/Signature.lean`.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.PlainSigScheme`, `PlainSigScheme.correctGame`,
+  `PlainSigScheme.correctProb`, `PlainSigScheme.PerfectlyCorrect`: plain-model signature scheme
+  algorithms and correctness.
+* `Cslib.Crypto.Protocols.UC.PlainSigNetQ`, `PlainSigNetR`, `PlainSigState`: pull-port network
+  interface and state shared by both protocol wrappers.
+* `Cslib.Crypto.Protocols.UC.plainSigOnInput`, `plainSigOnNet`,
+  `PlainSigScheme.toProtocolWith`, `PlainSigScheme.toProtocol`,
+  `PlainSigScheme.toUnauthProtocol`: shared transitions and wrappers matching `fsig`.
+* `Cslib.Crypto.Protocols.UC.honestSigEnv`: honest relaying environment at `C = empty`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.PlainSigScheme.toProtocolWith_isBounded`,
+  `PlainSigScheme.toProtocolWith_polyBounded`, `PlainSigScheme.toProtocol_isBounded`,
+  `PlainSigScheme.toProtocol_polyBounded`, `PlainSigScheme.toUnauthProtocol_isBounded`,
+  `PlainSigScheme.toUnauthProtocol_polyBounded`: protocol call budgets.
+* `Cslib.Crypto.Protocols.UC.isQueryBounded_honestSigEnv`,
+  `eval_exec_honestSigEnv_toProtocolWith`, `eval_exec_honestSigEnv_toProtocol`,
+  `eval_exec_honestSigEnv_toUnauthProtocol`: honest relaying budget and exact correctness law.
+-/
+
+@[expose] public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.Crypto Cslib.Probability
+open scoped NNReal
+
+/-! ### Plain-model signature scheme and pull-port protocol wrappers -/
+
+/-- Plain-model two-party signature scheme with signer secret state `SK` and byte-list public
+keys, messages, and signatures matching `fsig`. -/
+structure PlainSigScheme (SK : Type) : Type where
+  /-- Key-generation sampler outputting `(pk, sk)`. -/
+  keyGen : ℕ → ProbComp (List Bool × SK)
+  /-- Signing sampler taking `(sk, msg)` and outputting `sig`. -/
+  sign : ℕ → SK → List Bool → ProbComp (List Bool)
+  /-- Verification sampler taking `(pk, msg, sig)` and outputting a Boolean verdict. -/
+  verify : ℕ → List Bool → List Bool → List Bool → ProbComp Bool
+
+/-- Honest key-generation, signing, and verification game for `scheme` on message `msg`. -/
+noncomputable def PlainSigScheme.correctGame {SK : Type} (scheme : PlainSigScheme SK)
+    (κ : ℕ) (msg : List Bool) : Game :=
+  ProbComp.eval do
+    let (pk, sk) ← scheme.keyGen κ
+    let sig ← scheme.sign κ sk msg
+    scheme.verify κ pk msg sig
+
+/-- Honest signature correctness probability of `scheme` at parameter `kappa` on `msg`. -/
+noncomputable def PlainSigScheme.correctProb {SK : Type} (scheme : PlainSigScheme SK)
+    (κ : ℕ) (msg : List Bool) : ℝ≥0 :=
+  Game.succProbability (scheme.correctGame κ msg)
+
+/-- Exact completeness: honest verification accepts every generated signature with probability `1`.
+-/
+def PlainSigScheme.PerfectlyCorrect {SK : Type} (scheme : PlainSigScheme SK) : Prop :=
+  ∀ κ msg, scheme.correctProb κ msg = 1
+
+/-- Network queries for the plain-model signature protocol wrappers. -/
+inductive PlainSigNetQ : Type
+  | readPendingKeyGen
+  | deliverKeyGen (pk : List Bool)
+  | readPendingSign
+  | deliverSign
+  | readPendingVerify
+  | deliverVerify
+  deriving DecidableEq, Repr
+
+/-- Network replies for the plain-model signature protocol wrappers. -/
+inductive PlainSigNetR : Type
+  | pendingKeyGen (pk? : Option (List Bool))
+  | pendingSign (msg? : Option (List Bool))
+  | pendingVerify (req? : Option (List Bool × List Bool × List Bool))
+  | ack
+  deriving DecidableEq, Repr
+
+/-- Machine state shared by `PlainSigScheme.toProtocol` and `PlainSigScheme.toUnauthProtocol`. -/
+structure PlainSigState (SK : Type) : Type where
+  /-- Signer `0`'s secret key, latched when `keyGen` is submitted. -/
+  sk : Option SK := none
+  /-- Registered public key returned by signer `0`'s `pollKey`. -/
+  vk : Option (List Bool) := none
+  /-- Pending public key generated by signer `0` awaiting network delivery. -/
+  pendingKeyGen : Option (List Bool) := none
+  /-- Pending `(msg, sig)` awaiting network delivery. -/
+  pendingSign : Option (List Bool × List Bool) := none
+  /-- Last delivered signature returned by signer `0`'s `pollSign`. -/
+  sigOut : Option (List Bool) := none
+  /-- Pending `(pk, msg, sig, ok)` awaiting network delivery. -/
+  pendingVerify : Option (List Bool × List Bool × List Bool × Bool) := none
+  /-- Last delivered verdict returned by verifier `1`'s `pollVerify`. -/
+  verifyOut : Option Bool := none
+
+/-- Party-port transition shared by both plain-model signature protocol wrappers. -/
+def plainSigOnInput {SK : Type} (scheme : PlainSigScheme SK) (κ : ℕ) (i : Fin 2) (x : SigInput)
+    (s : PlainSigState SK) : ProbComp (Option SigOutput × PlainSigState SK) :=
+  if i = 0 then
+    match x with
+    | .keyGen =>
+      if s.vk.isNone && s.pendingKeyGen.isNone then do
+        let (pk0, sk0) ← scheme.keyGen κ
+        pure (none, { s with sk := some sk0, pendingKeyGen := some pk0 })
+      else pure (none, s)
+    | .pollKey => pure (s.vk.map .key, s)
+    | .sign msg =>
+      match s.sk with
+      | some sk0 =>
+        if s.vk.isSome && s.pendingSign.isNone then do
+          let sig ← scheme.sign κ sk0 msg
+          pure (none, { s with pendingSign := some (msg, sig), sigOut := none })
+        else pure (none, s)
+      | none => pure (none, s)
+    | .pollSign => pure (s.sigOut.map .signature, s)
+    | _ => pure (none, s)
+  else
+    match x with
+    | .verify pk msg sig =>
+      if s.pendingVerify.isNone then do
+        let ok ← scheme.verify κ pk msg sig
+        pure (none, { s with pendingVerify := some (pk, msg, sig, ok), verifyOut := none })
+      else pure (none, s)
+    | .pollVerify => pure (s.verifyOut.map .verified, s)
+    | _ => pure (none, s)
+
+/-- Pure network transition shared by both wrappers. When `unauthKey = false`, `deliverKeyGen`
+ignores its parameter and registers signer `0`'s own `pk0`; when `unauthKey = true`, it registers
+the network-supplied `pkNet` (mirroring `fsig`'s `SigBackQ.deliverKeyGen pk`). -/
+def plainSigOnNet {SK : Type} (unauthKey : Bool) (q : PlainSigNetQ)
+    (s : PlainSigState SK) : PlainSigNetR × PlainSigState SK :=
+  match q with
+  | .readPendingKeyGen => (.pendingKeyGen s.pendingKeyGen, s)
+  | .deliverKeyGen pkNet =>
+    match s.pendingKeyGen with
+    | some pk0 =>
+      if s.vk.isNone then
+        let pkOut := if unauthKey then pkNet else pk0
+        (.ack, { s with vk := some pkOut, pendingKeyGen := none })
+      else (.ack, s)
+    | none => (.ack, s)
+  | .readPendingSign => (.pendingSign (s.pendingSign.map Prod.fst), s)
+  | .deliverSign =>
+    match s.pendingSign with
+    | some (_, sig) => (.ack, { s with pendingSign := none, sigOut := some sig })
+    | none => (.ack, s)
+  | .readPendingVerify =>
+    (.pendingVerify (s.pendingVerify.map fun (pk, m, sg, _) => (pk, m, sg)), s)
+  | .deliverVerify =>
+    match s.pendingVerify with
+    | some (_, _, _, ok) => (.ack, { s with pendingVerify := none, verifyOut := some ok })
+    | none => (.ack, s)
+
+/-- Packages `plainSigOnInput` and `plainSigOnNet unauthKey` as a `UC.Protocol`. -/
+def PlainSigScheme.toProtocolWith {SK : Type} (scheme : PlainSigScheme SK) (unauthKey : Bool) :
+    Protocol 2 SigInput SigOutput PlainSigNetQ PlainSigNetR :=
+  fun κ _ =>
+    { State := PlainSigState SK
+      init := pure {}
+      handle := fun q s =>
+        match q with
+        | .inl (i, x) => ProbOracleComp.sample (plainSigOnInput scheme κ i x s)
+        | .inr nq => pure (plainSigOnNet unauthKey nq s) }
+
+/-- Plain-model signature protocol with authenticated own-key delivery (`deliverKeyGen` ignores
+its parameter and registers signer `0`'s own sampled public key `pk0`). -/
+abbrev PlainSigScheme.toProtocol {SK : Type} (scheme : PlainSigScheme SK) :
+    Protocol 2 SigInput SigOutput PlainSigNetQ PlainSigNetR :=
+  scheme.toProtocolWith false
+
+/-- Plain-model signature protocol with unauthenticated public-key delivery (`deliverKeyGen pkNet`
+registers the network-supplied `pkNet`, mirroring `fsig`). -/
+abbrev PlainSigScheme.toUnauthProtocol {SK : Type} (scheme : PlainSigScheme SK) :
+    Protocol 2 SigInput SigOutput PlainSigNetQ PlainSigNetR :=
+  scheme.toProtocolWith true
+
+/-! ### Call budgets for `toProtocol` and `toUnauthProtocol` -/
+
+private theorem plainSigOnInput_isQueryBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {κ bKG bS bV : ℕ} (i : Fin 2) (x : SigInput) (s : PlainSigState SK)
+    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
+    (hS : ∀ sk m, (scheme.sign κ sk m).IsQueryBounded bS)
+    (hV : ∀ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded bV) :
+    (plainSigOnInput scheme κ i x s).IsQueryBounded (max bKG (max bS bV)) := by
+  have hp : ∀ y : Option SigOutput × PlainSigState SK, (pure y : ProbComp _).IsQueryBounded 0 :=
+    fun y => .pure y 0
+  dsimp only [plainSigOnInput]
+  by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte] <;> cases x <;> dsimp only
+  · split_ifs
+    · exact (hKG.bind fun _ => hp _).mono (by omega)
+    · exact .pure _ _
+  · exact .pure _ _
+  · rcases s.sk with _ | sk0
+    · exact .pure _ _
+    · split_ifs
+      · exact ((hS sk0 _).bind fun _ => hp _).mono (by omega)
+      · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · split_ifs
+    · exact ((hV _ _ _).bind fun _ => hp _).mono (by omega)
+    · exact .pure _ _
+  · exact .pure _ _
+
+/-- Per-activation call budget for `scheme.toProtocolWith unauthKey`. -/
+theorem PlainSigScheme.toProtocolWith_isBounded {SK : Type} (scheme : PlainSigScheme SK)
+    (unauthKey : Bool) {bKG bS bV : ℕ} (κ : ℕ) (C : Finset (Fin 2))
+    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
+    (hS : ∀ sk m, (scheme.sign κ sk m).IsQueryBounded bS)
+    (hV : ∀ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded bV) :
+    (scheme.toProtocolWith unauthKey κ C).IsBounded (max bKG (max bS bV)) := by
+  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | nq
+  · exact Machine.isQueryBounded_sample (plainSigOnInput_isQueryBounded scheme i x s hKG hS hV)
+  · exact OracleComp.IsCostBounded.pure _ _
+
+/-- Polynomial call budget for `scheme.toProtocolWith unauthKey`. -/
+theorem PlainSigScheme.toProtocolWith_polyBounded {SK : Type} (scheme : PlainSigScheme SK)
+    (unauthKey : Bool) {pKG pS pV : Polynomial ℕ}
+    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
+    (hS : ∀ κ sk m, (scheme.sign κ sk m).IsQueryBounded (pS.eval κ))
+    (hV : ∀ κ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded (pV.eval κ)) :
+    (scheme.toProtocolWith unauthKey).PolyBounded (pKG + pS + pV) := fun κ C =>
+  (scheme.toProtocolWith_isBounded unauthKey κ C (hKG κ) (hS κ) (hV κ)).mono (by
+    simp only [Polynomial.eval_add]
+    omega)
+
+/-- Per-activation call budget for `scheme.toProtocol`. -/
+theorem PlainSigScheme.toProtocol_isBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {bKG bS bV : ℕ} (κ : ℕ) (C : Finset (Fin 2))
+    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
+    (hS : ∀ sk m, (scheme.sign κ sk m).IsQueryBounded bS)
+    (hV : ∀ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded bV) :
+    (scheme.toProtocol κ C).IsBounded (max bKG (max bS bV)) :=
+  scheme.toProtocolWith_isBounded false κ C hKG hS hV
+
+/-- Polynomial call budget for `scheme.toProtocol`. -/
+theorem PlainSigScheme.toProtocol_polyBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {pKG pS pV : Polynomial ℕ}
+    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
+    (hS : ∀ κ sk m, (scheme.sign κ sk m).IsQueryBounded (pS.eval κ))
+    (hV : ∀ κ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded (pV.eval κ)) :
+    scheme.toProtocol.PolyBounded (pKG + pS + pV) :=
+  scheme.toProtocolWith_polyBounded false hKG hS hV
+
+/-- Per-activation call budget for `scheme.toUnauthProtocol`. -/
+theorem PlainSigScheme.toUnauthProtocol_isBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {bKG bS bV : ℕ} (κ : ℕ) (C : Finset (Fin 2))
+    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
+    (hS : ∀ sk m, (scheme.sign κ sk m).IsQueryBounded bS)
+    (hV : ∀ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded bV) :
+    (scheme.toUnauthProtocol κ C).IsBounded (max bKG (max bS bV)) :=
+  scheme.toProtocolWith_isBounded true κ C hKG hS hV
+
+/-- Polynomial call budget for `scheme.toUnauthProtocol`. -/
+theorem PlainSigScheme.toUnauthProtocol_polyBounded {SK : Type} (scheme : PlainSigScheme SK)
+    {pKG pS pV : Polynomial ℕ}
+    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
+    (hS : ∀ κ sk m, (scheme.sign κ sk m).IsQueryBounded (pS.eval κ))
+    (hV : ∀ κ pk m sg, (scheme.verify κ pk m sg).IsQueryBounded (pV.eval κ)) :
+    scheme.toUnauthProtocol.PolyBounded (pKG + pS + pV) :=
+  scheme.toProtocolWith_polyBounded true hKG hS hV
+
+/-! ### Internal stepping lemmas for plain-model router -/
+
+namespace Internal
+
+/-- Embeds a `PlainSigState` as the state of `corruptRouter empty (scheme.toProtocolWith ...)`. -/
+def plainSigRouterState {SK : Type} (scheme : PlainSigScheme SK)
+    (unauthKey : Bool) (κ : ℕ) (s : PlainSigState SK) :
+    (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).State := s
+
+theorem runFrom_plain_inl {SK : Type} (scheme : PlainSigScheme SK)
+    (unauthKey : Bool) (κ : ℕ) (i : Fin 2) (x : SigInput)
+    (k : Option SigOutput → ProbOracleComp
+      (protocolSpec 2 SigInput SigOutput
+        (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR)) Bool)
+    (s : PlainSigState SK) :
+    Machine.closeEval
+      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
+        (queryParty i x >>= k) (plainSigRouterState scheme unauthKey κ s)) =
+      (plainSigOnInput scheme κ i x s).eval.bind fun (out, s') =>
+        Machine.closeEval
+          ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
+            (k out) (plainSigRouterState scheme unauthKey κ s')) := by
+  rw [queryParty, Machine.closeEval_runFrom_query_bind,
+    corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
+  change (Machine.closeEval (ProbOracleComp.sample (plainSigOnInput scheme κ i x s))).bind _ = _
+  simp only [Machine.closeEval, Machine.closeProgram_sample]
+  rfl
+
+theorem runFrom_plain_inr {SK : Type} (scheme : PlainSigScheme SK)
+    (unauthKey : Bool) (κ : ℕ) (nq : PlainSigNetQ)
+    (k : RoutedNetR SigOutput PlainSigNetR → ProbOracleComp
+      (protocolSpec 2 SigInput SigOutput
+        (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR)) Bool)
+    (s : PlainSigState SK) :
+    Machine.closeEval
+      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
+        (queryAdv (.inr nq) >>= k) (plainSigRouterState scheme unauthKey κ s)) =
+      Machine.closeEval
+        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
+          (k (.inr (plainSigOnNet unauthKey nq s).1))
+          (plainSigRouterState scheme unauthKey κ (plainSigOnNet unauthKey nq s).2)) := by
+  rw [queryAdv, Machine.closeEval_runFrom_query_bind, corruptRouter_handle_inr_inr]
+  exact PMF.pure_bind _ _
+
+theorem isQueryBounded_exec_step {α : Type}
+    (q : Fin 2 × SigInput ⊕ RoutedNetQ 2 SigInput PlainSigNetQ)
+    (k : protocolSpec 2 SigInput SigOutput
+      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) q →
+      ProbOracleComp (execSpec 2 SigInput SigOutput
+        (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR)) α)
+    (b : ℕ) (hk : ∀ r, OracleComp.IsQueryBounded (k r) b) :
+    OracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) (b + 1) := by
+  have hq : OracleComp.IsQueryBounded (ProbOracleComp.query
+      (spec := execSpec 2 SigInput SigOutput
+        (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR)) q) 1 :=
+    OracleComp.IsCostBounded.query (Sum.inr q)
+  simpa [Nat.add_comm] using hq.bind hk
+
+theorem isExtQueryBounded_exec_step {α : Type}
+    (q : Fin 2 × SigInput ⊕ RoutedNetQ 2 SigInput PlainSigNetQ)
+    (k : protocolSpec 2 SigInput SigOutput
+      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) q →
+      ProbOracleComp (execSpec 2 SigInput SigOutput
+        (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR)) α)
+    (b : ℕ) (hk : ∀ r, ProbOracleComp.IsQueryBounded (k r) b) :
+    ProbOracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) (b + 1) := by
+  simpa [Nat.add_comm] using (ProbOracleComp.IsQueryBounded.query q).bind hk
+
+end Internal
+
+/-! ### Honest relaying environment and correctness -/
+
+/-- Honest relaying environment at `C = empty`: forwards signer `0`'s `pk0` into
+`deliverKeyGen pk0`, requests a signature on `msg kappa`, delivers it, asks verifier `1` to
+verify `(pkOut, msg kappa, sig)`, delivers the verdict, and returns it. -/
+def honestSigEnv (msg : ℕ → List Bool) :
+    Environment 2 SigInput SigOutput
+      (RoutedNetQ 2 SigInput PlainSigNetQ) (RoutedNetR SigOutput PlainSigNetR) :=
+  fun κ _ => do
+    let _ ← queryParty 0 .keyGen
+    let r0 ← queryAdv (.inr .readPendingKeyGen)
+    match r0 with
+    | .inr (.pendingKeyGen (some pk0)) =>
+      let _ ← queryAdv (.inr (.deliverKeyGen pk0))
+      let outK ← queryParty 0 .pollKey
+      match outK with
+      | some (.key pkOut) =>
+        let _ ← queryParty 0 (.sign (msg κ))
+        let _ ← queryAdv (.inr .deliverSign)
+        let outS ← queryParty 0 .pollSign
+        match outS with
+        | some (.signature sig) =>
+          let _ ← queryParty 1 (.verify pkOut (msg κ) sig)
+          let _ ← queryAdv (.inr .deliverVerify)
+          let outV ← queryParty 1 .pollVerify
+          match outV with
+          | some (.verified ok) => return ok
+          | _ => return false
+        | _ => return false
+      | _ => return false
+    | _ => return false
+
+/-- Total and external call budget `10` for `honestSigEnv msg`. -/
+theorem isQueryBounded_honestSigEnv (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (honestSigEnv msg κ z) 10 := by
+  dsimp only [honestSigEnv, queryParty, queryAdv]
+  refine Internal.isQueryBounded_exec_step _ _ 9 fun _ =>
+    Internal.isQueryBounded_exec_step _ _ 8 fun r0 => ?_
+  rcases r0 with _ | (⟨_ | _⟩ | _ | _ | _)
+  · exact .pure _ _
+  · exact .pure _ _
+  · refine Internal.isQueryBounded_exec_step _ _ 7 fun _ =>
+      Internal.isQueryBounded_exec_step _ _ 6 fun outK => ?_
+    rcases outK with _ | (_ | _ | _)
+    · exact .pure _ _
+    · refine Internal.isQueryBounded_exec_step _ _ 5 fun _ =>
+        Internal.isQueryBounded_exec_step _ _ 4 fun _ =>
+        Internal.isQueryBounded_exec_step _ _ 3 fun outS => ?_
+      rcases outS with _ | (_ | _ | _)
+      · exact .pure _ _
+      · exact .pure _ _
+      · refine Internal.isQueryBounded_exec_step _ _ 2 fun _ =>
+          Internal.isQueryBounded_exec_step _ _ 1 fun _ =>
+          Internal.isQueryBounded_exec_step _ _ 0 fun outV => ?_
+        rcases outV with _ | (_ | _ | _) <;> exact .pure _ _
+      · exact .pure _ _
+    · exact .pure _ _
+    · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+  · exact .pure _ _
+
+/-- Exact honest-relaying execution law for `scheme.toProtocolWith unauthKey` (for both
+`unauthKey = false` and `unauthKey = true`). -/
+theorem eval_exec_honestSigEnv_toProtocolWith {SK : Type} (scheme : PlainSigScheme SK)
+    (unauthKey : Bool) (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
+    (exec (scheme.toProtocolWith unauthKey) (dummyAdversary 2 _ _) ∅
+        (honestSigEnv msg) κ z).eval = scheme.correctGame κ (msg κ) := by
+  rw [exec_dummyAdversary, Machine.run, Machine.link]
+  uc_norm
+  rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).init =
+      pure (Internal.plainSigRouterState scheme unauthKey κ {}) from rfl,
+    ProbComp.eval_pure, PMF.pure_bind]
+  change (Machine.closeEval _).map Prod.fst = _
+  dsimp only [honestSigEnv, PlainSigScheme.correctGame]
+  rw [Internal.runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, Option.isNone_none, Bool.and_self,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun ⟨pk0, sk0⟩ => ?_)
+  rw [Internal.runFrom_plain_inr]
+  dsimp only [plainSigOnNet]
+  rw [Internal.runFrom_plain_inr]
+  simp only [plainSigOnNet, Option.isNone_none, ↓reduceIte]
+  rw [Internal.runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Option.map_some]
+  rw [Internal.runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, Option.isSome_some, Option.isNone_none, Bool.and_self,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun sig => ?_)
+  rw [Internal.runFrom_plain_inr]
+  dsimp only [plainSigOnNet]
+  rw [Internal.runFrom_plain_inl]
+  simp only [plainSigOnInput, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, Option.map_some]
+  rw [Internal.runFrom_plain_inl]
+  simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+    Option.isNone_none, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind,
+    PMF.pure_bind]
+  have htail : ∀ ok : Bool,
+      PMF.map Prod.fst (Machine.closeEval
+        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
+          (do
+            let _ ← queryAdv (.inr .deliverVerify)
+            let outV ← queryParty 1 .pollVerify
+            match outV with
+            | some (.verified b) => pure b
+            | _ => pure false)
+          (Internal.plainSigRouterState scheme unauthKey κ
+            { sk := some sk0, vk := some pk0, sigOut := some sig,
+              pendingVerify := some (pk0, msg κ, sig, ok) }))) = PMF.pure ok := fun ok => by
+    rw [Internal.runFrom_plain_inr]
+    dsimp only [plainSigOnNet]
+    rw [Internal.runFrom_plain_inl]
+    simp only [plainSigOnInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+      ProbComp.eval_pure, PMF.pure_bind, Option.map_some, Machine.runFrom_pure,
+      Machine.closeEval_pure, PMF.pure_map]
+  simp only [ite_self]
+  exact (congrArg (PMF.bind _) (funext htail)).trans (PMF.bind_pure _)
+
+/-- Exact honest-relaying execution law for `scheme.toProtocol`. -/
+theorem eval_exec_honestSigEnv_toProtocol {SK : Type} (scheme : PlainSigScheme SK)
+    (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
+    (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ (honestSigEnv msg) κ z).eval =
+      scheme.correctGame κ (msg κ) :=
+  eval_exec_honestSigEnv_toProtocolWith scheme false msg κ z
+
+/-- Exact honest-relaying execution law for `scheme.toUnauthProtocol`. -/
+theorem eval_exec_honestSigEnv_toUnauthProtocol {SK : Type} (scheme : PlainSigScheme SK)
+    (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
+    (exec scheme.toUnauthProtocol (dummyAdversary 2 _ _) ∅ (honestSigEnv msg) κ z).eval =
+      scheme.correctGame κ (msg κ) :=
+  eval_exec_honestSigEnv_toProtocolWith scheme true msg κ z
+
+end Cslib.Crypto.Protocols.UC
