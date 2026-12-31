@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicPortColumns
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Subdivision
+import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 
 /-! # Private rows and columns for periodic edge routes
 
@@ -102,6 +103,12 @@ private noncomputable def sourceColumn [DecidableEq V] (i : Fin G.edges.length) 
 private noncomputable def targetColumn [DecidableEq V] (i : Fin G.edges.length) : ℤ :=
   PeriodicPortColumns.portColumn G ⟨i, true⟩
 
+private theorem portColumn_source_ne_target [DecidableEq V] (hG : G.IsWellFormed)
+    (i : Fin G.edges.length) : PeriodicPortColumns.portColumn G ⟨i, false⟩ ≠
+      PeriodicPortColumns.portColumn G ⟨i, true⟩ := fun h =>
+  Bool.false_ne_true (congrArg PeriodicGraph.Incidence.atTarget
+    (PeriodicPortColumns.portColumn_injective hG h))
+
 /-- The route between two incidence ports, using the edge's private rows and gate column.
 A horizontal seam may insert one vertical step on the seam so the two horizontal pieces
 use different rows. A vertical seam uses the private gate column. -/
@@ -145,10 +152,7 @@ theorem core_orthogonal [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.l
   have hgate := gateColumn_bounds G i
   have hl := trackRow_bounds i false
   have hh := trackRow_bounds i true
-  have hne : PeriodicPortColumns.portColumn G ⟨i, false⟩ ≠
-      PeriodicPortColumns.portColumn G ⟨i, true⟩ := fun h =>
-    Bool.false_ne_true (congrArg PeriodicGraph.Incidence.atTarget
-      (PeriodicPortColumns.portColumn_injective hG h))
+  have hne := portColumn_source_ne_target hG i
   have hrow : trackRow i true = trackRow i false + 1 := rfl
   rcases hstep with rfl | hstep
   · simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero,
@@ -265,5 +269,42 @@ theorem core_support_in_endpoint_cells [DecidableEq V] (hG : G.IsWellFormed)
         exact ⟨h.1, h.2.1, hy, h.2.2.2⟩
       · right
         exact ⟨h.1, h.2.1, h.2.2.1, le_of_not_ge hy⟩
+
+/-- The track core is simple for each local displacement, including a loop whose two
+ends belong to the same vertex block. -/
+theorem core_simple [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.length)
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) : IsSimple (core i step) := by
+  have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
+  have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
+  have hg := gateColumn_bounds G i
+  have hl := trackRow_bounds i false
+  have hh := trackRow_bounds i true
+  have hne := portColumn_source_ne_target hG i
+  have hrow : trackRow i true = trackRow i false + 1 := rfl
+  rcases hstep with rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero,
+      mul_one, mul_neg_one, sub_eq_add_neg,
+      add_comm (period G : ℤ) (PeriodicPortColumns.portColumn G ⟨i, true⟩ : ℤ)]
+    try split
+  all_goals
+    apply isSimple_of_segmentContactCheck
+    · simp only [List.nodup_cons, List.nodup_nil, List.mem_cons, List.not_mem_nil, or_false,
+        and_true, true_and, not_false_eq_true, Prod.mk.injEq]
+      omega
+    · simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
+        List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+      repeat' apply And.intro
+      all_goals
+        intro h
+        first
+        | exact (h rfl).elim
+        | rcases lt_or_gt_of_ne hne with horder | horder <;>
+            simp (disch := omega) only [segmentContactCheck, decide_eq_true_eq,
+              consecutiveContact, Prod.mk.injEq, min_self, max_self, min_eq_left, min_eq_right,
+              max_eq_left, max_eq_right, true_and, and_true, ite_eq_left, ite_eq_right, ite_true,
+              List.mem_singleton, List.not_mem_nil, and_false, or_false, or_true, lt_irrefl,
+              false_or]
+          all_goals omega
 
 end Cslib.Orthogonal.PeriodicEdgeTracks
