@@ -22,15 +22,18 @@ register_result "uc-impossibility-crs" where
   original := true
   sources := []
   theorems := [
+    one_sub_maxAtom_le_disagreeProb_add,
     eval_exec_fcrs_pollBothEnv,
     eval_exec_fcrs_pollBothEnv_disagree,
     eval_exec_fcrs_pollBothEnv_some,
     eval_exec_fcrs_pollBothEnv_eq,
+    eval_exec_fcrs_honestCRSEnv,
     isExtQueryBounded_honestCRSEnv,
     honestCRSEnv_polyBounded,
     eval_exec_real_honestCRSEnv,
     isExtQueryBounded_splitCRSEnv,
     splitCRSEnv_polyBounded,
+    eval_exec_fcrs_splitCRSEnv,
     eval_exec_real_splitCRSEnv,
     succProbability_exec_real_splitCRSEnv,
     disagreeProb_eq_advantage_split,
@@ -63,8 +66,7 @@ register_result "uc-impossibility-crs" where
 
 open Cslib.Crypto.Protocols.UC.TypedPush in
 register_result "uc-impossibility-crs-typedpush" where
-  title := "Statically typed pull-bridge (UC.TypedPush) lift and fuel-deficit separation for \
-    plain-model UC CRS impossibility"
+  title := "Statically typed pull-bridge (UC.TypedPush) lift for plain-model UC CRS impossibility"
   topic := "cryptography"
   original := true
   sources := []
@@ -74,18 +76,17 @@ register_result "uc-impossibility-crs-typedpush" where
     eval_run_pollBothEnv_ideal_typedPush,
     disagreeProb_le_typedPush_advantage,
     one_sub_maxAtom_le_typedPush_advantage,
-    not_plainCRS_typedPush_indistinguishableWithin_of_lt,
-    not_plainCRS_typedPush_of_fuel_lt
+    not_plainCRS_typedPush_indistinguishableWithin_of_lt
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background context: \
     Canetti-Fischlin 2001 Section 3, Canetti2020) lifting the plain-model fcrs impossibility \
     surface into the embedded three-role pull-to-push wrapper ucTypedPushSystem / ucTypedPushGame. \
     Covers sufficient-fuel (ucPullBridgeFuel) run equivalences for honestCRSEnv, splitCRSEnv, and \
-    ideal pollBothEnv runs against fcrs 2 sample, concrete ucTypedPushGame trade-offs \
-    disagreeProb <= eps k res and 1 - maxAtom (sample k).eval <= 4 * eps k res, refutation \
-    whenever 4 * eps k res < 1 - maxAtom (sample k).eval, and a scheduler fuel-deficit sharpness \
-    separation on repeatPushProbeEnv q bZ holding even for deterministic constCRSProtocol \
-    (1 - maxAtom = 0). Applies strictly to embedded pull-model wrappers (ucProtoComp, ucAdvComp, \
-    ucEnvComp), not arbitrary native PushComponent or EnvComponent participants or ITM UC \
-    (Canetti2020); ucPullBridgeFuel bounds are sufficient rather than per-instance minimal."
+    ideal pollBothEnv runs against fcrs 2 sample, plus concrete ucTypedPushGame trade-offs \
+    disagreeProb <= eps k res and 1 - maxAtom (sample k).eval <= 4 * eps k res and refutation \
+    whenever 4 * eps k res < 1 - maxAtom (sample k).eval for every simulator S (even unbounded) \
+    and every ideal fuel schedule fuelI. Applies strictly to embedded pull-model wrappers \
+    (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary native PushComponent or EnvComponent \
+    participants or ITM UC (Canetti2020); ucPullBridgeFuel bounds are sufficient rather than \
+    per-instance minimal."

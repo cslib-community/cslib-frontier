@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
 
 /-!
 # Plain-Model Two-Party CRS Protocol Interface
@@ -135,7 +134,8 @@ theorem PlainCRSProtocol.toProtocol_polyBounded {Msg0 Msg1 CRS : Type}
     (hS1 : ∀ κ s1 m0, (P.party1.step κ s1 m0).IsQueryBounded (pS1.eval κ)) :
     P.toProtocol.PolyBounded (pI0 + pI1 + pS0 + pS1) := fun κ C =>
   (P.toProtocol_isBounded (hI0 κ) (hI1 κ) (hS0 κ) (hS1 κ) C).mono (by
-    simp only [Polynomial.eval_add]; omega)
+    simp only [Polynomial.eval_add]
+    omega)
 
 /-! ### Honest `r`-round execution, marginals, and unpredictability -/
 

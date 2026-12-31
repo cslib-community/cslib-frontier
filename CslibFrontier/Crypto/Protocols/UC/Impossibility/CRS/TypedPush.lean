@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.CRS
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 
@@ -38,10 +39,7 @@ single-token push runtime `ucTypedPushSystem` / `ucTypedPushGame`
   concrete `ucTypedPushGame` lower bound `1 - maxAtom (sample kappa).eval <= 4 * eps kappa res`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_plainCRS_typedPush_indistinguishableWithin_of_lt`:
   concrete `ucTypedPushGame` refutation whenever
-  `4 * eps kappa res < 1 - maxAtom (sample kappa).eval`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.not_plainCRS_typedPush_of_fuel_lt`: scheduler fuel-deficit
-  sharpness separation on `repeatPushProbeEnv q bZ` (holding even for deterministic
-  `constCRSProtocol` where `1 - maxAtom = 0`).
+  `4 * eps kappa res < 1 - maxAtom (sample kappa).eval` (for arbitrary `S` and `fuelI`).
 
 ## Scope and model boundary
 
@@ -115,7 +113,9 @@ theorem eval_run_pollBothEnv_ideal_typedPush {AdvQ AdvR : Type}
 
 /-! ### 2. Concrete `ucTypedPushGame` trade-offs and impossibilities -/
 
-/-- **Concrete `ucTypedPushGame` split-execution lower bound:** at sufficient `ucPullBridgeFuel`,
+/-- **Concrete `ucTypedPushGame` split-execution lower bound:** for every simulator `S` (even
+unbounded) and every ideal fuel schedule `fuelI`, at sufficient real fuel
+`ucPullBridgeFuel (2 * r kappa + 2) 1 <= fuelR kappa z`,
 `disagreeProb (honestMarg0 P kappa (r kappa)) (honestMarg1 P kappa (r kappa)) <= eps kappa res`. -/
 theorem disagreeProb_le_typedPush_advantage [DecidableEq CRS] {Resource : Type*}
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (sample : ℕ → ProbComp CRS) (r : ℕ → ℕ)
@@ -124,26 +124,28 @@ theorem disagreeProb_le_typedPush_advantage [DecidableEq CRS] {Resource : Type*}
     {Within : ℕ → Resource → UCTest 2 Unit CRS
       (RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1)) (RoutedNetR CRS (CRSNetR Msg0 Msg1)) → Prop}
     {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0}
-    {κ tS : ℕ} {res : Resource} {z : List Bool}
-    (hS : ∀ q s, ProbOracleComp.IsQueryBounded (((S κ ∅).handle q).run s) tS)
+    {κ : ℕ} {res : Resource} {z : List Bool}
     (hW : Within κ res ⟨∅, splitCRSEnv P r, z⟩)
     (hfR : ucPullBridgeFuel (2 * r κ + 2) 1 ≤ fuelR κ z)
-    (hfI : ucPullBridgeFuel (2 * r κ + 2) tS ≤ fuelI κ z)
     (hInd : Game.IndistinguishableWithin
       (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
       (ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI) Within ε) :
     disagreeProb (honestMarg0 P κ (r κ)) (honestMarg1 P κ (r κ)) ≤ ε κ res := by
-  have hle := (disagreeProb_eq_advantage_split P sample r S κ z).le
   have hbd := hInd κ res _ hW
+  have hid : ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI ⟨∅, splitCRSEnv P r, z⟩ κ =
+      PMF.pure false :=
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fcrs 2 sample).toProtocol S ∅
+      (splitCRSEnv P r) κ z (eval_exec_fcrs_splitCRSEnv P sample S r κ z) (fuelI κ z)
   rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ (dummyAdversary 2 _ _) fuelR
       (isExtQueryBounded_splitCRSEnv P r κ z) (Machine.isExtQueryBounded_id _) hfR,
-    ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ S fuelI
-      (isExtQueryBounded_splitCRSEnv P r κ z) hS hfI] at hbd
-  exact hle.trans hbd
+    hid, Game.advantage_pure_false] at hbd
+  exact (succProbability_exec_real_splitCRSEnv P r κ z).symm.le.trans hbd
 
-/-- **Concrete `ucTypedPushGame` quantitative trade-off:** on any test class `Within` admitting
-`honestCRSEnv r pred` and `splitCRSEnv P r` at `(kappa, res, z)` with sufficient
-`ucPullBridgeFuel`, `1 - maxAtom (sample kappa).eval <= 4 * eps kappa res`. -/
+/-- **Concrete `ucTypedPushGame` quantitative trade-off:** for every simulator `S` (even unbounded)
+and every ideal fuel schedule `fuelI`, on any test class `Within` admitting `honestCRSEnv r pred`
+and `splitCRSEnv P r` at `(kappa, res, z)` with sufficient real fuel
+`ucPullBridgeFuel (2 * r kappa + 2) 1 <= fuelR kappa z`,
+`1 - maxAtom (sample kappa).eval <= 4 * eps kappa res`. -/
 theorem one_sub_maxAtom_le_typedPush_advantage [DecidableEq CRS] {Resource : Type*}
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (sample : ℕ → ProbComp CRS) (r : ℕ → ℕ)
     (S : ExecAdversary 2 Unit CRS Unit CRS
@@ -151,36 +153,77 @@ theorem one_sub_maxAtom_le_typedPush_advantage [DecidableEq CRS] {Resource : Typ
     {Within : ℕ → Resource → UCTest 2 Unit CRS
       (RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1)) (RoutedNetR CRS (CRSNetR Msg0 Msg1)) → Prop}
     {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0}
-    {κ tS : ℕ} {res : Resource} {z : List Bool}
-    (hS : ∀ q s, ProbOracleComp.IsQueryBounded (((S κ ∅).handle q).run s) tS)
+    {κ : ℕ} {res : Resource} {z : List Bool}
     (hWH : ∀ pred, Within κ res ⟨∅, honestCRSEnv r pred, z⟩)
     (hWS : Within κ res ⟨∅, splitCRSEnv P r, z⟩)
     (hfR : ucPullBridgeFuel (2 * r κ + 2) 1 ≤ fuelR κ z)
-    (hfI : ucPullBridgeFuel (2 * r κ + 2) tS ≤ fuelI κ z)
     (hInd : Game.IndistinguishableWithin
       (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
       (ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI) Within ε) :
     1 - maxAtom (sample κ).eval ≤ 4 * ε κ res := by
-  have hH (pred : Option CRS → Option CRS → Bool) :
-      advantage P.toProtocol (fcrs 2 sample).toProtocol (dummyAdversary 2 _ _) S ∅
-        (honestCRSEnv r pred) κ z ≤ ε κ res := by
+  have hdis := disagreeProb_le_typedPush_advantage P sample r S hWS hfR hInd
+  have hsum_some (μ : PMF (Option CRS)) : someProb μ + (μ none).toNNReal = 1 := by
+    rw [← ENNReal.coe_inj, ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+      someProb, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+    have h1 : (μ.map Option.isSome) false = μ none := by
+      rw [PMF.map_apply, tsum_eq_single none]
+      · simp
+      · rintro (_ | c) hx <;> simp_all
+    simpa [tsum_bool, h1] using (μ.map Option.isSome).tsum_coe
+  have hnone (side : Fin 2) :
+      1 ≤ someProb (if side = 0 then honestMarg0 P κ (r κ) else honestMarg1 P κ (r κ)) +
+        ε κ res := by
+    let pred : Option CRS → Option CRS → Bool := fun o0 o1 => !(if side = 0 then o0 else o1).isSome
     have hbd := hInd κ res _ (hWH pred)
-    rwa [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ (dummyAdversary 2 _ _) fuelR
+    have hfalse : (UC.exec (fcrs 2 sample).toProtocol S ∅ (honestCRSEnv r pred) κ z).eval =
+        PMF.pure false := by
+      rw [eval_exec_fcrs_honestCRSEnv]
+      by_cases hs : side = 0 <;>
+        simp only [pred, hs, ↓reduceIte, Option.isSome_some, Bool.not_true]
+      all_goals exact PMF.map_const _ false
+    have hid : ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI
+        ⟨∅, honestCRSEnv r pred, z⟩ κ = PMF.pure false :=
+      eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false _ S ∅ _ κ z hfalse (fuelI κ z)
+    rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ (dummyAdversary 2 _ _) fuelR
         (isExtQueryBounded_honestCRSEnv r pred κ z) (Machine.isExtQueryBounded_id _) hfR,
-      ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ S fuelI
-        (isExtQueryBounded_honestCRSEnv r pred κ z) hS hfI] at hbd
-  have hSplit :
-      advantage P.toProtocol (fcrs 2 sample).toProtocol (dummyAdversary 2 _ _) S ∅
-        (splitCRSEnv P r) κ z ≤ ε κ res := by
-    have hbd := hInd κ res _ hWS
-    rwa [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ (dummyAdversary 2 _ _) fuelR
-        (isExtQueryBounded_splitCRSEnv P r κ z) (Machine.isExtQueryBounded_id _) hfR,
-      ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ S fuelI
-        (isExtQueryBounded_splitCRSEnv P r κ z) hS hfI] at hbd
-  exact (one_sub_maxAtom_le_advantages P sample r S κ z hH hSplit).trans (le_of_eq (by ring))
+      hid, Game.advantage_pure_false, ucGame, eval_exec_real_honestCRSEnv] at hbd
+    have heq : Game.succProbability ((honestRun P κ (r κ)).eval.map fun p => pred p.1 p.2) =
+        ((if side = 0 then honestMarg0 P κ (r κ) else honestMarg1 P κ (r κ)) none).toNNReal := by
+      by_cases hs : side = 0
+      · simp only [pred, hs, ↓reduceIte, honestMarg0, Game.succProbability, PMF.map_apply]
+        exact congrArg ENNReal.toNNReal (tsum_congr fun p => by cases p.1 <;> simp [eq_comm])
+      · simp only [pred, hs, ↓reduceIte, honestMarg1, Game.succProbability, PMF.map_apply]
+        exact congrArg ENNReal.toNNReal (tsum_congr fun p => by cases p.2 <;> simp [eq_comm])
+    rw [heq] at hbd
+    exact (hsum_some _).symm.le.trans (by gcongr)
+  have hpt (c : CRS) :
+      (honestMarg1 P κ (r κ) (some c)).toNNReal ≤ ((sample κ).eval c).toNNReal + ε κ res := by
+    let pred : Option CRS → Option CRS → Bool := fun _ o1 => decide (o1 = some c)
+    have hbd := hInd κ res _ (hWH pred)
+    rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) _ (dummyAdversary 2 _ _) fuelR
+        (isExtQueryBounded_honestCRSEnv r pred κ z) (Machine.isExtQueryBounded_id _) hfR,
+      ucGame, eval_exec_real_honestCRSEnv] at hbd
+    have hreal : Game.succProbability ((honestRun P κ (r κ)).eval.map fun p => pred p.1 p.2) =
+        (honestMarg1 P κ (r κ) (some c)).toNNReal := by
+      simp [pred, Game.succProbability, honestMarg1, PMF.map_apply, eq_comm]
+    have hideal_le :
+        Game.succProbability (ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI
+          ⟨∅, honestCRSEnv r pred, z⟩ κ) ≤ ((sample κ).eval c).toNNReal := by
+      rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
+        ENNReal.coe_toNNReal (PMF.apply_ne_top _ c), ucTypedPushGame, eval_typedPushGame_true]
+      refine (eval_run_ucTypedPushSystem_some_le _ S ∅ _ κ z (fuelI κ z) true).trans_eq ?_
+      rw [eval_exec_fcrs_honestCRSEnv, PMF.map_apply,
+        tsum_eq_single c (fun _ hx => by simp [pred, hx])]
+      simp [pred]
+    exact hreal.symm.le.trans ((Game.succProbability_le_add_of_advantage_le hbd).trans (by gcongr))
+  refine (one_sub_maxAtom_le_disagreeProb_add (honestMarg0 P κ (r κ)) (honestMarg1 P κ (r κ))
+    (sample κ).eval (by simpa using hnone 0) (by simpa using hnone 1) hpt).trans ?_
+  calc ε κ res + ε κ res + ε κ res + disagreeProb (honestMarg0 P κ (r κ)) (honestMarg1 P κ (r κ))
+      ≤ ε κ res + ε κ res + ε κ res + ε κ res := by gcongr
+    _ = 4 * ε κ res := by ring
 
-/-- **Concrete `ucTypedPushGame` refutation:** no `tS`-external-query-bounded simulator `S`
-achieves error `4 * eps kappa res < 1 - maxAtom (sample kappa).eval`. -/
+/-- **Concrete `ucTypedPushGame` refutation:** no simulator `S` (even unbounded, and at any ideal
+fuel schedule `fuelI`) achieves error `4 * eps kappa res < 1 - maxAtom (sample kappa).eval`. -/
 theorem not_plainCRS_typedPush_indistinguishableWithin_of_lt [DecidableEq CRS] {Resource : Type*}
     (P : PlainCRSProtocol Msg0 Msg1 CRS) (sample : ℕ → ProbComp CRS) (r : ℕ → ℕ)
     (S : ExecAdversary 2 Unit CRS Unit CRS
@@ -188,50 +231,15 @@ theorem not_plainCRS_typedPush_indistinguishableWithin_of_lt [DecidableEq CRS] {
     {Within : ℕ → Resource → UCTest 2 Unit CRS
       (RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1)) (RoutedNetR CRS (CRSNetR Msg0 Msg1)) → Prop}
     {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0}
-    {κ tS : ℕ} {res : Resource} {z : List Bool}
-    (hS : ∀ q s, ProbOracleComp.IsQueryBounded (((S κ ∅).handle q).run s) tS)
+    {κ : ℕ} {res : Resource} {z : List Bool}
     (hWH : ∀ pred, Within κ res ⟨∅, honestCRSEnv r pred, z⟩)
     (hWS : Within κ res ⟨∅, splitCRSEnv P r, z⟩)
     (hfR : ucPullBridgeFuel (2 * r κ + 2) 1 ≤ fuelR κ z)
-    (hfI : ucPullBridgeFuel (2 * r κ + 2) tS ≤ fuelI κ z)
     (hlt : 4 * ε κ res < 1 - maxAtom (sample κ).eval) :
     ¬ Game.IndistinguishableWithin
         (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
         (ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI) Within ε := fun hInd =>
-  not_lt_of_ge (one_sub_maxAtom_le_typedPush_advantage P sample r S hS hWH hWS hfR hfI hInd) hlt
-
-/-- **Fuel-deficit sharpness separation in `ucTypedPushGame`:** against any simulator `S` that
-answers a routed query `q` in every state with zero external network queries, dropping
-`fuelR kappa z` below `ucPullBridgeFuel bZ 1` while `fuelI kappa z >= ucPullBridgeFuel bZ 0` yields
-exact advantage `1` on `repeatPushProbeEnv q bZ` (even when `1 - maxAtom = 0`), refuting every
-`eps kappa res < 1`. -/
-theorem not_plainCRS_typedPush_of_fuel_lt {Resource : Type*}
-    (P : PlainCRSProtocol Msg0 Msg1 CRS) (sample : ℕ → ProbComp CRS)
-    (S : ExecAdversary 2 Unit CRS Unit CRS
-      (RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1)) (RoutedNetR CRS (CRSNetR Msg0 Msg1)))
-    {C : Finset (Fin 2)} {q : RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1)}
-    {Within : ℕ → Resource → UCTest 2 Unit CRS
-      (RoutedNetQ 2 Unit (CRSNetQ Msg0 Msg1)) (RoutedNetR CRS (CRSNetR Msg0 Msg1)) → Prop}
-    {fuelR fuelI : ℕ → List Bool → ℕ} {ε : ℕ → Resource → ℝ≥0}
-    {κ bZ : ℕ} {res : Resource} {z : List Bool}
-    (hS : ∀ sA, ∃ rep sA', ((S κ C).handle q).run sA = pure (rep, sA'))
-    (hW : Within κ res ⟨C, repeatPushProbeEnv q bZ, z⟩)
-    (hfR : fuelR κ z < ucPullBridgeFuel bZ 1) (hfI : ucPullBridgeFuel bZ 0 ≤ fuelI κ z)
-    (hε : ε κ res < 1) :
-    ¬ Game.IndistinguishableWithin
-        (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
-        (ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI) Within ε := fun hInd => by
-  have hr := (eval_run_repeatPushProbeEnv_dummy P.toProtocol C q κ z bZ).1 (fuelR κ z) hfR
-  have hi := (eval_run_repeatPushProbeEnv_of_reply (fcrs 2 sample).toProtocol S C q
-    κ z bZ hS).2 (fuelI κ z) hfI
-  have h1 : Game.advantage
-      (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR
-        ⟨C, repeatPushProbeEnv q bZ, z⟩ κ)
-      (ucTypedPushGame (fcrs 2 sample).toProtocol S fuelI
-        ⟨C, repeatPushProbeEnv q bZ, z⟩ κ) = 1 := by
-    rw [ucTypedPushGame, ucTypedPushGame, advantage_typedPushGame_of_eval_run_eq_pure hr hi]
-    simp
-  exact hε.not_ge (h1.symm.le.trans (hInd κ res _ hW))
+  not_lt_of_ge (one_sub_maxAtom_le_typedPush_advantage P sample r S hWH hWS hfR hInd) hlt
 
 end Lift
 
@@ -281,37 +289,24 @@ private example :
   simp [honestRun, runPair, constCRSProtocol, disagreePred]
 
 -- Concrete `ucTypedPushGame` refutation on `coinCRSProtocol` (`r = 2`,
--- `maxAtom unifBool = 1/2`, `4 * (1/16) = 1/4 < 1/2`, `fuelR = 25`, `fuelI = 13`).
+-- `maxAtom unifBool = 1/2`, `4 * (1/16) = 1/4 < 1/2`, `fuelR = 25`, arbitrary `S` and `fuelI`).
 private example
     (S : ExecAdversary 2 Unit Bool Unit Bool
       (RoutedNetQ 2 Unit (CRSNetQ Bool Bool)) (RoutedNetR Bool (CRSNetR Bool Bool)))
-    (hS : ∀ q s, ProbOracleComp.IsQueryBounded (((S 0 ∅).handle q).run s) 0) :
+    (fuelI : ℕ → List Bool → ℕ) :
     0 < maxAtom unifBool.eval ∧ maxAtom unifBool.eval < 1 ∧
       ¬ Game.IndistinguishableWithin
           (ucTypedPushGame coinCRSProtocol.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 25))
-          (ucTypedPushGame (fcrs 2 fun _ => unifBool).toProtocol S (fun _ _ => 13))
+          (ucTypedPushGame (fcrs 2 fun _ => unifBool).toProtocol S fuelI)
           (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 16 : ℝ≥0)) :=
-  ⟨by rw [maxAtom_unifBool]; norm_num,
-   by rw [maxAtom_unifBool]; norm_num,
+  ⟨by
+    rw [maxAtom_unifBool]
+    norm_num, by
+    rw [maxAtom_unifBool]
+    norm_num,
    not_plainCRS_typedPush_indistinguishableWithin_of_lt coinCRSProtocol (fun _ => unifBool)
-     (fun _ => 2) S (res := ()) (z := []) hS (fun _ => trivial) trivial (by decide) (by decide)
-     (by rw [maxAtom_unifBool, ← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]; norm_num)⟩
-
--- Fuel-deficit separation even on deterministic `constCRSProtocol` (`1 - maxAtom = 0`,
--- `fuelR = 4 < 5`, `fuelI = 3 >= 3`, `eps = 1/2 < 1`).
-private example :
-    let zeroSim : ExecAdversary 2 Unit Bool Unit Bool
-        (RoutedNetQ 2 Unit (CRSNetQ Unit Unit)) (RoutedNetR Bool (CRSNetR Unit Unit)) :=
-      fun _ _ => {
-        State := Unit
-        init := pure ()
-        handle _ _ := pure (.inl none, ()) }
-    ¬ Game.IndistinguishableWithin
-        (ucTypedPushGame constCRSProtocol.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 4))
-        (ucTypedPushGame (fcrs 2 fun _ => pure false).toProtocol zeroSim (fun _ _ => 3))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_plainCRS_typedPush_of_fuel_lt constCRSProtocol (fun _ => pure false) _
-    (C := ∅) (q := .inl (0, ())) (bZ := 1) (κ := 0) (res := ()) (z := [])
-    (fun _ => ⟨.inl none, (), rfl⟩) trivial (by decide) (by decide) (by norm_num)
+     (fun _ => 2) S (κ := 0) (res := ()) (z := []) (fun _ => trivial) trivial (by decide) (by
+       rw [maxAtom_unifBool, ← NNReal.coe_lt_coe, NNReal.coe_sub (by norm_num)]
+       norm_num)⟩
 
 end Cslib.Crypto.Protocols.UC.TypedPush
