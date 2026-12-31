@@ -20,19 +20,20 @@ import CslibFrontier.Tactic.SuppCases
 This module proves the per-step and Phase 2 weighted consistency inequalities for Enveloped
 Merkle-Damgard (EMD) over the two-phase coupling defined in
 `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMDSim`, together with the
-`Q * (Q + 1) / card` coupling advantage adapter `emdAdvantage_le_of_coupled`.
+`Q * (Q + 1) / card` coupling advantage adapter `Internal.emdAdvantage_le_of_coupled`.
 
 It is imported privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMD`
 so internal weighted-consistency lemmas are not re-exported.
 
 ## Main results
 
-* `Cslib.Crypto.emdWeighted_P_outer`, `Cslib.Crypto.emdWeighted_P_step`,
-  `Cslib.Crypto.emdWeighted_H_step`: single-step weighted consistency bounds for `P` and `H`.
-* `Cslib.Crypto.emdPhase2Blocks_weighted`, `Cslib.Crypto.emdPhase2Msg_weighted`,
-  `Cslib.Crypto.emdPhase2All_weighted`: Phase 2 weighted consistency bounds.
-* `Cslib.Crypto.emdAdvantage_le_of_coupled`: derive `Q * (Q + 1) / card` indifferentiability
-  advantage from a coupled execution.
+* `Cslib.Crypto.Internal.emdWeighted_P_outer`, `Cslib.Crypto.Internal.emdWeighted_P_step`,
+  `Cslib.Crypto.Internal.emdWeighted_H_step`: single-step weighted consistency bounds for `P` and
+  `H`.
+* `Cslib.Crypto.Internal.emdPhase2Blocks_weighted`, `Cslib.Crypto.Internal.emdPhase2Msg_weighted`,
+  `Cslib.Crypto.Internal.emdPhase2All_weighted`: Phase 2 weighted consistency bounds.
+* `Cslib.Crypto.Internal.emdAdvantage_le_of_coupled`: derive `Q * (Q + 1) / card`
+  indifferentiability advantage from a coupled execution.
 
 ## References
 
@@ -74,7 +75,7 @@ private theorem emdWeight_step_map {iv₁ iv₂ : H} {env : B ≃ H × T}
   rwa [hcons_eq hq.1, pow_succ, ← mul_assoc] at hs1
 
 /-- Weighted consistency bound for a fresh outer primitive query `(iv2, b)`. -/
-theorem emdWeighted_P_outer {iv₁ iv₂ : H} {env : B ≃ H × T}
+theorem Internal.emdWeighted_P_outer {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (hencInv : ∀ p m, encInv p = some m ↔ enc m = p)
     (f : H × B → H) (p : H × B) (st : EMDCoupledState M H B)
@@ -144,7 +145,7 @@ theorem emdWeighted_P_outer {iv₁ iv₂ : H} {env : B ≃ H × T}
         omega
 
 /-- Weighted consistency bound for any Phase 1 primitive query `P(p)`. -/
-theorem emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
+theorem Internal.emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (hencInv : ∀ p m, encInv p = some m ↔ enc m = p)
     (f : H × B → H) (p : H × B) (st : EMDCoupledState M H B)
@@ -166,7 +167,7 @@ theorem emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
     · exact zero_le
   | none =>
     by_cases hp2 : p.1 = iv₂
-    · exact emdWeighted_P_outer hencInv f p st hc hlu hp2 R g hg
+    · exact Internal.emdWeighted_P_outer hencInv f p st hc hlu hp2 R g hg
     · cases htr : st.tree p.1 with
       | some pref =>
         refine emdWeight_step_map f p st R g hg (fun y => emdStepInner iv₁ iv₂ env st p y)
@@ -195,7 +196,7 @@ theorem emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
         simp only [hp, List.length_cons]; omega
 
 /-- Weighted consistency bound for any Phase 1 hash query `H(m)`. -/
-theorem emdWeighted_H_step {iv₁ iv₂ : H} {env : B ≃ H × T}
+theorem Internal.emdWeighted_H_step {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (f : H × B → H) (m : M) (st : EMDCoupledState M H B)
     (hc : emdConsistent iv₁ iv₂ env enc f st) (R : ℝ≥0∞)
@@ -234,7 +235,7 @@ theorem emdWeighted_H_step {iv₁ iv₂ : H} {env : B ≃ H × T}
 
 open scoped Classical in
 /-- Weighted consistency bound for Phase 2 inner block completion. -/
-theorem emdPhase2Blocks_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
+theorem Internal.emdPhase2Blocks_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (hencInv : ∀ p m, encInv p = some m ↔ enc m = p)
     (f : H × B → H) {pref suf : List B} (h : H) (st : EMDCoupledState M H B)
@@ -276,13 +277,13 @@ theorem emdPhase2Blocks_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
             (emdPhase1_P_mem_table iv₁ iv₂ env encInv (h, b) st hy1)
         exact ih (pref := pref ++ [b]) y.1 y.2 hycons hywalk fun x hx2 hxcons =>
           hg x ((PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy1, hx2⟩) hxcons)).trans ?_
-    simpa only [StateT.run, one_mul] using emdWeighted_P_step hencInv f (h, b) st hc 1
+    simpa only [StateT.run, one_mul] using Internal.emdWeighted_P_step hencInv f (h, b) st hc 1
       (fun y => (Fintype.card H : ℝ≥0∞) ^ (y.2.table.length + emdPending iv₁ iv₂ env enc y.2))
       (fun _ _ _ _ => by rw [one_mul])
 
 open scoped Classical in
 /-- Weighted consistency bound for Phase 2 completion of a single message `m`. -/
-theorem emdPhase2Msg_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
+theorem Internal.emdPhase2Msg_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (hencInv : ∀ p m, encInv p = some m ↔ enc m = p)
     (f : H × B → H) (m : M) (st : EMDCoupledState M H B)
@@ -311,7 +312,8 @@ theorem emdPhase2Msg_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
       exact ⟨hybad, hyinv, fun e he => hxcons.2.2.1 e (hmon.2.1 e he),
         fun e he => hxcons.2.2.2 e (hmon.2.2 e he)⟩)
     (fun y _ hycons => by
-      have hstep := emdWeighted_P_step hencInv f (iv₂, env.symm (y.1, (enc m).2)) y.2 hycons 1
+      have hstep := Internal.emdWeighted_P_step hencInv f
+        (iv₂, env.symm (y.1, (enc m).2)) y.2 hycons 1
         (fun z => (Fintype.card H : ℝ≥0∞) ^ (z.2.table.length + emdPending iv₁ iv₂ env enc z.2))
         (fun _ _ _ _ => by rw [one_mul])
       rw [weightedSupportSum_map]
@@ -320,10 +322,11 @@ theorem emdPhase2Msg_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
         (fun z hz hcons => ⟨hcons, (hcons.2.2.1 _ (emdPhase1_P_mem_table iv₁ iv₂ env encInv
           (iv₂, env.symm (y.1, (enc m).2)) y.2 hz)).symm⟩)
         fun _ _ _ => le_rfl)).trans ?_
-  exact emdPhase2Blocks_weighted hencInv f (pref := []) iv₁ st hc rfl _ fun _ _ _ => le_rfl
+  exact Internal.emdPhase2Blocks_weighted hencInv f (pref := []) iv₁ st hc rfl _
+    fun _ _ _ => le_rfl
 
 /-- Weighted consistency bound for Phase 2 completion of all recorded `H`-queries. -/
-theorem emdPhase2All_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
+theorem Internal.emdPhase2All_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
     (hencInv : ∀ p m, encInv p = some m ↔ enc m = p)
     (f : H × B → H) (ms : List M) (st : EMDCoupledState M H B)
@@ -373,12 +376,12 @@ theorem emdPhase2All_weighted {iv₁ iv₂ : H} {env : B ≃ H × T}
             rw [emdWalk_mono_of_sub hgrow.2.2.1 hycons.2.1.table_nodup hw] at hnone
             cases hnone
         exact (List.mem_cons.mp (hpend m' (hycf ▸ hm') hold)).resolve_left hne)).trans ?_
-    exact emdPhase2Msg_weighted hencInv f m st hc
+    exact Internal.emdPhase2Msg_weighted hencInv f m st hc
 
 open scoped Classical in
 omit [DecidableEq M] [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] in
 /-- Derive the `Q * (Q + 1) / card` indifferentiability bound from a coupled execution. -/
-theorem emdAdvantage_le_of_coupled {Impl σ : Type}
+theorem Internal.emdAdvantage_le_of_coupled {Impl σ : Type}
     (C : IndiffConstruction M H (H × B) H)
     (μ : PMF Impl) (eval : Impl → H × B → H)
     (F : IndiffOracle M H) (S : IndiffSimulator M H (H × B) H)

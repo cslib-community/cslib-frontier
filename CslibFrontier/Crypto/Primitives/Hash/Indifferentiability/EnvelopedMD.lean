@@ -134,7 +134,7 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
     indiffAdvantage (emdConstruction iv₁ iv₂ env enc) (indiffEagerUniformFunc (H × B) H)
       (indiffLazyUniformRO M H) (simEMD iv₁ iv₂ env encInv) D ≤
       ((Q * (Q + 1) : ℕ) : ℝ) / Fintype.card H := by
-  refine emdAdvantage_le_of_coupled (emdConstruction iv₁ iv₂ env enc)
+  refine Internal.emdAdvantage_le_of_coupled (emdConstruction iv₁ iv₂ env enc)
     (PMF.uniformOfFintype (H × B → H)) (fun f p => f p) (indiffLazyUniformRO M H)
     (simEMD iv₁ iv₂ env encInv) D (emdCoupledRun iv₁ iv₂ env enc encInv D)
     (fun s => s.bad = true) (fun f s => ∀ p ∈ s.table, f p.1 = p.2)
@@ -160,7 +160,7 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
         (emdConsistent iv₁ iv₂ env enc f) (fun s => (Fintype.card H : ℝ≥0∞) ^ s.table.length)
         (fun s => (Fintype.card H : ℝ≥0∞) ^ (s.table.length + emdPending iv₁ iv₂ env enc s))
         (fun _ => True) (fun _ => rfl)
-        (fun st hc => emdPhase2All_weighted hencInv f st.hQueries st hc
+        (fun st hc => Internal.emdPhase2All_weighted hencInv f st.hQueries st hc
           hc.2.1.hQueries_in_cache hc.2.1.pending_in_hQueries)
         (fun q' st hc _ y1 y2 hy cont b' x2 hx hxcons => by
           have hmon := emdCoupled_run_mono iv₁ iv₂ env enc encInv (cont y1) y2 x2 b' hx
@@ -178,13 +178,13 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
               (emdPhase1_P_mem_table iv₁ iv₂ env encInv p st hy))).symm)
         (fun q' st hc _ c g hg => by
           rcases q' with m | p
-          · exact emdWeighted_H_step f m st hc c g hg
-          · exact emdWeighted_P_step hencInv f p st hc c g hg)
+          · exact Internal.emdWeighted_H_step f m st hc c g hg
+          · exact Internal.emdWeighted_P_step hencInv f p st hc c g hg)
         D (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) D)
         b (emdCoupledInit iv₁) hc0
       simpa only [emdCoupledRun, emdCoupledFrom, emdCoupledInit, emdPending,
         List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one] using hw)
-    (emdCoupledRun_bad_le iv₁ iv₂ env enc encInv hQ)
+    (Internal.emdCoupledRun_bad_le iv₁ iv₂ env enc encInv hQ)
 
 /-- Bit-string instantiation of `indiffAdvantage_emd_le` with chaining/digest space `BitString c`,
 compression block space `BitString (c + d)`, tail space `BitString d`, block splitter

@@ -22,8 +22,8 @@ import Mathlib.Tactic.Ring
 This module defines the two-phase coupled execution (`emdCoupledRun`) for Enveloped Merkle-Damgard
 indifferentiability, proves that its marginal matches the ideal game `(indiffLazyUniformRO, simEMD)`
 (`emdCoupledRun_map_fst`), proves the quadratic bad-event bound `Q * (Q + 1) / |H|`
-(`emdCoupledRun_bad_le`), and proves preservation of the structural invariants `EMDGoodInv` on good
-executions (`emdCoupledRun_good_inv_and_done`).
+(`Internal.emdCoupledRun_bad_le`), and proves preservation of the structural invariants
+`EMDGoodInv` on good executions (`emdCoupledRun_good_inv_and_done`).
 
 It is imported privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMD`
 so internal coupling state and invariants are not re-exported.
@@ -41,7 +41,7 @@ so internal coupling state and invariants are not re-exported.
 ## Main results
 
 * `Cslib.Crypto.emdCoupledRun_map_fst`: coupled marginal matches the ideal game.
-* `Cslib.Crypto.emdCoupledRun_bad_le`: explicit `Q * (Q + 1) / |H|` bad-event upper bound.
+* `Cslib.Crypto.Internal.emdCoupledRun_bad_le`: explicit `Q * (Q + 1) / |H|` bad-event upper bound.
 * `Cslib.Crypto.emdCoupledRun_good_inv_and_done`: good terminal states satisfy `EMDGoodInv` and
   `emdConsistent` for every compression function agreeing with `table`.
 
@@ -86,21 +86,24 @@ chaining values of `iv2` entries. -/
 @[expose] def emdTouched {H B T : Type} (iv₁ iv₂ : H) (env : B ≃ H × T)
     (table : List ((H × B) × H)) (y : H) : Prop :=
   y = iv₁ ∨ y = iv₂ ∨
-    ∃ p ∈ table, (p.1.1 = iv₂ ∧ (env p.1.2).1 = y) ∨ (p.1.1 ≠ iv₂ ∧ p.1.1 = y) ∨ p.2 = y
+    ∃ p ∈ table,
+      match p with
+      | ((u, b), w) => (u = iv₂ ∧ (env b).1 = y) ∨ (u ≠ iv₂ ∧ u = y) ∨ w = y
 
 /-- Decidable boolean test for `emdTouched`. -/
 @[expose] def emdTouchedBool {H B T : Type} [DecidableEq H] (iv₁ iv₂ : H) (env : B ≃ H × T)
     (table : List ((H × B) × H)) (y : H) : Bool :=
   decide (y = iv₁) || decide (y = iv₂) ||
-    table.any fun p => decide ((if p.1.1 = iv₂ then (env p.1.2).1 else p.1.1) = y ∨ p.2 = y)
+    table.any fun ((u, b), w) => decide ((if u = iv₂ then (env b).1 else u) = y ∨ w = y)
 
 theorem emdTouchedBool_eq_true_iff {H B T : Type} [DecidableEq H]
     (iv₁ iv₂ : H) (env : B ≃ H × T) (table : List ((H × B) × H)) (y : H) :
     emdTouchedBool iv₁ iv₂ env table y = true ↔ emdTouched iv₁ iv₂ env table y := by
   simp only [emdTouchedBool, emdTouched, Bool.or_eq_true, decide_eq_true_eq, List.any_eq_true,
     or_assoc]
-  refine or_congr_right (or_congr_right (exists_congr fun p => and_congr_right fun _ => ?_))
-  by_cases h : p.1.1 = iv₂ <;> simp [h]
+  refine or_congr_right (or_congr_right
+    (exists_congr fun ⟨⟨u, _⟩, _⟩ => and_congr_right fun _ => ?_))
+  by_cases h : u = iv₂ <;> simp [h]
 
 private theorem toOuterMeasure_uniformOfFintype_emdTouched_le {H B T β γ : Type}
     [Fintype H] [Nonempty H]
@@ -117,13 +120,13 @@ private theorem toOuterMeasure_uniformOfFintype_emdTouched_le {H B T β γ : Typ
       ({iv₁, iv₂} ∪ (table.map proj₁).toFinset) ∪ (table.map Prod.snd).toFinset := by
     intro y hy
     rcases hbad y (Finset.mem_filter.mp hy).2 with
-      rfl | rfl | ⟨p, hp, ⟨h1, rfl⟩ | ⟨h1, rfl⟩ | rfl⟩
+      rfl | rfl | ⟨⟨⟨u, b⟩, w⟩, hp, ⟨h1, rfl⟩ | ⟨h1, rfl⟩ | rfl⟩
     · exact Finset.mem_union_left _ (Finset.mem_union_left _ (by simp))
     · exact Finset.mem_union_left _ (Finset.mem_union_left _ (by simp))
     · exact Finset.mem_union_left _ (Finset.mem_union_right _
-        (List.mem_toFinset.mpr (List.mem_map.mpr ⟨p, hp, by simp [proj₁, h1]⟩)))
+        (List.mem_toFinset.mpr (List.mem_map.mpr ⟨((u, b), w), hp, by simp [proj₁, h1]⟩)))
     · exact Finset.mem_union_left _ (Finset.mem_union_right _
-        (List.mem_toFinset.mpr (List.mem_map.mpr ⟨p, hp, by simp [proj₁, h1]⟩)))
+        (List.mem_toFinset.mpr (List.mem_map.mpr ⟨((u, b), w), hp, by simp [proj₁, h1]⟩)))
     · exact Finset.mem_union_right _ (List.mem_toFinset.mpr (List.mem_map_of_mem hp))
   have h1 := Finset.card_le_card hsub
   have h2 := Finset.card_union_le ({iv₁, iv₂} ∪ (table.map proj₁).toFinset)
@@ -440,7 +443,7 @@ private theorem emdFoldl_bad_le {α β σ : Type}
 
 omit [DecidableEq M] [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] in
 /-- Generic two-phase quadratic bad-event bound with `(2 * tableLen + 2) * delta` per `P`-call. -/
-theorem emdCoupled_bad_le {σ : Type}
+theorem Internal.emdCoupled_bad_le {σ : Type}
     (hCost : M → ℕ)
     (handler : (q : ℕ ⊕ (M ⊕ (H × B))) →
       StateT σ PMF (probOracleSpec (IndiffSpec M H (H × B) H) q))
@@ -632,7 +635,7 @@ theorem emdPhase2All_mono (iv₁ iv₂ : H) (env : B ≃ H × T) (enc : M → Li
       fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
 
 /-- Quadratic bad-event bound for Phase 2 inner block completion. -/
-theorem emdPhase2Blocks_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
+theorem Internal.emdPhase2Blocks_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
     (encInv : List B × T → Option M) (h : H) (bs : List B) (st : EMDCoupledState M H B)
     (hs : st.bad = false) :
     ((emdPhase2Blocks iv₁ iv₂ env encInv h bs).run st).toOuterMeasure {x | x.2.bad = true} ≤
@@ -657,7 +660,7 @@ theorem emdPhase2Blocks_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
       bs h st (by simp [hs])
 
 /-- Quadratic bad-event bound for Phase 2 completion of all recorded `H`-queries. -/
-theorem emdPhase2All_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
+theorem Internal.emdPhase2All_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
     (enc : M → List B × T) (encInv : List B × T → Option M) (ms : List M)
     (st : EMDCoupledState M H B) (hs : st.bad = false) :
     ((emdPhase2All iv₁ iv₂ env enc encInv ms).run st).toOuterMeasure {x | x.2.bad = true} ≤
@@ -700,11 +703,11 @@ theorem emdPhase2All_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
     · simp [hyb] at hbad'
   refine (PMF.toOuterMeasure_bind_le_add _ _ {x | x.2.bad = true} _ 0 houter).trans ?_
   rw [add_zero]
-  exact (emdPhase2Blocks_bad_le iv₁ iv₂ env encInv iv₁ (enc m).1 s
+  exact (Internal.emdPhase2Blocks_bad_le iv₁ iv₂ env encInv iv₁ (enc m).1 s
     (Bool.eq_false_iff.mpr hsb)).trans (by gcongr <;> omega)
 
 /-- Explicit quadratic bad-event upper bound `Q * (Q + 1) / |H|` for `emdCoupledRun`. -/
-theorem emdCoupledRun_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
+theorem Internal.emdCoupledRun_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
     (enc : M → List B × T) (encInv : List B × T → Option M)
     {D : IndiffDistinguisher M H (H × B) H} {Q : ℕ}
     (hQ : D.CostBounded (emdIndiffCost enc) Q) :
@@ -717,12 +720,14 @@ theorem emdCoupledRun_bad_le (iv₁ iv₂ : H) (env : B ≃ H × T)
           (((emdCoupledInit (M := M) (B := B) iv₁).hQueries).map
             fun m => (enc m).1.length + 1).sum + 1) : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
     unfold emdCoupledRun emdCoupledFrom
-    refine emdCoupled_bad_le (fun m => (enc m).1.length + 1) (emdPhase1Handler iv₁ iv₂ env encInv)
+    refine Internal.emdCoupled_bad_le (fun m => (enc m).1.length + 1)
+      (emdPhase1Handler iv₁ iv₂ env encInv)
       (emdPhase2All iv₁ iv₂ env enc encInv) (fun s => s.bad) (fun s => s.table.length)
       (fun s => s.hQueries) (Fintype.card H : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_
       (fun p st hs => emdPhase1_P_bad iv₁ iv₂ env encInv p st hs)
       (fun p st _ _ hy => emdPhase1_P_grow iv₁ iv₂ env encInv p st hy)
-      (fun ms st hs => emdPhase2All_bad_le iv₁ iv₂ env enc encInv ms st hs) (D := D) (Q := Q) ?_
+      (fun ms st hs => Internal.emdPhase2All_bad_le iv₁ iv₂ env enc encInv ms st hs)
+      (D := D) (Q := Q) ?_
       (emdCoupledInit iv₁) rfl
     · intro m st hs
       dsimp only [emdPhase1Handler]
@@ -880,9 +885,9 @@ private theorem emdFresh_tree_none {iv₁ iv₂ : H} {env : B ≃ H × T} {enc :
   cases h : st.tree y with
   | none => rfl
   | some _ =>
-    rcases hinv.tree_dom y (by simp [h]) with rfl | ⟨q, hq, rfl⟩
+    rcases hinv.tree_dom y (by simp [h]) with rfl | ⟨⟨⟨u, b⟩, w⟩, hq, rfl⟩
     · exact absurd (Or.inl rfl) hfresh
-    · exact absurd (Or.inr (Or.inr ⟨q, hq, Or.inr (Or.inr rfl)⟩)) hfresh
+    · exact absurd (Or.inr (Or.inr ⟨((u, b), w), hq, Or.inr (Or.inr rfl)⟩)) hfresh
 
 omit [DecidableEq B] in
 private theorem emdUpdateTree_eq_some_iff {tree : H → Option (List B)} {p : H × B} {y : H}
@@ -941,11 +946,11 @@ theorem emdWalk_cons_inner_eq {iv₁ iv₂ : H} {env : B ≃ H × T} {enc : M �
     · have hne : (iv₂, env.symm (u, q.2)) ≠ p := fun h => hp_ne (congrArg Prod.fst h).symm
       have hnone1 : ((p, u) :: st.table).lookup (iv₂, env.symm (u, q.2)) = none := by
         rw [List.lookup_cons_of_ne hne]
-        refine List.lookup_eq_none_of_forall_ne fun r hr heq => ?_
-        have h1 : r.1.1 = iv₂ := congrArg Prod.fst heq
-        have h2 : (env r.1.2).1 = u := by
-          rw [congrArg Prod.snd heq, Equiv.apply_symm_apply]
-        exact hfresh (Or.inr (Or.inr ⟨r, hr, Or.inl ⟨h1, h2⟩⟩))
+        refine List.lookup_eq_none_of_forall_ne fun ⟨⟨ru, rb⟩, rw⟩ hr heq => ?_
+        have h1 : ru = iv₂ := congrArg Prod.fst heq
+        have h2 : (env rb).1 = u := by
+          rw [show rb = env.symm (u, q.2) from congrArg Prod.snd heq, Equiv.apply_symm_apply]
+        exact hfresh (Or.inr (Or.inr ⟨((ru, rb), rw), hr, Or.inl ⟨h1, h2⟩⟩))
       have hnone2 : emdInnerWalk st.table iv₁ q.1 = none := by
         cases hw' : emdInnerWalk st.table iv₁ q.1 with
         | none => rfl
@@ -953,9 +958,9 @@ theorem emdWalk_cons_inner_eq {iv₁ iv₂ : H} {env : B ≃ H × T} {enc : M �
           have h1 := emdInnerWalk_cons_preserve (y := u) hp hw'
           rw [hw] at h1; cases h1
           have htree := emdGoodInv_walk_tree hinv hw'
-          rcases hinv.tree_dom u (by simp [htree]) with rfl | ⟨r, hr, rfl⟩
+          rcases hinv.tree_dom u (by simp [htree]) with rfl | ⟨⟨⟨ru, rb⟩, rw⟩, hr, rfl⟩
           · exact absurd (Or.inl rfl) hfresh
-          · exact absurd (Or.inr (Or.inr ⟨r, hr, Or.inr (Or.inr rfl)⟩)) hfresh
+          · exact absurd (Or.inr (Or.inr ⟨((ru, rb), rw), hr, Or.inr (Or.inr rfl)⟩)) hfresh
       simp [hnone1, hnone2]
 
 /-- Preservation of `EMDGoodInv` across a fresh collision-free inner tree-extending transition. -/
