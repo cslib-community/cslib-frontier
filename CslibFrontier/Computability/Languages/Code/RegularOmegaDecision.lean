@@ -59,7 +59,7 @@ procedure is not formalized. The source's procedure for `ζ` is in a paper not c
   accepting and there is no lasso.
 * `Cslib.Language.instDecidableIsOmegaCodeAccepts`: Theorem 3.2 for ω-codes.
 * `Cslib.Language.isNegOmegaCode_accepts_iff`: the `(−ω)` case reduces to the ω case for the
-  reversal automaton.
+  reversal automaton `reverseDFA M` (from `RegularDecision`).
 * `Cslib.Language.instDecidableIsNegOmegaCodeAccepts`: Theorem 3.2 for `(−ω)`-codes.
 
 ## References
@@ -620,40 +620,11 @@ instance instDecidableIsOmegaCodeAccepts [Inhabited α] [Fintype α] [Fintype σ
     Decidable (IsOmegaCode (M.accepts : Set (List α))) :=
   decidable_of_iff _ (isOmegaCode_accepts_iff M).symm
 
-/-- The reversal automaton of `M`: the subset construction on the reversed transitions. The
-same construction is proposed as `reverseDFA` in the open PR #23232; this copy can be replaced
-by it once that lands. -/
-def revDFA [Fintype σ] [DecidableEq σ] : DFA α (Finset σ) where
-  step S a := Finset.univ.filter fun p => M.step p a ∈ S
-  start := Finset.univ.filter (· ∈ M.accept)
-  accept := {S | M.start ∈ S}
-
-instance instDecidableMemAcceptRevDFA [Fintype σ] [DecidableEq σ] :
-    DecidablePred (· ∈ (revDFA M).accept) :=
-  fun S => inferInstanceAs (Decidable (M.start ∈ S))
-
-theorem revDFA_evalFrom [Fintype σ] [DecidableEq σ] (S : Finset σ) (w : List α) :
-    (revDFA M).evalFrom S w = Finset.univ.filter fun p => M.evalFrom p w.reverse ∈ S := by
-  induction w generalizing S with
-  | nil =>
-    ext p
-    exact (Finset.mem_filter_univ p).symm
-  | cons a w ih =>
-    rw [DFA.evalFrom_cons, ih]
-    ext p
-    simp [revDFA, DFA.evalFrom_append_singleton]
-
-theorem accepts_revDFA [Fintype σ] [DecidableEq σ] :
-    (revDFA M).accepts = M.accepts.reverse := by
-  ext w
-  rw [DFA.mem_accepts, DFA.eval, revDFA_evalFrom, Language.mem_reverse, DFA.mem_accepts]
-  simp [revDFA, DFA.eval]
-
 /-- A language is a `(−ω)`-code iff the language of the reversal automaton is an ω-code. -/
 theorem isNegOmegaCode_accepts_iff [Inhabited α] [Fintype σ] [DecidableEq σ] :
     IsNegOmegaCode (M.accepts : Set (List α)) ↔
-      IsOmegaCode ((revDFA M).accepts : Set (List α)) := by
-  rw [accepts_revDFA]
+      IsOmegaCode ((reverseDFA M).accepts : Set (List α)) := by
+  rw [accepts_reverseDFA]
   rfl
 
 /-- **Jürgensen–Konstantinidis, Theorem 3.2 (`(−ω)`-codes).** Whether the language of a finite
@@ -662,7 +633,7 @@ reversal. The procedure is original. -/
 instance instDecidableIsNegOmegaCodeAccepts [Inhabited α] [Fintype α] [Fintype σ]
     [DecidableEq σ] : Decidable (IsNegOmegaCode (M.accepts : Set (List α))) :=
   @decidable_of_iff _ _ (isNegOmegaCode_accepts_iff M).symm
-    (instDecidableIsOmegaCodeAccepts (revDFA M))
+    (instDecidableIsOmegaCodeAccepts (reverseDFA M))
 
 /-- The empty language is an ω-code. -/
 private example : IsOmegaCode

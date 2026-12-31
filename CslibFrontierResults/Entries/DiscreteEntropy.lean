@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Infinite
 import CslibFrontier.Probability.Entropy.Submodularity
+import CslibFrontier.Probability.LoomisWhitney
 import CslibFrontier.Probability.Shearer
 
 /-!
@@ -127,6 +128,43 @@ register_result "discrete-entropy-chain-rule" where
   scope := "For any joint PMF, H(X,Y) = H(X) + H(Y|X) ≤ H(X) + H(Y) in bits. Entropies may \
     be infinite. Both variables are discrete and neither independence nor full support is assumed."
 
+register_result "discrete-conditional-entropy-equality" where
+  title := "Equality cases for conditioning discrete entropy"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.4(d), corrected discrete case",
+      locator := "CUP prepublication 2024-08-16, pp. 11–12 (PDF pp. 36–37)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.extendedConditionalEntropy_le_extendedEntropy_map_snd,
+    Cslib.Probability.PMF.extendedConditionalEntropy_eq_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked the correction at commit \
+    5e3a924c1db1fd91158943d3df88cf1f84769b04 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25239#independent-source-check)."
+  scope := "For pairs of discrete variables the observation comes first. The inequality holds \
+    without finiteness assumptions. Independence characterizes equality when conditional \
+    entropy is finite. Infinite conditional entropy always gives equality. Arbitrary \
+    nondiscrete observations remain outside this result."
+
+register_result "conditioning-dependent-infinite-entropy" where
+  title := "Dependent discrete variables can attain equality in the conditioning bound"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.4(d) (counterexample to equality claim)",
+      locator := "CUP prepublication 2024-08-16, pp. 10–11 (PDF pp. 35–36), Example 1.3" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.exists_extendedConditionalEntropy_eq_not_independent
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked the counterexample at commit \
+    5e3a924c1db1fd91158943d3df88cf1f84769b04 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25239#independent-source-check)."
+  scope := "Original counterexample using a logarithmic tail and an independent fair bit. \
+    Both entropies are infinite even though the pair determines its observed bit."
+
 register_result "discrete-entropy-submodularity" where
   title := "Discrete entropy is submodular on finite coordinate selections"
   topic := "probability"
@@ -161,3 +199,42 @@ register_result "discrete-entropy-random-subset" where
   scope := "Entropy in bits can be infinite. For a finite vector, independent selection uses one \
     vector law for each subset. Conditional entropy is expanded as the average of the selected \
     marginal entropies. The infimum is the minimum for nonempty finite index types."
+
+register_result "discrete-han-chain" where
+  title := "Mean entropy of coordinate subsets is increasing and concave"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 1.7 and Remark 1.2 (uniform selection)",
+      locator := "CUP prepublication 2024-08-16, pp. 17–18 (PDF pp. 42–43), (1.15)–(1.17)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.meanRestrictionEntropy_le_succ,
+    Cslib.Probability.PMF.meanRestrictionEntropy_concave,
+    Cslib.Probability.PMF.mul_meanRestrictionEntropy_succ_le,
+    Cslib.Probability.PMF.extendedEntropy_mul_div_le_meanRestrictionEntropy
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked Theorem 1.7 and Remark 1.2 at \
+    commit 139c4d6725f2e0c672507069d94766cc59eb36b6 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25238#independent-source-check)."
+  scope := "Arbitrary discrete vectors with finitely many coordinates. Average entropy is in \
+    bits. The additive form of concavity allows infinite entropy. The per-coordinate bounds \
+    clear positive denominators for nonempty subsets and include the trivial zero-size case."
+
+register_result "discrete-projection-count" where
+  title := "Coordinate projection counts bound the size of a finite point set"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 1.2 (three projections)",
+      locator := "CUP prepublication 2024-08-16, p. 18 (PDF p. 43)" }
+  ]
+  theorems := [
+    Cslib.Finset.card_pow_le_prod_card_image_restrict_erase
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 verified the projection bound at commit \
+    139c4d6725f2e0c672507069d94766cc59eb36b6 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25238#projections)."
+  scope := "Deleting each coordinate in turn gives the three coordinate planes in dimension \
+    three. The theorem works for any dimension at least two and arbitrary coordinate types, \
+    including the real numbers. Only the set of points must be finite."

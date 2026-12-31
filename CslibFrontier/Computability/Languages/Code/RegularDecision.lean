@@ -34,6 +34,8 @@ whether any is accepting.
 ## Main definitions
 
 * `Cslib.Language.pairDFA`: the automaton of pairs of distinct cut-marked factorizations.
+* `Cslib.Language.reverseDFA`: a DFA for the reversed language, by the subset construction on
+  the reversed transitions (`accepts_reverseDFA`).
 
 ## Main results
 
@@ -470,5 +472,39 @@ instance instDecidableIsUniquelyDecodableAccepts [Fintype α] [Fintype σ] [Deci
 private example : IsUniquelyDecodable
     ({ step := fun _ _ => (), start := (), accept := ∅ } : DFA Unit Unit).accepts := by
   decide
+
+/-! ### The reversal automaton -/
+
+/-- The reversal automaton of `M`: the subset construction on the reversed transitions. A state
+is a set of states of `M`; it starts at the accepting states of `M` and accepts when it contains
+the start state of `M`. -/
+def reverseDFA [Fintype σ] [DecidableEq σ] : DFA α (Finset σ) where
+  step S a := Finset.univ.filter fun p => M.step p a ∈ S
+  start := Finset.univ.filter (· ∈ M.accept)
+  accept := {S | M.start ∈ S}
+
+instance instDecidableMemAcceptReverseDFA [Fintype σ] [DecidableEq σ] :
+    DecidablePred (· ∈ (reverseDFA M).accept) :=
+  fun S => inferInstanceAs (Decidable (M.start ∈ S))
+
+/-- From `S`, `reverseDFA M` reaches on `w` the set of states from which `M` reaches `S` on the
+reversal of `w`. -/
+theorem reverseDFA_evalFrom [Fintype σ] [DecidableEq σ] (S : Finset σ) (w : List α) :
+    (reverseDFA M).evalFrom S w = Finset.univ.filter fun p => M.evalFrom p w.reverse ∈ S := by
+  induction w generalizing S with
+  | nil =>
+    ext p
+    exact (Finset.mem_filter_univ p).symm
+  | cons a w ih =>
+    rw [DFA.evalFrom_cons, ih]
+    ext p
+    simp [reverseDFA, DFA.evalFrom_append_singleton]
+
+/-- `reverseDFA M` accepts the reversal of the language of `M`. -/
+theorem accepts_reverseDFA [Fintype σ] [DecidableEq σ] :
+    (reverseDFA M).accepts = M.accepts.reverse := by
+  ext w
+  rw [DFA.mem_accepts, DFA.eval, reverseDFA_evalFrom, Language.mem_reverse, DFA.mem_accepts]
+  simp [reverseDFA, DFA.eval]
 
 end Cslib.Language

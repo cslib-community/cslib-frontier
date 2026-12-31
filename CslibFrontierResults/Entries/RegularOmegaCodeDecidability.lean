@@ -29,8 +29,7 @@ register_result "regular-omega-code-decidability" where
   corollaries := [
     Cslib.Language.not_isOmegaCode_of_hasOmegaLasso,
     Cslib.Language.hasOmegaLasso_of_ne,
-    Cslib.Language.exists_factorization_of_marked,
-    Cslib.Language.accepts_revDFA
+    Cslib.Language.exists_factorization_of_marked
   ]
   review := .recorded
   scope := "Original procedure; the source gives only a proof sketch (p. 528: overlaps of \
@@ -48,7 +47,9 @@ register_result "regular-omega-code-decidability" where
     Cslib.Language.instDecidableIsOmegaCodeAccepts and instDecidableIsNegOmegaCodeAccepts for a \
     finite alphabet (checked by decide +kernel on a small example). The (−ω) case reduces to the \
     ω case for the reversal, accepted by the subset construction on the reversed transitions \
-    (revDFA). The theorem assumes |X| > 1 and K ⊆ X⁺; the Lean statements only need a finite \
-    alphabet, and a language containing the empty word gets the answer no. Not formalized: the \
+    (reverseDFA, whose acceptance lemma accepts_reverseDFA is registered in \
+    regular-left-decodable-decidability). The theorem assumes |X| > 1 and K ⊆ X⁺; the Lean \
+    statements only need a finite alphabet, and a language containing the empty word gets the \
+    answer no. Not formalized: the \
     case η = ζ (bi-infinite words), whose witness would also need a test that two periodic \
     bi-infinite factorizations are not shifts of each other."
