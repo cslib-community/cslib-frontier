@@ -63,17 +63,24 @@ theorem finish_toPolygonalRoute (r : Route) (h : 2 ≤ r.length) :
   change complexPoint r[r.length - 2 + 1] = _
   congr 2; omega
 
-private theorem segment_mem_toPolygonalRoute (r : Route) (h : 2 ≤ r.length)
-    (i : Fin (toPolygonalRoute r h).segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
-    Complex.equivRealProdCLM ((toPolygonalRoute r h).eval i t) ∈
-    segment (r[i.val]'((Nat.lt_succ_self _).trans (toPolygonalRoute_segment_succ_lt r h i)))
-        (r[i.val + 1]'(toPolygonalRoute_segment_succ_lt r h i)) := by
+private theorem real_eval_toPolygonalRoute (r : Route) (h : 2 ≤ r.length)
+    (i : Fin (toPolygonalRoute r h).segments) (t : ℝ) :
+    Complex.equivRealProdCLM ((toPolygonalRoute r h).eval i t) = AffineMap.lineMap
+      (realPoint (r[i.val]'((Nat.lt_succ_self _).trans (toPolygonalRoute_segment_succ_lt r h i))))
+      (realPoint (r[i.val + 1]'(toPolygonalRoute_segment_succ_lt r h i))) t := by
   have hic := toPolygonalRoute_segment_succ_lt r h i
   have he : Complex.equivRealProdCLM ((toPolygonalRoute r h).eval i t) =
       AffineMap.lineMap (Complex.equivRealProdCLM (complexPoint (r[i.val]'(by omega))))
         (Complex.equivRealProdCLM (complexPoint r[i.val + 1])) t :=
     AffineMap.apply_lineMap Complex.equivRealProdCLM.toLinearMap.toAffineMap _ _ t
   rw [he, equivRealProd_complexPoint, equivRealProd_complexPoint]
+
+private theorem segment_mem_toPolygonalRoute (r : Route) (h : 2 ≤ r.length)
+    (i : Fin (toPolygonalRoute r h).segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
+    Complex.equivRealProdCLM ((toPolygonalRoute r h).eval i t) ∈
+      segment (r[i.val]'((Nat.lt_succ_self _).trans (toPolygonalRoute_segment_succ_lt r h i)))
+        (r[i.val + 1]'(toPolygonalRoute_segment_succ_lt r h i)) := by
+  rw [real_eval_toPolygonalRoute]
   exact lineMap_mem_segment ℝ _ _ ht
 
 /-- Every real point on a converted segment belongs to the original continuous support. -/
@@ -103,16 +110,7 @@ theorem grid_contact_of_distinct_segments {r : Route} {h : 2 ≤ r.length}
       ∃ t ∈ Set.Icc (0 : ℝ) 1, Complex.equivRealProdCLM (q.eval k t) = p := by
     rw [segment, segment_eq_image_lineMap] at hk
     obtain ⟨t, ht, he⟩ := hk
-    refine ⟨t, ht, ?_⟩
-    have hm : Complex.equivRealProdCLM (q.eval k t) = AffineMap.lineMap
-        (Complex.equivRealProdCLM (q.point k.castSucc))
-        (Complex.equivRealProdCLM (q.point k.succ)) t :=
-      AffineMap.apply_lineMap Complex.equivRealProdCLM.toLinearMap.toAffineMap _ _ t
-    rw [hm]
-    have hk := toPolygonalRoute_segment_succ_lt r h k
-    change AffineMap.lineMap (Complex.equivRealProdCLM (complexPoint r[k.val]))
-      (Complex.equivRealProdCLM (complexPoint r[k.val + 1])) t = p
-    simpa only [equivRealProd_complexPoint] using he
+    exact ⟨t, ht, (real_eval_toPolygonalRoute r h k t).trans he⟩
   by_contra hgrid
   have interior (k : Fin q.segments) {t : ℝ} (ht : t ∈ Set.Icc (0 : ℝ) 1)
       (he : Complex.equivRealProdCLM (q.eval k t) = p) : t ∈ Set.Ioo (0 : ℝ) 1 := by

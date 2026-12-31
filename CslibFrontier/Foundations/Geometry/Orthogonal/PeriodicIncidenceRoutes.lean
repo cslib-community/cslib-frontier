@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.PeriodicGraph.Incidence
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicDrawing
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 
@@ -64,7 +63,8 @@ theorem incidenceRoute_translate (D : PeriodicDrawing G)
     simp [incidenceRoute, PeriodicGraph.Incidence.translate, h, liftRoute_translate,
       translate, List.map_reverse]
 
-private theorem liftRoute_simple {D : PeriodicDrawing G} (hD : D.IsDrawing) (e : G.EdgeCopy) :
+/-- Lifting preserves polygonal simplicity of each edge, including the closure of loops. -/
+theorem IsDrawing.liftRoute_simple {D : PeriodicDrawing G} (hD : D.IsDrawing) (e : G.EdgeCopy) :
     ∃ h : 2 ≤ (D.liftRoute e).length, (toPolygonalRoute (D.liftRoute e) h).IsSimple := by
   obtain ⟨hp, hs⟩ := hD.simple e.index
   have hl : 2 ≤ (D.liftRoute e).length := by simpa [liftRoute, translate] using hp
@@ -127,7 +127,7 @@ private theorem grid_contact_of_closed_liftRoute {D : PeriodicDrawing G} (hD : D
     (hnext : (D.liftRoute e).reverse[1]? = some c)
     {p : ℝ × ℝ} (hp : p ∈ segment a b) (hq : p ∈ segment a c) : ∃ v : Point, p = realPoint v := by
   let r := D.liftRoute e
-  obtain ⟨hr, hs⟩ := liftRoute_simple hD e
+  obtain ⟨hr, hs⟩ := hD.liftRoute_simple e
   change 2 ≤ r.length at hr
   let q := toPolygonalRoute r hr
   have h0 : r[0] = a := by

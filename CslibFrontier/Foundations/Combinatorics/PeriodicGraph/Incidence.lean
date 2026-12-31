@@ -45,6 +45,10 @@ instance {E : Type*} [Fintype E] : Fintype (Incidence E) :=
 @[expose] def protoVertex (G : PeriodicGraph V d) (i : Incidence (Fin G.edges.length)) : V :=
   if i.atTarget then G.edges[i.edge].target else G.edges[i.edge].source
 
+/-- The ends of the protoedges incident to the given protovertex. -/
+abbrev ProtoEnds (G : PeriodicGraph V d) (v : V) :=
+  {i : Incidence (Fin G.edges.length) // G.protoVertex i = v}
+
 /-- The vertex copy at the indicated end of the lifted edge. -/
 @[expose] def Incidence.vertexCopy (i : Incidence G.EdgeCopy) : VertexCopy V d :=
   if i.atTarget then i.edge.target else i.edge.source
@@ -83,9 +87,8 @@ theorem liftIncidence_vertexCopy (G : PeriodicGraph V d)
 
 /-- Forgetting the cell address bijects the edge ends at a lifted vertex with the
 protoedge ends at its protovertex. Parallel edges and both ends of loops remain distinct. -/
-def incidenceEquiv (G : PeriodicGraph V d) (v : VertexCopy V d) :
-    {i : Incidence (Fin G.edges.length) // G.protoVertex i = v.vertex} ≃
-      {i : Incidence G.EdgeCopy // i.vertexCopy = v} where
+@[expose] def incidenceEquiv (G : PeriodicGraph V d) (v : VertexCopy V d) :
+    G.ProtoEnds v.vertex ≃ {i : Incidence G.EdgeCopy // i.vertexCopy = v} where
   toFun i := ⟨G.liftIncidence i.val v.cell, by
     rw [liftIncidence_vertexCopy, i.property]⟩
   invFun i := ⟨⟨i.val.edge.index, i.val.atTarget⟩, by
@@ -107,7 +110,7 @@ def incidenceEquiv (G : PeriodicGraph V d) (v : VertexCopy V d) :
 
 /-- Degree counts protoedge ends, so a loop contributes two. -/
 @[expose] def degree [DecidableEq V] (G : PeriodicGraph V d) (v : V) : ℕ :=
-  Fintype.card {i : Incidence (Fin G.edges.length) // G.protoVertex i = v}
+  Fintype.card (G.ProtoEnds v)
 
 /-- The finite degree bound over listed protovertices. -/
 @[expose] def DegreeAtMost [DecidableEq V] (G : PeriodicGraph V d) (n : ℕ) : Prop :=
