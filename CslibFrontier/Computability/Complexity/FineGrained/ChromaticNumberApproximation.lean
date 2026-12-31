@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Complexity.Problems.ChromaticNumber
 import CslibFrontier.Computability.Complexity.FineGrained.GraphProblems
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # Vertex-count lower bounds for chromatic-number approximation
