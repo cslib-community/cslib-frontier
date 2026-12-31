@@ -76,8 +76,13 @@ theorem cellOffset_one {H : PeriodicGraph V 1} (D : PeriodicDrawing H) (z : Fin 
     D.cellOffset z = ((D.gridSize : ℤ) * z 0, 0) := by
   simp [cellOffset, coordinate]
 
+/-- In two dimensions, each cell coordinate counts periods along one coordinate axis. -/
+theorem cellOffset_two {H : PeriodicGraph V 2} (D : PeriodicDrawing H) (z : Fin 2 → ℤ) :
+    D.cellOffset z = ((D.gridSize : ℤ) * z 0, (D.gridSize : ℤ) * z 1) := by
+  simp [cellOffset, coordinate]
+
 /-- Position of a vertex in the lifted drawing. -/
-def liftPoint (v : PeriodicGraph.VertexCopy V d) : Point :=
+@[expose] def liftPoint (v : PeriodicGraph.VertexCopy V d) : Point :=
   D.vertexPosition v.vertex + D.cellOffset v.cell
 
 /-- Route of an edge in the lifted drawing. -/
@@ -96,7 +101,7 @@ theorem liftRoute_translate (e : G.EdgeCopy) (z : Fin d → ℤ) :
     translate, List.map_map, Function.comp_def, add_assoc]
 
 /-- A protoedge route reaches the placements of its own source and target. -/
-def HasEndpoints : Prop :=
+@[expose] def HasEndpoints : Prop :=
   ∀ i : Fin G.edges.length,
     (D.protoRoute i).head? = some (D.vertexPosition G.edges[i].source) ∧
     (D.protoRoute i).getLast? =
@@ -113,7 +118,7 @@ theorem liftRoute_endpoints (hD : D.HasEndpoints) (e : G.EdgeCopy) :
   rw [add_comm (D.cellOffset G.edges[e.index].offset) (D.cellOffset e.cell)]
 
 /-- The closed square of a cell in real coordinates, including its seams. -/
-def cellBox (z : Fin d → ℤ) : Set (ℝ × ℝ) :=
+@[expose] def cellBox (z : Fin d → ℤ) : Set (ℝ × ℝ) :=
   {p | (realPoint (D.cellOffset z)).1 ≤ p.1 ∧
     p.1 ≤ (realPoint (D.cellOffset z)).1 + D.gridSize ∧
     (realPoint (D.cellOffset z)).2 ≤ p.2 ∧
@@ -125,7 +130,7 @@ private theorem mem_cellBox_add_iff (z w : Fin d → ℤ) (p : ℝ × ℝ) :
     Prod.snd_add, add_right_comm _ _ (D.gridSize : ℝ), add_le_add_iff_right]
 
 /-- Each protoedge of a local graph stays within its two endpoint cells. -/
-def IsLocal : Prop :=
+@[expose] def IsLocal : Prop :=
   G.IsLocal ∧ ∀ i : Fin G.edges.length,
     support (D.protoRoute i) ⊆ D.cellBox 0 ∪ D.cellBox G.edges[i].offset
 
@@ -167,7 +172,7 @@ theorem IsLocal.gridSize_pos_of_mem_support_ne {D : PeriodicDrawing G} (hD : D.I
   exact hpq ((point_eq hp).trans (point_eq hq).symm)
 
 /-- Every protoedge is drawn using proper axis-aligned segments. -/
-def IsOrthogonal : Prop := ∀ i, Orthogonal.IsOrthogonal (D.protoRoute i)
+@[expose] def IsOrthogonal : Prop := ∀ i, Orthogonal.IsOrthogonal (D.protoRoute i)
 
 /-- An orthogonal protoedge drawing gives orthogonal routes throughout the lift. -/
 theorem IsOrthogonal.lift {D : PeriodicDrawing G} (hD : D.IsOrthogonal) (e : G.EdgeCopy) :
@@ -176,7 +181,7 @@ theorem IsOrthogonal.lift {D : PeriodicDrawing G} (hD : D.IsOrthogonal) (e : G.E
 
 /-- A point shared by two routes is an actual shared endpoint if the edges share a vertex
 copy placed at that point. -/
-def IsSharedEndpoint (e f : G.EdgeCopy) (p : ℝ × ℝ) : Prop :=
+@[expose] def IsSharedEndpoint (e f : G.EdgeCopy) (p : ℝ × ℝ) : Prop :=
   ∃ v, (v = e.source ∨ v = e.target) ∧ (v = f.source ∨ v = f.target) ∧
     p = realPoint (D.liftPoint v)
 
