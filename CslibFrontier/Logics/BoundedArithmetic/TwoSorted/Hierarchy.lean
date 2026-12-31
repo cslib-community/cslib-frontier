@@ -455,13 +455,7 @@ theorem sigmaIB_ind {i : ℕ} (M : TViModel.{u} i) {Δ : List Sort2}
     (hstep : ∀ x : M.Num, φ.Realize M.toL2Interp (ScopedEnv.cons x ρ) →
       φ.Realize M.toL2Interp (ScopedEnv.cons (M.add x M.one) ρ))
     (y : M.Num) : φ.Realize M.toL2Interp (ScopedEnv.cons y ρ) := by
-  obtain ⟨Y, hYlen, hYbit⟩ := M.exists_fullStr y
-  have hYeq : M.len Y = y := by
-    refine M.b7 _ _ hYlen (M.not_lt_iff_le.mp fun hlt => ?_)
-    have hy0 : y ≠ M.zero := fun h => M.not_lt_zero (M.len Y) (h ▸ hlt)
-    obtain ⟨p, _, hp⟩ := M.b12 hy0
-    exact M.not_lt_of_le (M.le_of_lt_succ (hp.symm ▸ hlt))
-      (M.l1 Y p ((hYbit p).mpr (hp ▸ M.lt_succ_self p)))
+  obtain ⟨Y, hYeq, _⟩ := M.exists_fullStr y
   let r : ∀ {s : Sort2}, ScopedVar (.num :: Δ) s → ScopedVar (.num :: .str :: Δ) s
     | _, .here => .here
     | _, .there v => .there (.there v)
@@ -582,7 +576,7 @@ theorem sigmaIB_smin {i : ℕ} (M : TViModel.{u} (i + 1)) {Δ : List Sort2}
   obtain ⟨Wstar, hWleF, hWsat, hWmax⟩ :=
     M.sigmaIB_smax ψ hψ ρn (M.strLe_fullStr_of_len_le hWYlen hFbit) hWY_sat
   obtain ⟨X, hXlen, hXbit, hφX⟩ := (hreal Wstar).mp hWsat
-  have hWlen : M.le (M.len Wstar) n := M.le_trans (M.len_le_of_strLe hWleF) hFlen
+  have hWlen : M.le (M.len Wstar) n := hFlen ▸ M.len_le_of_strLe hWleF
   have hXY : M.strLe X Y := M.strLe_iff_not_strLt.mpr fun hYX =>
     hWmax WY (M.strLt_bitFlip hXlen hWlen hWYbit
       (fun j hj => by rw [hXbit j hj, not_not]) hYX)
@@ -1017,7 +1011,7 @@ theorem sigma0B_bitRec {i : ℕ} (M : TViModel.{u} i) {Δ : List Sort2}
   · intro W W' hWF hsucc ih
     obtain ⟨j, hjy, hall, hnbit, heval⟩ := (realize_bitRecSindF M.toL2Interp φ ρ W y).mp ih
     obtain ⟨a, hay, haj⟩ := exists_revIdx M.toViModel hjy
-    rcases M.isAddPow2_zero_of_isStrSucc (M.le_trans (M.len_le_of_strLe (Or.inr hWF)) hFlen) hsucc
+    rcases M.isAddPow2_zero_of_isStrSucc (hFlen ▸ M.len_le_of_strLe (Or.inr hWF)) hsucc
       with ⟨q, _, _, _, hqlow, _, hW'bit⟩
     have hqa : M.le q a := M.not_lt_iff_le.mp fun haq =>
       hnbit ((realize_revTopF M.toViModel ρ W hjy hay haj).mpr (hqlow a (M.b9 a) haq))
@@ -1075,7 +1069,7 @@ theorem sigmaIB_comp {i : ℕ} (M : TViModel.{u} i) {Δ : List Sort2}
     obtain ⟨X, hXleF, hXsat, hXmax⟩ := M.sigmaIB_smax ψ ⟨by trivial, hφ.ren skip2Ren⟩ ρy
       (M.strLe_fullStr_of_len_le (hElen.symm ▸ M.b9 y) hFbit)
       ((hreal E).mpr fun z _ h => absurd h (hEbit z))
-    have hXlen : M.le (M.len X) y := M.le_trans (M.len_le_of_strLe hXleF) hFlen
+    have hXlen : M.le (M.len X) y := hFlen ▸ M.len_le_of_strLe hXleF
     refine ⟨X, hXlen, fun z => ⟨fun hXz =>
       ⟨M.lt_of_lt_of_le (M.l1 X z hXz) hXlen, (hreal X).mp hXsat z
         (M.lt_of_lt_of_le (M.l1 X z hXz) hXlen) hXz⟩, fun ⟨hzy, hφz⟩ => ?_⟩⟩
