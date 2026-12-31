@@ -29,6 +29,7 @@ register_result "set-circuit-mc21-tt-hard" where
   corollaries := [
     Cslib.SetCircuit.Hardness.exists_witness,
     exists_reduction_exists_circuit,
+    exists_reduction_MC,
     manyOneReducible_halting_MC,
     manyOneReducible_not_halting_MC,
     not_rePred_MC,
@@ -55,5 +56,6 @@ register_result "set-circuit-mc21-tt-hard" where
     multi-tape Turing machines by Minsky counter machines and compiling these to Fractran \
     (Conway). The power of three Q above every numerator is 3^L instead of the least one, and the \
     exponent A of Lemma 7.6 is built explicitly instead of by counting. The corollaries give \
-    Corollary 3.3's consequence that MC and MC_{2,1} are neither computably enumerable nor \
-    co-computably enumerable, from many-one reductions of the halting set and its complement."
+    the same reduction to the unrestricted problem MC, and Corollary 3.3's consequence that MC \
+    and MC_{2,1} are neither computably enumerable nor co-computably enumerable, from many-one \
+    reductions of the halting set and its complement."

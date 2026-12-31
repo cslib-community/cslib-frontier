@@ -27,7 +27,9 @@ admissibility kernel `Cslib.Complexity.TruthTableReducibleBy` with computability
 
 * `Cslib.Complexity.TTReducible.of_manyOneReducible`: computable many-one reductions are
   truth-table reductions.
-* `Cslib.Complexity.TTReducible.compl_right`: `A ≤_tt B` gives `A ≤_tt Bᶜ`.
+* `Cslib.Complexity.TTReducible.refl`: `A ≤_tt A`.
+* `Cslib.Complexity.TTReducible.compl_left`, `Cslib.Complexity.TTReducible.compl_right`:
+  `A ≤_tt B` gives `Aᶜ ≤_tt B` and `A ≤_tt Bᶜ`.
 
 ## References
 
@@ -56,6 +58,15 @@ theorem of_manyOneReducible {A : Set α} {B : Set β}
     ((Primrec.list_headI.comp Primrec.snd).of_eq fun x => by
       rcases x with ⟨_, _ | ⟨_, _⟩⟩ <;> rfl).to_comp⟩)
     ⟨f, hf, hAB⟩
+
+/-- Every set truth-table reduces to itself. -/
+theorem refl (A : Set α) : TTReducible A A :=
+  of_manyOneReducible (manyOneReducible_refl _)
+
+/-- Negating the combiner gives a reduction of the complement. -/
+theorem compl_left {A : Set α} {B : Set β} (h : TTReducible A B) : TTReducible Aᶜ B :=
+  TruthTableReducibleBy.compl_left
+    (fun _ _ _ ⟨hr, hq, hd⟩ => ⟨hr, hq, Primrec.not.to_comp.comp hd⟩) h
 
 /-- Negating the answers gives a reduction to the complement. -/
 theorem compl_right {A : Set α} {B : Set β} (h : TTReducible A B) : TTReducible A Bᶜ :=
