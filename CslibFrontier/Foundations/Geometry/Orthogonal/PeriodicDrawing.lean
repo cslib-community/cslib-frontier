@@ -90,7 +90,8 @@ def cellOffset (z : Fin d → ℤ) : Point :=
   ((D.gridSize : ℤ) * coordinate z 0, (D.gridSize : ℤ) * coordinate z 1)
 
 /-- The same grid size gives the same period offsets, independently of the routes. -/
-theorem cellOffset_eq_of_gridSize_eq {D D' : PeriodicDrawing G} (h : D.gridSize = D'.gridSize)
+theorem cellOffset_eq_of_gridSize_eq {W : Type*} {H : PeriodicGraph W d}
+    {D : PeriodicDrawing G} {D' : PeriodicDrawing H} (h : D.gridSize = D'.gridSize)
     (z : Fin d → ℤ) : D.cellOffset z = D'.cellOffset z := by
   simp only [cellOffset, h]
 
