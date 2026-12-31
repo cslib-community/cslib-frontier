@@ -259,6 +259,11 @@ noncomputable def inputLaw (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y))
     PMF ((X × Fin P.aliceCoins) × (Y × Fin P.bobCoins)) :=
   μ.bind fun xy => P.rhoA.bind fun rA => P.rhoB.map fun rB => ((xy.1, rA), (xy.2, rB))
 
+theorem inputLaw_eq (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
+    P.inputLaw μ =
+      μ.bind fun xy => P.rhoA.bind fun rA => P.rhoB.map fun rB => ((xy.1, rA), (xy.2, rB)) := by
+  rw [inputLaw]
+
 theorem inputLaw_apply (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y))
     (x : X) (rA : Fin P.aliceCoins) (y : Y) (rB : Fin P.bobCoins) :
     P.inputLaw μ ((x, rA), (y, rB)) = μ (x, y) * P.rhoA rA * P.rhoB rB := by
