@@ -72,9 +72,7 @@ plus 2 extra levels for independent anchoring masks supporting BVY17 anchored pa
 * `Cslib.PCP.CL.exists_desc_of_computableInO_factored`,
   `Cslib.PCP.CL.exists_desc_of_computableInPolyTime`: realize factored `ComputableInOWithOutput`
   and `ComputableInPolyTime` functions as `Universal.Desc`s with explicit `DescTimeBoundAt`.
-* `Cslib.PCP.CL.computableInPolyTime_polyClock`,
-  `Cslib.PCP.CL.computableInPolyTime_polyClock_add`,
-  `Cslib.PCP.CL.computableInPolyTime_polyClock_comp`: polynomial-time certificates for derived
+* `Cslib.PCP.CL.computableInPolyTime_polyClock`: polynomial-time certificate for derived
   polynomial index clocks `C * (T n + (encNat n).length + 1) ^ K`.
 * `Cslib.PCP.CL.computableInO_factored_pair`, `Cslib.PCP.CL.computableInO_factored_comp_polyTime`,
   `Cslib.PCP.CL.computableInO_runWord_raw`, `Cslib.PCP.CL.computableInO_runWord_of_factored`,
@@ -466,26 +464,7 @@ theorem computableInPolyTime_polyClock {T : ℕ → ℕ}
     ComputableInPolyTime.binary_pow' hbase (ComputableInPolyTime.const K)
   polytime
 
-/-- Two-clock polynomial-time certificate for `n ↦ C * (T₁ n + T₂ n + (encNat n).length + 1) ^ K`,
-matching the output clock of `CLSampler.exists_directSum`. -/
-theorem computableInPolyTime_polyClock_add {T₁ T₂ : ℕ → ℕ}
-    (hT₁ : ComputableInPolyTime T₁ encNat encNat)
-    (hT₂ : ComputableInPolyTime T₂ encNat encNat) (C K : ℕ) :
-    ComputableInPolyTime (fun n => C * (T₁ n + T₂ n + (encNat n).length + 1) ^ K)
-      encNat encNat :=
-  computableInPolyTime_polyClock (T := fun n => T₁ n + T₂ n) (by polytime) C K
-
-/-- Reindexed polynomial-time certificate for `n ↦ C * (T (idx n) + (encNat n).length + 1) ^ K`,
-matching the output clock of `CLSampler.exists_reindex`. -/
-theorem computableInPolyTime_polyClock_comp {T idx : ℕ → ℕ}
-    (hT : ComputableInPolyTime T encNat encNat)
-    (hidx : ComputableInPolyTime idx encNat encNat) (C K : ℕ) :
-    ComputableInPolyTime (fun n => C * (T (idx n) + (encNat n).length + 1) ^ K)
-      encNat encNat :=
-  computableInPolyTime_polyClock (hT.comp hidx) C K
-
-/-- Combine two polynomial-clock bounds over a common base `M ≥ 1` by addition. -/
-theorem polyClock_add_le {a b C₁ C₂ K₁ K₂ M : ℕ} (hM : 1 ≤ M)
+private theorem polyClock_add_le {a b C₁ C₂ K₁ K₂ M : ℕ} (hM : 1 ≤ M)
     (ha : a ≤ C₁ * M ^ K₁) (hb : b ≤ C₂ * M ^ K₂) :
     a + b ≤ (C₁ + C₂) * M ^ max K₁ K₂ := by
   have h1 := ha.trans (Nat.mul_le_mul_left C₁ (Nat.pow_le_pow_right hM (le_max_left K₁ K₂)))
@@ -493,32 +472,12 @@ theorem polyClock_add_le {a b C₁ C₂ K₁ K₂ M : ℕ} (hM : 1 ≤ M)
   rw [Nat.add_mul]
   exact Nat.add_le_add h1 h2
 
-/-- Absorb an additive `+ 1` and multiplicative constant into a polynomial-clock bound over
-`M ≥ 1`. -/
-theorem polyClock_succ_mul_le {a c C K M : ℕ} (hM : 1 ≤ M) (ha : a ≤ C * M ^ K) :
+private theorem polyClock_succ_mul_le {a c C K M : ℕ} (hM : 1 ≤ M) (ha : a ≤ C * M ^ K) :
     c * (a + 1) ≤ c * (C + 1) * M ^ K := by
   have h1 : 1 ≤ M ^ K := Nat.one_le_pow K M hM
   have h2 : a + 1 ≤ (C + 1) * M ^ K := by nlinarith
   rw [Nat.mul_assoc]
   exact Nat.mul_le_mul_left c h2
-
-/-- Compose a nested polynomial clock `C * (a + L + 1) ^ K` with a bound `a ≤ Ca * M ^ Ka` over
-`M ≥ L + 1`. -/
-theorem polyClock_comp_le {a Ca Ka C K L M : ℕ} (hL : L + 1 ≤ M)
-    (ha : a ≤ Ca * M ^ Ka) :
-    C * (a + L + 1) ^ K ≤ C * (Ca + 1) ^ K * M ^ (max 1 Ka * K) := by
-  have hM : 1 ≤ M := le_trans (Nat.succ_pos L) hL
-  have hbase : a + L + 1 ≤ (Ca + 1) * M ^ max 1 Ka := by
-    have hL' : L + 1 ≤ 1 * M ^ 1 := by simpa only [one_mul, pow_one] using hL
-    have h := polyClock_add_le hM hL' ha
-    rw [Nat.add_comm 1 Ca, Nat.add_comm (L + 1) a] at h
-    simpa only [Nat.add_assoc] using h
-  have hpow : (a + L + 1) ^ K ≤ (Ca + 1) ^ K * M ^ (max 1 Ka * K) := by
-    calc (a + L + 1) ^ K ≤ ((Ca + 1) * M ^ max 1 Ka) ^ K := Nat.pow_le_pow_left hbase K
-      _ = (Ca + 1) ^ K * (M ^ max 1 Ka) ^ K := Nat.mul_pow _ _ K
-      _ = (Ca + 1) ^ K * M ^ (max 1 Ka * K) := by rw [← Nat.pow_mul]
-  rw [Nat.mul_assoc]
-  exact Nat.mul_le_mul_left C hpow
 
 /-- Pairing two factored `ComputableInOWithOutput` computations preserves factored bounds. -/
 theorem computableInO_factored_pair {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}

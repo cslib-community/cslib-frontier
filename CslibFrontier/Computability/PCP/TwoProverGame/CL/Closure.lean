@@ -1062,27 +1062,47 @@ theorem eval_truncate_marginalize (P : CLFun F ι ℓ) (k j : ℕ) (x : ι → F
 
 /-- Every output in the image of `((P.marginalize k).truncate j).eval` also lies in the image of
 `(P.truncate j).eval`. -/
-theorem SupportedOn.exists_eval_truncate_eq_marginalize {P : CLFun F ι ℓ} {T : Finset ι}
-    (hP : P.SupportedOn T) (k j : ℕ) (x : ι → F) :
+theorem exists_eval_truncate_eq_marginalize (P : CLFun F ι ℓ) (k j : ℕ) (x : ι → F) :
     ∃ x' : ι → F, (P.truncate j).eval x' = ((P.marginalize k).truncate j).eval x := by
-  induction k generalizing ℓ P T j x with
-  | zero => exact ⟨0, by simp⟩
-  | succ k ih =>
-    cases j with
-    | zero => exact ⟨0, by simp⟩
-    | succ j =>
-      cases P with
+  have hgen : ∀ {ℓ : ℕ} (P : CLFun F ι ℓ) (U : Finset ι) (j : ℕ) (x : ι → F),
+      regProj U x = 0 →
+      ∃ x' : ι → F, regProj U x' = 0 ∧
+        (P.truncate j).eval x' = ((P.marginalize k).truncate j).eval x := by
+    induction k with
+    | zero =>
+      intro _ _ _ _ _ _
+      exact ⟨0, by simp⟩
+    | succ k ih =>
+      intro ℓ P U j x hx
+      cases j with
       | zero => exact ⟨0, by simp⟩
-      | cons S L₁ next =>
-        obtain ⟨x', hx'⟩ := ih (hP.2 (L₁ x)) j (regComplProj S x)
-        refine ⟨regProj S x + regProj (T \ S) x', ?_⟩
-        have hL : L₁ (regProj S x + regProj (T \ S) x') = L₁ x := by
-          rw [RegLinear.map_add, L₁.apply_regProj, ← L₁.reads_only (regProj (T \ S) x'),
-            regProj_regProj_of_disjoint Finset.disjoint_sdiff, L₁.map_zero, add_zero]
-        have hC : regProj (T \ S) (regComplProj S (regProj S x + regProj (T \ S) x')) =
-            regProj (T \ S) x' := funext fun i => by by_cases hi : i ∈ T \ S <;> simp [hi]
-        simp only [CLFun.marginalize, truncate_succ_cons, eval_cons, hL]
-        rw [eq_of_regProj_eq ((hP.2 (L₁ x)).truncate j).eval_reads_only hC, hx']
+      | succ j =>
+        cases P with
+        | zero => exact ⟨0, by simp⟩
+        | cons S L₁ next =>
+          have hUS : regProj (U ∪ S) (regComplProj S x) = 0 := by
+            have hsub : (U ∪ S) \ S ⊆ U := fun i hi =>
+              (Finset.mem_union.mp (Finset.mem_sdiff.mp hi).1).resolve_right
+                (Finset.mem_sdiff.mp hi).2
+            rw [regProj_regComplProj, ← regProj_regProj_of_subset hsub, hx, map_zero]
+          obtain ⟨y', hy'U, hy'⟩ := ih (next (L₁ x)) (U ∪ S) j (regComplProj S x) hUS
+          have hSy' : regProj S y' = 0 := by
+            rw [← regProj_regProj_of_subset Finset.subset_union_right, hy'U, map_zero]
+          have hUy' : regProj U y' = 0 := by
+            rw [← regProj_regProj_of_subset Finset.subset_union_left, hy'U, map_zero]
+          have hL : L₁ (regProj S x + y') = L₁ x := by
+            rw [RegLinear.map_add, L₁.apply_regProj, ← L₁.reads_only y', hSy', L₁.map_zero,
+              add_zero]
+          have hC : regComplProj S (regProj S x + y') = y' := by
+            have hcompl : regComplProj S y' = y' := by
+              simpa [hSy'] using regProj_add_regComplProj S y'
+            rw [map_add, regComplProj_regProj, Finset.sdiff_self, regProj_empty, zero_add, hcompl]
+          refine ⟨regProj S x + y', ?_, ?_⟩
+          · rw [map_add, regProj_regProj, Finset.inter_comm, ← regProj_regProj, hx, map_zero,
+              hUy', add_zero]
+          · simp only [CLFun.marginalize, truncate_succ_cons, eval_cons, hL, hC, hy']
+  obtain ⟨x', _, hx'⟩ := hgen P ∅ j x (regProj_empty x)
+  exact ⟨x', hx'⟩
 
 /-- On any valid prefix `u = ((P.marginalize k).truncate j).eval x`, `factorOfPrefix j` of
 `P.marginalize k` agrees with `P.factorOfPrefix j`. -/
