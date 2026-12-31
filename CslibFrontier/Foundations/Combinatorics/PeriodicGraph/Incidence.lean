@@ -55,6 +55,24 @@ cell is shifted back by the protoedge offset. -/
     (i : Incidence (Fin G.edges.length)) (z : Fin d → ℤ) : Incidence G.EdgeCopy :=
   ⟨⟨i.edge, if i.atTarget then z - G.edges[i.edge].offset else z⟩, i.atTarget⟩
 
+/-- Shift the edge copy and retain its endpoint choice. -/
+@[expose] def Incidence.translate (i : Incidence G.EdgeCopy) (z : Fin d → ℤ) :
+    Incidence G.EdgeCopy := ⟨i.edge.translate z, i.atTarget⟩
+
+/-- Shifting an edge end shifts its vertex copy by the same lattice vector. -/
+theorem Incidence.vertexCopy_translate (i : Incidence G.EdgeCopy) (z : Fin d → ℤ) :
+    (i.translate z).vertexCopy = i.vertexCopy.translate z := by
+  cases h : i.atTarget <;>
+    simp [Incidence.translate, vertexCopy, h, EdgeCopy.source_translate, EdgeCopy.target_translate]
+
+/-- Every lifted incidence is a translate of the same protoincidence at cell zero. -/
+theorem liftIncidence_eq_translate (G : PeriodicGraph V d)
+    (i : Incidence (Fin G.edges.length)) (z : Fin d → ℤ) :
+    G.liftIncidence i z = (G.liftIncidence i 0).translate z := by
+  obtain ⟨i, b⟩ := i
+  cases b <;>
+    simp [liftIncidence, Incidence.translate, EdgeCopy.translate, sub_eq_add_neg, add_comm]
+
 /-- Lifting a protoincidence places the chosen end in the specified endpoint cell. -/
 theorem liftIncidence_vertexCopy (G : PeriodicGraph V d)
     (i : Incidence (Fin G.edges.length)) (z : Fin d → ℤ) :

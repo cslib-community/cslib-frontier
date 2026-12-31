@@ -56,6 +56,14 @@ theorem support_incidenceRoute (D : PeriodicDrawing G) (i : PeriodicGraph.Incide
     support (D.incidenceRoute i) = support (D.liftRoute i.edge) := by
   cases h : i.atTarget <;> simp [incidenceRoute, h, support_reverse]
 
+/-- Translating an incidence translates its entire outward-oriented route. -/
+theorem incidenceRoute_translate (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence G.EdgeCopy) (z : Fin d → ℤ) :
+    D.incidenceRoute (i.translate z) = translate (D.cellOffset z) (D.incidenceRoute i) := by
+  cases h : i.atTarget <;>
+    simp [incidenceRoute, PeriodicGraph.Incidence.translate, h, liftRoute_translate,
+      translate, List.map_reverse]
+
 private theorem liftRoute_simple {D : PeriodicDrawing G} (hD : D.IsDrawing) (e : G.EdgeCopy) :
     ∃ h : 2 ≤ (D.liftRoute e).length, (toPolygonalRoute (D.liftRoute e) h).IsSimple := by
   obtain ⟨hp, hs⟩ := hD.simple e.index
@@ -90,6 +98,14 @@ For a malformed route with no next point, use the direction at a zero displaceme
 /-- Every exit direction belongs to the four cardinal directions. -/
 theorem exitDirection_unit (D : PeriodicDrawing G) (i : PeriodicGraph.Incidence G.EdgeCopy) :
     UnitVector (D.exitDirection i) := direction_unit _ _
+
+/-- The outgoing direction of an incidence depends only on its orbit. -/
+theorem exitDirection_translate (D : PeriodicDrawing G) (i : PeriodicGraph.Incidence G.EdgeCopy)
+    (z : Fin d → ℤ) : D.exitDirection (i.translate z) = D.exitDirection i := by
+  rw [exitDirection, exitDirection, PeriodicGraph.Incidence.vertexCopy_translate,
+    liftPoint_translate, incidenceRoute_translate]
+  simp only [translate, List.getElem?_map]
+  cases (D.incidenceRoute i)[1]? <;> simp [direction]
 
 private theorem incidenceRoute_first {D : PeriodicDrawing G} (hD : D.IsDrawing)
     (i : PeriodicGraph.Incidence G.EdgeCopy) :
