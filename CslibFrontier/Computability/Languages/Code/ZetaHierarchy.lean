@@ -58,22 +58,6 @@ variable {α : Type*} [Inhabited α]
 
 /-! ### Theorem 4.6: uniformly synchronous codes are ζ-codes -/
 
-/-- Moving the origin of a bi-infinite concatenation of nonempty words `n` words to the right
-moves it by the total length of the words `φ 0, …, φ (n - 1)`. -/
-private theorem zetaFlatten_natCast_add {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (n : ℕ) (m : ℤ) :
-    zetaFlatten (fun i => φ (n + i)) m =
-      zetaFlatten φ ((⟨fun k => φ k⟩ : ωSequence (List α)).cumLen n + m) := by
-  induction n generalizing m with
-  | zero => simp
-  | succ n ih =>
-    have := zetaFlatten_one_add (φ := fun i => φ (n + i)) (fun i => hφ _) m
-    rw [show (fun i => φ (((n + 1 : ℕ) : ℤ) + i)) = fun i => φ (n + (1 + i)) from
-      funext fun i => by congr 1; push_cast; omega, this, add_zero, ih, cumLen_succ]
-    congr 1
-    push_cast
-    change _ = _ + ((φ n).length : ℤ) + m
-    omega
-
 /-- The synchronization step of the proof of Theorem 4.6 for right-infinite words: if `b` is a
 factorization of the suffix after position `r` of the right-infinite word factorized by `a`,
 over a uniformly synchronous code with delay `d`, then `a` has a cut point where `b` has its

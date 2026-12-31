@@ -132,8 +132,8 @@ letter has been marked on both tracks. -/
     DFA (α × Bool × Bool)
       (((Option (Option σ) × Option (Option σ)) × ULift.{v} Bool) ×
         ULift.{v} (Bool × Bool × Bool)) where
-  step := fun (s, f) x => ((pairDFA M).step s x,
-    ⟨(f.down.1 || x.2.1, f.down.2.1 || x.2.2, f.down.2.2 || (x.2.1 && x.2.2))⟩)
+  step := fun (s, ⟨(f₁, f₂, f₃)⟩) x => ((pairDFA M).step s x,
+    ⟨(f₁ || trackMark₁ x, f₂ || trackMark₂ x, f₃ || (trackMark₁ x && trackMark₂ x))⟩)
   start := ((pairDFA M).start, ⟨(false, false, false)⟩)
   accept := ∅
 
@@ -142,8 +142,8 @@ on the second track, and on both. -/
 theorem zetaDFA_evalFrom (s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool)
     (f₁ f₂ f₃ : Bool) (z : List (α × Bool × Bool)) :
     (zetaDFA M).evalFrom (s, ⟨(f₁, f₂, f₃)⟩) z =
-      ((pairDFA M).evalFrom s z, ⟨(f₁ || z.any (·.2.1), f₂ || z.any (·.2.2),
-        f₃ || z.any fun x => x.2.1 && x.2.2)⟩) := by
+      ((pairDFA M).evalFrom s z, ⟨(f₁ || z.any trackMark₁, f₂ || z.any trackMark₂,
+        f₃ || z.any fun x => trackMark₁ x && trackMark₂ x)⟩) := by
   induction z generalizing s f₁ f₂ f₃ with
   | nil => simp
   | cons x z ih =>
@@ -155,14 +155,14 @@ second track not dead, together with a loop from `s` back to `s` that marks both
 marks no letter on both tracks. -/
 @[expose] def HasDisjointCycle : Prop :=
   ∃ s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool,
-    s.1.1 = some none ∧ s.1.2 ≠ none ∧
+    pairCut₁ s = some none ∧ pairCut₂ s ≠ none ∧
       ReachesFrom (zetaDFA M) (s, ⟨(false, false, false)⟩) (· = (s, ⟨(true, true, false)⟩))
 
 instance instDecidableHasDisjointCycle [Fintype α] [Fintype σ] [DecidableEq σ] :
     Decidable (HasDisjointCycle M) :=
   haveI : DecidableEq (ULift.{v} (Bool × Bool × Bool)) := inferInstance
   haveI : DecidablePred fun s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool =>
-      s.1.1 = some none ∧ s.1.2 ≠ none ∧
+      pairCut₁ s = some none ∧ pairCut₂ s ≠ none ∧
         ReachesFrom (zetaDFA M) (s, ⟨(false, false, false)⟩)
           (· = (s, ⟨(true, true, false)⟩)) := fun s =>
     haveI := instDecidableReachesFrom (zetaDFA M) (s, ⟨(false, false, false)⟩)
@@ -266,24 +266,6 @@ theorem hasDisjointCycle_of_offset [Inhabited α] [Finite σ] {ls ls' : ωSequen
     exact cutDFA_evalFrom_take_ne_none M h' _
 
 /-! ### A sufficient condition for ζ-codes -/
-
-/-- Moving the origin of a bi-infinite concatenation of nonempty words `n` words to the right
-moves it by the total length of the words `φ 0, …, φ (n - 1)` (a copy of a private lemma of
-`ZetaHierarchy`). -/
-private theorem zetaFlatten_natCast_add [Inhabited α] {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ [])
-    (n : ℕ) (m : ℤ) :
-    zetaFlatten (fun i => φ (n + i)) m =
-      zetaFlatten φ ((⟨fun k => φ k⟩ : ωSequence (List α)).cumLen n + m) := by
-  induction n generalizing m with
-  | zero => simp
-  | succ n ih =>
-    have := zetaFlatten_one_add (φ := fun i => φ (n + i)) (fun i => hφ _) m
-    rw [show (fun i => φ (((n + 1 : ℕ) : ℤ) + i)) = fun i => φ (n + (1 + i)) from
-      funext fun i => by congr 1; push_cast; omega, this, add_zero, ih, ωSequence.cumLen_succ]
-    congr 1
-    push_cast
-    change _ = _ + ((φ n).length : ℤ) + m
-    omega
 
 /-- **ζ-codes recognized by automata, a sufficient condition** (original). If `M.accepts` is an
 ω-code and a `(−ω)`-code, and `pairDFA M` has no disjoint cycle, then `M.accepts` is a ζ-code.
