@@ -605,12 +605,27 @@ open RSResilientParams
 
 /-- **Braverman bridge (resilience)** for `RSResilientParams.rsResilientCircuit` at depth 3. -/
 theorem isKWiseResilient_rsResilient (P : RSResilientParams) (hp : Nat.Prime P.p)
-    (hw : P.w < P.p) (hℓ : 1 ≤ P.ℓ) {r q t : ℕ} (hr : 2 ≤ r)
-    (hsize : 2 * (P.numParts * (P.p + 1) + 1) + 6 ≤ 2 ^ r)
-    (hfan : max P.numParts (max P.p P.w) ≤ 2 ^ r - 1) (ht : (64 * r) ^ 196 ≤ t) :
+    (hw : P.w < P.p) (hℓ : 1 ≤ P.ℓ) {r q t : ℕ}
+    (hsize : 2 * (P.numParts * (P.p + 1) + 1) + 6 ≤ 2 ^ r) (ht : (64 * r) ^ 196 ≤ t) :
     let τ := (2 : ℝ) ^ (P.ℓ - 1) + (2 : ℝ) ^ P.w * ((q : ℝ) / P.p) ^ (P.ℓ - 1)
     IsKWiseResilient t q ((P.numParts : ℝ) * (1 - (2⁻¹ : ℝ) ^ P.w) ^ (P.p - q) *
       ((2⁻¹ : ℝ) ^ P.w * (τ * (q : ℝ))) + 1 / 2 ^ r) (P.rsResilient hp.pos) := by
+  rcases Nat.eq_zero_or_pos P.mG with hmG0 | hmG
+  · have hconst : P.rsResilient hp.pos = fun _ => true := funext fun x =>
+      ((P.toEquiPartitionFamily hp.pos).designTribes_eq_true_iff x).mpr fun α =>
+        absurd α.isLt (by simp [toEquiPartitionFamily, numParts, hmG0])
+    have hu0 : (P.numParts : ℝ) = 0 := by simp [numParts, hmG0]
+    exact fun Q hQ D hD => (hconst ▸ isKWiseResilient_const t q true Q hQ D hD).trans (by
+      rw [hu0, zero_mul, zero_mul, zero_add]
+      positivity)
+  have hr : 2 ≤ r := by
+    by_contra h
+    have hpow : 2 ^ r ≤ 2 ^ 1 := Nat.pow_le_pow_right two_pos (by omega)
+    omega
+  have hp_le : P.p ≤ P.numParts :=
+    (Nat.le_self_pow (by omega) P.p).trans (Nat.le_mul_of_pos_left _ hmG)
+  have hnum_le : P.numParts ≤ P.numParts * (P.p + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have hfan : max P.numParts (max P.p P.w) ≤ 2 ^ r - 1 := by omega
   have hf : (fun x => (P.rsResilientCircuit hp.pos).eval Unbounded.interpretation x 0) =
       P.rsResilient hp.pos := funext (P.eval_rsResilientCircuit hp.pos)
   exact hf ▸ isKWiseResilient_of_isResilient (d := 3) hr (P.rsResilientCircuit hp.pos)
@@ -621,12 +636,26 @@ theorem isKWiseResilient_rsResilient (P : RSResilientParams) (hp : Nat.Prime P.p
 
 /-- **Braverman bridge (bias)** for `RSResilientParams.rsResilientCircuit` at depth 3. -/
 theorem abs_sum_bitVal_rsResilient_sub_half_le (P : RSResilientParams) (hp : 0 < P.p)
-    {D : PMF (BitString P.inputLen)} {r t : ℕ} {ε₁ : ℝ} (hr : 1 ≤ r)
-    (hsize : P.numParts * (P.p + 1) + 1 ≤ 2 ^ r)
-    (hfan : max P.numParts (max P.p P.w) ≤ 2 ^ r - 1)
+    {D : PMF (BitString P.inputLen)} {r t : ℕ} {ε₁ : ℝ}
+    (hsize : P.numParts * (P.p + 1) + 1 ≤ 2 ^ r) (hw : P.w < 2 ^ r)
     (hbias : |𝔼 x, bitVal ℝ (P.rsResilient hp x) - 1 / 2| ≤ ε₁)
     (ht : (64 * r) ^ 91 ≤ t) (hD : IsKWiseIndependent t D) :
     |∑ x, (D x).toReal * bitVal ℝ (P.rsResilient hp x) - 1 / 2| ≤ ε₁ + 1 / 2 ^ r := by
+  rcases Nat.eq_zero_or_pos P.mG with hmG0 | hmG
+  · have hconst (x : BitString P.inputLen) : P.rsResilient hp x = true :=
+      ((P.toEquiPartitionFamily hp).designTribes_eq_true_iff x).mpr fun α =>
+        absurd α.isLt (by simp [toEquiPartitionFamily, numParts, hmG0])
+    simp only [hconst, bitVal_true, mul_one, PMF.sum_toReal,
+      Fintype.expect_const] at hbias ⊢
+    linarith [show (0 : ℝ) ≤ 1 / 2 ^ r by positivity]
+  have hnum_pos : 0 < P.numParts := Nat.mul_pos hmG (Nat.pow_pos hp)
+  have hnum_le : P.numParts ≤ P.numParts * (P.p + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have hp_le : P.p + 1 ≤ P.numParts * (P.p + 1) := Nat.le_mul_of_pos_left _ hnum_pos
+  have hr : 1 ≤ r := by
+    by_contra h
+    have hpow : 2 ^ r ≤ 2 ^ 0 := Nat.pow_le_pow_right two_pos (by omega)
+    omega
+  have hfan : max P.numParts (max P.p P.w) ≤ 2 ^ r - 1 := by omega
   simpa only [P.eval_rsResilientCircuit hp] using abs_sum_bitVal_sub_half_le_of_isKWiseIndependent
     (d := 3) hr (P.rsResilientCircuit hp) ((P.fanInAtMost_rsResilientCircuit hp).mono hfan)
     ((P.size_rsResilientCircuit hp).symm ▸ hsize) (P.depth_rsResilientCircuit_le hp)
