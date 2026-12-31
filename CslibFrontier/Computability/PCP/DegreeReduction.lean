@@ -274,7 +274,8 @@ private theorem card_filter_ne_endpoint_eq_sum [DecidableEq α] (A : E × Bool �
 vertex. -/
 private theorem mul_card_filter_ne_le_card_filter_isRight [DecidableEq α]
     (hH : ∀ v, (H v).spectralExpansion ≤ μ) (A : E × Bool → α) (σ : V → α)
-    (hσ : ∀ v b, #{x : G.Cloud v | A x.val = b} ≤ #{x : G.Cloud v | A x.val = σ v}) :
+    (hσ : ∀ v ∈ univ.image G.endpoint,
+      ∀ b, #{x : G.Cloud v | A x.val = b} ≤ #{x : G.Cloud v | A x.val = σ v}) :
     (1 - μ) * Fintype.card D * #{p | A p ≠ σ (G.endpoint p)} ≤
       #{q ∈ (G.degreeReduce H).toConstraintGraph.unsatEdges A | q.2.isRight} := by
   classical
@@ -284,9 +285,9 @@ private theorem mul_card_filter_ne_le_card_filter_isRight [DecidableEq α]
       = ∑ v ∈ T, (1 - μ) * Fintype.card D * #{x : G.Cloud v | A x.val ≠ σ v} := by
         rw [G.card_filter_ne_endpoint_eq_sum A σ, Nat.cast_sum, mul_sum]
     _ ≤ ∑ v ∈ T, (#(Dis v) : ℝ) := by
-        gcongr with v _
+        gcongr with v hv
         refine le_trans ?_
-          ((H v).mul_card_filter_ne_le_card_filter_ne_neighbor (fun x ↦ A x.val) (hσ v))
+          ((H v).mul_card_filter_ne_le_card_filter_ne_neighbor (fun x ↦ A x.val) (hσ v hv))
         gcongr
         exact hH v
     _ ≤ _ := by
@@ -301,24 +302,24 @@ private theorem mul_card_filter_ne_le_card_filter_isRight [DecidableEq α]
           obtain rfl : v = v' := r.1.property.symm.trans (h.1 ▸ r'.1.property)
           exact Sigma.ext rfl (heq_of_eq (Prod.ext (Subtype.ext h.1) h.2))
 
-/-- **Soundness of degree reduction** [Dinur, Section 3.1][Dinur2005]: if the multigraphs on the
-clouds have spectral expansion at most `μ`, every labelling of the half-edges violates a proportion
-of the darts at least `min 1 ((1 - μ) |D|) / (2 (1 + |D|))` times the value of `G`, whatever the
-alphabet. -/
-theorem le_unsatFrac_degreeReduce [Nonempty α] (hH : ∀ v, (H v).spectralExpansion ≤ μ)
-    (A : E × Bool → α) :
-    min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatVal ≤
+/-- **Pointwise soundness of cloud-plurality decoding on `degreeReduce`**
+[Dinur, Section 3.1][Dinur2005]: if `σ v` maximizes cloud frequency at every vertex `v` touched by
+an edge and the multigraphs on the clouds have spectral expansion at most `μ`, then `A` violates a
+proportion of the darts at least `min 1 ((1 - μ) |D|) / (2 (1 + |D|))` times `G.unsatFrac σ`. -/
+theorem le_unsatFrac_degreeReduce_of_plurality [DecidableEq α]
+    (hH : ∀ v, (H v).spectralExpansion ≤ μ)
+    (A : E × Bool → α) (σ : V → α)
+    (hσ : ∀ v ∈ univ.image G.endpoint,
+      ∀ b, #{x : G.Cloud v | A x.val = b} ≤ #{x : G.Cloud v | A x.val = σ v}) :
+    min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatFrac σ ≤
       (G.degreeReduce H).toConstraintGraph.unsatFrac A := by
   classical
   set c := (1 - μ) * Fintype.card D
   rcases le_or_gt (min 1 c) 0 with hm | hm
   · exact (mul_nonpos_of_nonpos_of_nonneg (div_nonpos_of_nonpos_of_nonneg hm (by positivity))
-      G.unsatVal_nonneg).trans (unsatFrac_nonneg _ _)
+      (G.unsatFrac_nonneg σ)).trans (unsatFrac_nonneg _ _)
   rcases isEmpty_or_nonempty E with _ | _
-  · rw [G.unsatVal_of_isEmpty, mul_zero]
-    exact unsatFrac_nonneg _ _
-  choose σ hσ using fun v ↦ Fintype.exists_forall_card_filter_le_card_filter
-    fun x : G.Cloud v ↦ A x.val
+  · simp [ConstraintGraph.unsatFrac]
   set U := (G.degreeReduce H).toConstraintGraph.unsatEdges A
   have hsplit : (#{q ∈ U | q.2.isLeft} : ℝ) + #{q ∈ U | q.2.isRight} = #U := by
     simpa only [Nat.cast_add, Bool.not_eq_true, Sum.isLeft_eq_false] using
@@ -335,9 +336,24 @@ theorem le_unsatFrac_degreeReduce [Nonempty α] (hH : ∀ v, (H v).spectralExpan
   simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_sum, Fintype.card_unit,
     Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one] at hA
   rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-  nlinarith [Nat.cast_pos (α := ℝ).2 (Fintype.card_pos (α := E)),
-    mul_le_mul_of_nonneg_left (G.card_mul_unsatFrac σ ▸
-      mul_le_mul_of_nonneg_left (G.unsatVal_le σ) (Nat.cast_nonneg _)) hm.le]
+  nlinarith [Nat.cast_pos (α := ℝ).2 (Fintype.card_pos (α := E)), G.card_mul_unsatFrac σ]
+
+/-- **Soundness of degree reduction** [Dinur, Section 3.1][Dinur2005]: if the multigraphs on the
+clouds have spectral expansion at most `μ`, every labelling of the half-edges violates a proportion
+of the darts at least `min 1 ((1 - μ) |D|) / (2 (1 + |D|))` times the value of `G`, whatever the
+alphabet. -/
+theorem le_unsatFrac_degreeReduce [Nonempty α] (hH : ∀ v, (H v).spectralExpansion ≤ μ)
+    (A : E × Bool → α) :
+    min 1 ((1 - μ) * Fintype.card D) / (2 * (1 + Fintype.card D)) * G.unsatVal ≤
+      (G.degreeReduce H).toConstraintGraph.unsatFrac A := by
+  classical
+  rcases le_or_gt (min 1 ((1 - μ) * Fintype.card D)) 0 with hm | hm
+  · exact (mul_nonpos_of_nonpos_of_nonneg (div_nonpos_of_nonpos_of_nonneg hm (by positivity))
+      G.unsatVal_nonneg).trans (unsatFrac_nonneg _ _)
+  choose σ hσ using fun v ↦ Fintype.exists_forall_card_filter_le_card_filter
+    fun x : G.Cloud v ↦ A x.val
+  exact (mul_le_mul_of_nonneg_left (G.unsatVal_le σ) (div_nonneg hm.le (by positivity))).trans
+    (le_unsatFrac_degreeReduce_of_plurality H hH A σ fun v _ => hσ v)
 
 /-- **Soundness of degree reduction** [Dinur, Section 3.1][Dinur2005]: if the multigraphs on the
 clouds have spectral expansion at most `μ`, degree reduction divides the value by at most

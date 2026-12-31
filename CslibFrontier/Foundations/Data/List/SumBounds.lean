@@ -104,4 +104,13 @@ theorem sum_map_eq_sum_map_iff_of_le {α M : Type*} [AddCommMonoid M] [PartialOr
     have hl : ∀ y ∈ l, f y ≤ g y := fun y hy => h y (List.mem_cons_of_mem _ hy)
     rw [add_eq_add_iff_eq_and_eq (h x List.mem_cons_self) (List.sum_le_sum hl), ih hl]
 
+/-- Subtracting a constant `c` from each mapped entry shifts `(l.map f).sum` by `c * l.length`. -/
+theorem sum_map_sub_const {α R : Type*} [Ring R] (l : List α) (f : α → R) (c : R) :
+    (l.map fun a => f a - c).sum = (l.map f).sum - c * l.length := by
+  induction l with
+  | nil => simp
+  | cons a rest ih =>
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.cast_add, Nat.cast_one, ih]
+    rw [sub_add_sub_comm, mul_add, mul_one, add_comm (c * (rest.length : R))]
+
 end Cslib.ForMathlib.List

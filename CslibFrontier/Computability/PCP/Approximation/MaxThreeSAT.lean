@@ -131,7 +131,7 @@ theorem satisfiable_toCNF {g : Graph (α → α → Bool)} (h : (g.toGraph id).S
 /-- **Every violated edge leaves a falsified clause**: an assignment falsifies at least as many
 clauses of the formula as the labelling it writes violates edges, when `pairs` lists all pairs of
 labels. -/
-private theorem card_unsatEdges_le_countUnsat (hpairs : ∀ p, p ∈ pairs) (g : Graph (α → α → Bool))
+theorem card_unsatEdges_le_countUnsat (hpairs : ∀ p, p ∈ pairs) (g : Graph (α → α → Bool))
     (τ : ℕ → Bool) :
     #((g.toGraph id).unsatEdges (readLabel e τ)) ≤ (toCNF e pairs g).countUnsat τ := by
   rw [card_unsatEdges_toGraph, CNF.countUnsat, toCNF, List.countP_flatMap]
@@ -149,7 +149,9 @@ theorem satisfiable_toCNF_iff (hpairs : ∀ p, p ∈ pairs) {g : Graph (α → �
   simpa only [CNF.countUnsat_eq_zero_iff.2 hτ, Nat.le_zero, Finset.card_eq_zero,
     ConstraintGraph.unsatEdges_eq_empty_iff] using card_unsatEdges_le_countUnsat e pairs hpairs g τ
 
-private theorem length_toThreeSAT_toCNF_le (g : Graph (α → α → Bool)) :
+/-- Splitting the constraint-graph CNF to `3`-CNF produces at most
+`|E| · |pairs| · max 1 (2 k - 2)` clauses. -/
+theorem length_toThreeSAT_toCNF_le (g : Graph (α → α → Bool)) :
     (toThreeSAT (toCNF e pairs g)).length ≤
       g.edges.length * (pairs.length * max 1 (2 * k - 2)) := by
   rw [toThreeSAT, CNF.relabel, List.length_map, CNF.length_to3CNF,

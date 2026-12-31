@@ -511,13 +511,21 @@ theorem le_unsatVal_power_of_le (H : ℕ) (hH : 2 * H + 1 < T)
       R.toConstraintGraph.unsatVal_nonneg (R.toConstraintGraph.unsatVal_le _) hδ).trans
       (R.le_unsatFrac_power T q A hH hα hc₀ hc hlam)
 
-/-- The standard killed-walk cutoff supplies first-moment coefficient `(q - 1) / (4 |α|²)`.
-The soundness threshold remains a parameter, independently of the walk length. -/
-theorem le_unsatVal_power_min (hq : 2 ≤ q) (hT : T = 4 * Fintype.card α * (q - 1)) {μ : ℝ}
+/-- Pointwise powering bound with the standard killed-walk cutoff `(q - 1) / (4 |α|²)` and a
+supplied nonnegative threshold `δ`, retaining `δ` in the denominator. -/
+theorem le_unsatFrac_power_min (A : V → WalkLabels D T → α) (hq : 2 ≤ q)
+    (hT : T = 4 * Fintype.card α * (q - 1)) {μ : ℝ}
     (hμ : R.graph.spectralExpansion ≤ μ) (hμ₁ : μ < 1) {δ : ℝ} (hδ : 0 ≤ δ) :
     let c : ℝ := (q - 1) / (4 * Fintype.card α ^ 2)
-    c ^ 2 / (c + T ^ 2 * δ + 2 * T / (1 - μ)) * min R.toConstraintGraph.unsatVal δ ≤
-      (R.power T q).toConstraintGraph.unsatVal := by
+    c ^ 2 / (c + T ^ 2 * δ + 2 * T / (1 - μ)) *
+        min (R.toConstraintGraph.unsatFrac (R.decode T q A)) δ ≤
+      (R.power T q).toConstraintGraph.unsatFrac A := by
+  intro c
+  have hlam : R.graph.spectralExpansion < 1 := hμ.trans_lt hμ₁
+  rcases isEmpty_or_nonempty D with _ | _
+  · rw [show R.toConstraintGraph.unsatFrac (R.decode T q A) = 0 by simp [ConstraintGraph.unsatFrac],
+      min_eq_left hδ, mul_zero]
+    exact (R.power T q).toConstraintGraph.unsatFrac_nonneg A
   set K := Fintype.card α
   have hK : 1 ≤ K := Fintype.card_pos
   have hK' : (1 : ℝ) ≤ K := Nat.one_le_cast.2 hK
@@ -528,14 +536,33 @@ theorem le_unsatVal_power_min (hq : 2 ≤ q) (hT : T = 4 * Fintype.card α * (q 
     nlinarith
   have hsurv : (1 - (q : ℝ)⁻¹) ^ (2 * K * (q - 1) - 1 + 1) ≤ (2 * K : ℝ)⁻¹ :=
     (Nat.sub_add_cancel hm).symm ▸ one_sub_inv_pow_le hq hK
-  refine R.le_unsatVal_power_of_le T q _ hH
-    (hsurv.trans (inv_anti₀ (by positivity) (by linarith))) (by positivity) ?_ hμ hμ₁ hδ
-  calc ((q : ℝ) - 1) / (4 * K ^ 2) = (q - 1) * ((2 * K : ℝ)⁻¹) ^ 2 := by
-        field_simp
-        ring
-    _ ≤ _ := by
-        gcongr
-        linarith [show (K : ℝ)⁻¹ = 2 * (2 * K : ℝ)⁻¹ by field_simp]
+  have hc₀ : 0 ≤ c := div_nonneg (by linarith) (by positivity)
+  have hc : c ≤ ((q : ℝ) - 1) *
+      ((Fintype.card α : ℝ)⁻¹ - (1 - (q : ℝ)⁻¹) ^ (2 * K * (q - 1) - 1 + 1)) ^ 2 := by
+    calc c = (q - 1) * ((2 * K : ℝ)⁻¹) ^ 2 := by
+          dsimp only [c]
+          field_simp
+          ring
+      _ ≤ _ := by
+          gcongr
+          linarith [show (K : ℝ)⁻¹ = 2 * (2 * K : ℝ)⁻¹ by field_simp]
+  exact (mul_min_le_div hc₀ (div_nonneg (by positivity) (sub_pos.2 hlam).le)
+    (by gcongr) (ConstraintGraph.unsatFrac_nonneg _ _) le_rfl hδ).trans
+    (R.le_unsatFrac_power T q A hH
+      (hsurv.trans (inv_anti₀ (by positivity) (by linarith))) hc₀ hc hlam)
+
+/-- The standard killed-walk cutoff supplies first-moment coefficient `(q - 1) / (4 |α|²)`.
+The soundness threshold remains a parameter, independently of the walk length. -/
+theorem le_unsatVal_power_min (hq : 2 ≤ q) (hT : T = 4 * Fintype.card α * (q - 1)) {μ : ℝ}
+    (hμ : R.graph.spectralExpansion ≤ μ) (hμ₁ : μ < 1) {δ : ℝ} (hδ : 0 ≤ δ) :
+    let c : ℝ := (q - 1) / (4 * Fintype.card α ^ 2)
+    c ^ 2 / (c + T ^ 2 * δ + 2 * T / (1 - μ)) * min R.toConstraintGraph.unsatVal δ ≤
+      (R.power T q).toConstraintGraph.unsatVal :=
+  ((R.power T q).toConstraintGraph.le_unsatVal_iff).2 fun A ↦
+    (mul_le_mul_of_nonneg_left (min_le_min_right δ (R.toConstraintGraph.unsatVal_le _)) (by
+      have hq' : (1 : ℝ) ≤ q - 1 := by cast_linarith [hq]
+      have hμ' : 0 < 1 - μ := sub_pos.2 hμ₁
+      positivity)).trans (R.le_unsatFrac_power_min T q A hq hT hμ hμ₁ hδ)
 
 /-- **The powering bound** [Dinur, Section 5][Dinur2005]: the standard cutoff gains a factor
 linear in `q`, up to threshold `1 / T²`. The more precise `le_unsatVal_power_min` permits larger

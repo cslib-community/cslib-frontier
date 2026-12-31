@@ -201,20 +201,40 @@ theorem satisfiable_addTrivial_iff :
 
 variable [Fintype V] [Fintype D] [Fintype D']
 
+/-- **Adding edges with constraints that always hold** scales the unsatisfied fraction of any
+labelling `σ` by `|D| / (|D| + |D'|)`. -/
+theorem unsatFrac_addTrivial (σ : V → α) :
+    (R.addTrivial H).toConstraintGraph.unsatFrac σ =
+      Fintype.card D / (Fintype.card D + Fintype.card D') * R.toConstraintGraph.unsatFrac σ := by
+  rw [addTrivial, toConstraintGraph_union, ConstraintGraph.unsatFrac_comap_equiv,
+    ConstraintGraph.unsatFrac_union_of_forall_rel _ _ fun _ _ _ ↦ True.intro, Fintype.card_prod,
+    Fintype.card_prod]
+  rcases isEmpty_or_nonempty V with hV | hV
+  · simp [ConstraintGraph.unsatFrac]
+  · have hV' : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
+    push_cast
+    rw [← mul_add, mul_div_mul_left _ _ hV']
+
 /-- **Adding edges with constraints that always hold** scales the value by
 `|D| / (|D| + |D'|)` whenever a labelling exists: the constraint graph of `R.addTrivial H` is the
 union of that of `R` with `|V| |D'|` edges that are always satisfied. -/
 theorem unsatVal_addTrivial [Nonempty (V → α)] :
     (R.addTrivial H).toConstraintGraph.unsatVal =
       Fintype.card D / (Fintype.card D + Fintype.card D') * R.toConstraintGraph.unsatVal := by
-  rw [addTrivial, toConstraintGraph_union, ConstraintGraph.unsatVal_comap_equiv,
-    ConstraintGraph.unsatVal_union_of_forall_rel _ _ fun _ _ _ ↦ True.intro, Fintype.card_prod,
-    Fintype.card_prod]
-  rcases isEmpty_or_nonempty V with hV | hV
-  · rw [R.toConstraintGraph.unsatVal_of_isEmpty, mul_zero, mul_zero]
-  · have hV' : (Fintype.card V : ℝ) ≠ 0 := Nat.cast_ne_zero.2 Fintype.card_ne_zero
-    push_cast
-    rw [← mul_add, mul_div_mul_left _ _ hV']
+  set c : ℝ := Fintype.card D / (Fintype.card D + Fintype.card D')
+  refine le_antisymm ?_ ((ConstraintGraph.le_unsatVal_iff _).2 fun σ ↦ ?_)
+  · rcases eq_or_lt_of_le (show 0 ≤ c by positivity) with hc | hc
+    · rw [← hc, zero_mul]
+      obtain ⟨σ⟩ := ‹Nonempty (V → α)›
+      exact ((R.addTrivial H).toConstraintGraph.unsatVal_le σ).trans_eq (by
+        rw [R.unsatFrac_addTrivial H σ, show (Fintype.card D : ℝ) /
+          (Fintype.card D + Fintype.card D') = c from rfl, ← hc, zero_mul])
+    · rw [← inv_mul_le_iff₀ hc]
+      exact (ConstraintGraph.le_unsatVal_iff _).2 fun σ ↦
+        (inv_mul_le_iff₀ hc).2 <| (R.unsatFrac_addTrivial H σ) ▸
+          (R.addTrivial H).toConstraintGraph.unsatVal_le σ
+  · rw [R.unsatFrac_addTrivial H σ]
+    exact mul_le_mul_of_nonneg_left (R.toConstraintGraph.unsatVal_le σ) (by positivity)
 
 end AddTrivial
 
