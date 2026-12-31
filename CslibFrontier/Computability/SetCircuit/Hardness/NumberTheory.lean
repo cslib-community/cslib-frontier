@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
-public import CslibFrontier.Computability.SetCircuit.Hardness.SignedPowers
-public import Mathlib.Data.Nat.Factorization.Induction
-public import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Computability.SetCircuit.Hardness.SignedPowers
+import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Ring
 
@@ -118,15 +117,18 @@ theorem exists_up_dpow_mod {π c : ℕ} (hπ : 1 ≤ π) :
 
 /-! ### Lemma 4.7(c) -/
 
-/-- An odd prime other than `3` dividing `2 ^ 2 ^ j - 1` is `1` modulo `4`. -/
+/-- A prime other than `3` dividing `2 ^ 2 ^ j - 1` is `1` modulo `4`. -/
 theorem prime_mod_four_of_dvd_two_pow_two_pow_sub_one {p j : ℕ} (hp : p.Prime)
-    (h : p ∣ 2 ^ 2 ^ j - 1) (hp2 : p ≠ 2) (hp3 : p ≠ 3) : p % 4 = 1 := by
+    (h : p ∣ 2 ^ 2 ^ j - 1) (hp3 : p ≠ 3) : p % 4 = 1 := by
   have := Fact.mk hp
   have h2 : (2 : ZMod p) ≠ 0 := by
     intro h0
     have : ((2 : ℕ) : ZMod p) = 0 := by exact_mod_cast h0
     rw [ZMod.natCast_eq_zero_iff] at this
-    exact hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).1 this)
+    obtain rfl := (Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).1 this
+    have : 2 ∣ 2 ^ 2 ^ j := dvd_pow_self 2 (pow_pos two_pos j).ne'
+    have := Nat.one_le_two_pow (n := 2 ^ j)
+    omega
   have hpow : (2 : ZMod p) ^ 2 ^ j = 1 := by
     have : ((2 ^ 2 ^ j - 1 : ℕ) : ZMod p) = 0 := (ZMod.natCast_eq_zero_iff _ _).2 h
     rw [Nat.cast_sub Nat.one_le_two_pow] at this
@@ -160,8 +162,10 @@ theorem three_dvd_two_pow_two_pow_sub_one {j : ℕ} (hj : 1 ≤ j) : 3 ∣ 2 ^ 2
   rw [he] at h
   exact (Nat.modEq_iff_dvd' Nat.one_le_two_pow).1 h.symm
 
-/-- `9` does not divide `2 ^ 2 ^ j - 1` for `j ≥ 1`. -/
-theorem not_nine_dvd_two_pow_two_pow_sub_one {j : ℕ} (hj : 1 ≤ j) : ¬9 ∣ 2 ^ 2 ^ j - 1 := by
+/-- `9` does not divide `2 ^ 2 ^ j - 1`. -/
+theorem not_nine_dvd_two_pow_two_pow_sub_one (j : ℕ) : ¬9 ∣ 2 ^ 2 ^ j - 1 := by
+  rcases Nat.eq_zero_or_pos j with rfl | hj
+  · decide
   have h3 : ¬3 ∣ 2 ^ j := fun h => by
     have := Nat.Prime.dvd_of_dvd_pow Nat.prime_three h; omega
   have h2 : 2 ∣ 2 ^ j := dvd_pow_self 2 (by omega)
@@ -185,15 +189,15 @@ theorem PP_eq :
     have hj4 : 4 ≤ j := hj4
     have hj1 : 1 ≤ j := by omega
     have h3 := three_dvd_two_pow_two_pow_sub_one hj1
-    have h9 := not_nine_dvd_two_pow_two_pow_sub_one hj1
+    have h9 := not_nine_dvd_two_pow_two_pow_sub_one j
     have hbig : 2 ^ 16 ≤ 2 ^ 2 ^ j := Nat.pow_le_pow_right (by norm_num) (by
       calc 16 = 2 ^ 4 := rfl
         _ ≤ 2 ^ j := Nat.pow_le_pow_right (by norm_num) hj4)
     set y := (2 ^ 2 ^ j - 1) / 3 with hy
     have hy3 : 3 * y = 2 ^ 2 ^ j - 1 := Nat.mul_div_cancel' h3
     have hall : ∀ p, p.Prime → p ∣ y → p ≠ 2 → p % 4 = 1 := by
-      intro p hp hpy hp2
-      refine prime_mod_four_of_dvd_two_pow_two_pow_sub_one (j := j) hp ?_ hp2 ?_
+      intro p hp hpy _
+      refine prime_mod_four_of_dvd_two_pow_two_pow_sub_one (j := j) hp ?_ ?_
       · rw [← hy3]; exact hpy.mul_left 3
       · rintro rfl
         exact h9 (hy3 ▸ Nat.mul_dvd_mul_left 3 hpy)
@@ -242,10 +246,8 @@ theorem PP_eq :
 
 /-! ### Lemma 4.7(d) -/
 
-/-- `dpow r + 2` is not divisible by `7`, so it lies in `V`. The hypothesis `1 ≤ r` is not
-needed. -/
-@[nolint unusedArguments]
-theorem dpow_add_two_mem_V {r : ℕ} (_hr : 1 ≤ r) : dpow r + 2 ∈ V := by
+/-- `dpow r + 2` is not divisible by `7`, so it lies in `V`. -/
+theorem dpow_add_two_mem_V (r : ℕ) : dpow r + 2 ∈ V := by
   refine ⟨by omega, fun h7 => ?_⟩
   have h := two_pow_modEq_two_pow_mod 3 (2 ^ r)
   have h3 : ¬3 ∣ 2 ^ r := fun h => by

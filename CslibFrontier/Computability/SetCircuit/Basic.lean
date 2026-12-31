@@ -69,7 +69,6 @@ the circuits of the framework.
 * `Cslib.SetCircuit.mem_MC_iff_exists_circuit`,
   `Cslib.SetCircuit.mem_MCRestricted_iff_exists_circuit`: membership through the circuits of the
   framework.
-* `Cslib.SetCircuit.Circuit.mem_values_snoc`: the value of a newly appended gate.
 
 ## References
 
@@ -284,13 +283,6 @@ theorem eval_snoc (gs : List Gate) (g : Gate) :
     (⟨gs ++ [g]⟩ : Circuit).eval = g.eval (⟨gs⟩ : Circuit).values := by
   simp [eval, values_snoc]
 
-/-- Membership in the value of a newly appended gate. -/
-theorem mem_values_snoc (gs : List Gate) (g : Gate) (n : ℕ) :
-    n ∈ (⟨gs ++ [g]⟩ : Circuit).values.getD gs.length ∅ ↔
-      n ∈ g.eval (⟨gs⟩ : Circuit).values := by
-  rw [values_snoc, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp)]
-  simp
-
 /-- Values of earlier gates survive appending gates. -/
 theorem getD_values_append (gs hs : List Gate) {i : ℕ} (hi : i < gs.length) :
     (⟨gs ++ hs⟩ : Circuit).values.getD i ∅ = (⟨gs⟩ : Circuit).values.getD i ∅ := by
@@ -415,13 +407,6 @@ most `ℓ` complex additions. -/
 @[expose] def MCRestricted (k ℓ : ℕ) : Set Instance :=
   {x | x ∈ MC ∧ x.circuit.complexMulCount ≤ k ∧ x.circuit.complexAddCount ≤ ℓ}
 
-theorem mem_MC_iff {x : Instance} : x ∈ MC ↔ x.circuit.WellFormed ∧ x.query ∈ x.circuit.eval :=
-  Iff.rfl
-
-theorem mem_MCRestricted_iff {k ℓ : ℕ} {x : Instance} : x ∈ MCRestricted k ℓ ↔
-    x ∈ MC ∧ x.circuit.complexMulCount ≤ k ∧ x.circuit.complexAddCount ≤ ℓ :=
-  Iff.rfl
-
 theorem MCRestricted_subset_MC (k ℓ : ℕ) : MCRestricted k ℓ ⊆ MC := fun _ h => h.1
 
 /-- **Membership through the circuit framework**: an instance is in `MC` exactly when its gate list
@@ -447,7 +432,7 @@ theorem mem_MCRestricted_iff_exists_circuit {k ℓ : ℕ} {x : Instance} :
     x ∈ MCRestricted k ℓ ↔ ∃ c : Circuits.Circuit sig 0 1, c.code = x.circuit.code ∧
       x.query ∈ c.eval interp Fin.elim0 0 ∧ complexCount .mul c.program ≤ k ∧
         complexCount .add c.program ≤ ℓ := by
-  rw [mem_MCRestricted_iff, mem_MC_iff_exists_circuit]
+  rw [MCRestricted, Set.mem_ofPred_eq, mem_MC_iff_exists_circuit]
   constructor
   · rintro ⟨⟨c, hcode, hq⟩, hmul, hadd⟩
     have h₁ := congrArg Prod.fst hcode

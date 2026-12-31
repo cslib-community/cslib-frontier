@@ -9,10 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
-public import Mathlib.Algebra.BigOperators.Finsupp.Basic
-public import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-public import Mathlib.Algebra.Order.BigOperators.GroupWithZero.List
-public import Mathlib.Data.Nat.Factorization.Basic
 public import Mathlib.Data.Nat.ModEq
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -34,8 +30,6 @@ therefore traces a run of `F` from a power of two to a power of two.
   `S` only depends on the configuration.
 * `Cslib.SetCircuit.Hardness.Addr.succ_spec`: the successor is a smaller address whose
   configuration is the step from the configuration (Definition 6.3).
-* `Cslib.SetCircuit.Hardness.Addr.exists_succ_of_step`: conversely, a step from the configuration
-  gives a successor once `3 Q ∣ v`.
 * `Cslib.SetCircuit.Hardness.Addr.config_mul_of_not_dvd`,
   `Cslib.SetCircuit.Hardness.Addr.succ_mul_of_not_dvd`: multiplying by a number with no prime
   factor in `S ∪ {3}` changes neither the configuration nor the successor structure.
@@ -151,10 +145,10 @@ theorem prime_of_mem_S {q : ℕ} (hq : q ∈ S F) : q.Prime := by
   · exact Nat.prime_of_mem_primeFactors hi
   · exact Nat.prime_of_mem_primeFactors hi
 
-/-- Every odd prime of `S` divides `K`. -/
-theorem dvd_K_of_mem_S {q : ℕ} (hq : q ∈ S F) (h2 : q ≠ 2) : q ∣ K F := by
+/-- Every prime of `S` divides `K`. -/
+theorem dvd_K_of_mem_S {q : ℕ} (hq : q ∈ S F) : q ∣ K F := by
   rcases (mem_S_iff F).1 hq with rfl | ⟨i, -, hi | hi⟩
-  · exact absurd rfl h2
+  · exact (by norm_num : 2 ∣ 30).trans (thirty_dvd_K F)
   · exact (Nat.dvd_of_mem_primeFactors hi).trans (f_dvd_K F i)
   · exact (Nat.dvd_of_mem_primeFactors hi).trans (g_dvd_K F i)
 
@@ -193,6 +187,15 @@ theorem ThreeFree.three_notMem_S (h3 : ThreeFree F) : 3 ∉ S F := by
 
 theorem ThreeFree.coprime_Q_g (h3 : ThreeFree F) (i : ℕ) : (Q F).Coprime (g F i) :=
   Nat.Coprime.pow_left _ ((Nat.Prime.coprime_iff_not_dvd Nat.prime_three).2 (h3.not_dvd_g i))
+
+/-- No prime of `S` divides `3 Q ^ k`. -/
+theorem ThreeFree.not_dvd_three_mul_Q_pow (h3 : ThreeFree F) (k : ℕ) {q : ℕ} (hq : q ∈ S F) :
+    ¬q ∣ 3 * Q F ^ k := by
+  intro h
+  have hq' := prime_of_mem_S F hq
+  rw [Q, ← pow_mul, ← pow_succ'] at h
+  have := (Nat.prime_dvd_prime_iff_eq hq' Nat.prime_three).1 (hq'.dvd_of_dvd_pow h)
+  exact h3.three_notMem_S (this ▸ hq)
 
 end ThreeFree
 
@@ -289,7 +292,7 @@ private theorem findIdx?_congr {l : List ℚ} {p p' : ℚ → Bool} (h : ∀ q �
       ih fun q hq => h q (List.mem_cons_of_mem a hq)]
 
 /-- The search for a denominator only depends on which denominators divide. -/
-private theorem findIdx?_den_congr {v v' : ℕ} (h : ∀ i, g F i ∣ v ↔ g F i ∣ v') :
+theorem findIdx?_den_congr {v v' : ℕ} (h : ∀ i, g F i ∣ v ↔ g F i ∣ v') :
     F.fractions.findIdx? (fun q => decide (q.den ∣ v)) =
       F.fractions.findIdx? (fun q => decide (q.den ∣ v')) :=
   findIdx?_congr fun q hq => by
@@ -355,23 +358,6 @@ theorem succ_spec (h3 : ThreeFree F) {v w : ℕ} (hv : IsAddress v) (h : succ F 
       Nat.mul_div_cancel_left _ hg0, config_mul F hf0.ne' hk0,
       config_eq_self F hf0.ne' (primeFactors_f_subset F i), mul_comm]
 
-/-- A Fractran step from the configuration of an address `v` with `3 Q ∣ v` comes from a
-successor of `v`. -/
-theorem exists_succ_of_step (h3 : ThreeFree F) {v n : ℕ} (hv : IsAddress v) (hQ : 3 * Q F ∣ v)
-    (h : F.step (config F v) = some n) : ∃ w, succ F v = some w ∧ config F w = n := by
-  have h' := h
-  rw [Fractran.step, Option.map_eq_some_iff] at h'
-  obtain ⟨q, hq, -⟩ := h'
-  rw [List.find?_eq_bind_findIdx?_getElem?, Option.bind_eq_some_iff] at hq
-  obtain ⟨i, hi, -⟩ := hq
-  rw [← findIdx?_den_congr F fun j => g_dvd_iff_dvd_config F hv.1.ne' j] at hi
-  have hs : succIdx F v = some i := by rw [succIdx, ite_eq_left hQ, hi]
-  obtain ⟨-, hw⟩ := succ_of_succIdx h3 hs
-  refine ⟨_, hw, ?_⟩
-  have := (succ_spec h3 hv hw).2.2
-  rw [h] at this
-  exact (Option.some_inj.1 this).symm
-
 /-- Multiplying by `p` with no prime factor in `S ∪ {3}` keeps the successor structure: `v` and
 `v * p` have the same successor index. -/
 theorem succIdx_mul_of_not_dvd {p : ℕ} (hp3 : ¬3 ∣ p) (hpS : ∀ q ∈ S F, ¬q ∣ p) (v : ℕ) :
@@ -430,8 +416,8 @@ theorem reaches₁_of_marks (h3 : ThreeFree F) {M : Set ℕ} (hM : ∀ v ∈ M, 
 theorem clean_iff_of_modEq {v v' : ℕ} (hv : IsAddress v) (hv' : IsAddress v')
     (h : Nat.ModEq (K F) v v') : Clean F v ↔ Clean F v' := by
   rw [clean_iff_forall F hv.1.ne', clean_iff_forall F hv'.1.ne']
-  exact forall₂_congr fun q hq => imp_congr_right fun h2 =>
-    not_congr (h.dvd_iff (dvd_K_of_mem_S F hq h2))
+  exact forall₂_congr fun q hq => imp_congr_right fun _ =>
+    not_congr (h.dvd_iff (dvd_K_of_mem_S F hq))
 
 /-- **Lemma 7.2(a), successors.** Whether `v` has a successor and which fraction gives it only
 depend on the residue of `v` modulo `K`. -/

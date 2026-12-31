@@ -55,6 +55,11 @@ open scoped Pointwise
 /-- The double power `2 ^ 2 ^ j`, written `P_j` in the source. -/
 def dpow (j : ℕ) : ℕ := 2 ^ 2 ^ j
 
+/-- Double powers are strictly increasing in the index. -/
+theorem dpow_lt_dpow {a b : ℕ} : dpow a < dpow b ↔ a < b := by
+  rw [dpow, dpow, Nat.pow_lt_pow_iff_right Nat.one_lt_two,
+    Nat.pow_lt_pow_iff_right Nat.one_lt_two]
+
 /-- The positive numbers not divisible by `7`. -/
 def V : Set ℕ := {w | 0 < w ∧ ¬7 ∣ w}
 

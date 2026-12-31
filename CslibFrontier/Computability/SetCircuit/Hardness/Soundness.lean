@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Addresses
-public import Mathlib.NumberTheory.LegendreSymbol.Basic
+import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!
 # Soundness of accepting witnesses
@@ -23,7 +23,7 @@ marked with a marked successor, and rule (M2) lets Lemma 6.4 follow the marks.
 ## Main results
 
 * `Cslib.SetCircuit.Hardness.mod_four_eq_one_of_dvd_two_pow_add_two_pow`: an odd prime dividing
-  `2 ^ a + 2 ^ c` with `a ≠ c` even is `1 mod 4`.
+  `2 ^ a + 2 ^ c` with `a` and `c` even is `1 mod 4`.
 * `Cslib.SetCircuit.Hardness.shaped_exponents_eq`: the exponents of a shaped number are unique.
 * `Cslib.SetCircuit.Hardness.Addr.reaches₁_of_isAcceptingWitness`: Lemma 7.5 (soundness).
 
@@ -37,12 +37,12 @@ public section
 
 namespace Cslib.SetCircuit.Hardness
 
-/-- An odd prime dividing `2 ^ a + 2 ^ c`, for distinct even `a` and `c`, is `1` modulo `4`:
-`-1` is a square modulo it. -/
+/-- An odd prime dividing `2 ^ a + 2 ^ c`, for even `a` and `c`, is `1` modulo `4`: `-1` is a
+square modulo it. -/
 theorem mod_four_eq_one_of_dvd_two_pow_add_two_pow {a c p : ℕ} (ha : Even a) (hc : Even c)
-    (hac : a ≠ c) (hp : p.Prime) (hp2 : p ≠ 2) (hdvd : p ∣ 2 ^ a + 2 ^ c) : p % 4 = 1 := by
-  wlog hlt : a < c generalizing a c
-  · exact this hc ha hac.symm (by rwa [add_comm]) (by omega)
+    (hp : p.Prime) (hp2 : p ≠ 2) (hdvd : p ∣ 2 ^ a + 2 ^ c) : p % 4 = 1 := by
+  wlog hlt : a ≤ c generalizing a c
+  · exact this hc ha (by rwa [add_comm]) (by omega)
   obtain ⟨e, he⟩ : ∃ e, c = a + 2 * e := ⟨(c - a) / 2, by
     obtain ⟨x, rfl⟩ := ha; obtain ⟨y, rfl⟩ := hc; omega⟩
   have hsplit : 2 ^ a + 2 ^ c = 2 ^ a * (4 ^ e + 1) := by
@@ -158,12 +158,9 @@ theorem reaches₁_of_isAcceptingWitness (h3 : ThreeFree F) {N z u : ℕ}
   rw [htm] at haddr
   have h1mod4 : ∀ p, p.Prime → p ∣ 2 ^ z + 2 ^ 2 ^ u → p ≠ 2 → p % 4 = 1 := by
     intro p hp hpy hp2
-    have h3u : ¬3 ∣ 2 ^ u := fun h =>
-      absurd (Nat.prime_three.dvd_of_dvd_pow h) (by norm_num)
     exact mod_four_eq_one_of_dvd_two_pow_add_two_pow
       (even_iff_two_dvd.2 ((by norm_num : 2 ∣ 6).trans hz'))
-      ((Nat.even_pow' (by omega)).2 even_two) (fun h => h3u (h ▸ (by omega : 3 ∣ z)))
-      hp hp2 hpy
+      ((Nat.even_pow' (by omega)).2 even_two) hp hp2 hpy
   obtain ⟨hclean, hmarked, hsucc⟩ := haddr ▸ (hrules _ _ hsplit).1 h1mod4
   refine reaches₁_of_marks h3 (M := {v | Marked F N v}) (fun v hv => hv.1) hmarked hclean
     hsucc fun v hv hvm hc => ?_
