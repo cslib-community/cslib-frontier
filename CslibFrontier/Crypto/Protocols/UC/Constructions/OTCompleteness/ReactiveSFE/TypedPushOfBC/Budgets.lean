@@ -9,15 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfBC
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.OfBC
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.TypedPushBudgets
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Query Budgets, Tightness, and Fuel Sharpness for `ReactiveSFE.OfBC` in `UC.TypedPush`
@@ -62,19 +59,21 @@ closed `IsPPT`, and 2-round honest-completion lifts live in the parent module
 
 ## Main definitions
 
-In `Cslib.Crypto.Protocols.UC`:
+In `Cslib.Crypto.Protocols.UC` (with `authGMWSimWordOfBCExtBudget` re-exported from
+`AuthGMWMultiParty.TypedPushBudgets.OfBC`):
 
-* `authGMWSimWordOfBCExtBudget`, `reactiveSFESimOfBCExtBudget`, `reactiveSFESimOfBCCallBudget`.
+* `reactiveSFESimOfBCExtBudget`, `reactiveSFESimOfBCCallBudget`: per-activation external-query and
+  total-call budgets for `reactiveSFESimOfBC`.
 * `reactiveSFEOfBCLatch1Cfg`, `reactiveSFEOfBCLatch1Circuit`, `reactiveSFEOfBCLatch1Env`:
   single-party 2-round stateful 1-bit latch parameters, circuit, and 47-query honest environment.
 
 ## Main results
 
-In `Cslib.Crypto.Protocols.UC`:
+In `Cslib.Crypto.Protocols.UC` (with `authGMWSimWordOfBC_isExtQueryBounded` re-exported from
+`AuthGMWMultiParty.TypedPushBudgets.OfBC`):
 
-* `reactiveSFEProtocolOfBC_isBounded`, `authGMWSimWordOfBC_isExtQueryBounded`,
-  `reactiveSFESimOfBC_isExtQueryBounded`, `reactiveSFESimOfBC_isBounded`,
-  `isQueryBounded_run_fReactiveSFE_compSim_ofBC_typedPush`.
+* `reactiveSFEProtocolOfBC_isBounded`, `reactiveSFESimOfBC_isExtQueryBounded`,
+  `reactiveSFESimOfBC_isBounded`, `isQueryBounded_run_fReactiveSFE_compSim_ofBC_typedPush`.
 * `not_isExtQueryBounded_two_reactiveSFESimOfBC_one`,
   `reactiveSFEOfBC_one_startOpen_ideal_fuel_sharpness`,
   `reactiveSFEOfBC_univ_ideal_fuel_sharpness`.
@@ -96,7 +95,70 @@ open Cslib.Crypto.Protocols.UC.TypedPush hiding exec run
 
 /-! ### 1. Concrete query and total-call budgets -/
 
+/-- Per-activation external-query budget of `reactiveSFESimOfBC n cfg C κ Cset` (constant in `κ`
+and independent of `cfg` and `C`). -/
+@[expose] def reactiveSFESimOfBCExtBudget (n : ℕ) (Cset : Finset (Fin n)) : ℕ :=
+  if Cset = Finset.univ then 0
+  else if n = 1 then 3
+  else if Cset = ∅ then 2
+  else max 3 (Cset.card + 1)
+
+/-- Sufficient per-activation total-call budget (external queries plus private coin draws) of
+`reactiveSFESimOfBC n cfg C κ Cset` over arbitrary states. At `Cset = Finset.univ` and `n ≥ 2`,
+the `1` accounts for a single `unifBool` draw in `simPairBackdoorWord` on off-image pairwise
+states; whenever `Cset ≠ Finset.univ`, this equals `reactiveSFESimOfBCExtBudget n Cset`. -/
+@[expose] def reactiveSFESimOfBCCallBudget (n : ℕ) (Cset : Finset (Fin n)) : ℕ :=
+  max (reactiveSFESimOfBCExtBudget n Cset) (if 2 ≤ n then 1 else 0)
+
 section BudgetProofs
+
+private def reactiveSFEQueryWeightsSimple {n : ℕ} (coin : ℕ) (Cset : Finset (Fin n)) :
+    AuthGMWSimWordState.QueryWeights :=
+  ⟨coin, 0, 1, 1, Cset.card + 1, 2, 1⟩
+
+private def reactiveSFERealCost {n : ℕ} (wt : AuthGMWSimWordState.QueryWeights) :
+    ReactiveSFERealQ n → ℕ
+  | .inr (.inr iq) => wt.ideal iq
+  | _ => 0
+
+private theorem isCostBounded_reactiveSFESim_simple {n : ℕ} (coin : ℕ) (cfg : ReactiveSFEParams)
+    (C : ReactiveSFECircuitFamily n cfg) (κ : ℕ) (Cset : Finset (Fin n))
+    (q : ReactiveSFERealQ n) (s : DenseAuthState n) :
+    ((reactiveSFESimHandle n cfg C κ Cset q).run s).IsCostBounded
+      (Sum.elim (fun _ => coin) fun _ => 1)
+      (reactiveSFERealCost (reactiveSFEQueryWeightsSimple coin Cset) q) := by
+  let c : ℕ ⊕ ReactiveSFEIdealQ n → ℕ := Sum.elim (fun _ => coin) fun _ => 1
+  have hq (nq : ReactiveSFEIdealQ n) :
+      (queryNet (NetR := ReactiveSFEIdealR n) nq).IsCostBounded c 1 :=
+    OracleComp.IsCostBounded.query (Sum.inr nq)
+  have hpoll (r : ℕ) : (reactiveSFEPollSubmitted n r).IsCostBounded c 1 :=
+    (hq _).bind_zero_right fun rep => by rcases rep with _ | (_ | _) <;> exact .pure _ 0
+  rcases q with _ | ⟨⟩ | (⟨_, x⟩ | bq) <;> try exact .pure _ 0
+  · dsimp only [reactiveSFESimHandle, StateT.run, reactiveSFERealCost]
+    split_ifs <;> try exact .pure _ _
+    cases x with
+    | queryOpen w =>
+      refine OracleComp.IsCostBounded.bind_pure ?_
+      dsimp only [reactiveSFECorruptOpenReply]
+      split_ifs <;> try exact .pure _ _
+      exact (hq _).bind_zero_right fun rep => by
+        rcases rep with (_ | (_ | _)) | _ <;> exact .pure _ 0
+    | _ => exact .pure _ 0
+  · dsimp only [reactiveSFESimHandle, StateT.run, reactiveSFERealCost]
+    split_ifs <;> try exact .pure _ _
+    dsimp only [reactiveSFESimBack]
+    cases bq <;> dsimp only [reactiveSFEBackQWire?] <;> split_ifs <;> try exact .pure _ _
+    · exact (hpoll _).bind_pure
+    · exact (hpoll _).bind_pure
+    · refine ((hpoll _).bind (m := Cset.card) fun _ => .bind_pure ?_).mono (Nat.add_comm 1 _).le
+      dsimp only [reactiveSFEDeliverWireSync, reactiveSFEFlushCorrupt]
+      split_ifs <;> try exact .pure _ _
+      simpa only [Nat.mul_one] using isCostBounded_foldlM_corrupt Cset 1 _ fun _ _ =>
+        (hq _).bind_pure
+    · refine (hpoll _).bind (m := 1) fun _ => .bind_pure ?_
+      dsimp only [reactiveSFEDeliverOpenSync]
+      split_ifs <;> first | exact (hq _).bind_pure | exact .pure _ _
+    · exact (hq _).bind_pure
 
 private theorem cost_reactiveSFESimOfBC (coin n : ℕ) (cfg : ReactiveSFEParams)
     (C : ReactiveSFECircuitFamily n cfg) (κ : ℕ) (Cset : Finset (Fin n))
@@ -119,9 +181,8 @@ private theorem cost_reactiveSFESimOfBC (coin n : ℕ) (cfg : ReactiveSFEParams)
         | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
         | .inr iq => (OracleComp.isCostBounded_map_iff _ _ _).mpr
             (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr (Sum.inr iq))))) ?_
-    have hsm : ∀ {σ : Type} (x : StateT σ
-        (ProbOracleComp (netSpec (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-          (RoutedNetR AuthGMWOutput (AuthGMWBackR n)))) (AuthGMWBCRealR n)) (st : σ),
+    have hsm : ∀ {σ : Type} (x : StateT σ (ProbOracleComp (AuthGMWSim.IdealNetSpec n))
+        (AuthGMWBCRealR n)) (st : σ),
         ((fun r => (Sum.inr (Sum.inr r) :
           RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR n))) <$> x) st =
           (fun p => (Sum.inr (Sum.inr p.1), p.2)) <$> x.run st := fun _ _ => StateT.run_map ..
@@ -209,6 +270,45 @@ end BudgetProofs
 
 section Sharpness
 
+private theorem reactiveSFESim_runFrom_query_bind {n : ℕ} {α : Type} (cfg : ReactiveSFEParams)
+    (C : ReactiveSFECircuitFamily n cfg) (κ : ℕ) (Cset : Finset (Fin n))
+    (q : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
+    (k : RoutedNetR AuthGMWOutput (AuthGMWBackR n) →
+      ProbOracleComp (AuthGMWSim.IdealNetSpec n) α) (s : DenseAuthState n) :
+    (reactiveSFESim n cfg C κ Cset).runFrom
+        (liftSubNet (In := ReactiveSFEInput) (Out := SFEOutput (List Bool))
+          (NetQ := Unit) (NetR := Unit) (queryNet q >>= k)) s =
+      reactiveSFESimHandle n cfg C κ Cset (.inr (.inr q)) s >>= fun p =>
+        (reactiveSFESim n cfg C κ Cset).runFrom
+          (liftSubNet (In := ReactiveSFEInput) (Out := SFEOutput (List Bool))
+            (NetQ := Unit) (NetR := Unit) (k (subReply p.1))) p.2 :=
+  rfl
+
+private theorem reactiveSFESim_poll_back_eq (cfg : ReactiveSFEParams)
+    (C : ReactiveSFECircuitFamily 1 cfg) (κ : ℕ) (hM : 0 < reactiveSFECap 1 cfg C κ)
+    (bq : AuthGMWBackQ 1)
+    (hbq : bq = .queryWire 0 (.gate (.const false)) ∨ bq = .queryOpen 0 0)
+    (sD : DenseAuthState 1) :
+    ∃ f : ReactiveSFEIdealR 1 → ReactiveSFERealR 1 × DenseAuthState 1,
+      ((reactiveSFESim 1 cfg C κ ∅).handle (.inr (.inr (.inr bq)))).run sD =
+        queryNet (NetR := ReactiveSFEIdealR 1) (.inr (.query 0)) >>= fun r => pure (f r) := by
+  have hne : (∅ : Finset (Fin 1)) ≠ Finset.univ := by decide
+  refine ⟨fun rep =>
+    let M := reactiveSFECap 1 cfg C κ
+    let sub : Fin 1 → Bool := match rep with
+      | .inr (.status st) => st.submitted
+      | _ => fun _ => false
+    let res := (reactiveSFESyncWire M (cfg.wState κ) (cfg.wIn κ) (C κ).code ∅ sub 0 0
+      (sD.normalizeCap M)).stepBackdoor M bq
+    (.inr (.inr (.inr res.1)), res.2), ?_⟩
+  rcases hbq with rfl | rfl <;>
+    simp only [reactiveSFESim, reactiveSFESimHandle, StateT.run, hne, ↓reduceIte,
+      reactiveSFESimBack, reactiveSFEBackQWire?, hM, Nat.zero_div, reactiveSFEPollSubmitted,
+      bind_assoc] <;>
+    refine bind_congr fun rep => ?_ <;>
+    rcases rep with _ | (_ | _) <;>
+    simp only [pure_bind, reactiveSFESimBackPost, Nat.zero_div]
+
 private theorem handle_startOpen_one_pre (cfg : ReactiveSFEParams)
     (C : ReactiveSFECircuitFamily 1 cfg) (κ : ℕ) (hM : 0 < reactiveSFECap 1 cfg C κ)
     (sR : AuthGMWBCRelay.Relay1State) (hv : (sR.base.view 0).get (.openReady 0 0 0) = none)
@@ -244,21 +344,15 @@ private theorem handle_startOpen_one_pre (cfg : ReactiveSFEParams)
   let gR : AuthGMWBCRealR 1 → RoutedNetR (SFEOutput (List Bool)) (ReactiveSFEOfBCNetR 1) :=
     fun r => .inr (.inr r)
   let S := reactiveSFESim 1 cfg C κ ∅
-  have hS1 := authGMWSimWordOfBC_one_startOpen cap hM sR hv sA
   have hsm : (gR <$> (S1 κ ∅).handle (.inr (.outer (.step (.startOpen 0 0 0))))).run (sR, sA) =
       (fun p => (gR p.1, p.2)) <$>
         ((S1 κ ∅).handle (.inr (.outer (.step (.startOpen 0 0 0))))).run (sR, sA) :=
     StateT.run_map ..
-  have hrm {α β : Type} (f : α → β) (p : ProbOracleComp (netSpec (RoutedNetQ 1 (AuthGMWInput 1)
-      (AuthGMWBackQ 1)) (RoutedNetR AuthGMWOutput (AuthGMWBackR 1))) α) (st : S.State) :
-      S.runFrom (liftSubNet (f <$> p)) st = Prod.map f id <$> S.runFrom (liftSubNet p) st :=
-    (congrArg (S.runFrom · st) (OracleComp.interpret_map _ f p)).trans
-      (Machine.runFrom_map S _ _ st)
   change Equiv.prodAssoc _ _ _ <$> S.runFrom
     (liftSubNet ((gR <$> (S1 κ ∅).handle (.inr (.outer (.step (.startOpen 0 0 0))))).run
       (sR, sA))) sD = _
-  rw [hsm, hS1]
-  refine (congrArg (_ <$> ·) ((hrm _ _ sD).trans (congrArg (_ <$> ·)
+  rw [hsm, authGMWSimWordOfBC_one_startOpen cap hM sR hv sA]
+  refine (congrArg (_ <$> ·) ((runFrom_liftSubNet_map S _ _ sD).trans (congrArg (_ <$> ·)
     (reactiveSFESim_runFrom_query_bind cfg C κ ∅ _ _ sD)))).trans ?_
   rw [Functor.map_map, map_bind]
   refine ((congrArg (· >>= _) (hf1 sD)).trans (bind_assoc _ _ _)).trans ?_
@@ -267,7 +361,7 @@ private theorem handle_startOpen_one_pre (cfg : ReactiveSFEParams)
     (map_bind _ _ _)).trans ?_
   refine ((congrArg (· >>= _) (hf2 (f1 sD r₁).2)).trans (bind_assoc _ _ _)).trans ?_
   refine bind_congr fun r₂ => (pure_bind _ _).trans ?_
-  exact (congrArg (_ <$> ·) (hrm _ _ _)).trans (Functor.map_map _ _ _)
+  exact (congrArg (_ <$> ·) (runFrom_liftSubNet_map S _ _ _)).trans (Functor.map_map _ _ _)
 
 /-- Exactness of `reactiveSFESimOfBCExtBudget 1 ∅ = 3` for the all-state
 `Machine.IsExtQueryBounded` predicate whenever `0 < cfg.maxRounds κ`: from a state with
@@ -290,16 +384,16 @@ theorem not_isExtQueryBounded_two_reactiveSFESimOfBC_one (cfg : ReactiveSFEParam
   have h2 := hb (.inr (.inr (.inr (.outer (.step (.startOpen 0 0 0))))))
     ((sR, sA), DenseAuthState.empty M false)
   rw [hpre] at h2
-  have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp h2).2 (.inr .ack)
-  have h0 := (OracleComp.IsCostBounded.liftBind_iff.mp h1).2 (.inr .ack)
-  have h0 := (OracleComp.isCostBounded_map_iff _ _ _).mp h0
+  have h0 := (OracleComp.isCostBounded_map_iff _ _ _).mp
+    ((OracleComp.IsCostBounded.liftBind_iff.mp
+      ((OracleComp.IsCostBounded.liftBind_iff.mp h2).2 (.inr .ack))).2 (.inr .ack))
   obtain ⟨f3, hf3⟩ := reactiveSFESim_poll_back_eq cfg C κ hM (.queryOpen 0 0) (.inr rfl)
     (st₂ (.inr .ack) (.inr .ack))
-  have harm : (!(sA.st.party 0).openSt.aborted && (sA.st.party 0).wire.ready.contains 0 &&
-      (sA.st.party 0).wire.zeroCommitted && !(sA.st.party 0).openSt.openStarted.contains (0, 0)) =
-      true := rfl
   simp only [AuthGMWSimWordState.simStartOpenWord, Finset.notMem_empty, ↓reduceIte,
-    decide_eq_true hM, Bool.true_and, harm, AuthGMWSim.qIdealBack, bind_assoc] at h0
+    decide_eq_true hM, Bool.true_and, show (!(sA.st.party 0).openSt.aborted &&
+      (sA.st.party 0).wire.ready.contains 0 && (sA.st.party 0).wire.zeroCommitted &&
+      !(sA.st.party 0).openSt.openStarted.contains (0, 0)) = true from rfl,
+    AuthGMWSim.qIdealBack, bind_assoc] at h0
   have h0' := (reactiveSFESim_runFrom_query_bind cfg C κ ∅
     (.inr (.queryOpen 0 0)) _ (st₂ (.inr .ack) (.inr .ack))) ▸ h0
   dsimp only [reactiveSFESim, StateT.run] at hf3
@@ -308,41 +402,6 @@ theorem not_isExtQueryBounded_two_reactiveSFESimOfBC_one (cfg : ReactiveSFEParam
     (Eq.mp (congrArg (fun p => OracleComp.IsCostBounded _ p _) (bind_assoc _ _ _)) h0')).1
   simp only [Sum.elim_inr] at hbad
   omega
-
-private theorem runFrom_pushProbe_two {I O NQ NR Q R : Type} (π : Protocol 1 I O NQ NR)
-    (A : ExecAdversary 1 I O NQ NR Q R) (κ : ℕ) (z : List Bool) (q0 : Q)
-    (qI : RoutedNetQ 1 I NQ) (rp : RoutedNetR O NR) (s0 : (A κ ∅).State) (sp : (π κ ∅).State)
-    (gg : RoutedNetR O NR → RoutedNetR O NR → R × (A κ ∅).State)
-    (hA : ((A κ ∅).handle q0).run s0 =
-      (queryNet qI >>= fun r₁ => queryNet qI >>= fun r₂ => pure (gg r₁ r₂)))
-    (hP : (ucProtoComp π κ ∅).handle ⟨.netQuery, qI⟩ sp = pure (.emit .netReply rp, sp))
-    (k : ℕ) :
-    let S := ucTypedPushSystem π A ∅ (pushProbeEnv q0) κ
-    ∃ ts st, runFrom S (k + 6) (.initial z)
-        ⟨none, fun i => PushRole.casesOn i (UCAdvState.idle s0) sp⟩ = runFrom S k ts st ∧
-      ts.output = none ∧ ts.token = .env (.deliver ⟨.advReply, (gg rp rp).1⟩) ∧
-      st.env = (some ⟨.inr q0, fun _ => pure true⟩ : Option (UCEnvCont 1 I O Q R)) := by
-  intro S
-  have ha : (S.comp .adv).handle ⟨.advQuery, q0⟩ (.idle s0) =
-      pure (.emit .netQuery qI, .waiting fun r₁ => queryNet qI >>= fun r₂ => pure (gg r₁ r₂)) :=
-    congrArg (fun p => ucAdvAction <$> UC.advance p) hA
-  have hp : (S.comp .proto).handle ⟨.netQuery, qI⟩ sp = pure (.emit .netReply rp, sp) := hP
-  let st0 : SystemState S := ⟨none, fun i => PushRole.casesOn i (UCAdvState.idle s0) sp⟩
-  have h1 := runFrom_succ_env_of_pure S (k + 5) (ts := .initial z) (st := st0)
-    (out := .emit .advQuery q0) (e' := some ⟨.inr q0, fun _ => pure true⟩) rfl rfl rfl
-  have h2 := h1.trans (runFrom_succ_node_of_pure S (k + 4) (i := .adv) (input := ⟨.advQuery, q0⟩)
-    rfl rfl (Finset.notMem_empty _) ha)
-  have h3 := h2.trans (runFrom_succ_node_of_pure S (k + 3) (i := .proto) (input := ⟨.netQuery, qI⟩)
-    rfl rfl (Finset.notMem_empty _) hp)
-  have h4 := h3.trans (runFrom_succ_node_of_pure S (k + 2) (i := .adv) (input := ⟨.netReply, rp⟩)
-    (out := .emit .netQuery qI) (s' := .waiting fun r₂ => pure (gg rp r₂))
-    rfl rfl (Finset.notMem_empty _) rfl)
-  have h5 := h4.trans (runFrom_succ_node_of_pure S (k + 1) (i := .proto) (input := ⟨.netQuery, qI⟩)
-    rfl rfl (Finset.notMem_empty _) hp)
-  have h6 := h5.trans (runFrom_succ_node_of_pure S k (i := .adv) (input := ⟨.netReply, rp⟩)
-    (out := .emit .advReply (gg rp rp).1) (s' := .idle (gg rp rp).2)
-    rfl rfl (Finset.notMem_empty _) rfl)
-  exact ⟨_, _, h6, rfl, rfl, rfl⟩
 
 /-- Construction-specific ideal-side fuel-gap sharpness at `n = 1, Cset = ∅` (reusing
 `TypedPush.pushProbeEnv` and `eval_run_typedPush_pushProbeEnv_five`; scheduler timeout, not a
@@ -375,48 +434,32 @@ theorem reactiveSFEOfBC_one_startOpen_ideal_fuel_sharpness (cfg : ReactiveSFEPar
   let sR : AuthGMWBCRelay.Relay1State := { base := { bc := bc0 } }
   let sA := AuthGMWSimWordState.init 1 κ M ∅
   let sD : DenseAuthState 1 := DenseAuthState.empty M false
-  let sP : ReactiveSFEState 1 := { secParam := κ, canAbort := false }
   obtain ⟨st₂, wrap, hpre⟩ := handle_startOpen_one_pre cfg C κ hM sR rfl sA sD
-  let g r₁ r₂ := wrap r₁ r₂ (sA, st₂ r₁ r₂)
-  let rep : ReactiveSFEIdealR 1 := .inr (sP.onBackdoor cfg (.query 0)).1
-  have hinit : (initSystem SI).eval = PMF.pure
-      ⟨none, fun i => PushRole.casesOn i (UCAdvState.idle ((sR, sA), sD)) sP⟩ :=
-    eval_init_ucTypedPush_pure (by
-      have h1 : (authGMWSimWordOfBC 1 (reactiveSFECap 1 cfg C) κ ∅).init = pure (sR, sA) := rfl
-      simp only [reactiveSFESimOfBC, compSim, Machine.comp, hybridSim, hybridSimMachine, h1,
-        reactiveSFESim, Finset.not_nonempty_empty, decide_false, sD, M]
-      rfl) (by simp only [fReactiveSFE, IdealFunctionality.toProtocol, Finset.not_nonempty_empty,
-        decide_false, sP])
-  have hadv0 : ((reactiveSFESimOfBC 1 cfg C κ ∅).handle q).run ((sR, sA), sD) =
-      queryNet (.inr (.query 0)) >>= fun r₁ => queryNet (.inr (.query 0)) >>= fun r₂ =>
-        pure (g r₁ r₂) := by
-    rw [hpre]
-    simp only [AuthGMWSimWordState.simStartOpenWord, Finset.notMem_empty, ↓reduceIte,
-      show (sA.st.party 0).wire.zeroCommitted = false from rfl, Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, liftSubNet, OracleComp.interpret_pure, g]
+  have hinit : ((reactiveSFESimOfBC 1 cfg C κ ∅).init).eval = PMF.pure ((sR, sA), sD) := by
+    have h1 : (authGMWSimWordOfBC 1 (reactiveSFECap 1 cfg C) κ ∅).init = pure (sR, sA) := rfl
+    simp only [reactiveSFESimOfBC, compSim, Machine.comp, hybridSim, hybridSimMachine, h1,
+      reactiveSFESim, Finset.not_nonempty_empty, decide_false, sD, M]
     rfl
-  have hstep := runFrom_pushProbe_two (fReactiveSFE 1 cfg F).toProtocol
-    (reactiveSFESimOfBC 1 cfg C) κ z q (.inr (.query 0)) rep ((sR, sA), sD) sP g hadv0 rfl
-  have h6 : (TypedPush.run SI z 6).eval = PMF.pure none := by
-    obtain ⟨_, _, hr, ho, _, _⟩ := hstep 0
-    rw [eval_run, hinit, PMF.pure_bind, hr, runFrom_zero, ProbComp.eval_pure, PMF.pure_map, ho]
-  have h7 : (TypedPush.run SI z 7).eval = PMF.pure (some true) := by
-    obtain ⟨_, st, hr, ho, ht, he⟩ := hstep 1
-    have henv : SI.env.handle (.deliver ⟨.advReply, (g rep rep).1⟩) st.env =
-        pure (.decide true, none) := congrArg (SI.env.handle _) he
-    rw [eval_run, hinit, PMF.pure_bind, hr,
-      runFrom_succ_env_of_pure SI 0 ho ht henv, runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
-    rfl
-  refine ⟨fun f hf => eval_run_eq_pure_none_of_le SI z (Nat.lt_succ_iff.mp hf) h6,
-    fun f hf => (eval_run_eq_of_none_eq_zero SI z (by simp [h7]) hf).trans h7,
-    fun fR hfR fI hfI => ?_⟩
-  rw [eval_exec, eval_exec, eval_run_typedPush_pushProbeEnv_five _ ∅ q κ z hfR,
-    eval_run_eq_pure_none_of_le SI z (Nat.lt_succ_iff.mp hfI) h6, PMF.pure_map, PMF.pure_map]
-  exact Game.advantage_pure_of_ne (by decide)
+  obtain ⟨hlo, hhi, hadv⟩ := eval_run_typedPush_pushProbeEnv_two_ext_threshold
+    (reactiveSFEProtocolOfBC 1 cfg C) (fReactiveSFE 1 cfg F).toProtocol
+    (reactiveSFESimOfBC 1 cfg C) ∅ q κ z fun s0 hs0 sP _ => by
+    have hs0' : s0 = ((sR, sA), sD) := (PMF.mem_support_pure_iff _ _).mp (hinit ▸ hs0)
+    subst hs0'
+    have hadv0 : ((reactiveSFESimOfBC 1 cfg C κ ∅).handle q).run ((sR, sA), sD) =
+        queryNet (.inr (.query 0)) >>= fun r₁ => queryNet (.inr (.query 0)) >>= fun r₂ =>
+          pure (wrap r₁ r₂ (sA, st₂ r₁ r₂)) := by
+      rw [hpre]
+      simp only [AuthGMWSimWordState.simStartOpenWord, Finset.notMem_empty, ↓reduceIte,
+        show (sA.st.party 0).wire.zeroCommitted = false from rfl, Bool.and_false, Bool.false_and,
+        Bool.false_eq_true, liftSubNet, OracleComp.interpret_pure]
+      rfl
+    exact ⟨.inr (.query 0), _, _, fun _ => .inr (.query 0), _, _, _, hadv0, rfl, rfl⟩
+  refine ⟨fun f hf => hlo f (Nat.lt_succ_iff.mp hf), hhi, fun fR hfR fI hfI => ?_⟩
+  rw [hadv fR fI, ite_eq_right (by omega)]
 
 /-- Full-corruption (`Cset = Finset.univ`) reversed fuel-gap sharpness for all `n : ℕ` (including
-`n = 0`), reusing `pushProbeEnv` and `eval_run_typedPush_pushProbeEnv_four` (scheduler timeout, not
-a protocol attack, valid for every `F` without `hCeval`): because
+`n = 0`), reusing `pushProbeEnv` and `eval_run_typedPush_pushProbeEnv_zero_ext_threshold` (scheduler
+timeout, not a protocol attack, valid for every `F` without `hCeval`): because
 `reactiveSFESimOfBCExtBudget n Finset.univ = 0`, the ideal run on `pushProbeEnv q` finishes at
 exact fuel `3 = ucPullBridgeFuel 1 0` (timing out for all `fuelI < 3`), giving `Game.advantage = 1`
 whenever `fuelR < 5` and `3 ≤ fuelI` (including equal fuels `3` and `4`). -/
@@ -431,34 +474,28 @@ theorem reactiveSFEOfBC_univ_ideal_fuel_sharpness (n : ℕ) (cfg : ReactiveSFEPa
       (∀ fuelI ≥ 3, (TypedPush.run SI z fuelI).eval = PMF.pure (some true)) ∧
       (∀ fuelR < 5, ∀ fuelI ≥ 3,
         Game.advantage (TypedPush.exec SR z fuelR).eval (TypedPush.exec SI z fuelI).eval = 1) := by
-  intro SR SI
-  have h2 : (TypedPush.run SI z 2).eval = PMF.pure none := by
-    rw [eval_run, eval_init_ucTypedPushSystem]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun st hst => ?_
-    supp_cases hst with ⟨sA, -, sP, -, rfl⟩
-    rw [runFrom_succ_env_of_pure SI 1 rfl rfl rfl,
-      runFrom_succ_node SI 0 (i := .adv) rfl rfl (Finset.notMem_empty _),
-      ProbComp.eval_bind, PMF.map_bind]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ => ?_
-    rw [runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
-    cases y.1 <;> rfl
-  have hS0 : (reactiveSFESimOfBC n cfg C κ Finset.univ).IsExtQueryBounded 0 := by
-    simpa only [reactiveSFESimOfBCExtBudget, ↓reduceIte] using
-      reactiveSFESimOfBC_isExtQueryBounded n cfg C κ Finset.univ
-  have hhi : ∀ fuelI ≥ 3, (TypedPush.run SI z fuelI).eval = PMF.pure (some true) := fun f hf => by
-    rw [eval_run_ucTypedPushSystem _ _ Finset.univ (pushProbeEnv q) κ z (bZ := 1) (tA := 0)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-      hS0 hf, eval_exec_pushProbeEnv, PMF.pure_map]
-  refine ⟨fun f hf => eval_run_eq_pure_none_of_le SI z (Nat.lt_succ_iff.mp hf) h2, hhi,
-    fun fR hfR fI hfI => ?_⟩
-  rw [eval_exec, eval_exec, eval_run_eq_pure_none_of_le SR z (Nat.lt_succ_iff.mp hfR)
-      (eval_run_typedPush_pushProbeEnv_four _ Finset.univ q κ z),
-    hhi fI hfI, PMF.pure_map, PMF.pure_map]
-  exact Game.advantage_pure_of_ne (by decide)
+  obtain ⟨hlo, hhi, hadv⟩ := eval_run_typedPush_pushProbeEnv_zero_ext_threshold
+    (reactiveSFEProtocolOfBC n cfg C) (fReactiveSFE n cfg F).toProtocol
+    (reactiveSFESimOfBC n cfg C) Finset.univ q κ z (fun q' s' => by
+      simpa only [reactiveSFESimOfBCExtBudget, ↓reduceIte] using
+        reactiveSFESimOfBC_isExtQueryBounded n cfg C κ Finset.univ q' s')
+  exact ⟨fun f hf => hlo f (Nat.lt_succ_iff.mp hf), hhi,
+    fun fR hfR fI hfI => by rw [hadv fR fI hfI, ite_eq_left (Nat.lt_succ_iff.mp hfR)]⟩
 
 end Sharpness
 
 /-! ### 3. Single-party 2-round stateful latch environment and its query/cost budgets -/
+
+/-- Two-round, 1-bit-state/input/output parameters for the single-party reactive latch witness. -/
+@[expose] def reactiveSFEOfBCLatch1Cfg : ReactiveSFEParams :=
+  ⟨fun _ => 2, fun _ => 1, fun _ => 1, fun _ => 1⟩
+
+/-- Zero-gate single-party stateful 1-bit latch circuit `(st, x) ↦ (x, st)` storing each round's
+input bit in the unopened hidden state and outputting the prior round's state bit. -/
+@[expose] def reactiveSFEOfBCLatch1Circuit : ReactiveSFECircuitFamily 1 reactiveSFEOfBCLatch1Cfg :=
+  fun _ => { size := 0, program := .empty, outputs := fun
+    | ⟨0, _⟩ => .input ⟨1, Nat.one_lt_two⟩
+    | ⟨1, _⟩ => .input ⟨0, Nat.zero_lt_two⟩ }
 
 /-- Honest 47-query (4 party queries, 43 adversary scheduling queries, 0 private coins) environment
 driving `reactiveSFEProtocolOfBC 1 reactiveSFEOfBCLatch1Cfg reactiveSFEOfBCLatch1Circuit` across

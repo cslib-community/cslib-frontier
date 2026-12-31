@@ -92,8 +92,7 @@ register_result "uc-typedpush-otc-reactivesfe-of-bc-budgets" where
     isCostBounded_foldlM_corrupt, AuthGMWSimWordState.QueryWeights, and \
     AuthGMWSimWordState.QueryWeights.isCostBounded_authGMWSimWord in \
     AuthGMWSimWordState/QueryBounds.lean) is reused via \
-    AuthGMWMultiParty/TypedPushBudgets/OfBC.lean and \
-    AuthGMWMultiParty/TypedPushBudgets/OfBitOT.lean. Generic \
+    AuthGMWMultiParty/TypedPushBudgets/OfBC.lean. Generic \
     one-query real-side 4-vs-5 sharpness is reused from and recorded separately in \
     uc-typedpush-pullbridge-fuel-sharpness."
 

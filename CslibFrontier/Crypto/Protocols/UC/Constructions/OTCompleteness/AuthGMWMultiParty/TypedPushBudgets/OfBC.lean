@@ -8,60 +8,37 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBC
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBC.HandlerBounds
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBC.Relay
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
-# Shared Query Budgets, Protocol Call Budgets, and Witnesses for `AuthGMWWordOfBC`
+# Shared Query Budgets and Protocol Call Budgets for `AuthGMWWordOfBC`
 
-Original library infrastructure (no cited external theorem)
-factoring the weighted per-activation query/call budgets, pure-party-handler composition budget,
-outer-query reductions, and pre-state sharpness witnesses for `authGMWWordProtocolOfBC` and
-`authGMWSimWordOfBC` across downstream `UC.TypedPush` lifts (reactive SFE and multi-party polytime
-SFE).
-
-## Model and scope
-
-All declarations hold for every `n : ℕ` (including `n = 0` and `n = 1`), every capacity schedule
-`cap : ℕ → ℕ`, every `κ : ℕ`, every static corruption set `Cset : Finset (Fin n)`, and every
-simulator state in this library's static-corruption, pull-based UC model (not ITM UC [Canetti2020]).
-Weighted bounds are parameterized by `AuthGMWSimWordState.QueryWeights`, covering both external-only
-(`wt.coin = 0`) and total-call (`wt.coin = 1`) budgets for `authGMWSimWordOfBC` as well as outer
-simulators (`reactiveSFESim` and `maliciousGMWCircuitFamilySim`).
+Original library infrastructure (no cited external theorem) factoring weighted query/call budgets,
+zero-coin hybrid composition budget, and `n = 1` `startOpen` reduction for
+`authGMWWordProtocolOfBC` and `authGMWSimWordOfBC` across `UC.TypedPush` lifts (all `n : ℕ`, `cap`,
+`κ`, static `Cset`, pull-based UC model, not ITM UC [Canetti2020]).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBCExtBudget`: sufficient `κ`-independent external-query
-  budget of `authGMWSimWordOfBC n cap κ Cset`.
-* `Cslib.Crypto.Protocols.UC.authGMWBCRelayCap`: weighted per-activation outer-query cap of
-  `authGMWSimWordOfBC` induced by `wt : AuthGMWSimWordState.QueryWeights`.
-* `Cslib.Crypto.Protocols.UC.authGMWBCRealCost`: per-query weighted cost on `AuthGMWBCRealQ n`
-  (collapsing to `0` on `.inl` and on `.sub` whenever `wt.coin = 0`).
+* `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBCExtBudget`,
+  `Cslib.Crypto.Protocols.UC.authGMWBCRelayCap`,
+  `Cslib.Crypto.Protocols.UC.authGMWBCRealCost`: weighted per-activation query/call caps.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.isCostBounded_authGMWSimWordOfBC_one`,
-  `Cslib.Crypto.Protocols.UC.isCostBounded_authGMWSimWordOfBC_ne_one`,
-  `Cslib.Crypto.Protocols.UC.isCostBounded_authGMWSimWordOfBC`: weighted per-activation cost bounds
-  for `authGMWSimWordOfBC n cap κ Cset`.
-* `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBC_isExtQueryBounded`: constant-in-`κ` external-query
-  budget for `authGMWSimWordOfBC`.
-* `Cslib.Crypto.Protocols.UC.isBounded_compose_authGMWWordProtocolOfBC`: composing any
-  zero-coin-handler outer hybrid with `authGMWWordProtocolOfBC` inherits `authGMWBCProtocolBudget`.
-* `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBC_handle_private`,
-  `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBC_one_startOpen`,
-  `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBC_one_startOpen_zero`,
-  `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBC_handle_abort`,
-  `Cslib.Crypto.Protocols.UC.exists_sendOpen_authGMWSimWordOfBC`: outer-query reductions and
-  pre-state witnesses for `authGMWSimWordOfBC`.
+* `Cslib.Crypto.Protocols.UC.authGMWBCRealCost_le_cap`,
+  `Cslib.Crypto.Protocols.UC.isCostBounded_authGMWSimWordOfBC`,
+  `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBC_isExtQueryBounded`: `authGMWSimWordOfBC` budgets.
+* `Cslib.Crypto.Protocols.UC.isBounded_compose_authGMWWordProtocolOfBC`: zero-coin hybrid budget.
+* `Cslib.Crypto.Protocols.UC.authGMWSimWordOfBC_one_startOpen`: `n = 1` `startOpen` reduction.
 
 ## References
 
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 4 and 6.3: UC simulation
-  and hybrid composition, as context.
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 4 and 6.3.
 -/
 
 public section
@@ -69,7 +46,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability AuthGMWSimWordState AuthGMWBCRelay AuthGMWWordState
-open AuthGMWSim (pivot? isPivot forCorrupt)
 
 /-! ### Weighted query/call budgets for `authGMWSimWordOfBC` -/
 
@@ -110,12 +86,11 @@ theorem authGMWBCRealCost_le_cap (wt : QueryWeights) {n : ℕ} (Cset : Finset (F
   · exact le_rfl
   · dsimp only [authGMWBCRealCost]
     refine Fin.cases (Nat.zero_le _) (Fin.cases (Nat.zero_le _) fun e => ?_) j
-    have hn : 2 ≤ n := by
-      match n with
-      | 0 | 1 => exact Fin.elim0 e
-      | _ + 2 => omega
-    simp only [authGMWBCRelayCap, Fin.cases_succ, hn, ↓reduceIte]
-    split_ifs <;> omega
+    match n, e with
+    | 0, e | 1, e => exact Fin.elim0 e
+    | _ + 2, _ =>
+      simp only [authGMWBCRelayCap, Fin.cases_succ]
+      split_ifs <;> omega
 
 private theorem real_le_authGMWBCRelayCap {n : ℕ} (wt : QueryWeights) (Cset : Finset (Fin n))
     (q : AuthGMWRealQ n) : wt.real Cset q ≤ authGMWBCRelayCap wt n Cset := by
@@ -131,22 +106,17 @@ private theorem real_le_authGMWBCRelayCap {n : ℕ} (wt : QueryWeights) (Cset : 
         subst he
         cases nq <;> simp only [QueryWeights.real, authGMWBCRelayCap, hu, Finset.notMem_empty,
           Finset.card_empty, Nat.zero_mul, Nat.zero_add, or_true, ↓reduceIte] <;> omega
-      · by_cases he : Cset = ∅
-        · subst he
-          cases nq <;> simp [QueryWeights.real, authGMWBCRelayCap, hu, h1]
-        · cases nq <;> simp only [QueryWeights.real, authGMWBCRelayCap, hu, h1, he, ↓reduceIte,
-            false_or] <;> (try split_ifs) <;> omega
+      · cases nq <;> simp only [QueryWeights.real, authGMWBCRelayCap, hu, h1, ↓reduceIte] <;>
+          (repeat' split_ifs) <;> simp_all
   · dsimp only [QueryWeights.real]
     refine Fin.cases (Nat.zero_le _) (fun e => ?_) j
-    have hn : 2 ≤ n := by
-      match n with
-      | 0 | 1 => exact Fin.elim0 e
-      | _ + 2 => omega
-    simp only [authGMWBCRelayCap, Fin.cases_succ, hn, ↓reduceIte]
-    split_ifs <;> omega
+    match n, e with
+    | 0, e | 1, e => exact Fin.elim0 e
+    | _ + 2, _ =>
+      simp only [authGMWBCRelayCap, Fin.cases_succ]
+      split_ifs <;> omega
 
-/-- Weighted per-activation cost bound for `authGMWSimWordOfBC 1 cap κ Cset`. -/
-theorem isCostBounded_authGMWSimWordOfBC_one (wt : QueryWeights) (cap : ℕ → ℕ) (κ : ℕ)
+private theorem isCostBounded_authGMWSimWordOfBC_one (wt : QueryWeights) (cap : ℕ → ℕ) (κ : ℕ)
     (Cset : Finset (Fin 1)) (q : AuthGMWBCRealQ 1)
     (s : (authGMWSimWordOfBC 1 cap κ Cset).State) :
     (((authGMWSimWordOfBC 1 cap κ Cset).handle q).run s).IsCostBounded
@@ -193,9 +163,7 @@ theorem isCostBounded_authGMWSimWordOfBC_one (wt : QueryWeights) (cap : ℕ → 
     · refine Fin.cases (fun _ => .pure _ 0) (fun j' sq' => ?_) j sq
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hsim (.sub j' sq'))
 
-/-- Weighted per-activation cost bound for `compSim (authGMWSimWord n cap) (authGMWBCRelay n cap)`
-when `n ≠ 1`. -/
-theorem isCostBounded_authGMWSimWordOfBC_ne_one {n : ℕ} (hn : n ≠ 1) (wt : QueryWeights)
+private theorem isCostBounded_authGMWSimWordOfBC_ne_one {n : ℕ} (hn : n ≠ 1) (wt : QueryWeights)
     (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) (q : AuthGMWBCRealQ n)
     (s : (compSim (authGMWSimWord n cap) (authGMWBCRelay n cap) κ Cset).State) :
     (((compSim (authGMWSimWord n cap) (authGMWBCRelay n cap) κ Cset).handle q).run s).IsCostBounded
@@ -266,8 +234,7 @@ theorem isCostBounded_authGMWSimWordOfBC {n : ℕ} (wt : QueryWeights) (cap : �
   | _ + 2 => isCostBounded_authGMWSimWordOfBC_ne_one (by omega) wt cap κ Cset q s
 
 /-- Every activation of `authGMWSimWordOfBC n cap κ Cset` makes at most
-`authGMWSimWordOfBCExtBudget n Cset` external ideal-network queries (all `n : ℕ`, `cap`, `κ`,
-`Cset`). -/
+`authGMWSimWordOfBCExtBudget n Cset` external ideal-network queries. -/
 theorem authGMWSimWordOfBC_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ)
     (Cset : Finset (Fin n)) :
     (authGMWSimWordOfBC n cap κ Cset).IsExtQueryBounded (authGMWSimWordOfBCExtBudget n Cset) := by
@@ -276,22 +243,18 @@ theorem authGMWSimWordOfBC_isExtQueryBounded (n : ℕ) (cap : ℕ → ℕ) (κ :
   have hid : wt.ideal (n := n) = fun _ => 1 := funext fun
     | .inl (_, x) => by cases x <;> rfl
     | .inr bq => by cases bq <;> rfl
-  have h := (isCostBounded_authGMWSimWordOfBC wt cap κ Cset q s).mono
-    (authGMWBCRealCost_le_cap wt Cset q)
-  rw [hid] at h
-  refine h.mono ?_
+  refine (hid ▸ (isCostBounded_authGMWSimWordOfBC wt cap κ Cset q s).mono
+    (authGMWBCRealCost_le_cap wt Cset q)).mono ?_
   simp only [authGMWBCRelayCap, authGMWSimWordOfBCExtBudget, wt, Nat.mul_one, Nat.mul_zero]
   split_ifs <;> omega
 
 /-! ### Total-call budget for outer hybrids composed with `authGMWWordProtocolOfBC` -/
 
-/-- Composing any outer hybrid protocol `H` whose initialization and party/network handlers draw
-zero private coins with `authGMWWordProtocolOfBC n cap` inherits the constant-in-`κ` total-call
-budget `authGMWBCProtocolBudget n`, because `authGMWHybridWordOfBC`'s party handler is pure. -/
+/-- Composing any zero-coin outer hybrid `H` with `authGMWWordProtocolOfBC n cap` inherits the
+constant-in-`κ` total-call budget `authGMWBCProtocolBudget n`. -/
 theorem isBounded_compose_authGMWWordProtocolOfBC {n : ℕ} {In Out NetQ NetR : Type}
     (H : HybridProtocol n In Out NetQ NetR (AuthGMWInput n) AuthGMWOutput) (cap : ℕ → ℕ)
-    (κ : ℕ) (Cset : Finset (Fin n))
-    (hInit : ((H κ Cset).init).IsQueryBounded 0)
+    (κ : ℕ) (Cset : Finset (Fin n)) (hInit : ((H κ Cset).init).IsQueryBounded 0)
     (hParty : ∀ p s, (((H κ Cset).handle (.inl p)).run s).IsCostBounded
       (Sum.elim (fun _ => 1) fun _ => 0) 0)
     (hNet : ∀ nq s, (((H κ Cset).handle (.inr nq)).run s).IsCostBounded
@@ -302,11 +265,7 @@ theorem isBounded_compose_authGMWWordProtocolOfBC {n : ℕ} {In Out NetQ NetR : 
   have hsub : sub.IsBounded (authGMWBCProtocolBudget n) := by
     simpa only [Polynomial.eval_C] using authGMWWordProtocolOfBC_polyBounded n cap κ Cset
   have hrout := isBounded_routeCorrupt Cset hsub
-  have hinit : (compose H (authGMWWordProtocolOfBC n cap) κ Cset).init.IsQueryBounded
-      (authGMWBCProtocolBudget n) := by
-    simp only [compose, Machine.comp, hybridWrap, hybridWrapWith, corruptRouter]
-    exact (hsub.1.bind fun _ => hInit.bind_pure).mono (Nat.add_zero _).le
-  refine ⟨hinit, fun q ⟨sH, sP⟩ => ?_⟩
+  refine ⟨(hsub.1.bind fun _ => hInit.bind_pure).mono (Nat.add_zero _).le, fun q ⟨sH, sP⟩ => ?_⟩
   let cSub : (Fin n × AuthGMWInput n) ⊕ AuthGMWBCRealQ n → ℕ :=
     Sum.elim (fun _ => 0) (fun _ => authGMWBCProtocolBudget n)
   have hM : ∀ u st, (((corruptRouter Cset sub).handle u).run st).IsCostBounded
@@ -325,18 +284,17 @@ theorem isBounded_compose_authGMWWordProtocolOfBC {n : ℕ} {In Out NetQ NetR : 
   refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr
     (Machine.isCostBounded_runFrom (M := corruptRouter Cset sub) (cJ := cSub) hM ?_ sP)).of_le
     fun | .inl _ => le_rfl
+  have hlift {α : Type} {p : ProbOracleComp (partySpec n (AuthGMWInput n) AuthGMWOutput) α}
+      (hp : p.IsCostBounded (Sum.elim (fun _ => 1) fun _ => 0) 0) :
+      (liftParty (NetQ := AuthGMWBCRealQ n) (NetR := AuthGMWBCRealR n) p).IsCostBounded
+        (Sum.elim (fun _ => 1) cSub) (authGMWBCProtocolBudget n) :=
+    (hp.interpret fun
+      | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
+      | .inr p' => OracleComp.IsCostBounded.query (Sum.inr (Sum.inl p'))).mono (Nat.zero_le _)
   rcases q with p | (nq | rq)
-  · dsimp only [hybridWrap, hybridWrapWith, StateT.run, liftParty]
-    exact (OracleComp.IsCostBounded.interpret (cost := Sum.elim (fun _ => 1) fun _ => 0) (fun
-      | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-      | .inr p' => OracleComp.IsCostBounded.query (Sum.inr (Sum.inl p'))) (hParty p sH)).mono
-      (Nat.zero_le _)
-  · dsimp only [hybridWrap, hybridWrapWith, StateT.run, liftParty]
-    let sH' : (H κ Cset).State := sH
-    refine (OracleComp.IsCostBounded.interpret (cost := Sum.elim (fun _ => 1) fun _ => 0) (fun
-      | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-      | .inr p' => OracleComp.IsCostBounded.query (Sum.inr (Sum.inl p'))) ?_).mono
-      (Nat.zero_le _)
+  · exact hlift (hParty p sH)
+  · let sH' : (H κ Cset).State := sH
+    refine hlift ?_
     change (((Sum.inl (β := AuthGMWBCRealR n)) <$>
       (H κ Cset).handle (.inr nq)).run sH').IsCostBounded _ _
     rw [StateT.run_map]
@@ -344,27 +302,7 @@ theorem isBounded_compose_authGMWWordProtocolOfBC {n : ℕ} {In Out NetQ NetR : 
   · exact (OracleComp.isCostBounded_run_lift_map sH).mpr
       (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr rq)))
 
-/-! ### Outer-query reductions and pre-state witnesses for `authGMWSimWordOfBC` -/
-
-/-- For `n = m + 2` parties, on a private outer query (`nq.bcKey = none`, `privateRead? nq = none`),
-`authGMWSimWordOfBC` leaves the broadcast relay state unchanged and delegates directly to
-`simNetWord`. -/
-theorem authGMWSimWordOfBC_handle_private {m : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (Cset : Finset (Fin (m + 2))) {nq : AuthGMWNetQ (m + 2)}
-    (hbk : nq.bcKey = none) (hpr : privateRead? nq = none)
-    (sR : AuthGMWBCRelayState (m + 2)) (sAG : AuthGMWSimWordState (m + 2)) :
-    ((authGMWSimWordOfBC (m + 2) cap κ Cset).handle (.inr (.outer (.step nq)))).run (sR, sAG) =
-      (fun res => (Sum.inr (Sum.inl AuthGMWNetR.ack), (sR, res.2))) <$>
-        simNetWord κ (cap κ) Cset nq sAG := by
-  change ((compSim (authGMWSimWord (m + 2) cap) (authGMWBCRelay (m + 2) cap) κ Cset).handle
-    (.inr (.outer (.step nq)))).run (sR, sAG) = _
-  dsimp only [compSim, Machine.comp, authGMWBCRelay, relayOuter, StateT.run]
-  rw [hbk]
-  dsimp only [relayPrivate]
-  rw [hpr]
-  simp only [relayCall, bind_pure_comp, Functor.map_map, Machine.runFrom_map,
-    Machine.runFrom_query, authGMWSimWord, handleWord, StateT.run]
-  rfl
+/-! ### Single-party `startOpen` reduction for `authGMWSimWordOfBC` -/
 
 /-- At `n = 1, Cset = ∅`, when `w < cap κ` and `(sR.base.view 0).get (.openReady 0 w 0) = none`,
 `authGMWSimWordOfBC 1` on `.step (.startOpen 0 w 0)` issues `queryWire w (.gate (.const false))`
@@ -395,97 +333,6 @@ theorem authGMWSimWordOfBC_one_startOpen (cap : ℕ → ℕ) {κ w : ℕ} (hw : 
     bind_map_left, map_bind, bind_pure_comp, Functor.map_map, upd]
   refine bind_congr fun a₁ => bind_congr fun a₂ => ?_
   cases a₁ <;> cases a₂ <;> rfl
-
-/-- Specialization of `authGMWSimWordOfBC_one_startOpen` to `{ base := { bc := bc } }` at `w = 0`,
-where `zeroInit = false` leaves the relay state unchanged. -/
-theorem authGMWSimWordOfBC_one_startOpen_zero (cap : ℕ → ℕ) {κ : ℕ} (h0 : 0 < cap κ)
-    (bc : MultiBCState 1) (sAG : AuthGMWSimWordState 1) :
-    ((authGMWSimWordOfBC 1 cap κ ∅).handle (.inr (.outer (.step (.startOpen 0 0 0))))).run
-        ({ base := { bc := bc } }, sAG) =
-      AuthGMWSim.qIdealBack (.queryWire 0 (.gate (.const false))) >>= fun _ =>
-        AuthGMWSim.qIdealBack (.queryOpen 0 0) >>= fun _ =>
-          (fun sAG' => (Sum.inr (Sum.inl AuthGMWNetR.ack), ({ base := { bc := bc } }, sAG'))) <$>
-            simStartOpenWord κ (cap κ) ∅ 0 0 0 sAG := by
-  refine (authGMWSimWordOfBC_one_startOpen cap h0 { base := { bc := bc } } rfl sAG).trans ?_
-  simp only [AuthGMWSim.qIdealBack, bind_assoc, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    Option.elim_none]
-  refine bind_congr fun a₁ => ?_
-  cases a₁ <;> simp only [pure_bind] <;> refine bind_congr fun a₂ => ?_ <;>
-    cases a₂ <;> simp only [pure_bind] <;> rfl
-
-/-- For every `m` and proper corruption set `C' ≠ Finset.univ`, `authGMWSimWordOfBC` on
-`.step .abort` delegates directly to `simAbortWord`. -/
-theorem authGMWSimWordOfBC_handle_abort {m : ℕ} (cap : ℕ → ℕ) (κ : ℕ) {C' : Finset (Fin m)}
-    (hC' : C' ≠ Finset.univ) (sBC : (authGMWSimWordOfBC m cap κ C').State) :
-    ∃ (upd : AuthGMWSimWordState m → (authGMWSimWordOfBC m cap κ C').State)
-      (sAG : AuthGMWSimWordState m),
-      ((authGMWSimWordOfBC m cap κ C').handle (.inr (.outer (.step .abort)))).run sBC =
-        (fun s' => (Sum.inr (Sum.inl AuthGMWNetR.ack), upd s')) <$> simAbortWord C' sAG := by
-  rcases m with _ | _ | _
-  · exact absurd (Finset.eq_univ_of_forall fun i => i.elim0) hC'
-  · rcases sBC with ⟨sR, sAG⟩
-    refine ⟨fun s' => (sR, s'), sAG, ?_⟩
-    change ((compSim (peekSim (authGMWSimWord 1 cap)) (relayOne cap) κ C').handle
-      (.inr (.outer (.step .abort)))).run (sR, sAG) = _
-    dsimp only [compSim, Machine.comp, relayOne, relay1Outer, AuthGMWNetQ.bcKey, privateRead?,
-      isInitZero, relay1SimCall, StateT.run]
-    simp only [Bool.false_and, Bool.or_false, bind_pure_comp, Functor.map_map]
-    rw [Machine.runFrom_map, Machine.runFrom_query]
-    dsimp only [peekSim, authGMWSimWord, handleWord, simNetWord, StateT.run]
-    simp only [Functor.map_map]
-    rfl
-  · rcases sBC with ⟨sR, sAG⟩
-    refine ⟨fun s' => (sR, s'), sAG,
-      (authGMWSimWordOfBC_handle_private cap κ C' rfl rfl sR sAG).trans ?_⟩
-    simp only [simNetWord, Functor.map_map]
-    rfl
-
-/-- Pre-state witness for `authGMWSimWordOfBC (m + 2)` on `.step (.sendOpen h₀ w r)`: triggers
-`forCorrupt Cset (openTo w r)`, `deliverOpen w r`, and `queryOpen w`. -/
-theorem exists_sendOpen_authGMWSimWordOfBC {m : ℕ} (cap : ℕ → ℕ) (κ w : ℕ) (hw : w < cap κ)
-    {Cset : Finset (Fin (m + 2))} {r : Fin (m + 2)} (hr : r ∈ Cset) (hneU : Cset ≠ Finset.univ) :
-    ∃ h₀ sBC f, ((authGMWSimWordOfBC (m + 2) cap κ Cset).handle
-        (.inr (.outer (.step (.sendOpen h₀ w r))))).run sBC =
-      forCorrupt Cset (fun _ => .openTo w r) >>= fun _ =>
-        AuthGMWSim.qIdealBack (.deliverOpen w r) >>= fun _ =>
-          AuthGMWSim.qIdealParty r (.queryOpen w) >>= f := by
-  have hH : (Finset.univ \ Cset).Nonempty := Finset.sdiff_nonempty.mpr fun hs =>
-    hneU (Finset.eq_univ_of_forall fun i => hs (Finset.mem_univ i))
-  let h₀ := (Finset.univ \ Cset).min' hH
-  have hh₀ : h₀ ∉ Cset := (Finset.mem_sdiff.mp (Finset.min'_mem _ hH)).2
-  have hne : h₀ ≠ r := fun he => hh₀ (he ▸ hr)
-  let mId := mpGMWMulId κ w (.pad (pairRoleOf r h₀))
-  let pub0 : PubState (m + 2) := { openReady := (List.finRange (m + 2)).map fun j => (j, w, r) }
-  have hallO : allOpenStarted pub0 w r = true := by simp [allOpenStarted, pub0]
-  let sAG : AuthGMWSimWordState (m + 2) := { AuthGMWSimWordState.init (m + 2) κ (cap κ) Cset with
-    st := { party := fun _ => { openSt := { openStarted := [(w, r)] } }, pub := pub0 }
-    hm := fun _ => witnessPadHM mId [] }
-  have hsync : (authGMWSimWord (m + 2) cap κ Cset).runFrom
-      (relaySyncPeers Cset fun j => .startOpen j w r) sAG = pure ((), sAG) := by
-    by_contra hbad
-    refine (peel_foldlM_corrupt (k := 0) Cset
-      (fun p _ => (authGMWSimWord (m + 2) cap κ Cset).runFrom p sAG ≠ pure ((), sAG))
-      (fun j => relayCall (.outer (.startOpen j w r)) >>= fun _ => pure ())
-      (fun j hj {_} _ hm => ⟨Nat.zero_le _, by
-        simpa only [relayCall, bind_assoc, bind_map_left, pure_bind, Machine.runFrom_bind,
-          Machine.runFrom_query, authGMWSimWord, handleWord, simNetWord, simStartOpenWord,
-          StateT.run, sAG, hj, ↓reduceIte, show pub0.openReady.contains (j, w, r) = true by
-            simp [pub0], Bool.not_true, Bool.and_false, Bool.false_eq_true, map_pure] using hm⟩)
-      pure (b := 0) (by simpa only [relaySyncPeers, bind_pure] using hbad)).2 rfl
-  refine ⟨h₀, (⟨MultiBCState.init 0 1 Cset, fun _ => pub0⟩, sAG), ?_⟩
-  change ∃ f, ((compSim (authGMWSimWord (m + 2) cap) (authGMWBCRelay (m + 2) cap) κ Cset).handle
-    (.inr (.outer (.step (.sendOpen h₀ w r))))).run
-    (⟨MultiBCState.init 0 1 Cset, fun _ => pub0⟩, sAG) = _
-  dsimp only [compSim, Machine.comp, authGMWBCRelay, authGMWSimWord, relayOuter,
-    AuthGMWNetQ.bcKey, relayPrivate, privateRead?, StateT.run] at hsync ⊢
-  rw [ite_eq_left ⟨hh₀, hallO⟩, Machine.runFrom_map, Machine.runFrom_bind, hsync, pure_bind]
-  simp only [relayCall, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query, handleWord,
-    simNetWord, simSendOpenWord, StateT.run, ne_eq, hne, not_false_eq_true, hh₀, ↓reduceIte, sAG,
-    decide_eq_true hw, Bool.not_false, List.contains_cons, beq_self_eq_true, Bool.true_or,
-    List.contains_nil, hallO, Bool.and_self, pairReply_witnessPadHM_mul mId [] hne,
-    show isPivot Cset h₀ = true by simp [isPivot, pivot?, hH, h₀], hr, mId, map_bind]
-  simp only [map_eq_pure_bind, bind_assoc, pure_bind]
-  exact ⟨_, rfl⟩
 
 end Cslib.Crypto.Protocols.UC
 

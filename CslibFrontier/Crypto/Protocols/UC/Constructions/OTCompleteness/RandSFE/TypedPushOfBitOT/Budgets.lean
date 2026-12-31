@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Mal
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.OfBitOT
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfBitOT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushCommon
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.HonestSimBudgets
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
@@ -158,29 +158,18 @@ theorem isQueryBounded_randSFESimOfBitOT_sub_zero (n : ℕ) (wIn wRand wOut : �
         (.inr (.inr (.inr (.inr (.inr (.sub j sq))))))).run s) 0 := by
   revert s
   by_cases hC : Cset = Finset.univ
-  · have hS : randSFESimOfBitOT n wIn wRand wOut C κ Cset =
-        localSim (randSFEProtocolOfBitOT n wIn wRand wOut C) κ Cset := ite_eq_left hC
-    rw [hS]
+  · rw [show randSFESimOfBitOT n wIn wRand wOut C κ Cset = _ from ite_eq_left hC]
     exact fun _ => ProbOracleComp.IsQueryBounded.sample _
-  · have hS : randSFESimOfBitOT n wIn wRand wOut C κ Cset =
-        compSim (randSFEHonestSim n wIn wRand)
-          (hybridSim (maliciousGMWCircuitFamilySimOfBitOT n (fun κ => wIn κ + wRand κ) wOut
-            (xorRandCircuit n wIn wRand wOut C))) κ Cset := ite_eq_right hC
-    rw [hS]
+  · rw [show randSFESimOfBitOT n wIn wRand wOut C κ Cset = _ from ite_eq_right hC]
     rintro ⟨⟨sA, sD⟩, sH⟩
-    have ha := isCostBounded_authGMWWordSimOfBitOT_gmw
-      (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut (xorRandCircuit n wIn wRand wOut C))
-      κ Cset (.inr (.sub j sq)) sA
     have hg : ProbOracleComp.IsQueryBounded
         (((maliciousGMWCircuitFamilySimOfBitOT n (fun κ => wIn κ + wRand κ) wOut
           (xorRandCircuit n wIn wRand wOut C) κ Cset).handle
           (.inr (.inr (.inr (.sub j sq))))).run (sA, sD)) 0 :=
-      isCostBounded_comp_run (M := maliciousGMWCircuitFamilySim n _ wOut _ κ Cset)
-        (isCostBounded_gmwFamilySim _ wOut _ κ Cset)
+      isCostBounded_comp_run (isCostBounded_gmwFamilySim _ wOut _ κ Cset)
         (isCostBounded_liftSubNet_of_cost (gmwFamilyRealCost_le_gmwWeights 0 Cset)
-          ha.bind_pure) sD
-    exact isCostBounded_comp_run (M := randSFEHonestSim n wIn wRand κ Cset)
-      (isExtQueryBounded_randSFEHonestSim n wIn wRand κ Cset)
+          (isCostBounded_authGMWWordSimOfBitOT_gmw _ κ Cset (.inr (.sub j sq)) sA).bind_pure) sD
+    exact isCostBounded_comp_run (isExtQueryBounded_randSFEHonestSim n wIn wRand κ Cset)
       (isExtQueryBounded_liftSubNet hg.bind_pure) sH
 
 /-- Each activation of `randSFESimOfBitOT` makes at most `randSFESimOfBitOTExtBound Cset` external
@@ -237,29 +226,24 @@ theorem randSFEOfBitOT_honest_handle_outer {n : ℕ} (wIn wRand wOut : ℕ → �
   let cap := gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut D
   let G := maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut D κ Cset
   let M := maliciousGMWCircuitFamilySimOfBitOT n (fun κ => wIn κ + wRand κ) wOut D κ Cset
-  let mkA (x : AuthGMWSimWordState n) : (authGMWWordSimOfBitOT n cap κ Cset).State :=
-    (sSlot, (sTail, sMH), x)
   let sD₀ : G.State := sD
-  let sM : M.State := (mkA sAG, sD₀)
+  let sM : M.State := ((sSlot, (sTail, sMH), sAG), sD₀)
   let sH₀ : (randSFEHonestSim n wIn wRand κ Cset).State := PUnit.unit
-  have hA : ((authGMWWordSimOfBitOT n cap κ Cset).handle (.inr (.outer nq))).run (mkA sAG) =
-      (fun res => (Sum.inr (Sum.inl res.1), mkA res.2)) <$> simNetWord κ (cap κ) Cset nq sAG :=
-    authGMWWordSimOfBitOT_handle_outer cap κ Cset nq sSlot sTail sMH sAG
   have hM : (M.handle (.inr (.inr (.inr (.outer nq))))).run sM =
-      (fun ((r, sAG'), sD') => (Sum.inr (Sum.inr (Sum.inr (Sum.inl r))), (mkA sAG', sD'))) <$>
+      (fun ((r, sAG'), sD') => (Sum.inr (Sum.inr (Sum.inr (Sum.inl r))),
+        ((sSlot, (sTail, sMH), sAG'), sD'))) <$>
         G.runFrom (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
           (NetQ := Unit) (NetR := Unit) (simNetWord κ (cap κ) Cset nq sAG)) sD₀ := by
-    change Equiv.prodAssoc _ _ _ <$> G.runFrom (liftSubNet (((fun r => Sum.inr (Sum.inr r)) <$>
-      (authGMWWordSimOfBitOT n cap κ Cset).handle (.inr (.outer nq))).run (mkA sAG))) sD₀ = _
-    rw [StateT.run_map, hA]
-    simp only [liftSubNet, Functor.map_map, OracleComp.interpret_map, Machine.runFrom_map]
-    rfl
+    refine (congrArg (fun p => Equiv.prodAssoc _ _ _ <$> G.runFrom p sD₀)
+      (hybridSim_authGMW_handle_outer (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+        (NetQ := Unit) (NetR := Unit) cap κ Cset nq sSlot sTail sMH sAG)).trans ?_
+    exact (congrArg _ (Machine.runFrom_map G _ _ sD₀)).trans (Functor.map_map _ _ _)
   change Equiv.prodAssoc _ _ _ <$> (randSFEHonestSim n wIn wRand κ Cset).runFrom
     (liftSubNet (((fun r => Sum.inr (Sum.inr r)) <$>
       M.handle (.inr (.inr (.inr (.outer nq))))).run sM)) sH₀ = _
-  rw [StateT.run_map, hM]
-  simp only [liftSubNet, Functor.map_map, OracleComp.interpret_map, Machine.runFrom_map]
-  rfl
+  rw [StateT.run_map, hM, Functor.map_map]
+  exact (congrArg _ (runFrom_liftSubNet_map (randSFEHonestSim n wIn wRand κ Cset) _ _ sH₀)).trans
+    (Functor.map_map _ _ _)
 
 /-- One-backdoor-query reduction for the honest-branch simulator of `randSFESimOfBitOT`: when
 `Cset ≠ Finset.univ`, `simNetWord` opens with `queryNet (.inr bq) >>= k`, and any `.deliverOpen`
@@ -323,25 +307,52 @@ theorem randSFEOfBitOT_honest_handle_back {n : ℕ} {wIn wRand wOut : ℕ → �
         | (none, br, s₂) => resume br s₂
         | (some bd, br, s₂) => queryNet (.inr bd) >>= fun _ => resume br s₂ := by
   intro D wI M step resume
-  have hG := gmw_runFrom_back (fun κ => wIn κ + wRand κ) wOut D κ hneU hnoFlush k sD
+  let G := maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut D κ Cset
+  have hfl (l : List (Fin n)) : l.foldlM (m := ProbOracleComp (netSpec
+      (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))) (fun _ _ => pure ()) () =
+      pure () := List.rec rfl (fun _ _ ih => by simpa only [List.foldlM_cons, pure_bind] using ih) l
+  have hG : G.runFrom (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+      (NetQ := Unit) (NetR := Unit) (queryNet (.inr bq) >>= k)) sD =
+      queryNet (.inr .query) >>= fun r₁ =>
+        let sub := match r₁ with | .inr (.status st) => st.submitted | _ => fun _ => false
+        let s₁ := (sD.normalizeCap M).syncHonest M wI (gmwCodeWireSpec n wI (D κ).code)
+          (gmwCodePartyOpenWires n wI (D κ).code) Cset sub
+        match step s₁ with
+        | (none, br, s₂) => G.runFrom (liftSubNet (In := SFEInput (List Bool))
+            (Out := SFEOutput (List Bool)) (NetQ := Unit) (NetR := Unit) (k (.inr br))) s₂
+        | (some bd, br, s₂) => queryNet (.inr bd) >>= fun _ => G.runFrom (liftSubNet
+            (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool)) (NetQ := Unit)
+            (NetR := Unit) (k (.inr br))) s₂ := by
+    refine (runFrom_gmw_query_bind _ wOut D κ Cset (.inr bq) k sD).trans ?_
+    dsimp only [maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run,
+      gmwFamilyPollSubmitted]
+    rw [ite_eq_right hneU, bind_assoc, bind_assoc]
+    refine congrArg _ (funext fun r₁ => ?_)
+    rcases r₁ with _ | (_ | _) <;>
+      · dsimp only [M, wI, step]
+        rw [pure_bind]
+        cases bq with
+        | abort => split_ifs <;> simp only [bind_assoc, pure_bind] <;> rfl
+        | deliverOpen w r =>
+          dsimp only [gmwFamilyDeliverOpenSync, gmwFamilyFlushCorrupt]
+          simp only [hnoFlush w r rfl, Finset.notMem_empty, ↓reduceIte, decide_false, Bool.false_or,
+            hfl, pure_bind, Bool.and_eq_true, ite_and]
+          split_ifs <;> simp only [bind_assoc, pure_bind] <;> rfl
+        | _ => rfl
   refine (randSFEOfBitOT_honest_handle_outer wIn wRand wOut C κ Cset nq sSlot sTail sMH sAG
     sD).trans ?_
   rw [hsim]
   refine (congrArg (fun p => _ <$> (randSFEHonestSim n wIn wRand κ Cset).runFrom
     (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
       (NetQ := Unit) (NetR := Unit) p) PUnit.unit) hG).trans ?_
-  rw [runFrom_honest_query_bind, map_bind]
+  rw [runFrom_randSFEHonestSim_query_bind, map_bind]
   refine congrArg _ (funext fun r₁ => ?_)
   rcases r₁ with _ | (_ | _) <;>
-    · dsimp only [randSFESimReply, subReply, step, M, wI]
-      cases bq with
-      | abort | deliverOpen _ _ =>
-        dsimp only
-        split_ifs
-        · rw [runFrom_honest_query_bind, map_bind]
-          rfl
-        · rfl
-      | _ => rfl
+    · dsimp only [randSFESimReply, subReply]
+      rcases step _ with ⟨_ | bd, br, s₂⟩
+      · rfl
+      · rw [runFrom_randSFEHonestSim_query_bind, map_bind]
+        rfl
 
 /-! ### Pre-state sharpness of `randSFESimOfBitOTExtBound` -/
 
@@ -350,13 +361,16 @@ private theorem honest_outer_of_isExtQueryBounded {n : ℕ} {wIn wRand wOut : �
     {κ b : ℕ} {Cset : Finset (Fin n)} (hneU : Cset ≠ Finset.univ)
     (h : (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b)
     (nq : AuthGMWNetQ n) (sAG : AuthGMWSimWordState n) (sD : DenseAuthState n) :
-    HonestRun wIn wRand κ Cset
-      ((maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut
-        (xorRandCircuit n wIn wRand wOut C) κ Cset).runFrom
+    ProbOracleComp.IsQueryBounded
+      ((randSFEHonestSim n wIn wRand κ Cset).runFrom
         (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
           (NetQ := Unit) (NetR := Unit)
-          (simNetWord κ (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
-            (xorRandCircuit n wIn wRand wOut C) κ) Cset nq sAG)) sD) b := by
+          ((maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut
+            (xorRandCircuit n wIn wRand wOut C) κ Cset).runFrom
+            (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+              (NetQ := Unit) (NetR := Unit)
+              (simNetWord κ (gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
+                (xorRandCircuit n wIn wRand wOut C) κ) Cset nq sAG)) sD)) PUnit.unit) b := by
   let cap := gmwCircuitFamilyCap n (fun κ => wIn κ + wRand κ) wOut
     (xorRandCircuit n wIn wRand wOut C)
   obtain ⟨⟨sSlot, sTail, sMH⟩⟩ := exists_authGMWWordSimOfBitOT_sub_states cap κ Cset
@@ -401,27 +415,8 @@ theorem not_isExtQueryBounded_randSFESimOfBitOT_empty_one (wIn wRand wOut : ℕ 
       List.foldl_nil, ne_eq, not_true_eq_false, Finset.notMem_empty, forCorrupt, List.foldlM_cons,
       List.foldlM_nil, pure_bind, map_eq_pure_bind, bind_assoc]
   rw [hsim] at h1
-  have hdel : (decide ((0 : Fin 1) ∈ (∅ : Finset (Fin 1))) ||
-      (gmwCodePartyOpenWires 1 wI (D κ).code 0).all fun u =>
-        (DenseAuthState.setRow opd w (Function.update (opd.getD w (fun _ => false)) 0
-          true)).toArray.getD u (fun _ => false) 0) = true := by
-    simp only [Finset.notMem_empty, decide_false, Bool.false_or, List.all_eq_true]
-    intro u hu
-    have huM : u < M := by
-      simp only [gmwCodePartyOpenWires, gmwOpenWires, List.mem_cons, List.mem_map,
-        List.mem_range] at hu
-      rcases hu with rfl | ⟨j, hj, rfl⟩
-      · exact hw
-      · simp only [M, gmwCodeCap, Nat.div_one] at hj ⊢
-        omega
-    by_cases huw : u = w
-    · subst huw
-      rw [Array.getD_eq_getD_getElem?, List.getElem?_toArray, ← List.getD_eq_getElem?_getD]
-      exact setRow_update_getD_self (by simp [opd, huM]) 0
-    · simp [DenseAuthState.setRow, opd, Array.getD_eq_getD_getElem?, huM, Ne.symm huw]
-  have hle := (peel_deliverOpen_witness hne (by simp [opd, M, wI]) hw
-    (by simp [opd, List.getD_eq_getElem?_getD, hw]) hdel _ h1).1
-  simp at hle
+  simp only [AuthGMWSim.qIdealBack, bind_assoc] at h1
+  exact not_isQueryBounded_randSFE_deliverOpen_zeroBarrier_one _ h1
 
 /-- The partial-corruption budget `randSFESimOfBitOTExtBound Cset = 2 * Cset.card + 4` is sharp over
 arbitrary simulator pre-states for every `n`, every nonempty proper `Cset`, and every `κ` with
@@ -443,28 +438,22 @@ theorem not_isExtQueryBounded_randSFESimOfBitOT_pred {n : ℕ} (wIn wRand wOut :
     have hpos : 0 < n * wOut κ := Nat.mul_pos (Nat.lt_of_le_of_lt (Nat.zero_le _) r.isLt) hwOut
     simp only [M, w, gmwCodeCap, Circuit.code, List.length_ofFn]
     omega
-  have hwz : w ≠ gmwZeroBarrier n wI := by
-    simp only [w, gmwCodeOutBase, gmwGateBase, gmwZeroBarrier]
-    omega
   obtain ⟨h₀, sAG, f, hf⟩ := exists_sendOpen_witness_sim κ M w hw hr hneU
   let opd : List (Fin n → Bool) := List.replicate M (fun _ => false)
   have h1 := honest_outer_of_isExtQueryBounded hneU h (.sendOpen h₀ w r) sAG
     (witnessDense M opd true)
   rw [gmwCircuitFamilyCap_eq_code, hf] at h1
   have hsD := witnessDense_valid M (opd := opd) (by simp [opd]) true
-  have h2 := (peel_foldlM_corrupt (k := 1) Cset (fun p b => HonestRun wIn wRand κ Cset
-      ((maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut D κ Cset).runFrom
+  have h2 := peel_foldlM_corrupt Cset (fun p b => ProbOracleComp.IsQueryBounded
+      ((randSFEHonestSim n wIn wRand κ Cset).runFrom
         (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-          (NetQ := Unit) (NetR := Unit) p) (witnessDense M opd true)) b) _
-    (fun j hj {b'} _ hm => by
+          (NetQ := Unit) (NetR := Unit)
+          ((maliciousGMWCircuitFamilySim n (fun κ => wIn κ + wRand κ) wOut D κ Cset).runFrom
+            (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+              (NetQ := Unit) (NetR := Unit) p) (witnessDense M opd true))) PUnit.unit) b) _
+    (fun j hj _ _ hm => by
       simp only [AuthGMWSim.qIdealParty, bind_assoc, pure_bind] at hm
-      have h1' : 1 ≤ b' := by
-        rw [runFrom_gmw_query_bind] at hm
-        dsimp only [maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run,
-          gmwFamilyPollSubmitted] at hm
-        rw [ite_eq_right hneU, ite_eq_left hj, bind_assoc, bind_assoc] at hm
-        exact (peel_honest_query hm).1
-      have hm' := peel_gmw_poll hsD (fun s₁ =>
+      have hm' := peel_randSFE_gmw_poll hsD (fun s₁ =>
           let (rep, s₂) := s₁.stepInput M j (.openTo w r)
           pure (.inr (.inr (.inl rep)), s₂))
         (by
@@ -473,25 +462,15 @@ theorem not_isExtQueryBounded_randSFESimOfBitOT_pred {n : ℕ} (wIn wRand wOut :
       have hsi : (witnessDense M opd true).stepInput M j (.openTo w r) =
           (none, witnessDense M opd true) := by
         simp [DenseAuthState.stepInput, witnessDense, hw, List.getD_eq_getElem?_getD]
-      exact ⟨h1', by simpa only [hsi, pure_bind, subReply] using hm'⟩) _ h1).2
-  rw [Nat.one_mul] at h2
-  have h3 := (peel_deliverOpen_witness hneU (by simp [opd, M, wI]) hw
-    (by simp [opd, List.getD_eq_getElem?_getD, hw]) (by simp [hr]) _ h2).2
-  set opd' := DenseAuthState.setRow opd w (Function.update (opd.getD w (fun _ => false)) r true)
-  simp only [AuthGMWSim.qIdealParty, bind_assoc] at h3
-  have h4 := peel_gmw_poll
-    (witnessDense_valid M (opd := opd') (by simp [opd', DenseAuthState.setRow, opd]) true)
-    (fun s₁ => gmwFamilyCorruptOpenReply wI (D κ).code s₁ r w >>=
-      fun rep => pure (.inr (.inr (.inl rep)), s₁))
-    (by
-      dsimp only [maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run]
-      rw [ite_eq_right hneU, ite_eq_left hr]) _ h3
-  have hop' : opd'.getD w (fun _ => false) r = true := setRow_update_getD_self (by simp [opd, hw]) r
-  dsimp only [gmwFamilyCorruptOpenReply, witnessDense] at h4
-  rw [show decide (w < gmwCodeCap n wI (D κ).code) = true from decide_eq_true hw,
-    hop', Bool.and_self, ite_eq_left rfl, ite_eq_right hwz, ite_eq_left (le_refl w)] at h4
-  simp only [bind_assoc] at h4
-  have hle := (peel_honest_query h4).1
+      simpa only [hsi, pure_bind, subReply] using hm') _ h1
+  have hq : AuthGMWSim.qIdealBack (.deliverOpen w r) >>= (fun _ =>
+      AuthGMWSim.qIdealParty r (.queryOpen w) >>= f) =
+      queryNet (.inr (.deliverOpen w r)) >>= fun _ => queryNet (.inl (r, .queryOpen w)) >>=
+        fun rep => (match rep with | .inl o => pure o | .inr _ => pure none) >>= f := by
+    simp only [AuthGMWSim.qIdealBack, AuthGMWSim.qIdealParty, bind_assoc]
+    exact congrArg _ (funext fun rep => by cases rep <;> rfl)
+  rw [hq] at h2
+  have hle := le_of_isQueryBounded_randSFE_deliverOpen_queryOpen hr hneU hw _ h2
   omega
 
 end Cslib.Crypto.Protocols.UC
