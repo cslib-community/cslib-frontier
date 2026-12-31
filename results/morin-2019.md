@@ -18,7 +18,6 @@ The [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=ods
 [exercises](morin-2019-exercises.md) by chapter. It groups algorithms under Definition and
 unnumbered claims under Lemma. Routine examples and traces (**Not reusable**) are excluded
 from the denominator. A problem with the printed specification counts as a **Source issue**.
-The table above counts only numbered results.
 
 ## Chapter 1. Introduction
 
