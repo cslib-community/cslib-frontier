@@ -218,74 +218,6 @@ private theorem bitsToVec_comp_natAddEmb {s₁ s₂ : ℕ} (w : List Bool) :
   simp only [Function.comp_apply, bitsToVec, toZModSpace_apply, Fin.natAddEmb_apply,
     Fin.val_natAdd, List.getD_eq_getElem?_getD, List.getElem?_drop]
 
-private theorem disjoint_map_of_forall_ne {ι ι₁ ι₂ : Type*}
-    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
-    (S₁ : Finset ι₁) (S₂ : Finset ι₂) : Disjoint (S₁.map e₁) (S₂.map e₂) := by
-  refine Finset.disjoint_left.mpr fun _ h1 h2 => ?_
-  obtain ⟨i, -, rfl⟩ := Finset.mem_map.mp h1
-  obtain ⟨j, -, heq⟩ := Finset.mem_map.mp h2
-  exact hdisj i j heq
-
-private theorem regComplProj_union_map_comp {F : Type*} [Semiring F]
-    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
-    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
-    (S₁ : Finset ι₁) (S₂ : Finset ι₂) (x : ι → F) :
-    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₁ = regComplProj S₁ (x ∘ e₁) ∧
-    (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) ∘ e₂ = regComplProj S₂ (x ∘ e₂) := by
-  refine ⟨funext fun i => ?_, funext fun j => ?_⟩
-  · have hnot : e₁ i ∉ S₂.map e₂ := by
-      simp only [Finset.mem_map, not_exists, not_and]
-      exact fun j _ => hdisj i j
-    simp [hnot]
-  · have hnot : e₂ j ∉ S₁.map e₁ := by
-      simp only [Finset.mem_map, not_exists, not_and]
-      exact fun i _ => (hdisj i j).symm
-    simp [hnot]
-
-private theorem eval_truncate_mapEmb_directSum {F : Type*} [Semiring F]
-    {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
-    {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
-    {ℓ : ℕ} (k : ℕ) (P : CLFun F ι₁ ℓ) (Q : CLFun F ι₂ ℓ) (x : ι → F) :
-    (∀ i, (((P.mapEmb e₁).directSum (Q.mapEmb e₂)).truncate k).eval x (e₁ i) =
-      (P.truncate k).eval (x ∘ e₁) i) ∧
-    (∀ j, (((P.mapEmb e₁).directSum (Q.mapEmb e₂)).truncate k).eval x (e₂ j) =
-      (Q.truncate k).eval (x ∘ e₂) j) := by
-  induction k generalizing ℓ P Q x with
-  | zero => exact ⟨fun _ => rfl, fun _ => rfl⟩
-  | succ k ih =>
-    cases P with
-    | zero =>
-      cases Q with
-      | zero => exact ⟨fun _ => by simp [CLFun.mapEmb, CLFun.directSum],
-          fun _ => by simp [CLFun.mapEmb, CLFun.directSum]⟩
-    | cons S₁ L₁ next₁ =>
-      cases Q with
-      | cons S₂ L₂ next₂ =>
-        have hS := disjoint_map_of_forall_ne hdisj S₁ S₂
-        have hL₁ : (L₁.mapEmb e₁ x) ∘ e₁ = L₁ (x ∘ e₁) := funext (L₁.mapEmb_apply_emb e₁ x)
-        have hL₂ : (L₂.mapEmb e₂ x) ∘ e₂ = L₂ (x ∘ e₂) := funext (L₂.mapEmb_apply_emb e₂ x)
-        obtain ⟨hC₁, hC₂⟩ := regComplProj_union_map_comp hdisj S₁ S₂ x
-        have hstep :
-            ((((CLFun.cons S₁ L₁ next₁).mapEmb e₁).directSum
-                ((CLFun.cons S₂ L₂ next₂).mapEmb e₂)).truncate (k + 1)).eval x =
-              L₁.mapEmb e₁ x + L₂.mapEmb e₂ x +
-                ((((next₁ (L₁ (x ∘ e₁))).mapEmb e₁).directSum
-                  ((next₂ (L₂ (x ∘ e₂))).mapEmb e₂)).truncate k).eval
-                  (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x) := by
-          simp only [CLFun.mapEmb, CLFun.directSum, CLFun.truncate_succ_cons, CLFun.eval_cons]
-          rw [(L₁.mapEmb e₁).regProj_left_directSum (L₂.mapEmb e₂) hS x,
-            (L₁.mapEmb e₁).regProj_right_directSum (L₂.mapEmb e₂) hS x,
-            hL₁, hL₂, RegLinear.directSum_apply]
-        obtain ⟨ih₁, ih₂⟩ := ih (next₁ (L₁ (x ∘ e₁))) (next₂ (L₂ (x ∘ e₂)))
-          (regComplProj (S₁.map e₁ ∪ S₂.map e₂) x)
-        refine ⟨fun i => ?_, fun j => ?_⟩
-        · rw [congrFun hstep (e₁ i), Pi.add_apply, Pi.add_apply, L₁.mapEmb_apply_emb,
-            L₂.mapEmb_apply_of_forall_ne e₂ x (hdisj i), add_zero, ih₁ i, hC₁,
-            CLFun.truncate_succ_cons, CLFun.eval_cons, Pi.add_apply]
-        · rw [congrFun hstep (e₂ j), Pi.add_apply, Pi.add_apply, L₂.mapEmb_apply_emb,
-            L₁.mapEmb_apply_of_forall_ne e₁ x (fun i => (hdisj i j).symm), zero_add, ih₂ j, hC₂,
-            CLFun.truncate_succ_cons, CLFun.eval_cons, Pi.add_apply]
-
 private theorem mapOfPrefix_mapEmb_directSum {F : Type*} [Semiring F]
     {ι ι₁ ι₂ : Type*} [DecidableEq ι] [DecidableEq ι₁] [DecidableEq ι₂]
     {e₁ : ι₁ ↪ ι} {e₂ : ι₂ ↪ ι} (hdisj : ∀ i j, e₂ j ≠ e₁ i)
@@ -356,10 +288,10 @@ theorem vecToBits_eval_truncate_prodDirectSum {s₁ s₂ ℓ : ℕ}
     vecToBits (((P.prodDirectSum Q).truncate j).eval (bitsToVec (s₁ + s₂) w)) =
       vecToBits ((P.truncate j).eval (bitsToVec s₁ (w.take s₁))) ++
         vecToBits ((Q.truncate j).eval (bitsToVec s₂ (w.drop s₁))) := by
-  obtain ⟨hL, hR⟩ := eval_truncate_mapEmb_directSum (e₁ := Fin.castAddEmb s₂)
+  obtain ⟨hL, hR⟩ := CLFun.eval_truncate_mapEmb_directSum (e₁ := Fin.castAddEmb s₂)
     (e₂ := Fin.natAddEmb s₁)
     (fun i j h => Nat.ne_of_gt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right s₁ j.val))
-      (congrArg Fin.val h)) j P Q (bitsToVec (s₁ + s₂) w)
+      (congrArg Fin.val h)) P Q j (bitsToVec (s₁ + s₂) w)
   rw [vecToBits_append_of_split]
   congr 1
   · congr 1

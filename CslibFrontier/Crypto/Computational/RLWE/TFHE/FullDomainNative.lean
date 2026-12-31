@@ -12,10 +12,13 @@ public import CslibFrontier.Crypto.Computational.RLWE.TFHE.FullDomain
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Native
 public import CslibFrontier.Init
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnZip
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -93,6 +96,8 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_circuitBootstrapResidues`,
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_fullDomainPBSResidues`: uniform `@[fun_prop]`
   polynomial-time Turing machine witnesses.
+* `Cslib.Crypto.RLWE.TFHE.fullDomainPBSResidues_enc_le`: output mask-length and
+  `encLWECtResidues` size bound for `fullDomainPBSResidues`.
 
 ## References
 
@@ -436,15 +441,12 @@ private theorem rgswCMuxResidues_b_zero_eq {d q ℓ : ℕ} [NeZero q]
     (h0 : List.replicate d 0 = polyResidues (0 : Fin d → ZMod q)) :
     rgswCMuxResidues d q 0 ℓ C (ctResidues ct₀) (ctResidues ct₁) =
       ctResidues (rgswCMux 0 ℓ C' ct₀ ct₁) := by
-  have hdec (m : ℕ) (p : List ℕ) :
-      polyDecompResidues d q 0 m p = List.replicate m (List.replicate d 0) :=
-    List.ext_getElem (by simp [polyDecompResidues]) fun _ _ _ => by
-      simp [polyDecompResidues, List.map_const', Nat.mod_one]
   have hrgsw : rgswExternalProduct 0 ℓ C' (ct₁ - ct₀) = 0 := by
     ext i <;> simp [rgswExternalProduct_eq, show ∀ (a : Negacyclic (ZMod q) d) j,
       polyDecomp 0 ℓ a j = 0 from fun _ _ => Negacyclic.ext (funext fun _ => by simp [polyDecomp])]
   rw [rgswCMux_eq, hrgsw, show ct₀ + 0 = ct₀ from by ext i <;> simp]
-  simp only [rgswCMuxResidues, rgswExternalProductResidues, ctAddResidues, hdec,
+  simp only [rgswCMuxResidues, rgswExternalProductResidues, ctAddResidues,
+    polyDecompResidues_eq_replicate_zero _ _ 0 _ _ (Or.inl rfl),
     negacyclicInnerResidues_replicate_zero]
   simp only [h0, addResidues_polyResidues, add_zero, ctResidues]
 
@@ -452,13 +454,11 @@ private theorem rgswCMuxResidues_zero_ct (d q b ℓ : ℕ)
     (C : List (List ℕ × List ℕ) × List (List ℕ × List ℕ)) :
     let z := (List.replicate d 0, List.replicate d 0)
     rgswCMuxResidues d q b ℓ C z z = z := by
-  have hdec (m : ℕ) : polyDecompResidues d q b m (List.replicate d 0) =
-      List.replicate m (List.replicate d 0) :=
-    List.ext_getElem (by simp [polyDecompResidues]) fun _ _ _ => by
-      simp [polyDecompResidues]
   simp only [rgswCMuxResidues, ctSubResidues, ctAddResidues, rgswExternalProductResidues,
-    subResidues_replicate_zero, hdec, negacyclicInnerResidues_replicate_zero,
-    addResidues_replicate_zero]
+    subResidues_replicate_zero,
+    polyDecompResidues_eq_replicate_zero _ _ _ _ _
+      (Or.inr (Or.inr fun _ hx => List.eq_of_mem_replicate hx)),
+    negacyclicInnerResidues_replicate_zero, addResidues_replicate_zero]
 
 /-- `fullDomainPBSResidues` agrees with `TFHE.fullDomainPBS` whenever
 `ℓ_out ≠ 0 → b_out ≠ 0 → ℓ_pf ≠ 0 → b_pf ≠ 0 → Odd q` (requiring only `[NeZero d]` and `[NeZero q]`
@@ -758,6 +758,48 @@ theorem computableInPolyTime_fullDomainPBSResidues {α : Type} {enc : α ↪ Lis
     ((ComputableInPolyTime.snd _ _).comp hct_ms) hacc₀
   have hse := computableInPolyTime_sampleExtractResidues hd hq hacc
   exact computableInPolyTime_lweKeySwitchResidues hdn hctlen hq hb_ks hℓ_ks hksk hse
+
+/-- Output mask-length and `encLWECtResidues` size bound for `fullDomainPBSResidues`. -/
+theorem fullDomainPBSResidues_enc_le
+    (d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out n B : ℕ)
+    (hB : 2 * (n * (2 * (encNat q).length + 1)) + 1 + (encNat q).length ≤ B)
+    (cbk : List (List (List ℕ × List ℕ) × List (List ℕ × List ℕ)) ×
+      (List (List (List ℕ × List ℕ)) × List (List ℕ × List ℕ)) ×
+      (List (List (List ℕ × List ℕ)) × List (List ℕ × List ℕ)))
+    (ksk : List (List (List ℕ × ℕ))) (f : List ℕ) (ct : List ℕ × ℕ) (hct : ct.1.length ≤ n) :
+    let out := fullDomainPBSResidues d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out cbk ksk f ct
+    out.1.length ≤ n ∧ (encLWECtResidues out).length ≤ B := by
+  let out := fullDomainPBSResidues d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out cbk ksk f ct
+  have hle : out.1.length ≤ n :=
+    (show out.1.length = ct.1.length by simp [out, fullDomainPBSResidues,
+      lweKeySwitchResidues]).le.trans hct
+  have hmem : ∀ v ∈ out.1, v ≤ q := fun v hv => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp (by
+      simpa only [out, fullDomainPBSResidues, lweKeySwitchResidues] using hv)
+    cases q with
+    | zero => simp
+    | succ q => exact (Nat.mod_lt _ (Nat.succ_pos q)).le
+  have hbody : out.2 ≤ q := by
+    cases q with
+    | zero =>
+      have hse0 : sampleExtractResidues d 0 ([], []) = (List.replicate d 0, 0) := Prod.ext
+        (List.ext_getElem (by simp [sampleExtractResidues, sampleExtractAtResidues])
+          fun _ _ _ => by simp [sampleExtractResidues, sampleExtractAtResidues])
+        (by simp [sampleExtractResidues, sampleExtractAtResidues])
+      have hba0 (m b a) : blindRotateAccResidues d 0 b_br ℓ_br cbk.1 m b a = ([], []) := by
+        simp [blindRotateAccResidues, blindRotateAccWithResidues]
+      simp [out, fullDomainPBSResidues, hba0, hse0, lweKeySwitchResidues_zero_ct]
+    | succ q =>
+      have hpos : (0 : ℤ) < ((q + 1 : ℕ) : ℤ) := by omega
+      unfold out fullDomainPBSResidues lweKeySwitchResidues
+      exact ((Int.toNat_lt (Int.emod_nonneg _ hpos.ne')).mpr (Int.emod_lt_of_pos _ hpos)).le
+  have h1 := Nat.mul_le_mul_left 2
+    (length_encList_le_mul encNat hle fun v hv => length_encNat_mono (hmem v hv))
+  have h2 := length_encNat_mono hbody
+  have h3 : (encLWECtResidues out).length ≤
+      2 * (encList encNat out.1).length + 1 + (encNat out.2).length := by
+    enc_len [encLWECtResidues]
+  exact ⟨hle, (h3.trans (Nat.add_le_add (Nat.add_le_add_right h1 1) h2)).trans hB⟩
 
 /-! ### 5. Closed Non-Degenerate and Boundary Witnesses -/
 
