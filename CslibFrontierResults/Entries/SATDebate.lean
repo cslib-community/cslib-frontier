@@ -432,8 +432,8 @@ register_result "sat-debate-sparse-three-sat" where
   topic := "game theory"
   sources := [
     { paper := HeckettCostaWaldchen2026,
-      theorem := "Perfect information lower bound",
-      locator := "Section 3, pp. 6 to 8 and Section 3.3, p. 10" }
+      theorem := "Statement of Section 3 (unlabeled in the paper)",
+      locator := "Section 3, pp. 6-8 and Section 3.3, p. 10" }
   ]
   theorems := [Cslib.GameTheory.Debate.SAT.exists_sparse_threeSAT]
   review := .recorded
@@ -449,6 +449,6 @@ register_result "sat-debate-sparse-three-sat" where
     missing report counts as neither exact answer. The game uses a finite depth bound. \
     Paths that run out of fuel are included without a termination assumption. The paper \
     assumes perfect information and fewer than N/100 arguments on both sides. It compares \
-    one pair at a time and uses 0 < q < 1. The counts, larger cutoff and simultaneous \
-    equilibrium are deductions here. The source is an unrefereed preprint whose \
-    acknowledgements credit AI systems with the proofs."
+    one pair at a time and takes the probability that a user arrives strictly between 0 and 1. \
+    The counts, larger cutoff and simultaneous equilibrium are deductions here. The source is \
+    an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
