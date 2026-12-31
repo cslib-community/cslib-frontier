@@ -16,6 +16,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Checker
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -368,45 +370,6 @@ private theorem take_binaryWord_append {w i : ℕ} (hi : i < 2 ^ w) (xs : List B
       BitString.binaryWord w i := List.take_left
   rwa [BitString.length_binaryWord hi] at h
 
-private theorem enumList_blocks_perm (w n : ℕ) :
-    (BitString.enumList (w + n)).Perm ((List.range (2 ^ w)).flatMap fun i =>
-      (BitString.enumList n).map (BitString.binaryWord w i ++ ·)) := by
-  have hnodup : ((List.range (2 ^ w)).flatMap fun i =>
-      (BitString.enumList n).map (BitString.binaryWord w i ++ ·)).Nodup := by
-    apply List.nodup_flatMap.mpr
-    constructor
-    · intro i _
-      exact (BitString.nodup_enumList n).map (fun _ _ h => List.append_cancel_left h)
-    · refine List.pairwise_iff_getElem.mpr fun i j hi hj hij => ?_
-      apply List.disjoint_left.mpr
-      intro z hx hy
-      obtain ⟨l, _, hl⟩ := List.mem_map.mp hx
-      obtain ⟨r, _, hr⟩ := List.mem_map.mp hy
-      have hi' : i < 2 ^ w := by simpa using hi
-      have hj' : j < 2 ^ w := by simpa using hj
-      simp only [List.getElem_range] at hl hr
-      have he := congrArg (List.take w) (hl.trans hr.symm)
-      rw [take_binaryWord_append hi', take_binaryWord_append hj'] at he
-      have := congrArg BitString.binaryValue he
-      simp only [BitString.binaryValue_binaryWord] at this
-      omega
-  apply (List.perm_ext_iff_of_nodup (BitString.nodup_enumList _) hnodup).mpr
-  intro word
-  simp only [BitString.mem_enumList, List.mem_flatMap, List.mem_range, List.mem_map]
-  constructor
-  · intro h
-    let b := word.take w
-    let i := BitString.binaryValue b
-    have hb : b.length = w := by simp [b, List.length_take, h]
-    have hi : i < 2 ^ w := hb ▸ BitString.binaryValue_lt_two_pow b
-    have hword : BitString.binaryWord w i = b :=
-      BitString.binaryValue_injective_of_length_eq
-        ((BitString.length_binaryWord hi).trans hb.symm) (BitString.binaryValue_binaryWord w i)
-    exact ⟨i, hi, word.drop w, by simp [List.length_drop, h],
-      hword ▸ List.take_append_drop w word⟩
-  · rintro ⟨i, hi, xs, hxs, rfl⟩
-    simp only [List.length_append, BitString.length_binaryWord hi, hxs]
-
 private noncomputable def nativeNext (A : Set (List Bool)) {input : List Bool}
     (c : Config k Bool State Unit input) :
     Instruction (k := k) (State := State) → Config k Bool State Unit input
@@ -499,17 +462,20 @@ private theorem certCount_succ (M : Machine (k := k) (State := State))
     (A : Set (List Bool)) (w fuel : ℕ) (s : Option (Storage (k := k) (State := State))) :
     certCount M A w (fuel + 1) s =
       ((List.range (2 ^ w)).map (fun i => certCount M A w fuel (replayIndex M A i s))).sum := by
-  unfold certCount
-  rw [Nat.mul_succ, Nat.add_comm (w * fuel) w, (enumList_blocks_perm w (w * fuel)).countP_eq,
-    List.countP_flatMap]
-  congr 1
-  apply List.map_congr_left
-  intro i hi
-  simp only [Function.comp_def, List.countP_map]
-  apply List.countP_congr
-  intro y _
-  simp only [replayFor, OracleComp.iterate_succ_bind, OracleComp.interpret_bind,
-    replayStep_binaryWord M A (List.mem_range.mp hi)]
+  let V (n : ℕ) (cfg : Option (Storage (k := k) (State := State))) : Unit × List Bool → Bool :=
+    fun x => decide (finishReplay (replayFor M A w n ⟨x.2, cfg⟩) = some [true])
+  have hcount (n : ℕ) (cfg : Option (Storage (k := k) (State := State))) :
+      certCount M A w n cfg = acceptCount (V n cfg) () (w * n) :=
+    BitString.countP_enumList _ (fun y => V n cfg ((), y))
+  rw [hcount (fuel + 1) s, Nat.mul_succ, Nat.add_comm (w * fuel) w, acceptCount_add,
+    ← BitString.sum_binaryWord w (fun bits =>
+      acceptCount (fun x => V (fuel + 1) s (x.1, bits ++ x.2)) () (w * fuel)),
+    List.sum_map_range_eq_sum_range]
+  refine Finset.sum_congr rfl fun i hi => ?_
+  rw [hcount fuel (replayIndex M A i s)]
+  refine acceptCount_congr (fun y => ?_) _
+  simp only [V, replayFor, OracleComp.iterate_succ_bind, OracleComp.interpret_bind,
+    replayStep_binaryWord M A (Finset.mem_range.mp hi)]
   rfl
 
 private theorem certCount_invalid (M : Machine (k := k) (State := State))
