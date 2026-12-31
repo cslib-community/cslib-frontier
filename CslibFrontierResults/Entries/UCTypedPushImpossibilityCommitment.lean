@@ -46,6 +46,8 @@ register_result "uc-typedpush-impossibility-commitment-step" where
     eval_pushExec_ucPush_eq_bind,
     uc_stepEnv_pure,
     uc_stepEnv_bind,
+    uc_stepAdv_pure,
+    uc_stepAdv_bind,
     uc_stepProto_pure,
     uc_stepProto_bind_eq,
     uc_stepDummyAdv_pure,
@@ -53,6 +55,8 @@ register_result "uc-typedpush-impossibility-commitment-step" where
     uc_decide,
     eval_pushExec_pure_init,
     eval_pushExec_pure_env_proto,
+    eval_runFrom_adv_step,
+    eval_runFrom_adv_reply_eq_loop,
     eval_runFrom_adv_query_eq_loop
   ]
   review := .recorded
@@ -90,6 +94,12 @@ register_result "uc-typedpush-impossibility-commitment-binding" where
   original := true
   sources := []
   theorems := [
+    succProb_bind_add_le_one,
+    succProb_bind_eq_zero,
+    fcom_active_step_preserves,
+    fcom_active_party_preserves,
+    fcom_receipt_implies_active,
+    eval_runFrom_pushCommitter_locked_not,
     succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one
   ]
   review := .recorded

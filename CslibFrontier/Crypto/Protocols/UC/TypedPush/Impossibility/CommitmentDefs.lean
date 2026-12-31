@@ -217,13 +217,20 @@ theorem pushCorruptReceiverEnv_polyBounded {scheme : PlainCommitmentScheme Commi
       dsimp only [pushCorruptReceiverEnv] at hmem
     all_goals
       first
-      | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩
-         first | trivial | (simp only [recEnvBudget] at hk ⊢; omega))
+      | (rcases Prod.mk.inj (mem_support_eval_pure hmem) with ⟨rfl, rfl⟩
+         first
+         | trivial
+         | (simp only [recEnvBudget] at hk ⊢
+            omega))
       | (rcases r with _ | ⟨(_ | c) | (_ | o) | _⟩ <;>
            first
-           | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩
-              first | trivial | (simp only [recEnvBudget] at hk ⊢; omega))
-           | (supp_cases hmem; trivial))
+           | (rcases Prod.mk.inj (mem_support_eval_pure hmem) with ⟨rfl, rfl⟩
+              first
+              | trivial
+              | (simp only [recEnvBudget] at hk ⊢
+                 omega))
+           | (supp_cases hmem
+              trivial))
 
 /-- Local state of the native four-emission corrupted-committer equivocation environment
 `pushCorruptCommitterEnv`. -/
@@ -306,19 +313,29 @@ theorem pushCorruptCommitterEnv_polyBounded {S₁ : PlainCommitmentSim CommitMsg
       dsimp only [pushCorruptCommitterEnv] at hmem
     all_goals
       first
-      | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩
-         first | trivial | (simp only [commEnvBudget] at hk ⊢; omega))
+      | (rcases Prod.mk.inj (mem_support_eval_pure hmem) with ⟨rfl, rfl⟩
+         first
+         | trivial
+         | (simp only [commEnvBudget] at hk ⊢
+            omega))
       | (rcases r with _ | (_ | _) <;>
            first
-           | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩; trivial)
+           | (rcases Prod.mk.inj (mem_support_eval_pure hmem) with ⟨rfl, rfl⟩
+              trivial)
            | (supp_cases hmem with ⟨r₂, _, hEq⟩
               rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;>
-                (have h := Prod.mk.inj (mem_support_eval_pure hEq); rcases h with ⟨rfl, rfl⟩;
-                 first | trivial | (simp only [commEnvBudget] at hk ⊢; omega))))
+                (rcases Prod.mk.inj (mem_support_eval_pure hEq) with ⟨rfl, rfl⟩
+                 first
+                 | trivial
+                 | (simp only [commEnvBudget] at hk ⊢
+                    omega))))
       | (supp_cases hmem with ⟨⟨⟨r₁, _⟩, _⟩, _, hEq⟩
          rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;>
-           (have h := Prod.mk.inj (mem_support_eval_pure hEq); rcases h with ⟨rfl, rfl⟩;
-            first | trivial | (simp only [commEnvBudget] at hk ⊢; omega)))
+           (rcases Prod.mk.inj (mem_support_eval_pure hEq) with ⟨rfl, rfl⟩
+            first
+            | trivial
+            | (simp only [commEnvBudget] at hk ⊢
+               omega)))
 
 end NativeDefs
 

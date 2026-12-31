@@ -38,11 +38,15 @@ public section
 namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto Cslib.Probability
-open scoped NNReal
 
 section ExecutionLaws
 
 variable {CommitMsg OpenMsg : Type}
+
+private abbrev plainDummyAdv (CommitMsg OpenMsg : Type) :=
+  pushDummyAdversary
+    (UC.RoutedNetQ 2 CommitmentInput (PlainNetQ CommitMsg OpenMsg))
+    (UC.RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg))
 
 private theorem ucProtoComp_handle_commit [DecidableEq CommitMsg] [DecidableEq OpenMsg]
     (scheme : PlainCommitmentScheme CommitMsg OpenMsg) (b : Bool) (κ : ℕ) :
@@ -91,17 +95,16 @@ theorem eval_pushExec_real_pushCorruptReceiverEnv [DecidableEq CommitMsg] [Decid
     {fuel : ℕ} (hfuel : pushExecFuel 4 0 ≤ fuel) :
     (pushExec (ucPushProtocol scheme.toProtocol {1}) (pushDummyAdversary _ _)
       (pushCorruptReceiverEnv scheme b) κ z fuel).eval = scheme.acceptGame κ b := by
-  obtain ⟨d, rfl⟩ : ∃ d, fuel = d + 13 :=
-    ⟨fuel - 13, by simp only [pushExecFuel, reactiveGlobalFuel] at hfuel; omega⟩
-  rw [eval_pushExec_pure_init scheme.toProtocol (pushDummyAdversary _ _) {1}
+  obtain ⟨d, rfl⟩ : ∃ d, fuel = d + 13 := ⟨fuel - 13, by
+    simp only [pushExecFuel, reactiveGlobalFuel] at hfuel
+    omega⟩
+  let A := plainDummyAdv CommitMsg OpenMsg κ
+  let Z := pushCorruptReceiverEnv scheme b κ
+  rw [eval_pushExec_pure_init scheme.toProtocol (plainDummyAdv CommitMsg OpenMsg) {1}
       (pushCorruptReceiverEnv scheme b) κ z (d + 13) .start () (.idle, .waiting) rfl rfl rfl,
-    show d + 13 = (d + 12) + 1 from rfl,
-    uc_stepEnv_pure scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-      (pushCorruptReceiverEnv scheme b κ) (d + 12) _ .start .afterCommit () (.idle, .waiting)
-      (.start z) (.emit .partyQuery (0, .commit b)) rfl rfl rfl,
-    show d + 12 = (d + 11) + 1 from rfl,
-    uc_stepProto_bind_eq scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-      (pushCorruptReceiverEnv scheme b κ) (d + 11) _ .afterCommit () (.idle, .waiting)
+    uc_stepEnv_pure scheme.toProtocol κ {1} A Z (d + 12) _ .start .afterCommit () (.idle, .waiting)
+      (.start z) _ rfl rfl rfl,
+    uc_stepProto_bind_eq scheme.toProtocol κ {1} A Z (d + 11) _ .afterCommit () (.idle, .waiting)
       ⟨.partyQuery, (0, .commit b)⟩
       (scheme.commit κ b >>= fun co =>
         pure (.emit .partyReply none, (.committed co.1 co.2, .waiting)))
@@ -110,46 +113,32 @@ theorem eval_pushExec_real_pushCorruptReceiverEnv [DecidableEq CommitMsg] [Decid
   simp only [ProbComp.eval_pure, PMF.pure_bind, PlainCommitmentScheme.acceptGame,
     ProbComp.eval_bind]
   refine congrArg ((scheme.commit κ b).eval.bind) (funext fun co => ?_)
-  rw [show d + 11 = (d + 10) + 1 from rfl,
-    uc_stepEnv_pure scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-      (pushCorruptReceiverEnv scheme b κ) (d + 10) _ .afterCommit .afterReadCommit ()
-      (.committed co.1 co.2, .waiting) (.deliver ⟨.partyReply, none⟩) _ rfl rfl rfl,
-    show d + 10 = (d + 7) + 3 from rfl]
-  refine uc_stepDummyAdv_pure scheme.toProtocol κ {1} (pushCorruptReceiverEnv scheme b κ)
-    (d + 7) _ .afterReadCommit (.committed co.1 co.2, .waiting) (.committed co.1 co.2, .waiting)
-    (.inr .readCommit) (.inr (.commitMsg (some co.1))) rfl rfl rfl rfl _
-    fun ts₁ ho₁ hh₁ ht₁ => ?_
-  rw [show d + 7 = (d + 6) + 1 from rfl,
-    uc_stepEnv_pure scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-      (pushCorruptReceiverEnv scheme b κ) (d + 6) ts₁ .afterReadCommit (.afterOpen co.1) ()
-      (.committed co.1 co.2, .waiting) (.deliver ⟨.advReply, .inr (.commitMsg (some co.1))⟩) _
-      ho₁ ht₁ rfl,
-    show d + 6 = (d + 5) + 1 from rfl,
-    uc_stepProto_pure scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-      (pushCorruptReceiverEnv scheme b κ) (d + 5) _ (.afterOpen co.1) ()
+  rw [uc_stepEnv_pure scheme.toProtocol κ {1} A Z (d + 10) _ .afterCommit .afterReadCommit ()
+      (.committed co.1 co.2, .waiting) (.deliver ⟨.partyReply, none⟩) _ rfl rfl rfl]
+  refine uc_stepDummyAdv_pure scheme.toProtocol κ {1} Z (d + 7) _ .afterReadCommit
+    (.committed co.1 co.2, .waiting) (.committed co.1 co.2, .waiting)
+    (.inr .readCommit) (.inr (.commitMsg (some co.1))) rfl rfl rfl rfl _ fun ts₁ ho₁ hh₁ ht₁ => ?_
+  rw [uc_stepEnv_pure scheme.toProtocol κ {1} A Z (d + 6) ts₁ .afterReadCommit (.afterOpen co.1) ()
+      (.committed co.1 co.2, .waiting) _ _ ho₁ ht₁ rfl,
+    uc_stepProto_pure scheme.toProtocol κ {1} A Z (d + 5) _ (.afterOpen co.1) ()
       (.committed co.1 co.2, .waiting) (.opened co.1 co.2, .waiting)
       ⟨.partyQuery, (0, .openCom)⟩ _ (by simpa [SchedulerState.stepEnv] using ho₁) rfl
       (by simpa [SchedulerState.stepEnv] using hh₁) rfl,
-    show d + 5 = (d + 4) + 1 from rfl,
-    uc_stepEnv_pure scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-      (pushCorruptReceiverEnv scheme b κ) (d + 4) _ (.afterOpen co.1) (.afterReadOpen co.1) ()
+    uc_stepEnv_pure scheme.toProtocol κ {1} A Z (d + 4) _ (.afterOpen co.1) (.afterReadOpen co.1) ()
       (.opened co.1 co.2, .waiting) (.deliver ⟨.partyReply, none⟩) _
-      (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using ho₁) rfl rfl,
-    show d + 4 = (d + 1) + 3 from rfl]
-  refine uc_stepDummyAdv_pure scheme.toProtocol κ {1} (pushCorruptReceiverEnv scheme b κ)
-    (d + 1) _ (.afterReadOpen co.1) (.opened co.1 co.2, .waiting) (.opened co.1 co.2, .waiting)
+      (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using ho₁) rfl rfl]
+  refine uc_stepDummyAdv_pure scheme.toProtocol κ {1} Z (d + 1) _ (.afterReadOpen co.1)
+    (.opened co.1 co.2, .waiting) (.opened co.1 co.2, .waiting)
     (.inr .readOpen) (.inr (.openMsg (some co.2)))
     (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using ho₁)
     (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using hh₁) rfl rfl _
     fun ts₂ ho₂ _ ht₂ => ?_
-  rw [uc_stepEnv_bind scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-    (pushCorruptReceiverEnv scheme b κ) d ts₂ (.afterReadOpen co.1) ()
-    (.opened co.1 co.2, .waiting) (.deliver ⟨.advReply, .inr (.openMsg (some co.2))⟩) ho₂ ht₂]
-  simp only [pushCorruptReceiverEnv, ProbComp.eval_bind, PMF.bind_bind,
+  rw [uc_stepEnv_bind scheme.toProtocol κ {1} A Z d ts₂ (.afterReadOpen co.1) ()
+    (.opened co.1 co.2, .waiting) _ ho₂ ht₂]
+  simp only [Z, pushCorruptReceiverEnv, ProbComp.eval_bind, PMF.bind_bind,
     ProbComp.eval_pure, PMF.pure_bind]
   exact congrArg ((scheme.verify κ co.1 co.2).eval.bind) (funext fun res =>
-    uc_decide scheme.toProtocol κ {1} (pushDummyAdversary _ _ κ)
-      (pushCorruptReceiverEnv scheme b κ) d _ .done () (.opened co.1 co.2, .waiting) _ rfl)
+    uc_decide scheme.toProtocol κ {1} A Z d _ .done () (.opened co.1 co.2, .waiting) _ rfl)
 
 private noncomputable def fcomOpenCont
     (scheme : PlainCommitmentScheme CommitMsg OpenMsg)
@@ -178,45 +167,36 @@ private theorem eval_pushExec_fcom_open_phase
         .afterReadCommit sA₁ (.committed b recDel₁))).eval).map
       (fun x => x.1.output.getD false) =
     fcomOpenCont scheme S₁ t₁ b κ c sA₁ recDel₁ := by
+  let π := fcom.toProtocol
+  let A := S₁ κ
+  let Z := pushCorruptReceiverEnv scheme b κ
   obtain ⟨f₁, rfl⟩ : ∃ f₁, f = f₁ + 3 := ⟨f - 3, by omega⟩
-  rw [show f₁ + 3 = (f₁ + 2) + 1 from rfl,
-    uc_stepEnv_pure fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-      (f₁ + 2) ts₁ .afterReadCommit (.afterOpen c) sA₁ (.committed b recDel₁)
-      (.deliver ⟨.advReply, .inr (.commitMsg (some c))⟩) (.emit .partyQuery (0, .openCom))
-      ho ht rfl,
-    show f₁ + 2 = (f₁ + 1) + 1 from rfl,
-    uc_stepProto_pure fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-      (f₁ + 1) _ (.afterOpen c) sA₁ (.committed b recDel₁) (.opened b recDel₁)
-      ⟨.partyQuery, (0, .openCom)⟩ (.emit .partyReply none)
+  rw [uc_stepEnv_pure π κ {1} A Z (f₁ + 2) ts₁ .afterReadCommit (.afterOpen c) sA₁
+      (.committed b recDel₁) _ _ ho ht rfl,
+    uc_stepProto_pure π κ {1} A Z (f₁ + 1) _ (.afterOpen c) sA₁ (.committed b recDel₁)
+      (.opened b recDel₁) ⟨.partyQuery, (0, .openCom)⟩ _
       (by simpa [SchedulerState.stepEnv] using ho) rfl
       (by simpa [SchedulerState.stepEnv] using hh) rfl,
-    uc_stepEnv_pure fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-      f₁ _ (.afterOpen c) (.afterReadOpen c) sA₁ (.opened b recDel₁)
-      (.deliver ⟨.partyReply, none⟩) (.emit .advQuery (.inr .readOpen))
+    uc_stepEnv_pure π κ {1} A Z f₁ _ (.afterOpen c) (.afterReadOpen c) sA₁
+      (.opened b recDel₁) (.deliver ⟨.partyReply, none⟩) _
       (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using ho) rfl rfl]
-  refine (eval_runFrom_adv_query_eq_loop fcom.toProtocol κ {1} (S₁ κ)
-    (pushCorruptReceiverEnv scheme b κ) (fun e => ⟨.done, by cases e <;> rfl⟩)
+  refine (eval_runFrom_adv_query_eq_loop π κ {1} A Z (fun e => ⟨.done, by cases e <;> rfl⟩)
     hStepA (fun _ => True) (fun _ _ _ _ _ => trivial) 1 (.afterReadOpen c)
     (fun (r, _, _) => match r with
-      | .inr (.openMsg (some o)) =>
-        (scheme.verify κ c o).eval.map fun res => decide (res = some b)
+      | .inr (.openMsg (some o)) => (scheme.verify κ c o).eval.map fun res => decide (res = some b)
       | _ => PMF.pure false)
     (fun r sA' sP' f' _ _ hf' ts' ho' _ ht' => by
       obtain ⟨f'', rfl⟩ : ∃ f'', f' = f'' + 1 := ⟨f' - 1, by omega⟩
-      rw [uc_stepEnv_bind fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-        f'' ts' (.afterReadOpen c) sA' sP' _ ho' ht']
+      rw [uc_stepEnv_bind π κ {1} A Z f'' ts' (.afterReadOpen c) sA' sP' _ ho' ht']
       rcases r with _ | ⟨_ | (_ | o) | _⟩ <;>
-        (simp only [pushCorruptReceiverEnv, ProbComp.eval_bind, PMF.bind_bind,
+        (simp only [Z, pushCorruptReceiverEnv, ProbComp.eval_bind, PMF.bind_bind,
            ProbComp.eval_pure, PMF.pure_bind]
-         try
-           exact uc_decide fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-             f'' _ .done sA' sP' false rfl)
-      exact PMF.bind_congr_on_support _ _ _ fun res _ => uc_decide fcom.toProtocol κ {1}
-        (S₁ κ) (pushCorruptReceiverEnv scheme b κ) f'' _ .done sA' sP' _ rfl)
+         try exact uc_decide π κ {1} A Z f'' _ .done sA' sP' false rfl)
+      exact PMF.bind_congr_on_support _ _ _ fun res _ =>
+        uc_decide π κ {1} A Z f'' _ .done sA' sP' _ rfl)
     (.inr .readOpen) sA₁ (.opened b recDel₁) f₁ _ hI trivial
     (by simpa [SchedulerState.stepEnv, SchedulerState.stepNode] using ho)
-    (by simpa [SchedulerState.stepEnv, SchedulerState.stepNode] using hh)
-    rfl (by omega)).trans ?_
+    (by simpa [SchedulerState.stepEnv, SchedulerState.stepNode] using hh) rfl (by omega)).trans ?_
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨o₂, _⟩, _⟩ _ => ?_
   rcases o₂ with _ | (_ | ⟨_ | (_ | o) | _⟩) <;> rfl
 
@@ -263,31 +243,31 @@ theorem eval_pushExec_fcom_pushCorruptReceiverEnv
       (UC.exec fcom.toProtocol (pullOfPushSim S₁ t₁) {1}
         (corruptReceiverEnv scheme b) κ z).eval := by
   obtain ⟨InvA, hInitA, hStepA⟩ := hC
+  let A := S₁ κ
+  let Z := pushCorruptReceiverEnv scheme b κ
+  have hf' : 4 * (t₁ κ) + 15 ≤ fuel := by
+    simp only [pushExecFuel, reactiveGlobalFuel] at hfuel
+    omega
+  obtain ⟨f₀, rfl⟩ : ∃ f₀, fuel = f₀ + 3 := ⟨fuel - 3, by omega⟩
   rw [eval_pushExec_pure_env_proto fcom.toProtocol S₁ {1} (pushCorruptReceiverEnv scheme b)
-      κ z fuel .start .idle rfl rfl, exec_fcom_corruptReceiverEnv_eq]
+      κ z (f₀ + 3) .start .idle rfl rfl, exec_fcom_corruptReceiverEnv_eq]
   simp only [simulatedTranscriptGame, simCommit, simOpen, pullOfPushSim, ProbComp.eval_bind,
     PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun sA₀ hsA₀ => ?_
-  obtain ⟨f₀, rfl⟩ : ∃ f₀, fuel = f₀ + 3 :=
-    ⟨fuel - 3, by simp only [pushExecFuel, reactiveGlobalFuel] at hfuel; omega⟩
-  rw [show f₀ + 3 = (f₀ + 2) + 1 from rfl,
-    uc_stepEnv_pure fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-      (f₀ + 2) _ .start .afterCommit sA₀ .idle (.start z) _ rfl rfl rfl,
-    show f₀ + 2 = (f₀ + 1) + 1 from rfl,
-    uc_stepProto_pure fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-      (f₀ + 1) _ .afterCommit sA₀ .idle (.committed b false) ⟨.partyQuery, (0, .commit b)⟩ _
-      rfl rfl rfl rfl,
-    uc_stepEnv_pure fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-      f₀ _ .afterCommit .afterReadCommit sA₀ (.committed b false) (.deliver ⟨.partyReply, none⟩) _
-      rfl rfl rfl,
-    eval_runFrom_adv_query_eq_loop fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-      (fun e => ⟨.done, by cases e <;> rfl⟩) hStepA (fun s => ∃ rd, s = .committed b rd)
-      (fcom_committed_step_preserves b κ) (2 * (t₁ κ) + 8) .afterReadCommit
+  rw [uc_stepEnv_pure fcom.toProtocol κ {1} A Z (f₀ + 2) _ .start .afterCommit sA₀ .idle (.start z)
+      _ rfl rfl rfl,
+    uc_stepProto_pure fcom.toProtocol κ {1} A Z (f₀ + 1) _ .afterCommit sA₀ .idle
+      (.committed b false) ⟨.partyQuery, (0, .commit b)⟩ _ rfl rfl rfl rfl,
+    uc_stepEnv_pure fcom.toProtocol κ {1} A Z f₀ _ .afterCommit .afterReadCommit sA₀
+      (.committed b false) (.deliver ⟨.partyReply, none⟩) _ rfl rfl rfl,
+    eval_runFrom_adv_query_eq_loop fcom.toProtocol κ {1} A Z (fun e => ⟨.done, by cases e <;> rfl⟩)
+      hStepA (fun s => ∃ rd, s = .committed b rd) (fcom_committed_step_preserves b κ)
+      (2 * (t₁ κ) + 8) .afterReadCommit
       (fun (r, sA₁, sP₁) => match r, sP₁ with
         | .inr (.commitMsg (some c)), .committed b' rd =>
           if b' = b then fcomOpenCont scheme S₁ t₁ b κ c sA₁ rd else PMF.pure false
         | _, _ => PMF.pure false)
-      (fun r sA₁ sP₁ f' hI ⟨rd, hrd⟩ hf' ts' ho' hh' ht' => by
+      (fun r sA₁ sP₁ f' hI ⟨rd, hrd⟩ hf'' ts' ho' hh' ht' => by
         subst hrd
         rcases r with _ | ⟨(_ | c) | o | _⟩
         case inr.commitMsg.some =>
@@ -295,19 +275,16 @@ theorem eval_pushExec_fcom_pushCorruptReceiverEnv
             scheme S₁ t₁ b κ hStepA c sA₁ rd f' (by omega) ts' ho' hh' ht' hI
         all_goals
           obtain ⟨f'', rfl⟩ : ∃ f'', f' = f'' + 1 := ⟨f' - 1, by omega⟩
-          rw [uc_stepEnv_pure fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ) f''
-              ts' .afterReadCommit .done sA₁ (.committed b rd) _ (.decide false) ho' ht'
-              (by first | rfl | (cases o <;> rfl)),
-            uc_decide fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ) f'' _ .done
-              sA₁ (.committed b rd) false rfl])
-      (.inr .readCommit) sA₀ (.committed b false) f₀ _ (hInitA sA₀ hsA₀) ⟨false, rfl⟩ rfl rfl rfl
-      (by simp only [pushExecFuel, reactiveGlobalFuel] at hfuel; omega),
+          rw [uc_stepEnv_pure fcom.toProtocol κ {1} A Z f'' ts' .afterReadCommit .done sA₁
+              (.committed b rd) _ (.decide false) ho' ht' (by first | rfl | (cases o <;> rfl)),
+            uc_decide fcom.toProtocol κ {1} A Z f'' _ .done sA₁ (.committed b rd) false rfl])
+      (.inr .readCommit) sA₀ (.committed b false) f₀ _ (hInitA sA₀ hsA₀) ⟨false, rfl⟩
+      rfl rfl rfl (by omega),
     runFrom_fcom_committed κ b]
   simp only [Machine.closeProgram_map, ProbComp.eval_map, StateT.run]
   let getD := fun x : Option (UC.RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg)) ×
-      (S₁ κ).State => (x.1.getD (.inl none), x.2)
-  refine (Eq.trans ?_ (runFrom_map_bind fcomCommittedView getD _
-    (false : fcomCommittedView.State) _).symm)
+      A.State => (x.1.getD (.inl none), x.2)
+  refine (Eq.trans ?_ (runFrom_map_bind fcomCommittedView getD _ false _).symm)
   refine (PMF.bind_bind _ _ _).trans (PMF.bind_congr_on_support _ _ _ fun ⟨⟨o₁, sA₁⟩, rd⟩ _ => ?_)
   simp only [Function.comp_def, PMF.pure_bind, Prod.map, id_eq, getD]
   rcases o₁ with _ | (_ | ⟨(_ | c) | _ | _⟩) <;> try rfl
@@ -334,33 +311,27 @@ private theorem eval_runFrom_real_committer_open [DecidableEq CommitMsg] [Decida
         (pushCorruptCommitterEnv S₁ b κ) .afterDeliverOpen () (.idle, .committed c))).eval).map
       (fun x => x.1.output.getD false) =
     (scheme.verify κ c o).eval.map fun res => decide (res = some b) := by
-  rw [show d + 7 = (d + 4) + 3 from rfl]
-  refine uc_stepDummyAdv_bind_eq scheme.toProtocol κ {0} (pushCorruptCommitterEnv S₁ b κ)
-    (d + 4) ts .afterDeliverOpen (.idle, .committed c) (.inr (.deliverOpen o))
-    (scheme.verify κ c o) (fun _ => .inr .ack) (fun res => (.idle, .finished res)) ho hh ht
+  let π := scheme.toProtocol
+  let A := plainDummyAdv CommitMsg OpenMsg κ
+  let Z := pushCorruptCommitterEnv S₁ b κ
+  refine uc_stepDummyAdv_bind_eq π κ {0} Z (d + 4) ts .afterDeliverOpen (.idle, .committed c)
+    (.inr (.deliverOpen o)) (scheme.verify κ c o) (fun _ => .inr .ack)
+    (fun res => (.idle, .finished res)) ho hh ht
     (ucProtoComp_handle_deliverOpen scheme κ .idle c o _ rfl)
     (fun res => PMF.pure (decide (res = some b))) fun res ts₁ ho₁ hh₁ ht₁ => ?_
   let outO : Option CommitmentOutput :=
     match res with | some b' => some (.opened b') | none => some .receipt
-  rw [show d + 4 = (d + 3) + 1 from rfl,
-    uc_stepEnv_pure scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 3) ts₁ .afterDeliverOpen .afterOpenQuery ()
-      (.idle, .finished res) (.deliver ⟨.advReply, .inr .ack⟩) (.emit .partyQuery (1, .query))
-      ho₁ ht₁ rfl,
-    show d + 3 = (d + 2) + 1 from rfl,
-    uc_stepProto_pure scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 2) _ .afterOpenQuery () (.idle, .finished res)
+  rw [uc_stepEnv_pure π κ {0} A Z (d + 3) ts₁ .afterDeliverOpen .afterOpenQuery ()
+      (.idle, .finished res) (.deliver ⟨.advReply, .inr .ack⟩) _ ho₁ ht₁ rfl,
+    uc_stepProto_pure π κ {0} A Z (d + 2) _ .afterOpenQuery () (.idle, .finished res)
       (.idle, .finished res) ⟨.partyQuery, (1, .query)⟩ (.emit .partyReply outO)
       (by simpa [SchedulerState.stepEnv] using ho₁) rfl
       (by simpa [SchedulerState.stepEnv] using hh₁) (by rcases res with _ | _ <;> rfl),
-    show d + 2 = (d + 1) + 1 from rfl,
-    uc_stepEnv_pure scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 1) _ .afterOpenQuery .done () (.idle, .finished res)
+    uc_stepEnv_pure π κ {0} A Z (d + 1) _ .afterOpenQuery .done () (.idle, .finished res)
       (.deliver ⟨.partyReply, outO⟩) (.decide (decide (outO = some (.opened b))))
       (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using ho₁) rfl
       (by rcases res with _ | _ <;> rfl),
-    uc_decide scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 1) _ .done () (.idle, .finished res)
+    uc_decide π κ {0} A Z (d + 1) _ .done () (.idle, .finished res)
       (decide (outO = some (.opened b)))
       (by simp [SchedulerState.stepEnv, SchedulerState.stepNode])]
   rcases res with _ | (_ | _) <;> cases b <;> rfl
@@ -380,32 +351,23 @@ private theorem eval_runFrom_real_committer_commit [DecidableEq CommitMsg] [Deci
       | .inr (.openMsg (some o)) =>
         (scheme.verify κ c o).eval.map fun res => decide (res = some b)
       | _ => PMF.pure false := by
-  rw [show d + 13 = (d + 10) + 3 from rfl]
-  refine uc_stepDummyAdv_pure scheme.toProtocol κ {0} (pushCorruptCommitterEnv S₁ b κ)
-    (d + 10) ts (.afterDeliverCommit st₁ recDel₁) (.idle, .waiting) (.idle, .committed c)
-    (.inr (.deliverCommit c)) (.inr .ack) ho hh ht rfl _ fun ts₁ ho₁ hh₁ ht₁ => ?_
-  rw [show d + 10 = (d + 9) + 1 from rfl,
-    uc_stepEnv_pure scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 9) ts₁ (.afterDeliverCommit st₁ recDel₁)
-      (.afterRecQuery st₁ recDel₁) () (.idle, .committed c) (.deliver ⟨.advReply, .inr .ack⟩)
-      (.emit .partyQuery (1, .query)) ho₁ ht₁ rfl,
-    show d + 9 = (d + 8) + 1 from rfl,
-    uc_stepProto_pure scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 8) _ (.afterRecQuery st₁ recDel₁) ()
-      (.idle, .committed c) (.idle, .committed c) ⟨.partyQuery, (1, .query)⟩
-      (.emit .partyReply (some .receipt)) (by simpa [SchedulerState.stepEnv] using ho₁) rfl
+  let π := scheme.toProtocol
+  let A := plainDummyAdv CommitMsg OpenMsg κ
+  let Z := pushCorruptCommitterEnv S₁ b κ
+  refine uc_stepDummyAdv_pure π κ {0} Z (d + 10) ts (.afterDeliverCommit st₁ recDel₁)
+    (.idle, .waiting) (.idle, .committed c) (.inr (.deliverCommit c)) (.inr .ack)
+    ho hh ht rfl _ fun ts₁ ho₁ hh₁ ht₁ => ?_
+  rw [uc_stepEnv_pure π κ {0} A Z (d + 9) ts₁ (.afterDeliverCommit st₁ recDel₁)
+      (.afterRecQuery st₁ recDel₁) () (.idle, .committed c) _ _ ho₁ ht₁ rfl,
+    uc_stepProto_pure π κ {0} A Z (d + 8) _ (.afterRecQuery st₁ recDel₁) ()
+      (.idle, .committed c) (.idle, .committed c) ⟨.partyQuery, (1, .query)⟩ _
+      (by simpa [SchedulerState.stepEnv] using ho₁) rfl
       (by simpa [SchedulerState.stepEnv] using hh₁) rfl,
-    show d + 8 = (d + 7) + 1 from rfl,
-    uc_stepEnv_bind scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 7) _ (.afterRecQuery st₁ recDel₁) ()
+    uc_stepEnv_bind π κ {0} A Z (d + 7) _ (.afterRecQuery st₁ recDel₁) ()
       (.idle, .committed c) (.deliver ⟨.partyReply, some .receipt⟩)
-      (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using ho₁) rfl,
-    show (pushCorruptCommitterEnv S₁ b κ).handle (.deliver ⟨.partyReply, some .receipt⟩)
-      (.afterRecQuery st₁ recDel₁) = simOpen S₁ b κ st₁ recDel₁ >>= fun r₂ => match r₂ with
-        | .inr (.openMsg (some o)) =>
-          pure (.emit .advQuery (.inr (.deliverOpen o)), .afterDeliverOpen)
-        | _ => pure (.decide false, .done) from rfl,
-    ProbComp.eval_bind, PMF.bind_bind]
+      (by simpa [SchedulerState.stepNode, SchedulerState.stepEnv] using ho₁) rfl]
+  dsimp only [Z, pushCorruptCommitterEnv]
+  rw [ProbComp.eval_bind, PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun r₂ _ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> simp only [ProbComp.eval_pure, PMF.pure_bind]
   case inr.openMsg.some =>
@@ -413,8 +375,7 @@ private theorem eval_runFrom_real_committer_commit [DecidableEq CommitMsg] [Deci
       (by simp [SchedulerState.stepEnv, SchedulerState.stepNode, ho₁])
       (by simp [SchedulerState.stepEnv, SchedulerState.stepNode, hh₁]) rfl
   all_goals
-    exact uc_decide scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv S₁ b κ) (d + 7) _ .done () (.idle, .committed c) false
+    exact uc_decide π κ {0} A Z (d + 7) _ .done () (.idle, .committed c) false
       (by simp [SchedulerState.stepEnv, SchedulerState.stepNode])
 
 /-- In the real execution with `C = {0}` and `pushDummyAdversary`, running
@@ -431,40 +392,35 @@ theorem eval_pushExec_real_pushCorruptCommitterEnv_eq_fcom
       (pushCorruptCommitterEnv (pullOfPushSim S₁ t₁) b) κ z₁ fuel₁).eval =
       (pushExec (ucPushProtocol fcom.toProtocol {1}) S₁
         (pushCorruptReceiverEnv scheme b) κ z₂ fuel₂).eval := by
+  let π := scheme.toProtocol
+  let S₁' := pullOfPushSim S₁ t₁
+  let A := plainDummyAdv CommitMsg OpenMsg κ
+  let Z := pushCorruptCommitterEnv S₁' b κ
   rw [eval_pushExec_fcom_pushCorruptReceiverEnv scheme S₁ t₁ b κ z₂ hC hf₂,
     exec_fcom_corruptReceiverEnv_eq,
-    eval_pushExec_pure_init scheme.toProtocol (pushDummyAdversary _ _) {0}
-      (pushCorruptCommitterEnv (pullOfPushSim S₁ t₁) b) κ z₁ fuel₁ .start () (.idle, .waiting)
-      rfl rfl rfl]
+    eval_pushExec_pure_init π (plainDummyAdv CommitMsg OpenMsg) {0} (pushCorruptCommitterEnv S₁' b)
+      κ z₁ fuel₁ .start () (.idle, .waiting) rfl rfl rfl]
   simp only [simulatedTranscriptGame]
   obtain ⟨d, hd⟩ : ∃ d, fuel₁ = d + 14 := ⟨fuel₁ - 14, by
-    simp only [pushExecFuel, reactiveGlobalFuel] at hf₁; omega⟩
+    simp only [pushExecFuel, reactiveGlobalFuel] at hf₁
+    omega⟩
   rw [hd, show d + 14 = (d + 13) + 1 from rfl,
-    uc_stepEnv_bind scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv (pullOfPushSim S₁ t₁) b κ) (d + 13) _ .start () (.idle, .waiting)
-      (.start z₁) rfl rfl,
-    show (pushCorruptCommitterEnv (pullOfPushSim S₁ t₁) b κ).handle (.start z₁) .start =
-      simCommit (pullOfPushSim S₁ t₁) κ >>= fun ((r₁, st₁), recDel₁) => match r₁ with
-        | .inr (.commitMsg (some c)) =>
-          pure (.emit .advQuery (.inr (.deliverCommit c)), .afterDeliverCommit st₁ recDel₁)
-        | _ => pure (.decide false, .done) from rfl,
-    ProbComp.eval_bind, PMF.bind_bind]
+    uc_stepEnv_bind π κ {0} A Z (d + 13) _ .start () (.idle, .waiting) (.start z₁) rfl rfl]
+  dsimp only [Z, pushCorruptCommitterEnv]
+  rw [ProbComp.eval_bind, PMF.bind_bind]
   conv_rhs => rw [ProbComp.eval_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨r₁, st₁⟩, recDel₁⟩ _ => ?_
   rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> simp only [ProbComp.eval_pure, PMF.pure_bind]
   case inr.commitMsg.some =>
-    refine (eval_runFrom_real_committer_commit scheme (pullOfPushSim S₁ t₁) b κ c st₁ recDel₁ d _
-      rfl rfl rfl).trans ?_
+    refine (eval_runFrom_real_committer_commit
+      scheme S₁' b κ c st₁ recDel₁ d _ rfl rfl rfl).trans ?_
     rw [ProbComp.eval_bind]
     refine PMF.bind_congr_on_support _ _ _ fun r₂ _ => ?_
     rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try exact (ProbComp.eval_pure false).symm
     rw [ProbComp.eval_bind]
     simp only [ProbComp.eval_pure]
     rfl
-  all_goals
-    exact uc_decide scheme.toProtocol κ {0} (pushDummyAdversary _ _ κ)
-      (pushCorruptCommitterEnv (pullOfPushSim S₁ t₁) b κ) (d + 13) _ .done ()
-      (.idle, .waiting) false rfl
+  all_goals exact uc_decide π κ {0} A Z (d + 13) _ .done () (.idle, .waiting) false rfl
 
 end ExecutionLaws
 

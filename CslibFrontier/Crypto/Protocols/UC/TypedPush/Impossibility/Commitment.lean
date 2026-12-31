@@ -30,9 +30,10 @@ background context: [CanettiFischlin2001], Theorem 6, and [Canetti2020]), buildi
 It provides both layers:
 
 1. **Pull-bridge concrete trade-off:**
-   `acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin` lifts
-   `acceptProb_add_le_of_indistinguishableWithin` directly to `ucTypedPushGame` whenever the four
-   scheduler fuels meet `ucPullBridgeFuel`.
+   `acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin` is the pull-bridge analogue of
+   `acceptProb_add_le_of_indistinguishableWithin` for `ucTypedPushGame`, proved via
+   `acceptProb_add_le_one_add_advantage` under fixed `(κ, z)` scheduler fuel hypotheses meeting
+   `ucPullBridgeFuel`.
 2. **Native push-semantics impossibility:** combines the ideal-world binding inequality
    `succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one` (for *every* native push
    adversary `S₀`, without call, cascade, or fuel hypotheses) with the execution laws to derive the
@@ -56,8 +57,8 @@ wiring (not Canetti's PPT ITM UC model). In particular:
 
 ## Main results
 
-* `acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin`:
-  concrete `ucTypedPushGame` trade-off lifting `acceptProb_add_le_of_indistinguishableWithin`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin`
+  (pull-bridge analogue of `acceptProb_add_le_of_indistinguishableWithin` for `ucTypedPushGame`).
 * `Cslib.Crypto.Protocols.UC.TypedPush.acceptProb_add_le_one_add_pushAdvantage`: quantitative
   native `UC.TypedPush` Canetti-Fischlin trade-off.
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_pushEmulatesDummyWithin_fcom`,
@@ -85,9 +86,9 @@ open scoped NNReal
 
 section PullBridgeConcrete
 
-/-- **Concrete `ucTypedPushGame` trade-off** lifting `acceptProb_add_le_of_indistinguishableWithin`
-across the pull-to-push bridge `ucTypedPushGame` whenever the four scheduler fuels meet
-`ucPullBridgeFuel`. -/
+/-- Pull-bridge analogue of `acceptProb_add_le_of_indistinguishableWithin` for `ucTypedPushGame`,
+proved via `acceptProb_add_le_one_add_advantage` under fixed `(κ, z)` scheduler fuel hypotheses
+meeting `ucPullBridgeFuel`. -/
 theorem acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin {CommitMsg OpenMsg : Type}
     [DecidableEq CommitMsg] [DecidableEq OpenMsg]
     {scheme : PlainCommitmentScheme CommitMsg OpenMsg}
@@ -231,10 +232,16 @@ private theorem acceptProb_add_le_of_sim_bounds
   let f₁ := pushExecFuel ((pV + 4).eval κ) (pD₁.eval κ)
   let f₀ := pushExecFuel ((2 * pushSimToPullPoly pD₁ + 4).eval κ) (pD₀.eval κ)
   have hf₁ : pushExecFuel 4 (pD₁.eval κ) ≤ f₁ :=
-    pushExecFuel_mono (by simp only [Polynomial.eval_add, Polynomial.eval_ofNat]; omega) le_rfl
+    pushExecFuel_mono
+      (by
+        simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
+        omega)
+      le_rfl
   have hf₀ : pushExecFuel 4 0 ≤ f₀ :=
     pushExecFuel_mono
-      (by simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]; omega)
+      (by
+        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]
+        omega)
       (Nat.zero_le _)
   grw [acceptProb_add_le_one_add_pushAdvantage scheme S₁ S₀ pD₁.eval κ [] (hS₁ κ).2 hf₁ hf₀,
     hadv₁ _ (pushCorruptReceiverEnv_polyBounded hV false),
@@ -340,7 +347,9 @@ private example :
       PushEmulates (ucPushProtocol trivialScheme.toProtocol {0})
         (ucPushProtocol fcom.toProtocol {0})) :=
   not_pushEmulates_fcom_of_perfectlyComplete (pV := 0)
-    (fun _ _ _ => by simp only [Polynomial.eval_zero]; exact .pure _ 0) fun _ b => by
+    (fun _ _ _ => by
+      simp only [Polynomial.eval_zero]
+      exact .pure _ 0) fun _ b => by
     simp [PlainCommitmentScheme.acceptProb, PlainCommitmentScheme.acceptGame, trivialScheme,
       Game.succProbability]
 
@@ -371,7 +380,9 @@ private example (b : Bool) (κ : ℕ) (z : List Bool) :
       PMF.pure ((Sum.inl none, ()), (false : fcomCommittedView.State)) :=
     (congrArg (fun q => (Machine.closeProgram q).eval)
       (Machine.runFrom_pure fcomCommittedView (Sum.inl none, ()) false)).trans
-      (by rw [Machine.closeProgram_pure, ProbComp.eval_pure]; rfl)
+      (by
+        rw [Machine.closeProgram_pure, ProbComp.eval_pure]
+        rfl)
   rw [eval_pushExec_fcom_pushCorruptReceiverEnv trivialScheme sHalt (fun _ => 0) b κ z hC le_rfl,
     exec_fcom_corruptReceiverEnv_eq]
   simp only [simulatedTranscriptGame, simCommit, pullOfPushSim, pullOfPushAdvLoop?, sHalt,

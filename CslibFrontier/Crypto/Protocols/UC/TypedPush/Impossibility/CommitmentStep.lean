@@ -32,14 +32,18 @@ It is consumed by
   `pushExec (ucPushProtocol π C)` into sequential binds of the initializers followed by `runFrom`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepEnv_pure`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepEnv_bind`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepAdv_pure`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepAdv_bind`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepProto_pure`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepProto_bind_eq`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepDummyAdv_pure`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepDummyAdv_bind_eq`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_decide`: single-step, three-step dummy-adversary, and
   decision lemmas for `runFrom`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_query_eq_loop`: equates a cascade-bounded
-  native adversary query activation in `runFrom` with `pullOfPushAdvLoop?`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_step`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_reply_eq_loop`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_query_eq_loop`: single-round and
+  cascade-bounded native adversary activation laws equating `runFrom` with `pullOfPushAdvLoop?`.
 -/
 
 public section
@@ -47,7 +51,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto Cslib.Probability
-open scoped NNReal
 
 section StepLaws
 
@@ -116,7 +119,8 @@ theorem uc_stepEnv_bind {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     PMF.map_bind]
   rfl
 
-private theorem uc_stepAdv_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+/-- Step `runFrom` across a pure adversary transition. -/
+theorem uc_stepAdv_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
     (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
     (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR)) (f : ℕ) (ts : SchedulerState _ _)
@@ -135,7 +139,8 @@ private theorem uc_stepAdv_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   exact congrArg (runFrom (execSystem (ucProtoComp P κ C) A Z) f _)
     (updateNode_uc_adv P κ C A Z sE sA sA' sP)
 
-private theorem uc_stepAdv_bind {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+/-- Unfold one probabilistic adversary transition in `runFrom` as a `PMF.bind`. -/
+theorem uc_stepAdv_bind {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
     (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
     (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR)) (f : ℕ) (ts : SchedulerState _ _)
@@ -285,7 +290,7 @@ theorem eval_pushExec_ucPush_eq_bind {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Typ
       (Z κ).init.eval.bind fun sE => (A κ).init.eval.bind fun sA =>
         (π κ C).init.eval.bind fun sP =>
           ((runFrom (execSystem (ucProtoComp π κ C) (A κ) (Z κ)) fuel
-            (SchedulerState.initial z) ⟨sE, fun i => PushRole.casesOn i sA sP⟩).eval).map
+            (SchedulerState.initial z) (ucState π κ C (A κ) (Z κ) sE sA sP)).eval).map
               fun x => x.1.output.getD false := by
   simp only [pushExec, ucPushProtocol, eval_exec, eval_run, eval_initSystem_execSystem, pmf_norm]
   rfl
@@ -305,7 +310,6 @@ theorem eval_pushExec_pure_init {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
           fun x => x.1.output.getD false := by
   rw [eval_pushExec_ucPush_eq_bind, hE, hA, hP]
   simp only [ProbComp.eval_pure, PMF.pure_bind]
-  rfl
 
 /-- Simplify `eval_pushExec_ucPush_eq_bind` when the environment and protocol have pure
 initializers. -/
@@ -323,55 +327,46 @@ theorem eval_pushExec_pure_env_proto {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Typ
             fun x => x.1.output.getD false := by
   rw [eval_pushExec_ucPush_eq_bind, hE, hP]
   simp only [ProbComp.eval_pure, PMF.pure_bind]
-  rfl
 
-private theorem eval_runFrom_resume_false {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
-    (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR))
-    (hresume : ∀ e, ∃ e', Z.handle .resume e = pure (.decide false, e'))
-    (sE : Z.State) (sA : A.State) (sP : (P κ C).State)
+end StepLaws
+
+section CascadeLoop
+
+variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+  (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
+  (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
+  (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR))
+  (hresume : ∀ e, ∃ e', Z.handle .resume e = pure (.decide false, e'))
+  {t : ℕ} {InvA : ℕ → A.State → Prop}
+  (hStepA : CascadeStep A (pushAdvCascadeSpec AdvQ AdvR
+    (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR)) t InvA)
+  (P_st : (P κ C).State → Prop)
+  (hPstep : ∀ nq s x, P_st s → x ∈ (Machine.closeProgram
+    (((UC.corruptRouter C (P κ C)).handle (.inr nq)).run s)).eval.support → P_st x.2)
+  (fMin : ℕ) (sE : Z.State)
+  (cont : AdvR × A.State × (P κ C).State → PMF Bool)
+
+include hresume in
+private theorem eval_runFrom_resume_false (sA : A.State) (sP : (P κ C).State)
     {f : ℕ} (hf : 1 ≤ f) (ts : SchedulerState _ _) (ho : ts.output = none)
     (ht : ts.token = .env .resume) :
     ((runFrom (execSystem (ucProtoComp P κ C) A Z) f ts
-      (ucState P κ C A Z sE sA sP)).eval).map
-      (fun x => x.1.output.getD false) = PMF.pure false := by
+      (ucState P κ C A Z sE sA sP)).eval).map (fun x => x.1.output.getD false) =
+      PMF.pure false := by
   obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
   obtain ⟨e', he'⟩ := hresume sE
   rw [uc_stepEnv_pure P κ C A Z f' ts sE e' sA sP .resume (.decide false) ho ht he',
     uc_decide P κ C A Z f' _ e' sA sP false rfl]
 
-private theorem runFrom_corruptRouter_pure {n : ℕ} {In Out NetQ NetR α : Type}
-    (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n)) (a : α) (s : (P κ C).State) :
-    (UC.corruptRouter C (P κ C)).runFrom (pure a) s = pure (a, s) := rfl
-
-private theorem runFrom_corruptRouter_query_bind {n : ℕ} {In Out NetQ NetR α : Type}
-    (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (q : UC.RoutedNetQ n In NetQ)
-    (k : UC.RoutedNetR Out NetR →
-      ProbOracleComp (UC.partySpec n In Out ⊕ₒ UC.netSpec (UC.RoutedNetQ n In NetQ)
-        (UC.RoutedNetR Out NetR)) α)
-    (s : (P κ C).State) :
-    (UC.corruptRouter C (P κ C)).runFrom (ProbOracleComp.query (Sum.inr q) >>= k) s =
-      ((UC.corruptRouter C (P κ C)).handle (.inr q)).run s >>= fun x =>
-        (UC.corruptRouter C (P κ C)).runFrom (k x.1) x.2 :=
-  Machine.runFrom_call_bind (UC.corruptRouter C (P κ C)) (.inr q) k s
-
-private theorem eval_runFrom_adv_netQuery_eq {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
-    (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR))
-    (sE : Z.State) (cont : AdvR × A.State × (P κ C).State → PMF Bool) (k : ℕ)
+private theorem eval_runFrom_adv_netQuery_eq (k : ℕ)
     (m : UC.RoutedNetQ n In NetQ) (sA' : A.State) (sP : (P κ C).State) (f'' : ℕ)
     (ts : SchedulerState _ _) (ho : ts.output = none) (hh : ts.halted = ∅)
     (hrec : ∀ nr' sP',
       (nr', sP') ∈ (Machine.closeProgram
         (((UC.corruptRouter C (P κ C)).handle (.inr m)).run sP)).eval.support →
       ((runFrom (execSystem (ucProtoComp P κ C) A Z) f''
-        (SchedulerState.stepNode (pushWiring (Fin n × In) (Option Out) AdvQ AdvR
-          (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR)) .proto
-          (SchedulerState.stepNode (pushWiring (Fin n × In) (Option Out) AdvQ AdvR
-            (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR)) .adv ts (.emit .netQuery m))
+        (SchedulerState.stepNode (pushWiring _ _ _ _ _ _) .proto
+          (SchedulerState.stepNode (pushWiring _ _ _ _ _ _) .adv ts (.emit .netQuery m))
           (.emit .netReply nr'))
         (ucState P κ C A Z sE sA' sP')).eval).map (fun x => x.1.output.getD false) =
       (Machine.closeProgram ((UC.corruptRouter C (P κ C)).runFrom
@@ -379,8 +374,7 @@ private theorem eval_runFrom_adv_netQuery_eq {n : ℕ} {In Out NetQ NetR AdvQ Ad
         fun ((o, sA''), sP'') => match o with
           | some r => cont (r, sA'', sP'') | none => PMF.pure false) :
     ((runFrom (execSystem (ucProtoComp P κ C) A Z) (f'' + 1)
-      (SchedulerState.stepNode (pushWiring (Fin n × In) (Option Out) AdvQ AdvR
-        (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR)) .adv ts (.emit .netQuery m))
+      (SchedulerState.stepNode (pushWiring _ _ _ _ _ _) .adv ts (.emit .netQuery m))
       (ucState P κ C A Z sE sA' sP)).eval).map (fun x => x.1.output.getD false) =
     (Machine.closeProgram ((UC.corruptRouter C (P κ C)).runFrom
       (UC.liftNet (ProbOracleComp.query
@@ -391,7 +385,8 @@ private theorem eval_runFrom_adv_netQuery_eq {n : ℕ} {In Out NetQ NetR AdvQ Ad
   have hnet : (ucProtoComp P κ C).handle ⟨.netQuery, m⟩ sP =
       Machine.closeProgram (((UC.corruptRouter C (P κ C)).handle (.inr m)).run sP) >>=
         fun y => pure (.emit .netReply y.1, y.2) := by
-    rw [ucProtoComp_handle_net P C κ m sP, map_eq_bind_pure_comp]; rfl
+    rw [ucProtoComp_handle_net P C κ m sP, map_eq_bind_pure_comp]
+    rfl
   rw [uc_stepProto_bind_eq P κ C A Z f'' _ sE sA' sP ⟨.netQuery, m⟩ _
       (by simpa [SchedulerState.stepNode] using ho) rfl
       (by simpa [SchedulerState.stepNode] using hh) hnet]
@@ -408,25 +403,18 @@ private theorem eval_runFrom_adv_netQuery_eq {n : ℕ} {In Out NetQ NetR AdvQ Ad
           | some r => cont (r, sA'', sP'') | none => PMF.pure false := by
     dsimp only [UC.liftNet]
     rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-      runFrom_corruptRouter_query_bind P κ C m _ sP, Machine.closeProgram_bind,
-      ProbComp.eval_bind, PMF.bind_bind]
+      Machine.runFrom_call_bind (UC.corruptRouter C (P κ C)) (.inr m) _ sP,
+      Machine.closeProgram_bind, ProbComp.eval_bind, PMF.bind_bind]
   refine (congrFun (congrArg PMF.bind (ProbComp.eval_bind _ _)) _).trans
     ((PMF.bind_bind _ _ _).trans ((PMF.bind_congr_on_support _ _ _ fun y hsup => ?_).trans hR.symm))
-  change (PMF.pure (PushOutcome.emit
-    (sig := ucProtoSig n In Out NetQ NetR) PushProtoOut.netReply y.1, y.2)).bind _ = _
   exact (PMF.pure_bind _ _).trans (hrec y.1 y.2 hsup)
 
-private theorem eval_runFrom_adv_step {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
-    (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR))
-    (hresume : ∀ e, ∃ e', Z.handle .resume e = pure (.decide false, e'))
-    (P_st : (P κ C).State → Prop)
-    (hPstep : ∀ nq s x, P_st s → x ∈ (Machine.closeProgram
-      (((UC.corruptRouter C (P κ C)).handle (.inr nq)).run s)).eval.support → P_st x.2)
-    (fMin : ℕ) (sE : Z.State)
-    (cont : AdvR × A.State × (P κ C).State → PMF Bool)
-    (k : ℕ) (inp : PortInput (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
+include hresume hPstep in
+/-- Unfold one native adversary activation `inp` in `runFrom` against `ucProtoComp P κ C` to one
+step of `pullOfPushAdvLoop? A (k + 1) inp sA`, given handlers for immediate `advReply` and
+recursive `netQuery` continuations. -/
+theorem eval_runFrom_adv_step (k : ℕ)
+    (inp : PortInput (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
     (sA : A.State) (sP : (P κ C).State) (fuel : ℕ) (ts : SchedulerState _ _)
     (hP : P_st sP) (ho : ts.output = none) (hh : ts.halted = ∅)
     (ht : ts.token = .node .adv inp) (hf : fMin + 2 * (k + 1) ≤ fuel)
@@ -465,7 +453,8 @@ private theorem eval_runFrom_adv_step {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Ty
         (fun ((o', sA''), sP'') => match o' with
           | some r => cont (r, sA'', sP'') | none => PMF.pure false) =
       match o with | some r => cont (r, sA', sP) | none => PMF.pure false := by
-    rw [UC.liftNet, Machine.liftRightProgram_pure, runFrom_corruptRouter_pure P κ C _ sP]
+    rw [UC.liftNet, Machine.liftRightProgram_pure,
+      show (UC.corruptRouter C (P κ C)).runFrom (pure (o, sA')) sP = pure ((o, sA'), sP) from rfl]
     exact (congrFun (congrArg PMF.bind (show (Machine.closeProgram
       (pure ((o, sA'), sP) : ProbOracleComp OracleSpec.empty _)).eval =
         PMF.pure ((o, sA'), sP) from ProbComp.eval_pure _)) _).trans (PMF.pure_bind _ _)
@@ -484,19 +473,11 @@ private theorem eval_runFrom_adv_step {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Ty
   · exact (hpure none).symm ▸ eval_runFrom_resume_false P κ C A Z hresume sE sA' sP (by omega) _
       (by simpa [SchedulerState.stepNode] using ho) rfl
 
-private theorem eval_runFrom_adv_reply_eq_loop {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
-    (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR))
-    (hresume : ∀ e, ∃ e', Z.handle .resume e = pure (.decide false, e'))
-    {t : ℕ} {InvA : ℕ → A.State → Prop}
-    (hStepA : CascadeStep A (pushAdvCascadeSpec AdvQ AdvR
-      (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR)) t InvA)
-    (P_st : (P κ C).State → Prop)
-    (hPstep : ∀ nq s x, P_st s → x ∈ (Machine.closeProgram
-      (((UC.corruptRouter C (P κ C)).handle (.inr nq)).run s)).eval.support → P_st x.2)
-    (fMin : ℕ) (sE : Z.State)
-    (cont : AdvR × A.State × (P κ C).State → PMF Bool)
+include hresume hStepA hPstep in
+/-- Equate a `netReply` activation of a cascade-bounded native adversary `A` (with remaining
+cascade budget `k`) in `runFrom` against `ucProtoComp P κ C` with running
+`pullOfPushAdvLoop? A (k + 1)` inside `UC.corruptRouter C (P κ C)`. -/
+theorem eval_runFrom_adv_reply_eq_loop
     (hcont : ∀ r sA' sP' f, InvA t sA' → P_st sP' → fMin ≤ f → ∀ ts',
       ts'.output = none → ts'.halted = ∅ → ts'.token = .env (.deliver ⟨PushEnvIn.advReply, r⟩) →
       ((runFrom (execSystem (ucProtoComp P κ C) A Z) f ts'
@@ -507,13 +488,11 @@ private theorem eval_runFrom_adv_reply_eq_loop {n : ℕ} {In Out NetQ NetR AdvQ 
       InvA k sA → P_st sP → ts.output = none → ts.halted = ∅ →
       ts.token = .node .adv ⟨PushAdvIn.netReply, nr⟩ → fMin + 2 * (k + 1) ≤ fuel →
       ((runFrom (execSystem (ucProtoComp P κ C) A Z) fuel ts
-        (ucState P κ C A Z sE sA sP)).eval).map
-        (fun x => x.1.output.getD false) =
+        (ucState P κ C A Z sE sA sP)).eval).map (fun x => x.1.output.getD false) =
       (Machine.closeProgram ((UC.corruptRouter C (P κ C)).runFrom
         (UC.liftNet (pullOfPushAdvLoop? A (k + 1) ⟨PushAdvIn.netReply, nr⟩ sA)) sP)).eval.bind
         fun ((o, sA'), sP') => match o with
-          | some r => cont (r, sA', sP')
-          | none => PMF.pure false := by
+          | some r => cont (r, sA', sP') | none => PMF.pure false := by
   intro k
   induction k with
   | zero =>
@@ -533,22 +512,11 @@ private theorem eval_runFrom_adv_reply_eq_loop {n : ℕ} {In Out NetQ NetR AdvQ 
         ih nr' sA' sP' f'' _ (by simpa [pushAdvCascadeSpec] using (hStepA hInv hm).2)
           hP' ho'' hh'' ht'' hfb)
 
+include hresume hStepA hPstep in
 /-- Equate an adversarial query activation of a cascade-bounded native adversary `A` in `runFrom`
 against `ucProtoComp P κ C` with running `pullOfPushAdvLoop? A (t + 2)` inside
 `UC.corruptRouter C (P κ C)`. -/
-theorem eval_runFrom_adv_query_eq_loop {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
-    (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
-    (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR))
-    (hresume : ∀ e, ∃ e', Z.handle .resume e = pure (.decide false, e'))
-    {t : ℕ} {InvA : ℕ → A.State → Prop}
-    (hStepA : CascadeStep A (pushAdvCascadeSpec AdvQ AdvR
-      (UC.RoutedNetQ n In NetQ) (UC.RoutedNetR Out NetR)) t InvA)
-    (P_st : (P κ C).State → Prop)
-    (hPstep : ∀ nq s x, P_st s → x ∈ (Machine.closeProgram
-      (((UC.corruptRouter C (P κ C)).handle (.inr nq)).run s)).eval.support → P_st x.2)
-    (fMin : ℕ) (sE : Z.State)
-    (cont : AdvR × A.State × (P κ C).State → PMF Bool)
+theorem eval_runFrom_adv_query_eq_loop
     (hcont : ∀ r sA' sP' f, InvA t sA' → P_st sP' → fMin ≤ f → ∀ ts',
       ts'.output = none → ts'.halted = ∅ → ts'.token = .env (.deliver ⟨PushEnvIn.advReply, r⟩) →
       ((runFrom (execSystem (ucProtoComp P κ C) A Z) f ts'
@@ -558,13 +526,11 @@ theorem eval_runFrom_adv_query_eq_loop {n : ℕ} {In Out NetQ NetR AdvQ AdvR : T
     (hInv : InvA t sA) (hP : P_st sP) (ho : ts.output = none) (hh : ts.halted = ∅)
     (ht : ts.token = .node .adv ⟨PushAdvIn.advQuery, q⟩) (hf : fMin + 2 * (t + 2) ≤ fuel) :
     ((runFrom (execSystem (ucProtoComp P κ C) A Z) fuel ts
-      (ucState P κ C A Z sE sA sP)).eval).map
-      (fun x => x.1.output.getD false) =
+      (ucState P κ C A Z sE sA sP)).eval).map (fun x => x.1.output.getD false) =
     (Machine.closeProgram ((UC.corruptRouter C (P κ C)).runFrom
       (UC.liftNet (pullOfPushAdvLoop? A (t + 2) ⟨PushAdvIn.advQuery, q⟩ sA)) sP)).eval.bind
       fun ((o, sA'), sP') => match o with
-        | some r => cont (r, sA', sP')
-        | none => PMF.pure false :=
+        | some r => cont (r, sA', sP') | none => PMF.pure false :=
   eval_runFrom_adv_step P κ C A Z hresume P_st hPstep fMin sE cont (t + 1)
     ⟨.advQuery, q⟩ sA sP fuel ts hP ho hh ht hf
     (fun r sA' f' hm => hcont r sA' sP f' (by simpa [pushAdvCascadeSpec] using hStepA hInv hm) hP)
@@ -573,6 +539,6 @@ theorem eval_runFrom_adv_query_eq_loop {n : ℕ} {In Out NetQ NetR AdvQ AdvR : T
         hcont t nr' sA' sP' f'' _ (by simpa [pushAdvCascadeSpec] using hStepA hInv hm)
         hP' ho'' hh'' ht'' hfb)
 
-end StepLaws
+end CascadeLoop
 
 end Cslib.Crypto.Protocols.UC.TypedPush
