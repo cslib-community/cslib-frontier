@@ -10,6 +10,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.BlumComplexity.Compression
 import CslibFrontier.Computability.BlumComplexity.Fuel
 import CslibFrontier.Computability.BlumComplexity.Gap
+import CslibFrontier.Computability.BlumComplexity.HonestEnumeration
 import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
 
 /-!
@@ -23,7 +24,9 @@ Checks for `Cslib.BlumComplexity`:
 * the compression theorem at the running time `n + 1` of `fuelMeasure`, where both classes are
   nonempty, and a computable bound that is not a running time;
 * measured-family honesty with a witnessing program that diverges on evens (including zero) and
-  returns each odd input.
+  returns each odd input;
+* the zero-bound honesty enumeration includes a function defined only at zero, but not the
+  total constant-zero function.
 -/
 
 namespace CslibFrontierTests.BlumComplexity
@@ -138,5 +141,30 @@ example : ∃ (g : ℕ → ℕ → ℕ) (w : Code), Computable₂ g ∧
     exact Part.not_none_dom
   · rw [hw, oddId, Nat.bodd_add, Nat.bodd_mul, Nat.bodd_two, Nat.bodd_one]
     exact Part.mem_some _
+
+example : ∃ h : ℕ → Code, Computable h ∧
+    (∃ e : ℕ, (h e).eval = fun n => if n = 0 then Part.some 0 else Part.none) ∧
+    ¬∃ e : ℕ, (h e).eval = Code.zero.eval := by
+  let f : ℕ →. ℕ := fun n => if n = 0 then Part.some 0 else Part.none
+  obtain ⟨h, hh, henum⟩ := fuelMeasure.exists_computable_enumeration_isHonest
+    (g := fun _ _ => 0) (Computable.const 0)
+  refine ⟨h, hh, (henum f).2 ?_, fun hzero => ?_⟩
+  · have htest : Computable fun n : ℕ => decide (n = 0) :=
+      Primrec.eq.decide.to_comp.comp Computable.id (Computable.const 0)
+    have hf : Partrec f :=
+      (Partrec.cond htest (Partrec.const' (Part.some 0)) Partrec.none).of_eq fun n => by
+        by_cases hn : n = 0 <;> simp [f, hn]
+    obtain ⟨c, hc⟩ := Code.exists_code.1 (Partrec.nat_iff.1 hf)
+    refine isHonest_iff.2 ⟨c, hc, ?_⟩
+    filter_upwards [eventually_ge_atTop 1] with n hn z hz
+    have hn' : n ≠ 0 := by omega
+    simp [f, hn'] at hz
+  · obtain ⟨c, hc, hcost⟩ := isHonest_iff.1 ((henum Code.zero.eval).1 hzero)
+    obtain ⟨n, hn⟩ := hcost.exists
+    have hz := mem_eval_zero n
+    obtain ⟨k, hk⟩ := Part.dom_iff_mem.1
+      (fuelMeasure.dom_cost_of_total (f := fun _ => 0) (hc ▸ mem_eval_zero) n)
+    have hk' : k ∈ evalnFuel c n := by simpa only [fuelMeasure_cost] using hk
+    exact ((Nat.zero_le n).trans_lt (lt_of_mem_evalnFuel hk')).not_ge (hn 0 hz k hk)
 
 end CslibFrontierTests.BlumComplexity
