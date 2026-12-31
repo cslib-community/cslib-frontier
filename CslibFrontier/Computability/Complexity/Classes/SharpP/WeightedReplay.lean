@@ -26,8 +26,9 @@ transcript products gives an ordinary GapP function by uniform indexed products 
 Boolean sums. AWPP lowness uses the dyadic denominator `D a = 2 ^ R a`; the exact `SPP` simulation
 uses `D a = 1`, and the `LWPP` simulation uses a length-dependent product of targets.
 
-For a support test, the two weights need not sum to a common denominator. It suffices to give a
-positive weight to the correct reply and zero to the other, at each query.
+For a support test, the two gaps need not sum to a common denominator. It suffices that the
+correct reply has a nonzero gap and the other has gap zero. Squaring gives positive weights for
+correct replies, even when the supplied gaps are negative.
 
 ## Main definitions
 
@@ -41,8 +42,8 @@ positive weight to the correct reply and zero to the other, at each query.
   `φ : ℤ →+* R` when query weights match the `φ (D a)`-scaled oracle indicator on short queries.
 * `SharpPWithOracle.exists_clock_weightedReplay`: unified clocked `GapP` simulation of any
   `SharpPWithOracle` function along a ring homomorphism `φ : ℤ →+* R`.
-* `ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps`: query-local correct-answer
-  weights give a nonnegative ordinary `GapP` function positive exactly when the program accepts.
+* `ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps`: square signed reply gaps
+  to construct a nonnegative ordinary `GapP` function positive exactly when the program accepts.
 
 ## References
 
@@ -131,21 +132,23 @@ theorem GapP.weightedReplay_mem [Finite Control] [Finite Operation]
 
 open Classical in
 /-- Replay a polynomial-time Boolean oracle computation using two ordinary GapP functions for
-the query replies. If the correct reply has positive weight and the wrong reply has weight zero,
-the ordinary GapP replay is nonnegative and is positive exactly when the real run accepts.
+the query replies. The correct reply has nonzero gap (of either sign) and the wrong reply has gap
+zero. Squaring these gaps makes the replay nonnegative and positive exactly when the real run
+accepts.
 Requests are computed from the preceding guessed replies. The uniform unary clock pays for
 the number of instructions, and prefix replay has polynomial time even on incorrect replies. -/
 theorem ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps
     {A : Set (List Bool)} {V : α → Bool} (hV : ComputableInPolyTimeWithOracle A V enc encBool)
     {yes no : List Bool → ℤ} (hy : yes ∈ GapP encBits) (hn : no ∈ GapP encBits)
-    (hs : ∀ w, if w ∈ A then 0 < yes w ∧ no w = 0 else 0 < no w ∧ yes w = 0) :
+    (hs : ∀ w, if w ∈ A then yes w ≠ 0 ∧ no w = 0 else no w ≠ 0 ∧ yes w = 0) :
     ∃ G ∈ GapP enc, (∀ a, 0 ≤ G a) ∧ ∀ a, 0 < G a ↔ V a = true := by
   obtain ⟨k, m, machine, p, hout⟩ := hV.exists_replayOutput
   let T (a : α) := p.eval (enc a).length
-  let weight (cfg : FiniteConfig k Bool (Fin m) Unit) (b : Bool) : ℤ :=
+  let replyGap (cfg : FiniteConfig k Bool (Fin m) Unit) (b : Bool) : ℤ :=
     if (machine.pendingQuery cfg).isSome then
       if b then yes (machine.pendingRequest cfg) else no (machine.pendingRequest cfg)
     else if b then 0 else 1
+  let weight := fun cfg b => replyGap cfg b * replyGap cfg b
   let G (a : α) := acceptWeightWith weight machine.replyStep
     (fun cfg => cfg.tapes.output.headD false) (T a) (FiniteConfig.init machine.initial (enc a))
   have hG : G ∈ GapP enc := by
@@ -160,7 +163,7 @@ theorem ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps
       (GapP.ite_mem hb (GapP.comp_mem hy hreq) (GapP.comp_mem hn hreq))
       (GapP.ite_mem hb GapP.zero_mem GapP.one_mem)
     convert replaySum_mem machine (input := enc) (T := T) (weight := fun _ => weight)
-      (.of_eq fun _ => rfl) (by polytime [T]) hfactor using 1
+      (.of_eq fun _ => rfl) (by polytime [T]) (GapP.mul_mem hfactor hfactor) using 1
     funext a
     dsimp only [G]
     rw [acceptWeightWith_eq_sum_prod]
@@ -171,8 +174,8 @@ theorem ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps
   have hs_cfg (cfg) : 0 < weight cfg (answer cfg) ∧ weight cfg (!(answer cfg)) = 0 := by
     by_cases hq : (machine.pendingQuery cfg).isSome
     · by_cases hw : machine.pendingRequest cfg ∈ A <;>
-        simpa [answer, weight, g, hq, hw] using hs (machine.pendingRequest cfg)
-    · simp [answer, weight, hq]
+        simpa [answer, weight, replyGap, g, hq, hw] using hs (machine.pendingRequest cfg)
+    · simp [answer, weight, replyGap, hq]
   have hstep : (fun cfg => machine.replyStep cfg (answer cfg)) =
       machine.answerStep (fun q => [g q.2]) := funext (machine.replyStep_oracleBit g)
   have heval (a : α) := acceptWeightWith_support (weight := weight) machine.replyStep

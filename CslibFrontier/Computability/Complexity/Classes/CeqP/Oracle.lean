@@ -19,8 +19,9 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 # Removing adaptive oracles from nonzero gap tests
 
 For a fixed oracle in both `C=P` and `coC=P`, there is an ordinary GapP test for each of its two
-replies. Squaring these tests gives positive weights for correct replies and zero weights for
-wrong ones. A guessed transcript determines each query from the preceding guessed replies.
+replies. Replay accepts these tests with either sign, squaring them to give positive weights for
+correct replies and zero weights for wrong ones. A guessed transcript determines each query
+from the preceding guessed replies.
 The verifier clock is polynomial in the encoded input and certificate length, so the transcript
 and its unary indices are polynomially bounded in the original input length. Prefix replay
 computes query words in polynomial time even on incorrect transcripts.
@@ -55,19 +56,12 @@ theorem NPWithOracle_subset_coCeqP_of_mem_CeqP_inter_coCeqP
   obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.mp hL
   obtain ⟨yes, hy, hyes⟩ := mem_coCeqP_iff_exists_GapP.mp hB.2
   obtain ⟨no, hn, hno⟩ := mem_CeqP.mp hB.1
-  have hweights (w : List Bool) :
-      if w ∈ B then 0 < (yes * yes) w ∧ (no * no) w = 0
-      else 0 < (no * no) w ∧ (yes * yes) w = 0 := by
-    by_cases hw : w ∈ B
-    · have hpos : 0 < yes w * yes w := by
-        simpa only [pow_two] using (sq_pos_iff.mpr ((hyes w).mp hw) : 0 < yes w ^ 2)
-      simp [hw, (hno w).mp hw, hpos]
-    · have hpos : 0 < no w * no w := by
-        simpa only [pow_two] using (sq_pos_iff.mpr (mt (hno w).mpr hw) : 0 < no w ^ 2)
-      have hz : yes w = 0 := not_not.mp (mt (hyes w).mpr hw)
-      simp [hw, hz, hpos]
-  obtain ⟨G, hG, hG_nonneg, hG_pos⟩ := hV.exists_nonneg_GapP_of_answer_gaps
-    (GapP.mul_mem hy hy) (GapP.mul_mem hn hn) hweights
+  have htests (w : List Bool) :
+      if w ∈ B then yes w ≠ 0 ∧ no w = 0 else no w ≠ 0 ∧ yes w = 0 := by
+    split_ifs with hw
+    · exact ⟨(hyes w).mp hw, (hno w).mp hw⟩
+    · exact ⟨mt (hno w).mpr hw, not_not.mp (mt (hyes w).mpr hw)⟩
+  obtain ⟨G, hG, hG_nonneg, hG_pos⟩ := hV.exists_nonneg_GapP_of_answer_gaps hy hn htests
   let r (a : α) := p.eval (enc a).length
   refine mem_coCeqP_iff_exists_GapP.mpr
     ⟨_, GapP.sum_bits_mem (r := r) hG (by polytime [r]), fun a => ?_⟩
