@@ -7,8 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger, Aviv Bar Natan
 module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 -- `ComputableInTimeAndSpace.exists_no_work_tapes` is from cslib PR #1138 @b1635b2e.
--- The runs of combined machines are local (candidate): the `runFrom` forms of `combineRunningLeftHom` and
--- `combineRightHom` from cslib #1151.
+-- The combined runs use an exact homomorphism on live left steps and all right steps.
 
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Space
@@ -148,7 +147,8 @@ variable {State₀ State₁ : Type*} {tm₀ : MultiTapeTM k Symbol State₀}
 /-- If `next₀` keeps the live states of `tm₀` in `tm₀`, the combined machine mirrors the running
 steps of `tm₀`, its states relabeled along `next₀`. -/
 @[simps! apply]
-noncomputable def combineRunningLeftHom {input : List Symbol} (h : ∀ q, next₀ (some q) = some (.inl q)) :
+noncomputable def combineRunningLeftHom {input : List Symbol}
+    (h : ∀ q, next₀ (some q) = some (.inl q)) :
     (tm₀.runningStepRel input).Hom ((combine tm₀ tm₁ next₀ next₁ q₀).stepRel input) :=
   follows_combine_left.runningStepHom (Cfg.mapState next₀) (fun _ _ hq => by simp [hq, h])
     (fun _ => rfl) fun _ _ => rfl

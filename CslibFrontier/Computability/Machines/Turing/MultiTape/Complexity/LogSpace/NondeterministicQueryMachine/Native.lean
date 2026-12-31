@@ -298,7 +298,7 @@ theorem exists_round {input : List Bool} (b : Bool)
     {Pre : (input : List Bool) → (Fin k → List Bool) → Prop}
     {Post : (input : List Bool) → (Fin k → List Bool) → (Fin k → List Bool) →
       List Bool → Prop} {t s : ℕ}
-    (h : MultiTapeTM.TransformsTapes (P b) Pre Post t s)
+    (h : MultiTapeTM.TransformsInSpace (P b) Pre Post t s)
     {ws : Fin k → List Bool} (out : List Bool) (hPre : Pre input ws) :
     ∃ ws' e, Post input ws ws' e ∧ ∃ p : (machine I P F C).RunPath input,
       p.head = wordsCfg input (some .choose) ws out ∧
