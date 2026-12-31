@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.KPlayerGame.Bridges
 public import CslibFrontier.Computability.PCP.TwoProverGame.CommutingValue
-import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+public import CslibFrontier.Foundations.Quantum.GHZ
+public import CslibFrontier.Probability.IID
+import CslibFrontier.Foundations.Quantum.Bipartite
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.Product.Event
 
 /-!
 # Multipartite quantum and commuting-operator strategies for `k`-player games
@@ -61,9 +63,10 @@ deferred until C*-algebra tensor products are available in Mathlib.
 * [Ji, Natarajan, Vidick, Wright, and Yuen (2020)][JNVWY2020]
 * [Mermin (1990)][Mermin1990]
 * Builds on `CslibFrontier.Computability.PCP.TwoProverGame.CommutingValue` and algebraic quantum
-  infrastructure authored by Christian Reitwiessner, and discrete probability modules in
-  `CslibFrontier.Probability.PMF.*` authored by Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth,
-  Samuel Schlesinger, and Renfei Zhou.
+  infrastructure authored by Christian Reitwiessner, `CslibFrontier.Foundations.Quantum.GHZ`
+  (hoisted from `TopologicalDepthLB.lean`) authored by Johannes Bausch and Samuel Schlesinger, and
+  discrete probability modules in `CslibFrontier.Probability.PMF.*` authored by Josha Dekker,
+  Devon Tuma, Kexing Ying, Karn Seth, Samuel Schlesinger, and Renfei Zhou.
 -/
 
 public section
@@ -74,12 +77,6 @@ open Matrix Quantum
 open scoped BigOperators ENNReal Kronecker ComplexOrder MatrixOrder unitInterval
 
 universe u v w
-
-/-- Reindexing a `EuclideanSpace ℂ` vector along an equivalence preserves its norm. -/
-private theorem norm_toLp_comp_equiv {α β : Type*} [Fintype α] [Fintype β]
-    (v : EuclideanSpace ℂ α) (e : β ≃ α) : ‖WithLp.toLp 2 (v.ofLp ∘ e)‖ = ‖v‖ := by
-  rw [EuclideanSpace.norm_eq, EuclideanSpace.norm_eq]
-  exact congrArg Real.sqrt <| e.sum_comp fun p => ‖v p‖ ^ 2
 
 /-! ### `P`-fold Kronecker products of matrices and POVMs -/
 
@@ -260,8 +257,8 @@ theorem answers_ofDeterministic [∀ i, DecidableEq (A i)] (f : ∀ i : P, Q i �
 noncomputable def reindex [∀ i, Fintype (ι' i)] [∀ i, DecidableEq (ι' i)]
     (S : KPlayerQuantumStrategy P Q A ι) (e : ∀ i : P, ι i ≃ ι' i) :
     KPlayerQuantumStrategy P Q A ι' where
-  state := WithLp.toLp 2 (S.state.ofLp ∘ (Equiv.piCongrRight e).symm)
-  norm_state := (norm_toLp_comp_equiv S.state (Equiv.piCongrRight e).symm).trans S.norm_state
+  state := reindexVec (Equiv.piCongrRight e) S.state
+  norm_state := ((reindexVec (Equiv.piCongrRight e)).norm_map S.state).trans S.norm_state
   measure i x := (S.measure i x).reindex (e i)
 
 /-- Basis reindexing preserves the answer distribution. -/
@@ -333,12 +330,12 @@ theorem prob_pow (S : KPlayerQuantumStrategy P Q A ι) (n : ℕ)
 /-- Answer law of `S.pow n` is the independent product of `S.answers` across coordinates. -/
 theorem answers_pow (S : KPlayerQuantumStrategy P Q A ι) (n : ℕ) (x : ∀ i : P, Fin n → Q i) :
     (S.pow n).answers x =
-      (Probability.PMF.pi fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i := by
+      (Probability.PMF.piFin fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i := by
   ext a
   rw [answers_apply, prob_pow, ENNReal.ofReal_prod_of_nonneg fun _ _ => S.prob_nonneg _ _,
     PMF.map_apply, tsum_eq_single (fun r i => a i r) fun _ hb => ite_eq_right fun h => hb
       (funext fun r => funext fun i => congrFun (congrFun h i) r).symm,
-    ite_eq_left rfl, Probability.PMF.pi_apply]
+    ite_eq_left rfl, Probability.PMF.piFin_apply]
   simp only [answers_apply]
 
 end KPlayerQuantumStrategy
@@ -614,8 +611,8 @@ private noncomputable def liftMeasurementEquiv {κ : Type*} [Fintype κ] [Decida
 private noncomputable def toCommutingEquiv {κ : Type*} [Fintype κ] [DecidableEq κ]
     (S : KPlayerQuantumStrategy P Q A ι) (e : (∀ i : P, ι i) ≃ κ) :
     KPlayerCommutingStrategy P Q A (Matrix κ κ ℂ) where
-  state := AlgState.vector (WithLp.toLp 2 (S.state.ofLp ∘ e.symm)) <|
-    (norm_toLp_comp_equiv S.state e.symm).trans S.norm_state
+  state := AlgState.vector (reindexVec e S.state) <|
+    ((reindexVec e).norm_map S.state).trans S.norm_state
   measure i x := liftMeasurementEquiv e i (S.measure i x)
   commute hij _ _ _ _ := by
     change ((liftMatrix _ _).submatrix e.symm e.symm) * ((liftMatrix _ _).submatrix e.symm e.symm) =
@@ -673,42 +670,30 @@ namespace KPlayerGame
 variable {P : Type u} {Q : P → Type v} {A : P → Type w} (G : KPlayerGame P Q A)
 
 /-- Product answer-kernel winning probability on `G.pow n` equals `(G.answersWinProb ans) ^ n`. -/
-theorem answersWinProb_pow [Finite P] [∀ i, Finite (Q i)] [∀ i, Finite (A i)] (n : ℕ)
+theorem answersWinProb_pow [Finite P] [∀ i, Finite (Q i)] (n : ℕ)
     (ans : (∀ i : P, Q i) → PMF (∀ i : P, A i)) :
     (G.pow n).answersWinProb
-      (fun x => (Probability.PMF.pi fun r : Fin n => ans fun i => x i r).map fun a i r => a r i) =
+      (fun x => (Probability.PMF.piFin fun r : Fin n => ans fun i => x i r).map
+        fun a i r => a r i) =
       (G.answersWinProb ans) ^ n := by
   let joint := G.questions.bind fun q => (ans q).map (q, ·)
-  have hpi : (Probability.PMF.pi fun _ : Fin n => joint) =
-      (Probability.PMF.pi fun _ : Fin n => G.questions).bind fun q =>
-        (Probability.PMF.pi fun r : Fin n => ans (q r)).map fun a r => (q r, a r) := by
-    ext qa
-    rw [Probability.PMF.pi_apply, PMF.bind_apply,
-      tsum_eq_single (fun r => (qa r).1) fun q hq => by
-        rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun _ => ite_eq_right fun h => hq
-          (funext fun r => congrArg Prod.fst (congrFun h r).symm), mul_zero],
-      Probability.PMF.pi_apply, PMF.map_apply,
-      tsum_eq_single (fun r => (qa r).2) fun _ ha => ite_eq_right fun h => ha
-        (funext fun r => congrArg Prod.snd (congrFun h r).symm),
-      ite_eq_left rfl, Probability.PMF.pi_apply, ← Finset.prod_mul_distrib]
-    refine Finset.prod_congr rfl fun r _ => ?_
-    simp only [joint, PMF.bind_apply, PMF.map_apply]
-    rw [tsum_eq_single (qa r).1 fun _ hq' => by
-        rw [tsum_eq_zero_iff.mpr fun _ => ite_eq_right fun h => hq' (congrArg Prod.fst h.symm),
-          mul_zero],
-      tsum_eq_single (qa r).2 fun _ ha' => ite_eq_right fun h => ha' (congrArg Prod.snd h.symm),
-      ite_eq_left rfl]
+  have hpi : Probability.PMF.piFin (fun _ : Fin n => joint) =
+      (Probability.PMF.piFin fun _ : Fin n => G.questions).bind fun q =>
+        (Probability.PMF.piFin fun r : Fin n => ans (q r)).map fun a r => (q r, a r) := by
+    simp_rw [← Probability.PMF.piFin_map]
+    exact (Probability.PMF.piFin_bind (fun _ : Fin n => G.questions)
+      (fun _ q => (ans q).map (q, ·))).symm
   have hlaw : ((G.pow n).questions.bind fun x =>
-      ((Probability.PMF.pi fun r : Fin n => ans fun i => x i r).map fun a i r => a r i).map
-        (x, ·)) = (Probability.PMF.pi fun _ : Fin n => joint).map
+      ((Probability.PMF.piFin fun r : Fin n => ans fun i => x i r).map fun a i r => a r i).map
+        (x, ·)) = (Probability.PMF.piFin fun _ : Fin n => joint).map
         (fun qa => (fun i r => (qa r).1 i, fun i r => (qa r).2 i)) := by
-    simp only [hpi, pow_questions, pmf_norm]
-  rw [answersWinProb_eq, answersWinProb_eq, hlaw, PMF.toOuterMeasure_map_apply]
-  have h := Cslib.Probability.PMF.toOuterMeasure_pi_forall (fun _ : Fin n => joint)
-    fun _ => {qa : (∀ i : P, Q i) × (∀ i : P, A i) | G.accepts qa.1 qa.2}
-  simp only [Finset.prod_const, Finset.card_univ, Fintype.card_fin] at h
+    simp only [hpi, pow_questions, ← Probability.PMF.piFin_eq_pi, pmf_norm]
+  rw [answersWinProb_eq, answersWinProb_eq, hlaw, PMF.toOuterMeasure_map_apply,
+    Probability.PMF.piFin_const]
+  have h := Cslib.Probability.PMF.toOuterMeasure_iid_forall joint
+    {qa : (∀ i : P, Q i) × (∀ i : P, A i) | G.accepts qa.1 qa.2} n
   rw [← ENNReal.toReal_pow, ← h]
-  exact congrArg (fun S => (Probability.PMF.pi _ |>.toOuterMeasure S).toReal)
+  exact congrArg (fun S => ((Probability.PMF.iid joint n).toOuterMeasure S).toReal)
     (Set.ext fun _ => by simp only [Set.mem_preimage, Set.mem_ofPred_eq, pow_accepts])
 
 /-- Dropping the head coordinate `0` of an answer kernel on `G.pow (n + 1)`. -/
@@ -722,15 +707,7 @@ theorem answersWinProb_pow_succ_le_of_forall [Finite P] [∀ i, Finite (Q i)] (n
   have hpi : Probability.PMF.pi (fun _ : Fin (n + 1) => G.questions) =
       G.questions.bind fun q0 =>
         (Probability.PMF.pi fun _ : Fin n => G.questions).map (Fin.cons q0) := by
-    ext q
-    rw [Probability.PMF.pi_apply, Fin.prod_univ_succ, PMF.bind_apply,
-      tsum_eq_single (q 0) fun _ hq0 => by
-        rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun _ => ite_eq_right fun h => hq0
-          (by simpa using (congrFun h 0).symm), mul_zero]]
-    refine congrArg _ ?_
-    rw [PMF.map_apply, tsum_eq_single (Fin.tail q) fun _ hqt => ite_eq_right fun h => hqt
-      (funext fun r => by simpa [Fin.tail] using (congrFun h r.succ).symm),
-      ite_eq_left (Fin.cons_self_tail q).symm, Probability.PMF.pi_apply]
+    rw [← Probability.PMF.piFin_eq_pi, ← Probability.PMF.piFin_eq_pi]
     rfl
   rw [answersWinProb_eq]
   refine ENNReal.toReal_le_of_le_ofReal hc ?_
@@ -1128,13 +1105,6 @@ private theorem answersWinProb_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2
   ext ⟨_, _⟩
   simp [TwoProverGame.acceptsRound_eq, piFinTwoEquiv]
 
-/-- Pointwise mass of pushing a `Fin 2` answer distribution along `piFinTwoEquiv`. -/
-private theorem map_piFinTwoEquiv_apply {A : Fin 2 → Type v} (μ : PMF (∀ i : Fin 2, A i))
-    (a : A 0) (b : A 1) : (μ.map (piFinTwoEquiv A)) (a, b) = μ ((piFinTwoEquiv A).symm (a, b)) := by
-  rw [PMF.map_apply, tsum_eq_single ((piFinTwoEquiv A).symm (a, b)) fun c hc =>
-      ite_eq_right fun h => hc ((piFinTwoEquiv A).injective (by simpa using h.symm)),
-    ite_eq_left (by simp)]
-
 /-- `toTwoProverGame` preserves the entangled value exactly. -/
 @[simp, scoped grind =]
 theorem quantumValue_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Type v}
@@ -1149,15 +1119,15 @@ theorem quantumValue_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Type 
       Fin.cases ‹DecidableEq ι› (Fin.cases ‹DecidableEq κ› finZeroElim)
     let e := piFinTwoEquiv ι'
     let S' : KPlayerQuantumStrategy (Fin 2) Q A ι' :=
-      { state := WithLp.toLp 2 (S.state.ofLp ∘ e)
-        norm_state := (norm_toLp_comp_equiv S.state e).trans S.norm_state
+      { state := reindexVec e.symm S.state
+        norm_state := ((reindexVec e.symm).norm_map S.state).trans S.norm_state
         measure := Fin.cases (motive := fun i => Q i → POVM (A i) (ι' i)) S.alice
           (Fin.cases (motive := fun i => Q i.succ → POVM (A i.succ) (ι' i.succ)) S.bob
             finZeroElim) }
     have hans (x : Q 0) (y : Q 1) :
         S.answers x y = (S'.answers ((piFinTwoEquiv Q).symm (x, y))).map (piFinTwoEquiv A) := by
       ext ⟨a, b⟩
-      rw [QuantumStrategy.answers_apply, map_piFinTwoEquiv_apply,
+      rw [QuantumStrategy.answers_apply, Cslib.Probability.PMF.map_equiv_apply,
         KPlayerQuantumStrategy.answers_apply, KPlayerQuantumStrategy.prob_eq]
       congr 2
       have hsub : ((S.alice x).effect a ⊗ₖ (S.bob y).effect b).submatrix e e =
@@ -1177,13 +1147,13 @@ theorem quantumValue_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Type 
     exact G.quantumWinProb_le_quantumValue S'
   · let e := piFinTwoEquiv ι
     let S' : QuantumStrategy (Q 0) (Q 1) (A 0) (A 1) (ι 0) (ι 1) :=
-      { state := WithLp.toLp 2 (S.state.ofLp ∘ e.symm)
-        norm_state := (norm_toLp_comp_equiv S.state e.symm).trans S.norm_state
+      { state := reindexVec e S.state
+        norm_state := ((reindexVec e).norm_map S.state).trans S.norm_state
         alice := S.measure 0, bob := S.measure 1 }
     have hans (x : Q 0) (y : Q 1) :
         S'.answers x y = (S.answers ((piFinTwoEquiv Q).symm (x, y))).map (piFinTwoEquiv A) := by
       ext ⟨a, b⟩
-      rw [QuantumStrategy.answers_apply, map_piFinTwoEquiv_apply,
+      rw [QuantumStrategy.answers_apply, Cslib.Probability.PMF.map_equiv_apply,
         KPlayerQuantumStrategy.answers_apply, KPlayerQuantumStrategy.prob_eq]
       congr 2
       have hsub : (piKroneckerMatrix fun i =>
@@ -1233,7 +1203,7 @@ theorem commutingValue_toTwoProverGame {Q A : Fin 2 → Type} [∀ i, Fintype (A
     have hans (x : Q 0) (y : Q 1) :
         S.answers x y = (S'.answers ((piFinTwoEquiv Q).symm (x, y))).map (piFinTwoEquiv A) :=
       PMF.ext fun ⟨_, _⟩ => by
-        rw [CommutingStrategy.answers_apply, map_piFinTwoEquiv_apply,
+        rw [CommutingStrategy.answers_apply, Cslib.Probability.PMF.map_equiv_apply,
           KPlayerCommutingStrategy.answers_apply, KPlayerCommutingStrategy.prob_eq, hfin2]
         rfl
     rw [TwoProverGame.commutingWinProb, show S.answers = _ from funext₂ hans,
@@ -1245,7 +1215,7 @@ theorem commutingValue_toTwoProverGame {Q A : Fin 2 → Type} [∀ i, Fintype (A
     have hans (x : Q 0) (y : Q 1) :
         S'.answers x y = (S.answers ((piFinTwoEquiv Q).symm (x, y))).map (piFinTwoEquiv A) :=
       PMF.ext fun ⟨_, _⟩ => by
-        rw [CommutingStrategy.answers_apply, map_piFinTwoEquiv_apply,
+        rw [CommutingStrategy.answers_apply, Cslib.Probability.PMF.map_equiv_apply,
           KPlayerCommutingStrategy.answers_apply, KPlayerCommutingStrategy.prob_eq, hfin2]
         rfl
     have hwin : G.commutingWinProb S = (toTwoProverGame G).commutingWinProb S' := by
@@ -1261,28 +1231,6 @@ theorem commutingValue_ofTwoProverGame {X Y A B : Type} [Fintype A] [Fintype B]
 
 /-! ### GHZ pseudo-telepathy (`Mermin1990`) -/
 
-/-- The three-qubit GHZ state `(|000⟩ + |111⟩) / √2` on `Fin 3 → Bool`. -/
-noncomputable def ghzState : EuclideanSpace ℂ (Fin 3 → Bool) :=
-  WithLp.toLp 2 fun x : Fin 3 → Bool =>
-    if x = (fun _ => false) ∨ x = (fun _ => true) then ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) else 0
-
-/-- Coordinate evaluation of `ghzState`. -/
-@[simp, scoped grind =]
-theorem ghzState_apply (x : Fin 3 → Bool) : ghzState.ofLp x =
-    if x = (fun _ => false) ∨ x = (fun _ => true) then ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) else 0 := by
-  rw [ghzState]
-
-/-- The three-qubit GHZ state has unit norm. -/
-theorem norm_ghzState : ‖ghzState‖ = 1 := by
-  rw [EuclideanSpace.norm_eq]
-  refine (congrArg Real.sqrt ?_).trans Real.sqrt_one
-  rw [← Finset.sum_subset (s₁ := {fun _ => false, fun _ => true}) (Finset.subset_univ _)]
-  · rw [Finset.sum_pair (fun h => by simpa using congrFun h 0)]
-    norm_num [ghzState_apply, Complex.norm_real]
-  · intro _ _ hx
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hx
-    simp [ghzState_apply, hx.1, hx.2]
-
 /-- Single-qubit Pauli observable for GHZ: `-X` on `true` and `-Y` on `false`. -/
 private noncomputable def ghzObs (b : Bool) : Matrix Bool Bool ℂ := if b then -pauliX else -pauliY
 
@@ -1292,11 +1240,11 @@ private theorem ghzObs_isHermitian (b : Bool) : (ghzObs b).IsHermitian := by
 private theorem ghzObs_mul_self (b : Bool) : ghzObs b * ghzObs b = 1 := by
   cases b <;> simp [ghzObs, pauliY_mul_self, pauliX_mul_self]
 
-/-- On `ghzQuestion k`, `⨂_i ghzObs (q i)` acts on `ghzState` by `signVal (q 0 && q 1 && q 2)`. -/
+/-- On `ghzQuestion k`, `⨂_i ghzObs (q i)` acts on `ghzState 3` by `signVal (q 0 && q 1 && q 2)`. -/
 private theorem ghzObs_mulVec_ghzState (k : Fin 4) :
-    piKroneckerMatrix (fun i : Fin 3 => ghzObs (ghzQuestion k i)) *ᵥ ghzState.ofLp =
+    piKroneckerMatrix (fun i : Fin 3 => ghzObs (ghzQuestion k i)) *ᵥ (ghzState 3).ofLp =
       (BitString.signVal (ghzQuestion k 0 && ghzQuestion k 1 && ghzQuestion k 2) : ℂ) •
-        ghzState.ofLp := by
+        (ghzState 3).ofLp := by
   funext x
   rw [mulVec, dotProduct,
     ← Finset.sum_subset (s₁ := {fun _ => false, fun _ => true}) (Finset.subset_univ _)]
@@ -1317,13 +1265,14 @@ private theorem ghzObs_mulVec_ghzState (k : Fin 4) :
 /-- The **perfect three-qubit GHZ quantum strategy** ([Mermin][Mermin1990]). -/
 noncomputable def ghzQuantumStrategy :
     KPlayerQuantumStrategy (Fin 3) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) where
-  state := ghzState
-  norm_state := norm_ghzState
+  state := ghzState 3
+  norm_state := norm_ghzState (by decide)
   measure _ b := POVM.ofObservable (ghzObs b) (ghzObs_isHermitian b) (ghzObs_mul_self b)
 
-/-- The shared state of `ghzQuantumStrategy` is `ghzState`. -/
+/-- The shared state of `ghzQuantumStrategy` is `Cslib.Quantum.ghzState 3`. -/
 @[simp, scoped grind =]
-theorem ghzQuantumStrategy_state : ghzQuantumStrategy.state = ghzState := by rw [ghzQuantumStrategy]
+theorem ghzQuantumStrategy_state : ghzQuantumStrategy.state = ghzState 3 := by
+  rw [ghzQuantumStrategy]
 
 /-- Every rejecting outcome on a supported GHZ question triple has probability `0`. -/
 theorem ghzQuantumStrategy_prob_eq_zero (k : Fin 4) (a : Fin 3 → Bool)
@@ -1346,10 +1295,10 @@ theorem ghzQuantumStrategy_prob_eq_zero (k : Fin 4) (a : Fin 3 → Bool)
       simp only [Matrix.smul_apply, piKroneckerMatrix_apply, smul_eq_mul, ghzQuantumStrategy, heff,
         Finset.prod_mul_distrib, E]
   have heig : (BitString.signVal (ghzQuestion k 0 && ghzQuestion k 1 && ghzQuestion k 2) : ℂ) *
-      (star ghzState.ofLp ⬝ᵥ (E *ᵥ ghzState.ofLp)) =
+      (star (ghzState 3).ofLp ⬝ᵥ (E *ᵥ (ghzState 3).ofLp)) =
       (∏ i : Fin 3, (BitString.signVal (a i) : ℂ)) *
-        (star ghzState.ofLp ⬝ᵥ (E *ᵥ ghzState.ofLp)) := by
-    calc _ = star ghzState.ofLp ⬝ᵥ ((E * O) *ᵥ ghzState.ofLp) := by
+        (star (ghzState 3).ofLp ⬝ᵥ (E *ᵥ (ghzState 3).ofLp)) := by
+    calc _ = star (ghzState 3).ofLp ⬝ᵥ ((E * O) *ᵥ (ghzState 3).ofLp) := by
           rw [← Matrix.mulVec_mulVec, ghzObs_mulVec_ghzState k, Matrix.mulVec_smul, dotProduct_smul,
             smul_eq_mul]
       _ = _ := by rw [hEO, Matrix.smul_mulVec, dotProduct_smul, smul_eq_mul]
@@ -1361,7 +1310,7 @@ theorem ghzQuantumStrategy_prob_eq_zero (k : Fin 4) (a : Fin 3 → Bool)
     cases ha : (a 0 ^^ a 1) ^^ a 2 <;>
       cases hq : ghzQuestion k 0 && ghzQuestion k 1 && ghzQuestion k 2 <;>
       simp [ha, hq, BitString.signVal] at hrej ⊢ <;> norm_num
-  have hval : star ghzState.ofLp ⬝ᵥ (E *ᵥ ghzState.ofLp) = 0 :=
+  have hval : star (ghzState 3).ofLp ⬝ᵥ (E *ᵥ (ghzState 3).ofLp) = 0 :=
     by_contra fun hnz => hsign_ne (mul_right_cancel₀ hnz heig)
   rw [KPlayerQuantumStrategy.prob_eq]
   exact (congrArg Complex.re hval).trans Complex.zero_re

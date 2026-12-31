@@ -133,12 +133,11 @@ theorem isNoSignaling_iff_singleUpdate [Finite P] [DecidableEq P]
     by_cases heq : q₁ i = q₂ i <;> simp [heq]))
 
 /-- Marginalization of a coordinatewise product answer distribution onto a player subset `T`. -/
-private theorem map_subset_pi_transpose [Finite P] [∀ i, Finite (A i)] {n : ℕ}
-    (μ : Fin n → PMF (∀ i : P, A i)) (T : Set P) :
-    ((Probability.PMF.pi μ).map fun a i r => a r i).map (fun a (i : T) => a i.val) =
-      (Probability.PMF.pi fun r : Fin n => (μ r).map fun a (i : T) => a i.val).map
+private theorem map_subset_piFin_transpose {n : ℕ} (μ : Fin n → PMF (∀ i : P, A i)) (T : Set P) :
+    ((Probability.PMF.piFin μ).map fun a i r => a r i).map (fun a (i : T) => a i.val) =
+      (Probability.PMF.piFin fun r : Fin n => (μ r).map fun a (i : T) => a i.val).map
         (fun b (i : T) r => b r i) := by
-  rw [PMF.map_comp, Probability.PMF.pi_map μ (fun _ a (i : T) => a i.val), PMF.map_comp]
+  rw [PMF.map_comp, Probability.PMF.piFin_map μ (fun _ a (i : T) => a i.val), PMF.map_comp]
   rfl
 
 end KPlayerGame
@@ -203,19 +202,20 @@ theorem comapMap_answers {Q' : P → Type*} {A' : P → Type*} (S : KPlayerNoSig
       (S.answers fun i => fq i (q i)).map fun a i => fa i (a i) := by rw [comapMap]
 
 /-- Product `n`-fold repetition of a no-signaling strategy. -/
-noncomputable def pow [Finite P] [∀ i, Finite (A i)] (S : KPlayerNoSignalingStrategy P Q A)
-    (n : ℕ) : KPlayerNoSignalingStrategy P (fun i => Fin n → Q i) (fun i => Fin n → A i) where
-  answers x := (Probability.PMF.pi fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i
+noncomputable def pow (S : KPlayerNoSignalingStrategy P Q A) (n : ℕ) :
+    KPlayerNoSignalingStrategy P (fun i => Fin n → Q i) (fun i => Fin n → A i) where
+  answers x := (Probability.PMF.piFin fun r : Fin n => S.answers fun i => x i r).map
+    fun a i r => a r i
   noSignaling T _ _ hx := by
-    rw [KPlayerGame.map_subset_pi_transpose, KPlayerGame.map_subset_pi_transpose]
-    exact congrArg (PMF.map _) (congrArg Probability.PMF.pi (funext fun r =>
+    rw [KPlayerGame.map_subset_piFin_transpose, KPlayerGame.map_subset_piFin_transpose]
+    exact congrArg (PMF.map _) (congrArg Probability.PMF.piFin (funext fun r =>
       S.noSignaling T _ _ fun i hi => congrFun (hx i hi) r))
 
 /-- Pointwise evaluation of `KPlayerNoSignalingStrategy.pow`. -/
 @[simp, scoped grind =]
-theorem pow_answers [Finite P] [∀ i, Finite (A i)] (S : KPlayerNoSignalingStrategy P Q A)
-    (n : ℕ) (x : ∀ i : P, Fin n → Q i) : (S.pow n).answers x =
-      (Probability.PMF.pi fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i := by
+theorem pow_answers (S : KPlayerNoSignalingStrategy P Q A) (n : ℕ) (x : ∀ i : P, Fin n → Q i) :
+    (S.pow n).answers x =
+      (Probability.PMF.piFin fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i := by
   rw [pow]
 
 end KPlayerNoSignalingStrategy
@@ -327,7 +327,7 @@ theorem quantumValue_le_noSignalingValue [Fintype P] [DecidableEq P] [∀ i, Fin
   G.quantumValue_le_commutingValue.trans G.commutingValue_le_noSignalingValue
 
 /-- Product no-signaling repetition wins `G.pow n` with probability `G.noSignalingWinProb S ^ n`. -/
-theorem noSignalingWinProb_pow [Finite P] [∀ i, Finite (Q i)] [∀ i, Finite (A i)] (n : ℕ)
+theorem noSignalingWinProb_pow [Finite P] [∀ i, Finite (Q i)] (n : ℕ)
     (S : KPlayerNoSignalingStrategy P Q A) :
     (G.pow n).noSignalingWinProb (S.pow n) = G.noSignalingWinProb S ^ n := by
   rw [noSignalingWinProb_eq, noSignalingWinProb_eq]
@@ -352,8 +352,8 @@ private theorem pow_value_le_of_pow_winProb {α : Type*} (w : α → ℝ) {v W :
           simpa [Real.rpow_natCast] using hpow s
 
 /-- Independent repetition gives `G.noSignalingValue ^ n ≤ (G.pow n).noSignalingValue`. -/
-theorem pow_noSignalingValue_le_noSignalingValue_pow [Finite P] [∀ i, Finite (Q i)]
-    [∀ i, Finite (A i)] (n : ℕ) : G.noSignalingValue ^ n ≤ (G.pow n).noSignalingValue :=
+theorem pow_noSignalingValue_le_noSignalingValue_pow [Finite P] [∀ i, Finite (Q i)] (n : ℕ) :
+    G.noSignalingValue ^ n ≤ (G.pow n).noSignalingValue :=
   pow_value_le_of_pow_winProb G.noSignalingWinProb G.noSignalingValue_nonneg
     (G.pow n).noSignalingValue_nonneg G.noSignalingWinProb_nonneg (fun h => h ▸ by simp)
     (fun _ => G.noSignalingValue_le) fun S =>
@@ -440,22 +440,23 @@ namespace HonestRefereeNoSignalingStrategy
 variable {P : Type u} {Q : P → Type v} {A : P → Type w} {G : KPlayerGame P Q A}
 
 /-- Product `n`-fold repetition of an honest-referee no-signaling strategy. -/
-noncomputable def pow [Finite P] [∀ i, Finite (Q i)] [∀ i, Finite (A i)]
+noncomputable def pow [Finite P] [∀ i, Finite (Q i)]
     (S : HonestRefereeNoSignalingStrategy G) (n : ℕ) :
     HonestRefereeNoSignalingStrategy (G.pow n) where
-  answers x := (Probability.PMF.pi fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i
+  answers x := (Probability.PMF.piFin fun r : Fin n => S.answers fun i => x i r).map
+    fun a i r => a r i
   noSignaling T x₁ x₂ hx₁ hx₂ hq := by
-    rw [KPlayerGame.map_subset_pi_transpose, KPlayerGame.map_subset_pi_transpose]
-    exact congrArg (PMF.map _) (congrArg Probability.PMF.pi (funext fun r =>
+    rw [KPlayerGame.map_subset_piFin_transpose, KPlayerGame.map_subset_piFin_transpose]
+    exact congrArg (PMF.map _) (congrArg Probability.PMF.piFin (funext fun r =>
       S.noSignaling T _ _ ((G.mem_support_pow_iff n x₁).mp hx₁ r)
         ((G.mem_support_pow_iff n x₂).mp hx₂ r) fun i hi => congrFun (hq i hi) r))
 
 /-- Pointwise evaluation of `HonestRefereeNoSignalingStrategy.pow`. -/
 @[simp, scoped grind =]
-theorem pow_answers [Finite P] [∀ i, Finite (Q i)] [∀ i, Finite (A i)]
+theorem pow_answers [Finite P] [∀ i, Finite (Q i)]
     (S : HonestRefereeNoSignalingStrategy G) (n : ℕ) (x : ∀ i : P, Fin n → Q i) :
     (S.pow n).answers x =
-      (Probability.PMF.pi fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i := by
+      (Probability.PMF.piFin fun r : Fin n => S.answers fun i => x i r).map fun a i r => a r i := by
   rw [pow]
 
 end HonestRefereeNoSignalingStrategy
@@ -590,7 +591,7 @@ theorem noSignalingValue_le_honestRefereeNSValue : G.noSignalingValue ≤ G.hone
     G.honestRefereeNSWinProb_le_honestRefereeNSValue (S.toHonestReferee G)
 
 /-- Product repetition of an honest-referee strategy wins with probability `w^n`. -/
-theorem honestRefereeNSWinProb_pow [Finite P] [∀ i, Finite (Q i)] [∀ i, Finite (A i)] (n : ℕ)
+theorem honestRefereeNSWinProb_pow [Finite P] [∀ i, Finite (Q i)] (n : ℕ)
     (S : HonestRefereeNoSignalingStrategy G) :
     (G.pow n).honestRefereeNSWinProb (S.pow n) = G.honestRefereeNSWinProb S ^ n := by
   rw [honestRefereeNSWinProb_eq, honestRefereeNSWinProb_eq]
@@ -598,7 +599,7 @@ theorem honestRefereeNSWinProb_pow [Finite P] [∀ i, Finite (Q i)] [∀ i, Fini
 
 /-- **Holmgren-Yang Proposition 3.5** ([Holmgren and Yang, TR18-121, p. 10][HolmgrenYang2019]). -/
 theorem pow_honestRefereeNSValue_le_honestRefereeNSValue_pow [Finite P] [∀ i, Finite (Q i)]
-    [∀ i, Finite (A i)] (n : ℕ) :
+    (n : ℕ) :
     G.honestRefereeNSValue ^ n ≤ (G.pow n).honestRefereeNSValue :=
   pow_value_le_of_pow_winProb G.honestRefereeNSWinProb G.honestRefereeNSValue_nonneg
     (G.pow n).honestRefereeNSValue_nonneg G.honestRefereeNSWinProb_nonneg
@@ -767,12 +768,10 @@ theorem subNoSignaling_iff_forall_choice [∀ i, Nonempty (A i)]
     · exact ⟨PMF.pure fun i : S => Classical.choice (‹∀ i, Nonempty (A i)› i.val),
         fun q hq _ => absurd ⟨q, hq⟩ hne⟩
 
-/-- On finite question and nonempty answer alphabets, `G.subNoSignalingValue` is attained. -/
-theorem exists_subNoSignalingWinProb_eq_subNoSignalingValue [∀ i, Finite (Q i)]
-    [∀ i, Nonempty (A i)] :
+/-- On nonempty finite answer alphabets, `G.subNoSignalingValue` is attained by a strategy. -/
+theorem exists_subNoSignalingWinProb_eq_subNoSignalingValue [∀ i, Nonempty (A i)] :
     ∃ S : SubNoSignalingStrategy P Q A, G.subNoSignalingWinProb S = G.subNoSignalingValue := by
   classical
-  have (i : P) : Fintype (Q i) := Fintype.ofFinite (Q i)
   let K : Set ((∀ i : P, Q i) → (∀ i : P, A i) → ℝ) :=
     Set.pi Set.univ (fun _ => Set.pi Set.univ fun _ => Set.Icc (0 : ℝ) 1) ∩
       ⋂ (S : Set P) (qS : ∀ i : S, Q i.val) (f : (∀ i : S, A i.val) → ∀ i : P, Q i)
@@ -787,25 +786,42 @@ theorem exists_subNoSignalingWinProb_eq_subNoSignalingValue [∀ i, Finite (Q i)
             by_cases h : (fun i : S => a i.val) = aS <;> simp only [h, ↓reduceIte] <;>
               [exact (continuous_apply a).comp (continuous_apply (f aS)); exact continuous_const])
           continuous_const
-  let obj (p : (∀ i : P, Q i) → (∀ i : P, A i) → ℝ) : ℝ :=
-    ∑ q : ∀ i : P, Q i, (G.questions q).toReal *
-      ∑ a : ∀ i : P, A i, if G.accepts q a then p q a else 0
-  have hobj_cont : Continuous obj := continuous_finsetSum _ fun q _ => continuous_const.mul <|
-    continuous_finsetSum _ fun a _ => by
-      by_cases h : G.accepts q a <;> simp only [h, ↓reduceIte] <;>
-        [exact (continuous_apply a).comp (continuous_apply q); exact continuous_const]
-  obtain ⟨p₀, hp₀K, hp₀_max⟩ := hK_compact.exists_isMaxOn
-    ⟨fun _ _ => 0, fun _ _ _ _ => ⟨le_rfl, zero_le_one⟩, by simp⟩ hobj_cont.continuousOn
-  have hp₀_nn : ∀ q a, 0 ≤ p₀ q a := fun q a => (hp₀K.1 q trivial a trivial).1
-  let S₀ : SubNoSignalingStrategy P Q A :=
-    { prob := p₀, prob_nonneg := hp₀_nn
-      subNoSignaling := (subNoSignaling_iff_forall_choice p₀ hp₀_nn).mpr fun S qS f hf => by
-        have hm := hp₀K.2
+  let mkS (p : (∀ i : P, Q i) → (∀ i : P, A i) → ℝ) (hp : p ∈ K) : SubNoSignalingStrategy P Q A :=
+    { prob := p, prob_nonneg := fun q a => (hp.1 q trivial a trivial).1
+      subNoSignaling := (subNoSignaling_iff_forall_choice p fun q a =>
+        (hp.1 q trivial a trivial).1).mpr fun S qS f hf => by
+        have hm := hp.2
         simp only [Set.mem_iInter, Set.mem_ofPred_eq] at hm
         exact hm S qS f hf }
+  let obj (p : (∀ i : P, Q i) → (∀ i : P, A i) → ℝ) : ℝ :=
+    ∑' q : ∀ i : P, Q i, (G.questions q).toReal *
+      ∑ a : ∀ i : P, A i, if G.accepts q a then p q a else 0
+  have hobj_cont : ContinuousOn obj K :=
+    continuousOn_tsum (u := fun q => (G.questions q).toReal)
+      (fun q => (continuous_const.mul <| continuous_finsetSum _ fun a _ => by
+        by_cases h : G.accepts q a <;> simp only [h, ↓reduceIte] <;>
+          [exact (continuous_apply a).comp (continuous_apply q); exact continuous_const]
+        ).continuousOn)
+      (Cslib.Probability.PMF.summable_toReal G.questions) fun q p hp => by
+        have hnn : 0 ≤ ∑ a : ∀ i : P, A i, if G.accepts q a then p q a else 0 :=
+          Finset.sum_nonneg fun a _ => by split_ifs <;> [exact (hp.1 q trivial a trivial).1; rfl]
+        have hle1 : (∑ a : ∀ i : P, A i, if G.accepts q a then p q a else 0) ≤ 1 :=
+          (Finset.sum_le_sum fun a _ => by
+            split_ifs <;> [exact le_rfl; exact (hp.1 q trivial a trivial).1]).trans
+            ((mkS p hp).sum_prob_le_one q)
+        rw [Real.norm_of_nonneg (mul_nonneg ENNReal.toReal_nonneg hnn)]
+        exact mul_le_of_le_one_right ENNReal.toReal_nonneg hle1
+  have hobj_eq (S : SubNoSignalingStrategy P Q A) : G.subNoSignalingWinProb S = obj S.prob := by
+    rw [subNoSignalingWinProb_eq]
+    ennreal_to_real
+    exact tsum_congr fun q => congrArg _ <| ENNReal.toReal_ofReal (Finset.sum_nonneg fun a _ => by
+      split_ifs <;> [exact S.prob_nonneg q a; exact le_rfl])
+  obtain ⟨p₀, hp₀K, hp₀_max⟩ := hK_compact.exists_isMaxOn
+    ⟨fun _ _ => 0, fun _ _ _ _ => ⟨le_rfl, zero_le_one⟩, by simp⟩ hobj_cont
+  let S₀ : SubNoSignalingStrategy P Q A := mkS p₀ hp₀K
   refine ⟨S₀, le_antisymm (G.subNoSignalingWinProb_le_subNoSignalingValue S₀)
     (G.subNoSignalingValue_le (G.subNoSignalingWinProb_nonneg S₀) fun S => ?_)⟩
-  rw [G.subNoSignalingWinProb_eq_sum S, G.subNoSignalingWinProb_eq_sum S₀]
+  rw [hobj_eq S, hobj_eq S₀]
   exact hp₀_max ⟨fun q _ a _ => ⟨S.prob_nonneg q a, S.prob_le_one q a⟩, by
     simpa only [Set.mem_iInter, Set.mem_ofPred_eq] using
       (subNoSignaling_iff_forall_choice S.prob S.prob_nonneg).mp S.subNoSignaling⟩
@@ -874,7 +890,7 @@ theorem exists_honestRefereeNSWinProb_eq_one_of_subNoSignaling {S : SubNoSignali
   · simp [(PMF.apply_eq_zero_iff G.questions q).mpr hqs]
 
 /-- **Holmgren-Yang Proposition 3.6** ([Holmgren and Yang, TR18-121, p. 10][HolmgrenYang2019]). -/
-theorem subNoSignalingValue_eq_one_iff_honestRefereeNSValue_eq_one [∀ i, Finite (Q i)] :
+theorem subNoSignalingValue_eq_one_iff_honestRefereeNSValue_eq_one :
     G.subNoSignalingValue = 1 ↔ G.honestRefereeNSValue = 1 := by
   refine ⟨fun h1 => ?_, fun h1 => le_antisymm G.subNoSignalingValue_le_one
     (h1 ▸ G.honestRefereeNSValue_le_subNoSignalingValue)⟩
