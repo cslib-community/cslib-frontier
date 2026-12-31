@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -50,9 +52,10 @@ unknown during preprocessing).
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.cylinderAcc_saltedHitTarget_le`: cylinder-acceptance bound for
-  `saltedHitTargetProg k y` against a `P`-bit-fixing oracle (cross-salt queries consume zero hit
-  budget).
+* `Cslib.Crypto.AIROM.cylinderAcc_saltedHitTarget_le`: cylinder-acceptance bound `((n + 1) / |R|)`
+  for `saltedHitTargetProg k y` against a `P`-bit-fixing oracle when no fixed or queried point in
+  salt slice `k` maps to `y` (total queries `n` across all salts enter the bound, while queries to
+  other salts `k' != k` cannot hit `y` in slice `k`).
 * `Cslib.Crypto.AIROM.bfrom_saltedRoPreimage_slice_le`,
   `Cslib.Crypto.AIROM.bfrom_saltedRoPreimage_le`: per-salt and uniform-salt `(P, T)`-`BF-ROM`
   preimage bounds `(|O.sliceFixed k| + T + 1) / |R|` and `(P / |K| + T + 1) / |R|`.
@@ -213,21 +216,6 @@ theorem BitFixingOracle.sum_card_sliceFixed_le {K D R : Type} [Fintype K] [Decid
     ∑ k : K, (O.sliceFixed k).card ≤ P :=
   O.sum_card_sliceFixed.trans_le O.card_le
 
-/-! ### Private Averaging Helpers -/
-
-private theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (a : ι → ℝ) (c : ℝ) (f : ι → κ → ℝ) :
-    (∑ i : ι, a i * (c * ∑ j : κ, f i j)) = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-  calc (∑ i : ι, a i * (c * ∑ j : κ, f i j))
-      = ∑ i : ι, ∑ j : κ, c * (a i * f i j) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
-    _ = ∑ j : κ, ∑ i : ι, c * (a i * f i j) := Finset.sum_comm
-    _ = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
-
 /-- Target-hitting subroutine for slice `k`: execute `p` to obtain `x'`, query `H (k, x')`, and
 accept iff `H (k, x') = y`. -/
 @[expose] noncomputable def saltedHitTargetProg {K D R : Type} [DecidableEq R] (k : K) (y : R)
@@ -380,9 +368,10 @@ private theorem bfrom_saltedRoPreimage_eq_avg {P : ℕ} (O : BitFixingOracle (K 
     simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
   simp_rw [hrun, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  rw [sum_mul_scalar_sum_comm]
-  congr 1
-  exact Finset.sum_congr rfl fun k _ => sum_mul_scalar_sum_comm _ _ _
+  simp only [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun _ _ =>
+    Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
 
 /-- **BF-ROM Salted Random-Target Preimage Bound.** Against any `P`-bit-fixing oracle `O` on
 `K x D -> R`, every `T`-query online algorithm finds a preimage of a uniform target `y <- $t R`
@@ -441,9 +430,10 @@ private theorem salted_slice_invert_point_le {P : ℕ} (O : BitFixingOracle (K �
     simp only [pmf_norm, Function.update_self, Probability.PMF.bind_apply_toReal,
       Probability.PMF.uniformOfFintype_apply_toReal] at hprob
     rw [ite_eq_right hx, zero_add, hprob]
+    simp_rw [Finset.mul_sum, mul_left_comm _ (Fintype.card R : ℝ)⁻¹]
+    rw [Finset.sum_comm]
     simp_rw [← Finset.mul_sum]
-    rw [sum_mul_scalar_sum_comm (fun H => (O.toPMF H).toReal) (Fintype.card R : ℝ)⁻¹ _,
-      ← mul_add, ← Finset.sum_add_distrib]
+    rw [← mul_add, ← Finset.sum_add_distrib]
     refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => ?_) (by positivity)
     simp only [evalAgainstOracle, Probability.PMF.bind_apply_toReal, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun H _ => by
@@ -556,9 +546,11 @@ theorem bfrom_saltedRoInvert_le [Nonempty D] {P T : ℕ} (O : BitFixingOracle (K
       simp only [run_bind, run_sample, run_query, pure_bind, ProbComp.probability_bind,
         ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
     simp_rw [hrun]
-    rw [sum_mul_scalar_sum_comm]
-    congr 1
-    exact Finset.sum_congr rfl fun k _ => sum_mul_scalar_sum_comm _ _ _
+    simp only [Finset.mul_sum]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ =>
+      Finset.sum_comm.trans
+        (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
   have havg_slice (c : ℝ) (hc : 0 < c) :
       (Fintype.card K : ℝ)⁻¹ * ∑ k : K, (((O.sliceFixed k).card + T + 1 : ℕ) : ℝ) / c ≤
         ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / c := by
@@ -608,17 +600,9 @@ theorem saltedRoInvert_bound_lt_unsalted [Nonempty D] {P T : ℕ} (hK : 2 ≤ Fi
     ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card D : ℝ) +
         ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card R : ℝ) <
       ((P + T + 1 : ℕ) : ℝ) / (Fintype.card D : ℝ) +
-        ((P + T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-  have hK_gt : (1 : ℝ) < Fintype.card K := by exact_mod_cast (by omega : 1 < Fintype.card K)
-  have hP_pos : (0 : ℝ) < P := by exact_mod_cast hP
-  have hD_pos : (0 : ℝ) < Fintype.card D := by exact_mod_cast Fintype.card_pos (α := D)
-  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  have hdiv : (P : ℝ) / (Fintype.card K : ℝ) < (P : ℝ) := div_lt_self hP_pos hK_gt
-  have h1 := div_lt_div_of_pos_right (show (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) <
-    ((P + T + 1 : ℕ) : ℝ) by cast_linarith) hD_pos
-  have h2 := div_lt_div_of_pos_right (show (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) <
-    ((P + T + 1 : ℕ) : ℝ) by cast_linarith) hR_pos
-  linarith
+        ((P + T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) :=
+  add_lt_add (saltedRoPreimage_bound_lt_unsalted (R := D) hK hP)
+    (saltedRoPreimage_bound_lt_unsalted (R := R) hK hP)
 
 /-! ### `(S, T)`-`AI-ROM` Salted Preimage and OWF Inversion Bounds -/
 
@@ -648,16 +632,29 @@ private theorem salted_exp_le_two {S k P : ℕ} (hk : 1 ≤ k) {slack : ℝ} (hs
   refine ⟨hP, (Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr ?_)).trans_eq (Real.exp_log two_pos)⟩
   nlinarith
 
-private theorem exists_salted_ceil_budget {S k : ℕ} {slack Kcard : ℝ} (hslack : 0 < slack)
-    (hK : 1 ≤ Kcard) (hsalt : (S : ℝ) + slack ≤ Kcard) :
-    ∃ P : ℕ, ((S : ℝ) + slack) * (k : ℝ) ≤ (P : ℝ) ∧ (P : ℝ) / Kcard ≤ (k : ℝ) + 1 := by
-  refine ⟨Nat.ceil (((S : ℝ) + slack) * (k : ℝ)), Nat.le_ceil _, ?_⟩
+omit [DecidableEq K] [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R] in
+private theorem exists_salted_defeat_budget {S T k : ℕ} (hk : k ≤ T + 2) {slack : ℝ}
+    (hslack : 0 < slack) (hsalt : (S : ℝ) + slack ≤ (Fintype.card K : ℝ)) :
+    ∃ P : ℕ, ((S : ℝ) + slack) * (k : ℝ) ≤ (P : ℝ) ∧
+      ∀ {X : Type} [Fintype X],
+        ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card X : ℝ) ≤
+          2 * (((T + 2 : ℕ) : ℝ) / (Fintype.card X : ℝ)) := by
+  have hK_pos : (0 : ℝ) < (Fintype.card K : ℝ) := by exact_mod_cast Fintype.card_pos (α := K)
+  refine ⟨Nat.ceil (((S : ℝ) + slack) * (k : ℝ)), Nat.le_ceil _, fun {X} _ => ?_⟩
   have hP_lt : (Nat.ceil (((S : ℝ) + slack) * (k : ℝ)) : ℝ) <
       ((S : ℝ) + slack) * (k : ℝ) + 1 := Nat.ceil_lt_add_one (by positivity)
-  rw [div_le_iff₀ (lt_of_lt_of_le zero_lt_one hK)]
-  have hmul : ((S : ℝ) + slack) * (k : ℝ) ≤ Kcard * (k : ℝ) :=
-    mul_le_mul_of_nonneg_right hsalt (by positivity)
-  linarith
+  have hP_div : (Nat.ceil (((S : ℝ) + slack) * (k : ℝ)) : ℝ) / (Fintype.card K : ℝ) ≤
+      (k : ℝ) + 1 := by
+    rw [div_le_iff₀ hK_pos]
+    have hmul : ((S : ℝ) + slack) * (k : ℝ) ≤ (Fintype.card K : ℝ) * (k : ℝ) :=
+      mul_le_mul_of_nonneg_right hsalt (by positivity)
+    have h1 : (1 : ℝ) ≤ (Fintype.card K : ℝ) := by exact_mod_cast Fintype.card_pos (α := K)
+    linarith
+  have hnum : (Nat.ceil (((S : ℝ) + slack) * (k : ℝ)) : ℝ) / (Fintype.card K : ℝ) +
+      ((T + 1 : ℕ) : ℝ) ≤ 2 * ((T + 2 : ℕ) : ℝ) := by
+    cast_linarith
+  rw [← mul_div_assoc]
+  exact div_le_div_of_nonneg_right hnum (by positivity)
 
 private theorem airom_saltedRoPreimage_le_two {S T P : ℕ}
     (A : AIROMAdversary (K × D) R S (K × R) D) (hA : A.IsQueryBounded T)
@@ -679,16 +676,11 @@ theorem airom_saltedRoPreimage_le_defeat {S T : ℕ}
     (hsalt : (S : ℝ) + slack ≤ (Fintype.card K : ℝ)) :
     (Game.succProbability (saltedRoPreimageGame A) : ℝ) ≤
       4 * ((T + 2 : ℕ) : ℝ) / (Fintype.card R : ℝ) + (2 : ℝ) ^ (-slack) := by
-  have hK_ge1 : (1 : ℝ) ≤ (Fintype.card K : ℝ) := by exact_mod_cast Fintype.card_pos (α := K)
-  obtain ⟨P, hreg, hP_div⟩ := exists_salted_ceil_budget (k := T + 1) hslack hK_ge1 hsalt
+  obtain ⟨P, hreg, hdiv⟩ :=
+    exists_salted_defeat_budget (T := T) (k := T + 1) (by omega) hslack hsalt
   have hbound := airom_saltedRoPreimage_le_two A hA hslack hreg
-  have hnum : (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) ≤ 2 * ((T + 2 : ℕ) : ℝ) := by
-    cast_linarith
-  have hfrac : 2 * (((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card R : ℝ)) ≤
-      4 * ((T + 2 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-    rw [mul_div_assoc']
-    exact div_le_div_of_nonneg_right (by linarith) (by positivity)
-  linarith
+  rw [mul_div_assoc]
+  linarith [hdiv (X := R)]
 
 /-- **AI-ROM Salted OWF Inversion Bound.** Every `(S, T)`-`AI-ROM` adversary inverts `y = H (k, x)`
 (`k <- $t K`, `x <- $t D`) with probability at most
@@ -731,20 +723,9 @@ theorem airom_saltedRoInvert_le_defeat [Nonempty D] {S T : ℕ}
       4 * (((T + 2 : ℕ) : ℝ) / (Fintype.card D : ℝ) +
             ((T + 2 : ℕ) : ℝ) / (Fintype.card R : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  have hK_ge1 : (1 : ℝ) ≤ (Fintype.card K : ℝ) := by exact_mod_cast Fintype.card_pos (α := K)
-  obtain ⟨P, hreg, hP_div⟩ := exists_salted_ceil_budget (k := T + 2) hslack hK_ge1 hsalt
+  obtain ⟨P, hreg, hdiv⟩ := exists_salted_defeat_budget (T := T) (k := T + 2) le_rfl hslack hsalt
   have hbound := airom_saltedRoInvert_le_two A hA hslack hreg
-  have hnum : (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) ≤ 2 * ((T + 2 : ℕ) : ℝ) := by
-    cast_linarith
-  have hD : ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card D : ℝ) ≤
-      2 * (((T + 2 : ℕ) : ℝ) / (Fintype.card D : ℝ)) := by
-    rw [mul_div_assoc']
-    exact div_le_div_of_nonneg_right hnum (by positivity)
-  have hR : ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card R : ℝ) ≤
-      2 * (((T + 2 : ℕ) : ℝ) / (Fintype.card R : ℝ)) := by
-    rw [mul_div_assoc']
-    exact div_le_div_of_nonneg_right hnum (by positivity)
-  linarith
+  linarith [hdiv (X := D), hdiv (X := R)]
 
 end SaltedBounds
 
@@ -824,89 +805,56 @@ def liftUnitSaltAdversary {D R : Type} {S : ℕ}
   preprocess H := A.preprocess fun x => H ((), x)
   online σ p := ProbOracleComp.simulate (fun q => ProbOracleComp.query ((), q)) (A.online σ p.2)
 
-private theorem isQueryBounded_simulate_unit {D R α : Type}
-    {prog : ProbOracleComp (fun _ : D => R) α} {n : ℕ} (h : prog.IsQueryBounded n) :
-    (ProbOracleComp.simulate (fun q : D => (ProbOracleComp.query ((), q) :
-      ProbOracleComp (fun _ : Unit × D => R) R)) prog).IsQueryBounded n := by
-  induction h with
-  | pure a n => exact .pure a n
-  | liftBind q cont n _ ih =>
-    cases q with
-    | inl m =>
-      change (ProbOracleComp.simulate (fun q : D => (ProbOracleComp.query ((), q) :
-          ProbOracleComp (fun _ : Unit × D => R) R))
-        (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)).IsQueryBounded n
-      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
-      exact ((IsQueryBounded.sample (ProbComp.unifFin m)).bind ih).mono (by simp)
-    | inr q =>
-      change (ProbOracleComp.simulate (fun q : D => (ProbOracleComp.query ((), q) :
-          ProbOracleComp (fun _ : Unit × D => R) R))
-        (ProbOracleComp.query q >>= cont)).IsQueryBounded (n + 1)
-      rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-      exact ((IsQueryBounded.query (spec := fun _ : Unit × D => R) ((), q)).bind ih).mono
-        (by simp [add_comm])
-
 /-- `liftUnitSaltAdversary` preserves the online query budget `T`. -/
 theorem liftUnitSaltAdversary_isQueryBounded {D R : Type} {S T : ℕ}
     {A : AIROMAdversary D R S R D} (hA : A.IsQueryBounded T) :
     (liftUnitSaltAdversary A).IsQueryBounded T :=
   AIROMAdversary.isQueryBounded_of_forall fun σ p =>
-    isQueryBounded_simulate_unit (hA.online_bounded σ p.2)
+    (hA.online_bounded σ p.2).simulate fun q => .query ((), q)
 
-private theorem run_simulate_unit {D R α : Type} (H : Unit × D → R)
-    (prog : ProbOracleComp (fun _ : D => R) α) :
-    (ProbOracleComp.simulate (fun q => ProbOracleComp.query ((), q)) prog).run
-        (fun q => pure (H q)) =
-      prog.run (fun x => pure (H ((), x))) := by
-  exact ProbOracleComp.interpret_simulate (fun n => ProbComp.unifFin n)
-    (fun q => pure (H q)) (fun q => ProbOracleComp.query ((), q)) prog
-
-private theorem uniformOracle_unit_map_eq {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] :
-    (uniformOracle (Unit × D) R).map (fun H : Unit × D → R => fun x : D => H ((), x)) =
+private theorem airomGame_liftUnitSalt {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] {S : ℕ}
+    {expSalted : (Unit × R → ProbOracleComp (fun _ : Unit × D => R) D) →
+      ProbOracleComp (fun _ : Unit × D => R) Bool}
+    {expUnsalted : (R → ProbOracleComp (fun _ : D => R) D) →
+      ProbOracleComp (fun _ : D => R) Bool}
+    (A : AIROMAdversary D R S R D)
+    (hrun : ∀ (σ : BitString S) (H : Unit × D → R),
+      ProbComp.eval ((expSalted ((liftUnitSaltAdversary A).online σ)).run fun q => pure (H q)) =
+        ProbComp.eval ((expUnsalted (A.online σ)).run fun x => pure (H ((), x)))) :
+    airomGame expSalted (liftUnitSaltAdversary A) = airomGame expUnsalted A := by
+  rw [airomGame, airomGame]
+  have hmap : (uniformOracle (Unit × D) R).map (fun H : Unit × D → R => fun x : D => H ((), x)) =
       uniformOracle D R := by
-  let e : (Unit × D → R) ≃ (D → R) :=
-    { toFun := fun H x => H ((), x)
-      invFun := fun h p => h p.2
-      left_inv := fun H => by funext ⟨⟨⟩, x⟩; rfl
-      right_inv := fun _ => rfl }
-  ext h
-  simp only [uniformOracle, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-  rw [Finset.sum_eq_single (e.symm h)]
-  · simp [e, Fintype.card_congr e]
-  · intro H _ hne
-    have hne' : h ≠ fun x => H ((), x) := fun heq => hne (e.injective (by simpa [e] using heq.symm))
-    simp [hne']
-  · intro hnot
-    exact absurd (Finset.mem_univ _) hnot
-
-private theorem uniformOfFintype_unit_eq : PMF.uniformOfFintype Unit = PMF.pure () := by
-  ext ⟨⟩
-  simp [PMF.uniformOfFintype_apply]
+    simp only [uniformOracle]
+    convert Probability.PMF.uniformOfFintype_map_equiv
+      ((Equiv.punitProd D).arrowCongr (Equiv.refl R))
+    rfl
+  rw [← hmap, PMF.bind_map]
+  refine congrArg ((uniformOracle (Unit × D) R).bind ·) (funext fun H => ?_)
+  exact hrun (A.preprocess fun x => H ((), x)) H
 
 /-- **Trivial-salt preimage equivalence.** At `K = Unit`, lifting an unsalted adversary yields the
 exact same game distribution as `roPreimageGame`. -/
 theorem saltedRoPreimageGame_liftUnitSalt {D R : Type} [Fintype D] [DecidableEq D]
     [Fintype R] [Nonempty R] [DecidableEq R] {S : ℕ} (A : AIROMAdversary D R S R D) :
     saltedRoPreimageGame (liftUnitSaltAdversary A) = roPreimageGame A := by
-  rw [saltedRoPreimageGame_eq, roPreimageGame_eq, airomGame, airomGame,
-    ← uniformOracle_unit_map_eq (D := D) (R := R), PMF.bind_map]
-  refine congrArg ((uniformOracle (Unit × D) R).bind ·) (funext fun H => ?_)
-  simp only [Function.comp_def, saltedRoPreimageExp, roPreimageExp, liftUnitSaltAdversary,
-    run_bind, run_sample, run_query, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
-    uniformOfFintype_unit_eq, PMF.pure_bind, pure_bind, run_simulate_unit]
+  rw [saltedRoPreimageGame_eq, roPreimageGame_eq]
+  refine airomGame_liftUnitSalt A fun σ H => ?_
+  simp only [saltedRoPreimageExp, roPreimageExp, liftUnitSaltAdversary, run_bind, run_sample,
+    run_query, run_pure, run_simulate, ProbComp.eval_bind, ProbComp.eval_uniform,
+    Probability.PMF.uniformOfFintype_unit, PMF.pure_bind, pure_bind]
 
 /-- **Trivial-salt OWF inversion equivalence.** At `K = Unit`, lifting an unsalted adversary yields
 the exact same game distribution as `roInvertGame`. -/
 theorem saltedRoInvertGame_liftUnitSalt {D R : Type} [Fintype D] [Nonempty D] [DecidableEq D]
     [Fintype R] [Nonempty R] [DecidableEq R] {S : ℕ} (A : AIROMAdversary D R S R D) :
     saltedRoInvertGame (liftUnitSaltAdversary A) = roInvertGame A := by
-  rw [saltedRoInvertGame_eq, roInvertGame_eq, airomGame, airomGame,
-    ← uniformOracle_unit_map_eq (D := D) (R := R), PMF.bind_map]
-  refine congrArg ((uniformOracle (Unit × D) R).bind ·) (funext fun H => ?_)
-  simp only [Function.comp_def, saltedRoInvertExp, roInvertExp, liftUnitSaltAdversary,
-    run_bind, run_sample, run_query, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
-    uniformOfFintype_unit_eq, PMF.pure_bind, pure_bind, run_simulate_unit]
+  rw [saltedRoInvertGame_eq, roInvertGame_eq]
+  refine airomGame_liftUnitSalt A fun σ H => ?_
+  simp only [saltedRoInvertExp, roInvertExp, liftUnitSaltAdversary, run_bind, run_sample,
+    run_query, run_pure, run_simulate, ProbComp.eval_bind, ProbComp.eval_uniform,
+    Probability.PMF.uniformOfFintype_unit, PMF.pure_bind, pure_bind]
 
 /-- Zero-query full-table preprocessing adversary for salted OWF inversion: when the advice length
 `S` suffices to store a salted preimage lookup table `K x R -> D`, `preprocess H` records a
