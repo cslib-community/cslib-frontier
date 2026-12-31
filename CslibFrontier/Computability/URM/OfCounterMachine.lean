@@ -34,8 +34,8 @@ URM input `[n]`: register `0` holds `n` and register `1` holds `0`.
 
 Together with the universality of counter machines, every recursively enumerable set of natural
 numbers is the halting set of a URM program. The converse, and more generally the equivalence of
-URM-computability with partial recursiveness, is the subject of the open upstream cslib pull
-request leanprover/cslib#1402; this file does not depend on it.
+URM-computability with partial recursiveness, is treated separately (upstream cslib pull request
+leanprover/cslib#1402); this file does not depend on it.
 
 ## Main definitions
 

@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.CounterMachine.Basic
 public import CslibFrontier.Foundations.Computability.KleenePostJump
 public import Mathlib.Computability.RE
+import CslibFrontier.Computability.Machines.CounterMachine.Gadgets
 import CslibFrontier.Computability.Machines.CounterMachine.MultiTape
 import CslibFrontier.Computability.Machines.Turing.SingleTape.Partrec
 import CslibFrontier.Foundations.Computability.StateTransition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
 import CslibFrontier.Foundations.Computability.ComputablePred
-import Mathlib.Computability.Halting
 
 /-!
 # Universality of counter machines
@@ -44,10 +44,8 @@ pushing the digit `2` onto register `0` `n` times.
   recursively enumerable.
 * `Cslib.Machines.CounterMachine.rePred_iff_exists`: a predicate on `ℕ` is recursively enumerable
   exactly when it is the halting set of some counter machine.
-* `Cslib.Machines.CounterMachine.exists_of_rePred`: every r.e. predicate on `ℕ` reduces to the
-  halting of a counter machine by a computable function.
-* `Cslib.Machines.CounterMachine.exists_halting`: the diagonal halting set reduces to the halting
-  of a counter machine by a computable function.
+* `Cslib.Machines.CounterMachine.exists_halting`: the diagonal halting set is the halting set of
+  some counter machine.
 
 ## References
 
@@ -174,18 +172,6 @@ private theorem primrec_encStep (M : CounterMachine) : Primrec (encStep M) := by
           (Primrec.pair (Primrec.fst.comp Primrec.snd)
             (Primrec.pred.comp (hl'.comp (Primrec.fst.comp Primrec.fst) Primrec.snd))))
 
-private theorem reg_lt_maxRegister {M : CounterMachine} {i : Instr} (hi : i ∈ M.prog) :
-    i.reg < M.maxRegister := by
-  obtain ⟨prog⟩ := M
-  simp only [maxRegister]
-  induction prog with
-  | nil => simp at hi
-  | cons j prog ih =>
-    rcases List.mem_cons.mp hi with rfl | hi
-    · simp
-    · simp only [List.map_cons, List.foldr_cons]
-      exact lt_max_of_lt_right (ih hi)
-
 private theorem getD_encCfg {M : CounterMachine} {r : ℕ} (hr : r < M.maxRegister)
     (regs : ℕ → ℕ) : ((List.range M.maxRegister).map regs).getD r 0 = regs r := by
   rw [List.getD_eq_getElem _ _ (by simpa using hr), List.getElem_map, List.getElem_range]
@@ -240,20 +226,11 @@ theorem rePred_iff_exists {P : ℕ → Prop} :
     eval_prepend_dom_iff, ← CounterMachine.Halts, ← listVal_replicate, hM]
   exact htm n
 
-/-- **Counter machines are universal**, in reduction form: every recursively enumerable predicate
-on `ℕ` many-one reduces, by a computable function, to the halting of some counter machine. -/
-theorem exists_of_rePred {P : ℕ → Prop} (hP : REPred P) :
-    ∃ (M : CounterMachine) (f : ℕ → ℕ), Computable f ∧ ∀ n, P n ↔ M.Halts (f n) :=
-  let ⟨M, hM⟩ := rePred_iff_exists.mp hP
-  ⟨M, id, Computable.id, hM⟩
-
-/-- **The halting problem reduces to a counter machine.** The diagonal halting set of partial
-recursive functions many-one reduces, by a computable function, to the halting of some counter
-machine. -/
+/-- **The halting problem of a counter machine.** Some counter machine halts on input `c` exactly
+when `c` is in the diagonal halting set of partial recursive functions. -/
 theorem exists_halting :
-    ∃ (M : CounterMachine) (f : ℕ → ℕ), Computable f ∧
-      ∀ c, c ∈ Nat.RecursiveIn.KleenePost.halting ↔ M.Halts (f c) :=
-  exists_of_rePred (Nat.Partrec.Code.eval_part.comp
+    ∃ M : CounterMachine, ∀ c, c ∈ Nat.RecursiveIn.KleenePost.halting ↔ M.Halts c :=
+  rePred_iff_exists.mp (Nat.Partrec.Code.eval_part.comp
     (Computable.ofNat Nat.Partrec.Code) Computable.id).dom_re
 
 end Cslib.Machines.CounterMachine

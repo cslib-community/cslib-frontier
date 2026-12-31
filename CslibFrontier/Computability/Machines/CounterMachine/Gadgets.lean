@@ -26,14 +26,14 @@ on `v % B` (`CounterMachine.divLoop`, followed by `CounterMachine.transfer`). Bo
 register that is zero before and after.
 
 `CounterMachine.prepend code M` runs the fragment `code` from address `0` and then `M`, whose
-program is relocated past `code` (`CounterMachine.Instr.shift`); started right after `code`, it
+program is relocated past `code`; started right after `code`, it
 halts exactly when `M` halts.
 
 ## Main definitions
 
 * `Cslib.Machines.CounterMachine.HasCode`: a program holds a fragment at an address.
-* `Cslib.Machines.CounterMachine.Instr.shift`, `Cslib.Machines.CounterMachine.prepend`: relocated
-  instructions, and a fragment run before a machine.
+* `Cslib.Machines.CounterMachine.prepend`: a fragment run before a machine, whose program is
+  relocated past the fragment.
 * `Cslib.Machines.CounterMachine.transfer`: add one register to another and clear it.
 * `Cslib.Machines.CounterMachine.incs`: add a constant to a register.
 * `Cslib.Machines.CounterMachine.mulAdd`: replace `v` by `B * v + d`.
@@ -128,7 +128,7 @@ theorem Reaches₁.head_step {a b c : Cfg} (h : M.step a = some b) (h' : Reaches
 /-! ### Relocation -/
 
 /-- An instruction with its targets moved `k` addresses up. -/
-def Instr.shift (k : ℕ) : Instr → Instr
+private def Instr.shift (k : ℕ) : Instr → Instr
   | .inc r next => .inc r (k + next)
   | .dec r next onZero => .dec r (k + next) (k + onZero)
 
