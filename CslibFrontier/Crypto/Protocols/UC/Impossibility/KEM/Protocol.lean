@@ -16,36 +16,32 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 # Plain-Model KEM Protocol Wrappers and Session-Guessing Environments
 
 This module defines the plain-model two-party KEM scheme interface (`PlainKEMScheme`), its
-pull-port UC protocol wrappers matching `fkem`'s `(KEMInput, KEMOutput)` interface
-(`toProtocol` with authenticated own-key delivery and `toUnauthProtocol` with unauthenticated
-network-key delivery mirroring `KEMBackQ.deliverKeyGen pk`), call-budget theorems, exact honest
-completeness (`honestKEMEnv`), and the generic two-phase session key-guessing environment
-(`kemSessionGuessEnv`) with both total and external-query budgets.
+pull-port UC protocol wrapper matching `fkem`'s `(KEMInput, KEMOutput)` interface (`toProtocol`,
+where `deliverKeyGen` ignores its parameter and outputs receiver `0`'s own sampled public key
+`pk0`), call-budget theorems, exact honest completeness (`honestKEMEnv`), and the generic two-phase
+session key-guessing environment (`kemSessionGuessEnv`) with both total and external-query budgets.
 
-These definitions support the quantitative lower bounds and impossibility theorems proved in
-`CslibFrontier/Crypto/Protocols/UC/Impossibility/KEM.lean`.
+These definitions support the statistical call-bounded UC impossibility results proved in
+`CslibFrontier/Crypto/Protocols/UC/Impossibility/KEM.lean` (distinct from computational PPT
+IND-CCA realization).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.PlainKEMScheme`, `PlainKEMScheme.correctProb`,
   `PlainKEMScheme.PerfectlyCorrect`: plain-model KEM algorithms and correctness.
 * `Cslib.Crypto.Protocols.UC.PlainKEMPending0`, `PlainKEMBackPending0`, `PlainKEMNetQ`,
-  `PlainKEMNetR`, `PlainKEMState`: pull-port interface and state shared by both protocol wrappers.
-* `Cslib.Crypto.Protocols.UC.plainKEMOnInput`, `plainKEMOnNet`,
-  `PlainKEMScheme.toProtocolWith`, `PlainKEMScheme.toProtocol`,
-  `PlainKEMScheme.toUnauthProtocol`: shared transitions and protocol wrappers matching `fkem`.
+  `PlainKEMNetR`, `PlainKEMState`: pull-port interface and state for `toProtocol`.
+* `Cslib.Crypto.Protocols.UC.plainKEMOnInput`, `plainKEMOnNet`, `PlainKEMScheme.toProtocol`:
+  transitions and protocol wrapper matching `fkem`'s `(KEMInput, KEMOutput)` interface.
 * `Cslib.Crypto.Protocols.UC.honestKEMEnv`, `kemSessionGuessEnv`: honest completeness and generic
   post-encapsulation key-guessing environments.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PlainKEMScheme.toProtocolWith_isBounded`,
-  `PlainKEMScheme.toProtocolWith_polyBounded`, `PlainKEMScheme.toProtocol_isBounded`,
-  `PlainKEMScheme.toProtocol_polyBounded`, `PlainKEMScheme.toUnauthProtocol_isBounded`,
-  `PlainKEMScheme.toUnauthProtocol_polyBounded`: call budgets.
-* `Cslib.Crypto.Protocols.UC.eval_exec_honestKEMEnv_toProtocolWith`,
-  `eval_exec_honestKEMEnv_toProtocol`, `eval_exec_honestKEMEnv_toUnauthProtocol`: exact honest
-  completeness equal to `correctProb`.
+* `Cslib.Crypto.Protocols.UC.PlainKEMScheme.toProtocol_isBounded`,
+  `PlainKEMScheme.toProtocol_polyBounded`: call budgets.
+* `Cslib.Crypto.Protocols.UC.eval_exec_honestKEMEnv_toProtocol`: exact honest completeness equal
+  to `correctProb`.
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_kemSessionGuessEnv`,
   `isExtQueryBounded_kemSessionGuessEnv`: explicit total and external-query call budgets.
 -/
@@ -57,9 +53,9 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Probability
 open scoped NNReal
 
-/-! ### Plain-model KEM scheme and pull-port protocol wrappers -/
+/-! ### Plain-model KEM scheme and pull-port protocol wrapper -/
 
-/-- Plain-model two-party KEM scheme with receiver secret state `SK` and byte-list public keys,
+/-- Plain-model two-party KEM scheme with receiver secret state `SK` and bit-list public keys,
 ciphertexts, and session keys matching `fkem`. -/
 structure PlainKEMScheme (SK : Type) : Type where
   /-- Key-generation sampler outputting `(pk, sk)`. -/
@@ -84,7 +80,7 @@ noncomputable def PlainKEMScheme.correctProb {SK : Type} (scheme : PlainKEMSchem
 def PlainKEMScheme.PerfectlyCorrect {SK : Type} (scheme : PlainKEMScheme SK) : Prop :=
   ∀ κ, scheme.correctProb κ = 1
 
-/-- Pending request slot for receiver `0` in the plain-model KEM protocol wrappers. -/
+/-- Pending request slot for receiver `0` in `PlainKEMScheme.toProtocol`. -/
 inductive PlainKEMPending0 : Type
   | keyGen (pk : List Bool)
   | decap (c : List Bool) (k? : Option (List Bool))
@@ -96,7 +92,7 @@ inductive PlainKEMBackPending0 : Type
   | decap (c : List Bool)
   deriving DecidableEq, Repr
 
-/-- Network queries for the plain-model KEM protocol wrappers. -/
+/-- Network queries for `PlainKEMScheme.toProtocol`. -/
 inductive PlainKEMNetQ : Type
   | readPending0
   | readPending1
@@ -105,14 +101,14 @@ inductive PlainKEMNetQ : Type
   | deliverDecap
   deriving DecidableEq, Repr
 
-/-- Network replies for the plain-model KEM protocol wrappers. -/
+/-- Network replies for `PlainKEMScheme.toProtocol`. -/
 inductive PlainKEMNetR : Type
   | pending0 (p : Option PlainKEMBackPending0)
   | pending1 (pk? : Option (List Bool))
   | ack
   deriving DecidableEq, Repr
 
-/-- Machine state shared by `PlainKEMScheme.toProtocol` and `PlainKEMScheme.toUnauthProtocol`. -/
+/-- Machine state for `PlainKEMScheme.toProtocol`. -/
 structure PlainKEMState (SK : Type) : Type where
   /-- Receiver `0`'s secret key, latched when `keyGen` is submitted. -/
   sk : Option SK := none
@@ -127,7 +123,7 @@ structure PlainKEMState (SK : Type) : Type where
   /-- Sender `1`'s delivered `(c, k)` awaiting `poll`. -/
   ready1 : Option (List Bool × List Bool) := none
 
-/-- Party-port transition shared by both plain-model KEM protocol wrappers. -/
+/-- Party-port transition for `PlainKEMScheme.toProtocol`. -/
 def plainKEMOnInput {SK : Type} (scheme : PlainKEMScheme SK) (κ : ℕ) (i : Fin 2) (x : KEMInput)
     (s : PlainKEMState SK) : ProbComp (Option KEMOutput × PlainKEMState SK) :=
   if i = 0 then
@@ -163,10 +159,9 @@ def plainKEMOnInput {SK : Type} (scheme : PlainKEMScheme SK) (κ : ℕ) (i : Fin
       | some (c, k) => pure (some (.encapped c k), { s with ready1 := none })
     | _ => pure (none, s)
 
-/-- Pure network transition shared by both wrappers. When `unauthKey = false`, `deliverKeyGen`
-ignores its parameter and releases receiver `0`'s own `pk0`; when `unauthKey = true`, it releases
-the network-supplied `pkNet` (mirroring `fkem`'s `KEMBackQ.deliverKeyGen pk`). -/
-def plainKEMOnNet {SK : Type} (unauthKey : Bool) (q : PlainKEMNetQ)
+/-- Pure network transition for `PlainKEMScheme.toProtocol`: `deliverKeyGen` ignores its
+parameter and releases receiver `0`'s own sampled public key `pk0`. -/
+def plainKEMOnNet {SK : Type} (q : PlainKEMNetQ)
     (s : PlainKEMState SK) : PlainKEMNetR × PlainKEMState SK :=
   match q with
   | .readPending0 =>
@@ -175,12 +170,11 @@ def plainKEMOnNet {SK : Type} (unauthKey : Bool) (q : PlainKEMNetQ)
     | some (.keyGen pk0) => (.pending0 (some (.keyGen pk0)), s)
     | some (.decap c _) => (.pending0 (some (.decap c)), s)
   | .readPending1 => (.pending1 (s.pending1.map fun (pk', _, _) => pk'), s)
-  | .deliverKeyGen pkNet =>
+  | .deliverKeyGen _ =>
     match s.pending0 with
     | some (.keyGen pk0) =>
       if s.pk.isNone then
-        let pkOut := if unauthKey then pkNet else pk0
-        (.ack, { s with pk := some pkOut, pending0 := none, ready0 := some (.publicKey pkOut) })
+        (.ack, { s with pk := some pk0, pending0 := none, ready0 := some (.publicKey pk0) })
       else (.ack, s)
     | _ => (.ack, s)
   | .deliverEncap =>
@@ -192,8 +186,9 @@ def plainKEMOnNet {SK : Type} (unauthKey : Bool) (q : PlainKEMNetQ)
     | some (.decap _ k?) => (.ack, { s with pending0 := none, ready0 := some (.key k?) })
     | _ => (.ack, s)
 
-/-- Packages `plainKEMOnInput` and `plainKEMOnNet unauthKey` as a `UC.Protocol`. -/
-def PlainKEMScheme.toProtocolWith {SK : Type} (scheme : PlainKEMScheme SK) (unauthKey : Bool) :
+/-- Plain-model KEM protocol wrapper matching `fkem`'s `(KEMInput, KEMOutput)` interface, where
+`deliverKeyGen` ignores its parameter and outputs receiver `0`'s own sampled public key `pk0`. -/
+def PlainKEMScheme.toProtocol {SK : Type} (scheme : PlainKEMScheme SK) :
     Protocol 2 KEMInput KEMOutput PlainKEMNetQ PlainKEMNetR :=
   fun κ _ =>
     { State := PlainKEMState SK
@@ -201,21 +196,9 @@ def PlainKEMScheme.toProtocolWith {SK : Type} (scheme : PlainKEMScheme SK) (unau
       handle := fun q s =>
         match q with
         | .inl (i, x) => ProbOracleComp.sample (plainKEMOnInput scheme κ i x s)
-        | .inr nq => pure (plainKEMOnNet unauthKey nq s) }
+        | .inr nq => pure (plainKEMOnNet nq s) }
 
-/-- Plain-model KEM protocol with authenticated own-key delivery (`deliverKeyGen` ignores its
-parameter and outputs receiver `0`'s own sampled public key `pk0`). -/
-abbrev PlainKEMScheme.toProtocol {SK : Type} (scheme : PlainKEMScheme SK) :
-    Protocol 2 KEMInput KEMOutput PlainKEMNetQ PlainKEMNetR :=
-  scheme.toProtocolWith false
-
-/-- Plain-model KEM protocol with unauthenticated public-key delivery (`deliverKeyGen pk` sets
-receiver `0`'s delivered public key to the network-supplied `pk`, matching `fkem`). -/
-abbrev PlainKEMScheme.toUnauthProtocol {SK : Type} (scheme : PlainKEMScheme SK) :
-    Protocol 2 KEMInput KEMOutput PlainKEMNetQ PlainKEMNetR :=
-  scheme.toProtocolWith true
-
-/-! ### Call budgets for `toProtocol` and `toUnauthProtocol` -/
+/-! ### Call budgets for `toProtocol` -/
 
 private theorem plainKEMOnInput_isQueryBounded {SK : Type} (scheme : PlainKEMScheme SK)
     {κ bKG bE bD : ℕ} (i : Fin 2) (x : KEMInput) (s : PlainKEMState SK)
@@ -244,37 +227,17 @@ private theorem plainKEMOnInput_isQueryBounded {SK : Type} (scheme : PlainKEMSch
   · exact .pure _ _
   · rcases s.ready1 with _ | _ <;> exact .pure _ _
 
-/-- Per-activation call budget for `scheme.toProtocolWith unauthKey`. -/
-theorem PlainKEMScheme.toProtocolWith_isBounded {SK : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) {bKG bE bD : ℕ} (κ : ℕ) (C : Finset (Fin 2))
-    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
-    (hE : ∀ pk, (scheme.encap κ pk).IsQueryBounded bE)
-    (hD : ∀ sk c, (scheme.decap κ sk c).IsQueryBounded bD) :
-    (scheme.toProtocolWith unauthKey κ C).IsBounded (max bKG (max bE bD)) := by
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | nq
-  · exact Machine.isQueryBounded_sample (plainKEMOnInput_isQueryBounded scheme i x s hKG hE hD)
-  · exact OracleComp.IsCostBounded.pure _ _
-
-/-- Polynomial call budget for `scheme.toProtocolWith unauthKey`. -/
-theorem PlainKEMScheme.toProtocolWith_polyBounded {SK : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) {pKG pE pD : Polynomial ℕ}
-    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
-    (hE : ∀ κ pk, (scheme.encap κ pk).IsQueryBounded (pE.eval κ))
-    (hD : ∀ κ sk c, (scheme.decap κ sk c).IsQueryBounded (pD.eval κ)) :
-    (scheme.toProtocolWith unauthKey).PolyBounded (pKG + pE + pD) := fun κ C =>
-  (scheme.toProtocolWith_isBounded unauthKey κ C (hKG κ) (hE κ) (hD κ)).mono (by
-    simp only [Polynomial.eval_add]
-    omega)
-
 /-- Per-activation call budget for `scheme.toProtocol`. -/
 theorem PlainKEMScheme.toProtocol_isBounded {SK : Type} (scheme : PlainKEMScheme SK)
     {bKG bE bD : ℕ} (κ : ℕ) (C : Finset (Fin 2))
     (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
     (hE : ∀ pk, (scheme.encap κ pk).IsQueryBounded bE)
     (hD : ∀ sk c, (scheme.decap κ sk c).IsQueryBounded bD) :
-    (scheme.toProtocol κ C).IsBounded (max bKG (max bE bD)) :=
-  scheme.toProtocolWith_isBounded false κ C hKG hE hD
+    (scheme.toProtocol κ C).IsBounded (max bKG (max bE bD)) := by
+  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | nq
+  · exact Machine.isQueryBounded_sample (plainKEMOnInput_isQueryBounded scheme i x s hKG hE hD)
+  · exact OracleComp.IsCostBounded.pure _ _
 
 /-- Polynomial call budget for `scheme.toProtocol`. -/
 theorem PlainKEMScheme.toProtocol_polyBounded {SK : Type} (scheme : PlainKEMScheme SK)
@@ -282,26 +245,10 @@ theorem PlainKEMScheme.toProtocol_polyBounded {SK : Type} (scheme : PlainKEMSche
     (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
     (hE : ∀ κ pk, (scheme.encap κ pk).IsQueryBounded (pE.eval κ))
     (hD : ∀ κ sk c, (scheme.decap κ sk c).IsQueryBounded (pD.eval κ)) :
-    scheme.toProtocol.PolyBounded (pKG + pE + pD) :=
-  scheme.toProtocolWith_polyBounded false hKG hE hD
-
-/-- Per-activation call budget for `scheme.toUnauthProtocol`. -/
-theorem PlainKEMScheme.toUnauthProtocol_isBounded {SK : Type} (scheme : PlainKEMScheme SK)
-    {bKG bE bD : ℕ} (κ : ℕ) (C : Finset (Fin 2))
-    (hKG : (scheme.keyGen κ).IsQueryBounded bKG)
-    (hE : ∀ pk, (scheme.encap κ pk).IsQueryBounded bE)
-    (hD : ∀ sk c, (scheme.decap κ sk c).IsQueryBounded bD) :
-    (scheme.toUnauthProtocol κ C).IsBounded (max bKG (max bE bD)) :=
-  scheme.toProtocolWith_isBounded true κ C hKG hE hD
-
-/-- Polynomial call budget for `scheme.toUnauthProtocol`. -/
-theorem PlainKEMScheme.toUnauthProtocol_polyBounded {SK : Type} (scheme : PlainKEMScheme SK)
-    {pKG pE pD : Polynomial ℕ}
-    (hKG : ∀ κ, (scheme.keyGen κ).IsQueryBounded (pKG.eval κ))
-    (hE : ∀ κ pk, (scheme.encap κ pk).IsQueryBounded (pE.eval κ))
-    (hD : ∀ κ sk c, (scheme.decap κ sk c).IsQueryBounded (pD.eval κ)) :
-    scheme.toUnauthProtocol.PolyBounded (pKG + pE + pD) :=
-  scheme.toProtocolWith_polyBounded true hKG hE hD
+    scheme.toProtocol.PolyBounded (pKG + pE + pD) := fun κ C =>
+  (scheme.toProtocol_isBounded κ C (hKG κ) (hE κ) (hD κ)).mono (by
+    simp only [Polynomial.eval_add]
+    omega)
 
 /-! ### Honest completeness and generic session-guessing environments -/
 
@@ -334,70 +281,53 @@ def honestKEMEnv :
     | _ => return false
 
 private def plainKEMRouterState {SK : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) (κ : ℕ) (s : PlainKEMState SK) :
-    (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).State := s
-
-private theorem handle_plainRouter_inl_empty {SK : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) (κ : ℕ) (i : Fin 2) (x : KEMInput) (s : PlainKEMState SK) :
-    ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).handle
-      (.inl (i, x))).run (plainKEMRouterState scheme unauthKey κ s) =
-      ProbOracleComp.sample (plainKEMOnInput scheme κ i x s) := by
-  rw [corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
-  rfl
-
-private theorem handle_plainRouter_inr_empty {SK : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) (κ : ℕ) (nq : PlainKEMNetQ) (s : PlainKEMState SK) :
-    ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).handle
-      (.inr (.inr nq))).run (plainKEMRouterState scheme unauthKey κ s) =
-      pure (.inr (plainKEMOnNet unauthKey nq s).1,
-        plainKEMRouterState scheme unauthKey κ (plainKEMOnNet unauthKey nq s).2) := by
-  rw [corruptRouter_handle_inr_inr]
-  rfl
+    (κ : ℕ) (s : PlainKEMState SK) :
+    (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).State := s
 
 private theorem plainRouter_closeEval_inl_bind {SK α : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) (κ : ℕ) (i : Fin 2) (x : KEMInput)
+    (κ : ℕ) (i : Fin 2) (x : KEMInput)
     (k : Option KEMOutput → ProbOracleComp
       (protocolSpec 2 KEMInput KEMOutput
         (RoutedNetQ 2 KEMInput PlainKEMNetQ) (RoutedNetR KEMOutput PlainKEMNetR)) α)
     (s : PlainKEMState SK) :
     Machine.closeEval
-      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
-        (queryParty i x >>= k) (plainKEMRouterState scheme unauthKey κ s)) =
+      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+        (queryParty i x >>= k) (plainKEMRouterState scheme κ s)) =
       (plainKEMOnInput scheme κ i x s).eval.bind fun (out, s') =>
         Machine.closeEval
-          ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
-            (k out) (plainKEMRouterState scheme unauthKey κ s')) := by
+          ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+            (k out) (plainKEMRouterState scheme κ s')) := by
   rw [queryParty, Machine.closeEval_runFrom_query_bind,
-    handle_plainRouter_inl_empty scheme unauthKey κ i x s]
+    corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
   change (Machine.closeEval (ProbOracleComp.sample (plainKEMOnInput scheme κ i x s))).bind _ = _
   simp only [Machine.closeEval, Machine.closeProgram_sample]
   rfl
 
 private theorem plainRouter_closeEval_inr_bind {SK α : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) (κ : ℕ) (nq : PlainKEMNetQ)
+    (κ : ℕ) (nq : PlainKEMNetQ)
     (k : RoutedNetR KEMOutput PlainKEMNetR → ProbOracleComp
       (protocolSpec 2 KEMInput KEMOutput
         (RoutedNetQ 2 KEMInput PlainKEMNetQ) (RoutedNetR KEMOutput PlainKEMNetR)) α)
     (s : PlainKEMState SK) :
     Machine.closeEval
-      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
-        (queryAdv (.inr nq) >>= k) (plainKEMRouterState scheme unauthKey κ s)) =
+      ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+        (queryAdv (.inr nq) >>= k) (plainKEMRouterState scheme κ s)) =
       Machine.closeEval
-        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).runFrom
-          (k (.inr (plainKEMOnNet unauthKey nq s).1))
-          (plainKEMRouterState scheme unauthKey κ (plainKEMOnNet unauthKey nq s).2)) := by
-  rw [queryAdv, Machine.closeEval_runFrom_query_bind,
-    handle_plainRouter_inr_empty scheme unauthKey κ nq s, Machine.closeEval_pure, PMF.pure_bind]
+        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+          (k (.inr (plainKEMOnNet nq s).1))
+          (plainKEMRouterState scheme κ (plainKEMOnNet nq s).2)) := by
+  rw [queryAdv, Machine.closeEval_runFrom_query_bind, corruptRouter_handle_inr_inr]
+  exact PMF.pure_bind _ _
 
-/-- Exact honest execution distribution of `honestKEMEnv` against `toProtocolWith unauthKey`:
-recovers `scheme.correctProb kappa` regardless of `unauthKey`. -/
-theorem eval_exec_honestKEMEnv_toProtocolWith {SK : Type} (scheme : PlainKEMScheme SK)
-    (unauthKey : Bool) (κ : ℕ) (z : List Bool) :
+/-- Exact honest completeness of `honestKEMEnv` against `scheme.toProtocol`: recovers
+`scheme.correctProb kappa`. -/
+theorem eval_exec_honestKEMEnv_toProtocol {SK : Type} (scheme : PlainKEMScheme SK)
+    (κ : ℕ) (z : List Bool) :
     Game.succProbability
-      (exec (scheme.toProtocolWith unauthKey) (dummyAdversary 2 _ _) ∅ honestKEMEnv κ z).eval =
+      (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ honestKEMEnv κ z).eval =
       scheme.correctProb κ := by
   have heq :
-      (exec (scheme.toProtocolWith unauthKey) (dummyAdversary 2 _ _) ∅ honestKEMEnv κ z).eval =
+      (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ honestKEMEnv κ z).eval =
         (do
           let (pk, sk) ← scheme.keyGen κ
           let (c, k) ← scheme.encap κ pk
@@ -405,8 +335,8 @@ theorem eval_exec_honestKEMEnv_toProtocolWith {SK : Type} (scheme : PlainKEMSche
           pure (decide (k' = some k))).eval := by
     rw [exec_dummyAdversary, Machine.run, Machine.link]
     uc_norm
-    rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocolWith unauthKey κ ∅)).init =
-        pure (plainKEMRouterState scheme unauthKey κ {}) from rfl,
+    rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).init =
+        pure (plainKEMRouterState scheme κ {}) from rfl,
       ProbComp.eval_pure, PMF.pure_bind]
     change (Machine.closeEval _).map Prod.fst = _
     dsimp only [honestKEMEnv]
@@ -417,7 +347,7 @@ theorem eval_exec_honestKEMEnv_toProtocolWith {SK : Type} (scheme : PlainKEMSche
     rw [plainRouter_closeEval_inr_bind]
     dsimp only [plainKEMOnNet]
     rw [plainRouter_closeEval_inr_bind]
-    simp only [plainKEMOnNet, Option.isNone_none, ↓reduceIte, ite_self]
+    simp only [plainKEMOnNet, Option.isNone_none, ↓reduceIte]
     rw [plainRouter_closeEval_inl_bind]
     simp only [plainKEMOnInput, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
     rw [plainRouter_closeEval_inl_bind]
@@ -442,22 +372,6 @@ theorem eval_exec_honestKEMEnv_toProtocolWith {SK : Type} (scheme : PlainKEMSche
       KEMOutput.key.injEq]
   rw [heq]
   rfl
-
-/-- Exact honest completeness for `scheme.toProtocol`. -/
-theorem eval_exec_honestKEMEnv_toProtocol {SK : Type} (scheme : PlainKEMScheme SK)
-    (κ : ℕ) (z : List Bool) :
-    Game.succProbability
-      (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ honestKEMEnv κ z).eval =
-      scheme.correctProb κ :=
-  eval_exec_honestKEMEnv_toProtocolWith scheme false κ z
-
-/-- Exact honest completeness for `scheme.toUnauthProtocol`. -/
-theorem eval_exec_honestKEMEnv_toUnauthProtocol {SK : Type} (scheme : PlainKEMScheme SK)
-    (κ : ℕ) (z : List Bool) :
-    Game.succProbability
-      (exec scheme.toUnauthProtocol (dummyAdversary 2 _ _) ∅ honestKEMEnv κ z).eval =
-      scheme.correctProb κ :=
-  eval_exec_honestKEMEnv_toProtocolWith scheme true κ z
 
 /-- Generic two-phase session key-guessing environment at `C = empty`: samples
 `st <- setup kappa z`, triggers `0.keyGen`, invokes `adv1 st`, polls `0` for `pkOut`, triggers
@@ -485,16 +399,6 @@ def kemSessionGuessEnv {AdvQ AdvR stZ : Type}
       | _ => return false
     | _ => return false
 
-private theorem isQueryBounded_sample_total {ιE : Type} {E : ιE → Type} {α : Type}
-    {p : ProbComp α} {b : ℕ} (hp : p.IsQueryBounded b) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := E) p) b := by
-  induction p using OracleComp.induction generalizing b with
-  | pure a => exact .pure a b
-  | query_bind k cont ih =>
-    obtain ⟨hle, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
-    rw [ProbOracleComp.sample_freeMBind, ProbOracleComp.sample, OracleComp.substitute_query]
-    exact (OracleComp.IsCostBounded.liftBind_iff (n := b)).mpr ⟨hle, fun a => ih a (hk a)⟩
-
 /-- Total sampling + external-query call budget for `kemSessionGuessEnv`. -/
 theorem isQueryBounded_kemSessionGuessEnv {AdvQ AdvR stZ : Type}
     {setup : ℕ → List Bool → ProbComp stZ}
@@ -506,7 +410,7 @@ theorem isQueryBounded_kemSessionGuessEnv {AdvQ AdvR stZ : Type}
     OracleComp.IsQueryBounded (kemSessionGuessEnv (AdvR := AdvR) setup adv1 adv2 guess κ z)
       (tSetup + tGuess + 6) := by
   dsimp only [kemSessionGuessEnv, queryParty, queryAdv]
-  have h1 := isQueryBounded_sample_total (E := execSpec 2 KEMInput KEMOutput AdvQ AdvR) hSetup
+  have h1 := Machine.isQueryBounded_sample (I := execSpec 2 KEMInput KEMOutput AdvQ AdvR) hSetup
   refine (h1.bind (m := tGuess + 6) fun st => ?_).mono (by omega)
   refine ((OracleComp.IsCostBounded.query (spec := _) _).bind (m := tGuess + 5) fun _ => ?_).mono
     (by omega)
@@ -525,7 +429,7 @@ theorem isQueryBounded_kemSessionGuessEnv {AdvQ AdvR stZ : Type}
     rcases out1 with _ | (_ | ⟨c, _⟩ | _)
     · exact .pure _ _
     · exact .pure _ _
-    · exact ((isQueryBounded_sample_total (hGuess st pkOut c)).bind (m := 0) fun _ =>
+    · exact ((Machine.isQueryBounded_sample (hGuess st pkOut c)).bind (m := 0) fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
     · exact .pure _ _
   · exact .pure _ _
