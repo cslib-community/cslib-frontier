@@ -26,7 +26,8 @@ Checks for `Cslib.BlumComplexity`:
 * measured-family honesty with a witnessing program that diverges on evens (including zero) and
   returns each odd input;
 * the zero-bound honesty enumeration includes a function defined only at zero, but not the
-  total constant-zero function.
+  total constant-zero function; with the bound `n + 1` after ten exceptions, the total
+  constant-zero function does appear.
 -/
 
 namespace CslibFrontierTests.BlumComplexity
@@ -56,14 +57,17 @@ example : fuelMeasure.complexityClass id = ∅ := by
     Part.dom_iff_mem.1 ((dom_evalnFuel_iff c n).2 (Part.dom_iff_mem.2 ⟨_, hc n⟩))
   exact absurd (hn k hk) (not_le.2 (lt_of_mem_evalnFuel hk))
 
--- Almost-everywhere convention: a bound that fails at the first ten inputs still admits `0`.
-example : (fun _ => 0) ∈ fuelMeasure.complexityClass (fun n => if n < 10 then 0 else n + 1) := by
-  refine mem_complexityClass.2 ⟨Code.zero, mem_eval_zero, ?_⟩
+private def tenExceptionBound (n : ℕ) : ℕ := if n < 10 then 0 else n + 1
+
+private theorem eventually_fuelMeasure_cost_zero_le :
+    ∀ᶠ n in atTop, ∀ m ∈ fuelMeasure.cost Code.zero n, m ≤ tenExceptionBound n := by
   filter_upwards [eventually_ge_atTop 10] with n hn m hm
   rw [fuelMeasure_cost, evalnFuel_zero, Part.mem_some_iff] at hm
-  have hn' : ¬ n < 10 := by omega
-  simp only [hn', ↓reduceIte]
-  exact hm.le
+  simpa only [tenExceptionBound, ite_eq_right (not_lt_of_ge hn)] using hm.le
+
+-- Almost-everywhere convention: a bound that fails at the first ten inputs still admits `0`.
+example : (fun _ => 0) ∈ fuelMeasure.complexityClass tenExceptionBound :=
+  mem_complexityClass.2 ⟨Code.zero, mem_eval_zero, eventually_fuelMeasure_cost_zero_le⟩
 
 /-- A second concrete Blum measure: the fuel plus the input. -/
 private def fuelPlusInput : BlumMeasure where
@@ -166,5 +170,17 @@ example : ∃ h : ℕ → Code, Computable h ∧
       (fuelMeasure.dom_cost_of_total (f := fun _ => 0) (hc ▸ mem_eval_zero) n)
     have hk' : k ∈ evalnFuel c n := by simpa only [fuelMeasure_cost] using hk
     exact ((Nat.zero_le n).trans_lt (lt_of_mem_evalnFuel hk')).not_ge (hn 0 hz k hk)
+
+example : ∃ h : ℕ → Code, Computable h ∧
+    (∀ f : ℕ →. ℕ, (∃ e : ℕ, (h e).eval = f) ↔
+      fuelMeasure.IsHonest (fun n _ => tenExceptionBound n) f) ∧
+    ∃ e : ℕ, (h e).eval = Code.zero.eval := by
+  have hg : Primrec tenExceptionBound :=
+    Primrec.ite (Primrec.nat_lt.comp Primrec.id (Primrec.const 10)) (Primrec.const 0) Primrec.succ
+  obtain ⟨h, hh, henum⟩ := fuelMeasure.exists_computable_enumeration_isHonest
+    (g := fun n _ => tenExceptionBound n) (hg.to_comp.comp Computable.fst).to₂
+  refine ⟨h, hh, henum, (henum Code.zero.eval).2 (isHonest_iff.2 ⟨Code.zero, rfl, ?_⟩)⟩
+  filter_upwards [eventually_fuelMeasure_cost_zero_le] with n hn _ _
+  exact hn
 
 end CslibFrontierTests.BlumComplexity
