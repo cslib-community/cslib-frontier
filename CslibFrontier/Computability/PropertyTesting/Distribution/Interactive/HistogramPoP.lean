@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessCollision
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Interactive.LabelInvariant
 public import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityCollision
+public import CslibFrontier.Probability.Product.Estimator
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
@@ -66,7 +67,7 @@ label-invariant and unseen-batch paradigm of [HermanRothblum2022] and the defini
   property and deterministic MA verifier.
 * `Cslib.DistributionTesting.Interactive.flatUniformProperty`, `flatUniformMAVerifier`:
   unknown-support flat-uniformity property and collision-based MA verifier.
-* `Cslib.DistributionTesting.Interactive.empiricalHitRate`, `unseenBatchSpec`,
+* `Cslib.DistributionTesting.Interactive.unseenBatchSpec`,
   `unseenBatchProverMsg`, `unseenBatchVerifier`: reusable 2-message unseen-batch verifier builder.
 * `Cslib.DistributionTesting.Interactive.heavyCoreVerifier`: 2-message tolerant heavy-core /
   residual-mass verifier.
@@ -106,8 +107,9 @@ Reuses `CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessCollis
 `CslibFrontier.Computability.PropertyTesting.Distribution.UniformityCollision`,
 `CslibFrontier.Probability.Concentration`, `CslibFrontier.Probability.IID.Event`,
 `CslibFrontier.Probability.PMF.Bind`, `CslibFrontier.Probability.PMF.Event`,
-`CslibFrontier.Probability.PMF.EventBind`, and `CslibFrontier.Probability.PMF.EventCalculus`
-(authors: Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Renfei Zhou, Samuel Schlesinger).
+`CslibFrontier.Probability.PMF.EventBind`, `CslibFrontier.Probability.PMF.EventCalculus`,
+and `CslibFrontier.Probability.Product.Estimator` (authors: Josha Dekker, Devon Tuma,
+Kexing Ying, Karn Seth, Renfei Zhou, Samuel Schlesinger).
 -/
 
 public section
@@ -535,35 +537,6 @@ theorem exists_flatUniformMAVerifier {α : Type} [Fintype α] [DecidableEq α]
 
 /-! ### Unseen-batch verification engine and 2-message heavy-core protocol -/
 
-/-- Empirical hit rate of an `m`-sample tuple `x` inside a finite subset `A`. -/
-@[expose] noncomputable def empiricalHitRate {α : Type u} [DecidableEq α] {m : ℕ}
-    (x : Fin m → α) (A : Finset α) : ℝ :=
-  ((Finset.univ.filter fun j : Fin m => x j ∈ A).card : ℝ) / (m : ℝ)
-
-/-- Empirical hit rates are nonnegative. -/
-theorem empiricalHitRate_nonneg {α : Type u} [DecidableEq α] {m : ℕ}
-    (x : Fin m → α) (A : Finset α) : 0 ≤ empiricalHitRate x A := by
-  unfold empiricalHitRate
-  positivity
-
-/-- Empirical hit rates are at most `1`. -/
-theorem empiricalHitRate_le_one {α : Type u} [DecidableEq α] {m : ℕ}
-    (x : Fin m → α) (A : Finset α) : empiricalHitRate x A ≤ 1 := by
-  unfold empiricalHitRate
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp
-  · rw [div_le_one (Nat.cast_pos.mpr hm)]
-    exact_mod_cast (Finset.card_filter_le Finset.univ (fun j : Fin m => x j ∈ A)).trans_eq
-      (by simp)
-
-scoped grind_pattern empiricalHitRate_nonneg => empiricalHitRate x A
-scoped grind_pattern empiricalHitRate_le_one => empiricalHitRate x A
-
-/-- Empirical hit rate in the empty set is `0`. -/
-@[simp, scoped grind =] theorem empiricalHitRate_empty {α : Type u} [DecidableEq α] {m : ℕ}
-    (x : Fin m → α) : empiricalHitRate x ∅ = 0 := by
-  simp [empiricalHitRate]
-
 /-- Round specification for a 2-message unseen-batch protocol: the verifier sends `m₁` visible
 samples to the prover, and the prover replies with a message of type `M`. -/
 @[expose] def unseenBatchSpec (α M : Type) (m₁ : ℕ) : RoundSpec :=
@@ -606,16 +579,16 @@ private theorem iid_add_eq_bind_append {α : Type u} (p : PMF α) (m₁ m₂ : �
     rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun x₂ => ite_eq_right fun h => hx₁ (funext fun i => by
       simpa using (congrFun h (Fin.castAdd m₂ i)).symm), mul_zero]
 
-/-- Fixed-subset two-sided Hoeffding bound on `empiricalHitRate` over `m₂` i.i.d. draws. -/
-private theorem iid_empiricalHitRate_far_le {α : Type} [DecidableEq α]
-    (p : PMF α) (m₂ : ℕ) (A : Finset α) {δ : ℝ} (hδ : 0 ≤ δ) :
+/-- Fixed-event two-sided Hoeffding bound on `empiricalFrequency` over `m₂` i.i.d. draws. -/
+private theorem iid_empiricalFrequency_far_le {α : Type}
+    (p : PMF α) (m₂ : ℕ) (A : Set α) [DecidablePred (· ∈ A)] {δ : ℝ} (hδ : 0 ≤ δ) :
     ((iid p m₂).toOuterMeasure
-      {x₂ | δ ≤ |empiricalHitRate x₂ A - (p.toOuterMeasure (A : Set α)).toReal|}).toReal ≤
+      {x₂ | δ ≤ |empiricalFrequency A x₂ - (p.toOuterMeasure A).toReal|}).toReal ≤
       2 * Real.exp (-2 * (m₂ : ℝ) * δ ^ 2) := by
   rcases Nat.eq_zero_or_pos m₂ with rfl | hm₂
   · exact (toOuterMeasure_toReal_le_one _ _).trans (by simp)
   let μ : PMF Bool := p.map fun a => decide (a ∈ A)
-  have hμ : (μ true).toReal = (p.toOuterMeasure (A : Set α)).toReal :=
+  have hμ : (μ true).toReal = (p.toOuterMeasure A).toReal :=
     congrArg ENNReal.toReal ((map_decide_apply_true p (· ∈ A)).trans
       (congrArg p.toOuterMeasure (Set.ext fun _ => Iff.rfl)))
   have h := iid_bool_count_far_le hm₂ μ (by positivity : 0 ≤ (m₂ : ℝ) * δ)
@@ -624,35 +597,38 @@ private theorem iid_empiricalHitRate_far_le {α : Type} [DecidableEq α]
   have hpre : (fun x₂ : Fin m₂ → α => fun j => decide (x₂ j ∈ A)) ⁻¹'
       {v | (m₂ : ℝ) * δ ≤ |((Finset.univ.filter fun t => v t = true).card : ℝ) -
         (m₂ : ℝ) * (μ true).toReal|} =
-      {x₂ | δ ≤ |empiricalHitRate x₂ A - (p.toOuterMeasure (A : Set α)).toReal|} := by
+      {x₂ | δ ≤ |empiricalFrequency A x₂ - (p.toOuterMeasure A).toReal|} := by
     ext x₂
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, decide_eq_true_eq, hμ, empiricalHitRate]
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, decide_eq_true_eq, hμ, empiricalFrequency_eq,
+      Finset.sum_boole]
     rw [show ((Finset.univ.filter fun t => x₂ t ∈ A).card : ℝ) -
-        (m₂ : ℝ) * (p.toOuterMeasure (A : Set α)).toReal =
+        (m₂ : ℝ) * (p.toOuterMeasure A).toReal =
         (m₂ : ℝ) * (((Finset.univ.filter fun t => x₂ t ∈ A).card : ℝ) / (m₂ : ℝ) -
-          (p.toOuterMeasure (A : Set α)).toReal) by field_simp [hmR.ne'],
+          (p.toOuterMeasure A).toReal) by field_simp [hmR.ne'],
       abs_mul, abs_of_pos hmR, mul_le_mul_iff_right₀ hmR]
   rw [hpre] at h
   exact h.trans_eq (congrArg (2 * Real.exp ·) (by field_simp [hmR.ne']))
 
 /-- **Unseen-batch Hoeffding verification engine**: in any 2-message unseen-batch verifier
 `unseenBatchVerifier α M m₁ m₂ accept` interacting with an arbitrary adaptive randomized prover
-`P`, the empirical hit rate of the unseen `m₂`-sample batch in `subsetOf (unseenBatchProverMsg τ)`
-deviates from the true mass `p(subsetOf (unseenBatchProverMsg τ))` by at least `δ ≥ 0` with
-probability at most `2 exp (-2 m₂ δ²)`. -/
-theorem unseenBatch_hoeffding_bound {α M : Type} [DecidableEq α]
+`P`, the empirical frequency of the unseen `m₂`-sample batch in
+`subsetOf (unseenBatchProverMsg τ)` deviates from the true mass
+`p(subsetOf (unseenBatchProverMsg τ))` by at least `δ ≥ 0` with probability at most
+`2 exp (-2 m₂ δ²)`. -/
+theorem unseenBatch_hoeffding_bound {α M : Type}
     (m₁ m₂ : ℕ)
-    (accept : (Fin m₁ → α) → (Fin m₂ → α) → M → Bool) (subsetOf : M → Finset α)
+    (accept : (Fin m₁ → α) → (Fin m₂ → α) → M → Bool) (subsetOf : M → Set α)
+    [∀ m, DecidablePred (· ∈ subsetOf m)]
     (p : PMF α) (P : ProverStrategy (unseenBatchSpec α M m₁)) {δ : ℝ} (hδ : 0 ≤ δ) :
     (((unseenBatchVerifier α M m₁ m₂ accept).view p P).toOuterMeasure
-      {v | δ ≤ |empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j))
-          (subsetOf (unseenBatchProverMsg v.transcript)) -
-        (p.toOuterMeasure (subsetOf (unseenBatchProverMsg v.transcript) : Set α)).toReal|}).toReal ≤
+      {v | δ ≤ |empiricalFrequency (subsetOf (unseenBatchProverMsg v.transcript))
+          (fun j => v.samples (Fin.natAdd m₁ j)) -
+        (p.toOuterMeasure (subsetOf (unseenBatchProverMsg v.transcript))).toReal|}).toReal ≤
       2 * Real.exp (-2 * (m₂ : ℝ) * δ ^ 2) := by
   let E : Set (DistView α (unseenBatchSpec α M m₁) Unit (m₁ + m₂)) :=
-    {v | δ ≤ |empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j))
-        (subsetOf (unseenBatchProverMsg v.transcript)) -
-      (p.toOuterMeasure (subsetOf (unseenBatchProverMsg v.transcript) : Set α)).toReal|}
+    {v | δ ≤ |empiricalFrequency (subsetOf (unseenBatchProverMsg v.transcript))
+        (fun j => v.samples (Fin.natAdd m₁ j)) -
+      (p.toOuterMeasure (subsetOf (unseenBatchProverMsg v.transcript))).toReal|}
   let d : PMF (DistView α (unseenBatchSpec α M m₁) Unit (m₁ + m₂)) :=
     (iid p m₁).bind fun x₁ =>
       (runInteraction (unseenBatchSpec α M m₁) P (x₁, fun _ => ())).bind fun τ =>
@@ -671,22 +647,23 @@ theorem unseenBatch_hoeffding_bound {α M : Type} [DecidableEq α]
   rw [PMF.toOuterMeasure_map_apply,
     show (fun x₂ : Fin m₂ → α =>
       (⟨Fin.append x₁ x₂, (), τ⟩ : DistView α (unseenBatchSpec α M m₁) Unit (m₁ + m₂))) ⁻¹' E =
-      {x₂ | δ ≤ |empiricalHitRate x₂ (subsetOf (unseenBatchProverMsg τ)) -
-        (p.toOuterMeasure (subsetOf (unseenBatchProverMsg τ) : Set α)).toReal|} by
+      {x₂ | δ ≤ |empiricalFrequency (subsetOf (unseenBatchProverMsg τ)) x₂ -
+        (p.toOuterMeasure (subsetOf (unseenBatchProverMsg τ))).toReal|} by
       ext x₂
       simp [E]]
   exact (ENNReal.le_ofReal_iff_toReal_le (toOuterMeasure_ne_top _ _) (by positivity)).mpr
-    (iid_empiricalHitRate_far_le p m₂ (subsetOf (unseenBatchProverMsg τ)) hδ)
+    (iid_empiricalFrequency_far_le p m₂ (subsetOf (unseenBatchProverMsg τ)) hδ)
 
 /-- 2-message unseen-batch verifier for tolerant heavy-core / residual-mass verification of
 `supportSizeLe α S`: sends `m₁` visible samples to the prover, receives `S` claimed heavy-core
-elements `π : Fin S → α`, and accepts iff `0 < S` and the unseen `m₂`-sample empirical hit rate in
-`Finset.univ.image π` is at least `1 - (ε₁ + ε₂) / 2`. -/
+elements `π : Fin S → α`, and accepts iff `0 < S` and the unseen `m₂`-sample empirical frequency
+in `Finset.univ.image π` is at least `1 - (ε₁ + ε₂) / 2`. -/
 @[expose] noncomputable def heavyCoreVerifier (α : Type) [DecidableEq α]
     (S m₁ m₂ : ℕ) (ε₁ ε₂ : ℝ) :
     DistVerifier.{0, 0} α (unseenBatchSpec α (Fin S → α) m₁) :=
   unseenBatchVerifier α (Fin S → α) m₁ m₂ fun _ x₂ π =>
-    decide (0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤ empiricalHitRate x₂ (Finset.univ.image π))
+    decide (0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤
+      empiricalFrequency ((Finset.univ.image π : Finset α) : Set α) x₂)
 
 /-- Communication bound for `heavyCoreVerifier`: `(m₁ + S) * Nat.clog 2 |α|` bits. -/
 theorem hasCommBound_heavyCoreVerifier (α : Type) [Fintype α] (S m₁ : ℕ) :
@@ -695,6 +672,23 @@ theorem hasCommBound_heavyCoreVerifier (α : Type) [Fintype α] (S m₁ : ℕ) :
   have h := (hasCommBound_finFun α S).cons (t := .verifier (Fin m₁ → α)) inferInstance
     (card_finFun_le_pow_clog α m₁)
   simpa only [unseenBatchSpec, add_mul] using h
+
+/-- Hoeffding deviation bound specialized to `heavyCoreVerifier` at half-gap `(ε₂ - ε₁) / 2`. -/
+private theorem heavyCoreVerifier_hoeffding_bound {α : Type} [DecidableEq α]
+    (S m₁ m₂ : ℕ) {ε₁ ε₂ : ℝ} (hgap : ε₁ ≤ ε₂) (p : PMF α)
+    (P : ProverStrategy (unseenBatchSpec α (Fin S → α) m₁)) :
+    (((heavyCoreVerifier α S m₁ m₂ ε₁ ε₂).view p P).toOuterMeasure
+      {v | (ε₂ - ε₁) / 2 ≤
+        |empiricalFrequency ((Finset.univ.image (unseenBatchProverMsg v.transcript) :
+            Finset α) : Set α) (fun j => v.samples (Fin.natAdd m₁ j)) -
+          (p.toOuterMeasure ((Finset.univ.image (unseenBatchProverMsg v.transcript) :
+            Finset α) : Set α)).toReal|}).toReal ≤
+      2 * Real.exp (-((m₂ : ℝ) * (ε₂ - ε₁) ^ 2 / 2)) := by
+  have h := unseenBatch_hoeffding_bound m₁ m₂
+    (fun _ x₂ f => decide (0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤
+      empiricalFrequency ((Finset.univ.image f : Finset α) : Set α) x₂))
+    (fun f => ((Finset.univ.image f : Finset α) : Set α)) p P (δ := (ε₂ - ε₁) / 2) (by linarith)
+  rwa [show -2 * (m₂ : ℝ) * ((ε₂ - ε₁) / 2) ^ 2 = -((m₂ : ℝ) * (ε₂ - ε₁) ^ 2 / 2) by ring] at h
 
 /-- Tolerant completeness of `heavyCoreVerifier`: every distribution `ε₁`-near to
 `supportSizeLe α S` has an honest prover accepted with probability at least
@@ -715,20 +709,21 @@ theorem le_acceptProb_heavyCoreVerifier {α : Type} [Fintype α] [DecidableEq α
     fun _ => PMF.pure (PMF.pure (π, ()))
   refine ⟨P_hon, ?_⟩
   let V := heavyCoreVerifier α S m₁ m₂ ε₁ ε₂
-  let subsetOf : (Fin S → α) → Finset α := fun f => Finset.univ.image f
+  let subsetOf : (Fin S → α) → Set α := fun f => ((Finset.univ.image f : Finset α) : Set α)
   let Acc : Set (DistView α (unseenBatchSpec α (Fin S → α) m₁) V.Coins V.samples) :=
-    {v | 0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤ empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j))
-      (subsetOf (unseenBatchProverMsg v.transcript))}
-  have hmass : 1 - ε₁ ≤ (p.toOuterMeasure (hfin.toFinset : Set α)).toReal := by
+    {v | 0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤
+      empiricalFrequency (subsetOf (unseenBatchProverMsg v.transcript))
+        (fun j => v.samples (Fin.natAdd m₁ j))}
+  have hmass : 1 - ε₁ ≤ (p.toOuterMeasure (subsetOf π)).toReal := by
     have hq1 : (q.toOuterMeasure (hfin.toFinset : Set α)).toReal = 1 := by
       rw [(q.toOuterMeasure_apply_eq_one_iff _).mpr fun a ha =>
         Finset.mem_coe.mpr (hfin.mem_toFinset.mpr ha), ENNReal.toReal_one]
+    have hsub_eq : subsetOf π = (hfin.toFinset : Set α) := by
+      simpa only [subsetOf] using congrArg (fun s : Finset α => (s : Set α)) hπ
+    rw [hsub_eq]
     linarith [(abs_le.mp (abs_toOuterMeasure_toReal_sub_le_dist p q (hfin.toFinset : Set α))).1,
       hq1, hdist]
-  have hbad := unseenBatch_hoeffding_bound m₁ m₂
-    (fun _ x₂ f => decide (0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤ empiricalHitRate x₂ (Finset.univ.image f)))
-    subsetOf p P_hon (δ := (ε₂ - ε₁) / 2) (by linarith)
-  rw [show -2 * (m₂ : ℝ) * ((ε₂ - ε₁) / 2) ^ 2 = -((m₂ : ℝ) * (ε₂ - ε₁) ^ 2 / 2) by ring] at hbad
+  have hbad := heavyCoreVerifier_hoeffding_bound S m₁ m₂ hgap p P_hon
   have hacc_eq : V.acceptProb p P_hon = ((V.view p P_hon).toOuterMeasure Acc).toReal := by
     rw [DistVerifier.acceptProb_eq_view]
     exact congrArg ENNReal.toReal (map_decide_apply_true (V.view p P_hon) _)
@@ -754,13 +749,13 @@ theorem le_acceptProb_heavyCoreVerifier {α : Type} [Fintype α] [DecidableEq α
     rcases (PMF.mem_support_bind_iff _ _ _).mp (hview_eq ▸ hsupp) with ⟨x, _, hx⟩
     have hπv : unseenBatchProverMsg v.transcript = π :=
       (PMF.mem_support_pure_iff _ _).mp hx ▸ rfl
-    have hlt : empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j)) hfin.toFinset <
+    have hlt : empiricalFrequency (subsetOf π) (fun j => v.samples (Fin.natAdd m₁ j)) <
         1 - (ε₁ + ε₂) / 2 :=
-      not_le.mp fun hle => (by simpa only [Acc, Set.mem_compl_iff, Set.mem_ofPred_eq, hπv,
-        subsetOf, hπ] using hv : ¬ (0 < S ∧ _)) ⟨hS, hle⟩
-    change (ε₂ - ε₁) / 2 ≤ |empiricalHitRate _ _ - (p.toOuterMeasure _).toReal|
+      not_le.mp fun hle =>
+        (by simpa only [Acc, Set.mem_compl_iff, Set.mem_ofPred_eq, hπv] using hv :
+          ¬ (0 < S ∧ _)) ⟨hS, hle⟩
+    change (ε₂ - ε₁) / 2 ≤ |empiricalFrequency _ _ - (p.toOuterMeasure _).toReal|
     rw [hπv]
-    simp only [subsetOf, hπ]
     exact le_abs.mpr (.inr (by linarith))
   linarith [hacc_eq, toOuterMeasure_toReal_add_compl (V.view p P_hon) Acc]
 
@@ -774,16 +769,13 @@ theorem acceptProb_heavyCoreVerifier_le {α : Type} [Fintype α] [DecidableEq α
     (heavyCoreVerifier α S m₁ m₂ ε₁ ε₂).acceptProb p P_adv ≤
       2 * Real.exp (-((m₂ : ℝ) * (ε₂ - ε₁) ^ 2 / 2)) := by
   let V := heavyCoreVerifier α S m₁ m₂ ε₁ ε₂
-  let subsetOf : (Fin S → α) → Finset α := fun f => Finset.univ.image f
-  have hbad := unseenBatch_hoeffding_bound m₁ m₂
-    (fun _ x₂ f => decide (0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤ empiricalHitRate x₂ (Finset.univ.image f)))
-    subsetOf p P_adv (δ := (ε₂ - ε₁) / 2) (by linarith)
-  rw [show -2 * (m₂ : ℝ) * ((ε₂ - ε₁) / 2) ^ 2 = -((m₂ : ℝ) * (ε₂ - ε₁) ^ 2 / 2) by ring] at hbad
+  let subsetOf : (Fin S → α) → Set α := fun f => ((Finset.univ.image f : Finset α) : Set α)
+  have hbad := heavyCoreVerifier_hoeffding_bound S m₁ m₂ hgap p P_adv
   have hacc_eq : V.acceptProb p P_adv =
       ((V.view p P_adv).toOuterMeasure
         {v | 0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤
-          empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j))
-            (subsetOf (unseenBatchProverMsg v.transcript))}).toReal := by
+          empiricalFrequency (subsetOf (unseenBatchProverMsg v.transcript))
+            (fun j => v.samples (Fin.natAdd m₁ j))}).toReal := by
     rw [DistVerifier.acceptProb_eq_view]
     exact congrArg ENNReal.toReal (map_decide_apply_true (V.view p P_adv) _)
   rw [hacc_eq]
@@ -795,22 +787,19 @@ theorem acceptProb_heavyCoreVerifier_le {α : Type} [Fintype α] [DecidableEq α
     have hpure : PMF.pure a₀ ∈ supportSizeLe α S :=
       ⟨by simp, by simpa using Nat.succ_le_of_lt hS⟩
     exact (hfar _ hpure).trans (dist_le_one _ _)
-  have hAcard : (subsetOf (unseenBatchProverMsg v.transcript)).card ≤ S := by
-    simpa only [subsetOf, Finset.card_univ, Fintype.card_fin] using
+  set A : Finset α := Finset.univ.image (unseenBatchProverMsg v.transcript)
+  have hAcard : A.card ≤ S := by
+    simpa only [A, Finset.card_univ, Fintype.card_fin] using
       Finset.card_image_le (s := Finset.univ) (f := unseenBatchProverMsg v.transcript)
-  have hmass :
-      (p.toOuterMeasure
-        (subsetOf (unseenBatchProverMsg v.transcript) : Set α)).toReal ≤ 1 - ε₂ := by
-    by_cases hevent : ∃ a ∈ (subsetOf (unseenBatchProverMsg v.transcript) : Set α), a ∈ p.support
+  have hmass : (p.toOuterMeasure (A : Set α)).toReal ≤ 1 - ε₂ := by
+    by_cases hevent : ∃ a ∈ (A : Set α), a ∈ p.support
     · exact toOuterMeasure_le_one_sub_of_farFrom_supportSizeLe hfar hAcard hevent
-    · have h0 : (p.toOuterMeasure
-          (subsetOf (unseenBatchProverMsg v.transcript) : Set α)).toReal = 0 :=
+    · have h0 : (p.toOuterMeasure (A : Set α)).toReal = 0 :=
         le_antisymm (not_lt.mp (mt (toOuterMeasure_toReal_pos_iff p _).mp hevent))
           ENNReal.toReal_nonneg
       linarith
-  change (ε₂ - ε₁) / 2 ≤ |empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j))
-      (subsetOf (unseenBatchProverMsg v.transcript)) -
-    (p.toOuterMeasure (subsetOf (unseenBatchProverMsg v.transcript) : Set α)).toReal|
+  change (ε₂ - ε₁) / 2 ≤ |empiricalFrequency (A : Set α) (fun j => v.samples (Fin.natAdd m₁ j)) -
+    (p.toOuterMeasure (A : Set α)).toReal|
   exact le_abs.mpr (.inl (by linarith))
 
 /-- **Tolerant heavy-core / residual-mass verification theorem**: for any `ε₁ ≤ ε₂`,
@@ -998,43 +987,198 @@ theorem isTolerantDistIP_tolerantClosenessMAVerifier {α : Type u} [Fintype α] 
 
 /-! ### Non-vacuity and boundary witnesses -/
 
-/-- Non-vacuity and boundary witness on `Bool`: `PMF.pure false` lies in `supportSizeLe Bool 1`,
-`PMF.uniformOfFintype Bool` lies in `flatUniformProperty Bool 2` and is `1 / 2`-far from
-`supportSizeLe Bool 1`, and `supportSizeMAVerifier Bool 1 4` achieves completeness `1` and
-soundness `≤ 1 / 3` at `ε = 1 / 2`. -/
+/-- The uniform distribution on a nonempty finite type `α` is `(1 - S / |α|)`-far from every
+distribution of support size at most `S`. -/
+private theorem farFrom_uniformOfFintype_supportSizeLe {α : Type} [Fintype α] [Nonempty α] (S : ℕ) :
+    FarFrom (uniformOfFintype α) (supportSizeLe α S) (1 - (S : ℝ) / Fintype.card α) := by
+  classical
+  rintro q ⟨hfin, hcard⟩
+  have hs : hfin.toFinset.card ≤ S :=
+    (Set.ncard_eq_toFinset_card q.support hfin).symm.trans_le hcard
+  have hq1 : (q.toOuterMeasure (hfin.toFinset : Set α)).toReal = 1 := by
+    rw [(q.toOuterMeasure_apply_eq_one_iff _).mpr fun a ha =>
+      Finset.mem_coe.mpr (hfin.mem_toFinset.mpr ha), ENNReal.toReal_one]
+  have hu : ((uniformOfFintype α).toOuterMeasure (hfin.toFinset : Set α)).toReal =
+      (hfin.toFinset.card : ℝ) / Fintype.card α := by
+    simp only [toOuterMeasure_apply_toReal, Finset.mem_coe, uniformOfFintype_apply,
+      ENNReal.toReal_inv, ENNReal.toReal_natCast, Finset.sum_ite_mem, Finset.univ_inter,
+      Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+  have hle : (hfin.toFinset.card : ℝ) / Fintype.card α ≤ (S : ℝ) / Fintype.card α :=
+    div_le_div_of_nonneg_right (Nat.cast_le.mpr hs) (Nat.cast_nonneg _)
+  have hdist := (abs_le.mp (abs_toOuterMeasure_toReal_sub_le_dist (uniformOfFintype α) q
+    (hfin.toFinset : Set α))).1
+  linarith
+
+/-- `flatUniformMAVerifier` rejects with probability `1` whenever `0 < S ∧ Function.Injective π`
+fails. -/
+private theorem flatUniformMAVerifier_acceptProb_eq_zero_of_not_valid {α : Type} [DecidableEq α]
+    {S k : ℕ} {ε : ℝ} (p : PMF α) {π : Fin S → α} (h : ¬ (0 < S ∧ Function.Injective π)) :
+    (flatUniformMAVerifier α S k ε).acceptProb p π = 0 := by
+  rw [MADistVerifier.acceptProb_eq, Cslib.DistributionTesting.acceptProb_eq]
+  have hfun : (flatUniformMAVerifier α S k ε).verify π = fun _ => PMF.pure false := by
+    funext x
+    dsimp only [flatUniformMAVerifier]
+    exact dite_eq_right fun hc => h ⟨hc.1, hc.2.1⟩
+  simp [hfun]
+
+/-- Non-vacuity witness for `supportSizeMAVerifier` on `Bool`: `PMF.pure false` lies in
+`supportSizeLe Bool 1`, `uniformOfFintype Bool` is `1 / 2`-far from `supportSizeLe Bool 1`, and
+`supportSizeMAVerifier Bool 1 4` achieves completeness `1` and soundness `≤ 1 / 3` at
+`ε = 1 / 2`. -/
 private example :
     PMF.pure false ∈ supportSizeLe Bool 1 ∧
-      uniformOfFintype Bool ∈ flatUniformProperty Bool 2 ∧
       FarFrom (uniformOfFintype Bool) (supportSizeLe Bool 1) (1 / 2) ∧
       IsMADistTester (supportSizeMAVerifier Bool 1 4) (supportSizeLe Bool 1) (1 / 2) 1 (1 / 3) := by
-  refine ⟨by simp [supportSizeLe], ⟨Finset.univ, Finset.univ_nonempty, by decide, rfl⟩,
-    fun q hq => ?_, isMADistTester_supportSizeMAVerifier 1 (by norm_num)⟩
-  obtain ⟨a₀, ha₀⟩ := q.support_nonempty
-  have hsingle : ∀ a ∈ q.support, a = a₀ := fun a ha =>
-    (Set.ncard_le_one_iff hq.1).mp hq.2 ha ha₀
-  have hq_pure : q = PMF.pure a₀ := by
-    ext a
-    by_cases ha : a = a₀
-    · rw [ha]
-      have hsum := q.tsum_coe
-      rw [tsum_eq_single a₀ fun b hb => (PMF.apply_eq_zero_iff q b).mpr fun h => hb (hsingle b h)]
-        at hsum
-      simp [hsum]
-    · simp [ha, (PMF.apply_eq_zero_iff q a).mpr fun h => ha (hsingle a h)]
-  rw [hq_pure, dist_comm, dist_uniformOfFintype_bool]
-  cases a₀
-  · simp
-  · simp
-    norm_num
+  refine ⟨by simp [supportSizeLe], ?_, isMADistTester_supportSizeMAVerifier 1 (by norm_num)⟩
+  simpa only [Fintype.card_bool, Nat.cast_one, Nat.cast_ofNat,
+    show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num] using
+    farFrom_uniformOfFintype_supportSizeLe (α := Bool) 1
 
-/-- Non-vacuity witness for `heavyCoreVerifier`: at `ε₁ = 1 / 4`, `ε₂ = 3 / 4`, and `m₂ = 16`,
-`heavyCoreVerifier Bool 1 0 16 (1 / 4) (3 / 4)` is an unconditionally sound tolerant distribution IP
-for `supportSizeLe Bool 1`. -/
+/-- Non-vacuity witness for `heavyCoreVerifier` on `Fin 4` with nonzero visible batch `m₁ = 2`:
+a `(3 / 4, 1 / 4)` two-point distribution lies outside `supportSizeLe (Fin 4) 1` yet satisfies
+`NearTo · (supportSizeLe (Fin 4) 1) (1 / 4)`, `uniformOfFintype (Fin 4)` satisfies
+`FarFrom · (supportSizeLe (Fin 4) 1) (3 / 4)`, and `heavyCoreVerifier (Fin 4) 1 2 16` at
+`(ε₁, ε₂) = (1 / 4, 3 / 4)` achieves non-vacuous tolerant completeness and adaptive soundness
+with communication bound `6`. -/
 private example :
-    IsTolerantDistIP (heavyCoreVerifier Bool 1 0 16 (1 / 4) (3 / 4)) (supportSizeLe Bool 1)
-      (1 / 4) (3 / 4) (1 - 2 * Real.exp (-2)) (2 * Real.exp (-2)) := by
-  simpa only [show ((16 : ℕ) : ℝ) * ((3 / 4 : ℝ) - 1 / 4) ^ 2 / 2 = 2 by norm_num] using
-    isTolerantDistIP_heavyCoreVerifier (α := Bool) 1 0 16
-      (ε₁ := 1 / 4) (ε₂ := 3 / 4) (by norm_num)
+    let pNear : PMF (Fin 4) :=
+      (uniformOfFintype (Fin 4)).map fun i => if i = 0 then (1 : Fin 4) else 0
+    pNear ∉ supportSizeLe (Fin 4) 1 ∧
+      NearTo pNear (supportSizeLe (Fin 4) 1) (1 / 4) ∧
+      FarFrom (uniformOfFintype (Fin 4)) (supportSizeLe (Fin 4) 1) (3 / 4) ∧
+      HasCommBound (unseenBatchSpec (Fin 4) (Fin 1 → Fin 4) 2) 6 ∧
+      IsTolerantDistIP (heavyCoreVerifier (Fin 4) 1 2 16 (1 / 4) (3 / 4))
+        (supportSizeLe (Fin 4) 1) (1 / 4) (3 / 4)
+        (1 - 2 * Real.exp (-2)) (2 * Real.exp (-2)) := by
+  intro pNear
+  have hnot : pNear ∉ supportSizeLe (Fin 4) 1 := by
+    rintro ⟨hfin, hcard⟩
+    have h0 : (0 : Fin 4) ∈ pNear.support :=
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨1, by simp, by decide⟩
+    have h1 : (1 : Fin 4) ∈ pNear.support :=
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨0, by simp, by decide⟩
+    exact (by decide : (0 : Fin 4) ≠ 1) ((Set.ncard_le_one_iff hfin).mp hcard h0 h1)
+  have hnear : NearTo pNear (supportSizeLe (Fin 4) 1) (1 / 4) := by
+    refine ⟨PMF.pure 0, by simp [supportSizeLe], ?_⟩
+    rw [dist_comm, dist_eq_sum_max_sub_zero, Fin.sum_univ_four]
+    have hp0 : (pNear 0).toReal = 3 / 4 := by
+      have h0 : pNear 0 = (4 : ENNReal)⁻¹ + (4 : ENNReal)⁻¹ + (4 : ENNReal)⁻¹ := by
+        simp only [pNear, PMF.map_apply, tsum_fintype, Fin.sum_univ_four, uniformOfFintype_apply,
+          Fintype.card_fin]
+        norm_num
+      rw [h0, ENNReal.toReal_add (by simp) (by simp), ENNReal.toReal_add (by simp) (by simp)]
+      norm_num
+    simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one, hp0,
+      show ((1 : Fin 4) = 0) ↔ False by decide, show ((2 : Fin 4) = 0) ↔ False by decide,
+      show ((3 : Fin 4) = 0) ↔ False by decide, ENNReal.toReal_zero, zero_sub,
+      max_eq_right (neg_nonpos.mpr ENNReal.toReal_nonneg)]
+    norm_num
+  have hfar : FarFrom (uniformOfFintype (Fin 4)) (supportSizeLe (Fin 4) 1) (3 / 4) := by
+    simpa only [Fintype.card_fin, Nat.cast_one, Nat.cast_ofNat,
+      show (1 : ℝ) - 1 / 4 = 3 / 4 by norm_num] using
+      farFrom_uniformOfFintype_supportSizeLe (α := Fin 4) 1
+  have hcomm : HasCommBound (unseenBatchSpec (Fin 4) (Fin 1 → Fin 4) 2) 6 := by
+    simpa only [Fintype.card_fin, show (2 + 1) * Nat.clog 2 4 = 6 by decide] using
+      hasCommBound_heavyCoreVerifier (Fin 4) 1 2
+  have hip := isTolerantDistIP_heavyCoreVerifier (α := Fin 4) 1 2 16
+    (ε₁ := 1 / 4) (ε₂ := 3 / 4) (by norm_num)
+  exact ⟨hnot, hnear, hfar, hcomm, by
+    simpa only [show ((16 : ℕ) : ℝ) * ((3 / 4 : ℝ) - 1 / 4) ^ 2 / 2 = 2 by norm_num] using hip⟩
+
+/-- Non-vacuity and boundary-guard witness for `flatUniformMAVerifier` on `Fin 4`:
+`uniformOfFinset {0, 1}` belongs to `flatUniformProperty (Fin 4) 2`, `uniformOfFintype (Fin 4)` is
+`1 / 2`-far from it, `flatUniformMAVerifier (Fin 4) 2 961 (1 / 2)` is a `(2 / 3, 1 / 3)` MA
+tester, and both the `0 < S` and injectivity guards reject invalid proofs with acceptance
+probability `0`. -/
+private example :
+    uniformOfFinset ({0, 1} : Finset (Fin 4)) (by simp) ∈ flatUniformProperty (Fin 4) 2 ∧
+      FarFrom (uniformOfFintype (Fin 4)) (flatUniformProperty (Fin 4) 2) (1 / 2) ∧
+      IsMADistTester (flatUniformMAVerifier (Fin 4) 2 961 (1 / 2))
+        (flatUniformProperty (Fin 4) 2) (1 / 2) (2 / 3) (1 / 3) ∧
+      (flatUniformMAVerifier (Fin 4) 0 1 (1 / 2)).acceptProb
+        (uniformOfFintype (Fin 4)) Fin.elim0 = 0 ∧
+      (flatUniformMAVerifier (Fin 4) 2 961 (1 / 2)).acceptProb
+        (PMF.pure 0) (fun _ => 0) = 0 := by
+  have hfar : FarFrom (uniformOfFintype (Fin 4)) (flatUniformProperty (Fin 4) 2) (1 / 2) := by
+    rintro q ⟨s, hs, hcard, rfl⟩
+    have hmem : uniformOfFinset s hs ∈ supportSizeLe (Fin 4) 2 := by
+      have hsupp : (uniformOfFinset s hs).support = (s : Set (Fin 4)) :=
+        Set.ext fun a => mem_support_uniformOfFinset_iff hs a
+      exact ⟨hsupp ▸ s.finite_toSet, by rw [hsupp, Set.ncard_coe_finset, hcard]⟩
+    have hf := farFrom_uniformOfFintype_supportSizeLe (α := Fin 4) 2 _ hmem
+    simpa only [Fintype.card_fin, Nat.cast_ofNat,
+      show (1 : ℝ) - 2 / 4 = 1 / 2 by norm_num] using hf
+  have hsqrt2 : Real.sqrt (2 : ℝ) ≤ 3 / 2 :=
+    Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+  have htester := isMADistTester_flatUniformMAVerifier (α := Fin 4) 2 (k := 961) (ε := 1 / 2)
+    (by norm_num) (by
+      push_cast
+      linarith)
+  exact ⟨⟨{0, 1}, by simp, by decide, rfl⟩, hfar, htester,
+    flatUniformMAVerifier_acceptProb_eq_zero_of_not_valid _ (by simp),
+    flatUniformMAVerifier_acceptProb_eq_zero_of_not_valid _ fun h =>
+      (by decide : (0 : Fin 2) ≠ 1) (h.2 rfl)⟩
+
+/-- Non-vacuity and boundary witness for `isTolerantDistIP_tolerantClosenessMAVerifier` on `Fin 4`:
+for the `(1 / 16)`-neighborhood `P` of `supportSizeLe (Fin 4) 1` covered by the 4-point net
+`PMF.pure`, `hcover` (`ε₀ = 1 / 16`), the gap `2 * (ε₁ + ε₀) * √|α| ≤ ε₂`
+(`ε₁ = 1 / 16`, `ε₂ = 1 / 2`), the sample bound `27 * 4 ≤ (433 - 1) * (1 / 2)²`, `NearTo`,
+`FarFrom`, and the `claim π ∉ P` rejection guard hold simultaneously. -/
+private example :
+    let P : Set (PMF (Fin 4)) := {q | NearTo q (supportSizeLe (Fin 4) 1) (1 / 16)}
+    NearTo (PMF.pure (0 : Fin 4)) P (1 / 16) ∧
+      FarFrom (uniformOfFintype (Fin 4)) P (1 / 2) ∧
+      IsTolerantDistIP
+        (tolerantClosenessMAVerifier P PMF.pure 433
+          (2 * (1 / 2 : ℝ) / Real.sqrt (Fintype.card (Fin 4) : ℝ))).toDistVerifier
+        P (1 / 16) (1 / 2) (2 / 3) (1 / 3) ∧
+      (tolerantClosenessMAVerifier {PMF.pure (0 : Fin 4)} PMF.pure 433 (1 / 2)).acceptProb
+        (PMF.pure 1) 1 = 0 := by
+  intro P
+  have hpure_mem (a : Fin 4) : PMF.pure a ∈ P :=
+    nearTo_of_mem (by simp [supportSizeLe]) (by norm_num)
+  have hcover : ∀ q ∈ P, ∃ π : Fin 4, PMF.pure π ∈ P ∧ dist q (PMF.pure π) ≤ 1 / 16 := by
+    rintro q ⟨r, ⟨hfin, hcard⟩, hqr⟩
+    obtain ⟨a₀, ha₀⟩ := r.support_nonempty
+    have hsingle : ∀ a ∈ r.support, a = a₀ := fun a ha =>
+      (Set.ncard_le_one_iff hfin).mp hcard ha ha₀
+    have hr_pure : r = PMF.pure a₀ := by
+      ext a
+      by_cases ha : a = a₀
+      · rw [ha]
+        have hsum := r.tsum_coe
+        rw [tsum_eq_single a₀ fun b hb =>
+          (PMF.apply_eq_zero_iff r b).mpr fun h => hb (hsingle b h)] at hsum
+        simp [hsum]
+      · simp [ha, (PMF.apply_eq_zero_iff r a).mpr fun h => ha (hsingle a h)]
+    exact ⟨a₀, hpure_mem a₀, hr_pure ▸ hqr⟩
+  have hfar : FarFrom (uniformOfFintype (Fin 4)) P (1 / 2) := by
+    rintro q ⟨r, hr, hqr⟩
+    have hu := farFrom_uniformOfFintype_supportSizeLe (α := Fin 4) 1 r hr
+    have hu' : (3 / 4 : ℝ) ≤ dist (uniformOfFintype (Fin 4)) r := by
+      simpa only [Fintype.card_fin, Nat.cast_one, Nat.cast_ofNat,
+        show (1 : ℝ) - 1 / 4 = 3 / 4 by norm_num] using hu
+    linarith [dist_triangle (uniformOfFintype (Fin 4)) q r, dist_comm q r]
+  have hsqrt4 : Real.sqrt (Fintype.card (Fin 4) : ℝ) = 2 := by
+    rw [Fintype.card_fin, Nat.cast_ofNat, show (4 : ℝ) = 2 ^ 2 by norm_num,
+      Real.sqrt_sq (by norm_num)]
+  have hip := isTolerantDistIP_tolerantClosenessMAVerifier P PMF.pure
+    (ε₀ := 1 / 16) (ε₁ := 1 / 16) (ε₂ := 1 / 2) (k := 433) (by norm_num) hcover
+    (by
+      rw [hsqrt4]
+      norm_num)
+    (by
+      rw [Fintype.card_fin]
+      norm_num)
+  have hguard :
+      (tolerantClosenessMAVerifier {PMF.pure (0 : Fin 4)} PMF.pure 433 (1 / 2)).acceptProb
+        (PMF.pure 1) 1 = 0 := by
+    have hne : PMF.pure (1 : Fin 4) ∉ ({PMF.pure (0 : Fin 4)} : Set (PMF (Fin 4))) := by
+      intro h
+      have h10 : PMF.pure (1 : Fin 4) 1 = PMF.pure (0 : Fin 4) 1 :=
+        congrArg (fun μ : PMF (Fin 4) => μ 1) (Set.mem_singleton_iff.mp h)
+      simp at h10
+    rw [tolerantClosenessMAVerifier_acceptProb, ite_eq_right hne]
+  exact ⟨nearTo_of_mem (hpure_mem 0) (by norm_num), hfar, hip, hguard⟩
 
 end Cslib.DistributionTesting.Interactive
