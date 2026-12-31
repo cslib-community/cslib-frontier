@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM
-public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
@@ -44,26 +43,30 @@ unknown during preprocessing).
 * `Cslib.Crypto.AIROM.saltedRoPreimageGame`, `Cslib.Crypto.AIROM.saltedRoInvertGame`: the
   corresponding `AI-ROM` games.
 * `Cslib.Crypto.AIROM.BitFixingOracle.sliceFixed`: fixed domain points inside salt slice `{k} x D`.
+* `Cslib.Crypto.AIROM.saltedHitTargetProg`: target-hitting subroutine for a fixed salt slice `k`.
 * `Cslib.Crypto.AIROM.liftUnitSaltAdversary`: embeds an unsalted `AIROMAdversary` into `K = Unit`.
 * `Cslib.Crypto.AIROM.saltedFullTableAdversary`: zero-query full-table salted inverter whenever
   `Fintype.card (K x R -> D) <= 2 ^ S`.
 
 ## Main results
 
+* `Cslib.Crypto.AIROM.cylinderAcc_saltedHitTarget_le`: cylinder-acceptance bound for
+  `saltedHitTargetProg k y` against a `P`-bit-fixing oracle (cross-salt queries consume zero hit
+  budget).
 * `Cslib.Crypto.AIROM.bfrom_saltedRoPreimage_slice_le`,
   `Cslib.Crypto.AIROM.bfrom_saltedRoPreimage_le`: per-salt and uniform-salt `(P, T)`-`BF-ROM`
   preimage bounds `(|O.sliceFixed k| + T + 1) / |R|` and `(P / |K| + T + 1) / |R|`.
+* `Cslib.Crypto.AIROM.expected_saltedPointUpdate_sensitivity_le`: per-salt expected point-update
+  sensitivity bound `<= T + 1`.
 * `Cslib.Crypto.AIROM.bfrom_saltedRoInvert_slice_le`,
   `Cslib.Crypto.AIROM.bfrom_saltedRoInvert_le`: per-salt and uniform-salt `(P, T)`-`BF-ROM` OWF
   inversion bounds `(|O.sliceFixed k| + T + 1) / |D| + (|O.sliceFixed k| + T + 1) / |R|` and
   `(P / |K| + T + 1) / |D| + (P / |K| + T + 1) / |R|`.
 * `Cslib.Crypto.AIROM.airom_saltedRoPreimage_le`,
-  `Cslib.Crypto.AIROM.airom_saltedRoPreimage_le_two`,
   `Cslib.Crypto.AIROM.airom_saltedRoPreimage_le_defeat`: concrete `(S, T)`-`AI-ROM` salted
   preimage bounds, including the preprocessing-defeat bound `4 * (T + 2) / |R| + 2 ^ (-slack)`
   when `S + slack <= |K|`.
 * `Cslib.Crypto.AIROM.airom_saltedRoInvert_le`,
-  `Cslib.Crypto.AIROM.airom_saltedRoInvert_le_two`,
   `Cslib.Crypto.AIROM.airom_saltedRoInvert_le_defeat`: concrete `(S, T)`-`AI-ROM` salted OWF
   inversion bounds, including `4 * ((T + 2) / |D| + (T + 2) / |R|) + 2 ^ (-slack)` when
   `S + slack <= |K|`.
@@ -243,90 +246,46 @@ variable {K D R : Type}
   [Fintype R] [Nonempty R] [DecidableEq R]
 
 omit [Nonempty K] in
-/-- Zero-query base case for `cylinderAcc_saltedHitTarget_le`: querying `(k, x')` and comparing
-against a target `y` missed by both `O.fixed` and `J` on salt slice `k` accepts with cylinder mass
-at most `((n + 1) / |R|) * (1 / |R| ^ |J|)`. -/
-theorem cylinderAcc_saltedHitTarget_pure {P : ℕ} (O : BitFixingOracle (K × D) R P)
-    (k : K) {y : R} (hyI : ∀ x ∈ O.sliceFixed k, O.vals (k, x) ≠ y)
-    (x' : D) (n : ℕ) (J : Finset (K × D)) (hJI : Disjoint J O.fixed) (z : K × D → R)
-    (hyJ : ∀ p ∈ J, p.1 = k → z p ≠ y) :
-    cylinderAcc O.toPMF J z (saltedHitTargetProg k y (pure x')) ≤
-      (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
-  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  change cylinderAcc O.toPMF J z
-    (OracleComp.query (Sum.inr (k, x')) >>= fun y' => pure (decide (y' = y))) ≤ _
-  by_cases hxI : (k, x') ∈ O.fixed
-  · rw [cylinderAcc_query_inr_fixed O.toPMF J z
-        (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hxI,
-      decide_eq_false (hyI x' ((O.mem_sliceFixed_iff k x').mpr hxI)), cylinderAcc_pure_false]
-    positivity
-  · by_cases hxJ : (k, x') ∈ J
-    · rw [cylinderAcc_query_inr_mem O.toPMF z hxJ, decide_eq_false (hyJ (k, x') hxJ rfl),
-        cylinderAcc_pure_false]
-      positivity
-    · rw [cylinderAcc_split_coord O.toPMF z hxJ, Finset.sum_eq_single y
-          (fun r _ hne => by rw [decide_eq_false hne, cylinderAcc_pure_false])
-          (fun h => absurd (Finset.mem_univ _) h), decide_eq_true rfl, cylinderAcc_pure_true,
-        O.toPMF_cylinder_toReal (Finset.disjoint_insert_left.mpr ⟨hxI, hJI⟩),
-        Finset.card_insert_of_notMem hxJ, pow_succ]
-      have h1le : (1 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.succ_pos n
-      calc 1 / ((Fintype.card R : ℝ) ^ J.card * (Fintype.card R : ℝ))
-          = (1 / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by ring
-        _ ≤ _ := by gcongr
-
-omit [Nonempty K] in
-/-- Fresh-query step for `cylinderAcc_saltedHitTarget_le`: querying a coordinate `q` outside
-`O.fixed` and `J` consumes one unit of hit budget if `q.1 = k` and zero hit budget when `q.1 != k`.
--/
-theorem cylinderAcc_saltedHitTarget_step_fresh {P : ℕ} (O : BitFixingOracle (K × D) R P)
-    (k : K) {y : R} (q : K × D) (n : ℕ)
-    (cont : R → ProbOracleComp (fun _ : K × D => R) D)
-    (J : Finset (K × D)) (hJI : Disjoint J O.fixed) (z : K × D → R)
-    (hyJ : ∀ p ∈ J, p.1 = k → z p ≠ y) (hqI : q ∉ O.fixed) (hqJ : q ∉ J)
-    (ih : ∀ r (J' : Finset (K × D)), Disjoint J' O.fixed → ∀ z' : K × D → R,
-      (∀ p ∈ J', p.1 = k → z' p ≠ y) →
-      cylinderAcc O.toPMF J' z' (saltedHitTargetProg k y (cont r)) ≤
-        (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J'.card)) :
-    cylinderAcc O.toPMF J z
-        (OracleComp.query (Sum.inr q) >>= fun r => saltedHitTargetProg k y (cont r)) ≤
-      (((n + 2 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
-  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-  have hcard' : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hqJ
-  have hstep (r : R) (hr : q.1 = k → r ≠ y) :
-      cylinderAcc O.toPMF (insert q J) (Function.update z q r)
-        (saltedHitTargetProg k y (cont r)) ≤
-        (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
-          (1 / (Fintype.card R : ℝ) ^ (J.card + 1)) := by
-    rw [← hcard']
-    refine ih r (insert q J) hJI' (Function.update z q r) fun p hp hp1 => ?_
-    rcases Finset.mem_insert.mp hp with rfl | hpJ
-    · simp [hr hp1]
-    · simp [show p ≠ q from fun h => hqJ (h ▸ hpJ), hyJ p hpJ hp1]
-  rw [cylinderAcc_split_coord O.toPMF z hqJ]
-  by_cases hk : q.1 = k
-  · rw [← Finset.add_sum_erase _ _ (Finset.mem_univ y)]
-    have hy_le := cylinderAcc_le_cylinder O.toPMF (insert q J) (Function.update z q y)
-      (saltedHitTargetProg k y (cont y))
-    rw [O.toPMF_cylinder_toReal hJI', hcard'] at hy_le
-    have hrest := (Finset.sum_le_sum (s := Finset.univ.erase y) fun r hr =>
-      hstep r fun _ => Finset.ne_of_mem_erase hr).trans
-      (Finset.sum_le_univ_sum_of_nonneg fun _ => by positivity)
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hrest
-    refine (add_le_add hy_le hrest).trans_eq ?_
-    rw [pow_succ]
-    push_cast
-    field_simp [hR_pos.ne']
-    ring
-  · have hall := Finset.sum_le_sum (s := Finset.univ) fun r _ => hstep r fun h => absurd h hk
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_succ] at hall
-    have heq : (Fintype.card R : ℝ) * ((((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
-        (1 / ((Fintype.card R : ℝ) ^ J.card * (Fintype.card R : ℝ)))) =
-        (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
-      field_simp [hR_pos.ne']
-    exact (hall.trans_eq heq).trans (mul_le_mul_of_nonneg_right
-      (div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ (n + 1)) hR_pos.le)
-      (by positivity))
+private theorem cylinderAcc_salted_query_inr_le {P : ℕ} (O : BitFixingOracle (K × D) R P)
+    (k : K) (y : R) (q : K × D) (cont : R → ProbOracleComp (fun _ : K × D => R) Bool)
+    (J : Finset (K × D)) (hJI : Disjoint J O.fixed) (z : K × D → R) {b : ℝ} (hb : 0 ≤ b)
+    (hfix : q ∈ O.fixed → (Fintype.card R : ℝ) ^ J.card *
+      cylinderAcc O.toPMF J z (cont (O.vals q)) ≤ b / (Fintype.card R : ℝ))
+    (hmem : q ∈ J → (Fintype.card R : ℝ) ^ J.card *
+      cylinderAcc O.toPMF J z (cont (z q)) ≤ b / (Fintype.card R : ℝ))
+    (hfresh : q ∉ O.fixed → q ∉ J → ∀ r : R, ¬(q.1 = k ∧ r = y) →
+      (Fintype.card R : ℝ) ^ (insert q J).card *
+        cylinderAcc O.toPMF (insert q J) (Function.update z q r) (cont r) ≤
+          b / (Fintype.card R : ℝ)) :
+    (Fintype.card R : ℝ) ^ J.card *
+      cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= cont) ≤
+        (b + 1) / (Fintype.card R : ℝ) := by
+  have hR_pos : (0 : ℝ) < Fintype.card R := Nat.cast_pos.mpr Fintype.card_pos
+  have hle : b / (Fintype.card R : ℝ) ≤ (b + 1) / (Fintype.card R : ℝ) :=
+    div_le_div_of_nonneg_right (le_add_of_nonneg_right zero_le_one) hR_pos.le
+  by_cases hqI : q ∈ O.fixed
+  · exact (cylinderAcc_query_inr_fixed O.toPMF J z
+      (fun _ h => (O.mem_support_toPMF_iff _).mp h) hqI cont) ▸ (hfix hqI).trans hle
+  · by_cases hqJ : q ∈ J
+    · exact (cylinderAcc_query_inr_mem O.toPMF z hqJ cont) ▸ (hmem hqJ).trans hle
+    · rw [cylinderAcc_split_coord O.toPMF z hqJ, Finset.mul_sum]
+      refine (le_div_iff₀' hR_pos).mpr ((Finset.mul_sum ..).trans_le ?_)
+      refine (Finset.sum_le_sum (g := fun r =>
+        (if q.1 = k ∧ r = y then (1 : ℝ) else 0) + b / (Fintype.card R : ℝ)) fun r _ => ?_).trans ?_
+      · rw [← mul_assoc, mul_comm (Fintype.card R : ℝ), ← pow_succ,
+          ← Finset.card_insert_of_notMem hqJ]
+        by_cases hr : q.1 = k ∧ r = y
+        · have hc := mul_le_mul_of_nonneg_left
+            (cylinderAcc_le_cylinder O.toPMF (insert q J) (Function.update z q r) (cont r))
+            (by positivity : (0 : ℝ) ≤ (Fintype.card R : ℝ) ^ (insert q J).card)
+          rw [O.toPMF_cylinder_toReal (Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩),
+            mul_one_div_cancel (by positivity)] at hc
+          exact ite_eq_left hr ▸ hc.trans (le_add_of_nonneg_right (by positivity))
+        · simpa only [ite_eq_right hr, zero_add] using hfresh hqI hqJ r hr
+      · rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+          mul_div_cancel₀ _ hR_pos.ne']
+        linarith [show ∑ r : R, (if q.1 = k ∧ r = y then (1 : ℝ) else 0) ≤ 1 by
+          by_cases hk : q.1 = k <;> simp [hk]]
 
 omit [Nonempty K] in
 /-- Cylinder-acceptance bound for `saltedHitTargetProg k y` against a `P`-bit-fixing oracle `O`
@@ -337,41 +296,42 @@ theorem cylinderAcc_saltedHitTarget_le {P : ℕ} (O : BitFixingOracle (K × D) R
     {p : ProbOracleComp (fun _ : K × D => R) D} {n : ℕ} (hp : p.IsQueryBounded n) :
     ∀ (J : Finset (K × D)), Disjoint J O.fixed → ∀ (z : K × D → R),
       (∀ q ∈ J, q.1 = k → z q ≠ y) →
-      cylinderAcc O.toPMF J z (saltedHitTargetProg k y p) ≤
-        (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
-  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
+      (Fintype.card R : ℝ) ^ J.card * cylinderAcc O.toPMF J z (saltedHitTargetProg k y p) ≤
+        ((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   induction hp with
-  | pure x' n => exact cylinderAcc_saltedHitTarget_pure O k hyI x' n
+  | pure x' n =>
+    intro J hJI z hyJ
+    have hz {J' : Finset _} {z' : _} {r : R} (hne : r ≠ y) : (Fintype.card R : ℝ) ^ J'.card *
+        cylinderAcc O.toPMF J' z' (pure (decide (r = y))) ≤ (n : ℝ) / (Fintype.card R : ℝ) := by
+      simpa only [decide_eq_false hne, cylinderAcc_pure_false, mul_zero] using
+        div_nonneg (Nat.cast_nonneg n) (Nat.cast_nonneg (Fintype.card R))
+    rw [saltedHitTargetProg, pure_bind, ProbOracleComp.query]
+    exact (cylinderAcc_salted_query_inr_le O k y (k, x') (fun r => pure (decide (r = y))) J hJI z
+      (b := n) (Nat.cast_nonneg n) (fun hx => hz (hyI x' ((O.mem_sliceFixed_iff k x').mpr hx)))
+      (fun hx => hz (hyJ (k, x') hx rfl)) (fun _ _ _ hr => hz (fun h => hr ⟨rfl, h⟩))).trans_eq
+      (congrArg (· / _) (Nat.cast_succ n).symm)
   | liftBind q cont n _ ih =>
     intro J hJI z hyJ
-    rw [show saltedHitTargetProg k y (OracleComp.query q >>= cont) =
-      OracleComp.query q >>= fun r => saltedHitTargetProg k y (cont r) by
-        simp [saltedHitTargetProg, bind_assoc]]
+    rw [saltedHitTargetProg, bind_assoc]
     cases q with
     | inl m =>
-      rw [cylinderAcc_query_inl]
-      simp only [Sum.elim_inl, add_zero]
-      refine (mul_le_mul_of_nonneg_left
-        (Finset.sum_le_sum fun a _ => ih a J hJI z hyJ) (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
+      rw [Sum.elim_inl, add_zero, cylinderAcc_query_inl, ← mul_assoc,
+        mul_comm ((Fintype.card R : ℝ) ^ J.card), mul_assoc, Finset.mul_sum]
+      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ih a J hJI z hyJ)
+        (by positivity)).trans_eq ?_
+      simp [Finset.sum_const, nsmul_eq_mul, ← mul_assoc,
+        inv_mul_cancel₀ (by positivity : (m + 1 : ℝ) ≠ 0)]
     | inr q =>
       simp only [Sum.elim_inr]
-      have hmono :
-          (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) ≤
-            (((n + 1 + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
-              (1 / (Fintype.card R : ℝ) ^ J.card) :=
-        mul_le_mul_of_nonneg_right
-          (div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ (n + 1)) hR_pos.le)
-          (by positivity)
-      by_cases hqI : q ∈ O.fixed
-      · rw [cylinderAcc_query_inr_fixed O.toPMF J z
-          (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI]
-        exact (ih (O.vals q) J hJI z hyJ).trans hmono
-      · by_cases hqJ : q ∈ J
-        · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
-          exact (ih (z q) J hJI z hyJ).trans hmono
-        · exact cylinderAcc_saltedHitTarget_step_fresh O k q n cont J hJI z hyJ hqI hqJ ih
+      exact (cylinderAcc_salted_query_inr_le O k y q (fun r => saltedHitTargetProg k y (cont r))
+        J hJI z (b := ((n + 1 : ℕ) : ℝ)) (Nat.cast_nonneg _)
+        (fun _ => ih (O.vals q) J hJI z hyJ) (fun _ => ih (z q) J hJI z hyJ)
+        (fun _ hqJ r hr => ih r (insert q J) (Finset.disjoint_insert_left.mpr ⟨‹_›, hJI⟩)
+          (Function.update z q r) fun p hp hp1 => by
+            rcases Finset.mem_insert.mp hp with rfl | hpJ
+            · simp [show r ≠ y from fun h => hr ⟨hp1, h⟩]
+            · simp [show p ≠ q from fun h => hqJ (h ▸ hpJ), hyJ p hpJ hp1])).trans_eq
+        (congrArg (· / _) (Nat.cast_succ (n + 1)).symm)
 
 omit [Nonempty K] in
 /-- **Per-salt `BF-ROM` Preimage Bound.** For any fixed salt `k : K` and `P`-bit-fixing oracle `O`
@@ -393,7 +353,7 @@ theorem bfrom_saltedRoPreimage_slice_le {P T : ℕ} (O : BitFixingOracle (K × D
           exact (Probability.PMF.toReal_apply_le_one _ _).trans
             (le_add_of_nonneg_right (by positivity))
         · rw [ite_eq_right hy, zero_add]
-          simpa only [cylinderAcc_empty, Finset.card_empty, pow_zero, div_one, mul_one] using
+          simpa only [cylinderAcc_empty, Finset.card_empty, pow_zero, one_mul] using
             cylinderAcc_saltedHitTarget_le O k
               (fun x hx hEq => hy (Finset.mem_image.mpr ⟨x, hx, hEq⟩))
               (hB (k, y)) ∅ (Finset.disjoint_empty_left _) O.vals
@@ -638,7 +598,7 @@ theorem saltedRoPreimage_bound_lt_unsalted {P T : ℕ} (hK : 2 ≤ Fintype.card 
   have hP_pos : (0 : ℝ) < P := by exact_mod_cast hP
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   have hdiv : (P : ℝ) / (Fintype.card K : ℝ) < (P : ℝ) := div_lt_self hP_pos hK_gt
-  exact div_lt_div_of_pos_right (by push_cast; linarith) hR_pos
+  exact div_lt_div_of_pos_right (by cast_linarith) hR_pos
 
 omit [Nonempty K] [DecidableEq K] [DecidableEq D] [DecidableEq R] in
 /-- Strict improvement of the salted `BF-ROM` OWF inversion bound over the unsalted
@@ -655,9 +615,9 @@ theorem saltedRoInvert_bound_lt_unsalted [Nonempty D] {P T : ℕ} (hK : 2 ≤ Fi
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   have hdiv : (P : ℝ) / (Fintype.card K : ℝ) < (P : ℝ) := div_lt_self hP_pos hK_gt
   have h1 := div_lt_div_of_pos_right (show (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) <
-    ((P + T + 1 : ℕ) : ℝ) by push_cast; linarith) hD_pos
+    ((P + T + 1 : ℕ) : ℝ) by cast_linarith) hD_pos
   have h2 := div_lt_div_of_pos_right (show (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) <
-    ((P + T + 1 : ℕ) : ℝ) by push_cast; linarith) hR_pos
+    ((P + T + 1 : ℕ) : ℝ) by cast_linarith) hR_pos
   linarith
 
 /-! ### `(S, T)`-`AI-ROM` Salted Preimage and OWF Inversion Bounds -/
@@ -699,8 +659,7 @@ private theorem exists_salted_ceil_budget {S k : ℕ} {slack Kcard : ℝ} (hslac
     mul_le_mul_of_nonneg_right hsalt (by positivity)
   linarith
 
-/-- **AI-ROM Salted Preimage Bound in the Standard Regime `(S + slack) * (T + 1) <= P`.** -/
-theorem airom_saltedRoPreimage_le_two {S T P : ℕ}
+private theorem airom_saltedRoPreimage_le_two {S T P : ℕ}
     (A : AIROMAdversary (K × D) R S (K × R) D) (hA : A.IsQueryBounded T)
     {slack : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) ≤ (P : ℝ)) :
@@ -724,8 +683,7 @@ theorem airom_saltedRoPreimage_le_defeat {S T : ℕ}
   obtain ⟨P, hreg, hP_div⟩ := exists_salted_ceil_budget (k := T + 1) hslack hK_ge1 hsalt
   have hbound := airom_saltedRoPreimage_le_two A hA hslack hreg
   have hnum : (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) ≤ 2 * ((T + 2 : ℕ) : ℝ) := by
-    push_cast at hP_div ⊢
-    linarith
+    cast_linarith
   have hfrac : 2 * (((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card R : ℝ)) ≤
       4 * ((T + 2 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
     rw [mul_div_assoc']
@@ -750,8 +708,7 @@ theorem airom_saltedRoInvert_le [Nonempty D] {S T P : ℕ}
       simpa only [Game.coe_succProbability] using
         bfrom_saltedRoInvert_le O (A.online σ) (hA.online_bounded σ)
 
-/-- **AI-ROM Salted OWF Inversion Bound in the Standard Regime `(S + slack) * (T + 2) <= P`.** -/
-theorem airom_saltedRoInvert_le_two [Nonempty D] {S T P : ℕ}
+private theorem airom_saltedRoInvert_le_two [Nonempty D] {S T P : ℕ}
     (A : AIROMAdversary (K × D) R S (K × R) D) (hA : A.IsQueryBounded T)
     {slack : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) ≤ (P : ℝ)) :
@@ -778,8 +735,7 @@ theorem airom_saltedRoInvert_le_defeat [Nonempty D] {S T : ℕ}
   obtain ⟨P, hreg, hP_div⟩ := exists_salted_ceil_budget (k := T + 2) hslack hK_ge1 hsalt
   have hbound := airom_saltedRoInvert_le_two A hA hslack hreg
   have hnum : (P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) ≤ 2 * ((T + 2 : ℕ) : ℝ) := by
-    push_cast at hP_div ⊢
-    linarith
+    cast_linarith
   have hD : ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ)) / (Fintype.card D : ℝ) ≤
       2 * (((T + 2 : ℕ) : ℝ) / (Fintype.card D : ℝ)) := by
     rw [mul_div_assoc']
@@ -863,7 +819,7 @@ theorem negligible_airom_saltedRoInvert
 
 /-- Embed an unsalted `AIROMAdversary D R S R D` into the trivial-salt space `K = Unit` by
 forwarding every query `q : D` to `((), q)`. -/
-@[expose] def liftUnitSaltAdversary {D R : Type} {S : ℕ}
+def liftUnitSaltAdversary {D R : Type} {S : ℕ}
     (A : AIROMAdversary D R S R D) : AIROMAdversary (Unit × D) R S (Unit × R) D where
   preprocess H := A.preprocess fun x => H ((), x)
   online σ p := ProbOracleComp.simulate (fun q => ProbOracleComp.query ((), q)) (A.online σ p.2)
@@ -988,10 +944,6 @@ theorem succProbability_saltedRoInvertGame_fullTable {K D R : Type}
     (hS : Fintype.card (K × R → D) ≤ 2 ^ S) :
     Game.succProbability (saltedRoInvertGame (saltedFullTableAdversary hS)) = 1 := by
   classical
-  have hcard : Fintype.card (K × R → D) ≤ Fintype.card (BitString S) := by
-    simpa [Fintype.card_fun] using hS
-  let emb : (K × R → D) ↪ BitString S :=
-    Classical.choice (Function.Embedding.nonempty_of_card_le hcard)
   have hgame : saltedRoInvertGame (saltedFullTableAdversary hS) = PMF.pure true := by
     unfold saltedRoInvertGame airomGame saltedRoInvertExp saltedFullTableAdversary
     simp only [run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
@@ -1021,14 +973,21 @@ private example
     (A : AIROMAdversary (BitString 8 × BitString 10) (BitString 10) 64
       (BitString 8 × BitString 10) (BitString 10))
     (hA : A.IsQueryBounded 1) :
+    (((198 : ℝ) / (Fintype.card (BitString 8) : ℝ) + ((1 + 1 : ℕ) : ℝ)) /
+          (Fintype.card (BitString 10) : ℝ) +
+        ((198 : ℝ) / (Fintype.card (BitString 8) : ℝ) + ((1 + 1 : ℕ) : ℝ)) /
+          (Fintype.card (BitString 10) : ℝ) <
+      ((198 + 1 + 1 : ℕ) : ℝ) / (Fintype.card (BitString 10) : ℝ) +
+        ((198 + 1 + 1 : ℕ) : ℝ) / (Fintype.card (BitString 10) : ℝ)) ∧
     (1 : ℝ) < 2 * (((((64 + 2) * 3) + 1 + 1 : ℕ) : ℝ) / ((2 ^ 10 : ℕ) : ℝ) +
         ((((64 + 2) * 3) + 1 + 1 : ℕ) : ℝ) / ((2 ^ 10 : ℕ) : ℝ)) + (2 : ℝ) ^ (-(2 : ℝ)) ∧
     (Game.succProbability (saltedRoInvertGame A) : ℝ) < 1 / 2 := by
+  have hcardK : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
   have h2pow : (2 : ℝ) ^ (-(2 : ℝ)) = 1 / 4 := by
     rw [Real.rpow_neg zero_le_two]
     norm_num
-  refine ⟨by rw [h2pow]; norm_num, ?_⟩
-  have hcardK : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
+  refine ⟨saltedRoInvert_bound_lt_unsalted (by rw [hcardK]; norm_num) (by decide),
+    by rw [h2pow]; norm_num, ?_⟩
   have hcardD : Fintype.card (BitString 10) = 2 ^ 10 := by simp [BitString]
   have hsalt : (64 : ℝ) + 2 ≤ (Fintype.card (BitString 8) : ℝ) := by rw [hcardK]; norm_num
   have hbound := airom_saltedRoInvert_le_defeat A hA (slack := 2) (by norm_num) hsalt

@@ -36,6 +36,12 @@ register_result "airom-salted-preimage-and-owf-inversion-bounds" where
     saltedRoInvertGame_liftUnitSalt,
     succProbability_saltedRoInvertGame_fullTable
   ]
+  corollaries := [
+    cylinderAcc_saltedHitTarget_le,
+    expected_saltedPointUpdate_sensitivity_le,
+    saltedRoPreimage_bound_lt_unsalted,
+    saltedRoInvert_bound_lt_unsalted
+  ]
   scope := "Library-original formalization extending `CslibFrontier.Crypto.Models.AIROM` \
     (background: Coretti-Dodis-Guo-Steinberger 2018 on salting defeating preprocessing; locator \
     not verified). Over a finite oracle `K x D -> R` (`K` and `R` nonempty; `D` nonempty for OWF \
