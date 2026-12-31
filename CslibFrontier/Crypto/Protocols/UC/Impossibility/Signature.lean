@@ -327,14 +327,6 @@ private theorem runFrom_plain_inr {SK : Type} (scheme : PlainSigScheme SK)
   rw [queryAdv, Machine.closeEval_runFrom_query_bind, corruptRouter_handle_inr_inr]
   exact PMF.pure_bind _ _
 
-private theorem isQueryBounded_query_bind {ι : Type} {spec : OracleSpec ι} {α : Type}
-    (q : ι) (k : spec q → ProbOracleComp spec α) (b : ℕ)
-    (hk : ∀ r, OracleComp.IsQueryBounded (k r) b) :
-    OracleComp.IsQueryBounded (ProbOracleComp.query q >>= k) (b + 1) := by
-  have hq : OracleComp.IsQueryBounded (ProbOracleComp.query (spec := spec) q) 1 :=
-    OracleComp.IsCostBounded.query (Sum.inr q)
-  simpa [Nat.add_comm] using hq.bind hk
-
 /-! ### Honest relaying environment and exact correctness -/
 
 /-- Honest relaying environment at `C = empty`: generates and delivers signer `0`'s key, requests
@@ -366,21 +358,21 @@ def honestSigEnv (msg : ℕ → List Bool) :
 /-- Total call budget `9` for `honestSigEnv msg` (which also bounds external calls). -/
 theorem isQueryBounded_honestSigEnv (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool) :
     OracleComp.IsQueryBounded (honestSigEnv msg κ z) 9 := by
-  dsimp only [honestSigEnv, queryParty, queryAdv]
-  refine isQueryBounded_query_bind _ _ 8 fun _ =>
-    isQueryBounded_query_bind _ _ 7 fun _ =>
-    isQueryBounded_query_bind _ _ 6 fun outK => ?_
+  dsimp only [honestSigEnv, queryParty, queryAdv, ProbOracleComp.query]
+  refine OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 8 fun _ =>
+    OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 7 fun _ =>
+    OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 6 fun outK => ?_
   rcases outK with _ | (_ | _ | _)
   · exact .pure _ _
-  · refine isQueryBounded_query_bind _ _ 5 fun _ =>
-      isQueryBounded_query_bind _ _ 4 fun _ =>
-      isQueryBounded_query_bind _ _ 3 fun outS => ?_
+  · refine OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 5 fun _ =>
+      OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 4 fun _ =>
+      OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 3 fun outS => ?_
     rcases outS with _ | (_ | _ | _)
     · exact .pure _ _
     · exact .pure _ _
-    · refine isQueryBounded_query_bind _ _ 2 fun _ =>
-        isQueryBounded_query_bind _ _ 1 fun _ =>
-        isQueryBounded_query_bind _ _ 0 fun outV => ?_
+    · refine OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 2 fun _ =>
+        OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 1 fun _ =>
+        OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 0 fun outV => ?_
       rcases outV with _ | (_ | _ | _) <;> exact .pure _ _
     · exact .pure _ _
   · exact .pure _ _
@@ -478,21 +470,21 @@ theorem isQueryBounded_sigForgeEnv {AdvQ AdvR AState : Type}
     OracleComp.IsQueryBounded
       (sigForgeEnv (AdvR := AdvR) sampleAdv keyDelivery forge verifyDelivery κ z)
       (bA + bF + 6) := by
-  dsimp only [sigForgeEnv, queryParty, queryAdv]
+  dsimp only [sigForgeEnv, queryParty, queryAdv, ProbOracleComp.query]
   have h1 : OracleComp.IsQueryBounded
       (ProbOracleComp.sample (spec := execSpec 2 SigInput SigOutput AdvQ AdvR)
         (sampleAdv κ z)) bA :=
     Machine.isQueryBounded_sample hA
   refine (h1.bind (m := bF + 6) fun a => ?_).mono (by omega)
-  refine isQueryBounded_query_bind _ _ (bF + 5) fun _ =>
-    isQueryBounded_query_bind _ _ (bF + 4) fun _ =>
-    isQueryBounded_query_bind _ _ (bF + 3) fun outK => ?_
+  refine OracleComp.IsCostBounded.liftBind (Sum.inr _) _ (bF + 5) fun _ =>
+    OracleComp.IsCostBounded.liftBind (Sum.inr _) _ (bF + 4) fun _ =>
+    OracleComp.IsCostBounded.liftBind (Sum.inr _) _ (bF + 3) fun outK => ?_
   rcases outK with _ | (_ | _ | _)
   · exact OracleComp.IsCostBounded.pure _ _
   · refine ((Machine.isQueryBounded_sample (hF a _)).bind (m := 3) fun _ => ?_).mono (by omega)
-    refine isQueryBounded_query_bind _ _ 2 fun _ =>
-      isQueryBounded_query_bind _ _ 1 fun _ =>
-      isQueryBounded_query_bind _ _ 0 fun outV => ?_
+    refine OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 2 fun _ =>
+      OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 1 fun _ =>
+      OracleComp.IsCostBounded.liftBind (Sum.inr _) _ 0 fun outV => ?_
     rcases outV with _ | (_ | _ | _) <;> exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
