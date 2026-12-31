@@ -61,6 +61,12 @@ separator state `S` and connects normalized nonnegative matrix factorizations to
   normalized nonnegative factors.
 * `Cslib.Probability.PMF.hasNonnegFactorization_of_toReal_eq_div`: nonnegative factorization of a
   normalized joint probability table obtained by dividing an unnormalized factorization by `Z`.
+* `Cslib.Probability.PMF.exists_kernels_factorJointPMF_eq_sepJoint`: a separator law on the
+  original state space, including states of probability zero.
+* `Cslib.Probability.PMF.hasNonnegFactorization_iff_exists_sepJoint` and
+  `Cslib.Probability.PMF.nonnegRank_le_iff_exists_sepJoint`: factoring the joint table through
+  a finite set is equivalent to sampling a latent state in that set, then two independent
+  observations given the state.
 * `Cslib.Probability.PMF.mutualInfo_le_log_card_of_hasNonnegFactorization`,
   `Cslib.Probability.PMF.mutualInfo_le_log_of_nonnegRank_le`: mutual information bounded by the
   logarithm of the nonnegative rank of the joint probability table.
@@ -325,20 +331,27 @@ theorem mutualInfo_factorJointPMF_le_log_card_pos (L : Matrix X S ℝ) (R : Matr
   rw [Nat.card_eq_fintype_card, factorJointPMF_eq_sepJoint]
   exact mutualInfo_sepJoint_le_log_card _ _ _
 
+/-- Restore the full separator alphabet by mapping the positive-state law along inclusion.
+The marginal defaults only fill kernel values at states that are never sampled. -/
+theorem exists_kernels_factorJointPMF_eq_sepJoint (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
+    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
+    (hZ : 0 < ∑ x : X, ∑ y : Y, (L * R) x y) :
+    ∃ (a : S → PMF X) (b : S → PMF Y), factorJointPMF L R hL hR hZ =
+      sepJoint ((factorStateLaw L R hL hR hZ).map Subtype.val) a b := by
+  let P := factorJointPMF L R hL hR hZ
+  refine ⟨Function.extend Subtype.val (factorLeftKernel L R hL) (fun _ => P.map Prod.fst),
+    Function.extend Subtype.val (factorRightKernel L R hR) (fun _ => P.map Prod.snd),
+    (factorJointPMF_eq_sepJoint L R hL hR hZ).trans ?_⟩
+  simp only [sepJoint, PMF.bind_map, Subtype.val_injective.extend_apply]
+
 /-- **Ambient state-cardinality bottleneck for normalized nonnegative factors.** -/
 theorem mutualInfo_factorJointPMF_le_log_card (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
     (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
     (hZ : 0 < ∑ x : X, ∑ y : Y, (L * R) x y) :
     mutualInfo (factorJointPMF L R hL hR hZ) ≤ Real.logb 2 (Fintype.card S) := by
-  classical
-  let Pos := {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}
-  have hne : Nonempty Pos := ⟨(factorStateLaw L R hL hR hZ).support_nonempty.choose⟩
-  have hpos : (0 : ℝ) < (Fintype.card Pos : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hle : (Fintype.card Pos : ℝ) ≤ (Fintype.card S : ℝ) :=
-    Nat.cast_le.mpr (Fintype.card_subtype_le _)
-  refine (mutualInfo_factorJointPMF_le_log_card_pos L R hL hR hZ).trans ?_
-  rw [Nat.card_eq_fintype_card]
-  exact Real.logb_le_logb_of_le one_lt_two hpos hle
+  obtain ⟨a, b, hab⟩ := exists_kernels_factorJointPMF_eq_sepJoint L R hL hR hZ
+  rw [hab]
+  exact mutualInfo_sepJoint_le_log_card _ a b
 
 end NonnegFactors
 
@@ -363,6 +376,45 @@ theorem hasNonnegFactorization_of_toReal_eq_div [Fintype S]
   simp only [Matrix.mul_apply, Matrix.of_apply, div_mul_eq_mul_div, ← Finset.sum_div, hP x y]
   exact congrArg (· / Z) (congrFun (congrFun hLR x) y)
 
+/-- A nonnegative factorization of a joint probability table through `S` is equivalent to
+a mixture of product distributions indexed by `S`. Zero-weight states are allowed. -/
+theorem hasNonnegFactorization_iff_exists_sepJoint [Fintype S] [Finite X] [Finite Y]
+    (P : PMF (X × Y)) :
+    (Matrix.of fun x y => (P (x, y)).toReal).HasNonnegFactorization S ↔
+      ∃ (q : PMF S) (a : S → PMF X) (b : S → PMF Y), P = sepJoint q a b := by
+  constructor
+  · intro hfac
+    let := Fintype.ofFinite X
+    let := Fintype.ofFinite Y
+    obtain ⟨L, R, hL, hR, hLR⟩ := hfac
+    have hsum : (∑ x : X, ∑ y : Y, (L * R) x y) = 1 := by
+      have hent (x : X) (y : Y) : (L * R) x y = (P (x, y)).toReal :=
+        congrArg (fun M : Matrix X Y ℝ => M x y) hLR
+      simp_rw [hent]
+      rw [← Fintype.sum_prod_type (f := fun p : X × Y => (P p).toReal)]
+      exact sum_toReal P
+    have hZ : 0 < ∑ x : X, ∑ y : Y, (L * R) x y := by linarith
+    have hP : P = factorJointPMF L R hL hR hZ := by
+      refine PMF.ext fun ⟨x, y⟩ => ?_
+      rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+        factorJointPMF_apply_toReal, hsum, div_one]
+      exact (congrArg (fun M : Matrix X Y ℝ => M x y) hLR).symm
+    obtain ⟨a, b, hab⟩ := exists_kernels_factorJointPMF_eq_sepJoint L R hL hR hZ
+    exact ⟨_, a, b, hP.trans hab⟩
+  · rintro ⟨q, a, b, rfl⟩
+    refine ⟨Matrix.of fun x s => (q s).toReal * (a s x).toReal,
+      Matrix.of fun s y => (b s y).toReal,
+      fun _ _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
+      fun _ _ => ENNReal.toReal_nonneg, Matrix.ext fun x y => ?_⟩
+    simp only [Matrix.mul_apply, Matrix.of_apply, sepJoint_apply_toReal, mul_assoc]
+
+/-- Nonnegative rank at most `r` is exactly realizability with `r` latent states, allowing
+states of probability zero. -/
+theorem nonnegRank_le_iff_exists_sepJoint [Finite X] [Finite Y] (P : PMF (X × Y)) {r : ℕ} :
+    (Matrix.of fun x y => (P (x, y)).toReal).nonnegRank ≤ r ↔
+      ∃ (q : PMF (Fin r)) (a : Fin r → PMF X) (b : Fin r → PMF Y), P = sepJoint q a b :=
+  Matrix.nonnegRank_le_iff.trans (hasNonnegFactorization_iff_exists_sepJoint P)
+
 /-- **Mutual information bound from a nonnegative matrix factorization.** If the real probability
 table of `P : PMF (X × Y)` admits a nonnegative factorization through `S`, then
 `I(X; Y) ≤ log₂ |S|`. -/
@@ -370,31 +422,16 @@ theorem mutualInfo_le_log_card_of_hasNonnegFactorization [Fintype S] [Finite X] 
     (P : PMF (X × Y))
     (hfac : (Matrix.of fun x y => (P (x, y)).toReal).HasNonnegFactorization S) :
     mutualInfo P ≤ Real.logb 2 (Fintype.card S) := by
-  let := Fintype.ofFinite X
-  let := Fintype.ofFinite Y
-  obtain ⟨L, R, hL, hR, hLR⟩ := hfac
-  have hsum : (∑ x : X, ∑ y : Y, (L * R) x y) = 1 := by
-    have hent (x : X) (y : Y) : (L * R) x y = (P (x, y)).toReal :=
-      congrArg (fun M : Matrix X Y ℝ => M x y) hLR
-    simp_rw [hent]
-    rw [← Fintype.sum_prod_type (f := fun p : X × Y => (P p).toReal)]
-    exact sum_toReal P
-  have hZ : 0 < ∑ x : X, ∑ y : Y, (L * R) x y := by linarith
-  have hP : P = factorJointPMF L R hL hR hZ := by
-    refine PMF.ext fun ⟨x, y⟩ => ?_
-    rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-      factorJointPMF_apply_toReal, hsum, div_one]
-    exact (congrArg (fun M : Matrix X Y ℝ => M x y) hLR).symm
-  rw [hP]
-  exact mutualInfo_factorJointPMF_le_log_card L R hL hR hZ
+  obtain ⟨q, a, b, rfl⟩ := (hasNonnegFactorization_iff_exists_sepJoint P).1 hfac
+  exact mutualInfo_sepJoint_le_log_card q a b
 
 /-- **Mutual information bound from nonnegative rank.** If the real probability table of
 `P : PMF (X × Y)` has nonnegative rank at most `r`, then `I(X; Y) ≤ log₂ r`. -/
 theorem mutualInfo_le_log_of_nonnegRank_le [Finite X] [Finite Y] (P : PMF (X × Y)) {r : ℕ}
     (hr : (Matrix.of fun x y => (P (x, y)).toReal).nonnegRank ≤ r) :
     mutualInfo P ≤ Real.logb 2 r := by
-  simpa only [Fintype.card_fin] using
-    mutualInfo_le_log_card_of_hasNonnegFactorization P (Matrix.nonnegRank_le_iff.1 hr)
+  obtain ⟨q, a, b, rfl⟩ := (nonnegRank_le_iff_exists_sepJoint P).1 hr
+  simpa only [Fintype.card_fin] using mutualInfo_sepJoint_le_log_card q a b
 
 end NonnegRankBounds
 
