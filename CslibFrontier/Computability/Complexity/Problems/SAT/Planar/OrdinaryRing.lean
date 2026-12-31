@@ -150,6 +150,7 @@ private theorem position_indexed : ∀ v : Variable,
 /-- Complete finite certificate for the ordinary ring and all eight accesses. -/
 theorem geometry_check : LocalGeometry.Check geometry where
   vertices_nodup := by decide +kernel
+  vertices_bounds := by decide +kernel
   incidences_nodup := by decide +kernel
   terminals_length := rfl
   ports_length := rfl
