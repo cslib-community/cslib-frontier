@@ -727,17 +727,7 @@ private theorem bonfSum_apply {M : ℕ} (f : Fin M → (ι → Bool) → Bool) (
     rw [sum_range_succ']
     simp only [pow_zero, one_mul, powersetCard_zero, sum_singleton, prod_empty, pow_succ',
       neg_mul, sum_neg_distrib, bonfSum, bonfLayer, bitVal, sub_eq_add_neg, add_comm]
-  have hprod : ∏ j : Fin M, (1 - if f j x = true then (1 : ℝ) else 0) =
-      if #(univ.filter fun j : Fin M => f j x = true) = 0 then 1 else 0 := by
-    by_cases h : #(univ.filter fun j : Fin M => f j x = true) = 0
-    · exact (prod_eq_one fun j _ => by
-        rw [ite_eq_right fun ht => notMem_empty j
-          (card_eq_zero.mp h ▸ mem_filter.mpr ⟨mem_univ j, ht⟩), sub_zero]).trans
-        (ite_eq_left h).symm
-    · obtain ⟨j, hj⟩ := card_pos.mp (Nat.pos_of_ne_zero h)
-      exact (prod_eq_zero (mem_univ j) (by rw [ite_eq_left (mem_filter.mp hj).2, sub_self])).trans
-        (ite_eq_right h).symm
-  rw [hsum, hprod] at hrem
+  rw [hsum, Cslib.ForMathlib.Finset.prod_one_sub_ite_eq] at hrem
   split_ifs at hrem ⊢ <;> linarith
 
 omit [Fintype ι] [DecidableEq ι] in

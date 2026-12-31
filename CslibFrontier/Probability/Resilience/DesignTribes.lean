@@ -37,12 +37,13 @@ import Mathlib.Tactic.Ring
 Formalizes the partition-tribes framework of Raghu Meka (*Explicit resilient functions matching
 Ajtai-Linial*, SODA 2017, arXiv:1509.00092, Sections 2, 4, and 5) for monotone resilient functions
 under polylogarithmic independence [ChattopadhyayZuckerman2019]: the uniform Boolean-cube bridge
-for standard Janson/Harris bounds (`Foundations.Combinatorics.JansonUpper`, [AlonSpencer2016],
-Chapter 8), `λ`-independent read-once CNF fooling for `Cslib.Logic.PL.CNF` formulas with
-`(CNF.vars φ).Nodup` and arbitrary literal polarities (Meka 2017, Theorem 3.8), uniform and
-`t`-wise independent design-tribes bias bounds in the non-asymptotic `d`-design form (Theorem 2.3
-and Corollary 4.2, proved via Bazzi-Razborov bounded-width DNF gap sandwiches rather than Lemma
-3.13 / Claim 4.3), and uniform and `t`-wise independent resilience (Theorem 2.5 and Corollary 5.1).
+for standard Janson/Harris bounds (`Foundations.Combinatorics.JansonUpper` and
+`Foundations.Combinatorics.BernoulliSubset`, [AlonSpencer2016], Chapter 8), `λ`-independent
+read-once CNF fooling for `Cslib.Logic.PL.CNF` formulas with `(CNF.vars φ).Nodup` and arbitrary
+literal polarities (Meka 2017, Theorem 3.8), uniform and `t`-wise independent design-tribes bias
+bounds in the non-asymptotic `d`-design form (Theorem 2.3 and Corollary 4.2, proved via
+Bazzi-Razborov bounded-width DNF gap sandwiches rather than Lemma 3.13 / Claim 4.3), and uniform
+and `t`-wise independent resilience (Theorem 2.5 and Corollary 5.1).
 
 ## Main definitions
 
@@ -107,15 +108,10 @@ theorem prod_le_expect_prod_one_sub_monomial_le {α ι : Type*} [Fintype α] [De
         right_inv := fun R => Finset.ext fun a => by simp }
     refine (Fintype.sum_equiv e (fun x => ∏ i ∈ I, (1 - monomial ℝ (S i) x))
       (fun R => if ∀ i ∈ I, ¬ S i ⊆ R then (1 : ℝ) else 0) fun x => ?_).trans (by simp [sum_boole])
-    by_cases h : ∀ i ∈ I, ¬ S i ⊆ e x
-    · exact (prod_eq_one fun i hi => by
-        rw [monomial_apply, ite_eq_right (fun hall => h i hi fun a ha => by simp [e, hall a ha]),
-          sub_zero]).trans (ite_eq_left h).symm
-    · rw [ite_eq_right h]
-      push Not at h
-      obtain ⟨i, hi, hsub⟩ := h
-      exact prod_eq_zero hi (by
-        rw [monomial_apply, ite_eq_left (fun a ha => by simpa [e] using hsub ha), sub_self])
+    have hmon (i : ι) : monomial ℝ (S i) x = if S i ⊆ e x then 1 else 0 := by
+      simp [monomial_apply, subset_iff, e]
+    simp only [hmon, Cslib.ForMathlib.Finset.prod_one_sub_ite_eq, card_eq_zero,
+      filter_eq_empty_iff]
   rw [hbridge]
   simpa only [one_div] using
     ⟨prod_one_sub_le_bernProb_avoid (s := (univ : Finset α)) (I := I) (S := S)
@@ -147,15 +143,10 @@ private theorem not_negBlockCNF_eq_decide_exists {m : ℕ} (B : Fin m → Finset
 /-- Product representation `bitVal ℝ (negBlockCNF B x) = ∏ j, (1 - monomial ℝ (B j) x)`. -/
 private theorem bitVal_negBlockCNF_eq_prod {m : ℕ} (B : Fin m → Finset ι) (x : ι → Bool) :
     bitVal ℝ (negBlockCNF B x) = ∏ j : Fin m, (1 - monomial ℝ (B j) x) := by
-  by_cases h : ∀ j : Fin m, ∃ i ∈ B j, x i = false
-  · rw [bitVal, ite_eq_left ((negBlockCNF_eq_true_iff B x).mpr h)]
-    exact (prod_eq_one fun j _ => let ⟨i, hi, hxi⟩ := h j
-      by rw [monomial_apply, ite_eq_right fun hall => Bool.noConfusion (hxi.symm.trans (hall i hi)),
-        sub_zero]).symm
-  · rw [bitVal, ite_eq_right fun ht => h ((negBlockCNF_eq_true_iff B x).mp ht)]
-    simp only [not_forall, not_exists, not_and, Bool.not_eq_false] at h
-    obtain ⟨j, hj⟩ := h
-    exact (prod_eq_zero (mem_univ j) (by rw [monomial_apply, ite_eq_left hj, sub_self])).symm
+  classical
+  simp_rw [monomial_apply, Cslib.ForMathlib.Finset.prod_one_sub_ite_eq, card_eq_zero,
+    filter_eq_empty_iff, mem_univ, forall_true_left]
+  simp [bitVal, negBlockCNF]
 
 /-- `bitVal ℝ (decide (∀ i ∈ S, x i = true)) = monomial ℝ S x`. -/
 private theorem bitVal_decide_forall_eq_monomial (S : Finset ι) (x : ι → Bool) :
@@ -275,16 +266,8 @@ private theorem expect_bonfLayer_le {m : ℕ} {B : Fin m → Finset ι}
       (∑ j : Fin m, (2⁻¹ : ℝ) ^ #(B j)) ^ r / (r.factorial : ℝ) := by
   have hprod (S : Finset (Fin m)) :
       𝔼 x : ι → Bool, ∏ j ∈ S, monomial ℝ (B j) x = ∏ j ∈ S, (2⁻¹ : ℝ) ^ #(B j) := by
-    rw [show (fun x => ∏ j ∈ S, monomial ℝ (B j) x) = monomial ℝ (S.biUnion B) from funext fun x =>
-      by
-      by_cases h : ∀ i ∈ S.biUnion B, x i = true
-      · exact (prod_eq_one fun j hj => by
-          rw [monomial_apply, ite_eq_left fun i hi => h i (mem_biUnion.mpr ⟨j, hj, hi⟩)]).trans
-          (by rw [monomial_apply, ite_eq_left h])
-      · rw [monomial_apply, ite_eq_right h]
-        simp only [mem_biUnion, not_forall] at h
-        obtain ⟨i, ⟨j, hj, hij⟩, hxi⟩ := h
-        exact prod_eq_zero hj (by rw [monomial_apply, ite_eq_right fun hall => hxi (hall i hij)]),
+    rw [show (fun x => ∏ j ∈ S, monomial ℝ (B j) x) = monomial ℝ (S.biUnion B) from
+        funext fun x => (prod_biUnion fun j₁ _ j₂ _ hne => hdisj hne).symm,
       ← fourierCoeff_empty, fourierCoeff_monomial,
       card_biUnion fun j₁ _ j₂ _ hne => hdisj hne, ← prod_pow_eq_pow_sum]
     simp [one_div, inv_pow]
@@ -755,15 +738,9 @@ theorem janson_designTribes_miss_bounds {d_des : ℕ} (hdes : P.IsDesign d_des)
       ∏ α ∈ I, (1 - bitVal ℝ (P.partitionTribes α x)) = ∏ p ∈ J, (1 - monomial ℝ (S p) x) := by
     rw [Finset.prod_product]
     refine prod_congr rfl fun α _ => ?_
-    by_cases h : P.partitionTribes α x = true
-    · obtain ⟨j, hj⟩ := (P.partitionTribes_eq_true_iff α x).mp h
-      rw [h, bitVal_true, sub_self]
-      exact (prod_eq_zero (mem_univ j) (by rw [monomial_apply, ite_eq_left hj, sub_self])).symm
-    · rw [Bool.eq_false_iff.mpr h, bitVal_false, sub_zero]
-      exact (prod_eq_one fun j _ => by
-        rw [monomial_apply,
-          ite_eq_right fun hall => h ((P.partitionTribes_eq_true_iff α x).mpr ⟨j, hall⟩),
-          sub_zero]).symm
+    rw [← bitVal_not, show (!P.partitionTribes α x) = negBlockCNF (P.block α) x from by
+      rw [partitionTribes, ← not_negBlockCNF_eq_decide_exists, Bool.not_not]]
+    exact bitVal_negBlockCNF_eq_prod (P.block α) x
   have hjan := prod_le_expect_prod_one_sub_monomial_le J S (γ := 1 / 2) (by norm_num) fun p _ => by
     rw [show #(S p) = P.width from P.card_block p.1 p.2]
     exact (pow_le_pow_of_le_one (by norm_num) (by norm_num) hw).trans_eq (by norm_num)
@@ -824,11 +801,8 @@ private theorem abs_expect_designTribes_sub_bonf_le (d_trunc : ℕ) (D : PMF (ι
       mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg))
   rw [show bitVal ℝ (P.designTribes x) =
       ∏ α : Fin P.numParts, (1 - if (!P.partitionTribes α x) = true then (1 : ℝ) else 0) from by
-    by_cases h : P.designTribes x = true
-    · simp [h, (P.designTribes_eq_true_iff x).mp h]
-    · obtain ⟨α, hα⟩ := not_forall.mp (mt (P.designTribes_eq_true_iff x).mpr h)
-      exact (by simp [Bool.eq_false_iff.mpr h] : bitVal ℝ (P.designTribes x) = 0).trans
-        (prod_eq_zero (mem_univ α) (by simp [Bool.eq_false_iff.mpr hα])).symm]
+    rw [Cslib.ForMathlib.Finset.prod_one_sub_ite_eq]
+    simp [bitVal, P.designTribes_eq_true_iff]]
   have hnot (b : Bool) : 1 - bitVal ℝ b = if (!b) = true then (1 : ℝ) else 0 := by
     cases b <;> norm_num
   simp_rw [Sa, hnot]
@@ -947,13 +921,8 @@ theorem fools_prod_one_sub_partitionTribes_of_isKWiseIndependent {d_trunc t : �
         fun ⟨α, hα, j, hj⟩ => ⟨_, ⟨α, j, hα, rfl⟩, fun _ hl => by
           obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hl
           simpa only [Equiv.symm_apply_apply] using hj i (mem_toList.mp hi)⟩⟩
-    by_cases h : ∃ α ∈ I, P.partitionTribes α x = true
-    · obtain ⟨α, hα, ht⟩ := h
-      rw [hiff.mpr ⟨α, hα, ht⟩, Bool.not_true, bitVal_false]
-      exact (prod_eq_zero hα (by rw [ht, bitVal_true, sub_self])).symm
-    · rw [Bool.eq_false_iff.mpr fun ht => h (hiff.mp ht), Bool.not_false, bitVal_true]
-      exact (prod_eq_one fun α hα => by
-        rw [Bool.eq_false_iff.mpr fun ht => h ⟨α, hα, ht⟩, bitVal_false, sub_zero]).symm
+    simp only [bitVal, Cslib.ForMathlib.Finset.prod_one_sub_ite_eq, card_eq_zero,
+      filter_eq_empty_iff, ← not_and, ← not_exists, ← hiff, Bool.not_eq_true', Bool.eq_false_iff]
   have hexp_eq : 𝔼 y : BitString n, bitVal ℝ (!φ.eval y) =
       𝔼 x : ι → Bool, ∏ α ∈ I, (1 - bitVal ℝ (P.partitionTribes α x)) :=
     (Fintype.expect_equiv (Equiv.arrowCongr e (Equiv.refl Bool))
