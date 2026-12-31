@@ -325,12 +325,12 @@ structure HexState (PartyState : Type) : Type where
   | (⟨0, _⟩, true) => h.p0B  | (⟨1, _⟩, true) => h.p1B  | (⟨2, _⟩, true) => h.p2B
 
 /-- Extract the four simulated nodes from a `HexState` for corrupt party `c`. -/
-@[expose] def extractSim {PartyState : Type} (c : Fin 3) (h : HexState PartyState) :
+private def extractSim {PartyState : Type} (c : Fin 3) (h : HexState PartyState) :
     Fin 4 → PartyState :=
   mkFin4 (h.get (simNode c 0)) (h.get (simNode c 1)) (h.get (simNode c 2)) (h.get (simNode c 3))
 
 /-- Reconstruct the real `PlainVSSState` aligned with hexagon state `h` for corrupt party `c`. -/
-@[expose] def mkRealState {PartyState Msg : Type} (c : Fin 3) (s_c : PartyState) (r : ℕ)
+private def mkRealState {PartyState Msg : Type} (c : Fin 3) (s_c : PartyState) (r : ℕ)
     (dealt : Bool) (opened : Fin 3 → Bool) (h : HexState PartyState) :
     PlainVSSState PartyState Msg where
   parties := mkFin3
