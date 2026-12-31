@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Probability.Entropy
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Pinsker
 import CslibFrontier.Probability.Shearer
 
@@ -80,6 +81,9 @@ central-binomial slice density bound `2 ^ (2 * h) ≤ (2 * h + 1) * #(weightLaye
   version of ICALP 1990; earlier special case noted in Rothvoss Section 3.5).
 * [T. M. Cover, J. A. Thomas, *Elements of Information Theory*][CoverThomas2006], Theorem 2.6.6
   (subadditivity of entropy) and Lemma 11.6.1 (Pinsker's inequality).
+* Builds on `Cslib.Probability.PMF.toOuterMeasure_uniformOfFinset_toReal` from
+  `CslibFrontier/Probability/PMF/Uniform.lean` (authored by Josha Dekker, Devon Tuma,
+  Kexing Ying, Samuel Schlesinger, Karn Seth, and Renfei Zhou).
 -/
 
 public section
@@ -167,6 +171,7 @@ theorem IsEpsUnbiased.nonempty {Y : Finset (∀ k, α k)} {ε : ℝ} {i : ι}
   linarith
 
 /-- The empty subset is never `ε`-unbiased at a nonempty coordinate when `0 ≤ ε`. -/
+@[simp]
 theorem not_isEpsUnbiased_empty {ε : ℝ} (i : ι)
     [Fintype (α i)] [Nonempty (α i)] [DecidableEq (α i)] (hε : 0 ≤ ε) :
     ¬ IsEpsUnbiased (∅ : Finset (∀ k, α k)) ε i :=
@@ -259,7 +264,7 @@ theorem biasedIndices_empty [Fintype ι] [∀ i, Fintype (α i)] [∀ i, Nonempt
     [∀ i, DecidableEq (α i)] {ε : ℝ} (hε : 0 ≤ ε) :
     biasedIndices (∅ : Finset (∀ i, α i)) ε = Finset.univ := by
   ext i
-  simp [not_isEpsUnbiased_empty i hε]
+  simp [hε]
 
 end UnbiasedDefs
 
@@ -392,28 +397,6 @@ theorem pinskerEntropyDefect_le_logb_sub_entropy {β : Type*} [Fintype β]
     exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hsq zero_le_two) hlog2.le
   exact hdefect.trans (two_mul_sq_sub_inv_card_div_log_two_le_logb_sub_entropy p j)
 
-/-- Pushforward probability under `uniformOfFinset s hs` equals the empirical fraction of `s`
-mapping to `b` under `f`. -/
-theorem map_uniformOfFinset_toReal {γ β : Type*} [DecidableEq β]
-    (s : Finset γ) (hs : s.Nonempty) (f : γ → β) (b : β) :
-    (((uniformOfFinset s hs).map f) b).toReal =
-      ((s.filter fun y => f y = b).card : ℝ) / (s.card : ℝ) := by
-  rw [PMF.map_apply, tsum_eq_sum (s := s)]
-  · rw [ENNReal.toReal_sum fun y _ => by
-      split_ifs
-      · exact PMF.apply_ne_top _ y
-      · exact ENNReal.zero_ne_top]
-    calc _ = ∑ y ∈ s.filter (fun y => f y = b), (s.card : ℝ)⁻¹ := by
-          rw [Finset.sum_filter]
-          refine Finset.sum_congr rfl fun y hy => ?_
-          by_cases h : f y = b
-          · simp [h, uniformOfFinset_apply, hy]
-          · simp [h, Ne.symm h]
-      _ = ((s.filter fun y => f y = b).card : ℝ) / (s.card : ℝ) := by
-          rw [Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  · intro y hy
-    simp [uniformOfFinset_apply, hy]
-
 /-- Every `ε`-biased coordinate of a nonempty product subset `Y` loses at least
 `pinskerEntropyDefect ε q` bits of marginal Shannon entropy below `log₂ |α i|`. -/
 theorem pinskerEntropyDefect_le_logb_sub_entropy_map_eval {ι : Type*} {α : ι → Type*}
@@ -428,7 +411,12 @@ theorem pinskerEntropyDefect_le_logb_sub_entropy_map_eval {ι : Type*} {α : ι 
   push Not at hbias
   obtain ⟨j, hj⟩ := hbias
   refine ⟨j, ?_⟩
-  rw [map_uniformOfFinset_toReal Y hY (fun y => y i) j]
+  have hmap : (((uniformOfFinset Y hY).map fun y => y i) j).toReal =
+      ((Y.filter fun y => y i = j).card : ℝ) / (Y.card : ℝ) := by
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    simpa [Set.preimage] using
+      toOuterMeasure_uniformOfFinset_toReal Y hY {y : ∀ k, α k | y i = j}
+  rw [hmap]
   rcases lt_or_ge (((Y.filter fun y => y i = j).card : ℝ) / (Y.card : ℝ))
       ((1 / (1 + ε)) / (Fintype.card (α i) : ℝ)) with hlo | hge
   · exact Or.inl hlo.le
@@ -544,7 +532,7 @@ variable {ι : Type*} {α : ι → Type*}
 /-- **Bayes ratio identity** for an ambient finite set `Z` whose coordinate-`i` fiber at `j` has
 exact cardinality `#Z / |α i|`: for nonempty `Y`, the conditional ratio `#(Y_j) / #(Z_j)` equals
 `(|α i| * #(Y_j) / #Y) * (#Y / #Z)`. -/
-theorem card_filter_div_eq_mul_div_of_uniform_fiber {Y Z : Finset (∀ k, α k)} {i : ι}
+private theorem card_filter_div_eq_mul_div_of_uniform_fiber {Y Z : Finset (∀ k, α k)} {i : ι}
     [Fintype (α i)] [DecidableEq (α i)] {j : α i}
     (hY : Y.Nonempty) (hZ : Z.Nonempty)
     (hunif : Fintype.card (α i) * (Z.filter fun y => y i = j).card = Z.card) :
@@ -619,7 +607,7 @@ theorem isEpsUnbiased_iff_condProb_bounds {Y Z : Finset (∀ k, α k)} {ε : ℝ
 
 /-- In the full product space `∀ k : ι, α k`, every single-coordinate fiber `{y | y i = j}` has
 size `|∀ k, α k| / |α i|`. -/
-theorem card_mul_card_filter_eval_univ [Fintype ι] [DecidableEq ι]
+private theorem card_mul_card_filter_eval_univ [Fintype ι] [DecidableEq ι]
     [∀ k, Fintype (α k)] (i : ι) [DecidableEq (α i)] (j : α i) :
     Fintype.card (α i) * (Finset.univ.filter fun y : ∀ k, α k => y i = j).card =
       Fintype.card (∀ k, α k) := by
@@ -818,7 +806,7 @@ coordinate `i : Fin (2 * h)` is `ε`-unbiased for `Y`, the `true`- and `false`-c
 probabilities on `Z = weightLayer (2 * h) h` lie within multiplicative factor `(1 + ε) ^ 2` of
 each other. -/
 theorem weightLayer_condProb_true_bounds_false_of_isEpsUnbiased {h : ℕ}
-    {Y : Finset (Fin (2 * h) → Bool)} {ε : ℝ} (hε : 0 ≤ ε)
+    {Y : Finset (Fin (2 * h) → Bool)} {ε : ℝ}
     {i : Fin (2 * h)} (hi : IsEpsUnbiased Y ε i) :
     (1 / (1 + ε) ^ 2) *
         (((Y.filter fun y => y i = false).card : ℝ) /
@@ -830,7 +818,24 @@ theorem weightLayer_condProb_true_bounds_false_of_isEpsUnbiased {h : ℕ}
       (1 + ε) ^ 2 *
         (((Y.filter fun y => y i = false).card : ℝ) /
           (((weightLayer (2 * h) h).filter fun y => y i = false).card : ℝ)) := by
-  have h1 : 0 < 1 + ε := by linarith
+  rcases Y.eq_empty_or_nonempty with rfl | hY
+  · simp
+  have h1 : 0 < 1 + ε := by
+    have hpart := Finset.card_filter_add_card_filter_not (s := Y) (fun y => y i = true)
+    have hnot : (Y.filter fun y => ¬ y i = true) = Y.filter fun y => y i = false := by
+      ext y
+      simp only [Finset.mem_filter, Bool.not_eq_true]
+    rw [hnot] at hpart
+    have hsum : ((Y.filter fun y => y i = true).card : ℝ) +
+        ((Y.filter fun y => y i = false).card : ℝ) = (Y.card : ℝ) := by exact_mod_cast hpart
+    have hYpos : (0 : ℝ) < (Y.card : ℝ) := Nat.cast_pos.mpr hY.card_pos
+    have htop : ((Y.filter fun y => y i = true).card : ℝ) / (Y.card : ℝ) +
+        ((Y.filter fun y => y i = false).card : ℝ) / (Y.card : ℝ) = 1 := by
+      rw [← add_div, hsum, div_self hYpos.ne']
+    have htu := hi.upper true
+    have hfu := hi.upper false
+    simp only [Fintype.card_bool, Nat.cast_ofNat] at htu hfu
+    linarith
   obtain ⟨ht_lo, ht_hi⟩ := weightLayer_condProb_bounds_of_isEpsUnbiased hi true
   obtain ⟨hf_lo, hf_hi⟩ := weightLayer_condProb_bounds_of_isEpsUnbiased hi false
   set pt := ((Y.filter fun y => y i = true).card : ℝ) /
