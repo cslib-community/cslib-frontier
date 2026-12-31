@@ -37,7 +37,7 @@ pre-state tightness refutations, and zero-timeout completion). `MultiSession.Typ
 
 ## Main results
 
-* **Exact corrupted-session lifts (`C.Nonempty`):**
+* **Exact corrupted-session lifts (nonempty `C`):**
   `eval_exec_dhMulti_dummy_typedPush_eq_of_nonempty`,
   `eval_exec_dhMulti_typedPush_eq_of_nonempty`,
   `dhMulti_corrupt_dummy_typedPush_indistinguishableWithin`,
