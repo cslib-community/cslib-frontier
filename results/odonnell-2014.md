@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 98 | 0 | 21 | 0 | 17 | **72.1%** | 65.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 187 | 7 | 44 | 0 | 62 | **64.7%** | 62.8% |
+| Theorem | 309 | 9 | 2.9% | 300 | 188 | 7 | 44 | 0 | 61 | **65.0%** | 63.1% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
 | Exercise | 440 | 115 | 26.1% | 325 | 167 | 7 | 28 | 1 | 122 | **53.5%** | 39.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **500** | **15** | **97** | **1** | **214** | **62.3%** | **49.5%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **501** | **15** | **97** | **1** | **213** | **62.4%** | **49.6%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 65 | 5 | 1 | 1 | 5 | **90.9%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 0 | 29 | **31.2%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 20 | 1 | 15 | 0 | 28 | **32.8%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **70 covered** (90.9% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **20 covered** (31.2% of formalizable; 19 direct, 1 source corrected), 15 partial, 29 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **21 covered** (32.8% of formalizable; 20 direct, 1 source corrected), 15 partial, 28 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -644,7 +644,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **20 covered** (31.2% of fo
 | 7.38, Remark 7.38 (Technical amendments to Definition 7.37: [-1,1] range and repeated queries) | Lemma | 191 | **Covered.** Both amendments are built directly into `Cslib.Logic.PL.CSP.IsDictatorVsNoNotables` in [CSP/DictatorVsNoNotables.lean](../CslibFrontier/Logics/Propositional/CSP/DictatorVsNoNotables.lean). |
 | 7.39, Remark 7.39 (Dimension-independence of error term λ(ε)) | Lemma | 192 | **Not reusable.** Expository remark explaining why `λ(ε)` must be independent of `n` while its convergence rate does not matter. |
 | 7.40, Theorem 7.40 (Dictator-vs.-No-Notables test implies UG-hardness) | Theorem | 192 | **Not located.** Generic UG-hardness reduction from Dictator-vs.-No-Notables tests is not located. |
-| 7.41, Theorem 7.41 ((7/8 + δ, 1)-Dictator-vs.-No-Notables test using 3-OR predicates) | Theorem | 192 | **Not located.** 3-OR Dictator-vs.-No-Notables test is not located. |
+| 7.41, Theorem 7.41 ((7/8 + δ, 1)-Dictator-vs.-No-Notables test using 3-OR predicates) | Theorem | 192 | **Covered.** `Cslib.Logic.PL.CSP.e3SatArity`, `CSP.e3SatSem`, `CSP.e3SatTest`, `CSP.satFraction_e3SatTest_dictator`, `CSP.expectedSatFraction_e3SatTest`, `CSP.isDictatorVsNoNotables_e3SatTest`, and `CSP.exists_isDictatorVsNoNotables_e3Sat` in [CSP/E3SatTest.lean](../CslibFrontier/Logics/Propositional/CSP/E3SatTest.lean) (registered `odonnell-e3sat-dictator-vs-no-notables`). |
 | 7.42, Theorem 7.42 ((1/2, 1 - δ)-Dictator-vs.-No-Notables test using E3-Lin predicates) | Theorem | 192 | **Covered.** `Cslib.Logic.PL.CSP.exists_isDictatorVsNoNotables_e3Lin` and `Cslib.Logic.PL.CSP.isDictatorVsNoNotables_hastadTest` in [CSP/HastadTest.lean](../CslibFrontier/Logics/Propositional/CSP/HastadTest.lean) (registered `odonnell-hastad-dictator-vs-no-notables`). |
 | 7.43, Corollary 7.43 (UG-hardness of (7/8 + δ, 1 - δ)-approximating Max-E3-Sat) | Theorem | 193 | **Not located.** Depends on Theorems 7.40 and 7.41; not located. |
 | 7.44, Corollary 7.44 (UG-hardness of (1/2 + δ, 1 - δ)-approximating Max-E3-Lin) | Theorem | 193 | **Not located.** Depends on Theorem 7.40; not located. |

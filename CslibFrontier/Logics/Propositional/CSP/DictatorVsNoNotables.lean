@@ -152,6 +152,20 @@ theorem of_le (h : IsDictatorVsNoNotables arity sem α β T) {β' : ℝ} (hα : 
   le_satFraction_dictator n i := hβ.trans (h.le_satFraction_dictator n i)
   exists_error := h.exists_error
 
+/-- An `(α, β)`-Dictator-vs.-No-Notables test is an `(α', β)` test for every `α ≤ α' < β`. -/
+theorem of_ge (h : IsDictatorVsNoNotables arity sem α β T) {α' : ℝ} (hα : α ≤ α')
+    (hβ : α' < β) : IsDictatorVsNoNotables arity sem α' β T where
+  finite := h.finite
+  pos := h.pos.trans_le hα
+  lt := hβ
+  le_one := h.le_one
+  wellFormed := h.wellFormed
+  le_satFraction_dictator := h.le_satFraction_dictator
+  exists_error := by
+    obtain ⟨err, herr, hs⟩ := h.exists_error
+    exact ⟨err, herr, fun ε hε hε1 n hn g hg hinf =>
+      (hs ε hε hε1 n hn g hg hinf).trans (add_le_add hα le_rfl)⟩
+
 end IsDictatorVsNoNotables
 
 end Cslib.Logic.PL.CSP
