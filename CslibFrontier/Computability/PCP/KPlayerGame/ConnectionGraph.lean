@@ -635,41 +635,43 @@ theorem support_nontrivial_anchored [Fintype P] [Nonempty P] (G : KPlayerGame P 
 `(G.anchored α).questions u * (α / |P|)`. -/
 theorem anchored_connectionWeight_update_none [Fintype P] [DecidableEq P] [Nonempty P]
     (G : KPlayerGame P Q A) (α : I) {u : ∀ i : P, Option (Q i)}
-    (hu : u ∈ (G.anchored α).questions.support) {t : P} (hut : u t ≠ none) :
+    {t : P} (hut : u t ≠ none) :
     ((G.anchored α).questions u).toReal *
         ((G.anchored α).connectionChain u (Function.update u t none)).toReal =
       ((G.anchored α).questions u).toReal * ((α : ℝ) / (Fintype.card P : ℝ)) := by
   classical
-  let v := Function.update u t none
-  have hres : (G.anchored α).resampleCoord t u v = ENNReal.ofReal (α : ℝ) := by
-    rw [(G.anchored α).resampleCoord_apply_of_mem_support t hu v,
-      ite_eq_left (funext fun ⟨i, hi⟩ => Function.update_of_ne hi none u)]
-    have hpow := G.anchored_questions_eq_pow_mul_marginal α {t} (u := v)
-      fun i hi => by
-        rw [Finset.mem_singleton.mp hi]
-        simp [v]
-    simp only [Finset.card_singleton, pow_one] at hpow
-    have hmarg_eq : ((G.anchored α).questions.map fun x (i : {i : P // i ∉ ({t} : Finset P)}) =>
-          x i.val) (fun i => v i.val) =
-        ((G.anchored α).questions.map fun x (i : {i : P // i ≠ t}) => x i.val)
-          (fun i => u i.val) := by
-      rw [PMF.map_apply, PMF.map_apply]
-      refine tsum_congr fun x => ?_
-      have hiff : (fun i : {i : P // i ∉ ({t} : Finset P)} => v i.val) =
-            (fun i : {i : P // i ∉ ({t} : Finset P)} => x i.val) ↔
-          (fun i : {i : P // i ≠ t} => u i.val) = (fun i : {i : P // i ≠ t} => x i.val) :=
-        ⟨fun h => funext fun ⟨i, hi⟩ => by simpa [v, hi] using congrFun h ⟨i, by simpa using hi⟩,
-          fun h => funext fun ⟨i, hi⟩ => by
-            have hi' : i ≠ t := by simpa using hi
-            simpa [v, hi'] using congrFun h ⟨i, hi'⟩⟩
-      simp [hiff]
-    rw [hpow, hmarg_eq]
-    exact ENNReal.mul_div_cancel_right
-      ((PMF.mem_support_iff _ _).mp ((PMF.support_map _ _).symm ▸ ⟨u, hu, rfl⟩))
-      (PMF.apply_ne_top _ _)
-  rw [(G.anchored α).connectionWeight_eq_of_unique_ne (t := t) (by simpa [v] using hut.symm), hres,
-    ENNReal.toReal_ofReal α.property.1]
-  ring
+  by_cases hu : u ∈ (G.anchored α).questions.support
+  · let v := Function.update u t none
+    have hres : (G.anchored α).resampleCoord t u v = ENNReal.ofReal (α : ℝ) := by
+      rw [(G.anchored α).resampleCoord_apply_of_mem_support t hu v,
+        ite_eq_left (funext fun ⟨i, hi⟩ => Function.update_of_ne hi none u)]
+      have hpow := G.anchored_questions_eq_pow_mul_marginal α {t} (u := v)
+        fun i hi => by
+          rw [Finset.mem_singleton.mp hi]
+          simp [v]
+      simp only [Finset.card_singleton, pow_one] at hpow
+      have hmarg_eq : ((G.anchored α).questions.map fun x (i : {i : P // i ∉ ({t} : Finset P)}) =>
+            x i.val) (fun i => v i.val) =
+          ((G.anchored α).questions.map fun x (i : {i : P // i ≠ t}) => x i.val)
+            (fun i => u i.val) := by
+        rw [PMF.map_apply, PMF.map_apply]
+        refine tsum_congr fun x => ?_
+        have hiff : (fun i : {i : P // i ∉ ({t} : Finset P)} => v i.val) =
+              (fun i : {i : P // i ∉ ({t} : Finset P)} => x i.val) ↔
+            (fun i : {i : P // i ≠ t} => u i.val) = (fun i : {i : P // i ≠ t} => x i.val) :=
+          ⟨fun h => funext fun ⟨i, hi⟩ => by simpa [v, hi] using congrFun h ⟨i, by simpa using hi⟩,
+            fun h => funext fun ⟨i, hi⟩ => by
+              have hi' : i ≠ t := by simpa using hi
+              simpa [v, hi'] using congrFun h ⟨i, hi'⟩⟩
+        simp [hiff]
+      rw [hpow, hmarg_eq]
+      exact ENNReal.mul_div_cancel_right
+        ((PMF.mem_support_iff _ _).mp ((PMF.support_map _ _).symm ▸ ⟨u, hu, rfl⟩))
+        (PMF.apply_ne_top _ _)
+    rw [(G.anchored α).connectionWeight_eq_of_unique_ne (t := t) (by simpa [v] using hut.symm),
+      hres, ENNReal.toReal_ofReal α.property.1]
+    ring
+  · simp [(PMF.apply_eq_zero_iff _ _).mpr hu]
 
 private def maskPrefix {k : ℕ} (e : Fin k ≃ P) (x : ∀ i : P, Option (Q i)) (r : ℕ) :
     ∀ i : P, Option (Q i) :=
@@ -679,13 +681,6 @@ private def toNoneWalk {k : ℕ} (e : Fin k ≃ P) (x : ∀ i : P, Option (Q i))
     List ((∀ i : P, Option (Q i)) × (∀ i : P, Option (Q i))) :=
   (List.finRange k).filterMap fun r =>
     if (x (e r)).isSome then some (maskPrefix e x r.val, maskPrefix e x (r.val + 1)) else none
-
-private theorem isWalk_append {S : Type*} {l₁ l₂ : List (S × S)} {a b c : S}
-    (h1 : Probability.MarkovChain.IsWalk l₁ a b) (h2 : Probability.MarkovChain.IsWalk l₂ b c) :
-    Probability.MarkovChain.IsWalk (l₁ ++ l₂) a c := by
-  induction l₁ generalizing a with
-  | nil => exact h1 ▸ h2
-  | cons q l₁ ih => exact ⟨h1.1, ih h1.2⟩
 
 private theorem isWalk_toNoneWalk_aux {k : ℕ} (e : Fin k ≃ P) (x : ∀ i : P, Option (Q i)) :
     ∀ r : ℕ, r ≤ k →
@@ -721,17 +716,6 @@ private theorem isWalk_toNoneWalk_aux {k : ℕ} (e : Fin k ≃ P) (x : ∀ i : P
           simp [Option.not_isSome_iff_eq_none.mp (by simpa using hs)]
         · simp [show ¬ (e.symm i).val < r by omega, show ¬ (e.symm i).val < r + 1 by omega]
       rwa [hsame]
-
-private theorem isWalk_reverse_edges {S : Type*} {es : List (S × S)} {x y : S}
-    (h : Probability.MarkovChain.IsWalk es x y) :
-    Probability.MarkovChain.IsWalk (es.reverse.map Prod.swap) y x := by
-  induction es generalizing x with
-  | nil => simpa [Probability.MarkovChain.isWalk_nil] using h.symm
-  | cons p es ih =>
-    rcases p with ⟨u, v⟩
-    rcases h with ⟨rfl, htail⟩
-    simpa only [List.reverse_cons, List.map_append, List.map_cons, List.map_nil, Prod.swap_prod_mk]
-      using isWalk_append (ih htail) (by simp [Probability.MarkovChain.isWalk_cons])
 
 private theorem maskPrefix_succ_eq_update [DecidableEq P] {k : ℕ} (e : Fin k ≃ P)
     (x : ∀ i : P, Option (Q i)) (r : Fin k) :
@@ -912,7 +896,7 @@ private theorem anchored_fwd_congestion [Fintype P] [DecidableEq P] [Nonempty P]
       simp
   have hp1_pos := ENNReal.toReal_pos hp1_supp (PMF.apply_ne_top _ _)
   have hk_pos : (0 : ℝ) < (Fintype.card P : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hcap := hp2 ▸ G.anchored_connectionWeight_update_none α hp1_supp hp1_ne
+  have hcap := hp2 ▸ G.anchored_connectionWeight_update_none α hp1_ne
   rw [hcap]
   refine (mul_le_mul_of_nonneg_left hsum_le (by positivity)).trans ?_
   calc (1 / (((G.anchored α).questions p.1).toReal * ((α : ℝ) / (Fintype.card P : ℝ)))) *
@@ -951,7 +935,7 @@ theorem pow_div_two_mul_sq_le_connectionSpectralGap_anchored [Fintype P] [Decida
           ((G.anchored α).connectionChain p.1 p.2).toReal := by
     obtain ⟨r, hs, hp1, hp2⟩ := (mem_toNoneWalk_iff e x p).mp hp
     have hp1_supp := hp1 ▸ mem_support_maskPrefix G h0 e hx r.val
-    rw [hp2, G.anchored_connectionWeight_update_none α hp1_supp
+    rw [hp2, G.anchored_connectionWeight_update_none α
       (by simpa [hp1, maskPrefix] using Option.isSome_iff_ne_none.mp hs)]
     exact mul_pos (ENNReal.toReal_pos hp1_supp (PMF.apply_ne_top _ _)) (by positivity)
   have hsupp_xy {x y}
@@ -967,7 +951,8 @@ theorem pow_div_two_mul_sq_le_connectionSpectralGap_anchored [Fintype P] [Decida
     (A := 2 * (Fintype.card P : ℝ) ^ 2 / (α : ℝ) ^ Fintype.card P)
     (G.anchored α).connectionChain (G.anchored α).questions
     (G.support_nontrivial_anchored h0 h1) Γ
-    (fun x y _ => isWalk_append (hwalk x) (isWalk_reverse_edges (hwalk y)))
+    (fun x y _ => Probability.MarkovChain.isWalk_append (hwalk x)
+      (Probability.MarkovChain.isWalk_reverse_edges (hwalk y)))
     (fun x y hxy p hp => by
       rcases List.mem_append.mp hp with hf | hb
       · exact hQ_fwd (hsupp_xy hxy).1 hf
@@ -1058,72 +1043,14 @@ theorem HasCompleteSupport.isConnected [Fintype P] [Nonempty P]
       · exact hQs p hmem'
   simpa [step] using hwalk 0 (Nat.zero_le _)
 
-private def walkVertices {S : Type*} (x : S) : List (S × S) → List S
-  | [] => [x]
-  | e :: es => e.1 :: walkVertices e.2 es
-
-private theorem walkVertices_nodup_edges_and_mem {S : Type*} {Q : S → Prop}
-    {l : List (S × S)} {a b : S} (hw : Probability.MarkovChain.IsWalk l a b) (ha : Q a)
-    (hQ : ∀ e ∈ l, Q e.1 ∧ Q e.2) (hnd : (walkVertices a l).Nodup) :
-    l.Nodup ∧ (walkVertices a l).length = l.length + 1 ∧ ∀ v ∈ walkVertices a l, Q v := by
-  induction l generalizing a with
-  | nil => exact ⟨List.nodup_nil, rfl, fun v hv => (List.mem_singleton.mp hv) ▸ ha⟩
-  | cons e l ih =>
-    rcases e with ⟨u, w⟩
-    rcases hw with ⟨rfl, htail⟩
-    rw [walkVertices, List.nodup_cons] at hnd
-    have he := hQ (u, w) List.mem_cons_self
-    obtain ⟨hlnd, hlen, hmem⟩ := ih htail he.2 (fun q hq => hQ q (List.mem_cons_of_mem _ hq)) hnd.2
-    have hfst : ∀ {l' : List (S × S)} {s : S}, (u, w) ∈ l' → u ∈ walkVertices s l' := by
-      intro l'
-      induction l' with
-      | nil => exact fun hm => nomatch hm
-      | cons q l' ih' =>
-        exact fun hm => (List.mem_cons.mp hm).elim (· ▸ List.mem_cons_self)
-          (fun h => List.mem_cons_of_mem _ (ih' h))
-    exact ⟨List.nodup_cons.mpr ⟨fun hm => hnd.1 (hfst hm), hlnd⟩, by simp [walkVertices, hlen],
-      fun v hv => (List.mem_cons.mp hv).elim (· ▸ he.1) (hmem v)⟩
-
-private theorem exists_simple_walk_of_isWalk {S : Type*} {P : S × S → Prop} {x y : S}
-    (hex : ∃ es : List (S × S), Probability.MarkovChain.IsWalk es x y ∧ ∀ e ∈ es, P e) :
-    ∃ es : List (S × S), Probability.MarkovChain.IsWalk es x y ∧ (∀ e ∈ es, P e) ∧
-      (walkVertices x es).Nodup := by
-  classical
-  have hdrop : ∀ {u : S} {l₁ : List (S × S)} {s t : S},
-      Probability.MarkovChain.IsWalk l₁ s t → (∀ q ∈ l₁, P q) → (walkVertices s l₁).Nodup →
-      u ∈ walkVertices s l₁ → ∃ l₂ : List (S × S), Probability.MarkovChain.IsWalk l₂ u t ∧
-        (∀ q ∈ l₂, P q) ∧ (walkVertices u l₂).Nodup := by
-    intro u l₁
-    induction l₁ with
-    | nil =>
-      exact fun hw1 _ _ hm =>
-        ⟨[], (List.mem_singleton.mp hm) ▸ hw1, by simp, List.nodup_singleton u⟩
-    | cons q l₁ ih1 =>
-      rintro s t ⟨rfl, ht1⟩ hP1 hnd1 hm
-      rcases List.mem_cons.mp hm with rfl | hm'
-      · exact ⟨q :: l₁, ⟨rfl, ht1⟩, hP1, hnd1⟩
-      · exact ih1 ht1 (fun r hr => hP1 r (List.mem_cons_of_mem _ hr))
-          (List.nodup_cons.mp hnd1).2 hm'
-  obtain ⟨l, hw, hp⟩ := hex
-  induction l generalizing x with
-  | nil => exact ⟨[], hw, hp, List.nodup_singleton x⟩
-  | cons e l ih =>
-    rcases hw with ⟨rfl, htail⟩
-    obtain ⟨es, hw', hP', hnd'⟩ := ih htail fun r hr => hp r (List.mem_cons_of_mem _ hr)
-    by_cases hmem : e.1 ∈ walkVertices e.2 es
-    · exact hdrop hw' hP' hnd' hmem
-    · exact ⟨e :: es, ⟨rfl, hw'⟩, fun r hr =>
-        (List.mem_cons.mp hr).elim (· ▸ hp e List.mem_cons_self) (hP' r),
-        List.nodup_cons.mpr ⟨hmem, hnd'⟩⟩
-
 /-- **Canonical-paths spectral-gap lower bound for `(k - 1)`-connected games**
 (fixing [DinurHarshaVenkatYuen2017, Appendix A.3, p. 18] with the exact support-size scaling):
-if `G` is `(k - 1)`-connected with nontrivial support and every positive-weight edge has weight at
-least `ρ`, then `ρ / |supp(G.questions)| ≤ G.connectionSpectralGap`. -/
+if `G` is `(k - 1)`-connected with nontrivial support and every off-diagonal positive-weight edge
+has weight at least `ρ`, then `ρ / |supp(G.questions)| ≤ G.connectionSpectralGap`. -/
 theorem div_support_ncard_le_connectionSpectralGap_of_isConnected [Fintype P] [DecidableEq P]
     [Nonempty P] [∀ i, Fintype (Q i)] {G : KPlayerGame P Q A} (hconn : G.IsConnected)
     (hsupp : G.questions.support.Nontrivial) {ρ : ℝ}
-    (hρ : ∀ x y, 0 < (G.questions x).toReal * (G.connectionChain x y).toReal →
+    (hρ : ∀ x y, x ≠ y → 0 < (G.questions x).toReal * (G.connectionChain x y).toReal →
       ρ ≤ (G.questions x).toReal * (G.connectionChain x y).toReal) :
     ρ / (G.questions.support.ncard : ℝ) ≤ G.connectionSpectralGap := by
   classical
@@ -1131,7 +1058,7 @@ theorem div_support_ncard_le_connectionSpectralGap_of_isConnected [Fintype P] [D
   · exact (div_nonpos_of_nonpos_of_nonneg hρ0 (Nat.cast_nonneg _)).trans
       G.connectionSpectralGap_nonneg
   have hsimple (x y) (hx : x ∈ G.questions.support) (hy : y ∈ G.questions.support) :=
-    exists_simple_walk_of_isWalk (hconn x hx y hy)
+    Probability.MarkovChain.exists_simple_walk_of_isWalk (hconn x hx y hy)
   let Γ (x y : ∀ i : P, Q i) :=
     if h : x ∈ G.questions.support ∧ y ∈ G.questions.support then (hsimple x y h.1 h.2).choose
     else []
@@ -1144,7 +1071,7 @@ theorem div_support_ncard_le_connectionSpectralGap_of_isConnected [Fintype P] [D
     by_cases h : x ∈ G.questions.support ∧ y ∈ G.questions.support
     · simp only [Γ, dite_eq_left h]
       obtain ⟨hw, hQ, hnd⟩ := (hsimple x y h.1 h.2).choose_spec
-      obtain ⟨hnd_es, hlen, hmem⟩ := walkVertices_nodup_edges_and_mem hw h.1
+      obtain ⟨hnd_es, hlen, hmem⟩ := Probability.MarkovChain.walkVertices_nodup_edges_and_mem hw h.1
         (fun e he => ⟨(PMF.mem_support_iff _ _).mpr fun h0 => by simpa [h0] using hQ e he,
           (PMF.mem_support_iff _ _).mpr fun h0 => by
             simpa [h0] using
@@ -1174,9 +1101,11 @@ theorem div_support_ncard_le_connectionSpectralGap_of_isConnected [Fintype P] [D
             ((hprop x y).2 p) (Nat.cast_nonneg _) (by positivity)).trans_eq (by
           simp only [mul_one, ← Finset.sum_mul, ← Finset.mul_sum, Probability.PMF.sum_toReal,
             one_mul])
+      have hspec := (hsimple x₀ y₀ (hxy_supp hxy₀).1 (hxy_supp hxy₀).2).choose_spec
       rw [one_div, div_eq_inv_mul]
       exact mul_le_mul (inv_anti₀ hρ_pos
-        (hρ p.1 p.2 ((hsimple x₀ y₀ (hxy_supp hxy₀).1 (hxy_supp hxy₀).2).choose_spec.2.1 p hp₀)))
+        (hρ p.1 p.2 (Probability.MarkovChain.edge_ne_of_walkVertices_nodup hspec.1 hspec.2.2 hp₀)
+          (hspec.2.1 p hp₀)))
         hsum (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => by positivity)
         (by positivity))
   simpa only [connectionSpectralGap, inv_div] using hinv
@@ -1195,7 +1124,7 @@ theorem inv_card_mul_support_ncard_cube_le_connectionSpectralGap_of_uniform [Fin
     obtain ⟨x, hx, _⟩ := hsupp
     exact Nat.cast_pos.mpr ((Set.ncard_pos (Set.toFinite _)).mpr ⟨x, hx⟩)
   have hk_pos : (0 : ℝ) < (Fintype.card P : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  have hρ (x y : ∀ i : P, Q i)
+  have hρ (x y : ∀ i : P, Q i) (_ : x ≠ y)
       (hpos : 0 < (G.questions x).toReal * (G.connectionChain x y).toReal) :
       ((Fintype.card P : ℝ) * (G.questions.support.ncard : ℝ) ^ 2)⁻¹ ≤
         (G.questions x).toReal * (G.connectionChain x y).toReal := by
