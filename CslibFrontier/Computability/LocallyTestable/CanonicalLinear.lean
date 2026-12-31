@@ -90,7 +90,7 @@ open scoped BigOperators ENNReal Matrix
 
 namespace Cslib.Code
 
-/-! ### Helper lemmas on `QueryTree` and codeword-translation invariance -/
+/-! ### Private helper lemmas -/
 
 section Helpers
 
@@ -104,39 +104,6 @@ private theorem update_agree_insert {ι α : Type*} [DecidableEq ι] {S : Finset
       exact Function.update_self j (x j) a
     · rw [Function.update_of_ne hjq]
       exact ha j hj
-
-private theorem queryTree_agree_of_path_eq {ι α β : Type*} [DecidableEq ι] {q : ℕ}
-    (t : QueryTree ι α β q) {x y : ι → α} (hpath : t.path x = t.path y) :
-    ∀ j ∈ t.queries y, x j = y j := by
-  induction t with
-  | ret _ => exact fun _ hj => absurd hj (notMem_empty _)
-  | query i next ih =>
-    simp only [QueryTree.path_query, List.cons.injEq] at hpath
-    obtain ⟨hi, hrest⟩ := hpath
-    rw [hi] at hrest
-    exact fun j hj => (mem_insert.mp hj).elim (fun h => h ▸ hi) (ih (y i) hrest j)
-
-/-- Shifting a word by a codeword preserves `Cslib.Hamming.IsEpsFar` for a linear code. -/
-@[scoped grind =]
-theorem isEpsFar_add_of_mem {ι R M : Type*} [Fintype ι] [Ring R] [AddCommGroup M]
-    [Module R M] [DecidableEq M] (C : Submodule R (ι → M)) (w : ι → M) {c : ι → M}
-    (hc : c ∈ C) (ε : ℝ) :
-    Cslib.Hamming.IsEpsFar (w + c) (C : Set (ι → M)) ε ↔
-      Cslib.Hamming.IsEpsFar w (C : Set (ι → M)) ε := by
-  have hC : (C : Set (ι → M)).Nonempty := ⟨0, C.zero_mem⟩
-  rw [Cslib.Hamming.isEpsFar_iff_lt_relDistToProperty hC,
-    Cslib.Hamming.isEpsFar_iff_lt_relDistToProperty hC, relDistToProperty_add_of_mem C w hc]
-
-/-- Membership of `w ∘ subtype (· ∈ Q)` in `punctureLinear C (subtype (· ∈ Q))` means `w` agrees
-with some codeword of `C` on every coordinate in `Q`. -/
-theorem mem_punctureLinear_subtype_iff {ι R M : Type*} [Semiring R] [AddCommMonoid M] [Module R M]
-    (C : Submodule R (ι → M)) (Q : Finset ι) (w : ι → M) :
-    (w ∘ Function.Embedding.subtype (· ∈ Q)) ∈
-        punctureLinear C (Function.Embedding.subtype (· ∈ Q)) ↔
-      ∃ c ∈ C, ∀ i ∈ Q, c i = w i := by
-  simp only [mem_punctureLinear]
-  exact ⟨fun ⟨c, hc, hcw⟩ => ⟨c, hc, fun i hi => congrFun hcw ⟨i, hi⟩⟩,
-    fun ⟨c, hc, hcw⟩ => ⟨c, hc, funext fun ⟨i, hi⟩ => hcw i hi⟩⟩
 
 private theorem map_true_toReal_eq_one_iff {γ : Type*} (p : PMF γ) (f : γ → Bool) :
     ((p.map f) true).toReal = 1 ↔ ∀ x ∈ p.support, f x = true := by
@@ -601,7 +568,7 @@ private theorem card_relabeled_le_card_reject [Ring R] [AddCommGroup M]
     (fun _ _ _ _ hab => Subtype.ext (sub_left_inj.mp (add_right_cancel (congrArg Subtype.val hab))))
   have hpath : t.path (w + c.val) = t.path (w + c₁.val) := (mem_filter.mp hc).2.trans hp₁.symm
   have hqeq : ∀ j ∈ t.queries (w + c₁.val), (f c).val j = (w + c₁.val) j := fun j hj => by
-    have hcEq : c.val j = c₁.val j := add_left_cancel (queryTree_agree_of_path_eq t hpath j hj)
+    have hcEq : c.val j = c₁.val j := add_left_cancel (t.agree_of_path_eq hpath j hj)
     simp only [f, Pi.add_apply, Pi.sub_apply, hcEq, sub_self, zero_add, hagree₀ j hj]
   exact mem_filter.mpr ⟨mem_filter.mpr ⟨mem_univ _, (t.eval_eq_of_forall_mem_queries hqeq).trans
     heval₁⟩, (t.path_eq_of_forall_mem_queries hqeq).trans hp₁⟩
@@ -629,9 +596,8 @@ private theorem uniform_eval_makeOneSidedTree_le [Ring R]
 `T`, sample `t ~ T.dist` and a uniformly random codeword `c ∈ C`, relabel every `C`-consistent leaf
 of `t` to `true`, and run on the shifted word `w + c`
 [BenSassonHarshaRaskhodnikova2005, Section 5, Theorem 10; Appendix A.1]. -/
-noncomputable def AdaptiveCodeTester.toOneSided [Finite ι] [Ring R]
-    [AddCommGroup M] [Module R M] [Finite M]
-    (C : Submodule R (ι → M)) {q : ℕ} (T : AdaptiveCodeTester ι M q) :
+noncomputable def AdaptiveCodeTester.toOneSided [Ring R] [AddCommGroup M] [Module R M]
+    (C : Submodule R (ι → M)) [Finite C] {q : ℕ} (T : AdaptiveCodeTester ι M q) :
     AdaptiveCodeTester ι M q where
   dist :=
     letI : Fintype C := Fintype.ofFinite C
@@ -640,9 +606,9 @@ noncomputable def AdaptiveCodeTester.toOneSided [Finite ι] [Ring R]
 
 /-- `T.toOneSided C` has perfect one-sided completeness on every codeword of `C`. -/
 @[simp, scoped grind =]
-theorem AdaptiveCodeTester.toOneSided_complete [Finite ι] [Ring R]
-    [AddCommGroup M] [Module R M] [Finite M] (C : Submodule R (ι → M)) {q : ℕ}
-    (T : AdaptiveCodeTester ι M q) {w : ι → M} (hw : w ∈ C) :
+theorem AdaptiveCodeTester.toOneSided_complete [Ring R] [AddCommGroup M] [Module R M]
+    (C : Submodule R (ι → M)) [Finite C] {q : ℕ} (T : AdaptiveCodeTester ι M q) {w : ι → M}
+    (hw : w ∈ C) :
     (T.toOneSided C).acceptProb w = 1 := by
   rw [AdaptiveCodeTester.acceptProb_eq_one_iff]
   intro t' ht'
@@ -653,9 +619,8 @@ theorem AdaptiveCodeTester.toOneSided_complete [Finite ι] [Ring R]
 
 /-- **BSHR05 Appendix A.1, Lemma 19 (pointwise acceptance bound)**: on every word `w`,
 `(T.toOneSided C).acceptProb w ≤ (𝔼 c : C, T.acceptProb (w + c)) + (𝔼 c : C, T.rejectProb c)`. -/
-theorem AdaptiveCodeTester.acceptProb_toOneSided_le [Finite ι] [Ring R]
-    [AddCommGroup M] [Module R M] [Finite M] (C : Submodule R (ι → M)) [Fintype C] {q : ℕ}
-    (T : AdaptiveCodeTester ι M q) (w : ι → M) :
+theorem AdaptiveCodeTester.acceptProb_toOneSided_le [Ring R] [AddCommGroup M] [Module R M]
+    (C : Submodule R (ι → M)) [Fintype C] {q : ℕ} (T : AdaptiveCodeTester ι M q) (w : ι → M) :
     (T.toOneSided C).acceptProb w ≤
       (𝔼 c : C, T.acceptProb (w + c.val)) + (𝔼 c : C, T.rejectProb c.val) := by
   have hunif : @uniformOfFintype C (Fintype.ofFinite C) inferInstance = uniformOfFintype C :=
