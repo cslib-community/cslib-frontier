@@ -49,6 +49,11 @@ example : (toPlanarThreeSAT [[(7, false)]]).Satisfiable := by
   apply (satisfiable_toPlanarThreeSAT_iff _).2
   exact ⟨by decide, ⟨fun _ => false, rfl⟩⟩
 
+-- The model-word readback fixture has a genuine crossing after occurrence splitting.
+set_option linter.hashCommand false in
+#guard (SAT.PlanarCompile.crossingSites
+  (toThreeSATThree [[(2 ^ 100, true), (7, true), (2 ^ 100, true)]])).contains (10, 58)
+
 example : ¬(toPlanarThreeSAT [[(7, true)], [(7, false)]]).Satisfiable := by
   intro h
   obtain ⟨_, σ, hs⟩ := (satisfiable_toPlanarThreeSAT_iff _).1 h
