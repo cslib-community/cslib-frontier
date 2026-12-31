@@ -7,9 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal.CrossingPoint
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicDrawing
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
+import CslibFrontier.Foundations.Geometry.Orthogonal.CrossingPoint
 import Mathlib.Data.Finset.Dedup
 import Mathlib.Data.Finset.Union
 
@@ -33,26 +33,6 @@ variable {V : Type*} {d : ℕ} {G : PeriodicGraph V d}
 def CrossesAt (D : PeriodicDrawing G) (e f : G.EdgeCopy) (p : ℝ × ℝ) : Prop :=
   ∃ a ∈ (D.liftRoute e).consecutivePairs, ∃ b ∈ (D.liftRoute f).consecutivePairs,
     Transverse a.1 a.2 b.1 b.2 p
-
-/-- In an orthocrossing drawing every contact away from a shared endpoint is a transverse
-crossing and no third edge visits it. -/
-def IsOrthocrossing (D : PeriodicDrawing G) : Prop :=
-  D.IsDrawing ∧ ∀ e f : G.EdgeCopy, e ≠ f →
-    ∀ p ∈ support (D.liftRoute e), p ∈ support (D.liftRoute f) →
-      D.IsSharedEndpoint e f p ∨
-        D.CrossesAt e f p ∧ ∀ g : G.EdgeCopy, g ≠ e → g ≠ f → p ∉ support (D.liftRoute g)
-
-/-- A planar periodic drawing is orthocrossing. -/
-theorem IsPlanar.isOrthocrossing {D : PeriodicDrawing G} (hD : D.IsPlanar) : D.IsOrthocrossing :=
-  ⟨hD.1, fun e f hef p hp hq => Or.inl (hD.2 e f hef p hp hq)⟩
-
-private theorem transverse_mem_segments {a b c d : Point} {p : ℝ × ℝ}
-    (h : Transverse a b c d p) : p ∈ segment a b ∧ p ∈ segment c d := by
-  rcases h with ⟨ha, hc, rfl, hxl, hxu, hyl, hyu⟩ | ⟨ha, hc, rfl, hxl, hxu, hyl, hyu⟩
-  · exact ⟨(realPoint_mem_segment_iff (p := (c.1, a.2)) (Or.inr ha)).mpr (by omega),
-      (realPoint_mem_segment_iff (p := (c.1, a.2)) (Or.inl hc)).mpr (by omega)⟩
-  · exact ⟨(realPoint_mem_segment_iff (p := (a.1, c.2)) (Or.inl ha)).mpr (by omega),
-      (realPoint_mem_segment_iff (p := (a.1, c.2)) (Or.inr hc)).mpr (by omega)⟩
 
 private theorem CrossesAt.translate {D : PeriodicDrawing G} {e f : G.EdgeCopy} {p : ℝ × ℝ}
     (h : D.CrossesAt e f p) (z : Fin d → ℤ) :
@@ -95,8 +75,8 @@ private theorem mem_crossingPoints_iff {r s : Route} {p : Point} :
     crossingPoint_eq_some_iff]
 
 /-- Enumerate the transverse crossings of distinct ordered edge copies with relative
-offset in the finite contact box. For a valid local drawing these are all the ordered
-translation orbits of crossings. -/
+offset in the finite contact box. This covers every ordered translation orbit of crossings
+in a local drawing with at most two period dimensions. -/
 def orderedCrossings (D : PeriodicDrawing G) : Finset (OrderedCrossing G) :=
   Finset.univ.biUnion fun i => Finset.univ.biUnion fun j =>
     (contactOffsets d).biUnion fun z =>
@@ -126,16 +106,23 @@ theorem mem_orderedCrossings_iff {D : PeriodicDrawing G} {c : OrderedCrossing G}
 appears in the enumeration of its local drawing. The representative is obtained by
 shifting the source cell of the first edge to cell zero. -/
 theorem exists_orderedCrossing_of_crossesAt {D : PeriodicDrawing G}
-    (hD : D.IsDrawing) (hlocal : D.IsLocal) {e f : G.EdgeCopy} {p : ℝ × ℝ}
+    (hd : d ≤ 2) (hlocal : D.IsLocal) {e f : G.EdgeCopy} {p : ℝ × ℝ}
     (hef : e ≠ f) (hcross : D.CrossesAt e f p) :
     ∃ c ∈ D.orderedCrossings, c.first = e.index ∧ c.second = f.index ∧
       c.offset = f.cell - e.cell ∧
       p + realPoint (D.cellOffset (-e.cell)) = realPoint c.point := by
   have hshift := hcross.translate (-e.cell)
   obtain ⟨a, ha, b, hb, ht⟩ := hcross
-  have hm := transverse_mem_segments ht
-  have hd : d ≤ 2 := by rcases hD.dimension with h | h <;> omega
-  have hz := D.offset_mem_contactOffsets_of_intersect hlocal hd hD.gridSize_pos
+  have hm := ht.mem_segments
+  have hne : a.1 ≠ a.2 := by
+    intro h
+    rcases ht with ⟨_, _, _, hlo, hhi, _, _⟩ | ⟨_, _, _, _, _, hlo, hhi⟩ <;>
+      simp only [h, min_self, max_self] at hlo hhi <;> omega
+  have hsize := hlocal.gridSize_pos_of_mem_support_ne (e := e)
+    (Or.inl ⟨a.1, List.fst_mem_of_mem_consecutivePairs ha, rfl⟩)
+    (Or.inl ⟨a.2, List.snd_mem_of_mem_consecutivePairs ha, rfl⟩)
+    (fun h => hne (realPoint_injective h))
+  have hz := D.offset_mem_contactOffsets_of_intersect hlocal hd hsize
     (Or.inr ⟨a, ha, hm.1⟩) (Or.inr ⟨b, hb, hm.2⟩)
   have he₀ : e.translate (-e.cell) = ⟨e.index, 0⟩ := by
     cases e

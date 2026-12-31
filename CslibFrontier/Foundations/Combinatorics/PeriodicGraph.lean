@@ -141,18 +141,8 @@ theorem EdgeCopy.endpoints_mem (e : G.EdgeCopy) (hG : G.IsWellFormed) :
     e.source.vertex ∈ G.vertices ∧ e.target.vertex ∈ G.vertices :=
   hG.2 _ (List.getElem_mem e.index.isLt)
 
-/-- The degree of a protovertex counts edge-end occurrences. A loop contributes two. -/
-def degree [DecidableEq V] (G : PeriodicGraph V d) (v : V) : ℕ :=
-  (G.edges.flatMap fun e => [e.source, e.target]).count v
-
-/-- The finite presentation has maximum degree at most `n`. -/
-def DegreeAtMost [DecidableEq V] (G : PeriodicGraph V d) (n : ℕ) : Prop :=
-  ∀ v ∈ G.vertices, G.degree v ≤ n
-
 private def seamAndLoop : PeriodicGraph Unit 1 :=
   ⟨[()], [⟨(), (), fun _ => 1⟩, ⟨(), (), 0⟩]⟩
-
-private example : seamAndLoop.degree () = 4 := by decide
 
 private example : seamAndLoop.Adjacent ⟨(), 0⟩ ⟨(), fun _ => 1⟩ := by
   refine ⟨⟨⟨0, by decide⟩, 0⟩, Or.inl ⟨rfl, ?_⟩⟩
