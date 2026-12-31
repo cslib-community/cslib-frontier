@@ -13,11 +13,13 @@ public import CslibFrontier.Computability.PCP.KPlayerGame.Bridges
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.Conditioning.Observation
-import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Probability.IID.Event
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.ToReal
 
 /-!
-# Player cloning and refutability for finite `k`-player nonlocal games
+# Player cloning and refutability for `k`-player nonlocal games
 
 This module formalizes the **player-cloning transformation** and **refutability** framework from
 the unrefereed ECCC preprint [Mittal, TR26-372, Section 3.1 and Appendix A][Mittal2026] (exposing
@@ -138,8 +140,8 @@ theorem clone_questions_map_copy (G : KPlayerGame P Q A) (J : Set P) {L : ℕ} (
         fun qs (p : Fin L × P) => qs p.1 p.2).map (fun x i => x (ℓ, i)) =
       Probability.PMF.conditionalSnd
         (G.questions.map fun q => (fun i : {i // i ∈ J} => q i.val, q)) qJ := by
-    rw [PMF.map_comp, ← Probability.PMF.piFin_const]
-    exact Probability.PMF.piFin_map_eval _ ℓ
+    rw [PMF.map_comp]
+    exact Probability.PMF.iid_map_eval _ ℓ
   simp_rw [hcopy]
   have h := Probability.PMF.bind_pure_eq_bind_conditionalSnd_map G.questions
     (fun q (i : {i // i ∈ J}) => q i.val) (fun _ => id)
@@ -232,14 +234,56 @@ theorem mem_support_clone_iff (G : KPlayerGame P Q A) (J : Set P) (L : ℕ)
         ENNReal.div_ne_zero.mpr ⟨(PMF.mem_support_iff _ _).mp (hsupp ℓ), PMF.apply_ne_top _ _⟩)
   · simp [hagree]
 
+private theorem pow_tsum_toReal_mul_le {α : Type*} (μ : PMF α) {g : α → ℝ}
+    (hnn : ∀ a, 0 ≤ g a) (hle1 : ∀ a, g a ≤ 1) (L : ℕ) :
+    (∑' a, (μ a).toReal * g a) ^ L ≤ ∑' a, (μ a).toReal * g a ^ L := by
+  cases L with
+  | zero => simp [Probability.PMF.tsum_toReal]
+  | succ k =>
+    set e := ∑' a, (μ a).toReal * g a
+    have he_nn : 0 ≤ e := Probability.PMF.tsum_toReal_mul_nonneg μ fun a _ => hnn a
+    rcases he_nn.eq_or_lt with he0 | he
+    · rw [← he0, zero_pow (Nat.succ_ne_zero k)]
+      exact Probability.PMF.tsum_toReal_mul_nonneg μ fun a _ => pow_nonneg (hnn a) _
+    · have hg : Summable fun a => (μ a).toReal * g a :=
+        Probability.PMF.summable_toReal_mul_of_abs_le μ g (C := 1) fun a _ => by
+          simpa only [abs_of_nonneg (hnn a)] using hle1 a
+      have hgpow : Summable fun a => (μ a).toReal * -(g a ^ (k + 1)) :=
+        Probability.PMF.summable_toReal_mul_of_abs_le μ (fun a => -(g a ^ (k + 1))) (C := 1)
+          fun a _ => by
+            simpa only [abs_neg, abs_of_nonneg (pow_nonneg (hnn a) _)] using
+              pow_le_one₀ (hnn a) (hle1 a)
+      have haff := Probability.PMF.tsum_toReal_mul_le_affine_of_support μ
+        (a := (k : ℝ) * e ^ (k + 1)) (b := -((k + 1 : ℕ) : ℝ) * e ^ k) hgpow hg fun a _ => by
+          have hb := one_add_mul_le_pow (a := g a / e - 1)
+            (by linarith [div_nonneg (hnn a) he.le]) (k + 1)
+          have hmul := mul_le_mul_of_nonneg_right hb (pow_nonneg he.le (k + 1))
+          have hl : (1 + ((k + 1 : ℕ) : ℝ) * (g a / e - 1)) * e ^ (k + 1) =
+              -((k : ℝ) * e ^ (k + 1) + -((k + 1 : ℕ) : ℝ) * e ^ k * g a) := by
+            field_simp [he.ne']
+            push_cast
+            ring
+          have hr : (1 + (g a / e - 1)) ^ (k + 1) * e ^ (k + 1) = g a ^ (k + 1) := by
+            rw [add_sub_cancel, div_pow, div_mul_cancel₀ _ (pow_ne_zero _ he.ne')]
+          linarith
+      simp only [mul_neg, tsum_neg] at haff
+      linarith [show (k : ℝ) * e ^ (k + 1) + -((k + 1 : ℕ) : ℝ) * e ^ k * e = -(e ^ (k + 1)) by
+        push_cast
+        ring]
+
+private theorem toOuterMeasure_bind_toReal_tsum {α β : Type*} (μ : PMF α) (K : α → PMF β)
+    (S : Set β) :
+    ((μ.bind K).toOuterMeasure S).toReal =
+      ∑' a, (μ a).toReal * ((K a).toOuterMeasure S).toReal := by
+  rw [PMF.toOuterMeasure_bind_apply, ENNReal.tsum_toReal_eq fun a =>
+    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (Probability.PMF.toOuterMeasure_ne_top _ _)]
+  simp only [ENNReal.toReal_mul]
+
 /-- Replicating a deterministic strategy `f` across all `L` copies wins `G.clone J L` with
 probability at least `G.winProb f ^ L`, by Jensen's inequality for `x ↦ x ^ L`. -/
-theorem pow_winProb_le_winProb_clone [Finite P] [∀ i, Finite (Q i)] (G : KPlayerGame P Q A)
-    (J : Set P) (L : ℕ) (f : ∀ i : P, Q i → A i) :
+theorem pow_winProb_le_winProb_clone (G : KPlayerGame P Q A) (J : Set P) (L : ℕ)
+    (f : ∀ i : P, Q i → A i) :
     G.winProb f ^ L ≤ (G.clone J L).winProb fun p => f p.2 := by
-  classical
-  have := Fintype.ofFinite P
-  have := fun i => Fintype.ofFinite (Q i)
   let res : (∀ i : P, Q i) → ∀ i : {i // i ∈ J}, Q i.val := fun q i => q i.val
   let μJ := G.questions.map res
   let K (qJ : ∀ i : {i // i ∈ J}, Q i.val) :=
@@ -263,47 +307,41 @@ theorem pow_winProb_le_winProb_clone [Finite P] [∀ i, Finite (Q i)] (G : KPlay
       have h2 := Probability.PMF.eq_of_mem_support_conditionalSnd_map G.questions res hμ (hsupp ℓ₂)
       exact (congrFun h1 ⟨i, hi⟩).trans (congrFun h2 ⟨i, hi⟩).symm
     rw [← PMF.toOuterMeasure_apply_inter_support, hset, PMF.toOuterMeasure_apply_inter_support,
-      Probability.PMF.iid_eq_pi, Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const,
-      Finset.card_univ, Fintype.card_fin]
-  have hG : G.winProb f = ∑ qJ, (μJ qJ).toReal * ((K qJ).toOuterMeasure E).toReal := by
+      Probability.PMF.toOuterMeasure_iid_forall]
+  have hG : G.winProb f = ∑' qJ, (μJ qJ).toReal * ((K qJ).toOuterMeasure E).toReal := by
     have hlaw : G.questions = μJ.bind K := by
       have h := Probability.PMF.bind_pure_eq_bind_conditionalSnd_map G.questions res fun _ => id
       simpa only [id_eq, PMF.bind_pure, PMF.map_id] using h
-    rw [winProb_eq, hlaw, Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
+    rw [winProb_eq, hlaw, toOuterMeasure_bind_toReal_tsum]
   have hC : (G.clone J L).winProb (fun p => f p.2) =
-      ∑ qJ, (μJ qJ).toReal * ((K qJ).toOuterMeasure E).toReal ^ L := by
-    rw [winProb_eq, clone_questions, Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
-    refine Finset.sum_congr rfl fun qJ _ => ?_
+      ∑' qJ, (μJ qJ).toReal * ((K qJ).toOuterMeasure E).toReal ^ L := by
+    rw [winProb_eq, clone_questions, toOuterMeasure_bind_toReal_tsum]
+    refine tsum_congr fun qJ => ?_
     by_cases hμ : μJ qJ = 0
     · change (μJ qJ).toReal * _ = (μJ qJ).toReal * _
-      rw [hμ, ENNReal.toReal_zero, zero_mul, zero_mul]
+      simp [hμ]
     · exact congrArg ((μJ qJ).toReal * ·) (hcond qJ hμ)
   rw [hG, hC]
-  exact Real.pow_arith_mean_le_arith_mean_pow Finset.univ (fun qJ => (μJ qJ).toReal)
-    (fun qJ => ((K qJ).toOuterMeasure E).toReal)
-    (fun _ _ => ENNReal.toReal_nonneg) (Cslib.Probability.PMF.sum_toReal μJ)
-    (fun _ _ => ENNReal.toReal_nonneg) L
+  exact pow_tsum_toReal_mul_le μJ (fun _ => ENNReal.toReal_nonneg)
+    (fun qJ => Probability.PMF.toOuterMeasure_toReal_le_one (K qJ) E) L
 
 /-- **Jensen lower bound for player cloning** (`Mittal2026`, Section 3.1, Lemma 3.2(i)):
-`G.value ^ L ≤ (G.clone J L).value` for every finite game `G`, shared set `J`, and `L : ℕ`. -/
-theorem pow_value_le_value_clone [Finite P] [∀ i, Finite (Q i)] (G : KPlayerGame P Q A)
-    (J : Set P) (L : ℕ) :
+`G.value ^ L ≤ (G.clone J L).value` for every game `G`, shared set `J`, and `L : ℕ`. -/
+theorem pow_value_le_value_clone (G : KPlayerGame P Q A) (J : Set P) (L : ℕ) :
     G.value ^ L ≤ (G.clone J L).value := by
   rcases Nat.eq_zero_or_pos L with rfl | hL
   · have h1 : (G.clone J 0).winProb (fun p => Fin.elim0 p.1) = 1 :=
       ((G.clone J 0).winProb_eq_one_iff _).mpr fun _ _ =>
         (G.clone_accepts J 0 _ _).mpr ⟨fun ℓ => Fin.elim0 ℓ, fun ℓ => Fin.elim0 ℓ⟩
     simpa only [pow_zero] using h1 ▸ (G.clone J 0).winProb_le_value _
-  · by_cases hA : ∀ i, Nonempty (A i)
-    · obtain ⟨f, hf⟩ := G.exists_winProb_eq_value
-      exact hf ▸ (G.pow_winProb_le_winProb_clone J L f).trans ((G.clone J L).winProb_le_value _)
-    · push Not at hA
-      obtain ⟨i₀, hi₀⟩ := hA
-      obtain ⟨q₀, _⟩ := G.questions.support_nonempty
-      have hE : IsEmpty (∀ i : P, Q i → A i) := ⟨fun f => hi₀.false (f i₀ (q₀ i₀))⟩
-      have hv0 : G.value = 0 := by simp [value_eq, Real.sSup_empty]
-      rw [hv0, zero_pow hL.ne']
-      exact (G.clone J L).value_nonneg
+  · simpa [Real.rpow_natCast] using
+      (Real.le_rpow_inv_iff_of_pos G.value_nonneg (G.clone J L).value_nonneg
+        (Nat.cast_pos.mpr hL)).mp <|
+        G.value_le (Real.rpow_nonneg (G.clone J L).value_nonneg _) fun f =>
+          (Real.le_rpow_inv_iff_of_pos (G.winProb_nonneg f) (G.clone J L).value_nonneg
+            (Nat.cast_pos.mpr hL)).mpr <| by
+            simpa [Real.rpow_natCast] using
+              (G.pow_winProb_le_winProb_clone J L f).trans ((G.clone J L).winProb_le_value _)
 
 scoped grind_pattern pow_value_le_value_clone => (G.clone J L).value
 
@@ -561,6 +599,30 @@ theorem apply_step_questions_apply {C : Type} (Φ : CloningTransform P C) (J : S
   rw [apply_step_questions, ← hx]
   exact hmap
 
+private theorem step_copy_agree_iff {C : Type} (Φ : CloningTransform P C) (J : Set (C × P))
+    (L : ℕ) (hL : 1 ≤ L) {V : P → Type*} (v : ∀ p : (Fin L × C) × P, V p.2)
+    (R : Fin L × C → Prop) :
+    ((∀ ℓ : Fin L, (∀ c : C, R (ℓ, c)) ∧
+        ∀ (i : P) (c₁ c₂ : C), Φ.agree i c₁ c₂ → v ((ℓ, c₁), i) = v ((ℓ, c₂), i)) ∧
+      ∀ (ℓ₁ ℓ₂ : Fin L) (p : C × P), p ∈ J → v ((ℓ₁, p.1), p.2) = v ((ℓ₂, p.1), p.2)) ↔
+    (∀ c : Fin L × C, R c) ∧
+      ∀ (i : P) (c₁ c₂ : Fin L × C), (Φ.step J L hL).agree i c₁ c₂ → v (c₁, i) = v (c₂, i) := by
+  constructor
+  · rintro ⟨hcopy, hJ⟩
+    refine ⟨fun ⟨ℓ, c⟩ => (hcopy ℓ).1 c, fun i ⟨ℓ₁, c₁⟩ ⟨ℓ₂, c₂⟩ hstep => ?_⟩
+    rw [agree_step] at hstep
+    rcases hstep.2 with rfl | ⟨c, hc, hci⟩
+    · exact (hcopy ℓ₁).2 i c₁ c₂ hstep.1
+    · exact ((hcopy ℓ₁).2 i c₁ c hc).trans
+        ((hJ ℓ₁ ℓ₂ (c, i) hci).trans
+          ((hcopy ℓ₂).2 i c c₂ (Φ.agree_trans (Φ.agree_symm hc) hstep.1)))
+  · rintro ⟨hcopy, hagree⟩
+    refine ⟨fun ℓ => ⟨fun c => hcopy (ℓ, c), fun i c₁ c₂ h =>
+        hagree i (ℓ, c₁) (ℓ, c₂) ((agree_step Φ J L hL i _ _).mpr ⟨h, Or.inl rfl⟩)⟩,
+      fun ℓ₁ ℓ₂ ⟨c, i⟩ hci => hagree i (ℓ₁, c) (ℓ₂, c)
+        ((agree_step Φ J L hL i _ _).mpr
+          ⟨Φ.agree_refl i c, Or.inr ⟨c, Φ.agree_refl i c, hci⟩⟩)⟩
+
 /-- Exact support characterization of `(Φ.apply G).questions`: every copy lies in
 `G.questions.support` and copies related by `Φ.agree i` receive the same question for player `i`. -/
 theorem mem_support_apply_iff {C : Type} (Φ : CloningTransform P C) (G : KPlayerGame P Q A)
@@ -576,21 +638,7 @@ theorem mem_support_apply_iff {C : Type} (Φ : CloningTransform P C) (G : KPlaye
     rw [PMF.mem_support_iff, apply_step_questions_apply, ← PMF.mem_support_iff,
       mem_support_clone_iff]
     simp_rw [ih]
-    constructor
-    · rintro ⟨hcopy, hJ⟩
-      refine ⟨fun ⟨ℓ, c⟩ => (hcopy ℓ).1 c, fun i ⟨ℓ₁, c₁⟩ ⟨ℓ₂, c₂⟩ hstep => ?_⟩
-      rw [agree_step] at hstep
-      rcases hstep.2 with rfl | ⟨c, hc, hci⟩
-      · exact (hcopy ℓ₁).2 i c₁ c₂ hstep.1
-      · exact ((hcopy ℓ₁).2 i c₁ c hc).trans
-          ((hJ ℓ₁ ℓ₂ (c, i) hci).trans
-            ((hcopy ℓ₂).2 i c c₂ (Φ.agree_trans (Φ.agree_symm hc) hstep.1)))
-    · rintro ⟨hcopy, hagree⟩
-      refine ⟨fun ℓ => ⟨fun c => hcopy (ℓ, c), fun i c₁ c₂ h =>
-          hagree i (ℓ, c₁) (ℓ, c₂) ((agree_step Φ J L hL i _ _).mpr ⟨h, Or.inl rfl⟩)⟩,
-        fun ℓ₁ ℓ₂ ⟨c, i⟩ hci => hagree i (ℓ₁, c) (ℓ₂, c)
-          ((agree_step Φ J L hL i _ _).mpr
-            ⟨Φ.agree_refl i c, Or.inr ⟨c, Φ.agree_refl i c, hci⟩⟩)⟩
+    exact Φ.step_copy_agree_iff J L hL x fun c => (fun i => x (c, i)) ∈ G.questions.support
 
 /-- Exact acceptance characterization of `Φ.apply G`: every copy accepts in `G` and copies related
 by `Φ.agree i` output the same answer for player `i`. -/
@@ -606,21 +654,7 @@ theorem apply_accepts_iff {C : Type} (Φ : CloningTransform P C) (G : KPlayerGam
   | step Φ J L hL ih =>
     rw [apply_step_accepts, clone_accepts]
     simp_rw [ih]
-    constructor
-    · rintro ⟨hcopy, hJ⟩
-      refine ⟨fun ⟨ℓ, c⟩ => (hcopy ℓ).1 c, fun i ⟨ℓ₁, c₁⟩ ⟨ℓ₂, c₂⟩ hstep => ?_⟩
-      rw [agree_step] at hstep
-      rcases hstep.2 with rfl | ⟨c, hc, hci⟩
-      · exact (hcopy ℓ₁).2 i c₁ c₂ hstep.1
-      · exact ((hcopy ℓ₁).2 i c₁ c hc).trans
-          ((hJ ℓ₁ ℓ₂ (c, i) hci).trans
-            ((hcopy ℓ₂).2 i c c₂ (Φ.agree_trans (Φ.agree_symm hc) hstep.1)))
-    · rintro ⟨hcopy, hagree⟩
-      refine ⟨fun ℓ => ⟨fun c => hcopy (ℓ, c), fun i c₁ c₂ h =>
-          hagree i (ℓ, c₁) (ℓ, c₂) ((agree_step Φ J L hL i _ _).mpr ⟨h, Or.inl rfl⟩)⟩,
-        fun ℓ₁ ℓ₂ ⟨c, i⟩ hci => hagree i (ℓ₁, c) (ℓ₂, c)
-          ((agree_step Φ J L hL i _ _).mpr
-            ⟨Φ.agree_refl i c, Or.inr ⟨c, Φ.agree_refl i c, hci⟩⟩)⟩
+    exact Φ.step_copy_agree_iff J L hL a fun c => G.accepts (fun i => x (c, i)) (fun i => a (c, i))
 
 /-- `CloningTransform.id.apply G` preserves the classical value of `G`. -/
 @[simp, scoped grind =]
@@ -656,13 +690,11 @@ theorem value_apply_step {C : Type} (Φ : CloningTransform P C) (J : Set (C × P
   exact e.iSup_congr fun _ => rfl
 
 /-- Iterated Jensen lower bound: `G.value ^ Φ.copyCount ≤ (Φ.apply G).value`. -/
-theorem pow_value_le_value_apply [Finite P] [∀ i, Finite (Q i)] {C : Type}
-    (Φ : CloningTransform P C) (G : KPlayerGame P Q A) :
+theorem pow_value_le_value_apply {C : Type} (Φ : CloningTransform P C) (G : KPlayerGame P Q A) :
     G.value ^ Φ.copyCount ≤ (Φ.apply G).value := by
   induction Φ with
   | id => simp
   | step Φ J L _ ih =>
-    have := Φ.finiteCopy
     rw [copyCount_step, mul_comm, pow_mul, value_apply_step]
     exact (pow_le_pow_left₀ (pow_nonneg G.value_nonneg _) ih L).trans
       ((Φ.apply G).pow_value_le_value_clone J L)
@@ -743,14 +775,18 @@ theorem exists_exp_decay_of_isRefutable [Finite P] [∀ i, Finite (Q i)] (G : KP
       (Nat.cast_pos.mpr Φ.copyCount_pos),
     fun n => G.value_pow_le_exp_of_unsat_apply Φ hunsat n⟩
 
-/-- Every refutable finite game has classical value strictly less than `1`. -/
-theorem value_lt_one_of_isRefutable [Finite P] [∀ i, Finite (Q i)] (G : KPlayerGame P Q A)
-    (href : G.IsRefutable) :
+/-- Every refutable game has classical value strictly less than `1`. -/
+theorem value_lt_one_of_isRefutable (G : KPlayerGame P Q A) (href : G.IsRefutable) :
     G.value < 1 := by
-  obtain ⟨c, hc, hdecay⟩ := G.exists_exp_decay_of_isRefutable href
-  have h1 := hdecay 1
-  rw [value_pow_one, Nat.cast_one, mul_one] at h1
-  exact h1.trans_lt (Real.exp_lt_one_iff.mpr (neg_lt_zero.mpr hc))
+  obtain ⟨C, Φ, y, hy, hunsat⟩ := href
+  have hy_pos : 0 < ((Φ.apply G).questions y).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hy) (PMF.apply_ne_top _ _)
+  have hval : (Φ.apply G).value ≤ 1 - ((Φ.apply G).questions y).toReal :=
+    (Φ.apply G).value_le (sub_nonneg.mpr (Probability.PMF.toReal_apply_le_one _ _)) fun f =>
+      (Φ.apply G).winProb_le_one_sub_of_not_accepts f (hunsat _)
+  have hpow_lt : G.value ^ Φ.copyCount < 1 :=
+    (Φ.pow_value_le_value_apply G).trans_lt (hval.trans_lt (by linarith))
+  exact lt_of_not_ge fun hge => hpow_lt.not_ge (one_le_pow₀ hge)
 
 /-! ### Explicit 3-step `L = 2` refutation of `antiCorrelationGame 3` (`Mittal2026`, Prop. A.2) -/
 
@@ -786,19 +822,8 @@ private def ac3Query3 : AC3Copy3 × Fin 3 → Bool := fun ⟨⟨c3, c2⟩, i⟩ 
   if c3 = 0 then ac3Query2A (c2, i) else ac3Query2B (c2, i)
 
 private theorem ac3_inv3_add_inv6 : (3 : ℝ≥0∞)⁻¹ + (6 : ℝ≥0∞)⁻¹ = (2 : ℝ≥0∞)⁻¹ := by
-  have h6 : (6 : ℝ≥0∞)⁻¹ = (2 : ℝ≥0∞)⁻¹ * (3 : ℝ≥0∞)⁻¹ := by
-    rw [show (6 : ℝ≥0∞) = 2 * 3 by norm_num,
-      ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
-  have h26 : (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ = (3 : ℝ≥0∞)⁻¹ := by
-    rw [h6, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by finiteness), one_mul]
-  have h36 : (3 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ = (2 : ℝ≥0∞)⁻¹ := by
-    rw [h6, mul_comm (2 : ℝ≥0∞)⁻¹, ← mul_assoc,
-      ENNReal.mul_inv_cancel (by norm_num) (by finiteness), one_mul]
-  calc (3 : ℝ≥0∞)⁻¹ + (6 : ℝ≥0∞)⁻¹
-      = (2 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ + 1 * (6 : ℝ≥0∞)⁻¹ := by rw [h26, one_mul]
-    _ = ((2 : ℝ≥0∞) + 1) * (6 : ℝ≥0∞)⁻¹ := (add_mul 2 1 (6 : ℝ≥0∞)⁻¹).symm
-    _ = (3 : ℝ≥0∞) * (6 : ℝ≥0∞)⁻¹ := by norm_num
-    _ = (2 : ℝ≥0∞)⁻¹ := h36
+  rw [← ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)]
+  norm_num [ENNReal.toReal_add]
 
 private theorem clone_two_questions_apply {P : Type*} {Q : P → Type*}
     {A : P → Type*} (G : KPlayerGame P Q A) (J : Set P)
@@ -1108,21 +1133,32 @@ end AntiCorrelationThree
 
 section BoundaryWitnesses
 
-/-- Boundary witness at `k = 0` players, `L = 0` cloning, `n = 0` and `n = 216` repetitions of
-`antiCorrelationGame 3`, and `CloningTransform.id` copy count. -/
+/-- Boundary witness at `k = 0` players, infinite player/question types (`P = ℕ, Q _ = ℕ`),
+`L = 0` cloning, `n = 0` and `n = 216` repetitions of `antiCorrelationGame 3`, and
+`CloningTransform.id`. -/
 private example :
     let G0 : KPlayerGame (Fin 0) (fun _ => Bool) (fun _ => Bool) :=
       { questions := PMF.pure Fin.elim0, accepts := fun _ _ => False }
+    let Ginf : KPlayerGame ℕ (fun _ => ℕ) (fun _ => Bool) :=
+      { questions := PMF.pure fun _ => 0, accepts := fun _ _ => False }
     G0.IsRefutable ∧
     (G0.clone ∅ 0).value = 1 ∧
+    Ginf.value ^ 2 ≤ (Ginf.clone ∅ 2).value ∧
+    Ginf.value < 1 ∧
     ((antiCorrelationGame 3).pow 0).value ≤ Real.exp (-(0 : ℕ) / 216) ∧
     ((antiCorrelationGame 3).pow 216).value ≤ Real.exp (-1) := by
-  intro G0
+  intro G0 Ginf
+  have hinfRef : Ginf.IsRefutable :=
+    ⟨Unit, CloningTransform.id, fun _ => 0,
+      (CloningTransform.mem_support_apply_iff _ _ _).mpr
+        ⟨fun () => by simp [Ginf], fun _ _ _ _ => rfl⟩,
+      fun a h => ((CloningTransform.apply_accepts_iff _ _ _ _).mp h).1 ()⟩
   refine ⟨⟨Unit, CloningTransform.id, fun p => Fin.elim0 p.2,
       (CloningTransform.mem_support_apply_iff _ _ _).mpr
         ⟨fun () => by simp [G0], fun i => Fin.elim0 i⟩,
       fun a h => ((CloningTransform.apply_accepts_iff _ _ _ _).mp h).1 ()⟩,
     le_antisymm (G0.clone ∅ 0).value_le_one (by simpa using G0.pow_value_le_value_clone ∅ 0),
+    Ginf.pow_value_le_value_clone ∅ 2, Ginf.value_lt_one_of_isRefutable hinfRef,
     value_pow_antiCorrelationGame_three_le_exp 0, ?_⟩
   simpa [show -((216 : ℕ) : ℝ) / 216 = -1 by norm_num] using
     value_pow_antiCorrelationGame_three_le_exp 216
