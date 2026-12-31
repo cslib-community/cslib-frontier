@@ -92,7 +92,7 @@ structure HAIFAGoodInv {H B S : Type} [DecidableEq H] [DecidableEq B] [Decidable
 /-- Number of cached `(s, m)` entries whose HAIFA walk is not yet completed in `table`. -/
 @[expose] def haifaPending {H B S : Type} [DecidableEq H] [DecidableEq B] [DecidableEq S]
     {K : ℕ} (iv : H) (finalBlock : B) (st : HAIFACoupledState H B S K) : ℕ :=
-  (st.cacheF.filter fun p => (haifaWalk st.table finalBlock p.1.1 iv p.1.2).isNone).length
+  (st.cacheF.filter fun ((s, m), _) => (haifaWalk st.table finalBlock s iv m).isNone).length
 
 /-- Pointwise consistency of coupled state `st` with a deterministic compression function `f`. -/
 @[expose] def haifaConsistent {H B S : Type} [DecidableEq H] [DecidableEq B] [DecidableEq S]
@@ -101,7 +101,7 @@ structure HAIFAGoodInv {H B S : Type} [DecidableEq H] [DecidableEq B] [Decidable
   st.bad = false ∧
   HAIFAGoodInv iv finalBlock st ∧
   (∀ p ∈ st.table, f p.1 = p.2) ∧
-  (∀ p ∈ st.cacheF, haifaEval f iv finalBlock p.1.1 p.1.2 = p.2)
+  (∀ s m v, ((s, m), v) ∈ st.cacheF → haifaEval f iv finalBlock s m = v)
 
 theorem haifaGoodInv_init {H B S : Type} [DecidableEq H] [DecidableEq B] [DecidableEq S]
     {K : ℕ} (iv : H) (finalBlock : B) :
@@ -715,12 +715,17 @@ theorem haifaPending_leaf_hit {H B S : Type}
   | cons e rest ih =>
     rcases List.pairwise_cons.mp hnodup with ⟨hfresh, hrest⟩
     rcases List.mem_cons.mp hm_in with rfl | hm_rest
-    · have hfilt : rest.filter (fun q => (haifaWalk st'.table finalBlock q.1.1 iv q.1.2).isNone) =
-          rest.filter (fun q => (haifaWalk st.table finalBlock q.1.1 iv q.1.2).isNone) :=
-        List.filter_congr fun q hq => by rw [hother q.1 (Ne.symm (hfresh q hq))]
+    · have hfilt :
+          rest.filter (fun ((s, m), _) => (haifaWalk st'.table finalBlock s iv m).isNone) =
+            rest.filter (fun ((s, m), _) => (haifaWalk st.table finalBlock s iv m).isNone) :=
+        List.filter_congr fun ⟨⟨s, m⟩, _⟩ hq => by
+          dsimp only
+          exact congrArg Option.isNone (hother (s, m) (Ne.symm (hfresh _ hq)))
+      rcases sm with ⟨s0, m0⟩
       simp [hnew, hold, hfilt]
-    · simp only [List.filter_cons, hother e.1 (hfresh (sm, z) hm_rest)]
-      cases (haifaWalk st.table finalBlock e.1.1 iv e.1.2).isNone <;> simp [ih hm_rest hrest]
+    · rcases e with ⟨⟨s, m⟩, v⟩
+      simp only [List.filter_cons, hother (s, m) (hfresh (sm, z) hm_rest)]
+      cases (haifaWalk st.table finalBlock s iv m).isNone <;> simp [ih hm_rest hrest]
 
 /-! ### Monotonicity and full coupled invariant preservation -/
 
@@ -1077,16 +1082,16 @@ theorem haifaCoupledRun_good_inv_and_done {H B S : Type} {K : ℕ}
   have hmon2 := haifaPhase2All_mono iv finalBlock st₁.hQueries st₁ ((), st) h2
   obtain ⟨hinv2, hdone⟩ := haifaPhase2All_preserves_goodInv st₁.hQueries st₁
     hinv1 hinv1.hQueries_in_cache h2 hbad
-  refine ⟨hinv2, fun f hf => ⟨hbad, hinv2, hf, fun p hp => ?_⟩⟩
+  refine ⟨hinv2, fun f hf => ⟨hbad, hinv2, hf, fun s m v hp => ?_⟩⟩
   have hlu := (List.lookup_eq_some_iff_mem
     (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hinv2.cacheF_nodup))).mpr hp
-  cases hw : haifaWalk st.table finalBlock p.1.1 iv p.1.2 with
-  | some v =>
-    have hv := hinv2.completed_eq_cache p.1.1 p.1.2 v hw
+  cases hw : haifaWalk st.table finalBlock s iv m with
+  | some w =>
+    have hv := hinv2.completed_eq_cache s m w hw
     rw [hlu] at hv; cases hv
     exact haifaWalk_eq_some_haifaEval hf hw
   | none =>
-    have hdone_m := hdone p.1 (hmon2.2.2.2 ▸ hinv2.pending_in_hQueries p.1.1 p.1.2
+    have hdone_m := hdone (s, m) (hmon2.2.2.2 ▸ hinv2.pending_in_hQueries s m
       (by simp [hlu]) (by simp [hw]))
     simp [hw] at hdone_m
 

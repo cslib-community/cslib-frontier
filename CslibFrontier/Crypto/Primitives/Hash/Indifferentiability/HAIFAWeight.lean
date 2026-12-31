@@ -66,8 +66,9 @@ theorem haifaStepBlockOnPath_weight_eq {H B S : Type}
   have hp : haifaPending iv finalBlock (haifaStepBlockOnPath st p i pref y) =
       haifaPending iv finalBlock st := by
     unfold haifaPending haifaStepBlockOnPath
-    exact congrArg List.length (List.filter_congr fun q _ => by
-      rw [haifaWalk_cons_onpath_eq hinv hlu hctr htp hfr q.1.1 q.1.2])
+    exact congrArg List.length (List.filter_congr fun ⟨⟨s, m⟩, _⟩ _ => by
+      dsimp only
+      rw [haifaWalk_cons_onpath_eq hinv hlu hctr htp hfr s m])
   rw [hp]
   simp only [haifaStepBlockOnPath, List.length_cons]
   omega
@@ -87,8 +88,9 @@ theorem haifaStepOffPath_weight_eq {H B S : Type}
   have hp : haifaPending iv finalBlock (haifaStepOffPath st p y) =
       haifaPending iv finalBlock st := by
     unfold haifaPending haifaStepOffPath
-    exact congrArg List.length (List.filter_congr fun q _ => by
-      rw [haifaWalk_cons_offpath_eq hinv (y := y) hoff q.1.1 q.1.2])
+    exact congrArg List.length (List.filter_congr fun ⟨⟨s, m⟩, _⟩ _ => by
+      dsimp only
+      rw [haifaWalk_cons_offpath_eq hinv (y := y) hoff s m])
   rw [hp]
   simp only [haifaStepOffPath, List.length_cons]
   omega
@@ -113,8 +115,9 @@ theorem haifaStepLeafMiss_weight_eq {H B S : Type}
       haifaPending iv finalBlock st := by
     unfold haifaPending haifaStepLeafMiss
     simp only [List.filter_cons, hleaf.2.1, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-    exact congrArg List.length (List.filter_congr fun q hq => by
-      rw [hleaf.2.2.2 q.1 (Ne.symm (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm q hq)))])
+    exact congrArg List.length (List.filter_congr fun ⟨⟨s, m⟩, _⟩ hq => by
+      dsimp only
+      rw [hleaf.2.2.2 (s, m) (Ne.symm (bne_iff_ne.mp (List.lookup_eq_none_iff.mp hcm _ hq)))])
   rw [hp]
   simp only [haifaStepLeafMiss, List.length_cons]
   omega
@@ -294,7 +297,7 @@ theorem haifaPhase2EncodeBlocks_weighted {H B S : Type}
         exact ⟨⟨hybad,
             (haifaPhase2BlockStep_preserves_goodInv hi hpl hc.2.1 hpref hy1 hybad).1,
             fun e he => hxcons.2.2.1 e (hmon2.2.1 e he),
-            fun e he => hxcons.2.2.2 e (hmon2.2.2.1 e he)⟩,
+            fun s m v he => hxcons.2.2.2 s m v (hmon2.2.2.1 _ he)⟩,
           (hxcons.2.2.1 _ (hmon2.2.1 _
             (haifaPhase1_P_mem_table finalBlock ⟨h, b, s, .block ⟨i, hi⟩⟩ st hy1))).symm⟩)
       (fun y hy1 ⟨hycons, _⟩ => by
@@ -332,7 +335,7 @@ theorem haifaPhase2Encode_weighted {H B S : Type}
         (haifaPhase2EncodeBlocks_preserves_goodInv (pref := []) (i := 0) rfl
           (by simpa using sm.2.property) hc.2.1 rfl hy1 hybad).1,
         fun e he => hxcons.2.2.1 e (hmon2.2.1 e he),
-        fun e he => hxcons.2.2.2 e (hmon2.2.2.1 e he)⟩)
+        fun s m v he => hxcons.2.2.2 s m v (hmon2.2.2.1 _ he)⟩)
     (fun y _ hycons => by
       let p : HAIFAQuery H B S K :=
         ⟨y.1, finalBlock, sm.1, .final ⟨sm.2.val.length, Nat.lt_succ_of_le sm.2.property⟩⟩
@@ -365,10 +368,10 @@ theorem haifaPhase2All_weighted {H B S : Type}
     have hp0 : haifaPending iv finalBlock st = 0 := by
       unfold haifaPending
       rw [List.length_eq_zero_iff, List.filter_eq_nil_iff]
-      intro p hp hnone
+      intro ⟨⟨s, m⟩, v⟩ hp hnone
       have hlu := (List.lookup_eq_some_iff_mem
         (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hc.2.1.cacheF_nodup))).mpr hp
-      exact List.not_mem_nil (hpend p.1 (by simp [hlu]) hnone)
+      exact List.not_mem_nil (hpend (s, m) (by simp [hlu]) hnone)
     simp [haifaPhase2All, StateT.run_pure, hc, hp0]
   | cons sm rest ih =>
     simp only [haifaPhase2All, StateT.run_bind, PMF.monad_bind_eq_bind]
@@ -384,7 +387,7 @@ theorem haifaPhase2All_weighted {H B S : Type}
         exact ⟨hybad,
           (haifaPhase2Encode_preserves_goodInv hc.2.1 (hmc sm List.mem_cons_self) hy1 hybad).1,
           fun e he => hxcons.2.2.1 e (hmon2.2.1 e he),
-          fun e he => hxcons.2.2.2 e (hmon2.2.2.1 e he)⟩)
+          fun s m v he => hxcons.2.2.2 s m v (hmon2.2.2.1 _ he)⟩)
       (fun y hy1 hycons => by
         have hmon1 := haifaPhase2Steps_mono finalBlock sm.1 iv (haifaEncode finalBlock sm.2)
           st y hy1
@@ -416,7 +419,7 @@ theorem haifaCoupled_weighted_init {H B S : Type}
   have hc0 : haifaConsistent iv finalBlock f (haifaCoupledInit iv) :=
     ⟨rfl, haifaGoodInv_init iv finalBlock,
       fun _ h => by simp [haifaCoupledInit] at h,
-      fun _ h => by simp [haifaCoupledInit] at h⟩
+      fun _ _ _ h => by simp [haifaCoupledInit] at h⟩
   have hw := indiffCoupled_weighted (haifaConstruction iv finalBlock) f
     (fun sm => haifaEval f iv finalBlock sm.1 sm.2)
     (fun sm => interpret_haifaConstruction_pure f iv finalBlock sm)
@@ -434,14 +437,14 @@ theorem haifaCoupled_weighted_init {H B S : Type}
         Bool.noConfusion ((hmon.1 hb).symm.trans hxcons.1)
       refine ⟨⟨hybad, haifaPhase1_preserves_goodInv (.inr q') st hc.2.1 y1 y2 hy hybad,
         fun e he => hxcons.2.2.1 e (hmon.2.1 e he),
-        fun e he => hxcons.2.2.2 e (hmon.2.2 e he)⟩, ?_⟩
+        fun s m v he => hxcons.2.2.2 s m v (hmon.2.2 _ he)⟩, ?_⟩
       rcases q' with sm | p
       · unfold haifaPhase1Handler at hy
         cases hcm : st.cacheF.lookup sm <;> simp only [hcm] at hy
         · supp_cases hy
-          exact (hxcons.2.2.2 _ (hmon.2.2 _ List.mem_cons_self)).symm
+          exact (hxcons.2.2.2 _ _ _ (hmon.2.2 _ List.mem_cons_self)).symm
         · supp_cases hy
-          exact (hc.2.2.2 _ (List.mem_of_lookup_eq_some hcm)).symm
+          exact (hc.2.2.2 _ _ _ (List.mem_of_lookup_eq_some hcm)).symm
       · exact (hxcons.2.2.1 _ (hmon.2.1 _ (haifaPhase1_P_mem_table finalBlock p st hy))).symm)
     (fun q' st hc _ c g hg => by
       rcases q' with sm | p

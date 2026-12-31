@@ -129,7 +129,8 @@ structure HAIFAQuery (H B S : Type) (K : ℕ) where
 @[expose] def HAIFAQuery.equivProd (H B S : Type) (K : ℕ) :
     HAIFAQuery H B S K ≃ H × B × S × HAIFACtr K where
   toFun q := (q.cv, q.block, q.salt, q.ctr)
-  invFun t := ⟨t.1, t.2.1, t.2.2.1, t.2.2.2⟩
+  invFun
+    | (cv, block, salt, ctr) => ⟨cv, block, salt, ctr⟩
   left_inv q := by cases q; rfl
   right_inv t := by rcases t with ⟨_, _, _, _⟩; rfl
 
