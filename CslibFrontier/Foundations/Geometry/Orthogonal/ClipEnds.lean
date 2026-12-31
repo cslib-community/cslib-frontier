@@ -286,4 +286,135 @@ theorem endpoint_notMem_support_clipEnds {r : Route} (hr : 2 ≤ r.length) (ho :
   rw [he] at h
   exact hs.endpoint_notMem_cutEnds hs' ht' hst b h
 
+/-- The part retained on an old end segment meets the box centered at its old vertex
+only at the new end point. -/
+private theorem clipEnds_end_segment_box_contact {r : Route} (hr : 2 ≤ r.length)
+    (ho : IsOrthogonal r) {k radius : ℕ} (hscale : 2 * radius < k)
+    {s t u : ℝ} (hs : 0 ≤ s) (ht : 0 ≤ t) (hst : s + t < 1) (hu : u ∈ Set.Icc 0 1)
+    (he : toPolygonalRoute (clipEnds k radius r) (by simpa [length_clipEnds] using hr) =
+      (toPolygonalRoute (dilateRoute k r) (by simpa [dilateRoute] using hr)).cutEnds s t)
+    (b : Bool) (p : ℝ × ℝ)
+    (hp : p = Complex.equivRealProdCLM
+      (((toPolygonalRoute (dilateRoute k r) (by simpa [dilateRoute] using hr)).cutEnds s t).eval
+        ((toPolygonalRoute (dilateRoute k r) (by simpa [dilateRoute] using hr)).endSegment b) u))
+    (hbox : inPointBox (k • (if b then r[r.length - 1] else r[0])) radius p) :
+    ∃ x, (if b then (clipEnds k radius r).getLast? else (clipEnds k radius r).head?) = some x ∧
+      p = realPoint x := by
+  let a := dilateRoute k r
+  let c := clipEnds k radius r
+  have ha : a.length = r.length := List.length_map _
+  have hc : c.length = r.length := length_clipEnds ..
+  let P := toPolygonalRoute a (by omega)
+  let C := toPolygonalRoute c (by omega)
+  change C = P.cutEnds s t at he
+  change p = Complex.equivRealProdCLM ((P.cutEnds s t).eval (P.endSegment b) u) at hp
+  let map := Complex.equivRealProdCLM.toLinearMap.toAffineMap
+  have hm : p ∈ _root_.segment ℝ (map (C.endpoint b)) (map (P.eval (P.endSegment b)
+      (Polygonal.Route.endTime b 1))) := by
+    rw [← image_segment, he]
+    exact ⟨_, P.eval_cutEnds_end_mem_segment hs ht hst hu b, hp.symm⟩
+  have bound {x y} (hxy : AxisAligned x y) (h : p ∈ segment (cutPoint k radius x y) (k • y))
+      (hb : inPointBox (k • x) radius p) : p = realPoint (cutPoint k radius x y) := by
+    rw [dilated_endpoint hxy.1 k] at h
+    exact ray_segment_box_contact (direction_unit x y) (by
+      have hn := Nat.le_mul_of_pos_right k (length_pos_of_axisAligned hxy)
+      omega) h hb
+  obtain ⟨hhead, hlast⟩ := clipEnds_endpoints k radius hr
+  cases b
+  · have h0 : c[0] = cutPoint k radius r[0] r[1] := by
+      rw [List.head?_eq_getElem?] at hhead
+      exact (List.getElem_eq_iff (by omega : 0 < c.length)).mpr hhead
+    have hend : map (C.endpoint false) = realPoint (cutPoint k radius r[0] r[1]) := by
+      rw [Polygonal.Route.endpoint, ite_eq_right Bool.false_ne_true, start_toPolygonalRoute, h0]
+      exact equivRealProd_complexPoint _
+    have hm' : map (P.eval (P.endSegment false) (Polygonal.Route.endTime false 1)) =
+        realPoint (k • r[1]) := by
+      change map (P.eval 0 1) = _
+      rw [P.eval_one]
+      change Complex.equivRealProdCLM (complexPoint a[1]) = _
+      simp only [equivRealProd_complexPoint, a, dilateRoute, List.getElem_map]
+    exact ⟨_, hhead, bound (ho _ (List.getElem_mem_consecutivePairs r 0 (by omega)))
+      ((hend ▸ hm' ▸ hm) : p ∈ segment (cutPoint k radius r[0] r[1]) (k • r[1])) hbox⟩
+  · have hlast' : c[c.length - 1] = cutPoint k radius r[r.length - 1] r[r.length - 2] := by
+      rw [List.getLast?_eq_getElem?] at hlast
+      exact (List.getElem_eq_iff (by omega : c.length - 1 < c.length)).mpr hlast
+    have hend : map (C.endpoint true) =
+        realPoint (cutPoint k radius r[r.length - 1] r[r.length - 2]) := by
+      rw [Polygonal.Route.endpoint, ite_eq_left rfl, finish_toPolygonalRoute, hlast']
+      exact equivRealProd_complexPoint _
+    have hm' : map (P.eval (P.endSegment true) (Polygonal.Route.endTime true 1)) =
+        realPoint (k • r[r.length - 2]) := by
+      have hone : Polygonal.Route.endTime true 1 = 0 := by norm_num [Polygonal.Route.endTime]
+      rw [hone, P.eval_zero]
+      change Complex.equivRealProdCLM (complexPoint a[a.length - 2]) = _
+      simp only [equivRealProd_complexPoint, a, dilateRoute, List.length_map, List.getElem_map]
+    have hxy : AxisAligned r[r.length - 2] r[r.length - 1] := by
+      have hj : r[r.length - 2 + 1] = r[r.length - 1] :=
+        getElem_congr rfl (by omega) (by omega)
+      exact ho _ (hj ▸ List.getElem_mem_consecutivePairs r (r.length - 2) (by omega))
+    exact ⟨_, hlast, bound ⟨hxy.1.imp Eq.symm Eq.symm, hxy.2.symm⟩
+      ((hend ▸ hm' ▸ hm) : p ∈ segment (cutPoint k radius r[r.length - 1] r[r.length - 2])
+        (k • r[r.length - 2])) hbox⟩
+
+/-- A clipped route meets the box at an original endpoint only at its cut point. If the
+original route was a loop, both cut points are allowed in the common box. -/
+theorem clipEnds_endpointBox_contact {r : Route} (hr : 2 ≤ r.length) (ho : IsOrthogonal r)
+    (hS : (toPolygonalRoute r hr).IsSimple) {k radius : ℕ} (hrad : 0 < radius)
+    (hscale : 2 * radius < k) (b : Bool) {p : ℝ × ℝ} (hp : p ∈ support (clipEnds k radius r))
+    (hbox : inPointBox (k • (if b then r[r.length - 1] else r[0])) radius p) :
+    ∃ c : Bool, ∃ x, (if c then r[r.length - 1] else r[0]) = (if b then r[r.length - 1] else r[0]) ∧
+      (if c then (clipEnds k radius r).getLast? else (clipEnds k radius r).head?) = some x ∧
+      p = realPoint x := by
+  obtain ⟨s, t, hs, ht, hst, he⟩ := toPolygonalRoute_clipEnds hr ho hrad hscale
+  let a := dilateRoute k r
+  have ha : a.length = r.length := List.length_map _
+  let P := toPolygonalRoute a (by omega)
+  let C := toPolygonalRoute (clipEnds k radius r) (by simpa [length_clipEnds] using hr)
+  change C = P.cutEnds s t at he
+  let z := Complex.equivRealProdCLM.symm p
+  have hz : z ∈ C.support := (mem_support_toPolygonalRoute _ _ z).mpr (by simpa [z] using hp)
+  rw [he] at hz
+  obtain ⟨i, u, hu, hu'⟩ := ((P.cutEnds s t).mem_support_iff _).mp hz
+  let j : Fin (toPolygonalRoute r hr).segments := ⟨i.val, by
+    have hi : i.val < a.length - 2 + 1 := i.isLt
+    change i.val < r.length - 2 + 1
+    omega⟩
+  have hj := toPolygonalRoute_segment_succ_lt r hr j
+  have ht' := P.cutTime_mem hs.le ht.le hst i hu
+  have hpoint : p = Complex.equivRealProdCLM ((P.cutEnds s t).eval i u) := by
+    simp only [hu', z, ContinuousLinearEquiv.apply_symm_apply]
+  have hseg : p ∈ segment (k • r[j.val]) (k • r[j.val + 1]) := by
+    have heval := P.eval_cutEnds s t i u
+    rw [hpoint, heval]
+    have hh := segment_mem_toPolygonalRoute a (by omega) i ht'
+    have hja : j.val + 1 < a.length := by omega
+    change Complex.equivRealProdCLM (P.eval i (P.cutTime s t i u)) ∈
+      segment a[j.val] a[j.val + 1] at hh
+    simpa only [a, dilateRoute, List.getElem_map] using hh
+  rw [segment_nsmul] at hseg
+  obtain ⟨q, hq, heq⟩ := hseg
+  have hn := near_of_scaled_box (by omega : radius < k) (heq.symm ▸ hbox)
+  have hA := ho _ (List.getElem_mem_consecutivePairs r j.val hj)
+  let w := if b then r[r.length - 1] else r[0]
+  have hm : realPoint w ∈ segment r[j.val] r[j.val + 1] :=
+    gridPoint_mem_segment_of_near hA.1 hq hn
+  have atEnd (c : Bool) (hi : i = P.endSegment c)
+      (hw : (if c then r[r.length - 1] else r[0]) = w) :
+      ∃ x, (if c then (clipEnds k radius r).getLast? else (clipEnds k radius r).head?) = some x ∧
+        p = realPoint x := by
+    rw [hi] at hpoint
+    exact clipEnds_end_segment_box_contact hr ho hscale hs.le ht.le hst hu he c p hpoint
+      (hw.symm ▸ hbox)
+  rcases segment_index_of_endpoint_mem hS j b (by cases b <;> exact hm) with ⟨h0, h0'⟩ | ⟨h1, h1'⟩
+  · have hval : i.val = 0 := congrArg Fin.val h0
+    have hi : i = P.endSegment false := Fin.ext hval
+    obtain ⟨x, hx, hp⟩ := atEnd false hi h0'.symm
+    exact ⟨false, x, h0'.symm, hx, hp⟩
+  · have hi : i = P.endSegment true := Fin.ext (by
+      have hval : i.val = r.length - 2 := congrArg Fin.val h1
+      change i.val = a.length - 2
+      rwa [ha])
+    obtain ⟨x, hx, hp⟩ := atEnd true hi h1'.symm
+    exact ⟨true, x, h1'.symm, hx, hp⟩
+
 end Cslib.Orthogonal

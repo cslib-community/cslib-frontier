@@ -146,6 +146,30 @@ theorem support_cutEnds_subset (p : Route) {s t : ℝ}
   let ⟨i, u, hu, h⟩ := ((p.cutEnds s t).mem_support_iff z).mp hz
   h ▸ eval_cutEnds p s t i u ▸ p.at_mem_support i (p.cutTime_mem hs ht hst i hu)
 
+/-- A retained end segment lies on the original outgoing ray between the cut point and
+the next original listed point. This applies even if the opposite cut is on the same segment. -/
+theorem eval_cutEnds_end_mem_segment (p : Route) {s t u : ℝ}
+    (hs : 0 ≤ s) (ht : 0 ≤ t) (hst : s + t < 1) (hu : u ∈ Set.Icc 0 1) (b : Bool) :
+    (p.cutEnds s t).eval (p.endSegment b) u ∈ segment ℝ
+      ((p.cutEnds s t).endpoint b) (p.eval (p.endSegment b) (endTime b 1)) := by
+  rw [eval_cutEnds, endpoint_cutEnds]
+  let f : ℝ →ᵃ[ℝ] ℂ :=
+    AffineMap.lineMap (p.point (p.endSegment b).castSucc) (p.point (p.endSegment b).succ)
+  change f (p.cutTime s t (p.endSegment b) u) ∈
+    segment ℝ (f (endTime b (if b then t else s))) (f (endTime b 1))
+  rw [← image_segment]
+  refine ⟨_, ?_, rfl⟩
+  have h := p.cutTime_bounds hs ht hst (p.endSegment b) hu
+  have h' := p.cutTime_mem hs ht hst (p.endSegment b) hu
+  cases b
+  · rw [show endTime false (if false then t else s) = s from rfl,
+      show endTime false 1 = 1 from rfl, segment_eq_Icc (by linarith)]
+    exact ⟨by simpa [endSegment, cutLower] using h.1, h'.2⟩
+  · rw [show endTime true (if true then t else s) = 1 - t from rfl,
+      show endTime true 1 = 0 by norm_num [endTime], segment_symm,
+      segment_eq_Icc (by linarith)]
+    exact ⟨h'.1, by simpa [endSegment, cutUpper, segments] using h.2⟩
+
 /-- If every retained segment has positive width within the unit interval, equal original
 chain positions give equal restricted positions, including at shared segment endpoints. -/
 theorem position_cutEnds_eq_of_source_position_eq {p : Route} {s t u v : ℝ}
