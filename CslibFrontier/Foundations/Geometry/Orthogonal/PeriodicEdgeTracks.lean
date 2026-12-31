@@ -168,4 +168,72 @@ theorem core_orthogonal [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.l
       all_goals simp [AxisAligned]
       all_goals omega
 
+private theorem core_points_in_cell_span [DecidableEq V] (hG : G.IsWellFormed)
+    (i : Fin G.edges.length) (step : Point) (hstep : step = 0 ∨ UnitVector step) :
+    ∀ p ∈ core i step,
+      min 0 ((period G : ℤ) * step.1) ≤ p.1 ∧
+      p.1 ≤ period G + max 0 ((period G : ℤ) * step.1) ∧
+      min 0 ((period G : ℤ) * step.2) ≤ p.2 ∧
+      p.2 ≤ period G + max 0 ((period G : ℤ) * step.2) := by
+  have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
+  have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
+  have hg := gateColumn_bounds G i
+  have hl := trackRow_bounds i false
+  have hh := trackRow_bounds i true
+  have hM : 0 ≤ (period G : ℤ) := by omega
+  rcases hstep with rfl | hp
+  · simp only [Prod.zero_eq_mk, core, sourceColumn, targetColumn, mul_zero, add_zero,
+      min_self, max_self, List.mem_cons, List.not_mem_nil, or_false]
+    intro p hp
+    rcases hp with rfl | rfl | rfl | rfl <;> omega
+  · rcases hp with rfl | rfl | rfl | rfl
+    all_goals simp only [core, sourceColumn, targetColumn, mul_zero, add_zero, mul_one, mul_neg_one]
+    all_goals try split
+    all_goals
+      simp only [min_self, max_self, add_zero, List.mem_cons, List.not_mem_nil, or_false]
+      intro p hp
+      repeat' rcases hp with rfl | hp
+      all_goals omega
+
+/-- A local core stays in the union of the two closed endpoint cells. -/
+theorem core_support_in_endpoint_cells [DecidableEq V] (hG : G.IsWellFormed)
+    (i : Fin G.edges.length) (step : Point) (hstep : step = 0 ∨ UnitVector step)
+    {p : ℝ × ℝ} (hp : p ∈ support (core i step)) :
+    (0 ≤ p.1 ∧ p.1 ≤ period G ∧ 0 ≤ p.2 ∧ p.2 ≤ period G) ∨
+      ((period G : ℝ) * step.1 ≤ p.1 ∧ p.1 ≤ (period G : ℝ) * step.1 + period G ∧
+        (period G : ℝ) * step.2 ≤ p.2 ∧ p.2 ≤ (period G : ℝ) * step.2 + period G) := by
+  have h := support_bounds_of_points (core_points_in_cell_span hG i step hstep) hp
+  simp only [Int.cast_min, Int.cast_max, Int.cast_add, Int.cast_mul, Int.cast_natCast,
+    Int.cast_zero] at h
+  rcases hstep with rfl | hstep
+  · left
+    simpa using h
+  · have hM : (0 : ℝ) ≤ period G := Nat.cast_nonneg _
+    rcases hstep with rfl | rfl | rfl | rfl
+    all_goals
+      simp only [Int.cast_zero, Int.cast_one, Int.cast_neg,
+        mul_zero, mul_one, mul_neg, add_zero, zero_add, min_self, max_self, neg_add_cancel,
+        min_eq_left hM, max_eq_right hM, min_eq_right (neg_nonpos.mpr hM),
+        max_eq_left (neg_nonpos.mpr hM)] at h ⊢
+    · by_cases hx : p.1 ≤ period G
+      · left
+        exact ⟨h.1, hx, h.2.2.1, h.2.2.2⟩
+      · right
+        exact ⟨le_of_not_ge hx, h.2.1, h.2.2.1, h.2.2.2⟩
+    · by_cases hx : 0 ≤ p.1
+      · left
+        exact ⟨hx, h.2.1, h.2.2.1, h.2.2.2⟩
+      · right
+        exact ⟨h.1, le_of_not_ge hx, h.2.2.1, h.2.2.2⟩
+    · by_cases hy : p.2 ≤ period G
+      · left
+        exact ⟨h.1, h.2.1, h.2.2.1, hy⟩
+      · right
+        exact ⟨h.1, h.2.1, le_of_not_ge hy, h.2.2.2⟩
+    · by_cases hy : 0 ≤ p.2
+      · left
+        exact ⟨h.1, h.2.1, hy, h.2.2.2⟩
+      · right
+        exact ⟨h.1, h.2.1, h.2.2.1, le_of_not_ge hy⟩
+
 end Cslib.Orthogonal.PeriodicEdgeTracks
