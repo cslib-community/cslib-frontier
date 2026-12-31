@@ -35,7 +35,7 @@ preparation cost includes both computations and both rewinds.
 This uses Christian Reitwiessner's `PairEncoding` interface and output-to-word compiler.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.PairEncoding
 
