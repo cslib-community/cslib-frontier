@@ -37,7 +37,7 @@ The lower bound in (h) uses a decomposition of `L₁` into unambiguous members
 `x y₁* z₁ ⋯ y_s* z_s y* z`, in which each word determines its exponents. If `L₁` has `Ω(nᵏ)` words
 of length `m n`, a member with at least `k + 1` stars has a word of length `m n`. Changing the first
 `s` exponents by multiples of `|y|` and compensating with the exponent of `y` gives `Ω(nˢ)` words of
-length `m n` in which `y*` covers all positions from `n - |y|` on. Such words are determined by
+length `m n` in which the part before `y*` ends by position `n`. Such words are determined by
 their prefixes of length `n`, which lie in `(1/m)(L₁)`.
 
 ## Main results
@@ -426,142 +426,78 @@ private theorem starChainWord_concat (x y z : List α) (l : List (List α × Lis
     obtain ⟨y', z'⟩ := p
     simp only [List.cons_append, starChainWord, ih, List.length_cons, List.append_assoc]
 
-/-- The weight `t 0 * |y₁| + t 1 * |y₂| + ⋯` of exponents `t` for `[(y₁, z₁), (y₂, z₂), …]`. -/
-private def chainWeight : List (List α × List α) → (ℕ → ℕ) → ℕ
-  | [], _ => 0
-  | (y, _) :: l, t => t 0 * y.length + chainWeight l fun i => t (i + 1)
-
-private theorem length_starChainWord_add (x : List α) (l : List (List α × List α))
-    (a b : ℕ → ℕ) : (starChainWord x l fun i => a i + b i).length =
-      (starChainWord x l a).length + chainWeight l b := by
-  induction l generalizing x a b with
-  | nil => simp [starChainWord, chainWeight]
-  | cons p l ih =>
-    obtain ⟨y, z⟩ := p
-    have := ih z (fun i => a (i + 1)) (fun i => b (i + 1))
-    simp only [starChainWord, chainWeight, List.length_append, wordPow_length] at this ⊢
-    rw [this]
-    ring
-
-private theorem chainWeight_mul (l : List (List α × List α)) (d : ℕ) (t : ℕ → ℕ) :
-    chainWeight l (fun i => d * t i) = d * chainWeight l t := by
-  induction l generalizing t with
-  | nil => rfl
-  | cons p l ih =>
-    obtain ⟨y, z⟩ := p
-    simp only [chainWeight, ih]
-    ring
-
-private theorem chainWeight_le {l : List (List α × List α)} {t : ℕ → ℕ} {R : ℕ}
-    (h : ∀ i < l.length, t i ≤ R) : chainWeight l t ≤ R * chainWeight l fun _ => 1 := by
-  induction l generalizing t with
-  | nil => simp [chainWeight]
-  | cons p l ih =>
-    obtain ⟨y, z⟩ := p
-    have h0 := Nat.mul_le_mul_right y.length (h 0 (by simp))
-    have := ih (t := fun i => t (i + 1)) fun i hi => h (i + 1) (by simpa using hi)
-    simp only [chainWeight] at this ⊢
-    nlinarith
-
-/-- The letters of `u yᶠ z` inside `yᶠ`. -/
-private theorem getElem?_wordPow_mid {u y z : List α} {f i : ℕ} (hy : 0 < y.length)
-    (hi₁ : u.length ≤ i) (hi₂ : i < u.length + f * y.length) :
-    (u ++ wordPow y f ++ z)[i]? = y[(i - u.length) % y.length]? := by
-  have hl : (u ++ wordPow y f).length = u.length + f * y.length := by simp [wordPow_length]
-  rw [List.getElem?_append_left (l₁ := u ++ wordPow y f) (by rw [hl]; omega),
-    List.getElem?_append_right (l₁ := u) hi₁,
-    List.getElem?_eq_getElem (l := wordPow y f) (by rw [wordPow_length]; omega),
-    wordPow_getElem hy, List.getElem?_eq_getElem]
-
-/-- Inside `yᶠ`, past its first period, the letters of `u yᶠ z` repeat with period `|y|`. -/
-private theorem getElem?_wordPow_sub {u y z : List α} {f i : ℕ}
-    (hi₁ : u.length + y.length ≤ i) (hi₂ : i < u.length + f * y.length) :
-    (u ++ wordPow y f ++ z)[i]? = (u ++ wordPow y f ++ z)[i - y.length]? := by
-  have hy : 0 < y.length := Nat.pos_of_ne_zero fun h => by rw [h] at hi₁ hi₂; omega
-  rw [getElem?_wordPow_mid hy (by omega) hi₂, getElem?_wordPow_mid hy (by omega) (by omega),
-    show i - u.length = i - y.length - u.length + y.length by omega, Nat.add_mod_right]
-
-/-- Words `u yᶠ z` and `u' yᶠ' z` of the same length with `|u| + |y|, |u'| + |y| ≤ n` and the same
-prefix of length `n` are equal. -/
-private theorem eq_of_take_eq {u u' y z : List α} {f f' n : ℕ}
-    (hu : u.length + y.length ≤ n) (hu' : u'.length + y.length ≤ n)
-    (hlen : u.length + f * y.length = u'.length + f' * y.length)
+/-- Words `u yᶠ z` and `u' yᶠ' z` of the same length with `|u|, |u'| ≤ n` and the same prefix of
+length `n` are equal. -/
+private theorem eq_of_take_eq {u u' y z : List α} {f f' n : ℕ} (hu : u.length ≤ n)
+    (hu' : u'.length ≤ n) (hlen : u.length + f * y.length = u'.length + f' * y.length)
     (h : (u ++ wordPow y f ++ z).take n = (u' ++ wordPow y f' ++ z).take n) :
     u ++ wordPow y f ++ z = u' ++ wordPow y f' ++ z := by
-  refine List.ext_getElem? fun i => ?_
-  induction i using Nat.strong_induction_on with
-  | _ i ih =>
-    by_cases hin : i < n
-    · rw [← List.getElem?_take_of_lt hin, h, List.getElem?_take_of_lt hin]
-    by_cases hiz : i < u.length + f * y.length
-    · have hy : 0 < y.length := Nat.pos_of_ne_zero fun h0 => by rw [h0] at hiz hu; omega
-      rw [getElem?_wordPow_sub (u := u) (f := f) (z := z) (i := i) (by omega) hiz,
-        getElem?_wordPow_sub (u := u') (f := f') (z := z) (i := i) (by omega) (by omega)]
-      exact ih (i - y.length) (by omega)
-    · have hl : (u ++ wordPow y f).length = u.length + f * y.length := by simp [wordPow_length]
-      have hl' : (u' ++ wordPow y f').length = u'.length + f' * y.length := by
-        simp [wordPow_length]
-      rw [List.getElem?_append_right (l₁ := u ++ wordPow y f) (by rw [hl]; omega),
-        List.getElem?_append_right (l₁ := u' ++ wordPow y f') (by rw [hl']; omega), hl, hl', hlen]
+  wlog hf : f' ≤ f generalizing u u' f f'
+  · exact (this hu' hu hlen.symm h.symm (by omega)).symm
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le' hf
+  have hl : (u ++ wordPow y j).length = u'.length := by
+    simp only [List.length_append, wordPow_length]
+    rw [add_mul] at hlen
+    omega
+  have h' := congrArg (List.take u'.length) h
+  simp only [List.take_take, min_eq_left hu', wordPow_add, List.append_assoc] at h'
+  rw [← List.append_assoc, List.take_left' hl, List.take_left' rfl] at h'
+  rw [← h', wordPow_add]
+  simp only [List.append_assoc]
 
-/-- The last loop of an unambiguous `x y₁* z₁ ⋯ y_m* z_m` is nonempty. -/
-private theorem length_pos_of_starChainUnambiguous {x y z : List α}
-    {l : List (List α × List α)} (hu : StarChainUnambiguous x (l ++ [(y, z)])) : 0 < y.length := by
-  refine Nat.pos_of_ne_zero fun h => ?_
-  have hw : starChainWord x (l ++ [(y, z)]) (fun _ => 0) =
-      starChainWord x (l ++ [(y, z)]) (fun i => if i = l.length then 1 else 0) := by
-    rw [starChainWord_concat, starChainWord_concat, List.eq_nil_of_length_eq_zero h, wordPow_nil,
-      wordPow_nil]
-    congr 2
-    exact starChainWord_congr fun i hi => by simp [Nat.ne_of_lt hi]
-  simpa using hu _ _ hw l.length (by simp)
+private theorem length_starChainWord_add_mul (x : List α) (l : List (List α × List α))
+    (a b : ℕ → ℕ) (d : ℕ) : (starChainWord x l fun i => a i + d * b i).length =
+      (starChainWord x l fun _ => 0).length + ∑ i : Fin l.length, a i * l[(i : ℕ)].1.length +
+        d * ∑ i : Fin l.length, b i * l[(i : ℕ)].1.length := by
+  rw [length_starChainWord, add_assoc, Finset.mul_sum, ← Finset.sum_add_distrib]
+  exact congrArg _ (Finset.sum_congr rfl fun i _ => by ring)
 
-/-- Splitting the exponents of `y₁, …, y_s` in `x y₁* z₁ ⋯ y_s* z_s y* z` into residues modulo
-`|y|` and multiples of `|y|`. -/
-private theorem length_starChainWord_mod (x y z : List α) (l : List (List α × List α))
-    (e₀ : ℕ → ℕ) (hd : 0 < y.length) :
-    (starChainWord x l fun i => e₀ i % y.length).length ≤
-        (starChainWord x l fun _ => 0).length + y.length * chainWeight l (fun _ => 1) ∧
-      (starChainWord x (l ++ [(y, z)]) e₀).length =
-        (starChainWord x l fun i => e₀ i % y.length).length +
-          y.length * (chainWeight l (fun i => e₀ i / y.length) + e₀ l.length) + z.length := by
-  constructor
-  · have := length_starChainWord_add x l (fun _ => 0) fun i => e₀ i % y.length
-    simp only [zero_add] at this
-    rw [this]
-    exact Nat.add_le_add_left (chainWeight_le fun i _ => (Nat.mod_lt _ hd).le) _
-  · have := length_starChainWord_add x l (fun i => e₀ i % y.length)
-      fun i => y.length * (e₀ i / y.length)
-    simp only [Nat.mod_add_div, chainWeight_mul] at this
-    rw [starChainWord_concat, List.length_append, List.length_append, this, wordPow_length]
-    ring
+private theorem length_starChainWord_concat_mod (x y z : List α) (l : List (List α × List α))
+    (e : ℕ → ℕ) : (starChainWord x (l ++ [(y, z)]) e).length =
+      (starChainWord x l fun _ => 0).length +
+        ∑ i : Fin l.length, e i % y.length * l[(i : ℕ)].1.length + y.length *
+          (∑ i : Fin l.length, e i / y.length * l[(i : ℕ)].1.length + e l.length) + z.length := by
+  have := length_starChainWord_add_mul x l (e · % y.length) (e · / y.length) y.length
+  rw [show (fun i => e i % y.length + y.length * (e i / y.length)) = e from
+    funext fun i => Nat.mod_add_div _ _] at this
+  rw [starChainWord_concat, List.length_append, List.length_append, this, wordPow_length]
+  ring
+
+private theorem sum_mul_length_le (l : List (List α × List α)) {g : ℕ → ℕ} {R : ℕ}
+    (h : ∀ i < l.length, g i ≤ R) : ∑ i : Fin l.length, g i * l[(i : ℕ)].1.length ≤
+      R * ∑ i : Fin l.length, l[(i : ℕ)].1.length := by
+  rw [Finset.mul_sum]
+  exact Finset.sum_le_sum fun i _ => Nat.mul_le_mul_right _ (h i i.isLt)
 
 /-- Words of an unambiguous `x y₁* z₁ ⋯ y_s* z_s y* z` of length `N`: the exponents of `y₁, …, y_s`
 range over residues modulo `|y|` plus `|y|` times `t ∈ {0, …, R}ˢ`, and `y*` takes up the rest. If
-these words leave the last period of `y` before position `n`, their prefixes of length `n` are
+the part before `y*` of these words always ends by position `n`, their prefixes of length `n` are
 distinct, so there are at least `(R + 1) ^ s` of them. -/
 private theorem pow_le_ncard_take_of_le {x y z : List α} {l : List (List α × List α)}
     (hu : StarChainUnambiguous x (l ++ [(y, z)])) {e₀ : ℕ → ℕ} {n R : ℕ}
     (hn : n + z.length ≤ (starChainWord x (l ++ [(y, z)]) e₀).length)
-    (hR : (starChainWord x l fun _ => 0).length + (R + 1) * (y.length * chainWeight l fun _ => 1) +
-      y.length ≤ n) :
+    (hR : (starChainWord x l fun _ => 0).length +
+      (R + 1) * (y.length * ∑ i : Fin l.length, l[(i : ℕ)].1.length) ≤ n) :
     (R + 1) ^ l.length ≤ ((·.take n) '' {w | w ∈ starChain x (l ++ [(y, z)]) ∧
       w.length = (starChainWord x (l ++ [(y, z)]) e₀).length}).ncard := by
   set d := y.length
-  have hd : 0 < d := length_pos_of_starChainUnambiguous hu
-  set W₁ := chainWeight l fun _ => 1
+  have hd : 0 < d := List.length_pos_iff.2 (by simpa using hu.ne_nil (i := l.length) (by simp))
+  set W₁ := ∑ i : Fin l.length, l[(i : ℕ)].1.length
+  set D₀ := (starChainWord x l fun _ => 0).length
+  let σ : (ℕ → ℕ) → ℕ := fun g => ∑ i : Fin l.length, g i * l[(i : ℕ)].1.length
+  have hσ : ∀ a b : ℕ → ℕ, (starChainWord x l fun i => a i + d * b i).length =
+      D₀ + σ a + d * σ b := fun a b => length_starChainWord_add_mul x l a b d
   let r : ℕ → ℕ := fun i => e₀ i % d
+  let q : ℕ → ℕ := fun i => e₀ i / d
   let T : (Fin l.length → Fin (R + 1)) → ℕ → ℕ := fun t i =>
     if h : i < l.length then t ⟨i, h⟩ else 0
-  have hT : ∀ t, chainWeight l (T t) ≤ R * W₁ := fun t => chainWeight_le fun i hi => by
+  have hT : ∀ t, σ (T t) ≤ R * W₁ := fun t => sum_mul_length_le l fun i hi => by
     simpa [T, hi] using Nat.le_of_lt_succ (t ⟨i, hi⟩).isLt
-  have hU : ∀ t, (starChainWord x l fun i => r i + d * T t i).length =
-      (starChainWord x l r).length + d * chainWeight l (T t) := fun t => by
-    rw [length_starChainWord_add, chainWeight_mul]
-  obtain ⟨hr, hN⟩ := length_starChainWord_mod x y z l e₀ hd
-  let f : (Fin l.length → Fin (R + 1)) → ℕ := fun t =>
-    chainWeight l (fun i => e₀ i / d) + e₀ l.length - chainWeight l (T t)
-  have hf : ∀ t, chainWeight l (T t) ≤ chainWeight l (fun i => e₀ i / d) + e₀ l.length := fun t =>
+  have hr : σ r ≤ d * W₁ := sum_mul_length_le l fun i _ => (Nat.mod_lt _ hd).le
+  have hN : (starChainWord x (l ++ [(y, z)]) e₀).length =
+      D₀ + σ r + d * (σ q + e₀ l.length) + z.length := length_starChainWord_concat_mod x y z l e₀
+  let f : (Fin l.length → Fin (R + 1)) → ℕ := fun t => σ q + e₀ l.length - σ (T t)
+  have hf : ∀ t, σ (T t) ≤ σ q + e₀ l.length := fun t =>
     Nat.le_of_mul_le_mul_left (by nlinarith [Nat.mul_le_mul_left d (hT t)]) hd
   let E : (Fin l.length → Fin (R + 1)) → ℕ → ℕ := fun t i =>
     if i < l.length then r i + d * T t i else f t
@@ -570,17 +506,15 @@ private theorem pow_le_ncard_take_of_le {x y z : List α} {l : List (List α × 
     rw [starChainWord_concat, starChainWord_congr (e' := fun i => r i + d * T t i)
       fun i hi => by simp [E, hi]]
     simp [E]
-  have hlen : ∀ t, (starChainWord x (l ++ [(y, z)]) (E t)).length =
-      (starChainWord x (l ++ [(y, z)]) e₀).length := fun t => by
-    have hft : f t + chainWeight l (T t) = chainWeight l (fun i => e₀ i / d) + e₀ l.length :=
-      Nat.sub_add_cancel (hf t)
-    rw [hE, hN, List.length_append, List.length_append, hU, wordPow_length, ← hft]
-    ring
-  have hU' : ∀ t, (starChainWord x l fun i => r i + d * T t i).length + d ≤ n := fun t => by
-    nlinarith [hU t, Nat.mul_le_mul_left d (hT t)]
   have hl' : ∀ t, (starChainWord x l fun i => r i + d * T t i).length + f t * d + z.length =
       (starChainWord x (l ++ [(y, z)]) e₀).length := fun t => by
-    rw [← hlen t, hE, List.length_append, List.length_append, wordPow_length]
+    rw [hN, hσ, ← Nat.sub_add_cancel (hf t)]
+    ring
+  have hlen : ∀ t, (starChainWord x (l ++ [(y, z)]) (E t)).length =
+      (starChainWord x (l ++ [(y, z)]) e₀).length := fun t => by
+    rw [hE, List.length_append, List.length_append, wordPow_length, hl' t]
+  have hU' : ∀ t, (starChainWord x l fun i => r i + d * T t i).length ≤ n := fun t => by
+    nlinarith [hσ r (T t), Nat.mul_le_mul_left d (hT t)]
   have hinj : Function.Injective fun t => (starChainWord x (l ++ [(y, z)]) (E t)).take n := by
     intro t t' h
     simp only at h
@@ -589,9 +523,7 @@ private theorem pow_le_ncard_take_of_le {x y z : List α} {l : List (List α × 
       have h₂ := hl' t'
       rw [hE, hE] at h ⊢
       exact eq_of_take_eq (hU' t) (hU' t') (show _ + f t * d = _ + f t' * d by omega) h
-    funext i
-    have := hu _ _ hw i (by simp)
-    exact Fin.ext (by simpa [E, T, i.isLt, hd.ne'] using this)
+    exact funext fun i => Fin.ext (by simpa [E, T, i.isLt, hd.ne'] using hu _ _ hw i (by simp))
   calc (R + 1) ^ l.length =
         (Set.range fun t => (starChainWord x (l ++ [(y, z)]) (E t)).take n).ncard := by
         rw [← Set.image_univ, Set.ncard_image_of_injective _ hinj, Set.ncard_univ,
@@ -605,34 +537,35 @@ private theorem pow_le_ncard_take_of_le {x y z : List α} {l : List (List α × 
 /-- An unambiguous `x y₁* z₁ ⋯ y_m* z_m` with a word of length `N` has `Ω(n ^ (m - 1))` prefixes of
 length `n` of its words of length `N`, as long as `N ≥ n + Z` for a constant `Z`. -/
 private theorem exists_pow_le_ncard_take {x : List α} {l : List (List α × List α)}
-    (hu : StarChainUnambiguous x l) (hl : l ≠ []) :
+    (hu : StarChainUnambiguous x l) :
     ∃ K Z, ∀ n N, n + Z ≤ N → (∃ w ∈ starChain x l, w.length = N) →
       (n + 1) ^ (l.length - 1) ≤
         K * ((·.take n) '' {w | w ∈ starChain x l ∧ w.length = N}).ncard := by
-  obtain ⟨l, ⟨y, z⟩, rfl⟩ : ∃ l' p, l = l' ++ [p] :=
-    ⟨l.dropLast, l.getLast hl, (List.dropLast_append_getLast hl).symm⟩
+  have hpos : ∀ n N, (∃ w ∈ starChain x l, w.length = N) →
+      1 ≤ ((·.take n) '' {w | w ∈ starChain x l ∧ w.length = N}).ncard := fun n N ⟨w, hw, hl⟩ =>
+    (Set.ncard_pos ((finite_setOf_mem_starChain _ _ _).image _)).2 ⟨_, w, ⟨hw, hl⟩, rfl⟩
+  rcases l.eq_nil_or_concat with rfl | ⟨l, ⟨y, z⟩, rfl⟩
+  · exact ⟨1, 0, fun n N _ hw => by simpa using hpos n N hw⟩
+  simp only [List.concat_eq_append] at hu hpos ⊢
   set d := y.length
-  set W₁ := chainWeight l fun _ => 1
+  set W₁ := ∑ i : Fin l.length, l[(i : ℕ)].1.length
   set B := (starChainWord x l fun _ => 0).length + d * W₁ with hB
-  refine ⟨(2 * (B + d) + 1) ^ l.length, z.length, fun n N hnN ⟨w₀, hw₀, hlen₀⟩ => ?_⟩
+  refine ⟨(2 * B + 1) ^ l.length, z.length, fun n N hnN ⟨w₀, hw₀, hlen₀⟩ => ?_⟩
   simp only [List.length_append, List.length_singleton, Nat.add_sub_cancel]
   obtain ⟨e₀, rfl⟩ := exists_eq_starChainWord hw₀
-  by_cases hn : n < B + d
-  · have : 1 ≤ ((·.take n) '' {w | w ∈ starChain x (l ++ [(y, z)]) ∧ w.length = N}).ncard :=
-      (Set.ncard_pos ((finite_setOf_mem_starChain _ _ _).image _)).2
-        ⟨_, starChainWord x (l ++ [(y, z)]) e₀, ⟨hw₀, hlen₀⟩, rfl⟩
-    calc (n + 1) ^ l.length ≤ (2 * (B + d) + 1) ^ l.length := Nat.pow_le_pow_left (by omega) _
-      _ ≤ _ := Nat.le_mul_of_pos_right _ this
-  · set R := (n - (B + d)) / (d * W₁ + 1)
-    have hR : R * (d * W₁ + 1) ≤ n - (B + d) := Nat.div_mul_le_self _ _
-    have hR' : n - (B + d) < (R + 1) * (d * W₁ + 1) :=
+  by_cases hn : n < B
+  · calc (n + 1) ^ l.length ≤ (2 * B + 1) ^ l.length := Nat.pow_le_pow_left (by omega) _
+      _ ≤ _ := Nat.le_mul_of_pos_right _ (hpos n N ⟨_, hw₀, hlen₀⟩)
+  · set R := (n - B) / (d * W₁ + 1)
+    have hR : R * (d * W₁ + 1) ≤ n - B := Nat.div_mul_le_self _ _
+    have hR' : n - B < (R + 1) * (d * W₁ + 1) :=
       Nat.lt_mul_of_div_lt (Nat.lt_succ_self _) (by omega)
-    have hsub : n - (B + d) + (B + d) = n := Nat.sub_add_cancel (by omega)
+    have hsub : n - B + B = n := Nat.sub_add_cancel (by omega)
     subst hlen₀
-    calc (n + 1) ^ l.length ≤ ((2 * (B + d) + 1) * (R + 1)) ^ l.length :=
-          Nat.pow_le_pow_left (by nlinarith) _
-      _ = (2 * (B + d) + 1) ^ l.length * (R + 1) ^ l.length := mul_pow _ _ _
-      _ ≤ _ := Nat.mul_le_mul_left _ (pow_le_ncard_take_of_le hu (by omega) (by nlinarith))
+    refine (Nat.pow_le_pow_left (by nlinarith : n + 1 ≤ (2 * B + 1) * (R + 1)) _).trans ?_
+    rw [mul_pow]
+    exact Nat.mul_le_mul_left _ (pow_le_ncard_take_of_le hu (by omega)
+      (show _ + (R + 1) * (d * W₁) ≤ n by nlinarith))
 
 /-- If a finite union of languages `x y₁* z₁ ⋯ y_m* z_m` has at least `(n + 1) ^ k / D` words of
 length `n` for `k ≥ 1` and `n + 1 > D · N`, then a member with at least `k + 1` stars has a word of
@@ -641,21 +574,19 @@ private theorem exists_mem_starChain_of_pow_le {N : ℕ} {x : Fin N → List α}
     {l : Fin N → List (List α × List α)} {k D n : ℕ} (hk : 1 ≤ k)
     (hD : (n + 1) ^ k ≤ D * density (⨆ i, starChain (x i) (l i)) n) (hn : D * N < n + 1) :
     ∃ i, k + 1 ≤ (l i).length ∧ ∃ w ∈ starChain (x i) (l i), w.length = n := by
-  by_contra hne
-  push Not at hne
-  have hle : ∀ i, density (starChain (x i) (l i)) n ≤ (n + 1) ^ (k - 1) := fun i => by
-    by_cases hi : k + 1 ≤ (l i).length
-    · have : {w | w ∈ starChain (x i) (l i) ∧ w.length = n} = ∅ :=
+  obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+  by_contra! hne
+  have hle : ∀ i, density (starChain (x i) (l i)) n ≤ (n + 1) ^ k := fun i => by
+    by_cases hi : k + 2 ≤ (l i).length
+    · have he : {w | w ∈ starChain (x i) (l i) ∧ w.length = n} = ∅ :=
         Set.eq_empty_of_forall_notMem fun w hw => hne i hi w hw.1 hw.2
-      simp [density, this]
+      simp [density, he]
     · exact (density_starChain_le _ _ n).trans (Nat.pow_le_pow_right (by omega) (by omega))
-  have h1 := (density_iSup_le _ n).trans (Finset.sum_le_sum fun i _ => hle i)
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at h1
-  have h2 : (n + 1) ^ k = (n + 1) * (n + 1) ^ (k - 1) := by
-    rw [← pow_succ']; congr 1; omega
-  have h3 : (n + 1) * (n + 1) ^ (k - 1) ≤ D * N * (n + 1) ^ (k - 1) := by
-    rw [← h2, mul_assoc]; exact hD.trans (Nat.mul_le_mul_left _ h1)
-  have := Nat.le_of_mul_le_mul_right h3 (by positivity)
+  have h1 := hD.trans (Nat.mul_le_mul_left D
+    ((density_iSup_le _ n).trans (Finset.sum_le_sum fun i _ => hle i)))
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, pow_succ] at h1
+  have := Nat.le_of_mul_le_mul_right (a := n + 1) (b := D * N) (c := (n + 1) ^ k) (by linarith)
+    (by positivity)
   omega
 
 /-- `(1/m)(L) = L` for `m ≤ 1`. -/
@@ -677,36 +608,26 @@ theorem pow_le_density_fractionalPart [Finite α] {L : _root_.Language α} (hL :
     ∃ D' N', ∀ n, N' ≤ n → (n + 1) ^ k ≤ D' * density (fractionalPart 1 m L) n := by
   rcases (by omega : m ≤ 1 ∨ 2 ≤ m) with hm1 | hm2
   · exact ⟨D, N, by simpa [fractionalPart_one_of_le_one L hm1] using hD⟩
-  have hm : 1 ≤ m := by omega
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · refine ⟨1, N, fun n hn => ?_⟩
-    have := one_le_density_fractionalPart (L := L) hm (fun n hn => Nat.pos_of_ne_zero fun h => by
-      simpa [h] using hD n hn) hn
-    simpa using this
+  · exact ⟨1, N, fun n hn => by
+      simpa using one_le_density_fractionalPart (L := L) (N := N) (by omega)
+        (fun n' hn' => Nat.pos_of_ne_zero fun h => by simpa [h] using hD n' hn') hn⟩
   obtain ⟨M, x, l, hu, rfl⟩ := IsRegular.exists_iSup_starChain_unambiguous hL hp
-  have hK : ∀ i, ∃ K Z, l i ≠ [] → ∀ n N, n + Z ≤ N →
-      (∃ w ∈ starChain (x i) (l i), w.length = N) → (n + 1) ^ ((l i).length - 1) ≤
-        K * ((·.take n) '' {w | w ∈ starChain (x i) (l i) ∧ w.length = N}).ncard := fun i => by
-    by_cases h : l i = []
-    · exact ⟨0, 0, fun h' => absurd h h'⟩
-    · obtain ⟨K, Z, hKZ⟩ := exists_pow_le_ncard_take (hu i) h
-      exact ⟨K, Z, fun _ => hKZ⟩
-  choose K Z hKZ using hK
+  choose K Z hKZ using fun i => exists_pow_le_ncard_take (hu i)
   refine ⟨univ.sup K, N + univ.sup Z + D * M + 1, fun n hn => ?_⟩
   have hmn : n ≤ m * n := Nat.le_mul_of_pos_left n (by omega)
   obtain ⟨i, hi, w, hw, hwl⟩ :=
     exists_mem_starChain_of_pow_le hk (hD (m * n) (by omega)) (by omega)
-  have hZ := Finset.le_sup (f := Z) (mem_univ i)
-  have h1 := hKZ i (by rintro h; simp [h] at hi) n (m * n) (by nlinarith) ⟨w, hw, hwl⟩
+  have h1 := hKZ i n (m * n)
+    (by have := Finset.le_sup (f := Z) (mem_univ i); nlinarith) ⟨w, hw, hwl⟩
   calc (n + 1) ^ k ≤ (n + 1) ^ ((l i).length - 1) := Nat.pow_le_pow_right (by omega) (by omega)
     _ ≤ _ := h1
     _ ≤ univ.sup K * density (fractionalPart 1 m (⨆ i, starChain (x i) (l i))) n := by
       refine Nat.mul_le_mul (Finset.le_sup (mem_univ i))
         (Set.ncard_le_ncard ?_ (finite_setOf_mem_length_eq _ n))
       rintro _ ⟨v, ⟨hv, hvl⟩, rfl⟩
-      refine ⟨take_mem_fractionalPart hm (_root_.Language.mem_iSup.2 ⟨i, hv⟩) hvl, ?_⟩
-      rw [List.length_take, hvl]
-      exact min_eq_left hmn
+      exact ⟨take_mem_fractionalPart (by omega) (_root_.Language.mem_iSup.2 ⟨i, hv⟩) hvl, by
+        rw [List.length_take, hvl, min_eq_left hmn]⟩
 
 /-- The image of `x y₁* z₁ ⋯ y_m* z_m` under a morphism is a language of the same form. -/
 private theorem image_starChain {β : Type*} (f : _root_.Language.Hom α β) (x : List α)

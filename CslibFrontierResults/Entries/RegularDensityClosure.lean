@@ -63,8 +63,8 @@ register_result "regular-density-operations" where
 
 register_result "regular-density-fractional-part-lower-bound" where
   title := "The lower bound for fractional parts of regular languages of polynomial density: \
-    false as printed under the infinitely-often reading, true for constant density under the \
-    strict reading"
+    false as printed under the infinitely-often reading; constant density under the strict \
+    reading (every k: regular-density-fractional-part-strict-lower-bound)"
   topic := "automata theory"
   sources := [
     { paper := Yu1997,
@@ -128,12 +128,14 @@ register_result "regular-density-fractional-part-strict-lower-bound" where
     exact upper hypothesis O(n^k) is weakened to a polynomial bound of any degree. Under the \
     infinitely-often reading the bound is false (entry \
     regular-density-fractional-part-lower-bound). The proof is original: the corollary \
-    IsRegular.exists_iSup_starChain_unambiguous refines Theorem 3.6 (p. 80) to a finite union \
-    of languages x y₁* z₁ ⋯ y_t* z_t (starChain) in which every word determines its exponents \
+    IsRegular.exists_iSup_starChain_unambiguous is a variant of Theorem 3.6 (p. 80) that adds \
+    unambiguity, with no bound on the number of stars: a finite union of languages \
+    x y₁* z₁ ⋯ y_t* z_t (starChain) in which every word determines its exponents \
     (StarChainUnambiguous), obtained from the same DFA induction. For k ≥ 1 and m ≥ 2, if \
     ρ_L(m·n) ≥ (m·n+1)^k/D and m·n+1 > D·(number of members), a member with at least k+1 \
     stars has a word of length m·n; shifting its first t-1 exponents by multiples of the \
     length of its last loop y, and compensating with the exponent of y, gives Ω(n^(t-1)) words \
-    of length m·n in which y* covers all positions from n - |y| on; such words are determined \
+    of length m·n in which the part before y* ends by position n; such words are determined \
     by their prefixes of length n, which are in (1/m)(L). For m ≤ 1, (1/m)(L) = L \
-    (fractionalPart_one_of_le_one; Yu assumes m ≥ 1); k = 0 is one_le_density_fractionalPart."
+    (fractionalPart_one_of_le_one; m ≥ 1 is implicit in Yu (x₁ ⋯ x_m)); k = 0 is \
+    one_le_density_fractionalPart."
