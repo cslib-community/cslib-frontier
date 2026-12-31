@@ -23,7 +23,7 @@ finite and the right-infinite messages, `S(K^{≤-ω})` the finite and the left-
 `S(K^{≤ζ})` all four kinds. A `≤θ`-code (Definitions 3.4 and 3.5) is a language over which every
 `≤θ`-message has a single factorization up to equivalence. As factorizations of a message have
 its kind of index set, this means being a `θ'`-code for every `θ' ≤ θ`; and since ω-codes and
-(−ω)-codes are codes (`IsOmegaCode.isUniquelyDecodable`, `isUniquelyDecodable_reverse_iff`) and
+(−ω)-codes are codes (`IsOmegaCode.isUniquelyDecodable`, `IsNegOmegaCode.isUniquelyDecodable`) and
 ζ-codes are ω-codes and (−ω)-codes (`IsZetaCode.isOmegaCode`, `IsZetaCode.isNegOmegaCode`), the
 `≤ω`-, `≤-ω`- and `≤ζ`-codes are the ω-, (−ω)- and ζ-codes. The definitions below use these.
 
@@ -260,10 +260,6 @@ theorem isLeOmegaDetecting_iff [Inhabited α] (h₀ : γ.PreservesFiniteness)
     isDetectingOn_union_iff h₀ not_sameIndex_fin_inf]
   exact ⟨fun ⟨hK, h₁, h₂⟩ => ⟨⟨hK.isUniquelyDecodable, h₁⟩, hK, h₂⟩,
     fun ⟨⟨_, h₁⟩, hK, h₂⟩ => ⟨hK, h₁, h₂⟩⟩
-
-private theorem IsNegOmegaCode.isUniquelyDecodable [Inhabited α] {K : Set (List α)}
-    (h : IsNegOmegaCode K) : IsUniquelyDecodable K :=
-  (isUniquelyDecodable_reverse_iff (K : Language α)).mp (IsOmegaCode.isUniquelyDecodable h)
 
 /-- Under `𝒫₀`, `(γ, ≤-ω)`-correcting means `(γ, *)`- and `(γ, -ω)`-correcting. -/
 theorem isLeNegOmegaCorrecting_iff [Inhabited α] (h₀ : γ.PreservesFiniteness)
