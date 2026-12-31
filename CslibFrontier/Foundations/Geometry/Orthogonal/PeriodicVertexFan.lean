@@ -805,8 +805,7 @@ theorem isLocal_replaceVertices [DecidableEq V] {D : PeriodicDrawing G}
   rw [cells, cells]
   rw [liftRoute_replaceVertices, mem_support_replaceVertexEnds] at hp
   rcases hp with hp | ⟨b, hp⟩
-  · have hsubset := support_clipEnds_subset (hD.1.liftRoute_simple e).choose (hO.lift e)
-      (by decide : 0 < (8 : ℕ)) (by decide : 2 * 8 < (32 : ℕ))
+  · have hsubset := support_clipEnds_subset (hO.lift e) (by decide : 2 * 8 < (32 : ℕ))
     exact (isLocal_iff_lift _).mp (hlocal.dilate 32) |>.2 e
       (by rw [liftRoute_dilate]; exact hsubset hp)
   · have hm := replacementAt_in_cell hD hO hG chosen ⟨e, b⟩ hp

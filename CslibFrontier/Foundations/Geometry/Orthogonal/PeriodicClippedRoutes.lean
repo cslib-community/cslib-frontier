@@ -150,7 +150,7 @@ theorem IsDrawing.clipped_route_vertexBox_contact (hD : D.IsDrawing) (hO : D.IsO
     by_contra h
     push Not at h
     exact Set.disjoint_left.mp
-      (hD.disjoint_clipped_route_vertexBox hO e v hv h.1 h.2 hr hk) hp hb
+      (hD.disjoint_clipped_route_vertexBox hO e v hv h.1 h.2 hk) hp hb
   have hends := D.liftRoute_endpoints hD.endpoints e
   let r := D.liftRoute e
   obtain ⟨hlen, hS⟩ := hD.liftRoute_simple e
