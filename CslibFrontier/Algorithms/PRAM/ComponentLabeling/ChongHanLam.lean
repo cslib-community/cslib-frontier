@@ -19,7 +19,8 @@ weights. Pull the result back through the old labels in one last gather.
 
 ## Main results
 
-* `code_spec` gives the updated partition and confines writes to labels and scratch.
+* `code_spec` gives the updated partition. Outside the labels and scratch,
+  final memory agrees with the input.
 * `backend` implements the common component labeling interface. Its scratch
   may be any region containing the supplied workspace block.
 * `limit_time` and `limit_space` account for preparation, labeling and output.
