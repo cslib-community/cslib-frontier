@@ -300,9 +300,7 @@ theorem ucSysState_updateProto
   congrArg (SystemState.mk (S := ucTypedPushSystem π A C Z κ) sE)
     (funext fun | .adv => rfl | .proto => rfl)
 
-/-- A `.partyQuery` activation of `ucProtoComp` runs `corruptRouter C (π κ C)` on `(i, x)` and
-emits its reply on `.partyReply`. -/
-theorem ucProtoComp_handle_party (i : Fin n) (x : In) (sP : (π κ C).State) :
+private theorem ucProtoComp_handle_party (i : Fin n) (x : In) (sP : (π κ C).State) :
     ((ucTypedPushSystem π A C Z κ).comp .proto).handle ⟨.partyQuery, (i, x)⟩ sP =
       (fun y => (PushOutcome.emit PushProtoOut.partyReply y.1, y.2)) <$>
         Machine.closeProgram (((UC.corruptRouter C (π κ C)).handle (.inl (i, x))).run sP) := by

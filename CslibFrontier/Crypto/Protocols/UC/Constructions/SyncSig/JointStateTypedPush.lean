@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.JointState
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -58,7 +57,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Cslib.Crypto.Protocols.UC.TypedPush
-open Turing.MultiTapeTM (ComputableInPolyTime Decoder encBits encBool encFinite encNat encUnary)
+open Turing.MultiTapeTM (ComputableInPolyTime encBits encBool encFinite encNat encUnary)
 open DolevStrong (MultiSyncSigIn multiSyncSigBackPort multiSyncSigInPort fMultiSyncSigWord)
 open scoped NNReal
 
@@ -229,7 +228,7 @@ theorem advantage_jucMultiSyncSigCompose_typedPush_le_eufCma {In Out NetQ NetR A
 open Classical in
 /-- **Conditional algebraic transfer step (caller supplies `hMap` outside
 `IsExactMultiSyncSigRegime`):** lifts EUF-CMA `Game.SuccWithin` to `ucTypedPushGame` for
-`jucMultiSyncSigProtocol` with exact `0` / `n * εF` error (no `m` or `cap` factor). -/
+`jucMultiSyncSigProtocol` with exact `0` / `(n - 1) * εF` error (no `m` or `cap` factor). -/
 theorem jucMultiSyncSig_typedPush_indistinguishableWithin_of_eufCma_reduction
     {AdvQ AdvR : Type} {UCRes FRes : Type*}
     (A : JucMultiSyncSigAdv m n AdvQ AdvR)
@@ -254,7 +253,7 @@ theorem jucMultiSyncSig_typedPush_indistinguishableWithin_of_eufCma_reduction
       (ucTypedPushGame ((fMultiSyncSigWord n rounds cap msgCap).multiSession (Fin m)).toProtocol
         (compSim (jucMultiSyncSigSim S m n rounds cap) A) fuelI) WithinUC
       (fun κ r => if ∀ t, WithinUC κ r t → IsExactMultiSyncSigRegime rounds (m * cap κ) t.corrupted
-        then 0 else ((n : ℕ) : ℝ≥0) * εF κ (mapRes κ r)) := fun κ r t hW => by
+        then 0 else ((n - 1 : ℕ) : ℝ≥0) * εF κ (mapRes κ r)) := fun κ r t hW => by
   by_cases hct : IsExactMultiSyncSigRegime rounds (m * cap κ) t.corrupted
   · rw [ucTypedPushGame_eq_ucGame _ A fuelR (hZb κ r t hW) (hA κ r t hW) (hfR κ r t hW),
       show ucTypedPushGame _ _ fuelI t κ = _ from
@@ -274,7 +273,9 @@ theorem jucMultiSyncSig_typedPush_indistinguishableWithin_of_eufCma_reduction
       (fun _ hz => by supp_cases hz [ProbComp.eval_pure]; exact hfR κ r t hW)
       (fun _ hz => by supp_cases hz [ProbComp.eval_pure]; exact hfI κ r t hW)
     simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] at hadv
-    exact hadv.trans (mul_le_mul' (Nat.cast_le.mpr (Nat.sub_le _ _))
+    have hpos : 1 ≤ t.corrupted.card := Finset.card_pos.mpr
+      (Finset.ne_empty_iff_nonempty.mp fun h0 => hct (Or.inr (Or.inr (Or.inl h0))))
+    exact hadv.trans (mul_le_mul' (Nat.cast_le.mpr (by omega))
       (hEUF κ (mapRes κ r) _ (hMap κ r t hW hct)))
 
 open Classical in
@@ -308,7 +309,7 @@ theorem jucMultiSyncSigCompose_typedPush_indistinguishableWithin_of_eufCma_reduc
         (compSim jointDemuxRelay (compSim (hybridSim (jucMultiSyncSigSim S m n rounds cap)) A))
         fuelI) WithinUC
       (fun κ r => if ∀ t, WithinUC κ r t → IsExactMultiSyncSigRegime rounds (m * cap κ) t.corrupted
-        then 0 else ((n : ℕ) : ℝ≥0) * εF κ (mapRes κ r)) := fun κ r t hW => by
+        then 0 else ((n - 1 : ℕ) : ℝ≥0) * εF κ (mapRes κ r)) := fun κ r t hW => by
   by_cases hct : IsExactMultiSyncSigRegime rounds (m * cap κ) t.corrupted
   · rw [ucTypedPushGame_eq_ucGame _ A fuelR (hZb κ r t hW) (hA κ r t hW) (hfR κ r t hW),
       show ucTypedPushGame _ _ fuelI t κ = _ from
@@ -328,7 +329,9 @@ theorem jucMultiSyncSigCompose_typedPush_indistinguishableWithin_of_eufCma_reduc
       (fun _ hz => by supp_cases hz [ProbComp.eval_pure]; exact hfR κ r t hW)
       (fun _ hz => by supp_cases hz [ProbComp.eval_pure]; exact hfI κ r t hW)
     simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind] at hadv
-    exact hadv.trans (mul_le_mul' (Nat.cast_le.mpr (Nat.sub_le _ _))
+    have hpos : 1 ≤ t.corrupted.card := Finset.card_pos.mpr
+      (Finset.ne_empty_iff_nonempty.mp fun h0 => hct (Or.inr (Or.inr (Or.inl h0))))
+    exact hadv.trans (mul_le_mul' (Nat.cast_le.mpr (by omega))
       (hEUF κ (mapRes κ r) _ (hMap κ r t hW hct)))
 
 end ConcreteSecurity
@@ -606,114 +609,6 @@ private def jucWitSig : WordSignatureScheme :=
     (ComputableInPolyTime.const ([], [])).isPPTOn, (ComputableInPolyTime.const []).isPPTOn,
     ComputableInPolyTime.const true, fun _ _ _ _ _ _ _ => rfl⟩
 
-private abbrev jucWitNetPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
-
-private def jucWitFwd (m n : ℕ) (SubIn SubOut : Type) :
-    MultiHybridProtocol m n (SubSessionInput (Fin m) SubIn) SubOut Unit Unit SubIn SubOut :=
-  fun _ _ => ⟨PUnit, pure PUnit.unit, fun
-    | .inl (i, req) => StateT.lift (ProbOracleComp.query ⟨req.ssid, i, req.input⟩)
-    | .inr () => pure ()⟩
-
-section Witnesses
-
-open Turing.MultiTapeTM
-
-private theorem jucWitFwd_decode_eq {m n : ℕ} [NeZero m] [NeZero n] {SubIn SubOut : Type}
-    (subIn : WordPort SubIn SubOut) (w : List Bool) :
-    let pIn := jointSubPartyPort m n subIn
-    let u := pIn.query (pIn.queryDecoder.decode w)
-    let d := pIn.queryDecoder.decode w
-    (WordPort.finDecoder m).decode (undelimit (dropDelimited u)) = d.2.ssid ∧
-      delimit (undelimit u) ++ dropDelimited (dropDelimited u) =
-        (WordPort.party (n := n) subIn).query (d.1, d.2.input) := by
-  dsimp only
-  generalize (jointSubPartyPort m n subIn).queryDecoder.decode w = d
-  rcases d with ⟨i, ⟨j, y⟩⟩
-  have hu : (jointSubPartyPort m n subIn).query (i, ⟨j, y⟩) =
-      delimit (encFinEnum (Fin n) i) ++ (delimit (encFinEnum (Fin m) j) ++ subIn.query y) := rfl
-  rw [hu, undelimit_delimit_append, dropDelimited_delimit_append, undelimit_delimit_append,
-    dropDelimited_delimit_append, (WordPort.finDecoder m).decode_enc]
-  exact ⟨rfl, rfl⟩
-
-private theorem jucWitFwdStep_isPPT {m n : ℕ} [NeZero m] [NeZero n] {SubIn SubOut : Type}
-    (subIn : WordPort SubIn SubOut) :
-    let pIn := jointSubPartyPort m n subIn
-    let iI := hetMultiPartyInterface (m := m) fun _ : Fin m => WordPort.party (n := n) subIn
-    let iE := WordInterface.protocol pIn jucWitNetPort
-    IsOraclePPTOn (Operation := iI.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) (encProd encBits encBits)
-      (fun (p, req, st) => wordHandle (jucWitFwd m n SubIn SubOut) iI iE
-        (fun _ _ => punitWordCodec) p req st) := by
-  intro pIn iI iE
-  let norm (w : List Bool) := pIn.query (pIn.queryDecoder.decode w)
-  let HC := PPTParam n × (iE.Channel × List Bool) × List Bool
-  let eCall := encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
-  have _ := pIn.queryDecoder.computableInPolyTime.encoding_comp
-  have _ : ComputableInPolyTime (WordPort.finDecoder m).decode encBits (encFinite (Fin m)) :=
-    (ComputableInPolyTime.of_finite (encIn := encFinEnum (Fin m)) (encOut := encFinite (Fin m))
-      _root_.id).comp (WordPort.finDecoder m).computableInPolyTime
-  have hmid : ComputableInPolyTime (fun ((_, r, _) : HC) => r) eCall
-      (encProd (encFinite iE.Channel) encBits) := by
-    unfold eCall encHandlerCall
-    exact (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
-  have hw := (ComputableInPolyTime.snd _ _).comp hmid
-  have hlim : ComputableInPolyTime (fun ((p, _, _) : HC) => p.replyBound) eCall encUnary := by
-    unfold eCall encHandlerCall
-    realize_ppt
-  have hch0 : ComputableInPolyTime (fun w => (pIn.queryDecoder.decode w).2.ssid) encBits
-      (encFinite (Fin m)) := (funext fun w => (jucWitFwd_decode_eq (m := m) (n := n) subIn w).1) ▸
-    (show ComputableInPolyTime (fun w => (WordPort.finDecoder m).decode (undelimit
-      (dropDelimited (norm w)))) encBits (encFinite (Fin m)) by realize_ppt [norm])
-  have hreq0 : ComputableInPolyTime (fun w => (WordPort.party (n := n) subIn).query
-      ((pIn.queryDecoder.decode w).1, (pIn.queryDecoder.decode w).2.input)) encBits encBits :=
-    (funext fun w => (jucWitFwd_decode_eq (m := m) (n := n) subIn w).2) ▸
-      (show ComputableInPolyTime (fun w => delimit (undelimit (norm w)) ++
-        dropDelimited (dropDelimited (norm w))) encBits encBits by realize_ppt [norm])
-  refine IsOraclePPTOn.finite_cases (Operation := iI.Channel) (Tag := iE.Channel) (input := eCall)
-    (tagEncoding := encFinite iE.Channel) (tag := fun ((_, (ch, _), _) : HC) => ch)
-    (branch := fun ch ((p, (_, w), st) : HC) => wordHandle (jucWitFwd m n SubIn SubOut) iI iE
-      (fun _ _ => punitWordCodec) p (ch, w) st) ((ComputableInPolyTime.fst _ _).comp hmid) ?_
-  rintro (⟨⟩ | ⟨⟩)
-  · refine ((iI.isOraclePPTOn_lowerWith_query (input := eCall)
-      (query := fun ((_, (_, w), _) : HC) => ⟨(pIn.queryDecoder.decode w).2.ssid,
-        (pIn.queryDecoder.decode w).1, (pIn.queryDecoder.decode w).2.input⟩)
-      (limit := fun (p, _, _) => p.replyBound) (hch0.comp hw) (hreq0.comp hw) hlim).map
-      (show ComputableInPolyTime (fun r : List Bool => (r, ([] : List Bool))) encBits
-        (encProd encBits encBits) by realize_ppt)).of_eq fun (p, (_, w), _) => by
-      have hm := (congrArg (ProbOracleComp.lowerWith iI p.replyBound)
-        (map_eq_bind_pure_comp (m := ProbOracleComp _) (fun a : Option SubOut => (a, PUnit.unit))
-          (ProbOracleComp.query
-            (spec := hetMultiPartySpec m n (fun _ => SubIn) (fun _ => SubOut))
-            ⟨(pIn.queryDecoder.decode w).2.ssid, (pIn.queryDecoder.decode w).1,
-              (pIn.queryDecoder.decode w).2.input⟩)).symm).trans
-        (ProbOracleComp.lowerWith_map _ _ _ _)
-      exact (Functor.map_map _ _ _).trans ((Functor.map_map (fun a => (a, PUnit.unit))
-        (fun res => (pIn.reply res.1, ([] : List Bool))) _).symm.trans (congrArg _ hm.symm))
-  · exact ((ComputableInPolyTime.const (([], []) : List Bool × List Bool)
-      (encIn := eCall)).isOraclePPTOn).of_eq fun (_, (_, _), _) => rfl
-
-private noncomputable def jucWitFwdSteady {m n : ℕ} [NeZero m] [NeZero n] {SubIn SubOut : Type}
-    (subIn : WordPort SubIn SubOut) :
-    SteadyMultiHybrid (jointSubPartyPort m n subIn) jucWitNetPort subIn
-      (jucWitFwd m n SubIn SubOut) :=
-  let pIn := jointSubPartyPort m n subIn
-  let norm (w : List Bool) := pIn.query (pIn.queryDecoder.decode w)
-  ⟨⟨fun _ _ => punitWordCodec, (ComputableInPolyTime.const []).isPPTOn,
-      jucWitFwdStep_isPPT subIn, by realize_ppt [punitWordCodec], fun _ _ => 0, PolyBounded.const 0,
-      fun _ _ _ _ hr => (OracleComp.mem_supportWith_map_iff.mp hr).elim fun _ ⟨_, h⟩ => h ▸ le_rfl⟩,
-    fun _ _ _ => le_rfl, fun _ w => (delimit (undelimit (norm w)) ++
-      dropDelimited (dropDelimited (norm w))).length + 1, by
-      have _ := pIn.queryDecoder.computableInPolyTime.encoding_comp
-      realize_ppt [norm], fun _ req _ => by
-      rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-      · exact ((OracleComp.IsCostBounded.query (cost := (hetMultiPartyInterface (m := m)
-          fun _ : Fin m => WordPort.party (n := n) subIn).requestCost) (Sum.inr _)).bind
-          fun _ => .pure _ 0).mono (by
-            rw [Nat.add_zero]
-            exact (congrArg (fun l => l.length + 1)
-              (jucWitFwd_decode_eq (m := m) (n := n) subIn w).2.symm).le)
-      · exact .pure _ _⟩
-
 private example :
     let C : Finset (Fin 2) := {1}
     let A : JucMultiSyncSigAdv 2 2 (JucMultiSyncSigRealQ 2 2) (SyncSigRealR 2) :=
@@ -759,46 +654,44 @@ private example (S : WordSignatureScheme) :
       (SyncSigOut 2 (List Bool)) _ _ := fun _ _ => pure true
     ¬ IsExactMultiSyncSigRegime 1 (2 * 2) C ∧
       IsPPT encBool (fun κ z => TypedPush.exec (ucTypedPushSystem
-        (compose (jucWitFwd 2 2 _ _).toJoint
+        (compose (fwdMulti 2 2 _ _).toJoint
           (jucMultiSyncSigProtocol S 2 2 1 (fun _ => 2) (fun _ => 8))) A C Z κ) z 1) ∧
       IsPPT encBool (fun κ z => TypedPush.exec (ucTypedPushSystem
-        (composeMulti (jucWitFwd 2 2 _ _)
+        (composeMulti (fwdMulti 2 2 _ _)
           (fMultiSyncSigWord 2 1 (fun _ => 2) (fun _ => 8)).toProtocol)
         (compSim jointDemuxRelay
           (compSim (hybridSim (jucMultiSyncSigSim S 2 2 1 (fun _ => 2))) A)) C Z κ) z 1) ∧
       (S.EUFCMA → Computational.Close
         (fun κ z => TypedPush.exec (ucTypedPushSystem
-          (compose (jucWitFwd 2 2 _ _).toJoint
+          (compose (fwdMulti 2 2 _ _).toJoint
             (jucMultiSyncSigProtocol S 2 2 1 (fun _ => 2) (fun _ => 8))) A C Z κ) z 1)
         (fun κ z => TypedPush.exec (ucTypedPushSystem
-          (composeMulti (jucWitFwd 2 2 _ _)
+          (composeMulti (fwdMulti 2 2 _ _)
             (fMultiSyncSigWord 2 1 (fun _ => 2) (fun _ => 8)).toProtocol)
           (compSim jointDemuxRelay
             (compSim (hybridSim (jucMultiSyncSigSim S 2 2 1 (fun _ => 2))) A)) C Z κ) z 1)) := by
   intro C A Z
   let s := multiSyncSigInPort 2
   let p := jointSubPartyPort 2 2 s
-  let net := WordPort.sum p (jointRealNetPort 2 2 jucWitNetPort s (jucMultiSyncSigNetPort 2 2))
+  let net := WordPort.sum p (jointRealNetPort 2 2 unitNetPort s (jucMultiSyncSigNetPort 2 2))
   have hp : ComputableInPolyTime (fun w => (p.queryDecoder.decode w).1) encBits
       (encFinite (Fin 2)) :=
     WordPort.computable_partyIndex (subSessionInputPort (WordPort.finDecoder 2) s)
-  have hρ := jucWitFwdSteady (m := 2) (n := 2) s
-  have hA := jucMultiSyncSigComposeSource_eligible_dummy (m := 2) (n := 2) p jucWitNetPort
+  have hρ := fwdMultiSteady (m := 2) (n := 2) s
+  have hA := jucMultiSyncSigComposeSource_eligible_dummy (m := 2) (n := 2) p unitNetPort
   have hZppt : Z.IsPPT p net := WordInterface.isOraclePPTOn_lowerWith_pure _ (.const true)
   have hZcost : HasPolyRequestCost p net Z := ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩
   obtain ⟨hPR, -, hPI⟩ := isPPT_exec_jucMultiSyncSigCompose_typedPush_of_cost S 1 (.const 2)
-    (.const 8) p jucWitNetPort hp hρ net C (fun _ => Machine.isExtQueryBounded_id _)
+    (.const 8) p unitNetPort hp hρ net C (fun _ => Machine.isExtQueryBounded_id _)
     (bZ := fun _ _ => 0) (fuelR := fun _ _ => 1) (fuelI := fun _ _ => 1)
     (fun _ _ => .pure _ 0) (fun _ _ => by decide) (fun _ _ => by decide)
     hA.1 hA.2.requestCostBounded hZppt hZcost
   exact ⟨by decide, hPR, hPI, fun hS =>
     jucMultiSyncSigCompose_execCut_admissible_typedPush_close S 1 (.const 2) (.const 8)
-      p jucWitNetPort hp hρ net C (fun _ => Machine.isExtQueryBounded_id _)
+      p unitNetPort hp hρ net C (fun _ => Machine.isExtQueryBounded_id _)
       (bZ := fun _ _ => 0) (fuelR := fun _ _ => 1) (fuelI := fun _ _ => 1)
       (fun _ _ => .pure _ 0) (fun _ _ => by decide) (fun _ _ => by decide)
       hS hA ⟨hZppt, hZcost⟩⟩
-
-end Witnesses
 
 end Cslib.Crypto.Protocols.UC
 end
