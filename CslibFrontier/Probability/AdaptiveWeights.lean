@@ -90,16 +90,22 @@ def acceptWeightWith (weight : σ → Bool → ℤ) (step : σ → Bool → σ) 
       weight s false * acceptWeightWith weight step accept n (step s false) +
         weight s true * acceptWeightWith weight step accept n (step s true)
 
-/-- Total accepting weight with a common denominator at every state. -/
+/-- Total accepting weight after a fixed number of adaptive steps. -/
 def acceptWeight (D : ℤ) (p : σ → ℤ) (step : σ → Bool → σ) (accept : σ → Bool) :
-    ℕ → σ → ℤ :=
-  acceptWeightWith (branchWeight D p) step accept
-
-private theorem acceptWeight_succ (D : ℤ) (p : σ → ℤ) (step : σ → Bool → σ)
-    (accept : σ → Bool) (n : ℕ) (s : σ) :
-    acceptWeight D p step accept (n + 1) s =
+    ℕ → σ → ℤ
+  | 0, s => if accept s then 1 else 0
+  | n + 1, s =>
       (D - p s) * acceptWeight D p step accept n (step s false) +
-        p s * acceptWeight D p step accept n (step s true) := rfl
+        p s * acceptWeight D p step accept n (step s true)
+
+private theorem acceptWeight_eq_acceptWeightWith (D : ℤ) (p : σ → ℤ)
+    (step : σ → Bool → σ) (accept : σ → Bool) (n : ℕ) (s : σ) :
+    acceptWeight D p step accept n s = acceptWeightWith (branchWeight D p) step accept n s := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    simp only [acceptWeight, acceptWeightWith, ih, branchWeight, Bool.false_eq_true,
+      ite_false, ite_true]
 
 /-- The accepting weight is the sum of the accepting transcript products. -/
 theorem acceptWeightWith_eq_sum_prod (weight : σ → Bool → ℤ) (step : σ → Bool → σ)
@@ -125,8 +131,7 @@ theorem acceptWeight_eq_sum (D : ℤ) (p : σ → ℤ) (step : σ → Bool → �
     acceptWeight D p step accept n s = ∑ w : Fin n → Bool,
       pathWeight D p step s (List.ofFn w) *
         if accept ((List.ofFn w).foldl step s) then 1 else 0 := by
-  simpa only [acceptWeight, pathWeight_eq_prod] using
-    acceptWeightWith_eq_sum_prod (branchWeight D p) step accept n s
+  simp only [acceptWeight_eq_acceptWeightWith, acceptWeightWith_eq_sum_prod, pathWeight_eq_prod]
 
 /-- With positive weights for correct replies and zero weights for wrong replies, the total
 accepting weight is nonnegative, and is positive exactly when the correct trajectory accepts. -/
@@ -162,7 +167,7 @@ theorem map_acceptWeight_exact {R : Type*} [Ring R] (φ : ℤ →+* R) {D : ℤ}
       φ D ^ n * (if accept ((fun s => step s (answer s))^[n] s) then 1 else 0) := by
   induction n generalizing s with
   | zero =>
-    rw [acceptWeight, acceptWeightWith, pow_zero, Function.iterate_zero_apply, one_mul]
+    rw [acceptWeight, pow_zero, Function.iterate_zero_apply, one_mul]
     cases accept s <;> simp only [Bool.false_eq_true, ↓reduceIte, map_zero, map_one]
   | succ n ih =>
     have hp0 : φ (p s) = if answer s then φ D else 0 := hp 0 (Nat.zero_lt_succ n)
@@ -173,7 +178,7 @@ theorem map_acceptWeight_exact {R : Type*} [Ring R] (φ : ℤ →+* R) {D : ℤ}
     -- pulls in `Classical.choice` and `Quot.sound`).
     have hsub : φ (D - p s) = φ D - φ (p s) :=
       eq_sub_of_add_eq ((map_add φ _ _).symm.trans (congrArg φ (sub_add_cancel D (p s))))
-    rw [acceptWeight_succ, map_add, map_mul, map_mul, hsub, hp0,
+    rw [acceptWeight, map_add, map_mul, map_mul, hsub, hp0,
       Function.iterate_succ_apply, pow_succ', mul_assoc]
     cases ha : answer s <;>
       simp only [ha, Bool.false_eq_true, ↓reduceIte, sub_zero, sub_self, zero_mul, add_zero,
@@ -186,12 +191,12 @@ theorem acceptWeight_bounds {D : ℤ} {p : σ → ℤ} (step : σ → Bool → �
     (n : ℕ) (s : σ) :
     0 ≤ acceptWeight D p step accept n s ∧ acceptWeight D p step accept n s ≤ D ^ n := by
   induction n generalizing s with
-  | zero => simp only [acceptWeight, acceptWeightWith, pow_zero]; split <;> norm_num
+  | zero => simp only [acceptWeight, pow_zero]; split <;> norm_num
   | succ n ih =>
     obtain ⟨hf₀, hf₁⟩ := ih (step s false)
     obtain ⟨ht₀, ht₁⟩ := ih (step s true)
     obtain ⟨hp₀, hp₁⟩ := hp s
-    rw [acceptWeight_succ, pow_succ]
+    rw [acceptWeight, pow_succ]
     constructor
     · exact add_nonneg (mul_nonneg (sub_nonneg.mpr hp₁) hf₀) (mul_nonneg hp₀ ht₀)
     · calc
@@ -245,12 +250,12 @@ theorem acceptWeight_error {D M : ℤ} {p : σ → ℤ} (step : σ → Bool → 
     M * |acceptWeight D p step accept n s - D ^ n *
       (if accept ((fun s => step s (answer s))^[n] s) then 1 else 0)| ≤ (n : ℤ) * D ^ n := by
   induction n generalizing s with
-  | zero => cases hs : accept s <;> simp [acceptWeight, acceptWeightWith, hs]
+  | zero => cases hs : accept s <;> simp [acceptWeight, hs]
   | succ n ih =>
     obtain ⟨hp₀, hp₁⟩ := hp s
     have h := ih (step s (answer s))
     have he := herr s
-    rw [acceptWeight_succ, pow_succ, mul_comm (D ^ n) D, Function.iterate_succ_apply]
+    rw [acceptWeight, pow_succ, mul_comm (D ^ n) D, Function.iterate_succ_apply]
     cases ha : answer s <;>
       simp only [ha, Bool.not_false, Bool.not_true, branchWeight, Bool.false_eq_true,
         ite_true, ite_false] at he h ⊢

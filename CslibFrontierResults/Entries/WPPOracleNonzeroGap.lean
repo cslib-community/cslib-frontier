@@ -7,10 +7,11 @@ Authors: Dave Golland
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Classes.CeqP.Oracle
 import CslibFrontier.Computability.Complexity.Classes.WPP.NonzeroGap
 
 /-!
-# Adaptive WPP oracles and nonzero gaps
+# Adaptive oracles and nonzero gaps
 -/
 
 register_result "up-wpp-oracle-subset-coceqp" where
@@ -26,8 +27,8 @@ register_result "up-wpp-oracle-subset-coceqp" where
     certificate relative to the given oracle. The output is an ordinary nonzero verifier gap. \
     No native nondeterministic oracle-machine equivalence or ambient relativization is claimed."
 
-register_result "np-wpp-oracle-subset-coceqp" where
-  title := "NP with a WPP oracle is contained in coC₌P"
+register_result "np-ceqp-inter-coceqp-oracle-subset-coceqp" where
+  title := "NP with an oracle in C₌P ∩ coC₌P is contained in coC₌P"
   topic := "counting complexity"
   original := true
   sources := [
@@ -35,7 +36,8 @@ register_result "np-wpp-oracle-subset-coceqp" where
       theorem := "Reply factors in the proof of Theorem 5.6(a)",
       locator := "Rochester TR 801, October 2004 revision, pp. 24–25" }
   ]
-  theorems := [Cslib.Complexity.NPWithOracle_subset_coCeqP_of_mem_WPP]
-  scope := "Direct verifier argument, not attributed to Theorem 5.6(b). Squaring the \
-    query-local factors prevents cancellation over multiple accepting certificates, and \
-    no common target for accepting inputs is claimed."
+  theorems := [Cslib.Complexity.NPWithOracle_subset_coCeqP_of_mem_CeqP_inter_coCeqP]
+  scope := "A fixed language oracle on bit strings with ordinary GapP zero and nonzero \
+    membership tests. Direct verifier argument, not attributed to Theorem 5.6(b). \
+    Squaring the query-local factors prevents cancellation over multiple accepting \
+    certificates, and no common target for accepting inputs is claimed."

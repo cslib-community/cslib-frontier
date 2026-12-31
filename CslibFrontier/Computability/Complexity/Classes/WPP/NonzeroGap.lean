@@ -9,29 +9,21 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.WPP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
+import CslibFrontier.Computability.Complexity.Classes.CeqP.Oracle
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
-import CslibFrontier.Computability.Complexity.Classes.SharpP.WeightedReplay
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Adaptive WPP oracles and nonzero gaps
 
-For a fixed WPP oracle, a query has an ordinary GapP test for each of its two replies.
-Squaring the tests gives positive weights for correct replies and zero weights for wrong
-replies, even for signed targets varying among words of the same length. Replay of a guessed
-transcript determines each query from the preceding replies. The sum of the accepting transcript
-weights is positive exactly when some certificate accepts, since no weights can cancel.
-The verifier clock is polynomial in the encoded input and certificate length. Both the transcript
-and its unary indices are therefore polynomially bounded in the original input length; prefix
-replay computes query words in polynomial time even on incorrect transcripts.
+A fixed WPP oracle lies in both `C=P` and `coC=P`. The nonzero-gap replay theorem handles
+oracles in this intersection and does not require unambiguity. This gives the sourced containment
+for `UP`, without claiming WPP closure under adaptive queries.
 
 ## Main results
 
-* `NPWithOracle_subset_coCeqP_of_mem_WPP`: a direct argument allowing any number of accepting
-  certificates; no claim that WPP is closed under adaptive queries.
 * `UPWithOracle_subset_coCeqP_of_mem_WPP`: the encoded fixed-oracle containment of
   [Spakowski, Thakur and Tripathi, Theorem 5.6(b)][SpakowskiThakurTripathi2005].
 
@@ -50,61 +42,27 @@ open Probability Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool} {B : Set (List Bool)}
 
-open Classical in
-/-- A verifier with adaptive access to a fixed WPP oracle gives a nonzero-gap language.
-This direct result does not require unambiguity: the square of each valid-answer factor is
-positive and the sum over all witnesses cannot cancel. -/
-theorem NPWithOracle_subset_coCeqP_of_mem_WPP (hB : B ∈ WPP encBits) :
-    NPWithOracle B enc ⊆ coCeqP enc := by
-  rintro L hL
-  obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.mp hL
-  obtain ⟨yes, hy, hyes⟩ := mem_coCeqP_iff_exists_GapP.mp (WPP_subset_coCeqP hB)
-  obtain ⟨no, hn, hno⟩ := mem_CeqP.mp (WPP_subset_CeqP hB)
-  have hweights (w : List Bool) :
-      if w ∈ B then 0 < (yes * yes) w ∧ (no * no) w = 0
-      else 0 < (no * no) w ∧ (yes * yes) w = 0 := by
-    by_cases hw : w ∈ B
-    · have hpos : 0 < yes w * yes w := by
-        simpa only [pow_two] using (sq_pos_iff.mpr ((hyes w).mp hw) : 0 < yes w ^ 2)
-      simp [hw, (hno w).mp hw, hpos]
-    · have hpos : 0 < no w * no w := by
-        simpa only [pow_two] using (sq_pos_iff.mpr (mt (hno w).mpr hw) : 0 < no w ^ 2)
-      have hz : yes w = 0 := not_not.mp (mt (hyes w).mpr hw)
-      simp [hw, hz, hpos]
-  obtain ⟨G, hG, hG_nonneg, hG_pos⟩ := hV.exists_nonneg_GapP_of_answer_gaps
-    (GapP.mul_mem hy hy) (GapP.mul_mem hn hn) hweights
-  let r (a : α) := p.eval (enc a).length
-  refine mem_coCeqP_iff_exists_GapP.mpr
-    ⟨_, GapP.sum_bits_mem (r := r) hG (by polytime [r]), fun a => ?_⟩
-  let F := ∑ w : Fin (r a) → Bool, G (a, List.ofFn w)
-  change a ∈ L ↔ F ≠ 0
-  have hFnonneg : 0 ≤ F := Finset.sum_nonneg fun w _ => hG_nonneg (a, List.ofFn w)
-  have hFpos : 0 < F ↔ ∃ w : Fin (r a) → Bool, V (a, List.ofFn w) = true := by
-    dsimp only [F]
-    rw [Finset.sum_pos_iff_of_nonneg fun w _ => hG_nonneg (a, List.ofFn w)]
-    simp only [Finset.mem_univ, true_and, hG_pos]
-  rw [← hFnonneg.lt_iff_ne', hFpos, hL a, ← acceptCount_pos_iff,
-    acceptCount, Finset.card_pos, Finset.filter_nonempty_iff]
-  simp only [r, Finset.mem_univ, true_and]
-
 /-- **[Spakowski, Thakur and Tripathi, Theorem 5.6(b)][SpakowskiThakurTripathi2005].**
 In the encoded verifier model, `UP` relative to a fixed `B ∈ WPP` is contained in ordinary
 `coC=P`. Unambiguity is measured with that oracle, as in Definition 5.2 of the October 2004
 Rochester report, not over all possible reply transcripts. -/
 theorem UPWithOracle_subset_coCeqP_of_mem_WPP (hB : B ∈ WPP encBits) :
     UPWithOracle B enc ⊆ coCeqP enc :=
-  (UPWithOracle_subset_NPWithOracle B enc).trans (NPWithOracle_subset_coCeqP_of_mem_WPP hB)
+  (UPWithOracle_subset_NPWithOracle B enc).trans
+    (NPWithOracle_subset_coCeqP_of_mem_CeqP_inter_coCeqP ⟨WPP_subset_CeqP hB, WPP_subset_coCeqP hB⟩)
 
 -- This verifier really changes its second request when the first reply changes.
 private example :
     ∃ B ∈ WPP encBits, ∃ program : List Bool × List Bool → WordQueryComp Unit Bool,
       IsOraclePolyTimeOn (encProd encBits encBits) encBool program ∧
-      OracleComp.queriesWith (languageOracle B) (program ([false], [])) =
+      OracleComp.queriesWith (languageOracle B) (program ([false], [false])) =
         [((), [false]), ((), [true, false])] ∧
-      OracleComp.queriesWith (languageOracle ∅) (program ([false], [])) =
+      OracleComp.queriesWith (languageOracle ∅) (program ([false], [false])) =
         [((), [false]), ((), [false, false])] ∧
       (∀ x, OracleComp.interpret (m := Id) (languageOracle B) (program x) =
         !(x.1.headD false)) ∧
+      acceptCount (fun x => OracleComp.interpret (m := Id) (languageOracle B) (program x))
+        [false] 1 = 2 ∧
       {w : List Bool | w.headD false = false} ∈ coCeqP encBits := by
   let B : Set (List Bool) := {w | w = [false] ∨ w = [true, false]}
   let test (w : List Bool) := decide (w = [false] ∨ w = [true, false])
@@ -149,17 +107,23 @@ private example :
       cases b <;> simp [next, B]
     simp only [program, OracleComp.interpret_bind, ha, hb]
     rfl
-  refine ⟨B, hB, program, hprog, ?_, ?_, heval, UPWithOracle_subset_coCeqP_of_mem_WPP hB ?_⟩
+  let V (x : List Bool × List Bool) := !(x.1.headD false)
+  have hcount (a : List Bool) : acceptCount V a 1 = if a.headD false then 0 else 2 := by
+    cases h : a.headD false
+    · rw [acceptCount_congr (W := fun _ => true) (fun _ => by simp only [V, h, Bool.not_false]) 1]
+      simp
+    · rw [acceptCount_congr (W := fun _ => false) (fun _ => by simp only [V, h, Bool.not_true]) 1]
+      simp
+  refine ⟨B, hB, program, hprog, ?_, ?_, heval, ?_,
+    NPWithOracle_subset_coCeqP_of_mem_CeqP_inter_coCeqP
+      ⟨WPP_subset_CeqP hB, WPP_subset_coCeqP hB⟩ ?_⟩
   · simp [program, OracleComp.queriesWith_bind, interpret_queryBit, first, next, B]
   · simp [program, OracleComp.queriesWith_bind, interpret_queryBit, first, next]
-  · refine mem_UPWithOracle.mpr
-      ⟨0, fun x => !(x.1.headD false), .of_program hprog heval, ?_, ?_⟩
-    · intro a
-      rw [Polynomial.eval_zero, acceptCount_zero]
-      split <;> decide
-    · intro a
-      rw [Polynomial.eval_zero, acceptCount_zero]
-      change a.headD false = false ↔ (if !(a.headD false) = true then 1 else 0) = 1
-      cases a.headD false <;> decide
+  · rw [acceptCount_congr (W := V) (fun w => heval ([false], w)) 1, hcount]
+    rfl
+  · refine mem_NPWithOracle.mpr ⟨1, V, .of_program hprog heval, fun a => ?_⟩
+    rw [← acceptCount_pos_iff, Polynomial.eval_one, hcount]
+    change a.headD false = false ↔ 0 < (if a.headD false then 0 else 2)
+    cases a.headD false <;> decide
 
 end Cslib.Complexity

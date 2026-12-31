@@ -27,6 +27,7 @@ Definition 5.3 takes the union over the allowed oracles.
 Theorem 5.6(b) (p. 24) puts `UP^WPP` in `coC=P`.
 These are report pages, not journal pages.
 [WPP/NonzeroGap.lean](../../CslibFrontier/Computability/Complexity/Classes/WPP/NonzeroGap.lean) proves the fixed-oracle containment for encoded verifiers.
-It separately proves the corresponding containment for `NP` verifiers by using squared reply factors; the paper does not state this as part of Theorem 5.6(b).
+[CeqP/Oracle.lean](../../CslibFrontier/Computability/Complexity/Classes/CeqP/Oracle.lean) separately proves the `NP` containment for oracles in `C=P ∩ coC=P` by squaring the query-local reply factors.
+This direct result is not attributed to Theorem 5.6(b), and `WPP ⊆ C=P ∩ coC=P` supplies the oracle premise for the sourced UP specialization.
 This is not closure of `WPP` under adaptive reductions.
 Theorem 5.9 (pp. 25–27) gives a relativized obstruction to such closure.

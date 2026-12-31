@@ -65,7 +65,7 @@ private abbrev encWeightedReplayIndex (enc : α ↪ List Bool) :
     ((α × List Bool) × ℕ) ↪ List Bool :=
   encProd (encProd enc encBits) encUnary
 
-private theorem replayWeight_mem [Finite Control] [Finite Operation]
+private theorem replaySum_mem [Finite Control] [Finite Operation]
     (machine : MultiTapePTM k Bool Control Operation)
     {input : α → List Bool} {T : α → ℕ}
     {weight : α → FiniteConfig k Bool Control Operation → Bool → ℤ}
@@ -74,18 +74,18 @@ private theorem replayWeight_mem [Finite Control] [Finite Operation]
     (hfactor : (fun x : (α × List Bool) × ℕ =>
       weight x.1.1 (machine.replayPrefix (input x.1.1) x.1.2 x.2)
         (x.1.2.getD x.2 false)) ∈ GapP (encWeightedReplayIndex enc)) :
-    (fun a => acceptWeightWith (weight a) machine.replyStep
-      (fun cfg => cfg.tapes.output.headD false) (T a)
-      (FiniteConfig.init machine.initial (input a))) ∈ GapP enc := by
+    (fun a => ∑ w : Fin (T a) → Bool,
+      (∏ i ∈ range (List.ofFn w).length,
+        weight a (machine.replayPrefix (input a) (List.ofFn w) i)
+          ((List.ofFn w).getD i false)) *
+        (if (machine.replayOutput (input a) (List.ofFn w)).headD false then 1 else 0)) ∈
+        GapP enc := by
   have hprod := GapP.prod_range_mem hfactor
     (r := fun x : α × List Bool => x.2.length) (by polytime)
   have hmask : (fun x : α × List Bool =>
       if (machine.replayOutput (input x.1) x.2).headD false then (1 : ℤ) else 0) ∈
       GapP (encProd enc encBits) := GapP.ite_mem (by polytime) GapP.one_mem GapP.zero_mem
-  convert GapP.sum_bits_mem (GapP.mul_mem hprod hmask) hT using 1
-  funext a
-  rw [acceptWeightWith_eq_sum_prod]
-  exact sum_congr rfl fun _ _ => rfl
+  exact GapP.sum_bits_mem (GapP.mul_mem hprod hmask) hT
 
 /-- Total accepting weight of the instruction-indexed replay tree with per-instance integer
 denominator `D a`. Query instructions use the request numerator `H (a, w)`, while local
@@ -121,10 +121,13 @@ theorem GapP.weightedReplay_mem [Finite Control] [Finite Operation]
     GapP.comp_mem hD (by polytime)
   have hfactor := GapP.ite_mem (c := fun x : (α × List Bool) × ℕ => x.1.2.getD x.2 false)
     (by polytime) hp (GapP.sub_mem' hdenom hp)
-  exact replayWeight_mem machine
+  convert replaySum_mem machine
     (weight := fun a => branchWeight (D a) (fun cfg =>
       if (machine.pendingQuery cfg).isSome then H (a, machine.pendingRequest cfg) else 0))
-    hinput hT hfactor
+    hinput hT hfactor using 1
+  funext a
+  simp only [weightedReplay, acceptWeight_eq_sum, pathWeight_eq_prod]
+  exact sum_congr rfl fun _ _ => rfl
 
 open Classical in
 /-- Replay a polynomial-time Boolean oracle computation using two ordinary GapP functions for
@@ -156,8 +159,12 @@ theorem ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps
     have hfactor := GapP.ite_mem hquery
       (GapP.ite_mem hb (GapP.comp_mem hy hreq) (GapP.comp_mem hn hreq))
       (GapP.ite_mem hb GapP.zero_mem GapP.one_mem)
-    exact replayWeight_mem machine (input := enc) (weight := fun _ => weight)
-      (.of_eq fun _ => rfl) (by polytime [T]) hfactor
+    convert replaySum_mem machine (input := enc) (T := T) (weight := fun _ => weight)
+      (.of_eq fun _ => rfl) (by polytime [T]) hfactor using 1
+    funext a
+    dsimp only [G]
+    rw [acceptWeightWith_eq_sum_prod]
+    exact sum_congr rfl fun _ _ => rfl
   let g (w : List Bool) := decide (w ∈ A)
   let answer (cfg : FiniteConfig k Bool (Fin m) Unit) :=
     if (machine.pendingQuery cfg).isSome then g (machine.pendingRequest cfg) else false
