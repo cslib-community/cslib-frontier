@@ -7,6 +7,7 @@ Authors: lean-trominoes contributors, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.PeriodicGraph.Incidence
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicCellIndex
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.FinRange
@@ -37,17 +38,22 @@ structure Bend (D : PeriodicDrawing G) where
   /-- The index among the internal points, starting at the point after the source. -/
   index : Fin ((D.protoRoute edge).length - 2)
 
-instance {D : PeriodicDrawing G} : DecidableEq (Bend D) := fun a b =>
-  decidable_of_iff (a.edge = b.edge ∧ a.index.val = b.index.val) (by
+/-- Bend occurrences are identified by their edge and their internal point index. -/
+theorem Bend.eq_iff_indices_eq {D : PeriodicDrawing G} {a b : Bend D} :
+    a = b ↔ a.edge = b.edge ∧ a.index.val = b.index.val := by
+  constructor
+  · intro h
+    exact ⟨congrArg Bend.edge h, congrArg (fun b => b.index.val) h⟩
+  · rintro ⟨he, hi⟩
     rcases a with ⟨e, i⟩
     rcases b with ⟨f, j⟩
-    constructor
-    · rintro ⟨he, hi⟩
-      cases he
-      cases Fin.ext hi
-      rfl
-    · intro h
-      exact ⟨congrArg Bend.edge h, congrArg (fun b => b.index.val) h⟩)
+    cases he
+    cases Fin.ext hi
+    rfl
+
+instance {D : PeriodicDrawing G} : DecidableEq (Bend D) := fun a b =>
+  decidable_of_iff (a.edge = b.edge ∧ a.index.val = b.index.val)
+    (Bend.eq_iff_indices_eq (a := a) (b := b)).symm
 
 /-- The position of the bend in the lift of its protoedge starting in the base cell. -/
 def Bend.point {D : PeriodicDrawing G} (b : Bend D) : Point :=
@@ -95,6 +101,14 @@ structure BendSegment (D : PeriodicDrawing G) where
   edge : Fin G.edges.length
   /-- The index of the source point of the segment. -/
   index : Fin ((D.protoRoute edge).length - 1)
+
+private theorem BendSegment.eq_of_indices {D : PeriodicDrawing G} {s t : BendSegment D}
+    (he : s.edge = t.edge) (hi : s.index.val = t.index.val) : s = t := by
+  rcases s with ⟨e, i⟩
+  rcases t with ⟨f, j⟩
+  cases he
+  cases Fin.ext hi
+  rfl
 
 private def BendSegment.source {D : PeriodicDrawing G} (s : BendSegment D) :
     PeriodicGraph.VertexCopy (V ⊕ Bend D) d :=
@@ -215,6 +229,129 @@ private def bendSegmentAt (D : PeriodicDrawing G) (i : Fin D.bendSubdivisionGrap
     BendSegment D :=
   D.bendSegments[i.val]'(by simpa only [bendSubdivisionGraph, List.length_map] using i.isLt)
 
+private theorem bendSegmentAt_injective (D : PeriodicDrawing G) :
+    Function.Injective D.bendSegmentAt :=
+  fun _ _ h => Fin.ext (D.bendSegments_nodup.getElem_inj_iff.mp h)
+
+private theorem bendSegmentAt_record (D : PeriodicDrawing G)
+    (i : Fin D.bendSubdivisionGraph.edges.length) :
+    D.bendSubdivisionGraph.edges.get i = (D.bendSegmentAt i).record := by
+  have hi : i.val < (D.bendSegments.map BendSegment.record).length := by
+    simpa only [List.length_map, bendSubdivisionGraph] using i.isLt
+  exact List.getElem_map BendSegment.record (h := hi)
+
+private def BendSegment.endIndex {D : PeriodicDrawing G} (s : BendSegment D) (target : Bool) :
+    Fin (D.protoRoute s.edge).length :=
+  ⟨s.index.val + target.toNat, by have := s.index.isLt; cases target <;> simp_all <;> omega⟩
+
+private theorem bendSubdivision_protoVertex (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)) :
+    let s := D.bendSegmentAt i.edge
+    D.bendSubdivisionGraph.protoVertex i =
+      (D.bendOccurrence s.edge (s.endIndex i.atTarget)).vertex := by
+  change (if i.atTarget then (D.bendSubdivisionGraph.edges.get i.edge).target
+    else (D.bendSubdivisionGraph.edges.get i.edge).source) = _
+  rw [D.bendSegmentAt_record]
+  cases i.atTarget <;>
+    simp [BendSegment.endIndex, BendSegment.record, BendSegment.source, BendSegment.target]
+
+private def originalIncidence (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)) :
+    PeriodicGraph.Incidence (Fin G.edges.length) :=
+  ⟨(D.bendSegmentAt i.edge).edge, i.atTarget⟩
+
+private theorem originalIncidence_spec (D : PeriodicDrawing G) {v : V}
+    {i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)}
+    (h : D.bendSubdivisionGraph.protoVertex i = Sum.inl v) :
+    G.protoVertex (D.originalIncidence i) = v ∧
+      (D.bendSegmentAt i.edge).index.val =
+        if i.atTarget then (D.protoRoute (D.originalIncidence i).edge).length - 2 else 0 := by
+  rw [D.bendSubdivision_protoVertex] at h
+  let s := D.bendSegmentAt i.edge
+  have hs := s.index.isLt
+  cases hi : i.atTarget
+  · simp only [originalIncidence, PeriodicGraph.protoVertex, hi,
+      BendSegment.endIndex, Bool.toNat_false, add_zero, bendOccurrence] at h ⊢
+    split at h
+    · exact ⟨Sum.inl.inj h, by assumption⟩
+    · split at h
+      · omega
+      · cases h
+  · simp only [originalIncidence, PeriodicGraph.protoVertex, hi, ↓reduceIte,
+      BendSegment.endIndex, Bool.toNat_true, bendOccurrence] at h ⊢
+    split at h
+    · omega
+    · split at h
+      · exact ⟨Sum.inl.inj h, by omega⟩
+      · cases h
+
+private theorem bendIncidence_spec (D : PeriodicDrawing G) {b : Bend D}
+    {i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)}
+    (h : D.bendSubdivisionGraph.protoVertex i = Sum.inr b) :
+    (D.bendSegmentAt i.edge).edge = b.edge ∧
+      (D.bendSegmentAt i.edge).index.val + i.atTarget.toNat = b.index.val + 1 := by
+  rw [D.bendSubdivision_protoVertex] at h
+  let s := D.bendSegmentAt i.edge
+  let j := s.endIndex i.atTarget
+  change (D.bendOccurrence s.edge j).vertex = Sum.inr b at h
+  by_cases hzero : j.val = 0
+  · simp only [bendOccurrence, dite_eq_left hzero, Sum.inl_ne_inr] at h
+  by_cases hlast : j.val + 1 = (D.protoRoute s.edge).length
+  · simp only [bendOccurrence, dite_eq_right hzero, dite_eq_left hlast, Sum.inl_ne_inr] at h
+  simp only [bendOccurrence, dite_eq_right hzero, dite_eq_right hlast] at h
+  obtain ⟨he, hi⟩ := Bend.eq_iff_indices_eq.mp (Sum.inr.inj h)
+  change j.val - 1 = b.index.val at hi
+  change s.edge = b.edge ∧ j.val = b.index.val + 1
+  exact ⟨he, by omega⟩
+
+/-- Subdivision adds no incident ends to an original vertex, including the ends of loops. -/
+theorem bendSubdivision_degree_original_le [DecidableEq V] (D : PeriodicDrawing G) (v : V) :
+    D.bendSubdivisionGraph.degree (Sum.inl v) ≤ G.degree v := by
+  let f (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inl v)) : G.ProtoEnds v :=
+    ⟨D.originalIncidence i.val, (D.originalIncidence_spec i.property).1⟩
+  apply Fintype.card_le_of_injective f
+  intro i j h
+  have hedge :
+      (D.bendSegmentAt i.val.edge).edge = (D.bendSegmentAt j.val.edge).edge :=
+    congrArg (fun s : G.ProtoEnds v => s.val.edge) h
+  have hb : i.val.atTarget = j.val.atTarget :=
+    congrArg (fun s : G.ProtoEnds v => s.val.atTarget) h
+  have hi := (D.originalIncidence_spec i.property).2
+  have hj := (D.originalIncidence_spec j.property).2
+  have hindex : (D.bendSegmentAt i.val.edge).index.val =
+      (D.bendSegmentAt j.val.edge).index.val := by
+    simp only [originalIncidence] at hi hj
+    exact hi.trans ((by rw [hedge, hb] : _ = _).trans hj.symm)
+  exact Subtype.ext (congrArg₂ PeriodicGraph.Incidence.mk
+    (D.bendSegmentAt_injective (BendSegment.eq_of_indices hedge hindex)) hb)
+
+/-- A new vertex has at most two incidences, one for each side of the original bend. -/
+theorem Bend.subdivision_degree_le_two {D : PeriodicDrawing G} [DecidableEq V] (b : Bend D) :
+    D.bendSubdivisionGraph.degree (Sum.inr b) ≤ 2 := by
+  let f (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) : Bool := i.val.atTarget
+  change Fintype.card (D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) ≤ Fintype.card Bool
+  apply Fintype.card_le_of_injective f
+  intro i j h
+  have hi := D.bendIncidence_spec i.property
+  have hj := D.bendIncidence_spec j.property
+  have hb : i.val.atTarget = j.val.atTarget := h
+  have hindex : (D.bendSegmentAt i.val.edge).index.val =
+      (D.bendSegmentAt j.val.edge).index.val := by
+    rw [hb] at hi
+    omega
+  exact Subtype.ext (congrArg₂ PeriodicGraph.Incidence.mk
+    (D.bendSegmentAt_injective (BendSegment.eq_of_indices (hi.1.trans hj.1.symm) hindex)) hb)
+
+/-- Subdivision at bends preserves every degree bound of at least two. -/
+theorem bendSubdivision_degreeAtMost [DecidableEq V] (D : PeriodicDrawing G) {n : ℕ}
+    (hn : 2 ≤ n) (hG : G.DegreeAtMost n) : D.bendSubdivisionGraph.DegreeAtMost n := by
+  intro v hv
+  cases v with
+  | inl v =>
+    exact (D.bendSubdivision_degree_original_le v).trans
+      (hG v ((D.original_mem_bendSubdivisionGraph v).mp hv))
+  | inr b => exact b.subdivision_degree_le_two.trans hn
+
 /-- The original segment occurrence represented by a lifted subdivision edge. -/
 def bendSegmentCopy (D : PeriodicDrawing G) (e : D.bendSubdivisionGraph.EdgeCopy) :
     BendSegmentCopy D :=
@@ -249,10 +386,7 @@ theorem liftRoute_bendSubdivision_eq {D : PeriodicDrawing G} (hD : D.HasEndpoint
     D.bendSubdivisionDrawing.liftRoute e = (D.bendSegmentCopy e).route := by
   obtain ⟨i, w⟩ := e
   let s := D.bendSegmentAt i
-  have hi : D.bendSubdivisionGraph.edges.get i = s.record := by
-    have hi' : i.val < (D.bendSegments.map BendSegment.record).length := by
-      simpa only [List.length_map, bendSubdivisionGraph] using i.isLt
-    exact List.getElem_map BendSegment.record (h := hi')
+  have hi : D.bendSubdivisionGraph.edges.get i = s.record := D.bendSegmentAt_record i
   have he : s.source.cell + (w - s.source.cell) = w := by rw [add_comm, sub_add_cancel]
   simpa only [bendSegmentCopy, he] using
     liftRoute_bendSubdivision_of_record hD hi (w - s.source.cell)
@@ -262,7 +396,7 @@ theorem bendSegmentCopy_injective (D : PeriodicDrawing G) :
     Function.Injective D.bendSegmentCopy := by
   rintro ⟨i, z⟩ ⟨j, w⟩ h
   have hs : D.bendSegmentAt i = D.bendSegmentAt j := congrArg BendSegmentCopy.segment h
-  have hij : i = j := Fin.ext (D.bendSegments_nodup.getElem_inj_iff.mp hs)
+  have hij : i = j := D.bendSegmentAt_injective hs
   subst j
   have hcell : z - (D.bendSegmentAt i).source.cell = w - (D.bendSegmentAt i).source.cell :=
     congrArg BendSegmentCopy.cell h
