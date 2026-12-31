@@ -195,7 +195,7 @@ theorem card_excessRoots (hn : 0 < n) (hα : orderOf α = n) (b δ : ℕ) :
     exact (rootGenerator_dvd_iff s _).mp (dvd_refl _) x hx
   have hc : Fintype.card ((rootGenerator F s).rootSet E) = (rootGenerator F s).natDegree := by
     have : NeZero n := ⟨hn.ne'⟩
-    have hnF : (n : F) ≠ 0 := fun h => hp.neZero'.out (by
+    have hnF : (n : F) ≠ 0 := fun h => hp.neZero.out (by
       simpa using congrArg (algebraMap F E) h)
     apply card_rootSet_eq_natDegree
     · exact (X_pow_sub_one_separable_iff.mpr hnF).of_dvd hdiv

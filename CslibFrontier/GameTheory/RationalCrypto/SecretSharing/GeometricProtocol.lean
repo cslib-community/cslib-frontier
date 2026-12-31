@@ -207,7 +207,7 @@ noncomputable def ofShamir :
   prefs := prefs
   scheme := shamirUniformAccessScheme params
   source := uniformOfFintype (Shamir.Randomness params)
-  source_mem := Set.mem_singleton _
+  source_mem := Set.mem_singleton_self _
   genuine := genuine
   dummy := dummy
   stopProb := p

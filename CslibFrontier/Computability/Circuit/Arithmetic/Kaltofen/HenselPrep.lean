@@ -182,7 +182,7 @@ theorem eval₂_one_eq_double_sum {F : Type*} [CommRing F] {m d : ℕ}
   rw [Polynomial.coe_eval₂RingHom, Polynomial.eval₂_eq_sum_range' _
     (Nat.lt_succ_of_le (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr hY))]
   refine Finset.sum_congr rfl fun j _ ↦ congrArg (· * MvPolynomial.X 0 ^ j) ?_
-  simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
+  simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_ofClass, RingHom.coe_ofClass,
     Polynomial.coe_evalRingHom, Polynomial.eval_eq_sum_range'
       (Nat.lt_succ_of_le (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr (ht j))),
     one_pow, mul_one, map_sum]

@@ -594,7 +594,7 @@ theorem shiftedFrozenInterval_shiftROABP_zero {K : Type*} [Field K] {n d w : ℕ
   rw [map_list_prod, map_list_prod, List.map_map, List.map_map]
   refine congrArg List.prod (List.map_congr_left fun x _ => Matrix.ext fun i j => ?_)
   simp only [Function.comp_apply, RingHom.mapMatrix_apply, Matrix.map_apply, Equiv.apply_symm_apply,
-    AlgHom.toRingHom_eq_coe, RingHom.coe_coe, ← Polynomial.aeval_algHom_apply,
+    AlgHom.toRingHom_eq_ofClass, RingHom.coe_ofClass, ← Polynomial.aeval_algHom_apply,
     Polynomial.aeval_comp, map_add, Polynomial.aeval_X, Polynomial.aeval_C, algebraMap_eq,
     shiftFreeze, aeval_X, Pi.zero_apply, map_zero, add_zero]
   by_cases hx : x ∈ F₀ <;> simp [hx]
@@ -640,11 +640,12 @@ private theorem shiftedFrozenInterval_eq_taggedProd {K : Type*} [Field K] {n d w
   simp only [Function.comp_apply, RingHom.mapMatrix_apply, Matrix.map_apply,
     UnknownOrderROABP.layerByVar, Equiv.symm_apply_apply, shiftedLayerPoly]
   split_ifs with hF
-  · simp only [Matrix.map_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, Polynomial.aeval_C,
+  · simp only [Matrix.map_apply, AlgHom.toRingHom_eq_ofClass, RingHom.coe_ofClass,
+      Polynomial.aeval_C,
       algebraMap_eq, ← Polynomial.aeval_algHom_apply, shiftFreeze, aeval_X, ite_eq_left hF]
     rw [← Polynomial.coe_aeval_eq_eval, ← algebraMap_eq]
     exact Polynomial.aeval_algHom_apply (Algebra.ofId K (MvPolynomial (Fin n) K)) _ _
-  · simp only [Matrix.map_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
+  · simp only [Matrix.map_apply, AlgHom.toRingHom_eq_ofClass, RingHom.coe_ofClass,
       ← Polynomial.aeval_algHom_apply, Polynomial.aeval_comp, map_add, Polynomial.aeval_X,
       Polynomial.aeval_C, algebraMap_eq, shiftFreeze, aeval_X, ite_eq_right hF]
 

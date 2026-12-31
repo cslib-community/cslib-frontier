@@ -917,7 +917,7 @@ private theorem isCyclicSplittingField_artinSchreierPoly {a : K}
       hprod_S] at hr
     obtain ⟨j, _, hj⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero hr
     rw [hj]
-    exact add_mem (Algebra.subset_adjoin (Set.mem_singleton α)) (natCast_mem _ j)
+    exact add_mem (Algebra.subset_adjoin (Set.mem_singleton_self α)) (natCast_mem _ j)
   have hfin : Module.finrank K S = p := by
     rw [finrank_eq_natDegree_minpoly_of_adjoin_top hadj, hmin, hdeg]
   -- Construct the translation isomorphism `ψ : Gal(S / K) ≃* Multiplicative (ZMod p)`.

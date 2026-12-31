@@ -129,7 +129,7 @@ private theorem digits_pow_sub_one {p : ℕ} (hp : 2 ≤ p) :
     have heq : p ^ (f + 1) - 1 = (p - 1) + p * (p ^ f - 1) := by
       rw [pow_succ', Nat.mul_sub_left_distrib, mul_one]
       omega
-    rw [Nat.digits_def' (by omega) (by omega), heq, Nat.add_mul_mod_self_left,
+    rw [Nat.digits_def (by omega) (by omega), heq, Nat.add_mul_mod_self_left,
       Nat.mod_eq_of_lt (by omega), Nat.add_mul_div_left _ _ (by omega),
       Nat.div_eq_of_lt (by omega), zero_add, digits_pow_sub_one hp f, List.replicate_succ]
 
@@ -145,7 +145,7 @@ theorem rank_hadamardPow_charP_le_prod_digits {K α β : Type*} [Field K] {p : �
     rcases Nat.eq_zero_or_pos k with rfl | hk
     · simpa only [Nat.digits_zero, List.map_nil, List.prod_nil, Nat.choose_zero_right] using
         rank_hadamardPow_le_choose (k := 0) M
-    · rw [Nat.digits_def' hp hk, List.map_cons, List.prod_cons]
+    · rw [Nat.digits_def hp hk, List.map_cons, List.prod_cons]
       let Af : Matrix α β K := M.map (frobenius K p)
       have hhad : M.map (fun x => x ^ k) =
           Matrix.of fun i j =>

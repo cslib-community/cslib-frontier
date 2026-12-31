@@ -684,10 +684,10 @@ theorem bnFamilySpan_le_bnCondSpan_of_isMoral {m : ℕ} {G : BayesNetDAG m} (hmo
             funext fun j => False.elim (hemp ⟨j.val, j.property⟩)
           simp only [heq, ↓reduceIte]
         rw [hconst]
-        exact Submodule.subset_span (Set.mem_insert _ _)
+        exact Submodule.subset_span (Set.mem_insert_self _ _)
   rw [bnFamilySpan, Submodule.span_le]
   rintro v (rfl | ⟨⟨k, d, b⟩, rfl⟩)
-  · exact Submodule.subset_span (Set.mem_insert _ _)
+  · exact Submodule.subset_span (Set.mem_insert_self _ _)
   · have hpa := hparent_mem k.val k rfl d
     have hcond : bnCondSecurityPayoff G price ⟨k, d⟩ ∈ bnCondSpan G price :=
       Submodule.subset_span (Set.mem_insert_of_mem _ ⟨⟨k, d⟩, rfl⟩)
@@ -1009,7 +1009,7 @@ theorem cara_bnFamily_operationallyComplete {m : ℕ} {G : BayesNetDAG m} [Nonem
     linarith
   rw [hrep]
   have h1 : (fun _ : BNState m => (1 : ℝ)) ∈ bnFamilySpan G :=
-    Submodule.subset_span (Set.mem_insert _ _)
+    Submodule.subset_span (Set.mem_insert_self _ _)
   exact Submodule.sub_mem _
     (Submodule.add_mem _ (Submodule.smul_mem _ _ h1)
       (Submodule.smul_mem _ _ (log_jointProb_mem_bnFamilySpan (hpos i))))

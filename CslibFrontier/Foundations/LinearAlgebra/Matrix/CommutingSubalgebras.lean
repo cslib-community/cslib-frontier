@@ -109,7 +109,8 @@ private lemma gerstenhaber_blockDiagonal' {F : Type u} [Field F]
       List.pairwise_iff_getElem.mp hchain.pairwise _ _ _ _ (Fin.rev_lt_rev.mpr hlt)
   let R := Algebra.adjoin F ({A} : Set (Matrix ι ι F))
   let S := Algebra.adjoin F ({A, B} : Set (Matrix ι ι F))
-  have hR_le_S : R ≤ S := Algebra.adjoin_mono (Set.singleton_subset_iff.mpr (Set.mem_insert A _))
+  have hR_le_S : R ≤ S :=
+    Algebra.adjoin_mono (Set.singleton_subset_iff.mpr (Set.mem_insert_self A _))
   have : IsMulCommutative S :=
     Algebra.isMulCommutative_adjoin F (Set.pairwise_pair.mpr fun _ => ⟨hcomm, hcomm.symm⟩)
   have : Nontrivial R := ⟨⟨0, 1, fun h => zero_ne_one (congrArg Subtype.val h)⟩⟩
@@ -305,7 +306,7 @@ private lemma schur_local_nilpotent_finrank_le {K : Type u} {V : Type v} [Field 
   have htop : Submodule.span K {(1 : 𝒜)} ⊔ 𝒩.restrictScalars K = ⊤ := eq_top_iff.mpr fun A _ => by
     obtain ⟨r, hr⟩ := hlocal A
     simpa only [Algebra.algebraMap_eq_smul_one, add_sub_cancel] using Submodule.add_mem_sup
-      (Submodule.smul_mem _ r (Submodule.subset_span (Set.mem_singleton (1 : 𝒜))))
+      (Submodule.smul_mem _ r (Submodule.subset_span (Set.mem_singleton_self (1 : 𝒜))))
       (show A - algebraMap K 𝒜 r ∈ 𝒩.restrictScalars K from mem_nilradical.mpr hr)
   have hsup := Submodule.finrank_sup_add_finrank_inf_eq
     (Submodule.span K {(1 : 𝒜)}) (𝒩.restrictScalars K)

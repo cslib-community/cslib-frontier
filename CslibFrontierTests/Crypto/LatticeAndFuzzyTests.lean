@@ -601,7 +601,7 @@ private theorem not_isValidLattice_top_real : ¬ IsValidLattice (⊤ : Submodule
   intro h
   have hopen : IsOpen ({(0 : (⊤ : Submodule ℤ ℝ))} : Set (⊤ : Submodule ℤ ℝ)) :=
     @isOpen_discrete _ _ h.discrete _
-  obtain ⟨ε, hεpos, hball⟩ := Metric.isOpen_iff.mp hopen 0 (Set.mem_singleton 0)
+  obtain ⟨ε, hεpos, hball⟩ := Metric.isOpen_iff.mp hopen 0 (Set.mem_singleton_self 0)
   have hpt : (⟨ε / 2, Submodule.mem_top⟩ : (⊤ : Submodule ℤ ℝ)) ∈ Metric.ball 0 ε := by
     rw [Metric.mem_ball, Subtype.dist_eq, Real.dist_eq]
     simp [abs_of_pos (half_pos hεpos), half_lt_self hεpos]

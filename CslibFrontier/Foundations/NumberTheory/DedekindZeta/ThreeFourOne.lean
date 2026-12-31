@@ -292,7 +292,7 @@ theorem dedekindZeta_extension_ne_zero_of_re_eq_one
   let t : ℝ := s.im
   have hs_eq : s = 1 + (t : ℂ) * I := Complex.ext (by simp [hs]) (by simp [t])
   have h_pole_x : Tendsto (fun x : ℝ ↦ (x : ℂ) * Z (1 + (x : ℂ))) (𝓝[>] 0)
-      (𝓝 (dedekindZeta_residue K : ℂ)) := by
+      (𝓝 (dedekindZetaResidue K : ℂ)) := by
     have hmap : Tendsto (fun x : ℝ ↦ (1 : ℝ) + x) (𝓝[>] 0) (𝓝[>] 1) := by
       refine tendsto_nhdsWithin_iff.mpr ⟨?_, ?_⟩
       · have hc : Continuous (fun x : ℝ ↦ (1 : ℝ) + x) := by fun_prop
