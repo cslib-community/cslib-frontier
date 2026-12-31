@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 103 | 0 | 17 | 0 | 16 | **75.7%** | 68.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 191 | 7 | 44 | 0 | 58 | **66.0%** | 64.1% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 173 | 8 | 28 | 1 | 115 | **55.7%** | 41.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **515** | **16** | **93** | **1** | **202** | **64.2%** | **51.0%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 176 | 8 | 28 | 1 | 112 | **56.6%** | 41.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **518** | **16** | **93** | **1** | **199** | **64.6%** | **51.3%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 92 | 0 | 8 | 0 | 6 | **86.8%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 95 | 0 | 8 | 0 | 3 | **89.6%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **92 covered** (86.8% of formalizable; 92 direct, 0 source corrected), 8 partial, 6 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **95 covered** (89.6% of formalizable; 95 direct, 0 source corrected), 8 partial, 3 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -221,13 +221,13 @@ Audited 122 items (106 formalizable, 16 not reusable): **92 covered** (86.8% of 
 | Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63–64 | **Covered.** `Cslib.BitString.coordNoiseOp`, `Cslib.BitString.coordNoiseOp_eq_coordExpect_add_coordLaplacian`, `Cslib.BitString.coordNoiseOp_eq_flip_average` (algebraic for all real `ρ`, probabilistic `N_ρ(x_i)` average for `ρ ∈ [-1, 1]`), `Cslib.BitString.coordNoiseOp_comp`, `Cslib.BitString.coordNoiseOp_comm`, `Cslib.BitString.multiNoiseOp`, `Cslib.BitString.multiNoiseOp_const`, `Cslib.BitString.multiNoiseOp_update_one`, `Cslib.BitString.lpNorm_coordNoiseOp_le`, and `Cslib.BitString.lpNorm_multiNoiseOp_le` in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-coord-noise-op`). |
 | Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_neg_of_odd` and `Cslib.BitString.noiseStability_neg_of_even` in [StabilityParity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) (registered `odonnell-noise-stability-parity`), for every real function and every real `ρ`. |
 | Ex. 2.37, Compute Stab_ρ[f] for Exercise 1.1 functions | Exercise | 64 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
-| Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Not located.** Closed-form noise stability of `Tribes_{w,s}` is not located. |
+| Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_signVal_tribes` (and `Cslib.BitString.noiseSensitivity_tribes`) in [TribesStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesStability.lean) (registered `odonnell-tribes-noise-stability`) give the exact closed forms for all `w, s : ℕ` and real `ρ, δ`. |
 | Ex. 2.39, Noise sensitivity bound NS_δ[f] ≤ 2α for nearly constant functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_two_mul_min` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) (registered `odonnell-nearly-constant-noise-sensitivity`). |
 | Ex. 2.40, Verify Fact 2.53 | Exercise | 64 | **Not reusable.** Proof-completion exercise duplicating Fact 2.53 (`Cslib.BitString.hasDerivAt_noiseStability` and `Cslib.BitString.totalStableInfluence_eq_sum`) with no separate reusable statement. |
 | Ex. 2.41, Convexity of Stab_ρ[f] on [0,1] | Exercise | 64 | **Covered.** `Cslib.BitString.convexOn_noiseStability` (on `[0, ∞)`, restricting to `[0, 1]`) in [StabilityConvexity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityConvexity.lean) (registered `odonnell-noise-stability-convex`). |
 | Ex. 2.42, Noise sensitivity bounded by δ times total influence | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_mul_totalInfluence` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean). |
-| Ex. 2.43, Average influence and NS_{1/n}[f] comparison | Exercise | 64 | **Not located.** Comparison between `NS_{1/n}[f]` and average influence `(1/n) I[f]` is not located. |
-| Ex. 2.44, Subadditivity of noise sensitivity under composition | Exercise | 64 | **Not located.** Union bound `NS_δ[g(f_1, ..., f_s)] ≤ ∑ ε_i` is not located. |
+| Ex. 2.43, Average influence and NS_{1/n}[f] comparison | Exercise | 64 | **Covered.** `Cslib.BitString.averageInfluence`, `Cslib.BitString.averageInfluence_signVal_eq_expect`, `Cslib.BitString.averageInfluence_signVal_eq_expect_prod`, `Cslib.BitString.avgTailWeight`, `Cslib.BitString.avgTailWeight_eq_sum`, `Cslib.BitString.avgTailWeight_card`, `Cslib.BitString.mul_avgTailWeight_le_noiseSensitivity`, `Cslib.BitString.noiseSensitivity_le_avgTailWeight`, `Cslib.BitString.mul_averageInfluence_le_noiseSensitivity`, and `Cslib.BitString.noiseSensitivity_le_averageInfluence` in [NoiseSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseSensitivity.lean) (registered `odonnell-average-influence-noise-sensitivity`). |
+| Ex. 2.44, Subadditivity of noise sensitivity under composition | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_comp_le_sum` in [NoiseSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseSensitivity.lean) (registered `odonnell-noise-sensitivity-composition`). |
 | Ex. 2.45, Elementary inequality (1 - δ)^{k-1} k ≤ 1/δ | Exercise | 64 | **Not reusable.** One-line algebraic step inside the proof of Proposition 2.54 (`Cslib.BitString.mul_totalStableInfluence_le` in [StableInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/StableInfluence.lean)) with no independent theorem status. |
 | Ex. 2.46, Lipschitz bound for Stab_ρ[f] | Exercise | 64 | **Covered.** `Cslib.BitString.abs_noiseStability_sub_le` in [StabilityConvexity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityConvexity.lean) (registered `odonnell-noise-stability-lipschitz`). |
 | Ex. 2.47, Transitivity of Aut(f) and uniform image probability | Exercise | 64 | **Partial.** `Cslib.BitString.isPretransitive_aut_iff` in [TransitiveSymmetric.lean](../CslibFrontier/Foundations/BooleanAnalysis/TransitiveSymmetric.lean) formalizes the transitivity equivalence; the uniform probability `Pr_{π∼Aut(f)}[π(i) = j] = 1/n` is not stated. |
@@ -613,7 +613,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **36 covered** (56.2% of fo
 | 7.10, Definition 7.10 (r-query string testing algorithm) | Definition | 178 | **Covered.** `Cslib.PCP.LocalTest` over arbitrary finite index/alphabet types in [PCP/LocalTest.lean](../CslibFrontier/Computability/PCP/LocalTest.lean). |
 | 7.11, Definition 7.11 (Local tester for a string property) | Definition | 178 | **Covered.** `Cslib.PCP.LocalTest.IsLocalTester` over arbitrary finite index/alphabet types `P → Γ` in [PCP/LocalTest/Property.lean](../CslibFrontier/Computability/PCP/LocalTest/Property.lean) (registered `odonnell-local-tester-amplification`). |
 | 7.12, Example 7.12 (Local testers for all-zero and all-equal; untestability of odd parity) | Lemma | 179 | **Not reusable.** Illustrative introductory examples of 1-query and 2-query string testers (odd-parity lower bound is tracked in Exercise 7.5). |
-| 7.13, Definition 7.13 (r-query, length-ℓ PCPP system) | Definition | 179 | **Covered.** `Cslib.PCP.LocalTest.IsPCPP`, `Cslib.PCP.LocalTest.IsPCPP.acceptProb_lt_of_far`, `Cslib.PCP.LocalTest.IsPCPP.acceptProb_le_of_far`, and `Cslib.PCP.LocalTest.IsPCPP.mono` in [PropertyTesting/PCPP.lean](../CslibFrontier/Computability/PropertyTesting/PCPP.lean) (registered `odonnell-pcpp-long-code`), complementing assignment testers in [PCP/AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean). |
+| 7.13, Definition 7.13 (r-query, length-ℓ PCPP system) | Definition | 179 | **Covered.** `Cslib.PCP.LocalTest.IsPCPP`, `Cslib.PCP.LocalTest.IsPCPP.acceptProb_lt_of_far`, `Cslib.PCP.LocalTest.IsPCPP.acceptProb_le_of_far`, and `Cslib.PCP.LocalTest.IsPCPP.mono` in [PCP/LocalTest/Property.lean](../CslibFrontier/Computability/PCP/LocalTest/Property.lean) (registered `odonnell-pcpp-system`), complementing assignment testers in [PCP/AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean). |
 | 7.14, Remark 7.14 (Role of query count, proof length, and rejection rate in PCPPs) | Lemma | 180 | **Not reusable.** Expository commentary explaining parameter priorities in PCPP design. |
 | 7.15, Example 7.15 (3-query, length-(n-1) PCPP for odd parity) | Lemma | 180 | **Not reusable.** Toy worked example (partial-sum proof string for odd parity) illustrating PCPP definitions. |
 | 7.16, Theorem 7.16 (3-query, length-2^{2^n} PCPP for any string property) | Theorem | 181 | **Covered.** `Cslib.BitString.longCodePcppTest`, `Cslib.BitString.isPCPP_longCodePcppTest`, and `Cslib.BitString.exists_isPCPP_of_set` in [PropertyTesting/PCPP.lean](../CslibFrontier/Computability/PropertyTesting/PCPP.lean) (registered `odonnell-pcpp-long-code`), proving 3-query, length-`2^(2^n)` PCPP systems with rejection rate `1 / 1000` for every string property. |

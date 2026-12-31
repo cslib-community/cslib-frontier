@@ -7,33 +7,47 @@ Authors: Vincent Liew
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.PCP.LocalTest.Property
 import CslibFrontier.Computability.PropertyTesting.PCPP
 
 /-!
 # Collected results: Chapter 7 PCPP systems and affine-subspace testers (O'Donnell §7.2, §7.5)
 -/
 
-register_result "odonnell-pcpp-long-code" where
-  title := "PCPP systems and 3-query length-2^(2^n) PCPP for any string property"
+register_result "odonnell-pcpp-system" where
+  title := "Probabilistically checkable proofs of proximity (PCPP) system interface"
   topic := "property testing"
   sources := [
     { paper := ODonnell2014,
-      theorem := "Definition 7.13 (PCPP system) and Theorem 7.16 (3-query length-2^(2^n) PCPP)",
-      locator := "arXiv:2105.10386v1, §7.2, printed pp. 179–182" }
+      theorem := "Definition 7.13 (PCPP system)",
+      locator := "arXiv:2105.10386v1, §7.2, printed pp. 179–180" }
   ]
   theorems := [
     Cslib.PCP.LocalTest.IsPCPP.mono,
     Cslib.PCP.LocalTest.IsPCPP.acceptProb_lt_of_far,
-    Cslib.PCP.LocalTest.IsPCPP.acceptProb_le_of_far,
+    Cslib.PCP.LocalTest.IsPCPP.acceptProb_le_of_far
+  ]
+  scope := "General finite index types ι, proof index types π, and finite alphabets Γ with \
+    DecidableEq in Cslib.PCP.LocalTest.IsPCPP, matching O'Donnell Definition 7.13 together with \
+    rate monotonicity and strict/weak contrapositive soundness."
+
+register_result "odonnell-pcpp-long-code" where
+  title := "3-query length-2^(2^n) PCPP for any string property"
+  topic := "property testing"
+  sources := [
+    { paper := ODonnell2014,
+      theorem := "Theorem 7.16 (3-query length-2^(2^n) PCPP)",
+      locator := "arXiv:2105.10386v1, §7.2, printed pp. 180–182" }
+  ]
+  theorems := [
     Cslib.BitString.one_sub_two_mul_mul_hammingDist_le_one_sub_acceptProb_localCorrect,
     Cslib.BitString.isPCPP_longCodePcppTest,
     Cslib.BitString.exists_isPCPP_of_set
   ]
-  scope := "General finite index types ι, proof index types π, and finite alphabets Γ with \
-    DecidableEq for IsPCPP (Definition 7.13); all finite nonempty coordinate types ι and arbitrary \
-    string properties C : Set (ι → Bool) for Theorem 7.16. Formalizes the 3-query, length-\
-    2^(2^|ι|) Long-Code PCPP system combining dictatorSubclassTest with local-correction \
-    consistency, achieving O'Donnell's exact rejection rate 1/1000."
+  scope := "All finite nonempty coordinate types ι and arbitrary string properties \
+    C : Set (ι → Bool). Formalizes the 3-query, length-2^(2^|ι|) Long-Code PCPP system combining \
+    dictatorSubclassTest with local-correction consistency, achieving O'Donnell's exact rejection \
+    rate 1/1000."
 
 register_result "odonnell-affine-subspace-blr-tester" where
   title := "3-query local tester for linear and affine subspace character classes"
