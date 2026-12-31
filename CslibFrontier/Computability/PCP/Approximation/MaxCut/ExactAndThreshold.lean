@@ -778,14 +778,12 @@ private theorem maxCut_padWithEvenCliques_le {d k r : ℕ} (G : Graph) :
     maxCut (padWithEvenCliques d k r G) ≤
       d * maxCut G + k * (r * r) * G.induced.edgeFinset.card := by
   have hnd := nodup_orientations_padWithEvenCliques (d := d) (k := k) (r := r) G
-  have hV : ∀ e ∈ (padWithEvenCliques d k r G).edges,
-      e.1 ∈ (padWithEvenCliques d k r G).vertices ∧ e.2 ∈ (padWithEvenCliques d k r G).vertices :=
-    fun _ he => padWithEvenCliques_edge_mem_vertices G he
   obtain ⟨S, hS⟩ := le_maxCut_iff.1 (le_refl (maxCut (padWithEvenCliques d k r G)))
   have hsub : (S.map (Function.Embedding.subtype _)).subtype
       (· ∈ (padWithEvenCliques d k r G).vertices) = S := by ext ⟨v, hv⟩; simp [hv]
   have heq := card_interedges_eq_crossCount (padWithEvenCliques d k r G)
-    (S.map (Function.Embedding.subtype _)) hnd hV
+    (S.map (Function.Embedding.subtype _)) hnd
+    fun _ he => padWithEvenCliques_edge_mem_vertices G he
   rw [hsub] at heq
   have h1 : ((List.range d).map fun i =>
       crossCount (simpleEdges G) (fun v => decide (copyVert d i v ∈
@@ -819,9 +817,6 @@ private theorem le_maxCut_padWithEvenCliques {d k r : ℕ} (G : Graph) :
     d * maxCut G + k * (r * r) * G.induced.edgeFinset.card ≤
       maxCut (padWithEvenCliques d k r G) := by
   have hnd := nodup_orientations_padWithEvenCliques (d := d) (k := k) (r := r) G
-  have hV : ∀ e ∈ (padWithEvenCliques d k r G).edges,
-      e.1 ∈ (padWithEvenCliques d k r G).vertices ∧ e.2 ∈ (padWithEvenCliques d k r G).vertices :=
-    fun _ he => padWithEvenCliques_edge_mem_vertices G he
   obtain ⟨opt, hopt⟩ := maxCut_eq_crossCount_sup G
   let side : ℕ → Bool := fun x =>
     if x % 2 = 0 then opt ((x / 2) / d) else decide (((x / 2) % (2 * r)) < r)
@@ -840,7 +835,7 @@ private theorem le_maxCut_padWithEvenCliques {d k r : ℕ} (G : Graph) :
   have hcongr : crossCount (padWithEvenCliques d k r G).edges (fun x => decide (x ∈ S)) =
       crossCount (padWithEvenCliques d k r G).edges side :=
     crossCount_congr fun e he => by
-      have ⟨h1, h2⟩ := hV e he
+      have ⟨h1, h2⟩ := padWithEvenCliques_edge_mem_vertices G he
       simp [S, h1, h2]
   have hval : crossCount (padWithEvenCliques d k r G).edges side =
       d * maxCut G + k * (r * r) * G.induced.edgeFinset.card := by
@@ -858,7 +853,8 @@ private theorem le_maxCut_padWithEvenCliques {d k r : ℕ} (G : Graph) :
     simp only [List.map_const', List.sum_replicate, List.length_range, smul_eq_mul,
       length_simpleEdges]
     ring
-  have hcard := card_interedges_eq_crossCount (padWithEvenCliques d k r G) S hnd hV
+  have hcard := card_interedges_eq_crossCount (padWithEvenCliques d k r G) S hnd
+    fun _ he => padWithEvenCliques_edge_mem_vertices G he
   rw [hcongr, hval] at hcard
   exact le_maxCut_iff.2 ⟨_, hcard.ge⟩
 
