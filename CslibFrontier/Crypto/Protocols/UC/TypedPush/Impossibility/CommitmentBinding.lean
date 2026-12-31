@@ -223,7 +223,7 @@ private theorem pushCommEnv_afterReceipt_step
   cases sE with
   | start | afterDeliverCommit _ _ | afterRecQuery _ _ =>
     simp [commEnvAfterReceipt] at hpost
-  | afterDeliverOpen =>
+  | afterDeliverOpen | done =>
     rcases d with _ | ⟨p, r⟩ | _ <;> (try cases p) <;>
       (supp_cases hmem [pushCorruptCommitterEnv]
        exact ⟨by simp, by simp [commEnvAfterReceipt]⟩)
@@ -235,12 +235,7 @@ private theorem pushCommEnv_afterReceipt_step
       intro h
       rw [EnvOutcome.decide.injEq, decide_eq_true_eq] at h
       exact htok (by simp [h])
-    · exact ⟨by simp, by simp [commEnvAfterReceipt]⟩
-    · exact ⟨by simp, by simp [commEnvAfterReceipt]⟩
-  | done =>
-    rcases d with _ | ⟨p, r⟩ | _ <;> (try cases p) <;>
-      (supp_cases hmem [pushCorruptCommitterEnv]
-       exact ⟨by simp, by simp [commEnvAfterReceipt]⟩)
+    all_goals exact ⟨by simp, by simp [commEnvAfterReceipt]⟩
 
 private theorem lockedPostInv_step
     (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (S₀ : PushCommitmentSim CommitMsg OpenMsg)
@@ -266,16 +261,12 @@ private theorem lockedPostInv_step
     | env d =>
       simp only [h0, h1] at hst
       supp_cases hst with ⟨⟨o, e'⟩, hhand, rfl, rfl⟩
-      have hd : d ≠ .deliver ⟨PushEnvIn.partyReply, some (.opened (!bStar))⟩ := fun h =>
-        htok (h1.trans (congrArg ActiveToken.env h))
-      obtain ⟨hne, hpost'⟩ := pushCommEnv_afterReceipt_step S₁ bStar κ d st.env hpost hd hhand
+      obtain ⟨hne, hpost'⟩ := pushCommEnv_afterReceipt_step S₁ bStar κ d st.env hpost
+        (fun h => htok (h1 ▸ congrArg ActiveToken.env h)) hhand
       cases o with
-      | emit p _ =>
-        refine ⟨?_, hact, hpost', ?_⟩
-        · cases p <;> simp [SchedulerState.stepEnv, ho]
-        · cases p <;> simp [SchedulerState.stepEnv, execSystem, pushWiring, ActiveToken.ofDest]
-      | decide _ =>
-        exact ⟨by simpa [SchedulerState.stepEnv] using hne, hact, hpost',
+      | emit p _ => exact ⟨by cases p <;> simp [SchedulerState.stepEnv, ho], hact, hpost',
+          by cases p <;> simp [SchedulerState.stepEnv, execSystem, pushWiring, ActiveToken.ofDest]⟩
+      | decide _ => exact ⟨by simpa [SchedulerState.stepEnv] using hne, hact, hpost',
           by simpa [SchedulerState.stepEnv] using htok⟩
     | node i inp =>
       by_cases hh : i ∈ ts.halted
@@ -286,27 +277,26 @@ private theorem lockedPostInv_step
         supp_cases hst with ⟨⟨o, s'⟩, hhand, rfl, rfl⟩
         cases i with
         | adv =>
-          have hne : PushRole.proto ≠ .adv := by decide
           refine ⟨by cases o <;> simp [SchedulerState.stepNode, h0],
-            by simpa only [SystemState.updateNode_node_ne _ hne] using hact, hpost, ?_⟩
+            by simpa only [SystemState.updateNode_node_ne _ (by decide : PushRole.proto ≠ .adv)]
+              using hact, hpost, ?_⟩
           cases o with
           | emit p _ =>
             cases p <;> simp [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest]
-          | yield | halt =>
-            simp [SchedulerState.stepNode]
+          | yield | halt => simp [SchedulerState.stepNode]
         | proto =>
           obtain ⟨phase, hph⟩ := hact
-          dsimp only [execSystem, ucProtoComp] at hhand
           rcases inp with ⟨_ | _, q⟩ <;>
-            (supp_cases hhand with ⟨x, hx, hEq⟩; cases hEq; rw [hph] at hx)
+            (dsimp only [execSystem, ucProtoComp] at hhand
+             supp_cases hhand with ⟨x, hx, hEq⟩; cases hEq; rw [hph] at hx)
           · obtain ⟨hne, phase', hp'⟩ := fcom_active_party_preserves κ bStar phase q.1 q.2 x hx
             exact ⟨by simp [SchedulerState.stepNode, h0],
-              ⟨phase', by rw [SystemState.updateNode_node_self]; exact hp'⟩, hpost,
+              ⟨phase', SystemState.updateNode_node_self st PushRole.proto _ ▸ hp'⟩, hpost,
               by simpa [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest]
                 using hne⟩
           · obtain ⟨phase', hp'⟩ := fcom_active_step_preserves κ bStar phase q x hx
             exact ⟨by simp [SchedulerState.stepNode, h0],
-              ⟨phase', by rw [SystemState.updateNode_node_self]; exact hp'⟩, hpost,
+              ⟨phase', SystemState.updateNode_node_self st PushRole.proto _ ▸ hp'⟩, hpost,
               by simp [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest]⟩
 
 private theorem eval_runFrom_pushCommitter_locked_not_aux
@@ -323,12 +313,11 @@ private theorem eval_runFrom_pushCommitter_locked_not_aux
   intro fuel
   induction fuel with
   | zero =>
-    intro ts st ho _ _ _
+    intro ts _ ho _ _ _
     rw [runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
-    rcases h : ts.output with _ | (_ | _)
-    · exact Game.succProbability_pure_false
-    · exact Game.succProbability_pure_false
-    · exact (ho h).elim
+    rcases h : ts.output with _ | (_ | _) <;>
+      [exact Game.succProbability_pure_false; exact Game.succProbability_pure_false;
+       exact (ho h).elim]
   | succ fuel ih =>
     intro ts st ho hact hpost htok
     rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
@@ -338,15 +327,17 @@ private theorem eval_runFrom_pushCommitter_locked_not_aux
 
 private theorem commTrigger_zero
     (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (S₀ : PushCommitmentSim CommitMsg OpenMsg)
-    (bStar : Bool) (κ fuel : ℕ) (ts : SchedulerState _ _) (sA : (S₀ κ).State)
+    (b bStar : Bool) (hb : b ≠ bStar) (κ fuel : ℕ) (ts : SchedulerState _ _) (sA : (S₀ κ).State)
     (phase : CommitmentPhase) (st₁ : (S₁ κ {1}).State) (recDel₁ : Bool)
     (ho : ts.output = none)
     (htok : ts.token = .env (.deliver ⟨PushEnvIn.partyReply, some .receipt⟩)) :
     Game.succProbability (((runFrom (execSystem (ucProtoComp fcom.toProtocol κ {0}) (S₀ κ)
-      (pushCorruptCommitterEnv S₁ (!bStar) κ)) (fuel + 1) ts
+      (pushCorruptCommitterEnv S₁ b κ)) (fuel + 1) ts
       ⟨.afterRecQuery st₁ recDel₁,
         fun i => PushRole.casesOn i sA (.active bStar phase)⟩).eval).map
       fun y => y.1.output.getD false) = 0 := by
+  have hb' : b = !bStar := by cases b <;> cases bStar <;> simp_all
+  subst hb'
   let SB := execSystem (ucProtoComp fcom.toProtocol κ {0}) (S₀ κ)
     (pushCorruptCommitterEnv S₁ (!bStar) κ)
   rw [runFrom_succ_env SB fuel ho htok,
@@ -421,8 +412,6 @@ private theorem commStep_proj_eq
       ⟨sE, fun i => PushRole.casesOn i sA sP⟩).eval.map (commStepProj S₁ S₀ κ true) := by
   cases htok : ts.token with
   | env d =>
-    have hheq := (pushCommEnv_beforeOpen_spec S₁ κ d sE hbef fun st₁ rd hs hd =>
-      hntrig st₁ rd hs (htok.trans (congrArg ActiveToken.env hd))).1
     have hmap (b : Bool) (h : (pushCorruptCommitterEnv S₁ b κ).handle d sE =
         (pushCorruptCommitterEnv S₁ false κ).handle d sE) :
         (step (execSystem (ucProtoComp fcom.toProtocol κ {0}) (S₀ κ)
@@ -432,20 +421,12 @@ private theorem commStep_proj_eq
           (SchedulerState.stepEnv (pushWiring _ _ _ _ _ _) ts x.1, x.2, sA, sP) := by
       unfold step
       rw [ho, htok]
-      change PMF.map (commStepProj S₁ S₀ κ b)
-          (((pushCorruptCommitterEnv S₁ b κ).handle d sE >>= fun x =>
-            pure (SchedulerState.stepEnv (pushWiring _ _ _ _ _ _) ts x.1,
-              ⟨x.2, fun i => PushRole.casesOn i sA sP⟩)).eval) = _
       refine (congrArg (PMF.map (commStepProj S₁ S₀ κ b))
-        ((congrArg (fun p => ProbComp.eval (p >>= fun x =>
-          pure (SchedulerState.stepEnv (pushWiring _ _ _ _ _ _) ts x.1,
-            ⟨x.2, fun i => PushRole.casesOn i sA sP⟩))) h).trans
-          (ProbComp.eval_bind _ _))).trans ?_
-      rw [PMF.map_bind]
-      refine congrArg _ (funext fun ⟨_, _⟩ => ?_)
-      rw [ProbComp.eval_pure, PMF.pure_map]
-      rfl
-    exact (hmap false rfl).trans (hmap true hheq.symm).symm
+        ((congrArg (fun p => ProbComp.eval (p >>= _)) h).trans (ProbComp.eval_bind _ _))).trans
+          ((PMF.map_bind _ _ _).trans (congrArg _ (funext fun ⟨_, _⟩ =>
+            (congrArg (PMF.map _) (ProbComp.eval_pure _)).trans (PMF.pure_map _ _))))
+    exact (hmap false rfl).trans (hmap true (pushCommEnv_beforeOpen_spec S₁ κ d sE hbef
+      fun st₁ rd hs hd => hntrig st₁ rd hs (htok.trans (congrArg ActiveToken.env hd))).1.symm).symm
   | node i _ =>
     unfold step
     rw [ho, htok]
@@ -453,9 +434,8 @@ private theorem commStep_proj_eq
     · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
       rfl
     · simp only [hh, ↓reduceIte, ProbComp.eval_bind, PMF.map_bind]
-      refine congrArg _ (funext fun ⟨_, _⟩ => ?_)
-      rw [ProbComp.eval_pure, PMF.pure_map, ProbComp.eval_pure, PMF.pure_map]
-      rfl
+      exact congrArg _ (funext fun ⟨_, _⟩ => by
+        rw [ProbComp.eval_pure, PMF.pure_map, ProbComp.eval_pure, PMF.pure_map]; rfl)
 
 private theorem pushCommitter_beforeOpen_step
     (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (S₀ : PushCommitmentSim CommitMsg OpenMsg)
@@ -477,15 +457,15 @@ private theorem pushCommitter_beforeOpen_step
     rcases (pushCommEnv_beforeOpen_spec S₁ κ d st.env hbef fun st₁ rd hs hd =>
       hntrig st₁ rd hs (htok.trans (congrArg ActiveToken.env hd))).2 o e' hhand with
       ⟨p, q, rfl, hbef'⟩ | rfl
-    · refine Or.inl ⟨by cases p <;> simp [SchedulerState.stepEnv, ho], hbef', ?_⟩
-      cases p <;> simp [FcomReceiptLocked, SchedulerState.stepEnv, execSystem,
-        pushWiring, ActiveToken.ofDest]
+    · exact Or.inl ⟨by cases p <;> simp [SchedulerState.stepEnv, ho], hbef',
+        by cases p <;> simp [FcomReceiptLocked, SchedulerState.stepEnv, execSystem,
+          pushWiring, ActiveToken.ofDest]⟩
     · exact Or.inr (by simp [SchedulerState.stepEnv])
   | node i inp =>
     rw [htok] at hst
     by_cases hh : i ∈ ts.halted
-    · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hst
-      rcases hst with ⟨rfl, rfl⟩
+    · simp only [hh, ↓reduceIte, ProbComp.eval_pure] at hst
+      rcases (PMF.mem_support_pure_iff _ _).mp hst with ⟨rfl, rfl⟩
       exact Or.inl ⟨rfl, hbef, by simp [FcomReceiptLocked]⟩
     · simp only [hh, ↓reduceIte] at hst
       supp_cases hst with ⟨⟨o, s'⟩, hhand, rfl, rfl⟩
@@ -493,19 +473,15 @@ private theorem pushCommitter_beforeOpen_step
       cases i with
       | adv =>
         cases o with
-        | emit p _ =>
-          cases p <;> simp [FcomReceiptLocked, SchedulerState.stepNode, execSystem,
+        | emit p _ => cases p <;> simp [FcomReceiptLocked, SchedulerState.stepNode, execSystem,
             pushWiring, ActiveToken.ofDest]
-        | yield | halt =>
-          simp [FcomReceiptLocked, SchedulerState.stepNode]
+        | yield | halt => simp [FcomReceiptLocked, SchedulerState.stepNode]
       | proto =>
         rcases inp with ⟨_ | _, q⟩ <;>
-          (dsimp only [execSystem, ucProtoComp] at hhand; supp_cases hhand with ⟨x, hx, hEq⟩
-           cases hEq)
-        · intro h
-          rw [SystemState.updateNode_node_self]
-          exact fcom_receipt_implies_active κ (st.node .proto) q.1 q.2 x hx
-            (by simpa [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest] using h)
+          (dsimp only [execSystem, ucProtoComp] at hhand; supp_cases hhand with ⟨x, hx, rfl, _⟩)
+        · exact fun h => SystemState.updateNode_node_self st PushRole.proto _ ▸
+            fcom_receipt_implies_active κ (st.node .proto) q.1 q.2 x hx (by
+              simpa [SchedulerState.stepNode, execSystem, pushWiring, ActiveToken.ofDest] using h)
         · simp [FcomReceiptLocked, SchedulerState.stepNode, execSystem,
             pushWiring, ActiveToken.ofDest]
 
@@ -533,26 +509,22 @@ private theorem succProb_pushCommitter_add_le_one_aux
     · obtain ⟨st₁, recDel₁, rfl, htok⟩ := htrig
       obtain ⟨bStar, phase, rfl⟩ := hlock htok
       cases bStar
-      · have hz := commTrigger_zero S₁ S₀ false κ fuel ts sA phase st₁ recDel₁ ho htok
-        dsimp only [Bool.not] at hz
-        rw [hz, add_zero]
+      · rw [commTrigger_zero S₁ S₀ true false (by decide) κ fuel ts sA phase st₁ recDel₁ ho htok,
+          add_zero]
         exact Game.succProbability_le_one _
-      · have hz := commTrigger_zero S₁ S₀ true κ fuel ts sA phase st₁ recDel₁ ho htok
-        dsimp only [Bool.not] at hz
-        rw [hz, zero_add]
+      · rw [commTrigger_zero S₁ S₀ false true (by decide) κ fuel ts sA phase st₁ recDel₁ ho htok,
+          zero_add]
         exact Game.succProbability_le_one _
-    · have hntrig : ∀ st₁ rd, sE = .afterRecQuery st₁ rd →
-          ts.token ≠ .env (.deliver ⟨PushEnvIn.partyReply, some .receipt⟩) :=
-        fun st₁ rd hs ht => htrig ⟨st₁, rd, hs, ht⟩
-      rw [runFrom_succ_commProj S₁ S₀ κ fuel ts sA sP sE false,
+    · rw [runFrom_succ_commProj S₁ S₀ κ fuel ts sA sP sE false,
         runFrom_succ_commProj S₁ S₀ κ fuel ts sA sP sE true,
-        ← commStep_proj_eq S₁ S₀ κ ts sA sP sE ho hbef hntrig]
+        ← commStep_proj_eq S₁ S₀ κ ts sA sP sE ho hbef fun st₁ rd hs ht =>
+          htrig ⟨st₁, rd, hs, ht⟩]
       refine succProb_bind_add_le_one _ _ _ fun ⟨ts', e', a', p'⟩ hmem => ?_
       obtain ⟨⟨ts₁, st₁⟩, hst, hproj⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-      simp only [commStepProj, Prod.mk.injEq] at hproj
-      rcases hproj with ⟨rfl, rfl, rfl, rfl⟩
-      rcases pushCommitter_beforeOpen_step S₁ S₀ κ ho hbef hntrig hst with
-        ⟨h0, hbef', hlock'⟩ | hfalse
+      obtain ⟨rfl, rfl, rfl, rfl⟩ : ts₁ = ts' ∧ st₁.env = e' ∧ st₁.node .adv = a' ∧
+          st₁.node .proto = p' := by simpa [commStepProj] using hproj
+      rcases pushCommitter_beforeOpen_step S₁ S₀ κ ho hbef
+        (fun st₁ rd hs ht => htrig ⟨st₁, rd, hs, ht⟩) hst with ⟨h0, hbef', hlock'⟩ | hfalse
       · exact ih ts₁ (st₁.node .adv) (st₁.node .proto) st₁.env h0 hbef' hlock'
       · rw [runFrom_of_output_isSome _ fuel (by simp [hfalse]),
           runFrom_of_output_isSome _ fuel (by simp [hfalse])]

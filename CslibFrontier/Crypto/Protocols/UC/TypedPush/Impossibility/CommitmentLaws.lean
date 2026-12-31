@@ -206,15 +206,13 @@ private theorem eval_pushExec_fcom_open_phase
       rw [uc_stepEnv_bind fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
         f'' ts' (.afterReadOpen c) sA' sP' _ ho' ht']
       rcases r with _ | ⟨_ | (_ | o) | _⟩ <;>
-        simp only [pushCorruptReceiverEnv, ProbComp.eval_bind, PMF.bind_bind,
-          ProbComp.eval_pure, PMF.pure_bind]
-      case inr.openMsg.some =>
-        exact PMF.bind_congr_on_support _ _ _ fun res _ =>
-          uc_decide fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-            f'' _ .done sA' sP' (decide (res = some b)) rfl
-      all_goals
-        exact uc_decide fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
-          f'' _ .done sA' sP' false rfl)
+        (simp only [pushCorruptReceiverEnv, ProbComp.eval_bind, PMF.bind_bind,
+           ProbComp.eval_pure, PMF.pure_bind]
+         try
+           exact uc_decide fcom.toProtocol κ {1} (S₁ κ) (pushCorruptReceiverEnv scheme b κ)
+             f'' _ .done sA' sP' false rfl)
+      exact PMF.bind_congr_on_support _ _ _ fun res _ => uc_decide fcom.toProtocol κ {1}
+        (S₁ κ) (pushCorruptReceiverEnv scheme b κ) f'' _ .done sA' sP' _ rfl)
     (.inr .readOpen) sA₁ (.opened b recDel₁) f₁ _ hI trivial
     (by simpa [SchedulerState.stepEnv, SchedulerState.stepNode] using ho)
     (by simpa [SchedulerState.stepEnv, SchedulerState.stepNode] using hh)
