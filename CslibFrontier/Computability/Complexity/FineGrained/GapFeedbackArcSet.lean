@@ -36,6 +36,9 @@ repeated entries.
   power below one in the declared vertex count.
 * `Cslib.Complexity.exists_gapFeedbackArcSet_power_lower_bounds`: ratios approaching
   `17/16` with a gap-dependent range of powers.
+* `Cslib.Complexity.feedbackArcSet_approximation_power_lower_bounds` and
+  `Cslib.Complexity.exists_feedbackArcSet_approximation_power_lower_bounds`: the corresponding
+  search bounds for returning an arc deletion list from the graph alone.
 -/
 
 public section
@@ -101,13 +104,9 @@ counts declared vertex entries, includes seed preparation, and bounds every seed
         (S.length : ℝ) ≤ ρ * G.feedbackArcSetNum)
     encGraph encEdgeList ε (fun G => G.vertices.length) p
 
-private theorem ApproximatesFeedbackArcSetInPowerExpTime.searchesVertices {ρ ε p : ℝ}
+private theorem ApproximatesFeedbackArcSetInPowerExpTime.approximatesFeedbackVertexSet {ρ ε p : ℝ}
     (h : ApproximatesFeedbackArcSetInPowerExpTime ρ ε p) :
-    SearchesWithErrorInPowerExpTime Set.univ
-      (fun (G : Graph) (R : List ℕ) =>
-        (G.deleteVerts R.toFinset).IsDirAcyclic ∧ R ⊆ G.vertices ∧
-          (R.length : ℝ) ≤ ρ * G.feedbackVertexSetNum)
-      encGraph (encList encNat) ε (fun G => G.vertices.length) p := by
+    ApproximatesFeedbackVertexSetInPowerExpTime ρ ε p := by
   have hsearch := SearchesWithErrorInPowerExpTime.of_polyTime_linear_preprocessing
     (μ := fun G : Graph => G.vertices.length) FeedbackVertexSet.computableInPolyTime_splitVertices
     (K := 2) (fun G => (FeedbackVertexSet.length_vertices_splitVertices G).le.trans
@@ -121,5 +120,34 @@ private theorem ApproximatesFeedbackArcSetInPowerExpTime.searchesVertices {ρ ε
   refine ⟨hacyclic, hvertices, ?_⟩
   simpa only [FeedbackVertexSet.verticesOfSplitArcs, List.length_map,
     Graph.feedbackArcSetNum_splitVertices] using hS.2.2
+
+private theorem feedbackArcSet_approximation_bounds_of_feedbackVertexSet {ρ p : ℝ}
+    (hsource : (SH → ¬ApproximatesFeedbackVertexSetInPowerExpTime ρ 0 p) ∧
+      (rSH → ¬ApproximatesFeedbackVertexSetInPowerExpTime ρ (1 / 3) p)) :
+    (SH → ¬ApproximatesFeedbackArcSetInPowerExpTime ρ 0 p) ∧
+    (rSH → ¬ApproximatesFeedbackArcSetInPowerExpTime ρ (1 / 3) p) :=
+  ⟨fun hSH h => hsource.1 hSH h.approximatesFeedbackVertexSet,
+    fun hrSH h => hsource.2 hrSH h.approximatesFeedbackVertexSet⟩
+
+/-- Under SH and randomized SH, deterministic and bounded-error algorithms, respectively, cannot
+return a `ρ`-approximate arc deletion list at any positive power below one in the declared vertex
+count when `ρ < 1 + 1 / (3 * 2 ^ 78)`. -/
+theorem feedbackArcSet_approximation_power_lower_bounds {ρ p : ℝ}
+    (hρ : ρ < 1 + 1 / (3 * 2 ^ 78)) (hp : 0 < p) (hp' : p < 1) :
+    (SH → ¬ApproximatesFeedbackArcSetInPowerExpTime ρ 0 p) ∧
+    (rSH → ¬ApproximatesFeedbackArcSetInPowerExpTime ρ (1 / 3) p) :=
+  feedbackArcSet_approximation_bounds_of_feedbackVertexSet
+    (feedbackVertexSet_approximation_power_lower_bounds hρ hp hp')
+
+/-- For each factor `ρ < 17/16`, there is a positive integer `d` such that SH and randomized SH
+exclude deterministic and bounded-error algorithms, respectively, for returning a
+`ρ`-approximate arc deletion list at every power `0 < p < 1/d` of the declared vertex count. -/
+theorem exists_feedbackArcSet_approximation_power_lower_bounds {ρ : ℝ} (hρ : ρ < 17 / 16) :
+    ∃ d : ℕ, 0 < d ∧ ∀ p : ℝ, 0 < p → (d : ℝ) * p < 1 →
+      (SH → ¬ApproximatesFeedbackArcSetInPowerExpTime ρ 0 p) ∧
+      (rSH → ¬ApproximatesFeedbackArcSetInPowerExpTime ρ (1 / 3) p) := by
+  obtain ⟨d, hd, hlower⟩ := exists_feedbackVertexSet_approximation_power_lower_bounds hρ
+  exact ⟨d, hd, fun p hp hdp =>
+    feedbackArcSet_approximation_bounds_of_feedbackVertexSet (hlower p hp hdp)⟩
 
 end Cslib.Complexity
