@@ -12,7 +12,7 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HAIFAWeight
 
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Probability.PMF.WeightedCoupling
+import Mathlib.Data.Nat.Choose.Cast
 
 /-!
 # HAIFA Query-Bounded Indifferentiability
@@ -65,45 +65,7 @@ namespace Cslib.Crypto
 open Cslib Cslib.OracleComp Cslib.Probability Cslib.Probability.PMF
 open scoped ENNReal
 
-/-! ### Coupled advantage helpers -/
-
-open scoped Classical in
-private theorem indiffAdvantage_le_of_coupled_bound {Impl HQuery HDigest PQuery PResp σ : Type}
-    (C : IndiffConstruction HQuery HDigest PQuery PResp)
-    (μ : PMF Impl) (eval : Impl → PQuery → PResp)
-    (F : IndiffOracle HQuery HDigest) (S : IndiffSimulator HQuery HDigest PQuery PResp)
-    (D : IndiffDistinguisher HQuery HDigest PQuery PResp)
-    (pCoupled : PMF (Bool × σ)) (bad : σ → Prop) (agrees Consistent : Impl → σ → Prop)
-    (w : σ → ℝ≥0∞) {B : ℝ≥0∞} (hB : B ≠ ⊤)
-    (hmarg : pCoupled.map Prod.fst = indiffIdealGame F S D)
-    (hext : ∀ b s, (b, s) ∈ pCoupled.support → ¬bad s →
-      1 ≤ w s * μ.toOuterMeasure {f | agrees f s})
-    (hcons : ∀ b s f, (b, s) ∈ pCoupled.support → ¬bad s → agrees f s → Consistent f s)
-    (hweight : ∀ f b,
-      weightedSupportSum pCoupled (fun x => x.1 = b ∧ Consistent f x.2)
-        (fun x => w x.2) ≤ indiffRealFixed C (eval f) D b)
-    (hbad : pCoupled.toOuterMeasure {x | bad x.2} ≤ B) :
-    indiffAdvantage C (indiffEagerOracle μ eval) F S D ≤ B.toReal := by
-  rw [indiffAdvantage_eq, indiffRealGame_eagerOracle]
-  have hdom (b : Bool) :
-      pCoupled.toOuterMeasure {x | x.1 = b ∧ ¬bad x.2} ≤
-        (μ.bind fun f => indiffRealFixed C (eval f) D) b := by
-    refine toOuterMeasure_good_le_of_weighted μ
-      (fun f => indiffRealFixed C (eval f) D) pCoupled bad agrees w b (hext b) fun f => ?_
-    refine le_trans ?_ (hweight f b)
-    unfold weightedSupportSum
-    rw [tsum_prod', tsum_eq_single b]
-    · refine tsum_le_tsum fun s => ?_
-      by_cases hsupp : (b, s) ∈ pCoupled.support
-      · split_ifs with h1 h2
-        · exact le_rfl
-        · exact absurd ⟨rfl, hcons b s f hsupp h1.1 h1.2⟩ h2
-        · exact zero_le
-        · exact zero_le
-      · rw [(PMF.apply_eq_zero_iff _ _).mpr hsupp]; simp
-    · intro c hc
-      exact tsum_eq_zero_iff.mpr fun s => by simp [hc]
-  exact (abs_sub_le_of_good_le _ _ pCoupled bad hmarg hdom).trans (ENNReal.toReal_mono hB hbad)
+/-! ### Coupled advantage helper -/
 
 private theorem indiffAdvantage_haifa_of_bad {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [Fintype B] [DecidableEq B]
@@ -136,20 +98,6 @@ private theorem indiffAdvantage_haifa_of_bad {H B S : Type} {K : ℕ}
     (haifaCoupled_weighted_init iv finalBlock D) hbad
   simpa [indiffEagerUniformFunc, ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv] using h
 
-private theorem choose_two_toReal (q : ℕ) :
-    (q.choose 2 : ℝ) = (q : ℝ) * ((q : ℝ) - 1) / 2 := by
-  rw [Nat.choose_two_right]
-  have hdvd : 2 ∣ q * (q - 1) := (Nat.even_mul_pred_self q).two_dvd
-  cases q with
-  | zero => simp
-  | succ k =>
-    have hdvd' : 2 ∣ (k + 1) * k := by simpa using hdvd
-    have hcast : (((k + 1) * k / 2 : ℕ) : ℝ) = ((k + 1) * k : ℕ) / 2 := by
-      simpa [Nat.cast_mul] using Nat.cast_div hdvd' (by norm_num : (2 : ℝ) ≠ 0)
-    simp only [Nat.add_sub_cancel] at hcast ⊢
-    push_cast at hcast ⊢
-    linarith
-
 /-! ### Main HAIFA indifferentiability bounds -/
 
 /-- **Global query-bounded HAIFA indifferentiability**: against an eagerly sampled uniformly
@@ -168,7 +116,7 @@ theorem indiffAdvantage_haifa_le {H B S : Type} {K : ℕ}
       (Q : ℝ) * ((Q : ℝ) - 1) / (2 * Fintype.card H) := by
   refine (indiffAdvantage_haifa_of_bad iv finalBlock D
     (haifaCoupledRun_bad_le iv finalBlock hQ)).trans_eq ?_
-  rw [choose_two_toReal]
+  rw [Nat.cast_choose_two ℝ Q]
   ring
 
 /-- **Per-salt query-bounded HAIFA indifferentiability**: if `D` makes at most `qSalt s`
@@ -191,7 +139,7 @@ theorem indiffAdvantage_haifa_perSalt_le {H B S : Type} {K : ℕ}
         (by rw [← Finset.sum_mul, ← Nat.cast_sum]))
   refine (indiffAdvantage_haifa_of_bad iv finalBlock D hbad).trans_eq ?_
   rw [Nat.cast_sum, Finset.sum_div]
-  simp_rw [choose_two_toReal]
+  simp_rw [Nat.cast_choose_two ℝ]
   rw [Finset.sum_div]
   exact Finset.sum_congr rfl fun s _ => by ring
 
@@ -203,9 +151,9 @@ theorem indiffAdvantage_haifa_queryLen_le {H B S : Type} {K : ℕ}
     [Fintype S] [DecidableEq S] (iv : H) (finalBlock : B)
     (D : IndiffDistinguisher (S × HAIFAMsg B K) H (HAIFAQuery H B S K) H)
     (qH L qP : ℕ)
-    (hH : D.CostBounded haifaIndiffCountH qH)
+    (hH : D.CostBounded indiffCountH qH)
     (hLen : ProbOracleComp.QueriesSatisfy (haifaIndiffPayloadLenLe L) D)
-    (hP : D.CostBounded haifaIndiffCountP qP) :
+    (hP : D.CostBounded indiffCountP qP) :
     indiffAdvantage (haifaConstruction iv finalBlock)
       (indiffEagerUniformFunc (HAIFAQuery H B S K) H)
       (indiffLazyUniformRO (S × HAIFAMsg B K) H)
@@ -217,16 +165,16 @@ theorem indiffAdvantage_haifa_queryLen_le {H B S : Type} {K : ℕ}
     hH.mul_of_le_of_queriesSatisfy hLen fun
       | .inl _, _ | .inr (.inr _), _ => Nat.zero_le _
       | .inr (.inl (_, m)), hlen => by
-        simpa [haifaIndiffPayloadLenLe, haifaIndiffCountH] using Nat.succ_le_succ hlen
+        simpa [haifaIndiffPayloadLenLe, indiffCountH] using Nat.succ_le_succ hlen
   have hQ : D.CostBounded haifaIndiffCost (qH * (L + 1) + qP) :=
     (hcostH.add hP).of_le fun q => by
-      rcases q with _ | (_ | _) <;> simp [haifaIndiffCost, haifaIndiffCountP]
+      rcases q with _ | (_ | _) <;> simp [haifaIndiffCost, indiffCountP]
   exact indiffAdvantage_haifa_le iv finalBlock D (qH * (L + 1) + qP) hQ
 
 /-! ### Closed non-vacuity witnesses -/
 
 private abbrev SampleHAIFASpec :=
-  IndiffSpec (Bool × HAIFAMsg Bool 2) Bool (HAIFAQuery Bool Bool Bool 2) Bool
+  IndiffSpec (Bool × HAIFAMsg Bool 2) (Fin 16) (HAIFAQuery (Fin 16) Bool Bool 2) (Fin 16)
 
 private def sampleHAIFADist : ProbOracleComp SampleHAIFASpec Bool := do
   let h0 ← indiffQueryH (false, ⟨[], by decide⟩)
@@ -235,7 +183,7 @@ private def sampleHAIFADist : ProbOracleComp SampleHAIFASpec Bool := do
   return decide (h1 = h2)
 
 private theorem sampleHAIFADist_costBounded
-    (cost : (Bool × HAIFAMsg Bool 2) ⊕ HAIFAQuery Bool Bool Bool 2 → ℕ)
+    (cost : (Bool × HAIFAMsg Bool 2) ⊕ HAIFAQuery (Fin 16) Bool Bool 2 → ℕ)
     (c0 c1 c2 Q : ℕ) (h0 : cost (.inl (false, ⟨[], by decide⟩)) ≤ c0)
     (h1 : cost (.inl (true, ⟨[true], by decide⟩)) ≤ c1)
     (h2 : ∀ h, cost (.inr ⟨h, false, false, .block ⟨0, by decide⟩⟩) ≤ c2)
@@ -248,48 +196,48 @@ private theorem sampleHAIFADist_costBounded
         (h2 a)).bind fun c => .pure (decide (b = c)) 0).mono (by omega)
 
 private example :
-    (simHAIFA (H := Bool) (B := Bool) (S := Bool) (K := 2) false false).QueryBounded 1 :=
-  simHAIFA_queryBounded false false
+    (simHAIFA (H := Fin 16) (B := Bool) (S := Bool) (K := 2) 0 false).QueryBounded 1 :=
+  simHAIFA_queryBounded 0 false
 
 private example :
-    indiffAdvantage (haifaConstruction (H := Bool) (B := Bool) (S := Bool) (K := 2) false false)
-      (indiffEagerUniformFunc (HAIFAQuery Bool Bool Bool 2) Bool)
-      (indiffLazyUniformRO (Bool × HAIFAMsg Bool 2) Bool)
-      (simHAIFA false false) sampleHAIFADist ≤ (4 : ℝ) * (4 - 1) / (2 * Fintype.card Bool) :=
-  indiffAdvantage_haifa_le false false sampleHAIFADist 4
+    indiffAdvantage (haifaConstruction (H := Fin 16) (B := Bool) (S := Bool) (K := 2) 0 false)
+      (indiffEagerUniformFunc (HAIFAQuery (Fin 16) Bool Bool 2) (Fin 16))
+      (indiffLazyUniformRO (Bool × HAIFAMsg Bool 2) (Fin 16))
+      (simHAIFA 0 false) sampleHAIFADist ≤ 3 / 8 := by
+  refine (indiffAdvantage_haifa_le 0 false sampleHAIFADist 4
     (sampleHAIFADist_costBounded haifaIndiffCost 1 2 1 4
-      (by decide) (by decide) (fun _ => by simp [haifaIndiffCost]) (by decide))
+      (by decide) (by decide) (fun _ => by simp [haifaIndiffCost]) (by decide))).trans_eq ?_
+  norm_num
 
 private example :
-    indiffAdvantage (haifaConstruction (H := Bool) (B := Bool) (S := Bool) (K := 2) false false)
-      (indiffEagerUniformFunc (HAIFAQuery Bool Bool Bool 2) Bool)
-      (indiffLazyUniformRO (Bool × HAIFAMsg Bool 2) Bool)
-      (simHAIFA false false) sampleHAIFADist ≤
-      (∑ _ : Bool, ((2 : ℕ) : ℝ) * (((2 : ℕ) : ℝ) - 1)) / (2 * Fintype.card Bool) :=
-  indiffAdvantage_haifa_perSalt_le false false sampleHAIFADist (fun _ => 2) fun s => by
+    indiffAdvantage (haifaConstruction (H := Fin 16) (B := Bool) (S := Bool) (K := 2) 0 false)
+      (indiffEagerUniformFunc (HAIFAQuery (Fin 16) Bool Bool 2) (Fin 16))
+      (indiffLazyUniformRO (Bool × HAIFAMsg Bool 2) (Fin 16))
+      (simHAIFA 0 false) sampleHAIFADist ≤ 1 / 8 := by
+  refine (indiffAdvantage_haifa_perSalt_le 0 false sampleHAIFADist (fun _ => 2) fun s => by
     cases s
     · exact sampleHAIFADist_costBounded (haifaSaltCost false) 1 0 1 2
         (by decide) (by decide) (fun _ => by simp [haifaSaltCost]) (by decide)
     · exact sampleHAIFADist_costBounded (haifaSaltCost true) 0 2 0 2
-        (by decide) (by decide) (fun _ => by simp [haifaSaltCost]) (by decide)
+        (by decide) (by decide) (fun _ => by simp [haifaSaltCost]) (by decide)).trans_eq ?_
+  norm_num
 
 private example :
-    indiffAdvantage (haifaConstruction (H := Bool) (B := Bool) (S := Bool) (K := 2) false false)
-      (indiffEagerUniformFunc (HAIFAQuery Bool Bool Bool 2) Bool)
-      (indiffLazyUniformRO (Bool × HAIFAMsg Bool 2) Bool)
-      (simHAIFA false false) sampleHAIFADist ≤
-      ((2 * (1 + 1) + 1 : ℕ) : ℝ) * (((2 * (1 + 1) + 1 : ℕ) : ℝ) - 1) /
-        (2 * Fintype.card Bool) :=
-  indiffAdvantage_haifa_queryLen_le false false sampleHAIFADist 2 1 1
-    (sampleHAIFADist_costBounded haifaIndiffCountH 1 1 0 2
-      (by decide) (by decide) (fun _ => by simp [haifaIndiffCountH]) (by decide))
+    indiffAdvantage (haifaConstruction (H := Fin 16) (B := Bool) (S := Bool) (K := 2) 0 false)
+      (indiffEagerUniformFunc (HAIFAQuery (Fin 16) Bool Bool 2) (Fin 16))
+      (indiffLazyUniformRO (Bool × HAIFAMsg Bool 2) (Fin 16))
+      (simHAIFA 0 false) sampleHAIFADist ≤ 5 / 8 := by
+  refine (indiffAdvantage_haifa_queryLen_le 0 false sampleHAIFADist 2 1 1
+    (sampleHAIFADist_costBounded indiffCountH 1 1 0 2
+      (by decide) (by decide) (fun _ => by simp [indiffCountH]) (by decide))
     (by
       unfold sampleHAIFADist indiffQueryH indiffQueryP
       exact OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨by simp [haifaIndiffPayloadLenLe],
         fun _ => OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨by simp [haifaIndiffPayloadLenLe],
           fun _ => OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial,
             fun _ => OracleComp.QueriesSatisfy.pure _⟩⟩⟩)
-    (sampleHAIFADist_costBounded haifaIndiffCountP 0 0 1 1
-      (by decide) (by decide) (fun _ => by simp [haifaIndiffCountP]) (by decide))
+    (sampleHAIFADist_costBounded indiffCountP 0 0 1 1
+      (by decide) (by decide) (fun _ => by simp [indiffCountP]) (by decide))).trans_eq ?_
+  norm_num
 
 end Cslib.Crypto

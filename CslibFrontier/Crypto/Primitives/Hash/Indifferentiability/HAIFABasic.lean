@@ -49,7 +49,6 @@ message encoding.
 * `Cslib.Crypto.HAIFASimState`, `Cslib.Crypto.simHAIFA`: salt- and counter-indexed tree-tracking
   simulator.
 * `Cslib.Crypto.haifaIndiffCost`, `Cslib.Crypto.haifaSaltCost`,
-  `Cslib.Crypto.haifaIndiffCountH`, `Cslib.Crypto.haifaIndiffCountP`,
   `Cslib.Crypto.haifaIndiffPayloadLenLe`: cost models and query predicates.
 
 ## Main results
@@ -57,9 +56,8 @@ message encoding.
 * `Cslib.Crypto.interpret_haifaIter_pure`, `Cslib.Crypto.interpret_haifaConstruction_pure`:
   interpreting HAIFA against a deterministic compression function `f` yields `PMF.pure`.
 * `Cslib.Crypto.length_haifaEncodeBlocks`, `Cslib.Crypto.length_haifaEncode`: step counts.
-* `Cslib.Crypto.haifaCtr_block_ne_final`, `Cslib.Crypto.haifaCtr_block_injective`,
-  `Cslib.Crypto.haifaEncodeBlocks_final_disjoint`, `Cslib.Crypto.haifaEncodeBlocks_ctr_nodup`,
-  `Cslib.Crypto.haifaSalt_disjoint`: salt, counter, and finalization domain separation.
+* `Cslib.Crypto.haifaCtr_block_ne_final`, `Cslib.Crypto.haifaCtr_block_injective`: counter
+  domain separation.
 * `Cslib.Crypto.simHAIFA_queryBounded`: `simHAIFA` makes at most `1` `F`-query per `P`-call.
 -/
 
@@ -138,11 +136,6 @@ instance {H B S : Type} {K : ℕ} [Fintype H] [Fintype B] [Fintype S] :
     Fintype (HAIFAQuery H B S K) :=
   Fintype.ofEquiv _ (HAIFAQuery.equivProd H B S K).symm
 
-/-- Compression queries with distinct salts are always disjoint. -/
-theorem haifaSalt_disjoint {H B S : Type} {K : ℕ}
-    {q₁ q₂ : HAIFAQuery H B S K} (h : q₁.salt ≠ q₂.salt) : q₁ ≠ q₂ :=
-  fun heq => h (congrArg HAIFAQuery.salt heq)
-
 /-- Payload messages accepted by a `K`-block-bounded HAIFA instance (including `[]`). -/
 abbrev HAIFAMsg (B : Type) (K : ℕ) := { m : List B // m.length ≤ K }
 
@@ -165,38 +158,6 @@ theorem length_haifaEncodeBlocks {B : Type} {K : ℕ} :
   | i, _ :: bs, hle => by
     simp only [haifaEncodeBlocks, List.length_cons]
     exact congrArg Nat.succ (length_haifaEncodeBlocks (i + 1) bs _)
-
-/-- No step produced by `haifaEncodeBlocks` carries a finalization counter. -/
-theorem haifaEncodeBlocks_final_disjoint {B : Type} {K : ℕ} :
-    ∀ (i : ℕ) (bs : List B) (hle : i + bs.length ≤ K) (b : B) (len : Fin (K + 1)),
-      (b, HAIFACtr.final len) ∉ haifaEncodeBlocks i bs hle
-  | _, [], _, _, _ => List.not_mem_nil
-  | i, b₀ :: bs, hle, b, len => by
-    simp only [haifaEncodeBlocks, List.mem_cons, Prod.mk.injEq, not_or]
-    exact ⟨fun ⟨_, h⟩ => haifaCtr_block_ne_final _ _ h.symm,
-      haifaEncodeBlocks_final_disjoint (i + 1) bs _ b len⟩
-
-private theorem haifaEncodeBlocks_ctr_ge {B : Type} {K : ℕ} :
-    ∀ (i : ℕ) (bs : List B) (hle : i + bs.length ≤ K) {e : B × HAIFACtr K},
-      e ∈ haifaEncodeBlocks i bs hle → i ≤ e.2.val
-  | _, [], _, _, he => absurd he List.not_mem_nil
-  | i, _ :: bs, hle, e, he => by
-    rcases List.mem_cons.mp he with rfl | hrest
-    · exact le_rfl
-    · have hge := haifaEncodeBlocks_ctr_ge (i + 1) bs _ hrest
-      omega
-
-/-- All counters emitted by `haifaEncodeBlocks` are pairwise distinct. -/
-theorem haifaEncodeBlocks_ctr_nodup {B : Type} {K : ℕ} :
-    ∀ (i : ℕ) (bs : List B) (hle : i + bs.length ≤ K),
-      (haifaEncodeBlocks i bs hle).Pairwise (fun a b => a.2 ≠ b.2)
-  | _, [], _ => List.Pairwise.nil
-  | i, _ :: bs, hle => by
-    refine List.pairwise_cons.mpr ⟨fun e he h => ?_, haifaEncodeBlocks_ctr_nodup (i + 1) bs _⟩
-    have hge := haifaEncodeBlocks_ctr_ge (i + 1) bs _ he
-    have hval := congrArg HAIFACtr.val h
-    simp only [HAIFACtr.val] at hval hge
-    omega
 
 /-- Full HAIFA step schedule for payload `m`: non-final block steps `0, ..., m.length - 1`
 followed by a finalization step `(finalBlock, final m.length)`. -/
@@ -373,16 +334,6 @@ theorem simHAIFA_queryBounded {H B S : Type} {K : ℕ}
     (S × HAIFAMsg B K) ⊕ HAIFAQuery H B S K → ℕ
   | .inl (s', m) => if s' = s then m.val.length + 1 else 0
   | .inr q => if q.salt = s then 1 else 0
-
-/-- Cost function counting hash queries (`H`) in a HAIFA distinguisher. -/
-@[expose] def haifaIndiffCountH {HQuery PQuery : Type} : HQuery ⊕ PQuery → ℕ
-  | .inl _ => 1
-  | .inr _ => 0
-
-/-- Cost function counting primitive queries (`P`) in a HAIFA distinguisher. -/
-@[expose] def haifaIndiffCountP {HQuery PQuery : Type} : HQuery ⊕ PQuery → ℕ
-  | .inl _ => 0
-  | .inr _ => 1
 
 /-- Query predicate bounding the payload block length of every `H(s, m)` query by `L`. -/
 @[expose] def haifaIndiffPayloadLenLe {B S : Type} {K : ℕ} {PQuery : Type} (L : ℕ) :

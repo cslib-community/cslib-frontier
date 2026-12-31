@@ -17,8 +17,7 @@ import CslibFrontier.Tactic.SuppCases
 
 This module establishes the salt- and counter-indexed tree and cache invariants (`HAIFAGoodInv`)
 maintained along collision-free runs of `haifaCoupledRun`, together with walk preservation,
-monotonicity, pending-count accounting, and per-salt bad-flag equivalence
-(`haifaCoupledRun_bad_iff_exists_salt`).
+monotonicity, and pending-count accounting.
 
 It is imported privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HAIFA` so
 internal invariant machinery is not re-exported.
@@ -38,7 +37,6 @@ internal invariant machinery is not re-exported.
 
 * `Cslib.Crypto.haifaGoodInv_init`: initial coupled state satisfies `HAIFAGoodInv`.
 * `Cslib.Crypto.haifaWalk_cons_onpath_eq`, `Cslib.Crypto.haifaWalk_cons_offpath_eq`,
-  `Cslib.Crypto.haifaGoodInv_cons_blockOnPath`, `Cslib.Crypto.haifaGoodInv_cons_offpath`,
   `Cslib.Crypto.haifaGoodInv_cons_leaf`: single-step walk and invariant preservation.
 * `Cslib.Crypto.haifaPhase1_preserves_goodInv`,
   `Cslib.Crypto.haifaPhase2Encode_preserves_goodInv`,
@@ -86,8 +84,6 @@ structure HAIFAGoodInv {H B S : Type} [DecidableEq H] [DecidableEq B] [Decidable
     (haifaWalk st.table finalBlock s iv m).isNone → (s, m) ∈ st.hQueries
   /-- Every query in `hQueries` is cached in `cacheF`. -/
   hQueries_in_cache : ∀ q ∈ st.hQueries, (st.cacheF.lookup q).isSome
-  /-- Global bad flag reflects existence of a per-salt bad flag. -/
-  bad_iff_exists_salt : st.bad = true ↔ ∃ s, st.badSalt s = true
 
 /-- Number of cached `(s, m)` entries whose HAIFA walk is not yet completed in `table`. -/
 @[expose] def haifaPending {H B S : Type} [DecidableEq H] [DecidableEq B] [DecidableEq S]
@@ -122,7 +118,6 @@ theorem haifaGoodInv_init {H B S : Type} [DecidableEq H] [DecidableEq B] [Decida
   completed_eq_cache _ m _ hw := by simp [haifaWalk, haifaCoupledInit] at hw
   pending_in_hQueries _ _ hc _ := by simp [haifaCoupledInit] at hc
   hQueries_in_cache _ hm := by simp [haifaCoupledInit] at hm
-  bad_iff_exists_salt := by simp [haifaCoupledInit]
 
 /-! ### Walk monotonicity, evaluation, and tree lookup -/
 
@@ -173,7 +168,7 @@ private theorem haifaWalkBlocks_eq_some_haifaFold {H B S : Type}
     rw [haifaEncodeBlocks, haifaFold_cons, hf _ (List.mem_of_lookup_eq_some hl)]
     exact ih _ hrest
 
-theorem haifaWalk_eq_some_haifaEval {H B S : Type}
+private theorem haifaWalk_eq_some_haifaEval {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {f : HAIFAQuery H B S K → H} {T : List (HAIFAQuery H B S K × H)}
     (hf : ∀ p ∈ T, f p.1 = p.2) {finalBlock : B} {s : S} {iv v : H} {m : HAIFAMsg B K}
@@ -252,7 +247,55 @@ private theorem haifaUpdateTree_eq_some_iff {H B S : Type}
 
 /-! ### On-path, off-path, and leaf step preservation -/
 
-theorem haifaWalkBlocks_cons_onpath {H B S : Type}
+private theorem haifaQuery_node_eq {H B S : Type} {K : ℕ}
+    {u : H} {b : B} {s : S} {c : HAIFACtr K} {p : HAIFAQuery H B S K}
+    (heq : HAIFAQuery.mk u b s c = p) (j₁ j₂ : Fin (K + 1))
+    (hj₁ : j₁.val = c.val) (hj₂ : j₂.val = p.ctr.val) :
+    (s, u, j₁) = (p.salt, p.cv, j₂) := by
+  subst heq
+  exact Prod.ext rfl (Prod.ext rfl (Fin.ext (hj₁.trans hj₂.symm)))
+
+private theorem haifaPairwise_cons_of_lookup_none {α β : Type} [BEq α] [LawfulBEq α]
+    {L : List (α × β)} {k : α} {v : β} (hl : L.lookup k = none)
+    (hnd : L.Pairwise (fun a b => a.1 ≠ b.1)) :
+    ((k, v) :: L).Pairwise (fun a b => a.1 ≠ b.1) :=
+  List.pairwise_cons.mpr ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hl q hq), hnd⟩
+
+private theorem haifaGoodInv_of_walk_eq {H B S : Type}
+    [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
+    {iv : H} {finalBlock : B} {st : HAIFACoupledState H B S K}
+    (hinv : HAIFAGoodInv iv finalBlock st) {p : HAIFAQuery H B S K} {y : H}
+    (hp : st.table.lookup p = none)
+    {tree' : S × H × Fin (K + 1) → Option (List B)}
+    (hiv : ∀ s, tree' (s, iv, ⟨0, Nat.zero_lt_succ K⟩) = some [])
+    (hlen : ∀ s v j blks, tree' (s, v, j) = some blks → blks.length = j.val)
+    (hdom : ∀ s v j, (tree' (s, v, j)).isSome →
+      (j.val = 0 ∧ v = iv) ∨
+      ∃ (i : Fin K) (h' : H) (b' : B), j.val = i.val + 1 ∧
+        (HAIFAQuery.mk h' b' s (.block i), v) ∈ (p, y) :: st.table)
+    (hwalk : ∀ s v j blks, tree' (s, v, j) = some blks →
+      haifaWalkBlocks ((p, y) :: st.table) s iv 0 blks = some v)
+    (hstep : ∀ s v (i : Fin K) blks b w,
+      tree' (s, v, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) = some blks →
+      ((p, y) :: st.table).lookup ⟨v, b, s, .block i⟩ = some w →
+      tree' (s, w, ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) = some (blks ++ [b]))
+    (hweq : ∀ s m, haifaWalk ((p, y) :: st.table) finalBlock s iv m =
+      haifaWalk st.table finalBlock s iv m)
+    (bad' : Bool) (badSalt' : S → Bool) :
+    HAIFAGoodInv iv finalBlock
+      { st with table := (p, y) :: st.table, tree := tree', bad := bad', badSalt := badSalt' } :=
+  { table_nodup := haifaPairwise_cons_of_lookup_none hp hinv.table_nodup
+    cacheF_nodup := hinv.cacheF_nodup
+    tree_iv := hiv
+    tree_len := hlen
+    tree_dom := hdom
+    tree_walk := hwalk
+    tree_step := hstep
+    completed_eq_cache := fun s m v hw => hinv.completed_eq_cache s m v (by rwa [← hweq s m])
+    pending_in_hQueries := fun s m hc hn => hinv.pending_in_hQueries s m hc (by rwa [← hweq s m])
+    hQueries_in_cache := hinv.hQueries_in_cache }
+
+private theorem haifaWalkBlocks_cons_onpath {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} {st : HAIFACoupledState H B S K}
     (hinv : HAIFAGoodInv iv finalBlock st)
@@ -273,32 +316,25 @@ theorem haifaWalkBlocks_cons_onpath {H B S : Type}
     obtain ⟨u, hu, hl⟩ := hw
     rcases ih hu with huold | ⟨rfl, rfl, rfl⟩
     · by_cases heq : HAIFAQuery.mk u b s (.block ⟨a.length, ha⟩) = p
-      · have hs := congrArg HAIFAQuery.salt heq
-        have hc := congrArg HAIFAQuery.cv heq
-        have hb := congrArg HAIFAQuery.block heq
-        have hct := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
-        rw [hctr] at hct
-        have hlen : a.length = i.val := by simpa [HAIFACtr.val] using hct
+      · obtain ⟨_, hta⟩ := haifaGoodInv_walk_tree hinv huold
+        rw [haifaQuery_node_eq heq _ ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ rfl
+          (by simp [hctr, HAIFACtr.val]), htp] at hta
+        cases hta
         simp only [heq, List.lookup_cons_self, Option.some.injEq] at hl
-        obtain ⟨_, hta⟩ := haifaGoodInv_walk_tree hinv huold
-        have hpair : (s, u, (⟨a.length, Nat.lt_succ_of_le ha.le⟩ : Fin (K + 1))) =
-            (p.salt, p.cv, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) := by
-          exact Prod.ext hs (Prod.ext hc (Fin.ext hlen))
-        rw [hpair, htp] at hta; cases hta
-        exact Or.inr ⟨hs, by rw [← hb], hl.symm⟩
+        exact Or.inr ⟨congrArg HAIFAQuery.salt heq,
+          by rw [← congrArg HAIFAQuery.block heq], hl.symm⟩
       · rw [List.lookup_cons_of_ne heq] at hl
         exact Or.inl (by rw [haifaWalkBlocks_concat, dite_eq_left ha, huold]; exact hl)
     · have hpl := hinv.tree_len p.salt p.cv ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ pref htp
-      have hlen : (pref ++ [p.block]).length = i.val + 1 := by simp [hpl]
-      have hne : HAIFAQuery.mk u b p.salt (.block ⟨(pref ++ [p.block]).length, ha⟩) ≠ p := by
-        intro heq
-        have hct := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
-        rw [hctr] at hct
-        simp only [HAIFACtr.val] at hct
-        omega
+      have hne : HAIFAQuery.mk u b p.salt (.block ⟨(pref ++ [p.block]).length, ha⟩) ≠ p :=
+        fun heq => by
+          have := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
+          rw [hctr] at this
+          simp only [HAIFACtr.val, List.length_append, List.length_singleton] at this hpl
+          omega
       rw [List.lookup_cons_of_ne hne] at hl
       exact absurd ⟨_, List.mem_of_lookup_eq_some hl, rfl,
-        Or.inr ⟨by simp [HAIFACtr.val, hlen], rfl⟩⟩ hfresh
+        Or.inr ⟨by simp [HAIFACtr.val, hpl], rfl⟩⟩ hfresh
 
 theorem haifaWalk_cons_onpath_eq {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
@@ -314,47 +350,30 @@ theorem haifaWalk_cons_onpath_eq {H B S : Type}
   | none =>
     cases hw' : haifaWalkBlocks st.table s iv 0 m.val with
     | none => rfl
-    | some u =>
-      rw [haifaWalkBlocks_cons_preserve hp hw'] at hw
-      cases hw
+    | some u => rw [haifaWalkBlocks_cons_preserve hp hw'] at hw; cases hw
   | some u =>
+    have hne : ∀ s₀, HAIFAQuery.mk u finalBlock s₀
+        (.final ⟨m.val.length, Nat.lt_succ_of_le m.property⟩) ≠ p := fun _ h =>
+      haifaCtr_block_ne_final i _ (hctr.symm.trans (congrArg HAIFAQuery.ctr h).symm)
     rcases haifaWalkBlocks_cons_onpath hinv hctr htp hfresh hw with huold | ⟨rfl, hm, rfl⟩
-    · rw [huold]
-      have hne : HAIFAQuery.mk u finalBlock s
-          (.final ⟨m.val.length, Nat.lt_succ_of_le m.property⟩) ≠ p := by
-        intro h
-        have hc := congrArg HAIFAQuery.ctr h
-        rw [hctr] at hc
-        cases hc
-      simp [List.lookup_cons_of_ne hne]
+    · simp [huold, List.lookup_cons_of_ne (hne s)]
     · have hpl := hinv.tree_len p.salt p.cv ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ pref htp
-      have hml : m.val.length = i.val + 1 := by simp [hm, hpl]
-      have hne : HAIFAQuery.mk u finalBlock p.salt
-          (.final ⟨m.val.length, Nat.lt_succ_of_le m.property⟩) ≠ p := by
-        intro h
-        have hc := congrArg HAIFAQuery.ctr h
-        rw [hctr] at hc
-        cases hc
       have hnone1 : ((p, u) :: st.table).lookup
           ⟨u, finalBlock, p.salt, .final ⟨m.val.length, Nat.lt_succ_of_le m.property⟩⟩ = none := by
-        rw [List.lookup_cons_of_ne hne]
-        refine List.lookup_eq_none_of_forall_ne fun q hq heq => ?_
-        exact hfresh ⟨q, hq, by rw [heq], Or.inr ⟨by rw [heq]; simp [HAIFACtr.val, hml],
-          by rw [heq]⟩⟩
+        rw [List.lookup_cons_of_ne (hne p.salt)]
+        exact List.lookup_eq_none_of_forall_ne fun q hq heq => hfresh ⟨q, hq, by rw [heq],
+          Or.inr ⟨by rw [heq]; simp [HAIFACtr.val, hm, hpl], by rw [heq]⟩⟩
       have hnone2 : haifaWalkBlocks st.table p.salt iv 0 m.val = none := by
         rw [hm, haifaWalkBlocks_concat, dite_eq_left (by simp only at hpl; omega),
           hinv.tree_walk p.salt p.cv ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ pref htp]
-        have hp' : HAIFAQuery.mk p.cv p.block p.salt (.block ⟨pref.length, by
-            simp only at hpl; omega⟩) = p := by
-          rcases p with ⟨cv₀, b₀, s₀, c₀⟩
-          dsimp only at hctr hpl ⊢
-          subst hctr
-          congr 1
-          exact congrArg HAIFACtr.block (Fin.ext hpl)
+        have hp' : HAIFAQuery.mk p.cv p.block p.salt
+            (.block ⟨pref.length, by simp only at hpl; omega⟩) = p := by
+          rcases p with ⟨_, _, _, _⟩; dsimp only at hctr hpl ⊢; subst hctr
+          exact congrArg (HAIFAQuery.mk _ _ _) (congrArg HAIFACtr.block (Fin.ext hpl))
         simpa [hp'] using hp
       simp [hnone1, hnone2]
 
-theorem haifaBlockOnPath_tree_step {H B S : Type}
+private theorem haifaBlockOnPath_tree_step {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} {st : HAIFACoupledState H B S K}
     (hinv : HAIFAGoodInv iv finalBlock st)
@@ -370,33 +389,20 @@ theorem haifaBlockOnPath_tree_step {H B S : Type}
         some (blks ++ [b]) := by
   have hupd := @haifaUpdateTree_eq_some_iff H B S _ _ K st.tree p i pref y hy_tree
   intro s v j blks b w htv hl
-  have htv0 : st.tree (s, v, ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩) = some blks := by
-    rcases hupd.mp htv with h | ⟨hk, _⟩
-    · exact h
-    · rcases Prod.mk.inj hk with ⟨rfl, hk2⟩
-      rcases Prod.mk.inj hk2 with ⟨rfl, hj⟩
-      have hjv : j.val = i.val + 1 := congrArg Fin.val hj
-      have hne : HAIFAQuery.mk v b p.salt (.block j) ≠ p := fun heq => by
-        have := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
-        rw [hctr] at this; simp only [HAIFACtr.val] at this; omega
-      rw [List.lookup_cons_of_ne hne] at hl
+  have htv0 : st.tree (s, v, ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩) = some blks :=
+    (hupd.mp htv).elim id fun ⟨hk, _⟩ => by
+      rcases Prod.mk.inj hk with ⟨rfl, hk2⟩; obtain ⟨rfl, hj⟩ := Prod.mk.inj hk2
+      rw [List.lookup_cons_of_ne fun heq => absurd (congrArg Fin.val (haifaCtr_block_injective
+        ((congrArg HAIFAQuery.ctr heq).trans hctr)))
+        (by have hjv := congrArg Fin.val hj; dsimp only at hjv; omega)] at hl
       exact absurd ⟨_, List.mem_of_lookup_eq_some hl, rfl,
-        Or.inr ⟨by simp [HAIFACtr.val, hjv], rfl⟩⟩ hfresh
+        Or.inr ⟨by simpa [HAIFACtr.val] using congrArg Fin.val hj, rfl⟩⟩ hfresh
   by_cases heq : HAIFAQuery.mk v b s (.block j) = p
-  · have hs : s = p.salt := congrArg HAIFAQuery.salt heq
-    have hv : v = p.cv := congrArg HAIFAQuery.cv heq
-    have hb : b = p.block := congrArg HAIFAQuery.block heq
-    have hct := congrArg HAIFAQuery.ctr heq
-    rw [hctr] at hct
-    have hj : j = i := haifaCtr_block_injective hct
-    subst hs hv hb hj
-    simp only [heq, List.lookup_cons_self, Option.some.injEq] at hl
-    subst hl
-    exact hupd.mpr (Or.inr ⟨rfl, by rw [Option.some.inj (htv0.symm.trans htp)]⟩)
-  · rw [List.lookup_cons_of_ne heq] at hl
-    exact hupd.mpr (Or.inl (hinv.tree_step s v j blks b w htv0 hl))
+  · subst heq; obtain rfl := haifaCtr_block_injective hctr.symm
+    exact hupd.mpr (Or.inr ⟨by simpa using hl.symm, by rw [Option.some.inj (htv0.symm.trans htp)]⟩)
+  · exact hupd.mpr (Or.inl (hinv.tree_step s v j blks b w htv0 (List.lookup_cons_of_ne heq ▸ hl)))
 
-theorem haifaGoodInv_cons_blockOnPath {H B S : Type}
+private theorem haifaGoodInv_cons_blockOnPath {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} {st : HAIFACoupledState H B S K}
     (hinv : HAIFAGoodInv iv finalBlock st)
@@ -407,54 +413,45 @@ theorem haifaGoodInv_cons_blockOnPath {H B S : Type}
     HAIFAGoodInv iv finalBlock (haifaStepBlockOnPath st p i pref y) := by
   have hy_tree := haifaFresh_tree_none hinv hfresh
   have hupd := @haifaUpdateTree_eq_some_iff H B S _ _ K st.tree p i pref y hy_tree
-  have hweq := haifaWalk_cons_onpath_eq hinv hp hctr htp hfresh
   have hpl := hinv.tree_len p.salt p.cv ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ pref htp
   have hp_mk : HAIFAQuery.mk p.cv p.block p.salt (.block i) = p := by
-    rcases p with ⟨_, _, _, _⟩; dsimp only at hctr ⊢; subst hctr; rfl
-  exact {
-    table_nodup := List.pairwise_cons.mpr
-      ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hp q hq), hinv.table_nodup⟩
-    cacheF_nodup := hinv.cacheF_nodup
-    tree_iv := fun s => hupd.mpr (Or.inl (hinv.tree_iv s))
-    tree_len := fun s v j blks htv => by
-      rcases hupd.mp htv with h | ⟨hk, rfl⟩
-      · exact hinv.tree_len s v j blks h
-      · have hj := congrArg (fun t : S × H × Fin (K + 1) => t.2.2.val) hk
-        simp only at hj hpl ⊢; simp [hpl, hj]
-    tree_dom := fun s v j hv => by
+    rcases p with ⟨_, _, _, _⟩
+    dsimp only at hctr ⊢
+    subst hctr
+    rfl
+  exact haifaGoodInv_of_walk_eq hinv hp
+    (fun s => hupd.mpr (Or.inl (hinv.tree_iv s)))
+    (fun s v j blks htv => (hupd.mp htv).elim (hinv.tree_len s v j blks) fun ⟨hk, hbl⟩ => by
+      have hj := congrArg (fun t : S × H × Fin (K + 1) => t.2.2.val) hk
+      simp only at hj hpl
+      simp [hbl, hpl, hj])
+    (fun s v j hv => by
       obtain ⟨blks, hblks⟩ := Option.isSome_iff_exists.mp hv
       rcases hupd.mp hblks with h | ⟨hk, _⟩
       · exact (hinv.tree_dom s v j (by simp [h])).imp id fun ⟨i', h', b', hi, hm⟩ =>
           ⟨i', h', b', hi, List.mem_cons_of_mem _ hm⟩
-      · rcases Prod.mk.inj hk with ⟨rfl, hk2⟩
-        rcases Prod.mk.inj hk2 with ⟨rfl, rfl⟩
-        exact Or.inr ⟨i, p.cv, p.block, rfl, hp_mk.symm ▸ List.mem_cons_self⟩
-    tree_walk := fun s v j blks htv => by
+      · obtain ⟨rfl, rfl, rfl⟩ := hk
+        exact Or.inr ⟨i, p.cv, p.block, rfl, hp_mk.symm ▸ List.mem_cons_self⟩)
+    (fun s v j blks htv => by
       rcases hupd.mp htv with h | ⟨hk, rfl⟩
       · exact haifaWalkBlocks_cons_preserve hp (hinv.tree_walk s v j blks h)
       · rcases Prod.mk.inj hk with ⟨rfl, hk2⟩
         rcases Prod.mk.inj hk2 with ⟨rfl, _⟩
         rw [haifaWalkBlocks_concat, dite_eq_left (by simp only at hpl; omega)]
-        change (haifaWalkBlocks ((p, v) :: st.table) p.salt iv 0 pref).bind
-          (fun h' => ((p, v) :: st.table).lookup
+        change (haifaWalkBlocks ((p, v) :: st.table) p.salt iv 0 pref).bind (fun h' =>
+          ((p, v) :: st.table).lookup
             ⟨h', p.block, p.salt, .block ⟨pref.length, by simp only at hpl; omega⟩⟩) = some v
         rw [haifaWalkBlocks_cons_preserve hp
           (hinv.tree_walk p.salt p.cv ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ pref htp)]
         have hp' : HAIFAQuery.mk p.cv p.block p.salt
             (.block ⟨pref.length, by simp only at hpl; omega⟩) = p := by
-          rcases p with ⟨_, _, _, _⟩; dsimp only at hctr hpl ⊢; subst hctr
+          rcases p with ⟨_, _, _, _⟩
+          dsimp only at hctr hpl ⊢
+          subst hctr
           exact congrArg (HAIFAQuery.mk _ _ _) (congrArg HAIFACtr.block (Fin.ext hpl))
-        simp [hp']
-    tree_step := haifaBlockOnPath_tree_step hinv hctr htp hfresh hy_tree
-    completed_eq_cache := fun s m v hw => hinv.completed_eq_cache s m v (by
-      change haifaWalk ((p, y) :: st.table) finalBlock s iv m = some v at hw
-      rwa [hweq] at hw)
-    pending_in_hQueries := fun s m hc hn => hinv.pending_in_hQueries s m hc (by
-      change (haifaWalk ((p, y) :: st.table) finalBlock s iv m).isNone = true at hn
-      rwa [hweq] at hn)
-    hQueries_in_cache := hinv.hQueries_in_cache
-    bad_iff_exists_salt := haifaBadIff_step_blockOnPath hinv.bad_iff_exists_salt
-  }
+        simp [hp'])
+    (haifaBlockOnPath_tree_step hinv hctr htp hfresh hy_tree)
+    (haifaWalk_cons_onpath_eq hinv hp hctr htp hfresh) _ _
 
 private theorem haifaWalkBlocks_cons_offpath_eq {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
@@ -479,14 +476,9 @@ private theorem haifaWalkBlocks_cons_offpath_eq {H B S : Type}
         by_cases heq : HAIFAQuery.mk u b s (.block ⟨a.length, ha⟩) = p
         · obtain ⟨_, hta⟩ := haifaGoodInv_walk_tree hinv hw
           rcases hoff with ⟨i, hct, hnone⟩ | ⟨len, hct, _⟩
-          · have hs := congrArg HAIFAQuery.salt heq
-            have hc := congrArg HAIFAQuery.cv heq
-            have hcv := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
-            rw [hct] at hcv
-            have hpair : (s, u, (⟨a.length, Nat.lt_succ_of_le ha.le⟩ : Fin (K + 1))) =
-                (p.salt, p.cv, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) :=
-              Prod.ext hs (Prod.ext hc (Fin.ext (by simpa [HAIFACtr.val] using hcv)))
-            rw [hpair, hnone] at hta; cases hta
+          · rw [haifaQuery_node_eq heq _ ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ rfl
+              (by simp [hct, HAIFACtr.val]), hnone] at hta
+            cases hta
           · have := congrArg HAIFAQuery.ctr heq; rw [hct] at this; cases this
         · simp [List.lookup_cons_of_ne heq]
     · rfl
@@ -512,22 +504,15 @@ theorem haifaWalk_cons_offpath_eq {H B S : Type}
     · rcases hoff with ⟨i, hct, _⟩ | ⟨len, hct, hbad⟩
       · have := congrArg HAIFAQuery.ctr heq; rw [hct] at this; cases this
       · have hfb := congrArg HAIFAQuery.block heq
-        have hs := congrArg HAIFAQuery.salt heq
-        have hc := congrArg HAIFAQuery.cv heq
-        have hcv := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
-        rw [hct] at hcv
         obtain ⟨_, htm⟩ := haifaGoodInv_walk_tree hinv hw
-        have hpair : (s, u, (⟨m.val.length, Nat.lt_succ_of_le m.property⟩ : Fin (K + 1))) =
-            (p.salt, p.cv, len) :=
-          Prod.ext hs (Prod.ext hc (Fin.ext (by simpa [HAIFACtr.val] using hcv)))
-        rw [hpair] at htm
+        rw [haifaQuery_node_eq heq _ len rfl (by simp [hct, HAIFACtr.val])] at htm
         rcases hbad with hne | hnone | ⟨pref, hp', hnp⟩
         · exact absurd hfb.symm hne
         · rw [hnone] at htm; cases htm
         · rw [hp'] at htm; cases htm; exact absurd m.property hnp
     · simp [List.lookup_cons_of_ne heq]
 
-theorem haifaGoodInv_cons_offpath {H B S : Type}
+private theorem haifaGoodInv_cons_offpath {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} {st : HAIFACoupledState H B S K}
     (hinv : HAIFAGoodInv iv finalBlock st) {p : HAIFAQuery H B S K} {y : H}
@@ -537,43 +522,21 @@ theorem haifaGoodInv_cons_offpath {H B S : Type}
       (∃ len, p.ctr = .final len ∧
         (p.block ≠ finalBlock ∨ st.tree (p.salt, p.cv, len) = none ∨
           ∃ pref, st.tree (p.salt, p.cv, len) = some pref ∧ ¬pref.length ≤ K))) :
-    HAIFAGoodInv iv finalBlock (haifaStepOffPath st p y) := by
-  have hweq := haifaWalk_cons_offpath_eq hinv (y := y) hoff
-  refine {
-    table_nodup := List.pairwise_cons.mpr
-      ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hp q hq), hinv.table_nodup⟩
-    cacheF_nodup := hinv.cacheF_nodup
-    tree_iv := hinv.tree_iv
-    tree_len := hinv.tree_len
-    tree_dom := fun s v j hv => (hinv.tree_dom s v j hv).imp id fun ⟨i', h', b', hi, hm⟩ =>
-      ⟨i', h', b', hi, List.mem_cons_of_mem _ hm⟩
-    tree_walk := fun s v j blks htv =>
-      haifaWalkBlocks_cons_preserve hp (hinv.tree_walk s v j blks htv)
-    tree_step := fun s v i blks b w htv hl => by
+    HAIFAGoodInv iv finalBlock (haifaStepOffPath st p y) :=
+  haifaGoodInv_of_walk_eq hinv hp hinv.tree_iv hinv.tree_len
+    (fun s v j hv => (hinv.tree_dom s v j hv).imp id fun ⟨i', h', b', hi, hm⟩ =>
+      ⟨i', h', b', hi, List.mem_cons_of_mem _ hm⟩)
+    (fun s v j blks htv => haifaWalkBlocks_cons_preserve hp (hinv.tree_walk s v j blks htv))
+    (fun s v i blks b w htv hl => by
       by_cases heq : HAIFAQuery.mk v b s (.block i) = p
       · rcases hoff with ⟨j, hct, hnone⟩ | ⟨len, hct, _⟩
-        · have hs := congrArg HAIFAQuery.salt heq
-          have hc := congrArg HAIFAQuery.cv heq
-          have hcv := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
-          rw [hct] at hcv
-          have hpair : (s, v, (⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ : Fin (K + 1))) =
-              (p.salt, p.cv, ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩) :=
-            Prod.ext hs (Prod.ext hc (Fin.ext (by simpa [HAIFACtr.val] using hcv)))
-          have htv' : st.tree (s, v, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) = some blks := htv
-          rw [hpair, hnone] at htv'; cases htv'
+        · have htv' : st.tree (s, v, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) = some blks := htv
+          rw [haifaQuery_node_eq heq _ ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ rfl
+            (by simp [hct, HAIFACtr.val]), hnone] at htv'
+          cases htv'
         · have := congrArg HAIFAQuery.ctr heq; rw [hct] at this; cases this
-      · dsimp only [haifaStepOffPath] at hl
-        rw [List.lookup_cons_of_ne heq] at hl
-        exact hinv.tree_step s v i blks b w htv hl
-    completed_eq_cache := fun s m v hw => hinv.completed_eq_cache s m v (by
-      change haifaWalk ((p, y) :: st.table) finalBlock s iv m = some v at hw
-      rwa [hweq] at hw)
-    pending_in_hQueries := fun s m hc hn => hinv.pending_in_hQueries s m hc (by
-      change (haifaWalk ((p, y) :: st.table) finalBlock s iv m).isNone = true at hn
-      rwa [hweq] at hn)
-    hQueries_in_cache := hinv.hQueries_in_cache
-    bad_iff_exists_salt := hinv.bad_iff_exists_salt
-  }
+      · exact hinv.tree_step s v i blks b w htv (List.lookup_cons_of_ne heq ▸ hl))
+    (haifaWalk_cons_offpath_eq hinv hoff) st.bad st.badSalt
 
 private theorem haifaWalkBlocks_cons_final_eq {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
@@ -591,7 +554,7 @@ private theorem haifaWalkBlocks_cons_final_eq {H B S : Type}
       cases haifaWalkBlocks T s iv 0 a <;> simp [List.lookup_cons_of_ne (hne _)]
     · rfl
 
-theorem haifaWalk_cons_leaf_other {H B S : Type}
+private theorem haifaWalk_cons_leaf_other {H B S : Type}
     [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} {st : HAIFACoupledState H B S K}
     (hinv : HAIFAGoodInv iv finalBlock st)
@@ -608,17 +571,10 @@ theorem haifaWalk_cons_leaf_other {H B S : Type}
   | some u =>
     by_cases heq : HAIFAQuery.mk u finalBlock s'
         (.final ⟨m'.val.length, Nat.lt_succ_of_le m'.property⟩) = p
-    · have hs := congrArg HAIFAQuery.salt heq
-      have hc := congrArg HAIFAQuery.cv heq
-      have hcv := congrArg HAIFACtr.val (congrArg HAIFAQuery.ctr heq)
-      rw [hctr] at hcv
-      obtain ⟨_, htm⟩ := haifaGoodInv_walk_tree hinv hw
-      have hpair : (s', u, (⟨m'.val.length, Nat.lt_succ_of_le m'.property⟩ : Fin (K + 1))) =
-          (p.salt, p.cv, len) :=
-        Prod.ext hs (Prod.ext hc (Fin.ext (by simpa [HAIFACtr.val] using hcv)))
-      rw [hpair, htp] at htm
-      have hm_eq : m'.val = pref := Option.some.inj (htm.symm.trans (by rfl))
-      exact absurd (Prod.ext hs (Subtype.ext hm_eq)) hne
+    · obtain ⟨_, htm⟩ := haifaGoodInv_walk_tree hinv hw
+      rw [haifaQuery_node_eq heq _ len rfl (by simp [hctr, HAIFACtr.val]), htp] at htm
+      exact absurd
+        (Prod.ext (congrArg HAIFAQuery.salt heq) (Subtype.ext (Option.some.inj htm.symm))) hne
     · simp [List.lookup_cons_of_ne heq]
 
 theorem haifaGoodInv_cons_leaf {H B S : Type}
@@ -690,7 +646,6 @@ theorem haifaGoodInv_cons_leaf {H B S : Type}
       · exact hsm ▸ Option.isSome_iff_exists.mpr ⟨y, hcf_m⟩
       · rw [hcf_other q hsm]
         exact hinv.hQueries_in_cache q hq
-    bad_iff_exists_salt := hinv.bad_iff_exists_salt
   }, hwalk_new, hwalk_old, hwalk_other⟩
 
 theorem haifaPending_leaf_hit {H B S : Type}
@@ -729,7 +684,7 @@ theorem haifaPending_leaf_hit {H B S : Type}
 
 /-! ### Monotonicity and full coupled invariant preservation -/
 
-theorem haifaPhase1_step_mono {H B S : Type} {K : ℕ}
+private theorem haifaPhase1_step_mono {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (finalBlock : B) (q : ℕ ⊕ ((S × HAIFAMsg B K) ⊕ HAIFAQuery H B S K))
     (st : HAIFACoupledState H B S K)
@@ -785,8 +740,10 @@ theorem haifaPhase2Steps_mono {H B S : Type} {K : ℕ}
     supp_cases hx [haifaPhase2Steps, StateT.run_bind] with ⟨y, hy, hrest⟩
     obtain ⟨hb1, ht1, hc1⟩ := haifaPhase1_step_mono finalBlock (.inr (.inr ⟨h, bc.1, s, bc.2⟩))
       st y.1 y.2 hy
-    have hq1 := (haifaPhase1_P_grow_bucket finalBlock (fun _ => true)
-      ⟨h, bc.1, s, bc.2⟩ st hy).2
+    have hq1 : y.2.hQueries = st.hQueries := by
+      rcases haifaPhase1_P_support_cases hy with
+        ⟨_, h⟩ | ⟨_, _, _, _, _, h⟩ | ⟨_, _, _, _, _, _, _, ⟨_, h⟩ | ⟨_, h⟩⟩ |
+          ⟨_, h, _⟩ <;> simp [h, haifaStepBlockOnPath, haifaStepOffPath, haifaStepLeafMiss]
     obtain ⟨hb2, ht2, hc2, hq2⟩ := ih y.1 y.2 hrest
     exact ⟨fun hb => hb2 (hb1 hb), fun e he => ht2 e (ht1 e he),
       fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
@@ -841,6 +798,23 @@ theorem haifaCoupled_run_mono {H B S : Type} {K : ℕ}
       ⟨hm.1, hm.2.1, hm.2.2.1⟩)
     D s0 st' b hmem
 
+private theorem haifaPhase1_preserves_goodInv_HMiss {H B S : Type} {K : ℕ}
+    [DecidableEq H] [DecidableEq B] [DecidableEq S]
+    {iv : H} {finalBlock : B} (sm : S × HAIFAMsg B K) (a : H)
+    (st : HAIFACoupledState H B S K) (hinv : HAIFAGoodInv iv finalBlock st)
+    (hc : st.cacheF.lookup sm = none) :
+    HAIFAGoodInv iv finalBlock (haifaStepHMiss st sm a) :=
+  ⟨hinv.table_nodup, haifaPairwise_cons_of_lookup_none hc hinv.cacheF_nodup, hinv.tree_iv,
+    hinv.tree_len, hinv.tree_dom, hinv.tree_walk, hinv.tree_step,
+    fun s' m' v hw => List.lookup_cons_of_ne (k := (s', m')) (l := st.cacheF) (a := sm) (b := a)
+        (fun h => by have := hinv.completed_eq_cache sm.1 sm.2 v (h ▸ hw); simp [hc] at this) ▸
+      hinv.completed_eq_cache s' m' v hw,
+    fun s' m' hlu hn => if hsm : (s', m') = sm then hsm ▸ .head _
+      else .tail _ (hinv.pending_in_hQueries s' m' (List.lookup_cons_of_ne hsm ▸ hlu) hn),
+    fun q hq => if hsm : q = sm then by simp [haifaStepHMiss, hsm] else
+      List.lookup_cons_of_ne (k := q) (l := st.cacheF) (a := sm) (b := a) hsm ▸
+        hinv.hQueries_in_cache q ((List.mem_cons.mp hq).resolve_left hsm)⟩
+
 private theorem haifaPhase1_preserves_goodInv_H {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     {iv : H} {finalBlock : B} (sm : S × HAIFAMsg B K)
@@ -848,37 +822,12 @@ private theorem haifaPhase1_preserves_goodInv_H {H B S : Type} {K : ℕ}
     (a : H) (st' : HAIFACoupledState H B S K)
     (hmem : (a, st') ∈ (haifaPhase1Handler finalBlock (.inr (.inl sm)) st).support) :
     HAIFAGoodInv iv finalBlock st' := by
-  unfold haifaPhase1Handler at hmem
-  cases hc : st.cacheF.lookup sm with
-  | some z =>
-    simp only [hc] at hmem; supp_cases hmem
-    exact { hinv with
-      pending_in_hQueries := fun s' m' hlu hn =>
-        List.mem_cons_of_mem _ (hinv.pending_in_hQueries s' m' hlu hn)
+  cases hc : st.cacheF.lookup sm <;> simp only [haifaPhase1Handler, hc] at hmem <;> supp_cases hmem
+  · exact haifaPhase1_preserves_goodInv_HMiss sm a st hinv hc
+  · exact { hinv with
+      pending_in_hQueries := fun s' m' hlu hn => .tail _ (hinv.pending_in_hQueries s' m' hlu hn)
       hQueries_in_cache := fun q hq =>
         (List.mem_cons.mp hq).elim (fun h => by simp [h, hc]) (hinv.hQueries_in_cache q) }
-  | none =>
-    simp only [hc] at hmem; supp_cases hmem
-    exact { hinv with
-      cacheF_nodup := List.pairwise_cons.mpr
-        ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hc q hq), hinv.cacheF_nodup⟩
-      completed_eq_cache := fun s' m' v hw => by
-        dsimp only [haifaStepHMiss] at hw ⊢
-        have hne : (s', m') ≠ sm := fun h => by
-          have := hinv.completed_eq_cache sm.1 sm.2 v (by rwa [← h]); simp [hc] at this
-        rw [List.lookup_cons_of_ne hne]; exact hinv.completed_eq_cache s' m' v hw
-      pending_in_hQueries := fun s' m' hlu hn => by
-        dsimp only [haifaStepHMiss] at hlu hn ⊢
-        by_cases hsm : (s', m') = sm
-        · exact hsm ▸ List.mem_cons_self
-        · rw [List.lookup_cons_of_ne hsm] at hlu
-          exact List.mem_cons_of_mem _ (hinv.pending_in_hQueries s' m' hlu hn)
-      hQueries_in_cache := fun q hq => by
-        dsimp only [haifaStepHMiss] at hq ⊢
-        by_cases hsm : q = sm
-        · simp [hsm]
-        · rw [List.lookup_cons_of_ne hsm]
-          exact hinv.hQueries_in_cache q ((List.mem_cons.mp hq).resolve_left hsm) }
 
 theorem haifaPhase1_preserves_goodInv {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
@@ -940,7 +889,7 @@ theorem haifaPhase2BlockStep_preserves_goodInv {H B S : Type} {K : ℕ}
     · rw [heq]; rfl
   exact ⟨hyinv, hwalk, hycf⟩
 
-theorem haifaPhase2FinalStep_preserves_goodInv {H B S : Type} {K : ℕ}
+private theorem haifaPhase2FinalStep_preserves_goodInv {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     {iv : H} {finalBlock : B} {s : S} {m : HAIFAMsg B K}
     {h : H} {st : HAIFACoupledState H B S K}

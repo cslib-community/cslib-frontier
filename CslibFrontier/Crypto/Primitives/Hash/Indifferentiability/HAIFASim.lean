@@ -43,12 +43,10 @@ privately by `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HAIFA`.
 * `Cslib.Crypto.HAIFACoupledState`, `Cslib.Crypto.haifaPhase1Handler`,
   `Cslib.Crypto.haifaPhase2Steps`, `Cslib.Crypto.haifaPhase2All`, `Cslib.Crypto.haifaCoupledFrom`,
   `Cslib.Crypto.haifaCoupledRun`: two-phase coupled execution.
-* `Cslib.Crypto.haifaBucketLen`, `Cslib.Crypto.haifaBucketHCost`,
-  `Cslib.Crypto.haifaBucketCost`: salt-bucket accounting helpers.
 
 ## Main results
 
-* `Cslib.Crypto.haifaWalkBlocks_append`, `Cslib.Crypto.haifaWalkBlocks_concat`: walk composition.
+* `Cslib.Crypto.haifaWalkBlocks_concat`: walk composition.
 * `Cslib.Crypto.haifaTouchedBool_eq_true_iff`: boolean test matches `haifaTouched`.
 * `Cslib.Crypto.haifaPhase1_P_support_cases`: support classification for Phase 1 `P`-queries.
 * `Cslib.Crypto.haifaCoupledRun_map_fst`: coupled marginal matches `indiffIdealGame`.
@@ -76,7 +74,7 @@ block index `i` along recorded table `T`. -/
       (T.lookup ⟨h, b, s, .block ⟨i, hi⟩⟩).bind fun h' => haifaWalkBlocks T s h' (i + 1) bs
     else none
 
-theorem haifaWalkBlocks_append {H B S : Type} [DecidableEq H] [DecidableEq B]
+private theorem haifaWalkBlocks_append {H B S : Type} [DecidableEq H] [DecidableEq B]
     [DecidableEq S] {K : ℕ} (T : List (HAIFAQuery H B S K × H)) (s : S)
     (h : H) (i : ℕ) (a b : List B) :
     haifaWalkBlocks T s h i (a ++ b) =
@@ -436,17 +434,17 @@ theorem haifaCoupledRun_map_fst {H B S : Type} {K : ℕ}
 /-! ### Salt-bucket accounting and exact birthday bad-event bounds -/
 
 /-- Number of recorded compression entries belonging to salt bucket `inBucket`. -/
-@[expose] def haifaBucketLen {H B S : Type} {K : ℕ}
+private def haifaBucketLen {H B S : Type} {K : ℕ}
     (inBucket : S → Bool) (T : List (HAIFAQuery H B S K × H)) : ℕ :=
   (T.filter fun e => inBucket e.1.salt).length
 
 /-- Hash-query compression cost restricted to salt bucket `inBucket`. -/
-@[expose] def haifaBucketHCost {B S : Type} {K : ℕ}
+private def haifaBucketHCost {B S : Type} {K : ℕ}
     (inBucket : S → Bool) (sm : S × HAIFAMsg B K) : ℕ :=
   if inBucket sm.1 then sm.2.val.length + 1 else 0
 
 /-- Distinguisher compression-call cost restricted to salt bucket `inBucket`. -/
-@[expose] def haifaBucketCost {H B S : Type} {K : ℕ}
+private def haifaBucketCost {H B S : Type} {K : ℕ}
     (inBucket : S → Bool) : (S × HAIFAMsg B K) ⊕ HAIFAQuery H B S K → ℕ
   | .inl sm => haifaBucketHCost inBucket sm
   | .inr p => if inBucket p.salt then 1 else 0
@@ -466,21 +464,14 @@ private theorem haifaFilterMap_hitVal_le {H B S : Type} {K : ℕ}
   | cons e rest ih =>
     simp only [List.filterMap_cons, List.filter_cons]
     cases hhv : hitVal e with
-    | none =>
-      cases inBucket e.1.salt
-      · exact ih
-      · exact ih.trans (Nat.le_succ _)
+    | none => cases inBucket e.1.salt <;> [exact ih; exact ih.trans (Nat.le_succ _)]
     | some v =>
       have hsalt : e.1.salt = s := by
         dsimp only [hitVal] at hhv
-        split_ifs at hhv with h1 h2
-        · exact h1.1
-        · exact h2.1
-      simp only [hsalt, hs, ↓reduceIte, List.length_cons]
-      exact Nat.succ_le_succ ih
+        split_ifs at hhv with h1 h2 <;> exact (by assumption : _ ∧ _).1
+      simp [hsalt, hs, ih]
 
--- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
-theorem haifaTouched_bad_le {H B S : Type} {K : ℕ}
+private theorem haifaTouched_bad_le {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq S]
     (inBucket : S → Bool) (T : List (HAIFAQuery H B S K × H))
     (s : S) (hs : inBucket s = true) (i : Fin K) :
@@ -488,26 +479,18 @@ theorem haifaTouched_bad_le {H B S : Type} {K : ℕ}
         {x | x.2 = true} ≤
       (haifaBucketLen inBucket T : ℝ≥0∞) * (Fintype.card H : ℝ≥0∞)⁻¹ := by
   classical
-  let hitVal : HAIFAQuery H B S K × H → Option H := fun e =>
-    if e.1.salt = s ∧ e.1.ctr = .block i then some e.2
-    else if e.1.salt = s ∧ e.1.ctr.val = i.val + 1 then some e.1.cv
-    else none
   rw [PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype]
   gcongr
-  have hsub : (Finset.univ.filter fun y : H =>
-      y ∈ (fun y => (y, haifaTouchedBool T s i y)) ⁻¹' {x | x.2 = true}) ⊆
-      (T.filterMap hitVal).toFinset := by
-    intro y hy
-    obtain ⟨e, he, hsalt, ⟨hctr, rfl⟩ | ⟨hval, rfl⟩⟩ :=
-      (haifaTouchedBool_eq_true_iff T s i y).mp (Finset.mem_filter.mp hy).2
-    · exact List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨e, he, by simp [hitVal, hsalt, hctr]⟩)
-    · have hne : e.1.ctr ≠ .block i := fun h => by
-        have hv : e.1.ctr.val = i.val := by rw [h]; rfl
-        rw [hv] at hval; omega
-      exact List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨e, he,
-        by simp [hitVal, hsalt, hne, hval]⟩)
-  exact_mod_cast (Finset.card_le_card hsub).trans
-    ((List.toFinset_card_le _).trans (haifaFilterMap_hitVal_le inBucket T s hs i))
+  refine (Finset.card_le_card (t := (T.filterMap fun e =>
+    if e.1.salt = s ∧ e.1.ctr = .block i then some e.2
+    else if e.1.salt = s ∧ e.1.ctr.val = i.val + 1 then some e.1.cv else none).toFinset)
+    fun y hy => ?_).trans
+      ((List.toFinset_card_le _).trans (haifaFilterMap_hitVal_le inBucket T s hs i))
+  obtain ⟨e, he, hsalt, ⟨hctr, rfl⟩ | ⟨hval, rfl⟩⟩ :=
+    (haifaTouchedBool_eq_true_iff T s i y).mp (Finset.mem_filter.mp hy).2
+  · exact List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨e, he, by simp [hsalt, hctr]⟩)
+  · have hne : e.1.ctr ≠ .block i := fun h => by have : e.1.ctr.val = i.val := h ▸ rfl; omega
+    exact List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨e, he, by simp [hsalt, hne, hval]⟩)
 
 private theorem haifaMap_bad_eq_zero {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] (badFn : HAIFACoupledState H B S K → Bool)
@@ -569,7 +552,7 @@ private theorem haifaPhase1_P_bad_bucket {H B S : Type} {K : ℕ}
       · simp only [hfb, ↓reduceIte]
         rw [haifaMap_bad_eq_zero badFn (fun y => hbad_off st p y hs)]; exact zero_le
 
-theorem haifaPhase1_P_grow_bucket {H B S : Type} {K : ℕ}
+private theorem haifaPhase1_P_grow_bucket {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (finalBlock : B) (inBucket : S → Bool) (p : HAIFAQuery H B S K)
     (st : HAIFACoupledState H B S K) {x : H × HAIFACoupledState H B S K}
@@ -632,8 +615,15 @@ private theorem haifaPhase2Steps_grow_bucket {H B S : Type} {K : ℕ}
     cases hsb : inBucket s <;> simp only [hsb, Bool.false_eq_true, ↓reduceIte,
       List.length_cons] at h1 h2 ⊢ <;> omega
 
--- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
-theorem haifaPhase2Steps_bad_bucket {H B S : Type} {K : ℕ}
+private theorem choose_two_sub_add (t c L : ℕ) :
+    ((t + c).choose 2 - t.choose 2) + ((t + c + L).choose 2 - (t + c).choose 2) =
+      (t + (c + L)).choose 2 - t.choose 2 := by
+  have h1 := Nat.choose_le_choose 2 (Nat.le_add_right t c)
+  have h2 := Nat.choose_le_choose 2 (Nat.le_add_right (t + c) L)
+  rw [← Nat.add_assoc]
+  omega
+
+private theorem haifaPhase2Steps_bad_bucket {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (finalBlock : B) (inBucket : S → Bool) (badFn : HAIFACoupledState H B S K → Bool)
     (hP_bad : ∀ p st, badFn st = false →
@@ -650,26 +640,17 @@ theorem haifaPhase2Steps_bad_bucket {H B S : Type} {K : ℕ}
   | nil => simp [haifaPhase2Steps, StateT.run_pure, hs, PMF.toOuterMeasure_pure_apply]
   | cons bc rest ih =>
     simp only [haifaPhase2Steps, StateT.run_bind, PMF.monad_bind_eq_bind]
-    set t := haifaBucketLen inBucket st.table
-    set m := if inBucket s then rest.length else 0
-    set k := if inBucket s then 1 else 0
-    have hstep_cost : (if inBucket s then (bc :: rest).length else 0) = m + k := by
-      cases hsb : inBucket s <;> simp [m, k, hsb]
-    rw [show (if inBucket s then (bc :: rest).length else 0) = m + k from hstep_cost]
-    refine (PMF.toOuterMeasure_bind_le_add _ _ {x | badFn x.2 = true} _
-      (((t + k + m).choose 2 - (t + k).choose 2 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹)
-      fun y hy1 hy => ?_).trans ?_
-    · have hg := (haifaPhase1_P_grow_bucket finalBlock inBucket ⟨h, bc.1, s, bc.2⟩ st hy1).1
-      refine (ih y.1 y.2 (Bool.eq_false_iff.mpr hy)).trans ?_
-      exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (choose_two_sub_mono m hg)) zero_le
-    · refine (add_le_add (hP_bad ⟨h, bc.1, s, bc.2⟩ st hs) le_rfl).trans ?_
-      rw [← add_mul, ← Nat.cast_add]
-      cases hsb : inBucket s
-      · simp [k, hsb]
-      · simp only [k, hsb, ↓reduceIte]; rw [choose_two_step t m]
+    refine (PMF.toOuterMeasure_bind_le_add _ _ {x | badFn x.2 = true} _ _
+      fun y hy1 hy => (ih y.1 y.2 (Bool.eq_false_iff.mpr hy)).trans
+        (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (choose_two_sub_mono _
+          (haifaPhase1_P_grow_bucket finalBlock inBucket ⟨h, bc.1, s, bc.2⟩ st hy1).1))
+          zero_le)).trans ((add_le_add (hP_bad ⟨h, bc.1, s, bc.2⟩ st hs) le_rfl).trans ?_)
+    rw [← add_mul, ← Nat.cast_add]
+    cases hsb : inBucket s
+    · simp
+    · simp only [↓reduceIte, List.length_cons, ← Nat.add_assoc, choose_two_step]; exact le_rfl
 
--- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
-theorem haifaPhase2All_bad_bucket {H B S : Type} {K : ℕ}
+private theorem haifaPhase2All_bad_bucket {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (iv : H) (finalBlock : B) (inBucket : S → Bool)
     (badFn : HAIFACoupledState H B S K → Bool)
@@ -687,28 +668,15 @@ theorem haifaPhase2All_bad_bucket {H B S : Type} {K : ℕ}
   | cons sm rest ih =>
     simp only [haifaPhase2All, StateT.run_bind, PMF.monad_bind_eq_bind,
       List.map_cons, List.sum_cons]
-    set t := haifaBucketLen inBucket st.table
-    set c := haifaBucketHCost inBucket sm
-    set L := (rest.map (haifaBucketHCost inBucket)).sum
-    refine (PMF.toOuterMeasure_bind_le_add _ _ {x | badFn x.2 = true} _
-      (((t + c + L).choose 2 - (t + c).choose 2 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹)
-      fun y hy1 hy => ?_).trans ?_
-    · have hg : haifaBucketLen inBucket y.2.table ≤ t + c := by
-        simpa [c, haifaBucketHCost, length_haifaEncode] using
-          haifaPhase2Steps_grow_bucket finalBlock inBucket sm.1 iv
-            (haifaEncode finalBlock sm.2) st hy1
-      refine (ih y.2 (Bool.eq_false_iff.mpr hy)).trans ?_
-      exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (choose_two_sub_mono L hg)) zero_le
-    · have hb := haifaPhase2Steps_bad_bucket finalBlock inBucket badFn hP_bad
-        sm.1 iv (haifaEncode finalBlock sm.2) st hs
-      rw [show (if inBucket sm.1 then (haifaEncode finalBlock sm.2).length else 0) = c by
-        simp [c, haifaBucketHCost]] at hb
-      refine (add_le_add hb le_rfl).trans ?_
-      rw [← add_mul, ← Nat.cast_add]
-      have h1 := Nat.choose_le_choose 2 (Nat.le_add_right t c)
-      have h2 := Nat.choose_le_choose 2 (Nat.le_add_right (t + c) L)
-      rw [show (t + c).choose 2 - t.choose 2 + ((t + c + L).choose 2 - (t + c).choose 2) =
-        (t + (c + L)).choose 2 - t.choose 2 by rw [← Nat.add_assoc]; omega]
+    refine (PMF.toOuterMeasure_bind_le_add _ _ {x | badFn x.2 = true} _ _
+      fun y hy1 hy => (ih y.2 (Bool.eq_false_iff.mpr hy)).trans (mul_le_mul_of_nonneg_right
+        (Nat.cast_le.mpr (choose_two_sub_mono _ (by
+          simpa [haifaBucketHCost, length_haifaEncode] using haifaPhase2Steps_grow_bucket
+            finalBlock inBucket sm.1 iv (haifaEncode finalBlock sm.2) st hy1)))
+        zero_le)).trans ((add_le_add (by
+      simpa only [length_haifaEncode] using haifaPhase2Steps_bad_bucket finalBlock inBucket
+        badFn hP_bad sm.1 iv (haifaEncode finalBlock sm.2) st hs) le_rfl).trans_eq ?_)
+    rw [← add_mul, ← Nat.cast_add, choose_two_sub_add, haifaBucketHCost]
 
 private theorem haifaCoupled_bad_bucket_le {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
@@ -828,7 +796,7 @@ theorem haifaCoupledRun_bad_salt_le {H B S : Type} {K : ℕ}
     hcost (haifaCoupledInit iv) rfl
   simpa [haifaCoupledRun, haifaCoupledInit, haifaBucketLen] using h
 
-theorem haifaBadIff_step_blockOnPath {H B S : Type}
+private theorem haifaBadIff_step_blockOnPath {H B S : Type}
     [DecidableEq H] [DecidableEq S] {K : ℕ}
     {st : HAIFACoupledState H B S K} {p : HAIFAQuery H B S K}
     {i : Fin K} {pref : List B} {y : H}
@@ -848,71 +816,59 @@ theorem haifaBadIff_step_blockOnPath {H B S : Type}
       exact ht.elim (fun h => Or.inl ⟨p.salt, h⟩) Or.inr
     · simp only [Function.update_of_ne hts] at ht; exact Or.inl ⟨t, ht⟩
 
+private theorem haifaPhase1_badIff_step {H B S : Type} {K : ℕ}
+    [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
+    {finalBlock : B} (q : ℕ ⊕ ((S × HAIFAMsg B K) ⊕ HAIFAQuery H B S K))
+    (s : HAIFACoupledState H B S K) (hs : s.bad = true ↔ ∃ t, s.badSalt t = true)
+    (a : probOracleSpec (IndiffSpec (S × HAIFAMsg B K) H (HAIFAQuery H B S K) H) q)
+    (s' : HAIFACoupledState H B S K)
+    (hp : (a, s') ∈ (haifaPhase1Handler finalBlock q s).support) :
+    s'.bad = true ↔ ∃ t, s'.badSalt t = true := by
+  rcases q with n | (sm | p)
+  · supp_cases hp [haifaPhase1Handler, StateT.lift]; exact hs
+  · unfold haifaPhase1Handler at hp
+    cases hc : s.cacheF.lookup sm <;> simp only [hc] at hp <;> supp_cases hp <;> exact hs
+  · rcases haifaPhase1_P_support_cases hp with
+      ⟨_, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ |
+        ⟨_, rfl, _⟩ <;> [exact hs; exact haifaBadIff_step_blockOnPath hs; exact hs; exact hs;
+          exact hs]
+
 /-- Every supported terminal state of `haifaCoupledRun` has `bad = true` iff some per-salt flag
 `badSalt s = true`. -/
-theorem haifaCoupledRun_bad_iff_exists_salt {H B S : Type} {K : ℕ}
+private theorem haifaCoupledRun_bad_iff_exists_salt {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     {iv : H} {finalBlock : B}
     (D : IndiffDistinguisher (S × HAIFAMsg B K) H (HAIFAQuery H B S K) H)
     {b : Bool} {st : HAIFACoupledState H B S K}
     (hmem : (b, st) ∈ (haifaCoupledRun iv finalBlock D).support) :
     st.bad = true ↔ ∃ s, st.badSalt s = true := by
-  have hstep : ∀ (q : ℕ ⊕ ((S × HAIFAMsg B K) ⊕ HAIFAQuery H B S K))
-      (s : HAIFACoupledState H B S K), (s.bad = true ↔ ∃ t, s.badSalt t = true) →
-      ∀ a s', (a, s') ∈ (haifaPhase1Handler finalBlock q s).support →
-      (s'.bad = true ↔ ∃ t, s'.badSalt t = true) := by
-    intro q s hs a s' hp
-    rcases q with n | (sm | p)
-    · supp_cases hp [haifaPhase1Handler, StateT.lift]
-      exact hs
-    · unfold haifaPhase1Handler at hp
-      cases hc : s.cacheF.lookup sm <;> simp only [hc] at hp <;> supp_cases hp <;> exact hs
-    · rcases haifaPhase1_P_support_cases hp with
-        ⟨_, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ |
-          ⟨_, rfl, _⟩
-      · exact hs
-      · exact haifaBadIff_step_blockOnPath hs
-      · exact hs
-      · exact hs
-      · exact hs
-  unfold haifaCoupledRun haifaCoupledFrom at hmem
-  rw [PMF.mem_support_bind_iff] at hmem
-  obtain ⟨⟨out, st₁⟩, h1, h2⟩ := hmem
-  rw [PMF.mem_support_map_iff] at h2
-  obtain ⟨⟨_, st₂⟩, h2, heq⟩ := h2
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-  have hinv1 := run_interpret_invariant (haifaPhase1Handler finalBlock)
-    (fun s => s.bad = true ↔ ∃ t, s.badSalt t = true) hstep D (haifaCoupledInit iv)
-    (by simp [haifaCoupledInit]) out st₁ h1
+  simp only [haifaCoupledRun, haifaCoupledFrom, PMF.mem_support_bind_iff,
+    PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+  obtain ⟨⟨out, st₁⟩, h1, ⟨_, st₂⟩, h2, rfl, rfl⟩ := hmem
   have hphase_s : ∀ s0 h0 steps (s : HAIFACoupledState H B S K) x,
       x ∈ ((haifaPhase2Steps finalBlock s0 h0 steps).run s).support →
       (s.bad = true ↔ ∃ t, s.badSalt t = true) →
       (x.2.bad = true ↔ ∃ t, x.2.badSalt t = true) := by
-    intro s0 h0 steps
-    induction steps generalizing h0 with
-    | nil =>
-      intro s x hx hs
-      supp_cases hx [haifaPhase2Steps, StateT.run_pure]
-      exact hs
+    intro s0 h0 steps s x hx hs
+    induction steps generalizing h0 s with
+    | nil => supp_cases hx [haifaPhase2Steps, StateT.run_pure]; exact hs
     | cons bc tl ih =>
-      intro s x hx hs
       supp_cases hx [haifaPhase2Steps, StateT.run_bind] with ⟨y, hy, hrest⟩
-      exact ih y.1 y.2 x hrest (hstep _ s hs y.1 y.2 hy)
+      exact ih y.1 y.2 hrest (haifaPhase1_badIff_step (.inr (.inr _)) s hs y.1 y.2 hy)
   have hphase_all : ∀ ms (s : HAIFACoupledState H B S K) x,
       x ∈ ((haifaPhase2All iv finalBlock ms).run s).support →
       (s.bad = true ↔ ∃ t, s.badSalt t = true) →
       (x.2.bad = true ↔ ∃ t, x.2.badSalt t = true) := by
-    intro ms
-    induction ms with
-    | nil =>
-      intro s x hx hs
-      supp_cases hx [haifaPhase2All, StateT.run_pure]
-      exact hs
+    intro ms s x hx hs
+    induction ms generalizing s with
+    | nil => supp_cases hx [haifaPhase2All, StateT.run_pure]; exact hs
     | cons sm tl ih =>
-      intro s x hx hs
       supp_cases hx [haifaPhase2All, StateT.run_bind] with ⟨y, hy, hrest⟩
-      exact ih y.2 x hrest (hphase_s sm.1 iv _ s y hy hs)
-  exact hphase_all st₁.hQueries st₁ ((), st₂) h2 hinv1
+      exact ih y.2 hrest (hphase_s sm.1 iv _ s y hy hs)
+  exact hphase_all st₁.hQueries st₁ ((), st₂) h2 (run_interpret_invariant
+    (haifaPhase1Handler finalBlock) (fun s => s.bad = true ↔ ∃ t, s.badSalt t = true)
+    (fun q s hs a s' hp => haifaPhase1_badIff_step q s hs a s' hp) D
+    (haifaCoupledInit iv) (by simp [haifaCoupledInit]) out st₁ h1)
 
 /-- Union bound reducing the global bad event to the sum of per-salt bad events. -/
 theorem haifaCoupledRun_bad_le_sum_salts {H B S : Type} {K : ℕ}
