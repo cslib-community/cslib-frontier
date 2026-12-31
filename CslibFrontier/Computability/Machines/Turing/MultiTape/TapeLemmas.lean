@@ -148,6 +148,14 @@ lemma visitedByTapeHead_subset_Icc (cfg : Cfg k Symbol State input) {t s : ℕ} 
   rw [h0, sub_zero] at hz
   grind
 
+/-- At any step in a space-bounded run, a head that started at cell zero lies in the window. -/
+lemma workTapePos_runFrom_mem_window {cfg : Cfg k Symbol State input} {t j s : ℕ} {i : Fin k}
+    (h0 : cfg.workTapePos i = 0) (hj : j ≤ t)
+    (hspace : (MultiTapeNTM.RunPath.ofDeterministic tm cfg t).space ≤ s) :
+    (tm.runFrom cfg j).workTapePos i ∈ window s :=
+  tm.visitedByTapeHead_subset_Icc cfg h0 hspace
+    (MultiTapeNTM.RunPath.mem_visitedByTapeHead_ofDeterministic.mpr ⟨j, hj, rfl⟩)
+
 /-- A run whose heads all stay within `[-σ, σ]` uses at most `2 * σ + 1` cells per tape. -/
 lemma space_le_of_visited_subset_Icc (cfg : Cfg k Symbol State input) (t : ℕ) {σ : ℕ}
     (h : ∀ i, (MultiTapeNTM.RunPath.ofDeterministic tm cfg t).visitedByTapeHead i ⊆

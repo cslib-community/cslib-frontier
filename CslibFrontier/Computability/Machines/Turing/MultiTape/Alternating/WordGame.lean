@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
+import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
@@ -557,22 +558,14 @@ private theorem mem_window_of_le {S : ℕ} {z : ℤ} {s : ℕ} (h : z ∈ window
     z ∈ window S :=
   mem_window.mpr ((mem_window.mp h).trans hs)
 
-private theorem workTapePos_runFrom_mem {S : Type} (M : MultiTapeTM k Bool S)
-    {c₀ : Cfg k Bool S input} {t j s B : ℕ} (h0 : ∀ i, c₀.workTapePos i = 0) (hj : j ≤ t)
-    (hspace : (MultiTapeNTM.RunPath.ofDeterministic M c₀ t).space ≤ s) (hs : s ≤ B) (i : Fin k) :
-    (M.runFrom c₀ j).workTapePos i ∈ window B :=
-  mem_window_of_le (MultiTapeNTM.RunPath.inWindow_of_space_le
-    (p := MultiTapeNTM.RunPath.ofDeterministic M c₀ t) h0 hspace _
-    ⟨⟨j, Nat.lt_succ_of_le hj⟩, rfl⟩ i) hs
-
 private theorem Good.workTapePos_mem (hP : PrepSpec P N input w₀ tP sP)
     (hR : RoundSpec R N input U w₀ tR sR) {S : ℕ} (hSP : sP ≤ S) (hSR : sR ≤ S) (hS : 1 ≤ S)
     {c : Cfg k Bool (State S₁ S₂) input} (hc : Good P R N input U w₀ tP tR c) (i : Fin k) :
     c.workTapePos i ∈ window S := by
   cases hc with
-  | prep j hj => exact workTapePos_runFrom_mem P (fun _ => rfl) hj hP.2 hSP i
+  | prep j hj => exact P.workTapePos_runFrom_mem_window rfl hj (hP.2.trans hSP)
   | @round u x r b j hreach hj =>
-    exact workTapePos_runFrom_mem R (fun _ => rfl) hj (hR u x r hreach b).2 hSR i
+    exact R.workTapePos_runFrom_mem_window rfl hj ((hR u x r hreach b).2.trans hSR)
   | d0 _ _ => exact workTapePos_cfg_mem (Nat.zero_le S) i
   | d1 _ _ _ => exact workTapePos_cfg_mem hS i
   | dm _ => exact workTapePos_cfg_mem hS i

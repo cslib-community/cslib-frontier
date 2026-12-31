@@ -211,6 +211,33 @@ private theorem exists_running_prefix {k : ℕ} {Symbol S : Type*} {input : List
     rw [D.runFrom_eq_of_halt c hj.le hhalt]
     exact hhalt
 
+/-- A lifted deterministic phase agrees with the source run at every step up to its endpoint.
+It can be shorter than the source run when the supplied source fuel includes padding after halt. -/
+theorem exists_traced_phase_of_lift {k : ℕ} {Symbol State : Type} {input : List Symbol}
+    {S : Type*} {D : MultiTapeTM k Symbol S} {atm : MultiTapeATM k Symbol State}
+    (L : Cfg k Symbol S input → Cfg k Symbol State input)
+    (hstep : ∀ b (c : Cfg k Symbol S input), c.state ≠ none → atm.next b (L c) = L (D.step c))
+    (c : Cfg k Symbol S input) (t : ℕ) :
+    ∃ τ ≤ t, (∀ j < τ, ∀ b, atm.next b ((atm.next false)^[j] (L c)) =
+        (atm.next false)^[j + 1] (L c)) ∧
+      (∀ j < τ, ((atm.next false)^[j] (L c)).state ≠ none) ∧
+      (atm.next false)^[τ] (L c) = L (D.runFrom c t) ∧
+      (∀ j ≤ τ, (atm.next false)^[j] (L c) = L (D.runFrom c j)) := by
+  obtain ⟨u, hu, hrun, hfinal⟩ := exists_running_prefix D c t
+  have htrace : ∀ j ≤ u, (atm.next false)^[j] (L c) = L (D.runFrom c j) := by
+    intro j hj
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      rw [Function.iterate_succ_apply', ih (Nat.le_of_succ_le hj), MultiTapeTM.runFrom_succ,
+        hstep false _ (hrun j hj)]
+  obtain ⟨τ, hτ, hrunning, hend⟩ := exists_running_prefix (atm.toPTM.withCoin false).toTM (L c) u
+  refine ⟨τ, hτ.trans hu, fun j hj b => ?_, hrunning, ?_, fun j hj => htrace j (hj.trans hτ)⟩
+  · have hj' := hj.trans_le hτ
+    rw [Function.iterate_succ_apply', htrace j hj'.le, hstep b _ (hrun j hj'),
+      hstep false _ (hrun j hj')]
+  · exact hend.trans ((htrace u le_rfl).trans (congrArg L hfinal))
+
 /-- If both moves lift each running source step of `D`, a `t`-step run of `D` gives a phase
 of at most `t` moves. The two moves agree throughout the phase, whose configurations are running
 before the endpoint. The endpoint is the lift of the source configuration at time `t`. -/
@@ -223,20 +250,8 @@ theorem exists_phase_of_lift {k : ℕ} {Symbol State : Type} {input : List Symbo
         (atm.next false)^[j + 1] (L c)) ∧
       (∀ j < τ, ((atm.next false)^[j] (L c)).state ≠ none) ∧
       (atm.next false)^[τ] (L c) = L (D.runFrom c t) := by
-  obtain ⟨u, hu, hrun, hfinal⟩ := exists_running_prefix D c t
-  have htrace : ∀ j ≤ u, (atm.next false)^[j] (L c) = L (D.runFrom c j) := by
-    intro j hj
-    induction j with
-    | zero => rfl
-    | succ j ih =>
-      rw [Function.iterate_succ_apply', ih (Nat.le_of_succ_le hj), MultiTapeTM.runFrom_succ,
-        hstep false _ (hrun j hj)]
-  obtain ⟨τ, hτ, hrunning, hend⟩ := exists_running_prefix (atm.toPTM.withCoin false).toTM (L c) u
-  refine ⟨τ, hτ.trans hu, fun j hj b => ?_, hrunning, ?_⟩
-  · have hj' := hj.trans_le hτ
-    rw [Function.iterate_succ_apply', htrace j hj'.le, hstep b _ (hrun j hj'),
-      hstep false _ (hrun j hj')]
-  · exact hend.trans ((htrace u le_rfl).trans (congrArg L hfinal))
+  obtain ⟨τ, ht, hnext, hrun, hend, -⟩ := exists_traced_phase_of_lift L hstep c t
+  exact ⟨τ, ht, hnext, hrun, hend⟩
 
 /-! ### Moves that do not matter -/
 
