@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
+import CslibFrontier.Computability.Complexity.Classes.WPP.Gap
 
 /-!
 # Wide gaps with oracle-computable targets
@@ -59,16 +60,8 @@ target on members. The target depends on the input, not just its encoded length.
 /-- Subtracting the gap from the same target exchanges the accepting and rejecting values. -/
 theorem compl_mem_WPPWithOracle (h : L ∈ WPPWithOracle A enc) : Lᶜ ∈ WPPWithOracle A enc := by
   obtain ⟨g, hg, f, hf, hn, hr, hL⟩ := h
-  refine ⟨f - g, GapPWithOracle.sub_mem (mem_GapPWithOracle_of_polyTime hf) hg, f, hf, hn, ?_, ?_⟩
-  · intro a
-    change f a - g a = 0 ∨ f a - g a = f a
-    rcases hr a with hz | he
-    · exact Or.inr (by rw [hz, sub_zero])
-    · exact Or.inl (by rw [he, sub_self])
-  · intro a
-    change a ∉ L ↔ f a - g a = f a
-    rw [sub_eq_self]
-    exact ⟨fun hnot => (hr a).resolve_right (mt (hL a).mpr hnot),
-      fun hz hmem => hn a (((hL a).mp hmem).symm.trans hz)⟩
+  exact ⟨f - g, GapPWithOracle.sub_mem (mem_GapPWithOracle_of_polyTime hf) hg, f, hf, hn,
+    fun a => (gap_compl_spec (hn a) (hr a) (hL a)).1,
+    fun a => (gap_compl_spec (hn a) (hr a) (hL a)).2⟩
 
 end Cslib.Complexity
