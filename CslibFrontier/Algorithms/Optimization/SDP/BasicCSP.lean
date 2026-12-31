@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.Propositional.CSP.MaxCSP
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.InnerProductSpace.ProdL2
 public import Mathlib.LinearAlgebra.Matrix.PosDef
+import CslibFrontier.Foundations.Data.Fintype.FinTwoArrow
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.Matrix.PosDef -- shake: keep
@@ -1342,12 +1343,6 @@ theorem threeCycleMaxCut_integralOpt : threeCycleMaxCut.integralOpt = 2 / 3 := b
   exact (by norm_num [heval] : threeCycleMaxCut.eval ![true, true, false] = 2 / 3) ▸
     threeCycleMaxCut.eval_le_integralOpt ![true, true, false]
 
-private theorem sum_fin_two_bool_four (f : (Fin 2 → Bool) → ℝ) : ∑ x : Fin 2 → Bool, f x =
-    f ![true, true] + f ![true, false] + f ![false, true] + f ![false, false] := by
-  rw [← Equiv.sum_comp (finTwoArrowEquiv Bool).symm, Fintype.sum_prod_type]
-  simp only [Fintype.sum_bool, finTwoArrowEquiv_symm_apply]
-  ring
-
 private theorem threeCycleMaxCut_sdpValue_le : threeCycleMaxCut.sdpValue ≤ 3 / 4 := by
   refine WeightedGCSP.sdpValue_le_of_forall_vector fun S => ?_
   let v (i : Fin 3) := S.vec i true - S.vec i false
@@ -1365,12 +1360,12 @@ private theorem threeCycleMaxCut_sdpValue_le : threeCycleMaxCut.sdpValue ≤ 3 /
       rw [inner_sub_left, inner_sub_right, inner_sub_right,
         S.inner_eq_localPairProb c 0 1 true true, S.inner_eq_localPairProb c 0 1 true false,
         S.inner_eq_localPairProb c 0 1 false true, S.inner_eq_localPairProb c 0 1 false false]
-      simp only [localPairProb_def, sum_fin_two_bool_four, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val_fin_one, Bool.true_eq_false, Bool.false_eq_true,
-        and_self, and_false, false_and, ↓reduceIte]
+      simp only [localPairProb_def, Cslib.ForMathlib.Fintype.sum_finTwoArrow, Fintype.sum_bool,
+        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, Bool.true_eq_false,
+        Bool.false_eq_true, and_self, and_false, false_and, ↓reduceIte]
       ring
     have h1 := S.localDist_sum_eq_one c
-    rw [sum_fin_two_bool_four] at h1 ⊢
+    simp only [Cslib.ForMathlib.Fintype.sum_finTwoArrow, Fintype.sum_bool] at h1 ⊢
     fin_cases c <;> simp only [threeCycleMaxCut, List.get_eq_getElem, List.getElem_cons_zero,
       List.getElem_cons_succ, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
       ne_eq, Bool.true_eq_false, Bool.false_eq_true, not_true_eq_false, not_false_eq_true,
@@ -1437,11 +1432,14 @@ noncomputable def threeCycleMaxCutWitness :
       add_neg_cancel, add_zero, ← two_smul ℝ, smul_smul]
     norm_num
   localDist_nonneg _ x := by split_ifs <;> norm_num
-  localDist_sum_eq_one _ := by norm_num [sum_fin_two_bool_four]
+  localDist_sum_eq_one _ := by
+    norm_num [Cslib.ForMathlib.Fintype.sum_finTwoArrow, Fintype.sum_bool]
   inner_eq_localPairProb c r s a b := by
     have hscope_ne : (threeCycleMaxCut.constraints[c.val]).scope 0 ≠
         (threeCycleMaxCut.constraints[c.val]).scope 1 := by fin_cases c <;> decide
-    rw [threeCycle_inner_formula, threeCycleVec_inner, localPairProb_def, sum_fin_two_bool_four]
+    rw [threeCycle_inner_formula, threeCycleVec_inner, localPairProb_def,
+      Cslib.ForMathlib.Fintype.sum_finTwoArrow]
+    simp only [Fintype.sum_bool]
     fin_cases r <;> fin_cases s <;> cases a <;> cases b <;>
       simp [hscope_ne, hscope_ne.symm] <;> norm_num
 
@@ -1450,7 +1448,8 @@ noncomputable def threeCycleMaxCutWitness :
     threeCycleMaxCutWitness.obj = 3 / 4 := by
   rw [BasicSdpSolution.obj]
   change ∑ c : Fin 3, _ = 3 / 4
-  simp [Fin.sum_univ_three, threeCycleMaxCutWitness, sum_fin_two_bool_four, threeCycleMaxCut]
+  simp [Fin.sum_univ_three, threeCycleMaxCutWitness, Cslib.ForMathlib.Fintype.sum_finTwoArrow,
+    threeCycleMaxCut]
   norm_num
 
 /-- The Basic SDP value of the normalized 3-cycle Max-Cut instance is `3 / 4`. -/
