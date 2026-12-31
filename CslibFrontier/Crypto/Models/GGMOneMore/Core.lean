@@ -8,17 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.GenericGroup.Basic
-public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.MvPolynomial.CommRing
-public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.LinearAlgebra.Span.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.LinearAlgebra.Dimension.Finrank
 
 /-!
 # Shared algebraic and oracle primitives for adaptive one-more GGM lower bounds
@@ -44,7 +43,9 @@ by the adaptive Generic Group Model (GGM) lower bounds in `GGMOneMore.OMDL` and
    `gapCoeffYX (Q r)` for `d + 1` outputs `Q r` paired with pairwise distinct challenge indices
    `idx r`, then at least one output satisfies `Q r != Y * X_{idx r}`
    (`exists_ne_Y_mul_X_of_span_le`), and Schwartz-Zippel bounds the vanishing probability of any
-   nonzero polynomial of total degree at most `D` by `D / q` (`card_filter_gapEv_eq_zero_le`).
+   nonzero multivariate polynomial of total degree at most `D` over `ZMod q` by `D / q`
+   (`Internal.toOuterMeasure_uniform_mvPoly_eq_zero_le`) and pairwise collisions among `n` such
+   polynomials by `C(n, 2) * D / q` (`Internal.toOuterMeasure_uniform_mvPoly_pairs_le`).
 3. **Shared oracle-tabulation and relabeling helpers (`Internal`):** `tabulateM`,
    `map_bind_eq_of_step`, `map_run_tabulateM`, `partialInv_comp_perm`, and `draw`.
 
@@ -66,9 +67,8 @@ by the adaptive Generic Group Model (GGM) lower bounds in `GGMOneMore.OMDL` and
   `Cslib.Crypto.Models.GGMOneMore.card_affSol_mul_pow`,
   `Cslib.Crypto.Models.GGMOneMore.card_affSol_filter_eq_le`: exact fiber-splitting, cardinality,
   and collision counting bounds on affine solution subspaces over `ZMod q`.
-* `Cslib.Crypto.Models.GGMOneMore.exists_ne_Y_mul_X_of_span_le`,
-  `Cslib.Crypto.Models.GGMOneMore.card_filter_gapEv_eq_zero_le`: rank obstruction and
-  Schwartz-Zippel zero-count bound for One-More Gap-DH polynomials.
+* `Cslib.Crypto.Models.GGMOneMore.exists_ne_Y_mul_X_of_span_le`: rank obstruction for One-More
+  Gap-DH polynomials.
 -/
 
 public section
@@ -415,19 +415,6 @@ theorem exists_ne_Y_mul_X_of_span_le (hq : q.Prime) {d : ℕ}
     exact (List.toFinset_card_le S).trans hS
   omega
 
-/-- Division-free Schwartz-Zippel zero-count bound for nonzero `GapPoly k q` of total degree at
-most `D`. -/
-theorem card_filter_gapEv_eq_zero_le [NeZero q] (hq : q.Prime) {D : ℕ} {P : GapPoly k q}
-    (hP : P ≠ 0) (hdeg : P.totalDegree ≤ D) :
-    q * (Finset.univ.filter fun z : Option (Fin k) → ZMod q => MvPolynomial.eval z P = 0).card ≤
-      D * q ^ (k + 1) := by
-  have : Fact q.Prime := ⟨hq⟩
-  have hsz := Cslib.ForMathlib.MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le (qA := q)
-    hP hdeg (fun _ : Option (Fin k) => (Finset.univ : Finset (ZMod q)))
-    (fun _ => by simp [ZMod.card])
-  simpa [Fintype.piFinset_univ, Finset.card_univ, Fintype.card_fun, Fintype.card_option,
-    ZMod.card] using hsz
-
 end GapPolynomials
 
 /-! ### Internal probability, tabulation, and relabeling plumbing -/
@@ -489,25 +476,7 @@ theorem toOuterMeasure_uniform_affSol_eval_eq_le [NeZero q] (hq : q.Prime)
     {K₁ K₂ : AffForm k q} (hnequiv : ¬ affEquiv C K₁ K₂) :
     (PMF.uniformOfFinset (affSol C) hne).toOuterMeasure
       {x | affEval x K₁ = affEval x K₂} ≤ 1 / (q : ℝ≥0∞) := by
-  rw [PMF.toOuterMeasure_apply, tsum_fintype]
-  have hsum' : ∑ x : Fin k → ZMod q,
-      Set.indicator {x | affEval x K₁ = affEval x K₂}
-        (PMF.uniformOfFinset (affSol C) hne) x =
-      (((affSol C).filter fun x => affEval x K₁ = affEval x K₂).card : ℝ≥0∞) *
-        ((affSol C).card : ℝ≥0∞)⁻¹ := by
-    calc ∑ x : Fin k → ZMod q,
-          Set.indicator {x | affEval x K₁ = affEval x K₂}
-            (PMF.uniformOfFinset (affSol C) hne) x
-        = ∑ x : Fin k → ZMod q,
-            if x ∈ (affSol C).filter fun x => affEval x K₁ = affEval x K₂
-            then ((affSol C).card : ℝ≥0∞)⁻¹ else 0 := by
-              refine Finset.sum_congr rfl fun x _ => ?_
-              by_cases h1 : affEval x K₁ = affEval x K₂ <;> by_cases h2 : x ∈ affSol C <;>
-                simp [Set.indicator, PMF.uniformOfFinset_apply, h1, h2]
-      _ = (((affSol C).filter fun x => affEval x K₁ = affEval x K₂).card : ℝ≥0∞) *
-            ((affSol C).card : ℝ≥0∞)⁻¹ := by
-              rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
-  rw [hsum', ← div_eq_mul_inv]
+  rw [PMF.toOuterMeasure_uniformOfFinset, ← div_eq_mul_inv]
   have hcard := card_affSol_filter_eq_le hq hne hnequiv
   have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne_zero
   have hc0 : ((affSol C).card : ℝ≥0∞) ≠ 0 :=
@@ -521,48 +490,70 @@ theorem toOuterMeasure_uniform_affSol_eval_eq_le [NeZero q] (hq : q.Prime)
           gcongr
           exact_mod_cast hcard
 
-/-- Under uniform sampling of `z : Option (Fin k) -> ZMod q`, any nonzero `GapPoly k q` of total
+/-- Under uniform sampling of `z : σ -> ZMod q`, any nonzero multivariate polynomial of total
 degree at most `D` vanishes with probability at most `D / q`. -/
-theorem toOuterMeasure_uniform_gapPoly_eq_zero_le [NeZero q] (hq : q.Prime) {D : ℕ}
-    {P : GapPoly k q} (hP : P ≠ 0) (hdeg : P.totalDegree ≤ D) :
-    (PMF.uniformOfFintype (Option (Fin k) → ZMod q)).toOuterMeasure
+theorem toOuterMeasure_uniform_mvPoly_eq_zero_le {σ : Type*} [Fintype σ] [DecidableEq σ]
+    [NeZero q] (hq : q.Prime) {D : ℕ} {P : MvPolynomial σ (ZMod q)} (hP : P ≠ 0)
+    (hdeg : P.totalDegree ≤ D) :
+    (PMF.uniformOfFintype (σ → ZMod q)).toOuterMeasure
       {z | MvPolynomial.eval z P = 0} ≤ (D : ℝ≥0∞) / q := by
-  rw [PMF.toOuterMeasure_apply, tsum_fintype]
-  have hsum : ∑ z : Option (Fin k) → ZMod q,
-      Set.indicator {z | MvPolynomial.eval z P = 0}
-        (PMF.uniformOfFintype (Option (Fin k) → ZMod q)) z =
-      ((Finset.univ.filter fun z : Option (Fin k) → ZMod q =>
-        MvPolynomial.eval z P = 0).card : ℝ≥0∞) * ((q : ℝ≥0∞) ^ (k + 1))⁻¹ := by
-    calc ∑ z : Option (Fin k) → ZMod q,
-          Set.indicator {z | MvPolynomial.eval z P = 0}
-            (PMF.uniformOfFintype (Option (Fin k) → ZMod q)) z
-        = ∑ z : Option (Fin k) → ZMod q,
-            if z ∈ Finset.univ.filter fun z : Option (Fin k) → ZMod q =>
-              MvPolynomial.eval z P = 0
-            then ((q : ℝ≥0∞) ^ (k + 1))⁻¹ else 0 := by
-              refine Finset.sum_congr rfl fun z _ => ?_
-              by_cases hz : MvPolynomial.eval z P = 0 <;>
-                simp [Set.indicator, PMF.uniformOfFintype_apply,
-                  Fintype.card_option, ZMod.card, hz]
-      _ = ((Finset.univ.filter fun z : Option (Fin k) → ZMod q =>
-            MvPolynomial.eval z P = 0).card : ℝ≥0∞) * ((q : ℝ≥0∞) ^ (k + 1))⁻¹ := by
-              rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
-  rw [hsum]
+  have : Fact q.Prime := ⟨hq⟩
+  have hsz_nat := Cslib.ForMathlib.MvPolynomial.mul_card_filter_eval_eq_zero_piFinset_le (qA := q)
+    hP hdeg (fun _ : σ => (Finset.univ : Finset (ZMod q))) (fun _ => by simp [ZMod.card])
+  simp only [Fintype.piFinset_univ, Finset.card_univ, Fintype.card_fun, ZMod.card] at hsz_nat
+  rw [PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fun, ZMod.card, Nat.cast_pow]
   have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne_zero
-  have hpow0 : (q : ℝ≥0∞) ^ (k + 1) ≠ 0 := pow_ne_zero _ hq0
-  have hpowt : (q : ℝ≥0∞) ^ (k + 1) ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top q)
-  have hsz : (q : ℝ≥0∞) * ((Finset.univ.filter fun z : Option (Fin k) → ZMod q =>
-      MvPolynomial.eval z P = 0).card : ℝ≥0∞) ≤ (D : ℝ≥0∞) * (q : ℝ≥0∞) ^ (k + 1) := by
-    exact_mod_cast card_filter_gapEv_eq_zero_le hq hP hdeg
+  have hpow0 : (q : ℝ≥0∞) ^ Fintype.card σ ≠ 0 := pow_ne_zero _ hq0
+  have hpowt : (q : ℝ≥0∞) ^ Fintype.card σ ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.natCast_ne_top q)
+  have hsz : (q : ℝ≥0∞) * ((Finset.univ.filter fun z : σ → ZMod q =>
+      MvPolynomial.eval z P = 0).card : ℝ≥0∞) ≤ (D : ℝ≥0∞) * (q : ℝ≥0∞) ^ Fintype.card σ := by
+    exact_mod_cast hsz_nat
   rw [← div_eq_mul_inv, ENNReal.div_le_iff hpow0 hpowt, div_eq_mul_inv]
-  calc ((Finset.univ.filter fun z : Option (Fin k) → ZMod q =>
-        MvPolynomial.eval z P = 0).card : ℝ≥0∞)
+  calc ((Finset.univ.filter fun z : σ → ZMod q => MvPolynomial.eval z P = 0).card : ℝ≥0∞)
       = (q : ℝ≥0∞)⁻¹ * ((q : ℝ≥0∞) *
-          ((Finset.univ.filter fun z : Option (Fin k) → ZMod q =>
+          ((Finset.univ.filter fun z : σ → ZMod q =>
             MvPolynomial.eval z P = 0).card : ℝ≥0∞)) := by
           rw [← mul_assoc, ENNReal.inv_mul_cancel hq0 (ENNReal.natCast_ne_top q), one_mul]
-    _ ≤ (q : ℝ≥0∞)⁻¹ * ((D : ℝ≥0∞) * (q : ℝ≥0∞) ^ (k + 1)) := mul_le_mul_right hsz _
-    _ = (D : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞) ^ (k + 1) := by ring
+    _ ≤ (q : ℝ≥0∞)⁻¹ * ((D : ℝ≥0∞) * (q : ℝ≥0∞) ^ Fintype.card σ) := mul_le_mul_right hsz _
+    _ = (D : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞) ^ Fintype.card σ := by ring
+
+/-- Pairwise Schwartz-Zippel collision bound: under uniform `z : σ -> ZMod q`, two distinct
+polynomials in a finset `s` of total degree at most `D` agree with probability at most
+`s.card.choose 2 * D / q`. -/
+theorem toOuterMeasure_uniform_mvPoly_pairs_le {σ : Type*} [Fintype σ] [DecidableEq σ]
+    [NeZero q] (hq : q.Prime) {D : ℕ} (s : Finset (MvPolynomial σ (ZMod q)))
+    (hdeg : ∀ P ∈ s, P.totalDegree ≤ D) :
+    (PMF.uniformOfFintype (σ → ZMod q)).toOuterMeasure
+      {z | ∃ P ∈ s, ∃ Q ∈ s, P ≠ Q ∧ MvPolynomial.eval z P = MvPolynomial.eval z Q} ≤
+      ((s.card.choose 2 * D : ℕ) : ℝ≥0∞) / q := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert P s hP ih =>
+    have hdeg_s : ∀ Q ∈ s, Q.totalDegree ≤ D := fun Q hQ => hdeg Q (Finset.mem_insert_of_mem hQ)
+    have hdeg_P : P.totalDegree ≤ D := hdeg P (Finset.mem_insert_self P s)
+    have hmono : {z : σ → ZMod q |
+        ∃ a ∈ insert P s, ∃ b ∈ insert P s, a ≠ b ∧
+          MvPolynomial.eval z a = MvPolynomial.eval z b} ⊆
+        {z | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ MvPolynomial.eval z a = MvPolynomial.eval z b} ∪
+          ⋃ Q ∈ s, {z | MvPolynomial.eval z (P - Q) = 0} := by
+      rintro z ⟨a, ha, b, hb, hab, heq⟩
+      simp only [Set.mem_union, Set.mem_iUnion, Set.mem_ofPred_eq, Finset.mem_insert,
+        map_sub, sub_eq_zero] at ha hb ⊢
+      grind
+    refine (MeasureTheory.measure_mono hmono).trans ((MeasureTheory.measure_union_le _ _).trans ?_)
+    have hbi : (PMF.uniformOfFintype (σ → ZMod q)).toOuterMeasure
+        (⋃ Q ∈ s, {z | MvPolynomial.eval z (P - Q) = 0}) ≤ ((s.card * D : ℕ) : ℝ≥0∞) / q := by
+      refine (MeasureTheory.measure_biUnion_finset_le _ _).trans ?_
+      refine (Finset.sum_le_sum fun Q hQ =>
+        toOuterMeasure_uniform_mvPoly_eq_zero_le hq
+          (sub_ne_zero.mpr fun h : P = Q => hP (h ▸ hQ))
+          ((MvPolynomial.totalDegree_sub P Q).trans (max_le hdeg_P (hdeg_s Q hQ)))).trans_eq ?_
+      rw [Finset.sum_const, nsmul_eq_mul, Nat.cast_mul, mul_div_assoc]
+    refine (add_le_add (ih hdeg_s) hbi).trans_eq ?_
+    rw [Finset.card_insert_of_notMem hP, Nat.choose_succ_succ', Nat.choose_one_right,
+      ← ENNReal.add_div, ← Nat.cast_add]
+    congr 2; ring
 
 /-- Draw uniformly from a finset `s : Finset (ZMod q)`, or uniformly from `ZMod q` if `s` is empty.
 -/

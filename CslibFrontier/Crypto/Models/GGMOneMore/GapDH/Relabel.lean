@@ -7,12 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.GenericGroup.Basic
 public import CslibFrontier.Crypto.Models.GGMOneMore.Core
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Tactic.PMFSwap
@@ -131,7 +131,7 @@ distinct challenge indices and valid DH values `w = L (sk * x j)`. -/
 
 end GapDhGameDef
 
-/-! ### Internal relabeling, claim truncation, and symbolic-table coupling -/
+/-! ### Internal relabeling, claim truncation, and coin-fixing reduction -/
 
 namespace Internal
 
@@ -140,7 +140,7 @@ section GapDhReduction
 variable {q : ℕ} {S : Type}
 
 /-- Handler translating One-More Gap-DH queries on `S` to `ZMod q` via `j : ZMod q -> S`. -/
-@[expose] noncomputable def relabelGapHandler (j : ZMod q ↪ S) :
+private noncomputable def relabelGapHandler (j : ZMod q ↪ S) :
     (query : OmGapDhQuery q S) →
       ProbOracleComp (OmGapDhOracleSpec q (ZMod q)) (OmGapDhOracleSpec q S query)
   | .group (.label β) =>
@@ -165,12 +165,12 @@ variable {q : ℕ} {S : Type}
       | none => pure none
 
 /-- Relabel a One-More Gap-DH adversary from `S` to `ZMod q` via `j : ZMod q -> S`. -/
-@[expose] noncomputable def relabelGap {α : Type} (j : ZMod q ↪ S)
+private noncomputable def relabelGap {α : Type} (j : ZMod q ↪ S)
     (A : ProbOracleComp (OmGapDhOracleSpec q S) α) :
     ProbOracleComp (OmGapDhOracleSpec q (ZMod q)) α :=
   ProbOracleComp.simulate (relabelGapHandler j) A
 
-theorem runOmGapDhLabeled_relabelGap {α : Type} (j : ZMod q ↪ S) (σ : Equiv.Perm (ZMod q))
+private theorem runOmGapDhLabeled_relabelGap {α : Type} (j : ZMod q ↪ S) (σ : Equiv.Perm (ZMod q))
     (sk : ZMod q) (A : ProbOracleComp (OmGapDhOracleSpec q S) α) :
     runOmGapDhLabeled (σ : ZMod q → ZMod q) sk (relabelGap j A) =
       runOmGapDhLabeled (fun β => j (σ β)) sk A := by
@@ -178,28 +178,20 @@ theorem runOmGapDhLabeled_relabelGap {α : Type} (j : ZMod q ↪ S) (σ : Equiv.
   rw [ProbOracleComp.interpret_simulate]
   congr 2
   funext query
-  have hσ : ∀ x, Function.partialInv (σ : ZMod q → ZMod q) x = some (σ.symm x) := fun x =>
+  have hσ (x : ZMod q) : Function.partialInv (σ : ZMod q → ZMod q) x = some (σ.symm x) :=
     (σ.injective.isPartialInv _ _).mpr (by simp)
   cases query with
-  | group gq =>
-    cases gq with
+  | group gq => cases gq with
     | label β => simp [relabelGapHandler, omGapDhAnswer]
     | op ℓ₁ ℓ₂ κ₁ κ₂ =>
-      have h₁ := partialInv_comp_perm j σ ℓ₁
-      have h₂ := partialInv_comp_perm j σ ℓ₂
-      simp only [relabelGapHandler, omGapDhAnswer, answer_op, h₁, h₂]
-      cases Function.partialInv j ℓ₁ <;> cases Function.partialInv j ℓ₂ <;>
-        simp [answer_op, hσ]
+      simp only [relabelGapHandler, omGapDhAnswer, answer_op, partialInv_comp_perm j σ]
+      cases Function.partialInv j ℓ₁ <;> cases Function.partialInv j ℓ₂ <;> simp [answer_op, hσ]
   | ddh ℓ₁ ℓ₂ ℓ₃ =>
-    have h₁ := partialInv_comp_perm j σ ℓ₁
-    have h₂ := partialInv_comp_perm j σ ℓ₂
-    have h₃ := partialInv_comp_perm j σ ℓ₃
-    simp only [relabelGapHandler, omGapDhAnswer, h₁, h₂, h₃]
+    simp only [relabelGapHandler, omGapDhAnswer, partialInv_comp_perm j σ]
     cases Function.partialInv j ℓ₁ <;> cases Function.partialInv j ℓ₂ <;>
       cases Function.partialInv j ℓ₃ <;> simp [hσ]
   | dhEval ℓ =>
-    have h₁ := partialInv_comp_perm j σ ℓ
-    simp only [relabelGapHandler, omGapDhAnswer, h₁]
+    simp only [relabelGapHandler, omGapDhAnswer, partialInv_comp_perm j σ]
     cases Function.partialInv j ℓ <;> simp [hσ]
 
 private theorem isCostBounded_relabelGap_of_cost {α : Type} (j : ZMod q ↪ S)
@@ -241,7 +233,7 @@ private theorem isCostBounded_relabelGap_of_cost {α : Type} (j : ZMod q ↪ S)
           (Sum.inr (OmGapDhQuery.dhEval _)))).mono (hdh ℓ _)
     · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
 
-theorem isOmGapDhBounded_relabelGap {α : Type} (j : ZMod q ↪ S) {qG qDDH qD : ℕ}
+private theorem isOmGapDhBounded_relabelGap {α : Type} (j : ZMod q ↪ S) {qG qDDH qD : ℕ}
     {A : ProbOracleComp (OmGapDhOracleSpec q S) α} (hA : IsOmGapDhBounded qG qDDH qD A) :
     IsOmGapDhBounded qG qDDH qD (relabelGap j A) :=
   ⟨isCostBounded_relabelGap_of_cost j (fun _ => le_rfl) (fun _ _ _ _ _ _ => le_rfl)
@@ -252,7 +244,7 @@ theorem isOmGapDhBounded_relabelGap {α : Type} (j : ZMod q ↪ S) {qG qDDH qD :
       (fun _ _ _ _ _ _ => le_rfl) (fun _ _ => le_rfl) hA.2.2⟩
 
 /-- Truncate a claim list to `qD + 1` distinct index/handle pairs in `ZMod q` via `j`. -/
-@[expose] noncomputable def truncClaims {k : ℕ} (qD : ℕ) (j : ZMod q ↪ S)
+private noncomputable def truncClaims {k : ℕ} (qD : ℕ) (j : ZMod q ↪ S)
     (claims : List (Fin k × S)) : Option (Fin (qD + 1) → Fin k × ZMod q) :=
   if h : qD < claims.length ∧ (claims.map Prod.fst).Nodup then
     some fun r =>
@@ -270,7 +262,7 @@ theorem isOmGapDhBounded_relabelGap {α : Type} (j : ZMod q ↪ S) {qG qDDH qD :
         ∀ r : Fin (qD + 1), (f r).2 = z none * z (some (f r).1))
 
 /-- Relabeled One-More Gap-DH adversary with output truncated to `qD + 1` claims. -/
-@[expose] noncomputable def relabelGapOut {k : ℕ} (qD : ℕ) (j : ZMod q ↪ S)
+noncomputable def relabelGapOut {k : ℕ} (qD : ℕ) (j : ZMod q ↪ S)
     (A : S → S → (Fin k → S) → ProbOracleComp (OmGapDhOracleSpec q S) (List (Fin k × S)))
     (g pk : ZMod q) (u : Fin k → ZMod q) :
     ProbOracleComp (OmGapDhOracleSpec q (ZMod q)) (Option (Fin (qD + 1) → Fin k × ZMod q)) :=
@@ -280,9 +272,10 @@ theorem isOmGapDhBounded_relabelGapOut {k qG qDDH qD : ℕ} (j : ZMod q ↪ S)
     {A : S → S → (Fin k → S) → ProbOracleComp (OmGapDhOracleSpec q S) (List (Fin k × S))}
     (hA : ∀ g pk u, IsOmGapDhBounded qG qDDH qD (A g pk u)) (g pk : ZMod q) (u : Fin k → ZMod q) :
     IsOmGapDhBounded qG qDDH qD (relabelGapOut qD j A g pk u) :=
-  ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (isOmGapDhBounded_relabelGap j (hA _ _ _)).1,
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (isOmGapDhBounded_relabelGap j (hA _ _ _)).2.1,
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (isOmGapDhBounded_relabelGap j (hA _ _ _)).2.2⟩
+  let h := isOmGapDhBounded_relabelGap j (hA _ _ _)
+  ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr h.1,
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr h.2.1,
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr h.2.2⟩
 
 instance omGapDhOracleSpecFintype [NeZero q] (query : OmGapDhQuery q (ZMod q)) :
     Fintype (OmGapDhOracleSpec q (ZMod q) query) := by
@@ -353,13 +346,8 @@ private theorem truncWin_of_claims {k qD : ℕ} (j : ZMod q ↪ S) (σ : Equiv.P
       ∀ p ∈ claims, p.2 = j (σ (z none * z (some p.1)))) :
     truncWin z ((truncClaims qD j claims).map fun f r => ((f r).1, σ.symm (f r).2)) = true := by
   obtain ⟨hlen, hnodup, hvals⟩ := hwin
-  have htr : truncClaims qD j claims = some (fun r : Fin (qD + 1) =>
-      let p := claims[r.val]'(lt_of_lt_of_le r.isLt hlen)
-      (p.1, (Function.partialInv j p.2).getD 0)) := by
-    simp [truncClaims, hlen, hnodup]
   have hinj : Function.Injective (fun r : Fin (qD + 1) =>
-      (claims[r.val]'(lt_of_lt_of_le r.isLt hlen)).1) := by
-    intro r₁ r₂ heq
+      (claims[r.val]'(lt_of_lt_of_le r.isLt hlen)).1) := fun r₁ r₂ heq => by
     have hidx := (List.nodup_iff_injective_getElem.mp hnodup)
       (a₁ := ⟨r₁.val, by simp only [List.length_map]; exact lt_of_lt_of_le r₁.isLt hlen⟩)
       (a₂ := ⟨r₂.val, by simp only [List.length_map]; exact lt_of_lt_of_le r₂.isLt hlen⟩)
@@ -370,7 +358,7 @@ private theorem truncWin_of_claims {k qD : ℕ} (j : ZMod q ↪ S) (σ : Equiv.P
         z none * z (some (claims[r.val]'(lt_of_lt_of_le r.isLt hlen)).1) := by
     rw [hvals _ (List.getElem_mem _), Function.partialInv_left j.injective]
     simp
-  simp [htr, truncWin, hinj, heq_val]
+  simp [truncClaims, hlen, hnodup, truncWin, hinj, heq_val]
 
 theorem ggmOmGapDhGame_le_bind_detGapGame [NeZero q] [Fintype S] [DecidableEq S]
     [Nonempty (ZMod q ↪ S)] (k qD : ℕ)

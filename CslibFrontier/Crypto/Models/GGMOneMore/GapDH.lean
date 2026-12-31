@@ -13,9 +13,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.Nat.Choose.Bounds
@@ -72,8 +72,6 @@ specialization with a full 3-element DDH oracle, and a closed non-vacuous witnes
   helper oracle channels.
 -/
 
-public section
-
 namespace Cslib.Crypto.Models.GGMOneMore
 
 open Cslib Cslib.Crypto Cslib.Crypto.GenericGroup Cslib.Probability OracleComp RandomOracle
@@ -90,7 +88,7 @@ variable {k q : ℕ}
 
 /-- Structural invariant of a symbolic One-More Gap-DH state: polynomial degrees stay at most
 `1 + st.dhVecs.length` and `gapCoeffYX` vectors stay inside `Submodule.span (ZMod q) st.dhVecs`. -/
-@[expose] def GapSymInv (st : GapSt k q) : Prop :=
+def GapSymInv (st : GapSt k q) : Prop :=
   (∀ e ∈ st.tab, e.1.totalDegree ≤ 1 + st.dhVecs.length ∧
       gapCoeffYX e.1 ∈ Submodule.span (ZMod q) (st.dhVecs.toFinset : Set (Fin k → ZMod q))) ∧
     (∀ t ∈ st.ddhChecks, t.prod ≠ t.lhs * t.rhs ∧
@@ -155,18 +153,13 @@ theorem gapSymInv_ddhCheck [NeZero q] {st st' : GapSt k q} {P₁ P₂ P₃ : Gap
     · exact ⟨hpeq, hd₁, hd₂, hd₃⟩
     · exact hst.2 t htail
 
-theorem totalDegree_X_le_one (v : Option (Fin k)) :
-    (MvPolynomial.X v : GapPoly k q).totalDegree ≤ 1 := by
-  have h := MvPolynomial.totalDegree_monomial_le (R := ZMod q) (Finsupp.single v 1) 1
-  simpa [MvPolynomial.X] using h
-
 theorem gapSymInv_dhMul [NeZero q] {st st' : GapSt k q} {P : GapPoly k q} {ℓ : ZMod q}
     (hst : GapSymInv st) (hd : P.totalDegree ≤ 1 + st.dhVecs.length)
     (hmem : (ℓ, st') ∈ (gapSymOracle (.dhMul P) st).support) : GapSymInv st' := by
   classical
   have hQdeg : (gapVarY * P).totalDegree ≤ 1 + (st.dhVecs.length + 1) := by
     refine (MvPolynomial.totalDegree_mul gapVarY P).trans ?_
-    have hY : (gapVarY : GapPoly k q).totalDegree ≤ 1 := totalDegree_X_le_one none
+    have hY : (gapVarY : GapPoly k q).totalDegree ≤ 1 := MvPolynomial.totalDegree_X_le none
     omega
   have hmono : Submodule.span (ZMod q) (st.dhVecs.toFinset : Set (Fin k → ZMod q)) ≤
       Submodule.span (ZMod q) ((gapCoeffYX (gapVarY * P) :: st.dhVecs).toFinset : Set _) :=
@@ -297,9 +290,9 @@ theorem gapSymInv_tabulateM_start [NeZero q] :
         | some o' =>
           cases o' with
           | none =>
-            exact ⟨(totalDegree_X_le_one none).trans (by omega), by simp [gapStartKey]⟩
+            exact ⟨(MvPolynomial.totalDegree_X_le none).trans (by omega), by simp [gapStartKey]⟩
           | some i =>
-            exact ⟨(totalDegree_X_le_one (some i)).trans (by omega), by simp [gapStartKey]⟩
+            exact ⟨(MvPolynomial.totalDegree_X_le (some i)).trans (by omega), by simp [gapStartKey]⟩
       exact gapSymInv_tabulateM_start os u₁ (gapSymInv_fwd hs₀ hstart.1 hstart.2 hu₁) _ s₁ hu₂
 
 theorem gapSymInv_gapPrimGame [NeZero q] {qD : ℕ}
@@ -337,6 +330,67 @@ theorem gapSymInv_gapPrimGame [NeZero q] {qD : ℕ}
 
 /-! #### Cost bounds and measure bounds for symbolic One-More Gap-DH -/
 
+theorem gapPrimGame_costBounded {qD b cInit cOut : ℕ}
+    {primCost : GapPrim k q → ℕ} {advCost : OmGapDhQuery q (ZMod q) → ℕ}
+    {D : ZMod q → ZMod q → (Fin k → ZMod q) →
+      OracleComp (OmGapDhOracleSpec q (ZMod q)) (Option (Fin (qD + 1) → Fin k × ZMod q))}
+    (hinit : ∀ o, primCost (.fwd (gapStartKey o)) ≤ cInit)
+    (hout : ∀ ℓ, primCost (.inv ℓ) ≤ cOut)
+    (hstep : ∀ query : OmGapDhQuery q (ZMod q),
+      OracleComp.IsCostBounded primCost (gapToPrim (k := k) query) (advCost query))
+    (hD : ∀ g pk u, OracleComp.IsCostBounded advCost (D g pk u) b) :
+    OracleComp.IsCostBounded primCost (gapPrimGame D)
+      ((k + 2) * cInit + b + (qD + 1) * cOut) := by
+  have hinit' := isCostBounded_tabulateM (cost := primCost) (c := cInit) (R := ZMod q)
+    (act := fun o => OracleComp.query (spec := GapPrimSpec k q) (.fwd (gapStartKey o)))
+    (fun o => (OracleComp.IsCostBounded.query (GapPrim.fwd (gapStartKey o))).mono (hinit o))
+    (Finset.univ : Finset (Option (Option (Fin k)))).toList
+  unfold gapPrimGame
+  refine (hinit'.bind fun u =>
+    (OracleComp.IsCostBounded.interpret hstep (hD _ _ _)).bind (m := (qD + 1) * cOut) fun out => by
+      cases out with
+      | none => exact (OracleComp.IsCostBounded.pure none 0).mono (Nat.zero_le _)
+      | some f =>
+        exact ((isCostBounded_tabulateM (cost := primCost) (c := cOut) (R := GapPoly k q)
+          (act := fun r => OracleComp.query (spec := GapPrimSpec k q) (.inv (f r).2))
+          (fun r => (OracleComp.IsCostBounded.query (GapPrim.inv (f r).2)).mono (hout _))
+          (Finset.univ : Finset (Fin (qD + 1))).toList).bind_pure
+            (f := fun Q => some fun r => ((f r).1, Q r))).mono (m := (qD + 1) * cOut)
+          (by simp [Finset.length_toList])).mono ?_
+  simp only [Finset.length_toList, Finset.card_univ, Fintype.card_option, Fintype.card_fin]
+  exact le_of_eq (by ring)
+
+theorem gapPrimGame_step_cost (primCost : GapPrim k q → ℕ)
+    (advCost : OmGapDhQuery q (ZMod q) → ℕ) {cFwd cInv cDdh cDh : ℕ}
+    (hFwd : ∀ P, primCost (.fwd P) ≤ cFwd) (hInv : ∀ ℓ, primCost (.inv ℓ) ≤ cInv)
+    (hDdh : ∀ P₁ P₂ P₃, primCost (.ddhCheck P₁ P₂ P₃) ≤ cDdh)
+    (hDh : ∀ P, primCost (.dhMul P) ≤ cDh)
+    (hlabel : ∀ β, cFwd ≤ advCost (.group (.label β)))
+    (hop : ∀ ℓ₁ ℓ₂ c₁ c₂, cInv + cInv + cFwd ≤ advCost (.group (.op ℓ₁ ℓ₂ c₁ c₂)))
+    (hddh : ∀ ℓ₁ ℓ₂ ℓ₃, cInv + cInv + cInv + cDdh ≤ advCost (.ddh ℓ₁ ℓ₂ ℓ₃))
+    (hdh : ∀ ℓ, cInv + cDh ≤ advCost (.dhEval ℓ))
+    (query : OmGapDhQuery q (ZMod q)) :
+    OracleComp.IsCostBounded primCost (gapToPrim (k := k) query) (advCost query) := by
+  have hq (p : GapPrim k q) :
+      OracleComp.IsCostBounded primCost (OracleComp.query (spec := GapPrimSpec k q) p)
+        (primCost p) := OracleComp.IsCostBounded.query p
+  cases query with
+  | group gq => cases gq with
+    | label β => exact (hq _).mono ((hFwd _).trans (hlabel β))
+    | op ℓ₁ ℓ₂ c₁ c₂ =>
+      exact (((hq (.inv ℓ₁)).mono (hInv _)).bind fun P₁ =>
+        ((hq (.inv ℓ₂)).mono (hInv _)).bind fun P₂ =>
+        ((hq (.fwd (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂))).mono
+          (hFwd _)).bind_pure).mono (by have := hop ℓ₁ ℓ₂ c₁ c₂; omega)
+  | ddh ℓ₁ ℓ₂ ℓ₃ =>
+    exact (((hq (.inv ℓ₁)).mono (hInv _)).bind fun P₁ =>
+      ((hq (.inv ℓ₂)).mono (hInv _)).bind fun P₂ =>
+      ((hq (.inv ℓ₃)).mono (hInv _)).bind fun P₃ =>
+      (hq (.ddhCheck P₁ P₂ P₃)).mono (hDdh _ _ _)).mono (by have := hddh ℓ₁ ℓ₂ ℓ₃; omega)
+  | dhEval ℓ =>
+    exact (((hq (.inv ℓ)).mono (hInv _)).bind fun P =>
+      ((hq (.dhMul P)).mono (hDh _)).bind_pure).mono (by have := hdh ℓ; omega)
+
 theorem gapPrimGame_tabCost {qG qDDH qD : ℕ}
     {D : ZMod q → ZMod q → (Fin k → ZMod q) →
       OracleComp (OmGapDhOracleSpec q (ZMod q)) (Option (Fin (qD + 1) → Fin k × ZMod q))}
@@ -345,137 +399,57 @@ theorem gapPrimGame_tabCost {qG qDDH qD : ℕ}
     (hD : ∀ g pk u, OracleComp.IsCostBounded omGapDhEvalCost (D g pk u) qD) :
     OracleComp.IsCostBounded gapPrimTabCost (gapPrimGame D)
       (3 * qG + 3 * qDDH + 3 * qD + k + 3) := by
-  have hq (p : GapPrim k q) :
-      OracleComp.IsCostBounded gapPrimTabCost (OracleComp.query (spec := GapPrimSpec k q) p)
-        (gapPrimTabCost p) := OracleComp.IsCostBounded.query p
-  have hq1 (p : GapPrim k q) :
-      OracleComp.IsCostBounded gapPrimTabCost (OracleComp.query (spec := GapPrimSpec k q) p) 1 :=
-    (hq p).mono (by cases p <;> simp [gapPrimTabCost])
-  have hstep : ∀ query : OmGapDhQuery q (ZMod q),
-      OracleComp.IsCostBounded gapPrimTabCost (gapToPrim (k := k) query)
-        (3 * omGapDhGroupCost query + 3 * omGapDhDdhCost query + 2 * omGapDhEvalCost query) := by
-    intro query; cases query with
-    | group gq => cases gq with
-      | label β => exact (hq1 _).mono (by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost])
-      | op ℓ₁ ℓ₂ c₁ c₂ =>
-        exact ((hq1 (.inv ℓ₁)).bind fun P₁ => (hq1 (.inv ℓ₂)).bind fun P₂ =>
-          (hq1 (.fwd (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂))).bind_pure).mono
-          (by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost])
-    | ddh ℓ₁ ℓ₂ ℓ₃ =>
-      exact ((hq1 (.inv ℓ₁)).bind fun P₁ => (hq1 (.inv ℓ₂)).bind fun P₂ =>
-        (hq1 (.inv ℓ₃)).bind fun P₃ => hq (.ddhCheck P₁ P₂ P₃)).mono
-        (by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost])
-    | dhEval ℓ =>
-      exact ((hq1 (.inv ℓ)).bind fun P => (hq1 (.dhMul P)).bind_pure).mono
-        (by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost])
   have hD_comb (g pk : ZMod q) (u : Fin k → ZMod q) :
       OracleComp.IsCostBounded
         (fun query => 3 * omGapDhGroupCost query + 3 * omGapDhDdhCost query +
           2 * omGapDhEvalCost query) (D g pk u) (qG * 3 + qDDH * 3 + qD * 2) :=
     (((hG g pk u).mul_of_le (cost' := fun q => 3 * omGapDhGroupCost q) (c := 3)
-        (fun query => by omega)).add
+        (fun _ => by omega)).add
       ((hDDH g pk u).mul_of_le (cost' := fun q => 3 * omGapDhDdhCost q) (c := 3)
-        (fun query => by omega))).add
+        (fun _ => by omega))).add
       ((hD g pk u).mul_of_le (cost' := fun q => 2 * omGapDhEvalCost q) (c := 2)
-        (fun query => by omega))
-  have hinit := isCostBounded_tabulateM (cost := gapPrimTabCost) (c := 1) (R := ZMod q)
-    (act := fun o => OracleComp.query (spec := GapPrimSpec k q) (.fwd (gapStartKey o)))
-    (fun o => hq1 (.fwd (gapStartKey o))) (Finset.univ : Finset (Option (Option (Fin k)))).toList
-  unfold gapPrimGame
-  refine (hinit.bind fun u =>
-    (OracleComp.IsCostBounded.interpret hstep (hD_comb _ _ _)).bind (m := qD + 1) fun out => by
-      cases out with
-      | none => exact (OracleComp.IsCostBounded.pure none 0).mono (Nat.zero_le (qD + 1))
-      | some f =>
-        exact ((isCostBounded_tabulateM (cost := gapPrimTabCost) (c := 1) (R := GapPoly k q)
-          (act := fun r => OracleComp.query (spec := GapPrimSpec k q) (.inv (f r).2))
-          (fun r => hq1 (.inv (f r).2)) (Finset.univ : Finset (Fin (qD + 1))).toList).bind_pure
-            (f := fun Q => some fun r => ((f r).1, Q r))).mono (m := qD + 1)
-          (by simp [Finset.length_toList])).mono ?_
-  simp only [Finset.length_toList, Finset.card_univ, Fintype.card_option, Fintype.card_fin]
-  omega
+        (fun _ => by omega))
+  exact (gapPrimGame_costBounded (cInit := 1) (cOut := 1)
+    (fun _ => le_rfl) (fun _ => le_rfl)
+    (gapPrimGame_step_cost gapPrimTabCost _ (cFwd := 1) (cInv := 1) (cDdh := 0) (cDh := 1)
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ => le_rfl)
+      (fun _ => by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost])
+      (fun _ _ _ _ => by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost])
+      (fun _ _ _ => by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost])
+      (fun _ => by simp [omGapDhGroupCost, omGapDhDdhCost, omGapDhEvalCost]))
+    hD_comb).mono (by omega)
 
 theorem gapPrimGame_ddhCost {qDDH qD : ℕ}
     {D : ZMod q → ZMod q → (Fin k → ZMod q) →
       OracleComp (OmGapDhOracleSpec q (ZMod q)) (Option (Fin (qD + 1) → Fin k × ZMod q))}
     (hDDH : ∀ g pk u, OracleComp.IsCostBounded omGapDhDdhCost (D g pk u) qDDH) :
-    OracleComp.IsCostBounded gapPrimDdhCost (gapPrimGame D) qDDH := by
-  have hqd (p : GapPrim k q) :
-      OracleComp.IsCostBounded gapPrimDdhCost (OracleComp.query (spec := GapPrimSpec k q) p)
-        (gapPrimDdhCost p) := OracleComp.IsCostBounded.query p
-  have hstep : ∀ query : OmGapDhQuery q (ZMod q),
-      OracleComp.IsCostBounded gapPrimDdhCost (gapToPrim (k := k) query)
-        (omGapDhDdhCost query) := by
-    intro query; cases query with
-    | group gq => cases gq with
-      | label β =>
-        exact (hqd (.fwd (MvPolynomial.C β))).mono (by simp [gapPrimDdhCost, omGapDhDdhCost])
-      | op ℓ₁ ℓ₂ c₁ c₂ =>
-        exact ((hqd (.inv ℓ₁)).bind fun P₁ => (hqd (.inv ℓ₂)).bind fun P₂ =>
-          (hqd (.fwd (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂))).bind_pure).mono
-          (by simp [gapPrimDdhCost, omGapDhDdhCost])
-    | ddh ℓ₁ ℓ₂ ℓ₃ =>
-      exact ((hqd (.inv ℓ₁)).bind fun P₁ => (hqd (.inv ℓ₂)).bind fun P₂ =>
-        (hqd (.inv ℓ₃)).bind fun P₃ => hqd (.ddhCheck P₁ P₂ P₃)).mono
-        (by simp [gapPrimDdhCost, omGapDhDdhCost])
-    | dhEval ℓ =>
-      exact ((hqd (.inv ℓ)).bind fun P => (hqd (.dhMul P)).bind_pure).mono
-        (by simp [gapPrimDdhCost, omGapDhDdhCost])
-  have hinit := isCostBounded_tabulateM (cost := gapPrimDdhCost) (c := 0) (R := ZMod q)
-    (act := fun o => OracleComp.query (spec := GapPrimSpec k q) (.fwd (gapStartKey o)))
-    (fun o => hqd (.fwd (gapStartKey o))) (Finset.univ : Finset (Option (Option (Fin k)))).toList
-  unfold gapPrimGame
-  refine (hinit.bind fun u =>
-    (OracleComp.IsCostBounded.interpret hstep (hDDH _ _ _)).bind (m := 0) fun out => by
-      cases out with
-      | none => exact OracleComp.IsCostBounded.pure none 0
-      | some f =>
-        exact ((isCostBounded_tabulateM (cost := gapPrimDdhCost) (c := 0) (R := GapPoly k q)
-          (act := fun r => OracleComp.query (spec := GapPrimSpec k q) (.inv (f r).2))
-          (fun r => hqd (.inv (f r).2))
-          (Finset.univ : Finset (Fin (qD + 1))).toList).bind_pure
-            (f := fun Q => some fun r => ((f r).1, Q r))).mono (by simp)).mono (by simp)
+    OracleComp.IsCostBounded gapPrimDdhCost (gapPrimGame D) qDDH :=
+  (gapPrimGame_costBounded (cInit := 0) (cOut := 0)
+    (fun _ => le_rfl) (fun _ => le_rfl)
+    (gapPrimGame_step_cost gapPrimDdhCost omGapDhDdhCost
+      (cFwd := 0) (cInv := 0) (cDdh := 1) (cDh := 0)
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ => le_rfl)
+      (fun _ => by simp [omGapDhDdhCost])
+      (fun _ _ _ _ => by simp [omGapDhDdhCost])
+      (fun _ _ _ => by simp [omGapDhDdhCost])
+      (fun _ => by simp [omGapDhDdhCost]))
+    hDDH).mono (by simp)
 
 theorem gapPrimGame_dhCost {qD : ℕ}
     {D : ZMod q → ZMod q → (Fin k → ZMod q) →
       OracleComp (OmGapDhOracleSpec q (ZMod q)) (Option (Fin (qD + 1) → Fin k × ZMod q))}
     (hD : ∀ g pk u, OracleComp.IsCostBounded omGapDhEvalCost (D g pk u) qD) :
-    OracleComp.IsCostBounded gapPrimDhCost (gapPrimGame D) qD := by
-  have hqe (p : GapPrim k q) :
-      OracleComp.IsCostBounded gapPrimDhCost (OracleComp.query (spec := GapPrimSpec k q) p)
-        (gapPrimDhCost p) := OracleComp.IsCostBounded.query p
-  have hstep : ∀ query : OmGapDhQuery q (ZMod q),
-      OracleComp.IsCostBounded gapPrimDhCost (gapToPrim (k := k) query)
-        (omGapDhEvalCost query) := by
-    intro query; cases query with
-    | group gq => cases gq with
-      | label β =>
-        exact (hqe (.fwd (MvPolynomial.C β))).mono (by simp [gapPrimDhCost, omGapDhEvalCost])
-      | op ℓ₁ ℓ₂ c₁ c₂ =>
-        exact ((hqe (.inv ℓ₁)).bind fun P₁ => (hqe (.inv ℓ₂)).bind fun P₂ =>
-          (hqe (.fwd (MvPolynomial.C c₁ * P₁ + MvPolynomial.C c₂ * P₂))).bind_pure).mono
-          (by simp [gapPrimDhCost, omGapDhEvalCost])
-    | ddh ℓ₁ ℓ₂ ℓ₃ =>
-      exact ((hqe (.inv ℓ₁)).bind fun P₁ => (hqe (.inv ℓ₂)).bind fun P₂ =>
-        (hqe (.inv ℓ₃)).bind fun P₃ => hqe (.ddhCheck P₁ P₂ P₃)).mono
-        (by simp [gapPrimDhCost, omGapDhEvalCost])
-    | dhEval ℓ =>
-      exact ((hqe (.inv ℓ)).bind fun P => (hqe (.dhMul P)).bind_pure).mono
-        (by simp [gapPrimDhCost, omGapDhEvalCost])
-  have hinit := isCostBounded_tabulateM (cost := gapPrimDhCost) (c := 0) (R := ZMod q)
-    (act := fun o => OracleComp.query (spec := GapPrimSpec k q) (.fwd (gapStartKey o)))
-    (fun o => hqe (.fwd (gapStartKey o))) (Finset.univ : Finset (Option (Option (Fin k)))).toList
-  unfold gapPrimGame
-  refine (hinit.bind fun u =>
-    (OracleComp.IsCostBounded.interpret hstep (hD _ _ _)).bind (m := 0) fun out => by
-      cases out with
-      | none => exact OracleComp.IsCostBounded.pure none 0
-      | some f =>
-        exact ((isCostBounded_tabulateM (cost := gapPrimDhCost) (c := 0) (R := GapPoly k q)
-          (act := fun r => OracleComp.query (spec := GapPrimSpec k q) (.inv (f r).2))
-          (fun r => hqe (.inv (f r).2))
-          (Finset.univ : Finset (Fin (qD + 1))).toList).bind_pure
-            (f := fun Q => some fun r => ((f r).1, Q r))).mono (by simp)).mono (by simp)
+    OracleComp.IsCostBounded gapPrimDhCost (gapPrimGame D) qD :=
+  (gapPrimGame_costBounded (cInit := 0) (cOut := 0)
+    (fun _ => le_rfl) (fun _ => le_rfl)
+    (gapPrimGame_step_cost gapPrimDhCost omGapDhEvalCost
+      (cFwd := 0) (cInv := 0) (cDdh := 0) (cDh := 1)
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ => le_rfl)
+      (fun _ => by simp [omGapDhEvalCost])
+      (fun _ _ _ _ => by simp [omGapDhEvalCost])
+      (fun _ _ _ => by simp [omGapDhEvalCost])
+      (fun _ => by simp [omGapDhEvalCost]))
+    hD).mono (by simp)
 
 theorem gapSymOracle_lengths [NeZero q] {α : Type} {nT nDDH nD : ℕ}
     {prog : OracleComp (GapPrimSpec k q) α}
@@ -485,83 +459,32 @@ theorem gapSymOracle_lengths [NeZero q] {α : Type} {nT nDDH nD : ℕ}
     {out : α} {st : GapSt k q}
     (hmem : (out, st) ∈ ((OracleComp.interpret gapSymOracle prog).run ⟨[], [], []⟩).support) :
     st.tab.length ≤ nT ∧ st.ddhChecks.length ≤ nDDH ∧ st.dhVecs.length ≤ nD := by
-  have ht : ∀ (p : GapPrim k q) (s : GapSt k q) (a : GapPrimSpec k q p) (s' : GapSt k q),
-      (a, s') ∈ (gapSymOracle p s).support → s'.tab.length ≤ s.tab.length + gapPrimTabCost p := by
-    classical
-    intro p s a s' h; cases p with
-    | fwd P =>
-      cases hlu : s.tab.lookup P <;> supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimTabCost]
-    | inv ℓ =>
-      cases hlu : gapKeyOf s.tab ℓ <;> supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimTabCost]
-    | ddhCheck _ _ _ => supp_cases h [gapSymOracle]; simp [gapPrimTabCost]
-    | dhMul P =>
-      cases hlu : s.tab.lookup (gapVarY * P) <;>
-        supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimTabCost]
-  have hddh : ∀ (p : GapPrim k q) (s : GapSt k q) (a : GapPrimSpec k q p) (s' : GapSt k q),
+  have hstep : ∀ (p : GapPrim k q) (s : GapSt k q) (a : GapPrimSpec k q p) (s' : GapSt k q),
       (a, s') ∈ (gapSymOracle p s).support →
-        s'.ddhChecks.length ≤ s.ddhChecks.length + gapPrimDdhCost p := by
-    classical
-    intro p s a s' h; cases p with
-    | fwd P =>
-      cases hlu : s.tab.lookup P <;> supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimDdhCost]
-    | inv ℓ =>
-      cases hlu : gapKeyOf s.tab ℓ <;> supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimDdhCost]
-    | ddhCheck _ _ _ => supp_cases h [gapSymOracle]; split_ifs <;> simp [gapPrimDdhCost]
-    | dhMul P =>
-      cases hlu : s.tab.lookup (gapVarY * P) <;>
-        supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimDdhCost]
-  have hdh : ∀ (p : GapPrim k q) (s : GapSt k q) (a : GapPrimSpec k q p) (s' : GapSt k q),
-      (a, s') ∈ (gapSymOracle p s).support →
+        s'.tab.length ≤ s.tab.length + gapPrimTabCost p ∧
+        s'.ddhChecks.length ≤ s.ddhChecks.length + gapPrimDdhCost p ∧
         s'.dhVecs.length ≤ s.dhVecs.length + gapPrimDhCost p := by
     classical
     intro p s a s' h; cases p with
     | fwd P =>
-      cases hlu : s.tab.lookup P <;> supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimDhCost]
+      cases hlu : s.tab.lookup P <;> supp_cases h [gapSymOracle, hlu] <;>
+        simp [gapPrimTabCost, gapPrimDdhCost, gapPrimDhCost]
     | inv ℓ =>
-      cases hlu : gapKeyOf s.tab ℓ <;> supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimDhCost]
-    | ddhCheck _ _ _ => supp_cases h [gapSymOracle]; simp [gapPrimDhCost]
+      cases hlu : gapKeyOf s.tab ℓ <;> supp_cases h [gapSymOracle, hlu] <;>
+        simp [gapPrimTabCost, gapPrimDdhCost, gapPrimDhCost]
+    | ddhCheck _ _ _ =>
+      supp_cases h [gapSymOracle]
+      split_ifs <;> simp [gapPrimTabCost, gapPrimDdhCost, gapPrimDhCost]
     | dhMul P =>
-      cases hlu : s.tab.lookup (gapVarY * P) <;>
-        supp_cases h [gapSymOracle, hlu] <;> simp [gapPrimDhCost]
-  have h1 := hT.measure_le gapSymOracle (fun s => s.tab.length) ht (s := ⟨[], [], []⟩) hmem
-  have h2 := hDDH.measure_le gapSymOracle (fun s => s.ddhChecks.length) hddh
-    (s := ⟨[], [], []⟩) hmem
-  have h3 := hD.measure_le gapSymOracle (fun s => s.dhVecs.length) hdh (s := ⟨[], [], []⟩) hmem
+      cases hlu : s.tab.lookup (gapVarY * P) <;> supp_cases h [gapSymOracle, hlu] <;>
+        simp [gapPrimTabCost, gapPrimDdhCost, gapPrimDhCost]
+  have h1 := hT.measure_le gapSymOracle (fun s => s.tab.length)
+    (fun p s a s' h => (hstep p s a s' h).1) (s := ⟨[], [], []⟩) hmem
+  have h2 := hDDH.measure_le gapSymOracle (fun s => s.ddhChecks.length)
+    (fun p s a s' h => (hstep p s a s' h).2.1) (s := ⟨[], [], []⟩) hmem
+  have h3 := hD.measure_le gapSymOracle (fun s => s.dhVecs.length)
+    (fun p s a s' h => (hstep p s a s' h).2.2) (s := ⟨[], [], []⟩) hmem
   exact ⟨by simpa using h1, by simpa using h2, by simpa using h3⟩
-
-theorem toOuterMeasure_gapPairs_le [NeZero q] (hq : q.Prime) {D : ℕ}
-    (s : Finset (GapPoly k q)) (hdeg : ∀ P ∈ s, P.totalDegree ≤ D) :
-    (PMF.uniformOfFintype (Option (Fin k) → ZMod q)).toOuterMeasure
-      {z | ∃ P ∈ s, ∃ Q ∈ s, P ≠ Q ∧ MvPolynomial.eval z P = MvPolynomial.eval z Q} ≤
-      ((s.card.choose 2 * D : ℕ) : ℝ≥0∞) / q := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert P s hP ih =>
-    have hdeg_s : ∀ Q ∈ s, Q.totalDegree ≤ D := fun Q hQ => hdeg Q (Finset.mem_insert_of_mem hQ)
-    have hdeg_P : P.totalDegree ≤ D := hdeg P (Finset.mem_insert_self P s)
-    have hmono : {z : Option (Fin k) → ZMod q |
-        ∃ a ∈ insert P s, ∃ b ∈ insert P s, a ≠ b ∧
-          MvPolynomial.eval z a = MvPolynomial.eval z b} ⊆
-        {z | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ MvPolynomial.eval z a = MvPolynomial.eval z b} ∪
-          ⋃ Q ∈ s, {z | MvPolynomial.eval z (P - Q) = 0} := by
-      rintro z ⟨a, ha, b, hb, hab, heq⟩
-      simp only [Set.mem_union, Set.mem_iUnion, Set.mem_ofPred_eq, Finset.mem_insert,
-        map_sub, sub_eq_zero] at ha hb ⊢
-      grind
-    refine (MeasureTheory.measure_mono hmono).trans ((MeasureTheory.measure_union_le _ _).trans ?_)
-    have hbi : (PMF.uniformOfFintype (Option (Fin k) → ZMod q)).toOuterMeasure
-        (⋃ Q ∈ s, {z | MvPolynomial.eval z (P - Q) = 0}) ≤ ((s.card * D : ℕ) : ℝ≥0∞) / q := by
-      refine (MeasureTheory.measure_biUnion_finset_le _ _).trans ?_
-      refine (Finset.sum_le_sum fun Q hQ =>
-        toOuterMeasure_uniform_gapPoly_eq_zero_le hq
-          (sub_ne_zero.mpr fun h : P = Q => hP (h ▸ hQ))
-          ((MvPolynomial.totalDegree_sub P Q).trans (max_le hdeg_P (hdeg_s Q hQ)))).trans_eq ?_
-      rw [Finset.sum_const, nsmul_eq_mul, Nat.cast_mul, mul_div_assoc]
-    refine (add_le_add (ih hdeg_s) hbi).trans_eq ?_
-    rw [Finset.card_insert_of_notMem hP, Nat.choose_succ_succ', Nat.choose_one_right,
-      ← ENNReal.add_div, ← Nat.cast_add]
-    congr 2; ring
 
 theorem toOuterMeasure_gapDdhChecks_le [NeZero q] (hq : q.Prime) {D : ℕ}
     (checks : List (GapDdhTriple k q))
@@ -593,7 +516,7 @@ theorem toOuterMeasure_gapDdhChecks_le [NeZero q] (hq : q.Prime) {D : ℕ}
     have hdeg_diff : (t.prod - t.lhs * t.rhs).totalDegree ≤ 2 * D := by
       have h1 := ht.2.1; have h2 := ht.2.2.1; have h3 := ht.2.2.2
       total_degree
-    have hhead := toOuterMeasure_uniform_gapPoly_eq_zero_le hq (sub_ne_zero.mpr ht.1) hdeg_diff
+    have hhead := toOuterMeasure_uniform_mvPoly_eq_zero_le hq (sub_ne_zero.mpr ht.1) hdeg_diff
     refine (add_le_add hhead (ih hts)).trans_eq ?_
     rw [List.length_cons, ← ENNReal.add_div, ← Nat.cast_add]
     congr 2; ring
@@ -614,7 +537,7 @@ theorem toOuterMeasure_gapBad_le [NeZero q] (hq : q.Prime) {nT nDDH qD : ℕ}
     · obtain ⟨m, hm, m', hm', hne, heq⟩ :=
         (hasImageCollision_iff (MvPolynomial.eval z) st.tab).mp hz
       exact ⟨m, List.mem_toFinset.mpr hm, m', List.mem_toFinset.mpr hm', hne, heq⟩
-    · refine (toOuterMeasure_gapPairs_le (D := qD + 1) hq (st.tab.map Prod.fst).toFinset
+    · refine (toOuterMeasure_uniform_mvPoly_pairs_le (D := qD + 1) hq (st.tab.map Prod.fst).toFinset
         (fun P hP => by
           rw [List.mem_toFinset, List.mem_map] at hP
           obtain ⟨e, he, rfl⟩ := hP
@@ -667,11 +590,11 @@ theorem toOuterMeasure_gapSymWin_le [NeZero q] (hq : q.Prime) {qD : ℕ}
         simpa [gapVarY, gapVarX] using hz.2 r₀
       · have hdeg : ((f r₀).2 - gapVarY * gapVarX (f r₀).1).totalDegree ≤ qD + 2 := by
           have h0 : (f r₀).2.totalDegree ≤ qD + 1 := (hout f rfl r₀).1.trans (by omega)
-          have h1 : (gapVarY : GapPoly k q).totalDegree ≤ 1 := totalDegree_X_le_one none
+          have h1 : (gapVarY : GapPoly k q).totalDegree ≤ 1 := MvPolynomial.totalDegree_X_le none
           have h2 : (gapVarX (q := q) (f r₀).1).totalDegree ≤ 1 :=
-            totalDegree_X_le_one (some (f r₀).1)
+            MvPolynomial.totalDegree_X_le (some (f r₀).1)
           total_degree
-        exact toOuterMeasure_uniform_gapPoly_eq_zero_le hq (sub_ne_zero.mpr hr₀) hdeg
+        exact toOuterMeasure_uniform_mvPoly_eq_zero_le hq (sub_ne_zero.mpr hr₀) hdeg
     · simp [truncWin, hinj]
 
 theorem detGapGame_pointwise_le [NeZero q] {qD : ℕ}
@@ -761,6 +684,8 @@ end Internal
 
 /-! ### Public adaptive One-More Gap-DH lower bounds, Gap-CDH specialization, and witness -/
 
+public section
+
 section GapDhBounds
 
 variable {q : ℕ} {S : Type}
@@ -824,7 +749,7 @@ theorem succProbability_ggmGapCdh_le_choose [NeZero q] [Fintype S] [DecidableEq 
 
 /-- Query `.dhEval` on the first `n` challenge handles and collect the resulting `(index, handle)`
 claims. -/
-@[expose] def gapQueryPrefix (k : ℕ) (u : Fin k → S) :
+private def gapQueryPrefix (k : ℕ) (u : Fin k → S) :
     ℕ → ProbOracleComp (OmGapDhOracleSpec q S) (List (Fin k × S))
   | 0 => pure []
   | n + 1 => do
@@ -838,7 +763,7 @@ claims. -/
 /-- Non-vacuous witness adversary for adaptive One-More Gap-DH: makes `0` `.group` queries, `0`
 `.ddh` queries, and `qD` adaptive `.dhEval` queries on the first `qD` challenge handles, then
 appends the `(qD)`-th challenge paired with `pk` (guessing `x qD = 1` or `sk = 0`). -/
-@[expose] def omGapDhHelperGuessAdv (k qD : ℕ) (hqD : qD < k) (_g pk : S) (u : Fin k → S) :
+def omGapDhHelperGuessAdv (k qD : ℕ) (hqD : qD < k) (_g pk : S) (u : Fin k → S) :
     ProbOracleComp (OmGapDhOracleSpec q S) (List (Fin k × S)) := do
   let prefixClaims ← gapQueryPrefix k u qD
   return (⟨qD, hqD⟩, pk) :: prefixClaims
@@ -892,82 +817,24 @@ private theorem runOmGapDhLabeled_gapQueryPrefix (L : ZMod q ↪ S) (sk : ZMod q
       List.map_cons, ← List.map_reverse, List.map_map]
     rfl
 
-namespace Internal
-
-theorem uniform_proj_coord_eq [NeZero q] (hq : q.Prime) {k : ℕ} (idx : Fin k) :
-    (PMF.uniformOfFintype (Fin k → ZMod q)).map (fun x : Fin k → ZMod q => x idx) =
-      PMF.uniformOfFintype (ZMod q) := by
-  ext y
-  rw [PMF.map_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card]
-  have hcard : (Finset.univ.filter fun x : Fin k → ZMod q => y = x idx).card = q ^ (k - 1) := by
-    let e : ({i : Fin k // i ≠ idx} → ZMod q) → (Fin k → ZMod q) := fun f i =>
-      if hi : i = idx then y else f ⟨i, hi⟩
-    have hinj : Function.Injective e := fun f₁ f₂ h => funext fun ⟨i, hi⟩ => by
-      have := congrFun h i; simpa [e, hi] using this
-    have himg : Finset.univ.image e = Finset.univ.filter fun x : Fin k → ZMod q => y = x idx := by
-      ext x
-      simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_filter]
-      constructor
-      · rintro ⟨f, rfl⟩; simp [e]
-      · intro hx; refine ⟨fun j => x j.val, funext fun i => ?_⟩
-        by_cases hi : i = idx <;> simp [e, hi, hx]
-    rw [← himg, Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fun,
-      ZMod.card, Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique]
-  have hk1 : 1 ≤ k := Nat.succ_le_of_lt (Nat.zero_lt_of_lt idx.isLt)
-  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard, Nat.cast_pow, Nat.cast_pow]
-  have hk_pow : (q : ℝ≥0∞) ^ k = (q : ℝ≥0∞) ^ (k - 1) * (q : ℝ≥0∞) := by
-    rw [← pow_succ, Nat.sub_add_cancel hk1]
-  rw [hk_pow,
-    ENNReal.mul_inv (Or.inl (pow_ne_zero _ (Nat.cast_ne_zero.mpr hq.ne_zero)))
-      (Or.inl (ENNReal.pow_ne_top (ENNReal.natCast_ne_top q))),
-    ← mul_assoc,
-    ENNReal.mul_inv_cancel (pow_ne_zero _ (Nat.cast_ne_zero.mpr hq.ne_zero))
-      (ENNReal.pow_ne_top (ENNReal.natCast_ne_top q)), one_mul]
-
-theorem prob_sk_eq_zero_or_x_eq_one [NeZero q] (hq : q.Prime) {k : ℕ} (idx : Fin k) :
+private theorem prob_sk_eq_zero_or_x_eq_one [NeZero q] {k : ℕ} (idx : Fin k) :
     ((PMF.uniformOfFintype (ZMod q)).bind fun sk =>
       (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun x =>
         PMF.pure (decide (sk = 0 ∨ x idx = 1))) true =
       ((2 * q - 1 : ℕ) : ℝ≥0∞) / (q : ℝ≥0∞) ^ 2 := by
-  rw [PMF.bind_apply, tsum_fintype]
-  have hcoord (sk : ZMod q) :
+  have hproj (sk : ZMod q) :
       ((PMF.uniformOfFintype (Fin k → ZMod q)).bind fun x =>
-        PMF.pure (decide (sk = 0 ∨ x idx = 1))) true =
-        if sk = 0 then (1 : ℝ≥0∞) else (q : ℝ≥0∞)⁻¹ := by
-    by_cases hsk : sk = 0
-    · simp [hsk]
-    · simp only [hsk, false_or, ↓reduceIte]
-      have hbm : ((PMF.uniformOfFintype (Fin k → ZMod q)).map
-          (fun x : Fin k → ZMod q => x idx)).bind (fun y => PMF.pure (decide (1 = y))) =
-          (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun x => PMF.pure (decide (1 = x idx)) :=
-        PMF.bind_map _ _ _
-      simp_rw [@eq_comm _ _ (1 : ZMod q)]
-      rw [← hbm, uniform_proj_coord_eq hq idx,
-        PMF.uniformOfFintype_bind_decide_eq_apply_true (1 : ZMod q), ZMod.card]
-  simp_rw [hcoord, PMF.uniformOfFintype_apply, ZMod.card]
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod q))]
-  have hrest : ∑ x ∈ (Finset.univ : Finset (ZMod q)).erase 0,
-      (q : ℝ≥0∞)⁻¹ * (if x = 0 then (1 : ℝ≥0∞) else (q : ℝ≥0∞)⁻¹) =
-      ((q - 1 : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-    have hcongr : ∑ x ∈ (Finset.univ : Finset (ZMod q)).erase 0,
-        (q : ℝ≥0∞)⁻¹ * (if x = 0 then (1 : ℝ≥0∞) else (q : ℝ≥0∞)⁻¹) =
-        ∑ _x ∈ (Finset.univ : Finset (ZMod q)).erase 0, (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ :=
-      Finset.sum_congr rfl fun x hx => by simp [(Finset.mem_erase.mp hx).1]
-    rw [hcongr, Finset.sum_const, nsmul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ _),
-      Finset.card_univ, ZMod.card]
-  rw [hrest]
-  simp only [↓reduceIte, mul_one]
-  have hq1 : 1 ≤ q := hq.one_le
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne_zero
-  have hqt : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
-  have h1 : (q : ℝ≥0∞)⁻¹ = (q : ℝ≥0∞) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) := by
-    rw [← mul_assoc, ENNReal.mul_inv_cancel hq0 hqt, one_mul]
-  conv_lhs => arg 1; rw [h1]
-  rw [← add_mul, ← Nat.cast_add, show q + (q - 1) = 2 * q - 1 by omega,
-    ← ENNReal.mul_inv (Or.inl hq0) (Or.inl hqt), ← sq, div_eq_mul_inv]
-
-end Internal
+        PMF.pure (decide (sk = 0 ∨ x idx = 1))) =
+      (PMF.uniformOfFintype (ZMod q)).bind fun y => PMF.pure (decide (sk = 0 ∨ y = 1)) := by
+    rw [← PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin k => ZMod q) idx, PMF.bind_map]
+    rfl
+  simp_rw [hproj]
+  rw [PMF.uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod q) (1 : ZMod q), ZMod.card]
+  congr 1
+  refine (ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_).symm
+  norm_cast
+  have := NeZero.pos q
+  omega
 
 /-- **Non-vacuous witness for adaptive One-More Gap-DH:** for prime `q` and every `qD < k`,
 `omGapDhHelperGuessAdv k qD hqD` wins `ggmOmGapDhGame k qD` with exact probability
@@ -1024,7 +891,7 @@ theorem succProbability_ggmOmGapDhGame_omGapDhHelperGuessAdv [NeZero q] [Fintype
             · simp [hx1]
             · obtain ⟨j, _, rfl⟩ := List.mem_map.mp htail; rfl
       simp_rw [hrun]
-      exact prob_sk_eq_zero_or_x_eq_one hq ⟨qD, hqD⟩
+      exact prob_sk_eq_zero_or_x_eq_one ⟨qD, hqD⟩
     rw [PMF.bind_apply]
     simp_rw [hinner]
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -1033,5 +900,7 @@ theorem succProbability_ggmOmGapDhGame_omGapDhHelperGuessAdv [NeZero q] [Fintype
   · ennreal_to_nnreal [Game.succProbability] using hmass.ge
 
 end GapDhBounds
+
+end
 
 end Cslib.Crypto.Models.GGMOneMore

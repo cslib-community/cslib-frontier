@@ -28,7 +28,8 @@ register_result "ggm-onemore-omdl" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
     extending the library's lazy-sampling symbolic-table Generic Group Model (GGM) over prime \
-    order ZMod q (q prime) with arbitrary finite label sets S (Nonempty (ZMod q -> S)) and \
+    order ZMod q (q prime) with arbitrary finite label sets S admitting an injective embedding \
+    from ZMod q (Nonempty (Function.Embedding (ZMod q) S), i.e., card S >= q) and \
     randomized ProbOracleComp adversaries to adaptive discrete-logarithm helper oracle queries \
     (.dlog ell returning Function.partialInv L ell). In ggmOmdlGame k A, the adversary receives \
     L 1 and k uniform challenge handles L (x i), interleaves up to qG generic-group queries \
@@ -57,7 +58,8 @@ register_result "ggm-onemore-gapdh" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
     extending the library's lazy-sampling symbolic-table Generic Group Model (GGM) over prime \
-    order ZMod q (q prime) with arbitrary finite label sets S (Nonempty (ZMod q -> S)) and \
+    order ZMod q (q prime) with arbitrary finite label sets S admitting an injective embedding \
+    from ZMod q (Nonempty (Function.Embedding (ZMod q) S), i.e., card S >= q) and \
     randomized ProbOracleComp adversaries to adaptive full 3-element DDH queries \
     (.ddh ell1 ell2 ell3) and adaptive DH-evaluation helper queries (.dhEval ell returning \
     L (sk * beta)). In ggmOmGapDhGame k qD A, the adversary receives \
