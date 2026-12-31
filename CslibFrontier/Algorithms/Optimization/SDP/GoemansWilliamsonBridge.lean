@@ -831,20 +831,18 @@ theorem sdpValue_le_maxCutGwSdpOpt [Fintype V] (ends : ι → V × V) (w : ι �
   exact (maxCutBasicSdpOfUnitVectors ends w hv).obj_le_sdpValue
 
 /-- Nonnegative-weight MAX-CUT satisfies `HasRoundingRatio α_GW` under the Basic SDP. -/
-theorem hasRoundingRatio_maxCutGCSP [Finite V] (ends : ι → V × V) {w : ι → ℝ}
-    (hw : ∀ e, 0 ≤ w e) :
+theorem hasRoundingRatio_maxCutGCSP (ends : ι → V × V) {w : ι → ℝ} (hw : ∀ e, 0 ≤ w e) :
     (maxCutGCSP ends w).HasRoundingRatio Real.goemansWilliamsonConstant := by
-  have : Fintype V := Fintype.ofFinite V
-  rw [WeightedGCSP.hasRoundingRatio_iff]
-  rcases isEmpty_or_nonempty V with hEmpty | hNe
-  · have : IsEmpty ι := ⟨fun e => hEmpty.false (ends e).1⟩
-    simp [show maxCutGCSP ends w = ⟨[]⟩ by simp [maxCutGCSP]]
-  · obtain ⟨v, hv, hval⟩ := exists_opt_maxCut_euclidean ends w
-    obtain ⟨r, hr⟩ := MeasureTheory.exists_integral_le
-      (MaxCut.integrable_cutValue_hyperplaneSide ends w v (ProbabilityTheory.stdGaussian _))
-    have hgw := hval ▸ MaxCut.goemansWilliamsonConstant_mul_sdpValue_le_integral ends hw hv
-    exact ((hgw.trans hr).trans_eq (eval_maxCutGCSP ..).symm).trans
-      (WeightedGCSP.eval_le_integralOpt _ _)
+  obtain ⟨_, S, hS⟩ := (maxCutGCSP ends w).exists_basicSdpSolution_fin_obj_eq_sdpValue
+  obtain ⟨r, hr⟩ := MeasureTheory.exists_integral_le
+    (MaxCut.integrable_cutValue_hyperplaneSide ends w S.toBooleanSdp.vec
+      (ProbabilityTheory.stdGaussian _))
+  have hgw := MaxCut.goemansWilliamsonConstant_mul_sdpValue_le_integral ends hw
+    S.toBooleanSdp.vec_norm
+  rw [← obj_maxCutGCSP, hS] at hgw
+  exact (WeightedGCSP.hasRoundingRatio_iff ..).mpr
+    (((hgw.trans hr).trans_eq (eval_maxCutGCSP ..).symm).trans
+      (WeightedGCSP.eval_le_integralOpt _ _))
 
 end MaxCutBridge
 
@@ -1155,15 +1153,21 @@ theorem maxTwoSat_basicSdp_lt_gwSdp :
     exact hval ▸ satSdpValue_le_maxTwoSatGwSdpOpt clauses w fun o => norm_planarSepVec _
 
 /-- Nonnegative-weight MAX-2SAT satisfies `HasRoundingRatio α_GW` under the Basic SDP. -/
-theorem hasRoundingRatio_maxTwoSatGCSP [Finite V] (clauses : ι → Clause V)
-    (hc : ∀ j, (clauses j).length ≤ 2) {w : ι → ℝ} (hw : ∀ j, 0 ≤ w j) :
+theorem hasRoundingRatio_maxTwoSatGCSP (clauses : ι → Clause V)
+    (hc : ∀ j, (clauses j).length ≤ 2) {w : ι → ℝ} (hw : ∀ j, clauses j ≠ [] → 0 ≤ w j) :
     (maxTwoSatGCSP clauses w).HasRoundingRatio Real.goemansWilliamsonConstant := by
-  have : Fintype V := Fintype.ofFinite V
-  obtain ⟨S, hS⟩ := (maxTwoSatGCSP clauses w).exists_basicSdpSolution_obj_eq_sdpValue
+  let w' : ι → ℝ := fun j => if clauses j = [] then 0 else w j
+  have hw' : ∀ j, 0 ≤ w' j := fun j =>
+    if h : clauses j = [] then by simp [w', h] else by simpa [w', h] using hw j h
+  have hgcsp : maxTwoSatGCSP clauses w' = maxTwoSatGCSP clauses w :=
+    WeightedGCSP.ext <| List.filterMap_congr rfl fun j _ => by
+      by_cases h : clauses j = [] <;> simp [w', h, clauseToPayoffConstraint]
+  rw [← hgcsp]
+  obtain ⟨_, S, hS⟩ := (maxTwoSatGCSP clauses w').exists_basicSdpSolution_fin_obj_eq_sdpValue
   obtain ⟨r, hr⟩ := MeasureTheory.exists_integral_le
-    (MaxTwoSAT.integrable_satValue_satHyperplaneAssignment clauses w S.toOptionVec
+    (MaxTwoSAT.integrable_satValue_satHyperplaneAssignment clauses w' S.toOptionVec
       (ProbabilityTheory.stdGaussian _))
-  have hgw := MaxTwoSAT.goemansWilliamsonConstant_mul_satSdpValue_le_integral clauses hc hw
+  have hgw := MaxTwoSAT.goemansWilliamsonConstant_mul_satSdpValue_le_integral clauses hc hw'
     S.norm_toOptionVec
   rw [← obj_maxTwoSatGCSP clauses hc, hS] at hgw
   exact (WeightedGCSP.hasRoundingRatio_iff ..).mpr
@@ -1439,12 +1443,10 @@ theorem maxDicut_basicSdp_lt_gwSdp :
     exact hval ▸ dicutSdpValue_le_maxDicutGwSdpOpt ends w fun o => norm_planarSepVec _
 
 /-- Nonnegative-weight MAX-DICUT satisfies `HasRoundingRatio β_GW` under the Basic SDP. -/
-theorem hasRoundingRatio_maxDicutGCSP [Finite V] (ends : ι → V × V) {w : ι → ℝ}
-    (hw : ∀ e, 0 ≤ w e) :
+theorem hasRoundingRatio_maxDicutGCSP (ends : ι → V × V) {w : ι → ℝ} (hw : ∀ e, 0 ≤ w e) :
     (maxDicutGCSP ends w).HasRoundingRatio
       Cslib.ForMathlib.Real.goemansWilliamsonDicutConstant := by
-  have : Fintype V := Fintype.ofFinite V
-  obtain ⟨S, hS⟩ := (maxDicutGCSP ends w).exists_basicSdpSolution_obj_eq_sdpValue
+  obtain ⟨_, S, hS⟩ := (maxDicutGCSP ends w).exists_basicSdpSolution_fin_obj_eq_sdpValue
   obtain ⟨r, hr⟩ := MeasureTheory.exists_integral_le
     (MaxDicut.integrable_dicutValue_dicutHyperplaneSet ends w S.toOptionVec
       (ProbabilityTheory.stdGaussian _))
@@ -1456,20 +1458,22 @@ theorem hasRoundingRatio_maxDicutGCSP [Finite V] (ends : ι → V × V) {w : ι 
       (WeightedGCSP.eval_le_integralOpt _ _))
 
 /-- Balanced (Eulerian) nonnegative-weight MAX-DICUT satisfies `HasRoundingRatio α_GW`. -/
-theorem hasRoundingRatio_maxDicutGCSP_of_isBalancedDigraph [Finite V] (ends : ι → V × V)
+theorem hasRoundingRatio_maxDicutGCSP_of_isBalancedDigraph (ends : ι → V × V)
     {w : ι → ℝ} (hw : ∀ e, 0 ≤ w e) (hbal : MaxDicut.IsBalancedDigraph ends w) :
     (maxDicutGCSP ends w).HasRoundingRatio Real.goemansWilliamsonConstant := by
-  have : Fintype V := Fintype.ofFinite V
-  have hcut := (WeightedGCSP.hasRoundingRatio_iff ..).mp (hasRoundingRatio_maxCutGCSP ends hw)
-  have hsdp := (sdpValue_maxDicutGCSP_eq_gwOpt_of_isBalancedDigraph hbal).1
-  obtain ⟨side, hside⟩ := (maxCutGCSP ends w).exists_eval_eq_integralOpt
-  have h2opt : (maxCutGCSP ends w).integralOpt ≤ 2 * (maxDicutGCSP ends w).integralOpt := by
-    rw [← hside, eval_maxCutGCSP,
-      ← MaxDicut.two_mul_dicutValue_eq_cutValue_of_isBalancedDigraph hbal, ← eval_maxDicutGCSP]
+  obtain ⟨n, S, hS⟩ := (maxDicutGCSP ends w).exists_basicSdpSolution_fin_obj_eq_sdpValue
+  let v : V → EuclideanSpace ℝ (Fin n) := fun x => S.toOptionVec (some x)
+  obtain ⟨r, hr⟩ := MeasureTheory.exists_integral_le
+    (MaxCut.integrable_cutValue_hyperplaneSide ends w v (ProbabilityTheory.stdGaussian _))
+  have hgw := MaxCut.goemansWilliamsonConstant_mul_sdpValue_le_integral ends hw
+    (fun x => S.norm_toOptionVec (some x))
+  rw [← MaxDicut.two_mul_dicutSdpValue_eq_sdpValue_of_isBalancedDigraph hbal S.toOptionVec,
+    ← obj_maxDicutGCSP, hS] at hgw
+  have hcut : MaxCut.cutValue ends w (MaxCut.hyperplaneSide v r) ≤
+      2 * (maxDicutGCSP ends w).integralOpt := by
+    rw [← MaxDicut.two_mul_dicutValue_eq_cutValue_of_isBalancedDigraph hbal, ← eval_maxDicutGCSP]
     exact mul_le_mul_of_nonneg_left (WeightedGCSP.eval_le_integralOpt _ _) (by norm_num)
-  rw [WeightedGCSP.hasRoundingRatio_iff]
-  rw [← hsdp] at hcut
-  linarith
+  exact (WeightedGCSP.hasRoundingRatio_iff ..).mpr (by linarith)
 
 end MaxDicutBridge
 
