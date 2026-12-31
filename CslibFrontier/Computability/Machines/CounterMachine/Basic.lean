@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Computability.StateTransition
+import Mathlib.Data.List.MinMax
 
 /-!
 # Counter machines
@@ -103,20 +104,8 @@ never touched. -/
 
 /-- Every instruction of the program acts on a register below `maxRegister`. -/
 theorem reg_lt_maxRegister {M : CounterMachine} {i : Instr} (h : i ∈ M.prog) :
-    i.reg < M.maxRegister := by
-  have hmem : i.reg + 1 ∈ M.prog.map fun i => i.reg + 1 := List.mem_map.mpr ⟨i, h, rfl⟩
-  have key : ∀ l : List ℕ, ∀ x ∈ l, x ≤ l.foldr max 0 := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      intro x hx
-      simp only [List.mem_cons] at hx
-      simp only [List.foldr_cons]
-      rcases hx with rfl | hx
-      · exact le_max_left _ _
-      · exact (ih x hx).trans (le_max_right _ _)
-  exact key _ _ hmem
+    i.reg < M.maxRegister :=
+  List.le_max_of_le' 0 (List.mem_map_of_mem (f := fun i => i.reg + 1) h) le_rfl
 
 theorem step_eq_none_iff (c : Cfg) : M.step c = none ↔ M.prog.length ≤ c.pc := by
   unfold step

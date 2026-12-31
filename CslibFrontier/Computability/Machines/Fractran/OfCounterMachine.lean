@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.CounterMachine.Basic
 public import CslibFrontier.Computability.Machines.Fractran.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.NumberTheory.PrimeCounting
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Data.Nat.GCD.BigOperators
@@ -206,10 +205,6 @@ private def Valid (p : ℕ × ℕ) : Prop :=
 private theorem not_three_dvd_prime {p : ℕ} (hp : p.Prime) (h3 : p ≠ 3) : ¬3 ∣ p := fun h =>
   h3 ((Nat.prime_dvd_prime_iff_eq Nat.prime_three hp).mp h).symm
 
-private theorem not_three_dvd_mul {a b : ℕ} (ha : ¬3 ∣ a) (hb : ¬3 ∣ b) : ¬3 ∣ a * b :=
-  fun h =>
-  ((Nat.Prime.dvd_mul Nat.prime_three).mp h).elim ha hb
-
 private theorem valid_prime_prime {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p ≠ q)
     (hp3 : p ≠ 3) (hq3 : q ≠ 3) : Valid (p, q) :=
   ⟨hp.pos, hq.pos, (Nat.coprime_primes hp hq).mpr hpq, not_three_dvd_prime hp hp3,
@@ -218,12 +213,12 @@ private theorem valid_prime_prime {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq
 private theorem valid_mul_left {p q r : ℕ} (h : Valid (p, q)) (hr : Valid (r, q)) :
     Valid (p * r, q) :=
   ⟨Nat.mul_pos h.1 hr.1, h.2.1, Nat.Coprime.mul_left h.2.2.1 hr.2.2.1,
-    not_three_dvd_mul h.2.2.2.1 hr.2.2.2.1, h.2.2.2.2⟩
+    Nat.prime_three.not_dvd_mul h.2.2.2.1 hr.2.2.2.1, h.2.2.2.2⟩
 
 private theorem valid_mul_right {p q r : ℕ} (h : Valid (p, q)) (hr : Valid (p, r)) :
     Valid (p, q * r) :=
   ⟨h.1, Nat.mul_pos h.2.1 hr.2.1, Nat.Coprime.mul_right h.2.2.1 hr.2.2.1, h.2.2.2.1,
-    not_three_dvd_mul h.2.2.2.2 hr.2.2.2.2⟩
+    Nat.prime_three.not_dvd_mul h.2.2.2.2 hr.2.2.2.2⟩
 
 private theorem valid_state_state {s s' : ℕ} {b : Bool} :
     Valid (statePrime s' (!b), statePrime s b) :=
@@ -292,18 +287,15 @@ open CounterMachine
 
 variable (M : CounterMachine)
 
-private theorem find?_map_toRat (n : ℕ) :
-    ∀ l : List (ℕ × ℕ), (∀ p ∈ l, Valid p) →
-      ((l.map toRat).find? fun q => decide (q.den ∣ n)).map (fun q => n / q.den * q.num.natAbs) =
-        (l.find? fun p => decide (p.2 ∣ n)).map fun p => n / p.2 * p.1
-  | [], _ => rfl
-  | p :: l, h => by
-    have hp := h p List.mem_cons_self
-    have ih := find?_map_toRat n l fun q hq => h q (List.mem_cons_of_mem _ hq)
-    simp only [List.map_cons, List.find?_cons, toRat_den hp]
-    split
-    · simp [toRat_den hp, toRat_num hp]
-    · exact ih
+private theorem find?_map_toRat (n : ℕ) (l : List (ℕ × ℕ)) (h : ∀ p ∈ l, Valid p) :
+    ((l.map toRat).find? fun q => decide (q.den ∣ n)).map (fun q => n / q.den * q.num.natAbs) =
+      (l.find? fun p => decide (p.2 ∣ n)).map fun p => n / p.2 * p.1 := by
+  rw [List.find?_map, Option.map_map,
+    List.find?_congr (p₂ := fun p => decide (p.2 ∣ n)) rfl fun p hp => by
+      simp [toRat_den (h p hp)]]
+  refine Option.map_congr fun p hp => ?_
+  have hp := h p (List.mem_of_find?_eq_some hp)
+  simp [toRat_den hp, toRat_num hp]
 
 /-- The step of the compiled program, in terms of the pairs. -/
 private theorem step_ofCounterMachine (n : ℕ) :
@@ -311,13 +303,13 @@ private theorem step_ofCounterMachine (n : ℕ) :
       ((pairs M).find? fun p => decide (p.2 ∣ n)).map fun p => n / p.2 * p.1 :=
   find?_map_toRat n (pairs M) fun _ => valid_of_mem_pairs M
 
-private theorem find?_flatMap {α β : Type*} [DecidableEq α] (p : β → Bool)
+private theorem find?_flatMap_eq_of_forall_ne {α β : Type*} [DecidableEq α] (p : β → Bool)
     (g : α → List β) (k : α) :
     ∀ l : List α, (∀ x ∈ l, x ≠ k → ∀ y ∈ g x, p y = false) →
       (l.flatMap g).find? p = if k ∈ l then (g k).find? p else none
   | [], _ => rfl
   | x :: l, h => by
-    have ih := find?_flatMap p g k l fun y hy => h y (List.mem_cons_of_mem _ hy)
+    have ih := find?_flatMap_eq_of_forall_ne p g k l fun y hy => h y (List.mem_cons_of_mem _ hy)
     rw [List.flatMap_cons, List.find?_append, ih]
     by_cases hx : x = k
     · subst hx
@@ -431,7 +423,7 @@ private theorem find?_pairs_encode (c : Cfg) (b : Bool) :
     (pairs M).find? (fun p => decide (p.2 ∣ encode M c b)) =
       ((block M (min c.pc M.prog.length, b)).find? fun p => decide (p.2 ∣ encode M c b)).or
         ([startPair].find? fun p => decide (p.2 ∣ encode M c b)) := by
-  rw [pairs, List.find?_append, find?_flatMap _ _ (min c.pc M.prog.length, b),
+  rw [pairs, List.find?_append, find?_flatMap_eq_of_forall_ne _ _ (min c.pc M.prog.length, b),
     ite_eq_left_of_eq_true _ _ (eq_true ((mem_states_iff M).mpr (min_le_right _ _)))]
   intro x hx hne y hy
   have h1 := statePrime_dvd_of_mem_block M ((mem_states_iff M).mp hx) hy
