@@ -7,16 +7,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Program
+public import CslibFrontier.Languages.Probabilistic.Sum
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Search
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Checker
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Languages.Probabilistic.Sum
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -32,6 +31,8 @@ encoded instance/witness pairs `(encProd enc encBits)`, with an `IsOraclePolyTim
 For every language `A` and input `a`, interpreting that same verifier with `languageOracle A`
 and counting accepted witnesses of length `w * t a` gives the native count. Valid occurrence
 indices distinguish identical entries; after the first halt only zero blocks are allowed.
+Even the empty language supplies a one-bit `false` reply to every request. It does not erase
+the `Unit` channel or turn this machine into one with an `Empty` oracle interface.
 
 The verifier clock is `c * (|(encProd enc encBits) (a, witness)| + 1)^d` with constants fixed
 before inputs and oracle replies. There are at most `t a` source instructions per witness, each
@@ -39,6 +40,8 @@ query word has length at most `t a`, and a membership query reads only the first
 Tape operations, writing the request, submitting it and reading the reply are paid native
 instructions; the oracle's internal answer computation is not charged. Enumerating all paths is
 the counting semantics, not a polynomial-time procedure. The reverse construction is open.
+The cost proof covers arbitrary replies, including stateful handlers; the count equality
+uses only the singleton membership replies.
 
 ## Main definitions
 
@@ -48,14 +51,18 @@ the counting semantics, not a polynomial-time procedure. The reverse constructio
 
 * `Cslib.Complexity.exists_nativeOracleVerifier`: one certified verifier, uniform over the oracle.
 * `Cslib.Complexity.nativeOracleCount_mem_SharpPWithOracle`: membership in relativized #P.
-* `Cslib.Complexity.nativeOracleThreshold_mem_PPWithOracle`: comparison with a binary threshold.
+* `Turing.MultiTapeMachine.languageAcceptCount_eq_countP_interpret`: the count via the shared run.
+
+A caller can use `setOf_le_mem_PPWithOracle` from `SharpP.Oracle.Search` with the membership result
+to compare the count with a binary threshold.
 
 ## References
 
-This is a library-specific integration of indexed path counting and language-oracle verification,
-not a claim to formalize a textbook's precise machine model. For the classical conventions see
-[S. Arora and B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07],
-Definition 3.6 and Definition 9.2 with Remark 9.3.
+This is a library-specific integration, not a formalization of a textbook result. In the January
+2007 draft of [S. Arora and B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07],
+Definition 3.6 (PDF p. 86) defines oracle Turing machines with a unit-time membership-query step.
+Definition 9.2 (PDF p. 188) defines #P using fixed-length witnesses; Remark 9.3 on the same page
+uses nondeterministic accepting paths. These passages are background for the bridge.
 -/
 
 public section
@@ -82,19 +89,62 @@ noncomputable def languageAcceptCount {k : ℕ} {State : Type}
   (languageRun M A fuel (M.initialConfig input)).countP
     (fun cfg => cfg.tapes.state.isNone && cfg.tapes.output == [true])
 
+/-- Interpret the shared run by enumerating choice indices and giving each query one membership
+reply; count only halted accepting results. -/
+theorem languageAcceptCount_eq_countP_interpret {k : ℕ} {State : Type}
+    (M : MultiTapeMachine k Bool State Unit List) (A : Set (List Bool))
+    (fuel : ℕ) (input : List Bool) :
+    M.languageAcceptCount A fuel input =
+      (OracleComp.interpret
+        (OracleComp.sumHandler (fun n => List.ofFn (id : Fin n → Fin n))
+          (fun q : Unit × List Bool => [languageOracle A q]))
+        (M.runConfigFrom
+          (fun actions => OracleComp.liftLeft (chooseOccurrence actions))
+          (fun op word => OracleComp.liftRight (OracleComp.query (op, word)))
+          fuel (M.initialConfig input))).countP
+        (fun cfg => cfg.tapes.state.isNone && cfg.tapes.output == [true]) := by
+  rfl
+
 end Turing.MultiTapeMachine
 
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeMachine _root_.Turing.MultiTapeTM Probability
-open _root_.Turing.MultiTapeCTM.Checker (Runtime encRuntime finishRuntime)
+open _root_.Turing.MultiTapeCTM.Checker (ReplayBound)
 
 variable {k : ℕ} {State : Type}
 
 private abbrev Machine := MultiTapeMachine k Bool State Unit List
 private abbrev Storage := FiniteConfig k Bool State Unit
-private abbrev Replay := Runtime k State Unit
 private abbrev Instruction := MultiTapeMachine.Action k Bool State Unit
+
+private structure Replay (k : ℕ) (State : Type) where
+  remaining : List Bool
+  storage : Option (Storage (k := k) (State := State))
+
+noncomputable section
+
+variable [Finite State]
+
+private enc_structure encReplay : Replay k State where
+  remaining : encBits,
+  storage : (encSilentOption encFiniteConfig :
+    Option (Storage (k := k) (State := State)) ↪ List Bool)
+
+end
+
+private def Replay.index (r : Replay k State) (width : ℕ) : ℕ :=
+  BitString.boundedBinaryValue (2 ^ width) (r.remaining.take width)
+
+private def Replay.advance (r : Replay k State) (width : ℕ)
+    (storage : Option (Storage (k := k) (State := State))) : Replay k State :=
+  ⟨r.remaining.drop width, storage⟩
+
+private def finishStorage (c : Storage (k := k) (State := State)) : Option (List Bool) :=
+  if c.tapes.state.isNone then some c.tapes.output else none
+
+private def finishReplay (r : Replay k State) : Option (List Bool) :=
+  if r.remaining = [] then r.storage.bind finishStorage else none
 
 private instance [Finite State] : Finite (Instruction (k := k) (State := State)) :=
   Finite.of_injective
@@ -104,7 +154,7 @@ private instance [Finite State] : Finite (Instruction (k := k) (State := State))
     (fun a b h => by cases a <;> cases b <;> simp_all)
 
 private def snapshot (M : Machine (k := k) (State := State))
-    (r : Replay (k := k) (State := State)) : Storage (k := k) (State := State) :=
+    (r : Replay k State) : Storage (k := k) (State := State) :=
   r.storage.getD (FiniteConfig.init M.initial [])
 
 private def choices (M : Machine (k := k) (State := State))
@@ -112,22 +162,16 @@ private def choices (M : Machine (k := k) (State := State))
   c.tapes.state.elim [] fun q => M.tr q c.tapes.inputSymbol c.tapes.workTapeSymbols c.answerSymbols
 
 private def selected (M : Machine (k := k) (State := State)) (w : ℕ)
-    (r : Replay (k := k) (State := State)) :
+    (r : Replay k State) :
     Option (Option (Instruction (k := k) (State := State))) :=
   if r.storage.isNone then none
   else if (snapshot M r).tapes.state.isNone then
     if r.index w = 0 then some none else none
   else ((choices M (snapshot M r))[r.index w]?).map some
 
-private theorem storage_pt [Finite State] :
-    ComputableInPolyTime (fun r : Replay (k := k) (State := State) => r.storage)
-      encRuntime (encSilentOption encFiniteConfig) :=
-  (ComputableInPolyTime.snd encBits _).comp
-    (ComputableInPolyTime.of_eq (f := fun r : Replay => (r.remaining, r.storage)) fun _ => rfl)
-
 private theorem snapshot_pt [Finite State] (M : Machine (k := k) (State := State)) :
-    ComputableInPolyTime (snapshot M) encRuntime encFiniteConfig :=
-  storage_pt.optionGetDWithInput (.const _)
+    ComputableInPolyTime (snapshot M) encReplay encFiniteConfig :=
+  (encReplay_storage_polyTime ComputableInPolyTime.id').optionGetDWithInput (.const _)
 
 private theorem choices_pt [Finite State] (M : Machine (k := k) (State := State)) :
     ComputableInPolyTime (choices M) encFiniteConfig (encList (encFinite Instruction)) := by
@@ -144,11 +188,13 @@ private theorem choices_pt [Finite State] (M : Machine (k := k) (State := State)
     (fun p => p.1.elim [] fun q => M.tr q p.2.1 p.2.2.1 p.2.2.2)).comp hview
 
 private theorem selected_pt [Finite State] (M : Machine (k := k) (State := State)) (w : ℕ) :
-    ComputableInPolyTime (selected M w) encRuntime (encFinite _) := by
+    ComputableInPolyTime (selected M w) encReplay (encFinite _) := by
   have hs := snapshot_pt M
   have hc := (choices_pt M).comp hs
   unfold selected
-  have hi := Runtime.computableInPolyTime_index (k := k) (State := State) (Oracle := Unit) w
+  have hi : ComputableInPolyTime (fun r : Replay k State => r.index w) encReplay encUnary :=
+    ComputableInPolyTime.bitsBoundedBinaryValueWithInput (.const _)
+      ((encReplay_remaining_polyTime ComputableInPolyTime.id').bitsTakeWithInput (.const w))
   have ha := hc.getElem? (encA := encFinite _) hi
   have hmap : ComputableInPolyTime
       (Option.map some : Option (Instruction (k := k) (State := State)) → _)
@@ -156,7 +202,8 @@ private theorem selected_pt [Finite State] (M : Machine (k := k) (State := State
   have hhalt := (ComputableInPolyTime.of_finite (encIn := encFinite (Option State))
     (encOut := encBool) Option.isNone).comp
     (ComputableInPolyTime.finiteCfg_state.comp (ComputableInPolyTime.finiteConfig_tapes.comp hs))
-  exact ComputableInPolyTime.ite storage_pt.optionIsNone
+  exact ComputableInPolyTime.ite
+    (encReplay_storage_polyTime ComputableInPolyTime.id').optionIsNone
     (.const none) (ComputableInPolyTime.ite hhalt
       (ComputableInPolyTime.ite_decide (hi.decide_eq' (.const 0))
         (.const (some none)) (.const none))
@@ -164,8 +211,7 @@ private theorem selected_pt [Finite State] (M : Machine (k := k) (State := State
 
 private def perform (M : Machine (k := k) (State := State)) (w : ℕ)
     (tag : Option (Option (Instruction (k := k) (State := State))))
-    (r : Replay (k := k) (State := State)) :
-    WordQueryComp Unit (Replay (k := k) (State := State)) :=
+    (r : Replay k State) : WordQueryComp Unit (Replay k State) :=
   match tag with
   | none => pure (r.advance w none)
   | some none => pure (r.advance w r.storage)
@@ -176,148 +222,144 @@ private def perform (M : Machine (k := k) (State := State)) (w : ℕ)
       queryBit (((snapshot M r).channels op).1)
 
 private def replayStep (M : Machine (k := k) (State := State)) (w : ℕ)
-    (r : Replay (k := k) (State := State)) :
-    WordQueryComp Unit (Replay (k := k) (State := State)) :=
+    (r : Replay k State) : WordQueryComp Unit (Replay k State) :=
   perform M w (selected M w r) r
 
 private theorem replayStep_cert [Finite State] (M : Machine (k := k) (State := State)) (w : ℕ) :
-    IsOraclePPTOn encRuntime encRuntime
+    IsOraclePPTOn encReplay encReplay
       (fun r => OracleComp.interpret ProbOracleComp.query (replayStep M w r)) := by
   have hs := snapshot_pt M
-  have ha := Runtime.computableInPolyTime_advance (k := k) (State := State) (Oracle := Unit) w
+  have ha : ComputableInPolyTime
+      (fun p : Replay k State × Option (Storage (k := k) (State := State)) => p.1.advance w p.2)
+      (encProd encReplay (encSilentOption encFiniteConfig)) encReplay :=
+    encReplay_mk_polyTime
+      ((encReplay_remaining_polyTime (ComputableInPolyTime.fst encReplay _)).bitsDropWithInput
+        (.const w))
+      (ComputableInPolyTime.snd encReplay _)
   refine IsOraclePPTOn.finite_cases (selected_pt M w) (branch := fun tag r =>
     OracleComp.interpret ProbOracleComp.query (perform M w tag r)) ?_
   rintro (_ | (_ | (_ | ⟨op, next⟩)))
   · simpa only [perform, OracleComp.interpret_pure, Function.comp_def] using
       (ha.comp (ComputableInPolyTime.id'.prod (.const none))).isOraclePPTOn (Operation := Unit)
-  · exact (ha.comp (ComputableInPolyTime.id'.prod storage_pt)).isOraclePPTOn
+  · exact (ha.comp (ComputableInPolyTime.id'.prod
+      (encReplay_storage_polyTime ComputableInPolyTime.id'))).isOraclePPTOn
   · rename_i act write move
     exact (ha.comp (ComputableInPolyTime.id'.prod ((ComputableInPolyTime.optionSome _).comp
       ((ComputableInPolyTime.finiteConfig_step act write move).comp hs)))).isOraclePPTOn
   · simp only [perform, OracleComp.interpret_map]
     have hq := isOraclePPTOn_queryBit (req := fun r => ((snapshot M r).channels op).1)
-      (input := encRuntime) (by polytime)
+      (input := encReplay) (by polytime)
     apply hq.map_with
     have hr := ComputableInPolyTime.finiteConfig_receive
-      (hs.comp (ComputableInPolyTime.fst encRuntime encBool))
-      (show ComputableInPolyTime (fun p : Replay × Bool => [p.2])
-        (encProd encRuntime encBool) encBits by polytime) op next
-    exact ha.comp ((ComputableInPolyTime.fst encRuntime encBool).prod
+      (hs.comp (ComputableInPolyTime.fst encReplay encBool))
+      (show ComputableInPolyTime (fun p : Replay k State × Bool => [p.2])
+        (encProd encReplay encBool) encBits by polytime) op next
+    exact ha.comp ((ComputableInPolyTime.fst encReplay encBool).prod
       ((ComputableInPolyTime.optionSome _).comp hr))
 
-private def ReplayBound (x : List Bool × List Bool) (i : ℕ)
-    (r : Replay (k := k) (State := State)) : Prop :=
-  r.remaining.length ≤ x.2.length ∧
-    ∀ c, r.storage = some c → FiniteConfig.SpaceBound x.1.length i 1 c
-
-private theorem ReplayBound.advance {x : List Bool × List Bool} {i w : ℕ}
-    {r : Replay (k := k) (State := State)} (h : ReplayBound x i r)
-    {s : Option (Storage (k := k) (State := State))}
-    (hs : ∀ c, s = some c → FiniteConfig.SpaceBound x.1.length (i + 1) 1 c) :
-    ReplayBound x (i + 1) (r.advance w s) :=
-  ⟨(by simpa only [Runtime.advance, List.length_drop] using
-    (Nat.sub_le r.remaining.length w).trans h.1), hs⟩
-
-private theorem ReplayBound.snapshot_bound (M : Machine (k := k) (State := State))
-    {x : List Bool × List Bool} {i : ℕ} {r : Replay (k := k) (State := State)}
-    (h : ReplayBound x i r) : FiniteConfig.SpaceBound x.1.length i 1 (snapshot M r) := by
+private theorem snapshot_bound (M : Machine (k := k) (State := State))
+    {x : List Bool × List Bool} {i : ℕ} {r : Replay k State}
+    (h : ReplayBound x i 1 r.remaining r.storage) :
+    FiniteConfig.SpaceBound x.1.length i 1 (snapshot M r) := by
   cases he : r.storage with
   | none =>
     simpa only [snapshot, he, Option.getD_none] using
       (FiniteConfig.spaceBound_init (Oracle := Unit) M.initial [] 1).mono
         (Nat.zero_le x.1.length) (Nat.zero_le i) le_rfl
-  | some c => simpa only [snapshot, he, Option.getD_some] using h.2 c he
+  | some c => simpa only [snapshot, he, Option.getD_some] using h.storage_bound c he
 
 private theorem replayStep_bound (M : Machine (k := k) (State := State)) (w : ℕ)
-    {x : List Bool × List Bool} {i : ℕ} {r : Replay (k := k) (State := State)}
-    (h : ReplayBound x i r) :
+    {x : List Bool × List Bool} {i : ℕ} {r : Replay k State}
+    (h : ReplayBound x i 1 r.remaining r.storage) :
     ∀ s ∈ OracleComp.support (OracleComp.interpret ProbOracleComp.query (replayStep M w r)),
-      ReplayBound x (i + 1) s := by
+      ReplayBound x (i + 1) 1 s.remaining s.storage := by
   unfold replayStep
   generalize selected M w r = tag
   rcases tag with (_ | (_ | (_ | ⟨op, next⟩)))
   · intro s hs
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hs
-    exact h.advance (by simp)
+    exact h.drop (next := none) (fun _ hc => nomatch hc)
   · intro s hs
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hs
-    exact h.advance (fun c hc => (h.2 c hc).mono le_rfl (Nat.le_succ _) le_rfl)
+    exact h.drop (fun c hc => (h.storage_bound c hc).mono le_rfl (Nat.le_succ _) le_rfl)
   · rename_i act write move
     intro s hs
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hs
-    exact h.advance (fun _ hc => (Option.some.inj hc) ▸ (h.snapshot_bound M).step act write move)
+    exact h.drop (fun _ hc => (Option.some.inj hc) ▸ (snapshot_bound M h).step act write move)
   · intro s hs
     simp only [perform, OracleComp.interpret_map] at hs
     obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hs
-    exact h.advance (fun _ hc => (Option.some.inj hc) ▸
-      (h.snapshot_bound M).receive op next [b] (by simp))
+    exact h.drop (fun _ hc => (Option.some.inj hc) ▸
+      (snapshot_bound M h).receive op next [b] (by simp))
 
 private def start (M : Machine (k := k) (State := State)) (x : List Bool × List Bool) :
-    Replay (k := k) (State := State) :=
+    Replay k State :=
   ⟨x.2, some (FiniteConfig.init M.initial x.1)⟩
 
 private def runReplay (M : Machine (k := k) (State := State)) (w : ℕ)
-    (p : Polynomial ℕ) (x : List Bool × List Bool) :
-    WordQueryComp Unit (Replay (k := k) (State := State)) :=
+    (p : Polynomial ℕ) (x : List Bool × List Bool) : WordQueryComp Unit (Replay k State) :=
   OracleComp.iterate (p.eval x.1.length) (replayStep M w) (start M x)
 
 private theorem runReplay_cert [Finite State] (M : Machine (k := k) (State := State)) (w : ℕ)
     (p : Polynomial ℕ) :
-    IsOraclePolyTimeOn (encProd encBits encBits) encRuntime (runReplay M w p) := by
+    IsOraclePolyTimeOn (encProd encBits encBits) encReplay (runReplay M w p) := by
   obtain ⟨c, hc⟩ := length_encFiniteConfig_le (k := k) (State := State) (Oracle := Unit)
   have hr : ComputableInPolyTime (fun x : List Bool × List Bool => p.eval x.1.length)
       (encProd encBits encBits) encUnary :=
     (ComputableInPolyTime.unary_eval p).comp (by polytime)
-  have hs : ComputableInPolyTime (start M) (encProd encBits encBits) encRuntime := by
+  have hs : ComputableInPolyTime (start M) (encProd encBits encBits) encReplay := by
     exact ((ComputableInPolyTime.snd encBits encBits).prod
       ((ComputableInPolyTime.optionSome _).comp
         ((ComputableInPolyTime.finiteConfig_init (Oracle := Unit))
           (ComputableInPolyTime.fst encBits encBits) M.initial))).of_enc_eq fun _ => rfl
   have hstep := (replayStep_cert M w).preprocess
-    (ComputableInPolyTime.snd (encProd encBits encBits) encRuntime)
+    (ComputableInPolyTime.snd (encProd encBits encBits) encReplay)
   refine IsOraclePPTOn.isOraclePolyTimeOn ?_
   simp only [runReplay, OracleComp.interpret_iterate]
-  refine (IsOraclePPTOn.iterateWith_spec hr hs hstep ReplayBound
+  refine (IsOraclePPTOn.iterateWith_spec hr hs hstep
+    (fun x i r => ReplayBound x i 1 r.remaining r.storage)
     (fun x => ⟨le_rfl, fun c hc => (Option.some.inj hc).symm ▸
       FiniteConfig.spaceBound_init M.initial x.1 1⟩)
     (fun _ _ _ _ h => replayStep_bound M w h)
     (size := fun x => 2 * x.2.length + 2 + c * (x.1.length + p.eval x.1.length + 2))
     (by growth_poly) ?_).1
-  intro x i s hi ⟨hw, hcfg⟩
-  cases h : s.storage with
-  | none =>
-    simp only [Turing.MultiTapeCTM.Checker.encRuntime_apply, length_encProd, encBits_apply,
-      h, encSilentOption_none, List.length_nil]
-    omega
-  | some cfg =>
-    have hsize := hc x.1.length i 1 cfg (hcfg cfg h)
-    have hmul := Nat.mul_le_mul_left c (show x.1.length + i + 1 + 1 ≤
-      x.1.length + p.eval x.1.length + 2 by omega)
-    simp only [Turing.MultiTapeCTM.Checker.encRuntime_apply, length_encProd, encBits_apply,
-      h, encSilentOption_some, List.length_cons]
-    omega
+  intro x i s hi h
+  rw [encReplay_apply]
+  exact (h.length_le (hc x.1.length i 1)).trans
+    (Nat.add_le_add_left (Nat.mul_le_mul_left c (by omega)) _)
 
 private def checkFuel (M : Machine (k := k) (State := State)) (w fuel : ℕ)
     (x : List Bool × List Bool) : WordQueryComp Unit Bool :=
-  (fun r => decide (x.2.length = w * fuel) && decide (finishRuntime r = some [true])) <$>
+  (fun r => decide (x.2.length = w * fuel) && decide (finishReplay r = some [true])) <$>
     OracleComp.iterate fuel (replayStep M w) (start M x)
 
 private def checkRaw (M : Machine (k := k) (State := State)) (w : ℕ)
     (p : Polynomial ℕ) (x : List Bool × List Bool) : WordQueryComp Unit Bool :=
   checkFuel M w (p.eval x.1.length) x
 
+private theorem finishReplay_pt [Finite State] :
+    ComputableInPolyTime (finishReplay (k := k) (State := State))
+      encReplay (encSilentOption encBits) := by
+  have hf : ComputableInPolyTime (finishStorage (k := k) (State := State))
+      encFiniteConfig (encSilentOption encBits) := by
+    unfold finishStorage
+    exact ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isNone).comp
+      (g := fun (c : Storage) => c.tapes.state) (by polytime)).ite' (by polytime) (by polytime)
+  exact ComputableInPolyTime.ite_decide
+    ((encReplay_remaining_polyTime ComputableInPolyTime.id').decide_eq' (.const []))
+    ((encReplay_storage_polyTime ComputableInPolyTime.id').optionBind hf) (.const none)
+
 private theorem checkRaw_cert [Finite State] (M : Machine (k := k) (State := State))
     (w : ℕ) (p : Polynomial ℕ) :
     IsOraclePolyTimeOn (encProd encBits encBits) encBool (checkRaw M w p) := by
   apply (runReplay_cert M w p).map_with
-  have hr := Turing.MultiTapeCTM.Checker.computableInPolyTime_finishRuntime
-    (k := k) (State := State) (Oracle := Unit)
-  have hr' := hr.comp (ComputableInPolyTime.snd (encProd encBits encBits) encRuntime)
+  have hr := finishReplay_pt (k := k) (State := State)
+  have hr' := hr.comp (ComputableInPolyTime.snd (encProd encBits encBits) encReplay)
   have hfinish := hr'.decide_eq' (ComputableInPolyTime.const (some [true]))
   have hlen : ComputableInPolyTime
-      (fun x : (List Bool × List Bool) × Replay (k := k) (State := State) =>
+      (fun x : (List Bool × List Bool) × Replay k State =>
         decide (x.1.2.length = w * p.eval x.1.1.length))
-      (encProd (encProd encBits encBits) encRuntime) encBool := by polytime
+      (encProd (encProd encBits encBits) encReplay) encBool := by polytime
   exact ComputableInPolyTime.bool_and.comp (hlen.prod hfinish)
 
 private theorem take_binaryWord_append {w i : ℕ} (hi : i < 2 ^ w) (xs : List Bool) :
@@ -415,12 +457,12 @@ private theorem replayStep_binaryWord (M : Machine (k := k) (State := State))
     have h : (BitString.binaryWord w i ++ suffix).drop (BitString.binaryWord w i).length =
         suffix := List.drop_left
     rwa [hl] at h
-  have hidx : (⟨BitString.binaryWord w i ++ suffix, s⟩ : Replay).index w = i := by
-    simp only [Runtime.index, take_binaryWord_append hi, BitString.boundedBinaryValue_eq,
+  have hidx : (⟨BitString.binaryWord w i ++ suffix, s⟩ : Replay k State).index w = i := by
+    simp only [Replay.index, take_binaryWord_append hi, BitString.boundedBinaryValue_eq,
       BitString.binaryValue_binaryWord, Nat.min_eq_right hi.le]
-  have hpure (r : Replay (k := k) (State := State)) : (pure r : Id _) = r := rfl
+  have hpure (r : Replay k State) : (pure r : Id _) = r := rfl
   cases s with
-  | none => simp [replayStep, selected, perform, Runtime.advance, replayIndex, hdrop, hpure]
+  | none => simp [replayStep, selected, perform, Replay.advance, replayIndex, hdrop, hpure]
   | some c =>
     unfold replayStep selected
     rw [hidx]
@@ -428,30 +470,29 @@ private theorem replayStep_binaryWord (M : Machine (k := k) (State := State))
     | none =>
       by_cases hz : i = 0
       · subst i
-        simp [snapshot, hs, perform, Runtime.advance, replayIndex, hdrop, hpure]
-      · simp [snapshot, hs, hz, perform, Runtime.advance, replayIndex, hdrop, hpure]
+        simp [snapshot, hs, perform, Replay.advance, replayIndex, hdrop, hpure]
+      · simp [snapshot, hs, hz, perform, Replay.advance, replayIndex, hdrop, hpure]
     | some q =>
       cases ht : (choices M c)[i]? with
       | none =>
-        simp [snapshot, hs, ht, perform, Runtime.advance, replayIndex, hdrop, hpure]
+        simp [snapshot, hs, ht, perform, Replay.advance, replayIndex, hdrop, hpure]
       | some a =>
         cases a <;>
-          simp [snapshot, hs, ht, perform, Runtime.advance, replayIndex, finiteNext,
+          simp [snapshot, hs, ht, perform, Replay.advance, replayIndex, finiteNext,
             OracleComp.interpret_map, interpret_queryBit, languageOracle_apply, hdrop] <;> rfl
 
 private noncomputable def replayFor (M : Machine (k := k) (State := State))
-    (A : Set (List Bool)) (w fuel : ℕ) (r : Replay (k := k) (State := State)) :
-    Replay (k := k) (State := State) :=
+    (A : Set (List Bool)) (w fuel : ℕ) (r : Replay k State) : Replay k State :=
   OracleComp.interpret (m := Id) (languageOracle A)
     (OracleComp.iterate fuel (replayStep M w) r)
 
 private noncomputable def certCount (M : Machine (k := k) (State := State))
     (A : Set (List Bool)) (w fuel : ℕ) (s : Option (Storage (k := k) (State := State))) : ℕ :=
   (BitString.enumList (w * fuel)).countP fun y =>
-    decide (finishRuntime (replayFor M A w fuel ⟨y, s⟩) = some [true])
+    decide (finishReplay (replayFor M A w fuel ⟨y, s⟩) = some [true])
 
 private theorem replayFor_zero (M : Machine (k := k) (State := State))
-    (A : Set (List Bool)) (w : ℕ) (r : Replay (k := k) (State := State)) :
+    (A : Set (List Bool)) (w : ℕ) (r : Replay k State) :
     replayFor M A w 0 r = r := rfl
 
 private theorem certCount_succ (M : Machine (k := k) (State := State))
@@ -483,8 +524,7 @@ private theorem certCount_halted (M : Machine (k := k) (State := State))
     certCount M A w fuel (some c) = if c.tapes.output = [true] then 1 else 0 := by
   induction fuel with
   | zero =>
-    simp [certCount, replayFor_zero, finishRuntime,
-      MultiTapeCTM.Checker.finish, h]
+    simp [certCount, replayFor_zero, finishReplay, finishStorage, h]
   | succ fuel ih =>
     obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.two_pow_pos w).ne'
     rw [certCount_succ, hn, List.sum_range_succ']
@@ -514,8 +554,8 @@ private theorem certCount_native (M : Machine (k := k) (State := State))
   induction fuel generalizing c with
   | zero =>
     cases hs : c.tapes.state <;>
-      simp [certCount, replayFor_zero, finishRuntime,
-        MultiTapeCTM.Checker.finish, MultiTapeMachine.languageRun, runConfigFrom,
+      simp [certCount, replayFor_zero, finishReplay,
+        finishStorage, MultiTapeMachine.languageRun, runConfigFrom,
         ← h.tapes.state, ← h.tapes.output, hs]
   | succ fuel ih =>
     cases hs : c.tapes.state with
@@ -583,12 +623,12 @@ theorem exists_nativeOracleVerifier {α : Type} [Finite State]
     exact ⟨hops, tapes, Control, hfin, machine, c, d, fun q => hrun (enc q.1, q.2)⟩
   · rw [acceptCount, ← BitString.countP_enumList _ (fun word =>
       OracleComp.interpret (m := Id) (languageOracle A) (checkRaw M w p (enc a, word)))]
-    refine (List.countP_congr (q := fun word => decide (finishRuntime
+    refine (List.countP_congr (q := fun word => decide (finishReplay
       (replayFor M A w (p.eval (enc a).length) (start M (enc a, word))) = some [true]))
       (fun word hw' => ?_)).trans ?_
     · have hlen := BitString.length_of_mem_enumList hw'
       simp only [checkRaw, checkFuel, OracleComp.interpret_map]
-      change (decide (word.length = w * p.eval (enc a).length) && decide (finishRuntime
+      change (decide (word.length = w * p.eval (enc a).length) && decide (finishReplay
         (replayFor M A w (p.eval (enc a).length) (start M (enc a, word))) = some [true])) =
         true ↔ _
       simp only [hlen, decide_true, Bool.true_and]
@@ -605,15 +645,6 @@ theorem nativeOracleCount_mem_SharpPWithOracle {α : Type} [Finite State]
   refine ⟨Polynomial.C w * p, fun q => OracleComp.interpret (m := Id) (languageOracle A) (V q),
     ComputableInPolyTimeWithOracle.of_program hcert (fun _ => rfl), fun a => ?_⟩
   simpa only [Polynomial.eval_mul, Polynomial.eval_C] using (hcount A a).symm
-
-/-- A binary threshold against a polynomial-clock native language-oracle occurrence count is
-decidable by strict majority with the same language oracle. -/
-theorem nativeOracleThreshold_mem_PPWithOracle {α : Type} [Finite State]
-    (M : MultiTapeMachine k Bool State Unit List) (A : Set (List Bool))
-    (enc : α ↪ List Bool) (p : Polynomial ℕ) :
-    {x : α × ℕ | x.2 ≤ M.languageAcceptCount A (p.eval (enc x.1).length) (enc x.1)} ∈
-      PPWithOracle A (encProd enc encNat) :=
-  setOf_le_mem_PPWithOracle (nativeOracleCount_mem_SharpPWithOracle M A enc p)
 
 private def writesTrue : Machine (k := 0) (State := Fin 3) where
   initial := 0

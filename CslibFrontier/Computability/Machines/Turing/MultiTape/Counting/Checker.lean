@@ -57,7 +57,7 @@ namespace Turing.MultiTapeCTM.Checker
 
 open MultiTapeMachine MultiTapeTM Cslib
 
-variable {k : ℕ} {State Oracle : Type}
+variable {k : ℕ} {State : Type}
 
 /-- Existing finite native storage with no communication channels. -/
 abbrev Storage (k : ℕ) (State : Type) := FiniteConfig k Bool State Empty
@@ -79,7 +79,7 @@ def indexStep (machine : MultiTapeCTM k Bool State) (finite : Storage k State) (
       (fun action => finite.step action Empty.elim Empty.elim)
 
 /-- A completed replay returns output only when it genuinely halted. -/
-def finish (finite : FiniteConfig k Bool State Oracle) : Option (List Bool) :=
+def finish (finite : Storage k State) : Option (List Bool) :=
   if finite.tapes.state.isNone then some finite.tapes.output else none
 
 /-- Replay all canonical occurrence indices using finite storage. -/
@@ -185,58 +185,72 @@ theorem indexStep_spaceBound (machine : MultiTapeCTM k Bool State)
     exact h.step action Empty.elim Empty.elim
 
 /-- The checker stores unconsumed bits and either a live finite replay or a permanent failure. -/
-structure Runtime (k : ℕ) (State : Type) (Oracle : Type := Empty) where
+structure Runtime (k : ℕ) (State : Type) where
   /-- Unconsumed binary certificate bits. -/
   remaining : List Bool
   /-- Live finite replay storage, or `none` after a permanent failure. -/
-  storage : Option (FiniteConfig k Bool State Oracle)
+  storage : Option (Storage k State)
 
 section
-variable [Finite State] [Fintype Oracle]
+variable [Finite State]
 noncomputable section
 
 /-- The checker runtime encoded as its framed unconsumed certificate bits (`remaining` via
 `encBits`) followed by the replay option (`storage` via `encSilentOption encFiniteConfig`): the
 empty word for a permanent failure, `true` then `encFiniteConfig` for live storage. -/
-enc_structure encRuntime : Runtime k State Oracle where
+enc_structure encRuntime : Runtime k State where
   remaining : encBits,
-  storage : (encSilentOption encFiniteConfig :
-    Option (FiniteConfig k Bool State Oracle) ↪ List Bool)
+  storage : ((encSilentOption encFiniteConfig) : Option (Storage k State) ↪ List Bool)
 
 end
 end
 
-/-- Read the next fixed-width occurrence code, capping its range even on malformed inputs. -/
-def Runtime.index (runtime : Runtime k State Oracle) (width : ℕ) : ℕ :=
-  BitString.boundedBinaryValue (2 ^ width) (runtime.remaining.take width)
+/-- A replay keeps at most the original certificate length and charges finite storage with a
+bound on the size of installed replies. This applies to both ordinary and oracle replay. -/
+structure ReplayBound {Oracle : Type} (x : List Bool × List Bool) (i replySize : ℕ)
+    (remaining : List Bool) (storage : Option (FiniteConfig k Bool State Oracle)) : Prop where
+  /-- Dropping blocks never increases the remaining certificate length. -/
+  remaining_le : remaining.length ≤ x.2.length
+  /-- Every retained configuration fits the finite-storage budget. -/
+  storage_bound : ∀ c, storage = some c → FiniteConfig.SpaceBound x.1.length i replySize c
 
-/-- Consume one code block and store its replay result, which may be failure. -/
-def Runtime.advance (runtime : Runtime k State Oracle) (width : ℕ)
-    (storage : Option (FiniteConfig k Bool State Oracle)) : Runtime k State Oracle :=
-  ⟨runtime.remaining.drop width, storage⟩
+/-- Consuming one block preserves the remaining-word budget; only the new storage needs a
+step bound. -/
+theorem ReplayBound.drop {Oracle : Type} {x : List Bool × List Bool} {i replySize width : ℕ}
+    {remaining : List Bool} {storage next : Option (FiniteConfig k Bool State Oracle)}
+    (h : ReplayBound x i replySize remaining storage)
+    (hnext : ∀ c, next = some c → FiniteConfig.SpaceBound x.1.length (i + 1) replySize c) :
+    ReplayBound x (i + 1) replySize (remaining.drop width) next :=
+  ⟨(by simpa only [List.length_drop] using
+    (Nat.sub_le remaining.length width).trans h.remaining_le), hnext⟩
 
-@[fun_prop]
-theorem Runtime.computableInPolyTime_index [Finite State] [Fintype Oracle] (width : ℕ) :
-    ComputableInPolyTime (fun r : Runtime k State Oracle => r.index width) encRuntime encUnary := by
-  unfold Runtime.index
-  fun_prop
-
-@[fun_prop]
-theorem Runtime.computableInPolyTime_advance [Finite State] [Fintype Oracle] (width : ℕ) :
-    ComputableInPolyTime
-      (fun p : Runtime k State Oracle × Option (FiniteConfig k Bool State Oracle) =>
-        p.1.advance width p.2)
-      (encProd encRuntime (encSilentOption encFiniteConfig)) encRuntime := by
-  unfold Runtime.advance
-  fun_prop
+/-- The framed remaining word and the optional finite state fit one encoded-size budget, whether
+the replay is still valid or has failed. -/
+theorem ReplayBound.length_le {Oracle : Type} [Finite State] [Fintype Oracle]
+    {x : List Bool × List Bool} {i replySize C : ℕ}
+    {remaining : List Bool} {storage : Option (FiniteConfig k Bool State Oracle)}
+    (h : ReplayBound x i replySize remaining storage)
+    (hlen : ∀ c : FiniteConfig k Bool State Oracle,
+      FiniteConfig.SpaceBound x.1.length i replySize c →
+      (encFiniteConfig c).length ≤ C * (x.1.length + i + replySize + 1)) :
+    (encProd encBits (encSilentOption encFiniteConfig) (remaining, storage)).length ≤
+      2 * x.2.length + 2 + C * (x.1.length + i + replySize + 1) := by
+  have hr := h.remaining_le
+  cases hs : storage with
+  | none => simp only [length_encProd, encBits_apply, encSilentOption_none, List.length_nil]; omega
+  | some c =>
+    have hc := hlen c (h.storage_bound c hs)
+    simp only [length_encProd, encBits_apply, encSilentOption_some, List.length_cons]
+    omega
 
 /-- Consume one fixed-width block and replay its occurrence index. The saturation cap is fixed;
 for a full block it equals ordinary binary decoding. -/
 def binaryStep (machine : MultiTapeCTM k Bool State) (width : ℕ)
     (runtime : Runtime k State) : Runtime k State :=
-  runtime.advance width (do
+  ⟨runtime.remaining.drop width, do
     let finite ← runtime.storage
-    indexStep machine finite (runtime.index width))
+    indexStep machine finite
+      (BitString.boundedBinaryValue (2 ^ width) (runtime.remaining.take width))⟩
 
 /-- Execute one binary certificate block using the certified parser and finite replay step. -/
 @[fun_prop]
@@ -269,47 +283,37 @@ theorem computableInPolyTime_runBinary [Finite State]
     (count := fun p : List Bool × List Bool => p.2.length / width) (by polytime)
     (init := initial machine) (by polytime [initial])
     (computableInPolyTime_binaryStep machine width)
-    (fun p i r => r.remaining.length ≤ p.2.length ∧
-      ∀ finite, r.storage = some finite → FiniteConfig.SpaceBound p.1.length i 0 finite)
+    (fun p i r => ReplayBound p i 0 r.remaining r.storage)
     (fun p => ⟨le_rfl, fun finite hf => by
       obtain rfl := Option.some.inj hf
       exact FiniteConfig.spaceBound_init machine.initial p.1 0⟩) ?_
     (size := fun p => (2 * c + 2) * ((encProd encBits encBits p).length + 1))
     (by growth_poly) ?_).left
-  · intro p i r _ ⟨hlen, hbound⟩
-    refine ⟨?_, fun next hnext => ?_⟩
-    · simpa only [binaryStep, Runtime.advance, List.length_drop] using
-        (Nat.sub_le r.remaining.length width).trans hlen
-    · obtain ⟨finite, hfinite, hstep⟩ := Option.bind_eq_some_iff.mp hnext
-      exact indexStep_spaceBound machine (hbound finite hfinite) hstep
-  · intro p i r hi ⟨hlen, hbound⟩
+  · intro p i r _ h
+    refine h.drop (fun next hnext => ?_)
+    obtain ⟨finite, hfinite, hstep⟩ := Option.bind_eq_some_iff.mp hnext
+    exact indexStep_spaceBound machine (h.storage_bound finite hfinite) hstep
+  · intro p i r hi h
     have hi' := hi.trans (Nat.div_le_self _ _)
     have hinput := length_le_encProd_left encBits encBits p
     have hword := length_le_encProd_right encBits encBits p
     simp only [encBits_apply] at hinput hword
-    cases hs : r.storage with
-    | none =>
-      simp only [encRuntime_apply, length_encProd, encBits_apply, hs, encSilentOption_none,
-        List.length_nil]
-      nlinarith
-    | some finite =>
-      have hfinite := hstorage p.1.length i 0 finite (hbound finite hs)
-      simp only [encRuntime_apply, length_encProd, encBits_apply, hs, encSilentOption_some,
-        List.length_cons]
-      nlinarith
+    have hs := h.length_le (hstorage p.1.length i 0)
+    rw [encRuntime_apply]
+    nlinarith
 
 /-- Read the final output only after an actual simulated halt. -/
 @[fun_prop]
-theorem computableInPolyTime_finish [Finite State] [Fintype Oracle] :
-    ComputableInPolyTime (finish (k := k) (State := State) (Oracle := Oracle))
+theorem computableInPolyTime_finish [Finite State] :
+    ComputableInPolyTime (finish (k := k) (State := State))
       encFiniteConfig (encSilentOption encBits) := by
   unfold finish
   exact ((ComputableInPolyTime.of_finite (encOut := encBool) Option.isNone).comp
-    (g := fun (c : FiniteConfig k Bool State Oracle) => c.tapes.state) (by polytime)).ite'
+    (g := fun (c : Storage k State) => c.tapes.state) (by polytime)).ite'
     (by polytime) (by polytime)
 
 /-- A leftover partial block or an invalid/nonhalting replay has no output certificate. -/
-def finishRuntime (runtime : Runtime k State Oracle) : Option (List Bool) :=
+def finishRuntime (runtime : Runtime k State) : Option (List Bool) :=
   if runtime.remaining = [] then do
     let finite ← runtime.storage
     finish finite
@@ -337,7 +341,7 @@ theorem finishRuntime_iterate_binaryStep (machine : MultiTapeCTM k Bool State)
         BitString.binaryValue (word.take width) := by
       rw [BitString.boundedBinaryValue_eq, Nat.min_eq_right]
       simpa only [htake] using (BitString.binaryValue_lt_two_pow (word.take width)).le
-    rw [Function.iterate_succ_apply, binaryStep, Runtime.advance, Runtime.index, ih hdrop]
+    rw [Function.iterate_succ_apply, binaryStep, ih hdrop]
     simp only [binaryIndices, hrows, List.map_cons, hvalue, output, bind, Option.bind_assoc]
 
 /-- The compiled loop returns exactly the output of the canonical native decoder. The positive
@@ -353,8 +357,8 @@ theorem finishRuntime_runBinary (machine : MultiTapeCTM k Bool State)
   exact output_eq_decodeCertificate machine (FiniteCfg.represents_init _ _) _
 
 @[fun_prop]
-theorem computableInPolyTime_finishRuntime [Finite State] [Fintype Oracle] :
-    ComputableInPolyTime (finishRuntime (k := k) (State := State) (Oracle := Oracle))
+theorem computableInPolyTime_finishRuntime [Finite State] :
+    ComputableInPolyTime (finishRuntime (k := k) (State := State))
       encRuntime (encSilentOption encBits) := by
   unfold finishRuntime
   option_match_to_elim

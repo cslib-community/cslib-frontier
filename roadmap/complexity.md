@@ -72,7 +72,7 @@ Containments, separations, closure properties, complete problems and reductions 
   **Milestone completed:** [`LWPP^A`](../CslibFrontier/Computability/Complexity/Classes/LWPP/Oracle.lean) is defined with a signed, nonzero `FP^A` target on unary input length and is closed under ordinary polynomial-time many-one reductions in the encoded oracle-verifier model.
   Adaptive WPP closure and UP-oracle containment remain open in the library.
 - **Native oracle counting machines:** efficient encoded oracle checking, response-access costs and oracle-machine characterizations, with resource bounds uniform over admissible oracles.
-  **Milestone completed:** [native List-machine accepting occurrence counts](../CslibFrontier/Computability/Complexity/Classes/SharpP/Oracle/NativeReplay.lean) with a polynomial clock are in `#P^A`, and their binary-threshold languages are in `PP^A`. One verifier works for every language oracle and is certified under arbitrary replies. The reverse verifier-to-machine direction remains open.
+  **Milestone completed:** [native List-machine accepting occurrence counts](../CslibFrontier/Computability/Complexity/Classes/SharpP/Oracle/NativeReplay.lean) with a polynomial clock are in `#P^A`. The existing threshold theorem then gives their binary-threshold languages in `PP^A`. One verifier works for every language oracle and is certified under arbitrary replies. The reverse verifier-to-machine direction remains open.
 
 ### Interactive proofs
 
