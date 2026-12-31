@@ -29,7 +29,7 @@ fixed-length-OT-hybrid simulator `hComSim0Word cap` and the bit-OT-composed simu
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.hComBitOTSimWord_handle_outer_eq`: outer-network query
-  delegation from `hComBitOTSimWord cap κ C` at empty subroutine table `[]` to `hComSim0Word`
+  delegation from `hComBitOTSimWord cap κ C` at any subroutine table to `hComSim0Word cap κ C`
   (shared by `Budgets.lean` and `Sharpness.lean`).
 * `Cslib.Crypto.Protocols.UC.TypedPush.hComSim0Word_isExtQueryBounded_iff`: exact
   `Machine.IsExtQueryBounded` characterization for `hComSim0Word cap κ C` across all `cap`, `κ`,
@@ -37,10 +37,6 @@ fixed-length-OT-hybrid simulator `hComSim0Word cap` and the bit-OT-composed simu
 * `Cslib.Crypto.Protocols.UC.TypedPush.hComBitOTSimWord_isExtQueryBounded_iff`: exact
   `Machine.IsExtQueryBounded` characterization for `hComBitOTSimWord cap κ C` across all `cap`,
   `κ`, and `C`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.not_isExtQueryBounded_hComSim0Word_sub_one`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.not_isExtQueryBounded_hComBitOTSimWord_sub_one`: sharp
-  pre-state tightness refutations showing `hComSimExtQueries C - 1` fails whenever
-  `C ≠ Finset.univ`.
 
 ## Scope and model boundary
 
@@ -215,20 +211,6 @@ private theorem hComSim0Word_extQB_le (cap : ℕ → ℕ) (κ : ℕ) (C : Finset
       (extQB_netHandle_le (cap κ) κ C nq s)
   · exact (hComSim0Word_handle_extQB_zero_sub cap κ C sid rq s).mono (Nat.zero_le _)
 
-private theorem isCostBounded_liftDynSubNet_extZero {α : Type}
-    (cost : RoutedNetQ 2 HComInput HComCompNetQ → ℕ) (sid : ℕ)
-    (hsub : ∀ rq, cost (.inr (.sub sid rq)) = 0)
-    (prog : ProbOracleComp StringOT.IdealNetSpec α) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (liftDynSubNet (In := HComInput) (Out := HComOutput) (NetQ := HComNetQ) (NetR := HComNetR)
-        sid prog) 0 :=
-  (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) prog).interpret
-    (cost' := Sum.elim (fun _ => 0) cost) fun
-      | .inl m => OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost) (.inl m)
-      | .inr rq => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost)
-            (.inr (.inr (.sub sid rq)))).mono (hsub rq).le)
-
 private theorem hComBitOTSimWord_extQB_le (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (hComBitOTSimWord cap κ C).IsExtQueryBounded (hComSimExtQueries C) := by
   let cost : RoutedNetQ 2 HComInput HComCompNetQ → ℕ
@@ -257,9 +239,9 @@ private theorem hComBitOTSimWord_extQB_le (cap : ℕ → ℕ) (κ : ℕ) (C : Fi
     dsimp only [dynHybridSimWord, dynHybridSimWordMachine, stringOTSimWord, StateT.run]
     split
     · exact (OracleComp.IsCostBounded.pure _ 0).bind_zero_left fun _ =>
-        isCostBounded_liftDynSubNet_extZero cost sid (fun _ => rfl) _
+        isCostBounded_liftDynSubNet_zero cost sid (fun _ => rfl) _
     · exact (ProbOracleComp.isCostBounded_sample _ _).bind_zero_left fun _ =>
-        isCostBounded_liftDynSubNet_extZero cost sid (fun _ => rfl) _
+        isCostBounded_liftDynSubNet_zero cost sid (fun _ => rfl) _
 
 private theorem checkOpenMsg_empty_zero_tag (κ : ℕ) (delta : List Bool) (qs : List (List Bool)) :
     checkOpenMsg κ delta qs (fun _ => none) [] false (List.replicate (4 * κ) false) = true := by
@@ -309,12 +291,14 @@ private theorem hComSimExtQueries_le_of_netHandle (cap : ℕ → ℕ) (κ : ℕ)
       Bool.false_eq_true, List.lookup_nil, Bool.not_true] at hs
     exact (OracleComp.IsCostBounded.liftBind_iff.mp hs).1
 
-/-- On an outer network query from an empty subroutine table `[]`, `hComBitOTSimWord cap κ C`
-delegates directly to `hComSim0Word cap κ C` and wraps the reply with `outerReply`. -/
+/-- On an outer network query, `hComBitOTSimWord cap κ C` delegates directly to
+`hComSim0Word cap κ C`, wraps the reply with `outerReply`, and leaves its subroutine table `tbl`
+unchanged. -/
 theorem hComBitOTSimWord_handle_outer_eq (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (nq : HComNetQ) (s : HComSimWordState) :
-    ((hComBitOTSimWord cap κ C).handle (.inr (.outer nq))).run ([], s) =
-      (fun p => (outerReply p.1, ([], p.2))) <$>
+    (nq : HComNetQ) (tbl : List (ℕ × (stringOTSimWord (hComOTLen cap) κ C).State))
+    (s : HComSimWordState) :
+    ((hComBitOTSimWord cap κ C).handle (.inr (.outer nq))).run (tbl, s) =
+      (fun p => (outerReply p.1, (tbl, p.2))) <$>
         ((hComSim0Word cap κ C).handle (.inr (.outer nq))).run s := by
   let M := hComSim0Word cap κ C
   let s' : M.State := s
@@ -322,7 +306,7 @@ theorem hComBitOTSimWord_handle_outer_eq (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
       (netSpec (RoutedNetQ 2 HComInput HComCompNetQ) (RoutedNetR HComOutput HComCompNetR))
       (RoutedNetR HComOutput HComBitOTCompNetR ×
         List (ℕ × (stringOTSimWord (hComOTLen cap) κ C).State)) :=
-    (outerReply <$> ProbOracleComp.query (.inr (.outer nq))) >>= fun a => pure (a, [])
+    (outerReply <$> ProbOracleComp.query (.inr (.outer nq))) >>= fun a => pure (a, tbl)
   change Equiv.prodAssoc _ _ _ <$> M.runFrom prog s' = _
   dsimp only [prog]
   rw [bind_map_left, Machine.runFrom_bind, Machine.runFrom_query]
@@ -354,33 +338,6 @@ theorem hComSim0Word_isExtQueryBounded_iff (cap : ℕ → ℕ) (κ : ℕ) (C : F
 theorem hComBitOTSimWord_isExtQueryBounded_iff (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (q : ℕ) :
     (hComBitOTSimWord cap κ C).IsExtQueryBounded q ↔ hComSimExtQueries C ≤ q :=
   ⟨hComSimExtQueries_le_of_bitOT cap κ C, fun hq => (hComBitOTSimWord_extQB_le cap κ C).mono hq⟩
-
-private theorem hComSimExtQueries_pos {C : Finset (Fin 2)} (hC : C ≠ Finset.univ) :
-    0 < hComSimExtQueries C := by
-  dsimp only [hComSimExtQueries]
-  by_cases h1 : (1 : Fin 2) ∈ C <;> by_cases h0 : (0 : Fin 2) ∈ C
-  · exact absurd (Finset.eq_univ_iff_forall.mpr fun i => by fin_cases i <;> assumption) hC
-  · simp [h1, h0]
-  · simp [h1, h0]
-  · simp [h1, h0]
-
-/-- Pre-state tightness refutation for `hComSim0Word cap κ C`: whenever `C ≠ Finset.univ` (so
-`hComSimExtQueries C ≥ 1`), the external-query bound cannot be lowered by `1`. -/
-theorem not_isExtQueryBounded_hComSim0Word_sub_one (cap : ℕ → ℕ) (κ : ℕ)
-    {C : Finset (Fin 2)} (hC : C ≠ Finset.univ) :
-    ¬ (hComSim0Word cap κ C).IsExtQueryBounded (hComSimExtQueries C - 1) := fun h => by
-  have hle := (hComSim0Word_isExtQueryBounded_iff cap κ C _).mp h
-  have hpos := hComSimExtQueries_pos hC
-  omega
-
-/-- Pre-state tightness refutation for `hComBitOTSimWord cap κ C`: whenever `C ≠ Finset.univ` (so
-`hComSimExtQueries C ≥ 1`), the external-query bound cannot be lowered by `1`. -/
-theorem not_isExtQueryBounded_hComBitOTSimWord_sub_one (cap : ℕ → ℕ) (κ : ℕ)
-    {C : Finset (Fin 2)} (hC : C ≠ Finset.univ) :
-    ¬ (hComBitOTSimWord cap κ C).IsExtQueryBounded (hComSimExtQueries C - 1) := fun h => by
-  have hle := (hComBitOTSimWord_isExtQueryBounded_iff cap κ C _).mp h
-  have hpos := hComSimExtQueries_pos hC
-  omega
 
 end Cslib.Crypto.Protocols.UC.TypedPush
 

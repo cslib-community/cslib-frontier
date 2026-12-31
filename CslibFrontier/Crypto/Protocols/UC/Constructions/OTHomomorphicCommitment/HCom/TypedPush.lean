@@ -28,7 +28,7 @@ computational hardness assumptions) lifting both execution-capped word-state rea
 three-role pull-to-push bridge `ucTypedPushSystem`.
 
 This module re-exports `HCom.TypedPush.Budgets` (exact per-activation external-query budgets
-`hComSimExtQueries` and pre-state tightness refutations for both `hComSim0Word` and
+`hComSimExtQueries` with sharp `iff` characterizations for both `hComSim0Word` and
 `hComBitOTSimWord`) and adds concrete pointwise bounds, `Game.IndistinguishableWithin` transfers,
 `RuntimeBudget`-indexed and asymptotic `Profile.execCut` lifts, closed uniform strict-PPT
 (`IsPPT`) output-law transfers, honest-run completion for `hCom0HonestEnv`, and closed non-vacuity
@@ -584,10 +584,10 @@ private example :
       ¬ (hComBitOTSimWord (fun _ => 0) 0 ∅).IsExtQueryBounded 0 :=
   ⟨by simp [hComSimExtQueries], by simp [hComSimExtQueries],
     by simp [hComSimExtQueries], by simp [hComSimExtQueries],
-    not_isExtQueryBounded_hComSim0Word_sub_one _ 0 (by decide),
-    not_isExtQueryBounded_hComBitOTSimWord_sub_one _ 0 (by decide),
-    not_isExtQueryBounded_hComSim0Word_sub_one _ 0 (by decide),
-    not_isExtQueryBounded_hComBitOTSimWord_sub_one _ 0 (by decide)⟩
+    by simp [hComSim0Word_isExtQueryBounded_iff, hComSimExtQueries],
+    by simp [hComBitOTSimWord_isExtQueryBounded_iff, hComSimExtQueries],
+    by simp [hComSim0Word_isExtQueryBounded_iff, hComSimExtQueries],
+    by simp [hComBitOTSimWord_isExtQueryBounded_iff, hComSimExtQueries]⟩
 
 -- Asymmetric `sendCommit` thresholds at probe parameter `2` (`3` queries total:
 -- `ucPullBridgeFuel 3 0 < 11`, `ucPullBridgeFuel 3 1 = 13`), `C = ∅`, `κ = 0` for

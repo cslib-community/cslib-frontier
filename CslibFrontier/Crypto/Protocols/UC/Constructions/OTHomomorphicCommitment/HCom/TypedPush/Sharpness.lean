@@ -413,12 +413,12 @@ theorem hComBitOTWord_typedPush_sendCommit_fuel_sharpness (cap : ℕ → ℕ) {C
       rw [ProbComp.eval_pure] at hsA
       have hs := (PMF.mem_support_pure_iff _ sA).mp hsA
       subst hs
-      exact (hComBitOTSimWord_handle_outer_eq cap κ C .startCommitterSetup {}).trans
+      exact (hComBitOTSimWord_handle_outer_eq cap κ C .startCommitterSetup [] {}).trans
         (by
           rw [hComSim0Word_startCommitter cap h0 κ, map_pure]
           rfl))
     ⟨fun r => (fun p => (outerReply p.1, ([], p.2))) <$> k r,
-      (hComBitOTSimWord_handle_outer_eq cap κ C (.sendCommit 0) sHReady).trans
+      (hComBitOTSimWord_handle_outer_eq cap κ C (.sendCommit 0) [] sHReady).trans
         (by
           rw [hkEq, map_bind]
           rfl),

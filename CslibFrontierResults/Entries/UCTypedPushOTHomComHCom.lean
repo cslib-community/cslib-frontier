@@ -24,17 +24,15 @@ register_result "uc-typedpush-othomcom-hcom-budgets" where
   sources := []
   theorems := [
     hComSim0Word_isExtQueryBounded_iff,
-    hComBitOTSimWord_isExtQueryBounded_iff,
-    not_isExtQueryBounded_hComSim0Word_sub_one,
-    not_isExtQueryBounded_hComBitOTSimWord_sub_one
+    hComBitOTSimWord_isExtQueryBounded_iff
   ]
   review := .recorded
   scope := "Independent formulation (original := true, sources := [], zero computational hardness \
     assumptions; background literature: Canetti2020, CanettiFischlin2001) establishing exact \
     per-activation external ideal-network query budgets hComSimExtQueries (0 for {0, 1}, 1 for \
     {1} and empty, 2 for {0}, independent of cap and kappa) over arbitrary simulator pre-states \
-    for both hComSim0Word and the bit-OT-composed simulator hComBitOTSimWord, together with sharp \
-    pre-state tightness refutations whenever C != Finset.univ. The 2-query witness at C = {0} \
+    for both hComSim0Word and the bit-OT-composed simulator hComBitOTSimWord, as iff \
+    characterizations that are sharp at every C. The 2-query witness at C = {0} \
     uses recvOpen [] false (replicate (4 * kappa) false) from setupPassed = true, and the \
     1-query witnesses at empty and {1} use sendCommit 0 from committerSetup = true; all hold \
     without positivity assumptions on cap or kappa. Quantifies over all simulator pre-states \
