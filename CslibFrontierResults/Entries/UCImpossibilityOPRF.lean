@@ -65,10 +65,11 @@ register_result "uc-impossibility-oprf" where
     simulator trapdoor; pure plain model is Param := Unit, gen := fun _ => pure ()), any \
     output-length schedule outBits : Nat -> Nat, and any finite input set X : Finset (List Bool), \
     honest correctness summed over x in X is bounded above by 1 + |X| * 2^(-outBits kappa) \
-    plus the dummy-adversary distinguishing advantages of corruptClientEnv (C = {1}, budget \
-    pB + pF + 5) and corruptServerEnv (C = {0}, budget 5 * tS + 3). In particular, when \
-    eventually, no perfectly correct two-message plain-model scheme with polynomial blind and \
-    finalize call budgets UC-realizes foprf (witnessed by X = {[], [false], [true]}). The \
+    plus the sums over x in X of the dummy-adversary distinguishing advantages of \
+    corruptClientEnv (C = {1}, budget pB + pF + 5) and corruptServerEnv (C = {0}, budget \
+    5 * tS + 3). In particular, when 1 <= outBits kappa eventually, no perfectly correct \
+    two-message plain-model scheme with polynomial blind and finalize call budgets UC-realizes \
+    foprf (witnessed by X = {[], [false], [true]}). The \
     UC.TypedPush module lifts every execution identity, ideal bound, quantitative trade-off, and \
     impossibility statement to ucTypedPushSystem at explicit ucPullBridgeFuel bZ tA = \
     2 * bZ * (tA + 1) + 1 step budgets (separate real/ideal fuel schedules allowed). Model \
