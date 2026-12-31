@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PCP.KPlayerGame.NoSignalingRepetition
+public import CslibFrontier.Computability.PCP.KPlayerGame.NoSignaling
+import CslibFrontier.Computability.PCP.KPlayerGame.NoSignalingRepetition
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Filter
@@ -41,8 +42,7 @@ Proposition 4.1 (`antiCorrelationGame k` has `honestRefereeNSValue = subNoSignal
 
 ## Main results
 
-* `Cslib.PCP.KPlayerGame.noSignalingValue_pow_one`,
-  `Cslib.PCP.KPlayerGame.noSignalingValue_tensor`,
+* `Cslib.PCP.KPlayerGame.noSignalingValue_tensor`,
   `Cslib.PCP.KPlayerGame.noSignalingValue_distributedPow`,
   `Cslib.PCP.KPlayerGame.noSignalingValue_pow_distributedPow`: structural no-signaling identities.
 * `Cslib.PCP.KPlayerGame.honestRefereeNSValue_antiCorrelationGame`,
@@ -75,7 +75,7 @@ open scoped BigOperators ENNReal
 
 universe u v w
 
-/-! ### Structural no-signaling API: `1`-fold repetition, tensor product, distributed repetition -/
+/-! ### Structural no-signaling API: tensor product and distributed repetition -/
 
 namespace KPlayerNoSignalingStrategy
 
@@ -119,55 +119,6 @@ end KPlayerNoSignalingStrategy
 namespace KPlayerGame
 
 section StructuralNS
-
-variable {P : Type u} {Q : P → Type v} {A : P → Type w}
-
-/-- The `1`-fold parallel repetition has the exact no-signaling value of `G`. -/
-@[simp, scoped grind =]
-theorem noSignalingValue_pow_one [Finite P] [∀ i, Finite (Q i)] (G : KPlayerGame P Q A) :
-    (G.pow 1).noSignalingValue = G.noSignalingValue := by
-  refine le_antisymm ((G.pow 1).noSignalingValue_le G.noSignalingValue_nonneg fun S => ?_)
-    (by simpa only [pow_one] using G.pow_noSignalingValue_le_noSignalingValue_pow 1)
-  have hlaw : (G.pow 1).questions = G.questions.map fun q i _ => q i := by
-    rw [pow_questions, show Probability.PMF.pi (fun _ : Fin 1 => G.questions) =
-        G.questions.map fun q _ => q by
-      ext q
-      rw [Probability.PMF.pi_apply, Fin.prod_univ_one, PMF.map_apply,
-        tsum_eq_single (q 0) fun r hr => ite_eq_right fun h => hr (congrFun h 0).symm]
-      exact (ite_eq_left (funext fun r => by rw [Fin.eq_zero r])).symm, PMF.map_comp]
-    rfl
-  let S' := S.comapMap (fun _ x _ => x) (fun _ a => a 0)
-  have hwin : (G.pow 1).noSignalingWinProb S = G.noSignalingWinProb S' := by
-    rw [noSignalingWinProb_eq, noSignalingWinProb_eq, answersWinProb_eq, answersWinProb_eq, hlaw,
-      PMF.bind_map, show (G.questions.bind fun q => (S'.answers q).map (q, ·)) =
-        (G.questions.bind fun q => (S.answers fun i _ => q i).map ((fun i (_ : Fin 1) => q i), ·)
-          ).map fun qa => (fun i => qa.1 i 0, fun i => qa.2 i 0) by
-      simp only [S', KPlayerNoSignalingStrategy.comapMap_answers, PMF.map_bind, PMF.map_comp,
-        Function.comp_def], PMF.toOuterMeasure_map_apply]
-    exact congrArg ENNReal.toReal (congrArg (PMF.toOuterMeasure _) (by
-      ext ⟨x, a⟩
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, pow_accepts, Fin.forall_fin_one]))
-  exact hwin ▸ G.noSignalingWinProb_le_noSignalingValue S'
-
-/-- Player relabeling commutes with parallel repetition. -/
-theorem relabel_pow {P' : Type*} [Finite P] [Finite P'] [∀ i, Finite (Q i)]
-    (G : KPlayerGame P Q A) (e : P' ≃ P) (n : ℕ) :
-    (G.relabel e).pow n = (G.pow n).relabel e := by
-  have hq : ((G.relabel e).pow n).questions = ((G.pow n).relabel e).questions := by
-    simp only [pow_questions, relabel_questions, Cslib.Probability.PMF.pi_map, PMF.map_comp]
-    rfl
-  have ha : ((G.relabel e).pow n).accepts = ((G.pow n).relabel e).accepts := by
-    funext x a
-    simp only [pow_accepts, relabel_accepts]
-    exact propext (forall_congr' fun r => by
-      have hxq : Equiv.piCongrLeft Q e (fun i => x i r) =
-          fun j => Equiv.piCongrLeft (fun i => Fin n → Q i) e x j r :=
-        funext (e.surjective.forall.mpr fun i => by simp [Equiv.piCongrLeft_apply_apply])
-      have hxa : Equiv.piCongrLeft A e (fun i => a i r) =
-          fun j => Equiv.piCongrLeft (fun i => Fin n → A i) e a j r :=
-        funext (e.surjective.forall.mpr fun i => by simp [Equiv.piCongrLeft_apply_apply])
-      rw [hxq, hxa])
-  exact KPlayerGame.ext hq ha
 
 /-- Disjoint-player tensor product of two games sharing question alphabet `Q₀` and answer alphabet
 `A₀`: independent question tuples and conjunctive acceptance. -/
@@ -823,7 +774,7 @@ private theorem map_ne_eq_of_map_pairOf {F : Fin 3 → Type*} (i : Fin 3)
 
 /-- Consistent single-player and pairwise marginal families extending an honest-referee
 no-signaling strategy `H` on a `3`-player game to all question pairs. -/
-theorem exists_consistent_marginals_three {Q : Fin 3 → Type v} {A : Fin 3 → Type w}
+private theorem exists_consistent_marginals_three {Q : Fin 3 → Type v} {A : Fin 3 → Type w}
     (G : KPlayerGame (Fin 3) Q A) (H : HonestRefereeNoSignalingStrategy G) :
     ∃ (μ₁ : ∀ i : Fin 3, Q i → PMF (A i))
       (μ₂ : ∀ i : Fin 3, Q (i + 1) → Q (i + 2) → PMF (A (i + 1) × A (i + 2))),
@@ -841,11 +792,9 @@ theorem exists_consistent_marginals_three {Q : Fin 3 → Type v} {A : Fin 3 → 
   have hμ₁ (i : Fin 3) {q : ∀ j : Fin 3, Q j} (hq : q ∈ G.questions.support) :
       μ₁ i (q i) = (H.answers q).map (· i) := by
     have hex : ∃ q' ∈ G.questions.support, q' i = q i := ⟨q, hq, rfl⟩
-    simp only [μ₁, hex, ↓reduceDIte]
-    have hns := H.noSignaling {i} hex.choose q hex.choose_spec.1 hq fun j hj => by
-      rw [Set.mem_singleton_iff.mp hj]
-      exact hex.choose_spec.2
-    simpa only [PMF.map_comp, Function.comp_def] using
+    have hns := H.noSignaling {i} hex.choose q hex.choose_spec.1 hq fun j hj =>
+      Set.mem_singleton_iff.mp hj ▸ hex.choose_spec.2
+    simpa only [μ₁, hex, ↓reduceDIte, PMF.map_comp, Function.comp_def] using
       congrArg (PMF.map fun b : ∀ j : ({i} : Set (Fin 3)), A j.val => b ⟨i, rfl⟩) hns
   let μ₂ (i : Fin 3) (x₁ : Q (i + 1)) (x₂ : Q (i + 2)) : PMF (A (i + 1) × A (i + 2)) :=
     if h : ∃ q ∈ G.questions.support, q (i + 1) = x₁ ∧ q (i + 2) = x₂ then
@@ -854,26 +803,21 @@ theorem exists_consistent_marginals_three {Q : Fin 3 → Type v} {A : Fin 3 → 
   refine ⟨μ₁, μ₂, fun i {q} hq => ?_, fun i x₁ x₂ => ?_, fun i x₁ x₂ => ?_⟩
   · have hex : ∃ q' ∈ G.questions.support, q' (i + 1) = q (i + 1) ∧ q' (i + 2) = q (i + 2) :=
       ⟨q, hq, rfl, rfl⟩
-    simp only [μ₂, hex, ↓reduceDIte]
-    have hns := H.noSignaling {i + 1, i + 2} hex.choose q hex.choose_spec.1 hq fun j hj => by
-      rcases hj with rfl | rfl
-      · exact hex.choose_spec.2.1
-      · exact hex.choose_spec.2.2
-    simpa only [PMF.map_comp, Function.comp_def] using congrArg (PMF.map
+    have hns := H.noSignaling {i + 1, i + 2} hex.choose q hex.choose_spec.1 hq fun j hj =>
+      hj.elim (fun h => h ▸ hex.choose_spec.2.1) (fun h => h ▸ hex.choose_spec.2.2)
+    simpa only [μ₂, hex, ↓reduceDIte, PMF.map_comp, Function.comp_def] using congrArg (PMF.map
       fun b : ∀ j : ({i + 1, i + 2} : Set (Fin 3)), A j.val =>
         (b ⟨i + 1, Or.inl rfl⟩, b ⟨i + 2, Or.inr rfl⟩)) hns
-  · by_cases hex : ∃ q ∈ G.questions.support, q (i + 1) = x₁ ∧ q (i + 2) = x₂
-    · simp only [μ₂, hex, ↓reduceDIte, PMF.map_comp]
-      rw [show μ₁ (i + 1) x₁ = μ₁ (i + 1) (hex.choose (i + 1)) from
-          congrArg (μ₁ (i + 1)) hex.choose_spec.2.1.symm, hμ₁ (i + 1) hex.choose_spec.1]
-      rfl
-    · simp only [μ₂, hex, ↓reduceDIte, Cslib.Probability.PMF.map_fst_bind_pair]
-  · by_cases hex : ∃ q ∈ G.questions.support, q (i + 1) = x₁ ∧ q (i + 2) = x₂
-    · simp only [μ₂, hex, ↓reduceDIte, PMF.map_comp]
-      rw [show μ₁ (i + 2) x₂ = μ₁ (i + 2) (hex.choose (i + 2)) from
-          congrArg (μ₁ (i + 2)) hex.choose_spec.2.2.symm, hμ₁ (i + 2) hex.choose_spec.1]
-      rfl
-    · simp only [μ₂, hex, ↓reduceDIte, Cslib.Probability.PMF.map_snd_bind_pair, PMF.bind_const]
+  · dsimp only [μ₂]
+    split_ifs with hex
+    · simpa only [← hex.choose_spec.2.1, PMF.map_comp, Function.comp_def] using
+        (hμ₁ (i + 1) hex.choose_spec.1).symm
+    · exact Cslib.Probability.PMF.map_fst_bind_pair _ _
+  · dsimp only [μ₂]
+    split_ifs with hex
+    · simpa only [← hex.choose_spec.2.2, PMF.map_comp, Function.comp_def] using
+        (hμ₁ (i + 2) hex.choose_spec.1).symm
+    · simp only [Cslib.Probability.PMF.map_snd_bind_pair, PMF.bind_const]
 
 /-- Product law from pairing an independent draw `ν` with the first marginal of `μ`. -/
 private theorem bind_map_right_fst {α β γ : Type*} {μ : PMF (α × β)} {ν₁ : PMF α} (ν : PMF γ)
@@ -938,9 +882,8 @@ theorem exists_noSignaling_extension_three {Q : Fin 3 → Type v} {A : Fin 3 →
           PMF.map_bind, PMF.map_comp, Function.comp_def] <;>
         first
         | exact (Cslib.Probability.PMF.bind_map_const _ _ id).trans (PMF.map_id _)
-        | exact bind_map_right_fst _ (hμ₂_fst 0 _ _) | exact bind_map_right_fst _ (hμ₂_fst 1 _ _)
-        | exact bind_map_right_fst _ (hμ₂_fst 2 _ _) | exact bind_map_snd_left _ (hμ₂_snd 0 _ _)
-        | exact bind_map_snd_left _ (hμ₂_snd 1 _ _) | exact bind_map_snd_left _ (hμ₂_snd 2 _ _)
+        | exact bind_map_right_fst _ (hμ₂_fst _ _ _)
+        | exact bind_map_snd_left _ (hμ₂_snd _ _ _)
   refine ⟨KPlayerNoSignalingStrategy.ofSingleUpdate ans <| (isSingleUpdateNoSignaling_iff ans).mpr
     fun i q x' => map_ne_eq_of_map_pairOf i <| by
       rw [hmarg i q, hmarg i (Function.update q i x'),
@@ -1031,23 +974,6 @@ theorem antiCorrelationThreeRound_eq (allTrue : Bool) (b : Fin 3) (q : Fin 3 →
           else ![u, v, w] := by
   rw [antiCorrelationThreeRound]
 
-/-- Fiber-count criterion for equality of two mapped finite uniform distributions. -/
-private theorem map_uniform_eq_of_card {α β γ : Type*} [Fintype α] [Nonempty α] [Fintype β]
-    [Nonempty β] [DecidableEq γ] (f : α → γ) (g : β → γ)
-    (h : ∀ c : γ, #(Finset.univ.filter fun a => f a = c) * Fintype.card β =
-      #(Finset.univ.filter fun b => g b = c) * Fintype.card α) :
-    (Probability.PMF.uniformOfFintype α).map f = (Probability.PMF.uniformOfFintype β).map g := by
-  ext c
-  rw [Cslib.Probability.PMF.uniformOfFintype_map_apply,
-    Cslib.Probability.PMF.uniformOfFintype_map_apply, Nat.card_eq_fintype_card,
-    Nat.card_eq_fintype_card, Fintype.card_subtype, Fintype.card_subtype]
-  have ha0 : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hb0 : (Fintype.card β : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  refine (ENNReal.div_eq_div_iff ?_ ?_ ?_ ?_).mpr (by
-      rw [mul_comm, mul_comm (Fintype.card α : ℝ≥0∞)]
-      exact_mod_cast h c) <;>
-    first | exact ha0 | exact hb0 | exact ENNReal.natCast_ne_top _
-
 /-- Single-round `pairOf i` marginals of `antiCorrelationThreeRound` in both regimes. -/
 private theorem antiCorrelationThreeRound_marginals (i b : Fin 3) (q : Fin 3 → Bool) :
     ((antiCorrelationThreeRound true (i + b) q).map (pairOf i) =
@@ -1062,13 +988,13 @@ private theorem antiCorrelationThreeRound_marginals (i b : Fin 3) (q : Fin 3 →
   constructor
   · by_cases hb : b = 0 <;>
       simp only [antiCorrelationThreeRound_eq, pairEq, pairAnti, PMF.map_comp, hb, ↓reduceIte] <;>
-      refine map_uniform_eq_of_card _ _ fun c => by
+      refine Cslib.Probability.PMF.uniformOfFintype_map_eq_of_card _ _ fun c => by
         revert hb i b b0 b1 b2 c
         decide
   · intro hfalse
     by_cases hb : b = 0 <;>
       simp only [antiCorrelationThreeRound_eq, pairEq, pairAnti, PMF.map_comp, hb, ↓reduceIte] <;>
-      refine map_uniform_eq_of_card _ _ fun c => by
+      refine Cslib.Probability.PMF.uniformOfFintype_map_eq_of_card _ _ fun c => by
         revert hfalse hb i b b0 b1 b2 c
         decide
 

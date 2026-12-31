@@ -609,27 +609,31 @@ theorem value_relabel {P' : Type*} (e : P' ≃ P) : (G.relabel e).value = G.valu
   simp only [value, hwin]
   exact stratEquiv.iSup_congr fun _ => rfl
 
+/-- Player relabeling commutes with parallel repetition. -/
+theorem relabel_pow [Finite P] [∀ i, Finite (Q i)] {P' : Type*} [Finite P'] (e : P' ≃ P)
+    (n : ℕ) :
+    (G.relabel e).pow n = (G.pow n).relabel e := by
+  ext x a
+  · simp only [pow_questions, relabel_questions, Probability.PMF.pi_map, PMF.map_comp]
+    rfl
+  · simp only [pow_accepts, relabel_accepts]
+    refine forall_congr' fun r => ?_
+    have hxq : (fun j : P => Equiv.piCongrLeft (fun j => Fin n → Q j) e x j r) =
+        Equiv.piCongrLeft Q e (fun i => x i r) := funext fun j => by
+      obtain ⟨i, rfl⟩ := e.surjective j
+      simp [Equiv.piCongrLeft_apply_apply]
+    have hxa : (fun j : P => Equiv.piCongrLeft (fun j => Fin n → A j) e a j r) =
+        Equiv.piCongrLeft A e (fun i => a i r) := funext fun j => by
+      obtain ⟨i, rfl⟩ := e.surjective j
+      simp [Equiv.piCongrLeft_apply_apply]
+    rw [hxq, hxa]
+
 /-- Player relabeling commutes with parallel repetition value. -/
 @[simp, scoped grind =]
 theorem value_pow_relabel [Finite P] [∀ i, Finite (Q i)] {P' : Type*} [Finite P'] (e : P' ≃ P)
     (n : ℕ) :
     ((G.relabel e).pow n).value = (G.pow n).value := by
-  have heq : (G.relabel e).pow n = (G.pow n).relabel e := by
-    ext x a
-    · simp only [pow_questions, relabel_questions, Probability.PMF.pi_map, PMF.map_comp]
-      rfl
-    · simp only [pow_accepts, relabel_accepts]
-      refine forall_congr' fun r => ?_
-      have hxq : (fun j : P => Equiv.piCongrLeft (fun j => Fin n → Q j) e x j r) =
-          Equiv.piCongrLeft Q e (fun i => x i r) := funext fun j => by
-        obtain ⟨i, rfl⟩ := e.surjective j
-        simp [Equiv.piCongrLeft_apply_apply]
-      have hxa : (fun j : P => Equiv.piCongrLeft (fun j => Fin n → A j) e a j r) =
-          Equiv.piCongrLeft A e (fun i => a i r) := funext fun j => by
-        obtain ⟨i, rfl⟩ := e.surjective j
-        simp [Equiv.piCongrLeft_apply_apply]
-      rw [hxq, hxa]
-  rw [heq, value_relabel]
+  rw [G.relabel_pow e n, value_relabel]
 
 /-! ### Coalition bipartition to `TwoProverGame` -/
 
