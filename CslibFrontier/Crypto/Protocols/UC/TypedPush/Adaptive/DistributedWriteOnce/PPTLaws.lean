@@ -58,7 +58,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM UC.Computational
-open scoped NNReal
 
 /-! ### 1. Request-cost transport helpers -/
 

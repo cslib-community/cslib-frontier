@@ -80,7 +80,7 @@ variable {n : ℕ} [NeZero n] {I O N B J K XQ XR FQ FR V₁ V₂ Q R : Type}
   {nq₁ : UC.WordPort XQ XR} {nq₂ : UC.WordPort FQ FR}
   {eP : ρ.PartyState ↪ List Bool} {dP : Decoder eP}
   {eV₁ : V₁ ↪ List Bool} {dV₁ : Decoder eV₁} {eV₂ : V₂ ↪ List Bool} {dV₂ : Decoder eV₂}
-  {C₀ : ℕ → Finset (Fin n)} {ctrl : UC.WordPort Q R}
+  {C₀ : ℕ → Finset (Fin n)}
   {S_D : UC.AdaptiveAdversary n J K FQ FR V₂ (UC.AdaptiveNetQ n J XQ) (UC.AdaptiveNetR K XR V₁)}
   {A : UC.AdaptiveAdversary n I O (N ⊕ UC.RoutedNetQ n J XQ) (B ⊕ UC.RoutedNetR K XR)
     (UC.AdaptiveHybridView (UC.DistributedWriteOnceView I O ρ.PartyState) V₁) Q R}
@@ -245,6 +245,7 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_erasing
       close_typedPush_of_pull (hw.close Z₀ ⟨hZ₀.1, hZ₀.2⟩) hbZ htA (hSext htA) hf₁ hf₂⟩⟩
 
 private theorem carry_steady_requestCost (mode : UC.CorruptionMode) (mem : UC.PartyMemory)
+    {ctrl : UC.WordPort Q R}
     (hρ : ρ.IsWriteOncePPT io raw subIo dP) (hsub : ρ.SubRequestCostBounded io subIo)
     (hφ : φ.IsErasingRouterPPT subIo.party nq₂ eV₂)
     (hS : S_D.IsPPT (subIo.party.adaptiveNet nq₂ dV₂) (subIo.party.adaptiveNet nq₁ dV₁))
@@ -466,7 +467,7 @@ theorem adaptiveTypedPush_distWriteOnceComposeDummy_withinAuxLen_execCut_of_cuts
 `typedPushGame (adaptiveTypedPushSystem ..)` with exact
 `distAbsorbBound (adaptiveAbsorbBound qZ (qA κ))`. -/
 theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableWithin_of_erasing
-    (mode : UC.CorruptionMode) (hρ : ρ.IsWriteOncePPT io raw subIo dP)
+    (mode : UC.CorruptionMode) {ctrl : UC.WordPort Q R} (hρ : ρ.IsWriteOncePPT io raw subIo dP)
     (hρB : ∀ κ, ρ.IsBoundedAt κ (bInitP κ) (bInitN κ) (bIn κ) (bNet κ))
     (hπE : π.memory = .erasing) (hφE : φ.memory = .erasing)
     (hρR : (ρ.toWriteOnceAdaptiveHybrid .erasing).IsReachableReplyBounded io.party raw subIo.party
@@ -528,7 +529,7 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableW
 `.nonErasing` modes) lifted onto `typedPushGame (adaptiveTypedPushSystem ..)` with exact
 `distAbsorbBound (adaptiveAbsorbBound qZ (qA κ))`. -/
 theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableWithin_of_requestCost
-    (mode : UC.CorruptionMode) (mem : UC.PartyMemory)
+    (mode : UC.CorruptionMode) (mem : UC.PartyMemory) {ctrl : UC.WordPort Q R}
     (hρ : ρ.IsWriteOncePPT io raw subIo dP) (hsub : ρ.SubRequestCostBounded io subIo)
     (hρB : ∀ κ, ρ.IsBoundedAt κ (bInitP κ) (bInitN κ) (bIn κ) (bNet κ))
     (hπ : π.IsErasingRouterPPT subIo.party nq₁ eV₁)

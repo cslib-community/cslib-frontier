@@ -29,10 +29,11 @@ Umbrella module lifting `UC.DistributedWriteOnce`, `UC.DistributedWriteOnceCompo
   pull-to-push bridges with zero timeout mass, projection and `.erasing` equivalence laws, and
   native-participant write-once monotonicity on `adaptiveProtoComp`.
 * `DistributedWriteOnce.RouterPPT` & `DistributedWriteOnce.PPTLaws`: closed `IsPPT encBool` output
-  law for `UC.adaptiveRouter` on any `IsErasingRouterPPT` protocol under
+  law for `UC.adaptiveRouter` on any `IsErasingRouterPPT` (`P.memory = .erasing`) protocol under
   `AdaptiveHasPolyRequestCost`, request-cost transport across `UC.absorbAdaptiveAdversary` and
   `UC.adaptiveHybridSim`, and closed `IsPPT encBool` output laws for standalone and composed
-  write-once runs in `adaptiveTypedPushSystem` (both `.erasing` and `.nonErasing`).
+  write-once runs (`toWriteOnce` / `withRequestCost`, covering both `.erasing` and `.nonErasing`
+  per-party write-once distributed protocols) in `adaptiveTypedPushSystem`.
 * `DistributedWriteOnce.ExecCut`: execution-capped computational `execCut` / `steadyExecCut`
   composition (both `.erasing` and `.nonErasing` via `withRequestCost`), `WithinAuxLen` and
   `IndistinguishableWithin` lifts in `adaptiveTypedPushSystem`.
@@ -381,7 +382,7 @@ end NativePush
 
 section Witnesses
 
-open UC.Computational UC.Computational.AdaptiveProfile UC.DistWriteOnceSepInternal
+open UC.Computational UC.Computational.AdaptiveProfile
 
 private def witHybrid : UC.DistributedHybridProtocol 2 Bool Bool Unit Unit Bool Bool where
   PartyState := Bool
@@ -494,8 +495,8 @@ private theorem compWitHybrid_isWriteOncePPT :
 attribute [local irreducible] UC.composeAdaptive UC.adaptiveExec UC.adaptiveRouter
   UC.distributedWriteOnceViewDecoder UC.adaptiveHybridViewDecoder UC.WordPort.adaptiveNet in
 /-- Computational `steadyExecCut.withRequestCost → execCut.withRequestCost` + closed `IsPPT encBool`
-non-vacuity witness for BOTH `mem = .erasing` and `mem = .nonErasing` in `adaptiveTypedPushSystem`
-(also instantiating the `.erasing` `steadyExecCut → execCut` theorem). -/
+non-vacuity witness for BOTH `mem = .erasing` and `mem = .nonErasing` in `adaptiveTypedPushSystem`,
+instantiating `adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_requestCost`. -/
 private example (mem : UC.PartyMemory) :
     let P := UC.composeAdaptive (compWitHybrid.toWriteOnceAdaptiveHybrid mem)
       (compWitSub.toWriteOnceAdaptive mem)

@@ -507,21 +507,17 @@ private theorem support_adaptiveProtoComp_toWriteOnce_step
       : rs.inner.TapePrefix rs'.inner ∧
         (∀ j, (rs'.inner.inner.parties j).initRecord = (rs.inner.inner.parties j).initRecord) := by
     have hq := P.adaptiveRouter_toWriteOnceAdaptive_monotone mode mem κ C₀
-      (ProbOracleComp.query (spec := UC.adaptiveProtocolSpec n In Out NetQ NetR
-        (UC.DistributedWriteOnceView In Out P.PartyState)) q) rs (a := a) (rs' := rs')
-    have hstep : (UC.adaptiveRouter mode (P.toWriteOnceAdaptive mem) κ C₀).runFrom
-        (ProbOracleComp.query (spec := UC.adaptiveProtocolSpec n In Out NetQ NetR
-          (UC.DistributedWriteOnceView In Out P.PartyState)) q) rs =
-        ((UC.adaptiveRouter mode (P.toWriteOnceAdaptive mem) κ C₀).handle q).run rs :=
-      OracleComp.run_interpret_query _ _ _
-    rw [hstep] at hq
+      (ProbOracleComp.query q) rs (a := a) (rs' := rs')
+    rw [show (UC.adaptiveRouter mode (P.toWriteOnceAdaptive mem) κ C₀).runFrom
+        (ProbOracleComp.query q) rs =
+        ((UC.adaptiveRouter mode (P.toWriteOnceAdaptive mem) κ C₀).handle q).run rs from
+      OracleComp.run_interpret_query _ _ _] at hq
     exact ⟨(hq hx).1, (hq hx).2.1⟩
   rcases inp with ⟨p, q⟩
-  cases p <;> dsimp only [adaptiveProtoComp, adaptiveClosedProtoComp] at hmem
-  · supp_cases hmem with ⟨⟨a, s'⟩, hs, rfl, rfl⟩
-    exact hrun (.inl q) hs
-  · supp_cases hmem with ⟨⟨a, s'⟩, hs, rfl, rfl⟩
-    exact hrun (.inr q) hs
+  cases p <;>
+    supp_cases hmem [adaptiveProtoComp, adaptiveClosedProtoComp] with ⟨⟨_, _⟩, hs, rfl, rfl⟩
+  · exact hrun (.inl q) hs
+  · exact hrun (.inr q) hs
 
 /-- **Multi-step write-once monotonicity for arbitrary native push participants:** across any
 `runFrom` of `execSystem (adaptiveProtoComp mode (P.toWriteOnceAdaptive mem) κ C₀) A Z` with

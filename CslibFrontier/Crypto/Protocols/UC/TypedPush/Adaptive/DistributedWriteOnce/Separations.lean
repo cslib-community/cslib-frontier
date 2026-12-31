@@ -21,10 +21,12 @@ per-party write-once separation of `UC.DistWriteOnceSepInternal` and
 `DistributedWriteOnceExecCut.Separations` into `adaptiveTypedPushSystem`
 (`UC.TypedPush.Adaptive.PullBridge`):
 
-* **Positive `.erasing` side:** `sepReal` and `sepIdeal` composed with `unitSub` achieve exact
-  `0` advantage in `adaptiveTypedPushSystem` for every `CorruptionMode`, adversary `A`,
-  environment `Z`, and sufficient fuels `ucPullBridgeFuel bZ tA ≤ fuel₁, fuel₂` (and achieve
-  `execCut` emulation in `DistributedWriteOnceExecCut.Separations`).
+* **Positive `.erasing` side:** `sepReal` and `sepIdeal` composed with the trivial 2-party `Unit`
+  subroutine `UC.DistWriteOnceSepInternal.unitSub` achieve exact `0` advantage in
+  `adaptiveTypedPushSystem` for every `CorruptionMode`, adversary `A`, environment `Z`, and
+  sufficient fuels `ucPullBridgeFuel bZ tA ≤ fuel₁, fuel₂` (and achieve `execCut` emulation in
+  `DistributedWriteOnceExecCut.Separations`). `sepRealWO` and `sepIdealWO` are their `.nonErasing`
+  compositions with `unitSub`.
 * **Negative `.nonErasing` side (unconditional against all unbounded simulators and all ideal
   fuels):** The 3-query strict-PPT, request-cost-bounded `sepEnv` has exact real fuel threshold
   `8 < 9` on `sepRealWO` with `adaptiveDummyAdversary (fun _ => ∅)` (`PMF.pure none` for
@@ -131,52 +133,20 @@ private theorem sepRealWO_stage2_tail (κ : ℕ) (z : List Bool) (f : ℕ)
         runFrom sysR f ts₃ (SystemState.mk (some ⟨.inl (.party 0 ()), sepCont₃ r₁⟩)
           (fun i => PushRole.casesOn i (.idle PUnit.unit) s₃)) := by
   intro D sysR W ts₁ st₁
-  let env₂ : sysR.env.State :=
-    some (⟨.inr (.corrupt 1), sepCont₂⟩ : AdaptiveEnvCont 2 Unit Bool SepNetQ SepNetR)
-  let sAdvW : (sysR.comp .adv).State :=
-    AdaptiveAdvState.waiting fun u => pure u >>= fun a => pure (a, ())
-  have h2 := runFrom_succ_env_of_pure sysR (f + 5) (ts := ts₁) (st := st₁) rfl rfl
-    (sepEnv_advance_stage1 κ o₁)
-  have h3 := runFrom_succ_node_of_pure sysR (f + 4) (i := .adv)
-    (ts := ts₁.stepEnv W (.emit .advQuery (.corrupt 1)))
-    (st := { st₁ with env := env₂ }) rfl rfl (Finset.notMem_empty _) rfl
-  have h4 := runFrom_succ_node sysR (f + 3) (i := .proto)
-    (ts := (ts₁.stepEnv W (.emit .advQuery (.corrupt 1))).stepNode W .adv
-      (.emit .netQuery (.corrupt 1)))
-    (st := ({ st₁ with env := env₂ }).updateNode .adv sAdvW) rfl rfl (Finset.notMem_empty _)
-  refine h2.trans (h3.trans (h4.trans ?_))
-  have hc2 : (sysR.comp .proto).handle ⟨.netQuery, .corrupt 1⟩
-        ((({ st₁ with env := env₂ }).updateNode .adv sAdvW).node .proto) =
-      UC.Machine.closeProgram
-        (((UC.adaptiveRouter .adaptive sepRealWO κ ∅).handle (.inr (.corrupt 1))).run s₁) >>=
-      fun y => pure (.emit .netReply y.1, y.2) := rfl
-  refine (congrArg (· >>= _) hc2).trans ((bind_assoc _ _ _).trans
-    (bind_congr fun ⟨r₁, s₂⟩ => (pure_bind _ _).trans ?_))
-  let ts₂a := ((ts₁.stepEnv W (.emit .advQuery (.corrupt 1))).stepNode W .adv
-    (.emit .netQuery (.corrupt 1))).stepNode W .proto (.emit .netReply r₁)
-  let ts₂ := ts₂a.stepNode W .adv (.emit .advReply r₁)
-  let st₂ : SystemState sysR := ⟨env₂, fun i => PushRole.casesOn i (.idle ()) s₂⟩
-  have h5 := runFrom_succ_node_of_pure sysR (f + 2) (i := .adv) (ts := ts₂a)
-    (st := (({ st₁ with env := env₂ }).updateNode .adv sAdvW).updateNode .proto s₂)
-    rfl rfl (Finset.notMem_empty _) rfl
-  have heq₂ : ((({ st₁ with env := env₂ }).updateNode .adv sAdvW).updateNode .proto s₂).updateNode
-      .adv (.idle ()) = st₂ := by
-    dsimp only [st₂, SystemState.updateNode]; congr 1; funext i; cases i <;> rfl
-  let env₃ : sysR.env.State :=
-    some (⟨.inl (.party 0 ()), sepCont₃ r₁⟩ : AdaptiveEnvCont 2 Unit Bool SepNetQ SepNetR)
-  have h6 := runFrom_succ_env_of_pure sysR (f + 1) (ts := ts₂) (st := st₂) rfl rfl
-    (sepEnv_advance_stage2 κ r₁)
-  have h7 := runFrom_succ_node sysR f (i := .proto)
-    (ts := ts₂.stepEnv W (.emit .partyQuery (.party 0 ())))
-    (st := { st₂ with env := env₃ }) rfl rfl (Finset.notMem_empty _)
-  refine h5.trans (Eq.trans (congrArg (runFrom sysR (f + 2) ts₂) heq₂) (h6.trans (h7.trans ?_)))
-  have hc3 : (sysR.comp .proto).handle ⟨.partyQuery, .party 0 ()⟩
-        (({ st₂ with env := env₃ } : SystemState sysR).node .proto) =
-      UC.Machine.closeProgram
-        (((UC.adaptiveRouter .adaptive sepRealWO κ ∅).handle (.inl (.party 0 ()))).run s₂) >>=
-      fun y => pure (.emit .partyReply (.party y.1), y.2) := rfl
-  refine (congrArg (· >>= _) hc3).trans ((bind_assoc _ _ _).trans
-    (bind_congr fun ⟨o₀, s₃⟩ => (pure_bind _ _).trans ?_))
+  rw [runFrom_succ_env_of_pure sysR (f + 5) (ts := ts₁) (st := st₁) rfl rfl
+      (sepEnv_advance_stage1 κ o₁),
+    runFrom_succ_node_of_pure sysR (f + 4) (i := .adv) rfl rfl (Finset.notMem_empty _) rfl,
+    runFrom_succ_node sysR (f + 3) (i := .proto) rfl rfl (Finset.notMem_empty _)]
+  refine (bind_assoc _ _ _).trans (bind_congr fun ⟨r₁, s₂⟩ => (pure_bind _ _).trans ?_)
+  rw [runFrom_succ_node_of_pure sysR (f + 2) (i := .adv) rfl rfl (Finset.notMem_empty _) rfl]
+  let st₂ : SystemState sysR :=
+    ⟨some ⟨.inr (.corrupt 1), sepCont₂⟩, fun i => PushRole.casesOn i (.idle ()) s₂⟩
+  refine (congrArg (runFrom sysR (f + 2) _) (by
+    dsimp only [st₂, SystemState.updateNode]; congr 1; funext i; cases i <;> rfl : _ = st₂)).trans
+    ?_
+  rw [runFrom_succ_env_of_pure sysR (f + 1) (st := st₂) rfl rfl (sepEnv_advance_stage2 κ r₁),
+    runFrom_succ_node sysR f (i := .proto) rfl rfl (Finset.notMem_empty _)]
+  refine (bind_assoc _ _ _).trans (bind_congr fun ⟨o₀, s₃⟩ => (pure_bind _ _).trans ?_)
   congr 1; dsimp only [SystemState.updateNode]; congr 1; funext i; cases i <;> rfl
 
 private theorem sepRealWO_prefix8 (κ : ℕ) (z : List Bool) (f : ℕ)
@@ -270,14 +240,11 @@ theorem eval_run_adaptiveTypedPushSystem_sepRealWO_threshold (κ : ℕ) (z : Lis
     have hbridge := eval_run_adaptiveTypedPushSystem .adaptive sepRealWO D sepEnv κ z hZ
       (UC.Machine.isExtQueryBounded_id _) (fuel := 13) (by decide)
     have htrue : (UC.adaptiveExec .adaptive sepRealWO D sepEnv κ z).eval = PMF.pure true := by
-      have h1 := congrArg (fun x : ℝ≥0 => (x : ENNReal)) (sep_real_succ_eq_one κ z)
-      have h1' : (UC.adaptiveExec .adaptive sepRealWO D sepEnv κ z).eval true = 1 := by
+      have h1 : (UC.adaptiveExec .adaptive sepRealWO D sepEnv κ z).eval true = 1 := by
         simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-          ENNReal.coe_one] using h1
-      exact pmf_eq_pure_of_mem_support_eq fun x hx => by
-        have hs := (PMF.apply_eq_one_iff _ true).mp h1'
-        rw [hs, Set.mem_singleton_iff] at hx
-        exact hx
+          ENNReal.coe_one] using congrArg (fun x : ℝ≥0 => (x : ENNReal)) (sep_real_succ_eq_one κ z)
+      exact pmf_eq_pure_of_mem_support_eq fun _ hx =>
+        Set.mem_singleton_iff.mp ((PMF.apply_eq_one_iff _ true).mp h1 ▸ hx)
     exact hbridge.trans ((congrArg (PMF.map some) htrue).trans (PMF.pure_map _ _))
   have h8 : (run sysR z 8).eval = PMF.pure none := by
     refine pmf_eq_pure_of_mem_support_eq fun o ho => ?_
@@ -360,32 +327,21 @@ private theorem handle_sepIdealWO_party0_true (κ : ℕ)
       ((sys.comp .proto).handle ⟨.partyQuery, .party 0 ()⟩ rs).eval =
         (ProbComp.unifFin 1).eval.map fun k =>
           (.emit .partyReply (.party (some (decide (k.val = 0)))), g k) :=
-  ⟨fun k =>
-      let rec_ : UC.PartyActivationRecord Unit Bool Unit :=
-        ⟨(), some (decide (k.val = 0)), [⟨1, k⟩], ()⟩
-      let sO' : UC.DistWriteOnceState 2 Unit Bool Unit Bool :=
+  ⟨fun k => sepIdealWO.recordSnapshot κ
+      ⟨(sepIdeal.toWriteOnceAdaptiveHybrid .nonErasing).recordSnapshot κ
         ⟨⟨Function.update rs.inner.outer.inner.inner.parties 0
             ⟨(), (rs.inner.outer.inner.inner.parties 0).initRecord⟩, false⟩,
-          fun j => if j = 0 then rs.inner.outer.inner.tapes 0 ++ [rec_]
-            else rs.inner.outer.inner.tapes j⟩
-      sepIdealWO.recordSnapshot κ
-        ⟨(sepIdeal.toWriteOnceAdaptiveHybrid .nonErasing).recordSnapshot κ sO'
-          rs.inner.outer.corrupted rs.inner.outer.trace, rs.inner.sub⟩
-        rs.corrupted rs.trace, by
+          fun j => if j = 0 then rs.inner.outer.inner.tapes 0 ++
+            [⟨(), some (decide (k.val = 0)), [⟨1, k⟩], ()⟩] else rs.inner.outer.inner.tapes j⟩
+        rs.inner.outer.corrupted rs.inner.outer.trace, rs.inner.sub⟩ rs.corrupted rs.trace, by
     uc_norm [adaptiveTypedPushSystem, execSystem, adaptiveProtoComp, adaptiveClosedProtoComp,
-      UC.adaptiveRouter, sepIdealWO, UC.composeAdaptive,
-      UC.DistributedHybridProtocol.toWriteOnceAdaptiveHybrid,
-      UC.AdaptiveHybridProtocol.withWriteOnce, UC.DistributedHybridProtocol.toMachine,
-      UC.DistributedHybridProtocol.withInitRecord, sepIdeal, AdaptivePartyR.ofSpec, StateT.run,
-      h0, hnet, ite_false, Fin.val_zero, UC.liftOwnParty_bind, UC.liftOwnParty_sample,
+      UC.adaptiveRouter, sepIdealWO, UC.composeAdaptive, UC.AdaptiveHybridProtocol.withWriteOnce,
+      UC.DistributedHybridProtocol.toWriteOnceAdaptiveHybrid, sepIdeal, AdaptivePartyR.ofSpec,
+      UC.DistributedHybridProtocol.toMachine, UC.DistributedHybridProtocol.withInitRecord,
+      StateT.run, h0, hnet, ite_false, Fin.val_zero, UC.liftOwnParty_bind, UC.liftOwnParty_sample,
       UC.liftOwnParty_pure, UC.recordOracleCoins, UC.recordOracleCoinsFrom_bind,
       UC.recordOracleCoinsFrom_sample_unifFin, UC.recordOracleCoinsFrom_pure,
       UC.AdaptiveProtocol.recordSnapshot, UC.AdaptiveHybridProtocol.recordSnapshot]⟩
-
-private abbrev SepProtoPMF (κ : ℕ)
-    (S : UC.AdaptiveAdversary 2 Unit Bool SepQ SepR SepView SepNetQ SepNetR) : Type :=
-  PMF (PushOutcome (adaptiveNodeSig 2 Unit Bool SepQ SepR SepView SepNetQ SepNetR .proto) ×
-    ((adaptiveTypedPushSystem .adaptive sepIdealWO S sepEnv κ).comp .proto).State)
 
 private theorem handle_sepIdealWO_party0_false (κ : ℕ)
     (S : UC.AdaptiveAdversary 2 Unit Bool SepQ SepR SepView SepNetQ SepNetR)
@@ -421,36 +377,24 @@ private theorem runFrom_sepIdealWO_stage3_le_half (κ : ℕ)
   | succ f' =>
     rw [runFrom_succ_node sys f' ho ht hh, map_bind, ProbComp.eval_bind]
     have hcont := runFrom_sepIdealWO_stage3_cont κ S f' r₁ ts st ho he
-    have hnone {sP' : (sys.comp .proto).State}
-        (hH : (sys.comp .proto).handle ⟨.partyQuery, .party 0 ()⟩ (st.node .proto) =
-          pure (.emit .partyReply (.party none), sP')) :
+    have hnone {sP'} (hH : (sys.comp .proto).handle ⟨.partyQuery, .party 0 ()⟩ (st.node .proto) =
+        pure (.emit .partyReply (.party none), sP')) :
         (((sys.comp .proto).handle ⟨.partyQuery, .party 0 ()⟩ (st.node .proto)).eval.bind fun a =>
           ((fun x => x.1.output) <$> runFrom sys f' (ts.stepNode W .proto a.1)
             (st.updateNode .proto a.2)).eval) (some true) ≤ (2 : ENNReal)⁻¹ := by
-      have hH' := (congrArg ProbComp.eval hH).trans (ProbComp.eval_pure _)
-      refine le_of_eq_of_le ((congrArg (fun q : SepProtoPMF κ S => (q.bind fun a =>
-          ((fun x => x.1.output) <$> runFrom sys f' (ts.stepNode W .proto a.1)
-            (st.updateNode .proto a.2)).eval) (some true)) hH').trans
-        (congrArg (fun p : PMF (Option Bool) => p (some true)) (PMF.pure_bind _ _))) ?_
-      rw [hcont none sP']; cases f' <;> simp
-    let rs := st.node .proto
-    by_cases h0 : (0 : Fin 2) ∈ rs.corrupted
-    · have hH : (sys.comp .proto).handle ⟨.partyQuery, .party 0 ()⟩ rs =
-          pure (.emit .partyReply (.party none), rs) := by
-        uc_norm [sys, adaptiveTypedPushSystem, execSystem, adaptiveProtoComp,
-          adaptiveClosedProtoComp, UC.adaptiveRouter, AdaptivePartyR.ofSpec, StateT.run, h0]
-      exact hnone hH
-    · cases hnet : rs.inner.outer.inner.inner.net with
+      rw [hH, ProbComp.eval_pure, PMF.pure_bind, hcont none sP']
+      cases f' <;> simp
+    by_cases h0 : (0 : Fin 2) ∈ (st.node .proto).corrupted
+    · exact hnone (sP' := st.node .proto) (by uc_norm [sys, adaptiveTypedPushSystem, execSystem,
+        adaptiveProtoComp, adaptiveClosedProtoComp, UC.adaptiveRouter, AdaptivePartyR.ofSpec,
+        StateT.run, h0])
+    · cases hnet : (st.node .proto).inner.outer.inner.inner.net with
       | false =>
-        obtain ⟨_, hH⟩ := handle_sepIdealWO_party0_false κ S rs h0 hnet
+        obtain ⟨_, hH⟩ := handle_sepIdealWO_party0_false κ S (st.node .proto) h0 hnet
         exact hnone hH
       | true =>
-        obtain ⟨g, hH⟩ := handle_sepIdealWO_party0_true κ S rs h0 hnet
-        refine le_of_eq_of_le ((congrArg (fun q : SepProtoPMF κ S => (q.bind fun a =>
-            ((fun x => x.1.output) <$> runFrom sys f' (ts.stepNode W .proto a.1)
-              (st.updateNode .proto a.2)).eval) (some true)) hH).trans
-          (pmf_map_bind_apply _ _ _ _)) ?_
-        rw [tsum_fintype, Fin.sum_univ_two]
+        obtain ⟨g, hH⟩ := handle_sepIdealWO_party0_true κ S (st.node .proto) h0 hnet
+        rw [hH, show sys.wiring = W from rfl, pmf_map_bind_apply, tsum_fintype, Fin.sum_univ_two]
         dsimp only [sys, W]
         simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply,
           Fintype.card_fin, hcont]
@@ -474,9 +418,8 @@ private def SepGood (κ : ℕ)
       (adaptiveNodeSig 2 Unit Bool SepQ SepR SepView SepNetQ SepNetR))
     (st : SystemState (adaptiveTypedPushSystem .adaptive sepIdealWO S sepEnv κ)) : Prop :=
   ts.output = none ∧ .proto ∉ ts.halted ∧
-    (st.env = none ∨
-      st.env = some ⟨.inl (.party 1 ()), sepCont₁⟩ ∨
-      st.env = some ⟨.inr (.corrupt 1), sepCont₂⟩ ∨
+    ((st.env = none ∨ st.env = some ⟨.inl (.party 1 ()), sepCont₁⟩ ∨
+        st.env = some ⟨.inr (.corrupt 1), sepCont₂⟩) ∨
       ∃ r₁, st.env = some ⟨.inl (.party 0 ()), sepCont₃ r₁⟩ ∧
         ts.token = .node .proto ⟨.partyQuery, .party 0 ()⟩)
 
@@ -494,46 +437,19 @@ private theorem sepGood_env_step (κ : ℕ)
       (adaptiveTypedPushSystem .adaptive sepIdealWO S sepEnv κ).env.handle d st.env = pure (o, e') ∧
       (o = .decide false ∨ SepGood κ S (ts.stepEnv W o) { st with env := e' }) := by
   intro W
-  rcases d with z' | ⟨p, m⟩ | _
-  · exact ⟨.emit .partyQuery (.party 1 ()), some ⟨.inl (.party 1 ()), sepCont₁⟩, rfl,
-      Or.inr ⟨by simpa [SchedulerState.stepEnv] using ho,
-        by simpa [SchedulerState.stepEnv] using hh, Or.inr (Or.inl rfl)⟩⟩
-  · rcases hpre with h0 | h1 | h2
-    · refine ⟨.decide false, st.env, ?_, Or.inl rfl⟩
-      rw [h0]
-      cases p with
-      | partyReply => cases m <;> rfl
-      | advReply => rfl
-    · cases p with
-      | partyReply =>
-        cases m with
-        | party o =>
-          refine ⟨.emit .advQuery (.corrupt 1), some ⟨.inr (.corrupt 1), sepCont₂⟩, ?_,
-            Or.inr ⟨by simpa [SchedulerState.stepEnv] using ho,
-              by simpa [SchedulerState.stepEnv] using hh, Or.inr (Or.inr (Or.inl rfl))⟩⟩
-          rw [h1]
-          exact sepEnv_advance_stage1 κ o
-        | status _ =>
-          refine ⟨.decide false, st.env, ?_, Or.inl rfl⟩
-          rw [h1]
-          rfl
-      | advReply =>
-        refine ⟨.decide false, st.env, ?_, Or.inl rfl⟩
-        rw [h1]
-        rfl
-    · cases p with
-      | advReply =>
-        refine ⟨.emit .partyQuery (.party 0 ()), some ⟨.inl (.party 0 ()), sepCont₃ m⟩, ?_,
-          Or.inr ⟨by simpa [SchedulerState.stepEnv] using ho,
-            by simpa [SchedulerState.stepEnv] using hh, Or.inr (Or.inr (Or.inr ⟨m, rfl, rfl⟩))⟩⟩
-        rw [h2]
-        exact sepEnv_advance_stage2 κ m
-      | partyReply =>
-        refine ⟨.decide false, st.env, ?_, Or.inl rfl⟩
-        rw [h2]
-        cases m <;> rfl
-  · refine ⟨.decide false, st.env, ?_, Or.inl rfl⟩
-    rcases hpre with h | h | h <;> (rw [h]; rfl)
+  rcases d with _ | ⟨p, m⟩ | _
+  · exact ⟨_, _, rfl, Or.inr ⟨ho, hh, Or.inl (Or.inr (Or.inl rfl))⟩⟩
+  · rcases hpre with h | h | h <;> rw [h]
+    · rcases p with _ | _ <;> try exact ⟨_, _, rfl, Or.inl rfl⟩
+      cases m <;> exact ⟨_, _, rfl, Or.inl rfl⟩
+    · rcases p with _ | _ <;> try exact ⟨_, _, rfl, Or.inl rfl⟩
+      cases m with
+      | party _ => exact ⟨_, _, rfl, Or.inr ⟨ho, hh, Or.inl (Or.inr (Or.inr rfl))⟩⟩
+      | status _ => exact ⟨_, _, rfl, Or.inl rfl⟩
+    · rcases p with _ | _
+      · cases m <;> exact ⟨_, _, rfl, Or.inl rfl⟩
+      · exact ⟨_, _, rfl, Or.inr ⟨ho, hh, Or.inr ⟨m, rfl, rfl⟩⟩⟩
+  · rcases hpre with h | h | h <;> rw [h] <;> exact ⟨_, _, rfl, Or.inl rfl⟩
 
 private theorem tsum_pmf_le_half {α : Type} (p : PMF α) (f : α → ENNReal)
     (hf : ∀ x ∈ p.support, f x ≤ (2 : ENNReal)⁻¹) : (∑' x, p x * f x) ≤ (2 : ENNReal)⁻¹ := by
@@ -566,16 +482,7 @@ private theorem runFrom_sepIdealWO_good_le_half (κ : ℕ)
   | zero => intro ts st h; simp [runFrom_zero, h.1]
   | succ f ih =>
     intro ts st ⟨ho, hh, hst⟩
-    have hcases : (st.env = none ∨ st.env = some ⟨.inl (.party 1 ()), sepCont₁⟩ ∨
-        st.env = some ⟨.inr (.corrupt 1), sepCont₂⟩) ∨
-        ∃ r₁, st.env = some ⟨.inl (.party 0 ()), sepCont₃ r₁⟩ ∧
-          ts.token = .node .proto ⟨.partyQuery, .party 0 ()⟩ := by
-      rcases hst with h0 | h1 | h2 | h3
-      · exact Or.inl (Or.inl h0)
-      · exact Or.inl (Or.inr (Or.inl h1))
-      · exact Or.inl (Or.inr (Or.inr h2))
-      · exact Or.inr h3
-    rcases hcases with hpre | ⟨r₁, h3, ht3⟩
+    rcases hst with hpre | ⟨r₁, h3, ht3⟩
     · cases ht : ts.token with
       | env d =>
         obtain ⟨o, e', hhand, hnext⟩ := sepGood_env_step κ S d ts st ho hh hpre
@@ -587,7 +494,7 @@ private theorem runFrom_sepIdealWO_good_le_half (κ : ℕ)
         by_cases hrh : r ∈ ts.halted
         · rw [runFrom_succ]
           simp only [step, ho, ht, hrh, ↓reduceIte, pure_bind]
-          exact ih _ _ ⟨rfl, hh, by rcases hpre with h0 | h1 | h2 <;> tauto⟩
+          exact ih _ _ ⟨rfl, hh, Or.inl hpre⟩
         · rw [runFrom_succ_node sys f ho ht hrh, map_bind, ProbComp.eval_bind, PMF.bind_apply]
           refine tsum_pmf_le_half _ _ fun ⟨o, s'⟩ hm => ?_
           have hnoHalt : .proto ∉ (ts.stepNode W r o).halted := by
@@ -597,10 +504,7 @@ private theorem runFrom_sepIdealWO_good_le_half (κ : ℕ)
               cases o with
               | emit _ _ | yield => simp [hh]
               | halt => exact absurd hm (adaptiveProtoComp_ne_halt .adaptive sepIdealWO κ _ inp _ _)
-          have hout : (ts.stepNode W r o).output = none := by cases o <;> exact ho
-          exact ih _ _ ⟨hout, hnoHalt, by
-            dsimp only [SystemState.updateNode]
-            rcases hpre with h0 | h1 | h2 <;> tauto⟩
+          exact ih _ _ ⟨by cases o <;> exact ho, hnoHalt, Or.inl hpre⟩
     · exact runFrom_sepIdealWO_stage3_le_half κ S (f + 1) r₁ ts st ho hh ht3 h3
 
 /-- **Unconditional ideal bound against all unbounded simulators and all ideal fuels:** for every
@@ -621,7 +525,7 @@ theorem succProbability_exec_adaptiveTypedPushSystem_sepIdealWO_le_half (κ : �
   supp_cases hst₀ with ⟨_, _, _, _, rfl⟩
   rw [← ProbComp.eval_map]
   exact runFrom_sepIdealWO_good_le_half κ S fuel₂ (SchedulerState.initial z)
-    (SystemState.mk none _) ⟨rfl, Finset.notMem_empty _, Or.inl rfl⟩
+    (SystemState.mk none _) ⟨rfl, Finset.notMem_empty _, Or.inl (Or.inl rfl)⟩
 
 attribute [local irreducible] UC.composeAdaptive UC.adaptiveExec UC.adaptiveRouter in
 /-- **Sharp `.erasing` vs. `.nonErasing` separation in `adaptiveTypedPushSystem`:**

@@ -93,9 +93,10 @@ register_result "uc-typedpush-erasing-router-ppt" where
   review := .recorded
   scope := "Library-original result in this library's fixed-n-party, single-session, pull-only \
     snapshot adaptive-corruption word-port model. Certifies that UC.adaptiveRouter on any \
-    IsErasingRouterPPT protocol (covering both erasing and non-erasing per-party write-once \
-    distributed protocols, even though non-erasing refutes AdaptiveProtocol.IsPPT) produces a \
-    closed IsPPT encBool output distribution against any strict-PPT environment satisfying \
+    IsErasingRouterPPT protocol (which requires P.memory = .erasing, and does not directly cover \
+    P.memory = .nonErasing protocols; non-erasing per-party write-once distributed protocols are \
+    handled via toWriteOnce/withRequestCost in PPTLaws.lean and ExecCut.lean) produces a closed \
+    IsPPT encBool output distribution against any strict-PPT environment satisfying \
     AdaptiveHasPolyRequestCost. Not Canetti's ITM model."
 
 register_result "uc-typedpush-distributed-writeonce-ppt" where

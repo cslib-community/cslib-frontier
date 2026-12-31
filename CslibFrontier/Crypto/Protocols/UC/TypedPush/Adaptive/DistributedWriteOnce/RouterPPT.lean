@@ -18,9 +18,13 @@ import CslibFrontier.Tactic.RealizePPT
 # Closed `IsPPT encBool` Execution Law for `IsErasingRouterPPT` Protocols
 
 Original library result (no cited theorem) establishing a closed uniform strict-PPT Boolean output
-law (`IsPPT encBool`) for `UC.adaptiveRouter mode P κ (C₀ κ)` on ANY `IsErasingRouterPPT` protocol
-`P` under `AdaptiveHasPolyRequestCost` — covering both `.erasing` and `.nonErasing` per-party
-write-once distributed protocols even though `.nonErasing` refutes `AdaptiveProtocol.IsPPT`.
+law (`IsPPT encBool`) for `UC.adaptiveRouter mode P κ (C₀ κ)` on any `IsErasingRouterPPT`
+(`P.memory = .erasing`) protocol `P` under `AdaptiveHasPolyRequestCost` (without requiring
+`AdaptiveProtocol.IsPPT`). Because `IsErasingRouterPPT` forces `P.memory = .erasing`, this theorem
+does not directly cover `P.memory = .nonErasing` protocols; `.nonErasing` per-party write-once
+distributed protocols are handled via `toWriteOnce` / `withRequestCost` in `PPTLaws.lean` and
+`ExecCut.lean` (since `toWriteOnceAdaptive .nonErasing` sets `memory = .erasing` and stores
+write-once tapes inside party state).
 
 ## Construction
 
@@ -68,9 +72,8 @@ private theorem trivialUnitSub_isPPT (n : ℕ) [NeZero n] :
     init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
     normalize := ComputableInPolyTime.const ([] : List Bool)
     growth := fun _ _ => 0, growth_poly := by growth_poly
-    handle :=
-      (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isOraclePPTOn.of_eq
-        fun ⟨_, ⟨ch, _⟩, _⟩ => by cases ch <;> rfl
+    handle := (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isOraclePPTOn.of_eq
+      fun ⟨_, ⟨ch, _⟩, _⟩ => by cases ch <;> rfl
     preserve := fun _ ⟨ch, _⟩ _ _ hr => by
       cases ch <;> exact OracleComp.eq_of_mem_supportWith_pure hr ▸ le_rfl }
   view_poly := .const (), viewBound := fun _ => 0, viewBound_poly := by growth_poly
@@ -217,6 +220,10 @@ private theorem sample_closeProgram_eq {α : Type} (p : ProbOracleComp OracleSpe
       exact bind_congr fun a => ih a
     · exact q.elim
 
+private abbrev hybridUnit {n : ℕ} {I O NQ NR View : Type}
+    (P : UC.AdaptiveProtocol n I O NQ NR View) :=
+  UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)
+
 private def projToHybridState {n : ℕ} {I O NQ NR View : Type}
     (P : UC.AdaptiveProtocol n I O NQ NR View) (κ : ℕ)
     (s : UC.AdaptiveRouterState ((UC.composeAdaptive (P.toHybrid Unit Unit)
@@ -300,70 +307,45 @@ private theorem handle_toHybrid_corrupt {n : ℕ} [NeZero n] {I O NQ NR View α 
       UC.AdaptiveHybridProtocol.corruptionReport, UC.composeAdaptive, UC.AdaptiveProtocol.toHybrid,
       hmem, projToHybridState]
   by_cases hi : i ∈ s.corrupted
-  · have hl : ((UC.adaptiveRouter mode Q κ C).handle (.inr (.corrupt i))).run s =
-        pure (.corrupt (some (Q.corruptionReport κ i s)), s) := by
-      cases mode <;> simp only [UC.adaptiveRouter, StateT.run, hi, ↓reduceIte]
-    have hr : ((UC.adaptiveRouter mode P κ C).handle (.inr (.corrupt i))).run
-        (projToHybridState P κ s) =
-        pure (.corrupt (some (P.corruptionReport κ i (projToHybridState P κ s))),
-          projToHybridState P κ s) := by
-      cases mode <;> simp only [UC.adaptiveRouter, projToHybridState, StateT.run, hi, ↓reduceIte]
-    exact (congrArg (· >>= _) hl).trans ((pure_bind _ _).trans
-      ((congrArg (fun r => k₁ (r, s)) (hrep s)).trans ((hk _ s hO hS).trans
-        ((pure_bind _ _).symm.trans (congrArg (· >>= _) hr).symm))))
+  · cases mode <;> simp only [UC.adaptiveRouter, StateT.run, hi, ↓reduceIte, pure_bind,
+      show i ∈ (projToHybridState P κ s).corrupted from hi]
+    · exact (congrArg (fun r => k₁ (r, s)) (hrep s)).trans (hk _ s hO hS)
+    · exact (congrArg (fun r => k₁ (r, s)) (hrep s)).trans (hk _ s hO hS)
   · cases mode with
     | static =>
-      have hl : ((UC.adaptiveRouter .static Q κ C).handle (.inr (.corrupt i))).run s =
-          pure (.corrupt none, s) := by
-        dsimp only [UC.adaptiveRouter, StateT.run]; exact ite_eq_right hi
-      have hr : ((UC.adaptiveRouter .static P κ C).handle (.inr (.corrupt i))).run
-          (projToHybridState P κ s) = pure (.corrupt none, projToHybridState P κ s) := by
-        dsimp only [UC.adaptiveRouter, projToHybridState, StateT.run]; exact ite_eq_right hi
-      exact (congrArg (· >>= _) hl).trans ((hk (.corrupt none) s hO hS).trans
-        (congrArg (· >>= _) hr).symm)
+      simp only [UC.adaptiveRouter, StateT.run, hi, ↓reduceIte, pure_bind,
+        show i ∉ (projToHybridState P κ s).corrupted from hi]
+      exact hk (.corrupt none) s hO hS
     | adaptive =>
       let s₁' : UC.AdaptiveRouterState (Q.machine κ).State (UC.AdaptiveHybridView View Unit) n :=
         ⟨Q.onCorrupt κ i s.inner, insert i s.corrupted, s.trace⟩
-      let s₂' : UC.AdaptiveRouterState (P.machine κ).State View n :=
-        ⟨P.onCorrupt κ i s.inner.outer.inner, insert i s.corrupted, (projToHybridState P κ s).trace⟩
-      have hl : ((UC.adaptiveRouter .adaptive Q κ C).handle (.inr (.corrupt i))).run s =
-          pure (.corrupt (some (Q.corruptionReport κ i s₁')), s₁') := by
-        simp only [UC.adaptiveRouter, StateT.run, s₁', hi, ↓reduceIte]
-      have hr : ((UC.adaptiveRouter .adaptive P κ C).handle (.inr (.corrupt i))).run
-          (projToHybridState P κ s) =
-          pure (.corrupt (some (P.corruptionReport κ i s₂')), s₂') := by
-        simp only [UC.adaptiveRouter, projToHybridState, StateT.run, s₂', hi, ↓reduceIte]
-      have hO' : s₁'.inner.outer.corrupted = s₁'.corrupted := by
-        simp [Q, s₁', UC.composeAdaptive, hO, hi]
-      have hS' : s₁'.inner.sub.corrupted = s₁'.corrupted := by
-        simp [Q, s₁', UC.composeAdaptive, hS, hi]
-      have hproj : projToHybridState P κ s₁' = s₂' :=
-        congrArg (fun a => UC.AdaptiveRouterState.mk a (insert i s.corrupted)
-          (projToHybridState P κ s).trace)
-          (by simp [Q, s₁', UC.composeAdaptive, UC.AdaptiveProtocol.toHybrid, hO, hi])
-      refine (congrArg (· >>= _) hl).trans ((pure_bind _ _).trans ?_)
-      refine ((congrArg (fun r => k₁ (r, s₁')) (hrep s₁')).trans ?_).trans
-        ((pure_bind _ _).symm.trans (congrArg (· >>= _) hr).symm)
-      rw [hproj]
-      exact (hk _ s₁' hO' hS').trans (congrArg (fun t => k₂ (_, t)) hproj)
+      have hproj : projToHybridState P κ s₁' =
+          ⟨P.onCorrupt κ i (projToHybridState P κ s).inner,
+            insert i (projToHybridState P κ s).corrupted, (projToHybridState P κ s).trace⟩ := by
+        simp [Q, s₁', projToHybridState, UC.composeAdaptive, UC.AdaptiveProtocol.toHybrid, hO, hi]
+      simp only [UC.adaptiveRouter, StateT.run, hi, ↓reduceIte, pure_bind,
+        show i ∉ (projToHybridState P κ s).corrupted from hi]
+      exact (congrArg (fun r => k₁ (r, s₁')) (hrep s₁')).trans
+        ((hk _ s₁' (by simp [Q, s₁', UC.composeAdaptive, hO, hi])
+          (by simp [Q, s₁', UC.composeAdaptive, hS, hi])).trans (by rw [hproj]))
 
 private theorem handle_toHybrid_trivialUnitSub {n : ℕ} [NeZero n] {I O NQ NR View : Type}
-    (mode : UC.CorruptionMode) (C : Finset (Fin n))
-    (P : UC.AdaptiveProtocol n I O NQ NR View) (hmem : P.memory = .erasing)
-    (party : UC.WordPort (Fin n × I) (Option O)) (net : UC.WordPort NQ NR)
-    {encV : View ↪ List Bool} (dV : Decoder encV) (κ : ℕ)
-    (q : UC.AdaptivePartyQ n I ⊕ UC.AdaptiveNetQ n I NQ)
-    (s : UC.AdaptiveRouterState ((UC.composeAdaptive (P.toHybrid Unit Unit)
-      (trivialUnitSub n)).machine κ).State (UC.AdaptiveHybridView View Unit) n)
+    {mode : UC.CorruptionMode} {C : Finset (Fin n)}
+    {P : UC.AdaptiveProtocol n I O NQ NR View} (hmem : P.memory = .erasing)
+    {party : UC.WordPort (Fin n × I) (Option O)} {net : UC.WordPort NQ NR}
+    {encV : View ↪ List Bool} {dV : Decoder encV} {κ : ℕ}
+    {q : UC.AdaptivePartyQ n I ⊕ UC.AdaptiveNetQ n I NQ}
+    {s : UC.AdaptiveRouterState ((UC.composeAdaptive (P.toHybrid Unit Unit)
+      (trivialUnitSub n)).machine κ).State (UC.AdaptiveHybridView View Unit) n}
     (hO : s.inner.outer.corrupted = s.corrupted) (hS : s.inner.sub.corrupted = s.corrupted)
     {α : Type}
-    (k₁ : UC.adaptiveProtocolSpec n I O NQ NR View q ×
+    {k₁ : UC.adaptiveProtocolSpec n I O NQ NR View q ×
         UC.AdaptiveRouterState ((UC.composeAdaptive (P.toHybrid Unit Unit)
           (trivialUnitSub n)).machine κ).State (UC.AdaptiveHybridView View Unit) n →
-      ProbOracleComp OracleSpec.empty α)
-    (k₂ : UC.adaptiveProtocolSpec n I O NQ NR View q ×
+      ProbOracleComp OracleSpec.empty α}
+    {k₂ : UC.adaptiveProtocolSpec n I O NQ NR View q ×
         UC.AdaptiveRouterState (P.machine κ).State View n →
-      ProbOracleComp OracleSpec.empty α)
+      ProbOracleComp OracleSpec.empty α}
     (hk : ∀ r s', s'.inner.outer.corrupted = s'.corrupted →
       s'.inner.sub.corrupted = s'.corrupted → k₁ (r, s') = k₂ (r, projToHybridState P κ s')) :
     (Prod.map ((routerLiftPortMap party net dV).replyBack q) id <$>
@@ -390,12 +372,10 @@ private theorem handle_toHybrid_trivialUnitSub {n : ℕ} [NeZero n] {I O NQ NR V
         id UC.AdaptiveNetR.party UC.AdaptiveNetR.party routerBackNetR (fun _ => rfl) k₁ k₂ hk
     · rw [ite_eq_right hi, ite_eq_right hi]; exact hk (.party none) s hO hS
   · exact handle_toHybrid_corrupt mode C P hmem party net dV κ i s hO hS k₁ k₂ hk
-  · dsimp only [UC.adaptiveRouter, UC.composeAdaptive, UC.AdaptiveProtocol.toHybrid,
-      routerLiftPortMap, routerLiftQ, routerBackR, routerBackNetR, projToHybridState, StateT.run,
-      Prod.map, id_eq]
-    exact handle_toHybrid_subStep P hmem κ s hO hS (((P.machine κ).handle (.inr nq)).run _)
+  · exact handle_toHybrid_subStep P hmem κ s hO hS (((P.machine κ).handle (.inr nq)).run _)
       Sum.inl UC.AdaptiveNetR.net UC.AdaptiveNetR.net routerBackNetR (fun _ => rfl) k₁ k₂ hk
 
+open ProbComp in
 private theorem runFrom_toHybrid_trivialUnitSub_eq {n : ℕ} [NeZero n] {I O NQ NR View : Type}
     (mode : UC.CorruptionMode) (C : Finset (Fin n))
     (P : UC.AdaptiveProtocol n I O NQ NR View) (hmem : P.memory = .erasing)
@@ -405,69 +385,30 @@ private theorem runFrom_toHybrid_trivialUnitSub_eq {n : ℕ} [NeZero n] {I O NQ 
     (s : UC.AdaptiveRouterState ((UC.composeAdaptive (P.toHybrid Unit Unit)
       (trivialUnitSub n)).machine κ).State (UC.AdaptiveHybridView View Unit) n)
     (hO : s.inner.outer.corrupted = s.corrupted) (hS : s.inner.sub.corrupted = s.corrupted) :
-    Prod.fst <$> (UC.adaptiveRouter mode (UC.composeAdaptive (P.toHybrid Unit Unit)
-        (trivialUnitSub n)) κ C).runFrom ((routerLiftPortMap party net dV).adapt prog) s =
-      Prod.fst <$> (UC.adaptiveRouter mode P κ C).runFrom prog (projToHybridState P κ s) := by
+    let M := UC.adaptiveRouter mode (hybridUnit P) κ C
+    let N := UC.adaptiveRouter mode P κ C
+    Prod.fst <$> M.runFrom ((routerLiftPortMap party net dV).adapt prog) s =
+      Prod.fst <$> N.runFrom prog (projToHybridState P κ s) := by
+  intro M N
   induction prog using OracleComp.induction generalizing s with
   | pure b => rfl
   | query_bind u cont ih =>
-    let M₁ := UC.adaptiveRouter mode (UC.composeAdaptive (P.toHybrid Unit Unit)
-      (trivialUnitSub n)) κ C
-    let M₂ := UC.adaptiveRouter mode P κ C
-    have hL : Prod.fst <$> M₁.runFrom ((routerLiftPortMap party net dV).adapt
-        (PFunctor.FreeM.bind (OracleComp.query u) cont)) s =
-        (M₁.runFrom ((routerLiftPortMap party net dV).adapt (OracleComp.query u)) s) >>=
-          fun x => Prod.fst <$> M₁.runFrom ((routerLiftPortMap party net dV).adapt (cont x.1))
-            x.2 := by
-      rw [PFunctor.FreeM.bind_eq_bind, UC.WordInterface.PortMap.adapt, ProbOracleComp.simulate_bind]
-      exact (congrArg (Prod.fst <$> ·) (UC.Machine.runFrom_bind M₁ _ _ s)).trans (map_bind _ _ _)
-    have hR : Prod.fst <$> M₂.runFrom (PFunctor.FreeM.bind (OracleComp.query u) cont)
-        (projToHybridState P κ s) =
-        (M₂.runFrom (OracleComp.query u) (projToHybridState P κ s)) >>=
-          fun x => Prod.fst <$> M₂.runFrom (cont x.1) x.2 := by
-      rw [PFunctor.FreeM.bind_eq_bind]
-      exact (congrArg (Prod.fst <$> ·) (UC.Machine.runFrom_bind M₂ _ _ _)).trans (map_bind _ _ _)
-    refine hL.trans (Eq.trans ?_ hR.symm)
+    rw [PFunctor.FreeM.bind_eq_bind, UC.WordInterface.PortMap.adapt, ProbOracleComp.simulate_bind]
+    refine ((congrArg _ (M.runFrom_bind _ _ s)).trans (map_bind _ _ _)).trans (Eq.trans ?_
+      ((congrArg _ (N.runFrom_bind _ _ _)).trans (map_bind _ _ _)).symm)
     rcases u with k | q
-    · have h1 : M₁.runFrom ((routerLiftPortMap party net dV).adapt
-          (OracleComp.query (Sum.inl k))) s =
-          (fun a => (a, s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
-        UC.Machine.runFrom_sample M₁ (ProbComp.unifFin k) s
-      have h2 : M₂.runFrom (OracleComp.query (Sum.inl k)) (projToHybridState P κ s) =
-          (fun a => (a, projToHybridState P κ s)) <$> ProbOracleComp.sample (ProbComp.unifFin k) :=
-        UC.Machine.runFrom_sample M₂ (ProbComp.unifFin k) (projToHybridState P κ s)
-      rw [h1, h2]
-      have hl : ((fun a => (a, s)) <$> ProbOracleComp.sample (ProbComp.unifFin k)) >>=
-            (fun x => Prod.fst <$> M₁.runFrom ((routerLiftPortMap party net dV).adapt (cont x.1))
-              x.2) =
-          ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
-            Prod.fst <$> M₁.runFrom ((routerLiftPortMap party net dV).adapt (cont a)) s :=
-        bind_map_left (fun a => (a, s)) _ _
-      have hr : ((fun a => (a, projToHybridState P κ s)) <$>
-            ProbOracleComp.sample (ProbComp.unifFin k)) >>=
-            (fun x => Prod.fst <$> M₂.runFrom (cont x.1) x.2) =
-          ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
-            Prod.fst <$> M₂.runFrom (cont a) (projToHybridState P κ s) :=
-        bind_map_left (fun a => (a, projToHybridState P κ s)) _ _
-      exact hl.trans ((bind_congr fun a => ih a s hO hS).trans hr.symm)
-    · have h1 : M₁.runFrom ((routerLiftPortMap party net dV).adapt
-          (OracleComp.query (Sum.inr q))) s =
-          Prod.map ((routerLiftPortMap party net dV).replyBack q) id <$>
-            (M₁.handle ((routerLiftPortMap party net dV).queryMap q)).run s :=
-        (UC.Machine.runFrom_map M₁ _ _ s).trans
-          (congrArg (Prod.map _ id <$> ·) (UC.Machine.runFrom_query M₁ _ s))
-      have h2 : M₂.runFrom (OracleComp.query (Sum.inr q)) (projToHybridState P κ s) =
-          (M₂.handle q).run (projToHybridState P κ s) :=
-        UC.Machine.runFrom_query M₂ q (projToHybridState P κ s)
-      rw [h1, h2]
-      exact handle_toHybrid_trivialUnitSub mode C P hmem party net dV κ q s hO hS _ _
-        fun r s' hO' hS' => ih r s' hO' hS'
+    · refine (congrArg (· >>= _) (M.runFrom_sample (unifFin k) s)).trans ?_
+      exact (bind_map_left _ _ _).trans ((congrArg (· >>= _) (N.runFrom_sample (unifFin k) _)).trans
+        ((bind_map_left _ _ _).trans (bind_congr fun a => (ih a s hO hS).symm))).symm
+    · exact (congrArg (· >>= _) ((M.runFrom_map _ _ s).trans (congrArg (Prod.map _ id <$> ·)
+        (M.runFrom_query _ s)))).trans ((congrArg (· >>= _) (N.runFrom_query q _)).trans
+        (handle_toHybrid_trivialUnitSub hmem hO hS ih).symm).symm
 
 private theorem foldl_toHybrid_trivialUnitSub {n : ℕ} {I O NQ NR View : Type}
     (P : UC.AdaptiveProtocol n I O NQ NR View) (κ : ℕ) (C : Finset (Fin n))
     (l : List (Fin n)) (u : ((P.toHybrid Unit Unit).machine κ).State) (D : Finset (Fin n))
     (tr₁ : Fin n → List View) (tr₂ : Fin n → List Unit)
-    (hD : D ⊆ C) (hdisj : ∀ i ∈ l, i ∉ D) (hnd : l.Nodup) :
+    (hdisj : ∀ i ∈ l, i ∉ D) (hnd : l.Nodup) :
     let res := l.foldl (fun (acc : ((UC.composeAdaptive (P.toHybrid Unit Unit)
         (trivialUnitSub n)).machine κ).State) i =>
       if i ∈ C then (UC.composeAdaptive (P.toHybrid Unit Unit)
@@ -483,50 +424,29 @@ private theorem foldl_toHybrid_trivialUnitSub {n : ℕ} {I O NQ NR View : Type}
   | cons i tl ih =>
     obtain ⟨hitl, hnd'⟩ := List.nodup_cons.mp hnd
     have hiD : i ∉ D := hdisj i (List.mem_cons_self ..)
-    by_cases hi : i ∈ C
-    · have hdisj' : ∀ j ∈ tl, j ∉ insert i D := fun j hj hmem =>
-        (Finset.mem_insert.mp hmem).elim (fun h => hitl (h ▸ hj))
-          (hdisj j (List.mem_cons_of_mem _ hj))
-      obtain ⟨h1, h2, h3⟩ := ih (P.onCorrupt κ i u) (insert i D) (Finset.insert_subset hi hD)
-        hdisj' hnd'
-      have hset : insert i D ∪ (tl.toFinset ∩ C) = D ∪ ((i :: tl).toFinset ∩ C) := by
-        ext j; simp only [List.toFinset_cons, Finset.mem_union, Finset.mem_insert, Finset.mem_inter]
-        by_cases hji : j = i <;> subst_vars <;> tauto
-      have hL := congrArg (fun acc => List.foldl (fun (acc : ((UC.composeAdaptive
-          (P.toHybrid Unit Unit) (trivialUnitSub n)).machine κ).State) j =>
-        if j ∈ C then (UC.composeAdaptive (P.toHybrid Unit Unit)
-          (trivialUnitSub n)).onCorrupt κ j acc else acc) acc tl)
-        (by simp [hi, hiD, UC.composeAdaptive, UC.AdaptiveProtocol.toHybrid, trivialUnitSub] :
-          (if i ∈ C then (UC.composeAdaptive (P.toHybrid Unit Unit)
-            (trivialUnitSub n)).onCorrupt κ i ⟨⟨u, D, tr₁⟩, ⟨(), D, tr₂⟩⟩
-          else ⟨⟨u, D, tr₁⟩, ⟨(), D, tr₂⟩⟩) =
-            ⟨⟨P.onCorrupt κ i u, insert i D, tr₁⟩, ⟨(), insert i D, tr₂⟩⟩)
-      have hR : List.foldl (fun acc j => if j ∈ C then P.onCorrupt κ j acc else acc) u (i :: tl) =
-          List.foldl (fun acc j => if j ∈ C then P.onCorrupt κ j acc else acc)
-            (P.onCorrupt κ i u) tl :=
-        congrArg (fun x => List.foldl (fun acc j => if j ∈ C then P.onCorrupt κ j acc else acc)
-          x tl) (ite_eq_left hi)
-      exact ⟨(congrArg (fun x => x.outer.inner) hL).trans (h1.trans hR.symm),
-        (congrArg (fun x => x.outer.corrupted) hL).trans (h2.trans hset),
-        (congrArg (fun x => x.sub.corrupted) hL).trans (h3.trans hset)⟩
-    · obtain ⟨h1, h2, h3⟩ := ih u D hD (fun j hj => hdisj j (List.mem_cons_of_mem _ hj)) hnd'
-      have hset : D ∪ (tl.toFinset ∩ C) = D ∪ ((i :: tl).toFinset ∩ C) := by
-        ext j; simp only [List.toFinset_cons, Finset.mem_union, Finset.mem_inter, Finset.mem_insert]
-        by_cases hji : j = i <;> subst_vars <;> tauto
-      have hstep : (if i ∈ C then (UC.composeAdaptive (P.toHybrid Unit Unit)
-            (trivialUnitSub n)).onCorrupt κ i ⟨⟨u, D, tr₁⟩, ⟨(), D, tr₂⟩⟩
-          else ⟨⟨u, D, tr₁⟩, ⟨(), D, tr₂⟩⟩) = ⟨⟨u, D, tr₁⟩, ⟨(), D, tr₂⟩⟩ := ite_eq_right hi
-      have hL := congrArg (fun acc => List.foldl (fun (acc : ((UC.composeAdaptive
-          (P.toHybrid Unit Unit) (trivialUnitSub n)).machine κ).State) j =>
-        if j ∈ C then (UC.composeAdaptive (P.toHybrid Unit Unit)
-          (trivialUnitSub n)).onCorrupt κ j acc else acc) acc tl) hstep
-      have hR : List.foldl (fun acc j => if j ∈ C then P.onCorrupt κ j acc else acc) u (i :: tl) =
-          List.foldl (fun acc j => if j ∈ C then P.onCorrupt κ j acc else acc) u tl :=
-        congrArg (fun x => List.foldl (fun acc j => if j ∈ C then P.onCorrupt κ j acc else acc)
-          x tl) (ite_eq_right hi)
-      exact ⟨(congrArg (fun x => x.outer.inner) hL).trans (h1.trans hR.symm),
-        (congrArg (fun x => x.outer.corrupted) hL).trans (h2.trans hset),
-        (congrArg (fun x => x.sub.corrupted) hL).trans (h3.trans hset)⟩
+    let u' := if i ∈ C then P.onCorrupt κ i u else u
+    let D' := if i ∈ C then insert i D else D
+    have hstep : (if i ∈ C then (UC.composeAdaptive (P.toHybrid Unit Unit)
+        (trivialUnitSub n)).onCorrupt κ i ⟨⟨u, D, tr₁⟩, ⟨(), D, tr₂⟩⟩
+        else ⟨⟨u, D, tr₁⟩, ⟨(), D, tr₂⟩⟩) = ⟨⟨u', D', tr₁⟩, ⟨(), D', tr₂⟩⟩ := by
+      by_cases hi : i ∈ C <;> simp [u', D', hi, hiD, UC.composeAdaptive,
+        UC.AdaptiveProtocol.toHybrid, trivialUnitSub]
+    have hdisj' : ∀ j ∈ tl, j ∉ D' := fun j hj => by
+      by_cases hi : i ∈ C
+      · simp only [D', hi, ↓reduceIte, Finset.mem_insert, not_or]
+        exact ⟨fun h => hitl (h ▸ hj), hdisj j (List.mem_cons_of_mem _ hj)⟩
+      · simp only [D', hi, ↓reduceIte]
+        exact hdisj j (List.mem_cons_of_mem _ hj)
+    have hset : D' ∪ (tl.toFinset ∩ C) = D ∪ ((i :: tl).toFinset ∩ C) := by
+      ext j; by_cases hi : i ∈ C <;> simp [D', hi]
+    obtain ⟨h1, h2, h3⟩ := ih u' D' hdisj' hnd'
+    have hL := congrArg (fun acc => tl.foldl (fun (acc : ((UC.composeAdaptive (P.toHybrid Unit Unit)
+        (trivialUnitSub n)).machine κ).State) j =>
+      if j ∈ C then (UC.composeAdaptive (P.toHybrid Unit Unit)
+        (trivialUnitSub n)).onCorrupt κ j acc else acc) acc) hstep
+    exact ⟨(congrArg (fun x => x.outer.inner) hL).trans h1,
+      (congrArg (fun x => x.outer.corrupted) hL).trans (h2.trans hset),
+      (congrArg (fun x => x.sub.corrupted) hL).trans (h3.trans hset)⟩
 
 private theorem run_toHybrid_trivialUnitSub {n : ℕ} [NeZero n] {I O NQ NR View : Type}
     (mode : UC.CorruptionMode) (C₀ : ℕ → Finset (Fin n))
@@ -539,62 +459,31 @@ private theorem run_toHybrid_trivialUnitSub {n : ℕ} [NeZero n] {I O NQ NR View
         (UC.absorbAdaptiveHybrid mode C₀ (P.toHybrid Unit Unit)
           (fun κ' z' => (routerLiftPortMap party net dV).adapt (Z κ' z')) κ z) =
       (UC.adaptiveRouter mode P κ (C₀ κ)).run (Z κ z) := by
-  let pm := routerLiftPortMap party net dV
-  have hcomp : (UC.adaptiveRouter mode (trivialUnitSub n) κ (C₀ κ)).run
-        (UC.absorbAdaptiveHybrid mode C₀ (P.toHybrid Unit Unit)
-          (fun κ' z' => pm.adapt (Z κ' z')) κ z) =
-      (UC.adaptiveRouter mode (UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)) κ
-        (C₀ κ)).run (pm.adapt (Z κ z)) := by
-    have h := UC.adaptiveExec_compose_dummy mode C₀ (P.toHybrid Unit Unit) (trivialUnitSub n)
-      (.of_erasing hmem) (.of_erasing rfl) (fun κ' z' => pm.adapt (Z κ' z')) κ z
-    rw [UC.adaptiveExec_dummyAdversary, UC.adaptiveExec_dummyAdversary] at h
-    exact h.symm
-  rw [hcomp]
-  dsimp only [UC.Machine.run, UC.Machine.link]
+  have hcomp := UC.adaptiveExec_compose_dummy mode C₀ (P.toHybrid Unit Unit) (trivialUnitSub n)
+    (.of_erasing hmem) (.of_erasing rfl)
+    (fun κ' z' => (routerLiftPortMap party net dV).adapt (Z κ' z')) κ z
+  rw [UC.adaptiveExec_dummyAdversary, UC.adaptiveExec_dummyAdversary] at hcomp
+  rw [← hcomp]
   refine congrArg UC.Machine.closeProgram ?_
-  have hinit₁ : (UC.adaptiveRouter mode (UC.composeAdaptive (P.toHybrid Unit Unit)
-        (trivialUnitSub n)) κ (C₀ κ)).init =
-      (P.machine κ).init >>= fun s₀ => pure
-        ⟨(UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)).applyInitialCorruptions
-            κ (C₀ κ) ⟨⟨s₀, ∅, fun j => [P.view κ j s₀]⟩, ⟨(), ∅, fun _ => [()]⟩⟩,
-          C₀ κ, fun j => [(UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)).view κ j
-            ((UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)).applyInitialCorruptions
-              κ (C₀ κ) ⟨⟨s₀, ∅, fun j => [P.view κ j s₀]⟩, ⟨(), ∅, fun _ => [()]⟩⟩)]⟩ := by
-    simp only [UC.adaptiveRouter, UC.composeAdaptive, UC.AdaptiveProtocol.toHybrid, trivialUnitSub,
-      bind_assoc, pure_bind]
-  have hinit₂ : (UC.adaptiveRouter mode P κ (C₀ κ)).init =
-      (P.machine κ).init >>= fun s₀ => pure
-        ⟨P.applyInitialCorruptions κ (C₀ κ) s₀, C₀ κ,
-          fun j => [P.view κ j (P.applyInitialCorruptions κ (C₀ κ) s₀)]⟩ := rfl
-  rw [hinit₁, hinit₂]
-  simp only [ProbOracleComp.sample_bind, bind_assoc]
+  simp only [UC.Machine.link, UC.adaptiveRouter, UC.composeAdaptive, UC.AdaptiveProtocol.toHybrid,
+    trivialUnitSub, ProbOracleComp.sample_bind, bind_assoc, pure_bind]
   refine bind_congr fun s₀ => ?_
   obtain ⟨hIn, hO, hS⟩ := foldl_toHybrid_trivialUnitSub P κ (C₀ κ) (List.finRange n) s₀ ∅
-    (fun j => [P.view κ j s₀]) (fun _ => [()]) (Finset.empty_subset _)
+    (fun j => [P.view κ j s₀]) (fun _ => [()])
     (fun _ _ => Finset.notMem_empty _) (List.nodup_finRange n)
-  have hCeq : (∅ : Finset (Fin n)) ∪ ((List.finRange n).toFinset ∩ C₀ κ) = C₀ κ := by
-    ext i; simp only [Finset.mem_union, Finset.notMem_empty, false_or, Finset.mem_inter,
-      List.mem_toFinset, List.mem_finRange, true_and]
-  rw [hCeq] at hO hS
-  let sInit : UC.AdaptiveRouterState ((UC.composeAdaptive (P.toHybrid Unit Unit)
-      (trivialUnitSub n)).machine κ).State (UC.AdaptiveHybridView View Unit) n :=
-    ⟨(UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)).applyInitialCorruptions
-        κ (C₀ κ) ⟨⟨s₀, ∅, fun j => [P.view κ j s₀]⟩, ⟨(), ∅, fun _ => [()]⟩⟩,
-      C₀ κ, fun j => [(UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)).view κ j
-        ((UC.composeAdaptive (P.toHybrid Unit Unit) (trivialUnitSub n)).applyInitialCorruptions
-          κ (C₀ κ) ⟨⟨s₀, ∅, fun j => [P.view κ j s₀]⟩, ⟨(), ∅, fun _ => [()]⟩⟩)]⟩
-  have hstep := runFrom_toHybrid_trivialUnitSub_eq mode (C₀ κ) P hmem party net dV κ (Z κ z)
-    sInit hO hS
-  have hIn' : sInit.inner.outer.inner = P.applyInitialCorruptions κ (C₀ κ) s₀ := hIn
-  have htr : (fun j => List.map (fun v : UC.AdaptiveHybridView View Unit => v.outer.current)
-      (sInit.trace j)) = fun j => [P.view κ j (P.applyInitialCorruptions κ (C₀ κ) s₀)] := by
-    funext j; exact congrArg (fun a => [P.view κ j a]) hIn'
-  exact hstep.trans (congrArg (fun x => Prod.fst <$> (UC.adaptiveRouter mode P κ (C₀ κ)).runFrom
-    (Z κ z) x) (congrArg₂ (fun a t => UC.AdaptiveRouterState.mk a (C₀ κ) t) hIn' htr))
+  rw [show (∅ : Finset (Fin n)) ∪ ((List.finRange n).toFinset ∩ C₀ κ) = C₀ κ by ext; simp] at hO hS
+  refine (runFrom_toHybrid_trivialUnitSub_eq mode (C₀ κ) P hmem party net dV κ (Z κ z)
+    ⟨_, C₀ κ, _⟩ hO hS).trans (congrArg (fun x => Prod.fst <$>
+      (UC.adaptiveRouter mode P κ (C₀ κ)).runFrom (Z κ z) x) ?_)
+  exact congrArg₂ (fun a t => UC.AdaptiveRouterState.mk a (C₀ κ) t) hIn
+    (funext fun j => congrArg (fun a => [P.view κ j a]) hIn)
 
 /-- Closed `IsPPT encBool` execution law for `UC.adaptiveRouter mode P κ (C₀ κ)` on any
-`IsErasingRouterPPT` protocol `P` (covering both `.erasing` and `.nonErasing` per-party write-once
-protocols) under `AdaptiveHasPolyRequestCost`, without needing `AdaptiveProtocol.IsPPT`. -/
+`IsErasingRouterPPT` (`P.memory = .erasing`) protocol `P` under `AdaptiveHasPolyRequestCost`,
+without needing `AdaptiveProtocol.IsPPT`. Because `IsErasingRouterPPT` forces `P.memory = .erasing`,
+this does not directly cover `P.memory = .nonErasing` protocols (`.nonErasing` per-party write-once
+distributed protocols are handled via `toWriteOnce`/`withRequestCost` in `PPTLaws.lean` and
+`ExecCut.lean`). -/
 theorem isPPT_run_adaptiveRouter_of_erasingRouter_requestCost
     {n : ℕ} {I O NQ NR View : Type} (mode : UC.CorruptionMode) {C₀ : ℕ → Finset (Fin n)}
     (hC₀ : ComputableInPolyTime C₀ encUnary (encFinite (Finset (Fin n))))
@@ -623,25 +512,20 @@ theorem isPPT_run_adaptiveRouter_of_erasingRouter_requestCost
         ({ secParam := e.secParam, aux := e.aux, replyBound := e.replyBound + k } : UC.EnvParam))
         UC.encEnvParam UC.encEnvParam)
     exact UC.WordInterface.isOraclePPTOn_lowerWith_adapt pm hZshift (by realize_ppt) fun e c w => by
-      dsimp only [pm, routerLiftPortMap]
       have h1 := length_routerProjWord_le (party.reply none) c (List.take e.replyBound w)
       have h2 := List.length_take_le e.replyBound w
-      omega
+      dsimp only [pm, routerLiftPortMap]; omega
   have hrc' : AdaptiveHasPolyRequestCost party
       (UC.adaptiveOuterNetPort party net sP uPort dV .unit) Z' := by
     obtain ⟨B, hB, hZB⟩ := hrc
     refine ⟨fun x => B x * 4, by realize_ppt, fun κ z => ?_⟩
-    have hmul : OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) fun q =>
-          ((UC.WordInterface.adaptiveExec party (party.adaptiveNet net dV)).request q).length * 4 +
-            4) (Z κ z) (B (κ, z) * 4) :=
-      (hZB κ z).mul_of_le (c := 4)
-        (cost' := Sum.elim (fun _ => 0) fun q =>
-          ((UC.WordInterface.adaptiveExec party (party.adaptiveNet net dV)).request q).length * 4 +
-            4) (by
-          rintro (_ | q)
-          · exact Nat.zero_le _
-          · simp only [Sum.elim_inr, UC.WordInterface.requestCost]; omega)
+    have hmul := (hZB κ z).mul_of_le (c := 4)
+      (cost' := Sum.elim (fun _ => 0) fun q =>
+        ((UC.WordInterface.adaptiveExec party (party.adaptiveNet net dV)).request q).length * 4 + 4)
+      (by
+        rintro (_ | q)
+        · exact Nat.zero_le _
+        · simp only [Sum.elim_inr, UC.WordInterface.requestCost]; omega)
     dsimp only [Z']
     rw [UC.WordInterface.PortMap.adapt, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
     exact hmul.interpret fun
@@ -655,12 +539,12 @@ theorem isPPT_run_adaptiveRouter_of_erasingRouter_requestCost
               UC.WordPort.sum, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
               Equiv.coe_fn_mk, encSum_inl, encSum_inr, List.length_cons] <;>
             omega)
-  have hcap := adaptiveParentCap_of_requestCost mode hC₀ dV .unit hparty
-    (toHybrid_isErasingRouterPPT hP sP) hrc'
-  have hAbs := hZ'.absorbAdaptiveHybrid_of_erasingRouter mode hC₀ .unit hparty
-    (toHybrid_isErasingRouterPPT hP sP) hcap
   have hRun := UC.isPPT_run_adaptiveRouter_of_reachable mode hC₀
-    (UC.WordPort.computable_partyIndex uPort) (trivialUnitSub_isPPT n) hAbs
+    (UC.WordPort.computable_partyIndex uPort) (trivialUnitSub_isPPT n)
+    (hZ'.absorbAdaptiveHybrid_of_erasingRouter mode hC₀ .unit hparty
+      (toHybrid_isErasingRouterPPT hP sP)
+      (adaptiveParentCap_of_requestCost mode hC₀ dV .unit hparty
+        (toHybrid_isErasingRouterPPT hP sP) hrc'))
     ((trivialUnitSub_reachable n).replyCapOn_router .unit rfl mode C₀ _)
   exact hRun.congr fun κ z => congrArg ProbComp.eval
     (run_toHybrid_trivialUnitSub mode C₀ P hP.1 party net dV Z κ z)
