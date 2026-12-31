@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryIrreducible
 import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
+import CslibFrontier.Probability.KWiseIndependent.Trinomial
 import Mathlib.Data.List.GetD
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.GCongr
@@ -74,11 +75,12 @@ deferred to the downstream TM runtime milestone (#895).
 * [V. Shoup, *New algorithms for finding irreducible polynomials over finite fields*][Shoup1990]
 * Direct-import infrastructure: `CslibFrontier.Foundations.Combinatorics.Expander.Bipartite`
   (Samuel Schlesinger, Karn Seth), `CslibFrontier.Foundations.FieldTheory.Finite.Trinomial`
-  (Renfei Zhou), `CslibFrontier.Foundations.Data.BitString.Binary` (Samuel Schlesinger,
-  Renfei Zhou), `CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupIrreducible`
+  (Renfei Zhou), `CslibFrontier.Probability.KWiseIndependent.Trinomial` (Renfei Zhou),
+  `CslibFrontier.Foundations.Data.BitString.Binary` (Samuel Schlesinger, Renfei Zhou),
+  `CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupIrreducible`
   (Christian Reitwiessner, Samuel Schlesinger),
   `CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots`
-  (The Tau Ceti contributors, Brandon Weeks), and
+  (The Tau Ceti contributors, Brandon Weeks, Samuel Schlesinger), and
   `CslibFrontier.Foundations.Data.List.FlatMapPositions` (Erik Demaine).
 -/
 
@@ -150,7 +152,7 @@ theorem pvCondenser_apply {F : Type*} [Field F] (E : F[X]) (r h m : ℕ)
 /-! ### Base-`h` digits and algebraic expansion proof (Vadhan 2012, Theorem 5.34) -/
 
 /-- `ℓ`-th base-`h` digit of `j`. -/
-@[expose] def pvDigit (h j ℓ : ℕ) : ℕ := (j / h ^ ℓ) % h
+private def pvDigit (h j ℓ : ℕ) : ℕ := (j / h ^ ℓ) % h
 
 private theorem pvDigit_le {h : ℕ} (hh : 1 ≤ h) (j ℓ : ℕ) : pvDigit h j ℓ ≤ h - 1 :=
   Nat.le_sub_one_of_lt (Nat.mod_lt _ (by omega))
@@ -171,13 +173,13 @@ private theorem pvDigit_sum_eq {h : ℕ} (hh : 1 ≤ h) :
     rw [htail, pvDigit_sum_eq hh hdiv, pvDigit, pow_zero, Nat.div_one, mul_comm, Nat.mod_add_div]
 
 /-- Multivariate evaluation `Q(t.1, t.2 0, ..., t.2 (m - 1))` encoded via base-`h` exponents. -/
-@[expose] noncomputable def pvEvalTuple {F : Type*} [CommSemiring F] {K m : ℕ} (h : ℕ)
+private noncomputable def pvEvalTuple {F : Type*} [CommSemiring F] {K m : ℕ} (h : ℕ)
     (q : Fin K → F[X]) (t : F × (Fin m → F)) : F :=
   ∑ j : Fin K, (q j).eval t.1 * ∏ ℓ : Fin m, (t.2 ℓ) ^ pvDigit h j.val ℓ.val
 
 /-- Nonzero interpolation polynomial vanishing on any set `T` of size `< A * K` ([Vadhan2012],
 proof of Theorem 5.34, Step 1, p. 156). -/
-theorem exists_pvPoly_vanishing {F : Type*} [Field F] {K m A : ℕ} (h : ℕ)
+private theorem exists_pvPoly_vanishing {F : Type*} [Field F] {K m A : ℕ} (h : ℕ)
     (T : Finset (F × (Fin m → F))) (hT : #T < A * K) :
     ∃ q : Fin K → F[X], (∃ j, q j ≠ 0) ∧ (∀ j, (q j).degree < A) ∧
       ∀ t ∈ T, pvEvalTuple h q t = 0 := by
@@ -208,18 +210,16 @@ theorem exists_pvPoly_vanishing {F : Type*} [Field F] {K m A : ℕ} (h : ℕ)
 private theorem eval_ne_zero_of_irreducible {F : Type*} [Field F] {E : F[X]}
     (hE_irr : Irreducible E) (hE2 : 2 ≤ E.natDegree) (y : F) : E.eval y ≠ 0 := by
   intro hy
-  obtain ⟨g, hg⟩ := Polynomial.dvd_iff_isRoot.mpr hy
-  rcases hE_irr.isUnit_or_isUnit hg with hu | hu
-  · exact absurd (Polynomial.natDegree_eq_zero_of_isUnit hu) (by simp)
-  · have hgn : g ≠ 0 := fun h0 => hE_irr.ne_zero (by simp [hg, h0])
-    have hdeg := congrArg Polynomial.natDegree hg
-    rw [Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero y) hgn, Polynomial.natDegree_X_sub_C,
-      Polynomial.natDegree_eq_zero_of_isUnit hu] at hdeg
-    omega
+  obtain ⟨u, hu⟩ := (Polynomial.irreducible_X_sub_C y).associated_of_dvd hE_irr
+    (Polynomial.dvd_iff_isRoot.mpr hy)
+  have hdeg := congrArg Polynomial.natDegree hu
+  rw [Polynomial.natDegree_mul (Polynomial.X_sub_C_ne_zero y) u.ne_zero,
+    Polynomial.natDegree_X_sub_C, Polynomial.natDegree_eq_zero_of_isUnit u.isUnit] at hdeg
+  omega
 
 /-- Peeling common powers of irreducible `E` (`deg E ≥ 2`) preserves vanishing on `T`
 ([Vadhan2012], proof of Theorem 5.34, Step 1, p. 156). -/
-theorem pvEvalTuple_peel_common_factor {F : Type*} [Field F] {E : F[X]}
+private theorem pvEvalTuple_peel_common_factor {F : Type*} [Field F] {E : F[X]}
     (hE_irr : Irreducible E) (hE2 : 2 ≤ E.natDegree) {K m A : ℕ} (h : ℕ)
     (T : Finset (F × (Fin m → F))) (q : Fin K → F[X]) (hq_ne : ∃ j, q j ≠ 0)
     (hq_deg : ∀ j, (q j).degree < A) (hq_van : ∀ t ∈ T, pvEvalTuple h q t = 0) :
@@ -258,7 +258,7 @@ theorem pvEvalTuple_peel_common_factor {F : Type*} [Field F] {E : F[X]}
 
 /-- Composing a vanishing `Q` with `pvLift` yields the zero polynomial ([Vadhan2012],
 proof of Theorem 5.34, Step 2, p. 156). -/
-theorem pvComposePoly_eq_zero {F : Type*} [Field F] [Fintype F] {E : F[X]}
+private theorem pvComposePoly_eq_zero {F : Type*} [Field F] [Fintype F] {E : F[X]}
     (hE_monic : E.Monic) {r K m A h : ℕ} (hh : 1 ≤ h)
     (hA : A + m * (h - 1) * (E.natDegree - 1) ≤ Fintype.card F)
     (q : Fin K → F[X]) (hq_deg : ∀ j, (q j).degree < A) (c : Fin r → F)
@@ -428,55 +428,6 @@ theorem isStrongLosslessCondenser_pvCondenser {F : Type*} [Field F] [Fintype F]
 
 /-! ### Irreducibility lifting over `TrinomialField` -/
 
-/-- Irreducibility lifting across finite-field extensions of coprime degree: if `p : K[X]` is
-irreducible over a finite field `K` and `Nat.Coprime p.natDegree (Module.finrank K F)`, then
-`p.map (algebraMap K F)` remains irreducible over `F`. -/
-private theorem irreducible_map_of_coprime_finrank {K F : Type*} [Field K] [Field F]
-    [Finite F] [Algebra K F] {p : K[X]} (hp : Irreducible p)
-    (hcop : Nat.Coprime p.natDegree (Module.finrank K F)) :
-    Irreducible (p.map (algebraMap K F)) := by
-  have : Finite K := Finite.of_injective (algebraMap K F) (algebraMap K F).injective
-  let _ : Fintype K := Fintype.ofFinite K
-  let _ : Fintype F := Fintype.ofFinite F
-  set P := p.map (algebraMap K F)
-  have hP_deg : P.natDegree = p.natDegree :=
-    Polynomial.natDegree_map_eq_of_injective (algebraMap K F).injective p
-  have hP_pos : 0 < P.natDegree := hP_deg ▸ hp.natDegree_pos
-  have hP_ne : P ≠ 0 := fun h0 => by simp [h0] at hP_pos
-  have hfac_deg : ∀ g : F[X], Irreducible g → g ∣ P → P.natDegree ≤ g.natDegree := by
-    intro g hg_irr hg_dvd
-    have : Fact (Irreducible g) := ⟨hg_irr⟩
-    let L := AdjoinRoot g
-    let pb := AdjoinRoot.powerBasis hg_irr.ne_zero
-    have : Module.Finite K F := Module.Finite.of_finite
-    have : Module.Finite F L := pb.finite
-    have : Module.Finite K L := Module.Finite.trans F L
-    have : Finite L := Module.finite_of_finite K
-    let _ : Fintype L := Fintype.ofFinite L
-    have hcardL : Fintype.card L = Fintype.card K ^ (Module.finrank K F * g.natDegree) := by
-      rw [Module.card_eq_pow_finrank (K := K), ← Module.finrank_mul_finrank K F L, pb.finrank,
-        AdjoinRoot.powerBasis_dim]
-    have hroot : Polynomial.aeval (AdjoinRoot.root g) p = 0 := by
-      obtain ⟨h, hh⟩ := hg_dvd
-      rw [show Polynomial.aeval (AdjoinRoot.root g) p = Polynomial.aeval (AdjoinRoot.root g) P by
-        simp [P, Polynomial.aeval_map_algebraMap], hh, map_mul, AdjoinRoot.aeval_eq,
-        AdjoinRoot.mk_self, zero_mul]
-    have hdvd : p.natDegree ∣ Module.finrank K F * g.natDegree :=
-      (Cslib.pow_card_pow_eq_self_iff hp hroot).mp (hcardL ▸ FiniteField.pow_card _)
-    exact hP_deg ▸ Nat.le_of_dvd hg_irr.natDegree_pos (hcop.dvd_of_dvd_mul_left hdvd)
-  refine ⟨fun hu => by simp [Polynomial.natDegree_eq_zero_of_isUnit hu] at hP_pos, ?_⟩
-  intro a b hab
-  by_contra hnot
-  push Not at hnot
-  have ha0 : a ≠ 0 := fun h0 => hP_ne (by simp [hab, h0])
-  have hb0 : b ≠ 0 := fun h0 => hP_ne (by simp [hab, h0])
-  obtain ⟨g, hg_irr, hg_dvd⟩ := WfDvdMonoid.exists_irreducible_factor hnot.1 ha0
-  have hge := hfac_deg g hg_irr (hg_dvd.trans ⟨b, hab⟩)
-  have hga : g.natDegree ≤ a.natDegree := Polynomial.natDegree_le_of_dvd hg_dvd ha0
-  have hab_deg : P.natDegree = a.natDegree + b.natDegree := hab ▸ Polynomial.natDegree_mul ha0 hb0
-  exact hnot.2 (Polynomial.isUnit_iff_degree_eq_zero.mpr
-    ((Polynomial.degree_eq_natDegree hb0).trans (by simp [show b.natDegree = 0 by omega])))
-
 /-- Shoup's deterministic binary irreducible polynomial of degree `r`, lifted to
 `TrinomialField s`. -/
 @[expose] noncomputable def shoupTrinomialPoly (s r : ℕ) : (TrinomialField s)[X] :=
@@ -508,7 +459,7 @@ theorem irreducible_shoupTrinomialPoly (s : ℕ) {r : ℕ} (hr : r.Prime) (hr5 :
     · have := (Nat.prime_dvd_prime_iff_eq hr Nat.prime_three).mp (hr.dvd_of_dvd_pow h3s)
       omega
   have hspec := Cslib.AffineDisperser.Li.shoupIrreducibleBits_spec hr (by omega)
-  refine irreducible_map_of_coprime_finrank hspec.1 ?_
+  refine Cslib.irreducible_map_of_coprime_finrank hspec.1 ?_
   rw [hspec.2.1, TrinomialField.finrank]
   exact hcop
 
@@ -617,30 +568,6 @@ theorem isStrongLosslessCondenser_pvCondenserBitString (p : PVTrinomialParams) {
     (pvCoeffs_injective hn) (TrinomialField.equivBits p.fieldLevel).symm.toEquiv
     (pvPackOut p.fieldLevel p.outCoords)
 
-private def pvFieldLevel (M : ℕ) : ℕ :=
-  ((List.range (M + 1)).find? fun s => decide (M ≤ 2 * 3 ^ s)).getD M
-
-private theorem pvFieldLevel_spec {M : ℕ} (hM : 1 ≤ M) :
-    M ≤ 2 * 3 ^ pvFieldLevel M ∧ 2 * 3 ^ pvFieldLevel M ≤ 3 * M := by
-  have hex : M ≤ 2 * 3 ^ M :=
-    (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (show 2 ≤ 3 by decide) M)).trans (by omega)
-  dsimp only [pvFieldLevel]
-  cases hfind : (List.range (M + 1)).find? (fun s => decide (M ≤ 2 * 3 ^ s)) with
-  | none =>
-    exact absurd (List.find?_eq_none.mp hfind M (List.mem_range.mpr (Nat.lt_succ_self M)))
-      (by simp [hex])
-  | some s =>
-    dsimp only [Option.getD]
-    refine ⟨by simpa using List.find?_some hfind, ?_⟩
-    cases s with
-    | zero => omega
-    | succ s' =>
-      obtain ⟨_, idx, _, hget, hmin⟩ := List.find?_eq_some_iff_getElem.mp hfind
-      have hs_eq : idx = s' + 1 := by simpa using hget
-      have hprev : ¬ M ≤ 2 * 3 ^ s' := by simpa using hmin s' (by omega)
-      rw [pow_succ']
-      omega
-
 private def pvPrimeDeg (N₀ : ℕ) : ℕ :=
   (((List.range N₀).map fun i => N₀ + 1 + i).find? Nat.Prime).getD (2 * N₀)
 
@@ -665,7 +592,7 @@ evaluation certification deferred to the downstream TM runtime milestone (#895))
 noncomputable def pvParamsFor (α : ℝ) (n k : ℕ) (ε : ℝ≥0) : PVTrinomialParams :=
   let L : ℝ := Real.logb 2 (((2 * n + 8 : ℕ) : ℝ) * ((n + 1 : ℕ) : ℝ) / (ε : ℝ))
   let M : ℕ := Nat.ceil (((1 + α) / α) * (L + 1)) + 1
-  let s : ℕ := pvFieldLevel M
+  let s : ℕ := trinomialStepAux M
   let w : ℕ := 2 * 3 ^ s
   let b : ℕ := Nat.ceil ((w : ℝ) / (1 + α))
   let r : ℕ := pvPrimeDeg (max 4 (n / w))
@@ -755,7 +682,8 @@ theorem pvParamsFor_seedLen_le {α : ℝ} (hα : 0 < α) {n k : ℕ} (hn : 1 ≤
     rw [Real.logb_mul (by positivity) (by positivity), Real.logb_two_pow, Real.logb_pow] at hle
     linarith
   have hw_3M : ((pvParamsFor α n k ε).seedLen : ℝ) ≤ 3 * (M : ℝ) := by
-    exact_mod_cast (pvFieldLevel_spec (Nat.succ_le_succ (Nat.zero_le _))).2
+    have hM1 : max M 1 = M := max_eq_left (Nat.succ_le_succ (Nat.zero_le _))
+    exact_mod_cast hM1 ▸ two_mul_three_pow_trinomialStepAux_le M
   have hM_lt : (M : ℝ) < ((1 + α) / α) * (L + 1) + 2 := by
     have := Nat.ceil_lt_add_one (show (0 : ℝ) ≤ ((1 + α) / α) * (L + 1) by positivity)
     simp only [M, Nat.cast_add, Nat.cast_one]
@@ -800,7 +728,7 @@ private theorem pvParamsFor_gap_gt {α : ℝ} (hα : 0 < α) (n k : ℕ) (ε : �
     Nat.ceil_lt_add_one (by positivity)
   have hw_real : ((1 + α) / α) * (L + 1) + 1 ≤ (p.seedLen : ℝ) := by
     have h2 : ((Nat.ceil (((1 + α) / α) * (L + 1)) + 1 : ℕ) : ℝ) ≤ (p.seedLen : ℝ) := by
-      exact_mod_cast (pvFieldLevel_spec (Nat.succ_le_succ (Nat.zero_le _))).1
+      exact_mod_cast le_two_mul_three_pow_trinomialStepAux _
     simp only [Nat.cast_add, Nat.cast_one] at h2
     linarith [Nat.le_ceil (((1 + α) / α) * (L + 1))]
   have h1 := mul_le_mul_of_nonneg_left hw_real (show (0 : ℝ) ≤ α / (1 + α) by positivity)
@@ -893,12 +821,66 @@ theorem degree_polyOfTrinomialCodes_lt (s : ℕ) (cs : List ℕ) :
 @[expose] def trinomialPolyScale (s : ℕ) (c : ℕ) (a : List ℕ) : List ℕ :=
   a.map fun x => reduceTrinomialCode s (clmul c x)
 
-/-- Multiply a degree-`< r` code list by `X` modulo the monic binary polynomial `eBits`. -/
+/-- Multiply a degree-`< r` code list by `X` modulo the monic binary polynomial `eBits` in a
+single `O(r)` `List.zipWith` pass. -/
 @[expose] def trinomialPolyMulXMod (r : ℕ) (eBits : List Bool) (a : List ℕ) : List ℕ :=
   let top := a.getD (r - 1) 0
-  (List.range r).map fun i =>
-    let shifted := if i = 0 then 0 else a.getD (i - 1) 0
-    if eBits.getD i false then shifted ^^^ top else shifted
+  let shifted := (0 :: a).take r
+  let padded := shifted ++ List.replicate (r - shifted.length) 0
+  List.zipWith (fun x b => if b then x ^^^ top else x) padded
+    (eBits.take r ++ List.replicate (r - eBits.length) false)
+
+/-- `trinomialPolyMulXMod r eBits a` always has length `r`. -/
+@[simp, scoped grind =]
+theorem length_trinomialPolyMulXMod (r : ℕ) (eBits : List Bool) (a : List ℕ) :
+    (trinomialPolyMulXMod r eBits a).length = r := by
+  simp only [trinomialPolyMulXMod, List.length_zipWith, List.length_append, List.length_take,
+    List.length_cons, List.length_replicate]
+  omega
+
+private theorem getElem_trinomialPolyMulXMod (r : ℕ) (eBits : List Bool) (a : List ℕ)
+    {i : ℕ} (hi : i < (trinomialPolyMulXMod r eBits a).length) :
+    (trinomialPolyMulXMod r eBits a)[i] =
+      let shifted := if i = 0 then 0 else a.getD (i - 1) 0
+      if eBits.getD i false then shifted ^^^ a.getD (r - 1) 0 else shifted := by
+  have hir : i < r := length_trinomialPolyMulXMod r eBits a ▸ hi
+  simp only [trinomialPolyMulXMod, List.getElem_zipWith]
+  have hpad : (((0 :: a).take r ++ List.replicate (r - ((0 :: a).take r).length) 0)[i]'(by
+      simp only [List.length_append, List.length_take, List.length_cons, List.length_replicate]
+      omega)) = if i = 0 then 0 else a.getD (i - 1) 0 := by
+    by_cases h1 : i < ((0 :: a).take r).length
+    · rw [List.getElem_append_left h1, List.getElem_take]
+      cases i with
+      | zero => rfl
+      | succ j =>
+        have hj : j < a.length := by
+          simp only [List.length_take, List.length_cons] at h1
+          omega
+        simp [hj]
+    · rw [List.getElem_append_right (not_lt.mp h1), List.getElem_replicate]
+      cases i with
+      | zero =>
+        simp only [List.length_take, List.length_cons] at h1
+        omega
+      | succ j =>
+        have hj : a.length ≤ j := by
+          simp only [List.length_take, List.length_cons] at h1
+          omega
+        simp [List.getElem?_eq_none hj]
+  have he : ((eBits.take r ++ List.replicate (r - eBits.length) false)[i]'(by
+      simp only [List.length_append, List.length_take, List.length_replicate]
+      omega)) = eBits.getD i false := by
+    by_cases h1 : i < (eBits.take r).length
+    · have hi_e : i < eBits.length := by
+        simp only [List.length_take] at h1
+        omega
+      rw [List.getElem_append_left h1, List.getElem_take, List.getD_eq_getElem _ _ hi_e]
+    · have hi_e : eBits.length ≤ i := by
+        simp only [List.length_take] at h1
+        omega
+      rw [List.getElem_append_right (not_lt.mp h1), List.getElem_replicate,
+        List.getD_eq_default _ _ hi_e]
+  rw [hpad, he]
 
 /-- Multiply two degree-`< r` polynomial code lists over `TrinomialField s` modulo `eBits`. -/
 @[expose] def trinomialPolyMulMod (s r : ℕ) (eBits : List Bool) (a b : List ℕ) : List ℕ :=
@@ -999,8 +981,7 @@ theorem polyOfTrinomialCodes_mulXMod (s r : ℕ) {eBits : List Bool}
         if j = 0 then 0 else (polyOfTrinomialCodes s a).coeff (j - 1) := by cases j <;> simp
     rw [hX]
     by_cases hj : j < r
-    · rw [dite_eq_left (by simpa [trinomialPolyMulXMod] using hj)]
-      simp only [trinomialPolyMulXMod, List.getElem_map, List.getElem_range]
+    · rw [dite_eq_left (by simpa using hj), getElem_trinomialPolyMulXMod]
       rw [show (if j = 0 then (0 : TrinomialField s) else
             (polyOfTrinomialCodes s a).coeff (j - 1)) =
             AdjoinRoot.mk (trinomial s) (polyOfCode (if j = 0 then 0 else a.getD (j - 1) 0)) by
@@ -1008,7 +989,7 @@ theorem polyOfTrinomialCodes_mulXMod (s r : ℕ) {eBits : List Bool}
       cases eBits.getD j false <;>
         simp [BitString.bitEquiv_symm_false, BitString.bitEquiv_symm_true, polyOfCode_xor, map_add,
           top]
-    · rw [dite_eq_right (by simpa [trinomialPolyMulXMod] using hj)]
+    · rw [dite_eq_right (by simpa using hj)]
       rcases eq_or_lt_of_le (not_lt.mp hj) with rfl | hgt
       · have htop : eBits.getD r false = true := by
           have hc := Cslib.coeff_polyOfBits eBits r
@@ -1027,8 +1008,7 @@ theorem polyOfTrinomialCodes_mulXMod (s r : ℕ) {eBits : List Bool}
           dite_eq_right (by omega)]
   have hlt_E : (polyOfTrinomialCodes s (trinomialPolyMulXMod r eBits a)).degree < E.degree := by
     rw [Polynomial.degree_eq_natDegree hE_monic.ne_zero, hE_deg]
-    simpa [trinomialPolyMulXMod] using
-      degree_polyOfTrinomialCodes_lt s (trinomialPolyMulXMod r eBits a)
+    simpa using degree_polyOfTrinomialCodes_lt s (trinomialPolyMulXMod r eBits a)
   rw [← (Polynomial.modByMonic_eq_self_iff hE_monic).mpr hlt_E, hdiff, Polynomial.add_modByMonic,
     (Polynomial.modByMonic_eq_zero_iff_dvd hE_monic).mpr (dvd_mul_left E _), add_zero]
 
@@ -1053,13 +1033,13 @@ theorem polyOfTrinomialCodes_mulMod (s r : ℕ) {eBits : List Bool}
   | cons bi bs ih =>
     obtain ⟨hlen_ih, hpoly_ih⟩ := ih
     have hsc_len : (trinomialPolyScale s bi a).length = r := by simp [trinomialPolyScale, ha]
-    refine ⟨by simp [trinomialPolyMulMod, trinomialPolyAdd, trinomialPolyMulXMod, hsc_len], ?_⟩
+    refine ⟨by simp [trinomialPolyMulMod, trinomialPolyAdd, hsc_len], ?_⟩
     have hcons : polyOfTrinomialCodes s (bi :: bs) =
         C (AdjoinRoot.mk (trinomial s) (polyOfCode bi)) + X * polyOfTrinomialCodes s bs := by
       simp [polyOfTrinomialCodes, Polynomial.ofCoeffList_cons]
     change polyOfTrinomialCodes s (trinomialPolyAdd (trinomialPolyScale s bi a)
       (trinomialPolyMulXMod r eBits (trinomialPolyMulMod s r eBits a bs))) = _
-    rw [polyOfTrinomialCodes_add s (by simp [hsc_len, trinomialPolyMulXMod]),
+    rw [polyOfTrinomialCodes_add s (by simp [hsc_len]),
       polyOfTrinomialCodes_scale, polyOfTrinomialCodes_mulXMod s r he_deg hlen_ih.le,
       hpoly_ih, hcons, mul_add]
     have hsc_deg : (C (AdjoinRoot.mk (trinomial s) (polyOfCode bi)) *
@@ -1103,7 +1083,7 @@ theorem trinomialPolyMulMod_lt (s r : ℕ) (eBits : List Bool) {a b : List ℕ}
     · simp only [trinomialPolyScale, List.getElem_map]
       exact reduceTrinomialCode_lt s
         (h4 ▸ clmul_lt_two_pow_two_mul (hb bi List.mem_cons_self) (ha _ (List.getElem_mem _)))
-    · simp only [trinomialPolyMulXMod, List.getElem_map, List.getElem_range]
+    · rw [getElem_trinomialPolyMulXMod]
       have hsh : (if i = 0 then 0 else (trinomialPolyMulMod s r eBits a bs).getD (i - 1) 0) <
           2 ^ (2 * 3 ^ s) :=
         if hi0 : i = 0 then by simp [hi0] else by simpa [hi0] using hget _ ih' (i - 1)

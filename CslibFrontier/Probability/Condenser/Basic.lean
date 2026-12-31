@@ -274,32 +274,6 @@ theorem IsBlockSource.le_minEntropy {X₁ X₂ : Type*} {joint : PMF (X₁ × X�
 
 scoped grind_pattern IsBlockSource.le_minEntropy => IsBlockSource joint b
 
-/-- Discarding the first coordinate of a finite joint distribution lowers its min-entropy by at
-most `log₂ |α|`. -/
-private theorem le_minEntropy_map_snd {α β : Type*} [Fintype α] (Q : PMF (α × β))
-    {k : ℝ} (hQ : k + Real.logb 2 (Fintype.card α) ≤ minEntropy Q) :
-    k ≤ minEntropy (Q.map Prod.snd) := by
-  classical
-  have : Nonempty α := ⟨Q.support_nonempty.choose.1⟩
-  have hcard_pos : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr Fintype.card_pos
-  rw [le_minEntropy_iff] at hQ ⊢
-  intro y
-  have hsum : ((Q.map Prod.snd) y).toReal = ∑ a : α, (Q (a, y)).toReal := by
-    rw [show (Q.map Prod.snd) y = ∑ a : α, Q (a, y) by
-      rw [PMF.map_apply, tsum_prod', tsum_fintype]
-      exact Finset.sum_congr rfl fun a _ => by
-        rw [tsum_eq_single y (fun b hb => ite_eq_right (Ne.symm hb)), ite_eq_left rfl],
-      ENNReal.toReal_sum fun a _ => PMF.apply_ne_top Q (a, y)]
-  rw [hsum]
-  calc ∑ a : α, (Q (a, y)).toReal
-      ≤ ∑ _a : α, (2 : ℝ) ^ (-(k + Real.logb 2 (Fintype.card α))) :=
-        Finset.sum_le_sum fun a _ => hQ (a, y)
-    _ = (Fintype.card α : ℝ) * (2 ^ (-k) * (Fintype.card α : ℝ)⁻¹) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, neg_add, Real.rpow_add two_pos,
-          Real.rpow_neg zero_le_two (Real.logb 2 (Fintype.card α)),
-          Real.rpow_logb two_pos (by norm_num) hcard_pos]
-    _ = 2 ^ (-k) := by field_simp
-
 /-- **Strong condensers are condensers**: discarding the revealed seed lowers the joint min-entropy
 by at most `log₂ |Seed|` and cannot increase statistical distance. -/
 theorem IsStrongCondenser.isCondenser (h : IsStrongCondenser cond p) : IsCondenser cond p := by
@@ -381,63 +355,7 @@ theorem IsStrongCondenser.comp_equiv {Input' Seed' Output' : Type*}
 
 end CondenserDefs
 
-/-! ### Exact excess-mass redistribution and strong condenser-extractor composition -/
-
-/-- Capping a finite PMF at threshold `M` (`1 ≤ |α| * M`) and redistributing excess mass
-proportionally onto available slack produces a distribution bounded pointwise by `M` at exact
-statistical distance `∑ a, max ((p a).toReal - M) 0`. -/
-private theorem exists_mass_le_and_dist_eq_sum_excess {α : Type*} [Fintype α] (p : PMF α)
-    {M : ℝ} (hM : 0 < M) (hcard : 1 ≤ (Fintype.card α : ℝ) * M) :
-    ∃ q : PMF α, (∀ a, (q a).toReal ≤ M) ∧
-      dist p q = ∑ a : α, max ((p a).toReal - M) 0 := by
-  classical
-  set l : α → ℝ := fun a => min (p a).toReal M
-  set D : ℝ := ∑ a : α, ((p a).toReal - l a)
-  set R : ℝ := ∑ a : α, (M - l a)
-  have hD_eq : D = ∑ a : α, max ((p a).toReal - M) 0 :=
-    Finset.sum_congr rfl fun a _ => by rcases le_total (p a).toReal M with h | h <;> simp [l, h]
-  have hD0 : 0 ≤ D := Finset.sum_nonneg fun a _ => sub_nonneg.mpr (min_le_left _ _)
-  have hDR : D ≤ R := by
-    have : R - D = (Fintype.card α : ℝ) * M - 1 := by
-      simp only [R, D, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        sum_toReal]
-      ring
-    linarith
-  by_cases hDz : D = 0
-  · refine ⟨p, fun a => ?_, by rw [dist_self, ← hD_eq, hDz]⟩
-    have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun b _ =>
-      sub_nonneg.mpr (min_le_left (p b).toReal M)).mp hDz a (Finset.mem_univ a)
-    exact (sub_eq_zero.mp hterm).le.trans (min_le_right _ _)
-  · have hRpos : 0 < R := (lt_of_le_of_ne hD0 (Ne.symm hDz)).trans_le hDR
-    have hrat_le : D / R ≤ 1 := (div_le_one hRpos).mpr hDR
-    have hrat_nn : 0 ≤ D / R := div_nonneg hD0 hRpos.le
-    set qf : α → ℝ := fun a => l a + (D / R) * (M - l a)
-    have hq_nn (a : α) : 0 ≤ qf a :=
-      add_nonneg (le_min ENNReal.toReal_nonneg hM.le)
-        (mul_nonneg hrat_nn (sub_nonneg.mpr (min_le_right _ _)))
-    have hq_sum : ∑ a : α, qf a = 1 := by
-      have hl : ∑ a : α, l a = 1 - D := by
-        linarith [sum_toReal p, show D = (∑ a : α, (p a).toReal) - ∑ a : α, l a from
-          Finset.sum_sub_distrib _ _]
-      simp only [qf, Finset.sum_add_distrib, ← Finset.mul_sum, hl,
-        show ∑ a : α, (M - l a) = R from rfl, div_mul_cancel₀ _ hRpos.ne']
-      ring
-    let q : PMF α := PMF.ofFintype (fun a => ENNReal.ofReal (qf a))
-      (by rw [← ENNReal.ofReal_sum_of_nonneg fun a _ => hq_nn a, hq_sum, ENNReal.ofReal_one])
-    refine ⟨q, fun a => ?_, ?_⟩
-    · rw [PMF.ofFintype_apply, ENNReal.toReal_ofReal (hq_nn a)]
-      linarith [mul_le_mul_of_nonneg_right hrat_le (sub_nonneg.mpr (min_le_right (p a).toReal M))]
-    · rw [dist_eq, ← hD_eq]
-      have habs (a : α) : |(p a).toReal - (q a).toReal| =
-          ((p a).toReal - l a) + (D / R) * (M - l a) := by
-        rw [PMF.ofFintype_apply, ENNReal.toReal_ofReal (hq_nn a)]
-        rcases le_total (p a).toReal M with ha | ha
-        · simp [qf, l, min_eq_left ha, abs_of_nonneg (mul_nonneg hrat_nn (sub_nonneg.mpr ha))]
-        · simp [qf, l, min_eq_right ha, abs_of_nonneg (sub_nonneg.mpr ha)]
-      rw [Finset.sum_congr rfl fun a _ => habs a, Finset.sum_add_distrib, ← Finset.mul_sum,
-        show ∑ a : α, ((p a).toReal - l a) = D from rfl,
-        show ∑ a : α, (M - l a) = R from rfl, div_mul_cancel₀ _ hRpos.ne']
-      ring
+/-! ### Strong condenser-extractor composition -/
 
 /-- **Per-seed slice smoothing for strong condensers**: if `P : PMF (Seed × Output)` has uniform
 first marginal and is a `(k' + log₂ |Seed|, ε)`-source, then there exists a family of exact
