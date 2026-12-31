@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.RegularDecision
 public import CslibFrontier.Computability.Languages.Code.OmegaCodes
+public import CslibFrontier.Foundations.Computability.DFAMarkedCycle
 public import Mathlib.Data.Fintype.Powerset
 import CslibFrontier.Foundations.Data.OmegaSequence.Cycle
 import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
+import CslibFrontier.Foundations.Data.OmegaSequence.TakeExtract
 import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
@@ -47,7 +49,7 @@ procedure is not formalized. The source's procedure for `ζ` is in a paper not c
 
 ## Main definitions
 
-* `Cslib.Language.lassoDFA`: `pairDFA M` with a record of the marks seen on each track.
+* `Cslib.Language.lassoDFA`: `pairDFA M` with the mark trackers `markSeenDFA` of both tracks.
 * `Cslib.Language.HasOmegaLasso`: a decidable lasso in `pairDFA M`.
 
 ## Main results
@@ -81,11 +83,11 @@ variable {α : Type u} {σ : Type v}
 /-! ### Marked words -/
 
 /-- Marking keeps the length. -/
-theorem length_markLast (u : List α) : (markLast u).length = u.length := by
+private theorem length_markLast (u : List α) : (markLast u).length = u.length := by
   simpa using congrArg List.length (map_fst_markLast u)
 
 /-- In `markLast u`, exactly the last letter is marked. -/
-theorem snd_getElem_markLast (u : List α) (i : ℕ) (hi : i < (markLast u).length) :
+private theorem snd_getElem_markLast (u : List α) (i : ℕ) (hi : i < (markLast u).length) :
     ((markLast u)[i]).2 = decide (i + 1 = u.length) := by
   induction u generalizing i with
   | nil => simp at hi
@@ -99,7 +101,7 @@ theorem snd_getElem_markLast (u : List α) (i : ℕ) (hi : i < (markLast u).leng
 
 /-- A nonempty marked word in which exactly the last letter is marked is `markLast` of its
 letters. -/
-theorem eq_markLast_map_fst {l : List (α × Bool)} (hl : l ≠ [])
+private theorem eq_markLast_map_fst {l : List (α × Bool)} (hl : l ≠ [])
     (h : ∀ i (hi : i < l.length), (l[i]).2 = decide (i + 1 = l.length)) :
     l = markLast (l.map Prod.fst) := by
   induction l with
@@ -164,13 +166,6 @@ theorem snd_flatten_map_markLast [Inhabited α] {ls : ωSequence (List α)} (hls
   rw [← cumLen_map_markLast, ωSequence.flatten_get_add _ (by
     rw [ωSequence.get_map, length_markLast]; exact hi) (length_pos_map_markLast hls)]
   simp [ωSequence.get_map, snd_getElem_markLast]
-
-private theorem exists_lt_of_mem_take {β : Type*} {s : ωSequence β} {n : ℕ} {x : β}
-    (h : x ∈ s.take n) : ∃ i < n, s i = x := by
-  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp h
-  have hin : i < n := by
-    simpa [ωSequence.length_take] using (List.getElem?_eq_some_iff.mp hi).1
-  exact ⟨i, hin, Option.some_injective _ ((ωSequence.getElem?_take hin).symm.trans hi)⟩
 
 /-! ### Decoding marked ω-words -/
 
@@ -291,7 +286,7 @@ theorem cutDFA_evalFrom_take_ne_none [Inhabited α] {ls : ωSequence (List α)}
   rw [take_cumLen_flatten_map_markLast (fun k => (hls k).2),
     cutDFA_evalFrom_encodeCuts M fun u hu => ?_]
   · simp
-  · obtain ⟨i, -, rfl⟩ := exists_lt_of_mem_take hu
+  · obtain ⟨i, -, rfl⟩ := ωSequence.mem_take_iff.mp hu
     exact hls i
 
 /-! ### The lasso automaton -/
@@ -328,25 +323,23 @@ theorem pairDFA_evalFrom (s : (Option (Option σ) × Option (Option σ)) × ULif
   unfold pairDFA
   rw [evalFrom_inter, evalFrom_inter, DFA.evalFrom_comap, DFA.evalFrom_comap]
 
-/-- `pairDFA M` together with a record of whether each track has been marked. -/
+/-- `pairDFA M` together with a record of whether each track has been marked: the product with
+the mark trackers `markSeenDFA` of both tracks. -/
 @[expose] def lassoDFA :
     DFA (α × Bool × Bool)
-      (((Option (Option σ) × Option (Option σ)) × ULift.{v} Bool) × ULift.{v} (Bool × Bool)) where
-  step := fun (s, f) x =>
-    ((pairDFA M).step s x, ⟨(f.down.1 || trackMark₁ x, f.down.2 || trackMark₂ x)⟩)
-  start := ((pairDFA M).start, ⟨(false, false)⟩)
-  accept := ∅
+      ((((Option (Option σ) × Option (Option σ)) × ULift.{v} Bool) × ULift.{v} Bool) ×
+        ULift.{v} Bool) :=
+  ((pairDFA M).inter (markSeenDFA.{u, v} trackMark₁)).inter (markSeenDFA.{u, v} trackMark₂)
 
 /-- `lassoDFA M` runs `pairDFA M` and records whether some letter is marked on each track. -/
 theorem lassoDFA_evalFrom (s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool)
     (f₁ f₂ : Bool) (z : List (α × Bool × Bool)) :
-    (lassoDFA M).evalFrom (s, ⟨(f₁, f₂)⟩) z =
-      ((pairDFA M).evalFrom s z, ⟨(f₁ || z.any trackMark₁, f₂ || z.any trackMark₂)⟩) := by
-  induction z generalizing s f₁ f₂ with
-  | nil => simp
-  | cons x z ih =>
-    rw [DFA.evalFrom_cons, DFA.evalFrom_cons]
-    exact (ih _ _ _).trans (by simp [Bool.or_assoc])
+    (lassoDFA M).evalFrom ((s, ⟨f₁⟩), ⟨f₂⟩) z =
+      (((pairDFA M).evalFrom s z, ⟨f₁ || z.any trackMark₁⟩), ⟨f₂ || z.any trackMark₂⟩) := by
+  have key : ∀ g : α × Bool × Bool → Bool, decide (0 < z.countP g) = z.any g := fun g => by
+    rw [Bool.eq_iff_iff, decide_eq_true_iff, List.countP_pos_iff, List.any_eq_true]
+  unfold lassoDFA
+  rw [evalFrom_inter, evalFrom_inter, markSeenDFA_evalFrom, markSeenDFA_evalFrom, key, key]
 
 /-- A *lasso* in `pairDFA M`: a state `s`, reachable from the start, in which the tracks have
 differed, the first track is at a factor end and the second is not dead, together with a loop
@@ -355,16 +348,19 @@ from `s` back to `s` that marks both tracks. -/
   ∃ s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool,
     pairCut₁ s = some none ∧ pairCut₂ s ≠ none ∧ s.2 = ⟨true⟩ ∧
       ReachesFrom (pairDFA M) (pairDFA M).start (· = s) ∧
-      ReachesFrom (lassoDFA M) (s, ⟨(false, false)⟩) (· = (s, ⟨(true, true)⟩))
+      ReachesFrom (lassoDFA M) ((s, ⟨false⟩), ⟨false⟩) (· = ((s, ⟨true⟩), ⟨true⟩))
 
 instance instDecidableHasOmegaLasso [Fintype α] [Fintype σ] [DecidableEq σ] :
     Decidable (HasOmegaLasso M) :=
+  haveI : DecidableEq ((((Option (Option σ) × Option (Option σ)) × ULift.{v} Bool) ×
+      ULift.{v} Bool) × ULift.{v} Bool) := instDecidableEqProd
   haveI : DecidablePred fun s : (Option (Option σ) × Option (Option σ)) × ULift.{v} Bool =>
       pairCut₁ s = some none ∧ pairCut₂ s ≠ none ∧ s.2 = ⟨true⟩ ∧
         ReachesFrom (pairDFA M) (pairDFA M).start (· = s) ∧
-        ReachesFrom (lassoDFA M) (s, ⟨(false, false)⟩) (· = (s, ⟨(true, true)⟩)) := fun s =>
+        ReachesFrom (lassoDFA M) ((s, ⟨false⟩), ⟨false⟩) (· = ((s, ⟨true⟩), ⟨true⟩)) := fun s =>
     haveI := instDecidableReachesFrom (pairDFA M) (pairDFA M).start (· = s)
-    haveI := instDecidableReachesFrom (lassoDFA M) (s, ⟨(false, false)⟩) (· = (s, ⟨(true, true)⟩))
+    haveI := instDecidableReachesFrom (lassoDFA M) ((s, ⟨false⟩), ⟨false⟩)
+      (· = ((s, ⟨true⟩), ⟨true⟩))
     instDecidableAnd
   Fintype.decidableExistsFintype
 
@@ -390,7 +386,7 @@ private theorem exists_word_of_hasOmegaLasso (h : HasOmegaLasso M) :
   dsimp only [pairCut₁, pairCut₂] at h₁ h₂
   rw [lassoDFA_evalFrom] at hz₂
   simp only [Prod.mk.injEq, ULift.up.injEq, Bool.false_or] at hz₂
-  obtain ⟨hs, hm₁, hm₂⟩ := hz₂
+  obtain ⟨⟨hs, hm₁⟩, hm₂⟩ := hz₂
   have hz₂ne : z₂ ≠ [] := by
     rintro rfl
     simp at hm₁
@@ -522,10 +518,8 @@ private theorem hasOmegaLasso_of_take {W : ωSequence (α × Bool × Bool)} {T�
   have hT : W.take T₂ = W.take T₁ ++ W.extract T₁ T₂ := by
     rw [← ωSequence.extract_eq_take, ← ωSequence.extract_eq_take,
       ωSequence.append_extract_extract (Nat.zero_le _) (by omega)]
-  have hmem : ∀ p, T₁ ≤ p → p < T₂ → W p ∈ W.extract T₁ T₂ := fun p h₁ h₂ => by
-    have := ωSequence.get_extract (xs := W) (m := T₁) (n := T₂) (k := p - T₁) (by omega)
-    rw [Nat.add_sub_cancel' h₁] at this
-    exact this ▸ List.getElem_mem _
+  have hmem : ∀ p, T₁ ≤ p → p < T₂ → W p ∈ W.extract T₁ T₂ := fun p h₁ h₂ =>
+    ωSequence.mem_extract_iff.mpr ⟨p, h₁, h₂, rfl⟩
   have ha₁ : (W.extract T₁ T₂).any (·.2.1) = true :=
     List.any_eq_true.mpr ⟨_, hmem p₁ hp₁.1 hp₁.2, hw₁⟩
   have ha₂ : (W.extract T₁ T₂).any (·.2.2) = true :=
@@ -545,7 +539,7 @@ private theorem pairDFA_take_cumLen [Inhabited α] {ls ls' : ωSequence (List α
   refine ⟨?_, cutDFA_evalFrom_take_ne_none M h' _⟩
   rw [take_cumLen_flatten_map_markLast (fun k => (h k).2)]
   refine cutDFA_evalFrom_encodeCuts M fun u hu => ?_
-  obtain ⟨i, -, rfl⟩ := exists_lt_of_mem_take hu
+  obtain ⟨i, -, rfl⟩ := ωSequence.mem_take_iff.mp hu
   exact h i
 
 /-- Two distinct factorizations of the same ω-word over `M.accepts` give a lasso. -/
@@ -645,6 +639,13 @@ private example : IsOmegaCode
 private example : IsOmegaCode
     (({ step := fun p _ => if p = 0 then 1 else 2, start := 0, accept := {p | p = 1} } :
       DFA Unit (Fin 3)).accepts : Set (List Unit)) := by
+  decide +kernel
+
+/-- `{a, aa}` over a one-letter alphabet is not an ω-code: `aaa⋯` factors as `a a a ⋯` and as
+`aa a a ⋯`, so the lasso check rejects it. -/
+private example : ¬IsOmegaCode
+    (({ step := fun p _ => if p = 0 then 1 else if p = 1 then 2 else 3, start := 0,
+        accept := {p | p = 1 ∨ p = 2} } : DFA Unit (Fin 4)).accepts : Set (List Unit)) := by
   decide +kernel
 
 end Cslib.Language

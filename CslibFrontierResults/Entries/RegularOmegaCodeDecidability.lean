@@ -45,11 +45,10 @@ register_result "regular-omega-code-decidability" where
     at the factor ends of the first factorization. Both conditions are reachability questions in \
     finite automata, giving the computable instances \
     Cslib.Language.instDecidableIsOmegaCodeAccepts and instDecidableIsNegOmegaCodeAccepts for a \
-    finite alphabet (checked by decide +kernel on a small example). The (−ω) case reduces to the \
+    finite alphabet (checked by decide +kernel on {a}, an ω-code, and on {a, aa}, which is not \
+    one). The (−ω) case reduces to the \
     ω case for the reversal, accepted by the subset construction on the reversed transitions \
     (reverseDFA, whose acceptance lemma accepts_reverseDFA is registered in \
     regular-left-decodable-decidability). The theorem assumes |X| > 1 and K ⊆ X⁺; the Lean \
-    statements only need a finite alphabet, and a language containing the empty word gets the \
-    answer no. Not formalized: the \
-    case η = ζ (bi-infinite words), whose witness would also need a test that two periodic \
-    bi-infinite factorizations are not shifts of each other."
+    statements only need a nonempty (Inhabited) finite alphabet, and a language containing the \
+    empty word gets the answer no. Not formalized: the case η = ζ (bi-infinite words)."
