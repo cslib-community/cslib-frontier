@@ -1355,8 +1355,6 @@ end DualBasisLowerBound
 
 section Witnesses
 
-local instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-
 private def evenParity3Code : Submodule (ZMod 2) (Fin 3 → ZMod 2) where
   carrier := {w | w 0 + w 1 + w 2 = 0}
   zero_mem' := by decide
@@ -1418,7 +1416,8 @@ private example :
     rw [hv0]
     decide
   refine ⟨fun ⟨T, hT⟩ => ?_, ⟨⟨PMF.pure ⟨univ, by simp⟩⟩, by norm_num, le_rfl, fun w hw => ?_⟩⟩
-  · have hT' :
+  · have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    have hT' :
         T.IsTwoSidedTester (evenParity3Code : Set (Fin 3 → ZMod 2)) (1 / 4) (1 / 2 - 1 / 4) :=
       (show (1 / 2 - (1 / 4 : ℝ)) = 1 / 4 by norm_num).symm ▸ hT
     exact absurd (T.le_queries_of_separating_local_dualBasis hsep hloc hT') (by decide)
@@ -1437,6 +1436,7 @@ private example :
 /-- Boundary witness exercising repeated coordinate queries in `makeOneSidedTree` and the
 forced-node repeated-query branch of `toCanonical` on both a codeword and a non-codeword. -/
 private example :
+    have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     let T : AdaptiveCodeTester (Fin 3) (ZMod 2) 4 :=
       ⟨PMF.pure (.query 0 fun _ => .query 0 fun _ =>
         .query 1 fun _ => .query 2 fun _ => .ret true)⟩
@@ -1445,6 +1445,7 @@ private example :
       (T.toCanonical evenParity3Code).acceptProb ![1, 0, 0] = 0 := by
   have hmem : (![1, 1, 0] : Fin 3 → ZMod 2) ∈ evenParity3Code :=
     show (![1, 1, 0] : Fin 3 → ZMod 2) 0 + ![1, 1, 0] 1 + ![1, 1, 0] 2 = 0 by decide
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   refine ⟨AdaptiveCodeTester.toOneSided_complete evenParity3Code _ hmem,
     CanonicalLinearTester.complete _ hmem, ?_⟩
   rw [CanonicalLinearTester.acceptProb, ENNReal.toReal_eq_zero_iff]
@@ -1461,7 +1462,7 @@ private example :
     (@of_decide_eq_true _ (Classical.propDecidable _) hQt)
   have hsum : c 0 + c 1 + c 2 = 0 := hc
   rw [hcw 0 (by simp), hcw 1 (by simp), hcw 2 (by simp)] at hsum
-  exact absurd hsum (by decide)
+  simp at hsum
 
 end Witnesses
 
