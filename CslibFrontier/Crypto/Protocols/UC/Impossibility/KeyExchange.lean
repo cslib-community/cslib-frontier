@@ -524,7 +524,8 @@ def keShadowMachine {AdvQ AdvR : Type}
     match q with
     | .inl (i, ()) => pure (some (), (st.1, st.2.setReq i))
     | .inr aq =>
-      (fun x => (x.1.1, (x.1.2, x.2))) <$> keView.runFrom (((S κ ∅).handle aq).run st.1) st.2
+      (fun ((out, stS'), v') => (out, (stS', v'))) <$>
+        keView.runFrom (((S κ ∅).handle aq).run st.1) st.2
 
 private def fkeExecState {AdvQ AdvR : Type}
     (keyGen : ℕ → ProbComp (List Bool)) (dom : ℕ → List Bool → Bool)
