@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Selective.Covering
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
-public import CslibFrontier.Computability.Complexity.Classes.Selective.Fold
 import CslibFrontier.Computability.Complexity.Classes.Selective.Selman
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort

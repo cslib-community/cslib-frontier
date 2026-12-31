@@ -330,27 +330,19 @@ private theorem oracleReplies_congr_of_queryWords
   rw [machine.replayPrefix_oracleReplies g fuel input i, Nat.min_eq_left hi.le] at hq ⊢
   refine (h _ ?_).symm
   let step := machine.answerStep (fun q => [g q.2])
-  suffices hm : ∀ (i fuel : ℕ) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation),
+  suffices hm : ∀ (fuel i : ℕ) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation),
       i < fuel → (machine.pendingQuery (step^[i] cfg)).isSome = true →
         machine.pendingRequest (step^[i] cfg) ∈ queryWordsFrom machine g cfg fuel from
-    hm i fuel _ hi hq
-  intro i
-  induction i with
-  | zero =>
-    intro fuel cfg hi hq
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      simp only [Function.iterate_zero_apply] at hq ⊢
-      rw [queryWordsFrom, ite_eq_left hq]
-      exact List.mem_cons_self
-  | succ i ih =>
-    intro fuel cfg hi hq
-    cases fuel with
-    | zero => omega
-    | succ fuel =>
-      rw [Function.iterate_succ_apply] at hq ⊢
-      have hm := ih fuel (step cfg) (Nat.lt_of_succ_lt_succ hi) hq
+    hm fuel i _ hi hq
+  intro fuel
+  induction fuel with
+  | zero => exact fun _ _ hlt => (Nat.not_lt_zero _ hlt).elim
+  | succ fuel ih =>
+    rintro (_ | i) cfg hi hq
+    · simp only [Function.iterate_zero_apply] at hq ⊢
+      simp [queryWordsFrom, hq]
+    · rw [Function.iterate_succ_apply] at hq ⊢
+      have hm := ih i (step cfg) (Nat.lt_of_succ_lt_succ hi) hq
       rw [queryWordsFrom]
       split
       · exact List.mem_cons_of_mem _ hm
