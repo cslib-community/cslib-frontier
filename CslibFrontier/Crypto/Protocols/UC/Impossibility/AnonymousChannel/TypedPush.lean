@@ -7,9 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel
+public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Defs
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.ZeroError
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Silence
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -45,7 +46,6 @@ computational hardness assumption).
    **every** `fuelR : N`.
 3. **Push-native quantitative trade-off and impossibility (`emitProb_le_typedPush_advantage_add`,
    `deliverProb_sum_le_one_add_typedPush_advantage`,
-   `deliverProb_add_le_one_add_typedPush_advantage`,
    `not_plainAnon_fanon_typedPush_indistinguishableWithin_lt`, `not_typedPush_realizes_fanon`):**
    Combining (1), (2), and the information-theoretic silence bound yields the exact quantitative
    completeness-vs-unlinkability trade-off and asymptotic impossibility against every native push
@@ -79,8 +79,7 @@ Turing machine UC [Canetti2020] is claimed.
   `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_plainAnonPush_permute_senderEmitEnv_eq_false`:
   real-world typed-push execution laws for `senderEmitEnv` and its swapped peer.
 * `Cslib.Crypto.Protocols.UC.TypedPush.emitProb_le_typedPush_advantage_add`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.deliverProb_sum_le_one_add_typedPush_advantage`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.deliverProb_add_le_one_add_typedPush_advantage`:
+  `Cslib.Crypto.Protocols.UC.TypedPush.deliverProb_sum_le_one_add_typedPush_advantage`:
   push-native quantitative trade-offs against every native push simulator.
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_plainAnon_fanon_typedPush_indistinguishableWithin_lt`,
   `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_fanon`: concrete and asymptotic
@@ -527,7 +526,7 @@ public theorem eval_exec_plainAnonPush_senderEmitEnv (P : PlainAnonProtocol n Ms
 /-- Swapped-client real-world typed-push law: outputs `PMF.pure false` at **every** `fuel : N`. -/
 public theorem eval_exec_plainAnonPush_permute_senderEmitEnv_eq_false (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
-    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
+    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     (m : List Bool) (κ : ℕ) (aux : List Bool) (fuel : ℕ) :
     typedPushGame
         (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
@@ -549,7 +548,7 @@ public theorem emitProb_le_typedPush_advantage_add (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
-    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
+    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     (m : List Bool) (κ : ℕ) (aux : List Bool) {fuelR : ℕ} (fuelS : ℕ)
     (hfuelR : ucPullBridgeFuel (sched.length + 2) 1 ≤ fuelR) :
     P.emitProb sched C κ c₁ m ≤
@@ -612,7 +611,7 @@ public theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProt
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
-    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
+    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m) (κ : ℕ) (aux : List Bool)
     {fuelR : ℕ} (fuelS : ℕ) (hfuelR : ucPullBridgeFuel (sched.length + 2) 1 ≤ fuelR) :
     ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j) ≤
@@ -632,69 +631,10 @@ public theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProt
             (fanonPushSystem n reqDom repDom κ C S
               (ucEnvComp (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) κ))
             aux fuelS)) :=
-  (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched
-    (fun st hm => by
-      have h := hsched st hm
-      cases st with
-      | clientInput _ | deliverClient _ => trivial
-      | otherInput _ _ => exact h.1
-      | deliverOther _ _ => exact h)
-    hinj).trans <|
+  (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched hinj).trans <|
     add_le_add le_rfl (Finset.sum_le_sum fun j _ =>
       emitProb_le_typedPush_advantage_add P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched
         (m j) κ aux fuelS hfuelR)
-
-/-- Two-payload specialization of `deliverProb_sum_le_one_add_typedPush_advantage`. -/
-public theorem deliverProb_add_le_one_add_typedPush_advantage (P : PlainAnonProtocol n Msg)
-    (reqDom repDom : ℕ → List Bool → Bool)
-    (S : FanonPushSimulator n
-      (RoutedNetQ (n + 1) AnonInput (PlainAnonNetQ n Msg))
-      (RoutedNetR AnonOutput (PlainAnonNetR n Msg)))
-    (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
-    (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
-    (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
-    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
-    {m₀ m₁ : List Bool} (hm : m₀ ≠ m₁) (κ : ℕ) (aux : List Bool)
-    {fuelR : ℕ} (fuelS : ℕ) (hfuelR : ucPullBridgeFuel (sched.length + 2) 1 ≤ fuelR) :
-    P.deliverProb sched C κ c₁ m₀ + P.deliverProb sched C κ c₁ m₁ ≤
-      1 +
-      Game.advantage
-        (typedPushGame
-          (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
-            (senderEmitEnv sched c₁ m₀) κ) aux fuelR)
-        (typedPushGame
-          (fanonPushSystem n reqDom repDom κ C S (ucEnvComp (senderEmitEnv sched c₁ m₀) κ))
-          aux fuelS) +
-      Game.advantage
-        (typedPushGame
-          (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
-            (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m₀)) κ) aux fuelR)
-        (typedPushGame
-          (fanonPushSystem n reqDom repDom κ C S
-            (ucEnvComp (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m₀)) κ))
-          aux fuelS) +
-      Game.advantage
-        (typedPushGame
-          (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
-            (senderEmitEnv sched c₁ m₁) κ) aux fuelR)
-        (typedPushGame
-          (fanonPushSystem n reqDom repDom κ C S (ucEnvComp (senderEmitEnv sched c₁ m₁) κ))
-          aux fuelS) +
-      Game.advantage
-        (typedPushGame
-          (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
-            (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m₁)) κ) aux fuelR)
-        (typedPushGame
-          (fanonPushSystem n reqDom repDom κ C S
-            (ucEnvComp (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m₁)) κ))
-          aux fuelS) := by
-  let m : Fin 2 → List Bool := ![m₀, m₁]
-  have hinj : Function.Injective m := by
-    intro i j hij
-    fin_cases i <;> fin_cases j <;> simp_all [m, hm.symm]
-  have h := deliverProb_sum_le_one_add_typedPush_advantage P reqDom repDom S C hc₁0 hc₂0 hne
-    hc₁C hc₂C sched hsched hinj κ aux fuelS hfuelR
-  simpa only [Fin.sum_univ_two, m, Matrix.cons_val_zero, Matrix.cons_val_one, add_assoc] using h
 
 /-- **Concrete push-native `Game.IndistinguishableWithin` refutation:** against every native push
 simulator `S`, every ideal fuel schedule `fuelS`, and every real fuel `fuelR >= ucPullBridgeFuel
@@ -707,7 +647,7 @@ public theorem not_plainAnon_fanon_typedPush_indistinguishableWithin_lt
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
-    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
+    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     {κ : ℕ} (aux : List Bool) (fuelR fuelS : ℕ → ℕ)
     (hfuelR : ucPullBridgeFuel (sched.length + 2) 1 ≤ fuelR κ)
@@ -749,7 +689,7 @@ public theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
-    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
+    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₂)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m)
     {c : ℝ≥0} (hc : 0 < c)
     (hcomplete : ∀ᶠ κ in Filter.atTop, 1 + c ≤ ∑ j : Fin k, P.deliverProb sched C κ c₁ (m j)) :
@@ -851,7 +791,7 @@ private example :
                   (fanonPushSystem 2 dom dom κ C' (S κ C') (ucEnvComp Z κ)) z
                   (fuelS C' pZ κ z fuelR)) ≤ ν κ) := by
   intro P dom
-  have hsched : ∀ st ∈ ([.deliverClient 0] : List (AnonSchedStep 2)), st.Valid 1 2 := by
+  have hsched : ∀ st ∈ ([.deliverClient 0] : List (AnonSchedStep 2)), st.Valid 2 := by
     intro st hm
     simp only [List.mem_singleton] at hm
     subst hm
@@ -870,11 +810,11 @@ private example :
       (κ := 0) [] (fun _ => 13) fuelS (by decide)
       (fun κ' q Z => OracleComp.IsQueryBounded (Z κ' []) q) (fun _ _ => (1 : ℝ≥0) / 5) 3
       (fun j => isQueryBounded_senderEmitEnv [.deliverClient 0] 1 (m j) 0 [])
-      (fun j => isQueryBounded_permuteEnv _
-        (isQueryBounded_senderEmitEnv [.deliverClient 0] 1 (m j) 0 []))
+      (fun j => by simpa only [Polynomial.eval_C, List.length_singleton] using
+        (senderEmitEnv_polyBounded [.deliverClient 0] 1 (m j)).permuteEnv _ 0 [])
       (by rw [hcomp 0]; norm_num),
-    not_typedPush_realizes_fanon P dom dom ∅ (by decide) (by decide) (by decide) (by decide)
-      (by decide) [.deliverClient 0] hsched hinj (c := 1) zero_lt_one
+    not_typedPush_realizes_fanon P dom dom ∅ (c₁ := 1) (by decide) (by decide) (by decide)
+      (by decide) (by decide) [.deliverClient 0] hsched hinj (c := 1) zero_lt_one
       (Filter.Eventually.of_forall fun κ => by rw [hcomp κ]; norm_num)⟩
 
 end Cslib.Crypto.Protocols.UC.TypedPush

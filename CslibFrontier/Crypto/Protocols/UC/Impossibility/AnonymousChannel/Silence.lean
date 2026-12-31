@@ -20,9 +20,8 @@ import CslibFrontier.Tactic.UpdateSimp
 This module proves the no-communication (silence) inequality used by
 `CslibFrontier/Crypto/Protocols/UC/Impossibility/AnonymousChannel.lean`: in any plain-model
 distributed protocol `P : PlainAnonProtocol n Msg` over a sender-tagged point-to-point network,
-for any static corruption set `C`, any client `c != 0`, any multi-round schedule `sched` whose
-`otherInput` and `deliverOther` steps avoid `c`, and any `k` pairwise-distinct request payloads
-`m : Fin k -> List Bool`,
+for any static corruption set `C`, any client `c != 0`, any multi-round schedule `sched`, and any
+`k` pairwise-distinct request payloads `m : Fin k -> List Bool`,
 
 `sum_j P.deliverProb sched C kappa c (m j) <= 1 + sum_j P.emitProb sched C kappa c (m j)`.
 
@@ -41,8 +40,6 @@ computational hardness assumption).
   emission probability.
 * `Cslib.Crypto.Protocols.UC.deliverProb_sum_le_one_add_emitProb`: `k`-payload information-theoretic
   silence (no-communication) bound.
-* `Cslib.Crypto.Protocols.UC.deliverProb_add_le_one_add_emitProb`: 2-payload specialization for
-  `m0 != m1`.
 -/
 
 public section
@@ -68,12 +65,15 @@ private def AgreeOffClient (P : PlainAnonProtocol n Msg) (c : Fin (n + 1))
   (∀ j, j ≠ c → s₁.net.inbox j = s₂.net.inbox j) ∧
   (∀ j, j ≠ c → s₁.net.outbox j = s₂.net.outbox j)
 
-private def stripClientSched : List (AnonSchedStep n) → List (AnonSchedStep n)
+private def stripClientSched (c : Fin (n + 1)) :
+    List (AnonSchedStep n) → List (AnonSchedStep n)
   | [] => []
-  | .clientInput _ :: rest => stripClientSched rest
-  | .deliverClient _ :: rest => stripClientSched rest
-  | .otherInput j x :: rest => .otherInput j x :: stripClientSched rest
-  | .deliverOther src idx :: rest => .deliverOther src idx :: stripClientSched rest
+  | .clientInput _ :: rest => stripClientSched c rest
+  | .deliverClient _ :: rest => stripClientSched c rest
+  | .otherInput j x :: rest =>
+    if j = c then stripClientSched c rest else .otherInput j x :: stripClientSched c rest
+  | .deliverOther src idx :: rest =>
+    if src = c then stripClientSched c rest else .deliverOther src idx :: stripClientSched c rest
 
 private noncomputable def pollIssuerOut (P : PlainAnonProtocol n Msg) (C : Finset (Fin (n + 1)))
     (κ : ℕ) (s : PlainState P) : PMF (Option AnonOutput) :=
@@ -89,7 +89,7 @@ private noncomputable def runSilentEnd (P : PlainAnonProtocol n Msg) (C : Finset
     (κ : ℕ) (c : Fin (n + 1)) (sched : List (AnonSchedStep n)) (s : PlainState P) :
     PMF (PlainState P) :=
   (Machine.closeEval ((PlainRouter P C κ).runFrom
-    (runAnonSched (Msg := Msg) c (stripClientSched sched)) s)).map Prod.snd
+    (runAnonSched (Msg := Msg) c (stripClientSched c sched)) s)).map Prod.snd
 
 private theorem outbox_nonempty_monotone_end (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) (κ : ℕ) (c : Fin (n + 1)) (sched : List (AnonSchedStep n))
@@ -252,28 +252,21 @@ private theorem quietPoll_eq_zero_of_nonempty (P : PlainAnonProtocol n Msg)
 private theorem quiet_runSchedEnd_le_silent (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) (κ : ℕ) {c : Fin (n + 1)} (hc0 : c ≠ 0)
     (sched : List (AnonSchedStep n))
-    (hsched : ∀ st ∈ sched, match st with
-      | .otherInput j _ => j ≠ c
-      | .deliverOther src _ => src ≠ c
-      | _ => True)
     (E : Option AnonOutput → Bool) {s₁ s₂ : PlainState P} (hag : AgreeOffClient P c s₁ s₂) :
     ((Machine.closeEval ((PlainRouter P C κ).runFrom (runAnonSched (Msg := Msg) c sched) s₁)).bind
       fun x => quietPoll P C κ c E x.2) true ≤
       ((Machine.closeEval ((PlainRouter P C κ).runFrom
-        (runAnonSched (Msg := Msg) c (stripClientSched sched)) s₂)).bind
+        (runAnonSched (Msg := Msg) c (stripClientSched c sched)) s₂)).bind
         fun x => (pollIssuerOut P C κ x.2).map E) true := by
   induction sched generalizing s₁ s₂ with
   | nil =>
     uc_norm [stripClientSched, runAnonSched, quietPoll, hag.1, pollIssuerOut]
     exact quiet_step_otherParty P C κ hc0.symm .pollReq hag _ _ fun _ _ _ _ => le_rfl
   | cons st rest ih =>
-    have hrest : ∀ st' ∈ rest, match st' with
-        | .otherInput j _ => j ≠ c | .deliverOther src _ => src ≠ c | _ => True :=
-      fun st' hm => hsched st' (List.mem_cons_of_mem _ hm)
     cases st with
     | clientInput x =>
       uc_norm [stripClientSched, runAnonSched, queryParty]
-      exact quiet_clientStep_le P C κ c x hag _ _ (fun _ hag₁ => ih hrest hag₁) fun st₁ hne => by
+      exact quiet_clientStep_le P C κ c x hag _ _ (fun _ hag₁ => ih hag₁) fun st₁ hne => by
         have hq := quietPoll_eq_zero_of_nonempty P C κ c E rest st₁ hne
         uc_norm [runSchedEnd] at hq
         exact hq
@@ -281,16 +274,32 @@ private theorem quiet_runSchedEnd_le_silent (P : PlainAnonProtocol n Msg)
       uc_norm [stripClientSched, runAnonSched, queryAdv, PlainRouter]
       rw [plainAnon_handle_net]
       uc_norm [plainAnonNetStep, hag.1]
-      exact ih hrest hag
+      exact ih hag
     | otherInput j x =>
-      uc_norm [stripClientSched, runAnonSched, queryParty]
-      exact quiet_step_otherParty P C κ (hsched _ (List.mem_cons_self ..)) x hag _ _
-        fun _ _ _ hag' => ih hrest hag'
+      by_cases hjc : j = c
+      · subst hjc
+        simp only [stripClientSched, ↓reduceIte]
+        uc_norm [runAnonSched, queryParty]
+        exact quiet_clientStep_le P C κ j x hag _ _ (fun _ hag₁ => ih hag₁) fun st₁ hne => by
+          have hq := quietPoll_eq_zero_of_nonempty P C κ j E rest st₁ hne
+          uc_norm [runSchedEnd] at hq
+          exact hq
+      · simp only [stripClientSched, hjc, ↓reduceIte]
+        uc_norm [runAnonSched, queryParty]
+        exact quiet_step_otherParty P C κ hjc x hag _ _ fun _ _ _ hag' => ih hag'
     | deliverOther src idx =>
-      uc_norm [stripClientSched, runAnonSched, queryAdv, PlainRouter]
-      rw [plainAnon_handle_net, plainAnon_handle_net]
-      uc_norm
-      exact ih hrest (agreeOffClient_deliverOther P (hsched _ (List.mem_cons_self ..)) idx hag)
+      by_cases hsc : src = c
+      · subst hsc
+        simp only [stripClientSched, ↓reduceIte]
+        uc_norm [runAnonSched, queryAdv, PlainRouter]
+        rw [plainAnon_handle_net]
+        uc_norm [plainAnonNetStep, hag.1]
+        exact ih hag
+      · simp only [stripClientSched, hsc, ↓reduceIte]
+        uc_norm [runAnonSched, queryAdv, PlainRouter]
+        rw [plainAnon_handle_net, plainAnon_handle_net]
+        uc_norm
+        exact ih (agreeOffClient_deliverOther P hsc idx hag)
 
 /-- `m`-independent distribution of issuer `0`'s output when client `c`'s steps are omitted from
 `sched`. -/
@@ -330,12 +339,7 @@ private theorem eval_senderEmitEnv_eq (P : PlainAnonProtocol n Msg) (C : Finset 
 silent issuer match probability plus client `c`'s packet-emission probability. -/
 theorem deliverProb_le_silent_add_emitProb (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) (κ : ℕ) {c : Fin (n + 1)} (hc0 : c ≠ 0)
-    (sched : List (AnonSchedStep n))
-    (hsched : ∀ st ∈ sched, match st with
-      | .otherInput j _ => j ≠ c
-      | .deliverOther src _ => src ≠ c
-      | _ => True)
-    (m : List Bool) :
+    (sched : List (AnonSchedStep n)) (m : List Bool) :
     P.deliverProb sched C κ c m ≤
       Game.succProbability ((silentIssuerDist P C κ c sched).map (isReqPayload m)) +
       P.emitProb sched C κ c m := by
@@ -363,16 +367,8 @@ theorem deliverProb_le_silent_add_emitProb (P : PlainAnonProtocol n Msg)
     ⟨hnet₀, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩ _ _
     (fun _ hag₁ => by
       uc_norm [runSchedEnd, runSilentEnd]
-      exact quiet_runSchedEnd_le_silent P C κ hc0 sched hsched (isReqPayload m) hag₁)
+      exact quiet_runSchedEnd_le_silent P C κ hc0 sched (isReqPayload m) hag₁)
     (fun st₁ hne => quietPoll_eq_zero_of_nonempty P C κ c (isReqPayload m) sched st₁ hne)
-
-private theorem sum_tsum_ennreal {ι α : Type*} (s : Finset ι) (f : ι → α → ℝ≥0∞) :
-    ∑ i ∈ s, ∑' a, f i a = ∑' a, ∑ i ∈ s, f i a := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert i s hi ih =>
-    simp only [Finset.sum_insert hi, ih, tsum_add]
 
 private theorem sum_succProbability_isReqPayload_le_one {k : ℕ} (μ : PMF (Option AnonOutput))
     {m : Fin k → List Bool} (hinj : Function.Injective m) :
@@ -380,7 +376,7 @@ private theorem sum_succProbability_isReqPayload_le_one {k : ℕ} (μ : PMF (Opt
   rw [← ENNReal.coe_le_coe]
   push_cast
   simp only [Game.coe_succProbability_ennreal, PMF.map_apply]
-  rw [sum_tsum_ennreal]
+  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
   refine (tsum_le_tsum fun out => ?_).trans (PMF.tsum_coe μ).le
   cases out with
   | none => simp [isReqPayload]
@@ -408,10 +404,6 @@ probabilities. -/
 theorem deliverProb_sum_le_one_add_emitProb (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) (κ : ℕ) {c : Fin (n + 1)} (hc0 : c ≠ 0)
     (sched : List (AnonSchedStep n))
-    (hsched : ∀ st ∈ sched, match st with
-      | .otherInput j _ => j ≠ c
-      | .deliverOther src _ => src ≠ c
-      | _ => True)
     {k : ℕ} {m : Fin k → List Bool} (hinj : Function.Injective m) :
     ∑ j : Fin k, P.deliverProb sched C κ c (m j) ≤
       1 + ∑ j : Fin k, P.emitProb sched C κ c (m j) := by
@@ -421,31 +413,13 @@ theorem deliverProb_sum_le_one_add_emitProb (P : PlainAnonProtocol n Msg)
             ((silentIssuerDist P C κ c sched).map (isReqPayload (m j))) +
           P.emitProb sched C κ c (m j)) :=
         Finset.sum_le_sum fun j _ =>
-          deliverProb_le_silent_add_emitProb P C κ hc0 sched hsched (m j)
+          deliverProb_le_silent_add_emitProb P C κ hc0 sched (m j)
     _ = (∑ j : Fin k, Game.succProbability
             ((silentIssuerDist P C κ c sched).map (isReqPayload (m j)))) +
           ∑ j : Fin k, P.emitProb sched C κ c (m j) := Finset.sum_add_distrib
     _ ≤ 1 + ∑ j : Fin k, P.emitProb sched C κ c (m j) :=
       add_le_add (sum_succProbability_isReqPayload_le_one (silentIssuerDist P C κ c sched) hinj)
         le_rfl
-
-/-- Two-payload specialization of `deliverProb_sum_le_one_add_emitProb` for `m0 != m1`. -/
-theorem deliverProb_add_le_one_add_emitProb (P : PlainAnonProtocol n Msg)
-    (C : Finset (Fin (n + 1))) (κ : ℕ) {c : Fin (n + 1)} (hc0 : c ≠ 0)
-    (sched : List (AnonSchedStep n))
-    (hsched : ∀ st ∈ sched, match st with
-      | .otherInput j _ => j ≠ c
-      | .deliverOther src _ => src ≠ c
-      | _ => True)
-    {m₀ m₁ : List Bool} (hm : m₀ ≠ m₁) :
-    P.deliverProb sched C κ c m₀ + P.deliverProb sched C κ c m₁ ≤
-      1 + P.emitProb sched C κ c m₀ + P.emitProb sched C κ c m₁ := by
-  let m : Fin 2 → List Bool := ![m₀, m₁]
-  have hinj : Function.Injective m := by
-    intro i j hij
-    fin_cases i <;> fin_cases j <;> simp_all [m, hm.symm]
-  have h := deliverProb_sum_le_one_add_emitProb P C κ hc0 sched hsched hinj
-  simpa only [Fin.sum_univ_two, m, Matrix.cons_val_zero, Matrix.cons_val_one, add_assoc] using h
 
 end Silence
 

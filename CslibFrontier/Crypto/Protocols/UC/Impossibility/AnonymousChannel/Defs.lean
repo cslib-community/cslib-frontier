@@ -51,8 +51,7 @@ computational hardness assumption).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_senderEmitEnv`,
-  `Cslib.Crypto.Protocols.UC.senderEmitEnv_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.isQueryBounded_permuteEnv`: exact `sched.length + 2` query budgets.
+  `Cslib.Crypto.Protocols.UC.senderEmitEnv_polyBounded`: exact `sched.length + 2` query budgets.
 * `Cslib.Crypto.Protocols.UC.directPlainAnonProtocol_deliverProb_eq_one`,
   `Cslib.Crypto.Protocols.UC.directPlainAnonProtocol_emitProb_eq_one`: exact completeness `1` and
   emission `1` certificates for `directPlainAnonProtocol`.
@@ -172,15 +171,11 @@ public inductive AnonSchedStep (n : ℕ) : Type
   | deliverOther (src : Fin (n + 1)) (idx : ℕ)
   deriving DecidableEq, Repr
 
-/-- Validity of a schedule step for distinct clients `(c1, c2)`: non-client steps (`otherInput`,
-`deliverOther`) avoid `c1` (so off-client agreement in `Silence.lean` is preserved across
-`deliverOther` steps), and `otherInput` also avoids `c2` so swapping `c1 <-> c2` never activates
-`c1`. -/
-@[expose] public def AnonSchedStep.Valid {n : ℕ} (c₁ c₂ : Fin (n + 1)) : AnonSchedStep n → Prop
-  | .clientInput _ => True
-  | .otherInput j _ => j ≠ c₁ ∧ j ≠ c₂
-  | .deliverClient _ => True
-  | .deliverOther src _ => src ≠ c₁
+/-- Validity of a schedule step for idle peer `c2`: `otherInput j _` avoids `c2` so swapping
+`c1 <-> c2` never activates `c1` via `Equiv.swap c1 c2 c2 = c1`. -/
+@[expose] public def AnonSchedStep.Valid {n : ℕ} (c₂ : Fin (n + 1)) : AnonSchedStep n → Prop
+  | .otherInput j _ => j ≠ c₂
+  | _ => True
 
 /-- Execute a multi-round schedule `sched` for designated client `c` against the dummy-adversary
 interface of a plain-model anonymous-channel protocol. -/
@@ -305,14 +300,6 @@ public theorem senderEmitEnv_polyBounded {n : ℕ} {Msg : Type} (sched : List (A
     (senderEmitEnv (Msg := Msg) sched c m).PolyBounded (Polynomial.C (sched.length + 2)) :=
   fun κ z => by
     simpa only [Polynomial.eval_C] using isQueryBounded_senderEmitEnv (Msg := Msg) sched c m κ z
-
-/-- Permuting party identities via `permuteEnv sigma` preserves pointwise `IsQueryBounded`. -/
-public theorem isQueryBounded_permuteEnv {n : ℕ} {In Out AdvQ AdvR : Type}
-    (σ : Equiv.Perm (Fin n)) {Z : Environment n In Out AdvQ AdvR} {κ q : ℕ} {z : List Bool}
-    (hZ : OracleComp.IsQueryBounded (Z κ z) q) :
-    OracleComp.IsQueryBounded (permuteEnv σ Z κ z) q :=
-  OracleComp.IsCostBounded.interpret
-    (fun | .inl _ | .inr (.inl _) | .inr (.inr _) => .query _) hZ
 
 /-! ### Single-step routing interface lemmas -/
 

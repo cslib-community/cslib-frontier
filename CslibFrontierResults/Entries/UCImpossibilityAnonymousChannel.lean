@@ -26,7 +26,6 @@ register_result "uc-impossibility-anonymous-channel-defs" where
   theorems := [
     isQueryBounded_senderEmitEnv,
     senderEmitEnv_polyBounded,
-    isQueryBounded_permuteEnv,
     directPlainAnonProtocol_deliverProb_eq_one,
     directPlainAnonProtocol_emitProb_eq_one
   ]
@@ -35,10 +34,10 @@ register_result "uc-impossibility-anonymous-channel-defs" where
     theorem claimed; no computational hardness assumption) defining PlainAnonProtocol over a \
     sender-tagged point-to-point network with independent per-party initialization and empty \
     initial network state, single-active-client multi-round schedules (AnonSchedStep), the \
-    (sched.length + 2)-query traffic-analysis environment senderEmitEnv, query-budget \
-    preservation under permuteEnv, and the perfectly complete direct forwarding witness \
-    directPlainAnonProtocol. Static corruptions, fixed n + 1 parties, single session, pull-port \
-    execution; no equivalence with interactive Turing machine UC (Canetti2020) is claimed."
+    (sched.length + 2)-query traffic-analysis environment senderEmitEnv, and the perfectly \
+    complete direct forwarding witness directPlainAnonProtocol. Static corruptions, fixed n + 1 \
+    parties, single session, pull-port execution; no equivalence with interactive Turing machine \
+    UC (Canetti2020) is claimed."
 
 open Cslib.Crypto.Protocols.UC in
 register_result "uc-impossibility-anonymous-channel-silence" where
@@ -49,15 +48,14 @@ register_result "uc-impossibility-anonymous-channel-silence" where
   sources := []
   theorems := [
     deliverProb_le_silent_add_emitProb,
-    deliverProb_sum_le_one_add_emitProb,
-    deliverProb_add_le_one_add_emitProb
+    deliverProb_sum_le_one_add_emitProb
   ]
   review := .recorded
   scope := "Independent library formulation (original := true, sources := []; no external theorem \
     claimed; no computational hardness assumption). For any (n + 1)-party PlainAnonProtocol over \
     a sender-tagged point-to-point network with independent party initialization and empty initial \
-    network state, any static corruption set C, any client c != 0, any multi-round schedule sched \
-    whose otherInput and deliverOther steps avoid c, and any k pairwise-distinct payloads, \
+    network state, any static corruption set C, any client c != 0, any multi-round schedule sched, \
+    and any k pairwise-distinct payloads, \
     sum_j deliverProb P sched C kappa c (m j) <= 1 + sum_j emitProb P sched C kappa c (m j). \
     Static corruptions, fixed n + 1 parties, single session, pull-port execution; no equivalence \
     with interactive Turing machine UC (Canetti2020) is claimed."
@@ -73,9 +71,7 @@ register_result "uc-impossibility-anonymous-channel-plain-model" where
     eval_exec_real_permute_senderEmitEnv_eq_false,
     emitProb_le_advantage_add,
     deliverProb_sum_le_one_add_advantage,
-    deliverProb_add_le_one_add_advantage,
     deliverProb_sum_le_of_indistinguishableWithin,
-    deliverProb_add_le_of_indistinguishableWithin,
     not_emulatesDummyWithin_fanon,
     not_realizesWithin_fanon,
     not_realizes_fanon,
@@ -87,7 +83,7 @@ register_result "uc-impossibility-anonymous-channel-plain-model" where
   scope := "Independent library formulation (original := true, sources := []; no external theorem \
     claimed; no computational hardness assumption). Combines passive sender-linking via \
     permuteEnv (Equiv.swap c1 c2) (exact 0 emission probability in the real world vs exact \
-    invariance in fanon) with the silence bound to establish quantitative k-payload and 2-payload \
+    invariance in fanon) with the silence bound to establish quantitative k-payload \
     completeness-vs-unlinkability trade-offs and concrete/asymptotic UC impossibility under \
     Game.IndistinguishableWithin, UC.EmulatesDummyWithin, UC.RealizesWithin, UC.Realizes, \
     UC.Computational.ConcreteWitness, and UC.Computational.Close. Applies to single-active-client \
@@ -111,7 +107,6 @@ register_result "uc-impossibility-anonymous-channel-typedpush" where
     fanonPushSystem_clientPerm_indistinguishableWithin,
     emitProb_le_typedPush_advantage_add,
     deliverProb_sum_le_one_add_typedPush_advantage,
-    deliverProb_add_le_one_add_typedPush_advantage,
     not_plainAnon_fanon_typedPush_indistinguishableWithin_lt,
     not_typedPush_realizes_fanon
   ]
