@@ -627,8 +627,8 @@ noncomputable def antiCorrelationHonestRefereeStrategy (k : ℕ) [NeZero k] (hk 
 
 /-- Pointwise evaluation of `antiCorrelationHonestRefereeStrategy` on supported queries. -/
 @[simp]
-theorem antiCorrelationHonestRefereeStrategy_answers (n : ℕ) (hk : 2 ≤ n + 2) (ℓ : Fin (n + 2)) :
-    (antiCorrelationHonestRefereeStrategy (n + 2) hk).answers (antiCorrelationQuestion ℓ) =
+theorem antiCorrelationHonestRefereeStrategy_answers (n : ℕ) (ℓ : Fin (n + 2)) :
+    (antiCorrelationHonestRefereeStrategy (n + 2) (by omega)).answers (antiCorrelationQuestion ℓ) =
       (Probability.PMF.uniformOfFintype (Equiv.Perm (Fin (n + 1)))).map fun σ i =>
         if hi : i ∈ ({ℓ}ᶜ : Finset (Fin (n + 2))) then
           σ ((Fin.succAboveOrderIso ℓ).symm ⟨i, hi⟩)
