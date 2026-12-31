@@ -23,7 +23,7 @@ Schnorr signatures, interleaved CCA equivalence, and Rabin/square-root factoring
 -/
 
 register_result "boneh-franklin-basicident-selective-rom-security" where
-  title := "Selective-ID ROM security of target-group Boneh–Franklin BasicIdent from Decision BDH"
+  title := "Selective-ID ROM security of target-group Boneh-Franklin BasicIdent from Decision BDH"
   topic := "cryptography"
   original := true
   sources := []
@@ -33,17 +33,17 @@ register_result "boneh-franklin-basicident-selective-rom-security" where
   ]
   review := .recorded
   scope := "Library-original selective-ID, target-group-message variant of word-level \
-    Boneh–Franklin BasicIdent over any PairingGroupFamily P, polynomial-time canonical \
+    Boneh-Franklin BasicIdent over any BiDecodablePairingGroupFamily P, polynomial-time canonical \
     target-group membership predicate cm : CanonicalElemMembership P.GT.toFamily, and \
     group-parameter generator setupGen : ℕ → ProbComp P.G₀.Desc. Proves \
-    BFSelectiveROMSecure P cm setupGen (pre-setup target commitment, single exact lazy oracle \
-    H₁ : ID → G₁, canonical target-group message admissibility without an equal-word-length \
-    restriction, and P.G₀.sampleExp exponent sampling) directly under \
-    PairingGroupFamily.DecisionBDH via certified uniform strict-PPT reduction \
-    bfDBDHDistinguisher; concrete bound advantage_bfSelectiveROMGame_dbdhReal_le gives \
-    (B + 2) / 2 ^ n whenever Q₁ (n + L) + Q₂ (n + L) ≤ B * 2 ^ L. Distinct from \
-    Boneh–Franklin (2003) §4.1 Theorem 4.1 (adaptive IND-ID-CPA under CBDH with two ROs) and \
-    Boneh–Shoup (v0.6) Theorem 15.6."
+    BFSelectiveROMSecure P cm setupGen (pre-setup target commitment, single exact lazy nonzero \
+    oracle H₁ : ID → G₁ \\ {0}, canonical G₀/G₁/GT subgroup, non-identity, and pair-framing \
+    validation without an equal-word-length restriction, and P.G₀.sampleNonzeroExp nonzero \
+    master-secret and encryption-coin sampling) directly under PairingGroupFamily.DecisionBDH via \
+    certified uniform strict-PPT reduction bfDBDHDistinguisher; concrete bound \
+    advantage_bfSelectiveROMGame_dbdhReal_le gives (B + 2) / 2 ^ n + 3 * E[1 / q] whenever \
+    Q₁ (n + L) + Q₂ (n + L) ≤ B * 2 ^ L. Distinct from Boneh-Franklin (2003) §4.1 Theorem 4.1 \
+    (adaptive IND-ID-CPA under CBDH with two ROs) and Boneh-Shoup (v0.6) Theorem 15.6."
 
 section
 open Cslib.Crypto.PrimeOrderGroupFamily
@@ -135,7 +135,7 @@ register_result "elgamal-multi-user-adaptive-ind-cpa" where
     schedule d : ℕ → F.Desc, proves tight adaptive left-or-right oracle multi-user, \
     multi-challenge IND-CPA security for executable ProbComp multiplicative group-element \
     ElGamal (messages validated by F.isElem; user keys generated via F.sampleNonzeroExp and \
-    ciphertexts via F.elGamalEncryptProb) under F.DDH (PMF.pure ∘ d) against uniform \
+    ciphertexts via F.elGamalEncryptProb F.isElem) under F.DDH (PMF.pure ∘ d) against uniform \
     IsOraclePPT adversaries (motivated by Bellare-Boldyreva-Micali 2000 via Boneh-Shoup \
     Exercises 10.8, 10.9, and 10.11). The oracle adaptiveElGamalProbReply looks up \
     pks[qry.userIdx]? and fails closed with pure [] whenever pks.length ≤ qry.userIdx or \
@@ -146,7 +146,8 @@ register_result "elgamal-multi-user-adaptive-ind-cpa" where
     Concrete bound advantage_multiUserAdaptiveProbGame_le_ddh achieves factor-2 two-world \
     advantage without users * challenges hybrid loss plus additive \
     2 * (1 / q + 2 * users * (1 + 2 * challenges) / 2 ^ n) + \
-    2 * (users / q + (users + challenges) / 2 ^ n) sampling slack (q = F.order (d n))."
+    2 * ((users + challenges) / q + (users + challenges) / 2 ^ n) sampling slack \
+    (q = F.order (d n))."
 
 register_result "bbs-linear-encryption-dlin-ind-cpa" where
   title := "Boneh–Boyen–Shacham Linear Encryption achieves IND-CPA security under DLIN"
