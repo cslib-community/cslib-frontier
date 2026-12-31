@@ -17,9 +17,11 @@ import CslibFrontier.Computability.PCP.KPlayerXOR.ParallelRepetition
 import CslibFrontier.Computability.PCP.ParallelRepetition
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.SupportEval
+import CslibFrontier.Probability.IID.Fintype
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.Product.Split
 
 /-!
 # Bridges and canonical benchmarks for `k`-player one-round nonlocal games
@@ -96,9 +98,10 @@ interfaces in `CslibFrontier` and defines two canonical three-player and `k`-pla
 * [K. Mittal, *Exponential Parallel Repetition for All Multiplayer Games: An Exposition*
   (unrefereed ECCC preprint TR26-372)][Mittal2026]
 * Builds on `CslibFrontier.Computability.PCP.TwoProverGame.Anchoring` authored by
-  Christian Reitwiessner and discrete probability modules in `CslibFrontier.Probability.PMF.*`
-  authored by Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Samuel Schlesinger, and
-  Renfei Zhou.
+  Christian Reitwiessner, `CslibFrontier.Probability.IID.Fintype` authored by Samuel Schlesinger
+  and Abdulrahman Diaa, `CslibFrontier.Languages.Probabilistic.SupportEval` authored by
+  Renfei Zhou, and `CslibFrontier.Probability.PMF.*` authored by Josha Dekker, Devon Tuma,
+  Kexing Ying, Karn Seth, Samuel Schlesinger, and Renfei Zhou.
 -/
 
 public section
@@ -171,31 +174,6 @@ theorem toTwoProverGame_ofTwoProverGame {X Y : Type u} {A B : Type v} (G : TwoPr
       funext fun ⟨_, _⟩ => rfl
     rw [hcomp, PMF.map_id]
 
-/-- Reindexing an iterated real `ciSup` over a product type along an equivalence `α × β ≃ γ` when
-the objective is bounded above by `1`. -/
-private theorem ciSup_prod_eq_of_equiv {α β γ : Type*} (e : α × β ≃ γ) (g : γ → ℝ)
-    (h1 : ∀ c, g c ≤ 1) :
-    (⨆ a : α, ⨆ b : β, g (e (a, b))) = ⨆ c : γ, g c := by
-  by_cases hα : Nonempty α
-  · by_cases hβ : Nonempty β
-    · have : Nonempty γ := ⟨e (Classical.choice hα, Classical.choice hβ)⟩
-      refine le_antisymm
-        (ciSup_le fun a => ciSup_le fun b =>
-          le_ciSup (f := g) ⟨1, Set.forall_mem_range.mpr h1⟩ (e (a, b)))
-        (ciSup_le fun c => ?_)
-      have hb : BddAbove (Set.range fun a : α => ⨆ b : β, g (e (a, b))) :=
-        ⟨1, Set.forall_mem_range.mpr fun a => ciSup_le fun b => h1 _⟩
-      have hb' : BddAbove (Set.range fun b : β => g (e ((e.symm c).1, b))) :=
-        ⟨1, Set.forall_mem_range.mpr fun b => h1 _⟩
-      exact ((congrArg g (e.apply_symm_apply c)).symm.le.trans (le_ciSup hb' (e.symm c).2)).trans
-        (le_ciSup hb (e.symm c).1)
-    · have : IsEmpty β := not_nonempty_iff.mp hβ
-      have : IsEmpty γ := e.symm.isEmpty
-      simp [ciSup_const]
-  · have : IsEmpty α := not_nonempty_iff.mp hα
-    have : IsEmpty γ := e.symm.isEmpty
-    simp
-
 /-- `toTwoProverGame` preserves deterministic winning probabilities. -/
 private theorem winProb_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Type v}
     (G : KPlayerGame (Fin 2) Q A) (ha : Q 0 → A 0) (hb : Q 1 → A 1) :
@@ -216,10 +194,12 @@ private theorem winProb_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Ty
 theorem value_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Type v}
     (G : KPlayerGame (Fin 2) Q A) :
     (toTwoProverGame G).value = G.value := by
+  let stratEquiv := (piFinTwoEquiv fun i : Fin 2 => Q i → A i).symm
   rw [TwoProverGame.value, value_eq]
   simp_rw [winProb_toTwoProverGame]
-  exact ciSup_prod_eq_of_equiv (piFinTwoEquiv fun i : Fin 2 => Q i → A i).symm G.winProb
-    G.winProb_le_one
+  exact (ciSup_prod (f := fun p => G.winProb (stratEquiv p))
+    ⟨1, Set.forall_mem_range.mpr fun _ => G.winProb_le_one _⟩).symm.trans
+    (stratEquiv.iSup_congr fun _ => rfl)
 
 /-- `ofTwoProverGame` preserves the classical value exactly. -/
 @[simp, scoped grind =]
@@ -232,24 +212,25 @@ theorem value_ofTwoProverGame {X Y : Type u} {A B : Type v} (G : TwoProverGame X
 theorem value_pow_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Type v}
     [∀ i, Finite (Q i)] (G : KPlayerGame (Fin 2) Q A) (n : ℕ) :
     ((toTwoProverGame G).pow n).value = (G.pow n).value := by
-  let stratEquiv := (piFinTwoEquiv (fun i : Fin 2 => (Fin n → Q i) → Fin n → A i)).symm
-  have hwin (ha : (Fin n → Q 0) → Fin n → A 0) (hb : (Fin n → Q 1) → Fin n → A 1) :
-      ((toTwoProverGame G).pow n).winProb ha hb = (G.pow n).winProb (stratEquiv (ha, hb)) := by
-    rw [TwoProverGame.winProb, TwoProverGame.pow, toTwoProverGame_questions,
-      Probability.PMF.pi_map, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply,
-      winProb_eq, pow_questions, PMF.toOuterMeasure_map_apply]
-    congr 2
-    ext q
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, pow_accepts]
-    refine forall_congr' fun r => ?_
-    have hae : (fun i : Fin 2 => stratEquiv (ha, hb) i (fun s => q s i) r) =
-        (piFinTwoEquiv A).symm (ha (fun s => q s 0) r, hb (fun s => q s 1) r) :=
-      funext fun i => by fin_cases i <;> rfl
-    dsimp only [toTwoProverGame]
-    rw [show (q r 0, q r 1) = piFinTwoEquiv Q (q r) from rfl, Equiv.symm_apply_apply, hae]
-  rw [TwoProverGame.value, value_eq]
-  simp_rw [hwin]
-  exact ciSup_prod_eq_of_equiv stratEquiv (G.pow n).winProb (G.pow n).winProb_le_one
+  have hgame : (toTwoProverGame G).pow n = toTwoProverGame (G.pow n) := by
+    have hq : ((toTwoProverGame G).pow n).questions = (toTwoProverGame (G.pow n)).questions := by
+      simp only [TwoProverGame.pow, toTwoProverGame_questions, pow_questions,
+        Probability.PMF.pi_map, PMF.map_comp]
+      rfl
+    have ha : ((toTwoProverGame G).pow n).accepts = (toTwoProverGame (G.pow n)).accepts := by
+      funext x y a b
+      dsimp only [TwoProverGame.pow, toTwoProverGame]
+      rw [pow_accepts]
+      refine propext (forall_congr' fun r => ?_)
+      have hxq : (fun i : Fin 2 =>
+            (piFinTwoEquiv fun j => Fin n → Q j).symm (x, y) i r) =
+          (piFinTwoEquiv Q).symm (x r, y r) := funext fun i => by fin_cases i <;> rfl
+      have hxa : (fun i : Fin 2 =>
+            (piFinTwoEquiv fun j => Fin n → A j).symm (a, b) i r) =
+          (piFinTwoEquiv A).symm (a r, b r) := funext fun i => by fin_cases i <;> rfl
+      rw [hxq, hxa]
+    exact congrArg₂ TwoProverGame.mk hq ha
+  rw [hgame, value_toTwoProverGame]
 
 /-- `ofTwoProverGame` preserves `n`-fold parallel repetition classical value exactly. -/
 @[simp, scoped grind =]
@@ -274,7 +255,9 @@ theorem value_anchored_toTwoProverGame {Q : Fin 2 → Type u} {A : Fin 2 → Typ
     fin_cases i <;> rfl
   rw [TwoProverGame.value, value_eq]
   simp_rw [hwin]
-  exact ciSup_prod_eq_of_equiv stratEquiv (G.anchored α).winProb (G.anchored α).winProb_le_one
+  exact (ciSup_prod (f := fun p => (G.anchored α).winProb (stratEquiv p))
+    ⟨1, Set.forall_mem_range.mpr fun _ => (G.anchored α).winProb_le_one _⟩).symm.trans
+    (stratEquiv.iSup_congr fun _ => rfl)
 
 /-- `ofTwoProverGame` preserves `α`-anchored classical value exactly. -/
 @[simp, scoped grind =]
@@ -446,56 +429,12 @@ private theorem run_queryPrefix_map_fst {k : ℕ} {A : Fin k → Type} [∀ i, F
       subst ha
       simp [queryPrefix, Prover.run_pure, Probability.PMF.pi_apply]
   | m + 1, hm, s => by
-      classical
-      let idx : Fin k := ⟨m, hm⟩
-      let α : Fin (m + 1) → Type := fun i => A ⟨i.val, lt_of_lt_of_le i.isLt hm⟩
       rw [run_queryPrefix_succ_map_fst,
-        run_queryPrefix_map_fst P msgs decA m (Nat.le_of_succ_le hm) s]
-      ext a
-      rw [PMF.bind_apply, tsum_eq_single (fun i : Fin m => a ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩)]
-      · rw [Probability.PMF.pi_apply, Probability.PMF.pi_apply, Fin.prod_univ_castSucc]
-        congr 1
-        rw [PMF.map_apply, PMF.map_apply]
-        refine tsum_congr fun y => ?_
-        have hinit : (fun i : Fin m => a ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) = Fin.init a := rfl
-        rw [hinit]
-        have hiff : (a = Fin.snoc (α := α) (Fin.init a) (decA idx y.1)) ↔
-            a (Fin.last m) = decA ⟨(Fin.last m).val, lt_of_lt_of_le (Fin.last m).isLt hm⟩ y.1 :=
-          ⟨fun h => by simpa [Fin.snoc_last] using congrFun h (Fin.last m),
-           fun h => by rw [← (show a (Fin.last m) = decA idx y.1 from h), Fin.snoc_init_self]⟩
-        by_cases h1 : a = Fin.snoc (α := α) (Fin.init a) (decA idx y.1)
-        · rw [ite_eq_left h1, ite_eq_left (hiff.mp h1)]
-          rfl
-        · rw [ite_eq_right h1, ite_eq_right (mt hiff.mpr h1)]
-      · intro prev hprev
-        have h0 : ((((P idx).respond ((), msgs idx)).run (s idx)).map fun y =>
-            Fin.snoc (α := α) prev (decA idx y.1)) a = 0 := by
-          rw [PMF.map_apply, tsum_eq_zero_iff]
-          exact fun y => ite_eq_right fun h => hprev (funext fun i => by
-            have h' := congrFun h i.castSucc
-            rw [Fin.snoc_castSucc] at h'
-            exact h'.symm)
-        rw [h0, mul_zero]
-
-/-- Sample a random function `Q → A` agreeing with independent local kernels `K` on `xs` and
-returning `default` elsewhere. -/
-private noncomputable def sampleOnList {Q A : Type} [DecidableEq Q] (K : Q → PMF A) (default : A) :
-    List Q → PMF (Q → A)
-  | [] => PMF.pure fun _ => default
-  | x :: xs => (sampleOnList K default xs).bind fun f => (K x).map (Function.update f x)
-
-private theorem sampleOnList_map_eval {Q A : Type} [DecidableEq Q] (K : Q → PMF A) (default : A) :
-    ∀ {xs : List Q}, xs.Nodup → ∀ x ∈ xs, (sampleOnList K default xs).map (fun f => f x) = K x
-  | [], _, _, hx => nomatch hx
-  | y :: ys, hnd, x, hx => by
-      obtain ⟨hy, hys⟩ := List.nodup_cons.mp hnd
-      simp only [sampleOnList, pmf_norm]
-      rcases List.mem_cons.mp hx with rfl | hxy
-      · simp only [Function.update_self]
-        rw [show (fun a => a) = (id : A → A) from rfl, PMF.map_id, PMF.bind_const]
-      · have hne : x ≠ y := fun h => hy (h ▸ hxy)
-        simp only [Function.update_of_ne hne, PMF.map, Function.comp_def, PMF.bind_const]
-        exact sampleOnList_map_eval K default hys x hxy
+        run_queryPrefix_map_fst P msgs decA m (Nat.le_of_succ_le hm) s,
+        Probability.PMF.pi_fin_succ_last_dep]
+      congr 1 with prev : 1
+      rw [PMF.map_comp]
+      rfl
 
 /-- Sample independent player strategies for provers `0, ..., m - 1` from per-prover distributions
 `τ`, using `default` for players `≥ m`. -/
@@ -595,9 +534,12 @@ theorem acceptProb_oneRoundVerifier_le_value {k : ℕ} {Q A : Fin k → Type}
       ENNReal.ofReal G.value := by
   classical
   let S : Finset (∀ i : Fin k, Q i) := (hsampler ▸ ProbComp.eval_support_finite sampler).toFinset
+  let T (i : Fin k) : Finset (Q i) := S.image (· i)
+  let extS (i : Fin k) (g : {x : Q i // x ∈ T i} → A i) (x : Q i) : A i :=
+    if hx : x ∈ T i then g ⟨x, hx⟩ else decA i []
   let τ (i : Fin k) : PMF (Q i → A i) :=
-    sampleOnList (fun x => (((P i).respond ((), encQ i x)).run (P i).init).map fun y =>
-      decA i y.1) (decA i []) (S.image (· i)).toList
+    (Probability.PMF.piFintype fun x : {x : Q i // x ∈ T i} =>
+      (((P i).respond ((), encQ i x.val)).run (P i).init).map fun y => decA i y.1).map (extS i)
   let μ : PMF (∀ i : Fin k, Q i → A i) :=
     sampleStrategies τ (fun i _ => decA i []) k le_rfl
   have hlaw : ((Prover.independent P).run (G.oneRoundVerifier sampler encQ decA)
@@ -611,9 +553,12 @@ theorem acceptProb_oneRoundVerifier_le_value {k : ℕ} {Q A : Fin k → Type}
         pmf_norm]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun q hq => ?_
       have hτ (i : Fin k) : (τ i).map (fun g => g (q i)) =
-          (((P i).respond ((), encQ i (q i))).run (P i).init).map fun y => decA i y.1 :=
-        sampleOnList_map_eval _ _ (Finset.nodup_toList _) (q i)
-          (Finset.mem_toList.mpr (Finset.mem_image_of_mem _ (Set.Finite.mem_toFinset _ |>.mpr hq)))
+          (((P i).respond ((), encQ i (q i))).run (P i).init).map fun y => decA i y.1 := by
+        have hqT : q i ∈ T i := Finset.mem_image_of_mem _ ((Set.Finite.mem_toFinset _).mpr hq)
+        rw [PMF.map_comp,
+          show ((fun g : Q i → A i => g (q i)) ∘ extS i) = fun g => g ⟨q i, hqT⟩ from
+            funext fun g => by simp [extS, hqT]]
+        exact Probability.PMF.piFintype_map_eval _ (⟨q i, hqT⟩ : {x : Q i // x ∈ T i})
       have hq' := congrArg (PMF.map fun a => decide (G.accepts q a))
         (run_queryPrefix_map_fst_eq_sample P encQ decA τ (fun i _ => decA i [])
           (Prover.independent P).init q hτ k le_rfl)
@@ -973,20 +918,26 @@ end Benchmarks
 section BoundaryWitnesses
 
 /-- Non-vacuity witness exercising the `k = 2` bridge (`ofTwoProverGame` + Holenstein transfer),
-the `KPlayerXORGame` bridge, GHZ anchoring, and the `k = 2` vs `k = 3` anti-correlation boundary. -/
+the `KPlayerXORGame` bridge (`ofKPlayerXORGame`), GHZ anchoring, and the `k = 2` vs `k = 3`
+anti-correlation boundary. -/
 private example (n : ℕ) :
     let G2 : TwoProverGame Bool Bool Bool Bool :=
       { questions := Probability.PMF.uniformOfFintype (Bool × Bool)
         accepts := fun x y a b => xor a b = (x && y) }
+    let Ψ : KPlayerXORGame 2 3 (fun _ => Bool) :=
+      { questions := ghzGame.questions
+        target := fun q => if q 0 && q 1 && q 2 then 1 else 0 }
     ((ofTwoProverGame G2).pow n).value ≤
       (1 - (1 - (ofTwoProverGame G2).value) ^ 3 / 6000) ^
         ((n : ℝ) / Real.logb 2 (2 * 2)) ∧
+    ((ofKPlayerXORGame Ψ).pow n).value = Ψ.powValue n ∧
     (antiCorrelationGame 2).value = 1 ∧
     (antiCorrelationGame 3).value = 2 / 3 ∧
     (ghzGame.anchored ⟨1 / 2, by norm_num, by norm_num⟩).value = 31 / 32 := by
-  intro G2
+  intro G2 Ψ
   refine ⟨by simpa only [Fintype.card_bool, Nat.cast_ofNat] using
       value_pow_le_twoPlayer (ofTwoProverGame G2) (by decide) n,
+    value_pow_ofKPlayerXORGame Ψ n,
     by norm_num [value_antiCorrelationGame 2 (by omega)], value_antiCorrelationGame_three,
     by norm_num [ghzGame.value_anchored, value_ghzGame, Fintype.card_fin]⟩
 

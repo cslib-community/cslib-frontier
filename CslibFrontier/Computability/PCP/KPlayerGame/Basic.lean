@@ -18,6 +18,8 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Probability.Product.Reindex
+import CslibFrontier.Probability.Product.Split
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-!
@@ -39,13 +41,10 @@ This module develops the classical core for arbitrary player index types `P`:
    and equivalence with shared randomness (`winProb_shared_le_value`,
    [Holenstein, equation (2.5)][Holenstein2009]) and local mixed strategies
    (`winProb_mixed_le_value`, [BuhrmanFehrSchaffner2014, Definition 9]).
-2. **Parallel repetition and threshold repetition**: `n`-fold conjunctive parallel repetition
-   (`KPlayerGame.pow`), `t`-out-of-`n` threshold repetition (`KPlayerGame.powThreshold`,
-   [BuhrmanFehrSchaffner2014, Section 3.1, Definition 13]; background [Rao2011]), coordinate-event
-   machinery (`winsOn`, `winProbOn`), the lower bound `value G ^ n ≤ value (G.pow n)`
-   (`pow_value_le_value_pow`), antitonicity (`value_pow_antitone`), and exponential decay whenever
-   some question tuple has no accepting answer (`value_pow_le_one_sub_pow_of_unsat`,
-   `value_pow_le_exp_of_unsat`).
+2. **Parallel repetition**: `n`-fold conjunctive parallel repetition (`KPlayerGame.pow`), the
+   lower bound `value G ^ n ≤ value (G.pow n)` (`pow_value_le_value_pow`), antitonicity
+   (`value_pow_antitone`), and exponential decay whenever some question tuple has no accepting
+   answer (`value_pow_le_one_sub_pow_of_unsat`, `value_pow_le_exp_of_unsat`).
 3. **Structural operations and classes**: player relabeling (`relabel`), coalition bipartition into
    a `TwoProverGame` (`bipartition`, with `value_le_bipartition` and `value_pow_bipartition`), free
    games (`IsFreeGame`), complete-support games (`HasCompleteSupport`,
@@ -59,10 +58,7 @@ This module develops the classical core for arbitrary player index types `P`:
 * `Cslib.PCP.KPlayerGame.winProb`, `Cslib.PCP.KPlayerGame.answersWinProb`,
   `Cslib.PCP.KPlayerGame.value`: deterministic and general answer-kernel winning probabilities and
   classical value.
-* `Cslib.PCP.KPlayerGame.pow`, `Cslib.PCP.KPlayerGame.powThreshold`: `n`-fold conjunctive and
-  `t`-out-of-`n` threshold parallel repetition.
-* `Cslib.PCP.KPlayerGame.winsOn`, `Cslib.PCP.KPlayerGame.winProbOn`: winning a subset of parallel
-  repetition coordinates and its probability.
+* `Cslib.PCP.KPlayerGame.pow`: `n`-fold conjunctive parallel repetition.
 * `Cslib.PCP.KPlayerGame.relabel`, `Cslib.PCP.KPlayerGame.bipartition`: player relabeling and
   coalition bipartition to `TwoProverGame`.
 * `Cslib.PCP.KPlayerGame.IsFreeGame`, `Cslib.PCP.KPlayerGame.HasCompleteSupport`: product-question
@@ -90,7 +86,6 @@ This module develops the classical core for arbitrary player index types `P`:
   No-Signaling Case*][BuhrmanFehrSchaffner2014]
 * [M. Bavarian, T. Vidick, H. Yuen, *Anchoring Games for Parallel Repetition* (v1, Sept.
   2015)][BavarianVidickYuen2015]
-* [A. Rao, *Parallel Repetition in Projection Games and a Concentration Bound*][Rao2011]
 * Builds on discrete probability infrastructure in `CslibFrontier.Probability.PMF.*` authored by
   Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Samuel Schlesinger, and Renfei Zhou.
 -/
@@ -387,7 +382,7 @@ theorem winProb_mixed_le_value [Fintype P] [∀ i, Finite (A i)]
         (ENNReal.le_ofReal_iff_toReal_le (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
           G.value_nonneg).mpr (G.winProb_shared_le_value τ fun i x g => extS g i x)
 
-/-! ### Parallel repetition and threshold parallel repetition -/
+/-! ### Parallel repetition -/
 
 /-- The **`n`-fold conjunctive parallel repetition** `G^n`
 ([Bavarian, Vidick, and Yuen, Section 3.3][BavarianVidickYuen2015];
@@ -423,100 +418,6 @@ theorem mem_support_pow_iff [Finite P] [∀ i, Finite (Q i)] (n : ℕ)
     exact (Probability.PMF.mem_support_pi_iff _ _).mp hq r
   · intro hx
     exact ⟨fun r i => x i r, (Probability.PMF.mem_support_pi_iff _ _).mpr hx, rfl⟩
-
-/-- The **`t`-out-of-`n` threshold parallel repetition** `G^{t/n}`
-([Buhrman, Fehr, and Schaffner, Section 3.1, Definition 13][BuhrmanFehrSchaffner2014]; background
-[Rao2011]): same independent question distribution as `G.pow n`, accepting when at least `t` of the
-`n` coordinates are accepted. -/
-noncomputable def powThreshold [Finite P] [∀ i, Finite (Q i)] (n t : ℕ) :
-    KPlayerGame P (fun i => Fin n → Q i) (fun i => Fin n → A i) where
-  questions := (G.pow n).questions
-  accepts x a := ∃ S : Finset (Fin n),
-    t ≤ S.card ∧ ∀ r ∈ S, G.accepts (fun i => x i r) (fun i => a i r)
-
-/-- Question law of `G.powThreshold n t` agrees with `G.pow n`. -/
-@[simp, scoped grind =]
-theorem powThreshold_questions [Finite P] [∀ i, Finite (Q i)] (n t : ℕ) :
-    (G.powThreshold n t).questions = (G.pow n).questions := by
-  rw [powThreshold]
-
-/-- Acceptance predicate of `G.powThreshold n t`. -/
-theorem powThreshold_accepts_iff [Finite P] [∀ i, Finite (Q i)] (n t : ℕ)
-    (x : ∀ i : P, Fin n → Q i) (a : ∀ i : P, Fin n → A i) :
-    (G.powThreshold n t).accepts x a ↔
-      ∃ S : Finset (Fin n), t ≤ S.card ∧ ∀ r ∈ S, G.accepts (fun i => x i r) (fun i => a i r) := by
-  rw [powThreshold]
-
-/-- Decidable cardinality characterization of `G.powThreshold n t` acceptance. -/
-theorem powThreshold_accepts_iff_card [Finite P] [∀ i, Finite (Q i)]
-    [∀ q a, Decidable (G.accepts q a)] (n t : ℕ)
-    (x : ∀ i : P, Fin n → Q i) (a : ∀ i : P, Fin n → A i) :
-    (G.powThreshold n t).accepts x a ↔
-      t ≤ (Finset.univ.filter fun r : Fin n =>
-        G.accepts (fun i => x i r) (fun i => a i r)).card := by
-  rw [powThreshold_accepts_iff]
-  exact ⟨fun ⟨S, hS, hacc⟩ => hS.trans (Finset.card_le_card fun r hr =>
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hacc r hr⟩),
-    fun hcard => ⟨Finset.univ.filter fun r : Fin n => G.accepts (fun i => x i r) (fun i => a i r),
-      hcard, fun r hr => (Finset.mem_filter.mp hr).2⟩⟩
-
-/-- Winning all `n` coordinates in `G.powThreshold n n` agrees with `G.pow n`. -/
-@[simp]
-theorem powThreshold_self_accepts_iff [Finite P] [∀ i, Finite (Q i)] (n : ℕ)
-    (x : ∀ i : P, Fin n → Q i) (a : ∀ i : P, Fin n → A i) :
-    (G.powThreshold n n).accepts x a ↔ (G.pow n).accepts x a := by
-  rw [powThreshold_accepts_iff, pow_accepts]
-  exact ⟨fun ⟨S, hS, hacc⟩ r =>
-      hacc r ((Finset.eq_univ_of_card S (le_antisymm (Finset.card_le_univ S) (by simpa using hS))) ▸
-        Finset.mem_univ r),
-    fun hall => ⟨Finset.univ, by simp, fun r _ => hall r⟩⟩
-
-/-- Threshold `0` is always won whenever strategies exist. -/
-@[simp, scoped grind =]
-theorem value_powThreshold_zero [Finite P] [∀ i, Finite (Q i)] [∀ i, Nonempty (A i)] (n : ℕ) :
-    (G.powThreshold n 0).value = 1 :=
-  le_antisymm (G.powThreshold n 0).value_le_one <|
-    let f : ∀ i : P, (Fin n → Q i) → (Fin n → A i) :=
-      fun i _ _ => Classical.choice (‹∀ i, Nonempty (A i)› i)
-    (((G.powThreshold n 0).winProb_eq_one_iff f).mpr fun _ _ =>
-      (G.powThreshold_accepts_iff n 0 _ _).mpr ⟨∅, by simp⟩) ▸
-      (G.powThreshold n 0).winProb_le_value f
-
-/-- A threshold strictly above `n` cannot be satisfied, so its value is `0`. -/
-theorem value_powThreshold_eq_zero_of_lt [Finite P] [∀ i, Finite (Q i)] {n t : ℕ} (h : n < t) :
-    (G.powThreshold n t).value = 0 := by
-  refine le_antisymm ((G.powThreshold n t).value_le le_rfl fun f => ?_)
-    (G.powThreshold n t).value_nonneg
-  have hempty : {x : ∀ i : P, Fin n → Q i |
-      (G.powThreshold n t).accepts x fun i => f i (x i)} = ∅ := by
-    ext x
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, powThreshold_accepts_iff]
-    rintro ⟨S, hS, _⟩
-    have := Finset.card_le_univ S
-    simp only [Fintype.card_fin] at this
-    omega
-  rw [winProb, hempty, MeasureTheory.measure_empty, ENNReal.toReal_zero]
-
-/-- Raising the threshold cannot increase the value of `G.powThreshold n t`. -/
-theorem value_powThreshold_antitone [Finite P] [∀ i, Finite (Q i)] (n : ℕ) :
-    Antitone fun t => (G.powThreshold n t).value := by
-  intro t₁ t₂ ht
-  refine (G.powThreshold n t₂).value_le (G.powThreshold n t₁).value_nonneg fun f => ?_
-  refine le_trans ?_ ((G.powThreshold n t₁).winProb_le_value f)
-  exact Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun x hx => by
-    obtain ⟨S, hS, hacc⟩ := (G.powThreshold_accepts_iff n t₂ _ _).mp hx
-    exact (G.powThreshold_accepts_iff n t₁ _ _).mpr ⟨S, ht.trans hS, hacc⟩
-
-/-- The `n`-out-of-`n` threshold repetition has the exact value of `G.pow n`. -/
-@[simp, scoped grind =]
-theorem value_powThreshold_self [Finite P] [∀ i, Finite (Q i)] (n : ℕ) :
-    (G.powThreshold n n).value = (G.pow n).value := by
-  simp only [value, winProb, powThreshold_questions, powThreshold_self_accepts_iff]
-
-/-- Every threshold `t ≤ n` yields value at least `(G.pow n).value`. -/
-theorem value_pow_le_value_powThreshold [Finite P] [∀ i, Finite (Q i)] {n t : ℕ} (ht : t ≤ n) :
-    (G.pow n).value ≤ (G.powThreshold n t).value :=
-  G.value_powThreshold_self n ▸ G.value_powThreshold_antitone n ht
 
 /-- Answering each coordinate independently with `f` wins `G.pow n` with probability
 `G.winProb f ^ n`. -/
@@ -583,34 +484,6 @@ theorem pow_value_le_value_pow [Finite P] [∀ i, Finite (Q i)] (n : ℕ) :
       have hpow_dist : |G.winProb f ^ n - G.value ^ n| < ε := by simpa [Real.dist_eq] using hδ hdist
       linarith [(abs_lt.mp hpow_dist).1, G.winProb_pow n f ▸ (G.pow n).winProb_le_value _]
 
-/-- Splitting a `Fin n` product into `Fin m` and `{r : Fin n // m ≤ r}` for `m ≤ n`. -/
-private theorem pi_split_le {α : Type*} [Finite α] (μ : PMF α) {m n : ℕ} (hmn : m ≤ n) :
-    Probability.PMF.pi (fun _ : Fin n => μ) =
-      (Probability.PMF.pi fun _ : {r : Fin n // m ≤ r.val} => μ).bind fun qR =>
-        (Probability.PMF.pi fun _ : Fin m => μ).map fun qL r =>
-          if h : r.val < m then qL ⟨r.val, h⟩ else qR ⟨r, Nat.not_lt.mp h⟩ := by
-  let combine (qL : Fin m → α) (qR : {r : Fin n // m ≤ r.val} → α) : Fin n → α :=
-    fun r => if h : r.val < m then qL ⟨r.val, h⟩ else qR ⟨r, Nat.not_lt.mp h⟩
-  let qL0 (q : Fin n → α) : Fin m → α := fun r => q (Fin.castLE hmn r)
-  let qR0 (q : Fin n → α) : {r : Fin n // m ≤ r.val} → α := fun r => q r.val
-  have hcomb (q : Fin n → α) : combine (qL0 q) (qR0 q) = q :=
-    funext fun r => by by_cases h : r.val < m <;> simp [combine, qL0, qR0, h]
-  ext q
-  rw [Probability.PMF.pi_apply, PMF.bind_apply, tsum_eq_single (qR0 q)]
-  · rw [PMF.map_apply, tsum_eq_single (qL0 q)]
-    · rw [ite_eq_left (hcomb q).symm, Probability.PMF.pi_apply, Probability.PMF.pi_apply,
-        ← Fintype.prod_subtype_mul_prod_subtype (fun r : Fin n => r.val < m), mul_comm]
-      refine congrArg₂ (· * ·)
-        (Fintype.prod_equiv (Equiv.subtypeEquivRight fun r => Nat.not_lt) _ _ fun _ => rfl)
-        (Fintype.prod_equiv ⟨fun r => ⟨r.val.val, r.property⟩, fun r => ⟨Fin.castLE hmn r, r.isLt⟩,
-          fun ⟨⟨_, _⟩, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩ _ _ fun ⟨⟨_, _⟩, _⟩ => rfl)
-    · exact fun qL hqL => ite_eq_right fun h => hqL (funext fun r => by
-        simpa [qL0, combine, Fin.castLE, r.isLt] using (congrFun h (Fin.castLE hmn r)).symm)
-  · exact fun qR hqR => by
-      rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun qL => ite_eq_right fun h => hqR (funext fun r =>
-        by simpa [qR0, combine, Nat.not_lt.mpr r.property] using (congrFun h r.val).symm),
-        mul_zero]
-
 /-- Parallel repetition value is antitone in the number of repetitions: adding more independent
 coordinates cannot increase the winning probability. -/
 theorem value_pow_antitone [Finite P] [∀ i, Finite (Q i)] :
@@ -618,25 +491,40 @@ theorem value_pow_antitone [Finite P] [∀ i, Finite (Q i)] :
   intro m n hmn
   refine (G.pow n).value_le (G.pow m).value_nonneg fun f => ?_
   let ρ := Probability.PMF.pi fun _ : {r : Fin n // m ≤ r.val} => G.questions
+  let eL : {r : Fin n // ¬ m ≤ r.val} ≃ Fin m :=
+    { toFun := fun r => ⟨r.val.val, Nat.lt_of_not_ge r.property⟩
+      invFun := fun r => ⟨Fin.castLE hmn r, Nat.not_le.mpr r.isLt⟩
+      left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
+  let comb (qR : {r : Fin n // m ≤ r.val} → ∀ i : P, Q i) (qL : Fin m → ∀ i : P, Q i) :
+      Fin n → ∀ i : P, Q i :=
+    (Equiv.piEquivPiSubtypeProd (fun r : Fin n => m ≤ r.val) _).symm (qR, fun r => qL (eL r))
   let fShared : ∀ i : P, (Fin m → Q i) → ({r : Fin n // m ≤ r.val} → ∀ j : P, Q j) →
       Fin m → A i := fun i xL qR r =>
-    f i (fun s => if h : s.val < m then xL ⟨s.val, h⟩ else qR ⟨s, Nat.not_lt.mp h⟩ i)
-      (Fin.castLE hmn r)
+    f i (fun s => if h : m ≤ s.val then qR ⟨s, h⟩ i else xL (eL ⟨s, h⟩)) (Fin.castLE hmn r)
+  have hsplit : Probability.PMF.pi (fun _ : Fin n => G.questions) =
+      ρ.bind fun qR => (Probability.PMF.pi fun _ : Fin m => G.questions).map (comb qR) := by
+    rw [Probability.PMF.pi_eq_bind_map_piEquivPiSubtypeProd_symm (fun r : Fin n => m ≤ r.val),
+      ← Probability.PMF.pi_map_comp_equiv G.questions eL]
+    simp only [PMF.map_comp]
+    rfl
   have hmap :
       (ρ.bind fun qR => (G.pow m).questions.map fun xL => (xL, fun i => fShared i (xL i) qR)) =
-      (ρ.bind fun qR => (Probability.PMF.pi fun _ : Fin m => G.questions).map fun qL r =>
-        if h : r.val < m then qL ⟨r.val, h⟩ else qR ⟨r, Nat.not_lt.mp h⟩).map
+      (ρ.bind fun qR => (Probability.PMF.pi fun _ : Fin m => G.questions).map (comb qR)).map
         fun q => (fun i r => q (Fin.castLE hmn r) i,
           fun i r => f i (fun s => q s i) (Fin.castLE hmn r)) := by
     simp only [pow_questions, pmf_norm]
     refine congrArg (PMF.bind ρ) (funext fun qR =>
       congrArg (PMF.bind (Probability.PMF.pi fun _ : Fin m => G.questions))
         (funext fun qL => congrArg PMF.pure (Prod.ext
-          (funext fun i => funext fun r => by simp [Fin.castLE, r.isLt])
+          (funext fun i => funext fun r => by
+            simp [comb, Equiv.piEquivPiSubtypeProd_symm_apply, Nat.not_le.mpr r.isLt, eL])
           (funext fun i => funext fun r => congrArg (fun x => f i x (Fin.castLE hmn r))
-            (funext fun s => by split_ifs <;> rfl)))))
+            (funext fun s => by
+              simp only [comb, Equiv.piEquivPiSubtypeProd_symm_apply]
+              split_ifs <;> rfl)))))
   refine le_trans ?_ ((G.pow m).winProb_shared_le_value ρ fShared)
-  rw [winProb, pow_questions, pi_split_le G.questions hmn, PMF.toOuterMeasure_map_apply, hmap,
+  rw [winProb, pow_questions, hsplit, PMF.toOuterMeasure_map_apply, hmap,
     PMF.toOuterMeasure_map_apply]
   exact Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun q hq =>
     (G.pow_accepts m _ _).mpr fun r => ((G.pow_accepts n _ _).mp hq) (Fin.castLE hmn r)
@@ -645,81 +533,6 @@ theorem value_pow_antitone [Finite P] [∀ i, Finite (Q i)] :
 theorem value_pow_le_of_pos [Finite P] [∀ i, Finite (Q i)] {n : ℕ} (hn : 0 < n) :
     (G.pow n).value ≤ G.value :=
   G.value_pow_one ▸ G.value_pow_antitone hn
-
-/-! ### Winning a subset of coordinates -/
-
-section Coordinates
-
-variable {n : ℕ} (f : ∀ i : P, (Fin n → Q i) → (Fin n → A i))
-
-/-- The event that strategy `f` of `G.pow n` wins every coordinate in `C`. -/
-def winsOn (C : Finset (Fin n)) : Set (∀ i : P, Fin n → Q i) :=
-  {x | ∀ r ∈ C, G.accepts (fun i => x i r) (fun i => f i (x i) r)}
-
-/-- Membership characterization for `KPlayerGame.winsOn`. -/
-theorem mem_winsOn_iff (C : Finset (Fin n)) (x : ∀ i : P, Fin n → Q i) :
-    x ∈ G.winsOn f C ↔ ∀ r ∈ C, G.accepts (fun i => x i r) (fun i => f i (x i) r) := by
-  rw [winsOn]
-  rfl
-
-/-- Every question tuple wins the empty set of coordinates. -/
-@[simp, scoped grind =]
-theorem winsOn_empty : G.winsOn f ∅ = Set.univ := by
-  ext x
-  simp [winsOn]
-
-/-- Winning `C ∪ D` is winning `C` and winning `D`. -/
-theorem winsOn_union (C D : Finset (Fin n)) :
-    G.winsOn f (C ∪ D) = G.winsOn f C ∩ G.winsOn f D := by
-  ext x
-  simp [winsOn, or_imp, forall_and]
-
-/-- Winning more coordinates is a smaller event. -/
-theorem winsOn_anti : Antitone (G.winsOn f) :=
-  fun _ _ hCD _ hw r hr => hw r (hCD hr)
-
-/-- Winning every coordinate is winning `G.pow n`. -/
-theorem winsOn_univ [Finite P] [∀ i, Finite (Q i)] :
-    G.winsOn f Finset.univ = {x | (G.pow n).accepts x fun i => f i (x i)} := by
-  ext x
-  simp [winsOn, pow_accepts]
-
-variable [Finite P] [∀ i, Finite (Q i)]
-
-/-- The probability that strategy `f` of `G.pow n` wins every coordinate in `C`. -/
-noncomputable def winProbOn (C : Finset (Fin n)) : ℝ :=
-  ((G.pow n).questions.toOuterMeasure (G.winsOn f C)).toReal
-
-/-- Unfolding equation for `KPlayerGame.winProbOn`. -/
-@[scoped grind =]
-theorem winProbOn_eq (C : Finset (Fin n)) :
-    G.winProbOn f C = ((G.pow n).questions.toOuterMeasure (G.winsOn f C)).toReal := by
-  rw [winProbOn]
-
-/-- The empty set of coordinates is won with probability `1`. -/
-@[simp, scoped grind =]
-theorem winProbOn_empty : G.winProbOn f ∅ = 1 := by
-  rw [winProbOn, winsOn_empty,
-    (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr (Set.subset_univ _), ENNReal.toReal_one]
-
-/-- Winning every coordinate has probability `(G.pow n).winProb f`. -/
-@[simp, scoped grind =]
-theorem winProbOn_univ : G.winProbOn f Finset.univ = (G.pow n).winProb f := by
-  rw [winProbOn, winsOn_univ, winProb]
-
-/-- Coordinate-subset winning probability is nonnegative. -/
-theorem winProbOn_nonneg (C : Finset (Fin n)) : 0 ≤ G.winProbOn f C :=
-  ENNReal.toReal_nonneg
-
-/-- Coordinate-subset winning probability is at most `1`. -/
-theorem winProbOn_le_one (C : Finset (Fin n)) : G.winProbOn f C ≤ 1 :=
-  Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
-
-/-- Winning more coordinates is less likely. -/
-theorem winProbOn_anti : Antitone (G.winProbOn f) := fun _ _ hCD =>
-  Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ (G.winsOn_anti f hCD)
-
-end Coordinates
 
 /-! ### Exponential decay from an unsatisfiable question tuple -/
 
@@ -974,17 +787,9 @@ theorem IsFreeGame.relabel [Fintype P] [∀ i, Finite (Q i)] {P' : Type*} [Finty
     {G : KPlayerGame P Q A} (hfree : G.IsFreeGame) (e : P' ≃ P) :
     (G.relabel e).IsFreeGame := by
   obtain ⟨μ, hμ⟩ := G.isFreeGame_iff_exists_pi.mp hfree
-  refine (isFreeGame_iff_exists_pi _).mpr ⟨fun i => μ (e i), ?_⟩
-  ext q
-  rw [relabel_questions, hμ, PMF.map_apply, Probability.PMF.pi_apply,
-    tsum_eq_single (Equiv.piCongrLeft Q e q) fun q' hq' => ite_eq_right fun h => hq'
-      (((Equiv.piCongrLeft Q e).apply_symm_apply q').symm.trans
-        (congrArg (Equiv.piCongrLeft Q e) h.symm)),
-    ite_eq_left (show q = fun i => Equiv.piCongrLeft Q e q (e i) from
-      ((Equiv.piCongrLeft Q e).symm_apply_apply q).symm), Probability.PMF.pi_apply]
-  exact (Fintype.prod_equiv e (fun i => μ (e i) (q i))
-    (fun j => μ j (Equiv.piCongrLeft Q e q j)) fun i => by
-      simp [Equiv.piCongrLeft_apply_apply]).symm
+  exact (isFreeGame_iff_exists_pi _).mpr ⟨fun i => μ (e i), by
+    rw [relabel_questions, hμ]
+    exact Probability.PMF.pi_map_piCongrLeft_symm μ e⟩
 
 /-- A game `G` has **complete support** if every question tuple has positive probability
 ([Buhrman, Fehr, and Schaffner, Section 3.2, Definition 14][BuhrmanFehrSchaffner2014]). -/
@@ -1243,7 +1048,7 @@ private example :
       (by simp [G0])) (G0.pow 3).value_nonneg⟩
 
 /-- Boundary witness at `k = 1` player with singleton answer alphabet `Unit`, anchoring endpoints
-`α = 0` and `α = 1`, `powThreshold` boundaries, and unsatisfiable-question exponential decay. -/
+`α = 0` and `α = 1`, and unsatisfiable-question exponential decay. -/
 private example :
     let G1 : KPlayerGame (Fin 1) (fun _ => Bool) (fun _ => Unit) :=
       { questions := (Probability.PMF.coin ⟨1 / 2, by norm_num, by norm_num⟩).map fun b _ => b
@@ -1251,8 +1056,6 @@ private example :
     G1.value = 1 / 2 ∧
     (G1.anchored 0).value = 1 / 2 ∧
     (G1.anchored 1).value = 1 ∧
-    (G1.powThreshold 2 0).value = 1 ∧
-    (G1.powThreshold 2 3).value = 0 ∧
     (G1.pow 2).value ≤ Real.exp (-(1 / 2 : ℝ) * 2) ∧
     G1.IsFreeGame ∧
     G1.HasCompleteSupport := by
@@ -1286,7 +1089,7 @@ private example :
     have := hq (q 0)
     simp [h0] at this
   refine ⟨hv, by norm_num [G1.value_anchored, hv], by norm_num [G1.value_anchored, hv],
-    G1.value_powThreshold_zero 2, G1.value_powThreshold_eq_zero_of_lt (by omega), ?_, hfree, hcs⟩
+    ?_, hfree, hcs⟩
   simpa [hq false] using G1.value_pow_le_exp_of_unsat (q₀ := fun _ => false)
     (fun _ h => by simp [G1] at h) 2
 

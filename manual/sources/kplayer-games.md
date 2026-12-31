@@ -23,7 +23,7 @@ Harry Buhrman, Serge Fehr, and Christian Schaffner.
 "On the Parallel Repetition of Multi-Player Games: The No-Signaling Case."
 *9th Conference on the Theory of Quantum Computation, Communication and Cryptography (TQC 2014)*, LIPIcs, pp. 24-35, 2014 (BibTeX key `BuhrmanFehrSchaffner2014`).
 DOI: https://doi.org/10.4230/LIPIcs.TQC.2014.24 ; open-access preprint `arXiv:1312.7455v2` (12 pages, dated 18 June 2014), https://arxiv.org/abs/1312.7455 , https://arxiv.org/pdf/1312.7455v2.pdf . Checked firsthand on 2026-12-30 UTC against `arXiv:1312.7455v2` (SHA-256 `97185be5dc4958f45060b7f04949cb57e1c98bd9126e0bde7c8331395956d875`): Section 2.4 Definitions 6-12 (pp. 5-6, `m`-player nonlocal games, classical/local mixed strategies, quantum strategies, non-signaling strategies, and `epsilon`-almost non-signaling strategies), Section 3.1 Definition 13 (p. 6, `t`-out-of-`n` parallel repetition `G^{t/n}`), and Section 3.2 Definition 14 and Theorems 15-16 (p. 7, complete-support non-signaling concentration).
-Cited in [Basic.lean](../../CslibFrontier/Computability/PCP/KPlayerGame/Basic.lean) for `KPlayerGame`, `winProb_mixed_le_value`, `powThreshold`, and `HasCompleteSupport`.
+Cited in [Basic.lean](../../CslibFrontier/Computability/PCP/KPlayerGame/Basic.lean) for `KPlayerGame`, `winProb_mixed_le_value`, and `HasCompleteSupport`.
 
 <a id="dinurharshavenkatyuen2017"></a>
 ## dinurharshavenkatyuen2017
@@ -68,7 +68,7 @@ Anup Rao.
 "Parallel Repetition in Projection Games and a Concentration Bound."
 *SIAM Journal on Computing* 40(6), 1871-1891, 2011 (BibTeX key `Rao2011`).
 DOI: https://doi.org/10.1137/080734042 ; preliminary version in STOC 2008 and ECCC Technical Report `TR08-013` (22 pages, 16 January 2008), https://eccc.weizmann.ac.il/report/2008/013/ . Checked firsthand on 2026-12-30 UTC against ECCC `TR08-013` (SHA-256 `0add723cbb1f235725154f30640eba5a32735379b980712e465c914f31e3db1d`): Section 1 (p. 1, threshold concentration bound) and Section 1.4 Theorem 1.4 (p. 3, two-player projection parallel repetition).
-Referenced as background for `powThreshold` in [Basic.lean](../../CslibFrontier/Computability/PCP/KPlayerGame/Basic.lean).
+Referenced as background for parallel repetition concentration in the `KPlayerGame` development.
 
 <a id="verbitsky1996"></a>
 ## verbitsky1996
