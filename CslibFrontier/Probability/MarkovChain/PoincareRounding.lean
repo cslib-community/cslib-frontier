@@ -38,11 +38,12 @@ the Poincaré inequality coordinatewise and normalizing the squared mean vector
 * `Cslib.Probability.MarkovChain.sum_variance_sqrt_eq_one_sub`: total coordinatewise variance of
   `x ↦ √(K x r).toReal` equals `1 - ∑ r, (PMF.expect μ (fun x => √(K x r).toReal)) ^ 2`.
 * `Cslib.Probability.MarkovChain.sum_bhattacharyya_sq_mean`: `μ`-average Bhattacharyya coefficient
-  between `K x` and `sqrtMeanLaw μ K hZ` equals `√Z`.
+  between `K x` and `sqrtMeanLaw μ K` equals `√Z`.
 * `Cslib.Probability.MarkovChain.sum_dirichletForm_sqrt_le_edgeDist`: summed Dirichlet form of
   `x ↦ √(K x r).toReal` is bounded above by the `P`-edge average statistical distance of `K`.
-* `Cslib.Probability.MarkovChain.exists_global_dist_le_sqrt_two_mul_div_spectralGap`:
-  vector-valued Poincaré rounding via Hellinger distance
+* `Cslib.Probability.MarkovChain.sum_dist_sqrtMeanLaw_le_sqrt_two_mul_div_spectralGap`,
+  `Cslib.Probability.MarkovChain.exists_global_dist_le_sqrt_two_mul_div_spectralGap`:
+  constructive and existential vector-valued Poincaré rounding via Hellinger distance
   ([DinurHarshaVenkatYuen2017, Section 2.4, Lemma 13, pp. 12-13]).
 
 ## References
@@ -64,35 +65,51 @@ open scoped BigOperators ENNReal Cslib.Probability.PMF
 
 variable {S R : Type*} [Fintype S] [Fintype R]
 
+/-- The squared `μ`-mean of `x ↦ √(K x r).toReal`, summed over `r : R`, is strictly positive. -/
+private theorem sum_expect_sqrt_sq_pos (μ : PMF S) (K : S → PMF R) :
+    0 < ∑ r : R, (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2 := by
+  obtain ⟨x₀, hx₀⟩ := μ.support_nonempty
+  obtain ⟨r₀, hr₀⟩ := (K x₀).support_nonempty
+  have hμ0 : 0 < (μ x₀).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hx₀) (PMF.apply_ne_top _ _)
+  have hK0 : 0 < (K x₀ r₀).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hr₀) (PMF.apply_ne_top _ _)
+  have hterm : 0 < (μ x₀).toReal * Real.sqrt (K x₀ r₀).toReal := by positivity
+  have hexp : 0 < PMF.expect μ fun x => Real.sqrt (K x r₀).toReal :=
+    hterm.trans_le (Finset.single_le_sum (f := fun x => (μ x).toReal * Real.sqrt (K x r₀).toReal)
+      (fun _ _ => by positivity) (Finset.mem_univ x₀))
+  exact (sq_pos_of_pos hexp).trans_le (Finset.single_le_sum
+    (f := fun r => (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2)
+    (fun _ _ => sq_nonneg _) (Finset.mem_univ r₀))
+
 /-- Normalized squared-mean distribution `r ↦ (PMF.expect μ (fun x => √(K x r).toReal)) ^ 2 / Z`
 associated with a `μ`-weighted family of distributions `K : S → PMF R`. -/
-noncomputable def sqrtMeanLaw (μ : PMF S) (K : S → PMF R)
-    (hZ : 0 < ∑ r : R, (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2) : PMF R :=
+noncomputable def sqrtMeanLaw (μ : PMF S) (K : S → PMF R) : PMF R :=
   PMF.ofFintype
     (fun r => ENNReal.ofReal
       ((PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2 /
         ∑ r' : R, (PMF.expect μ fun x => Real.sqrt (K x r').toReal) ^ 2))
     (by
+      have hZ := sum_expect_sqrt_sq_pos μ K
       rw [← ENNReal.ofReal_sum_of_nonneg fun _ _ => div_nonneg (sq_nonneg _) hZ.le,
         ← Finset.sum_div, div_self hZ.ne', ENNReal.ofReal_one])
 
 /-- Pointwise evaluation equation for `sqrtMeanLaw`. -/
 @[scoped grind =]
-theorem sqrtMeanLaw_apply (μ : PMF S) (K : S → PMF R)
-    (hZ : 0 < ∑ r : R, (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2) (r : R) :
-    sqrtMeanLaw μ K hZ r =
+theorem sqrtMeanLaw_apply (μ : PMF S) (K : S → PMF R) (r : R) :
+    sqrtMeanLaw μ K r =
       ENNReal.ofReal ((PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2 /
         ∑ r' : R, (PMF.expect μ fun x => Real.sqrt (K x r').toReal) ^ 2) := by
   rw [sqrtMeanLaw, PMF.ofFintype_apply]
 
 /-- Real-valued probability mass of `sqrtMeanLaw`. -/
 @[simp, scoped grind =]
-theorem sqrtMeanLaw_apply_toReal (μ : PMF S) (K : S → PMF R)
-    (hZ : 0 < ∑ r : R, (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2) (r : R) :
-    (sqrtMeanLaw μ K hZ r).toReal =
+theorem sqrtMeanLaw_apply_toReal (μ : PMF S) (K : S → PMF R) (r : R) :
+    (sqrtMeanLaw μ K r).toReal =
       (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2 /
         ∑ r' : R, (PMF.expect μ fun x => Real.sqrt (K x r').toReal) ^ 2 := by
-  rw [sqrtMeanLaw_apply, ENNReal.toReal_ofReal (div_nonneg (sq_nonneg _) hZ.le)]
+  rw [sqrtMeanLaw_apply,
+    ENNReal.toReal_ofReal (div_nonneg (sq_nonneg _) (sum_expect_sqrt_sq_pos μ K).le)]
 
 /-- Total coordinatewise variance of `x ↦ √(K x r).toReal` equals
 `1 - ∑ r, (PMF.expect μ (fun x => √(K x r).toReal)) ^ 2`. -/
@@ -104,15 +121,15 @@ theorem sum_variance_sqrt_eq_one_sub (μ : PMF S) (K : S → PMF R) :
   rw [Finset.sum_comm]
   simp_rw [← Finset.mul_sum, PMF.sum_toReal, mul_one, PMF.sum_toReal]
 
-/-- The `μ`-average Bhattacharyya coefficient between `K x` and `sqrtMeanLaw μ K hZ` equals `√Z`. -/
-theorem sum_bhattacharyya_sq_mean (μ : PMF S) (K : S → PMF R)
-    (hZ : 0 < ∑ r : R, (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2) :
-    ∑ x : S, (μ x).toReal * PMF.bhattacharyya (K x) (sqrtMeanLaw μ K hZ) =
+/-- The `μ`-average Bhattacharyya coefficient between `K x` and `sqrtMeanLaw μ K` equals `√Z`. -/
+theorem sum_bhattacharyya_sq_mean (μ : PMF S) (K : S → PMF R) :
+    ∑ x : S, (μ x).toReal * PMF.bhattacharyya (K x) (sqrtMeanLaw μ K) =
       Real.sqrt (∑ r : R, (PMF.expect μ fun x => Real.sqrt (K x r).toReal) ^ 2) := by
+  have hZ := sum_expect_sqrt_sq_pos μ K
   let gBar (r : R) : ℝ := PMF.expect μ fun x => Real.sqrt (K x r).toReal
   set Z : ℝ := ∑ r : R, gBar r ^ 2
   have hterm (x : S) (r : R) :
-      Real.sqrt ((K x r).toReal * (sqrtMeanLaw μ K hZ r).toReal) =
+      Real.sqrt ((K x r).toReal * (sqrtMeanLaw μ K r).toReal) =
         Real.sqrt (K x r).toReal * (gBar r / Real.sqrt Z) := by
     have hgb : 0 ≤ gBar r := Finset.sum_nonneg fun _ _ => by positivity
     rw [sqrtMeanLaw_apply_toReal, Real.sqrt_mul ENNReal.toReal_nonneg,
@@ -147,6 +164,59 @@ theorem sum_dirichletForm_sqrt_le_edgeDist (P : MarkovChain S) (π : PMF S) (K :
   exact hrew ▸ Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ =>
     mul_le_mul_of_nonneg_left (PMF.hellingerSq_le_dist (K x) (K y)) (by positivity)
 
+/-- **Constructive vector-valued Poincaré rounding via Hellinger distance**
+([DinurHarshaVenkatYuen2017, Section 2.4, Lemma 13, pp. 12-13]): for any finite Markov chain `P`,
+reference distribution `π`, kernel `K : S → PMF R`, and `0 < lam ≤ P.spectralGap π`, the normalized
+squared-mean distribution `sqrtMeanLaw π K` has `π`-average statistical distance to `K x` at most
+`√(2 * E_edge / lam)`. -/
+theorem sum_dist_sqrtMeanLaw_le_sqrt_two_mul_div_spectralGap
+    (P : MarkovChain S) (π : PMF S) (K : S → PMF R) {lam : ℝ}
+    (hlam_pos : 0 < lam) (hlam : lam ≤ P.spectralGap π) :
+    ∑ x, (π x).toReal * dist (K x) (sqrtMeanLaw π K) ≤
+      Real.sqrt (2 * (∑ x, ∑ y, (π x).toReal * (P x y).toReal *
+        dist (K x) (K y)) / lam) := by
+  let gBar (r : R) : ℝ := PMF.expect π fun x => Real.sqrt (K x r).toReal
+  let Z : ℝ := ∑ r, gBar r ^ 2
+  let E : ℝ := ∑ x, ∑ y, (π x).toReal * (P x y).toReal * dist (K x) (K y)
+  have hZ_pos : 0 < Z := sum_expect_sqrt_sq_pos π K
+  have hvar := sum_variance_sqrt_eq_one_sub π K
+  have h1subZ_nn : 0 ≤ 1 - Z := hvar ▸ Finset.sum_nonneg fun r _ => PMF.variance_nonneg π _
+  have h1subZ_le : 1 - Z ≤ E / lam := by
+    rw [le_div_iff₀ hlam_pos, mul_comm]
+    refine (mul_le_mul_of_nonneg_right hlam h1subZ_nn).trans ?_
+    rw [← hvar, Finset.mul_sum]
+    exact (Finset.sum_le_sum fun r _ =>
+      P.spectralGap_mul_le_dirichletForm π (fun x => Real.sqrt (K x r).toReal)).trans
+      (P.sum_dirichletForm_sqrt_le_edgeDist π K)
+  set Ptilde : PMF R := sqrtMeanLaw π K
+  have hbc : ∑ x, (π x).toReal * PMF.bhattacharyya (K x) Ptilde = Real.sqrt Z :=
+    sum_bhattacharyya_sq_mean π K
+  have hhell : ∑ x, (π x).toReal * PMF.hellingerSq (K x) Ptilde ≤ E / lam := by
+    simp_rw [PMF.hellingerSq_eq_one_sub_bhattacharyya, mul_sub, mul_one,
+      Finset.sum_sub_distrib, PMF.sum_toReal, hbc]
+    linarith [Real.le_sqrt_of_sq_le (by nlinarith : Z ^ 2 ≤ Z)]
+  refine Real.le_sqrt_of_sq_le ?_
+  calc (∑ x, (π x).toReal * dist (K x) Ptilde) ^ 2
+      ≤ ∑ x, (π x).toReal * dist (K x) Ptilde ^ 2 := by
+        simpa only [PMF.sum_toReal, one_mul] using
+          Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul Finset.univ
+            (f := fun x => (π x).toReal) (g := fun x => (π x).toReal * dist (K x) Ptilde ^ 2)
+            (fun _ _ => ENNReal.toReal_nonneg) (fun _ _ => by positivity)
+            fun _ _ => le_of_eq (by ring)
+    _ ≤ ∑ x, (π x).toReal * (2 * PMF.hellingerSq (K x) Ptilde) :=
+        Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (by
+          have hsq := pow_le_pow_left₀ dist_nonneg
+            (PMF.dist_le_sqrt_two_mul_hellingerDist (K x) Ptilde) 2
+          rwa [mul_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), PMF.hellingerDist_sq] at hsq)
+          ENNReal.toReal_nonneg
+    _ ≤ 2 * E / lam := by
+        rw [mul_div_assoc]
+        have h2 : ∑ x, (π x).toReal * (2 * PMF.hellingerSq (K x) Ptilde) =
+            2 * ∑ x, (π x).toReal * PMF.hellingerSq (K x) Ptilde := by
+          rw [Finset.mul_sum]
+          exact Finset.sum_congr rfl fun _ _ => by ring
+        exact h2 ▸ mul_le_mul_of_nonneg_left hhell (by norm_num)
+
 /-- **Vector-valued Poincaré rounding via Hellinger distance**
 ([DinurHarshaVenkatYuen2017, Section 2.4, Lemma 13, pp. 12-13]): for any finite Markov chain `P`,
 reference distribution `π`, kernel `K : S → PMF R`, and `0 < lam ≤ P.spectralGap π`, there exists
@@ -158,59 +228,7 @@ theorem exists_global_dist_le_sqrt_two_mul_div_spectralGap
     ∃ Ptilde : PMF R,
       ∑ x, (π x).toReal * dist (K x) Ptilde ≤
         Real.sqrt (2 * (∑ x, ∑ y, (π x).toReal * (P x y).toReal *
-          dist (K x) (K y)) / lam) := by
-  let gBar (r : R) : ℝ := PMF.expect π fun x => Real.sqrt (K x r).toReal
-  let Z : ℝ := ∑ r, gBar r ^ 2
-  let E : ℝ := ∑ x, ∑ y, (π x).toReal * (P x y).toReal * dist (K x) (K y)
-  have hE_nn : 0 ≤ E := Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => by positivity
-  have hvar := sum_variance_sqrt_eq_one_sub π K
-  have h1subZ_nn : 0 ≤ 1 - Z := hvar ▸ Finset.sum_nonneg fun r _ => PMF.variance_nonneg π _
-  have h1subZ_le : 1 - Z ≤ E / lam := by
-    rw [le_div_iff₀ hlam_pos, mul_comm]
-    refine (mul_le_mul_of_nonneg_right hlam h1subZ_nn).trans ?_
-    rw [← hvar, Finset.mul_sum]
-    exact (Finset.sum_le_sum fun r _ =>
-      P.spectralGap_mul_le_dirichletForm π (fun x => Real.sqrt (K x r).toReal)).trans
-      (P.sum_dirichletForm_sqrt_le_edgeDist π K)
-  rcases (Finset.sum_nonneg fun (r : R) _ => sq_nonneg (gBar r)).eq_or_lt with hZ0 | hZ_pos
-  · obtain ⟨x₀, _⟩ := π.support_nonempty
-    obtain ⟨r₀, _⟩ := (K x₀).support_nonempty
-    refine ⟨PMF.pure r₀, ?_⟩
-    have hle1 : ∑ x, (π x).toReal * dist (K x) (PMF.pure r₀) ≤ 1 := by
-      refine (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left
-        (PMF.dist_le_one (K x) (PMF.pure r₀)) ENNReal.toReal_nonneg).trans_eq ?_
-      simpa only [mul_one] using PMF.sum_toReal π
-    refine hle1.trans (Real.le_sqrt_of_sq_le ?_)
-    have h1 : 1 ≤ E / lam := by linarith [h1subZ_le, show Z = 0 from hZ0.symm]
-    rw [one_pow, mul_div_assoc]
-    linarith [div_nonneg hE_nn hlam_pos.le]
-  · set Ptilde : PMF R := sqrtMeanLaw π K hZ_pos
-    have hbc : ∑ x, (π x).toReal * PMF.bhattacharyya (K x) Ptilde = Real.sqrt Z :=
-      sum_bhattacharyya_sq_mean π K hZ_pos
-    have hhell : ∑ x, (π x).toReal * PMF.hellingerSq (K x) Ptilde ≤ E / lam := by
-      simp_rw [PMF.hellingerSq_eq_one_sub_bhattacharyya, mul_sub, mul_one,
-        Finset.sum_sub_distrib, PMF.sum_toReal, hbc]
-      linarith [Real.le_sqrt_of_sq_le (by nlinarith : Z ^ 2 ≤ Z)]
-    refine ⟨Ptilde, Real.le_sqrt_of_sq_le ?_⟩
-    calc (∑ x, (π x).toReal * dist (K x) Ptilde) ^ 2
-        ≤ ∑ x, (π x).toReal * dist (K x) Ptilde ^ 2 := by
-          simpa only [PMF.sum_toReal, one_mul] using
-            Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul Finset.univ
-              (f := fun x => (π x).toReal) (g := fun x => (π x).toReal * dist (K x) Ptilde ^ 2)
-              (fun _ _ => ENNReal.toReal_nonneg) (fun _ _ => by positivity)
-              fun _ _ => le_of_eq (by ring)
-      _ ≤ ∑ x, (π x).toReal * (2 * PMF.hellingerSq (K x) Ptilde) :=
-          Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (by
-            have hsq := pow_le_pow_left₀ dist_nonneg
-              (PMF.dist_le_sqrt_two_mul_hellingerDist (K x) Ptilde) 2
-            rwa [mul_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), PMF.hellingerDist_sq] at hsq)
-            ENNReal.toReal_nonneg
-      _ ≤ 2 * E / lam := by
-          rw [mul_div_assoc]
-          have h2 : ∑ x, (π x).toReal * (2 * PMF.hellingerSq (K x) Ptilde) =
-              2 * ∑ x, (π x).toReal * PMF.hellingerSq (K x) Ptilde := by
-            rw [Finset.mul_sum]
-            exact Finset.sum_congr rfl fun _ _ => by ring
-          exact h2 ▸ mul_le_mul_of_nonneg_left hhell (by norm_num)
+          dist (K x) (K y)) / lam) :=
+  ⟨sqrtMeanLaw π K, P.sum_dist_sqrtMeanLaw_le_sqrt_two_mul_div_spectralGap π K hlam_pos hlam⟩
 
 end Cslib.Probability.MarkovChain

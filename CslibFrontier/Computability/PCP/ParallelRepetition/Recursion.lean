@@ -58,7 +58,7 @@ embedding lemmas establish.
 * `Cslib.PCP.ParallelRepetition.le_exp_of_rpow_step`: prefactor-free exponential bound
   `p_n ≤ exp (-((1 - v)⁹ n / (8192 C⁸ L)))` for the 1/8-root recurrence, with no side bounds on `v`.
 * `Cslib.PCP.ParallelRepetition.le_pow_of_fourthRoot_step`: Holenstein-style fourth-root induction
-  for the combined `3 * √(√δ) / √lam + √(δ / 2)` coordinate recurrence.
+  for the combined `3 * √(√δ) / √lam + √(δ / 2)` coordinate recurrence, with no side bounds on `ε`.
 * `Cslib.PCP.ParallelRepetition.le_exp_of_fourthRoot_step`: threshold-free, prefactor-free
   exponential bound `p_n ≤ exp (-(1 / 80000) * ε⁵ * lam² * n / L)` for the fourth-root recurrence,
   with no side bounds on `ε`.
@@ -652,13 +652,14 @@ theorem le_exp_of_rpow_step (hC : 1 ≤ C) (hL : 1 ≤ L)
     (hpM.trans (Real.one_sub_pow_le_exp (by linarith) (by nlinarith)))
 
 /-- **Holenstein-style fourth-root coordinate induction**: if `p 0 = 1`, `p` is nonnegative and
-nonincreasing, `0 < ε`, `0 < lam ≤ 1`, and every step `m < n` satisfies
+nonincreasing, `0 < lam ≤ 1`, and every step `m < n` satisfies
 `p (m + 1) ≤ p m * (1 - ε + 3 * √(√δ) / √lam + √(δ / 2))` with
 `δ = (m * L + log (1 / p m)) / (n - m)`, then `p M ≤ (1 - ε / 2) ^ M` for `M ≤ n` whenever the
-error stays below `ε ^ 4 * lam ^ 2 / 4096` at every active step `0 < m < M`. No upper bound `ε ≤ 1`
-is assumed: `M = 0` gives `1 ≤ 1`, and `M > 0` forces `0 ≤ p 1 ≤ 1 - ε`. -/
+error stays below `ε ^ 4 * lam ^ 2 / 4096` at every active step `0 < m < M`. No side bounds on `ε`
+are assumed: `ε ≤ 0` gives `p M ≤ 1 ≤ (1 - ε / 2) ^ M`, `M = 0` gives `1 ≤ 1`, and `M > 0` forces
+`0 ≤ p 1 ≤ 1 - ε`. -/
 theorem le_pow_of_fourthRoot_step {ε lam L : ℝ} {n : ℕ} {p : ℕ → ℝ}
-    (hε0 : 0 < ε) (hlam0 : 0 < lam) (hlam1 : lam ≤ 1)
+    (hlam0 : 0 < lam) (hlam1 : lam ≤ 1)
     (hp0 : p 0 = 1) (hnn : ∀ m, 0 ≤ p m) (hmono : ∀ m, p (m + 1) ≤ p m)
     (hstep : ∀ m < n, p (m + 1) ≤ p m * (1 - ε +
       3 * Real.sqrt (Real.sqrt (((m : ℝ) * L + Real.log (1 / p m)) / ((n : ℝ) - m))) /
@@ -669,6 +670,8 @@ theorem le_pow_of_fourthRoot_step {ε lam L : ℝ} {n : ℕ} {p : ℕ → ℝ}
       ((m : ℝ) * L + (m + 1 : ℝ) * Real.log (1 / (1 - ε / 2))) / ((n : ℝ) - m) ≤
         ε ^ 4 * lam ^ 2 / 4096) :
     p M ≤ (1 - ε / 2) ^ M := by
+  rcases le_or_gt ε 0 with hε0 | hε0
+  · exact (le_one_of_antitone hp0 hmono M).trans (one_le_pow₀ (by linarith))
   rcases Nat.eq_zero_or_pos M with rfl | hM
   · simp [hp0]
   have hε1 : ε ≤ 1 := by
@@ -777,7 +780,7 @@ theorem le_exp_of_fourthRoot_step {ε lam L : ℝ} {n : ℕ} {p : ℕ → ℝ}
         ring, div_le_iff₀ (by positivity)]
     nlinarith [show (0 : ℝ) ≤ (n : ℝ) by positivity]
   have hMn : M ≤ n := by exact_mod_cast hM_le.trans (by linarith : 3 * t ≤ (n : ℝ))
-  have hpM : p M ≤ b ^ M := le_pow_of_fourthRoot_step hε0 hlam0 hlam1 hp0 hnn hmono hstep hMn
+  have hpM : p M ≤ b ^ M := le_pow_of_fourthRoot_step hlam0 hlam1 hp0 hnn hmono hstep hMn
     fun m hm hmM _ => by
       have hm_le : (m : ℝ) ≤ 3 * t := (Nat.cast_le.mpr hmM.le).trans hM_le
       have hnum : (m : ℝ) * L + (m + 1 : ℝ) * Real.log (1 / b) ≤ 9 * t * L := by
