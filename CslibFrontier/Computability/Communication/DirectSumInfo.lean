@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Information
-public import CslibFrontier.Computability.Communication.Protocol.RunCost
+public import CslibFrontier.Computability.Communication.Protocol.Transcript
 public import CslibFrontier.Computability.Communication.Randomized
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.MutualInformation.DataProcessing
@@ -42,6 +42,8 @@ The model has the following conventions relative to
    each player holds an arbitrary finite `PMF` over `Fin n` rather than uniform bitstrings
    (`PrivateCoin`). This lets Alice and Bob sample conditional suffix/prefix distributions
    `X_{>i} | Y_{>i}` and `Y_{<i} | X_{<i}` exactly without dyadic rounding loss.
+   For each public choice, re-encoding the terminal leaf index as the bits sent preserves
+   internal information (`FinitePrivateProtocol.internalInfoCost_map_leafWord`).
 2. **Two error notions:** `MixedProtocol.Solves` with `SimulRel R k` bounds the probability of
    any incorrect coordinate, on every admitted input pair. In contrast,
    `MixedProtocol.distributionalError` applied to a coordinate relation bounds only that
@@ -275,6 +277,18 @@ noncomputable def transcriptLaw (P : FinitePrivateProtocol X Y Z) (μ : PMF (X �
 theorem transcriptLaw_eq (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
     P.transcriptLaw μ = (P.inputLaw μ).map fun (u, v) => (u.1, v.1, P.proto.leaf u v) := by
   rw [transcriptLaw]
+
+/-- Replacing the reached leaf index by the bits sent does not change internal information.
+The finite transcript alphabet is the range of the words on this tree's leaf paths. -/
+theorem internalInfoCost_map_leafWord [Finite X] [Finite Y] (P : FinitePrivateProtocol X Y Z)
+    (μ : PMF (X × Y)) :
+    Communication.internalInfoCost ((P.inputLaw μ).map fun (u, v) =>
+      (u.1, v.1, Set.rangeFactorization P.proto.leafWord (P.proto.leaf u v))) =
+      Communication.internalInfoCost (P.transcriptLaw μ) := by
+  rw [P.transcriptLaw_eq]
+  exact internalInfoCost_map_congr (P.inputLaw μ) (fun (u, _) => u.1) (fun (_, v) => v.1)
+    (e := Set.rangeFactorization P.proto.leafWord)
+    (fun _ _ h => P.proto.leafWord_injective (congrArg Subtype.val h)) (fun _ _ => rfl)
 
 theorem map_transcriptLaw (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
     (P.transcriptLaw μ).map (fun (x, y, _) => (x, y)) = μ := by
