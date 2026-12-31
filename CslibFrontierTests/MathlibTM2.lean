@@ -28,7 +28,7 @@ example :
       tm.Computes (encNat 0) [] ∧ tm.Computes (encNat 2) (encNat 2) ∧ ¬tm.Halts (encNat 1) := by
   have heven : Partrec (fun n : ℕ => cond n.bodd Part.none (Part.some n)) :=
     Partrec.cond Computable.nat_bodd Partrec.none Partrec.some
-  obtain ⟨k, State, hState, tm, htm⟩ := Partrec.exists_computes_iff_mem_map_encNat heven
+  obtain ⟨k, State, hState, tm, htm⟩ := exists_computes_iff_mem_map_encNat_of_partrec heven
   refine ⟨k, State, hState, tm, ?_, ?_, ?_⟩
   · have hzero := (htm 0 (encNat 0)).2 (Part.mem_map encNat (Part.mem_some 0))
     simpa only [encNat_apply, Nat.zero_bits] using hzero

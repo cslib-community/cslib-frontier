@@ -49,8 +49,8 @@ output. The loop needs no bound on the number of steps or the size of the stacks
   and alphabets, from a configuration computed in polynomial time, is computed by a total machine.
 * `Turing.TM2.isRE_of_eval_dom`: the halting domain of a stack machine with finite labels, state
   and alphabets, from a configuration computed in polynomial time, is recursively enumerable.
-* `Partrec.exists_computes_iff_mem_map_encNat`: one finite-control multi-tape machine computes
-  exactly the binary outputs of a partial recursive function on natural numbers.
+* `Turing.MultiTapeTM.exists_computes_iff_mem_map_encNat_of_partrec`: one finite-control machine
+  computes exactly the binary outputs of a partial recursive function on natural numbers.
 * `Computable.isComputable`: computable functions are computable by total multi-tape machines.
 * `Turing.MultiTapeTM.isComputable_iff_computable`: with these encodings, computability by total
   multi-tape machines is Mathlib's computability.
@@ -206,7 +206,8 @@ private theorem finInit_polyTime {α : Type} {encIn : α ↪ List Bool}
 /-- A partial recursive function on natural numbers is realized by one binary multi-tape machine
 with finitely many states. On `encNat n` it computes exactly the encoded value of `f n`, and
 diverges when `f n` is undefined. -/
-theorem Partrec.exists_computes_iff_mem_map_encNat {f : ℕ →. ℕ} (hf : Partrec f) :
+theorem Turing.MultiTapeTM.exists_computes_iff_mem_map_encNat_of_partrec {f : ℕ →. ℕ}
+    (hf : Partrec f) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
       ∀ n w, tm.Computes (encNat n) w ↔ w ∈ (f n).map encNat := by
   obtain ⟨c, hc⟩ := ToPartrec.Code.exists_code (Nat.Partrec'.part_iff₁.2 hf)
@@ -248,7 +249,7 @@ theorem Computable.isComputable {α β : Type} [Primcodable α] [Primcodable β]
     Computable.option_getD (Computable.option_map Computable.decode
       ((Computable.encode.comp hf).comp Computable.snd).to₂) (Computable.const 0)
   obtain ⟨k, State, hState, tm, htm⟩ :=
-    Partrec.exists_computes_iff_mem_map_encNat (f := fun n => Part.some (g n)) hg
+    exists_computes_iff_mem_map_encNat_of_partrec (f := fun n => Part.some (g n)) hg
   refine MultiTapeTM.isComputable_iff.mpr ⟨k, State, hState, tm, fun a => ?_⟩
   apply (htm (Encodable.encode a) (encNat (Encodable.encode (f a)))).mpr
   rw [show g (Encodable.encode a) = Encodable.encode (f a) by simp [g, Encodable.encodek]]
