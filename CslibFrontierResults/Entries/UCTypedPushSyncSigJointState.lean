@@ -38,6 +38,7 @@ register_result "uc-typedpush-syncsig-jointstate-budgets" where
     eval_exec_ucTypedPushSystem_compSim_jucMultiSyncSigSim,
     eval_run_ucTypedPushSystem_compSim_jucMultiSyncSigSim_none_eq_zero,
     eval_exec_ucTypedPushSystem_hybridSim_jucMultiSyncSigSim,
+    eval_run_ucTypedPushSystem_hybridSim_jucMultiSyncSigSim_none_eq_zero,
     eval_exec_ucTypedPushSystem_composeMulti_jucMultiSyncSigSim,
     eval_run_ucTypedPushSystem_composeMulti_jucMultiSyncSigSim_none_eq_zero
   ]
@@ -88,9 +89,10 @@ register_result "uc-typedpush-syncsig-jointstate" where
     [CanettiRabin2003], ITM UC [Canetti2020], or standalone native-push realization. \
     Concrete (n - C.card)-loss EUF-CMA bounds have factor 1 in m and cap and require query/fuel \
     bounds only on sampler support. ExecCut closeness inherits SteadyMultiHybrid, \
-    SteadyAdversaryAdmissible, HasPolyRequestCost, and direct per-run query bounds bZ; closed \
-    IsPPT output laws require neither S.EUFCMA nor SteadyAdversaryAdmissible and keep tight \
-    real-only fuel ucPullBridgeFuel (bZ kappa z) (tA kappa). Fuel sharpness achieves exact \
+    SteadyAdversaryAdmissible, HasPolyRequestCost, and direct per-run query bounds bZ; the closed \
+    IsPPT output-law theorem (isPPT_exec_jucMultiSyncSigCompose_typedPush_of_cost, covering real, \
+    hybrid, and ideal conjuncts) requires neither S.EUFCMA nor SteadyAdversaryAdmissible and keeps \
+    tight real-only fuel ucPullBridgeFuel (bZ kappa z) (tA kappa). Fuel sharpness achieves exact \
     advantage 1 at both ucPullBridgeFuel bZ 1 and ucPullBridgeFuel bZ (n + 1). The \
     *_typedPush_indistinguishableWithin_of_eufCma_reduction theorems are conditional algebraic \
     transfer steps taking caller-supplied reduction membership hMap outside \

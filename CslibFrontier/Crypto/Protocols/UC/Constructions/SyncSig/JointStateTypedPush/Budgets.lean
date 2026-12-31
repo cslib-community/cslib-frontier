@@ -87,29 +87,31 @@ theorem extPotBound_jucMultiSyncSigSim {m n rounds : ℕ} [NeZero m] (S : WordSi
     (extPotBound_multiSyncSigSim S n rounds (fun k => m * cap k) κ C (jucPackMultiRealQ m q) st)
 
 /-- Uniform external-query bound for `jucMultiSyncSigSim` in the inactive regime
-(`n = 0 ∨ m * cap κ = 0 ∨ rounds = 0`). -/
+(`n = 0 ∨ cap κ = 0 ∨ rounds = 0`). -/
 theorem isExtQueryBounded_jucMultiSyncSigSim_of_inactive {m n rounds : ℕ} [NeZero m]
     (S : WordSignatureScheme) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    (hin : n = 0 ∨ m * cap κ = 0 ∨ rounds = 0) :
+    (hin : n = 0 ∨ cap κ = 0 ∨ rounds = 0) :
     (jucMultiSyncSigSim S m n rounds cap κ C).IsExtQueryBounded
       (multiSyncSigSimZeroBound n (m * cap κ) C) :=
   isExtQueryBounded_reindexSim (jucPackMultiRealQ m) (jucUnpackMultiIdealQ m)
-    (isExtQueryBounded_multiSyncSigSim_of_inactive S rounds (fun k => m * cap k) κ C hin)
+    (isExtQueryBounded_multiSyncSigSim_of_inactive S rounds (fun k => m * cap k) κ C
+      (by rcases hin with h | h | h <;> simp [h]))
 
 /-- Uniform total-call bound for `jucMultiSyncSigSim` in the inactive regime. -/
 theorem isBounded_jucMultiSyncSigSim_of_inactive {m n rounds : ℕ} [NeZero m]
     (S : WordSignatureScheme) (cap : ℕ → ℕ) (κ qK : ℕ) (C : Finset (Fin n))
-    (hin : n = 0 ∨ m * cap κ = 0 ∨ rounds = 0) (hK : OracleComp.IsQueryBounded (S.keyGen κ) qK) :
+    (hin : n = 0 ∨ cap κ = 0 ∨ rounds = 0) (hK : OracleComp.IsQueryBounded (S.keyGen κ) qK) :
     (jucMultiSyncSigSim S m n rounds cap κ C).IsBounded
       (max ((n - C.card) * qK) (multiSyncSigSimZeroBound n (m * cap κ) C)) :=
   isBounded_reindexSim (jucPackMultiRealQ m) (jucUnpackMultiIdealQ m)
-    (isBounded_multiSyncSigSim_of_inactive S rounds (fun k => m * cap k) κ qK C hin hK)
+    (isBounded_multiSyncSigSim_of_inactive S rounds (fun k => m * cap k) κ qK C
+      (by rcases hin with h | h | h <;> simp [h]) hK)
 
 /-- Concrete reachable-run sampling-call budget for `jucMultiSyncSigSim` in the inactive regime. -/
 theorem isQueryBounded_run_jucMultiSyncSigSim_of_inactive {m n rounds : ℕ} [NeZero m]
     (S : WordSignatureScheme) (cap msgCap : ℕ → ℕ) (C : Finset (Fin n))
     (Z : JucMultiSyncSigEnv m n (JucMultiSyncSigRealQ m n) (SyncSigRealR n))
-    {κ qK tZ : ℕ} (hin : n = 0 ∨ m * cap κ = 0 ∨ rounds = 0)
+    {κ qK tZ : ℕ} (hin : n = 0 ∨ cap κ = 0 ∨ rounds = 0)
     (hK : OracleComp.IsQueryBounded (S.keyGen κ) qK) {z : List Bool}
     (hZ : OracleComp.IsQueryBounded (Z κ z) tZ) (fuel : ℕ) :
     let b := max ((n - C.card) * qK) (multiSyncSigSimZeroBound n (m * cap κ) C)
@@ -278,8 +280,9 @@ theorem eval_run_ucTypedPushSystem_compSim_jucMultiSyncSigSim_none_eq_zero :
     (fun q ⟨sA, sS⟩ => extPotBound_comp (jucMultiSyncSigSim S m n rounds cap κ C)
       (extPotBound_jucMultiSyncSigSim S cap κ C) (hA q sA) sS) hfuel
 
-/-- Exact `run` compatibility connecting `ucTypedPushSystem` on `fMultiSyncSigWord.multiSession`
-with `ucUntagJointProto (pushMultiSession (Fin m) (ucProtoComp fMultiSyncSigWord.toProtocol))`. -/
+/-- Exact `run` compatibility connecting `ucUntagJointProto (pushMultiSession (Fin m)
+(ucProtoComp fMultiSyncSigWord.toProtocol))` directly to pull-model `UC.exec` (via
+`ucTypedPushSystem`). -/
 theorem eval_run_jucMultiSyncSig_pushMultiSession_eq :
     (run (execSystem
       (ucUntagJointProto (pushMultiSession (Fin m)
@@ -380,6 +383,17 @@ theorem eval_exec_ucTypedPushSystem_hybridSim_jucMultiSyncSigSim :
         ((fMultiSyncSigWord n rounds cap msgCap).multiSession (Fin m)).toProtocol)
         (compSim (hybridSim (jucMultiSyncSigSim S m n rounds cap)) A) C Z κ z).eval :=
   eval_exec_ucTypedPushSystem_of_pot _ _ C Z κ z hZ
+    (compSim_hybridJuc_init_pot S rounds cap C A κ)
+    (extPotBound_compSim_hybridJuc S rounds cap C A κ hA) hfuel
+
+/-- Zero timeout probability for `compose ρ.toJoint (fMultiSyncSigWord ...).multiSession` with
+`compSim (hybridSim (jucMultiSyncSigSim ...)) A`. -/
+theorem eval_run_ucTypedPushSystem_hybridSim_jucMultiSyncSigSim_none_eq_zero :
+    (run (ucTypedPushSystem (compose ρ.toJoint
+        ((fMultiSyncSigWord n rounds cap msgCap).multiSession (Fin m)).toProtocol)
+        (compSim (hybridSim (jucMultiSyncSigSim S m n rounds cap)) A) C Z κ) z fuel).eval none =
+      0 :=
+  eval_run_ucTypedPushSystem_of_pot_none_eq_zero _ _ C Z κ z hZ
     (compSim_hybridJuc_init_pot S rounds cap C A κ)
     (extPotBound_compSim_hybridJuc S rounds cap C A κ hA) hfuel
 

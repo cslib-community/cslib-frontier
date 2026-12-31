@@ -168,14 +168,8 @@ theorem extPotBound_hybridSim {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR�
 
 /-! ### 2. Potential-bounded pull-to-push bridge -/
 
-private theorem advance_query_bind {ι α : Type} {I : ι → Type} (q : ι)
-    (k : I q → ProbOracleComp I α) :
-    advance (OracleComp.query (.inr q) >>= k) = pure (.wait q k) := by
-  rw [← PFunctor.FreeM.bind_eq_bind]
-  exact advance_query q k
-
-/-- Environment repeating adversary-port queries `qfn 0, ..., qfn (k - 1)` with `0` private coins
-and returning `true`. -/
+/-- Environment issuing adversary-port queries in descending order `qfn (k - 1), ..., qfn 0`
+with `0` private coins and returning `true`. -/
 @[expose] def advQueryLoop {n : ℕ} {In Out AdvQ AdvR : Type} (k : ℕ) (qfn : ℕ → AdvQ) :
     ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool :=
   Nat.rec (pure true) (fun j ih => queryAdv (qfn j) >>= fun _ => ih) k
@@ -202,6 +196,10 @@ inductive MinExtQueriesInv {ι : Type} {I : ι → Type} {S α : Type} (Post : S
   | query (q : ι) (cont : I q → ProbOracleComp I (α × S)) (m : ℕ)
       (ih : ∀ r, MinExtQueriesInv Post (cont r) m) :
       MinExtQueriesInv Post (OracleComp.query (.inr q) >>= cont) (m + 1)
+  /-- External query not counted toward the lower bound (still consumes `2` scheduler steps). -/
+  | query_zero (q : ι) (cont : I q → ProbOracleComp I (α × S)) (m : ℕ)
+      (ih : ∀ r, MinExtQueriesInv Post (cont r) m) :
+      MinExtQueriesInv Post (OracleComp.query (.inr q) >>= cont) m
 
 /-- `ProbOracleComp.simulate` preserves `MinExtQueriesInv` for any single-query translation `g`. -/
 theorem minExtQueriesInv_simulate {ι₁ ι₂ S α : Type} {I₂ : ι₂ → Type} {g : ι₁ → ι₂}
@@ -219,6 +217,10 @@ theorem minExtQueriesInv_simulate {ι₁ ι₂ S α : Type} {I₂ : ι₂ → Ty
     rw [show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
     exact .query (g q) _ m ih
+  | query_zero q _ m _ ih =>
+    rw [show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
+    exact .query_zero (g q) _ m ih
 
 /-- Sequencing `k` external queries via `OracleComp.pi` adds `k` to `MinExtQueriesInv`. -/
 theorem minExtQueriesInv_pi {ι : Type} {I : ι → Type} {S α β : Type} {Post : S → Prop}
@@ -240,137 +242,83 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
   (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ)
 
-private abbrev PotSys (sE : Option (UCEnvCont n In Out AdvQ AdvR))
-    (sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State) (sP : (π κ C).State) :
-    SystemState (ucTypedPushSystem π A C Z κ) := ⟨sE, fun i => PushRole.casesOn i sA sP⟩
-private noncomputable def potRunEnv (f : ℕ)
-    (ts : SchedulerState (ucEnvSig n In Out AdvQ AdvR) (ucNodeSig n In Out NetQ NetR AdvQ AdvR))
-    (st : SystemState (ucTypedPushSystem π A C Z κ))
-    (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) Bool) : ProbComp (Option Bool) :=
-  (SchedulerState.output ∘ Prod.fst) <$> ((ucEnvAction <$> advance prog) >>= fun x =>
-    runFrom (ucTypedPushSystem π A C Z κ) f
-      (ts.stepEnv (ucWiring n In Out NetQ NetR AdvQ AdvR) x.1) { st with env := x.2 })
-private noncomputable def potRunAdv (f : ℕ)
-    (ts : SchedulerState (ucEnvSig n In Out AdvQ AdvR) (ucNodeSig n In Out NetQ NetR AdvQ AdvR))
-    (st : SystemState (ucTypedPushSystem π A C Z κ))
-    (sub : ProbOracleComp (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR))
-      (AdvR × (A κ C).State)) : ProbComp (Option Bool) :=
-  (SchedulerState.output ∘ Prod.fst) <$> ((ucAdvAction <$> advance sub) >>= fun x =>
-    runFrom (ucTypedPushSystem π A C Z κ) f
-      (ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv x.1) (st.updateNode .adv x.2))
-private theorem potSys_updAdv (sE) (sA sA' : UCAdvState n In Out NetQ NetR AdvR (A κ C).State)
-    (sP : (π κ C).State) :
-    (PotSys π A C Z κ sE sA sP).updateNode .adv sA' = PotSys π A C Z κ sE sA' sP :=
-  congrArg (SystemState.mk (S := ucTypedPushSystem π A C Z κ) sE)
-    (funext fun | .adv => rfl | .proto => rfl)
-private theorem potSys_updProto (sE) (sA : UCAdvState n In Out NetQ NetR AdvR (A κ C).State)
-    (sP : (π κ C).State) (sP' : (corruptRouter C (π κ C)).State) :
-    (PotSys π A C Z κ sE sA sP).updateNode .proto sP' = PotSys π A C Z κ sE sA sP' :=
-  congrArg (SystemState.mk (S := ucTypedPushSystem π A C Z κ) sE)
-    (funext fun | .adv => rfl | .proto => rfl)
-private theorem potRunEnv_sample (f ts st k cont) :
-    potRunEnv π A C Z κ f ts st (OracleComp.query (.inl k) >>= cont) =
-      ProbComp.unifFin k >>= fun a => potRunEnv π A C Z κ f ts st (cont a) := by
-  simp only [potRunEnv, map_bind]
-  rfl
-private theorem potRunAdv_sample (f ts st k kA) :
-    potRunAdv π A C Z κ f ts st (OracleComp.query (.inl k) >>= kA) =
-      ProbComp.unifFin k >>= fun a => potRunAdv π A C Z κ f ts st (kA a) := by
-  simp only [potRunAdv, map_bind]
-  rfl
-private theorem potProto_handle (inp : PortInput (ucProtoSig n In Out NetQ NetR))
-    (sP : (π κ C).State) :
-    ((ucTypedPushSystem π A C Z κ).comp .proto).handle inp sP =
-      match inp with
-      | ⟨.partyQuery, (i, x)⟩ =>
-        (fun y => (PushOutcome.emit PushProtoOut.partyReply y.1, y.2)) <$>
-          Machine.closeProgram (((corruptRouter C (π κ C)).handle (.inl (i, x))).run sP)
-      | ⟨.netQuery, rq⟩ =>
-        (fun y => (PushOutcome.emit PushProtoOut.netReply y.1, y.2)) <$>
-          Machine.closeProgram (((corruptRouter C (π κ C)).handle (.inr rq)).run sP) := by
-  rcases inp with ⟨_ | _, _⟩ <;> simp only [ucTypedPushSystem, execSystem, ucProtoComp,
-    bind_pure_comp]
-
 private theorem potRunAdv_eq {pot : (A κ C).State → ℕ} {q cont sub bA b' tA f ts s₁ sP}
     (hsub : ExtPotBound pot sub bA)
     (houter : ∀ r f' ts' sE' sA' sP', ts'.output = none → ts'.halted = ∅ →
       2 * b' * (tA + 1) + 2 * pot sA' ≤ f' →
-      potRunEnv π A C Z κ f' ts' (PotSys π A C Z κ sE' (.idle sA') sP') (cont r) =
+      runEnvStep π A C Z κ f' ts' (ucSysState π A C Z κ sE' (.idle sA') sP') (cont r) =
         (some ∘ Prod.fst) <$>
           Machine.closeProgram ((execMachine π A κ C).runFrom (cont r) (sA', sP')))
     (ho : ts.output = none) (hh : ts.halted = ∅) (hf : 2 * bA + 1 + 2 * b' * (tA + 1) ≤ f) :
-    potRunAdv π A C Z κ f ts (PotSys π A C Z κ (some ⟨.inr q, cont⟩) s₁ sP) sub =
+    runAdvStep π A C Z κ f ts (ucSysState π A C Z κ (some ⟨.inr q, cont⟩) s₁ sP) sub =
       (some ∘ Prod.fst) <$> (Machine.closeProgram ((corruptRouter C (π κ C)).runFrom
           (liftNet sub) sP) >>= fun ⟨⟨r, sA'⟩, sP'⟩ =>
         Machine.closeProgram ((execMachine π A κ C).runFrom (cont r) (sA', sP'))) := by
-  let S := ucTypedPushSystem π A C Z κ
   let R := corruptRouter C (π κ C)
   induction hsub generalizing f ts s₁ sP with
   | pure res b hpot =>
+    rcases res with ⟨r, sA'⟩
     obtain ⟨f', rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 1 ≤ f)
-    simp only [potRunAdv, advance_pure, map_pure, pure_bind, ucAdvAction, potSys_updAdv, liftNet]
-    rw [runFrom_succ_env S f' (by exact ho) (by rfl)]
-    exact houter res.1 f' _ _ res.2 sP ho hh (by omega)
+    rw [runAdvStep_pure_succ π A C Z κ f' ho]
+    dsimp only at hpot
+    refine (houter r f' (ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv
+      (.emit .advReply r)) (some ⟨.inr q, cont⟩) sA' sP ho hh (by omega)).trans ?_
+    change (some ∘ Prod.fst) <$> Machine.closeProgram ((execMachine π A κ C).runFrom (cont r)
+      (sA', sP)) = (some ∘ Prod.fst) <$> (Machine.closeProgram (Pure.pure ((r, sA'), sP)) >>=
+      fun ⟨⟨r', sA''⟩, sP'⟩ => Machine.closeProgram ((execMachine π A κ C).runFrom (cont r')
+        (sA'', sP')))
+    rw [Machine.closeProgram_pure, pure_bind]
   | liftBind u kA b _ ih =>
     rcases u with k | rq
-    · rw [potRunAdv_sample, show R.runFrom (liftNet (OracleComp.query (.inl k) >>= kA)) sP = _ from
+    · rw [← PFunctor.FreeM.bind_eq_bind, runAdvStep_sample,
+        show R.runFrom (liftNet (PFunctor.FreeM.bind (OracleComp.query (.inl k)) kA)) sP = _ from
           liftRight_runFrom_sample (partySpec n In Out) R k kA sP,
         Machine.closeProgram_bind, Machine.closeProgram_sample, bind_assoc, map_bind]
       exact bind_congr fun a => ih a ho hh hf
     · simp only [Sum.elim_inr] at hf
       obtain ⟨f', rfl⟩ := Nat.exists_eq_add_of_le' (by omega : 2 ≤ f)
-      rw [potRunAdv, advance_query_bind, map_pure, pure_bind, potSys_updAdv,
-        runFrom_succ_node S (f' + 1) (by exact ho) (by rfl) (by simp [ucAdvAction, hh]),
-        show (PotSys π A C Z κ _ _ sP).node .proto = sP from rfl,
-        potProto_handle π A C Z κ ⟨.netQuery, rq⟩ sP]
-      refine (congrArg (Functor.map (SchedulerState.output ∘ Prod.fst)) (bind_map_left ..)).trans ?_
-      rw [map_bind, show R.runFrom (liftNet (OracleComp.query (.inr rq) >>= kA)) sP = _ from
+      rw [← PFunctor.FreeM.bind_eq_bind, runAdvStep_net_succ π A C Z κ (f' + 1) ho hh,
+        show R.runFrom (liftNet (PFunctor.FreeM.bind (OracleComp.query (.inr rq)) kA)) sP = _ from
           liftRight_runFrom_query (partySpec n In Out) R rq kA sP,
         Machine.closeProgram_bind, bind_assoc, map_bind]
-      refine bind_congr fun y => ?_
-      rw [potSys_updProto π A C Z κ _ _ sP y.2,
-        runFrom_succ_node S f' (by exact ho) (by rfl) (by simp [ucAdvAction, hh])]
-      exact ih y.1 ho (by simp [ucAdvAction, hh]) (by omega)
+      exact bind_congr fun y => ih y.1 ho (by simp [hh]) (by omega)
 
 private theorem potRunEnv_eq {pot : (A κ C).State → ℕ} {tA prog bZ f ts sE sA sP}
     (hA : ∀ q s, ExtPotBound pot (((A κ C).handle q).run s) (tA + pot s))
     (hprog : ProbOracleComp.IsQueryBounded prog bZ) (ho : ts.output = none) (hh : ts.halted = ∅)
     (hf : 2 * bZ * (tA + 1) + 2 * pot sA ≤ f) :
-    potRunEnv π A C Z κ f ts (PotSys π A C Z κ sE (.idle sA) sP) prog =
+    runEnvStep π A C Z κ f ts (ucSysState π A C Z κ sE (.idle sA) sP) prog =
       (some ∘ Prod.fst) <$> Machine.closeProgram ((execMachine π A κ C).runFrom prog (sA, sP)) := by
   let S := ucTypedPushSystem π A C Z κ
   induction hprog generalizing f ts sE sA sP with
   | pure b _ =>
-    simp only [potRunEnv, advance_pure, map_pure, pure_bind, ucEnvAction]
+    simp only [runEnvStep, advance_pure, map_pure, pure_bind, ucEnvAction]
     rw [runFrom_of_output_isSome S f (by simp)]
     rfl
   | liftBind u cont b' _ ih =>
     rcases u with k | (⟨i, x⟩ | q)
-    · rw [potRunEnv_sample, show (execMachine π A κ C).runFrom (OracleComp.query (.inl k) >>= cont)
-          (sA, sP) = _ from machine_runFrom_sample (execMachine π A κ C) k cont (sA, sP),
-        Machine.closeProgram_bind, Machine.closeProgram_sample, map_bind]
-      exact bind_congr fun a => ih a ho hh hf
+    · rw [← PFunctor.FreeM.bind_eq_bind, runEnvStep_sample, ← Machine.closeProgram_map,
+        show (execMachine π A κ C).runFrom
+            (PFunctor.FreeM.bind (OracleComp.query (.inl k)) cont) (sA, sP) = _ from
+          machine_runFrom_sample (execMachine π A κ C) k cont (sA, sP),
+        map_bind, Machine.closeProgram_bind, Machine.closeProgram_sample]
+      exact bind_congr fun a => by simpa only [Machine.closeProgram_map] using ih a ho hh hf
     · simp only [Sum.elim_inr] at hf
       obtain ⟨f', rfl⟩ := Nat.exists_eq_add_of_le' (by nlinarith : 2 ≤ f)
-      rw [potRunEnv, advance_query_bind, map_pure, pure_bind,
-        runFrom_succ_node S (f' + 1) (by exact ho) (by rfl) (by simp [ucEnvAction, hh]),
-        show (PotSys π A C Z κ _ _ sP).node .proto = sP from rfl,
-        potProto_handle π A C Z κ ⟨.partyQuery, (i, x)⟩ sP]
-      refine (congrArg (Functor.map (SchedulerState.output ∘ Prod.fst)) (bind_map_left ..)).trans ?_
-      rw [map_bind, show (execMachine π A κ C).runFrom
-          (OracleComp.query (.inr (.inl (i, x))) >>= cont) (sA, sP) = _ from
-          execMachine_runFrom_party .., Machine.closeProgram_bind, map_bind]
-      refine bind_congr fun y => ?_
-      rw [potSys_updProto π A C Z κ _ _ sP y.2, runFrom_succ_env S f' (by exact ho) (by rfl)]
-      exact ih y.1 ho (by simp [ucEnvAction, hh]) (by nlinarith)
+      rw [← PFunctor.FreeM.bind_eq_bind, runEnvStep_party_succ π A C Z κ (f' + 1) ho hh,
+        ← Machine.closeProgram_map, execMachine_runFrom_party, map_bind, Machine.closeProgram_bind]
+      exact bind_congr fun y => by
+        rw [Machine.closeProgram_map]
+        exact ih y.1 ho (by simp [hh]) (by nlinarith)
     · simp only [Sum.elim_inr] at hf
       obtain ⟨f', rfl⟩ := Nat.exists_eq_add_of_le' (by nlinarith : 1 ≤ f)
-      rw [potRunEnv, advance_query_bind, map_pure, pure_bind,
-        runFrom_succ_node S f' (by exact ho) (by rfl) (by simp [ucEnvAction, hh]),
-        show (execMachine π A κ C).runFrom (OracleComp.query (.inr (.inr q)) >>= cont) (sA, sP) =
-          _ from execMachine_runFrom_adv_split .., Machine.closeProgram_bind]
+      rw [← PFunctor.FreeM.bind_eq_bind, runEnvStep_adv_succ π A C Z κ f' ho hh,
+        ← Machine.closeProgram_map, execMachine_runFrom_adv_split, map_bind,
+        Machine.closeProgram_bind]
+      simp only [Machine.closeProgram_map]
+      rw [← map_bind]
       exact potRunAdv_eq π A C Z κ (hA q sA) (fun r _ _ _ _ _ => ih r) ho
-        (by simp [ucEnvAction, hh]) (by nlinarith)
+        (by simp [hh]) (by nlinarith)
 
 /-- Amortized potential-bounded pull-to-push equivalence for `TypedPush.run` at fuel
 `ucPullBridgeFuel bZ tA ≤ fuel`. -/
@@ -386,8 +334,8 @@ theorem eval_run_ucTypedPushSystem_of_pot {pot : (A κ C).State → ℕ} {bZ tA 
   refine PMF.bind_congr_on_support _ _ _ fun sA hsA =>
     congrArg ((π κ C).init.eval.bind) (funext fun sP => ?_)
   rw [← ProbComp.eval_map]
-  change ((SchedulerState.output ∘ Prod.fst) <$> runFrom (ucTypedPushSystem π A C Z κ) (f + 1)
-    (SchedulerState.initial z) (PotSys π A C Z κ none (.idle sA) sP)).eval = _
+  change ((fun x => x.1.output) <$> runFrom (ucTypedPushSystem π A C Z κ) (f + 1)
+    (SchedulerState.initial z) (ucSysState π A C Z κ none (.idle sA) sP)).eval = _
   rw [runFrom_succ_env (ucTypedPushSystem π A C Z κ) f (d := .start z) rfl rfl]
   refine (congrArg ProbComp.eval (potRunEnv_eq π A C Z κ hA hZ rfl rfl
     (by simpa [hinit sA hsA] using Nat.le_of_succ_le_succ hfuel))).trans ?_
@@ -419,34 +367,39 @@ private theorem minAdv_none {Post : (A κ C).State → Prop} {sub m tail f ts sE
     (hf : f ≤ 2 * m + tail)
     (hnext : ∀ r sA' sP' ts' f', Post sA' → ts'.token = .env (.deliver ⟨.advReply, r⟩) →
       ts'.output = none → ts'.halted = ∅ → f' ≤ tail →
-      ((SchedulerState.output ∘ Prod.fst) <$> runFrom (ucTypedPushSystem π A C Z κ) f' ts'
-        (PotSys π A C Z κ sE (.idle sA') sP')).eval = PMF.pure none) :
-    (potRunAdv π A C Z κ f ts (PotSys π A C Z κ sE s₁ sP) sub).eval = PMF.pure none := by
-  let S := ucTypedPushSystem π A C Z κ
-  induction hsub generalizing f ts s₁ sP with
-  | @pure r sA' hp =>
-    simp only [potRunAdv, advance_pure, map_pure, pure_bind, ucAdvAction, potSys_updAdv]
-    exact hnext r sA' sP _ f hp rfl ho hh (by omega)
-  | @sample k kA m _ ih =>
-    rw [potRunAdv_sample, ProbComp.eval_bind]
-    drop_uniform with a
-    exact ih a ho hh hf
-  | @query rq kA m _ ih =>
-    rw [potRunAdv, advance_query_bind, map_pure, pure_bind, potSys_updAdv]
+      ((fun x => x.1.output) <$> runFrom (ucTypedPushSystem π A C Z κ) f' ts'
+        (ucSysState π A C Z κ sE (.idle sA') sP')).eval = PMF.pure none) :
+    (runAdvStep π A C Z κ f ts (ucSysState π A C Z κ sE s₁ sP) sub).eval = PMF.pure none := by
+  have hq : ∀ {rq : RoutedNetQ n In NetQ} {kA f ts s₁ sP}, ts.output = none → ts.halted = ∅ →
+      (∀ {f' : ℕ} {y : RoutedNetR Out NetR × (corruptRouter C (π κ C)).State},
+        f = f' + 2 → (runAdvStep π A C Z κ f'
+          ((ts.stepNode (ucWiring n In Out NetQ NetR AdvQ AdvR) .adv
+            (.emit .netQuery rq)).stepNode (ucTypedPushSystem π A C Z κ).wiring
+            .proto (.emit .netReply y.1))
+          (ucSysState π A C Z κ sE (.waiting kA) y.2) (kA y.1)).eval = PMF.pure none) →
+      (runAdvStep π A C Z κ f ts (ucSysState π A C Z κ sE s₁ sP)
+        (OracleComp.query (.inr rq) >>= kA)).eval = PMF.pure none := by
+    intro rq kA f ts s₁ sP ho hh hstep
+    rw [← PFunctor.FreeM.bind_eq_bind]
     rcases f with _ | f₁
-    · simp [ucAdvAction, runFrom, ho]
-    · rw [runFrom_succ_node S f₁ (by exact ho) (by rfl) (by simp [ucAdvAction, hh]),
-        show (PotSys π A C Z κ _ _ sP).node .proto = sP from rfl,
-        potProto_handle π A C Z κ ⟨.netQuery, rq⟩ sP]
-      refine (congrArg (fun p => ProbComp.eval ((SchedulerState.output ∘ Prod.fst) <$> p))
-        (bind_map_left ..)).trans ?_
-      rw [map_bind, ProbComp.eval_bind]
+    · rw [runAdvStep, advance_query]; simp [ucAdvAction, runFrom_zero, ho]
+    · rw [runAdvStep_net_succ π A C Z κ f₁ ho hh, ProbComp.eval_bind]
       drop_uniform with y
       rcases f₁ with _ | f'
-      · simp [ucAdvAction, runFrom, ho]
-      · rw [potSys_updProto π A C Z κ _ _ sP y.2,
-          runFrom_succ_node S f' (by exact ho) (by rfl) (by simp [ucAdvAction, hh])]
-        exact ih y.1 ho (by simp [ucAdvAction, hh]) (by omega)
+      · exact ProbComp.eval_pure none
+      · exact hstep rfl
+  induction hsub generalizing f ts s₁ sP with
+  | @pure r sA' hp =>
+    simp only [runAdvStep, advance_pure, map_pure, pure_bind, ucAdvAction, ucSysState_updateAdv]
+    exact hnext r sA' sP _ f hp rfl ho hh (by omega)
+  | @sample k kA m _ ih =>
+    rw [← PFunctor.FreeM.bind_eq_bind, runAdvStep_sample, ProbComp.eval_bind]
+    drop_uniform with a
+    exact ih a ho hh hf
+  | @query _ _ _ _ ih =>
+    exact hq ho hh fun heq => ih _ ho (by simp [hh]) (by omega)
+  | @query_zero _ _ _ _ ih =>
+    exact hq ho hh fun heq => ih _ ho (by simp [hh]) (by omega)
 
 /-- Any `advQueryLoop bZ qfn` whose adversary activations satisfy `MinExtQueriesInv` with step
 count `m` times out with probability `1` below `ucPullBridgeFuel bZ m`. -/
@@ -461,29 +414,24 @@ theorem advQueryLoop_run_none (bZ m fuel : ℕ) (qfn : ℕ → AdvQ) (z : List B
   let S := ucTypedPushSystem π A C Z' κ
   have hloop : ∀ j f ts sE sA sP, j ≤ bZ → Inv j sA → ts.output = none → ts.halted = ∅ →
       f < 2 * j * (m + 1) →
-      (potRunEnv π A C Z' κ f ts (PotSys π A C Z' κ sE (.idle sA) sP) (advQueryLoop j qfn)).eval =
-        PMF.pure none := by
+      (runEnvStep π A C Z' κ f ts (ucSysState π A C Z' κ sE (.idle sA) sP)
+        (advQueryLoop j qfn)).eval = PMF.pure none := by
     intro j
     induction j with
     | zero => exact fun _ _ _ _ _ _ _ _ _ hf => absurd hf (by simp)
     | succ j ih =>
       intro f ts sE sA sP hj hInv ho hh hf
-      rw [potRunEnv, show advQueryLoop (j + 1) qfn =
-          (queryAdv (qfn j) >>= fun _ => advQueryLoop j qfn) from rfl, queryAdv,
-        ProbOracleComp.query, advance_query_bind, map_pure]
-      refine (congrArg (fun p => ProbComp.eval ((SchedulerState.output ∘ Prod.fst) <$> p))
-        (pure_bind ..)).trans ?_
+      rw [show advQueryLoop (j + 1) qfn =
+          PFunctor.FreeM.bind (OracleComp.query (.inr (.inr (qfn j))))
+            (fun _ => advQueryLoop j qfn) from rfl]
       rcases f with _ | f'
-      · simp [ucEnvAction, runFrom, ho]
-      · simp only [ucEnvAction]
-        change ((SchedulerState.output ∘ Prod.fst) <$> runFrom S (f' + 1)
-          (ts.stepEnv _ (.emit .advQuery (qfn j))) (PotSys π A C Z' κ
-            (some ⟨.inr (qfn j), fun _ => advQueryLoop j qfn⟩) (.idle sA) sP)).eval = PMF.pure none
-        rw [runFrom_succ_node S f' (by exact ho) (by rfl) (by simp [hh])]
+      · rw [runEnvStep, advance_query]
+        simp [ucEnvAction, runFrom_zero, ho]
+      · rw [runEnvStep_adv_succ π A C Z' κ f' ho hh]
         refine minAdv_none π A C Z' κ (tail := 2 * j * (m + 1)) (hAdv j sA (by omega) hInv) ho
           (by simp [hh]) (by nlinarith) fun _ sA' sP' ts' f'' hInv' ht' ho' hh' hf'' => ?_
         rcases f'' with _ | f'''
-        · simp [runFrom, ho']
+        · simp [runFrom_zero, ho']
         · rw [runFrom_succ_env S f''' ho' ht']
           exact ih f''' ts' _ sA' sP' (by omega) hInv' ho' hh' (by omega)
   rw [eval_run, show ucTypedPushSystem π A C (fun _ _ => advQueryLoop bZ qfn) κ = S from rfl,
@@ -493,7 +441,7 @@ theorem advQueryLoop_run_none (bZ m fuel : ℕ) (qfn : ℕ → AdvQ) (z : List B
     (PMF.bind_const _ _)
   drop_uniform with sP
   rw [show SystemState.mk (S := S) none (fun i => PushRole.casesOn i (UCAdvState.idle sA) sP) =
-      PotSys π A C Z' κ none (.idle sA) sP from rfl, ← ProbComp.eval_map]
+      ucSysState π A C Z' κ none (.idle sA) sP from rfl, ← ProbComp.eval_map]
   rcases fuel with _ | f
   · simp [runFrom, SchedulerState.initial]
   · rw [runFrom_succ_env S f (d := .start z) rfl rfl]
