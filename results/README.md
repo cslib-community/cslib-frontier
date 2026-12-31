@@ -143,6 +143,7 @@ print(audits.summarize(rows))'
 | Roth (2006), *Introduction to Coding Theory*, Chapter 4 | Coding theory | [roth-2006-chapter-4.md](roth-2006-chapter-4.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 5 | Coding theory | [roth-2006-chapter-5.md](roth-2006-chapter-5.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 6 | Coding theory | [roth-2006-chapter-6.md](roth-2006-chapter-6.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 7 | Coding theory | [roth-2006-chapter-7.md](roth-2006-chapter-7.md) |
 | O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |
@@ -160,6 +161,38 @@ print(audits.summarize(rows))'
 | Shalev-Shwartz–Ben-David (2014), *Understanding Machine Learning* | Statistical learning | [shalev-shwartz-ben-david-2014.md](shalev-shwartz-ben-david-2014.md) |
 | Mohri–Rostamizadeh–Talwalkar (2nd ed., 2018), *Foundations of Machine Learning* | Statistical learning | [mohri-2018.md](mohri-2018.md) |
 | Derandomization without a stretch growth assumption (paper proof note for [#5452](https://github.com/cslib-community/cslib-frontier/issues/5452); not a coverage audit and not in `tools/viz/audits.py`) | Pseudorandomness | [derandomization-without-stretch-growth.md](derandomization-without-stretch-growth.md) |
+
+### Exercise counts by chapter
+
+For Arora–Barak and Goldreich, count the companion entries separately from the main audit.
+The parser includes source issues listed alongside routine exercises. Both partial and
+unlocated theory entries count as T. Chapters without entries are omitted.
+
+```sh
+python3 -c 'from pathlib import Path
+from tools.viz import audits
+for key in ("arora-barak", "goldreich"):
+    path = audits.BOOKS_BY_KEY[key].exercises_path
+    rows = audits.parse(Path(path).read_text(encoding="utf-8"), book=key, source_path=path)
+    print(key, "chapter T C S")
+    for ch in sorted({r.chapter for r in rows}):
+        s = audits.summarize_stats(r for r in rows if r.chapter == ch)
+        print(ch, s["partial"] + s["not_located"], s["covered"], s["source_issue"])'
+```
+
+### Numbered-result counts by chapter
+
+```sh
+python3 -c 'from pathlib import Path
+from tools.viz import audits
+p = audits.BOOKS_BY_KEY["ods"].path
+rows, chapters = audits.parse_with_chapters(Path(p).read_text(encoding="utf-8"), book="ods", source_path=p)
+rows = [r for r in rows if r.raw_kind in {"Theorem", "Lemma", "Property", "Corollary"}]
+for ch in sorted(chapters, key=audits.chapter_sort_key):
+    s = audits.summarize_stats(r for r in rows if r.chapter == ch)
+    print(ch, s["covered"], s["partial"], s["not_located"])
+print("total", *(audits.summarize_stats(rows)[k] for k in ("covered", "partial", "not_located")))'
+```
 
 ## Authoring
 
