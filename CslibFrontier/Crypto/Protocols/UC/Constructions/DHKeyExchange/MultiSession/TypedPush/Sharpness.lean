@@ -67,13 +67,6 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-private theorem advantage_eq_one_of_timeout {e₁ e₂ : PortSig}
-    {n₁ n₂ : PushRole → PortSig} {S₁ : TypedSystem e₁ n₁} {S₂ : TypedSystem e₂ n₂}
-    {z : List Bool} {f₁ f₂ : ℕ} (h₁ : (run S₁ z f₁).eval = PMF.pure none)
-    (h₂ : (run S₂ z f₂).eval = PMF.pure (some true)) :
-    Game.advantage (exec S₁ z f₁).eval (exec S₂ z f₂).eval = 1 :=
-  advantage_typedPushGame_of_eval_run_eq_pure h₁ h₂
-
 /-- Exact asymmetric `bZ`-query fuel-timeout sharpness on a routed party query `p`: for every
 `F, gen, SID, C, p, bZ, κ, z`, `dhMultiSim` answers `.inl p` without network queries (timing out
 below `ucPullBridgeFuel bZ 0 = 2 * bZ + 1` and returning `some true` from there on), while the real
@@ -97,7 +90,7 @@ theorem dhMulti_typedPush_party_fuel_sharpness (F : DecodablePrimeOrderGroupFami
   have hI := eval_run_repeatPushProbeEnv_of_reply (fkeGroupMulti F gen SID).toProtocol
     (dhMultiSim F SID) C (.inl p) κ z bZ fun _ => ⟨_, _, rfl⟩
   exact ⟨hI.1, hI.2, hR.1, hR.2, fun fR fI hfR hfI =>
-    advantage_eq_one_of_timeout (hR.1 fR hfR) (hI.2 fI hfI)⟩
+    advantage_typedPushGame_of_eval_run_eq_pure (hR.1 fR hfR) (hI.2 fI hfI)⟩
 
 /-- Exact `bZ`-query fuel-timeout sharpness on the group-parameter query `.inr (.inl ())`: both
 the real dummy run and the ideal `dhMultiSim` run issue one network hop per query, timing out below
@@ -126,7 +119,8 @@ theorem dhMulti_typedPush_params_fuel_sharpness (F : DecodablePrimeOrderGroupFam
         | .inr st => pure (.inr (.inl (some st.desc)), sA), rfl, fun y _ => ?_⟩
       rcases y with ⟨_ | st, _⟩ <;> exact ⟨_, _, rfl, trivial⟩
   exact ⟨hI.1, hI.2, hR.1, hR.2, fun fR fI hfR hfI =>
-    (Game.advantage_comm _ _).trans (advantage_eq_one_of_timeout (hI.1 fI hfI) (hR.2 fR hfR))⟩
+    (Game.advantage_comm _ _).trans
+      (advantage_typedPushGame_of_eval_run_eq_pure (hI.1 fI hfI) (hR.2 fR hfR))⟩
 
 /-- Explicit `2`-query environment probing the reachable `3`-query simulator flush path from `[]`
 at `C = {0}`: corrupted party `0` submits `F.encode d₀ (F.generator d₀)` in session `sid₀`, then
@@ -344,7 +338,8 @@ theorem dhMulti_typedPush_corruptRelease_fuel_sharpness (F : DecodablePrimeOrder
           Machine.closeEval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_const],
       PMF.pure_map]
   exact ⟨hIlo, hIhi, hRhi, fun fR fI hfR hfI =>
-    (Game.advantage_comm _ _).trans (advantage_eq_one_of_timeout (hIlo fI hfI) (hRhi fR hfR))⟩
+    (Game.advantage_comm _ _).trans
+      (advantage_typedPushGame_of_eval_run_eq_pure (hIlo fI hfI) (hRhi fR hfR))⟩
 
 /-- Dropping `fuelR κ z` below `ucPullBridgeFuel bZ 1` while `fuelI κ z ≥ ucPullBridgeFuel bZ 0`
 refutes every non-trivial (`ε κ r < 1`) `ucTypedPushGame` bound admitting

@@ -31,9 +31,9 @@ refutations (`¬ IsExtQueryBounded ... (bound - 1)`), and zero-timeout completio
 
 ## Main results
 
-* `dhMultiSim_isExtQueryBounded`, `dhMultiSim_isExtQueryBounded_of_corruptBoth`,
-  `dhMultiSim_isExtQueryBounded_three`: per-activation external-query upper bounds across all
-  static corruption sets `C : Finset (Fin 2)` (private `dhResolveExps` coin draws are uncharged).
+* `dhMultiSim_isExtQueryBounded`, `dhMultiSim_isExtQueryBounded_three`: per-activation
+  external-query upper bounds across all static corruption sets `C : Finset (Fin 2)` (private
+  `dhResolveExps` coin draws are uncharged).
 * `not_dhMultiSim_isExtQueryBounded_zero`,
   `not_dhMultiSim_isExtQueryBounded_two_of_honest_corrupt`,
   `not_dhMultiSim_isExtQueryBounded_two_empty`, `dhMultiSim_isExtQueryBounded_iff`: sharp
@@ -139,15 +139,6 @@ theorem dhMultiSim_isExtQueryBounded (F : DecodablePrimeOrderGroupFamily) (SID :
           exact dhFlushBackdoor_length_le F C st.desc e _
         · simp only [hact, ↓reduceIte]
           exact OracleComp.IsCostBounded.pure _ 2
-
-/-- When both parties are corrupted (`0 ∈ C ∧ 1 ∈ C`), `dhMultiSim F SID κ C` issues at most `1`
-external backdoor query per activation. -/
-theorem dhMultiSim_isExtQueryBounded_of_corruptBoth (F : DecodablePrimeOrderGroupFamily)
-    (SID : Type) [DecidableEq SID] (κ : ℕ) {C : Finset (Fin 2)}
-    (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C) :
-    (dhMultiSim F SID κ C).IsExtQueryBounded 1 := by
-  simpa only [dhMultiSimExtQueries, h0, h1, and_self, ↓reduceIte] using
-    dhMultiSim_isExtQueryBounded F SID κ C
 
 /-- Uniform corruption-independent upper bound: `dhMultiSim F SID κ C` issues at most `3` external
 backdoor queries per activation for every `C : Finset (Fin 2)`. -/

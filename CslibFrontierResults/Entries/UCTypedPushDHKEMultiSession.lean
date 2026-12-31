@@ -26,7 +26,6 @@ register_result "uc-typedpush-dhke-multisession-budgets" where
   sources := []
   theorems := [
     dhMultiSim_isExtQueryBounded,
-    dhMultiSim_isExtQueryBounded_of_corruptBoth,
     dhMultiSim_isExtQueryBounded_three,
     not_dhMultiSim_isExtQueryBounded_zero,
     not_dhMultiSim_isExtQueryBounded_two_of_honest_corrupt,

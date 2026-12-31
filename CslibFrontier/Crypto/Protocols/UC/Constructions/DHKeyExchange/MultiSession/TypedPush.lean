@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.TypedPush.Budgets
@@ -210,27 +210,6 @@ theorem dhMulti_corrupt_typedPush_indistinguishableWithin
       hfuelI κ r test hw⟩)
 
 /-! ### 2. Pointwise DDH advantage bounds and `Game.IndistinguishableWithin` transfers -/
-
-private theorem toNNReal_tsum_invOrder (F : PrimeOrderGroupFamily) (p : PMF F.Desc) :
-    (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹).toNNReal =
-      ∑' d : F.Desc, (p d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
-  have hle : (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹) ≤ 1 :=
-    (tsum_le_tsum (fun d =>
-      mul_le_of_le_one_right' (ENNReal.inv_le_one.mpr (Nat.one_le_cast.mpr
-        (F.prime_order d).one_lt.le)))).trans_eq p.tsum_coe
-  have hne : (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top hle
-  have hterm : ∀ d : F.Desc,
-      (((p d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) =
-        p d * (F.order d : ℝ≥0∞)⁻¹ := fun d => by
-    rw [ENNReal.coe_mul, ENNReal.coe_toNNReal (p.apply_ne_top d),
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero), ENNReal.coe_natCast]
-  have hsum : Summable fun d : F.Desc => (p d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
-    rw [← ENNReal.tsum_coe_ne_top_iff_summable]
-    simpa only [hterm] using hne
-  apply ENNReal.coe_injective
-  rw [ENNReal.coe_toNNReal hne, ENNReal.coe_tsum hsum]
-  exact tsum_congr fun d => (hterm d).symm
 
 /-- Pointwise concrete factor-`1` DDH reduction bound for all-honest (`C = ∅`) multi-session DHKE
 with `dummyAdversary` and `dhMultiSim F SID` in `ucTypedPushSystem`. -/
