@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.Pi
-public import Mathlib.Algebra.Module.Submodule.Range
-public import Mathlib.Data.Finset.SDiff
+public import Mathlib.Data.Finset.BooleanAlgebra
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
 
@@ -47,8 +46,7 @@ Inline non-vacuity and separation witnesses at the end of the module verify that
 
 ## Main definitions
 
-* `Cslib.PCP.CL.regProj`, `Cslib.PCP.CL.regComplProj`, `Cslib.PCP.CL.regSubspace`: register
-  coordinate projections and register subspaces.
+* `Cslib.PCP.CL.regProj`, `Cslib.PCP.CL.regComplProj`: register coordinate projections.
 * `Cslib.PCP.CL.RegLinear`: register-supported linear endomorphisms on `V_S`, with `id`,
   `ofLinearMap`, `extend`, and `directSum`.
 * `Cslib.PCP.CL.CLFun`: inductive presentations of `ℓ`-level conditionally linear functions.
@@ -62,15 +60,17 @@ Inline non-vacuity and separation witnesses at the end of the module verify that
 * `Cslib.PCP.CL.CLFun.SupportedOn.eval_reads_only`,
   `Cslib.PCP.CL.CLFun.SupportedOn.eval_writes_only`: any CL presentation supported on `T` depends
   only on coordinates in `T` and vanishes outside `T`.
-* `Cslib.PCP.CL.CLFun.eval_lift`, `Cslib.PCP.CL.CLFun.SupportedOn.exactlyOn_lift`: padding by one
-  zero level preserves evaluation and upgrades `SupportedOn T` to `ExactlyOn T`.
+* `Cslib.PCP.CL.CLFun.eval_lift`, `Cslib.PCP.CL.CLFun.SupportedOn.exactlyOn_lift`,
+  `Cslib.PCP.CL.IsCLFun.exists_exactlyOn`: level padding (Remark 4.4) preserves evaluation and
+  upgrades `SupportedOn T` to `ExactlyOn T` (at the same level for `ℓ ≥ 1`, or at level `ℓ + 1` in
+  general).
 * `Cslib.PCP.CL.IsCLFun.map_add_of_one`, `Cslib.PCP.CL.IsCLFun.map_smul_of_one`: every
-  `1`-level CL function is `F`-linear on `ι → F`, separating level `1` from level `2`.
+  `1`-level CL function is `F`-linear on `ι → F` (Remark 4.2), separating level `1` from level `2`.
 
 ## References
 
 * [Z. Ji, A. Natarajan, T. Vidick, J. Wright and H. Yuen, *MIP* = RE*
-  (arXiv:2001.04383v4)][JNVWY2020], §4.1 (Definition 4.1 and surrounding remarks).
+  (arXiv:2001.04383v4)][JNVWY2020], §4.1 (Definition 4.1, Remark 4.2, Remark 4.4, and Lemma 4.6).
 * Architectural design of presentation-based `CLFun` and ambient-space `RegLinear` informed by
   Thomas Vidick, `https://github.com/vidick/MIPRE-formalization` (commit
   `5926bdff5db621f44682a101007ef2fe3ae8d970`, Apache-2.0; reference only, no code copied).
@@ -107,10 +107,6 @@ other coordinates. -/
   map_smul' c x := by
     ext i
     by_cases h : i ∈ S <;> simp [h]
-
-/-- The register subspace `V_S` as a submodule of `ι → F`: the range of `regProj S`. -/
-@[expose] def regSubspace (S : Finset ι) : Submodule F (ι → F) :=
-  LinearMap.range (regProj S)
 
 /-- Coordinate evaluation of `regProj S`. -/
 @[simp, scoped grind =]
@@ -239,16 +235,6 @@ theorem regProj_eq_regProj_iff {S : Finset ι} {x y : ι → F} :
     by_cases hi : i ∈ S
     · simp [hi, h i hi]
     · simp [hi]
-
-/-- Membership in `regSubspace S` is equivalent to vanishing outside `S`. -/
-@[simp]
-theorem mem_regSubspace_iff {S : Finset ι} {x : ι → F} :
-    x ∈ regSubspace S ↔ ∀ i, i ∉ S → x i = 0 := by
-  constructor
-  · rintro ⟨y, rfl⟩ i hi
-    simp [hi]
-  · intro h
-    exact ⟨x, regProj_eq_self_iff.mpr h⟩
 
 /-- A linear endomorphism of `ι → F` supported on the register subspace `V_S`: it reads only
 coordinates in `S` and writes only coordinates in `S`. -/
@@ -486,7 +472,8 @@ theorem SupportedOn.mono {P : CLFun F ι ℓ} {T T' : Finset ι} (hP : P.Support
     exact ⟨hS.trans h, fun v => ih v (hnext v) (Finset.sdiff_subset_sdiff h Finset.Subset.rfl)⟩
 
 /-- `P.ExactlyOn T` strengthens `SupportedOn T` by requiring that the stage register subspaces
-exhaust `T` with no leftover coordinates at level `0` (JNVWY20, Lemma 4.2 item 2). -/
+exhaust `T` with no leftover coordinates at level `0`
+(JNVWY2020, §4.1, Lemma 4.6, condition 2). -/
 @[expose] def ExactlyOn : {ℓ : ℕ} → CLFun F ι ℓ → Finset ι → Prop
   | _, zero, T => T = ∅
   | _, cons S _ next, T => S ⊆ T ∧ ∀ v, (next v).ExactlyOn (T \ S)
@@ -568,8 +555,8 @@ theorem SupportedOn.regComplProj_eval_of_disjoint {P : CLFun F ι ℓ} {T U : Fi
 /-! ## Level padding (`lift` and `liftN`) -/
 
 /-- Append one zero-map stage at the bottom of `P` absorbing the remaining coordinates of `T`
-(JNVWY20, remark following Definition 4.1). Using `T = ∅` preserves `ExactlyOn`; using the full
-support `T` upgrades `SupportedOn T` to `ExactlyOn T`. -/
+(JNVWY2020, §4.1, Remark 4.4). Using `T = ∅` preserves `ExactlyOn`; using the full support `T`
+upgrades `SupportedOn T` to `ExactlyOn T`. -/
 @[expose] def lift (T : Finset ι) : {ℓ : ℕ} → CLFun F ι ℓ → CLFun F ι (ℓ + 1)
   | _, zero => cons T 0 fun _ => zero
   | _, cons S L₁ next => cons S L₁ fun v => (next v).lift (T \ S)
@@ -698,10 +685,30 @@ theorem eval_one_eq_map (P : CLFun F ι 1) :
     refine ⟨S, L₁, fun x => ?_⟩
     rw [eval_cons, (next (L₁ x)).eq_zero, eval_zero, add_zero]
 
+/-- Any `(ℓ + 1)`-level presentation supported on `T` can be extended on its final stage to an
+`ExactlyOn T` presentation of the same level `ℓ + 1` with identical evaluation. -/
+theorem SupportedOn.exists_exactlyOn {P : CLFun F ι (ℓ + 1)} {T : Finset ι}
+    (hP : P.SupportedOn T) :
+    ∃ Q : CLFun F ι (ℓ + 1), Q.ExactlyOn T ∧ ∀ x, Q.eval x = P.eval x := by
+  induction ℓ generalizing T with
+  | zero =>
+    cases P with
+    | cons S L₁ next =>
+      refine ⟨cons T (L₁.extend hP.1) fun _ => zero,
+        ⟨Finset.Subset.rfl, fun _ => Finset.sdiff_self T⟩, fun x => ?_⟩
+      simp [(next (L₁ x)).eq_zero]
+  | succ ℓ ih =>
+    cases P with
+    | cons S L₁ next =>
+      obtain ⟨hS, hnext⟩ := hP
+      choose Q hQex hQeval using fun v => ih (hnext v)
+      refine ⟨cons S L₁ Q, ⟨hS, hQex⟩, fun x => ?_⟩
+      simp [hQeval]
+
 end CLFun
 
 /-- Extensional predicate: `f : (ι → F) → (ι → F)` is an `ℓ`-level conditionally linear function
-on the register subspace `V_T` (JNVWY20, Definition 4.1). -/
+on the register subspace `V_T` (JNVWY2020, §4.1, Definition 4.1). -/
 @[expose] def IsCLFun {F : Type u} [Semiring F] {ι : Type v} [DecidableEq ι]
     (ℓ : ℕ) (T : Finset ι) (f : (ι → F) → (ι → F)) : Prop :=
   ∃ P : CLFun F ι ℓ, P.SupportedOn T ∧ ∀ x, P.eval x = f x
@@ -716,32 +723,42 @@ theorem eq_zero_of_zero {T : Finset ι} {f : (ι → F) → (ι → F)} (hf : Is
   obtain ⟨P, -, hP⟩ := hf
   rw [← hP x, P.eq_zero, CLFun.eval_zero]
 
-/-- Every `1`-level CL function is additive. -/
+/-- Every `1`-level CL function is additive (JNVWY2020, §4.1, Remark 4.2). -/
 theorem map_add_of_one {T : Finset ι} {f : (ι → F) → (ι → F)} (hf : IsCLFun 1 T f)
     (x y : ι → F) : f (x + y) = f x + f y := by
   obtain ⟨P, -, hP⟩ := hf
   obtain ⟨S, L₁, hL⟩ := P.eval_one_eq_map
   rw [← hP (x + y), ← hP x, ← hP y, hL, hL, hL, L₁.map_add]
 
-/-- Every `1`-level CL function preserves scalar multiplication. -/
+/-- Every `1`-level CL function preserves scalar multiplication (JNVWY2020, §4.1, Remark 4.2). -/
 theorem map_smul_of_one {T : Finset ι} {f : (ι → F) → (ι → F)} (hf : IsCLFun 1 T f)
     (c : F) (x : ι → F) : f (c • x) = c • f x := by
   obtain ⟨P, -, hP⟩ := hf
   obtain ⟨S, L₁, hL⟩ := P.eval_one_eq_map
   rw [← hP (c • x), ← hP x, hL, hL, L₁.map_smul]
 
-/-- Every `ℓ`-level CL function on `T` is also an `(ℓ + 1)`-level CL function on `T`. -/
+/-- Every `ℓ`-level CL function on `T` is also an `(ℓ + 1)`-level CL function on `T`
+(JNVWY2020, §4.1, Remark 4.4). -/
 theorem lift {ℓ : ℕ} {T : Finset ι} {f : (ι → F) → (ι → F)} (hf : IsCLFun ℓ T f) :
     IsCLFun (ℓ + 1) T f := by
   obtain ⟨P, hS, hP⟩ := hf
   exact ⟨P.lift T, hS.lift Finset.Subset.rfl, fun x => by simp [hP]⟩
 
-/-- Any CL function on `T` has an `ExactlyOn T` presentation at level `ℓ + 1`. -/
-theorem exists_exactlyOn_succ {ℓ : ℕ} {T : Finset ι} {f : (ι → F) → (ι → F)}
-    (hf : IsCLFun ℓ T f) :
+/-- Any `(ℓ + 1)`-level CL function on `T` has an `ExactlyOn T` presentation at the same level
+`ℓ + 1`. -/
+theorem exists_exactlyOn {ℓ : ℕ} {T : Finset ι} {f : (ι → F) → (ι → F)}
+    (hf : IsCLFun (ℓ + 1) T f) :
     ∃ P : CLFun F ι (ℓ + 1), P.ExactlyOn T ∧ ∀ x, P.eval x = f x := by
   obtain ⟨P, hS, hP⟩ := hf
-  exact ⟨P.lift T, hS.exactlyOn_lift, fun x => by simp [hP]⟩
+  obtain ⟨Q, hQex, hQeval⟩ := hS.exists_exactlyOn
+  exact ⟨Q, hQex, fun x => (hQeval x).trans (hP x)⟩
+
+/-- Any `ℓ`-level CL function on `T` has an `ExactlyOn T` presentation at level `ℓ + 1`
+(covering `ℓ = 0` when `T` is nonempty). -/
+theorem exists_exactlyOn_succ {ℓ : ℕ} {T : Finset ι} {f : (ι → F) → (ι → F)}
+    (hf : IsCLFun ℓ T f) :
+    ∃ P : CLFun F ι (ℓ + 1), P.ExactlyOn T ∧ ∀ x, P.eval x = f x :=
+  hf.lift.exists_exactlyOn
 
 end IsCLFun
 

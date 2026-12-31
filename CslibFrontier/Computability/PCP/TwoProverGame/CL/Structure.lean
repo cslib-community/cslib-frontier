@@ -15,10 +15,10 @@ import Mathlib.Tactic.FinCases
 /-!
 # Structure lemma for conditionally linear functions
 
-This module establishes the conditionally linear structure lemma
-([Ji, Natarajan, Vidick, Wright and Yuen, §4.1, Lemma 4.2][JNVWY2020],
-[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4)) for presentation-based CL functions
-`Cslib.PCP.CL.CLFun`:
+This module establishes the forward ("only if") direction of the conditionally linear structure
+lemma ([Ji, Natarajan, Vidick, Wright and Yuen, §4.1, Lemma 4.6][JNVWY2020],
+[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4)) for a fixed presentation
+`P : Cslib.PCP.CL.CLFun F ι ℓ`:
 
 * `Cslib.PCP.CL.CLFun.truncate k P` extracts the `k`-th marginal `L_{≤ k}` (padding with empty
   zero stages when `k` exceeds the level of `P`).
@@ -46,6 +46,12 @@ The main structural theorems prove:
    stages invariant and shifts the `(k + 1)`-th marginal linearly by `mapOfPrefix k u`
    (`SupportedOn.eval_truncate_succ_add_of_regProj_prefixSupport_eq_zero`).
 
+Note on scope: Lemma 4.6 in [JNVWY2020] is an `iff` characterization of extensional `ℓ`-level CL
+functions. This module formalizes only the forward direction for a fixed presentation
+`P : Cslib.PCP.CL.CLFun F ι ℓ` (constructing the marginals, factor spaces, and stage linear maps
+and verifying Conditions 1 through 4 of Lemma 4.6); the converse in the paper is immediate from
+Conditions 1 and 4 (`L_{≤ ℓ}` is `ℓ`-level CL and `L = L_{≤ ℓ}`).
+
 ## Main definitions
 
 * `Cslib.PCP.CL.CLFun.truncate`: `k`-level truncation (marginal `L_{≤ k}`).
@@ -58,23 +64,25 @@ The main structural theorems prove:
 
 ## Main results
 
+* `Cslib.PCP.CL.CLFun.SupportedOn.truncate`, `Cslib.PCP.CL.CLFun.truncate_self`: `k`-level CL
+  marginals and full-level recovery (JNVWY2020, §4.1, Lemma 4.6, conditions 1 and 4).
 * `Cslib.PCP.CL.CLFun.SupportedOn.disjoint_factorAt`,
   `Cslib.PCP.CL.CLFun.ExactlyOn.biUnion_factorAt`: disjointness and exact partition of register
-  factor subspaces (JNVWY2020, Lemma 4.2 item 2).
+  factor subspaces (JNVWY2020, §4.1, Lemma 4.6, condition 2).
 * `Cslib.PCP.CL.CLFun.SupportedOn.factorOfPrefix_eval_truncate_of_le`,
   `Cslib.PCP.CL.CLFun.SupportedOn.mapOfPrefix_eval_truncate_of_le`: prefix factorization of stage
-  subspaces and linear maps (JNVWY2020, Lemma 4.2 item 1).
+  subspaces and linear maps (JNVWY2020, §4.1, Lemma 4.6, data items 2 and 3).
 * `Cslib.PCP.CL.CLFun.SupportedOn.eval_truncate_eq_sum`,
   `Cslib.PCP.CL.CLFun.SupportedOn.eval_eq_sum`,
-  `Cslib.PCP.CL.CLFun.SupportedOn.regProj_factorAt_eval`: sum decomposition and stage projection
-  recovery.
+  `Cslib.PCP.CL.CLFun.SupportedOn.regProj_factorAt_eval`: sum decomposition (JNVWY2020, §4.1,
+  Lemma 4.6, condition 3) and stage projection recovery.
 * `Cslib.PCP.CL.CLFun.SupportedOn.eval_truncate_succ_add_of_regProj_prefixSupport_eq_zero`:
   conditional linearity of stage `k` given the prefix `L_{≤ k}(x)`.
 
 ## References
 
 * [Z. Ji, A. Natarajan, T. Vidick, J. Wright and H. Yuen, *MIP* = RE*
-  (arXiv:2001.04383v4)][JNVWY2020], §4.1 (Lemma 4.2).
+  (arXiv:2001.04383v4)][JNVWY2020], §4.1 (Lemma 4.6, forward direction).
 * Architectural design of `truncate`, `factorAt`/`mapAt`, and `factorOfPrefix`/`mapOfPrefix`
   informed by Thomas Vidick, `https://github.com/vidick/MIPRE-formalization` (commit
   `5926bdff5db621f44682a101007ef2fe3ae8d970`, Apache-2.0; reference only, no code copied).
@@ -123,7 +131,7 @@ theorem eval_truncate_zero_fun (k : ℕ) (x : ι → F) :
   | zero => rfl
   | succ k ih => simp [ih]
 
-/-- Truncating `P` to its own level returns `P`. -/
+/-- Truncating `P` to its own level returns `P` (JNVWY2020, §4.1, Lemma 4.6, condition 4). -/
 @[simp, scoped grind =]
 theorem truncate_self (P : CLFun F ι ℓ) : P.truncate ℓ = P := by
   induction P with
@@ -134,7 +142,7 @@ theorem truncate_self (P : CLFun F ι ℓ) : P.truncate ℓ = P := by
     funext v
     exact ih v
 
-/-- Truncation preserves `SupportedOn T`. -/
+/-- Truncation preserves `SupportedOn T` (JNVWY2020, §4.1, Lemma 4.6, condition 1). -/
 theorem SupportedOn.truncate {P : CLFun F ι ℓ} {T : Finset ι} (hP : P.SupportedOn T) (k : ℕ) :
     (P.truncate k).SupportedOn T := by
   induction k generalizing ℓ T with
@@ -289,7 +297,8 @@ theorem SupportedOn.factorAt_subset {P : CLFun F ι ℓ} {T : Finset ι} (hP : P
     | zero => exact hS
     | succ k => exact (ih (L₁ x) (hnext (L₁ x)) k _).trans Finset.sdiff_subset
 
-/-- Distinct stages act on pairwise disjoint register subspaces (JNVWY20, Lemma 4.2 item 2). -/
+/-- Distinct stages act on pairwise disjoint register subspaces
+(JNVWY2020, §4.1, Lemma 4.6, condition 2). -/
 theorem SupportedOn.disjoint_factorAt {P : CLFun F ι ℓ} {T : Finset ι} (hP : P.SupportedOn T)
     {j k : ℕ} (hjk : j ≠ k) (x : ι → F) : Disjoint (P.factorAt j x) (P.factorAt k x) := by
   induction P generalizing T j k x with
@@ -314,18 +323,12 @@ theorem SupportedOn.disjoint_factorAt {P : CLFun F ι ℓ} {T : Finset ι} (hP :
 private theorem biUnion_range_succ (n : ℕ) (f : ℕ → Finset ι) :
     (Finset.range (n + 1)).biUnion f = f 0 ∪ (Finset.range n).biUnion fun k => f (k + 1) := by
   ext i
-  simp only [Finset.mem_biUnion, Finset.mem_range, Finset.mem_union]
-  constructor
-  · rintro ⟨j, hj, hi⟩
-    cases j with
-    | zero => exact Or.inl hi
-    | succ j => exact Or.inr ⟨j, Nat.lt_of_succ_lt_succ hj, hi⟩
-  · rintro (hi | ⟨j, hj, hi⟩)
-    · exact ⟨0, Nat.succ_pos n, hi⟩
-    · exact ⟨j + 1, Nat.succ_lt_succ hj, hi⟩
+  simp only [Finset.range_add_one', Finset.biUnion_insert, Finset.mem_union, Finset.mem_biUnion,
+    Finset.mem_map, exists_exists_and_eq_and]
+  rfl
 
 /-- Under `ExactlyOn T`, the `ℓ` stage factor subspaces partition `T`
-(JNVWY20, Lemma 4.2 item 2). -/
+(JNVWY2020, §4.1, Lemma 4.6, condition 2). -/
 theorem ExactlyOn.biUnion_factorAt {P : CLFun F ι ℓ} {T : Finset ι} (hP : P.ExactlyOn T)
     (x : ι → F) : (Finset.range ℓ).biUnion (fun k => P.factorAt k x) = T := by
   induction P generalizing T x with
@@ -369,7 +372,8 @@ theorem SupportedOn.eval_truncate_succ {P : CLFun F ι ℓ} {T : Finset ι} (hP 
         regProj_regComplProj, Finset.sdiff_eq_self_of_disjoint hdisj.symm,
         ((next (L₁ x)).mapAt k (regComplProj S x)).reads_only]
 
-/-- Marginal sum decomposition: `L_{≤ k}(x) = ∑_{j < k} L_{j+1, u_j}(x)`. -/
+/-- Marginal sum decomposition: `L_{≤ k}(x) = ∑_{j < k} L_{j+1, u_j}(x)`
+(JNVWY2020, §4.1, Lemma 4.6, condition 3). -/
 theorem SupportedOn.eval_truncate_eq_sum {P : CLFun F ι ℓ} {T : Finset ι} (hP : P.SupportedOn T)
     (k : ℕ) (x : ι → F) :
     (P.truncate k).eval x = ∑ j ∈ Finset.range k, P.mapAt j x x := by
@@ -510,24 +514,26 @@ theorem ExactlyOn.biUnion_factorOfPrefix {P : CLFun F ι ℓ} {T : Finset ι} (h
       Finset.union_sdiff_of_subset hS]
 
 /-- Projecting an `(m + 1)`-stage truncation of `cons S L₁ next` onto `S` recovers `L₁ x`,
-while projecting onto the complement recovers the `m`-stage truncation of `next (L₁ x)`. -/
-theorem eval_truncate_cons_proj_compl {S T : Finset ι} (L₁ : RegLinear F S)
-    (next : (ι → F) → CLFun F ι ℓ) (hnext : ∀ v, (next v).SupportedOn (T \ S)) (m : ℕ)
-    (x : ι → F) :
+while projecting onto the complement recovers the `m`-stage truncation of `next (L₁ x)`,
+assuming `next (L₁ x)` is supported on a register set `U` disjoint from `S`. -/
+theorem eval_truncate_cons_proj_compl {S U : Finset ι} (L₁ : RegLinear F S)
+    (next : (ι → F) → CLFun F ι ℓ) (m : ℕ) (x : ι → F)
+    (hnext : (next (L₁ x)).SupportedOn U) (hdisj : Disjoint S U) :
     regProj S (((cons S L₁ next).truncate (m + 1)).eval x) = L₁ x ∧
       regComplProj S (((cons S L₁ next).truncate (m + 1)).eval x) =
         ((next (L₁ x)).truncate m).eval (regComplProj S x) := by
-  have htail := (hnext (L₁ x)).truncate m
+  have htail := hnext.truncate m
   constructor
   · simp only [truncate_succ_cons, eval_cons, LinearMap.map_add, L₁.regProj_apply]
-    rw [htail.regProj_eval_of_disjoint Finset.disjoint_sdiff, add_zero]
+    rw [htail.regProj_eval_of_disjoint hdisj, add_zero]
   · simp only [truncate_succ_cons, eval_cons, LinearMap.map_add]
     have hL0 : regComplProj S (L₁ x) = 0 := by
       rw [← L₁.writes_only x, regComplProj_regProj, Finset.sdiff_self, regProj_empty]
-    rw [hL0, zero_add, htail.regComplProj_eval_of_disjoint Finset.disjoint_sdiff]
+    rw [hL0, zero_add, htail.regComplProj_eval_of_disjoint hdisj]
 
-/-- Prefix factorization for `factorOfPrefix` (JNVWY20, Lemma 4.2 item 1): evaluating
-`factorOfPrefix k` on any marginal `(P.truncate m).eval x` with `k ≤ m` recovers `factorAt k x`. -/
+/-- Prefix factorization for `factorOfPrefix` (JNVWY2020, §4.1, Lemma 4.6, data item 2):
+evaluating `factorOfPrefix k` on any marginal `(P.truncate m).eval x` with `k ≤ m` recovers
+`factorAt k x`. -/
 theorem SupportedOn.factorOfPrefix_eval_truncate_of_le {P : CLFun F ι ℓ} {T : Finset ι}
     (hP : P.SupportedOn T) {k m : ℕ} (hkm : k ≤ m) (x : ι → F) :
     P.factorOfPrefix k ((P.truncate m).eval x) = P.factorAt k x := by
@@ -541,12 +547,14 @@ theorem SupportedOn.factorOfPrefix_eval_truncate_of_le {P : CLFun F ι ℓ} {T :
       cases m with
       | zero => omega
       | succ m =>
-        obtain ⟨hproj, hcompl⟩ := eval_truncate_cons_proj_compl L₁ next hnext m x
+        obtain ⟨hproj, hcompl⟩ :=
+          eval_truncate_cons_proj_compl L₁ next m x (hnext (L₁ x)) Finset.disjoint_sdiff
         rw [factorOfPrefix_cons_succ, hproj, hcompl, factorAt_cons_succ]
         exact ih (L₁ x) (hnext (L₁ x)) (Nat.le_of_succ_le_succ hkm) _
 
-/-- Prefix factorization for `mapOfPrefix` (JNVWY20, Lemma 4.2 item 1): evaluating `mapOfPrefix k`
-on any marginal `(P.truncate m).eval x` with `k ≤ m` yields the exact linear map `mapAt k x`. -/
+/-- Prefix factorization for `mapOfPrefix` (JNVWY2020, §4.1, Lemma 4.6, data item 3):
+evaluating `mapOfPrefix k` on any marginal `(P.truncate m).eval x` with `k ≤ m` yields the exact
+linear map `mapAt k x`. -/
 theorem SupportedOn.mapOfPrefix_eval_truncate_of_le {P : CLFun F ι ℓ} {T : Finset ι}
     (hP : P.SupportedOn T) {k m : ℕ} (hkm : k ≤ m) (x y : ι → F) :
     P.mapOfPrefix k ((P.truncate m).eval x) y = P.mapAt k x y := by
@@ -560,7 +568,8 @@ theorem SupportedOn.mapOfPrefix_eval_truncate_of_le {P : CLFun F ι ℓ} {T : Fi
       cases m with
       | zero => omega
       | succ m =>
-        obtain ⟨hproj, hcompl⟩ := eval_truncate_cons_proj_compl L₁ next hnext m x
+        obtain ⟨hproj, hcompl⟩ :=
+          eval_truncate_cons_proj_compl L₁ next m x (hnext (L₁ x)) Finset.disjoint_sdiff
         rw [mapOfPrefix_cons_succ, hproj, hcompl, mapAt_cons_succ]
         exact ih (L₁ x) (hnext (L₁ x)) (Nat.le_of_succ_le_succ hkm) _
 
@@ -641,28 +650,26 @@ theorem SupportedOn.regProj_prefixSupport_eval {P : CLFun F ι ℓ} {T : Finset 
       hP.regProj_factorAt_eval k x, hP.eval_truncate_succ]
 
 /-- Two inputs agreeing on `prefixSupport P k x` produce the exact same `k`-th marginal. -/
-theorem SupportedOn.eval_truncate_eq_of_eq_on_prefixSupport {P : CLFun F ι ℓ} {T : Finset ι}
-    (hP : P.SupportedOn T) (k : ℕ) {x y : ι → F}
+theorem eval_truncate_eq_of_eq_on_prefixSupport (P : CLFun F ι ℓ) (k : ℕ) {x y : ι → F}
     (hxy : ∀ i ∈ P.prefixSupport k x, x i = y i) :
     (P.truncate k).eval y = (P.truncate k).eval x := by
-  induction k generalizing ℓ T x y with
+  induction k generalizing ℓ P x y with
   | zero => simp
   | succ k ih =>
     cases P with
     | zero => simp
     | cons S L₁ next =>
-      obtain ⟨hS, hnext⟩ := hP
       rw [prefixSupport_cons_succ] at hxy
       have hL : L₁ y = L₁ x :=
         L₁.apply_eq_of_eq_on fun i hi => (hxy i (Finset.mem_union_left _ hi)).symm
       simp only [truncate_succ_cons, eval_cons, hL]
       congr 1
-      refine ih (hnext (L₁ x)) fun i hi => ?_
+      refine ih (next (L₁ x)) fun i hi => ?_
       by_cases hiS : i ∈ S
       · simp [hiS]
       · simp [hiS, hxy i (Finset.mem_union_right _ hi)]
 
-/-- **Conditional linearity (JNVWY20, §4.1)**: adding a perturbation `z` supported outside
+/-- **Conditional linearity (JNVWY2020, §4.1)**: adding a perturbation `z` supported outside
 `prefixSupport P k x` leaves the `k`-th marginal invariant and shifts the `(k + 1)`-th marginal
 linearly by `P.mapOfPrefix k ((P.truncate k).eval x) z`. -/
 theorem SupportedOn.eval_truncate_succ_add_of_regProj_prefixSupport_eq_zero
@@ -677,7 +684,7 @@ theorem SupportedOn.eval_truncate_succ_add_of_regProj_prefixSupport_eq_zero
       simpa [hi] using this
     simp [hzi]
   have hpre : (P.truncate k).eval (x + z) = (P.truncate k).eval x :=
-    hP.eval_truncate_eq_of_eq_on_prefixSupport k hxy
+    P.eval_truncate_eq_of_eq_on_prefixSupport k hxy
   rw [hP.eval_truncate_succ k (x + z), hP.eval_truncate_succ k x, hpre,
     ← hP.mapOfPrefix_eval_truncate k (x + z), hpre,
     ← hP.mapOfPrefix_eval_truncate k x, RegLinear.map_add, add_assoc]
