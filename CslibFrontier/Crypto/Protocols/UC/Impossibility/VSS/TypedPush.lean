@@ -280,8 +280,8 @@ theorem not_typedPush_indistinguishableWithin_threshold_fvss
 /-- **Asymptotic Threshold-1 (`C.card <= 1`) Embedded `UC.TypedPush` Impossibility:** no
 polynomial-call-bounded plain-model 3-party VSS protocol with `1 + c <= termProb1 + termProb2`
 eventually (`0 < c`) achieves threshold-1 embedded `UC.TypedPush` realization of
-`fvss 3 0 S L leak` (refuting the `typedPush_of_emulates` quantifier even when restricted to
-`C.card <= 1`). -/
+`fvss 3 0 S L leak` with per-`(C, Z)` negligible error (strictly stronger than uniform-over-`pZ`
+error, refuting the `typedPush_of_emulates` quantifier even when restricted to `C.card <= 1`). -/
 theorem not_typedPush_realizes_threshold_fvss
     (leak : S → L) {P : PlainVSSProtocol S PartyState Msg}
     {pInit pDeal pOpen pStep : Polynomial ℕ} (hP : P.IsPolyBounded pInit pDeal pOpen pStep)
@@ -289,20 +289,27 @@ theorem not_typedPush_realizes_threshold_fvss
     (hterm : ∀ᶠ κ in Filter.atTop, 1 + c ≤ P.termProb1 s₀ s₁ κ + P.termProb2 s₀ s₁ κ) :
     ¬ ∃ (Sim : PlainVSSSim S L Msg) (pS : Polynomial ℕ),
         Sim.PolyBounded pS ∧
-          ∀ pZ : Polynomial ℕ, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
-            ∀ (C : Finset (Fin 3)), C.card ≤ 1 →
-              ∀ (Z : PlainVSSEnv S Msg), Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
-                ucPullBridgeFuel (pZ.eval κ) (max 1 (pS.eval κ)) ≤ fuel →
-                Game.advantage
-                  (exec (ucTypedPushSystem P.toProtocol (dummyAdversary 3 _ _) C Z κ) z fuel).eval
-                  (exec (ucTypedPushSystem (fvss 3 0 S L leak).toProtocol Sim C Z κ) z fuel).eval
-                    ≤ ν κ := by
+          ∀ (C : Finset (Fin 3)), C.card ≤ 1 →
+            ∀ (Z : PlainVSSEnv S Msg) (pZ : Polynomial ℕ), Z.PolyBounded pZ →
+              ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
+                ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
+                  ucPullBridgeFuel (pZ.eval κ) (max 1 (pS.eval κ)) ≤ fuel →
+                  Game.advantage
+                    (exec (ucTypedPushSystem P.toProtocol (dummyAdversary 3 _ _) C Z κ) z
+                      fuel).eval
+                    (exec (ucTypedPushSystem (fvss 3 0 S L leak).toProtocol Sim C Z κ) z
+                      fuel).eval ≤ ν κ := by
   classical
   rintro ⟨Sim, pS, hS_poly, hsim⟩
   let pZ := hexEnvPoly (P.dealRounds + P.openRounds) pInit pDeal pOpen pStep
-  obtain ⟨ν, hν_neg, hν⟩ := hsim pZ
-  have ht : Filter.Tendsto (fun κ => 3 * ν κ) Filter.atTop (nhds 0) := by
-    simpa using (hν_neg.const_mul 3) 0
+  obtain ⟨ν₂, hν₂_neg, hν₂⟩ :=
+    hsim {2} (by decide) (hexBadC2Env P s₀ s₁) pZ (hexBadC2Env_polyBounded hP s₀ s₁)
+  obtain ⟨ν₁, hν₁_neg, hν₁⟩ :=
+    hsim {1} (by decide) (hexBadC1Env P s₀ s₁) pZ (hexBadC1Env_polyBounded hP s₀ s₁)
+  obtain ⟨ν₀, hν₀_neg, hν₀⟩ :=
+    hsim {0} (by decide) (hexSplitC0Env P s₀ s₁) pZ (hexSplitC0Env_polyBounded hP s₀ s₁)
+  have ht : Filter.Tendsto (fun κ => ν₂ κ + ν₁ κ + ν₀ κ) Filter.atTop (nhds 0) := by
+    simpa using ((hν₂_neg.add hν₁_neg).add hν₀_neg) 0
   obtain ⟨κ, hκ_term, hκ_lt⟩ := (hterm.and (ht.eventually_lt_const hc)).exists
   let fuel : ℕ → List Bool → ℕ := fun k _ => ucPullBridgeFuel (pZ.eval k) (max 1 (pS.eval k))
   have hExtLe : hexEnvExtQueries P ≤ pZ.eval κ := by
@@ -324,10 +331,7 @@ theorem not_typedPush_realizes_threshold_fvss
     (hSext {2}) (hSext {1}) (hSext {0}) hfR hfI hfI hfI
   simp only [ucTypedPushGame, typedPushGame, hexBadC2Test, hexBadC1Test, hexSplitC0Test] at htr
   refine not_lt_of_ge ?_ (add_lt_add_right hκ_lt 1)
-  grw [hκ_term, htr,
-    hν {2} (by decide) _ (hexBadC2Env_polyBounded hP s₀ s₁) κ [] le_rfl,
-    hν {1} (by decide) _ (hexBadC1Env_polyBounded hP s₀ s₁) κ [] le_rfl,
-    hν {0} (by decide) _ (hexSplitC0Env_polyBounded hP s₀ s₁) κ [] le_rfl]
+  grw [hκ_term, htr, hν₂ κ [] le_rfl, hν₁ κ [] le_rfl, hν₀ κ [] le_rfl]
   exact le_of_eq (by ring)
 
 end TypedPushImpossibility
@@ -368,7 +372,7 @@ theorem plainVSS_typedPush_lowFuel_sharpness (P : PlainVSSProtocol S PartyState 
 
 end FuelSharpness
 
-/-! ### Closed non-vacuous witnesses (both `fvssHiding` and `fvssCommitted`) -/
+/-! ### Closed non-vacuous witnesses (`fvssHiding` and identity leakage) -/
 
 section Witnesses
 
@@ -400,9 +404,9 @@ realization of `fvssHiding 3 0 Bool`. -/
 private example :
     ¬ ∃ (Sim : PlainVSSSim Bool Unit Bool) (pS : Polynomial ℕ),
         Sim.PolyBounded pS ∧
-          ∀ pZ : Polynomial ℕ, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
-            ∀ (C : Finset (Fin 3)), C.card ≤ 1 →
-              ∀ (Z : PlainVSSEnv Bool Bool), Z.PolyBounded pZ →
+          ∀ (C : Finset (Fin 3)), C.card ≤ 1 →
+            ∀ (Z : PlainVSSEnv Bool Bool) (pZ : Polynomial ℕ), Z.PolyBounded pZ →
+              ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
                 ∀ (κ : ℕ) (z : List Bool) {fuel : ℕ},
                   ucPullBridgeFuel (pZ.eval κ) (max 1 (pS.eval κ)) ≤ fuel →
                   Game.advantage
@@ -414,10 +418,10 @@ private example :
     Bool.false_ne_true (c := 1) zero_lt_one (Filter.Eventually.of_forall fun κ => by
       rw [(termProb_echoPushVSS false true κ).1, (termProb_echoPushVSS false true κ).2])
 
-/-- Closed non-vacuous witness for `fvssCommitted` (non-zero leakage `s -> s * g`): even with full
-identity leakage (`leak = id` on `Bool`, modeling `s * g` for injective scalar action),
-`echoPushVSS Bool` fails concrete threshold-1 `UC.TypedPush` indistinguishability at error `1 / 4`
-for every `2`-query-bounded simulator at fuel `vssHexFuel (echoPushVSS Bool) 2 = 55`. -/
+/-- Closed non-vacuous witness for arbitrary/identity leakage (`fvss 3 0 Bool Bool id`): even with
+full identity leakage (`leak = id` on `Bool`), `echoPushVSS Bool` fails concrete threshold-1
+`UC.TypedPush` indistinguishability at error `1 / 4` for every `2`-query-bounded simulator at fuel
+`vssHexFuel (echoPushVSS Bool) 2 = 55`. -/
 private example (Sim : PlainVSSSim Bool Bool Bool)
     (hS : ∀ (C : Finset (Fin 3)) q s,
       ProbOracleComp.IsQueryBounded (((Sim 0 C).handle q).run s) 2) :

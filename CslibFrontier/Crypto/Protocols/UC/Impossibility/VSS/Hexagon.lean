@@ -653,7 +653,7 @@ theorem isExtQueryBounded_hexSplitC0Env [DecidableEq S] (P : PlainVSSProtocol S 
     fun _ => (isExtQueryBounded_execQuery _).bind fun _ =>
       (isExtQueryBounded_execQuery _).bind_pure).mono (by simp only [hexEnvExtQueries]; omega)
 
-/-- Total-call budget of `hexBadC2Env` at security parameter `k`. -/
+/-- Total-call budget of `hexBadC2Env` at security parameter `kappa`. -/
 theorem isQueryBounded_hexBadC2Env [DecidableEq S] {P : PlainVSSProtocol S PartyState Msg}
     {κ bInit bDeal bOpen bStep : ℕ} (hP : P.IsCallBounded κ bInit bDeal bOpen bStep)
     (s₀ s₁ : S) (z : List Bool) :
@@ -664,7 +664,7 @@ theorem isQueryBounded_hexBadC2Env [DecidableEq S] {P : PlainVSSProtocol S Party
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)).mono
       (by simp only [hexEnvCalls]; omega)
 
-/-- Total-call budget of `hexBadC1Env` at security parameter `k`. -/
+/-- Total-call budget of `hexBadC1Env` at security parameter `kappa`. -/
 theorem isQueryBounded_hexBadC1Env [DecidableEq S] {P : PlainVSSProtocol S PartyState Msg}
     {κ bInit bDeal bOpen bStep : ℕ} (hP : P.IsCallBounded κ bInit bDeal bOpen bStep)
     (s₀ s₁ : S) (z : List Bool) :
@@ -675,7 +675,7 @@ theorem isQueryBounded_hexBadC1Env [DecidableEq S] {P : PlainVSSProtocol S Party
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)).mono
       (by simp only [hexEnvCalls]; omega)
 
-/-- Total-call budget of `hexSplitC0Env` at security parameter `k`. -/
+/-- Total-call budget of `hexSplitC0Env` at security parameter `kappa`. -/
 theorem isQueryBounded_hexSplitC0Env [DecidableEq S] {P : PlainVSSProtocol S PartyState Msg}
     {κ bInit bDeal bOpen bStep : ℕ} (hP : P.IsCallBounded κ bInit bDeal bOpen bStep)
     (s₀ s₁ : S) (z : List Bool) :
