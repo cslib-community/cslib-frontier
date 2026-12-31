@@ -11,6 +11,8 @@ import CslibFrontier.Computability.Complexity.FineGrained.GapCMMSA
 import CslibFrontier.Computability.Complexity.FineGrained.GapExactThreeSAT
 import CslibFrontier.Computability.Complexity.FineGrained.GapHittingSet
 import CslibFrontier.Computability.Complexity.FineGrained.GapIndependentSetClique
+import CslibFrontier.Computability.Complexity.FineGrained.ChromaticNumberApproximation
+import CslibFrontier.Computability.Complexity.FineGrained.CliqueCoverApproximation
 import CslibFrontier.Computability.Complexity.FineGrained.GapFeedbackArcSet
 import CslibFrontier.Computability.Complexity.FineGrained.GapFeedbackVertexSet
 import CslibFrontier.Computability.Complexity.FineGrained.GapLabelCover
@@ -1171,7 +1173,7 @@ register_result "sh-gap-directed-feedback-vertex-set" where
     for a positive integer d depending on the decision ratio or search factor."
 
 register_result "sh-gap-directed-feedback-arc-set" where
-  title := "Directed Feedback Arc Set decision lower bounds"
+  title := "Directed Feedback Arc Set decision and search lower bounds"
   topic := "fine-grained complexity"
   original := true
   sources := [
@@ -1189,14 +1191,59 @@ register_result "sh-gap-directed-feedback-arc-set" where
     Cslib.Complexity.gapFeedbackArcSet_power_lower_bounds,
     Cslib.Complexity.exists_gapFeedbackArcSet_power_lower_bounds
   ]
+  corollaries := [
+    Cslib.Complexity.feedbackArcSet_approximation_power_lower_bounds,
+    Cslib.Complexity.exists_feedbackArcSet_approximation_power_lower_bounds
+  ]
   scope := "The promise separates graphs made acyclic by deleting at most the input arc budget \
     from graphs with minimum deletion size at least a specified ratio times the budget, with \
-    strict threshold separation. SH and randomized SH exclude deterministic and bounded-error \
+    strict threshold separation. The search bounds concern deletion lists of arcs between \
+    declared vertices. SH and randomized SH exclude deterministic and bounded-error \
     multitape algorithms, respectively, in time 2^O((n + 1)^p) times polynomial encoding \
     overhead, where n counts declared vertex entries. The clock includes seed preparation and \
-    holds on every seed. The native ratio 1 + 1/(3 · 2^78) admits every 0 < p < 1. At ratios \
-    17/16 − ε/2 for 0 < ε < 1/8, the bound holds for every 0 < p < 1/d for a positive integer \
-    d depending on ε."
+    holds on every seed. At the native decision ratio 1 + 1/(3 · 2^78) and at smaller search \
+    factors the bound holds for every 0 < p < 1. At decision ratios 17/16 − ε/2 for \
+    0 < ε < 1/8 and search factors below 17/16, it holds for every 0 < p < 1/d for a \
+    positive integer d depending on the decision ratio or search factor."
+
+register_result "sh-chromatic-number-approximation" where
+  title := "Chromatic number approximation below factor 4/3"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 3.1 and Theorem 7.1(b) (exponent transfer background)",
+      locator := "arXiv:2611.02650v2, §3, p. 8 and §7, pp. 10–11" }
+  ]
+  theorems := [Cslib.Complexity.chromaticNumber_approximation_power_lower_bounds]
+  scope := "For every factor ρ < 4/3 and power 0 < p < 1, SH excludes deterministic \
+    multitape search for a proper coloring of the declared vertices whose number of distinct \
+    colors is at most ρ times their chromatic number. Color labels are arbitrary natural \
+    numbers. Randomized SH gives the same bound with error at most one third. Time is measured \
+    by 2^O((n + 1)^p) times a polynomial in the graph encoding length, where n counts declared \
+    vertex entries. The clock includes seed preparation and holds on every seed. The transfer \
+    renumbers the used colors before checking the list at bound three to decide 3-colorability."
+
+register_result "sh-clique-cover-approximation" where
+  title := "Clique Cover approximation below factor 4/3"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := Karp1972,
+      theorem := "Chromatic Number to Clique Cover (graph complement background)",
+      locator := "p. 99" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 3.1 and Theorem 7.1(b) (exponent transfer background)",
+      locator := "arXiv:2611.02650v2, §3, p. 8 and §7, pp. 10–11" }
+  ]
+  theorems := [Cslib.Complexity.cliqueCover_approximation_power_lower_bounds]
+  scope := "For every approximation factor ρ < 4/3 and power 0 < p < 1, SH excludes \
+    deterministic multitape search that assigns labels to the declared vertices, with each \
+    label class a clique and at most ρ times the optimum many distinct labels. Randomized SH \
+    gives the same bound with error at most one third. Time is measured by 2^O((n + 1)^p) times \
+    a polynomial in the graph encoding length, where n counts declared vertex entries. The \
+    clock includes seed preparation and holds on every seed. Complementation keeps the vertex \
+    list and uses the same labels as a coloring."
 
 register_result "sh-gap-vertex-cover" where
   title := "Gap Vertex Cover vertex-count lower bounds under SH and randomized SH"
