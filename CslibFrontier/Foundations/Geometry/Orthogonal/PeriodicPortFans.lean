@@ -7,8 +7,9 @@ Authors: Erik Demaine, Stefan Langerman
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicPortColumns
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
+import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -140,7 +141,7 @@ private theorem straightFan_fst {i : PeriodicGraph.Incidence (Fin G.edges.length
 
 /-- Distinct straight spokes at a common vertex meet only at their center. -/
 theorem straightFan_pair_contact {i j : PeriodicGraph.Incidence (Fin G.edges.length)}
-    (hG : G.IsWellFormed) (hv : G.protoVertex i = G.protoVertex j) (hij : i ≠ j) {p : ℝ × ℝ}
+    (hv : G.protoVertex i = G.protoVertex j) (hij : i ≠ j) {p : ℝ × ℝ}
     (hi : p ∈ support (straightFan i)) (hj : p ∈ support (straightFan j)) :
     p = realPoint (position G (G.protoVertex j)) := by
   have hfi := straightFan_fst hi
@@ -148,7 +149,7 @@ theorem straightFan_pair_contact {i j : PeriodicGraph.Incidence (Fin G.edges.len
   rw [hv] at hfi
   have hne : (portColumn G i : ℝ) ≠ portColumn G j := by
     exact_mod_cast (show portColumn G i ≠ portColumn G j from
-      fun h => hij (portColumn_injective hG h))
+      fun h => hij (portColumn_injective_of_protoVertex_eq G hv h))
   have hmul : (p.2 - 2) * ((portColumn G i : ℝ) - portColumn G j) = 0 := calc
     _ = (vertexColumn G (G.protoVertex j) +
         (p.2 - 2) * ((portColumn G i : ℝ) - vertexColumn G (G.protoVertex j))) -
@@ -218,16 +219,12 @@ theorem orthogonalFan_simple (i : PeriodicGraph.Incidence (Fin G.edges.length))
 
 /-- Different orthogonal incidences at a common vertex meet only at its center. -/
 theorem orthogonalFan_pair_contact {i j : PeriodicGraph.Incidence (Fin G.edges.length)}
-    (hG : G.IsWellFormed) (hv : G.protoVertex i = G.protoVertex j) (hij : i ≠ j)
+    (hv : G.protoVertex i = G.protoVertex j) (hij : i ≠ j)
     {hi : incidenceRank G i < 4} {hj : incidenceRank G j < 4} {p : ℝ × ℝ}
     (hpi : p ∈ support (orthogonalFan i hi)) (hpj : p ∈ support (orthogonalFan j hj)) :
     p = realPoint (position G (G.protoVertex j)) := by
-  have hne : (⟨incidenceRank G i, hi⟩ : Fin 4) ≠ ⟨incidenceRank G j, hj⟩ := by
-    intro he
-    have hr : incidenceRank G i = incidenceRank G j := congrArg Fin.val he
-    have hc : portColumn G i + 1 = portColumn G j + 1 := by
-      rw [portColumn_add_one, portColumn_add_one, hv, hr]
-    exact hij (portColumn_injective hG (by omega))
+  have hne : (⟨incidenceRank G i, hi⟩ : Fin 4) ≠ ⟨incidenceRank G j, hj⟩ :=
+    fun he => hij (incidenceRank_injective_of_protoVertex_eq G hv (congrArg Fin.val he))
   simp only [orthogonalFan, support_translate, hv, Set.mem_image] at hpi hpj
   obtain ⟨q, hqi, rfl⟩ := hpi
   obtain ⟨r, hqj, hqr⟩ := hpj

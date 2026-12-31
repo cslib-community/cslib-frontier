@@ -7,9 +7,10 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.PeriodicGraph.Incidence
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicDrawing
-public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicEdgeTracks
-public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicPortFans
+import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicEdgeTracks
+import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicPortFans
 import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
