@@ -317,8 +317,9 @@ private theorem exists_oneWay_of_streaming {σ α β : Type*} {m n b : ℕ} {δ 
     simp [Function.comp_def]
   have hright : (u.map Sum.inl ++ v.map Sum.inr).filterMap Sum.getRight? = v := by
     simp [Function.comp_def]
-  simpa only [Randomized.errorProb, hleft, hright, id_eq]
-    using hsolves (u.map Sum.inl ++ v.map Sum.inr) (by simpa using huv)
+  have hbad := hsolves (u.map Sum.inl ++ v.map Sum.inr) (by simpa using huv)
+  rw [hleft, hright] at hbad
+  simpa only [Randomized.errorProb, id_eq] using hbad
 
 /-- **Asymptotic `Ω(min(|α|, M² / B))` sanity-bound space lower-bound step for join-size
 estimation**: the one-pass streaming form of `joinSize_sanity_signature_lower_bound` (an
