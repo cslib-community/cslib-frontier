@@ -202,8 +202,7 @@ private theorem bitLen11_spec {u : ℕ} (h1 : 1 ≤ u) (h2 : u < 4096) :
   split_ifs <;> omega
 
 private theorem exists_div_two_pow_iff {u y b L : ℕ}
-    (hu1 : 2 ^ b ≤ u) (hu2 : u < 2 ^ (b + 1)) (hy1 : 2 ^ L ≤ y) (hy2 : y < 2 ^ (L + 1))
-    (_hbL : b ≤ L) :
+    (hu1 : 2 ^ b ≤ u) (hu2 : u < 2 ^ (b + 1)) (hy1 : 2 ^ L ≤ y) (hy2 : y < 2 ^ (L + 1)) :
     (∃ d : ℕ, y / 2 ^ d = u) ↔ u * 2 ^ (L - b) ≤ y ∧ y < (u + 1) * 2 ^ (L - b) := by
   constructor
   · rintro ⟨d, hd⟩
@@ -320,19 +319,18 @@ private theorem exists_div_em128fLeaf_iff (v : Fin 2303) (i : Fin 17) (j : Fin 1
   have hv := v.isLt
   have hi := i.isLt
   have hj := j.isLt
-  obtain ⟨hu1, hu2, hbl⟩ := bitLen11_spec (u := u) (by omega) (by omega)
+  obtain ⟨hu1, hu2, _⟩ := bitLen11_spec (u := u) (by omega) (by omega)
   have hy_eq : (em128fLeaf i j).val + 1 = y := by
     simp only [em128fLeaf, y]
     omega
   rw [hy_eq, exists_div_two_pow_fin13 (by omega) (by omega)]
   by_cases hy4096 : y < 4096
   · have hno2 : ¬ (max 4096 (u * 2 ^ s2) ≤ y ∧ y < min 4608 ((u + 1) * 2 ^ s2)) := by omega
-    rw [or_iff_left hno2, exists_div_two_pow_iff hu1 hu2 (L := 11) (by omega) (by omega) hbl]
+    rw [or_iff_left hno2, exists_div_two_pow_iff hu1 hu2 (L := 11) (by omega) (by omega)]
     simp only [max_le_iff, lt_min_iff]
     exact ⟨fun ⟨h1, h2⟩ => ⟨⟨by omega, h1⟩, ⟨hy4096, h2⟩⟩, fun ⟨⟨_, h1⟩, ⟨_, h2⟩⟩ => ⟨h1, h2⟩⟩
   · have hno1 : ¬ (max 2304 (u * 2 ^ s1) ≤ y ∧ y < min 4096 ((u + 1) * 2 ^ s1)) := by omega
-    rw [or_iff_right hno1,
-      exists_div_two_pow_iff hu1 hu2 (L := 12) (by omega) (by omega) (by omega)]
+    rw [or_iff_right hno1, exists_div_two_pow_iff hu1 hu2 (L := 12) (by omega) (by omega)]
     simp only [max_le_iff, lt_min_iff]
     exact ⟨fun ⟨h1, h2⟩ => ⟨⟨by omega, h1⟩, ⟨by omega, h2⟩⟩, fun ⟨⟨_, h1⟩, ⟨_, h2⟩⟩ => ⟨h1, h2⟩⟩
 
@@ -924,7 +922,7 @@ private theorem em128fOpeningSuccessProb_le_one : em128fOpeningSuccessProb ≤ 1
   exact_mod_cast hle
 
 /-- **Section 4.6 concrete VOLE-IHAT completeness bound**: for `FAEST-EM-128f` with `2^32` counter
-trials, `(1 - p) ^ (2 ^ 32) ≤ exp (-2^11)` (used directly by Theorem 3). -/
+trials, `(1 - p) ^ (2 ^ 32) ≤ exp (-2^11)`. -/
 theorem em128f_counterExhaustion_le_exp :
     (1 - em128fOpeningSuccessProb) ^ (2 ^ 32) ≤ Real.exp (-(2 ^ 11 : ℝ)) := by
   have hp_gt := em128f_openingSuccessProb_gt

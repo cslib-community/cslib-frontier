@@ -11,25 +11,22 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.CRTHazard.Tables
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.BavcCompleteness
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
-import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Languages.Probabilistic.UntilBad.AsymmetricTwoCost
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
-# Prefix-Unpredictable Zero Knowledge (Definition 6) and Adaptive Multi-Proof ZK (Theorem 3)
+# Prefix-Unpredictable Zero Knowledge (Definition 6) and VitH Building Blocks
 
-Formalizes Definition 6 and Theorem 3 (Section 4.6.1) of [Katz2026MOLE], generalizing the
-non-adaptive `G8 -> G8.5` CRT witness-reuse decoupling step of
-`CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling` to adaptive multi-proof
-`REUSE_CRT_WITNESS = true` FAEST v3 VOLE-in-the-Head zero knowledge.
+While `BavcCompleteness.lean` proves the concrete `FAEST-EM-128f` BAVC completeness bound, this
+module formalizes Definition 6 (`SeparatedPV`, `PrefixSim`, `PrefixHit`,
+`SatisfiesPrefixUnpredictableZK`) and algebraic/adaptive building blocks toward Theorem 3 of
+[Katz2026MOLE] (Section 4.6.1). Full FAEST v3 VOLE-in-the-Head Theorem 3 (wiring a concrete
+prover/simulator and composing all five hybrids into `SatisfiesPrefixUnpredictableZK`) remains
+open under https://github.com/cslib-community/cslib-frontier/issues/24661.
 
 ## Main definitions
 
@@ -42,11 +39,11 @@ non-adaptive `G8 -> G8.5` CRT witness-reuse decoupling step of
   `idealPVFull`, `idealPVGame`, `idealPVHitProb`, `SatisfiesPrefixUnpredictableZK`: Definition 6
   witness-free simulator, real/ideal games, prefix-hit event, and concrete `(qP, qH, ε_zk)`
   prefix-unpredictable ZK predicate.
-* `StoredProofRecord`, `simH05Guess`, `AdaptiveGateState`: Theorem 3's `H_05` prefix-guess logger
-  recording `(i, Z + L'_e + d_pre)` solely when `Z ≠ L'_e`, and named dual-flag state for the
-  adaptive `H_05` private-gate coupling.
+* `StoredProofRecord`, `simH05Guess`, `AdaptiveGateState`: `H_05` prefix-guess logger recording
+  `(i, Z + L'_e + d_pre)` solely when `Z ≠ L'_e`, and named dual-flag state for the adaptive
+  `H_05` private-gate coupling step.
 * `qsTopDownMap`: QuickSilver top-down mask map `(a_0, ..., a_{D-2}) ↦ (A_1, ..., A_{D-1})`.
-* `epsSeed`, `epsFresh`, `epsTree`, `epsZkBound`: Theorem 3 closed-form concrete error terms.
+* `epsSeed`, `epsFresh`, `epsTree`, `epsZkBound`: concrete Theorem 3 error terms.
 
 ## Main results
 
@@ -59,28 +56,24 @@ non-adaptive `G8 -> G8.5` CRT witness-reuse decoupling step of
   `CRTHazard.candidateLabel`.
 * `uniform_interVector_d_corr`, `uniform_gateCorr`, `kosVerifierTag_eq_proverTag`,
   `uniform_qsTopDown`, `qsReconstructA0_eq`: zero-loss algebraic uniformity bijections and
-  Equation (2)/(4) verifier reconstruction identities.
-* `marked_tree_nodes_le`, `hop_h03_seedDerivation_bad_le`, `hop_freshness_checks_bad_le`,
-  `hop_perProof_bad_le`, `hop_treePrf_hybrids_le`, `hop_crtGateHash_adaptive_le`: adaptive
-  multi-proof hybrid bounds.
-* `thm3_prefixUnpredictableZK_bound`, `thm3_em128f_prefixUnpredictableZK_bound`: Theorem 3 exact
-  closed-form bound `ε_seed + ε_fresh + ε_tree + q_P * (2⁻¹²⁸ + (1 - p)^(2^32)) + Pr[PrefixHit]`
-  and its `FAEST-EM-128f` instantiation.
+  Equation (2)/(4) verifier reconstruction identities over arbitrary characteristic-2 rings.
+* `marked_tree_nodes_le`, `hop_crtGateHash_adaptive_le`, `epsZkBound_em128f_le`: marked-tree
+  node bound `J + τ ≤ T + 2τ - 1`, adaptive CRT gate-hash bad-event step (generalizing
+  `CRTDecoupling` `G8 -> G8.5`), and pure numeric `FAEST-EM-128f` specialization of `epsZkBound`.
 
 ## Scope and model boundaries
 
-* **Concrete query-bounded classical-ROM reduction**: all five hybrid steps are formalized as
-  explicit finite `ProbOracleComp` / `PMF` game hops without asymptotic PPT/Word-RAM runtime
-  certificates.
-* **Modular hybrid composition**: the seed-derivation (`H_03`), freshness (`iv_pre, iv, chal_1,
-  chal_2`), opening-first counter exhaustion (`2^32` trials), marked-tree PRF (`T + 2τ - 1`
-  single-key hybrids), and adaptive `H_05` private-gate hops are each proved as standalone
-  reusable theorems and composed into Theorem 3's closed-form bound.
+* **Concrete query-bounded classical-ROM building blocks**: security definitions and probabilistic
+  steps are stated as finite `ProbOracleComp` / `PMF` inequalities in the classical random-oracle
+  model without asymptotic PPT/Word-RAM runtime certificates.
+* **Open end-to-end Theorem 3**: this module does not wire a byte-level SHAKE/AES FAEST v3 prover
+  or prove `SatisfiesPrefixUnpredictableZK` for the full FAEST v3 VitH scheme (tracked in
+  https://github.com/cslib-community/cslib-frontier/issues/24661).
 
 ## References
 
-* [J. Katz, *Security Definitions and Proofs for MOLE*][Katz2026MOLE], Definition 6 and Theorem 3
-  (Section 4.6.1).
+* [J. Katz, *Security Definitions and Proofs for MOLE*][Katz2026MOLE], Definition 6 and
+  Section 4.6.1.
 * [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST], CRT VOLE masks,
   KOS consistency, and QuickSilver polynomial checks.
 * [A. Flamini et al., *Issuer-Hiding BBS-Based Anonymous Credentials without Policy
@@ -94,7 +87,7 @@ namespace Cslib.Crypto.AnonymousToken.VoleVitH
 
 open Finset Cslib Cslib.Crypto Cslib.OracleComp Cslib.Probability
 open Cslib.Crypto.FAEST Cslib.Crypto.AnonymousToken.CRTHazard
-open scoped BigOperators ENNReal NNReal
+open scoped BigOperators ENNReal
 
 /-! ### 1. Definition 6: Separated `(P, V)` Prefix-Unpredictable Zero Knowledge -/
 
@@ -471,7 +464,7 @@ section H05Logging
 
 variable {IV : Type} {nMult lam nMask : ℕ}
 
-/-- Per-proof state stored by Theorem 3's simulator (`(i, iv, d_pre, (L'_e)_e)`). -/
+/-- Per-proof state stored by the `H_05` prefix-guess logger (`(i, iv, d_pre, (L'_e)_e)`). -/
 structure StoredProofRecord (IV : Type) (nMult lam : ℕ) where
   /-- 0-based index `i` of this valid proving query. -/
   proofIdx : ℕ
@@ -482,9 +475,9 @@ structure StoredProofRecord (IV : Type) (nMult lam : ℕ) where
   /-- Verifier-reconstructed active gate labels `(L'_e)_{e < nMult}`. -/
   activeLabel : Fin nMult → Fin lam → ZMod 2
 
-/-- Theorem 3's `H_05` prefix-guess logger ([Katz2026MOLE], Section 4.6.1): given a query
-`(iv, e, Z)` to `H_05`, look up the stored proof with matching `iv`; solely when `Z ≠ L'_e`, output
-the prefix guess `(i, Z + L'_e + d_pre)`. -/
+/-- `H_05` prefix-guess logger ([Katz2026MOLE], Section 4.6.1): given a query `(iv, e, Z)` to
+`H_05`, look up the stored proof with matching `iv`; solely when `Z ≠ L'_e`, output the prefix
+guess `(i, Z + L'_e + d_pre)`. -/
 @[expose] def simH05Guess [DecidableEq IV]
     (records : List (StoredProofRecord IV nMult lam)) (q : H5Query IV nMult lam) :
     Option (ℕ × (Fin lam → ZMod 2)) :=
@@ -494,8 +487,9 @@ the prefix guess `(i, Z + L'_e + d_pre)`. -/
     if q.label = r.activeLabel q.gate then none
     else some (r.proofIdx, q.label + r.activeLabel q.gate + r.dPre)
 
-/-- **Zero logging on verifier-reconstructed gate inputs** ([Katz2026MOLE], Theorem 3): when stored
-IVs are pairwise distinct, querying `H_05` on `(r.iv, e, r.activeLabel e)` records `none`. -/
+/-- **Zero logging on verifier-reconstructed gate inputs** ([Katz2026MOLE], Section 4.6.1): when
+stored IVs are pairwise distinct, querying `H_05` on `(r.iv, e, r.activeLabel e)` records
+`none`. -/
 theorem simH05Guess_activeLabel_eq_none [DecidableEq IV]
     {records : List (StoredProofRecord IV nMult lam)}
     (huniq : ∀ r₁ ∈ records, ∀ r₂ ∈ records, r₁.iv = r₂.iv → r₁ = r₂)
@@ -559,7 +553,191 @@ theorem guess_eq_iff_eq_candidateLabel
 
 end H05Logging
 
-/-! ### 3. Zero-Loss Algebraic Uniformity and Simulation Bijections (Section 4.6.1) -/
+/-! ### 3. Non-Vacuity Witnesses for `SatisfiesPrefixUnpredictableZK` and `PrefixHit` -/
+
+section NonvacuityWitnesses
+
+/-- Positive non-vacuity witness: a witness-independent prover satisfies
+`SatisfiesPrefixUnpredictableZK` at `ε_zk = 0` for all query budgets `(qP, qH)`. -/
+private example (qP qH : ℕ) :
+    SatisfiesPrefixUnpredictableZK
+      (Stmt := Unit) (WitPre := Bool) (WitSuf := Unit) (Proof := Unit)
+      (ROQuery := Unit) (ROResp := fun _ => Unit) (ROState := Unit) (SimState := Unit)
+      (fun _ _ => true)
+      (fun _ _ s => PMF.pure (some (), s))
+      (fun _ s => PMF.pure ((), s))
+      ()
+      ⟨(), fun _ s => PMF.pure (some (), s), fun _ s => PMF.pure (((), none), s)⟩
+      qP qH 0 := by
+  intro prog _ _
+  let sim : PrefixSim Unit Bool Unit Unit (fun _ => Unit) Unit :=
+    ⟨(), fun _ s => PMF.pure (some (), s), fun _ s => PMF.pure (((), none), s)⟩
+  have heq : ∀ {α : Type}
+      (p : ProbOracleComp (PVSpec Unit Bool Unit Unit Unit (fun _ => Unit)) α)
+      (st : IdealPVState Unit Bool),
+      (ProbOracleComp.runWith (idealPVHandler (fun _ _ => true) sim) p st).map Prod.fst =
+      (ProbOracleComp.runWith
+        (realPVHandler (fun _ _ => true) (fun _ _ s => PMF.pure (some (), s))
+          (fun _ s => PMF.pure ((), s))) p ()).map Prod.fst := by
+    intro α p
+    induction p with
+    | pure a =>
+      intro st
+      simp
+    | liftBind q cont ih =>
+      intro st
+      rcases q with m | (⟨x, w⟩ | u)
+      · change (ProbOracleComp.runWith (idealPVHandler (fun _ _ => true) sim)
+            (ProbOracleComp.sample (OracleComp.query m) >>= cont) st).map Prod.fst =
+          (ProbOracleComp.runWith
+            (realPVHandler (fun _ _ => true) (fun _ _ s => PMF.pure (some (), s))
+              (fun _ s => PMF.pure ((), s)))
+            (ProbOracleComp.sample (OracleComp.query m) >>= cont) ()).map Prod.fst
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+          PMF.map_bind, PMF.bind_map]
+        congr 1
+        funext r
+        exact ih r st
+      · change (ProbOracleComp.runWith (idealPVHandler (fun _ _ => true) sim)
+            (ProbOracleComp.query (.inl (x, w)) >>= cont) st).map Prod.fst =
+          (ProbOracleComp.runWith
+            (realPVHandler (fun _ _ => true) (fun _ _ s => PMF.pure (some (), s))
+              (fun _ s => PMF.pure ((), s)))
+            (ProbOracleComp.query (.inl (x, w)) >>= cont) ()).map Prod.fst
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          idealPVHandler, realPVHandler, sim, ↓reduceIte, PMF.pure_map, PMF.pure_bind]
+        exact ih (some ()) ⟨(), st.validPrefixes ++ [w.1], st.guesses⟩
+      · change (ProbOracleComp.runWith (idealPVHandler (fun _ _ => true) sim)
+            (ProbOracleComp.query (.inr u) >>= cont) st).map Prod.fst =
+          (ProbOracleComp.runWith
+            (realPVHandler (fun _ _ => true) (fun _ _ s => PMF.pure (some (), s))
+              (fun _ s => PMF.pure ((), s)))
+            (ProbOracleComp.query (.inr u) >>= cont) ()).map Prod.fst
+        simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          idealPVHandler, realPVHandler, sim, PMF.pure_map, PMF.pure_bind]
+        exact ih () st
+  have hgame : realPVGame (fun _ _ => true) (fun _ _ s => PMF.pure (some (), s))
+      (fun _ s => PMF.pure ((), s)) () prog =
+    idealPVGame (fun _ _ => true) sim prog :=
+    (heq prog ⟨(), [], []⟩).symm
+  rw [hgame, Game.advantage_self]
+  simp [idealPVHitProb]
+
+/-- Negative falsifiability witness: a prover that leaks the witness prefix `w.1 : ℕ` violates
+`SatisfiesPrefixUnpredictableZK` at `(qP, qH) = (1, 0)` for every witness-free simulator `sim` and
+every `ε_zk < 1`. -/
+private example {SimState : Type}
+    (sim : PrefixSim Unit ℕ ℕ Unit (fun _ => Unit) SimState)
+    {ε_zk : ℝ} (hε : ε_zk < 1) :
+    ¬ SatisfiesPrefixUnpredictableZK
+        (Stmt := Unit) (WitPre := ℕ) (WitSuf := Unit) (Proof := ℕ)
+        (ROQuery := Unit) (ROResp := fun _ => Unit) (ROState := Unit)
+        (fun _ _ => true)
+        (fun _ w s => PMF.pure (some w.1, s))
+        (fun _ s => PMF.pure ((), s))
+        () sim 1 0 ε_zk := by
+  intro hzk
+  let μ : PMF (Option ℕ) := (sim.simP () sim.init).map Prod.fst
+  obtain ⟨N, hN⟩ := exists_nat_gt (1 - ε_zk)⁻¹
+  have hpos : 0 < 1 - ε_zk := sub_pos.mpr hε
+  have hbound (k : Fin (N + 1)) : 1 - ε_zk ≤ (μ (some k.val)).toReal := by
+    let prog : ProbOracleComp (PVSpec Unit ℕ Unit ℕ Unit (fun _ => Unit)) Bool := do
+      let prf ← ProbOracleComp.query (.inl ((), (k.val, ())))
+      return decide (prf = some k.val)
+    have hqP : IsCostBounded (Sum.elim (fun _ => 0) pvProveCost) prog 1 :=
+      (IsCostBounded.query (cost := Sum.elim (fun _ => 0) pvProveCost)
+        (.inr (.inl ((), (k.val, ()))))).bind_pure
+    have hqH : IsCostBounded (Sum.elim (fun _ => 0) pvROCost) prog 0 :=
+      (IsCostBounded.query (cost := Sum.elim (fun _ => 0) pvROCost)
+        (.inr (.inl ((), (k.val, ()))))).bind_pure
+    have hhit : idealPVHitProb (fun _ _ => true) sim prog = 0 := by
+      have hzero : (idealPVFull (fun _ _ => true) sim prog).toOuterMeasure
+          {r | PrefixHit r.2.validPrefixes r.2.guesses} = 0 := by
+        rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
+        intro r
+        by_cases hr : r ∈ (idealPVFull (fun _ _ => true) sim prog).support
+        · have hnil := List.eq_nil_of_length_eq_zero
+            (Nat.eq_zero_of_le_zero (idealPVHandler_guesses_length_le (fun _ _ => true) sim hqH hr))
+          simp [PrefixHit, hnil]
+        · simp [(PMF.apply_eq_zero_iff _ _).mpr hr]
+      simp [idealPVHitProb, hzero]
+    have hreal : (Game.succProbability
+        (realPVGame (fun _ _ => true) (fun _ w s => PMF.pure (some w.1, s))
+          (fun _ s => PMF.pure ((), s)) () prog) : ℝ) = 1 := by
+      simp [realPVGame, prog, realPVHandler, Game.coe_succProbability]
+    have hideal : (Game.succProbability (idealPVGame (fun _ _ => true) sim prog) : ℝ) =
+        (μ (some k.val)).toReal := by
+      have hpmf : idealPVGame (fun _ _ => true) sim prog =
+          μ.map (fun prf => decide (prf = some k.val)) := by
+        simp [idealPVGame, idealPVFull, prog, μ, idealPVHandler, PMF.map_comp, Function.comp_def]
+      rw [Game.coe_succProbability, hpmf, PMF.map_apply,
+        tsum_eq_single (some k.val) (fun x hx => by simp [hx])]
+      simp
+    have hadv := hzk prog hqP hqH
+    rw [hhit, add_zero, Game.coe_advantage, hreal, hideal] at hadv
+    linarith [le_abs_self (1 - (μ (some k.val)).toReal)]
+  have hsum_enn : (∑ k : Fin (N + 1), μ (some k.val)) ≤ 1 := by
+    calc ∑ k : Fin (N + 1), μ (some k.val)
+        = ∑ x ∈ (Finset.univ : Finset (Fin (N + 1))).image (fun k => some k.val), μ x :=
+          (Finset.sum_image fun _ _ _ _ h => Fin.ext (Option.some.inj h)).symm
+      _ ≤ ∑' x, μ x := sum_le_tsum _
+      _ = 1 := μ.tsum_coe
+  have hsum_le : (∑ k : Fin (N + 1), (μ (some k.val)).toReal) ≤ 1 := by
+    rw [← ENNReal.toReal_sum fun k _ => PMF.apply_ne_top μ (some k.val)]
+    ennreal_to_real using hsum_enn
+  have hsum_ge : ((N + 1 : ℕ) : ℝ) * (1 - ε_zk) ≤
+      ∑ k : Fin (N + 1), (μ (some k.val)).toReal := by
+    calc ((N + 1 : ℕ) : ℝ) * (1 - ε_zk)
+        = ∑ _k : Fin (N + 1), (1 - ε_zk) := by
+          rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
+      _ ≤ ∑ k : Fin (N + 1), (μ (some k.val)).toReal := Finset.sum_le_sum fun k _ => hbound k
+  have h1 : 1 < (N : ℝ) * (1 - ε_zk) :=
+    (inv_mul_cancel₀ hpos.ne').symm.trans_lt (mul_lt_mul_of_pos_right hN hpos)
+  push_cast at hsum_ge
+  linarith
+
+/-- Non-vacuous `PrefixHit` witness: executing a single proving query followed by a complementary
+`H_05` gate query via `simH05Guess` triggers `PrefixHit` with probability `1`. -/
+private example :
+    let uLbl : Fin 1 → ZMod 2 := fun _ => 1
+    let wPre : Fin 1 → ZMod 2 := fun _ => 1
+    let activeLbl : Fin 1 → Fin 1 → ZMod 2 := fun _ => 0
+    let sim : PrefixSim Unit (Fin 1 → ZMod 2) Unit (H5Query Unit 1 1)
+        (fun _ => Unit) (List (StoredProofRecord Unit 1 1)) :=
+      ⟨[],
+       fun _ recs => PMF.pure (some (), ⟨recs.length, (), wPre + uLbl, activeLbl⟩ :: recs),
+       fun q recs => PMF.pure (((), simH05Guess recs q), recs)⟩
+    let prog : ProbOracleComp
+        (PVSpec Unit (Fin 1 → ZMod 2) Unit Unit (H5Query Unit 1 1) (fun _ => Unit)) Bool := do
+      let _ ← ProbOracleComp.query (.inl ((), (wPre, ())))
+      let _ ← ProbOracleComp.query (.inr ⟨(), 0, activeLbl 0 + uLbl⟩)
+      return true
+    idealPVHitProb (fun _ _ => true) sim prog = 1 := by
+  intro uLbl wPre activeLbl sim prog
+  let r0 : StoredProofRecord Unit 1 1 := ⟨0, (), wPre + uLbl, activeLbl⟩
+  have hguess : simH05Guess [r0] ⟨(), 0, activeLbl 0 + uLbl⟩ = some (0, wPre) :=
+    simH05Guess_complementary_eq_wPre
+      (fun r₁ h₁ r₂ h₂ _ => by simp_all)
+      (List.mem_singleton_self r0) rfl
+      (fun h => by
+        have h0 := congrFun h 0
+        exact absurd h0 (by decide))
+      0
+  have hfull : idealPVFull (fun _ _ => true) sim prog =
+      PMF.pure (true, ⟨[r0], [wPre], [(0, wPre)]⟩) := by
+    simp only [idealPVFull, prog, sim, idealPVHandler, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, ↓reduceIte, List.length_nil,
+      List.nil_append, PMF.pure_map, PMF.pure_bind]
+    change PMF.pure (true, IdealPVState.mk [r0] [wPre]
+      (match simH05Guess [r0] ⟨(), 0, activeLbl 0 + uLbl⟩ with
+        | some g => [g] | none => [])) = _
+    rw [hguess]
+  have hhit : PrefixHit [wPre] [(0, wPre)] := ⟨(0, wPre), List.mem_singleton_self _, rfl⟩
+  simp [idealPVHitProb, hfull, hhit]
+
+end NonvacuityWitnesses
+
+/-! ### 4. Zero-Loss Algebraic Uniformity and Simulation Bijections (Section 4.6.1) -/
 
 section SimulationBijections
 
@@ -593,39 +771,17 @@ theorem uniform_interVector_d_corr {τ n : ℕ} [NeZero τ] (w : Fin n → ZMod 
   relabel_uniform ((interVectorCorrEquiv (τ := τ) (n := n)).trans
     (Equiv.prodCongr (Equiv.addRight w) (Equiv.refl _)))
 
-private def gateCorrEquiv {nMask nMult : ℕ}
-    (tActive fgU : Fin nMask → Fin nMult → ZMod 2) :
-    (Fin nMask → Fin nMult → ZMod 2) ≃ (Fin nMask → Fin nMult → ZMod 2) where
-  toFun tPriv := tActive + tPriv + fgU
-  invFun cGate := tActive + cGate + fgU
-  left_inv tPriv := by
-    funext m e
-    simp only [Pi.add_apply]
-    have h1 : tActive m e + tActive m e = 0 := CharTwo.add_self_eq_zero _
-    have h2 : fgU m e + fgU m e = 0 := CharTwo.add_self_eq_zero _
-    calc tActive m e + (tActive m e + tPriv m e + fgU m e) + fgU m e
-        = (tActive m e + tActive m e) + (fgU m e + fgU m e) + tPriv m e := by abel
-      _ = tPriv m e := by rw [h1, h2, add_zero, zero_add]
-  right_inv cGate := by
-    funext m e
-    simp only [Pi.add_apply]
-    have h1 : tActive m e + tActive m e = 0 := CharTwo.add_self_eq_zero _
-    have h2 : fgU m e + fgU m e = 0 := CharTwo.add_self_eq_zero _
-    calc tActive m e + (tActive m e + cGate m e + fgU m e) + fgU m e
-        = (tActive m e + tActive m e) + (fgU m e + fgU m e) + cGate m e := by abel
-      _ = cGate m e := by rw [h1, h2, add_zero, zero_add]
-
 /-- Uniform private hashes `t''` map to uniform `c^gate` independently of `tActive` and `fgU`. -/
 theorem uniform_gateCorr {nMask nMult : ℕ}
     (tActive fgU : Fin nMask → Fin nMult → ZMod 2) :
     (PMF.uniformOfFintype (Fin nMask → Fin nMult → ZMod 2)).map
         (fun tPriv => tActive + tPriv + fgU) =
-      PMF.uniformOfFintype (Fin nMask → Fin nMult → ZMod 2) :=
-  PMF.uniformOfFintype_map_equiv (gateCorrEquiv tActive fgU)
+      PMF.uniformOfFintype (Fin nMask → Fin nMult → ZMod 2) := by
+  relabel_uniform ((Equiv.addLeft tActive).trans (Equiv.addRight fgU))
 
 /-- Exact KOS verifier tag reconstruction ([Katz2026MOLE], Equation 2): in characteristic 2, when
 `T = S + Δ • R` and `Q_raw = V + Δ • U`, `T + F(Q_raw) + Δ • (R + F(U)) = S + F(V)`. -/
-theorem kosVerifierTag_eq_proverTag {F : Type} [Field F] [CharP F 2] {m : ℕ}
+theorem kosVerifierTag_eq_proverTag {F : Type} [Ring F] [CharP F 2] {m : ℕ}
     (Flin : (Fin m → F) →ₗ[F] (Fin 4 → F))
     (U V : Fin m → F) (R S : Fin 4 → F) (delta : F) :
     let T := S + delta • R
@@ -643,7 +799,7 @@ theorem kosVerifierTag_eq_proverTag {F : Type} [Field F] [CharP F 2] {m : ℕ}
 
 /-- QuickSilver top-down mask forward map `(a_0, ..., a_{D-2}) ↦ (A_1, ..., A_{D-1})`:
 `A_{D-1} = B*_{D-1} + a_{D-2}` and `A_r = B*_r + c_r + a_r * Δ + a_{r-1}` for `1 ≤ r ≤ D - 2`. -/
-@[expose] def qsTopDownMap {F : Type} [Field F] {D : ℕ}
+@[expose] def qsTopDownMap {F : Type} [Ring F] {D : ℕ}
     (Bstar : Fin D → F) (c : Fin (D - 1) → F) (delta : F)
     (a : Fin (D - 1) → F) : Fin (D - 1) → F := fun r =>
   if hr : r.val + 1 < D - 1 then
@@ -651,7 +807,7 @@ theorem kosVerifierTag_eq_proverTag {F : Type} [Field F] [CharP F 2] {m : ℕ}
   else
     Bstar ⟨r.val + 1, by omega⟩ + a r
 
-private def qsTopDownInv {F : Type} [Field F] {D : ℕ}
+private def qsTopDownInv {F : Type} [Ring F] {D : ℕ}
     (Bstar : Fin D → F) (c : Fin (D - 1) → F) (delta : F)
     (A : Fin (D - 1) → F) (r : Fin (D - 1)) : F :=
   if hr : r.val + 1 < D - 1 then
@@ -662,7 +818,7 @@ private def qsTopDownInv {F : Type} [Field F] {D : ℕ}
 termination_by (D - 1) - r.val
 decreasing_by omega
 
-private theorem charTwo_add_cancel_three {F : Type} [Field F] [CharP F 2] (x y z w : F) :
+private theorem charTwo_add_cancel_three {F : Type} [Ring F] [CharP F 2] (x y z w : F) :
     x + y + z + w + x + y + z = w := by
   calc x + y + z + w + x + y + z
       = (x + x) + (y + y) + (z + z) + w := by abel
@@ -670,7 +826,7 @@ private theorem charTwo_add_cancel_three {F : Type} [Field F] [CharP F 2] (x y z
         rw [CharTwo.add_self_eq_zero x, CharTwo.add_self_eq_zero y, CharTwo.add_self_eq_zero z]
         simp
 
-private def qsTopDownEquiv {F : Type} [Field F] [CharP F 2] {D : ℕ}
+private def qsTopDownEquiv {F : Type} [Ring F] [CharP F 2] {D : ℕ}
     (Bstar : Fin D → F) (c : Fin (D - 1) → F) (delta : F) :
     (Fin (D - 1) → F) ≃ (Fin (D - 1) → F) where
   toFun := qsTopDownMap Bstar c delta
@@ -704,16 +860,16 @@ private def qsTopDownEquiv {F : Type} [Field F] [CharP F 2] {D : ℕ}
         _ = A r := by rw [CharTwo.add_self_eq_zero, zero_add]
 
 /-- Uniform QuickSilver mask slopes `a` map to uniform `zkp_QS = (A_1, ..., A_{D-1})`. -/
-theorem uniform_qsTopDown {F : Type} [Field F] [CharP F 2] [Fintype F] {D : ℕ}
+theorem uniform_qsTopDown {F : Type} [Ring F] [CharP F 2] [Fintype F] {D : ℕ}
     (Bstar : Fin D → F) (c : Fin (D - 1) → F) (delta : F) :
     (PMF.uniformOfFintype (Fin (D - 1) → F)).map (qsTopDownMap Bstar c delta) =
       PMF.uniformOfFintype (Fin (D - 1) → F) :=
   PMF.uniformOfFintype_map_equiv (qsTopDownEquiv Bstar c delta)
 
 /-- **Equation (4) valid-witness check reconstruction**: when `deg B* ≤ D - 1` (`B*(Δ) = ∑_{r<D}
-B*_r Δ^r`) and `c_r = b_r + a_r Δ` over `CharP F 2`, the verifier's reconstructed `A'_0` equals
-the prover's `A_0 = B*_0 + b_0`. -/
-theorem qsReconstructA0_eq {F : Type} [Field F] [CharP F 2] {D : ℕ} (hD : 2 ≤ D)
+B*_r Δ^r`) and `c_r = b_r + a_r Δ` over a characteristic-2 ring `F`, the verifier's reconstructed
+`A'_0` equals the prover's `A_0 = B*_0 + b_0`. -/
+theorem qsReconstructA0_eq {F : Type} [Ring F] [CharP F 2] {D : ℕ} (hD : 2 ≤ D)
     (Bstar : Fin D → F) (a c : Fin (D - 1) → F) (delta : F) :
     let b0 := c ⟨0, by omega⟩ + a ⟨0, by omega⟩ * delta
     let A := qsTopDownMap Bstar c delta a
@@ -721,111 +877,75 @@ theorem qsReconstructA0_eq {F : Type} [Field F] [CharP F 2] {D : ℕ} (hD : 2 �
       (∑ r : Fin (D - 1), c r * delta ^ r.val) +
       (∑ r : Fin (D - 1), A r * delta ^ (r.val + 1)) =
       Bstar ⟨0, by omega⟩ + b0 := by
-  cases D with
-  | zero => omega
-  | succ D' =>
-    cases D' with
-    | zero => omega
-    | succ m =>
-      change Fin (m + 1) → F at a c
-      intro b0 A
-      change (∑ r : Fin (m + 2), Bstar r * delta ^ r.val) +
-          (∑ r : Fin (m + 1), c r * delta ^ r.val) +
-          (∑ r : Fin (m + 1), A r * delta ^ (r.val + 1)) =
-        Bstar 0 + b0
-      have hB : (∑ r : Fin (m + 2), Bstar r * delta ^ r.val) =
-          Bstar 0 + ∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1) := by
-        rw [Fin.sum_univ_succ]
-        simp
-      have hC : (∑ r : Fin (m + 1), c r * delta ^ r.val) =
-          c 0 + ∑ r : Fin m, c r.succ * delta ^ (r.val + 1) := by
-        rw [Fin.sum_univ_succ]
-        simp
-      have hA : (∑ r : Fin (m + 1), A r * delta ^ (r.val + 1)) =
-          (∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) +
-          (∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) +
-          (∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
-          (∑ r : Fin (m + 1), a r * delta ^ (r.val + 1)) := by
-        rw [Fin.sum_univ_castSucc (f := fun r : Fin (m + 1) => A r * delta ^ (r.val + 1)),
-          Fin.sum_univ_castSucc (f := fun r : Fin (m + 1) => Bstar r.succ * delta ^ (r.val + 1)),
-          Fin.sum_univ_castSucc (f := fun r : Fin (m + 1) => a r * delta ^ (r.val + 1))]
-        simp only [Fin.val_castSucc, Fin.val_last]
-        have hcast (r : Fin m) :
-            A r.castSucc * delta ^ (r.val + 1) =
-              Bstar r.castSucc.succ * delta ^ (r.val + 1) +
-              c r.succ * delta ^ (r.val + 1) +
-              a r.succ * delta ^ (r.val + 2) +
-              a r.castSucc * delta ^ (r.val + 1) := by
-          have hr : r.castSucc.val + 1 < m + 2 - 1 := by simp [r.isLt]
-          dsimp only [A, qsTopDownMap]
-          rw [dite_eq_left hr,
-            show (⟨r.castSucc.val + 1, by omega⟩ : Fin (m + 2)) = r.castSucc.succ from Fin.ext rfl,
-            show (⟨r.castSucc.val + 1, hr⟩ : Fin (m + 1)) = r.succ from Fin.ext rfl]
-          ring
-        have hlast : A (Fin.last m) * delta ^ (m + 1) =
-            Bstar (Fin.last m).succ * delta ^ (m + 1) + a (Fin.last m) * delta ^ (m + 1) := by
-          have hnot : ¬ ((Fin.last m).val + 1 < m + 2 - 1) := by
-            simp only [Fin.val_last]
-            omega
-          dsimp only [A, qsTopDownMap]
-          rw [dite_eq_right hnot,
-            show (⟨(Fin.last m).val + 1, by omega⟩ : Fin (m + 2)) = (Fin.last m).succ
-              from Fin.ext rfl]
-          ring
-        simp_rw [hcast, Finset.sum_add_distrib, hlast]
+  rcases D with _ | _ | m
+  · omega
+  · omega
+  · change Fin (m + 1) → F at a c
+    intro b0 A
+    have hA_term (r : Fin (m + 1)) :
+        A r * delta ^ (r.val + 1) =
+          Bstar r.succ * delta ^ (r.val + 1) + a r * delta ^ (r.val + 1) +
+            if hr : r.val + 1 < m + 1 then
+              c ⟨r.val + 1, hr⟩ * delta ^ (r.val + 1) +
+                a ⟨r.val + 1, hr⟩ * delta ^ (r.val + 2)
+            else 0 := by
+      dsimp only [A, qsTopDownMap]
+      have hsucc : (⟨r.val + 1, by omega⟩ : Fin (m + 2)) = r.succ := rfl
+      by_cases hr : r.val + 1 < m + 1
+      · have hr' : r.val + 1 < m + 1 + 1 - 1 := hr
+        rw [dite_eq_left hr', dite_eq_left hr, add_mul, add_mul, add_mul, mul_assoc, ← pow_succ',
+          show r.val + 1 + 1 = r.val + 2 from rfl, hsucc]
         abel
-      have haTele : (∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
-          (∑ r : Fin (m + 1), a r * delta ^ (r.val + 1)) = a 0 * delta := by
-        rw [Fin.sum_univ_succ (f := fun r : Fin (m + 1) => a r * delta ^ (r.val + 1))]
-        simp only [Fin.val_zero, zero_add, pow_one, Fin.val_succ]
-        have hcancel : (∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
-            (∑ r : Fin m, a r.succ * delta ^ (r.val + 1 + 1)) = 0 :=
-          CharTwo.add_self_eq_zero _
-        calc (∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
-              (a 0 * delta + ∑ r : Fin m, a r.succ * delta ^ (r.val + 1 + 1))
-            = ((∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
-                ∑ r : Fin m, a r.succ * delta ^ (r.val + 1 + 1)) + a 0 * delta := by abel
-          _ = a 0 * delta := by rw [hcancel, zero_add]
-      rw [hB, hC, hA]
-      change _ = Bstar 0 + (c 0 + a 0 * delta)
-      have hzB : (∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) +
-          (∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) = 0 :=
-        CharTwo.add_self_eq_zero _
-      have hzC : (∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) +
-          (∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) = 0 := CharTwo.add_self_eq_zero _
-      calc Bstar 0 + (∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) +
-            (c 0 + ∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) +
-            ((∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) +
-             (∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) +
-             (∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
-             (∑ r : Fin (m + 1), a r * delta ^ (r.val + 1)))
-          = Bstar 0 + (c 0 + ((∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
-              (∑ r : Fin (m + 1), a r * delta ^ (r.val + 1)))) +
-            ((∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) +
-             (∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1))) +
-            ((∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) +
-             (∑ r : Fin m, c r.succ * delta ^ (r.val + 1))) := by abel
-        _ = Bstar 0 + (c 0 + a 0 * delta) := by rw [haTele, hzB, hzC, add_zero, add_zero]
+      · have hr' : ¬ (r.val + 1 < m + 1 + 1 - 1) := hr
+        rw [dite_eq_right hr', dite_eq_right hr, add_mul, add_zero, hsucc]
+    change (∑ r : Fin (m + 2), Bstar r * delta ^ r.val) +
+        (∑ r : Fin (m + 1), c r * delta ^ r.val) +
+        (∑ r : Fin (m + 1), A r * delta ^ (r.val + 1)) =
+      Bstar 0 + (c 0 + a 0 * delta)
+    simp_rw [hA_term, Finset.sum_add_distrib]
+    rw [Fin.sum_univ_succ (f := fun r : Fin (m + 2) => Bstar r * delta ^ r.val),
+      Fin.sum_univ_succ (f := fun r : Fin (m + 1) => c r * delta ^ r.val),
+      Fin.sum_univ_succ (f := fun r : Fin (m + 1) => a r * delta ^ (r.val + 1)),
+      Fin.sum_univ_castSucc (f := fun r : Fin (m + 1) =>
+        if hr : r.val + 1 < m + 1 then
+          c ⟨r.val + 1, hr⟩ * delta ^ (r.val + 1) + a ⟨r.val + 1, hr⟩ * delta ^ (r.val + 2)
+        else 0)]
+    simp only [Fin.val_zero, pow_zero, mul_one, zero_add, pow_one, Fin.val_succ,
+      Fin.val_castSucc, Fin.val_last, lt_irrefl, ↓reduceDIte, add_zero, Fin.is_lt,
+      Nat.add_lt_add_iff_right, Finset.sum_add_distrib]
+    have hfin (r : Fin m) : (⟨r.val + 1, Nat.add_lt_add_right r.isLt 1⟩ : Fin (m + 1)) = r.succ :=
+      rfl
+    have hpow (r : Fin m) : r.val + 1 + 1 = r.val + 2 := rfl
+    simp_rw [hfin, hpow]
+    have hzB := CharTwo.add_self_eq_zero (∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1))
+    have hzC := CharTwo.add_self_eq_zero (∑ r : Fin m, c r.succ * delta ^ (r.val + 1))
+    have hzA := CharTwo.add_self_eq_zero (∑ r : Fin m, a r.succ * delta ^ (r.val + 2))
+    calc _ = Bstar 0 + (c 0 + a 0 * delta) +
+          ((∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) +
+            ∑ r : Fin (m + 1), Bstar r.succ * delta ^ (r.val + 1)) +
+          ((∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) +
+            ∑ r : Fin m, c r.succ * delta ^ (r.val + 1)) +
+          ((∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) +
+            ∑ r : Fin m, a r.succ * delta ^ (r.val + 2)) := by abel
+      _ = Bstar 0 + (c 0 + a 0 * delta) := by rw [hzB, hzC, hzA, add_zero, add_zero, add_zero]
 
 end SimulationBijections
 
-/-! ### 4. Theorem 3 Exact Error Bounds and Adaptive Multi-Proof Hybrids -/
+/-! ### 5. Adaptive Building Blocks and Concrete `FAEST-EM-128f` Error Terms -/
 
-section Theorem3Bounds
+section Theorem3BuildingBlocks
 
-/-- Theorem 3 seed-derivation collision/guess error `ε_seed`:
-`((qP choose 2) + qP * qH) / 2^128`. -/
+/-- Seed-derivation collision/guess error `ε_seed`: `((qP choose 2) + qP * qH) / 2^128`. -/
 @[expose] noncomputable def epsSeed (qP qH : ℕ) : ℝ :=
   ((qP.choose 2 + qP * qH : ℕ) : ℝ) * (2 : ℝ)⁻¹ ^ 128
 
-/-- Theorem 3 transcript freshness error `ε_fresh`:
+/-- Transcript freshness error `ε_fresh`:
 `qP * (qH + qP) * (3 * 2^(-128) + 2^(-1088) + 2^(-448))`. -/
 @[expose] noncomputable def epsFresh (qP qH : ℕ) : ℝ :=
   (qP : ℝ) * ((qH + qP : ℕ) : ℝ) *
     (3 * (2 : ℝ)⁻¹ ^ 128 + (2 : ℝ)⁻¹ ^ 1088 + (2 : ℝ)⁻¹ ^ 448)
 
-/-- Theorem 3 marked-tree PRF hybrid error `ε_tree`:
-`qP * (T + 2 * τ - 1) * ε_prf`. -/
+/-- Marked-tree PRF hybrid error `ε_tree`: `qP * (T + 2 * τ - 1) * ε_prf`. -/
 @[expose] noncomputable def epsTree (qP T tau : ℕ) (epsPrf : ℝ) : ℝ :=
   (qP : ℝ) * ((T + 2 * tau - 1 : ℕ) : ℝ) * epsPrf
 
@@ -846,21 +966,36 @@ theorem marked_tree_nodes_le (p : FaestBavcParams)
   dsimp only [M, J, FaestBavcParams.tau] at hid hle htau ⊢
   omega
 
-/-- Theorem 3 total zero-knowledge error `ε_zk`:
+/-- Combined concrete zero-knowledge error expression from [Katz2026MOLE], Theorem 3:
 `ε_seed + ε_fresh + ε_tree + qP * (2^(-128) + (1 - p)^(2^32))`. -/
 @[expose] noncomputable def epsZkBound (qP qH T tau : ℕ) (epsPrf p : ℝ) : ℝ :=
   epsSeed qP qH + epsFresh qP qH + epsTree qP T tau epsPrf +
     (qP : ℝ) * ((2 : ℝ)⁻¹ ^ 128 + (1 - p) ^ (2 ^ 32))
 
-/-! #### Adaptive Multi-Proof Game Hops (Generalizing `CRTDecoupling` `G8 -> G8.5`) -/
+/-- Pure numeric `FAEST-EM-128f` specialization of `epsZkBound`, substituting Footnote 4's
+counter-exhaustion bound `em128f_counterExhaustion_le_exp` and the marked-tree node count
+`T + 2τ - 1 = 105 + 2 * 17 - 1 = 138`. -/
+theorem epsZkBound_em128f_le (qP qH : ℕ) (epsPrf : ℝ) :
+    epsZkBound qP qH em128fBavcParams.tOpen em128fBavcParams.tau epsPrf
+        em128fOpeningSuccessProb ≤
+      epsSeed qP qH + epsFresh qP qH + (qP : ℝ) * 138 * epsPrf +
+        (qP : ℝ) * ((2 : ℝ)⁻¹ ^ 128 + Real.exp (-(2 ^ 11 : ℝ))) := by
+  have htree : epsTree qP em128fBavcParams.tOpen em128fBavcParams.tau epsPrf =
+      (qP : ℝ) * 138 * epsPrf := by
+    simp [epsTree]
+  have hmul : (qP : ℝ) * (1 - em128fOpeningSuccessProb) ^ (2 ^ 32) ≤
+      (qP : ℝ) * Real.exp (-(2 ^ 11 : ℝ)) :=
+    mul_le_mul_of_nonneg_left em128f_counterExhaustion_le_exp (Nat.cast_nonneg qP)
+  unfold epsZkBound
+  rw [htree]
+  generalize (1 - em128fOpeningSuccessProb) ^ (2 ^ 32) = E1 at hmul ⊢
+  generalize Real.exp (-(2 ^ 11 : ℝ)) = E2 at hmul ⊢
+  linarith
 
-/-- **Hop 0 -> 1 (`H_03` seed-derivation bound)**: when each proving query draws fresh uniform
-`ρ ← BitString 128` (`|Rho| = 2^128`) and a bad event occurs only if two proving queries collide on
-`ρ` or a verifier `H_03` query hits a previously drawn `ρ`, any adaptive `(qP, qH)`-bounded program
-triggers the bad event with probability at most `epsSeed qP qH`. -/
-theorem hop_h03_seedDerivation_bad_le
-    {Stmt WitPre WitSuf Proof ROQuery α : Type} {ROResp : ROQuery → Type}
-    {State : Type}
+/-- Instantiating `ProbOracleComp.toOuterMeasure_bad_asymmetric_two_cost_le` on `PVSpec` with
+`δ = 2⁻¹²⁸` immediately recovers `epsSeed qP qH`. -/
+private example
+    {Stmt WitPre WitSuf Proof ROQuery State α : Type} {ROResp : ROQuery → Type}
     (handler : (q : (Stmt × (WitPre × WitSuf)) ⊕ ROQuery) →
       StateT (State × Bool) PMF (PVSpec Stmt WitPre WitSuf Proof ROQuery ROResp q))
     (nP nH : State → ℕ)
@@ -880,222 +1015,46 @@ theorem hop_h03_seedDerivation_bad_le
     {s₀ : State} (h0P : nP s₀ = 0) (h0H : nH s₀ = 0) :
     ((ProbOracleComp.runWith handler prog (s₀, false)).toOuterMeasure
       {r | FlagBad r.2}).toReal ≤ epsSeed qP qH := by
-  let lifted := OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) handler
-  let bound (kP kH a b : ℕ) : ℝ≥0∞ :=
-    ((kP * a + kP * b + kH * a + kP.choose 2 + kP * kH : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 128)⁻¹
-  have haux :
-      ∀ {p : ProbOracleComp (PVSpec Stmt WitPre WitSuf Proof ROQuery ROResp) α} {kP kH : ℕ},
-        IsCostBounded (Sum.elim (fun _ => 0) pvProveCost) p kP →
-        IsCostBounded (Sum.elim (fun _ => 0) pvROCost) p kH →
-        ∀ s : State,
-          ((OracleComp.interpret lifted p).run (s, false)).toOuterMeasure {r | FlagBad r.2} ≤
-            bound kP kH (nP s) (nH s) := by
-    intro p kP kH hkP
-    induction hkP generalizing kH with
-    | pure v kP =>
-      intro _ s
-      simp [FlagBad]
-    | liftBind req cont kP _ ih =>
-      intro hkH s
-      obtain ⟨hleH, hcontH⟩ := IsCostBounded.liftBind_iff.mp hkH
-      simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-        Probability.PMF.monad_bind_eq_bind]
-      have hbind {kH' a' b' : ℕ}
-          (hcont : ∀ r, IsCostBounded (Sum.elim (fun _ => 0) pvROCost) (cont r) kH')
-          (hgr : ∀ r s', (r, (s', false)) ∈ (lifted req (s, false)).support →
-            nP s' ≤ a' ∧ nH s' ≤ b') :
-          ((lifted req (s, false)).bind fun x =>
-            (OracleComp.interpret lifted (cont x.1)).run x.2).toOuterMeasure {r | FlagBad r.2} ≤
-            (lifted req (s, false)).toOuterMeasure {r | FlagBad r.2} + bound kP kH' a' b' := by
-        refine Probability.PMF.toOuterMeasure_bind_le_add _ _
-          {r : _ × (State × Bool) | FlagBad r.2} {r : α × (State × Bool) | FlagBad r.2}
-          (bound kP kH' a' b') fun ⟨res, ⟨s', flg⟩⟩ hr hgood => ?_
-        have hgf : flg = false := Bool.eq_false_iff.mpr hgood
-        subst hgf
-        obtain ⟨h1, h2⟩ := hgr res s' hr
-        refine (ih res (hcont res) s').trans ?_
-        dsimp only [bound]
-        gcongr
-      rcases req with m | (xw | qro)
-      · simp only [Sum.elim_inl, Nat.add_zero, Nat.sub_zero] at hcontH ⊢
-        refine (hbind (fun r => by simpa using hcontH r) fun res s' hr => by
-          have hs' : (s', false) = (s, false) :=
-            Probability.PMF.snd_eq_of_mem_support_lift (z := (res, (s', false))) hr
-          cases hs'
-          exact ⟨le_rfl, le_rfl⟩).trans ?_
-        rw [show (lifted (Sum.inl m) (s, false)).toOuterMeasure {r | FlagBad r.2} = 0 from
-          Probability.PMF.toOuterMeasure_lift_eq_zero (bad := FlagBad)
-            (ProbComp.unifOracle m) (s, false) (by simp [FlagBad]), zero_add]
-      · simp only [Sum.elim_inr, pvProveCost, pvROCost, Nat.sub_zero] at hcontH ⊢
-        have hP : (handler (.inl xw) (s, false)).toOuterMeasure {r | FlagBad r.2} ≤
-            ((nP s + nH s : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 128)⁻¹ := by
-          ennreal_to_real
-          simpa [inv_pow] using hstepP xw s
-        refine (hbind (fun r => by simpa using hcontH r) (hgrowP xw s)).trans ?_
-        refine (add_le_add hP le_rfl).trans_eq ?_
-        dsimp only [bound]
-        rw [← add_mul, ← Nat.cast_add]
-        congr 2
-        rw [Nat.choose_succ_succ, Nat.choose_one_right]
-        ring
-      · simp only [Sum.elim_inr, pvProveCost, pvROCost, Nat.add_zero] at hleH hcontH ⊢
-        obtain ⟨kH', rfl⟩ := Nat.exists_eq_add_of_le' hleH
-        rw [Nat.add_sub_cancel] at hcontH
-        have hH : (handler (.inr qro) (s, false)).toOuterMeasure {r | FlagBad r.2} ≤
-            (nP s : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 128)⁻¹ := by
-          ennreal_to_real
-          simpa [inv_pow] using hstepH qro s
-        refine (hbind (fun r => by simpa using hcontH r) (hgrowH qro s)).trans ?_
-        refine (add_le_add hH le_rfl).trans_eq ?_
-        dsimp only [bound]
-        rw [← add_mul, ← Nat.cast_add]
-        congr 2
-        ring
-  have hbad :
-      (ProbOracleComp.runWith handler prog (s₀, false)).toOuterMeasure {r | FlagBad r.2} ≤
-        ((qP.choose 2 + qP * qH : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 128)⁻¹ := by
-    rw [ProbOracleComp.runWith_eq_run_interpret]
-    simpa [bound, h0P, h0H] using haux hqP hqH s₀
+  have hbad := ProbOracleComp.toOuterMeasure_bad_asymmetric_two_cost_le
+    (handler := handler) (bad := FlagBad) pvProveCost pvROCost
+    (fun st => nP st.1) (fun st => nH st.1) ((2 : ℝ≥0∞) ^ 128)⁻¹
+    (fun q ⟨s, flg⟩ hgood => by
+      have hf : flg = false := Bool.eq_false_iff.mpr hgood
+      subst hf
+      cases q with
+      | inl xw =>
+        simp only [pvProveCost, pvROCost, one_mul, zero_mul, add_zero, mul_zero,
+          Nat.choose_eq_zero_of_lt Nat.one_lt_two]
+        ennreal_to_real
+        simpa [inv_pow] using hstepP xw s
+      | inr qro =>
+        simp only [pvProveCost, pvROCost, zero_mul, one_mul, zero_add, add_zero,
+          Nat.choose_zero_succ]
+        ennreal_to_real
+        simpa [inv_pow] using hstepH qro s)
+    (fun q ⟨s, flg⟩ hgood ⟨res, ⟨s', flg'⟩⟩ hr hgood' => by
+      have hf : flg = false := Bool.eq_false_iff.mpr hgood
+      have hf' : flg' = false := Bool.eq_false_iff.mpr hgood'
+      subst hf
+      subst hf'
+      cases q with
+      | inl xw => exact (hgrowP xw s res s' hr).1
+      | inr qro => exact (hgrowH qro s res s' hr).1)
+    (fun q ⟨s, flg⟩ hgood ⟨res, ⟨s', flg'⟩⟩ hr hgood' => by
+      have hf : flg = false := Bool.eq_false_iff.mpr hgood
+      have hf' : flg' = false := Bool.eq_false_iff.mpr hgood'
+      subst hf
+      subst hf'
+      cases q with
+      | inl xw => exact (hgrowP xw s res s' hr).2
+      | inr qro => exact (hgrowH qro s res s' hr).2)
+    hqP hqH (s := (s₀, false)) (by simp [FlagBad])
+  simp only [h0P, h0H, add_zero, mul_zero, zero_add] at hbad
   unfold epsSeed
   ennreal_to_real at hbad
   simpa [inv_pow] using hbad
 
-/-- **Hop 1 -> 2 (Freshness checks bound)**: when each of at most `qP` proving queries fails a
-freshness check (`iv_pre` vs prior `H_04`/`H_09`, `iv` vs prior IVs/`H_05`, `chal_1` vs `H_0A`,
-`chal_2` vs `H_0B`) with probability at most `(qH + qP) * (3 * 2⁻¹²⁸ + 2⁻¹⁰⁸⁸ + 2⁻⁴⁴⁸)` and `H`
-queries never trigger the freshness flag, the total freshness abort probability is at most
-`epsFresh qP qH`. -/
-theorem hop_freshness_checks_bad_le
-    {Stmt WitPre WitSuf Proof ROQuery α : Type} {ROResp : ROQuery → Type}
-    {State : Type}
-    (handler : (q : (Stmt × (WitPre × WitSuf)) ⊕ ROQuery) →
-      StateT (State × Bool) PMF (PVSpec Stmt WitPre WitSuf Proof ROQuery ROResp q))
-    (nTot : State → ℕ)
-    (δ : ℝ) (hδ : δ = 3 * (2 : ℝ)⁻¹ ^ 128 + (2 : ℝ)⁻¹ ^ 1088 + (2 : ℝ)⁻¹ ^ 448)
-    (hstepP : ∀ xw s,
-      ((handler (.inl xw) (s, false)).toOuterMeasure {r | FlagBad r.2}).toReal ≤ (nTot s : ℝ) * δ)
-    (hstepH : ∀ q s,
-      ((handler (.inr q) (s, false)).toOuterMeasure {r | FlagBad r.2}).toReal = 0)
-    (hgrow : ∀ q s res s', (res, (s', false)) ∈ (handler q (s, false)).support →
-      nTot s' ≤ nTot s + 1)
-    {prog : ProbOracleComp (PVSpec Stmt WitPre WitSuf Proof ROQuery ROResp) α} {qP qH : ℕ}
-    (hqP : IsCostBounded (Sum.elim (fun _ => 0) pvProveCost) prog qP)
-    (hqH : IsCostBounded (Sum.elim (fun _ => 0) pvROCost) prog qH)
-    {s₀ : State} (h0 : nTot s₀ = 0) :
-    ((ProbOracleComp.runWith handler prog (s₀, false)).toOuterMeasure
-      {r | FlagBad r.2}).toReal ≤ epsFresh qP qH := by
-  let δE : ℝ≥0∞ := 3 * ((2 : ℝ≥0∞) ^ 128)⁻¹ + ((2 : ℝ≥0∞) ^ 1088)⁻¹ + ((2 : ℝ≥0∞) ^ 448)⁻¹
-  have hδE : δE.toReal = δ := by
-    rw [hδ]
-    dsimp only [δE]
-    ennreal_to_real
-    simp [inv_pow]
-  have htot : prog.IsQueryBounded (qH + qP) :=
-    (IsCostBounded.add hqH hqP).of_le fun
-      | .inl _ => by simp
-      | .inr (.inl _) => by simp [pvProveCost, pvROCost]
-      | .inr (.inr _) => by simp [pvProveCost, pvROCost]
-  have hbad := ProbOracleComp.toOuterMeasure_bad_le (handler := handler)
-    (bad := FlagBad) (cost := pvProveCost)
-    (budget := fun st : State × Bool => (nTot st.1 : ℝ≥0∞) * δE) (δ := δE)
-    (fun q ⟨s, b⟩ hb => by
-      have hbf : b = false := Bool.eq_false_iff.mpr hb
-      subst hbf
-      cases q with
-      | inl xw =>
-        simp only [pvProveCost, Nat.cast_one, one_mul]
-        ennreal_to_real
-        simpa [hδE] using hstepP xw s
-      | inr qro =>
-        have h0q : (handler (.inr qro) (s, false)).toOuterMeasure {r | FlagBad r.2} = 0 := by
-          ennreal_to_real
-          exact hstepH qro s
-        simp [pvProveCost, h0q])
-    (fun q ⟨s, b⟩ hb ⟨res, ⟨s', flg⟩⟩ hr hgood => by
-      have hbf : b = false := Bool.eq_false_iff.mpr hb
-      have hgf : flg = false := Bool.eq_false_iff.mpr hgood
-      subst hbf
-      subst hgf
-      have hg := hgrow q s res s' hr
-      calc (nTot s' : ℝ≥0∞) * δE ≤ ((nTot s + 1 : ℕ) : ℝ≥0∞) * δE := by gcongr
-        _ = (nTot s : ℝ≥0∞) * δE + δE := by simp [add_mul])
-    htot hqP (s := (s₀, false)) (by simp [FlagBad])
-  simp only [h0, Nat.cast_zero, zero_mul, zero_add] at hbad
-  unfold epsFresh
-  ennreal_to_real at hbad
-  simpa [hδE, hδ, mul_assoc] using hbad
-
-/-- **Per-proof constant bad-event union bound** (used for both Hop 2 -> 3's `qP * (1 - p)^(2^32)`
-counter exhaustion and Hop 4 -> 5's `qP * 2^(-128)` zero-offset `u_lbl = 0` exclusion): if each
-`OProve` call triggers a bad flag with probability at most `ε_step` and `H` calls never trigger it,
-the total bad-event probability over any `qP`-proving-query program is at most `qP * ε_step`. -/
-theorem hop_perProof_bad_le
-    {Stmt WitPre WitSuf Proof ROQuery α : Type} {ROResp : ROQuery → Type}
-    {State : Type}
-    (handler : (q : (Stmt × (WitPre × WitSuf)) ⊕ ROQuery) →
-      StateT (State × Bool) PMF (PVSpec Stmt WitPre WitSuf Proof ROQuery ROResp q))
-    (ε_step : ℝ≥0)
-    (hstepP : ∀ xw s,
-      ((handler (.inl xw) (s, false)).toOuterMeasure {r | FlagBad r.2}).toReal ≤ (ε_step : ℝ))
-    (hstepH : ∀ q s,
-      ((handler (.inr q) (s, false)).toOuterMeasure {r | FlagBad r.2}).toReal = 0)
-    {prog : ProbOracleComp (PVSpec Stmt WitPre WitSuf Proof ROQuery ROResp) α} {qP : ℕ}
-    (hqP : IsCostBounded (Sum.elim (fun _ => 0) pvProveCost) prog qP)
-    (s₀ : State) :
-    ((ProbOracleComp.runWith handler prog (s₀, false)).toOuterMeasure
-      {r | FlagBad r.2}).toReal ≤ (qP : ℝ) * (ε_step : ℝ) := by
-  have hle : (ProbOracleComp.runWith handler prog (s₀, false)).toOuterMeasure {r | FlagBad r.2} ≤
-      (qP : ℝ≥0∞) * (ε_step : ℝ≥0∞) := by
-    rw [ProbOracleComp.runWith_eq_run_interpret]
-    exact OracleComp.toOuterMeasure_bad_le_const (bad := FlagBad)
-      (Sum.elim (fun _ => 0) pvProveCost) (ε_step : ℝ≥0∞)
-      (fun
-        | .inl m, ⟨s, b⟩, hb => by
-          simp only [OracleComp.sumHandler, Sum.elim_inl, Nat.cast_zero, zero_mul]
-          exact le_of_eq (Probability.PMF.toOuterMeasure_lift_eq_zero (bad := FlagBad)
-            (ProbComp.unifOracle m) (s, b) hb)
-        | .inr (.inl xw), ⟨s, b⟩, hb => by
-          have hbf : b = false := Bool.eq_false_iff.mpr hb
-          subst hbf
-          simp only [OracleComp.sumHandler, Sum.elim_inr, pvProveCost, Nat.cast_one, one_mul]
-          ennreal_to_real
-          exact hstepP xw s
-        | .inr (.inr qro), ⟨s, b⟩, hb => by
-          have hbf : b = false := Bool.eq_false_iff.mpr hb
-          subst hbf
-          have h0q : (handler (.inr qro) (s, false)).toOuterMeasure {r | FlagBad r.2} = 0 := by
-            ennreal_to_real
-            exact hstepH qro s
-          simp [OracleComp.sumHandler, pvProveCost, h0q])
-      hqP (s := (s₀, false)) (by simp [FlagBad])
-  ennreal_to_real using hle
-
-/-- **Hop 3 -> 4 (Telescoping marked-tree PRF hybrid)**: across a chain of
-`M = qP * (T + 2 * τ - 1)` padded single-key PRF hybrids `H_0, ..., H_M`, if each adjacent step
-has advantage at most `epsPrf`, then `Game.advantage (H 0) (H M) ≤ epsTree qP T tau epsPrf`. -/
-theorem hop_treePrf_hybrids_le (qP T tau : ℕ) (epsPrf : ℝ)
-    (H : Fin (qP * (T + 2 * tau - 1) + 1) → Game)
-    (hstep : ∀ k : Fin (qP * (T + 2 * tau - 1)),
-      (Game.advantage (H k.castSucc) (H k.succ) : ℝ) ≤ epsPrf) :
-    (Game.advantage (H 0) (H (Fin.last _)) : ℝ) ≤ epsTree qP T tau epsPrf := by
-  let M := qP * (T + 2 * tau - 1)
-  let games : ℕ → Game := fun i => if h : i < M + 1 then H ⟨i, h⟩ else H (Fin.last M)
-  have h0 : games 0 = H 0 := by simp [games]
-  have hM : games M = H (Fin.last M) := by simp [games, Fin.last]
-  have htri : (Game.advantage (games 0) (games M) : ℝ) ≤
-      ∑ i ∈ Finset.range M, (Game.advantage (games i) (games (i + 1)) : ℝ) := by
-    exact_mod_cast Game.advantage_hybrid_le_sum games M
-  have hsum : (∑ i ∈ Finset.range M, (Game.advantage (games i) (games (i + 1)) : ℝ)) ≤
-      (M : ℝ) * epsPrf := by
-    calc (∑ i ∈ Finset.range M, (Game.advantage (games i) (games (i + 1)) : ℝ))
-        ≤ ∑ _i ∈ Finset.range M, epsPrf := Finset.sum_le_sum fun i hi => by
-            have hilt : i < M := Finset.mem_range.mp hi
-            simpa [games, hilt, hilt.le, Nat.succ_lt_succ hilt] using hstep ⟨i, hilt⟩
-      _ = (M : ℝ) * epsPrf := by rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  rw [h0, hM] at htri
-  simpa [epsTree, M, Nat.cast_mul, mul_assoc] using htri.trans hsum
-
-/-- Named dual-flag oracle state for Hop 4 -> 5's adaptive `H_05` private-gate coupling. -/
+/-- Named dual-flag oracle state for the adaptive CRT gate-hash bad-event step. -/
 structure AdaptiveGateState (State : Type) where
   /-- Underlying protocol or simulator state. -/
   inner : State
@@ -1104,13 +1063,13 @@ structure AdaptiveGateState (State : Type) where
   /-- Sticky flag indicating a complementary private `H_05` gate query. -/
   badGate : Bool
 
-/-- **Hop 4 -> 5 (Adaptive multi-proof `H_05` private-gate coupling, generalizing
-`CRTDecoupling` `G8 -> G8.5`)**:
-Suppose the tree-randomized real handler `hReal` and the witness-free simulator handler `hIdeal`
-(augmented with sticky bad flags `AdaptiveGateState`) are `ProbOracleComp.IdenticalUntilBad`
-with respect to `badZero || badGate`, and whenever `¬ badZero` and `badGate` occurs in `hIdeal`,
-`simH05Guess` has already logged a hitting pair in `L` (`PrefixHit validPrefixes guesses`).
-Then `Game.advantage realGame idealGame ≤ Pr_Ideal[badZero] + Pr_Ideal[PrefixHit]`. -/
+/-- **Adaptive CRT gate-hash bad-event step** (generalizing the non-adaptive `G8 -> G8.5`
+decoupling step of `CRTDecoupling` to adaptive multi-proof executions): suppose two stateful
+`PVSpec` handlers `hReal` and `hIdeal` over `AdaptiveGateState` are
+`ProbOracleComp.IdenticalUntilBad` with respect to `badZero || badGate`, and whenever `¬ badZero`
+and `badGate` holds on a supported ideal execution, the projected `IdealPVState` satisfies
+`PrefixHit`. Then
+`Game.advantage realGame idealGame ≤ Pr_Ideal[badZero] + Pr_Ideal[PrefixHit]`. -/
 theorem hop_crtGateHash_adaptive_le
     {Stmt WitPre WitSuf Proof ROQuery SimState : Type} {ROResp : ROQuery → Type}
     {State : Type}
@@ -1172,61 +1131,6 @@ theorem hop_crtGateHash_adaptive_le
     exact h1.trans (MeasureTheory.measure_union_le _ _)
   ennreal_to_real using hsub
 
-/-- **Theorem 3 (Prefix-Unpredictable Zero Knowledge for FAEST v3 VitH with
-`REUSE_CRT_WITNESS = true`, [Katz2026MOLE], Section 4.6.1)**:
-Composes the five adaptive multi-proof hybrids (`Real -> H1_Seed -> H2_Fresh -> H3_OpenFirst ->
-H4_TreeRand -> Ideal`) into the exact concrete bound
-`|Pr[Real = 1] - Pr[Ideal = 1]| ≤ ε_seed + ε_fresh + ε_tree + q_P * (2⁻¹²⁸ + (1 - p)^(2^32)) +
-Pr_Ideal[PrefixHit]`. -/
-theorem thm3_prefixUnpredictableZK_bound
-    (gReal gSeed gFresh gOpenFirst gTreeRand gIdeal : Game)
-    (qP qH T tau : ℕ) (epsPrf p hitProb : ℝ)
-    (h1 : (Game.advantage gReal gSeed : ℝ) ≤ epsSeed qP qH)
-    (h2 : (Game.advantage gSeed gFresh : ℝ) ≤ epsFresh qP qH)
-    (h3 : (Game.advantage gFresh gOpenFirst : ℝ) ≤ (qP : ℝ) * (1 - p) ^ (2 ^ 32))
-    (h4 : (Game.advantage gOpenFirst gTreeRand : ℝ) ≤ epsTree qP T tau epsPrf)
-    (h5 : (Game.advantage gTreeRand gIdeal : ℝ) ≤ (qP : ℝ) * (2 : ℝ)⁻¹ ^ 128 + hitProb) :
-    (Game.advantage gReal gIdeal : ℝ) ≤ epsZkBound qP qH T tau epsPrf p + hitProb := by
-  have hchain : (Game.advantage gReal gIdeal : ℝ) ≤
-      epsSeed qP qH + epsFresh qP qH + (qP : ℝ) * (1 - p) ^ (2 ^ 32) +
-        epsTree qP T tau epsPrf + ((qP : ℝ) * (2 : ℝ)⁻¹ ^ 128 + hitProb) := by
-    game_trans [gSeed, gFresh, gOpenFirst, gTreeRand] using [h1, h2, h3, h4, h5]
-  unfold epsZkBound
-  generalize (1 - p) ^ (2 ^ 32) = E at hchain ⊢
-  linarith
-
-/-- **Concrete VOLE-IHAT (`FAEST-EM-128f`) instantiation of Theorem 3** combining Footnote 4's
-completeness bound `(1 - em128fOpeningSuccessProb)^(2^32) ≤ exp (-2^11)` and the exact
-`T + 2τ - 1 = 138` marked-tree PRF count:
-`ε_zk ≤ ε_seed + ε_fresh + 138 * qP * ε_prf + qP * (2⁻¹²⁸ + exp (-2¹¹))`. -/
-theorem thm3_em128f_prefixUnpredictableZK_bound
-    (gReal gSeed gFresh gOpenFirst gTreeRand gIdeal : Game)
-    (qP qH : ℕ) (epsPrf hitProb : ℝ)
-    (h1 : (Game.advantage gReal gSeed : ℝ) ≤ epsSeed qP qH)
-    (h2 : (Game.advantage gSeed gFresh : ℝ) ≤ epsFresh qP qH)
-    (h3 : (Game.advantage gFresh gOpenFirst : ℝ) ≤
-      (qP : ℝ) * (1 - em128fOpeningSuccessProb) ^ (2 ^ 32))
-    (h4 : (Game.advantage gOpenFirst gTreeRand : ℝ) ≤
-      epsTree qP em128fBavcParams.tOpen em128fBavcParams.tau epsPrf)
-    (h5 : (Game.advantage gTreeRand gIdeal : ℝ) ≤ (qP : ℝ) * (2 : ℝ)⁻¹ ^ 128 + hitProb) :
-    (Game.advantage gReal gIdeal : ℝ) ≤
-      epsSeed qP qH + epsFresh qP qH + (qP : ℝ) * 138 * epsPrf +
-        (qP : ℝ) * ((2 : ℝ)⁻¹ ^ 128 + Real.exp (-(2 ^ 11 : ℝ))) + hitProb := by
-  have hmain := thm3_prefixUnpredictableZK_bound gReal gSeed gFresh gOpenFirst gTreeRand gIdeal
-    qP qH em128fBavcParams.tOpen em128fBavcParams.tau epsPrf em128fOpeningSuccessProb hitProb
-    h1 h2 h3 h4 h5
-  have htree : epsTree qP em128fBavcParams.tOpen em128fBavcParams.tau epsPrf =
-      (qP : ℝ) * 138 * epsPrf := by
-    simp [epsTree]
-  have hmul : (qP : ℝ) * (1 - em128fOpeningSuccessProb) ^ (2 ^ 32) ≤
-      (qP : ℝ) * Real.exp (-(2 ^ 11 : ℝ)) :=
-    mul_le_mul_of_nonneg_left em128f_counterExhaustion_le_exp (Nat.cast_nonneg qP)
-  unfold epsZkBound at hmain
-  rw [htree] at hmain
-  generalize (1 - em128fOpeningSuccessProb) ^ (2 ^ 32) = E1 at hmain hmul
-  generalize Real.exp (-(2 ^ 11 : ℝ)) = E2 at hmul ⊢
-  linarith
-
-end Theorem3Bounds
+end Theorem3BuildingBlocks
 
 end Cslib.Crypto.AnonymousToken.VoleVitH
