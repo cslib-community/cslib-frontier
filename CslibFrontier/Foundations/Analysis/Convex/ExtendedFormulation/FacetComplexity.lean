@@ -13,18 +13,27 @@ import CslibFrontier.Foundations.Data.ENat.IInf
 import Mathlib.Tactic.Linarith
 
 /-!
-# Facet-count extension complexity and FMPTW Theorem 3 bridge
+# Facet-count extension complexity
 
-This module builds a strictly additive `ℕ∞`-valued facet-count extension-complexity bridge atop
+This module adds the `ℕ∞`-valued facet-count extension-complexity invariant atop
 `CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetExtension` (authored by
 Phillipp Schoppmann) and
 `CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction` (authored by Erik Demaine
 and Samuel Schlesinger).
 
-For a set `P ⊆ ι → ℝ` (`[Fintype ι]`), `Cslib.ForMathlib.facetExtensionComplexity P` is defined as
-the least `r : ℕ∞` such that `P` is the coordinate projection of a compact convex polytope `Q` with
-at most `r` geometric facets (`HasPolytopeExtension P r`), or `⊤` if no polytope extension exists
-[FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3 (ii)].
+The full three-way equivalence `(i) ⇔ (ii) ⇔ (iii)` of
+[FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3] is already proved in
+`FacetExtension.lean`
+(`Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
+`Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le` for `0 < r`,
+and
+`Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial`
+for `P.Nontrivial`), building on the `(i) ⇔ (iii)` equivalence in `ExtendedFormulation.lean`.
+This module defines the `ℕ∞`-valued invariant `Cslib.ForMathlib.facetExtensionComplexity P` as the
+least `r : ℕ∞` such that `P` is the coordinate projection of a compact convex polytope `Q` with at
+most `r` geometric facets (`HasPolytopeExtension P r`), or `⊤` if no polytope extension exists,
+establishes its equality with `extensionComplexity` and slack-matrix nonnegative rank, and proves
+closure and valid-inequality lower bounds.
 
 Key properties established here:
 
@@ -38,13 +47,13 @@ Key properties established here:
   (`Cslib.ForMathlib.facetExtensionComplexity_eq_extensionComplexity_of_isPolytope`):
   for every compact convex polytope `P`, `facetExtensionComplexity P = extensionComplexity P`, and
   `extensionComplexity P ≤ facetExtensionComplexity P` holds for all sets `P`.
-* **Packaged three-way FMPTW Theorem 3 equality**
-  (`Cslib.ForMathlib.facetExtensionComplexity_eq_extensionComplexity_and_nonnegRank_slackMatrix`,
-  `Cslib.ForMathlib.facetExtensionComplexity_le_iff_extensionComplexity_le_iff_nonnegRank_le`):
-  packages `(i) ⇔ (ii) ⇔ (iii)` of [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3]
-  in both the `ℕ∞` equality form for nontrivial polytopes (`P.Nontrivial`, equivalently
-  `1 ≤ affineDim P` by `Cslib.Polyhedra.affineDim_pos_iff_nontrivial`) and the dimensionless `0 < r`
-  form.
+* **Equality with slack-matrix nonnegative rank in `ℕ∞`**
+  (`Cslib.ForMathlib.facetExtensionComplexity_eq_nonnegRank_slackMatrix`):
+  for every nontrivial polytope (`P.Nontrivial`, equivalently `1 ≤ affineDim P` by
+  `Cslib.Polyhedra.affineDim_pos_iff_nontrivial`), `facetExtensionComplexity P` equals
+  `(slackMatrix A b V).nonnegRank` in `ℕ∞`, combining
+  `facetExtensionComplexity_eq_extensionComplexity_of_isPolytope` with
+  `extensionComplexity_eq_nonnegRank_slackMatrix`.
 * **Closure and valid-inequality lower bounds**: monotonicity under affine and linear maps,
   monotonicity under intersection with linear equations (exposed faces), and nonnegative-rank lower
   bounds on `facetExtensionComplexity P` and `HasPolytopeExtension P r` for any family of valid
@@ -69,9 +78,8 @@ Key properties established here:
 * `Cslib.ForMathlib.extensionComplexity_le_facetExtensionComplexity`,
   `Cslib.ForMathlib.facetExtensionComplexity_eq_extensionComplexity_of_isPolytope`: comparison and
   equality with `extensionComplexity`.
-* `Cslib.ForMathlib.facetExtensionComplexity_eq_extensionComplexity_and_nonnegRank_slackMatrix`,
-  `Cslib.ForMathlib.facetExtensionComplexity_le_iff_extensionComplexity_le_iff_nonnegRank_le`:
-  packaged three-way equivalence of [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3].
+* `Cslib.ForMathlib.facetExtensionComplexity_eq_nonnegRank_slackMatrix`: equality in `ℕ∞` between
+  `facetExtensionComplexity P` and `(slackMatrix A b V).nonnegRank` for nontrivial polytopes.
 * `Cslib.ForMathlib.facetExtensionComplexity_image_affineMap_le`,
   `Cslib.ForMathlib.facetExtensionComplexity_image_linearMap_le`,
   `Cslib.ForMathlib.facetExtensionComplexity_inter_mulVec_eq_le`,
@@ -212,29 +220,17 @@ section FMPTWTheorem3
 variable {ι μ ν : Type*} [Fintype ι] [Finite μ] [Finite ν]
 variable {P : Set (ι → ℝ)} {A : Matrix μ ι ℝ} {b : μ → ℝ} {V : ν → ι → ℝ}
 
-/-- **Three-way FMPTW Theorem 3 equality for nontrivial polytopes**
-([FioriniMassarPokuttaTiwaryDeWolf2015], Section 3.1, Theorem 3, `(i) ⇔ (ii) ⇔ (iii)`, under
-`1 ≤ affineDim P`, equivalently `P.Nontrivial`): facet extension complexity, LP extension
-complexity, and slack-matrix nonnegative rank coincide in `ℕ∞`. -/
-theorem facetExtensionComplexity_eq_extensionComplexity_and_nonnegRank_slackMatrix
+/-- **Facet extension complexity equals slack-matrix nonnegative rank for nontrivial polytopes**
+([FioriniMassarPokuttaTiwaryDeWolf2015], Section 3.1, Theorem 3, under `1 ≤ affineDim P`,
+equivalently `P.Nontrivial`): combines
+`facetExtensionComplexity_eq_extensionComplexity_of_isPolytope` with
+`extensionComplexity_eq_nonnegRank_slackMatrix` in `ℕ∞`. -/
+theorem facetExtensionComplexity_eq_nonnegRank_slackMatrix
     (hA : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V)) (hP : P.Nontrivial) :
-    facetExtensionComplexity P = extensionComplexity P ∧
-      extensionComplexity P = (slackMatrix A b V).nonnegRank :=
-  ⟨facetExtensionComplexity_eq_extensionComplexity_of_isPolytope
-      ⟨Set.range V, Set.finite_range V, hV⟩,
-    extensionComplexity_eq_nonnegRank_slackMatrix hA hV hP⟩
-
-/-- **Three-way FMPTW Theorem 3 equivalence for positive budgets `0 < r`**
-([FioriniMassarPokuttaTiwaryDeWolf2015], Section 3.1, Theorem 3, `(i) ⇔ (ii) ⇔ (iii)`): without
-any dimension hypothesis, `facetExtensionComplexity P ≤ r`, `extensionComplexity P ≤ r`, and
-`(slackMatrix A b V).nonnegRank ≤ r` are equivalent for every `r > 0`. -/
-theorem facetExtensionComplexity_le_iff_extensionComplexity_le_iff_nonnegRank_le
-    (hA : P = {x | A *ᵥ x ≤ b}) (hV : P = convexHull ℝ (Set.range V)) {r : ℕ} (hr : 0 < r) :
-    (facetExtensionComplexity P ≤ r ↔ extensionComplexity P ≤ r) ∧
-      (extensionComplexity P ≤ r ↔ (slackMatrix A b V).nonnegRank ≤ r) := by
-  have hP : IsPolytope P := ⟨Set.range V, Set.finite_range V, hV⟩
-  exact ⟨by rw [facetExtensionComplexity_eq_extensionComplexity_of_isPolytope hP],
-    extensionComplexity_le_iff_nonnegRank_slackMatrix_le hA hV hr⟩
+    facetExtensionComplexity P = (slackMatrix A b V).nonnegRank :=
+  (facetExtensionComplexity_eq_extensionComplexity_of_isPolytope
+      ⟨Set.range V, Set.finite_range V, hV⟩).trans
+    (extensionComplexity_eq_nonnegRank_slackMatrix hA hV hP)
 
 end FMPTWTheorem3
 
@@ -371,10 +367,10 @@ private example :
       exact h0
     linarith [le_max_left C 0]
 
-/-- Singleton `r = 0` boundary witness showing why `P.Nontrivial` (or `0 < r`) cannot be dropped
-from `facetExtensionComplexity_eq_extensionComplexity_and_nonnegRank_slackMatrix`:
-`{0} ⊆ Fin 1 → ℝ` has `facetExtensionComplexity = 0` while its slack matrix with the redundant
-inequality `x ≤ 1` has nonnegative rank `1`. -/
+/-- Singleton `r = 0` boundary witness showing why `P.Nontrivial` cannot be dropped from
+`facetExtensionComplexity_eq_nonnegRank_slackMatrix`: `{0} ⊆ Fin 1 → ℝ` has
+`facetExtensionComplexity = 0` while its slack matrix with the redundant inequality `x ≤ 1` has
+nonnegative rank `1`. -/
 private example :
     let P : Set (Fin 1 → ℝ) := {0}
     let A : Matrix (Fin 3) (Fin 1) ℝ := Matrix.of ![fun _ => 1, fun _ => -1, fun _ => 1]
@@ -458,7 +454,8 @@ private example :
       simp
   have hP : P.Nontrivial :=
     nontrivial_convexHull_range_iff.2 ⟨0, 1, fun h => by simpa [V] using congrFun h 0⟩
-  have h3 := facetExtensionComplexity_eq_extensionComplexity_and_nonnegRank_slackMatrix hA rfl hP
+  have hfac := facetExtensionComplexity_eq_nonnegRank_slackMatrix hA rfl hP
+  have hext := extensionComplexity_eq_nonnegRank_slackMatrix hA rfl hP
   have hS_le : (slackMatrix A b V).nonnegRank ≤ 2 := by
     simpa using Matrix.nonnegRank_le_card_height (M := slackMatrix A b V) fun i j => by
       fin_cases i <;> fin_cases j <;> simp [Matrix.slackMatrix_apply, A, b, V, dotProduct]
@@ -475,7 +472,7 @@ private example :
     exact (by exact_mod_cast hrank.symm.le : (2 : ℕ∞) ≤ (slackMatrix A b V).rank).trans
       Matrix.rank_le_nonnegRank
   have hS : (slackMatrix A b V).nonnegRank = 2 := le_antisymm hS_le hS_ge
-  exact ⟨h3.1.trans (h3.2.trans hS), h3.2.trans hS, hS⟩
+  exact ⟨hfac.trans hS, hext.trans hS, hS⟩
 
 end BoundaryWitnesses
 

@@ -7,23 +7,27 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetExtension
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.HyperplaneSeparation
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetComplexity
 
 /-!
 # Collected results: hyperplane separation and facet extension complexity
 
-Registers the two cited extended-formulation endpoints in
-`CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.HyperplaneSeparation` and
+Registers two extended-formulation endpoints across
+`CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.HyperplaneSeparation`,
+`CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetExtension`, and
 `CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetComplexity`:
 
 * `fiorini-hyperplane-separation`: Fiorini's hyperplane separation lower bound on nonnegative
-  factorizations, nonnegative rank, and polytope extended formulations
-  ([Rothvoss2017], Section 2, Lemma 5, pp. 6-7).
-* `fmptw-facet-extension-complexity`: the facet-count `(ii)` direction of Yannakakis's
-  factorization theorem packaged in `ℕ∞` via `facetExtensionComplexity`, paired with the earlier
-  `(i) <-> (iii)` equivalence in `ExtendedFormulation.lean`
-  ([FioriniMassarPokuttaTiwaryDeWolf2015], Section 3.1, Theorem 3, pp. 8-9).
+  factorizations and nonnegative rank ([Rothvoss2017], Section 2, Lemma 5, pp. 6-7), with the
+  polytope extended-formulation bounds (combining Lemma 5 with Yannakakis's factorization theorem)
+  as corollaries.
+* `fmptw-facet-extension-complexity`: the full three-way `(i) <-> (ii) <-> (iii)` equivalence of
+  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3, pp. 8-9] proved in
+  `FacetExtension.lean` (authored by Phillipp Schoppmann, building on the `(i) <-> (iii)`
+  equivalence in `ExtendedFormulation.lean`), paired with the `ℕ∞`-valued `facetExtensionComplexity`
+  equalities and valid-inequality lower bounds added in `FacetComplexity.lean` as corollaries.
 
 ## References
 
@@ -36,6 +40,7 @@ Registers the two cited extended-formulation endpoints in
 * [FioriniMassarPokuttaTiwaryDeWolf2015], Section 3.1, Theorem 3 (pp. 8-9, `arXiv:1111.0837v4`)
 -/
 
+open Cslib.ForMathlib in
 register_result "fiorini-hyperplane-separation" where
   title := "Fiorini hyperplane separation lower bound for nonnegative rank and extension complexity"
   topic := "combinatorial optimization"
@@ -45,12 +50,14 @@ register_result "fiorini-hyperplane-separation" where
       locator := "Section 2, pp. 6-7 (arXiv:1311.2369v4)" }
   ]
   theorems := [
-    Cslib.ForMathlib.frobeniusInner_le_of_hasNonnegFactorization,
-    Cslib.ForMathlib.frobeniusInner_le_of_nonnegRank_le,
-    Cslib.ForMathlib.frobeniusInner_div_le_of_nonnegRank_le,
-    Cslib.ForMathlib.frobeniusInner_le_of_forall_rectangle,
-    Cslib.ForMathlib.frobeniusInner_slackMatrix_le_of_hasExtendedFormulation,
-    Cslib.ForMathlib.frobeniusInner_slackMatrix_div_le_of_hasExtendedFormulation
+    frobeniusInner_le_of_hasNonnegFactorization,
+    frobeniusInner_le_of_nonnegRank_le,
+    frobeniusInner_div_le_of_nonnegRank_le,
+    frobeniusInner_le_of_forall_rectangle
+  ]
+  corollaries := [
+    frobeniusInner_slackMatrix_le_of_hasExtendedFormulation,
+    frobeniusInner_slackMatrix_div_le_of_hasExtendedFormulation
   ]
   review := .recorded
   scope := "Over any linearly ordered field K and finite index types mu, nu, for matrices \
@@ -62,38 +69,46 @@ register_result "fiorini-hyperplane-separation" where
     and 0 < alpha. Keeping W K-valued and restricting rectangles via rec.SupportedIn S avoids \
     extended-real -infinity entries while strictly generalizing the unrestricted form; 0 <= alpha \
     follows from the empty rectangle and 0 <= S i j from HasNonnegFactorization, while 0 <= B \
-    handles empty index types. The slackMatrix theorems specialize via \
-    nonnegRank_slackMatrix_le_extensionComplexity_of_forall_le to any valid inequality family \
+    handles empty index types. The two frobeniusInner_slackMatrix_* corollaries combine Lemma 5 \
+    with Yannakakis's factorization theorem via \
+    nonnegRank_slackMatrix_le_extensionComplexity_of_forall_le for any valid inequality family \
     A *ᵥ x <= b on a nontrivial polytope P = convexHull K (Set.range V)."
 
+open Cslib.ForMathlib in
 register_result "fmptw-facet-extension-complexity" where
-  title := "FMPTW Theorem 3 (ii): facet-count extension complexity equivalence"
+  title := "FMPTW Theorem 3: facet-count extension complexity equivalence"
   topic := "combinatorial optimization"
   sources := [
     { paper := FioriniMassarPokuttaTiwaryDeWolf2015,
-      theorem := "Theorem 3 (item (ii) facet-count equivalence)",
+      theorem := "Theorem 3",
       locator := "Section 3.1, pp. 8-9 (arXiv:1111.0837v4)" }
   ]
   theorems := [
-    Cslib.ForMathlib.facetExtensionComplexity_eq_extensionComplexity_of_isPolytope,
-    Cslib.ForMathlib.facetExtensionComplexity_eq_extensionComplexity_and_nonnegRank_slackMatrix,
-    Cslib.ForMathlib.facetExtensionComplexity_le_iff_extensionComplexity_le_iff_nonnegRank_le
+    hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le,
+    hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial
   ]
   corollaries := [
-    Cslib.ForMathlib.nonnegRank_slackMatrix_le_facetExtensionComplexity_of_forall_le,
-    Cslib.ForMathlib.HasPolytopeExtension.nonnegRank_slackMatrix_le_of_forall_le
+    facetExtensionComplexity_eq_extensionComplexity_of_isPolytope,
+    facetExtensionComplexity_eq_nonnegRank_slackMatrix,
+    nonnegRank_slackMatrix_le_facetExtensionComplexity_of_forall_le,
+    HasPolytopeExtension.nonnegRank_slackMatrix_le_of_forall_le
   ]
   review := .recorded
-  scope := "Covers the geometric facet-count part (ii) of FMPTW Theorem 3, packaged in ENat via \
-    facetExtensionComplexity P over R^iota ([Fintype ι], [Finite μ], [Finite ν]) atop Phillipp \
-    Schoppmann's FacetExtension.lean bridges and the earlier (i) <-> (iii) equivalence \
-    (extensionComplexity_eq_nonnegRank_slackMatrix and \
-    extensionComplexity_le_iff_nonnegRank_slackMatrix_le) in ExtendedFormulation.lean. For every \
-    compact convex polytope (IsPolytope P), facetExtensionComplexity P = extensionComplexity P; \
-    for nontrivial polytopes P = {x | A *ᵥ x <= b} = convexHull ℝ (Set.range V) (P.Nontrivial, \
-    equivalent to 1 <= affineDim P), all three quantities coincide in ENat; and for every \
-    positive budget 0 < r they are equivalent without a dimension restriction (the singleton {0} \
-    fails only at r = 0, and unbounded sets such as Set.univ on Fin 1 -> ℝ have \
-    extensionComplexity = 0 but facetExtensionComplexity = top). Historical credit for the \
-    factorization theorem goes to Yannakakis (1991), kept in scope because Yannakakis1991 is \
-    paywalled (HTTP 403) per manual/sources.md#yannakakis91."
+  scope := "Registers the full three-way (i) <-> (ii) <-> (iii) equivalence of FMPTW Theorem 3 \
+    over R^iota ([Fintype ι], [Finite μ], [Finite ν]) proved in FacetExtension.lean (authored by \
+    Phillipp Schoppmann, atop the (i) <-> (iii) equivalence in ExtendedFormulation.lean): for \
+    every polytope P = {x | A *ᵥ x <= b} = convexHull ℝ (Set.range V), HasExtendedFormulation P r, \
+    HasPolytopeExtension P r, and (slackMatrix A b V).nonnegRank <= r are equivalent for every \
+    0 < r without a dimension restriction \
+    (hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le) and for every r : ℕ when \
+    P.Nontrivial, equivalently 1 <= affineDim P \
+    (hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial). \
+    FacetComplexity.lean adds the ENat-valued invariant facetExtensionComplexity P and proves the \
+    cross-module corollaries facetExtensionComplexity P = extensionComplexity P for every compact \
+    convex polytope (IsPolytope P), facetExtensionComplexity P = (slackMatrix A b V).nonnegRank \
+    for nontrivial polytopes, and valid-inequality lower bounds (listed under corollaries because \
+    Registry.lean requires primary theorems to share one defining module). The singleton {0} fails \
+    only at r = 0, and unbounded sets such as Set.univ on Fin 1 -> ℝ have extensionComplexity = 0 \
+    but facetExtensionComplexity = top. Historical credit for the factorization theorem goes to \
+    Yannakakis (1991), kept in scope because Yannakakis1991 is paywalled (HTTP 403) per \
+    manual/sources.md#yannakakis91."
