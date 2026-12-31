@@ -391,10 +391,23 @@ bounds. -/
 @[expose] noncomputable def bcastPolyBudget (pR pInit pUpd : Polynomial ℕ) : Polynomial ℕ :=
   4 * pInit + pR * (4 * pUpd + 3) + 2
 
-private theorem isQueryBounded_runCutRounds {π : PlainBroadcastProtocol State Msg} {κ qUpd : ℕ}
-    (hU : ∀ i r st m1 m2, (π.update κ i r st m1 m2).IsQueryBounded qUpd)
+private abbrev BcastExecSpec (Msg : Type) :=
+  execSpec 3 (BroadcastInput Bool) (BroadcastOutput Bool)
+    (RoutedNetQ 3 (BroadcastInput Bool) (PlainBcastNetQ Msg))
+    (RoutedNetR (BroadcastOutput Bool) (PlainBcastNetR Msg))
+
+private theorem isCostBounded_runCutRounds {π : PlainBroadcastProtocol State Msg}
+    {cost : (ℕ ⊕ (Fin 3 × BroadcastInput Bool ⊕
+      RoutedNetQ 3 (BroadcastInput Bool) (PlainBcastNetQ Msg))) → ℕ}
+    {κ qUpd : ℕ} (hExt : ∀ q, cost (.inr q) = 1)
+    (hU : ∀ i r st m1 m2, OracleComp.IsCostBounded cost
+      (ProbOracleComp.sample (spec := BcastExecSpec Msg) (π.update κ i r st m1 m2)) qUpd)
     (k : Fin 3) (r rem : ℕ) (s2 s3 s4 s5 : State) :
-    OracleComp.IsQueryBounded (runCutRounds π k κ r rem s2 s3 s4 s5) (rem * (4 * qUpd + 3)) := by
+    OracleComp.IsCostBounded cost (runCutRounds π k κ r rem s2 s3 s4 s5)
+      (rem * (4 * qUpd + 3)) := by
+  have hq : ∀ q, OracleComp.IsCostBounded cost
+      (ProbOracleComp.query (spec := BcastExecSpec Msg) q) 1 :=
+    fun q => hExt q ▸ OracleComp.IsCostBounded.query (cost := cost) (.inr q)
   induction rem generalizing r s2 s3 s4 s5 with
   | zero =>
     rw [runCutRounds, Nat.zero_mul]
@@ -403,30 +416,62 @@ private theorem isQueryBounded_runCutRounds {π : PlainBroadcastProtocol State M
     have hbud : (m + 1) * (4 * qUpd + 3) =
         1 + (1 + (1 + (qUpd + (qUpd + (qUpd + (qUpd + m * (4 * qUpd + 3))))))) := by ring
     rw [runCutRounds, hbud]
-    refine (OracleComp.IsCostBounded.query _).bind fun rL =>
-      (OracleComp.IsCostBounded.query _).bind fun rR => ?_
+    refine (hq _).bind fun rL => (hq _).bind fun rR => ?_
     rcases rL with _ | ⟨(_ | mL) | _⟩ <;> try exact .pure false _
     rcases rR with _ | ⟨(_ | mR) | _⟩ <;> try exact .pure false _
-    refine (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (Machine.isQueryBounded_sample (hU ..)).bind fun s2' =>
-      (Machine.isQueryBounded_sample (hU ..)).bind fun s3' =>
-      (Machine.isQueryBounded_sample (hU ..)).bind fun s4' =>
-      (Machine.isQueryBounded_sample (hU ..)).bind fun s5' =>
-      ih (r + 1) s2' s3' s4' s5'
+    exact (hq _).bind fun _ => (hU ..).bind fun s2' => (hU ..).bind fun s3' =>
+      (hU ..).bind fun s4' => (hU ..).bind fun s5' => ih (r + 1) s2' s3' s4' s5'
 
-private theorem isQueryBounded_runCutChain {π : PlainBroadcastProtocol State Msg} {κ qInit qUpd : ℕ}
-    (hI : ∀ i x, (π.init κ i x).IsQueryBounded qInit)
-    (hU : ∀ i r st m1 m2, (π.update κ i r st m1 m2).IsQueryBounded qUpd) (k : Fin 3) :
-    OracleComp.IsQueryBounded (runCutChain π k κ)
+private theorem isCostBounded_runCutChain {π : PlainBroadcastProtocol State Msg}
+    {cost : (ℕ ⊕ (Fin 3 × BroadcastInput Bool ⊕
+      RoutedNetQ 3 (BroadcastInput Bool) (PlainBcastNetQ Msg))) → ℕ}
+    {κ qInit qUpd : ℕ} (hExt : ∀ q, cost (.inr q) = 1)
+    (hI : ∀ i x, OracleComp.IsCostBounded cost
+      (ProbOracleComp.sample (spec := BcastExecSpec Msg) (π.init κ i x)) qInit)
+    (hU : ∀ i r st m1 m2, OracleComp.IsCostBounded cost
+      (ProbOracleComp.sample (spec := BcastExecSpec Msg) (π.update κ i r st m1 m2)) qUpd)
+    (k : Fin 3) :
+    OracleComp.IsCostBounded cost (runCutChain π k κ)
       (4 * qInit + π.rounds κ * (4 * qUpd + 3)) := by
   have hbud : 4 * qInit + π.rounds κ * (4 * qUpd + 3) =
       qInit + (qInit + (qInit + (qInit + π.rounds κ * (4 * qUpd + 3)))) := by ring
   rw [runCutChain, hbud]
-  exact (Machine.isQueryBounded_sample (hI ..)).bind fun s2 =>
-    (Machine.isQueryBounded_sample (hI ..)).bind fun s3 =>
-    (Machine.isQueryBounded_sample (hI ..)).bind fun s4 =>
-    (Machine.isQueryBounded_sample (hI ..)).bind fun s5 =>
-    isQueryBounded_runCutRounds hU k 0 (π.rounds κ) s2 s3 s4 s5
+  exact (hI ..).bind fun s2 => (hI ..).bind fun s3 => (hI ..).bind fun s4 =>
+    (hI ..).bind fun s5 => isCostBounded_runCutRounds hExt hU k 0 (π.rounds κ) s2 s3 s4 s5
+
+private theorem isCostBounded_bcastEnvs {π : PlainBroadcastProtocol State Msg}
+    {cost : (ℕ ⊕ (Fin 3 × BroadcastInput Bool ⊕
+      RoutedNetQ 3 (BroadcastInput Bool) (PlainBcastNetQ Msg))) → ℕ}
+    {κ qInit qUpd : ℕ} (hExt : ∀ q, cost (.inr q) = 1)
+    (hI : ∀ i x, OracleComp.IsCostBounded cost
+      (ProbOracleComp.sample (spec := BcastExecSpec Msg) (π.init κ i x)) qInit)
+    (hU : ∀ i r st m1 m2, OracleComp.IsCostBounded cost
+      (ProbOracleComp.sample (spec := BcastExecSpec Msg) (π.update κ i r st m1 m2)) qUpd)
+    (z : List Bool) :
+    OracleComp.IsCostBounded cost (bcastAgr0Env π κ z)
+        (bcastCallBudget (π.rounds κ) qInit qUpd) ∧
+      OracleComp.IsCostBounded cost (bcastVal1Env π κ z)
+        (bcastCallBudget (π.rounds κ) qInit qUpd) ∧
+      OracleComp.IsCostBounded cost (bcastVal2Env π κ z)
+        (bcastCallBudget (π.rounds κ) qInit qUpd) := by
+  have hq : ∀ q, OracleComp.IsCostBounded cost
+      (ProbOracleComp.query (spec := BcastExecSpec Msg) q) 1 :=
+    fun q => hExt q ▸ OracleComp.IsCostBounded.query (cost := cost) (.inr q)
+  have hc := isCostBounded_runCutChain hExt hI hU
+  have hbud : bcastCallBudget (π.rounds κ) qInit qUpd =
+      1 + ((4 * qInit + π.rounds κ * (4 * qUpd + 3)) + 1) := by rw [bcastCallBudget]; omega
+  refine ⟨(hc 1).bind fun ok => ?_, ?_, ?_⟩
+  · cases ok
+    · exact .pure false 2
+    · exact (hq _).bind fun _ => (hq _).bind_pure
+  · dsimp only [bcastVal1Env]
+    rw [hbud]
+    exact (hq _).bind fun _ => (hc 2).bind fun ok =>
+      match ok with | false => .pure false 1 | true => (hq _).bind_pure
+  · dsimp only [bcastVal2Env]
+    rw [hbud]
+    exact (hq _).bind fun _ => (hc 0).bind fun ok =>
+      match ok with | false => .pure false 1 | true => (hq _).bind_pure
 
 /-- **Pointwise total-call budgets** of all three hexagon-cut environments
 (`OracleComp.IsQueryBounded`, charging `1` per external query and `1` per private sample): every
@@ -436,59 +481,9 @@ theorem isQueryBounded_bcastEnvs {π : PlainBroadcastProtocol State Msg} {κ qIn
     (hU : ∀ i r st m1 m2, (π.update κ i r st m1 m2).IsQueryBounded qUpd) (z : List Bool) :
     OracleComp.IsQueryBounded (bcastAgr0Env π κ z) (bcastCallBudget (π.rounds κ) qInit qUpd) ∧
       OracleComp.IsQueryBounded (bcastVal1Env π κ z) (bcastCallBudget (π.rounds κ) qInit qUpd) ∧
-      OracleComp.IsQueryBounded (bcastVal2Env π κ z) (bcastCallBudget (π.rounds κ) qInit qUpd) := by
-  have hc := fun k => isQueryBounded_runCutChain hI hU k
-  have hbud : bcastCallBudget (π.rounds κ) qInit qUpd =
-      1 + ((4 * qInit + π.rounds κ * (4 * qUpd + 3)) + 1) := by
-    rw [bcastCallBudget]
-    omega
-  refine ⟨?_, ?_, ?_⟩
-  · refine (hc 1).bind fun ok => ?_
-    cases ok
-    · exact .pure false 2
-    · exact (OracleComp.IsCostBounded.query _).bind fun _ =>
-        (OracleComp.IsCostBounded.query _).bind_pure
-  · dsimp only [bcastVal1Env]
-    rw [hbud]
-    refine (OracleComp.IsCostBounded.query _).bind fun _ => (hc 2).bind fun ok => ?_
-    cases ok
-    · exact .pure false 1
-    · exact (OracleComp.IsCostBounded.query _).bind_pure
-  · dsimp only [bcastVal2Env]
-    rw [hbud]
-    refine (OracleComp.IsCostBounded.query _).bind fun _ => (hc 0).bind fun ok => ?_
-    cases ok
-    · exact .pure false 1
-    · exact (OracleComp.IsCostBounded.query _).bind_pure
-
-private theorem isExtQueryBounded_runCutRounds (π : PlainBroadcastProtocol State Msg)
-    (k : Fin 3) (κ r rem : ℕ) (s2 s3 s4 s5 : State) :
-    ProbOracleComp.IsQueryBounded (runCutRounds π k κ r rem s2 s3 s4 s5) (3 * rem) := by
-  induction rem generalizing r s2 s3 s4 s5 with
-  | zero => exact .pure true 0
-  | succ m ih =>
-    have hbud : 3 * (m + 1) = 1 + (1 + (1 + 3 * m)) := by ring
-    rw [runCutRounds, hbud]
-    refine (ProbOracleComp.IsQueryBounded.query _).bind fun rL =>
-      (ProbOracleComp.IsQueryBounded.query _).bind fun rR => ?_
-    rcases rL with _ | ⟨(_ | mL) | _⟩ <;> try exact .pure false _
-    rcases rR with _ | ⟨(_ | mR) | _⟩ <;> try exact .pure false _
-    refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-      ProbOracleComp.isCostBounded_sample_bind fun s2' =>
-      ProbOracleComp.isCostBounded_sample_bind fun s3' =>
-      ProbOracleComp.isCostBounded_sample_bind fun s4' =>
-      ProbOracleComp.isCostBounded_sample_bind fun s5' =>
-      ih (r + 1) s2' s3' s4' s5'
-
-private theorem isExtQueryBounded_runCutChain (π : PlainBroadcastProtocol State Msg)
-    (k : Fin 3) (κ : ℕ) :
-    ProbOracleComp.IsQueryBounded (runCutChain π k κ) (3 * π.rounds κ) := by
-  rw [runCutChain]
-  exact ProbOracleComp.isCostBounded_sample_bind fun s2 =>
-    ProbOracleComp.isCostBounded_sample_bind fun s3 =>
-    ProbOracleComp.isCostBounded_sample_bind fun s4 =>
-    ProbOracleComp.isCostBounded_sample_bind fun s5 =>
-    isExtQueryBounded_runCutRounds π k κ 0 (π.rounds κ) s2 s3 s4 s5
+      OracleComp.IsQueryBounded (bcastVal2Env π κ z) (bcastCallBudget (π.rounds κ) qInit qUpd) :=
+  isCostBounded_bcastEnvs (fun _ => rfl) (fun _ _ => Machine.isQueryBounded_sample (hI ..))
+    (fun _ _ _ _ _ => Machine.isQueryBounded_sample (hU ..)) z
 
 /-- **External-query budgets** of all three hexagon-cut environments
 (`ProbOracleComp.IsQueryBounded`, private samples free): every environment makes at most
@@ -499,28 +494,13 @@ theorem isExtQueryBounded_bcastEnvs (π : PlainBroadcastProtocol State Msg) (κ 
     ProbOracleComp.IsQueryBounded (bcastAgr0Env π κ z) (bcastExtBudget (π.rounds κ)) ∧
       ProbOracleComp.IsQueryBounded (bcastVal1Env π κ z) (bcastExtBudget (π.rounds κ)) ∧
       ProbOracleComp.IsQueryBounded (bcastVal2Env π κ z) (bcastExtBudget (π.rounds κ)) := by
-  have hc := fun k => isExtQueryBounded_runCutChain π k κ
-  have hbud : bcastExtBudget (π.rounds κ) = 1 + (3 * π.rounds κ + 1) := by
-    rw [bcastExtBudget]
+  have heq : bcastCallBudget (π.rounds κ) 0 0 = bcastExtBudget (π.rounds κ) := by
+    simp only [bcastCallBudget, bcastExtBudget]
     omega
-  refine ⟨?_, ?_, ?_⟩
-  · refine (hc 1).bind fun ok => ?_
-    cases ok
-    · exact .pure false 2
-    · exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.query _).bind_pure
-  · dsimp only [bcastVal1Env]
-    rw [hbud]
-    refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ => (hc 2).bind fun ok => ?_
-    cases ok
-    · exact .pure false 1
-    · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
-  · dsimp only [bcastVal2Env]
-    rw [hbud]
-    refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ => (hc 0).bind fun ok => ?_
-    cases ok
-    · exact .pure false 1
-    · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
+  rw [← heq]
+  exact isCostBounded_bcastEnvs (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (fun _ => rfl)
+    (fun _ _ => ProbOracleComp.isCostBounded_sample _ _)
+    (fun _ _ _ _ _ => ProbOracleComp.isCostBounded_sample _ _) z
 
 /-! ### Exact real-world coupling to the 6-node hexagon ring -/
 
@@ -585,27 +565,20 @@ private theorem eval_sampleHexRot_eq_sampleHex (k : Fin 3) (p : Fin 6 → ProbCo
 private theorem fin3_cases (k : Fin 3) : k = 0 ∨ k = 1 ∨ k = 2 := by
   omega
 
-private theorem closeEval_readMsg_left (π : PlainBroadcastProtocol State Msg) (k : Fin 3)
+private theorem closeEval_readMsg_cut (π : PlainBroadcastProtocol State Msg) (k : Fin 3)
     {κ r : ℕ} (hr : r < π.rounds κ) (a0 a1 : State) :
     Machine.closeEval (((corruptRouter {k + 2} (π.toProtocol κ {k + 2})).handle
       (.inr (.inr (.readMsg k (k + 2))))).run (cutRouterState π k κ r a0 a1)) =
-      PMF.pure (.inr (.msg (some (π.sendPrev κ k r a0))), cutRouterState π k κ r a0 a1) := by
-  rw [closeEval_corruptRouter_inr_inr]
-  rcases fin3_cases k with rfl | rfl | rfl <;>
-    uc_norm [PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.onNet,
-      PlainBroadcastProtocol.sendTo, StateT.run, cutRouterState, hr, Finset.mem_singleton,
-      Fin.reduceAdd, Fin.reduceEq, not_false_eq_true, and_self, Option.bind_some, ↓reduceIte]
-
-private theorem closeEval_readMsg_right (π : PlainBroadcastProtocol State Msg) (k : Fin 3)
-    {κ r : ℕ} (hr : r < π.rounds κ) (a0 a1 : State) :
+      PMF.pure (.inr (.msg (some (π.sendPrev κ k r a0))), cutRouterState π k κ r a0 a1) ∧
     Machine.closeEval (((corruptRouter {k + 2} (π.toProtocol κ {k + 2})).handle
       (.inr (.inr (.readMsg (k + 1) (k + 2))))).run (cutRouterState π k κ r a0 a1)) =
       PMF.pure (.inr (.msg (some (π.sendNext κ (k + 1) r a1))), cutRouterState π k κ r a0 a1) := by
-  rw [closeEval_corruptRouter_inr_inr]
-  rcases fin3_cases k with rfl | rfl | rfl <;>
-    uc_norm [PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.onNet,
-      PlainBroadcastProtocol.sendTo, StateT.run, cutRouterState, hr, Finset.mem_singleton,
-      Fin.reduceAdd, Fin.reduceEq, not_false_eq_true, and_self, Option.bind_some, ↓reduceIte]
+  constructor <;> (
+    rw [closeEval_corruptRouter_inr_inr]
+    rcases fin3_cases k with rfl | rfl | rfl <;>
+      uc_norm [PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.onNet,
+        PlainBroadcastProtocol.sendTo, StateT.run, cutRouterState, hr, Finset.mem_singleton,
+        Fin.reduceAdd, Fin.reduceEq, not_false_eq_true, and_self, Option.bind_some, ↓reduceIte])
 
 private theorem assembleCut_apply (k : Fin 3) (a0 a1 a2 a3 a4 a5 : State) :
     assembleCut k a0 a1 a2 a3 a4 a5 (embed6 k) = a0 ∧
@@ -643,9 +616,7 @@ private theorem closeEval_stepRound_cut (π : PlainBroadcastProtocol State Msg) 
   all_goals
     pmf_swap
     refine congrArg PMF.pure (congrArg (Prod.mk _) ?_)
-    congr 1
-    funext i
-    fin_cases i <;> rfl
+    congr 1; funext i; fin_cases i <;> rfl
 
 /-- **Exact `rem`-round hexagon-cut coupling:** running `runCutRounds pi k kap r rem` against
 `corruptRouter {k + 2} (pi.toProtocol kap {k + 2})` from `cutRouterState pi k kap r` produces the
@@ -664,25 +635,25 @@ theorem closeEval_runCutRounds_eq_hexRoundsFrom (π : PlainBroadcastProtocol Sta
   | succ m ih =>
     have hr : r < π.rounds κ := by omega
     have hsim :
-        π.update κ (hexRole (embed6 k + 2)) r (h (embed6 k + 2))
+        (π.update κ (hexRole (embed6 k + 2)) r (h (embed6 k + 2))
           (π.sendNext κ (k + 1) r (h (embed6 k + 1)))
           (π.sendPrev κ (hexRole (embed6 k + 3)) r (h (embed6 k + 3))) =
-          hexNodeUpdate π κ r h (embed6 k + 2) ∧
-        π.update κ (hexRole (embed6 k + 3)) r (h (embed6 k + 3))
+          hexNodeUpdate π κ r h (embed6 k + 2)) ∧
+        (π.update κ (hexRole (embed6 k + 3)) r (h (embed6 k + 3))
           (π.sendNext κ (hexRole (embed6 k + 2)) r (h (embed6 k + 2)))
           (π.sendPrev κ (hexRole (embed6 k + 4)) r (h (embed6 k + 4))) =
-          hexNodeUpdate π κ r h (embed6 k + 3) ∧
-        π.update κ (hexRole (embed6 k + 4)) r (h (embed6 k + 4))
+          hexNodeUpdate π κ r h (embed6 k + 3)) ∧
+        (π.update κ (hexRole (embed6 k + 4)) r (h (embed6 k + 4))
           (π.sendNext κ (hexRole (embed6 k + 3)) r (h (embed6 k + 3)))
           (π.sendPrev κ (hexRole (embed6 k + 5)) r (h (embed6 k + 5))) =
-          hexNodeUpdate π κ r h (embed6 k + 4) ∧
-        π.update κ (hexRole (embed6 k + 5)) r (h (embed6 k + 5))
+          hexNodeUpdate π κ r h (embed6 k + 4)) ∧
+        (π.update κ (hexRole (embed6 k + 5)) r (h (embed6 k + 5))
           (π.sendNext κ (hexRole (embed6 k + 4)) r (h (embed6 k + 4)))
           (π.sendPrev κ k r (h (embed6 k))) =
-          hexNodeUpdate π κ r h (embed6 k + 5) := by
-      fin_cases k <;> exact ⟨rfl, rfl, rfl, rfl⟩
-    uc_norm [runCutRounds, closeEval_readMsg_left π k hr, closeEval_readMsg_right π k hr,
-      closeEval_stepRound_cut π k hr, hsim.1, hsim.2.1, hsim.2.2.1, hsim.2.2.2]
+          hexNodeUpdate π κ r h (embed6 k + 5)) := by fin_cases k <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    have hrm := closeEval_readMsg_cut π k hr (h (embed6 k)) (h (embed6 k + 1))
+    uc_norm [runCutRounds, hrm.1, hrm.2, closeEval_stepRound_cut π k hr,
+      hsim.1, hsim.2.1, hsim.2.2.1, hsim.2.2.2]
     simp only [hexRoundsFrom, hexRound, ProbComp.eval_bind, PMF.map_bind,
       ← eval_sampleHexRot_eq_sampleHex k (hexNodeUpdate π κ r h), pmf_norm]
     refine congrArg _ (funext fun a0 => congrArg _ (funext fun a1 => congrArg _ (funext fun a2 =>
@@ -690,8 +661,7 @@ theorem closeEval_runCutRounds_eq_hexRoundsFrom (π : PlainBroadcastProtocol Sta
         congrArg _ (funext fun a5 => ?_))))))
     obtain ⟨h0, h1, h2, h3, h4, h5⟩ := assembleCut_apply k a0 a1 a2 a3 a4 a5
     have hrec := ih (r + 1) (by omega) (assembleCut k a0 a1 a2 a3 a4 a5)
-    rw [h0, h1, h2, h3, h4, h5, show r + 1 + m = r + (m + 1) by omega] at hrec
-    exact hrec
+    rwa [h0, h1, h2, h3, h4, h5, show r + 1 + m = r + (m + 1) by omega] at hrec
 
 private theorem closeEval_poll_honest (π : PlainBroadcastProtocol State Msg) (κ : ℕ)
     (C : Finset (Fin 3)) (s : (π.toProtocol κ C).State) (hs : π.rounds κ ≤ s.round)
@@ -701,18 +671,6 @@ private theorem closeEval_poll_honest (π : PlainBroadcastProtocol State Msg) (�
   rw [corruptRouter_handle_inl_of_notMem _ _ hi]
   uc_norm [PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.onInput, StateT.run, hi, hs,
     ↓reduceIte]
-
-private theorem closeEval_runCutRounds_zero (π : PlainBroadcastProtocol State Msg) (k : Fin 3)
-    (κ : ℕ) (a0 a1 a2 a3 a4 a5 : State) :
-    Machine.closeEval ((corruptRouter {k + 2} (π.toProtocol κ {k + 2})).runFrom
-      (runCutRounds π k κ 0 (π.rounds κ) a2 a3 a4 a5) (cutRouterState π k κ 0 a0 a1)) =
-      (hexRoundsFrom π κ 0 (π.rounds κ) (assembleCut k a0 a1 a2 a3 a4 a5)).eval.map fun h' =>
-        (true, cutRouterState π k κ (π.rounds κ) (h' (embed6 k)) (h' (embed6 k + 1))) := by
-  have h0 := closeEval_runCutRounds_eq_hexRoundsFrom π k κ 0 (π.rounds κ) (by omega)
-    (assembleCut k a0 a1 a2 a3 a4 a5)
-  obtain ⟨ha0, ha1, ha2, ha3, ha4, ha5⟩ := assembleCut_apply k a0 a1 a2 a3 a4 a5
-  rw [ha0, ha1, ha2, ha3, ha4, ha5, Nat.zero_add] at h0
-  exact h0
 
 private theorem eval_runCutChain_cut (π : PlainBroadcastProtocol State Msg) (k : Fin 3) (κ : ℕ)
     (a0 a1 : State) :
@@ -725,60 +683,68 @@ private theorem eval_runCutChain_cut (π : PlainBroadcastProtocol State Msg) (k 
         (hexRoundsFrom π κ 0 (π.rounds κ) (assembleCut k a0 a1 a2 a3 a4 a5)).eval.map fun h' =>
           (true, cutRouterState π k κ (π.rounds κ) (h' (embed6 k)) (h' (embed6 k + 1))) := by
   uc_norm [runCutChain]
-  exact congrArg _ (funext fun a2 => congrArg _ (funext fun a3 => congrArg _ (funext fun a4 =>
-    congrArg _ (funext fun a5 => closeEval_runCutRounds_zero π k κ a0 a1 a2 a3 a4 a5))))
+  refine congrArg _ (funext fun a2 => congrArg _ (funext fun a3 => congrArg _ (funext fun a4 =>
+    congrArg _ (funext fun a5 => ?_))))
+  have h0 := closeEval_runCutRounds_eq_hexRoundsFrom π k κ 0 (π.rounds κ) (by omega)
+    (assembleCut k a0 a1 a2 a3 a4 a5)
+  obtain ⟨ha0, ha1, ha2, ha3, ha4, ha5⟩ := assembleCut_apply k a0 a1 a2 a3 a4 a5
+  rwa [ha0, ha1, ha2, ha3, ha4, ha5, Nat.zero_add] at h0
 
-private theorem closeEval_bcast_cut0 (π : PlainBroadcastProtocol State Msg) (κ : ℕ) (a1 : State) :
-    Machine.closeEval (((corruptRouter ({2} : Finset (Fin 3)) (π.toProtocol κ {2})).handle
-      (.inl (0, .broadcast false))).run
-      ({ round := 0, localState := fun | 0 => none | 1 => some a1 | 2 => none } :
-        (π.toProtocol κ {2}).State)) =
-      (π.init κ 0 (some false)).eval.map fun a0 => (none, cutRouterState π 0 κ 0 a0 a1) := by
-  have hst (a0 : State) :
-      ({ round := 0, localState := Function.update (fun i : Fin 3 => match i with
-          | 0 => none | 1 => some a1 | 2 => none) 0 (some a0) } : PlainBcastState State) =
-        cutRouterState π 0 κ 0 a0 a1 := by
-    congr 1; funext i; fin_cases i <;> rfl
-  rw [corruptRouter_handle_inl_of_notMem _ _ (by decide)]
-  uc_norm [PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.onInput, StateT.run,
-    Finset.mem_singleton, Fin.reduceEq, Option.isNone_none, and_self, ↓reduceIte, hst]
-
-private theorem closeEval_bcast_cut2 (π : PlainBroadcastProtocol State Msg) (κ : ℕ) (a0 : State) :
-    Machine.closeEval (((corruptRouter ({1} : Finset (Fin 3)) (π.toProtocol κ {1})).handle
-      (.inl (0, .broadcast true))).run
-      ({ round := 0, localState := fun | 0 => none | 1 => none | 2 => some a0 } :
-        (π.toProtocol κ {1}).State)) =
-      (π.init κ 0 (some true)).eval.map fun a1 => (none, cutRouterState π 2 κ 0 a0 a1) := by
-  have hst (a1 : State) :
-      ({ round := 0, localState := Function.update (fun i : Fin 3 => match i with
-          | 0 => none | 1 => none | 2 => some a0) 0 (some a1) } : PlainBcastState State) =
-        cutRouterState π 2 κ 0 a0 a1 := by
-    congr 1; funext i; fin_cases i <;> rfl
-  rw [corruptRouter_handle_inl_of_notMem _ _ (by decide)]
-  uc_norm [PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.onInput, StateT.run,
-    Finset.mem_singleton, Fin.reduceEq, Option.isNone_none, and_self, ↓reduceIte, hst]
-
-private theorem eval_init_cut0 (π : PlainBroadcastProtocol State Msg) (κ : ℕ) :
-    (((corruptRouter ({2} : Finset (Fin 3)) (π.toProtocol κ {2})).init.eval.bind fun s0 =>
-      Machine.closeEval (((corruptRouter {2} (π.toProtocol κ {2})).handle
-        (.inl (0, .broadcast false))).run s0)).bind fun x =>
-      Machine.closeEval ((corruptRouter {2} (π.toProtocol κ {2})).runFrom
-        (runCutChain π 0 κ) x.2)) =
+private theorem eval_init_cut_bcast (π : PlainBroadcastProtocol State Msg) (κ : ℕ) (b : Bool) :
+    (((corruptRouter ({cond b 1 2} : Finset (Fin 3))
+        (π.toProtocol κ {cond b 1 2})).init.eval.bind fun s0 =>
+      Machine.closeEval (((corruptRouter {cond b 1 2}
+        (π.toProtocol κ {cond b 1 2})).handle (.inl (0, .broadcast b))).run s0)).bind
+      fun x => Machine.closeEval ((corruptRouter {cond b 1 2}
+        (π.toProtocol κ {cond b 1 2})).runFrom
+        (runCutChain π (cond b 2 0) κ) x.2)) =
       (hexExec π κ).eval.map fun h' =>
-        (true, cutRouterState π 0 κ (π.rounds κ) (h' 0) (h' 1)) := by
-  rw [show (corruptRouter ({2} : Finset (Fin 3)) (π.toProtocol κ {2})).init.eval =
-      (π.init κ 1 none).eval.map fun a1 =>
-        ({ round := 0, localState := fun | 0 => none | 1 => some a1 | 2 => none } :
-          (π.toProtocol κ {2}).State) by
-    uc_norm [corruptRouter, PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.initState,
-      Finset.mem_singleton, Fin.reduceEq, ↓reduceIte]]
+        (true, cutRouterState π (cond b 2 0) κ (π.rounds κ)
+          (h' (embed6 (cond b 2 0))) (h' (embed6 (cond b 2 0) + 1))) := by
+  have hbcast (a : State) :
+      Machine.closeEval (((corruptRouter ({cond b 1 2} : Finset (Fin 3))
+        (π.toProtocol κ {cond b 1 2})).handle (.inl (0, .broadcast b))).run
+        ({ round := 0, localState := fun i => if i = cond b 2 1 then some a else none } :
+          (π.toProtocol κ {cond b 1 2}).State)) =
+        (π.init κ 0 (some b)).eval.map fun a0 =>
+          (none, cutRouterState π (cond b 2 0) κ 0 (cond b a a0) (cond b a0 a)) := by
+    cases b <;> rw [corruptRouter_handle_inl_of_notMem _ _ (by decide)] <;>
+      uc_norm [PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.onInput, StateT.run,
+        cond, Finset.mem_singleton, Fin.reduceEq, Option.isNone_none, and_self, ↓reduceIte]
+    all_goals
+      rw [← PMF.bind_pure_comp]
+      exact congrArg _ (funext fun a0 => congrArg PMF.pure (congrArg (Prod.mk none)
+        (by congr 1; funext i; fin_cases i <;> rfl)))
+  have hinit :
+      (corruptRouter ({cond b 1 2} : Finset (Fin 3)) (π.toProtocol κ {cond b 1 2})).init.eval =
+        (π.init κ (cond b 2 1) none).eval.map fun a =>
+          ({ round := 0, localState := fun i => if i = cond b 2 1 then some a else none } :
+            (π.toProtocol κ {cond b 1 2}).State) := by
+    cases b <;> uc_norm [corruptRouter, PlainBroadcastProtocol.toProtocol,
+      PlainBroadcastProtocol.initState, cond, Finset.mem_singleton, Fin.reduceEq, ↓reduceIte]
+    all_goals
+      rw [← PMF.bind_pure_comp]
+      exact congrArg _ (funext fun a => congrArg PMF.pure
+        (by congr 1; funext i; fin_cases i <;> rfl))
+  rw [hinit]
   simp only [hexExec, hexInit, ProbComp.eval_bind, PMF.map_bind,
-    ← eval_sampleHexRot_eq_sampleHex 0 (fun v => π.init κ (hexRole v) (hexInput v)), pmf_norm]
-  uc_norm [Function.comp_def, embed6, hexRole, hexInput, Fin.reduceAdd]
-  pmf_swap with a1
-  rw [closeEval_bcast_cut0 π κ a1]
-  uc_norm
-  exact congrArg _ (funext fun a0 => eval_runCutChain_cut π 0 κ a0 a1)
+    ← eval_sampleHexRot_eq_sampleHex (cond b 2 0)
+      (fun v => π.init κ (hexRole v) (hexInput v)), pmf_norm]
+  cases b
+  · uc_norm [Function.comp_def, cond, embed6, hexRole, hexInput, Fin.reduceAdd]
+    pmf_swap with a1
+    have hb := hbcast a1
+    dsimp only [cond] at hb
+    rw [hb]
+    uc_norm
+    exact congrArg _ (funext fun a0 => eval_runCutChain_cut π 0 κ a0 a1)
+  · uc_norm [Function.comp_def, cond]
+    refine congrArg _ (funext fun a0 => ?_)
+    have hb := hbcast a0
+    dsimp only [cond] at hb
+    rw [hb]
+    uc_norm
+    exact congrArg _ (funext fun a1 => eval_runCutChain_cut π 2 κ a0 a1)
 
 private theorem eval_init_cut1 (π : PlainBroadcastProtocol State Msg) (κ : ℕ) :
     ((corruptRouter ({0} : Finset (Fin 3)) (π.toProtocol κ {0})).init.eval.bind fun s0 =>
@@ -786,64 +752,17 @@ private theorem eval_init_cut1 (π : PlainBroadcastProtocol State Msg) (κ : ℕ
         (runCutChain π 1 κ) s0)) =
       (hexExec π κ).eval.map fun h' =>
         (true, cutRouterState π 1 κ (π.rounds κ) (h' 1) (h' 2)) := by
-  have hst (a0 a1 : State) :
-      ({ round := 0, localState := fun | 0 => none | 1 => some a0 | 2 => some a1 } :
-        PlainBcastState State) = cutRouterState π 1 κ 0 a0 a1 := by
-    congr 1; funext i; fin_cases i <;> rfl
   rw [show (corruptRouter ({0} : Finset (Fin 3)) (π.toProtocol κ {0})).init.eval =
       (π.init κ 1 none).eval.bind fun a0 =>
         (π.init κ 2 none).eval.map fun a1 => cutRouterState π 1 κ 0 a0 a1 by
     uc_norm [corruptRouter, PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.initState,
-      Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, hst]]
+      Finset.mem_singleton, Fin.reduceEq, ↓reduceIte]
+    exact congrArg _ (funext fun a0 => congrArg (PMF.map · _)
+      (funext fun a1 => by congr 1; funext i; fin_cases i <;> rfl))]
   simp only [hexExec, hexInit, ProbComp.eval_bind, PMF.map_bind,
     ← eval_sampleHexRot_eq_sampleHex 1 (fun v => π.init κ (hexRole v) (hexInput v)), pmf_norm]
   uc_norm [Function.comp_def]
   exact congrArg _ (funext fun a0 => congrArg _ (funext fun a1 => eval_runCutChain_cut π 1 κ a0 a1))
-
-private theorem eval_init_cut2 (π : PlainBroadcastProtocol State Msg) (κ : ℕ) :
-    (((corruptRouter ({1} : Finset (Fin 3)) (π.toProtocol κ {1})).init.eval.bind fun s0 =>
-      Machine.closeEval (((corruptRouter {1} (π.toProtocol κ {1})).handle
-        (.inl (0, .broadcast true))).run s0)).bind fun x =>
-      Machine.closeEval ((corruptRouter {1} (π.toProtocol κ {1})).runFrom
-        (runCutChain π 2 κ) x.2)) =
-      (hexExec π κ).eval.map fun h' =>
-        (true, cutRouterState π 2 κ (π.rounds κ) (h' 2) (h' 3)) := by
-  rw [show (corruptRouter ({1} : Finset (Fin 3)) (π.toProtocol κ {1})).init.eval =
-      (π.init κ 2 none).eval.map fun a0 =>
-        ({ round := 0, localState := fun | 0 => none | 1 => none | 2 => some a0 } :
-          (π.toProtocol κ {1}).State) by
-    uc_norm [corruptRouter, PlainBroadcastProtocol.toProtocol, PlainBroadcastProtocol.initState,
-      Finset.mem_singleton, Fin.reduceEq, ↓reduceIte]]
-  simp only [hexExec, hexInit, ProbComp.eval_bind, PMF.map_bind,
-    ← eval_sampleHexRot_eq_sampleHex 2 (fun v => π.init κ (hexRole v) (hexInput v)), pmf_norm]
-  uc_norm [Function.comp_def]
-  refine congrArg _ (funext fun a0 => ?_)
-  rw [closeEval_bcast_cut2 π κ a0]
-  uc_norm
-  exact congrArg _ (funext fun a1 => eval_runCutChain_cut π 2 κ a0 a1)
-
-private theorem decide_opt_delivered_ne (o : Option (Option Bool)) (b : Bool) :
-    decide ((o.map BroadcastOutput.delivered).isSome ∧
-      o.map BroadcastOutput.delivered ≠ some (.delivered (some b))) =
-      decide (o.isSome ∧ o ≠ some (some b)) := by
-  cases o with
-  | none => rfl
-  | some v => cases v with
-    | none => rfl
-    | some b' => cases b <;> cases b' <;> rfl
-
-private theorem decide_opt_delivered_disagree (o1 o2 : Option (Option Bool)) :
-    decide ((o1.map BroadcastOutput.delivered).isSome ∧
-      (o2.map BroadcastOutput.delivered).isSome ∧
-      o1.map BroadcastOutput.delivered ≠ o2.map BroadcastOutput.delivered) =
-      decide (o1.isSome ∧ o2.isSome ∧ o1 ≠ o2) := by
-  cases o1 with
-  | none => rfl
-  | some v1 => cases o2 with
-    | none => rfl
-    | some v2 =>
-      simp only [Option.map_some, Option.isSome_some, true_and, ne_eq, Option.some.injEq,
-        BroadcastOutput.delivered.injEq]
 
 /-- **Exact real-world hexagon coupling:** against `pi.toProtocol` and `dummyAdversary`, the three
 environments `bcastAgr0Env pi` (`C = {0}`), `bcastVal1Env pi` (`C = {1}`), and `bcastVal2Env pi`
@@ -860,6 +779,12 @@ theorem eval_exec_real_bcastEnvs (π : PlainBroadcastProtocol State Msg) (κ : �
       (exec π.toProtocol (dummyAdversary 3 _ _) {2} (bcastVal2Env π) κ z).eval =
         ((hexExec π κ).eval.map fun h =>
           decide ((π.decideOut κ 1 (h 1)).isSome ∧ π.decideOut κ 1 (h 1) ≠ some (some false))) := by
+  have hdis (o1 o2 : Option (Option Bool)) :
+      (o1.map BroadcastOutput.delivered = o2.map BroadcastOutput.delivered) ↔ o1 = o2 :=
+    (Option.map_injective fun _ _ h => BroadcastOutput.delivered.inj h).eq_iff
+  have hval (o : Option (Option Bool)) (b : Bool) :
+      (o.map BroadcastOutput.delivered = some (.delivered (some b))) ↔ o = some (some b) := by
+    rw [← Option.map_some, hdis]
   refine ⟨?_, ?_, ?_⟩
   · uc_norm [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, bcastAgr0Env]
     rw [← PMF.bind_bind, eval_init_cut1 π κ]
@@ -869,21 +794,25 @@ theorem eval_exec_real_bcastEnvs (π : PlainBroadcastProtocol State Msg) (κ : �
     uc_norm
     rw [closeEval_poll_honest π κ {0} _ le_rfl 2 (by decide)]
     uc_norm [cutRouterState, Fin.reduceAdd, Fin.reduceEq, ↓reduceIte, Option.bind_some,
-      decide_opt_delivered_disagree]
+      Function.comp_def, ne_eq, Option.isSome_map, hdis]
   · uc_norm [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, bcastVal1Env]
-    rw [← PMF.bind_bind, ← PMF.bind_bind, eval_init_cut2 π κ]
+    have hi := eval_init_cut_bcast π κ true
+    dsimp only [cond] at hi
+    rw [← PMF.bind_bind, ← PMF.bind_bind, hi]
     uc_norm [↓reduceIte]
     refine congrArg _ (funext fun x => ?_)
     rw [closeEval_poll_honest π κ {1} _ le_rfl 2 (by decide)]
     uc_norm [cutRouterState, Fin.reduceAdd, Fin.reduceEq, ↓reduceIte, Option.bind_some,
-      decide_opt_delivered_ne]
+      Function.comp_def, ne_eq, Option.isSome_map, hval]
   · uc_norm [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, bcastVal2Env]
-    rw [← PMF.bind_bind, ← PMF.bind_bind, eval_init_cut0 π κ]
+    have hi := eval_init_cut_bcast π κ false
+    dsimp only [cond] at hi
+    rw [← PMF.bind_bind, ← PMF.bind_bind, hi]
     uc_norm [↓reduceIte]
     refine congrArg _ (funext fun x => ?_)
     rw [closeEval_poll_honest π κ {2} _ le_rfl 1 (by decide)]
     uc_norm [cutRouterState, Fin.reduceAdd, Fin.reduceEq, ↓reduceIte, Option.bind_some,
-      decide_opt_delivered_ne]
+      Function.comp_def, ne_eq, Option.isSome_map, hval]
 
 end Environments
 
