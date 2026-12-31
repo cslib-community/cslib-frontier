@@ -42,12 +42,15 @@ register_result "airom-salted-multi-target-inversion" where
     BF-ROM and AI-ROM, built on the Coretti-Dodis-Guo-Steinberger (2018) presampling engine in \
     `AIROM/Core.lean`. Proves the sharp BF-ROM bounds `P / |K| + m * (T + 1) / |R|` (preimage) \
     and `P / |K| + m * (T + 1) / |X| + m * (T + 1) / |R|` (OWF inversion, without birthday \
-    `m^2 / |X|` loss via oracle splicing and cyclic slice-shift symmetry), lifting both to \
-    general `(P, slack)` and standard-regime `2 * (...) + 2^(-slack)` AI-ROM bounds and \
-    asymptotic `Negligible` security for polynomially bounded `(S, T, m)` whenever `|K n|`, \
-    `|R n|` (and `|X n|` for OWF inversion) are at least `2 ^ n`. Establishes the matching \
-    unsalted (`K = Unit`) zero-query separation achieving success probability `1` whenever \
-    `0 < m` and `|R -> X| <= 2 ^ S`. Finite non-vacuity and separation checks proving both \
-    `0 < succProbability` and `RHS < 1` are embedded in `SaltedMultiTarget.lean`."
+    `m^2 / |X|` loss via oracle splicing and cyclic slice-shift symmetry), lifting both via \
+    `airom_to_bfrom_search_of_le` and `airom_to_bfrom_search_two_of_le` to general `(P, slack)` \
+    and standard-regime `2 * (...) + 2^(-slack)` AI-ROM bounds and asymptotic `Negligible` \
+    security whenever `(S n + (n + 1)) / |K n|` is negligible (capturing both polynomial `S` \
+    with `2 ^ n <= |K n|` and super-polynomial advice defeated by salting), `(T, m)` are \
+    polynomially bounded, and `|R n|` (plus `|X n|` for OWF inversion) are at least `2 ^ n`. \
+    Establishes the matching unsalted (`K = Unit`) zero-query separation achieving success \
+    probability `1` whenever `0 < m` and `|R -> X| <= 2 ^ S`. Finite non-vacuity and separation \
+    checks proving both `0 < succProbability` and `RHS < 1` (plus a super-polynomial-advice \
+    asymptotic witness) are embedded in `SaltedMultiTarget.lean`."
 
 end

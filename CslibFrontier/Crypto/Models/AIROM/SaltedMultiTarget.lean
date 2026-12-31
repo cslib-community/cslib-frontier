@@ -34,7 +34,7 @@ In the `BF-ROM` with `P` fixed coordinates, salting decouples preprocessing from
 * Multi-target preimage search: `Pr[win] <= P / |K| + m * (T + 1) / |R|`.
 * Multi-target OWF inversion: `Pr[win] <= P / |K| + m * (T + 1) / |X| + m * (T + 1) / |R|`.
 
-Lifting via `airom_to_bfrom_search_of_le` and `airom_to_bfrom_search_two` yields concrete and
+Lifting via `airom_to_bfrom_search_of_le` and `airom_to_bfrom_search_two_of_le` yields concrete and
 asymptotic `AI-ROM` bounds, contrasted with an unsalted (`K = Unit`) zero-query full-table attack
 achieving success probability `1` whenever `0 < m` and `|R -> X| <= 2 ^ S`.
 
@@ -277,22 +277,6 @@ theorem bfrom_saltedMultiInvert_le [Nonempty X] {P m T : ℕ} (O : BitFixingOrac
       ← mul_assoc, inv_mul_cancel₀ hXS_pos.ne', one_mul]
     exact add_le_add (hitInputProg_avg_le O ha B hB) le_rfl
 
-omit [Nonempty K] [DecidableEq R] in
-private theorem airom_search_two_of_le {γ α : Type} {S T T_exp P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : K × X => R) α) → ProbOracleComp (fun _ : K × X => R) Bool)
-    (hexp : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
-    (A : AIROMAdversary (K × X) R S γ α) (hA : A.IsQueryBounded T)
-    {slack : ℝ} (hslack : 0 < slack) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ))
-    {bound : ℝ≥0} (hbf : ∀ (O : BitFixingOracle (K × X) R P) B,
-      (∀ c, (B c).IsQueryBounded T) → (Game.succProbability (bfromGame O exp B) : ℝ) ≤ bound) :
-    (Game.succProbability (airomGame exp A) : ℝ) ≤ 2 * (bound : ℝ) + (2 : ℝ) ^ (-slack) := by
-  have hmax : (bfromMaxSucc (K × X) R P T exp : ℝ) ≤ bound := by
-    exact_mod_cast bfromMaxSucc_le fun O B hB => by
-      rw [← NNReal.coe_le_coe]
-      exact hbf O B hB
-  exact (airom_to_bfrom_search_two exp hexp A hA hslack hregime).trans
-    (add_le_add (mul_le_mul_of_nonneg_left hmax zero_le_two) le_rfl)
-
 /-- **AI-ROM Salted Multi-Target Preimage Bound (general `(P, slack)` form).** -/
 theorem airom_saltedMultiPreimage_le {S T P m : ℕ}
     (A : AIROMAdversary (K × X) R S (K × (Fin m → R)) (Fin m × X))
@@ -317,11 +301,11 @@ theorem airom_saltedMultiPreimage_le_two {S T P m : ℕ}
       2 * ((P : ℝ) / (Fintype.card K : ℝ) +
             ((m * (T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  simpa using airom_search_two_of_le (saltedMultiPreimageExp m)
-    (fun _ hB => isQueryBounded_saltedMultiPreimageExp hB) A hA hslack hregime
-    (bound := (P : ℝ≥0) / (Fintype.card K : ℝ≥0) +
-      ((m * (T + 1) : ℕ) : ℝ≥0) / (Fintype.card R : ℝ≥0))
-    fun O B hB => by simpa using bfrom_saltedMultiPreimage_le O B hB
+  rw [saltedMultiPreimageGame_eq]
+  exact airom_to_bfrom_search_two_of_le (saltedMultiPreimageExp m)
+    (fun _ hB => isQueryBounded_saltedMultiPreimageExp hB) A hA hslack hregime fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedMultiPreimage_le O (A.online σ) (hA.online_bounded σ)
 
 /-- **AI-ROM Salted Multi-Target OWF Inversion Bound (general `(P, slack)` form).** -/
 theorem airom_saltedMultiInvert_le [Nonempty X] {S T P m : ℕ}
@@ -349,87 +333,98 @@ theorem airom_saltedMultiInvert_le_two [Nonempty X] {S T P m : ℕ}
             ((m * (T + 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) +
             ((m * (T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  simpa using airom_search_two_of_le (saltedMultiInvertExp m)
-    (fun _ hB => isQueryBounded_saltedMultiInvertExp hB) A hA hslack hregime
-    (bound := (P : ℝ≥0) / (Fintype.card K : ℝ≥0) +
-      ((m * (T + 1) : ℕ) : ℝ≥0) / (Fintype.card X : ℝ≥0) +
-      ((m * (T + 1) : ℕ) : ℝ≥0) / (Fintype.card R : ℝ≥0))
-    fun O B hB => by simpa using bfrom_saltedMultiInvert_le O B hB
+  rw [saltedMultiInvertGame_eq]
+  exact airom_to_bfrom_search_two_of_le (saltedMultiInvertExp m)
+    (fun _ hB => isQueryBounded_saltedMultiInvertExp hB) A hA hslack hregime fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedMultiInvert_le O (A.online σ) (hA.online_bounded σ)
 
 end SecurityBounds
 
 /-! ### Asymptotic `Negligible` Security -/
 
-/-- **Asymptotic `AI-ROM` Salted Multi-Target Preimage Security.** -/
+/-- **Asymptotic `AI-ROM` Salted Multi-Target Preimage Security.** Any family of `(S n, T n)`-
+`AI-ROM` adversaries with `((S n + (n + 1) : ℕ) : ℝ≥0) / |K n|` negligible and polynomially
+bounded online queries `T` and target counts `m` has negligible success probability in
+`saltedMultiPreimageGame` whenever `2 ^ n ≤ |R n|`. -/
 theorem negligible_airom_saltedMultiPreimage
     {K X R : ℕ → Type} [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (K n)]
     [∀ n, Fintype (X n)] [∀ n, DecidableEq (X n)]
     [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
-    {S T m : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
-    (hm : PolynomiallyBounded m)
-    (hcardK : ∀ n, 2 ^ n ≤ Fintype.card (K n)) (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
+    {S T m : ℕ → ℕ}
+    (hSK : Negligible (fun n => ((S n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (K n) : ℝ≥0)))
+    (hT : PolynomiallyBounded T) (hm : PolynomiallyBounded m)
+    (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
     (A : ∀ n, AIROMAdversary (K n × X n) (R n) (S n) (K n × (Fin (m n) → R n)) (Fin (m n) × X n))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedMultiPreimageGame (m n) (A n))) := by
   let P : ℕ → ℕ := fun n => (S n + (n + 1)) * (T n + 1)
-  have hP : PolynomiallyBounded P :=
-    (hS.add (PolynomiallyBounded.id.add (.const 1))).mul (hT.add (.const 1))
-  have hMT : PolynomiallyBounded (fun n => m n * (T n + 1)) := hm.mul (hT.add (.const 1))
+  have hT1 : PolynomiallyBounded (fun n => T n + 1) := hT.add (.const 1)
+  have hMT : PolynomiallyBounded (fun n => m n * (T n + 1)) := hm.mul hT1
   have hle : ∀ n, Game.succProbability (saltedMultiPreimageGame (m n) (A n)) ≤
-      (2 : ℝ≥0) * (((P n + m n * (T n + 1) : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n)) +
-        ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
+      (2 : ℝ≥0) * ((((S n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (K n) : ℝ≥0)) *
+        ((T n + 1 : ℕ) : ℝ≥0) +
+        ((m n * (T n + 1) : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n)) +
+      ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
     rw [← NNReal.coe_le_coe]
     have h := airom_saltedMultiPreimage_le_two (A n) (hA n) (P := P n) (slack := ((n + 1 : ℕ) : ℝ))
       (by positivity) (by dsimp only [P]; cast_linarith)
-    have hK' : (2 : ℝ) ^ n ≤ (Fintype.card (K n) : ℝ) := by exact_mod_cast hcardK n
     have hR' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hcardR n
-    have h1 : (P n : ℝ) / (Fintype.card (K n) : ℝ) ≤ (P n : ℝ) / (2 : ℝ) ^ n := by gcongr
+    have hK_eq : (P n : ℝ) / (Fintype.card (K n) : ℝ) =
+        (((S n + (n + 1) : ℕ) : ℝ) / (Fintype.card (K n) : ℝ)) * ((T n + 1 : ℕ) : ℝ) := by
+      dsimp only [P]
+      push_cast
+      ring
     have h2 : ((m n * (T n + 1) : ℕ) : ℝ) / (Fintype.card (R n) : ℝ) ≤
         ((m n * (T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at h
-    push_cast at h h1 h2 ⊢
-    rw [add_div]
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, hK_eq] at h
+    push_cast at h h2 ⊢
     linarith
   negligible using hle
 
-/-- **Asymptotic `AI-ROM` Salted Multi-Target OWF Inversion Security.** -/
+/-- **Asymptotic `AI-ROM` Salted Multi-Target OWF Inversion Security.** Any family of `(S n, T n)`-
+`AI-ROM` adversaries with `((S n + (n + 1) : ℕ) : ℝ≥0) / |K n|` negligible and polynomially
+bounded online queries `T` and target counts `m` has negligible inversion probability in
+`saltedMultiInvertGame` whenever `2 ^ n ≤ |X n|` and `2 ^ n ≤ |R n|`. -/
 theorem negligible_airom_saltedMultiInvert
     {K X R : ℕ → Type} [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (K n)]
     [∀ n, Fintype (X n)] [∀ n, Nonempty (X n)] [∀ n, DecidableEq (X n)]
     [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
-    {S T m : ℕ → ℕ} (hS : PolynomiallyBounded S) (hT : PolynomiallyBounded T)
-    (hm : PolynomiallyBounded m)
-    (hcardK : ∀ n, 2 ^ n ≤ Fintype.card (K n)) (hcardX : ∀ n, 2 ^ n ≤ Fintype.card (X n))
-    (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
+    {S T m : ℕ → ℕ}
+    (hSK : Negligible (fun n => ((S n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (K n) : ℝ≥0)))
+    (hT : PolynomiallyBounded T) (hm : PolynomiallyBounded m)
+    (hcardX : ∀ n, 2 ^ n ≤ Fintype.card (X n)) (hcardR : ∀ n, 2 ^ n ≤ Fintype.card (R n))
     (A : ∀ n, AIROMAdversary (K n × X n) (R n) (S n) (K n × (Fin (m n) → R n)) (Fin (m n) × X n))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedMultiInvertGame (m n) (A n))) := by
   let P : ℕ → ℕ := fun n => (S n + (n + 1)) * (T n + m n + 1)
-  have hP : PolynomiallyBounded P :=
-    (hS.add (PolynomiallyBounded.id.add (.const 1))).mul ((hT.add hm).add (.const 1))
+  have hTM1 : PolynomiallyBounded (fun n => T n + m n + 1) := (hT.add hm).add (.const 1)
   have hMT : PolynomiallyBounded (fun n => m n * (T n + 1)) := hm.mul (hT.add (.const 1))
   have hle : ∀ n, Game.succProbability (saltedMultiInvertGame (m n) (A n)) ≤
-      (2 : ℝ≥0) * (((P n + 2 * (m n * (T n + 1)) : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n)) +
-        ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
+      (2 : ℝ≥0) * ((((S n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (K n) : ℝ≥0)) *
+        ((T n + m n + 1 : ℕ) : ℝ≥0) +
+        ((2 * (m n * (T n + 1)) : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n)) +
+      ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
     rw [← NNReal.coe_le_coe]
     have h := airom_saltedMultiInvert_le_two (A n) (hA n) (P := P n) (slack := ((n + 1 : ℕ) : ℝ))
       (by positivity) (by dsimp only [P]; cast_linarith)
-    have hK' : (2 : ℝ) ^ n ≤ (Fintype.card (K n) : ℝ) := by exact_mod_cast hcardK n
     have hX' : (2 : ℝ) ^ n ≤ (Fintype.card (X n) : ℝ) := by exact_mod_cast hcardX n
     have hR' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hcardR n
-    have h1 : (P n : ℝ) / (Fintype.card (K n) : ℝ) ≤ (P n : ℝ) / (2 : ℝ) ^ n := by gcongr
+    have hK_eq : (P n : ℝ) / (Fintype.card (K n) : ℝ) =
+        (((S n + (n + 1) : ℕ) : ℝ) / (Fintype.card (K n) : ℝ)) *
+          ((T n + m n + 1 : ℕ) : ℝ) := by
+      dsimp only [P]
+      push_cast
+      ring
     have h2 : ((m n * (T n + 1) : ℕ) : ℝ) / (Fintype.card (X n) : ℝ) ≤
         ((m n * (T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
     have h3 : ((m n * (T n + 1) : ℕ) : ℝ) / (Fintype.card (R n) : ℝ) ≤
         ((m n * (T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at h
-    have hsum : (((((P n + 2 * (m n * (T n + 1)) : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n)) : ℝ≥0) : ℝ) =
-        (P n : ℝ) / (2 : ℝ) ^ n + ((m n * (T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n +
-          ((m n * (T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      push_cast
-      ring
-    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_inv, NNReal.coe_pow]
-    rw [hsum]
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, hK_eq] at h
+    push_cast at h h2 h3 ⊢
+    rw [show (2 : ℝ) * ((m n : ℝ) * ((T n : ℝ) + 1)) / (2 : ℝ) ^ n =
+        (m n : ℝ) * ((T n : ℝ) + 1) / (2 : ℝ) ^ n +
+          (m n : ℝ) * ((T n : ℝ) + 1) / (2 : ℝ) ^ n by ring]
     linarith
   negligible using hle
 
@@ -623,24 +618,37 @@ private example :
       ((2 * (0 + 1) : ℕ) : ℝ) / ((2 ^ 4 : ℕ) : ℝ) +
       ((2 * (0 + 1) : ℕ) : ℝ) / ((2 ^ 4 : ℕ) : ℝ)) + 1 / 8 < 3 / 4 by norm_num]
 
-/-- Joint satisfiability witness for both asymptotic `Negligible` theorems on `BitString n`. -/
+/-- Joint satisfiability witness for both asymptotic `Negligible` theorems, including
+super-polynomial advice `S n = 2 ^ n` defeated by salting `K n = BitString (2 * n)` over
+`X n = R n = BitString n`. -/
 private example :
-    ∃ A : ∀ n, AIROMAdversary (BitString n × BitString n) (BitString n) n
-        (BitString n × (Fin (n + 1) → BitString n)) (Fin (n + 1) × BitString n),
+    ∃ A : ∀ n, AIROMAdversary (BitString (2 * n) × BitString n) (BitString n) (2 ^ n)
+        (BitString (2 * n) × (Fin (n + 1) → BitString n)) (Fin (n + 1) × BitString n),
       (∀ n, (A n).IsQueryBounded n) ∧
       Negligible (fun n => Game.succProbability (saltedMultiPreimageGame (n + 1) (A n))) ∧
       Negligible (fun n => Game.succProbability (saltedMultiInvertGame (n + 1) (A n))) := by
-  let A : ∀ n, AIROMAdversary (BitString n × BitString n) (BitString n) n
-      (BitString n × (Fin (n + 1) → BitString n)) (Fin (n + 1) × BitString n) := fun _ =>
+  let A : ∀ n, AIROMAdversary (BitString (2 * n) × BitString n) (BitString n) (2 ^ n)
+      (BitString (2 * n) × (Fin (n + 1) → BitString n)) (Fin (n + 1) × BitString n) := fun _ =>
     constAdversary 0 (fun _ => false)
   have hA : ∀ n, (A n).IsQueryBounded n := fun _ =>
     AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ _
   have hm : PolynomiallyBounded (fun n => n + 1) := PolynomiallyBounded.id.add (.const 1)
+  have hSK : Negligible (fun n =>
+      ((2 ^ n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (BitString (2 * n)) : ℝ≥0)) := by
+    have hle : ∀ n, ((2 ^ n + (n + 1) : ℕ) : ℝ≥0) / (Fintype.card (BitString (2 * n)) : ℝ≥0) ≤
+        ((2 : ℝ≥0) ^ n)⁻¹ + ((n + 1 : ℕ) : ℝ≥0) / ((2 : ℝ≥0) ^ n) := fun n => by
+      have hcardK : (Fintype.card (BitString (2 * n)) : ℝ≥0) = (2 : ℝ≥0) ^ (2 * n) := by
+        simp [BitString]
+      have hpow : (2 : ℝ≥0) ^ n ≤ (2 : ℝ≥0) ^ (2 * n) :=
+        pow_le_pow_right₀ (by norm_num) (by omega)
+      rw [hcardK, Nat.cast_add, add_div]
+      refine add_le_add ?_ (div_le_div_of_nonneg_left (by positivity) (by positivity) hpow)
+      rw [two_mul, pow_add, show ((2 ^ n : ℕ) : ℝ≥0) = (2 : ℝ≥0) ^ n by push_cast; rfl,
+        div_mul_cancel_left₀ (by positivity)]
+    negligible using hle
   have hcard : ∀ n, 2 ^ n ≤ Fintype.card (BitString n) := fun n => by simp [BitString]
   exact ⟨A, hA,
-    negligible_airom_saltedMultiPreimage PolynomiallyBounded.id PolynomiallyBounded.id hm
-      hcard hcard A hA,
-    negligible_airom_saltedMultiInvert PolynomiallyBounded.id PolynomiallyBounded.id hm
-      hcard hcard hcard A hA⟩
+    negligible_airom_saltedMultiPreimage hSK PolynomiallyBounded.id hm hcard A hA,
+    negligible_airom_saltedMultiInvert hSK PolynomiallyBounded.id hm hcard hcard A hA⟩
 
 end Cslib.Crypto.AIROM.SaltedMultiTarget

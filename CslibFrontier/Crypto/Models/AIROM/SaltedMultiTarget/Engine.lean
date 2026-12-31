@@ -25,7 +25,7 @@ Internal proof machinery privately imported by
 Public interface (`Cslib.Crypto.AIROM.SaltedMultiTarget.Internal`):
 * `hitTargetVecProg`, `hitTargetVec_unfixed_le`: unfixed-salt target-hitting bound
   `m * (T + 1) / |R|` (proved via private cylinder target-set induction).
-* `avg_over_salts_le`, `sum_mul_scalar_sum_comm`: salt-averaging and sum-swapping lemmas.
+* `avg_over_salts_le`: salt-averaging lemma.
 * `hitInputProg`, `hitInputProg_avg_le`, `hitTargetVec_splice_bound`: input-hitting monitor
   and cyclic slice-shift averaging (proved via private oracle splicing, slice-permutation
   invariance, and `ZMod (Fintype.card X)` cyclic shift averaging).
@@ -59,25 +59,6 @@ private theorem hitTargetVecProg_bind {m : ℕ} {α : Type} (a : K) (y : Fin m �
     (cont : α → ProbOracleComp (fun _ : K × X => R) (Fin m × X)) :
     hitTargetVecProg a y (p >>= cont) = p >>= fun v => hitTargetVecProg a y (cont v) := by
   simp [hitTargetVecProg, bind_assoc]
-
-/-- Average of `c + 1` real values bounded by `B` is at most `B`. -/
-private theorem inv_mul_sum_fin_le (c : ℕ) (f : Fin (c + 1) → ℝ) {B : ℝ} (h : ∀ i, f i ≤ B) :
-    ((c + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (c + 1), f i ≤ B :=
-  (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => h i) (by positivity)).trans_eq <| by
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-      inv_mul_cancel₀ (by positivity), one_mul]
-
-/-- Swap a weighted outer sum with a scaled inner sum. -/
-public theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (w : ι → ℝ) (c : ℝ) (f : ι → κ → ℝ) :
-    (∑ i : ι, w i * (c * ∑ j : κ, f i j)) = c * ∑ j : κ, ∑ i : ι, w i * f i j := by
-  calc _ = ∑ i : ι, ∑ j : κ, c * (w i * f i j) := Finset.sum_congr rfl fun i _ => by
-          rw [Finset.mul_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => by ring
-    _ = ∑ j : κ, ∑ i : ι, c * (w i * f i j) := Finset.sum_comm
-    _ = c * ∑ j : κ, ∑ i : ι, w i * f i j := by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
 
 /-- **Cylinder Target-Set Induction.** For an unfixed salt `a`, any `k`-query algorithm hits one
 of `m` targets `y` on slice `a` with cylinder acceptance mass at most
@@ -183,46 +164,6 @@ public theorem avg_over_salts_le [Nonempty K] {P : ℕ} (O : BitFixingOracle (K 
 
 /-! ### Splicing, Slice Permutations, and Input-Hitting Bounds -/
 
-omit [DecidableEq R] in
-private theorem toPMF_eq_pi {P : ℕ} (O : BitFixingOracle (K × X) R P) :
-    O.toPMF = Probability.PMF.pi fun q =>
-      if q ∈ O.fixed then PMF.pure (O.vals q) else PMF.uniformOfFintype R := by
-  classical
-  let μ := Probability.PMF.pi fun q =>
-    if q ∈ O.fixed then PMF.pure (O.vals q) else PMF.uniformOfFintype R
-  ext H
-  by_cases hH : ∀ q ∈ O.fixed, H q = O.vals q
-  · have hcyl := O.toPMF_cylinder_toReal (J := O.fixedᶜ) disjoint_compl_left H
-    have hset : O.toPMF.toOuterMeasure {H' | ∀ q ∈ O.fixedᶜ, H' q = H q} = O.toPMF H := by
-      rw [PMF.toOuterMeasure_apply, tsum_fintype, Finset.sum_eq_single H]
-      · simp
-      · intro H' _ hne
-        by_cases hm : H' ∈ {H' | ∀ q ∈ O.fixedᶜ, H' q = H q}
-        · have hnsupp : H' ∉ O.toPMF.support := fun hs => hne (funext fun q => by
-            by_cases hq : q ∈ O.fixed
-            · exact ((O.mem_support_toPMF_iff H').mp hs q hq).trans (hH q hq).symm
-            · exact hm q (Finset.mem_compl.mpr hq))
-          rw [Set.indicator_of_mem hm, (O.toPMF.apply_eq_zero_iff H').mpr hnsupp]
-        · exact Set.indicator_of_notMem hm _
-      · intro h; exact absurd (Finset.mem_univ _) h
-    have hprod : μ H = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ := by
-      simp only [μ, Probability.PMF.pi_apply]
-      calc _ = ∏ q : K × X, if q ∈ O.fixed then (1 : ℝ≥0∞) else (Fintype.card R : ℝ≥0∞)⁻¹ :=
-            Finset.prod_congr rfl fun q _ => by
-              by_cases hq : q ∈ O.fixed <;> simp [hq, hH, PMF.uniformOfFintype_apply]
-        _ = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ := by
-            rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const,
-              ← ENNReal.inv_pow, show Finset.univ.filter (· ∉ O.fixed) = O.fixedᶜ by ext; simp]
-    rw [hset] at hcyl
-    refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-      (hcyl.trans ?_)
-    rw [hprod, one_div]
-    ennreal_to_real
-  · rw [(O.toPMF.apply_eq_zero_iff H).mpr fun hs => hH ((O.mem_support_toPMF_iff H).mp hs)]
-    push Not at hH
-    obtain ⟨q, hq, hne⟩ := hH
-    exact (Finset.prod_eq_zero (Finset.mem_univ q) (by simp [hq, hne])).symm
-
 /-- Splice two oracles: take `H1` on `{(a, x) | x in S}` and `H2` everywhere else. -/
 private def spliceOracle (a : K) (S : Finset X) (H₁ H₂ : K × X → R) : K × X → R :=
   fun q => if q.1 = a ∧ q.2 ∈ S then H₁ q else H₂ q
@@ -273,7 +214,7 @@ omit [DecidableEq R] in
 /-- Splicing two independent draws from `O.toPMF` along any slice subset preserves `O.toPMF`. -/
 private theorem toPMF_splice_eq {P : ℕ} (O : BitFixingOracle (K × X) R P) (a : K) (S : Finset X) :
     (O.toPMF.bind fun H₁ => O.toPMF.map fun H₂ => spliceOracle a S H₁ H₂) = O.toPMF := by
-  rw [toPMF_eq_pi O]
+  rw [O.toPMF_eq_pi]
   exact pi_splice_eq _ a S
 
 /-- Permute the `X`-coordinates of slice `a` inside an oracle `K x X -> R`. -/
@@ -292,7 +233,7 @@ private theorem toPMF_apply_permSlice {P : ℕ} (O : BitFixingOracle (K × X) R 
       invFun := fun q => if q.1 = a then (a, π.symm q.2) else q
       left_inv := fun ⟨k, x⟩ => by by_cases hk : k = a <;> simp [hk]
       right_inv := fun ⟨k, x⟩ => by by_cases hk : k = a <;> simp [hk] }
-  rw [toPMF_eq_pi O]
+  rw [O.toPMF_eq_pi]
   simp only [Probability.PMF.pi_apply]
   refine Fintype.prod_equiv qEquiv _ _ fun ⟨k, x⟩ => ?_
   by_cases hk : k = a

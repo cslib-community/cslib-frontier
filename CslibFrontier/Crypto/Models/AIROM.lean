@@ -125,29 +125,6 @@ theorem roInvertGame_eq {D R : Type} [Fintype D] [Nonempty D] [DecidableEq D] [F
     [Nonempty R] [DecidableEq R] {S : ℕ} (A : AIROMAdversary D R S R D) :
     roInvertGame A = airomGame roInvertExp A := rfl
 
-private theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (a : ι → ℝ) (c : ℝ) (f : ι → κ → ℝ) :
-    (∑ i : ι, a i * (c * ∑ j : κ, f i j)) = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-  calc (∑ i : ι, a i * (c * ∑ j : κ, f i j))
-      = ∑ i : ι, ∑ j : κ, c * (a i * f i j) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
-    _ = ∑ j : κ, ∑ i : ι, c * (a i * f i j) := Finset.sum_comm
-    _ = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
-
-private theorem inv_mul_sum_fin_le (m : ℕ) (f : Fin (m + 1) → ℝ) {B : ℝ} (h : ∀ a, f a ≤ B) :
-    ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), f a ≤ B :=
-  calc ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), f a
-      ≤ ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ _a : Fin (m + 1), B := by
-        gcongr with a
-        exact h a
-    _ = B := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-          inv_mul_cancel₀ (by positivity), one_mul]
-
 /-- Point-update sensitivity of any `k`-query Boolean oracle program: summing the output shift over
 all single-point updates `Function.update H x y` is at most `k`. -/
 theorem pointUpdate_sensitivity_le {D R : Type} [Fintype D] [DecidableEq D]
@@ -508,21 +485,11 @@ theorem airom_roInvert_le_two [Nonempty D] {S T P : ℕ} (A : AIROMAdversary D R
       2 * (((P + T + 1 : ℕ) : ℝ) / (Fintype.card D : ℝ) +
             ((P + T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  have hbf : (bfromMaxSucc D R P T roInvertExp : ℝ) ≤
-      ((P + T + 1 : ℕ) : ℝ) / (Fintype.card D : ℝ) +
-        ((P + T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-    let bound : ℝ≥0 :=
-      ((P + T + 1 : ℕ) : ℝ≥0) / (Fintype.card D : ℝ≥0) +
-        ((P + T + 1 : ℕ) : ℝ≥0) / (Fintype.card R : ℝ≥0)
-    have hle : bfromMaxSucc D R P T roInvertExp ≤ bound :=
-      bfromMaxSucc_le fun O B hB => by
-        rw [← NNReal.coe_le_coe]
-        simpa [bound] using bfrom_roInvert_le O B hB
-    simpa [bound] using NNReal.coe_le_coe.mpr hle
   rw [roInvertGame_eq]
-  exact (airom_to_bfrom_search_two roInvertExp (fun _ hB => isQueryBounded_roInvertExp hB)
-    A hA hslack hregime).trans
-    (add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl)
+  exact airom_to_bfrom_search_two_of_le roInvertExp (fun _ hB => isQueryBounded_roInvertExp hB)
+    A hA hslack hregime fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_roInvert_le O (A.online σ) (hA.online_bounded σ)
 
 end PreimageBounds
 
