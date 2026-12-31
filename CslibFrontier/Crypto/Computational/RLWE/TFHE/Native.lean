@@ -11,12 +11,12 @@ public import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.Native
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.ZMod.ModulusSwitch
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Data.List.GetD
 
 /-!
 # Native Residue Arithmetic for TFHE Programmable Bootstrapping
@@ -79,16 +79,21 @@ No `CslibFrontierResults/` entry is claimed.
 
 * `Cslib.Crypto.RLWE.TFHE.lweAddResidues_eq`, `Cslib.Crypto.RLWE.TFHE.lweSubResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.lweNegResidues_eq`, `Cslib.Crypto.RLWE.TFHE.lwePhaseResidues_eq`,
+  `Cslib.Crypto.RLWE.TFHE.lwePhaseResidues_eq_of_mask_eq_zero`,
   `Cslib.Crypto.RLWE.TFHE.lweLinCombResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.sampleExtractAtResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.sampleExtractResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.lweModSwitchResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.lweKeySwitchResidues_eq`,
+  `Cslib.Crypto.RLWE.TFHE.lweKeySwitchResidues_zero_ct`,
+  `Cslib.Crypto.RLWE.TFHE.lweKeySwitchResidues_bks_zero`,
   `Cslib.Crypto.RLWE.TFHE.blindRotateAccWithResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.blindRotateAccResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.blindRotateResidues_eq`,
-  `Cslib.Crypto.RLWE.TFHE.pbsResidues_eq`:
-  exact agreement with the algebraic TFHE operations on canonical residue projections.
+  `Cslib.Crypto.RLWE.TFHE.pbsResidues_eq`,
+  `Cslib.Crypto.RLWE.TFHE.pbsResidues_q_zero`:
+  exact agreement with the algebraic TFHE operations on canonical residue projections, and `q = 0`
+  zero-ciphertext collapse of `pbsResidues`.
 * `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_lweAddResidues`,
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_lweSubResidues`,
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_lweNegResidues`,
@@ -103,9 +108,10 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_blindRotateResidues`,
   `Cslib.Crypto.RLWE.TFHE.computableInPolyTime_pbsResidues`:
   uniform polynomial-time Turing machine witnesses.
-* `Cslib.Crypto.RLWE.TFHE.rgswExternalProductResidues_bounds`,
-  `Cslib.Crypto.RLWE.TFHE.encCtResidues_length_le_of_bounds`:
-  length and residue-bound invariants for polynomial-time blind-rotation folds.
+* `Cslib.Crypto.RLWE.TFHE.rgswExternalProductResidues_bounds`:
+  length and residue-bound invariant for polynomial-time blind-rotation folds.
+* `Cslib.Crypto.RLWE.TFHE.lweCtResidues_injective`:
+  injectivity of `lweCtResidues` modulo nonzero `q`.
 
 ## References
 
@@ -306,6 +312,26 @@ theorem lwePhaseResidues_eq {n q : ℕ} [NeZero q] (s : Fin n → ZMod q) (ct : 
     ZMod.toNat_emod_eq_val]
   simp [LWECiphertext.phase]
 
+/-- `lwePhaseResidues` agrees with `LWECiphertext.phase` whenever `q = 0 → ct.mask = 0`
+(covering `0 < q`, `n = 0`, and zero-mask outputs at `q = 0` with arbitrary body). -/
+theorem lwePhaseResidues_eq_of_mask_eq_zero {n q : ℕ} (s : Fin n → ZMod q)
+    (ct : LWECiphertext n q) (h : q = 0 → ct.mask = 0) :
+    lwePhaseResidues q (polyResidues s) (lweCtResidues ct) = (ct.phase s).val := by
+  cases q with
+  | succ q' =>
+    have : NeZero (q' + 1) := ⟨Nat.succ_ne_zero q'⟩
+    exact lwePhaseResidues_eq s ct
+  | zero =>
+    have hm : ct.mask = 0 := h rfl
+    have hdot : (((List.replicate n 0).zip (polyResidues s)).map fun x => x.1 * x.2).sum = 0 :=
+      List.sum_eq_zero fun v hv => by
+        obtain ⟨⟨a, c⟩, hab, rfl⟩ := List.mem_map.mp hv
+        simp [List.eq_of_mem_replicate (List.of_mem_zip hab).1]
+    simp only [lwePhaseResidues, lweCtResidues, hm, polyResidues_zero, LWECiphertext.phase,
+      dotProduct, Pi.zero_apply, zero_mul, Finset.sum_const_zero, sub_zero, Nat.mod_zero]
+    rw [hdot]
+    simp
+
 /-- `lweLinCombResidues` agrees with `lweLinComb` on canonical residue pairs. -/
 theorem lweLinCombResidues_eq {n q k : ℕ} [NeZero q] (w : Fin k → ℤ)
     (cts : Fin k → LWECiphertext n q) :
@@ -480,6 +506,59 @@ theorem lweKeySwitchResidues_eq {d n q ℓ_ks : ℕ} [NeZero q] (b_ks : ℕ)
     simp [lweCtResidues, lweKeySwitch_body, Nat.mod_eq_of_lt (ZMod.val_lt _),
       ZMod.toNat_emod_eq_val]
 
+private theorem lweKeySwitchResidues_zero_of_digits (d n q b_ks ℓ_ks : ℕ)
+    (ksk : List (List (List ℕ × ℕ))) (m : List ℕ)
+    (hdig : ∀ j r, (((m.getD j 0 % q) >>> (r * b_ks)) % 2 ^ min (m.getD j 0 % q).size b_ks) % q =
+      0) :
+    lweKeySwitchResidues d n q b_ks ℓ_ks ksk (m, 0) = (List.replicate n 0, 0) := by
+  let es := ((List.range (min ksk.length d)).map fun j =>
+    let row := ksk.getD j []
+    let v := m.getD j 0 % q
+    (List.range (min row.length ℓ_ks)).map fun r =>
+      (((v >>> (r * b_ks)) % 2 ^ min v.size b_ks) % q, row.getD r ([], 0))).flatten
+  have he : ∀ x ∈ es, x.1 = 0 := fun x hx => by
+    obtain ⟨_, hm, hx⟩ := List.mem_flatten.mp hx
+    obtain ⟨j, _, rfl⟩ := List.mem_map.mp hm
+    dsimp only at hx
+    obtain ⟨r, _, hr⟩ := List.mem_map.mp hx
+    rw [← hr]
+    exact hdig j r
+  have hsum (f : ℕ × (List ℕ × ℕ) → ℕ) (hf : ∀ x ∈ es, x.1 = 0 → f x = 0) :
+      (es.map f).sum = 0 :=
+    List.sum_eq_zero fun y hy => by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hy
+      exact hf x hx (he x hx)
+  unfold lweKeySwitchResidues
+  dsimp only
+  apply Prod.ext
+  · refine List.ext_getElem (by simp) fun i _ _ => ?_
+    simp only [List.getElem_map, List.getElem_range, List.getElem_replicate]
+    rw [show _ = 0 from hsum _ fun ⟨dig, _, _⟩ _ h0 => by
+      dsimp only at h0
+      subst h0
+      simp]
+    simp
+  · rw [show _ = 0 from hsum _ fun ⟨dig, _, _⟩ _ h0 => by
+      dsimp only at h0
+      subst h0
+      simp]
+    simp
+
+/-- `lweKeySwitchResidues` maps the zero ciphertext `(List.replicate d 0, 0)` to
+`(List.replicate n 0, 0)` for arbitrary key, parameters, and modulus `q`. -/
+theorem lweKeySwitchResidues_zero_ct (d n q b_ks ℓ_ks : ℕ)
+    (ksk : List (List (List ℕ × ℕ))) :
+    lweKeySwitchResidues d n q b_ks ℓ_ks ksk (List.replicate d 0, 0) =
+      (List.replicate n 0, 0) :=
+  lweKeySwitchResidues_zero_of_digits d n q b_ks ℓ_ks ksk (List.replicate d 0) fun _ _ => by simp
+
+/-- `lweKeySwitchResidues` collapses any zero-body ciphertext to `(List.replicate n 0, 0)` when the
+decomposition base width `b_ks` is `0`. -/
+theorem lweKeySwitchResidues_bks_zero (d n q ℓ_ks : ℕ)
+    (ksk : List (List (List ℕ × ℕ))) (m : List ℕ) :
+    lweKeySwitchResidues d n q 0 ℓ_ks ksk (m, 0) = (List.replicate n 0, 0) :=
+  lweKeySwitchResidues_zero_of_digits d n q 0 ℓ_ks ksk m fun _ _ => by simp [Nat.mod_one]
+
 /-- `blindRotateAccWithResidues` agrees with `blindRotateAccWith` on canonical residue lists,
 guarding `0 < q` on `d ≠ 0 →` (holding unconditionally when `d = 0`). -/
 theorem blindRotateAccWithResidues_eq {d q ℓ n : ℕ} (hq : d ≠ 0 → 0 < q)
@@ -563,6 +642,21 @@ theorem pbsResidues_eq {d q ℓ ℓ_ks n : ℕ} [NeZero d] [NeZero q] (b_g b_ks 
   rw [lweModSwitchResidues_eq, hlen, lweCtResidues, blindRotateResidues_eq,
     sampleExtractResidues_eq, lweKeySwitchResidues_eq, pbs_eq]
 
+/-- At modulus `q = 0`, `pbsResidues` collapses to the zero ciphertext of length `ct.1.length`. -/
+theorem pbsResidues_q_zero (d b_g b_ks ℓ ℓ_ks : ℕ)
+    (bk : List (List (List ℕ × List ℕ) × List (List ℕ × List ℕ)))
+    (ksk : List (List (List ℕ × ℕ))) (lut : List ℕ) (ct : List ℕ × ℕ) :
+    pbsResidues d 0 b_g b_ks ℓ ℓ_ks bk ksk lut ct = (List.replicate ct.1.length 0, 0) := by
+  have hba : blindRotateResidues d 0 b_g ℓ bk
+      (lweModSwitchResidues 0 (2 * d) ct).1 (lweModSwitchResidues 0 (2 * d) ct).2 lut =
+      ([], []) := by
+    simp [blindRotateResidues, blindRotateAccResidues, blindRotateAccWithResidues]
+  have hse : sampleExtractResidues d 0 ([], []) = (List.replicate d 0, 0) := by
+    simp [sampleExtractResidues, sampleExtractAtResidues]
+  rw [pbsResidues]
+  dsimp only
+  rw [hba, hse, lweKeySwitchResidues_zero_ct]
+
 /-! ### 4. Uniform Polynomial-Time Turing Machine Witnesses -/
 
 private theorem blindRotateAcc_step_inv (d q b_g ℓ : ℕ) (hq : q ≠ 0)
@@ -572,18 +666,8 @@ private theorem blindRotateAcc_step_inv (d q b_g ℓ : ℕ) (hq : q ≠ 0)
     let out := rgswCMuxResidues d q b_g ℓ C acc rot
     out.1.length ≤ d ∧ out.2.length ≤ d ∧
       (∀ r ∈ out.1, r < q) ∧ (∀ r ∈ out.2, r < q) := by
-  have hadd (l₁ l₂ : List ℕ) (h₁ : l₁.length ≤ d) :
-      (addResidues q l₁ l₂).length ≤ d ∧ ∀ r ∈ addResidues q l₁ l₂, r < q :=
-    ⟨by simp only [addResidues, List.length_map, List.length_zip]
-        exact (Nat.min_le_left _ _).trans h₁,
-     fun r hr => by
-       rcases List.mem_map.mp hr with ⟨_, _, rfl⟩
-       exact Nat.mod_lt _ (Nat.pos_of_ne_zero hq)⟩
-  have h1 := hadd acc.1 (rgswExternalProductResidues d q b_g ℓ C
-    (ctSubResidues q rot acc)).1 hacc.1
-  have h2 := hadd acc.2 (rgswExternalProductResidues d q b_g ℓ C
-    (ctSubResidues q rot acc)).2 hacc.2.1
-  exact ⟨h1.1, h2.1, h1.2, h2.2⟩
+  exact ctAddResidues_bounds d q (fun _ => hq) acc
+    (rgswExternalProductResidues d q b_g ℓ C (ctSubResidues q rot acc)) ⟨hacc.1, hacc.2.1⟩
 
 /-- Both output coordinate lists of `rgswExternalProductResidues` have length at most `d` and
 every residue strictly below `q` whenever `d ≠ 0 → q ≠ 0`. -/
@@ -738,21 +822,6 @@ theorem computableInPolyTime_lweKeySwitchResidues {α : Type} {enc : α ↪ List
   unfold lweKeySwitchResidues
   realize_ppt
 
-/-- Encoded-length bound for an RLWE ciphertext accumulator with both coordinate lists of length at
-most `d` and every residue strictly below `q` (which forces `acc = ([], [])` when `q = 0`). -/
-theorem encCtResidues_length_le_of_bounds (d q : ℕ) (acc : List ℕ × List ℕ)
-    (hinv : acc.1.length ≤ d ∧ acc.2.length ≤ d ∧
-      (∀ r ∈ acc.1, r < q) ∧ (∀ r ∈ acc.2, r < q)) :
-    (encCtResidues acc).length ≤ 3 * (d * (2 * (encNat q).length + 1)) + 1 := by
-  have h1 := length_encList_le_mul encNat hinv.1 fun _ hr =>
-    length_encNat_mono (hinv.2.2.1 _ hr).le
-  have h2 := length_encList_le_mul encNat hinv.2.1 fun _ hr =>
-    length_encNat_mono (hinv.2.2.2 _ hr).le
-  have hprod : (encCtResidues acc).length ≤
-      2 * (encList encNat acc.1).length + 1 + (encList encNat acc.2).length := by
-    simp [encCtResidues, encProd_apply, List.length_append, length_delimit]
-  linarith
-
 /-- `blindRotateAccWithResidues` is computable in polynomial time with unary `d` and binary `q`,
 `b`, given a polynomial-time, bound-preserving CMux step `cmux`. -/
 theorem computableInPolyTime_blindRotateAccWithResidues {α : Type} {enc : α ↪ List Bool}
@@ -904,6 +973,15 @@ theorem computableInPolyTime_pbsResidues {α : Type} {enc : α ↪ List Bool}
         (bk x) (ksk x) (lut x) (ct x))
       enc encLWECtResidues := by
   realize_ppt [pbsResidues]
+
+/-- `lweCtResidues` is injective modulo nonzero `q`. -/
+theorem lweCtResidues_injective {n q : ℕ} [NeZero q] :
+    Function.Injective (lweCtResidues (n := n) (q := q)) := by
+  intro ct₁ ct₂ h
+  refine LWECiphertext.ext (funext fun i => ZMod.val_injective q ?_)
+    (ZMod.val_injective q (congrArg Prod.snd h))
+  have hm := congrArg (fun p : List ℕ × ℕ => p.1.getD i.val 0) h
+  simpa [lweCtResidues, polyResidues, i.isLt] using hm
 
 /-! ### 5. Concrete Nonzero and Boundary Witnesses -/
 
