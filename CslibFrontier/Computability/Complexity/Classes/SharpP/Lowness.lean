@@ -124,6 +124,8 @@ nondeterministic oracle-machine counting characterization is claimed.
 * [S. Fenner, L. Fortnow, S. Kurtz, *Gap-definable counting classes*][FennerFortnowKurtz1994]
 * [U. Schöning, *Probabilistic Complexity Classes and Lowness*][Schoening1989]
 * [L. Fortnow, *Counting Complexity*][Fortnow1997]
+* [T. Watson, *The Complexity of Estimating Min-Entropy*][Watson2012], revision 1,
+  Definition 2 and the proof of Theorem 11.
 -/
 
 @[expose] public section
@@ -378,9 +380,10 @@ private theorem sbp_rescale (u v b : ℕ) (hv : 0 < v) (hb : (v * v).size ≤ b)
     omega
 
 /-- Allowing the binary `SBP` threshold to query the verifier's oracle does not change the
-class. Direct argument in the verifier model: put `u = f + 1` and `v = k + 1` so `v` is
+class. This is a direct argument in the oracle verifier model, using threshold rescaling as in
+the proof of [Watson, Theorem 11][Watson2012]. Put `u = f + 1` and `v = k + 1` so `v` is
 positive even when `k = 0`. Squaring leaves room to scale `v²` into `[2^b, 2^(b+1))` for a
-polynomial `b` in the input length. Only the count `u²` needs the oracle-dependent multiplier. -/
+polynomial `b` in the input length. The multiplier enters the count, not the new threshold. -/
 theorem mem_SBPWithFixedTarget_iff_exists_oracle_threshold {L : Set α} :
     L ∈ SBPWithFixedTarget A enc ↔
       ∃ f ∈ SharpPWithOracle A enc, ∃ k : α → ℕ,
@@ -401,10 +404,9 @@ theorem mem_SBPWithFixedTarget_iff_exists_oracle_threshold {L : Set α} :
     hw.map_with (g := fun a z => 2 ^ (b a + 1 - (encNat z).length)) (by unfold b; fun_prop)
   refine ⟨_, SharpPWithOracle.mul_mem (SharpPWithOracle.mul_mem hu hu)
     (mem_SharpPWithOracle_of_polyTime hc), fun a => 2 ^ b a, by unfold b; fun_prop, fun a => ?_⟩
-  have he : (encNat (w a)).length = (w a).size := by
-    simp [encNat_apply, Nat.size_eq_bits_len]
-  have hr := sbp_rescale (f a + 1) (k a + 1) (b a) (Nat.succ_pos _) (he ▸ hb a)
-  simp only [Pi.mul_apply, Pi.add_apply, Pi.one_apply, c, he]
+  have hr := sbp_rescale (f a + 1) (k a + 1) (b a) (Nat.succ_pos _)
+    (length_encNat_eq_size (w a) ▸ hb a)
+  simp only [Pi.mul_apply, Pi.add_apply, Pi.one_apply, c, length_encNat_eq_size]
   obtain ⟨hy, hn⟩ := hL a
   exact ⟨fun ha => hr.1 (Nat.succ_le_succ (hy ha)), fun ha => hr.2 (by have := hn ha; omega)⟩
 
