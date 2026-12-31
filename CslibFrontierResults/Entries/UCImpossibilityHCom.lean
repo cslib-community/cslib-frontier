@@ -24,7 +24,7 @@ register_result "uc-impossibility-hcom" where
     Cslib.Crypto.Protocols.UC.HComImpossibility.eval_exec_real_corruptReceiverEnv,
     Cslib.Crypto.Protocols.UC.HComImpossibility.exec_fHCom_corruptReceiverEnv_eq,
     Cslib.Crypto.Protocols.UC.HComImpossibility.exec_real_corruptCommitterEnv_eq,
-    Cslib.Crypto.Protocols.UC.HComImpossibility.exec_real_corruptCommitterEnv_eq_exec_fcom,
+    Cslib.Crypto.Protocols.UC.HComImpossibility.exec_real_corruptCommitterEnv_eq_exec_fHCom,
     Cslib.Crypto.Protocols.UC.HComImpossibility.succProbability_exec_fHCom_corruptCommitterEnv,
     Cslib.Crypto.Protocols.UC.HComImpossibility.acceptProb_add_le_one_add_advantage,
     Cslib.Crypto.Protocols.UC.HComImpossibility.acceptProb_add_le_of_indistinguishableWithin,
@@ -60,7 +60,7 @@ register_result "uc-typedpush-impossibility-hcom" where
   theorems := [
     Cslib.Crypto.Protocols.UC.HComImpossibility.succProbability_typedPush_fHCom_corruptCommitter,
     Cslib.Crypto.Protocols.UC.HComImpossibility.acceptProb_add_le_typedPush_advantage,
-    Cslib.Crypto.Protocols.UC.HComImpossibility.not_typedPush_emulates_fHCom_of_extBounded,
+    Cslib.Crypto.Protocols.UC.HComImpossibility.not_typedPush_emulates_fHCom_of_envExtBounded,
     Cslib.Crypto.Protocols.UC.HComImpossibility.not_typedPush_emulates_fHCom
   ]
   review := .recorded
@@ -69,10 +69,12 @@ register_result "uc-typedpush-impossibility-hcom" where
     typed three-role pull-bridge embedding ucTypedPushSystem. Covers: (1) an unconditional \
     ideal-world C = {0} binding bound for all fuels and all simulators S0 (no \
     Machine.IsExtQueryBounded or fuel hypothesis needed, since timeouts map to false); (2) a \
-    concrete single-(kappa, id) trade-off using Machine.IsExtQueryBounded fuel for S1 and \
-    unconstrained ideal C = {0} fuel for S0; and (3) per-(C, Z) asymptotic impossibility \
-    theorems under external-query bounds alone or PolyBounded hypotheses (assuming eventually \
-    id < cap kappa and honest acceptance probabilities summing to at least 1 + c with c > 0). \
+    concrete single-(kappa, id) trade-off requiring only real fuel ucPullBridgeFuel 4 1 <= fuelR \
+    and unconstrained ideal fuels fuel1, fuel0 for arbitrary simulators S1, S0; and (3) per-(C, Z) \
+    asymptotic impossibility theorems under constant environment external-query bounds alone \
+    (arbitrary unbounded simulator S and per-(C, Z) fuel thresholds fuel0) or PolyBounded \
+    hypotheses (assuming eventually id < cap kappa and honest acceptance probabilities summing to \
+    at least 1 + c with c > 0). \
     Model boundaries: quantifies strictly over embedded pull-model components (ucEnvComp, \
     ucAdvComp, ucProtoComp), not arbitrary native push adversaries or environments; fixed two \
     parties, single session, static corruption, no setup; no equivalence with interactive Turing \
