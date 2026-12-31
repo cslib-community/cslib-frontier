@@ -14,7 +14,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.List.Extract
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.OrderStatistic
-import CslibFrontier.Foundations.Data.List.SortedCount
 import Mathlib.Data.Bool.Count
 
 /-!

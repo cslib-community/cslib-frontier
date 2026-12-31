@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Basic
 public import Mathlib.Order.Basic
+import CslibFrontier.Foundations.Data.List.Filter
 
 /-!
 # Ranks and blocks in sorted lists
@@ -47,15 +48,6 @@ theorem Pairwise.filter_eq_takeWhile {α : Type*} {p : α → Bool} {l : List α
     · rw [filter_cons_of_pos ha, takeWhile_cons_of_pos ha, ih h.2]
     · rw [filter_cons_of_neg ha, takeWhile_cons_of_neg ha]
       exact filter_eq_nil_iff.mpr fun b hb hpb => ha (h.1 b hb hpb)
-
-/-- Where does a cut at position `i` go under stable filtering? Drop exactly the retained
-entries before the cut. This works even if the entry at the cut is discarded or `i` is past
-the end. Taking the head locates a retained entry, while cutting a prefix routes a slice. -/
-theorem filter_drop_eq_drop_countP {α : Type*} (xs : List α) (p : α → Bool) (i : ℕ) :
-    (xs.drop i).filter p = (xs.filter p).drop ((xs.take i).countP p) := by
-  have split : xs.filter p = (xs.take i).filter p ++ (xs.drop i).filter p := by
-    rw [← filter_append, take_append_drop]
-  rw [split, countP_eq_length_filter, drop_left]
 
 /-- Among the entries satisfying `p`, entry `r` is preceded by exactly the matching entries of
 `l.take r`. -/
