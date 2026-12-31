@@ -201,7 +201,7 @@ private theorem isIntegral_rename_succ_quot_of_varChange {K : Type u} [Field K] 
     u.unit⁻¹.val • MvPolynomial.finSuccEquiv K m (NoetherNormalization.varChange f f)
   have hp_monic : p.Monic := Polynomial.monic_of_isUnit_leadingCoeff_inv_smul u
   let eF : MvPolynomial (Fin (m + 1)) K →+* Polynomial (MvPolynomial (Fin m) K) :=
-    (MvPolynomial.finSuccEquiv K m : MvPolynomial (Fin (m + 1)) K →+* _)
+    (MvPolynomial.finSuccEquiv K m).toRingHom
   let J' : Ideal (Polynomial (MvPolynomial (Fin m) K)) := J.map eF
   have hp_mem : p ∈ J' :=
     Submodule.smul_of_tower_mem _ u.unit⁻¹.val (Ideal.mem_map_of_mem eF hfJ)
@@ -222,9 +222,8 @@ private theorem isIntegral_rename_succ_quot_of_varChange {K : Type u} [Field K] 
       AlgEquiv.apply_symm_apply, hom1, Algebra.ofId_apply, Ideal.Quotient.mkₐ_eq_mk,
       MvPolynomial.rename_X, e0]
     change Ideal.Quotient.mk J' (Polynomial.C (MvPolynomial.X j)) =
-      Ideal.quotientEquivAlg J J' (MvPolynomial.finSuccEquiv K m) rfl
-        (Ideal.Quotient.mk J (MvPolynomial.X (Fin.succ j)))
-    rw [Ideal.quotientEquivAlg_mk, MvPolynomial.finSuccEquiv_X_succ]
+      Ideal.Quotient.mk J' (MvPolynomial.finSuccEquiv K m (MvPolynomial.X (Fin.succ j)))
+    rw [MvPolynomial.finSuccEquiv_X_succ]
   intro y
   obtain ⟨q, hq_monic, hq_eval⟩ := h1_int (e0 y)
   refine ⟨q, hq_monic, ?_⟩

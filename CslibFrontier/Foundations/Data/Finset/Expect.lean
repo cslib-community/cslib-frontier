@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Powerset
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Module.Rat
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Fintype.Fin
 
