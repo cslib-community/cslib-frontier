@@ -144,6 +144,7 @@ private theorem haifaWeighted_P_step_map {H B S : Type}
   have hs1 := hg (f p, F (f p)) (heq ▸ by simp) hq.1 hq.2
   rwa [hcons_eq hq.1, pow_succ, ← mul_assoc] at hs1
 
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaWeighted_P_step {H B S : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} (f : HAIFAQuery H B S K → H) (p : HAIFAQuery H B S K)
@@ -199,7 +200,8 @@ theorem haifaWeighted_P_step {H B S : Type}
                   rfl hc.2.1.cacheF_nodup (by simp [hcm]) hleaf.2.1 hleaf.2.2.1 hleaf.2.2.2
                 have hlen_eq : ({ st with table := (p, y) :: st.table }).table.length +
                     haifaPending iv finalBlock { st with table := (p, y) :: st.table } =
-                    st.table.length + haifaPending iv finalBlock st := by simp; omega
+                    st.table.length + haifaPending iv finalBlock st := by
+                  simp only [List.length_cons]; omega
                 rw [← hlen_eq]
                 exact hg _ (heq ▸ by simp) h.1 h.2
               · exact zero_le
@@ -215,6 +217,7 @@ theorem haifaWeighted_P_step {H B S : Type}
           (by simp [haifaPhase1Handler, hlu, hctr, hfb])
           (fun _ => haifaStepOffPath_weight_eq hc.2.1 (Or.inr ⟨len, hctr, Or.inl hfb⟩)) hg
 
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaWeighted_H_step {H B S : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} (f : HAIFAQuery H B S K → H) (sm : S × HAIFAMsg B K)
@@ -257,6 +260,7 @@ theorem haifaWeighted_H_step {H B S : Type}
 /-! ### Phase 2 and full coupled weighted consistency -/
 
 open scoped Classical in
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaPhase2EncodeBlocks_weighted {H B S : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} (f : HAIFAQuery H B S K → H)
@@ -296,7 +300,8 @@ theorem haifaPhase2EncodeBlocks_weighted {H B S : Type}
       (fun y hy1 ⟨hycons, _⟩ => by
         obtain ⟨_, hywalk, _⟩ := haifaPhase2BlockStep_preserves_goodInv hi hpl hc.2.1
           hpref hy1 hycons.1
-        exact ih (by simp [hpl]) (by simp at hle; omega) y.1 y.2 hycons hywalk
+        exact ih (by simp [hpl]) (by simp only [List.length_cons] at hle; omega)
+          y.1 y.2 hycons hywalk
           fun x hx2 hxcons =>
             hg x ((PMF.mem_support_bind_iff _ _ _).mpr ⟨y, hy1, hx2⟩) hxcons)).trans ?_
     simpa only [StateT.run, one_mul] using
@@ -305,6 +310,7 @@ theorem haifaPhase2EncodeBlocks_weighted {H B S : Type}
         (fun _ _ _ _ => by rw [one_mul])
 
 open scoped Classical in
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaPhase2Encode_weighted {H B S : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} (f : HAIFAQuery H B S K → H)
@@ -341,6 +347,7 @@ theorem haifaPhase2Encode_weighted {H B S : Type}
   exact haifaPhase2EncodeBlocks_weighted f (pref := []) (i := 0) rfl
     (by simpa using sm.2.property) iv st hc rfl _ fun _ _ _ => le_rfl
 
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaPhase2All_weighted {H B S : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     {iv : H} {finalBlock : B} (f : HAIFAQuery H B S K → H)
@@ -396,6 +403,7 @@ theorem haifaPhase2All_weighted {H B S : Type}
     exact haifaPhase2Encode_weighted f sm st hc
 
 open scoped Classical in
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaCoupled_weighted_init {H B S : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S] {K : ℕ}
     (iv : H) (finalBlock : B)

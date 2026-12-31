@@ -216,7 +216,7 @@ private theorem haifaGoodInv_walk_tree {H B S : Type}
     rw [Option.bind_eq_some_iff] at hw
     obtain ⟨u, hu, hl⟩ := hw
     obtain ⟨_, htu⟩ := ih hu
-    refine ⟨by simp; omega, ?_⟩
+    refine ⟨by simp only [List.length_append, List.length_singleton]; omega, ?_⟩
     simpa [List.length_append] using hinv.tree_step s u ⟨a.length, ha⟩ a b v htu hl
 
 private theorem haifaFresh_tree_none {H B S : Type}
@@ -403,8 +403,7 @@ theorem haifaGoodInv_cons_blockOnPath {H B S : Type}
     {p : HAIFAQuery H B S K} {i : Fin K} {pref : List B} {y : H}
     (hp : st.table.lookup p = none) (hctr : p.ctr = .block i)
     (htp : st.tree (p.salt, p.cv, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) = some pref)
-    (hfresh : ¬haifaTouched st.table p.salt i y)
-    (hs' : (haifaStepBlockOnPath st p i pref y).bad = false) :
+    (hfresh : ¬haifaTouched st.table p.salt i y) :
     HAIFAGoodInv iv finalBlock (haifaStepBlockOnPath st p i pref y) := by
   have hy_tree := haifaFresh_tree_none hinv hfresh
   have hupd := @haifaUpdateTree_eq_some_iff H B S _ _ K st.tree p i pref y hy_tree
@@ -895,7 +894,7 @@ theorem haifaPhase1_preserves_goodInv {H B S : Type} {K : ℕ}
     · have hfr : ¬haifaTouched st.table p.salt i a := by
         rw [← haifaTouchedBool_eq_true_iff]
         simp only [haifaStepBlockOnPath, Bool.or_eq_false_iff] at hs'; simp [hs'.2]
-      exact haifaGoodInv_cons_blockOnPath hinv hl hct ht hfr hs'
+      exact haifaGoodInv_cons_blockOnPath hinv hl hct ht hfr
     · exact (haifaGoodInv_cons_leaf hinv hl hct hfb ht hinv.cacheF_nodup hc (fun _ _ => rfl)).1
     · exact (haifaGoodInv_cons_leaf hinv hl hct hfb ht
         (List.pairwise_cons.mpr
@@ -998,7 +997,8 @@ theorem haifaPhase2EncodeBlocks_preserves_goodInv {H B S : Type} {K : ℕ}
         hxbad)
     obtain ⟨hyinv, hywalk, hycf⟩ :=
       haifaPhase2BlockStep_preserves_goodInv hi hpl hinv hpref hy1 hybad
-    obtain ⟨hxinv, hxwalk, hxcf⟩ := ih (by simp [hpl]) (by simp at hle; omega) hyinv hywalk hy2
+    obtain ⟨hxinv, hxwalk, hxcf⟩ :=
+      ih (by simp [hpl]) (by simp only [List.length_cons] at hle; omega) hyinv hywalk hy2
     exact ⟨hxinv, by simpa [List.append_assoc] using hxwalk, hxcf.trans hycf⟩
 
 theorem haifaPhase2Encode_preserves_goodInv {H B S : Type} {K : ℕ}

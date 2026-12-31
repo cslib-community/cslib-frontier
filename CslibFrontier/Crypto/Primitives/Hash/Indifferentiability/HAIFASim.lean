@@ -342,99 +342,34 @@ theorem haifaPhase1_P_support_cases {H B S : Type} {K : ℕ}
         supp_cases hmem
         exact Or.inr (Or.inr (Or.inr ⟨rfl, rfl, Or.inr ⟨len, rfl, Or.inl hfb⟩⟩))
 
-private theorem haifaPhase1_map_state_P_final {H B S : Type} {K : ℕ}
-    [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
-    (iv : H) (finalBlock : B) (p : HAIFAQuery H B S K) (st : HAIFACoupledState H B S K)
-    (len : Fin (K + 1)) (hlu : st.table.lookup p = none) (hctr : p.ctr = .final len) :
-    (haifaPhase1Handler finalBlock (.inr (.inr p)) st).map
-        (fun x => (x.1, (RandomOracle.ofList x.2.cacheF,
-          HAIFASimState.mk x.2.table x.2.tree))) =
-      ((interpret (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-        (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)))
-        ((simHAIFA iv finalBlock).sim p ⟨st.table, st.tree⟩)).run
-          (RandomOracle.ofList st.cacheF)).map fun ((r, s'), f') => (r, (f', s')) := by
-  unfold haifaPhase1Handler simHAIFA; dsimp only; simp only [hlu, hctr]
-  by_cases hfb : p.block = finalBlock
-  · simp only [hfb, ↓reduceIte]
-    cases htr : st.tree (p.salt, p.cv, len) with
-    | none =>
-      simp only [haifaStepOffPath, interp_norm, ProbComp.eval_uniform, pmf_norm]; rfl
-    | some pref =>
-      by_cases hlen : pref.length ≤ K
-      · simp only [hlen, ↓reduceDIte, interp_norm, pmf_norm]
-        cases hc : st.cacheF.lookup (p.salt, ⟨pref, hlen⟩) with
-        | some y =>
-          dsimp only [StateT.run]
-          rw [RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype H)
-            (RandomOracle.ofList st.cacheF) (p.salt, ⟨pref, hlen⟩) y hc]
-          simp only [pmf_norm]
-        | none =>
-          dsimp only [StateT.run]
-          rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
-            (RandomOracle.ofList st.cacheF) (p.salt, ⟨pref, hlen⟩) hc]
-          simp only [haifaStepLeafMiss, pmf_norm]
-          congr 1 with y : 1
-          exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF _ y) rfl)
-      · simp only [hlen, ↓reduceDIte, haifaStepOffPath, interp_norm,
-          ProbComp.eval_uniform, pmf_norm]; rfl
-  · simp only [hfb, ↓reduceIte, haifaStepOffPath, interp_norm, ProbComp.eval_uniform, pmf_norm]
-    rfl
-
-private theorem haifaPhase1_map_state_P {H B S : Type} {K : ℕ}
-    [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
-    (iv : H) (finalBlock : B) (p : HAIFAQuery H B S K) (st : HAIFACoupledState H B S K) :
-    (haifaPhase1Handler finalBlock (.inr (.inr p)) st).map
-        (fun x => (x.1, (RandomOracle.ofList x.2.cacheF,
-          HAIFASimState.mk x.2.table x.2.tree))) =
-      ((interpret (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-        (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)))
-        ((simHAIFA iv finalBlock).sim p ⟨st.table, st.tree⟩)).run
-          (RandomOracle.ofList st.cacheF)).map fun ((r, s'), f') => (r, (f', s')) := by
-  cases hlu : st.table.lookup p with
-  | some y => unfold haifaPhase1Handler simHAIFA; simp [hlu, PMF.pure_map]
+private theorem haifaPhase1_map_ro {H B S : Type} {K : ℕ}
+    [Fintype H] [Nonempty H] [DecidableEq B] [DecidableEq S]
+    (st : HAIFACoupledState H B S K) (sm : S × HAIFAMsg B K)
+    (mkT : H → List (HAIFAQuery H B S K × H))
+    (updHit updMiss : H → HAIFACoupledState H B S K)
+    (hHit : ∀ y, (updHit y).cacheF = st.cacheF ∧ (updHit y).table = mkT y ∧
+      (updHit y).tree = st.tree)
+    (hMiss : ∀ y, (updMiss y).cacheF = (sm, y) :: st.cacheF ∧ (updMiss y).table = mkT y ∧
+      (updMiss y).tree = st.tree) :
+    ((match st.cacheF.lookup sm with
+      | some y => PMF.pure (y, updHit y)
+      | none => (PMF.uniformOfFintype H).map fun y => (y, updMiss y)).map
+      fun x : H × HAIFACoupledState H B S K =>
+        (x.1, (RandomOracle.ofList x.2.cacheF, HAIFASimState.mk x.2.table x.2.tree))) =
+    (RandomOracle.answer (fun _ => PMF.uniformOfFintype H) sm
+      (RandomOracle.ofList st.cacheF)).map fun (r, f') =>
+        (r, (f', HAIFASimState.mk (mkT r) st.tree)) := by
+  cases hc : st.cacheF.lookup sm with
+  | some z =>
+    rw [RandomOracle.answer_of_some _ _ sm z hc]
+    obtain ⟨h1, h2, h3⟩ := hHit z
+    simp only [pmf_norm, h1, h2, h3]
   | none =>
-    cases hctr : p.ctr with
-    | final len => exact haifaPhase1_map_state_P_final iv finalBlock p st len hlu hctr
-    | block i =>
-      unfold haifaPhase1Handler simHAIFA; dsimp only; simp only [hlu, hctr]
-      cases htr : st.tree (p.salt, p.cv, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) with
-      | some pref =>
-        simp only [haifaStepBlockOnPath, haifaUpdateTree, interp_norm,
-          ProbComp.eval_uniform, pmf_norm]; rfl
-      | none =>
-        simp only [haifaStepOffPath, interp_norm, ProbComp.eval_uniform, pmf_norm]; rfl
-
-private theorem haifaPhase1_map_state {H B S : Type} {K : ℕ}
-    [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
-    (iv : H) (finalBlock : B)
-    (D : IndiffDistinguisher (S × HAIFAMsg B K) H (HAIFAQuery H B S K) H) :
-    ((interpret (haifaPhase1Handler finalBlock) D).run (haifaCoupledInit iv)).map
-        (fun (a, st) => (a, (RandomOracle.ofList st.cacheF,
-          HAIFASimState.mk st.table st.tree))) =
-      (interpret (indiffIdealHandler (indiffLazyUniformRO (S × HAIFAMsg B K) H)
-        (simHAIFA iv finalBlock)) D).run
-        (fun _ => none, (simHAIFA iv finalBlock).init) := by
-  refine run_interpret_map_state _ _
-    (fun st : HAIFACoupledState H B S K =>
-      (RandomOracle.ofList st.cacheF, HAIFASimState.mk st.table st.tree))
-    (fun q st => ?_) D (haifaCoupledInit iv)
-  rcases q with n | (sm | p)
-  · simp only [haifaPhase1Handler, indiffIdealHandler, sumHandler, StateT.lift, PMF.map,
-      pmf_norm]; rfl
-  · unfold haifaPhase1Handler indiffIdealHandler
-    dsimp only [sumHandler, indiffLazyUniformRO]
-    cases hc : st.cacheF.lookup sm with
-    | some z =>
-      rw [RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype H)
-        (RandomOracle.ofList st.cacheF) sm z hc]
-      simp only [pmf_norm]; rfl
-    | none =>
-      rw [RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype H)
-        (RandomOracle.ofList st.cacheF) sm hc]
-      simp only [haifaStepHMiss, pmf_norm]
-      congr 1 with z : 1
-      exact Prod.ext rfl (Prod.ext (RandomOracle.ofList_cons st.cacheF sm z) rfl)
-  · exact haifaPhase1_map_state_P iv finalBlock p st
+    rw [RandomOracle.answer_of_none _ _ sm hc]
+    simp only [pmf_norm]
+    congr 1 with z : 1
+    obtain ⟨h1, h2, h3⟩ := hMiss z
+    rw [h1, h2, h3, RandomOracle.ofList_cons]
 
 /-- The first marginal of `haifaCoupledRun` equals the ideal indifferentiability game. -/
 theorem haifaCoupledRun_map_fst {H B S : Type} {K : ℕ}
@@ -445,8 +380,58 @@ theorem haifaCoupledRun_map_fst {H B S : Type} {K : ℕ}
       indiffIdealGame (indiffLazyUniformRO (S × HAIFAMsg B K) H) (simHAIFA iv finalBlock) D := by
   unfold haifaCoupledRun haifaCoupledFrom indiffIdealGame
   rw [indiffCoupledFrom_map_fst _ fun st₁ => (haifaPhase2All iv finalBlock st₁.hQueries).run st₁]
-  have h := congrArg (PMF.map Prod.fst) (haifaPhase1_map_state iv finalBlock D)
-  simpa only [indiffLazyUniformRO, pmf_norm] using h
+  simp only [indiffLazyUniformRO, pmf_norm]
+  let phi (st : HAIFACoupledState H B S K) :=
+    (RandomOracle.ofList st.cacheF, HAIFASimState.mk st.table st.tree)
+  refine (PMF.map_comp (fun x : Bool × HAIFACoupledState H B S K => (x.1, phi x.2)) _
+    Prod.fst).symm.trans (congrArg (PMF.map Prod.fst)
+      (run_interpret_map_state _ _ phi (fun q st => ?_) D (haifaCoupledInit iv)))
+  rcases q with n | (sm | p)
+  · simp only [haifaPhase1Handler, indiffIdealHandler, sumHandler, StateT.lift, PMF.map, pmf_norm]
+    rfl
+  · unfold haifaPhase1Handler indiffIdealHandler
+    dsimp only [sumHandler, indiffLazyUniformRO]
+    exact haifaPhase1_map_ro st sm (fun _ => st.table)
+      (fun _ => { st with hQueries := sm :: st.hQueries }) (haifaStepHMiss st sm)
+      (fun _ => ⟨rfl, rfl, rfl⟩) (fun _ => ⟨rfl, rfl, rfl⟩)
+  · change
+        (haifaPhase1Handler finalBlock (.inr (.inr p)) st).map
+          (fun x => (x.1, (RandomOracle.ofList x.2.cacheF,
+            HAIFASimState.mk x.2.table x.2.tree))) =
+        ((interpret (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
+          (RandomOracle.answer (fun _ => PMF.uniformOfFintype H)))
+          ((simHAIFA iv finalBlock).sim p ⟨st.table, st.tree⟩)).run
+            (RandomOracle.ofList st.cacheF)).map fun ((r, s'), f') => (r, (f', s'))
+    unfold haifaPhase1Handler simHAIFA; dsimp only
+    cases hlu : st.table.lookup p with
+    | some y => simp [PMF.pure_map]
+    | none =>
+      cases hctr : p.ctr with
+      | block i =>
+        cases htr : st.tree (p.salt, p.cv, ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩) <;>
+          simp only [htr, haifaStepBlockOnPath, haifaStepOffPath, haifaUpdateTree,
+            interp_norm, ProbComp.eval_uniform, pmf_norm] <;> rfl
+      | final len =>
+        by_cases hfb : p.block = finalBlock
+        · simp only [hfb, ↓reduceIte]
+          cases htr : st.tree (p.salt, p.cv, len) with
+          | none =>
+            simp only [haifaStepOffPath, interp_norm, ProbComp.eval_uniform, pmf_norm]
+            rfl
+          | some pref =>
+            by_cases hlen : pref.length ≤ K
+            · simp only [hlen, ↓reduceDIte, interp_norm, pmf_norm]
+              simpa only [StateT.run, PMF.map, pmf_norm] using
+                haifaPhase1_map_ro st (p.salt, ⟨pref, hlen⟩) (fun y => (p, y) :: st.table)
+                  (fun y => { st with table := (p, y) :: st.table })
+                  (haifaStepLeafMiss st p (p.salt, ⟨pref, hlen⟩))
+                  (fun _ => ⟨rfl, rfl, rfl⟩) (fun _ => ⟨rfl, rfl, rfl⟩)
+            · simp only [hlen, ↓reduceDIte, haifaStepOffPath, interp_norm,
+                ProbComp.eval_uniform, pmf_norm]
+              rfl
+        · simp only [hfb, ↓reduceIte, haifaStepOffPath, interp_norm,
+            ProbComp.eval_uniform, pmf_norm]
+          rfl
 
 /-! ### Salt-bucket accounting and exact birthday bad-event bounds -/
 
@@ -494,6 +479,7 @@ private theorem haifaFilterMap_hitVal_le {H B S : Type} {K : ℕ}
       simp only [hsalt, hs, ↓reduceIte, List.length_cons]
       exact Nat.succ_le_succ ih
 
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaTouched_bad_le {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq S]
     (inBucket : S → Bool) (T : List (HAIFAQuery H B S K × H))
@@ -620,9 +606,6 @@ private theorem choose_two_sub_mono {a b : ℕ} (m : ℕ) (hab : a ≤ b) :
   induction m with
   | zero => simp
   | succ m' ih =>
-    have h1 := choose_two_step (a + m') 0
-    have h2 := choose_two_step (b + m') 0
-    simp only [add_zero, Nat.zero_add] at h1 h2
     have ha1 := Nat.choose_le_choose 2 (Nat.le_add_right a m')
     have hb1 := Nat.choose_le_choose 2 (Nat.le_add_right b m')
     have hs1 : (a + (m' + 1)).choose 2 = (a + m').choose 2 + (a + m') := by
@@ -646,8 +629,10 @@ private theorem haifaPhase2Steps_grow_bucket {H B S : Type} {K : ℕ}
     supp_cases hy [haifaPhase2Steps, StateT.run_bind] with ⟨z, hz, hrest⟩
     have h1 := (haifaPhase1_P_grow_bucket finalBlock inBucket ⟨h, bc.1, s, bc.2⟩ s0 hz).1
     have h2 := ih z.1 z.2 hrest
-    cases hsb : inBucket s <;> simp [hsb] at h1 h2 ⊢ <;> omega
+    cases hsb : inBucket s <;> simp only [hsb, Bool.false_eq_true, ↓reduceIte,
+      List.length_cons] at h1 h2 ⊢ <;> omega
 
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaPhase2Steps_bad_bucket {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (finalBlock : B) (inBucket : S → Bool) (badFn : HAIFACoupledState H B S K → Bool)
@@ -683,6 +668,7 @@ theorem haifaPhase2Steps_bad_bucket {H B S : Type} {K : ℕ}
       · simp [k, hsb]
       · simp only [k, hsb, ↓reduceIte]; rw [choose_two_step t m]
 
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaPhase2All_bad_bucket {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (iv : H) (finalBlock : B) (inBucket : S → Bool)
@@ -771,7 +757,7 @@ private theorem haifaCoupled_bad_bucket_le {H B S : Type} {K : ℕ}
       rw [hhq.1, hhq.2, List.map_cons, List.sum_cons,
         show t + a + (haifaBucketHCost inBucket sm + L) =
           t + (a + Sum.elim (fun _ => 0) (haifaBucketCost inBucket) (.inr (.inl sm))) + L by
-            simp [haifaBucketCost]; omega]
+            simp only [Sum.elim_inr, haifaBucketCost]; omega]
     · set k := if inBucket p.salt then 1 else 0
       refine (PMF.toOuterMeasure_bind_le_add _ _ {x | badFn x.2 = true} _
         (((t + k + a + L).choose 2 - (t + k).choose 2 : ℕ) * (Fintype.card H : ℝ≥0∞)⁻¹)
@@ -790,6 +776,7 @@ private theorem haifaCoupled_bad_bucket_le {H B S : Type} {K : ℕ}
             show t + (a + 1) + L = t + (a + L + 1) by omega, choose_two_step t (a + L)]
 
 /-- Global birthday bad-event bound `Q.choose 2 / |H|` for `haifaCoupledRun`. -/
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaCoupledRun_bad_le {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (iv : H) (finalBlock : B)
@@ -813,6 +800,7 @@ theorem haifaCoupledRun_bad_le {H B S : Type} {K : ℕ}
   simpa [haifaCoupledRun, haifaCoupledInit, haifaBucketLen] using h
 
 /-- Per-salt birthday bad-event bound `(qSalt s).choose 2 / |H|` for salt `s`. -/
+-- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)
 theorem haifaCoupledRun_bad_salt_le {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
     (iv : H) (finalBlock : B) (s : S)
