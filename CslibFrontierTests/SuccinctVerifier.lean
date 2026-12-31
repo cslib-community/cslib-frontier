@@ -147,6 +147,10 @@ section RepresentationBridge
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
 open Cslib.Complexity.MIP (Succinct3CNFInstance Succinct3SAT)
 
+example : (TruthTable3SATCode.mk 10 ([(.not, [0])], [10])).parseCircuit.isSome := by
+  apply (TruthTable3SATCode.isSome_parseCircuit_iff _).mpr
+  simp [TruthTable3SATCode.width, Program.IsCodeFrom]
+
 private def oneClauseDecoder : Circuit signature 0 (3 * (1 + 1)) :=
   Circuit.pi fun _ => Circuit.oneGate (.const true) Fin.elim0
 

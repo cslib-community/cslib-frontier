@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Decoding
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SuccinctDecoder
 public import CslibFrontier.Computability.Complexity.Reduction
@@ -17,7 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.BinaryOrder
 public import Mathlib.Computability.Language
 import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
-import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
+import CslibFrontier.Computability.Circuit.Boolean.Decoding
 import CslibFrontier.Computability.Circuit.Boolean.MuxTreeCode
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.Evaluation
@@ -32,9 +31,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Prefix
+import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.OfFn
 
 /-!
 # A single-output truth-table language for succinct 3-SAT
@@ -46,6 +48,7 @@ per `d`-bit clause address. The record's first `3 * (d + 1)` bits describe three
 has a little-endian `d`-bit variable label followed by the value the variable must take (`true`
 for a positive literal). The remaining bits of each record are ignored, even when nonzero.
 The circuit code has unary input arity and at most the cube of that arity many gates.
+Its single designated output must be a gate wire, not an input wire.
 
 ## Main definitions
 
@@ -60,6 +63,7 @@ The circuit code has unary input arity and at most the cube of that arity many g
 
 ## Main results
 
+* `TruthTable3SATCode.isSome_parseCircuit_iff`: the syntax and format conditions for acceptance.
 * `TruthTable3SAT.parseTable_lexTruthTable`: parsing a circuit's table agrees with expanding
   its typed clause decoder.
 * `TruthTable3SAT.toDecoderCode_code`: a raw-code construction implements that specialization.
@@ -126,11 +130,32 @@ private def formatCheck (x : TruthTable3SATCode) : Bool :=
     x.code.1.all (fun gate => isAndOrNot gate.1) &&
     x.code.2.all (fun wire => decide (x.inputBits ≤ wire))
 
-/-- Parse a circuit in the chosen format. The circuit parser also checks gate arities, backward
-references, the single output count, and its wire bound. -/
+/-- Parse an AND/OR/NOT circuit with even arity, sufficient field width, a cubic gate bound, and
+one gate wire as output. The circuit parser checks gate arities and all wire references. -/
 def parseCircuit (x : TruthTable3SATCode) :
     Option (Circuit signature (x.width + x.width) 1) :=
   if x.formatCheck = true then Circuit.ofCode (x.width + x.width) 1 x.code else none
+
+/-- A raw description parses exactly when it has the chosen format and well-scoped circuit code. -/
+theorem isSome_parseCircuit_iff (x : TruthTable3SATCode) :
+    x.parseCircuit.isSome ↔
+      x.inputBits = x.width + x.width ∧ 5 ≤ x.width ∧
+      x.code.1.length ≤ x.inputBits ^ 3 ∧
+      (∀ gate ∈ x.code.1, gate.1 = .not ∨ gate.1 = .and ∨ gate.1 = .or) ∧
+      Program.IsCodeFrom signature x.inputBits 0 x.code.1 ∧ x.code.2.length = 1 ∧
+      (∀ w ∈ x.code.2, x.inputBits ≤ w) ∧
+      (∀ w ∈ x.code.2, w < x.inputBits + x.code.1.length) := by
+  have hb (op : Op) : isAndOrNot op = true ↔ op = .not ∨ op = .and ∨ op = .or := by
+    cases op <;> simp [isAndOrNot]
+  have hp : x.parseCircuit.isSome ↔ x.formatCheck = true ∧
+      (Circuit.ofCode (σ := signature) (x.width + x.width) 1 x.code).isSome := by
+    by_cases h : x.formatCheck = true <;> simp [parseCircuit, h]
+  rw [hp, Circuit.isSome_ofCode_iff]
+  by_cases h : x.inputBits = x.width + x.width
+  · simp only [formatCheck, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, hb, h,
+      pow_succ, pow_zero, Nat.one_mul, true_and]
+    tauto
+  · simp [formatCheck, h]
 
 private theorem formatCheck_of_parseCircuit_eq_some {x : TruthTable3SATCode}
     {C : Circuit signature (x.width + x.width) 1} (h : x.parseCircuit = some C) :
@@ -148,10 +173,8 @@ theorem code_of_parseCircuit_eq_some {x : TruthTable3SATCode}
 /-- A parsed circuit has enough input bits to address every literal field. -/
 theorem five_le_width_of_parseCircuit {x : TruthTable3SATCode}
     {C : Circuit signature (x.width + x.width) 1} (h : x.parseCircuit = some C) :
-    5 ≤ x.width := by
-  have hg := formatCheck_of_parseCircuit_eq_some h
-  simp only [formatCheck, Bool.and_eq_true, decide_eq_true_eq] at hg
-  tauto
+    5 ≤ x.width :=
+  (x.isSome_parseCircuit_iff.mp (by simp only [h, Option.isSome_some])).2.1
 
 open ComputableInPolyTime in
 /-- Testing whether a raw description parses takes polynomial time in its serialized length. -/
@@ -331,41 +354,30 @@ theorem parseTable_lexTruthTable {d : ℕ} (hd : 5 ≤ d) (C : Circuit signature
 private def fieldWire (d r : ℕ) : ℕ := 2 * d - (r + 1)
 
 private theorem getD_blockInput_field {d i : ℕ} (c f : Fin (2 ^ d)) (hi : i < d) :
-    (List.ofFn (blockInput c f ∘ Fin.cast (two_mul d))).getD (fieldWire d i) false =
+    (List.ofFn fun j => blockInput c f (Fin.cast (two_mul d) j)).getD (fieldWire d i) false =
       f.val.testBit i := by
-  let j := Fin.natAdd d (Fin.rev (⟨i, hi⟩ : Fin d))
-  have hj : j.val = fieldWire d i := by
-    simp only [j, fieldWire, Fin.val_natAdd, Fin.val_rev]
-    omega
-  have hj' : j.val < (List.ofFn (blockInput c f ∘ Fin.cast (two_mul d))).length := by
-    simp only [List.length_ofFn]
-    have := j.isLt
-    omega
-  rw [← hj, List.getD_eq_getElem _ _ hj', List.getElem_ofFn]
-  have hcast : Fin.cast (two_mul d) ⟨j.val, by simpa only [List.length_ofFn] using hj'⟩ = j :=
-    Fin.ext rfl
-  rw [Function.comp_apply, hcast]
-  simp only [j, blockInput, Fin.append_right, BitString.highBits_apply_testBit f.isLt, Fin.rev_rev]
+  have hl : ¬fieldWire d i < d := by unfold fieldWire; omega
+  have hr : fieldWire d i - d < d := by unfold fieldWire; omega
+  rw [← List.ofFn_congr (two_mul d).symm (blockInput c f), blockInput, List.ofFn_fin_append,
+    List.getD_ofFn_append, dite_eq_right hl, dite_eq_left hr,
+    BitString.highBits_apply_testBit f.isLt]
+  apply congrArg (f.val.testBit)
+  simp only [Fin.val_rev, fieldWire]
+  omega
 
 private theorem decoderInput_blockInput {d q : ℕ} (hq : q ≤ d)
     (c : BitString d) (f : Fin (2 ^ d)) :
     ((List.range q).map fun i =>
-      (List.ofFn (blockInput (BitString.equivFin d c) f ∘ Fin.cast (two_mul d))).getD
+      (List.ofFn fun j => blockInput (BitString.equivFin d c) f (Fin.cast (two_mul d) j)).getD
         (d - (i + 1)) false) = List.ofFn (BitString.zeroExtend c : BitString q) := by
+  rw [← List.ofFn_congr (two_mul d).symm (blockInput (BitString.equivFin d c) f),
+    blockInput, List.ofFn_fin_append]
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   have hiq : i < q := by simpa only [List.length_map, List.length_range] using hi
-  let j := Fin.castAdd d (Fin.rev (⟨i, hiq.trans_le hq⟩ : Fin d))
-  have hj : j.val = d - (i + 1) := by
-    simp only [j, Fin.val_castAdd, Fin.val_rev]
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, ← hj]
-  have hj' : j.val <
-      (List.ofFn (blockInput (BitString.equivFin d c) f ∘ Fin.cast (two_mul d))).length := by
-    simp only [List.length_ofFn, two_mul]
-    exact j.isLt
-  rw [List.getD_eq_getElem _ _ hj', List.getElem_ofFn, Function.comp_apply,
-    show Fin.cast (two_mul d) ⟨j.val, by simpa only [List.length_ofFn] using hj'⟩ = j from
-      Fin.ext rfl]
-  simp [j, blockInput, BitString.highBits_equivFin, BitString.zeroExtend, hiq.trans_le hq]
+  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, List.getD_ofFn_append,
+    dite_eq_left (show d - (i + 1) < d by omega), BitString.highBits_equivFin,
+    Function.comp_apply, BitString.zeroExtend, dite_eq_left (hiq.trans_le hq)]
+  exact congrArg c (Fin.ext (by simp only [Fin.val_rev]; omega))
 
 private def replaceDecoderConstant (d : ℕ) : Op × List ℕ → Op × List ℕ
   | (.const b, _) => (if b then .or else .and, [fieldWire d 0, 2 * d])
@@ -383,6 +395,19 @@ private theorem eval_replaceDecoderConstant {d : ℕ} {values : List Bool} (g : 
     cases b <;> cases hs : values[fieldWire d 0]?.getD false <;>
       simp [replaceDecoderConstant, interpretation, hneg, hs]
   | not | and | or => rfl
+
+private theorem evalCode_replaceDecoderConstants {d : ℕ} (x : List Bool)
+    (hx : 2 * d < x.length) (hneg : x.getD (2 * d) false = !(x.getD (fieldWire d 0) false))
+    (gates : List (Op × List ℕ)) :
+    evalCode interpretation false x (gates.map (replaceDecoderConstant d)) =
+      evalCode interpretation false x gates := by
+  induction gates using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton gs g ih =>
+    rw [List.map_append, List.map_singleton, evalCode_append_singleton, evalCode_append_singleton,
+      ih, eval_replaceDecoderConstant]
+    have hs : fieldWire d 0 < x.length := by unfold fieldWire; omega
+    rwa [getD_evalCode_of_lt _ _ _ _ hx, getD_evalCode_of_lt _ _ _ _ hs]
 
 private def selectorNegations (d k : ℕ) : List (Op × List ℕ) :=
   (List.range k).map fun i => (.not, [fieldWire d i])
@@ -589,102 +614,89 @@ private theorem isSome_decoderFeedCode {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
   · obtain ⟨i, hi, rfl⟩ := hw
     omega
 
-/-- Decoder wires have the same values after composition with the prefix and constant removal. -/
-private theorem getD_evalCode_decoderFeedCode {d k q r : ℕ} (x : List Bool)
+private theorem evalCode_decoderFeedCode {d k q r : ℕ} (x : List Bool)
     (hx : x.length = 2 * d) (hd : 0 < d) (hk : 0 < k)
-    (code : List (Op × List ℕ) × List ℕ) (hg : Program.IsCodeFrom signature q 0 code.1)
-    (w : ℕ) (hw : w < q + code.1.length) :
-    let wire := Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q)
-    let input := (List.range q).map fun i => x.getD (d - (i + 1)) false
-    (evalCode interpretation false x (decoderFeedCode d k q r code).1).getD (wire w) false =
-      (evalCode interpretation false input code.1).getD w false := by
-  intro wire input
-  let gates := (decoderFeedCode d k q r code).1
-  let values := evalCode interpretation false x gates
-  have hi : input.length = q := by simp [input]
-  have hold : Program.IsCodeFrom signature input.length 0 code.1 := hi.symm ▸ hg
-  have hnew : Program.IsCodeFrom signature x.length 0 gates :=
-    hx.symm ▸ isCodeFrom_decoderFeedCode hd hk code hg
-  have hneg : values.getD (2 * d) false = !(values.getD (fieldWire d 0) false) := by
-    have hs : fieldWire d 0 < x.length := by simp only [fieldWire, hx]; omega
-    change (evalCode interpretation false x gates).getD (2 * d) false =
-      !((evalCode interpretation false x gates).getD (fieldWire d 0) false)
-    rw [getD_evalCode_of_lt _ _ _ _ hs]
-    dsimp only [gates, decoderFeedCode]
-    simpa only [Nat.add_zero] using getD_evalCode_selectorPrelude x
-      (code.1.map fun g => replaceDecoderConstant d (g.1, g.2.map wire)) hx hd hk
-  change values.getD (wire w) false = (evalCode interpretation false input code.1).getD w false
-  revert hw
-  induction w using Nat.strong_induction_on with
-  | _ w ih =>
-    intro hw
-    by_cases h : w < q
-    · have hroute : wire w = d - (w + 1) := by
-        simp only [wire, compCodeWire_decoderPrefix, ite_eq_left h]
-      change (evalCode interpretation false x gates).getD (wire w) false = _
-      rw [hroute, getD_evalCode_of_lt _ _ _ _ (by omega), getD_evalCode_of_lt _ _ _ _ (by rwa [hi])]
-      simp [input, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range h]
-    · let i := w - q
-      have hidx : i < code.1.length := by dsimp [i]; omega
-      let g := code.1[i]
-      have hget : code.1[i]? = some g := List.getElem?_eq_getElem hidx
-      have hget' : gates[k + 1 + i]? = some (replaceDecoderConstant d (g.1, g.2.map wire)) := by
-        change (selectorPrelude d k ++ code.1.map
-          (fun g => replaceDecoderConstant d (g.1, g.2.map wire)))[k + 1 + i]? = _
-        rw [List.getElem?_append_right (by rw [length_selectorPrelude]; omega)]
-        simp only [length_selectorPrelude, Nat.add_sub_cancel_left, List.getElem?_map, hget,
-          Option.map_some]
-      have hroute : wire w = x.length + (k + 1 + i) := by
-        simp only [wire, compCodeWire_decoderPrefix, ite_eq_right h, hx, i, Nat.add_assoc]
-      have hgate : w = input.length + i := by dsimp [i]; omega
-      change (evalCode interpretation false x gates).getD (wire w) false = _
-      rw [hroute, hgate, getD_evalCode _ _ _ hnew hget', getD_evalCode _ _ _ hold hget,
-        eval_replaceDecoderConstant _ hneg]
-      apply congrArg (interpretation g.1)
-      funext a
-      change (g.2.map wire)[a.val]?.elim false (values.getD · false) = _
-      rw [List.getElem?_map]
-      rcases ha : g.2[a.val]? with _ | v
-      · rfl
-      · have hv := (hg.getElem i hidx).2 v (List.mem_of_getElem? ha)
-        have hvw : v < w := by dsimp [i] at hv; omega
-        exact ih v hvw (hvw.trans hw)
+    (code : List (Op × List ℕ) × List ℕ) :
+    evalCode interpretation false x (decoderFeedCode d k q r code).1 =
+      evalCode interpretation false x
+        (Boolean.compCode (2 * d) code (decoderPrefixCode d k q)).1 := by
+  let pre := evalCode interpretation false x (selectorPrelude d k)
+  let wire := Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q)
+  have hlen : 2 * d < pre.length := by simp [pre, hx, length_selectorPrelude]
+  have hs : fieldWire d 0 < x.length := by simp only [fieldWire, hx]; omega
+  have hneg : pre.getD (2 * d) false = !(pre.getD (fieldWire d 0) false) := by
+    change (evalCode interpretation false x (selectorPrelude d k)).getD (2 * d) false = _
+    rw [show pre.getD (fieldWire d 0) false = x.getD (fieldWire d 0) false from
+      getD_evalCode_of_lt _ _ _ _ hs]
+    simpa only [List.append_nil, Nat.add_zero] using getD_evalCode_selectorPrelude x [] hx hd hk
+  simp only [decoderFeedCode, Boolean.compCode, Circuit.compCode, decoderPrefixCode]
+  rw [evalCode_append, evalCode_append]
+  simpa only [List.map_map, Function.comp_def, pre, wire, decoderPrefixCode] using
+    evalCode_replaceDecoderConstants pre hlen hneg (code.1.map fun g => (g.1, g.2.map wire))
 
-private theorem eval_eq_getD_code {n m : ℕ} (C : Circuit signature n m) (x : BitString n)
-    (f : Fin m) :
-    C.eval interpretation x f =
-      (evalCode interpretation false (List.ofFn x) C.code.1).getD
-        (C.code.2.getD f.val 0) false := by
-  rw [C.eval_eq_getD interpretation false x f]
-  simp [Circuit.code, List.getD_eq_getElem?_getD, f.isLt]
+private theorem isSome_decoderPrefixCode {d k q : ℕ} (hd : 0 < d) (hk : 0 < k) :
+    (Circuit.ofCode (σ := signature) (2 * d) q (decoderPrefixCode d k q)).isSome := by
+  refine Circuit.isSome_ofCode_iff.mpr
+    ⟨isCodeFrom_selectorPrelude hd hk, by simp [decoderPrefixCode], ?_⟩
+  rintro w hw
+  obtain ⟨i, _, rfl⟩ := List.mem_map.mp hw
+  omega
+
+private theorem eval_decoderPrefixCode {d k q : ℕ} (hd : 0 < d)
+    (P : Circuit signature (2 * d) q) (hP : P.code = decoderPrefixCode d k q)
+    (x : BitString (2 * d)) :
+    List.ofFn (P.eval interpretation x) =
+      (List.range q).map fun i => (List.ofFn x).getD (d - (i + 1)) false := by
+  rw [← P.evalOutputs_code interpretation false x, hP]
+  simp only [evalOutputs, decoderPrefixCode, List.map_map]
+  exact List.map_congr_left fun i _ =>
+    getD_evalCode_of_lt _ _ _ _ (by simp only [List.length_ofFn]; omega)
 
 private theorem getD_eval_eq_getD_code {n m : ℕ} (C : Circuit signature n m) (x : BitString n)
     {i : ℕ} (hi : i < m) :
     (List.ofFn (C.eval interpretation x)).getD i false =
       (evalCode interpretation false (List.ofFn x) C.code.1).getD (C.code.2.getD i 0) false := by
-  have hi' : i < (List.ofFn (C.eval interpretation x)).length := by
-    simpa only [List.length_ofFn] using hi
-  rw [List.getD_eq_getElem _ _ hi', List.getElem_ofFn, eval_eq_getD_code]
+  rw [← C.evalOutputs_code interpretation false x]
+  exact List.getD_map_of_lt _ _ 0 false (by simpa [Circuit.code] using hi)
+
+private theorem eval_eq_getD_code {n m : ℕ} (C : Circuit signature n m) (x : BitString n)
+    (f : Fin m) :
+    C.eval interpretation x f =
+      (evalCode interpretation false (List.ofFn x) C.code.1).getD
+        (C.code.2.getD f.val 0) false :=
+  (List.getD_ofFn _ f false).symm.trans (getD_eval_eq_getD_code C x f.isLt)
+
+private theorem getD_evalCode_decoderFeedCode {d k q r i : ℕ}
+    (hd : 0 < d) (hk : 0 < k) (D : Circuit signature q (3 * (r + 1)))
+    (x : BitString (2 * d)) (hi : i < 3 * (r + 1)) :
+    (evalCode interpretation false (List.ofFn x) (decoderFeedCode d k q r D.code).1).getD
+        (Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q) (D.code.2.getD i 0)) false =
+      (evalCode interpretation false ((List.range q).map fun j =>
+        (List.ofFn x).getD (d - (j + 1)) false) D.code.1).getD (D.code.2.getD i 0) false := by
+  obtain ⟨P, hP⟩ := Option.isSome_iff_exists.mp (isSome_decoderPrefixCode (q := q) hd hk)
+  have hc := Circuit.code_of_ofCode_eq_some hP
+  have hout : (Boolean.compCode (2 * d) D.code (decoderPrefixCode d k q)).2.getD i 0 =
+      Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q) (D.code.2.getD i 0) :=
+    List.getD_map_of_lt _ _ 0 0 (by simpa only [Circuit.code, List.length_ofFn] using hi)
+  rw [evalCode_decoderFeedCode _ List.length_ofFn hd hk, ← hout, ← hc, Boolean.compCode_code,
+    ← getD_eval_eq_getD_code _ _ hi, Circuit.eval_comp, getD_eval_eq_getD_code _ _ hi,
+    eval_decoderPrefixCode hd P hc x]
 
 /-- On every used field, the composed circuit returns the source bit or a zero-extension bit.
 The rest of the record is not constrained by this statement. -/
 private theorem eval_comp_decoderField {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
-    (code : List (Op × List ℕ) × List ℕ)
-    (hg : Program.IsCodeFrom signature q 0 code.1)
+    (D : Circuit signature q (3 * (r + 1)))
     (mux : Circuit signature (2 ^ k + k + k) 1) (hmux : mux.code = muxTreeCode k)
     (feed : Circuit signature (2 * d) (2 ^ k + k + k))
-    (hfeed : feed.code = decoderFeedCode d k q r code)
+    (hfeed : feed.code = decoderFeedCode d k q r D.code)
     (x : BitString (2 * d)) (f : Fin (2 ^ k))
     (hused : f.val < 3 * (d + 1))
-    (hfield : ∀ i < k, (List.ofFn x).getD (fieldWire d i) false = f.val.testBit i)
-    (hw : f.val % (d + 1) < r ∨ f.val % (d + 1) = d →
-      code.2.getD (f.val / (d + 1) * (r + 1) +
-        if f.val % (d + 1) = d then r else f.val % (d + 1)) 0 < q + code.1.length) :
+    (hfield : ∀ i < k, (List.ofFn x).getD (fieldWire d i) false = f.val.testBit i) :
     (mux.comp feed).eval interpretation x 0 =
       if f.val % (d + 1) < r ∨ f.val % (d + 1) = d then
         (evalCode interpretation false ((List.range q).map fun i =>
-          (List.ofFn x).getD (d - (i + 1)) false) code.1).getD
-            (code.2.getD (f.val / (d + 1) * (r + 1) +
+          (List.ofFn x).getD (d - (i + 1)) false) D.code.1).getD
+            (D.code.2.getD (f.val / (d + 1) * (r + 1) +
               if f.val % (d + 1) = d then r else f.val % (d + 1)) 0) false
       else false := by
   have hbit (i : ℕ) (hi : i < k) :
@@ -707,7 +719,7 @@ private theorem eval_comp_decoderField {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
   by_cases h : f.val % (d + 1) < r ∨ f.val % (d + 1) = d
   · simpa only [decoderPayloadWire, ite_eq_left h,
       ite_eq_left (And.intro hj h)] using
-      getD_evalCode_decoderFeedCode (r := r) (List.ofFn x) List.length_ofFn hd hk code hg _ (hw h)
+      getD_evalCode_decoderFeedCode hd hk D x (decoderFieldIndex_lt hj h)
   · have hkeep : 2 * d + k <
         (evalCode interpretation false (List.ofFn x) (selectorPrelude d k)).length := by
       simp only [length_evalCode, List.length_ofFn, length_selectorPrelude]
@@ -817,6 +829,16 @@ private theorem formatCheck_fromDecoderCode (q r : ℕ) (code : List (Op × List
   simp only [TruthTable3SATCode.formatCheck, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨⟨⟨⟨harity, hwidth⟩, hsize⟩, hbasis⟩, hout⟩
 
+private theorem exists_decoderCompilerCircuits {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
+    {code : List (Op × List ℕ) × List ℕ}
+    (hcode : (Circuit.ofCode (σ := signature) q (3 * (r + 1)) code).isSome) :
+    ∃ (mux : Circuit signature (2 ^ k + k + k) 1)
+      (feed : Circuit signature (2 * d) (2 ^ k + k + k)),
+      mux.code = muxTreeCode k ∧ feed.code = decoderFeedCode d k q r code := by
+  obtain ⟨mux, hmux⟩ := Option.isSome_iff_exists.mp (isSome_muxTreeCode k)
+  obtain ⟨feed, hfeed⟩ := Option.isSome_iff_exists.mp (isSome_decoderFeedCode hd hk code hcode)
+  exact ⟨mux, feed, Circuit.code_of_ofCode_eq_some hmux, Circuit.code_of_ofCode_eq_some hfeed⟩
+
 /-- The forward code satisfies the circuit syntax checks whenever the original decoder does.
 The chosen truth-table format adds a separate width, size, and basis check. -/
 private theorem isSome_ofCode_fromDecoderCode {q r : ℕ} (code : List (Op × List ℕ) × List ℕ)
@@ -830,13 +852,11 @@ private theorem isSome_ofCode_fromDecoderCode {q r : ℕ} (code : List (Op × Li
   let z := fromDecoderCode q r code
   change (Circuit.ofCode (σ := signature) (z.width + z.width) 1 z.code).isSome
   have hw : z.width + z.width = 2 * d := by rw [width_fromDecoderCode, two_mul]
-  obtain ⟨mux, hmux⟩ := Option.isSome_iff_exists.mp (isSome_muxTreeCode k)
-  obtain ⟨feed, hfeed⟩ := Option.isSome_iff_exists.mp (isSome_decoderFeedCode hd hk code hcode)
+  obtain ⟨mux, feed, hmux, hfeed⟩ := exists_decoderCompilerCircuits hd hk hcode
   rw [hw]
   change (Circuit.ofCode (σ := signature) (2 * d) 1
     (Boolean.compCode (2 * d) (muxTreeCode k) (decoderFeedCode d k q r code))).isSome
-  rw [← Circuit.code_of_ofCode_eq_some hmux, ← Circuit.code_of_ofCode_eq_some hfeed,
-    Boolean.compCode_code, Circuit.ofCode_code, Option.isSome_some]
+  rw [← hmux, ← hfeed, Boolean.compCode_code, Circuit.ofCode_code, Option.isSome_some]
 
 private theorem parseCircuit_fromDecoderCode_isSome {q r : ℕ}
     (code : List (Op × List ℕ) × List ℕ)
@@ -867,40 +887,25 @@ private theorem eval_toDecoder_fromDecoderCode {q r : ℕ}
   have hkd : k ≤ d := (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr (fieldCount_le hd)
   have hv : (Circuit.ofCode (σ := signature) q (3 * (r + 1)) D.code).isSome := by
     simp only [Circuit.ofCode_code, Option.isSome_some]
-  obtain ⟨hg, hcount, hbounds⟩ := Circuit.isSome_ofCode_iff.mp hv
-  obtain ⟨mux, hmux⟩ := Option.isSome_iff_exists.mp (isSome_muxTreeCode k)
-  obtain ⟨feed, hfeed⟩ := Option.isSome_iff_exists.mp
-    (isSome_decoderFeedCode (d := d) (by omega) hk D.code hv)
+  obtain ⟨mux, feed, hmux, hfeed⟩ := exists_decoderCompilerCircuits (d := d) (by omega) hk hv
   have hraw : z.code =
       Boolean.compCode (2 * d) (muxTreeCode k) (decoderFeedCode d k q r D.code) := by
     dsimp only [k]
     rw [hw]
     rfl
   have hcode : C.code = (mux.comp feed).code := by
-    rw [TruthTable3SATCode.code_of_parseCircuit_eq_some hC, hraw,
-      ← Circuit.code_of_ofCode_eq_some hmux, ← Circuit.code_of_ofCode_eq_some hfeed,
+    rw [TruthTable3SATCode.code_of_parseCircuit_eq_some hC, hraw, ← hmux, ← hfeed,
       Boolean.compCode_code]
   let x := blockInput (BitString.equivFin d c) (Fin.castLE (fieldCount_le hd) f)
-  let y := x ∘ Fin.cast (two_mul d)
+  let y (i : Fin (2 * d)) := x (Fin.cast (two_mul d) i)
   have hx : x = Fin.append (c ∘ Fin.rev) (BitString.highBits d f.val) := by
     simp only [x, blockInput, BitString.highBits_equivFin, Fin.val_castLE]
-  have hcast {n m : ℕ} (h : n = m) (b : BitString m) :
-      List.ofFn (b ∘ Fin.cast h) = List.ofFn b := by
-    subst n
-    rfl
   rw [eval_toDecoder C c f (f.isLt.trans_le (fieldCount_le hd)), ← hx,
-    eval_eq_getD_code C x 0, hcode, ← hcast (two_mul d) x, ← eval_eq_getD_code (mux.comp feed) y 0]
-  have hrow : f.val / (d + 1) < 3 := (Nat.div_lt_iff_lt_mul (by omega)).mpr f.isLt
-  have hwire (h : f.val % (d + 1) < r ∨ f.val % (d + 1) = d) :
-      D.code.2.getD (f.val / (d + 1) * (r + 1) +
-        if f.val % (d + 1) = d then r else f.val % (d + 1)) 0 < q + D.code.1.length := by
-    apply hbounds
-    rw [List.getD_eq_getElem _ _ (hcount.symm ▸ decoderFieldIndex_lt hrow h)]
-    exact List.getElem_mem _
-  have he := eval_comp_decoderField (d := d) (by omega) hk D.code hg mux
-    (Circuit.code_of_ofCode_eq_some hmux) feed (Circuit.code_of_ofCode_eq_some hfeed)
+    eval_eq_getD_code C x 0, hcode,
+    show List.ofFn x = List.ofFn y from List.ofFn_congr (two_mul d).symm x,
+    ← eval_eq_getD_code (mux.comp feed) y 0]
+  have he := eval_comp_decoderField (d := d) (by omega) hk D mux hmux feed hfeed
     y (Fin.castLE hfit f) f.isLt (fun i hi => getD_blockInput_field _ _ (hi.trans_le hkd))
-    hwire
   simpa only [Fin.val_castLE, y, x, decoderInput_blockInput (by omega : q ≤ d)] using he
 
 /-- Every target clause has the same signs as the source clause at its low-bit address.
@@ -1325,9 +1330,6 @@ private example :
 end Reduction
 
 end TruthTable3SAT
-
-private example : (TruthTable3SATCode.mk 10 ([(.not, [0])], [10])).parseCircuit.isSome = true := by
-  decide
 
 private example : (TruthTable3SATCode.mk 10 ([], [])).parseCircuit.isSome = false := by decide
 
