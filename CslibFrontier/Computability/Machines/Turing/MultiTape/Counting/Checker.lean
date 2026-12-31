@@ -308,6 +308,7 @@ theorem computableInPolyTime_runBinary [Finite State]
     nlinarith
 
 /-- Reading a halted configuration's output is polynomial-time for any finite oracle interface. -/
+@[fun_prop]
 theorem computableInPolyTime_finishConfig [Finite State] {Oracle : Type} [Fintype Oracle] :
     ComputableInPolyTime (finishConfig (k := k) (State := State) (Oracle := Oracle))
       encFiniteConfig (encSilentOption encBits) := by
@@ -329,6 +330,7 @@ def finishFields {Oracle : Type} (remaining : List Bool)
   if remaining = [] then storage.bind finishConfig else none
 
 /-- A replay with polynomial-time field projections has a polynomial-time finishing check. -/
+@[fun_prop]
 theorem computableInPolyTime_finishFields [Finite State] {Oracle : Type} [Fintype Oracle]
     {α : Type} {enc : α ↪ List Bool} {remaining : α → List Bool}
     {storage : α → Option (FiniteConfig k Bool State Oracle)}
