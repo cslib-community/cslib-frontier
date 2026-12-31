@@ -26,26 +26,27 @@ register_result "uc-impossibility-cointossing" where
     Cslib.Crypto.Protocols.UC.agreeProb_le_of_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fcoin,
     Cslib.Crypto.Protocols.UC.not_realizesWithin_fcoin,
-    Cslib.Crypto.Protocols.UC.not_realizes_fcoin,
-    Cslib.Crypto.Protocols.UC.not_realizes_fcoin_of_perfectlyComplete
+    Cslib.Crypto.Protocols.UC.not_realizes_fcoin
   ]
   corollaries := [
     Cslib.Crypto.Protocols.UC.fcoinFixed_isBounded,
     Cslib.Crypto.Protocols.UC.mem_support_corruptRouter_fcoinFixed_coin,
     Cslib.Crypto.Protocols.UC.mem_support_execMachine_fcoinFixed_coin,
-    Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_fcoin_bind_eq,
-    Cslib.Crypto.Protocols.UC.eval_execMachine_fcoin_runFrom_eq,
     Cslib.Crypto.Protocols.UC.eval_exec_fcoin_eq_bind_fcoinFixed,
     Cslib.Crypto.Protocols.UC.PlainCoinTossScheme.toProtocol_polyBounded,
     Cslib.Crypto.Protocols.UC.eval_exec_honestCoinTossEnv,
+    Cslib.Crypto.Protocols.UC.eval_exec_real_honestDisagreeEnv,
+    Cslib.Crypto.Protocols.UC.eval_exec_fcoin_honestDisagreeEnv,
+    Cslib.Crypto.Protocols.UC.advantage_honestDisagreeEnv,
     Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty1Env,
     Cslib.Crypto.Protocols.UC.eval_exec_fcoinFixed_corruptParty1Env_eq,
     Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty0Env_eq,
+    Cslib.Crypto.Protocols.UC.isQueryBounded_honestDisagreeEnv,
+    Cslib.Crypto.Protocols.UC.isExtQueryBounded_honestDisagreeEnv,
     Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty1Env,
     Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty1Env,
     Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty0Env,
     Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty0Env,
-    Cslib.Crypto.Protocols.UC.half_add_of_two_mul_le,
     Cslib.Crypto.Protocols.UC.senderChoiceCoinScheme_agreeProb,
     Cslib.Crypto.Protocols.UC.TypedPush.two_mul_agreeProb_le_one_add_typedPush_advantage,
     Cslib.Crypto.Protocols.UC.TypedPush.agreeProb_le_of_typedPush_indistinguishableWithin,
@@ -65,10 +66,12 @@ register_result "uc-impossibility-cointossing" where
     corruptParty0Env S_1 c with ideal fcoinFixed c execution of corruptParty1Env scheme under S_1; \
     (4) sharp concrete trade-off 2 * agreeProb kappa <= 1 + 2 * adv_1 + adv_0(false) + adv_0(true) \
     and Game.IndistinguishableWithin bound agreeProb kappa <= 1 / 2 + eps_1 kappa (p2 + pF + 5) + \
-    eps_0 kappa (4 * tS + 5), together with concrete EmulatesDummyWithin / RealizesWithin and \
-    asymptotic Realizes impossibility whenever agreeProb is eventually bounded strictly above \
-    1 / 2; and (5) UC.TypedPush lifts at pull-bridge fuel ucPullBridgeFuel 5 1 = 21 (real) and \
-    ucPullBridgeFuel 5 t = 10 * t + 11 (ideal). Model boundaries: covers three-message \
+    eps_0 kappa (4 * tS + 5), concrete EmulatesDummyWithin / RealizesWithin impossibility, \
+    and (via the 10-query C = empty disagreement/abort test honestDisagreeEnv) unconditional \
+    asymptotic Realizes impossibility with no completeness hypothesis; and (5) UC.TypedPush lifts \
+    at pull-bridge fuel ucPullBridgeFuel 5 1 = 21 (real), ucPullBridgeFuel 5 t = 10 * t + 11 \
+    (ideal), and unconditional asymptotic TypedPush impossibility. Model boundaries: covers \
+    three-message \
     (party 0 -> party 1 -> party 0) PlainCoinTossScheme protocols, not arbitrary-round bilateral \
     protocols; call-bounded statistical budgets (OracleComp.IsQueryBounded / PolyBounded) with \
     unbounded local computation, not polynomial-time ITM UC (Canetti2020); static simulator fixed \

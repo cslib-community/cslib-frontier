@@ -613,11 +613,7 @@ private theorem corruptRouter_fcoin_handle_cases_of_coin_none (κ : ℕ) (C : Fi
         (fcoinFixedProtoState c κ C s))
       (fcoin_handle_cases_of_coin_none κ C (.inr bq) s hs)
 
-/-- **Continuation-Passing Presampling Decomposition for `corruptRouter C fcoin`:** running any
-network subprogram `liftNet sub` against `fcoin` from a state with `s.coin = none` and binding a
-continuation `f` that agrees with `g c` once `coin = some c` (and averages `g c` over `unifBool`
-while `coin = none`) equals sampling `c <- unifBool` up front and running against `fcoinFixed c`. -/
-theorem closeEval_corruptRouter_fcoin_bind_eq (κ : ℕ) (C : Finset (Fin 2)) {α β : Type}
+private theorem closeEval_corruptRouter_fcoin_bind_eq (κ : ℕ) (C : Finset (Fin 2)) {α β : Type}
     (sub : ProbOracleComp
       (netSpec (RoutedNetQ 2 CoinTossInput CoinTossBackdoor)
         (RoutedNetR CoinTossOutput (Option CoinTossStatus))) α)
@@ -643,28 +639,21 @@ theorem closeEval_corruptRouter_fcoin_bind_eq (κ : ℕ) (C : Finset (Fin 2)) {�
   | pure a =>
     change (PMF.pure (a, s)).bind (fun x => f x.1 x.2) =
       unifBool.eval.bind fun c => (PMF.pure (a, s)).bind (fun x => g c x.1 x.2)
-    simp only [PMF.pure_bind]
-    exact hnone a s hs
+    simpa only [PMF.pure_bind] using hnone a s hs
   | query_bind u cont ih =>
     rcases u with k | rq
     · rw [liftRight_runFrom_sample (partySpec 2 CoinTossInput CoinTossOutput)
           (corruptRouter C (fcoin.toProtocol κ C)) k cont (fcoinRouterState κ C s)]
-      have hR (c : Bool) : (corruptRouter C ((fcoinFixed c).toProtocol κ C)).runFrom
-            (liftNet (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont))
-            (fcoinFixedRouterState c κ C s) = _ :=
-        liftRight_runFrom_sample (partySpec 2 CoinTossInput CoinTossOutput)
-          (corruptRouter C ((fcoinFixed c).toProtocol κ C)) k cont (fcoinFixedRouterState c κ C s)
-      simp only [hR, Machine.closeEval_bind, Machine.closeEval_sample, PMF.bind_bind]
+      simp only [liftRight_runFrom_sample (partySpec 2 CoinTossInput CoinTossOutput)
+          (corruptRouter C ((fcoinFixed _).toProtocol κ C)),
+        Machine.closeEval_bind, Machine.closeEval_sample, PMF.bind_bind]
       pmf_swap with a
       exact ih a s hs
     · rw [liftRight_runFrom_query (partySpec 2 CoinTossInput CoinTossOutput)
           (corruptRouter C (fcoin.toProtocol κ C)) rq cont (fcoinRouterState κ C s)]
-      have hR (c : Bool) : (corruptRouter C ((fcoinFixed c).toProtocol κ C)).runFrom
-            (liftNet (PFunctor.FreeM.bind (OracleComp.query (Sum.inr rq)) cont))
-            (fcoinFixedRouterState c κ C s) = _ :=
-        liftRight_runFrom_query (partySpec 2 CoinTossInput CoinTossOutput)
-          (corruptRouter C ((fcoinFixed c).toProtocol κ C)) rq cont (fcoinFixedRouterState c κ C s)
-      simp only [hR, Machine.closeEval_bind, PMF.bind_bind]
+      simp only [liftRight_runFrom_query (partySpec 2 CoinTossInput CoinTossOutput)
+          (corruptRouter C ((fcoinFixed _).toProtocol κ C)),
+        Machine.closeEval_bind, PMF.bind_bind]
       rcases corruptRouter_fcoin_handle_cases_of_coin_none κ C (.inr rq) s hs with
         ⟨r, s', hs', hf, hfix⟩ | ⟨r, s', hs', hf, hfix⟩
       · rw [hf]
@@ -674,15 +663,11 @@ theorem closeEval_corruptRouter_fcoin_bind_eq (κ : ℕ) (C : Finset (Fin 2)) {�
         simp only [hfix, PMF.bind_bind, PMF.pure_bind]
         refine congrArg (PMF.bind _) (funext fun c => ?_)
         rw [closeEval_corruptRouter_fcoin_eq_of_coin_some c c κ C (cont r) (s' c) (hs' c)]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, s''⟩ hx => ?_
-        exact hsome c a s'' (mem_support_corruptRouter_fcoinFixed_coin_locked c c κ C
-          (liftNet (cont r)) (s' c) (x := (a, s'')) hx (hs' c))
+        exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, s''⟩ hx =>
+          hsome c a s'' (mem_support_corruptRouter_fcoinFixed_coin_locked c c κ C
+            (liftNet (cont r)) (s' c) (x := (a, s'')) hx (hs' c))
 
-/-- **State-Level Presampling Decomposition for `execMachine fcoin`:** from any adversary state
-`stS` and functionality state `s` with `s.coin = none`, running any environment program `prog`
-against `execMachine fcoin.toProtocol S kappa C` matches presampling `c <- unifBool` and running
-against `fcoinFixed c`. -/
-theorem eval_execMachine_fcoin_runFrom_eq {AdvQ AdvR α : Type}
+private theorem eval_execMachine_fcoin_runFrom_eq {AdvQ AdvR α : Type}
     (S : FcoinAdversary AdvQ AdvR) (κ : ℕ) (C : Finset (Fin 2))
     (prog : ProbOracleComp (execSpec 2 CoinTossInput CoinTossOutput AdvQ AdvR) α)
     (stS : (S κ C).State) (s : CoinTossState) (hs : s.coin = none) :
@@ -706,12 +691,8 @@ theorem eval_execMachine_fcoin_runFrom_eq {AdvQ AdvR α : Type}
     rcases u with k | (⟨i, x⟩ | q)
     · rw [machine_runFrom_sample (execMachine fcoin.toProtocol S κ C) k cont
           (fcoinExecSt S κ C stS s)]
-      have hR (c : Bool) : (execMachine (fcoinFixed c).toProtocol S κ C).runFrom
-            (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont)
-            (fcoinFixedExecSt S c κ C stS s) = _ :=
-        machine_runFrom_sample (execMachine (fcoinFixed c).toProtocol S κ C) k cont
-          (fcoinFixedExecSt S c κ C stS s)
-      simp only [hR, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
+      simp only [machine_runFrom_sample (execMachine (fcoinFixed _).toProtocol S κ C),
+        Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
       pmf_swap with a
       exact ih a stS s hs
     · rw [fcoin_runFrom_party S κ C i x cont stS s]
@@ -724,12 +705,10 @@ theorem eval_execMachine_fcoin_runFrom_eq {AdvQ AdvR α : Type}
         exact ih r stS s' hs'
       · rw [hf]
         simp only [hfix, PMF.bind_bind, PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun c => ?_)
-        exact congrArg (PMF.map Prod.fst)
-          (closeEval_execMachine_fcoin_eq_of_coin_some S c c κ C (cont r) stS (s' c) (hs' c))
+        exact congrArg (PMF.bind _) (funext fun c => congrArg (PMF.map Prod.fst)
+          (closeEval_execMachine_fcoin_eq_of_coin_some S c c κ C (cont r) stS (s' c) (hs' c)))
     · rw [fcoin_runFrom_adv S κ C q cont stS s]
-      simp only [fcoinFixed_runFrom_adv S _ κ C q cont stS s, Machine.closeEval_bind,
-        PMF.map_bind]
+      simp only [fcoinFixed_runFrom_adv S _ κ C q cont stS s, Machine.closeEval_bind, PMF.map_bind]
       exact closeEval_corruptRouter_fcoin_bind_eq κ C (((S κ C).handle q).run stS)
         (fun x s' => (Machine.closeEval
           ((execMachine fcoin.toProtocol S κ C).runFrom (cont x.1) (x.2, s'))).map Prod.fst)
@@ -860,11 +839,6 @@ outputting the same coin bit at security parameter `kappa`. -/
 @[expose] noncomputable def agreeProb (scheme : PlainCoinTossScheme M1 M2 M3 St0 St1)
     (κ : ℕ) : ℝ≥0 :=
   Game.succProbability (scheme.agreeGame κ)
-
-/-- Perfect completeness: honest parties agree on a non-abort coin output with probability `1` at
-every security parameter. -/
-@[expose] def PerfectlyComplete (scheme : PlainCoinTossScheme M1 M2 M3 St0 St1) : Prop :=
-  ∀ κ, scheme.agreeProb κ = 1
 
 /-- Compile a `PlainCoinTossScheme` into a two-party UC `Protocol` in the plain model (no setup):
 honest parties maintain independent local states `CoinParty0State` and `CoinParty1State`; messages

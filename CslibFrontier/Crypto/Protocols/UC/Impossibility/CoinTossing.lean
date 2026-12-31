@@ -26,8 +26,7 @@ This module proves an independent plain-model impossibility theorem in the style
 [CanettiFischlin2001] for the ideal two-party coin-tossing functionality `fcoin`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/CoinTossing.lean`): no plain-model three-message
 two-party coin-tossing protocol `PlainCoinTossScheme` with polynomial-call-bounded party-1
-computation and honest agreement probability eventually bounded strictly above `1 / 2` UC-realizes
-`fcoin`.
+computation UC-realizes `fcoin`.
 
 ## Proof overview
 
@@ -51,15 +50,18 @@ computation and honest agreement probability eventually bounded strictly above `
      `some (.coin c)`. Because honest party `1` shares no setup with party `0`, this real execution
      matches the ideal `fcoinFixed c` execution of `corruptParty1Env scheme` with `S_1`
      (`eval_exec_real_corruptParty0Env_eq_exec_fcoinFixed_corruptParty1Env`).
-4. **Sharp quantitative trade-off and impossibility:**
+4. **Sharp quantitative trade-off and unconditional impossibility:**
    Averaging over `c in {false, true}` gives the exact inequality
    `2 * scheme.agreeProb kappa <= 1 + 2 * adv_1 + adv_0(false) + adv_0(true)`
    (`two_mul_agreeProb_le_one_add_advantage`), yielding the concrete `Game.IndistinguishableWithin`
    bound `scheme.agreeProb kappa <= 1 / 2 + eps_1 kappa (p2 + pF + 5) + eps_0 kappa (4 * tS + 5)`
-   (`agreeProb_le_of_indistinguishableWithin`), concrete `EmulatesDummyWithin` / `RealizesWithin`
-   impossibility (`not_emulatesDummyWithin_fcoin`, `not_realizesWithin_fcoin`), and asymptotic
-   impossibility (`not_realizes_fcoin`, `not_realizes_fcoin_of_perfectlyComplete`). Both extremes
-   (sender chooses the bit, or receiver chooses the bit) saturate the bound with exact equality.
+   (`agreeProb_le_of_indistinguishableWithin`) and concrete `EmulatesDummyWithin` / `RealizesWithin`
+   impossibility (`not_emulatesDummyWithin_fcoin`, `not_realizesWithin_fcoin`). Pairing this with
+   the `10`-query `C = empty` disagreement/abort environment `honestDisagreeEnv`
+   (`advantage_honestDisagreeEnv`: advantage `1 - scheme.agreeProb kappa`) forces
+   `1 / 2 <= adv_empty + adv_1 + adv_0` and rules out `Realizes scheme.toProtocol fcoin`
+   unconditionally (`not_realizes_fcoin`), with no completeness hypothesis. Both extremes (sender
+   chooses the bit, or receiver chooses the bit) saturate the concrete bound with exact equality.
 
 ## Scope and model boundaries
 
@@ -76,9 +78,10 @@ computation and honest agreement probability eventually bounded strictly above `
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.honestCoinTossEnv`, `Cslib.Crypto.Protocols.UC.corruptParty1Env`,
-  `Cslib.Crypto.Protocols.UC.corruptParty0Env`: honest agreement and Canetti-Fischlin attack
-  environments.
+* `Cslib.Crypto.Protocols.UC.honestCoinTossEnv`, `Cslib.Crypto.Protocols.UC.honestCoinTossPrefix`,
+  `Cslib.Crypto.Protocols.UC.honestDisagreeEnv`, `Cslib.Crypto.Protocols.UC.corruptParty1Env`,
+  `Cslib.Crypto.Protocols.UC.corruptParty0Env`: honest agreement, disagreement/abort, and
+  Canetti-Fischlin attack environments.
 * `Cslib.Crypto.Protocols.UC.fcoinFixedInit1`, `Cslib.Crypto.Protocols.UC.simCoinStep1`,
   `Cslib.Crypto.Protocols.UC.simCoinStep3`, `Cslib.Crypto.Protocols.UC.corruptParty0Prefix`,
   `Cslib.Crypto.Protocols.UC.simulatedCoinGame`: internal simulation slices of `S_1` against
@@ -88,16 +91,21 @@ computation and honest agreement probability eventually bounded strictly above `
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_honestCoinTossEnv`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_real_honestDisagreeEnv`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_fcoin_honestDisagreeEnv`,
+  `Cslib.Crypto.Protocols.UC.advantage_honestDisagreeEnv`,
   `Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty1Env`,
   `Cslib.Crypto.Protocols.UC.eval_exec_fcoinFixed_corruptParty1Env_eq`,
   `Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty0Env_eq`,
   `Cslib.Crypto.Protocols.UC.eval_exec_real_corruptParty0Env_eq_exec_fcoinFixed_corruptParty1Env`:
-  exact real, fixed-coin ideal, and man-in-the-middle execution identities.
-* `Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty1Env`,
+  exact real, ideal, fixed-coin ideal, and man-in-the-middle execution identities.
+* `Cslib.Crypto.Protocols.UC.isQueryBounded_honestDisagreeEnv`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_honestDisagreeEnv`,
+  `Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty1Env`,
   `Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty1Env`,
   `Cslib.Crypto.Protocols.UC.isQueryBounded_corruptParty0Env`,
-  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty0Env`: total-call and constant `5`
-  external-query budgets for both attack environments.
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_corruptParty0Env`: total-call and external-query
+  budgets for the `C = empty` and Canetti-Fischlin attack environments.
 * `Cslib.Crypto.Protocols.UC.succProbability_exec_fcoin_corruptParty0Env_le_half`: unconditional
   ideal-world `1 / 2` cap on forcing `.coin c` for honest party `1`.
 * `Cslib.Crypto.Protocols.UC.two_mul_agreeProb_le_one_add_advantage`,
@@ -105,9 +113,8 @@ computation and honest agreement probability eventually bounded strictly above `
   `Cslib.Crypto.Protocols.UC.agreeProb_le_of_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fcoin`,
   `Cslib.Crypto.Protocols.UC.not_realizesWithin_fcoin`,
-  `Cslib.Crypto.Protocols.UC.not_realizes_fcoin`,
-  `Cslib.Crypto.Protocols.UC.not_realizes_fcoin_of_perfectlyComplete`: quantitative trade-off,
-  concrete `Game.IndistinguishableWithin` bound, and concrete/asymptotic impossibility of UC
+  `Cslib.Crypto.Protocols.UC.not_realizes_fcoin`: quantitative trade-off, concrete
+  `Game.IndistinguishableWithin` bound, and concrete/unconditional asymptotic impossibility of UC
   coin tossing in the plain model.
 * `Cslib.Crypto.Protocols.UC.senderChoiceCoinScheme_agreeProb`: perfect completeness of the
   closed witness `senderChoiceCoinScheme`.
@@ -161,6 +168,81 @@ and `m3` faithfully across the network, and checks that both parties output the 
       | _ => return false
     | _ => return false
   | _ => return false
+
+/-- Prefix of the honest interaction (`C = empty`): initiates both parties and faithfully forwards
+`m1`, `m2`, and `m3` across the network, returning `true` iff all three messages are delivered. -/
+@[expose] def honestCoinTossPrefix :
+    ProbOracleComp (execSpec 2 CoinTossInput CoinTossOutput
+      (RoutedNetQ 2 CoinTossInput (PlainCoinTossNetQ M1 M2 M3))
+      (RoutedNetR CoinTossOutput (PlainCoinTossNetR M1 M2 M3))) Bool := do
+  let _ ← queryParty 0 .toss
+  let _ ← queryParty 1 .toss
+  let r1 ← queryAdv (.inr .readM1)
+  match r1 with
+  | .inr (.msg1 (some m1)) =>
+    let _ ← queryAdv (.inr (.deliverM1 m1))
+    let r2 ← queryAdv (.inr .readM2)
+    match r2 with
+    | .inr (.msg2 (some m2)) =>
+      let _ ← queryAdv (.inr (.deliverM2 m2))
+      let r3 ← queryAdv (.inr .readM3)
+      match r3 with
+      | .inr (.msg3 (some m3)) =>
+        let _ ← queryAdv (.inr (.deliverM3 m3))
+        return true
+      | _ => return false
+    | _ => return false
+  | _ => return false
+
+/-- Honest disagreement/abort environment (`C = empty`): follows `honestCoinTossEnv`'s exact
+interaction trace and returns `true` iff both parties output distinct `.coin` bits or either party
+outputs `.abort`. -/
+@[expose] def honestDisagreeEnv :
+    Environment 2 CoinTossInput CoinTossOutput
+      (RoutedNetQ 2 CoinTossInput (PlainCoinTossNetQ M1 M2 M3))
+      (RoutedNetR CoinTossOutput (PlainCoinTossNetR M1 M2 M3)) := fun _ _ => do
+  let ready ← honestCoinTossPrefix
+  if ready then
+    let out0 ← queryParty 0 .query
+    let out1 ← queryParty 1 .query
+    return match out0, out1 with
+      | some (.coin b0), some (.coin b1) => decide (b0 ≠ b1)
+      | some .abort, _ => true
+      | _, some .abort => true
+      | _, _ => false
+  else
+    return false
+
+/-- `honestDisagreeEnv kappa z` makes at most `10` total calls. -/
+theorem isQueryBounded_honestDisagreeEnv (κ : ℕ) (z : List Bool) :
+    OracleComp.IsQueryBounded (honestDisagreeEnv (M1 := M1) (M2 := M2) (M3 := M3) κ z) 10 := by
+  simp only [honestDisagreeEnv, honestCoinTossPrefix]
+  have hbud : (10 : ℕ) = (1 + (1 + (1 + (1 + (1 + (1 + (1 + 1))))))) + (1 + 1) := by decide
+  rw [hbud]
+  refine ((OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun _ =>
+    (OracleComp.IsCostBounded.query _).bind fun r1 => ?_).bind fun ready => ?_
+  · rcases r1 with _ | ⟨(_ | m1) | _ | _ | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
+    refine (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun r2 => ?_
+    rcases r2 with _ | ⟨_ | (_ | m2) | _ | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
+    refine (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun r3 => ?_
+    rcases r3 with _ | ⟨_ | _ | (_ | m3) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
+    exact (OracleComp.IsCostBounded.query _).bind_pure
+  · cases ready
+    · exact OracleComp.IsCostBounded.pure _ _
+    · exact (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind_pure
+
+/-- `honestDisagreeEnv kappa z` makes at most `10` external oracle queries. -/
+theorem isExtQueryBounded_honestDisagreeEnv (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (honestDisagreeEnv (M1 := M1) (M2 := M2) (M3 := M3) κ z) 10 :=
+  (isQueryBounded_honestDisagreeEnv κ z).of_le fun c => by cases c <;> simp
+
+private theorem honestDisagreeEnv_polyBounded :
+    (honestDisagreeEnv (M1 := M1) (M2 := M2) (M3 := M3)).PolyBounded 10 := fun κ z => by
+  simpa only [Polynomial.eval_ofNat] using isQueryBounded_honestDisagreeEnv κ z
 
 /-- **Canetti-Fischlin Corrupted-Party-1 Environment (`C = {1}`):** activates honest party `0`,
 reads `m1`, runs honest party `1`'s `round2` internally, delivers `m2`, reads `m3`, queries honest
@@ -672,6 +754,102 @@ theorem eval_exec_honestCoinTossEnv (scheme : PlainCoinTossScheme M1 M2 M3 St0 S
     congrArg (PMF.bind _) (funext fun ⟨_, out0⟩ => congrArg (PMF.bind _) (funext fun out1 => ?_))))
   cases out0 <;> cases out1 <;> rfl
 
+/-- With no corruptions (`C = empty`) and `dummyAdversary`, running `honestDisagreeEnv` on
+`scheme.toProtocol` evaluates to `(scheme.agreeGame kappa).map Bool.not`. -/
+theorem eval_exec_real_honestDisagreeEnv (scheme : PlainCoinTossScheme M1 M2 M3 St0 St1)
+    (κ : ℕ) (z : List Bool) :
+    (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ honestDisagreeEnv κ z).eval =
+      (scheme.agreeGame κ).map Bool.not := by
+  uc_norm [exec_dummyAdversary, Machine.run, Machine.link, honestDisagreeEnv, honestCoinTossPrefix,
+    PlainCoinTossScheme.agreeGame, init_plainCoinRouter,
+    handle_plainCoin_toss0 scheme κ ∅ (Finset.notMem_empty 0),
+    handle_plainCoin_toss1 scheme κ ∅ (Finset.notMem_empty 1),
+    handle_plainCoin_readM1 scheme κ ∅, handle_plainCoin_deliverM1_empty scheme κ,
+    handle_plainCoin_readM2 scheme κ ∅, handle_plainCoin_deliverM2_empty scheme κ,
+    handle_plainCoin_readM3 scheme κ ∅, handle_plainCoin_deliverM3_empty scheme κ,
+    handle_plainCoin_query0 scheme κ ∅ (Finset.notMem_empty 0),
+    handle_plainCoin_query1 scheme κ ∅ (Finset.notMem_empty 1)]
+  refine congrArg (PMF.bind _) (funext fun r1 => congrArg (PMF.bind _) (funext fun r2 =>
+    congrArg (PMF.bind _) (funext fun ⟨_, out0⟩ => congrArg (PMF.bind _) (funext fun out1 => ?_))))
+  uc_norm [↓reduceIte, handle_plainCoin_query0 scheme κ ∅ (Finset.notMem_empty 0),
+    handle_plainCoin_query1 scheme κ ∅ (Finset.notMem_empty 1)]
+  cases out0 with
+  | coin b0 => cases out1 with
+    | coin b1 => cases b0 <;> cases b1 <;> rfl
+    | abort => rfl
+  | abort => cases out1 <;> rfl
+
+private def NoAbortEmptyInv (s : CoinTossState) : Prop :=
+  s.corrupt0 = false ∧ s.corrupt1 = false ∧ s.aborted0 = false ∧ s.aborted1 = false
+
+private theorem fcoin_noAbortEmptyInv_single (κ : ℕ)
+    (q : (Fin 2 × CoinTossInput) ⊕ CoinTossBackdoor) (s : CoinTossState)
+    {r : protocolSpec 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) q ×
+      (fcoin.toProtocol κ ∅).State}
+    (hr : r ∈ (Machine.closeEval (((fcoin.toProtocol κ ∅).handle q).run s)).support)
+    (hs : NoAbortEmptyInv s) : NoAbortEmptyInv r.2 := by
+  rcases hs with ⟨hc0, hc1, ha0, ha1⟩
+  rcases q with ⟨i, x⟩ | q <;>
+    dsimp only [IdealFunctionality.toProtocol, StateT.run] at hr <;>
+    rw [Machine.closeEval_sample] at hr
+  · by_cases hi : i = 0 <;> cases x <;>
+      simp only [fcoin, hi, ↓reduceIte] at hr
+    · split_ifs at hr <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure] at hr <;>
+        supp_cases hr <;> exact ⟨hc0, hc1, ha0, ha1⟩
+    · rw [ProbComp.eval_pure] at hr; supp_cases hr; exact ⟨hc0, hc1, ha0, ha1⟩
+    · split_ifs at hr <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure] at hr <;>
+        supp_cases hr <;> exact ⟨hc0, hc1, ha0, ha1⟩
+    · rw [ProbComp.eval_pure] at hr; supp_cases hr; exact ⟨hc0, hc1, ha0, ha1⟩
+  · cases q <;>
+      simp only [fcoin, ProbComp.eval_pure] at hr <;>
+      supp_cases hr <;>
+      dsimp only
+    · exact ⟨hc0, hc1, ha0, ha1⟩
+    all_goals split_ifs <;> simp_all [NoAbortEmptyInv]
+
+omit [DecidableEq M1] [DecidableEq M2] [DecidableEq M3] in
+/-- With no corruptions (`C = empty`), `honestDisagreeEnv` never succeeds against ideal `fcoin`
+under any simulator `S`: neither honest party can be aborted, and both delivered coins must
+agree. -/
+theorem eval_exec_fcoin_honestDisagreeEnv (S : PlainCoinTossSim M1 M2 M3)
+    (κ : ℕ) (z : List Bool) :
+    (exec fcoin.toProtocol S ∅ honestDisagreeEnv κ z).eval = PMF.pure false := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => ?_
+  have hs0 := (mem_support_execMachine_init hst₀).2
+  let sInit : CoinTossState :=
+    { corrupt0 := decide ((0 : Fin 2) ∈ (∅ : Finset (Fin 2))),
+      corrupt1 := decide ((1 : Fin 2) ∈ (∅ : Finset (Fin 2))) }
+  change st₀.2 ∈ (pure sInit : ProbComp CoinTossState).eval.support at hs0
+  supp_cases hs0
+  simp only [honestDisagreeEnv, Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨ready, ⟨stS, sP⟩⟩ hpre => ?_
+  have hsP : NoAbortEmptyInv sP :=
+    execMachine_invariant_of_mem_support_runFrom fcoin.toProtocol S κ ∅
+      (fun a b => NoAbortEmptyInv a → NoAbortEmptyInv b) (fun _ h => h)
+      (fun h₁ h₂ h => h₂ (h₁ h)) (fun q s r hr hs => fcoin_noAbortEmptyInv_single κ q s hr hs)
+      honestCoinTossPrefix st₀ hpre (hs0 ▸ ⟨rfl, rfl, rfl, rfl⟩)
+  cases ready
+  · uc_norm [Bool.false_eq_true, ↓reduceIte]
+  · have hq0 : ((execMachine fcoin.toProtocol S κ ∅).handle (.inl (0, .query))).run
+        (stS, sP) = pure (fcoinQuery0 sP, (stS, sP)) := rfl
+    have hq1 : ((execMachine fcoin.toProtocol S κ ∅).handle (.inl (1, .query))).run
+        (stS, sP) = pure (fcoinQuery1 sP, (stS, sP)) := rfl
+    uc_norm [↓reduceIte, hq0, hq1]
+    rcases hsP with ⟨_, _, ha0, ha1⟩
+    simp only [fcoinQuery0, fcoinQuery1, ha0, ha1, Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> cases sP.coin <;> simp
+
+/-- Against ideal `fcoin` (`C = empty`), `honestDisagreeEnv` achieves distinguishing advantage
+`1 - scheme.agreeProb kappa` for every simulator `S`. -/
+theorem advantage_honestDisagreeEnv (scheme : PlainCoinTossScheme M1 M2 M3 St0 St1)
+    (S : PlainCoinTossSim M1 M2 M3) (κ : ℕ) (z : List Bool) :
+    advantage scheme.toProtocol fcoin.toProtocol (dummyAdversary 2 _ _) S ∅
+      honestDisagreeEnv κ z = 1 - scheme.agreeProb κ := by
+  rw [advantage, eval_exec_real_honestDisagreeEnv, eval_exec_fcoin_honestDisagreeEnv,
+    Game.advantage_pure_false, Game.succProbability_not, Game.failProbability_eq]
+  rfl
+
 /-- In the real execution with `C = {1}` and `dummyAdversary`, `corruptParty1Env scheme` evaluates
 to `scheme.agreeGame kappa`. -/
 theorem eval_exec_real_corruptParty1Env (scheme : PlainCoinTossScheme M1 M2 M3 St0 St1)
@@ -956,46 +1134,38 @@ theorem not_realizesWithin_fcoin
 
 /-- **Asymptotic Plain-Model Impossibility of UC Two-Party Coin Tossing:** no plain-model
 three-message coin-tossing scheme whose party-1 algorithms `round2` and `finish1` are
-polynomial-call bounded and whose honest agreement probability is eventually at least `1 / 2 + c`
-(for a constant `c > 0`) UC-realizes `fcoin` in the statistical, call-bounded sense of
-`Realizes`. -/
+polynomial-call bounded UC-realizes `fcoin` in the statistical, call-bounded sense of `Realizes`
+(with no completeness hypothesis). -/
 theorem not_realizes_fcoin
     {scheme : PlainCoinTossScheme M1 M2 M3 St0 St1}
     {p2 pF : Polynomial ℕ}
     (h2 : ∀ κ m1, (scheme.round2 κ m1).IsQueryBounded (p2.eval κ))
-    (hF : ∀ κ st1 m3, (scheme.finish1 κ st1 m3).IsQueryBounded (pF.eval κ))
-    {c : ℝ≥0} (hc : 0 < c)
-    (hagree : ∀ᶠ κ in Filter.atTop, 1 / 2 + c ≤ scheme.agreeProb κ) :
+    (hF : ∀ κ st1 m3, (scheme.finish1 κ st1 m3).IsQueryBounded (pF.eval κ)) :
     ¬ Realizes scheme.toProtocol fcoin := by
   intro hreal
   obtain ⟨S, pD, hS_poly, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
+  obtain ⟨εE, hεE_neg, hεE⟩ := hsim 10
   obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (p2 + pF + 5)
   obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (4 * pD + 5)
-  have ht : Filter.Tendsto (fun κ => ε₁ κ + ε₀ κ) Filter.atTop (nhds 0) := by
-    simpa only [Pi.add_apply, pow_zero, one_mul] using (hε₁_neg.add hε₀_neg) 0
-  obtain ⟨κ, hκ_agree, hκ_lt⟩ := (hagree.and (ht.eventually_lt_const hc)).exists
+  have ht : Filter.Tendsto (fun κ => εE κ + (ε₁ κ + ε₀ κ)) Filter.atTop (nhds 0) := by
+    simpa only [Pi.add_apply, pow_zero, one_mul] using (hεE_neg.add (hε₁_neg.add hε₀_neg)) 0
+  obtain ⟨κ, hκ_lt⟩ := (ht.eventually_lt_const (by norm_num : (0 : ℝ≥0) < 1 / 2)).exists
   have htr := two_mul_agreeProb_le_one_add_advantage scheme S S κ []
+  have hrE := hεE ∅ _ honestDisagreeEnv_polyBounded κ []
   have hr1 := hε₁ {1} _ (corruptParty1Env_polyBounded h2 hF) κ []
   have hcF := hε₀ {0} _ (corruptParty0Env_polyBounded (fun κ' => hS_poly κ' {1}) false) κ []
   have hcT := hε₀ {0} _ (corruptParty0Env_polyBounded (fun κ' => hS_poly κ' {1}) true) κ []
-  have hle : scheme.agreeProb κ ≤ 1 / 2 + (ε₁ κ + ε₀ κ) := by
+  have hagree : scheme.agreeProb κ ≤ 1 / 2 + (ε₁ κ + ε₀ κ) := by
     simpa only [add_assoc] using half_add_of_two_mul_le htr hr1 hcF hcT
-  exact not_lt_of_ge (hκ_agree.trans hle) (add_lt_add_right hκ_lt (1 / 2))
-
-/-- **Asymptotic Impossibility for Perfectly Complete Schemes:** no perfectly complete
-plain-model three-message coin-tossing scheme with polynomial-call-bounded `round2` and `finish1`
-can UC-realize `fcoin`. -/
-theorem not_realizes_fcoin_of_perfectlyComplete
-    {scheme : PlainCoinTossScheme M1 M2 M3 St0 St1}
-    {p2 pF : Polynomial ℕ}
-    (h2 : ∀ κ m1, (scheme.round2 κ m1).IsQueryBounded (p2.eval κ))
-    (hF : ∀ κ st1 m3, (scheme.finish1 κ st1 m3).IsQueryBounded (pF.eval κ))
-    (hcomplete : scheme.PerfectlyComplete) :
-    ¬ Realizes scheme.toProtocol fcoin := by
-  refine not_realizes_fcoin h2 hF (c := 1 / 2) (by norm_num)
-    (Filter.Eventually.of_forall fun κ => ?_)
-  rw [hcomplete κ]
-  norm_num
+  have hdisagree : 1 - scheme.agreeProb κ ≤ εE κ :=
+    (advantage_honestDisagreeEnv scheme S κ []).symm.trans_le hrE
+  have h1 : (1 : ℝ≥0) ≤ 1 / 2 + (εE κ + (ε₁ κ + ε₀ κ)) := by
+    calc (1 : ℝ≥0) ≤ scheme.agreeProb κ + εE κ := tsub_le_iff_left.mp hdisagree
+      _ ≤ (1 / 2 + (ε₁ κ + ε₀ κ)) + εE κ := add_le_add hagree le_rfl
+      _ = 1 / 2 + (εE κ + (ε₁ κ + ε₀ κ)) := by ring
+  have hhalf : (1 / 2 : ℝ≥0) ≤ εE κ + (ε₁ κ + ε₀ κ) := le_of_add_le_add_left
+    (a := (1 / 2 : ℝ≥0)) (by simpa only [show (1 / 2 : ℝ≥0) + 1 / 2 = 1 by ring] using h1)
+  exact not_lt_of_ge hhalf hκ_lt
 
 end TradeOff
 
@@ -1023,10 +1193,9 @@ theorem senderChoiceCoinScheme_agreeProb (κ : ℕ) :
   simp only [PlainCoinTossScheme.agreeProb, hgame, Game.succProbability_pure_true]
 
 private example : ¬ Realizes senderChoiceCoinScheme.toProtocol fcoin :=
-  not_realizes_fcoin_of_perfectlyComplete (p2 := 0) (pF := 0)
+  not_realizes_fcoin (p2 := 0) (pF := 0)
     (fun _ _ => OracleComp.IsCostBounded.pure _ _)
     (fun _ _ _ => OracleComp.IsCostBounded.pure _ _)
-    senderChoiceCoinScheme_agreeProb
 
 private example :
     ¬ RealizesWithin senderChoiceCoinScheme.toProtocol fcoin 0 (fun _ _ _ => 1 / 8) := by
