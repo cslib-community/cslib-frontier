@@ -66,6 +66,7 @@ register_result "dhvy-expanding-multiplayer-parallel-repetition" where
     replaced by the exact canonical-paths bound rho / |supp(G.questions)| (and \
     (|P| * |supp|^3)^{-1} for uniform support), fixing the counterexample on uniform path graphs \
     to printed lambda >= rho_min. Also establishes the exact spectral gap 1 / |P| for arbitrary \
-    finite free games via Efron-Stein variance tensorization (without uniform discretization) \
-    and proves connectionSpectralGap ghzGame = 0 (not_isConnected_ghzGame). Does not formalize \
-    general non-expanding multiplayer games (handled separately)."
+    finite free games with nontrivial question support via Efron-Stein variance tensorization \
+    (without uniform discretization) and proves connectionSpectralGap ghzGame = 0 \
+    (not_isConnected_ghzGame). Does not formalize general non-expanding multiplayer games \
+    (handled separately)."
