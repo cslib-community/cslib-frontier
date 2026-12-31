@@ -61,9 +61,11 @@ register_result "odonnell-csp-uniform-approx" where
     Cslib.Complexity.CSP.isApproxAlg_derandomizeMax3Lin
   ]
   scope := "Connects randomized CSP assignments to IsRandomizedApproxAlg and IsApproxAlg \
-    (Definition 7.31), completing the algorithmic parts of Exercise 7.20 alongside \
-    odonnell-randomized-assignment-multilinear (part (c)) and \
-    odonnell-randomized-csp-assignment-bounds. For part (a), sampling independently over \
+    (Definition 7.31) for Exercise 7.20, alongside odonnell-randomized-assignment-multilinear \
+    (part (c)) and odonnell-randomized-csp-assignment-bounds. Randomized algorithms are \
+    modelled purely by their output distributions, with no sampling or running-time cost \
+    model, so part (a) is proved in distributional form; all statements assume \
+    distinct-variable constraint scopes. For part (a), sampling independently over \
     F.vars.toFinset via assignPMF converts any per-variable randomized assignment μ : ℕ → PMF D \
     on distinct-variable instances into an IsRandomizedApproxAlg with exact expectation \
     F.expectedSatFractionPMF sem μ. For parts (b) and (d), the uniform randomized assignment \
