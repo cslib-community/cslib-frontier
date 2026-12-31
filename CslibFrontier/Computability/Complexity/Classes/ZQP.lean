@@ -11,19 +11,20 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
-public import CslibFrontier.Foundations.Quantum.Measurement.Readout
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Computability.Circuit.Quantum.Input
+import CslibFrontier.Computability.Circuit.Quantum.Measurement
 import CslibFrontier.Computability.Circuit.Quantum.MultiBitFromPPT
+import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Computability.Complexity.Classes.BQP.ConstantGap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Foundations.Quantum.Measurement.Readout
+import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Data.List.GetD
 
 /-!
 # Zero-error quantum polynomial time
@@ -46,10 +47,8 @@ expected-time quantum machine.
 
 ## Main results
 
-* `Cslib.Complexity.exists_zeroErrorDist_eq_of_polyTime`: compile a fair-seed classical
-  verifier to an exactly matching three-outcome quantum readout.
 * `Cslib.Complexity.ZPP_subset_ZQP`: generate the classical random seed with Hadamards and
-  compute both output bits reversibly from that same seed.
+  compute both output bits reversibly from that same seed, preserving the full three-outcome law.
 * `Cslib.Complexity.ZQP_subset_BQP`: default to rejection on abstention, then amplify the
   resulting `(1 / 2, 0)` gap.
 
@@ -121,7 +120,7 @@ private def decodeAnswer (b : List Bool) : Option Bool :=
 /-- One uniform quantum circuit family realizes exactly the joint zero-error readout of a
 polynomial-time classical verifier on a uniform seed. No correctness or error hypothesis about
 the verifier is needed for this distributional identity. -/
-public theorem exists_zeroErrorDist_eq_of_polyTime {V : α × List Bool → Option Bool}
+private theorem exists_zeroErrorDist_eq_of_polyTime {V : α × List Bool → Option Bool}
     (hV : ComputableInPolyTime V (encProd enc encBits) (encSilentOption encBool))
     (p : Polynomial ℕ) :
     ∃ F : UniformCircuitFamily, (∀ n, 2 ≤ F.width n) ∧ ∀ a,
@@ -173,19 +172,23 @@ private theorem zeroErrorDist_conditions {V : α × List Bool → Option Bool} {
     ext r
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Option.isSome_iff_exists]
     exact ⟨fun hr => ⟨b, hr⟩, fun ⟨c, hr⟩ => (heq r c hr) ▸ hr⟩
+  have hnone (r : Fin m → Bool) : V (a, List.ofFn r) ≠ some (!b) := by
+    intro hr
+    have := heq r (!b) hr
+    cases b <;> contradiction
+  have hlaw : (Probability.PMF.uniformOfFintype (Fin m → Bool)).map
+      (fun r => V (a, List.ofFn r)) = (BitString.uniformList m).map (fun r => V (a, r)) := by
+    rw [BitString.uniformList, PMF.map_comp]
+    rfl
   dsimp only
+  rw [hlaw, BitString.uniformList_map_apply, BitString.uniformList_map_apply, hfilter]
   constructor
-  · rw [Probability.PMF.toReal_uniformOfFintype_map_apply, Finset.dens_eq_card_div_card,
-      NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, hfilter, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+  · rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
     rw [le_div_iff₀ (by positivity)]
     have hreal : (2 : ℝ) ^ m ≤ 2 * (acceptCount (fun x => (V x).isSome) a m : ℝ) := by
       exact_mod_cast hcount
     linarith
-  · rw [Probability.PMF.uniformOfFintype_map_apply]
-    have hempty : IsEmpty {r : Fin m → Bool // V (a, List.ofFn r) = some (!b)} :=
-      ⟨fun ⟨r, hr⟩ => by have := heq r (!b) hr; cases b <;> contradiction⟩
-    simp
+  · simp [hnone]
 
 /-- **`ZPP ⊆ ZQP`**: the exact fair-seed simulation retains both the conclusive flag and the
 answer, so it preserves zero probability of a wrong answer. -/
@@ -240,51 +243,46 @@ private theorem acceptProb_conclusiveFamily (F : UniformCircuitFamily)
   classical
   let w := F.width x.length
   have hw' : 2 ≤ w := hw _
-  let e := blockEmb 0 (by omega : 0 + w ≤ w + 1)
+  let h0 : 0 + w ≤ w + 1 := by omega
+  let e := blockEmb 0 h0
   let X := inputState (w + 1) x
-  let ψ := Circuit.run (Circuit.ofCodes w (F.gates x.length)) (inputState w x)
+  let out (y : Fin (w + 1) → Bool) := y ⟨0, Nat.succ_pos w⟩
+  let C := Circuit.ofCodes (w + 1) (F.gates x.length ++ conclusiveCodes w)
+  let μ := Circuit.measure (Circuit.ofCodes w (F.gates x.length)) (inputState w x)
+  have hacc : (conclusiveFamily F hw).acceptProb x = ((C.measure X).map out true).toReal := by
+    change measureProb (C.run X) (accepting (w + 1)) =
+      (measureOut (C.run X) (C.norm_run X) out true).toReal
+    rw [measureOut_eq_ofReal_measureProb, ENNReal.toReal_ofReal (measureProb_nonneg _ _)]
+    congr 1
+    ext y
+    simp only [mem_accepting (Nat.succ_pos w), Finset.mem_filter, Finset.mem_univ, true_and, out]
   have he (y : Fin w → Bool) {i : ℕ} (hi : i < w) :
       readBit (glue e y X) i = readBit y i := by
-    rw [readBit_of_lt _ (by omega), readBit_of_lt _ hi]
-    exact glue_apply_emb e y X ⟨i, hi⟩
+    rw [readBit_glue_blockEmb h0, dite_eq_left (by omega), readBit_of_lt _ hi]
+    exact congrArg y (Fin.ext (Nat.sub_zero i))
   have hzero (y : Fin w → Bool) : readBit (glue e y X) w = false := by
-    rw [readBit_of_lt _ (Nat.lt_succ_self _), glue_of_not]
-    · exact List.getD_eq_default _ _ (F.le_width _)
-    · intro i hi
-      have h := congrArg Fin.val hi
-      simp only [e, blockEmb_apply_val] at h
-      omega
-  have hprep : Circuit.run (Circuit.ofCodes (w + 1) (F.gates x.length)) X =
-      embedState e X ψ := by
-    have hmap := Circuit.ofCodes_map_shift (o := 0)
-      (by omega : 0 + w ≤ w + 1) (F.wellFormed x.length)
-    have hshift : GateCode.shift 0 = id := funext GateCode.shift_zero
-    rw [hshift, List.map_id] at hmap
-    have hX : X ∘ e = inputState w x := rfl
-    have hin : embedState e X (ket (inputState w x)) = ket X := by
-      rw [embedState_ket, ← hX, glue_self]
-    rw [Circuit.run, hmap, ← hin, Circuit.eval_mapWires_embedState]
-    rfl
+    rw [readBit_glue_blockEmb h0, dite_eq_right (by omega)]
+    exact readBit_inputState_of_le (F.le_width _)
   have hpost (y : Fin w → Bool) :
-      classicalRun (conclusiveCodes w) (glue e y X) ∈ accepting (w + 1) ↔
+      out (classicalRun (conclusiveCodes w) (glue e y X)) = true ↔
         zeroErrorReadout y = some true := by
-    rw [mem_accepting (Nat.succ_pos _),
-      ← readBit_fin (classicalRun (conclusiveCodes w) (glue e y X)) ⟨0, Nat.succ_pos _⟩,
+    change (classicalRun (conclusiveCodes w) (glue e y X)) ⟨0, Nat.succ_pos w⟩ = true ↔ _
+    rw [← readBit_fin (classicalRun (conclusiveCodes w) (glue e y X)) ⟨0, Nat.succ_pos w⟩,
       readBit_conclusiveCodes hw' _ (hzero y),
       he y (i := 0) (by omega), he y (i := 1) (by omega), zeroErrorReadout]
     cases readBit y 0 <;> cases readBit y 1 <;> decide
-  change measureProb (Circuit.eval (Circuit.ofCodes (w + 1)
-    (F.gates x.length ++ conclusiveCodes w)) (ket X)) (accepting (w + 1)) =
-    (measureOut ψ _ zeroErrorReadout (some true)).toReal
-  rw [Circuit.ofCodes_append, Circuit.eval_append, ← Circuit.run, hprep,
-    measureOut_eq_ofReal_measureProb, ENNReal.toReal_ofReal (measureProb_nonneg _ _),
-    Circuit.measureProb_eval_ofCodes (isClassical_conclusiveCodes hw'), ← Finset.sum_filter]
-  change measureProb (embedState e X ψ)
-    (univ.filter fun y => classicalRun (conclusiveCodes w) y ∈ accepting (w + 1)) = _
-  rw [measureProb_embedState]
+  rw [hacc]
+  change (((Circuit.ofCodes (w + 1) (F.gates x.length ++ conclusiveCodes w)).measure X).map
+    out true).toReal = _
+  rw [measure_run_append_classical _ _ (isClassical_conclusiveCodes hw'),
+    measure_ofCodes_of_width_le (Nat.le_succ w) (F.wellFormed x.length),
+    PMF.map_comp, PMF.map_comp]
   congr 1
-  ext y
-  simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hpost y
+  change (μ.map (fun y => out (classicalRun (conclusiveCodes w) (glue e y X)))) true =
+    (μ.map zeroErrorReadout) (some true)
+  rw [PMF.map_apply, PMF.map_apply]
+  refine tsum_congr fun y => ?_
+  rw [eq_comm (a := true), eq_comm (a := some true), hpost y]
 
 /-- **`ZQP ⊆ BQP`**: accept only the conclusive `true` outcome, then amplify the gap between
 at least `1 / 2` on members and exactly `0` on nonmembers. -/
@@ -330,5 +328,12 @@ private example : ∃ F : UniformCircuitFamily, (∀ n, 2 ≤ F.width n) ∧
     have hzero : (fun r : Fin 0 → Bool => V ([], List.ofFn r)) =
         Function.const _ (some false) := funext fun _ => by simp [V]
     rw [hzero, PMF.map_const]
+
+private example : ({true} : Set Bool) ∈ ZQP encBool := by
+  apply ZPP_subset_ZQP
+  refine mem_ZPP.mpr ⟨0, fun p => some p.1, ?_, ?_⟩
+  · exact (ComputableInPolyTime.optionSome encBool).comp (.fst encBool encBits)
+  · intro a
+    simp [acceptCount_zero]
 
 end Cslib.Complexity
