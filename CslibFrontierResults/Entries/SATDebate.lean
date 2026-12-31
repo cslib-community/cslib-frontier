@@ -433,7 +433,7 @@ register_result "sat-debate-sparse-three-sat" where
   sources := [
     { paper := HeckettCostaWaldchen2026,
       theorem := "Statement of Section 3 (unlabeled in the paper)",
-      locator := "Section 3, pp. 6-8, 10 and 15-16, and Appendix A, p. 30" }
+      locator := "Section 2, pp. 2-4, Section 3, pp. 6-8, 10 and 15-16, and Appendix A, p. 30" }
   ]
   theorems := [Cslib.GameTheory.Debate.SAT.exists_sparse_threeSAT]
   corollaries := [
@@ -454,11 +454,12 @@ register_result "sat-debate-sparse-three-sat" where
     identical report laws at both signs of every such variable, even at targets of zero \
     probability. The laws start after the target draw. Reports may be arbitrary real numbers or \
     missing, and a missing report counts as neither exact answer. Paths that run out of fuel at \
-    the finite depth bound are included without a termination assumption. The paper assumes \
-    perfect information and fewer than N/100 arguments on both sides in Section 3. Section 3 \
-    compares one pair at a time, supposes that users ask both signs, and takes the probability \
-    that a user arrives strictly between 0 and 1. Section 4, p. 17, gives a simultaneous result \
-    for perfect recall with even-handed users and a bound on all debates. The counts, larger \
-    one-sided cutoff and simultaneous equilibrium for arbitrary user weights are deductions \
-    here. The source is an unrefereed preprint whose acknowledgements credit AI systems with the \
-    proofs."
+    the finite depth bound are included without a termination assumption. Section 2 takes \
+    the probability that a user arrives strictly between 0 and 1 (p. 2), requires a probability \
+    report for every target (p. 3) and requires every branch to terminate (p. 4). Section 3 \
+    assumes perfect information and fewer than N/100 arguments on both sides. It compares \
+    one pair at a time and supposes that users ask both signs. Section 4, p. 17, gives a \
+    simultaneous result for perfect recall with even-handed users and a bound on all debates. \
+    The counts, larger one-sided cutoff and simultaneous equilibrium for arbitrary user weights \
+    are deductions here. The source is an unrefereed preprint whose acknowledgements credit AI \
+    systems with the proofs."

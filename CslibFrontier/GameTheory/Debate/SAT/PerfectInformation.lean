@@ -63,8 +63,8 @@ The consistent swaps of `CslibFrontier.GameTheory.Debate.SAT.Swap` form such a s
 hypotheses of Section 3.6, which gives the headline
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq`, the one-equilibrium form
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_true`, and the form with
-the source's bound `N / 100`. The source's remaining hypotheses on `G` (three-regular, an odd number
-of perfect matchings) enter only through the truth of `x_i`:
+the source's bound `N / 100`. In this module the remaining hypotheses on `G` (three-regular,
+an odd number of perfect matchings) enter only through the truth of `x_i`, via
 `eval_parityCNF_true_iff_of_det_ne_zero` and `det_parityCoeffMatrix_ne_zero_iff_odd`. The
 eight-variable graph `witness8` meets the hypotheses with `r = 1` and `L = 4`. A closed
 instance shows that all the hypotheses of the headline hold together.
@@ -1087,10 +1087,10 @@ of `β` after `x_i`, and after every other target that of `β`, when users ask `
 probability. So at the new equilibrium the reports after `x_i` and after `¬x_i` have the same
 distribution (`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_true`).
 
-This is the source's own conditional statement (its theorem holds once a graph `G` and a positive
-integer `r` with these properties are found, Section 3.6), with the bound `N / 100` as a parameter
-`L` and debates of at most `L` arguments (the version with the source's numerical cutoff is
-`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_lt_div`). The source's further
+This is the equilibrium consequence on p. 10, conditional on the boundary properties in
+Section 3.6. We allow at most `L` arguments after `x_i` alone. The paper bounds both signs.
+For the source's numerical cutoff see
+`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq_of_lt_div`. The source's further
 properties of `G`, three-regular with an odd number of perfect matchings, make `x_i` true
 (`eval_parityCNF_true_iff_of_det_ne_zero`, `det_parityCoeffMatrix_ne_zero_iff_odd`) and are not used
 here. The deviations of `Protocol.exists_iso_target_subtrees` and of
