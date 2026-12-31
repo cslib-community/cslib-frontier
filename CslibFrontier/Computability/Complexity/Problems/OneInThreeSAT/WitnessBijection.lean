@@ -82,7 +82,7 @@ three, in first-occurrence variable order with exactly one bit per occurring var
 @[expose] def PositiveOneInExactThreeSATThree.modelWitness (φ : CNF ℕ) (w : List Bool) : Prop :=
   PositiveOneInExactThreeSATThree.syntaxCheck φ = true ∧
     w.length = φ.distinctVars.length ∧
-      φ.evalOne (fun v => w.getD (φ.distinctVars.idxOf v) false) = true
+      φ.evalOne (readAssignment φ.distinctVars w) = true
 
 /-- Canonical exact-one witnesses give exactly the existing restricted positive language. -/
 theorem PositiveOneInExactThreeSATThree.searchDomain_modelWitness :
@@ -408,7 +408,7 @@ theorem PositiveOneInExactThreeSATThree.modelWitness_mem_FNP : modelWitness ∈ 
   · simpa only [Polynomial.eval_X] using modelWord_length_le h.2.1
   · intro φ w
     have he : OneSAT.verifier (expandWord (φ, w)) =
-        φ.evalOne (fun v => w.getD (φ.distinctVars.idxOf v) false) :=
+        φ.evalOne (readAssignment φ.distinctVars w) :=
       CNF.evalOne_congr (fun _ hv => SAT.assignment_vars_map φ (readAssignment φ.distinctVars w) hv)
     simp only [modelWitness, CNF.length_distinctVars, Bool.and_eq_true, beq_iff_eq, he, and_assoc]
 

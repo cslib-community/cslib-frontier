@@ -25,6 +25,8 @@ the fixed port of each first occurrence's copy. Compaction preserves the order o
 variables, so the input word's slots can be looked up against structured labels. This recovers
 values only for the occurring variables, not an arbitrary assignment outside them.
 
+Use `PlanarThreeSATThree.modelWitness_iff` to build or unpack a target witness.
+
 ## Main results
 
 * `modelWitness_ofPlanarWitness`: every valid compiled word reads back to a source model word.
@@ -56,6 +58,14 @@ open ThreeSATThree (numberCopy restrictCopies)
 def PlanarThreeSATThree.modelWitness (φ : CNF ℕ) (w : List Bool) : Prop :=
   ThreeSAT.modelWitness φ w ∧ (∀ v, φ.vars.count v ≤ 3) ∧
     ∃ d, Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) d
+
+/-- The target word certifies the ordinary assignment; the occurrence bound and drawing are
+properties of the formula, not extra data in the word. -/
+theorem PlanarThreeSATThree.modelWitness_iff {φ : CNF ℕ} {w : List Bool} :
+    modelWitness φ w ↔
+      ThreeSAT.modelWitness φ w ∧ (∀ v, φ.vars.count v ≤ 3) ∧
+        ∃ d, Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) d :=
+  Iff.rfl
 
 /-- The semantic drawing requirement selects exactly the existing planar decision language. -/
 theorem PlanarThreeSATThree.searchDomain_modelWitness :
@@ -150,15 +160,12 @@ planar 3SAT search with at most three occurrences per variable. -/
 theorem searchReducible_ThreeSAT_PlanarThreeSATThree :
     SearchReducible encCNF encCNF ThreeSAT.modelWitness PlanarThreeSATThree.modelWitness := by
   refine ⟨toPlanarThreeSAT, ofPlanarWitness, computableInPolyTime_toPlanarThreeSAT,
-    computableInPolyTime_ofPlanarWitness, ?_, fun _ _ h => modelWitness_ofPlanarWitness h.1⟩
+    computableInPolyTime_ofPlanarWitness, ?_, fun _ _ h =>
+      modelWitness_ofPlanarWitness (PlanarThreeSATThree.modelWitness_iff.mp h).1⟩
   intro φ h
   rw [ThreeSAT.searchDomain_modelWitness] at h
   rw [PlanarThreeSATThree.searchDomain_modelWitness]
-  have hs : (toPlanarThreeSAT φ).Satisfiable := by
-    rw [← CNF.modelCount_pos_iff, modelCount_toPlanarThreeSAT φ h.1, CNF.modelCount_pos_iff]
-    exact h.2
-  exact ⟨⟨width_toPlanarThreeSATThree _, count_vars_toPlanarThreeSATThree _, hs⟩,
-    _, isPlanarOrthogonalDrawing_toDrawnPlanarThreeSAT φ⟩
+  exact (mem_PlanarThreeSATThree_toPlanarThreeSAT_iff φ).mpr h
 
 private theorem modelWitness_map_raw {φ : CNF ℕ} {τ : Variable → Bool}
     (hτ : (rawFormula (toThreeSATThree φ)).eval τ = true) :

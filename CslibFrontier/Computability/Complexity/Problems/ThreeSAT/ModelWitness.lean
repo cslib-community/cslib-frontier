@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Problems.SAT.DistinctVerifier
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Foundations.Data.List.IdxOf
 
 /-!
 # Canonical 3SAT model words
@@ -21,8 +19,6 @@ import CslibFrontier.Foundations.Data.List.IdxOf
 
 * `ThreeSAT.modelWitness` gives one bit per occurring variable in first-occurrence order.
 * `ThreeSAT.searchDomain_modelWitness` identifies the domain with the existing 3SAT language.
-* `SAT.readAssignment` and `SAT.computableInPolyTime_readAssignment` read such words over
-  any encoded variable type.
 
 ## References
 
@@ -33,31 +29,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Logic.PL Turing.MultiTapeTM
-
-namespace SAT
-
-/-- Read the bit at a variable's first index in `vars`, defaulting to `false` past the word. -/
-@[expose] def readAssignment {V : Type} [DecidableEq V]
-    (vars : List V) (w : List Bool) (v : V) : Bool :=
-  w.getD (vars.idxOf v) false
-
-/-- Reading a listed variable from a word formed by mapping an assignment recovers its bit. -/
-theorem readAssignment_map {V : Type} [DecidableEq V]
-    {vars : List V} (σ : V → Bool) {v : V} (hv : v ∈ vars) :
-    readAssignment vars (vars.map σ) v = σ v :=
-  Cslib.ForMathlib.List.getD_map_idxOf σ hv false
-
-/-- A word lookup is polynomial-time when the variable list, word, and query are. -/
-theorem computableInPolyTime_readAssignment {A V : Type} [DecidableEq V]
-    {input : A ↪ List Bool} {enc : V ↪ List Bool} {vars : A → List V} {word : A → List Bool}
-    {value : A → V} (hv : ComputableInPolyTime vars input (encList enc))
-    (hw : ComputableInPolyTime word input encBits) (ha : ComputableInPolyTime value input enc) :
-    ComputableInPolyTime (fun a => readAssignment (vars a) (word a) (value a)) input encBool := by
-  have hi := ComputableInPolyTime.idxOfWithInput hv ha
-  exact (ComputableInPolyTime.listGetD false).comp (hw.prod hi)
-
-end SAT
+open Cslib.Logic.PL
 
 /-- A satisfying assignment for a width-at-most-three CNF, in first-occurrence variable order
 with exactly one bit per occurring variable. -/
