@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDecisionTable
 public import CslibFrontier.Computability.WordRAM.LayoutVolume
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDecisionTableBound
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeDecisionRowForms
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLinkForms
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRoomCapacity
@@ -53,24 +52,10 @@ open Turing.MultiTapeTM (PolyBounded)
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D)
 
-/-- On tables with a shrinking degree, every frame asks to fit its lane span. -/
-private theorem span_le_frameBound (ne : T.degrees ≠ []) (x : FrameLayout) :
-    2 ^ laneBits T.port x.suffix T.degrees ≤ frameBound T x := by
-  obtain ⟨j, js, h⟩ := List.exists_cons_of_ne_nil ne
-  refine le_max_of_le_left (le_max_of_le_left ?_)
-  simp only [h, List.headD_cons, List.tail_cons]
-  exact two_pow_laneBits_le_roomBound ..
-
-/-- Every frame of an iteration asks to fit at most the iteration's `tableBound`. -/
-private theorem frameBound_le_tableBound {r shapes depth n raw : ℕ} {c : Cursor} {x : FrameLayout}
-    (hx : x ∈ publicLayouts T r shapes depth n c raw) :
-    frameBound T x ≤ tableBound T r shapes depth n c raw := by
-  induction depth generalizing n c raw with
-  | zero => simp [publicLayouts] at hx
-  | succ k ih =>
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact le_max_left ..
-    · exact (ih hx).trans (le_max_right ..)
+/-- Every frame asks to fit the lane span of its block. -/
+private theorem span_le_frameBound (x : FrameLayout) :
+    2 ^ laneBits T.port x.suffix (T.degrees.headD T.port :: T.degrees.tail) ≤ frameBound T x :=
+  le_max_of_le_left (le_max_of_le_left (two_pow_laneBits_le_roomBound ..))
 
 /-- A frame asks to fit its width bound, its raw refresh index and its frontier. -/
 private theorem words_le_frameBound (x : FrameLayout) :
@@ -83,25 +68,54 @@ private theorem words_le_frameBound (x : FrameLayout) :
   simp only [frameBound, scanBound, le_max_iff]
   omega
 
-/-- On tables with divisor at least two, the countdown of `st` is at most the `tableBound` of its
-iteration, and its guess words are at most its base count times a constant times that bound. -/
-private theorem le_tableBound (factor : 2 ≤ divisor T.degrees) {E : ℕ}
-    (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ E) (st : Visit.State) :
-    st.remaining ≤ tableBound T st.suffix st.shapes st.remaining st.n st.cursor st.raw ∧
-      guessSize T st.suffix st.remaining st.n ≤
-        st.n * (16 * E + Fintype.card D) *
-          tableBound T st.suffix st.shapes st.remaining st.n st.cursor st.raw := by
-  have ne : T.degrees ≠ [] := fun nil => by simp [nil, divisor] at factor
-  cases h : st.remaining with
-  | zero => simp [guessSize]
-  | succ k =>
-    have span : 2 ^ T.inputLanes st.suffix (k + 1) ≤
-        tableBound T st.suffix st.shapes (k + 1) st.n st.cursor st.raw :=
-      le_max_of_le_left
-        (span_le_frameBound T ne ⟨st.n, T.inputLanes st.suffix k, st.cursor, st.raw, st.shapes⟩)
-    refine ⟨(T.depth_le_inputLanes _ _).trans (Nat.lt_two_pow_self.le.trans span), ?_⟩
-    exact (Nat.le_add_right ..).trans ((selectionSize_le T _ degree factor _ _).trans
-      ((Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ span)).trans_eq (by ring)))
+/-- A visit at least doubles the number of bases. -/
+private theorem two_le_nextBases : 2 ≤ T.nextBases 1 := by
+  have one := T.le_nextBases 1
+  have degree := T.two_le_degree
+  unfold BlockTables.nextBases at one ⊢
+  cases h : T.degrees with
+  | nil => simpa [h, beforeRefresh] using degree
+  | cons j js =>
+    have tag : 2 ≤ 2 ^ tagBits (2 ^ j) := ((Nat.le_mul_of_pos_right 2 (Nat.two_pow_pos j)).trans
+      (Nat.le_mul_of_pos_right _ (by positivity))).trans (tagBits_capacity _).le
+    rw [h] at one
+    simp only [beforeRefresh, Nat.one_mul] at one ⊢
+    rw [← Nat.mul_one (2 ^ tagBits (2 ^ j)), beforeRefresh_scale, Nat.mul_assoc] at one ⊢
+    exact Nat.mul_le_mul tag (Nat.pos_of_ne_zero fun zero => by simp [zero] at one)
+
+/-- Along `depth` visits from `n` bases and the cursor `c`, every frame asks to fit at most the
+`tableBound` of the iteration, keeps the shape table, has at most the base count after the last
+visit, has an allocated cursor unless it is the first, and starts its guess words below `depth`
+times a bound on the guess words of one visit, after those of `c`. -/
+private theorem frame_of_mem {E : ℕ} (degree : ∀ j ∈ T.degrees.headD T.port :: T.degrees.tail,
+    2 ^ j ≤ E) {r shapes depth n raw : ℕ} {c : Cursor} {x : FrameLayout}
+    (hx : x ∈ publicLayouts T r shapes depth n c raw) :
+    frameBound T x ≤ tableBound T r shapes depth n c raw ∧ x.shapes = shapes ∧
+      x.n ≤ T.outputBases depth n ∧ (CursorAllocated x.cursor ∨ x.cursor = c) ∧
+      x.cursor.guesses ≤ c.guesses +
+        depth * (8 * E * T.outputBases depth n * tableBound T r shapes depth n c raw) := by
+  induction depth generalizing n c raw with
+  | zero => simp [publicLayouts] at hx
+  | succ k ih =>
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨le_max_left .., rfl, T.le_outputBases _ _, .inr rfl, Nat.le_add_right ..⟩
+    set f : FrameLayout := ⟨n, T.inputLanes r k, c, raw, shapes⟩
+    have room : frameBound T f ≤ tableBound T r shapes (k + 1) n c raw := le_max_left ..
+    obtain ⟨frame, hshapes, nodes, first, guesses⟩ := ih hx
+    have tail : tableBound T r shapes k (T.nextBases n) (f.nextCursor T) (raw + f.indexWords T) ≤
+        tableBound T r shapes (k + 1) n c raw := le_max_right ..
+    have words : f.guessWords T ≤
+        8 * E * T.outputBases (k + 1) n * tableBound T r shapes (k + 1) n c raw :=
+      (Nat.mul_le_mul_right 8 ((guessRows_le _ _ _ _ _ degree).trans (Nat.mul_le_mul_left E
+        (Nat.mul_le_mul (T.le_outputBases _ _) ((span_le_frameBound T f).trans room))))).trans_eq
+          (by ring)
+    have more := Nat.mul_le_mul_left k (Nat.mul_le_mul_left (8 * E * T.outputBases (k + 1) n) tail)
+    refine ⟨frame.trans tail, hshapes, nodes,
+      .inl (first.elim id (· ▸ FrameLayout.nextCursor_allocated _ T)), ?_⟩
+    change x.cursor.guesses ≤ c.guesses + f.guessWords T +
+      k * (8 * E * T.outputBases (k + 1) n * _) at guesses
+    rw [Nat.succ_mul]
+    omega
 
 /-- The words of frame `x` that a row of the writer holds: its base count is at most `s`, and
 its other words are at most `b`. -/
@@ -122,36 +136,39 @@ private structure FrameWords (x : FrameLayout) (b s : ℕ) : Prop where
   frontier : x.frontier T ≤ b
 
 /-- A bound on the words of every frame of the iteration from `st`: its `tableBound`, the end of
-its guess words, its shape table, its base count after the last visit and its first cursor's
-width tape and graph. -/
-private def frameCap (st : Visit.State) : ℕ :=
+its guess words (with `E` bounding the degrees), its shape table, its base count after the last
+visit and its first cursor's width tape and graph. -/
+private def frameCap (E : ℕ) (st : Visit.State) : ℕ :=
   tableBound T st.suffix st.shapes st.remaining st.n st.cursor st.raw +
-    (st.cursor.guesses + guessSize T st.suffix st.remaining st.n) + st.shapes +
+    (st.cursor.guesses + 8 * E * T.outputBases st.remaining st.n ^ 2 *
+      tableBound T st.suffix st.shapes st.remaining st.n st.cursor st.raw) + st.shapes +
     T.outputBases st.remaining st.n + (st.cursor.widths + st.cursor.graph.colors +
       st.cursor.graph.offsets + st.cursor.graph.targets + st.cursor.graph.shifts)
 
-/-- On tables with a shrinking degree, the words of every frame of the iteration from `st` are at
-most any bound on its `frameCap`, and its base count is at most the one after the last visit. -/
-private theorem frameWords_of_mem (ne : T.degrees ≠ []) {st : Visit.State} {x : FrameLayout}
+/-- The words of every frame of the iteration from `st` are at most any bound on its `frameCap`,
+and its base count is at most the one after the last visit. -/
+private theorem frameWords_of_mem {E : ℕ}
+    (degree : ∀ j ∈ T.degrees.headD T.port :: T.degrees.tail, 2 ^ j ≤ E) {st : Visit.State}
+    {x : FrameLayout}
     (hx : x ∈ publicLayouts T st.suffix st.shapes st.remaining st.n st.cursor st.raw) {b : ℕ}
-    (hb : frameCap T st ≤ b) : FrameWords T x b (T.outputBases st.remaining st.n) := by
-  obtain ⟨i, rest, hdepth, hn, -⟩ := exists_of_mem_publicLayouts T hx
-  obtain ⟨-, guesses, -, hshapes⟩ := ranges_of_mem_publicLayouts T ne hx
-  have frame := frameBound_le_tableBound T hx
+    (hb : frameCap T E st ≤ b) : FrameWords T x b (T.outputBases st.remaining st.n) := by
+  obtain ⟨frame, hshapes, nodes, first, guesses⟩ := frame_of_mem T degree hx
   obtain ⟨hw, hraw, hfront⟩ := words_le_frameBound T x
   have base := (x.base_le_frontier T).trans hfront
-  have nodes : x.n ≤ T.outputBases st.remaining st.n := by
-    rw [hn, T.outputBases_eq_mul_pow, T.outputBases_eq_mul_pow]
-    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (T.le_nextBases 1) (by omega))
   have span : 2 ^ x.suffix ≤ frameBound T x :=
-    (Nat.pow_le_pow_right two_pos (by rw [laneBits_eq]; omega)).trans (span_le_frameBound T ne x)
-  have first : CursorAllocated x.cursor ∨ x.cursor = st.cursor := by
-    cases h : st.remaining <;> rw [h] at hx
-    · simp [publicLayouts] at hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact .inr rfl
-    · exact .inl (allocated_of_mem_publicLayouts T (FrameLayout.nextCursor_allocated _ T) hx)
+    (Nat.pow_le_pow_right two_pos (by rw [laneBits_eq]; omega)).trans (span_le_frameBound T x)
   unfold frameCap at hb
+  set O := T.outputBases st.remaining st.n with hO
+  set tb := tableBound T st.suffix st.shapes st.remaining st.n st.cursor st.raw
+  have visits : st.remaining * O ≤ O ^ 2 := by
+    rcases Nat.eq_zero_or_pos st.n with zero | pos
+    · simp [hO, zero, T.outputBases_eq_mul_pow]
+    rw [sq, hO, T.outputBases_eq_mul_pow]
+    exact Nat.mul_le_mul_right _ (Nat.lt_two_pow_self.le.trans ((Nat.pow_le_pow_left
+      (two_le_nextBases T) _).trans (Nat.le_mul_of_pos_left _ pos)))
+  have scale : st.remaining * (8 * E * O * tb) ≤ 8 * E * O ^ 2 * tb := calc
+    _ = 8 * E * (st.remaining * O) * tb := by ring
+    _ ≤ _ := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ visits)
   have ptr (p : Cursor → ℕ) (hp : ∀ c, CursorAllocated c → p c ≤ c.base)
       (hst : p st.cursor ≤ b) : p x.cursor ≤ b := by
     rcases first with a | e
@@ -276,14 +293,13 @@ private theorem rowPeak_le_of_bound {i t : Params} {g s : ℕ} (bound : ℕ → 
         hStateWords u k hNext hk' ((Nat.le_add_right ..).trans hAfter), hNext.span⟩)
       (ih u hk' hAfter hTail)
 
-/-- **The row writer's word bound is linear in the volume.** Take, on tables with divisor at
-least two, a family of first visits `s x` of the row writer. Suppose that the base count after
-the last visit is polynomial in the scale `S`, and that the iteration's `tableBound`, the first
-cursor's graph, width and guess words, the shape table and the first row's address are linear in
-the volume `B`. Then the word bound `writerCapacity` of the row writer is linear in `B`. -/
-theorem writerCapacity_mem_linear (factor : 2 ≤ divisor T.degrees) (i t : Params) {α : Type*}
-    {B S : α → ℕ} {s : α → Visit.State}
-    (bases : PolyBounded S fun x => T.outputBases (s x).remaining (s x).n)
+/-- **The row writer's word bound is linear in the volume.** Take a family of first visits `s x`
+of the row writer. Suppose that the base count after the last visit is polynomial in the scale
+`S`, and that the iteration's `tableBound`, the first cursor's graph, width and guess words, the
+shape table and the first row's address are linear in the volume `B`. Then the word bound
+`writerCapacity` of the row writer is linear in `B`. -/
+theorem writerCapacity_mem_linear (i t : Params) {α : Type*} {B S : α → ℕ}
+    {s : α → Visit.State} (bases : PolyBounded S fun x => T.outputBases (s x).remaining (s x).n)
     (table : Word (linear B S) fun x =>
       tableBound T (s x).suffix (s x).shapes (s x).remaining (s x).n (s x).cursor (s x).raw)
     (graph : GraphData (A := linear B S) fun x => (s x).cursor.graph)
@@ -292,50 +308,44 @@ theorem writerCapacity_mem_linear (factor : 2 ≤ divisor T.degrees) (i t : Para
     (shapes : Word (linear B S) fun x => (s x).shapes)
     (address : Word (linear B S) fun x => (s x).address) :
     Word (linear B S) fun x => writerCapacity T i t (s x) := by
-  have ne : T.degrees ≠ [] := fun nil => by simp [nil, divisor] at factor
-  have degree (j : ℕ) (hj : j ∈ T.degrees) : 2 ^ j ≤ (T.degrees.map (2 ^ ·)).sum :=
+  let E := ((T.degrees.headD T.port :: T.degrees.tail).map (2 ^ ·)).sum
+  have degree (j : ℕ) (hj : j ∈ T.degrees.headD T.port :: T.degrees.tail) : 2 ^ j ≤ E :=
     List.le_sum_of_mem (List.mem_map_of_mem hj)
-  have bound := le_tableBound T factor degree
   obtain ⟨Cf, ef, hf⟩ := exists_rowBound_le T i t false
   obtain ⟨Ct, et, ht⟩ := exists_rowBound_le T i t true
-  have size : Word (linear B S) fun x => guessSize T (s x).suffix (s x).remaining (s x).n :=
-    linear.of_le (Word.mul_left (show PolyBounded S fun x =>
-      (s x).n * (16 * (T.degrees.map (2 ^ ·)).sum + Fintype.card D) by
-        growth_poly [fun x => T.le_outputBases (s x).remaining (s x).n]) table)
-      fun x => (bound (s x)).2
-  have rem : Word (linear B S) fun x => (s x).remaining :=
-    linear.of_le table fun x => (bound (s x)).1
   let m (x : α) := T.outputBases (s x).remaining (s x).n
-  let g (x : α) := frameCap T (s x) + ((s x).address + rowSize T i t * (s x).remaining)
-  have hm : PolyBounded S fun x => Cf * (m x + 1) ^ ef + Ct * (m x + 1) ^ et := by growth_poly
-  have hg : Word (linear B S) fun x => g x + 1 :=
-    (((((table.add (guesses.add size)).add shapes).add (linear.of_polynomial bases)).add
-      ((((widths.add graph.colors).add graph.offsets).add graph.targets).add graph.shifts)).add
-        (address.add (Word.mul_left (PolyBounded.const (rowSize T i t)) rem))).add
-          (Word.literal 1)
-  refine linear.of_le (rem.add (Word.mul_right hg hm)) fun x => ?_
-  have hgx : (s x).address + rowSize T i t * (s x).remaining ≤ g x := Nat.le_add_left ..
-  have hkx : (s x).remaining ≤ g x := by
-    have := (bound (s x)).1
-    simp only [g, frameCap]
-    omega
+  let cap (x : α) := frameCap T E (s x)
+  let g (x : α) := cap x + ((s x).address + rowSize T i t * (cap x + 1))
+  have hm : PolyBounded S fun x => Cf * (m x + 1) ^ ef + Ct * (m x + 1) ^ et + 1 := by growth_poly
+  have hcap : Word (linear B S) cap :=
+    (((table.add (guesses.add (Word.mul_left (show PolyBounded S fun x => 8 * E * m x ^ 2 by
+      growth_poly) table))).add shapes).add (linear.of_polynomial bases)).add
+        ((((widths.add graph.colors).add graph.offsets).add graph.targets).add graph.shifts)
+  have hg : Word (linear B S) fun x => g x + 1 := (hcap.add (address.add (Word.mul_left
+    (PolyBounded.const (rowSize T i t)) (hcap.add (Word.literal 1))))).add (Word.literal 1)
+  refine linear.of_le (Word.mul_right hg hm) fun x => ?_
+  show writerCapacity T i t (s x) ≤ (g x + 1) * (Cf * (m x + 1) ^ ef + Ct * (m x + 1) ^ et + 1)
   cases h : (s x).remaining with
   | zero => simp [writerCapacity, h]
   | succ k =>
-    have hy (y : FrameLayout)
-        (hy : y ∈ publicLayouts T (s x).suffix (s x).shapes (k + 1) (s x).n (s x).cursor
-          (s x).raw) : FrameWords T y (g x) (m x) := by
-      rw [← h] at hy
-      exact frameWords_of_mem T ne hy (Nat.le_add_right ..)
-    rw [h] at hgx hkx
+    have hk : k ≤ cap x := (T.depth_le_inputLanes _ k).trans (Nat.lt_two_pow_self.le.trans
+      (frameWords_of_mem T degree (by rw [h]; exact List.mem_cons_self) le_rfl).span)
+    have hSpace : (s x).address + rowSize T i t * (k + 1) ≤ g x :=
+      (Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.succ_le_succ hk)) _).trans
+        (Nat.le_add_left ..)
     have peak := rowPeak_le_of_bound T (fun b m => Cf * (b + 1) * (m + 1) ^ ef +
         Ct * (b + 1) * (m + 1) ^ et)
       (fun link q => by
         cases link
         exacts [(hf q).trans (Nat.le_add_right ..), (ht q).trans (Nat.le_add_left ..)])
-      (s x) k (by omega) hgx hy
-    simp only [writerCapacity, h]
-    exact max_le (by omega) (peak.trans (le_of_eq (by ring)) |>.trans (Nat.le_add_left ..))
+      (s x) k (hk.trans (Nat.le_add_right ..)) hSpace fun _ hy =>
+        frameWords_of_mem T degree (h ▸ hy) (Nat.le_add_right ..)
+    calc writerCapacity T i t (s x) = max k (rowPeak T i t k (s x)) := by
+          simp only [writerCapacity, h]
+      _ ≤ Cf * (g x + 1) * (m x + 1) ^ ef + Ct * (g x + 1) * (m x + 1) ^ et + (g x + 1) :=
+          max_le ((hk.trans (Nat.le_add_right ..)).trans ((Nat.le_succ _).trans
+            (Nat.le_add_left ..))) (peak.trans (Nat.le_add_right ..))
+      _ = _ := by ring
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeDecidingGraph.Block
 
