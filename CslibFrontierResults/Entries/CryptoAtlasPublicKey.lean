@@ -23,7 +23,7 @@ Schnorr signatures, interleaved CCA equivalence, and Rabin/square-root factoring
 -/
 
 register_result "boneh-franklin-basicident-selective-rom-security" where
-  title := "Selective-ID ROM security of target-group Boneh–Franklin BasicIdent from Decision BDH"
+  title := "Selective-ID ROM security of target-group Boneh-Franklin BasicIdent from Decision BDH"
   topic := "cryptography"
   original := true
   sources := []
@@ -33,17 +33,17 @@ register_result "boneh-franklin-basicident-selective-rom-security" where
   ]
   review := .recorded
   scope := "Library-original selective-ID, target-group-message variant of word-level \
-    Boneh–Franklin BasicIdent over any PairingGroupFamily P, polynomial-time canonical \
+    Boneh-Franklin BasicIdent over any BiDecodablePairingGroupFamily P, polynomial-time canonical \
     target-group membership predicate cm : CanonicalElemMembership P.GT.toFamily, and \
     group-parameter generator setupGen : ℕ → ProbComp P.G₀.Desc. Proves \
-    BFSelectiveROMSecure P cm setupGen (pre-setup target commitment, single exact lazy oracle \
-    H₁ : ID → G₁, canonical target-group message admissibility without an equal-word-length \
-    restriction, and P.G₀.sampleExp exponent sampling) directly under \
-    PairingGroupFamily.DecisionBDH via certified uniform strict-PPT reduction \
-    bfDBDHDistinguisher; concrete bound advantage_bfSelectiveROMGame_dbdhReal_le gives \
-    (B + 2) / 2 ^ n whenever Q₁ (n + L) + Q₂ (n + L) ≤ B * 2 ^ L. Distinct from \
-    Boneh–Franklin (2003) §4.1 Theorem 4.1 (adaptive IND-ID-CPA under CBDH with two ROs) and \
-    Boneh–Shoup (v0.6) Theorem 15.6."
+    BFSelectiveROMSecure P cm setupGen (pre-setup target commitment, single exact lazy nonzero \
+    oracle H₁ : ID → G₁ \\ {0}, canonical G₀/G₁/GT subgroup, non-identity, and pair-framing \
+    validation without an equal-word-length restriction, and P.G₀.sampleNonzeroExp nonzero \
+    master-secret and encryption-coin sampling) directly under PairingGroupFamily.DecisionBDH via \
+    certified uniform strict-PPT reduction bfDBDHDistinguisher; concrete bound \
+    advantage_bfSelectiveROMGame_dbdhReal_le gives (B + 2) / 2 ^ n + 3 * E[1 / q] whenever \
+    Q₁ (n + L) + Q₂ (n + L) ≤ B * 2 ^ L. Distinct from Boneh-Franklin (2003) §4.1 Theorem 4.1 \
+    (adaptive IND-ID-CPA under CBDH with two ROs) and Boneh-Shoup (v0.6) Theorem 15.6."
 
 section
 open Cslib.Crypto.PrimeOrderGroupFamily
@@ -163,23 +163,21 @@ register_result "bbs-linear-encryption-dlin-ind-cpa" where
     Cslib.Crypto.LinearEncryption.DLIN.wordINDCPA_linearWordEncryptProb,
     Cslib.Crypto.LinearEncryption.DLIN.wordINDCPAOracle_linearWordEncryptProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    BonehBoyenShacham2004 (https://crypto.stanford.edu/~dabo/pubs/papers/groupsigs.pdf, CRYPTO \
-    2004 authors' copy, SHA-256 c31369e7785a, Sections 3.2 and 3.2.1, pp. 3-4): verified concrete \
-    and asymptotic IND-CPA security under DLIN for the exact support-correct strict-PPT Linear \
-    Encryption scheme via certified uniform strict-PPT reductions, with schedule and \
-    sampling-slack hypotheses disclosed in scope."
+  review := .recorded
   scope := "Proves concrete and asymptotic chosen-plaintext security (group-element INDCPAOn, \
-    single-bit INDCPA, multi-bit WordINDCPA, and oracle WordINDCPAOracle) for \
-    Boneh–Boyen–Shacham Linear Encryption over a deterministic PrimeOrderGroupFamily schedule \
+    single-bit INDCPA, multi-bit WordINDCPA, and oracle WordINDCPAOracle) for hardened \
+    Boneh–Boyen–Shacham Linear Encryption (non-degenerate key generation via \
+    PrimeOrderGroupFamily.sampleNonzeroExp, non-cancelling encryption coins via \
+    sampleLinearCoins, and canonical public-key/plaintext subgroup validation via \
+    isWellFormedLinearPublicKey and isElem) over a deterministic PrimeOrderGroupFamily schedule \
     d : ℕ → F.Desc under DLIN F (fun n => PMF.pure (d n)) via certified 1-call uniform \
     strict-PPT reduction cpaToDLINDistinguisher. Concrete bound advantage_cpa_dlin_le incurs \
-    additive slack 10 / 2 ^ n + 7 / F.order (d n) under message-encoding soundness hsound; \
-    indcpaOn_linearEncryptGroupProb additionally requires polytime valid and encodeMsg; \
+    additive slack 10 / 2 ^ n + 13 / F.order (d n) under subgroup-membership soundness hmem \
+    (∀ d w, isElem (d, w) = true ↔ w ∈ Set.range (F.encode d)) and message-encoding soundness \
+    hsound; indcpaOn_linearEncryptGroupProb additionally requires polytime valid and encodeMsg; \
     wordINDCPA_linearWordEncryptProb and wordINDCPAOracle_linearWordEncryptProb additionally \
-    require ComputableInPolyTime d encUnary F.encDesc."
+    require ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool (hisElem) and \
+    ComputableInPolyTime d encUnary F.encDesc."
 
 register_result "interleaved-multi-challenge-cca-equivalence" where
   title := "Equivalence of single-challenge 1CCA and interleaved multi-challenge CCA security"

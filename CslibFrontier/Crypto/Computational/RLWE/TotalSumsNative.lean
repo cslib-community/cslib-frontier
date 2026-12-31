@@ -121,22 +121,6 @@ theorem bgvInnerProductResidues_eq {m q ℓ : ℕ} (b : ℕ) (hq : 0 < q)
   rw [bgvInnerProductResidues, mulRelinResidues_eq, bgvInnerProduct, materializeCiphertext_eq]
   exact totalSumResidues_eq b hq rotKeys swapKey _
 
-private theorem totalSumsCt_zero_ct {m q ℓ : ℕ} (b : ℕ) :
-    ∀ {k : ℕ} (rotKeys : Fin k → KeySwitchKey (2 ^ m) q ℓ),
-      totalSumsCt b ℓ rotKeys 0 = 0
-  | 0, _ => rfl
-  | k + 1, rotKeys => by
-    have hrot0 : rotStep b ℓ (2 ^ k) (rotKeys (Fin.last k)) 0 = 0 := by
-      have hdec : ∀ j : Fin ℓ, polyDecomp b ℓ (0 : Negacyclic (ZMod q) (2 ^ m)) j = 0 := fun j => by
-        ext i
-        simp
-      ext <;> simp [rotStep, automorphKeySwitch, keySwitch, keySwitchWith, hdec,
-        Ciphertext.mapAut, mapPoly]
-    rw [totalSumsCt, totalSumsCt_zero_ct b]
-    dsimp only
-    rw [hrot0, materializeCiphertext_eq]
-    ext <;> simp
-
 /-- `ckksInnerProductResidues` agrees unconditionally with `ckksInnerProduct` on canonical residue
 representations for all `m, q, q', b, ℓ : ℕ` (including `q = 0` and `q' = 0`, where `CKKS.rescale`
 yields `0` and `totalSumsCt` fixes `0`). -/
@@ -152,8 +136,8 @@ theorem ckksInnerProductResidues_eq {m q q' ℓ : ℕ} (b : ℕ)
     materializeCiphertext_eq]
   by_cases hq' : q' = 0
   · subst hq'
-    have hres0 : rescale q 0 (mulRelin b ℓ rlk ct₁ ct₂) = 0 := by
-      ext i <;> simp [rescale_mask_coeffs, rescale_body_coeffs, ZMod.modulusSwitch]
+    have hres0 : rescale q 0 (mulRelin b ℓ rlk ct₁ ct₂) = 0 :=
+      rescale_eq_zero_of_le_one (Or.inr (Nat.zero_le 1)) _
     simp [hres0, totalSumsCtResidues, totalSumsCt_zero_ct]
   · exact totalSumsCtResidues_eq b (fun _ => Nat.pos_of_ne_zero hq') rotKeys _
 
