@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 101 | 0 | 19 | 0 | 16 | **74.3%** | 67.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 190 | 7 | 44 | 0 | 59 | **65.7%** | 63.8% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 167 | 7 | 28 | 1 | 122 | **53.5%** | 39.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **506** | **15** | **95** | **1** | **210** | **63.0%** | **50.0%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 168 | 7 | 27 | 1 | 122 | **53.8%** | 39.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **507** | **15** | **94** | **1** | **210** | **63.1%** | **50.1%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 65 | 5 | 1 | 1 | 5 | **90.9%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 25 | 1 | 13 | 0 | 25 | **40.6%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 26 | 1 | 12 | 0 | 25 | **42.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **70 covered** (90.9% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **26 covered** (40.6% of formalizable; 25 direct, 1 source corrected), 13 partial, 25 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **27 covered** (42.2% of formalizable; 26 direct, 1 source corrected), 12 partial, 25 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -652,7 +652,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **26 covered** (40.6% of fo
 | 7 §7.4 (Odd BLR), Odd BLR Test | Definition | 193 | **Covered.** `Cslib.BitString.oddBlrAcceptance` in [BooleanAnalysis/HastadTest.lean](../CslibFrontier/Foundations/BooleanAnalysis/HastadTest.lean). |
 | 7.46, Proposition 7.46 (Acceptance probability of Odd BLR Test) | Theorem | 193 | **Covered (source corrected).** `Cslib.BitString.oddBlrAcceptance_eq_sum` and `Cslib.BitString.oddBlrAcceptance_le_of_fourierCoeff_le` in [BooleanAnalysis/HastadTest.lean](../CslibFrontier/Foundations/BooleanAnalysis/HastadTest.lean) (registered `odonnell-odd-blr-test`). Source correction: the upper bound `1/2 + (1/2) max_{card S odd} f̂(S)` requires the maximum to be nonnegative (counterexample: 2-bit NAND, accepted with probability `3/8`); the formalized theorem requires a nonnegative bound `M`. |
 | 7 §7.4 (Håstad_δ Test), Håstad_δ Test | Definition | 194 | **Covered.** `Cslib.BitString.hastadAcceptance`, `Cslib.BitString.hastadValue` in [BooleanAnalysis/HastadTest.lean](../CslibFrontier/Foundations/BooleanAnalysis/HastadTest.lean), and `Cslib.Logic.PL.CSP.hastadTest` in [CSP/HastadTest.lean](../CslibFrontier/Logics/Propositional/CSP/HastadTest.lean). |
-| Ex. 7.1, Amplifying a local tester by O(log(1/δ)/(λε)) repetitions | Exercise | 195 | **Partial.** `Cslib.PCP.LocalTest.repeatAll` and `Cslib.PCP.LocalTest.acceptProb_repeatAll` in [Foundations/Data/LocalTest.lean](../CslibFrontier/Foundations/Data/LocalTest.lean) give exact repetition probability `p^k`, and [PropertyTesting/Linearity.lean](../CslibFrontier/Computability/PropertyTesting/Linearity.lean) applies it to BLR; the generic `O(r log(1/δ)/(λε))` theorem is not stated. |
+| Ex. 7.1, Amplifying a local tester by O(log(1/δ)/(λε)) repetitions | Exercise | 195 | **Covered.** `Cslib.PCP.LocalTest.IsLocalTester.acceptProb_repeatAll_eq_one`, `Cslib.PCP.LocalTest.IsLocalTester.acceptProb_repeatAll_le_of_far`, and `Cslib.PCP.LocalTest.IsLocalTester.exists_repeatAll_amplified` in [PCP/LocalTest/Property.lean](../CslibFrontier/Computability/PCP/LocalTest/Property.lean) (registered `odonnell-local-tester-amplification`), building on `Cslib.PCP.LocalTest.repeatAll` in [Foundations/Data/LocalTest.lean](../CslibFrontier/Foundations/Data/LocalTest.lean). |
 | Ex. 7.2, 2-query local tester for matching halves (x = y) | Exercise | 195 | **Not located.** 2-query string-equality local tester is not located. |
 | Ex. 7.3, Reduce odd-parity PCPP proof length from n-1 to n-2 | Exercise | 195 | **Not reusable.** Minor 1-bit optimization drill on toy Example 7.15 with no general reusable theorem. |
 | Ex. 7.4, Verify the 2-query tester for all-equal strings | Exercise | 195 | **Not reusable.** Routine verification drill for the toy 2-query example in Example 7.12. |
