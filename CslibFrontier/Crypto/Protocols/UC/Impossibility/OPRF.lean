@@ -7,10 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.OPRF.Scheme
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.OPRF.Extract
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRFConcrete
 
 /-!
 # Plain-Model Impossibility and Extraction Trade-Off for UC OPRF
@@ -39,10 +42,11 @@ Fix `scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg`,
 2. **Corrupted-server input hiding (`C = {0}`, `corruptServerEnv`):** honest client `1` exposes
    `param` and receives `x`. The environment reads `m1`, runs `simExtract outBits S1 kappa p m1`,
    and tests equality with `some x`. Real execution equals `extractedGame`
-   (`eval_exec_real_corruptServerEnv`). In the ideal world, `foprf` leaks only `pending.isSome`, and
-   unobserved pre-sampling in `deliver` commutes with `offlineEval`/`serverEval`
-   (`exec_foprf_corruptServerEnv_eq`). Since `simExtract` yields at most one input per run, the sum
-   over `X` is at most `1` (`sum_succProbability_exec_foprf_corruptServerEnv_le_one`).
+   (`eval_exec_real_corruptServerEnv`). In the ideal world, `foprf` client-input privacy
+   (`eval_exec_foprf_mapClientEvalEnv_eq`) replaces `eval x` with `eval []` without changing the
+   execution distribution (`exec_foprf_corruptServerEnv_eq`). Since `simExtract` yields at most one
+   input per run, the sum over `X` is at most `1`
+   (`sum_succProbability_exec_foprf_corruptServerEnv_le_one`).
 
 Combining both experiments gives `sum_{x in X} scheme.correctProb kappa x <= 1 + |X| *
 2^(-outBits kappa) + err` (`sum_correctProb_le_one_add_advantage`,
@@ -231,10 +235,6 @@ private theorem eval_exec_foprf_corruptClientEnv_eq
   rw [eval_simExtractRaw_bind]
   rfl
 
-private theorem coe_succProb_ennreal (g : Game) :
-    ((Game.succProbability g : ℝ≥0) : ℝ≥0∞) = g true := by
-  rw [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top g true)]
-
 private theorem foprf_corruptClient_resp_le
     (scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
     (outBits : ℕ → ℕ) (S₁ : PlainOPRFSim Param BlindedMsg RespMsg)
@@ -288,8 +288,8 @@ theorem succProbability_exec_foprf_corruptClientEnv_le
         ((2 : ℝ≥0) ^ outBits κ)⁻¹ := by
   rw [← ENNReal.coe_le_coe]
   push_cast
-  simp only [coe_succProb_ennreal, eval_exec_foprf_corruptClientEnv_eq, extractedGame, simExtract,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
+  simp only [Game.coe_succProbability_ennreal, eval_exec_foprf_corruptClientEnv_eq, extractedGame,
+    simExtract, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
   have hsum_add : ∀ {α : Type} (μ : PMF α) (f : α → ℝ≥0∞) (c : ℝ≥0∞),
       (∑' a, μ a * (f a + c)) = (∑' a, μ a * f a) + c := fun μ f c => by
     simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -312,14 +312,38 @@ theorem succProbability_exec_foprf_corruptClientEnv_le
 @[expose] noncomputable def idealBlindedExtractDist
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (S₁ S₀ : PlainOPRFSim Param BlindedMsg RespMsg) (κ : ℕ) : PMF (Option (List Bool)) :=
-  (gen κ).eval.bind fun p =>
-    (S₀ κ {0}).init.eval.bind fun st₀ =>
-      ((ProbOracleComp.runWith (foprfCorruptServerFn outBits κ p)
-          (((S₀ κ {0}).handle (.inr .readBlinded)).run st₀)
-          (0, true, fun _ => none)).map Prod.fst).bind fun (r₁, _) =>
-        match r₁ with
-        | .inr (.blindedMsg (some m₁)) => (simExtract outBits S₁ κ p m₁).eval
-        | _ => PMF.pure none
+  ((execMachine (foprf gen outBits).toProtocol S₀ κ {0}).run
+    (corruptServerExtract outBits S₁ [] κ)).eval
+
+private theorem corruptServerEnv_avoidsPoll
+    (outBits : ℕ → ℕ) (S₁ : PlainOPRFSim Param BlindedMsg RespMsg)
+    (x : List Bool) (κ : ℕ) (z : List Bool) :
+    OPRFAvoidsPoll (corruptServerEnv outBits S₁ x κ z) := by
+  simp only [OPRFAvoidsPoll, corruptServerEnv, corruptServerExtract]
+  refine OracleComp.QueriesSatisfy.bind ?_ fun _ => OracleComp.QueriesSatisfy.pure _
+  refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query (by simp)) fun pOpt => ?_
+  rcases pOpt with _ | (p | _) <;> try exact OracleComp.QueriesSatisfy.pure _
+  refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query (by simp)) fun _ => ?_
+  refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun r₁ => ?_
+  rcases r₁ with _ | ((_ | m₁) | _ | _) <;> try exact OracleComp.QueriesSatisfy.pure _
+  exact ProbOracleComp.QueriesSatisfy.sample _
+
+private theorem mapClientEvalEnv_corruptServerEnv
+    (outBits : ℕ → ℕ) (S₁ : PlainOPRFSim Param BlindedMsg RespMsg) (x : List Bool) :
+    mapClientEvalEnv (fun _ => []) (corruptServerEnv outBits S₁ x) =
+      fun κ _ => (fun xExt => decide (xExt = some x)) <$> corruptServerExtract outBits S₁ [] κ := by
+  funext κ z
+  simp only [mapClientEvalEnv, corruptServerEnv, corruptServerExtract, bind_pure_comp,
+    OracleComp.interpret_map, OracleComp.interpret_bind, ProbOracleComp.interpret_query,
+    mapClientEvalInput]
+  refine congrArg (Functor.map _) (congrArg (Bind.bind _) (funext fun pOpt => ?_))
+  rcases pOpt with _ | (_ | _) <;> try rfl
+  simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query]
+  refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun r => ?_))
+  rcases r with _ | ((_ | m₁) | _ | _) <;> try rfl
+  rw [ProbOracleComp.interpret_sample]
+  simp only [ProbOracleComp.sample_unifFin, ← OracleComp.substitute_eq_interpret]
+  rfl
 
 /-- **Ideal-world input hiding (`C = {0}`):** depends on `x` only via `decide (xExt = some x)`. -/
 theorem exec_foprf_corruptServerEnv_eq
@@ -329,54 +353,12 @@ theorem exec_foprf_corruptServerEnv_eq
     (exec (foprf gen outBits).toProtocol S₀ {0} (corruptServerEnv outBits S₁ x) κ z).eval =
       (idealBlindedExtractDist gen outBits S₁ S₀ κ).bind fun xExt =>
         PMF.pure (decide (xExt = some x)) := by
-  have h1n0 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have h10 : (1 : Fin 2) ≠ 0 := by decide
-  have hinl (inp : OPRFInput) := foprfExecStep_inl gen outBits S₀ κ {0} 1 inp h1n0
-  have hinr := foprfExecStep_inr gen outBits S₀ κ {0}
-  rw [exec, Machine.eval_run_eq_bind_closeEval, eval_init_execMachine_foprf]
-  simp only [idealBlindedExtractDist, PMF.bind_bind]
-  refine Eq.trans (PMF.bind_bind _ _ _) (congrArg (PMF.bind _) (funext fun p =>
-    Eq.trans (PMF.bind_bind _ _ _) (congrArg (PMF.bind _)
-      (funext fun (st₀ : (S₀ κ {0}).State) => ?_))))
-  refine Eq.trans (PMF.pure_bind _ _) ?_
-  refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_runFrom
-    (execMachine (foprf gen outBits).toProtocol S₀ κ {0})
-    (corruptServerEnv outBits S₁ x κ z) _)).trans ?_
-  change PMF.map Prod.fst (ProbOracleComp.runWith (foprfExecStep gen outBits S₀ κ {0})
-    (corruptServerEnv outBits S₁ x κ z)
-    (st₀, ({ secParam := κ, param := p, serverCorrupt := true,
-             clientCorrupt := false } : OPRFState Param))) = _
-  simp only [corruptServerEnv, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    PMF.bind_map, hinl, hinr, foprfOnInput, h10, Bool.false_eq_true, ↓reduceIte,
-    ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Function.comp_def]
-  have hview := eval_fst_runFrom_foprf_corruptServer gen outBits κ
-    (((S₀ κ {0}).handle (.inr .readBlinded)).run st₀)
-    { secParam := κ, param := p, serverCorrupt := true, clientCorrupt := false,
-      pending := some x } rfl rfl
-  simp only [Option.isSome_some] at hview
-  refine (PMF.map_bind _ _ _).trans ?_
-  have hcont : ∀ r : (RoutedNetR (OPRFOutput Param) (PlainOPRFNetR BlindedMsg RespMsg) ×
-      (S₀ κ {0}).State) × OPRFState Param,
-      let ⟨⟨r₁, st₁⟩, s₁⟩ := r
-      PMF.map Prod.fst (ProbOracleComp.runWith (foprfExecStep gen outBits S₀ κ {0})
-        (match r₁ with
-        | .inr (.blindedMsg (some m₁)) => do
-          let xExt ← ProbOracleComp.sample (simExtract outBits S₁ κ p m₁)
-          pure (decide (xExt = some x))
-        | _ => pure false) (st₁, s₁)) =
-      (match r₁ with
-      | .inr (.blindedMsg (some m₁)) => (simExtract outBits S₁ κ p m₁).eval
-      | _ => PMF.pure none).bind fun xExt => PMF.pure (decide (xExt = some x)) :=
-    fun ⟨⟨r₁, _⟩, _⟩ => by
-      rcases r₁ with _ | ((_ | m₁) | _ | _) <;> simp [PMF.map, Function.comp_def]
-  let g : (RoutedNetR (OPRFOutput Param) (PlainOPRFNetR BlindedMsg RespMsg) ×
-      (S₀ κ {0}).State) → PMF Bool := fun y =>
-    (match y.1 with
-    | .inr (.blindedMsg (some m₁)) => (simExtract outBits S₁ κ p m₁).eval
-    | _ => PMF.pure none).bind fun xExt => PMF.pure (decide (xExt = some x))
-  refine (congrArg (PMF.bind _) (funext hcont)).trans ?_
-  refine (PMF.bind_map _ Prod.fst g).symm.trans ?_
-  rw [hview, PMF.bind_map]
+  rw [← eval_exec_foprf_mapClientEvalEnv_eq gen outBits S₀ {0} (fun _ => [])
+    (corruptServerEnv outBits S₁ x) κ z fun _ => corruptServerEnv_avoidsPoll outBits S₁ x κ z,
+    mapClientEvalEnv_corruptServerEnv]
+  simp only [exec, idealBlindedExtractDist, Machine.run, Machine.link, Machine.runFrom_map,
+    Functor.map_map, Prod.map_fst, ← map_bind, Machine.closeProgram_map, ProbComp.eval_map]
+  rw [PMF.bind_map]
   rfl
 
 /-- **Ideal-world multi-input hiding bound (`C = {0}`):** summed over any `X`, at most `1`. -/
@@ -389,7 +371,7 @@ theorem sum_succProbability_exec_foprf_corruptServerEnv_le_one
       1 := by
   rw [← ENNReal.coe_le_coe]
   push_cast
-  simp only [coe_succProb_ennreal, exec_foprf_corruptServerEnv_eq, PMF.bind_apply]
+  simp only [Game.coe_succProbability_ennreal, exec_foprf_corruptServerEnv_eq, PMF.bind_apply]
   rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
   calc ∑' xExt, ∑ x ∈ X, idealBlindedExtractDist gen outBits S₁ S₀ κ xExt *
           PMF.pure (decide (xExt = some x)) true

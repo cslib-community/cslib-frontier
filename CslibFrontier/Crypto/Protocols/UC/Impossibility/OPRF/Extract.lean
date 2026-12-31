@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.OPRF.Scheme
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
@@ -22,15 +23,16 @@ budgets, and establishes the real-world execution identities.
 ## Main definitions
 
 * `extractedInput`, `simExtractRaw`, `simExtract`, `extractedGame`, `honestOPRFEnv`,
-  `corruptClientEnv`, `corruptServerEnv`: straight-line extractor and attack environments in
-  namespace `Cslib.Crypto.Protocols.UC.OPRF`.
+  `corruptClientEnv`, `corruptServerExtract`, `corruptServerEnv`: straight-line extractor and
+  attack environments in namespace `Cslib.Crypto.Protocols.UC.OPRF`.
 
 ## Main results
 
-* `corruptRouter_foprf_isBounded`, `isQueryBounded_simExtractRaw`, `isQueryBounded_simExtract`,
-  `isQueryBounded_honestOPRFEnv`, `isQueryBounded_corruptClientEnv`,
-  `corruptClientEnv_polyBounded`, `isQueryBounded_corruptServerEnv`,
-  `corruptServerEnv_polyBounded`.
+* `isQueryBounded_simExtractRaw`, `isQueryBounded_simExtract`, `isQueryBounded_honestOPRFEnv`,
+  `honestOPRFEnv_isExtQueryBounded`, `isQueryBounded_corruptClientEnv`,
+  `corruptClientEnv_polyBounded`, `corruptClientEnv_isExtQueryBounded`,
+  `isQueryBounded_corruptServerEnv`, `corruptServerEnv_polyBounded`,
+  `corruptServerEnv_isExtQueryBounded`.
 * `eval_exec_honestOPRFEnv`, `eval_exec_real_corruptClientEnv`,
   `eval_exec_real_corruptServerEnv`.
 -/
@@ -95,25 +97,6 @@ theorem eval_simExtractRaw_bind {Param BlindedMsg RespMsg α : Type}
     (outBits : ℕ → ℕ) (S₁ : PlainOPRFSim Param BlindedMsg RespMsg)
     (κ : ℕ) (param : Param) (m₁ : BlindedMsg) : ProbComp (Option (List Bool)) :=
   (fun x => extractedInput x.2) <$> simExtractRaw outBits S₁ κ param m₁
-
-/-- `corruptRouter C (foprf.toProtocol kappa C)` has per-activation budget `1` for pure `gen`. -/
-theorem corruptRouter_foprf_isBounded {Param : Type} (param : Param) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C ((foprf (fun _ => pure param) outBits).toProtocol κ C)).IsBounded 1 := by
-  have hf1 : ((foprf (fun _ => pure param) outBits).toProtocol κ C).IsBounded 1 := by
-    simpa only [Nat.max_self] using
-      foprf_isBounded (gen := fun _ => pure param) (outBits := outBits) (B := 1) κ C (.pure _ 1)
-  refine ⟨hf1.1, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem C _ hi]; exact .pure _ 1
-    · rw [corruptRouter_handle_inl_of_notMem C _ hi]; exact hf1.2 (.inl (i, x)) s
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      exact (hf1.2 (.inl (i, x)) s).bind_pure
-    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]; exact .pure _ 1
-  · rw [corruptRouter_handle_inr_inr]
-    exact (hf1.2 (.inr bq) s).bind_pure
 
 /-- If `S1 kappa {1}` has budget `t`, `simExtractRaw` makes at most `5 * t` queries. -/
 theorem isQueryBounded_simExtractRaw {Param BlindedMsg RespMsg : Type}
@@ -243,7 +226,7 @@ private theorem simExtractRaw_mem_support_inv {Param BlindedMsg RespMsg : Type}
   exact hrun _ s₁ (hrun _ _ h0 hs1) hs2
 
 /-- Every state in the support of `simExtractRaw` preserves `secParam = kappa` and leaves
-`(none, x)` uncached whenever `extractedInput s₂ ≠ some x`. -/
+`(none, x)` uncached whenever `extractedInput s2 != some x`. -/
 theorem simExtractRaw_mem_support_spec {Param BlindedMsg RespMsg : Type}
     (outBits : ℕ → ℕ) (S₁ : PlainOPRFSim Param BlindedMsg RespMsg)
     (κ : ℕ) (param : Param) (m₁ : BlindedMsg)
@@ -322,21 +305,30 @@ variable {Param KeyState ClientState BlindedMsg RespMsg : Type}
     | _ => return false
   | _ => return false
 
+/-- Corrupted-server extraction program (`C = {0}`) querying `eval xIn` and running
+`simExtract` on the resulting blinded message. -/
+@[expose] def corruptServerExtract (outBits : ℕ → ℕ)
+    (S₁ : PlainOPRFSim Param BlindedMsg RespMsg) (xIn : List Bool) (κ : ℕ) :
+    ProbOracleComp (execSpec 2 OPRFInput (OPRFOutput Param)
+      (RoutedNetQ 2 OPRFInput (PlainOPRFNetQ BlindedMsg RespMsg))
+      (RoutedNetR (OPRFOutput Param) (PlainOPRFNetR BlindedMsg RespMsg)))
+      (Option (List Bool)) := do
+  match ← queryParty 1 .params with
+  | some (.params p) =>
+    let _ ← queryParty 1 (.eval xIn)
+    match ← queryAdv (.inr .readBlinded) with
+    | .inr (.blindedMsg (some m₁)) => ProbOracleComp.sample (simExtract outBits S₁ κ p m₁)
+    | _ => return none
+  | _ => return none
+
 /-- Corrupted-server environment (`C = {0}`) running `simExtract` on `m1` and testing `= some x`. -/
 @[expose] def corruptServerEnv (outBits : ℕ → ℕ)
     (S₁ : PlainOPRFSim Param BlindedMsg RespMsg) (x : List Bool) :
     Environment 2 OPRFInput (OPRFOutput Param)
       (RoutedNetQ 2 OPRFInput (PlainOPRFNetQ BlindedMsg RespMsg))
       (RoutedNetR (OPRFOutput Param) (PlainOPRFNetR BlindedMsg RespMsg)) := fun κ _ => do
-  match ← queryParty 1 .params with
-  | some (.params p) =>
-    let _ ← queryParty 1 (.eval x)
-    match ← queryAdv (.inr .readBlinded) with
-    | .inr (.blindedMsg (some m₁)) =>
-      let xExt ← ProbOracleComp.sample (simExtract outBits S₁ κ p m₁)
-      return decide (xExt = some x)
-    | _ => return false
-  | _ => return false
+  let xExt ← corruptServerExtract outBits S₁ x κ
+  return decide (xExt = some x)
 
 /-- `honestOPRFEnv x kappa z` makes at most `8` total calls. -/
 theorem isQueryBounded_honestOPRFEnv (x : List Bool) (κ : ℕ) (z : List Bool) :
@@ -363,6 +355,12 @@ theorem isQueryBounded_honestOPRFEnv (x : List Bool) (κ : ℕ) (z : List Bool) 
     · exact .pure _ _
   · exact .pure _ _
   · exact .pure _ _
+
+/-- `honestOPRFEnv x kappa z` makes at most `8` external queries. -/
+theorem honestOPRFEnv_isExtQueryBounded (x : List Bool) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (honestOPRFEnv (Param := Param)
+      (BlindedMsg := BlindedMsg) (RespMsg := RespMsg) x κ z) 8 :=
+  (isQueryBounded_honestOPRFEnv x κ z).of_le fun q => by cases q <;> simp
 
 /-- If `blind` and `finalize` have budgets `pB`, `pF`, `corruptClientEnv` makes `<= pB+pF+5`. -/
 theorem isQueryBounded_corruptClientEnv
@@ -407,12 +405,44 @@ theorem corruptClientEnv_polyBounded
   simpa only [Polynomial.eval_add, Polynomial.eval_ofNat] using
     isQueryBounded_corruptClientEnv (fun p => hB κ p x) (hF κ) z
 
+/-- `corruptClientEnv scheme x kappa z` makes at most `5` external queries, independent of
+`scheme.blind` and `scheme.finalize` coin budgets. -/
+theorem corruptClientEnv_isExtQueryBounded
+    (scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
+    (x : List Bool) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (corruptClientEnv scheme x κ z) 5 := by
+  simp only [corruptClientEnv]
+  rw [show (5 : ℕ) = 1 + 4 from rfl]
+  refine (ProbOracleComp.IsQueryBounded.query _).bind fun pOpt => ?_
+  cases pOpt with
+  | none => exact .pure _ 4
+  | some o => cases o with
+    | value _ => exact .pure _ 4
+    | params p =>
+      rw [show (4 : ℕ) = 1 + (0 + (1 + (1 + 1))) from rfl]
+      refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.sample _).bind fun ⟨_, st₁⟩ =>
+          (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+            (ProbOracleComp.IsQueryBounded.query _).bind fun r₂ => ?_
+      rcases r₂ with _ | (_ | (_ | m₂) | _)
+      case inr.responseMsg.some =>
+        rw [show (1 : ℕ) = 0 + 1 from rfl]
+        refine (ProbOracleComp.IsQueryBounded.sample _).bind fun y => ?_
+        cases y with
+        | none => exact .pure _ 1
+        | some _ =>
+          rw [show (1 : ℕ) = 1 + 0 from rfl]
+          refine (ProbOracleComp.IsQueryBounded.query _).bind fun ys => ?_
+          rcases ys with _ | (_ | _) <;> exact .pure _ 0
+      all_goals exact .pure _ 1
+
 /-- If `S1 kappa {1}` has budget `t`, `corruptServerEnv` makes `<= 5*t+3` calls. -/
 theorem isQueryBounded_corruptServerEnv
     {outBits : ℕ → ℕ} {S₁ : PlainOPRFSim Param BlindedMsg RespMsg} {κ t : ℕ}
     (hS : (S₁ κ {1}).IsBounded t) (x : List Bool) (z : List Bool) :
     OracleComp.IsQueryBounded (corruptServerEnv outBits S₁ x κ z) (5 * t + 3) := by
-  simp only [corruptServerEnv]
+  simp only [corruptServerEnv, corruptServerExtract, bind_pure_comp,
+    OracleComp.isCostBounded_map_iff]
   have hbud : 5 * t + 3 = 1 + (1 + (1 + 5 * t)) := by omega
   rw [hbud]
   refine (OracleComp.IsCostBounded.query _).bind fun pOpt => ?_
@@ -420,11 +450,31 @@ theorem isQueryBounded_corruptServerEnv
   · exact .pure _ _
   · refine (OracleComp.IsCostBounded.query _).bind fun _ =>
       (OracleComp.IsCostBounded.query _).bind fun r₁ => ?_
-    rcases r₁ with _ | ((_ | m₁) | _ | _) <;>
-      first
-      | exact (Machine.isQueryBounded_sample (isQueryBounded_simExtract hS p m₁)).bind_pure
-      | exact .pure _ _
+    rcases r₁ with _ | ((_ | m₁) | _ | _)
+    case inr.blindedMsg.some =>
+      exact Machine.isQueryBounded_sample (isQueryBounded_simExtract hS p m₁)
+    all_goals exact .pure _ _
   · exact .pure _ _
+
+/-- `corruptServerEnv outBits S1 x kappa z` makes at most `3` external queries, independent of `S1`.
+-/
+theorem corruptServerEnv_isExtQueryBounded
+    (outBits : ℕ → ℕ) (S₁ : PlainOPRFSim Param BlindedMsg RespMsg)
+    (x : List Bool) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (corruptServerEnv outBits S₁ x κ z) 3 := by
+  simp only [corruptServerEnv, corruptServerExtract, bind_pure_comp,
+    OracleComp.isCostBounded_map_iff]
+  rw [show (3 : ℕ) = 1 + 2 from rfl]
+  refine (ProbOracleComp.IsQueryBounded.query _).bind fun pOpt => ?_
+  rcases pOpt with _ | (p | _)
+  · exact .pure _ 2
+  · change OracleComp.IsCostBounded _ _ (1 + (1 + 0))
+    refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind fun r₁ => ?_
+    rcases r₁ with _ | ((_ | m₁) | _ | _)
+    case inr.blindedMsg.some => exact ProbOracleComp.IsQueryBounded.sample _
+    all_goals exact .pure _ 0
+  · exact .pure _ 2
 
 /-- Polynomial call budget `5 * pS + 3` for `corruptServerEnv`. -/
 theorem corruptServerEnv_polyBounded
@@ -500,8 +550,11 @@ theorem eval_exec_real_corruptServerEnv [DecidableEq BlindedMsg] [DecidableEq Re
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   have h1n0 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   uc_norm [exec_dummyAdversary, Machine.run, Machine.link, corruptServerEnv,
-    extractedGame, PlainOPRFScheme.toProtocol, corruptRouter, routeNet,
+    corruptServerExtract, extractedGame, PlainOPRFScheme.toProtocol, corruptRouter, routeNet,
     h10, h1n0, ↓reduceIte, StateT.run, bind_pure_comp, Option.map_some, PMF.bind_const]
+  refine congrArg (PMF.bind _) (funext fun _ => ?_)
+  refine Eq.trans (congrArg (PMF.bind _) (funext fun _ => ?_)) (PMF.bind_const _ _)
+  rfl
 
 end Environments
 

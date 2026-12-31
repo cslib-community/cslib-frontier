@@ -34,12 +34,14 @@ register_result "uc-impossibility-oprf" where
   ]
   corollaries := [
     Cslib.Crypto.Protocols.UC.OPRF.PlainOPRFScheme.toProtocol_polyBounded,
-    Cslib.Crypto.Protocols.UC.OPRF.eval_fst_runFrom_foprf_corruptServer,
     Cslib.Crypto.Protocols.UC.OPRF.corruptRouter_foprf_isBounded,
     Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_simExtractRaw,
     Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_honestOPRFEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.honestOPRFEnv_isExtQueryBounded,
     Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_corruptClientEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.corruptClientEnv_isExtQueryBounded,
     Cslib.Crypto.Protocols.UC.OPRF.isQueryBounded_corruptServerEnv,
+    Cslib.Crypto.Protocols.UC.OPRF.corruptServerEnv_isExtQueryBounded,
     Cslib.Crypto.Protocols.UC.OPRF.eval_exec_honestOPRFEnv,
     Cslib.Crypto.Protocols.UC.OPRF.eval_exec_real_corruptClientEnv,
     Cslib.Crypto.Protocols.UC.OPRF.eval_exec_real_corruptServerEnv,
@@ -66,13 +68,15 @@ register_result "uc-impossibility-oprf" where
     output-length schedule outBits : Nat -> Nat, and any finite input set X : Finset (List Bool), \
     honest correctness summed over x in X is bounded above by 1 + |X| * 2^(-outBits kappa) \
     plus the sums over x in X of the dummy-adversary distinguishing advantages of \
-    corruptClientEnv (C = {1}, budget pB + pF + 5) and corruptServerEnv (C = {0}, budget \
-    5 * tS + 3). In particular, when 1 <= outBits kappa eventually, no perfectly correct \
-    two-message plain-model scheme with polynomial blind and finalize call budgets UC-realizes \
-    foprf (witnessed by X = {[], [false], [true]}). The \
-    UC.TypedPush module lifts every execution identity, ideal bound, quantitative trade-off, and \
-    impossibility statement to ucTypedPushSystem at explicit ucPullBridgeFuel bZ tA = \
-    2 * bZ * (tA + 1) + 1 step budgets (separate real/ideal fuel schedules allowed). Model \
+    corruptClientEnv (C = {1}, total budget pB + pF + 5, external budget 5) and \
+    corruptServerEnv (C = {0}, total budget 5 * tS + 3, external budget 3). In particular, when \
+    1 <= outBits kappa eventually, no perfectly correct two-message plain-model scheme with \
+    polynomial blind and finalize call budgets UC-realizes foprf (witnessed by \
+    X = {[], [false], [true]}). The UC.TypedPush module lifts every execution identity, ideal \
+    bound, quantitative trade-off, and impossibility statement to ucTypedPushSystem at explicit \
+    ucPullBridgeFuel bZ tA = 2 * bZ * (tA + 1) + 1 step budgets (bZ = 5 for corruptClientEnv, \
+    bZ = 3 for corruptServerEnv, external-query simulator bounds IsExtQueryBounded, and separate \
+    real/ideal fuel schedules allowed). Model \
     boundaries: two-message protocols with private-coin algorithms only (no programmable random \
     oracle or simulator trapdoor in gen, so this does not contradict CRS-with-trapdoor or \
     programmable-RO protocols such as 2HashDH); statistical call-bounded model with static \

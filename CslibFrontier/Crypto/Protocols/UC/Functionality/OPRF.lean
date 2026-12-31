@@ -132,14 +132,16 @@ interfaces of `CslibFrontier/Crypto/Protocols/UC/Execution.lean` and
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.OPRF.foprf_isBounded`,
-  `Cslib.Crypto.Protocols.UC.OPRF.foprf_polyBounded`: call budgets.
+  `Cslib.Crypto.Protocols.UC.OPRF.foprf_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.OPRF.corruptRouter_foprf_isBounded`: call budgets.
 * `Cslib.Crypto.Protocols.UC.OPRF.foprf_ticket_conservation`: `used ≤ allowed` across every
   reachable execution state.
 * `Cslib.Crypto.Protocols.UC.OPRF.foprf_honestTable_invariant`: execution preserves
   `serverCorrupt`, and no adversarial tag `(some _, _)` enters `table` across any reachable
   execution state when `0 ∉ C`.
 
-`evalTable_repeat` transports `evalRandomOracleOn_repeat` across `evalTable` as an interface lemma.
+`evalTable_repeat` and `eval_evalTable_fst_of_none` transport `evalRandomOracleOn_repeat` and
+fresh-key sampling across `evalTable` as interface lemmas.
 
 ## References
 
@@ -533,5 +535,32 @@ theorem foprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Param
           (List.mem_cons.mp heMem).elim
             (fun hEq => (congrArg (Prod.fst ∘ Prod.fst) hEq).trans (hkey hsf)) (hh hsf tag x v)⟩)
     prog s₀ ⟨rfl, hs₀⟩ a s' h
+
+/-- `corruptRouter C (foprf.toProtocol kappa C)` has per-activation budget `1` for pure `gen`. -/
+theorem corruptRouter_foprf_isBounded {Param : Type} (param : Param) (outBits : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) :
+    (corruptRouter C ((foprf (fun _ => pure param) outBits).toProtocol κ C)).IsBounded 1 := by
+  have hf1 : ((foprf (fun _ => pure param) outBits).toProtocol κ C).IsBounded 1 := by
+    simpa only [Nat.max_self] using
+      foprf_isBounded (gen := fun _ => pure param) (outBits := outBits) (B := 1) κ C (.pure _ 1)
+  refine ⟨hf1.1, fun q s => ?_⟩
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inl_of_mem C _ hi]; exact .pure _ 1
+    · rw [corruptRouter_handle_inl_of_notMem C _ hi]; exact hf1.2 (.inl (i, x)) s
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
+      exact (hf1.2 (.inl (i, x)) s).bind_pure
+    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]; exact .pure _ 1
+  · rw [corruptRouter_handle_inr_inr]
+    exact (hf1.2 (.inr bq) s).bind_pure
+
+/-- When `key` is absent from `s.table`, `evalTable` yields `dyadicSample outBits s.secParam`. -/
+theorem eval_evalTable_fst_of_none {Param : Type} (outBits : ℕ → ℕ)
+    (key : Option (List Bool) × List Bool) {s : OPRFState Param} (hlu : s.table.lookup key = none) :
+    (evalTable outBits key s).eval.map Prod.fst = (dyadicSample outBits s.secParam).eval := by
+  rw [← ProbComp.eval_map]
+  congr 1
+  simp [evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run, memoize_of_none _ _ _ hlu]
 
 end Cslib.Crypto.Protocols.UC.OPRF
