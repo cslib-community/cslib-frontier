@@ -23,7 +23,7 @@ register_result "airom-salted-mac-unforgeability" where
     Cslib.Crypto.AIROM.airom_saltedMac_le,
     Cslib.Crypto.AIROM.airom_saltedMac_le_two,
     Cslib.Crypto.AIROM.negligible_airom_saltedMac,
-    Cslib.Crypto.AIROM.succProbability_unsaltedTableAdversary_ge,
+    Cslib.Crypto.AIROM.succProbability_unsaltedMacTableAdversary_ge,
     Cslib.Crypto.AIROM.salted_vs_unsalted_mac_separation
   ]
   review := .recorded
@@ -41,9 +41,9 @@ register_result "airom-salted-mac-unforgeability" where
     yields concrete (S, T)-AI-ROM bounds (airom_saltedMac_le, airom_saltedMac_le_two) and an \
     asymptotic Negligible bound (negligible_airom_saltedMac) for polynomially bounded (q, T) and \
     arbitrary advice S satisfying (S n + n + 1) * 2 ^ n <= |Salt n| * |K n|, 2 ^ n <= |K n|, \
-    and 2 ^ n <= |R n|. Finally, unsaltedTableAdversary (zero online RO queries, one signing \
+    and 2 ^ n <= |R n|. Finally, unsaltedMacTableAdversary (zero online RO queries, one signing \
     query) breaks the unsalted Salt = Unit MAC whenever |R -> R| <= 2 ^ S with probability at \
-    least (|R| / |K|) * (1 - (1 - 1 / |R|) ^ |K|) (succProbability_unsaltedTableAdversary_ge), \
+    least (|R| / |K|) * (1 - (1 - 1 / |R|) ^ |K|) (succProbability_unsaltedMacTableAdversary_ge), \
     and salted_vs_unsalted_mac_separation instantiates a concrete separation at K = R = \
     BitString 3, M = Bool, S = 24, q = 1, T = 0 (>= 1/2 unsalted vs < 1/2 with Salt = \
     BitString 30)."
