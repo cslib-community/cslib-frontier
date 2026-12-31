@@ -383,7 +383,7 @@ theorem exists_conditional_minEntropy_of_isSource_uniformFst {Seed Output : Type
       dist (conditionalSnd P s) q =
         ∑ y : Output, max ((conditionalSnd P s y).toReal - 2 ^ (-k')) 0 := by
     obtain ⟨q, hq_le, hq_dist⟩ :=
-      exists_mass_le_and_dist_eq_sum_excess (conditionalSnd P s) (by positivity) hcardM
+      exists_mass_le_and_dist_eq_sum_excess (conditionalSnd P s) hcardM
     exact ⟨q, (le_minEntropy_iff q).mpr hq_le, hq_dist⟩
   choose Q hQ_ent hQ_dist using hex
   refine ⟨Q, hQ_ent, ?_⟩
@@ -947,7 +947,7 @@ theorem isLosslessCondenser_of_le_card_neighbors {cond : Input → Seed → Outp
     obtain ⟨Q, hQ_mass, hQ_dist⟩ :=
       exists_mass_le_and_dist_eq_sum_excess
         ((uniformOfFinset S.val hS_ne).bind fun x =>
-          (PMF.uniformOfFintype Seed).map fun s => cond x s) (inv_pos.mpr hKD_pos) hcardM
+          (PMF.uniformOfFintype Seed).map fun s => cond x s) hcardM
     refine ⟨Q, (le_minEntropy_iff Q).mpr fun y => ?_, ?_⟩
     · rw [neg_add, Real.rpow_add two_pos, Real.rpow_neg zero_le_two (k : ℝ), Real.rpow_natCast,
         Real.rpow_neg zero_le_two (Real.logb 2 (Fintype.card Seed)),

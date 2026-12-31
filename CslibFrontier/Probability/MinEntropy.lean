@@ -258,10 +258,11 @@ theorem isSource_of_heavy_le [Fintype α] (p : PMF α) {k : ℝ} {δ : ℝ≥0} 
 proportionally onto available slack produces a distribution bounded pointwise by `M` at exact
 statistical distance `∑ a, max ((p a).toReal - M) 0`. -/
 theorem exists_mass_le_and_dist_eq_sum_excess [Fintype α] (p : PMF α)
-    {M : ℝ} (hM : 0 < M) (hcard : 1 ≤ (Fintype.card α : ℝ) * M) :
+    {M : ℝ} (hcard : 1 ≤ (Fintype.card α : ℝ) * M) :
     ∃ q : PMF α, (∀ a, (q a).toReal ≤ M) ∧
       dist p q = ∑ a : α, max ((p a).toReal - M) 0 := by
   classical
+  have hM : 0 < M := pos_of_mul_pos_right (zero_lt_one.trans_le hcard) (Nat.cast_nonneg _)
   set l : α → ℝ := fun a => min (p a).toReal M
   set D : ℝ := ∑ a : α, ((p a).toReal - l a)
   set R : ℝ := ∑ a : α, (M - l a)
@@ -328,8 +329,7 @@ theorem isSource_of_heavy_le_exact [Fintype α] (p : PMF α) {K : ℕ} (hK_pos :
   have hcard : (1 : ℝ) ≤ (Fintype.card α : ℝ) * (K : ℝ)⁻¹ := by
     rw [← div_eq_mul_inv, one_le_div hK_real_pos]
     exact_mod_cast hK_le
-  obtain ⟨q, hq_le, hq_dist⟩ :=
-    exists_mass_le_and_dist_eq_sum_excess p (inv_pos.mpr hK_real_pos) hcard
+  obtain ⟨q, hq_le, hq_dist⟩ := exists_mass_le_and_dist_eq_sum_excess p hcard
   refine ⟨q, (le_minEntropy_iff q).mpr fun a => ?_, ?_⟩
   · rw [Real.rpow_neg zero_le_two, Real.rpow_logb two_pos (by norm_num) hK_real_pos]
     exact hq_le a
