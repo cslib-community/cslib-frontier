@@ -51,6 +51,9 @@ register_result "fortnow-two-queries-uniform-characterization" where
     After review, commit 02c97f847a changed the word code behind firstLang, and a delta check \
     by the same agent passed there \
     (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8213522229). \
+    After the second review, commit 07386f7b79 dropped the gap decoding hypotheses of \
+    exists_finds_of_PH_subset, and a delta check by the same agent passed there \
+    (https://github.com/cslib-community/cslib-frontier/pull/24485#issuecomment-8238947450). \
     The checks did not inspect the Lean proofs or rendered page images."
   scope := "twoQueryHypothesis_iff_exists_finds is Theorem 15, under the hypotheses of \
     Theorem 1 named below: P^{NP[2]} ⊆ P^{NP[1]} (the \
