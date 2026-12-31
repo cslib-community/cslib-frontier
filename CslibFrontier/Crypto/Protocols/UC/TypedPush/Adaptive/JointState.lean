@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Compose
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveJointState
-import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Emulation
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose.Dummy

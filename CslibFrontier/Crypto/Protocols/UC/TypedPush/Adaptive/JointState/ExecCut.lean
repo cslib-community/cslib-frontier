@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveJointStatePPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveMultiSessionPPT
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveJointState
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveJointStateExecCut
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveJointStateExecCut.Separations
@@ -30,7 +31,10 @@ claims, by `CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/JointState.lean
 
 If a simulator `S_D` for the dummy adversary on `ρHat` makes at most `tS` network calls per
 activation and the outer adversary makes at most `tA`, then the joint-state simulator makes at most
-`tA * (tS + 1)`. This gives the ideal run its fuel. Private samples are not counted.
+`tA * (tS + 1)` (`UC.isExtQueryBounded_jointStateSim` in
+`CslibFrontier/Crypto/Protocols/UC/AdaptiveJointState.lean`). This gives the ideal run its fuel.
+Private samples are not counted. Pull-to-push lifts of `Close` and `IsPPT` live in
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/Adaptive/PullBridge.lean`.
 
 ## Model and scope
 
@@ -49,14 +53,10 @@ adaptive-corruption model of `UC.Adaptive`, with fixed numbers of parties and se
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveTypedPush_of_close`, `isPPT_adaptiveTypedPush`:
-  closeness and strict-PPT output laws of pull executions carry over to embedded push executions.
-* `Cslib.Crypto.Protocols.UC.TypedPush.isExtQueryBounded_jointStateSim`: network-call budget of the
-  joint-state simulator.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_adaptiveTypedPushSystem_toJoint_multiSession`:
   sessions started on first use and in advance give the same output law.
 * `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveTypedPush_toJoint_advantage_le_of_corruptSync`:
-  concrete statistical bound at arbitrary call budgets, with no factor `m`.
+  concrete statistical bound at pointwise call and external-query budgets, with no factor `m`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.adaptiveTypedPush_toJoint_execCut_of_corruptSync`,
   `isPPT_adaptiveTypedPush_toJoint`: computational composition and strict-PPT output laws.
 
@@ -74,109 +74,6 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM UC.Computational
 open scoped NNReal
-
-/-! ### Computational lifts through the adaptive pull-to-push bridge -/
-
-section Lift
-
-variable {n : ℕ} {In Out NQ₁ NR₁ V₁ NQ₂ NR₂ V₂ AdvQ AdvR : Type} {mode : UC.CorruptionMode}
-  {P : UC.AdaptiveProtocol n In Out NQ₁ NR₁ V₁}
-  {A : UC.AdaptiveAdversary n In Out NQ₁ NR₁ V₁ AdvQ AdvR}
-  {Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR}
-
-/-- Computational closeness of two pull executions carries over to the embedded push executions,
-once each side has the fuel for its own network-call budget. -/
-theorem adaptiveTypedPush_of_close {Q : UC.AdaptiveProtocol n In Out NQ₂ NR₂ V₂}
-    {S : UC.AdaptiveAdversary n In Out NQ₂ NR₂ V₂ AdvQ AdvR}
-    (h : Close (UC.adaptiveExec mode P A Z) (UC.adaptiveExec mode Q S Z))
-    {bZ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hA : ∀ κ, (A.machine κ).IsExtQueryBounded (tA κ))
-    (hS : ∀ κ, (S.machine κ).IsExtQueryBounded (tS κ))
-    (hf₁ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z)
-    (hf₂ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tS κ) ≤ fuel₂ κ z) :
-    Close (fun κ z => exec (adaptiveTypedPushSystem mode P A Z κ) z (fuel₁ κ z))
-      (fun κ z => exec (adaptiveTypedPushSystem mode Q S Z κ) z (fuel₂ κ z)) :=
-  (Close.of_eval_eq fun κ z => eval_exec_adaptiveTypedPushSystem mode P A Z κ z (hZ κ z) (hA κ)
-      (hf₁ κ z)).trans
-    (h.trans (Close.of_eval_eq fun κ z => (eval_exec_adaptiveTypedPushSystem mode Q S Z κ z
-      (hZ κ z) (hS κ) (hf₂ κ z)).symm))
-
-/-- A strict-PPT output law of a pull execution carries over to the embedded push execution. It does
-not bound the running time of the scheduler. -/
-theorem isPPT_adaptiveTypedPush (h : IsPPT encBool (UC.adaptiveExec mode P A Z))
-    {bZ fuel : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
-    (hZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
-    (hA : ∀ κ, (A.machine κ).IsExtQueryBounded (tA κ))
-    (hf : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel κ z) :
-    IsPPT encBool fun κ z => exec (adaptiveTypedPushSystem mode P A Z κ) z (fuel κ z) :=
-  h.congr fun κ z =>
-    (eval_exec_adaptiveTypedPushSystem mode P A Z κ z (hZ κ z) (hA κ) (hf κ z)).symm
-
-end Lift
-
-/-! ### Network-call budget of the joint-state simulator -/
-
-section Budget
-
-variable {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR NQ NR Viewρ View ViewHat : Type}
-  {AdvQ AdvR : Type}
-
-private theorem isQueryBounded_liftSimSubNet {NQ₂ NR₂ View₂ α : Type} (C : Finset (Fin n))
-    {program : ProbOracleComp
-      (UC.netSpec (UC.AdaptiveNetQ n SubIn NQ₂) (UC.AdaptiveNetR SubOut NR₂ View₂)) α} {t : ℕ}
-    (h : ProbOracleComp.IsQueryBounded program t) :
-    ProbOracleComp.IsQueryBounded (UC.liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ)
-      (NetR := NetR) (Viewρ := Viewρ) C program) t := by
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
-  rcases q with k | (⟨j, x⟩ | j | q)
-  · exact .query _
-  · exact (OracleComp.isCostBounded_map_iff ..).mpr (.query _)
-  · dsimp only [OracleComp.sumHandler]
-    split_ifs
-    · exact (OracleComp.isCostBounded_map_iff ..).mpr (.query _)
-    · exact .pure _ _
-  · exact (OracleComp.isCostBounded_map_iff ..).mpr (.query _)
-
-/-- Demultiplexing sessions keeps the external-query budget of a pull adversary. -/
-theorem isExtQueryBounded_adaptiveJointDemux
-    {A : UC.AdaptiveAdversary n In Out
-      (NetQ ⊕ UC.RoutedNetQ n (UC.SubSessionInput (Fin m) SubIn)
-        (UC.SubSessionBackdoor (Fin m) BackQ))
-      (NetR ⊕ UC.RoutedNetR SubOut BackR) (UC.AdaptiveHybridView Viewρ (Fin m → Option View))
-      AdvQ AdvR} {κ tA : ℕ} (hA : (A.machine κ).IsExtQueryBounded tA) :
-    ((UC.adaptiveJointDemux A).machine κ).IsExtQueryBounded tA := fun q s =>
-  OracleComp.IsCostBounded.interpret (by rintro (_ | _) <;> exact .query _) (hA q s)
-
-/-- **Network-call budget of the joint-state simulator.** If the dummy-adversary simulator `S_D`
-makes at most `tS` network calls per activation and the outer adversary `A` at most `tA`, the
-simulator for `ρ` calling `m` independent sessions makes at most `tA * (tS + 1)`. The extra call
-corrupts a party in `ρ` itself. Private samples are not counted. -/
-theorem isExtQueryBounded_jointStateSim (mode : UC.CorruptionMode) (C₀ : ℕ → Finset (Fin n))
-    {S_D : UC.AdaptiveAdversary n (UC.SubSessionInput (Fin m) SubIn) SubOut
-      (UC.SubSessionBackdoor (Fin m) BackQ) BackR (Fin m → Option View)
-      (UC.AdaptiveNetQ n (UC.SubSessionInput (Fin m) SubIn) NQ) (UC.AdaptiveNetR SubOut NR ViewHat)}
-    {A : UC.AdaptiveAdversary n In Out
-      (NetQ ⊕ UC.RoutedNetQ n (UC.SubSessionInput (Fin m) SubIn) NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR) (UC.AdaptiveHybridView Viewρ ViewHat) AdvQ AdvR}
-    {κ tS tA : ℕ} (hS : (S_D.machine κ).IsExtQueryBounded tS)
-    (hA : (A.machine κ).IsExtQueryBounded tA) :
-    ((UC.compAdaptiveSim (UC.adaptiveJointDemux (UC.adaptiveHybridSim mode C₀ S_D)) A).machine
-      κ).IsExtQueryBounded (tA * (tS + 1)) := by
-  refine hA.comp (isExtQueryBounded_adaptiveJointDemux fun q ⟨sS, C⟩ => ?_)
-  rcases q with ⟨i, x⟩ | i | (q | q)
-  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by simp)
-  · refine (congrArg (ProbOracleComp.IsQueryBounded · _)
-      (UC.adaptiveHybridSimMachine_handle_corrupt mode _ _ i (sS, C))).mpr ?_
-    split_ifs
-    · exact .pure _ _
-    · exact ((isQueryBounded_liftSimSubNet _ (hS (.corrupt i) sS)).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono le_rfl
-  · exact ((OracleComp.isCostBounded_map_iff ..).mpr (.query _)).mono (by simp)
-  · exact ((isQueryBounded_liftSimSubNet _ (hS (UC.routedToAdaptiveNetQ q) sS)).bind
-      fun _ => .pure _ 0).mono (Nat.le_succ _)
-
-end Budget
 
 /-! ### Exact and statistical joint-state composition -/
 
@@ -204,14 +101,16 @@ theorem eval_run_adaptiveTypedPushSystem_toJoint_multiSession (mode : UC.Corrupt
       (run (adaptiveTypedPushSystem mode (UC.composeMultiAdaptive ρ F) (UC.adaptiveJointDemux A) Z
         κ) z fuel₂).eval := by
   rw [eval_run_adaptiveTypedPushSystem _ _ _ _ _ _ hZ hA hf₁,
-    eval_run_adaptiveTypedPushSystem _ _ _ _ _ _ hZ (isExtQueryBounded_adaptiveJointDemux hA) hf₂,
+    eval_run_adaptiveTypedPushSystem _ _ _ _ _ _ hZ
+      (UC.isExtQueryBounded_adaptiveJointDemux hA) hf₂,
     UC.eval_adaptiveExec_compose_toJoint_multiSession]
 
 /-- **Concrete statistical joint-state composition for embedded pull participants.** Let `S_D`
 simulate the dummy adversary on `ρHat` against the multi-session extension of `F` with error `ε`,
-and let it track corruptions (`CorruptSync`). Then `ρ` calling `ρHat` and `ρ` calling `m`
-independent copies of `F` differ by at most `ε` at the call budget of the environment that absorbs
-`A` and `ρ`, with no factor `m`. The budgets `qρ`, `qD`, `qA` are arbitrary functions of `κ`. -/
+and let it track corruptions (`CorruptSync`). Then at a single `κ`, `ρ` calling `ρHat` and `ρ`
+calling `m` independent copies of `F` differ by at most `ε` at the call budget of the environment
+that absorbs `A` and `ρ`, with no factor `m`. Only pointwise budgets at `κ` are required, and `S_D`
+needs only an external-query bound `tS` (not counting its initialization or private samples). -/
 theorem adaptiveTypedPush_toJoint_advantage_le_of_corruptSync {mode : UC.CorruptionMode}
     {ρ : UC.AdaptiveMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut Viewρ}
     {F : UC.AdaptiveIdealFunctionality n SubIn SubOut BackQ BackR View}
@@ -222,31 +121,45 @@ theorem adaptiveTypedPush_toJoint_advantage_le_of_corruptSync {mode : UC.Corrupt
     (A : UC.AdaptiveAdversary n In Out
       (NetQ ⊕ UC.RoutedNetQ n (UC.SubSessionInput (Fin m) SubIn) NQ)
       (NetR ⊕ UC.RoutedNetR SubOut NR) (UC.AdaptiveHybridView Viewρ ViewHat) AdvQ AdvR)
-    {qρ qD qA : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0}
+    {ε : ℕ → ℕ → ℝ≥0}
     (hρ_view : ρ.ViewStableOnCorrupt) (hρHat_view : ρHat.ViewStableOnCorrupt)
     (hSync : S_D.CorruptSync mode A.initial (F.multiSession (Fin m)).toProtocol)
-    (hρ : ∀ κ, (ρ.machine κ).IsBounded (qρ κ)) (hSD : ∀ κ, (S_D.machine κ).IsBounded (qD κ))
-    (hA : ∀ κ, (A.machine κ).IsBounded (qA κ))
     (hReal : Game.IndistinguishableWithin
       (UC.adaptiveWorld mode ρHat (UC.adaptiveDummyAdversary A.initial NQ NR))
       (UC.adaptiveWorld mode (F.multiSession (Fin m)).toProtocol S_D) UC.AdaptiveEnvWithin ε)
-    {Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR} {κ qZ : ℕ} {z : List Bool}
-    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) {fuel₁ fuel₂ : ℕ}
-    (hf₁ : ucPullBridgeFuel qZ (qA κ) ≤ fuel₁)
-    (hf₂ : ucPullBridgeFuel qZ (qA κ * (qD κ + 1)) ≤ fuel₂) :
+    {Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR} {κ qZ qρ qA tA tS : ℕ} {z : List Bool}
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ)
+    (hρ : (ρ.machine κ).IsBounded qρ)
+    (hA : (A.machine κ).IsBounded qA)
+    (htA : (A.machine κ).IsExtQueryBounded tA)
+    (hSD : (S_D.machine κ).IsExtQueryBounded tS) {fuel₁ fuel₂ : ℕ}
+    (hf₁ : ucPullBridgeFuel qZ tA ≤ fuel₁)
+    (hf₂ : ucPullBridgeFuel qZ (tA * (tS + 1)) ≤ fuel₂) :
     let S := UC.compAdaptiveSim (UC.adaptiveJointDemux (UC.adaptiveHybridSim mode A.initial S_D)) A
     Game.advantage
         (exec (adaptiveTypedPushSystem mode (UC.composeAdaptive ρ.toJoint ρHat) A Z κ) z
           fuel₁).eval
         (exec (adaptiveTypedPushSystem mode (UC.composeMultiAdaptive ρ F) S Z κ) z fuel₂).eval ≤
-      ε κ (UC.adaptiveAbsorbBound (UC.adaptiveAbsorbBound qZ (qA κ)) (qρ κ)) := by
+      ε κ (UC.adaptiveAbsorbBound (UC.adaptiveAbsorbBound qZ qA) qρ) := by
   intro S
   have hZ' : ProbOracleComp.IsQueryBounded (Z κ z) qZ := hZ.of_le fun q => by cases q <;> simp
-  rw [eval_exec_adaptiveTypedPushSystem _ _ _ _ _ _ hZ' (hA κ).isExtQueryBounded hf₁,
-    eval_exec_adaptiveTypedPushSystem _ _ _ _ _ _ hZ' (isExtQueryBounded_jointStateSim mode _
-      (hSD κ).isExtQueryBounded (hA κ).isExtQueryBounded) hf₂]
-  exact (UC.composeAdaptive_toJoint_indistinguishableWithin_of_corruptSync A hρ_view hρHat_view
-    hSync hρ hSD hA hReal).2 κ qZ ⟨Z, z⟩ hZ
+  rw [eval_exec_adaptiveTypedPushSystem _ _ _ _ _ _ hZ' htA hf₁,
+    eval_exec_adaptiveTypedPushSystem _ _ _ _ _ _ hZ'
+      (UC.isExtQueryBounded_jointStateSim mode _ hSD htA) hf₂,
+    UC.adaptiveExec_eq_adaptiveExec_dummy, UC.adaptiveExec_compAdaptiveSim,
+    ← UC.eval_adaptiveExec_compose_toJoint_multiSession]
+  change UC.adaptiveAdvantage mode (UC.composeAdaptive ρ.toJoint ρHat)
+    (UC.composeAdaptive ρ.toJoint (F.multiSession (Fin m)).toProtocol)
+    (UC.adaptiveDummyAdversary A.initial _ _) (UC.adaptiveHybridSim mode A.initial S_D)
+    (UC.absorbAdaptiveAdversary A Z) κ z ≤ _
+  rw [UC.adaptiveAdvantage_compose_of_corruptSync mode A.initial ρ.toJoint ρHat
+    (F.multiSession (Fin m)).toProtocol hρ_view.toJoint hρHat_view
+    (F.multiSession (Fin m)).toProtocol_viewStable S_D hSync]
+  exact hReal κ (UC.adaptiveAbsorbBound (UC.adaptiveAbsorbBound qZ qA) qρ)
+    ⟨UC.absorbAdaptiveHybrid mode A.initial ρ.toJoint (UC.absorbAdaptiveAdversary A Z), z⟩
+    (UC.absorbAdaptiveHybrid_isQueryBounded_at mode A.initial
+      (UC.AdaptiveMultiHybridProtocol.toJoint_isBounded_at hρ)
+      (UC.absorbAdaptiveAdversary_isQueryBounded hA hZ))
 
 end Exact
 
@@ -287,16 +200,13 @@ variable {m n : ℕ} [NeZero m] [NeZero n]
   (hρHatE : ρHat.memory = .erasing)
   (hρHatR : ρHat.IsReachableReplyBounded (jointSubPartyPort m n subIn) subNet encVHat)
   (hSync : S_D.CorruptSync mode A.initial (F.multiSession (Fin m)).toProtocol)
-  (hZ : (AdaptiveProfile.execCut mode party (jointRealNetPort m n raw subIn subNet)
-    (adaptiveHybridViewDecoder dVρ dVHat) control (UC.composeAdaptive ρ.toJoint ρHat)).Tests party
-      control A Z)
   {bZ : ℕ → List Bool → ℕ} {tS tA : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
   (hbZ : ∀ κ z, ProbOracleComp.IsQueryBounded (Z κ z) (bZ κ z))
   (htS : ∀ κ, (S_D.machine κ).IsExtQueryBounded (tS κ))
   (htA : ∀ κ, (A.machine κ).IsExtQueryBounded (tA κ))
   (hf₁ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ) ≤ fuel₁ κ z)
   (hf₂ : ∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * (tS κ + 1)) ≤ fuel₂ κ z)
-include hρE hρR hFR hSD hSR hparty hρ hρHatE hρHatR hSync hZ hbZ htS htA hf₁ hf₂
+include hρE hρR hFR hSD hSR hparty hρ hρHatE hρHatR hSync hbZ htS htA hf₁ hf₂
 
 /-- **Computational joint-state composition for embedded pull participants.** If the
 dummy-adversary simulator `S_D` makes `ρHat` computationally close to the multi-session extension of
@@ -304,6 +214,9 @@ dummy-adversary simulator `S_D` makes `ρHat` computationally close to the multi
 independent copies of `F` are computationally close. The simulator is admitted at the ideal endpoint
 and keeps `Z` admitted. The outer adversary has to be steady. -/
 theorem adaptiveTypedPush_toJoint_execCut_of_corruptSync
+    (hZ : (AdaptiveProfile.execCut mode party (jointRealNetPort m n raw subIn subNet)
+      (adaptiveHybridViewDecoder dVρ dVHat) control (UC.composeAdaptive ρ.toJoint ρHat)).Tests party
+        control A Z)
     (hA : (AdaptiveProfile.steadyExecCut mode party (jointRealNetPort m n raw subIn subNet)
       (adaptiveHybridViewDecoder dVρ dVHat) control (UC.composeAdaptive ρ.toJoint ρHat)).Eligible
       control A)
@@ -328,37 +241,40 @@ theorem adaptiveTypedPush_toJoint_execCut_of_corruptSync
     hSR hA hparty hρ hρHatE hρHatR hSync
   obtain ⟨ht, hin, hadv⟩ := h Z hZ
   refine ⟨helig, ht, adaptiveTypedPush_of_close (fun draw hdraw => ?_) hbZ htA
-    (fun κ => isExtQueryBounded_jointStateSim mode _ (htS κ) (htA κ)) hf₁ hf₂⟩
+    (fun κ => UC.isExtQueryBounded_jointStateSim mode _ (htS κ) (htA κ)) hf₁ hf₂⟩
   exact (congrArg Negligible (funext fun κ => hadv draw κ)).mpr (hchild _ hin draw hdraw)
 
 /-- Strict-PPT output laws of the two push runs in
 `adaptiveTypedPush_toJoint_execCut_of_corruptSync`, for every strict-PPT outer adversary
-with a polynomial-time initial corruption schedule. No steadiness is needed. -/
+with a polynomial-time initial corruption schedule and every strict-PPT environment satisfying
+`AdaptiveAdversaryCap`. No steadiness is needed. -/
 theorem isPPT_adaptiveTypedPush_toJoint
     (hF : F.toProtocol.IsPPT (WordPort.party (n := n) subIn) back dV)
     (hρHat : ρHat.IsPPT (jointSubPartyPort m n subIn) subNet dVHat)
     (hA : A.IsPPT (adaptiveOuterNetPort party raw (jointSubPartyPort m n subIn) subNet dVρ dVHat)
       control)
-    (hAinit : ComputableInPolyTime A.initial encUnary (encFinite (Finset (Fin n)))) :
+    (hAinit : ComputableInPolyTime A.initial encUnary (encFinite (Finset (Fin n))))
+    (hZ : Z.IsPPT party control)
+    (hcap : AdaptiveAdversaryCap party
+      (adaptiveOuterNetPort party raw (jointSubPartyPort m n subIn) subNet dVρ dVHat) control A Z) :
     let S := UC.compAdaptiveSim (UC.adaptiveJointDemux (UC.adaptiveHybridSim mode A.initial S_D)) A
     IsPPT encBool (fun κ z => exec (adaptiveTypedPushSystem mode
         (UC.composeAdaptive ρ.toJoint ρHat) A Z κ) z (fuel₁ κ z)) ∧
       IsPPT encBool (fun κ z => exec (adaptiveTypedPushSystem mode
         (UC.composeMultiAdaptive ρ F) S Z κ) z (fuel₂ κ z)) := by
   intro S
-  obtain ⟨hZppt, capA, _⟩ := hZ
   have capρ := hρR.toJoint.replyCapOn_absorb dVρ subNet dVHat hρE mode A.initial
     (UC.absorbAdaptiveAdversary A Z)
   refine ⟨isPPT_adaptiveTypedPush (isPPT_adaptiveExec_composeAdaptive_of_cuts mode
       (.of_erasing hρE) (.of_erasing hρHatE) hparty
       (WordPort.computable_partyIndex (subSessionInputPort (WordPort.finDecoder m) subIn))
-      hρ.toJoint hρHat hA hAinit hZppt capA capρ (hρHatR.replyCapOn_router dVHat hρHatE mode _ _))
+      hρ.toJoint hρHat hA hAinit hZ hcap capρ (hρHatR.replyCapOn_router dVHat hρHatE mode _ _))
       hbZ htA hf₁,
     isPPT_adaptiveTypedPush (isPPT_adaptiveExec_composeMultiAdaptive_sim_of_cuts mode
-      (.of_erasing hρE) hSync hparty hρ hF hSD hA hAinit hZppt capA capρ
+      (.of_erasing hρE) hSync hparty hρ hF hSD hA hAinit hZ hcap capρ
       (.of_erasing_reachable mode _
         (UC.AdaptiveIdealFunctionality.multiSession_isReachableReplyBounded hFR) rfl hSR _))
-      hbZ (fun κ => isExtQueryBounded_jointStateSim mode _ (htS κ) (htA κ)) hf₂⟩
+      hbZ (fun κ => UC.isExtQueryBounded_jointStateSim mode _ (htS κ) (htA κ)) hf₂⟩
 
 end ExecCut
 
@@ -458,15 +374,15 @@ private example (mode : UC.CorruptionMode) :
   have hSync := UC.corruptSync_adaptiveDummyAdversary mode A.initial
     (silentFunc.multiSession (Fin 2)).toProtocol
   exact ⟨(adaptiveTypedPush_toJoint_execCut_of_corruptSync mode hρE hρR hFR hSD hSR
-      (WordPort.computable_partyIndex unitPort) hρ rfl hFhat hSync hT hbZ hdummy hdummy
-      (fun _ _ => le_rfl) (fun _ _ => le_rfl)
+      (WordPort.computable_partyIndex unitPort) hρ rfl hFhat hSync hbZ hdummy hdummy
+      (fun _ _ => le_rfl) (fun _ _ => le_rfl) hT
       ⟨UC.Machine.isPPTFamily_id _, .const ∅, steadyAdversaryAdmissible_dummy 0 _⟩
       fun _ _ => .of_eval_eq fun _ _ => rfl).2.2,
     isPPT_adaptiveTypedPush_toJoint mode hρE hρR hFR hSD hSR
-      (WordPort.computable_partyIndex unitPort) hρ rfl hFhat hSync hT hbZ hdummy hdummy
+      (WordPort.computable_partyIndex unitPort) hρ rfl hFhat hSync hbZ hdummy hdummy
       (fun _ _ => le_rfl) (fun _ _ => le_rfl) silentFunc_isPPT
       (UC.AdaptiveIdealFunctionality.multiSession_isPPT silentFunc_isPPT)
-      (UC.Machine.isPPTFamily_id _) (.const ∅)⟩
+      (UC.Machine.isPPTFamily_id _) (.const ∅) hZ (adaptiveAdversaryCap_dummy _ _ _ Z)⟩
 
 end Witness
 

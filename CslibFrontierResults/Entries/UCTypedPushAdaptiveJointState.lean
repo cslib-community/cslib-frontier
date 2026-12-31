@@ -61,8 +61,7 @@ register_result "uc-typedpush-adaptive-joint-state-execcut" where
     isPPT_adaptiveTypedPush_toJoint
   ]
   corollaries := [
-    eval_run_adaptiveTypedPushSystem_toJoint_multiSession,
-    isExtQueryBounded_jointStateSim
+    eval_run_adaptiveTypedPushSystem_toJoint_multiSession
   ]
   review := .recorded
   scope := "Library-original independent formulation in the snapshot adaptive-corruption model \
