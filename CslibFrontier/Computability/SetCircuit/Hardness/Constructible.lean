@@ -604,13 +604,11 @@ theorem PurelyConstructible.union_range_mul_V {ι : Type*} [Finite ι] {X : ι �
     rw [← iUnion_mul_V_inter he hXV a b i]
     exact hZV.buildable.inter ((ultimatelyPeriodic_seven_pow _).buildable C₃)
   obtain ⟨C₄, h₄, hall⟩ := Buildable.exists_extends_forall _ hnew (Extends.refl h₃.wellFormed)
-  have hpre : C.gates <+: C₄.gates := h₁.prefix.trans (h₂.prefix.trans (h₃.prefix.trans h₄.prefix))
-  refine ⟨C₄, h₄.wellFormed, ?_, ?_, ?_⟩
-  · have := h₁.2.2.1; have := h₂.2.2.1; have := h₃.2.2.1; have := h₄.2.2.1; omega
-  · have := h₁.2.2.2; have := h₂.2.2.2; have := h₃.2.2.2; have := h₄.2.2.2; omega
-  · rintro Y (hY | ⟨i, rfl⟩)
-    · exact (hF Y hY).mono hpre
-    · exact ⟨_, (admissible_seven_pow _).mul ⟨a, b, rfl⟩, hall i (Finset.mem_univ i)⟩
+  obtain ⟨hpre, hwf, hmul, hadd⟩ := h₁.trans (h₂.trans (h₃.trans h₄))
+  refine ⟨C₄, hwf, by omega, by omega, ?_⟩
+  rintro Y (hY | ⟨i, rfl⟩)
+  · exact (hF Y hY).mono hpre
+  · exact ⟨_, (admissible_seven_pow _).mul ⟨a, b, rfl⟩, hall i (Finset.mem_univ i)⟩
 
 /-! ### One addition (Lemma 4.5) -/
 

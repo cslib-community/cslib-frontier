@@ -95,9 +95,12 @@ theorem signed_dpow_ne {i j a k : ℕ} {st su ε : ℤ} (hst : st = 1 ∨ st = -
   · obtain ⟨rfl, rfl⟩ := h10
     rw [hst0 one_ne_zero, hsu0 rfl] at h
     have e : (2 : ℤ) ^ 2 ^ a = 2 ^ 3 * (2 * 2 ^ (2 ^ a - 4)) := by
-      rw [← pow_succ', ← pow_add]; congr 1; omega
+      rw [← pow_succ', ← pow_add]
+      congr 1
+      omega
     have h' : (2 : ℤ) ^ 3 * (1 - 2 * 2 ^ (2 ^ a - 4)) = ε * 2 ^ k := by
-      rw [e] at h; linear_combination h
+      rw [e] at h
+      linear_combination h
     have hodd : Odd (1 - 2 * (2 : ℤ) ^ (2 ^ a - 4)) := ⟨-(2 ^ (2 ^ a - 4)), by ring⟩
     have h2 : (2 : ℤ) ≤ 2 ^ (2 ^ a - 4) := by
       calc (2 : ℤ) = 2 ^ 1 := by norm_num
@@ -110,23 +113,28 @@ theorem signed_dpow_ne {i j a k : ℕ} {st su ε : ℤ} (hst : st = 1 ∨ st = -
       · exact h10 ⟨Nat.pow_right_injective le_rfl (by simpa using h), rfl⟩
       · rcases j with _ | j
         · have : 0 < 2 ^ i := by positivity
-          rw [pow_succ] at h; omega
-        · rw [pow_succ, pow_succ] at h; omega
+          rw [pow_succ] at h
+          omega
+        · rw [pow_succ, pow_succ] at h
+          omega
     have hne23 : 2 ^ i + 1 ≠ 2 ^ a := by
       intro h
       obtain ⟨a', rfl⟩ : ∃ a', a = a' + 1 := ⟨a - 1, by omega⟩
       rcases i with _ | i
       · omega
-      · rw [pow_succ, pow_succ] at h; omega
+      · rw [pow_succ, pow_succ] at h
+        omega
     have hs := signed_three_spread hst (by rcases hsu with rfl | rfl <;> simp) (by simp) hε
       hne12 hne23.symm.symm hne13 h
     have h1 : 2 ^ j ≤ 2 ^ a + 2 := by omega
     have h2 : 2 ^ a ≤ 2 ^ j + 2 := by omega
     rcases Nat.lt_or_gt_of_ne hja with hlt | hlt
     · have : 2 ^ (j + 1) ≤ 2 ^ a := Nat.pow_le_pow_right (by norm_num) hlt
-      rw [pow_succ] at this; omega
+      rw [pow_succ] at this
+      omega
     · have : 2 ^ (a + 1) ≤ 2 ^ j := Nat.pow_le_pow_right (by norm_num) hlt
-      rw [pow_succ] at this; omega
+      rw [pow_succ] at this
+      omega
 
 /-- Lemma 5.3 (Readout). Let `N = 2 ^ z + 2 * dpow u` and `y = N - dpow t > 0` with `u, t ≥ 1`
 and `20 ≤ a < r`. Then `D_r = 2 ^ (2 ^ r - 1) + 1` divides `y + dpow a` if and only if
@@ -139,8 +147,13 @@ theorem readout_dvd_iff {z u t a r y N : ℕ} (hN : N = 2 ^ z + 2 * dpow u)
   rw [hcast, hcast]
   have hyz : ((y + dpow a : ℕ) : ℤ) = 2 ^ z + 2 * (dpow u : ℤ) - dpow t + dpow a := by
     have : dpow t ≤ N := by omega
-    rw [hy, Nat.cast_add, Nat.cast_sub this, hN]; push_cast; ring
-  have hNz : ((N : ℕ) : ℤ) = 2 ^ z + 2 * (dpow u : ℤ) := by rw [hN]; push_cast; ring
+    rw [hy, Nat.cast_add, Nat.cast_sub this, hN]
+    push_cast
+    ring
+  have hNz : ((N : ℕ) : ℤ) = 2 ^ z + 2 * (dpow u : ℤ) := by
+    rw [hN]
+    push_cast
+    ring
   have hamod : a % r = a := Nat.mod_eq_of_lt (by omega)
   have hρa := dpow_modEq_signed (r := r) (n := a) (by omega)
   rw [hamod, ite_eq_right (by omega), one_mul] at hρa
@@ -183,22 +196,30 @@ theorem readout_dvd_iff {z u t a r y N : ℕ} (hN : N = 2 ^ z + 2 * dpow u)
     -- Size bounds.
     set B : ℤ := 2 ^ 2 ^ (r - 1) with hB
     set H : ℤ := 2 ^ (2 ^ r - 3) with hH
-    have hpowr : 2 ^ r = 2 * 2 ^ (r - 1) := by rw [← pow_succ']; congr 1; omega
+    have hpowr : 2 ^ r = 2 * 2 ^ (r - 1) := by
+      rw [← pow_succ']
+      congr 1
+      omega
     have hr8 : 8 ≤ 2 ^ (r - 1) := by
       calc 8 = 2 ^ 3 := rfl
         _ ≤ 2 ^ (r - 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
     have hle : ∀ m < r, (2 : ℤ) ^ 2 ^ m ≤ B := fun m hm =>
       pow_le_pow_right₀ (by norm_num) (Nat.pow_le_pow_right (by norm_num) (by omega))
     have h4B : 4 * B ≤ H := by
-      calc 4 * B = 2 ^ (2 ^ (r - 1) + 2) := by rw [hB, pow_add]; ring
+      calc 4 * B = 2 ^ (2 ^ (r - 1) + 2) := by
+            rw [hB, pow_add]
+            ring
         _ ≤ H := pow_le_pow_right₀ (by norm_num) (by omega)
     have hkr : k < 2 ^ r - 1 := Nat.mod_lt z (by omega)
     have hkH : (2 : ℤ) ^ k ≤ 2 * H := by
       calc (2 : ℤ) ^ k ≤ 2 ^ (2 ^ r - 3 + 1) := pow_le_pow_right₀ (by norm_num) (by omega)
-        _ = 2 * H := by rw [pow_succ]; ring
+        _ = 2 * H := by
+          rw [pow_succ]
+          ring
     have hDH : (2 : ℤ) ^ (2 ^ r - 1) + 1 = 4 * H + 1 := by
       have : 2 ^ r - 1 = 2 ^ r - 3 + 2 := by omega
-      rw [hH, this, pow_add]; ring
+      rw [hH, this, pow_add]
+      ring
     have hεb : ε = 1 ∨ ε = -1 := neg_one_pow_eq_or ℤ _
     have hstb : st = 1 ∨ st = -1 := ite_neg_one_one_eq (j = 0)
     have hsub : su = 1 ∨ su = -1 := ite_neg_one_one_eq (i = 0)
