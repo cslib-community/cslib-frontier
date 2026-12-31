@@ -1190,7 +1190,7 @@ theorem mahlerMeasure_reverse (p : ℂ[X]) : p.reverse.mahlerMeasure = p.mahlerM
       invertibleOfNonzero (by simp [circleMap, Complex.exp_ne_zero])
     simpa [Polynomial.eval₂_id, show ‖circleMap 0 1 θ‖ = 1 by simp [norm_circleMap_zero],
       show (circleMap 0 1 θ)⁻¹ = circleMap 0 1 (-θ) by simp [circleMap, Complex.exp_neg]] using
-      congrArg norm (Polynomial.eval₂_reverse_mul_pow (RingHom.id ℂ) (circleMap 0 1 θ) p)
+      congrArg norm (Polynomial.eval₂_reverse_invOf_mul_pow (RingHom.id ℂ) (circleMap 0 1 θ) p)
   have hper : Function.Periodic (fun θ => Real.log ‖p.eval (circleMap 0 1 θ)‖) (2 * Real.pi) :=
     fun θ => by simp [circleMap, add_mul, Complex.exp_add, Complex.exp_two_pi_mul_I]
   have hcomp := (intervalIntegral.integral_comp_neg
