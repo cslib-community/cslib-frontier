@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Polynomial.Basic
 
 /-!
 # Binary polynomial evaluation and saturating powers of two
@@ -40,10 +37,8 @@ two recurring operations in verifier and compression constructions:
 
 ## References
 
-* Direct `CslibFrontier` dependencies authored by Christian Reitwiessner
-  (`Complexity/PolyTime/Nat`), Erik Demaine (`ResourceBounds/Polynomial/Automation`), and Karn Seth
-  (`Complexity/PolyTime/Nat/Binary`) in `https://github.com/cslib-community/cslib-frontier`
-  (Apache-2.0).
+* Direct `CslibFrontier` dependencies authored by Karn Seth (`Complexity/PolyTime/Nat/Binary`)
+  in `https://github.com/cslib-community/cslib-frontier` (Apache-2.0).
 -/
 
 public section

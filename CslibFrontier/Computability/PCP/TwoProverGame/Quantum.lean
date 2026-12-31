@@ -10,7 +10,6 @@ module
 public import Cslib.Probability.PMF
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded.Basic
 public import CslibFrontier.Foundations.Quantum.POVM
-import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Entangled strategies for two-prover one-round games

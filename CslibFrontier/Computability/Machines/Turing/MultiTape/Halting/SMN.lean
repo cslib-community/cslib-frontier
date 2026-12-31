@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Hardwire
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -173,15 +172,5 @@ theorem computableInPolyTime_hardwire_comp {α : Type} {enc : α ↪ List Bool}
     (hp : ComputableInPolyTime p enc encBits) :
     ComputableInPolyTime (fun a => hardwire (d a) (p a)) enc eDesc :=
   computableInPolyTime_hardwire.comp (hd.prod hp)
-
-open Hardwire in
-/-- Clocked word execution of `hardwire d p` on `x` after the `2 * (p.length + x.length) + 4`
-preparation steps reproduces `runWord d (p ++ x) t`. -/
-theorem runWord_hardwire_add (d : Desc) (p x : List Bool) (t : ℕ) :
-    runWord (hardwire d p) x (2 * (p.length + x.length) + 4 + t) = runWord d (p ++ x) t := by
-  unfold runWord universal simulate
-  dsimp only
-  rw [iterate_hardwire]
-  simp [Redirect.redirectCfg]
 
 end Turing.MultiTapeTM.Universal

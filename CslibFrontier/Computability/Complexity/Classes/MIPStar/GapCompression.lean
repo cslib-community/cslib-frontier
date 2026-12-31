@@ -8,20 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.NormalForm
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 import CslibFrontier.Computability.Complexity.Classes.MIPStar.RE
 import CslibFrontier.Computability.Complexity.Classes.MIPStar.ValueSemidecider
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryEval
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMNBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Kleene
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.TriFactored
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
+import CslibFrontier.Foundations.Analysis.Asymptotics.SizeDominance
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # Gap-preserving compression contract and `RE ⊆ MIP*` reduction
@@ -71,8 +67,7 @@ the family via `familyToGameVerifier` into a polynomial-time `Cslib.Complexity.G
   `5926bdff5db621f44682a101007ef2fe3ae8d970`, Apache-2.0; architectural/math reference only, no
   code copied).
 * Direct `CslibFrontier` dependencies authored by Christian Reitwiessner
-  (`MIPStar/RE`, `Halting/RE`, `Complexity/PolyTime/Nat`) and Erik Demaine
-  (`Foundations/Algebra/Polynomial/Degree`) in
+  (`MIPStar/RE`, `Halting/RE`) and Erik Demaine (`Foundations/Algebra/Polynomial/Degree`) in
   `https://github.com/cslib-community/cslib-frontier` (Apache-2.0).
 -/
 
@@ -80,7 +75,7 @@ public section
 
 namespace Cslib.Complexity.MIPStar
 
-open Cslib.PCP Cslib.PCP.CL Cslib.BitString Filter Topology Turing.MultiTapeTM
+open Cslib.PCP Cslib.PCP.CL Cslib.BitString Filter Turing.MultiTapeTM
 
 /-! ## Canonical encoding and `GapCompression` contract -/
 
@@ -163,43 +158,20 @@ private theorem baseGameOfDesc_eq_game (GC : GapCompression) {V : NormalFormVeri
 
 /-! ## Asymptotic growth bounds -/
 
-private theorem exists_mul_pow_le_two_pow (c d : ℕ) :
-    ∃ N₀ : ℕ, ∀ k, N₀ ≤ k → c * (k + 2) ^ d ≤ 2 ^ k := by
-  have ht := tendsto_pow_const_div_const_pow_of_one_lt d (by norm_num : (1 : ℝ) < 2)
-  obtain ⟨N, hN⟩ := (ht.eventually (gt_mem_nhds (inv_pos.mpr
-    (by positivity : (0 : ℝ) < 4 * (c + 1))))).exists_forall_of_atTop
-  refine ⟨N, fun k hk => ?_⟩
-  have hlt := hN (k + 2) (by omega)
-  rw [div_lt_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ (k + 2))] at hlt
-  have hmul := mul_lt_mul_of_pos_left hlt (by positivity : (0 : ℝ) < 4 * (c + 1))
-  rw [← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul,
-    show (2 : ℝ) ^ (k + 2) = 4 * (2 : ℝ) ^ k by ring] at hmul
-  push_cast at hmul
-  exact_mod_cast (show (c : ℝ) * ((k : ℝ) + 2) ^ d ≤ (2 : ℝ) ^ k by
-    nlinarith [pow_nonneg (by positivity : (0 : ℝ) ≤ (k : ℝ) + 2) d])
-
-private theorem exists_poly_size_le_self (c d : ℕ) :
-    ∃ L₀ : ℕ, ∀ lam, L₀ ≤ lam → c * (lam.size + 1) ^ d ≤ lam := by
-  obtain ⟨N₀, hN₀⟩ := exists_mul_pow_le_two_pow c d
-  refine ⟨2 ^ (N₀ + 1), fun lam hlam => ?_⟩
-  have hsz : N₀ + 1 < lam.size := Nat.lt_size.mpr (by simpa using hlam)
-  have hk := hN₀ (lam.size - 1) (by omega)
-  rw [show lam.size - 1 + 2 = lam.size + 1 by omega] at hk
-  exact hk.trans (Nat.lt_size.mp (by omega))
-
 private theorem exists_poly_le_pow_of_two_le (c K : ℕ) :
     ∃ L₀ : ℕ, ∀ lam, L₀ ≤ lam → ∀ n, 2 ≤ n → c * (2 * lam + n + 2) ^ K ≤ n ^ lam := by
-  obtain ⟨N₀, hN₀⟩ := exists_mul_pow_le_two_pow (c * 2 ^ K) K
-  refine ⟨max (N₀ + K) (2 * K + 2), fun lam hlam n hn => ?_⟩
+  obtain ⟨N₀, hN₀⟩ := eventually_atTop.mp
+    (Nat.eventually_mul_add_one_pow_le_pow (c * 2 ^ K) K Nat.one_lt_two)
+  refine ⟨max (N₀ + K) (2 * K), fun lam hlam n hn => ?_⟩
   have h1 : c * (2 * lam + n + 2) ^ K ≤ (c * (lam + 2) ^ K) * n ^ K := by
     have hlin : 2 * lam + n + 2 ≤ n * (lam + 2) := by nlinarith
     exact (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hlin K)).trans_eq (by
       rw [Nat.mul_pow]
       ring)
   have h2 : c * (lam + 2) ^ K ≤ 2 ^ (lam - K) :=
-    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega : lam + 2 ≤ 2 * (lam - K + 2)) K)).trans
+    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega : lam + 2 ≤ 2 * (lam - K + 1)) K)).trans
       ((by rw [Nat.mul_pow, Nat.mul_assoc] :
-          c * (2 * (lam - K + 2)) ^ K = c * 2 ^ K * (lam - K + 2) ^ K).trans_le
+          c * (2 * (lam - K + 1)) ^ K = c * 2 ^ K * (lam - K + 1) ^ K).trans_le
         (hN₀ (lam - K) (by omega)))
   exact h1.trans ((Nat.mul_le_mul_right _ (h2.trans (Nat.pow_le_pow_left hn _))).trans_eq
     (by rw [← Nat.pow_add, Nat.sub_add_cancel (by omega)]))
@@ -377,7 +349,7 @@ private theorem runWord_diagSelfDesc_bound {GC : GapCompression} {dA uW tSelf : 
       ((Ct * (Universal.descLen tSelf + 2) ^ Kt + 8 * Universal.descLen tSelf + 16) *
         (encA.length + lam + n + 2) ^ max 1 Kt * (w.length + 1) ^ max 1 dt) =
       some (diagTemplate GC dA uW (tSelf, ((encA, lam), (n, w)))) := by
-  have hhw := Universal.runWord_hardwire_add tSelf (diagPrefix tSelf encA lam)
+  have hhw := Universal.runWord_hardwire tSelf (diagPrefix tSelf encA lam)
     (encIndexedBits (n, w))
     (Ct * (Universal.descLen tSelf + encA.length + lam + n + 2) ^ Kt * (w.length + 1) ^ dt)
   rw [diagPrefix_append_eq, htSelf tSelf encA lam n w] at hhw
@@ -489,8 +461,8 @@ private theorem exists_selfRef_verifier_family (GC : GapCompression) (dA uW : Un
   obtain ⟨tSelf, Ct, Kt, dt, htSelf⟩ := exists_diagTemplate_desc GC dA uW
   obtain ⟨_, dS, hcS⟩ := GC.samplerDesc_pt.exists_degree
   obtain ⟨cSlen, hcSlen⟩ := hcS.2
-  obtain ⟨LS, hLS⟩ := exists_poly_size_le_self cSlen dS
-  obtain ⟨Lsz, hLsz⟩ := exists_poly_size_le_self (80000 : ℕ) 2
+  obtain ⟨LS, -, hLS⟩ := Cslib.ForMathlib.Nat.exists_poly_add_size_le cSlen dS
+  obtain ⟨Lsz, -, hLsz⟩ := Cslib.ForMathlib.Nat.exists_poly_add_size_le 80000 2
   let CB : ℕ := ∑ i ∈ Finset.range (GC.bound.natDegree + 1), GC.bound.coeff i
   let dB : ℕ := GC.bound.natDegree
   let Cdec := Ct * (Universal.descLen tSelf + 2) ^ Kt + 8 * Universal.descLen tSelf + 16
@@ -517,13 +489,15 @@ private theorem exists_selfRef_verifier_family (GC : GapCompression) (dA uW : Un
   set lam := lamFn encA.length
   have hlamL : Llam ≤ lam := hL_le encA.length
   have hdescS : Universal.descLen (GC.sampler lam).desc ≤ lam := by
-    have hcS : Universal.descLen (GC.sampler lam).desc ≤ cSlen * (lam.size + 1) ^ dS := by
-      simpa only [Universal.descLen, encNat_apply, Nat.size_eq_bits_len] using hcSlen lam
-    exact hcS.trans (hLS lam (((le_max_left LS Lsz).trans (le_max_left _ _)).trans hlamL))
+    have hcS : Universal.descLen (GC.sampler lam).desc ≤ cSlen * (0 + lam.size + 1) ^ dS := by
+      simpa only [Universal.descLen, encNat_apply, Nat.size_eq_bits_len, zero_add] using hcSlen lam
+    exact hcS.trans (hLS 0 lam (by simpa only [zero_add, one_pow, mul_one] using
+      ((le_max_left LS Lsz).trans (le_max_left _ _)).trans hlamL))
   have hdescD : Universal.descLen (diagSelfDesc tSelf encA lam) ≤ lam :=
     descLen_diagSelfDesc_le tSelf encA
       (le_trans (Nat.mul_le_mul_right _ (Nat.le_succ _)) (Nat.le_add_right _ _))
-      (hLsz lam (((le_max_right LS Lsz).trans (le_max_left _ _)).trans hlamL))
+      (by simpa only [zero_add] using hLsz 0 lam (by simpa only [zero_add, one_pow, mul_one] using
+        ((le_max_right LS Lsz).trans (le_max_left _ _)).trans hlamL))
   refine ⟨hdescS, hdescD, fun n hn => ?_⟩
   have hdecPow : Cdec * (encA.length + lam + n + 2) ^ Kdec ≤ n ^ lam := by
     have h1 : encA.length ≤ lam := by

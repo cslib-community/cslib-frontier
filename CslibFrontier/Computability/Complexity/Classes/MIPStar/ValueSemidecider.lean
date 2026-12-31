@@ -9,16 +9,12 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.NormalForm
 import CslibFrontier.Computability.Complexity.Classes.MIPStar.GaussianStrategy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryEval
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
@@ -67,9 +63,8 @@ Kraus factors `∑_a (C_a / q)ᴴ (C_a / q) ≤ I` via Hermitian diagonal domina
   `5926bdff5db621f44682a101007ef2fe3ae8d970`, Apache-2.0; architectural/math reference only, no
   code copied).
 * Direct `CslibFrontier` dependencies authored by Christian Reitwiessner
-  (`MIPStar/GaussianStrategy`, `Foundations/Quantum/POVM/OutcomeVector`, `Halting/BitsComputable`,
-  `Halting/RE`, `Complexity/PolyTime/List`), Edward Lockhart (`Halting/BitsComputable`),
-  Erik Demaine (`Encodings/Decoder/Partial`, `Complexity/PolyTime/List`), Karn Seth
+  (`MIPStar/GaussianStrategy`, `Foundations/Quantum/POVM/OutcomeVector`,
+  `Halting/BitsComputable`), Edward Lockhart (`Halting/BitsComputable`), Karn Seth
   (`Complexity/PolyTime/Lookup`, `Foundations/Data/List/OfFn`), OpenAI
   (`Foundations/Data/List/OfFn`), Renfei Zhou (`Foundations/Data/BitString/Binary`), and
   Vincent Liew (`Foundations/LinearAlgebra/Matrix/PosDef`) in
