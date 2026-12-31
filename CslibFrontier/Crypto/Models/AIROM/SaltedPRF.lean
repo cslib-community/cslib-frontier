@@ -18,9 +18,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -84,21 +82,27 @@ section Experiments
     saltedPRFEval H a k x = H (a, k, x) := rfl
 
 /-- Adaptive multi-round PRF distinguisher runner: given an evaluation oracle `evalPRF`, public
-salt `a`, and online adversary `B`, executes up to `q` adaptive rounds. On each step `B (a, hist)`
-either halts with a Boolean guess `Sum.inr b` or submits a PRF query `Sum.inl x`, appending
-`(x, y)` to `hist`. If all `q` steps request queries without halting, returns `false`. -/
+salt `a`, and online adversary `B`, executes up to `q` adaptive rounds (making at most `q - 1` PRF
+queries, with the final round `q = 1` reserved strictly for returning a decision). On each step
+`B (a, hist)` either halts with a Boolean guess `Sum.inr b` or submits a PRF query `Sum.inl x`; in
+the final decision round (`q = 1`) a non-halting reply `.inl _` returns `false` without querying
+`evalPRF`. -/
 @[expose] noncomputable def saltedPRFRounds {Salt Key X R : Type}
     (evalPRF : X → ProbOracleComp (fun _ : Salt × Key × X => R) R)
     (a : Salt)
     (B : Salt × List (X × R) → ProbOracleComp (fun _ : Salt × Key × X => R) (X ⊕ Bool)) :
     ℕ → List (X × R) → ProbOracleComp (fun _ : Salt × Key × X => R) Bool
   | 0, _ => pure false
-  | q + 1, hist => do
+  | 1, hist => do
+    match ← B (a, hist) with
+    | .inr b => pure b
+    | .inl _ => pure false
+  | q + 2, hist => do
     match ← B (a, hist) with
     | .inr b => pure b
     | .inl x => do
       let y ← evalPRF x
-      saltedPRFRounds evalPRF a B q (hist ++ [(x, y)])
+      saltedPRFRounds evalPRF a B (q + 1) (hist ++ [(x, y)])
 
 /-- Real salted PRF experiment: sample uniform salt `a` and key `k`, and run up to `Q` adaptive
 PRF queries to `x => H (a, k, x)` plus a final decision round (`Q + 1` steps total). -/
@@ -141,43 +145,53 @@ and run up to `Q` adaptive PRF queries to `f` plus a final decision round (`Q + 
     (A : AIROMAdversary (Salt × Key × X) R S (Salt × List (X × R)) (X ⊕ Bool)) : Game :=
   airomGame (saltedPRFIdealExp Q) A
 
-/-- Query bound for `saltedPRFRounds`: `q` steps of a `T`-query adversary and `d`-query PRF oracle
-use at most `q * (T + d)` random-oracle queries. -/
+/-- Query bound for `saltedPRFRounds`: `q` steps of a `T`-query adversary (for fixed salt `a`) and
+a `d`-query PRF oracle use at most `q * T + (q - 1) * d` random-oracle queries. -/
 theorem isQueryBounded_saltedPRFRounds {Salt Key X R : Type}
     {evalPRF : X → ProbOracleComp (fun _ : Salt × Key × X => R) R}
     {a : Salt}
     {B : Salt × List (X × R) → ProbOracleComp (fun _ : Salt × Key × X => R) (X ⊕ Bool)}
-    {T d : ℕ} (hB : ∀ c, (B c).IsQueryBounded T) (hE : ∀ x, (evalPRF x).IsQueryBounded d) :
-    ∀ q hist, (saltedPRFRounds evalPRF a B q hist).IsQueryBounded (q * (T + d))
+    {T d : ℕ} (hB : ∀ hist, (B (a, hist)).IsQueryBounded T)
+    (hE : ∀ x, (evalPRF x).IsQueryBounded d) :
+    ∀ q hist, (saltedPRFRounds evalPRF a B q hist).IsQueryBounded (q * T + (q - 1) * d)
   | 0, _ => by
-    simp only [saltedPRFRounds, Nat.zero_mul]
+    simp only [saltedPRFRounds, Nat.zero_mul, Nat.zero_add, Nat.zero_sub]
     exact OracleComp.IsCostBounded.pure false 0
-  | q + 1, hist => by
+  | 1, hist => by
     unfold saltedPRFRounds
-    have ih := isQueryBounded_saltedPRFRounds (a := a) hB hE q
+    have hcont : ∀ r : X ⊕ Bool, (match r with
+        | .inr b => (pure b : ProbOracleComp (fun _ : Salt × Key × X => R) Bool)
+        | .inl _ => pure false).IsQueryBounded 0 := fun r => by
+      cases r <;> exact OracleComp.IsCostBounded.pure _ 0
+    exact ((hB hist).bind hcont).mono (by simp)
+  | q + 2, hist => by
+    unfold saltedPRFRounds
+    have ih := isQueryBounded_saltedPRFRounds (a := a) hB hE (q + 1)
     have hcont : ∀ r : X ⊕ Bool, (match r with
         | .inr b => (pure b : ProbOracleComp (fun _ : Salt × Key × X => R) Bool)
         | .inl x => evalPRF x >>= fun y =>
-            saltedPRFRounds evalPRF a B q (hist ++ [(x, y)])).IsQueryBounded
-        (d + q * (T + d)) := fun r => by
+            saltedPRFRounds evalPRF a B (q + 1) (hist ++ [(x, y)])).IsQueryBounded
+        (d + ((q + 1) * T + q * d)) := fun r => by
       cases r with
       | inr b => exact (OracleComp.IsCostBounded.pure b 0).mono (Nat.zero_le _)
       | inl x => exact (hE x).bind fun y => ih (hist ++ [(x, y)])
-    exact ((hB (a, hist)).bind hcont).mono (by rw [Nat.succ_mul]; omega)
+    exact ((hB hist).bind hcont).mono (by
+      change T + (d + ((q + 1) * T + q * d)) ≤ (q + 2) * T + (q + 1) * d
+      linarith)
 
-/-- `saltedPRFRealExp Q` amplifies a `T`-query online algorithm to `(Q + 1) * (T + 1)` oracle
+/-- `saltedPRFRealExp Q` amplifies a `T`-query online algorithm to `(Q + 1) * T + Q` oracle
 queries. -/
 theorem isQueryBounded_saltedPRFRealExp {Salt Key X R : Type}
     [Fintype Salt] [Nonempty Salt] [Fintype Key] [Nonempty Key]
     (Q : ℕ) {T : ℕ}
     {B : Salt × List (X × R) → ProbOracleComp (fun _ : Salt × Key × X => R) (X ⊕ Bool)}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedPRFRealExp Q B).IsQueryBounded ((Q + 1) * (T + 1)) := by
+    (saltedPRFRealExp Q B).IsQueryBounded ((Q + 1) * T + Q) := by
   unfold saltedPRFRealExp
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ Key)).bind fun k =>
-      isQueryBounded_saltedPRFRounds hB (fun x => IsQueryBounded.query (a, k, x))
-        (Q + 1) []).mono (by omega)
+      isQueryBounded_saltedPRFRounds (fun hist => hB (a, hist))
+        (fun x => IsQueryBounded.query (a, k, x)) (Q + 1) []).mono (by simp)
 
 /-- `saltedPRFIdealExp Q` amplifies a `T`-query online algorithm to `(Q + 1) * T` oracle
 queries. -/
@@ -190,8 +204,8 @@ theorem isQueryBounded_saltedPRFIdealExp {Salt Key X R : Type}
   unfold saltedPRFIdealExp
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (X → R))).bind fun f =>
-      isQueryBounded_saltedPRFRounds hB (fun x => OracleComp.IsCostBounded.pure (f x) 0)
-        (Q + 1) []).mono (by simp)
+      isQueryBounded_saltedPRFRounds (fun hist => hB (a, hist))
+        (fun x => OracleComp.IsCostBounded.pure (f x) 0) (Q + 1) []).mono (by simp)
 
 end Experiments
 
@@ -243,11 +257,9 @@ private theorem bitFixingOracle_toPMF_extend_eq {D X R : Type}
   classical
   have hiff : Function.extend e f H ∈ O.toPMF.support ↔ H ∈ O.toPMF.support := by
     simp only [O.mem_support_toPMF_iff]
-    refine ⟨fun h d hd => ?_, fun h d hd => ?_⟩
-    · have hne : ¬ ∃ x : X, e x = d := fun ⟨x, hx⟩ => hdisj x (hx ▸ hd)
-      simpa only [Function.extend_apply' _ _ _ hne] using h d hd
-    · have hne : ¬ ∃ x : X, e x = d := fun ⟨x, hx⟩ => hdisj x (hx ▸ hd)
-      simpa only [Function.extend_apply' _ _ _ hne] using h d hd
+    refine forall₂_congr fun d hd => ?_
+    have hne : ¬ ∃ x : X, e x = d := fun ⟨x, hx⟩ => hdisj x (hx ▸ hd)
+    rw [Function.extend_apply' _ _ _ hne]
   by_cases hH : H ∈ O.toPMF.support
   · exact bitFixingOracle_toPMF_eq_of_mem_support O (hiff.mpr hH) hH
   · rw [(O.toPMF.apply_eq_zero_iff _).mpr (mt hiff.mp hH),
@@ -318,7 +330,8 @@ private theorem saltedPRFRounds_run_query_eq_pure {Salt Key X R : Type}
           (fun d => pure (H' d)) =
         (saltedPRFRounds (fun x => pure (f x)) a B q hist).run (fun d => pure (H' d))
   | 0, _ => rfl
-  | q + 1, hist => by
+  | 1, _ => by simp only [saltedPRFRounds, run_bind]
+  | q + 2, hist => by
     simp only [saltedPRFRounds, run_bind]
     congr 1
     funext r
@@ -326,7 +339,7 @@ private theorem saltedPRFRounds_run_query_eq_pure {Salt Key X R : Type}
     | inr b => rfl
     | inl x =>
       simp only [run_bind, run_query, pure_bind, hH' x]
-      exact saltedPRFRounds_run_query_eq_pure a k f H' hH' B q (hist ++ [(x, f x)])
+      exact saltedPRFRounds_run_query_eq_pure a k f H' hH' B (q + 1) (hist ++ [(x, f x)])
 
 private theorem bfrom_saltedPRFRealExp_eq_mixed {Salt Key X R : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -392,7 +405,7 @@ private theorem bfrom_saltedPRFIdealExp_eq {Salt Key X R : Type}
     ProbComp.eval_bind, ProbComp.eval_uniform]
   rw [PMF.bind_comm]
 
-private noncomputable def emitSaltKey {Salt Key X : Type} [DecidableEq Salt]
+private def emitSaltKey {Salt Key X : Type} [DecidableEq Salt]
     (a : Salt) (q : Salt × Key × X) : List Key :=
   if q.1 = a then [q.2.1] else []
 
@@ -538,8 +551,8 @@ theorem bfrom_saltedPRF_le {Salt Key X R : Type}
       Game.advantage_bind_le _ _ _ fun H =>
         Game.advantage_bind_le _ _ _ fun f => ?_
     exact advantage_bind_salted_extend_le a f H
-      ((isQueryBounded_saltedPRFRounds hB (fun x => OracleComp.IsCostBounded.pure (f x) 0)
-        (Q + 1) []).mono (by simp))
+      ((isQueryBounded_saltedPRFRounds (fun hist => hB (a, hist))
+        (fun x => OracleComp.IsCostBounded.pure (f x) 0) (Q + 1) []).mono (by simp))
   have htri := NNReal.coe_le_coe.mpr
     (Game.advantage_triangle (bfromGame O (saltedPRFRealExp Q) B) mid
       (bfromGame O (saltedPRFIdealExp Q) B))
@@ -556,7 +569,7 @@ section AIROMBound
 `Q + 1` rounds (`Q` adaptive PRF queries plus a final decision) distinguishes `H(a, k, x)` from a
 uniform random function `f : X -> R` with advantage at most
 `P / (|Salt| * |Key|) + ((Q + 1) * T) / |Key|` plus
-`2 * log 2 * (S + slack) * ((Q + 1) * (T + 1)) / P + 2 ^ (-slack)` for every `P >= 1` and
+`2 * log 2 * (S + slack) * ((Q + 1) * T + Q) / P + 2 ^ (-slack)` for every `P >= 1` and
 `slack > 0`. -/
 theorem airom_saltedPRF_le {Salt Key X R : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -568,15 +581,67 @@ theorem airom_saltedPRF_le {Salt Key X R : Type}
     (Game.advantage (saltedPRFRealGame Q A) (saltedPRFIdealGame Q A) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Key : ℝ)) +
         (((Q + 1) * T : ℕ) : ℝ) / (Fintype.card Key : ℝ) +
-        2 * Real.log 2 * ((S : ℝ) + slack) * (((Q + 1) * (T + 1) : ℕ) : ℝ) / (P : ℝ) +
+        2 * Real.log 2 * ((S : ℝ) + slack) * (((Q + 1) * T + Q : ℕ) : ℝ) / (P : ℝ) +
         (2 : ℝ) ^ (-slack) := by
   classical
   unfold saltedPRFRealGame saltedPRFIdealGame
   exact airom_to_bfrom_distinguish_of_le (saltedPRFRealExp Q) (saltedPRFIdealExp Q)
     (fun _ hB => isQueryBounded_saltedPRFRealExp Q hB)
-    (fun _ hB => (isQueryBounded_saltedPRFIdealExp Q hB).mono (by
-      exact Nat.mul_le_mul_left (Q + 1) (Nat.le_succ T)))
+    (fun _ hB => (isQueryBounded_saltedPRFIdealExp Q hB).mono (Nat.le_add_right _ _))
     A hA hP hslack (fun O σ => bfrom_saltedPRF_le Q O (A.online σ) (hA.online_bounded σ))
+
+private theorem airom_saltedPRF_le_half_pow {Salt Key X R : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype Key] [Nonempty Key] [DecidableEq Key]
+    [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R]
+    (n Q : ℕ) {S T : ℕ}
+    (hcardSK : 2 ^ n ≤ Fintype.card Salt * Fintype.card Key)
+    (A : AIROMAdversary (Salt × Key × X) R S (Salt × List (X × R)) (X ⊕ Bool))
+    (hA : A.IsQueryBounded T) :
+    Game.advantage (saltedPRFRealGame Q A) (saltedPRFIdealGame Q A) ≤
+      (1 + Real.toNNReal (2 * Real.log 2) * (((S + (n + 1)) * ((Q + 1) * T + Q) : ℕ) : ℝ≥0)) /
+          (2 : ℝ≥0) ^ (n / 2) +
+        (((Q + 1) * T : ℕ) : ℝ≥0) / (Fintype.card Key : ℝ≥0) +
+        ((2 : ℝ≥0) ^ (n + 1))⁻¹ := by
+  rw [← NNReal.coe_le_coe]
+  have hbound := airom_saltedPRF_le Q A hA (P := 2 ^ (n / 2))
+    Nat.one_le_two_pow (slack := (n + 1 : ℕ)) (by positivity)
+  have hc_eq : (Real.toNNReal (2 * Real.log 2) : ℝ) = 2 * Real.log 2 :=
+    Real.coe_toNNReal _ (mul_nonneg zero_le_two (Real.log_nonneg (by norm_num)))
+  have h2pow : ((2 ^ (n / 2) : ℕ) : ℝ) = (2 : ℝ) ^ (n / 2) := by push_cast; rfl
+  have hslack : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
+  have hSK : (2 : ℝ) ^ n ≤ (Fintype.card Salt : ℝ) * (Fintype.card Key : ℝ) := by
+    exact_mod_cast hcardSK
+  have ht1 : (2 : ℝ) ^ (n / 2) / ((Fintype.card Salt : ℝ) * (Fintype.card Key : ℝ)) ≤
+      1 / (2 : ℝ) ^ (n / 2) := by
+    calc (2 : ℝ) ^ (n / 2) / ((Fintype.card Salt : ℝ) * (Fintype.card Key : ℝ))
+        ≤ (2 : ℝ) ^ (n / 2) / (2 : ℝ) ^ n := by gcongr
+      _ ≤ 1 / (2 : ℝ) ^ (n / 2) := by
+          rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_add]
+          exact pow_le_pow_right₀ (by norm_num) (by omega)
+  have hrhs :
+      ((((1 + Real.toNNReal (2 * Real.log 2) *
+          (((S + (n + 1)) * ((Q + 1) * T + Q) : ℕ) : ℝ≥0)) / (2 : ℝ≥0) ^ (n / 2) +
+        (((Q + 1) * T : ℕ) : ℝ≥0) / (Fintype.card Key : ℝ≥0) +
+        ((2 : ℝ≥0) ^ (n + 1))⁻¹ : ℝ≥0)) : ℝ) =
+      (1 + 2 * Real.log 2 * (((S + (n + 1)) * ((Q + 1) * T + Q) : ℕ) : ℝ)) / (2 : ℝ) ^ (n / 2) +
+        (((Q + 1) * T : ℕ) : ℝ) / (Fintype.card Key : ℝ) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_one,
+      NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_ofNat, hc_eq]
+  rw [h2pow, hslack] at hbound
+  have hrew : 2 * Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
+      (((Q + 1) * T + Q : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) =
+      2 * Real.log 2 * (((S + (n + 1)) * ((Q + 1) * T + Q) : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
+    push_cast; ring
+  rw [hrew] at hbound
+  rw [hrhs]
+  have hsplit : (1 + 2 * Real.log 2 * (((S + (n + 1)) * ((Q + 1) * T + Q) : ℕ) : ℝ)) /
+      (2 : ℝ) ^ (n / 2) = 1 / (2 : ℝ) ^ (n / 2) +
+      2 * Real.log 2 * (((S + (n + 1)) * ((Q + 1) * T + Q) : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
+    ring
+  rw [hsplit]
+  linarith
 
 /-- **Asymptotic `AI-ROM` Salted Keyed PRF Security.** Any `(S n, T n)`-`AI-ROM` adversary family
 making polynomially many PRF queries `Q n` with polynomially bounded advice `S n` and per-round RO
@@ -595,81 +660,39 @@ theorem negligible_airom_saltedPRF {Salt Key X R : ℕ → Type}
       (saltedPRFIdealGame (Q n) (A n))) := by
   let c : ℝ≥0 := Real.toNNReal (2 * Real.log 2)
   let poly : ℕ → ℕ := fun n =>
-    (Q n + 1) * T n + (S n + (n + 1)) * ((Q n + 1) * (T n + 1))
+    (Q n + 1) * T n + (S n + (n + 1)) * ((Q n + 1) * T n + Q n)
   have hpoly : PolynomiallyBounded poly :=
     ((hQ.add (.const 1)).mul hT).add
       ((hS.add (PolynomiallyBounded.id.add (.const 1))).mul
-        ((hQ.add (.const 1)).mul (hT.add (.const 1))))
+        (((hQ.add (.const 1)).mul hT).add hQ))
   have hle : ∀ n,
       Game.advantage (saltedPRFRealGame (Q n) (A n)) (saltedPRFIdealGame (Q n) (A n)) ≤
         ((1 + c : ℝ≥0) * ((poly n : ℝ≥0) + 1)) / (2 : ℝ≥0) ^ (n / 2) +
           ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
-    rw [← NNReal.coe_le_coe]
-    have hbound := airom_saltedPRF_le (Q n) (A n) (hA n) (P := 2 ^ (n / 2))
-      Nat.one_le_two_pow (slack := (n + 1 : ℕ)) (by positivity)
-    have hSalt1 : (1 : ℝ) ≤ Fintype.card (Salt n) := by
-      exact_mod_cast Fintype.card_pos (α := Salt n)
-    have hKeyPow : (2 : ℝ) ^ (n / 2) ≤ Fintype.card (Key n) := by
-      have h1 : (2 : ℕ) ^ (n / 2) ≤ 2 ^ n :=
-        Nat.pow_le_pow_right (by norm_num) (Nat.div_le_self n 2)
-      exact_mod_cast h1.trans (hcardKey n)
-    have h2pow : ((2 ^ (n / 2) : ℕ) : ℝ) = (2 : ℝ) ^ (n / 2) := by push_cast; rfl
-    have hslack : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ) ^ (n + 1))⁻¹ := by
-      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
-    have hc_eq : (c : ℝ) = 2 * Real.log 2 :=
-      Real.coe_toNNReal _ (mul_nonneg zero_le_two (Real.log_nonneg (by norm_num)))
-    have ht1 : (2 : ℝ) ^ (n / 2) /
-        ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Key n) : ℝ)) ≤ 1 / (2 : ℝ) ^ (n / 2) := by
-      calc (2 : ℝ) ^ (n / 2) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Key n) : ℝ))
-          ≤ (2 : ℝ) ^ (n / 2) / (2 : ℝ) ^ n := by
-            gcongr
-            calc (2 : ℝ) ^ n ≤ (Fintype.card (Key n) : ℝ) := by exact_mod_cast hcardKey n
-              _ ≤ (Fintype.card (Salt n) : ℝ) * (Fintype.card (Key n) : ℝ) :=
-                le_mul_of_one_le_left (by positivity) hSalt1
-        _ ≤ 1 / (2 : ℝ) ^ (n / 2) := by
-            rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_add]
-            exact pow_le_pow_right₀ (by norm_num) (by omega)
-    have ht2 : (((Q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (Key n) : ℝ) ≤
-        (((Q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by gcongr
-    have ht3 : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-        (((Q n + 1) * (T n + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) =
-        (c : ℝ) * (((S n + (n + 1)) * ((Q n + 1) * (T n + 1)) : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
-      rw [hc_eq]; push_cast; ring
-    have hrhs :
-        (((((1 + c : ℝ≥0) * ((poly n : ℝ≥0) + 1)) / (2 : ℝ≥0) ^ (n / 2) +
-          ((2 : ℝ≥0) ^ (n + 1))⁻¹ : ℝ≥0)) : ℝ) =
-        (1 + (c : ℝ)) * ((poly n : ℝ) + 1) / (2 : ℝ) ^ (n / 2) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-      simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_one,
-        NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_ofNat]
-    have hpoly_eq : (poly n : ℝ) = (((Q n + 1) * T n : ℕ) : ℝ) +
-        (((S n + (n + 1)) * ((Q n + 1) * (T n + 1)) : ℕ) : ℝ) := by
-      dsimp only [poly]; push_cast; ring
-    have hnum : (1 : ℝ) + (((Q n + 1) * T n : ℕ) : ℝ) +
-        (c : ℝ) * (((S n + (n + 1)) * ((Q n + 1) * (T n + 1)) : ℕ) : ℝ) ≤
-        (1 + (c : ℝ)) * ((poly n : ℝ) + 1) := by
-      have h1 : (0 : ℝ) ≤ (c : ℝ) := c.coe_nonneg
-      have h2 : (0 : ℝ) ≤ (((Q n + 1) * T n : ℕ) : ℝ) := by positivity
-      have h3 : (0 : ℝ) ≤ (((S n + (n + 1)) * ((Q n + 1) * (T n + 1)) : ℕ) : ℝ) := by positivity
-      rw [hpoly_eq]
-      nlinarith
-    rw [h2pow, hslack, ht3] at hbound
-    rw [hrhs]
-    calc (Game.advantage (saltedPRFRealGame (Q n) (A n)) (saltedPRFIdealGame (Q n) (A n)) : ℝ)
-        ≤ 1 / (2 : ℝ) ^ (n / 2) + (((Q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) +
-            (c : ℝ) * (((S n + (n + 1)) * ((Q n + 1) * (T n + 1)) : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) +
-            ((2 : ℝ) ^ (n + 1))⁻¹ := by linarith
-      _ = (1 + (((Q n + 1) * T n : ℕ) : ℝ) +
-            (c : ℝ) * (((S n + (n + 1)) * ((Q n + 1) * (T n + 1)) : ℕ) : ℝ)) /
-              (2 : ℝ) ^ (n / 2) + ((2 : ℝ) ^ (n + 1))⁻¹ := by ring
-      _ ≤ (1 + (c : ℝ)) * ((poly n : ℝ) + 1) / (2 : ℝ) ^ (n / 2) +
-            ((2 : ℝ) ^ (n + 1))⁻¹ := by gcongr
+    have hcardSK : 2 ^ n ≤ Fintype.card (Salt n) * Fintype.card (Key n) :=
+      (hcardKey n).trans (Nat.le_mul_of_pos_left _ Fintype.card_pos)
+    have hKeyPow : (2 : ℝ≥0) ^ (n / 2) ≤ Fintype.card (Key n) := by
+      exact_mod_cast (Nat.pow_le_pow_right (by norm_num) (Nat.div_le_self n 2)).trans (hcardKey n)
+    have ht2 : (((Q n + 1) * T n : ℕ) : ℝ≥0) / (Fintype.card (Key n) : ℝ≥0) ≤
+        (((Q n + 1) * T n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n / 2) := by gcongr
+    refine (airom_saltedPRF_le_half_pow n (Q n) hcardSK (A n) (hA n)).trans ?_
+    refine add_le_add ?_ le_rfl
+    refine (add_le_add le_rfl ht2).trans ?_
+    rw [← add_div]
+    refine div_le_div_of_nonneg_right ?_ (zero_le)
+    set a : ℝ≥0 := (((Q n + 1) * T n : ℕ) : ℝ≥0)
+    set b : ℝ≥0 := (((S n + (n + 1)) * ((Q n + 1) * T n + Q n) : ℕ) : ℝ≥0)
+    have hpoly_eq : (poly n : ℝ≥0) = a + b := by dsimp only [poly, a, b]; push_cast; rfl
+    rw [hpoly_eq]
+    calc 1 + c * b + a ≤ 1 + c * b + a + (c + c * a + b) := le_add_of_nonneg_right zero_le
+      _ = (1 + c) * (a + b + 1) := by ring
   negligible using hle
 
 /-- **Asymptotic `AI-ROM` Zero-RO-Query Salted PRF Security (Even for Small Keys).** When the
 online distinguisher makes `0` random-oracle queries (`T n = 0`), any `(S n, 0)`-`AI-ROM` adversary
-making `Q n` PRF queries has negligible advantage whenever `2 ^ n <= |Salt n| * |Key n|`. Notice
-that `|Key n|` alone need not grow exponentially: salting amortizes the advice `S n` across
-`|Salt n| * |Key n|`. -/
+with polynomially bounded advice `S n` and PRF queries `Q n` has negligible advantage whenever
+`2 ^ n <= |Salt n| * |Key n|`. Notice that `|Key n|` alone need not grow exponentially: salting
+amortizes the advice `S n` across `|Salt n| * |Key n|`. -/
 theorem negligible_airom_saltedPRF_zeroRO {Salt Key X R : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)] [∀ n, DecidableEq (Key n)]
@@ -683,42 +706,14 @@ theorem negligible_airom_saltedPRF_zeroRO {Salt Key X R : ℕ → Type}
     Negligible (fun n => Game.advantage (saltedPRFRealGame (Q n) (A n))
       (saltedPRFIdealGame (Q n) (A n))) := by
   let c : ℝ≥0 := Real.toNNReal (2 * Real.log 2)
-  let poly : ℕ → ℕ := fun n => (S n + (n + 1)) * (Q n + 1)
+  let poly : ℕ → ℕ := fun n => (S n + (n + 1)) * Q n
   have hpoly : PolynomiallyBounded poly :=
-    (hS.add (PolynomiallyBounded.id.add (.const 1))).mul (hQ.add (.const 1))
+    (hS.add (PolynomiallyBounded.id.add (.const 1))).mul hQ
   have hle : ∀ n,
       Game.advantage (saltedPRFRealGame (Q n) (A n)) (saltedPRFIdealGame (Q n) (A n)) ≤
         (1 + c * (poly n : ℝ≥0)) / (2 : ℝ≥0) ^ (n / 2) + ((2 : ℝ≥0) ^ (n + 1))⁻¹ := fun n => by
-    rw [← NNReal.coe_le_coe]
-    have hbound := airom_saltedPRF_le (Q n) (A n) (hA n) (P := 2 ^ (n / 2))
-      Nat.one_le_two_pow (slack := (n + 1 : ℕ)) (by positivity)
-    have hc_eq : (c : ℝ) = 2 * Real.log 2 :=
-      Real.coe_toNNReal _ (mul_nonneg zero_le_two (Real.log_nonneg (by norm_num)))
-    have h2pow : ((2 ^ (n / 2) : ℕ) : ℝ) = (2 : ℝ) ^ (n / 2) := by push_cast; rfl
-    have hslack : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ) ^ (n + 1))⁻¹ := by
-      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast]
-    have hSK : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) * (Fintype.card (Key n) : ℝ) := by
-      exact_mod_cast hcardSK n
-    have ht1 : (2 : ℝ) ^ (n / 2) /
-        ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Key n) : ℝ)) ≤ 1 / (2 : ℝ) ^ (n / 2) := by
-      calc (2 : ℝ) ^ (n / 2) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Key n) : ℝ))
-          ≤ (2 : ℝ) ^ (n / 2) / (2 : ℝ) ^ n := by gcongr
-        _ ≤ 1 / (2 : ℝ) ^ (n / 2) := by
-          rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, ← pow_add]
-          exact pow_le_pow_right₀ (by norm_num) (by omega)
-    have h3 : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-        (((Q n + 1) * (0 + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) =
-        (c : ℝ) * (poly n : ℝ) / (2 : ℝ) ^ (n / 2) := by
-      rw [hc_eq]; dsimp only [poly]; push_cast; ring
-    have hrhs :
-        (((1 + c * (poly n : ℝ≥0)) / (2 : ℝ≥0) ^ (n / 2) + ((2 : ℝ≥0) ^ (n + 1))⁻¹ : ℝ≥0) : ℝ) =
-        (1 + (c : ℝ) * (poly n : ℝ)) / (2 : ℝ) ^ (n / 2) + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-      simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_one,
-        NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_ofNat]
-    rw [h2pow, hslack, Nat.mul_zero, Nat.cast_zero, zero_div, add_zero, h3] at hbound
-    rw [hrhs]
-    linarith [show (1 + (c : ℝ) * (poly n : ℝ)) / (2 : ℝ) ^ (n / 2) =
-      1 / (2 : ℝ) ^ (n / 2) + (c : ℝ) * (poly n : ℝ) / (2 : ℝ) ^ (n / 2) by ring]
+    simpa only [Nat.mul_zero, Nat.cast_zero, zero_div, add_zero, Nat.zero_add, c, poly] using
+      airom_saltedPRF_le_half_pow n (Q n) (hcardSK n) (A n) (hA n)
   negligible using hle
 
 end AIROMBound
@@ -878,7 +873,7 @@ theorem unsalted_salted_prf_separation :
       rw [Real.rpow_neg zero_le_two]
       norm_num
     rw [hcardS, hcardK, h2pow] at hbound
-    simp only [Nat.cast_ofNat, Nat.zero_add, mul_one] at hbound
+    simp only [Nat.cast_ofNat] at hbound
     linarith
 
 /-- Concrete `saltedPRFRealExp != saltedPRFIdealExp` non-vacuity witness on `BitString 1`:
