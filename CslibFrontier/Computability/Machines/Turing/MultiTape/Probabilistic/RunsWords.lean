@@ -54,10 +54,11 @@ oracle state.
 
 ## References
 
-`RunsWords` and `ComputesTidily` adapt the deterministic `TransformsInSpace` and tidy-machine
-notions of cslib's `Plumbing/TransformsTapes` and `Plumbing/Tidy`, by Christian Reitwiessner, in
-the run form of crei:crei/tidy-universal @7f7c0696, to the probabilistic oracle machines of the
-cslib `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203ccd8`.
+`RunsWords` and `ComputesTidily` adapt Christian Reitwiessner's deterministic specifications
+in `Plumbing/TransformsTapes` and `Plumbing/Tidy` at crei:crei/tidy-universal @7f7c0696.
+That branch calls the per-run predicate `TransformsTapes` (here `TransformsInSpace`).
+The probabilistic oracle machines come from the cslib `crypto` branch at
+`5ff69ca93402e7c947208dc56396d6d86203ccd8`.
 -/
 
 @[expose] public section

@@ -20,8 +20,8 @@ The addition of Christian Reitwiessner's branch `crei/tidy-universal` to
 `Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RepeatUntilBlank`: a run between two
 configurations that keeps every head within a window, which loops built like
 `Turing.MultiTapeTM.repeatUntilBlank` accumulate round by round. The branch also reproves
-`Turing.MultiTapeTM.transformsInSpace_repeatUntilBlank` through confined runs; that proof is not
-copied.
+the original `Turing.MultiTapeTM.transformsTapes_repeatUntilBlank` through confined runs.
+That proof stays on the branch.
 
 A short excursion stays within the distance its heads can travel. Successive excursions
 within one interval compose without increasing the radius.

@@ -5,8 +5,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
--- upstream: candidate (addition to `Plumbing/TransformsTapes.lean`; bridges the `runFrom` form of
--- `TransformsInSpace` in crei:crei/tidy-universal @7f7c0696 to the run paths of cslib #1117)
+-- upstream: candidate (the `TransformsTapes` of crei:crei/tidy-universal @7f7c0696 and cslib
+-- #1117 is called `TransformsInSpace` here to distinguish its per-run bound)
 
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
