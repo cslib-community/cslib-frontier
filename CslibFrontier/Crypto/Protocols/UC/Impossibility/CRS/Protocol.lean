@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+public import CslibFrontier.Crypto.Protocols.UC.Execution
 
 /-!
 # Plain-Model Two-Party CRS Protocol Interface

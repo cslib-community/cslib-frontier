@@ -24,9 +24,6 @@ register_result "uc-impossibility-crs" where
   theorems := [
     one_sub_maxAtom_le_disagreeProb_add,
     eval_exec_fcrs_pollBothEnv,
-    eval_exec_fcrs_pollBothEnv_disagree,
-    eval_exec_fcrs_pollBothEnv_some,
-    eval_exec_fcrs_pollBothEnv_eq,
     eval_exec_fcrs_honestCRSEnv,
     isExtQueryBounded_honestCRSEnv,
     honestCRSEnv_polyBounded,
@@ -58,11 +55,14 @@ register_result "uc-impossibility-crs" where
     disagreement probability disagreeProb (honestMarg0 P k (r k)) (honestMarg1 P k (r k)) against \
     exact ideal probability 0 in fcrs 2 sample for every simulator S (even unbounded). Combining \
     with three honest-run checks yields the round-independent bound \
-    1 - maxAtom (sample k).eval <= 3 * epsH + epsS, refuting Realizes for any PlainCRSProtocol \
-    whenever 1 - maxAtom (sample k).eval is not Negligible. Does not cover authenticated-channel \
-    impossibility or environment-dependent simulators. Includes closed non-vacuous witnesses \
-    constCRSProtocol (0), coinCRSProtocol (2-round XOR coin flip, 1/2), and localCoinCRSProtocol \
-    (0-round, 1/2)."
+    1 - maxAtom (sample k).eval <= 3 * epsH + epsS (one_sub_maxAtom_le_advantages) for general \
+    r-round split execution. Because fcrs samples eagerly in init with no adversarial delay, \
+    the refutations not_emulatesDummyWithin_fcrs, not_realizesWithin_fcrs, and not_realizes_fcrs \
+    need only the r = 0 poll (honestCRSEnv (fun _ => 0), call budget 2, zero query-bound \
+    assumptions on P) whenever 1 - maxAtom (sample k).eval exceeds 4 * eps or is not Negligible. \
+    Does not cover authenticated-channel impossibility or environment-dependent simulators. \
+    Includes closed non-vacuous witnesses constCRSProtocol (0), coinCRSProtocol (2-round XOR coin \
+    flip, 1/2), and localCoinCRSProtocol (0-round, 1/2)."
 
 open Cslib.Crypto.Protocols.UC.TypedPush in
 register_result "uc-impossibility-crs-typedpush" where
@@ -71,9 +71,6 @@ register_result "uc-impossibility-crs-typedpush" where
   original := true
   sources := []
   theorems := [
-    eval_run_honestCRSEnv_real_typedPush,
-    eval_run_splitCRSEnv_real_typedPush,
-    eval_run_pollBothEnv_ideal_typedPush,
     disagreeProb_le_typedPush_advantage,
     one_sub_maxAtom_le_typedPush_advantage,
     not_plainCRS_typedPush_indistinguishableWithin_of_lt
@@ -81,12 +78,12 @@ register_result "uc-impossibility-crs-typedpush" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background context: \
     Canetti-Fischlin 2001 Section 3, Canetti2020) lifting the plain-model fcrs impossibility \
-    surface into the embedded three-role pull-to-push wrapper ucTypedPushSystem / ucTypedPushGame. \
-    Covers sufficient-fuel (ucPullBridgeFuel) run equivalences for honestCRSEnv, splitCRSEnv, and \
-    ideal pollBothEnv runs against fcrs 2 sample, plus concrete ucTypedPushGame trade-offs \
+    surface into the embedded three-role pull-to-push wrapper ucTypedPushSystem / ucTypedPushGame \
+    for general r-round split execution. Proves the concrete ucTypedPushGame trade-offs \
     disagreeProb <= eps k res and 1 - maxAtom (sample k).eval <= 4 * eps k res and refutation \
     whenever 4 * eps k res < 1 - maxAtom (sample k).eval for every simulator S (even unbounded) \
-    and every ideal fuel schedule fuelI. Applies strictly to embedded pull-model wrappers \
-    (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary native PushComponent or EnvComponent \
-    participants or ITM UC (Canetti2020); ucPullBridgeFuel bounds are sufficient rather than \
-    per-instance minimal."
+    and every ideal fuel schedule fuelI at sufficient real fuel \
+    ucPullBridgeFuel (2 * r k + 2) 1 <= fuelR k z. Applies strictly to embedded pull-model \
+    wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary native PushComponent or \
+    EnvComponent participants or ITM UC (Canetti2020); ucPullBridgeFuel bounds are sufficient \
+    rather than per-instance minimal."

@@ -24,15 +24,6 @@ single-token push runtime `ucTypedPushSystem` / `ucTypedPushGame`
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_honestCRSEnv_real_typedPush`: exact completion law
-  for `honestCRSEnv r pred` in `ucTypedPushSystem` at sufficient fuel
-  `ucPullBridgeFuel (2 * r kappa + 2) 1`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_splitCRSEnv_real_typedPush`: exact real
-  product-disagreement completion law for `splitCRSEnv P r` in `ucTypedPushSystem` at sufficient
-  fuel `ucPullBridgeFuel (2 * r kappa + 2) 1`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_pollBothEnv_ideal_typedPush`: exact ideal
-  completion law against `fcrs 2 sample` for any external-query-bounded `pollBothEnv` at sufficient
-  fuel `ucPullBridgeFuel bZ tS`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.disagreeProb_le_typedPush_advantage`: concrete
   `ucTypedPushGame` split-execution lower bound against `fcrs 2 sample`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.one_sub_maxAtom_le_typedPush_advantage`: round-independent
@@ -68,50 +59,7 @@ section Lift
 
 variable {Msg0 Msg1 CRS : Type}
 
-/-! ### 1. Sufficient-fuel `run` equivalences in `ucTypedPushSystem` -/
-
-/-- Exact completion law for `honestCRSEnv r pred` in `ucTypedPushSystem` at sufficient fuel
-`ucPullBridgeFuel (2 * r kappa + 2) 1 <= fuelR`. -/
-theorem eval_run_honestCRSEnv_real_typedPush (P : PlainCRSProtocol Msg0 Msg1 CRS) (r : ℕ → ℕ)
-    (pred : Option CRS → Option CRS → Bool) (κ : ℕ) (z : List Bool) {fuelR : ℕ}
-    (hfuelR : ucPullBridgeFuel (2 * r κ + 2) 1 ≤ fuelR) :
-    (run (ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) ∅
-        (honestCRSEnv r pred) κ) z fuelR).eval =
-      ((honestRun P κ (r κ)).eval.map fun p => pred p.1 p.2).map some := by
-  rw [eval_run_ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) ∅ _ κ z
-      (isExtQueryBounded_honestCRSEnv r pred κ z) (Machine.isExtQueryBounded_id _) hfuelR,
-    eval_exec_real_honestCRSEnv]
-
-/-- Exact real `C = empty` completion law for `splitCRSEnv P r` in `ucTypedPushSystem` at
-sufficient fuel `ucPullBridgeFuel (2 * r kappa + 2) 1 <= fuelR`. -/
-theorem eval_run_splitCRSEnv_real_typedPush [DecidableEq CRS]
-    (P : PlainCRSProtocol Msg0 Msg1 CRS) (r : ℕ → ℕ) (κ : ℕ) (z : List Bool) {fuelR : ℕ}
-    (hfuelR : ucPullBridgeFuel (2 * r κ + 2) 1 ≤ fuelR) :
-    (run (ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) ∅
-        (splitCRSEnv P r) κ) z fuelR).eval =
-      ((honestMarg0 P κ (r κ)).bind fun o0 =>
-        (honestMarg1 P κ (r κ)).map fun o1 => disagreePred o0 o1).map some := by
-  rw [eval_run_ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) ∅ _ κ z
-      (isExtQueryBounded_splitCRSEnv P r κ z) (Machine.isExtQueryBounded_id _) hfuelR,
-    eval_exec_real_splitCRSEnv]
-
-/-- Exact ideal `C = empty` completion law for any external-query-bounded `pollBothEnv` against
-`fcrs 2 sample` with a `tS`-external-query-bounded simulator `S`. -/
-theorem eval_run_pollBothEnv_ideal_typedPush {AdvQ AdvR : Type}
-    (sample : ℕ → ProbComp CRS)
-    (S : ExecAdversary 2 Unit CRS Unit CRS AdvQ AdvR)
-    (pref : ℕ → List Bool → ProbOracleComp (execSpec 2 Unit CRS AdvQ AdvR) Unit)
-    (pred : Option CRS → Option CRS → Bool) (κ : ℕ) (z : List Bool) {bZ tS fuelI : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (pollBothEnv pref pred κ z) bZ)
-    (hS : ∀ q s, ProbOracleComp.IsQueryBounded (((S κ ∅).handle q).run s) tS)
-    (hfuelI : ucPullBridgeFuel bZ tS ≤ fuelI) :
-    (run (ucTypedPushSystem (fcrs 2 sample).toProtocol S ∅
-        (pollBothEnv pref pred) κ) z fuelI).eval =
-      ((sample κ).eval.map fun c => pred (some c) (some c)).map some := by
-  rw [eval_run_ucTypedPushSystem (fcrs 2 sample).toProtocol S ∅ _ κ z hZ hS hfuelI,
-    eval_exec_fcrs_pollBothEnv]
-
-/-! ### 2. Concrete `ucTypedPushGame` trade-offs and impossibilities -/
+/-! ### 1. Concrete `ucTypedPushGame` trade-offs and impossibilities -/
 
 /-- **Concrete `ucTypedPushGame` split-execution lower bound:** for every simulator `S` (even
 unbounded) and every ideal fuel schedule `fuelI`, at sufficient real fuel
@@ -243,7 +191,7 @@ theorem not_plainCRS_typedPush_indistinguishableWithin_of_lt [DecidableEq CRS] {
 
 end Lift
 
-/-! ### 3. Closed non-vacuous witnesses -/
+/-! ### 2. Closed non-vacuous witnesses -/
 
 private def constCRSProtocol : PlainCRSProtocol Unit Unit Bool where
   party0 := {
@@ -284,8 +232,10 @@ private example :
     (run (ucTypedPushSystem constCRSProtocol.toProtocol (dummyAdversary 2 _ _) ∅
         (honestCRSEnv (fun _ => 0) disagreePred) 0) [] 9).eval =
       PMF.pure (some false) := by
-  rw [eval_run_honestCRSEnv_real_typedPush constCRSProtocol (fun _ => 0) disagreePred 0 []
-    (by decide)]
+  rw [eval_run_ucTypedPushSystem constCRSProtocol.toProtocol (dummyAdversary 2 _ _) ∅ _ 0 []
+      (isExtQueryBounded_honestCRSEnv (fun _ => 0) disagreePred 0 [])
+      (Machine.isExtQueryBounded_id _) (by decide),
+    eval_exec_real_honestCRSEnv]
   simp [honestRun, runPair, constCRSProtocol, disagreePred]
 
 -- Concrete `ucTypedPushGame` refutation on `coinCRSProtocol` (`r = 2`,
