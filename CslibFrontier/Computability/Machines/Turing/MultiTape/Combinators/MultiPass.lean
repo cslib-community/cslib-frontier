@@ -137,7 +137,7 @@ public theorem computesTidily_multiPassTM {pass : MultiTapeTM K Bool SP} (hVC : 
     inp = x ∧ ws = passTapes V C (vs n) (cs n) ∧ em = ((List.range n).map es).flatten
   have hround : ∀ n < passes, ∀ acc, TransformsInSpace pass (fun inp ws => P n inp ws acc)
       (fun inp _ ws' e => P (n + 1) inp ws' (acc ++ e) ∧ ws' C ≠ []) tP sP := by
-    -- vendored: `TransformsInSpace` is stated with run paths since cslib #1117
+    -- vendored: cslib #1117 put the original `TransformsTapes` on run paths
     refine fun n hn acc => transformsTapes_iff_runFrom.mpr ?_
     rintro inp ws out ⟨hin, hws, rfl⟩
     obtain ⟨ws', e, hrun, ⟨h, rfl⟩, hsp⟩ :=
@@ -149,7 +149,7 @@ public theorem computesTidily_multiPassTM {pass : MultiTapeTM K Bool SP} (hVC : 
       em = ((List.range (passes + 1)).map es).flatten
   have hstop : ∀ acc, TransformsInSpace pass (fun inp ws => P passes inp ws acc)
       (fun inp _ ws' e => R inp ws' (acc ++ e) ∧ ws' C = []) tP sP := by
-    -- vendored: `TransformsInSpace` is stated with run paths since cslib #1117
+    -- vendored: cslib #1117 put the original `TransformsTapes` on run paths
     refine fun acc => transformsTapes_iff_runFrom.mpr ?_
     rintro inp ws out ⟨hin, hws, rfl⟩
     obtain ⟨ws', e, hrun, ⟨h, rfl⟩, hsp⟩ :=

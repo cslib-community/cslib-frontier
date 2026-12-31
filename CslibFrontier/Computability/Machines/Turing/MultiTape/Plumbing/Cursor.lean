@@ -122,7 +122,7 @@ theorem TransformsInSpace.transformsTapesAt {tm : MultiTapeTM k Symbol State}
     TransformsTapesAt tm (fun input p ws => p = 1 ∧ P input ws)
       (fun input _ ws p' ws' e => p' = 1 ∧ Q input ws ws' e) t s := by
   rintro input _ ws out ⟨rfl, hP⟩
-  -- vendored: `TransformsInSpace` is stated with run paths since cslib #1117
+  -- vendored: cslib #1117 put the original `TransformsTapes` on run paths
   obtain ⟨ws', e, hrun, hQ, hsp⟩ := transformsTapes_iff_runFrom.mp h input ws out hP
   exact ⟨1, ws', e, hrun, ⟨rfl, hQ⟩, hsp⟩
 
@@ -136,7 +136,7 @@ theorem TransformsTapesAt.transformsTapes {tm : MultiTapeTM k Symbol State}
     (hQ : ∀ input p ws p' ws' e, Q input p ws p' ws' e → p' = 1) :
     TransformsInSpace tm (fun input ws => P input 1 ws) (fun input ws ws' e => Q input 1 ws 1 ws' e)
       t s := by
-  -- vendored: `TransformsInSpace` is stated with run paths since cslib #1117
+  -- vendored: cslib #1117 put the original `TransformsTapes` on run paths
   refine transformsTapes_iff_runFrom.mpr fun input ws out hP => ?_
   obtain ⟨p', ws', e, hrun, hQ', hsp⟩ := h input 1 ws out hP
   obtain rfl := hQ _ _ _ _ _ _ hQ'
@@ -266,7 +266,7 @@ theorem TransformsInSpace.freezeInput {tm : MultiTapeTM k Symbol State}
     TransformsTapesAt tm.freezeInput (fun _ _ ws => P [] ws)
       (fun _ p ws p' ws' e => p' = p ∧ Q [] ws ws' e) t s := by
   intro input p ws out hP
-  -- vendored: `TransformsInSpace` is stated with run paths since cslib #1117
+  -- vendored: cslib #1117 put the original `TransformsTapes` on run paths
   obtain ⟨ws', e, hrun, hQ, hsp⟩ := transformsTapes_iff_runFrom.mp h [] ws out hP
   have hstart : wordsCfgAt input p (some tm.freezeInput.q₀) ws out =
       atPos p (wordsCfg [] (some tm.q₀) ws out) := rfl

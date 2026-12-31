@@ -142,7 +142,7 @@ lemma transformsTapes_of_step {S : Type*} {tm : MultiTapeTM k Symbol S}
         (wordsCfg input (some tm.q₀) ws out).mapState (Option.map f))
     (h : TransformsInSpace tm P Q t s) :
     TransformsInSpace (branch i tm₁ tm₂) P Q (1 + t) (k + s) := by
-  -- vendored: `TransformsInSpace` is stated with run paths since cslib #1117
+  -- vendored: cslib #1117 put the original `TransformsTapes` on run paths
   refine transformsTapes_iff_runFrom.mpr fun input ws out hP => ?_
   obtain ⟨ws', e, hrun', hQ, hsp⟩ := transformsTapes_iff_runFrom.mp h input ws out hP
   rw [show (branch i tm₁ tm₂).q₀ = none from rfl]
