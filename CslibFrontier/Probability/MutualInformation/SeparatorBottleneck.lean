@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Simplex
-import Mathlib.Tactic.Choose
 import Mathlib.Tactic.FieldSimp
 
 /-!
