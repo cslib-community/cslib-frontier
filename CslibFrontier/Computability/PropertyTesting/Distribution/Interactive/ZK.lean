@@ -78,8 +78,8 @@ infinite) view types are supported directly, with exact finite-type bridges to `
   `IsPerfectMaliciousZK.mono`, `IsPerfectMaliciousZK.mono_property`: budget, error, and property
   monotonicity.
 * `Cslib.DistributionTesting.Interactive.IsStatisticalHVZK.seqCompose`,
-  `IsPerfectHVZK.seqCompose`, `IsStatisticalHVZK.parallel_iid`: sequential and `m`-fold parallel
-  HVZK composition adding sample budgets and `CloseTo` errors.
+  `IsPerfectHVZK.seqCompose`, `IsStatisticalHVZK.sim_iid`: sequential composition and `m`-fold
+  i.i.d. view simulation adding sample budgets and `CloseTo` errors.
 * `Cslib.DistributionTesting.Interactive.SampleBasedProver.isPerfectMaliciousZK`: every
   `qP`-sample prover gives perfect malicious-verifier ZK with simulator budget `qV + qP`.
 * `Cslib.DistributionTesting.Interactive.isPerfectMaliciousZK_of_singleton`: every singleton
@@ -112,33 +112,6 @@ open scoped ENNReal
 universe u v v₁ v₂ w w'
 
 variable {α : Type u}
-
-/-! ### Independent-draw splitting helper -/
-
-/-- Drawing `a + b` i.i.d. samples from `p` equals drawing `a` samples and `b` independent
-samples and concatenating them with `Fin.append`. -/
-private theorem iid_add_eq_bind_append (p : PMF α) (a b : ℕ) :
-    iid p (a + b) = (iid p a).bind fun x => (iid p b).map fun y => Fin.append x y := by
-  ext z
-  rw [PMF.bind_apply, iid_apply, Fin.prod_univ_add]
-  let x₀ : Fin a → α := fun i => z (Fin.castAdd b i)
-  let y₀ : Fin b → α := fun j => z (Fin.natAdd a j)
-  have hxy : Fin.append x₀ y₀ = z := by
-    ext i
-    refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-    · simp [x₀]
-    · simp [y₀]
-  rw [tsum_eq_single x₀]
-  · rw [PMF.map_apply, tsum_eq_single y₀]
-    · simp [hxy, iid_apply, x₀, y₀]
-    · intro y hy
-      refine ite_eq_right fun h => hy (funext fun j => ?_)
-      have hj := congrFun (h.symm.trans hxy.symm) (Fin.natAdd a j)
-      simpa only [Fin.append_right] using hj
-  · intro x hx
-    rw [PMF.map_apply, (tsum_congr fun y => ite_eq_right fun h => hx (funext fun i => by
-      have hi := congrFun (h.symm.trans hxy.symm) (Fin.castAdd b i)
-      simpa only [Fin.append_left] using hi)).trans tsum_zero, mul_zero]
 
 /-! ### Black-box sample simulators -/
 
@@ -213,8 +186,8 @@ samples. -/
     SampleSimulator α (View₁ × View₂) where
   qSim := S₁.qSim + S₂.qSim
   sim x :=
-    (S₁.sim fun i => x (Fin.castAdd S₂.qSim i)).bind fun v₁ =>
-      (S₂.sim fun j => x (Fin.natAdd S₁.qSim j)).map fun v₂ => (v₁, v₂)
+    (S₁.sim (x ∘ Fin.castAdd S₂.qSim)).bind fun v₁ =>
+      (S₂.sim (x ∘ Fin.natAdd S₁.qSim)).map fun v₂ => (v₁, v₂)
 
 /-- The paired simulator `S₁.prod S₂` uses `S₁.qSim + S₂.qSim` samples. -/
 @[simp, scoped grind =] theorem SampleSimulator.qSim_prod {View₁ : Type w} {View₂ : Type w'}
@@ -226,8 +199,9 @@ samples. -/
     (S₁ : SampleSimulator α View₁) (S₂ : SampleSimulator α View₂) (p : PMF α) :
     (S₁.prod S₂).run p = (S₁.run p).bind fun v₁ => (S₂.run p).map fun v₂ => (v₁, v₂) := by
   rw [SampleSimulator.run, SampleSimulator.run, SampleSimulator.run, SampleSimulator.prod,
-    iid_add_eq_bind_append]
-  simp only [pmf_norm, Fin.append_left, Fin.append_right]
+    iid_bind_split p S₁.qSim S₂.qSim fun x₁ x₂ =>
+      (S₁.sim x₁).bind fun v₁ => (S₂.sim x₂).map fun v₂ => (v₁, v₂)]
+  simp only [pmf_norm]
   refine congrArg (iid p S₁.qSim).bind (funext fun x₁ => ?_)
   rw [PMF.bind_comm]
 
@@ -237,7 +211,7 @@ samples. -/
   qSim := m * S.qSim
   sim x := piFin fun i : Fin m => S.sim fun j : Fin S.qSim => x (finProdFinEquiv (i, j))
 
-/-- The `m`-fold parallel simulator `S.iid m` uses `m * S.qSim` samples. -/
+/-- The `m`-fold independent simulator `S.iid m` uses `m * S.qSim` samples. -/
 @[simp, scoped grind =] theorem SampleSimulator.qSim_iid {View : Type w}
     (S : SampleSimulator α View) (m : ℕ) : (S.iid m).qSim = m * S.qSim := rfl
 
@@ -263,18 +237,6 @@ theorem SampleSimulator.closeTo_run {View : Type w} (S : SampleSimulator α View
   rw [← S.run_weaken hq p₁, ← S.run_weaken hq p₂]
   exact hiid.bind_left (S.weaken hq).sim
 
-/-- Sample-linear data processing for `SampleSimulator` in `CloseTo`. -/
-theorem SampleSimulator.closeTo_run_of_closeTo {View : Type w} (S : SampleSimulator α View)
-    {p₁ p₂ : PMF α} {ε : ℝ≥0∞} (h : CloseTo p₁ p₂ ε) :
-    CloseTo (S.run p₁) (S.run p₂) (S.qSim * ε) := by
-  have hiid : CloseTo (Cslib.Probability.PMF.iid p₁ S.qSim)
-      (Cslib.Probability.PMF.iid p₂ S.qSim) (S.qSim * ε) := by
-    rw [← piFin_const, ← piFin_const]
-    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
-      CloseTo.piFin_sum (p := fun _ : Fin S.qSim => p₁) (q := fun _ : Fin S.qSim => p₂)
-        (δ := fun _ => ε) fun _ => h
-  exact hiid.bind_left S.sim
-
 /-- Data processing for `SampleSimulator` in the finite total-variation metric `dist`. -/
 theorem SampleSimulator.dist_run_le [Fintype α] {View : Type w} [Fintype View]
     (S : SampleSimulator α View) {qSim : ℕ} (hq : S.qSim ≤ qSim) (p₁ p₂ : PMF α) :
@@ -290,16 +252,12 @@ theorem SampleSimulator.closeTo_of_closeTo_run {View : Type w} (S : SampleSimula
     {qSim : ℕ} (hq : S.qSim ≤ qSim) {μ₁ μ₂ : PMF View} {p₁ p₂ : PMF α} {ε δ : ℝ≥0∞}
     (h₁ : CloseTo μ₁ (S.run p₁) δ) (h₂ : CloseTo μ₂ (S.run p₂) δ)
     (hiid : CloseTo (Cslib.Probability.PMF.iid p₁ qSim) (Cslib.Probability.PMF.iid p₂ qSim) ε) :
-    CloseTo μ₁ μ₂ (ε + 2 * δ) := fun event => by
-  calc μ₁.toOuterMeasure event
-      ≤ (S.run p₁).toOuterMeasure event + δ := h₁ event
-    _ ≤ ((S.run p₂).toOuterMeasure event + ε) + δ :=
-        add_le_add (S.closeTo_run hq hiid event) le_rfl
-    _ ≤ ((μ₂.toOuterMeasure event + δ) + ε) + δ :=
-        add_le_add (add_le_add (h₂.symm event) le_rfl) le_rfl
-    _ = μ₂.toOuterMeasure event + (ε + 2 * δ) := by
-        rw [two_mul]
-        ac_rfl
+    CloseTo μ₁ μ₂ (ε + 2 * δ) := by
+  have h := (h₁.trans (S.closeTo_run hq hiid)).trans h₂.symm
+  have heq : δ + ε + δ = ε + 2 * δ := by
+    rw [two_mul]
+    ac_rfl
+  rwa [heq] at h
 
 /-- Generic Le Cam transfer through a sample simulator in finite `dist`. -/
 theorem SampleSimulator.dist_le_of_closeTo_run [Fintype α] {View : Type w} [Fintype View]
@@ -319,7 +277,7 @@ theorem SampleSimulator.dist_le_of_closeTo_run [Fintype α] {View : Type w} [Fin
 /-! ### Malicious verifier strategies and honest-verifier embedding -/
 
 /-- An adaptive randomized verifier strategy over a round specification `s` producing an arbitrary
-output view in `View`, generalizing `Cslib.Interactive.VerifierStrategy` to sample-access
+output view in `View`, adapting `Cslib.Interactive.VerifierStrategy` to sample-access
 distribution protocols [BermanRothblumVaikuntanathan2018, Definition 11]. -/
 @[expose, reducible] def MaliciousVerifierStrategy : RoundSpec → Type w → Type w
   | [], View => PMF View
@@ -689,7 +647,7 @@ theorem IsPerfectMaliciousZK.mono_property {s : RoundSpec}
   let ⟨S, hS, hsim⟩ := h Vstar z
   ⟨S, hS, fun p hp => hsim p (hP hp)⟩
 
-/-! ### Sequential and parallel HVZK composition -/
+/-! ### Sequential HVZK composition and `m`-fold view simulation -/
 
 /-- Combine two explicit verifier views into a view for the sequential composition `s₁ ++ s₂`. -/
 @[expose] def DistView.append {s₁ s₂ : RoundSpec} {C₁ : Type v₁} {C₂ : Type v₂} {k₁ k₂ : ℕ}
@@ -793,10 +751,10 @@ theorem IsPerfectHVZK.seqCompose {s₁ s₂ : RoundSpec}
   simpa only [← isStatisticalHVZK_zero_iff, zero_add] using
     h₁.toStatistical.seqCompose h₂.toStatistical comb
 
-/-- **Parallel `m`-fold HVZK composition**: `m` independent copies of the honest verifier's view
+/-- **`m`-fold i.i.d. view simulation**: `m` independent copies of the honest verifier's view
 from a `(qSim, δ)`-statistical HVZK protocol are simulated within error `m * δ` using at most
 `m * qSim` samples. -/
-theorem IsStatisticalHVZK.parallel_iid {s : RoundSpec} {V : DistVerifier.{u, v} α s}
+theorem IsStatisticalHVZK.sim_iid {s : RoundSpec} {V : DistVerifier.{u, v} α s}
     {P_hon : PMF α → ProverStrategy s} {P : Set (PMF α)} {qSim : ℕ} {δ : ℝ≥0∞}
     (h : IsStatisticalHVZK V P_hon P qSim δ) (m : ℕ) :
     ∃ S_m : SampleSimulator α (Fin m → DistView α s V.Coins V.samples),
@@ -805,10 +763,8 @@ theorem IsStatisticalHVZK.parallel_iid {s : RoundSpec} {V : DistVerifier.{u, v} 
           CloseTo (Cslib.Probability.PMF.iid (V.view p (P_hon p)) m) (S_m.run p) (m * δ) := by
   obtain ⟨S, hq, hsim⟩ := h
   refine ⟨S.iid m, Nat.mul_le_mul_left m hq, fun p hp => ?_⟩
-  rw [SampleSimulator.run_iid, ← piFin_const, ← piFin_const]
-  simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
-    CloseTo.piFin_sum (p := fun _ : Fin m => V.view p (P_hon p))
-      (q := fun _ : Fin m => S.run p) (δ := fun _ => δ) fun _ => hsim p hp
+  rw [SampleSimulator.run_iid]
+  exact (hsim p hp).iid m
 
 /-! ### Sample-based provers, singleton properties, and Le Cam simulator lower bounds -/
 
@@ -837,12 +793,14 @@ theorem SampleBasedProver.isPerfectMaliciousZK {s : RoundSpec}
   refine ⟨⟨Vstar.qV + P_sb.qP, fun xy =>
     Vstar.coins.bind fun r =>
       (runMaliciousInteraction s
-        (P_sb.strategy fun j => xy (Fin.natAdd Vstar.qV j))
-        (Vstar.strategy (fun i => xy (Fin.castAdd P_sb.qP i)) r z)).map Prod.snd⟩,
+        (P_sb.strategy (xy ∘ Fin.natAdd Vstar.qV))
+        (Vstar.strategy (xy ∘ Fin.castAdd P_sb.qP) r z)).map Prod.snd⟩,
     le_rfl, fun p _ => ?_⟩
-  rw [MaliciousDistVerifier.view, SampleSimulator.run, iid_add_eq_bind_append]
-  simp only [SampleBasedProver.toProverStrategy, runMaliciousInteraction_bind, pmf_norm,
-    Fin.append_left, Fin.append_right]
+  rw [MaliciousDistVerifier.view, SampleSimulator.run,
+    iid_bind_split p Vstar.qV P_sb.qP fun x y =>
+      Vstar.coins.bind fun r =>
+        (runMaliciousInteraction s (P_sb.strategy y) (Vstar.strategy x r z)).map Prod.snd]
+  simp only [SampleBasedProver.toProverStrategy, runMaliciousInteraction_bind, pmf_norm]
   refine congrArg (iid p Vstar.qV).bind (funext fun x => ?_)
   rw [PMF.bind_comm Vstar.coins (iid p P_sb.qP)]
 
@@ -918,8 +876,9 @@ theorem dist_view_le_of_isStatisticalMaliciousZK [Fintype α] {s : RoundSpec}
 /-- Non-vacuity witness: a 1-sample prover on `Bool` induces perfect malicious ZK with budget
 `qV + 1`, hence perfect HVZK with budget `2` against a 1-sample verifier, composes sequentially via
 `DistVerifier.seqCompose`, `IsPerfectHVZK.seqCompose`, and `IsStatisticalHVZK.seqCompose`,
-satisfies `IsDistIPWith` / `IsDistIPWith.toIsDistIP` on `{pure false}`, and singleton `{pure
-false}` admits `0`-sample (hence `id`-budget) perfect malicious ZK. -/
+satisfies `IsDistIPWith` / `IsDistIPWith.toIsDistIP` on `{pure false}` with completeness `1` and
+soundness `1 / 2`, and singleton `{pure false}` admits `0`-sample (hence `id`-budget) perfect
+malicious ZK. -/
 private example :
     let P_sb : SampleBasedProver Bool [.prover Bool] := ⟨1, fun y => PMF.pure (y 0, ())⟩
     let V : DistVerifier.{0, 0} Bool [.prover Bool] :=
@@ -935,8 +894,8 @@ private example :
       V₂.samples = 2 ∧
       IsPerfectHVZK V₂ P₂ Set.univ 4 ∧
       IsStatisticalHVZK V₂ P₂ Set.univ 4 (ENNReal.ofReal (1 / 8) + ENNReal.ofReal (1 / 8)) ∧
-      IsDistIPWith V₀ (fun _ => ()) {PMF.pure false} (1 / 2) 1 1 ∧
-      IsDistIP V₀ {PMF.pure false} (1 / 2) 1 1 ∧
+      IsDistIPWith V₀ (fun _ => ()) {PMF.pure false} (1 / 2) 1 (1 / 2) ∧
+      IsDistIP V₀ {PMF.pure false} (1 / 2) 1 (1 / 2) ∧
       IsPerfectMaliciousZK (s := [.prover Bool]) (fun _ => PMF.pure (false, ()))
         {PMF.pure false} Unit Bool id := by
   intro P_sb V V₂ P₂ V₀
@@ -944,12 +903,25 @@ private example :
     IsPerfectMaliciousZK.toHVZK (V := V) (P_sb.isPerfectMaliciousZK Set.univ Unit _) ()
   have hStat : IsStatisticalHVZK V P_sb.toProverStrategy Set.univ 2 (ENNReal.ofReal (1 / 8)) :=
     hHV.toStatistical.mono le_rfl zero_le
-  have hIP : IsDistIPWith V₀ (fun _ => ()) {PMF.pure false} (1 / 2) 1 1 :=
-    ⟨fun p hp => by
-      rcases Set.mem_singleton_iff.mp hp with rfl
-      rw [V₀.acceptProb_eq_bind]
-      simp [V₀, iid],
-      fun p _ P_adv => V₀.acceptProb_le_one p P_adv⟩
+  have hacc (p : PMF Bool) : V₀.acceptProb p () = (p false).toReal := by
+    rw [V₀.acceptProb_eq_bind]
+    simp [V₀, iid, PMF.bind_apply]
+  have hIP : IsDistIPWith V₀ (fun _ => ()) {PMF.pure false} (1 / 2) 1 (1 / 2) := by
+    refine ⟨fun p hp => ?_, fun p hfar _ => ?_⟩
+    · rcases Set.mem_singleton_iff.mp hp with rfl
+      rw [hacc]
+      simp
+    · have hdist : 1 / 2 ≤ dist p (PMF.pure false) := hfar (PMF.pure false) rfl
+      have hsum : (p true).toReal + (p false).toReal = 1 := by
+        simpa [Fintype.sum_bool] using sum_toReal p
+      have hle1 : (p false).toReal ≤ 1 := by
+        linarith [hsum, ENNReal.toReal_nonneg (a := p true)]
+      have hd : dist p (PMF.pure false) = 1 - (p false).toReal := by
+        simp only [dist_eq, Fintype.sum_bool, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+          ENNReal.toReal_zero, sub_zero, ENNReal.toReal_one, abs_of_nonneg ENNReal.toReal_nonneg,
+          abs_of_nonpos (sub_nonpos.mpr hle1)]
+        linarith
+      linarith [hacc p]
   refine ⟨P_sb.isPerfectMaliciousZK Set.univ Unit Bool, hHV, by simp [V₂, V],
     hHV.seqCompose hHV (· && ·), hStat.seqCompose hStat (· && ·), hIP, hIP.toIsDistIP, ?_⟩
   exact (isPerfectMaliciousZK_of_singleton _ (PMF.pure false) Unit Bool).mono
@@ -963,8 +935,8 @@ private example :
       ⟨0, Unit, PMF.pure (), fun _ _ _ => (), fun _ _ _ => true⟩
     let P_hon : PMF Bool → ProverStrategy [.prover Bool] :=
       fun p => PMF.pure (decide (p = PMF.pure false), ())
-    ¬ IsStatisticalHVZK V P_hon Set.univ 0 (ENNReal.ofReal (1 / 4)) := by
-  intro V P_hon hzk
+    ∀ δ : ℝ, δ < 1 / 2 → ¬ IsStatisticalHVZK V P_hon Set.univ 0 (ENNReal.ofReal δ) := by
+  intro V P_hon δ hδ hzk
   have hle := closeTo_view_of_isStatisticalHVZK hzk (p₁ := PMF.pure false) (p₂ := PMF.pure true)
     (ε := 0) (Set.mem_univ _) (Set.mem_univ _) (by simp [iid])
   have hev := hle {v | v.transcript.1 = true}
@@ -978,10 +950,12 @@ private example :
       simp at this
     simp [V, P_hon, DistVerifier.view, iid, hne]
   rw [h1, h2, zero_add, zero_add] at hev
-  have hhalf : (2 : ℝ≥0∞) * ENNReal.ofReal (1 / 4) = ENNReal.ofReal (1 / 2) := by
-    rw [← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul (by norm_num)]
-    norm_num
-  rw [hhalf, ← ENNReal.ofReal_one, ENNReal.ofReal_le_ofReal_iff (by norm_num)] at hev
-  linarith
+  rcases le_or_gt 0 δ with hδ0 | hδ0
+  · have h2δ : (2 : ℝ≥0∞) * ENNReal.ofReal δ = ENNReal.ofReal (2 * δ) := by
+      rw [← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul (by norm_num)]
+    rw [h2δ, ← ENNReal.ofReal_one, ENNReal.ofReal_le_ofReal_iff (by linarith)] at hev
+    linarith
+  · rw [ENNReal.ofReal_of_nonpos hδ0.le, mul_zero] at hev
+    exact one_ne_zero (le_antisymm hev zero_le)
 
 end Cslib.DistributionTesting.Interactive
