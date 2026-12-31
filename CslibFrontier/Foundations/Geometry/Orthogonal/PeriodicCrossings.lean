@@ -76,7 +76,13 @@ structure OrderedCrossing (G : PeriodicGraph V d) where
   offset : Fin d → ℤ
   /-- Crossing point measured from the source cell of the first route. -/
   point : Point
-  deriving DecidableEq
+
+instance : DecidableEq (OrderedCrossing G) :=
+  fun c e => decidable_of_iff
+    (c.first = e.first ∧ c.second = e.second ∧ c.offset = e.offset ∧ c.point = e.point) (by
+      cases c
+      cases e
+      simp)
 
 private def crossingPoints (r s : Route) : Finset Point :=
   (r.consecutivePairs.flatMap fun a =>
@@ -91,7 +97,7 @@ private theorem mem_crossingPoints_iff {r s : Route} {p : Point} :
 /-- Enumerate the transverse crossings of distinct ordered edge copies with relative
 offset in the finite contact box. For a valid local drawing these are all the ordered
 translation orbits of crossings. -/
-def orderedCrossings [DecidableEq V] (D : PeriodicDrawing G) : Finset (OrderedCrossing G) :=
+def orderedCrossings (D : PeriodicDrawing G) : Finset (OrderedCrossing G) :=
   Finset.univ.biUnion fun i => Finset.univ.biUnion fun j =>
     (contactOffsets d).biUnion fun z =>
       if (⟨i, 0⟩ : G.EdgeCopy) = ⟨j, z⟩ then ∅ else
@@ -100,7 +106,7 @@ def orderedCrossings [DecidableEq V] (D : PeriodicDrawing G) : Finset (OrderedCr
 
 /-- The enumeration includes exactly the crossings of distinct edge copies in the finite
 contact box. -/
-theorem mem_orderedCrossings_iff [DecidableEq V] {D : PeriodicDrawing G} {c : OrderedCrossing G} :
+theorem mem_orderedCrossings_iff {D : PeriodicDrawing G} {c : OrderedCrossing G} :
     c ∈ D.orderedCrossings ↔
       c.offset ∈ contactOffsets d ∧ (⟨c.first, 0⟩ : G.EdgeCopy) ≠ ⟨c.second, c.offset⟩ ∧
         D.CrossesAt ⟨c.first, 0⟩ ⟨c.second, c.offset⟩ (realPoint c.point) := by
@@ -119,7 +125,7 @@ theorem mem_orderedCrossings_iff [DecidableEq V] {D : PeriodicDrawing G} {c : Or
 /-- Every ordered pair of distinct intersecting edge copies that crosses transversely
 appears in the enumeration of its local drawing. The representative is obtained by
 shifting the source cell of the first edge to cell zero. -/
-theorem exists_orderedCrossing_of_crossesAt [DecidableEq V] {D : PeriodicDrawing G}
+theorem exists_orderedCrossing_of_crossesAt {D : PeriodicDrawing G}
     (hD : D.IsDrawing) (hlocal : D.IsLocal) {e f : G.EdgeCopy} {p : ℝ × ℝ}
     (hef : e ≠ f) (hcross : D.CrossesAt e f p) :
     ∃ c ∈ D.orderedCrossings, c.first = e.index ∧ c.second = f.index ∧

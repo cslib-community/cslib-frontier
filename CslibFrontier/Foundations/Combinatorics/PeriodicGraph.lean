@@ -69,9 +69,14 @@ structure EdgeCopy (G : PeriodicGraph V d) where
   index : Fin G.edges.length
   /-- The lattice address of the source cell. -/
   cell : Fin d → ℤ
-  deriving DecidableEq
 
 variable {G : PeriodicGraph V d}
+
+instance : DecidableEq G.EdgeCopy :=
+  fun e f => decidable_of_iff (e.index = f.index ∧ e.cell = f.cell) (by
+    cases e
+    cases f
+    simp)
 
 /-- The source vertex of a lifted edge. -/
 @[expose] def EdgeCopy.source (e : G.EdgeCopy) : VertexCopy V d := ⟨G.edges[e.index].source, e.cell⟩
