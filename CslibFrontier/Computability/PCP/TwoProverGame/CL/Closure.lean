@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.CL.Sampler
 public import CslibFrontier.Probability.PMF.AnchorPair
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -867,11 +868,6 @@ theorem decodeAnchor_eval_anchor {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) 
   · exact congrArg some (funext fun i => by simp [Function.comp_apply, htail i, hx])
   · rfl
 
-private theorem zmod2_eq_one_of_ne_zero {a : ZMod 2} (ha : a ≠ 0) : a = 1 := by
-  have hlt := ZMod.val_lt a
-  have h0 : a.val ≠ 0 := fun hv => ha (by simpa [hv] using (ZMod.natCast_zmod_val a).symm)
-  simpa [show a.val = 1 by omega] using (ZMod.natCast_zmod_val a).symm
-
 /-- `decodeAnchor w` is injective on the image of `(P.anchor w).eval` (the anchored support). -/
 theorem decodeAnchor_injOn_support {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2) (Fin s) ℓ) :
     Set.InjOn (decodeAnchor w) (Set.range (P.anchor w).eval) := by
@@ -884,7 +880,7 @@ theorem decodeAnchor_injOn_support {s ℓ : ℕ} (w : Player) (P : CLFun (ZMod 2
     · rw [hx, hy]
     · simp [hx, hy] at hdec
     · simp [hx, hy] at hdec
-    · rw [zmod2_eq_one_of_ne_zero hx, zmod2_eq_one_of_ne_zero hy]
+    · rw [ZMod.eq_one_of_ne_zero hx, ZMod.eq_one_of_ne_zero hy]
   funext j
   by_cases hj1 : j = anchorIdx w s
   · rw [hj1, hx1, hy1, hbit]
