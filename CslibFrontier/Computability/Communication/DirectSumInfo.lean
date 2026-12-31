@@ -77,9 +77,8 @@ input bit, so the two embeddings together cost two bits of information.
 * `Cslib.Communication.FinitePrivateProtocol`, `Cslib.Communication.MixedProtocol`: mixed public
   plus arbitrary finite private-coin protocols, with `MixedProtocol.errorProb`,
   `MixedProtocol.distributionalError`, `MixedProtocol.depth`, `MixedProtocol.reachedCost`,
-  `MixedProtocol.Solves`,
-  `MixedProtocol.internalInfoCost`, `MixedProtocol.externalInfoCost`, `MixedProtocol.infoComplexity`,
-  and `MixedProtocol.externalInfoComplexity`.
+  `MixedProtocol.Solves`, `MixedProtocol.internalInfoCost`, `MixedProtocol.externalInfoCost`,
+  `MixedProtocol.infoComplexity`, and `MixedProtocol.externalInfoComplexity`.
 * `Cslib.Communication.coordMarginalLaw`, `Cslib.Communication.condInternalInfoCostPrefixSuffix`:
   per-coordinate marginal transcript law and prefix/suffix-conditioned internal information cost
   `I(T; X_i | X_{<i}, Y_{>i}, Y_i) + I(T; Y_i | X_{<i}, Y_{>i}, X_i)`.
@@ -104,7 +103,7 @@ input bit, so the two embeddings together cost two bits of information.
   `≤ I(T; X | Y) + I(T; Y | X)`
   on arbitrary independent-coordinate distributions `piProd μ`
   [Braverman and Rao, Section 3, proof of Theorem 3.17 (pp. 9–10)][BravermanRao2011].
-* `Cslib.Communication.Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCost_minimal`
+* `Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCost_minimal`
   selects a single-copy protocol meeting the common distributional error bound, preserving the
   optimum's reached communication, and using at most its internal information per copy.
 * `Cslib.Communication.sum_mixedInfoComplexity_le_piProd`,
@@ -1344,7 +1343,8 @@ private theorem exists_mixedProtocol_le_average_of_depth_minimal [Finite X] [Fin
   · exact (reachedCost_embedMixed_eq_depth_of_mem_support p μs i hxy hcount).trans hpCost.symm
   · simpa only [π, hinfo] using hi
   · simpa only [hpCost, ENat.toENNReal_coe, ENNReal.ofReal_natCast] using
-      ENNReal.div_le_div_right (ENNReal.ofReal_le_ofReal (p.internalInfoCost_le_depth (piProd μs))) _
+      ENNReal.div_le_div_right
+        (ENNReal.ofReal_le_ofReal (p.internalInfoCost_le_depth (piProd μs))) _
 
 /-- This step is for native binary trees only; transport from prefix-code protocols and the full
 information-equals-amortized-communication theorem remain open.

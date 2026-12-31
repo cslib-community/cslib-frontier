@@ -13,13 +13,14 @@ import CslibFrontier.Computability.Communication.DirectSumInfo
 # Collected result: Per-coordinate distributional embedding of a binary-tree optimum
 -/
 
+open Cslib.Communication in
 register_result "binary-tree-reached-cost-distributional-embedding" where
   title := "Single-copy distributional embedding from a reached-cost-minimal binary tree"
   topic := "communication complexity"
   original := true
   sources := []
   theorems := [
-    Cslib.Communication.Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCost_minimal
+    Protocol.SolvesCoordinates.exists_mixedProtocol_le_average_of_reachedCost_minimal
   ]
   scope := "Independent formulation in the native binary-tree model. For a positive number of \
     independent copies of one input law and relation on finite inputs, a deterministic protocol \
