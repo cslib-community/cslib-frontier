@@ -492,10 +492,10 @@ the horizontal segment of that protoedge. Horizontal shifts along that track are
 theorem translated_core_horizontal_track_unique [DecidableEq V]
     (step : Fin G.edges.length → Point) {i j : Fin G.edges.length}
     (hi : step i = 0 ∨ UnitVector (step i)) (hj : step j = 0 ∨ UnitVector (step j))
-    {e f : Point × Point} (he : e ∈ (core i (step i)).consecutivePairs)
-    (hf : f ∈ (core j (step j)).consecutivePairs) (hh : e.1.2 = e.2.2) (hh' : f.1.2 = f.2.2)
-    {z w : ℤ} (h : e.1.2 + z * period G = f.1.2 + w * period G) :
-    i = j ∧ z = w ∧ e = f := by
+    {a b c d' : Point} (he : (a, b) ∈ (core i (step i)).consecutivePairs)
+    (hf : (c, d') ∈ (core j (step j)).consecutivePairs) (hh : a.2 = b.2) (hh' : c.2 = d'.2)
+    {z w : ℤ} (h : a.2 + z * period G = c.2 + w * period G) :
+    i = j ∧ z = w ∧ (a, b) = (c, d') := by
   obtain ⟨u, hu⟩ := core_horizontal_track i (step i) hi he hh
   obtain ⟨v, hv⟩ := core_horizontal_track j (step j) hj hf hh'
   rw [hu, hv, add_assoc, ← add_mul, add_assoc, ← add_mul] at h
@@ -540,9 +540,14 @@ theorem gateColumn_translate_ne_seam (G : PeriodicGraph V d) (i : Fin G.edges.le
 
 /-- Inside one local core, a vertical column can carry at most one segment. -/
 theorem core_vertical_eq_of_column [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.length)
-    (step : Point) (hstep : step = 0 ∨ UnitVector step) {e f : Point × Point}
-    (he : e ∈ (core i step).consecutivePairs) (hf : f ∈ (core i step).consecutivePairs)
-    (hv : e.1.1 = e.2.1) (hv' : f.1.1 = f.2.1) (hcol : e.1.1 = f.1.1) : e = f := by
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {a b c d' : Point}
+    (he : (a, b) ∈ (core i step).consecutivePairs) (hf : (c, d') ∈ (core i step).consecutivePairs)
+    (hv : a.1 = b.1) (hv' : c.1 = d'.1) (hcol : a.1 = c.1) : (a, b) = (c, d') := by
+  suffices unique : ∀ (e f : Point × Point), e ∈ (core i step).consecutivePairs →
+      f ∈ (core i step).consecutivePairs → e.1.1 = e.2.1 → f.1.1 = f.2.1 →
+      e.1.1 = f.1.1 → e = f from unique (a, b) (c, d') he hf hv hv' hcol
+  clear he hf hv hv' hcol a b c d'
+  intro e f he hf hv hv' hcol
   have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
   have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
   have hg := gateColumn_bounds G i
@@ -567,13 +572,13 @@ theorem core_vertical_eq_of_column [DecidableEq V] (hG : G.IsWellFormed) (i : Fi
 /-- A vertical core segment uses an incidence column, a private gate, or a horizontal
 cell seam. On a seam, its vertical span is exactly the gap between its two track rows. -/
 theorem core_vertical_column [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.edges.length)
-    (step : Point) (hstep : step = 0 ∨ UnitVector step) {e : Point × Point}
-    (he : e ∈ (core i step).consecutivePairs) (hv : e.1.1 = e.2.1) :
-    (∃ b : Bool, e.1.1 = PeriodicPortColumns.portColumn G ⟨i, b⟩ +
-        (if b then step.1 else 0) * period G) ∨
-      e.1.1 = gateColumn G i ∨
-      (e.1.1 = (if step.1 = 1 then 1 else 0) * (period G : ℤ) ∧
-        e.1.2 = trackRow i false ∧ e.2.2 = trackRow i true) := by
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {a b : Point}
+    (he : (a, b) ∈ (core i step).consecutivePairs) (hv : a.1 = b.1) :
+    (∃ target : Bool, a.1 = PeriodicPortColumns.portColumn G ⟨i, target⟩ +
+        (if target then step.1 else 0) * period G) ∨
+      a.1 = gateColumn G i ∨
+      (a.1 = (if step.1 = 1 then 1 else 0) * (period G : ℤ) ∧
+        a.2 = trackRow i false ∧ b.2 = trackRow i true) := by
   have hs := PeriodicPortColumns.portColumn_bounds hG ⟨i, false⟩
   have ht := PeriodicPortColumns.portColumn_bounds hG ⟨i, true⟩
   have hg := gateColumn_bounds G i
@@ -585,8 +590,8 @@ theorem core_vertical_column [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.ed
     try split at he
   all_goals
     simp only [List.consecutivePairs, List.tail_cons, List.zip_cons_cons, List.zip_nil_right,
-      List.mem_cons, List.not_mem_nil, or_false] at he
-    repeat' rcases he with rfl | he
+      List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at he
+    repeat' rcases he with ⟨rfl, rfl⟩ | he
   all_goals
     dsimp only at hv ⊢
     solve
@@ -599,11 +604,11 @@ theorem core_vertical_column [DecidableEq V] (hG : G.IsWellFormed) (i : Fin G.ed
 two ports, every listed point is also a horizontal segment endpoint. -/
 theorem core_segments_at_listed_point [DecidableEq V] (i : Fin G.edges.length)
     (step : Point) (hstep : step = 0 ∨ UnitVector step) {p : Point} (hp : p ∈ core i step) :
-    (∃ e ∈ (core i step).consecutivePairs, e.1.1 = e.2.1 ∧ (p = e.1 ∨ p = e.2)) ∧
+    (∃ a b : Point, (a, b) ∈ (core i step).consecutivePairs ∧ a.1 = b.1 ∧ (p = a ∨ p = b)) ∧
     (p = ((PeriodicPortColumns.portColumn G ⟨i, false⟩ : ℤ), 3) ∨
       p = ((PeriodicPortColumns.portColumn G ⟨i, true⟩ : ℤ) + period G * step.1,
         3 + period G * step.2) ∨
-      ∃ e ∈ (core i step).consecutivePairs, e.1.2 = e.2.2 ∧ (p = e.1 ∨ p = e.2)) := by
+      ∃ a b : Point, (a, b) ∈ (core i step).consecutivePairs ∧ a.2 = b.2 ∧ (p = a ∨ p = b)) := by
   rcases hstep with rfl | rfl | rfl | rfl | rfl
   all_goals
     simp only [core, Prod.zero_eq_mk, sourceColumn, targetColumn, mul_zero, add_zero, mul_one,
@@ -615,13 +620,13 @@ theorem core_segments_at_listed_point [DecidableEq V] (i : Fin G.edges.length)
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     repeat' rcases hp with rfl | hp
   all_goals
-    simp [List.consecutivePairs, or_and_right, exists_or]
+    simp [List.consecutivePairs, or_and_right, exists_or, Prod.mk.injEq]
 
 /-- Horizontal segments lie on track rows and cannot reach a translated port row. -/
 theorem core_horizontal_ne_port_row [DecidableEq V] (i : Fin G.edges.length)
-    (step : Point) (hstep : step = 0 ∨ UnitVector step) {e : Point × Point}
-    (he : e ∈ (core i step).consecutivePairs) (hh : e.1.2 = e.2.2) (z w : ℤ) :
-    e.1.2 + z * period G ≠ 3 + w * period G := by
+    (step : Point) (hstep : step = 0 ∨ UnitVector step) {a b : Point}
+    (he : (a, b) ∈ (core i step).consecutivePairs) (hh : a.2 = b.2) (z w : ℤ) :
+    a.2 + z * period G ≠ 3 + w * period G := by
   obtain ⟨u, hu⟩ := core_horizontal_track i step hstep he hh
   intro h
   rw [hu, add_assoc, ← add_mul] at h

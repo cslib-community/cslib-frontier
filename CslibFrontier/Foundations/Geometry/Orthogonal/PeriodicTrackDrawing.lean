@@ -703,8 +703,10 @@ private theorem horizontal_core_occurrence_eq (hG : G.IsWellFormed)
   have hrow :
       e.1.2 + (cellCoordinates z).2 * period G = f.1.2 + (cellCoordinates w).2 * period G := by
     exact_mod_cast hp₂.symm.trans hq₂
-  obtain ⟨rfl, hy, rfl⟩ :=
+  obtain ⟨rfl, hy, hsegment⟩ :=
     translated_core_horizontal_track_unique step (hstep i) (hstep j) he hf hh hh' hrow
+  have hef : e = f := hsegment
+  subst f
   have hspan : |(e.2.1 : ℝ) - e.1.1| < period G := by
     exact_mod_cast (core_segment_span hG i _ (hstep i) he).1
   have hx := periodic_interval_shift_eq (Nat.cast_nonneg (period G)) hspan
@@ -818,7 +820,8 @@ private theorem vertical_core_occurrence_eq (hG : G.IsWellFormed)
     i = j ∧ z = w ∧ e = f := by
   obtain ⟨rfl, hx, hcol⟩ := vertical_core_column_eq hG hlocal he hf hv hv' hp hq
   have hstep := cellCoordinates_local (hlocal _ (List.getElem_mem i.isLt))
-  obtain rfl := core_vertical_eq_of_column hG i _ hstep he hf hv hv' hcol
+  have hef : e = f := core_vertical_eq_of_column hG i _ hstep he hf hv hv' hcol
+  subst f
   have hspan : |(e.2.2 : ℝ) - e.1.2| < period G := by
     exact_mod_cast (core_segment_span hG i _ hstep he).2
   have hy := periodic_interval_shift_eq (Nat.cast_nonneg (period G)) hspan
@@ -847,7 +850,7 @@ private theorem core_listed_point_notMem_other_segment (hG : G.IsWellFormed)
     · exact right_mem_segment ℝ _ _
   obtain ⟨hver, hhor⟩ := core_segments_at_listed_point i (step i) (hstep i) ha
   rcases (core_orthogonal hG j (step j) (hstep j) f hf).1 with hfv | hfh
-  · obtain ⟨e, he, hev, hae⟩ := hver
+  · obtain ⟨start, finish, he, hev, hae⟩ := hver
     obtain ⟨hij, hzw, _⟩ :=
       vertical_core_occurrence_eq hG hd hlocal he hf hev hfv (atEndpoint hae) hp
     exact hne ⟨hij, hzw⟩
@@ -858,7 +861,7 @@ private theorem core_listed_point_notMem_other_segment (hG : G.IsWellFormed)
         simpa only [cellShift, realPoint, Prod.snd_add, Int.cast_add, Int.cast_mul,
           Int.cast_natCast, mul_comm (period G : ℝ)] using h.symm :
         (f.1.2 : ℝ) + (cellCoordinates w).2 * period G = a.2 + (cellCoordinates z).2 * period G)
-    rcases hhor with rfl | rfl | ⟨e, he, heh, hae⟩
+    rcases hhor with rfl | rfl | ⟨start, finish, he, heh, hae⟩
     · exact core_horizontal_ne_port_row j (step j) (hstep j) hf hfh _ _ hr
     · apply core_horizontal_ne_port_row j (step j) (hstep j) hf hfh _ ((step i).2 + _)
       simpa only [add_mul, ← add_assoc, mul_comm (period G : ℤ)] using hr
