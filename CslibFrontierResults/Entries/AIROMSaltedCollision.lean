@@ -27,7 +27,8 @@ register_result "airom-salted-collision-resistance" where
     Cslib.Crypto.AIROM.SaltedCollision.succProbability_unsaltedCollision_eq_one
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.SaltedCollision.isQueryBounded_saltedRoCollisionExp
+    Cslib.Crypto.AIROM.SaltedCollision.isQueryBounded_saltedRoCollisionExp,
+    Cslib.Crypto.AIROM.SaltedCollision.isQueryBounded_unsaltedCollisionAdversary
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) of salted collision \

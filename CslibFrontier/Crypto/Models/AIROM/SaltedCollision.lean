@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -43,6 +42,8 @@ preprocessing: the advice can only prepare collisions for few salts.
   regime `(S + slack) * (T + 2) <= P`, i.e. `O(S * T / |K| + T^2 / |R|)`.
 * `Cslib.Crypto.AIROM.SaltedCollision.negligible_airom_saltedRoCollision`: asymptotic
   `Negligible` corollary for polynomially bounded `(S, T)`.
+* `Cslib.Crypto.AIROM.SaltedCollision.isQueryBounded_unsaltedCollisionAdversary`: the unsalted
+  separation adversary makes zero oracle queries.
 * `Cslib.Crypto.AIROM.SaltedCollision.succProbability_unsaltedCollision_eq_one`: without salt, a
   zero-query adversary storing one collision succeeds with probability `1`.
 
@@ -112,7 +113,7 @@ private theorem collCheck_bind {α : Type} (a : K) (p : ProbOracleComp (fun _ : 
   simp [collCheck, bind_assoc]
 
 /-- No two distinct salt-`a` points of the cylinder `J` share a value under `z`. -/
-def NoColl (a : K) (J : Finset (K × X)) (z : K × X → R) : Prop :=
+@[expose] def NoColl (a : K) (J : Finset (K × X)) (z : K × X → R) : Prop :=
   ∀ u ∈ J, ∀ v ∈ J, u.1 = a → v.1 = a → u ≠ v → z u ≠ z v
 
 omit [Fintype K] [Fintype X] [Fintype R] [Nonempty R] in
@@ -411,7 +412,7 @@ theorem negligible_airom_saltedRoCollision {K X R : ℕ → Type} [∀ n, Fintyp
 
 /-- Zero-query unsalted collision adversary (salt space `Unit`): the advice stores a colliding pair
 of `H ((), _)` (when one exists), and the online stage outputs it without any oracle query. -/
-noncomputable def unsaltedCollisionAdversary [Fintype X] [Nonempty X] [DecidableEq X] {S : ℕ}
+@[expose] noncomputable def unsaltedCollisionAdversary [Fintype X] [Nonempty X] {S : ℕ}
     (hS : Fintype.card (X × X) ≤ 2 ^ S) : AIROMAdversary (Unit × X) R S Unit (X × X) :=
   open scoped Classical in
   let hcard : Fintype.card (X × X) ≤ Fintype.card (BitString S) := by simpa using hS
@@ -422,6 +423,12 @@ noncomputable def unsaltedCollisionAdversary [Fintype X] [Nonempty X] [Decidable
     else Classical.arbitrary _
   { preprocess := fun H => emb (coll H)
     online := fun σ _ => pure (Function.invFun emb σ) }
+
+/-- `unsaltedCollisionAdversary` makes zero oracle queries on every advice string and challenge. -/
+theorem isQueryBounded_unsaltedCollisionAdversary [Fintype X] [Nonempty X] {S : ℕ}
+    (hS : Fintype.card (X × X) ≤ 2 ^ S) :
+    (unsaltedCollisionAdversary (R := R) hS).IsQueryBounded 0 :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted separation.** Without salt (`K = Unit`), whenever `|R| < |X|` and the advice can
 store one pair (`|X x X| <= 2 ^ S`), the zero-query `unsaltedCollisionAdversary` finds a collision
@@ -455,11 +462,9 @@ theorem succProbability_unsaltedCollision_eq_one [Fintype X] [Nonempty X] [Decid
 private example :
     (Game.succProbability (bfromGame
       ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
-        BitFixingOracle (Fin 4 × Fin 2) (Fin 8) 2)
-      saltedRoCollisionExp fun _ => pure (0, 1)) : ℝ) ≤
-      (2 : ℝ) / (Fintype.card (Fin 4) : ℝ) +
-        (((1 + 1) * (1 + 1) : ℕ) : ℝ) / (Fintype.card (Fin 8) : ℝ) :=
-  bfrom_saltedRoCollision_le _ _ fun _ => .pure _ 1
+        BitFixingOracle (Fin 8 × Fin 2) (Fin 16) 2)
+      saltedRoCollisionExp fun _ => pure (0, 1)) : ℝ) ≤ 1 / 2 :=
+  (bfrom_saltedRoCollision_le _ _ fun _ => .pure _ 1).trans_eq (by simp; norm_num)
 
 private example :
     Game.succProbability (saltedRoCollisionGame
