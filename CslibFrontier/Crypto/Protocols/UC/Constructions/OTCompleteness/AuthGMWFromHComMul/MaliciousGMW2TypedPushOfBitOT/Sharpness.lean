@@ -39,11 +39,8 @@ pre-states are reachable from `init`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_empty_one`
-* `Cslib.Crypto.Protocols.UC.not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_zero`
-* `Cslib.Crypto.Protocols.UC.not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_pos`
-* `Cslib.Crypto.Protocols.UC.not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_pred`
-* `Cslib.Crypto.Protocols.UC.isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_iff`
+* `Cslib.Crypto.Protocols.UC.isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_iff`: exact
+  per-activation external-query characterization over arbitrary simulator pre-states.
 
 ## References
 
@@ -399,12 +396,12 @@ private theorem witness_sendOpen_run {wIn wOut : ℕ}
   obtain ⟨h5n, _⟩ := peel_ideal_query h4''
   omega
 
-/-! ### Public sharpness theorems -/
+/-! ### Pre-state sharpness helpers and characterization -/
 
 /-- The budget `maliciousGMW2SimOfBitOTExtBound wOut ∅ = 2` is sharp over arbitrary simulator
 pre-states for every `(wIn, wOut, C, κ)`: `finalizeOpen (gmwZeroBarrier 2 wIn) 0` triggers
 `deliverOpen`, making `2` ideal queries (status poll and `deliver 0`). -/
-theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_empty_one (wIn wOut : ℕ)
+private theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_empty_one (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) (κ : ℕ) :
     ¬ (maliciousGMW2WordDummySimOfBitOT wIn wOut C κ ∅).IsExtQueryBounded 1 := fun h => by
   let w := gmwZeroBarrier 2 wIn
@@ -457,7 +454,7 @@ theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_empty_one (wIn wO
 /-- The budget `maliciousGMW2SimOfBitOTExtBound 0 Cset = 5` is sharp over arbitrary simulator
 pre-states for every singleton `Cset` and every `(wIn, C, κ)`: `sendOpen (gmwZeroBarrier 2 wIn) r`
 issues `openTo`, `deliverOpen` (poll, flush, deliver), and `queryOpen` (poll only). -/
-theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_zero (wIn : ℕ)
+private theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_zero (wIn : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * 0)) (κ : ℕ) {Cset : Finset (Fin 2)}
     (hne0 : Cset.Nonempty) (hneU : Cset ≠ Finset.univ) :
     ¬ (maliciousGMW2WordDummySimOfBitOT wIn 0 C κ Cset).IsExtQueryBounded 4 := fun h => by
@@ -475,7 +472,7 @@ theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_zero (w
 pre-states for every singleton `Cset` and every `0 < wOut`:
 `sendOpen (gmwOutWire 2 wIn wOut C r ⟨0, hwOut⟩) r` adds the ideal output lookup inside
 `gmwSimCorruptOpenReply`. -/
-theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_pos (wIn : ℕ)
+private theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_pos (wIn : ℕ)
     {wOut : ℕ} (hwOut : 0 < wOut) (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) (κ : ℕ)
     {Cset : Finset (Fin 2)} (hne0 : Cset.Nonempty) (hneU : Cset ≠ Finset.univ) :
     ¬ (maliciousGMW2WordDummySimOfBitOT wIn wOut C κ Cset).IsExtQueryBounded 5 := fun h => by
@@ -495,7 +492,7 @@ theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_pos (wI
 
 /-- Unified pre-state sharpness: for every non-full corruption set `Cset ≠ Finset.univ`,
 `maliciousGMW2SimOfBitOTExtBound wOut Cset` cannot be lowered by `1`. -/
-theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_pred (wIn wOut : ℕ)
+private theorem not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_pred (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) (κ : ℕ)
     {Cset : Finset (Fin 2)} (hneU : Cset ≠ Finset.univ) :
     ¬ (maliciousGMW2WordDummySimOfBitOT wIn wOut C κ Cset).IsExtQueryBounded

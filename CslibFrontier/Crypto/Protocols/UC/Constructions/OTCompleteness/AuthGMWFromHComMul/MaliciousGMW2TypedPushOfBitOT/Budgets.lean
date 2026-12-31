@@ -55,8 +55,6 @@ computational hardness assumptions), reusing `isCostBounded_comp_run` and
   external queries on every nested subroutine activation.
 * `Cslib.Crypto.Protocols.UC.isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT`: per-activation
   external-query budget `maliciousGMW2SimOfBitOTExtBound wOut Cset`.
-* `Cslib.Crypto.Protocols.UC.isExtQueryBounded_compSim_maliciousGMW2WordDummySimOfBitOT`:
-  multiplicative composition bound for `compSim (maliciousGMW2WordDummySimOfBitOT wIn wOut C) A`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMW2OfBitOT_handle_outer`: reduction of outer scheduling
   queries `maliciousGMW2OfBitOTOuterQ nq` to `agmwSimNetWord` inside `maliciousGMWAuthSim`.
 
@@ -344,18 +342,6 @@ theorem isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT (wIn wOut : ℕ)
       (maliciousGMW2SimOfBitOTExtBound wOut Cset) := fun q s =>
   isCostBounded_gmw2Lift_of_outer C κ Cset q _ (fun _ aq _ => by
     rcases aq with _ | _ | _ <;> simp [gmw2OuterBitOTCost]) s
-
-/-- Composing any adversary whose activations emit at most `tA` external queries with
-`maliciousGMW2WordDummySimOfBitOT wIn wOut C` yields an ideal adversary emitting at most
-`tA * maliciousGMW2SimOfBitOTExtBound wOut Cset` external queries per activation. -/
-theorem isExtQueryBounded_compSim_maliciousGMW2WordDummySimOfBitOT (wIn wOut : ℕ)
-    (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {Q R : Type}
-    {A : ExecAdversary 2 (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
-      MaliciousGMW2OfBitOTNetQ MaliciousGMW2OfBitOTNetR Q R}
-    {κ tA : ℕ} {Cset : Finset (Fin 2)} (hA : (A κ Cset).IsExtQueryBounded tA) :
-    ((compSim (maliciousGMW2WordDummySimOfBitOT wIn wOut C) A) κ Cset).IsExtQueryBounded
-      (tA * maliciousGMW2SimOfBitOTExtBound wOut Cset) :=
-  hA.comp (isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT wIn wOut C κ Cset)
 
 /-! ### Outer-query reduction -/
 

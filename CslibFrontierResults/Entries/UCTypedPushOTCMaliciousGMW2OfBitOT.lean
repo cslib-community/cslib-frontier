@@ -26,7 +26,6 @@ register_result "uc-typedpush-otc-maliciousgmw2-bitot-budgets" where
   theorems := [
     isQueryBounded_maliciousGMW2WordDummySimOfBitOT_sub_zero,
     isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT,
-    isExtQueryBounded_compSim_maliciousGMW2WordDummySimOfBitOT,
     maliciousGMW2OfBitOT_handle_outer
   ]
   review := .recorded
@@ -38,8 +37,7 @@ register_result "uc-typedpush-otc-maliciousgmw2-bitot-budgets" where
     subroutine activation (without unfolding hComMulSimWord or lower subroutine simulators), \
     per-activation external-query budget maliciousGMW2SimOfBitOTExtBound wOut Cset (0 at \
     Cset = univ, 2 at Cset = empty, 5 at singleton Cset with wOut = 0, and 6 at singleton Cset \
-    with 0 < wOut; independent of wIn, C, and kappa), composition scaling \
-    tA * maliciousGMW2SimOfBitOTExtBound wOut Cset, and the outer scheduling reduction \
+    with 0 < wOut; independent of wIn, C, and kappa), and the outer scheduling reduction \
     maliciousGMW2OfBitOT_handle_outer. Total sampling-call Machine.IsBounded bounds are omitted \
     because hComMulSimWord and lower subroutine simulators are not bounded here."
 
@@ -50,10 +48,6 @@ register_result "uc-typedpush-otc-maliciousgmw2-bitot-sharpness" where
   original := true
   sources := []
   theorems := [
-    not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_empty_one,
-    not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_zero,
-    not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_pos,
-    not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_pred,
     isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_iff
   ]
   review := .recorded

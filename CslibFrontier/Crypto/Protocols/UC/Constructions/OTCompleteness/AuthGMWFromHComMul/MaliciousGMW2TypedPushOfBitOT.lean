@@ -104,6 +104,15 @@ open scoped NNReal
 
 /-! ### Pointwise statistical and `Game.IndistinguishableWithin` transfers -/
 
+private theorem isExtQueryBounded_compSim_maliciousGMW2WordDummySimOfBitOT (wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {Q R : Type}
+    {A : ExecAdversary 2 (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
+      MaliciousGMW2OfBitOTNetQ MaliciousGMW2OfBitOTNetR Q R}
+    {κ tA : ℕ} {Cset : Finset (Fin 2)} (hA : (A κ Cset).IsExtQueryBounded tA) :
+    ((compSim (maliciousGMW2WordDummySimOfBitOT wIn wOut C) A) κ Cset).IsExtQueryBounded
+      (tA * maliciousGMW2SimOfBitOTExtBound wOut Cset) :=
+  hA.comp (isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT wIn wOut C κ Cset)
+
 private theorem advantage_maliciousGMW2OfBitOT_of_extBounded (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {Q R : Type}
     (A : ExecAdversary 2 (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -721,8 +730,8 @@ private example (z : List Bool) :
   obtain ⟨_, _, ha⟩ := eval_run_ucTypedPushSystem_maliciousGMW2WordOfBitOT_abort_threshold
     1 1 idCircuit2 (Cset := {1}) (by decide) (by decide) 0 z
   refine ⟨by decide, by decide, by decide, by decide,
-    not_isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_singleton_pos 1 (by decide) idCircuit2
-      0 (by decide) (by decide), hlt, hind,
+    fun h => absurd ((isExtQueryBounded_maliciousGMW2WordDummySimOfBitOT_iff 1 1 idCircuit2 0
+      {1} 5).mp h) (by decide), hlt, hind,
     not_ucTypedPushGame_indistinguishableWithin_four π F S (κ := 0) (r := ()) (C := {1}) (q := qA)
       (z := z) trivial (by norm_num), ?_, ?_, ?_⟩
   · simpa only [adv, π, F, S, D, qA] using (hu 4 4 (by decide)).trans (ite_eq_left (by decide))
