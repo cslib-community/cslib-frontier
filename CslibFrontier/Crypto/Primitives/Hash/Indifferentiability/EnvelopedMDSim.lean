@@ -286,39 +286,48 @@ theorem emdPhase1_P_support_cases
       st' = { st with table := (p, a) :: st.table }) := by
   unfold emdPhase1Handler at hmem
   cases h1 : st.table.lookup p with
-  | some y => simp only [h1] at hmem; supp_cases hmem; exact Or.inl ⟨rfl, rfl⟩
+  | some y =>
+    simp only [h1] at hmem
+    supp_cases hmem
+    exact Or.inl ⟨rfl, rfl⟩
   | none =>
     simp only [h1] at hmem
     by_cases h2 : p.1 = iv₂
     · simp only [h2, ↓reduceIte] at hmem
       cases h3 : st.tree (env p.2).1 with
       | none =>
-        simp only [h3] at hmem; supp_cases hmem
+        simp only [h3] at hmem
+        supp_cases hmem
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, fun _ _ h => by simp at h,
           fun hn => absurd h2 hn, rfl⟩)))
       | some pref =>
         simp only [h3] at hmem
         cases h4 : encInv (pref, (env p.2).2) with
         | none =>
-          simp only [h4] at hmem; supp_cases hmem
+          simp only [h4] at hmem
+          supp_cases hmem
           exact Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl,
             fun _ p' hp' => by cases hp'; exact h4, fun hn => absurd h2 hn, rfl⟩)))
         | some m =>
           simp only [h4] at hmem
           cases h5 : st.cacheF.lookup m with
           | some y =>
-            simp only [h5] at hmem; supp_cases hmem
+            simp only [h5] at hmem
+            supp_cases hmem
             exact Or.inr (Or.inr (Or.inl ⟨rfl, pref, m, h2, rfl, h4, h5, rfl⟩))
           | none =>
-            simp only [h5] at hmem; supp_cases hmem
+            simp only [h5] at hmem
+            supp_cases hmem
             exact Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, pref, m, h2, rfl, h4, h5, rfl⟩)))
     · simp only [h2, ↓reduceIte] at hmem
       cases h3 : st.tree p.1 with
       | some pref =>
-        simp only [h3] at hmem; supp_cases hmem
+        simp only [h3] at hmem
+        supp_cases hmem
         exact Or.inr (Or.inl ⟨rfl, h2, by simp, rfl⟩)
       | none =>
-        simp only [h3] at hmem; supp_cases hmem
+        simp only [h3] at hmem
+        supp_cases hmem
         exact Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, fun he => absurd he h2, fun _ => rfl, rfl⟩)))
 
 private theorem emdPhase1_map_state_P (iv₁ iv₂ : H) (env : B ≃ H × T)
@@ -1106,17 +1115,25 @@ theorem emdGoodInv_cons_leaf {iv₁ iv₂ : H} {env : B ≃ H × T}
     hwalk_new, hwalk_old, hwalk_other⟩
   · intro m' v hw
     by_cases hmm : m' = m
-    · subst hmm; rw [hwalk_new] at hw; cases hw; exact hcf_m
-    · rw [hcf_other m' hmm]; exact hinv.completed_eq_cache m' v (by rwa [hwalk_other m' hmm] at hw)
+    · subst hmm
+      rw [hwalk_new] at hw
+      cases hw
+      exact hcf_m
+    · rw [hcf_other m' hmm]
+      exact hinv.completed_eq_cache m' v (by rwa [hwalk_other m' hmm] at hw)
   · intro m' hc hn
     by_cases hmm : m' = m
-    · subst hmm; simp [hwalk_new] at hn
-    · rw [hcf_other m' hmm] at hc; rw [hwalk_other m' hmm] at hn
+    · subst hmm
+      simp [hwalk_new] at hn
+    · rw [hcf_other m' hmm] at hc
+      rw [hwalk_other m' hmm] at hn
       exact hinv.pending_in_hQueries m' hc hn
   · intro m' hm'
     by_cases hmm : m' = m
-    · subst hmm; simp [hcf_m]
-    · rw [hcf_other m' hmm]; exact hinv.hQueries_in_cache m' hm'
+    · subst hmm
+      simp [hcf_m]
+    · rw [hcf_other m' hmm]
+      exact hinv.hQueries_in_cache m' hm'
 
 theorem emdGoodInv_cons_plain {iv₁ iv₂ : H} {env : B ≃ H × T}
     {enc : M → List B × T} {encInv : List B × T → Option M}
