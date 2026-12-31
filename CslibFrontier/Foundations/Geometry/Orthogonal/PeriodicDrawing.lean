@@ -62,6 +62,13 @@ private theorem coordinate_add (z w : Fin d → ℤ) (i : ℕ) :
 def cellCoordinates (z : Fin d → ℤ) : Point :=
   (coordinate z 0, coordinate z 1)
 
+/-- Each projected coordinate is read from the address when that axis is present. -/
+theorem cellCoordinates_eq (z : Fin d → ℤ) :
+    cellCoordinates z =
+      (if h : 0 < d then z ⟨0, h⟩ else 0, if h : 1 < d then z ⟨1, h⟩ else 0) := by
+  unfold cellCoordinates coordinate
+  rfl
+
 /-- A local lattice displacement projects to zero or to one cardinal step in the plane. -/
 theorem cellCoordinates_local {z : Fin d → ℤ} (hz : (∑ i, (z i).natAbs) ≤ 1) :
     cellCoordinates z = 0 ∨ UnitVector (cellCoordinates z) := by

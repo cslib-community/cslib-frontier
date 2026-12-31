@@ -41,40 +41,37 @@ theorem cellRepresentative_add_offset (D : PeriodicDrawing G) (p : Point) :
     D.cellRepresentative p + D.cellOffset (D.cellIndex p) = p :=
   sub_add_cancel _ _
 
-/-- A horizontal period folds the first coordinate and retains the second one. -/
-theorem cellRepresentative_one {G : PeriodicGraph V 1} (D : PeriodicDrawing G) (p : Point) :
-    D.cellRepresentative p = (p.1 % D.gridSize, p.2) := by
-  rw [cellRepresentative, cellOffset_one]
-  simp only [cellIndex, Fin.val_zero, ↓reduceIte, Int.emod_def]
-  exact Prod.ext rfl (sub_zero _)
-
-/-- Two periods fold both coordinates to the half-open base square. -/
-theorem cellRepresentative_two {G : PeriodicGraph V 2} (D : PeriodicDrawing G) (p : Point) :
-    D.cellRepresentative p = (p.1 % D.gridSize, p.2 % D.gridSize) := by
-  rw [cellRepresentative, cellOffset_two]
-  simp only [cellIndex, Fin.val_zero, Fin.val_one, one_ne_zero, ↓reduceIte, Int.emod_def]
-  rfl
+/-- The representative reduces periodic coordinates modulo the period and retains other axes. -/
+theorem cellRepresentative_eq (D : PeriodicDrawing G) (p : Point) :
+    D.cellRepresentative p =
+      (if 0 < d then p.1 % D.gridSize else p.1, if 1 < d then p.2 % D.gridSize else p.2) := by
+  rw [cellRepresentative, cellOffset_eq_cellCoordinates, cellCoordinates_eq]
+  apply Prod.ext
+  · by_cases h : 0 < d <;>
+      simp [h, cellIndex, Int.emod_def]
+  · by_cases h : 1 < d <;>
+      simp [h, cellIndex, Int.emod_def]
 
 /-- Each periodic coordinate of the representative is in its half-open base interval. -/
-theorem cellRepresentative_mem_halfOpen (D : PeriodicDrawing G) (hd : d = 1 ∨ d = 2)
+theorem cellRepresentative_mem_halfOpen (D : PeriodicDrawing G)
     (hgrid : 0 < D.gridSize) (p : Point) :
-    (D.cellRepresentative p).1 ∈ Set.Ico 0 (D.gridSize : ℤ) ∧
-      (d = 2 → (D.cellRepresentative p).2 ∈ Set.Ico 0 (D.gridSize : ℤ)) := by
+    (0 < d → (D.cellRepresentative p).1 ∈ Set.Ico 0 (D.gridSize : ℤ)) ∧
+      (1 < d → (D.cellRepresentative p).2 ∈ Set.Ico 0 (D.gridSize : ℤ)) := by
   have hk : (0 : ℤ) < D.gridSize := by exact_mod_cast hgrid
   have hmod (i : ℤ) : i % (D.gridSize : ℤ) ∈ Set.Ico 0 (D.gridSize : ℤ) :=
     ⟨Int.emod_nonneg _ hk.ne', Int.emod_lt_of_pos _ hk⟩
-  rcases hd with rfl | rfl
-  · exact ⟨by simpa only [cellRepresentative_one] using hmod p.1,
-      fun h => ((by decide : (1 : ℕ) ≠ 2) h).elim⟩
-  · rw [cellRepresentative_two]
-    exact ⟨hmod p.1, fun _ => hmod p.2⟩
+  rw [cellRepresentative_eq]
+  exact ⟨fun h => by simpa only [ite_eq_left h] using hmod p.1,
+    fun h => by simpa only [ite_eq_left h] using hmod p.2⟩
 
 /-- Translating by a period increments the canonical cell index by the same period vector. -/
-theorem cellIndex_add_offset (D : PeriodicDrawing G) (hd : d = 1 ∨ d = 2)
+theorem cellIndex_add_offset (D : PeriodicDrawing G) (hd : d ≤ 2)
     (hgrid : D.gridSize ≠ 0) (p : Point) (z : Fin d → ℤ) :
     D.cellIndex (p + D.cellOffset z) = D.cellIndex p + z := by
   have hk : (D.gridSize : ℤ) ≠ 0 := by exact_mod_cast hgrid
-  rcases hd with rfl | rfl
+  have hd' : d = 0 ∨ d = 1 ∨ d = 2 := by omega
+  rcases hd' with rfl | rfl | rfl
+  · exact Subsingleton.elim _ _
   · funext i
     fin_cases i
     simp only [cellIndex, cellOffset_one, ↓reduceIte, Pi.add_apply, Prod.fst_add]
@@ -88,10 +85,14 @@ theorem cellIndex_add_offset (D : PeriodicDrawing G) (hd : d = 1 ∨ d = 2)
       exact Int.add_mul_ediv_left _ _ hk
 
 /-- Translating by a period preserves the canonical integer representative. -/
-theorem cellRepresentative_add_period (D : PeriodicDrawing G) (hd : d = 1 ∨ d = 2)
-    (hgrid : D.gridSize ≠ 0) (p : Point) (z : Fin d → ℤ) :
+theorem cellRepresentative_add_period (D : PeriodicDrawing G) (p : Point) (z : Fin d → ℤ) :
     D.cellRepresentative (p + D.cellOffset z) = D.cellRepresentative p := by
-  simp only [cellRepresentative, D.cellIndex_add_offset hd hgrid p z, D.cellOffset_add,
-    add_sub_add_right_eq_sub]
+  rw [cellRepresentative_eq, cellRepresentative_eq, cellOffset_eq_cellCoordinates,
+    cellCoordinates_eq]
+  apply Prod.ext
+  · by_cases h : 0 < d <;>
+      simp [h, Int.add_mul_emod_self_left]
+  · by_cases h : 1 < d <;>
+      simp [h, Int.add_mul_emod_self_left]
 
 end Cslib.Orthogonal.PeriodicDrawing
