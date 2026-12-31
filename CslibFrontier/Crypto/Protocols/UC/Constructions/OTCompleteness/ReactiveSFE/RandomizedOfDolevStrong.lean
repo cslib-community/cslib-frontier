@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.OfDolevStrong
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.RandomizedOfMultiParty
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Compose
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.SimPPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionExecCut.Separations
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
@@ -24,7 +24,7 @@ Original library composition (no cited external theorem; synchronous-barrier int
 composing the per-round XOR coin-sharing hybrid `reactiveRandHybrid` with
 `reactiveSFEProtocolOfDolevStrong` (`ReactiveSFE.OfDolevStrong`) on the deterministic coin-XOR
 transition `reactiveRandDetF n cfg wRand F`. Reusing the generic `reactiveRandCompose*`
-infrastructure of `ReactiveSFE.RandomizedOfMultiParty`, the resulting computable protocol
+infrastructure of `ReactiveSFE.Randomized.Compose`, the resulting computable protocol
 `reactiveRandProtocolOfDolevStrong n t cfg wRand C` eliminates explicit ideal broadcast
 (`fMultiBCWord`) and the shared broadcast transcript (`AuthGMWWordState.HybridState.pub`) via
 `DolevStrong.multiDSWordProtocol` in slot `0`, realizing `fReactiveRandSFE n cfg wRand F` for

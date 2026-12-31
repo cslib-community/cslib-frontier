@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.OfBCBitOT
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.RandomizedOfMultiParty
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.Randomized.Compose
 import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.SimPPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionExecCut.Separations
@@ -22,7 +22,7 @@ Original library composition (no cited external theorem; synchronous-barrier int
 composing the per-round XOR coin-sharing hybrid `reactiveRandHybrid` with
 `reactiveSFEProtocolOfBCBitOT` (`ReactiveSFE.OfBCBitOT`) on the deterministic coin-XOR transition
 `reactiveRandDetF n cfg wRand F`. Reusing the generic `reactiveRandCompose*` infrastructure of
-`ReactiveSFE.RandomizedOfMultiParty`, the resulting computable protocol
+`ReactiveSFE.Randomized.Compose`, the resulting computable protocol
 `reactiveRandProtocolOfBCBitOT` emulates stateful randomized multi-round reactive polynomial-time
 `n`-party SFE with abort (`fReactiveRandSFE n cfg wRand F`) for every static corruption set, with
 no corruption threshold and zero computational hardness assumptions.
@@ -102,7 +102,8 @@ In `Cslib.Crypto.Protocols.UC`:
 * `reactiveRandProtocolOfBCBitOT`, `reactiveRandSimOfBCBitOT`: computable composed protocol and
   straight-line simulator (built via `reactiveRandComposeSim`).
 * `reactiveRandOfBCBitOTSource`, `reactiveRandOfBCBitOTCallSource`: uncapped asymptotic and
-  external-call-indexed source profiles (reusing `reactiveRandComposeSource`).
+  external-call-indexed source profiles (instantiating `reactiveRandComposeDownwardOrCallSource`
+  and `reactiveRandComposeDownwardOrCallConcreteSource`).
 
 ## Main results
 
@@ -181,10 +182,7 @@ with no corruption threshold. -/
     Computational.Profile n ReactiveSFEInput (SFEOutput (List Bool))
       (ReactiveRandComposeNetQ n (Unit ⊕ AuthGMWOfBCBitOTRealQ n))
       (ReactiveRandComposeNetR (Unit ⊕ AuthGMWOfBCBitOTRealR n)) AdvQ AdvR :=
-  { reactiveRandComposeSource n (reactiveSFEOfBCBitOTNetPort n) ctl with
-    tester := fun A Cset Z => (∀ i j : Fin n, i < j → j ∈ Cset → i ∈ Cset) ∨
-      ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧
-        ∀ κ z, ProbOracleComp.IsQueryBounded (absorbAdversary Cset A Z κ z) (q κ) }
+  reactiveRandComposeDownwardOrCallSource n (reactiveSFEOfBCBitOTNetPort n) ctl
 
 /-- Computable call-indexed form of `reactiveRandOfBCBitOTSource`: `SteadyAdversaryAdmissible`
 adversaries and either a downward-closed `Cset` or at most `q` external calls on the support of
@@ -193,10 +191,9 @@ adversaries and either a downward-closed `Cset` or at most `q` external calls on
     (ctl : WordPort AdvQ AdvR) :
     Computational.ConcreteProfile n ReactiveSFEInput (SFEOutput (List Bool))
       (ReactiveRandComposeNetQ n (Unit ⊕ AuthGMWOfBCBitOTRealQ n))
-      (ReactiveRandComposeNetR (Unit ⊕ AuthGMWOfBCBitOTRealR n)) AdvQ AdvR ℕ where
-  adversary := (reactiveRandOfBCBitOTSource n ctl).Eligible ctl
-  tester κ q A Cset Z draw := (∀ i j : Fin n, i < j → j ∈ Cset → i ∈ Cset) ∨
-    ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (absorbAdversary Cset A Z κ z) q
+      (ReactiveRandComposeNetR (Unit ⊕ AuthGMWOfBCBitOTRealR n)) AdvQ AdvR ℕ :=
+  reactiveRandComposeDownwardOrCallConcreteSource n
+    ((reactiveRandOfBCBitOTSource n ctl).Eligible ctl)
 
 /-! ### Exactness and pointwise statistical bounds (all `n : ℕ`) -/
 
@@ -255,22 +252,11 @@ theorem advantage_reactiveRandOfBCBitOT_compSim_le (κ q : ℕ)
     advantage (reactiveRandProtocolOfBCBitOT n cfg wRand C)
         (fReactiveRandSFE n cfg wRand F).toProtocol A
         (compSim (reactiveRandSimOfBCBitOT n cfg wRand C) A) Cset Z κ z ≤
-      reactiveSFEOfBCBitOTErr n (reactiveRandDetCfg cfg wRand) C κ q := by
-  have hhyb : (reactiveRandHybrid n wRand κ Cset).IsExtQueryBounded 1 := by
-    rintro (⟨i, ⟨r, x⟩ | ⟨r⟩⟩ | ⟨⟩) (_ : PUnit)
-    · dsimp only [reactiveRandHybrid]
-      rw [StateT.run_lift]
-      exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun t =>
-        ProbOracleComp.IsQueryBounded.query (spec := partySpec n _ _)
-          (i, ReactiveSFEInput.input r (x ++ t))).bind fun _ => .pure _ 0
-    · dsimp only [reactiveRandHybrid]
-      rw [StateT.run_lift]
-      exact (ProbOracleComp.IsQueryBounded.query (spec := partySpec n _ _)
-        (i, ReactiveSFEInput.query r)).bind fun _ => .pure _ 0
-    · exact .pure _ _
-  exact advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun _ =>
+      reactiveSFEOfBCBitOTErr n (reactiveRandDetCfg cfg wRand) C κ q :=
+  advantage_reactiveRandCompose_compSim_le A Cset Z κ z fun _ =>
     advantage_reactiveSFEOfBCBitOT_dummy_le n _ C κ q hCeval Cset _ z (by
-      simpa only [max_self, Nat.one_mul] using isExtQueryBounded_absorbHybrid hhyb hq)
+      simpa only [max_self, Nat.one_mul] using isExtQueryBounded_absorbHybrid
+        (isExtQueryBounded_reactiveRandHybrid n wRand κ Cset) hq)
 
 /-- Synchronous-barrier intermediate step: call-independent pointwise bound for every
 downward-closed corruption set `Cset`, arbitrary unbounded `A` and `Z`, and all `n : ℕ`. -/
