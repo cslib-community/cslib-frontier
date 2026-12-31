@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Field.ZMod
 
@@ -233,10 +233,6 @@ end CDH
 
 section Asymptotic
 
-private theorem choose_two_add_le (m c : ℕ) :
-    (((m.choose 2 + c : ℕ) : ℝ≥0)) ≤ ((m ^ 2 + c : ℕ) : ℝ≥0) := by
-  exact_mod_cast Nat.add_le_add_right ((Nat.choose_le_pow m 2).trans (by simp)) c
-
 /-- **Asymptotic multi-instance DL hardness in the GGM**: for prime group orders `q n` with
 negligible `1 / q n`, and polynomially bounded query budgets `T n` and challenge counts `k n`,
 every family of generic adversaries respecting the budget wins `ggmMultiDlogGame` with negligible
@@ -249,11 +245,9 @@ theorem negligible_ggmMultiDlogGame (q k T : ℕ → ℕ) (S : ℕ → Type)
       ProbOracleComp (GroupOracleSpec (q n) (S n)) (Fin (k n) × ZMod (q n)))
     (hA : ∀ n g u, (A n g u).IsQueryBounded (T n)) :
     Negligible fun n => (ggmMultiDlogGame (A n)).succProbability := by
-  have hp : PolynomiallyBounded fun n => (3 * T n + k n + 1) ^ 2 + 1 := by fun_prop
+  have hp : PolynomiallyBounded fun n => (3 * T n + k n + 1).choose 2 + 1 := by fun_prop
   refine negligible_of_le (hinv.polynomiallyBounded_mul hp) fun n => ?_
-  refine (succProbability_ggmMultiDlogGame_le (hq n) (hA n)).trans ?_
-  rw [mul_one_div]
-  exact div_le_div_of_nonneg_right (choose_two_add_le _ 1) zero_le
+  exact (succProbability_ggmMultiDlogGame_le (hq n) (hA n)).trans_eq (by rw [mul_one_div])
 
 /-- **Asymptotic multi-instance CDH hardness in the GGM**: for prime group orders `q n` with
 negligible `1 / q n`, and polynomially bounded query budgets `T n` and challenge counts `k n`,
@@ -268,30 +262,62 @@ theorem negligible_ggmMultiCDHGame (q k T : ℕ → ℕ) (S : ℕ → Type)
       ProbOracleComp (GroupOracleSpec (q n) (S n)) (Fin (k n) × S n))
     (hA : ∀ n g u v, (A n g u v).IsQueryBounded (T n)) :
     Negligible fun n => (ggmMultiCDHGame (A n)).succProbability := by
-  have hp : PolynomiallyBounded fun n => (3 * T n + k n + 3) ^ 2 + 2 := by fun_prop
+  have hp : PolynomiallyBounded fun n => (3 * T n + k n + 3).choose 2 + 2 := by fun_prop
   refine negligible_of_le (hinv.polynomiallyBounded_mul hp) fun n => ?_
-  refine (succProbability_ggmMultiCDHGame_le (hq n) (hA n)).trans ?_
-  rw [mul_one_div]
-  exact div_le_div_of_nonneg_right (choose_two_add_le _ 2) zero_le
+  exact (succProbability_ggmMultiCDHGame_le (hq n) (hA n)).trans_eq (by rw [mul_one_div])
 
 end Asymptotic
 
 /-! ### Witnesses -/
 
-private instance : Nonempty (ZMod 5 ↪ Fin 8) := ⟨Fin.castLEEmb (by decide)⟩
-
 private example :
+    letI : Nonempty (ZMod 5 ↪ Fin 8) := ⟨Fin.castLEEmb (by decide)⟩
     (ggmMultiDlogGame (q := 5) (S := Fin 8) (k := 2)
       (fun _ _ => pure ((0 : Fin 2), (0 : ZMod 5)))).succProbability ≤
-        (((3 * 0 + 2 + 1).choose 2 + 1 : ℕ) : ℝ≥0) / 5 := by
-  exact_mod_cast succProbability_ggmMultiDlogGame_le Nat.prime_five
-    (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
+        (((3 * 0 + 2 + 1).choose 2 + 1 : ℕ) : ℝ≥0) / 5 ∧
+      (((3 * 0 + 2 + 1).choose 2 + 1 : ℕ) : ℝ≥0) / 5 < 1 := by
+  let : Nonempty (ZMod 5 ↪ Fin 8) := ⟨Fin.castLEEmb (by decide)⟩
+  refine ⟨succProbability_ggmMultiDlogGame_le Nat.prime_five
+    (fun _ _ => OracleComp.IsCostBounded.pure _ 0), ?_⟩
+  norm_num [Nat.choose]
 
 private example :
-    (ggmMultiCDHGame (q := 5) (S := Fin 8) (k := 2)
+    letI : Nonempty (ZMod 17 ↪ Fin 20) := ⟨Fin.castLEEmb (by decide)⟩
+    (ggmMultiCDHGame (q := 17) (S := Fin 20) (k := 2)
       (fun _ u _ => pure ((1 : Fin 2), u))).succProbability ≤
-        (((3 * 0 + 2 + 3).choose 2 + 2 : ℕ) : ℝ≥0) / 5 := by
-  exact_mod_cast succProbability_ggmMultiCDHGame_le Nat.prime_five
-    (fun _ _ _ => OracleComp.IsCostBounded.pure _ 0)
+        (((3 * 0 + 2 + 3).choose 2 + 2 : ℕ) : ℝ≥0) / 17 ∧
+      (((3 * 0 + 2 + 3).choose 2 + 2 : ℕ) : ℝ≥0) / 17 < 1 := by
+  let : Nonempty (ZMod 17 ↪ Fin 20) := ⟨Fin.castLEEmb (by decide)⟩
+  refine ⟨succProbability_ggmMultiCDHGame_le (by decide : Nat.Prime 17)
+    (fun _ _ _ => OracleComp.IsCostBounded.pure _ 0), ?_⟩
+  norm_num [Nat.choose]
+
+private example :
+    letI : Nonempty (ZMod 5 ↪ Fin 8) := ⟨Fin.castLEEmb (by decide)⟩
+    0 < (ggmMultiDlogGame (q := 5) (S := Fin 8) (k := 2)
+      (fun _ _ => pure ((0 : Fin 2), (0 : ZMod 5)))).succProbability := by
+  let : Nonempty (ZMod 5 ↪ Fin 8) := ⟨Fin.castLEEmb (by decide)⟩
+  have hmem : true ∈ (ggmMultiDlogGame (q := 5) (S := Fin 8) (k := 2)
+      (fun _ _ => pure ((0 : Fin 2), (0 : ZMod 5)))).support := by
+    simp only [ggmMultiDlogGame, runLabeled, OracleComp.interpret_pure, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.uniformOfFintype,
+      PMF.mem_support_uniformOfFinset_iff, Finset.mem_univ, PMF.mem_support_pure_iff,
+      exists_eq_left, true_and]
+    exact ⟨Fin.castLEEmb (by decide), 0, rfl⟩
+  exact ENNReal.toNNReal_pos ((PMF.mem_support_iff _ _).mp hmem) (PMF.apply_ne_top _ _)
+
+private example :
+    letI : Nonempty (ZMod 5 ↪ Fin 8) := ⟨Fin.castLEEmb (by decide)⟩
+    0 < (ggmMultiCDHGame (q := 5) (S := Fin 8) (k := 2)
+      (fun _ u _ => pure ((1 : Fin 2), u))).succProbability := by
+  let : Nonempty (ZMod 5 ↪ Fin 8) := ⟨Fin.castLEEmb (by decide)⟩
+  have hmem : true ∈ (ggmMultiCDHGame (q := 5) (S := Fin 8) (k := 2)
+      (fun _ u _ => pure ((1 : Fin 2), u))).support := by
+    simp only [ggmMultiCDHGame, runLabeled, OracleComp.interpret_pure, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.uniformOfFintype,
+      PMF.mem_support_uniformOfFinset_iff, Finset.mem_univ, PMF.mem_support_pure_iff,
+      exists_eq_left, true_and]
+    exact ⟨Fin.castLEEmb (by decide), 0, by simp⟩
+  exact ENNReal.toNNReal_pos ((PMF.mem_support_iff _ _).mp hmem) (PMF.apply_ne_top _ _)
 
 end Cslib.Crypto.Models.GGMMultiInstance
