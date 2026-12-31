@@ -7,10 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.PPT.DistributedWriteOnceExecCut.Separations
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.ExecCut
+public import CslibFrontier.Crypto.Protocols.UC.ComputationalConcrete
+public import CslibFrontier.Crypto.Protocols.UC.DistributedWriteOnceComposition
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.Option.Compare
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -227,16 +231,6 @@ private theorem sepRealWO_prefix8 (κ : ℕ) (z : List Bool) (f : ℕ)
       (bind_congr fun ⟨o₀, s₃⟩ => (pure_bind _ _).symm).trans (bind_assoc _ _ _).symm).trans
         (bind_assoc _ _ _).symm
 
-private theorem pmf_eq_pure_of_mem_support_eq {α : Type} {p : PMF α} {a : α}
-    (h : ∀ x ∈ p.support, x = a) : p = PMF.pure a := by
-  have hs : p.support = {a} :=
-    Set.eq_singleton_iff_nonempty_unique_mem.mpr ⟨PMF.support_nonempty p, h⟩
-  ext x
-  by_cases hx : x = a
-  · subst hx
-    simp [(PMF.apply_eq_one_iff p x).mpr hs]
-  · simp [(PMF.apply_eq_zero_iff p x).mpr (hs ▸ hx), hx]
-
 attribute [local irreducible] UC.composeAdaptive UC.adaptiveExec UC.adaptiveRouter in
 /-- Exact scheduler-fuel threshold `8 < 9` for `sepRealWO` with `adaptiveDummyAdversary` (`∅`)
 and the 3-query `sepEnv`: times out with probability `1` at every `fuel ≤ 8`, and outputs
@@ -259,11 +253,11 @@ theorem eval_run_adaptiveTypedPushSystem_sepRealWO_threshold (κ : ℕ) (z : Lis
       have h1 : (UC.adaptiveExec .adaptive sepRealWO D sepEnv κ z).eval true = 1 := by
         simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
           ENNReal.coe_one] using congrArg (fun x : ℝ≥0 => (x : ENNReal)) (sep_real_succ_eq_one κ z)
-      exact pmf_eq_pure_of_mem_support_eq fun _ hx =>
-        Set.mem_singleton_iff.mp ((PMF.apply_eq_one_iff _ true).mp h1 ▸ hx)
+      exact (PMF.map_id _).symm.trans (Probability.PMF.map_eq_pure_iff.mpr fun _ hx =>
+        Set.mem_singleton_iff.mp ((PMF.apply_eq_one_iff _ true).mp h1 ▸ hx))
     exact hbridge.trans ((congrArg (PMF.map some) htrue).trans (PMF.pure_map _ _))
   have h8 : (run sysR z 8).eval = PMF.pure none := by
-    refine pmf_eq_pure_of_mem_support_eq fun o ho => ?_
+    refine (PMF.map_id _).symm.trans (Probability.PMF.map_eq_pure_iff.mpr fun o ho => ?_)
     rw [eval_run, eval_init_adaptiveTypedPushSystem] at ho
     supp_cases ho with ⟨_, ⟨⟨⟩, _, rs₀, _, rfl⟩, a, ha, rfl⟩
     obtain ⟨_, hr⟩ := sepRealWO_prefix8 κ z 0 rs₀
@@ -272,13 +266,9 @@ theorem eval_run_adaptiveTypedPushSystem_sepRealWO_threshold (κ : ℕ) (z : Lis
     rw [runFrom_zero, ProbComp.eval_pure, PMF.mem_support_pure_iff] at ha
     subst ha
     rfl
-  have hzero : ∀ {α : Type} (q : PMF α) (g : α → PMF (Option Bool)),
-      (∀ x ∈ q.support, g x none = 0) → (q.bind g) none = 0 := fun q g hg => by
-    rw [PMF.bind_apply]
-    exact tsum_eq_zero_iff.mpr fun x => by
-      by_cases hx : q x = 0
-      · simp [hx]
-      · simp [hg x ((PMF.mem_support_iff _ _).mpr hx)]
+  have hzero {α : Type} (q : PMF α) (g : α → PMF (Option Bool))
+      (hg : ∀ x ∈ q.support, g x none = 0) : (q.bind g) none = 0 :=
+    nonpos_iff_eq_zero.mp (Probability.PMF.bind_apply_le_on_support q fun x hx => (hg x hx).le)
   have h9none : (run sysR z 9).eval none = 0 := by
     rw [eval_run]
     refine hzero _ _ fun st₀ hm => ?_
@@ -293,8 +283,7 @@ theorem eval_run_adaptiveTypedPushSystem_sepRealWO_threshold (κ : ℕ) (z : Lis
     simp
   have h9 : (run sysR z 9).eval = PMF.pure (some true) :=
     (eval_run_eq_of_none_eq_zero sysR z h9none (by decide : 9 ≤ 13)).symm.trans h13
-  exact ⟨fun fuel hf => PMF.ext_of_apply_some fun c => le_antisymm
-      ((eval_run_some_mono sysR z hf c).trans (by simp [h8])) (by simp),
+  exact ⟨fun fuel hf => eval_run_eq_pure_none_of_le sysR z hf h8,
     fun fuel hf => (eval_run_eq_of_none_eq_zero sysR z (by simp [h9]) hf).trans h9⟩
 
 private theorem pmf_map_bind_apply {α β γ : Type} (p : PMF α) (f : α → β) (g : β → PMF γ)
@@ -433,15 +422,6 @@ private theorem sepGood_env_step (κ : ℕ) (S : SepAdv)
       · exact ⟨_, _, rfl, Or.inr ⟨ho, hh, Or.inr ⟨m, rfl, rfl⟩⟩⟩
   · rcases hpre with h | h | h <;> rw [h] <;> exact ⟨_, _, rfl, Or.inl rfl⟩
 
-private theorem tsum_pmf_le_half {α : Type} (p : PMF α) (f : α → ENNReal)
-    (hf : ∀ x ∈ p.support, f x ≤ (2 : ENNReal)⁻¹) : (∑' x, p x * f x) ≤ (2 : ENNReal)⁻¹ := by
-  calc (∑' x, p x * f x)
-    _ ≤ ∑' x, p x * (2 : ENNReal)⁻¹ := tsum_le_tsum fun x => by
-          by_cases h : p x = 0
-          · simp [h]
-          · exact mul_le_mul_of_nonneg_left (hf x ((PMF.mem_support_iff _ _).mpr h)) zero_le
-    _ = (2 : ENNReal)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
 private theorem adaptiveProtoComp_ne_halt {n : ℕ} {I O NQ NR V : Type}
     (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n I O NQ NR V) (κ : ℕ) (C : Finset (Fin n))
     (inp : PortInput (adaptiveProtoSig n I O NQ NR V))
@@ -475,9 +455,8 @@ private theorem runFrom_sepIdealWO_good_le_half (κ : ℕ) (S : SepAdv) (f : ℕ
         · rw [runFrom_succ]
           simp only [step, ho, ht, hrh, ↓reduceIte, pure_bind]
           exact ih _ _ ⟨rfl, hh, Or.inl hpre⟩
-        · rw [runFrom_succ_node (sepIdealSys κ S) f ho ht hrh, map_bind, ProbComp.eval_bind,
-            PMF.bind_apply]
-          refine tsum_pmf_le_half _ _ fun ⟨o, s'⟩ hm => ?_
+        · rw [runFrom_succ_node (sepIdealSys κ S) f ho ht hrh, map_bind, ProbComp.eval_bind]
+          refine Probability.PMF.bind_apply_le_on_support _ fun ⟨o, s'⟩ hm => ?_
           have hnoHalt : .proto ∉ (ts.stepNode sepWiring r o).halted := by
             cases r <;> cases o
             case proto.halt =>
@@ -498,8 +477,8 @@ theorem succProbability_exec_adaptiveTypedPushSystem_sepIdealWO_le_half (κ : �
   rw [← ENNReal.coe_le_coe, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
     show ((1 / 2 : ℝ≥0) : ENNReal) = (2 : ENNReal)⁻¹ by norm_num,
     show (exec sys z fuel₂).eval true = (run sys z fuel₂).eval (some true) from
-      eval_typedPushGame_true sys z fuel₂, eval_run, PMF.bind_apply]
-  refine tsum_pmf_le_half _ _ fun st₀ hst₀ => ?_
+      eval_typedPushGame_true sys z fuel₂, eval_run]
+  refine Probability.PMF.bind_apply_le_on_support _ fun st₀ hst₀ => ?_
   rw [eval_init_adaptiveTypedPushSystem] at hst₀
   supp_cases hst₀ with ⟨_, _, _, _, rfl⟩
   rw [← ProbComp.eval_map]

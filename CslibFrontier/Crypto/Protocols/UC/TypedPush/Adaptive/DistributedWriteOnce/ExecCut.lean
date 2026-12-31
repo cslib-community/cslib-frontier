@@ -7,9 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.PPTLaws
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+public import CslibFrontier.Crypto.Protocols.UC.PPT.DistributedWriteOnceExecCut
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.PPTLaws
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -19,8 +23,8 @@ Original library results (no cited theorem; not [Canetti2020] Theorem 3, Theorem
 7.1.1), lifting all six execution-capped computational composition theorems of
 `UC.PPT.DistributedWriteOnceExecCut` (`AdaptiveProfile.execCut` / `steadyExecCut`, `WithinAuxLen`,
 `IndistinguishableWithin`) into the statically typed three-role pull-bridge runtime
-`adaptiveTypedPushSystem`, re-exporting the closed `IsPPT encBool` output laws from
-`DistributedWriteOnce.PPTLaws`.
+`adaptiveTypedPushSystem`, and bundling the request-cost theorem with the closed `IsPPT encBool`
+output laws of `DistributedWriteOnce.PPTLaws`.
 
 ## Model and scope
 
@@ -267,10 +271,10 @@ private theorem carry_steady_requestCost (mode : UC.CorruptionMode) (mem : UC.Pa
       io.party ctrl (UC.compAdaptiveSim (UC.adaptiveHybridSim mode A.initial S_D) A) Z₀ := by
   let dVρ := UC.distributedWriteOnceViewDecoder io.queryDecoder io.replyDecoder dP
   obtain ⟨hZ, ⟨capA, _⟩, hrc⟩ := hZ₀
-  have hZArc := adaptiveHasPolyRequestCost_absorbAdaptiveAdversary hrc hAst.requestCostBounded
+  have hZArc := hrc.absorbAdaptiveAdversary hAst.requestCostBounded
   have hHS := hS.adaptiveHybridSim mode hAi io.party raw dVρ
   have hcapHS := adaptiveAdversaryCap_of_requestCost hHS hZArc
-  have hZHSrc := adaptiveHasPolyRequestCost_absorbAdaptiveAdversary hZArc
+  have hZHSrc := hZArc.absorbAdaptiveAdversary
     (adversaryRequestCostBounded_adaptiveHybridSim mode A.initial dVρ dV₁ dV₂ hSrc)
   refine ⟨hZ, ⟨adaptiveAdversaryCap_compAdaptiveSim capA hcapHS, ?_⟩, hrc⟩
   dsimp only [AdaptiveProtocolCap]
@@ -360,7 +364,7 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_requestCost
       hSync w₀ ⟨UC.SteadyAdversaryAdmissible.isPPT_compSim hAst
         (hS.adaptiveHybridSim mode hAi io.party raw dVρ), hAi⟩
       (fun Z₀ ⟨hZ, ⟨capA, _⟩, hrc⟩ =>
-        let hZArc := adaptiveHasPolyRequestCost_absorbAdaptiveAdversary hrc hAst.requestCostBounded
+        let hZArc := hrc.absorbAdaptiveAdversary hAst.requestCostBounded
         ⟨(hZ.absorbAdaptiveAdversary_of_reachable hA capA).absorbAdaptiveHybrid_of_erasingRouter
             mode hAi dV₁ (UC.WordPort.computable_partyIndex io) (hρ.toWriteOnceAdaptiveHybrid mem)
             (adaptiveParentCap_of_requestCost mode hAi dVρ dV₁
@@ -506,7 +510,7 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableW
           (fun t κ => typedPushGame
             (adaptiveTypedPushSystem mode (UC.composeAdaptive ρWO φ) S_out t.env κ)
             t.aux (fuel₂ κ qZ))
-          (fun κ q t => q = qZ ∧ pOut.Tests io.party ctrl A t.env ∧ UC.AdaptiveEnvWithin κ q t)
+          (fun κ q t => q ≤ qZ ∧ pOut.Tests io.party ctrl A t.env ∧ UC.AdaptiveEnvWithin κ q t)
           (fun κ q => ε κ (UC.DistributedHybridProtocol.distAbsorbBound
             (UC.adaptiveAbsorbBound q (qA κ)) (bInitP κ) (bInitN κ) (bIn κ) (bNet κ))) := by
   intro dVρ sNet₁ ρWO pOut tOut S_out hAel hReal
@@ -514,15 +518,14 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableW
     distWriteOnceCompose_steady_execCut_indistinguishableWithin_of_erasing mode hρ hρB hπE hφE hρR
       hπR hφR hS hSR hSync hAB hAel hReal
   refine ⟨hElig, hCarry, fun qZ κ q t ⟨hq, hTest, hW⟩ => ?_⟩
-  subst hq
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) q :=
-    hW.of_le fun u => by cases u <;> simp
+  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
+    (hW.of_le fun u => by cases u <;> simp).mono hq
   have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
     fun u s => ((hAB κ).2 u s).of_le fun v => by cases v <;> simp
   have hSext := isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext
   dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ q),
-    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext hSext (hf₂ κ q)]
+  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
+    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext hSext (hf₂ κ qZ)]
   exact hInd κ q t ⟨hTest, hW⟩
 
 /-- Concrete `steadyExecCut.withRequestCost` + `AdaptiveEnvWithin` composition (both `.erasing` and
@@ -570,7 +573,7 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableW
           (fun t κ => typedPushGame
             (adaptiveTypedPushSystem mode (UC.composeAdaptive ρWO φ) S_out t.env κ)
             t.aux (fuel₂ κ qZ))
-          (fun κ q t => q = qZ ∧ pOut.Tests io.party ctrl A t.env ∧ UC.AdaptiveEnvWithin κ q t)
+          (fun κ q t => q ≤ qZ ∧ pOut.Tests io.party ctrl A t.env ∧ UC.AdaptiveEnvWithin κ q t)
           (fun κ q => ε κ (UC.DistributedHybridProtocol.distAbsorbBound
             (UC.adaptiveAbsorbBound q (qA κ)) (bInitP κ) (bInitN κ) (bIn κ) (bNet κ))) := by
   intro dVρ sNet₁ ρWO pOut tOut S_out hAel hReal
@@ -578,15 +581,14 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableW
     distWriteOnceCompose_steady_execCut_indistinguishableWithin_of_requestCost mode mem hρ hsub hρB
       hπ hφ hS hSrc hSync hAB hAel hReal
   refine ⟨hElig, hCarry, fun qZ κ q t ⟨hq, hTest, hW⟩ => ?_⟩
-  subst hq
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) q :=
-    hW.of_le fun u => by cases u <;> simp
+  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
+    (hW.of_le fun u => by cases u <;> simp).mono hq
   have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
     fun u s => ((hAB κ).2 u s).of_le fun v => by cases v <;> simp
   have hSext := isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext
   dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ q),
-    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext hSext (hf₂ κ q)]
+  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
+    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext hSext (hf₂ κ qZ)]
   exact hInd κ q t ⟨hTest, hW⟩
 
 end ExecCutLift

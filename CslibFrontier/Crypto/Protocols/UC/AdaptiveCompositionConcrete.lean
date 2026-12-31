@@ -8,12 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorage
 public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Protocols.UC.MachineClosenessConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.ZeroCoin
 import CslibFrontier.Probability.PMF.Bind
 
@@ -41,6 +44,11 @@ expose caller-supplied `AdaptiveProtocol.view` snapshots.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.isExtQueryBounded_mapNetRAdversary`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_liftSimSubNet`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_adaptiveHybridSim`,
+  `Cslib.Crypto.Protocols.UC.isExtQueryBounded_compAdaptiveHybridSim`: external-query budgets
+  (private coins free) for reply-mapped, hybrid, and composed adaptive simulators.
 * `Cslib.Crypto.Protocols.UC.composeAdaptive_isBounded`,
   `Cslib.Crypto.Protocols.UC.absorbAdaptiveHybrid_isQueryBounded_at`: concrete non-polynomial
   call-budget preservation for `composeAdaptive` (via `adaptiveCompSimBound`) and
@@ -73,6 +81,79 @@ open scoped ENNReal NNReal
 variable {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
   {NetQ₁ NetR₁ View₁ NetQ₂ NetR₂ View₂ NetQ₃ NetR₃ View₃ : Type}
   {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ NQ₃ NR₃ Viewρ : Type}
+
+/-! ### External-query budgets for adaptive simulators -/
+
+/-- Mapping network replies via `mapNetRAdversary` preserves external-query budgets with zero
+overhead. -/
+theorem isExtQueryBounded_mapNetRAdversary {View₁' View₂' : Type}
+    (f : AdaptiveNetR Out NetR View₁' → AdaptiveNetR Out NetR View₂')
+    {A : AdaptiveAdversary n In Out NetQ NetR View₂' AdvQ AdvR} {κ tA : ℕ}
+    (hA : (A.machine κ).IsExtQueryBounded tA) :
+    ((mapNetRAdversary f A).machine κ).IsExtQueryBounded tA := fun q s => by
+  refine OracleComp.IsCostBounded.interpret (fun u => ?_) (hA q s)
+  rcases u with k | nq
+  · exact OracleComp.IsCostBounded.query (Sum.inl k)
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query nq)
+
+/-- `liftSimSubNet` translates each subroutine query into at most one composed query, so it
+preserves external-query budgets with zero overhead. -/
+theorem isExtQueryBounded_liftSimSubNet {α : Type}
+    (expectedC : Finset (Fin n))
+    {program : ProbOracleComp
+      (netSpec (AdaptiveNetQ n SubIn NQ₂) (AdaptiveNetR SubOut NR₂ View₂)) α} {m : ℕ}
+    (h : ProbOracleComp.IsQueryBounded program m) :
+    ProbOracleComp.IsQueryBounded
+      (liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (Viewρ := Viewρ)
+        expectedC program) m := by
+  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
+  rcases q with k | (⟨_, _⟩ | _ | _)
+  · exact OracleComp.IsCostBounded.query (Sum.inl k)
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+  · dsimp only [OracleComp.sumHandler]
+    split_ifs
+    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    · exact .pure _ _
+  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+
+/-- Generic all-states per-activation external-query budget `tD + 1` for
+`adaptiveHybridSim mode C₀ S_D` from `(S_D.machine κ).IsExtQueryBounded tD`: `.corrupt i` runs
+`liftSimSubNet` (`≤ tD`) followed by one outer `.corrupt i` query (`+1`). -/
+theorem isExtQueryBounded_adaptiveHybridSim (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
+    {S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)} {κ tD : ℕ}
+    (hSD : (S_D.machine κ).IsExtQueryBounded tD) :
+    ((adaptiveHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (Viewρ := Viewρ)
+      mode C₀ S_D).machine κ).IsExtQueryBounded (tD + 1) := by
+  rintro q ⟨sS, expectedC⟩
+  rcases q with ⟨_, _⟩ | i | (_ | q)
+  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)).mono (Nat.le_add_left 1 tD)
+  · change ProbOracleComp.IsQueryBounded
+      (((adaptiveHybridSimMachine mode (C₀ κ) (S_D.machine κ)).handle (.corrupt i)).run
+        (sS, expectedC)) (tD + 1)
+    rw [adaptiveHybridSimMachine_handle_corrupt]
+    split_ifs
+    · exact .pure _ _
+    · exact (isExtQueryBounded_liftSimSubNet _ (hSD (.corrupt i) sS)).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind_pure
+  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)).mono (Nat.le_add_left 1 tD)
+  · exact ((isExtQueryBounded_liftSimSubNet expectedC
+      (hSD (routedToAdaptiveNetQ q) sS)).bind_pure).mono (Nat.le_succ tD)
+
+/-- Composed per-activation external-query budget `(tD + 1) * tA` for
+`compAdaptiveSim (adaptiveHybridSim mode A.initial S_D) A`. -/
+theorem isExtQueryBounded_compAdaptiveHybridSim (mode : CorruptionMode)
+    {S_D : AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
+      (AdaptiveNetQ n SubIn NQ₁) (AdaptiveNetR SubOut NR₁ View₁)}
+    {A : AdaptiveAdversary n In Out (NetQ ⊕ RoutedNetQ n SubIn NQ₁)
+      (NetR ⊕ RoutedNetR SubOut NR₁) (AdaptiveHybridView Viewρ View₁) AdvQ AdvR}
+    {κ tD tA : ℕ} (hSD : (S_D.machine κ).IsExtQueryBounded tD)
+    (hA : (A.machine κ).IsExtQueryBounded tA) :
+    ((compAdaptiveSim (adaptiveHybridSim mode A.initial S_D) A).machine κ).IsExtQueryBounded
+      ((tD + 1) * tA) :=
+  Nat.mul_comm tA (tD + 1) ▸ hA.comp (isExtQueryBounded_adaptiveHybridSim mode A.initial hSD)
 
 /-! ### Concrete call budgets for `composeAdaptive` and `absorbAdaptiveHybrid` -/
 

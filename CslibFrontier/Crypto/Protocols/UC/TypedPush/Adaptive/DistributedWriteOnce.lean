@@ -7,15 +7,16 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Compose
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.Budgets
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.PPTLaws
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.Separations
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.Sharpness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.NativeBridge
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.DistributedWriteOnceExecCut.Separations
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Compose
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Emulation
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Per-Party Write-Once Distributed Adaptive UC Composition in `UC.TypedPush.Adaptive`
@@ -24,16 +25,12 @@ Umbrella module lifting `UC.DistributedWriteOnce`, `UC.DistributedWriteOnceCompo
 `UC.PPT.DistributedWriteOncePPT`, and `UC.PPT.DistributedWriteOnceExecCut` into
 `UC.TypedPush.Adaptive`:
 
-* `DistributedWriteOnce.Budgets`: external-query budgets (`isExtQueryBounded_adaptiveHybridSim`,
-  `isExtQueryBounded_compAdaptiveHybridSim`), all-fuel reachable-run sampling-call budgets,
-  pull-to-push bridges with zero timeout mass, projection and `.erasing` equivalence laws, and
+* `DistributedWriteOnce.Budgets`: all-fuel reachable-run sampling-call budgets and
   native-participant write-once monotonicity on `adaptiveProtoComp`.
-* `DistributedWriteOnce.RouterPPT` & `DistributedWriteOnce.PPTLaws`: closed `IsPPT encBool` output
-  law for `UC.adaptiveRouter` on any `IsErasingRouterPPT` (`P.memory = .erasing`) protocol under
-  `AdaptiveHasPolyRequestCost`, request-cost transport across `UC.absorbAdaptiveAdversary` and
-  `UC.adaptiveHybridSim`, and closed `IsPPT encBool` output laws for standalone and composed
+* `DistributedWriteOnce.PPTLaws`: closed `IsPPT encBool` output laws for standalone and composed
   write-once runs (`toWriteOnce` / `withRequestCost`, covering both `.erasing` and `.nonErasing`
-  per-party write-once distributed protocols) in `adaptiveTypedPushSystem`.
+  per-party write-once distributed protocols) in `adaptiveTypedPushSystem`, from
+  `UC.Computational.isPPT_run_adaptiveRouter_of_erasingRouter_requestCost`.
 * `DistributedWriteOnce.ExecCut`: execution-capped computational `execCut` / `steadyExecCut`
   composition (both `.erasing` and `.nonErasing` via `withRequestCost`), `WithinAuxLen` and
   `IndistinguishableWithin` lifts in `adaptiveTypedPushSystem`.
@@ -175,21 +172,20 @@ theorem adaptiveTypedPush_compose_toWriteOnce_dummy_indistinguishableWithin_of_c
       (fun t κ => typedPushGame
         (adaptiveTypedPushSystem mode (UC.composeAdaptive ρWO φ) S_out t.env κ)
         t.aux (fuel₂ κ qZ))
-      (fun κ q t => q = qZ ∧ UC.AdaptiveEnvWithin κ q t)
+      (fun κ q t => q ≤ qZ ∧ UC.AdaptiveEnvWithin κ q t)
       (fun κ q => ε κ (UC.DistributedHybridProtocol.distAbsorbBound q
         (bInitP κ) (bInitN κ) (bIn κ) (bNet κ))) := by
   intro ρWO D S_out
   obtain ⟨hSB, hInd⟩ := UC.compose_toWriteOnce_dummy_indistinguishableWithin_of_corruptSync mem
     hπ_view hφ_view hSync hρ hSD hReal
   refine ⟨hSB, fun qZ κ q t ⟨hq, hW⟩ => ?_⟩
-  subst hq
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) q :=
-    hW.of_le fun u => by cases u <;> simp
+  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
+    (hW.of_le fun u => by cases u <;> simp).mono hq
   dsimp only [typedPushGame]
   rw [eval_exec_adaptiveTypedPushSystem mode _ D t.env κ t.aux hZext
-      (UC.Machine.isExtQueryBounded_id _) (hf₁ κ q),
+      (UC.Machine.isExtQueryBounded_id _) (hf₁ κ qZ),
     eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext
-      (isExtQueryBounded_adaptiveHybridSim mode C₀ (htD κ)) (hf₂ κ q)]
+      (isExtQueryBounded_adaptiveHybridSim mode C₀ (htD κ)) (hf₂ κ qZ)]
   exact hInd κ q t hW
 
 /-- Concrete `Game.IndistinguishableWithin` composition for `ρ.toWriteOnceAdaptiveHybrid mem`
@@ -220,22 +216,21 @@ theorem adaptiveTypedPush_compose_toWriteOnce_indistinguishableWithin_of_corrupt
       (fun t κ => typedPushGame
         (adaptiveTypedPushSystem mode (UC.composeAdaptive ρWO φ) S_out t.env κ)
         t.aux (fuel₂ κ qZ))
-      (fun κ q t => q = qZ ∧ UC.AdaptiveEnvWithin κ q t)
+      (fun κ q t => q ≤ qZ ∧ UC.AdaptiveEnvWithin κ q t)
       (fun κ q => ε κ (UC.DistributedHybridProtocol.distAbsorbBound
         (UC.adaptiveAbsorbBound q (qA κ)) (bInitP κ) (bInitN κ) (bIn κ) (bNet κ))) := by
   intro ρWO S_out
   obtain ⟨hSB, hInd⟩ := UC.compose_toWriteOnce_indistinguishableWithin_of_corruptSync mem A
     hπ_view hφ_view hSync hρ hSD hA hReal
   refine ⟨hSB, fun qZ κ q t ⟨hq, hW⟩ => ?_⟩
-  subst hq
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) q :=
-    hW.of_le fun u => by cases u <;> simp
+  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
+    (hW.of_le fun u => by cases u <;> simp).mono hq
   have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
     fun u s => ((hA κ).2 u s).of_le fun v => by cases v <;> simp
   dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ q),
+  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
     eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext
-      (isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext) (hf₂ κ q)]
+      (isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext) (hf₂ κ qZ)]
   exact hInd κ q t hW
 
 /-- Unconditional (no `CorruptSync`) concrete `Game.IndistinguishableWithin` composition for
@@ -265,22 +260,21 @@ theorem adaptiveTypedPush_compose_toWriteOnce_indistinguishableWithin
       (fun t κ => typedPushGame
         (adaptiveTypedPushSystem mode (UC.composeAdaptive ρWO φ) S_out t.env κ)
         t.aux (fuel₂ κ qZ))
-      (fun κ q t => q = qZ ∧ UC.AdaptiveEnvWithin κ q t)
+      (fun κ q t => q ≤ qZ ∧ UC.AdaptiveEnvWithin κ q t)
       (fun κ q => ε κ (UC.absorbAdaptiveCheckBound (UC.adaptiveAbsorbBound q (qA κ))
         (UC.DistributedProtocol.distMachineBound (bInitP κ) (bInitN κ) (bIn κ) (bNet κ)))) := by
   intro ρWO S_out
   obtain ⟨hSB, hInd⟩ := UC.compose_toWriteOnce_indistinguishableWithin mem A
     hπ_view hφ_view hρ hSD hA hReal
   refine ⟨hSB, fun qZ κ q t ⟨hq, hW⟩ => ?_⟩
-  subst hq
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) q :=
-    hW.of_le fun u => by cases u <;> simp
+  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
+    (hW.of_le fun u => by cases u <;> simp).mono hq
   have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
     fun u s => ((hA κ).2 u s).of_le fun v => by cases v <;> simp
   dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ q),
+  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
     eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext
-      (isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext) (hf₂ κ q)]
+      (isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext) (hf₂ κ qZ)]
   exact hInd κ q t hW
 
 end StatisticalTypedPush
@@ -438,7 +432,7 @@ private example (mem : UC.PartyMemory) (C₀ : ℕ → Finset (Fin 2)) (qZ : ℕ
             (witSub.toWriteOnceAdaptive mem))
           (UC.adaptiveHybridSim .adaptive C₀ (UC.adaptiveDummyAdversary C₀ _ _)) t.env κ)
         t.aux (ucPullBridgeFuel qZ 2))
-      (fun κ q t => q = qZ ∧ UC.AdaptiveEnvWithin κ q t) (fun _ _ => 0) := by
+      (fun κ q t => q ≤ qZ ∧ UC.AdaptiveEnvWithin κ q t) (fun _ _ => 0) := by
   have hpoly : witHybrid.PolyBounded 1 0 2 0 :=
     ⟨fun κ i => by simpa using (witHybrid_isBoundedAt κ).initParty i,
      fun κ => by simpa using (witHybrid_isBoundedAt κ).initNet,
@@ -458,109 +452,55 @@ private example (mem : UC.PartyMemory) (C₀ : ℕ → Finset (Fin 2)) (qZ : ℕ
     (fun _ => UC.Machine.isExtQueryBounded_id _) (fun _ _ => le_rfl) (fun _ _ => le_rfl)
     (fun _ _ _ _ => by simp)).2 qZ
 
-private abbrev uPortW : UC.WordPort Unit Unit := UC.WordPort.ofDecoder .unit .unit
-
-private abbrev compWitHybrid : UC.DistributedHybridProtocol 1 Unit Unit Unit Unit Unit Unit :=
-  { PartyState := Unit, NetState := Unit, initParty := fun _ _ => pure ()
-    initNet := fun _ => pure (), onInput := fun _ _ _ s => pure (none, s)
-    onNet := fun _ _ s => pure ((), s) }
-
-private abbrev compWitSub : UC.DistributedProtocol 1 Unit Unit Unit Unit :=
-  { PartyState := Unit, NetState := Unit, initParty := fun _ _ => pure ()
-    initNet := fun _ => pure (), onInput := fun _ _ _ s => pure (none, s)
-    onNet := fun _ _ s => pure ((), s) }
-
-private theorem compWitHybrid_isWriteOncePPT :
-    compWitHybrid.IsWriteOncePPT uPortW uPortW uPortW .unit := ⟨{
-  encNS := Turing.MultiTapeTM.encUnit, netDecoder := .unit
-  initParty_ppt := fun _ => (by realize_ppt : Turing.MultiTapeTM.ComputableInPolyTime
-    (fun _ : ℕ => ((), ([] : List (Σ n, Fin (n + 1))))) Turing.MultiTapeTM.encUnary _).isPPTOn
-  initNet_ppt := (by realize_ppt : Turing.MultiTapeTM.ComputableInPolyTime
-    (fun _ : ℕ => ()) Turing.MultiTapeTM.encUnary _).isPPTOn
-  onInput_ppt :=
-    (by realize_ppt : Turing.MultiTapeTM.ComputableInPolyTime
-      (fun _ => UC.DistInputOut.mk (none : Option Unit) () () []) _ _).isOraclePPTOn
-  onNet_ppt :=
-    (by realize_ppt : Turing.MultiTapeTM.ComputableInPolyTime
-      (fun _ => ((), ())) _ _).isPPTOn
-  onCorrupt_poly := by realize_ppt
-  inBound := fun _ _ => 0, inBound_poly := by growth_poly
-  onInput_le := fun _ _ _ _ _ _ hr =>
-    OracleComp.eq_of_mem_supportWith_pure hr ▸ ⟨le_rfl, le_rfl⟩
-  netGrowth := fun _ _ => 0, netGrowth_poly := by growth_poly
-  onNet_le := fun _ _ _ _ _ => le_rfl
-  corruptGrowth := fun _ => 0, corruptGrowth_poly := by growth_poly
-  onCorrupt_le := fun _ _ _ => le_rfl }⟩
-
+open UC.DistWriteOnceSepInternal in
 attribute [local irreducible] UC.composeAdaptive UC.adaptiveExec UC.adaptiveRouter
   UC.distributedWriteOnceViewDecoder UC.adaptiveHybridViewDecoder UC.WordPort.adaptiveNet in
 /-- Computational `steadyExecCut.withRequestCost → execCut.withRequestCost` + closed `IsPPT encBool`
-non-vacuity witness for BOTH `mem = .erasing` and `mem = .nonErasing` in `adaptiveTypedPushSystem`,
-instantiating `adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_requestCost`. -/
+non-vacuity witness for BOTH `mem = .erasing` and `mem = .nonErasing`, instantiating
+`adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_requestCost` on the randomized two-party
+hybrid `sepReal`, its subroutine `unitSub`, and the three-query environment `sepEnv`, which accepts
+the real run with probability `1` in `.nonErasing` mode. -/
 private example (mem : UC.PartyMemory) :
-    let P := UC.composeAdaptive (compWitHybrid.toWriteOnceAdaptiveHybrid mem)
-      (compWitSub.toWriteOnceAdaptive mem)
-    let D := UC.adaptiveDummyAdversary (In := Unit) (Out := Unit)
-      (View := UC.AdaptiveHybridView (UC.DistributedWriteOnceView Unit Unit Unit)
-        (UC.DistributedWriteOnceView Unit Unit Unit))
-      (fun _ => ∅) (Unit ⊕ UC.RoutedNetQ 1 Unit Unit) (Unit ⊕ UC.RoutedNetR Unit Unit)
-    let Z : UC.AdaptiveEnvironment 1 Unit Unit
-        (UC.AdaptiveNetQ 1 Unit (Unit ⊕ UC.RoutedNetQ 1 Unit Unit))
-        (UC.AdaptiveNetR Unit (Unit ⊕ UC.RoutedNetR Unit Unit)
-          (UC.AdaptiveHybridView (UC.DistributedWriteOnceView Unit Unit Unit)
-            (UC.DistributedWriteOnceView Unit Unit Unit))) :=
-      fun _ _ => pure true
-    ∃ S_out : UC.AdaptiveAdversary 1 Unit Unit (Unit ⊕ UC.RoutedNetQ 1 Unit Unit)
-        (Unit ⊕ UC.RoutedNetR Unit Unit)
-        (UC.AdaptiveHybridView (UC.DistributedWriteOnceView Unit Unit Unit)
-          (UC.DistributedWriteOnceView Unit Unit Unit))
-        (UC.AdaptiveNetQ 1 Unit (Unit ⊕ UC.RoutedNetQ 1 Unit Unit))
-        (UC.AdaptiveNetR Unit (Unit ⊕ UC.RoutedNetR Unit Unit)
-          (UC.AdaptiveHybridView (UC.DistributedWriteOnceView Unit Unit Unit)
-            (UC.DistributedWriteOnceView Unit Unit Unit))),
-      (∀ κ z,
-        (run (adaptiveTypedPushSystem .adaptive P D Z κ) z 1).eval none = 0 ∧
-        (run (adaptiveTypedPushSystem .adaptive P S_out Z κ) z 1).eval none = 0) ∧
-      Close
-        (fun κ z => exec (adaptiveTypedPushSystem .adaptive P D Z κ) z 1)
-        (fun κ z => exec (adaptiveTypedPushSystem .adaptive P S_out Z κ) z 1) ∧
-      IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
-        exec (adaptiveTypedPushSystem .adaptive P D Z κ) z 1) ∧
-      IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
-        exec (adaptiveTypedPushSystem .adaptive P S_out Z κ) z 1) := by
-  intro P D Z
-  let dV := UC.distributedWriteOnceViewDecoder Turing.MultiTapeTM.Decoder.unit
-    Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit
-  let oNet := UC.adaptiveOuterNetPort (uPortW.party (n := 1)) uPortW uPortW.party uPortW dV dV
-  have hsubRC : compWitHybrid.SubRequestCostBounded uPortW uPortW :=
-    ⟨fun _ _ => 0, .const 0, fun _ _ _ _ _ => .pure _ 0⟩
-  have hSubPPT : compWitSub.IsWriteOncePPT uPortW uPortW .unit := compWitHybrid_isWriteOncePPT
+    let P := UC.composeAdaptive (sepReal.toWriteOnceAdaptiveHybrid mem)
+      (unitSub.toWriteOnceAdaptive mem)
+    let D := UC.adaptiveDummyAdversary (In := Unit) (Out := Bool) (View := SepView)
+      (fun _ => ∅) SepQ SepR
+    ∃ (S_out : UC.AdaptiveAdversary 2 Unit Bool SepQ SepR SepView SepNetQ SepNetR) (tD : ℕ → ℕ),
+      let real := fun κ z => run (adaptiveTypedPushSystem .adaptive P D sepEnv κ) z 13
+      let ideal := fun κ z => run (adaptiveTypedPushSystem .adaptive P S_out sepEnv κ) z
+        (ucPullBridgeFuel 3 (tD κ + 1))
+      let realOut := fun κ z => exec (adaptiveTypedPushSystem .adaptive P D sepEnv κ) z 13
+      let idealOut := fun κ z => exec (adaptiveTypedPushSystem .adaptive P S_out sepEnv κ) z
+        (ucPullBridgeFuel 3 (tD κ + 1))
+      (∀ κ z, (real κ z).eval none = 0 ∧ (ideal κ z).eval none = 0) ∧ Close realOut idealOut ∧
+      IsPPT Turing.MultiTapeTM.encBool realOut ∧ IsPPT Turing.MultiTapeTM.encBool idealOut ∧
+      (mem = .nonErasing → ∀ κ z, Game.succProbability (realOut κ z).eval = 1) := by
+  intro P D
+  obtain ⟨hρ, hsubRC, hSubPPT, hZppt, hZrc⟩ := sepReal_unitSub_sepEnv_certificates
   have hSubER := hSubPPT.toWriteOnceAdaptive mem
-  have hcomp := adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_requestCost .adaptive mem
-    oNet compWitHybrid_isWriteOncePPT hsubRC hSubER hSubER
-    (tSub := all (uPortW.party.adaptiveNet uPortW dV)) rfl fun C₀ _ =>
-      ⟨UC.adaptiveDummyAdversary C₀ Unit Unit, fun _ => 1,
-        fun _ => UC.Machine.isExtQueryBounded_id _,
-        UC.adversaryRequestCostBounded_dummyAdversary 0 _,
-        UC.corruptSync_adaptiveDummyAdversary .adaptive C₀ _,
-        ⟨UC.Machine.isPPTFamily_id _, trivial⟩,
-        fun _ hz => ⟨hz.1, trivial⟩,
-        fun _ _ _ _ => by simp [negligible_zero]⟩
-  obtain ⟨S_out, _, _, _, hres⟩ := hcomp D
-    ⟨UC.Machine.isPPTFamily_id _, .const ∅, UC.steadyAdversaryAdmissible_dummy 0 oNet⟩
-  have hZppt : Z.IsPPT uPortW.party oNet :=
-    (Turing.MultiTapeTM.ComputableInPolyTime.const true).isOraclePPTOn
-  have hZrc : AdaptiveHasPolyRequestCost uPortW.party oNet Z :=
-    ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩
-  have hZtest : ((steadyExecCut .adaptive uPortW.party (uPortW.sum (uPortW.party.sum uPortW))
-      (UC.adaptiveHybridViewDecoder dV dV) oNet P).withRequestCost uPortW.party oNet).Tests
-      uPortW.party oNet D Z :=
-    ⟨hZppt, adaptiveExecCap_compose_toWriteOnce_of_requestCost .adaptive mem dV
-      compWitHybrid_isWriteOncePPT hsubRC hSubER (UC.Machine.isPPTFamily_id _) (.const ∅)
-      (UC.adversaryRequestCostBounded_dummyAdversary 0 _) hZrc, hZrc⟩
-  exact ⟨S_out, hres Z hZtest (bZ := fun _ _ => 0) (tA := fun _ => 1)
-    (fun _ _ => .pure _ 0) (fun _ => UC.Machine.isExtQueryBounded_id _)
-    (fun _ _ => by simp [ucPullBridgeFuel]) (fun _ _ => by simp [ucPullBridgeFuel])⟩
+  obtain ⟨S_out, tD, _, _, hres⟩ :=
+    adaptiveTypedPush_distWriteOnceCompose_steady_execCut_of_requestCost .adaptive mem
+      _ hρ hsubRC hSubER hSubER (tSub := all _) rfl (fun C₀ _ =>
+        ⟨UC.adaptiveDummyAdversary C₀ Unit Unit, fun _ => 1,
+          fun _ => UC.Machine.isExtQueryBounded_id _,
+          UC.adversaryRequestCostBounded_dummyAdversary 0 _,
+          UC.corruptSync_adaptiveDummyAdversary .adaptive C₀ _,
+          ⟨UC.Machine.isPPTFamily_id _, trivial⟩, fun _ hz => ⟨hz.1, trivial⟩,
+          fun _ _ _ _ => by simp [negligible_zero]⟩) D
+      ⟨UC.Machine.isPPTFamily_id _, .const ∅, UC.steadyAdversaryAdmissible_dummy 0 _⟩
+  obtain ⟨hzero, hclose, hreal, hideal⟩ := hres sepEnv
+    ⟨hZppt, adaptiveExecCap_compose_toWriteOnce_of_requestCost .adaptive mem _ hρ hsubRC hSubER
+      (UC.Machine.isPPTFamily_id _) (.const ∅) (UC.adversaryRequestCostBounded_dummyAdversary 0 _)
+      hZrc, hZrc⟩ (bZ := fun _ _ => 3) (tA := fun _ => 1) (fuel₁ := fun _ _ => 13)
+    (fuel₂ := fun κ _ => ucPullBridgeFuel 3 (tD κ + 1))
+    (fun _ _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0)
+    (fun _ => UC.Machine.isExtQueryBounded_id _) (fun _ _ => by decide)
+    (fun _ _ => by rw [Nat.mul_one])
+  refine ⟨S_out, tD, hzero, hclose, hreal, hideal, fun hmem κ z => ?_⟩
+  subst hmem
+  exact adaptiveTypedPush_distWriteOnce_erasing_vs_nonErasing_separation.2.2.1 κ z 13 (by decide)
 
 end Witnesses
 

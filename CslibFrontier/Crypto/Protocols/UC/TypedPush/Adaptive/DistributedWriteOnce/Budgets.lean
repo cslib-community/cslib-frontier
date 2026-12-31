@@ -8,67 +8,42 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.DistributedWriteOnceComposition
-public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Query Budgets, Pull-to-Push Bridges, and Projection Laws for Write-Once Distributed Protocols
+# Sampling Budgets and Write-Once Monotonicity for Distributed Protocols in `UC.TypedPush`
 
 Original library infrastructure (no cited theorem) connecting per-party write-once distributed
 protocols and composed hybrids (`UC.DistributedWriteOnce`, `UC.DistributedWriteOnceComposition`) to
 the statically typed three-role snapshot-adaptive push runtime `adaptiveTypedPushSystem`
-(`UC.TypedPush.Adaptive.PullBridge`, `UC.TypedPush.Adaptive.PullBridgeConcrete`).
+(`UC.TypedPush.Adaptive.PullBridge`, `UC.TypedPush.Adaptive.PullBridgeConcrete`). The pull-to-push
+bridges `eval_run_adaptiveTypedPushSystem`, `eval_exec_adaptiveTypedPushSystem`, and
+`eval_run_adaptiveTypedPushSystem_none_eq_zero` apply verbatim at `P.toWriteOnceAdaptive mem` and
+`UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ`.
 
 ## Model and scope
 
-* **Wrapper-only pull-bridge embedding (plus native protocol-node monotonicity):** Every
-  `adaptiveTypedPushSystem` output-law and budget theorem applies strictly to embedded pull-model
-  wrappers (`adaptiveProtoComp`, `adaptiveAdvComp`, `adaptiveEnvComp`) in this library's
-  fixed-`n`-party, single-session, snapshot adaptive-corruption, single-token push runtime, with
-  `composeAdaptive` embedded as one monolithic `.proto` node (not a multi-node push-level subroutine
-  split, not arbitrary native `PushComponent` adversaries or `EnvComponent` environments, and not
-  Canetti's ITM UC model or Section 7.1.1 write-once worktapes ([Canetti2020])). Only
-  `support_runFrom_adaptiveProtoComp_toWriteOnce_mono` quantifies over arbitrary native
-  `PushComponent` adversaries and `EnvComponent` environments.
-* **Two explicit call-budget notions:** `Machine.IsExtQueryBounded` and
-  `ProbOracleComp.IsQueryBounded` charge `1` per external query and `0` per private coin draw,
-  governing the scheduler step bound `ucPullBridgeFuel bZ tA := 2 * bZ * (tA + 1) + 1`.
-  `Machine.IsBounded` and `OracleComp.IsQueryBounded` charge `1` per external query and `1` per
-  private `ProbComp.unifFin` draw, governing all-fuel reachable-run sampling-call budgets. Neither
-  bounds Turing-machine or Word-RAM running time.
-* **Zero overhead from write-once logging and internal subroutine calls:** Coin-tape logging adds
-  zero sampling or query overhead (`distMachineBound`), and `ρ`'s internal subroutine queries inside
-  `composeAdaptive` run within one `.proto` activation without inflating `ucPullBridgeFuel`.
+* **Embedded pull-model wrappers vs. native participants:** The budget theorems apply strictly to
+  embedded pull-model wrappers (`adaptiveProtoComp`, `adaptiveAdvComp`, `adaptiveEnvComp`) in this
+  library's fixed-`n`-party, single-session, snapshot adaptive-corruption, single-token push
+  runtime, with `composeAdaptive` embedded as one monolithic `.proto` node (not a multi-node
+  push-level subroutine split, and not Canetti's ITM UC model or Section 7.1.1 write-once worktapes
+  ([Canetti2020])). Only `support_runFrom_adaptiveProtoComp_toWriteOnce_mono` quantifies over
+  arbitrary native `PushComponent` adversaries and `EnvComponent` environments.
+* **Total-call budgets:** `Machine.IsBounded` and `OracleComp.IsQueryBounded` charge `1` per
+  external query and `1` per private `ProbComp.unifFin` draw, governing all-fuel reachable-run
+  sampling-call budgets. They do not bound Turing-machine or Word-RAM running time.
+* **Zero overhead from write-once logging:** Coin-tape logging adds zero sampling or query overhead
+  (`distMachineBound`).
 
 ## Main results
 
-* `isExtQueryBounded_mapNetRAdversary`, `isExtQueryBounded_adaptiveHybridSim`,
-  `isExtQueryBounded_compAdaptiveHybridSim`: external-query budgets for reply-mapped, hybrid, and
-  composed adaptive simulators.
 * `isQueryBounded_run_adaptiveTypedPushSystem_toWriteOnce`,
   `isQueryBounded_run_adaptiveTypedPushSystem_compose_toWriteOnce`: all-fuel reachable-run
   sampling-call budgets for standalone and composed write-once runs.
-* `eval_run_adaptiveTypedPushSystem_toWriteOnce`,
-  `eval_exec_adaptiveTypedPushSystem_toWriteOnce`,
-  `eval_run_adaptiveTypedPushSystem_toWriteOnce_none_eq_zero`: pull-to-push bridges and zero
-  timeout probability for `P.toWriteOnceAdaptive mem`.
-* `eval_exec_adaptiveTypedPushSystem_toWriteOnce_project`,
-  `eval_exec_adaptiveTypedPushSystem_toWriteOnce_erasing`,
-  `eval_exec_adaptiveTypedPushSystem_toWriteOnce_erasing_eq`: exact projection and `.erasing`
-  equivalence laws for `P.toWriteOnceAdaptive`.
-* `eval_run_adaptiveTypedPushSystem_compose_toWriteOnce`,
-  `eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce`,
-  `eval_run_adaptiveTypedPushSystem_compose_toWriteOnce_none_eq_zero`: pull-to-push bridges and
-  zero timeout probability for `UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ`.
-* `eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_outer_project`,
-  `eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_sub_project`,
-  `eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_joint_project`,
-  `eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_joint_erasing_eq`: exact projection and
-  `.erasing` equivalence laws commuting with `UC.composeAdaptive`.
 * `support_runFrom_adaptiveProtoComp_toWriteOnce_mono`: multi-step write-once `TapePrefix`
   monotonicity, `initRecord` immutability, corruption monotonicity, and `.static`-mode freeze for
   arbitrary native adversaries and environments.
@@ -85,80 +60,11 @@ namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto Cslib.Probability
 
-/-! ### 1. External-query and all-fuel reachable-run sampling budgets -/
+/-! ### 1. All-fuel reachable-run sampling budgets -/
 
 section Budgets
 
-variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ View₁ NQ₂ NR₂ View₂ Viewρ AdvQ AdvR : Type}
-
-/-- Mapping network replies via `UC.mapNetRAdversary` preserves external-query budgets with zero
-overhead. -/
-theorem isExtQueryBounded_mapNetRAdversary {View₁' View₂' : Type}
-    (f : UC.AdaptiveNetR Out NetR View₁' → UC.AdaptiveNetR Out NetR View₂')
-    {A : UC.AdaptiveAdversary n In Out NetQ NetR View₂' AdvQ AdvR} {κ tA : ℕ}
-    (hA : (A.machine κ).IsExtQueryBounded tA) :
-    ((UC.mapNetRAdversary f A).machine κ).IsExtQueryBounded tA := fun q s => by
-  refine OracleComp.IsCostBounded.interpret (fun u => ?_) (hA q s)
-  rcases u with k | nq
-  · exact OracleComp.IsCostBounded.query (Sum.inl k)
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query nq)
-
-private theorem isExtQueryBounded_liftSimSubNet {α : Type}
-    (expectedC : Finset (Fin n))
-    {program : ProbOracleComp
-      (UC.netSpec (UC.AdaptiveNetQ n SubIn NQ₂) (UC.AdaptiveNetR SubOut NR₂ View₂)) α} {m : ℕ}
-    (h : ProbOracleComp.IsQueryBounded program m) :
-    ProbOracleComp.IsQueryBounded
-      (UC.liftSimSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (Viewρ := Viewρ)
-        expectedC program) m := by
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
-  rcases q with k | (⟨_, _⟩ | _ | _)
-  · exact OracleComp.IsCostBounded.query (Sum.inl k)
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-  · dsimp only [OracleComp.sumHandler]
-    split_ifs
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-    · exact .pure _ _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
-
-/-- Generic all-states per-activation external-query budget `tD + 1` for
-`UC.adaptiveHybridSim mode C₀ S_D` from `(S_D.machine κ).IsExtQueryBounded tD`: `.corrupt i` runs
-`liftSimSubNet` (`≤ tD`) followed by one outer `.corrupt i` query (`+1`). -/
-theorem isExtQueryBounded_adaptiveHybridSim (mode : UC.CorruptionMode) (C₀ : ℕ → Finset (Fin n))
-    {S_D : UC.AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
-      (UC.AdaptiveNetQ n SubIn NQ₁) (UC.AdaptiveNetR SubOut NR₁ View₁)} {κ tD : ℕ}
-    (hSD : (S_D.machine κ).IsExtQueryBounded tD) :
-    ((UC.adaptiveHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (Viewρ := Viewρ)
-      mode C₀ S_D).machine κ).IsExtQueryBounded (tD + 1) := by
-  rintro q ⟨sS, expectedC⟩
-  rcases q with ⟨_, _⟩ | i | (_ | q)
-  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)).mono (Nat.le_add_left 1 tD)
-  · change ProbOracleComp.IsQueryBounded
-      (((UC.adaptiveHybridSimMachine mode (C₀ κ) (S_D.machine κ)).handle (.corrupt i)).run
-        (sS, expectedC)) (tD + 1)
-    rw [UC.adaptiveHybridSimMachine_handle_corrupt]
-    split_ifs
-    · exact .pure _ _
-    · exact (isExtQueryBounded_liftSimSubNet _ (hSD (.corrupt i) sS)).bind fun _ =>
-        (ProbOracleComp.IsQueryBounded.query _).bind_pure
-  · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)).mono (Nat.le_add_left 1 tD)
-  · exact ((isExtQueryBounded_liftSimSubNet expectedC
-      (hSD (UC.routedToAdaptiveNetQ q) sS)).bind_pure).mono (Nat.le_succ tD)
-
-/-- Composed per-activation external-query budget `(tD + 1) * tA` for
-`UC.compAdaptiveSim (UC.adaptiveHybridSim mode A.initial S_D) A`. -/
-theorem isExtQueryBounded_compAdaptiveHybridSim (mode : UC.CorruptionMode)
-    {S_D : UC.AdaptiveAdversary n SubIn SubOut NQ₂ NR₂ View₂
-      (UC.AdaptiveNetQ n SubIn NQ₁) (UC.AdaptiveNetR SubOut NR₁ View₁)}
-    {A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ₁)
-      (NetR ⊕ UC.RoutedNetR SubOut NR₁) (UC.AdaptiveHybridView Viewρ View₁) AdvQ AdvR}
-    {κ tD tA : ℕ} (hSD : (S_D.machine κ).IsExtQueryBounded tD)
-    (hA : (A.machine κ).IsExtQueryBounded tA) :
-    ((UC.compAdaptiveSim (UC.adaptiveHybridSim mode A.initial S_D) A).machine κ).IsExtQueryBounded
-      ((tD + 1) * tA) :=
-  Nat.mul_comm tA (tD + 1) ▸ hA.comp (isExtQueryBounded_adaptiveHybridSim mode A.initial hSD)
+variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ View₁ NQ₂ NR₂ View₂ AdvQ AdvR : Type}
 
 /-- All-fuel reachable-run sampling-call budget for `P.toWriteOnceAdaptive mem` in
 `adaptiveTypedPushSystem`, with zero coin-logging overhead (`distMachineBound`). -/
@@ -221,264 +127,7 @@ theorem isQueryBounded_run_adaptiveTypedPushSystem_compose_toWriteOnce
 
 end Budgets
 
-/-! ### 2. Pull-to-push bridges, zero-timeout completion, and projection / `.erasing` laws -/
-
-section Bridges
-
-variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR Viewρ Viewσ AdvQ AdvR : Type}
-
-/-- Pull-to-push `run` bridge for `P.toWriteOnceAdaptive mem` (`.erasing` and `.nonErasing`). -/
-theorem eval_run_adaptiveTypedPushSystem_toWriteOnce
-    (mode : UC.CorruptionMode) (P : UC.DistributedProtocol n In Out NetQ NetR)
-    (mem : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR (UC.DistributedWriteOnceView In Out P.PartyState)
-      AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (run (adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive mem) A Z κ) z fuel).eval =
-      (UC.adaptiveExec mode (P.toWriteOnceAdaptive mem) A Z κ z).eval.map some :=
-  eval_run_adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive mem) A Z κ z hZ hA hfuel
-
-/-- Pull-to-push `exec` bridge for `P.toWriteOnceAdaptive mem` (`.erasing` and `.nonErasing`). -/
-theorem eval_exec_adaptiveTypedPushSystem_toWriteOnce
-    (mode : UC.CorruptionMode) (P : UC.DistributedProtocol n In Out NetQ NetR)
-    (mem : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR (UC.DistributedWriteOnceView In Out P.PartyState)
-      AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (exec (adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive mem) A Z κ) z fuel).eval =
-      (UC.adaptiveExec mode (P.toWriteOnceAdaptive mem) A Z κ z).eval :=
-  eval_exec_adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive mem) A Z κ z hZ hA hfuel
-
-/-- Zero timeout mass for `P.toWriteOnceAdaptive mem` once `ucPullBridgeFuel bZ tA ≤ fuel`. -/
-theorem eval_run_adaptiveTypedPushSystem_toWriteOnce_none_eq_zero
-    (mode : UC.CorruptionMode) (P : UC.DistributedProtocol n In Out NetQ NetR)
-    (mem : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR (UC.DistributedWriteOnceView In Out P.PartyState)
-      AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (run (adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive mem) A Z κ) z fuel).eval none = 0 :=
-  eval_run_adaptiveTypedPushSystem_none_eq_zero mode (P.toWriteOnceAdaptive mem) A Z κ z hZ hA hfuel
-
-/-- Exact projection law in `adaptiveTypedPushSystem`: projecting `DistributedWriteOnceView` down
-to `P.PartyState` recovers `P.toAdaptive .erasing` with identical output distribution. -/
-theorem eval_exec_adaptiveTypedPushSystem_toWriteOnce_project
-    (mode : UC.CorruptionMode) (P : UC.DistributedProtocol n In Out NetQ NetR)
-    (mem : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR P.PartyState AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA fuel₁ fuel₂ : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ tA ≤ fuel₂) :
-    (exec (adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive mem)
-        (UC.mapNetRAdversary UC.projectDistributedWriteOnceNetR A) Z κ) z fuel₁).eval =
-      (exec (adaptiveTypedPushSystem mode (P.toAdaptive .erasing) A Z κ) z fuel₂).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem mode _ _ Z κ z hZ
-      (isExtQueryBounded_mapNetRAdversary _ hA) hfuel₁,
-    eval_exec_adaptiveTypedPushSystem mode _ A Z κ z hZ hA hfuel₂,
-    UC.adaptiveExec_toWriteOnceAdaptive_project]
-
-/-- Exact erasure law in `adaptiveTypedPushSystem`: dropping `initRecord` and `tape` from
-`P.toWriteOnceAdaptive .nonErasing` recovers `P.toWriteOnceAdaptive .erasing`. -/
-theorem eval_exec_adaptiveTypedPushSystem_toWriteOnce_erasing
-    (mode : UC.CorruptionMode) (P : UC.DistributedProtocol n In Out NetQ NetR)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR (UC.DistributedWriteOnceView In Out P.PartyState)
-      AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA fuel₁ fuel₂ : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ tA ≤ fuel₂) :
-    (exec (adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive .nonErasing)
-        (UC.mapNetRAdversary UC.dropDistributedWriteOnceNetR A) Z κ) z fuel₁).eval =
-      (exec (adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive .erasing) A Z κ)
-        z fuel₂).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem mode _ _ Z κ z hZ
-      (isExtQueryBounded_mapNetRAdversary _ hA) hfuel₁,
-    eval_exec_adaptiveTypedPushSystem mode _ A Z κ z hZ hA hfuel₂,
-    UC.adaptiveExec_toWriteOnceAdaptive_erasing]
-
-/-- Exact `.erasing` equivalence in `adaptiveTypedPushSystem` between
-`P.toWriteOnceAdaptive .erasing` and `P.toAdaptive .erasing`. -/
-theorem eval_exec_adaptiveTypedPushSystem_toWriteOnce_erasing_eq
-    (mode : UC.CorruptionMode) (P : UC.DistributedProtocol n In Out NetQ NetR)
-    (A : UC.AdaptiveAdversary n In Out NetQ NetR (UC.DistributedWriteOnceView In Out P.PartyState)
-      AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA fuel₁ fuel₂ : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ tA ≤ fuel₂) :
-    (exec (adaptiveTypedPushSystem mode (P.toWriteOnceAdaptive .erasing) A Z κ) z fuel₁).eval =
-      (exec (adaptiveTypedPushSystem mode (P.toAdaptive .erasing)
-        (UC.mapNetRAdversary UC.liftDistributedWriteOnceErasingNetR A) Z κ) z fuel₂).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A Z κ z hZ hA hfuel₁,
-    eval_exec_adaptiveTypedPushSystem mode _ _ Z κ z hZ
-      (isExtQueryBounded_mapNetRAdversary _ hA) hfuel₂,
-    UC.adaptiveExec_toWriteOnceAdaptive_erasing_eq]
-
-/-- Pull-to-push `run` bridge for `UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ` (both
-`.erasing` and `.nonErasing`): internal subroutine calls run inside one `.proto` activation and do
-not inflate `ucPullBridgeFuel bZ tA`. -/
-theorem eval_run_adaptiveTypedPushSystem_compose_toWriteOnce
-    (mode : UC.CorruptionMode) (mem : UC.PartyMemory)
-    (ρ : UC.DistributedHybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (σ : UC.AdaptiveProtocol n SubIn SubOut NQ NR Viewσ)
-    (A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR)
-      (UC.AdaptiveHybridView (UC.DistributedWriteOnceView In Out ρ.PartyState) Viewσ) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (run (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ) A Z κ) z fuel).eval =
-      (UC.adaptiveExec mode (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ)
-        A Z κ z).eval.map some :=
-  eval_run_adaptiveTypedPushSystem mode
-    (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ) A Z κ z hZ hA hfuel
-
-/-- Pull-to-push `exec` bridge for `UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ` (both
-`.erasing` and `.nonErasing`). -/
-theorem eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce
-    (mode : UC.CorruptionMode) (mem : UC.PartyMemory)
-    (ρ : UC.DistributedHybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (σ : UC.AdaptiveProtocol n SubIn SubOut NQ NR Viewσ)
-    (A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR)
-      (UC.AdaptiveHybridView (UC.DistributedWriteOnceView In Out ρ.PartyState) Viewσ) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ) A Z κ) z fuel).eval =
-      (UC.adaptiveExec mode
-        (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ) A Z κ z).eval :=
-  eval_exec_adaptiveTypedPushSystem mode
-    (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ) A Z κ z hZ hA hfuel
-
-/-- Zero timeout probability for `UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ` once
-`ucPullBridgeFuel bZ tA ≤ fuel`. -/
-theorem eval_run_adaptiveTypedPushSystem_compose_toWriteOnce_none_eq_zero
-    (mode : UC.CorruptionMode) (mem : UC.PartyMemory)
-    (ρ : UC.DistributedHybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (σ : UC.AdaptiveProtocol n SubIn SubOut NQ NR Viewσ)
-    (A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR)
-      (UC.AdaptiveHybridView (UC.DistributedWriteOnceView In Out ρ.PartyState) Viewσ) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) {bZ tA fuel : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel) :
-    (run (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ) A Z κ) z fuel).eval none = 0 :=
-  eval_run_adaptiveTypedPushSystem_none_eq_zero mode
-    (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ) A Z κ z hZ hA hfuel
-
-/-- Exact outer projection law commuting with `UC.composeAdaptive` in `adaptiveTypedPushSystem`. -/
-theorem eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_outer_project
-    (mode : UC.CorruptionMode)
-    (ρ : UC.DistributedHybridProtocol n In Out NetQ NetR SubIn SubOut) (mem : UC.PartyMemory)
-    (σ : UC.AdaptiveProtocol n SubIn SubOut NQ NR Viewσ)
-    (A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR) (UC.AdaptiveHybridView ρ.PartyState Viewσ) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA fuel₁ fuel₂ : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ tA ≤ fuel₂) :
-    (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) σ)
-        (UC.mapNetRAdversary (UC.mapAdaptiveNetR
-          (UC.AdaptiveHybridView.bimap UC.DistributedWriteOnceView.current id)) A)
-        Z κ) z fuel₁).eval =
-      (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toAdaptiveHybrid .erasing) σ) A Z κ) z fuel₂).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem mode _ _ Z κ z hZ
-      (isExtQueryBounded_mapNetRAdversary _ hA) hfuel₁,
-    eval_exec_adaptiveTypedPushSystem mode _ A Z κ z hZ hA hfuel₂,
-    UC.adaptiveExec_compose_toWriteOnce_outer_project]
-
-/-- Exact subroutine projection law commuting with `UC.composeAdaptive` in
-`adaptiveTypedPushSystem`. -/
-theorem eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_sub_project
-    (mode : UC.CorruptionMode)
-    (ρ : UC.AdaptiveHybridProtocol n In Out NetQ NetR SubIn SubOut Viewρ)
-    (P : UC.DistributedProtocol n SubIn SubOut NQ NR) (memσ : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR) (UC.AdaptiveHybridView Viewρ P.PartyState) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA fuel₁ fuel₂ : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ tA ≤ fuel₂) :
-    (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive ρ (P.toWriteOnceAdaptive memσ))
-        (UC.mapNetRAdversary (UC.mapAdaptiveNetR
-          (UC.AdaptiveHybridView.bimap id UC.DistributedWriteOnceView.current)) A)
-        Z κ) z fuel₁).eval =
-      (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive ρ (P.toAdaptive .erasing)) A Z κ) z fuel₂).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem mode _ _ Z κ z hZ
-      (isExtQueryBounded_mapNetRAdversary _ hA) hfuel₁,
-    eval_exec_adaptiveTypedPushSystem mode _ A Z κ z hZ hA hfuel₂,
-    UC.adaptiveExec_compose_toWriteOnce_sub_project]
-
-/-- Exact joint projection law commuting with `UC.composeAdaptive` in `adaptiveTypedPushSystem`. -/
-theorem eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_joint_project
-    (mode : UC.CorruptionMode)
-    (ρ : UC.DistributedHybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (P : UC.DistributedProtocol n SubIn SubOut NQ NR) (memρ memσ : UC.PartyMemory)
-    (A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR) (UC.AdaptiveHybridView ρ.PartyState P.PartyState) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA fuel₁ fuel₂ : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ tA ≤ fuel₂) :
-    (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid memρ) (P.toWriteOnceAdaptive memσ))
-        (UC.mapNetRAdversary (UC.mapAdaptiveNetR
-          (UC.AdaptiveHybridView.bimap UC.DistributedWriteOnceView.current
-            UC.DistributedWriteOnceView.current)) A)
-        Z κ) z fuel₁).eval =
-      (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toAdaptiveHybrid .erasing) (P.toAdaptive .erasing))
-        A Z κ) z fuel₂).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem mode _ _ Z κ z hZ
-      (isExtQueryBounded_mapNetRAdversary _ hA) hfuel₁,
-    eval_exec_adaptiveTypedPushSystem mode _ A Z κ z hZ hA hfuel₂,
-    UC.adaptiveExec_compose_toWriteOnce_joint_project]
-
-/-- Exact joint `.erasing` equivalence commuting with `UC.composeAdaptive` in
-`adaptiveTypedPushSystem`. -/
-theorem eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_joint_erasing_eq
-    (mode : UC.CorruptionMode)
-    (ρ : UC.DistributedHybridProtocol n In Out NetQ NetR SubIn SubOut)
-    (P : UC.DistributedProtocol n SubIn SubOut NQ NR)
-    (A : UC.AdaptiveAdversary n In Out (NetQ ⊕ UC.RoutedNetQ n SubIn NQ)
-      (NetR ⊕ UC.RoutedNetR SubOut NR)
-      (UC.AdaptiveHybridView (UC.DistributedWriteOnceView In Out ρ.PartyState)
-        (UC.DistributedWriteOnceView SubIn SubOut P.PartyState)) AdvQ AdvR)
-    (Z : UC.AdaptiveEnvironment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    {bZ tA fuel₁ fuel₂ : ℕ}
-    (hZ : ProbOracleComp.IsQueryBounded (Z κ z) bZ) (hA : (A.machine κ).IsExtQueryBounded tA)
-    (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁) (hfuel₂ : ucPullBridgeFuel bZ tA ≤ fuel₂) :
-    (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toWriteOnceAdaptiveHybrid .erasing) (P.toWriteOnceAdaptive .erasing))
-        A Z κ) z fuel₁).eval =
-      (exec (adaptiveTypedPushSystem mode
-        (UC.composeAdaptive (ρ.toAdaptiveHybrid .erasing) (P.toAdaptive .erasing))
-        (UC.mapNetRAdversary (UC.mapAdaptiveNetR
-          (UC.AdaptiveHybridView.bimap UC.DistributedWriteOnceView.ofErasing
-            UC.DistributedWriteOnceView.ofErasing)) A)
-        Z κ) z fuel₂).eval := by
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A Z κ z hZ hA hfuel₁,
-    eval_exec_adaptiveTypedPushSystem mode _ _ Z κ z hZ
-      (isExtQueryBounded_mapNetRAdversary _ hA) hfuel₂,
-    UC.adaptiveExec_compose_toWriteOnce_joint_erasing_eq]
-
-end Bridges
-
-/-! ### 3. Native-participant write-once monotonicity on `adaptiveProtoComp` -/
+/-! ### 2. Native-participant write-once monotonicity on `adaptiveProtoComp` -/
 
 section NativeMonotonicity
 

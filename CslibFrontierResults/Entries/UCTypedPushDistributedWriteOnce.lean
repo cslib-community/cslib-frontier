@@ -8,22 +8,21 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce
 
 /-!
 # Collected results: per-party write-once distributed adaptive UC in `UC.TypedPush`
 -/
 
-open Cslib.Crypto.Protocols.UC.TypedPush
+open Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.TypedPush
 
 register_result "uc-typedpush-distributed-writeonce-budgets" where
-  title := "Pull-to-push bridges, budgets, and write-once monotonicity for distributed protocols"
+  title := "Write-once monotonicity and sampling budgets for distributed protocols in TypedPush"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    eval_run_adaptiveTypedPushSystem_toWriteOnce,
-    eval_run_adaptiveTypedPushSystem_compose_toWriteOnce,
     support_runFrom_adaptiveProtoComp_toWriteOnce_mono
   ]
   corollaries := [
@@ -31,27 +30,16 @@ register_result "uc-typedpush-distributed-writeonce-budgets" where
     isExtQueryBounded_adaptiveHybridSim,
     isExtQueryBounded_compAdaptiveHybridSim,
     isQueryBounded_run_adaptiveTypedPushSystem_toWriteOnce,
-    isQueryBounded_run_adaptiveTypedPushSystem_compose_toWriteOnce,
-    eval_exec_adaptiveTypedPushSystem_toWriteOnce,
-    eval_run_adaptiveTypedPushSystem_toWriteOnce_none_eq_zero,
-    eval_exec_adaptiveTypedPushSystem_toWriteOnce_project,
-    eval_exec_adaptiveTypedPushSystem_toWriteOnce_erasing,
-    eval_exec_adaptiveTypedPushSystem_toWriteOnce_erasing_eq,
-    eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce,
-    eval_run_adaptiveTypedPushSystem_compose_toWriteOnce_none_eq_zero,
-    eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_outer_project,
-    eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_sub_project,
-    eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_joint_project,
-    eval_exec_adaptiveTypedPushSystem_compose_toWriteOnce_joint_erasing_eq
+    isQueryBounded_run_adaptiveTypedPushSystem_compose_toWriteOnce
   ]
   review := .recorded
   scope := "Library-original infrastructure in this library's fixed-n-party, single-session, \
     snapshot adaptive-corruption, single-token push runtime (not Canetti's ITM UC model). \
-    Pull-to-push distribution equality, zero timeout mass, and projection/.erasing equivalences \
-    apply strictly to embedded pull-model wrappers in adaptiveTypedPushSystem at sufficient \
-    ucPullBridgeFuel, while support_runFrom_adaptiveProtoComp_toWriteOnce_mono holds for arbitrary \
-    native PushComponent adversaries and EnvComponent environments wired via execSystem. Counts \
-    oracle calls and private draws rather than Word-RAM or Turing-machine time."
+    support_runFrom_adaptiveProtoComp_toWriteOnce_mono holds for arbitrary native PushComponent \
+    adversaries and EnvComponent environments wired via execSystem, while the all-fuel sampling \
+    budgets apply strictly to embedded pull-model wrappers in adaptiveTypedPushSystem. The \
+    isExtQueryBounded_* budgets are pull-side simulator bounds that leave private coins free. \
+    Counts oracle calls and private draws rather than Word-RAM or Turing-machine time."
 
 register_result "uc-typedpush-distributed-writeonce-composition" where
   title := "Statistical adaptive UC composition for write-once distributed hybrids in TypedPush"
@@ -81,24 +69,6 @@ register_result "uc-typedpush-distributed-writeonce-composition" where
     PushEmulatesWithin.* and PushEmulates.* quantify over arbitrary call-bounded native push \
     adversaries and environments. Single subroutine instance; no dynamic spawning or ITM runtime."
 
-register_result "uc-typedpush-erasing-router-ppt" where
-  title := "Closed strict-PPT output law for erasing-router protocols under request-cost bounds"
-  topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    isPPT_run_adaptiveRouter_of_erasingRouter_requestCost
-  ]
-  corollaries := []
-  review := .recorded
-  scope := "Library-original result in this library's fixed-n-party, single-session, pull-only \
-    snapshot adaptive-corruption word-port model. Certifies that UC.adaptiveRouter on any \
-    IsErasingRouterPPT protocol (which requires P.memory = .erasing, and does not directly cover \
-    P.memory = .nonErasing protocols; non-erasing per-party write-once distributed protocols are \
-    handled via toWriteOnce/withRequestCost in PPTLaws.lean and ExecCut.lean) produces a closed \
-    IsPPT encBool output distribution against any strict-PPT environment satisfying \
-    AdaptiveHasPolyRequestCost. Not Canetti's ITM model."
-
 register_result "uc-typedpush-distributed-writeonce-ppt" where
   title := "Closed strict-PPT output laws for write-once runs in adaptiveTypedPushSystem"
   topic := "cryptography"
@@ -110,8 +80,10 @@ register_result "uc-typedpush-distributed-writeonce-ppt" where
     isPPT_adaptiveTypedPush_compose_toWriteOnce_sim
   ]
   corollaries := [
-    adaptiveHasPolyRequestCost_absorbAdaptiveAdversary,
-    adversaryRequestCostBounded_adaptiveHybridSim
+    Computational.isPPT_run_adaptiveRouter_of_erasingRouter,
+    Computational.isPPT_run_adaptiveRouter_of_erasingRouter_requestCost,
+    Computational.AdaptiveHasPolyRequestCost.absorbAdaptiveAdversary,
+    Computational.adversaryRequestCostBounded_adaptiveHybridSim
   ]
   review := .recorded
   scope := "Library-original output-distribution laws in this library's fixed-n-party, \
@@ -120,8 +92,10 @@ register_result "uc-typedpush-distributed-writeonce-ppt" where
     Certifies IsPPT encBool on the Boolean output distribution of TypedPush.exec for both erasing \
     and non-erasing write-once protocols under AdaptiveHasPolyRequestCost, \
     AdversaryRequestCostBounded, and explicit external-query and ucPullBridgeFuel bounds (with \
-    CorruptSync on the simulated run, and no steadiness required on A). Certifies output laws \
-    only, not TypedPush scheduler running time."
+    CorruptSync on the simulated run, and no steadiness required on A). The pull-side \
+    isPPT_run_adaptiveRouter_of_erasingRouter laws cover any IsErasingRouterPPT protocol, which \
+    requires router memory .erasing; non-erasing write-once protocols are handled via \
+    toWriteOnceAdaptive. Certifies output laws only, not TypedPush scheduler running time."
 
 register_result "uc-typedpush-distributed-writeonce-execcut" where
   title := "Execution-capped composition for write-once hybrids in adaptiveTypedPushSystem"
