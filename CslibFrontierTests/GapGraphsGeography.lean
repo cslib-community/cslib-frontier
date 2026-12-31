@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
+import CslibFrontier.Computability.Complexity.Problems.CliqueCover
 import CslibFrontier.Computability.Complexity.Problems.FeedbackArcSetGap
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
 import CslibFrontier.Computability.Complexity.Problems.SetCover.IncidenceDual
@@ -191,6 +192,45 @@ example : (⟨[0], []⟩ : Graph).feedbackArcSetNum = 0 := by
   refine Graph.isDirAcyclic_of_rank (f := fun _ => 0) fun u v h => ?_
   have he : (u, v) ∈ ([] : List (ℕ × ℕ)) := (Graph.dirAdj_deleteArcs.1 h).1.2.2
   exact (List.not_mem_nil he).elim
+
+-- Both arcs of a split self-loop decode to the same vertex, with both list entries retained.
+example :
+    let G : Graph := ⟨[3], [(3, 3)]⟩
+    let S : List (ℕ × ℕ) := [(6, 7), (7, 6)]
+    let R := FeedbackVertexSet.verticesOfSplitArcs S
+    R = [3, 3] ∧ (G.deleteVerts R.toFinset).IsDirAcyclic ∧ R ⊆ G.vertices := by
+  let G : Graph := ⟨[3], [(3, 3)]⟩
+  let S : List (ℕ × ℕ) := [(6, 7), (7, 6)]
+  refine ⟨rfl, FeedbackVertexSet.verticesOfSplitArcs_spec (G := G) (S := S) ?_ ?_⟩
+  · intro e he
+    have hm : e = (6, 7) ∨ e = (7, 6) := by simpa [S] using he
+    rcases hm with rfl | rfl <;> simp [Graph.DirAdj, FeedbackVertexSet.splitVertices, G]
+  · refine Graph.isDirAcyclic_of_rank (f := fun _ => 0) fun u v h => ?_
+    have hnil : ((FeedbackVertexSet.splitVertices G).deleteArcs S.toFinset).edges = [] := by decide
+    exact (List.not_mem_nil (hnil ▸ h.2.2)).elim
+
+-- A color equal to the bound and a monochromatic edge each make the check reject.
+example :
+    let x : ChromaticNumberInstance := ⟨⟨[0, 1], [(0, 1)]⟩, 3⟩
+    ChromaticNumber.checkColoring (x, [0, 2]) = true ∧
+      ChromaticNumber.checkColoring (x, [0, 3]) = false ∧
+      ChromaticNumber.checkColoring (x, [1, 1]) = false := by decide
+
+-- The entire edge fits in one clique. The complement's two vertices can share a color.
+example : (⟨[0, 1], [(0, 1)]⟩ : Graph).cliqueCoverNum = 1 := by
+  let G : Graph := ⟨[0, 1], [(0, 1)]⟩
+  change G.cliqueCoverNum = 1
+  have hy : G.cliqueCoverNum ≤ 1 := by
+    apply mem_CliqueCover_iff_num_le.1
+    apply Graph.mem_CliqueCover_iff_compl.2
+    have hcheck : ChromaticNumber.checkColoring (⟨G.compl, 1⟩, [0, 0]) = true := by decide
+    exact mem_KColoring_iff.2 ⟨_, (ChromaticNumber.checkColoring_iff _).1 hcheck⟩
+  have hn : ¬ G.cliqueCoverNum ≤ 0 := by
+    intro h
+    have hcolor := Graph.mem_CliqueCover_iff_compl.1 (mem_CliqueCover_iff_num_le.2 h)
+    obtain ⟨c, hb, _⟩ := mem_KColoring_iff.1 hcolor
+    exact Nat.not_lt_zero (c 0) (hb 0 (by decide))
+  omega
 
 -- Repeated declarations do not increase mask cardinality, and adjacent selections fail.
 example :
