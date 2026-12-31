@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Algebra.Module.Rat
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Algebra.Order.Module.Defs
 public import Mathlib.Analysis.Real.Sqrt
@@ -16,7 +17,6 @@ public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Fintype.Powerset
 import Mathlib.Algebra.BigOperators.Balance
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Module.Rat
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Fintype.Fin
 
