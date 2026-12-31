@@ -38,7 +38,7 @@ specialization with a full 3-element DDH oracle, and a closed non-vacuous witnes
    probability plus the symbolic bad-event probability (a table collision or DDH false positive).
 2. Two structural invariants are maintained across the `z`-independent symbolic run:
    * every polynomial in the handle table and every DDH-check triple has total degree at most
-     `1 + dhVecs.length <= qD + 1`;
+     `1 + d <= qD + 1` where `d` is the number of `.dhEval` queries made so far;
    * every `Y * X_i` coefficient vector in the handle table lies in the linear span of the
      vectors added by `.dhEval` queries.
 3. Averaging over uniform `z = (sk, x)`:
