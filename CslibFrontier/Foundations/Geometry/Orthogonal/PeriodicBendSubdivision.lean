@@ -777,15 +777,6 @@ private theorem bendSubdivision_endpoint_of_contact {D : PeriodicDrawing G}
   · exact ⟨e.target, .inr rfl, (e.endpoints_mem hG).2,
       h.trans (congrArg realPoint (Option.some.inj hends.2))⟩
 
-private theorem bendSubdivision_liftRoute_eq_pair {D : PeriodicDrawing G}
-    (hD : D.HasEndpoints) (e : D.bendSubdivisionGraph.EdgeCopy) :
-    D.bendSubdivisionDrawing.liftRoute e =
-      [D.bendSubdivisionDrawing.liftPoint e.source,
-        D.bendSubdivisionDrawing.liftPoint e.target] := by
-  have he := D.bendSubdivisionDrawing.liftRoute_endpoints D.bendSubdivisionDrawing_endpoints e
-  rw [liftRoute_bendSubdivision_eq hD] at he ⊢
-  exact congrArg₂ (fun a b => [a, b]) (Option.some.inj he.1) (Option.some.inj he.2)
-
 /-- Distinct straight edges of the bend subdivision of a planar drawing meet only at
 shared lifted vertices. -/
 theorem isSharedEndpoint_bendSubdivision {D : PeriodicDrawing G} (hD : D.IsPlanar)
@@ -892,29 +883,26 @@ theorem bendSubdivisionRay_translate (D : PeriodicDrawing G)
 /-- Distinct ends at a common lifted vertex of a planar bend subdivision have different rays.
 The statement applies to bends whose canonical representatives lie on period seams. -/
 theorem bendSubdivisionRay_injOn {D : PeriodicDrawing G} (hD : D.IsPlanar)
-    (hG : G.IsWellFormed) (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d) :
+    (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d) :
     Set.InjOn D.bendSubdivisionRay {i | i.vertexCopy = v} := by
   let N := D.bendSubdivisionDrawing
   let a (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) := N.liftPoint i.vertexCopy
   let b (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :=
     N.liftPoint (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy
-  have ends_ne (e : D.bendSubdivisionGraph.EdgeCopy) :
-      N.liftPoint e.source ≠ N.liftPoint e.target := by
+  have ends (e : D.bendSubdivisionGraph.EdgeCopy) :
+      (D.bendSegmentCopy e).start = N.liftPoint e.source ∧
+        (D.bendSegmentCopy e).finish = N.liftPoint e.target := by
     have he := N.liftRoute_endpoints D.bendSubdivisionDrawing_endpoints e
     rw [liftRoute_bendSubdivision_eq hD.1.endpoints] at he
-    exact fun h => (D.bendSegmentCopy e).start_ne_finish hD.1
-      ((Option.some.inj he.1).trans (h.trans (Option.some.inj he.2).symm))
+    exact ⟨Option.some.inj he.1, Option.some.inj he.2⟩
+  have ends_ne (e : D.bendSubdivisionGraph.EdgeCopy) :
+      N.liftPoint e.source ≠ N.liftPoint e.target := by
+    rw [← (ends e).1, ← (ends e).2]
+    exact (D.bendSegmentCopy e).start_ne_finish hD.1
   have ray_ne (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) : a i ≠ b i := by
     obtain ⟨e, _ | _⟩ := i
     · exact ends_ne e
     · exact (ends_ne e).symm
-  have hs (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
-      support (N.liftRoute i.edge) = segment (a i) (b i) := by
-    rw [bendSubdivision_liftRoute_eq_pair hD.1.endpoints, support_pair]
-    obtain ⟨e, _ | _⟩ := i
-    · rfl
-    · exact _root_.segment_symm ℝ (realPoint (N.liftPoint e.source))
-        (realPoint (N.liftPoint e.target))
   intro i hi j hj hkey
   by_contra hij
   have hv : i.vertexCopy = j.vertexCopy := hi.trans hj.symm
@@ -931,21 +919,13 @@ theorem bendSubdivisionRay_injOn {D : PeriodicDrawing G} (hD : D.IsPlanar)
         (by simpa [PeriodicGraph.Incidence.vertexCopy, hi, hj, h] using hv.symm))
     · exact hb (hi.trans hj.symm)
   have hc : EndpointContacts (a i) (b i) (a j) (b j) := by
-    intro p hp hq
-    rw [← hs i] at hp
-    rw [← hs j] at hq
-    obtain ⟨w, wi, wj, hw⟩ := isSharedEndpoint_bendSubdivision hD hG he hp hq
-    have endPoint (n : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy)
-        (h : w = n.edge.source ∨ w = n.edge.target) :
-        p = realPoint (a n) ∨ p = realPoint (b n) := by
-      have h' : p = realPoint (N.liftPoint n.edge.source) ∨
-          p = realPoint (N.liftPoint n.edge.target) :=
-        h.imp (fun he => hw.trans (congrArg (fun u => realPoint (N.liftPoint u)) he))
-          (fun he => hw.trans (congrArg (fun u => realPoint (N.liftPoint u)) he))
-      obtain ⟨e, _ | _⟩ := n
-      · exact h'
-      · exact h'.symm
-    exact ⟨endPoint i wi, endPoint j wj⟩
+    have h := BendSegmentCopy.endpointContacts_of_planar hD (D.bendSegmentCopy_injective.ne he)
+    rw [(ends i.edge).1, (ends i.edge).2, (ends j.edge).1, (ends j.edge).2] at h
+    rcases i with ⟨e, _ | _⟩ <;> rcases j with ⟨f, _ | _⟩
+    · exact h
+    · exact h.reverse_right
+    · exact h.reverse_left
+    · exact h.reverse_left.reverse_right
   have ha : a i = a j := congrArg N.liftPoint hv
   have hnj := ray_ne j
   change StraightRay.ofDisplacement (b i - a i) = StraightRay.ofDisplacement (b j - a j) at hkey
@@ -986,7 +966,7 @@ theorem bendSubdivisionEndsClockwise_length [DecidableEq V] (D : PeriodicDrawing
 
 /-- Planarity makes the clockwise order strict, including at inserted seam vertices. -/
 theorem bendSubdivisionEndsClockwise_ordered [DecidableEq V] {D : PeriodicDrawing G}
-    (hD : D.IsPlanar) (hG : G.IsWellFormed) (v : V ⊕ Bend D) :
+    (hD : D.IsPlanar) (v : V ⊕ Bend D) :
     (D.bendSubdivisionEndsClockwise v).Pairwise fun i j =>
       (D.bendSubdivisionProtoRay i).clockwiseCode <
         (D.bendSubdivisionProtoRay j).clockwiseCode := by
@@ -1017,7 +997,7 @@ theorem bendSubdivisionEndsClockwise_ordered [DecidableEq V] {D : PeriodicDrawin
   have h'' := H.liftIncidence_vertexCopy b 0
   rw [ha] at h'
   rw [hb] at h''
-  have hs := bendSubdivisionRay_injOn hD hG ⟨v, 0⟩ h' h''
+  have hs := bendSubdivisionRay_injOn hD ⟨v, 0⟩ h' h''
     (StraightRay.clockwiseCode_injective he)
   exact hn i j hi hj hij
     (congrArg (fun k : PeriodicGraph.Incidence H.EdgeCopy =>

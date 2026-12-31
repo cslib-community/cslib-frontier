@@ -49,6 +49,7 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Logspace autoreducibility of complete sets** ([#2468](https://github.com/cslib-community/cslib-frontier/issues/2468)): the full expanded 2013 paper of Glaßer, Nguyen, Reitwießner, Selman and Witek: Lemma 3.3's transfer from local self-reducibility with answer regeneration and adaptive-to-tt conversion, its bounded and many-one cases, Theorem 3.5, and Sections 4 and 5 (query bounds, separations, mitoticity, diagonalization).
   The parity-logspace application needs native path counting and complement closure.
 - **Selectivity and downward self-reducibility:** downward self-reducible sets in `PSPACE`, downward self-reducible `P`-selective sets in `P`, `≤ₚₜₜᵖ`/`≤_{n^α-tt}^p` (`α < 1`)/`≤_{btt}^p`-hardness for `NP` implying `P = NP`, and unbounded `≤ₜₜᵖ`-hardness for `NP` implying `P = UP`, `NP = RP`, and `PH = Σ₂ᴾ` are formalized; whether unbounded `≤ₜₜᵖ`-hardness of a `P`-selective set for `NP` implies `P = NP` is an open problem (Buhrman, Fortnow and Torenvliet 1997).
+- **One-bit non-immunity:** [Hemaspaandra–Torenvliet's theorem](../CslibFrontier/Computability/Complexity/Classes/Selective/OneBit.lean) gives an infinite `Π₂ᴾ/1` subset of every infinite P-selective binary language.
 - **Immunity**: core density (Orponen–Schöning), core sizes (Juedes–Lutz), and cited maximal cores remain open.
   Native polynomial-space cores (`IsPolySpaceCore`, `PSPACE`-core equivalence, decidable `PSPACE` cores, `EXPSPACE`/`TQBF` witnesses) are in [`PolySpaceCore.lean`](../CslibFrontier/Computability/Complexity/Classes/Immune/PolySpaceCore.lean); native `APT`, `IsPPrintable`, core density, dense `E`-cores, and `IsMaximalCore` are in [`CoreDensity.lean`](../CslibFrontier/Computability/Complexity/Classes/Immune/CoreDensity.lean).
   Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
@@ -74,6 +75,7 @@ Containments, separations, closure properties, complete problems and reductions 
   **Milestone completed:** [UP with a fixed WPP oracle is contained in `coC=P`](../CslibFrontier/Computability/Complexity/Classes/WPP/NonzeroGap.lean) in the encoded verifier model.
   Adaptive WPP closure remains open in the library.
 - **Native oracle counting machines:** efficient encoded oracle checking, response-access costs and oracle-machine characterizations, with resource bounds uniform over admissible oracles.
+  **Milestone completed:** [native List-machine accepting occurrence counts](../CslibFrontier/Computability/Complexity/Classes/SharpP/Oracle/NativeReplay.lean) with a polynomial clock are in `#P^A`. The existing threshold theorem then gives their binary-threshold languages in `PP^A`. One verifier works for every language oracle and is certified under arbitrary replies. The reverse verifier-to-machine direction remains open.
 
 ### Interactive proofs
 
