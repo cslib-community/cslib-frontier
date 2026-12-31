@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Dual
 public import CslibFrontier.Logics.Propositional.CSP.DictatorVsNoNotables
 public import CslibFrontier.Logics.Propositional.CSP.MaxCSP
-import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Data.Finset.ExpectPi
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -42,9 +40,9 @@ Following [O'Donnell, Theorem 7.41 and Exercise 7.29][ODonnell2014], we realize 
 Every dictator `x ↦ x i` satisfies every single check of `e3SatTest a q n`, giving perfect
 completeness `1` (`Logic.PL.CSP.satFraction_e3SatTest_dictator`). On any `g : (Fin n → Bool) → ℝ`,
 the test's value equals the exact Fourier formula of [O'Donnell, (7.7)][ODonnell2014] applied to
-`h = oddPart g` and halved onto `[1/2, 1]` (`Logic.PL.CSP.expectedSatFraction_e3SatTest`). When
-`0 < a` and `a < q`, setting `ρ = max (1 - a / q) (a / q) < 1` gives the quantitative soundness
-bound `Logic.PL.CSP.expectedSatFraction_e3SatTest_le_of_notables` and hence a
+`h = oddPart g` and halved onto `[1/2, 1]` (`Logic.PL.CSP.expectedSatFraction_e3SatTest`), yielding
+the quantitative soundness bound `Logic.PL.CSP.expectedSatFraction_e3SatTest_le_of_notables` for
+`0 < q` and `a ≤ q`. When `0 < a` and `a < q`, `max (1 - a / q) (a / q) < 1` gives a
 `(7/8 + (a / q) / 8, 1)`-Dictator-vs.-No-Notables test
 (`Logic.PL.CSP.isDictatorVsNoNotables_e3SatTest`). Choosing `1 / (k + 2) < 8 * δ` proves
 **Theorem 7.41** (`Logic.PL.CSP.exists_isDictatorVsNoNotables_e3Sat`): for every `0 < δ < 1/8`,
@@ -213,109 +211,6 @@ private theorem expect_e3SatCheck_fold {a q n : ℕ} (g : (Fin n → Bool) → �
   push_cast
   ring
 
-private theorem expect_fin_lt_ite {a q : ℕ} (hq : 0 < q) (ha : a ≤ q) (u v : ℝ) :
-    𝔼 m : Fin q, (if (m : ℕ) < a then u else v) =
-      ((a : ℝ) / q) * u + (1 - (a : ℝ) / q) * v := by
-  have hqR : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne'
-  rw [Finset.expect_eq_sum_div_card, Finset.card_univ, Fintype.card_fin, Finset.sum_ite,
-    Finset.sum_const, Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul,
-    Fin.card_filter_val_lt_of_le ha]
-  simp only [not_lt, Cslib.ForMathlib.Fin.card_filter_le_val, Nat.cast_sub ha]
-  field_simp
-
-private theorem expect_coord_oxrThird {a q : ℕ} (hq : 0 < q) (ha : a ≤ q) (pA pB pC : Bool) :
-    𝔼 x : Bool, 𝔼 y : Bool, 𝔼 m : Fin q,
-        (if pA then signVal x else 1) * (if pB then signVal y else 1) *
-          (if pC then signVal (if (m : ℕ) < a then !y else !(xor x y)) else 1) =
-      if pB = pC ∧ (pA → pC) then
-        (if pC then (if pA then -(1 - (a : ℝ) / q) else -((a : ℝ) / q)) else 1)
-      else 0 := by
-  have hsplit (x y : Bool) :
-      𝔼 m : Fin q, (if pA then signVal x else 1) * (if pB then signVal y else 1) *
-          (if pC then signVal (if (m : ℕ) < a then !y else !(xor x y)) else 1) =
-        ((a : ℝ) / q) * ((if pA then signVal x else 1) * (if pB then signVal y else 1) *
-          (if pC then signVal (!y) else 1)) +
-        (1 - (a : ℝ) / q) * ((if pA then signVal x else 1) * (if pB then signVal y else 1) *
-          (if pC then signVal (!(xor x y)) else 1)) := by
-    have hite (m : Fin q) :
-        (if pA then signVal x else 1) * (if pB then signVal y else 1) *
-          (if pC then signVal (if (m : ℕ) < a then !y else !(xor x y)) else 1) =
-        if (m : ℕ) < a then
-          (if pA then signVal x else 1) * (if pB then signVal y else 1) *
-            (if pC then signVal (!y) else 1)
-        else
-          (if pA then signVal x else 1) * (if pB then signVal y else 1) *
-            (if pC then signVal (!(xor x y)) else 1) := by
-      split_ifs <;> rfl
-    simp_rw [hite]
-    exact expect_fin_lt_ite hq ha _ _
-  simp_rw [hsplit]
-  simp only [Finset.expect_eq_sum_div_card, Finset.card_univ, Fintype.card_bool, Fintype.sum_bool,
-    Bool.not_true, Bool.not_false, Bool.xor_true, Bool.xor_false, signVal_true, signVal_false]
-  cases pA <;> cases pB <;> cases pC <;>
-    simp only [Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, true_and, and_true,
-      false_and, false_implies, true_implies, implies_true, Nat.cast_ofNat] <;> ring
-
-private theorem expect_chi_oxrThird {a q n : ℕ} (hq : 0 < q) (ha : a ≤ q)
-    (A B C : Finset (Fin n)) :
-    𝔼 x : Fin n → Bool, 𝔼 y : Fin n → Bool, 𝔼 m : Fin n → Fin q,
-        chi ℝ A x * chi ℝ B y * chi ℝ C (oxrThird a x y m) =
-      if B = C ∧ A ⊆ C then
-        (-1 : ℝ) ^ #C * (1 - (a : ℝ) / q) ^ #A * ((a : ℝ) / q) ^ #(C \ A)
-      else 0 := by
-  let φ (i : Fin n) (x y : Bool) (m : Fin q) : ℝ :=
-    (if decide (i ∈ A) then signVal x else 1) * (if decide (i ∈ B) then signVal y else 1) *
-      (if decide (i ∈ C) then signVal (if (m : ℕ) < a then !y else !(xor x y)) else 1)
-  have hpi :
-      𝔼 x : Fin n → Bool, 𝔼 y : Fin n → Bool, 𝔼 m : Fin n → Fin q,
-          chi ℝ A x * chi ℝ B y * chi ℝ C (oxrThird a x y m) =
-        ∏ i : Fin n, 𝔼 x : Bool, 𝔼 y : Bool, 𝔼 m : Fin q, φ i x y m := by
-    have hprod (x y : Fin n → Bool) (m : Fin n → Fin q) :
-        chi ℝ A x * chi ℝ B y * chi ℝ C (oxrThird a x y m) =
-          ∏ i : Fin n, φ i (x i) (y i) (m i) := by
-      simp only [φ, chi_eq_prod_signVal, oxrThird, Finset.prod_mul_distrib,
-        Finset.prod_ite_mem, Finset.univ_inter, decide_eq_true_eq]
-    let e : ((Fin n → Bool) × (Fin n → Bool) × (Fin n → Fin q)) ≃
-        (Fin n → Bool × Bool × Fin q) :=
-      { toFun := fun t i => (t.1 i, t.2.1 i, t.2.2 i)
-        invFun := fun f => (fun i => (f i).1, fun i => (f i).2.1, fun i => (f i).2.2)
-        left_inv := fun ⟨_, _, _⟩ => rfl
-        right_inv := fun _ => rfl }
-    simp_rw [hprod]
-    rw [show (𝔼 x : Fin n → Bool, 𝔼 y : Fin n → Bool, 𝔼 m : Fin n → Fin q,
-            ∏ i : Fin n, φ i (x i) (y i) (m i)) =
-          𝔼 t : (Fin n → Bool) × (Fin n → Bool) × (Fin n → Fin q),
-            ∏ i : Fin n, φ i (t.1 i) (t.2.1 i) (t.2.2 i) by simp only [Fintype.expect_prod_type],
-      Fintype.expect_equiv e (fun t => ∏ i, φ i (t.1 i) (t.2.1 i) (t.2.2 i))
-        (fun f => ∏ i, φ i (f i).1 (f i).2.1 (f i).2.2) (fun _ => rfl),
-      ← Cslib.ForMathlib.Fintype.prod_expect (g := fun i (v : Bool × Bool × Fin q) =>
-        φ i v.1 v.2.1 v.2.2)]
-    exact Finset.prod_congr rfl fun i _ => by simp only [Fintype.expect_prod_type]
-  rw [hpi]
-  simp_rw [φ, expect_coord_oxrThird hq ha]
-  by_cases hBC : B = C ∧ A ⊆ C
-  · rw [ite_eq_left hBC]
-    rcases hBC with ⟨rfl, hAC⟩
-    rw [Finset.prod_congr rfl (fun i _ => by
-        simp only [true_and, decide_eq_true_eq]
-        rw [ite_eq_left (fun hi => hAC hi)]),
-      ← Finset.prod_filter, Finset.filter_mem_eq_inter, Finset.univ_inter,
-      ← Finset.prod_sdiff hAC, Finset.prod_congr rfl (fun i hi =>
-        ite_eq_right (Finset.mem_sdiff.mp hi).2),
-      Finset.prod_congr rfl (fun i hi => ite_eq_left hi), Finset.prod_const, Finset.prod_const,
-      show -(1 - (a : ℝ) / q) = (-1 : ℝ) * (1 - (a : ℝ) / q) by ring,
-      show -((a : ℝ) / q) = (-1 : ℝ) * ((a : ℝ) / q) by ring, mul_pow, mul_pow,
-      ← Finset.card_sdiff_add_card_eq_card hAC, pow_add]
-    ring
-  · rw [ite_eq_right hBC]
-    obtain ⟨i, hi⟩ : ∃ i : Fin n, ¬(decide (i ∈ B) = decide (i ∈ C) ∧
-        (decide (i ∈ A) = true → decide (i ∈ C) = true)) := by
-      by_contra hall
-      push Not at hall
-      refine hBC ⟨Finset.ext fun i => by simpa using (hall i).1,
-        fun i hi => by simpa using (hall i).2 (by simpa using hi)⟩
-    exact Finset.prod_eq_zero (Finset.mem_univ i) (ite_eq_right hi)
-
 private theorem expect_oxrThird_mul_mul {a q n : ℕ} (hq : 0 < q) (ha : a ≤ q)
     (f₁ f₂ f₃ : (Fin n → Bool) → ℝ) :
     let δ : ℝ := (a : ℝ) / q
@@ -325,61 +220,58 @@ private theorem expect_oxrThird_mul_mul {a q n : ℕ} (hq : 0 < q) (ha : a ≤ q
         ∑ J ∈ S.powerset, (-1 : ℝ) ^ #S * (1 - δ) ^ #J * δ ^ #(S \ J) *
           fourierCoeff f₁ J := by
   intro δ
-  have hexp (x y : Fin n → Bool) (m : Fin n → Fin q) :
-      f₁ x * f₂ y * f₃ (oxrThird a x y m) =
-        ∑ A : Finset (Fin n), ∑ B : Finset (Fin n), ∑ C : Finset (Fin n),
-          (fourierCoeff f₁ A * fourierCoeff f₂ B * fourierCoeff f₃ C) *
-            (chi ℝ A x * chi ℝ B y * chi ℝ C (oxrThird a x y m)) := by
-    conv_lhs => rw [← sum_fourierCoeff_mul_chi f₁ x, ← sum_fourierCoeff_mul_chi f₂ y,
-      ← sum_fourierCoeff_mul_chi f₃ (oxrThird a x y m)]
-    rw [Finset.sum_mul_sum, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun A _ => ?_
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun B _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun C _ => by ring
-  simp_rw [hexp, Finset.expect_sum_comm]
-  have hterm (A B C : Finset (Fin n)) :
-      (𝔼 x : Fin n → Bool, 𝔼 y : Fin n → Bool, 𝔼 m : Fin n → Fin q,
-        (fourierCoeff f₁ A * fourierCoeff f₂ B * fourierCoeff f₃ C) *
-          (chi ℝ A x * chi ℝ B y * chi ℝ C (oxrThird a x y m))) =
-      (fourierCoeff f₁ A * fourierCoeff f₂ B * fourierCoeff f₃ C) *
-        if B = C ∧ A ⊆ C then (-1 : ℝ) ^ #C * (1 - δ) ^ #A * δ ^ #(C \ A) else 0 := by
-    simp_rw [← Finset.mul_expect (a := fourierCoeff f₁ A * fourierCoeff f₂ B * fourierCoeff f₃ C)]
-    rw [expect_chi_oxrThird hq ha]
-  simp_rw [hterm]
-  conv_lhs =>
-    arg 2
-    ext A
-    rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun S _ => ?_
-  rw [Finset.sum_comm]
-  have hdiag (B : Finset (Fin n)) :
-      (∑ A : Finset (Fin n),
-        fourierCoeff f₁ A * fourierCoeff f₂ B * fourierCoeff f₃ S *
-          if B = S ∧ A ⊆ S then (-1 : ℝ) ^ #S * (1 - δ) ^ #A * δ ^ #(S \ A) else 0) =
-      if B = S then
-        fourierCoeff f₂ S * fourierCoeff f₃ S *
-          ∑ J ∈ S.powerset, (-1 : ℝ) ^ #S * (1 - δ) ^ #J * δ ^ #(S \ J) *
-            fourierCoeff f₁ J
-      else 0 := by
-    split_ifs with hBS
-    · subst hBS
-      rw [Finset.mul_sum]
-      have hflt : Finset.univ.filter (fun A : Finset (Fin n) => A ⊆ B) = B.powerset := by
-        ext A
-        simp
-      rw [← hflt, Finset.sum_filter]
-      refine Finset.sum_congr rfl fun A _ => ?_
-      by_cases hAS : A ⊆ B
-      · simp only [hAS, and_self, ↓reduceIte]
+  let mask (x P : Fin n → Bool) : Fin n → Bool := fun i => !x i || P i
+  have hoxr (x y : Fin n → Bool) (m : Fin n → Fin q) :
+      oxrThird a x y m = y + mask x (fun i => decide ((m i : ℕ) < a)) := by
+    ext i
+    simp only [oxrThird, mask, Pi.add_apply, Bool.add_eq_xor]
+    split_ifs with h <;> cases x i <;> cases y i <;> simp [h]
+  have hber (x : Fin n → Bool) (S : Finset (Fin n)) :
+      bernoulliAverage δ (fun P => chi ℝ S (mask x P)) =
+        ∑ J ∈ S.powerset, (-1 : ℝ) ^ #S * (1 - δ) ^ #J * δ ^ #(S \ J) * chi ℝ J x := by
+    have hchi (P : Fin n → Bool) :
+        chi ℝ S (mask x P) = ∏ i : Fin n, if i ∈ S then signVal (!x i || P i) else 1 := by
+      simp only [chi_eq_prod_signVal, mask, Finset.prod_ite_mem, Finset.univ_inter]
+    simp_rw [hchi]
+    rw [bernoulliAverage_prod δ (fun i b => if i ∈ S then signVal (!x i || b) else 1)]
+    have hcoord (i : Fin n) :
+        ((1 - δ) * (if i ∈ S then signVal (!x i || false) else 1) +
+          δ * (if i ∈ S then signVal (!x i || true) else 1)) =
+        if i ∈ S then (-1 : ℝ) * ((1 - δ) * signVal (x i) + δ) else 1 := by
+      split_ifs
+      · simp only [Bool.or_false, Bool.or_true, signVal_not, signVal_true]
         ring
-      · simp [hAS]
-    · exact Finset.sum_eq_zero fun A _ => by simp [hBS]
-  simp_rw [hdiag]
-  rw [Finset.sum_ite_eq' Finset.univ S]
-  simp
+      · ring
+    simp_rw [hcoord, Finset.prod_ite_mem, Finset.univ_inter, Finset.prod_mul_distrib,
+      Finset.prod_const, Finset.prod_add, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun J _ => ?_
+    simp only [Finset.prod_mul_distrib, Finset.prod_const, ← chi_eq_prod_signVal]
+    ring
+  have hinner (x : Fin n → Bool) :
+      𝔼 y : Fin n → Bool, 𝔼 m : Fin n → Fin q, f₁ x * f₂ y * f₃ (oxrThird a x y m) =
+        ∑ S : Finset (Fin n), fourierCoeff f₂ S * fourierCoeff f₃ S *
+          ∑ J ∈ S.powerset, (-1 : ℝ) ^ #S * (1 - δ) ^ #J * δ ^ #(S \ J) *
+            (f₁ x * chi ℝ J x) := by
+    have hm (y : Fin n → Bool) :
+        𝔼 m : Fin n → Fin q, f₁ x * f₂ y * f₃ (oxrThird a x y m) =
+          bernoulliAverage δ fun P => f₁ x * f₂ y * f₃ (y + mask x P) := by
+      simp_rw [hoxr]
+      exact expect_fin_lt_eq_bernoulliAverage hq ha fun P => f₁ x * f₂ y * f₃ (y + mask x P)
+    simp_rw [hm]
+    rw [← bernoulliAverage_expect_comm Finset.univ δ
+      (fun P y => f₁ x * f₂ y * f₃ (y + mask x P))]
+    have hy (P : Fin n → Bool) :
+        𝔼 y : Fin n → Bool, f₁ x * f₂ y * f₃ (y + mask x P) =
+          ∑ S : Finset (Fin n), (f₁ x * fourierCoeff f₂ S * fourierCoeff f₃ S) *
+            chi ℝ S (mask x P) := by
+      simp_rw [mul_assoc, ← Finset.mul_expect, expect_mul_eq_sum_fourierCoeff_mul,
+        fourierCoeff_comp_add, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun S _ => by ring
+    simp_rw [hy, bernoulliAverage_sum, bernoulliAverage_const_mul, hber, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun S _ => Finset.sum_congr rfl fun J _ => by ring
+  simp_rw [hinner, Finset.expect_sum_comm, ← Finset.mul_expect, Finset.expect_sum_comm,
+    ← Finset.mul_expect]
+  rfl
 
 /-- **Exact Fourier formula for Håstad's 3-OR test** [O'Donnell, (7.7)][ODonnell2014]: on any
 real function `g`, writing `h = oddPart g` and `δ = a / q`, the test's value is
@@ -430,117 +322,83 @@ theorem expectedSatFraction_e3SatTest {a q n : ℕ} (hq : 0 < q) (ha : a ≤ q)
   rw [h1, hpair, htriple]
   ring
 
-private theorem oxr_inner_le_large {n t : ℕ} {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ < 1)
+private theorem oxr_inner_le_large {n t : ℕ} {δ : ℝ} (hδ : 0 ≤ δ) (hδ1 : δ ≤ 1)
     {h : (Fin n → Bool) → ℝ} (hparseval : ∑ J : Finset (Fin n), fourierCoeff h J ^ 2 ≤ 1)
     {S : Finset (Fin n)} (hSt : t < #S) :
     ∑ J ∈ S.powerset, ((1 - δ) ^ #J * δ ^ #(S \ J)) * |fourierCoeff h J| ≤
       √(max (1 - δ) δ ^ t) := by
   let w (J : Finset (Fin n)) : ℝ := (1 - δ) ^ #J * δ ^ #(S \ J)
-  have hw_nn : ∀ J, 0 ≤ w J := fun J => mul_nonneg (pow_nonneg (by linarith) _) (pow_nonneg hδ.le _)
-  have hw_sum : ∑ J ∈ S.powerset, w J = 1 := by
-    simpa only [w, Finset.prod_const, sub_add_cancel, one_pow] using
-      (Finset.prod_add (fun _ => 1 - δ) (fun _ => δ) S).symm
-  have hcs : (∑ J ∈ S.powerset, w J * |fourierCoeff h J|) ^ 2 ≤
-      ∑ J ∈ S.powerset, w J * fourierCoeff h J ^ 2 := by
-    have hcs0 := Finset.sum_mul_sq_le_sq_mul_sq S.powerset
-      (fun J => √(w J)) (fun J => √(w J) * |fourierCoeff h J|)
-    have hl : (∑ J ∈ S.powerset, √(w J) * (√(w J) * |fourierCoeff h J|)) =
-        ∑ J ∈ S.powerset, w J * |fourierCoeff h J| :=
-      Finset.sum_congr rfl fun J _ => by rw [← mul_assoc, Real.mul_self_sqrt (hw_nn J)]
-    have hr1 : (∑ J ∈ S.powerset, √(w J) ^ 2) = 1 := by
-      rw [Finset.sum_congr rfl fun J _ => Real.sq_sqrt (hw_nn J), hw_sum]
-    have hr2 : (∑ J ∈ S.powerset, (√(w J) * |fourierCoeff h J|) ^ 2) =
-        ∑ J ∈ S.powerset, w J * fourierCoeff h J ^ 2 :=
-      Finset.sum_congr rfl fun J _ => by rw [mul_pow, Real.sq_sqrt (hw_nn J), sq_abs]
-    simpa only [hl, hr1, hr2, one_mul] using hcs0
-  have hmax0 : 0 ≤ max (1 - δ) δ := le_max_of_le_right hδ.le
-  have hmax1 : max (1 - δ) δ ≤ 1 := max_le (by linarith) hδ1.le
-  have hbd : ∑ J ∈ S.powerset, w J * fourierCoeff h J ^ 2 ≤ max (1 - δ) δ ^ t := by
-    calc _ ≤ ∑ J ∈ S.powerset, max (1 - δ) δ ^ #S * fourierCoeff h J ^ 2 := by
-          refine Finset.sum_le_sum fun J hJ => mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)
-          have hcard : #J + #(S \ J) = #S := by
-            rw [add_comm]
-            exact Finset.card_sdiff_add_card_eq_card (Finset.mem_powerset.mp hJ)
-          have hpow := mul_le_mul
-            (pow_le_pow_left₀ (by linarith) (le_max_left (1 - δ) δ) #J)
-            (pow_le_pow_left₀ hδ.le (le_max_right (1 - δ) δ) #(S \ J))
-            (pow_nonneg hδ.le _) (pow_nonneg hmax0 _)
-          rwa [← pow_add, hcard] at hpow
-      _ = max (1 - δ) δ ^ #S * ∑ J ∈ S.powerset, fourierCoeff h J ^ 2 := by rw [← Finset.mul_sum]
-      _ ≤ max (1 - δ) δ ^ #S * 1 := mul_le_mul_of_nonneg_left
-          ((Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans hparseval)
-          (pow_nonneg hmax0 _)
-      _ ≤ max (1 - δ) δ ^ t := by
-          rw [mul_one]
-          exact pow_le_pow_of_le_one hmax0 hmax1 hSt.le
-  exact Real.le_sqrt_of_sq_le (hcs.trans hbd)
+  have hmax0 : 0 ≤ max (1 - δ) δ := le_max_of_le_right hδ
+  have hw_le : ∑ J ∈ S.powerset, w J ^ 2 ≤ max (1 - δ) δ ^ t := by
+    have hw2 : ∑ J ∈ S.powerset, w J ^ 2 = ((1 - δ) ^ 2 + δ ^ 2) ^ #S := by
+      rw [← Finset.prod_const, Finset.prod_add]
+      exact Finset.sum_congr rfl fun J _ => by
+        simp only [w, mul_pow, Finset.prod_const, ← pow_mul, mul_comm 2]
+    rw [hw2]
+    exact (pow_le_pow_left₀ (by positivity)
+      (by nlinarith [le_max_left (1 - δ) δ, le_max_right (1 - δ) δ]) #S).trans
+      (pow_le_pow_of_le_one hmax0 (max_le (by linarith) hδ1) hSt.le)
+  have hf_le : ∑ J ∈ S.powerset, |fourierCoeff h J| ^ 2 ≤ 1 := by
+    simpa only [sq_abs] using
+      (Finset.sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans hparseval
+  exact Real.le_sqrt_of_sq_le ((Finset.sum_mul_sq_le_sq_mul_sq S.powerset w _).trans
+    ((mul_le_mul hw_le hf_le (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+      (pow_nonneg hmax0 _)).trans_eq (mul_one _)))
 
-private theorem oxr_inner_le_small {n t : ℕ} {δ ε : ℝ} (hδ : 0 < δ) (hδ1 : δ < 1)
+private theorem oxr_inner_le_small {n t : ℕ} {δ ε : ℝ} (hδ : 0 ≤ δ) (hδ1 : δ ≤ 1)
     (hε : 0 ≤ ε) (hε1 : ε < 1) {g : (Fin n → Bool) → ℝ}
     (hinf : ∀ i, stableInfluence (1 - ε) i g ≤ ε) {S : Finset (Fin n)} (hSt : #S ≤ t) :
     ∑ J ∈ S.powerset, ((1 - δ) ^ #J * δ ^ #(S \ J)) * |fourierCoeff (oddPart g) J| ≤
       √(ε / (1 - ε) ^ t) := by
-  have hw_nn : ∀ J, 0 ≤ (1 - δ) ^ #J * δ ^ #(S \ J) := fun J =>
-    mul_nonneg (pow_nonneg (by linarith) _) (pow_nonneg hδ.le _)
   have hw_sum : ∑ J ∈ S.powerset, (1 - δ) ^ #J * δ ^ #(S \ J) = 1 := by
     simpa only [Finset.prod_const, sub_add_cancel, one_pow] using
       (Finset.prod_add (fun _ => 1 - δ) (fun _ => δ) S).symm
-  have hle : ∀ J ∈ S.powerset, |fourierCoeff (oddPart g) J| ≤ √(ε / (1 - ε) ^ t) := by
-    intro J hJ
+  have hle (J : Finset (Fin n)) (hJ : J ∈ S.powerset) :
+      |fourierCoeff (oddPart g) J| ≤ √(ε / (1 - ε) ^ t) := by
     by_cases hJ0 : J = ∅
-    · subst hJ0
-      have h0 := fourierCoeff_oddPart g ∅
-      simp only [Finset.card_empty, Nat.not_odd_zero, ↓reduceIte] at h0
-      rw [h0, abs_zero]
-      exact Real.sqrt_nonneg _
+    · rw [hJ0, fourierCoeff_oddPart]
+      simp [Real.sqrt_nonneg]
     · obtain ⟨i, hi⟩ := Finset.ne_empty_iff_nonempty.mp hJ0
-      have hJt : #J - 1 ≤ t := by
-        have hJS : #J ≤ #S := Finset.card_le_card (Finset.mem_powerset.mp hJ)
-        omega
+      have hJt : #J - 1 ≤ t := Nat.sub_le_of_le_add
+        ((Finset.card_le_card (Finset.mem_powerset.mp hJ)).trans (hSt.trans (Nat.le_succ t)))
       have hodd_le : fourierCoeff (oddPart g) J ^ 2 ≤ fourierCoeff g J ^ 2 := by
         rw [fourierCoeff_oddPart]
-        split_ifs
-        · exact le_rfl
-        · simp [sq_nonneg]
-      have hsi : (1 - ε) ^ t * fourierCoeff (oddPart g) J ^ 2 ≤ ε :=
-        (mul_le_mul (pow_le_pow_of_le_one (by linarith) (by linarith) hJt) hodd_le
+        split_ifs <;> simp [sq_nonneg]
+      have hsi : (1 - ε) ^ t * |fourierCoeff (oddPart g) J| ^ 2 ≤ ε := by
+        rw [sq_abs]
+        exact (mul_le_mul (pow_le_pow_of_le_one (by linarith) (by linarith) hJt) hodd_le
           (sq_nonneg _) (pow_nonneg (by linarith) _)).trans
           ((pow_mul_fourierCoeff_sq_le_stableInfluence (by linarith) hi g).trans (hinf i))
-      rw [← sq_abs] at hsi
       exact Real.le_sqrt_of_sq_le ((le_div_iff₀ (pow_pos (by linarith) t)).mpr (by linarith))
   calc ∑ J ∈ S.powerset, ((1 - δ) ^ #J * δ ^ #(S \ J)) * |fourierCoeff (oddPart g) J|
       ≤ ∑ J ∈ S.powerset, ((1 - δ) ^ #J * δ ^ #(S \ J)) * √(ε / (1 - ε) ^ t) :=
-        Finset.sum_le_sum fun J hJ => mul_le_mul_of_nonneg_left (hle J hJ) (hw_nn J)
-    _ = (∑ J ∈ S.powerset, (1 - δ) ^ #J * δ ^ #(S \ J)) * √(ε / (1 - ε) ^ t) := by
-        rw [← Finset.sum_mul]
-    _ = √(ε / (1 - ε) ^ t) := by rw [hw_sum, one_mul]
+        Finset.sum_le_sum fun J hJ => mul_le_mul_of_nonneg_left (hle J hJ)
+          (mul_nonneg (pow_nonneg (by linarith) _) (pow_nonneg hδ _))
+    _ = √(ε / (1 - ε) ^ t) := by rw [← Finset.sum_mul, hw_sum, one_mul]
 
 /-- **Quantitative soundness bound for Håstad's 3-OR test**
-[O'Donnell, Exercise 7.29(c)][ODonnell2014]: for `0 < a < q`, any truncation degree `t`, and any
-`g : (Fin n → Bool) → [-1, 1]` whose `(1 - ε)`-stable influences are at most `ε` (`0 ≤ ε < 1`),
+[O'Donnell, Exercise 7.29(c)][ODonnell2014]: for `0 < q`, `a ≤ q`, any truncation degree `t`, and
+any `g : (Fin n → Bool) → [-1, 1]` whose `(1 - ε)`-stable influences are at most `ε` (`0 ≤ ε < 1`),
 `e3SatTest a q n` accepts `g` with probability at most
 `7/8 + (a / q) / 8 + (√(max (1 - a / q) (a / q) ^ t) + √(ε / (1 - ε) ^ t)) / 8`. -/
-theorem expectedSatFraction_e3SatTest_le_of_notables {a q n t : ℕ} (ha : 0 < a) (haq : a < q)
+theorem expectedSatFraction_e3SatTest_le_of_notables {a q n t : ℕ} (hq : 0 < q) (ha : a ≤ q)
     {ε : ℝ} (hε : 0 ≤ ε) (hε1 : ε < 1) {g : (Fin n → Bool) → ℝ} (hg : ∀ x, |g x| ≤ 1)
     (hinf : ∀ i, stableInfluence (1 - ε) i g ≤ ε) :
     let δ : ℝ := (a : ℝ) / q
     (e3SatTest a q n).expectedSatFraction e3SatSem g ≤
       7 / 8 + δ / 8 + (√(max (1 - δ) δ ^ t) + √(ε / (1 - ε) ^ t)) / 8 := by
   intro δ
-  have hq : 0 < q := by omega
-  have hqR : (0 : ℝ) < q := Nat.cast_pos.2 hq
-  have hδ : 0 < δ := div_pos (Nat.cast_pos.2 ha) hqR
-  have hδ1 : δ < 1 := (div_lt_one hqR).mpr (Nat.cast_lt.mpr haq)
-  rw [expectedSatFraction_e3SatTest hq haq.le]
+  have hδ : 0 ≤ δ := by positivity
+  have hδ1 : δ ≤ 1 := (div_le_one (Nat.cast_pos.2 hq)).mpr (Nat.cast_le.mpr ha)
+  rw [expectedSatFraction_e3SatTest hq ha]
   set h := oddPart g
-  have hh : ∀ x, |h x| ≤ 1 := fun x => by
-    have h1 := hg x
-    have h2 := hg (fun i => !x i)
-    rw [abs_le] at h1 h2 ⊢
-    simp only [h, oddPart_apply]
-    constructor <;> linarith
   have hparseval : ∑ S : Finset (Fin n), fourierCoeff h S ^ 2 ≤ 1 :=
-    sum_fourierCoeff_sq_le_one_of_abs_le_one hh Finset.univ
+    sum_fourierCoeff_sq_le_one_of_abs_le_one (fun x => by
+      have h1 := abs_le.1 (hg x)
+      have h2 := abs_le.1 (hg fun i => !x i)
+      rw [abs_le]
+      simp only [h, oddPart_apply]
+      constructor <;> linarith) Finset.univ
   have hstab : -noiseStability (-δ) h ≤ δ := by
     rw [noiseStability_eq_sum, ← Finset.sum_neg_distrib]
     calc ∑ S : Finset (Fin n), -((-δ) ^ #S * fourierCoeff h S ^ 2)
@@ -550,12 +408,11 @@ theorem expectedSatFraction_e3SatTest_le_of_notables {a q n t : ℕ} (ha : 0 < a
           · have hpos : 1 ≤ #S := Nat.one_le_iff_ne_zero.mpr (fun h0 => by simp [h0] at hS)
             rw [neg_pow, hS.neg_one_pow, neg_one_mul, neg_mul, neg_neg]
             exact mul_le_mul_of_nonneg_right
-              (by simpa only [pow_one] using pow_le_pow_of_le_one hδ.le hδ1.le hpos) (sq_nonneg _)
-          · have h0 : fourierCoeff h S = 0 := by simp [h, fourierCoeff_oddPart, hS]
-            simp [h0]
-      _ = δ * ∑ S : Finset (Fin n), fourierCoeff h S ^ 2 := by rw [← Finset.mul_sum]
-      _ ≤ δ * 1 := mul_le_mul_of_nonneg_left hparseval hδ.le
-      _ = δ := mul_one _
+              (by simpa only [pow_one] using pow_le_pow_of_le_one hδ hδ1 hpos) (sq_nonneg _)
+          · simp [show fourierCoeff h S = 0 by simp [h, fourierCoeff_oddPart, hS]]
+      _ ≤ δ := by
+          rw [← Finset.mul_sum]
+          exact (mul_le_mul_of_nonneg_left hparseval hδ).trans_eq (mul_one _)
   have hthird : -(∑ S : Finset (Fin n), fourierCoeff h S ^ 2 *
         ∑ J ∈ S.powerset, (-1 : ℝ) ^ #S * (1 - δ) ^ #J * δ ^ #(S \ J) * fourierCoeff h J) ≤
       √(max (1 - δ) δ ^ t) + √(ε / (1 - ε) ^ t) :=
@@ -570,7 +427,7 @@ theorem expectedSatFraction_e3SatTest_le_of_notables {a q n t : ℕ} (ha : 0 < a
               (Finset.sum_congr rfl fun J _ => by
                 rw [abs_mul, abs_mul, abs_mul, abs_pow, abs_neg, abs_one, one_pow, one_mul,
                   abs_of_nonneg (pow_nonneg (by linarith) _),
-                  abs_of_nonneg (pow_nonneg hδ.le _)])) (sq_nonneg _))
+                  abs_of_nonneg (pow_nonneg hδ _)])) (sq_nonneg _))
       _ ≤ ∑ S : Finset (Fin n), fourierCoeff h S ^ 2 *
             (√(max (1 - δ) δ ^ t) + √(ε / (1 - ε) ^ t)) :=
           Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_left (by
@@ -579,11 +436,9 @@ theorem expectedSatFraction_e3SatTest_le_of_notables {a q n t : ℕ} (ha : 0 < a
                 (le_add_of_nonneg_right (Real.sqrt_nonneg _))
             · exact (oxr_inner_le_small hδ hδ1 hε hε1 hinf (Nat.le_of_not_lt hSt)).trans
                 (le_add_of_nonneg_left (Real.sqrt_nonneg _))) (sq_nonneg _)
-      _ = (∑ S : Finset (Fin n), fourierCoeff h S ^ 2) *
-            (√(max (1 - δ) δ ^ t) + √(ε / (1 - ε) ^ t)) := by rw [← Finset.sum_mul]
-      _ ≤ 1 * (√(max (1 - δ) δ ^ t) + √(ε / (1 - ε) ^ t)) :=
-          mul_le_mul_of_nonneg_right hparseval (by positivity)
-      _ = √(max (1 - δ) δ ^ t) + √(ε / (1 - ε) ^ t) := one_mul _
+      _ ≤ √(max (1 - δ) δ ^ t) + √(ε / (1 - ε) ^ t) := by
+          rw [← Finset.sum_mul]
+          exact (mul_le_mul_of_nonneg_right hparseval (by positivity)).trans_eq (one_mul _)
   linarith
 
 private theorem tendsto_oxrErr {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) :
@@ -632,7 +487,7 @@ theorem isDictatorVsNoNotables_e3SatTest {a q : ℕ} (ha : 0 < a) (haq : a < q) 
   split_ifs with hε1
   · rw [← sub_le_iff_le_add']
     refine le_ciInf fun t => ?_
-    linarith [expectedSatFraction_e3SatTest_le_of_notables (t := t) ha haq hε.le hε1 hg hinf]
+    linarith [expectedSatFraction_e3SatTest_le_of_notables (t := t) hq haq.le hε.le hε1 hg hinf]
   · have h1 := (expectedSatFraction_mem_Icc e3SatSem hg (e3SatTest a q n)).2
     linarith
 
