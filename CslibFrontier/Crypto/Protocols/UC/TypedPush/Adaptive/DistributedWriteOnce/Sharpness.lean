@@ -364,17 +364,12 @@ private theorem eval_corruptSubParty1_real (mem : UC.PartyMemory) (κ : ℕ) (z 
     (UC.adaptiveExec .adaptive (UC.composeAdaptive ρWO φWO)
       (UC.adaptiveHybridSim .adaptive (fun _ => ∅) (badNoSyncSim1 mem))
       corruptSubPartyEnv1 κ z).eval = PMF.pure true := by
-  let ρWO := unitHybrid1.toWriteOnceAdaptiveHybrid mem
-  let φWO := unitProto1.toWriteOnceAdaptive mem
+  intro ρWO φWO
   obtain ⟨rs₀, hrs₀, hcor₀, hsub₀⟩ := unitComp1_init_pure mem κ
   let M := UC.adaptiveExecMachine .adaptive (UC.composeAdaptive ρWO φWO)
     (UC.adaptiveHybridSim .adaptive (fun _ => ∅) (badNoSyncSim1 mem)) κ
-  have hinit : M.init = pure (((), ∅), rs₀) := by
-    dsimp only [M, UC.adaptiveExecMachine, UC.Machine.comp, UC.liftAdaptiveAdversary,
-      UC.Machine.liftRight, UC.adaptiveHybridSim, UC.adaptiveHybridSimMachine, badNoSyncSim1]
-    rw [show (UC.adaptiveRouter .adaptive (UC.composeAdaptive ρWO φWO) κ ∅).init = pure rs₀
-      from hrs₀]
-    rfl
+  have hinit : M.init = pure (((), ∅), rs₀) :=
+    (congrArg (· >>= fun rs => pure (((), ∅), rs)) hrs₀).trans (pure_bind _ _)
   let rs₁ : UC.AdaptiveRouterState ((UC.composeAdaptive ρWO φWO).machine κ).State U1View 1 :=
     ⟨(UC.composeAdaptive ρWO φWO).onCorrupt κ 0 rs₀.inner, insert 0 rs₀.corrupted, rs₀.trace⟩
   obtain ⟨_, h1⟩ : ∃ rep, (M.handle (.inr (.corrupt 0))).run (((), ∅), rs₀) =
@@ -427,11 +422,11 @@ private theorem absorb_corruptSubPartyEnv1 (mem : UC.PartyMemory) (κ : ℕ) (z 
   refine bind_congr fun _ => ?_
   let sA₁ : M_abs.State := ⟨ρWO.onCorrupt κ 0 sA₀.inner, insert 0 ∅, sA₀.trace⟩
   have hq2 : (M_abs.handle (.inr (.net (.inr (.inl (0, ())))))).run sA₁ =
-      (fun r => (UC.AdaptiveNetR.net (Sum.inr (UC.AdaptiveNetR.toRoutedNetR r)), sA₁)) <$>
+      (fun r => (.net (.inr (UC.AdaptiveNetR.toRoutedNetR r)), sA₁)) <$>
         ProbOracleComp.query
           (spec := UC.adaptiveExecSpec 1 Unit Unit (UC.AdaptiveNetQ 1 Unit Unit)
             (UC.AdaptiveNetR Unit Unit (UC.DistributedWriteOnceView Unit Unit Unit)))
-          (Sum.inr (.party 0 ())) := rfl
+          (.inr (.party 0 ())) := rfl
   refine (congrArg (Prod.fst <$> ·) ((M_abs.runFrom_bind _ _ sA₁).trans
     (congrArg (· >>= _) ((M_abs.runFrom_query _ sA₁).trans hq2)))).trans ?_
   rw [bind_map_left, map_bind]
@@ -448,10 +443,8 @@ private theorem eval_corruptSubParty1_ideal (mem : UC.PartyMemory) (κ : ℕ) (z
   intro ρWO φWO
   obtain ⟨rs₀, hrs₀, hcor₀⟩ := unitProto1_init_pure mem κ
   let M := UC.adaptiveExecMachine .adaptive φWO (badNoSyncSim1 mem) κ
-  have hinit : M.init = pure ((), rs₀) := by
-    dsimp only [M, UC.adaptiveExecMachine, UC.Machine.comp, UC.liftAdaptiveAdversary,
-      UC.Machine.liftRight, badNoSyncSim1]
-    rw [show (UC.adaptiveRouter .adaptive φWO κ ∅).init = pure rs₀ from hrs₀]; rfl
+  have hinit : M.init = pure ((), rs₀) :=
+    (congrArg (· >>= fun rs => pure ((), rs)) hrs₀).trans (pure_bind _ _)
   have h2 : (M.handle (.inr (.party 0 ()))).run ((), rs₀) = pure (.party none, ((), rs₀)) := by
     uc_norm [M, UC.adaptiveExecMachine, UC.Machine.comp, UC.liftAdaptiveAdversary,
       UC.Machine.liftRight, badNoSyncSim1, UC.adaptiveRouter, StateT.run, hcor₀,
