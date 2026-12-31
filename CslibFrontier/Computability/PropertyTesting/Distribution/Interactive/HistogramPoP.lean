@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessCollision
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Interactive.LabelInvariant
 public import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityCollision
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.IID.Event
@@ -32,9 +33,9 @@ This module formalizes four reusable verification constructions for label-invari
 distribution properties on top of `Cslib.DistributionTesting.Interactive`:
 
 1. **Support-size MA verification (`supportSizeLe`, `supportSizeMAVerifier`)**: verifying
-   `supportCard p ≤ S` with `O(S log n)` proof bits (`hasCommBound_finFun`), `O(1 / ε)` samples,
-   perfect completeness `1`, and soundness `≤ 1 / 3` (`isMADistTester_supportSizeMAVerifier`,
-   `exists_supportSizeMAVerifier`).
+   `p.support.Finite ∧ p.support.ncard ≤ S` with `O(S log n)` proof bits (`hasCommBound_finFun`),
+   `O(1 / ε)` samples, perfect completeness `1`, and soundness `≤ 1 / 3`
+   (`isMADistTester_supportSizeMAVerifier`, `exists_supportSizeMAVerifier`).
 2. **Flat-uniformity MA verification (`flatUniformProperty`, `flatUniformMAVerifier`)**: verifying
    that `p` is uniform on an unknown `S`-element subset using `O(S log n)` proof bits and
    `O(√S / ε²)` samples by combining support membership checking with
@@ -120,14 +121,15 @@ universe u
 
 /-! ### Support-size MA verification -/
 
-/-- Distributions on `α` whose support has cardinality at most `S`. -/
-@[expose] def supportSizeLe (α : Type u) [Fintype α] (S : ℕ) : Set (PMF α) :=
-  {p | supportCard p ≤ S}
+/-- Distributions on `α` with finite support of cardinality at most `S`. -/
+@[expose] def supportSizeLe (α : Type u) (S : ℕ) : Set (PMF α) :=
+  {p | p.support.Finite ∧ p.support.ncard ≤ S}
 
 /-- Bounded support size is a label-invariant distribution property. -/
-theorem isLabelInvariant_supportSizeLe (α : Type u) [Fintype α] (S : ℕ) :
+theorem isLabelInvariant_supportSizeLe (α : Type u) (S : ℕ) :
     IsLabelInvariant (supportSizeLe α S) :=
-  isLabelInvariant_supportCard (· ≤ S)
+  fun p ⟨hfin, hcard⟩ σ =>
+    ⟨PMF.support_map σ p ▸ hfin.image σ, isLabelInvariant_supportCard (· ≤ S) p hcard σ⟩
 
 /-- Cardinality bound for `m`-tuples of elements in `α` in terms of `Nat.clog 2 |α|`. -/
 private theorem card_finFun_le_pow_clog (α : Type) [Fintype α] (m : ℕ) :
@@ -189,8 +191,11 @@ private theorem toOuterMeasure_le_one_sub_of_farFrom_supportSizeLe {α : Type u}
     {p : PMF α} {S : ℕ} {ε : ℝ} (hfar : FarFrom p (supportSizeLe α S) ε)
     {A : Finset α} (hA : A.card ≤ S) (hevent : ∃ a ∈ (A : Set α), a ∈ p.support) :
     (p.toOuterMeasure (A : Set α)).toReal ≤ 1 - ε := by
+  have hsub : (p.filter (A : Set α) hevent).support ⊆ (A : Set α) :=
+    fun a ha => ((PMF.mem_support_filter_iff hevent).mp ha).1
   have hq : p.filter (A : Set α) hevent ∈ supportSizeLe α S :=
-    (supportCard_filter_le p A hevent).trans hA
+    ⟨A.finite_toSet.subset hsub,
+      ((Set.ncard_le_ncard hsub A.finite_toSet).trans_eq (Set.ncard_coe_finset A)).trans hA⟩
   have hdist : ε ≤ (p.toOuterMeasure (A : Set α)ᶜ).toReal := by
     simpa only [dist_filter p (A : Set α) hevent] using hfar _ hq
   linarith [toOuterMeasure_toReal_add_compl p (A : Set α)]
@@ -202,14 +207,17 @@ theorem isMADistTester_supportSizeMAVerifier {α : Type} [Fintype α] [Decidable
     IsMADistTester (supportSizeMAVerifier α S k) (supportSizeLe α S) ε 1 (1 / 3) where
   complete p hp := by
     classical
-    obtain ⟨s, hs, hsub⟩ := (supportCard_le_iff p S).mp hp
+    rcases hp with ⟨hfin, hcard⟩
+    have hs : hfin.toFinset.card ≤ S :=
+      (Set.ncard_eq_toFinset_card p.support hfin).symm.trans_le hcard
     obtain ⟨a₀, ha₀⟩ := p.support_nonempty
-    obtain ⟨π, hπ⟩ := exists_image_eq_of_nonempty_card_le ⟨a₀, hsub a₀ ha₀⟩ hs
+    obtain ⟨π, hπ⟩ := exists_image_eq_of_nonempty_card_le ⟨a₀, hfin.mem_toFinset.mpr ha₀⟩ hs
     refine ⟨π, ?_⟩
     rw [supportSizeMAVerifier_acceptProb, hπ]
-    have h1 : p.toOuterMeasure (s : Set α) = 1 :=
-      (p.toOuterMeasure_apply_eq_one_iff (s : Set α)).mpr fun a ha => Finset.mem_coe.mpr (hsub a ha)
-    simp [h1]
+    have h1 : p.toOuterMeasure (hfin.toFinset : Set α) = 1 :=
+      (p.toOuterMeasure_apply_eq_one_iff _).mpr fun a ha =>
+        Finset.mem_coe.mpr (hfin.mem_toFinset.mpr ha)
+    simp only [h1, ENNReal.toReal_one, one_pow, le_refl]
   sound p hfar π := by
     rw [supportSizeMAVerifier_acceptProb]
     set A : Finset α := Finset.univ.image π
@@ -697,11 +705,12 @@ theorem le_acceptProb_heavyCoreVerifier {α : Type} [Fintype α] [DecidableEq α
     ∃ P_hon : ProverStrategy (unseenBatchSpec α (Fin S → α) m₁),
       1 - 2 * Real.exp (-((m₂ : ℝ) * (ε₂ - ε₁) ^ 2 / 2)) ≤
         (heavyCoreVerifier α S m₁ m₂ ε₁ ε₂).acceptProb p P_hon := by
-  rcases hnear with ⟨q, hq, hdist⟩
-  obtain ⟨s, hs, hsub⟩ := (supportCard_le_iff q S).mp hq
+  rcases hnear with ⟨q, ⟨hfin, hcard⟩, hdist⟩
+  have hs : hfin.toFinset.card ≤ S :=
+    (Set.ncard_eq_toFinset_card q.support hfin).symm.trans_le hcard
   obtain ⟨a₀, ha₀⟩ := q.support_nonempty
-  have hS : 0 < S := lt_of_lt_of_le (Finset.card_pos.mpr ⟨a₀, hsub a₀ ha₀⟩) hs
-  obtain ⟨π, hπ⟩ := exists_image_eq_of_nonempty_card_le ⟨a₀, hsub a₀ ha₀⟩ hs
+  have hS : 0 < S := lt_of_lt_of_le (Finset.card_pos.mpr ⟨a₀, hfin.mem_toFinset.mpr ha₀⟩) hs
+  obtain ⟨π, hπ⟩ := exists_image_eq_of_nonempty_card_le ⟨a₀, hfin.mem_toFinset.mpr ha₀⟩ hs
   let P_hon : ProverStrategy (unseenBatchSpec α (Fin S → α) m₁) :=
     fun _ => PMF.pure (PMF.pure (π, ()))
   refine ⟨P_hon, ?_⟩
@@ -710,11 +719,12 @@ theorem le_acceptProb_heavyCoreVerifier {α : Type} [Fintype α] [DecidableEq α
   let Acc : Set (DistView α (unseenBatchSpec α (Fin S → α) m₁) V.Coins V.samples) :=
     {v | 0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤ empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j))
       (subsetOf (unseenBatchProverMsg v.transcript))}
-  have hmass : 1 - ε₁ ≤ (p.toOuterMeasure (s : Set α)).toReal := by
-    have hq1 : (q.toOuterMeasure (s : Set α)).toReal = 1 := by
-      rw [(q.toOuterMeasure_apply_eq_one_iff (s : Set α)).mpr fun a ha =>
-        Finset.mem_coe.mpr (hsub a ha), ENNReal.toReal_one]
-    linarith [(abs_le.mp (abs_toOuterMeasure_toReal_sub_le_dist p q (s : Set α))).1, hq1, hdist]
+  have hmass : 1 - ε₁ ≤ (p.toOuterMeasure (hfin.toFinset : Set α)).toReal := by
+    have hq1 : (q.toOuterMeasure (hfin.toFinset : Set α)).toReal = 1 := by
+      rw [(q.toOuterMeasure_apply_eq_one_iff _).mpr fun a ha =>
+        Finset.mem_coe.mpr (hfin.mem_toFinset.mpr ha), ENNReal.toReal_one]
+    linarith [(abs_le.mp (abs_toOuterMeasure_toReal_sub_le_dist p q (hfin.toFinset : Set α))).1,
+      hq1, hdist]
   have hbad := unseenBatch_hoeffding_bound m₁ m₂
     (fun _ x₂ f => decide (0 < S ∧ 1 - (ε₁ + ε₂) / 2 ≤ empiricalHitRate x₂ (Finset.univ.image f)))
     subsetOf p P_hon (δ := (ε₂ - ε₁) / 2) (by linarith)
@@ -741,18 +751,14 @@ theorem le_acceptProb_heavyCoreVerifier {α : Type} [Fintype α] [DecidableEq α
           PMF.map, Function.comp_def]
       rw [hrun]
       exact PMF.pure_bind _ _
-    rw [hview_eq, PMF.mem_support_bind_iff] at hsupp
-    rcases hsupp with ⟨x, _, hx⟩
-    rw [PMF.mem_support_pure_iff] at hx
-    have hπv : unseenBatchProverMsg v.transcript = π := by
-      rw [hx]
-      rfl
-    have hlt : empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j)) s < 1 - (ε₁ + ε₂) / 2 :=
+    rcases (PMF.mem_support_bind_iff _ _ _).mp (hview_eq ▸ hsupp) with ⟨x, _, hx⟩
+    have hπv : unseenBatchProverMsg v.transcript = π :=
+      (PMF.mem_support_pure_iff _ _).mp hx ▸ rfl
+    have hlt : empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j)) hfin.toFinset <
+        1 - (ε₁ + ε₂) / 2 :=
       not_le.mp fun hle => (by simpa only [Acc, Set.mem_compl_iff, Set.mem_ofPred_eq, hπv,
         subsetOf, hπ] using hv : ¬ (0 < S ∧ _)) ⟨hS, hle⟩
-    change (ε₂ - ε₁) / 2 ≤ |empiricalHitRate (fun j => v.samples (Fin.natAdd m₁ j))
-        (subsetOf (unseenBatchProverMsg v.transcript)) -
-      (p.toOuterMeasure (subsetOf (unseenBatchProverMsg v.transcript) : Set α)).toReal|
+    change (ε₂ - ε₁) / 2 ≤ |empiricalHitRate _ _ - (p.toOuterMeasure _).toReal|
     rw [hπv]
     simp only [subsetOf, hπ]
     exact le_abs.mpr (.inr (by linarith))
@@ -786,8 +792,8 @@ theorem acceptProb_heavyCoreVerifier_le {α : Type} [Fintype α] [DecidableEq α
   obtain ⟨hS, hrate⟩ := hv
   have hε₂_le : ε₂ ≤ 1 := by
     obtain ⟨a₀, _⟩ := p.support_nonempty
-    have hpure : PMF.pure a₀ ∈ supportSizeLe α S := by
-      simpa only [supportSizeLe, Set.mem_ofPred_eq, supportCard_pure] using Nat.succ_le_of_lt hS
+    have hpure : PMF.pure a₀ ∈ supportSizeLe α S :=
+      ⟨by simp, by simpa using Nat.succ_le_of_lt hS⟩
     exact (hfar _ hpure).trans (dist_le_one _ _)
   have hAcard : (subsetOf (unseenBatchProverMsg v.transcript)).card ≤ S := by
     simpa only [subsetOf, Finset.card_univ, Fintype.card_fin] using
@@ -1003,12 +1009,9 @@ private example :
       IsMADistTester (supportSizeMAVerifier Bool 1 4) (supportSizeLe Bool 1) (1 / 2) 1 (1 / 3) := by
   refine ⟨by simp [supportSizeLe], ⟨Finset.univ, Finset.univ_nonempty, by decide, rfl⟩,
     fun q hq => ?_, isMADistTester_supportSizeMAVerifier 1 (by norm_num)⟩
-  obtain ⟨s, hs, hsub⟩ := (supportCard_le_iff q 1).mp hq
   obtain ⟨a₀, ha₀⟩ := q.support_nonempty
-  have hsingle : ∀ a ∈ q.support, a = a₀ := fun a ha => by
-    have hcard : s.card = 1 := le_antisymm hs (Finset.card_pos.mpr ⟨a₀, hsub a₀ ha₀⟩)
-    obtain ⟨b, rfl⟩ := Finset.card_eq_one.mp hcard
-    exact (Finset.mem_singleton.mp (hsub a ha)).trans (Finset.mem_singleton.mp (hsub a₀ ha₀)).symm
+  have hsingle : ∀ a ∈ q.support, a = a₀ := fun a ha =>
+    (Set.ncard_le_one_iff hq.1).mp hq.2 ha ha₀
   have hq_pure : q = PMF.pure a₀ := by
     ext a
     by_cases ha : a = a₀
