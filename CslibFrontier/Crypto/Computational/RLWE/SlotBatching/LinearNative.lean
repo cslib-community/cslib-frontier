@@ -57,8 +57,6 @@ No `CslibFrontierResults/` entry is claimed.
   `totalSumsCtResidues` with `rowSum` under `1 < m → 0 < q`.
 * `Cslib.Crypto.RLWE.SlotBatching.totalSumResidues_eq`: agreement of `totalSumResidues` with
   `totalSum` under `0 < q`.
-* `Cslib.Crypto.RLWE.SlotBatching.foldl_addResidues_replicate_zero`: zero-preservation lemma for
-  folding `addResidues q` over lists whose entries all equal `List.replicate d 0`.
 * `Cslib.Crypto.RLWE.SlotBatching.fullLinearResidues_zero`: zero-collapse lemma for
   `fullLinearResidues` for arbitrary `d, q, b, ℓ : ℕ` whenever `babyKeys = [] ∨ giantKeys = []`.
 * `Cslib.Crypto.RLWE.SlotBatching.fullLinearResidues_eq`: agreement of `fullLinearResidues` with
@@ -118,7 +116,7 @@ swapped-row `bsgsDiagResidues` applied after `automorphKeySwitchResidues` at `2 
 theorem totalSumsCtResidues_rowSum_eq {m q ℓ : ℕ} (b : ℕ) (hq : 1 < m → 0 < q)
     (rotPow2 : Fin (m - 1) → KeySwitchKey (2 ^ m) q ℓ) (ct : Ciphertext (2 ^ m) q) :
     totalSumsCtResidues (2 ^ m) q b ℓ
-        (List.ofFn fun r => kskResidues (rotPow2 r)) (ctResidues ct) =
+        (kskFamilyResidues rotPow2) (ctResidues ct) =
       ctResidues (rowSum b ℓ rotPow2 ct) := by
   rw [rowSum, foldl_rowSum_eq_totalSumsCt]
   exact totalSumsCtResidues_eq b (fun h => hq (by omega)) rotPow2 ct
@@ -129,7 +127,7 @@ theorem totalSumResidues_eq {m q ℓ : ℕ} (b : ℕ) (hq : 0 < q)
     (rotPow2 : Fin (m - 1) → KeySwitchKey (2 ^ m) q ℓ)
     (swapKey : KeySwitchKey (2 ^ m) q ℓ) (ct : Ciphertext (2 ^ m) q) :
     totalSumResidues (2 ^ m) q b ℓ
-        (List.ofFn fun r => kskResidues (rotPow2 r)) (kskResidues swapKey) (ctResidues ct) =
+        (kskFamilyResidues rotPow2) (kskResidues swapKey) (ctResidues ct) =
       ctResidues (totalSum b ℓ rotPow2 swapKey ct) := by
   let : NeZero q := ⟨hq.ne'⟩
   rw [totalSumResidues, totalSum]
@@ -137,17 +135,6 @@ theorem totalSumResidues_eq {m q ℓ : ℕ} (b : ℕ) (hq : 0 < q)
   rw [totalSumsCtResidues_rowSum_eq b (fun _ => hq) rotPow2 ct,
     automorphKeySwitchResidues_eq b _ (odd_two_mul_two_pow_sub_one m) swapKey,
     ctAddResidues_eq]
-
-/-- Folding `addResidues q` from `List.replicate d 0` over a list whose entries all equal
-`List.replicate d 0` yields `List.replicate d 0` for all `d, q : ℕ`. -/
-theorem foldl_addResidues_replicate_zero (d q : ℕ) (l : List (List ℕ))
-    (hl : ∀ x ∈ l, x = List.replicate d 0) :
-    l.foldl (addResidues q) (List.replicate d 0) = List.replicate d 0 := by
-  induction l with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons, hl x (by simp), addResidues_replicate_zero]
-    exact ih fun y hy => hl y (by simp [hy])
 
 /-- `fullLinearResidues` outputs the canonical all-zero residue pair for any `d, q, b, ℓ : ℕ`
 (including `d = 0` and `q = 0`) whenever `babyKeys = [] ∨ giantKeys = []`. -/
@@ -187,8 +174,8 @@ theorem fullLinearResidues_eq {m q ℓ n₁ n₂ : ℕ} (b : ℕ) (hq : n₁ ≠
     (diagSame diagCross : Fin n₂ → Fin n₁ → Negacyclic ℤ (2 ^ m))
     (ct : Ciphertext (2 ^ m) q) :
     fullLinearResidues (2 ^ m) q b ℓ
-        (List.ofFn fun j => kskResidues (babyKeys j))
-        (List.ofFn fun i => kskResidues (giantKeys i))
+        (kskFamilyResidues babyKeys)
+        (kskFamilyResidues giantKeys)
         (kskResidues swapKey)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagSame i j).coeffs)
         (List.ofFn fun i => List.ofFn fun j => List.ofFn (diagCross i j).coeffs)
@@ -198,7 +185,8 @@ theorem fullLinearResidues_eq {m q ℓ n₁ n₂ : ℕ} (b : ℕ) (hq : n₁ ≠
   · have hlin : fullLinear b ℓ n₁ n₂ babyKeys giantKeys swapKey diagSame diagCross ct =
         (⟨0, 0⟩ : Ciphertext (2 ^ m) q) := by
       rcases h0 with rfl | rfl <;> apply Ciphertext.ext <;> simp [fullLinear, bsgsDiag]
-    rw [fullLinearResidues_zero (by rcases h0 with rfl | rfl <;> simp), hlin, ctResidues]
+    rw [fullLinearResidues_zero (by rcases h0 with rfl | rfl <;> simp [kskFamilyResidues]),
+      hlin, ctResidues]
     exact Prod.ext polyResidues_zero.symm polyResidues_zero.symm
   · obtain ⟨hn₁, hn₂⟩ := not_or.mp h0
     let : NeZero q := ⟨(hq hn₁ hn₂).ne'⟩
@@ -285,16 +273,16 @@ private example :
   intro p z k5 k7 g0 ct dS dC k5L k7L g0L dSL dCL ctL
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, ?_, ?_, ?_⟩
   · have h := totalSumsCtResidues_rowSum_eq (m := 2) 3 (fun _ => by decide) ![k5] ct
-    rw [show (List.ofFn fun r => kskResidues (![k5] r)) = [k5L] by decide,
+    rw [show kskFamilyResidues ![k5] = [k5L] by decide,
       show ctResidues ct = ctL by decide] at h
     exact h
   · have h := totalSumResidues_eq (m := 2) 3 (by decide) ![k5] k7 ct
-    rw [show (List.ofFn fun r => kskResidues (![k5] r)) = [k5L] by decide,
+    rw [show kskFamilyResidues ![k5] = [k5L] by decide,
       show kskResidues k7 = k7L by decide, show ctResidues ct = ctL by decide] at h
     exact h
   · have h := fullLinearResidues_eq (m := 2) 3 (fun _ _ => by decide) ![k5, k7] ![g0] k7 dS dC ct
-    rw [show (List.ofFn fun j => kskResidues (![k5, k7] j)) = [k5L, k7L] by decide,
-      show (List.ofFn fun i => kskResidues (![g0] i)) = [g0L] by decide,
+    rw [show kskFamilyResidues ![k5, k7] = [k5L, k7L] by decide,
+      show kskFamilyResidues ![g0] = [g0L] by decide,
       show kskResidues k7 = k7L by decide,
       show (List.ofFn fun i => List.ofFn fun j => List.ofFn (dS i j).coeffs) = dSL by decide,
       show (List.ofFn fun i => List.ofFn fun j => List.ofFn (dC i j).coeffs) = dCL by decide,
@@ -335,7 +323,7 @@ private example :
     by
       have h := totalSumsCtResidues_rowSum_eq (m := 1) (q := 0) (ℓ := 0) 0 (by simp) Fin.elim0
         (⟨Negacyclic.ofCoeffs ![1, 0], Negacyclic.ofCoeffs ![0, 1]⟩ : Ciphertext (2 ^ 1) 0)
-      simpa [ctResidues, polyResidues] using h,
+      simpa [kskFamilyResidues, ctResidues, polyResidues] using h,
     by decide,
     fullLinearResidues_eq 0 (fun h => absurd rfl h) Fin.elim0 ![e0] e0 (fun _ => Fin.elim0)
       (fun _ => Fin.elim0) ct0,
