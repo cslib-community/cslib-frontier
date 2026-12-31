@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMDBasic
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMDSim
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMDWeight
 
 import CslibFrontier.Foundations.Data.List.SortedAssoc
@@ -25,8 +24,8 @@ This module proves the query-bounded indifferentiability upper bound `Q * (Q + 1
 Enveloped Merkle-Damgard (EMD) with distinct initialization vectors `iv1 != iv2` (background credit:
 Bellare and Ristenpart, ASIACRYPT 2006), instantiates it on bit strings
 (`H = BitString c`, `B = BitString (c + d)`, `T = BitString d`), proves the simulator query budget
-`simEMD_queryBounded`, and records the real-world same-IV length-extension witness
-`emdSameIVLenExt_real_eq_pure_true`.
+`simEMD_queryBounded`, and proves the universal same-IV length-extension lower bound
+`le_indiffAdvantage_emdSameIV` (`1 - qS / |T| - 1 / |H|` against every `qS`-query simulator).
 
 Definitions are re-exported from
 `CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMDBasic`, while internal coupling
@@ -53,8 +52,11 @@ are imported privately so they are not re-exported.
   `Q * (Q + 1) / |H|`.
 * `Cslib.Crypto.indiffAdvantage_emd_bitString_le`: bit-string instantiation with
   `H = BitString c`, `B = BitString (c + d)`, `T = BitString d`, and bound `Q * (Q + 1) / 2 ^ c`.
-* `Cslib.Crypto.emdSameIVLenExt_real_eq_pure_true`: when `iv1 = iv2`, the explicit
-  length-extension distinguisher accepts with probability `1` in the real world.
+* `Cslib.Crypto.emdSameIVLenExtDistinguisher_isQueryBounded`,
+  `Cslib.Crypto.emdSameIVLenExtDistinguisher_costBounded`: explicit query (`3`) and compression-call
+  cost (`4`) bounds for `emdSameIVLenExtDistinguisher`.
+* `Cslib.Crypto.le_indiffAdvantage_emdSameIV`: when `iv1 = iv2`, every simulator making at most
+  `qS` ideal queries on its initial call suffers advantage at least `1 - qS / |T| - 1 / |H|`.
 
 ## References
 
@@ -69,7 +71,7 @@ namespace Cslib.Crypto
 open Cslib Cslib.OracleComp Cslib.Probability Cslib.Probability.PMF
 open scoped ENNReal
 
-/-! ### Simulator query bound and same-IV real-world witness -/
+/-! ### Simulator query bound and same-IV length-extension lower bound -/
 
 /-- `simEMD` makes at most `1` ideal-functionality `F`-query per `P`-call, ignoring private
 uniform draws (with no computational runtime bound). -/
@@ -77,8 +79,8 @@ theorem simEMD_queryBounded {M H B T : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv₁ iv₂ : H) (env : B ≃ H × T) (encInv : List B × T → Option M) :
     (simEMD iv₁ iv₂ env encInv).QueryBounded 1 := by
-  intro p (st : EMDSimState H B)
-  have hsample (f : H → EMDSimState H B) :
+  intro p (st : MDIndiffSimState H B)
+  have hsample (f : H → MDIndiffSimState H B) :
       ProbOracleComp.IsQueryBounded
         (do
           let y ← ProbOracleComp.sample (spec := fun _ : M => H) (ProbComp.uniform H)
@@ -99,21 +101,60 @@ theorem simEMD_queryBounded {M H B T : Type}
       · exact hsample _
       · exact hsample _
 
-/-- When `iv1 = iv2`, `emdSameIVLenExtDistinguisher` always outputs `true` in the real world,
-witnessing why distinct initialization vectors `iv1 != iv2` are required. -/
-theorem emdSameIVLenExt_real_eq_pure_true {H B T : Type}
+/-- `emdSameIVLenExtDistinguisher` makes `3` external oracle calls (`2` to `H`, `1` to `P`). -/
+theorem emdSameIVLenExtDistinguisher_isQueryBounded {H B T : Type}
+    [Fintype T] [Nonempty T] [DecidableEq H] (iv : H) (env : B ≃ H × T) (t' : T) :
+    ProbOracleComp.IsQueryBounded (emdSameIVLenExtDistinguisher iv env t') 3 :=
+  indiffLenExtDistinguisher_isQueryBounded _ _ _
+
+/-- Under EMD compression-call weighting (`emdIndiffCost id`), `emdSameIVLenExtDistinguisher`
+has compression cost `4`. -/
+theorem emdSameIVLenExtDistinguisher_costBounded {H B T : Type}
+    [Fintype T] [Nonempty T] [DecidableEq H] (iv : H) (env : B ≃ H × T) (t' : T) :
+    IndiffDistinguisher.CostBounded (emdIndiffCost id)
+      (emdSameIVLenExtDistinguisher iv env t') 4 := by
+  let cost : (List B × T) ⊕ (H × B) → ℕ := emdIndiffCost id
+  unfold emdSameIVLenExtDistinguisher indiffLenExtDistinguisher indiffQueryH indiffQueryP
+    IndiffDistinguisher.CostBounded
+  exact ((ProbOracleComp.isCostBounded_sample (spec := IndiffSpec (List B × T) H (H × B) H) cost
+      (ProbComp.uniform T)).bind fun t =>
+    ((ProbOracleComp.isCostBounded_query (spec := IndiffSpec (List B × T) H (H × B) H) cost
+      (Sum.inl ([], t))).mono (m := 1) le_rfl).bind fun h₁ =>
+      ((ProbOracleComp.isCostBounded_query (spec := IndiffSpec (List B × T) H (H × B) H) cost
+        (Sum.inr (iv, env.symm (h₁, t')))).mono (m := 1) le_rfl).bind fun h₂ =>
+        ((ProbOracleComp.isCostBounded_query (spec := IndiffSpec (List B × T) H (H × B) H) cost
+          (Sum.inl ([env.symm (iv, t)], t'))).mono (m := 2) le_rfl).bind fun h₂' =>
+          .pure (decide (h₂ = h₂')) 0).mono (by decide)
+
+/-- Universal same-IV length-extension lower bound: when `iv1 = iv2 = iv`, every simulator `S`
+making at most `qS` ideal queries on its initial call `S.sim (iv, env.symm (h1, t')) S.init`
+suffers distinguishing advantage at least `1 - qS / |T| - 1 / |H|` against the 3-query
+distinguisher `emdSameIVLenExtDistinguisher iv env t'`, witnessing why `iv1 != iv2` is necessary
+for indifferentiability whenever `qS / |T| + 1 / |H| < 1`. -/
+theorem le_indiffAdvantage_emdSameIV {H B T : Type}
     [Fintype H] [Nonempty H] [DecidableEq H] [Fintype B] [DecidableEq B]
-    (iv : H) (env : B ≃ H × T) (t t' : T) :
-    indiffRealGame (emdConstruction iv iv env id) (indiffEagerUniformFunc (H × B) H)
-      (emdSameIVLenExtDistinguisher iv env t t') = PMF.pure true := by
-  rw [indiffEagerUniformFunc, indiffRealGame_eagerOracle]
-  have hfixed (f : H × B → H) :
-      indiffRealFixed (emdConstruction iv iv env id) f
-        (emdSameIVLenExtDistinguisher iv env t t') = PMF.pure true := by
-    simp only [indiffRealFixed, emdSameIVLenExtDistinguisher, indiffQueryH, indiffQueryP,
-      interp_norm, pmf_norm, interpret_emdConstruction_pure, emdEval, id_eq, mdEval_nil,
-      mdEval_cons, decide_true]
-  simp [hfixed]
+    [Fintype T] [Nonempty T] [DecidableEq T]
+    (iv : H) (env : B ≃ H × T) (t' : T)
+    (S : IndiffSimulator (List B × T) H (H × B) H) (qS : ℕ)
+    (hS : ∀ h₁ : H, ProbOracleComp.IsQueryBounded (S.sim (iv, env.symm (h₁, t')) S.init) qS) :
+    1 - (qS : ℝ) / Fintype.card T - 1 / Fintype.card H ≤
+      indiffAdvantage (emdConstruction iv iv env id) (indiffEagerUniformFunc (H × B) H)
+        (indiffLazyUniformRO (List B × T) H) S (emdSameIVLenExtDistinguisher iv env t') := by
+  have hreal : indiffRealGame (emdConstruction iv iv env id) (indiffEagerUniformFunc (H × B) H)
+      (emdSameIVLenExtDistinguisher iv env t') = PMF.pure true := by
+    rw [indiffEagerUniformFunc, indiffRealGame_eagerOracle]
+    have hfixed (f : H × B → H) :
+        indiffRealFixed (emdConstruction iv iv env id) f
+          (emdSameIVLenExtDistinguisher iv env t') = PMF.pure true := by
+      simp only [indiffRealFixed, emdSameIVLenExtDistinguisher, indiffLenExtDistinguisher,
+        indiffQueryH, indiffQueryP, interp_norm, pmf_norm, interpret_emdConstruction_pure,
+        ProbComp.eval_uniform, emdEval, id_eq, mdEval_nil, mdEval_cons, decide_true,
+        PMF.bind_const]
+    simp [hfixed]
+  exact le_indiffAdvantage_threeQueryLenExt (emdConstruction iv iv env id)
+    (indiffEagerUniformFunc (H × B) H) (fun t => ([], t)) (fun t => ([env.symm (iv, t)], t'))
+    (fun _ => by simp) (fun | ([], x) => some x | ([b], _) => some (env b).2 | _ => none)
+    (fun _ => rfl) (fun _ => by simp) (fun h₁ => (iv, env.symm (h₁, t'))) hreal S qS hS
 
 /-! ### Indifferentiability upper bounds -/
 
@@ -134,7 +175,7 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
     indiffAdvantage (emdConstruction iv₁ iv₂ env enc) (indiffEagerUniformFunc (H × B) H)
       (indiffLazyUniformRO M H) (simEMD iv₁ iv₂ env encInv) D ≤
       ((Q * (Q + 1) : ℕ) : ℝ) / Fintype.card H := by
-  refine Internal.emdAdvantage_le_of_coupled (emdConstruction iv₁ iv₂ env enc)
+  refine indiffAdvantage_le_of_coupled (emdConstruction iv₁ iv₂ env enc)
     (PMF.uniformOfFintype (H × B → H)) (fun f p => f p) (indiffLazyUniformRO M H)
     (simEMD iv₁ iv₂ env encInv) D (emdCoupledRun iv₁ iv₂ env enc encInv D)
     (fun s => s.bad = true) (fun f s => ∀ p ∈ s.table, f p.1 = p.2)
@@ -150,9 +191,9 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
     (fun _ s f hsupp hgood =>
       (emdCoupledRun_good_inv_and_done hiv hencInv D hsupp (Bool.eq_false_iff.mpr hgood)).2 f)
     (fun f b => by
-      have hc0 : emdConsistent iv₁ iv₂ env enc f (emdCoupledInit iv₁) :=
-        ⟨rfl, emdGoodInv_init hiv env enc, fun _ h => by simp [emdCoupledInit] at h,
-          fun _ h => by simp [emdCoupledInit] at h⟩
+      have hc0 : emdConsistent iv₁ iv₂ env enc f (mdIndiffCoupledInit iv₁) :=
+        ⟨rfl, emdGoodInv_init hiv env enc, fun _ h => by simp [mdIndiffCoupledInit] at h,
+          fun _ h => by simp [mdIndiffCoupledInit] at h⟩
       have hw := indiffCoupled_weighted (emdConstruction iv₁ iv₂ env enc) f
         (fun m => emdEval f iv₁ iv₂ env enc m) (interpret_emdConstruction_pure f iv₁ iv₂ env enc)
         (emdPhase1Handler iv₁ iv₂ env encInv)
@@ -181,9 +222,10 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
           · exact Internal.emdWeighted_H_step f m st hc c g hg
           · exact Internal.emdWeighted_P_step hencInv f p st hc c g hg)
         D (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) D)
-        b (emdCoupledInit iv₁) hc0
-      simpa only [emdCoupledRun, emdCoupledFrom, emdCoupledInit, emdPending,
-        List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one] using hw)
+        b (mdIndiffCoupledInit iv₁) hc0
+      simpa only [emdCoupledRun, emdCoupledFrom, mdIndiffCoupledInit, emdPending,
+        mdIndiffPendingCount, List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one]
+        using hw)
     (Internal.emdCoupledRun_bad_le iv₁ iv₂ env enc encInv hQ)
 
 /-- Bit-string instantiation of `indiffAdvantage_emd_le` with chaining/digest space `BitString c`,
@@ -236,13 +278,20 @@ private example :
   exact h
 
 private example :
-    let iv : BitString 3 := fun _ => false
-    let t₀ : BitString 1 := fun _ => false
-    let t₁ : BitString 1 := fun _ => true
-    indiffRealGame (emdConstruction iv iv (Fin.appendEquiv 3 1).symm id)
-      (indiffEagerUniformFunc (BitString 3 × BitString (3 + 1)) (BitString 3))
-      (emdSameIVLenExtDistinguisher iv (Fin.appendEquiv 3 1).symm t₀ t₁) = PMF.pure true :=
-  emdSameIVLenExt_real_eq_pure_true _ _ _ _
+    let iv : BitString 4 := fun _ => false
+    let t₁ : BitString 4 := fun _ => true
+    let S := simEMD iv iv (Fin.appendEquiv 4 4).symm some
+    (7 / 8 : ℝ) ≤
+      indiffAdvantage (emdConstruction iv iv (Fin.appendEquiv 4 4).symm id)
+        (indiffEagerUniformFunc (BitString 4 × BitString (4 + 4)) (BitString 4))
+        (indiffLazyUniformRO (List (BitString (4 + 4)) × BitString 4) (BitString 4))
+        S (emdSameIVLenExtDistinguisher iv (Fin.appendEquiv 4 4).symm t₁) := by
+  intro iv t₁ S
+  have h := le_indiffAdvantage_emdSameIV iv (Fin.appendEquiv 4 4).symm t₁ S 1 fun h₁ =>
+    simEMD_queryBounded iv iv (Fin.appendEquiv 4 4).symm some _ _
+  rw [BitString.card] at h
+  norm_num at h
+  exact h
 
 private example :
     (simEMD (M := List (BitString (3 + 1)) × BitString 1) (H := BitString 3)

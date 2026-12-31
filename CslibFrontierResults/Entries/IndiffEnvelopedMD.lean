@@ -22,7 +22,7 @@ register_result "indiff-enveloped-md" where
     Cslib.Crypto.simEMD_queryBounded,
     Cslib.Crypto.indiffAdvantage_emd_le,
     Cslib.Crypto.indiffAdvantage_emd_bitString_le,
-    Cslib.Crypto.emdSameIVLenExt_real_eq_pure_true
+    Cslib.Crypto.le_indiffAdvantage_emdSameIV
   ]
   scope := "Independent query-bounded information-theoretic formalization of Enveloped \
     Merkle-Damgard (EMD) indifferentiability with two distinct initialization vectors `iv1 != iv2` \
@@ -36,7 +36,8 @@ register_result "indiff-enveloped-md" where
     `Q * (Q + 1) / |H|` against distinguishers of compression-call cost at most `Q` \
     (`indiffAdvantage_emd_le`), the bit-string instantiation `Q * (Q + 1) / 2 ^ c` on \
     `H = BitString c`, `B = BitString (c + d)`, `T = BitString d` with \
-    `(Fin.appendEquiv c d).symm` (`indiffAdvantage_emd_bitString_le`), and a real-world \
-    probability-1 length-extension witness when `iv1 = iv2` (`emdSameIVLenExt_real_eq_pure_true`). \
-    No computational runtime bounds or multi-stage composition guarantees are claimed."
+    `(Fin.appendEquiv c d).symm` (`indiffAdvantage_emd_bitString_le`), and a universal same-IV \
+    length-extension lower bound `1 - qS / |T| - 1 / |H|` against every `qS`-query simulator when \
+    `iv1 = iv2` (`le_indiffAdvantage_emdSameIV`). No computational runtime bounds or multi-stage \
+    composition guarantees are claimed."
   review := .recorded

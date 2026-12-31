@@ -7,7 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PlainMD
+public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.MDTreeSim
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 
 /-!
@@ -64,14 +64,6 @@ and iterate the compression oracle from `iv`. -/
 @[expose] def prefixFreeMDConstruction {M H B : Type} (iv : H) (pf : M → List B) :
     IndiffConstruction M H (H × B) H :=
   fun m => mdIter iv (pf m)
-
-/-- State of the tree-tracking simulator `simPrefixFreeMD`: recorded compression table `table`
-and partial path map `tree` assigning block sequences to reachable non-leaf chaining values. -/
-structure MDIndiffSimState (H B : Type) where
-  /-- Recorded compression input-output pairs. -/
-  table : List ((H × B) × H)
-  /-- Path label for each non-leaf node reachable from `iv`. -/
-  tree : H → Option (List B)
 
 /-- Explicit tree-tracking simulator (`noncomputable`, with no computational runtime bound) for
 prefix-free Merkle–Damgård: on a fresh compression query `(h, b)`, if `h` lies in the tree with

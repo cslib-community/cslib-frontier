@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.SpongeInv
 
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Probability.PMF.WeightedCoupling
 import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
@@ -736,6 +735,7 @@ theorem spongeRF_indifferentiable {M R C : Type} [DecidableEq M]
       (Q : ℝ) ^ 2 / Fintype.card C := by
   let evalF : (R × C → R × C) → PermQuery (R × C) → R × C := fun f q =>
     match q with | .forward x => f x | .inverse _ => (0, 0)
+  rw [← Nat.cast_pow]
   refine indiffAdvantage_le_of_coupled (spongeRFConstruction pad k)
     (PMF.uniformOfFintype (R × C → R × C)) (fun f p => f p)
     (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRF k padInv) D
@@ -779,8 +779,9 @@ theorem spongeRP_indifferentiable {M R C : Type} [DecidableEq M]
         (Q : ℝ) * ((Q : ℝ) - 1) / (2 * Fintype.card R * Fintype.card C) := by
   have hsharp : indiffAdvantage (spongeRPConstruction pad k) (indiffEagerUniformPerm (R × C))
       (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRP k padInv) D ≤
-      (Q : ℝ) ^ 2 / Fintype.card C :=
-    indiffAdvantage_le_of_coupled (spongeRPConstruction pad k)
+      (Q : ℝ) ^ 2 / Fintype.card C := by
+    rw [← Nat.cast_pow]
+    exact indiffAdvantage_le_of_coupled (spongeRPConstruction pad k)
       (PMF.uniformOfFintype (Equiv.Perm (R × C))) evalPerm
       (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRP k padInv) D
       (spongeCoupledRun pad k padInv D) (fun s => s.bad = true)
