@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CeqP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
-import CslibFrontier.Computability.Complexity.Classes.SharpP.WeightedReplay
+import CslibFrontier.Computability.Complexity.Classes.SharpP.OracleReplay
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -56,12 +56,8 @@ theorem NPWithOracle_subset_coCeqP_of_mem_CeqP_inter_coCeqP
   obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.mp hL
   obtain ⟨yes, hy, hyes⟩ := mem_coCeqP_iff_exists_GapP.mp hB.2
   obtain ⟨no, hn, hno⟩ := mem_CeqP.mp hB.1
-  have htests (w : List Bool) :
-      if w ∈ B then yes w ≠ 0 ∧ no w = 0 else no w ≠ 0 ∧ yes w = 0 := by
-    split_ifs with hw
-    · exact ⟨(hyes w).mp hw, (hno w).mp hw⟩
-    · exact ⟨mt (hno w).mpr hw, not_not.mp (mt (hyes w).mpr hw)⟩
-  obtain ⟨G, hG, hG_nonneg, hG_pos⟩ := hV.exists_nonneg_GapP_of_answer_gaps hy hn htests
+  obtain ⟨G, hG, hG_nonneg, hG_pos⟩ :=
+    hV.exists_nonneg_GapP_of_answer_gaps hy hn hyes (fun w => not_congr (hno w))
   let r (a : α) := p.eval (enc a).length
   refine mem_coCeqP_iff_exists_GapP.mpr
     ⟨_, GapP.sum_bits_mem (r := r) hG (by polytime [r]), fun a => ?_⟩

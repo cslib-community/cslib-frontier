@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 public import CslibFrontier.Probability.AdaptiveWeights
-import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
@@ -23,12 +22,8 @@ An instruction-indexed transcript supplies a Boolean reply at each machine instr
 instructions use a GapP numerator, while local instructions assign zero weight to `true`.
 Each pair of branch weights sums to a per-instance GapP denominator `D a`. Summing the accepting
 transcript products gives an ordinary GapP function by uniform indexed products and uniform
-Boolean sums. AWPP lowness uses the dyadic denominator `D a = 2 ^ R a`; the exact `SPP` simulation
-uses `D a = 1`, and the `LWPP` simulation uses a length-dependent product of targets.
-
-For a support test, the two gaps need not sum to a common denominator. It suffices that the
-correct reply has a nonzero gap and the other has gap zero. Squaring gives positive weights for
-correct replies, even when the supplied gaps are negative.
+Boolean sums. AWPP lowness uses the dyadic denominator `D a = 2 ^ R a`; the exact `SPP` and `LWPP`
+simulations use `D a = 1` and a length-dependent product of targets.
 
 ## Main definitions
 
@@ -42,8 +37,6 @@ correct replies, even when the supplied gaps are negative.
   `φ : ℤ →+* R` when query weights match the `φ (D a)`-scaled oracle indicator on short queries.
 * `SharpPWithOracle.exists_clock_weightedReplay`: unified clocked `GapP` simulation of any
   `SharpPWithOracle` function along a ring homomorphism `φ : ℤ →+* R`.
-* `ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps`: square signed reply gaps
-  to construct a nonnegative ordinary `GapP` function positive exactly when the program accepts.
 
 ## References
 
@@ -60,33 +53,6 @@ open Probability.AdaptiveWeights Finset
 
 variable {α : Type} {enc : α ↪ List Bool}
 variable {k : ℕ} {Control Operation : Type} [DecidableEq Operation]
-
-/-- Encode an input and a reply transcript followed by its unary instruction index. -/
-private abbrev encWeightedReplayIndex (enc : α ↪ List Bool) :
-    ((α × List Bool) × ℕ) ↪ List Bool :=
-  encProd (encProd enc encBits) encUnary
-
-private theorem replaySum_mem [Finite Control] [Finite Operation]
-    (machine : MultiTapePTM k Bool Control Operation)
-    {input : α → List Bool} {T : α → ℕ}
-    {weight : α → FiniteConfig k Bool Control Operation → Bool → ℤ}
-    (hinput : ComputableInPolyTime input enc encBits)
-    (hT : ComputableInPolyTime T enc encUnary)
-    (hfactor : (fun x : (α × List Bool) × ℕ =>
-      weight x.1.1 (machine.replayPrefix (input x.1.1) x.1.2 x.2)
-        (x.1.2.getD x.2 false)) ∈ GapP (encWeightedReplayIndex enc)) :
-    (fun a => ∑ w : Fin (T a) → Bool,
-      (∏ i ∈ range (List.ofFn w).length,
-        weight a (machine.replayPrefix (input a) (List.ofFn w) i)
-          ((List.ofFn w).getD i false)) *
-        (if (machine.replayOutput (input a) (List.ofFn w)).headD false then 1 else 0)) ∈
-        GapP enc := by
-  have hprod := GapP.prod_range_mem hfactor
-    (r := fun x : α × List Bool => x.2.length) (by polytime)
-  have hmask : (fun x : α × List Bool =>
-      if (machine.replayOutput (input x.1) x.2).headD false then (1 : ℤ) else 0) ∈
-      GapP (encProd enc encBits) := GapP.ite_mem (by polytime) GapP.one_mem GapP.zero_mem
-  exact GapP.sum_bits_mem (GapP.mul_mem hprod hmask) hT
 
 /-- Total accepting weight of the instruction-indexed replay tree with per-instance integer
 denominator `D a`. Query instructions use the request numerator `H (a, w)`, while local
@@ -115,82 +81,22 @@ theorem GapP.weightedReplay_mem [Finite Control] [Finite Operation]
   let p : (α × List Bool) × ℕ → ℤ := fun x =>
     let cfg := machine.replayPrefix (input x.1.1) x.1.2 x.2
     if (machine.pendingQuery cfg).isSome then H (x.1.1, machine.pendingRequest cfg) else 0
-  have hp : p ∈ GapP (encWeightedReplayIndex enc) :=
+  have hp : p ∈ GapP (encProd (encProd enc encBits) encUnary) :=
     GapP.ite_mem (by polytime) (GapP.comp_mem hH (by polytime)) GapP.zero_mem
   have hdenom : (fun x : (α × List Bool) × ℕ => D x.1.1) ∈
-      GapP (encWeightedReplayIndex enc) :=
+      GapP (encProd (encProd enc encBits) encUnary) :=
     GapP.comp_mem hD (by polytime)
   have hfactor := GapP.ite_mem (c := fun x : (α × List Bool) × ℕ => x.1.2.getD x.2 false)
     (by polytime) hp (GapP.sub_mem' hdenom hp)
-  convert replaySum_mem machine
-    (weight := fun a => branchWeight (D a) (fun cfg =>
-      if (machine.pendingQuery cfg).isSome then H (a, machine.pendingRequest cfg) else 0))
-    hinput hT hfactor using 1
+  have hprod := GapP.prod_range_mem hfactor
+    (r := fun x : α × List Bool => x.2.length) (by polytime)
+  have hmask : (fun x : α × List Bool =>
+      if (machine.replayOutput (input x.1) x.2).headD false then (1 : ℤ) else 0) ∈
+      GapP (encProd enc encBits) := GapP.ite_mem (by polytime) GapP.one_mem GapP.zero_mem
+  convert GapP.sum_bits_mem (GapP.mul_mem hprod hmask) hT using 1
   funext a
   simp only [weightedReplay, acceptWeight_eq_sum, pathWeight_eq_prod]
   exact sum_congr rfl fun _ _ => rfl
-
-open Classical in
-/-- Replay a polynomial-time Boolean oracle computation using two ordinary GapP functions for
-the query replies. The correct reply has nonzero gap (of either sign) and the wrong reply has gap
-zero. Squaring these gaps makes the replay nonnegative and positive exactly when the real run
-accepts.
-Requests are computed from the preceding guessed replies. The uniform unary clock pays for
-the number of instructions, and prefix replay has polynomial time even on incorrect replies. -/
-theorem ComputableInPolyTimeWithOracle.exists_nonneg_GapP_of_answer_gaps
-    {A : Set (List Bool)} {V : α → Bool} (hV : ComputableInPolyTimeWithOracle A V enc encBool)
-    {yes no : List Bool → ℤ} (hy : yes ∈ GapP encBits) (hn : no ∈ GapP encBits)
-    (hs : ∀ w, if w ∈ A then yes w ≠ 0 ∧ no w = 0 else no w ≠ 0 ∧ yes w = 0) :
-    ∃ G ∈ GapP enc, (∀ a, 0 ≤ G a) ∧ ∀ a, 0 < G a ↔ V a = true := by
-  obtain ⟨k, m, machine, p, hout⟩ := hV.exists_replayOutput
-  let T (a : α) := p.eval (enc a).length
-  let replyGap (cfg : FiniteConfig k Bool (Fin m) Unit) (b : Bool) : ℤ :=
-    if (machine.pendingQuery cfg).isSome then
-      if b then yes (machine.pendingRequest cfg) else no (machine.pendingRequest cfg)
-    else if b then 0 else 1
-  let weight := fun cfg b => replyGap cfg b * replyGap cfg b
-  let G (a : α) := acceptWeightWith weight machine.replyStep
-    (fun cfg => cfg.tapes.output.headD false) (T a) (FiniteConfig.init machine.initial (enc a))
-  have hG : G ∈ GapP enc := by
-    have hreplay : ComputableInPolyTime
-        (fun x : (α × List Bool) × ℕ => ((enc x.1.1, x.1.2), x.2))
-        (encWeightedReplayIndex enc) encReplayArgs := by polytime
-    have hquery := machine.replayPrefix_isQuery_pt.comp hreplay
-    have hreq := machine.replayPrefix_pendingRequest_pt.comp hreplay
-    have hb : ComputableInPolyTime (fun x : (α × List Bool) × ℕ => x.1.2.getD x.2 false)
-        (encWeightedReplayIndex enc) encBool := by polytime
-    have hfactor := GapP.ite_mem hquery
-      (GapP.ite_mem hb (GapP.comp_mem hy hreq) (GapP.comp_mem hn hreq))
-      (GapP.ite_mem hb GapP.zero_mem GapP.one_mem)
-    convert replaySum_mem machine (input := enc) (T := T) (weight := fun _ => weight)
-      (.of_eq fun _ => rfl) (by polytime [T]) (GapP.mul_mem hfactor hfactor) using 1
-    funext a
-    dsimp only [G]
-    rw [acceptWeightWith_eq_sum_prod]
-    exact sum_congr rfl fun _ _ => rfl
-  let g (w : List Bool) := decide (w ∈ A)
-  let answer (cfg : FiniteConfig k Bool (Fin m) Unit) :=
-    if (machine.pendingQuery cfg).isSome then g (machine.pendingRequest cfg) else false
-  have hs_cfg (cfg) : 0 < weight cfg (answer cfg) ∧ weight cfg (!(answer cfg)) = 0 := by
-    by_cases hq : (machine.pendingQuery cfg).isSome
-    · by_cases hw : machine.pendingRequest cfg ∈ A <;>
-        simpa [answer, weight, replyGap, g, hq, hw] using hs (machine.pendingRequest cfg)
-    · simp [answer, weight, replyGap, hq]
-  have hstep : (fun cfg => machine.replyStep cfg (answer cfg)) =
-      machine.answerStep (fun q => [g q.2]) := funext (machine.replyStep_oracleBit g)
-  have heval (a : α) := acceptWeightWith_support (weight := weight) machine.replyStep
-    (fun cfg => cfg.tapes.output.headD false) answer
-    (fun cfg => (hs_cfg cfg).1) (fun cfg => (hs_cfg cfg).2) (T a)
-    (FiniteConfig.init machine.initial (enc a))
-  refine ⟨G, hG, fun a => (heval a).1, fun a => ?_⟩
-  have ho : machine.replayOutput (enc a) (machine.oracleReplies g (T a) (enc a)) =
-      encBool (V a) := hout a
-  rw [MultiTapePTM.replayOutput, machine.replayConfig_oracleReplies] at ho
-  have hhead : ((machine.answerStep (fun q => [g q.2]))^[T a]
-      (FiniteConfig.init machine.initial (enc a))).tapes.output.headD false = V a := by
-    simpa only [encBool_apply, List.headD_cons] using
-      congrArg (fun w : List Bool => w.headD false) ho
-  simpa only [hstep, hhead] using (heval a).2
 
 open Classical in
 /-- If `φ (H (a, w))` equals `φ (D a)` on members of `A` and `0` on nonmembers for every query `w`
