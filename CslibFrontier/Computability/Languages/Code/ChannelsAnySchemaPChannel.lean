@@ -32,8 +32,9 @@ schemata.
   bi-infinite word schema need not be the start of a factor.
 * `FullChannel.IsPChannel`: Definition 3.3 (p. 524).
 * `FullChannel.IsTimeInvariant`: a channel whose relation does not depend on the times at all,
-  as the channels with insertions and deletions of p. 524. For such channels Definition 3.2
-  only depends on output sets (`FullChannel.IsTimeInvariant.isAdmissible_iff`).
+  as the channels with insertions and deletions of p. 524. For such channels Definition 3.2 and
+  `𝒫₂` only depend on output sets (`FullChannel.IsTimeInvariant.isAdmissible_iff`,
+  `FullChannel.IsTimeInvariant.isContextIndependent_iff`).
 
 ## Main results
 
@@ -184,6 +185,12 @@ theorem IsTimeInvariant.isStationary (h : γ.IsTimeInvariant) : γ.IsStationary 
 theorem IsTimeInvariant.iff_mem_outputs (h : γ.IsTimeInvariant) {y y' : AnySchema α}
     (n n' : ℤ) : γ (y'.atTime n') (y.atTime n) ↔ y' ∈ γ.outputs y :=
   ⟨fun hy => ⟨n, n', hy⟩, fun ⟨m, m', hy⟩ => (h y y' n n').mpr ((h y y' m m').mp hy)⟩
+
+/-- For a time-invariant channel, `𝒫₂` is a condition on output sets. -/
+theorem IsTimeInvariant.isContextIndependent_iff (h : γ.IsTimeInvariant) :
+    γ.IsContextIndependent ↔ γ.HasContextIndependentOutputs := by
+  refine ⟨IsContextIndependent.hasContextIndependentOutputs, fun hc u v v' w x x' n n' hx hx' hv =>
+    (h.iff_mem_outputs n n').mpr (hc u v v' w x x' hx hx' ((h.iff_mem_outputs n n').mp hv))⟩
 
 /-- For a time-invariant channel, Definition 3.2 is a condition on output sets. -/
 theorem IsTimeInvariant.isAdmissible_iff [Inhabited α] (h : γ.IsTimeInvariant)
