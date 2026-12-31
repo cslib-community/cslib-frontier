@@ -18,8 +18,9 @@ import Mathlib.Data.List.GetD
 /-!
 # Uniform circuit compilation for polynomial-time function families
 
-Given an instance `a`, print a circuit for `x ↦ F (a, x)` before knowing any bits of `x`.
-The printer works in logarithmic space when it can compute the two widths in that space.
+Given an instance `a`, print a circuit before knowing any of the `n a` input bits `x`.
+It returns the first `m a` bits of `F (a, x)`, padding on the right with `false` if needed.
+The printer works in logarithmic space when it can print both widths in unary in that space.
 The function `F` itself need only be polynomial-time. The printer does not evaluate it.
 
 Apply the Boolean tableau compiler to the question “is bit `j` of `F (a, x)` true?”.

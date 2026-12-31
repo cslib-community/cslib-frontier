@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Correct
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Writer
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Doubled
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import Mathlib.Data.List.GetD
@@ -253,16 +254,12 @@ noncomputable def tableauCode (n : ℕ) : List (Op × List ℕ) × List ℕ :=
   (Tableau.circuit tm n (timeBound C d n)).code
 
 /-- Print the tableau code in logarithmic space from the unary input length. The unary word
-itself serves as the dummy assignment; the two projections discard it and the input count. -/
+itself serves as the dummy assignment; the code projection discards it and the input count. -/
 theorem computableInLogSpace_tableauCode :
     ComputableInLogSpace (tableauCode tm C d) encUnary encCode := by
-  have hraw : ComputableInLogSpace
-      (fun x : CircuitValueInstance => ((x.arity, x.circuit.code), List.ofFn x.input))
-      encCircuitValue (encProd (encProd encUnary encCode) encBits) :=
-    .of_eq fun _ => rfl
   have hwriter := (computableInLogSpace_tableauInstance tm C d).comp'
     (computableInLogSpace_delimit encUnary)
-  refine (hraw.fst'.snd'.comp' hwriter).congr_fun fun n => ?_
+  refine (CircuitValueInstance.code_logSpace hwriter).congr_fun fun n => ?_
   change tableauCode tm C d n = tableauCode tm C d (encUnary n).length
   rw [encUnary_apply, List.length_replicate]
 
