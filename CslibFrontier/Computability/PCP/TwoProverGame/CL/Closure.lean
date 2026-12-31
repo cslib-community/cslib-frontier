@@ -1101,7 +1101,8 @@ theorem SupportedOn.factorOfPrefix_marginalize_eval_truncate {P : CLFun F ι ℓ
       | cons S L₁ next =>
         obtain ⟨_, hnext⟩ := hP
         obtain ⟨hproj, hcompl⟩ := eval_truncate_cons_proj_compl L₁
-          (fun v => (next v).marginalize k) (fun v => (hnext v).marginalize k) j x
+          (fun v => (next v).marginalize k) j x ((hnext (L₁ x)).marginalize k)
+          disjoint_sdiff_self_right
         change (cons S L₁ fun v => (next v).marginalize k).factorOfPrefix (j + 1)
             (((cons S L₁ fun v => (next v).marginalize k).truncate (j + 1)).eval x) =
           (cons S L₁ next).factorOfPrefix (j + 1)
@@ -1201,7 +1202,8 @@ theorem SupportedOn.eval_eq_truncate_add_restrictPrefix {k ℓ : ℕ} {P : CLFun
     cases P with
     | cons S L₁ next =>
       obtain ⟨_, hnext⟩ := hP
-      obtain ⟨hproj, hcompl⟩ := eval_truncate_cons_proj_compl L₁ next hnext k x
+      obtain ⟨hproj, hcompl⟩ :=
+        eval_truncate_cons_proj_compl L₁ next k x (hnext (L₁ x)) disjoint_sdiff_self_right
       rw [restrictPrefix_succ_cons, hproj, hcompl, eval_cons, truncate_succ_cons, eval_cons,
         ih (hnext (L₁ x)) (regComplProj S x), add_assoc,
         eval_restrictPrefix_regComplProj (hnext (L₁ x))]
