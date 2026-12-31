@@ -53,16 +53,21 @@ register_result "odonnell-randomized-csp-assignment-bounds" where
     Cslib.Logic.PL.CSP.minEmptyFourierCoeff_le_expectedSatFraction_zero,
     Cslib.Logic.PL.CSP.minEmptyFourierCoeff_le_optVal
   ]
-  scope := "Completes Exercise 7.20 alongside odonnell-randomized-assignment-multilinear \
+  scope := "Covers the mathematical expectation, value, and optimum bounds of \
+    Exercise 7.20(a), (b), and (d) alongside odonnell-randomized-assignment-multilinear \
     (part (c)). On instances whose constraint scopes consist of distinct variables \
-    (Definition 7.24), sampling an assignment σ : V → D independently from any finite-domain \
-    randomized assignment μ : V → PMF D (or Boolean means g : V → ℝ) achieves its expected \
-    satisfaction fraction in expectation and is bounded above by F.optVal sem (part (a)). Under \
-    the uniform randomized assignment g ≡ 0, every Max-E3-Sat instance (3-clauses under \
-    MaxCSP.clauseSem) has value and optimum at least 7/8, every linear-equation CSP instance with \
-    nonempty scopes (paritySem, including Max-3-Lin) has value and optimum at least 1/2 \
-    (part (b)), and every well-formed instance of a finite Boolean constraint language has value \
-    and optimum at least minEmptyFourierCoeff arity sem = min_R ψ̂_R(∅) (part (d))."
+    (Definition 7.24), sampling σ : V → D independently from any finite-domain randomized \
+    assignment μ : V → PMF D (or Boolean means g : V → ℝ) achieves its expected satisfaction \
+    fraction in expectation and is bounded above by F.optVal sem (part (a)). Under the uniform \
+    randomized assignment g ≡ 0 on distinct-variable instances, every Max-E3-Sat instance \
+    (3-clauses under MaxCSP.clauseSem) has value and optimum at least 7/8, every \
+    linear-equation CSP instance with nonempty scopes (paritySem, including Max-3-Lin) has \
+    value and optimum at least 1/2 (part (b)), and every well-formed distinct-variable instance \
+    of a finite Boolean constraint language has value and optimum at least \
+    minEmptyFourierCoeff arity sem = min_R ψ̂_R(∅) (part (d); CSP.WellFormed alone allows \
+    repeated variables, so the optimum bounds in (b) and (d) require distinct-variable scopes). \
+    Algorithmic coverage for Exercise 7.20(d)'s general efficient approximation algorithm for \
+    arbitrary Max-CSP(Ψ) remains open."
 
 register_result "odonnell-csp-derandomization-conditional-expectations" where
   title := "Method of conditional expectations derandomizing a randomized CSP assignment"
