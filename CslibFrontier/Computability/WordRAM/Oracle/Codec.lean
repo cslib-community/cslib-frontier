@@ -177,14 +177,7 @@ theorem packBits_zero (bs : List Bool) : packBits 0 bs = [] := by
 
 @[simp]
 theorem packBits_nil (w : ℕ) : packBits w [] = [] := by
-  unfold packBits
-  split_ifs with hw
-  · rfl
-  · have hwpos : 0 < w := Nat.pos_of_ne_zero hw
-    have hlen : (List.toChunks w ([] : List Bool)).length = 0 := by
-      simpa [Nat.zero_add, Nat.div_eq_of_lt (by omega : w - 1 < w)] using
-        length_toChunks hwpos ([] : List Bool)
-    rw [List.eq_nil_of_length_eq_zero hlen, List.map_nil]
+  simp [packBits]
 
 /-- One-step recursion equation for `packBits` on non-empty bitstrings when `0 < w`. -/
 theorem packBits_cons {w : ℕ} (hw : 0 < w) (b : Bool) (bs : List Bool) :
