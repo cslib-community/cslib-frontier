@@ -19,6 +19,8 @@ import CslibFrontier.Computability.SetCircuit.Hardness.Realization
 import CslibFrontier.Computability.SetCircuit.Hardness.Soundness
 import CslibFrontier.Computability.SetCircuit.Hardness.Splits
 import CslibFrontier.Computability.SetCircuit.Hardness.Translate
+import Mathlib.Data.Nat.Factorization.Basic
+import Mathlib.Tactic.NormNum.GCD
 
 /-!
 # A witness circuit with two complex multiplications and one complex addition
