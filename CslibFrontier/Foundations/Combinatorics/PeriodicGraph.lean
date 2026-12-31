@@ -69,6 +69,7 @@ structure EdgeCopy (G : PeriodicGraph V d) where
   index : Fin G.edges.length
   /-- The lattice address of the source cell. -/
   cell : Fin d → ℤ
+  deriving DecidableEq
 
 variable {G : PeriodicGraph V d}
 

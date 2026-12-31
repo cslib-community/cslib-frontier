@@ -71,12 +71,18 @@ theorem cellOffset_add (z w : Fin d → ℤ) :
     D.cellOffset (z + w) = D.cellOffset z + D.cellOffset w := by
   simp only [cellOffset, coordinate_add, mul_add, Prod.mk_add_mk]
 
+/-- One-dimensional cells translate only along the horizontal axis. -/
+theorem cellOffset_one {H : PeriodicGraph V 1} (D : PeriodicDrawing H) (z : Fin 1 → ℤ) :
+    D.cellOffset z = ((D.gridSize : ℤ) * z 0, 0) := by
+  simp [cellOffset, coordinate]
+
 /-- Position of a vertex in the lifted drawing. -/
 def liftPoint (v : PeriodicGraph.VertexCopy V d) : Point :=
   D.vertexPosition v.vertex + D.cellOffset v.cell
 
 /-- Route of an edge in the lifted drawing. -/
-def liftRoute (e : G.EdgeCopy) : Route := translate (D.cellOffset e.cell) (D.protoRoute e.index)
+@[expose] def liftRoute (e : G.EdgeCopy) : Route :=
+  translate (D.cellOffset e.cell) (D.protoRoute e.index)
 
 /-- One period shift translates a vertex placement by the corresponding grid vector. -/
 theorem liftPoint_translate (v : PeriodicGraph.VertexCopy V d) (z : Fin d → ℤ) :
@@ -189,7 +195,7 @@ structure IsDrawing : Prop where
     realPoint (D.liftPoint v) ∈ support (D.liftRoute e) → v = e.source ∨ v = e.target
 
 /-- Different lifted edges can meet only at shared graph endpoints. -/
-def IsPlanar : Prop :=
+@[expose] def IsPlanar : Prop :=
   D.IsDrawing ∧ ∀ e f : G.EdgeCopy, e ≠ f →
     ∀ p ∈ support (D.liftRoute e), p ∈ support (D.liftRoute f) → D.IsSharedEndpoint e f p
 

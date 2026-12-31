@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 
 /-!
 # Computing proper transverse crossings
@@ -68,6 +68,25 @@ theorem transverse_iff_crossingPoint {a b c d : Point} {q : ℝ × ℝ} :
   rcases h with ⟨ha, hc, hq, hl, hu, hv, hw⟩ | ⟨ha, hc, hq, hl, hu, hv, hw⟩
   · exact ⟨(c.1, a.2), crossingPoint_eq_some_iff.mpr (Or.inl ⟨ha, hc, rfl, hl, hu, hv, hw⟩), hq⟩
   · exact ⟨(a.1, c.2), crossingPoint_eq_some_iff.mpr (Or.inr ⟨ha, hc, rfl, hl, hu, hv, hw⟩), hq⟩
+
+/-- Common translation of both segments translates their computed crossing point. -/
+theorem crossingPoint_add (v a b c d : Point) :
+    crossingPoint (a + v) (b + v) (c + v) (d + v) =
+      (crossingPoint a b c d).map (· + v) := by
+  have hx : StrictMono (fun x : ℤ => x + v.1) := fun _ _ h => add_lt_add_left h _
+  have hy : StrictMono (fun y : ℤ => y + v.2) := fun _ _ h => add_lt_add_left h _
+  simp only [crossingPoint, Prod.fst_add, Prod.snd_add, add_right_cancel_iff,
+    ← hx.monotone.map_min, ← hx.monotone.map_max, ← hy.monotone.map_min, ← hy.monotone.map_max,
+    add_lt_add_iff_right]
+  split_ifs <;> rfl
+
+/-- A transverse crossing persists under common translation of both segments. -/
+theorem Transverse.translate {a b c d : Point} {p : ℝ × ℝ} (h : Transverse a b c d p) (v : Point) :
+    Transverse (a + v) (b + v) (c + v) (d + v) (p + realPoint v) := by
+  obtain ⟨q, hq, rfl⟩ := transverse_iff_crossingPoint.mp h
+  rw [← realPoint_add]
+  apply crossingPoint_eq_some_iff.mp
+  rw [crossingPoint_add, hq, Option.map_some]
 
 private example : crossingPoint (-1, 0) (1, 0) (0, -1) (0, 1) = some (0, 0) := by
   decide
