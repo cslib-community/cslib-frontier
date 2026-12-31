@@ -135,7 +135,7 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
   let bad : Finset (BooleanFunction n) :=
     {f | ∃ g ∈ hfin.toFinset, (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}}
   have hbad : (#bad : ℝ) < 2 ^ 2 ^ n := by
-    have h := BitString.card_le_of_forall_exists_agree hfin.toFinset id ht (A := bad)
+    have h := BitString.card_le_of_agreement_cover hfin.toFinset id ht (A := bad)
     simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
       Nat.cast_pow, Nat.cast_ofNat] at h
     calc (#bad : ℝ) ≤ ((computableFunctions n S).ncard : ℝ) *

@@ -52,7 +52,7 @@ strings of `exp (s ∑ i, a i (x i - 1 / 2))` factors over the coordinates, and 
   count.
 * `Cslib.BitString.card_filter_add_le_card_agree_le`: Hoeffding's inequality for agreement with a
   fixed Boolean function.
-* `Cslib.BitString.card_le_of_forall_exists_agree`: the resulting covering bound for a finite
+* `Cslib.BitString.card_le_of_agreement_cover`: the resulting covering bound for a finite
   family of predictors.
 * `Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le`: Hoeffding's inequality for a bit
   count.
@@ -248,7 +248,7 @@ theorem card_filter_add_le_card_agree_le [Nonempty ι] (g : ι → Bool) {t : �
 /-- A family of predictors indexed by `s` covers at most this many Boolean functions at
 agreement threshold `|ι| / 2 + t`. The chosen predictor may depend on the target function,
 and different indices may describe the same predictor. -/
-theorem card_le_of_forall_exists_agree [Nonempty ι] {κ : Type*} (s : Finset κ)
+theorem card_le_of_agreement_cover [Nonempty ι] {κ : Type*} (s : Finset κ)
     (H : κ → ι → Bool) {t : ℝ} (ht : 0 ≤ t) {A : Finset (ι → Bool)}
     (hA : ∀ f ∈ A, ∃ w ∈ s, (Fintype.card ι : ℝ) / 2 + t ≤ #{i | H w i = f i}) :
     (#A : ℝ) ≤ #s * (2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / Fintype.card ι))) := by

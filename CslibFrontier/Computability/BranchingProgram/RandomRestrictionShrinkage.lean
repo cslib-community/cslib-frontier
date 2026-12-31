@@ -672,7 +672,7 @@ theorem sq_mul_two_pow_le_of_agree_andreev_bp {b m : ℕ} (hb : 1 ≤ b) (hm : 1
   have hGood_upper :
       (#Good : ℝ) ≤ M * ((2 ^ (2 ^ b) : ℝ) * Real.exp (-(ε ^ 2 * (2 ^ b : ℝ) / 2))) := by
     let Pool : Finset (BooleanFunction b) := univ.filter fun g => bpQuerySize g ≤ q
-    have hu := BitString.card_le_of_forall_exists_agree Pool id
+    have hu := BitString.card_le_of_agreement_cover Pool id
       (t := ε / 2 * (2 ^ b : ℝ)) (by positivity) (A := Good)
     have he : 2 * (ε / 2 * (2 ^ b : ℝ)) ^ 2 / (2 ^ b : ℝ) =
         ε ^ 2 * (2 ^ b : ℝ) / 2 := by field_simp

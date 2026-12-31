@@ -51,7 +51,7 @@ private theorem exists_low_agreement {N M : ℕ} (hM : 0 < M) {γ : ℝ} (hγ : 
     exact exp_lt_exp.mpr hsize
   have htotal : (#bad : ℝ) < (Fintype.card (Fin M → Bool) : ℝ) := by
     have hs : 2 * (γ * M) ^ 2 / (M : ℝ) = 2 * γ ^ 2 * M := by field_simp
-    have h := BitString.card_le_of_forall_exists_agree univ F (mul_pos hγ hm).le (A := bad)
+    have h := BitString.card_le_of_agreement_cover univ F (mul_pos hγ hm).le (A := bad)
     simp only [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
       Nat.cast_pow, Nat.cast_ofNat, hs] at h
     calc

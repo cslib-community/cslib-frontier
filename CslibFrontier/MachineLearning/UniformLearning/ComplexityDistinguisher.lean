@@ -413,7 +413,7 @@ private theorem card_filter_exists_agree_le (T : ℕ) {t : ℝ} (ht : 0 ≤ t)
   classical
   let A : Finset (BooleanFunction n) :=
     {g | ∃ w ∈ BitString.shortWords T, (2 : ℝ) ^ n / 2 + t ≤ #{x | H w x = g x}}
-  have h := BitString.card_le_of_forall_exists_agree (BitString.shortWords T) H ht (A := A)
+  have h := BitString.card_le_of_agreement_cover (BitString.shortWords T) H ht (A := A)
   simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
     Nat.cast_pow, Nat.cast_ofNat] at h
   refine (h fun _ hg => (mem_filter.mp hg).2).trans ?_

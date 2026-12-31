@@ -31,7 +31,7 @@ dec : BitString b → BitString ℓ)` whose average coordinate Hamming mismatch 
 
 The decoder gives a family of at most `2 ^ b` predictions. Markov averaging gives a lower
 bound on the number of strings with decoding mismatch at most `(1 / 2 - η) * ℓ`. The covering
-bound `Cslib.BitString.card_le_of_forall_exists_agree` gives the matching upper estimate.
+bound `Cslib.BitString.card_le_of_agreement_cover` gives the matching upper estimate.
 This directly supports constant error `δ = 1 / 3` without repetition amplification.
 
 ## Main results
@@ -105,7 +105,7 @@ theorem oneWay_index_lower_bound_exp {ℓ b : ℕ} {η : ℝ} (hη0 : 0 ≤ η) 
   have hG_hi : (#G : ℝ) ≤ 2 ^ b * (2 ^ ℓ * Real.exp (-(2 * η ^ 2 * ℓ))) := by
     let _ : Nonempty (Fin ℓ) := ⟨⟨0, hℓ⟩⟩
     have hexp_eq : 2 * (η * ℓ) ^ 2 / (ℓ : ℝ) = 2 * η ^ 2 * ℓ := by field_simp
-    have h := BitString.card_le_of_forall_exists_agree univ dec (t := η * ℓ)
+    have h := BitString.card_le_of_agreement_cover univ dec (t := η * ℓ)
       (by positivity) (A := G)
     simp only [card_univ, BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
       Nat.cast_pow, Nat.cast_ofNat, hexp_eq] at h
