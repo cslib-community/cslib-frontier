@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 public import CslibFrontier.Foundations.Geometry.Orthogonal.SegmentClearance
 public import Mathlib.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
+import CslibFrontier.Foundations.Geometry.Orthogonal.Neighborhood
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Tactic.Linarith
@@ -154,14 +155,17 @@ private theorem sample_succ_le (a b : Point) (i : ℕ) :
   simp only [sample_floor]
   exact ⟨coord h.1.1 h.1.2, coord h.2.1 h.2.2⟩
 
-private theorem rasterFrom_unit (a b : Point) (i n : ℕ) {e : Point × Point}
-    (he : e ∈ (rasterFrom a b i n).consecutivePairs) : length e.1 e.2 = 1 := by
+private theorem rasterFrom_step (a b : Point) (i n : ℕ) {e : Point × Point}
+    (he : e ∈ (rasterFrom a b i n).consecutivePairs) :
+    ∃ j, let u := sample a b j
+         let v := sample a b (j + 1)
+         let corner : Point := (v.1, u.2)
+         (e = (u, corner) ∧ u.1 ≠ v.1) ∨ (e = (corner, v) ∧ u.2 ≠ v.2) := by
   induction n generalizing i with
   | zero => simp [rasterFrom] at he
   | succ n ih =>
     let u := sample a b i
     let v := sample a b (i + 1)
-    obtain ⟨hx, hy⟩ := sample_succ_le a b i
     have hh := rasterFrom_head a b (i + 1) n
     rw [rasterFrom] at he
     generalize hr : rasterFrom a b (i + 1) n = r at hh he
@@ -179,23 +183,29 @@ private theorem rasterFrom_unit (a b : Point) (i n : ℕ) {e : Point × Point}
         split at he
         · next h =>
           rcases List.mem_cons.mp he with rfl | he
-          · have hne : ¬ (u.1 = v.1 ∧ u.2 = v.2) := fun h => huv (Prod.ext h.1 h.2)
-            change (v.1 - u.1).natAbs ≤ 1 at hx
-            change (v.2 - u.2).natAbs ≤ 1 at hy
-            simp only [length]
-            rcases h with h | h <;> omega
+          · rcases h with hx | hy
+            · exact ⟨i, Or.inr ⟨congrArg (·, v) (Prod.ext hx rfl),
+                fun hy => huv (Prod.ext hx hy)⟩⟩
+            · exact ⟨i, Or.inl ⟨congrArg (u, ·) (Prod.ext rfl hy.symm),
+                fun hx => huv (Prod.ext hx hy)⟩⟩
           · exact ih _ (by rwa [hr])
         · next h =>
-          change (v.1 - u.1).natAbs ≤ 1 at hx
-          change (v.2 - u.2).natAbs ≤ 1 at hy
           push Not at h
           rcases List.mem_cons.mp he with rfl | he
-          · simp only [length, sub_self, Int.natAbs_zero, add_zero]
-            omega
+          · exact ⟨i, Or.inl ⟨rfl, h.1⟩⟩
           rcases List.mem_cons.mp he with rfl | he
-          · simp only [length, sub_self, Int.natAbs_zero, zero_add]
-            omega
+          · exact ⟨i, Or.inr ⟨rfl, h.2⟩⟩
           · exact ih _ (by rwa [hr])
+
+private theorem rasterFrom_unit (a b : Point) (i n : ℕ) {e : Point × Point}
+    (he : e ∈ (rasterFrom a b i n).consecutivePairs) : length e.1 e.2 = 1 := by
+  obtain ⟨j, hj⟩ := rasterFrom_step a b i n he
+  obtain ⟨hx, hy⟩ := sample_succ_le a b j
+  rcases hj with ⟨rfl, h⟩ | ⟨rfl, h⟩
+  · simp only [length, sub_self, Int.natAbs_zero, add_zero]
+    omega
+  · simp only [length, sub_self, Int.natAbs_zero, zero_add]
+    omega
 
 /-- Every step of the rasterization has Manhattan length one. -/
 theorem rasterSegment_unit {a b : Point} {e : Point × Point}
@@ -205,6 +215,60 @@ theorem rasterSegment_unit {a b : Point} {e : Point × Point}
 /-- Every segment of the rasterization is proper and axis aligned. -/
 theorem rasterSegment_orthogonal (a b : Point) : IsOrthogonal (rasterSegment a b) :=
   fun _ he => axisAligned_of_length_eq_one (rasterSegment_unit he)
+
+private def orientedCoordinate (a b x : ℤ) : ℤ := if a ≤ b then x else -x
+
+private theorem orientedCoordinate_injective (a b : ℤ) :
+    Function.Injective (orientedCoordinate a b) := by
+  intro x y h
+  unfold orientedCoordinate at h
+  split at h <;> omega
+
+private theorem sample_succ_oriented_le (a b : Point) (i : ℕ) :
+    orientedCoordinate a.1 b.1 (sample a b i).1 ≤
+        orientedCoordinate a.1 b.1 (sample a b (i + 1)).1 ∧
+      orientedCoordinate a.2 b.2 (sample a b i).2 ≤
+        orientedCoordinate a.2 b.2 (sample a b (i + 1)).2 := by
+  let s : ℝ := (i : ℝ) / (length a b + 1)
+  let t : ℝ := ((i + 1 : ℕ) : ℝ) / (length a b + 1)
+  have hst : s ≤ t := div_le_div_of_nonneg_right
+    (by exact_mod_cast Nat.le_succ i) (by positivity)
+  have coordinate (x y : ℤ) :
+      orientedCoordinate x y ⌊s * ((y : ℝ) - x) + x⌋ ≤
+        orientedCoordinate x y ⌊t * ((y : ℝ) - x) + x⌋ := by
+    by_cases h : x ≤ y
+    · have hy : (0 : ℝ) ≤ (y : ℝ) - x := sub_nonneg.mpr (by exact_mod_cast h)
+      simpa only [orientedCoordinate, ite_eq_left h] using
+        Int.floor_mono (add_le_add (mul_le_mul_of_nonneg_right hst hy) (le_refl (x : ℝ)))
+    · have hy : (y : ℝ) - x ≤ 0 := sub_nonpos.mpr (by exact_mod_cast le_of_not_ge h)
+      simpa only [orientedCoordinate, ite_eq_right h, neg_le_neg_iff] using
+        Int.floor_mono (add_le_add (mul_le_mul_of_nonpos_right hst hy) (le_refl (x : ℝ)))
+  simp only [sample_floor, sampleReal, AffineMap.lineMap_apply_module']
+  exact ⟨coordinate a.1 b.1, coordinate a.2 b.2⟩
+
+private def progress (a b p : Point) : ℤ :=
+  orientedCoordinate a.1 b.1 p.1 + orientedCoordinate a.2 b.2 p.2
+
+private theorem rasterSegment_progress {a b : Point} {e : Point × Point}
+    (he : e ∈ (rasterSegment a b).consecutivePairs) :
+    progress a b e.1 < progress a b e.2 := by
+  obtain ⟨j, hj⟩ := rasterFrom_step a b 0 _ he
+  obtain ⟨hx, hy⟩ := sample_succ_oriented_le a b j
+  rcases hj with ⟨rfl, h⟩ | ⟨rfl, h⟩
+  · have hx' := lt_of_le_of_ne hx (fun he => h (orientedCoordinate_injective a.1 b.1 he))
+    exact add_lt_add_of_lt_of_le hx' le_rfl
+  · have hy' := lt_of_le_of_ne hy (fun he => h (orientedCoordinate_injective a.2 b.2 he))
+    exact add_lt_add_of_le_of_lt le_rfl hy'
+
+/-- Rasterization yields a simple orthogonal route. Each step strictly advances along a
+coordinate directed from its initial to its final endpoint. -/
+theorem rasterSegment_simple (a b : Point) : IsSimple (rasterSegment a b) := by
+  have hchain : ((rasterSegment a b).map (progress a b)).IsChain (· < ·) :=
+    (List.isChain_map _).mpr
+      (List.isChain_iff_forall_mem_consecutivePairs.mpr fun _ he => rasterSegment_progress he)
+  exact isSimple_of_unit_nodup
+    (List.Nodup.of_map _ (hchain.pairwise.imp fun h => ne_of_lt h))
+    (fun _ he => rasterSegment_unit he)
 
 private theorem rasterFrom_near (a b : Point) (i n : ℕ) (hi : i + n ≤ length a b + 1)
     {p : ℝ × ℝ} (hp : p ∈ support (rasterFrom a b i n)) :
