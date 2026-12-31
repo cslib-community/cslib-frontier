@@ -433,7 +433,7 @@ Q,qacc0,QACC^(0),20279,1,unassessed,,,
 Q,qacwf0,QAC_(f)^(0),20279,1,unassessed,,,
 Q,qam,QAM,20279,1,unassessed,,,
 Q,qcfl,QCFL,20279,1,unassessed,,,
-Q,qcma,QCMA,20279,1,main,Cslib.Complexity.QCMA,CslibFrontier/Computability/Complexity/Classes/QMA/QCMA.lean,Ordinary decision class with polynomial-time uniform verifiers.
+Q,qcma,QCMA,20279,1,unassessed,,,
 Q,qcph,QCPH,20279,1,unassessed,,,
 Q,qeph,QEPH,20279,1,unassessed,,,
 Q,qh,QH,20279,1,unassessed,,,
