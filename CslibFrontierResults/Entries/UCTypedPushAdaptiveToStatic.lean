@@ -83,7 +83,6 @@ register_result "uc-typedpush-adaptive-to-static-exec-cut" where
     adaptiveTypedPush_static_execCut_of_adaptive,
     adaptiveTypedPush_static_steadyExecCut_of_adaptive,
     adaptiveTypedPush_static_execCut_to_adversaryCap,
-    adaptiveTypedPush_of_adaptiveBoundedEmulation_static,
     adaptiveTypedPush_execCut_sep_bool,
     adaptiveTypedPush_execCut_sep_unit,
     exists_adaptiveTypedPush_execCut_clampStatic_protocolCap_failure
@@ -99,7 +98,9 @@ register_result "uc-typedpush-adaptive-to-static-exec-cut" where
     realization). Pairs UC.Computational.Close on adaptiveTypedPushSystem with closed IsPPT \
     encBool output-distribution laws once external query bounds meet ucPullBridgeFuel (both \
     endpoints except adaptiveTypedPush_static_execCut_to_adversaryCap, which certifies the real \
-    endpoint only; does not certify a PPT push scheduler). Separates real and ideal fuels. Lifts \
+    endpoint only; does not certify a PPT push scheduler). Existential execCut/steadyExecCut lifts \
+    require withExtQueryBound profiles and expose explicit simulator external-query bounds tS. \
+    Separates real and ideal fuels. Lifts \
     the 1-party Bool-view 1/2 separation, the 2-party shared-state Unit-view .erasing = 1 \
     separation (against every unbounded simulator and every ideal fuel at real fuel >= 9, plus \
     0-error static ucTypedPushGame equality at every fuel), and the clampStatic protocol-cap \
