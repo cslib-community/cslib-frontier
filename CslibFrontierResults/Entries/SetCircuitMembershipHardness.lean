@@ -28,6 +28,7 @@ register_result "set-circuit-mc21-tt-hard" where
   theorems := [exists_reduction_MCRestricted]
   corollaries := [
     Cslib.SetCircuit.Hardness.exists_witness,
+    exists_reduction_exists_circuit,
     manyOneReducible_halting_MC,
     manyOneReducible_not_halting_MC,
     not_rePred_MC,
@@ -41,7 +42,9 @@ register_result "set-circuit-mc21-tt-hard" where
   reviewNote := "Recorded by the author session pending an independent non-author primary-source \
     check of the source item."
   scope := "Circuits are flat lists of gates (const, union, inter, compl, add, mul) in topological \
-    order; a sum or product is complex when neither predecessor is an input gate. Every set A \
+    order, the codes of cslib circuits over the signature of these operations with their library \
+    semantics (mem_MC_iff_exists_circuit); a sum or product is complex when neither predecessor \
+    is an input gate. Every set A \
     computably truth-table reducible to the Kleene halting set (computable query count, query map \
     and Boolean combiner) many-one reduces, by a computable map, to membership of 0 in circuits \
     with at most two complex multiplications and one complex addition. Only the lower bound of \

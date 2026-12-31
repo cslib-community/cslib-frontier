@@ -38,6 +38,8 @@ into the reduction of `Cslib.SetCircuit.exists_reduction_of_witness`.
 
 * `Cslib.SetCircuit.exists_reduction_MCRestricted`: every set truth-table reducible to the
   halting problem many-one reduces to `MC_{2,1}` with query `0`.
+* `Cslib.SetCircuit.exists_reduction_exists_circuit`: the same for the circuits of the circuit
+  framework over `sig`, through their codes.
 * `Cslib.SetCircuit.manyOneReducible_halting_MC`,
   `Cslib.SetCircuit.manyOneReducible_not_halting_MC`: the halting problem and its complement
   reduce to `MC`.
@@ -67,6 +69,18 @@ theorem exists_reduction_MCRestricted {α : Type*} [Primcodable α] {A : Set α}
     ∃ f : α → Circuit, Computable f ∧ ∀ a, a ∈ A ↔ (⟨f a, 0⟩ : Instance) ∈ MCRestricted 2 1 :=
   let ⟨B, hB, hk, hl, h, hh, hred⟩ := Hardness.exists_witness
   exists_reduction_of_witness B hB hk hl h hh hred hA
+
+/-- **Theorem 3.1** (lower bound) for the circuits `Cslib.Circuits.Circuit sig 0 1` of the
+circuit framework: every set truth-table reducible to the halting problem is the set of `a` whose
+computably constructed gate list `f a` is the code of a circuit whose output contains `0` and which
+has at most two complex multiplications and one complex addition. -/
+theorem exists_reduction_exists_circuit {α : Type*} [Primcodable α] {A : Set α}
+    (hA : Complexity.TTReducible A halting) :
+    ∃ f : α → Circuit, Computable f ∧ ∀ a, a ∈ A ↔
+      ∃ c : Circuits.Circuit sig 0 1, c.code = (f a).code ∧ 0 ∈ c.eval interp Fin.elim0 0 ∧
+        complexCount .mul c.program ≤ 2 ∧ complexCount .add c.program ≤ 1 :=
+  let ⟨f, hf, hred⟩ := exists_reduction_MCRestricted hA
+  ⟨f, hf, fun a => (hred a).trans mem_MCRestricted_iff_exists_circuit⟩
 
 /-- The halting problem many-one reduces to `MC_{2,1}`. -/
 theorem manyOneReducible_halting_MCRestricted :
