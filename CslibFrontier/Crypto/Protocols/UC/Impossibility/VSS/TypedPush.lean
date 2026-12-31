@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.VSS
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 
 /-!
 # Statically Typed `UC.TypedPush` Lift for 3-Party Plain-Model UC VSS Impossibility
@@ -33,17 +34,11 @@ statically typed three-role pull-to-push execution model `ucTypedPushSystem` / `
   the concrete and asymptotic `UC.TypedPush` impossibilities require security only for single-party
   corruptions `C.card <= 1` and apply to `fvss 3 0 S L leak` for every leakage map `leak`
   (covering both `fvssHiding` and `fvssCommitted`).
-* **Fuel-timeout boundary (`plainVSS_typedPush_lowFuel_sharpness`):** a minimal 1-query probe
-  environment (`vssHexProbeEnv`) times out with probability `1` at `fuel = 4` (`exec = pure false`)
-  and `0` at `fuel = 5 = ucPullBridgeFuel 1 1` (`exec = pure true`), witnessing that sufficient
-  scheduler fuel is genuinely required in the push model.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.vssHexFuel`: sufficient pull-to-push scheduler step budget
   `ucPullBridgeFuel (hexEnvExtQueries P) tA` for all three hexagon environments.
-* `Cslib.Crypto.Protocols.UC.TypedPush.vssHexProbeEnv`: minimal 1-query routed network probe
-  environment witnessing exact `4` vs `5` real-side fuel sharpness.
 
 ## Main results
 
@@ -59,8 +54,6 @@ statically typed three-role pull-to-push execution model `ucTypedPushSystem` / `
   `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_threshold_fvss`: concrete and
   asymptotic threshold-1 (`C.card <= 1`) impossibility of realizing `fvss 3 0 S L leak` in
   embedded `UC.TypedPush`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.plainVSS_typedPush_lowFuel_sharpness`: exact `4` vs `5`
-  real-side scheduler fuel sharpness separation for `PlainVSSProtocol`.
 
 ## References
 
@@ -85,20 +78,9 @@ budget `tA`. -/
     (P : PlainVSSProtocol S PartyState Msg) (tA : ℕ) : ℕ :=
   ucPullBridgeFuel (hexEnvExtQueries P) tA
 
-/-- Minimal 1-query environment sending `.inr (.readMsg 0 2)` and deciding `true`, used to witness
-exact `4` vs `5 = ucPullBridgeFuel 1 1` real-side fuel sharpness in `ucTypedPushSystem`. -/
-@[expose] def vssHexProbeEnv {S Msg : Type} : PlainVSSEnv S Msg :=
-  pushProbeEnv (.inr (.readMsg 0 2))
-
 section BudgetsAndCompletion
 
 variable {S L PartyState Msg : Type}
-
-private theorem dummyAdversary_extQueryBounded {AdvQ AdvR : Type} (κ : ℕ) (C : Finset (Fin 3))
-    (q : AdvQ) (s : Unit) :
-    ProbOracleComp.IsQueryBounded (((dummyAdversary 3 AdvQ AdvR κ C).handle q).run s) 1 :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.IsCostBounded.query (Sum.inr q)).mono (by simp))
 
 /-- Reachable-run sampling-call budgets for all three hexagon tests (`C = {2}`, `{1}`, `{0}`) on
 `P.toProtocol` with `dummyAdversary` inside `ucTypedPushSystem`. -/
@@ -138,11 +120,11 @@ theorem eval_run_plainVSS_hexTests_typedPush_none_eq_zero [DecidableEq S]
       (run (ucTypedPushSystem P.toProtocol (dummyAdversary 3 _ _) {0} (hexSplitC0Env P s₀ s₁) κ)
         z fuel).eval none = 0 :=
   ⟨eval_run_ucTypedPushSystem_none_eq_zero _ _ {2} _ κ z (isExtQueryBounded_hexBadC2Env P s₀ s₁ κ z)
-      (dummyAdversary_extQueryBounded κ {2}) hfuel,
+      (Machine.isExtQueryBounded_id _) hfuel,
    eval_run_ucTypedPushSystem_none_eq_zero _ _ {1} _ κ z (isExtQueryBounded_hexBadC1Env P s₀ s₁ κ z)
-      (dummyAdversary_extQueryBounded κ {1}) hfuel,
+      (Machine.isExtQueryBounded_id _) hfuel,
    eval_run_ucTypedPushSystem_none_eq_zero _ _ {0} _ κ z
-      (isExtQueryBounded_hexSplitC0Env P s₀ s₁ κ z) (dummyAdversary_extQueryBounded κ {0}) hfuel⟩
+      (isExtQueryBounded_hexSplitC0Env P s₀ s₁ κ z) (Machine.isExtQueryBounded_id _) hfuel⟩
 
 /-- Zero timeout probability for all three ideal-world hexagon tests against `fvss 3 0 S L leak`
 and any simulator `Sim` with per-activation external-query budget `tS` once `vssHexFuel P tS <=
@@ -202,13 +184,13 @@ theorem termProb_add_le_one_add_typedPush_advantage [DecidableEq S]
         (ucTypedPushGame (fvss 3 0 S L leak).toProtocol S₀ fuel₀ (hexSplitC0Test P s₀ s₁ z) κ) := by
   have hR2 := ucTypedPushGame_eq_ucGame P.toProtocol (dummyAdversary 3 _ _) fuelR
     (test := hexBadC2Test P s₀ s₁ z) (isExtQueryBounded_hexBadC2Env P s₀ s₁ κ z)
-    (dummyAdversary_extQueryBounded κ {2}) hfR
+    (Machine.isExtQueryBounded_id _) hfR
   have hR1 := ucTypedPushGame_eq_ucGame P.toProtocol (dummyAdversary 3 _ _) fuelR
     (test := hexBadC1Test P s₀ s₁ z) (isExtQueryBounded_hexBadC1Env P s₀ s₁ κ z)
-    (dummyAdversary_extQueryBounded κ {1}) hfR
+    (Machine.isExtQueryBounded_id _) hfR
   have hR0 := ucTypedPushGame_eq_ucGame P.toProtocol (dummyAdversary 3 _ _) fuelR
     (test := hexSplitC0Test P s₀ s₁ z) (isExtQueryBounded_hexSplitC0Env P s₀ s₁ κ z)
-    (dummyAdversary_extQueryBounded κ {0}) hfR
+    (Machine.isExtQueryBounded_id _) hfR
   have hI2 := ucTypedPushGame_eq_ucGame (fvss 3 0 S L leak).toProtocol S₂ fuel₂
     (test := hexBadC2Test P s₀ s₁ z) (isExtQueryBounded_hexBadC2Env P s₀ s₁ κ z) hS2 hf2
   have hI1 := ucTypedPushGame_eq_ucGame (fvss 3 0 S L leak).toProtocol S₁ fuel₁
@@ -336,42 +318,6 @@ theorem not_typedPush_realizes_threshold_fvss
 
 end TypedPushImpossibility
 
-/-! ### Exact fuel-timeout boundary witness (`4` vs `5 = ucPullBridgeFuel 1 1`) -/
-
-section FuelSharpness
-
-variable {S PartyState Msg : Type}
-
-/-- **Exact real-side fuel sharpness (`4` vs `5 = ucPullBridgeFuel 1 1`):** for any
-`PlainVSSProtocol`, running `vssHexProbeEnv` with `dummyAdversary` in `ucTypedPushSystem` times
-out with probability `1` at `fuel = 4` (`exec = PMF.pure false`) and completes with probability `1`
-at `fuel = 5` (`exec = PMF.pure true`), witnessing necessity of the `ucPullBridgeFuel` step budget
-in the push layer. -/
-theorem plainVSS_typedPush_lowFuel_sharpness (P : PlainVSSProtocol S PartyState Msg)
-    (C : Finset (Fin 3)) (κ : ℕ) (z : List Bool) :
-    let R := ucTypedPushSystem P.toProtocol (dummyAdversary 3 _ _) C vssHexProbeEnv κ
-    (run R z 4).eval none = 1 ∧ (exec R z 4).eval = PMF.pure false ∧
-      (run R z 5).eval none = 0 ∧ (exec R z 5).eval = PMF.pure true := by
-  let R := ucTypedPushSystem P.toProtocol (dummyAdversary 3 _ _) C vssHexProbeEnv κ
-  let q : RoutedNetQ 3 (VSSInput S) (PlainVSSNetQ Msg) := .inr (.readMsg 0 2)
-  have hZ : ProbOracleComp.IsQueryBounded (vssHexProbeEnv (S := S) (Msg := Msg) κ z) 1 :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query (Sum.inr (Sum.inr q))).mono (by simp))
-  have hfour : (run R z 4).eval = PMF.pure none :=
-    eval_run_typedPush_pushProbeEnv_four P.toProtocol C (.inr (.readMsg 0 2)) κ z
-  have hfour_exec : (exec R z 4).eval = PMF.pure false := by
-    rw [eval_exec, hfour, PMF.pure_map]; rfl
-  have hfive_none : (run R z 5).eval none = 0 :=
-    eval_run_ucTypedPushSystem_none_eq_zero P.toProtocol (dummyAdversary 3 _ _) C vssHexProbeEnv
-      κ z hZ (dummyAdversary_extQueryBounded κ C) (by decide)
-  have hfive_exec : (exec R z 5).eval = PMF.pure true := by
-    rw [eval_exec_ucTypedPushSystem P.toProtocol (dummyAdversary 3 _ _) C vssHexProbeEnv κ z hZ
-      (dummyAdversary_extQueryBounded κ C) (by decide)]
-    exact eval_exec_pushProbeEnv P.toProtocol (dummyAdversary 3 _ _) C (.inr (.readMsg 0 2)) κ z
-  exact ⟨by rw [hfour]; simp, hfour_exec, hfive_none, hfive_exec⟩
-
-end FuelSharpness
-
 /-! ### Closed non-vacuous witnesses (`fvssHiding` and identity leakage) -/
 
 section Witnesses
@@ -436,15 +382,23 @@ private example (Sim : PlainVSSSim Bool Bool Bool)
 
 /-- Closed non-vacuous fuel-sharpness and zero-timeout witness on `echoPushVSS Bool`. -/
 private example :
-    let R := ucTypedPushSystem (echoPushVSS Bool).toProtocol (dummyAdversary 3 _ _) {2}
-      vssHexProbeEnv 0
+    let probe : PlainVSSEnv Bool Bool := pushProbeEnv (.inr (.readMsg 0 2))
+    let R := ucTypedPushSystem (echoPushVSS Bool).toProtocol (dummyAdversary 3 _ _) {2} probe 0
     (run R [] 4).eval none = 1 ∧ (exec R [] 5).eval = PMF.pure true ∧
       (run (ucTypedPushSystem (echoPushVSS Bool).toProtocol (dummyAdversary 3 _ _) {2}
-        (hexBadC2Env (echoPushVSS Bool) false true) 0) [] 37).eval none = 0 :=
-  let ⟨h4, _, _, h5⟩ := plainVSS_typedPush_lowFuel_sharpness (echoPushVSS Bool) {2} 0 []
-  let ⟨hz0, _, _⟩ := eval_run_plainVSS_hexTests_typedPush_none_eq_zero (echoPushVSS Bool)
-    false true 0 [] (fuel := 37) (by decide)
-  ⟨h4, h5, hz0⟩
+        (hexBadC2Env (echoPushVSS Bool) false true) 0) [] 37).eval none = 0 := by
+  have h4 : (run (ucTypedPushSystem (echoPushVSS Bool).toProtocol (dummyAdversary 3 _ _) {2}
+      (pushProbeEnv (.inr (.readMsg 0 2))) 0) [] 4).eval = PMF.pure none :=
+    eval_run_typedPush_pushProbeEnv_four (echoPushVSS Bool).toProtocol {2} (.inr (.readMsg 0 2))
+      0 []
+  have h5 : (run (ucTypedPushSystem (echoPushVSS Bool).toProtocol (dummyAdversary 3 _ _) {2}
+      (pushProbeEnv (.inr (.readMsg 0 2))) 0) [] 5).eval = PMF.pure (some true) :=
+    eval_run_typedPush_pushProbeEnv_five (echoPushVSS Bool).toProtocol {2} (.inr (.readMsg 0 2))
+      0 [] (by decide)
+  have hz0 := (eval_run_plainVSS_hexTests_typedPush_none_eq_zero (echoPushVSS Bool)
+    false true 0 [] (fuel := 37) (by decide)).1
+  refine ⟨by rw [h4]; simp, ?_, hz0⟩
+  rw [eval_exec, h5, PMF.pure_map]; rfl
 
 end Witnesses
 

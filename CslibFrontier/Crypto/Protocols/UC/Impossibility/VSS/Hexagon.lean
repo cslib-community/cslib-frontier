@@ -73,14 +73,6 @@ open scoped NNReal ENNReal
 
 /-! ### Plain-model 3-party synchronous point-to-point VSS protocols -/
 
-/-- Construct a `Fin 3`-indexed map from three explicit values. -/
-@[expose] def mkFin3 {α : Type} (a0 a1 a2 : α) : Fin 3 → α
-  | ⟨0, _⟩ => a0 | ⟨1, _⟩ => a1 | ⟨2, _⟩ => a2
-
-/-- Construct a `Fin 4`-indexed map from four explicit values. -/
-@[expose] def mkFin4 {α : Type} (a0 a1 a2 a3 : α) : Fin 4 → α
-  | ⟨0, _⟩ => a0 | ⟨1, _⟩ => a1 | ⟨2, _⟩ => a2 | ⟨3, _⟩ => a3
-
 /-- Network queries for a 3-party plain-model synchronous point-to-point VSS protocol. -/
 inductive PlainVSSNetQ (Msg : Type) : Type
   | readMsg (sender recipient : Fin 3)
@@ -147,6 +139,14 @@ abbrev PlainVSSSim (S L Msg : Type) : Type 1 :=
     (RoutedNetQ 3 (VSSInput S) (PlainVSSNetQ Msg)) (RoutedNetR (VSSOutput S) (PlainVSSNetR Msg))
 
 namespace PlainVSSProtocol
+
+/-- Construct a `Fin 3`-indexed map from three explicit values. -/
+@[expose] def mkFin3 {α : Type} (a0 a1 a2 : α) : Fin 3 → α
+  | ⟨0, _⟩ => a0 | ⟨1, _⟩ => a1 | ⟨2, _⟩ => a2
+
+/-- Construct a `Fin 4`-indexed map from four explicit values. -/
+@[expose] def mkFin4 {α : Type} (a0 a1 a2 a3 : α) : Fin 4 → α
+  | ⟨0, _⟩ => a0 | ⟨1, _⟩ => a1 | ⟨2, _⟩ => a2 | ⟨3, _⟩ => a3
 
 variable {S PartyState Msg : Type}
 
@@ -294,9 +294,9 @@ end PlainVSSProtocol
 
 /-- The four hexagon nodes simulated internally by the environment when `c` is corrupt. -/
 @[expose] def simNode : Fin 3 → Fin 4 → Fin 3 × Bool
-  | ⟨2, _⟩ => mkFin4 (2, false) (0, true) (1, true) (2, true)
-  | ⟨1, _⟩ => mkFin4 (0, false) (1, false) (2, false) (1, true)
-  | ⟨0, _⟩ => mkFin4 (0, false) (2, false) (0, true) (1, true)
+  | ⟨2, _⟩ => PlainVSSProtocol.mkFin4 (2, false) (0, true) (1, true) (2, true)
+  | ⟨1, _⟩ => PlainVSSProtocol.mkFin4 (0, false) (1, false) (2, false) (1, true)
+  | ⟨0, _⟩ => PlainVSSProtocol.mkFin4 (0, false) (2, false) (0, true) (1, true)
 
 /-- Inverse lookup from a hexagon node `u` to its index in `simNode c`. -/
 @[expose] def simIdx (c : Fin 3) (u : Fin 3 × Bool) : Option (Fin 4) :=
@@ -327,13 +327,14 @@ structure HexState (PartyState : Type) : Type where
 /-- Extract the four simulated nodes from a `HexState` for corrupt party `c`. -/
 private def extractSim {PartyState : Type} (c : Fin 3) (h : HexState PartyState) :
     Fin 4 → PartyState :=
-  mkFin4 (h.get (simNode c 0)) (h.get (simNode c 1)) (h.get (simNode c 2)) (h.get (simNode c 3))
+  PlainVSSProtocol.mkFin4 (h.get (simNode c 0)) (h.get (simNode c 1)) (h.get (simNode c 2))
+    (h.get (simNode c 3))
 
 /-- Reconstruct the real `PlainVSSState` aligned with hexagon state `h` for corrupt party `c`. -/
 private def mkRealState {PartyState Msg : Type} (c : Fin 3) (s_c : PartyState) (r : ℕ)
     (dealt : Bool) (opened : Fin 3 → Bool) (h : HexState PartyState) :
     PlainVSSState PartyState Msg where
-  parties := mkFin3
+  parties := PlainVSSProtocol.mkFin3
     (if (0 : Fin 3) = c then s_c else h.get (0, viewCopy c 0))
     (if (1 : Fin 3) = c then s_c else h.get (1, viewCopy c 1))
     (if (2 : Fin 3) = c then s_c else h.get (2, viewCopy c 2))
@@ -441,7 +442,7 @@ private def mkRealState {PartyState Msg : Type} (c : Fin 3) (s_c : PartyState) (
     (s₀ s₁ : S) (κ : ℕ) (c : Fin 3) : ProbComp (Fin 4 → PartyState) := do
   let a0 ← initSimNode P s₀ s₁ κ (simNode c 0); let a1 ← initSimNode P s₀ s₁ κ (simNode c 1)
   let a2 ← initSimNode P s₀ s₁ κ (simNode c 2); let a3 ← initSimNode P s₀ s₁ κ (simNode c 3)
-  return mkFin4 a0 a1 a2 a3
+  return PlainVSSProtocol.mkFin4 a0 a1 a2 a3
 
 /-- Advance all four simulated hexagon nodes through round `r`. -/
 @[expose] def stepSim4 {S PartyState Msg : Type} (P : PlainVSSProtocol S PartyState Msg)
@@ -451,14 +452,14 @@ private def mkRealState {PartyState Msg : Type} (c : Fin 3) (s_c : PartyState) (
   let a1 ← P.step κ r (simNode c 1).1 (sim 1) (simInbox P c r sim m0 m1 (simNode c 1))
   let a2 ← P.step κ r (simNode c 2).1 (sim 2) (simInbox P c r sim m0 m1 (simNode c 2))
   let a3 ← P.step κ r (simNode c 3).1 (sim 3) (simInbox P c r sim m0 m1 (simNode c 3))
-  return mkFin4 a0 a1 a2 a3
+  return PlainVSSProtocol.mkFin4 a0 a1 a2 a3
 
 /-- Apply `.openReq` to all four simulated hexagon nodes. -/
 @[expose] def openSim4 {S PartyState Msg : Type} (P : PlainVSSProtocol S PartyState Msg)
     (c : Fin 3) (κ : ℕ) (sim : Fin 4 → PartyState) : ProbComp (Fin 4 → PartyState) := do
   let a0 ← P.onOpen κ (simNode c 0).1 (sim 0); let a1 ← P.onOpen κ (simNode c 1).1 (sim 1)
   let a2 ← P.onOpen κ (simNode c 2).1 (sim 2); let a3 ← P.onOpen κ (simNode c 3).1 (sim 3)
-  return mkFin4 a0 a1 a2 a3
+  return PlainVSSProtocol.mkFin4 a0 a1 a2 a3
 
 /-- Extract message payload from a routed network reply. -/
 @[expose] def extractNetMsg {S Msg : Type} :
@@ -550,15 +551,6 @@ section QueryBudgets
 
 variable {S PartyState Msg : Type}
 
-private theorem isExtQueryBounded_sample {ι : Type} {spec : ι → Type} {α : Type}
-    (p : ProbComp α) :
-    ProbOracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) p) 0 := by
-  induction p using OracleComp.induction with
-  | pure a => exact .pure a 0
-  | query_bind k cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, ProbOracleComp.sample_bind]
-    exact ((OracleComp.IsCostBounded.query (Sum.inl k)).mono (by simp)).bind fun a => ih a
-
 private theorem isCostBounded_hexBodyProg
     {cost : (ℕ ⊕ ((Fin 3 × VSSInput S) ⊕ RoutedNetQ 3 (VSSInput S) (PlainVSSNetQ Msg))) → ℕ}
     (hQ : ∀ q, cost (.inr q) ≤ 1)
@@ -604,7 +596,7 @@ private theorem isQueryBounded_hexBodyProg_call {P : PlainVSSProtocol S PartySta
     have hsum : (if (simNode c 0).1 = 0 then bDeal else 0) +
         (if (simNode c 1).1 = 0 then bDeal else 0) + (if (simNode c 2).1 = 0 then bDeal else 0) +
         (if (simNode c 3).1 = 0 then bDeal else 0) ≤ 2 * bDeal := by
-      fin_cases c <;> simp [simNode, mkFin4] <;> omega
+      fin_cases c <;> simp [simNode, PlainVSSProtocol.mkFin4] <;> omega
     exact ((hnode _).bind fun _ => (hnode _).bind fun _ => (hnode _).bind fun _ =>
       (hnode _).bind_pure).mono (by omega)
   have hopen4 (sim : Fin 4 → PartyState) : (openSim4 P c κ sim).IsQueryBounded (4 * bOpen) :=
@@ -619,39 +611,40 @@ private theorem isQueryBounded_hexBodyProg_call {P : PlainVSSProtocol S PartySta
     (fun r sim m0 m1 => Machine.isQueryBounded_sample (hstep4 r sim m0 m1))).mono
       (by ring_nf; omega)
 
-private theorem isExtQueryBounded_execQuery (q : (Fin 3 × VSSInput S) ⊕
-    RoutedNetQ 3 (VSSInput S) (PlainVSSNetQ Msg)) :
-    ProbOracleComp.IsQueryBounded (ProbOracleComp.query (spec := PlainVSSSpec S Msg) q) 1 :=
-  (OracleComp.IsCostBounded.query (Sum.inr q)).mono (by simp)
-
 /-- `hexBadC2Env` makes at most `hexEnvExtQueries P` external queries. -/
 theorem isExtQueryBounded_hexBadC2Env [DecidableEq S] (P : PlainVSSProtocol S PartyState Msg)
     (s₀ s₁ : S) (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (hexBadC2Env P s₀ s₁ κ z) (hexEnvExtQueries P) :=
-  ((isExtQueryBounded_execQuery _).bind fun _ =>
-    (isCostBounded_hexBodyProg (fun _ => le_rfl) (isExtQueryBounded_sample _)
-      (fun _ => isExtQueryBounded_sample _) (fun _ _ _ _ => isExtQueryBounded_sample _)).bind
-    fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (isExtQueryBounded_execQuery _)).mono
+  ((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (isCostBounded_hexBodyProg (fun _ => le_rfl) (ProbOracleComp.IsQueryBounded.sample _)
+      (fun _ => ProbOracleComp.IsQueryBounded.sample _)
+      (fun _ _ _ _ => ProbOracleComp.IsQueryBounded.sample _)).bind
+    fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)).mono
       (by simp only [hexEnvExtQueries]; omega)
 
 /-- `hexBadC1Env` makes at most `hexEnvExtQueries P` external queries. -/
 theorem isExtQueryBounded_hexBadC1Env [DecidableEq S] (P : PlainVSSProtocol S PartyState Msg)
     (s₀ s₁ : S) (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (hexBadC1Env P s₀ s₁ κ z) (hexEnvExtQueries P) :=
-  ((isExtQueryBounded_execQuery _).bind fun _ =>
-    (isCostBounded_hexBodyProg (fun _ => le_rfl) (isExtQueryBounded_sample _)
-      (fun _ => isExtQueryBounded_sample _) (fun _ _ _ _ => isExtQueryBounded_sample _)).bind
-    fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (isExtQueryBounded_execQuery _)).mono
+  ((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (isCostBounded_hexBodyProg (fun _ => le_rfl) (ProbOracleComp.IsQueryBounded.sample _)
+      (fun _ => ProbOracleComp.IsQueryBounded.sample _)
+      (fun _ _ _ _ => ProbOracleComp.IsQueryBounded.sample _)).bind
+    fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsQueryBounded.query _)).mono
       (by simp only [hexEnvExtQueries]; omega)
 
 /-- `hexSplitC0Env` makes at most `hexEnvExtQueries P` external queries. -/
 theorem isExtQueryBounded_hexSplitC0Env [DecidableEq S] (P : PlainVSSProtocol S PartyState Msg)
     (s₀ s₁ : S) (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (hexSplitC0Env P s₀ s₁ κ z) (hexEnvExtQueries P) :=
-  ((isCostBounded_hexBodyProg (fun _ => le_rfl) (isExtQueryBounded_sample _)
-      (fun _ => isExtQueryBounded_sample _) (fun _ _ _ _ => isExtQueryBounded_sample _)).bind
-    fun _ => (isExtQueryBounded_execQuery _).bind fun _ =>
-      (isExtQueryBounded_execQuery _).bind_pure).mono (by simp only [hexEnvExtQueries]; omega)
+  ((isCostBounded_hexBodyProg (fun _ => le_rfl) (ProbOracleComp.IsQueryBounded.sample _)
+      (fun _ => ProbOracleComp.IsQueryBounded.sample _)
+      (fun _ _ _ _ => ProbOracleComp.IsQueryBounded.sample _)).bind
+    fun _ => (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+      (ProbOracleComp.IsQueryBounded.query _).bind_pure).mono
+      (by simp only [hexEnvExtQueries]; omega)
 
 /-- Total-call budget of `hexBadC2Env` at security parameter `kappa`. -/
 theorem isQueryBounded_hexBadC2Env [DecidableEq S] {P : PlainVSSProtocol S PartyState Msg}
@@ -727,13 +720,13 @@ private theorem corruptRouter_plainVSS_init (P : PlainVSSProtocol S PartyState M
     (κ : ℕ) (C : Finset (Fin 3)) :
     (corruptRouter C (P.toProtocol κ C)).init = do
       let s0 ← P.initParty κ 0; let s1 ← P.initParty κ 1; let s2 ← P.initParty κ 2
-      return { parties := mkFin3 s0 s1 s2 } := rfl
+      return { parties := PlainVSSProtocol.mkFin3 s0 s1 s2 } := rfl
 
 private theorem mkRealState_parties_hon (c : Fin 3) (s_c : PartyState) (r : ℕ)
     (dealt : Bool) (opened : Fin 3 → Bool) (h : HexState PartyState)
     {i : Fin 3} (hi : i ≠ c) :
     (mkRealState (Msg := Msg) c s_c r dealt opened h).parties i = h.get (i, viewCopy c i) := by
-  fin_cases c <;> fin_cases i <;> simp_all [mkRealState, mkFin3]
+  fin_cases c <;> fin_cases i <;> simp_all [mkRealState, PlainVSSProtocol.mkFin3]
 
 private theorem handle_plainVSS_readMsg (P : PlainVSSProtocol S PartyState Msg)
     (κ : ℕ) {c i : Fin 3} (hi : i ≠ c) (st : PlainVSSState PartyState Msg) :
@@ -783,12 +776,13 @@ private theorem handle_plainVSS_poll (P : PlainVSSProtocol S PartyState Msg)
 private theorem handle_plainVSS_deal (P : PlainVSSProtocol S PartyState Msg)
     (κ : ℕ) {c : Fin 3} (h0 : (0 : Fin 3) ≠ c) (s : S) (s0 s1 s2 : PartyState) :
     ((corruptRouter {c} (P.toProtocol κ {c})).handle (.inl (0, .deal s))).run
-        { parties := mkFin3 s0 s1 s2 } =
-      (fun p0 => (none, { parties := Function.update (mkFin3 s0 s1 s2) 0 p0, dealt := true })) <$>
+        { parties := PlainVSSProtocol.mkFin3 s0 s1 s2 } =
+      (fun p0 => (none, {
+        parties := Function.update (PlainVSSProtocol.mkFin3 s0 s1 s2) 0 p0, dealt := true })) <$>
         ProbOracleComp.sample (P.onDeal κ s0 s) := by
   have hni : (0 : Fin 3) ∉ ({c} : Finset (Fin 3)) := by simpa using h0
   uc_norm [corruptRouter_handle_inl_of_notMem {c} _ hni, PlainVSSProtocol.toProtocol, StateT.run,
-    hni, mkFin3, bind_pure_comp]
+    hni, PlainVSSProtocol.mkFin3, bind_pure_comp]
 
 private theorem inboxOf_injected_eq_hexInbox (P : PlainVSSProtocol S PartyState Msg)
     (c : Fin 3) (s_c : PartyState) (r : ℕ) (dealt : Bool) (opened : Fin 3 → Bool)
@@ -803,8 +797,8 @@ private theorem inboxOf_injected_eq_hexInbox (P : PlainVSSProtocol S PartyState 
     P.inboxOf {c} st₂ j = hexInbox P r h (j, viewCopy c j) := by
   funext i; fin_cases c <;> fin_cases j <;> fin_cases i <;>
     simp_all [PlainVSSProtocol.inboxOf, mkRealState, hon0, hon1, honNode0, honNode1,
-      simMsgToHon, simIdx, simNode, extractSim, mkFin3, mkFin4, hexInbox, hexNbr, hexCross,
-      viewCopy, HexState.get]
+      simMsgToHon, simIdx, simNode, extractSim, PlainVSSProtocol.mkFin3, PlainVSSProtocol.mkFin4,
+      hexInbox, hexNbr, hexCross, viewCopy, HexState.get]
 
 private theorem simInbox_eq_hexInbox (P : PlainVSSProtocol S PartyState Msg)
     (c : Fin 3) (r : ℕ) (h : HexState PartyState) (k : Fin 4) :
@@ -812,7 +806,7 @@ private theorem simInbox_eq_hexInbox (P : PlainVSSProtocol S PartyState Msg)
       (P.send r (hon1 c) (h.get (honNode1 c)) c) (simNode c k) = hexInbox P r h (simNode c k) := by
   funext j; fin_cases c <;> fin_cases k <;> fin_cases j <;>
     simp [simInbox, simIdx, simNode, extractSim, hon0, hon1, honNode0, honNode1,
-      mkFin4, hexInbox, hexNbr, hexCross, viewCopy, HexState.get]
+      PlainVSSProtocol.mkFin4, hexInbox, hexNbr, hexCross, viewCopy, HexState.get]
 
 private theorem closeEval_hexRoundProg (P : PlainVSSProtocol S PartyState Msg)
     (c : Fin 3) (κ r : ℕ) (s_c : PartyState) (dealt : Bool) (opened : Fin 3 → Bool)
@@ -838,7 +832,8 @@ private theorem closeEval_hexRoundProg (P : PlainVSSProtocol S PartyState Msg)
   rcases (show c = 0 ∨ c = 1 ∨ c = 2 by omega) with rfl | rfl | rfl <;>
     (dsimp only [hon0, hon1] at hinb0 hinb1 ⊢
      simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte,
-       mkRealState, simNode, extractSim, mkFin3, mkFin4, viewCopy, HexState.get] at hinb0 hinb1 ⊢
+       mkRealState, simNode, extractSim, PlainVSSProtocol.mkFin3, PlainVSSProtocol.mkFin4,
+       viewCopy, HexState.get] at hinb0 hinb1 ⊢
      rw [hinb0, hinb1]
      pmf_swap)
 
@@ -872,8 +867,8 @@ private theorem closeEval_hexOpenProg (P : PlainVSSProtocol S PartyState Msg)
   uc_norm [hexOpenProg, handle_plainVSS_openReq P κ h0ne, handle_plainVSS_openReq P κ h1ne,
     mkRealState, Function.update_of_ne h10, openSim4, hexOpen]
   rcases (show c = 0 ∨ c = 1 ∨ c = 2 by omega) with rfl | rfl | rfl <;>
-    (simp only [hon0, hon1, simNode, extractSim, mkFin3, mkFin4, viewCopy, HexState.get,
-       Fin.reduceEq, ↓reduceIte, decide_true, decide_false]
+    (simp only [hon0, hon1, simNode, extractSim, PlainVSSProtocol.mkFin3, PlainVSSProtocol.mkFin4,
+       viewCopy, HexState.get, Fin.reduceEq, ↓reduceIte, decide_true, decide_false]
      pmf_swap
      congr 3; funext i; fin_cases i <;> rfl)
 
@@ -897,12 +892,18 @@ private theorem eval_exec_real_hex_poll (P : PlainVSSProtocol S PartyState Msg)
   exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
     congrArg (PMF.bind _) (funext fun h₃ => hpoll s_c dealt _ h₃)))
 
-private theorem pmf_bind_swap2 {α β γ δ : Type} (p : PMF α) (q : PMF β) (r : PMF γ)
-    (f : α → β → γ → PMF δ) :
-    (p.bind fun a => q.bind fun b => r.bind fun c => f a b c) =
-      (r.bind fun c => p.bind fun a => q.bind fun b => f a b c) := by
-  conv_lhs => arg 2; ext a; rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
+private noncomputable def hexDeal {S PartyState Msg : Type}
+    (P : PlainVSSProtocol S PartyState Msg) (s : S) (κ : ℕ) : PMF PartyState :=
+  (P.initParty κ 0).eval.bind fun st => (P.onDeal κ st s).eval
+
+private theorem eval_hexInit {S PartyState Msg : Type} (P : PlainVSSProtocol S PartyState Msg)
+    (s₀ s₁ : S) (κ : ℕ) :
+    (hexInit P s₀ s₁ κ).eval =
+      (hexDeal P s₀ κ).bind fun p0A => (P.initParty κ 1).eval.bind fun p1A =>
+      (P.initParty κ 2).eval.bind fun p2A => (hexDeal P s₁ κ).bind fun p0B =>
+      (P.initParty κ 1).eval.bind fun p1B => (P.initParty κ 2).eval.bind fun p2B =>
+      PMF.pure ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩ := by
+  simp [hexInit, hexDeal, PMF.map, Function.comp_def]
 
 private theorem eval_exec_real_hex_c2 (P : PlainVSSProtocol S PartyState Msg)
     (s₀ s₁ : S) (pred : Option (VSSOutput S) → Bool) (κ : ℕ) (z : List Bool) :
@@ -914,11 +915,12 @@ private theorem eval_exec_real_hex_c2 (P : PlainVSSProtocol S PartyState Msg)
   have htail := eval_exec_real_hex_poll P 2 κ (pred <$> queryParty 1 .poll)
     (fun h₃ => pred (P.output 1 h₃.p1A))
     (fun s_c dealt opened h₃ => by
-      uc_norm [handle_plainVSS_poll P κ (by decide : (1 : Fin 3) ≠ 2), mkRealState, mkFin3,
-        viewCopy, HexState.get])
+      uc_norm [handle_plainVSS_poll P κ (by decide : (1 : Fin 3) ≠ 2), mkRealState,
+        PlainVSSProtocol.mkFin3, viewCopy, HexState.get])
   rw [exec_dummyAdversary, Machine.run, Machine.link, corruptRouter_plainVSS_init]
   uc_norm [hexBodyProg, hexGame, hexInit, handle_plainVSS_deal P κ (by decide : (0 : Fin 3) ≠ 2),
-    initSim4, initSimNode, simNode, mkFin3, mkFin4, Fin.reduceEq, ↓reduceIte, Bool.false_eq_true]
+    initSim4, initSimNode, simNode, PlainVSSProtocol.mkFin3, PlainVSSProtocol.mkFin4,
+    Fin.reduceEq, ↓reduceIte, Bool.false_eq_true]
   trans ((P.initParty κ 0).eval.bind fun p0A₀ => (P.initParty κ 1).eval.bind fun p1A =>
       (P.initParty κ 2).eval.bind fun _ => (P.onDeal κ p0A₀ s₀).eval.bind fun p0A =>
       (P.initParty κ 2).eval.bind fun p2A => (P.initParty κ 0).eval.bind fun p0B₀ =>
@@ -931,13 +933,13 @@ private theorem eval_exec_real_hex_c2 (P : PlainVSSProtocol S PartyState Msg)
       congrArg (PMF.bind _) (funext fun p2A => congrArg (PMF.bind _) (funext fun p0B₀ =>
       congrArg (PMF.bind _) (funext fun p0B => congrArg (PMF.bind _) (funext fun p1B =>
       congrArg (PMF.bind _) (funext fun p2B => ?_)))))))))
-    have hst : ({ parties := Function.update (mkFin3 p0A₀ p1A s_c) 0 p0A, dealt := true } :
-        PlainVSSState PartyState Msg) =
+    have hst : ({ parties := Function.update (PlainVSSProtocol.mkFin3 p0A₀ p1A s_c) 0 p0A,
+                  dealt := true } : PlainVSSState PartyState Msg) =
         mkRealState 2 s_c 0 true (fun _ => false) ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩ := by
       congr 1; funext i; fin_cases i <;> rfl
     have h1 := htail s_c true ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩
     rw [← hst] at h1
-    uc_norm [extractSim, simNode, mkFin4, HexState.get] at h1
+    uc_norm [extractSim, simNode, PlainVSSProtocol.mkFin4, HexState.get] at h1
     simpa only [Machine.closeEval, ProbComp.eval_map] using h1
   · simp only [PMF.bind_const, ProbComp.eval_map, PMF.map]
     refine congrArg (PMF.bind _) (funext fun p0A₀ => ?_)
@@ -953,56 +955,47 @@ private theorem eval_exec_real_hex_c1 (P : PlainVSSProtocol S PartyState Msg)
   have htail := eval_exec_real_hex_poll P 1 κ (pred <$> queryParty 2 .poll)
     (fun h₃ => pred (P.output 2 h₃.p2B))
     (fun s_c dealt opened h₃ => by
-      uc_norm [handle_plainVSS_poll P κ (by decide : (2 : Fin 3) ≠ 1), mkRealState, mkFin3,
-        viewCopy, HexState.get])
+      uc_norm [handle_plainVSS_poll P κ (by decide : (2 : Fin 3) ≠ 1), mkRealState,
+        PlainVSSProtocol.mkFin3, viewCopy, HexState.get])
   rw [exec_dummyAdversary, Machine.run, Machine.link, corruptRouter_plainVSS_init]
-  uc_norm [hexBodyProg, hexGame, hexInit, handle_plainVSS_deal P κ (by decide : (0 : Fin 3) ≠ 1),
-    initSim4, initSimNode, simNode, mkFin3, mkFin4, Fin.reduceEq, ↓reduceIte, Bool.false_eq_true]
-  let d0 := (P.initParty κ 0).eval.bind fun st => (P.onDeal κ st s₀).eval
-  let d1 := (P.initParty κ 0).eval.bind fun st => (P.onDeal κ st s₁).eval
+  uc_norm [hexBodyProg, hexGame, handle_plainVSS_deal P κ (by decide : (0 : Fin 3) ≠ 1),
+    initSim4, initSimNode, simNode, PlainVSSProtocol.mkFin3, PlainVSSProtocol.mkFin4,
+    Fin.reduceEq, ↓reduceIte, Bool.false_eq_true]
   let f (h₀ : HexState PartyState) :=
     ((fun h₃ => pred (P.output 2 h₃.p2B)) <$> hexAfterInit P κ h₀).eval
   trans ((P.initParty κ 0).eval.bind fun p0B₀ => (P.initParty κ 1).eval.bind fun _ =>
       (P.initParty κ 2).eval.bind fun p2B => (P.onDeal κ p0B₀ s₁).eval.bind fun p0B =>
-      d0.bind fun p0A => (P.initParty κ 1).eval.bind fun p1A =>
+      (hexDeal P s₀ κ).bind fun p0A => (P.initParty κ 1).eval.bind fun p1A =>
       (P.initParty κ 2).eval.bind fun p2A => (P.initParty κ 1).eval.bind fun p1B =>
       f ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩)
-  · simp only [d0, PMF.bind_bind]
+  · simp only [hexDeal, PMF.bind_bind]
     refine congrArg (PMF.bind _) (funext fun p0B₀ => congrArg (PMF.bind _) (funext fun s_c =>
       congrArg (PMF.bind _) (funext fun p2B => congrArg (PMF.bind _) (funext fun p0B =>
       congrArg (PMF.bind _) (funext fun p0A₀ => congrArg (PMF.bind _) (funext fun p0A =>
       congrArg (PMF.bind _) (funext fun p1A => congrArg (PMF.bind _) (funext fun p2A =>
       congrArg (PMF.bind _) (funext fun p1B => ?_)))))))))
-    have hst : ({ parties := Function.update (mkFin3 p0B₀ s_c p2B) 0 p0B, dealt := true } :
-        PlainVSSState PartyState Msg) =
+    have hst : ({ parties := Function.update (PlainVSSProtocol.mkFin3 p0B₀ s_c p2B) 0 p0B,
+                  dealt := true } : PlainVSSState PartyState Msg) =
         mkRealState 1 s_c 0 true (fun _ => false) ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩ := by
       congr 1; funext i; fin_cases i <;> rfl
     have h1 := htail s_c true ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩
     rw [← hst] at h1
-    uc_norm [extractSim, simNode, mkFin4, HexState.get] at h1
+    uc_norm [extractSim, simNode, PlainVSSProtocol.mkFin4, HexState.get] at h1
     simpa only [Machine.closeEval, f, ProbComp.eval_map] using h1
   · simp only [PMF.bind_const]
     have hstep1 : ((P.initParty κ 0).eval.bind fun p0B₀ => (P.initParty κ 2).eval.bind fun p2B =>
-        (P.onDeal κ p0B₀ s₁).eval.bind fun p0B => d0.bind fun p0A => (P.initParty κ 1).eval.bind
-          fun p1A => (P.initParty κ 2).eval.bind fun p2A => (P.initParty κ 1).eval.bind fun p1B =>
-          f ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩) =
-        (d1.bind fun p0B => (P.initParty κ 2).eval.bind fun p2B => d0.bind fun p0A =>
-          (P.initParty κ 1).eval.bind fun p1A => (P.initParty κ 2).eval.bind fun p2A =>
-          (P.initParty κ 1).eval.bind fun p1B => f ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩) := by
-      simp only [d1, PMF.bind_bind]
-      refine congrArg (PMF.bind _) (funext fun p0B₀ => ?_); rw [PMF.bind_comm]
-    rw [hstep1, pmf_bind_swap2]
-    have hreorder : (d0.bind fun p0A => d1.bind fun p0B => (P.initParty κ 2).eval.bind fun p2B =>
+        (P.onDeal κ p0B₀ s₁).eval.bind fun p0B => (hexDeal P s₀ κ).bind fun p0A =>
         (P.initParty κ 1).eval.bind fun p1A => (P.initParty κ 2).eval.bind fun p2A =>
         (P.initParty κ 1).eval.bind fun p1B => f ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩) =
-        (d0.bind fun p0A => (P.initParty κ 1).eval.bind fun p1A => (P.initParty κ 2).eval.bind
-          fun p2A => d1.bind fun p0B => (P.initParty κ 1).eval.bind fun p1B =>
-          (P.initParty κ 2).eval.bind fun p2B => f ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩) := by
-      refine congrArg (PMF.bind _) (funext fun p0A => ?_); rw [pmf_bind_swap2]
-      refine congrArg (PMF.bind _) (funext fun p1A => ?_); rw [pmf_bind_swap2]
-      refine congrArg (PMF.bind _) (funext fun p2A => congrArg (PMF.bind _) (funext fun p0B => ?_))
-      rw [PMF.bind_comm]
-    rw [hreorder]; simp only [d0, d1, f, ProbComp.eval_map, PMF.map, PMF.bind_bind]; rfl
+        ((hexDeal P s₁ κ).bind fun p0B => (P.initParty κ 2).eval.bind fun p2B =>
+        (hexDeal P s₀ κ).bind fun p0A => (P.initParty κ 1).eval.bind fun p1A =>
+        (P.initParty κ 2).eval.bind fun p2A => (P.initParty κ 1).eval.bind fun p1B =>
+        f ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩) := by
+      simp only [hexDeal, PMF.bind_bind]
+      refine congrArg (PMF.bind _) (funext fun p0B₀ => ?_); rw [PMF.bind_comm]
+    rw [hstep1, eval_hexInit]
+    simp only [f, ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    pmf_swap
 
 /-- Exact real-world execution law of `hexBadC2Env` (`C = {2}`) against `dummyAdversary`. -/
 theorem eval_exec_real_hexBadC2Env [DecidableEq S] (P : PlainVSSProtocol S PartyState Msg)
@@ -1046,44 +1039,34 @@ theorem eval_exec_real_hexSplitC0Env [DecidableEq S] (P : PlainVSSProtocol S Par
       P.output 2 h₃.p2B = some (VSSOutput.reconstructed s₁))
   have htail := eval_exec_real_hex_poll P 0 κ poll f (fun s_c dealt opened h₃ => by
     uc_norm [poll, f, handle_plainVSS_poll P κ (by decide : (1 : Fin 3) ≠ 0),
-      handle_plainVSS_poll P κ (by decide : (2 : Fin 3) ≠ 0), mkRealState, mkFin3, viewCopy,
-      HexState.get])
+      handle_plainVSS_poll P κ (by decide : (2 : Fin 3) ≠ 0), mkRealState,
+      PlainVSSProtocol.mkFin3, viewCopy, HexState.get])
   rw [exec_dummyAdversary, Machine.run, Machine.link, corruptRouter_plainVSS_init]
-  uc_norm [hexSplitC0Env, hexBodyProg, hexGame, hexInit, initSim4, initSimNode, simNode, mkFin3,
-    mkFin4, Fin.reduceEq, ↓reduceIte, Bool.false_eq_true]
-  let d0 := (P.initParty κ 0).eval.bind fun st => (P.onDeal κ st s₀).eval
-  let d1 := (P.initParty κ 0).eval.bind fun st => (P.onDeal κ st s₁).eval
+  uc_norm [hexSplitC0Env, hexBodyProg, hexGame, initSim4, initSimNode, simNode,
+    PlainVSSProtocol.mkFin3, PlainVSSProtocol.mkFin4, Fin.reduceEq, ↓reduceIte, Bool.false_eq_true]
   let tail (h₀ : HexState PartyState) := (f <$> hexAfterInit P κ h₀).eval
   trans ((P.initParty κ 0).eval.bind fun _ => (P.initParty κ 1).eval.bind fun p1A =>
-      (P.initParty κ 2).eval.bind fun p2B => d0.bind fun p0A => (P.initParty κ 2).eval.bind
-      fun p2A => d1.bind fun p0B => (P.initParty κ 1).eval.bind fun p1B =>
-      tail ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩)
-  · simp only [d0, d1, PMF.bind_bind]
+      (P.initParty κ 2).eval.bind fun p2B => (hexDeal P s₀ κ).bind fun p0A =>
+      (P.initParty κ 2).eval.bind fun p2A => (hexDeal P s₁ κ).bind fun p0B =>
+      (P.initParty κ 1).eval.bind fun p1B => tail ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩)
+  · simp only [hexDeal, PMF.bind_bind]
     refine congrArg (PMF.bind _) (funext fun s_c => congrArg (PMF.bind _) (funext fun p1A =>
       congrArg (PMF.bind _) (funext fun p2B => congrArg (PMF.bind _) (funext fun p0A₀ =>
       congrArg (PMF.bind _) (funext fun p0A => congrArg (PMF.bind _) (funext fun p2A =>
       congrArg (PMF.bind _) (funext fun p0B₀ => congrArg (PMF.bind _) (funext fun p0B =>
       congrArg (PMF.bind _) (funext fun p1B => ?_)))))))))
-    have hst : ({ parties := mkFin3 s_c p1A p2B } : PlainVSSState PartyState Msg) =
+    have hst : ({ parties := PlainVSSProtocol.mkFin3 s_c p1A p2B } : PlainVSSState PartyState Msg) =
         mkRealState 0 s_c 0 false (fun _ => false) ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩ := by
       congr 1
     have h1 := htail s_c false ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩
     rw [← hst] at h1
-    uc_norm [poll, extractSim, simNode, mkFin4, HexState.get] at h1
+    uc_norm [poll, extractSim, simNode, PlainVSSProtocol.mkFin4, HexState.get] at h1
     simpa only [Machine.closeEval, tail, ProbComp.eval_map] using h1
-  · rw [PMF.bind_const, pmf_bind_swap2]
-    have hreorder : (d0.bind fun p0A => (P.initParty κ 1).eval.bind fun p1A =>
-        (P.initParty κ 2).eval.bind fun p2B => (P.initParty κ 2).eval.bind fun p2A =>
-        d1.bind fun p0B => (P.initParty κ 1).eval.bind fun p1B =>
-        tail ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩) =
-        (d0.bind fun p0A => (P.initParty κ 1).eval.bind fun p1A => (P.initParty κ 2).eval.bind
-          fun p2A => d1.bind fun p0B => (P.initParty κ 1).eval.bind fun p1B =>
-          (P.initParty κ 2).eval.bind fun p2B => tail ⟨p0A, p1A, p2A, p0B, p1B, p2B⟩) := by
-      refine congrArg (PMF.bind _) (funext fun p0A => congrArg (PMF.bind _) (funext fun p1A => ?_))
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun p2A => ?_); rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun p0B => ?_); rw [PMF.bind_comm]
-    rw [hreorder]; simp only [d0, d1, tail, f, ProbComp.eval_map, PMF.map, PMF.bind_bind]; rfl
+  · simp only [PMF.bind_const]
+    rw [eval_hexInit]
+    simp only [tail, f, ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind,
+      Function.comp_def]
+    pmf_swap
 
 end RealCoupling
 

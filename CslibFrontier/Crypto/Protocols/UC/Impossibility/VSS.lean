@@ -34,9 +34,13 @@ call-bounded, static-corruption, pull-based UC execution model
   `fvss_validity` and `fvss_agreement`, so it applies to `fvss 3 0 S L leak` for every `S` with
   distinct `s0 != s1` and every `leak` (both `fvssHiding` and `fvssCommitted`). All three attack
   environments corrupt one party (`{2}`, `{1}`, `{0}`) and never run any simulator internally, so
-  the trade-off holds against arbitrary (possibly call-unbounded) simulators and refutes
-  threshold-1 `Game.IndistinguishableWithin`, `EmulatesDummyWithin`, `RealizesWithin`, and
-  `Realizes`. Asynchronous or run-dependent-round protocols and ITM UC are out of scope.
+  the trade-off holds against arbitrary (possibly call-unbounded) simulators and yields both
+  concrete (`not_indistinguishableWithin_threshold_fvss`) and asymptotic
+  (`not_realizes_threshold_fvss`) threshold-1 (`C.card <= 1`) impossibility, as well as the
+  unthresholded library-level corollaries `not_emulatesDummyWithin_fvss`,
+  `not_realizesWithin_fvss`, `not_realizes_fvss`, and `not_realizes_fvss_of_terminating` (since
+  `EmulatesDummyWithin`, `RealizesWithin`, and `Realizes` quantify over all `C`, including
+  `C.card = 1`). Asynchronous or run-dependent-round protocols and ITM UC are out of scope.
 
 ## Main results
 
@@ -48,11 +52,14 @@ call-bounded, static-corruption, pull-based UC execution model
   `Cslib.Crypto.Protocols.UC.termProb_add_le_of_indistinguishableWithin_threshold`: quantitative
   trade-offs against arbitrary simulators and threshold-1 `Game.IndistinguishableWithin`.
 * `Cslib.Crypto.Protocols.UC.not_indistinguishableWithin_threshold_fvss`,
-  `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fvss`,
+  `Cslib.Crypto.Protocols.UC.not_realizes_threshold_fvss`: concrete and asymptotic threshold-1
+  (`C.card <= 1`) plain-model impossibility of 3-party UC VSS against `fvss 3 0 S L leak`,
+  even for call-unbounded simulators.
+* `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fvss`,
   `Cslib.Crypto.Protocols.UC.not_realizesWithin_fvss`,
   `Cslib.Crypto.Protocols.UC.not_realizes_fvss`,
-  `Cslib.Crypto.Protocols.UC.not_realizes_fvss_of_terminating`: concrete and asymptotic
-  plain-model impossibility of 3-party UC VSS against `fvss 3 0 S L leak`.
+  `Cslib.Crypto.Protocols.UC.not_realizes_fvss_of_terminating`: unthresholded concrete and
+  asymptotic `EmulatesDummyWithin`/`RealizesWithin`/`Realizes` impossibility corollaries.
 
 ## References
 
@@ -179,12 +186,6 @@ private theorem succProb_map_bool_toReal {α : Type} (μ : PMF α) (f : α → B
     split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top])]
   exact tsum_congr fun x => by cases f x <;> simp
 
-private theorem summable_pmf_indicator {α : Type} (μ : PMF α) (f : α → Bool) :
-    Summable fun x => (μ x).toReal * (if f x then (1 : ℝ) else 0) :=
-  Summable.of_nonneg_of_le (fun _ => by positivity)
-    (fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (by split_ifs <;> norm_num))
-    (Probability.PMF.summable_toReal μ)
-
 private theorem hexGame_termProb_bound [DecidableEq S]
     (P : PlainVSSProtocol S PartyState Msg) (s₀ s₁ : S) (κ : ℕ) :
     P.termProb1 s₀ s₁ κ + P.termProb2 s₀ s₁ κ ≤
@@ -195,11 +196,15 @@ private theorem hexGame_termProb_bound [DecidableEq S]
         ((fun p => decide (p.1 = some (.reconstructed s₀) ∧ p.2 = some (.reconstructed s₁))) <$>
           hexGame P s₀ s₁ κ).eval := by
   let μ := (hexGame P s₀ s₁ κ).eval
-  let s1 := summable_pmf_indicator μ (fun p => vssIsTerminal p.1)
-  let s2 := summable_pmf_indicator μ (fun p => vssIsTerminal p.2)
-  let sg1 := summable_pmf_indicator μ (fun p => vssIsInvalidTerminal s₀ p.1)
-  let sg2 := summable_pmf_indicator μ (fun p => vssIsInvalidTerminal s₁ p.2)
-  let sg0 := summable_pmf_indicator μ
+  have summ_ind (f : Option (VSSOutput S) × Option (VSSOutput S) → Bool) :
+      Summable fun x => (μ x).toReal * (if f x then (1 : ℝ) else 0) :=
+    Probability.PMF.summable_toReal_mul_of_abs_le μ (fun x => if f x then (1 : ℝ) else 0) (C := 1)
+      fun _ _ => by split_ifs <;> norm_num
+  let s1 := summ_ind (fun p => vssIsTerminal p.1)
+  let s2 := summ_ind (fun p => vssIsTerminal p.2)
+  let sg1 := summ_ind (fun p => vssIsInvalidTerminal s₀ p.1)
+  let sg2 := summ_ind (fun p => vssIsInvalidTerminal s₁ p.2)
+  let sg0 := summ_ind
     (fun p => decide (p.1 = some (.reconstructed s₀) ∧ p.2 = some (.reconstructed s₁)))
   have hsμ := Probability.PMF.summable_toReal μ
   simp only [PlainVSSProtocol.termProb1, PlainVSSProtocol.termProb2, ProbComp.eval_map]
@@ -316,6 +321,40 @@ theorem not_realizesWithin_fvss
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
     not_emulatesDummyWithin_fvss leak hP pD (ε 1) hne κ hgap hd
 
+/-- **Asymptotic Threshold-1 (`C.card <= 1`) Plain-Model Impossibility of 3-Party UC VSS:** no
+polynomial-call-bounded 3-party plain-model protocol with `1 + c <= termProb1 + termProb2`
+eventually (`0 < c`) admits a (even call-unbounded) dummy-adversary simulator achieving negligible
+advantage for all single-corrupt-party sets `C.card <= 1` and polynomial-call-bounded environments
+`Z` against `fvss 3 0 S L leak`. -/
+theorem not_realizes_threshold_fvss
+    (leak : S → L) {P : PlainVSSProtocol S PartyState Msg}
+    {pInit pDeal pOpen pStep : Polynomial ℕ} (hP : P.IsPolyBounded pInit pDeal pOpen pStep)
+    {s₀ s₁ : S} (hne : s₀ ≠ s₁) {c : ℝ≥0} (hc : 0 < c)
+    (hterm : ∀ᶠ κ in Filter.atTop, 1 + c ≤ P.termProb1 s₀ s₁ κ + P.termProb2 s₀ s₁ κ) :
+    ¬ ∃ Sim : PlainVSSSim S L Msg,
+        ∀ (C : Finset (Fin 3)), C.card ≤ 1 →
+          ∀ (Z : PlainVSSEnv S Msg) (pZ : Polynomial ℕ), Z.PolyBounded pZ →
+            ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
+              ∀ (κ : ℕ) (z : List Bool),
+                advantage P.toProtocol (fvss 3 0 S L leak).toProtocol
+                  (dummyAdversary 3 _ _) Sim C Z κ z ≤ ν κ := by
+  classical
+  rintro ⟨Sim, hsim⟩
+  let pZ := hexEnvPoly (P.dealRounds + P.openRounds) pInit pDeal pOpen pStep
+  obtain ⟨ν₂, hν₂_neg, hν₂⟩ :=
+    hsim {2} (by decide) (hexBadC2Env P s₀ s₁) pZ (hexBadC2Env_polyBounded hP s₀ s₁)
+  obtain ⟨ν₁, hν₁_neg, hν₁⟩ :=
+    hsim {1} (by decide) (hexBadC1Env P s₀ s₁) pZ (hexBadC1Env_polyBounded hP s₀ s₁)
+  obtain ⟨ν₀, hν₀_neg, hν₀⟩ :=
+    hsim {0} (by decide) (hexSplitC0Env P s₀ s₁) pZ (hexSplitC0Env_polyBounded hP s₀ s₁)
+  have ht : Filter.Tendsto (fun κ => ν₂ κ + ν₁ κ + ν₀ κ) Filter.atTop (nhds 0) := by
+    simpa using ((hν₂_neg.add hν₁_neg).add hν₀_neg) 0
+  obtain ⟨κ, hκ_term, hκ_lt⟩ := (hterm.and (ht.eventually_lt_const hc)).exists
+  refine not_lt_of_ge ?_ (add_lt_add_right hκ_lt 1)
+  grw [hκ_term, termProb_add_le_one_add_advantage leak P Sim Sim Sim hne κ [],
+    hν₂ κ [], hν₁ κ [], hν₀ κ []]
+  exact le_of_eq (by ring)
+
 /-- **Asymptotic Plain-Model Impossibility of 3-Party UC VSS (`Realizes`):** no
 polynomial-call-bounded 3-party plain-model protocol with `1 + c <= termProb1 + termProb2`
 eventually (`0 < c`) UC-realizes `fvss 3 0 S L leak`. -/
@@ -325,19 +364,11 @@ theorem not_realizes_fvss
     {s₀ s₁ : S} (hne : s₀ ≠ s₁) {c : ℝ≥0} (hc : 0 < c)
     (hterm : ∀ᶠ κ in Filter.atTop, 1 + c ≤ P.termProb1 s₀ s₁ κ + P.termProb2 s₀ s₁ κ) :
     ¬ Realizes P.toProtocol (fvss 3 0 S L leak) := by
-  classical
   intro hreal
   obtain ⟨Sim, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨ν, hν_neg, hν⟩ := hsim (hexEnvPoly (P.dealRounds + P.openRounds) pInit pDeal pOpen pStep)
-  have ht : Filter.Tendsto (fun κ => 3 * ν κ) Filter.atTop (nhds 0) := by
-    simpa using (hν_neg.const_mul 3) 0
-  obtain ⟨κ, hκ_term, hκ_lt⟩ := (hterm.and (ht.eventually_lt_const hc)).exists
-  refine not_lt_of_ge ?_ (add_lt_add_right hκ_lt 1)
-  grw [hκ_term, termProb_add_le_one_add_advantage leak P Sim Sim Sim hne κ [],
-    hν {2} _ (hexBadC2Env_polyBounded hP s₀ s₁) κ [],
-    hν {1} _ (hexBadC1Env_polyBounded hP s₀ s₁) κ [],
-    hν {0} _ (hexSplitC0Env_polyBounded hP s₀ s₁) κ []]
-  exact le_of_eq (by ring)
+  exact not_realizes_threshold_fvss leak hP hne hc hterm ⟨Sim, fun C _ Z pZ hZ =>
+    let ⟨ν, hν, hle⟩ := hsim pZ
+    ⟨ν, hν, fun κ z => hle C Z hZ κ z⟩⟩
 
 /-- **Asymptotic Impossibility for Perfectly Terminating Protocols:** if both 1-corrupt
 termination probabilities equal `1`, `P.toProtocol` cannot UC-realize `fvss 3 0 S L leak`. -/
@@ -417,14 +448,14 @@ private theorem stall_step_eq (C : Finset (Fin 3)) (κ : ℕ)
   · by_cases hi : i ∈ C
     · exact ⟨none, stP, stS, hout, congrFun (corruptRouter_handle_inl_of_mem C _ hi x) stP,
         congrFun (execMachine_handle_inl_of_mem _ _ _ _ hi x) stS⟩
-    · have h1 : ∃ stP', ((corruptRouter C (stallVSSProtocol.toProtocol κ C)).handle
+    · obtain ⟨stP', hP'⟩ : ∃ stP', ((corruptRouter C (stallVSSProtocol.toProtocol κ C)).handle
           (.inl (i, x))).run stP = pure (none, stP') := by
         rw [corruptRouter_handle_inl_of_notMem C _ hi]
         cases x <;>
           simp only [PlainVSSProtocol.toProtocol, stallVSSProtocol, StateT.run, hi, ↓reduceIte,
             ProbOracleComp.sample_pure, pure_bind] <;>
           first | (split_ifs <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩
-      have h2 : ∃ stS', stS'.2.dealOutcome = none ∧
+      obtain ⟨stS', hout', hS'⟩ : ∃ stS', stS'.2.dealOutcome = none ∧
           ((execMachine (fvssHiding 3 0 Bool).toProtocol stallSim κ C).handle
             (.inl (i, x))).run stS = pure (none, stS') := by
         rw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
@@ -439,8 +470,6 @@ private theorem stall_step_eq (C : Finset (Fin 3)) (κ : ℕ)
             VSSState.partyView, StateT.run]
           rw [hout]
           exact ⟨stS, hout, by uc_norm⟩
-      obtain ⟨stP', hP'⟩ := h1
-      obtain ⟨stS', hout', hS'⟩ := h2
       exact ⟨none, stP', stS', hout', hP', hS'⟩
   · by_cases hi : i ∈ C
     · exact ⟨.inl none, stP, stS, hout, by
@@ -464,7 +493,9 @@ private theorem stall_step_eq (C : Finset (Fin 3)) (κ : ℕ)
       split_ifs <;> rfl
     | advanceRound =>
       let stP' : PlainVSSState Unit Unit :=
-        { stP with parties := mkFin3 () () (), round := stP.round + 1, injected := fun _ _ => none }
+        { stP with
+          parties := PlainVSSProtocol.mkFin3 () () (), round := stP.round + 1,
+          injected := fun _ _ => none }
       refine ⟨.inr .ack, stP', stS, hout, ?_, rfl⟩
       uc_norm [corruptRouter_handle_inr_inr]
       uc_norm [PlainVSSProtocol.toProtocol, PlainVSSProtocol.advanceRoundComp,
@@ -484,7 +515,7 @@ private example : Realizes stallVSSProtocol.toProtocol (fvssHiding 3 0 Bool) := 
       (exec (fvssHiding 3 0 Bool).toProtocol stallSim C Z κ z) := by
     rw [exec_dummyAdversary, exec, Machine.run, Machine.run, Machine.link, Machine.link]
     let sP0 : (corruptRouter C (stallVSSProtocol.toProtocol κ C)).State :=
-      { parties := mkFin3 () () () }
+      { parties := PlainVSSProtocol.mkFin3 () () () }
     let sS0 : (execMachine (fvssHiding 3 0 Bool).toProtocol stallSim κ C).State :=
       ((), { corrupt := C })
     have hP0 : (corruptRouter C (stallVSSProtocol.toProtocol κ C)).init = pure sP0 := rfl

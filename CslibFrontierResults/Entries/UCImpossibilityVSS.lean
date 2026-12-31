@@ -61,6 +61,7 @@ register_result "uc-impossibility-vss-plain" where
     Cslib.Crypto.Protocols.UC.termProb_add_le_one_add_advantage,
     Cslib.Crypto.Protocols.UC.termProb_add_le_of_indistinguishableWithin_threshold,
     Cslib.Crypto.Protocols.UC.not_indistinguishableWithin_threshold_fvss,
+    Cslib.Crypto.Protocols.UC.not_realizes_threshold_fvss,
     Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fvss,
     Cslib.Crypto.Protocols.UC.not_realizesWithin_fvss,
     Cslib.Crypto.Protocols.UC.not_realizes_fvss,
@@ -72,10 +73,13 @@ register_result "uc-impossibility-vss-plain" where
     environments against fvss 3 0 S L leak for every leakage map leak : S -> L (both fvssHiding \
     and fvssCommitted) and arbitrary (possibly call-unbounded) simulators via fvss_validity and \
     fvss_agreement, the tight quantitative trade-off termProb1 + termProb2 <= 1 + adv({2}) + \
-    adv({1}) + adv({0}), and concrete and asymptotic threshold-1 (C.card <= 1) impossibility of \
-    realizing fvss 3 0 S L leak in the plain model (refuting Game.IndistinguishableWithin, \
-    EmulatesDummyWithin, RealizesWithin, and Realizes). Non-vacuity and tightness are witnessed by \
-    echoVSSProtocol and sharpness of the termination hypothesis by stallVSSProtocol."
+    adv({1}) + adv({0}), concrete and asymptotic threshold-1 (C.card <= 1) impossibility against \
+    fvss 3 0 S L leak even for call-unbounded simulators \
+    (not_indistinguishableWithin_threshold_fvss, not_realizes_threshold_fvss), and the resulting \
+    unthresholded library-level corollaries (not_emulatesDummyWithin_fvss, \
+    not_realizesWithin_fvss, not_realizes_fvss, not_realizes_fvss_of_terminating). Non-vacuity \
+    and tightness are witnessed by echoVSSProtocol and sharpness of the termination hypothesis by \
+    stallVSSProtocol."
 
 register_result "uc-impossibility-vss-typedpush" where
   title := "Statically typed UC.TypedPush lift of 3-party plain-model UC VSS impossibility"
@@ -89,15 +93,13 @@ register_result "uc-impossibility-vss-typedpush" where
     Cslib.Crypto.Protocols.UC.TypedPush.termProb_add_le_one_add_typedPush_advantage,
     Cslib.Crypto.Protocols.UC.TypedPush.termProb_add_le_of_typedPush_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_indistinguishableWithin_threshold_fvss,
-    Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_threshold_fvss,
-    Cslib.Crypto.Protocols.UC.TypedPush.plainVSS_typedPush_lowFuel_sharpness
+    Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_threshold_fvss
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
     lifting the plain-model 3-party UC VSS trade-off and impossibility against fvss 3 0 S L leak \
     into the statically typed three-role pull-to-push execution model ucTypedPushSystem / \
     ucTypedPushGame with explicit scheduler fuel budget vssHexFuel P tA = ucPullBridgeFuel \
-    (hexEnvExtQueries P) tA, zero-timeout completion theorems, concrete and asymptotic threshold-1 \
-    (C.card <= 1) impossibility theorems, and exact 4 vs 5 = ucPullBridgeFuel 1 1 real-side fuel \
-    sharpness (plainVSS_typedPush_lowFuel_sharpness). Model boundaries: embedded pull components \
+    (hexEnvExtQueries P) tA, zero-timeout completion theorems, and concrete and asymptotic \
+    threshold-1 (C.card <= 1) impossibility theorems. Model boundaries: embedded pull components \
     only (ucEnvComp, ucAdvComp, ucProtoComp), not arbitrary native push components or ITM UC."
