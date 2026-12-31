@@ -36,7 +36,6 @@ register_result "uc-impossibility-kem-plain" where
     Cslib.Crypto.Protocols.UC.succProbability_exec_fkem_sessionGuess_le,
     Cslib.Crypto.Protocols.UC.succProbability_exec_fkemUniform_sessionGuess_le,
     Cslib.Crypto.Protocols.UC.isQueryBounded_keyPredictEnv,
-    Cslib.Crypto.Protocols.UC.isExtQueryBounded_keyPredictEnv,
     Cslib.Crypto.Protocols.UC.eval_exec_real_keyPredictEnv,
     Cslib.Crypto.Protocols.UC.exists_mapPredictor
   ]

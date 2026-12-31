@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.KEM
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # `UC.TypedPush` Lift for Plain-Model UC KEM Impossibility
@@ -54,7 +54,7 @@ push embedding `UC.TypedPush.ucTypedPushSystem`
   `HasMinDummyStepsFor` count) with zero timeout at `kemDummyFuel = 25`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC.TypedPush
 
@@ -112,20 +112,6 @@ theorem isQueryBounded_run_ucTypedPush_keyPredictEnv {NetQ NetR : Type}
       (tA + tP + fuel * max 6 (max tA tP)) :=
   isQueryBounded_run_ucTypedPushSystem hπ hA (isQueryBounded_keyPredictEnv guess κ z) fuel
 
-private theorem dummyAdversary_extQueryBounded (κ : ℕ)
-    (q : UC.RoutedNetQ 2 KEMInput PlainKEMNetQ)
-    (s : (UC.dummyAdversary 2 (UC.RoutedNetQ 2 KEMInput PlainKEMNetQ)
-      (UC.RoutedNetR KEMOutput PlainKEMNetR) κ ∅).State) :
-    ProbOracleComp.IsQueryBounded
-      (((UC.dummyAdversary 2 (UC.RoutedNetQ 2 KEMInput PlainKEMNetQ)
-        (UC.RoutedNetR KEMOutput PlainKEMNetR) κ ∅).handle q).run s) 1 := by
-  simpa only [Polynomial.eval_one] using
-    ((UC.dummyAdversary_polyBounded 2 (UC.RoutedNetQ 2 KEMInput PlainKEMNetQ)
-      (UC.RoutedNetR KEMOutput PlainKEMNetR) κ ∅).2 q s).of_le fun q' => by
-      cases q' with
-      | inl _ => exact Nat.zero_le _
-      | inr _ => exact le_rfl
-
 /-- Quantitative `UC.TypedPush` trade-off for `scheme.toProtocol` via MAP prediction. -/
 theorem correctProb_le_maxAtom_add_typedPush_advantage {SK : Type} (scheme : PlainKEMScheme SK)
     (sampleKey : ℕ → ProbComp (List Bool))
@@ -147,7 +133,7 @@ theorem correctProb_le_maxAtom_add_typedPush_advantage {SK : Type} (scheme : Pla
   refine ⟨guess, ?_⟩
   dsimp only [keyPredictEnv]
   rw [eval_exec_ucTypedPush_sessionGuess scheme.toProtocol (UC.dummyAdversary 2 _ _)
-      _ _ _ _ κ z (dummyAdversary_extQueryBounded κ) hfuelR,
+      _ _ _ _ κ z (Machine.isExtQueryBounded_id _) hfuelR,
     eval_exec_ucTypedPush_sessionGuess (fkem sampleKey).toProtocol S
       _ _ _ _ κ z hS hfuelI]
   exact hle
@@ -205,12 +191,7 @@ private example (S : UC.ExecAdversary 2 KEMInput KEMOutput KEMBackQ KEMBackR
             (keyPredictEnv guess) 0) [] kemDummyFuel).eval := by
   obtain ⟨guess, hle⟩ := correctProb_le_maxAtom_add_typedPush_advantage
     echoKEMScheme (fun _ => BitString.uniformBits 2) S 0 [] hS le_rfl le_rfl
-    (ε := ((2 : ℝ≥0) ^ 2)⁻¹) fun k => by
-      rw [BitString.eval_uniformBits]
-      have hle : BitString.uniformList 2 k ≤ ((((2 : ℝ≥0) ^ 2)⁻¹ : ℝ≥0) : ENNReal) :=
-        (BitString.uniformList_apply_le 2 k).trans_eq (by
-          rw [one_div, ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat])
-      exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _)
+    (ε := ((2 : ℝ≥0) ^ 2)⁻¹) (uniformBits_atom_le 2)
   rw [echoKEMScheme_correctProb] at hle
   refine ⟨guess, ?_⟩
   have h1 : (1 : ℝ≥0) ≤ (4 : ℝ≥0)⁻¹ +
@@ -236,6 +217,6 @@ private example (guess : List Bool → List Bool → List Bool) :
     ?_⟩
   dsimp only [keyPredictEnv]
   exact eval_run_ucTypedPush_sessionGuess_none_eq_zero echoKEMScheme.toProtocol
-    (UC.dummyAdversary 2 _ _) _ _ _ _ 0 [] (dummyAdversary_extQueryBounded 0) le_rfl
+    (UC.dummyAdversary 2 _ _) _ _ _ _ 0 [] (Machine.isExtQueryBounded_id _) le_rfl
 
 end Cslib.Crypto.Protocols.UC.TypedPush

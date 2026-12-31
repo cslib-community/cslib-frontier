@@ -27,8 +27,8 @@ IND-CCA realization).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.PlainKEMScheme`, `PlainKEMScheme.correctProb`,
-  `PlainKEMScheme.PerfectlyCorrect`: plain-model KEM algorithms and correctness.
+* `Cslib.Crypto.Protocols.UC.PlainKEMScheme`, `PlainKEMScheme.correctProb`: plain-model KEM
+  algorithms and correctness.
 * `Cslib.Crypto.Protocols.UC.PlainKEMPending0`, `PlainKEMBackPending0`, `PlainKEMNetQ`,
   `PlainKEMNetR`, `PlainKEMState`: pull-port interface and state for `toProtocol`.
 * `Cslib.Crypto.Protocols.UC.plainKEMOnInput`, `plainKEMOnNet`, `PlainKEMScheme.toProtocol`:
@@ -40,8 +40,9 @@ IND-CCA realization).
 
 * `Cslib.Crypto.Protocols.UC.PlainKEMScheme.toProtocol_isBounded`,
   `PlainKEMScheme.toProtocol_polyBounded`: call budgets.
-* `Cslib.Crypto.Protocols.UC.eval_exec_honestKEMEnv_toProtocol`: exact honest completeness equal
-  to `correctProb`.
+* `Cslib.Crypto.Protocols.UC.eval_exec_dummy_toProtocol`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_honestKEMEnv_toProtocol`: dummy-adversary unfolding and
+  exact honest completeness equal to `correctProb`.
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_kemSessionGuessEnv`,
   `isExtQueryBounded_kemSessionGuessEnv`: explicit total and external-query call budgets.
 -/
@@ -75,10 +76,6 @@ noncomputable def PlainKEMScheme.correctProb {SK : Type} (scheme : PlainKEMSchem
       let (c, k) ← scheme.encap κ pk
       let k' ← scheme.decap κ sk c
       pure (decide (k' = some k))).eval
-
-/-- Exact completeness: honest decapsulation recovers the encapsulated key with probability `1`. -/
-def PlainKEMScheme.PerfectlyCorrect {SK : Type} (scheme : PlainKEMScheme SK) : Prop :=
-  ∀ κ, scheme.correctProb κ = 1
 
 /-- Pending request slot for receiver `0` in `PlainKEMScheme.toProtocol`. -/
 inductive PlainKEMPending0 : Type
@@ -198,6 +195,17 @@ def PlainKEMScheme.toProtocol {SK : Type} (scheme : PlainKEMScheme SK) :
         | .inl (i, x) => ProbOracleComp.sample (plainKEMOnInput scheme κ i x s)
         | .inr nq => pure (plainKEMOnNet nq s) }
 
+end Cslib.Crypto.Protocols.UC
+
+end
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.Probability
+open scoped NNReal
+
 /-! ### Call budgets for `toProtocol` -/
 
 private theorem plainKEMOnInput_isQueryBounded {SK : Type} (scheme : PlainKEMScheme SK)
@@ -255,7 +263,7 @@ theorem PlainKEMScheme.toProtocol_polyBounded {SK : Type} (scheme : PlainKEMSche
 /-- Honest relaying environment at `C = empty`: forwards `pk` from `readPending0` into
 `deliverKeyGen pk`, relays `encap` and `decap`, and checks that receiver `0` recovers sender `1`'s
 key. -/
-def honestKEMEnv :
+@[expose] def honestKEMEnv :
     Environment 2 KEMInput KEMOutput
       (RoutedNetQ 2 KEMInput PlainKEMNetQ) (RoutedNetR KEMOutput PlainKEMNetR) :=
   fun _ _ => do
@@ -280,11 +288,14 @@ def honestKEMEnv :
       | _ => return false
     | _ => return false
 
-private def plainKEMRouterState {SK : Type} (scheme : PlainKEMScheme SK)
+/-- Coerce `PlainKEMState SK` to `corruptRouter empty (scheme.toProtocol kappa empty)`. -/
+@[expose] def plainKEMRouterState {SK : Type} (scheme : PlainKEMScheme SK)
     (κ : ℕ) (s : PlainKEMState SK) :
     (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).State := s
 
-private theorem plainRouter_closeEval_inl_bind {SK α : Type} (scheme : PlainKEMScheme SK)
+/-- Party-port `closeEval` stepping equation for
+`corruptRouter empty (scheme.toProtocol kappa empty)`. -/
+theorem plainRouter_closeEval_inl_bind {SK α : Type} (scheme : PlainKEMScheme SK)
     (κ : ℕ) (i : Fin 2) (x : KEMInput)
     (k : Option KEMOutput → ProbOracleComp
       (protocolSpec 2 KEMInput KEMOutput
@@ -303,7 +314,9 @@ private theorem plainRouter_closeEval_inl_bind {SK α : Type} (scheme : PlainKEM
   simp only [Machine.closeEval, Machine.closeProgram_sample]
   rfl
 
-private theorem plainRouter_closeEval_inr_bind {SK α : Type} (scheme : PlainKEMScheme SK)
+/-- Network-port `closeEval` stepping equation for
+`corruptRouter empty (scheme.toProtocol kappa empty)`. -/
+theorem plainRouter_closeEval_inr_bind {SK α : Type} (scheme : PlainKEMScheme SK)
     (κ : ℕ) (nq : PlainKEMNetQ)
     (k : RoutedNetR KEMOutput PlainKEMNetR → ProbOracleComp
       (protocolSpec 2 KEMInput KEMOutput
@@ -319,6 +332,23 @@ private theorem plainRouter_closeEval_inr_bind {SK α : Type} (scheme : PlainKEM
   rw [queryAdv, Machine.closeEval_runFrom_query_bind, corruptRouter_handle_inr_inr]
   exact PMF.pure_bind _ _
 
+/-- Unfold dummy-adversary execution against `scheme.toProtocol` at `C = empty` to `closeEval`
+from the empty `PlainKEMState`. -/
+theorem eval_exec_dummy_toProtocol {SK : Type} (scheme : PlainKEMScheme SK)
+    (Z : Environment 2 KEMInput KEMOutput
+      (RoutedNetQ 2 KEMInput PlainKEMNetQ) (RoutedNetR KEMOutput PlainKEMNetR))
+    (κ : ℕ) (z : List Bool) :
+    (exec scheme.toProtocol (dummyAdversary 2 _ _) ∅ Z κ z).eval =
+      (Machine.closeEval
+        ((corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).runFrom
+          (Z κ z) (plainKEMRouterState scheme κ {}))).map Prod.fst := by
+  rw [exec_dummyAdversary, Machine.run, Machine.link]
+  uc_norm
+  rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).init =
+      pure (plainKEMRouterState scheme κ {}) from rfl,
+    ProbComp.eval_pure, PMF.pure_bind]
+  rfl
+
 /-- Exact honest completeness of `honestKEMEnv` against `scheme.toProtocol`: recovers
 `scheme.correctProb kappa`. -/
 theorem eval_exec_honestKEMEnv_toProtocol {SK : Type} (scheme : PlainKEMScheme SK)
@@ -333,12 +363,7 @@ theorem eval_exec_honestKEMEnv_toProtocol {SK : Type} (scheme : PlainKEMScheme S
           let (c, k) ← scheme.encap κ pk
           let k' ← scheme.decap κ sk c
           pure (decide (k' = some k))).eval := by
-    rw [exec_dummyAdversary, Machine.run, Machine.link]
-    uc_norm
-    rw [show (corruptRouter (∅ : Finset (Fin 2)) (scheme.toProtocol κ ∅)).init =
-        pure (plainKEMRouterState scheme κ {}) from rfl,
-      ProbComp.eval_pure, PMF.pure_bind]
-    change (Machine.closeEval _).map Prod.fst = _
+    rw [eval_exec_dummy_toProtocol]
     dsimp only [honestKEMEnv]
     rw [plainRouter_closeEval_inl_bind]
     simp only [plainKEMOnInput, ↓reduceIte, Option.isNone_none, Bool.and_self, ProbComp.eval_bind,
@@ -377,7 +402,7 @@ theorem eval_exec_honestKEMEnv_toProtocol {SK : Type} (scheme : PlainKEMScheme S
 `st <- setup kappa z`, triggers `0.keyGen`, invokes `adv1 st`, polls `0` for `pkOut`, triggers
 `1.encap pkOut`, invokes `adv2 st pkOut`, polls `1` for `(c, k)`, runs `guess kappa st pkOut c`,
 and tests equality with `some k`. -/
-def kemSessionGuessEnv {AdvQ AdvR stZ : Type}
+@[expose] def kemSessionGuessEnv {AdvQ AdvR stZ : Type}
     (setup : ℕ → List Bool → ProbComp stZ)
     (adv1 : stZ → AdvQ) (adv2 : stZ → List Bool → AdvQ)
     (guess : ℕ → stZ → List Bool → List Bool → ProbComp (Option (List Bool))) :
