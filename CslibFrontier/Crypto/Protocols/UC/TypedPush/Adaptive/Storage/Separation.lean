@@ -27,9 +27,9 @@ No PPT or Word-RAM claim is made.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush`:
-  * `succProbability_adaptiveTypedPushSystem_otpSep_ideal_le_half`
-  * `advantage_adaptiveTypedPushSystem_otpSep_ge_half`
+* `Cslib.Crypto.Protocols.UC.TypedPush.advantage_adaptiveTypedPushSystem_otpSep_ge_half`,
+  `succProbability_adaptiveTypedPushSystem_otpSep_ideal_le_half`: unconditional `≤ 1 / 2`
+  ideal-side bound and `≥ 1 / 2` coin-exposure separation under `.nonErasing`.
 
 ## References
 
@@ -248,9 +248,7 @@ private theorem otpSep_ideal_zero {κ : ℕ} {o : Option Bool}
       refine tsum_eq_zero_iff.mpr fun ⟨ts', st'⟩ => ?_
       by_cases hmem : (ts', st') ∈ (step (OtpIdealSys κ S) ts st).eval.support
       · have hrun1' : (ts', st') ∈ (runFrom (OtpIdealSys κ S) 1 ts st).eval.support := by
-          rw [runFrom_succ, ProbComp.eval_bind]
-          exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨(ts', st'), hmem, by
-            rw [runFrom_zero, ProbComp.eval_pure]; exact (PMF.mem_support_pure_iff _ _).mpr rfl⟩
+          simpa only [runFrom_succ, runFrom_zero, Prod.mk.eta, bind_pure] using hmem
         have hsub := (support_runFrom_adaptiveProtoComp_mono .adaptive
           (UC.otpIdeal.withWriteOnce .nonErasing) κ (S.initial κ) (adaptiveAdvComp S κ)
           (adaptiveEnvComp UC.otpSepEnv κ) 1 (show (ts', st') ∈ (runFrom (execSystem
