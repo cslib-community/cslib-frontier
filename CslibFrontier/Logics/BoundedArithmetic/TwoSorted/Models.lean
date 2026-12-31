@@ -158,6 +158,20 @@ variable (I : L2Interp.{u})
 /-- Immediate binary string successor relation `IsStrSucc X Y` ([CookNguyen2010], §8C). -/
 @[expose] def IsStrSucc (X Y : I.Str) : Prop := I.strLt X Y ∧ ∀ Z : I.Str, I.strLt X Z → I.strLe Y Z
 
+/-- Irreflexivity of `<`. -/
+@[simp] theorem lt_irrefl (x : I.Num) : ¬ I.lt x x := fun h => h.2 rfl
+
+/-- Irreflexivity of `strLt`. -/
+@[simp] theorem strLt_irrefl (X : I.Str) : ¬ I.strLt X X := fun ⟨_, hnx, hx, _⟩ => hnx hx
+
+/-- Reflexivity of `strLe`. -/
+@[simp] theorem strLe_refl (X : I.Str) : I.strLe X X := Or.inl rfl
+
+/-- `strLt X Y ↔ strLe X Y ∧ X ≠ Y`. -/
+theorem strLt_iff_strLe_and_ne {X Y : I.Str} : I.strLt X Y ↔ I.strLe X Y ∧ X ≠ Y :=
+  ⟨fun h => ⟨Or.inr h, fun heq => I.strLt_irrefl X (heq ▸ h)⟩,
+    fun ⟨hle, hne⟩ => hle.resolve_left hne⟩
+
 end L2Interp
 
 /-- Rename free variables in a base `ℒ_A^2` number term. -/
@@ -581,9 +595,6 @@ variable (M : TwoBasicModel.{u})
 /-- Zero is least under `≤`. -/
 @[simp] theorem zero_le (x : M.Num) : M.le M.zero x := M.b9 x
 
-/-- Irreflexivity of `<`. -/
-@[simp] theorem lt_irrefl (x : M.Num) : ¬ M.lt x x := fun h => h.2 rfl
-
 /-- `x < x + 1`. -/
 theorem lt_succ_self (x : M.Num) : M.lt x (M.add x M.one) := (M.b11 x x).mp (M.le_refl x)
 scoped grind_pattern lt_succ_self => M.add x M.one
@@ -629,6 +640,10 @@ theorem zero_lt_of_ne_zero {x : M.Num} (hx : x ≠ M.zero) : M.lt M.zero x := �
 theorem succ_le_of_lt {x y : M.Num} (h : M.lt x y) : M.le (M.add x M.one) y :=
   M.not_lt_iff_le.mp fun hy => M.not_le_of_lt h ((M.b11 y x).mpr hy)
 
+/-- `x + 1 ≤ y ↔ x < y` in any `TwoBasicModel`. -/
+theorem succ_le_iff_lt {x y : M.Num} : M.le (M.add x M.one) y ↔ M.lt x y :=
+  ⟨fun h => M.not_le_iff_lt.mp fun hyx => M.not_lt_of_le h ((M.b11 y x).mp hyx), M.succ_le_of_lt⟩
+
 /-- `0 < 1` in every `TwoBasicModel`. -/
 theorem zero_lt_one : M.lt M.zero M.one :=
   ⟨M.b9 M.one, fun h => M.b1 M.zero ((congrArg (M.add M.zero) h.symm).trans (M.b3 M.zero))⟩
@@ -636,6 +651,13 @@ theorem zero_lt_one : M.lt M.zero M.one :=
 /-- `x ≤ x + y` (axiom `B8`). -/
 theorem le_add_right (x y : M.Num) : M.le x (M.add x y) := M.b8 x y
 scoped grind_pattern le_add_right => M.add x y
+
+/-- A sum is zero iff both summands are zero in any `TwoBasicModel`. -/
+theorem add_eq_zero_iff {x y : M.Num} : M.add x y = M.zero ↔ x = M.zero ∧ y = M.zero :=
+  ⟨fun h => ⟨M.eq_zero_of_le_zero (h ▸ M.b8 x y), Classical.byContradiction fun hy => by
+      obtain ⟨p, _, hp⟩ := M.b12 hy
+      exact M.b1 (M.add x p) ((M.b4 x p).symm.trans ((congrArg (M.add x) hp).trans h))⟩,
+    fun ⟨hx, hy⟩ => by rw [hx, hy, M.b3]⟩
 
 /-- Full bit extensionality on strings in any `TwoBasicModel`. -/
 theorem str_ext {X Y : M.Str} (h : ∀ i : M.Num, M.bit X i ↔ M.bit Y i) : X = Y := by
@@ -647,9 +669,6 @@ theorem str_ext {X Y : M.Str} (h : ∀ i : M.Num, M.bit X i ↔ M.bit Y i) : X =
         ((M.b11 (M.len B) p).mpr (hp.symm ▸ hlt))
   exact M.se X Y (M.b7 _ _ (hle X Y h) (hle Y X fun i => (h i).symm)) fun i _ => h i
 
-/-- Irreflexivity of `strLt`. -/
-@[simp] theorem strLt_irrefl (X : M.Str) : ¬ M.strLt X X := fun ⟨_, hnx, hx, _⟩ => hnx hx
-
 /-- Asymmetry of `strLt`. -/
 theorem strLt_asymm {X Y : M.Str} (hxy : M.strLt X Y) : ¬ M.strLt Y X := by
   rintro ⟨m₂, hny₂, hx₂, hhi₂⟩
@@ -660,17 +679,9 @@ theorem strLt_asymm {X Y : M.Str} (hxy : M.strLt X Y) : ¬ M.strLt Y X := by
     · exact hnx₁ (heq ▸ hx₂)
     · exact hnx₁ ((hhi₂ m₁ ⟨M.not_lt_iff_le.mp h12, Ne.symm heq⟩).mp hy₁)
 
-/-- Reflexivity of `strLe`. -/
-@[simp] theorem strLe_refl (X : M.Str) : M.strLe X X := Or.inl rfl
-
 /-- Antisymmetry of `strLe` ([CookNguyen2010], §8C Exercise 8.40(b)). -/
 theorem strLe_antisymm {X Y : M.Str} (hxy : M.strLe X Y) (hyx : M.strLe Y X) : X = Y :=
   hxy.elim id fun h1 => hyx.elim Eq.symm fun h2 => absurd h2 (M.strLt_asymm h1)
-
-/-- `strLt X Y ↔ strLe X Y ∧ X ≠ Y`. -/
-theorem strLt_iff_strLe_and_ne {X Y : M.Str} : M.strLt X Y ↔ M.strLe X Y ∧ X ≠ Y :=
-  ⟨fun h => ⟨Or.inr h, fun heq => M.strLt_irrefl X (heq ▸ h)⟩,
-    fun ⟨hle, hne⟩ => hle.resolve_left hne⟩
 
 private theorem ind_of_comp (P : M.Num → Prop) (y : M.Num)
     (hcomp : ∃ X : M.Str, M.le (M.len X) y ∧ ∀ z : M.Num, M.bit X z ↔ M.lt z y ∧ P z)
@@ -766,12 +777,6 @@ theorem lt_of_le_of_lt {i : ℕ} (M : ViModel.{u} i) {x y z : M.Num}
 /-- Transitivity of `<` in any `V^i` model. -/
 theorem lt_trans {i : ℕ} (M : ViModel.{u} i) {x y z : M.Num}
     (hxy : M.lt x y) (hyz : M.lt y z) : M.lt x z := M.lt_of_lt_of_le hxy hyz.1
-
-/-- `x + 1 ≤ y ↔ x < y` in any `V^i` model. -/
-theorem succ_le_iff_lt {i : ℕ} (M : ViModel.{u} i) {x y : M.Num} :
-    M.le (M.add x M.one) y ↔ M.lt x y :=
-  ⟨fun h => ⟨M.le_trans (M.lt_succ_self x).1 h,
-      fun heq => M.not_lt_of_le (heq ▸ h) (M.lt_succ_self x)⟩, M.succ_le_of_lt⟩
 
 /-- `0 + x = x` in any `V^i` model. -/
 @[simp, scoped grind =]
@@ -870,12 +875,6 @@ theorem add_left_cancel {i : ℕ} (M : ViModel.{u} i) {x y z : M.Num}
 theorem add_right_cancel {i : ℕ} (M : ViModel.{u} i) {x y z : M.Num}
     (h : M.add x z = M.add y z) : x = y :=
   M.add_left_cancel (by rwa [M.add_comm z x, M.add_comm z y])
-
-/-- A sum is zero iff both summands are zero in any `V^i` model. -/
-theorem add_eq_zero_iff {i : ℕ} (M : ViModel.{u} i) {x y : M.Num} :
-    M.add x y = M.zero ↔ x = M.zero ∧ y = M.zero :=
-  ⟨fun h => ⟨M.eq_zero_of_le_zero (h ▸ M.b8 x y), M.eq_zero_of_le_zero (h ▸ M.le_add_left x y)⟩,
-    fun ⟨hx, hy⟩ => by rw [hx, hy, M.b3]⟩
 
 /-- Existence of truncated difference `y ≤ x → ∃ d, d + y = x` in any `V^i` model. -/
 theorem exists_add_eq_of_le {i : ℕ} (M : ViModel.{u} i) {x y : M.Num} (h : M.le y x) :
@@ -1043,11 +1042,16 @@ theorem exists_emptyStr {i : ℕ} (M : ViModel.{u} i) :
 
 /-- Every `V^i` model has the all-ones string of length `y`. -/
 theorem exists_fullStr {i : ℕ} (M : ViModel.{u} i) (y : M.Num) :
-    ∃ F : M.Str, M.le (M.len F) y ∧ ∀ z : M.Num, M.bit F z ↔ M.lt z y := by
+    ∃ F : M.Str, M.len F = y ∧ ∀ z : M.Num, M.bit F z ↔ M.lt z y := by
   obtain ⟨F, hlen, hbit⟩ := M.comp0 (.eqNum .zero .zero) (by trivial) ScopedEnv.empty y
-  exact ⟨F, hlen, fun z => by
+  have hFbit : ∀ z : M.Num, M.bit F z ↔ M.lt z y := fun z => by
     rw [hbit z]
-    exact ⟨(·.1), fun hz => ⟨hz, rfl⟩⟩⟩
+    exact ⟨(·.1), fun hz => ⟨hz, rfl⟩⟩
+  refine ⟨F, M.b7 _ _ hlen (M.not_lt_iff_le.mp fun hlt => ?_), hFbit⟩
+  have hy0 : y ≠ M.zero := fun h => M.not_lt_zero (M.len F) (h ▸ hlt)
+  obtain ⟨p, _, hp⟩ := M.b12 hy0
+  exact M.not_lt_of_le (M.le_of_lt_succ (hp.symm ▸ hlt))
+    (M.l1 F p ((hFbit p).mpr (hp ▸ M.lt_succ_self p)))
 
 /-- Transitivity of `strLt` in any `V^i` model. -/
 theorem strLt_trans {i : ℕ} (M : ViModel.{u} i) {X Y Z : M.Str}
