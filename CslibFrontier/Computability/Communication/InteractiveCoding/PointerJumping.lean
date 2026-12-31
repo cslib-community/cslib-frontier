@@ -60,8 +60,8 @@ depth-`2 * p.depth` leaf whose `leafOutput` equals `p.run x y`.
 
 * [M. Braverman, A. Rao, *Toward Coding for Maximum Errors in Interactive Communication*]
   [BravermanRao2014], Section 2 (pp. 2-3).
-* [R. Gelles, *Coding for Interactive Communication: A Survey*][Gelles2017], Section 2.3 (v1.3,
-  pp. 12-13).
+* [R. Gelles, *Coding for Interactive Communication: A Survey*][Gelles2017], Section 2.1
+  (*The tree codes paradigm*, v1.3, pp. 12-13).
 * In-repo alternating bit-protocol normalization from
   `CslibFrontier.Computability.Communication.Protocol.Alternating` (Sam).
 -/

@@ -15,8 +15,10 @@ import Mathlib.Algebra.BigOperators.Fin
 /-!
 # Robustness forces fixed schedules and the sharp 1/4 nonadaptive impossibility bound
 
-This module formalizes Section 6 of Braverman and Rao [BravermanRao2014, Claims 9 and 10] and
-Section 2.4 of Gelles [Gelles2017, Definition 2.3, Lemma 2.11, Theorem 2.12].
+This module formalizes Section 6 of Braverman and Rao [BravermanRao2014, Claims 9 and 10] directly
+and the deterministic zero-error specialization of Section 2.3 of Gelles [Gelles2017,
+Definition 2.3, Lemma 2.11, Theorem 2.12] (the randomized plain-model `> 1/2` bound of
+[Gelles2017, Theorem 2.12] remains open).
 
 First, we model adaptive interactive protocols (`AdaptiveProtocol`) where each party locally chooses
 `TurnAction` (`speak`, `listen`, or `halt`) from their private input and received symbols. A
@@ -40,22 +42,27 @@ Second, we prove the sharp nonadaptive impossibility bound: if `f` depends on bo
 ## Main results
 
 * `Cslib.Communication.InteractiveCoding.AdaptiveProtocol.robust_actions_invariant`,
-  `.robust_haltsAt_of_exists`, `.toNoisyProtocol_run_eq`: robust adaptive protocols have fixed
-  length and speaker schedules [BravermanRao2014, Claim 9; Gelles2017, Lemma 2.11].
+  `.robust_haltsAt_of_exists`, `.toNoisyProtocol_run_eq`: robust deterministic adaptive protocols
+  have fixed length and speaker schedules ([BravermanRao2014, Claim 9]; deterministic
+  specialization of [Gelles2017, Lemma 2.11]).
 * `Cslib.Communication.InteractiveCoding.NoisyProtocol.not_resilientTo_of_card_alice_le`,
   `.not_resilientTo_of_depends_both`: sharp `(R + 2) / 4` nonadaptive impossibility.
 * `Cslib.Communication.InteractiveCoding.NoisyProtocol.not_resilientTo_quarter_xor`,
-  `.not_resilientTo_quarter_id`: tight `1/4` impossibility for XOR [BravermanRao2014, Claim 10]
-  and input exchange [Gelles2017, Theorem 2.12].
+  `.not_resilientTo_quarter_id`: tight `1/4` deterministic impossibility for XOR
+  [BravermanRao2014, Claim 10] and input exchange (deterministic zero-error specialization of
+  [Gelles2017, Theorem 2.12]; randomized plain-model `> 1/2` bound remains open).
 * `Cslib.Communication.InteractiveCoding.AdaptiveProtocol.exists_withinBudget_ne_of_isRobust`:
-  tight `1/4` impossibility for robust adaptive protocols [BravermanRao2014, Claims 9-10].
+  tight `1/4` impossibility for robust deterministic adaptive protocols
+  ([BravermanRao2014, Claims 9-10]; deterministic zero-error specialization of
+  [Gelles2017, Lemma 2.11 and Theorem 2.12]).
 
 ## References
 
 * [M. Braverman, A. Rao, *Toward Coding for Maximum Errors in Interactive Communication*]
   [BravermanRao2014], Section 6, Claims 9 and 10 (pp. 9-10).
-* [R. Gelles, *Coding for Interactive Communication: A Survey*][Gelles2017], Definition 2.3,
-  Lemma 2.11, and Theorem 2.12 (v1.3, p. 20).
+* [R. Gelles, *Coding for Interactive Communication: A Survey*][Gelles2017], Section 2.3
+  (*Upper bounds on the maximal noise*, v1.3, p. 20: Definition 2.3, Lemma 2.11, Theorem 2.12;
+  formalized here in the deterministic zero-error specialization).
 -/
 
 public section
@@ -196,8 +203,8 @@ structure AdaptiveState (σ : Type*) where
   /-- Sequence of symbols received by Bob so far. -/
   bobRecv : List σ
 
-/-- A general adaptive interactive protocol choosing `TurnAction` locally at each round
-[BravermanRao2014, Section 6; Gelles2017, Definition 2.3]. -/
+/-- A general deterministic adaptive interactive protocol choosing `TurnAction` locally at each
+round [BravermanRao2014, Section 6; Gelles2017, Definition 2.3]. -/
 structure AdaptiveProtocol (X Y σ Z : Type*) where
   /-- Alice's local turn action at round `t` given `x` and symbols received so far. -/
   aliceAction : ℕ → X → List σ → TurnAction
@@ -340,8 +347,9 @@ private theorem mix_runPrefix_eq (G : AdaptiveProtocol X Y σ Z) (act : ℕ → 
         countAct, add_zero, List.length_append, List.length_singleton, hA, hB,
         List.take_succ_eq_append_getElem hlt, and_self]
 
-/-- **Turn-action invariance for robust protocols** [BravermanRao2014, Claim 9; Gelles2017,
-Lemma 2.11]: prior to halting, every execution takes the same Alice and Bob actions at round `t`. -/
+/-- **Turn-action invariance for robust protocols** ([BravermanRao2014, Claim 9]; deterministic
+specialization of [Gelles2017, Lemma 2.11]): prior to halting, every execution takes the same
+Alice and Bob actions at round `t`. -/
 theorem robust_actions_invariant {G : AdaptiveProtocol X Y σ Z} (hRob : G.IsRobust) :
     ∀ (t : ℕ) (x₁ x₂ : X) (y₁ y₂ : Y) (ch₁ ch₂ : StreamChannel σ),
       (∀ s < t, G.aliceAction s x₁ (G.runPrefix ch₁ x₁ y₁ s).aliceRecv ≠ .halt) →
@@ -522,7 +530,7 @@ theorem toNoisyProtocol_run_eq {G : AdaptiveProtocol X Y σ Z} (hRob : G.IsRobus
 
 end AdaptiveProtocol
 
-/-! ### Sharp 1/4 nonadaptive impossibility (Braverman-Rao Claim 10 / Gelles Theorem 2.12) -/
+/-! ### Sharp 1/4 deterministic impossibility (Braverman-Rao Claim 10; Gelles Thm. 2.12 det.) -/
 
 namespace NoisyProtocol
 
@@ -716,8 +724,10 @@ theorem not_resilientTo_quarter_xor {σ : Type*} [DecidableEq σ] {R : ℕ}
   not_resilientTo_of_depends_both P
     ⟨false, true, false, by decide⟩ ⟨false, false, true, by decide⟩
 
-/-- **Tight 1/4 impossibility for input exchange** [Gelles2017, Theorem 2.12]: for nontrivial
-`X`, `Y`, no `R`-round `NoisyProtocol` exchanges `(x, y)` with `(R + 2) / 4` corruptions. -/
+/-- **Tight 1/4 deterministic impossibility for input exchange** (deterministic zero-error
+specialization of [Gelles2017, Theorem 2.12]; the randomized plain-model `> 1/2` bound remains
+open): for nontrivial `X`, `Y`, no `R`-round `NoisyProtocol` exchanges `(x, y)` with
+`(R + 2) / 4` corruptions. -/
 theorem not_resilientTo_quarter_id {X Y σ : Type*} [Nontrivial X] [Nontrivial Y] [DecidableEq σ]
     {R : ℕ} (P : NoisyProtocol X Y σ (X × Y) R) :
     ¬P.ResilientTo Prod.mk ((R + 2) / 4) := by
@@ -729,10 +739,12 @@ theorem not_resilientTo_quarter_id {X Y σ : Type*} [Nontrivial X] [Nontrivial Y
 
 end NoisyProtocol
 
-/-- **Tight `1/4` impossibility for robust adaptive protocols** [BravermanRao2014, Claims 9-10;
-Gelles2017, Lemma 2.11 and Theorem 2.12]: if `f` depends on both inputs, then for every robust
-adaptive protocol halting at round `R`, some `((R + 2) / 4)`-bounded causal channel causes at
-least one party to output a value different from `f x y`. -/
+/-- **Tight `1/4` impossibility for robust deterministic adaptive protocols**
+([BravermanRao2014, Claims 9-10]; deterministic zero-error specialization of
+[Gelles2017, Lemma 2.11 and Theorem 2.12], while the randomized plain-model `> 1/2` bound
+remains open): if `f` depends on both inputs, then for every robust adaptive protocol halting at
+round `R`, some `((R + 2) / 4)`-bounded causal channel causes at least one party to output a
+value different from `f x y`. -/
 theorem AdaptiveProtocol.exists_withinBudget_ne_of_isRobust {X Y σ Z : Type*} [DecidableEq σ]
     {G : AdaptiveProtocol X Y σ Z} (hRob : G.IsRobust)
     {ch₀ : StreamChannel σ} {x₀ : X} {y₀ : Y} {R : ℕ} (hHalt : G.HaltsAtOn ch₀ x₀ y₀ R)
@@ -814,5 +826,20 @@ private example :
   intro G hRob
   have hcomp := hRob false false StreamChannel.id 0 (fun _ h => absurd h (Nat.not_lt_zero _))
   simp [G, TurnAction.Compatible, TurnAction.dual] at hcomp
+
+-- Witness 4 (positive witness for `AdaptiveProtocol.IsRobust ∧ HaltsAtOn` at `R = 2`).
+private example :
+    let G : AdaptiveProtocol Bool Bool Bool Bool :=
+      ⟨fun t _ _ => match t with | 0 => .speak | 1 => .listen | _ => .halt,
+        fun t _ _ => match t with | 0 => .listen | 1 => .speak | _ => .halt,
+        fun _ x _ => x, fun _ y _ => y, fun x _ => x, fun y _ => y⟩
+    G.IsRobust ∧ G.HaltsAtOn StreamChannel.id false true 2 := by
+  intro G
+  refine ⟨fun _ _ _ t _ => ?_, fun s hs => ?_, rfl⟩
+  · match t with
+    | 0 | 1 | _ + 2 => rfl
+  · match s with
+    | 0 | 1 => decide
+    | _ + 2 => omega
 
 end Cslib.Communication.InteractiveCoding
