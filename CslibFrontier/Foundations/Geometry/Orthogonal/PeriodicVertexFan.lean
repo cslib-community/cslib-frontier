@@ -367,7 +367,7 @@ theorem hasEndpoints_replaceVertices [DecidableEq V] {D : PeriodicDrawing G}
   simpa only [replaceVertices, liftPoint, PeriodicGraph.EdgeCopy.source,
     PeriodicGraph.EdgeCopy.target, zero_add, cellOffset_zero, add_zero, smul_add] using h
 
-/-- The assembled replacement remains a proper orthogonal drawing. -/
+/-- Every assembled replacement route has proper axis-aligned segments. -/
 theorem isOrthogonal_replaceVertices [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hO : D.IsOrthogonal) (chosen : ∀ v, G.degree v = 3 → G.ProtoEnds v) :
     (replaceVertices hD hO chosen).IsOrthogonal := by
@@ -378,12 +378,7 @@ theorem isOrthogonal_replaceVertices [DecidableEq V] {D : PeriodicDrawing G}
   let first := replacementAt hD hO chosen src
   let last := replacementAt hD hO chosen dst
   let core := clipEnds 32 8 (D.liftRoute e)
-  have hd : (32 : ℕ) ≠ 0 := by decide
-  have hs := (hD.1.dilate hd).liftRoute_simple e
-  rw [liftRoute_dilate] at hs
-  obtain ⟨_, hS⟩ := hs
-  have hcore : Orthogonal.IsOrthogonal core := isOrthogonal_clipEnds
-    (hD.1.liftRoute_simple e).choose (hO.lift e) (by decide) (by decide) hS
+  have hcore : Orthogonal.IsOrthogonal core := isOrthogonal_clipEnds (hO.lift e) (by decide)
   have hfirst : first.getLast? = some (32 • D.liftPoint src.vertexCopy + 8 • D.exitDirection src) :=
     (replacementAt_endpoints hD hO chosen src).2
   have hlast : last.reverse.head? =
