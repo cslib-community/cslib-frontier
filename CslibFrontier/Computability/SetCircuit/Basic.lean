@@ -12,7 +12,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Pointwise.Set.Basic
 public import Mathlib.Computability.Primrec.List
 import Mathlib.Data.Fintype.Fin
-import Mathlib.Data.List.GetD
 
 /-!
 # Circuits over sets of natural numbers

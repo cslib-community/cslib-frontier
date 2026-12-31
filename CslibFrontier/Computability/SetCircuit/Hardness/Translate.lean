@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Defs
 public import CslibFrontier.Computability.SetCircuit.Hardness.SignedPowers
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum.Prime

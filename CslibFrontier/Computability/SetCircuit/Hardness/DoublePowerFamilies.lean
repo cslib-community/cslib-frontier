@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.SetCircuit.Hardness.Constructible
 public import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.Computability.SetCircuit.Hardness.NumberTheory
-import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Constructible families of double powers

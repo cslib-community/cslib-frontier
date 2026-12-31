@@ -64,14 +64,7 @@ variable {F : Fractran}
 
 /-! ### Parameters of `F` -/
 
-private theorem f_ne_zero {i : ℕ} (hi : i < F.fractions.length) : f F i ≠ 0 := by
-  rw [f, fr_of_lt _ hi]
-  exact Int.natAbs_ne_zero.2 (Rat.num_ne_zero.2 (F.pos _ (List.getElem_mem hi)).ne')
-
 private theorem Q_odd : Odd (Q F) := by unfold Q; exact Odd.pow (by decide)
-
-private theorem K_eq : K F = 30 * (Q F * ((List.range F.fractions.length).map
-    fun i => f F i * g F i).prod) := by rw [K, mul_assoc]
 
 private theorem dvd_K_of_mem_S' {l : ℕ} (hl : l ∈ S F) : l ∣ K F := by
   rcases Finset.mem_insert.1 hl with rfl | hl
