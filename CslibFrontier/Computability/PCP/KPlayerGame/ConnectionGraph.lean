@@ -1070,18 +1070,20 @@ theorem div_support_ncard_le_connectionSpectralGap_of_isConnected [Fintype P] [D
       ((Γ x y).length : ℝ) ≤ (G.questions.support.ncard : ℝ) ∧ ∀ p, ((Γ x y).count p : ℝ) ≤ 1 := by
     by_cases h : x ∈ G.questions.support ∧ y ∈ G.questions.support
     · simp only [Γ, dite_eq_left h]
-      obtain ⟨hw, hQ, hnd⟩ := (hsimple x y h.1 h.2).choose_spec
-      obtain ⟨hnd_es, hlen, hmem⟩ := Probability.MarkovChain.walkVertices_nodup_edges_and_mem hw h.1
+      obtain ⟨_, hQ, hnd⟩ := (hsimple x y h.1 h.2).choose_spec
+      have hmem := Probability.MarkovChain.forall_mem_walkVertices h.1
         (fun e he => ⟨(PMF.mem_support_iff _ _).mpr fun h0 => by simpa [h0] using hQ e he,
           (PMF.mem_support_iff _ _).mpr fun h0 => by
             simpa [h0] using
-              lt_of_lt_of_eq (hQ e he) (G.isReversible_connectionChain.toReal_mul_eq e.1 e.2)⟩) hnd
+              lt_of_lt_of_eq (hQ e he) (G.isReversible_connectionChain.toReal_mul_eq e.1 e.2)⟩)
       have hcard : (hsimple x y h.1 h.2).choose.length + 1 ≤ G.questions.support.ncard := by
-        rw [← hlen, ← List.toFinset_card_of_nodup hnd, Set.ncard_eq_toFinset_card']
+        rw [← Probability.MarkovChain.length_walkVertices x, ← List.toFinset_card_of_nodup hnd,
+          Set.ncard_eq_toFinset_card']
         exact Finset.card_le_card fun v hv =>
           Set.mem_toFinset.mpr (hmem v (List.mem_toFinset.mp hv))
-      exact ⟨by exact_mod_cast Nat.le_of_succ_le hcard,
-        fun p => by exact_mod_cast List.nodup_iff_count_le_one.mp hnd_es p⟩
+      exact ⟨by exact_mod_cast Nat.le_of_succ_le hcard, fun p => by
+        exact_mod_cast List.nodup_iff_count_le_one.mp
+          (Probability.MarkovChain.nodup_of_walkVertices_nodup hnd) p⟩
     · simp only [Γ, dite_eq_right h, List.length_nil, Nat.cast_zero, List.count_nil,
         Nat.cast_nonneg, zero_le_one, and_self, implies_true]
   have hinv := Probability.MarkovChain.inv_unweighted_congestion_le_spectralGap
