@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QMA
-import CslibFrontier.Computability.Circuit.Quantum.CoherentUncompute
+import CslibFrontier.Computability.Circuit.Quantum.BasisCopy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import Mathlib.Data.List.GetD
 
 /-!
 # Quantum verification of classical witnesses
@@ -81,76 +80,17 @@ private theorem acceptProb_recordBasisWitness (V : UniformVerifierFamily) (x : L
   let n := x.length
   let w := V.witnessLength n
   let W := V.width n
-  let N := W + w
   have hw : n + w ≤ W := V.add_witnessLength_le n
+  let N := W + w
   have hW : W ≤ N := Nat.le_add_right W w
-  let witness : Fin w ↪ Fin N := blockEmb n (hw.trans hW)
-  let active : Fin W ↪ Fin N := blockEmb 0 (by omega)
-  let label : Fin w ↪ Fin N := blockEmb W le_rfl
-  let X (z : Fin w → Bool) :=
-    classicalRun (copyBlockCodes n W w) (glue witness z (inputState N x))
-  let branch (z : Fin w → Bool) :=
-    (Circuit.ofCodes W (V.gates n)).eval (ket (inputState W (x ++ List.ofFn z)))
-  have hcopy : IsClassical N (copyBlockCodes n W w) :=
-    isClassical_copyBlockCodes (hw.trans hW) le_rfl (Or.inr hw)
-  have hactive (z : Fin w → Bool) : X z ∘ active = inputState W (x ++ List.ofFn z) := by
-    funext j
-    have hj := j.isLt
-    change X z (active j) = _
-    rw [← readBit_fin (X z) (active j)]
-    change readBit (classicalRun (copyBlockCodes n W w) (glue witness z (inputState N x)))
-      (j : ℕ) = _
-    rw [readBit_classicalRun_copyBlockCodes (show W + w ≤ N from le_rfl) (Or.inr hw),
-      ite_eq_right (by omega), glue_blockEmb_inputState _ _ rfl,
-      readBit_of_lt _ (hj.trans_le hW)]
-    rfl
-  have hlabel (z : Fin w → Bool) (j : Fin w) : X z (label j) = z j := by
-    have hj := j.isLt
-    have hdisj (i : Fin w) : witness i ≠ label j := by
-      intro hi
-      have hv := congrArg Fin.val hi
-      simp only [witness, label, blockEmb_apply_val] at hv
-      have := i.isLt
-      omega
-    rw [← readBit_fin (X z) (label j)]
-    change readBit (classicalRun (copyBlockCodes n W w) (glue witness z (inputState N x)))
-      ((j : ℕ) + W) = _
-    rw [readBit_classicalRun_copyBlockCodes (show W + w ≤ N from le_rfl) (Or.inr hw),
-      ite_eq_left (by omega), show n + ((j : ℕ) + W - W) = (j : ℕ) + n by omega]
-    change (readBit _ (label j).val ^^ readBit _ (witness j).val) = _
-    rw [readBit_fin, readBit_fin, glue_of_not _ _ _ hdisj, glue_apply_emb]
-    have hz : inputState N x (label j) = false :=
-      List.getD_eq_default _ _ (by simp only [label, blockEmb_apply_val]; omega)
-    rw [hz, Bool.false_xor]
-  have hdistinct (z z' : Fin w → Bool) (h : AgreeOff active (X z) (X z')) : z = z' := by
-    funext j
-    rw [← hlabel z j, ← hlabel z' j]
-    exact h (label j) fun i hi => by
-      have hv := congrArg Fin.val hi
-      simp only [active, label, blockEmb_apply_val, Nat.add_zero] at hv
-      have := i.isLt
-      omega
-  have hprefix (z : Fin w → Bool) :
-      (Circuit.ofCodes N (copyBlockCodes n W w)).eval
-          (ket (glue witness z (inputState N x))) = ket (X z) :=
-    Circuit.eval_ofCodes_ket hcopy _
   have hmap : Circuit.ofCodes N (V.gates n) =
-      (Circuit.ofCodes W (V.gates n)).mapWires active := by
+      (Circuit.ofCodes W (V.gates n)).mapWires (Fin.castLEEmb hW) := by
     have h := Circuit.ofCodes_map_shift (o := 0) (m := W) (N := N) (by omega) (V.wellFormed n)
     rwa [show GateCode.shift 0 = id from funext GateCode.shift_zero, List.map_id] at h
-  have hbranch (z : Fin w → Bool) :
-      (Circuit.ofCodes N (V.gates n)).eval (ket (X z)) = embedState active (X z) (branch z) := by
-    rw [hmap]
-    conv_lhs => rw [← glue_self active (X z), ← embedState_ket]
-    rw [Circuit.eval_mapWires_embedState, hactive]
   change measureProb (Circuit.eval (Circuit.ofCodes N (copyBlockCodes n W w ++ V.gates n))
-    (embedState witness (inputState N x) ψ)) (accepting N) = _
-  rw [Circuit.ofCodes_append, Circuit.eval_append, embedState_eq_sum, map_sum, map_sum]
-  simp only [map_smul, hprefix, hbranch, measureProb_sum_embedState active X hdistinct]
-  refine sum_congr rfl fun z _ => congrArg (‖ψ.ofLp z‖ ^ 2 * ·) ?_
-  rw [measureProb_embedState_accepting (V.width_pos n) ((V.width_pos n).trans_le hW)
-    active rfl, V.acceptProb_ket]
-  rfl
+    (embedState (blockEmb n (hw.trans hW)) (inputState N x) ψ)) (accepting N) = _
+  rw [Circuit.ofCodes_append, hmap]
+  exact Circuit.measureProb_copyBasisWitness _ x hw (V.width_pos n) ψ
 
 private example (F : UniformCircuitFamily) (x : List Bool)
     (ψ : Qubits ((UniformVerifierFamily.ofCircuitFamily F).witnessLength x.length)) (hψ : ‖ψ‖ = 1) :
@@ -179,17 +119,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 register so the acceptance probability is an average over classical proofs. -/
 theorem QCMA_subset_QMA : QCMA enc ⊆ QMA enc := by
   rintro A ⟨V, hV⟩
-  refine mem_QMA.mpr ⟨recordBasisWitness V, fun a => ⟨?_, ?_⟩⟩
-  · intro ha
-    obtain ⟨w, hw⟩ := (hV a).1 ha
-    refine ⟨ket w, norm_ket _, ?_⟩
-    rw [acceptProb_recordBasisWitness, sum_eq_single w (fun z _ h => by simp [h]) (by simp)]
-    simpa using hw
-  · intro ha ψ hψ
-    rw [acceptProb_recordBasisWitness]
-    calc
-      _ ≤ ∑ z, ‖ψ.ofLp z‖ ^ 2 * (1 / 3 : ℝ) :=
-        sum_le_sum fun z _ => mul_le_mul_of_nonneg_left ((hV a).2 ha z) (by positivity)
-      _ = 1 / 3 := by rw [← sum_mul, ← EuclideanSpace.norm_sq_eq, hψ, one_pow, one_mul]
+  exact mem_QMA.mpr ⟨recordBasisWitness V, fun a =>
+    basisMixture_bounds rfl (acceptProb_recordBasisWitness V (enc a)) (hV a)⟩
 
 end Cslib.Complexity
