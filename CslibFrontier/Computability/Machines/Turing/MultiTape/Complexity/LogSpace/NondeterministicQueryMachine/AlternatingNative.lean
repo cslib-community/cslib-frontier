@@ -451,7 +451,8 @@ theorem acceptsInWindow_next_boundaryCfg (s : σ) (hh : M.halted s = false)
     (ht : TransformsTapes (R.P b) (fun inp ws => inp = input ∧ ws = R.boundary s true)
       (fun _ _ ws' e => ws' = R.boundary (M.step input s b) (!M.halted (M.step input s b)) ∧ e = [])
       t r)
-    (h : R.atm.AcceptsInWindow r (R.boundaryCfg M input (M.step input s b) (Native.nextGuess g b))) :
+    (h : R.atm.AcceptsInWindow r
+      (R.boundaryCfg M input (M.step input s b) (Native.nextGuess g b))) :
     R.atm.AcceptsInWindow r (R.atm.next b (R.boundaryCfg M input s g)) := by
   rw [R.next_choose M input s hh]
   exact (R.passPhase M input s b true (Native.nextGuess g b) ht).inWindow h

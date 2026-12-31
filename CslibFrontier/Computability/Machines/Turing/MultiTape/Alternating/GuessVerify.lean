@@ -51,8 +51,8 @@ steps (`Turing.MultiTapeATM.acceptsWithin_add_iff_of_next_eq`,
   `Turing.MultiTapeATM.haltsWithin_add_iff_of_next_eq`: moves that do not matter.
 * `Turing.MultiTapeATM.acceptsWithin_iff_of_phase`, `Turing.MultiTapeATM.haltsWithin_iff_of_phase`:
   a phase of `τ` running steps whose two moves agree.
-* `Turing.MultiTapeATM.exists_traced_phase_of_lift`: a lifted deterministic run forms a phase, ending
-  at the lift of the final configuration within the source clock.
+* `Turing.MultiTapeATM.exists_traced_phase_of_lift`: a lifted deterministic run forms a phase
+  ending at the lift of the final configuration within the source clock.
 * `Turing.MultiTapeATM.acceptsWithin_iff_of_phase_trans`: consecutive phases form one phase.
 * `Turing.MultiTapeATM.HaltsWithin.mono`: halting within `n` moves is halting within more.
 * `Turing.MultiTapeATM.GuessVerify.haltsWithin_lift_tag`: halting through the guessing phase.
