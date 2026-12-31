@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.MaxSATApproximation
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
+import CslibFrontier.Computability.Complexity.FineGrained.GapExactThreeSAT
 import CslibFrontier.Computability.Complexity.FineGrained.GapMaxExactThreeSAT
-import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
 import CslibFrontier.Computability.Complexity.FineGrained.SATWidthGuard
-import CslibFrontier.Computability.PCP.Approximation.Hastad.PerfectSatHardness
 import CslibFrontier.Computability.PCP.Approximation.MaxTwoSAT
 
 /-!
@@ -69,25 +68,10 @@ theorem gapMaxTwoSAT_power_lower_bounds {P : GapKSATSpec} (hw : 2 ≤ P.width)
     calc
       (6 + s) / 10 = 7 / 10 - 1 / (30 * 2 ^ 77) := by norm_num [s]
       _ ≤ P.soundness := hs
-  obtain ⟨f, hf, hfy, hfn, hlenf⟩ :=
-    exists_linear_clause_reduction_GapThreeSAT_GapExactThreeSAT (s := s)
-      (by norm_num [s]) (by norm_num [s])
-  obtain ⟨g, hg, hgy, hgn, hleng⟩ :=
+  obtain ⟨g, hg, hy, hn, hlen⟩ :=
     exists_linear_clause_reduction_GapExactThreeSAT_GapKSAT hw hc hs'
-  have hsize (φ : CNF ℕ) :
-      ((g (f φ)).length + 1 : ℝ) ≤ (↑(21 : ℕ) + 1 : ℝ) * (φ.length + 1 : ℝ) ^ (1 : ℝ) := by
-    rw [Real.rpow_one]
-    exact_mod_cast (show (g (f φ)).length + 1 ≤ (21 + 1) * (φ.length + 1) by
-      have h₁ := hlenf φ
-      have h₂ := hleng (f φ)
-      omega)
-  have pullback {E : ErrorModel} (h : SolvesWithErrorInPowerExpTime (GapKSAT P)
-      encCNF E List.length p) :
-      SolvesWithErrorInPowerExpTime (GapThreeSAT s) encCNF E List.length p := by
-    simpa only [one_mul] using h.of_polyTime_promiseReduction (hg.comp hf)
-      (hgy.comp hfy) (hgn.comp hfn) hsize zero_le_one hp.le
-  obtain ⟨hdet, hrand⟩ := gapThreeSAT_power_lower_bounds hp hp'
-  exact ⟨fun h hsolver => hdet h (pullback hsolver), fun h hsolver => hrand h (pullback hsolver)⟩
+  exact gapExactThreeSAT_power_lower_bounds_of_polyTime_linear_reduction (K := 10)
+    hg hy hn (fun φ => (hlen φ).trans (by omega)) hp hp'
 
 /-- For completeness at most `7 / 10` and soundness above `11 / 16`, some positive `d` gives
 Max-2SAT gap lower bounds for every clause-count power `0 < p < 1/d`. SH excludes deterministic
@@ -106,28 +90,19 @@ theorem exists_gapMaxTwoSAT_power_lower_bounds {P : GapKSATSpec} (hw : 2 ≤ P.w
     dsimp [ε]
     linarith [P.soundness_lt_completeness]
   let s : ℝ := 7 / 8 + ε
-  have hs1 : s < 1 := by
-    dsimp [s]
-    linarith
   have hgadget : (6 + s) / 10 ≤ P.soundness := by
     dsimp [s, ε]
     linarith
-  obtain ⟨d, hd, hlower⟩ := exists_gapMaxExactThreeSAT_one_power_lower_bounds hε hε'
+  obtain ⟨d, hd, hlower⟩ := exists_gapExactThreeSAT_power_lower_bounds hε hε'
   obtain ⟨f, hf, hy, hn, hsize⟩ := exists_linear_clause_reduction_GapExactThreeSAT_GapKSAT
     hw hc hgadget
   refine ⟨d, hd, fun p hp hdp => ?_⟩
   obtain ⟨hdet, hrand⟩ := hlower p hp hdp
   have pullback {E : ErrorModel}
       (h : SolvesWithErrorInPowerExpTime (GapKSAT P) encCNF E List.length p) :
-      SolvesWithErrorInPowerExpTime (GapMaxExactThreeSAT 1 s) encCNF E List.length p := by
-    refine h.of_polyTime_linear_promiseReduction hf ?_ ?_ (K := 10)
+      SolvesWithErrorInPowerExpTime (GapExactThreeSAT s) encCNF E List.length p :=
+    h.of_polyTime_linear_promiseReduction hf hy hn (K := 10)
       (fun φ => (hsize φ).trans (by omega)) hp.le
-    · intro φ hφ
-      obtain ⟨hwidth, hsat⟩ := mem_yes_GapMaxExactThreeSAT_one.mp hφ
-      exact hy (yes_GapExactThreeSAT.symm ▸ ⟨fun c hc => (hwidth c hc).1, hsat⟩)
-    · intro φ hφ
-      obtain ⟨hwidth, hval⟩ := (mem_no_GapMaxExactThreeSAT hs1).mp hφ
-      exact hn ((mem_no_GapExactThreeSAT hs1).mpr ⟨fun c hc => (hwidth c hc).1, by linarith⟩)
   exact ⟨fun hSH h => hdet hSH (pullback h), fun hrSH h => hrand hrSH (pullback h)⟩
 
 private theorem solves_widthTwo_gapKSAT_of_numVars {P : GapKSATSpec} {p : ℝ} {E : ErrorModel}
@@ -188,8 +163,9 @@ private theorem not_approx_maxTwoSAT_of_factor_lt_one {r p : ℝ} {μ : CNF ℕ 
     let D : Set (CNF ℕ) := {φ | ∀ c ∈ φ, c.length ≤ 2}
     (SH → ¬ApproximatesMaxSATOnInPowerExpTimeWithMeasure D μ r 0 p) ∧
     (rSH → ¬ApproximatesMaxSATOnInPowerExpTimeWithMeasure D μ r (1 / 3) p) :=
-  ⟨fun _ h => hr.not_ge (h.one_le_factor unit_mem_widthTwo zero_lt_one),
-    fun _ h => hr.not_ge (h.one_le_factor unit_mem_widthTwo (by norm_num))⟩
+  have hsat : CNF.Satisfiable ([[(0, true)]] : CNF ℕ) := ⟨fun _ => true, rfl⟩
+  ⟨fun _ h => hr.not_ge (h.one_le_factor unit_mem_widthTwo hsat (by simp) zero_lt_one),
+    fun _ h => hr.not_ge (h.one_le_factor unit_mem_widthTwo hsat (by simp) (by norm_num))⟩
 
 private theorem maxTwoSAT_approximation_bounds_of_gap {P : GapKSATSpec} {r p : ℝ}
     {μ : CNF ℕ → ℕ} (hw : P.width = 2) (hr : 0 < r) (hgap : P.soundness < P.completeness / r)
