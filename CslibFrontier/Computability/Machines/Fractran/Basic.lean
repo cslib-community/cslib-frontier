@@ -59,7 +59,7 @@ one step. -/
 @[expose] def firstReturnSet : Set ℕ :=
   {e | ∃ m, StateTransition.Reaches₁ P.step (2 ^ e) (2 ^ m)}
 
-theorem mem_firstReturnSet {e : ℕ} :
+@[simp] theorem mem_firstReturnSet {e : ℕ} :
     e ∈ P.firstReturnSet ↔ ∃ m, StateTransition.Reaches₁ P.step (2 ^ e) (2 ^ m) := Iff.rfl
 
 end Fractran

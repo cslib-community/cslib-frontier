@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.CounterMachine.Compile
+public import CslibFrontier.Computability.Machines.CounterMachine.Basic
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
+import CslibFrontier.Computability.Machines.CounterMachine.Compile
 
 /-!
 # Counter machines simulate multi-tape Turing machines
@@ -59,30 +60,30 @@ open StateTransition Function Relation Turing
 /-! ### Digits and stacks -/
 
 /-- The digit of a tape symbol; blank is `0`. -/
-@[expose] def symDigit : Option Bool → ℕ
+private def symDigit : Option Bool → ℕ
   | none => 0
   | some false => 1
   | some true => 2
 
 /-- The tape symbol of a digit; `0` and the marker `3` read as blank. -/
-@[expose] def digitSym : ℕ → Option Bool
+private def digitSym : ℕ → Option Bool
   | 1 => some false
   | 2 => some true
   | _ => none
 
-@[simp] theorem digitSym_symDigit (s : Option Bool) : digitSym (symDigit s) = s := by
+private theorem digitSym_symDigit (s : Option Bool) : digitSym (symDigit s) = s := by
   rcases s with _ | _ | _ <;> rfl
 
-theorem symDigit_lt (s : Option Bool) : symDigit s < 3 := by
+private theorem symDigit_lt (s : Option Bool) : symDigit s < 3 := by
   rcases s with _ | _ | _ <;> decide
 
-theorem symDigit_eq_zero_iff {s : Option Bool} : symDigit s = 0 ↔ s = none := by
+private theorem symDigit_eq_zero_iff {s : Option Bool} : symDigit s = 0 ↔ s = none := by
   rcases s with _ | _ | _ <;> decide
 
 /-- The digits of `v` in base `4` are the values of `f`. -/
-def Encodes (f : ℕ → ℕ) (v : ℕ) : Prop := ∀ j, f j = v / 4 ^ j % 4
+private def Encodes (f : ℕ → ℕ) (v : ℕ) : Prop := ∀ j, f j = v / 4 ^ j % 4
 
-theorem encodes_iff {f : ℕ → ℕ} {v : ℕ} :
+private theorem encodes_iff {f : ℕ → ℕ} {v : ℕ} :
     Encodes f v ↔ f 0 = v % 4 ∧ Encodes (fun j => f (j + 1)) (v / 4) := by
   refine ⟨fun h => ⟨by simpa using h 0, fun j => ?_⟩, fun ⟨h0, h⟩ j => ?_⟩
   · change f (j + 1) = _
@@ -91,29 +92,30 @@ theorem encodes_iff {f : ℕ → ℕ} {v : ℕ} :
     | zero => simpa using h0
     | succ j => rw [show f (j + 1) = _ from h j, pow_succ', Nat.div_div_eq_div_mul]
 
-theorem encodes_mulAdd_iff {f : ℕ → ℕ} {v d : ℕ} (hd : d < 4) :
+private theorem encodes_mulAdd_iff {f : ℕ → ℕ} {v d : ℕ} (hd : d < 4) :
     Encodes f (4 * v + d) ↔ f 0 = d ∧ Encodes (fun j => f (j + 1)) v := by
   rw [encodes_iff, show (4 * v + d) % 4 = d by omega, show (4 * v + d) / 4 = v by omega]
 
-theorem Encodes.congr {f g : ℕ → ℕ} {v : ℕ} (h : Encodes f v) (hfg : ∀ j, f j = g j) :
+private theorem Encodes.congr {f g : ℕ → ℕ} {v : ℕ} (h : Encodes f v) (hfg : ∀ j, f j = g j) :
     Encodes g v := fun j => (hfg j).symm.trans (h j)
 
-theorem encodes_zero {f : ℕ → ℕ} (hf : ∀ j, f j = 0) : Encodes f 0 := fun j => by simp [hf]
+private theorem encodes_zero {f : ℕ → ℕ} (hf : ∀ j, f j = 0) : Encodes f 0 := fun j => by simp [hf]
 
-/-- A word as a stack of base-`4` digits, its first letter on top. -/
-@[expose] def listVal (w : List Bool) : ℕ := w.foldr (fun b v => 4 * v + symDigit (some b)) 0
+/-- A word as a stack of base-`4` digits, its first letter on top: `false` is the digit `1` and
+`true` the digit `2`. -/
+@[expose] def listVal (w : List Bool) : ℕ := w.foldr (fun b v => 4 * v + if b then 2 else 1) 0
 
-theorem encodes_listVal (w : List Bool) : Encodes (fun j => symDigit w[j]?) (listVal w) := by
+private theorem encodes_listVal (w : List Bool) :
+    Encodes (fun j => symDigit w[j]?) (listVal w) := by
   induction w with
   | nil => exact encodes_zero fun j => by simp [symDigit]
   | cons b w ih =>
-    rw [listVal, List.foldr_cons, ← listVal,
-      encodes_mulAdd_iff (by have := symDigit_lt (some b); omega)]
-    exact ⟨rfl, ih.congr fun j => by simp⟩
+    rw [listVal, List.foldr_cons, ← listVal, encodes_mulAdd_iff (by split <;> omega)]
+    exact ⟨by cases b <;> rfl, ih.congr fun j => by simp⟩
 
 /-- Tape `cell`, read with the head at `p`, is held by the stack `R` of the cells from `p`
 rightwards and the stack `L` of the cells left of `p`. -/
-def TapeEnc (cell : ℤ → ℕ) (p : ℤ) (R L : ℕ) : Prop :=
+private def TapeEnc (cell : ℤ → ℕ) (p : ℤ) (R L : ℕ) : Prop :=
   Encodes (fun j => cell (p + j)) R ∧ Encodes (fun j => cell (p - 1 - j)) L
 
 /-! ### Registers -/
@@ -121,16 +123,16 @@ def TapeEnc (cell : ℤ → ℕ) (p : ℤ) (R L : ℕ) : Prop :=
 /-- The registers of the tapes: `reg τ false` holds the stack from the head rightwards,
 `reg τ true` the stack left of the head, for the input tape `none` and the work tapes `some i`.
 Register `1` is the temporary register of the compiled stack programs. -/
-@[expose] def reg {k : ℕ} : Option (Fin k) → Bool → ℕ
+private def reg {k : ℕ} : Option (Fin k) → Bool → ℕ
   | none, false => 0
   | none, true => 2
   | some i, false => 3 + 2 * i
   | some i, true => 4 + 2 * i
 
-theorem reg_ne_one {k : ℕ} (τ : Option (Fin k)) (s : Bool) : reg τ s ≠ 1 := by
+private theorem reg_ne_one {k : ℕ} (τ : Option (Fin k)) (s : Bool) : reg τ s ≠ 1 := by
   rcases τ with _ | i <;> cases s <;> simp [reg] <;> omega
 
-theorem reg_inj {k : ℕ} {τ τ' : Option (Fin k)} {s s' : Bool} :
+private theorem reg_inj {k : ℕ} {τ τ' : Option (Fin k)} {s s' : Bool} :
     reg τ s = reg τ' s' ↔ τ = τ' ∧ s = s' := by
   rcases τ with _ | i <;> rcases τ' with _ | i' <;> cases s <;> cases s' <;>
     simp [reg, Fin.ext_iff] <;> omega
@@ -140,17 +142,17 @@ theorem reg_inj {k : ℕ} {τ τ' : Option (Fin k)} {s s' : Bool} :
 /-- The pushes onto the stacks of tape `τ` that write the digit `e` under the head and move the
 head by `m`, once the top digits of both stacks were popped; `y` is the popped top of the left
 stack, the cell left of the head. -/
-@[expose] def tapeOps {k : ℕ} (τ : Option (Fin k)) (e y : ℕ) : SignType → List (ℕ × ℕ)
+private def tapeOps {k : ℕ} (τ : Option (Fin k)) (e y : ℕ) : SignType → List (ℕ × ℕ)
   | .pos => [(reg τ true, y), (reg τ true, e)]
   | .zero => [(reg τ true, y), (reg τ false, e)]
   | .neg => [(reg τ false, e), (reg τ false, y)]
 
 /-- The digits that the pushes `ps` push onto register `r`, in order. -/
-@[expose] def pushedOnto (ps : List (ℕ × ℕ)) (r : ℕ) : List ℕ :=
+private def pushedOnto (ps : List (ℕ × ℕ)) (r : ℕ) : List ℕ :=
   (ps.filter (·.1 = r)).map (·.2)
 
 /-- The stack `v` after pushing the digits `ds` in order. -/
-@[expose] def pushAll (v : ℕ) (ds : List ℕ) : ℕ := ds.foldl (fun v d => 4 * v + d) v
+private def pushAll (v : ℕ) (ds : List ℕ) : ℕ := ds.foldl (fun v d => 4 * v + d) v
 
 /-- Close a goal about a cell of an updated tape by cases on the cell. -/
 local macro "cell_tac" hL0:term : tactic =>
@@ -160,7 +162,7 @@ local macro "cell_tac" hL0:term : tactic =>
 /-- **Writing and moving on one tape.** If `R` and `L` hold the tape `cell` with the head at `p`,
 then the stacks popped once and pushed by `tapeOps` hold the tape with `e` written at `p` and the
 head moved by `m`. -/
-theorem tapeEnc_tapeOps {k : ℕ} {cell : ℤ → ℕ} {p : ℤ} {R L : ℕ} (h : TapeEnc cell p R L)
+private theorem tapeEnc_tapeOps {k : ℕ} {cell : ℤ → ℕ} {p : ℤ} {R L : ℕ} (h : TapeEnc cell p R L)
     {e : ℕ} (he : e < 4) (m : SignType) (τ : Option (Fin k)) :
     TapeEnc (update cell p e) (p + m)
       (pushAll (R / 4) (pushedOnto (tapeOps τ e (L % 4) m) (reg τ false)))
@@ -204,28 +206,28 @@ variable {k : ℕ}
 
 /-- Pop the top digits of both stacks of each tape in `ts`, record them in `acc` (the digit under
 the head, the digit left of it), then continue with `cont`. -/
-@[expose] def readPhase (cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4) :
+private def readPhase (cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4) :
     List (Option (Fin k)) → (Option (Fin k) → ℕ × ℕ) → Stmt 4
   | [], acc => cont acc
   | τ :: ts, acc => .pop (reg τ false) fun d => .pop (reg τ true) fun y =>
       readPhase cont ts (update acc τ (d.val, y.val))
 
 /-- Push the digits `ps` (register, digit) in order, then continue with `s`. -/
-@[expose] def pushes : List (ℕ × ℕ) → Stmt 4 → Stmt 4
+private def pushes : List (ℕ × ℕ) → Stmt 4 → Stmt 4
   | [], s => s
   | p :: ps, s => .push p.1 p.2 (pushes ps s)
 
 /-- The register contents after the pushes `ps`. -/
-@[expose] def applyPushes (ps : List (ℕ × ℕ)) (regs : ℕ → ℕ) : ℕ → ℕ :=
+private def applyPushes (ps : List (ℕ × ℕ)) (regs : ℕ → ℕ) : ℕ → ℕ :=
   ps.foldl (fun regs p => update regs p.1 (4 * regs p.1 + p.2)) regs
 
-theorem run_pushes (ps : List (ℕ × ℕ)) (s : Stmt 4) (regs : ℕ → ℕ) :
+private theorem run_pushes (ps : List (ℕ × ℕ)) (s : Stmt 4) (regs : ℕ → ℕ) :
     (pushes ps s).run regs = s.run (applyPushes ps regs) := by
   induction ps generalizing regs with
   | nil => rfl
   | cons p ps ih => exact ih _
 
-theorem applyPushes_apply (ps : List (ℕ × ℕ)) (regs : ℕ → ℕ) (x : ℕ) :
+private theorem applyPushes_apply (ps : List (ℕ × ℕ)) (regs : ℕ → ℕ) (x : ℕ) :
     applyPushes ps regs x = pushAll (regs x) (pushedOnto ps x) := by
   induction ps generalizing regs with
   | nil => rfl
@@ -243,18 +245,18 @@ theorem applyPushes_apply (ps : List (ℕ × ℕ)) (regs : ℕ → ℕ) (x : ℕ
       rw [this]
       exact congrArg (pushAll · _) (update_of_ne (Ne.symm hp) ..)
 
-theorem pushedOnto_eq_nil {ps : List (ℕ × ℕ)} {x : ℕ} (h : ∀ p ∈ ps, p.1 ≠ x) :
+private theorem pushedOnto_eq_nil {ps : List (ℕ × ℕ)} {x : ℕ} (h : ∀ p ∈ ps, p.1 ≠ x) :
     pushedOnto ps x = [] := by
   simpa [pushedOnto, List.filter_eq_nil_iff] using h
 
-theorem avoids_pushes {t : ℕ} {ps : List (ℕ × ℕ)} {s : Stmt 4} (hps : ∀ p ∈ ps, p.1 ≠ t)
+private theorem avoids_pushes {t : ℕ} {ps : List (ℕ × ℕ)} {s : Stmt 4} (hps : ∀ p ∈ ps, p.1 ≠ t)
     (hs : s.Avoids t) : (pushes ps s).Avoids t := by
   induction ps with
   | nil => exact hs
   | cons p ps ih =>
     exact ⟨hps p (by simp), ih fun q hq => hps q (by simp [hq])⟩
 
-theorem avoids_readPhase {cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4}
+private theorem avoids_readPhase {cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4}
     (hc : ∀ acc, (cont acc).Avoids 1) (ts : List (Option (Fin k)))
     (acc : Option (Fin k) → ℕ × ℕ) : (readPhase cont ts acc).Avoids 1 := by
   induction ts generalizing acc with
@@ -263,8 +265,8 @@ theorem avoids_readPhase {cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4}
 
 /-- **Reading all tapes.** Running the read phase pops the top digit of both stacks of each tape
 in `ts` and continues with the popped digits recorded. -/
-theorem run_readPhase (cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4) {ts : List (Option (Fin k))}
-    (hts : ts.Nodup) (acc : Option (Fin k) → ℕ × ℕ) (regs : ℕ → ℕ) :
+private theorem run_readPhase (cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4)
+    {ts : List (Option (Fin k))} (hts : ts.Nodup) (acc : Option (Fin k) → ℕ × ℕ) (regs : ℕ → ℕ) :
     ∃ regs', (readPhase cont ts acc).run regs =
         (cont fun τ => if τ ∈ ts then (regs (reg τ false) % 4, regs (reg τ true) % 4)
           else acc τ).run regs' ∧
@@ -308,13 +310,13 @@ theorem run_readPhase (cont : (Option (Fin k) → ℕ × ℕ) → Stmt 4) {ts : 
       rw [h3 x fun τ' hτ' s => hx τ' (by simp [hτ']) s, hregs₁,
         update_of_ne (hx τ (by simp) true), update_of_ne (hx τ (by simp) false)]
 
-theorem pushedOnto_append (ps qs : List (ℕ × ℕ)) (x : ℕ) :
+private theorem pushedOnto_append (ps qs : List (ℕ × ℕ)) (x : ℕ) :
     pushedOnto (ps ++ qs) x = pushedOnto ps x ++ pushedOnto qs x := by
   simp [pushedOnto]
 
 /-- Of pushes collected over a list of tapes, only those of one tape reach a register that no
 other tape pushes onto. -/
-theorem pushedOnto_flatMap {α : Type*} {l : List α} (hl : l.Nodup) {a : α} (ha : a ∈ l)
+private theorem pushedOnto_flatMap {α : Type*} {l : List α} (hl : l.Nodup) {a : α} (ha : a ∈ l)
     {g : α → List (ℕ × ℕ)} {x : ℕ} (hg : ∀ b ≠ a, ∀ p ∈ g b, p.1 ≠ x) :
     pushedOnto (l.flatMap g) x = pushedOnto (g a) x := by
   induction l with
@@ -330,7 +332,7 @@ theorem pushedOnto_flatMap {α : Type*} {l : List α} (hl : l.Nodup) {a : α} (h
     · rw [pushedOnto_eq_nil (hg b hab), List.nil_append,
         ih hl (by simpa [Ne.symm hab] using ha)]
 
-theorem exists_eq_reg_of_mem_tapeOps {τ : Option (Fin k)} {e y : ℕ} {m : SignType}
+private theorem exists_eq_reg_of_mem_tapeOps {τ : Option (Fin k)} {e y : ℕ} {m : SignType}
     {p : ℕ × ℕ} (hp : p ∈ tapeOps τ e y m) : ∃ s, p.1 = reg τ s := by
   rcases m with _ | _ | _ <;> simp only [tapeOps, List.mem_cons, List.not_mem_nil, or_false] at hp
     <;> rcases hp with rfl | rfl <;> exact ⟨_, rfl⟩
@@ -339,12 +341,12 @@ theorem exists_eq_reg_of_mem_tapeOps {τ : Option (Fin k)} {e y : ℕ} {m : Sign
 
 /-- The digits of the input tape: the marker `3` in cell `0`, the letters of `input` from cell `1`
 on, blank elsewhere. -/
-@[expose] def inCell (input : List Bool) (x : ℤ) : ℕ :=
+private def inCell (input : List Bool) (x : ℤ) : ℕ :=
   if x = 0 then 3 else if 0 < x then symDigit input[(x - 1).toNat]? else 0
 
 /-- The move of the input head, clamped: no move right from the blank right of the input
 (digit `0`), and no move left from the marker (digit `3`). -/
-@[expose] def clampMove (d : ℕ) : SignType → SignType
+private def clampMove (d : ℕ) : SignType → SignType
   | .pos => if d = 0 then 0 else .pos
   | .neg => if d = 3 then 0 else .neg
   | .zero => 0
@@ -353,11 +355,11 @@ variable {State : Type} (tm : MultiTapeTM k Bool State) {N : ℕ} (e : State ≃
 
 /-- The action of `tm` in state `q` reading the digits `D τ` (the digit under the head of tape
 `τ`, and the digit left of it). -/
-noncomputable def act (q : State) (D : Option (Fin k) → ℕ × ℕ) : Action k Bool State :=
+private noncomputable def act (q : State) (D : Option (Fin k) → ℕ × ℕ) : Action k Bool State :=
   tm.tr q (digitSym (D none).1) fun i => digitSym (D (some i)).1
 
 /-- The digit that the action `a` leaves under the head of tape `τ`. -/
-@[expose] def newDigit (a : Action k Bool State) (D : Option (Fin k) → ℕ × ℕ) :
+private def newDigit (a : Action k Bool State) (D : Option (Fin k) → ℕ × ℕ) :
     Option (Fin k) → ℕ
   | none => (D none).1
   | some i => match (a.workTapes i).1 with
@@ -365,50 +367,50 @@ noncomputable def act (q : State) (D : Option (Fin k) → ℕ × ℕ) : Action k
     | some s => symDigit s
 
 /-- The move of the head of tape `τ` under the action `a`. -/
-@[expose] def headMove (a : Action k Bool State) (D : Option (Fin k) → ℕ × ℕ) :
+private def headMove (a : Action k Bool State) (D : Option (Fin k) → ℕ × ℕ) :
     Option (Fin k) → SignType
   | none => clampMove (D none).1 a.inputTape
   | some i => (a.workTapes i).2
 
 /-- The pushes performing the action `a` on tape `τ`. -/
-@[expose] def opsOf (a : Action k Bool State) (D : Option (Fin k) → ℕ × ℕ) (τ : Option (Fin k)) :
+private def opsOf (a : Action k Bool State) (D : Option (Fin k) → ℕ × ℕ) (τ : Option (Fin k)) :
     List (ℕ × ℕ) :=
   tapeOps τ (newDigit a D τ) (D τ).2 (headMove a D τ)
 
 /-- The label of a state; `0` is the start label, and halting is the label `N + 1` past the end. -/
-@[expose] def label : Option State → ℕ
+private def label : Option State → ℕ
   | none => N + 1
   | some q => e q + 1
 
 /-- All tapes. -/
-noncomputable def allTapes : List (Option (Fin k)) := Finset.univ.toList
+private noncomputable def allTapes : List (Option (Fin k)) := Finset.univ.toList
 
-theorem nodup_allTapes : (allTapes (k := k)).Nodup := Finset.nodup_toList _
+private theorem nodup_allTapes : (allTapes (k := k)).Nodup := Finset.nodup_toList _
 
-@[simp] theorem mem_allTapes (τ : Option (Fin k)) : τ ∈ allTapes := by simp [allTapes]
+private theorem mem_allTapes (τ : Option (Fin k)) : τ ∈ allTapes := by simp [allTapes]
 
 /-- The stack program of a state `q`: read all tapes, perform the action, jump to the label of
 the next state. -/
-noncomputable def stateProg (q : State) : Stmt 4 :=
+private noncomputable def stateProg (q : State) : Stmt 4 :=
   readPhase (fun D => pushes (allTapes.flatMap (opsOf (act tm q D) D))
     (.goto (label e (act tm q D).state))) allTapes fun _ => (0, 0)
 
 /-- The stack programs of the simulator: the start label pushes the marker onto the left stack
 of the input tape, then label `e q + 1` simulates state `q`. -/
-noncomputable def progs : List (Stmt 4) :=
+private noncomputable def progs : List (Stmt 4) :=
   .push (reg (k := k) none true) 3 (.goto (label e (some tm.q₀))) ::
     List.ofFn fun i => stateProg tm e (e.symm i)
 
 /-- **The simulating counter machine.** -/
 noncomputable def machine : CounterMachine := link 1 (progs tm e)
 
-theorem length_progs : (progs tm e).length = N + 1 := by simp [progs]
+private theorem length_progs : (progs tm e).length = N + 1 := by simp [progs]
 
-theorem getElem_progs (q : State) :
+private theorem getElem_progs (q : State) :
     (progs tm e)[(e q : ℕ) + 1]'(by simp [length_progs]) = stateProg tm e q := by
   simp [progs]
 
-theorem avoids_stateProg (q : State) : (stateProg tm e q).Avoids 1 := by
+private theorem avoids_stateProg (q : State) : (stateProg tm e q).Avoids 1 := by
   refine avoids_readPhase (fun D => avoids_pushes (s := .goto _) (fun p hp => ?_) trivial) _ _
   obtain ⟨τ, -, hp⟩ := List.mem_flatMap.mp hp
   obtain ⟨s, hs⟩ := exists_eq_reg_of_mem_tapeOps hp
@@ -418,7 +420,7 @@ theorem avoids_stateProg (q : State) : (stateProg tm e q).Avoids 1 := by
 /-- **One state of the simulator.** The stack program of `q` jumps to the label of the next
 state of the action on the popped digits `D`, and leaves each stack popped and pushed by `opsOf`.
 -/
-theorem run_stateProg (q : State) (regs : ℕ → ℕ) :
+private theorem run_stateProg (q : State) (regs : ℕ → ℕ) :
     ∃ R, (stateProg tm e q).run regs = (label e (act tm q fun τ =>
         (regs (reg τ false) % 4, regs (reg τ true) % 4)).state, R) ∧ R 1 = regs 1 ∧
       ∀ τ s, R (reg τ s) = pushAll (regs (reg τ s) / 4) (pushedOnto (opsOf (act tm q fun τ =>
@@ -429,13 +431,9 @@ theorem run_stateProg (q : State) (regs : ℕ → ℕ) :
     (fun _ => (0, 0)) regs
   simp only [mem_allTapes, ite_true, forall_const] at h1 h2 h3
   refine ⟨_, by rw [stateProg, h1, run_pushes]; rfl, ?_, fun τ s => ?_⟩
-  · rw [applyPushes_apply, pushedOnto_eq_nil, h3 1 fun τ s => (reg_ne_one τ s).symm]
-    · rfl
-    intro p hp
-    obtain ⟨τ, -, hp⟩ := List.mem_flatMap.mp hp
-    obtain ⟨s, hs⟩ := exists_eq_reg_of_mem_tapeOps hp
-    rw [hs]
-    exact reg_ne_one _ _
+  · have h := Stmt.run_snd_apply_of_avoids (avoids_stateProg tm e q) regs
+    rw [stateProg, h1, run_pushes] at h
+    exact h
   · rw [applyPushes_apply, h2 τ s, pushedOnto_flatMap nodup_allTapes (mem_allTapes τ)]
     intro τ' hτ' p hp
     obtain ⟨s', hs'⟩ := exists_eq_reg_of_mem_tapeOps hp
@@ -448,7 +446,7 @@ section InputTape
 
 variable {input : List Bool}
 
-theorem inCell_eq_three_iff {x : ℤ} (hx : 0 ≤ x) : inCell input x = 3 ↔ x = 0 := by
+private theorem inCell_eq_three_iff {x : ℤ} (hx : 0 ≤ x) : inCell input x = 3 ↔ x = 0 := by
   unfold inCell
   split_ifs with h0 h1
   · simp [h0]
@@ -456,7 +454,7 @@ theorem inCell_eq_three_iff {x : ℤ} (hx : 0 ≤ x) : inCell input x = 3 ↔ x 
     omega
   · omega
 
-theorem inCell_eq_zero_iff {x : ℤ} (hx : 0 ≤ x) (hx' : x ≤ input.length + 1) :
+private theorem inCell_eq_zero_iff {x : ℤ} (hx : 0 ≤ x) (hx' : x ≤ input.length + 1) :
     inCell input x = 0 ↔ x = input.length + 1 := by
   unfold inCell
   split_ifs with h0 h1
@@ -472,7 +470,7 @@ theorem inCell_eq_zero_iff {x : ℤ} (hx : 0 ≤ x) (hx' : x ≤ input.length + 
       exact_mod_cast h'
   · omega
 
-theorem inputSymbol_eq (c : Turing.Cfg k Bool State input) :
+private theorem inputSymbol_eq (c : Turing.Cfg k Bool State input) :
     c.inputSymbol = digitSym (inCell input c.inputPos.val) := by
   have hlt := c.inputPos.isLt
   by_cases h0 : c.inputPos.val = 0
@@ -488,7 +486,7 @@ theorem inputSymbol_eq (c : Turing.Cfg k Bool State input) :
     List.getElem?_eq_getElem (show c.inputPos.val - 1 < input.length by omega),
     digitSym_symDigit]
 
-theorem val_moveInputPos (pos : Fin (input.length + 2)) (m : SignType) :
+private theorem val_moveInputPos (pos : Fin (input.length + 2)) (m : SignType) :
     ((moveInputPos pos m).val : ℤ) = pos.val + clampMove (inCell input pos.val) m := by
   have hlt := pos.isLt
   rw [val_moveInputPos_eq]
@@ -519,26 +517,26 @@ section Relation
 variable {input : List Bool}
 
 /-- The digits of tape `τ` of a configuration. -/
-@[expose] def cellOf (c : Turing.Cfg k Bool State input) : Option (Fin k) → ℤ → ℕ
+private def cellOf (c : Turing.Cfg k Bool State input) : Option (Fin k) → ℤ → ℕ
   | none => inCell input
   | some i => fun x => symDigit (c.workTapes i x)
 
 /-- The head position on tape `τ` of a configuration. -/
-@[expose] def posOf (c : Turing.Cfg k Bool State input) : Option (Fin k) → ℤ
+private def posOf (c : Turing.Cfg k Bool State input) : Option (Fin k) → ℤ
   | none => c.inputPos.val
   | some i => c.workTapePos i
 
 /-- The simulation relation: a halted configuration corresponds to a halted counter machine; a
 running configuration in state `q` corresponds to the label of `q` with the tapes held by their
 stacks and the temporary register clear. -/
-def Rel (c : Turing.Cfg k Bool State input) (cm : CounterMachine.Cfg) : Prop :=
+private def Rel (c : Turing.Cfg k Bool State input) (cm : CounterMachine.Cfg) : Prop :=
   (c.state = none → (machine tm e).step cm = none) ∧
   ∀ q, c.state = some q → cm.pc = linkAddr (progs tm e) (label e (some q)) ∧ cm.regs 1 = 0 ∧
     ∀ τ, TapeEnc (cellOf c τ) (posOf c τ) (cm.regs (reg τ false)) (cm.regs (reg τ true))
 
 variable {tm}
 
-theorem act_eq {c : Turing.Cfg k Bool State input} (q : State) {D : Option (Fin k) → ℕ × ℕ}
+private theorem act_eq {c : Turing.Cfg k Bool State input} (q : State) {D : Option (Fin k) → ℕ × ℕ}
     (hD : ∀ τ, (D τ).1 = cellOf c τ (posOf c τ)) :
     act tm q D = tm.tr q c.inputSymbol c.workTapeSymbols := by
   rw [act, inputSymbol_eq, hD none]
@@ -547,7 +545,7 @@ theorem act_eq {c : Turing.Cfg k Bool State input} (q : State) {D : Option (Fin 
   rw [hD (some i)]
   exact digitSym_symDigit _
 
-theorem newDigit_lt (a : Action k Bool State) {D : Option (Fin k) → ℕ × ℕ}
+private theorem newDigit_lt (a : Action k Bool State) {D : Option (Fin k) → ℕ × ℕ}
     (hD : ∀ τ, (D τ).1 < 4) (τ : Option (Fin k)) : newDigit a D τ < 4 := by
   rcases τ with _ | i
   · exact hD none
@@ -557,7 +555,7 @@ theorem newDigit_lt (a : Action k Bool State) {D : Option (Fin k) → ℕ × ℕ
     · have := symDigit_lt ‹_›
       omega
 
-theorem cellOf_step {c : Turing.Cfg k Bool State input} {q : State} (hq : c.state = some q)
+private theorem cellOf_step {c : Turing.Cfg k Bool State input} {q : State} (hq : c.state = some q)
     {D : Option (Fin k) → ℕ × ℕ} (hD : ∀ τ, (D τ).1 = cellOf c τ (posOf c τ))
     {a : Action k Bool State} (ha : a = tm.tr q c.inputSymbol c.workTapeSymbols)
     (τ : Option (Fin k)) :
@@ -577,7 +575,7 @@ theorem cellOf_step {c : Turing.Cfg k Bool State input} {q : State} (hq : c.stat
     · simp only [update_apply]
       split_ifs <;> rfl
 
-theorem posOf_step {c : Turing.Cfg k Bool State input} {q : State} (hq : c.state = some q)
+private theorem posOf_step {c : Turing.Cfg k Bool State input} {q : State} (hq : c.state = some q)
     {D : Option (Fin k) → ℕ × ℕ} (hD : ∀ τ, (D τ).1 = cellOf c τ (posOf c τ))
     {a : Action k Bool State} (ha : a = tm.tr q c.inputSymbol c.workTapeSymbols)
     (τ : Option (Fin k)) :
@@ -598,21 +596,22 @@ section Simulation
 variable {input : List Bool}
 
 /-- The run of `tm` as a state transition system: a halted configuration has no successor. -/
-noncomputable def tmStep (c : Turing.Cfg k Bool State input) :
+private noncomputable def tmStep (c : Turing.Cfg k Bool State input) :
     Option (Turing.Cfg k Bool State input) :=
   match c.state with
   | none => none
   | some _ => some (tm.step c)
 
-theorem tmStep_of_some {c : Turing.Cfg k Bool State input} {q : State} (hq : c.state = some q) :
+private theorem tmStep_of_some {c : Turing.Cfg k Bool State input} {q : State}
+    (hq : c.state = some q) :
     tmStep tm c = some (tm.step c) := by
   simp [tmStep, hq]
 
-theorem tmStep_of_none {c : Turing.Cfg k Bool State input} (hq : c.state = none) :
+private theorem tmStep_of_none {c : Turing.Cfg k Bool State input} (hq : c.state = none) :
     tmStep tm c = none := by
   simp [tmStep, hq]
 
-theorem eval_dom_of_iterate (c : Turing.Cfg k Bool State input) (t : ℕ)
+private theorem eval_dom_of_iterate (c : Turing.Cfg k Bool State input) (t : ℕ)
     (ht : (tm.step^[t] c).state = none) : (eval (tmStep tm) c).Dom := by
   induction t generalizing c with
   | zero => exact Part.dom_iff_mem.mpr ⟨c, mem_eval.mpr ⟨ReflTransGen.refl, tmStep_of_none tm ht⟩⟩
@@ -624,7 +623,7 @@ theorem eval_dom_of_iterate (c : Turing.Cfg k Bool State input) (t : ℕ)
       rw [reaches_eval (ReflTransGen.single (Option.mem_def.mpr (tmStep_of_some tm hq)))]
       exact ih _ (by rwa [Function.iterate_succ_apply] at ht)
 
-theorem exists_iterate_of_reaches {c b : Turing.Cfg k Bool State input}
+private theorem exists_iterate_of_reaches {c b : Turing.Cfg k Bool State input}
     (h : Reaches (tmStep tm) c b) : ∃ t, b = tm.step^[t] c := by
   induction h with
   | refl => exact ⟨0, rfl⟩
@@ -638,7 +637,7 @@ theorem exists_iterate_of_reaches {c b : Turing.Cfg k Bool State input}
       exact ⟨t + 1, by rw [Function.iterate_succ_apply', hbc]⟩
 
 /-- A Turing machine halts exactly when its run as a state transition system terminates. -/
-theorem halts_iff_eval_dom :
+private theorem halts_iff_eval_dom :
     tm.Halts input ↔ (eval (tmStep tm) (tm.initCfg input)).Dom := by
   refine ⟨fun ⟨t, ht⟩ => eval_dom_of_iterate tm _ t ht, fun h => ?_⟩
   obtain ⟨b, hb⟩ := Part.dom_iff_mem.mp h
@@ -650,7 +649,8 @@ theorem halts_iff_eval_dom :
   | some q => rw [tmStep_of_some tm hq] at hn; cases hn
 
 /-- **The simulation respects the steps of the Turing machine.** -/
-theorem respects : Respects (tmStep tm) (machine tm e).step (Rel tm e (input := input)) := by
+private theorem respects :
+    Respects (tmStep tm) (machine tm e).step (Rel tm e (input := input)) := by
   rintro c ⟨pc, regs⟩ ⟨hnone, hsome⟩
   cases hq : c.state with
   | none =>
@@ -684,19 +684,19 @@ theorem respects : Respects (tmStep tm) (machine tm e).step (Rel tm e (input := 
       rw [hR τ false, hR τ true, cellOf_step hq hD hact τ, posOf_step hq hD hact τ]
       exact tapeEnc_tapeOps (henc τ) (newDigit_lt _ (fun τ => Nat.mod_lt _ (by omega)) τ) _ τ
 
-theorem inCell_one_add (input : List Bool) (j : ℕ) :
+private theorem inCell_one_add (input : List Bool) (j : ℕ) :
     inCell input (1 + j) = symDigit input[j]? := by
   rw [inCell, ite_eq_right (by omega), ite_eq_left (by omega),
     show (1 + (j : ℤ) - 1).toNat = j by omega]
 
-theorem inCell_of_neg (input : List Bool) {x : ℤ} (hx : x < 0) : inCell input x = 0 := by
+private theorem inCell_of_neg (input : List Bool) {x : ℤ} (hx : x < 0) : inCell input x = 0 := by
   rw [inCell, ite_eq_right (by omega), ite_eq_right (by omega)]
 
 /-- The registers of the simulator after the start label. -/
-@[expose] def startRegs (input : List Bool) : ℕ → ℕ :=
+private def startRegs (input : List Bool) : ℕ → ℕ :=
   update (update (fun _ => 0) 0 (listVal input)) 2 3
 
-theorem rel_init (input : List Bool) :
+private theorem rel_init (input : List Bool) :
     Rel tm e (tm.initCfg input)
       ⟨linkAddr (progs tm e) (label e (some tm.q₀)), startRegs input⟩ := by
   refine ⟨fun h => absurd h (by simp), fun q hq => ?_⟩
