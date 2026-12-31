@@ -49,8 +49,9 @@ and PSD Gram-matrix form [Raghavendra2009Thesis, Sections 4.3--4.5, 4.8, 7.2, an
 * `basicSdpVector_iff_gram`, `BasicSdpGramSolution.exists_vectorSolution`: exact equivalence
   between vector + local-distribution and PSD Gram-matrix Basic SDP solutions.
 * `WeightedGCSP.exists_basicSdpGramSolution_obj_eq_sdpValue`,
+  `WeightedGCSP.exists_basicSdpSolution_fin_obj_eq_sdpValue`,
   `WeightedGCSP.exists_basicSdpSolution_obj_eq_sdpValue`, `WeightedGCSP.integralOpt_le_sdpValue`:
-  compactness, attainment of `sdpValue`, and relaxation soundness.
+  compactness, attainment of `sdpValue` (for arbitrary `V`), and relaxation soundness.
 * `BasicSdpSolution.smooth_isAlphaSmooth`, `BasicSdpSolution.abs_smooth_obj_sub_le`:
   `α`-smoothing feasibility and objective perturbation bound [Raghavendra2009Thesis, Lemma 7.4.1].
 * `threeCycleMaxCut_integralOpt`, `threeCycleMaxCut_sdpValue`: exact 3-cycle gap `2 / 3 < 3 / 4`.
@@ -75,7 +76,7 @@ namespace Cslib.Algorithms.Optimization.SDP
 
 /-- A weighted arity-`k` payoff constraint over variables `V` and domain `D`
 [Raghavendra2009Thesis, Definition 7.2.1]. -/
-structure WeightedPayoffConstraint (V D : Type*) (k : ℕ) where
+@[ext] structure WeightedPayoffConstraint (V D : Type*) (k : ℕ) where
   /-- Ordered tuple of `k` variables read by the constraint. -/
   scope : Fin k → V
   /-- Payoff function on local assignments `Fin k → D`. -/
@@ -99,7 +100,7 @@ end WeightedPayoffConstraint
 
 /-- A weighted arity-`k` generalized CSP (GCSP) instance over variables `V` and domain `D`
 [Raghavendra2009Thesis, Definition 7.2.2]. -/
-structure WeightedGCSP (V D : Type*) (k : ℕ) where
+@[ext] structure WeightedGCSP (V D : Type*) (k : ℕ) where
   /-- Weighted payoff constraints of the instance, counted with multiplicity. -/
   constraints : List (WeightedPayoffConstraint V D k)
 
@@ -331,18 +332,14 @@ theorem localPairProb_nonneg {μ : (Fin k → D) → ℝ} (hμ : ∀ x, 0 ≤ μ
 /-- Swapping `(r, a)` and `(s, b)` leaves `localPairProb` unchanged. -/
 theorem localPairProb_symm (μ : (Fin k → D) → ℝ) (r s : Fin k) (a b : D) :
     localPairProb μ r s a b = localPairProb μ s r b a := by
-  classical
-  simp only [localPairProb_def]
-  exact Finset.sum_congr rfl fun x _ => by simp only [and_comm]
+  classical simp only [localPairProb_def, and_comm]
 
 /-- Distinct domain values at the same coordinate have zero pair probability. -/
 @[simp, scoped grind =] theorem localPairProb_same_of_ne (μ : (Fin k → D) → ℝ) (r : Fin k)
     {a b : D} (hab : a ≠ b) : localPairProb μ r r a b = 0 := by
   classical
   rw [localPairProb_def]
-  exact Finset.sum_eq_zero fun x _ => by
-    simp only [ite_eq_right_iff, and_imp]
-    exact fun h1 h2 => absurd (h1.symm.trans h2) hab
+  exact Finset.sum_eq_zero fun x _ => ite_eq_right fun ⟨h1, h2⟩ => hab (h1.symm.trans h2)
 
 /-- Summing `localPairProb μ r s a b` over `b` yields the single-coordinate marginal at `(r, a)`. -/
 @[simp] theorem sum_localPairProb_right (μ : (Fin k → D) → ℝ) (r s : Fin k) (a : D) :
@@ -354,9 +351,9 @@ theorem localPairProb_symm (μ : (Fin k → D) → ℝ) (r s : Fin k) (a b : D) 
 
 /-- Summing `localPairProb μ r s a b` over `a` yields the single-coordinate marginal at `(s, b)`. -/
 @[simp] theorem sum_localPairProb_left (μ : (Fin k → D) → ℝ) (r s : Fin k) (b : D) :
-    ∑ a : D, localPairProb μ r s a b = localPairProb μ s s b b := by
-  simp_rw [localPairProb_symm μ r s _ b]
-  exact sum_localPairProb_right μ s r b
+    ∑ a : D, localPairProb μ r s a b = localPairProb μ s s b b :=
+  (Finset.sum_congr rfl fun a _ => localPairProb_symm μ r s a b).trans
+    (sum_localPairProb_right μ s r b)
 
 /-- Summing the diagonal marginal `localPairProb μ r r a a` over `a` gives `∑ x, μ x`. -/
 @[simp] theorem sum_localPairProb_diag (μ : (Fin k → D) → ℝ) (r : Fin k) :
@@ -387,9 +384,7 @@ theorem localPairProb_add_smul (c₁ c₂ : ℝ) (μ₁ μ₂ : (Fin k → D) �
 theorem localPairProb_single [DecidableEq D] (x₀ : Fin k → D) (r s : Fin k) (a b : D) :
     localPairProb (fun x => if x = x₀ then (1 : ℝ) else 0) r s a b =
       if x₀ r = a ∧ x₀ s = b then 1 else 0 := by
-  rw [localPairProb_def, Finset.sum_congr rfl (g := fun x => if x = x₀ then
-      (if x₀ r = a ∧ x₀ s = b then (1 : ℝ) else 0) else 0)
-    fun x _ => by by_cases hx : x = x₀ <;> simp [hx]]
+  rw [localPairProb_def, Finset.sum_eq_single x₀ (fun x _ hx => by simp [hx]) (by simp)]
   simp
 
 /-- **Core step of Observations 4.5.1--4.5.2** [Raghavendra2009Thesis, pp. 58--59]:
@@ -470,8 +465,8 @@ theorem obj_def (S : BasicSdpSolution I E) :
 
 /-- `⟪b₀, b₀⟫ = 1`. -/
 @[scoped grind =] theorem inner_unitVec_self (S : BasicSdpSolution I E) :
-    ⟪S.unitVec, S.unitVec⟫ = 1 := by
-  rw [real_inner_self_eq_norm_sq, S.unitVec_norm, one_pow]
+    ⟪S.unitVec, S.unitVec⟫ = 1 :=
+  (real_inner_self_eq_norm_sq S.unitVec).trans (by rw [S.unitVec_norm, one_pow])
 
 /-- Anchor inner product equals squared norm: `⟪b_{i, a}, b₀⟫ = ‖b_{i, a}‖ ^ 2`
 [Raghavendra2009Thesis, Eq. (4.7) and Eq. (7.2)]. -/
@@ -483,8 +478,7 @@ theorem obj_def (S : BasicSdpSolution I E) :
 
 /-- Symmetric form `⟪b₀, b_{i, a}⟫ = ‖b_{i, a}‖ ^ 2`. -/
 @[simp, scoped grind =] theorem inner_unitVec_vec (S : BasicSdpSolution I E) (i : V) (a : D) :
-    ⟪S.unitVec, S.vec i a⟫ = ‖S.vec i a‖ ^ 2 := by
-  rw [real_inner_comm, S.inner_vec_unitVec]
+    ⟪S.unitVec, S.vec i a⟫ = ‖S.vec i a‖ ^ 2 := (real_inner_comm ..).trans (S.inner_vec_unitVec i a)
 
 /-- Squared norms over the domain sum to `1`: `∑ a, ‖b_{i, a}‖ ^ 2 = 1`
 [Raghavendra2009Thesis, Observation 4.5.1]. -/
@@ -620,9 +614,8 @@ noncomputable def convexComb : BasicSdpSolution I (WithLp 2 (E₁ × E₂)) wher
   localDist_nonneg c x := add_nonneg (mul_nonneg (sub_nonneg.mpr ht1) (S₁.localDist_nonneg c x))
     (mul_nonneg ht0 (S₂.localDist_nonneg c x))
   localDist_sum_eq_one c := by
-    rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
-      S₁.localDist_sum_eq_one c, S₂.localDist_sum_eq_one c]
-    ring
+    simp [Finset.sum_add_distrib, ← Finset.mul_sum, S₁.localDist_sum_eq_one,
+      S₂.localDist_sum_eq_one]
   inner_eq_localPairProb c r s a b := by
     rw [WithLp.prod_inner_apply, localPairProb_add_smul]
     simp only [inner_smul_left, inner_smul_right, starRingEnd_apply, star_trivial,
@@ -698,13 +691,12 @@ theorem obj_def (G : BasicSdpGramSolution I) :
 
 /-- Every diagonal entry of `G.moment` lies in `[0, 1]`. -/
 theorem moment_diag_mem_Icc (G : BasicSdpGramSolution I) (p : Option (V × D)) :
-    G.moment p p ∈ Set.Icc 0 1 := by
-  refine ⟨G.moment_posSemidef.diag_nonneg, ?_⟩
+    G.moment p p ∈ Set.Icc 0 1 := ⟨G.moment_posSemidef.diag_nonneg, by
   rcases p with _ | ⟨i, a⟩
   · simp [G.moment_none_none]
   · rw [← G.sum_moment_diag i]
     exact Finset.single_le_sum (f := fun b => G.moment (some (i, b)) (some (i, b)))
-      (fun b _ => G.moment_posSemidef.diag_nonneg) (Finset.mem_univ a)
+      (fun b _ => G.moment_posSemidef.diag_nonneg) (Finset.mem_univ a)⟩
 
 /-- Every entry of `G.moment` lies in `[-1, 1]` by PSD Cauchy-Schwarz. -/
 theorem moment_apply_mem_Icc (G : BasicSdpGramSolution I) (p q : Option (V × D)) :
@@ -725,11 +717,8 @@ private noncomputable def finsetAvg {α : Type*} (s : Finset α) (w : α → ℝ
   moment_posSemidef := Matrix.PosSemidef.mem_addSubmonoid.mp <| sum_mem fun a ha =>
     Matrix.PosSemidef.mem_addSubmonoid.mpr ((G a).moment_posSemidef.smul (hw a ha))
   moment_none_none := by simp [Matrix.sum_apply, (fun a => (G a).moment_none_none), hsum]
-  moment_some_none i a := by
-    simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, fun t => (G t).moment_some_none]
-  moment_orth i a b hab := by
-    simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul,
-      fun t => (G t).moment_orth i a b hab, mul_zero, Finset.sum_const_zero]
+  moment_some_none i a := by simp [Matrix.sum_apply, fun t => (G t).moment_some_none]
+  moment_orth i a b hab := by simp [Matrix.sum_apply, fun t => (G t).moment_orth i a b hab]
   sum_moment_diag i := by
     simp only [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
     rw [Finset.sum_comm]
@@ -747,12 +736,9 @@ private theorem finsetAvg_obj {α : Type*} (s : Finset α) (w : α → ℝ)
     (G : α → BasicSdpGramSolution I) (hw : ∀ a ∈ s, 0 ≤ w a) (hsum : ∑ a ∈ s, w a = 1) :
     (finsetAvg s w G hw hsum).obj = ∑ a ∈ s, w a * (G a).obj := by
   simp only [obj, finsetAvg, Finset.mul_sum, Finset.sum_mul]
-  trans ∑ c : Fin I.constraints.length, ∑ a ∈ s, ∑ x : Fin k → D,
-      (I.constraints.get c).weight * (w a * (G a).localDist c x * (I.constraints.get c).payoff x)
-  · exact Finset.sum_congr rfl fun c _ => Finset.sum_comm
-  · rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun c _ =>
-      Finset.sum_congr rfl fun x _ => by ring
+  rw [Finset.sum_congr rfl fun c _ => Finset.sum_comm, Finset.sum_comm]
+  exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun c _ =>
+    Finset.sum_congr rfl fun x _ => by ring
 
 section GramConvexComb
 
@@ -794,9 +780,7 @@ noncomputable def BasicSdpSolution.toGram (S : BasicSdpSolution I E) : BasicSdpG
   localDist := S.localDist
   moment_posSemidef := Matrix.posSemidef_gram (𝕜 := ℝ) _
   moment_none_none := by simp only [Matrix.gram_apply, Option.elim_none, S.inner_unitVec_self]
-  moment_some_none i a := by
-    simp only [Matrix.gram_apply, Option.elim_some, Option.elim_none,
-      S.inner_vec_unitVec, real_inner_self_eq_norm_sq]
+  moment_some_none i a := by simp [Matrix.gram_apply]
   moment_orth i a b hab := by simp only [Matrix.gram_apply, Option.elim_some, S.vec_orth i a b hab]
   sum_moment_diag i := by simp [Matrix.gram_apply]
   localDist_nonneg := S.localDist_nonneg
@@ -858,11 +842,10 @@ noncomputable def BasicSdpGramSolution.ofAssignment (I : WeightedGCSP V D k) (σ
     (σ : V → D) : (BasicSdpGramSolution.ofAssignment I σ).obj = I.eval σ :=
   BasicSdpSolution.ofAssignment_obj I (u := (1 : ℝ)) (by simp) σ
 
-/-- Every Gram-matrix Basic SDP solution over finite `V` is realized by a vector solution in
-`EuclideanSpace ℝ (Option (V × D))` with the exact same moment matrix and local distributions. -/
-theorem BasicSdpGramSolution.exists_vectorSolution [Fintype V] (G : BasicSdpGramSolution I) :
-    ∃ S : BasicSdpSolution I (EuclideanSpace ℝ (Option (V × D))), S.toGram = G := by
-  obtain ⟨w, hw⟩ := G.moment_posSemidef.exists_gram_vectors (Equiv.refl (Option (V × D)))
+private theorem BasicSdpGramSolution.exists_vectorSolution_equiv {m : Type*} [Fintype m]
+    (e : Option (V × D) ≃ m) (G : BasicSdpGramSolution I) :
+    ∃ S : BasicSdpSolution I (EuclideanSpace ℝ m), S.toGram = G := by
+  obtain ⟨w, hw⟩ := G.moment_posSemidef.exists_gram_vectors e
   have hnorm0 : ‖w none‖ = 1 := by
     nlinarith [norm_nonneg (w none), real_inner_self_eq_norm_sq (w none),
       hw none none, G.moment_none_none]
@@ -871,12 +854,11 @@ theorem BasicSdpGramSolution.exists_vectorSolution [Fintype V] (G : BasicSdpGram
       simp_rw [inner_sum, hw]
       rw [Finset.sum_congr rfl fun a _ => Finset.sum_eq_single_of_mem a (Finset.mem_univ a)
         fun b _ hba => G.moment_orth i a b hba.symm, G.sum_moment_diag i]
-    have h2 : ∑ a : D, ⟪w (some (i, a)), w none⟫ = 1 := by
-      simpa [hw, G.moment_some_none] using G.sum_moment_diag i
     have hsq : ‖(∑ a : D, w (some (i, a))) - w none‖ ^ 2 = 0 := by
-      rw [norm_sub_sq_real, ← real_inner_self_eq_norm_sq, ← real_inner_self_eq_norm_sq,
-        sum_inner, sum_inner, hw none none, G.moment_none_none]
-      linarith
+      rw [norm_sub_sq_real, ← real_inner_self_eq_norm_sq, ← real_inner_self_eq_norm_sq, sum_inner,
+        sum_inner, hw none none, G.moment_none_none, h1,
+        Finset.sum_congr rfl fun a _ => (hw _ _).trans (G.moment_some_none i a), G.sum_moment_diag]
+      ring
     exact sub_eq_zero.mp (norm_eq_zero.mp (sq_eq_zero_iff.mp hsq))
   refine ⟨⟨w none, fun i a => w (some (i, a)), G.localDist, hnorm0,
     fun i a b hab => (hw _ _).trans (G.moment_orth i a b hab), hsum, G.localDist_nonneg,
@@ -886,6 +868,12 @@ theorem BasicSdpGramSolution.exists_vectorSolution [Fintype V] (G : BasicSdpGram
   · rcases p with _ | ⟨i, a⟩ <;> rcases q with _ | ⟨j, b⟩ <;>
       simp only [BasicSdpSolution.toGram_moment, Option.elim_none, Option.elim_some, hw]
   · rfl
+
+/-- Every Gram-matrix Basic SDP solution over finite `V` is realized by a vector solution in
+`EuclideanSpace ℝ (Option (V × D))` with the exact same moment matrix and local distributions. -/
+theorem BasicSdpGramSolution.exists_vectorSolution [Fintype V] (G : BasicSdpGramSolution I) :
+    ∃ S : BasicSdpSolution I (EuclideanSpace ℝ (Option (V × D))), S.toGram = G :=
+  G.exists_vectorSolution_equiv (Equiv.refl _)
 
 /-- **Exact equivalence between vector and Gram-matrix Basic SDP solutions**. -/
 theorem basicSdpVector_iff_gram [Fintype V] (I : WeightedGCSP V D k) (r : ℝ) :
@@ -924,33 +912,22 @@ private def gramFeasibleSet (I : WeightedGCSP V D k) : Set (GramSpace I) :=
       p.1 (some ((I.constraints.get c).scope r, a)) (some ((I.constraints.get c).scope s, b)) =
         localPairProb (p.2 c) r s a b)}
 
-omit [Fintype D] in
-private theorem continuous_gramMat (I : WeightedGCSP V D k) (p q : Option (V × D)) :
-    Continuous (fun x : GramSpace I => x.1 p q) :=
-  (continuous_apply q).comp ((continuous_apply p).comp continuous_fst)
-
-omit [Fintype D] in
-private theorem continuous_gramDist (I : WeightedGCSP V D k) (c : Fin I.constraints.length)
-    (y : Fin k → D) : Continuous (fun x : GramSpace I => x.2 c y) :=
-  (continuous_apply y).comp ((continuous_apply c).comp continuous_snd)
-
 private theorem isCompact_gramFeasibleSet [Finite V] (I : WeightedGCSP V D k) :
     IsCompact (gramFeasibleSet I) := by
   classical
   have : Fintype V := Fintype.ofFinite V
-  have hM := continuous_gramMat I
-  have hD := continuous_gramDist I
-  let box : Set (GramSpace I) :=
-    (Set.univ.pi fun _ => Set.univ.pi fun _ => Set.Icc (-1 : ℝ) 1) ×ˢ
-      (Set.univ.pi fun _ => Set.univ.pi fun _ => Set.Icc (0 : ℝ) 1)
+  have hM (p q) : Continuous (fun x : GramSpace I => x.1 p q) := by fun_prop
+  have hD (c y) : Continuous (fun x : GramSpace I => x.2 c y) := by fun_prop
+  let box : Set (GramSpace I) := (Set.univ.pi fun _ => Set.univ.pi fun _ => Set.Icc (-1 : ℝ) 1) ×ˢ
+    (Set.univ.pi fun _ => Set.univ.pi fun _ => Set.Icc (0 : ℝ) 1)
   have hcompBox : IsCompact box :=
     (isCompact_univ_pi fun _ => isCompact_univ_pi fun _ => isCompact_Icc).prod
       (isCompact_univ_pi fun _ => isCompact_univ_pi fun _ => isCompact_Icc)
   have hsub : gramFeasibleSet I ⊆ box := by
     rintro ⟨M, μ⟩ ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
-    let G : BasicSdpGramSolution I := ⟨M, μ, h1, h2, h3, h4, h5, h6, h7, h8⟩
-    exact ⟨fun p _ q _ => G.moment_apply_mem_Icc p q, fun c _ x _ =>
-      ⟨h6 c x, h7 c ▸ Finset.single_le_sum (fun y _ => h6 c y) (Finset.mem_univ x)⟩⟩
+    exact ⟨fun p _ q _ => (⟨M, μ, h1, h2, h3, h4, h5, h6, h7, h8⟩ :
+        BasicSdpGramSolution I).moment_apply_mem_Icc p q,
+      fun c _ x _ => ⟨h6 c x, h7 c ▸ Finset.single_le_sum (fun y _ => h6 c y) (Finset.mem_univ x)⟩⟩
   have hcl : IsClosed (gramFeasibleSet I) := by
     simp only [gramFeasibleSet, Set.ofPred_and, Set.ofPred_forall]
     refine (isClosed_setOfPred_posSemidef.preimage continuous_fst).inter <|
@@ -963,24 +940,20 @@ private theorem isCompact_gramFeasibleSet [Finite V] (I : WeightedGCSP V D k) :
       (isClosed_iInter fun c => isClosed_iInter fun x =>
         isClosed_le continuous_const (hD c x)).inter <|
       (isClosed_iInter fun c =>
-        isClosed_eq (continuous_finsetSum _ fun x _ => hD c x) continuous_const).inter ?_
-    refine isClosed_iInter fun c => isClosed_iInter fun r => isClosed_iInter fun s =>
-      isClosed_iInter fun a => isClosed_iInter fun b => ?_
+        isClosed_eq (continuous_finsetSum _ fun x _ => hD c x) continuous_const).inter <|
+      isClosed_iInter fun c => isClosed_iInter fun r => isClosed_iInter fun s =>
+        isClosed_iInter fun a => isClosed_iInter fun b => ?_
     simp only [localPairProb_def]
-    refine isClosed_eq (hM _ _) (continuous_finsetSum _ fun x _ => ?_)
-    by_cases h : x r = a ∧ x s = b
-    · simpa only [h, and_self, ↓reduceIte] using hD c x
-    · simpa only [h, ↓reduceIte] using continuous_const
+    refine isClosed_eq (hM _ _) (continuous_finsetSum _ fun x _ => by
+      by_cases h : x r = a ∧ x s = b <;> simp [h, hD c x, continuous_const])
   exact hcompBox.of_isClosed_subset hcl hsub
 
-/-- **Compactness and attainment of the Basic SDP**: whenever `V` is finite and `D` is nonempty,
-there exists an optimal Gram-matrix Basic SDP solution maximizing `obj`. -/
-theorem exists_isMax_basicSdpGramSolution [Finite V] [Nonempty D] (I : WeightedGCSP V D k) :
+private theorem exists_isMax_basicSdpGramSolution_finite [Finite V] [Nonempty D]
+    (I : WeightedGCSP V D k) :
     ∃ G : BasicSdpGramSolution I, ∀ G' : BasicSdpGramSolution I, G'.obj ≤ G.obj := by
-  let objFn : GramSpace I → ℝ := fun p => ∑ c : Fin I.constraints.length,
-    (I.constraints.get c).weight * ∑ x : Fin k → D, p.2 c x * (I.constraints.get c).payoff x
-  have hcont : Continuous objFn := continuous_finsetSum _ fun c _ => continuous_const.mul
-    (continuous_finsetSum _ fun x _ => (continuous_gramDist I c x).mul continuous_const)
+  have hcont : Continuous fun p : GramSpace I => ∑ c : Fin I.constraints.length,
+      (I.constraints.get c).weight * ∑ x : Fin k → D, p.2 c x * (I.constraints.get c).payoff x := by
+    fun_prop
   have hmem (G : BasicSdpGramSolution I) : (G.moment, G.localDist) ∈ gramFeasibleSet I :=
     ⟨G.moment_posSemidef, G.moment_none_none, G.moment_some_none, G.moment_orth, G.sum_moment_diag,
       G.localDist_nonneg, G.localDist_sum_eq_one, G.moment_eq_localPairProb⟩
@@ -990,12 +963,65 @@ theorem exists_isMax_basicSdpGramSolution [Finite V] [Nonempty D] (I : WeightedG
       ⟨_, hmem (BasicSdpGramSolution.ofAssignment I fun _ => d₀)⟩ hcont.continuousOn
   exact ⟨⟨M, μ, h1, h2, h3, h4, h5, h6, h7, h8⟩, fun G' => hmax (hmem G')⟩
 
-/-- Some Gram-matrix Basic SDP solution attains `I.sdpValue`. -/
-theorem exists_basicSdpGramSolution_obj_eq_sdpValue [Finite V] [Nonempty D]
+private theorem exists_isMax_euclidean_basicSdpSolution [Nonempty D] (I : WeightedGCSP V D k) :
+    ∃ (n : ℕ) (S : BasicSdpSolution I (EuclideanSpace ℝ (Fin n))),
+      ∀ G' : BasicSdpGramSolution I, G'.obj ≤ S.obj := by
+  classical
+  let act : Finset V := Finset.univ.biUnion fun c : Fin I.constraints.length =>
+    Finset.univ.image I.constraints[c.val].scope
+  have hmem (c : Fin I.constraints.length) (r : Fin k) : I.constraints[c.val].scope r ∈ act :=
+    Finset.mem_biUnion.mpr ⟨c, Finset.mem_univ _, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩
+  let I' : WeightedGCSP act D k := ⟨List.ofFn fun c : Fin I.constraints.length =>
+    ⟨fun r => ⟨I.constraints[c.val].scope r, hmem c r⟩,
+      I.constraints[c.val].payoff, I.constraints[c.val].weight⟩⟩
+  let e : Fin I'.constraints.length ≃ Fin I.constraints.length := finCongr (by simp [I'])
+  have hget (c : Fin I'.constraints.length) : I'.constraints[c.val] =
+      ⟨fun r => ⟨I.constraints[(e c).val].scope r, hmem (e c) r⟩,
+        I.constraints[(e c).val].payoff, I.constraints[(e c).val].weight⟩ := by simp [I', e]
+  obtain ⟨d₀⟩ := ‹Nonempty D›
+  obtain ⟨G₀, hG₀⟩ := exists_isMax_basicSdpGramSolution_finite I'
+  obtain ⟨S₀, hS₀⟩ := G₀.exists_vectorSolution_equiv (Fintype.equivFin (Option (act × D)))
+  let S : BasicSdpSolution I (EuclideanSpace ℝ (Fin (Fintype.card (Option (act × D))))) :=
+    ⟨S₀.unitVec, fun i a => if hi : i ∈ act then S₀.vec ⟨i, hi⟩ a
+      else if a = d₀ then S₀.unitVec else 0, fun c x => S₀.localDist (e.symm c) x, S₀.unitVec_norm,
+      fun i a b hab => by split_ifs with hi <;> simp_all [S₀.vec_orth],
+      fun i => by by_cases hi : i ∈ act <;> simp [hi, S₀.sum_vec_eq_unitVec],
+      fun c x => S₀.localDist_nonneg _ x, fun c => S₀.localDist_sum_eq_one _,
+      fun c r s a b => by
+        simpa [hmem, hget, List.get_eq_getElem] using S₀.inner_eq_localPairProb (e.symm c) r s a b⟩
+  refine ⟨_, S, fun G' => ?_⟩
+  let f : Option (act × D) → Option (V × D) := Option.map fun p => (p.1.val, p.2)
+  let G_act : BasicSdpGramSolution I' :=
+    ⟨G'.moment.submatrix f f, fun c x => G'.localDist (e c) x, G'.moment_posSemidef.submatrix f,
+      G'.moment_none_none, fun i a => G'.moment_some_none i.val a,
+      fun i a b hab => G'.moment_orth i.val a b hab, fun i => G'.sum_moment_diag i.val,
+      fun c x => G'.localDist_nonneg (e c) x, fun c => G'.localDist_sum_eq_one (e c),
+      fun c r s a b => by
+        simpa [f, hget, List.get_eq_getElem] using G'.moment_eq_localPairProb (e c) r s a b⟩
+  have h1 : G'.obj = G_act.obj := (Equiv.sum_comp e _).symm.trans <|
+    Finset.sum_congr rfl fun c _ => by simp [G_act, hget]
+  have h2 : S.obj = G₀.obj := (Equiv.sum_comp e _).symm.trans <|
+    hS₀ ▸ Finset.sum_congr rfl fun c _ => by simp [S, hget]
+  linarith [hG₀ G_act]
+
+/-- Optimal Gram-matrix Basic SDP attainment whenever `D` is nonempty (for arbitrary `V`). -/
+theorem exists_isMax_basicSdpGramSolution [Nonempty D] (I : WeightedGCSP V D k) :
+    ∃ G : BasicSdpGramSolution I, ∀ G' : BasicSdpGramSolution I, G'.obj ≤ G.obj :=
+  let ⟨_, S, hS⟩ := I.exists_isMax_euclidean_basicSdpSolution
+  ⟨S.toGram, hS⟩
+
+/-- Some finite-dimensional Euclidean Basic SDP solution attains `I.sdpValue` (arbitrary `V`). -/
+theorem exists_basicSdpSolution_fin_obj_eq_sdpValue [Nonempty D] (I : WeightedGCSP V D k) :
+    ∃ (n : ℕ) (S : BasicSdpSolution I (EuclideanSpace ℝ (Fin n))), S.obj = I.sdpValue :=
+  let ⟨n, S, hS⟩ := I.exists_isMax_euclidean_basicSdpSolution
+  ⟨n, S, le_antisymm (le_csSup ⟨S.obj, fun _ ⟨G', hG'⟩ => hG' ▸ hS G'⟩ ⟨S.toGram, rfl⟩)
+    (csSup_le ⟨S.obj, S.toGram, rfl⟩ fun _ ⟨G', hG'⟩ => hG' ▸ hS G')⟩
+
+/-- Some Gram-matrix Basic SDP solution attains `I.sdpValue` (for arbitrary `V`). -/
+theorem exists_basicSdpGramSolution_obj_eq_sdpValue [Nonempty D]
     (I : WeightedGCSP V D k) : ∃ G : BasicSdpGramSolution I, G.obj = I.sdpValue :=
-  let ⟨G, hG⟩ := I.exists_isMax_basicSdpGramSolution
-  ⟨G, le_antisymm (le_csSup ⟨G.obj, fun _ ⟨G', hG'⟩ => hG' ▸ hG G'⟩ ⟨G, rfl⟩)
-    (csSup_le ⟨G.obj, G, rfl⟩ fun _ ⟨G', hG'⟩ => hG' ▸ hG G')⟩
+  let ⟨_, S, hS⟩ := I.exists_basicSdpSolution_fin_obj_eq_sdpValue
+  ⟨S.toGram, hS⟩
 
 /-- Some vector Basic SDP solution in `EuclideanSpace ℝ (Option (V × D))` attains `I.sdpValue`. -/
 theorem exists_basicSdpSolution_obj_eq_sdpValue [Fintype V] [Nonempty D] (I : WeightedGCSP V D k) :
@@ -1096,9 +1122,9 @@ theorem hasRoundingRatio_iff_le_integralityGap {I : WeightedGCSP V D k}
 theorem integralityGap_le_one {I : WeightedGCSP V D k} (hpos : 0 < I.sdpValue) :
     I.integralityGap ≤ 1 := (div_le_one hpos).mpr I.integralOpt_le_sdpValue
 
-/-- For instances with nonnegative integral optimum and SDP value, `0 ≤ integralityGap`. -/
-theorem integralityGap_nonneg {I : WeightedGCSP V D k} (hopt : 0 ≤ I.integralOpt)
-    (hsdp : 0 ≤ I.sdpValue) : 0 ≤ I.integralityGap := div_nonneg hopt hsdp
+/-- For instances with nonnegative integral optimum, `0 ≤ integralityGap`. -/
+theorem integralityGap_nonneg {I : WeightedGCSP V D k} (hopt : 0 ≤ I.integralOpt) :
+    0 ≤ I.integralityGap := div_nonneg hopt (hopt.trans I.integralOpt_le_sdpValue)
 
 end WeightedGCSP
 
@@ -1155,9 +1181,8 @@ theorem uniform_toGram_moment [DecidableEq V] (I : WeightedGCSP V D k) (p q : Op
     (uniform I).toGram.moment p q =
       (∑ σ : V → D, (BasicSdpGramSolution.ofAssignment I σ).moment p q) /
         (Fintype.card (V → D) : ℝ) := by
-  rw [uniform_toGram, uniformGram, BasicSdpGramSolution.finsetAvg]
-  dsimp only
-  rw [Matrix.sum_apply, Finset.sum_div]
+  simp only [uniform_toGram, uniformGram, BasicSdpGramSolution.finsetAvg, Matrix.sum_apply,
+    Finset.sum_div]
   exact Finset.sum_congr (Finset.ext fun σ => by simp) fun σ _ => by simp [div_eq_mul_inv, mul_comm]
 
 /-- Local distribution of `uniform I`: probability that a uniformly random assignment `σ : V → D`
@@ -1166,12 +1191,10 @@ theorem uniform_localDist [DecidableEq V] [DecidableEq D] (I : WeightedGCSP V D 
     (c : Fin I.constraints.length) (x : Fin k → D) :
     (uniform I).localDist c x = ((Finset.univ.filter fun σ : V → D =>
       (fun r => σ ((I.constraints.get c).scope r)) = x).card : ℝ) / (Fintype.card (V → D) : ℝ) := by
-  rw [← BasicSdpSolution.toGram_localDist, uniform_toGram, uniformGram,
-    BasicSdpGramSolution.finsetAvg]
-  dsimp only
-  simp_rw [BasicSdpGramSolution.ofAssignment_localDist, mul_ite, mul_one, mul_zero,
-    Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_one_div,
-    Fintype.card_fun]
+  rw [← BasicSdpSolution.toGram_localDist, uniform_toGram, uniformGram]
+  simp_rw [BasicSdpGramSolution.finsetAvg, BasicSdpGramSolution.ofAssignment_localDist, mul_ite,
+    mul_one, mul_zero, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
+    nsmul_eq_mul, mul_one_div, Fintype.card_fun]
   congr 2
   exact congrArg Finset.card (Finset.ext fun σ => by simp [eq_comm])
 
@@ -1204,17 +1227,15 @@ theorem uniform_isAlphaSmooth (I : WeightedGCSP V D k) :
       right_inv := fun g => funext fun v => by simp [v.property] }
   have hcount : (Finset.univ.filter fun σ : V → D => (fun r => σ (scope r)) = x).card =
       Fintype.card D ^ (Fintype.card V - S.card) := by
-    rw [← Fintype.card_subtype, Fintype.card_congr e, Fintype.card_fun,
-      Fintype.card_subtype_compl, Fintype.card_coe]
+    rw [← Fintype.card_subtype, Fintype.card_congr e, Fintype.card_fun, Fintype.card_subtype_compl,
+      Fintype.card_coe]
   have hval : (uniform I).localDist c x = 1 / (Fintype.card D : ℝ) ^ S.card := by
     rw [uniform_localDist, hcount, Fintype.card_fun, Nat.cast_pow, Nat.cast_pow,
       show (Fintype.card D : ℝ) ^ Fintype.card V =
         (Fintype.card D : ℝ) ^ (Fintype.card V - S.card) * (Fintype.card D : ℝ) ^ S.card by
         rw [← pow_add, Nat.sub_add_cancel (Finset.card_le_univ S)]]
-    have hq : (Fintype.card D : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    field_simp [hq]
-  rw [hval]
-  exact one_div_le_one_div_of_le (by positivity)
+    field_simp [Nat.cast_ne_zero.mpr Fintype.card_ne_zero]
+  exact hval ▸ one_div_le_one_div_of_le (by positivity)
     (pow_le_pow_right₀ (by exact_mod_cast Fintype.card_pos (α := D))
       (Finset.card_image_le.trans (by simp)))
 
@@ -1318,10 +1339,8 @@ theorem threeCycleMaxCut_integralOpt : threeCycleMaxCut.integralOpt = 2 / 3 := b
   refine le_antisymm (WeightedGCSP.integralOpt_le_of_forall fun σ => by
     rw [heval]
     cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> norm_num) ?_
-  have h23 : threeCycleMaxCut.eval ![true, true, false] = 2 / 3 := by
-    rw [heval]
-    norm_num
-  exact h23 ▸ threeCycleMaxCut.eval_le_integralOpt ![true, true, false]
+  exact (by norm_num [heval] : threeCycleMaxCut.eval ![true, true, false] = 2 / 3) ▸
+    threeCycleMaxCut.eval_le_integralOpt ![true, true, false]
 
 private theorem sum_fin_two_bool_four (f : (Fin 2 → Bool) → ℝ) : ∑ x : Fin 2 → Bool, f x =
     f ![true, true] + f ![true, false] + f ![false, true] + f ![false, false] := by
@@ -1364,8 +1383,7 @@ private theorem threeCycleMaxCut_sdpValue_le : threeCycleMaxCut.sdpValue ≤ 3 /
     change (1 / 3 : ℝ) * ((1 - ⟪v 0, v 1⟫) / 2) + (1 / 3 : ℝ) * ((1 - ⟪v 1, v 2⟫) / 2) +
       (1 / 3 : ℝ) * ((1 - ⟪v 2, v 0⟫) / 2) = _
     ring
-  have hsum_sq : 0 ≤ ‖v 0 + v 1 + v 2‖ ^ 2 := sq_nonneg _
-  rw [← real_inner_self_eq_norm_sq] at hsum_sq
+  have hsum_sq : 0 ≤ ⟪v 0 + v 1 + v 2, v 0 + v 1 + v 2⟫ := real_inner_self_nonneg
   simp only [inner_add_left, inner_add_right, hv, real_inner_comm (v 0) (v 1),
     real_inner_comm (v 1) (v 2), real_inner_comm (v 2) (v 0)] at hsum_sq
   linarith
@@ -1382,13 +1400,12 @@ private theorem threeCycleAnchor_inner : ⟪threeCycleAnchor, threeCycleAnchor�
 
 private theorem threeCycleVec_inner (i j : Fin 3) :
     ⟪threeCycleVec i, threeCycleVec j⟫ = if i = j then 1 else -1 / 2 := by
-  have hsqrt : Real.sqrt 3 ^ 2 = 3 := Real.sq_sqrt (by norm_num)
   rw [PiLp.inner_apply, Fin.sum_univ_three]
   fin_cases i <;> fin_cases j <;>
     simp only [Fin.reduceFinMk, threeCycleVec, Matrix.cons_val_zero, Matrix.cons_val_one,
       Matrix.cons_val_two, Matrix.tail_cons, Matrix.head_cons, RCLike.inner_apply,
       conj_trivial, ↓reduceIte, Fin.isValue, Fin.zero_eta, Fin.mk_one, Fin.reduceEq] <;>
-    nlinarith [hsqrt]
+    nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 3 by norm_num)]
 
 private theorem threeCycleVec_orth (i : Fin 3) : ⟪threeCycleAnchor, threeCycleVec i⟫ = 0 := by
   fin_cases i <;> simp [threeCycleAnchor, threeCycleVec, PiLp.inner_apply, Fin.sum_univ_three]
@@ -1410,21 +1427,17 @@ noncomputable def threeCycleMaxCutWitness :
   unitVec := threeCycleAnchor
   vec i a := (1 / 2 : ℝ) • (threeCycleAnchor + if a then threeCycleVec i else -threeCycleVec i)
   localDist _ x := if x 0 ≠ x 1 then 3 / 8 else 1 / 8
-  unitVec_norm := by
-    nlinarith [norm_nonneg threeCycleAnchor, real_inner_self_eq_norm_sq threeCycleAnchor,
-      threeCycleAnchor_inner]
+  unitVec_norm := by nlinarith [norm_nonneg threeCycleAnchor,
+    real_inner_self_eq_norm_sq threeCycleAnchor, threeCycleAnchor_inner]
   vec_orth i _ _ hab := by
-    rw [threeCycle_inner_formula, threeCycleVec_inner]
-    simp [hab]
+    simp only [threeCycle_inner_formula, threeCycleVec_inner, ↓reduceIte, hab, mul_one,
+      add_neg_cancel, zero_div]
   sum_vec_eq_unitVec i := by
-    rw [Fintype.sum_bool]
-    simp only [↓reduceIte, Bool.false_eq_true, ← smul_add, add_add_add_comm, add_neg_cancel,
-      add_zero, ← two_smul ℝ, smul_smul]
+    simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, ← smul_add, add_add_add_comm,
+      add_neg_cancel, add_zero, ← two_smul ℝ, smul_smul]
     norm_num
   localDist_nonneg _ x := by split_ifs <;> norm_num
-  localDist_sum_eq_one _ := by
-    rw [sum_fin_two_bool_four]
-    norm_num
+  localDist_sum_eq_one _ := by norm_num [sum_fin_two_bool_four]
   inner_eq_localPairProb c r s a b := by
     have hscope_ne : (threeCycleMaxCut.constraints[c.val]).scope 0 ≠
         (threeCycleMaxCut.constraints[c.val]).scope 1 := by fin_cases c <;> decide
@@ -1436,10 +1449,8 @@ noncomputable def threeCycleMaxCutWitness :
 @[simp, scoped grind =] theorem threeCycleMaxCutWitness_obj :
     threeCycleMaxCutWitness.obj = 3 / 4 := by
   rw [BasicSdpSolution.obj]
-  change ∑ c : Fin 3, (threeCycleMaxCut.constraints.get c).weight * _ = 3 / 4
-  rw [Fin.sum_univ_three]
-  simp only [threeCycleMaxCutWitness, sum_fin_two_bool_four, threeCycleMaxCut, List.get_eq_getElem,
-    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+  change ∑ c : Fin 3, _ = 3 / 4
+  simp [Fin.sum_univ_three, threeCycleMaxCutWitness, sum_fin_two_bool_four, threeCycleMaxCut]
   norm_num
 
 /-- The Basic SDP value of the normalized 3-cycle Max-Cut instance is `3 / 4`. -/
@@ -1450,13 +1461,11 @@ theorem threeCycleMaxCut_sdpValue : threeCycleMaxCut.sdpValue = 3 / 4 :=
 /-- Strict integrality gap of the Basic SDP on the 3-cycle: `2 / 3 < 3 / 4`. -/
 theorem threeCycleMaxCut_integralOpt_lt_sdpValue :
     threeCycleMaxCut.integralOpt < threeCycleMaxCut.sdpValue := by
-  rw [threeCycleMaxCut_integralOpt, threeCycleMaxCut_sdpValue]
-  norm_num
+  norm_num [threeCycleMaxCut_integralOpt, threeCycleMaxCut_sdpValue]
 
 /-- Exact integrality gap of the Basic SDP on the 3-cycle: `(2 / 3) / (3 / 4) = 8 / 9`. -/
 theorem threeCycleMaxCut_integralityGap : threeCycleMaxCut.integralityGap = 8 / 9 := by
-  rw [WeightedGCSP.integralityGap_def, threeCycleMaxCut_integralOpt, threeCycleMaxCut_sdpValue]
-  norm_num
+  norm_num [WeightedGCSP.integralityGap, threeCycleMaxCut_integralOpt, threeCycleMaxCut_sdpValue]
 
 private example : (⟨[]⟩ : WeightedGCSP (Fin 0) Bool 2).integralOpt = 0 ∧
     (⟨[]⟩ : WeightedGCSP (Fin 0) Bool 2).sdpValue = 0 :=
