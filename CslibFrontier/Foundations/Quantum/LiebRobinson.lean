@@ -29,17 +29,22 @@ and the **Bravyi-Hastings-Verstraete (2006)** local-evolution truncation bound.
 Given a finite family of Hermitian local interaction terms `H : LocalInteraction G q r J N_site`
 whose supports have graph diameter at most `r`, operator norm at most `J`, and at most `N_site`
 terms touching any vertex, the Heisenberg time evolution `τ_t(A) = e^{i t H} A e^{-i t H}`
-(`heisenbergEvol`) exhibits an effective light cone with velocity
-`v_LR = 2 J (Δ + 1)^r N_site e^{μ r}` (`lrVelocity`):
+(`heisenbergEvol`) has exponential growth rate
+`r_LR = 2 J (Δ + 1)^r N_site e^{μ r}` (`lrRate`), yielding for `μ > 0` an effective light cone
+with velocity `v_LR = r_LR / μ` (`lrVelocity`):
 
 1. **Lieb-Robinson commutator bound** (`lieb_robinson_commutator_bound`,
-   `lieb_robinson_commutator_bound_right`): for observables `A` supported on `X` and `B`
-   supported on `Y` at graph distance at least `L`,
-   `‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |X| exp(v_LR |t| - μ L)`.
-2. **BHV local-evolution truncation** (`bhv_local_evolution_truncation`): restricting `H` to the
-   closed graph ball `B(X, ℓ)` around `X` approximates `τ_t(A)` up to error
-   `‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(v_BHV |t| - μ ℓ)`, where
-   `v_BHV = lrVelocity Δ r J N_site (μ + log(Δ + 1))` (`bhvVelocity`).
+   `lieb_robinson_commutator_bound_right`, `lieb_robinson_commutator_bound_velocity`): for
+   observables `A` supported on `X` and `B` supported on `Y` at graph distance at least `L`,
+   `‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |X| exp(r_LR |t| - μ L)`, and for `μ > 0` equivalently
+   `2 ‖A‖ ‖B‖ |X| exp(μ (v_LR |t| - L))`.
+2. **BHV local-evolution truncation** (`bhv_local_evolution_truncation`,
+   `bhv_local_evolution_truncation_velocity`): restricting `H` to the closed graph ball `B(X, ℓ)`
+   around `X` approximates `τ_t(A)` up to error
+   `‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(r_BHV |t| - μ ℓ)`, where
+   `r_BHV = lrRate Δ r J N_site (μ + log(Δ + 1))` (`bhvRate`), and for `μ > 0` equivalently
+   `‖A‖ |X| exp(μ (v_BHV |t| - ℓ))` with effective light-cone velocity `v_BHV = r_BHV / μ`
+   (`bhvVelocity`), decaying exponentially in `ℓ`.
 
 The differential estimates are proved directly from elementary real-analysis comparison lemmas
 (`norm_sub_le_of_norm_hasDerivAt_le`, `vector_norm_le_of_deriv_le`) without Bochner integration.
@@ -52,7 +57,10 @@ The differential estimates are proved directly from elementary real-analysis com
 * `Cslib.Quantum.LocalInteraction`: finite local Hermitian interaction on `G` with range `r`,
   strength `J`, and per-site incidence bound `N_site`, together with `.hamiltonian`, `.neg`,
   and `.restrict`.
-* `Cslib.Quantum.lrVelocity`, `Cslib.Quantum.bhvVelocity`: Lieb-Robinson and BHV velocities.
+* `Cslib.Quantum.lrRate`, `Cslib.Quantum.bhvRate`: Lieb-Robinson and BHV exponential growth rates
+  (units of inverse time; valid for all `μ ≥ 0`).
+* `Cslib.Quantum.lrVelocity`, `Cslib.Quantum.bhvVelocity`: effective Lieb-Robinson and BHV
+  light-cone velocities `lrRate / μ` and `bhvRate / μ` for `μ > 0`.
 
 ## Main results
 
@@ -60,9 +68,13 @@ The differential estimates are proved directly from elementary real-analysis com
 * `Cslib.Quantum.hasDerivAt_heisenbergEvol`: Heisenberg equation `d/dt τ_t(A) = i [H, τ_t(A)]`.
 * `Cslib.Quantum.vector_norm_le_of_deriv_le`: finite-dimensional differential comparison lemma.
 * `Cslib.Quantum.lieb_robinson_commutator_bound`,
-  `Cslib.Quantum.lieb_robinson_commutator_bound_right`: exponential Lieb-Robinson commutator
-  bounds ([Lieb and Robinson][LiebRobinson1972]; [Nachtergaele and Sims][NachtergaeleSims2006]).
-* `Cslib.Quantum.bhv_local_evolution_truncation`: exponential local-evolution truncation bound
+  `Cslib.Quantum.lieb_robinson_commutator_bound_right`,
+  `Cslib.Quantum.lieb_robinson_commutator_bound_velocity`: exponential Lieb-Robinson commutator
+  bounds in rate (`μ ≥ 0`) and velocity (`μ > 0`) forms
+  ([Lieb and Robinson][LiebRobinson1972]; [Nachtergaele and Sims][NachtergaeleSims2006]).
+* `Cslib.Quantum.bhv_local_evolution_truncation`,
+  `Cslib.Quantum.bhv_local_evolution_truncation_velocity`: exponential local-evolution truncation
+  bounds in rate (`μ ≥ 0`) and velocity (`μ > 0`) forms
   ([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006]).
 
 ## References
@@ -301,7 +313,7 @@ theorem hasDerivAt_heisenbergEvol (H A : QuditOp n q) (t : ℝ) :
 
 end OperatorSupport
 
-/-! ### Local Hamiltonians and Lieb-Robinson velocities -/
+/-! ### Local Hamiltonians and Lieb-Robinson growth rates and velocities -/
 
 section LocalHamiltonians
 
@@ -419,22 +431,36 @@ theorem neg_restrict_hamiltonian (H : LocalInteraction G q r J N_site) (S : Fins
 
 end LocalInteraction
 
-/-- Lieb-Robinson velocity `v_LR = 2 J (Δ + 1)^r N_site exp(μ r)` for exponential decay rate `μ`. -/
-@[expose] noncomputable def lrVelocity (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
+/-- Lieb-Robinson temporal exponential growth rate `r_LR = 2 J (Δ + 1)^r N_site exp(μ r)` for
+spatial decay parameter `μ`. For `μ > 0`, the effective light-cone velocity is
+`lrVelocity Δ r J N_site μ = lrRate Δ r J N_site μ / μ`. -/
+@[expose] noncomputable def lrRate (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
   2 * J * ((Δ + 1 : ℝ) ^ r * (N_site : ℝ)) * Real.exp (μ * (r : ℝ))
 
-theorem lrVelocity_nonneg (Δ r : ℕ) {J : ℝ} (hJ : 0 ≤ J) (N_site : ℕ) (μ : ℝ) :
-    0 ≤ lrVelocity Δ r J N_site μ := by
-  unfold lrVelocity
+theorem lrRate_nonneg (Δ r : ℕ) {J : ℝ} (hJ : 0 ≤ J) (N_site : ℕ) (μ : ℝ) :
+    0 ≤ lrRate Δ r J N_site μ := by
+  unfold lrRate
   positivity
 
-/-- BHV truncation velocity `v_BHV = lrVelocity Δ r J N_site (μ + log(Δ + 1))`. -/
-@[expose] noncomputable def bhvVelocity (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
-  lrVelocity Δ r J N_site (μ + Real.log (Δ + 1 : ℝ))
+/-- Effective Lieb-Robinson light-cone velocity `v_LR = lrRate Δ r J N_site μ / μ` for `μ > 0`,
+matching the light-cone boundary `lrRate * |t| = μ * L`. -/
+@[expose] noncomputable def lrVelocity (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
+  lrRate Δ r J N_site μ / μ
 
-theorem bhvVelocity_nonneg (Δ r : ℕ) {J : ℝ} (hJ : 0 ≤ J) (N_site : ℕ) (μ : ℝ) :
-    0 ≤ bhvVelocity Δ r J N_site μ :=
-  lrVelocity_nonneg Δ r hJ N_site _
+/-- BHV truncation temporal exponential growth rate `r_BHV = lrRate Δ r J N_site (μ + log(Δ + 1))`.
+For `μ > 0`, the effective truncation light-cone velocity is
+`bhvVelocity Δ r J N_site μ = bhvRate Δ r J N_site μ / μ`. -/
+@[expose] noncomputable def bhvRate (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
+  lrRate Δ r J N_site (μ + Real.log (Δ + 1 : ℝ))
+
+theorem bhvRate_nonneg (Δ r : ℕ) {J : ℝ} (hJ : 0 ≤ J) (N_site : ℕ) (μ : ℝ) :
+    0 ≤ bhvRate Δ r J N_site μ :=
+  lrRate_nonneg Δ r hJ N_site _
+
+/-- Effective BHV truncation light-cone velocity `v_BHV = bhvRate Δ r J N_site μ / μ` for `μ > 0`,
+matching the truncation light-cone boundary `bhvRate * |t| = μ * ℓ`. -/
+@[expose] noncomputable def bhvVelocity (Δ r : ℕ) (J : ℝ) (N_site : ℕ) (μ : ℝ) : ℝ :=
+  bhvRate Δ r J N_site μ / μ
 
 end LocalHamiltonians
 
@@ -741,14 +767,14 @@ private theorem hasDerivAt_heisenbergEvol_comp (H K A : QuditOp n q) (t s : ℝ)
   abel
 
 /-- Term-level Lieb-Robinson commutator bound for `t ≥ 0`:
-`‖[τ_t(A), H_k]‖ ≤ 2 ‖A‖ J exp(v_LR t - μ d_X(k))`. -/
+`‖[τ_t(A), H_k]‖ ≤ 2 ‖A‖ J exp(r_LR t - μ d_X(k))`. -/
 private theorem lieb_robinson_term_bound_nonneg {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {Δ r N_site : ℕ} {J : ℝ} (hΔ : ∀ v, G.degree v ≤ Δ)
     (H : LocalInteraction G q r J N_site) {X : Finset (Fin n)} {A : QuditOp n q}
     (hA : IsSupportedOn X A) (L : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) {t : ℝ} (ht : 0 ≤ t) :
     ∀ k : H.ι, ‖commutator (heisenbergEvol H.hamiltonian t A) (H.term k)‖ ≤
       2 * ‖A‖ * J *
-        Real.exp (lrVelocity Δ r J N_site μ * t - μ * (truncDist G X L (H.supp k) : ℝ)) := by
+        Real.exp (lrRate Δ r J N_site μ * t - μ * (truncDist G X L (H.supp k) : ℝ)) := by
   classical
   have hJ := H.J_nonneg
   let N (k : H.ι) : Finset H.ι := Finset.univ.filter fun j => ¬ Disjoint (H.supp j) (H.supp k)
@@ -761,7 +787,7 @@ private theorem lieb_robinson_term_bound_nonneg {G : SimpleGraph (Fin n)} [Decid
       ‖F k s‖ = ‖commutator (heisenbergEvol H.hamiltonian s A) (H.term k)‖ :=
     l2OpNorm_conj_unitaryEvol (isHermitian_sum_terms H _) s _
   let M (k j : H.ι) : ℝ := if ¬ Disjoint (H.supp j) (H.supp k) then 2 * J else 0
-  let v : ℝ := lrVelocity Δ r J N_site μ
+  let v : ℝ := lrRate Δ r J N_site μ
   let u (k : H.ι) (s : ℝ) : ℝ :=
     2 * ‖A‖ * J * Real.exp (v * s - μ * (truncDist G X L (H.supp k) : ℝ))
   have hsumM (k : H.ι) (f : H.ι → ℝ) : ∑ j, M k j * f j = ∑ j ∈ N k, 2 * J * f j := by
@@ -787,35 +813,35 @@ private theorem lieb_robinson_term_bound_nonneg {G : SimpleGraph (Fin n)} [Decid
         positivity
       · simp only [u, truncDist_eq_zero_of_not_disjoint G L hdisj, Nat.cast_zero, mul_zero,
           sub_zero, Real.exp_zero, mul_one]
-        have := H.norm_le k
-        exact (l2OpNorm_commutator_le A (H.term k)).trans (by gcongr))
+        exact (l2OpNorm_commutator_le A (H.term k)).trans
+          (mul_le_mul_of_nonneg_left (H.norm_le k) (by positivity)))
     (fun k s _ => by
       rw [hsumM]
       by_cases hk_emp : H.supp k = ∅
       · dsimp only [N]
         rw [Finset.filter_eq_empty_iff.mpr fun j _ => by simp [hk_emp], Finset.sum_empty]
-        exact mul_nonneg (by positivity) (lrVelocity_nonneg Δ r hJ N_site μ)
+        exact mul_nonneg (by positivity) (lrRate_nonneg Δ r hJ N_site μ)
       · have hterm : ∀ j ∈ N k, 2 * J * u j s ≤ 2 * J * Real.exp (μ * r) * u k s := fun j hj => by
           have := exp_sub_truncDist_le G X L H (Finset.mem_filter.mp hj).2 hμ (v * s)
           dsimp only [u]
-          rw [show 2 * J * Real.exp (μ * r) *
-              (2 * ‖A‖ * J * Real.exp (v * s - μ * (truncDist G X L (H.supp k) : ℝ))) =
-              2 * J * (2 * ‖A‖ * J *
-                (Real.exp (μ * r) * Real.exp (v * s - μ * (truncDist G X L (H.supp k) : ℝ))))
-            by ring]
+          rw [show 2 * J * Real.exp (μ * r) * (2 * ‖A‖ * J *
+                Real.exp (v * s - μ * (truncDist G X L (H.supp k) : ℝ))) =
+              2 * J * (2 * ‖A‖ * J * (Real.exp (μ * r) *
+                Real.exp (v * s - μ * (truncDist G X L (H.supp k) : ℝ)))) by ring]
           gcongr
         have hcard : ((N k).card : ℝ) ≤ (Δ + 1 : ℝ) ^ r * (N_site : ℝ) := by
-          exact_mod_cast (card_intersecting_le H (H.supp k)).trans
-            (Nat.mul_le_mul_right N_site
-              (card_supp_le hΔ H (Finset.ne_empty_iff_nonempty.mp hk_emp)))
+          exact_mod_cast (card_intersecting_le H (H.supp k)).trans (Nat.mul_le_mul_right N_site
+            (card_supp_le hΔ H (Finset.ne_empty_iff_nonempty.mp hk_emp)))
         calc ∑ j ∈ N k, 2 * J * u j s
             ≤ ((N k).card : ℝ) * (2 * J * Real.exp (μ * r) * u k s) := by
               simpa only [Finset.sum_const, nsmul_eq_mul] using Finset.sum_le_sum hterm
           _ ≤ ((Δ + 1 : ℝ) ^ r * (N_site : ℝ)) * (2 * J * Real.exp (μ * r) * u k s) := by gcongr
-          _ = u k s * v := by dsimp only [v, lrVelocity]; ring) k
+          _ = u k s * v := by
+              dsimp only [v, lrRate]
+              ring) k
 
 /-- Nonnegative-time right-cardinality Lieb-Robinson bound:
-`‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |Y| exp(v_LR t - μ L)` for `t ≥ 0`. -/
+`‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |Y| exp(r_LR t - μ L)` for `t ≥ 0`. -/
 private theorem lieb_robinson_commutator_bound_right_nonneg
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] {Δ r N_site : ℕ} {J : ℝ}
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -823,7 +849,7 @@ private theorem lieb_robinson_commutator_bound_right_nonneg
     (hA : IsSupportedOn X A) (hB : IsSupportedOn Y B)
     {L : ℕ} (hL : (L : ℕ∞) ≤ setEdist G X Y) {μ : ℝ} (hμ : 0 ≤ μ) {t : ℝ} (ht : 0 ≤ t) :
     ‖commutator (heisenbergEvol H.hamiltonian t A) B‖ ≤
-      2 * ‖A‖ * ‖B‖ * (Y.card : ℝ) * Real.exp (lrVelocity Δ r J N_site μ * t - μ * (L : ℝ)) := by
+      2 * ‖A‖ * ‖B‖ * (Y.card : ℝ) * Real.exp (lrRate Δ r J N_site μ * t - μ * (L : ℝ)) := by
   classical
   have hJ := H.J_nonneg
   by_cases hY : Y = ∅
@@ -834,9 +860,9 @@ private theorem lieb_robinson_commutator_bound_right_nonneg
     · subst hL0
       have hYpos : (1 : ℝ) ≤ (Y.card : ℝ) := by
         exact_mod_cast Finset.one_le_card.mpr (Finset.ne_empty_iff_nonempty.mp hY)
-      have hexp1 : 1 ≤ Real.exp (lrVelocity Δ r J N_site μ * t - μ * ((0 : ℕ) : ℝ)) := by
+      have hexp1 : 1 ≤ Real.exp (lrRate Δ r J N_site μ * t - μ * ((0 : ℕ) : ℝ)) := by
         simpa only [Nat.cast_zero, mul_zero, sub_zero] using
-          Real.one_le_exp (mul_nonneg (lrVelocity_nonneg Δ r hJ N_site μ) ht)
+          Real.one_le_exp (mul_nonneg (lrRate_nonneg Δ r hJ N_site μ) ht)
       calc ‖commutator (heisenbergEvol H.hamiltonian t A) B‖
           ≤ 2 * ‖heisenbergEvol H.hamiltonian t A‖ * ‖B‖ := l2OpNorm_commutator_le _ _
         _ = 2 * ‖A‖ * ‖B‖ * 1 * 1 := by
@@ -846,7 +872,7 @@ private theorem lieb_robinson_commutator_bound_right_nonneg
     · have hdisjXY : Disjoint X Y := disjoint_of_zero_lt_setEdist G <|
         lt_of_lt_of_le (by exact_mod_cast Nat.pos_of_ne_zero hL0) hL
       let N : Finset H.ι := Finset.univ.filter fun j => ¬ Disjoint (H.supp j) Y
-      let v : ℝ := lrVelocity Δ r J N_site μ
+      let v : ℝ := lrRate Δ r J N_site μ
       let g (s : ℝ) : ℝ := 2 * ‖A‖ * ‖B‖ * (Y.card : ℝ) * Real.exp (v * s - μ * L)
       have hcomp := norm_sub_le_of_norm_hasDerivAt_le (g := g) (g' := fun s => g s * v) ht
         (fun s _ => hasDerivAt_interactionPicture_commutator H A B hB s)
@@ -885,8 +911,9 @@ private theorem lieb_robinson_commutator_bound_right_nonneg
 /-- **Lieb-Robinson commutator bound (right-support cardinality form)**
 ([Lieb and Robinson][LiebRobinson1972]; [Nachtergaele and Sims][NachtergaeleSims2006]):
 for a local Hamiltonian `H` on a graph of maximum degree at most `Δ`, observables `A` supported on
-`X` and `B` supported on `Y` at distance at least `L`, decay rate `μ ≥ 0`, and any real time `t`,
-`‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |Y| exp(v_LR |t| - μ L)`. -/
+`X` and `B` supported on `Y` at distance at least `L`, decay parameter `μ ≥ 0`, and any real time
+`t`, `‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |Y| exp(r_LR |t| - μ L)` with growth rate
+`r_LR = lrRate Δ r J N_site μ` (effective light-cone velocity `r_LR / μ` for `μ > 0`). -/
 theorem lieb_robinson_commutator_bound_right
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] {Δ r N_site : ℕ} {J : ℝ}
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -894,7 +921,7 @@ theorem lieb_robinson_commutator_bound_right
     (hA : IsSupportedOn X A) (hB : IsSupportedOn Y B)
     {L : ℕ} (hL : (L : ℕ∞) ≤ setEdist G X Y) {μ : ℝ} (hμ : 0 ≤ μ) (t : ℝ) :
     ‖commutator (heisenbergEvol H.hamiltonian t A) B‖ ≤
-      2 * ‖A‖ * ‖B‖ * (Y.card : ℝ) * Real.exp (lrVelocity Δ r J N_site μ * |t| - μ * (L : ℝ)) := by
+      2 * ‖A‖ * ‖B‖ * (Y.card : ℝ) * Real.exp (lrRate Δ r J N_site μ * |t| - μ * (L : ℝ)) := by
   rcases le_total 0 t with ht | ht
   · simpa only [abs_of_nonneg ht] using
       lieb_robinson_commutator_bound_right_nonneg hΔ H hA hB hL hμ ht
@@ -904,8 +931,9 @@ theorem lieb_robinson_commutator_bound_right
 /-- **Lieb-Robinson commutator bound** ([Lieb and Robinson][LiebRobinson1972];
 [Nachtergaele and Sims][NachtergaeleSims2006]): for a local Hamiltonian `H` on a graph of maximum
 degree at most `Δ`, observables `A` supported on `X` and `B` supported on `Y` at distance at least
-`L`, decay rate `μ ≥ 0`, and any real time `t`,
-`‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |X| exp(v_LR |t| - μ L)`. -/
+`L`, decay parameter `μ ≥ 0`, and any real time `t`,
+`‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |X| exp(r_LR |t| - μ L)` with growth rate `r_LR = lrRate Δ r J N_site μ`
+(effective light-cone velocity `r_LR / μ` for `μ > 0`). -/
 theorem lieb_robinson_commutator_bound
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] {Δ r N_site : ℕ} {J : ℝ}
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -913,7 +941,7 @@ theorem lieb_robinson_commutator_bound
     (hA : IsSupportedOn X A) (hB : IsSupportedOn Y B)
     {L : ℕ} (hL : (L : ℕ∞) ≤ setEdist G X Y) {μ : ℝ} (hμ : 0 ≤ μ) (t : ℝ) :
     ‖commutator (heisenbergEvol H.hamiltonian t A) B‖ ≤
-      2 * ‖A‖ * ‖B‖ * (X.card : ℝ) * Real.exp (lrVelocity Δ r J N_site μ * |t| - μ * (L : ℝ)) := by
+      2 * ‖A‖ * ‖B‖ * (X.card : ℝ) * Real.exp (lrRate Δ r J N_site μ * |t| - μ * (L : ℝ)) := by
   have hsymm : ‖commutator (heisenbergEvol H.hamiltonian t A) B‖ =
       ‖commutator (heisenbergEvol H.hamiltonian (-t) B) A‖ := by
     rw [← heisenbergEvol_norm H.hamiltonian_isHermitian (-t), heisenbergEvol_commutator,
@@ -921,6 +949,26 @@ theorem lieb_robinson_commutator_bound
   rw [hsymm]
   simpa only [abs_neg, mul_right_comm _ ‖B‖ ‖A‖] using
     lieb_robinson_commutator_bound_right hΔ H hB hA (setEdist_comm G X Y ▸ hL) hμ (-t)
+
+/-- **Lieb-Robinson commutator bound (explicit light-cone velocity form)**
+([Lieb and Robinson][LiebRobinson1972]; [Nachtergaele and Sims][NachtergaeleSims2006]): for
+strictly positive decay rate `μ > 0`, rewriting the exponent of `lieb_robinson_commutator_bound`
+in terms of the effective velocity `lrVelocity = lrRate / μ` yields
+`‖[τ_t(A), B]‖ ≤ 2 ‖A‖ ‖B‖ |X| exp(μ (v_LR |t| - L))`. -/
+theorem lieb_robinson_commutator_bound_velocity
+    {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] {Δ r N_site : ℕ} {J : ℝ}
+    (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
+    {X Y : Finset (Fin n)} {A B : QuditOp n q}
+    (hA : IsSupportedOn X A) (hB : IsSupportedOn Y B)
+    {L : ℕ} (hL : (L : ℕ∞) ≤ setEdist G X Y) {μ : ℝ} (hμ : 0 < μ) (t : ℝ) :
+    ‖commutator (heisenbergEvol H.hamiltonian t A) B‖ ≤
+      2 * ‖A‖ * ‖B‖ * (X.card : ℝ) *
+        Real.exp (μ * (lrVelocity Δ r J N_site μ * |t| - (L : ℝ))) := by
+  have hexp : μ * (lrVelocity Δ r J N_site μ * |t| - (L : ℝ)) =
+      lrRate Δ r J N_site μ * |t| - μ * (L : ℝ) := by
+    rw [lrVelocity, mul_sub, ← mul_assoc, mul_div_cancel₀ _ hμ.ne']
+  rw [hexp]
+  exact lieb_robinson_commutator_bound hΔ H hA hB hL hμ.le t
 
 /-- Nonnegative-time BHV local-evolution truncation bound. -/
 private theorem bhv_local_evolution_truncation_nonneg
@@ -930,7 +978,7 @@ private theorem bhv_local_evolution_truncation_nonneg
     (ℓ : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) {t : ℝ} (ht : 0 ≤ t) :
     ‖heisenbergEvol H.hamiltonian t A -
         heisenbergEvol (H.restrict (graphBall G X ℓ)).hamiltonian t A‖ ≤
-      ‖A‖ * (X.card : ℝ) * Real.exp (bhvVelocity Δ r J N_site μ * t - μ * (ℓ : ℝ)) := by
+      ‖A‖ * (X.card : ℝ) * Real.exp (bhvRate Δ r J N_site μ * t - μ * (ℓ : ℝ)) := by
   classical
   have hJ := H.J_nonneg
   let B := graphBall G X ℓ
@@ -938,7 +986,7 @@ private theorem bhv_local_evolution_truncation_nonneg
   let μ' : ℝ := μ + Real.log (Δ + 1 : ℝ)
   have hΔpos : (0 : ℝ) < (Δ + 1 : ℝ) := by positivity
   have hμ' : 0 ≤ μ' := add_nonneg hμ (Real.log_nonneg (le_add_of_nonneg_left (Nat.cast_nonneg Δ)))
-  let v' : ℝ := bhvVelocity Δ r J N_site μ
+  let v' : ℝ := bhvRate Δ r J N_site μ
   let g (s : ℝ) : ℝ := ‖A‖ * (X.card : ℝ) * Real.exp (v' * s - μ * ℓ)
   have hcomp := norm_sub_le_of_norm_hasDerivAt_le (g := g) (g' := fun s => g s * v') ht
     (fun s _ => hasDerivAt_heisenbergEvol_comp H.hamiltonian Hloc.hamiltonian A t s)
@@ -968,7 +1016,6 @@ private theorem bhv_local_evolution_truncation_nonneg
       let decay : ℝ := Real.exp (v' * s - μ' * ((ℓ + 1 - r : ℕ) : ℝ))
       have hterm : ∀ k ∈ bdry, ‖commutator (heisenbergEvol Hloc.hamiltonian s A) (H.term k)‖ ≤
           2 * ‖A‖ * J * (Δ + 1 : ℝ) ^ r * decay := fun k hk => by
-        dsimp only [bdry] at hk
         have hnotB : ¬ H.supp k ⊆ B := (Finset.mem_filter.mp hk).2.1
         obtain ⟨v_out, hv_supp, _⟩ := Finset.not_subset.mp hnotB
         have hJk := H.norm_le k
@@ -977,14 +1024,13 @@ private theorem bhv_local_evolution_truncation_nonneg
         refine (lieb_robinson_commutator_bound_right hΔ Hloc hA (H.supported k)
           (le_setEdist_of_not_subset_graphBall G hnotB (H.diam_le k)) hμ' s).trans ?_
         rw [abs_of_nonneg hs.1]
-        dsimp only [decay, v', bhvVelocity, μ']
+        dsimp only [decay, v', bhvRate, μ']
         gcongr
       have hcard_bdry : (bdry.card : ℝ) ≤ (X.card : ℝ) * (Δ + 1 : ℝ) ^ ℓ * (N_site : ℝ) := by
         have hsub : bdry ⊆ Finset.univ.filter fun k => ¬ Disjoint (H.supp k) B :=
           Finset.monotone_filter_right Finset.univ fun _ _ h => h.2
-        exact_mod_cast (Finset.card_le_card hsub).trans <|
-          (card_intersecting_le H B).trans <|
-            Nat.mul_le_mul_right N_site (card_graphBall_le G hΔ X ℓ)
+        exact_mod_cast (Finset.card_le_card hsub).trans <| (card_intersecting_le H B).trans <|
+          Nat.mul_le_mul_right N_site (card_graphBall_le G hΔ X ℓ)
       have hexp_comb :
           (Δ + 1 : ℝ) ^ ℓ * decay ≤ Real.exp (μ' * r) * Real.exp (v' * s - μ * ℓ) := by
         dsimp only [decay]
@@ -1002,15 +1048,19 @@ private theorem bhv_local_evolution_truncation_nonneg
               ((Δ + 1 : ℝ) ^ ℓ * decay) := by ring
         _ ≤ ‖A‖ * (X.card : ℝ) * (2 * J * (Δ + 1 : ℝ) ^ r * (N_site : ℝ)) *
               (Real.exp (μ' * r) * Real.exp (v' * s - μ * ℓ)) := by gcongr
-        _ = g s * v' := by dsimp only [g, v', bhvVelocity, lrVelocity, μ']; ring)
+        _ = g s * v' := by
+            dsimp only [g, v', bhvRate, lrRate, μ']
+            ring)
   simp only [sub_zero, sub_self, heisenbergEvol_zero, norm_sub_rev] at hcomp
-  linarith [show 0 ≤ g 0 by dsimp only [g]; positivity]
+  linarith [show 0 ≤ g 0 from mul_nonneg (by positivity) (Real.exp_pos _).le]
 
 /-- **Bravyi-Hastings-Verstraete (2006) local-evolution truncation bound**
 ([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006]): restricting a local
 Hamiltonian `H` to the closed graph ball `graphBall G X ℓ` around the support `X` of `A`
-approximates `heisenbergEvol H.hamiltonian t A` up to an error exponentially small in `ℓ`,
-`‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(v_BHV |t| - μ ℓ)`. -/
+approximates `heisenbergEvol H.hamiltonian t A` up to
+`‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(r_BHV |t| - μ ℓ)` with growth rate
+`r_BHV = bhvRate Δ r J N_site μ`; for `μ > 0`, this decays exponentially in `ℓ` with effective
+light-cone velocity `r_BHV / μ` (`bhvVelocity`). -/
 theorem bhv_local_evolution_truncation
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] {Δ r N_site : ℕ} {J : ℝ}
     (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
@@ -1018,13 +1068,33 @@ theorem bhv_local_evolution_truncation
     (ℓ : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) (t : ℝ) :
     ‖heisenbergEvol H.hamiltonian t A -
         heisenbergEvol (H.restrict (graphBall G X ℓ)).hamiltonian t A‖ ≤
-      ‖A‖ * (X.card : ℝ) * Real.exp (bhvVelocity Δ r J N_site μ * |t| - μ * (ℓ : ℝ)) := by
+      ‖A‖ * (X.card : ℝ) * Real.exp (bhvRate Δ r J N_site μ * |t| - μ * (ℓ : ℝ)) := by
   rcases le_total 0 t with ht | ht
   · simpa only [abs_of_nonneg ht] using
       bhv_local_evolution_truncation_nonneg hΔ H hA ℓ hμ ht
   · simpa only [abs_of_nonpos ht, H.neg_hamiltonian, H.neg_restrict_hamiltonian,
       heisenbergEvol_neg_hamiltonian, neg_neg] using
       bhv_local_evolution_truncation_nonneg hΔ H.neg hA ℓ hμ (neg_nonneg.mpr ht)
+
+/-- **BHV local-evolution truncation bound (explicit light-cone velocity form)**
+([Bravyi, Hastings, and Verstraete][BravyiHastingsVerstraete2006]): for strictly positive decay
+rate `μ > 0`, rewriting the exponent of `bhv_local_evolution_truncation` in terms of the effective
+velocity `bhvVelocity = bhvRate / μ` yields
+`‖τ_t(A) - τ_t^{loc}(A)‖ ≤ ‖A‖ |X| exp(μ (v_BHV |t| - ℓ))`, decaying exponentially in `ℓ`. -/
+theorem bhv_local_evolution_truncation_velocity
+    {G : SimpleGraph (Fin n)} [DecidableRel G.Adj] {Δ r N_site : ℕ} {J : ℝ}
+    (hΔ : ∀ v, G.degree v ≤ Δ) (H : LocalInteraction G q r J N_site)
+    {X : Finset (Fin n)} {A : QuditOp n q} (hA : IsSupportedOn X A)
+    (ℓ : ℕ) {μ : ℝ} (hμ : 0 < μ) (t : ℝ) :
+    ‖heisenbergEvol H.hamiltonian t A -
+        heisenbergEvol (H.restrict (graphBall G X ℓ)).hamiltonian t A‖ ≤
+      ‖A‖ * (X.card : ℝ) *
+        Real.exp (μ * (bhvVelocity Δ r J N_site μ * |t| - (ℓ : ℝ))) := by
+  have hexp : μ * (bhvVelocity Δ r J N_site μ * |t| - (ℓ : ℝ)) =
+      bhvRate Δ r J N_site μ * |t| - μ * (ℓ : ℝ) := by
+    rw [bhvVelocity, mul_sub, ← mul_assoc, mul_div_cancel₀ _ hμ.ne']
+  rw [hexp]
+  exact bhv_local_evolution_truncation hΔ H hA ℓ hμ.le t
 
 end LiebRobinson
 
