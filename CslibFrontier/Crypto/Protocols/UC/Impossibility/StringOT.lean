@@ -65,8 +65,7 @@ the full ITM-based theorems of [CanettiFischlin2001] or Canetti-Kushilevitz-Lind
   `Cslib.Crypto.Protocols.UC.corruptStringOTReceiverEnv`: completeness and attack environments.
 * `Cslib.Crypto.Protocols.UC.simTranscriptRounds`,
   `Cslib.Crypto.Protocols.UC.simulatedOTTranscript`,
-  `Cslib.Crypto.Protocols.UC.senderViewReceiverOutput`,
-  `Cslib.Crypto.Protocols.UC.corruptReceiverNetRounds`: shared transcript and network reduction.
+  `Cslib.Crypto.Protocols.UC.senderViewReceiverOutput`: shared transcript definitions.
 * `Cslib.Crypto.Protocols.UC.trivialPlainStringOT`: 2-message receiver-then-sender witness scheme.
 
 ## Main results
@@ -87,12 +86,11 @@ the full ITM-based theorems of [CanettiFischlin2001] or Canetti-Kushilevitz-Lind
   quantitative plain-model trade-offs.
 * `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fotFixedLen`,
   `Cslib.Crypto.Protocols.UC.not_realizesWithin_fotFixedLen`,
+  `Cslib.Crypto.Protocols.UC.not_realizes_fotFixedLen_of_eventually`,
   `Cslib.Crypto.Protocols.UC.not_realizes_fotFixedLen_of_tendsto`,
   `Cslib.Crypto.Protocols.UC.not_realizes_fotFixedLen`,
   `Cslib.Crypto.Protocols.UC.not_realizes_fotFixedLen_of_perfectlyComplete`: concrete and
   asymptotic plain-model UC impossibility theorems for `fotFixedLen len`.
-* `Cslib.Crypto.Protocols.UC.trivialPlainStringOT_senderBoundedAt`,
-  `Cslib.Crypto.Protocols.UC.trivialPlainStringOT_perfectlyComplete`: witness lemmas.
 
 ## References
 
@@ -974,7 +972,7 @@ theorem succProb_ideal_corruptSender_add_sub_one_le_real
     (Probability.PMF.summable_toReal P)).tsum_le_tsum hpt (hs evBoth)
 
 /-- Network-side execution of `corruptReceiverRounds` directly against `S1` (no party queries). -/
-@[expose] def corruptReceiverNetRounds
+private def corruptReceiverNetRounds
     (S₀ S₁ : PlainStringOTSim n InitMsg RMsg SMsg) (l κ : ℕ) :
     (k j : ℕ) → j + k = n → (S₁ κ {1}).State → (S₀ κ {0}).State →
     OTSenderViewState (List Bool) →
@@ -1296,6 +1294,38 @@ theorem not_realizesWithin_fotFixedLen
   fun h => h.emulatesDummyWithin.elim fun pD ⟨hg, hd⟩ =>
     not_emulatesDummyWithin_fotFixedLen hS pD (ε 1) κ (hgap pD hg) hd
 
+/-- **Asymptotic Impossibility of Plain-Model UC String OT (threshold form):** if honest
+acceptance probabilities eventually sum to at least `1 + 2 ^ (-len k) + c` for some `c > 0`, no
+polynomial-sender-bounded `PlainStringOT n` scheme UC-realizes `fotFixedLen len`. This covers
+growing `len`, `len k >= 1`, and intermediate constant lengths such as `len k >= 2`. -/
+theorem not_realizes_fotFixedLen_of_eventually
+    [DecidableEq InitMsg] [DecidableEq RMsg] [DecidableEq SMsg]
+    {scheme : PlainStringOT n SState RState InitMsg RMsg SMsg} {len : ℕ → ℕ}
+    {pS : Polynomial ℕ} (hS : ∀ κ, scheme.SenderBoundedAt κ (pS.eval κ))
+    {c : ℝ≥0} (hc : 0 < c)
+    (hcomplete : ∀ᶠ κ in Filter.atTop,
+      1 + (2⁻¹ : ℝ) ^ (len κ) + c ≤ scheme.acceptProb len κ false + scheme.acceptProb len κ true) :
+    ¬ Realizes (scheme.toProtocol len) (fotFixedLen len) := by
+  intro hreal
+  obtain ⟨S, pD, hSp, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
+  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (C (n + 1) * pS + C (2 * n + 5))
+  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (C (2 * n + 2) * pD + C (2 * n + 4))
+  have h0t : Filter.Tendsto (fun κ => 2 * ε₀ κ) Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using (hε₀_neg.const_mul 2) 0
+  have h1t : Filter.Tendsto ε₁ Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using hε₁_neg 0
+  have ht : Filter.Tendsto (fun κ => 2 * ε₀ κ + ε₁ κ) Filter.atTop (nhds 0) := by
+    simpa only [add_zero] using h0t.add h1t
+  obtain ⟨κ, hκ_comp, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
+  have htr := acceptProb_add_le_one_add_inv_two_pow_add_advantage scheme S S len κ []
+  have h0F := NNReal.coe_le_coe.mpr (hε₀ {0} _ (senderEnv_polyBounded hS len false) κ [])
+  have h0T := NNReal.coe_le_coe.mpr (hε₀ {0} _ (senderEnv_polyBounded hS len true) κ [])
+  have h1R := NNReal.coe_le_coe.mpr
+    (hε₁ {1} _ (receiverEnv_polyBounded (fun κ' => hSp κ' {0}) len) κ [])
+  have hltR : 2 * (ε₀ κ : ℝ) + (ε₁ κ : ℝ) < (c : ℝ) := by
+    simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat] using NNReal.coe_lt_coe.mpr hκ_lt
+  linarith
+
 /-- **Asymptotic Impossibility of Plain-Model UC String OT (growing length):** if `len k -> infty`
 and honest acceptance probabilities eventually sum to at least `1 + c` for some `c > 0`, no
 polynomial-sender-bounded `PlainStringOT n` scheme UC-realizes `fotFixedLen len`. -/
@@ -1308,29 +1338,15 @@ theorem not_realizes_fotFixedLen_of_tendsto
     (hcomplete : ∀ᶠ κ in Filter.atTop,
       (1 : ℝ) + c ≤ scheme.acceptProb len κ false + scheme.acceptProb len κ true) :
     ¬ Realizes (scheme.toProtocol len) (fotFixedLen len) := by
-  intro hreal
-  obtain ⟨S, pD, hSp, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (C (n + 1) * pS + C (2 * n + 5))
-  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (C (2 * n + 2) * pD + C (2 * n + 4))
   have hpow : Filter.Tendsto (fun κ => (2⁻¹ : ℝ≥0) ^ (len κ)) Filter.atTop (nhds 0) :=
     (tendsto_pow_atTop_nhds_zero_of_lt_one (by positivity)
       (by norm_num : (2⁻¹ : ℝ≥0) < 1)).comp hlen
-  have h0t : Filter.Tendsto (fun κ => 2 * ε₀ κ) Filter.atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul] using (hε₀_neg.const_mul 2) 0
-  have h1t : Filter.Tendsto ε₁ Filter.atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul] using hε₁_neg 0
-  have ht : Filter.Tendsto (fun κ => (2⁻¹ : ℝ≥0) ^ (len κ) + 2 * ε₀ κ + ε₁ κ)
-      Filter.atTop (nhds 0) := by
-    simpa only [add_zero] using (hpow.add h0t).add h1t
-  obtain ⟨κ, hκ_comp, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
-  have htr := acceptProb_add_le_one_add_inv_two_pow_add_advantage scheme S S len κ []
-  have h0F := NNReal.coe_le_coe.mpr (hε₀ {0} _ (senderEnv_polyBounded hS len false) κ [])
-  have h0T := NNReal.coe_le_coe.mpr (hε₀ {0} _ (senderEnv_polyBounded hS len true) κ [])
-  have h1R := NNReal.coe_le_coe.mpr
-    (hε₁ {1} _ (receiverEnv_polyBounded (fun κ' => hSp κ' {0}) len) κ [])
-  have hltR : ((2⁻¹ : ℝ) ^ (len κ)) + 2 * (ε₀ κ : ℝ) + (ε₁ κ : ℝ) < (c : ℝ) := by
-    simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_inv,
-      NNReal.coe_ofNat] using NNReal.coe_lt_coe.mpr hκ_lt
+  refine not_realizes_fotFixedLen_of_eventually hS (half_pos hc) ?_
+  filter_upwards [hcomplete, hpow.eventually_lt_const (half_pos hc)] with κ hκ_comp hκ_pow
+  have hpowR : (2⁻¹ : ℝ) ^ (len κ) < (c : ℝ) / 2 := by
+    simpa only [NNReal.coe_pow, NNReal.coe_inv, NNReal.coe_ofNat, NNReal.coe_div] using
+      NNReal.coe_lt_coe.mpr hκ_pow
+  have hc2 : ((c / 2 : ℝ≥0) : ℝ) = (c : ℝ) / 2 := by simp
   linarith
 
 /-- **Asymptotic Impossibility of Plain-Model UC String OT (`len k >= 1`):** if `len k >= 1`
@@ -1345,27 +1361,10 @@ theorem not_realizes_fotFixedLen
     (hcomplete : ∀ᶠ κ in Filter.atTop,
       (3 / 2 : ℝ) + c ≤ scheme.acceptProb len κ false + scheme.acceptProb len κ true) :
     ¬ Realizes (scheme.toProtocol len) (fotFixedLen len) := by
-  intro hreal
-  obtain ⟨S, pD, hSp, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim (C (n + 1) * pS + C (2 * n + 5))
-  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim (C (2 * n + 2) * pD + C (2 * n + 4))
-  have h0t : Filter.Tendsto (fun κ => 2 * ε₀ κ) Filter.atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul] using (hε₀_neg.const_mul 2) 0
-  have h1t : Filter.Tendsto ε₁ Filter.atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul] using hε₁_neg 0
-  have ht : Filter.Tendsto (fun κ => 2 * ε₀ κ + ε₁ κ) Filter.atTop (nhds 0) := by
-    simpa only [add_zero] using h0t.add h1t
-  obtain ⟨κ, ⟨hκ_len, hκ_comp⟩, hκ_lt⟩ :=
-    ((hlen.and hcomplete).and (ht.eventually_lt_const hc)).exists
-  have htr := acceptProb_add_le_one_add_inv_two_pow_add_advantage scheme S S len κ []
-  have h0F := NNReal.coe_le_coe.mpr (hε₀ {0} _ (senderEnv_polyBounded hS len false) κ [])
-  have h0T := NNReal.coe_le_coe.mpr (hε₀ {0} _ (senderEnv_polyBounded hS len true) κ [])
-  have h1R := NNReal.coe_le_coe.mpr
-    (hε₁ {1} _ (receiverEnv_polyBounded (fun κ' => hSp κ' {0}) len) κ [])
+  refine not_realizes_fotFixedLen_of_eventually hS hc ?_
+  filter_upwards [hlen, hcomplete] with κ hκ_len hκ_comp
   have hpow : (2⁻¹ : ℝ) ^ (len κ) ≤ 1 / 2 :=
     (pow_le_pow_of_le_one (by norm_num) (by norm_num) hκ_len).trans_eq (by norm_num)
-  have hltR : 2 * (ε₀ κ : ℝ) + (ε₁ κ : ℝ) < (c : ℝ) := by
-    simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat] using NNReal.coe_lt_coe.mpr hκ_lt
   linarith
 
 /-- **Impossibility for Perfectly Complete Plain-Model String OT:** no perfectly complete,

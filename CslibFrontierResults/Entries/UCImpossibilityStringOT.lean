@@ -23,7 +23,6 @@ register_result "uc-impossibility-string-ot-basic" where
   original := true
   sources := []
   theorems := [
-    corruptRouter_fotFixedLen_isBounded,
     fotFixedLenSenderView_isBounded,
     runFrom_fotFixedLen_corruptSender,
     runFrom_fotFixedLen_corruptReceiver,
@@ -38,12 +37,12 @@ register_result "uc-impossibility-string-ot-basic" where
   scope := "Original formalization (original := true, sources := []; background literature: \
     CanettiFischlin2001, CanettiKushilevitzLindell2003, Canetti2020) providing foundational \
     definitions and lemmas for plain-model fixed-length 1-out-of-2 string OT (fotFixedLen len): \
-    C = {0} receiver-privacy view fotFixedLenSenderView, C = {1} sender-privacy view \
-    fotFixedLenSelectedView, uniform l-bit message-pair sampler sampleOTMessages, simultaneous \
-    guessing game plainStringOTGuessGame, pre-choice 2^(-len k) guessing bound \
-    succProb_preChoice_fotFixedLen, and the finite alternating n-exchange plain-model protocol \
-    interface PlainStringOT n with UC compilation PlainStringOT.toProtocol and call budget \
-    PlainStringOT.toProtocol_isBounded."
+    C = {0} receiver-privacy view fotFixedLenSenderView, C = {1} sender-privacy factoring \
+    through fotSelectedView (ObliviousTransfer.lean), uniform l-bit message-pair sampler \
+    sampleOTMessages, simultaneous guessing game plainStringOTGuessGame, pre-choice 2^(-len k) \
+    guessing bound succProb_preChoice_fotFixedLen, and the finite alternating n-exchange \
+    plain-model protocol interface PlainStringOT n with UC compilation PlainStringOT.toProtocol \
+    and call budget PlainStringOT.toProtocol_isBounded."
 
 open Cslib.Crypto.Protocols.UC in
 register_result "uc-impossibility-string-ot" where
@@ -67,11 +66,10 @@ register_result "uc-impossibility-string-ot" where
     acceptProb_add_le_of_indistinguishableWithin_fotFixedLen,
     not_emulatesDummyWithin_fotFixedLen,
     not_realizesWithin_fotFixedLen,
+    not_realizes_fotFixedLen_of_eventually,
     not_realizes_fotFixedLen_of_tendsto,
     not_realizes_fotFixedLen,
-    not_realizes_fotFixedLen_of_perfectlyComplete,
-    trivialPlainStringOT_senderBoundedAt,
-    trivialPlainStringOT_perfectlyComplete
+    not_realizes_fotFixedLen_of_perfectlyComplete
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background literature: \
@@ -86,39 +84,36 @@ register_result "uc-impossibility-string-ot" where
     attack embedding S0 to extract both sender inputs, achieving \
     acceptProb false + acceptProb true <= 1 + 2^(-len k) + adv0(false) + adv0(true) + adv1, \
     plus concrete Game.IndistinguishableWithin, EmulatesDummyWithin, and RealizesWithin \
-    impossibility bounds and asymptotic impossibility for growing len or len k >= 1 with \
-    acceptance sum >= 3/2 + c (including perfect completeness). Includes explicit \
-    non-vacuous 2-message witness trivialPlainStringOT. Model boundaries: fixed alternating \
-    round count n, static corruption, call-bounded statistical UC emulation (not polynomial-time \
-    ITM UC as in Canetti2020), and straight-line simulator extraction (not rewinding)."
+    impossibility bounds and asymptotic impossibility above the 1 + 2^(-len k) + c threshold \
+    (covering growing len, len k >= 1 with sum >= 3/2 + c, constant len >= 2, and perfect \
+    completeness). Includes explicit non-vacuous 2-message witness trivialPlainStringOT. Model \
+    boundaries: fixed alternating round count n, static corruption, call-bounded statistical UC \
+    emulation (not polynomial-time ITM UC as in Canetti2020), and straight-line simulator \
+    extraction (not rewinding)."
 
 open Cslib.Crypto.Protocols.UC.TypedPush in
 register_result "uc-impossibility-string-ot-typedpush" where
-  title := "Statically typed pull-bridge (UC.TypedPush) lift and fuel-deficit separation for \
-    plain-model UC fixed-length string-OT impossibility"
+  title := "Statically typed pull-bridge (UC.TypedPush) lift for plain-model UC fixed-length \
+    string-OT impossibility"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     eval_run_honestStringOTEnv_typedPush,
-    eval_run_corruptStringOTSenderEnv_real_typedPush,
-    eval_run_corruptStringOTSenderEnv_ideal_typedPush_eq,
-    eval_run_corruptStringOTReceiverEnv_typedPush_eq,
     acceptProb_add_le_typedPush_fotFixedLen,
-    not_plainStringOT_typedPush_indistinguishableWithin_of_lt,
-    not_plainStringOT_typedPush_of_fuel_lt
+    not_plainStringOT_typedPush_indistinguishableWithin_of_lt
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background literature: \
     CanettiFischlin2001, CanettiKushilevitzLindell2003, Canetti2020) lifting the plain-model \
     fotFixedLen len impossibility and quantitative trade-off into the embedded three-role \
     pull-to-push wrapper ucTypedPushSystem / ucTypedPushGame. Covers sufficient-fuel \
-    (ucPullBridgeFuel) run equivalences for honestStringOTEnv, corruptStringOTSenderEnv, and \
-    corruptStringOTReceiverEnv, a general concrete ucTypedPushGame trade-off with separate \
-    C = {0} and C = {1} simulators, resource predicates, error bounds, and fuel schedules, \
-    single-simulator Game.IndistinguishableWithin refutation above the 1 + 2^(-len k) barrier \
-    (when acceptance sum exceeds 1 + 2^(-len k) + 3*eps), \
-    and a scheduler fuel-deficit sharpness separation on repeatPushProbeEnv holding even at \
-    len = fun _ => 0. Applies strictly to embedded pull-model wrappers (ucProtoComp, ucAdvComp, \
-    ucEnvComp), not arbitrary native PushComponent or EnvComponent participants or ITM UC \
-    (Canetti2020); ucPullBridgeFuel bounds are sufficient rather than per-instance minimal."
+    (ucPullBridgeFuel, counting external queries only) completion for honestStringOTEnv at \
+    4 * n + 5 queries, a general concrete ucTypedPushGame trade-off with separate C = {0} and \
+    C = {1} simulators (assuming only Machine.IsExtQueryBounded and no sender call bound), \
+    resource predicates, error bounds, and fuel schedules, and single-simulator \
+    Game.IndistinguishableWithin refutation above the 1 + 2^(-len k) barrier (when acceptance \
+    sum exceeds 1 + 2^(-len k) + 3*eps). Applies strictly to embedded pull-model wrappers \
+    (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary native PushComponent or EnvComponent \
+    participants or ITM UC (Canetti2020); ucPullBridgeFuel bounds are sufficient rather than \
+    per-instance minimal."

@@ -7,9 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
-public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -23,7 +21,7 @@ import CslibFrontier.Tactic.PMFSwap
 Shared foundational definitions and lemmas for
 `CslibFrontier.Crypto.Protocols.UC.Impossibility.StringOT`:
 1. Receiver privacy (`C = {0}`, `fotFixedLenSenderView`) and sender privacy (`C = {1}`,
-   `fotFixedLenSelectedView`) abstractions of `fotFixedLen len`.
+   `fotSelectedView` from `ObliviousTransfer.lean`) abstractions of `fotFixedLen len`.
 2. Uniform `l`-bit string-pair sampler `sampleOTMessages`, simultaneous guessing game
    `plainStringOTGuessGame`, and pre-choice `2 ^ (-len k)` guessing bound
    `succProb_preChoice_fotFixedLen`.
@@ -33,8 +31,7 @@ Shared foundational definitions and lemmas for
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.fotFixedLenSenderStep`,
-  `Cslib.Crypto.Protocols.UC.fotFixedLenSenderView`,
-  `Cslib.Crypto.Protocols.UC.fotFixedLenSelectedView`: `C = {0}` and `C = {1}` privacy views.
+  `Cslib.Crypto.Protocols.UC.fotFixedLenSenderView`: `C = {0}` receiver-privacy view.
 * `Cslib.Crypto.Protocols.UC.sampleOTMessages`,
   `Cslib.Crypto.Protocols.UC.stringOTGuessMatch`,
   `Cslib.Crypto.Protocols.UC.plainStringOTGuessGame`: uniform string-pair sampler and guessing
@@ -47,8 +44,7 @@ Shared foundational definitions and lemmas for
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.corruptRouter_fotFixedLen_isBounded`,
-  `Cslib.Crypto.Protocols.UC.fotFixedLenSenderView_isBounded`: zero-call bounds.
+* `Cslib.Crypto.Protocols.UC.fotFixedLenSenderView_isBounded`: zero-call bound.
 * `Cslib.Crypto.Protocols.UC.runFrom_fotFixedLen_corruptSender`,
   `Cslib.Crypto.Protocols.UC.runFrom_fotFixedLen_corruptReceiver`: exact privacy factoring.
 * `Cslib.Crypto.Protocols.UC.sampleOTMessages_isQueryBounded`,
@@ -72,11 +68,6 @@ namespace Cslib.Crypto.Protocols.UC
 open scoped NNReal ENNReal
 
 /-! ### 1. Privacy abstractions and simultaneous guessing bound for `fotFixedLen` -/
-
-/-- `corruptRouter C ((fotFixedLen len).toProtocol k C)` makes zero oracle calls per activation. -/
-theorem corruptRouter_fotFixedLen_isBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (corruptRouter C ((fotFixedLen len).toProtocol κ C)).IsBounded 0 :=
-  isBounded_routeCorrupt C (fotFixedLen_isBounded len κ C)
 
 /-- Pure network-port step of `corruptRouter {0} ((fotFixedLen len).toProtocol k {0})` once
 receiver `1` has set its choice bit (independent of the choice bit). -/
@@ -178,36 +169,11 @@ theorem runFrom_fotFixedLen_corruptSender {α : Type} (len : ℕ → ℕ) (κ : 
                           delivered := st'.delivered, aborted := st'.aborted } })
     (handle_corruptRouter_fotFixedLen_corruptSender len κ b) program st
 
-/-- Unselected-string-independent view of `corruptRouter {1} ((fotFixedLen len).toProtocol k {1})`
-once `senderMsgs = some msgs` and `receiverChoice = some b` are fixed. -/
-@[expose] def fotFixedLenSelectedView (mSelected : List Bool) :
-    Machine OracleSpec.empty
-      (netSpec (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
-        (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)) where
-  State := OTSelectedViewState
-  init := pure ⟨false, false⟩
-  handle q st :=
-    pure <| match q with
-      | .inl (i, x) =>
-        if i = 1 then
-          match x with
-          | .query =>
-            let out := if st.aborted then some .aborted
-              else if st.delivered then some (.delivered mSelected) else none
-            (.inl out, st)
-          | _ => (.inl none, st)
-        else (.inl none, st)
-      | .inr .query => (.inr (.status ⟨true, true, st.delivered, st.aborted⟩), st)
-      | .inr .deliver =>
-        if !st.aborted then (.inr .ack, { st with delivered := true }) else (.inr .ack, st)
-      | .inr .abort =>
-        if !st.delivered then (.inr .ack, { st with aborted := true }) else (.inr .ack, st)
-
 private theorem handle_corruptRouter_fotFixedLen_corruptReceiver (len : ℕ → ℕ) (κ : ℕ)
     (msgs : OTMessages (List Bool)) (b : Bool)
-    (q : RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor) (st : OTSelectedViewState) :
-    ((corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen len).toProtocol κ {1})).handle
-        (.inr q)).run
+    (q : (Fin 2 × OTInput (List Bool)) ⊕ RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+    (st : OTSelectedViewState) :
+    ((corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen len).toProtocol κ {1})).handle q).run
       { msgLen := len κ,
         ot := { senderMsgs := some msgs, receiverChoice := some b,
                 delivered := st.delivered, aborted := st.aborted } } =
@@ -215,32 +181,34 @@ private theorem handle_corruptRouter_fotFixedLen_corruptReceiver (len : ℕ → 
         ({ msgLen := len κ,
            ot := { senderMsgs := some msgs, receiverChoice := some b,
                    delivered := st'.delivered, aborted := st'.aborted } } : FixedLenOTState)) <$>
-        ((fotFixedLenSelectedView (msgs.select b)).handle q).run st := by
-  rcases q with ⟨i, x⟩ | bq
-  · fin_cases i
-    · simp only [corruptRouter, routeNet, fotFixedLenSelectedView, StateT.run,
-        Finset.mem_singleton]
-      rfl
-    · cases x <;> rcases st with ⟨_ | _, _ | _⟩ <;>
-        simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fotFixedLen,
-          fotFixedLenInput, fotFixedLenSelectedView, StateT.run, OTState.receiverOutput,
-          Finset.mem_singleton, Fin.isValue, ↓reduceIte, ProbOracleComp.sample_pure] <;> rfl
+        ((fotSelectedView (msgs.select b)).handle q).run st := by
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
+  · fin_cases i <;> cases x <;> rcases st with ⟨_ | _, _ | _⟩ <;>
+      simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fotFixedLen,
+        fotFixedLenInput, fotSelectedView, StateT.run, Finset.mem_singleton, Fin.isValue,
+        ProbOracleComp.sample_pure] <;> rfl
+  · fin_cases i <;> cases x <;> rcases st with ⟨_ | _, _ | _⟩ <;>
+      simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fotFixedLen,
+        fotFixedLenInput, fotSelectedView, StateT.run, OTState.receiverOutput,
+        Finset.mem_singleton, Fin.isValue, ↓reduceIte, ProbOracleComp.sample_pure] <;> rfl
   · cases bq <;> rcases st with ⟨_ | _, _ | _⟩ <;>
       simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fotFixedLen,
-        fotFixedLenBackdoor, fotFixedLenSelectedView, StateT.run,
+        fotFixedLenBackdoor, fotSelectedView, StateT.run,
         Bool.not_false, Bool.not_true, ↓reduceIte, ProbOracleComp.sample_pure] <;> rfl
 
 /-- **Sender privacy of `fotFixedLen len` (`C = {1}`):** once `senderMsgs = some msgs` and
-`receiverChoice = some b` are fixed, every network program factors through
-`fotFixedLenSelectedView (msgs.select b)`, independent of `msgs.select (!b)`. -/
+`receiverChoice = some b` are fixed, every port and backdoor program factors through
+`fotSelectedView (msgs.select b)` (`ObliviousTransfer.lean`), independent of `msgs.select (!b)` and
+`msgLen`. -/
 theorem runFrom_fotFixedLen_corruptReceiver {α : Type} (len : ℕ → ℕ) (κ : ℕ)
     (msgs : OTMessages (List Bool)) (b : Bool)
     (program : ProbOracleComp
-      (netSpec (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+      (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
+        (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
         (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)) α)
     (st : OTSelectedViewState) :
     (corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen len).toProtocol κ {1})).runFrom
-      (liftNet program)
+      program
       { msgLen := len κ,
         ot := { senderMsgs := some msgs, receiverChoice := some b,
                 delivered := st.delivered, aborted := st.aborted } } =
@@ -248,10 +216,10 @@ theorem runFrom_fotFixedLen_corruptReceiver {α : Type} (len : ℕ → ℕ) (κ 
         ({ msgLen := len κ,
            ot := { senderMsgs := some msgs, receiverChoice := some b,
                    delivered := st'.delivered, aborted := st'.aborted } } : FixedLenOTState)) <$>
-        (fotFixedLenSelectedView (msgs.select b)).runFrom program st :=
-  runFrom_liftNet_map_state
+        (fotSelectedView (msgs.select b)).runFrom program st :=
+  Machine.runFrom_map_state
     (corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen len).toProtocol κ {1}))
-    (fotFixedLenSelectedView (msgs.select b))
+    (fotSelectedView (msgs.select b))
     (fun st' => { msgLen := len κ,
                   ot := { senderMsgs := some msgs, receiverChoice := some b,
                           delivered := st'.delivered, aborted := st'.aborted } })
@@ -431,7 +399,7 @@ theorem succProb_preChoice_fotFixedLen {α : Type} (len : ℕ → ℕ) (κ : ℕ
           (fun r => Game.succProbability (plainStringOTGuessGame (len κ) r evalRes))
           (funext fun m₀ => funext fun m₁ => ?_)))
           (succProb_plainStringOTGuessGame_of_select (len κ) b (fun s => (Prod.fst <$>
-            Machine.closeProgram ((fotFixedLenSelectedView s).runFrom (cont (.inl none))
+            Machine.closeProgram ((fotSelectedView s).runFrom (liftNet (cont (.inl none)))
               ⟨false, ab⟩)).eval) evalRes)
         change (Prod.fst <$> Machine.closeProgram (F.runFrom (liftNet
           (ProbOracleComp.query (.inl (1, .choose b)) >>= cont)) (mkS m₀ m₁ ab))).eval = _
@@ -442,7 +410,8 @@ theorem succProb_preChoice_fotFixedLen {α : Type} (len : ℕ → ℕ) (κ : ℕ
               FixedLenOTState)) := rfl
         uc_norm [liftNet, hs]
         dsimp only [F]
-        erw [runFrom_fotFixedLen_corruptReceiver len κ ⟨m₀, m₁⟩ b (cont (.inl none)) ⟨false, ab⟩]
+        erw [runFrom_fotFixedLen_corruptReceiver len κ ⟨m₀, m₁⟩ b (liftNet (cont (.inl none)))
+          ⟨false, ab⟩]
         cases b <;> uc_norm
 
 /-! ### 2. Plain-model finite-round interactive string OT schemes -/
