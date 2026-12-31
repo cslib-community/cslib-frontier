@@ -11,9 +11,6 @@ public import CslibFrontier.Foundations.Combinatorics.PeriodicGraph
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import Mathlib.Data.Finset.Defs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Int.Interval
 import Mathlib.Tactic.Linarith
 
 /-!

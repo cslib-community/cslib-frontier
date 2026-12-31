@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicDrawing
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Geometry.Orthogonal.CrossingPoint
-import Mathlib.Data.Finset.Dedup
-import Mathlib.Data.Finset.Union
 
 /-!
 # Enumerating ordered periodic crossing orbits
