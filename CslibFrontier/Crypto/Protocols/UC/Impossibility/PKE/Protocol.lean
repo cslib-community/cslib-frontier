@@ -25,7 +25,7 @@ Modeling fidelity:
 * `deliver0` delivers party `0`'s own generated public key to `ready0` (honest party `0`'s local
   `0.poll` output is never overwritten by the adversary).
 * `deliverKey pk` sets only party `1`'s network-received public key `netPK`. Party `1` encrypts
-  under `netPK`, ignoring the untrusted `pk'` hint in `PKEInput.encrypt pk' m`.
+  under `netPK`, ignoring the `pk'` parameter in `PKEInput.encrypt pk' m`.
 * `UCPKE.Realize` is unaffected because there `Z` supplies the authentic `pk` directly to party
   `1`.
 
@@ -161,7 +161,8 @@ structure PlainUnauthPKE (SK : Type) : Type where
   | .plaintext m? => .plaintext m?
 
 /-- Party-input handler for `PlainUnauthPKE.toProtocol`. Party `1` encrypts using `s.netPK`
-(received over the unauthenticated network), ignoring the untrusted `pk'` hint. -/
+(received over the unauthenticated network), ignoring the `pk'` parameter in
+`PKEInput.encrypt pk' m`. -/
 @[expose] def PlainUnauthPKE.handleInput {SK : Type} (P : PlainUnauthPKE SK) (κ : ℕ)
     (i : Fin 2) (x : PKEInput) (s : UnauthPKEState SK) :
     ProbComp (Option PKEOutput × UnauthPKEState SK) :=

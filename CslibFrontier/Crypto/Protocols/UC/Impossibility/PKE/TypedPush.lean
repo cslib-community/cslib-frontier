@@ -20,7 +20,7 @@ Lifts the concrete quantitative MITM trade-off of
 `UC.TypedPush` pull bridge (`CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete` and
 `PullBridgeConcrete`; original library infrastructure, no external theorem transcription).
 
-Because `mitmEnv P m0 m1 b` issues exactly `6` external queries (private coin draws inside
+Because `mitmEnv P m0 m1 b` issues at most `6` external queries (private coin draws inside
 `P.keyGen` and `P.decrypt` do not consume extra scheduler steps), `ucTypedPushGame` matches
 `ucGame` identically whenever:
 * the real execution uses `fuel1` with `ucPullBridgeFuel 6 1 <= fuel1 kappa z`
@@ -48,8 +48,9 @@ Because `mitmEnv P m0 m1 b` issues exactly `6` external queries (private coin dr
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_decryptProb_add_le_of_indistinguishableWithin`:
   concrete `Game.IndistinguishableWithin` trade-off over `ucTypedPushGame` and arbitrary
   `{Resource : Type*}` / `Within`.
-* `not_ucTypedPush_fpke_indistinguishableWithin_of_perfectlyCorrect`: concrete refutation for any
-  perfectly correct scheme when `eps < 1 / 2`.
+* `not_ucTypedPush_fpke_indistinguishableWithin_of_perfectlyCorrect`
+  (in `Cslib.Crypto.Protocols.UC.TypedPush`): concrete refutation for any perfectly correct scheme
+  when `eps < 1 / 2`.
 -/
 
 public section

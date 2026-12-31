@@ -564,7 +564,9 @@ private theorem execMachine_fpke_postKey_mem
 /-- Plain-model MITM environment at `C = empty`: party `0` outputs `pk0`; the attacker draws
 `(pkA, skA) <- P.keyGen kappa`, delivers `pkA` to party `1` over the unauthenticated network,
 sends `encrypt pk0 (if b then m1 else m0)` to party `1`, reads `c`, decrypts with `skA`, and
-returns `decide (m? = some m1)`. -/
+returns `decide (m? = some m1)`. Passing `pk0` exercises `fpke`'s honest-key branch in the ideal
+world, while `PlainUnauthPKE.toProtocol` ignores the `pk0` parameter and encrypts under the
+network-delivered `pkA`. -/
 @[expose] def mitmEnv {SK : Type} (P : PlainUnauthPKE SK) (m0 m1 : List Bool) (b : Bool) :
     Environment 2 PKEInput PKEOutput
       (RoutedNetQ 2 PKEInput UnauthPKENetQ)
@@ -655,20 +657,26 @@ theorem eval_exec_real_mitmEnv_true {SK : Type} (P : PlainUnauthPKE SK)
       (P.decryptGame κ m1).eval :=
   eval_exec_real_mitmEnv_eq P true hm1 z
 
+private def mitmEnvSuffix {SK : Type} (P : PlainUnauthPKE SK) (κ : ℕ)
+    (pk0 : List Bool) (skA : SK) (m1 m : List Bool) :
+    ProbOracleComp
+      (execSpec 2 PKEInput PKEOutput
+        (RoutedNetQ 2 PKEInput UnauthPKENetQ) (RoutedNetR PKEOutput UnauthPKENetR)) Bool := do
+  let _ ← queryParty 1 (.encrypt pk0 m)
+  let rc ← queryAdv (.inr .readCiphertext)
+  match rc with
+  | .inr (.ciphertext (some c)) =>
+    let m? ← ProbOracleComp.sample (P.decrypt κ skA c)
+    return decide (m? = some m1)
+  | _ => return false
+
 private theorem eval_exec_fpke_mitmEnv_suffix {SK : Type} (P : PlainUnauthPKE SK)
     (S : UnauthPKESim) {κ : ℕ} {m1 m : List Bool}
     (hm : P.validMsg κ m = true) (pk0 : List Bool) (skA : SK)
     (st1 : (S κ ∅).State) (s1 : PKEState) (hinv : FPKEPostKeyInv κ pk0 s1) :
     (Prod.fst <$> Machine.closeProgram
       ((execMachine (fpke P.validMsg P.dummy).toProtocol S κ ∅).runFrom
-        (do
-          let _ ← queryParty 1 (.encrypt pk0 m)
-          let rc ← queryAdv (.inr .readCiphertext)
-          match rc with
-          | .inr (.ciphertext (some c)) =>
-            let m? ← ProbOracleComp.sample (P.decrypt κ skA c)
-            return decide (m? = some m1)
-          | _ => return false) (st1, s1))).eval =
+        (mitmEnvSuffix P κ pk0 skA m1 m) (st1, s1))).eval =
     (Machine.closeProgram
       ((fpkeHonestPending1View pk0 (P.dummy κ m)).runFrom
         (((S κ ∅).handle (.inr .readCiphertext)).run st1) true)).eval.bind fun y =>
@@ -691,7 +699,7 @@ private theorem eval_exec_fpke_mitmEnv_suffix {SK : Type} (P : PlainUnauthPKE SK
     simp only [ProbOracleComp.sample_pure, map_pure, PKEState.input, hp1, hκ, hm,
       show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, Option.isNone_none, Bool.and_self]
     rfl
-  uc_norm [Machine.runFrom_bind, hstep1,
+  uc_norm [mitmEnvSuffix, Machine.runFrom_bind, hstep1,
     execMachine_handle_inr (fpke P.validMsg P.dummy).toProtocol S κ ∅]
   exact eval_bind_runFrom_corruptRouter_fpke P.validMsg P.dummy κ pk0 (P.dummy κ m)
     (((S κ ∅).handle (.inr .readCiphertext)).run st1) { s1 with pending1 := some (pk0, m) }
@@ -720,16 +728,8 @@ theorem eval_exec_fpke_mitmEnv_eq {SK : Type} (P : PlainUnauthPKE SK)
     | some (.publicKey pk0) =>
       (P.keyGen κ).eval.bind fun ⟨pkA, skA⟩ =>
         (Machine.closeProgram (M.runFrom (queryAdv (.inr (.deliverKey pkA))) x.2)).eval.bind
-          fun y =>
-            (Prod.fst <$> Machine.closeProgram
-              (M.runFrom (do
-                let _ ← queryParty 1 (.encrypt pk0 (if b then m1 else m0))
-                let rc ← queryAdv (.inr .readCiphertext)
-                match rc with
-                | .inr (.ciphertext (some c)) =>
-                  let m? ← ProbOracleComp.sample (P.decrypt κ skA c)
-                  return decide (m? = some m1)
-                | _ => return false) y.2)).eval
+          fun y => (Prod.fst <$> Machine.closeProgram
+            (M.runFrom (mitmEnvSuffix P κ pk0 skA m1 (if b then m1 else m0)) y.2)).eval
     | _ => PMF.pure false
   have hsplit (b : Bool) :
       (exec (fpke P.validMsg P.dummy).toProtocol S ∅ (mitmEnv P m0 m1 b) κ z).eval =
@@ -738,33 +738,22 @@ theorem eval_exec_fpke_mitmEnv_eq {SK : Type} (P : PlainUnauthPKE SK)
     change (Machine.closeProgram (ProbOracleComp.sample M.init >>= fun s0 =>
       Prod.fst <$> M.runFrom (pre >>= fun rpk =>
         match rpk with
-        | some (.publicKey pk0) => do
-          let ⟨pkA, skA⟩ ← ProbOracleComp.sample (P.keyGen κ)
-          let _ ← queryAdv (.inr (.deliverKey pkA))
-          let _ ← queryParty 1 (.encrypt pk0 (if b then m1 else m0))
-          let rc ← queryAdv (.inr .readCiphertext)
-          match rc with
-          | .inr (.ciphertext (some c)) =>
-            let m? ← ProbOracleComp.sample (P.decrypt κ skA c)
-            return decide (m? = some m1)
-          | _ => return false
+        | some (.publicKey pk0) =>
+          ProbOracleComp.sample (P.keyGen κ) >>= fun ⟨pkA, skA⟩ =>
+            queryAdv (.inr (.deliverKey pkA)) >>= fun _ =>
+              mitmEnvSuffix P κ pk0 skA m1 (if b then m1 else m0)
         | _ => return false) s0)).eval = _
     simp only [Machine.runFrom_bind, Machine.closeProgram_bind, Machine.closeProgram_sample,
       Machine.closeProgram_map, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind, PMF.bind_bind]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun s0 _ => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨rpk, st⟩ _ => ?_
-    rcases rpk with _ | ⟨pk0 | _ | _⟩
-    · simp only [Machine.runFrom_pure, Machine.closeProgram_pure, ProbComp.eval_pure, suf,
-        PMF.pure_map]
-    · simp only [Machine.runFrom_sample_bind, Machine.closeProgram_bind,
-        Machine.closeProgram_sample, ProbComp.eval_bind, suf, PMF.map_bind]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pkA, skA⟩ _ => ?_
-      simp only [Machine.runFrom_bind, Machine.closeProgram_bind, ProbComp.eval_bind,
-        ProbComp.eval_map, PMF.map_bind]
-    · simp only [Machine.runFrom_pure, Machine.closeProgram_pure, ProbComp.eval_pure, suf,
-        PMF.pure_map]
-    · simp only [Machine.runFrom_pure, Machine.closeProgram_pure, ProbComp.eval_pure, suf,
-        PMF.pure_map]
+    rcases rpk with _ | ⟨pk0 | _ | _⟩ <;> simp only [Machine.runFrom_pure,
+      Machine.closeProgram_pure, ProbComp.eval_pure, suf, PMF.pure_map]
+    simp only [Machine.runFrom_sample_bind, Machine.closeProgram_bind,
+      Machine.closeProgram_sample, ProbComp.eval_bind, PMF.map_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pkA, skA⟩ _ => ?_
+    simp only [Machine.runFrom_bind, Machine.closeProgram_bind, ProbComp.eval_bind,
+      ProbComp.eval_map, PMF.map_bind]
   rw [hsplit false, hsplit true]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨rpk, st0, s0⟩ hx => ?_
   rcases rpk with _ | ⟨pk0 | _ | _⟩ <;> try rfl
@@ -772,12 +761,9 @@ theorem eval_exec_fpke_mitmEnv_eq {SK : Type} (P : PlainUnauthPKE SK)
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pkA, skA⟩ _ => ?_
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨rdel, st1, s1⟩ hy => ?_
   have hy' : (rdel, (st1, s1)) ∈
-      (Machine.closeProgram (((execMachine (fpke P.validMsg P.dummy).toProtocol S κ ∅).handle
-        (.inr (.inr (.deliverKey pkA)))).run (st0, s0))).eval.support := by
-    have hq := Machine.runFrom_query (execMachine (fpke P.validMsg P.dummy).toProtocol S κ ∅)
-      (.inr (.inr (.deliverKey pkA))) (st0, s0)
-    rw [← hq]
-    exact hy
+      (Machine.closeProgram
+        ((M.handle (.inr (.inr (.deliverKey pkA)))).run (st0, s0))).eval.support :=
+    (Machine.runFrom_query M (.inr (.inr (.deliverKey pkA))) (st0, s0)).symm ▸ hy
   have hinv1 := execMachine_fpke_keyInv_inr P.validMsg P.dummy S κ (.inr (.deliverKey pkA))
     st0 s0 (FPKEPostKeyInv κ pk0) hinv0 (fpke_postKeyInv_step_backdoor P.dummy κ pk0)
     st1 s1 rdel hy'
@@ -834,8 +820,8 @@ private theorem succProb_real_mitmEnv_false_add_decryptProb_le_one {SK : Type}
 
 /-- **Quantitative Plain-Model MITM Trade-off:** for distinct valid messages `m0, m1` with equal
 leakage and every simulator `S`, `P.decryptProb kappa m0 + P.decryptProb kappa m1` is at most `1`
-plus the
-sum of `S`'s distinguishing advantages on `mitmEnv P m0 m1 false` and `mitmEnv P m0 m1 true`. -/
+plus the sum of `S`'s distinguishing advantages on `mitmEnv P m0 m1 false` and
+`mitmEnv P m0 m1 true`. -/
 theorem decryptProb_add_le_one_add_advantage {SK : Type} (P : PlainUnauthPKE SK)
     (S : UnauthPKESim) {κ : ℕ} {m0 m1 : List Bool}
     (hm0 : P.validMsg κ m0 = true) (hm1 : P.validMsg κ m1 = true)
