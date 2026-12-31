@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
+public import CslibFrontier.Foundations.Geometry.Orthogonal.SegmentClearance
 public import Mathlib.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Algebra.Order.Floor.Ring
@@ -330,5 +331,23 @@ theorem rasterSegment_translate (v a b : Point) :
       · rfl
       · split <;> rfl
   simpa only [rasterSegment, length_add v] using h 0 (length a b + 1)
+
+/-- Scaling by more than eight times the common coordinate span bound ensures that the
+rasterized routes of disjoint grid segments still have disjoint continuous supports. -/
+theorem disjoint_rasterSegment_of_dilate {B : ℤ} (hB : 1 ≤ B) {a b c d : Point}
+    (hax : |b.1 - a.1| ≤ B) (hay : |b.2 - a.2| ≤ B)
+    (hcx : |d.1 - c.1| ≤ B) (hcy : |d.2 - c.2| ≤ B)
+    (hd : Disjoint (segment a b) (segment c d)) {k : ℕ} (hk : 8 * (B : ℝ) < k) :
+    Disjoint (support (rasterSegment (k • a) (k • b)))
+      (support (rasterSegment (k • c) (k • d))) := by
+  refine Set.disjoint_left.mpr fun x hp hq => ?_
+  obtain ⟨p, hp, hpx⟩ := rasterSegment_near _ _ hp
+  obtain ⟨q, hq, hqx⟩ := rasterSegment_near _ _ hq
+  have hdist : dist p q ≤ 4 := calc
+    _ ≤ dist p x + dist x q := dist_triangle p x q
+    _ ≤ 4 := by rw [dist_comm p x]; linarith
+  have hclearance := dist_dilated_grid_segments_ge hB hax hay hcx hcy hd hp hq
+  have hB' : (1 : ℝ) ≤ B := by exact_mod_cast hB
+  nlinarith
 
 end Cslib.Orthogonal
