@@ -161,31 +161,6 @@ private def plantOracle [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (k : K) (H : Salt × K × M → R) (f : M → R) : Salt × K × M → R :=
   fun x => if x.1 = a ∧ x.2.1 = k then f x.2.2 else H x
 
-private theorem zeroBF_toPMF_eq_uniformOracle
-    [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R] :
-    (⟨∅, Nat.zero_le 0, fun _ => Classical.choice ‹Nonempty R›⟩ :
-      BitFixingOracle M R 0).toPMF = uniformOracle M R := by
-  classical
-  let O₀ : BitFixingOracle M R 0 := ⟨∅, Nat.zero_le 0, fun _ => Classical.choice ‹Nonempty R›⟩
-  ext f
-  apply (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-  have hcyl := O₀.toPMF_cylinder_toReal (J := Finset.univ) (Finset.disjoint_empty_right _) f
-  have hset : {g : M → R | ∀ x ∈ (Finset.univ : Finset M), g x = f x} = {f} := by
-    ext g
-    simp [funext_iff]
-  rw [hset, Probability.PMF.toOuterMeasure_apply_toReal] at hcyl
-  simp only [Set.mem_singleton_iff, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-    Finset.card_univ] at hcyl
-  simpa [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fun] using hcyl
-
-private theorem uniformOracle_bind_update_uniform
-    [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R] (m : M) :
-    ((uniformOracle M R).bind fun f => (PMF.uniformOfFintype R).map fun y =>
-      Function.update f m y) = uniformOracle M R := by
-  classical
-  rw [← zeroBF_toPMF_eq_uniformOracle (M := M) (R := R)]
-  exact BitFixingOracle.toPMF_bind_update_uniform _ (Finset.notMem_empty m)
-
 private theorem toPMF_bind_plantSlice
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R]
@@ -228,9 +203,8 @@ private theorem toPMF_bind_plantSlice
           (PMF.uniformOfFintype R).bind fun y =>
             (uniformOracle M R).map fun f =>
               plantSlice a k s (Function.update H (a, k, m) y) f := by
-      conv_lhs => rw [← uniformOracle_bind_update_uniform (M := M) (R := R) m]
-      simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind, hcomm]
-      rw [PMF.bind_comm]
+      conv_lhs => rw [uniformOracle, ← Probability.PMF.uniformOfFintype_update m]
+      simp only [uniformOracle, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind, hcomm]
     calc (O.toPMF.bind fun H => (uniformOracle M R).map fun f => plantSlice a k (insert m s) H f)
         = (O.toPMF.bind fun H => (PMF.uniformOfFintype R).bind fun y =>
             (uniformOracle M R).map fun f => plantSlice a k s (Function.update H (a, k, m) y) f) :=
@@ -255,56 +229,13 @@ private theorem toPMF_bind_plantOracle
     simp [plantSlice, plantOracle]
   simpa only [heq] using toPMF_bind_plantSlice O a k Finset.univ fun m _ => hfree m
 
-private noncomputable def blindCall {α : Type} (H : Salt × K × M → R)
-    (p : ProbOracleComp (fun _ : Salt × K × M => R) α) :
-    ProbOracleComp (fun _ : M => R) α :=
-  OracleComp.interpret
-    (OracleComp.sumHandler (fun m => OracleComp.query (Sum.inl m)) (fun x => pure (H x))) p
-
-private theorem isQueryBounded_blindCall_zero {α : Type} (H : Salt × K × M → R)
-    (p : ProbOracleComp (fun _ : Salt × K × M => R) α) :
-    (blindCall H p).IsQueryBounded 0 := by
-  induction p using OracleComp.induction with
-  | pure a => exact .pure a 0
-  | query_bind q cont ih =>
-    unfold blindCall at ih ⊢
-    change ProbOracleComp.IsQueryBounded
-      (OracleComp.interpret _ (OracleComp.query q >>= cont)) 0
-    rw [OracleComp.interpret_bind, OracleComp.interpret_query]
-    cases q with
-    | inl m =>
-      simpa [OracleComp.sumHandler] using
-        (OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) (fun _ => 1))
-          (Sum.inl m)).bind ih
-    | inr x =>
-      simpa [OracleComp.sumHandler] using (OracleComp.IsCostBounded.pure (H x) 0).bind ih
-
-private theorem run_blindCall {α : Type} (H : Salt × K × M → R) (f : M → R)
-    (p : ProbOracleComp (fun _ : Salt × K × M => R) α) :
-    ProbOracleComp.run (blindCall H p) (fun m => pure (f m)) =
-      ProbOracleComp.run p (fun x => pure (H x)) := by
-  induction p using OracleComp.induction with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    unfold blindCall at ih ⊢
-    change ProbOracleComp.run (OracleComp.interpret _ (OracleComp.query q >>= cont)) _ =
-      ProbOracleComp.run (OracleComp.query q >>= cont) _
-    rw [OracleComp.interpret_bind, OracleComp.interpret_query, run_bind, run_bind]
-    cases q with
-    | inl m =>
-      simp only [OracleComp.sumHandler, ih]
-      rfl
-    | inr x =>
-      simp only [OracleComp.sumHandler, run_pure, pure_bind, ih]
-      rfl
-
 private noncomputable def blindMacLoop [DecidableEq M] [DecidableEq R]
     (H : Salt × K × M → R) (a : Salt)
     (B : Salt × Option (State × R) →
       ProbOracleComp (fun _ : Salt × K × M => R) ((M × State) ⊕ (M × R))) :
     ℕ → List M → Option (State × R) → ProbOracleComp (fun _ : M => R) Bool
   | r, log, st => do
-    let resp ← blindCall H (B (a, st))
+    let resp ← ProbOracleComp.sample ((B (a, st)).run fun x => pure (H x))
     match resp with
     | Sum.inr (m, t) =>
       let t' ← ProbOracleComp.query m
@@ -346,8 +277,14 @@ private theorem cylinderAcc_verify_le
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   have hcyl_unif (J : Finset M) (w : M → R) :
       Pr[uniformOracle M R, {f | ∀ x ∈ J, f x = w x}] = 1 / (Fintype.card R : ℝ) ^ J.card := by
-    rw [← zeroBF_toPMF_eq_uniformOracle (M := M) (R := R)]
-    exact BitFixingOracle.toPMF_cylinder_toReal _ (Finset.disjoint_empty_right J) w
+    have hevent : {f : M → R | ∀ x ∈ J, f x = w x} =
+        (fun f : M → R => J.restrict f) ⁻¹' {J.restrict w} := by
+      ext f
+      exact ⟨fun h => funext fun x => h x.val x.property, fun h x hx => congrFun h ⟨x, hx⟩⟩
+    rw [uniformOracle, hevent, ← PMF.toOuterMeasure_map_apply,
+      Probability.PMF.uniformOfFintype_pi_map_restrict, PMF.toOuterMeasure_apply_singleton,
+      PMF.uniformOfFintype_apply]
+    simp
   by_cases hm : m ∈ log.toFinset
   · have hml : m ∈ log := List.mem_toFinset.mp hm
     change cylinderAcc _ _ _ (OracleComp.query (Sum.inr m) >>= _) ≤ _
@@ -378,7 +315,7 @@ private theorem cylinderAcc_blindMacLoop_le
         (1 / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ log.toFinset.card)
   | 0, log, st, z => by
     unfold blindMacLoop
-    refine cylinderAcc_bind_of_isQueryBounded_zero _ _ _ (isQueryBounded_blindCall_zero H _) _ ?_
+    refine cylinderAcc_bind_of_isQueryBounded_zero _ _ _ (IsQueryBounded.sample _) _ ?_
     rintro (p | p)
     · rw [cylinderAcc_pure_false]
       positivity
@@ -386,7 +323,7 @@ private theorem cylinderAcc_blindMacLoop_le
   | r' + 1, log, st, z => by
     have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
     unfold blindMacLoop
-    refine cylinderAcc_bind_of_isQueryBounded_zero _ _ _ (isQueryBounded_blindCall_zero H _) _ ?_
+    refine cylinderAcc_bind_of_isQueryBounded_zero _ _ _ (IsQueryBounded.sample _) _ ?_
     rintro (⟨m, st'⟩ | ⟨m, t⟩)
     · change cylinderAcc _ _ _ (OracleComp.query (Sum.inr m) >>= _) ≤ _
       by_cases hm : m ∈ log.toFinset
@@ -606,7 +543,7 @@ private theorem saltedMacLoop_plant_le_blind_add_hit
         rfl
     have hblind : Pr[(blindMacLoop H a B r log st).run fun m => pure (f m)] =
         Pr[(B (a, st) >>= c₂).run fun x => pure (H x)] := by
-      rw [blindMacLoop, run_bind, run_blindCall, run_bind]
+      rw [blindMacLoop, run_bind, run_sample, run_bind]
       refine congrArg (Pr[·]) (congrArg (_ >>= ·) (funext ?_))
       rintro (⟨m, st'⟩ | ⟨m, t⟩) <;>
         cases r <;> simp [c₂, run_bind, run_query, run_pure, run_sample]
