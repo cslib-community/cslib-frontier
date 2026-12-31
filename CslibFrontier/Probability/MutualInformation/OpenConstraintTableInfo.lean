@@ -199,7 +199,7 @@ theorem mutualInfo_openConstraintTablePMF_le [DecidableEq ι] [DecidableEq γ]
   obtain ⟨z, _⟩ := q.support_nonempty
   have hne : ∀ i ∈ B, (Fintype.card (A i) : ℝ) ≠ 0 := by
     intro i hi
-    haveI : Nonempty (A i) := ⟨z ⟨i, hi⟩⟩
+    have : Nonempty (A i) := ⟨z ⟨i, hi⟩⟩
     exact (Nat.cast_pos.mpr Fintype.card_pos).ne'
   rw [hq]
   simpa only [hcard, Nat.cast_prod, Real.logb_prod _ _ hne] using
