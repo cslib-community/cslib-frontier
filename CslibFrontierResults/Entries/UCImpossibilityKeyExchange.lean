@@ -34,6 +34,8 @@ register_result "uc-impossibility-key-exchange" where
     agreeProb_sq_le_coll_add_of_indistinguishableWithin_mitmSplit,
     isQueryBounded_mitmImpersonateEnv,
     isQueryBounded_mitmSplitEnv,
+    isExtQueryBounded_mitmImpersonateEnv,
+    isExtQueryBounded_mitmSplitEnv,
     mitmImpersonateEnv_polyBounded,
     mitmSplitEnv_polyBounded,
     not_emulatesDummyWithin_fke,

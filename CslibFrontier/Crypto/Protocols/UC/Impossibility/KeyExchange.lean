@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -75,7 +77,9 @@ Scope notes:
   `agreeProb_sq_le_coll_add_advantage_mitmSplit`,
   `agreeProb_sq_le_coll_add_of_indistinguishableWithin_mitmSplit`: two-session MITM bounds.
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_mitmImpersonateEnv`, `isQueryBounded_mitmSplitEnv`,
-  `mitmImpersonateEnv_polyBounded`, `mitmSplitEnv_polyBounded`: pointwise and polynomial budgets.
+  `isExtQueryBounded_mitmImpersonateEnv`, `isExtQueryBounded_mitmSplitEnv`,
+  `mitmImpersonateEnv_polyBounded`, `mitmSplitEnv_polyBounded`: pointwise, external-query, and
+  polynomial budgets.
 * `Cslib.Crypto.Protocols.UC.not_emulatesDummyWithin_fke`, `not_realizesWithin_fke`,
   `not_realizes_fke`, `not_emulatesDummyWithin_fke_of_coll`, `not_realizesWithin_fke_of_coll`,
   `not_realizes_fke_of_coll`: concrete and asymptotic impossibility theorems.
@@ -277,33 +281,19 @@ noncomputable def agreeCollProb (π : PlainKeProtocol Msg) (κ : ℕ) (sched : L
     let b ← honestKeyLaw π κ sched
     return sameSomeKey a b).eval
 
-private theorem summable_pmf_ind {α : Type*} (p : PMF α) (g : α → ℝ)
-    (h0 : ∀ a, 0 ≤ g a) (h1 : ∀ a, g a ≤ 1) :
-    Summable (fun a => (p a).toReal * g a) :=
-  Summable.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (h0 a))
-    (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 a))
-    (Probability.PMF.summable_toReal p)
-
-private theorem succProbability_bind_le {α : Type*} (p : PMF α) (f : α → PMF Bool) {μ : ℝ≥0}
-    (hf : ∀ a, Game.succProbability (f a) ≤ μ) :
-    Game.succProbability (p.bind f) ≤ μ := by
-  have hsum := summable_pmf_ind p (fun a => (f a true).toReal) (fun _ => ENNReal.toReal_nonneg)
-    fun a => by simpa [Game.coe_succProbability] using
-      NNReal.coe_le_coe.mpr (Game.succProbability_le_one (f a))
-  rw [← NNReal.coe_le_coe, Game.coe_succProbability, Probability.PMF.bind_apply_toReal_tsum]
-  exact Probability.PMF.tsum_toReal_mul_le_of_support p hsum fun a _ => by
-    simpa [Game.coe_succProbability] using NNReal.coe_le_coe.mpr (hf a)
-
-/-- Point-mass upper bound on `honestKeyLaw` bounds its collision probability `agreeCollProb`. -/
+/-- Point-mass upper bound on `honestKeyLaw` bounds its collision probability `agreeCollProb` by
+`agreeProb * mu`. -/
 theorem agreeCollProb_le_of_eval_le (π : PlainKeProtocol Msg) (κ : ℕ) (sched : List RelayStep)
     {μ : ℝ≥0} (hμ : ∀ k, (honestKeyLaw π κ sched).eval (some k) ≤ μ) :
-    agreeCollProb π κ sched ≤ μ := by
-  rw [agreeCollProb, ProbComp.eval_bind]
-  refine succProbability_bind_le _ _ fun a => ?_
+    agreeCollProb π κ sched ≤ agreeProb π κ sched * μ := by
+  rw [← ENNReal.coe_le_coe, agreeCollProb, agreeProb, honestAgreeDist, ProbComp.eval_map,
+    ENNReal.coe_mul, Game.succProbability, Game.succProbability,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ true), ENNReal.coe_toNNReal (PMF.apply_ne_top _ true),
+    ProbComp.eval_bind, PMF.bind_apply, PMF.map_apply, ← ENNReal.tsum_mul_right]
+  refine tsum_le_tsum fun a => ?_
   cases a with
   | none =>
-    simp only [sameSomeKey, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const,
-      Game.succProbability_pure_false, zero_le]
+    simp [sameSomeKey]
   | some k =>
     have heq : (do
         let b ← honestKeyLaw π κ sched
@@ -316,8 +306,8 @@ theorem agreeCollProb_le_of_eval_le (π : PlainKeProtocol Msg) (κ : ℕ) (sched
         | some k' =>
           have hk : k ≠ k' := fun h => hb (congrArg some h.symm)
           simp [sameSomeKey, ProbComp.eval_pure, hk]
-    rw [Game.succProbability, heq, ← ENNReal.coe_le_coe]
-    simpa [ENNReal.coe_toNNReal (PMF.apply_ne_top _ (some k))] using hμ k
+    rw [heq]
+    simpa only [Option.isSome_some, ↓reduceIte] using mul_le_mul' le_rfl (hμ k)
 
 /-- Exact identity: `agreeProb ^ 2 = agreeCollProb + Pr[diffSomeKey a b = true]`. -/
 theorem agreeProb_sq_eq_coll_add_diff (π : PlainKeProtocol Msg) (κ : ℕ)
@@ -333,11 +323,13 @@ theorem agreeProb_sq_eq_coll_add_diff (π : PlainKeProtocol Msg) (κ : ℕ)
   have hind (f) (a b) : 0 ≤ ind f a b ∧ ind f a b ≤ 1 := by
     simp only [ind]; split_ifs <;> norm_num
   have hsum_in (f) (a) : Summable (fun b => (p b).toReal * ind f a b) :=
-    summable_pmf_ind p _ (fun b => (hind f a b).1) (fun b => (hind f a b).2)
+    Probability.PMF.summable_toReal_mul_of_abs_le p _ (C := 1) fun b _ =>
+      (abs_of_nonneg (hind f a b).1).trans_le (hind f a b).2
   have hsum_out (f) : Summable (fun a => (p a).toReal * ∑' b, (p b).toReal * ind f a b) :=
-    summable_pmf_ind p _ (fun a => tsum_nonneg fun b => mul_nonneg ENNReal.toReal_nonneg
-      (hind f a b).1) fun a =>
-      Probability.PMF.tsum_toReal_mul_le_of_support p (hsum_in f a) fun b _ => (hind f a b).2
+    Probability.PMF.summable_toReal_mul_of_abs_le p _ (C := 1) fun a _ =>
+      (abs_of_nonneg (tsum_nonneg fun b => mul_nonneg ENNReal.toReal_nonneg
+        (hind f a b).1)).trans_le <|
+        Probability.PMF.tsum_toReal_mul_le_of_support p (hsum_in f a) fun b _ => (hind f a b).2
   have hprob (f) : (Game.succProbability (honestKeyLaw π κ sched >>= fun a =>
         honestKeyLaw π κ sched >>= fun b => pure (f a b)).eval : ℝ) =
       ∑' a, (p a).toReal * ∑' b, (p b).toReal * ind f a b := by
@@ -515,7 +507,7 @@ theorem liftIgnoreParty_query_inl {AdvQ AdvR : Type} (b : ℕ) :
 
 /-- Key-independent shadow execution machine for `fke` at `C = empty` on `liftIgnoreParty`
 programs. -/
-def keShadowMachine {AdvQ AdvR : Type}
+private def keShadowMachine {AdvQ AdvR : Type}
     (S : ExecAdversary 2 Unit (List Bool) KeBackdoor (Bool × Bool) AdvQ AdvR) (κ : ℕ) :
     Machine OracleSpec.empty (execSpec 2 Unit Unit AdvQ AdvR) where
   State := (S κ ∅).State × KeViewState
@@ -870,7 +862,7 @@ def mitmSplitEnv (π : PlainKeProtocol Msg) (sched : List RelayStep) :
 /-! ### Call budgets for both MITM environments -/
 
 theorem isQueryBounded_mitmSession0 {π : PlainKeProtocol Msg} {κ t : ℕ}
-    (hπ : π.IsBounded κ t) (sched : List RelayStep) (s1 : PlainKePartyState π.party1) :
+    (hπ : π.party1.IsBounded κ t) (sched : List RelayStep) (s1 : PlainKePartyState π.party1) :
     OracleComp.IsQueryBounded (mitmSession0 π κ sched s1) (sched.length * (t + 1)) := by
   induction sched generalizing s1 with
   | nil => simpa [mitmSession0] using OracleComp.IsCostBounded.pure s1 0
@@ -882,13 +874,13 @@ theorem isQueryBounded_mitmSession0 {π : PlainKeProtocol Msg} {κ t : ℕ}
         · exact ((OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
         · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
             (Machine.isQueryBounded_sample
-              (PlainKeParty.isQueryBounded_stepInput hπ.2 s1))).mono (by omega)
+              (PlainKeParty.isQueryBounded_stepInput hπ s1))).mono (by omega)
       | relay src =>
         fin_cases src
         · rw [show t + 1 = 1 + t by omega]
           refine (OracleComp.IsCostBounded.query _).bind fun r => ?_
           rcases r with _ | ⟨(_ | m) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
-          exact Machine.isQueryBounded_sample (PlainKeParty.isQueryBounded_stepDeliver hπ.2 m s1)
+          exact Machine.isQueryBounded_sample (PlainKeParty.isQueryBounded_stepDeliver hπ m s1)
         · dsimp only [mitmSession0Step]
           cases (PlainKeParty.popPending s1).1 with
           | none => exact OracleComp.IsCostBounded.pure _ _
@@ -897,7 +889,7 @@ theorem isQueryBounded_mitmSession0 {π : PlainKeProtocol Msg} {κ t : ℕ}
     exact hstep.bind fun s1' => ih s1'
 
 theorem isQueryBounded_mitmSession1 {π : PlainKeProtocol Msg} {κ t : ℕ}
-    (hπ : π.IsBounded κ t) (sched : List RelayStep) (s0 : PlainKePartyState π.party0) :
+    (hπ : π.party0.IsBounded κ t) (sched : List RelayStep) (s0 : PlainKePartyState π.party0) :
     OracleComp.IsQueryBounded (mitmSession1 π κ sched s0) (sched.length * (t + 1)) := by
   induction sched generalizing s0 with
   | nil => simpa [mitmSession1] using OracleComp.IsCostBounded.pure s0 0
@@ -908,7 +900,7 @@ theorem isQueryBounded_mitmSession1 {π : PlainKeProtocol Msg} {κ t : ℕ}
         fin_cases i
         · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
             (Machine.isQueryBounded_sample
-              (PlainKeParty.isQueryBounded_stepInput hπ.1 s0))).mono (by omega)
+              (PlainKeParty.isQueryBounded_stepInput hπ s0))).mono (by omega)
         · exact ((OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
       | relay src =>
         fin_cases src
@@ -919,46 +911,121 @@ theorem isQueryBounded_mitmSession1 {π : PlainKeProtocol Msg} {κ t : ℕ}
         · rw [show t + 1 = 1 + t by omega]
           refine (OracleComp.IsCostBounded.query _).bind fun r => ?_
           rcases r with _ | ⟨(_ | m) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ _
-          exact Machine.isQueryBounded_sample (PlainKeParty.isQueryBounded_stepDeliver hπ.1 m s0)
+          exact Machine.isQueryBounded_sample (PlainKeParty.isQueryBounded_stepDeliver hπ m s0)
     rw [List.length_cons, Nat.succ_mul, Nat.add_comm]
     exact hstep.bind fun s0' => ih s0'
 
 private theorem isQueryBounded_liftIgnoreParty {AdvQ AdvR α : Type}
-    (m : ProbOracleComp (execSpec 2 Unit Unit AdvQ AdvR) α) :
-    ∀ {b : ℕ}, OracleComp.IsQueryBounded m b →
-      OracleComp.IsQueryBounded (liftIgnoreParty m) b := by
-  induction m using OracleComp.induction with
-  | pure a =>
-    intro b _
-    rw [liftIgnoreParty_pure]
-    exact OracleComp.IsCostBounded.pure a b
-  | query_bind q f ih =>
-    intro b hm
-    rw [PFunctor.FreeM.bind_eq_bind] at hm ⊢
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hm
-    have hc a : OracleComp.IsQueryBounded (f a) (b - 1) := by
-      have ha := hcont a; dsimp only [PFunctor.FreeM.bind, pure] at ha
-      exact ha
-    rw [show b = 1 + (b - 1) by omega]
-    rcases q with b' | ⟨⟨i, ⟨⟩⟩ | aq⟩
-    · rw [liftIgnoreParty_bind, liftIgnoreParty_query_inl]
-      exact (OracleComp.IsCostBounded.query _).bind fun r => ih r (hc r)
-    · rw [show OracleComp.query (Sum.inr (Sum.inl (i, ()))) >>= f = queryParty i () >>= f from rfl,
-        liftIgnoreParty_bind, liftIgnoreParty_queryParty, bind_assoc]
-      exact (OracleComp.IsCostBounded.query _).bind fun _ => ih (some ()) (hc (some ()))
-    · rw [show OracleComp.query (Sum.inr (Sum.inr aq)) >>= f = queryAdv aq >>= f from rfl,
-        liftIgnoreParty_bind, liftIgnoreParty_queryAdv]
-      exact (OracleComp.IsCostBounded.query _).bind fun r => ih r (hc r)
+    {m : ProbOracleComp (execSpec 2 Unit Unit AdvQ AdvR) α} {b : ℕ}
+    (hm : OracleComp.IsQueryBounded m b) :
+    OracleComp.IsQueryBounded (liftIgnoreParty m) b := by
+  rw [liftIgnoreParty, OracleComp.substitute_eq_interpret]
+  refine hm.interpret fun q => ?_
+  rcases q with _ | ⟨⟨_, ⟨⟩⟩ | _⟩
+  · exact OracleComp.IsCostBounded.query _
+  · exact (OracleComp.IsCostBounded.query _).bind_pure
+  · exact OracleComp.IsCostBounded.query _
+
+private theorem isExtQueryBounded_liftIgnoreParty {AdvQ AdvR α : Type}
+    {m : ProbOracleComp (execSpec 2 Unit Unit AdvQ AdvR) α} {b : ℕ}
+    (hm : ProbOracleComp.IsQueryBounded m b) :
+    ProbOracleComp.IsQueryBounded (liftIgnoreParty m) b := by
+  rw [liftIgnoreParty, OracleComp.substitute_eq_interpret]
+  refine hm.interpret fun q => ?_
+  rcases q with k | ⟨⟨_, ⟨⟩⟩ | _⟩
+  · exact OracleComp.IsCostBounded.query (Sum.inl k)
+  · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
+  · exact ProbOracleComp.IsQueryBounded.query _
+
+/-- External-query budget for `mitmSession0`: at most `sched.length` external queries, with no
+bound required on `pi`. -/
+theorem isExtQueryBounded_mitmSession0 (π : PlainKeProtocol Msg) (κ : ℕ)
+    (sched : List RelayStep) (s1 : PlainKePartyState π.party1) :
+    ProbOracleComp.IsQueryBounded (mitmSession0 π κ sched s1) sched.length := by
+  induction sched generalizing s1 with
+  | nil => simpa [mitmSession0] using OracleComp.IsCostBounded.pure s1 0
+  | cons step rest ih =>
+    have hstep : ProbOracleComp.IsQueryBounded (mitmSession0Step π κ step s1) 1 := by
+      cases step with
+      | input i =>
+        fin_cases i
+        · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
+        · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+            (ProbOracleComp.IsQueryBounded.sample _)).mono (Nat.zero_le 1)
+      | relay src =>
+        fin_cases src
+        · refine (ProbOracleComp.IsQueryBounded.query _).bind_zero_right fun r => ?_
+          rcases r with _ | ⟨(_ | m) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ 0
+          exact ProbOracleComp.IsQueryBounded.sample _
+        · dsimp only [mitmSession0Step]
+          cases (PlainKeParty.popPending s1).1 with
+          | none => exact OracleComp.IsCostBounded.pure _ 1
+          | some _ => exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
+    rw [List.length_cons, Nat.add_comm]
+    exact hstep.bind fun s1' => ih s1'
+
+/-- External-query budget for `mitmSession1`: at most `sched.length` external queries, with no
+bound required on `pi`. -/
+theorem isExtQueryBounded_mitmSession1 (π : PlainKeProtocol Msg) (κ : ℕ)
+    (sched : List RelayStep) (s0 : PlainKePartyState π.party0) :
+    ProbOracleComp.IsQueryBounded (mitmSession1 π κ sched s0) sched.length := by
+  induction sched generalizing s0 with
+  | nil => simpa [mitmSession1] using OracleComp.IsCostBounded.pure s0 0
+  | cons step rest ih =>
+    have hstep : ProbOracleComp.IsQueryBounded (mitmSession1Step π κ step s0) 1 := by
+      cases step with
+      | input i =>
+        fin_cases i
+        · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+            (ProbOracleComp.IsQueryBounded.sample _)).mono (Nat.zero_le 1)
+        · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
+      | relay src =>
+        fin_cases src
+        · dsimp only [mitmSession1Step]
+          cases (PlainKeParty.popPending s0).1 with
+          | none => exact OracleComp.IsCostBounded.pure _ 1
+          | some _ => exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
+        · refine (ProbOracleComp.IsQueryBounded.query _).bind_zero_right fun r => ?_
+          rcases r with _ | ⟨(_ | m) | _⟩ <;> try exact OracleComp.IsCostBounded.pure _ 0
+          exact ProbOracleComp.IsQueryBounded.sample _
+    rw [List.length_cons, Nat.add_comm]
+    exact hstep.bind fun s0' => ih s0'
+
+/-- Pointwise external-query budget for `mitmImpersonateEnv pi sched`: at most `sched.length + 1`
+external queries (private party samples cost `0`), requiring no bound on `pi`. -/
+theorem isExtQueryBounded_mitmImpersonateEnv (π : PlainKeProtocol Msg)
+    (sched : List RelayStep) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (mitmImpersonateEnv π sched κ z) (sched.length + 1) :=
+  ProbOracleComp.isCostBounded_sample_bind fun _ =>
+    (isExtQueryBounded_liftIgnoreParty (isExtQueryBounded_mitmSession0 π κ sched _)).bind
+      fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind_pure
+
+/-- Pointwise external-query budget for `mitmSplitEnv pi sched`: at most `2 * sched.length + 2`
+external queries (private party samples cost `0`), requiring no bound on `pi`. -/
+theorem isExtQueryBounded_mitmSplitEnv (π : PlainKeProtocol Msg)
+    (sched : List RelayStep) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (mitmSplitEnv π sched κ z) (2 * sched.length + 2) := by
+  rw [show 2 * sched.length + 2 = sched.length + (sched.length + (1 + 1)) by omega]
+  exact ProbOracleComp.isCostBounded_sample_bind fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun _ =>
+      (isExtQueryBounded_liftIgnoreParty (isExtQueryBounded_mitmSession0 π κ sched _)).bind
+        fun _ =>
+          (isExtQueryBounded_liftIgnoreParty (isExtQueryBounded_mitmSession1 π κ sched _)).bind
+            fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ =>
+              ProbOracleComp.isCostBounded_sample_bind fun _ =>
+                (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+                  (ProbOracleComp.IsQueryBounded.query _).bind_pure
 
 /-- Pointwise call budget for `mitmImpersonateEnv pi sched`. -/
 theorem isQueryBounded_mitmImpersonateEnv {π : PlainKeProtocol Msg} {κ t : ℕ}
-    (hπ : π.IsBounded κ t) (sched : List RelayStep) (z : List Bool) :
+    (hπ : π.party1.IsBounded κ t) (sched : List RelayStep) (z : List Bool) :
     OracleComp.IsQueryBounded (mitmImpersonateEnv π sched κ z)
       (2 * t + sched.length * (t + 1) + 1) := by
   rw [show 2 * t + sched.length * (t + 1) + 1 = t + (sched.length * (t + 1) + (t + 1)) by omega]
-  exact (Machine.isQueryBounded_sample hπ.2.1).bind fun _ =>
-    (isQueryBounded_liftIgnoreParty _ (isQueryBounded_mitmSession0 hπ sched _)).bind fun s1' =>
-      (Machine.isQueryBounded_sample (PlainKeParty.isQueryBounded_stepInput hπ.2 s1')).bind fun _ =>
+  exact (Machine.isQueryBounded_sample hπ.1).bind fun _ =>
+    (isQueryBounded_liftIgnoreParty (isQueryBounded_mitmSession0 hπ sched _)).bind fun s1' =>
+      (Machine.isQueryBounded_sample (PlainKeParty.isQueryBounded_stepInput hπ s1')).bind fun _ =>
         (OracleComp.IsCostBounded.query _).bind_pure
 
 /-- Pointwise call budget for `mitmSplitEnv pi sched`. -/
@@ -971,8 +1038,8 @@ theorem isQueryBounded_mitmSplitEnv {π : PlainKeProtocol Msg} {κ t : ℕ}
       t + (t + (L + (L + (t + (t + (1 + 1)))))) by simp only [L]; rw [Nat.mul_assoc]; omega]
   refine (Machine.isQueryBounded_sample hπ.2.1).bind fun _ =>
     (Machine.isQueryBounded_sample hπ.1.1).bind fun _ =>
-      (isQueryBounded_liftIgnoreParty _ (isQueryBounded_mitmSession0 hπ sched _)).bind fun s1' =>
-        (isQueryBounded_liftIgnoreParty _ (isQueryBounded_mitmSession1 hπ sched _)).bind fun s0' =>
+      (isQueryBounded_liftIgnoreParty (isQueryBounded_mitmSession0 hπ.2 sched _)).bind fun s1' =>
+        (isQueryBounded_liftIgnoreParty (isQueryBounded_mitmSession1 hπ.1 sched _)).bind fun s0' =>
           (Machine.isQueryBounded_sample (PlainKeParty.isQueryBounded_stepInput hπ.2 s1')).bind
             fun _ => (Machine.isQueryBounded_sample
               (PlainKeParty.isQueryBounded_stepInput hπ.1 s0')).bind fun _ =>
@@ -982,7 +1049,7 @@ theorem isQueryBounded_mitmSplitEnv {π : PlainKeProtocol Msg} {κ t : ℕ}
 /-- Polynomial call budget for `mitmImpersonateEnv` along a polynomial-length schedule. -/
 theorem mitmImpersonateEnv_polyBounded {π : PlainKeProtocol Msg} {sched : ℕ → List RelayStep}
     {pP pL : Polynomial ℕ}
-    (hπ : ∀ κ, π.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ) :
+    (hπ : ∀ κ, π.party1.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ) :
     Environment.PolyBounded (fun κ z => mitmImpersonateEnv π (sched κ) κ z)
       (2 * pP + pL * (pP + 1) + 1) := fun κ z =>
   (isQueryBounded_mitmImpersonateEnv (hπ κ) (sched κ) z).mono <| by
@@ -1144,7 +1211,7 @@ theorem agreeProb_sq_le_coll_add_real_mitmSplitEnv (π : PlainKeProtocol Msg)
 /-! ### Ideal-world bounds against `fke` -/
 
 /-- Key-independent shadow run underlying `mitmImpersonateEnv` against `fke` at `C = empty`. -/
-def impersonateShadow (π : PlainKeProtocol Msg)
+private def impersonateShadow (π : PlainKeProtocol Msg)
     (S : ExecAdversary 2 Unit (List Bool) KeBackdoor (Bool × Bool)
       (PlainKeNetQ Msg) (PlainKeNetR Msg))
     (κ : ℕ) (sched : List RelayStep) : ProbComp (Option (List Bool) × Bool) := do
@@ -1197,7 +1264,7 @@ theorem succProbability_exec_fke_mitmImpersonateEnv_le (π : PlainKeProtocol Msg
     change PMF.pure (agreedKeyOf (if v'.out0 = true then some k else none, kp.1)).isSome = _
     cases v'.out0 <;> cases kp.1 <;> rfl
   rw [hexec]
-  refine succProbability_bind_le _ _ fun p => ?_
+  refine Game.succProbability_bind_le_of_support _ _ fun p _ => ?_
   rcases p with ⟨_ | k1, _ | _⟩
   · dsimp only
     simp only [Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.succProbability_pure_false,
@@ -1269,15 +1336,15 @@ theorem agreeProb_le_of_indistinguishableWithin_mitmImpersonate
     {dom : ℕ → List Bool → Bool}
     {S : ExecAdversary 2 Unit (List Bool) KeBackdoor (Bool × Bool)
       (PlainKeNetQ Msg) (PlainKeNetR Msg)}
-    {sched : List RelayStep} {κ t : ℕ} (z : List Bool) {μ : ℝ≥0} {ε : ℕ → ℕ → ℝ≥0}
-    (hπ : π.IsBounded κ t) (hμ : ∀ k, (keyGen κ).eval k ≤ μ)
+    {sched : List RelayStep} {κ t : ℕ} {μ : ℝ≥0} {ε : ℕ → ℕ → ℝ≥0}
+    (hπ : π.party1.IsBounded κ t) (hμ : ∀ k, (keyGen κ).eval k ≤ μ)
     (hInd : Game.IndistinguishableWithin
       (ucDummyGame π.toProtocol) (ucGame (fke keyGen dom).toProtocol S) ucWithinCalls ε) :
     agreeProb π κ sched ≤ μ + ε κ (2 * t + sched.length * (t + 1) + 1) :=
-  (agreeProb_le_add_advantage_mitmImpersonate π keyGen dom S sched κ z hμ).trans
+  (agreeProb_le_add_advantage_mitmImpersonate π keyGen dom S sched κ [] hμ).trans
     (add_le_add le_rfl
-      (hInd κ (2 * t + sched.length * (t + 1) + 1) ⟨∅, mitmImpersonateEnv π sched, z⟩
-        (isQueryBounded_mitmImpersonateEnv hπ sched z)))
+      (hInd κ (2 * t + sched.length * (t + 1) + 1) ⟨∅, mitmImpersonateEnv π sched, []⟩
+        (isQueryBounded_mitmImpersonateEnv hπ sched [])))
 
 /-- **Two-session MITM disagreement quantitative trade-off (independent of `keyGen` and `dom`):**
 `agreeProb ^ 2 <= agreeCollProb + adv(mitmSplitEnv)`. -/
@@ -1301,22 +1368,22 @@ theorem agreeProb_sq_le_coll_add_of_indistinguishableWithin_mitmSplit
     {dom : ℕ → List Bool → Bool}
     {S : ExecAdversary 2 Unit (List Bool) KeBackdoor (Bool × Bool)
       (PlainKeNetQ Msg) (PlainKeNetR Msg)}
-    {sched : List RelayStep} {κ t : ℕ} (z : List Bool) {ε : ℕ → ℕ → ℝ≥0}
+    {sched : List RelayStep} {κ t : ℕ} {ε : ℕ → ℕ → ℝ≥0}
     (hπ : π.IsBounded κ t)
     (hInd : Game.IndistinguishableWithin
       (ucDummyGame π.toProtocol) (ucGame (fke keyGen dom).toProtocol S) ucWithinCalls ε) :
     agreeProb π κ sched ^ 2 ≤
       agreeCollProb π κ sched + ε κ (4 * t + 2 * sched.length * (t + 1) + 2) :=
-  (agreeProb_sq_le_coll_add_advantage_mitmSplit π keyGen dom S sched κ z).trans
+  (agreeProb_sq_le_coll_add_advantage_mitmSplit π keyGen dom S sched κ []).trans
     (add_le_add le_rfl
-      (hInd κ (4 * t + 2 * sched.length * (t + 1) + 2) ⟨∅, mitmSplitEnv π sched, z⟩
-        (isQueryBounded_mitmSplitEnv hπ sched z)))
+      (hInd κ (4 * t + 2 * sched.length * (t + 1) + 2) ⟨∅, mitmSplitEnv π sched, []⟩
+        (isQueryBounded_mitmSplitEnv hπ sched [])))
 
 /-- **Concrete dummy-adversary impossibility (impersonation).** -/
 theorem not_emulatesDummyWithin_fke {π : PlainKeProtocol Msg}
     {keyGen : ℕ → ProbComp (List Bool)} {dom : ℕ → List Bool → Bool}
     {sched : ℕ → List RelayStep} {pP pL : Polynomial ℕ}
-    (hπ : ∀ κ, π.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ)
+    (hπ : ∀ κ, π.party1.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ)
     (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {μ : ℝ≥0}
     (hμ : ∀ k, (keyGen κ).eval k ≤ μ)
     (hgap : μ + ε (2 * pP + pL * (pP + 1) + 1) κ < agreeProb π κ (sched κ)) :
@@ -1331,7 +1398,7 @@ theorem not_emulatesDummyWithin_fke {π : PlainKeProtocol Msg}
 theorem not_realizesWithin_fke {π : PlainKeProtocol Msg}
     {keyGen : ℕ → ProbComp (List Bool)} {dom : ℕ → List Bool → Bool}
     {sched : ℕ → List RelayStep} {pP pL : Polynomial ℕ}
-    (hπ : ∀ κ, π.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ)
+    (hπ : ∀ κ, π.party1.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ)
     (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {μ : ℝ≥0}
     (hμ : ∀ k, (keyGen κ).eval k ≤ μ)
     (hgap : μ + ε 1 (2 * pP + pL * (pP + 1) + 1) κ < agreeProb π κ (sched κ)) :
@@ -1345,7 +1412,7 @@ bounded plain-model unauthenticated protocol whose honest agreement probability 
 theorem not_realizes_fke {π : PlainKeProtocol Msg}
     {keyGen : ℕ → ProbComp (List Bool)} {dom : ℕ → List Bool → Bool}
     {sched : ℕ → List RelayStep} {pP pL : Polynomial ℕ}
-    (hπ : ∀ κ, π.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ)
+    (hπ : ∀ κ, π.party1.IsBounded κ (pP.eval κ)) (hL : ∀ κ, (sched κ).length ≤ pL.eval κ)
     {μ : ℕ → ℝ≥0} (hμ : ∀ κ k, (keyGen κ).eval k ≤ μ κ)
     {c : ℝ≥0} (hc : 0 < c)
     (hgap : ∀ᶠ κ in Filter.atTop, μ κ + c ≤ agreeProb π κ (sched κ)) :
@@ -1416,27 +1483,27 @@ end Environments
 
 /-- One-round toy plain-model protocol: party `0` samples a uniform bit and sends it to party `1`,
 and both parties output the singleton list `[b]`. -/
-private noncomputable def toyBitParty0 : PlainKeParty Bool where
-  State := Option Bool
-  init _ := return none
-  onInput _
-    | none => do
-      let b ← ProbComp.uniform Bool
-      return (some [b], some b, some b)
-    | some b => return (some [b], none, some b)
-  onDeliver _ _ s := return (s.map fun b => [b], none, s)
+noncomputable def toyBitKe : PlainKeProtocol Bool where
+  party0 := {
+    State := Option Bool
+    init _ := return none
+    onInput _
+      | none => do
+        let b ← ProbComp.uniform Bool
+        return (some [b], some b, some b)
+      | some b => return (some [b], none, some b)
+    onDeliver _ _ s := return (s.map fun b => [b], none, s) }
+  party1 := {
+    State := Option Bool
+    init _ := return none
+    onInput _ s := return (s.map fun b => [b], none, s)
+    onDeliver _ b _ := return (some [b], none, some b) }
 
-private def toyBitParty1 : PlainKeParty Bool where
-  State := Option Bool
-  init _ := return none
-  onInput _ s := return (s.map fun b => [b], none, s)
-  onDeliver _ b _ := return (some [b], none, some b)
+/-- Two-step honest relay schedule for `toyBitKe`: activate party `0` then relay to party `1`. -/
+def toyBitSched : List RelayStep := [.input 0, .relay 0]
 
-private noncomputable def toyBitKe : PlainKeProtocol Bool := ⟨toyBitParty0, toyBitParty1⟩
-
-private def toyBitSched : List RelayStep := [.input 0, .relay 0]
-
-private theorem toyBitKe_isBounded (κ : ℕ) : toyBitKe.IsBounded κ 1 := by
+/-- `toyBitKe` has per-activation call budget `1` for every security parameter. -/
+theorem toyBitKe_isBounded (κ : ℕ) : toyBitKe.IsBounded κ 1 := by
   refine ⟨⟨.pure _ 1, fun s => ?_, fun _ _ => .pure _ 1⟩,
     ⟨.pure _ 1, fun _ => .pure _ 1, fun _ _ => .pure _ 1⟩⟩
   cases s with
@@ -1447,22 +1514,24 @@ private theorem toyBitKe_honestKeyLaw (κ : ℕ) :
     (honestKeyLaw toyBitKe κ toyBitSched).eval =
       (ProbComp.uniform Bool).eval.map (fun b => some [b]) := by
   uc_norm [honestKeyLaw, honestSession, honestRunFrom, honestStep, toyBitKe, toyBitSched,
-    toyBitParty0, toyBitParty1, PlainKeParty.stepInput, PlainKeParty.stepDeliver,
-    PlainKeParty.popPending]
+    PlainKeParty.stepInput, PlainKeParty.stepDeliver, PlainKeParty.popPending]
   exact congrArg (PMF.bind _) (funext fun _ => by simp [agreedKeyOf])
 
-private theorem toyBitKe_agreeProb (κ : ℕ) : agreeProb toyBitKe κ toyBitSched = 1 := by
+/-- `toyBitKe` achieves honest agreement probability `1` under `toyBitSched`. -/
+theorem toyBitKe_agreeProb (κ : ℕ) : agreeProb toyBitKe κ toyBitSched = 1 := by
   rw [agreeProb, honestAgreeDist, ProbComp.eval_map, toyBitKe_honestKeyLaw, PMF.map_comp,
     Game.succProbability, PMF.map_apply, tsum_eq_add_tsum_ite true]
   simp [Function.comp, ENNReal.inv_two_add_inv_two]
 
-private theorem toyBitKe_agreeCollProb_le (κ : ℕ) :
+/-- `toyBitKe` has honest agreed-key collision probability at most `1 / 2`. -/
+theorem toyBitKe_agreeCollProb_le (κ : ℕ) :
     agreeCollProb toyBitKe κ toyBitSched ≤ (2 : ℝ≥0)⁻¹ := by
-  refine agreeCollProb_le_of_eval_le toyBitKe κ toyBitSched fun k => ?_
-  rw [toyBitKe_honestKeyLaw, PMF.map_apply]
-  cases k with | nil => simp | cons b bs =>
-    cases bs with | cons _ _ => simp | nil =>
-      rw [tsum_eq_single b] <;> simp (config := { contextual := true }) [eq_comm]
+  simpa [toyBitKe_agreeProb] using agreeCollProb_le_of_eval_le toyBitKe κ toyBitSched
+    (μ := (2 : ℝ≥0)⁻¹) fun k => by
+      rw [toyBitKe_honestKeyLaw, PMF.map_apply]
+      cases k with | nil => simp | cons b bs =>
+        cases bs with | cons _ _ => simp | nil =>
+          rw [tsum_eq_single b] <;> simp (config := { contextual := true }) [eq_comm]
 
 private theorem uniform_singleton_eval_le (k : List Bool) :
     ((fun b => [b]) <$> ProbComp.uniform Bool).eval k ≤ (2 : ℝ≥0)⁻¹ := by
@@ -1477,7 +1546,7 @@ private example :
       (fke (fun _ => (fun b => [b]) <$> ProbComp.uniform Bool) (fun _ _ => true)) := by
   refine not_realizes_fke (sched := fun _ => toyBitSched)
     (pP := Polynomial.C 1) (pL := Polynomial.C 2)
-    (fun κ => by simpa [Polynomial.eval_C] using toyBitKe_isBounded κ)
+    (fun κ => by simpa [Polynomial.eval_C] using (toyBitKe_isBounded κ).2)
     (fun _ => by simp [toyBitSched]) (μ := fun _ => (2 : ℝ≥0)⁻¹)
     (fun _ => uniform_singleton_eval_le) (c := (2 : ℝ≥0)⁻¹) (by norm_num)
     (Filter.Eventually.of_forall fun κ => by rw [toyBitKe_agreeProb]; norm_num)
