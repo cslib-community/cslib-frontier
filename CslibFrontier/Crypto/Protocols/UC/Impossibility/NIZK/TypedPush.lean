@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.NIZK
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # `UC.TypedPush` Lift of the Plain-Model UC NIZK Impossibility Trade-Off
@@ -263,7 +264,7 @@ theorem acceptProbOn_le_of_ucTypedPushGame_indistinguishableWithin (scheme : Pla
       hDY hV z⟩
   have hbl := hlang κ (2 * tS + pV)
     (simAcceptDist R stmtBound witBound proofBound scheme S₁)
-    (isQueryBounded_simAcceptDist hS hV)
+    (fun stmt => isQueryBounded_simAcceptDist hS stmt (hV stmt))
   have hb0 := h0 κ (pDN + 2 * tS + 3)
     ⟨{0}, corruptProverEnv R stmtBound witBound proofBound S₁ D_no, z⟩
     ⟨rfl, rfl, isQueryBounded_corruptProverEnv (R := R) (stmtBound := stmtBound)
@@ -370,7 +371,7 @@ private theorem isFalseNoDist_tpWitness (κ : ℕ) :
 /-- Closed non-vacuous witness of `acceptProbOn_le_add_advantages_typedPush` at exact pull-bridge
 thresholds `fuel_1R = 9`, `fuel_1I = 5`, `fuel_0R = 13`, and under-fueled `fuel_0I = 0`,
 achieving exact equality `1 = 0 + 1 + 0`. -/
-example (κ : ℕ) :
+example (S₀ : PlainNIZKSim) (κ : ℕ) :
     (unboundedDecideScheme tpWitnessRel (fun _ => 0)).acceptProbOn
         (fun _ => 1) (fun _ => 0) tpWitnessDYes κ = 1 ∧
       Game.advantage
@@ -405,11 +406,11 @@ example (κ : ℕ) :
         (TypedPush.exec
           (TypedPush.ucTypedPushSystem
             (fnizk 1 tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)).toProtocol
-            (unboundedDecideSim tpWitnessRel (fun _ => 0)) {0}
+            S₀ {0}
             (corruptProverEnv tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
               constProofSim tpWitnessDNo) κ) [] 0).eval = 0 := by
   have hsep := unboundedDecideScheme_separates_lang tpWitnessRel (fun _ => 1) (fun _ => 0)
-    (fun _ => 0) tpWitnessDYes tpWitnessDNo κ [] [] (Nat.le_refl 0)
+    (fun _ => 0) S₀ tpWitnessDYes tpWitnessDNo κ [] []
     (isValidYesDist_tpWitness κ) (isFalseNoDist_tpWitness κ)
   have hS₁ : ∀ q s, ProbOracleComp.IsQueryBounded (((constProofSim κ {1}).handle q).run s) 0 :=
     fun q s => ((constProofSim_isBounded κ {1}).2 q s).of_le fun q' => by cases q' <;> simp
@@ -433,14 +434,14 @@ example (κ : ℕ) :
 /-- Closed non-vacuous witness instantiating
 `acceptProbOn_le_of_ucTypedPushGame_indistinguishableWithin` at `fuel_1 = 9`, `fuel_0 = 13`, and
 `fuel_0I = 0`. -/
-example (κ : ℕ) :
+example (S₀ : PlainNIZKSim) (κ : ℕ) :
     (unboundedDecideScheme tpWitnessRel (fun _ => 0)).acceptProbOn
         (fun _ => 1) (fun _ => 0) tpWitnessDYes κ ≤
       (1 : ℝ≥0) + 1 + 1 :=
   acceptProbOn_le_of_ucTypedPushGame_indistinguishableWithin
     (unboundedDecideScheme tpWitnessRel (fun _ => 0))
     tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
-    constProofSim (unboundedDecideSim tpWitnessRel (fun _ => 0))
+    constProofSim S₀
     tpWitnessDYes tpWitnessDNo (κ := κ) (pDY := 0) (pDN := 0) (pV := 0) (tS := 0) []
     (fun _ _ => 9) (fun _ _ => 9) (fun _ _ => 13) (fun _ _ => 0)
     (isValidYesDist_tpWitness κ) (isFalseNoDist_tpWitness κ)
@@ -450,5 +451,53 @@ example (κ : ℕ) :
     (fun _ _ _ _ => Game.advantage_le_one _ _)
     (fun _ _ _ _ => Game.advantage_le_one _ _)
     (fun _ _ _ _ => Game.advantage_le_one _ _)
+
+private def tpAlwaysAcceptScheme : PlainNIZKScheme where
+  prove _ _ _ := pure []
+  verify _ _ _ := pure true
+
+/-- Closed non-vacuous witness instantiating `not_close_fnizk_typedPush_of_hardDecision` with
+`tpAlwaysAcceptScheme` and `constProofSim`. -/
+private example (S₀ : PlainNIZKSim) :
+    ¬ (Computational.Close
+        (fun κ z => TypedPush.exec
+          (TypedPush.ucTypedPushSystem
+            (tpAlwaysAcceptScheme.toProtocol tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0))
+            (dummyAdversary 2 _ _) {1}
+            (corruptVerifierEnv (fun _ => 1) (fun _ => 0) tpAlwaysAcceptScheme tpWitnessDYes) κ)
+          z 9)
+        (fun κ z => TypedPush.exec
+          (TypedPush.ucTypedPushSystem
+            (fnizk 1 tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)).toProtocol
+            constProofSim {1}
+            (corruptVerifierEnv (fun _ => 1) (fun _ => 0) tpAlwaysAcceptScheme tpWitnessDYes) κ)
+          z 5) ∧
+      Computational.Close
+        (fun κ z => TypedPush.exec
+          (TypedPush.ucTypedPushSystem
+            (tpAlwaysAcceptScheme.toProtocol tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0))
+            (dummyAdversary 2 _ _) {0}
+            (corruptProverEnv tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
+              constProofSim tpWitnessDNo) κ) z 13)
+        (fun κ z => TypedPush.exec
+          (TypedPush.ucTypedPushSystem
+            (fnizk 1 tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)).toProtocol
+            S₀ {0}
+            (corruptProverEnv tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
+              constProofSim tpWitnessDNo) κ) z 0)) := by
+  have hsp (κ : ℕ) (s : List Bool) :
+      simProve tpWitnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0) constProofSim κ s =
+        pure (some []) := by uc_norm [simProve, constProofSim, liftNet]
+  exact not_close_fnizk_typedPush_of_hardDecision tpAlwaysAcceptScheme tpWitnessRel
+    (fun _ => 1) (fun _ => 0) (fun _ => 0) constProofSim S₀ tpWitnessDYes tpWitnessDNo
+    (fun _ => 0) (fun _ _ => 9) (fun _ _ => 5) (fun _ _ => 13) (fun _ _ => 0)
+    isValidYesDist_tpWitness isFalseNoDist_tpWitness
+    (fun κ q s => ((constProofSim_isBounded κ {1}).2 q s).of_le fun q' => by cases q' <;> simp)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (by simp [simAcceptGame, simAcceptDist, hsp, tpAlwaysAcceptScheme, tpWitnessDYes, tpWitnessDNo,
+      negligible_zero]) one_pos
+    (Filter.Eventually.of_forall fun _ => by
+      simp [PlainNIZKScheme.acceptProbOn, PlainNIZKScheme.acceptGameOn, tpAlwaysAcceptScheme,
+        tpWitnessDYes, Game.succProbability])
 
 end Cslib.Crypto.Protocols.UC

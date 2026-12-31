@@ -80,9 +80,9 @@ Scope caveats:
   against `IsPPTOn (encProd encUnary encBits) encBool` additionally requires certifying strict-PPT
   execution and a reply cap for `simProve` on both `D_yes` and `D_no`.
 - `unboundedDecideScheme_separates_lang` shows why `eps_lang` is indispensable: for every relation
-  `R`, valid `D_yes`, and false `D_no` (with `0 <= proofBound kappa`), a 0-call scheme with a
-  0-call `S_1` and a 2-call unbounded `S_0` achieves `acceptProbOn = 1`, `eps_1 = 0`, `eps_0 = 0`,
-  and `eps_lang = 1` (exact equality `1 = 0 + 1 + 0`).
+  `R`, valid `D_yes`, false `D_no`, and simulator `S_0`, a 0-call scheme with a 0-call `S_1`
+  achieves `acceptProbOn = 1`, `eps_1 = 0`, `eps_0 = 0`, and `eps_lang = 1` (exact equality
+  `1 = 0 + 1 + 0`).
 
 ## Main definitions
 
@@ -95,8 +95,8 @@ Scope caveats:
   `simAcceptGame`: simulator-extracted single-activation prover and decision distinguisher.
 * `Cslib.Crypto.Protocols.UC.honestNIZKEnv`, `corruptVerifierEnv`, `corruptProverEnv`:
   completeness, corrupted-verifier (`C = {1}`), and corrupted-prover (`C = {0}`) environments.
-* `Cslib.Crypto.Protocols.UC.unboundedDecideScheme`, `constProofSim`, `noneProofSim`,
-  `unboundedDecideSim`, `alwaysAcceptScheme`: explicit separation and tightness witnesses.
+* `Cslib.Crypto.Protocols.UC.unboundedDecideScheme`, `constProofSim`: explicit `eps_lang`
+  separation witness.
 
 ## Main results
 
@@ -190,7 +190,7 @@ structure IsPolyBounded (scheme : PlainNIZKScheme) (pP pV : Polynomial ℕ) : Pr
 
 /-- Standalone completeness game on a `(stmt, wit)` distribution `D_yes`, checking the same
 `stmtBound` and `proofBound` length guards enforced by `fnizk`. -/
-@[expose] noncomputable def acceptGameOn (scheme : PlainNIZKScheme)
+@[expose] def acceptGameOn (scheme : PlainNIZKScheme)
     (stmtBound proofBound : ℕ → ℕ)
     (D_yes : ℕ → ProbComp (List Bool × List Bool)) (κ : ℕ) : ProbComp Bool := do
   let (stmt, wit) ← D_yes κ
@@ -389,8 +389,8 @@ theorem isQueryBounded_simProve {R : ℕ → List Bool → List Bool → Bool}
 theorem isQueryBounded_simAcceptDist {R : ℕ → List Bool → List Bool → Bool}
     {stmtBound witBound proofBound : ℕ → ℕ} {scheme : PlainNIZKScheme}
     {S₁ : PlainNIZKSim} {κ tS pV : ℕ}
-    (hS : (S₁ κ {1}).IsBounded tS)
-    (hV : ∀ stmt pf, (scheme.verify κ stmt pf).IsQueryBounded pV) (stmt : List Bool) :
+    (hS : (S₁ κ {1}).IsBounded tS) (stmt : List Bool)
+    (hV : ∀ pf, (scheme.verify κ stmt pf).IsQueryBounded pV) :
     (simAcceptDist R stmtBound witBound proofBound scheme S₁ κ stmt).IsQueryBounded
       (2 * tS + pV) := by
   refine (isQueryBounded_simProve hS stmt).bind fun pf? => ?_
@@ -398,7 +398,7 @@ theorem isQueryBounded_simAcceptDist {R : ℕ → List Bool → List Bool → Bo
   · exact .pure _ _
   · dsimp only
     split_ifs
-    · exact hV stmt π
+    · exact hV π
     · exact .pure _ _
 
 /-- Composed simulator-plus-verifier decision experiment on a statement distribution `D`. -/
@@ -970,7 +970,7 @@ theorem acceptProbOn_le_of_indistinguishableWithin (scheme : PlainNIZKScheme)
       hDY hV z)
   have hbl := hlang κ (2 * tS + pV)
     (simAcceptDist R stmtBound witBound proofBound scheme S₁)
-    (isQueryBounded_simAcceptDist hS hV)
+    (fun stmt => isQueryBounded_simAcceptDist hS stmt (hV stmt))
   have hb0 := h0 κ (pDN + 2 * tS + 3) _
     (isQueryBounded_corruptProverEnv (R := R) (stmtBound := stmtBound) (witBound := witBound)
       (proofBound := proofBound) hDN hS z)
@@ -1064,46 +1064,11 @@ bounded witness existence directly via `Classical.propDecidable`. -/
     letI := Classical.propDecidable
     pure (decide (∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true))
 
-/-- Trivial always-accepting plain-model NIZK scheme (used to witness `eps_0 = 1` tightness). -/
-@[expose] def alwaysAcceptScheme : PlainNIZKScheme where
-  prove _ _ _ := pure []
-  verify _ _ _ := pure true
-
 /-- Zero-query simulator returning `.proofMsg (some [])` on `.readProof`. -/
 @[expose] def constProofSim : PlainNIZKSim := fun _ _ => {
   State := Unit
   init := pure ()
   handle q _ := match q with
-    | .inr .readProof => pure (.inr (.proofMsg (some [])), ())
-    | .inr _ => pure (.inr .ack, ())
-    | .inl _ => pure (.inl none, ()) }
-
-/-- Zero-query simulator returning `.proofMsg none` on `.readProof`. -/
-@[expose] def noneProofSim : PlainNIZKSim := fun _ _ => {
-  State := Unit
-  init := pure ()
-  handle q _ := match q with
-    | .inr .readProof => pure (.inr (.proofMsg none), ())
-    | .inr _ => pure (.inr .ack, ())
-    | .inl _ => pure (.inl none, ()) }
-
-/-- Two-query unbounded simulator that polls `fnizk` on `.deliverVerify` and settles the first
-pending verification entry using a brute-forced bounded witness if one exists. -/
-@[expose] noncomputable def unboundedDecideSim (R : ℕ → List Bool → List Bool → Bool)
-    (witBound : ℕ → ℕ) : PlainNIZKSim := fun κ _ => {
-  State := Unit
-  init := pure ()
-  handle q _ := match q with
-    | .inr .deliverVerify => do
-      let r ← queryNet (.inr .poll)
-      match r with
-      | .inr (.pending _ ((h, stmt, _) :: _)) =>
-        let wit? : Option (List Bool) :=
-          @dite _ (∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true) (Classical.propDecidable _)
-            (fun hex => some (Classical.choose hex)) (fun _ => none)
-        let _ ← queryNet (.inr (.deliverVerify h wit?))
-        return (.inr .ack, ())
-      | _ => return (.inr .ack, ())
     | .inr .readProof => pure (.inr (.proofMsg (some [])), ())
     | .inr _ => pure (.inr .ack, ())
     | .inl _ => pure (.inl none, ()) }
@@ -1114,41 +1079,21 @@ theorem constProofSim_isBounded (κ : ℕ) (C : Finset (Fin 2)) :
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q _ => ?_⟩
   rcases q with _ | (_ | _ | _) <;> exact OracleComp.IsCostBounded.pure _ 0
 
-/-- `unboundedDecideSim` makes at most `2` oracle calls per activation. -/
-theorem unboundedDecideSim_isBounded (R : ℕ → List Bool → List Bool → Bool)
-    (witBound : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
-    (unboundedDecideSim R witBound κ C).IsBounded 2 := by
-  refine ⟨OracleComp.IsCostBounded.pure _ 2, fun q _ => ?_⟩
-  rcases q with _ | (_ | _ | _) <;> try exact OracleComp.IsCostBounded.pure _ 2
-  dsimp only [unboundedDecideSim, StateT.run]
-  rw [show (2 : ℕ) = 1 + 1 from rfl]
-  refine (OracleComp.IsCostBounded.query _).bind fun r => ?_
-  cases r with
-  | inl _ => exact OracleComp.IsCostBounded.pure _ 1
-  | inr rb =>
-    cases rb with
-    | pending proveReqs verifyReqs =>
-      cases verifyReqs with
-      | nil => exact OracleComp.IsCostBounded.pure _ 1
-      | cons hd tl => exact (OracleComp.IsCostBounded.query _).bind_pure
-    | _ => exact OracleComp.IsCostBounded.pure _ 1
-
 private theorem simProve_constProofSim (R : ℕ → List Bool → List Bool → Bool)
     (stmtBound witBound proofBound : ℕ → ℕ) (κ : ℕ) (stmt : List Bool) :
     simProve R stmtBound witBound proofBound constProofSim κ stmt = pure (some []) := by
   uc_norm [simProve, constProofSim, liftNet]
 
 /-- **Necessity of `eps_lang` (and exact `1 = 0 + 1 + 0` tightness):** for **every** relation `R`,
-length bounds with `0 <= proofBound kappa`, valid yes-distribution `D_yes`, and false
-no-distribution `D_no`, `unboundedDecideScheme` with `constProofSim` (`0` calls) and
-`unboundedDecideSim` (`2` calls) achieves `acceptProbOn = 1`, `adv_1 = 0`, `adv_0 = 0`, and
-`adv_lang = 1`. Thus the `eps_lang` term in `acceptProbOn_le_add_advantages` cannot be omitted in
-the unbounded-computation call-bounded model. -/
+length bounds, valid yes-distribution `D_yes`, false no-distribution `D_no`, and simulator
+`S_0 : PlainNIZKSim`, `unboundedDecideScheme` with `constProofSim` (`0` calls) achieves
+`acceptProbOn = 1`, `adv_1 = 0`, `adv_0 = 0`, and `adv_lang = 1`. Thus the `eps_lang` term in
+`acceptProbOn_le_add_advantages` cannot be omitted in the unbounded-computation call-bounded
+model. -/
 theorem unboundedDecideScheme_separates_lang (R : ℕ → List Bool → List Bool → Bool)
-    (stmtBound witBound proofBound : ℕ → ℕ)
+    (stmtBound witBound proofBound : ℕ → ℕ) (S₀ : PlainNIZKSim)
     (D_yes : ℕ → ProbComp (List Bool × List Bool)) (D_no : ℕ → ProbComp (List Bool))
     (κ : ℕ) (z₁ z₀ : List Bool)
-    (hpf : 0 ≤ proofBound κ)
     (hYes : IsValidYesDist R stmtBound witBound D_yes κ)
     (hNo : IsFalseNoDist R witBound D_no κ) :
     (unboundedDecideScheme R witBound).acceptProbOn stmtBound proofBound D_yes κ = 1 ∧
@@ -1164,7 +1109,7 @@ theorem unboundedDecideScheme_separates_lang (R : ℕ → List Bool → List Boo
           constProofSim D_no κ).eval = 1 ∧
       advantage ((unboundedDecideScheme R witBound).toProtocol R stmtBound witBound proofBound)
         (fnizk 1 R stmtBound witBound proofBound).toProtocol
-        (dummyAdversary 2 _ _) (unboundedDecideSim R witBound) {0}
+        (dummyAdversary 2 _ _) S₀ {0}
         (corruptProverEnv R stmtBound witBound proofBound constProofSim D_no) κ z₀ = 0 := by
   let S := unboundedDecideScheme R witBound
   have hacc : (S.acceptGameOn stmtBound proofBound D_yes κ).eval = PMF.pure true := by
@@ -1172,14 +1117,14 @@ theorem unboundedDecideScheme_separates_lang (R : ℕ → List Bool → List Boo
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨stmt, wit⟩ hmem => ?_
     obtain ⟨hs, hw, hR⟩ := hYes (stmt, wit) hmem
     have hex : ∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true := ⟨wit, hw, hR⟩
-    simp [hs, hpf, hex]
+    simp [hs, hex]
   have hsimY : (simAcceptGame R stmtBound witBound proofBound S constProofSim
       (fun k => Prod.fst <$> D_yes k) κ).eval = PMF.pure true := by
     uc_norm [simAcceptGame, simAcceptDist, simProve_constProofSim, S, unboundedDecideScheme]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨stmt, wit⟩ hmem => ?_
     obtain ⟨hs, hw, hR⟩ := hYes (stmt, wit) hmem
     have hex : ∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true := ⟨wit, hw, hR⟩
-    simp [hs, hpf, hex]
+    simp [hs, hex]
   have hsimN : (simAcceptGame R stmtBound witBound proofBound S constProofSim D_no κ).eval =
       PMF.pure false := by
     uc_norm [simAcceptGame, simAcceptDist, simProve_constProofSim, S, unboundedDecideScheme]
@@ -1198,9 +1143,23 @@ theorem unboundedDecideScheme_separates_lang (R : ℕ → List Bool → List Boo
   · rw [advantage,
       exec_real_corruptProverEnv_eq S R stmtBound witBound proofBound constProofSim D_no κ z₀,
       eval_exec_fnizk_corruptProverEnv_eq_pure_false R stmtBound witBound proofBound constProofSim
-        (unboundedDecideSim R witBound) D_no κ z₀ hNo, hsimN, Game.advantage_self]
+        S₀ D_no κ z₀ hNo, hsimN, Game.advantage_self]
 
 /-! ### Closed non-vacuous witnesses -/
+
+/-- Trivial always-accepting plain-model NIZK scheme (used to witness `eps_0 = 1` tightness). -/
+private def alwaysAcceptScheme : PlainNIZKScheme where
+  prove _ _ _ := pure []
+  verify _ _ _ := pure true
+
+/-- Zero-query simulator returning `.proofMsg none` on `.readProof`. -/
+private def noneProofSim : PlainNIZKSim := fun _ _ => {
+  State := Unit
+  init := pure ()
+  handle q _ := match q with
+    | .inr .readProof => pure (.inr (.proofMsg none), ())
+    | .inr _ => pure (.inr .ack, ())
+    | .inl _ => pure (.inl none, ()) }
 
 /-- Closed sample relation accepting only `(stmt = [true], wit = [])`. -/
 private def witnessRel (_ : ℕ) (stmt wit : List Bool) : Bool :=
@@ -1226,7 +1185,7 @@ private theorem isFalseNoDist_witness (κ : ℕ) :
 
 /-- Closed non-vacuous witness of `unboundedDecideScheme_separates_lang` and
 `acceptProbOn_le_add_advantages` showing exact equality `1 = 0 + 1 + 0`. -/
-example (κ : ℕ) :
+example (S₀ : PlainNIZKSim) (κ : ℕ) :
     (unboundedDecideScheme witnessRel (fun _ => 0)).acceptProbOn
         (fun _ => 1) (fun _ => 0) witnessDYes κ = 1 ∧
       advantage ((unboundedDecideScheme witnessRel (fun _ => 0)).toProtocol
@@ -1244,11 +1203,11 @@ example (κ : ℕ) :
       advantage ((unboundedDecideScheme witnessRel (fun _ => 0)).toProtocol
           witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0))
         (fnizk 1 witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)).toProtocol
-        (dummyAdversary 2 _ _) (unboundedDecideSim witnessRel (fun _ => 0)) {0}
+        (dummyAdversary 2 _ _) S₀ {0}
         (corruptProverEnv witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
           constProofSim witnessDNo) κ [] = 0 :=
-  unboundedDecideScheme_separates_lang witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
-    witnessDYes witnessDNo κ [] [] (Nat.le_refl 0)
+  unboundedDecideScheme_separates_lang witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0) S₀
+    witnessDYes witnessDNo κ [] []
     (isValidYesDist_witness κ) (isFalseNoDist_witness κ)
 
 /-- Closed non-vacuous witness showing exact `1 = 0 + 0 + 1` tightness for `eps_0`
@@ -1292,7 +1251,7 @@ example (S₀ : PlainNIZKSim) (κ : ℕ) :
 
 /-- Closed non-vacuous witness showing exact `1 = 1 + 0 + 0` tightness for `eps_1`
 (`noneProofSim` fails corrupted-verifier emulation). -/
-example (κ : ℕ) :
+example (S₀ : PlainNIZKSim) (κ : ℕ) :
     (unboundedDecideScheme witnessRel (fun _ => 0)).acceptProbOn
         (fun _ => 1) (fun _ => 0) witnessDYes κ = 1 ∧
       advantage ((unboundedDecideScheme witnessRel (fun _ => 0)).toProtocol
@@ -1310,7 +1269,7 @@ example (κ : ℕ) :
       advantage ((unboundedDecideScheme witnessRel (fun _ => 0)).toProtocol
           witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0))
         (fnizk 1 witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)).toProtocol
-        (dummyAdversary 2 _ _) (unboundedDecideSim witnessRel (fun _ => 0)) {0}
+        (dummyAdversary 2 _ _) S₀ {0}
         (corruptProverEnv witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
           noneProofSim witnessDNo) κ [] = 0 := by
   have hsp (k : ℕ) (s : List Bool) :
@@ -1341,14 +1300,14 @@ example (κ : ℕ) :
 /-- Closed non-vacuous witness instantiating `acceptProbOn_le_of_indistinguishableWithin` on
 `witnessRel`, `witnessDYes`, and `witnessDNo` (with trivial error ceiling `1` for all three
 unconstrained games). -/
-example (κ : ℕ) :
+example (S₀ : PlainNIZKSim) (κ : ℕ) :
     (unboundedDecideScheme witnessRel (fun _ => 0)).acceptProbOn
         (fun _ => 1) (fun _ => 0) witnessDYes κ ≤
       (1 : ℝ≥0) + 1 + 1 :=
   acceptProbOn_le_of_indistinguishableWithin
     (unboundedDecideScheme witnessRel (fun _ => 0))
     witnessRel (fun _ => 1) (fun _ => 0) (fun _ => 0)
-    constProofSim (unboundedDecideSim witnessRel (fun _ => 0))
+    constProofSim S₀
     witnessDYes witnessDNo (κ := κ) (pDY := 0) (pDN := 0) (pV := 0) (tS := 0) []
     (isValidYesDist_witness κ) (isFalseNoDist_witness κ)
     (.pure _ 0) (.pure _ 0) (fun _ _ => .pure _ 0) (constProofSim_isBounded κ {1})

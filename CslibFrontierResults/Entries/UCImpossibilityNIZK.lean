@@ -39,7 +39,6 @@ register_result "uc-impossibility-nizk" where
     Cslib.Crypto.Protocols.UC.acceptProbOn_le_of_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.not_emulatesOn_fnizk_of_hardDecision,
     Cslib.Crypto.Protocols.UC.constProofSim_isBounded,
-    Cslib.Crypto.Protocols.UC.unboundedDecideSim_isBounded,
     Cslib.Crypto.Protocols.UC.unboundedDecideScheme_separates_lang
   ]
   review := .recorded
@@ -65,8 +64,8 @@ register_result "uc-impossibility-nizk" where
     language indistinguishability against `IsPPTOn` additionally requires certifying strict-PPT \
     execution and reply caps for `simProve` on both `D_yes` and `D_no`). \
     `unboundedDecideScheme_separates_lang` shows necessity and exact tightness (`1 = 0 + 1 + 0`) \
-    of `eps_lang` against unbounded simulators for every relation `R` with `0 <= proofBound \
-    kappa`."
+    of `eps_lang` against unbounded simulators for every relation `R`, length bounds, and \
+    simulator `S_0`."
 
 register_result "uc-impossibility-nizk-typedpush" where
   title := "Statically typed `UC.TypedPush` lift of the plain-model UC NIZK impossibility \
