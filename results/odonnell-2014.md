@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 102 | 0 | 18 | 0 | 16 | **75.0%** | 68.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 190 | 7 | 44 | 0 | 59 | **65.7%** | 63.8% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 172 | 7 | 28 | 1 | 117 | **55.1%** | 40.7% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **512** | **15** | **94** | **1** | **205** | **63.7%** | **50.6%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 174 | 7 | 27 | 1 | 116 | **55.7%** | 41.1% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **514** | **15** | **93** | **1** | **204** | **64.0%** | **50.8%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 65 | 5 | 1 | 1 | 5 | **90.9%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 31 | 1 | 12 | 0 | 20 | **50.0%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 33 | 1 | 11 | 0 | 19 | **53.1%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **70 covered** (90.9% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **32 covered** (50.0% of formalizable; 31 direct, 1 source corrected), 12 partial, 20 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **34 covered** (53.1% of formalizable; 33 direct, 1 source corrected), 11 partial, 19 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -662,9 +662,9 @@ Audited 84 items (64 formalizable, 20 not reusable): **32 covered** (50.0% of fo
 | Ex. 7.8, 3-query AND-homomorphism dictator test | Exercise | 196 | **Covered.** `Cslib.BitString.andHomTest`, `Cslib.BitString.acceptProb_andHomTest_parityOn`, `Cslib.BitString.acceptProb_andHomTest_parityOn_le`, `Cslib.BitString.expect_andHom_parityOn_le`, `Cslib.BitString.acceptProb_andHomTest_le_add_two_mul_hammingDist`, `Cslib.BitString.oddBlrPlusAndHomTest`, and `Cslib.BitString.isLocalTester_oddBlrPlusAndHomTest` in [PropertyTesting/LocalTesterExercises.lean](../CslibFrontier/Computability/PropertyTesting/LocalTesterExercises.lean) (registered `odonnell-and-homomorphism-dictator-tester`). |
 | Ex. 7.9, Optimize rejection rate constant in Theorem 7.7 | Exercise | 196 | **Not reusable.** Open-ended constant-tuning exercise without a single fixed target theorem. |
 | Ex. 7.10, (α, β)-approximation vs (α, β)-distinguishing and search-to-decision | Exercise | 196 | **Not located.** Equivalence between `(α, β)`-approximation and distinguishing for CSPs is not located. |
-| Ex. 7.11, Splitting wide CNF clauses into width-3 / exact-width-3 clauses | Exercise | 196 | **Partial.** `Cslib.Complexity.polyTimeReducible_SAT_ThreeSAT` in [Problems/ThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ThreeSAT.lean) and `Cslib.Complexity.ExactThreeSAT.padClause` / `Cslib.Complexity.toExactThreeSAT` in [Problems/ExactThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ExactThreeSAT.lean) formalize 3-CNF and exact-3-CNF reductions, without Exercise 7.11(a)'s explicit `(w - 2)s` clause and `(w - 3)s` auxiliary-variable bounds, and `padClause` repeats literals rather than enforcing distinct variables per clause (Definition 7.24). |
+| Ex. 7.11, Splitting wide CNF clauses into width-3 / exact-width-3 clauses | Exercise | 196 | **Covered.** `Cslib.Logic.PL.CNF.length_to3CNF_le_of_width`, `CNF.card_auxVars_to3CNF_le`, `CNF.exists_widthThree_equiv` (part (a): at most `(w - 2) * s` clauses and `(w - 3) * s` auxiliary variables), `CNF.toExactThreeDistinct`, `CNF.isExactThreeDistinct_toExactThreeDistinct`, `CNF.length_toExactThreeDistinct_le`, `CNF.exists_exactThreeDistinct_equiv`, and `CNF.isPolyTime_toExactThreeDistinct` (part (b): exact width `3` with three distinct variables per clause, at most `(w - 2) * s + 7 * s` clauses, and `(w - 3) * s + 3` auxiliary variables) in [CNF/ExactThreeSplit.lean](../CslibFrontier/Logics/Propositional/CNF/ExactThreeSplit.lean), together with binary-encoded `Cslib.Complexity.toExactThreeDistinctNat` and `polyTimeReducible_SAT_EUThreeSAT_of_exactThreeSplit` in [Problems/TseitinThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/TseitinThreeSAT.lean) (registered `odonnell-exact-three-cnf-split`). |
 | Ex. 7.12, Reducing an r-query PCPP reduction to a 3-query 3-OR PCPP reduction | Exercise | 197 | **Not located.** Generic query-reduction transformation for PCPP reductions is not located. |
-| Ex. 7.13, Tseitin circuit-to-3CNF reduction and NP-hardness of (1,1)-Max-3-Sat | Exercise | 197 | **Not located.** Direct Circuit-SAT to 3CNF Tseitin reduction is not located in this exact form (Cook–Levin `ThreeSAT_npComplete` goes via TMSAT/tableaux). |
+| Ex. 7.13, Tseitin circuit-to-3CNF reduction and NP-hardness of (1,1)-Max-3-Sat | Exercise | 197 | **Covered.** `Cslib.Complexity.circuitToThreeSAT`, `computableInPolyTime_circuitToThreeSAT`, `polyTimeReducible_CircuitSAT_ThreeSAT` (part (a), building on `Cslib.Circuits.Boolean.tseitinSatCNF` in [Boolean/Tseitin.lean](../CslibFrontier/Computability/Circuit/Boolean/Tseitin.lean) and [Boolean/Tseitin/PolyTime.lean](../CslibFrontier/Computability/Circuit/Boolean/Tseitin/PolyTime.lean)), `CircuitSAT_mem_P_of_threeSAT_mem_P`, `ThreeSAT_mem_P_of_search`, `CircuitSAT_mem_P_of_threeSAT_search` (part (b), together with `CircuitSAT_npHard` giving `ThreeSAT_npHard`), and `circuitToEUThreeSAT`, `polyTimeReducible_CircuitSAT_EUThreeSAT`, `EUThreeSAT_mem_P_of_search`, `CircuitSAT_mem_P_of_EUThreeSAT_search`, `polyTimeReducible_CircuitSAT_ThreeColoring` (part (c), covering both Max-E3-Sat via Exercise 7.11(b) and Max-3-Coloring in Theorem 7.33 alongside `EUThreeSAT_npHard` and `ThreeColoring_npHard`) in [Problems/TseitinThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/TseitinThreeSAT.lean) (registered `odonnell-tseitin-circuit-to-3cnf`). |
 | Ex. 7.14, Efficient (1, 1)-approximation (2-coloring) algorithm for Max-Cut | Exercise | 197 | **Not located.** Polynomial-time bipartite-graph 2-coloring algorithm for exact Max-Cut is not located. |
 | Ex. 7.15, 3-query local tester for linear/affine subspace character classes | Exercise | 197 | **Not located.** Subspace-projected BLR tester is not located. |
 | Ex. 7.16, 3-query length-2^n PCPP for any affine subspace | Exercise | 197 | **Not located.** Hadamard-based PCPP for affine subspaces is not located. |
