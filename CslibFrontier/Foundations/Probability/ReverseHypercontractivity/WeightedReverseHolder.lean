@@ -29,7 +29,7 @@ This module develops generalized `L^p` power means for arbitrary real exponents 
 negative exponents and the geometric mean at `p = 0`) over general probability measures (`lpMean`)
 and finite discrete probability distributions (`finLpMean`), following Sections 1.2 and 5 of
 Mossel, Oleszkiewicz, and Sen [MosselOleszkiewiczSen2013] (arXiv:1108.1210v5, Definitions 1.1-1.2
-on p. 3 and Lemmas 5.1-5.2 on p. 13).
+on p. 3 and Lemma 5.2 on p. 13; reverse Minkowski used in Lemma 5.4, p. 14).
 
 For a probability measure `μ`, `lpMean μ p f` is `(∫ x, |f x| ^ p ∂μ) ^ p⁻¹` when `p ≠ 0`, and the
 geometric mean `Real.exp (∫ x, Real.log (f x) ∂μ)` when `p = 0`. For a finite distribution
@@ -63,7 +63,7 @@ Mathlib's `Real.conjExponent` (`p / (p - 1)`, with `0' = 0`), supplemented here 
   `Cslib.Probability.ReverseHypercontractivity.finLpMean_add_ge`,
   `Cslib.Probability.ReverseHypercontractivity.finLpMean_finLpMean_le`: reverse Minkowski
   inequalities and the mixed-norm swap inequality for `q ≤ p` [MosselOleszkiewiczSen2013,
-  Lemmas 5.1 and 5.4, pp. 13-14].
+  Section 5, pp. 13-14; proof of Lemma 5.4].
 * `Cslib.Probability.ReverseHypercontractivity.continuous_finLpMean`: continuity of
   `p ↦ finLpMean μ p f` across `p = 0` for positive `f`.
 
@@ -92,9 +92,8 @@ theorem conjExponent_zero : Real.conjExponent 0 = 0 := by simp [Real.conjExponen
 @[simp, scoped grind =]
 theorem conjExponent_involutive {p : ℝ} (hp : p ≠ 1) :
     Real.conjExponent (Real.conjExponent p) = p := by
-  have hp1 : p - 1 ≠ 0 := sub_ne_zero.mpr hp
   simp only [Real.conjExponent]
-  field_simp [hp1]
+  field_simp [sub_ne_zero.mpr hp]
   ring
 
 /-- Reciprocal sum `p⁻¹ + (Real.conjExponent p)⁻¹ = 1` for `p ≠ 0, 1`. -/
@@ -107,10 +106,8 @@ theorem inv_add_inv_conjExponent {p : ℝ} (hp0 : p ≠ 0) (hp1 : p ≠ 1) :
 
 /-- Reflection identity `1 - Real.conjExponent p = (1 - p)⁻¹` for `p ≠ 1`. -/
 theorem one_sub_conjExponent {p : ℝ} (hp1 : p ≠ 1) : 1 - Real.conjExponent p = (1 - p)⁻¹ := by
-  have h1 : p - 1 ≠ 0 := sub_ne_zero.mpr hp1
-  have h2 : 1 - p ≠ 0 := sub_ne_zero.mpr hp1.symm
   simp only [Real.conjExponent]
-  field_simp [h1, h2]
+  field_simp [sub_ne_zero.mpr hp1, sub_ne_zero.mpr hp1.symm]
   ring
 
 /-- For `p ≠ 1`, the Hölder conjugate `Real.conjExponent p` is not equal to `1`. -/
@@ -214,12 +211,13 @@ theorem lpMean_two (μ : Measure α) (f : α → ℝ) : lpMean μ 2 f = √(∫ 
 theorem lpMean_two_sq (μ : Measure α) (f : α → ℝ) : lpMean μ 2 f ^ 2 = ∫ x, f x ^ 2 ∂μ := by
   rw [lpMean_two, Real.sq_sqrt (integral_nonneg fun _ => sq_nonneg _)]
 
-/-- For `p ≠ 0`, `lpMean` of a measurable indicator is its measure to the power `p⁻¹`. -/
-theorem lpMean_indicator_one (μ : Measure α) {p : ℝ} (hp : p ≠ 0) {A : Set α}
-    (hA : MeasurableSet A) : lpMean μ p (A.indicator 1) = (μ.real A) ^ p⁻¹ := by
+/-- For `0 < p`, `lpMean` of a measurable indicator of finite measure is its measure to the power
+`p⁻¹`. -/
+theorem lpMean_indicator_one (μ : Measure α) {p : ℝ} (hp : 0 < p) {A : Set α}
+    (hA : MeasurableSet A) (_ : μ A ≠ ⊤) : lpMean μ p (A.indicator 1) = (μ.real A) ^ p⁻¹ := by
   have h (x : α) : |A.indicator (1 : α → ℝ) x| ^ p = A.indicator (1 : α → ℝ) x := by
-    by_cases hx : x ∈ A <;> simp [hx, Real.zero_rpow hp]
-  rw [lpMean_of_ne_zero μ hp]
+    by_cases hx : x ∈ A <;> simp [hx, Real.zero_rpow hp.ne']
+  rw [lpMean_of_ne_zero μ hp.ne']
   simp only [h, integral_indicator_one hA]
 
 /-- Positive homogeneity `lpMean μ p (c * f) = c * lpMean μ p f` for `c > 0` and any `p ∈ ℝ`. -/
@@ -265,26 +263,29 @@ theorem lpMean_neg_inv (μ : Measure α) (p : ℝ) {f : α → ℝ} (hf : ∀ x,
       funext fun x => by rw [Real.inv_rpow (hf x).le, Real.rpow_neg (hf x).le, inv_inv]
     rw [hpow, inv_neg, Real.rpow_neg (integral_nonneg fun x => Real.rpow_nonneg (hf x).le p)]
 
-/-- `lpMean μ p f` is strictly positive whenever `∫ |f|^p dμ > 0` (for `p ≠ 0`). -/
-theorem lpMean_pos (μ : Measure α) (p : ℝ) {f : α → ℝ}
-    (hint : p ≠ 0 → 0 < ∫ x, |f x| ^ p ∂μ) : 0 < lpMean μ p f := by
+/-- For `p ≠ 0`, `lpMean μ p f` is strictly positive whenever `∫ |f|^p dμ > 0`. -/
+theorem lpMean_pos (μ : Measure α) {p : ℝ} (hp : p ≠ 0) {f : α → ℝ}
+    (hint : 0 < ∫ x, |f x| ^ p ∂μ) : 0 < lpMean μ p f := by
+  rw [lpMean_of_ne_zero μ hp]
+  exact Real.rpow_pos_of_pos hint _
+
+/-- `lpMean μ p f` is strictly positive for strictly positive `f` under a probability measure
+(with `log f` integrable at `p = 0` and `f ^ p` integrable for `p ≠ 0`). -/
+theorem lpMean_pos_of_pos (μ : Measure α) [IsProbabilityMeasure μ] (p : ℝ)
+    {f : α → ℝ} (hf : ∀ x, 0 < f x)
+    (hlog : p = 0 → Integrable (fun x => Real.log (f x)) μ)
+    (hfp : p ≠ 0 → Integrable (fun x => f x ^ p) μ) :
+    0 < lpMean μ p f := by
   by_cases hp : p = 0
   · subst hp
     rw [lpMean_zero]
     exact Real.exp_pos _
-  · rw [lpMean_of_ne_zero μ hp]
-    exact Real.rpow_pos_of_pos (hint hp) _
-
-/-- `lpMean μ r f` is strictly positive for strictly positive `f` under a probability measure. -/
-private theorem lpMean_pos_of_pos (μ : Measure α) [IsProbabilityMeasure μ] (r : ℝ)
-    {f : α → ℝ} (hf : ∀ x, 0 < f x) (hfr : r ≠ 0 → Integrable (fun x => f x ^ r) μ) :
-    0 < lpMean μ r f := by
-  refine lpMean_pos μ r fun hr => ?_
-  simp only [abs_of_pos (hf _)]
-  rw [integral_pos_iff_support_of_nonneg (fun x => Real.rpow_nonneg (hf x).le r) (hfr hr)]
-  have hsupp : Function.support (fun x => f x ^ r) = Set.univ :=
-    Set.eq_univ_of_forall fun x => (Real.rpow_pos_of_pos (hf x) r).ne'
-  simp [hsupp]
+  · refine lpMean_pos μ hp ?_
+    simp only [abs_of_pos (hf _)]
+    rw [integral_pos_iff_support_of_nonneg (fun x => Real.rpow_nonneg (hf x).le p) (hfp hp)]
+    have hsupp : Function.support (fun x => f x ^ p) = Set.univ :=
+      Set.eq_univ_of_forall fun x => (Real.rpow_pos_of_pos (hf x) p).ne'
+    simp [hsupp]
 
 /-- Pointwise monotonicity of `lpMean` for positive functions and any real exponent `p`. -/
 theorem lpMean_mono (μ : Measure α) (p : ℝ) {f g : α → ℝ}
@@ -391,7 +392,7 @@ theorem lpMean_zero_le_of_pos (μ : Measure α) [IsProbabilityMeasure μ] {q : �
     (hfq : Integrable (fun x => f x ^ q) μ) :
     lpMean μ 0 f ≤ lpMean μ q f := by
   set A := lpMean μ q f
-  have hApos : 0 < A := lpMean_pos_of_pos μ q hf fun _ => hfq
+  have hApos : 0 < A := lpMean_pos_of_pos μ q hf (fun h => absurd h hq.ne') fun _ => hfq
   have hAq : ∫ x, f x ^ q ∂μ = A ^ q := by
     simpa only [abs_of_pos (hf _)] using (lpMean_rpow μ hq.ne' f).symm
   have hpt : ∀ x, q * (Real.log (f x) - Real.log A) ≤ (f x / A) ^ q - 1 := fun x => by
@@ -399,10 +400,9 @@ theorem lpMean_zero_le_of_pos (μ : Measure α) [IsProbabilityMeasure μ] {q : �
     rwa [Real.log_rpow (div_pos (hf x) hApos), Real.log_div (hf x).ne' hApos.ne'] at h
   have hdiv_q : Integrable (fun x => (f x / A) ^ q) μ := by
     simpa only [Real.div_rpow (hf _).le hApos.le] using hfq.div_const (A ^ q)
-  have hlhs : Integrable (fun x => q * (Real.log (f x) - Real.log A)) μ :=
-    (hlog.sub (integrable_const _)).const_mul q
-  have hrhs : Integrable (fun x => (f x / A) ^ q - 1) μ := hdiv_q.sub (integrable_const _)
-  have hint := integral_mono hlhs hrhs hpt
+  have hint := integral_mono ((hlog.sub (integrable_const _)).const_mul q)
+    (hdiv_q.sub (integrable_const _)) hpt
+  dsimp only [Pi.sub_apply] at hint
   rw [integral_const_mul, integral_sub hlog (integrable_const _), integral_sub hdiv_q
     (integrable_const _), integral_const, integral_const, probReal_univ, one_smul, one_smul]
     at hint
@@ -426,7 +426,7 @@ theorem lpMean_le_lpMean_of_le (μ : Measure α) [IsProbabilityMeasure μ] {p q 
     funext fun x => by rw [Real.inv_rpow (hf x).le, Real.rpow_neg (hf x).le, inv_inv]
   rcases lt_trichotomy p 0 with hpneg | rfl | hppos
   · have hfp' := hfp hpneg
-    have hApos : 0 < lpMean μ p f := lpMean_pos_of_pos μ p hf fun _ => hfp'
+    have hApos := lpMean_pos_of_pos μ p hf (fun h => absurd h hpneg.ne) fun _ => hfp'
     rcases lt_trichotomy q 0 with hqneg | rfl | hqpos
     · have hfq' : Integrable (fun x => f x ^ q) μ := by
         simpa only [hinv_pow] using integrable_rpow_of_pos_le μ (neg_pos.mpr hqneg) (neg_le_neg hpq)
@@ -434,18 +434,18 @@ theorem lpMean_le_lpMean_of_le (μ : Measure α) [IsProbabilityMeasure μ] {p q 
       have h := lpMean_le_lpMean_of_pos_le μ (neg_pos.mpr hqneg) (neg_le_neg hpq)
         (fun x => (inv_pos.mpr (hf x)).le) (by simpa only [hinv_pow] using hfp')
       rw [lpMean_neg_inv μ q hf, lpMean_neg_inv μ p hf] at h
-      exact (inv_le_inv₀ (lpMean_pos_of_pos μ q hf fun _ => hfq') hApos).mp h
+      exact (inv_le_inv₀ (lpMean_pos_of_pos μ q hf (by simp [hqneg.ne]) fun _ => hfq') hApos).mp h
     · have hlog_inv : Integrable (fun x => Real.log (f x)⁻¹) μ := by
         simpa only [Real.log_inv] using
           (show Integrable (fun x => -Real.log (f x)) μ from (hlog (Or.inr rfl)).neg)
       have h := lpMean_zero_le_of_pos μ (neg_pos.mpr hpneg) (fun x => inv_pos.mpr (hf x)) hlog_inv
         (by simpa only [hinv_pow] using hfp')
       rw [← neg_zero, lpMean_neg_inv μ 0 hf, lpMean_neg_inv μ p hf] at h
-      exact (inv_le_inv₀ (lpMean_pos μ 0 fun h => absurd rfl h) hApos).mp h
+      exact (inv_le_inv₀ (lpMean_pos_of_pos μ 0 hf (fun _ => hlog (.inr rfl)) (by simp)) hApos).mp h
     · have hfq' := hfq hqpos
       set A := lpMean μ p f
       set B := lpMean μ q f
-      have hBpos : 0 < B := lpMean_pos_of_pos μ q hf fun _ => hfq'
+      have hBpos : 0 < B := lpMean_pos_of_pos μ q hf (fun h => absurd h hqpos.ne') fun _ => hfq'
       have hAp : ∫ x, f x ^ p ∂μ = A ^ p := by
         simpa only [abs_of_pos (hf _)] using (lpMean_rpow μ hpneg.ne f).symm
       have hBq : ∫ x, f x ^ q ∂μ = B ^ q := by
@@ -496,14 +496,12 @@ theorem lpMean_mul_lpMean_le_integral_mul_of_pos (μ : Measure α) {p : ℝ}
     lpMean μ p f * lpMean μ (Real.conjExponent p) g ≤ ∫ x, f x * g x ∂μ := by
   set p' := Real.conjExponent p
   have hp'0 : p' ≠ 0 := conjExponent_ne_zero hp0.ne' hp1.ne
-  by_cases hA : lpMean μ p f = 0
-  · rw [hA, zero_mul]
+  rcases (lpMean_nonneg μ p f).eq_or_lt with hA | hApos
+  · rw [← hA, zero_mul]
     exact integral_nonneg fun x => mul_nonneg (hf x) (hg x).le
-  by_cases hB : lpMean μ p' g = 0
-  · rw [hB, mul_zero]
+  rcases (lpMean_nonneg μ p' g).eq_or_lt with hB | hBpos
+  · rw [← hB, mul_zero]
     exact integral_nonneg fun x => mul_nonneg (hf x) (hg x).le
-  have hApos : 0 < lpMean μ p f := lt_of_le_of_ne (lpMean_nonneg μ p f) (Ne.symm hA)
-  have hBpos : 0 < lpMean μ p' g := lt_of_le_of_ne (lpMean_nonneg μ p' g) (Ne.symm hB)
   set A := lpMean μ p f
   set B := lpMean μ p' g
   have hAp : ∫ x, f x ^ p ∂μ = A ^ p := by
@@ -532,9 +530,8 @@ theorem lpMean_mul_lpMean_le_integral_mul_of_pos (μ : Measure α) {p : ℝ}
   have h3 : Integrable (fun x => (1 - p) * (g x / B) ^ p') μ := by
     simpa only [Real.div_rpow (hg _).le hBpos.le] using
       (hgp'.div_const (B ^ p')).const_mul (1 - p)
-  have h23 : Integrable (fun x => p * ((f x * g x) / (A * B)) + (1 - p) * (g x / B) ^ p') μ :=
-    h2.add h3
-  have hint := integral_mono h1 h23 hpt
+  have hint := integral_mono h1 (h2.add h3) hpt
+  dsimp only [Pi.add_apply] at hint
   rw [integral_add h2 h3, integral_const_mul, integral_const_mul, integral_div] at hint
   have hA_one : ∫ x, (f x / A) ^ p ∂μ = 1 := by
     simp only [Real.div_rpow (hf _) hApos.le, integral_div, hAp,
@@ -685,12 +682,9 @@ private theorem expect_pos_of_pos (μ : FinDist ℝ α) {f : α → ℝ} (hf : �
 /-- `finLpMean` of a strictly positive function is strictly positive for every `p ∈ ℝ`. -/
 theorem finLpMean_pos (μ : FinDist ℝ α) (p : ℝ) {f : α → ℝ} (hf : ∀ x, 0 < f x) :
     0 < finLpMean μ p f := by
-  by_cases hp : p = 0
-  · subst hp
-    rw [finLpMean_zero]
-    exact Real.exp_pos _
-  · rw [finLpMean_of_nonneg μ hp fun x => (hf x).le]
-    exact Real.rpow_pos_of_pos (expect_pos_of_pos μ fun x => Real.rpow_pos_of_pos (hf x) p) _
+  let _ : MeasurableSpace α := ⊤
+  rw [← lpMean_toPMF_toMeasure_eq_finLpMean]
+  exact lpMean_pos_of_pos _ p hf (fun _ => Integrable.of_finite) (fun _ => Integrable.of_finite)
 
 /-- `finLpMean` of a positive constant is that constant. -/
 @[simp]
@@ -712,14 +706,17 @@ theorem finLpMean_rpow (μ : FinDist ℝ α) {p : ℝ} (hp : p ≠ 0) (f : α �
   let _ : MeasurableSpace α := ⊤
   rw [← lpMean_toPMF_toMeasure_eq_finLpMean, lpMean_rpow _ hp, integral_toPMF_toMeasure]
 
-/-- For `p ≠ 0`, `finLpMean` of a set indicator is its probability to the power `p⁻¹`. -/
-theorem finLpMean_indicator_one (μ : FinDist ℝ α) {p : ℝ} (hp : p ≠ 0) (A : Set α) :
+/-- For `0 < p`, `finLpMean` of a set indicator is its probability to the power `p⁻¹`. -/
+theorem finLpMean_indicator_one (μ : FinDist ℝ α) {p : ℝ} (hp : 0 < p) (A : Set α) :
     finLpMean μ p (A.indicator 1) = (μ.prob (· ∈ A)) ^ p⁻¹ := by
   classical
-  have h (x : α) : |A.indicator (1 : α → ℝ) x| ^ p = if x ∈ A then (1 : ℝ) else 0 := by
-    by_cases hx : x ∈ A <;> simp [hx, Real.zero_rpow hp]
-  rw [finLpMean_of_ne_zero μ hp, μ.prob_eq_expect_ite (· ∈ A)]
-  simp only [h]
+  let _ : MeasurableSpace α := ⊤
+  rw [← lpMean_toPMF_toMeasure_eq_finLpMean,
+    lpMean_indicator_one _ hp (show MeasurableSet A from trivial) (measure_ne_top _ A)]
+  congr 1
+  rw [← integral_indicator_one (show MeasurableSet A from trivial), integral_toPMF_toMeasure,
+    μ.prob_eq_expect_ite (· ∈ A)]
+  exact μ.expect_congr fun x => by by_cases hx : x ∈ A <;> simp [hx]
 
 /-- Positive homogeneity `finLpMean μ p (c * f) = c * finLpMean μ p f` for `c > 0`, `f > 0`. -/
 theorem finLpMean_const_mul_of_pos (μ : FinDist ℝ α) (p : ℝ) {c : ℝ} (hc : 0 < c) {f : α → ℝ}
@@ -775,17 +772,11 @@ theorem tendsto_finLpMean_zero (μ : FinDist ℝ α) {f : α → ℝ} (hf : ∀ 
     Tendsto (fun p => finLpMean μ p f) (𝓝 0) (𝓝 (finLpMean μ 0 f)) := by
   set M : ℝ → ℝ := fun p => μ.expect fun x => f x ^ p
   have hM0 : M 0 = 1 := by simp [M, μ.expect_const]
-  have hM_deriv : HasDerivAt M (μ.expect fun x => Real.log (f x)) 0 := by
-    have hterm : ∀ x ∈ (Finset.univ : Finset α),
-        HasDerivAt (fun p : ℝ => μ.pmf x * f x ^ p) (μ.pmf x * Real.log (f x)) 0 := fun x _ => by
-      have hpow : (fun p : ℝ => f x ^ p) = fun p => Real.exp (Real.log (f x) * p) :=
-        funext fun p => Real.rpow_def_of_pos (hf x) p
+  have hM_deriv : HasDerivAt M (μ.expect fun x => Real.log (f x)) 0 :=
+    HasDerivAt.fun_sum fun x _ => by
       have hr : HasDerivAt (fun p : ℝ => f x ^ p) (Real.log (f x)) 0 := by
-        rw [hpow]
-        simpa only [mul_zero, Real.exp_zero, one_mul, mul_one] using
-          ((hasDerivAt_id' (0 : ℝ)).const_mul (Real.log (f x))).exp
+        simpa [Real.rpow_zero] using (hasDerivAt_id' (0 : ℝ)).const_rpow (hf x)
       exact hr.const_mul (μ.pmf x)
-    exact HasDerivAt.fun_sum hterm
   have hlogM : HasDerivAt (fun p => Real.log (M p)) (μ.expect fun x => Real.log (f x)) 0 := by
     have h := hM_deriv.log (hM0.symm ▸ one_ne_zero)
     simpa only [hM0, div_one] using h
@@ -859,6 +850,8 @@ theorem finLpMean_isLeast_expect_mul (μ : FinDist ℝ α) {p : ℝ} (hp1 : p < 
       c = μ.expect fun x => f x * g x} (finLpMean μ p f) := by
   set A := finLpMean μ p f
   have hA : 0 < A := finLpMean_pos μ p hf
+  have hAp (hp0 : p ≠ 0) : μ.expect (fun x => f x ^ p) = A ^ p := by
+    simpa only [abs_of_pos (hf _)] using (finLpMean_rpow μ hp0 f).symm
   set g₀ : α → ℝ := fun x => (f x / A) ^ (p - 1)
   have hg₀ : ∀ x, 0 < g₀ x := fun x => Real.rpow_pos_of_pos (div_pos (hf x) hA) _
   refine ⟨⟨g₀, hg₀, ?_, ?_⟩, ?_⟩
@@ -881,10 +874,8 @@ theorem finLpMean_isLeast_expect_mul (μ : FinDist ℝ α) {p : ℝ} (hp1 : p < 
             mul_div_cancel₀ _ (sub_ne_zero.mpr hp1.ne), Real.div_rpow (hf x).le hA.le]
       rw [finLpMean_of_nonneg μ hp'0 fun x => (hg₀ x).le, hpow]
       have hexp : (μ.expect fun x => f x ^ p / A ^ p) = 1 := by
-        simp only [div_eq_mul_inv, μ.expect_mul_const]
-        have hAp : μ.expect (fun x => f x ^ p) = A ^ p := by
-          simpa only [abs_of_pos (hf _)] using (finLpMean_rpow μ hp0 f).symm
-        rw [hAp, mul_inv_cancel₀ (Real.rpow_pos_of_pos hA p).ne']
+        simp only [div_eq_mul_inv, μ.expect_mul_const, hAp hp0,
+          mul_inv_cancel₀ (Real.rpow_pos_of_pos hA p).ne']
       rw [hexp, Real.one_rpow]
   · by_cases hp0 : p = 0
     · subst hp0
@@ -900,10 +891,8 @@ theorem finLpMean_isLeast_expect_mul (μ : FinDist ℝ α) {p : ℝ} (hp1 : p < 
           (by simpa only [add_sub_cancel] using hp0),
           add_sub_cancel, Real.div_rpow (hf x).le hA.le]
       rw [hpt, μ.expect_const_mul]
-      simp only [div_eq_mul_inv, μ.expect_mul_const]
-      have hAp : μ.expect (fun x => f x ^ p) = A ^ p := by
-        simpa only [abs_of_pos (hf _)] using (finLpMean_rpow μ hp0 f).symm
-      rw [hAp, mul_inv_cancel₀ (Real.rpow_pos_of_pos hA p).ne', mul_one]
+      simp only [div_eq_mul_inv, μ.expect_mul_const, hAp hp0,
+        mul_inv_cancel₀ (Real.rpow_pos_of_pos hA p).ne', mul_one]
   · rintro c ⟨g, hg, hg1, rfl⟩
     calc finLpMean μ p f = finLpMean μ p f * 1 := (mul_one _).symm
       _ ≤ finLpMean μ p f * finLpMean μ (Real.conjExponent p) g :=
@@ -921,9 +910,9 @@ theorem finLpMean_eq_sInf_expect_mul (μ : FinDist ℝ α) {p : ℝ} (hp1 : p < 
 
 /-! ### Reverse Minkowski inequalities -/
 
-/-- **Weighted reverse Minkowski inequality** [MosselOleszkiewiczSen2013, Lemmas 5.1-5.2, p. 13]:
-for all `p ≤ 1` (including `p = 0`, `p < 0`, and `p = 1`) and positive `F : α → β → ℝ`,
-`E_ν[‖F(·, y)‖_{L^p(μ)}] ≤ ‖E_ν[F(·, y)]‖_{L^p(μ)}`. -/
+/-- **Weighted reverse Minkowski inequality** [MosselOleszkiewiczSen2013, Section 5, pp. 13-14;
+from Lemma 5.2]: for all `p ≤ 1` (including `p = 0`, `p < 0`, and `p = 1`) and positive
+`F : α → β → ℝ`, `E_ν[‖F(·, y)‖_{L^p(μ)}] ≤ ‖E_ν[F(·, y)]‖_{L^p(μ)}`. -/
 theorem expect_finLpMean_le_finLpMean_expect (μ : FinDist ℝ α) (ν : FinDist ℝ β) {p : ℝ}
     (hp1 : p ≤ 1) {F : α → β → ℝ} (hF : ∀ x y, 0 < F x y) :
     ν.expect (fun y => finLpMean μ p (fun x => F x y)) ≤
@@ -962,12 +951,8 @@ theorem finLpMean_add_ge (μ : FinDist ℝ α) {p : ℝ} (hp1 : p ≤ 1) {f g : 
   have hlhs : ν.expect (fun b => finLpMean μ p (fun x => F x b)) =
       finLpMean μ p f + finLpMean μ p g := by
     rw [FinDist.expect_uniform, Fintype.sum_bool]
-    have hT : finLpMean μ p (fun x => F x true) = 2 * finLpMean μ p f :=
-      finLpMean_const_mul_of_pos μ p two_pos hf
-    have hF' : finLpMean μ p (fun x => F x false) = 2 * finLpMean μ p g :=
-      finLpMean_const_mul_of_pos μ p two_pos hg
-    rw [hT, hF']
-    norm_num
+    simp only [F, ↓reduceIte, Bool.false_eq_true, finLpMean_const_mul_of_pos μ p two_pos hf,
+      finLpMean_const_mul_of_pos μ p two_pos hg, Fintype.card_bool, Nat.cast_ofNat]
     ring
   have hrhs : (fun x => ν.expect fun b => F x b) = fun x => f x + g x := funext fun x => by
     rw [FinDist.expect_uniform, Fintype.sum_bool]
@@ -999,7 +984,7 @@ theorem finLpMean_rpow_apply (μ : FinDist ℝ α) (p r : ℝ) {f : α → ℝ} 
     field_simp [hp, hr]
 
 /-- **Mixed-norm reverse Minkowski swap inequality** for all `q ≤ p` in `ℝ` and positive
-`F : α → β → ℝ` [MosselOleszkiewiczSen2013, Lemma 5.4, p. 14]:
+`F : α → β → ℝ` [MosselOleszkiewiczSen2013, Section 5, p. 14; used in Lemma 5.4]:
 `‖y ↦ ‖F(·, y)‖_{L^p(μ)}‖_{L^q(ν)} ≥ ‖x ↦ ‖F(x, ·)‖_{L^q(ν)}‖_{L^p(μ)}`. -/
 theorem finLpMean_finLpMean_le (μ : FinDist ℝ α) (ν : FinDist ℝ β) {p q : ℝ} (hqp : q ≤ p)
     {F : α → β → ℝ} (hF : ∀ x y, 0 < F x y) :
@@ -1073,11 +1058,9 @@ private noncomputable def asymTwoDist : FinDist ℝ Bool where
 /-- Boundary check: `finLpMean` at `p = 0` and `p = -1` on a constant function equals that
 constant, and on a non-constant function on an asymmetric two-point space is nondecreasing from
 `p = -1` to `p = 0` to `p = 1/2`. -/
-private example : finLpMean asymTwoDist 0 (fun _ => (3 : ℝ)) = 3 :=
-  finLpMean_const asymTwoDist 0 (by norm_num)
-
-private example : finLpMean asymTwoDist (-1) (fun _ => (3 : ℝ)) = 3 :=
-  finLpMean_const asymTwoDist (-1) (by norm_num)
+private example : finLpMean asymTwoDist 0 (fun _ => (3 : ℝ)) = 3 ∧
+    finLpMean asymTwoDist (-1) (fun _ => (3 : ℝ)) = 3 :=
+  ⟨finLpMean_const asymTwoDist 0 (by norm_num), finLpMean_const asymTwoDist (-1) (by norm_num)⟩
 
 private example :
     finLpMean asymTwoDist (-1) (fun b => if b then 1 else 4) ≤

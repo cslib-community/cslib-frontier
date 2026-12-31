@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.FinDist
-public import CslibFrontier.Foundations.Probability.ReverseHypercontractivity.WeightedReverseHolder
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Normed.Algebra.Exponential
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Basic.Real.ConjExponents
 public import Mathlib.Topology.Algebra.Module.FiniteDimension
+import CslibFrontier.Foundations.Probability.ReverseHypercontractivity.WeightedReverseHolder
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.FieldSimp
@@ -130,6 +132,12 @@ noncomputable def semigroup (t : ℝ) (f : α → ℝ) : α → ℝ :=
 @[scoped grind =]
 theorem dirichlet_def (f g : α → ℝ) : S.dirichlet f g = S.dist.expect fun x => f x * S.gen g x := by
   rfl
+
+/-- Expectation of a strictly positive function under `S.dist` is strictly positive. -/
+theorem expect_pos {f : α → ℝ} (hf : ∀ x, 0 < f x) : 0 < S.dist.expect f :=
+  let ⟨x₀⟩ := S.dist.nonempty
+  Finset.sum_pos' (fun x _ => mul_nonneg (S.dist.nonneg x) (hf x).le)
+    ⟨x₀, Finset.mem_univ x₀, mul_pos (S.pmf_pos x₀) (hf x₀)⟩
 
 /-- Defining equation for `variance`. -/
 @[scoped grind =]
@@ -336,8 +344,7 @@ theorem entropy_const (c : ℝ) : S.entropy (fun _ => c) = 0 := by
 `f > 0`. -/
 theorem entropy_const_mul {c : ℝ} (hc : 0 < c) {f : α → ℝ} (hf : ∀ x, 0 < f x) :
     S.entropy (fun x => c * f x) = c * S.entropy f := by
-  have hEf : 0 < S.dist.expect f := by
-    simpa only [finLpMean_one, abs_of_pos (hf _)] using finLpMean_pos S.dist 1 hf
+  have hEf : 0 < S.dist.expect f := S.expect_pos hf
   have h1 : (fun x => (c * f x) * Real.log (c * f x)) =
       fun x => (c * Real.log c) * f x + c * (f x * Real.log (f x)) := funext fun x => by
     rw [Real.log_mul hc.ne' (hf x).ne']
@@ -349,8 +356,7 @@ theorem entropy_const_mul {c : ℝ} (hc : 0 < c) {f : α → ℝ} (hf : ∀ x, 0
 /-- Entropy of a strictly positive function is nonnegative. -/
 theorem entropy_nonneg {f : α → ℝ} (hf : ∀ x, 0 < f x) : 0 ≤ S.entropy f := by
   set m := S.dist.expect f
-  have hm : 0 < m := by
-    simpa only [finLpMean_one, abs_of_pos (hf _)] using finLpMean_pos S.dist 1 hf
+  have hm : 0 < m := S.expect_pos hf
   have hpt : ∀ x, f x - m ≤ f x * Real.log (f x) - f x * Real.log m := fun x => by
     have h := Real.log_le_sub_one_of_pos (div_pos hm (hf x))
     rw [Real.log_div hm.ne' (hf x).ne'] at h
@@ -381,17 +387,13 @@ theorem semigroup_add (s t : ℝ) (f : α → ℝ) :
 
 /-- Additivity of `T_t` in the function argument. -/
 theorem semigroup_add_fun (t : ℝ) (f g : α → ℝ) :
-    S.semigroup t (fun x => f x + g x) = fun x => S.semigroup t f x + S.semigroup t g x := by
-  change NormedSpace.exp (t • (-S.gen.toContinuousLinearMap)) (f + g) = _
-  rw [map_add]
-  rfl
+    S.semigroup t (fun x => f x + g x) = fun x => S.semigroup t f x + S.semigroup t g x :=
+  map_add (NormedSpace.exp (t • (-S.gen.toContinuousLinearMap))) f g
 
 /-- Homogeneity of `T_t` in the function argument. -/
 theorem semigroup_smul (t c : ℝ) (f : α → ℝ) :
-    S.semigroup t (fun x => c * f x) = fun x => c * S.semigroup t f x := by
-  change NormedSpace.exp (t • (-S.gen.toContinuousLinearMap)) (c • f) = _
-  rw [map_smul]
-  rfl
+    S.semigroup t (fun x => c * f x) = fun x => c * S.semigroup t f x :=
+  map_smul (NormedSpace.exp (t • (-S.gen.toContinuousLinearMap))) c f
 
 /-- Derivative of `t ↦ T_t f`: `d/dt (T_t f) = -L (T_t f)`. -/
 theorem hasDerivAt_semigroup (t : ℝ) (f : α → ℝ) :
@@ -443,14 +445,11 @@ theorem semigroup_selfAdjoint (t : ℝ) (f g : α → ℝ) :
     have hzero : (∑ x : α, S.dist.pmf x *
         (-(S.gen (S.semigroup u f) x) * S.semigroup (t - u) g x +
           S.semigroup u f x * S.gen (S.semigroup (t - u) g) x)) = 0 := by
-      have heq : (∑ x : α, S.dist.pmf x *
-          (-(S.gen (S.semigroup u f) x) * S.semigroup (t - u) g x +
-            S.semigroup u f x * S.gen (S.semigroup (t - u) g) x)) =
-          S.dirichlet (S.semigroup u f) (S.semigroup (t - u) g) -
-            S.dirichlet (S.semigroup (t - u) g) (S.semigroup u f) := by
-        simp only [dirichlet, FinDist.expect, ← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun x _ => by ring
-      rw [heq, S.dirichlet_comm, sub_self]
+      have hsub : S.dirichlet (S.semigroup u f) (S.semigroup (t - u) g) -
+          S.dirichlet (S.semigroup (t - u) g) (S.semigroup u f) = 0 := by
+        rw [S.dirichlet_comm, sub_self]
+      rw [← hsub, dirichlet, dirichlet, FinDist.expect, FinDist.expect, ← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun x _ => by ring
     rwa [hzero] at hsum
   have hconst := is_const_of_deriv_eq_zero (fun u => (hderiv u).differentiableAt)
     (fun u => (hderiv u).deriv) 0 t
@@ -624,33 +623,25 @@ theorem dirichlet_le_of_hasDerivAt_le {I : Set ℝ} (hI : Convex ℝ I)
       (fun v hv => (hΦ'_deriv u v hv).continuousAt.continuousWithinAt)
       (fun v hv => (hΦ'_deriv u v (interior_subset hv)).hasDerivWithinAt)
       (fun v hv => by linarith [h u hu v (interior_subset hv)])
-  have hΦ_nonneg : 0 ≤ Φ a b := by
-    rcases le_total b a with hba | hab
-    · have hmono : MonotoneOn (fun u => Φ u b) (Set.Icc b a) := by
-        refine monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc b a)
-          (fun u hu =>
-            (hΦ_deriv b u (hI.ordConnected.out hb ha hu)).continuousAt.continuousWithinAt)
-          (fun u hu =>
-            (hΦ_deriv b u (hI.ordConnected.out hb ha (interior_subset hu))).hasDerivWithinAt)
-          (fun u hu => ?_)
-        have huI : u ∈ I := hI.ordConnected.out hb ha (interior_subset hu)
-        have h0 : Φ' u u = 0 := by simp [Φ']
-        linarith [hΦ'_anti u huI hb huI (interior_subset hu).1]
-      have h0 : Φ b b = 0 := by simp [Φ]
-      simpa [h0] using hmono ⟨le_rfl, hba⟩ ⟨hba, le_rfl⟩ hba
-    · have hanti : AntitoneOn (fun u => Φ u b) (Set.Icc a b) := by
-        refine antitoneOn_of_hasDerivWithinAt_nonpos (convex_Icc a b)
-          (fun u hu =>
-            (hΦ_deriv b u (hI.ordConnected.out ha hb hu)).continuousAt.continuousWithinAt)
-          (fun u hu =>
-            (hΦ_deriv b u (hI.ordConnected.out ha hb (interior_subset hu))).hasDerivWithinAt)
-          (fun u hu => ?_)
-        have huI : u ∈ I := hI.ordConnected.out ha hb (interior_subset hu)
-        have h0 : Φ' u u = 0 := by simp [Φ']
-        linarith [hΦ'_anti u huI huI hb (interior_subset hu).2]
-      have h0 : Φ b b = 0 := by simp [Φ]
-      simpa [h0] using hanti ⟨le_rfl, hab⟩ ⟨hab, le_rfl⟩ hab
-  linarith [hΦ_nonneg]
+  have hΦ_nonneg : ∀ a ∈ I, ∀ b ∈ I, b ≤ a → 0 ≤ Φ a b := fun a ha b hb hba => by
+    have hmono : MonotoneOn (fun u => Φ u b) (Set.Icc b a) := by
+      refine monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc b a)
+        (fun u hu =>
+          (hΦ_deriv b u (hI.ordConnected.out hb ha hu)).continuousAt.continuousWithinAt)
+        (fun u hu =>
+          (hΦ_deriv b u (hI.ordConnected.out hb ha (interior_subset hu))).hasDerivWithinAt)
+        (fun u hu => ?_)
+      have huI : u ∈ I := hI.ordConnected.out hb ha (interior_subset hu)
+      have h0 : Φ' u u = 0 := by simp [Φ']
+      linarith [hΦ'_anti u huI hb huI (interior_subset hu).1]
+    have h0 : Φ b b = 0 := by simp [Φ]
+    simpa [h0] using hmono ⟨le_rfl, hba⟩ ⟨hba, le_rfl⟩ hba
+  have hsymm : Φ a b = Φ b a := by
+    dsimp only [Φ]
+    ring
+  rcases le_total b a with hba | hab
+  · linarith [hΦ_nonneg a ha b hb hba]
+  · linarith [hΦ_nonneg b hb a ha hab, hsymm]
 
 /-- Elementary monotonicity of `w ↦ s^w + s^{-w}` on `[0, ∞)` for `s > 0`. -/
 private theorem rpow_add_rpow_neg_mono {s u v : ℝ} (hs : 0 < s) (hu : 0 ≤ u) (huv : u ≤ v) :
@@ -660,10 +651,6 @@ private theorem rpow_add_rpow_neg_mono {s u v : ℝ} (hs : 0 < s) (hu : 0 ≤ u)
   have ha : 0 ≤ a := div_nonneg (by linarith) two_pos.le
   have hb : 0 ≤ b := div_nonneg (by linarith) two_pos.le
   have hmul (x y z : ℝ) (h : x + y = z) : s ^ x * s ^ y = s ^ z := by rw [← Real.rpow_add hs, h]
-  have h1 := hmul a b v (by ring)
-  have h2 := hmul (-a) (-b) (-v) (by ring)
-  have h3 := hmul a (-b) u (by ring)
-  have h4 := hmul (-a) b (-u) (by ring)
   have hnn : 0 ≤ (s ^ a - s ^ (-a)) * (s ^ b - s ^ (-b)) := by
     rcases le_total 1 s with hs1 | hs1
     · exact mul_nonneg
@@ -676,7 +663,8 @@ private theorem rpow_add_rpow_neg_mono {s u v : ℝ} (hs : 0 < s) (hu : 0 ≤ u)
           (Real.one_le_rpow_of_pos_of_le_one_of_nonpos hs hs1 (neg_nonpos.mpr ha))))
         (sub_nonpos.mpr ((Real.rpow_le_one hs.le hs1 hb).trans
           (Real.one_le_rpow_of_pos_of_le_one_of_nonpos hs hs1 (neg_nonpos.mpr hb))))
-  nlinarith [h1, h2, h3, h4]
+  nlinarith [hmul a b v (by ring), hmul (-a) (-b) (-v) (by ring),
+    hmul a (-b) u (by ring), hmul (-a) b (-u) (by ring)]
 
 /-- Symmetric derivative kernel identity for `p x^{1/p}` and `p' x^{1/p'}`:
 `a^{1/p - 1} b^{-1/p} + b^{1/p - 1} a^{-1/p}` equals
@@ -912,9 +900,8 @@ private theorem hasDerivAt_entropy_exp (h : α → ℝ) :
           Real.log (S.dist.expect fun x => Real.exp (δ * h x))
     φ 0 = 0 ∧ φ' 0 = 0 ∧ (∀ δ, HasDerivAt φ (φ' δ) δ) ∧ HasDerivAt φ' (S.variance h) 0 := by
   intro φ φ'
-  have hEpos (δ : ℝ) : 0 < S.dist.expect fun x => Real.exp (δ * h x) := by
-    simpa only [finLpMean_one, abs_of_pos (Real.exp_pos _)] using
-      finLpMean_pos S.dist 1 fun _ => Real.exp_pos _
+  have hEpos (δ : ℝ) : 0 < S.dist.expect fun x => Real.exp (δ * h x) :=
+    S.expect_pos fun _ => Real.exp_pos _
   have hE0 : (S.dist.expect fun x => Real.exp (0 * h x)) = 1 := by simp [S.dist.expect_const]
   have hE_deriv (δ : ℝ) :
       HasDerivAt (fun s => S.dist.expect fun x => Real.exp (s * h x))
@@ -1242,11 +1229,8 @@ private theorem rpow_diff_symm_eq {r a b : ℝ} (ha : 0 < a) (hb : 0 < b) (hr0 :
       Real.log_mul ha.ne' hb.ne', Real.log_div ha.ne' hb.ne', ← Real.exp_add, hu, hv]
     congr 1
     ring
-  have h1 := hprod a ha
-  have h2 := hprod b hb
-  have h3 := hcross (r⁻¹ - 1 / 2) r⁻¹ (1 - r⁻¹) (by ring) (by ring)
-  have h4 := hcross (-(r⁻¹ - 1 / 2)) (1 - r⁻¹) r⁻¹ (by ring) (by ring)
-  nlinarith
+  nlinarith [hprod a ha, hprod b hb, hcross (r⁻¹ - 1 / 2) r⁻¹ (1 - r⁻¹) (by ring) (by ring),
+    hcross (-(r⁻¹ - 1 / 2)) (1 - r⁻¹) r⁻¹ (by ring) (by ring)]
 
 /-- **Equivalence of `p`-logSob on `(1, 2]` up to explicit constant**
 [MosselOleszkiewiczSen2013, Proposition 3.3, pp. 10-11]: for `1 < q ≤ p ≤ 2`,
@@ -1287,6 +1271,59 @@ theorem SatisfiesPLogSob.of_le_two {S : FiniteMarkovSemigroup α} {p q C : ℝ} 
   exact (h g hg).trans (mul_le_mul_of_nonneg_left hdir hnn)
 
 end Basics
+
+/-! ### Non-vacuity and boundary examples -/
+
+section Examples
+
+/-- Uniform two-point simple semigroup `L f x = f x - E[f]` on `Bool`. -/
+private noncomputable def unifBoolSemigroup : FiniteMarkovSemigroup Bool where
+  dist := FinDist.uniform ℝ Bool
+  pmf_pos _ := by simp [FinDist.uniform_pmf]
+  gen :=
+    { toFun := fun f x => f x - (FinDist.uniform ℝ Bool).expect f
+      map_add' := fun f g => funext fun x => by
+        change f x + g x - (FinDist.uniform ℝ Bool).expect (fun y => f y + g y) =
+          (f x - (FinDist.uniform ℝ Bool).expect f) + (g x - (FinDist.uniform ℝ Bool).expect g)
+        rw [(FinDist.uniform ℝ Bool).expect_add]
+        ring
+      map_smul' := fun c f => funext fun x => by
+        change c * f x - (FinDist.uniform ℝ Bool).expect (fun y => c * f y) =
+          c * (f x - (FinDist.uniform ℝ Bool).expect f)
+        rw [(FinDist.uniform ℝ Bool).expect_const_mul]
+        ring }
+  gen_one := funext fun _ => by simp [(FinDist.uniform ℝ Bool).expect_const]
+  gen_selfAdjoint f g := by
+    simp only [LinearMap.coe_mk, AddHom.coe_mk, mul_sub, (FinDist.uniform ℝ Bool).expect_sub,
+      (FinDist.uniform ℝ Bool).expect_mul_const]
+    rw [(FinDist.uniform ℝ Bool).expect_congr fun _ => mul_comm _ _]
+    ring
+  gen_pos_max f x hx := by
+    change 0 ≤ f x - (FinDist.uniform ℝ Bool).expect f
+    linarith [(FinDist.uniform ℝ Bool).expect_mono hx,
+      (FinDist.uniform ℝ Bool).expect_const (f x)]
+
+private theorem unifBoolSemigroup_dirichlet_eq_variance (g : Bool → ℝ) :
+    unifBoolSemigroup.dirichlet g g = unifBoolSemigroup.variance g := by
+  simp only [FiniteMarkovSemigroup.dirichlet, FiniteMarkovSemigroup.variance, unifBoolSemigroup,
+    LinearMap.coe_mk, AddHom.coe_mk, mul_sub, (FinDist.uniform ℝ Bool).expect_sub,
+    (FinDist.uniform ℝ Bool).expect_mul_const, sq]
+
+private example : unifBoolSemigroup.SatisfiesPLogSob 0 2 := by
+  rw [unifBoolSemigroup.satisfiesPLogSob_zero_iff_poincare]
+  intro g
+  rw [unifBoolSemigroup_dirichlet_eq_variance]
+  norm_num
+
+private example : ¬ unifBoolSemigroup.SatisfiesPLogSob 0 1 := by
+  rw [unifBoolSemigroup.satisfiesPLogSob_zero_iff_poincare]
+  intro h
+  have h1 := h (fun b => if b then (1 : ℝ) else 0)
+  rw [unifBoolSemigroup_dirichlet_eq_variance] at h1
+  simp [FiniteMarkovSemigroup.variance, unifBoolSemigroup, FinDist.expect_uniform] at h1
+  norm_num at h1
+
+end Examples
 
 end FiniteMarkovSemigroup
 
