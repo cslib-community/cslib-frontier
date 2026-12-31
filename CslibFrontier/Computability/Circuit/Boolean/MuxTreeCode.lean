@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import Mathlib.Data.List.GetD
@@ -299,11 +300,13 @@ private theorem computableInPolyTime_muxTreeGate {k i : α → ℕ}
   exact ite_decide (decide_eq' op (const 0)) hg₀
     (ite_decide (decide_eq' op (const 1)) hg₁ hg₂)
 
-/-- Generate the selector in polynomial time given the width and payload count in unary. -/
+/-- Generate the selector in polynomial time given its payload count in unary. -/
 theorem computableInPolyTime_muxTreeCode {k : α → ℕ}
-    (hk : ComputableInPolyTime k enc encUnary)
     (hp : ComputableInPolyTime (fun x => 2 ^ k x) enc encUnary) :
     ComputableInPolyTime (fun x => muxTreeCode (k x)) enc encCode := by
+  have hk : ComputableInPolyTime k enc encUnary := by
+    simpa only [Function.comp_def, Nat.clog_pow _ _ Nat.one_lt_two] using
+      (unary_clog_const 2).comp hp
   have count := unary_mul' (const 3) (unary_sub' hp (const 1))
   have kb := unary_to_binary.comp hk
   have pb := unary_to_binary.comp hp

@@ -367,95 +367,22 @@ private theorem decoderInput_blockInput {d q : ℕ} (hq : q ≤ d)
       Fin.ext rfl]
   simp [j, blockInput, BitString.highBits_equivFin, BitString.zeroExtend, hiq.trans_le hq]
 
-private def relocateDecoderWire (d start clauseBits w : ℕ) : ℕ :=
-  if w < clauseBits then d - (w + 1) else start + (w - clauseBits)
-
-private def relocateDecoderGate (d : ℕ) (wire : ℕ → ℕ) :
-    Op × List ℕ → Op × List ℕ
+private def replaceDecoderConstant (d : ℕ) : Op × List ℕ → Op × List ℕ
   | (.const b, _) => (if b then .or else .and, [fieldWire d 0, 2 * d])
-  | (op, args) => (op, args.map wire)
+  | g => g
 
-private theorem eval_relocateDecoderGate {d : ℕ} {wire : ℕ → ℕ} {old new : List Bool}
-    (g : Op × List ℕ)
-    (hargs : ∀ w ∈ g.2, new.getD (wire w) false = old.getD w false)
-    (hneg : new.getD (2 * d) false = !(new.getD (fieldWire d 0) false)) :
-    interpretation (relocateDecoderGate d wire g).1
-        (fun i => (relocateDecoderGate d wire g).2[i.val]?.elim false (new.getD · false)) =
-      interpretation g.1 (fun i => g.2[i.val]?.elim false (old.getD · false)) := by
+private theorem eval_replaceDecoderConstant {d : ℕ} {values : List Bool} (g : Op × List ℕ)
+    (hneg : values.getD (2 * d) false = !(values.getD (fieldWire d 0) false)) :
+    interpretation (replaceDecoderConstant d g).1
+        (fun i => (replaceDecoderConstant d g).2[i.val]?.elim false (values.getD · false)) =
+      interpretation g.1 (fun i => g.2[i.val]?.elim false (values.getD · false)) := by
   obtain ⟨op, args⟩ := g
-  have harg (i : ℕ) :
-      (args.map wire)[i]?.elim false (new.getD · false) =
-        args[i]?.elim false (old.getD · false) := by
-    rw [List.getElem?_map]
-    cases h : args[i]? with
-    | none => rfl
-    | some w => exact hargs w (List.mem_of_getElem? h)
   cases op with
   | const b =>
     simp only [List.getD_eq_getElem?_getD] at hneg
-    cases b <;> cases hs : new[fieldWire d 0]?.getD false <;>
-      simp [relocateDecoderGate, interpretation, hneg, hs]
-  | not => simp only [relocateDecoderGate, harg]
-  | and => simp only [relocateDecoderGate, harg]
-  | or => simp only [relocateDecoderGate, harg]
-
-/-- Once the prefix supplies the decoder inputs and a field bit with its negation, translating
-the decoder's gates preserves the value of every numbered wire. -/
-private theorem getD_evalCode_relocateDecoder {d : ℕ} (input prelude : List Bool)
-    (hsize : 2 * d < prelude.length)
-    (hinput : ∀ i < input.length, prelude.getD (d - (i + 1)) false = input.getD i false)
-    (hneg : prelude.getD (2 * d) false = !(prelude.getD (fieldWire d 0) false))
-    (gates : List (Op × List ℕ)) :
-    Program.IsCodeFrom signature input.length 0 gates →
-    ∀ w < input.length + gates.length,
-      (evalCode interpretation false prelude
-          (gates.map (relocateDecoderGate d
-            (relocateDecoderWire d prelude.length input.length)))).getD
-          (relocateDecoderWire d prelude.length input.length w) false =
-        (evalCode interpretation false input gates).getD w false := by
-  let wire := relocateDecoderWire d prelude.length input.length
-  let move := relocateDecoderGate d wire
-  change Program.IsCodeFrom signature input.length 0 gates → ∀ w < input.length + gates.length,
-    (evalCode interpretation false prelude (gates.map move)).getD (wire w) false =
-      (evalCode interpretation false input gates).getD w false
-  induction gates using List.reverseRecOn with
-  | nil =>
-    intro _ w hw
-    have hw' : w < input.length := by simpa using hw
-    change prelude.getD (wire w) false = input.getD w false
-    simpa only [wire, relocateDecoderWire, ite_eq_left hw'] using hinput w hw'
-  | append_singleton gs g ih =>
-    intro hvalid w hw
-    obtain ⟨hgs, hg⟩ :=
-      (Program.isCodeFrom_append (σ := signature) (n := input.length) 0 gs [g]).mp hvalid
-    have hargs : ∀ i ∈ g.2, i < input.length + gs.length := by
-      simpa only [Nat.zero_add] using hg.1.2
-    rw [List.map_append, List.map_singleton, evalCode_append_singleton, evalCode_append_singleton]
-    let old := evalCode interpretation false input gs
-    let new := evalCode interpretation false prelude (gs.map move)
-    change (new ++ [_]).getD (wire w) false = (old ++ [_]).getD w false
-    have ho : old.length = input.length + gs.length := by simp [old]
-    have hn : new.length = prelude.length + gs.length := by simp [new]
-    by_cases h : w < input.length + gs.length
-    · have hw' : wire w < new.length := by
-        simp only [wire, relocateDecoderWire, hn]
-        split_ifs <;> omega
-      rw [List.getD_append _ _ _ _ hw', List.getD_append _ _ _ _ (by rwa [ho])]
-      exact ih hgs w h
-    · have hw' : w = old.length := by
-        simp only [List.length_append, List.length_singleton] at hw
-        omega
-      have hwire : wire w = new.length := by
-        simp only [wire, relocateDecoderWire, ite_eq_right (by omega : ¬ w < input.length), hn]
-        omega
-      rw [hwire, hw', List.getD_append_right _ _ _ _ le_rfl,
-        List.getD_append_right _ _ _ _ le_rfl]
-      simp only [Nat.sub_self, List.getD_cons_zero]
-      apply eval_relocateDecoderGate g (fun i hi => ih hgs i (hargs i hi))
-      have hs : fieldWire d 0 < prelude.length := by unfold fieldWire; omega
-      dsimp only [new]
-      rw [getD_evalCode_of_lt _ _ _ _ hsize, getD_evalCode_of_lt _ _ _ _ hs]
-      exact hneg
+    cases b <;> cases hs : values[fieldWire d 0]?.getD false <;>
+      simp [replaceDecoderConstant, interpretation, hneg, hs]
+  | not | and | or => rfl
 
 private def selectorNegations (d k : ℕ) : List (Op × List ℕ) :=
   (List.range k).map fun i => (.not, [fieldWire d i])
@@ -481,10 +408,21 @@ private theorem length_selectorPrelude (d k : ℕ) :
     (selectorPrelude d k).length = k + 1 := by
   simp [selectorPrelude, length_selectorNegations]
 
-/-- Every selector negation reads its original field wire, including after the zero gate. -/
+private def decoderPrefixCode (d k q : ℕ) : List (Op × List ℕ) × List ℕ :=
+  (selectorPrelude d k, (List.range q).map fun i => d - (i + 1))
+
+private theorem compCodeWire_decoderPrefix (d k q w : ℕ) :
+    Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q) w =
+      if w < q then d - (w + 1) else 2 * d + k + 1 + (w - q) := by
+  rw [← Circuit.compCodeWire_range_map (Op := Op) (2 * d + k + 1) q (fun i => d - (i + 1)) w]
+  simp only [Circuit.compCodeWire, decoderPrefixCode, List.length_nil, Nat.add_zero,
+    length_selectorPrelude, Nat.add_assoc]
+
+/-- Every selector negation reads its original field wire, even after appending further gates. -/
 private theorem getD_evalCode_selectorPrelude {d k i : ℕ} (x : List Bool)
+    (tail : List (Op × List ℕ))
     (hx : x.length = 2 * d) (hd : 0 < d) (hi : i < k) :
-    (evalCode interpretation false x (selectorPrelude d k)).getD (2 * d + i) false =
+    (evalCode interpretation false x (selectorPrelude d k ++ tail)).getD (2 * d + i) false =
       !(x.getD (fieldWire d i) false) := by
   have hg : (selectorNegations d k)[i]? = some (.not, [fieldWire d i]) := by
     simp only [selectorNegations, List.getElem?_map, List.getElem?_range hi, Option.map_some]
@@ -494,8 +432,8 @@ private theorem getD_evalCode_selectorPrelude {d k i : ℕ} (x : List Bool)
   have hkeep : 2 * d + i < (evalCode interpretation false x (selectorNegations d k)).length := by
     simp only [length_evalCode, hx, length_selectorNegations]
     omega
-  rw [selectorPrelude, evalCode_append, getD_evalCode_of_lt _ _ _ _ hkeep, ← hx,
-    getD_evalCode interpretation false x hn hg]
+  rw [selectorPrelude, List.append_assoc, evalCode_append, getD_evalCode_of_lt _ _ _ _ hkeep,
+    ← hx, getD_evalCode interpretation false x hn hg]
   have he := getD_evalCode_of_lt interpretation false x (selectorNegations d k) hs
   simp only [List.getD_eq_getElem?_getD] at he
   simp [interpretation, he]
@@ -522,53 +460,24 @@ private theorem getD_evalCode_selectorPrelude_zero {d k : ℕ} (x : List Bool)
   have hf := getD_evalCode_of_lt interpretation false x (selectorPrelude d k) hs
   have hn : (evalCode interpretation false x (selectorPrelude d k)).getD (2 * d) false =
       !(x.getD (fieldWire d 0) false) := by
-    simpa only [Nat.add_zero] using getD_evalCode_selectorPrelude x hx hd hk
+    simpa only [Nat.add_zero, List.append_nil] using getD_evalCode_selectorPrelude x [] hx hd hk
   have he := getD_evalCode interpretation false x hv hg
   simp only [List.getD_eq_getElem?_getD] at hf hn
   simpa [hx, interpretation, hf, hn] using he
-
-private theorem getD_evalCode_decoderPrelude {d k q : ℕ} (x : List Bool)
-    (hx : x.length = 2 * d) (hd : 0 < d) (hk : 0 < k) (gates : List (Op × List ℕ))
-    (hg : Program.IsCodeFrom signature q 0 gates) (w : ℕ) (hw : w < q + gates.length) :
-    let wire := relocateDecoderWire d (2 * d + k + 1) q
-    let input := (List.range q).map fun i => x.getD (d - (i + 1)) false
-    (evalCode interpretation false x (selectorPrelude d k ++
-        gates.map (relocateDecoderGate d wire))).getD (wire w) false =
-      (evalCode interpretation false input gates).getD w false := by
-  intro wire input
-  rw [evalCode_append]
-  let pre := evalCode interpretation false x (selectorPrelude d k)
-  have hl : pre.length = 2 * d + k + 1 := by
-    simp [pre, length_selectorPrelude, hx, Nat.add_assoc]
-  have hi : input.length = q := by simp [input]
-  have hread (i : ℕ) (h : i < x.length) : pre.getD i false = x.getD i false :=
-    getD_evalCode_of_lt _ _ _ _ h
-  have hneg : pre.getD (2 * d) false = !(pre.getD (fieldWire d 0) false) := by
-    have hs : fieldWire d 0 < x.length := by simp only [fieldWire, hx]; omega
-    rw [hread (fieldWire d 0) hs]
-    simpa only [pre, Nat.add_zero] using getD_evalCode_selectorPrelude x hx hd hk
-  have hinputs (i : ℕ) (h : i < input.length) :
-      pre.getD (d - (i + 1)) false = input.getD i false := by
-    have hq : i < q := hi ▸ h
-    rw [hread (d - (i + 1)) (by rw [hx]; omega)]
-    simp [input, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hq]
-  have h := getD_evalCode_relocateDecoder input pre (by omega) hinputs hneg gates
-    (hi.symm ▸ hg) w (by rwa [hi])
-  simpa only [hi, hl] using h
 
 private def decoderPayloadWire (d k q labelBits : ℕ) (outputs : List ℕ) (f : ℕ) : ℕ :=
   let j := f / (d + 1)
   let i := f % (d + 1)
   if j < 3 ∧ (i < labelBits ∨ i = d) then
-    relocateDecoderWire d (2 * d + k + 1) q
+    Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q)
       (outputs.getD (j * (labelBits + 1) + if i = d then labelBits else i) 0)
   else 2 * d + k
 
 private def decoderFeedCode (d k q r : ℕ) (code : List (Op × List ℕ) × List ℕ) :
     List (Op × List ℕ) × List ℕ :=
   let indices := List.range k
-  let wire := relocateDecoderWire d (2 * d + k + 1) q
-  (selectorPrelude d k ++ code.1.map (relocateDecoderGate d wire),
+  let wire := Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q)
+  (selectorPrelude d k ++ code.1.map (fun g => replaceDecoderConstant d (g.1, g.2.map wire)),
     (List.range (2 ^ k)).map (decoderPayloadWire d k q r code.2) ++
       indices.map (fieldWire d) ++ indices.map (2 * d + ·))
 
@@ -610,10 +519,9 @@ private theorem decoderFieldIndex_lt {d r f : ℕ} (hj : f / (d + 1) < 3)
     j * (r + 1) + a < (j + 1) * (r + 1) := by rw [Nat.add_mul, Nat.one_mul]; omega
     _ ≤ 3 * (r + 1) := Nat.mul_le_mul_right _ (by omega)
 
-private theorem relocateDecoderWire_lt {d start q g w : ℕ} (hd : 0 < d)
-    (hn : d ≤ start) (hw : w < q + g) :
-    relocateDecoderWire d start q w < start + g := by
-  unfold relocateDecoderWire
+private theorem compCodeWire_decoderPrefix_lt {d k q g w : ℕ} (hw : w < q + g) :
+    Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q) w < 2 * d + k + 1 + g := by
+  rw [compCodeWire_decoderPrefix]
   split_ifs <;> omega
 
 private theorem isCodeFrom_decoderFeedCode {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
@@ -625,23 +533,22 @@ private theorem isCodeFrom_decoderFeedCode {d k q r : ℕ} (hd : 0 < d) (hk : 0 
   have hi' : i < code.1.length := by simpa only [List.length_map] using hi
   obtain ⟨ha, hb⟩ := hg.getElem i hi'
   simp only [List.getElem_map, Nat.zero_add, Nat.add_zero, length_selectorPrelude] at ha hb ⊢
-  let wire := relocateDecoderWire d (2 * d + k + 1) q
+  let wire := Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q)
   have hmap : ∀ w ∈ code.1[i].2.map wire, w < 2 * d + (k + 1) + i := by
     intro w hw
     obtain ⟨a, ha', rfl⟩ := List.mem_map.mp hw
     simpa only [Nat.add_assoc, wire] using
-      relocateDecoderWire_lt hd (by omega : d ≤ 2 * d + k + 1) (hb a ha')
+      compCodeWire_decoderPrefix_lt (d := d) (k := k) (hb a ha')
   generalize code.1[i] = gate at ha hmap ⊢
   obtain ⟨op, args⟩ := gate
   cases op with
   | const b =>
     have hs : fieldWire d 0 < 2 * d := by unfold fieldWire; omega
     cases b <;> refine ⟨rfl, ?_⟩ <;>
-      simp only [relocateDecoderGate, List.mem_cons, List.not_mem_nil, or_false] <;>
+      simp only [replaceDecoderConstant, List.mem_cons, List.not_mem_nil, or_false] <;>
       rintro w (rfl | rfl) <;> omega
-  | not => exact ⟨by simpa only [relocateDecoderGate, List.length_map] using ha, hmap⟩
-  | and => exact ⟨by simpa only [relocateDecoderGate, List.length_map] using ha, hmap⟩
-  | or => exact ⟨by simpa only [relocateDecoderGate, List.length_map] using ha, hmap⟩
+  | not | and | or =>
+    exact ⟨by simpa only [replaceDecoderConstant, List.length_map] using ha, hmap⟩
 
 private theorem isSome_decoderFeedCode {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
     (code : List (Op × List ℕ) × List ℕ)
@@ -664,7 +571,8 @@ private theorem isSome_decoderFeedCode {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
       let i := f % (d + 1)
       let a := if i = d then r else i
       change (if j < 3 ∧ (i < r ∨ i = d)
-          then relocateDecoderWire d (2 * d + k + 1) q (code.2.getD (j * (r + 1) + a) 0)
+          then Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q)
+            (code.2.getD (j * (r + 1) + a) 0)
           else 2 * d + k) < _
       split_ifs with h
       · have hidx : j * (r + 1) + a < code.2.length :=
@@ -672,14 +580,75 @@ private theorem isSome_decoderFeedCode {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
         have hmem : code.2.getD (j * (r + 1) + a) 0 ∈ code.2 := by
           rw [List.getD_eq_getElem _ _ hidx]
           exact List.getElem_mem _
-        simpa only [Nat.add_assoc] using relocateDecoderWire_lt hd
-          (by omega : d ≤ 2 * d + k + 1) (hbounds _ hmem)
+        simpa only [Nat.add_assoc] using
+          compCodeWire_decoderPrefix_lt (d := d) (k := k) (hbounds _ hmem)
       · omega
     · obtain ⟨i, _, rfl⟩ := hw
       unfold fieldWire
       omega
   · obtain ⟨i, hi, rfl⟩ := hw
     omega
+
+/-- Decoder wires have the same values after composition with the prefix and constant removal. -/
+private theorem getD_evalCode_decoderFeedCode {d k q r : ℕ} (x : List Bool)
+    (hx : x.length = 2 * d) (hd : 0 < d) (hk : 0 < k)
+    (code : List (Op × List ℕ) × List ℕ) (hg : Program.IsCodeFrom signature q 0 code.1)
+    (w : ℕ) (hw : w < q + code.1.length) :
+    let wire := Circuit.compCodeWire (2 * d) (decoderPrefixCode d k q)
+    let input := (List.range q).map fun i => x.getD (d - (i + 1)) false
+    (evalCode interpretation false x (decoderFeedCode d k q r code).1).getD (wire w) false =
+      (evalCode interpretation false input code.1).getD w false := by
+  intro wire input
+  let gates := (decoderFeedCode d k q r code).1
+  let values := evalCode interpretation false x gates
+  have hi : input.length = q := by simp [input]
+  have hold : Program.IsCodeFrom signature input.length 0 code.1 := hi.symm ▸ hg
+  have hnew : Program.IsCodeFrom signature x.length 0 gates :=
+    hx.symm ▸ isCodeFrom_decoderFeedCode hd hk code hg
+  have hneg : values.getD (2 * d) false = !(values.getD (fieldWire d 0) false) := by
+    have hs : fieldWire d 0 < x.length := by simp only [fieldWire, hx]; omega
+    change (evalCode interpretation false x gates).getD (2 * d) false =
+      !((evalCode interpretation false x gates).getD (fieldWire d 0) false)
+    rw [getD_evalCode_of_lt _ _ _ _ hs]
+    dsimp only [gates, decoderFeedCode]
+    simpa only [Nat.add_zero] using getD_evalCode_selectorPrelude x
+      (code.1.map fun g => replaceDecoderConstant d (g.1, g.2.map wire)) hx hd hk
+  change values.getD (wire w) false = (evalCode interpretation false input code.1).getD w false
+  revert hw
+  induction w using Nat.strong_induction_on with
+  | _ w ih =>
+    intro hw
+    by_cases h : w < q
+    · have hroute : wire w = d - (w + 1) := by
+        simp only [wire, compCodeWire_decoderPrefix, ite_eq_left h]
+      change (evalCode interpretation false x gates).getD (wire w) false = _
+      rw [hroute, getD_evalCode_of_lt _ _ _ _ (by omega), getD_evalCode_of_lt _ _ _ _ (by rwa [hi])]
+      simp [input, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range h]
+    · let i := w - q
+      have hidx : i < code.1.length := by dsimp [i]; omega
+      let g := code.1[i]
+      have hget : code.1[i]? = some g := List.getElem?_eq_getElem hidx
+      have hget' : gates[k + 1 + i]? = some (replaceDecoderConstant d (g.1, g.2.map wire)) := by
+        change (selectorPrelude d k ++ code.1.map
+          (fun g => replaceDecoderConstant d (g.1, g.2.map wire)))[k + 1 + i]? = _
+        rw [List.getElem?_append_right (by rw [length_selectorPrelude]; omega)]
+        simp only [length_selectorPrelude, Nat.add_sub_cancel_left, List.getElem?_map, hget,
+          Option.map_some]
+      have hroute : wire w = x.length + (k + 1 + i) := by
+        simp only [wire, compCodeWire_decoderPrefix, ite_eq_right h, hx, i, Nat.add_assoc]
+      have hgate : w = input.length + i := by dsimp [i]; omega
+      change (evalCode interpretation false x gates).getD (wire w) false = _
+      rw [hroute, hgate, getD_evalCode _ _ _ hnew hget', getD_evalCode _ _ _ hold hget,
+        eval_replaceDecoderConstant _ hneg]
+      apply congrArg (interpretation g.1)
+      funext a
+      change (g.2.map wire)[a.val]?.elim false (values.getD · false) = _
+      rw [List.getElem?_map]
+      rcases ha : g.2[a.val]? with _ | v
+      · rfl
+      · have hv := (hg.getElem i hidx).2 v (List.mem_of_getElem? ha)
+        have hvw : v < w := by dsimp [i] at hv; omega
+        exact ih v hvw (hvw.trans hw)
 
 private theorem eval_eq_getD_code {n m : ℕ} (C : Circuit signature n m) (x : BitString n)
     (f : Fin m) :
@@ -727,23 +696,18 @@ private theorem eval_comp_decoderField {d k q r : ℕ} (hd : 0 < d) (hk : 0 < k)
   have hneg (i : ℕ) (hi : i < k) :
       (List.ofFn (feed.eval interpretation x)).getD (2 ^ k + k + i) false =
         !(f.val.testBit i) := by
-    have hkeep : 2 * d + i <
-        (evalCode interpretation false (List.ofFn x) (selectorPrelude d k)).length := by
-      simp only [length_evalCode, List.length_ofFn, length_selectorPrelude]
-      omega
     rw [getD_eval_eq_getD_code feed x (i := 2 ^ k + k + i) (by omega), hfeed,
-      getD_decoderFeedCode_neg hi, decoderFeedCode, evalCode_append,
-      getD_evalCode_of_lt _ _ _ _ hkeep,
-      getD_evalCode_selectorPrelude _ List.length_ofFn hd hi, hfield i hi]
+      getD_decoderFeedCode_neg hi, decoderFeedCode,
+      getD_evalCode_selectorPrelude _ _ List.length_ofFn hd hi, hfield i hi]
   rw [Circuit.eval_comp, eval_muxTreeCode mux hmux _ f.isLt hbit hneg,
     getD_eval_eq_getD_code feed x (i := f.val) (by have := f.isLt; omega), hfeed,
     getD_decoderFeedCode_payload f.isLt]
   have hj : f.val / (d + 1) < 3 :=
     (Nat.div_lt_iff_lt_mul (by omega)).mpr (by omega)
   by_cases h : f.val % (d + 1) < r ∨ f.val % (d + 1) = d
-  · simpa only [decoderFeedCode, decoderPayloadWire, ite_eq_left h,
+  · simpa only [decoderPayloadWire, ite_eq_left h,
       ite_eq_left (And.intro hj h)] using
-      getD_evalCode_decoderPrelude (List.ofFn x) List.length_ofFn hd hk _ hg _ (hw h)
+      getD_evalCode_decoderFeedCode (r := r) (List.ofFn x) List.length_ofFn hd hk code hg _ (hw h)
   · have hkeep : 2 * d + k <
         (evalCode interpretation false (List.ofFn x) (selectorPrelude d k)).length := by
       simp only [length_evalCode, List.length_ofFn, length_selectorPrelude]
@@ -1109,25 +1073,32 @@ private theorem computableInPolyTime_fieldWire {d i : α → ℕ}
     ComputableInPolyTime (fun x => fieldWire (d x) (i x)) enc encNat :=
   binary_sub' (binary_mul' (const 2) hd) (binary_add' hi (const 1))
 
-private theorem computableInPolyTime_relocateDecoderWire {d start q w : α → ℕ}
-    (hd : ComputableInPolyTime d enc encNat) (hstart : ComputableInPolyTime start enc encNat)
-    (hq : ComputableInPolyTime q enc encNat) (hw : ComputableInPolyTime w enc encNat) :
-    ComputableInPolyTime (fun x => relocateDecoderWire (d x) (start x) (q x) (w x))
-      enc encNat :=
-  ite_decide (binary_lt' hw hq) (binary_sub' hd (binary_add' hw (const 1)))
-    (binary_add' hstart (binary_sub' hw hq))
+private theorem computableInPolyTime_decoderPrefixCode {d k q : α → ℕ}
+    (hd : ComputableInPolyTime d enc encNat) (hk : ComputableInPolyTime k enc encUnary)
+    (hq : ComputableInPolyTime q enc encUnary) :
+    ComputableInPolyTime (fun x => decoderPrefixCode (d x) (k x) (q x)) enc encCode := by
+  have db := hd.comp (fst enc encNat)
+  have negations := mapWithInput (f := fun x i => (Op.not, [fieldWire (d x) i]))
+    (range_binary' hk) ((const (encOut := encOp) Op.not).prod
+      ((computableInPolyTime_fieldWire db (snd enc encNat)).cons' (const [])))
+  have zeroGate := (const (encOut := encOp) Op.and).prod
+    ((computableInPolyTime_fieldWire hd (const 0)).cons'
+      ((binary_mul' (const 2) hd).cons' (const [])))
+  have inputs := mapWithInput (f := fun x i => d x - (i + 1)) (range_binary' hq)
+    (binary_sub' db (binary_add' (snd enc encNat) (const 1)))
+  exact (negations.listAppend' (zeroGate.cons' (const []))).prod inputs
 
-private theorem computableInPolyTime_relocateDecoderGate {d start q : α → ℕ}
-    {g : α → Op × List ℕ}
-    (hd : ComputableInPolyTime d enc encNat) (hstart : ComputableInPolyTime start enc encNat)
-    (hq : ComputableInPolyTime q enc encNat) (hg : ComputableInPolyTime g enc encGate) :
-    ComputableInPolyTime (fun x => relocateDecoderGate (d x)
-      (relocateDecoderWire (d x) (start x) (q x)) (g x)) enc encGate := by
+private theorem computableInPolyTime_decoderGate {d : α → ℕ} {g : α → Op × List ℕ}
+    {pref : α → List (Op × List ℕ) × List ℕ}
+    (hd : ComputableInPolyTime d enc encNat) (hpref : ComputableInPolyTime pref enc encCode)
+    (hg : ComputableInPolyTime g enc encGate) :
+    ComputableInPolyTime (fun x => replaceDecoderConstant (d x)
+      ((g x).1, (g x).2.map (Circuit.compCodeWire (2 * d x) (pref x)))) enc encGate := by
   have ho := hg.fst'
-  have ha := mapWithInput (f := fun x => relocateDecoderWire (d x) (start x) (q x))
-    hg.snd' (computableInPolyTime_relocateDecoderWire
-    (hd.comp (fst enc encNat)) (hstart.comp (fst enc encNat))
-    (hq.comp (fst enc encNat)) (snd enc encNat))
+  have ha := mapWithInput (f := fun x => Circuit.compCodeWire (2 * d x) (pref x))
+    hg.snd' (Circuit.computableInPolyTime_compCodeWire
+      ((binary_mul' (const 2) hd).comp (fst enc encNat))
+      (hpref.comp (fst enc encNat)) (snd enc encNat))
   have pins := (computableInPolyTime_fieldWire hd (const 0)).cons'
     ((binary_mul' (const 2) hd).cons' (const []))
   refine (ite_decide (decide_eq' ho (const (.const true)))
@@ -1143,7 +1114,8 @@ private theorem computableInPolyTime_relocateDecoderGate {d start q : α → ℕ
 private theorem computableInPolyTime_decoderPayloadWire {d k q r f : α → ℕ}
     {outputs : α → List ℕ}
     (hd : ComputableInPolyTime d enc encNat) (hk : ComputableInPolyTime k enc encNat)
-    (hq : ComputableInPolyTime q enc encNat) (hr : ComputableInPolyTime r enc encNat)
+    (hpref : ComputableInPolyTime (fun x => decoderPrefixCode (d x) (k x) (q x)) enc encCode)
+    (hr : ComputableInPolyTime r enc encNat)
     (hout : ComputableInPolyTime outputs enc (encList encNat))
     (hf : ComputableInPolyTime f enc encNat) :
     ComputableInPolyTime (fun x => decoderPayloadWire (d x) (k x) (q x) (r x) (outputs x) (f x))
@@ -1153,10 +1125,11 @@ private theorem computableInPolyTime_decoderPayloadWire {d k q r f : α → ℕ}
   have sign := decide_eq' slot hd
   have idx := binary_add' (binary_mul' row (binary_add' hr (const 1)))
     (ite_decide sign hr slot)
-  have zeroWire := binary_add' (binary_mul' (const 2) hd) hk
+  have n := binary_mul' (const 2) hd
   exact ite_decide (decide_and (binary_lt' row (const 3)) (decide_or (binary_lt' slot hr) sign))
-    (computableInPolyTime_relocateDecoderWire hd (binary_add' zeroWire (const 1)) hq
-      (listGetD_binary (encA := encNat) 0 hout idx)) zeroWire
+    (Circuit.computableInPolyTime_compCodeWire n hpref
+      (listGetD_binary (encA := encNat) 0 hout idx))
+    (binary_add' n hk)
 
 private theorem computableInPolyTime_decoderFeedCode {d k q r : α → ℕ}
     {code : α → List (Op × List ℕ) × List ℕ}
@@ -1168,29 +1141,24 @@ private theorem computableInPolyTime_decoderFeedCode {d k q r : α → ℕ}
       enc encCode := by
   have db := unary_to_binary.comp hd
   have kb := unary_to_binary.comp hk
-  have qb := unary_to_binary.comp hq
   have rb := unary_to_binary.comp hr
   have n := binary_mul' (const 2) db
-  have start := binary_add' (binary_add' n kb) (const 1)
+  have pref := computableInPolyTime_decoderPrefixCode db hk hq
   have atField := computableInPolyTime_fieldWire (db.comp (fst enc encNat)) (snd enc encNat)
   have indices := range_binary' hk
-  have negations := mapWithInput (f := fun x i => (Op.not, [fieldWire (d x) i])) indices
-    ((const (encOut := encOp) Op.not).prod (atField.cons' (const [])))
-  have zeroGate := (const (encOut := encOp) Op.and).prod
-    ((computableInPolyTime_fieldWire db (const 0)).cons' (n.cons' (const [])))
   have gates := mapWithInput
-    (f := fun x => relocateDecoderGate (d x) (relocateDecoderWire (d x) (2 * d x + k x + 1) (q x)))
-    hc.fst' (computableInPolyTime_relocateDecoderGate
-    (db.comp (fst enc encGate)) (start.comp (fst enc encGate)) (qb.comp (fst enc encGate))
-    (snd enc encGate))
+    (f := fun x (g : Op × List ℕ) => replaceDecoderConstant (d x)
+      (g.1, g.2.map (Circuit.compCodeWire (2 * d x) (decoderPrefixCode (d x) (k x) (q x)))))
+    hc.fst' (computableInPolyTime_decoderGate (db.comp (fst enc encGate))
+      (pref.comp (fst enc encGate)) (snd enc encGate))
   have payload := mapWithInput
     (f := fun x => decoderPayloadWire (d x) (k x) (q x) (r x) (code x).2)
     (range_binary' hp) (computableInPolyTime_decoderPayloadWire
-    (db.comp (fst enc encNat)) (kb.comp (fst enc encNat)) (qb.comp (fst enc encNat))
+    (db.comp (fst enc encNat)) (kb.comp (fst enc encNat)) (pref.comp (fst enc encNat))
     (rb.comp (fst enc encNat)) (hc.snd'.comp (fst enc encNat)) (snd enc encNat))
   have complements := mapWithInput (f := fun x i => 2 * d x + i) indices
     (binary_add' (n.comp (fst enc encNat)) (snd enc encNat))
-  exact ((negations.listAppend' (zeroGate.cons' (const []))).listAppend' gates).prod
+  exact (pref.fst'.listAppend' gates).prod
     ((payload.listAppend'
       (mapWithInput (f := fun x => fieldWire (d x)) indices atField)).listAppend' complements)
 
@@ -1210,7 +1178,7 @@ theorem computableInPolyTime_fromDecoderCode {q r : α → ℕ}
   have n := unary_mul' (const 2) d
   exact encTruthTable3SATCode_mk_polyTime n
     (Boolean.computableInPolyTime_compCode (unary_to_binary.comp n)
-      (computableInPolyTime_muxTreeCode k leaves)
+      (computableInPolyTime_muxTreeCode leaves)
       (computableInPolyTime_decoderFeedCode d k leaves hq hr hc))
 
 end CompilerCost
