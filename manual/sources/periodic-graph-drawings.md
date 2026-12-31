@@ -1,7 +1,8 @@
 <a id="tromino2025"></a>
 ## tromino2025
 
-MIT–ULB CompGeom Group. *Undecidability of Tiling with a Tromino*.
+MIT–ULB CompGeom Group.
+*Undecidability of Tiling with a Tromino*.
 [arXiv:2509.07906v1 (2025), Section 2](https://arxiv.org/html/2509.07906v1#S2).
 Bibliography key `Tromino2025`.
 
