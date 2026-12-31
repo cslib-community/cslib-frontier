@@ -10,22 +10,23 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.BlumComplexity.Compression
 import CslibFrontier.Computability.BlumComplexity.Fuel
 import CslibFrontier.Computability.BlumComplexity.Gap
-import CslibFrontier.Computability.BlumComplexity.Honesty
 import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
 
 /-!
 # Blum complexity measure boundary and non-vacuity tests
 
 Checks for `Cslib.BlumComplexity`:
+* partial-recursive recovery from a computable graph with Boolean outputs and an undefined input;
+* one honesty bound for two Boolean-indexed partial functions with disjoint domains and
+  memberwise cutoffs;
 * `fuelMeasure.complexityClass id = ∅` while `(· + 1)` and an almost-everywhere bound admit
   `fun _ => 0`;
 * `fuelPlusInput : BlumMeasure` provides a second concrete `BlumMeasure` instance for recursive
   relatedness;
 * the compression theorem at the running time `n + 1` of `fuelMeasure`, where both classes are
   nonempty, and a computable bound that is not a running time;
-* partial-recursive recovery from a computable graph with Boolean outputs and an undefined input;
-* one honesty bound for two Boolean-indexed partial functions with disjoint domains, one for
-  even inputs (including zero) and one for odd inputs.
+* measured-family honesty with a witnessing program that diverges on evens (including zero) and
+  returns each odd input.
 -/
 
 namespace CslibFrontierTests.BlumComplexity
