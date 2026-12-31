@@ -38,8 +38,8 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Indexing, concatenation by join and positional splitting, with insertion, range erasure, extraction and replacement derived from split and join.
   Word-RAM running times for the same operations: join linear in the height difference and split logarithmic in the length.
 - **B-trees** ([#3674](https://github.com/cslib-community/cslib-frontier/issues/3674)): Cost bounds for B+-trees, which keep only separator keys in interior nodes and every entry in a leaf.
-- **Subconstant-redundancy dynamic dictionary** ([#5349](https://github.com/cslib-community/cslib-frontier/issues/5349)): dynamic succinct dictionaries with subconstant redundancy `R` following Li, Liang, Yu, and Zhou (SODA 2024, arXiv:2310.20536).
-  Word-RAM bit-packed realization with `O(1)` expected query time, `infoBits + O(R)` bits for `R ≤ n` (including Section 4 small-`R` adapter trees), Las Vegas sentinel/resizing wrappers, and localized subtree rehashing with `O((n + M) log* n)` expected work.
+- **Subconstant-redundancy dynamic dictionary** ([#5349](https://github.com/cslib-community/cslib-frontier/issues/5349)): Remaining scope of Li, Liang, Yu, and Zhou (SODA 2024, arXiv:2310.20536) beyond the Section 5 large-`R` expected-amortized polynomial-universe flat Word-RAM [endpoint](../CslibFrontier/DataStructure/Dictionary/WordRAM/SubconstantRedundancy.lean) (`1800028 R + 135 w` additive bits).
+  A standalone Word-RAM Lemma 5.3 `O((n + M) log* n)` rehashing statement, Section 4 small-`R` adapter trees, exact-`R` and unamortized or high-probability bounds, Theorem 1.2 strong history independence, dynamic resizing, wider universes, and matching lower-bound tightness.
 
 ### Parallel, external-memory and distributed models
 
@@ -53,6 +53,8 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   Targets include Linial's `O(Δ²)` colouring, deterministic MIS on bounded-degree graphs and CONGEST message bounds.
 - **Luby's MIS** ([#7505](https://github.com/cslib-community/cslib-frontier/issues/7505)): The expected phase count of the random-priority variant, the pairwise-independent analysis of Luby's original marking algorithm and its NC derandomization, Ghaffari's `O(log Δ) + poly(log log n)` bound, and the Kuhn–Moscibroda–Wattenhofer lower bounds.
 - **Locality on cycles and paths:** The tight `½ log* n + O_|L|(1)` bound for flexible problems in the Chang–Studený–Suomela classification of LCL problems on directed cycles, and the classification extended to LCLs with inputs, paths and undirected cycles.
+- **Development protocol** ([#24787](https://github.com/cslib-community/cslib-frontier/issues/24787)): Verify revision-indexed admission, ownership and conditional progress under concurrent review, restacking and finite CI capacity.
+  Relate the [transition model](../manual/workflows/audit-review-admission.md) to observed records, queue operations and landing evidence.
 - **Fault-tolerant agreement:** Byzantine agreement with polynomially many messages for all `n > 3t` ([#7210](https://github.com/cslib-community/cslib-frontier/issues/7210)), weak agreement and the Byzantine firing squad.
   Approximate agreement with unbounded inputs and dynamic halting ([#7116](https://github.com/cslib-community/cslib-frontier/issues/7116)), and clock-synchronization bounds for asynchronous event-driven systems, bounded drift and incomplete networks ([#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
   Termination of Ben-Or's randomized agreement under history-dependent scheduling ([#7120](https://github.com/cslib-community/cslib-frontier/issues/7120)).

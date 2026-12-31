@@ -29,9 +29,7 @@ public section
 
 namespace Cslib.ForMathlib.List
 
-/-- The sum of the slice `(s.take r).drop l` is the sum of the entries `s.getD i 0` with
-`l ≤ i < r`, as long as `r ≤ s.length`. -/
-theorem sum_drop_take_eq_sum_Ico {α : Type*} [AddCommMonoid α]
+private theorem sum_drop_take_eq_sum_Ico_of_le {α : Type*} [AddCommMonoid α]
     (s : List α) {l r : ℕ} (hr : r ≤ s.length) :
     ((s.take r).drop l).sum = ∑ i ∈ Finset.Ico l r, s.getD i 0 := by
   induction r with
@@ -51,5 +49,18 @@ theorem sum_drop_take_eq_sum_Ico {α : Type*} [AddCommMonoid α]
         List.sum_append, List.sum_singleton, ih (Nat.le_of_lt hrs),
         Nat.Ico_succ_right_eq_insert_Ico hrl, Finset.sum_insert Finset.right_notMem_Ico,
         List.getD_eq_getElem _ _ hrs, add_comm]
+
+/-- The sum of the slice `(s.take r).drop l` is the sum of the entries `s.getD i 0` with
+`l ≤ i < r`; entries past the end of `s` count as `0`. -/
+theorem sum_drop_take_eq_sum_Ico {α : Type*} [AddCommMonoid α] (s : List α) {l r : ℕ} :
+    ((s.take r).drop l).sum = ∑ i ∈ Finset.Ico l r, s.getD i 0 := by
+  rcases le_total r s.length with hr | hr
+  · exact sum_drop_take_eq_sum_Ico_of_le s hr
+  have h := sum_drop_take_eq_sum_Ico_of_le s (l := l) le_rfl
+  rw [List.take_length] at h
+  rw [List.take_of_length_le hr, h]
+  refine Finset.sum_subset (Finset.Ico_subset_Ico_right hr) fun i hi hni => ?_
+  have : s.length ≤ i := by simp only [Finset.mem_Ico] at hi hni; omega
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none this]
 
 end Cslib.ForMathlib.List

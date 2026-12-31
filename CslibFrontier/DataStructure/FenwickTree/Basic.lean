@@ -141,8 +141,8 @@ private theorem valid_iff_sum_Ico {α : Type*} [AddCommMonoid α]
       ∀ (m : ℕ) (_ : 1 ≤ m) (_ : m ≤ t.tree.size),
         t.tree[m - 1]'(by omega) = ∑ i ∈ Finset.Ico (m - lowbit m) m, s.getD i 0 := by
   unfold Valid
-  exact and_congr_right fun hsz => forall₃_congr fun m _ hm =>
-    by rw [Cslib.ForMathlib.List.sum_drop_take_eq_sum_Ico s (hsz ▸ hm)]
+  exact and_congr_right fun _ => forall₃_congr fun _ _ _ =>
+    by rw [Cslib.ForMathlib.List.sum_drop_take_eq_sum_Ico s]
 
 /-! ## Zero-initialized Fenwick tree -/
 
@@ -450,7 +450,7 @@ theorem BuildInv.getElem_le_sum {s : List ℕ} {m : ℕ} {tree : Array ℕ}
         ≤ ∑ i ∈ Finset.Ico 0 s.length, s.getD i 0 :=
           Finset.sum_le_sum_of_subset hsub
       _ = ((s.take s.length).drop 0).sum :=
-          (Cslib.ForMathlib.List.sum_drop_take_eq_sum_Ico s (Nat.le_refl _)).symm
+          (Cslib.ForMathlib.List.sum_drop_take_eq_sum_Ico s).symm
       _ = s.sum := by simp only [List.take_length, List.drop_zero]
   rcases lt_or_ge idx m with hlt | hge
   · rw [hinv.done_eq idx hidx1 hlt hidx_sz]

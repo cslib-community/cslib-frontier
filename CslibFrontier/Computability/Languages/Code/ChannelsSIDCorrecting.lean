@@ -88,7 +88,7 @@ theorem winAll_iff (P : List β → Prop) : ∀ (r s : List β),
 theorem sum_take_reverse_take (v : List ℕ) {i : ℕ} (hi : i ≤ v.length) (l : ℕ) :
     ((v.take i).reverse.take l).sum = ∑ k ∈ Finset.Ico (i - l) i, v.getD k 0 := by
   rw [List.take_reverse, List.sum_reverse, List.length_take, min_eq_left hi,
-    Cslib.ForMathlib.List.sum_drop_take_eq_sum_Ico v hi]
+    Cslib.ForMathlib.List.sum_drop_take_eq_sum_Ico v]
 
 theorem isWindowedSum_getD_iff (v : List ℕ) (m l : ℕ) :
     IsWindowedSum m l (fun k => v.getD k 0) ↔
