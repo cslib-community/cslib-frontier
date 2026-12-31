@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.OfBitOT
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.Budgets
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
@@ -95,17 +97,25 @@ open AuthGMWSim (IdealNetSpec pivot? isPivot forCorrupt)
     RoutedNetQ n (SFEInput (List Bool)) (RandSFEOfBitOTNetQ n) :=
   .inr (.inr (.inr (.inr (.inr (.outer nq)))))
 
-private def authGMWIdealCost {n : ℕ} (Cset : Finset (Fin n)) :
-    RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n) → ℕ
-  | .inl (_, .queryOpen _) => 2
-  | .inl (_, _) => 1
-  | .inr .abort => 2
-  | .inr (.deliverOpen _ _) => Cset.card + 2
-  | .inr _ => 1
+private def gmwWeights {n : ℕ} (Cset : Finset (Fin n)) : QueryWeights where
+  coin := 0
+  vote := 1
+  partyQueryOpen := 2
+  backQuery := 1
+  deliverWire := 1
+  deliverOpen := Cset.card + 2
+  abort := 2
 
-private def gmwRealCost {n : ℕ} (Cset : Finset (Fin n)) : GMWCircuitFamilyRealQ n → ℕ
-  | .inr (.inr q) => authGMWIdealCost Cset q
-  | _ => 0
+private theorem gmwFamilyRealCost_le_gmwWeights {n : ℕ} (Cset : Finset (Fin n))
+    (q : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n)) :
+    gmwFamilyRealCost Cset (.inr (.inr q)) ≤ (gmwWeights Cset).ideal q := by
+  rcases q with ⟨_, x⟩ | bq
+  · cases x <;>
+      simp only [gmwFamilyRealCost, authGMWIdealCost, QueryWeights.ideal, gmwWeights] <;>
+      split_ifs <;> omega
+  · cases bq <;>
+      simp only [gmwFamilyRealCost, authGMWIdealCost, QueryWeights.ideal, gmwWeights] <;>
+      split_ifs <;> omega
 
 private def hetOuterCost {n : ℕ} {SubQ : Fin (pairCount n + 1) → Type} (B : ℕ) :
     RoutedNetQ n (AuthGMWInput n) (HetMultiNetQ (pairCount n + 1) (AuthGMWNetQ n) SubQ) → ℕ
@@ -127,35 +137,6 @@ private theorem countP_finRange_mem {n : ℕ} (Cset : Finset (Fin n)) :
   have hu : (Finset.univ : Finset (Fin n)).val = ↑(List.finRange n) := rfl
   rw [← h, Finset.card_def, Finset.filter_val, hu, Multiset.filter_coe,
     Multiset.coe_card, List.countP_eq_length_filter]
-
-private theorem isCostBounded_foldlM_corrupt {n : ℕ} {ι : Type} {spec : ι → Type}
-    {cost : ι → ℕ} (Cset : Finset (Fin n)) (step : Fin n → OracleComp spec Unit)
-    (hstep : ∀ j ∈ Cset, OracleComp.IsCostBounded cost (step j) 1) :
-    OracleComp.IsCostBounded cost
-      ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) ())
-      Cset.card := by
-  suffices h : ∀ l : List (Fin n), OracleComp.IsCostBounded cost
-      (l.foldlM (fun _ j => if j ∈ Cset then step j else pure ()) ())
-      (l.countP fun x => decide (x ∈ Cset)) from (countP_finRange_mem Cset) ▸ h (List.finRange n)
-  intro l
-  induction l with
-  | nil => exact .pure () 0
-  | cons j l ih =>
-    simp only [List.foldlM_cons, List.countP_cons]
-    by_cases hj : j ∈ Cset
-    · simp only [hj, ↓reduceIte, decide_true]
-      exact ((hstep j hj).bind fun _ => ih).mono (Nat.add_comm 1 _).le
-    · simp only [hj, ↓reduceIte, decide_false, pure_bind]
-      exact ih
-
-private theorem isCostBounded_comp_run {ι₁ ι₂ : Type} {S₁ : ι₁ → Type} {S₂ : ι₂ → Type}
-    {α σ₁ : Type} {c₁ : ι₁ → ℕ} {c₂ : ι₂ → ℕ} {b : ℕ} {M : Machine S₂ S₁}
-    (hM : ∀ q s, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₂) ((M.handle q).run s) (c₁ q))
-    {p : ProbOracleComp S₁ (α × σ₁)}
-    (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₁) p b) (s₂ : M.State) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c₂)
-      (Equiv.prodAssoc α σ₁ M.State <$> M.runFrom p s₂) b :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsCostBounded.run_interpret hM hp s₂)
 
 private theorem isCostBounded_hetSub_map {n : ℕ} {NQ : Fin (pairCount n + 1) → Type}
     {R α : Type} (B : ℕ) (j : Fin (pairCount n + 1)) (q : AuthGMWSubRQ n NQ j) (f : R → α) :
@@ -183,63 +164,24 @@ private theorem isCostBounded_hetMulti_outer {n : ℕ}
       | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
       | .inr q' => isCostBounded_hetSub_map (NQ := NQ₂) B j q' _
 
-private theorem isCostBounded_authGMWSimWord {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (Cset : Finset (Fin n)) (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (authGMWIdealCost Cset))
-      (((authGMWSimWord n cap κ Cset).handle q).run s)
-      (hetOuterCost (if Cset = ∅ then 2 else 2 * Cset.card + 4) q) := by
-  let cost := authGMWIdealCost Cset
-  set B := if Cset = ∅ then 2 else 2 * Cset.card + 4
-  have hB (bq : AuthGMWBackQ n) : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (AuthGMWSim.qIdealBack bq) (cost (.inr bq)) :=
-    (ProbOracleComp.isCostBounded_query (spec := IdealNetSpec n) cost (.inr bq)).bind_zero_right
-      fun r => by cases r <;> exact .pure _ 0
-  have hP (i : Fin n) (x : AuthGMWInput n) : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (AuthGMWSim.qIdealParty i x) (cost (.inl (i, x))) :=
-    (ProbOracleComp.isCostBounded_query (spec := IdealNetSpec n) cost (.inl (i, x))).bind_zero_right
-      fun r => by cases r <;> exact .pure _ 0
-  have hFC (f : Fin n → AuthGMWInput n) (hf : ∀ j, cost (.inl (j, f j)) = 1) :
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (forCorrupt Cset f) Cset.card :=
-    isCostBounded_foldlM_corrupt Cset _ fun j _ => (hP j (f j)).bind_pure.mono (hf j).le
-  have hB2 : 2 * Cset.card + 2 ≤ B := by by_cases he : Cset = ∅ <;> simp [B, he]
-  rcases q with _ | nq | ⟨j, sq⟩
-  · exact .pure _ 0
-  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    change OracleComp.IsCostBounded _ (simNetWord κ (cap κ) Cset nq s) B
-    cases nq
-    all_goals dsimp only [simNetWord, simStartWireWord, simSacStartWord, simSacCommitCoinWord,
-      simSacOpenCoinWord, simSacOpenDWord, simSyncCommitMaskWord, simSyncChallengeWord,
-      simSyncRespondWord, simStartOpenWord, simSendOpenWord, simFinalizeOpenWord,
-      simFinalizeWireWord, simAbortWord]
-    all_goals repeat' first
-      | with_reducible exact .pure _ _
-      | with_reducible refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      | with_reducible refine ProbOracleComp.isCostBounded_sample_bind fun _ => ?_
-      | split
-    · exact (hB _).bind_pure.mono (show 1 ≤ B by omega)
-    · exact ((hFC _ fun _ => by cases ‹AuthGMWWireOp n› <;> rfl).bind fun _ =>
-        (hB _).bind_pure).mono (show Cset.card + 1 ≤ B by omega)
-    · exact ((hB _).bind_zero_right fun _ => by split_ifs <;> exact .pure _ 0).mono
-        (show 1 ≤ B by omega)
-    · exact ((hB _).bind_zero_right fun _ => by split_ifs <;> exact .pure _ 0).mono
-        (show 1 ≤ B by omega)
-    · refine ((hFC (fun _ => .openTo _ _) fun _ => rfl).bind fun _ => (hB _).bind fun _ =>
-        (hP _ _).bind_pure).mono ?_
-      simp only [B, cost, authGMWIdealCost, Finset.ne_empty_of_mem ‹_ ∈ Cset›, ↓reduceIte]
-      omega
-    · exact ((hFC (fun _ => .openTo _ _) fun _ => rfl).bind fun _ => (hB _).bind_pure).mono
-        (show Cset.card + (Cset.card + 2) ≤ B by omega)
-    · exact (hB _).bind_pure.mono (show 2 ≤ B by omega)
-  · exact Fin.cases (fun _ => .pure _ 0)
-      (fun _ _ => ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0) j sq
-
 private theorem isCostBounded_authGMWWordSimOfBitOT {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
     (Cset : Finset (Fin n)) (q : AuthGMWOfBitOTRealQ n)
     (s : (authGMWWordSimOfBitOT n cap κ Cset).State) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (authGMWIdealCost Cset))
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (gmwWeights Cset).ideal)
       (((authGMWWordSimOfBitOT n cap κ Cset).handle q).run s)
       (hetOuterCost (if Cset = ∅ then 2 else 2 * Cset.card + 4) q) := by
   let B := if Cset = ∅ then 2 else 2 * Cset.card + 4
+  have hAG (q' : AuthGMWRealQ n) (s' : AuthGMWSimWordState n) :
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (gmwWeights Cset).ideal)
+        (((authGMWSimWord n cap κ Cset).handle q').run s') (hetOuterCost B q') := by
+    refine ((gmwWeights Cset).isCostBounded_authGMWSimWord cap κ Cset q' s').mono ?_
+    rcases q' with _ | nq | ⟨j, _⟩
+    · exact le_rfl
+    · cases nq <;> dsimp only [QueryWeights.real, gmwWeights, hetOuterCost, B] <;>
+        split_ifs <;> try omega
+      all_goals simp_all
+    · dsimp only [QueryWeights.real, gmwWeights, hetOuterCost]
+      exact Fin.cases le_rfl (fun _ => le_rfl) j
   have h1 : ∀ q' s', OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (hetOuterCost B))
       (((authGMWWordSimOfHCom2 n cap κ Cset).handle q').run s') (hetOuterCost B q') := by
     rintro (p | nq | ⟨j, sq⟩) s'
@@ -259,73 +201,10 @@ private theorem isCostBounded_authGMWWordSimOfBitOT {n : ℕ} (cap : ℕ → ℕ
       (s' : (authGMWWordTailSimOfHCom2OT n cap κ Cset).State × _) :=
     isCostBounded_comp_run (M := authGMWWordSimOfHCom2 n cap κ Cset) h1
       (isCostBounded_hetMulti_outer _ κ Cset B q' s'.1) s'.2
-  have h3 := fun q' (s' : _ × _) => isCostBounded_comp_run (M := authGMWSimWord n cap κ Cset)
-    (isCostBounded_authGMWSimWord cap κ Cset) (h2 q' s'.1) s'.2
+  have h3 := fun q' (s' : _ × _) =>
+    isCostBounded_comp_run (M := authGMWSimWord n cap κ Cset) hAG (h2 q' s'.1) s'.2
   exact isCostBounded_comp_run (M := authGMWWordSimOfHCom2OT n cap κ Cset) h3
     (isCostBounded_hetMulti_outer _ κ Cset B q s.1) s.2
-
-private theorem isCostBounded_gmwFamilySim {n : ℕ} (wI wOut : ℕ → ℕ)
-    (D : (κ : ℕ) → Circuit Boolean.signature (n * wI κ) (n * wOut κ))
-    (κ : ℕ) (Cset : Finset (Fin n)) (q : GMWCircuitFamilyRealQ n) (s : DenseAuthState n) :
-    ProbOracleComp.IsQueryBounded
-      (((maliciousGMWCircuitFamilySim n wI wOut D κ Cset).handle q).run s)
-      (gmwRealCost Cset q) := by
-  have hpoll : ProbOracleComp.IsQueryBounded (gmwFamilyPollSubmitted n) 1 :=
-    (ProbOracleComp.IsQueryBounded.query _).bind_zero_right fun r => by
-      rcases r with _ | (_ | _) <;> exact .pure _ 0
-  rcases q with _ | ⟨⟩ | (⟨i, x⟩ | bq)
-  · exact .pure _ 0
-  · exact .pure _ 0
-  · dsimp only [maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run,
-      gmwRealCost]
-    split_ifs with _ _
-    · exact .pure _ _
-    · cases x with
-      | queryOpen _ =>
-        refine hpoll.bind (m := 1) fun _ => OracleComp.IsCostBounded.bind_pure ?_
-        dsimp only [gmwFamilyCorruptOpenReply]
-        split_ifs
-        · exact .pure _ 1
-        · exact (ProbOracleComp.IsQueryBounded.query _).bind_zero_right fun r => by
-            rcases r with (_ | (_ | _)) | _ <;> exact .pure _ 0
-        all_goals exact .pure _ 1
-      | _ => exact hpoll.bind_zero_right fun _ => .pure _ 0
-    · exact .pure _ _
-  · dsimp only [maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run,
-      gmwRealCost]
-    split
-    · exact .pure _ _
-    · cases bq with
-      | abort =>
-        refine hpoll.bind (m := 1) fun _ => ?_
-        dsimp only
-        split_ifs
-        · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
-        · exact .pure _ 1
-      | deliverOpen _ _ =>
-        refine (hpoll.bind (m := Cset.card + 1) fun _ =>
-          OracleComp.IsCostBounded.bind_pure ?_).mono
-          (show 1 + (Cset.card + 1) ≤ Cset.card + 2 by omega)
-        dsimp only [gmwFamilyDeliverOpenSync]
-        split
-        · refine (isCostBounded_foldlM_corrupt Cset _ fun _ _ =>
-            (ProbOracleComp.IsQueryBounded.query _).bind_pure).bind fun _ => ?_
-          split
-          · exact (ProbOracleComp.IsQueryBounded.query _).bind_pure
-          · exact .pure _ 1
-        · exact .pure _ _
-      | _ => exact hpoll.bind_zero_right fun _ => .pure _ 0
-
-private theorem isCostBounded_liftSubNet_gmw {n : ℕ} {α : Type} (Cset : Finset (Fin n))
-    {p : ProbOracleComp (IdealNetSpec n) α} {b : ℕ}
-    (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (authGMWIdealCost Cset)) p b) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (gmwRealCost Cset))
-      (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-        (NetQ := Unit) (NetR := Unit) p) b :=
-  hp.interpret fun
-    | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-    | .inr q => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (ProbOracleComp.isCostBounded_query (gmwRealCost Cset) (Sum.inr (Sum.inr q)))
 
 private theorem isExtQueryBounded_randSFEHonestSim (n : ℕ) (wIn wRand : ℕ → ℕ)
     (κ : ℕ) (Cset : Finset (Fin n)) :
@@ -354,11 +233,12 @@ theorem isExtQueryBounded_randSFEOfBitOT_midSim {n : ℕ} (wIn wRand wOut : ℕ 
     (isCostBounded_gmwFamilySim _ wOut _ κ Cset) ?_ s.2
   rcases q with p' | ⟨⟩ | aq
   · exact ((OracleComp.isCostBounded_run_lift_map s.1).mpr
-      (ProbOracleComp.isCostBounded_query (gmwRealCost Cset) (Sum.inl p'))).mono (Nat.zero_le _)
-  · exact ((OracleComp.isCostBounded_run_lift_map s.1).mpr
-      (ProbOracleComp.isCostBounded_query (gmwRealCost Cset) (Sum.inr (Sum.inl ())))).mono
+      (ProbOracleComp.isCostBounded_query (gmwFamilyRealCost Cset) (Sum.inl p'))).mono
       (Nat.zero_le _)
-  · refine isCostBounded_liftSubNet_gmw Cset
+  · exact ((OracleComp.isCostBounded_run_lift_map s.1).mpr
+      (ProbOracleComp.isCostBounded_query (gmwFamilyRealCost Cset) (Sum.inr (Sum.inl ())))).mono
+      (Nat.zero_le _)
+  · refine isCostBounded_liftSubNet_of_cost (gmwFamilyRealCost_le_gmwWeights Cset)
       ((isCostBounded_authGMWWordSimOfBitOT _ κ Cset aq s.1).bind_pure.mono ?_)
     rcases aq with _ | _ | _ <;> simp [hetOuterCost, randSFESimOfBitOTExtBound, hC]
 
@@ -394,7 +274,8 @@ theorem isQueryBounded_randSFESimOfBitOT_sub_zero (n : ℕ) (wIn wRand wOut : �
           (.inr (.inr (.inr (.sub j sq))))).run (sA, sD)) 0 :=
       isCostBounded_comp_run (M := maliciousGMWCircuitFamilySim n _ wOut _ κ Cset)
         (isCostBounded_gmwFamilySim _ wOut _ κ Cset)
-        (isCostBounded_liftSubNet_gmw Cset ha.bind_pure) sD
+        (isCostBounded_liftSubNet_of_cost (gmwFamilyRealCost_le_gmwWeights Cset)
+          ha.bind_pure) sD
     exact isCostBounded_comp_run (M := randSFEHonestSim n wIn wRand κ Cset)
       (isExtQueryBounded_randSFEHonestSim n wIn wRand κ Cset)
       (isExtQueryBounded_liftSubNet hg.bind_pure) sH
@@ -532,22 +413,6 @@ private theorem runFrom_honest_query_bind {n : ℕ} {α : Type} (wIn wRand : ℕ
           (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
             (NetQ := Unit) (NetR := Unit)
             (k (subReply (randSFESimReply (.inr (.inr q)) r)))) PUnit.unit := by
-  simp only [liftSubNet, queryNet, ProbOracleComp.query, OracleComp.interpret_bind,
-    OracleComp.interpret_query, bind_map_left]
-  rfl
-
-private theorem runFrom_gmw_query_bind {n : ℕ} {α : Type} (wI wOut : ℕ → ℕ)
-    (D : (κ : ℕ) → Circuit Boolean.signature (n * wI κ) (n * wOut κ))
-    (κ : ℕ) (Cset : Finset (Fin n)) (q : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
-    (k : RoutedNetR AuthGMWOutput (AuthGMWBackR n) → ProbOracleComp (IdealNetSpec n) α)
-    (s : DenseAuthState n) :
-    (maliciousGMWCircuitFamilySim n wI wOut D κ Cset).runFrom
-        (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-          (NetQ := Unit) (NetR := Unit) (queryNet q >>= k)) s =
-      ((maliciousGMWCircuitFamilySim n wI wOut D κ Cset).handle (.inr (.inr q))).run s >>=
-        fun p => (maliciousGMWCircuitFamilySim n wI wOut D κ Cset).runFrom
-          (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-            (NetQ := Unit) (NetR := Unit) (k (subReply p.1))) p.2 := by
   simp only [liftSubNet, queryNet, ProbOracleComp.query, OracleComp.interpret_bind,
     OracleComp.interpret_query, bind_map_left]
   rfl
@@ -711,35 +576,6 @@ private theorem peel_foldlM_corrupt {n : ℕ} {ι : Type} {spec : ι → Type} {
     · simp only [hj, ↓reduceIte, decide_false, pure_bind] at hm ⊢
       exact ih hm
 
-private def witnessDense {n : ℕ} (M : ℕ) (opd : List (Fin n → Bool)) (ca : Bool) :
-    DenseAuthState n where
-  wires := List.replicate M (some false)
-  inputVal := List.replicate M (fun _ => none)
-  wireCmd := List.replicate M (fun _ => none)
-  openVote := List.replicate M (fun _ _ => true)
-  opened := opd
-  aborted := false
-  canAbort := ca
-
-private theorem witnessDense_valid {n : ℕ} (M : ℕ) {opd : List (Fin n → Bool)}
-    (hopd : opd.length = M) (ca : Bool) : (witnessDense M opd ca).Valid M :=
-  ⟨by simp [witnessDense], by simp [witnessDense], by simp [witnessDense], by simp [witnessDense],
-    hopd, fun row hr _ _ h => by
-      rw [List.eq_of_mem_replicate hr] at h
-      cases h⟩
-
-private theorem syncHonest_false_eq {n : ℕ} (M wI : ℕ) (spec : List (ℕ × AuthGMWWireOp n))
-    (ow : Fin n → List ℕ) (Cset : Finset (Fin n)) {s : DenseAuthState n} (hs : s.Valid M) :
-    s.syncHonest M wI spec ow Cset (fun _ => false) = s := by
-  rw [DenseAuthState.syncHonest_eq]
-  rcases s with ⟨_, _, _, _, _, _, _⟩
-  simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, DenseAuthState.mk.injEq,
-    true_and, and_true]
-  refine ⟨?_, ?_, ?_⟩ <;>
-    exact List.ext_getElem
-      (by simp [hs.inputVal_length, hs.wireCmd_length, hs.openVote_length]) fun i _ hi => by
-        simp [List.getD_eq_getElem?_getD, hi]
-
 private theorem setRow_update_getD_self {n : ℕ} {opd : List (Fin n → Bool)} {w : ℕ}
     (hw : w < opd.length) (r : Fin n) :
     (DenseAuthState.setRow opd w (Function.update (opd.getD w (fun _ => false)) r true)).getD
@@ -790,7 +626,7 @@ private theorem peel_gmw_poll {n : ℕ} {α : Type} {wIn wRand wOut : ℕ → �
   have h1 := (peel_honest_query h0).2 (.inr .ack)
   dsimp only [randSFESimReply, subReply] at h1
   rwa [pure_bind, DenseAuthState.normalizeCap_eq_self_of_valid hsD',
-    syncHonest_false_eq M _ _ _ Cset hsD'] at h1
+    DenseAuthState.syncHonest_false_eq M _ _ _ Cset hsD'] at h1
 
 private theorem peel_deliverOpen_witness {n : ℕ} {α : Type} {wIn wRand wOut : ℕ → ℕ}
     {D : (κ : ℕ) → Circuit Boolean.signature (n * (wIn κ + wRand κ)) (n * wOut κ)}

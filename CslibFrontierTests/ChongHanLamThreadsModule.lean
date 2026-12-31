@@ -7,12 +7,14 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ChongHanLam.Packed
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ThreadTables
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
 /-! Clients of the Chong–Han–Lam threads, of the merging of circular lists, of the lists
 of a thread stored as circular lists, of the cyclic successor, of a phase on tables, and
-of the tables of a thread, under module encapsulation. -/
+of the tables of a thread, under module encapsulation. The last example exercises
+the incremental labeling machine. -/
 
 set_option linter.privateModule false
 
@@ -23,6 +25,14 @@ open Cslib.Algorithms.ChongHanLam Cslib.Multigraph Equiv
 example : reach 4 1 = 2 := by decide
 
 example : cap 2 1 = 1 := by decide
+
+-- A single report suffices when preprocessing leaves at most one usable edge,
+-- whether there are many parallel records or many isolated vertices.
+example : Dyadic.height 2 1000 = 0 ∧ Dyadic.height 1000 1 = 0 := by decide
+
+-- At four vertices the root can hold all three neighbors. At five it needs
+-- a larger capacity if four edges are present.
+example : Dyadic.height 4 4 = 1 ∧ Dyadic.height 5 4 = 2 := by decide
 
 -- A phase of a thread unfolds to one step on the lists before it.
 example {V E W : Type*} [LinearOrder W] (ends : E → Sym2 V) (w : E → W) (S : Finset E)
@@ -148,6 +158,18 @@ section PhaseTables
 
 open Cslib.PRAM.ComponentLabeling Cslib.PRAM.ComponentLabeling.ListPhase
 
+-- With only slot zero enabled, the sentinel need only exceed that slot's weight.
+-- The disabled parallel edge can have weight equal to the sentinel.
+example : DyadicTables.Graph (fun _ : Fin 2 => s((0 : Fin 2), 1))
+    (fun _ => 0) (fun _ => 1) {0} 1 id where
+  endpoints _ := rfl
+  injective := Fin.val_injective
+  below := by decide
+  loopless := by decide
+  simple := by
+    rw [Finset.coe_singleton]
+    exact Set.injOn_singleton ..
+
 /-- One edge between the vertices `0` and `1`. -/
 private abbrev oneEnds : Fin 1 → Sym2 (Fin 2) := fun _ => s(0, 1)
 
@@ -263,3 +285,43 @@ example :
   decide
 
 end PhaseTables
+
+namespace CslibFrontierTests.CHL
+
+open Cslib.PRAM Cslib.PRAM.ComponentLabeling
+open ChongHanLam Relation
+
+-- The enabled edges (0,2) and (2,4) become parallel after projection onto
+-- the old representatives. Only the disabled edge (2,3) touches vertex 3.
+private def initial (i : Fin 5) : Fin 5 := if i = 0 ∨ i = 4 then 1 else i
+
+private def records : Memory (shared 5 3) (Ranked.bits 5 3) :=
+  let data := #[1, 1, 2, 3, 1, 0, 2, 2, 2, 4, 3, 1, 1, 0]
+  fun i => ⟨(data[i.val]?.getD 3) % _, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
+
+private theorem separate_three {x y : Fin 5}
+    (h : EqvGen (fun i j => initial i = j ∨ (packed 5 3).EnabledEdge records i j) x y) :
+    x = 3 ↔ y = 3 := by
+  induction h with
+  | rel a b step =>
+    have safe : ∀ i j, initial i = j ∨ (packed 5 3).EnabledEdge records i j →
+        (i = 3 ↔ j = 3) := by unfold Layout.EnabledEdge; decide
+    exact safe a b step
+  | refl => rfl
+  | symm _ _ _ ih => exact ih.symm
+  | trans _ _ _ _ _ ha hb => exact ha.trans hb
+
+example : ∃ out, (machine 5 3).code.run .crew records = some out ∧
+    ∃ label, (packed 5 3).ReadsFlatLabels out.memory label ∧
+      label 1 = label 2 ∧ label 2 ≠ label 3 := by
+  have flat : (packed 5 3).ReadsFlatLabels records initial := ⟨by decide, by decide⟩
+  have valid : (packed 5 3).ValidEdges records := by unfold Layout.ValidEdges; decide
+  obtain ⟨out, run, _, _, _, _, _, _, label, read, eq⟩ := machine_spec flat valid
+  have same (i j) : label i = label j ↔
+      EqvGen (fun a b => initial a = b ∨ (packed 5 3).EnabledEdge records a b) i j :=
+    Setoid.ext_iff.mp eq i j
+  refine ⟨out, run, label, read, (same 1 2).mpr ?_, fun e => ?_⟩
+  · exact .trans _ 0 _ (.symm _ _ (.rel _ _ (.inl rfl))) (.rel _ _ (.inr ⟨0, rfl, rfl, rfl⟩))
+  · exact (by decide : (2 : Fin 5) ≠ 3) ((separate_three ((same 2 3).mp e)).mpr rfl)
+
+end CslibFrontierTests.CHL
