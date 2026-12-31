@@ -37,8 +37,10 @@ representation conventions (`IsValidWordAlgebraicRep`, `evalLinearRep`) of
 * **Representations.** The adversary outputs, besides its claims, a coefficient vector for every
   `.dhEval` query word over `[g, pk]` followed by the view at query time, and a coefficient vector
   for every claimed word over `[g, pk]` followed by the final view (`IsAGMOneMoreGapDHAlgebraic`).
-  Supplying these vectors with the output instead of with each query loses nothing, since each one
-  is checked against the view prefix recorded at query time.
+  Supplying these vectors with the output preserves the `OneMoreGapDHOp` oracle interface and is a
+  relaxation relative to inline per-query representations: checking each vector against the view
+  prefix recorded at query time restricts its basis, not its dependence on later oracle replies or
+  its online availability when answering queries, so this only helps the adversary.
 * **Winning.** `agmOneMoreGapDHAccept` requires the `OneMoreGapDH` conditions (pairwise distinct
   claimed indices, every claimed word equal to `sk` times its challenge, and strictly more claims
   than `.dhEval` queries) and algebraicity. Inputs of `.ddh` queries need no representation; this
@@ -130,6 +132,17 @@ theorem evalLinearRep_agmUnitRep {q : ℕ} {G : Type*} [AddCommGroup G] [Module 
     cases pos with
     | zero => simp [agmUnitRep, hzero]
     | succ pos => simp [agmUnitRep, ih pos (by simpa using h)]
+
+/-- A unit representation of the `pos`-th basis element is a valid word-level representation. -/
+theorem isValidWordAlgebraicRep_agmUnitRep (P : PrimeOrderGroupFamily) (d : P.Desc)
+    (basis : List (P.Carrier d)) {len pos : ℕ} (hlen : basis.length = len) (hpos : pos < len)
+    {w : List Bool} (hw : w = P.encode d (basis.getD pos 0)) :
+    IsValidWordAlgebraicRep P d basis ⟨w, agmUnitRep len pos⟩ := by
+  subst hlen hw
+  rw [isValidWordAlgebraicRep_iff]
+  refine ⟨basis.getD pos 0, rfl, by simp, ?_⟩
+  rw [List.getD_eq_getElem _ _ hpos]
+  exact evalLinearRep_agmUnitRep basis pos hpos
 
 /-! ### Output records -/
 
@@ -346,7 +359,7 @@ theorem oneMoreGapDHExperiment_strip (d : F.Desc) (A : AGMOneMoreGapDHAdversary 
 
 /-- **Concrete bridge**: the algebraic experiment is dominated by the `OneMoreGapDH` experiment
 of the stripped adversary. -/
-theorem agmOneMoreGapDHExperiment_le (d : F.Desc) (A : AGMOneMoreGapDHAdversary F) (n : ℕ) :
+private theorem agmOneMoreGapDHExperiment_le (d : F.Desc) (A : AGMOneMoreGapDHAdversary F) (n : ℕ) :
     agmOneMoreGapDHExperiment F d A n true ≤ F.oneMoreGapDHExperiment d A.strip n true := by
   rw [oneMoreGapDHExperiment_strip, agmOneMoreGapDHExperiment]
   refine PMF.bind_apply_mono_on_support _ _ fun sk _ => ?_
@@ -555,17 +568,6 @@ theorem runWith_agmOneMoreGapDHEchoLoop_succ (d : F.Desc) (sk : ZMod (F.order d)
     runWith_agmOneMoreGapDHOracle_queryOMDHEval F d sk le_rfl, ProbOracleComp.runWith_pure,
     List.append_assoc, List.length_append, List.length_singleton, List.singleton_append]
 
-/-- A unit representation of the `pos`-th basis element is a valid word-level representation. -/
-theorem isValidWordAlgebraicRep_agmUnitRep (P : PrimeOrderGroupFamily) (d : P.Desc)
-    (basis : List (P.Carrier d)) {len pos : ℕ} (hlen : basis.length = len) (hpos : pos < len)
-    {w : List Bool} (hw : w = P.encode d (basis.getD pos 0)) :
-    IsValidWordAlgebraicRep P d basis ⟨w, agmUnitRep len pos⟩ := by
-  subst hlen hw
-  rw [isValidWordAlgebraicRep_iff]
-  refine ⟨basis.getD pos 0, rfl, by simp, ?_⟩
-  rw [List.getD_eq_getElem _ _ hpos]
-  exact evalLinearRep_agmUnitRep basis pos hpos
-
 /-- Support invariant of `j` echo rounds started at index `i` from state `s`. -/
 theorem mem_support_runWith_agmOneMoreGapDHEchoLoop (d : F.Desc) (sk : ZMod (F.order d))
     (tot j : ℕ) : ∀ (i : ℕ) (s : AGMOneMoreGapDHState F d)
@@ -595,32 +597,28 @@ theorem mem_support_runWith_agmOneMoreGapDHEchoLoop (d : F.Desc) (sk : ZMod (F.o
     simp only [PMF.mem_support_bind_iff, PMF.support_map, Set.mem_image] at hx
     obtain ⟨u, -, y, hy, rfl⟩ := hx
     obtain ⟨hs, hlen, h1, h2, h3, h4, h5, h6, h7⟩ := ih (i + 1) _ y hy
+    have hcons {α : Type} (a : α) (f g : ℕ → α)
+        (h0 : a = g 0) (hstep : ∀ t < j, f t = g (t + 1)) :
+        a :: (List.range j).map f = (List.range (j + 1)).map g := by
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      exact congrArg₂ List.cons h0 (List.map_congr_left fun t ht => hstep t (List.mem_range.mp ht))
     refine ⟨u • F.generator d :: hs, by simp [hlen], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · dsimp only
-      rw [h1, List.range_succ_eq_map, List.map_cons, List.map_map]
-      refine congrArg₂ List.cons (by simp) (List.map_congr_left fun t _ => ?_)
-      simp only [Function.comp_apply, List.getD_cons_succ]
-      congr 1; omega
+      rw [h1]
+      exact hcons _ _ _ (by simp) fun t _ => by simp only [List.getD_cons_succ]; congr 1; omega
     · dsimp only
-      rw [h2, List.range_succ_eq_map, List.map_cons, List.map_map]
-      refine congrArg₂ List.cons (by simp) (List.map_congr_left fun t _ => ?_)
-      simp only [Function.comp_apply]
-      congr 2; omega
+      rw [h2]
+      exact hcons _ _ _ (by simp) fun t _ => by congr 2; omega
     · dsimp only
-      rw [h3, List.range_succ_eq_map, List.map_cons, List.map_map]
-      refine congrArg₂ List.cons (by simp) (List.map_congr_left fun t _ => ?_)
-      simp only [Function.comp_apply]
-      congr 1 <;> omega
+      rw [h3]
+      exact hcons _ _ _ (by simp) fun t _ => by congr 1 <;> omega
     · simp [h4]
     · simp only [h5]; omega
     · simp [h6]
-    · rw [h7, List.range_succ_eq_map, List.map_cons, List.map_map, List.append_assoc,
-        List.singleton_append]
-      refine congrArg (s.evalLog ++ ·)
-        (congrArg₂ List.cons (by simp) (List.map_congr_left fun t _ => ?_))
-      simp only [Function.comp_apply, List.getD_cons_succ, List.length_append, List.length_cons,
-        List.length_nil]
-      congr 1; omega
+    · rw [h7, List.append_assoc, List.singleton_append]
+      exact congrArg (s.evalLog ++ ·) <| hcons _ _ _ (by simp) fun t _ => by
+        simp only [List.getD_cons_succ, List.length_append, List.length_cons, List.length_nil]
+        congr 1; omega
 
 /-- **Sharpness (`k` queries answer `k` challenges)**: every execution of the `k`-query echo
 adversary makes exactly `k` evaluation queries and outputs exactly `k` claims satisfying every

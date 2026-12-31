@@ -20,8 +20,8 @@ register_result "agm-one-more-gap-dh" where
   original := true
   sources := []
   theorems := [
-  Cslib.Crypto.Models.AGM.length_agmUnitRep,
   Cslib.Crypto.Models.AGM.evalLinearRep_agmUnitRep,
+  Cslib.Crypto.Models.AGM.isValidWordAlgebraicRep_agmUnitRep,
   Cslib.Crypto.Models.AGM.map_agmOneMoreGapDHOracle_toStd,
   Cslib.Crypto.Models.AGM.runWith_agmOneMoreGapDHOracle_queryOMChallenge,
   Cslib.Crypto.Models.AGM.runWith_agmOneMoreGapDHOracle_queryOMDHEval,
@@ -29,20 +29,14 @@ register_result "agm-one-more-gap-dh" where
   Cslib.Crypto.Models.AGM.oneMoreGapDHAccept_of_agmOneMoreGapDHAccept,
   Cslib.Crypto.Models.AGM.isOraclePPTOn_strip,
   Cslib.Crypto.Models.AGM.oneMoreGapDHExperiment_strip,
-  Cslib.Crypto.Models.AGM.agmOneMoreGapDHExperiment_le,
   Cslib.Crypto.Models.AGM.succProbability_agmOneMoreGapDHGame_le_oneMoreGapDHAdvantage,
   Cslib.Crypto.Models.AGM.agmOneMoreGapDHExperiment_eq_of_algebraic,
   Cslib.Crypto.Models.AGM.isOraclePPTOn_dlToAGMOneMoreGapDH,
-  Cslib.Crypto.Models.AGM.agmOneMoreGapDHAccept_dlToAGMOneMoreGapDH,
   Cslib.Crypto.Models.AGM.succProbability_discreteLogGame_le_agmOneMoreGapDHGame,
   Cslib.Crypto.Models.AGM.isOraclePPTOn_agmOneMoreGapDHGuessZero,
-  Cslib.Crypto.Models.AGM.strip_agmOneMoreGapDHGuessZero,
   Cslib.Crypto.Models.AGM.succProbability_agmOneMoreGapDHGame_guessZero,
   Cslib.Crypto.Models.AGM.succProbability_agmOneMoreGapDHGame_guessZero_const,
   Cslib.Crypto.Models.AGM.not_agmOneMoreGapDH_const,
-  Cslib.Crypto.Models.AGM.runWith_agmOneMoreGapDHEchoLoop_succ,
-  Cslib.Crypto.Models.AGM.isValidWordAlgebraicRep_agmUnitRep,
-  Cslib.Crypto.Models.AGM.mem_support_runWith_agmOneMoreGapDHEchoLoop,
   Cslib.Crypto.Models.AGM.agmOneMoreGapDHEcho_spec,
   Cslib.Crypto.Models.AGM.isOraclePPTOn_agmOneMoreGapDHEcho,
   Cslib.Crypto.Models.AGM.succProbability_agmOneMoreGapDHGame_echo
@@ -54,7 +48,9 @@ register_result "agm-one-more-gap-dh" where
     channels and replies are unchanged, and the adversary must also output a coefficient vector \
     for every dhEval query word (over g, pk and the view at query time) and for every claimed \
     word (over g, pk and the final view), checked with IsValidWordAlgebraicRep from AGM.lean. \
-    DDH query inputs need no representation. Proved (registered unconditionally here): the \
+    DDH query inputs need no representation, and deferring dhEval representations to the final \
+    output (rather than supplying them inline with each query) is a relaxation that only helps \
+    the adversary. Proved (registered unconditionally here): the \
     algebraic advantage is at most the OneMoreGapDH advantage of the stripped adversary; every \
     discrete-logarithm adversary lifts to a strict oracle-PPT algebraic adversary with one \
     challenge and zero evaluations and at least the same success probability; the algebraic \
