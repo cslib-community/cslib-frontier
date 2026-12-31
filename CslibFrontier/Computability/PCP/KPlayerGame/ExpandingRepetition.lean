@@ -1219,12 +1219,13 @@ theorem value_pow_anchored_le_exp [Fintype P] [DecidableEq P] [Nonempty P]
     rw [mul_pow, ← pow_mul, mul_comm (Fintype.card P) 5]
     ring))
 
-/-- **Exponential parallel repetition for `(k - 1)`-connected games with positive edge-weight lower
-bound `ρ`** ([DinurHarshaVenkatYuen2017, Corollary 7(3), p. 7], with support-size scaling). -/
+/-- **Exponential parallel repetition for `(k - 1)`-connected games with off-diagonal positive
+edge-weight lower bound `ρ`** ([DinurHarshaVenkatYuen2017, Corollary 7(3), p. 7], with
+support-size scaling). -/
 theorem value_pow_le_exp_of_isConnected [Fintype P] [DecidableEq P] [Nonempty P]
     [∀ i, Finite (Q i)] [∀ i, Fintype (A i)] (G : KPlayerGame P Q A) (hconn : G.IsConnected)
     {ρ ε : ℝ} (hρ_pos : 0 < ρ)
-    (hρ : ∀ x y, 0 < (G.questions x).toReal * (G.connectionChain x y).toReal →
+    (hρ : ∀ x y, x ≠ y → 0 < (G.questions x).toReal * (G.connectionChain x y).toReal →
       ρ ≤ (G.questions x).toReal * (G.connectionChain x y).toReal)
     (hε : 0 < ε) (hval : G.value ≤ 1 - ε) (n : ℕ) :
     (G.pow n).value ≤
