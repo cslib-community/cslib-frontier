@@ -841,7 +841,7 @@ theorem eval_exec_fnizk_corruptProverEnv_eq_pure_false
       rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff]
       refine ⟨(hOut, st₁), hver, ?_⟩
       rcases hOut with _ | (_ | _ | h | _) <;>
-        try (supp_cases hrem [Machine.runFrom_pure, Machine.closeEval_pure])
+        supp_cases hrem [Machine.runFrom_pure, Machine.closeEval_pure]
       supp_cases hrem [Machine.runFrom_bind, Machine.closeEval_bind]
         with ⟨⟨_, st₂⟩, hsettle, ⟨vOut, st₃⟩, hpoll, hfin⟩
       rw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hfin
