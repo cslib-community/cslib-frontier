@@ -1045,7 +1045,7 @@ theorem succProb_exec_fotFixedLen_corruptReceiverEnv_le
     | _ => pure none
   refine le_trans (le_of_eq (congrArg Game.succProbability ?_))
     (succProb_preChoice_fotFixedLen len κ false prog (fun o => pure (o.bind (·.senderMsgs))))
-  rw [corruptStringOTReceiverEnv, stringOTGuessGame]
+  rw [corruptStringOTReceiverEnv, plainStringOTGuessGame]
   have hL {α : Type} (p : ProbComp α) (f : α → ProbOracleComp _ Bool) :
       (Prod.fst <$> Machine.closeProgram (M.runFrom (ProbOracleComp.sample p >>= f)
         (stA, { msgLen := len κ }))).eval = p.eval.bind fun a =>

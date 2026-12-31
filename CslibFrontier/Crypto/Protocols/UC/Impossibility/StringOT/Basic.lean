@@ -25,7 +25,7 @@ Shared foundational definitions and lemmas for
 1. Receiver privacy (`C = {0}`, `fotFixedLenSenderView`) and sender privacy (`C = {1}`,
    `fotFixedLenSelectedView`) abstractions of `fotFixedLen len`.
 2. Uniform `l`-bit string-pair sampler `sampleOTMessages`, simultaneous guessing game
-   `stringOTGuessGame`, and pre-choice `2 ^ (-len k)` guessing bound
+   `plainStringOTGuessGame`, and pre-choice `2 ^ (-len k)` guessing bound
    `succProb_preChoice_fotFixedLen`.
 3. Finite-round alternating plain-model string OT schemes `PlainStringOT n` and their UC
    compilation `PlainStringOT.toProtocol` with per-activation call budget `toProtocol_isBounded`.
@@ -37,7 +37,8 @@ Shared foundational definitions and lemmas for
   `Cslib.Crypto.Protocols.UC.fotFixedLenSelectedView`: `C = {0}` and `C = {1}` privacy views.
 * `Cslib.Crypto.Protocols.UC.sampleOTMessages`,
   `Cslib.Crypto.Protocols.UC.stringOTGuessMatch`,
-  `Cslib.Crypto.Protocols.UC.stringOTGuessGame`: uniform string-pair sampler and guessing game.
+  `Cslib.Crypto.Protocols.UC.plainStringOTGuessGame`: uniform string-pair sampler and guessing
+  game.
 * `Cslib.Crypto.Protocols.UC.PlainStringOTNetQ`,
   `Cslib.Crypto.Protocols.UC.PlainStringOTNetR`,
   `Cslib.Crypto.Protocols.UC.PlainStringOTSim`,
@@ -51,7 +52,7 @@ Shared foundational definitions and lemmas for
 * `Cslib.Crypto.Protocols.UC.runFrom_fotFixedLen_corruptSender`,
   `Cslib.Crypto.Protocols.UC.runFrom_fotFixedLen_corruptReceiver`: exact privacy factoring.
 * `Cslib.Crypto.Protocols.UC.sampleOTMessages_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.succProb_stringOTGuessGame_of_select`,
+  `Cslib.Crypto.Protocols.UC.succProb_plainStringOTGuessGame_of_select`,
   `Cslib.Crypto.Protocols.UC.fotFixedLen_preChoice_step`,
   `Cslib.Crypto.Protocols.UC.succProb_preChoice_fotFixedLen`: `2 ^ (-len k)` guessing bound.
 * `Cslib.Crypto.Protocols.UC.PlainStringOT.toProtocol_isBounded`: call-budget preservation.
@@ -273,7 +274,7 @@ theorem sampleOTMessages_isQueryBounded (l : ℕ) : (sampleOTMessages l).IsQuery
   | none => false
 
 /-- Simultaneous guessing game for two independent uniform `l`-bit strings `(m0, m1)`. -/
-@[expose] noncomputable def stringOTGuessGame {α : Type} (l : ℕ)
+@[expose] noncomputable def plainStringOTGuessGame {α : Type} (l : ℕ)
     (run : List Bool → List Bool → PMF α)
     (evalRes : α → ProbComp (Option (OTMessages (List Bool)))) : Game :=
   (BitString.uniformList l).bind fun m₀ =>
@@ -310,10 +311,10 @@ private theorem stringOTGuess_step {α : Type} (l : ℕ) (view : List Bool → P
 
 /-- Guessing both uniform `l`-bit strings from a view depending only on `if b then m1 else m0`
 succeeds with probability at most `2 ^ (-l)`. -/
-theorem succProb_stringOTGuessGame_of_select {α : Type} (l : ℕ) (b : Bool)
+theorem succProb_plainStringOTGuessGame_of_select {α : Type} (l : ℕ) (b : Bool)
     (view : List Bool → PMF α) (evalRes : α → ProbComp (Option (OTMessages (List Bool)))) :
     Game.succProbability
-      (stringOTGuessGame l (fun m₀ m₁ => view (if b then m₁ else m₀)) evalRes) ≤
+      (plainStringOTGuessGame l (fun m₀ m₁ => view (if b then m₁ else m₀)) evalRes) ≤
       (2⁻¹ : ℝ≥0) ^ l := by
   have hm (g : List Bool) :
       ((BitString.uniformList l).bind fun u => PMF.pure (decide (g = u))) true ≤
@@ -324,7 +325,7 @@ theorem succProb_stringOTGuessGame_of_select {α : Type} (l : ℕ) (b : Bool)
     · intro u hu
       simp only [decide_eq_false (Ne.symm hu), PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
         mul_zero]
-  have hle : (stringOTGuessGame l (fun m₀ m₁ => view (if b then m₁ else m₀)) evalRes) true ≤
+  have hle : (plainStringOTGuessGame l (fun m₀ m₁ => view (if b then m₁ else m₀)) evalRes) true ≤
       (1 : ℝ≥0∞) / 2 ^ l := by
     cases b
     · refine stringOTGuess_step l view evalRes stringOTGuessMatch fun s res => ?_
@@ -332,7 +333,7 @@ theorem succProb_stringOTGuessGame_of_select {α : Type} (l : ℕ) (b : Bool)
       by_cases h0 : g₀ = s
       · simpa only [stringOTGuessMatch, h0, true_and] using hm g₁
       · simp [stringOTGuessMatch, h0]
-    · rw [stringOTGuessGame, PMF.bind_comm (BitString.uniformList l) (BitString.uniformList l)]
+    · rw [plainStringOTGuessGame, PMF.bind_comm (BitString.uniformList l) (BitString.uniformList l)]
       refine stringOTGuess_step l view evalRes (fun s u => stringOTGuessMatch u s) fun s res => ?_
       rcases res with _ | ⟨g₀, g₁⟩; · simp [stringOTGuessMatch]
       by_cases h1 : g₁ = s
@@ -380,7 +381,7 @@ theorem succProb_preChoice_fotFixedLen {α : Type} (len : ℕ → ℕ) (κ : ℕ
       (netSpec (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
         (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)) α)
     (evalRes : α → ProbComp (Option (OTMessages (List Bool)))) :
-    Game.succProbability (stringOTGuessGame (len κ)
+    Game.succProbability (plainStringOTGuessGame (len κ)
       (fun m₀ m₁ => (Prod.fst <$> Machine.closeProgram
         ((corruptRouter ({1} : Finset (Fin 2)) ((fotFixedLen len).toProtocol κ {1})).runFrom
           (liftNet prog)
@@ -393,14 +394,14 @@ theorem succProb_preChoice_fotFixedLen {α : Type} (len : ℕ → ℕ) (κ : ℕ
     { msgLen := len κ,
       ot := { senderMsgs := some ⟨m₀, m₁⟩, receiverChoice := none,
               delivered := false, aborted := ab' } }
-  change Game.succProbability (stringOTGuessGame (len κ) (fun m₀ m₁ => (Prod.fst <$>
+  change Game.succProbability (plainStringOTGuessGame (len κ) (fun m₀ m₁ => (Prod.fst <$>
     Machine.closeProgram (F.runFrom (liftNet prog) (mkS m₀ m₁ ab))).eval) evalRes) ≤ _
   induction prog using OracleComp.induction generalizing ab with
   | pure a =>
     have hp (m₀ m₁ : List Bool) : (Prod.fst <$> Machine.closeProgram
         (F.runFrom (liftNet (pure a)) (mkS m₀ m₁ ab))).eval = PMF.pure a := by uc_norm [liftNet]
     simp_rw [hp]
-    exact succProb_stringOTGuessGame_of_select (len κ) false (fun _ => PMF.pure a) evalRes
+    exact succProb_plainStringOTGuessGame_of_select (len κ) false (fun _ => PMF.pure a) evalRes
   | query_bind q cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind]
     rcases q with k | q
@@ -412,13 +413,13 @@ theorem succProb_preChoice_fotFixedLen {α : Type} (len : ℕ → ℕ) (κ : ℕ
           (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont)) (mkS m₀ m₁ ab))).eval = _
         uc_norm [liftNet]
       simp_rw [hc]
-      rw [show stringOTGuessGame (len κ) (fun m₀ m₁ => (ProbComp.unifFin k).eval.bind fun c =>
+      rw [show plainStringOTGuessGame (len κ) (fun m₀ m₁ => (ProbComp.unifFin k).eval.bind fun c =>
             (Prod.fst <$> Machine.closeProgram
               (F.runFrom (liftNet (cont c)) (mkS m₀ m₁ ab))).eval) evalRes =
-          (ProbComp.unifFin k).eval.bind fun c => stringOTGuessGame (len κ) (fun m₀ m₁ =>
+          (ProbComp.unifFin k).eval.bind fun c => plainStringOTGuessGame (len κ) (fun m₀ m₁ =>
             (Prod.fst <$> Machine.closeProgram
               (F.runFrom (liftNet (cont c)) (mkS m₀ m₁ ab))).eval) evalRes from by
-        simp only [stringOTGuessGame]; pmf_swap]
+        simp only [plainStringOTGuessGame]; pmf_swap]
       exact Game.succProbability_bind_le_of_support _ _ fun c _ => ih c ab
     · rcases fotFixedLen_preChoice_step len κ ab q with ⟨rep, ab', hs⟩ | ⟨b, rfl⟩
       · have hr (m₀ m₁ : List Bool) : F.runFrom (liftNet (OracleComp.query
@@ -427,9 +428,9 @@ theorem succProb_preChoice_fotFixedLen {α : Type} (len : ℕ → ℕ) (κ : ℕ
           exact (Machine.runFrom_query F (.inr q) (mkS m₀ m₁ ab)).trans (hs m₀ m₁)
         simpa only [fun m₀ m₁ => runFrom_liftNet_bind_of_pure F cont (hr m₀ m₁)] using ih rep ab'
       · refine le_trans (le_of_eq (congrArg
-          (fun r => Game.succProbability (stringOTGuessGame (len κ) r evalRes))
+          (fun r => Game.succProbability (plainStringOTGuessGame (len κ) r evalRes))
           (funext fun m₀ => funext fun m₁ => ?_)))
-          (succProb_stringOTGuessGame_of_select (len κ) b (fun s => (Prod.fst <$>
+          (succProb_plainStringOTGuessGame_of_select (len κ) b (fun s => (Prod.fst <$>
             Machine.closeProgram ((fotFixedLenSelectedView s).runFrom (cont (.inl none))
               ⟨false, ab⟩)).eval) evalRes)
         change (Prod.fst <$> Machine.closeProgram (F.runFrom (liftNet

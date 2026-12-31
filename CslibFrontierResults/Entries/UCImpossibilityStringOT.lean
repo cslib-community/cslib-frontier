@@ -28,7 +28,7 @@ register_result "uc-impossibility-string-ot-basic" where
     runFrom_fotFixedLen_corruptSender,
     runFrom_fotFixedLen_corruptReceiver,
     sampleOTMessages_isQueryBounded,
-    succProb_stringOTGuessGame_of_select,
+    succProb_plainStringOTGuessGame_of_select,
     fotFixedLen_preChoice_step,
     succProb_preChoice_fotFixedLen,
     PlainStringOT.runHonestRounds_succ_eq_tail,
@@ -40,7 +40,7 @@ register_result "uc-impossibility-string-ot-basic" where
     definitions and lemmas for plain-model fixed-length 1-out-of-2 string OT (fotFixedLen len): \
     C = {0} receiver-privacy view fotFixedLenSenderView, C = {1} sender-privacy view \
     fotFixedLenSelectedView, uniform l-bit message-pair sampler sampleOTMessages, simultaneous \
-    guessing game stringOTGuessGame, pre-choice 2^(-len k) guessing bound \
+    guessing game plainStringOTGuessGame, pre-choice 2^(-len k) guessing bound \
     succProb_preChoice_fotFixedLen, and the finite alternating n-exchange plain-model protocol \
     interface PlainStringOT n with UC compilation PlainStringOT.toProtocol and call budget \
     PlainStringOT.toProtocol_isBounded."
