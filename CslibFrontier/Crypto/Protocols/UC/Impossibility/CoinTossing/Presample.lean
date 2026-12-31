@@ -977,14 +977,6 @@ theorem toProtocol_polyBounded {scheme : PlainCoinTossScheme M1 M2 M3 St0 St1}
         (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ) :=
     ((Machine.isQueryBounded_sample hp).bind fun r =>
       OracleComp.IsCostBounded.pure (f r) 0).mono (by omega)
-  have hite {P : Prop} [Decidable P] {α : Type}
-      {p : ProbOracleComp OracleSpec.empty α} {a : α}
-      (hp : OracleComp.IsQueryBounded p (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ)) :
-      OracleComp.IsQueryBounded (if P then p else pure a)
-        (p1.eval κ + p2.eval κ + p3.eval κ + pF.eval κ) := by
-    split_ifs
-    · exact hp
-    · exact OracleComp.IsCostBounded.pure _ _
   rcases q with ⟨i, x⟩ | netQ
   · fin_cases i
     · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> cases s0] <;>
@@ -999,38 +991,23 @@ theorem toProtocol_polyBounded {scheme : PlainCoinTossScheme M1 M2 M3 St0 St1}
     | readM1 | readM3 => cases s0 <;> exact OracleComp.IsCostBounded.pure _ _
     | readM2 => cases s1 <;> exact OracleComp.IsCostBounded.pure _ _
     | deliverM1 m1 =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [toProtocol, StateT.run, h1, ↓reduceIte]
-      · exact OracleComp.IsCostBounded.pure _ _
-      · cases s1 with
-        | waitingM1 =>
-          by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
-          · exact hsample (h.round2 κ m1) (by omega)
-          · cases s0 <;> dsimp only <;> first
-              | exact hite (hsample (h.round2 κ m1) (by omega))
-              | exact OracleComp.IsCostBounded.pure _ _
-        | _ => exact OracleComp.IsCostBounded.pure _ _
+      dsimp only [toProtocol, StateT.run]
+      cases s1 <;> cases s0 <;> dsimp only <;> split_ifs <;>
+        first
+        | exact hsample (h.round2 κ m1) (by omega)
+        | exact OracleComp.IsCostBounded.pure _ _
     | deliverM2 m2 =>
-      by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [toProtocol, StateT.run, h0, ↓reduceIte]
-      · exact OracleComp.IsCostBounded.pure _ _
-      · cases s0 with
-        | sentM1 m1 st0 =>
-          by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
-          · exact hsample (h.round3 κ st0 m2) (by omega)
-          · cases s1 <;> dsimp only <;> first
-              | exact hite (hsample (h.round3 κ st0 m2) (by omega))
-              | exact OracleComp.IsCostBounded.pure _ _
-        | _ => exact OracleComp.IsCostBounded.pure _ _
+      dsimp only [toProtocol, StateT.run]
+      cases s0 <;> cases s1 <;> dsimp only <;> split_ifs <;>
+        first
+        | exact hsample (h.round3 κ _ m2) (by omega)
+        | exact OracleComp.IsCostBounded.pure _ _
     | deliverM3 m3 =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [toProtocol, StateT.run, h1, ↓reduceIte]
-      · exact OracleComp.IsCostBounded.pure _ _
-      · cases s1 with
-        | sentM2 m2 st1 =>
-          by_cases h0 : (0 : Fin 2) ∈ C <;> simp only [h0, ↓reduceIte]
-          · exact hsample (h.finish1 κ st1 m3) (by omega)
-          · cases s0 <;> dsimp only <;> first
-              | exact hite (hsample (h.finish1 κ st1 m3) (by omega))
-              | exact OracleComp.IsCostBounded.pure _ _
-        | _ => exact OracleComp.IsCostBounded.pure _ _
+      dsimp only [toProtocol, StateT.run]
+      cases s1 <;> cases s0 <;> dsimp only <;> split_ifs <;>
+        first
+        | exact hsample (h.finish1 κ _ m3) (by omega)
+        | exact OracleComp.IsCostBounded.pure _ _
 
 end PlainCoinTossScheme
 
