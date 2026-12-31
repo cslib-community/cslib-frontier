@@ -33,8 +33,10 @@ On instances whose constraint scopes have length at most `k` and distinct variab
 (`derandomizeCSP_eq_derandomizeState`) and produces an assignment achieving at least
 `F.expectedSatFraction sem (fun v => (lookupMean gTable v : ℝ))` (`derandomizeCSP_polyTime_spec`).
 Specializing to `gTable = []` yields certified deterministic polynomial-time `7 / 8`-approximation
-for Max-E3-Sat (`derandomizeMaxE3Sat_polyTime_spec`) and `1 / 2`-approximation for Max-3-Lin
-(`derandomizeMax3Lin_polyTime_spec`) [O'Donnell, Exercises 7.20(b) and 7.21][ODonnell2014].
+for Max-E3-Sat (`derandomizeMaxE3Sat_polyTime_spec`, complementing Johnson's CNF-encoded algorithm
+`Cslib.Complexity.exists_polyTime_maxExactThreeSAT_approx` on the generic `CSP` representation) and
+`1 / 2`-approximation for Max-3-Lin (`derandomizeMax3Lin_polyTime_spec`)
+[O'Donnell, Exercises 7.20(b) and 7.21][ODonnell2014].
 
 ## Main definitions
 

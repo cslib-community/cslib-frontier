@@ -31,9 +31,11 @@ and Exercises 7.20–7.21][ODonnell2014].
 * `Cslib.Logic.PL.CSP.optVal`: the optimum satisfaction fraction `Opt(𝒫) = max_{σ} Val_𝒫(σ)` of a
   CSP instance, defined as `1 - F.unsatVal sem` (`0` when no assignment `V → D` exists)
   [O'Donnell, Definition 7.26][ODonnell2014].
-* `Cslib.Logic.PL.Constraint.satProbPMF`, `Cslib.Logic.PL.CSP.expectedSatFractionPMF`: satisfaction
-  probability and expected satisfaction fraction under a general finite-domain randomized
-  assignment `μ : V → PMF D` [O'Donnell, Exercise 7.20][ODonnell2014].
+* `Cslib.Logic.PL.Constraint.satProbPMF`, `Cslib.Logic.PL.CSP.expectedSatFractionPMF`,
+  `Cslib.Logic.PL.meanPMF`: satisfaction probability and expected satisfaction fraction under a
+  general finite-domain randomized assignment `μ : V → PMF D`, together with the Boolean sign-mean
+  distribution `meanPMF` bridging `satProbPMF` / `expectedSatFractionPMF` with `satProb` /
+  `expectedSatFraction` [O'Donnell, Exercise 7.20][ODonnell2014].
 * `Cslib.Logic.PL.CSP.minEmptyFourierCoeff`: the minimum empty Fourier coefficient
   `ν = min_{R} ψ̂_R(∅)` of a finite Boolean constraint language
   [O'Donnell, Exercise 7.20(d)][ODonnell2014].
@@ -41,11 +43,10 @@ and Exercises 7.20–7.21][ODonnell2014].
   rational constraint satisfaction probability and expected number of violated constraints for a
   rational randomized assignment `g : V → ℚ`.
 * `Cslib.Logic.PL.CSP.partialMean`, `Cslib.Logic.PL.CSP.derandomizeState`,
-  `Cslib.Logic.PL.CSP.derandomize`, `Cslib.Logic.PL.CSP.derandomizeReal`,
-  `Cslib.Logic.PL.CSP.derandomizePMF`: deterministic method of conditional expectations via
-  `Cslib.PessimisticEstimator.greedy` (over `Bool`, in executable rational and general real forms)
-  and `Cslib.Algorithms.Lean.PessimisticEstimator.ProductDerandomizer` (over any finite domain `D`)
-  [O'Donnell, Exercise 7.21][ODonnell2014].
+  `Cslib.Logic.PL.CSP.derandomize`, `Cslib.Logic.PL.CSP.derandomizePMF`: deterministic method of
+  conditional expectations via `Cslib.PessimisticEstimator.greedy` (over `Bool`, in executable
+  rational form) and `Cslib.Algorithms.Lean.PessimisticEstimator.ProductDerandomizer` (over any
+  finite domain `D`) [O'Donnell, Exercise 7.21][ODonnell2014].
 
 ## Main results
 
@@ -53,14 +54,17 @@ and Exercises 7.20–7.21][ODonnell2014].
   `Cslib.Logic.PL.CSP.optVal_eq_iSup`, `Cslib.Logic.PL.CSP.optVal_eq_one_iff`,
   `Cslib.Logic.PL.MaxCSPInstance.optVal_constraints`: optimum-value characterization of
   Definition 7.26 and bridge to `MaxCSPInstance.optimum`.
-* `Cslib.Logic.PL.CSP.sum_pi_mul_satFraction`,
+* `Cslib.Logic.PL.Constraint.satProbPMF_meanPMF`,
+  `Cslib.Logic.PL.CSP.expectedSatFractionPMF_meanPMF`,
+  `Cslib.Logic.PL.CSP.sum_pi_mul_satFraction`,
   `Cslib.Logic.PL.CSP.expectedSatFractionPMF_le_optVal`,
   `Cslib.Logic.PL.CSP.sum_meanWeight_mul_satFraction`,
-  `Cslib.Logic.PL.CSP.expectedSatFraction_le_optVal`: independent sampling from a randomized
-  assignment (over an arbitrary finite domain `D` or Boolean means `g`) achieves its expected
-  value, so `Val_𝒫(𝐅) ≤ Opt(𝒫)` on instances with distinct-variable scopes
+  `Cslib.Logic.PL.CSP.expectedSatFraction_le_optVal`: Boolean-to-PMF equivalence and independent
+  sampling from a randomized assignment (over an arbitrary finite domain `D` or Boolean means `g`),
+  giving `Val_𝒫(𝐅) ≤ Opt(𝒫)` on instances with distinct-variable scopes
   [O'Donnell, Exercise 7.20(a)][ODonnell2014].
 * `Cslib.Logic.PL.Constraint.satProb_zero`, `Cslib.Logic.PL.CSP.le_expectedSatFraction_zero`,
+  `Cslib.Logic.PL.CSP.minEmptyFourierCoeff_def`, `Cslib.Logic.PL.CSP.le_minEmptyFourierCoeff_iff`,
   `Cslib.Logic.PL.CSP.minEmptyFourierCoeff_le_expectedSatFraction_zero`,
   `Cslib.Logic.PL.CSP.minEmptyFourierCoeff_le_optVal`: uniform random assignment achieves
   `ν = min_{ψ ∈ Ψ} ψ̂(∅)` [O'Donnell, Exercise 7.20(d)][ODonnell2014].
@@ -71,7 +75,6 @@ and Exercises 7.20–7.21][ODonnell2014].
   Max-E3-Sat and `1 / 2` for Max-3-Lin [O'Donnell, Exercise 7.20(b)][ODonnell2014].
 * `Cslib.Logic.PL.Constraint.satProb_eq_convex_update`,
   `Cslib.Logic.PL.CSP.expectedSatFraction_eq_convex_update`,
-  `Cslib.Logic.PL.CSP.expectedSatFraction_le_satFraction_derandomizeReal`,
   `Cslib.Logic.PL.CSP.expectedSatFraction_le_satFraction_derandomize`,
   `Cslib.Logic.PL.CSP.expectedSatFractionPMF_le_satFraction_derandomizePMF`: exact single-variable
   conditional-expectation convexity and deterministic derandomization achieving at least the
@@ -328,24 +331,19 @@ private theorem sum_weight_mul_satFraction [Fintype V] [DecidableEq V] [Fintype 
     ∑ σ : V → D, W σ * F.satFraction sem σ = 1 - (F.map fun c => 1 - p c).sum / F.length := by
   rcases eq_or_ne F [] with rfl | hF
   · simp [hW]
-  · have havg : 1 - (F.map fun c => 1 - p c).sum / F.length = (F.map p).sum / F.length := by
-      rw [eq_div_iff (by simpa), sub_mul, div_mul_cancel₀ _ (by simpa), one_mul,
-        sub_eq_iff_eq_add, ← List.ofFn_getElem (xs := F), List.map_ofFn, List.map_ofFn,
-        List.sum_ofFn, List.sum_ofFn]
-      simp
-    rw [havg]
+  · rw [CSP.one_sub_map_one_sub_sum_div hF p]
     simp only [CSP.satFraction_of_ne_nil sem _ hF, div_eq_mul_inv, ← mul_assoc, ← Finset.sum_mul]
     congr 1
     have hcount (σ : V → D) :
         (F.countP (Constraint.eval sem σ) : ℝ) =
           (F.map fun c => if c.eval sem σ then (1 : ℝ) else 0).sum := by
-      clear hF havg hp
+      clear hF hp
       induction F with
       | nil => simp
       | cons c cs ih =>
         cases h : c.eval sem σ <;> simp [h, ih, add_comm]
     simp only [hcount]
-    clear hF havg hcount
+    clear hF hcount
     induction F with
     | nil => simp
     | cons c cs ih =>
@@ -507,6 +505,23 @@ noncomputable def minEmptyFourierCoeff [Fintype Rel] [Nonempty Rel]
     (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) : ℝ :=
   Finset.univ.inf' Finset.univ_nonempty fun R =>
     fourierCoeff (fun a : Fin (arity R) → Bool => if sem R (List.ofFn a) then 1 else 0) ∅
+
+/-- Unfolding lemma for `minEmptyFourierCoeff`. -/
+theorem minEmptyFourierCoeff_def [Fintype Rel] [Nonempty Rel]
+    (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
+    minEmptyFourierCoeff arity sem =
+      Finset.univ.inf' Finset.univ_nonempty fun R =>
+        fourierCoeff (fun a : Fin (arity R) → Bool => if sem R (List.ofFn a) then 1 else 0) ∅ := by
+  rw [minEmptyFourierCoeff]
+
+/-- `c ≤ minEmptyFourierCoeff arity sem` iff every predicate's empty Fourier coefficient is at
+least `c`. -/
+theorem le_minEmptyFourierCoeff_iff [Fintype Rel] [Nonempty Rel]
+    (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) {c : ℝ} :
+    c ≤ minEmptyFourierCoeff arity sem ↔
+      ∀ R : Rel, c ≤ fourierCoeff
+        (fun a : Fin (arity R) → Bool => if sem R (List.ofFn a) then 1 else 0) ∅ := by
+  simp [minEmptyFourierCoeff, Finset.le_inf'_iff]
 
 /-- `minEmptyFourierCoeff` is at most `1`. -/
 theorem minEmptyFourierCoeff_le_one [Fintype Rel] [Nonempty Rel]
@@ -679,108 +694,6 @@ private theorem partialMeanReal_cons [DecidableEq V] (g : V → ℝ) (s : List (
     simp [partialMeanReal]
   · simp [partialMeanReal, List.lookup_cons, beq_false_of_ne huv, huv]
 
-private theorem greedy_derandomize_spec [DecidableEq V] {M : Type*} [LinearOrder M]
-    (sem : Rel → List Bool → Bool) (g : V → ℝ) (hg : ∀ v, |g v| ≤ 1)
-    {F : CSP Rel V} (hnd : ∀ c ∈ F, c.scope.Nodup)
-    (Φ : List (V × Bool) → M) (toReal : M → ℝ)
-    (hord : ∀ a b, a ≤ b ↔ toReal a ≤ toReal b)
-    (hΦ : ∀ s, toReal (Φ s) = (F.map fun c => 1 - c.satProb sem (partialMeanReal g s)).sum) :
-    let s := greedy (fun v b s => (v, b) :: s) Φ F.distinctVars []
-    F.expectedSatFraction sem g ≤ F.satFraction sem (fun v => (s.lookup v).getD false) := by
-  have hmin : ∀ v rs s, DerandInv F (v :: rs) s →
-      min (Φ ((v, true) :: s)) (Φ ((v, false) :: s)) ≤ Φ s := by
-    intro v rs s hinv
-    have hv_none : s.lookup v = none := hinv.2.1 v List.mem_cons_self
-    have hgv : partialMeanReal g s v = g v := by simp [partialMeanReal, hv_none]
-    have htrue : Function.update (partialMeanReal g s) v (-1) =
-        partialMeanReal g ((v, true) :: s) :=
-      (partialMeanReal_cons g s v true).symm
-    have hfalse : Function.update (partialMeanReal g s) v 1 =
-        partialMeanReal g ((v, false) :: s) :=
-      (partialMeanReal_cons g s v false).symm
-    have hconv := expectedUnsat_eq_convex_update sem (partialMeanReal g s) hnd v
-    rw [hgv, htrue, hfalse, ← hΦ s, ← hΦ ((v, true) :: s), ← hΦ ((v, false) :: s)] at hconv
-    have hgv_le := abs_le.1 (hg v)
-    rcases le_total (Φ ((v, true) :: s)) (Φ ((v, false) :: s)) with hle | hle
-    · rw [min_eq_left hle, hord]
-      have hleR := (hord _ _).1 hle
-      nlinarith
-    · rw [min_eq_right hle, hord]
-      have hleR := (hord _ _).1 hle
-      nlinarith
-  obtain ⟨hinv_end, hΦ_le⟩ :=
-    greedy_spec (fun v b s => (v, b) :: s) Φ (DerandInv F) derandInv_branch hmin
-      F.distinctVars [] (derandInv_init F)
-  dsimp only
-  set s := greedy (fun v b s => (v, b) :: s) Φ F.distinctVars []
-  have hΦ_leR : toReal (Φ s) ≤ toReal (Φ []) := (hord _ _).1 hΦ_le
-  rw [hΦ s, hΦ []] at hΦ_leR
-  have hinit : partialMeanReal g [] = g := funext fun _ => rfl
-  have hterm : F.expectedSatFraction sem (partialMeanReal g s) =
-      F.satFraction sem (fun v => (s.lookup v).getD false) := by
-    rw [← expectedSatFraction_signVal]
-    refine expectedSatFraction_congr fun v hv => ?_
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 ((hinv_end.2.2 v hv).resolve_left List.not_mem_nil)
-    simp [partialMeanReal, hb]
-  rw [← hterm, expectedSatFraction_def, expectedSatFraction_def, ← hinit]
-  exact sub_le_sub_left (div_le_div_of_nonneg_right hΦ_leR (by positivity)) 1
-
-/-- Real-valued deterministic conditional-expectations derandomizer for an arbitrary real
-randomized assignment `g : V → ℝ` [O'Donnell, Exercise 7.21][ODonnell2014]. -/
-noncomputable def derandomizeReal (sem : Rel → List Bool → Bool)
-    (g : V → ℝ) (F : CSP Rel V) (v : V) : Bool :=
-  let _ : DecidableEq V := Classical.decEq V
-  let s := greedy (fun u b s => (u, b) :: s)
-    (fun s => (F.map fun c => 1 - c.satProb sem (partialMeanReal g s)).sum) F.distinctVars []
-  (s.lookup v).getD false
-
-/-- **Exercise 7.21 (real randomized assignments)** [O'Donnell, Exercise 7.21][ODonnell2014]:
-for any randomized assignment `g : V → ℝ` in `[-1, 1]` and any CSP instance `F` with
-distinct-variable scopes, the method of conditional expectations outputs a deterministic
-assignment `F.derandomizeReal sem g` of value at least `F.expectedSatFraction sem g`. -/
-theorem expectedSatFraction_le_satFraction_derandomizeReal
-    (sem : Rel → List Bool → Bool) {g : V → ℝ} (hg : ∀ v, |g v| ≤ 1)
-    {F : CSP Rel V} (hnd : ∀ c ∈ F, c.scope.Nodup) :
-    F.expectedSatFraction sem g ≤ F.satFraction sem (F.derandomizeReal sem g) := by
-  let _ : DecidableEq V := Classical.decEq V
-  exact greedy_derandomize_spec sem g hg hnd
-    (fun s => (F.map fun c => 1 - c.satProb sem (partialMeanReal g s)).sum) id
-    (fun _ _ => Iff.rfl) (fun _ => rfl)
-
-/-- **Exercise 7.20(a) optimality inequality** [O'Donnell, Exercise 7.20(a)][ODonnell2014]:
-for any randomized assignment `g : V → ℝ` in `[-1, 1]` and any CSP instance `F` with
-distinct-variable scopes, `Val_𝒫(g) ≤ Opt(𝒫)` (without assuming `V` is finite). -/
-theorem expectedSatFraction_le_optVal (sem : Rel → List Bool → Bool)
-    {g : V → ℝ} (hg : ∀ v, |g v| ≤ 1) {F : CSP Rel V} (hnd : ∀ c ∈ F, c.scope.Nodup) :
-    F.expectedSatFraction sem g ≤ F.optVal sem :=
-  (expectedSatFraction_le_satFraction_derandomizeReal sem hg hnd).trans
-    (F.satFraction_le_optVal sem _)
-
-/-- Every well-formed finite-language CSP instance with distinct-variable scopes has optimum value
-at least `ν = min_{R} ψ̂_R(∅)` [O'Donnell, Exercise 7.20(d)][ODonnell2014]. -/
-theorem minEmptyFourierCoeff_le_optVal [Fintype Rel] [Nonempty Rel]
-    (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) {F : CSP Rel V}
-    (hwf : F.WellFormed arity) (hnd : ∀ c ∈ F, c.scope.Nodup) :
-    minEmptyFourierCoeff arity sem ≤ F.optVal sem :=
-  (minEmptyFourierCoeff_le_expectedSatFraction_zero arity sem hwf).trans
-    (expectedSatFraction_le_optVal sem (fun _ => by norm_num) hnd)
-
-/-- Every Max-E3-Sat instance with distinct-variable clauses has optimum value at least `7 / 8`
-[O'Donnell, Exercise 7.20(b)][ODonnell2014]. -/
-theorem seven_eighths_le_optVal_clauseSem {F : CSP (List Bool) V}
-    (h3 : ∀ c ∈ F, c.rel.length = 3 ∧ c.scope.length = 3) (hnd : ∀ c ∈ F, c.scope.Nodup) :
-    7 / 8 ≤ F.optVal MaxCSP.clauseSem :=
-  (seven_eighths_le_expectedSatFraction_clauseSem_zero h3).trans
-    (expectedSatFraction_le_optVal MaxCSP.clauseSem (fun _ => by norm_num) hnd)
-
-/-- Every linear-equation CSP instance with nonempty distinct-variable scopes (including Max-3-Lin)
-has optimum value at least `1 / 2` [O'Donnell, Exercise 7.20(b)][ODonnell2014]. -/
-theorem half_le_optVal_paritySem {F : CSP Bool V}
-    (hne : ∀ c ∈ F, c.scope ≠ []) (hnd : ∀ c ∈ F, c.scope.Nodup) :
-    1 / 2 ≤ F.optVal paritySem :=
-  (half_le_expectedSatFraction_paritySem_zero hne).trans
-    (expectedSatFraction_le_optVal paritySem (fun _ => by norm_num) hnd)
-
 /-- Executable association list produced by running `PessimisticEstimator.greedy` over
 `F.distinctVars` with the exact rational expected-unsatisfied-count estimator `expectedUnsatQ`
 [O'Donnell, Exercise 7.21][ODonnell2014]. -/
@@ -803,12 +716,49 @@ theorem expectedSatFraction_le_satFraction_derandomize [DecidableEq V]
     (sem : Rel → List Bool → Bool) {g : V → ℚ} (hg : ∀ v, |g v| ≤ 1)
     {F : CSP Rel V} (hnd : ∀ c ∈ F, c.scope.Nodup) :
     F.expectedSatFraction sem (fun v => (g v : ℝ)) ≤ F.satFraction sem (F.derandomize sem g) := by
-  refine greedy_derandomize_spec sem (fun v => (g v : ℝ))
-    (fun v => by exact_mod_cast hg v) hnd
-    (fun s => F.expectedUnsatQ sem (partialMean g s)) (fun q : ℚ => (q : ℝ))
-    (fun _ _ => Rat.cast_le.symm) fun s => ?_
-  rw [cast_expectedUnsatQ]
-  simp_rw [cast_partialMean]
+  let gR : V → ℝ := fun v => (g v : ℝ)
+  let Φ : List (V × Bool) → ℚ := fun s => F.expectedUnsatQ sem (partialMean g s)
+  have hΦ (s : List (V × Bool)) :
+      (Φ s : ℝ) = (F.map fun c => 1 - c.satProb sem (partialMeanReal gR s)).sum := by
+    rw [cast_expectedUnsatQ]
+    simp_rw [cast_partialMean]
+    rfl
+  have hmin : ∀ v rs s, DerandInv F (v :: rs) s →
+      min (Φ ((v, true) :: s)) (Φ ((v, false) :: s)) ≤ Φ s := by
+    intro v rs s hinv
+    have hgv : partialMeanReal gR s v = gR v := by
+      simp [partialMeanReal, hinv.2.1 v List.mem_cons_self]
+    have htrue : Function.update (partialMeanReal gR s) v (-1) =
+        partialMeanReal gR ((v, true) :: s) := (partialMeanReal_cons gR s v true).symm
+    have hfalse : Function.update (partialMeanReal gR s) v 1 =
+        partialMeanReal gR ((v, false) :: s) := (partialMeanReal_cons gR s v false).symm
+    have hconv := expectedUnsat_eq_convex_update sem (partialMeanReal gR s) hnd v
+    rw [hgv, htrue, hfalse, ← hΦ s, ← hΦ ((v, true) :: s), ← hΦ ((v, false) :: s)] at hconv
+    have hgv_le : -1 ≤ gR v ∧ gR v ≤ 1 :=
+      abs_le.1 (show |(g v : ℝ)| ≤ 1 by exact_mod_cast hg v)
+    rcases le_total (Φ ((v, true) :: s)) (Φ ((v, false) :: s)) with hle | hle
+    · rw [min_eq_left hle, ← Rat.cast_le (K := ℝ)]
+      have hleR : (Φ ((v, true) :: s) : ℝ) ≤ (Φ ((v, false) :: s) : ℝ) := Rat.cast_le.2 hle
+      nlinarith
+    · rw [min_eq_right hle, ← Rat.cast_le (K := ℝ)]
+      have hleR : (Φ ((v, false) :: s) : ℝ) ≤ (Φ ((v, true) :: s) : ℝ) := Rat.cast_le.2 hle
+      nlinarith
+  obtain ⟨hinv_end, hΦ_le⟩ :=
+    greedy_spec (fun v b s => (v, b) :: s) Φ (DerandInv F) derandInv_branch hmin
+      F.distinctVars [] (derandInv_init F)
+  set s := greedy (fun v b s => (v, b) :: s) Φ F.distinctVars []
+  have hΦ_leR : (Φ s : ℝ) ≤ (Φ [] : ℝ) := Rat.cast_le.2 hΦ_le
+  rw [hΦ s, hΦ []] at hΦ_leR
+  have hinit : partialMeanReal gR [] = gR := funext fun _ => rfl
+  have hterm : F.expectedSatFraction sem (partialMeanReal gR s) =
+      F.satFraction sem (F.derandomize sem g) := by
+    rw [← expectedSatFraction_signVal]
+    refine expectedSatFraction_congr fun v hv => ?_
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 ((hinv_end.2.2 v hv).resolve_left List.not_mem_nil)
+    have hds : F.derandomizeState sem g = s := rfl
+    simp [partialMeanReal, derandomize, hds, hb]
+  rw [← hterm, expectedSatFraction_def, expectedSatFraction_def, ← hinit]
+  exact sub_le_sub_left (div_le_div_of_nonneg_right hΦ_leR (by positivity)) 1
 
 end CSP
 
@@ -857,10 +807,39 @@ theorem CSP.expectedSatFractionPMF_def [Fintype D] (sem : Rel → List D → Boo
 theorem CSP.expectedSatFractionPMF_of_ne_nil [Fintype D] (sem : Rel → List D → Bool)
     (μ : V → PMF D) {F : CSP Rel V} (hF : F ≠ []) :
     F.expectedSatFractionPMF sem μ = (F.map (Constraint.satProbPMF sem μ)).sum / F.length := by
-  rw [expectedSatFractionPMF, eq_div_iff (by simpa), sub_mul, div_mul_cancel₀ _ (by simpa), one_mul,
-    sub_eq_iff_eq_add, ← List.ofFn_getElem (xs := F), List.map_ofFn, List.map_ofFn,
-    List.sum_ofFn, List.sum_ofFn]
-  simp
+  rw [expectedSatFractionPMF, one_sub_map_one_sub_sum_div hF]
+
+/-- The Boolean probability mass function whose sign (`signVal`) has mean `m ∈ [-1, 1]`,
+assigning `true` probability `(1 - m) / 2` and `false` probability `(1 + m) / 2`
+[O'Donnell, Exercise 7.20(c)][ODonnell2014]. -/
+noncomputable def meanPMF (m : ℝ) (hm : |m| ≤ 1) : PMF Bool :=
+  PMF.ofFintype (fun b => ENNReal.ofReal ((1 + signVal b * m) / 2)) <| by
+    have h1 : 0 ≤ (1 - m) / 2 := by linarith [(abs_le.1 hm).2]
+    have h2 : 0 ≤ (1 + m) / 2 := by linarith [(abs_le.1 hm).1]
+    rw [Fintype.sum_bool]
+    simp only [signVal_true, signVal_false, neg_one_mul, one_mul, ← sub_eq_add_neg]
+    rw [← ENNReal.ofReal_add h1 h2, show (1 - m) / 2 + (1 + m) / 2 = 1 by ring, ENNReal.ofReal_one]
+
+/-- The point probabilities of `meanPMF m hm` are `(1 + signVal b * m) / 2`. -/
+@[simp]
+theorem meanPMF_toReal {m : ℝ} (hm : |m| ≤ 1) (b : Bool) :
+    (meanPMF m hm b).toReal = (1 + signVal b * m) / 2 := by
+  rw [meanPMF, PMF.ofFintype_apply, ENNReal.toReal_ofReal]
+  cases b <;> simp [signVal] <;> linarith [(abs_le.1 hm).1, (abs_le.1 hm).2]
+
+/-- **Bridge between Boolean and `PMF` constraint probabilities**: evaluating `satProbPMF` at
+`meanPMF (g v) (hg v)` recovers `Constraint.satProb sem g`. -/
+theorem Constraint.satProbPMF_meanPMF (sem : Rel → List Bool → Bool) {g : V → ℝ}
+    (hg : ∀ v, |g v| ≤ 1) (c : Constraint Rel V) :
+    c.satProbPMF sem (fun v => meanPMF (g v) (hg v)) = c.satProb sem g := by
+  simp only [satProbPMF, satProb_def, meanWeight_def, meanPMF_toReal]
+
+/-- **Bridge between Boolean and `PMF` instance values**: evaluating `expectedSatFractionPMF` at
+`meanPMF (g v) (hg v)` recovers `CSP.expectedSatFraction sem g`. -/
+theorem CSP.expectedSatFractionPMF_meanPMF (sem : Rel → List Bool → Bool) {g : V → ℝ}
+    (hg : ∀ v, |g v| ≤ 1) (F : CSP Rel V) :
+    F.expectedSatFractionPMF sem (fun v => meanPMF (g v) (hg v)) = F.expectedSatFraction sem g := by
+  simp only [expectedSatFractionPMF, expectedSatFraction_def, Constraint.satProbPMF_meanPMF]
 
 /-- **Independent sampling of a constraint over a general finite domain `D`**
 [O'Donnell, Exercise 7.20(a)][ODonnell2014]: under `PMF.pi μ`, a distinct-variable constraint `c`
@@ -984,6 +963,41 @@ theorem CSP.expectedSatFractionPMF_le_optVal [Fintype D]
         Finset.sum_le_sum fun σ _ =>
           mul_le_mul_of_nonneg_left (hle_opt σ) ENNReal.toReal_nonneg
     _ = F.optVal sem := by rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
+
+/-- **Exercise 7.20(a) optimality inequality** [O'Donnell, Exercise 7.20(a)][ODonnell2014]:
+for any randomized assignment `g : V → ℝ` in `[-1, 1]` and any CSP instance `F` with
+distinct-variable scopes, `Val_𝒫(g) ≤ Opt(𝒫)` (derived from `expectedSatFractionPMF_le_optVal` via
+`meanPMF`). -/
+theorem CSP.expectedSatFraction_le_optVal (sem : Rel → List Bool → Bool)
+    {g : V → ℝ} (hg : ∀ v, |g v| ≤ 1) {F : CSP Rel V} (hnd : ∀ c ∈ F, c.scope.Nodup) :
+    F.expectedSatFraction sem g ≤ F.optVal sem := by
+  rw [← F.expectedSatFractionPMF_meanPMF sem hg]
+  exact F.expectedSatFractionPMF_le_optVal sem (fun v => meanPMF (g v) (hg v)) hnd
+
+/-- Every well-formed finite-language CSP instance with distinct-variable scopes has optimum value
+at least `ν = min_{R} ψ̂_R(∅)` [O'Donnell, Exercise 7.20(d)][ODonnell2014]. -/
+theorem CSP.minEmptyFourierCoeff_le_optVal [Fintype Rel] [Nonempty Rel]
+    (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) {F : CSP Rel V}
+    (hwf : F.WellFormed arity) (hnd : ∀ c ∈ F, c.scope.Nodup) :
+    minEmptyFourierCoeff arity sem ≤ F.optVal sem :=
+  (minEmptyFourierCoeff_le_expectedSatFraction_zero arity sem hwf).trans
+    (expectedSatFraction_le_optVal sem (fun _ => by norm_num) hnd)
+
+/-- Every Max-E3-Sat instance with distinct-variable clauses has optimum value at least `7 / 8`
+[O'Donnell, Exercise 7.20(b)][ODonnell2014]. -/
+theorem CSP.seven_eighths_le_optVal_clauseSem {F : CSP (List Bool) V}
+    (h3 : ∀ c ∈ F, c.rel.length = 3 ∧ c.scope.length = 3) (hnd : ∀ c ∈ F, c.scope.Nodup) :
+    7 / 8 ≤ F.optVal MaxCSP.clauseSem :=
+  (seven_eighths_le_expectedSatFraction_clauseSem_zero h3).trans
+    (expectedSatFraction_le_optVal MaxCSP.clauseSem (fun _ => by norm_num) hnd)
+
+/-- Every linear-equation CSP instance with nonempty distinct-variable scopes (including Max-3-Lin)
+has optimum value at least `1 / 2` [O'Donnell, Exercise 7.20(b)][ODonnell2014]. -/
+theorem CSP.half_le_optVal_paritySem {F : CSP Bool V}
+    (hne : ∀ c ∈ F, c.scope ≠ []) (hnd : ∀ c ∈ F, c.scope.Nodup) :
+    1 / 2 ≤ F.optVal paritySem :=
+  (half_le_expectedSatFraction_paritySem_zero hne).trans
+    (expectedSatFraction_le_optVal paritySem (fun _ => by norm_num) hnd)
 
 end FiniteDomain
 

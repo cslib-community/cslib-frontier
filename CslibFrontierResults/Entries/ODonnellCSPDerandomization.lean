@@ -74,17 +74,17 @@ register_result "odonnell-csp-derandomization-conditional-expectations" where
   theorems := [
     Cslib.Logic.PL.CSP.expectedSatFraction_eq_convex_update,
     Cslib.Logic.PL.CSP.expectedSatFractionPMF_le_satFraction_derandomizePMF,
-    Cslib.Logic.PL.CSP.expectedSatFraction_le_satFraction_derandomizeReal,
     Cslib.Logic.PL.CSP.expectedSatFraction_le_satFraction_derandomize
   ]
   scope := "For any CSP instance F with distinct-variable constraint scopes, greedy \
     variable-by-variable conditional-expectation derandomization outputs a deterministic \
     assignment achieving satisfaction fraction at least the randomized assignment's value: over \
-    an arbitrary finite domain D and μ : V → PMF D via ProductDerandomizer (CSP.derandomizePMF), \
-    and over Bool for real or executable rational means g with |g v| ≤ 1 via \
-    PessimisticEstimator.greedy over F.distinctVars (CSP.derandomizeReal, CSP.derandomize). \
-    Multi-tape Turing polynomial-time certification for bounded-arity rational Boolean \
-    randomized assignments is registered in odonnell-csp-derandomization-polytime."
+    an arbitrary finite domain D and μ : V → PMF D via ProductDerandomizer (CSP.derandomizePMF, \
+    which also covers real Boolean means via Constraint.satProbPMF_meanPMF / \
+    CSP.expectedSatFractionPMF_meanPMF), and over Bool for executable rational means g with \
+    |g v| ≤ 1 via PessimisticEstimator.greedy over F.distinctVars (CSP.derandomize). Multi-tape \
+    Turing polynomial-time certification for bounded-arity rational Boolean randomized assignments \
+    is registered in odonnell-csp-derandomization-polytime."
 
 register_result "odonnell-csp-derandomization-polytime" where
   title := "Polynomial-time deterministic conditional-expectations derandomization for \
@@ -104,5 +104,6 @@ register_result "odonnell-csp-derandomization-polytime" where
     CSP Rel ℕ instances paired with rational mean tables List (ℕ × ℚ), and on every arity-≤ k \
     distinct-variable instance with |lookupMean gTable v| ≤ 1 achieves satisfaction fraction at \
     least F.expectedSatFraction sem (fun v => (lookupMean gTable v : ℝ)). Setting gTable = [] \
-    gives certified deterministic polynomial-time 7/8-approximation for Max-E3-Sat and \
-    1/2-approximation for Max-3-Lin."
+    gives certified deterministic polynomial-time 7/8-approximation for Max-E3-Sat (complementing \
+    Cslib.Complexity.exists_polyTime_maxExactThreeSAT_approx on encCNF via the generic CSP \
+    interface) and 1/2-approximation for Max-3-Lin."
