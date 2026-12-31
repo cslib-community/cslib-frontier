@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 public import Mathlib.Data.Finset.Defs
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Int.Interval
@@ -367,7 +368,7 @@ theorem isPlanar_iff_bounded_contacts (hD : D.IsDrawing) (hlocal : D.IsLocal) :
 
 /-- Multiply all grid coordinates and the period size by the same factor. Protoedges and their
 lattice offsets retain their identities. -/
-def dilate (k : ℕ) : PeriodicDrawing G where
+@[expose] def dilate (k : ℕ) : PeriodicDrawing G where
   gridSize := k * D.gridSize
   vertexPosition v := k • D.vertexPosition v
   protoRoute e := dilateRoute k (D.protoRoute e)
@@ -499,7 +500,7 @@ theorem IsPlanar.dilate {D : PeriodicDrawing G} (hD : D.IsPlanar) {k : ℕ} (hk 
 
 /-- Subdivide each protoedge into unit steps, retaining the period size and vertex positions.
 The preservation results below apply to orthogonal drawings. -/
-def subdivideRoutes : PeriodicDrawing G :=
+@[expose] def subdivideRoutes : PeriodicDrawing G :=
   { D with protoRoute := fun i => Orthogonal.subdivide (D.protoRoute i) }
 
 /-- Unit subdivision preserves the complete lifted support of every orthogonal edge route. -/
@@ -507,6 +508,18 @@ theorem support_liftRoute_subdivideRoutes (hD : D.IsOrthogonal) (e : G.EdgeCopy)
     support (D.subdivideRoutes.liftRoute e) = support (D.liftRoute e) := by
   simp only [liftRoute, subdivideRoutes, cellOffset, support_translate,
     support_subdivide (hD e.index)]
+
+/-- Every consecutive step of a subdivided orthogonal route in the lift has unit Manhattan
+length, in every period cell. -/
+theorem IsOrthogonal.subdivideRoutes_unit {D : PeriodicDrawing G} (hD : D.IsOrthogonal)
+    (e : G.EdgeCopy) {a : Point × Point}
+    (ha : a ∈ (D.subdivideRoutes.liftRoute e).consecutivePairs) :
+    length a.1 a.2 = 1 := by
+  change a ∈ (translate (D.cellOffset e.cell)
+    (Orthogonal.subdivide (D.protoRoute e.index))).consecutivePairs at ha
+  rw [translate, List.consecutivePairs_map] at ha
+  obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+  exact (length_add _ _ _).trans (subdivide_unit (hD e.index) hb)
 
 /-- Unit subdivision preserves endpoint agreement in an orthogonal drawing. -/
 theorem HasEndpoints.subdivideRoutes {D : PeriodicDrawing G} (hD : D.HasEndpoints)
