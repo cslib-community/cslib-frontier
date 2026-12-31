@@ -13,7 +13,9 @@ Containments, separations, closure properties, complete problems and reductions 
 ### Structure, time and space
 
 - **Context-free languages**: Valiant's subcubic parsing by Boolean matrix multiplication, the pumping lemma with non-context-freeness of `{aⁿbⁿcⁿ}`, and undecidable universality (CFG emptiness in P is formalized in [`cfgEmptiness_mem_P`](../CslibFrontier/Computability/Complexity/Classes/P/CFGEmptiness.lean)).
-- **Abstract (Blum) complexity** ([#2866](https://github.com/cslib-community/cslib-frontier/issues/2866)): `g`-honesty for partial functions (Odifreddi II, Exercises VII.2.14b–d), effective speedup (Blum's pseudo-speedup), and native multitape time and space as Blum measures.
+- **Abstract (Blum) complexity** ([#2866](https://github.com/cslib-community/cslib-frontier/issues/2866)): uniform graph decidability with an everywhere cost bound (Odifreddi II, Exercise VII.2.14(d)), effective speedup (Blum's pseudo-speedup), and native multitape time and space as Blum measures.
+  Effective enumeration of the honest partial functions (Exercise VII.2.14(b)) is formalized in [`exists_computable_enumeration_isHonest`](../CslibFrontier/Computability/BlumComplexity/HonestEnumeration.lean).
+  The graph of a single honest partial function is computable by [`computablePred_graph_of_isHonest`](../CslibFrontier/Computability/BlumComplexity/Honesty.lean) (VII.2.14(c)).
 - **Busy beaver** ([#3314](https://github.com/cslib-community/cslib-frontier/issues/3314)): Radó's `Σ(n)` and `S(n)` for Turing machines counted by states, with a simulation bridge to the `Nat.Partrec.Code` version and the known small values (`S(5) = 47,176,870`, from the bbchallenge Coq proof) as a cross-check.
   Also independence of busy beaver values from ZFC (Aaronson–Yedidia) and the connection to Chaitin's `Ω`.
 - **Post's correspondence problem**: Sipser's computation-history reduction from the acceptance problem of an arbitrary machine, decidability of PCP with two dominoes (Ehrenfeucht–Karhumäki–Rozenberg, 1982), and undecidability with five dominoes (Neary, 2015).
@@ -48,7 +50,9 @@ Containments, separations, closure properties, complete problems and reductions 
   [The mitoticity](../CslibFrontier/Computability/Complexity/Reduction/Mitoticity.lean) and [splitting](../CslibFrontier/Computability/Complexity/Reduction/Mitoticity/Splitting.lean) modules prove the encoded-carrier equivalence, paddability bridge, and conditional NP-complete splitting.
 - **Logspace autoreducibility of complete sets** ([#2468](https://github.com/cslib-community/cslib-frontier/issues/2468)): the full expanded 2013 paper of Glaßer, Nguyen, Reitwießner, Selman and Witek: Lemma 3.3's transfer from local self-reducibility with answer regeneration and adaptive-to-tt conversion, its bounded and many-one cases, Theorem 3.5, and Sections 4 and 5 (query bounds, separations, mitoticity, diagonalization).
   The parity-logspace application needs native path counting and complement closure.
+- **Linear advice:** [Hemaspaandra–Torenvliet, Corollary 3.2](../manual/sources/selective-immunity.md#hemaspaandratorenvliet1994optimaladvice): [P-selective binary languages](../CslibFrontier/Computability/Complexity/Classes/Selective/LinearAdvice.lean) lie in `NP/(n+1)` and `coNP/(n+1)` with separate exact-length advice. The report's lower bound is not formalized here.
 - **Selectivity and downward self-reducibility:** downward self-reducible sets in `PSPACE`, downward self-reducible `P`-selective sets in `P`, `≤ₚₜₜᵖ`/`≤_{n^α-tt}^p` (`α < 1`)/`≤_{btt}^p`-hardness for `NP` implying `P = NP`, and unbounded `≤ₜₜᵖ`-hardness for `NP` implying `P = UP`, `NP = RP`, and `PH = Σ₂ᴾ` are formalized; whether unbounded `≤ₜₜᵖ`-hardness of a `P`-selective set for `NP` implies `P = NP` is an open problem (Buhrman, Fortnow and Torenvliet 1997).
+  [Hemaspaandra–Torenvliet's theorem](../CslibFrontier/Computability/Complexity/Classes/Selective/OneBit.lean) gives an infinite `Π₂ᴾ/1` subset of every infinite P-selective binary language.
 - **Immunity**: core density (Orponen–Schöning), core sizes (Juedes–Lutz), and cited maximal cores remain open.
   Native polynomial-space cores (`IsPolySpaceCore`, `PSPACE`-core equivalence, decidable `PSPACE` cores, `EXPSPACE`/`TQBF` witnesses) are in [`PolySpaceCore.lean`](../CslibFrontier/Computability/Complexity/Classes/Immune/PolySpaceCore.lean); native `APT`, `IsPPrintable`, core density, dense `E`-cores, and `IsMaximalCore` are in [`CoreDensity.lean`](../CslibFrontier/Computability/Complexity/Classes/Immune/CoreDensity.lean).
   Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
@@ -65,11 +69,17 @@ Containments, separations, closure properties, complete problems and reductions 
 
 ### Counting and modular classes
 
-- **Another Solution Problem (ASP) framework:** ASP reductions with certified polynomial-time forward and inverse witness maps, starting from the parsimonious reductions to positive exact-one SAT and its planar three-occurrence variants.
-  Exact count preservation alone does not supply the ASP runtime certificates.
+- **Another Solution Problem (ASP) framework:**
+  **Milestone completed:** The [nonplanar positive exact-three compiler](../CslibFrontier/Computability/Complexity/Problems/OneInThreeSAT/WitnessBijection.lean) has certified polynomial-time forward and inverse maps on model witnesses, with at most three occurrences per target variable.
+  The [ordinary planar 3SAT compiler](../CslibFrontier/Computability/Complexity/Problems/SAT/Planar/WitnessReadback.lean) has polynomial-time backward readback on canonical model words, yielding an output-planar search reduction.
+  Forward planar witness transport, planar positive exact-one witness transport, and the general framework remain open. Exact count preservation alone does not supply the runtime certificates.
 - **Exact counting by determinants** ([#3081](https://github.com/cslib-community/cslib-frontier/issues/3081)): Kasteleyn's Pfaffian method for counting perfect matchings of planar graphs in polynomial time, in contrast with permanent #P-completeness.
-- **Target-relativized counting classes:** `LWPP^A`, `WPP^A` and `SBP^A` with `FP^A` targets; adaptive WPP closure and UP-oracle containment.
+- **Target-relativized counting classes:** [`WPP^A`](../CslibFrontier/Computability/Complexity/Classes/WPP/Oracle.lean) with an input-dependent `FP^A` target is defined and closed under complement in the verifier model.
+  **Milestone completed:** [`LWPP^A`](../CslibFrontier/Computability/Complexity/Classes/LWPP/Oracle.lean) is defined with a signed, nonzero `FP^A` target on unary input length and is closed under ordinary polynomial-time many-one reductions in the encoded oracle-verifier model.
+  **Milestone completed:** [UP with a fixed WPP oracle is contained in `coC=P`](../CslibFrontier/Computability/Complexity/Classes/WPP/NonzeroGap.lean) in the encoded verifier model.
+  Adaptive WPP closure remains open in the library.
 - **Native oracle counting machines:** efficient encoded oracle checking, response-access costs and oracle-machine characterizations, with resource bounds uniform over admissible oracles.
+  **Milestone completed:** [native List-machine accepting occurrence counts](../CslibFrontier/Computability/Complexity/Classes/SharpP/Oracle/NativeReplay.lean) with a polynomial clock are in `#P^A`. The existing threshold theorem then gives their binary-threshold languages in `PP^A`. One verifier works for every language oracle and is certified under arbitrary replies. The reverse verifier-to-machine direction remains open.
 
 ### Interactive proofs
 
