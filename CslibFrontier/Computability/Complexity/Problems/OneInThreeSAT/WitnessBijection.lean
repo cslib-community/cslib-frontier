@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
-public import CslibFrontier.Computability.Complexity.Problems.SAT.DistinctVerifier
+public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.ModelWitness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.CopyReadback
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -20,12 +20,20 @@ import CslibFrontier.Foundations.Data.List.IdxOf
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time witness bijection for positive exact-one SAT
 
 A witness has exactly one bit for each occurring variable, ordered by first occurrence.
 Both maps take the original formula as well as a witness word.
+
+In contrast, `ThreeSAT.npRelation` indexes bits by literal occurrence and pads certificates
+to the encoded formula length. The verifier reads only the first occurrence of each variable,
+so changing bits at later occurrences or in the padding can leave the assignment unchanged.
+`LevinReduction` requires both maps to preserve witness validity, not to be inverse on
+witness words. The canonical words here give one word per satisfying assignment on the
+occurring variables.
 
 In the forward direction, copy each source bit, extend through the two exact-one gadgets,
 then list the raw target bits; compaction preserves their order. In the backward direction,
@@ -61,45 +69,20 @@ public section
 namespace Cslib.Complexity
 
 open Cslib.Logic.PL Turing.MultiTapeTM
-
-private def readAssignment {V : Type} [DecidableEq V]
-    (vars : List V) (w : List Bool) (v : V) : Bool :=
-  w.getD (vars.idxOf v) false
-
-private theorem readAssignment_map {V : Type} [DecidableEq V]
-    {vars : List V} (σ : V → Bool) {v : V} (hv : v ∈ vars) :
-    readAssignment vars (vars.map σ) v = σ v :=
-  Cslib.ForMathlib.List.getD_map_idxOf σ hv false
+open SAT (readAssignment readAssignment_map computableInPolyTime_readAssignment)
+open ThreeSATThree (firstCopy mem_copy_iff restrictCopies restrictCopies_eq
+  toThreeSATThree_eq_relabel)
 
 private theorem map_readAssignment {V : Type} [DecidableEq V] {vars : List V} (hv : vars.Nodup)
     {w : List Bool} (hw : w.length = vars.length) : vars.map (readAssignment vars w) = w :=
   Cslib.ForMathlib.List.map_getD_idxOf hv hw false
-
-/-- A satisfying assignment for a width-at-most-three CNF, in first-occurrence variable order
-with exactly one bit per occurring variable. -/
-@[expose] def ThreeSAT.modelWitness (φ : CNF ℕ) (w : List Bool) : Prop :=
-  (φ.all fun c => decide (c.length ≤ 3)) = true ∧
-    w.length = φ.distinctVars.length ∧ SAT.distinctVerifier (φ, w) = true
 
 /-- An exact-one satisfying assignment for a positive exact-three CNF with occurrence bound
 three, in first-occurrence variable order with exactly one bit per occurring variable. -/
 @[expose] def PositiveOneInExactThreeSATThree.modelWitness (φ : CNF ℕ) (w : List Bool) : Prop :=
   PositiveOneInExactThreeSATThree.syntaxCheck φ = true ∧
     w.length = φ.distinctVars.length ∧
-      φ.evalOne (fun v => w.getD (φ.distinctVars.idxOf v) false) = true
-
-/-- Canonical ordinary witnesses give exactly the existing 3SAT language. -/
-theorem ThreeSAT.searchDomain_modelWitness : searchDomain modelWitness = ThreeSAT := by
-  ext φ
-  rw [mem_searchDomain]
-  constructor
-  · rintro ⟨w, hw, _, he⟩
-    exact ⟨by simpa only [List.all_eq_true, decide_eq_true_eq] using hw,
-      readAssignment φ.distinctVars w, he⟩
-  · rintro ⟨hw, σ, hσ⟩
-    refine ⟨φ.distinctVars.map σ, ?_, by simp, ?_⟩
-    · simpa only [List.all_eq_true, decide_eq_true_eq] using hw
-    · exact (CNF.eval_congr fun _ hv => readAssignment_map σ (CNF.mem_distinctVars.mpr hv)).trans hσ
+      φ.evalOne (readAssignment φ.distinctVars w) = true
 
 /-- Canonical exact-one witnesses give exactly the existing restricted positive language. -/
 theorem PositiveOneInExactThreeSATThree.searchDomain_modelWitness :
@@ -129,9 +112,6 @@ private def extendRaw (φ : CNF ℕ) (σ : ℕ → Bool) : CNF.PositiveExactOneC
   CNF.PositiveExactOne.extend (CNF.FromSAT.formula split)
     (CNF.FromSAT.assignment split (readCopy φ σ))
 
-private def restrictCopies (φ : CNF ℕ) (τ : (ℕ × ℕ × ℕ) → Bool) (v : ℕ) : Bool :=
-  (φ.occurrenceClauses.vars.find? fun o => o.1 == v).elim false τ
-
 private def restrictRaw (φ : CNF ℕ) (τ : CNF.PositiveExactOneCompile.Variable ℕ → Bool) :
     ℕ → Bool :=
   restrictCopies φ fun o => τ (.inl (.inl (ThreeSATThree.numberCopy o)))
@@ -158,21 +138,6 @@ private theorem syntaxCheck_compiled (φ : CNF ℕ) :
       positive_toPositiveOneInExactThreeSATThree φ,
       count_vars_toPositiveOneInExactThreeSATThree_le φ⟩
 
-private theorem split_eq {φ : CNF ℕ} (hw : (φ.all fun c => decide (c.length ≤ 3)) = true) :
-    toThreeSATThree φ = φ.toThreeOccurrence.relabel ThreeSATThree.numberCopy := by
-  simp only [toThreeSATThree, ite_eq_left hw]
-
-private theorem mem_copy_iff {φ : CNF ℕ} {o : ℕ × ℕ × ℕ} :
-    o ∈ φ.toThreeOccurrence.vars ↔ o ∈ φ.occurrenceClauses.vars := by
-  simp only [← List.count_pos_iff, CNF.count_vars_toThreeOccurrence]
-  omega
-
-private theorem firstCopy {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) :
-    ∃ o ∈ φ.occurrenceClauses.vars,
-      (φ.occurrenceClauses.vars.find? fun p => p.1 == v) = some o ∧ o.1 = v := by
-  apply List.find?_of_mem_map
-  rwa [CNF.map_fst_vars_occurrenceClauses]
-
 private theorem readCopy_numberCopy {φ : CNF ℕ} (σ : ℕ → Bool) {o : ℕ × ℕ × ℕ}
     (ho : o ∈ φ.occurrenceClauses.vars) :
     readCopy φ σ (ThreeSATThree.numberCopy o) = σ o.1 := by
@@ -183,21 +148,11 @@ private theorem readCopy_numberCopy {φ : CNF ℕ} (σ : ℕ → Bool) {o : ℕ 
   subst p
   simp only [readCopy, hp, Option.map_some, Option.getD_some]
 
-private theorem restrictCopies_eq {φ : CNF ℕ} {τ : (ℕ × ℕ × ℕ) → Bool}
-    (hτ : φ.toThreeOccurrence.eval τ = true) {o : ℕ × ℕ × ℕ}
-    (ho : o ∈ φ.occurrenceClauses.vars) : restrictCopies φ τ o.1 = τ o := by
-  have hv : o.1 ∈ φ.vars := by
-    rw [← CNF.map_fst_vars_occurrenceClauses]
-    exact List.mem_map.2 ⟨o, ho, rfl⟩
-  obtain ⟨p, hp, hfind, he⟩ := firstCopy hv
-  simpa only [restrictCopies, hfind, Option.elim] using
-    CNF.copies_agree hτ hp ho he
-
 private theorem evalOne_extendRaw {φ : CNF ℕ} (hw : (φ.all fun c => decide (c.length ≤ 3)) = true)
     {σ : ℕ → Bool} (hσ : φ.eval σ = true) :
     (compiledRaw φ).evalOne (extendRaw φ σ) = true := by
   have hs : (toThreeSATThree φ).eval (readCopy φ σ) = true := by
-    rw [split_eq hw, CNF.eval_relabel]
+    rw [toThreeSATThree_eq_relabel hw, CNF.eval_relabel]
     exact (CNF.eval_toThreeOccurrence_iff _ _).mpr
       ⟨σ, hσ, fun _ ho => (readCopy_numberCopy σ ho).symm⟩
   exact (CNF.PositiveExactOne.evalOne_formula_extend _ _).trans
@@ -210,17 +165,12 @@ private theorem eval_split_of_evalOne_raw {φ : CNF ℕ}
     φ.toThreeOccurrence.eval (fun o => τ (.inl (.inl (ThreeSATThree.numberCopy o)))) = true := by
   have h := CNF.FromSAT.formula_sound _ (width_toThreeSATThree φ) _
     (CNF.PositiveExactOne.evalOne_of_formula _ τ hτ)
-  rwa [split_eq hw, CNF.eval_relabel] at h
+  rwa [toThreeSATThree_eq_relabel hw, CNF.eval_relabel] at h
 
 private theorem eval_restrictRaw {φ : CNF ℕ} (hw : (φ.all fun c => decide (c.length ≤ 3)) = true)
     {τ : CNF.PositiveExactOneCompile.Variable ℕ → Bool}
-    (hτ : (compiledRaw φ).evalOne τ = true) : φ.eval (restrictRaw φ τ) = true := by
-  obtain ⟨σ, hσ, hagree⟩ := (CNF.eval_toThreeOccurrence_iff _ _).mp
-    (eval_split_of_evalOne_raw hw hτ)
-  refine (CNF.eval_congr fun v hv => ?_).trans hσ
-  obtain ⟨o, ho, hfind, he⟩ := firstCopy hv
-  simpa only [restrictRaw, restrictCopies, hfind, Option.elim, he] using
-    (hagree o ho).symm
+    (hτ : (compiledRaw φ).evalOne τ = true) : φ.eval (restrictRaw φ τ) = true :=
+  ThreeSATThree.eval_restrictCopies (eval_split_of_evalOne_raw hw hτ)
 
 private theorem evalOne_readCompact {V : Type} [DecidableEq V] (raw : CNF V) (w : List Bool) :
     raw.compact.evalOne (readAssignment raw.compact.distinctVars w) =
@@ -273,13 +223,12 @@ private theorem mem_raw_of_mem_copy {φ : CNF ℕ}
     .inl (.inl (ThreeSATThree.numberCopy o)) ∈ (compiledRaw φ).vars := by
   apply CNF.PositiveExactOne.sourceVariable_mem_formula
   apply (CNF.FromSAT.inl_mem_vars_formula _ (width_toThreeSATThree φ) _).mpr
-  rw [split_eq hw, CNF.vars_relabel]
+  rw [toThreeSATThree_eq_relabel hw, CNF.vars_relabel]
   exact List.mem_map.2 ⟨o, mem_copy_iff.mpr ho, rfl⟩
 
 private theorem ofPositive_toPositive {φ : CNF ℕ} {w : List Bool}
     (h : ThreeSAT.modelWitness φ w) : ofPositiveWitness (φ, toPositiveWitness (φ, w)) = w := by
   let σ := readAssignment φ.distinctVars w
-  let raw := compiledRaw φ
   let τ := extendRaw φ σ
   calc
     ofPositiveWitness (φ, toPositiveWitness (φ, w)) = φ.distinctVars.map σ := by
@@ -307,7 +256,7 @@ private theorem toPositive_ofPositive {φ : CNF ℕ} {w : List Bool}
       (CNF.PositiveExactOne.evalOne_of_formula _ _ hν)
       (CNF.PositiveExactOne.evalOne_of_formula _ _ hτ)).mp
     intro n hn
-    rw [split_eq hw, CNF.vars_relabel] at hn
+    rw [toThreeSATThree_eq_relabel hw, CNF.vars_relabel] at hn
     obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hn
     have hv : o.1 ∈ φ.distinctVars := by
       rw [CNF.mem_distinctVars, ← CNF.map_fst_vars_occurrenceClauses]
@@ -328,22 +277,7 @@ private theorem toPositive_ofPositive {φ : CNF ℕ} {w : List Bool}
 
 /-! ### Timing certificates -/
 
-/-- Original variable labels use binary, while the two occurrence positions use unary. -/
-private abbrev encCopy := encProd encNat (encProd encUnary encUnary)
-
-@[local fun_prop]
-private theorem computableInPolyTime_readAssignment {A V : Type} [DecidableEq V]
-    {input : A ↪ List Bool} {enc : V ↪ List Bool} {vars : A → List V} {word : A → List Bool}
-    {value : A → V} (hv : ComputableInPolyTime vars input (encList enc))
-    (hw : ComputableInPolyTime word input encBits) (ha : ComputableInPolyTime value input enc) :
-    ComputableInPolyTime (fun a => readAssignment (vars a) (word a) (value a)) input encBool := by
-  have hi := ComputableInPolyTime.idxOfWithInput hv ha
-  exact (ComputableInPolyTime.listGetD false).comp (hw.prod hi)
-
-@[local fun_prop]
-private theorem computableInPolyTime_copyVars :
-    ComputableInPolyTime (fun φ : CNF ℕ => φ.occurrenceClauses.vars) encCNF (encList encCopy) :=
-  (CNF.computableInPolyTime_vars encCopy).comp (CNF.computableInPolyTime_occurrenceClauses encNat)
+attribute [local fun_prop] computableInPolyTime_readAssignment
 
 @[local fun_prop]
 private theorem computableInPolyTime_readCopy :
@@ -442,28 +376,15 @@ private theorem computableInPolyTime_toPositiveWitness :
 
 private theorem computableInPolyTime_ofPositiveWitness :
     ComputableInPolyTime ofPositiveWitness encCNFWithBits encBits := by
-  unfold ofPositiveWitness restrictRaw restrictCopies
-  refine ComputableInPolyTime.mapToBitsWithInput
-    (SAT.computableInPolyTime_distinctVars.comp (.fst _ _)) ?_
-  refine ComputableInPolyTime.optionElimWithInput (encB := encCopy) ?_ (.const false) ?_
-  · exact ComputableInPolyTime.findWithInput (computableInPolyTime_copyVars.comp (by fun_prop))
-      (by fun_prop)
-  · apply computableInPolyTime_readAssignment
-      (enc := CNF.PositiveExactOneCompile.encVariable encNat)
-    · exact (CNF.computableInPolyTime_distinctVars _).comp
-        (computableInPolyTime_compiledRaw.comp (by fun_prop))
-    · fun_prop
-    · fun_prop [CNF.PositiveExactOneCompile.encVariable, CNF.PositiveExactOne.encVariable,
-        CNF.FromSAT.encVariable]
+  polytime [ofPositiveWitness, restrictRaw, restrictCopies]
 
 private def expandWord (x : CNF ℕ × List Bool) : CNF ℕ × List Bool :=
   (x.1, x.1.vars.map (readAssignment x.1.distinctVars x.2))
 
 @[local fun_prop]
 private theorem computableInPolyTime_expandWord :
-    ComputableInPolyTime expandWord encCNFWithBits encCNFWithBits :=
-  (ComputableInPolyTime.fst encCNF encBits).prod (ComputableInPolyTime.mapToBitsWithInput
-    ((CNF.computableInPolyTime_vars encNat).comp (.fst _ _)) (by fun_prop))
+    ComputableInPolyTime expandWord encCNFWithBits encCNFWithBits := by
+  polytime [expandWord]
 
 private theorem modelWord_length_le {φ : CNF ℕ} {w : List Bool}
     (hw : w.length = φ.distinctVars.length) : w.length ≤ (encCNF φ).length := by
@@ -487,7 +408,7 @@ theorem PositiveOneInExactThreeSATThree.modelWitness_mem_FNP : modelWitness ∈ 
   · simpa only [Polynomial.eval_X] using modelWord_length_le h.2.1
   · intro φ w
     have he : OneSAT.verifier (expandWord (φ, w)) =
-        φ.evalOne (fun v => w.getD (φ.distinctVars.idxOf v) false) :=
+        φ.evalOne (readAssignment φ.distinctVars w) :=
       CNF.evalOne_congr (fun _ hv => SAT.assignment_vars_map φ (readAssignment φ.distinctVars w) hv)
     simp only [modelWitness, CNF.length_distinctVars, Bool.and_eq_true, beq_iff_eq, he, and_assoc]
 

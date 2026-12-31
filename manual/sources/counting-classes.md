@@ -1,3 +1,10 @@
+## Arora-Barak on oracle machines and counting
+
+In the [January 2007 web draft](../sources.md#arorabarak07), Definition 3.6 (§3.5, printed p. 70, PDF p. 86) defines oracle Turing machines and their unit-time membership-query step.
+Definition 9.2 (§9.1, printed p. 172, PDF p. 188) defines `#P` by counting fixed-length witnesses accepted by a polynomial-time predicate.
+Remark 9.3 on the same page gives the nondeterministic accepting-path formulation.
+[NativeReplay.lean](../../CslibFrontier/Computability/Complexity/Classes/SharpP/Oracle/NativeReplay.lean) uses these passages as background for a library-specific bridge, without attributing its exact native model or uniform resource certificate to the book.
+
 <a id="fennerfortnowkurtz1994"></a>
 ## fennerfortnowkurtz1994
 
@@ -14,6 +21,10 @@ These are manuscript, not journal, page numbers.
 [WPP/Oracle.lean](../../CslibFrontier/Computability/Complexity/Classes/WPP/Oracle.lean) follows that target convention using verifier-based `GapPWithOracle` and strict polynomial-time oracle computation on encoded inputs, without claiming native oracle-machine equivalence.
 Definition 2.4 of [Hemaspaandra et al.](../sources.md#hemaspaandraetal2018) (MFCS 2018, p. 51:3) confirms the signed nonzero target convention for ordinary `WPP`.
 Complement closure in the verifier model is proved directly, not attributed to either passage.
+
+[Hemaspaandra et al.](../sources.md#hemaspaandraetal2018), full version [arXiv:1711.01250v2](https://arxiv.org/pdf/1711.01250v2), Definition 2.5 (p. 4), restricts the ordinary `LWPP` target to unary input length: members have gap `f(0^{|x|})` and nonmembers gap zero.
+In the proof of Theorem 5.6 (p. 14), both the gap machine and the deterministic target machine use the same oracle, and the target machine runs on the unary input length.
+[LWPP/Oracle.lean](../../CslibFrontier/Computability/Complexity/Classes/LWPP/Oracle.lean) uses that target convention for encoded verifiers and proves reduction closure directly; it does not formalize the oracle separation.
 
 <a id="spakowskithakurtripathi2005"></a>
 ## spakowskithakurtripathi2005
