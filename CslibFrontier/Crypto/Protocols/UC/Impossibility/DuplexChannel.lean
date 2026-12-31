@@ -289,43 +289,40 @@ private theorem eval_runFrom_mitmRelayLoop_empty {Msg : Type} (P : PlainDuplexPr
           Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_sample,
           ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_bind,
           spliceDir_self, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun y =>
-          eval_mitmRelay_bind_eq P i κ inp rest sReal y.2 _
-            (spliceDir_update_dir P i sReal stS y.2) ih)
-      · have hip := eq_peer_of_ne dir i hi; subst hip
+        exact congrArg (PMF.bind _) (funext fun y => eval_mitmRelay_bind_eq P i κ inp rest
+          sReal y.2 _ (spliceDir_update_dir P i sReal stS y.2) ih)
+      · obtain rfl := eq_peer_of_ne dir i hi
         simp only [mitmRelayLoop, honestDuplexLoop, honestDuplexStep, hi, ↓reduceIte, bind_assoc,
           Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_queryParty_empty,
           ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_bind,
           spliceDir_peer, Function.comp_def]
-        exact congrArg (PMF.bind _) (funext fun y =>
-          eval_mitmRelay_bind_eq P dir κ inp rest (Function.update sReal (1 - dir) y.2) stS _
-            (spliceDir_update_peer P dir sReal stS y.2) ih)
+        exact congrArg (PMF.bind _) (funext fun y => eval_mitmRelay_bind_eq P dir κ inp rest
+          (Function.update sReal (1 - dir) y.2) stS _
+          (spliceDir_update_peer P dir sReal stS y.2) ih)
     | relay src =>
       by_cases hs : src = dir
       · subst hs
         simp only [mitmRelayLoop, honestDuplexLoop, honestDuplexStep, ↓reduceIte, spliceDir_self]
         cases hm : stS.popPending.1 with
         | none =>
-          have h := ih sReal stS.popPending.2
-          simp only [pure_bind]
-          rwa [← spliceDir_update_dir P src sReal stS stS.popPending.2]
+          simpa only [pure_bind, ← spliceDir_update_dir P src sReal stS stS.popPending.2] using
+            ih sReal stS.popPending.2
         | some m =>
           simp only [bind_assoc, Machine.runFrom_bind, Machine.closeEval_bind,
             closeEval_runFrom_deliver_empty, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map,
             PMF.map_bind, PMF.pure_bind, Function.comp_def]
           rw [← spliceDir_update_dir P src sReal stS stS.popPending.2, spliceDir_peer]
-          exact congrArg (PMF.bind _) (funext fun stP' =>
-            eval_mitmRelay_bind_eq P src κ inp rest (Function.update sReal (1 - src) stP')
-              stS.popPending.2 _ (spliceDir_update_peer P src sReal stS.popPending.2 stP') ih)
-      · have hsp := eq_peer_of_ne dir src hs; subst hsp
+          exact congrArg (PMF.bind _) (funext fun stP' => eval_mitmRelay_bind_eq P src κ inp rest
+            (Function.update sReal (1 - src) stP') stS.popPending.2 _
+            (spliceDir_update_peer P src sReal stS.popPending.2 stP') ih)
+      · obtain rfl := eq_peer_of_ne dir src hs
         simp only [mitmRelayLoop, honestDuplexLoop, honestDuplexStep, hs, ↓reduceIte, bind_assoc,
           Machine.runFrom_bind, Machine.closeEval_bind, closeEval_runFrom_recv_empty, PMF.pure_bind,
           spliceDir_peer]
         cases hm : (sReal (1 - dir)).popPending.1 with
         | none =>
           simp only [pure_bind, PMF.map_bind, ProbComp.eval_bind]
-          exact eval_mitmRelay_bind_eq P dir κ inp rest
-            (Function.update sReal (1 - dir) (sReal (1 - dir)).popPending.2) stS _
+          exact eval_mitmRelay_bind_eq P dir κ inp rest _ stS _
             (spliceDir_update_peer P dir sReal stS _) ih
         | some m =>
           simp only [bind_assoc, Machine.runFrom_bind, Machine.closeEval_bind,
@@ -333,9 +330,8 @@ private theorem eval_runFrom_mitmRelayLoop_empty {Msg : Type} (P : PlainDuplexPr
             PMF.map_bind, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
           rw [← spliceDir_update_peer P dir sReal stS (sReal (1 - dir)).popPending.2]
           rcases (show dir = 0 ∨ dir = 1 by fin_cases dir <;> simp) with rfl | rfl <;>
-            exact congrArg (PMF.bind _) (funext fun stS' =>
-              eval_mitmRelay_bind_eq P _ κ inp rest _ stS' _
-                (spliceDir_update_dir P _ _ stS stS') ih)
+            exact congrArg (PMF.bind _) (funext fun stS' => eval_mitmRelay_bind_eq P _ κ inp rest
+              _ stS' _ (spliceDir_update_dir P _ _ stS stS') ih)
 
 private theorem eval_mitmBody_real_eq {Msg : Type} (P : PlainDuplexProtocol Msg) (dir : Fin 2)
     (κ : ℕ) (inp : Fin 2 → AuthInput) (w : List Bool) (sReal : DuplexPairState P) :

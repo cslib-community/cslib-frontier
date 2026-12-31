@@ -225,57 +225,100 @@ private structure SafeSysInv {Msg : Type} (dom : ℕ → List Bool → Bool) (S 
   reply_safe : ts.output = none → ∀ r, ts.token = .env (.deliver ⟨.partyReply, r⟩) →
     (∃ cont, st.env = some ⟨.inl (1 - dir, .recv), cont⟩) → r = none ∨ r = w?
 
+private abbrev EnvStepPost {Msg : Type} (dir : Fin 2) (w? : Option (List Bool)) (w : List Bool)
+    (o : EnvOutcome (ucEnvSig 2 AuthInput (List Bool)
+      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
+      (RoutedNetR (List Bool) (DuplexNetR Msg))))
+    (e' : Option (UCEnvCont 2 AuthInput (List Bool)
+      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
+      (RoutedNetR (List Bool) (DuplexNetR Msg)))) : Prop :=
+  (∀ b, o = .decide b → b = false) ∧
+  (∀ q cont, e' = some ⟨q, cont⟩ → EnvQuerySafe dir w? w q cont) ∧
+  (∀ j x, o = .emit .partyQuery (j, x) →
+    (∀ v, x = .send v → j ≠ dir) ∧ ∃ cont, e' = some ⟨.inl (j, x), cont⟩)
+
+private theorem safeSysInv_mk_quiet {Msg : Type} {dom : ℕ → List Bool → Bool} {S : DuplexAdv Msg}
+    {Z : DuplexEnv Msg} {κ : ℕ} {dir : Fin 2} {w? : Option (List Bool)} {w : List Bool}
+    {ts' : SchedulerState (ucEnvSig 2 AuthInput (List Bool)
+        (RoutedNetQ 2 AuthInput (DuplexNetQ Msg)) (RoutedNetR (List Bool) (DuplexNetR Msg)))
+      (ucNodeSig 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool))
+        (RoutedNetQ 2 AuthInput (DuplexNetQ Msg)) (RoutedNetR (List Bool) (DuplexNetR Msg)))}
+    {st' : SystemState (DuplexSys Msg dom S Z κ)}
+    (hout : ts'.output ≠ some true)
+    (hslot : ((st'.node PushRole.proto : DuplexState).get dir).msg = w?)
+    (henv : ∀ q cont, st'.env = some ⟨q, cont⟩ → EnvQuerySafe dir w? w q cont)
+    (hnostart : ts'.output = none → ∀ z, ts'.token ≠ .env (.start z))
+    (hnoparty : ts'.output = none → ∀ j x, ts'.token ≠ .node .proto ⟨.partyQuery, (j, x)⟩)
+    (hnoreply : ts'.output = none → ∀ r, ts'.token ≠ .env (.deliver ⟨.partyReply, r⟩)) :
+    SafeSysInv dom S Z κ dir w? w ts' st' :=
+  ⟨hout, hslot, fun ho z h => (hnostart ho z h).elim, henv,
+    fun ho j x h => (hnoparty ho j x h).elim, fun ho r h _ => (hnoreply ho r h).elim⟩
+
 private theorem env_advance_safe {Msg : Type} (dir : Fin 2) (w? : Option (List Bool))
     (w : List Bool) (prog : DuplexProg Msg Bool) (hp : SafeDuplexProg dir w? w prog)
-    {o : EnvOutcome (ucEnvSig 2 AuthInput (List Bool)
-      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-      (RoutedNetR (List Bool) (DuplexNetR Msg)))}
-    {e' : Option (UCEnvCont 2 AuthInput (List Bool)
-      (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-      (RoutedNetR (List Bool) (DuplexNetR Msg)))}
-    (hs : (o, e') ∈ (ucEnvAction <$> UC.advance prog).eval.support) :
-    (∀ b, o = .decide b → b = false) ∧
-    (∀ q cont, e' = some ⟨q, cont⟩ → EnvQuerySafe dir w? w q cont) ∧
-    (∀ j x, o = .emit .partyQuery (j, x) →
-      (∀ v, x = .send v → j ≠ dir) ∧ ∃ cont, e' = some ⟨.inl (j, x), cont⟩) := by
+    {o e'} (hs : (o, e') ∈ (ucEnvAction <$> UC.advance prog).eval.support) :
+    EnvStepPost dir w? w o e' := by
   rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hs
   obtain ⟨cs, hcs, heq⟩ := hs
   have hsafe := mem_support_advance_safe dir w? w hp hcs
   cases cs with
   | done b =>
     simp only [ucEnvAction, Prod.mk.injEq] at heq
-    rcases heq with ⟨rfl, rfl⟩
-    refine ⟨?_, ?_, ?_⟩
-    · intro _ h; cases h; exact hsafe
-    · intro _ _ h; cases h
-    · intro _ _ h; cases h
+    obtain ⟨rfl, rfl⟩ := heq
+    exact ⟨fun _ h => by
+      cases h
+      exact hsafe, (fun _ _ h => by cases h), (fun _ _ h => by cases h)⟩
   | wait q k =>
     rcases q with ⟨j, x⟩ | aq
     · simp only [ucEnvAction, Prod.mk.injEq] at heq
-      rcases heq with ⟨rfl, rfl⟩
-      refine ⟨?_, ?_, ?_⟩
-      · intro _ h; cases h
+      obtain ⟨rfl, rfl⟩ := heq
+      refine ⟨(fun _ h => by cases h), ?_, ?_⟩
       · intro q' cont hq
-        simp only [Option.some.injEq, Sigma.mk.injEq] at hq
-        rcases hq with ⟨rfl, hk⟩
+        obtain ⟨rfl, hk⟩ := Sigma.mk.inj (Option.some.inj hq)
         cases eq_of_heq hk
         cases x
         · exact hsafe.2
         · exact hsafe
       · intro j' x' h
         simp only [EnvOutcome.emit.injEq] at h
-        rcases Prod.mk.inj (eq_of_heq h.2) with ⟨rfl, rfl⟩
-        exact ⟨fun v hv => by subst hv; exact hsafe.1, ⟨k, rfl⟩⟩
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_heq h.2)
+        refine ⟨fun v hv => ?_, ⟨k, rfl⟩⟩
+        subst hv
+        exact hsafe.1
     · simp only [ucEnvAction, Prod.mk.injEq] at heq
-      rcases heq with ⟨rfl, rfl⟩
-      refine ⟨?_, ?_, ?_⟩
-      · intro _ h; cases h
-      · intro q' cont hq
-        simp only [Option.some.injEq, Sigma.mk.injEq] at hq
-        rcases hq with ⟨rfl, hk⟩
-        cases eq_of_heq hk
-        exact hsafe
-      · intro _ _ h; cases h
+      obtain ⟨rfl, rfl⟩ := heq
+      refine ⟨(fun _ h => by cases h), ?_, (fun _ _ h => by cases h)⟩
+      intro q' cont hq
+      obtain ⟨rfl, hk⟩ := Sigma.mk.inj (Option.some.inj hq)
+      cases eq_of_heq hk
+      exact hsafe
+
+private theorem safeSysInv_stepEnv_emitAdv {Msg : Type} {dom : ℕ → List Bool → Bool}
+    {S : DuplexAdv Msg} {Z : DuplexEnv Msg} {κ : ℕ} {dir : Fin 2} {w? : Option (List Bool)}
+    {w : List Bool} {ts : SchedulerState _ _} {st' : SystemState (DuplexSys Msg dom S Z κ)}
+    (ho : ts.output = none) (m : RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
+    (hslot : ((st'.node PushRole.proto : DuplexState).get dir).msg = w?)
+    (henv : ∀ q cont, st'.env = some ⟨q, cont⟩ → EnvQuerySafe dir w? w q cont) :
+    SafeSysInv dom S Z κ dir w? w
+      (SchedulerState.stepEnv (DuplexSys Msg dom S Z κ).wiring ts (.emit .advQuery m)) st' := by
+  refine safeSysInv_mk_quiet (by simp [ho, typed_push_simps]) hslot henv ?_ ?_ ?_ <;>
+    simp [DuplexSys, ucTypedPushSystem, execSystem, typed_push_simps, pushWiring,
+      ActiveToken.ofDest]
+
+private theorem stepNode_proto_net_inv {Msg : Type} {dom : ℕ → List Bool → Bool}
+    {S : DuplexAdv Msg} {Z : DuplexEnv Msg} {κ : ℕ} {dir : Fin 2} {w? : Option (List Bool)}
+    {w : List Bool} {ts : SchedulerState _ _} {st : SystemState (DuplexSys Msg dom S Z κ)}
+    (hinv : SafeSysInv dom S Z κ dir w? w ts st) (ho : ts.output = none) (r)
+    (s' : ((DuplexSys Msg dom S Z κ).comp PushRole.proto).State)
+    (hs' : ((s' : DuplexState).get dir).msg = w?) :
+    SafeSysInv dom S Z κ dir w? w
+      (SchedulerState.stepNode (DuplexSys Msg dom S Z κ).wiring PushRole.proto ts
+        (PushOutcome.emit PushProtoOut.netReply r))
+      (st.updateNode PushRole.proto s') := by
+  refine safeSysInv_mk_quiet (by simp [ho, typed_push_simps])
+    (by rw [SystemState.updateNode_node_self]; exact hs') hinv.env_safe ?_ ?_ ?_ <;>
+    simp [DuplexSys, ucTypedPushSystem, execSystem, typed_push_simps, pushWiring,
+      ActiveToken.ofDest]
 
 private theorem safeSysInv_step_env {Msg : Type} (dom : ℕ → List Bool → Bool) (S : DuplexAdv Msg)
     (Z : DuplexEnv Msg) (κ : ℕ) (dir : Fin 2) (w? : Option (List Bool)) (w : List Bool)
@@ -290,19 +333,11 @@ private theorem safeSysInv_step_env {Msg : Type} (dom : ℕ → List Bool → Bo
   obtain ⟨⟨o, e'⟩, hoe, hy⟩ := hy
   rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
   subst hy
-  have hres : (∀ b, o = .decide b → b = false) ∧
-      (∀ q cont, e' = some ⟨q, cont⟩ → EnvQuerySafe dir w? w q cont) ∧
-      (∀ j x, o = .emit .partyQuery (j, x) →
-        (∀ v, x = .send v → j ≠ dir) ∧ ∃ cont, e' = some ⟨.inl (j, x), cont⟩) := by
-    have hnoop (h : (o, e') ∈ (pure (.decide false, st.env) :
-        ProbComp (_ × _)).eval.support) :
-        (∀ b, o = .decide b → b = false) ∧
-        (∀ q cont, e' = some ⟨q, cont⟩ → EnvQuerySafe dir w? w q cont) ∧
-        (∀ j x, o = .emit .partyQuery (j, x) →
-          (∀ v, x = .send v → j ≠ dir) ∧ ∃ cont, e' = some ⟨.inl (j, x), cont⟩) := by
-      rw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl⟩
-      exact ⟨fun _ hb => by cases hb; rfl, hinv.env_safe, fun _ _ he => by cases he⟩
+  have hnoop (h : (o, e') ∈ (pure (.decide false, st.env) :
+      ProbComp (_ × _)).eval.support) : EnvStepPost dir w? w o e' := by
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (by simpa [ProbComp.eval_pure] using h)
+    exact ⟨fun _ hb => by cases hb; rfl, hinv.env_safe, fun _ _ he => nomatch he⟩
+  have hres : EnvStepPost dir w? w o e' := by
     rcases d with z' | ⟨p, m⟩ | _
     · exact env_advance_safe dir w? w (Z κ z') (hinv.start_safe ho z' ht) hoe
     · cases p <;> rcases hsE : st.env with _ | ⟨⟨j, x⟩ | aq, cont⟩ <;> rw [hsE] at hoe
@@ -314,37 +349,31 @@ private theorem safeSysInv_step_env {Msg : Type} (dom : ℕ → List Bool → Bo
         | send _ => exact h m
         | recv =>
           by_cases hj : j = 1 - dir
-          · subst hj; simp only [EnvQuerySafe, ↓reduceIte] at h
+          · subst hj
+            simp only [EnvQuerySafe, ↓reduceIte] at h
             exact h m (hinv.reply_safe ho m ht ⟨cont, hsE⟩)
-          · simp only [EnvQuerySafe, hj, ↓reduceIte] at h; exact h m
+          · simp only [EnvQuerySafe, hj, ↓reduceIte] at h
+            exact h m
       · exact env_advance_safe dir w? w (cont m) (hinv.env_safe _ _ hsE m) hoe
     · exact hnoop (by simpa [DuplexSys, ucTypedPushSystem, execSystem, ucEnvComp] using hoe)
-  refine ⟨?_, hinv.slot_eq, ?_, hres.2.1, ?_, ?_⟩
-  · cases o with
-    | decide b => simp [hres.1 b rfl, typed_push_simps]
-    | emit p _ => cases p <;> simp [ho, typed_push_simps]
-  · intro ho' _ hz
-    cases o with
-    | decide _ => simp [SchedulerState.stepEnv, typed_push_simps] at ho'
-    | emit p _ => cases p <;> simp [DuplexSys, ucTypedPushSystem, execSystem,
-        SchedulerState.stepEnv, typed_push_simps, pushWiring, ActiveToken.ofDest] at hz
-  · intro ho' j x hj
-    cases o with
-    | decide _ => simp [SchedulerState.stepEnv, typed_push_simps] at ho'
-    | emit p msg =>
-      cases p
-      · simp only [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepEnv,
-          typed_push_simps, pushWiring, ActiveToken.ofDest, ActiveToken.node.injEq,
-          true_and] at hj
-        cases eq_of_heq hj
-        exact hres.2.2 j x rfl
-      · simp [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepEnv,
-          typed_push_simps, pushWiring, ActiveToken.ofDest] at hj
-  · intro ho' _ hr _
-    cases o with
-    | decide _ => simp [SchedulerState.stepEnv, typed_push_simps] at ho'
-    | emit p _ => cases p <;> simp [DuplexSys, ucTypedPushSystem, execSystem,
-        SchedulerState.stepEnv, typed_push_simps, pushWiring, ActiveToken.ofDest] at hr
+  cases o with
+  | decide b =>
+    exact safeSysInv_mk_quiet (by simp [hres.1 b rfl, typed_push_simps]) hinv.slot_eq hres.2.1
+      (fun h => by simp [typed_push_simps] at h) (fun h => by simp [typed_push_simps] at h)
+      (fun h => by simp [typed_push_simps] at h)
+  | emit p msg =>
+    cases p
+    · refine ⟨by simp [ho, typed_push_simps], hinv.slot_eq,
+        fun _ _ hz => by simp [DuplexSys, ucTypedPushSystem, execSystem, typed_push_simps,
+          pushWiring, ActiveToken.ofDest] at hz, hres.2.1, fun _ j x hj => ?_,
+        fun _ _ hr => by simp [DuplexSys, ucTypedPushSystem, execSystem, typed_push_simps,
+          pushWiring, ActiveToken.ofDest] at hr⟩
+      simp only [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepEnv,
+        typed_push_simps, pushWiring, ActiveToken.ofDest, ActiveToken.node.injEq,
+        true_and] at hj
+      cases eq_of_heq hj
+      exact hres.2.2 j x rfl
+    · exact safeSysInv_stepEnv_emitAdv ho msg hinv.slot_eq hres.2.1
 
 private theorem proto_mem_partyQuery {Msg : Type} (dom : ℕ → List Bool → Bool)
     (S : DuplexAdv Msg) (Z : DuplexEnv Msg) (κ : ℕ) (j : Fin 2) (x : AuthInput)
@@ -430,42 +459,25 @@ private theorem safeSysInv_step_proto {Msg : Type} (dom : ℕ → List Bool → 
       by change (((st.updateNode PushRole.proto _).node PushRole.proto).get dir).msg = w?
          rw [SystemState.updateNode_node_self]
          exact hslot',
-      fun _ _ h => by simp [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepNode,
-        typed_push_simps, pushWiring, ActiveToken.ofDest] at h, hinv.env_safe,
-      fun _ _ _ h => by simp [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepNode,
-        typed_push_simps, pushWiring, ActiveToken.ofDest] at h, fun _ r hr ⟨_, hcont'⟩ => ?_⟩
+      fun _ _ h => by simp [DuplexSys, ucTypedPushSystem, execSystem, typed_push_simps,
+        pushWiring, ActiveToken.ofDest] at h, hinv.env_safe,
+      fun _ _ _ h => by simp [DuplexSys, ucTypedPushSystem, execSystem, typed_push_simps,
+        pushWiring, ActiveToken.ofDest] at h, fun _ r hr ⟨_, hcont'⟩ => ?_⟩
     simp only [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepNode, typed_push_simps,
       pushWiring, ActiveToken.ofDest, ActiveToken.env.injEq, EnvDelivery.deliver.injEq,
       Sigma.mk.injEq] at hr
     rcases hr with ⟨_, rfl⟩
-    dsimp only [SystemState.updateNode] at hcont'
-    rw [hcont] at hcont'
+    rw [show (st.updateNode PushRole.proto _).env = st.env from rfl, hcont] at hcont'
     cases hcont'
     simp only [DuplexState.input, sub_sub_cancel (1 : Fin 2) dir, AuthSlot.read, hinv.slot_eq]
     split_ifs <;> [exact .inr rfl; exact .inl rfl]
   | netQuery =>
-    have hnet (r : (ucNodeSig 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool))
-        (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
-        (RoutedNetR (List Bool) (DuplexNetR Msg)) PushRole.proto).outMsg PushProtoOut.netReply)
-        (sNext : ((DuplexSys Msg dom S Z κ).comp PushRole.proto).State)
-        (hs' : ((sNext : DuplexState).get dir).msg = w?) :
-        SafeSysInv dom S Z κ dir w? w
-          (SchedulerState.stepNode (DuplexSys Msg dom S Z κ).wiring PushRole.proto ts
-            (PushOutcome.emit PushProtoOut.netReply r))
-          (st.updateNode PushRole.proto sNext) :=
-      ⟨by simp [ho, typed_push_simps],
-        by rw [SystemState.updateNode_node_self]; exact hs',
-        fun _ _ h => by simp [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepNode,
-          typed_push_simps, pushWiring, ActiveToken.ofDest] at h, hinv.env_safe,
-        fun _ _ _ h => by simp [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepNode,
-          typed_push_simps, pushWiring, ActiveToken.ofDest] at h,
-        fun _ _ h => by simp [DuplexSys, ucTypedPushSystem, execSystem, SchedulerState.stepNode,
-          typed_push_simps, pushWiring, ActiveToken.ofDest] at h⟩
     rcases q with ⟨j, x⟩ | bq
     · rcases proto_mem_netInl dom S Z κ j x (st.node PushRole.proto) hos with ⟨rfl, rfl⟩
-      exact hnet _ _ hinv.slot_eq
+      exact stepNode_proto_net_inv hinv ho _ _ hinv.slot_eq
     · rcases proto_mem_netInr dom S Z κ bq (st.node PushRole.proto) hos with ⟨rfl, rfl⟩
-      exact hnet _ _ (duplex_backdoor_preserves dir w? bq (st.node .proto) hinv.slot_eq)
+      exact stepNode_proto_net_inv hinv ho _ _
+        (duplex_backdoor_preserves dir w? bq (st.node .proto) hinv.slot_eq)
 
 private theorem safeSysInv_step {Msg : Type} (dom : ℕ → List Bool → Bool) (S : DuplexAdv Msg)
     (Z : DuplexEnv Msg) (κ : ℕ) (dir : Fin 2) (w? : Option (List Bool)) (w : List Bool)
@@ -478,7 +490,8 @@ private theorem safeSysInv_step {Msg : Type} (dom : ℕ → List Bool → Bool) 
   | some _ =>
     rw [step_of_output_isSome (DuplexSys Msg dom S Z κ) (by simp [ho]) st, ProbComp.eval_pure,
       PMF.mem_support_pure_iff] at hy
-    subst hy; exact hinv
+    subst hy
+    exact hinv
   | none =>
     cases ht : ts.token with
     | env _ => exact safeSysInv_step_env dom S Z κ dir w? w hinv ho ht hy
@@ -487,10 +500,8 @@ private theorem safeSysInv_step {Msg : Type} (dom : ℕ → List Bool → Bool) 
       · rw [step_node_of_mem_halted (DuplexSys Msg dom S Z κ) ho ht hhal st, ProbComp.eval_pure,
           PMF.mem_support_pure_iff] at hy
         subst hy
-        exact ⟨by simp [ho, typed_push_simps], hinv.slot_eq,
-          fun _ _ h => by simp [typed_push_simps] at h, hinv.env_safe,
-          fun _ _ _ h => by simp [typed_push_simps] at h,
-          fun _ _ h => by simp [typed_push_simps] at h⟩
+        exact safeSysInv_mk_quiet (by simp [ho, typed_push_simps]) hinv.slot_eq hinv.env_safe
+          (fun _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (fun _ _ h => nomatch h)
       · cases i with
         | proto => exact safeSysInv_step_proto dom S Z κ dir w? w hinv ho ht hhal hy
         | adv =>
@@ -499,24 +510,14 @@ private theorem safeSysInv_step {Msg : Type} (dom : ℕ → List Bool → Bool) 
           obtain ⟨⟨o, _⟩, _, hy⟩ := hy
           rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
           subst hy
-          exact ⟨by cases o <;> simp [ho, typed_push_simps],
-            by simpa only [SystemState.updateNode_node_ne _ (by decide : PushRole.proto ≠ .adv)]
-              using hinv.slot_eq,
-            fun _ _ hz => by
-              cases o with
-              | yield | halt => simp [typed_push_simps] at hz
-              | emit p _ => cases p <;> simp [DuplexSys, ucTypedPushSystem, execSystem,
-                  typed_push_simps, pushWiring, ActiveToken.ofDest] at hz, hinv.env_safe,
-            fun _ _ _ hj => by
-              cases o with
-              | yield | halt => simp [typed_push_simps] at hj
-              | emit p _ => cases p <;> simp [DuplexSys, ucTypedPushSystem, execSystem,
-                  typed_push_simps, pushWiring, ActiveToken.ofDest] at hj,
-            fun _ _ hr => by
-              cases o with
-              | yield | halt => simp [typed_push_simps] at hr
-              | emit p _ => cases p <;> simp [DuplexSys, ucTypedPushSystem, execSystem,
-                  typed_push_simps, pushWiring, ActiveToken.ofDest] at hr⟩
+          refine safeSysInv_mk_quiet (by cases o <;> simp [ho, typed_push_simps])
+            (by simpa only [SystemState.updateNode_node_ne _ (by decide : PushRole.proto ≠ .adv)]
+              using hinv.slot_eq) hinv.env_safe ?_ ?_ ?_ <;>
+          · intro _ _
+            cases o with
+            | yield | halt => simp [typed_push_simps]
+            | emit p _ => cases p <;> simp [DuplexSys, ucTypedPushSystem, execSystem,
+                typed_push_simps, pushWiring, ActiveToken.ofDest]
 
 private theorem safeSysInv_iter_ne_true {Msg : Type} (dom : ℕ → List Bool → Bool)
     (S : DuplexAdv Msg) (Z : DuplexEnv Msg) (κ : ℕ) (dir : Fin 2)
@@ -892,22 +893,20 @@ private def tpTrivialParty : PlainDuplexParty (List Bool) :=
   ⟨Unit, fun _ => pure (),
     fun _ x _ => match x with | .send w => pure (none, some w, ()) | .recv => pure (none, none, ()),
     fun _ m _ => pure (some m, none, ())⟩
-
 private def tpTrivialProtocol (dir : Fin 2) : PlainDuplexProtocol (List Bool) :=
   ⟨tpTrivialParty, tpTrivialParty, [.input dir, .relay dir]⟩
 private theorem tpTrivialProtocol_isBounded (dir : Fin 2) (κ : ℕ) :
     (tpTrivialProtocol dir).IsBounded κ 0 := by
-  have hp : tpTrivialParty.IsBounded κ 0 :=
-    ⟨OracleComp.IsCostBounded.pure _ 0,
-      fun x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 0,
-      fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
+  have hp : tpTrivialParty.IsBounded κ 0 := ⟨OracleComp.IsCostBounded.pure _ 0,
+    fun x _ => by cases x <;> exact OracleComp.IsCostBounded.pure _ 0,
+    fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
   exact ⟨hp, hp⟩
 private theorem deliverProb_tpTrivialProtocol (dir : Fin 2) (w : List Bool) (κ : ℕ) :
     deliverProb (tpTrivialProtocol dir) dir (duplexInputs dir w) w κ = 1 := by
   rw [deliverProb, Game.succProbability_eq_one_iff]
-  have hstep : honestDuplexRun (tpTrivialProtocol dir) dir (duplexInputs dir w) κ =
-      pure (some w) := by fin_cases dir <;> rfl
-  simp [deliverGame, hstep, ProbComp.eval_pure]
+  have h : honestDuplexRun (tpTrivialProtocol dir) dir (duplexInputs dir w) κ = pure (some w) := by
+    fin_cases dir <;> rfl
+  simp [deliverGame, h, ProbComp.eval_pure]
 private example :
     ¬ ∃ (S : DuplexAdv (List Bool)),
       ∀ (pZ : Polynomial ℕ) (C : Finset (Fin 2)) (Z : DuplexEnv (List Bool)),
