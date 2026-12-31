@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
-public import CslibFrontier.Foundations.Geometry.Orthogonal.SegmentClearance
 public import Mathlib.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Geometry.Orthogonal.Neighborhood
+import CslibFrontier.Foundations.Geometry.Orthogonal.SegmentClearance
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Tactic.Linarith

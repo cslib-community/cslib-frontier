@@ -7,8 +7,9 @@ Authors: lean-trominoes contributors, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 public import Mathlib.Analysis.Normed.Module.Basic
+import CslibFrontier.Foundations.Geometry.Orthogonal.Trim
 import Mathlib.Algebra.Order.Group.Unbundled.Int
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
