@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Interactive.IsolatedElements
 public import CslibFrontier.Computability.PropertyTesting.Distribution.Interactive.ZK
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.IID.Occurrence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Mix
@@ -44,7 +45,7 @@ concrete non-trivial protocol theorems:
    `isolatedProperty n`, it fails for every sample budget `qSim : ℕ → ℕ` and every `δ < 1 / 2`.
 3. **Non-singleton sample-based protocol realizing `IsPerfectMaliciousZK`
    (`heavyAtomVerifier_complete`, `heavyAtomVerifier_sound`, `heavyAtomVerifier_isDistIPWith`,
-   `heavyAtomSampleProver_isPerfectMaliciousZK`, `heavyAtomIP_two_thirds_and_maliciousZK`)**: for
+   `heavyAtomIP_two_thirds_and_maliciousZK`)**: for
    the non-singleton heavy-atom property `heavyAtomProperty α τ`, a genuine `2 * rP`-sample prover
    `heavyAtomSampleProver` (selecting the strict majority atom from its draws) paired with
    `heavyAtomVerifier` achieves prover-pinned completeness and soundness while realizing
@@ -83,9 +84,9 @@ concrete non-trivial protocol theorems:
   between Perfect HVZK and Malicious-Verifier Statistical ZK.
 * `Cslib.DistributionTesting.Interactive.heavyAtomProperty_nontrivial`,
   `farFrom_heavyAtomProperty_le`, `heavyAtomVerifier_complete`, `heavyAtomVerifier_sound`,
-  `heavyAtomVerifier_isDistIPWith`, `heavyAtomSampleProver_isPerfectMaliciousZK`,
-  `heavyAtomIP_two_thirds_and_maliciousZK`: non-singleton prover-pinned interactive proof with
-  genuine `SampleBasedProver` realizing `IsPerfectMaliciousZK` at budget `qV + qP`.
+  `heavyAtomVerifier_isDistIPWith`, `heavyAtomIP_two_thirds_and_maliciousZK`: non-singleton
+  prover-pinned interactive proof with genuine `SampleBasedProver` realizing `IsPerfectMaliciousZK`
+  at budget `qV + qP`.
 * `Cslib.DistributionTesting.Interactive.rareLeakVerifier_complete`,
   `rareLeakVerifier_sound`, `rareLeakVerifier_isDistIPWith`, `rareLeakVerifier_isStatisticalHVZK`,
   `rareLeakVerifier_not_perfectHVZK`: statistical HVZK with explicit exponentially small error
@@ -201,15 +202,14 @@ theorem isolatedPropertyWithFloor_subset (n : ℕ) (η : ℝ) :
     isolatedPropertyWithFloor n η ⊆ isolatedProperty n :=
   fun _ hp => hp.1
 
-/-- Mixing a distribution `q` into `p` with weight `γ` moves `p` by at most `γ` in total
-variation distance. -/
-private theorem dist_le_of_mix_right {α : Type*} [Fintype α] (γ : I) (q p : PMF α) :
-    dist p (mix γ q p) ≤ (γ : ℝ) := by
+/-- Mixing a distribution `q` into `p` with weight `γ` moves `p` by at most `γ * dist q p` in
+total variation distance. -/
+private theorem dist_mix_right_le {α : Type*} [Fintype α] (γ : I) (q p : PMF α) :
+    dist p (mix γ q p) ≤ (γ : ℝ) * dist q p := by
   rw [dist_comm, mix]
-  refine (dist_bind_left_le (coin γ) (fun c => if c then q else p) p).trans ?_
+  refine (dist_bind_left_le (coin γ) (fun c => if c then q else p) p).trans_eq ?_
   rw [Fintype.sum_bool]
   simp only [coin_apply_toReal, ↓reduceIte, Bool.false_eq_true, dist_self, mul_zero, add_zero]
-  exact (mul_le_mul_of_nonneg_left (dist_le_one q p) γ.property.1).trans_eq (mul_one _)
 
 /-- Any `0 ≤ η ≤ 1 / 2` with `q * η + 2 * δ < 1` admits a strictly positive `η' ∈ (0, 1 / 2]`
 with `η ≤ η'` and `q * η' + 2 * δ < 1`. -/
@@ -322,7 +322,9 @@ theorem isolatedIP_not_maliciousZK_of_small_qSim {n k : ℕ} (hn : 3 ≤ n) (hk 
       (qSim 0 : ℝ) * η' := by
     rw [qV_isolatedProbeVerifier]
     exact (dist_iid_le p₁ p₂ (qSim 0)).trans
-      (mul_le_mul_of_nonneg_left (dist_le_of_mix_right γ (PMF.pure a₂) (PMF.pure a₀))
+      (mul_le_mul_of_nonneg_left
+        ((dist_mix_right_le γ (PMF.pure a₂) (PMF.pure a₀)).trans
+          ((mul_le_mul_of_nonneg_left (dist_le_one _ _) γ.property.1).trans_eq (mul_one _)))
         (Nat.cast_nonneg _))
   linarith
 
@@ -353,11 +355,9 @@ least `τ` on some unknown element `a : α`. -/
 @[expose] def heavyAtomProperty (α : Type*) (τ : ℝ) : Set (PMF α) :=
   {p | ∃ a : α, τ ≤ (p a).toReal}
 
-/-- `heavyAtomProperty α τ` is non-singleton whenever `2 ≤ Fintype.card α` and `τ ≤ 1`. -/
-theorem heavyAtomProperty_nontrivial {α : Type*} [Fintype α] {τ : ℝ}
-    (hcard : 2 ≤ Fintype.card α) (hτ : τ ≤ 1) :
+/-- `heavyAtomProperty α τ` is non-singleton whenever `α` is nontrivial and `τ ≤ 1`. -/
+theorem heavyAtomProperty_nontrivial {α : Type*} [Nontrivial α] {τ : ℝ} (hτ : τ ≤ 1) :
     ∃ p₁ p₂ : PMF α, p₁ ∈ heavyAtomProperty α τ ∧ p₂ ∈ heavyAtomProperty α τ ∧ p₁ ≠ p₂ := by
-  have : Nontrivial α := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
   obtain ⟨a₁, a₂, hne⟩ := exists_pair_ne α
   refine ⟨PMF.pure a₁, PMF.pure a₂, ⟨a₁, by simpa using hτ⟩, ⟨a₂, by simpa using hτ⟩, fun h => ?_⟩
   have h0 := congrArg (fun μ => μ a₁) h
@@ -388,14 +388,10 @@ theorem farFrom_heavyAtomProperty_le {α : Type*} [Fintype α] {p : PMF α} {τ 
       ring
     linarith
   have hdist : dist p q ≤ τ - (p a).toReal := by
-    rw [dist_comm]
-    refine (dist_bind_left_le (coin γ) (fun c => if c then PMF.pure a else p) p).trans ?_
-    rw [Fintype.sum_bool]
-    simp only [coin_apply_toReal, ↓reduceIte, Bool.false_eq_true, dist_self, mul_zero, add_zero,
-      dist_pure_left]
+    refine (dist_mix_right_le γ (PMF.pure a) p).trans_eq ?_
+    rw [dist_pure_left]
     dsimp only [γ]
     field_simp [hdenom.ne']
-    exact le_rfl
   linarith [hfar q hq_mem]
 
 open Classical in
@@ -455,62 +451,6 @@ candidate atom `a : α` from the prover and accepts iff `a` appears at least `rV
 /-- `heavyAtomVerifier rV` draws `2 * rV` samples. -/
 @[simp, scoped grind =] theorem samples_heavyAtomVerifier {α : Type} [DecidableEq α] (rV : ℕ) :
     (heavyAtomVerifier (α := α) rV).samples = 2 * rV := rfl
-
-/-- Upper tail bound on the probability that an atom `a` with mass `≤ δ ≤ 1 / 2` appears at least
-`r` times in `2 * r` i.i.d. draws. -/
-private theorem toOuterMeasure_iid_atom_ge_le {α : Type*} [DecidableEq α] (p : PMF α) (a : α)
-    (r : ℕ) {δ : ℝ} (hpa : (p a).toReal ≤ δ) (hδ : δ ≤ 1 / 2) :
-    ((iid p (2 * r)).toOuterMeasure {x | r ≤ (Finset.univ.filter fun i => x i = a).card}).toReal ≤
-      (4 * δ * (1 - δ)) ^ r := by
-  let q : PMF Bool := p.map fun x => decide (x = a)
-  have hqt : (q true).toReal ≤ δ := by
-    have hqeq : q true = p a := by
-      rw [PMF.map_apply, tsum_eq_single a]
-      · simp
-      · intro x hx
-        simp [hx]
-    simpa only [hqeq] using hpa
-  have hmap := iid_card_ge_le hqt hδ r
-  rw [iid_map, PMF.toOuterMeasure_map_apply] at hmap
-  simpa only [Set.preimage_ofPred_eq, decide_eq_true_eq] using hmap
-
-/-- Lower tail bound on the probability that an atom `a` with mass `≥ τ ≥ 1 / 2` appears strictly
-more than `r` times in `2 * r` i.i.d. draws. -/
-private theorem le_toOuterMeasure_iid_atom_gt {α : Type*} [DecidableEq α] (p : PMF α) (a : α)
-    (r : ℕ) {τ : ℝ} (hpa : τ ≤ (p a).toReal) (hτ : 1 / 2 ≤ τ) :
-    1 - (4 * (1 - τ) * τ) ^ r ≤
-      ((iid p (2 * r)).toOuterMeasure
-        {x | r < (Finset.univ.filter fun i => x i = a).card}).toReal := by
-  let q : PMF Bool := p.map fun x => decide (x ≠ a)
-  have hqt : (q true).toReal ≤ 1 - τ := by
-    have hqf : q false = p a := by
-      rw [PMF.map_apply, tsum_eq_single a]
-      · simp
-      · intro x hx
-        simp [hx]
-    have hsum := toReal_true_add_toReal_false q
-    rw [hqf] at hsum
-    linarith
-  have hbad := iid_card_ge_le hqt (by linarith) r
-  rw [iid_map, PMF.toOuterMeasure_map_apply] at hbad
-  have hcompl :
-      {x : Fin (2 * r) → α | r < (Finset.univ.filter fun i => x i = a).card}ᶜ =
-        (fun (v : Fin (2 * r) → α) i => decide (v i ≠ a)) ⁻¹'
-          {v | r ≤ (Finset.univ.filter fun i => v i = true).card} := by
-    ext x
-    simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, Set.mem_preimage, not_lt, decide_eq_true_eq]
-    have hpart : (Finset.univ.filter fun i : Fin (2 * r) => x i = a).card +
-        (Finset.univ.filter fun i : Fin (2 * r) => ¬ x i = a).card = 2 * r := by
-      simpa only [Finset.card_univ, Fintype.card_fin] using
-        Finset.card_filter_add_card_filter_not (s := Finset.univ) (x · = a)
-    change _ ↔ r ≤ (Finset.univ.filter fun i : Fin (2 * r) => ¬ x i = a).card
-    omega
-  have hadd := toOuterMeasure_toReal_add_compl (iid p (2 * r))
-    {x | r < (Finset.univ.filter fun i => x i = a).card}
-  rw [hcompl] at hadd
-  have hpow : 4 * (1 - τ) * (1 - (1 - τ)) = 4 * (1 - τ) * τ := by ring
-  rw [hpow] at hbad
-  linarith
 
 /-- On any static candidate atom `a`, `heavyAtomVerifier rV` accepts with the exact event
 probability that `a` appears at least `rV` times in `2 * rV` draws from `p`. -/
@@ -618,19 +558,12 @@ theorem heavyAtomVerifier_isDistIPWith {α : Type} [Fintype α] [Nonempty α] [D
   complete _ hp := heavyAtomVerifier_complete rP rV hp hτ_lo
   sound _ hfar P_adv := heavyAtomVerifier_sound rV hfar hτ_hi hε hsub P_adv
 
-/-- **Perfect malicious-verifier ZK of `heavyAtomSampleProver`**: because `heavyAtomSampleProver rP`
-only uses `2 * rP` i.i.d. samples from `p`, it automatically achieves `IsPerfectMaliciousZK` on
-`heavyAtomProperty α τ` with simulator sample budget `qSim qV = qV + 2 * rP`. -/
-theorem heavyAtomSampleProver_isPerfectMaliciousZK {α : Type} [Nonempty α]
-    (rP : ℕ) (τ : ℝ) (Aux : Type v) (View : Type w) :
-    IsPerfectMaliciousZK (heavyAtomSampleProver (α := α) rP).toProverStrategy
-      (heavyAtomProperty α τ) Aux View (fun qV => qV + 2 * rP) :=
-  (heavyAtomSampleProver rP).isPerfectMaliciousZK (heavyAtomProperty α τ) Aux View
-
 /-- Concrete `(2 / 3, 1 / 3)` instantiation on any finite nonempty `α`: `heavyAtomVerifier 7` and
 `heavyAtomSampleProver 7` simultaneously satisfy prover-pinned `(2 / 3, 1 / 3)` distribution IP
 (`IsDistIPWith`) for `heavyAtomProperty α (3 / 4)` at `ε = 1 / 2` and `IsPerfectMaliciousZK` with
-`qSim qV = qV + 14` for the exact same honest prover. -/
+`qSim qV = qV + 14` for the exact same honest prover. By `farFrom_heavyAtomProperty_le`, the
+soundness hypothesis `FarFrom p (heavyAtomProperty α (3 / 4)) (1 / 2)` is inhabited whenever
+`4 ≤ Fintype.card α` (for instance `uniformOfFintype (Fin 4)` on `Fin 4`). -/
 theorem heavyAtomIP_two_thirds_and_maliciousZK {α : Type} [Fintype α] [Nonempty α] [DecidableEq α]
     (Aux : Type v) (View : Type w) :
     IsDistIPWith (heavyAtomVerifier (α := α) 7)
@@ -638,7 +571,7 @@ theorem heavyAtomIP_two_thirds_and_maliciousZK {α : Type} [Fintype α] [Nonempt
       (heavyAtomProperty α (3 / 4)) (1 / 2) (2 / 3) (1 / 3) ∧
       IsPerfectMaliciousZK (heavyAtomSampleProver (α := α) 7).toProverStrategy
         (heavyAtomProperty α (3 / 4)) Aux View (fun qV => qV + 14) := by
-  refine ⟨?_, heavyAtomSampleProver_isPerfectMaliciousZK 7 (3 / 4) Aux View⟩
+  refine ⟨?_, (heavyAtomSampleProver 7).isPerfectMaliciousZK (heavyAtomProperty α (3 / 4)) Aux View⟩
   exact (heavyAtomVerifier_isDistIPWith (α := α) 7 7 (τ := 3 / 4) (ε := 1 / 2)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)).mono le_rfl (by norm_num) (by norm_num)
 
@@ -826,10 +759,10 @@ theorem rareLeakVerifier_isDistIPWith (r m : ℕ) :
 /-- **Explicit exponentially small non-zero statistical HVZK**: using `CloseTo.of_le_off_event` off
 the all-`true` challenge event, `rareLeakSim r m` simulates `(rareLeakVerifier r m,
 rareLeakHonestProver m)` within statistical distance `(2 : ℝ≥0∞)⁻¹ ^ m` for every distribution
-`p` (and in particular on `lowTrueProperty (1 / 4)`). -/
+`p` on `Set.univ` (and hence on `lowTrueProperty (1 / 4)` via `IsStatisticalHVZK.mono_property`). -/
 theorem rareLeakVerifier_isStatisticalHVZK (r m : ℕ) :
     IsStatisticalHVZK (rareLeakVerifier r m) (rareLeakHonestProver m)
-      (lowTrueProperty (1 / 4)) (2 * r) ((2 : ℝ≥0∞)⁻¹ ^ m) := by
+      Set.univ (2 * r) ((2 : ℝ≥0∞)⁻¹ ^ m) := by
   refine ⟨rareLeakSim r m, le_rfl, fun p _ => ?_⟩
   let V := rareLeakVerifier r m
   let bad : Set (DistView Bool (rareLeakRoundSpec m) (Fin m → Bool) (2 * r)) :=
@@ -928,11 +861,13 @@ theorem rareLeakVerifier_not_perfectHVZK (r m qSim : ℕ) :
 
 /-- Concrete evaluation witness: on `Fin 4` with `ε = 1 / 2`, `isolatedIP 4 6` with
 `isolatedHonestProver` is both a prover-pinned `(1, 1/3)` distribution IP and `6`-sample Perfect
-HVZK, while failing malicious statistical ZK for any budget at `δ = 1 / 4`; on `Bool`,
+HVZK, while failing malicious statistical ZK for any budget at `δ = 1 / 4`; on `Fin 4`,
 `heavyAtomVerifier 7` with `heavyAtomSampleProver 7` achieves prover-pinned `(2/3, 1/3)` IP and
-`qV + 14` perfect malicious ZK; and `rareLeakVerifier 4 10` with `rareLeakHonestProver 10` is a
-prover-pinned `(2/3, 1/3)` IP with explicit `2⁻¹ ^ 10` statistical HVZK error and no perfect HVZK
-simulator. -/
+`qV + 14` perfect malicious ZK with both valid (`PMF.pure 0`) and `(1 / 2)`-far
+(`uniformOfFintype (Fin 4)`) witnesses; and `rareLeakVerifier 4 10` with `rareLeakHonestProver 10`
+is a prover-pinned `(2/3, 1/3)` IP on `lowTrueProperty (1 / 4)` (with valid `PMF.pure false` and
+`(1 / 2)`-far `PMF.pure true` witnesses), explicit `2⁻¹ ^ 10` statistical HVZK error, and no
+perfect HVZK simulator. -/
 private example :
     let δ : ℝ≥0 := ⟨1 / 4, by norm_num⟩
     (IsDistIPWith (isolatedIP 4 6) (fun p => isolatedHonestProver p 6)
@@ -940,25 +875,53 @@ private example :
       IsPerfectHVZK (isolatedIP 4 6) (fun p => isolatedHonestProver p 6) (isolatedProperty 4) 6 ∧
       ¬ IsStatisticalMaliciousZK (fun p => isolatedHonestProver p 6) (isolatedProperty 4)
           Unit Bool (fun q => q + 100) δ) ∧
-    (IsDistIPWith (heavyAtomVerifier (α := Bool) 7)
-        (heavyAtomSampleProver (α := Bool) 7).toProverStrategy
-        (heavyAtomProperty Bool (3 / 4)) (1 / 2) (2 / 3) (1 / 3) ∧
-      IsPerfectMaliciousZK (heavyAtomSampleProver (α := Bool) 7).toProverStrategy
-        (heavyAtomProperty Bool (3 / 4)) Unit Bool (fun qV => qV + 14)) ∧
+    (IsDistIPWith (heavyAtomVerifier (α := Fin 4) 7)
+        (heavyAtomSampleProver (α := Fin 4) 7).toProverStrategy
+        (heavyAtomProperty (Fin 4) (3 / 4)) (1 / 2) (2 / 3) (1 / 3) ∧
+      IsPerfectMaliciousZK (heavyAtomSampleProver (α := Fin 4) 7).toProverStrategy
+        (heavyAtomProperty (Fin 4) (3 / 4)) Unit Bool (fun qV => qV + 14) ∧
+      PMF.pure (0 : Fin 4) ∈ heavyAtomProperty (Fin 4) (3 / 4) ∧
+      FarFrom (uniformOfFintype (Fin 4)) (heavyAtomProperty (Fin 4) (3 / 4)) (1 / 2)) ∧
     (IsDistIPWith (rareLeakVerifier 4 10) (rareLeakHonestProver 10)
         (lowTrueProperty (1 / 4)) (1 / 2) (2 / 3) (1 / 3) ∧
       IsStatisticalHVZK (rareLeakVerifier 4 10) (rareLeakHonestProver 10)
         (lowTrueProperty (1 / 4)) 8 ((2 : ℝ≥0∞)⁻¹ ^ 10) ∧
       ¬ IsPerfectHVZK (rareLeakVerifier 4 10) (rareLeakHonestProver 10)
-        (lowTrueProperty (1 / 4)) 1000) := by
+        (lowTrueProperty (1 / 4)) 1000 ∧
+      PMF.pure false ∈ lowTrueProperty (1 / 4) ∧
+      FarFrom (PMF.pure true) (lowTrueProperty (1 / 4)) (1 / 2)) := by
   intro δ
   have hceil : ⌈(3 : ℝ) / (1 / 2)⌉₊ = 6 := by
     have h6 : (3 : ℝ) / (1 / 2) = (6 : ℕ) := by norm_num
     rw [h6, Nat.ceil_natCast]
+  have hheavy := heavyAtomIP_two_thirds_and_maliciousZK (α := Fin 4) Unit Bool
+  have hfarHeavy :
+      FarFrom (uniformOfFintype (Fin 4)) (heavyAtomProperty (Fin 4) (3 / 4)) (1 / 2) := by
+    intro q ⟨a, ha⟩
+    rw [dist_comm, dist_eq_sum_max_sub_zero]
+    have hsingle : max ((q a).toReal - (uniformOfFintype (Fin 4) a).toReal) 0 ≤
+        ∑ x : Fin 4, max ((q x).toReal - (uniformOfFintype (Fin 4) x).toReal) 0 :=
+      Finset.single_le_sum
+        (f := fun x : Fin 4 => max ((q x).toReal - (uniformOfFintype (Fin 4) x).toReal) 0)
+        (fun _ _ => le_max_right _ _) (Finset.mem_univ a)
+    have hunif : (uniformOfFintype (Fin 4) a).toReal = 1 / 4 := by
+      simp only [uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, ENNReal.toReal_inv,
+        ENNReal.toReal_ofNat, one_div]
+    have hmax : (1 / 2 : ℝ) ≤ max ((q a).toReal - (uniformOfFintype (Fin 4) a).toReal) 0 := by
+      rw [hunif]
+      exact le_max_of_le_left (by linarith)
+    exact hmax.trans hsingle
+  have hfarLow : FarFrom (PMF.pure true) (lowTrueProperty (1 / 4)) (1 / 2) := by
+    intro q hq
+    rw [dist_bool]
+    have hq' : (q true).toReal ≤ 1 / 4 := hq
+    simp only [PMF.pure_apply_self, ENNReal.toReal_one]
+    exact le_trans (by linarith) (le_abs_self _)
   refine ⟨⟨?_, isolatedIP_isPerfectHVZK 4 6, ?_⟩,
-    heavyAtomIP_two_thirds_and_maliciousZK Unit Bool,
+    ⟨hheavy.1, hheavy.2, ⟨0, by norm_num [PMF.pure_apply_self, ENNReal.toReal_one]⟩, hfarHeavy⟩,
     (rareLeakVerifier_isDistIPWith 4 10).mono le_rfl (by norm_num) (by norm_num),
-    rareLeakVerifier_isStatisticalHVZK 4 10, rareLeakVerifier_not_perfectHVZK 4 10 1000⟩
+    (rareLeakVerifier_isStatisticalHVZK 4 10).mono_property (Set.subset_univ _),
+    rareLeakVerifier_not_perfectHVZK 4 10 1000, by simp [lowTrueProperty], hfarLow⟩
   · rw [← hceil]
     exact (isolatedIP_isDistIP_and_isPerfectHVZK 4 (ε := 1 / 2) (by norm_num)).1
   · exact isolatedIP_not_maliciousZK (n := 4) (k := 6) (by omega) (by omega) _ (δ := δ) (by
