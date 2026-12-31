@@ -14,7 +14,6 @@ public import Mathlib.Computability.RE
 import CslibFrontier.Computability.Machines.CounterMachine.MultiTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
 import CslibFrontier.Foundations.Computability.ComputablePred
-import Mathlib.Computability.Halting
 
 /-!
 # Universality of counter machines
