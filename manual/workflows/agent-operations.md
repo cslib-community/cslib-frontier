@@ -155,7 +155,7 @@ an approval, the non-author who ran `check_restack.py` posts the `Scope: restack
 The daily job checks the previous head before starting Lean CI on the new one, so the tracking
 issue can be a day behind. Each day one tender checks the result when Lean CI finishes. The
 first full `python3 scripts/tender_report.py` sweep after 11:00 UTC is a useful fallback. Compare
-`bump/next health` and the open "ci: bump/next needs attention" issue with the live head.
+`bump/next health` and any open "ci: bump/next needs attention" issue with the live head.
 
 ```bash
 gh api repos/cslib-community/cslib-frontier/branches/bump%2Fnext --jq .commit.sha
@@ -165,16 +165,18 @@ gh run list -R cslib-community/cslib-frontier -w lean_action_ci.yml --branch bum
 
 - Match the latest attempt to that SHA. If it is running, return on completion. If the branch
   did not advance or a run is missing, inspect `bump-next.yml` for conflicts, pin or push failures
-  and pending documentation tags. A green run on the same pins as `main` needs no upgrade PR.
+  and pending documentation tags. If the job finished without starting Lean CI on a changed
+  head, dispatch `lean_action_ci.yml` on `bump/next` after confirming no run is pending.
+  A green run on the same pins as `main` needs no upgrade PR.
 - For a failed build, check existing claims and PRs. Claim one unowned cause in the tracking
+  issue or, if none exists yet, in a repair PR. Direct pushes need a claim in the tracking
   issue. If a missing import blocks many modules, repair it first. Search for other callers of
   the changed API and rebuild them to expose errors and warnings hidden by failed imports.
   Split independent fixes into small PRs and recheck the combined branch.
   Follow the [branch rules](../../policy/build-and-files.md#the-bumpnext-branch). Only the job
   moves pins. Maintainers and agents working under their accounts can push repairs. Other
   contributors send Lean-only PRs into `bump/next` for a maintainer to read and merge.
-  After a repair push, check for a run on the new SHA and dispatch `lean_action_ci.yml` on
-  `bump/next` if missing.
+  After a repair push, check the new SHA and dispatch any missing run as above.
 - Aim to land a tested upgrade each week and promptly after a Lean release once tags are ready.
   Check early in the week. If blocked, keep repairing daily, check again within 48 hours
   and retry as soon as the blocker clears. Keep the queue open during repairs.
