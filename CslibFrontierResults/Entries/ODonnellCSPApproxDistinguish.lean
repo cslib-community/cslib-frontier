@@ -1,0 +1,73 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.PolyTime.CSP.ApproxDistinguish
+
+/-!
+# Collected results: CSP approximation, distinguishing, and uniform approximation algorithms
+-/
+
+register_result "odonnell-csp-approx-distinguish" where
+  title := "(α, β)-approximation vs. (α, β)-distinguishing and search-to-decision for CSPs"
+  topic := "analysis of Boolean functions"
+  sources := [
+    { paper := ODonnell2014, theorem := "Definition 7.31 and Exercise 7.10",
+      locator := "arXiv:2105.10386v1, §7.3, printed p. 188 and §7.5, printed p. 196" }
+  ]
+  theorems := [
+    Cslib.Complexity.CSP.IsApproxAlg.toRandomized,
+    Cslib.Complexity.CSP.IsDistinguishAlg.mem_PromiseP,
+    Cslib.Complexity.CSP.isDistinguishAlg_distinguishOfApprox,
+    Cslib.Complexity.CSP.exists_isDistinguishAlg_of_isApproxAlg,
+    Cslib.Complexity.CSP.isApproxAlg_one_searchOfDistinguish,
+    Cslib.Complexity.CSP.exists_isApproxAlg_one_maxKSat_of_distinguish
+  ]
+  scope := "Packages deterministic multi-tape polynomial-time (α, β)-approximation algorithms \
+    (IsApproxAlg), randomized (α, β)-approximation algorithms (IsRandomizedApproxAlg over \
+    PMF (ℕ → D)), and polynomial-time (α, β)-distinguishing algorithms (IsDistinguishAlg, \
+    embedding into PromiseP via GapCSP) for Max-CSP(Ψ) over any domain D. For part (a), any \
+    deterministic polynomial-time (α, β)-approximation algorithm for rational 0 ≤ α ≤ 1 (including \
+    the exact threshold α = β) yields a polynomial-time (α, β)-distinguishing algorithm via \
+    distinguishOfApprox, and any real gap 0 ≤ α' < α ≤ 1 yields an (α', β)-distinguishing \
+    algorithm (exists_isDistinguishAlg_of_isApproxAlg). For part (b), any polynomial-time \
+    restriction-closed CSP language (RestrictionSystem) converts any polynomial-time \
+    (1, 1)-distinguishing algorithm into a polynomial-time (1, 1)-approximation algorithm via \
+    variable-by-variable self-reduction (isApproxAlg_one_searchOfDistinguish), instantiated in \
+    particular for Max-k-Sat including Max-3-Sat (exists_isApproxAlg_one_maxKSat_of_distinguish). \
+    Randomized-algorithm distinguishing via repeated sampling is not formalized."
+
+register_result "odonnell-csp-uniform-approx" where
+  title := "Randomized and deterministic polynomial-time uniform (ν, β)-approximation for \
+    Max-CSP(Ψ)"
+  topic := "analysis of Boolean functions"
+  sources := [
+    { paper := ODonnell2014, theorem := "Exercise 7.20(a), (b), (d)",
+      locator := "arXiv:2105.10386v1, §7.5, printed pp. 198–199" }
+  ]
+  theorems := [
+    Cslib.Complexity.CSP.expectedVal_assignPMF_eq_expectedSatFractionPMF,
+    Cslib.Complexity.CSP.isRandomizedApproxAlg_of_randomizedAssignment,
+    Cslib.Complexity.CSP.isRandomizedApproxAlg_uniform_maxE3Sat,
+    Cslib.Complexity.CSP.isRandomizedApproxAlg_uniform_max3Lin,
+    Cslib.Complexity.CSP.isRandomizedApproxAlg_uniform_minEmptyFourierCoeff,
+    Cslib.Complexity.CSP.isApproxAlg_derandomizeUniformCSP,
+    Cslib.Complexity.CSP.isApproxAlg_derandomizeMaxE3Sat,
+    Cslib.Complexity.CSP.isApproxAlg_derandomizeMax3Lin
+  ]
+  scope := "Connects randomized CSP assignments to IsRandomizedApproxAlg and IsApproxAlg \
+    (Definition 7.31), completing the algorithmic parts of Exercise 7.20 alongside \
+    odonnell-randomized-assignment-multilinear (part (c)) and \
+    odonnell-randomized-csp-assignment-bounds. For part (a), sampling independently over \
+    F.vars.toFinset via assignPMF converts any per-variable randomized assignment μ : ℕ → PMF D \
+    on distinct-variable instances into an IsRandomizedApproxAlg with exact expectation \
+    F.expectedSatFractionPMF sem μ. For parts (b) and (d), the uniform randomized assignment \
+    gives IsRandomizedApproxAlg at (7/8, β) for Max-E3-Sat, (1/2, β) for Max-3-Lin, and \
+    (minEmptyFourierCoeff arity sem, β) for every finite Boolean constraint language \
+    (Rel, arity, sem), and derandomizeUniformCSP (built on derandomizeCSP) upgrades these to \
+    certified deterministic multi-tape polynomial-time IsApproxAlg instances."
