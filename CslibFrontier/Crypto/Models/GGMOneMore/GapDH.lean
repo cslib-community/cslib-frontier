@@ -8,27 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Defs
-import CslibFrontier.Crypto.Models.GGMOneMore.Core
-import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Relabel
 import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Basic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Adaptive One-More Gap Diffie-Hellman (OMGapDH) Lower Bounds in the Generic Group Model
 
 This module proves the adaptive One-More Gap Diffie-Hellman (`OMGapDH`) lower bound in the Generic
-Group Model (`ggmOmGapDhGame` from `GGMOneMore.GapDH.Defs`), its Gap-CDH (`k = 1, qD = 0`)
-specialization with a full 3-element DDH oracle, and a closed non-vacuous witness
+Group Model (`ggmOmGapDhGame` from `GGMOneMore.GapDH.Defs`), whose `k = 1, qD = 0` case gives
+Gap-CDH with a full 3-element DDH oracle, together with a closed non-vacuous witness
 `omGapDhHelperGuessAdv` for every `qD < k`.
 
 ## Proof summary
@@ -59,10 +55,8 @@ specialization with a full 3-element DDH oracle, and a closed non-vacuous witnes
 
 * `Cslib.Crypto.Models.GGMOneMore.succProbability_ggmOmGapDhGame_le_choose`: sharp adaptive
   One-More Gap-DH bound `(C(N, 2) * (qD + 1) + 2 * qDDH * (qD + 1) + (qD + 2)) / q` with
-  `N = 3 * qG + 3 * qDDH + 3 * qD + k + 3`.
+  `N = 3 * qG + 3 * qDDH + 3 * qD + k + 3` (`k = 1, qD = 0` gives Gap-CDH with full DDH oracle).
 * `Cslib.Crypto.Models.GGMOneMore.succProbability_ggmOmGapDhGame_le`: quadratic form.
-* `Cslib.Crypto.Models.GGMOneMore.succProbability_ggmGapCdh_le_choose`: Gap-CDH (`k = 1, qD = 0`)
-  specialization with full 3-element DDH oracle.
 * `Cslib.Crypto.Models.GGMOneMore.isOmGapDhBounded_omGapDhHelperGuessAdv`,
   `Cslib.Crypto.Models.GGMOneMore.succProbability_ggmOmGapDhGame_omGapDhHelperGuessAdv`: closed
   non-vacuous witness achieving exact success probability `(2 * q - 1) / q ^ 2` for every `qD < k`.
@@ -118,7 +112,7 @@ theorem gapSymInv_inv [NeZero q] {st st' : GapSt k q} {ℓ : ZMod q} {P : GapPol
     GapSymInv st' ∧ P.totalDegree ≤ 1 + st'.dhVecs.length ∧
       gapCoeffYX P ∈ Submodule.span (ZMod q) (st'.dhVecs.toFinset : Set (Fin k → ZMod q)) := by
   classical
-  cases hlu : gapKeyOf st.tab ℓ with
+  cases hlu : tableKeyOf st.tab ℓ with
   | some P₀ =>
     have hlu' : (st.tab.map Prod.swap).lookup ℓ = some P₀ := hlu
     have hmem_tab : (P₀, ℓ) ∈ st.tab := by
@@ -192,7 +186,7 @@ theorem gapSymInv_dhMul [NeZero q] {st st' : GapSt k q} {P : GapPoly k q} {ℓ :
 theorem dhVecs_eq_of_inv [NeZero q] {st st' : GapSt k q} {ℓ : ZMod q} {P : GapPoly k q}
     (h : (P, st') ∈ (gapSymOracle (.inv ℓ) st).support) : st.dhVecs = st'.dhVecs := by
   classical
-  cases hlu : gapKeyOf st.tab ℓ with
+  cases hlu : tableKeyOf st.tab ℓ with
   | some P₀ => supp_cases h [gapSymOracle, hlu]; rfl
   | none => supp_cases h [gapSymOracle, hlu] with ⟨b, -, -, rfl⟩; rfl
 
@@ -473,7 +467,7 @@ theorem gapSymOracle_lengths [NeZero q] {α : Type} {nT nDDH nD : ℕ}
       cases hlu : s.tab.lookup P <;> supp_cases h [gapSymOracle, hlu] <;>
         simp [gapPrimTabCost, gapPrimDdhCost, gapPrimDhCost]
     | inv ℓ =>
-      cases hlu : gapKeyOf s.tab ℓ <;> supp_cases h [gapSymOracle, hlu] <;>
+      cases hlu : tableKeyOf s.tab ℓ <;> supp_cases h [gapSymOracle, hlu] <;>
         simp [gapPrimTabCost, gapPrimDdhCost, gapPrimDhCost]
     | ddhCheck _ _ _ =>
       supp_cases h [gapSymOracle]
@@ -533,23 +527,21 @@ theorem toOuterMeasure_gapBad_le [NeZero q] (hq : q.Prime) {nT nDDH qD : ℕ}
   have hcol : (PMF.uniformOfFintype (Option (Fin k) → ZMod q)).toOuterMeasure
       {z | HasImageCollision (MvPolynomial.eval z) st.tab} ≤
       ((nT.choose 2 * (qD + 1) : ℕ) : ℝ≥0∞) / q := by
-    refine (MeasureTheory.measure_mono
-      (t := {z | ∃ P ∈ (st.tab.map Prod.fst).toFinset, ∃ Q ∈ (st.tab.map Prod.fst).toFinset,
-        P ≠ Q ∧ MvPolynomial.eval z P = MvPolynomial.eval z Q})
-      fun z hz => ?_).trans ?_
-    · obtain ⟨m, hm, m', hm', hne, heq⟩ :=
-        (hasImageCollision_iff (MvPolynomial.eval z) st.tab).mp hz
-      exact ⟨m, List.mem_toFinset.mpr hm, m', List.mem_toFinset.mpr hm', hne, heq⟩
-    · refine (toOuterMeasure_uniform_mvPoly_pairs_le (D := qD + 1) hq (st.tab.map Prod.fst).toFinset
-        (fun P hP => by
-          rw [List.mem_toFinset, List.mem_map] at hP
-          obtain ⟨e, he, rfl⟩ := hP
-          exact (hst.1 e he).1.trans (by omega))).trans ?_
-      have hcard : (st.tab.map Prod.fst).toFinset.card ≤ nT :=
-        ((List.toFinset_card_le _).trans_eq (List.length_map _)).trans hT
-      have hle : (st.tab.map Prod.fst).toFinset.card.choose 2 * (qD + 1) ≤
-          nT.choose 2 * (qD + 1) := Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 hcard)
-      exact ENNReal.div_le_div_right (Nat.cast_le.mpr hle) _
+    refine (GenericGroup.Internal.toOuterMeasure_hasImageCollision_le_of_bound
+      (ε := ((qD + 1 : ℕ) : ℝ≥0∞) / q)
+      (PMF.uniformOfFintype (Option (Fin k) → ZMod q))
+      (fun z P => MvPolynomial.eval z P) st.tab fun e₁ he₁ e₂ he₂ hne => ?_).trans ?_
+    · have hsub : {z : Option (Fin k) → ZMod q |
+          MvPolynomial.eval z e₁.1 = MvPolynomial.eval z e₂.1} =
+          {z | MvPolynomial.eval z (e₁.1 - e₂.1) = 0} := by
+        ext z; simp [sub_eq_zero]
+      rw [hsub]
+      exact toOuterMeasure_uniform_mvPoly_eq_zero_le hq (sub_ne_zero.mpr hne)
+        ((MvPolynomial.totalDegree_sub _ _).trans
+          (max_le ((hst.1 e₁ he₁).1.trans (by omega)) ((hst.1 e₂ he₂).1.trans (by omega))))
+    · rw [← mul_div_assoc, ← Nat.cast_mul]
+      exact ENNReal.div_le_div_right (Nat.cast_le.mpr
+        (Nat.mul_le_mul_right _ (Nat.choose_le_choose 2 hT))) _
   have hddh : (PMF.uniformOfFintype (Option (Fin k) → ZMod q)).toOuterMeasure
       {z | ∃ t ∈ st.ddhChecks, t.prod ≠ t.lhs * t.rhs ∧
         MvPolynomial.eval z t.prod = MvPolynomial.eval z t.lhs * MvPolynomial.eval z t.rhs} ≤
@@ -685,7 +677,7 @@ end GapDhInvariants
 
 end Internal
 
-/-! ### Public adaptive One-More Gap-DH lower bounds, Gap-CDH specialization, and witness -/
+/-! ### Public adaptive One-More Gap-DH lower bounds and witness -/
 
 section GapDhBounds
 
@@ -736,17 +728,6 @@ theorem succProbability_ggmOmGapDhGame_le [NeZero q] [Fintype S] [DecidableEq S]
           2 * (qDDH : ℝ≥0) * ((qD : ℝ≥0) + 1) + ((qD : ℝ≥0) + 2)) / (q : ℝ≥0) := by gcongr
     _ = (((3 * qG + 3 * qDDH + 3 * qD + k + 3 : ℝ≥0) ^ 2 / 2 + 2 * (qDDH : ℝ≥0)) *
           ((qD : ℝ≥0) + 1) + ((qD : ℝ≥0) + 2)) / (q : ℝ≥0) := by ring
-
-/-- **Generic-group Gap-CDH lower bound (`k = 1, qD = 0`) with full 3-element DDH oracle:**
-an adversary making `qG` group queries, `qDDH` DDH queries, and `0` DH-evaluation queries solves
-CDH with probability at most `(C(3 * qG + 3 * qDDH + 4, 2) + 2 * qDDH + 2) / q`. -/
-theorem succProbability_ggmGapCdh_le_choose [NeZero q] [Fintype S] [DecidableEq S]
-    [Nonempty (ZMod q ↪ S)] (hq : q.Prime) {qG qDDH : ℕ}
-    {A : S → S → (Fin 1 → S) → ProbOracleComp (OmGapDhOracleSpec q S) (List (Fin 1 × S))}
-    (hA : ∀ g pk u, IsOmGapDhBounded qG qDDH 0 (A g pk u)) :
-    (ggmOmGapDhGame 1 0 A).succProbability ≤
-      (((3 * qG + 3 * qDDH + 4).choose 2 + 2 * qDDH + 2 : ℕ) : ℝ≥0) / q := by
-  simpa using succProbability_ggmOmGapDhGame_le_choose hq hA
 
 /-! #### Closed non-vacuous witness: `qD` adaptive `.dhEval` queries plus one `pk` guess -/
 

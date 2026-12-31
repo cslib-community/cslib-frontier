@@ -7,35 +7,31 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Crypto.Computational.GenericGroup.SymbolicTable
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.LinearAlgebra.Span.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.LinearAlgebra.Dimension.Finrank
 
 /-!
-# Shared algebraic and oracle primitives for adaptive one-more GGM lower bounds
+# Shared algebraic and Schwartz-Zippel primitives for adaptive one-more GGM lower bounds
 
-This module provides the shared algebraic, rank, Schwartz-Zippel, and stateful-oracle helpers used
-by the adaptive Generic Group Model (GGM) lower bounds in `GGMOneMore.OMDL` and
-`GGMOneMore.GapDH`:
+This module provides the shared affine-subspace, multivariate-polynomial rank, and Schwartz-Zippel
+helpers used by the adaptive Generic Group Model (GGM) lower bounds in `GGMOneMore.OMDL` and
+`GGMOneMore.GapDH` (building on `GenericGroup.SymbolicTable` for `AffForm`, `affEval`, `affComb`,
+tabulation, and key-table representation):
 
-1. **Affine forms and solution subspaces (`AffForm`, `affEval`, `affSol`, `affEquiv`,
-   `affIsConst`, `AffIndep`):** for prime `q`, any affine form `K` that is non-constant on a
-   nonempty affine solution set `affSol C` partitions `affSol C` into `q` equal-sized fibers via
-   an explicit translation bijection (`affSol_fiber_card_eq`, `card_affSol_cons_mul`). Consequently,
-   an independent list `C` of `r` linear constraints has `|affSol C| * q ^ r = q ^ k`
-   (`card_affSol_mul_pow`), any two inequivalent affine forms agree on at most a `1 / q` fraction
-   of `affSol C` (`card_affSol_filter_eq_le`), and a uniform draw from `affSol C` disintegrates
-   exactly into a uniform scalar `y : ZMod q` followed by a uniform draw from
-   `affSol ((K, y) :: C)` (`Internal.uniform_affSol_bind_disintegrate`).
-2. **Multivariate polynomial rank and Schwartz-Zippel bounds (`GapPoly`, `gapEv`, `gapCoeffYX`):**
+1. **Affine solution subspaces (`affSol`, `affEquiv`, `affIsConst`, `AffIndep`):** for prime `q`,
+   any affine form `K` that is non-constant on `affSol C` (which automatically implies `affSol C`
+   is nonempty) partitions `affSol C` into `q` equal-sized fibers via an explicit translation
+   bijection (`affSol_fiber_card_eq`, `card_affSol_cons_mul`). Consequently, an independent list
+   `C` of `r` linear constraints has `|affSol C| * q ^ r = q ^ k` (`card_affSol_mul_pow`), any two
+   inequivalent affine forms agree on at most a `1 / q` fraction of `affSol C`
+   (`card_affSol_filter_eq_le`), and a uniform draw from `affSol C` disintegrates exactly into a
+   uniform scalar `y : ZMod q` followed by a uniform draw from `affSol ((K, y) :: C)`
+   (`Internal.uniform_affSol_bind_disintegrate`).
+2. **Multivariate polynomial rank and Schwartz-Zippel bounds (`GapPoly`, `gapCoeffYX`):**
    for One-More Gap-DH, every symbolic group element is represented as a polynomial in
    `MvPolynomial (Option (Fin k)) (ZMod q)` where `none` is the secret exponent `sk` and `some i`
    is the `i`-th challenge exponent `x i`. The linear map `gapCoeffYX` extracts the coefficient
@@ -44,22 +40,16 @@ by the adaptive Generic Group Model (GGM) lower bounds in `GGMOneMore.OMDL` and
    `idx r`, then at least one output satisfies `Q r != Y * X_{idx r}`
    (`exists_ne_Y_mul_X_of_span_le`), and Schwartz-Zippel bounds the vanishing probability of any
    nonzero multivariate polynomial of total degree at most `D` over `ZMod q` by `D / q`
-   (`Internal.toOuterMeasure_uniform_mvPoly_eq_zero_le`) and pairwise collisions among `n` such
-   polynomials by `C(n, 2) * D / q` (`Internal.toOuterMeasure_uniform_mvPoly_pairs_le`).
-3. **Shared oracle-tabulation and relabeling helpers (`Internal`):** `tabulateM`,
-   `map_bind_eq_of_step`, `map_run_tabulateM`, `partialInv_comp_perm`, and `draw`.
+   (`Internal.toOuterMeasure_uniform_mvPoly_eq_zero_le`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Models.GGMOneMore.AffForm`, `Cslib.Crypto.Models.GGMOneMore.affEval`,
-  `Cslib.Crypto.Models.GGMOneMore.affComb`, `Cslib.Crypto.Models.GGMOneMore.affSol`,
-  `Cslib.Crypto.Models.GGMOneMore.affEquiv`, `Cslib.Crypto.Models.GGMOneMore.affIsConst`,
-  `Cslib.Crypto.Models.GGMOneMore.AffIndep`: affine forms and linear constraint systems over
-  `ZMod q`.
-* `Cslib.Crypto.Models.GGMOneMore.GapPoly`, `Cslib.Crypto.Models.GGMOneMore.gapEv`,
-  `Cslib.Crypto.Models.GGMOneMore.gapVarY`, `Cslib.Crypto.Models.GGMOneMore.gapVarX`,
-  `Cslib.Crypto.Models.GGMOneMore.gapCoeffYX`: symbolic polynomials and bilinear-monomial
-  coefficient extractor for One-More Gap-DH.
+* `Cslib.Crypto.Models.GGMOneMore.affSol`, `Cslib.Crypto.Models.GGMOneMore.affEquiv`,
+  `Cslib.Crypto.Models.GGMOneMore.affIsConst`, `Cslib.Crypto.Models.GGMOneMore.AffIndep`:
+  linear constraint systems and affine solution subspaces over `ZMod q`.
+* `Cslib.Crypto.Models.GGMOneMore.GapPoly`, `Cslib.Crypto.Models.GGMOneMore.gapVarY`,
+  `Cslib.Crypto.Models.GGMOneMore.gapVarX`, `Cslib.Crypto.Models.GGMOneMore.gapCoeffYX`:
+  symbolic polynomials and bilinear-monomial coefficient extractor for One-More Gap-DH.
 
 ## Main results
 
@@ -75,91 +65,78 @@ public section
 
 namespace Cslib.Crypto.Models.GGMOneMore
 
-open Cslib Cslib.Probability
+open Cslib Cslib.Crypto.GenericGroup Cslib.Probability
 open scoped BigOperators ENNReal NNReal
 
-/-! ### Affine forms and affine solution subspaces over `ZMod q` -/
+/-! ### Affine solution subspaces over `ZMod q` -/
 
 section AffineSubspaces
 
 variable {k q : ℕ}
 
-/-- An affine form `sum_i a_i X_i + b` in `k` variables over `ZMod q`. -/
-abbrev AffForm (k q : ℕ) : Type := (Fin k → ZMod q) × ZMod q
-
-/-- Evaluate the affine form `K = (a, b)` at `x : Fin k -> ZMod q`. -/
-@[expose] def affEval (x : Fin k → ZMod q) (K : AffForm k q) : ZMod q :=
-  ∑ i, K.1 i * x i + K.2
-
-/-- Linear combination `c1 * K1 + c2 * K2` of two affine forms. -/
-@[expose] def affComb (c₁ : ZMod q) (K₁ : AffForm k q) (c₂ : ZMod q) (K₂ : AffForm k q) :
-    AffForm k q :=
-  (c₁ • K₁.1 + c₂ • K₂.1, c₁ * K₁.2 + c₂ * K₂.2)
-
-@[simp] theorem affEval_zero_left (x : Fin k → ZMod q) (b : ZMod q) :
-    affEval x (0, b) = b := by
-  simp [affEval]
-
-theorem affEval_comb (x : Fin k → ZMod q) (c₁ c₂ : ZMod q) (K₁ K₂ : AffForm k q) :
-    affEval x (affComb c₁ K₁ c₂ K₂) = c₁ * affEval x K₁ + c₂ * affEval x K₂ := by
-  simp only [affEval, affComb, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul,
-    Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum]
-  ring
-
 /-- The affine solution set of a list of linear constraints `(K, y)` (requiring `affEval x K = y`).
 -/
-@[expose] def affSol [NeZero q] (C : List (AffForm k q × ZMod q)) : Finset (Fin k → ZMod q) :=
+@[expose] def affSol [NeZero q] (C : List (AffForm (Fin k) q × ZMod q)) :
+    Finset (Fin k → ZMod q) :=
   Finset.univ.filter fun x => ∀ c ∈ C, affEval x c.1 = c.2
 
 /-- Two affine forms are equivalent modulo `C` when they agree on every point of `affSol C`. -/
-@[expose] def affEquiv [NeZero q] (C : List (AffForm k q × ZMod q))
-    (K₁ K₂ : AffForm k q) : Prop :=
+@[expose] def affEquiv [NeZero q] (C : List (AffForm (Fin k) q × ZMod q))
+    (K₁ K₂ : AffForm (Fin k) q) : Prop :=
   ∀ x ∈ affSol C, affEval x K₁ = affEval x K₂
 
-instance [NeZero q] (C : List (AffForm k q × ZMod q)) (K₁ K₂ : AffForm k q) :
+instance [NeZero q] (C : List (AffForm (Fin k) q × ZMod q)) (K₁ K₂ : AffForm (Fin k) q) :
     Decidable (affEquiv C K₁ K₂) := by
   unfold affEquiv; infer_instance
 
 /-- An affine form `K` is constant modulo `C` when all points of `affSol C` evaluate `K` to the
 same scalar. -/
-@[expose] def affIsConst [NeZero q] (C : List (AffForm k q × ZMod q)) (K : AffForm k q) : Prop :=
+@[expose] def affIsConst [NeZero q] (C : List (AffForm (Fin k) q × ZMod q))
+    (K : AffForm (Fin k) q) : Prop :=
   ∃ c : ZMod q, ∀ x ∈ affSol C, affEval x K = c
 
-instance [NeZero q] (C : List (AffForm k q × ZMod q)) (K : AffForm k q) :
+instance [NeZero q] (C : List (AffForm (Fin k) q × ZMod q)) (K : AffForm (Fin k) q) :
     Decidable (affIsConst C K) := by
   unfold affIsConst; infer_instance
 
 /-- Inductive independence predicate on a constraint list `C`: each newly prepended constraint
 `(K, y)` is non-constant on the solution set of the tail. -/
-@[expose] def AffIndep [NeZero q] : List (AffForm k q × ZMod q) → Prop
+@[expose] def AffIndep [NeZero q] : List (AffForm (Fin k) q × ZMod q) → Prop
   | [] => True
   | (K, _) :: C => AffIndep C ∧ ¬ affIsConst C K
 
 theorem affSol_nil [NeZero q] : affSol (k := k) (q := q) [] = Finset.univ := by
   ext x; simp [affSol]
 
-theorem affSol_cons [NeZero q] (C : List (AffForm k q × ZMod q)) (K : AffForm k q) (y : ZMod q) :
+theorem affSol_cons [NeZero q] (C : List (AffForm (Fin k) q × ZMod q)) (K : AffForm (Fin k) q)
+    (y : ZMod q) :
     affSol ((K, y) :: C) = (affSol C).filter fun x => affEval x K = y := by
   ext x
   simp only [affSol, Finset.mem_filter, Finset.mem_univ, true_and, List.mem_cons,
     forall_eq_or_imp, and_comm]
 
-private theorem affEval_add_smul (x v : Fin k → ZMod q) (t : ZMod q) (K : AffForm k q) :
-    affEval (x + t • v) K = affEval x K + t * ∑ i, K.1 i * v i := by
+private theorem affSol_nonempty_of_not_affIsConst [NeZero q]
+    {C : List (AffForm (Fin k) q × ZMod q)} {K : AffForm (Fin k) q}
+    (hnc : ¬ affIsConst C K) : (affSol C).Nonempty := by
+  by_contra h
+  exact hnc ⟨0, fun x hx => absurd ⟨x, hx⟩ h⟩
+
+private theorem affEval_add_smul (x v : Fin k → ZMod q) (t : ZMod q) (K : AffForm (Fin k) q) :
+    affEval (x + t • v) K = affEval x K + t * ∑ i, K.coeff i * v i := by
   simp only [affEval, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_add, Finset.sum_add_distrib,
-    mul_left_comm (K.1 _) t, ← Finset.mul_sum]
+    mul_left_comm (K.coeff _) t, ← Finset.mul_sum]
   ring
 
-private theorem affEval_sub_eq_sum (x₁ x₂ : Fin k → ZMod q) (K : AffForm k q) :
-    affEval x₂ K - affEval x₁ K = ∑ i, K.1 i * (x₂ - x₁) i := by
+private theorem affEval_sub_eq_sum (x₁ x₂ : Fin k → ZMod q) (K : AffForm (Fin k) q) :
+    affEval x₂ K - affEval x₁ K = ∑ i, K.coeff i * (x₂ - x₁) i := by
   simp only [affEval, Pi.sub_apply, mul_sub, Finset.sum_sub_distrib]
   ring
 
-private theorem exists_dir_of_not_affIsConst [NeZero q] {C : List (AffForm k q × ZMod q)}
-    {K : AffForm k q} (hne : (affSol C).Nonempty) (hnc : ¬ affIsConst C K) :
+private theorem exists_dir_of_not_affIsConst [NeZero q] {C : List (AffForm (Fin k) q × ZMod q)}
+    {K : AffForm (Fin k) q} (hnc : ¬ affIsConst C K) :
     ∃ v : Fin k → ZMod q,
-      (∀ c ∈ C, ∑ i, c.1.1 i * v i = 0) ∧ ∑ i, K.1 i * v i ≠ 0 := by
-  obtain ⟨x₁, hx₁⟩ := hne
+      (∀ c ∈ C, ∑ i, c.1.coeff i * v i = 0) ∧ ∑ i, K.coeff i * v i ≠ 0 := by
+  obtain ⟨x₁, hx₁⟩ := affSol_nonempty_of_not_affIsConst hnc
   have hne_const : ¬ ∀ x ∈ affSol C, affEval x K = affEval x₁ K :=
     fun h => hnc ⟨affEval x₁ K, h⟩
   push Not at hne_const
@@ -171,14 +148,14 @@ private theorem exists_dir_of_not_affIsConst [NeZero q] {C : List (AffForm k q �
   · rw [← affEval_sub_eq_sum]
     exact sub_ne_zero.mpr hdiff
 
-/-- If `K` is non-constant on a nonempty `affSol C` over prime `q`, then every two fibers
+/-- If `K` is non-constant on `affSol C` over prime `q`, then every two fibers
 `affSol ((K, y1) :: C)` and `affSol ((K, y2) :: C)` have the same cardinality. -/
-theorem affSol_fiber_card_eq [NeZero q] (hq : q.Prime) {C : List (AffForm k q × ZMod q)}
-    {K : AffForm k q} (hne : (affSol C).Nonempty) (hnc : ¬ affIsConst C K) (y₁ y₂ : ZMod q) :
+theorem affSol_fiber_card_eq [NeZero q] (hq : q.Prime) {C : List (AffForm (Fin k) q × ZMod q)}
+    {K : AffForm (Fin k) q} (hnc : ¬ affIsConst C K) (y₁ y₂ : ZMod q) :
     (affSol ((K, y₁) :: C)).card = (affSol ((K, y₂) :: C)).card := by
   have : Fact q.Prime := ⟨hq⟩
-  obtain ⟨v, hvC, hvK⟩ := exists_dir_of_not_affIsConst hne hnc
-  let s : ZMod q := ∑ i, K.1 i * v i
+  obtain ⟨v, hvC, hvK⟩ := exists_dir_of_not_affIsConst hnc
+  let s : ZMod q := ∑ i, K.coeff i * v i
   have hs : s ≠ 0 := hvK
   let shift (a b : ZMod q) (x : Fin k → ZMod q) : Fin k → ZMod q := x + ((b - a) * s⁻¹) • v
   have hmaps (a b : ZMod q) : ∀ x ∈ affSol ((K, a) :: C), shift a b x ∈ affSol ((K, b) :: C) := by
@@ -199,10 +176,10 @@ theorem affSol_fiber_card_eq [NeZero q] (hq : q.Prime) {C : List (AffForm k q ×
     have hzero : (y₁ - y₂) * s⁻¹ + (y₂ - y₁) * s⁻¹ = 0 := by ring
     rw [hzero, zero_smul, add_zero]
 
-/-- Fiber-splitting identity: if `K` is non-constant on nonempty `affSol C`, then
+/-- Fiber-splitting identity: if `K` is non-constant on `affSol C`, then
 `q * (affSol ((K, y) :: C)).card = (affSol C).card`. -/
-theorem card_affSol_cons_mul [NeZero q] (hq : q.Prime) {C : List (AffForm k q × ZMod q)}
-    {K : AffForm k q} (hne : (affSol C).Nonempty) (hnc : ¬ affIsConst C K) (y : ZMod q) :
+theorem card_affSol_cons_mul [NeZero q] (hq : q.Prime) {C : List (AffForm (Fin k) q × ZMod q)}
+    {K : AffForm (Fin k) q} (hnc : ¬ affIsConst C K) (y : ZMod q) :
     q * (affSol ((K, y) :: C)).card = (affSol C).card := by
   have hsum := Finset.card_eq_sum_card_fiberwise (f := fun x => affEval x K)
     (s := affSol C) (t := (Finset.univ : Finset (ZMod q))) (fun _ _ => Finset.mem_univ _)
@@ -210,35 +187,30 @@ theorem card_affSol_cons_mul [NeZero q] (hq : q.Prime) {C : List (AffForm k q ×
       ((affSol C).filter fun x => affEval x K = y').card = (affSol ((K, y) :: C)).card := by
     intro y' _
     rw [← affSol_cons]
-    exact affSol_fiber_card_eq hq hne hnc y' y
+    exact affSol_fiber_card_eq hq hnc y' y
   rw [Finset.sum_congr rfl heq, Finset.sum_const, Finset.card_univ, ZMod.card, smul_eq_mul] at hsum
   exact hsum.symm
 
-/-- Every fiber of a non-constant affine form on a nonempty `affSol C` is nonempty. -/
-theorem affSol_cons_nonempty [NeZero q] (hq : q.Prime) {C : List (AffForm k q × ZMod q)}
-    {K : AffForm k q} (hne : (affSol C).Nonempty) (hnc : ¬ affIsConst C K) (y : ZMod q) :
+/-- Every fiber of a non-constant affine form on `affSol C` is nonempty. -/
+theorem affSol_cons_nonempty [NeZero q] (hq : q.Prime) {C : List (AffForm (Fin k) q × ZMod q)}
+    {K : AffForm (Fin k) q} (hnc : ¬ affIsConst C K) (y : ZMod q) :
     (affSol ((K, y) :: C)).Nonempty := by
+  have hne := affSol_nonempty_of_not_affIsConst hnc
   rw [← Finset.ne_empty_iff_nonempty]
   intro hemp
-  have h := card_affSol_cons_mul hq hne hnc y
+  have h := card_affSol_cons_mul hq hnc y
   rw [hemp, Finset.card_empty, mul_zero] at h
   exact (Finset.card_pos.mpr hne).ne' h.symm
 
 /-- An independent constraint list `C` satisfies `(affSol C).card * q ^ C.length = q ^ k`. -/
 theorem card_affSol_mul_pow [NeZero q] (hq : q.Prime) :
-    ∀ C : List (AffForm k q × ZMod q), AffIndep C →
+    ∀ C : List (AffForm (Fin k) q × ZMod q), AffIndep C →
       (affSol C).card * q ^ C.length = q ^ k
   | [], _ => by
       simp [affSol_nil, ZMod.card]
   | (K, y) :: C, ⟨hC, hnc⟩ => by
       have ih := card_affSol_mul_pow hq C hC
-      have hne : (affSol C).Nonempty := by
-        rw [← Finset.card_pos]
-        by_contra h0
-        have hcz : (affSol C).card = 0 := Nat.eq_zero_of_not_pos h0
-        rw [hcz, zero_mul] at ih
-        exact (pow_pos hq.pos k).ne' ih.symm
-      have hmul := card_affSol_cons_mul hq hne hnc y
+      have hmul := card_affSol_cons_mul hq hnc y
       calc (affSol ((K, y) :: C)).card * q ^ ((K, y) :: C).length
           = (q * (affSol ((K, y) :: C)).card) * q ^ C.length := by
               rw [List.length_cons, pow_succ]
@@ -248,7 +220,7 @@ theorem card_affSol_mul_pow [NeZero q] (hq : q.Prime) :
 
 /-- An independent constraint list `C` has nonempty solution set. -/
 theorem affSol_nonempty_of_affIndep [NeZero q] (hq : q.Prime)
-    {C : List (AffForm k q × ZMod q)} (hC : AffIndep C) : (affSol C).Nonempty := by
+    {C : List (AffForm (Fin k) q × ZMod q)} (hC : AffIndep C) : (affSol C).Nonempty := by
   rw [← Finset.card_pos]
   have h := card_affSol_mul_pow hq C hC
   by_contra h0
@@ -257,7 +229,7 @@ theorem affSol_nonempty_of_affIndep [NeZero q] (hq : q.Prime)
 
 /-- An independent constraint list in `k` variables has length at most `k`. -/
 theorem length_le_of_affIndep [NeZero q] (hq : q.Prime)
-    {C : List (AffForm k q × ZMod q)} (hC : AffIndep C) : C.length ≤ k := by
+    {C : List (AffForm (Fin k) q × ZMod q)} (hC : AffIndep C) : C.length ≤ k := by
   have h := card_affSol_mul_pow hq C hC
   have hpos : 0 < (affSol C).card := Finset.card_pos.mpr (affSol_nonempty_of_affIndep hq hC)
   have hle : q ^ C.length ≤ q ^ k := by
@@ -266,12 +238,12 @@ theorem length_le_of_affIndep [NeZero q] (hq : q.Prime)
       _ = q ^ k := h
   exact (Nat.pow_le_pow_iff_right hq.one_lt).mp hle
 
-/-- Two affine forms that are inequivalent on a nonempty `affSol C` agree on at most a `1 / q`
-fraction of `affSol C`. -/
-theorem card_affSol_filter_eq_le [NeZero q] (hq : q.Prime) {C : List (AffForm k q × ZMod q)}
-    (hne : (affSol C).Nonempty) {K₁ K₂ : AffForm k q} (hnequiv : ¬ affEquiv C K₁ K₂) :
+/-- Two affine forms that are inequivalent on `affSol C` agree on at most a `1 / q` fraction of
+`affSol C`. -/
+theorem card_affSol_filter_eq_le [NeZero q] (hq : q.Prime) {C : List (AffForm (Fin k) q × ZMod q)}
+    {K₁ K₂ : AffForm (Fin k) q} (hnequiv : ¬ affEquiv C K₁ K₂) :
     q * ((affSol C).filter fun x => affEval x K₁ = affEval x K₂).card ≤ (affSol C).card := by
-  let D : AffForm k q := (K₁.1 - K₂.1, K₁.2 - K₂.2)
+  let D : AffForm (Fin k) q := ⟨K₁.coeff - K₂.coeff, K₁.const - K₂.const⟩
   have hD (x : Fin k → ZMod q) : affEval x D = affEval x K₁ - affEval x K₂ := by
     simp only [D, affEval, Pi.sub_apply, sub_mul, Finset.sum_sub_distrib]
     ring
@@ -293,7 +265,7 @@ theorem card_affSol_filter_eq_le [NeZero q] (hq : q.Prime) {C : List (AffForm k 
       intro x hx heq
       exact hc0 ((hc x hx).symm.trans heq)
     simp [hemp]
-  · exact (card_affSol_cons_mul hq hne hc 0).le
+  · exact (card_affSol_cons_mul hq hc 0).le
 
 end AffineSubspaces
 
@@ -312,10 +284,6 @@ abbrev GapPoly (k q : ℕ) : Type := MvPolynomial (Option (Fin k)) (ZMod q)
 
 /-- `i`-th challenge indeterminate `X_i`. -/
 @[expose] noncomputable def gapVarX (i : Fin k) : GapPoly k q := MvPolynomial.X (some i)
-
-/-- Evaluate a `GapPoly k q` at secret key `sk` and challenge vector `x`. -/
-@[expose] noncomputable def gapEv (sk : ZMod q) (x : Fin k → ZMod q) (P : GapPoly k q) : ZMod q :=
-  MvPolynomial.eval (Option.elim' sk x) P
 
 /-- The monomial `Y * X_i`. -/
 @[expose] noncomputable def gapMonomYX (i : Fin k) : Option (Fin k) →₀ ℕ :=
@@ -417,11 +385,9 @@ theorem exists_ne_Y_mul_X_of_span_le (hq : q.Prime) {d : ℕ}
 
 end GapPolynomials
 
-/-! ### Internal probability, tabulation, and relabeling plumbing -/
+/-! ### Internal probability and Schwartz-Zippel helpers -/
 
 namespace Internal
-
-open OracleComp
 
 variable {k q : ℕ}
 
@@ -429,19 +395,19 @@ variable {k q : ℕ}
 uniformly from `affSol C` and passing `(affEval x K, x)` to `f` equals sampling `y` uniformly from
 `ZMod q` and then `x` uniformly from `affSol ((K, y) :: C)`. -/
 theorem uniform_affSol_bind_disintegrate [NeZero q] (hq : q.Prime)
-    {C : List (AffForm k q × ZMod q)} {K : AffForm k q} {α : Type}
+    {C : List (AffForm (Fin k) q × ZMod q)} {K : AffForm (Fin k) q} {α : Type}
     (hne : (affSol C).Nonempty) (hnc : ¬ affIsConst C K)
     (f : ZMod q → (Fin k → ZMod q) → PMF α) :
     (PMF.uniformOfFinset (affSol C) hne).bind (fun x => f (affEval x K) x) =
       (PMF.uniformOfFintype (ZMod q)).bind fun y =>
-        (PMF.uniformOfFinset (affSol ((K, y) :: C)) (affSol_cons_nonempty hq hne hnc y)).bind
+        (PMF.uniformOfFinset (affSol ((K, y) :: C)) (affSol_cons_nonempty hq hnc y)).bind
           fun x => f y x := by
   ext a
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, ZMod.card]
   have hpart : ∀ x : Fin k → ZMod q,
       PMF.uniformOfFinset (affSol C) hne x * f (affEval x K) x a =
         ∑' y : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          (PMF.uniformOfFinset (affSol ((K, y) :: C)) (affSol_cons_nonempty hq hne hnc y) x *
+          (PMF.uniformOfFinset (affSol ((K, y) :: C)) (affSol_cons_nonempty hq hnc y) x *
             f y x a) := by
     intro x
     rw [tsum_fintype]
@@ -449,7 +415,7 @@ theorem uniform_affSol_bind_disintegrate [NeZero q] (hq : q.Prime)
     · rw [Finset.sum_eq_single (affEval x K)]
       · have hx' : x ∈ affSol ((K, affEval x K) :: C) := by
           rw [affSol_cons, Finset.mem_filter]; exact ⟨hx, rfl⟩
-        have hmul := card_affSol_cons_mul hq hne hnc (affEval x K)
+        have hmul := card_affSol_cons_mul hq hnc (affEval x K)
         have hinv : (q : ℝ≥0∞)⁻¹ * ((affSol ((K, affEval x K) :: C)).card : ℝ≥0∞)⁻¹ =
             ((affSol C).card : ℝ≥0∞)⁻¹ := by
           rw [← ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hq.ne_zero))
@@ -472,12 +438,12 @@ theorem uniform_affSol_bind_disintegrate [NeZero q] (hq : q.Prime)
 /-- Under uniform sampling from nonempty `affSol C`, two inequivalent affine forms agree with
 probability at most `1 / q`. -/
 theorem toOuterMeasure_uniform_affSol_eval_eq_le [NeZero q] (hq : q.Prime)
-    {C : List (AffForm k q × ZMod q)} (hne : (affSol C).Nonempty)
-    {K₁ K₂ : AffForm k q} (hnequiv : ¬ affEquiv C K₁ K₂) :
+    {C : List (AffForm (Fin k) q × ZMod q)} (hne : (affSol C).Nonempty)
+    {K₁ K₂ : AffForm (Fin k) q} (hnequiv : ¬ affEquiv C K₁ K₂) :
     (PMF.uniformOfFinset (affSol C) hne).toOuterMeasure
       {x | affEval x K₁ = affEval x K₂} ≤ 1 / (q : ℝ≥0∞) := by
   rw [PMF.toOuterMeasure_uniformOfFinset, ← div_eq_mul_inv]
-  have hcard := card_affSol_filter_eq_le hq hne hnequiv
+  have hcard := card_affSol_filter_eq_le hq hnequiv
   have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne_zero
   have hc0 : ((affSol C).card : ℝ≥0∞) ≠ 0 :=
     Nat.cast_ne_zero.mpr (Finset.card_pos.mpr hne).ne'
@@ -490,7 +456,7 @@ theorem toOuterMeasure_uniform_affSol_eval_eq_le [NeZero q] (hq : q.Prime)
           gcongr
           exact_mod_cast hcard
 
-/-- Under uniform sampling of `z : σ -> ZMod q`, any nonzero multivariate polynomial of total
+/-- Under uniform sampling of `z : sigma -> ZMod q`, any nonzero multivariate polynomial of total
 degree at most `D` vanishes with probability at most `D / q`. -/
 theorem toOuterMeasure_uniform_mvPoly_eq_zero_le {σ : Type*} [Fintype σ] [DecidableEq σ]
     [NeZero q] (hq : q.Prime) {D : ℕ} {P : MvPolynomial σ (ZMod q)} (hP : P ≠ 0)
@@ -516,129 +482,6 @@ theorem toOuterMeasure_uniform_mvPoly_eq_zero_le {σ : Type*} [Fintype σ] [Deci
           rw [← mul_assoc, ENNReal.inv_mul_cancel hq0 (ENNReal.natCast_ne_top q), one_mul]
     _ ≤ (q : ℝ≥0∞)⁻¹ * ((D : ℝ≥0∞) * (q : ℝ≥0∞) ^ Fintype.card σ) := mul_le_mul_right hsz _
     _ = (D : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞) ^ Fintype.card σ := by ring
-
-/-- Pairwise Schwartz-Zippel collision bound: under uniform `z : σ -> ZMod q`, two distinct
-polynomials in a finset `s` of total degree at most `D` agree with probability at most
-`s.card.choose 2 * D / q`. -/
-theorem toOuterMeasure_uniform_mvPoly_pairs_le {σ : Type*} [Fintype σ] [DecidableEq σ]
-    [NeZero q] (hq : q.Prime) {D : ℕ} (s : Finset (MvPolynomial σ (ZMod q)))
-    (hdeg : ∀ P ∈ s, P.totalDegree ≤ D) :
-    (PMF.uniformOfFintype (σ → ZMod q)).toOuterMeasure
-      {z | ∃ P ∈ s, ∃ Q ∈ s, P ≠ Q ∧ MvPolynomial.eval z P = MvPolynomial.eval z Q} ≤
-      ((s.card.choose 2 * D : ℕ) : ℝ≥0∞) / q := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert P s hP ih =>
-    have hdeg_s : ∀ Q ∈ s, Q.totalDegree ≤ D := fun Q hQ => hdeg Q (Finset.mem_insert_of_mem hQ)
-    have hdeg_P : P.totalDegree ≤ D := hdeg P (Finset.mem_insert_self P s)
-    have hmono : {z : σ → ZMod q |
-        ∃ a ∈ insert P s, ∃ b ∈ insert P s, a ≠ b ∧
-          MvPolynomial.eval z a = MvPolynomial.eval z b} ⊆
-        {z | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ MvPolynomial.eval z a = MvPolynomial.eval z b} ∪
-          ⋃ Q ∈ s, {z | MvPolynomial.eval z (P - Q) = 0} := by
-      rintro z ⟨a, ha, b, hb, hab, heq⟩
-      simp only [Set.mem_union, Set.mem_iUnion, Set.mem_ofPred_eq, Finset.mem_insert,
-        map_sub, sub_eq_zero] at ha hb ⊢
-      grind
-    refine (MeasureTheory.measure_mono hmono).trans ((MeasureTheory.measure_union_le _ _).trans ?_)
-    have hbi : (PMF.uniformOfFintype (σ → ZMod q)).toOuterMeasure
-        (⋃ Q ∈ s, {z | MvPolynomial.eval z (P - Q) = 0}) ≤ ((s.card * D : ℕ) : ℝ≥0∞) / q := by
-      refine (MeasureTheory.measure_biUnion_finset_le _ _).trans ?_
-      refine (Finset.sum_le_sum fun Q hQ =>
-        toOuterMeasure_uniform_mvPoly_eq_zero_le hq
-          (sub_ne_zero.mpr fun h : P = Q => hP (h ▸ hQ))
-          ((MvPolynomial.totalDegree_sub P Q).trans (max_le hdeg_P (hdeg_s Q hQ)))).trans_eq ?_
-      rw [Finset.sum_const, nsmul_eq_mul, Nat.cast_mul, mul_div_assoc]
-    refine (add_le_add (ih hdeg_s) hbi).trans_eq ?_
-    rw [Finset.card_insert_of_notMem hP, Nat.choose_succ_succ', Nat.choose_one_right,
-      ← ENNReal.add_div, ← Nat.cast_add]
-    congr 2; ring
-
-/-- Draw uniformly from a finset `s : Finset (ZMod q)`, or uniformly from `ZMod q` if `s` is empty.
--/
-@[expose] noncomputable def draw [NeZero q] (s : Finset (ZMod q)) : PMF (ZMod q) :=
-  if h : s.Nonempty then PMF.uniformOfFinset s h else PMF.uniformOfFintype (ZMod q)
-
-/-- Run `act key` for each `key` in a list and return the resulting lookup table (`0` off-list). -/
-@[expose] def tabulateM {I K R : Type} {spec : OracleSpec I} [DecidableEq K] [Zero R]
-    (act : K → OracleComp spec R) : List K → OracleComp spec (K → R)
-  | [] => pure 0
-  | key :: l => do
-    let r ← act key
-    let t ← tabulateM act l
-    return Function.update t key r
-
-theorem isCostBounded_tabulateM {I K R : Type} {spec : OracleSpec I} [DecidableEq K] [Zero R]
-    {cost : I → ℕ} {c : ℕ} {act : K → OracleComp spec R}
-    (hact : ∀ key, OracleComp.IsCostBounded cost (act key) c) (l : List K) :
-    OracleComp.IsCostBounded cost (tabulateM act l) (l.length * c) := by
-  induction l with
-  | nil => simpa [tabulateM] using OracleComp.IsCostBounded.pure (cost := cost) (0 : K → R) 0
-  | cons key l ih =>
-    exact ((hact key).bind fun _ => ih.bind_pure).mono (by simp [Nat.succ_mul]; omega)
-
-theorem interpret_tabulateM_pure {I K R : Type} {spec : OracleSpec I} [DecidableEq K] [Zero R]
-    (h : (i : I) → PMF (spec i)) (act : K → OracleComp spec R) (g : K → R)
-    (hact : ∀ key, OracleComp.interpret h (act key) = PMF.pure (g key)) (l : List K) :
-    OracleComp.interpret h (tabulateM act l) =
-      PMF.pure fun key => if key ∈ l then g key else 0 := by
-  induction l with
-  | nil => simp only [tabulateM, OracleComp.interpret_pure, List.not_mem_nil, ite_false]; rfl
-  | cons key l ih =>
-    simp only [tabulateM, interp_norm, pmf_norm, hact, ih]
-    congr 1 with k' : 1
-    by_cases hk : k' = key <;> simp [hk]
-
-theorem map_bind_eq_of_step {A A' B B' σ σ' : Type} (φ : A → A') (ψ : B → B')
-    (r : σ → σ') (I : σ → Prop) {m : PMF (A × σ)} {m' : PMF (A' × σ')}
-    (hm : m.map (fun x => (φ x.1, r x.2)) = m') (hI : ∀ a s, (a, s) ∈ m.support → I s)
-    (f : A × σ → PMF (B × σ)) (f' : A' × σ' → PMF (B' × σ'))
-    (hf : ∀ a s, I s → (f (a, s)).map (fun x => (ψ x.1, r x.2)) = f' (φ a, r s)) :
-    (m.bind f).map (fun x => (ψ x.1, r x.2)) = m'.bind f' := by
-  rw [PMF.map_bind, ← hm, PMF.bind_map]
-  exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x hx => hf x.1 x.2 (hI x.1 x.2 hx)
-
-theorem map_run_tabulateM {I I' K R R' Q Q' : Type} {spec : OracleSpec I}
-    {spec' : OracleSpec I'} [DecidableEq K] [Zero R] [Zero R']
-    (h : (i : I) → StateT Q PMF (spec i)) (h' : (i : I') → StateT Q' PMF (spec' i))
-    (act : K → OracleComp spec R) (act' : K → OracleComp spec' R') (φ : R → R') (hφ : φ 0 = 0)
-    (r : Q → Q') (I : Q → Prop)
-    (hpres : ∀ i s, I s → ∀ a s', (a, s') ∈ (h i s).support → I s')
-    (hstep : ∀ key s, I s → ((OracleComp.interpret h (act key)).run s).map
-      (fun x => (φ x.1, r x.2)) = (OracleComp.interpret h' (act' key)).run (r s))
-    (l : List K) (s : Q) (hs : I s) :
-    ((OracleComp.interpret h (tabulateM act l)).run s).map (fun x => (fun k => φ (x.1 k), r x.2)) =
-      (OracleComp.interpret h' (tabulateM act' l)).run (r s) := by
-  induction l generalizing s with
-  | nil => simp [tabulateM, interp_norm, pmf_norm, Pi.zero_def, hφ]
-  | cons key l ih =>
-    simp only [tabulateM, interp_norm, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure]
-    exact map_bind_eq_of_step φ (fun (t : K → R) k => φ (t k)) r I (hstep key s hs)
-      (OracleComp.run_interpret_invariant h I hpres (act key) s hs) _ _
-      fun a s₁ hs₁ => map_bind_eq_of_step (fun (t : K → R) k => φ (t k))
-        (fun (t : K → R) k => φ (t k)) r I (ih s₁ hs₁)
-        (OracleComp.run_interpret_invariant h I hpres _ s₁ hs₁) _ _ fun t s₂ _ => by
-          rw [PMF.pure_map]
-          congr 2 with k'
-          by_cases hk : k' = key <;> simp [hk]
-
-theorem partialInv_comp_perm {S : Type} (j : ZMod q ↪ S) (σ : Equiv.Perm (ZMod q)) (ℓ : S) :
-    Function.partialInv (fun β => j (σ β)) ℓ = (Function.partialInv j ℓ).map σ.symm := by
-  have hj : Function.IsPartialInv j (Function.partialInv j) := j.injective.isPartialInv
-  have hjσ : Function.IsPartialInv (fun β => j (σ β)) (Function.partialInv fun β => j (σ β)) :=
-    (j.injective.comp σ.injective).isPartialInv
-  cases h : Function.partialInv j ℓ with
-  | some x =>
-    rw [Option.map_some]
-    exact (hjσ _ _).mpr (by simpa using (hj x ℓ).mp h)
-  | none =>
-    rw [Option.map_none]
-    by_contra hne
-    obtain ⟨β, hβ⟩ := Option.ne_none_iff_exists'.mp hne
-    have := (hj (σ β) ℓ).mpr ((hjσ β ℓ).mp hβ)
-    simp [h] at this
 
 end Internal
 

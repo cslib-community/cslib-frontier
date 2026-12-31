@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Defs
-import CslibFrontier.Crypto.Models.GGMOneMore.Core
 import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Basic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -17,7 +16,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Adaptive One-More Discrete Logarithm (OMDL) Lower Bounds in the Generic Group Model
@@ -93,8 +91,8 @@ theorem withBadFlag_true_le {I α Q : Type} {spec : OracleSpec I}
   · exact (PMF.coe_le_one _ _).trans (by simp)
 
 theorem prob_exists_tab_eval_eq_le [NeZero q] (hq : q.Prime)
-    {C : List (AffForm k q × ZMod q)} (hne : (affSol C).Nonempty)
-    (tab : List (AffForm k q × ZMod q)) (K : AffForm k q)
+    {C : List (AffForm (Fin k) q × ZMod q)} (hne : (affSol C).Nonempty)
+    (tab : List (AffForm (Fin k) q × ZMod q)) (K : AffForm (Fin k) q)
     (hneq : ∀ e ∈ tab, ¬ affEquiv C e.1 K) :
     (PMF.uniformOfFinset (affSol C) hne).toOuterMeasure
       {x | ∃ e ∈ tab, affEval x e.1 = affEval x K} ≤ (tab.length : ℝ≥0∞) / q := by
@@ -113,11 +111,11 @@ theorem prob_exists_tab_eval_eq_le [NeZero q] (hq : q.Prime)
     refine (add_le_add hhead htail).trans_eq ?_
     rw [List.length_cons, Nat.cast_add, Nat.cast_one, ← ENNReal.add_div, add_comm]
 
-theorem card_le_length_of_freshConsts_empty [NeZero q] {C : List (AffForm k q × ZMod q)}
-    (hne : (affSol C).Nonempty) (tab : List (AffForm k q × ZMod q))
+theorem card_le_length_of_freshConsts_empty [NeZero q] {C : List (AffForm (Fin k) q × ZMod q)}
+    (hne : (affSol C).Nonempty) (tab : List (AffForm (Fin k) q × ZMod q))
     (hemp : ¬ (omdlFreshConsts C tab).Nonempty) : q ≤ tab.length := by
   obtain ⟨x₀, hx₀⟩ := hne
-  have hall : ∀ b : ZMod q, ∃ e ∈ tab, affEquiv C e.1 (0, b) := by
+  have hall : ∀ b : ZMod q, ∃ e ∈ tab, affEquiv C e.1 ⟨0, b⟩ := by
     intro b
     by_contra h
     push Not at h
@@ -143,13 +141,14 @@ theorem choose_two_step (t n : ℕ) :
   omega
 
 theorem omdlSymBad_step_fwd [NeZero q] (hq : q.Prime) {st : OmdlSt k q}
-    (hInd : AffIndep st.cons) {K : AffForm k q} (hlu : omdlFindEquiv st.cons st.tab K = none) :
+    (hInd : AffIndep st.cons) {K : AffForm (Fin k) q}
+    (hlu : omdlFindEquiv st.cons st.tab K = none) :
     ((PMF.uniformOfFinset (affSol st.cons) (affSol_nonempty_of_affIndep hq hInd)).bind fun x =>
-      PMF.pure (((omdlRep x st.tab).lookup (affEval x K)).isSome)) true ≤
+      PMF.pure (((tableRep (affEval x) st.tab).lookup (affEval x K)).isSome)) true ≤
       (st.tab.length : ℝ≥0∞) / q := by
   have hne := affSol_nonempty_of_affIndep hq hInd
   have hdec := PMF.bind_pure_decide_apply_true (PMF.uniformOfFinset (affSol st.cons) hne)
-    (fun x => ((omdlRep x st.tab).lookup (affEval x K)).isSome = true)
+    (fun x => ((tableRep (affEval x) st.tab).lookup (affEval x K)).isSome = true)
   simp only [Bool.decide_eq_true] at hdec
   rw [hdec]
   refine (MeasureTheory.measure_mono fun x hx => ?_).trans
@@ -164,7 +163,7 @@ theorem omdlSymBad_step_inv [NeZero q] (hq : q.Prime) {st : OmdlSt k q}
     (hInd : AffIndep st.cons) {b : ZMod q}
     (hb : b ∈ (draw (omdlFreshConsts st.cons st.tab)).support) :
     ((PMF.uniformOfFinset (affSol st.cons) (affSol_nonempty_of_affIndep hq hInd)).bind fun x =>
-      PMF.pure (decide (b ∉ omdlFreshValues x st.tab))) true ≤
+      PMF.pure (decide (b ∉ tableFreshValues (affEval x) st.tab))) true ≤
       (st.tab.length : ℝ≥0∞) / q := by
   have hne := affSol_nonempty_of_affIndep hq hInd
   by_cases hc : (omdlFreshConsts st.cons st.tab).Nonempty
@@ -174,8 +173,8 @@ theorem omdlSymBad_step_inv [NeZero q] (hq : q.Prime) {st : OmdlSt k q}
     simp only [omdlFreshConsts, Finset.mem_filter, Finset.mem_univ, true_and] at hb
     rw [PMF.bind_pure_decide_apply_true]
     refine (MeasureTheory.measure_mono fun x hx => ?_).trans
-      (prob_exists_tab_eval_eq_le hq hne st.tab (0, b) hb)
-    simp only [Set.mem_ofPred_eq, omdlFreshValues, Finset.mem_filter, Finset.mem_univ, true_and,
+      (prob_exists_tab_eval_eq_le hq hne st.tab ⟨0, b⟩ hb)
+    simp only [Set.mem_ofPred_eq, tableFreshValues, Finset.mem_filter, Finset.mem_univ, true_and,
       not_not, List.mem_map] at hx
     obtain ⟨e, he, heq⟩ := hx
     exact ⟨e, he, by simpa using heq⟩
@@ -187,7 +186,7 @@ theorem omdlSymBad_step_inv [NeZero q] (hq : q.Prime) {st : OmdlSt k q}
 
 theorem omdlSymBad_branch_step [NeZero q] (hq : q.Prime) {α : Type}
     {st : OmdlSt k q} (hInd : AffIndep st.cons) {n : ℕ} (hn1 : 1 ≤ n)
-    {K : AffForm k q} {ℓ : ZMod q} {flg : (Fin k → ZMod q) → Bool}
+    {K : AffForm (Fin k) q} {ℓ : ZMod q} {flg : (Fin k → ZMod q) → Bool}
     {cont : OracleComp (OmdlPrimSpec k q) α}
     (hstep_bad : ((PMF.uniformOfFinset (affSol st.cons)
       (affSol_nonempty_of_affIndep hq hInd)).bind fun x => PMF.pure (flg x)) true ≤
@@ -221,7 +220,7 @@ theorem omdlSymBad_branch_step [NeZero q] (hq : q.Prime) {α : Type}
   rw [choose_two_step]
 
 theorem uniform_affSol_evalDlog_apply_le [NeZero q] (hq : q.Prime)
-    (st : OmdlSt k q) (hInd : AffIndep st.cons) (K : AffForm k q)
+    (st : OmdlSt k q) (hInd : AffIndep st.cons) (K : AffForm (Fin k) q)
     {α : Type} (a : α) (B : ℝ≥0∞)
     (f : ZMod q → OmdlSt k q → (Fin k → ZMod q) → PMF α)
     (hconst : ∀ c,
@@ -290,7 +289,7 @@ theorem omdlSymBad_le [NeZero q] (hq : q.Prime) {α : Type}
           omdlSymBad_branch_step hq hInd hn.1 (omdlSymBad_step_fwd hq hInd hlu)
             (ih ℓ (n - 1) (hn.2 ℓ) { st with tab := (K, ℓ) :: st.tab } hInd)
     | inv ℓ =>
-      cases hlu : omdlKeyOf st.tab ℓ with
+      cases hlu : tableKeyOf st.tab ℓ with
       | some K =>
         simp only [omdlSymStep, hlu, PMF.pure_bind]
         exact (ih K (n - 1) (hn.2 K) st hInd).trans (hmono (Nat.sub_le n 1))
@@ -298,7 +297,7 @@ theorem omdlSymBad_le [NeZero q] (hq : q.Prime) {α : Type}
         simp only [omdlSymStep, hlu, PMF.bind_map]; rw [PMF.bind_comm]
         exact PMF.bind_apply_le_on_support _ fun b hb =>
           omdlSymBad_branch_step hq hInd hn.1 (omdlSymBad_step_inv hq hInd hb)
-            (ih (0, b) (n - 1) (hn.2 (0, b)) { st with tab := ((0, b), ℓ) :: st.tab } hInd)
+            (ih ⟨0, b⟩ (n - 1) (hn.2 ⟨0, b⟩) { st with tab := (⟨0, b⟩, ℓ) :: st.tab } hInd)
     | evalDlog K =>
       simp only [omdlSymStep, PMF.pure_bind]
       refine uniform_affSol_evalDlog_apply_le hq st hInd K true
@@ -309,7 +308,7 @@ theorem omdlSymBad_le [NeZero q] (hq : q.Prime) {α : Type}
       · exact fun hc y => ih y n (by simpa [omdlPrimTabCost] using hn.2 y)
           { st with cons := (K, y) :: st.cons } ⟨hInd, hc⟩
 
-theorem omdlSymWin_pure_le [NeZero q] (hq : q.Prime) {C : List (AffForm k q × ZMod q)}
+theorem omdlSymWin_pure_le [NeZero q] (hq : q.Prime) {C : List (AffForm (Fin k) q × ZMod q)}
     (hInd : AffIndep C) {d : ℕ} (guess : Fin k → ZMod q) :
     ((PMF.uniformOfFinset (affSol C) (affSol_nonempty_of_affIndep hq hInd)).bind fun x =>
       PMF.pure (decide (guess = x))) true ≤
@@ -364,15 +363,15 @@ theorem omdlSymWin_le [NeZero q] (hq : q.Prime)
           ih ℓ d (by simpa [omdlPrimDlogCost] using hd.2 ℓ)
             { st with tab := (K, ℓ) :: st.tab } hInd
     | inv ℓ =>
-      cases hlu : omdlKeyOf st.tab ℓ with
+      cases hlu : tableKeyOf st.tab ℓ with
       | some K =>
         simp only [omdlSymOracle, hlu, PMF.pure_bind]
         exact ih K d (by simpa [omdlPrimDlogCost] using hd.2 K) st hInd
       | none =>
         simp only [omdlSymOracle, hlu, PMF.bind_map]; rw [PMF.bind_comm]
         exact PMF.bind_apply_le_on_support _ fun b _ =>
-          ih (0, b) d (by simpa [omdlPrimDlogCost] using hd.2 (0, b))
-            { st with tab := ((0, b), ℓ) :: st.tab } hInd
+          ih ⟨0, b⟩ d (by simpa [omdlPrimDlogCost] using hd.2 ⟨0, b⟩)
+            { st with tab := (⟨0, b⟩, ℓ) :: st.tab } hInd
     | evalDlog K =>
       have hd1 : 1 ≤ d := hd.1
       simp only [omdlSymOracle, PMF.pure_bind]

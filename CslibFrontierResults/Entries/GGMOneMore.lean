@@ -53,7 +53,6 @@ register_result "ggm-onemore-gapdh" where
   theorems := [
     Cslib.Crypto.Models.GGMOneMore.succProbability_ggmOmGapDhGame_le_choose,
     Cslib.Crypto.Models.GGMOneMore.succProbability_ggmOmGapDhGame_le,
-    Cslib.Crypto.Models.GGMOneMore.succProbability_ggmGapCdh_le_choose,
     Cslib.Crypto.Models.GGMOneMore.succProbability_ggmOmGapDhGame_omGapDhHelperGuessAdv
   ]
   review := .recorded
@@ -70,9 +69,9 @@ register_result "ggm-onemore-gapdh" where
     polynomials in MvPolynomial (Option (Fin k)) (ZMod q), bilinear Y * X_i rank obstruction, and \
     Schwartz-Zippel: \
     succProbability_ggmOmGapDhGame_le_choose gives \
-    (C(3 * qG + 3 * qDDH + 3 * qD + k + 3, 2) * (qD + 1) + 2 * qDDH * (qD + 1) + (qD + 2)) / q, \
-    specializing to Gap-CDH (k = 1, qD = 0) with full DDH oracle \
-    (succProbability_ggmGapCdh_le_choose), plus the closed non-vacuous witness \
+    (C(3 * qG + 3 * qDDH + 3 * qD + k + 3, 2) * (qD + 1) + 2 * qDDH * (qD + 1) + (qD + 2)) / q \
+    (with k = 1, qD = 0 giving the Gap-CDH bound with full 3-element DDH oracle), plus the closed \
+    non-vacuous witness \
     omGapDhHelperGuessAdv achieving exact probability (2 * q - 1) / q ^ 2 for every qD < k with \
     0 group queries, 0 DDH queries, and qD adaptive .dhEval queries. Model \
     boundaries: idealized generic-group query bound over prime q only; does not establish hardness \

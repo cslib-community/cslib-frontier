@@ -11,11 +11,10 @@ public import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Defs
 public import CslibFrontier.Crypto.Models.GGMOneMore.Core
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Probability.PMF.UniformSubset
@@ -204,23 +203,23 @@ public section
 /-- Symbolic OMDL oracle state: handle table and learned linear constraints. -/
 structure OmdlSt (k q : ℕ) where
   /-- Association list mapping symbolic affine forms to `ZMod q` handles. -/
-  tab : List (AffForm k q × ZMod q)
+  tab : List (AffForm (Fin k) q × ZMod q)
   /-- List of independent linear constraints `(K, y)` revealed by `.dlog` queries. -/
-  cons : List (AffForm k q × ZMod q)
+  cons : List (AffForm (Fin k) q × ZMod q)
 
 /-- Primitive table queries used in the lazy-permutation OMDL hybrid. -/
 inductive OmdlPrim (k q : ℕ) where
   /-- Forward lookup/assignment of a handle for affine form `K`. -/
-  | fwd (K : AffForm k q)
+  | fwd (K : AffForm (Fin k) q)
   /-- Inverse lookup/assignment of an affine form for handle `ell`. -/
   | inv (ℓ : ZMod q)
   /-- Reveal the scalar evaluation of affine form `K` and record it if independent. -/
-  | evalDlog (K : AffForm k q)
+  | evalDlog (K : AffForm (Fin k) q)
 
 /-- Reply types of the primitive OMDL table queries. -/
 abbrev OmdlPrimSpec (k q : ℕ) : OracleSpec (OmdlPrim k q)
   | .fwd _ => ZMod q
-  | .inv _ => AffForm k q
+  | .inv _ => AffForm (Fin k) q
   | .evalDlog _ => ZMod q
 
 /-- Table-growth cost of a primitive OMDL query (`1` for `.fwd`/`.inv`, `0` for `.evalDlog`). -/
@@ -235,86 +234,34 @@ abbrev OmdlPrimSpec (k q : ℕ) : OracleSpec (OmdlPrim k q)
   | .inv _ => 0
   | .evalDlog _ => 1
 
-/-- Evaluate a symbolic OMDL handle table at `x` to obtain a lazy-permutation cache. -/
-@[expose] def omdlRep (x : Fin k → ZMod q) (tab : List (AffForm k q × ZMod q)) :
-    List (ZMod q × ZMod q) :=
-  tab.map fun e => (affEval x e.1, e.2)
-
-/-- Look up the symbolic affine form associated with handle `ell`. -/
-@[expose] def omdlKeyOf (tab : List (AffForm k q × ZMod q)) (ℓ : ZMod q) : Option (AffForm k q) :=
-  (tab.map Prod.swap).lookup ℓ
-
 /-- Find a table entry equivalent to affine form `K` modulo constraint list `C`. -/
-@[expose] def omdlFindEquiv [NeZero q] (C : List (AffForm k q × ZMod q))
-    (tab : List (AffForm k q × ZMod q)) (K : AffForm k q) : Option (AffForm k q × ZMod q) :=
+@[expose] def omdlFindEquiv [NeZero q] (C : List (AffForm (Fin k) q × ZMod q))
+    (tab : List (AffForm (Fin k) q × ZMod q)) (K : AffForm (Fin k) q) :
+    Option (AffForm (Fin k) q × ZMod q) :=
   tab.find? fun e => decide (affEquiv C e.1 K)
 
-/-- Unused `ZMod q` handles not yet present in `tab`. -/
-@[expose] def omdlFreshLabels [NeZero q] (tab : List (AffForm k q × ZMod q)) : Finset (ZMod q) :=
-  Finset.univ.filter fun ℓ => ℓ ∉ tab.map Prod.snd
-
-/-- Constant scalars `b` whose constant form `(0, b)` is inequivalent modulo `C` to all keys in
-`tab`. -/
-@[expose] def omdlFreshConsts [NeZero q] (C : List (AffForm k q × ZMod q))
-    (tab : List (AffForm k q × ZMod q)) : Finset (ZMod q) :=
-  Finset.univ.filter fun b => ∀ e ∈ tab, ¬ affEquiv C e.1 (0, b)
-
-/-- Scalar values in `ZMod q` not yet taken at `x` by any affine form in `tab`. -/
-@[expose] def omdlFreshValues [NeZero q] (x : Fin k → ZMod q)
-    (tab : List (AffForm k q × ZMod q)) : Finset (ZMod q) :=
-  Finset.univ.filter fun y => y ∉ tab.map fun e => affEval x e.1
+/-- Constant scalars `b` whose constant form `AffForm.mk 0 b` is inequivalent modulo `C` to all
+keys in `tab`. -/
+@[expose] def omdlFreshConsts [NeZero q] (C : List (AffForm (Fin k) q × ZMod q))
+    (tab : List (AffForm (Fin k) q × ZMod q)) : Finset (ZMod q) :=
+  Finset.univ.filter fun b => ∀ e ∈ tab, ¬ affEquiv C e.1 ⟨0, b⟩
 
 end
 
-/-- Invariant of the real OMDL table handler: `omdlRep x st.tab` is a partial bijection and
-`x in affSol st.cons`. -/
+/-- Invariant of the real OMDL table handler: `tableRep (affEval x) st.tab` is a partial bijection
+and `x in affSol st.cons`. -/
 private def OmdlRealInv [NeZero q] (x : Fin k → ZMod q) (st : OmdlSt k q) : Prop :=
-  RandomPermutation.IsPartialBijection (omdlRep x st.tab) ∧ x ∈ affSol st.cons
-
-private theorem invLookup_omdlRep (x : Fin k → ZMod q) (tab : List (AffForm k q × ZMod q))
-    (ℓ : ZMod q) :
-    RandomPermutation.invLookup (omdlRep x tab) ℓ = (omdlKeyOf tab ℓ).map (affEval x) := by
-  unfold RandomPermutation.invLookup omdlRep omdlKeyOf
-  induction tab with
-  | nil => rfl
-  | cons e tab ih =>
-    obtain ⟨K, m⟩ := e
-    simp only [List.map_cons, Prod.swap_prod_mk, List.lookup_cons]
-    cases ℓ == m <;> simp only [ih, Option.map_some]
-
-private theorem lookup_omdlRep_of_mem {x : Fin k → ZMod q} {tab : List (AffForm k q × ZMod q)}
-    (hpb : RandomPermutation.IsPartialBijection (omdlRep x tab)) {K : AffForm k q} {ℓ : ZMod q}
-    (hmem : (K, ℓ) ∈ tab) : (omdlRep x tab).lookup (affEval x K) = some ℓ := by
-  obtain ⟨π, hπ⟩ := hpb
-  have hm : (affEval x K, ℓ) ∈ omdlRep x tab := List.mem_map.mpr ⟨(K, ℓ), hmem, rfl⟩
-  cases hlu : (omdlRep x tab).lookup (affEval x K) with
-  | none => exact absurd rfl (RandomPermutation.lookup_eq_none_iff.mp hlu _ hm)
-  | some m => exact congrArg some ((hπ.apply_of_lookup_eq_some hlu).symm.trans (hπ _ hm))
+  RandomPermutation.IsPartialBijection (tableRep (affEval x) st.tab) ∧ x ∈ affSol st.cons
 
 private theorem omdlFreshValues_subset_freshConsts [NeZero q] {x : Fin k → ZMod q}
-    {C : List (AffForm k q × ZMod q)} (hx : x ∈ affSol C) (tab : List (AffForm k q × ZMod q)) :
-    omdlFreshValues x tab ⊆ omdlFreshConsts C tab := by
+    {C : List (AffForm (Fin k) q × ZMod q)} (hx : x ∈ affSol C)
+    (tab : List (AffForm (Fin k) q × ZMod q)) :
+    tableFreshValues (affEval x) tab ⊆ omdlFreshConsts C tab := by
   intro b hb
-  simp only [omdlFreshValues, omdlFreshConsts, Finset.mem_filter, Finset.mem_univ, true_and,
+  simp only [tableFreshValues, omdlFreshConsts, Finset.mem_filter, Finset.mem_univ, true_and,
     List.mem_map] at hb ⊢
   intro e he hequiv
   exact hb ⟨e, he, by simpa using hequiv x hx⟩
-
-private theorem unusedRange_omdlRep [NeZero q] (x : Fin k → ZMod q)
-    (tab : List (AffForm k q × ZMod q)) :
-    RandomPermutation.unusedRange (omdlRep x tab) = omdlFreshLabels tab := by
-  ext y
-  simp only [RandomPermutation.unusedRange, omdlFreshLabels, Finset.mem_filter, Finset.mem_univ,
-    true_and, RandomPermutation.invLookup_eq_none_iff, omdlRep, List.mem_map, forall_exists_index,
-    and_imp, forall_apply_eq_imp_iff₂, not_exists, not_and]
-
-private theorem unusedDomain_omdlRep [NeZero q] (x : Fin k → ZMod q)
-    (tab : List (AffForm k q × ZMod q)) :
-    RandomPermutation.unusedDomain (omdlRep x tab) = omdlFreshValues x tab := by
-  ext y
-  simp only [RandomPermutation.unusedDomain, omdlFreshValues, Finset.mem_filter, Finset.mem_univ,
-    true_and, RandomPermutation.lookup_eq_none_iff, omdlRep, List.mem_map, forall_exists_index,
-    and_imp, forall_apply_eq_imp_iff₂, not_exists, not_and]
 
 public section
 
@@ -324,13 +271,15 @@ public section
   | .fwd K, st =>
     match omdlFindEquiv st.cons st.tab K with
     | some (_, ℓ) => PMF.pure (ℓ, st, false)
-    | none => (draw (omdlFreshLabels st.tab)).map fun ℓ =>
-        (ℓ, { st with tab := (K, ℓ) :: st.tab }, ((omdlRep x st.tab).lookup (affEval x K)).isSome)
+    | none => (draw (tableFreshLabels st.tab)).map fun ℓ =>
+        (ℓ, { st with tab := (K, ℓ) :: st.tab },
+          ((tableRep (affEval x) st.tab).lookup (affEval x K)).isSome)
   | .inv ℓ, st =>
-    match omdlKeyOf st.tab ℓ with
+    match tableKeyOf st.tab ℓ with
     | some K => PMF.pure (K, st, false)
     | none => (draw (omdlFreshConsts st.cons st.tab)).map fun b =>
-        ((0, b), { st with tab := ((0, b), ℓ) :: st.tab }, decide (b ∉ omdlFreshValues x st.tab))
+        (⟨0, b⟩, { st with tab := (⟨0, b⟩, ℓ) :: st.tab },
+          decide (b ∉ tableFreshValues (affEval x) st.tab))
   | .evalDlog K, st =>
     let cons' := if affIsConst st.cons K then st.cons else (K, affEval x K) :: st.cons
     PMF.pure (affEval x K, { st with cons := cons' }, false)
@@ -342,18 +291,18 @@ noncomputable def omdlRealStep [NeZero q] (x : Fin k → ZMod q) :
     match omdlFindEquiv st.cons st.tab K with
     | some (_, ℓ) => PMF.pure (ℓ, st, false)
     | none =>
-      match (omdlRep x st.tab).lookup (affEval x K) with
+      match (tableRep (affEval x) st.tab).lookup (affEval x K) with
       | some ℓ => PMF.pure (ℓ, st, true)
-      | none => (draw (omdlFreshLabels st.tab)).map fun ℓ =>
+      | none => (draw (tableFreshLabels st.tab)).map fun ℓ =>
           (ℓ, { st with tab := (K, ℓ) :: st.tab }, false)
   | .inv ℓ, st =>
-    match omdlKeyOf st.tab ℓ with
+    match tableKeyOf st.tab ℓ with
     | some K => PMF.pure (K, st, false)
     | none => (draw (omdlFreshConsts st.cons st.tab)).bind fun b =>
-        if b ∉ omdlFreshValues x st.tab then
-          (draw (omdlFreshValues x st.tab)).map fun b' =>
-            ((0, b'), { st with tab := ((0, b'), ℓ) :: st.tab }, true)
-        else PMF.pure ((0, b), { st with tab := ((0, b), ℓ) :: st.tab }, false)
+        if b ∉ tableFreshValues (affEval x) st.tab then
+          (draw (tableFreshValues (affEval x) st.tab)).map fun b' =>
+            (⟨0, b'⟩, { st with tab := (⟨0, b'⟩, ℓ) :: st.tab }, true)
+        else PMF.pure (⟨0, b⟩, { st with tab := (⟨0, b⟩, ℓ) :: st.tab }, false)
   | .evalDlog K, st =>
     let cons' := if affIsConst st.cons K then st.cons else (K, affEval x K) :: st.cons
     PMF.pure (affEval x K, { st with cons := cons' }, false)
@@ -364,12 +313,13 @@ noncomputable def omdlRealStep [NeZero q] (x : Fin k → ZMod q) :
   | .fwd K => fun st =>
     match omdlFindEquiv st.cons st.tab K with
     | some (_, ℓ) => PMF.pure (ℓ, st)
-    | none => (draw (omdlFreshLabels st.tab)).map fun ℓ => (ℓ, { st with tab := (K, ℓ) :: st.tab })
+    | none => (draw (tableFreshLabels st.tab)).map fun ℓ =>
+        (ℓ, { st with tab := (K, ℓ) :: st.tab })
   | .inv ℓ => fun st =>
-    match omdlKeyOf st.tab ℓ with
+    match tableKeyOf st.tab ℓ with
     | some K => PMF.pure (K, st)
     | none => (draw (omdlFreshConsts st.cons st.tab)).map fun b =>
-        ((0, b), { st with tab := ((0, b), ℓ) :: st.tab })
+        (⟨0, b⟩, { st with tab := (⟨0, b⟩, ℓ) :: st.tab })
   | .evalDlog K => fun st =>
     let cons' := if affIsConst st.cons K then st.cons else (K, affEval x K) :: st.cons
     PMF.pure (affEval x K, { st with cons := cons' })
@@ -377,15 +327,15 @@ noncomputable def omdlRealStep [NeZero q] (x : Fin k → ZMod q) :
 end
 
 private theorem omdlRealStep_fwd_map [NeZero q] {x : Fin k → ZMod q} {st : OmdlSt k q}
-    (hinv : OmdlRealInv x st) (K : AffForm k q) :
-    (omdlRealStep x (.fwd K) st).map (fun y => (y.1, omdlRep x y.2.1.tab)) =
-      RandomPermutation.answer (.forward (affEval x K)) (omdlRep x st.tab) := by
+    (hinv : OmdlRealInv x st) (K : AffForm (Fin k) q) :
+    (omdlRealStep x (.fwd K) st).map (fun y => (y.1, tableRep (affEval x) y.2.1.tab)) =
+      RandomPermutation.answer (.forward (affEval x K)) (tableRep (affEval x) st.tab) := by
   cases h₁ : omdlFindEquiv st.cons st.tab K with
   | none =>
-    cases h₂ : (omdlRep x st.tab).lookup (affEval x K) with
+    cases h₂ : (tableRep (affEval x) st.tab).lookup (affEval x K) with
     | none =>
       simp only [omdlRealStep, h₁, h₂, PMF.map_comp,
-        RandomPermutation.answer_forward_of_none h₂, unusedRange_omdlRep]
+        RandomPermutation.answer_forward_of_none h₂, unusedRange_tableRep]
       rfl
     | some ℓ =>
       simp only [omdlRealStep, h₁, h₂, PMF.pure_map, RandomPermutation.answer_forward_of_some h₂]
@@ -395,31 +345,31 @@ private theorem omdlRealStep_fwd_map [NeZero q] {x : Fin k → ZMod q} {st : Omd
     have hmem : (K', ℓ) ∈ st.tab := List.mem_of_find?_eq_some h₁'
     have hdec := List.find?_some h₁'
     have heq : affEval x K' = affEval x K := of_decide_eq_true hdec x hinv.2
-    have hlu : (omdlRep x st.tab).lookup (affEval x K) = some ℓ :=
-      heq ▸ lookup_omdlRep_of_mem hinv.1 hmem
+    have hlu : (tableRep (affEval x) st.tab).lookup (affEval x K) = some ℓ :=
+      heq ▸ lookup_tableRep_of_mem hinv.1 hmem
     simp only [omdlRealStep, h₁, PMF.pure_map, RandomPermutation.answer_forward_of_some hlu]
 
 private theorem omdlRealStep_inv_map [NeZero q] {x : Fin k → ZMod q} {st : OmdlSt k q}
     (hinv : OmdlRealInv x st) (ℓ : ZMod q) :
-    (omdlRealStep x (.inv ℓ) st).map (fun y => (affEval x y.1, omdlRep x y.2.1.tab)) =
-      RandomPermutation.answer (.inverse ℓ) (omdlRep x st.tab) := by
-  cases h : omdlKeyOf st.tab ℓ with
+    (omdlRealStep x (.inv ℓ) st).map (fun y => (affEval x y.1, tableRep (affEval x) y.2.1.tab)) =
+      RandomPermutation.answer (.inverse ℓ) (tableRep (affEval x) st.tab) := by
+  cases h : tableKeyOf st.tab ℓ with
   | none =>
-    have hinv_lu : RandomPermutation.invLookup (omdlRep x st.tab) ℓ = none := by
-      simp [invLookup_omdlRep, h]
-    have hv : (omdlFreshValues x st.tab).Nonempty :=
-      unusedDomain_omdlRep x st.tab ▸ hinv.1.unusedDomain_nonempty hinv_lu
+    have hinv_lu : RandomPermutation.invLookup (tableRep (affEval x) st.tab) ℓ = none := by
+      simp [invLookup_tableRep, h]
+    have hv : (tableFreshValues (affEval x) st.tab).Nonempty :=
+      unusedDomain_tableRep (affEval x) st.tab ▸ hinv.1.unusedDomain_nonempty hinv_lu
     have hsub := omdlFreshValues_subset_freshConsts hinv.2 st.tab
     have hc : (omdlFreshConsts st.cons st.tab).Nonempty := hv.mono hsub
-    rw [RandomPermutation.answer_inverse_of_none hinv_lu, unusedDomain_omdlRep, dite_eq_left hv,
+    rw [RandomPermutation.answer_inverse_of_none hinv_lu, unusedDomain_tableRep, dite_eq_left hv,
       ← PMF.unifOn_rehash_eq hsub hc hv, PMF.map_bind]
     simp only [omdlRealStep, h, draw, hc, ↓reduceDIte, PMF.map_bind]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun b _ => by
-      by_cases hbv : b ∈ omdlFreshValues x st.tab <;>
-        simp [hbv, hv, pmf_norm, omdlRep]
+      by_cases hbv : b ∈ tableFreshValues (affEval x) st.tab <;>
+        simp [hbv, hv, pmf_norm, tableRep]
   | some K =>
-    simp only [omdlRealStep, h, PMF.pure_map,
-      RandomPermutation.answer_inverse_of_some (by rw [invLookup_omdlRep x st.tab ℓ, h]; rfl)]
+    simp only [omdlRealStep, h, PMF.pure_map, RandomPermutation.answer_inverse_of_some
+      (by rw [invLookup_tableRep (affEval x) st.tab ℓ, h]; rfl)]
 
 private theorem omdlRealInv_of_mem_support_realStep [NeZero q] {x : Fin k → ZMod q}
     {st : OmdlSt k q} (hinv : OmdlRealInv x st) (p : OmdlPrim k q)
@@ -434,7 +384,7 @@ private theorem omdlRealInv_of_mem_support_realStep [NeZero q] {x : Fin k → ZM
     cases h₁ : omdlFindEquiv st.cons st.tab K with
     | some p => supp_cases hy [omdlRealStep, h₁]; exact hinv.2
     | none =>
-      cases h₂ : (omdlRep x st.tab).lookup (affEval x K) with
+      cases h₂ : (tableRep (affEval x) st.tab).lookup (affEval x K) with
       | some ℓ => supp_cases hy [omdlRealStep, h₁, h₂]; exact hinv.2
       | none => supp_cases hy [omdlRealStep, h₁, h₂] with ⟨ℓ, -, rfl⟩; exact hinv.2
   | inv ℓ =>
@@ -442,7 +392,7 @@ private theorem omdlRealInv_of_mem_support_realStep [NeZero q] {x : Fin k → ZM
       (.inverse ℓ) _ hinv.1 (affEval x y.1) _
       (omdlRealStep_inv_map hinv ℓ ▸ (PMF.support_map _ _).symm ▸ Set.mem_image_of_mem _ hy)
     refine ⟨hpb, ?_⟩
-    cases h : omdlKeyOf st.tab ℓ with
+    cases h : tableKeyOf st.tab ℓ with
     | some K => supp_cases hy [omdlRealStep, h]; exact hinv.2
     | none =>
       supp_cases hy [omdlRealStep, h] with ⟨b, -, hb⟩
@@ -462,17 +412,17 @@ public theorem omdlRealStep_agree [NeZero q] (x : Fin k → ZMod q) (p : OmdlPri
     cases h₁ : omdlFindEquiv st.cons st.tab K with
     | some p => simp only [omdlRealStep, omdlSymStep, h₁]
     | none =>
-      cases h₂ : (omdlRep x st.tab).lookup (affEval x K) <;>
+      cases h₂ : (tableRep (affEval x) st.tab).lookup (affEval x K) <;>
         simp [omdlRealStep, omdlSymStep, h₁, h₂]
   | inv ℓ =>
-    cases h : omdlKeyOf st.tab ℓ with
+    cases h : tableKeyOf st.tab ℓ with
     | some K => simp only [omdlRealStep, omdlSymStep, h]
     | none =>
       simp only [omdlRealStep, omdlSymStep, h]
       rw [PMF.bind_apply, ← PMF.bind_pure_comp _ (draw (omdlFreshConsts st.cons st.tab)),
         PMF.bind_apply]
       exact tsum_congr fun b => congrArg _ (by
-        by_cases hbv : b ∈ omdlFreshValues x st.tab <;> simp [hbv])
+        by_cases hbv : b ∈ tableFreshValues (affEval x) st.tab <;> simp [hbv])
   | evalDlog K => rfl
 
 public theorem omdlSymStep_map_fst [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
@@ -482,27 +432,13 @@ public theorem omdlSymStep_map_fst [NeZero q] (x : Fin k → ZMod q) (p : OmdlPr
   | fwd K =>
     cases h : omdlFindEquiv st.cons st.tab K <;> simp [omdlSymStep, omdlSymOracle, h, pmf_norm]
   | inv ℓ =>
-    cases h : omdlKeyOf st.tab ℓ <;> simp [omdlSymStep, omdlSymOracle, h, pmf_norm]
+    cases h : tableKeyOf st.tab ℓ <;> simp [omdlSymStep, omdlSymOracle, h, pmf_norm]
   | evalDlog K => simp [omdlSymStep, omdlSymOracle, pmf_norm]
-
-/-- Initial affine form for generator (`none`) and challenges (`some i`). -/
-private def omdlStartKey : Option (Fin k) → AffForm k q
-  | none => (0, 1)
-  | some i => (Pi.single i 1, 0)
-
-/-- Initial scalar value for generator (`none`) and challenges (`some i`) at `x`. -/
-private def omdlStartVal (x : Fin k → ZMod q) : Option (Fin k) → ZMod q
-  | none => 1
-  | some i => x i
-
-private theorem affEval_omdlStartKey (x : Fin k → ZMod q) (o : Option (Fin k)) :
-    affEval x (omdlStartKey o) = omdlStartVal x o := by
-  cases o <;> simp [affEval, omdlStartKey, omdlStartVal, Pi.single_apply]
 
 /-- Compile one `OmdlQuery` into primitive `OmdlPrim` queries. -/
 private def omdlToPrim : (query : OmdlQuery q (ZMod q)) →
     OracleComp (OmdlPrimSpec k q) (OmdlOracleSpec q (ZMod q) query)
-  | .group (.label β) => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (0, β))
+  | .group (.label β) => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd ⟨0, β⟩)
   | .group (.op ℓ₁ ℓ₂ c₁ c₂) => do
     let K₁ ← OracleComp.query (spec := OmdlPrimSpec k q) (.inv ℓ₁)
     let K₂ ← OracleComp.query (spec := OmdlPrimSpec k q) (.inv ℓ₂)
@@ -533,7 +469,7 @@ public noncomputable def omdlPrimGame
     (D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)) :
     OracleComp (OmdlPrimSpec k q) (Fin k → ZMod q) := do
   let u ← tabulateM (R := ZMod q)
-    (fun o => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (omdlStartKey o)))
+    (fun o => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (affStartKey o)))
     (Finset.univ : Finset (Option (Fin k))).toList
   OracleComp.interpret omdlToPrim (D (u none) fun i => u (some i))
 
@@ -543,7 +479,7 @@ private noncomputable def omdlPermGame (x : Fin k → ZMod q)
     OracleComp (RandomPermutation.PermOracleSpec (ZMod q)) (Fin k → ZMod q) := do
   let u ← tabulateM (R := ZMod q)
     (fun o => OracleComp.query (spec := RandomPermutation.PermOracleSpec (ZMod q))
-      (.forward (omdlStartVal x o)))
+      (.forward (affStartVal x o)))
     (Finset.univ : Finset (Option (Fin k))).toList
   OracleComp.interpret omdlToPerm (D (u none) fun i => u (some i))
 
@@ -556,15 +492,15 @@ public theorem isCostBounded_tab_omdlPrimGame {qG qD : ℕ}
       OracleComp.IsCostBounded omdlPrimTabCost (OracleComp.query (spec := OmdlPrimSpec k q) p)
         (omdlPrimTabCost p) := OracleComp.IsCostBounded.query p
   have htab_init := isCostBounded_tabulateM (cost := omdlPrimTabCost) (c := 1) (R := ZMod q)
-    (act := fun o => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (omdlStartKey o)))
-    (fun o => hq (.fwd (omdlStartKey o))) (Finset.univ : Finset (Option (Fin k))).toList
+    (act := fun o => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (affStartKey o)))
+    (fun o => hq (.fwd (affStartKey o))) (Finset.univ : Finset (Option (Fin k))).toList
   have hstep : ∀ query : OmdlQuery q (ZMod q),
       OracleComp.IsCostBounded omdlPrimTabCost (omdlToPrim (k := k) query)
         (3 * omdlGroupCost query + omdlDlogCost query) := fun query => by
     cases query with
     | group gq => cases gq with
       | label β =>
-        exact (hq (.fwd (0, β))).mono (by simp [omdlPrimTabCost, omdlGroupCost, omdlDlogCost])
+        exact (hq (.fwd ⟨0, β⟩)).mono (by simp [omdlPrimTabCost, omdlGroupCost, omdlDlogCost])
       | op ℓ₁ ℓ₂ c₁ c₂ =>
         exact ((hq (.inv ℓ₁)).bind fun K₁ => (hq (.inv ℓ₂)).bind fun K₂ =>
           (hq (.fwd (affComb c₁ K₁ c₂ K₂))).bind_pure).mono
@@ -589,14 +525,14 @@ public theorem isCostBounded_dlog_omdlPrimGame {qD : ℕ}
       OracleComp.IsCostBounded omdlPrimDlogCost (OracleComp.query (spec := OmdlPrimSpec k q) p)
         (omdlPrimDlogCost p) := OracleComp.IsCostBounded.query p
   have htab_init := isCostBounded_tabulateM (cost := omdlPrimDlogCost) (c := 0) (R := ZMod q)
-    (act := fun o => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (omdlStartKey o)))
-    (fun o => hq (.fwd (omdlStartKey o))) (Finset.univ : Finset (Option (Fin k))).toList
+    (act := fun o => OracleComp.query (spec := OmdlPrimSpec k q) (.fwd (affStartKey o)))
+    (fun o => hq (.fwd (affStartKey o))) (Finset.univ : Finset (Option (Fin k))).toList
   have hstep : ∀ query : OmdlQuery q (ZMod q),
       OracleComp.IsCostBounded omdlPrimDlogCost (omdlToPrim (k := k) query)
         (omdlDlogCost query) := fun query => by
     cases query with
     | group gq => cases gq with
-      | label β => exact (hq (.fwd (0, β))).mono (by simp [omdlPrimDlogCost, omdlDlogCost])
+      | label β => exact (hq (.fwd ⟨0, β⟩)).mono (by simp [omdlPrimDlogCost, omdlDlogCost])
       | op ℓ₁ ℓ₂ c₁ c₂ =>
         exact ((hq (.inv ℓ₁)).bind fun K₁ => (hq (.inv ℓ₂)).bind fun K₂ =>
           (hq (.fwd (affComb c₁ K₁ c₂ K₂))).bind_pure).mono
@@ -633,9 +569,9 @@ private theorem interpret_evalPerm_omdlPermGame (σ : Equiv.Perm (ZMod q)) (x : 
   rw [omdlPermGame]
   simp only [interp_norm, pmf_norm, OracleComp.interpret_interpret, interpret_evalPerm_omdlToPerm]
   rw [interpret_tabulateM_pure (spec := RandomPermutation.PermOracleSpec (ZMod q)) (R := ZMod q) _
-    (fun o => OracleComp.query (.forward (omdlStartVal x o))) (fun o => σ (omdlStartVal x o))
+    (fun o => OracleComp.query (.forward (affStartVal x o))) (fun o => σ (affStartVal x o))
     (fun _ => by simp)]
-  simp [pmf_norm, omdlStartVal]
+  simp [pmf_norm, affStartVal]
 
 private theorem omdlRealInv_withBadFlag [NeZero q] (x : Fin k → ZMod q) (p : OmdlPrim k q)
     (s : OmdlSt k q × Bool) (hs : OmdlRealInv x s.1) (a : OmdlPrimSpec k q p)
@@ -648,27 +584,21 @@ private theorem omdlRealInv_withBadFlag [NeZero q] (x : Fin k → ZMod q) (p : O
 private theorem omdlRealStep_query_map [NeZero q] (x : Fin k → ZMod q)
     (query : OmdlQuery q (ZMod q)) (s : OmdlSt k q × Bool) (hs : OmdlRealInv x s.1) :
     ((OracleComp.interpret (withBadFlag (omdlRealStep x)) (omdlToPrim query)).run s).map
-        (fun ⟨a, st, _⟩ => (a, omdlRep x st.tab)) =
+        (fun ⟨a, st, _⟩ => (a, tableRep (affEval x) st.tab)) =
       (OracleComp.interpret RandomPermutation.answer (omdlToPerm query)).run
-        (omdlRep x s.1.tab) := by
-  let r (st : OmdlSt k q × Bool) := omdlRep x st.1.tab
+        (tableRep (affEval x) s.1.tab) := by
+  let r (st : OmdlSt k q × Bool) := tableRep (affEval x) st.1.tab
   let I (st : OmdlSt k q × Bool) : Prop := OmdlRealInv x st.1
-  have hfwd (st : OmdlSt k q × Bool) (hst : I st) (K : AffForm k q) :
-      ((withBadFlag (omdlRealStep x) (.fwd K)).run st).map (fun y => (y.1, r y.2)) =
-        (RandomPermutation.answer (.forward (affEval x K))).run (r st) := by
-    simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst,
-      Prod.map_snd, id_eq, r] using omdlRealStep_fwd_map hst K
-  have hinv (st : OmdlSt k q × Bool) (hst : I st) (ℓ : ZMod q) :
-      ((withBadFlag (omdlRealStep x) (.inv ℓ)).run st).map (fun y => (affEval x y.1, r y.2)) =
-        (RandomPermutation.answer (.inverse ℓ)).run (r st) := by
-    simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst,
-      Prod.map_snd, id_eq, r] using omdlRealStep_inv_map hst ℓ
+  have hfwd st (hst : I st) K := withBadFlag_map_state (omdlRealStep x) (.fwd K) st id
+    (tableRep (affEval x) ·.tab) (omdlRealStep_fwd_map hst K)
+  have hinv st (hst : I st) ℓ := withBadFlag_map_state (omdlRealStep x) (.inv ℓ) st (affEval x)
+    (tableRep (affEval x) ·.tab) (omdlRealStep_inv_map hst ℓ)
   cases query with
   | group gq =>
     cases gq with
     | label β =>
-      simpa only [omdlToPrim, omdlToPerm, OracleComp.interpret_query, affEval_zero_left] using
-        hfwd s hs (0, β)
+      simpa only [omdlToPrim, omdlToPerm, OracleComp.interpret_query, StateT.run, id_eq,
+        affEval_zero_left] using hfwd s hs ⟨0, β⟩
     | op ℓ₁ ℓ₂ c₁ c₂ =>
       simp only [omdlToPrim, omdlToPerm, interp_norm, Probability.PMF.monad_bind_eq_bind,
         Probability.PMF.monad_pure_eq_pure]
@@ -689,9 +619,9 @@ private theorem omdlRealStep_query_map [NeZero q] (x : Fin k → ZMod q)
 private theorem omdlReal_eq_lazy [NeZero q] (x : Fin k → ZMod q)
     (D : ZMod q → (Fin k → ZMod q) → OracleComp (OmdlOracleSpec q (ZMod q)) (Fin k → ZMod q)) :
     ((OracleComp.interpret (withBadFlag (omdlRealStep x)) (omdlPrimGame D)).run
-        (⟨[], []⟩, false)).map (fun ⟨a, st, _⟩ => (a, omdlRep x st.tab)) =
+        (⟨[], []⟩, false)).map (fun ⟨a, st, _⟩ => (a, tableRep (affEval x) st.tab)) =
       (OracleComp.interpret RandomPermutation.answer (omdlPermGame x D)).run [] := by
-  let r (st : OmdlSt k q × Bool) := omdlRep x st.1.tab
+  let r (st : OmdlSt k q × Bool) := tableRep (affEval x) st.1.tab
   let I (st : OmdlSt k q × Bool) : Prop := OmdlRealInv x st.1
   have hinv_init : I (⟨[], []⟩, false) :=
     ⟨RandomPermutation.isPartialBijection_nil, by simp [affSol_nil]⟩
@@ -701,9 +631,10 @@ private theorem omdlReal_eq_lazy [NeZero q] (x : Fin k → ZMod q)
   refine map_bind_eq_of_step (fun (t : Option (Fin k) → ZMod q) o => id (t o)) id r I
     (map_run_tabulateM _ _ _ _ id rfl r I (omdlRealInv_withBadFlag x)
       (fun o s hs => by
-        simpa only [OracleComp.interpret_query, StateT.run, withBadFlag, PMF.map_comp,
-          Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq, affEval_omdlStartKey, r] using
-          omdlRealStep_fwd_map hs (omdlStartKey o)) _ (⟨[], []⟩, false) hinv_init)
+        simpa only [OracleComp.interpret_query, StateT.run, id_eq, affEval_affStartKey, r] using
+          withBadFlag_map_state (omdlRealStep x) (.fwd (affStartKey o)) s id
+            (tableRep (affEval x) ·.tab) (omdlRealStep_fwd_map hs (affStartKey o)))
+      _ (⟨[], []⟩, false) hinv_init)
     (hinv _ _ hinv_init) _ _ fun u s₁ hs₁ => ?_
   rw [OracleComp.interpret_interpret, OracleComp.interpret_interpret]
   exact OracleComp.run_interpret_map_state_of_invariant _ _ r I

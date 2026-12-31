@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.GGMOneMore.GapDH.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Crypto.Models.GGMOneMore.Core
+import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Tactic.PMFSwap
