@@ -211,6 +211,27 @@ theorem dhMulti_corrupt_typedPush_indistinguishableWithin
 
 /-! ### 2. Pointwise DDH advantage bounds and `Game.IndistinguishableWithin` transfers -/
 
+private theorem toNNReal_tsum_invOrder (F : PrimeOrderGroupFamily) (p : PMF F.Desc) :
+    (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹).toNNReal =
+      ∑' d : F.Desc, (p d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
+  have hle : (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹) ≤ 1 :=
+    (tsum_le_tsum (fun d =>
+      mul_le_of_le_one_right' (ENNReal.inv_le_one.mpr (Nat.one_le_cast.mpr
+        (F.prime_order d).one_lt.le)))).trans_eq p.tsum_coe
+  have hne : (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹) ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top hle
+  have hterm : ∀ d : F.Desc,
+      (((p d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) =
+        p d * (F.order d : ℝ≥0∞)⁻¹ := fun d => by
+    rw [ENNReal.coe_mul, ENNReal.coe_toNNReal (p.apply_ne_top d),
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero), ENNReal.coe_natCast]
+  have hsum : Summable fun d : F.Desc => (p d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
+    rw [← ENNReal.tsum_coe_ne_top_iff_summable]
+    simpa only [hterm] using hne
+  apply ENNReal.coe_injective
+  rw [ENNReal.coe_toNNReal hne, ENNReal.coe_tsum hsum]
+  exact tsum_congr fun d => (hterm d).symm
+
 /-- Pointwise concrete factor-`1` DDH reduction bound for all-honest (`C = ∅`) multi-session DHKE
 with `dummyAdversary` and `dhMultiSim F SID` in `ucTypedPushSystem`. -/
 theorem advantage_dhMulti_dummy_typedPush_le_of_queryBounded
@@ -232,10 +253,11 @@ theorem advantage_dhMulti_dummy_typedPush_le_of_queryBounded
       Game.advantage
         (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval) D κ)
         (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval) D κ) +
-        (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+        (∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) +
         (10 * (Q κ + 1) : ℝ≥0) / 2 ^ κ := by
   intro dummy D
-  rw [eval_exec_ucTypedPushSystem (dhMultiReal F gen SID) dummy ∅ Z κ aux hZ
+  rw [← toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily (gen κ).eval,
+    eval_exec_ucTypedPushSystem (dhMultiReal F gen SID) dummy ∅ Z κ aux hZ
       (Machine.isExtQueryBounded_id _) hfuelR,
     eval_exec_ucTypedPushSystem (fkeGroupMulti F gen SID).toProtocol (dhMultiSim F SID) ∅ Z κ aux
       hZ (dhMultiSim_isExtQueryBounded_three F SID κ ∅) hfuelI]
@@ -266,10 +288,11 @@ theorem advantage_dhMulti_typedPush_le_of_queryBounded
       Game.advantage
         (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval) D κ)
         (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval) D κ) +
-        (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+        (∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) +
         (10 * (Q κ + 1) : ℝ≥0) / 2 ^ κ := by
   intro D
-  rw [eval_exec_ucTypedPushSystem (dhMultiReal F gen SID) A ∅ Z κ aux hZ hA hfuelR,
+  rw [← toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily (gen κ).eval,
+    eval_exec_ucTypedPushSystem (dhMultiReal F gen SID) A ∅ Z κ aux hZ hA hfuelR,
     eval_exec_ucTypedPushSystem (fkeGroupMulti F gen SID).toProtocol
       (compSim (dhMultiSim F SID) A) ∅ Z κ aux hZ
       (hA.comp (dhMultiSim_isExtQueryBounded_three F SID κ ∅)) hfuelI]
@@ -306,15 +329,16 @@ theorem dhMulti_dummy_typedPush_indistinguishableWithin_of_ddh_of_reduction_with
       WithinUC
       (fun κ r =>
         εDDH κ (mapRes κ r) +
-          (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          (10 * (qZ κ r + 1) : ℝ≥0) / 2 ^ κ) :=
-  ucTypedPushGame_indistinguishableWithin
-    (dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within F gen SID qZ mapRes
-      (fun κ r test hw _ => hQ κ r test hw) hDDH hMap)
-    (fun κ r test hw => ⟨qZ κ r, 1, hQ κ r test hw, Machine.isExtQueryBounded_id _,
-      hfuelR κ r test hw⟩)
-    (fun κ r test hw => ⟨qZ κ r, _, hQ κ r test hw, dhMultiSim_isExtQueryBounded F SID κ _,
-      hfuelI κ r test hw⟩)
+          (∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) +
+          (10 * (qZ κ r + 1) : ℝ≥0) / 2 ^ κ) := by
+  simpa only [toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily] using
+    ucTypedPushGame_indistinguishableWithin
+      (dhMulti_dummy_indistinguishableWithin_of_ddh_of_reduction_within F gen SID qZ mapRes
+        (fun κ r test hw _ => hQ κ r test hw) hDDH hMap)
+      (fun κ r test hw => ⟨qZ κ r, 1, hQ κ r test hw, Machine.isExtQueryBounded_id _,
+        hfuelR κ r test hw⟩)
+      (fun κ r test hw => ⟨qZ κ r, _, hQ κ r test hw, dhMultiSim_isExtQueryBounded F SID κ _,
+        hfuelI κ r test hw⟩)
 
 /-- Conditional `ucTypedPushGame` transfer of
 `dhMulti_indistinguishableWithin_of_ddh_of_reduction_within` (retains `Machine.IsBounded (qA κ)`,
@@ -350,18 +374,19 @@ theorem dhMulti_typedPush_indistinguishableWithin_of_ddh_of_reduction_within
       WithinUC
       (fun κ r =>
         εDDH κ (mapRes κ r) +
-          (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-          (10 * (ucAbsorbBound (qZ κ r) (qA κ) + 1) : ℝ≥0) / 2 ^ κ) :=
-  ucTypedPushGame_indistinguishableWithin
-    (dhMulti_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A (fun κ => hA κ ∅)
-      qZ mapRes (fun κ r test hw _ => hQ κ r test hw) hDDH hMap)
-    (fun κ r test hw => ⟨qZ κ r, qA κ,
-      machineWithinCalls_imp_queries (D := fun k => test.env k test.aux) (hQ κ r test hw),
-      (hA κ _).isExtQueryBounded, hfuelR κ r test hw⟩)
-    (fun κ r test hw => ⟨qZ κ r, _,
-      machineWithinCalls_imp_queries (D := fun k => test.env k test.aux) (hQ κ r test hw),
-      (hA κ _).isExtQueryBounded.comp (dhMultiSim_isExtQueryBounded F SID κ _),
-      hfuelI κ r test hw⟩)
+          (∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) +
+          (10 * (ucAbsorbBound (qZ κ r) (qA κ) + 1) : ℝ≥0) / 2 ^ κ) := by
+  simpa only [toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily] using
+    ucTypedPushGame_indistinguishableWithin
+      (dhMulti_indistinguishableWithin_of_ddh_of_reduction_within F gen SID A (fun κ => hA κ ∅)
+        qZ mapRes (fun κ r test hw _ => hQ κ r test hw) hDDH hMap)
+      (fun κ r test hw => ⟨qZ κ r, qA κ,
+        machineWithinCalls_imp_queries (D := fun k => test.env k test.aux) (hQ κ r test hw),
+        (hA κ _).isExtQueryBounded, hfuelR κ r test hw⟩)
+      (fun κ r test hw => ⟨qZ κ r, _,
+        machineWithinCalls_imp_queries (D := fun k => test.env k test.aux) (hQ κ r test hw),
+        (hA κ _).isExtQueryBounded.comp (dhMultiSim_isExtQueryBounded F SID κ _),
+        hfuelI κ r test hw⟩)
 
 /-- Uniform finite-control all-honest (`C = ∅`) DDH reduction lifted into `ucTypedPushSampled`:
 hoists `(Q, B)` ahead of `gen`, `εDDH`, `κ`, query bounds, and fuel schedules from
@@ -611,7 +636,7 @@ theorem not_dhMulti_typedPush_indistinguishableWithin_ucWithinCalls
     (hq : 7 ≤ qZ) (hS : (S κ ∅).IsExtQueryBounded tS)
     (hfR : ucPullBridgeFuel 7 1 ≤ fuelR κ [])
     (hfI : ucPullBridgeFuel 7 tS ≤ fuelI κ [])
-    (hε : ε κ qZ + (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal < 1) :
+    (hε : ε κ qZ + (∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) < 1) :
     ¬ Game.IndistinguishableWithin
       (ucTypedPushGame (dhMultiReal F gen SID) (dummyAdversary 2 _ _) fuelR)
       (ucTypedPushGame (fkeGroupMulti F gen SID).toProtocol S fuelI)
@@ -667,9 +692,11 @@ theorem not_dhMulti_typedPush_indistinguishableWithin_ucWithinCalls
     rw [hs1', NNReal.coe_one] at hdiff ⊢
     have hs2r : ((ucGame (fkeGroupMulti F gen SID).toProtocol S
         ⟨∅, dhMultiKeyCheckEnv F SID sid₀ check, []⟩ κ).succProbability : ℝ) ≤
-        ((∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ) := hs2
+        ((∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) :=
+      NNReal.coe_le_coe.mpr
+        (by simpa only [toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily (gen κ).eval] using hs2)
     have hεr : (ε κ qZ : ℝ) +
-        ((∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ) < 1 := by
+        ((∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) < 1 := by
       exact_mod_cast hε
     linarith
   exact hlt.not_ge hle
@@ -788,17 +815,17 @@ private example :
   intro Zp
   refine ⟨(dhMulti_typedPush_party_fuel_sharpness demoPair demoGen Bool ∅
       (0, ⟨false, .params⟩) 2 1 []).2.2.2.2 8 8 (by decide) (by decide), ?_⟩
-  have hord : (∑' d : demoPair.Desc, (demoGen 1).eval d * (demoPair.order d : ℝ≥0∞)⁻¹).toNNReal <
-      1 := by
+  have hord :
+      (∑' d : demoPair.Desc, ((demoGen 1).eval d).toNNReal * (demoPair.order d : ℝ≥0)⁻¹) < 1 := by
     let d0 : demoPair.Desc := true
     have hpt : (demoGen 1).eval = PMF.pure d0 := ProbComp.eval_pure d0
-    have hts : (∑' d : demoPair.Desc, (demoGen 1).eval d * (demoPair.order d : ℝ≥0∞)⁻¹) =
-        (demoGen 1).eval d0 * (demoPair.order d0 : ℝ≥0∞)⁻¹ :=
+    have hts :
+        (∑' d : demoPair.Desc, ((demoGen 1).eval d).toNNReal * (demoPair.order d : ℝ≥0)⁻¹) =
+          ((demoGen 1).eval d0).toNNReal * (demoPair.order d0 : ℝ≥0)⁻¹ :=
       tsum_eq_single d0 fun b hb => by
-        rw [hpt, PMF.pure_apply_of_ne _ _ hb, zero_mul]
+        rw [hpt, PMF.pure_apply_of_ne _ _ hb, ENNReal.toNNReal_zero, zero_mul]
     have h11 : demoPair.order d0 = 11 := rfl
-    rw [hts, hpt, PMF.pure_apply_self, one_mul, h11, ENNReal.toNNReal_inv,
-      ENNReal.toNNReal_natCast]
+    rw [hts, hpt, PMF.pure_apply_self, ENNReal.toNNReal_one, one_mul, h11]
     exact show (11 : ℝ≥0)⁻¹ < 1 by norm_num
   exact not_dhMulti_typedPush_indistinguishableWithin_ucWithinCalls demoPair demoGen Bool false
     (dhMultiSim demoPair Bool) (κ := 1) (qZ := 7) (tS := 3) le_rfl
