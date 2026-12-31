@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Defs
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -280,7 +279,7 @@ private theorem quiet_runSchedEnd_le_silent (P : PlainAnonProtocol n Msg)
         exact hq
     | deliverClient idx =>
       uc_norm [stripClientSched, runAnonSched, queryAdv, PlainRouter]
-      erw [plainAnon_closeEval_net P C κ (.deliver c idx) s₁]
+      rw [plainAnon_handle_net]
       uc_norm [plainAnonNetStep, hag.1]
       exact ih hrest hag
     | otherInput j x =>
@@ -289,8 +288,7 @@ private theorem quiet_runSchedEnd_le_silent (P : PlainAnonProtocol n Msg)
         fun _ _ _ hag' => ih hrest hag'
     | deliverOther src idx =>
       uc_norm [stripClientSched, runAnonSched, queryAdv, PlainRouter]
-      erw [plainAnon_closeEval_net P C κ (.deliver src idx) s₁,
-        plainAnon_closeEval_net P C κ (.deliver src idx) s₂]
+      rw [plainAnon_handle_net, plainAnon_handle_net]
       uc_norm
       exact ih hrest (agreeOffClient_deliverOther P (hsched _ (List.mem_cons_self ..)) idx hag)
 
@@ -324,11 +322,9 @@ private theorem eval_senderEmitEnv_eq (P : PlainAnonProtocol n Msg) (C : Finset 
   uc_norm [exec_dummyAdversary, Machine.run, Machine.link, senderEmitEnv, midSchedDist,
     runSchedEnd, queryParty, queryAdv]
   refine congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun y₂ => ?_)))
-  rw [show (Machine.closeProgram (((corruptRouter C (P.toProtocol κ C)).handle
-    (.inr (.inr (.readOutbox c)))).run y₂.2)).eval =
-    PMF.pure (.inr (.outbox (y₂.2.net.outbox c)), y₂.2) from
-    plainAnon_closeEval_net P C κ (.readOutbox c) y₂.2]
-  uc_norm
+  have h := plainAnon_handle_net P C κ (.readOutbox c) y₂.2
+  rw [h]
+  uc_norm [plainAnonNetStep]
 
 /-- Single-payload silence bound: delivery probability on payload `m` is at most the `m`-independent
 silent issuer match probability plus client `c`'s packet-emission probability. -/

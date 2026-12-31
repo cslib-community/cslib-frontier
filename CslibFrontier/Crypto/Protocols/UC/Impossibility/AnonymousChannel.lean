@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.D
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel.Silence
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannelConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -117,6 +118,49 @@ private abbrev plainPermHandler (σ : Equiv.Perm (Fin (n + 1))) :
 
 /-! ### Passive traffic-analysis lower bound -/
 
+private theorem plainAnon_outbox_empty_after_permuted_sched (P : PlainAnonProtocol n Msg)
+    (C : Finset (Fin (n + 1))) (κ : ℕ) {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
+    (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
+    (s : DistributedState (n + 1) P.PartyState (PlainAnonNetState n Msg))
+    (hempty : s.net.outbox c₁ = []) :
+    ∀ u s', (u, s') ∈ (Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
+      (OracleComp.interpret (plainPermHandler (Msg := Msg) (Equiv.swap c₁ c₂))
+        (runAnonSched (Msg := Msg) c₁ sched)) s)).support →
+      s'.net.outbox c₁ = [] := by
+  induction sched generalizing s with
+  | nil =>
+    intro u s' h
+    uc_norm [runAnonSched] at h
+    cases (PMF.mem_support_pure_iff _ _).mp h
+    exact hempty
+  | cons st rest ih =>
+    intro u s' h
+    have hrest := fun st' hm => hsched st' (List.mem_cons_of_mem _ hm)
+    cases st with
+    | clientInput x =>
+      simp only [runAnonSched, queryParty, ProbOracleComp.query, OracleComp.interpret_bind,
+        OracleComp.interpret_query] at h
+      uc_norm at h
+      supp_cases h with ⟨⟨out, s₁⟩, hs₁, hs₂⟩
+      exact ih hrest s₁ ((plainAnon_outbox_preserve_party P C κ
+        ((Equiv.swap_apply_left c₁ c₂).symm ▸ hne.symm) x s out s₁ hs₁).trans hempty) u s' hs₂
+    | otherInput j x =>
+      have hst := hsched (.otherInput j x) (List.mem_cons_self ..)
+      simp only [runAnonSched, queryParty, ProbOracleComp.query, OracleComp.interpret_bind,
+        OracleComp.interpret_query] at h
+      uc_norm at h
+      supp_cases h with ⟨⟨out, s₁⟩, hs₁, hs₂⟩
+      exact ih hrest s₁ ((plainAnon_outbox_preserve_party P C κ
+        ((Equiv.swap_apply_of_ne_of_ne hst.1 hst.2).symm ▸ hst.1)
+        x s out s₁ hs₁).trans hempty) u s' hs₂
+    | deliverClient idx | deliverOther src idx =>
+      simp only [runAnonSched, queryAdv, ProbOracleComp.query, OracleComp.interpret_bind,
+        OracleComp.interpret_query] at h
+      uc_norm at h
+      rw [plainAnon_handle_net] at h
+      uc_norm at h
+      exact ih hrest _ ((plainAnon_outbox_preserve_net c₁ _ s.net).trans hempty) u s' h
+
 private theorem permute_senderEmitEnv_support_false (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
@@ -129,34 +173,24 @@ private theorem permute_senderEmitEnv_support_false (P : PlainAnonProtocol n Msg
         OracleComp.interpret (plainPermHandler (Msg := Msg) (Equiv.swap c₁ c₂))
           (runAnonSched (Msg := Msg) c₁ sched) >>= fun _ =>
         queryAdv (.inr (.readOutbox c₁)) >>= fun r =>
-          match r with
-          | .inr (.outbox pkts) => pure !pkts.isEmpty
-          | _ => pure false) := by
-    unfold permuteEnv senderEmitEnv
-    simp only [queryParty, queryAdv, ProbOracleComp.query, OracleComp.interpret_bind,
-      OracleComp.interpret_query, sumHandler]
-    refine bind_congr (m := ProbOracleComp (PlainExecSpec n Msg)) fun _ =>
+          match r with | .inr (.outbox pkts) => pure !pkts.isEmpty | _ => pure false) := by
+    simp only [permuteEnv, senderEmitEnv, queryParty, queryAdv, ProbOracleComp.query,
+      OracleComp.interpret_bind, OracleComp.interpret_query, sumHandler]
+    refine bind_congr fun _ =>
       congr (congrArg Bind.bind (congrArg (fun h => OracleComp.interpret h _)
-        (funext fun | .inl _ => rfl | .inr (.inl _) => rfl | .inr (.inr _) => rfl)))
-        (funext fun _ => bind_congr (m := ProbOracleComp (PlainExecSpec n Msg)) fun r =>
-          by rcases r with _ | (_ | _) <;> rfl)
+        (funext fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl)))
+        (funext fun _ => bind_congr (fun r => by rcases r with _ | (_ | _) <;> rfl))
   rw [exec_dummyAdversary, hperm] at hb
   uc_norm [Machine.run, Machine.link, queryParty, queryAdv] at hb
-  supp_cases hb with ⟨s₀, hs₀, ⟨out₁, s₁⟩, hs₁, ⟨u, s₂⟩, hs₂, hread⟩
-  have hnet₀ : s₀.net = PlainAnonNetState.empty :=
-    (PMF.mem_support_pure_iff _ _).mp ((P.toDistributed.mem_support_init_iff κ s₀).mp hs₀).2
-  have hsw : Equiv.swap c₁ c₂ c₁ ≠ c₁ := by rw [Equiv.swap_apply_left]; exact hne.symm
-  have hem₁ : s₁.net.outbox c₁ = [] :=
-    (plainAnon_outbox_preserve_party P C κ hsw (.sendReq m) s₀ out₁ s₁ hs₁).trans
-      (by simp [hnet₀, PlainAnonNetState.empty])
-  have hem₂ : s₂.net.outbox c₁ = [] :=
-    plainAnon_outbox_empty_after_permuted_sched P C κ hne sched hsched s₁ hem₁ u s₂ hs₂
-  rcases hread with ⟨⟨r, s₃⟩, hr, ⟨b', s₄⟩, hb', rfl⟩
-  have hr' : (r, s₃) ∈ (Machine.closeEval (((corruptRouter C (P.toProtocol κ C)).handle
-      (.inr (.inr (.readOutbox c₁)))).run s₂)).support := hr
-  rw [plainAnon_closeEval_net] at hr'
-  simp only [plainAnonNetStep, hem₂] at hr'
-  cases (PMF.mem_support_pure_iff _ _).mp hr'
+  supp_cases hb with ⟨s₀, hs₀, ⟨out₁, s₁⟩, hs₁, ⟨u, s₂⟩, hs₂, ⟨r, s₃⟩, hr, ⟨b', s₄⟩, hb', rfl⟩
+  have hem₂ := plainAnon_outbox_empty_after_permuted_sched P C κ hne sched hsched s₁
+    ((plainAnon_outbox_preserve_party P C κ ((Equiv.swap_apply_left c₁ c₂).symm ▸ hne.symm)
+      (.sendReq m) s₀ out₁ s₁ hs₁).trans (by
+        simp [(PMF.mem_support_pure_iff _ _).mp ((P.toDistributed.mem_support_init_iff κ s₀).mp
+          hs₀).2, PlainAnonNetState.empty])) u s₂ hs₂
+  rw [plainAnon_handle_net P C κ (.readOutbox c₁) s₂] at hr
+  uc_norm [plainAnonNetStep, hem₂] at hr
+  cases (PMF.mem_support_pure_iff _ _).mp hr
   uc_norm at hb'
   exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hb')).1
 
@@ -169,22 +203,9 @@ theorem eval_exec_real_permute_senderEmitEnv_eq_false (P : PlainAnonProtocol n M
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
     (m : List Bool) (κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-      (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval = PMF.pure false := by
-  have h0 : (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-      (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval true = 0 := by
-    by_contra hne0
-    have htf := permute_senderEmitEnv_support_false P C hne sched hsched m κ z true
-      ((PMF.mem_support_iff _ _).mpr hne0)
-    exact absurd htf (by decide)
-  ext b
-  cases b with
-  | true =>
-    simpa only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte] using h0
-  | false =>
-    have hsum := PMF.tsum_coe (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
-      (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval
-    rw [tsum_fintype, Fintype.sum_bool, h0, zero_add] at hsum
-    simpa only [PMF.pure_apply, ↓reduceIte] using hsum
+      (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval = PMF.pure false :=
+  (PMF.map_id _).symm.trans <| Probability.PMF.map_eq_pure_iff.mpr fun b hb =>
+    permute_senderEmitEnv_support_false P C hne sched hsched m κ z b hb
 
 /-- **Passive traffic-analysis linking bound:** for any ideal `fanon` simulator `S`, any static
 corruption set `C` leaving honest clients `c1, c2` uncorrupted, and any schedule valid for
@@ -220,9 +241,15 @@ theorem emitProb_le_advantage_add (P : PlainAnonProtocol n Msg)
     (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
       (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval
   rw [hswap, Game.advantage_pure_false,
-    exec_real_senderEmitEnv_aux_indep P C sched c₁ m κ z []] at h1
+    show (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ z).eval =
+      (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ []).eval from rfl] at h1
   rw [PlainAnonProtocol.emitProb, advantage, advantage,
-    exec_real_senderEmitEnv_aux_indep P C sched c₁ m κ z [],
+    show (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ z).eval =
+      (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ []).eval from rfl,
     Game.advantage_comm
       (exec P.toProtocol (dummyAdversary (n + 1) _ _) C
         (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ z).eval,
@@ -231,7 +258,7 @@ theorem emitProb_le_advantage_add (P : PlainAnonProtocol n Msg)
 
 /-! ### Quantitative trade-offs and UC impossibility theorems -/
 
-private theorem sched_avoid_of_valid {c₁ c₂ : Fin (n + 1)} {sched : List (AnonSchedStep n)}
+theorem sched_avoid_of_valid {c₁ c₂ : Fin (n + 1)} {sched : List (AnonSchedStep n)}
     (hsched : ∀ st ∈ sched, st.Valid c₁ c₂) :
     ∀ st ∈ sched, match st with
       | .otherInput j _ => j ≠ c₁
@@ -462,7 +489,7 @@ private theorem sampled_pure_nil_eq (G : ℕ → List Bool → ProbComp Bool) (�
     Computational.sampled G (fun _ => pure []) κ = (G κ []).eval := by
   simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
 
-private theorem negligible_finset_sum {ι : Type*} (s : Finset ι)
+theorem negligible_finset_sum {ι : Type*} (s : Finset ι)
     (f : ι → ℕ → ℝ≥0) (hf : ∀ i ∈ s, Negligible (f i)) :
     Negligible (fun κ => ∑ i ∈ s, f i κ) := by
   classical

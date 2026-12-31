@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AnonymousChannel
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.ZeroError
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
@@ -63,11 +63,8 @@ Turing machine UC [Canetti2020] is claimed.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.FanonPushSimulator`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.PlainAnonPushAdversary`,
   `Cslib.Crypto.Protocols.UC.TypedPush.AnonPushEnvironment`: native push participant abbreviations.
-* `Cslib.Crypto.Protocols.UC.TypedPush.fanonPushSystem`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.plainAnonPushSystem`: three-role push systems for `fanon`
-  and `PlainAnonProtocol`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.fanonPushSystem`: three-role push system for `fanon`.
 
 ## Main results
 
@@ -93,44 +90,30 @@ Turing machine UC [Canetti2020] is claimed.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution framework context.
 -/
 
-public section
-
 namespace Cslib.Crypto.Protocols.UC.TypedPush
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open OracleComp (sumHandler)
 open scoped NNReal
 
-/-! ### Native three-role push systems for `fanon` and `PlainAnonProtocol` -/
+/-! ### Native three-role push systems for `fanon` -/
 
 section Systems
 
 /-- Native push simulator for `fanon n reqDom repDom` with control port `(Q, R)`: any
 `PushComponent` over the adversary port signature, with no `ucAdvComp` wrapper or query bound. -/
-abbrev FanonPushSimulator (n : ℕ) (Q R : Type) : Type 1 :=
+public abbrev FanonPushSimulator (n : ℕ) (Q R : Type) : Type 1 :=
   PushComponent (ucAdvSig (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR Q R)
 
-/-- Native push adversary against a `PlainAnonProtocol n Msg` with control port `(Q, R)`. -/
-abbrev PlainAnonPushAdversary (n : ℕ) (Msg Q R : Type) : Type 1 :=
-  PushComponent (ucAdvSig (n + 1) AnonInput AnonOutput
-    (PlainAnonNetQ n Msg) (PlainAnonNetR n Msg) Q R)
-
 /-- Native push environment for the `(n + 1)`-party anonymous-channel interface. -/
-abbrev AnonPushEnvironment (n : ℕ) (Q R : Type) : Type 1 :=
+public abbrev AnonPushEnvironment (n : ℕ) (Q R : Type) : Type 1 :=
   EnvComponent (ucEnvSig (n + 1) AnonInput AnonOutput Q R)
 
 /-- Three-role push system running `fanon n reqDom repDom` against a native simulator `S` and
 native environment `Z`. -/
-abbrev fanonPushSystem {Q R : Type} (n : ℕ) (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
+public abbrev fanonPushSystem {Q R : Type} (n : ℕ) (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R) (Z : AnonPushEnvironment n Q R) :=
   execSystem (ucProtoComp (fanon n reqDom repDom).toProtocol κ C) S Z
-
-/-- Three-role push system running `P.toProtocol` against a native adversary `A` and native
-environment `Z`. -/
-abbrev plainAnonPushSystem {n : ℕ} {Msg Q R : Type} (P : PlainAnonProtocol n Msg) (κ : ℕ)
-    (C : Finset (Fin (n + 1))) (A : PlainAnonPushAdversary n Msg Q R)
-    (Z : AnonPushEnvironment n Q R) :=
-  execSystem (ucProtoComp P.toProtocol κ C) A Z
 
 end Systems
 
@@ -259,49 +242,27 @@ private theorem ucProtoComp_fanon_handle_net (reqDom repDom : ℕ → List Bool 
   simp only [ucProtoComp]
   rcases rq with ⟨j, x⟩ | q
   · by_cases hj : j ∈ C
-    · have h1 : (((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).handle
-          (.inr (.inl (j, x)))).run (sP.mapClients σ)) =
-          pure (.inl (fanonOnInput reqDom repDom j x (sP.mapClients σ)).1,
-            (fanonOnInput reqDom repDom j x (sP.mapClients σ)).2) := by
-        simp only [corruptRouter_handle_inr_inl_of_mem _ _ hj, IdealFunctionality.toProtocol, fanon,
-          StateT.run, ProbOracleComp.sample_pure]
-        rfl
-      have h2 : (((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).handle
-          (.inr (.inl (j, x)))).run sP) =
-          pure (.inl (fanonOnInput reqDom repDom j x sP).1,
-            (fanonOnInput reqDom repDom j x sP).2) := by
+    · have h (s : AnonState n) : (((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).handle
+            (.inr (.inl (j, x)))).run s) =
+          pure (.inl (fanonOnInput reqDom repDom j x s).1,
+            (fanonOnInput reqDom repDom j x s).2) := by
         simp only [corruptRouter_handle_inr_inl_of_mem _ _ hj, IdealFunctionality.toProtocol, fanon,
           StateT.run, ProbOracleComp.sample_pure]
         rfl
       have hstep := fanonOnInput_client_mapClients reqDom repDom σ h0 j x sP
       rw [hfix j hj] at hstep
-      rw [h1, h2, hstep]
+      rw [h (sP.mapClients σ), h sP, hstep]
       rfl
     · simp only [corruptRouter_handle_inr_inl_of_notMem _ _ hj]
       rfl
-  · have h1 : (((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).handle
-        (.inr (.inr q))).run (sP.mapClients σ)) =
-        pure (.inr (fanonOnBackdoor q (sP.mapClients σ)).1,
-          (fanonOnBackdoor q (sP.mapClients σ)).2) := by
+  · have h (s : AnonState n) : (((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).handle
+          (.inr (.inr q))).run s) =
+        pure (.inr (fanonOnBackdoor q s).1, (fanonOnBackdoor q s).2) := by
       simp only [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fanon, StateT.run,
         ProbOracleComp.sample_pure]
       rfl
-    have h2 : (((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).handle
-        (.inr (.inr q))).run sP) =
-        pure (.inr (fanonOnBackdoor q sP).1, (fanonOnBackdoor q sP).2) := by
-      simp only [corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fanon, StateT.run,
-        ProbOracleComp.sample_pure]
-      rfl
-    rw [h1, h2, fanonOnBackdoor_mapClients σ q sP]
+    rw [h (sP.mapClients σ), h sP, fanonOnBackdoor_mapClients σ q sP]
     rfl
-
-private theorem pmf_map_fst_pair {α β γ : Type*} (p : PMF α) (f : α → β) (g : α → γ) :
-    (p.map fun a => (f a, g a)).map Prod.fst = p.bind fun a => PMF.pure (f a) := by
-  simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-
-private theorem pmf_map_snd_pair {α β γ : Type*} (p : PMF α) (f : α → β) (g : α → γ) :
-    (p.map fun a => (f a, g a)).map Prod.snd = p.bind fun a => PMF.pure (g a) := by
-  simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
 
 private def FanonPermRel (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
@@ -315,6 +276,28 @@ private def FanonPermRel (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
   x₂.2.node .adv = x₁.2.node .adv ∧
   x₂.2.node .proto = (x₁.2.node .proto).mapClients σ
 
+private theorem burstStepMatch_bind_map
+    {Node₁ Node₂ : Type} [DecidableEq Node₁] [DecidableEq Node₂]
+    {eSig₁ : PortSig} {nSig₁ : Node₁ → PortSig}
+    {eSig₂ : PortSig} {nSig₂ : Node₂ → PortSig}
+    {S₁ : TypedSystem eSig₁ nSig₁} {S₂ : TypedSystem eSig₂ nSig₂}
+    {R : SysCfg S₁ → SysCfg S₂ → Prop} {x₁ : SysCfg S₁} {x₂ : SysCfg S₂}
+    {α β : Type} (m₁ : ProbComp α) (m₂ : ProbComp β) (f : α → β)
+    (k₁ : α → SysCfg S₁) (k₂ : β → SysCfg S₂)
+    (hstep₁ : step S₁ x₁.1 x₁.2 = m₁ >>= fun y => pure (k₁ y))
+    (hstep₂ : step S₂ x₂.1 x₂.2 = m₂ >>= fun y => pure (k₂ y))
+    (hm : m₂ = f <$> m₁)
+    (hrel : ∀ y ∈ m₁.eval.support, R (k₁ y) (k₂ (f y))) :
+    BurstStepMatch 1 R x₁ x₂ := by
+  refine BurstSim.step_of_eq le_rfl R (m₁.eval.map fun y => (k₁ y, k₂ (f y))) ?_ ?_ ?_
+  · rintro _ hp
+    rcases (PMF.mem_support_map_iff _ _ _).mp hp with ⟨y, hy, rfl⟩
+    exact hrel y hy
+  · rw [hstep₁, ProbComp.eval_bind, PMF.map_comp]
+    rfl
+  · rw [hstep₂, hm, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_comp, PMF.bind_map]
+    rfl
+
 private theorem fanonPerm_step_halted (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
     (σ : Equiv.Perm (Fin (n + 1))) (Z : Environment (n + 1) AnonInput AnonOutput Q R)
@@ -327,8 +310,6 @@ private theorem fanonPerm_step_halted (reqDom repDom : ℕ → List Bool → Boo
     (hh₁ : r ∈ x₁.1.halted) :
     BurstStepMatch 1 (FanonPermRel reqDom repDom κ C S σ Z) x₁ x₂ := by
   rcases hrel with ⟨hout, hhalted, _, henv, hadv, hproto⟩
-  have ho₂ : x₂.1.output = none := hout.trans ho₁
-  have hh₂ : r ∈ x₂.1.halted := hhalted ▸ hh₁
   refine BurstSim.step_of_eq le_rfl _
     (PMF.pure (({ x₁.1 with token := .env .resume }, x₁.2),
       ({ x₂.1 with token := .env .resume }, x₂.2))) ?_ ?_ ?_
@@ -336,7 +317,8 @@ private theorem fanonPerm_step_halted (reqDom repDom : ℕ → List Bool → Boo
     cases (PMF.mem_support_pure_iff _ _).mp hp
     exact ⟨hout, hhalted, rfl, henv, hadv, hproto⟩
   · rw [step_node_of_mem_halted _ ho₁ htk₁ hh₁ x₁.2, ProbComp.eval_pure, PMF.pure_map]
-  · rw [step_node_of_mem_halted _ ho₂ htk₂ hh₂ x₂.2, ProbComp.eval_pure, PMF.pure_map]
+  · rw [step_node_of_mem_halted _ (hout.trans ho₁) htk₂ (hhalted ▸ hh₁) x₂.2, ProbComp.eval_pure,
+      PMF.pure_map]
 
 private theorem fanonPerm_step_env (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
@@ -348,43 +330,15 @@ private theorem fanonPerm_step_env (reqDom repDom : ℕ → List Bool → Bool) 
     (htk₁ : x₁.1.token = .env d) :
     BurstStepMatch 1 (FanonPermRel reqDom repDom κ C S σ Z) x₁ x₂ := by
   rcases hrel with ⟨hout, hhalted, htok, henv, hadv, hproto⟩
-  have ho₂ : x₂.1.output = none := hout.trans ho₁
   have htk₂ : x₂.1.token = .env d := by rw [htok, htk₁]; rfl
-  let S₁ := fanonPushSystem n reqDom repDom κ C S (ucEnvComp Z κ)
-  let S₂ := fanonPushSystem n reqDom repDom κ C S (ucEnvComp (permuteEnv σ Z) κ)
-  let next₁ (y : EnvOutcome (ucEnvSig (n + 1) AnonInput AnonOutput Q R) ×
-      Option (UCEnvCont (n + 1) AnonInput AnonOutput Q R)) : SysCfg S₁ :=
-    (x₁.1.stepEnv S₁.wiring y.1, { x₁.2 with env := y.2 })
-  let next₂ (y : EnvOutcome (ucEnvSig (n + 1) AnonInput AnonOutput Q R) ×
-      Option (UCEnvCont (n + 1) AnonInput AnonOutput Q R)) : SysCfg S₂ :=
-    (x₂.1.stepEnv S₂.wiring (mapEnvOutcome σ y.1), { x₂.2 with env := mapEnvCont σ y.2 })
-  refine BurstSim.step_of_eq le_rfl _
-    (((ucEnvComp Z κ).handle d x₁.2.env).eval.map fun y => (next₁ y, next₂ y)) ?_ ?_ ?_
-  · intro pair hp
-    rcases (PMF.mem_support_map_iff _ _ _).mp hp with ⟨⟨out, sE'⟩, _, rfl⟩
-    rcases out with ⟨_ | _, _⟩ | _
-    · exact ⟨hout, hhalted, rfl, rfl, hadv, hproto⟩
-    · exact ⟨hout, hhalted, rfl, rfl, hadv, hproto⟩
-    · exact ⟨rfl, hhalted, htok, rfl, hadv, hproto⟩
-  · rw [step_env S₁ ho₁ htk₁ x₁.2, ProbComp.eval_bind]
-    erw [pmf_map_fst_pair]
-    rfl
-  · rw [step_env S₂ ho₂ htk₂ x₂.2, ProbComp.eval_bind]
-    erw [pmf_map_snd_pair]
-    have hsub : ((ucEnvComp (permuteEnv σ Z) κ).handle d x₂.2.env).eval =
-        (((ucEnvComp Z κ).handle d x₁.2.env).eval).map fun y =>
-          (mapEnvOutcome σ y.1, mapEnvCont σ y.2) := by
-      rw [henv, ucEnvComp_handle_perm σ Z κ d x₁.2.env]
-      exact ProbComp.eval_map _ _
-    change (((ucEnvComp Z κ).handle d x₁.2.env).eval.bind fun y => PMF.pure (next₂ y)) =
-      ((ucEnvComp (permuteEnv σ Z) κ).handle d x₂.2.env).eval.bind _
-    rw [hsub]
-    simp only [PMF.map, ProbComp.eval_pure]
-    erw [PMF.bind_bind]
-    exact congrArg (PMF.bind _) (funext fun _ => by
-      dsimp only [Function.comp_def, next₂]
-      symm
-      erw [PMF.pure_bind])
+  refine burstStepMatch_bind_map ((ucEnvComp Z κ).handle d x₁.2.env)
+    ((ucEnvComp (permuteEnv σ Z) κ).handle d x₂.2.env)
+    (fun y => (mapEnvOutcome σ y.1, mapEnvCont σ y.2)) _ _
+    (step_env _ ho₁ htk₁ x₁.2) (step_env _ (hout.trans ho₁) htk₂ x₂.2)
+    (by rw [henv]; exact ucEnvComp_handle_perm σ Z κ d x₁.2.env) ?_
+  rintro ⟨out, sE'⟩ _
+  rcases out with ⟨_ | _, _⟩ | _ <;>
+    exact ⟨by first | exact hout | rfl, hhalted, by first | rfl | exact htok, rfl, hadv, hproto⟩
 
 private theorem fanonPerm_step_adv (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
@@ -396,47 +350,23 @@ private theorem fanonPerm_step_adv (reqDom repDom : ℕ → List Bool → Bool) 
     (htk₁ : x₁.1.token = .node .adv inp) (hh₁ : PushRole.adv ∉ x₁.1.halted) :
     BurstStepMatch 1 (FanonPermRel reqDom repDom κ C S σ Z) x₁ x₂ := by
   rcases hrel with ⟨hout, hhalted, htok, henv, hadv, hproto⟩
-  have ho₂ : x₂.1.output = none := hout.trans ho₁
   have htk₂ : x₂.1.token = .node .adv inp := by rw [htok, htk₁]; rfl
-  have hh₂ : PushRole.adv ∉ x₂.1.halted := hhalted ▸ hh₁
-  let S₁ := fanonPushSystem n reqDom repDom κ C S (ucEnvComp Z κ)
-  let S₂ := fanonPushSystem n reqDom repDom κ C S (ucEnvComp (permuteEnv σ Z) κ)
-  let next₁ (y : PushOutcome (ucAdvSig (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR Q R) ×
-      S.State) : SysCfg S₁ :=
-    (x₁.1.stepNode S₁.wiring .adv y.1, x₁.2.updateNode .adv y.2)
-  let next₂ (y : PushOutcome (ucAdvSig (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR Q R) ×
-      S.State) : SysCfg S₂ :=
-    (x₂.1.stepNode S₂.wiring .adv y.1, x₂.2.updateNode .adv y.2)
-  refine BurstSim.step_of_eq le_rfl _
-    ((S.handle inp (x₁.2.node .adv)).eval.map fun y => (next₁ y, next₂ y)) ?_ ?_ ?_
-  · intro pair hp
-    rcases (PMF.mem_support_map_iff _ _ _).mp hp with ⟨⟨out, sS'⟩, _, rfl⟩
-    have hndA : (next₂ (out, sS')).2.node .adv = (next₁ (out, sS')).2.node .adv :=
-      (SystemState.updateNode_node_self x₂.2 .adv sS').trans
-        (SystemState.updateNode_node_self x₁.2 .adv sS').symm
-    have hndP : (next₂ (out, sS')).2.node .proto =
-        ((next₁ (out, sS')).2.node .proto).mapClients σ :=
-      (SystemState.updateNode_node_ne x₂.2 (by decide : PushRole.proto ≠ .adv) sS').trans
-        (hproto.trans (congrArg (AnonState.mapClients σ)
-          (SystemState.updateNode_node_ne x₁.2 (by decide : PushRole.proto ≠ .adv) sS').symm))
-    rcases out with ⟨_ | _, m⟩ | _ | _
-    · exact ⟨hout, hhalted, rfl, henv, hndA, hndP⟩
-    · exact ⟨hout, hhalted, rfl, henv, hndA, hndP⟩
-    · exact ⟨hout, hhalted, rfl, henv, hndA, hndP⟩
-    · exact ⟨hout, by simp only [next₁, next₂, SchedulerState.stepNode, hhalted], rfl, henv,
-        hndA, hndP⟩
-  · rw [step_node_of_not_mem_halted S₁ ho₁ htk₁ hh₁ x₁.2, ProbComp.eval_bind, pmf_map_fst_pair]
-    rfl
-  · rw [step_node_of_not_mem_halted S₂ ho₂ htk₂ hh₂ x₂.2, ProbComp.eval_bind, pmf_map_snd_pair]
-    change (S.handle inp (x₁.2.node .adv)).eval.bind (fun y => PMF.pure (next₂ y)) =
-      (S.handle inp (x₂.2.node .adv)).eval.bind _
-    rw [hadv]
-    rfl
+  refine burstStepMatch_bind_map (S.handle inp (x₁.2.node .adv)) (S.handle inp (x₂.2.node .adv))
+    id _ _ (step_node_of_not_mem_halted _ ho₁ htk₁ hh₁ x₁.2)
+    (step_node_of_not_mem_halted _ (hout.trans ho₁) htk₂ (hhalted ▸ hh₁) x₂.2)
+    (by rw [hadv, id_map]) ?_
+  rintro ⟨out, sS'⟩ _
+  have hndA := (SystemState.updateNode_node_self x₂.2 .adv sS').trans
+    (SystemState.updateNode_node_self x₁.2 .adv sS').symm
+  have hndP := (SystemState.updateNode_node_ne x₂.2 (by decide : PushRole.proto ≠ .adv) sS').trans
+    (hproto.trans (congrArg (AnonState.mapClients σ)
+      (SystemState.updateNode_node_ne x₁.2 (by decide : PushRole.proto ≠ .adv) sS').symm))
+  rcases out with ⟨_ | _, m⟩ | _ | _ <;>
+    exact ⟨hout, by simp [SchedulerState.stepNode, hhalted], rfl, henv, hndA, hndP⟩
 
 private theorem fanonPerm_step_proto (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
-    (σ : Equiv.Perm (Fin (n + 1)))
-    (Z : Environment (n + 1) AnonInput AnonOutput Q R)
+    (σ : Equiv.Perm (Fin (n + 1))) (Z : Environment (n + 1) AnonInput AnonOutput Q R)
     {x₁ : SysCfg (fanonPushSystem n reqDom repDom κ C S (ucEnvComp Z κ))}
     {x₂ : SysCfg (fanonPushSystem n reqDom repDom κ C S (ucEnvComp (permuteEnv σ Z) κ))}
     (hrel : FanonPermRel reqDom repDom κ C S σ Z x₁ x₂) (ho₁ : x₁.1.output = none)
@@ -449,58 +379,21 @@ private theorem fanonPerm_step_proto (reqDom repDom : ℕ → List Bool → Bool
         (ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₁ (x₁.2.node .proto)) :
     BurstStepMatch 1 (FanonPermRel reqDom repDom κ C S σ Z) x₁ x₂ := by
   rcases hrel with ⟨hout, hhalted, _, henv, hadv, hproto⟩
-  have ho₂ : x₂.1.output = none := hout.trans ho₁
-  have hh₂ : PushRole.proto ∉ x₂.1.halted := hhalted ▸ hh₁
-  let S₁ := fanonPushSystem n reqDom repDom κ C S (ucEnvComp Z κ)
-  let S₂ := fanonPushSystem n reqDom repDom κ C S (ucEnvComp (permuteEnv σ Z) κ)
-  let next₁ (y : PushOutcome (ucProtoSig (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR) ×
-      AnonState n) : SysCfg S₁ :=
-    (x₁.1.stepNode S₁.wiring .proto y.1, x₁.2.updateNode .proto y.2)
-  let next₂ (y : PushOutcome (ucProtoSig (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR) ×
-      AnonState n) : SysCfg S₂ :=
-    (x₂.1.stepNode S₂.wiring .proto y.1, x₂.2.updateNode .proto (y.2.mapClients σ))
-  refine BurstSim.step_of_eq le_rfl _
-    (((ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₁
-      (x₁.2.node .proto)).eval.map fun y => (next₁ y, next₂ y)) ?_ ?_ ?_
-  · intro pair hp
-    rcases (PMF.mem_support_map_iff _ _ _).mp hp with ⟨⟨out, sP'⟩, _, rfl⟩
-    have hndA : (next₂ (out, sP')).2.node .adv = (next₁ (out, sP')).2.node .adv :=
-      (SystemState.updateNode_node_ne x₂.2 (by decide : PushRole.adv ≠ .proto)
-        (sP'.mapClients σ)).trans
-        (hadv.trans
-          (SystemState.updateNode_node_ne x₁.2 (by decide : PushRole.adv ≠ .proto) sP').symm)
-    have hndP : (next₂ (out, sP')).2.node .proto =
-        ((next₁ (out, sP')).2.node .proto).mapClients σ :=
-      (SystemState.updateNode_node_self x₂.2 .proto (sP'.mapClients σ)).trans
-        (congrArg (AnonState.mapClients σ) (SystemState.updateNode_node_self x₁.2 .proto sP').symm)
-    rcases out with ⟨_ | _, m⟩ | _ | _
-    · exact ⟨hout, hhalted, rfl, henv, hndA, hndP⟩
-    · exact ⟨hout, hhalted, rfl, henv, hndA, hndP⟩
-    · exact ⟨hout, hhalted, rfl, henv, hndA, hndP⟩
-    · exact ⟨hout, by simp only [next₁, next₂, SchedulerState.stepNode, hhalted], rfl, henv,
-        hndA, hndP⟩
-  · rw [step_node_of_not_mem_halted S₁ ho₁ htk₁ hh₁ x₁.2, ProbComp.eval_bind]
-    erw [pmf_map_fst_pair]
-    rfl
-  · rw [step_node_of_not_mem_halted S₂ ho₂ htk₂ hh₂ x₂.2, ProbComp.eval_bind]
-    erw [pmf_map_snd_pair]
-    have hsub : ((ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₂
-        (x₂.2.node .proto)).eval =
-        (((ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₁
-          (x₁.2.node .proto)).eval).map fun y => (y.1, y.2.mapClients σ) := by
-      rw [hproto, hhandle]
-      exact ProbComp.eval_map _ _
-    change (((ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₁
-      (x₁.2.node .proto)).eval).bind (fun y => PMF.pure (next₂ y)) =
-      (((ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₂
-        (x₂.2.node .proto)).eval).bind _
-    rw [hsub]
-    simp only [PMF.map, ProbComp.eval_pure]
-    erw [PMF.bind_bind]
-    exact congrArg (PMF.bind _) (funext fun _ => by
-      dsimp only [Function.comp_def, next₂]
-      symm
-      erw [PMF.pure_bind])
+  refine burstStepMatch_bind_map
+    ((ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₁ (x₁.2.node .proto))
+    ((ucProtoComp (fanon n reqDom repDom).toProtocol κ C).handle inp₂ (x₂.2.node .proto))
+    (fun y => (y.1, y.2.mapClients σ)) _ _
+    (step_node_of_not_mem_halted _ ho₁ htk₁ hh₁ x₁.2)
+    (step_node_of_not_mem_halted _ (hout.trans ho₁) htk₂ (hhalted ▸ hh₁) x₂.2)
+    (by rw [hproto]; exact hhandle) ?_
+  rintro ⟨out, sP'⟩ _
+  have hndA := (SystemState.updateNode_node_ne x₂.2 (by decide : PushRole.adv ≠ .proto)
+    (sP'.mapClients σ)).trans (hadv.trans
+      (SystemState.updateNode_node_ne x₁.2 (by decide : PushRole.adv ≠ .proto) sP').symm)
+  have hndP := (SystemState.updateNode_node_self x₂.2 .proto (sP'.mapClients σ)).trans
+    (congrArg (AnonState.mapClients σ) (SystemState.updateNode_node_self x₁.2 .proto sP').symm)
+  rcases out with ⟨_ | _, m⟩ | _ | _ <;>
+    exact ⟨hout, by simp [SchedulerState.stepNode, hhalted], rfl, henv, hndA, hndP⟩
 
 private def fanonPermBurstSim (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
@@ -541,7 +434,7 @@ private def fanonPermBurstSim (reqDom repDom : ℕ → List Bool → Bool) (κ :
 simulator `S`, every client permutation `sigma` fixing issuer `0` and `C`, every embedded
 environment `Z`, and every step budget `fuel`, the `Option Bool` run law of `fanonPushSystem` is
 identical under `permuteEnv sigma Z`. -/
-theorem eval_run_fanonPushSystem_permuteEnv (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
+public theorem eval_run_fanonPushSystem_permuteEnv (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
     (σ : Equiv.Perm (Fin (n + 1))) (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
     (Z : Environment (n + 1) AnonInput AnonOutput Q R) (aux : List Bool) (fuel : ℕ) :
@@ -572,7 +465,7 @@ theorem eval_run_fanonPushSystem_permuteEnv (reqDom repDom : ℕ → List Bool �
 /-- **Exact push-native client-permutation invariance (`exec` / `typedPushGame`):** for every native
 `PushComponent` simulator `S` and every step budget `fuel`, `typedPushGame` of `fanonPushSystem`
 is invariant under `permuteEnv sigma Z`. -/
-theorem eval_exec_fanonPushSystem_permuteEnv (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
+public theorem eval_exec_fanonPushSystem_permuteEnv (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (C : Finset (Fin (n + 1))) (S : FanonPushSimulator n Q R)
     (σ : Equiv.Perm (Fin (n + 1))) (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
     (Z : Environment (n + 1) AnonInput AnonOutput Q R) (aux : List Bool) (fuel : ℕ) :
@@ -584,7 +477,7 @@ theorem eval_exec_fanonPushSystem_permuteEnv (reqDom repDom : ℕ → List Bool 
 
 /-- Concrete `0`-error push-native client-permutation indistinguishability of `fanon` against
 every native `PushComponent` simulator `S` across arbitrary `{Resource : Type*}` and `Within`. -/
-theorem fanonPushSystem_clientPerm_indistinguishableWithin
+public theorem fanonPushSystem_clientPerm_indistinguishableWithin
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1)))
     (S : ℕ → FanonPushSimulator n Q R) (fuel : ℕ → List Bool → ℕ)
     (σ : Equiv.Perm (Fin (n + 1))) (h0 : σ 0 = 0) (hfix : ∀ i ∈ C, σ i = i)
@@ -608,25 +501,17 @@ section PushImpossibility
 
 variable {n : ℕ} {Msg : Type}
 
-private theorem extQueryBounded_of_total {ι α : Type} {spec : ι → Type}
-    {prog : ProbOracleComp spec α} {b : ℕ} (h : OracleComp.IsQueryBounded prog b) :
-    ProbOracleComp.IsQueryBounded prog b := by
-  induction h with
-  | pure a m => exact .pure a m
-  | liftBind u cont m _ ih =>
-    rcases u with k | q
-    · exact (OracleComp.IsCostBounded.liftBind (Sum.inl k) cont m ih).mono (by simp)
-    · exact OracleComp.IsCostBounded.liftBind (Sum.inr q) cont m ih
-
 /-- `senderEmitEnv sched c m` makes at most `sched.length + 2` external queries. -/
-theorem extQueryBounded_senderEmitEnv (sched : List (AnonSchedStep n)) (c : Fin (n + 1))
+public theorem extQueryBounded_senderEmitEnv (sched : List (AnonSchedStep n)) (c : Fin (n + 1))
     (m : List Bool) (κ : ℕ) (z : List Bool) :
     ProbOracleComp.IsQueryBounded (senderEmitEnv (Msg := Msg) sched c m κ z) (sched.length + 2) :=
-  extQueryBounded_of_total (isQueryBounded_senderEmitEnv (Msg := Msg) sched c m κ z)
+  (isQueryBounded_senderEmitEnv (Msg := Msg) sched c m κ z).of_le fun
+    | .inl _ => Nat.zero_le 1
+    | .inr _ => le_rfl
 
 /-- Real-world typed-push execution law for `senderEmitEnv` against `dummyAdversary`: matches
 `UC.exec` once `fuel >= ucPullBridgeFuel (sched.length + 2) 1`. -/
-theorem eval_exec_plainAnonPush_senderEmitEnv (P : PlainAnonProtocol n Msg)
+public theorem eval_exec_plainAnonPush_senderEmitEnv (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) (sched : List (AnonSchedStep n)) (c : Fin (n + 1)) (m : List Bool)
     (κ : ℕ) (aux : List Bool) {fuel : ℕ}
     (hfuel : ucPullBridgeFuel (sched.length + 2) 1 ≤ fuel) :
@@ -636,11 +521,10 @@ theorem eval_exec_plainAnonPush_senderEmitEnv (P : PlainAnonProtocol n Msg)
       (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C (senderEmitEnv sched c m) κ aux).eval :=
   eval_exec_ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
     (senderEmitEnv sched c m) κ aux (extQueryBounded_senderEmitEnv sched c m κ aux)
-    (fun q s => extQueryBounded_of_total ((Machine.isBounded_id _).2 q s))
-    hfuel
+    (Machine.isExtQueryBounded_id _) hfuel
 
 /-- Swapped-client real-world typed-push law: outputs `PMF.pure false` at **every** `fuel : N`. -/
-theorem eval_exec_plainAnonPush_permute_senderEmitEnv_eq_false (P : PlainAnonProtocol n Msg)
+public theorem eval_exec_plainAnonPush_permute_senderEmitEnv_eq_false (P : PlainAnonProtocol n Msg)
     (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
     (sched : List (AnonSchedStep n)) (hsched : ∀ st ∈ sched, st.Valid c₁ c₂)
     (m : List Bool) (κ : ℕ) (aux : List Bool) (fuel : ℕ) :
@@ -656,7 +540,7 @@ theorem eval_exec_plainAnonPush_permute_senderEmitEnv_eq_false (P : PlainAnonPro
 every ideal step budget `fuelS : N`, and every real step budget
 `fuelR >= ucPullBridgeFuel (sched.length + 2) 1`, `P.emitProb` is bounded by the sum of push
 distinguishing advantages on `senderEmitEnv` and its `c1 <-> c2` swap. -/
-theorem emitProb_le_typedPush_advantage_add (P : PlainAnonProtocol n Msg)
+public theorem emitProb_le_typedPush_advantage_add (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool)
     (S : FanonPushSimulator n
       (RoutedNetQ (n + 1) AnonInput (PlainAnonNetQ n Msg))
@@ -703,29 +587,23 @@ theorem emitProb_le_typedPush_advantage_add (P : PlainAnonProtocol n Msg)
       (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
         (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ m)) κ) aux fuelR)
   rw [hswap, Game.advantage_pure_false, hreal,
-    exec_real_senderEmitEnv_aux_indep P C sched c₁ m κ aux []] at htri
+    show (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ aux).eval =
+      (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ []).eval from rfl] at htri
   rw [PlainAnonProtocol.emitProb, hreal,
-    exec_real_senderEmitEnv_aux_indep P C sched c₁ m κ aux [],
+    show (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ aux).eval =
+      (UC.exec P.toProtocol (dummyAdversary (n + 1) _ _) C
+        (senderEmitEnv sched c₁ m) κ []).eval from rfl,
     Game.advantage_comm (typedPushGame (ucTypedPushSystem P.toProtocol _ C _ κ) aux fuelR),
     hideal, hswap]
   exact htri
 
-private theorem sched_avoid_of_valid_push {c₁ c₂ : Fin (n + 1)} {sched : List (AnonSchedStep n)}
-    (hsched : ∀ st ∈ sched, st.Valid c₁ c₂) :
-    ∀ st ∈ sched, match st with
-      | .otherInput j _ => j ≠ c₁
-      | .deliverOther src _ => src ≠ c₁
-      | _ => True := fun st hm => by
-  have h := hsched st hm
-  cases st with
-  | clientInput _ | deliverClient _ => trivial
-  | otherInput _ _ => exact h.1
-  | deliverOther _ _ => exact h
-
 /-- **Push-native quantitative completeness-vs-unlinkability trade-off (`k` payloads):** against
 every native `PushComponent` simulator `S`, every ideal fuel `fuelS`, and every real fuel
 `fuelR >= ucPullBridgeFuel (sched.length + 2) 1`. -/
-theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProtocol n Msg)
+public theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool)
     (S : FanonPushSimulator n
       (RoutedNetQ (n + 1) AnonInput (PlainAnonNetQ n Msg))
@@ -753,14 +631,14 @@ theorem deliverProb_sum_le_one_add_typedPush_advantage (P : PlainAnonProtocol n 
             (fanonPushSystem n reqDom repDom κ C S
               (ucEnvComp (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) κ))
             aux fuelS)) :=
-  (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched (sched_avoid_of_valid_push hsched)
+  (deliverProb_sum_le_one_add_emitProb P C κ hc₁0 sched (sched_avoid_of_valid hsched)
     hinj).trans <|
     add_le_add le_rfl (Finset.sum_le_sum fun j _ =>
       emitProb_le_typedPush_advantage_add P reqDom repDom S C hc₁0 hc₂0 hne hc₁C hc₂C sched hsched
         (m j) κ aux fuelS hfuelR)
 
 /-- Two-payload specialization of `deliverProb_sum_le_one_add_typedPush_advantage`. -/
-theorem deliverProb_add_le_one_add_typedPush_advantage (P : PlainAnonProtocol n Msg)
+public theorem deliverProb_add_le_one_add_typedPush_advantage (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool)
     (S : FanonPushSimulator n
       (RoutedNetQ (n + 1) AnonInput (PlainAnonNetQ n Msg))
@@ -814,8 +692,8 @@ theorem deliverProb_add_le_one_add_typedPush_advantage (P : PlainAnonProtocol n 
 /-- **Concrete push-native `Game.IndistinguishableWithin` refutation:** against every native push
 simulator `S`, every ideal fuel schedule `fuelS`, and every real fuel `fuelR >= ucPullBridgeFuel
 (sched.length + 2) 1`, whenever `1 + 2 * k * eps kappa r < sum_j deliverProb`. -/
-theorem not_plainAnon_fanon_typedPush_indistinguishableWithin_lt (P : PlainAnonProtocol n Msg)
-    (reqDom repDom : ℕ → List Bool → Bool)
+public theorem not_plainAnon_fanon_typedPush_indistinguishableWithin_lt
+    (P : PlainAnonProtocol n Msg) (reqDom repDom : ℕ → List Bool → Bool)
     (S : ℕ → FanonPushSimulator n
       (RoutedNetQ (n + 1) AnonInput (PlainAnonNetQ n Msg))
       (RoutedNetR AnonOutput (PlainAnonNetR n Msg)))
@@ -855,26 +733,12 @@ theorem not_plainAnon_fanon_typedPush_indistinguishableWithin_lt (P : PlainAnonP
         simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
         ring
 
-private theorem negligible_finset_sum_push {ι : Type*} (s : Finset ι)
-    (f : ι → ℕ → ℝ≥0) (hf : ∀ i ∈ s, Negligible (f i)) :
-    Negligible (fun κ => ∑ i ∈ s, f i κ) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    simpa only [Finset.sum_empty] using (show Negligible (fun _ => 0) from fun _ => by simp)
-  | @insert a s ha ih =>
-    have hsum : (fun κ => ∑ i ∈ insert a s, f i κ) = fun κ => f a κ + ∑ i ∈ s, f i κ :=
-      funext fun κ => Finset.sum_insert ha
-    rw [hsum]
-    exact (hf a (Finset.mem_insert_self a s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
-
 /-- **Asymptotic push-native impossibility of realizing `fanon` (per-`(C, Z)` quantifier order):**
 no native `PushComponent` simulator family `S` (with arbitrary ideal fuel schedule `fuelS`) can
 simulate `dummyAdversary` against `P` in `UC.TypedPush` with per-environment negligible error once
 `P`'s single-active-client completeness across `k` distinct payloads eventually exceeds `1 + c`
 (`c > 0`). -/
-theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
+public theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
     (reqDom repDom : ℕ → List Bool → Bool) (C : Finset (Fin (n + 1))) {c₁ c₂ : Fin (n + 1)}
     (hc₁0 : c₁ ≠ 0) (hc₂0 : c₂ ≠ 0) (hne : c₁ ≠ c₂)
     (hc₁C : c₁ ∉ C) (hc₂C : c₂ ∉ C)
@@ -885,7 +749,7 @@ theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
     ¬ ∃ (S : ℕ → Finset (Fin (n + 1)) → FanonPushSimulator n
           (RoutedNetQ (n + 1) AnonInput (PlainAnonNetQ n Msg))
           (RoutedNetR AnonOutput (PlainAnonNetR n Msg)))
-        (fuelS : ℕ → List Bool → ℕ),
+        (fuelS : Finset (Fin (n + 1)) → Polynomial ℕ → ℕ → List Bool → ℕ → ℕ),
         ∀ (C' : Finset (Fin (n + 1)))
           (Z : Environment (n + 1) AnonInput AnonOutput
             (RoutedNetQ (n + 1) AnonInput (PlainAnonNetQ n Msg))
@@ -899,8 +763,10 @@ theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
                   (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C' Z κ) z fuelR)
                 (typedPushGame
                   (fanonPushSystem n reqDom repDom κ C' (S κ C') (ucEnvComp Z κ)) z
-                  (fuelS κ z)) ≤ ν κ := by
+                  (fuelS C' pZ κ z fuelR)) ≤ ν κ := by
   rintro ⟨S, fuelS, hsim⟩
+  let fS (κ : ℕ) := fuelS C (Polynomial.C (sched.length + 2)) κ []
+    (ucPullBridgeFuel (sched.length + 2) 1)
   have hex : ∀ j : Fin k, ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
       ∀ κ,
         Game.advantage
@@ -909,7 +775,7 @@ theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
               (senderEmitEnv sched c₁ (m j)) κ) [] (ucPullBridgeFuel (sched.length + 2) 1))
           (typedPushGame
             (fanonPushSystem n reqDom repDom κ C (S κ C)
-              (ucEnvComp (senderEmitEnv sched c₁ (m j)) κ)) [] (fuelS κ [])) +
+              (ucEnvComp (senderEmitEnv sched c₁ (m j)) κ)) [] (fS κ)) +
         Game.advantage
           (typedPushGame
             (ucTypedPushSystem P.toProtocol (dummyAdversary (n + 1) _ _) C
@@ -918,7 +784,7 @@ theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
           (typedPushGame
             (fanonPushSystem n reqDom repDom κ C (S κ C)
               (ucEnvComp (permuteEnv (Equiv.swap c₁ c₂) (senderEmitEnv sched c₁ (m j))) κ)) []
-            (fuelS κ [])) ≤ ν κ := by
+            (fS κ)) ≤ ν κ := by
     intro j
     obtain ⟨ν₁, hν₁_neg, hν₁⟩ := hsim C _ _ (senderEmitEnv_polyBounded sched c₁ (m j))
     obtain ⟨ν₂, hν₂_neg, hν₂⟩ := hsim C _ _
@@ -928,14 +794,14 @@ theorem not_typedPush_realizes_fanon (P : PlainAnonProtocol n Msg)
       (hν₂ κ [] (by simp only [Polynomial.eval_C, le_rfl]))⟩
   choose ν hν_neg hν_le using hex
   have hsum_neg : Negligible (fun κ => ∑ j : Fin k, ν j κ) :=
-    negligible_finset_sum_push Finset.univ ν fun j _ => hν_neg j
+    negligible_finset_sum Finset.univ ν fun j _ => hν_neg j
   have ht : Filter.Tendsto (fun κ => ∑ j : Fin k, ν j κ) Filter.atTop (nhds 0) := by
     simpa only [pow_zero, one_mul] using hsum_neg 0
   obtain ⟨κ, hκ_comp, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
   refine not_lt_of_ge ?_ (add_lt_add_of_le_of_lt (le_refl (1 : ℝ≥0)) hκ_lt)
   exact hκ_comp.trans
     ((deliverProb_sum_le_one_add_typedPush_advantage P reqDom repDom (S κ C) C hc₁0 hc₂0 hne
-      hc₁C hc₂C sched hsched hinj κ [] (fuelS κ []) le_rfl).trans
+      hc₁C hc₂C sched hsched hinj κ [] (fS κ) le_rfl).trans
       (add_le_add le_rfl (Finset.sum_le_sum fun j _ => hν_le j κ)))
 
 end PushImpossibility
@@ -961,7 +827,7 @@ private example :
     (¬ ∃ (S : ℕ → Finset (Fin 3) → FanonPushSimulator 2
           (RoutedNetQ 3 AnonInput (PlainAnonNetQ 2 (List Bool)))
           (RoutedNetR AnonOutput (PlainAnonNetR 2 (List Bool))))
-        (fuelS : ℕ → List Bool → ℕ),
+        (fuelS : Finset (Fin 3) → Polynomial ℕ → ℕ → List Bool → ℕ → ℕ),
         ∀ (C' : Finset (Fin 3))
           (Z : Environment 3 AnonInput AnonOutput
             (RoutedNetQ 3 AnonInput (PlainAnonNetQ 2 (List Bool)))
@@ -975,7 +841,7 @@ private example :
                   (ucTypedPushSystem P.toProtocol (dummyAdversary 3 _ _) C' Z κ) z fuelR)
                 (typedPushGame
                   (fanonPushSystem 2 dom dom κ C' (S κ C') (ucEnvComp Z κ)) z
-                  (fuelS κ z)) ≤ ν κ) := by
+                  (fuelS C' pZ κ z fuelR)) ≤ ν κ) := by
   intro P dom
   have hsched : ∀ st ∈ ([.deliverClient 0] : List (AnonSchedStep 2)), st.Valid 1 2 := by
     intro st hm
