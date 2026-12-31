@@ -77,7 +77,7 @@ threshold (`κ ≥ 192`, matching `vole-mole-rs`'s `R_BYTES = 24`):
   `Cslib.Crypto.AnonymousToken.VoleIHAT.voleIhatNullifierCollision_le_of_ge_192`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.voleIhatNullifierCollision_gt_inv_pow_191`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.voleIhatNullifierCollision_128_gt`: concrete `KP800`
-  bounds and `1 ≤ κ ≤ 191` refutation.
+  bounds and `κ ≤ 191` refutation.
 -/
 
 public section
@@ -95,7 +95,7 @@ variable {Key Digest Tail State : Type}
 variable [Fintype Key] [Nonempty Key]
 variable [DecidableEq Digest]
 variable [Fintype Tail] [Nonempty Tail]
-variable [Fintype State] [Nonempty State] [DecidableEq State]
+variable [Fintype State] [DecidableEq State]
 
 /-- Nullifier-collision experiment in the ideal-permutation model: draws a uniform permutation
 `π : Equiv.Perm State` and two independent uniform keys `k₁, k₂ : Key`, and accepts iff their
@@ -120,7 +120,7 @@ private def twoFwdCheckProg (stateEquiv : State ≃ Digest × Tail) (x₁ x₂ :
   let y₂ ← OracleComp.query (.forward x₂)
   return decide ((stateEquiv y₁).1 = (stateEquiv y₂).1)
 
-omit [Nonempty Tail] [Nonempty State] in
+omit [Nonempty Tail] in
 private lemma card_fiber_erase (stateEquiv : State ≃ Digest × Tail) (y₁ : State) :
     ((Finset.univ.erase y₁).filter fun y₂ => (stateEquiv y₁).1 = (stateEquiv y₂).1).card =
       Fintype.card Tail - 1 := by
@@ -134,7 +134,6 @@ private lemma card_fiber_erase (stateEquiv : State ≃ Digest × Tail) (y₁ : S
     tauto
   rw [hset, Finset.card_erase_of_mem hmem, card_digest_fiber stateEquiv (stateEquiv y₁).1]
 
-omit [Nonempty State] in
 private lemma freshAnswers_singleton_forward {x₁ x₂ y₁ : State} :
     freshAnswers [(x₁, y₁)] (.forward x₂) = Finset.univ.erase y₁ := by
   ext y
@@ -153,6 +152,7 @@ theorem idealPermNullifierCollision_distinct
     Game.succProbability ((PMF.uniformOfFintype (Equiv.Perm State)).map fun π =>
         decide ((stateEquiv (π x₁)).1 = (stateEquiv (π x₂)).1)) =
       ((Fintype.card Tail - 1 : ℕ) : ℝ≥0) * ((Fintype.card State - 1 : ℕ) : ℝ≥0)⁻¹ := by
+  have : Nonempty State := ⟨x₁⟩
   have hState_sub : ((Fintype.card State - 1 : ℕ) : ℝ≥0) ≠ 0 :=
     Nat.cast_ne_zero.mpr (Nat.sub_pos_of_lt (Fintype.one_lt_card_iff.mpr ⟨x₁, x₂, hne⟩)).ne'
   apply ENNReal.coe_injective
@@ -222,6 +222,7 @@ theorem idealPermNullifierCollision_eq
       idealPermNullifierCollisionFormula
         (Fintype.card Key) (Fintype.card Tail) (Fintype.card State) := by
   classical
+  have : Nonempty State := Fintype.card_pos_iff.mp (by omega)
   let hit (k₁ k₂ : Key) : PMF Bool :=
     (PMF.uniformOfFintype (Equiv.Perm State)).map fun π =>
       decide ((stateEquiv (π (encode k₁))).1 = (stateEquiv (π (encode k₂))).1)
@@ -276,11 +277,13 @@ omit [Fintype Tail] [Nonempty Tail] in
 /-- **General upper bound (`|Key|⁻¹ + |Digest|⁻¹`)**: for any `stateEquiv : State ≃ Digest × Tail`
 with `2 ≤ |State|` and injective `encode : Key → State`, the ideal-permutation nullifier-collision
 probability is at most `|Key|⁻¹ + |Digest|⁻¹`. -/
-theorem idealPermNullifierCollision_le [Fintype Digest] [Nonempty Digest]
+theorem idealPermNullifierCollision_le [Fintype Digest]
     (stateEquiv : State ≃ Digest × Tail) (encode : Key → State)
     (henc : Function.Injective encode) (hState : 2 ≤ Fintype.card State) :
     (Game.succProbability (idealPermNullifierCollisionGame stateEquiv encode) : ℝ) ≤
       (Fintype.card Key : ℝ)⁻¹ + (Fintype.card Digest : ℝ)⁻¹ := by
+  have : Nonempty State := Fintype.card_pos_iff.mp (by omega)
+  have : Nonempty Digest := ⟨(stateEquiv (Classical.arbitrary State)).1⟩
   have : Finite Tail := Finite.of_injective
     (fun t : Tail => stateEquiv.symm (Classical.arbitrary Digest, t))
     fun _ _ h => (Prod.mk.inj (stateEquiv.symm.injective h)).2

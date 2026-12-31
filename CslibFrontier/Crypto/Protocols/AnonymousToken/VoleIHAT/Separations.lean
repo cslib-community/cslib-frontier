@@ -7,20 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-public import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Syntax
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
 
@@ -64,12 +54,10 @@ comments from Chris Patton; cf. [VOLEIHAT2026], [VoleMole2026], and Flamini et a
      Definition 2 games directly on `hijackAdversary`: it wins strengthened Definition 2
      (`def2StrongGame`) with probability `1` while winning original Definition 2 (`def2WeakGame`)
      with probability `0`.
-4. **Word-Level Strict Oracle-PPT Reduction Certificates:**
-   * Certifies all three Definition 3 adversary reductions (`wrapSingletonAnonAdv`,
-     `twoAnchorCompletenessAdv`, `unwrapHijackAnonAdv`) on bit-string carriers
-     (`wordMultiShowTypes`) via uniform strict oracle-PPT realizations (`wrapSingletonAnonAdvWord`,
-     `twoAnchorCompletenessAdvWord`, `unwrapHijackAnonAdvWord`) and `IsOraclePPT` / `IsOraclePPTOn`
-     theorems.
+
+Word-level strict oracle-PPT efficiency certificates, word-level Definition 3 games, and exact
+`PMF` law-equality theorems for all three Definition 3 adversary reductions live in the sibling
+module `CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.SeparationsWord`.
 
 ## Main definitions
 
@@ -87,15 +75,11 @@ comments from Chris Patton; cf. [VOLEIHAT2026], [VoleMole2026], and Flamini et a
   `Cslib.Crypto.AnonymousToken.VoleIHAT.unwrapHijackQuery`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.unwrapHijackAnonAdv`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.hijackAdversary`.
-* `Cslib.Crypto.AnonymousToken.VoleIHAT.wordMultiShowTypes`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.WordMultiShowScheme`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.wrapSingletonAnonAdvWord`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.unwrapHijackAnonAdvWord`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.twoAnchorCompletenessAdvWord`.
 
 ## Main results
 
-* `Cslib.Crypto.AnonymousToken.VoleIHAT.advantage_def3WorldGame_sabotageSingleton_eq`,
+* `Cslib.Crypto.AnonymousToken.VoleIHAT.eval_def3WorldGame_sabotageSingleton_eq`,
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.advantage_def3WorldGame_sabotageSingleton_eq`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.sabotageSingleton_honestComplete`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.sabotageSingleton_def2StrongGame_eq`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.singletonSep_counterexample`: `|P| = 1` malicious-anchor
@@ -103,15 +87,12 @@ comments from Chris Patton; cf. [VOLEIHAT2026], [VoleMole2026], and Flamini et a
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.maliciousAnchor_failure_le_of_anon_two_anchors`:
   positive `|P| ≥ 2` implication from anonymity.
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.piHijack_def1Complete`,
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.eval_def3WorldGame_piHijack_eq`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.advantage_def3WorldGame_piHijack_eq`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.piHijack_hasInjectiveMatch_of_matched`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.hijackAdversary_def2WeakGame_eq_zero`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.hijackAdversary_def2StrongGame_eq_one`: `Pi_hijack`
   honest-nullifier hijacking separation.
-* `Cslib.Crypto.AnonymousToken.VoleIHAT.isOraclePPT_wrapSingletonAnonAdvWord`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.isOraclePPT_unwrapHijackAnonAdvWord`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.isOraclePPTOn_twoAnchorCompletenessAdvWord`: uniform strict
-  oracle-PPT efficiency witnesses for all three Definition 3 adversary reductions.
 -/
 
 public section
@@ -181,16 +162,14 @@ into an adversary against `S` with the exact same output distribution for both `
     Def3Adversary T :=
   ProbOracleComp.simulate (wrapSingletonQuery isBadPK) A
 
-/-- **Zero-loss anonymity preservation of `sabotageSingleton`**: for every adversary `A`, the
-left-vs-right `def3WorldGame` distinguishing advantage under `sabotageSingleton S isBadPK` equals
-that of `wrapSingletonAnonAdv isBadPK A` under `S`. -/
-theorem advantage_def3WorldGame_sabotageSingleton_eq [DecidableEq T.PK] [DecidableEq T.Context]
-    (S : MultiShowScheme T) (isBadPK : T.PK → Bool) (A : Def3Adversary T) :
-    Experiment.advantage (def3WorldGame (sabotageSingleton S isBadPK) A false)
-        (def3WorldGame (sabotageSingleton S isBadPK) A true) =
-      Experiment.advantage (def3WorldGame S (wrapSingletonAnonAdv isBadPK A) false)
-        (def3WorldGame S (wrapSingletonAnonAdv isBadPK A) true) := by
-  have hStep (b : Bool) (q : Def3Query T) (st : Def3State T) :
+/-- Exact per-world `PMF` equality for `sabotageSingleton`: for every challenge bit `b`, the
+`def3WorldGame` output distribution under `sabotageSingleton S isBadPK` equals that of
+`wrapSingletonAnonAdv isBadPK A` under `S`. -/
+theorem eval_def3WorldGame_sabotageSingleton_eq [DecidableEq T.PK] [DecidableEq T.Context]
+    (S : MultiShowScheme T) (isBadPK : T.PK → Bool) (A : Def3Adversary T) (b : Bool) :
+    ProbComp.eval (def3WorldGame (sabotageSingleton S isBadPK) A b) =
+      ProbComp.eval (def3WorldGame S (wrapSingletonAnonAdv isBadPK A) b) := by
+  have hStep (q : Def3Query T) (st : Def3State T) :
       ProbComp.eval ((def3Oracle (sabotageSingleton S isBadPK) b q).run st) =
         ProbOracleComp.runWith (fun q' s => ProbComp.eval ((def3Oracle S b q').run s))
           (wrapSingletonQuery isBadPK q) st := by
@@ -235,15 +214,24 @@ theorem advantage_def3WorldGame_sabotageSingleton_eq [DecidableEq T.PK] [Decidab
           · simp only [ProbComp.eval_pure, PMF.pure_bind]
             cases isSabotagedSingleton isBadPK c.policy <;> rfl
       · simp [pmf_norm]
-  have hWorld (b : Bool) :
-      ProbComp.eval (def3WorldGame (sabotageSingleton S isBadPK) A b) =
-        ProbComp.eval (def3WorldGame S (wrapSingletonAnonAdv isBadPK A) b) := by
-    unfold def3WorldGame wrapSingletonAnonAdv
-    simp only [ProbComp.eval_map, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
-    congr 2
-    funext q s
-    exact hStep b q s
-  simp only [Experiment.advantage, hWorld false, hWorld true]
+  unfold def3WorldGame wrapSingletonAnonAdv
+  simp only [ProbComp.eval_map, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
+  congr 2
+  funext q s
+  exact hStep q s
+
+/-- **Zero-loss anonymity preservation of `sabotageSingleton`**: for every adversary `A`, the
+left-vs-right `def3WorldGame` distinguishing advantage under `sabotageSingleton S isBadPK` equals
+that of `wrapSingletonAnonAdv isBadPK A` under `S`. -/
+theorem advantage_def3WorldGame_sabotageSingleton_eq [DecidableEq T.PK] [DecidableEq T.Context]
+    (S : MultiShowScheme T) (isBadPK : T.PK → Bool) (A : Def3Adversary T) :
+    Experiment.advantage (def3WorldGame (sabotageSingleton S isBadPK) A false)
+        (def3WorldGame (sabotageSingleton S isBadPK) A true) =
+      Experiment.advantage (def3WorldGame S (wrapSingletonAnonAdv isBadPK A) false)
+        (def3WorldGame S (wrapSingletonAnonAdv isBadPK A) true) := by
+  simp only [Experiment.advantage,
+    eval_def3WorldGame_sabotageSingleton_eq S isBadPK A false,
+    eval_def3WorldGame_sabotageSingleton_eq S isBadPK A true]
 
 /-- If `isBadPK` never triggers on honest keys from `S.keyGen`, then `sabotageSingleton` preserves
 `HonestComplete ε_honest` identically. -/
@@ -415,7 +403,7 @@ theorem singletonSep_counterexample :
     S.HonestComplete 0 ∧
     (∀ A : Def3Adversary singletonSepTypes,
       Experiment.advantage (def3WorldGame S A false) (def3WorldGame S A true) = 0) ∧
-    Experiment.succProbability (S.maliciousAnchorFailureExp true () () () [true] () () 1 0) = 1 ∧
+    Experiment.succProbability (S.redeemFailureExp () () [true] () () () 1 0) = 1 ∧
     (∀ ε : ℝ≥0, ε < 1 → ¬ S.MaliciousAnchorComplete ε) := by
   intro S
   have hGood : ∀ kp ∈ (ProbComp.eval singletonSepBase.keyGen).support, id kp.pk = false := by
@@ -466,20 +454,20 @@ theorem singletonSep_counterexample :
         · rfl
     simp only [Experiment.advantage, def3WorldGame, hOr, Game.advantage_self]
   have hFail1 : Experiment.succProbability
-      (S.maliciousAnchorFailureExp true () () () [true] () () 1 0) = 1 := by
+      (S.redeemFailureExp () () [true] () () () 1 0) = 1 := by
     have h1 : isSabotagedSingleton (T := singletonSepTypes) id [true] = true := rfl
-    have heval : ProbComp.eval (S.maliciousAnchorFailureExp true () () () [true] () () 1 0) =
+    have heval : ProbComp.eval (S.redeemFailureExp () () [true] () () () 1 0) =
         PMF.pure true := by
-      simp [S, MultiShowScheme.maliciousAnchorFailureExp, sabotageSingleton, singletonSepBase, h1]
+      simp [S, MultiShowScheme.redeemFailureExp, sabotageSingleton, singletonSepBase, h1]
     simp [Experiment.succProbability, Game.succProbability, heval]
   refine ⟨sabotageSingleton_honestComplete singletonSepBase id hGood hBaseHon,
     fun A => (advantage_def3WorldGame_sabotageSingleton_eq singletonSepBase id A).trans
       (hBaseAnon _),
     hFail1, fun ε hε hMC => ?_⟩
-  have hle := hMC true () () () [true] () () 1 0
+  have hle := hMC true () () () () () () [true] () () 1 0
     (by simp [S, MultiShowScheme.validPolicy, validPolicyList, sabotageSingleton, singletonSepBase])
     (by simp) (by simp [S, MultiShowScheme.validBound, sabotageSingleton, singletonSepBase])
-    (by omega)
+    (by omega) (by simp [S, sabotageSingleton, singletonSepBase]) rfl
   rw [hFail1] at hle
   exact not_lt_of_ge hle hε
 
@@ -492,18 +480,18 @@ section TwoAnchorPositive
 variable {T : MultiShowTypes}
 
 /-- Explicit Definition 3 adversary testing whether the first challenge redemption verifies when
-pairing an honest anchor `(pk₀, sk₀) ← KeyGen` with a malicious anchor `(pk₁, resp₁)` inside a
-policy list `P := pk₀ :: P_rest` (`|P| ≥ 2`). -/
+pairing an honest anchor `(pk₀, sk₀) ← KeyGen` with an adaptive malicious anchor `(pk₁, malResp)`
+inside a policy list `P := pk₀ :: P_rest` (`|P| ≥ 2`). -/
 @[expose] def twoAnchorCompletenessAdv
-    (S : MultiShowScheme T) (pk₁ : T.PK) (resp₁ : T.Resp) (P_rest : List T.PK)
+    (S : MultiShowScheme T) (pk₁ : T.PK) (malResp : T.Req → T.Resp) (P_rest : List T.PK)
     (ctxIss ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ) : Def3Adversary T := do
   let _ ← ProbOracleComp.query (Def3Query.setCtxIss ctxIss)
   let kp₀ ← ProbOracleComp.sample S.keyGen
   let some req₀ ← ProbOracleComp.query (Def3Query.request false kp₀.pk) | return false
   let some resp₀ ← ProbOracleComp.sample (S.issue kp₀.sk ctxIss req₀) | return false
   let _ ← ProbOracleComp.query (Def3Query.finalize false resp₀)
-  let _ ← ProbOracleComp.query (Def3Query.request true pk₁)
-  let _ ← ProbOracleComp.query (Def3Query.finalize true resp₁)
+  let some req₁ ← ProbOracleComp.query (Def3Query.request true pk₁) | return false
+  let _ ← ProbOracleComp.query (Def3Query.finalize true (malResp req₁))
   let P := kp₀.pk :: P_rest
   let optPair ← ProbOracleComp.query (Def3Query.challenge ⟨ctr, ctr, P, ctxRed, chal, B⟩)
   match optPair with
@@ -514,18 +502,18 @@ policy list `P := pk₀ :: P_rest` (`|P| ≥ 2`). -/
     | some pf => return (S.vrfy pf P ctxIss ctxRed chal B).isNone
 
 /-- Joint experiment: generates honest `(pk₀, sk₀) ← KeyGen`, runs honest issuance for `pk₀` and
-malicious-anchor issuance `(pk₁, resp₁)`, and returns `true` iff both endorsements succeed and
-redeeming client `b` (`false` = honest, `true` = malicious) under `pk₀ :: P_rest` fails to produce
-a verifying proof. -/
+adaptive malicious-anchor issuance `(pk₁, malResp)`, and returns `true` iff both endorsements
+succeed and redeeming client `b` (`false` = honest, `true` = malicious) under `pk₀ :: P_rest`
+fails to produce a verifying proof. -/
 @[expose] def twoAnchorFailureExp [DecidableEq T.PK]
-    (S : MultiShowScheme T) (pk₁ : T.PK) (resp₁ : T.Resp) (P_rest : List T.PK)
+    (S : MultiShowScheme T) (pk₁ : T.PK) (malResp : T.Req → T.Resp) (P_rest : List T.PK)
     (ctxIss ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ) (b : Bool) : Experiment := do
   let kp₀ ← S.keyGen
   let key₀ ← S.keySample
   let some e₀ ← S.obtainAndIssue kp₀.pk kp₀.sk ctxIss key₀ | return false
   let key₁ ← S.keySample
-  let (st₁, _) ← S.request pk₁ ctxIss key₁
-  let some e₁ := S.finalize st₁ resp₁ | return false
+  let (st₁, req₁) ← S.request pk₁ ctxIss key₁
+  let some e₁ := S.finalize st₁ (malResp req₁) | return false
   let P := kp₀.pk :: P_rest
   if !(S.validPolicy P && S.validBound B && decide (ctr < B) &&
       decide (kp₀.pk ∈ P) && decide (pk₁ ∈ P)) then
@@ -536,28 +524,28 @@ a verifying proof. -/
     | none => return true
     | some pf => return (S.vrfy pf P ctxIss ctxRed chal B).isNone
 
-/-- **Positive `|P| ≥ 2` theorem**: pairing a malicious valid key `pk₁` with an honest anchor
-`pk₀ ← KeyGen` inside `P = pk₀ :: P_rest` bounds the malicious-anchor redemption failure
-probability (`twoAnchorFailureExp ... true`) by the honest redemption failure probability
+/-- **Positive `|P| ≥ 2` theorem**: pairing an adaptive malicious anchor `(pk₁, malResp)` with an
+honest anchor `pk₀ ← KeyGen` inside `P = pk₀ :: P_rest` bounds the malicious-anchor redemption
+failure probability (`twoAnchorFailureExp ... true`) by the honest redemption failure probability
 (`twoAnchorFailureExp ... false`) plus the Definition 3 left-vs-right `Experiment.advantage` of
 `twoAnchorCompletenessAdv ...` on `def3WorldGame`. -/
 theorem maliciousAnchor_failure_le_of_anon_two_anchors [DecidableEq T.PK] [DecidableEq T.Context]
-    (S : MultiShowScheme T) (pk₁ : T.PK) (hpk₁ : S.validPK pk₁ = true) (resp₁ : T.Resp)
+    (S : MultiShowScheme T) (pk₁ : T.PK) (hpk₁ : S.validPK pk₁ = true) (malResp : T.Req → T.Resp)
     (P_rest : List T.PK) (ctxIss ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ) :
     Experiment.succProbability
-        (twoAnchorFailureExp S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr true) ≤
+        (twoAnchorFailureExp S pk₁ malResp P_rest ctxIss ctxRed chal B ctr true) ≤
       Experiment.succProbability
-          (twoAnchorFailureExp S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr false) +
+          (twoAnchorFailureExp S pk₁ malResp P_rest ctxIss ctxRed chal B ctr false) +
         Experiment.advantage
           (def3WorldGame S
-            (twoAnchorCompletenessAdv S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr) false)
+            (twoAnchorCompletenessAdv S pk₁ malResp P_rest ctxIss ctxRed chal B ctr) false)
           (def3WorldGame S
-            (twoAnchorCompletenessAdv S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr) true) := by
+            (twoAnchorCompletenessAdv S pk₁ malResp P_rest ctxIss ctxRed chal B ctr) true) := by
   have hWorld (b : Bool) :
       ProbComp.eval
           (def3WorldGame S
-            (twoAnchorCompletenessAdv S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr) b) =
-        ProbComp.eval (twoAnchorFailureExp S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr b) := by
+            (twoAnchorCompletenessAdv S pk₁ malResp P_rest ctxIss ctxRed chal B ctr) b) =
+        ProbComp.eval (twoAnchorFailureExp S pk₁ malResp P_rest ctxIss ctxRed chal B ctr b) := by
     unfold def3WorldGame twoAnchorCompletenessAdv twoAnchorFailureExp MultiShowScheme.obtainAndIssue
     simp only [ProbComp.eval_map, ProbOracleComp.eval_runState, runWith_norm, pmf_norm,
       def3Oracle, Def3State.init, Def3State.client, Def3State.setClient, Def3ClientState.init]
@@ -586,7 +574,7 @@ theorem maliciousAnchor_failure_le_of_anon_two_anchors [DecidableEq T.PK] [Decid
         refine Probability.PMF.bind_congr_on_support _ _ _ fun key₁ _ => ?_
         refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨st₁, req₁⟩ _ => ?_
         simp only [runWith_norm, pmf_norm]
-        cases hfin₁ : S.finalize st₁ resp₁ with
+        cases hfin₁ : S.finalize st₁ (malResp req₁) with
         | none =>
           split_ifs <;>
             simp only [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
@@ -619,9 +607,9 @@ theorem maliciousAnchor_failure_le_of_anon_two_anchors [DecidableEq T.PK] [Decid
   rw [NNReal.coe_add, Game.coe_advantage]
   have habs := neg_le_abs
     ((Experiment.succProbability
-        (twoAnchorFailureExp S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr false) : ℝ) -
+        (twoAnchorFailureExp S pk₁ malResp P_rest ctxIss ctxRed chal B ctr false) : ℝ) -
       (Experiment.succProbability
-        (twoAnchorFailureExp S pk₁ resp₁ P_rest ctxIss ctxRed chal B ctr true) : ℝ))
+        (twoAnchorFailureExp S pk₁ malResp P_rest ctxIss ctxRed chal B ctr true) : ℝ))
   linarith
 
 end TwoAnchorPositive
@@ -738,22 +726,18 @@ theorem piHijack_def1Complete [DecidableEq T.PK] [DecidableEq T.Nullifier]
           cases pf? <;> rfl
     simpa only [Experiment.succProbability, hEq] using
       hC.honest ctxIss key Pother ctxRed chal B ctr hval hnodup hB hctr
-  · intro pk ctxIss key resp P ctxRed chal B ctr hP hmem hB hctr
+  · intro pk ctxIss key st req resp e P ctxRed chal B ctr hP hmem hB hctr hreq hfin
     have hEq :
-        ProbComp.eval ((piHijack S verifyTicket).maliciousAnchorFailureExp
-            pk ctxIss key resp P ctxRed chal B ctr) =
-          ProbComp.eval (S.maliciousAnchorFailureExp pk ctxIss key resp P ctxRed chal B ctr) := by
-      unfold MultiShowScheme.maliciousAnchorFailureExp
-      simp only [piHijack, ProbComp.eval_bind]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨st, _⟩ _ => ?_
-      cases S.finalize st resp with
-      | none => rfl
-      | some e =>
-        simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun pf? _ => ?_
-        cases pf? <;> rfl
+        ProbComp.eval ((piHijack S verifyTicket).redeemFailureExp
+            key e P ctxIss ctxRed chal B ctr) =
+          ProbComp.eval (S.redeemFailureExp key e P ctxIss ctxRed chal B ctr) := by
+      unfold MultiShowScheme.redeemFailureExp
+      simp only [piHijack, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun pf? _ => ?_
+      cases pf? <;> rfl
     simpa only [Experiment.succProbability, hEq] using
-      hC.maliciousAnchor pk ctxIss key resp P ctxRed chal B ctr hP hmem hB hctr
+      hC.maliciousAnchor pk ctxIss key st req resp e P ctxRed chal B ctr
+        hP hmem hB hctr hreq hfin
 
 /-- Single-query simulation handler mapping a Definition 3 query against `piHijack` to a query
 against `S`. -/
@@ -791,17 +775,16 @@ private lemma castDef3State_client {Ticket : Type} (st : Def3State (piHijackType
     (castDef3State st).client h = ⟨(st.client h).requested, (st.client h).finalized⟩ := by
   cases h <;> rfl
 
-/-- `piHijack` preserves Definition 3 anonymity identically (the left-vs-right `def3WorldGame`
-`Experiment.advantage` is unchanged). -/
-theorem advantage_def3WorldGame_piHijack_eq [DecidableEq T.PK] [DecidableEq T.Context]
+/-- Exact per-world `PMF` equality for `piHijack`: for every challenge bit `b`, the
+`def3WorldGame` output distribution under `piHijack S verifyTicket` equals that of
+`unwrapHijackAnonAdv A` under `S`. -/
+theorem eval_def3WorldGame_piHijack_eq [DecidableEq T.PK] [DecidableEq T.Context]
     [DecidableEq T.Nullifier] {Ticket : Type} (S : MultiShowScheme T)
     (verifyTicket : T.PK → T.Context → T.Nullifier → Ticket → Bool)
-    (A : Def3Adversary (piHijackTypes T Ticket)) :
-    Experiment.advantage (def3WorldGame (piHijack S verifyTicket) A false)
-        (def3WorldGame (piHijack S verifyTicket) A true) =
-      Experiment.advantage (def3WorldGame S (unwrapHijackAnonAdv A) false)
-        (def3WorldGame S (unwrapHijackAnonAdv A) true) := by
-  have hStep (b : Bool) (q : Def3Query (piHijackTypes T Ticket))
+    (A : Def3Adversary (piHijackTypes T Ticket)) (b : Bool) :
+    ProbComp.eval (def3WorldGame (piHijack S verifyTicket) A b) =
+      ProbComp.eval (def3WorldGame S (unwrapHijackAnonAdv A) b) := by
+  have hStep (q : Def3Query (piHijackTypes T Ticket))
       (st : Def3State (piHijackTypes T Ticket)) :
       (ProbComp.eval ((def3Oracle (piHijack S verifyTicket) b q).run st)).map
           (fun p => (p.1, castDef3State p.2)) =
@@ -866,21 +849,31 @@ theorem advantage_def3WorldGame_piHijack_eq [DecidableEq T.PK] [DecidableEq T.Co
           · cases b <;> simp [piHijack, pmf_norm]
           · simp [pmf_norm]
       · simp [pmf_norm]
-  have hWorld (b : Bool) :
-      ProbComp.eval (def3WorldGame (piHijack S verifyTicket) A b) =
-        ProbComp.eval (def3WorldGame S (unwrapHijackAnonAdv A) b) := by
-    unfold def3WorldGame unwrapHijackAnonAdv
-    simp only [ProbComp.eval_map, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
-    have hmap := ProbOracleComp.runWith_map_state
-      (fun q s => ProbComp.eval ((def3Oracle (piHijack S verifyTicket) b q).run s))
-      (fun q => ProbOracleComp.runWith (fun q' s => ProbComp.eval ((def3Oracle S b q').run s))
-        (unwrapHijackQuery q))
-      (castDef3State (T := T) (Ticket := Ticket))
-      (fun q s => hStep b q s) A Def3State.init
-    have hfst := congrArg (PMF.map Prod.fst) hmap
-    rw [PMF.map_comp] at hfst
-    exact hfst
-  simp only [Experiment.advantage, hWorld false, hWorld true]
+  unfold def3WorldGame unwrapHijackAnonAdv
+  simp only [ProbComp.eval_map, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
+  have hmap := ProbOracleComp.runWith_map_state
+    (fun q s => ProbComp.eval ((def3Oracle (piHijack S verifyTicket) b q).run s))
+    (fun q => ProbOracleComp.runWith (fun q' s => ProbComp.eval ((def3Oracle S b q').run s))
+      (unwrapHijackQuery q))
+    (castDef3State (T := T) (Ticket := Ticket))
+    (fun q s => hStep q s) A Def3State.init
+  have hfst := congrArg (PMF.map Prod.fst) hmap
+  rw [PMF.map_comp] at hfst
+  exact hfst
+
+/-- `piHijack` preserves Definition 3 anonymity identically (the left-vs-right `def3WorldGame`
+`Experiment.advantage` is unchanged). -/
+theorem advantage_def3WorldGame_piHijack_eq [DecidableEq T.PK] [DecidableEq T.Context]
+    [DecidableEq T.Nullifier] {Ticket : Type} (S : MultiShowScheme T)
+    (verifyTicket : T.PK → T.Context → T.Nullifier → Ticket → Bool)
+    (A : Def3Adversary (piHijackTypes T Ticket)) :
+    Experiment.advantage (def3WorldGame (piHijack S verifyTicket) A false)
+        (def3WorldGame (piHijack S verifyTicket) A true) =
+      Experiment.advantage (def3WorldGame S (unwrapHijackAnonAdv A) false)
+        (def3WorldGame S (unwrapHijackAnonAdv A) true) := by
+  simp only [Experiment.advantage,
+    eval_def3WorldGame_piHijack_eq S verifyTicket A false,
+    eval_def3WorldGame_piHijack_eq S verifyTicket A true]
 
 /-- Deterministic combinatorial matching step for `piHijack`: given caller-supplied matching maps
 (`isHijackIssue`, `jOf`, `ctrOf`) where every normal (`Sum.inl`) output matches an issuance index
@@ -1208,530 +1201,5 @@ private example :
 
 end PiHijackSeparation
 
-/-! ### Word-Level Strict Oracle-PPT Efficiency Certificates for Definition 3 Reductions -/
-
-section WordReductionCertificates
-
-open Turing.MultiTapeTM
-
-/-- Bit-string carrier bundle for word-level efficiency certification of Definition 3 reductions. -/
-abbrev wordMultiShowTypes : MultiShowTypes where
-  PK := List Bool
-  SK := List Bool
-  Key := List Bool
-  Context := List Bool
-  Challenge := List Bool
-  Nullifier := List Bool
-  State := List Bool
-  Req := List Bool
-  Resp := List Bool
-  Endorsement := List Bool
-  Proof := List Bool
-
-/-- Adaptive word-level Definition 3 adversary on the single `Unit` word channel. -/
-abbrev WordDef3Adversary : Type :=
-  ℕ → List Bool → FunctionOracleComp Unit Bool
-
-/-- Framed optional bit-string encoding (`encSilentOption encBits`). -/
-abbrev encWordOptBits : Option (List Bool) ↪ List Bool := encSilentOption encBits
-
-/-- Framed encoding of a Definition 3 challenge-pair reply `Option (Option Proof × Option Proof)`
-over bit-string proofs. -/
-abbrev encWordChalReply : Option (Option (List Bool) × Option (List Bool)) ↪ List Bool :=
-  encSilentOption (encProd encWordOptBits encWordOptBits)
-
-/-- Framed encoding of `(n, queryWord)` passed to reply-cap schedules (`encProd encUnary encBits`).
--/
-abbrev encCapInput : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
-
-/-- Word encoding and total decoder for `IHAT.KeyPair (List Bool) (List Bool)`. -/
-dec_structure encWordKeyPair wordKeyPairDecoder : IHAT.KeyPair (List Bool) (List Bool) where
-  pk : Decoder.bits, sk : Decoder.bits
-
-attribute [fun_prop] encWordKeyPair_pk_polyTime encWordKeyPair_sk_polyTime
-  encWordKeyPair_mk_polyTime
-
-/-- Word encoding and total decoder for `Def3Challenge wordMultiShowTypes`. -/
-dec_structure encWordDef3Challenge wordDef3ChallengeDecoder :
-    Def3Challenge wordMultiShowTypes where
-  ctr0 : Decoder.nat, ctr1 : Decoder.nat, policy : (Decoder.list Decoder.bits),
-  ctxRed : Decoder.bits, chal : Decoder.bits, bound : Decoder.nat
-
-attribute [fun_prop] encWordDef3Challenge_ctr0_polyTime encWordDef3Challenge_ctr1_polyTime
-  encWordDef3Challenge_policy_polyTime encWordDef3Challenge_ctxRed_polyTime
-  encWordDef3Challenge_chal_polyTime encWordDef3Challenge_bound_polyTime
-  encWordDef3Challenge_mk_polyTime
-
-/-- Word encoding and total decoder for `HijackProof wordMultiShowTypes (List Bool)`. -/
-dec_structure encWordHijackProof wordHijackProofDecoder :
-    HijackProof wordMultiShowTypes (List Bool) where
-  nf : Decoder.bits, ticket : Decoder.bits, honestProof : Decoder.bits,
-  honestPolicy : (Decoder.list Decoder.bits), honestChal : Decoder.bits, honestBound : Decoder.nat
-
-/-- Framed sum encoding for `piHijack` proofs (`List Bool ⊕ HijackProof ...`). -/
-abbrev encWordHijackSumProof :
-    (List Bool ⊕ HijackProof wordMultiShowTypes (List Bool)) ↪ List Bool :=
-  encSum encBits encWordHijackProof
-
-/-- Framed optional `piHijack` proof encoding. -/
-abbrev encWordOptHijackProof :
-    Option (List Bool ⊕ HijackProof wordMultiShowTypes (List Bool)) ↪ List Bool :=
-  encSilentOption encWordHijackSumProof
-
-/-- Framed `piHijack` Definition 3 challenge-pair reply encoding. -/
-abbrev encWordHijackChalReply :
-    Option (Option (List Bool ⊕ HijackProof wordMultiShowTypes (List Bool)) ×
-      Option (List Bool ⊕ HijackProof wordMultiShowTypes (List Bool))) ↪ List Bool :=
-  encSilentOption (encProd encWordOptHijackProof encWordOptHijackProof)
-
-/-- Payload tuple for a word-level Definition 3 `redeem` query. -/
-abbrev WordDef3RedeemArgs : Type :=
-  ClientId × List (List Bool) × List Bool × List Bool × ℕ × ℕ
-
-/-- Right-nested sum representation of `Def3Query wordMultiShowTypes`. -/
-abbrev WordDef3QuerySum : Type :=
-  List Bool ⊕ (ClientId × List Bool) ⊕ (ClientId × List Bool) ⊕
-    WordDef3RedeemArgs ⊕ Def3Challenge wordMultiShowTypes
-
-/-- Equivalence between `Def3Query wordMultiShowTypes` and `WordDef3QuerySum`. -/
-@[expose] def wordDef3QueryEquivSum : Def3Query wordMultiShowTypes ≃ WordDef3QuerySum where
-  toFun
-    | .setCtxIss ctx => .inl ctx
-    | .request h pk => .inr (.inl (h, pk))
-    | .finalize h resp => .inr (.inr (.inl (h, resp)))
-    | .redeem h P ctxRed chal B ctr => .inr (.inr (.inr (.inl (h, P, ctxRed, chal, B, ctr))))
-    | .challenge c => .inr (.inr (.inr (.inr c)))
-  invFun
-    | .inl ctx => .setCtxIss ctx
-    | .inr (.inl (h, pk)) => .request h pk
-    | .inr (.inr (.inl (h, resp))) => .finalize h resp
-    | .inr (.inr (.inr (.inl (h, P, ctxRed, chal, B, ctr)))) => .redeem h P ctxRed chal B ctr
-    | .inr (.inr (.inr (.inr c))) => .challenge c
-  left_inv q := by cases q <;> rfl
-  right_inv s := by
-    rcases s with _ | ⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _, _, _, _, _⟩ | _ <;> rfl
-
-/-- Framed encoding of `WordDef3RedeemArgs` (`(h, P, ctxRed, chal, B, ctr)`). -/
-abbrev encWordDef3RedeemArgs : WordDef3RedeemArgs ↪ List Bool :=
-  encProd encBool (encProd (encList encBits)
-    (encProd encBits (encProd encBits (encProd encNat encNat))))
-
-/-- Framed encoding of `WordDef3QuerySum`. -/
-abbrev encWordDef3QuerySum : WordDef3QuerySum ↪ List Bool :=
-  encSum encBits (encSum (encProd encBool encBits) (encSum (encProd encBool encBits)
-    (encSum encWordDef3RedeemArgs encWordDef3Challenge)))
-
-/-- Framed encoding of `Def3Query wordMultiShowTypes`. -/
-abbrev encWordDef3Query : Def3Query wordMultiShowTypes ↪ List Bool :=
-  encOfEquiv wordDef3QueryEquivSum encWordDef3QuerySum
-
-/-- Total decoder for `encWordDef3QuerySum`. -/
-@[expose] def wordDef3QuerySumDecoder : Decoder encWordDef3QuerySum :=
-  Decoder.sum Decoder.bits
-    (Decoder.sum (Decoder.pair Decoder.bool Decoder.bits)
-      (Decoder.sum (Decoder.pair Decoder.bool Decoder.bits)
-        (Decoder.sum
-          (Decoder.pair Decoder.bool (Decoder.pair (Decoder.list Decoder.bits)
-            (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits
-              (Decoder.pair Decoder.nat Decoder.nat)))))
-          wordDef3ChallengeDecoder)))
-
-/-- Total decoder for `encWordDef3Query`. -/
-@[expose] def wordDef3QueryDecoder : Decoder encWordDef3Query :=
-  wordDef3QuerySumDecoder.mapEquiv wordDef3QueryEquivSum
-
-/-- Total decoder for `encWordChalReply`. -/
-@[expose] def wordChalReplyDecoder : Decoder encWordChalReply :=
-  Decoder.option (Decoder.pair (Decoder.option Decoder.bits) (Decoder.option Decoder.bits))
-
-/-- Encode a dependent `def3Reply wordMultiShowTypes` value as a bit string. -/
-@[expose] def encWordDef3Reply :
-    (q : Def3Query wordMultiShowTypes) → def3Reply wordMultiShowTypes q → List Bool
-  | .setCtxIss _, b => encBool b
-  | .request _ _, r => encWordOptBits r
-  | .finalize _ _, b => encBool b
-  | .redeem _ _ _ _ _ _, r => encWordOptBits r
-  | .challenge _, r => encWordChalReply r
-
-/-- Total decoder for a dependent `def3Reply wordMultiShowTypes` value from a capped word reply. -/
-@[expose] def decWordDef3Reply :
-    (q : Def3Query wordMultiShowTypes) → List Bool → def3Reply wordMultiShowTypes q
-  | .setCtxIss _, w => Decoder.bool.decode w
-  | .request _ _, w => (Decoder.option Decoder.bits).decode w
-  | .finalize _ _, w => Decoder.bool.decode w
-  | .redeem _ _ _ _ _ _, w => (Decoder.option Decoder.bits).decode w
-  | .challenge _, w => wordChalReplyDecoder.decode w
-
-/-- Cast a bit-string `Def3Query` to `piHijackTypes wordMultiShowTypes (List Bool)`. -/
-@[expose] def castWordDef3QueryToHijack :
-    Def3Query wordMultiShowTypes → Def3Query (piHijackTypes wordMultiShowTypes (List Bool))
-  | .setCtxIss ctx => .setCtxIss ctx
-  | .request h pk => .request h pk
-  | .finalize h resp => .finalize h resp
-  | .redeem h P ctxRed chal B ctr => .redeem h P ctxRed chal B ctr
-  | .challenge c => .challenge ⟨c.ctr0, c.ctr1, c.policy, c.ctxRed, c.chal, c.bound⟩
-
-/-- Encode a dependent `def3Reply (piHijackTypes wordMultiShowTypes (List Bool))` value as a bit
-string. -/
-@[expose] def encWordHijackDef3Reply :
-    (q : Def3Query (piHijackTypes wordMultiShowTypes (List Bool))) →
-      def3Reply (piHijackTypes wordMultiShowTypes (List Bool)) q → List Bool
-  | .setCtxIss _, b => encBool b
-  | .request _ _, r => encWordOptBits r
-  | .finalize _ _, b => encBool b
-  | .redeem _ _ _ _ _ _, r => encWordOptHijackProof r
-  | .challenge _, r => encWordHijackChalReply r
-
-/-- Adapt a single-channel word program into a typed `Def3Adversary wordMultiShowTypes`. -/
-@[expose] def def3WordToTyped (A : FunctionOracleComp Unit Bool) :
-    Def3Adversary wordMultiShowTypes :=
-  ProbOracleComp.simulate
-    (fun req : Unit × List Bool =>
-      let q := wordDef3QueryDecoder.decode req.2
-      encWordDef3Reply q <$> ProbOracleComp.query q)
-    A
-
-/-- Adapt a single-channel word program into a typed `piHijack` Definition 3 adversary. -/
-@[expose] def def3HijackWordToTyped (A : FunctionOracleComp Unit Bool) :
-    Def3Adversary (piHijackTypes wordMultiShowTypes (List Bool)) :=
-  ProbOracleComp.simulate
-    (fun req : Unit × List Bool =>
-      let q := castWordDef3QueryToHijack (wordDef3QueryDecoder.decode req.2)
-      encWordHijackDef3Reply q <$> ProbOracleComp.query q)
-    A
-
-/-- Forward one typed `Def3Query wordMultiShowTypes` to the `Unit` word oracle with reply
-truncation cap `replyCap`. -/
-@[expose] def def3WordToWordQuery (replyCap : List Bool → ℕ)
-    (q : Def3Query wordMultiShowTypes) :
-    FunctionOracleComp Unit (def3Reply wordMultiShowTypes q) :=
-  let w := encWordDef3Query q
-  decWordDef3Reply q <$> (List.take (replyCap w) <$>
-    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-
-/-- Word-level realization of `wrapSingletonAnonAdv`: adapts a word adversary `A` to
-`Def3Adversary wordMultiShowTypes`, wraps it with `wrapSingletonAnonAdv isBadPK`, and forwards
-queries to the `Unit` word oracle with `replyCap` truncation. -/
-@[expose] def wrapSingletonAnonAdvWord (isBadPK : List Bool → Bool)
-    (replyCap : ℕ → List Bool → ℕ) (A : WordDef3Adversary)
-    (n : ℕ) (aux : List Bool) : FunctionOracleComp Unit Bool :=
-  ProbOracleComp.simulate (def3WordToWordQuery (replyCap n))
-    (wrapSingletonAnonAdv isBadPK (def3WordToTyped (A n aux)))
-
-/-- `wrapSingletonAnonAdvWord` is uniform strict oracle PPT whenever `isBadPK`, `replyCap`, and
-`A` are efficient. -/
-theorem isOraclePPT_wrapSingletonAnonAdvWord
-    {isBadPK : List Bool → Bool} (hBad : ComputableInPolyTime isBadPK encBits encBool)
-    {replyCap : ℕ → List Bool → ℕ}
-    (hCap : ComputableInPolyTime (fun p : ℕ × List Bool => replyCap p.1 p.2)
-      encCapInput encUnary)
-    {A : WordDef3Adversary} (hA : IsOraclePPT encBool A) :
-    IsOraclePPT encBool (wrapSingletonAnonAdvWord isBadPK replyCap A) := by
-  have hSab : ComputableInPolyTime (isSabotagedSingleton (T := wordMultiShowTypes) isBadPK)
-      (encList encBits) encBool := by
-    unfold isSabotagedSingleton
-    realize_ppt
-  let handler (p : ℕ × List Bool) (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
-    let s := wordDef3QuerySumDecoder.decode req.2
-    let w := encWordDef3QuerySum s
-    match s with
-    | .inl _ =>
-      (fun r => encBool (Decoder.bool.decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inl _) =>
-      (fun r => encWordOptBits ((Decoder.option Decoder.bits).decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inr (.inl _)) =>
-      (fun r => encBool (Decoder.bool.decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inr (.inr (.inl (_, P, _, _, _, _)))) =>
-      (fun r => encWordOptBits
-          (if isSabotagedSingleton (T := wordMultiShowTypes) isBadPK P then none
-            else (Decoder.option Decoder.bits).decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inr (.inr (.inr c))) =>
-      (fun r => encWordChalReply
-          (if isSabotagedSingleton (T := wordMultiShowTypes) isBadPK c.policy then
-            Option.map (fun _ => (none, none)) (wordChalReplyDecoder.decode r)
-          else wordChalReplyDecoder.decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCapInput encUnit) encBits
-      (fun pair => handler pair.1 pair.2) := by
-    dsimp only [handler, encStatelessHandlerCall, encCapInput]
-    realize_ppt
-  have hSim :
-      IsOraclePPT encBool (fun n aux => ProbOracleComp.simulate (handler (n, aux)) (A n aux)) :=
-    hA.isOraclePPTOn_simulate (input := encCapInput) (operationEncoding := encUnit)
-      (ComputableInPolyTime.id') hHandler
-  refine hSim.congr fun n aux State oracle st => ?_
-  suffices hEq : ProbOracleComp.simulate (handler (n, aux)) (A n aux) =
-      wrapSingletonAnonAdvWord isBadPK replyCap A n aux by rw [hEq]
-  unfold wrapSingletonAnonAdvWord wrapSingletonAnonAdv def3WordToTyped
-  rw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-  congr 1
-  funext req
-  dsimp only [handler, wordDef3QueryDecoder, Decoder.mapEquiv, Decoder.map]
-  rcases hs : wordDef3QuerySumDecoder.decode req.2 with
-    ctx | ⟨h, pk⟩ | ⟨h, resp⟩ | ⟨h, P, ctxRed, chal, B, ctr⟩ | c <;>
-    simp [wordDef3QueryEquivSum, wrapSingletonQuery, def3WordToWordQuery, encWordDef3Reply,
-      decWordDef3Reply, encWordDef3Query, encOfEquiv]
-
-/-- Word-level realization of `unwrapHijackAnonAdv`: adapts a word adversary `A` to a `piHijack`
-adversary, unwraps it via `unwrapHijackAnonAdv`, and forwards queries to the `Unit` word oracle
-with `replyCap` truncation. -/
-@[expose] def unwrapHijackAnonAdvWord (replyCap : ℕ → List Bool → ℕ)
-    (A : WordDef3Adversary) (n : ℕ) (aux : List Bool) : FunctionOracleComp Unit Bool :=
-  ProbOracleComp.simulate (def3WordToWordQuery (replyCap n))
-    (unwrapHijackAnonAdv (T := wordMultiShowTypes) (Ticket := List Bool)
-      (def3HijackWordToTyped (A n aux)))
-
-/-- `unwrapHijackAnonAdvWord` is uniform strict oracle PPT whenever `replyCap` and `A` are
-efficient. -/
-theorem isOraclePPT_unwrapHijackAnonAdvWord
-    {replyCap : ℕ → List Bool → ℕ}
-    (hCap : ComputableInPolyTime (fun p : ℕ × List Bool => replyCap p.1 p.2)
-      encCapInput encUnary)
-    {A : WordDef3Adversary} (hA : IsOraclePPT encBool A) :
-    IsOraclePPT encBool (unwrapHijackAnonAdvWord replyCap A) := by
-  let handler (p : ℕ × List Bool) (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
-    let s := wordDef3QuerySumDecoder.decode req.2
-    let w := encWordDef3QuerySum s
-    match s with
-    | .inl _ =>
-      (fun r => encBool (Decoder.bool.decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inl _) =>
-      (fun r => encWordOptBits ((Decoder.option Decoder.bits).decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inr (.inl _)) =>
-      (fun r => encBool (Decoder.bool.decode r)) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inr (.inr (.inl _))) =>
-      (fun r => encWordOptHijackProof
-          (Option.map Sum.inl ((Decoder.option Decoder.bits).decode r))) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-    | .inr (.inr (.inr (.inr _))) =>
-      (fun r => encWordHijackChalReply
-          (Option.map (fun pr : Option (List Bool) × Option (List Bool) =>
-            (Option.map Sum.inl pr.1, Option.map Sum.inl pr.2))
-            (wordChalReplyDecoder.decode r))) <$>
-        (List.take (replyCap p.1 w) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w))
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCapInput encUnit) encBits
-      (fun pair => handler pair.1 pair.2) := by
-    dsimp only [handler, encStatelessHandlerCall, encCapInput]
-    realize_ppt
-  have hSim :
-      IsOraclePPT encBool (fun n aux => ProbOracleComp.simulate (handler (n, aux)) (A n aux)) :=
-    hA.isOraclePPTOn_simulate (input := encCapInput) (operationEncoding := encUnit)
-      (ComputableInPolyTime.id') hHandler
-  refine hSim.congr fun n aux State oracle st => ?_
-  suffices hEq : ProbOracleComp.simulate (handler (n, aux)) (A n aux) =
-      unwrapHijackAnonAdvWord replyCap A n aux by rw [hEq]
-  unfold unwrapHijackAnonAdvWord unwrapHijackAnonAdv def3HijackWordToTyped
-  rw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-  congr 1
-  funext req
-  dsimp only [handler, wordDef3QueryDecoder, Decoder.mapEquiv, Decoder.map]
-  rcases hs : wordDef3QuerySumDecoder.decode req.2 with
-    ctx | ⟨h, pk⟩ | ⟨h, resp⟩ | ⟨h, P, ctxRed, chal, B, ctr⟩ | c <;>
-    simp [wordDef3QueryEquivSum, castWordDef3QueryToHijack, unwrapHijackQuery,
-      def3WordToWordQuery, encWordHijackDef3Reply, decWordDef3Reply, encWordDef3Query,
-      encOfEquiv]
-
-/-- Input record for polynomial-time `issue` certification on `wordMultiShowTypes`. -/
-structure WordIssueInput where
-  /-- Unary security parameter `n`. -/
-  secParam : ℕ
-  /-- Anchor secret key `sk`. -/
-  sk : List Bool
-  /-- Issuance context `ctxIss`. -/
-  ctxIss : List Bool
-  /-- Issuance request `req`. -/
-  req : List Bool
-
-/-- Word encoding and total decoder for `WordIssueInput`. -/
-dec_structure encWordIssueInput wordIssueInputDecoder : WordIssueInput where
-  secParam : Decoder.unary, sk : Decoder.bits, ctxIss : Decoder.bits, req : Decoder.bits
-
-attribute [fun_prop] encWordIssueInput_secParam_polyTime encWordIssueInput_sk_polyTime
-  encWordIssueInput_ctxIss_polyTime encWordIssueInput_req_polyTime encWordIssueInput_mk_polyTime
-
-/-- Input record for polynomial-time `vrfy` certification on `wordMultiShowTypes`. -/
-structure WordVrfyInput where
-  /-- Unary security parameter `n`. -/
-  secParam : ℕ
-  /-- Candidate redemption proof `π`. -/
-  proof : List Bool
-  /-- Ordered policy list `P`. -/
-  policy : List (List Bool)
-  /-- Issuance context `ctxIss`. -/
-  ctxIss : List Bool
-  /-- Redemption context `ctxRed`. -/
-  ctxRed : List Bool
-  /-- Challenge digest `chal`. -/
-  chal : List Bool
-  /-- Show bound `B`. -/
-  bound : ℕ
-
-/-- Word encoding and total decoder for `WordVrfyInput`. -/
-dec_structure encWordVrfyInput wordVrfyInputDecoder : WordVrfyInput where
-  secParam : Decoder.unary, proof : Decoder.bits, policy : (Decoder.list Decoder.bits),
-  ctxIss : Decoder.bits, ctxRed : Decoder.bits, chal : Decoder.bits, bound : Decoder.nat
-
-attribute [fun_prop] encWordVrfyInput_secParam_polyTime encWordVrfyInput_proof_polyTime
-  encWordVrfyInput_policy_polyTime encWordVrfyInput_ctxIss_polyTime
-  encWordVrfyInput_ctxRed_polyTime encWordVrfyInput_chal_polyTime encWordVrfyInput_bound_polyTime
-  encWordVrfyInput_mk_polyTime
-
-/-- Uniform bit-string multi-show IHAT scheme family with strict-PPT `keyGen` and `issue` and
-polynomial-time `vrfy`. -/
-structure WordMultiShowScheme where
-  /-- Underlying `MultiShowScheme` at security parameter `n`. -/
-  scheme : ℕ → MultiShowScheme wordMultiShowTypes
-  /-- Key generation is uniform strict PPT in unary `n`. -/
-  keyGen_ppt : IsPPTOn encUnary encWordKeyPair (fun n => (scheme n).keyGen)
-  /-- Issuance is uniform strict PPT in `(n, sk, ctxIss, req)`. -/
-  issue_ppt : IsPPTOn encWordIssueInput encWordOptBits
-    (fun p => (scheme p.secParam).issue p.sk p.ctxIss p.req)
-  /-- Verification is polynomial-time computable in `(n, proof, policy, ctxIss, ctxRed, chal, B)`.
-  -/
-  vrfy_poly : ComputableInPolyTime
-    (fun p => (scheme p.secParam).vrfy p.proof p.policy p.ctxIss p.ctxRed p.chal p.bound)
-    encWordVrfyInput encWordOptBits
-
-/-- Input record for `twoAnchorCompletenessAdvWord`. -/
-structure TwoAnchorWordInput where
-  /-- Unary security parameter `n`. -/
-  secParam : ℕ
-  /-- Adversarially chosen valid public key `pk₁`. -/
-  pk1 : List Bool
-  /-- Adversarial issuance response `resp₁`. -/
-  resp1 : List Bool
-  /-- Remaining policy keys `P_rest`. -/
-  pRest : List (List Bool)
-  /-- Issuance context `ctxIss`. -/
-  ctxIss : List Bool
-  /-- Redemption context `ctxRed`. -/
-  ctxRed : List Bool
-  /-- Challenge digest `chal`. -/
-  chal : List Bool
-  /-- Show bound `B`. -/
-  bound : ℕ
-  /-- Show counter `ctr`. -/
-  ctr : ℕ
-
-/-- Word encoding and total decoder for `TwoAnchorWordInput`. -/
-dec_structure encTwoAnchorWordInput twoAnchorWordInputDecoder : TwoAnchorWordInput where
-  secParam : Decoder.unary, pk1 : Decoder.bits, resp1 : Decoder.bits,
-  pRest : (Decoder.list Decoder.bits), ctxIss : Decoder.bits, ctxRed : Decoder.bits,
-  chal : Decoder.bits, bound : Decoder.nat, ctr : Decoder.nat
-
-attribute [fun_prop] encTwoAnchorWordInput_secParam_polyTime encTwoAnchorWordInput_pk1_polyTime
-  encTwoAnchorWordInput_resp1_polyTime encTwoAnchorWordInput_pRest_polyTime
-  encTwoAnchorWordInput_ctxIss_polyTime encTwoAnchorWordInput_ctxRed_polyTime
-  encTwoAnchorWordInput_chal_polyTime encTwoAnchorWordInput_bound_polyTime
-  encTwoAnchorWordInput_ctr_polyTime encTwoAnchorWordInput_mk_polyTime
-
-/-- Word-level realization of `twoAnchorCompletenessAdv` forwarding all six Definition 3 oracle
-queries through `def3WordToWordQuery` with `replyCap` truncation. -/
-@[expose] def twoAnchorCompletenessAdvWord (S : WordMultiShowScheme)
-    (replyCap : ℕ → List Bool → ℕ) (inp : TwoAnchorWordInput) : FunctionOracleComp Unit Bool :=
-  ProbOracleComp.simulate (def3WordToWordQuery (replyCap inp.secParam))
-    (twoAnchorCompletenessAdv (S.scheme inp.secParam) inp.pk1 inp.resp1 inp.pRest
-      inp.ctxIss inp.ctxRed inp.chal inp.bound inp.ctr)
-
-/-- `twoAnchorCompletenessAdvWord` is uniform strict oracle PPT in `TwoAnchorWordInput` whenever
-`replyCap` is polynomial-time computable. -/
-theorem isOraclePPTOn_twoAnchorCompletenessAdvWord (S : WordMultiShowScheme)
-    {replyCap : ℕ → List Bool → ℕ}
-    (hCap : ComputableInPolyTime (fun p : ℕ × List Bool => replyCap p.1 p.2)
-      encCapInput encUnary) :
-    IsOraclePPTOn encTwoAnchorWordInput encBool (twoAnchorCompletenessAdvWord S replyCap) := by
-  let issueF (p : WordIssueInput) : ProbComp (Option (List Bool)) :=
-    (S.scheme p.secParam).issue p.sk p.ctxIss p.req
-  let vrfyF (p : WordVrfyInput) : Option (List Bool) :=
-    (S.scheme p.secParam).vrfy p.proof p.policy p.ctxIss p.ctxRed p.chal p.bound
-  have _ : IsPPTOn encUnary encWordKeyPair (fun n => (S.scheme n).keyGen) := S.keyGen_ppt
-  have _ : IsPPTOn encWordIssueInput encWordOptBits issueF := S.issue_ppt
-  have _ : ComputableInPolyTime vrfyF encWordVrfyInput encWordOptBits := S.vrfy_poly
-  let qWord (n : ℕ) (s : WordDef3QuerySum) : FunctionOracleComp Unit (List Bool) :=
-    let w := encWordDef3QuerySum s
-    List.take (replyCap n w) <$>
-      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), w)
-  let prog (inp : TwoAnchorWordInput) : FunctionOracleComp Unit Bool := do
-    let _ ← Decoder.bool.decode <$> qWord inp.secParam (.inl inp.ctxIss)
-    let kp₀ ← ProbOracleComp.sample ((S.scheme inp.secParam).keyGen)
-    let req₀? ← (Decoder.option Decoder.bits).decode <$>
-      qWord inp.secParam (.inr (.inl (false, kp₀.pk)))
-    match req₀? with
-    | none => return false
-    | some req₀ =>
-      let resp₀? ← ProbOracleComp.sample (issueF ⟨inp.secParam, kp₀.sk, inp.ctxIss, req₀⟩)
-      match resp₀? with
-      | none => return false
-      | some resp₀ =>
-        let _ ← Decoder.bool.decode <$> qWord inp.secParam (.inr (.inr (.inl (false, resp₀))))
-        let _ ← (Decoder.option Decoder.bits).decode <$>
-          qWord inp.secParam (.inr (.inl (true, inp.pk1)))
-        let _ ← Decoder.bool.decode <$> qWord inp.secParam (.inr (.inr (.inl (true, inp.resp1))))
-        let P := kp₀.pk :: inp.pRest
-        let optPair ← wordChalReplyDecoder.decode <$>
-          qWord inp.secParam (.inr (.inr (.inr (.inr ⟨inp.ctr, inp.ctr, P, inp.ctxRed, inp.chal,
-            inp.bound⟩))))
-        match optPair with
-        | none => return false
-        | some pair =>
-          match pair.1 with
-          | none => return true
-          | some pf =>
-            match vrfyF ⟨inp.secParam, pf, P, inp.ctxIss, inp.ctxRed, inp.chal, inp.bound⟩ with
-            | none => return true
-            | some _ => return false
-  have hProg : IsOraclePPTOn encTwoAnchorWordInput encBool prog := by
-    dsimp only [prog, qWord]
-    realize_ppt
-  refine hProg.congr fun inp State oracle st => ?_
-  suffices hEq : prog inp = twoAnchorCompletenessAdvWord S replyCap inp by rw [hEq]
-  unfold prog qWord issueF vrfyF twoAnchorCompletenessAdvWord twoAnchorCompletenessAdv
-    def3WordToWordQuery
-  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-    ProbOracleComp.simulate_query, encWordDef3Query, encOfEquiv, wordDef3QueryEquivSum]
-  refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun kp₀ =>
-    congrArg (Bind.bind _) (funext fun req₀? => ?_)))
-  cases req₀? with
-  | none => simp only [ProbOracleComp.simulate_pure]
-  | some req₀ =>
-    dsimp only
-    rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
-    refine congrArg (Bind.bind _) (funext fun resp₀? => ?_)
-    cases resp₀? with
-    | none => simp only [ProbOracleComp.simulate_pure]
-    | some resp₀ =>
-      dsimp only
-      simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-      refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun optPair => ?_))))
-      cases optPair with
-      | none => simp only [ProbOracleComp.simulate_pure]
-      | some pair =>
-        rcases pair with ⟨pfFirst, pfSecond⟩
-        cases pfFirst with
-        | none => simp only [ProbOracleComp.simulate_pure]
-        | some pf =>
-          dsimp only
-          cases (S.scheme inp.secParam).vrfy pf (kp₀.pk :: inp.pRest) inp.ctxIss inp.ctxRed
-            inp.chal inp.bound <;> simp only [ProbOracleComp.simulate_pure, Option.isNone]
-
-end WordReductionCertificates
 
 end Cslib.Crypto.AnonymousToken.VoleIHAT

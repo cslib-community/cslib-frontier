@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IHAT
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 
 /-!
 # Unified Multi-Show IHAT Syntax and Security Definitions
@@ -27,13 +28,14 @@ et al., `eprint.iacr.org/2026/870`), incorporating two definitional strengthenin
      `Cslib.ForMathlib.List.findLastMatchIdx?` (modeling `AnchorSet::find_issuer`), while an
      endorsement storing `(pk, ctx_iss)` is equally representable.
    * Captures concrete wire limits via optional `maxShowsCap` and `maxAnchorsCap`.
-2. **Definition 1 with Malicious-Anchor Completeness (`HonestComplete`,
+2. **Definition 1 with Malicious-Anchor Completeness (`HonestComplete`, `redeemFailureExp`,
    `MaliciousAnchorComplete`, `Def1Complete`):**
    * Separates standard honest-anchor completeness (`HonestComplete`) from explicit
-     malicious-anchor redemption completeness (`MaliciousAnchorComplete`): even for an
-     adversarially chosen valid `pk` and singleton policy list `P = [pk]`, `finalize st resp =
-     some e` implies redemption succeeds and outputs `F key ctx_red ctr` except with error at most
-     `ε_comp`.
+     conditional malicious-anchor redemption completeness (`MaliciousAnchorComplete`): even for
+     an adversarially chosen valid `pk`, singleton policy list `P = [pk]`, any supported client
+     request pair `(st, req)` output by `Request(pk, ctx_iss, key)`, and any adaptive response
+     `resp`, `finalize st resp = some e` implies redemption of `e` succeeds and outputs
+     `F key ctx_red ctr` except with error at most `ε_comp`.
 3. **Definition 2 with Honest-Nullifier Non-Malleability (`def2WeakGame`, `def2StrongGame`,
    `HasInjectiveMatch`, `HasHonestNullifierReuse`):**
    * Implements the multi-oracle experiment (`OKeyGen`, `OIssue`, `OHonestIssue`, `OHonestRedeem`)
@@ -55,6 +57,7 @@ et al., `eprint.iacr.org/2026/870`), incorporating two definitional strengthenin
   `Cslib.Crypto.AnonymousToken.VoleIHAT.validPolicyList`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme`.
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme.HonestComplete`,
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme.redeemFailureExp`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme.MaliciousAnchorComplete`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme.Def1Complete`.
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.Def2Query`,
@@ -251,33 +254,30 @@ def HonestComplete [DecidableEq T.PK] [DecidableEq T.Nullifier]
     S.validBound B = true → ctr < B →
     Experiment.succProbability (S.honestFailureExp ctxIss key Pother ctxRed chal B ctr) ≤ ε_honest
 
-/-- Single malicious-anchor redemption failure experiment:
-given any valid (possibly adversarially constructed) `pk`, any issuance response `resp`, and any
-valid policy list `P` containing `pk` (including `|P| = 1`, i.e., `P = [pk]`), runs
-`(st, _) ← Request(pk, ctxIss, key)`; if `Finalize(st, resp) = some e`, then runs
-`π ← Redeem(e, P, ctxIss, ctxRed, chal, B, ctr)` and returns `true` (failure) iff redemption
+/-- Single redemption-and-verification failure experiment for a finalized endorsement `e`:
+runs `π ← Redeem(e, P, ctxIss, ctxRed, chal, B, ctr)` and returns `true` (failure) iff redemption
 returns `none` or `Vrfy` does not return `some (F_key(ctxRed, ctr))`. -/
-def maliciousAnchorFailureExp [DecidableEq T.Nullifier]
-    (S : MultiShowScheme T) (pk : T.PK) (ctxIss : T.Context) (key : T.Key) (resp : T.Resp)
-    (P : List T.PK) (ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ) : Experiment := do
-  let (st, _) ← S.request pk ctxIss key
-  match S.finalize st resp with
-  | none => return false
-  | some e =>
-    let some π ← S.redeem e P ctxIss ctxRed chal B ctr | return true
-    return decide (S.vrfy π P ctxIss ctxRed chal B ≠ some (S.nullifierFn key ctxRed ctr))
+def redeemFailureExp [DecidableEq T.Nullifier]
+    (S : MultiShowScheme T) (key : T.Key) (e : T.Endorsement)
+    (P : List T.PK) (ctxIss ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ) : Experiment := do
+  let some π ← S.redeem e P ctxIss ctxRed chal B ctr | return true
+  return decide (S.vrfy π P ctxIss ctxRed chal B ≠ some (S.nullifierFn key ctxRed ctr))
 
 /-- **Malicious-Anchor Redemption Completeness (strengthened Definition 1):**
-even when `pk` and `resp` are adversarially chosen and `|P| = 1` (`P = [pk]`), `finalize st resp =
-some e` guarantees that `Redeem` and `Vrfy` succeed with nullifier `F_key(ctxRed, ctr)` except
-with probability at most `ε_comp`. -/
+conditionally over every supported issuance state-request pair `(st, req)` output by
+`Request(pk, ctxIss, key)` for an adversarially chosen valid `pk`, every adversarial response
+`resp : T.Resp` (which may depend adaptively on `req`), and every endorsement `e` with
+`Finalize(st, resp) = some e`, redeeming `e` under any valid policy list `P` containing `pk`
+(including `|P| = 1`, i.e., `P = [pk]`) succeeds and verifies to `F_key(ctxRed, ctr)` except with
+probability at most `ε_comp`. -/
 def MaliciousAnchorComplete [DecidableEq T.PK] [DecidableEq T.Nullifier]
     (S : MultiShowScheme T) (ε_comp : ℝ≥0) : Prop :=
-  ∀ (pk : T.PK) (ctxIss : T.Context) (key : T.Key) (resp : T.Resp)
-    (P : List T.PK) (ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ),
+  ∀ (pk : T.PK) (ctxIss : T.Context) (key : T.Key) (st : T.State) (req : T.Req) (resp : T.Resp)
+    (e : T.Endorsement) (P : List T.PK) (ctxRed : T.Context) (chal : T.Challenge) (B ctr : ℕ),
     S.validPolicy P = true → pk ∈ P → S.validBound B = true → ctr < B →
-    Experiment.succProbability
-      (S.maliciousAnchorFailureExp pk ctxIss key resp P ctxRed chal B ctr) ≤ ε_comp
+    (st, req) ∈ (ProbComp.eval (S.request pk ctxIss key)).support →
+    S.finalize st resp = some e →
+    Experiment.succProbability (S.redeemFailureExp key e P ctxIss ctxRed chal B ctr) ≤ ε_comp
 
 /-- **Full Strengthened Definition 1 Completeness (Honest + Malicious-Anchor):** bundles both
 honest completeness (`ε_honest`) and malicious-anchor redemption completeness (`ε_comp`). -/
@@ -688,5 +688,106 @@ def def3WorldGame [DecidableEq T.PK] [DecidableEq T.Context]
   Prod.fst <$> ((A.runState (def3Oracle S b)).run Def3State.init)
 
 end Def3
+
+section GameCheatingWitnesses
+
+/-- Concrete cheating-satisfiability witness for `def2WeakGame`: on a broken scheme whose verifier
+accepts every candidate proof, an adversary making one `OKeyGen` query and zero `OIssue` queries
+wins `def2WeakGame` with probability `1`. -/
+private example :
+    let T : MultiShowTypes :=
+      { PK := Bool, SK := Bool, Key := Bool, Context := Bool, Challenge := Bool,
+        Nullifier := Bool, State := Bool, Req := Bool, Resp := Bool,
+        Endorsement := Bool, Proof := Bool }
+    let S : MultiShowScheme T :=
+      { validPK := fun _ => true
+        keyGen := pure ⟨false, false⟩
+        keyGen_validPK := fun _ _ => rfl
+        keySample := pure false
+        request := fun pk _ _ => pure (pk, pk)
+        issue := fun _ _ _ => pure (some false)
+        finalize := fun st _ => some st
+        redeem := fun e _ _ _ _ _ _ => pure (some e)
+        vrfy := fun _ _ _ _ _ _ => some false
+        nullifierFn := fun _ _ _ => false }
+    let A : Def2Adversary T := do
+      let pk ← ProbOracleComp.query (Def2Query.keyGen (T := T))
+      return [⟨false, [pk], false, false, false, 1⟩]
+    Experiment.succProbability (def2WeakGame S A) = 1 := by
+  intro T S A
+  have heval : ProbComp.eval (def2WeakGame S A) = PMF.pure true := by
+    unfold def2WeakGame
+    dsimp only [A]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
+      runWith_norm, pmf_norm, def2Oracle, Def2State.init, S, List.nil_append]
+    refine congrArg PMF.pure ?_
+    classical
+    simp only [def2AcceptWeak, decide_eq_true_eq]
+    refine ⟨fun _ => false, ⟨?_, ?_, ?_, ?_⟩, ?_⟩
+    · intro i pk hpk
+      have hi : i = ⟨0, Nat.zero_lt_one⟩ := Fin.ext (Nat.lt_one_iff.mp i.isLt)
+      subst hi
+      simpa using hpk
+    · intro i
+      rfl
+    · intro i j hne
+      exact absurd (Fin.ext ((Nat.lt_one_iff.mp i.isLt).trans (Nat.lt_one_iff.mp j.isLt).symm)) hne
+    · intro _ _ he
+      exact nomatch he
+    · rintro ⟨f, _, _⟩
+      exact Fin.elim0 (f ⟨0, Nat.zero_lt_one⟩).1
+  simp [Experiment.succProbability, Game.succProbability, heval]
+
+/-- Concrete distinguishing-satisfiability witness for `def3WorldGame`: on a leaky scheme whose
+proof directly reveals the anchor public key `pk` stored in the endorsement, an adversary issuing
+client `0` on `pk₀ = false` and client `1` on `pk₁ = true` achieves distinguishing advantage `1`.
+-/
+private example :
+    let T : MultiShowTypes :=
+      { PK := Bool, SK := Bool, Key := Bool, Context := Bool, Challenge := Bool,
+        Nullifier := Bool, State := Bool, Req := Bool, Resp := Bool,
+        Endorsement := Bool, Proof := Bool }
+    let S : MultiShowScheme T :=
+      { validPK := fun _ => true
+        keyGen := pure ⟨false, false⟩
+        keyGen_validPK := fun _ _ => rfl
+        keySample := pure false
+        request := fun pk _ _ => pure (pk, pk)
+        issue := fun _ _ _ => pure (some false)
+        finalize := fun st _ => some st
+        redeem := fun e _ _ _ _ _ _ => pure (some e)
+        vrfy := fun pf _ _ _ _ _ => some pf
+        nullifierFn := fun key _ _ => key }
+    let A : Def3Adversary T := do
+      let _ ← ProbOracleComp.query (Def3Query.setCtxIss (T := T) false)
+      let _ ← ProbOracleComp.query (Def3Query.request (T := T) false false)
+      let _ ← ProbOracleComp.query (Def3Query.finalize (T := T) false false)
+      let _ ← ProbOracleComp.query (Def3Query.request (T := T) true true)
+      let _ ← ProbOracleComp.query (Def3Query.finalize (T := T) true true)
+      let some (some pfFirst, _) ← ProbOracleComp.query
+          (Def3Query.challenge (T := T) ⟨0, 0, [false, true], false, false, 1⟩) | return false
+      return pfFirst
+    Experiment.advantage (def3WorldGame S A false) (def3WorldGame S A true) = 1 := by
+  intro T S A
+  have hworld (b : Bool) : ProbComp.eval (def3WorldGame S A b) = PMF.pure b := by
+    unfold def3WorldGame
+    dsimp only [A]
+    simp only [ProbComp.eval_map, ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
+    cases b <;>
+      simp [def3Oracle, Def3State.init, Def3State.client, Def3State.setClient,
+        Def3ClientState.init, MultiShowScheme.validPolicy, MultiShowScheme.validBound,
+        validPolicyList, S, runWith_norm, pmf_norm]
+  have h0 : Experiment.succProbability (def3WorldGame S A false) = 0 := by
+    simp [Experiment.succProbability, Game.succProbability, hworld false]
+  have h1 : Experiment.succProbability (def3WorldGame S A true) = 1 := by
+    simp [Experiment.succProbability, Game.succProbability, hworld true]
+  apply NNReal.coe_injective
+  rw [Experiment.advantage, Game.coe_advantage]
+  change |((Experiment.succProbability (def3WorldGame S A false) : ℝ) -
+      (Experiment.succProbability (def3WorldGame S A true) : ℝ))| = (1 : ℝ)
+  rw [h0, h1]
+  simp
+
+end GameCheatingWitnesses
 
 end Cslib.Crypto.AnonymousToken.VoleIHAT

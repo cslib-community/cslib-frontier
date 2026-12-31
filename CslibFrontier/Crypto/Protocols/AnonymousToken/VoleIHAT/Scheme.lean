@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleIHAT.Syntax
-public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
+public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign.Basic
 public import CslibFrontier.Foundations.Data.List.FindLastMatchIdx
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Bind
@@ -55,8 +55,6 @@ and Flamini et al., `eprint.iacr.org/2026/870`):
 
 ## Main results
 
-* `Cslib.Crypto.AnonymousToken.VoleIHAT.redeemInstance_ne_of_chal_ne`: distinct challenge digests
-  yield distinct public `RedeemInstance` statements bound by `Π_VitH`.
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.voleIhat_maliciousAnchorComplete`: malicious-anchor
   redemption completeness for all `|P| ≥ 1` (including `|P| = 1`).
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.voleIhat_honestComplete`: honest completeness `ε_uov +
@@ -99,13 +97,6 @@ structure RedeemInstance (PK Context Challenge Nullifier : Type) where
   /-- Show bound `B`. -/
   bound : ℕ
   deriving DecidableEq
-
-/-- Distinct challenge digests yield distinct `RedeemInstance` statements for `Π_VitH` (even
-though `RedeemRel` does not constrain `chal`), so Fiat-Shamir proofs over `x` bind `chal`. -/
-theorem redeemInstance_ne_of_chal_ne {PK Context Challenge Nullifier : Type}
-    {x₁ x₂ : RedeemInstance PK Context Challenge Nullifier}
-    (h : x₁.chal ≠ x₂.chal) : x₁ ≠ x₂ :=
-  fun heq => h (congrArg RedeemInstance.chal heq)
 
 /-- Private redemption witness `w = (key, ctr, s, c, salt, anchorIdx)`. -/
 structure RedeemWitness (Key Preimage ComDigest Salt : Type) where
@@ -362,9 +353,10 @@ private lemma redeem_failure_le_of_tag [DecidableEq PK] [DecidableEq Target]
   exact ENNReal.coe_le_coe.mpr hle
 
 /-- **VOLE-IHAT Malicious-Anchor Redemption Completeness (`|P| ≥ 1`, including `|P| = 1`)**:
-for any valid policy list `P` containing an adversarially chosen `pk` and any adversarial response
-`resp = (salt, s)`, whenever `Finalize` accepts (`some e`), VOLE-IHAT redemption succeeds and
-verifies to `Derive(key, ctx_red, ctr)` except with probability at most `ε_comp`. -/
+conditionally over every supported issuance state-request pair `(st, req)` from `Request`, every
+valid policy list `P` containing an adversarially chosen `pk`, and any adaptive adversarial
+response `resp = (salt, s)` with `Finalize(st, resp) = some e`, VOLE-IHAT redemption of `e`
+succeeds and verifies to `Derive(key, ctx_red, ctr)` except with probability at most `ε_comp`. -/
 theorem voleIhat_maliciousAnchorComplete [DecidableEq PK] [DecidableEq Target]
     [DecidableEq Nullifier] [Fintype Key] [Nonempty Key] [Fintype Salt] [Nonempty Salt]
     (p : VoleIhatParams PK SK Target Preimage Key ComDigest Salt Context Challenge
@@ -372,29 +364,28 @@ theorem voleIhat_maliciousAnchorComplete [DecidableEq PK] [DecidableEq Target]
     (O : VoleOracles Key ComDigest Salt Context Target Nullifier)
     (H : HQ → HOut) {ε_comp : ℝ≥0} (hComp : (p.vith O).CompleteOn H ε_comp) :
     (voleIhatScheme p O H).MaliciousAnchorComplete ε_comp := by
-  intro pk ctxIss key resp P ctxRed chal B ctr hP hmem hB hctr
+  intro pk ctxIss key st req resp e P ctxRed chal B ctr hP hmem hB hctr hreq hfin
   suffices
       (ProbComp.eval
-        ((voleIhatScheme p O H).maliciousAnchorFailureExp pk ctxIss key resp P ctxRed chal B ctr))
+        ((voleIhatScheme p O H).redeemFailureExp key e P ctxIss ctxRed chal B ctr))
           true ≤ ε_comp by
     ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using this
-  unfold MultiShowScheme.maliciousAnchorFailureExp
-  have hreq : (voleIhatScheme p O H).request pk ctxIss key =
-      pure (⟨pk, ctxIss, key, O.com key⟩, O.com key) := rfl
-  have hfin : (voleIhatScheme p O H).finalize ⟨pk, ctxIss, key, O.com key⟩ resp =
-      if decide (p.sys.eval pk resp.2 = O.tag (O.com key, resp.1, ctxIss)) then
-        some ⟨key, resp.1, resp.2⟩
-      else none := rfl
-  rw [hreq, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  dsimp only
-  rw [hfin]
+  have hst : st = ⟨pk, ctxIss, key, O.com key⟩ := by
+    have hmem' : (st, req) = (⟨pk, ctxIss, key, O.com key⟩, O.com key) := by
+      simpa only [voleIhatScheme, ProbComp.eval_pure, PMF.support_pure,
+        Set.mem_singleton_iff] using hreq
+    exact (Prod.mk.inj hmem').1
+  subst hst
+  dsimp only [voleIhatScheme] at hfin
   by_cases htag : p.sys.eval pk resp.2 = O.tag (O.com key, resp.1, ctxIss)
-  · simp only [decide_eq_true htag, ↓reduceIte]
-    convert redeem_failure_le_of_tag p O H hComp hP hmem hB hctr htag (ctxRed := ctxRed)
-      (chal := chal)
+  · simp only [decide_eq_true htag, ↓reduceIte, Option.some.injEq] at hfin
+    subst hfin
+    unfold MultiShowScheme.redeemFailureExp
+    convert redeem_failure_le_of_tag p O H hComp hP hmem hB hctr htag
+      (ctxRed := ctxRed) (chal := chal)
     rename_i opt
     cases opt <;> simp
-  · simp [htag]
+  · simp [htag] at hfin
 
 /-- **VOLE-IHAT Honest Completeness**: if `p.sys.invert` fails with probability at most `ε_uov` and
 every returned preimage maps back to its target under `p.sys.eval`, and `(p.vith O).CompleteOn H
@@ -499,33 +490,72 @@ theorem voleIhat_def1Complete [DecidableEq PK] [DecidableEq Target]
     (voleIhatScheme p O H).Def1Complete (ε_uov + ε_comp) ε_comp :=
   ⟨voleIhat_honestComplete p O H hUOV hComp, voleIhat_maliciousAnchorComplete p O H hComp⟩
 
-/-- Concrete non-vacuity witness instantiating `VoleIhatParams` and `voleIhat_def1Complete` at
-`ε_uov + ε_comp = 0 < 1`. -/
+private noncomputable def boolWitnessSys :
+    UOV.HashAndSign.TrapdoorPreimageSystem Bool Bool Bool Bool where
+  keyGen := (fun b => (b, b)) <$> ProbComp.uniform Bool
+  eval pk s := xor pk s
+  invert sk y := pure (some (xor sk y))
+  samplePreimage _ := pure false
+
+private def boolWitnessOracles : VoleOracles Bool Bool Bool Bool Bool Bool where
+  com := id
+  tag := fun ⟨c, salt, ctxIss⟩ => xor c (xor salt ctxIss)
+  derive := fun ⟨key, ctxRed, ctr⟩ => xor key (xor ctxRed (decide (ctr % 2 = 1)))
+
+private noncomputable def boolWitnessParams :
+    VoleIhatParams Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool where
+  sys := boolWitnessSys
+  validPK _ := true
+  keyGen_validPK _ _ := rfl
+  vith O' :=
+    { rel := RedeemRel (fun _ => true) (some 65535) none boolWitnessSys.eval O'
+      prove := fun x _ => pure (some x.chal)
+      verify := fun x pf => pure (decide (pf = x.chal)) }
+  vith_rel _ _ _ := Iff.rfl
+
+/-- Concrete non-trivial `Bool`-carrier witness instantiating `VoleIhatParams` and
+`voleIhat_def1Complete` at `ε_uov + ε_comp = 0 < 1` with `eval pk s = xor pk s`, a two-anchor
+policy list `P = [false, true]` exercising `findLastMatchIdx?` at index `1`, both accepting and
+rejecting `finalize`/`vrfy` branches, and challenge binding via `RedeemInstance.chal`. -/
 private example :
-    ∃ (p : VoleIhatParams Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit)
-      (O : VoleOracles Unit Unit Unit Unit Unit Unit) (H : Unit → Unit) (ε_uov ε_comp : ℝ≥0),
-      ε_uov + ε_comp < 1 ∧ (voleIhatScheme p O H).Def1Complete (ε_uov + ε_comp) ε_comp := by
-  let sys : UOV.HashAndSign.TrapdoorPreimageSystem Unit Unit Unit Unit :=
-    ⟨pure ((), ()), fun _ _ => (), fun _ _ => pure (some ()), fun _ => pure ()⟩
-  let O : VoleOracles Unit Unit Unit Unit Unit Unit := ⟨fun _ => (), fun _ => (), fun _ => ()⟩
-  let p : VoleIhatParams Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit Unit :=
-    { sys := sys
-      validPK := fun _ => true
-      keyGen_validPK := fun _ _ => rfl
-      vith := fun O' =>
-        { rel := RedeemRel (fun _ => true) (some 65535) none sys.eval O'
-          prove := fun _ _ => pure (some ())
-          verify := fun _ _ => pure true }
-      vith_rel := fun _ _ _ => Iff.rfl }
-  have hUOV : ∀ kp ∈ (ProbComp.eval p.sys.keyGen).support, ∀ y,
-      ProbComp.eval (p.sys.invert kp.2 y) none ≤ (0 : ℝ≥0) ∧
-      ∀ s, some s ∈ (ProbComp.eval (p.sys.invert kp.2 y)).support → p.sys.eval kp.1 s = y :=
-    fun _ _ _ => ⟨by simp [p, sys], fun _ _ => Subsingleton.elim _ _⟩
-  have hComp : (p.vith O).CompleteOn (fun _ => ()) 0 := by
-    intro _ _ _
-    simp [p, Experiment.succProbability, Game.succProbability, ProbOracleComp.run,
+    ∃ (p : VoleIhatParams Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool)
+      (O : VoleOracles Bool Bool Bool Bool Bool Bool) (H : Bool → Bool) (ε_uov ε_comp : ℝ≥0),
+      let S := voleIhatScheme p O H
+      ε_uov + ε_comp < 1 ∧ S.Def1Complete (ε_uov + ε_comp) ε_comp ∧
+      S.finalize ⟨true, false, false, false⟩ (false, true) = some ⟨false, false, true⟩ ∧
+      S.finalize ⟨true, false, false, false⟩ (false, false) = none ∧
+      ProbComp.eval (S.redeem ⟨false, false, true⟩ [false, true] false false true 2 1) =
+        PMF.pure (some (true, true)) ∧
+      S.vrfy (true, true) [false, true] false false true 2 = some (S.nullifierFn false false 1) ∧
+      S.vrfy (true, false) [false, true] false false true 2 = none := by
+  have hUOV : ∀ kp ∈ (ProbComp.eval boolWitnessParams.sys.keyGen).support, ∀ y,
+      ProbComp.eval (boolWitnessParams.sys.invert kp.2 y) none ≤ (0 : ℝ≥0) ∧
+      ∀ s, some s ∈ (ProbComp.eval (boolWitnessParams.sys.invert kp.2 y)).support →
+        boolWitnessParams.sys.eval kp.1 s = y := by
+    intro kp hkp y
+    have hEq : kp.1 = kp.2 := by
+      simp only [boolWitnessParams, boolWitnessSys, ProbComp.eval_map, PMF.support_map,
+        Set.mem_image] at hkp
+      rcases hkp with ⟨b, _, rfl⟩
+      rfl
+    refine ⟨by simp [boolWitnessParams, boolWitnessSys], fun s hs => ?_⟩
+    have hsEq : s = xor kp.2 y := by
+      simpa only [boolWitnessParams, boolWitnessSys, ProbComp.eval_pure, PMF.support_pure,
+        Set.mem_singleton_iff, Option.some.injEq] using hs
+    subst hsEq
+    rw [hEq]
+    cases kp.2 <;> cases y <;> rfl
+  have hComp : (boolWitnessParams.vith boolWitnessOracles).CompleteOn id 0 := by
+    intro x _ _
+    simp [boolWitnessParams, Experiment.succProbability, Game.succProbability, ProbOracleComp.run,
       OracleComp.interpret_pure]
-  exact ⟨p, O, fun _ => (), 0, 0, by norm_num, voleIhat_def1Complete p O (fun _ => ()) hUOV hComp⟩
+  refine ⟨boolWitnessParams, boolWitnessOracles, id, 0, 0, by norm_num,
+    voleIhat_def1Complete boolWitnessParams boolWitnessOracles id hUOV hComp,
+    rfl, rfl, ?_, rfl, rfl⟩
+  have hfind : Cslib.ForMathlib.List.findLastMatchIdx? (fun pk : Bool => pk) [false, true] =
+      some 1 := by decide
+  simp [voleIhatScheme, boolWitnessParams, boolWitnessSys, boolWitnessOracles, validPolicyList,
+    ProbOracleComp.run, OracleComp.interpret_pure, hfind]
 
 end VoleIHAT
 
