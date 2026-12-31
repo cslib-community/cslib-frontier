@@ -210,16 +210,16 @@ theorem route_pair_contact {A : RectangleAnchors} (hA : A.points.length ≤ 4) {
 
 private def perimeter : Route := [(-5, -10), (5, -10), (5, 10), (-5, 10), (-5, -10)]
 
-private theorem route_perimeter_check {A : RectangleAnchors} (hA : A.points.length ≤ 4)
-    {i : Fin 4} (hi : i.val < A.points.length) :
+private theorem route_perimeter_check {A : RectangleAnchors} {i : Fin 4}
+    (hi : i.val < A.points.length) :
     routeContactCheck [A.points[i.val]] (A.route i) perimeter = true := by
-  revert hi hA
+  revert hi
   obtain ⟨right, bottom, left, top⟩ := A
   fin_cases right <;> cases bottom <;> fin_cases left <;> cases top <;>
     fin_cases i <;> decide +kernel
 
 /-- An occupied connector reaches the rectangle boundary only at its anchor. -/
-theorem route_boundary_contact {A : RectangleAnchors} (hA : A.points.length ≤ 4) {i : Fin 4}
+theorem route_boundary_contact {A : RectangleAnchors} {i : Fin 4}
     (hi : i.val < A.points.length) {p : ℝ × ℝ} (hp : p ∈ support (A.route i))
     (hboundary : p.1 = -5 ∨ p.1 = 5 ∨ p.2 = -10 ∨ p.2 = 10) :
     p = realPoint A.points[i.val] := by
@@ -232,7 +232,7 @@ theorem route_boundary_contact {A : RectangleAnchors} (hA : A.points.length ≤ 
     · exact Or.inr (Or.inl ⟨h, Or.inl ⟨hy, hy'⟩⟩)
     · exact Or.inl ⟨h, Or.inl ⟨hx, hx'⟩⟩
     · exact Or.inr (Or.inr (Or.inl ⟨h, Or.inr ⟨hx, hx'⟩⟩))
-  obtain ⟨q, hq, rfl⟩ := routeContactCheck_sound (route_perimeter_check hA hi) hp ht
+  obtain ⟨q, hq, rfl⟩ := routeContactCheck_sound (route_perimeter_check hi) hp ht
   exact congrArg realPoint (List.mem_singleton.mp hq)
 
 end Cslib.Orthogonal.RectangleAnchors

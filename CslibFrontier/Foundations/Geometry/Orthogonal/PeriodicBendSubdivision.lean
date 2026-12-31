@@ -1036,12 +1036,13 @@ theorem bendSubdivisionAnchors_length [DecidableEq V] {D : PeriodicDrawing G} (h
       (by rwa [bendSubdivisionEndsClockwise_length])⟩
 
 /-- The rectangle connector for an incident end of a subdivision vertex. -/
-def bendSubdivisionRectangleRoute [DecidableEq V] (D : PeriodicDrawing G) {v : V ⊕ Bend D}
+@[expose] def bendSubdivisionRectangleRoute [DecidableEq V] (D : PeriodicDrawing G) {v : V ⊕ Bend D}
     (hdegree : D.bendSubdivisionGraph.degree v ≤ 4)
     (i : D.bendSubdivisionGraph.ProtoEnds v) : Route :=
   (D.bendSubdivisionAnchors v).route (D.bendSubdivisionAnchorIndex hdegree i)
 
-private theorem bendSubdivisionAnchorIndex_lt [DecidableEq V] {D : PeriodicDrawing G}
+/-- The slot of an incident end is occupied in the vertex's rectangle anchor profile. -/
+theorem bendSubdivisionAnchorIndex_lt [DecidableEq V] {D : PeriodicDrawing G}
     (hD : D.IsPlanar) {v : V ⊕ Bend D}
     (hdegree : D.bendSubdivisionGraph.degree v ≤ 4) (i : D.bendSubdivisionGraph.ProtoEnds v) :
     (D.bendSubdivisionAnchorIndex hdegree i).val < (D.bendSubdivisionAnchors v).points.length := by
