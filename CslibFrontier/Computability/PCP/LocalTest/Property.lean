@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.LocalTest.Repetition
+public import CslibFrontier.Foundations.Data.LocalTest
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.InformationTheory.Hamming
 import Mathlib.Analysis.Complex.ExponentialBounds

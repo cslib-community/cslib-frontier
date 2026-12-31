@@ -20,7 +20,7 @@ register_result "odonnell-local-tester-amplification" where
   sources := [
     { paper := ODonnell2014,
       theorem := "Definitions 7.2, 7.11; Remark 7.8; Exercise 7.1",
-      locator := "arXiv:2105.10386v1, §7.1–7.2 & §7.5, printed pp. 174, 177–178, 195" }
+      locator := "arXiv:2105.10386v1, §7.1–7.2 & §7.5, printed pp. 174, 177–179, 195" }
   ]
   theorems := [
     Cslib.PCP.LocalTest.one_sub_acceptProb_le_card_mul_one_sub_acceptProb_mix_apply,
