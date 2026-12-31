@@ -124,6 +124,26 @@ theorem portColumn_separated (hG : G.IsWellFormed)
   unfold portColumn
   omega
 
+/-- The strip spanned by a vertex center and an incidence port ends before the next block. -/
+theorem fanColumn_separated (hG : G.IsWellFormed)
+    {i : PeriodicGraph.Incidence (Fin G.edges.length)} {v : V}
+    (h : G.vertices.idxOf (G.protoVertex i) < G.vertices.idxOf v) :
+    max (vertexColumn G (G.protoVertex i)) (portColumn G i) + 1 < vertexColumn G v := by
+  have hi := List.idxOf_lt_length_iff.mpr (hG.protoVertex_mem i)
+  have hs := block_separated G hi h
+  rw [List.getElem_idxOf hi] at hs
+  have hr := incidenceRank_lt G i
+  unfold vertexColumn portColumn
+  omega
+
+/-- Centers of different vertex blocks have at least one intervening column. -/
+theorem vertexColumn_separated (G : PeriodicGraph V d) {u v : V} (hu : u ∈ G.vertices)
+    (h : G.vertices.idxOf u < G.vertices.idxOf v) :
+    vertexColumn G u + 1 < vertexColumn G v := by
+  have hs := block_separated G (List.idxOf_lt_length_iff.mpr hu) h
+  unfold vertexColumn
+  omega
+
 /-- At a single protovertex, an incidence rank identifies the incident edge end. -/
 theorem incidenceRank_injective_of_protoVertex_eq (G : PeriodicGraph V d)
     {i j : PeriodicGraph.Incidence (Fin G.edges.length)}
