@@ -43,11 +43,13 @@ private theorem block_separated (G : PeriodicGraph V d) {i j : ℕ}
 def vertexColumn (G : PeriodicGraph V d) (v : V) : ℕ :=
   blockStart G (G.vertices.idxOf v) + 1
 
-private noncomputable def incidenceRank (G : PeriodicGraph V d) (i : PeriodicGraph.Incidence
+/-- The index of an edge end among all incidences at its protovertex. -/
+noncomputable def incidenceRank (G : PeriodicGraph V d) (i : PeriodicGraph.Incidence
     (Fin G.edges.length)) : ℕ :=
   (Fintype.equivFin (G.ProtoEnds (G.protoVertex i)) ⟨i, rfl⟩).val
 
-private theorem incidenceRank_lt (G : PeriodicGraph V d)
+/-- Each incidence rank is strictly less than the degree of its protovertex. -/
+theorem incidenceRank_lt (G : PeriodicGraph V d)
     (i : PeriodicGraph.Incidence (Fin G.edges.length)) :
     incidenceRank G i < G.degree (G.protoVertex i) :=
   (Fintype.equivFin (G.ProtoEnds (G.protoVertex i)) ⟨i, rfl⟩).isLt
@@ -56,6 +58,13 @@ private theorem incidenceRank_lt (G : PeriodicGraph V d)
 noncomputable def portColumn (G : PeriodicGraph V d)
     (i : PeriodicGraph.Incidence (Fin G.edges.length)) : ℕ :=
   blockStart G (G.vertices.idxOf (G.protoVertex i)) + incidenceRank G i
+
+/-- The port of rank one aligns with the center, with the other ranks occupying
+consecutive columns relative to it. -/
+theorem portColumn_add_one (G : PeriodicGraph V d)
+    (i : PeriodicGraph.Incidence (Fin G.edges.length)) :
+    portColumn G i + 1 = vertexColumn G (G.protoVertex i) + incidenceRank G i := by
+  simp only [portColumn, vertexColumn, add_right_comm]
 
 private theorem block_column_bound {j : ℕ} (hG : G.IsWellFormed) (hj : j < G.vertices.length) :
     blockStart G j + G.degree G.vertices[j] + 3 ≤
