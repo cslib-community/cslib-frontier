@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.PolyTime.CSP.Derandomize
 public import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
-import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -29,16 +27,16 @@ certificates (`ComputableInPolyTime`):
 1. **Definition 7.31 (Approximation and distinguishing algorithms for `Max-CSP(Ψ)`):**
    `IsApproxAlg` packages deterministic polynomial-time `(α, β)`-approximation algorithms outputting
    explicit variable assignments `List (ℕ × D)` over an arbitrary domain `D`;
-   `IsRandomizedApproxAlg` packages randomized `(α, β)`-approximation algorithms whose output
-   distribution `PMF (ℕ → D)` achieves expected value `expectedVal` at least `α`;
+   `IsExpectedApprox` is the expected-value guarantee `expectedVal ≥ α` for a family of output
+   distributions `PMF (ℕ → D)`;
    `IsDistinguishAlg` packages polynomial-time `(α, β)`-distinguishing algorithms (bridged to
    `PromiseP` via `GapCSP`).
 2. **Exercise 7.10(a) (`(α, β)`-approximation implies `(α, β)`-distinguishing):**
    `distinguishOfApprox` evaluates the assignment produced by an `(α, β)`-approximation algorithm
-   and checks whether its satisfaction fraction is at least `α`. For every rational `0 ≤ α ≤ β ≤ 1`
+   and checks whether its satisfaction fraction is at least `α`. For every rational `α ≤ 1`
    (including exact `α = β`), `isDistinguishAlg_distinguishOfApprox` yields a polynomial-time
    `(α, β)`-distinguishing algorithm; `exists_isDistinguishAlg_of_isApproxAlg` covers any strict
-   real gap `0 ≤ α' < α ≤ β`.
+   real gap `α' < α`.
 3. **Exercise 7.10(b) (`(1, 1)`-distinguishing implies `(1, 1)`-approximation under restriction
    closure):**
    For any `RestrictionSystem` closed under single-variable restrictions to nonconstant predicates,
@@ -49,9 +47,18 @@ certificates (`ComputableInPolyTime`):
    `assignPMF` converts any per-variable randomized assignment `μ : ℕ → PMF D` into a distribution
    over ordinary assignments with matching expected value
    (`expectedVal_assignPMF_eq_expectedSatFractionPMF`, Exercise 7.20(a)), yielding
-   `IsRandomizedApproxAlg` and deterministic polynomial-time `IsApproxAlg` certificates for
+   `IsExpectedApprox` guarantees and deterministic polynomial-time `IsApproxAlg` certificates for
    Max-E3-Sat (`7 / 8`), Max-3-Lin (`1 / 2`), and arbitrary finite Boolean `Max-CSP(Ψ)` at
    `ν = minEmptyFourierCoeff arity sem` (`derandomizeUniformCSP`, Exercise 7.20(b),(d)).
+
+## Scope
+
+All polynomial-time statements are about deterministic multi-tape Turing machines. Randomized
+algorithms are modelled only distributionally: `IsExpectedApprox` constrains output distributions
+and has no notion of random coins or running time, so it carries no efficiency content. The
+polynomial-time content of Exercise 7.20 is the deterministic derandomizations, and randomized
+distinguishing algorithms (Exercise 7.10 for randomized approximation algorithms) are not
+formalized.
 
 ## Main definitions
 
@@ -59,7 +66,7 @@ certificates (`ComputableInPolyTime`):
   `Cslib.Complexity.CSP.lookupAssign`: assignment and relation-input encodings and lookup.
 * `Cslib.Complexity.CSP.expectedVal`, `Cslib.Complexity.CSP.assignPMF`: expected value of a
   distribution over assignments and independent sampling over `F.vars.toFinset`.
-* `Cslib.Complexity.CSP.IsApproxAlg`, `Cslib.Complexity.CSP.IsRandomizedApproxAlg`,
+* `Cslib.Complexity.CSP.IsApproxAlg`, `Cslib.Complexity.CSP.IsExpectedApprox`,
   `Cslib.Complexity.CSP.IsDistinguishAlg`, `Cslib.Complexity.CSP.GapCSP`: Definition 7.31 and
   Exercise 7.10(a) interfaces.
 * `Cslib.Complexity.CSP.distinguishOfApprox`: Exercise 7.10(a) reduction from approximation to
@@ -76,8 +83,8 @@ certificates (`ComputableInPolyTime`):
   `Cslib.Complexity.CSP.exists_isDistinguishAlg_of_isApproxAlg`: Exercise 7.10(a).
 * `Cslib.Complexity.CSP.isApproxAlg_one_searchOfDistinguish`,
   `Cslib.Complexity.CSP.exists_isApproxAlg_one_maxKSat_of_distinguish`: Exercise 7.10(b).
-* `Cslib.Complexity.CSP.isRandomizedApproxAlg_of_randomizedAssignment`,
-  `Cslib.Complexity.CSP.isRandomizedApproxAlg_uniform_minEmptyFourierCoeff`,
+* `Cslib.Complexity.CSP.isExpectedApprox_of_randomizedAssignment`,
+  `Cslib.Complexity.CSP.isExpectedApprox_uniform_minEmptyFourierCoeff`,
   `Cslib.Complexity.CSP.isApproxAlg_derandomizeUniformCSP`: Exercise 7.20(a),(b),(d).
 
 ## References
@@ -119,13 +126,11 @@ noncomputable def expectedVal (sem : Rel → List D → Bool) (F : CSP Rel ℕ)
     (μ : PMF (ℕ → D)) : ℝ :=
   ∑' σ, (μ σ).toReal * F.satFraction sem σ
 
-private theorem summable_pmf_toReal {α : Type*} (μ : PMF α) :
-    Summable fun a => (μ a).toReal :=
-  ENNReal.summable_toReal (by simp)
-
-private theorem tsum_pmf_toReal {α : Type*} (μ : PMF α) :
-    ∑' a, (μ a).toReal = 1 := by
-  simp
+/-- Unfolding lemma for `expectedVal`: the `μ`-weighted series of satisfaction fractions. -/
+theorem expectedVal_def (sem : Rel → List D → Bool) (F : CSP Rel ℕ) (μ : PMF (ℕ → D)) :
+    expectedVal sem F μ = ∑' σ, (μ σ).toReal * F.satFraction sem σ := by
+  unfold expectedVal
+  rfl
 
 /-- Summability of the weighted satisfaction-fraction series defining `expectedVal`. -/
 theorem summable_expectedVal (sem : Rel → List D → Bool) (F : CSP Rel ℕ) (μ : PMF (ℕ → D)) :
@@ -133,7 +138,7 @@ theorem summable_expectedVal (sem : Rel → List D → Bool) (F : CSP Rel ℕ) (
   Summable.of_nonneg_of_le
     (fun σ => mul_nonneg ENNReal.toReal_nonneg (F.satFraction_mem_Icc sem σ).1)
     (fun σ => mul_le_of_le_one_right ENNReal.toReal_nonneg (F.satFraction_mem_Icc sem σ).2)
-    (summable_pmf_toReal μ)
+    (PMF.summable_toReal μ)
 
 /-- The expected satisfaction fraction of any assignment distribution is nonnegative. -/
 theorem expectedVal_nonneg (sem : Rel → List D → Bool) (F : CSP Rel ℕ) (μ : PMF (ℕ → D)) :
@@ -145,8 +150,7 @@ fraction. -/
 theorem expectedVal_pure (sem : Rel → List D → Bool) (F : CSP Rel ℕ) (σ : ℕ → D) :
     expectedVal sem F (PMF.pure σ) = F.satFraction sem σ := by
   classical
-  unfold expectedVal
-  rw [tsum_eq_single σ]
+  rw [expectedVal_def, tsum_eq_single σ]
   · simp [PMF.pure_apply]
   · intro τ hτ
     simp [PMF.pure_apply, hτ]
@@ -160,9 +164,9 @@ theorem expectedVal_le_optVal (sem : Rel → List D → Bool) (F : CSP Rel ℕ)
         (summable_expectedVal sem F μ).tsum_le_tsum
           (fun σ => mul_le_mul_of_nonneg_left (F.satFraction_le_optVal sem σ)
             ENNReal.toReal_nonneg)
-          ((summable_pmf_toReal μ).mul_right _)
+          ((PMF.summable_toReal μ).mul_right _)
     _ = (∑' σ, (μ σ).toReal) * F.optVal sem := tsum_mul_right
-    _ = F.optVal sem := by rw [tsum_pmf_toReal, one_mul]
+    _ = F.optVal sem := by rw [PMF.tsum_toReal, one_mul]
 
 /-- **Definition 7.31 (Deterministic polynomial-time `(α, β)`-approximation algorithm for
 `Max-CSP(Ψ)`)** [O'Donnell, Definition 7.31, p. 188][ODonnell2014]: `A` runs in polynomial time
@@ -174,23 +178,23 @@ structure IsApproxAlg (sem : Rel → List D → Bool) (encRel : Rel ↪ List Boo
   polyTime : ComputableInPolyTime A (encCSP encRel encNat) (encAssign encD)
   approx : ∀ F, P F → β ≤ F.optVal sem → α ≤ F.satFraction sem (lookupAssign d₀ (A F))
 
-/-- **Definition 7.31 (Randomized `(α, β)`-approximation algorithm for `Max-CSP(Ψ)`)**
-[O'Donnell, Definition 7.31, p. 188][ODonnell2014]: on every admissible instance `F` (`P F`) with
-`F.optVal sem ≥ β`, the output distribution `A F : PMF (ℕ → D)` has expected satisfaction fraction
-at least `α`. A randomized algorithm is modelled purely by its output distribution, with no
-sampling or running-time cost model, so this notion carries no efficiency content; the
-polynomial-time content of Exercise 7.20 is carried by the deterministic `IsApproxAlg`
-derandomizations. -/
-structure IsRandomizedApproxAlg (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop)
+/-- **Expected `(α, β)`-approximation guarantee for a family of assignment distributions**
+(the value condition of [O'Donnell, Definition 7.31, p. 188][ODonnell2014] for randomized
+algorithms): on every admissible instance `F` (`P F`) with `F.optVal sem ≥ β`, the distribution
+`A F : PMF (ℕ → D)` has expected satisfaction fraction at least `α`. This is a predicate on output
+distributions only: it does not model a randomized algorithm, its random coins, or any running-time
+cost, so it carries no efficiency content. The polynomial-time content of Exercise 7.20 is carried
+by the deterministic `IsApproxAlg` derandomizations. -/
+structure IsExpectedApprox (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop)
     (α β : ℝ) (A : CSP Rel ℕ → PMF (ℕ → D)) : Prop where
   approx : ∀ F, P F → β ≤ F.optVal sem → α ≤ expectedVal sem F (A F)
 
-/-- Every deterministic `(α, β)`-approximation algorithm is also a randomized `(α, β)`-approximation
-algorithm via `PMF.pure`. -/
-theorem IsApproxAlg.toRandomized {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
+/-- Every deterministic `(α, β)`-approximation algorithm yields point-mass output distributions
+satisfying the expected `(α, β)`-approximation guarantee `IsExpectedApprox`. -/
+theorem IsApproxAlg.toExpectedApprox {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
     {encD : D ↪ List Bool} {d₀ : D} {P : CSP Rel ℕ → Prop} {α β : ℝ}
     {A : CSP Rel ℕ → List (ℕ × D)} (hA : IsApproxAlg sem encRel encD d₀ P α β A) :
-    IsRandomizedApproxAlg sem P α β (fun F => PMF.pure (lookupAssign d₀ (A F))) :=
+    IsExpectedApprox sem P α β (fun F => PMF.pure (lookupAssign d₀ (A F))) :=
   ⟨fun F hP hβ => by
     rw [expectedVal_pure]
     exact hA.approx F hP hβ⟩
@@ -208,11 +212,23 @@ structure IsDistinguishAlg (sem : Rel → List D → Bool) (encRel : Rel ↪ Lis
 /-- The `(β, α)` promise problem for admissible `Max-CSP(Ψ)` instances: yes-instances satisfy
 `β ≤ F.optVal sem` and no-instances satisfy `F.optVal sem < α`. Unlike `PromiseProblem.gapMax`,
 the no-side threshold is strict and instances are restricted by an admissibility predicate `P`. -/
-def GapCSP (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop) (β α : ℝ)
+@[expose] def GapCSP (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop) (β α : ℝ)
     (hαβ : α ≤ β) : PromiseProblem (CSP Rel ℕ) where
   yes := {F | P F ∧ β ≤ F.optVal sem}
   no := {F | P F ∧ F.optVal sem < α}
   disjoint := Set.disjoint_left.2 fun _ hY hN => by linarith [hY.2, hN.2]
+
+/-- Yes-instances of `GapCSP sem P β α` are the admissible instances of optimum at least `β`. -/
+@[simp] theorem mem_yes_GapCSP {sem : Rel → List D → Bool} {P : CSP Rel ℕ → Prop} {β α : ℝ}
+    {hαβ : α ≤ β} {F : CSP Rel ℕ} :
+    F ∈ (GapCSP sem P β α hαβ).yes ↔ P F ∧ β ≤ F.optVal sem :=
+  Iff.rfl
+
+/-- No-instances of `GapCSP sem P β α` are the admissible instances of optimum below `α`. -/
+@[simp] theorem mem_no_GapCSP {sem : Rel → List D → Bool} {P : CSP Rel ℕ → Prop} {β α : ℝ}
+    {hαβ : α ≤ β} {F : CSP Rel ℕ} :
+    F ∈ (GapCSP sem P β α hαβ).no ↔ P F ∧ F.optVal sem < α :=
+  Iff.rfl
 
 /-- Every polynomial-time `(α, β)`-distinguishing algorithm places `GapCSP sem P β α` in
 `PromiseP`. -/
@@ -295,37 +311,41 @@ theorem computableInPolyTime_distinguishOfApprox (encRel : Rel ↪ List Bool) (e
   polytime
 
 /-- **Exercise 7.10(a) (Exact rational `(α, β)`-approximation implies `(α, β)`-distinguishing)**
-[O'Donnell, Exercise 7.10(a), p. 196][ODonnell2014]: for every rational `0 ≤ α ≤ 1` and real `β`,
+[O'Donnell, Exercise 7.10(a), p. 196][ODonnell2014]: for every rational `α ≤ 1` and real `β`,
 if `A` is a polynomial-time `(α, β)`-approximation algorithm for `Max-CSP(Ψ)` (over any
 domain `D`), then `distinguishOfApprox sem d₀ A α` is a polynomial-time `(α, β)`-distinguishing
 algorithm (covering both `α < β` and the exact threshold case `α = β`). -/
 theorem isDistinguishAlg_distinguishOfApprox {sem : Rel → List D → Bool}
     {encRel : Rel ↪ List Bool} {encD : D ↪ List Bool} {d₀ : D} {P : CSP Rel ℕ → Prop}
-    {α : ℚ} {β : ℝ} {A : CSP Rel ℕ → List (ℕ × D)}
-    (hα0 : 0 ≤ α) (hα1 : α ≤ 1)
+    {α : ℚ} {β : ℝ} {A : CSP Rel ℕ → List (ℕ × D)} (hα1 : α ≤ 1)
     (hsem : ComputableInPolyTime (fun p : Rel × List D => sem p.1 p.2)
       (encSemInput encRel encD) encBool)
     (hA : IsApproxAlg sem encRel encD d₀ P (α : ℝ) β A) :
     IsDistinguishAlg sem encRel P (α : ℝ) β (distinguishOfApprox sem d₀ A α) := by
   have : Nonempty D := ⟨d₀⟩
-  have hnum : (α.num.toNat : ℝ) = (α.num : ℝ) := by
-    exact_mod_cast Int.toNat_of_nonneg (Rat.num_nonneg.2 hα0)
   have hden : (0 : ℝ) < α.den := Nat.cast_pos.2 α.pos
-  have hαeq : (α : ℝ) = (α.num.toNat : ℝ) / α.den := by
+  have hαeq (hα0 : 0 ≤ α) : (α : ℝ) = (α.num.toNat : ℝ) / α.den := by
+    have hnum : (α.num.toNat : ℝ) = (α.num : ℝ) := by
+      exact_mod_cast Int.toNat_of_nonneg (Rat.num_nonneg.2 hα0)
     rw [hnum, Rat.cast_def]
   refine ⟨computableInPolyTime_distinguishOfApprox encRel encD sem d₀ α hsem hA.polyTime,
     fun F hP hβ => ?_, fun F hP hlt => ?_⟩
   · unfold distinguishOfApprox
     refine decide_eq_true ?_
+    rcases lt_or_ge α 0 with hα0 | hα0
+    · simp [Int.toNat_eq_zero.2 (Rat.num_neg.2 hα0).le]
     rcases F with _ | ⟨c, tl⟩
     · simp
     · have hne : c :: tl ≠ [] := List.cons_ne_nil _ _
       have hlen : (0 : ℝ) < (c :: tl).length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hne)
       have hval := hA.approx (c :: tl) hP hβ
-      rw [satFraction_eq_satCount_div sem d₀ hne, hαeq, div_le_div_iff₀ hden hlen,
+      rw [satFraction_eq_satCount_div sem d₀ hne, hαeq hα0, div_le_div_iff₀ hden hlen,
         mul_comm (satCount sem d₀ (c :: tl) (A (c :: tl)) : ℝ)] at hval
       exact_mod_cast hval
-  · unfold distinguishOfApprox
+  · have hα0 : 0 ≤ α := by
+      have h0 : (0 : ℝ) ≤ α := (CSP.optVal_mem_Icc sem F).1.trans hlt.le
+      exact_mod_cast h0
+    unfold distinguishOfApprox
     refine decide_eq_false fun hle => ?_
     rcases F with _ | ⟨c, tl⟩
     · rw [CSP.optVal_nil] at hlt
@@ -338,30 +358,31 @@ theorem isDistinguishAlg_distinguishOfApprox {sem : Rel → List D → Bool}
           (α.den : ℝ) * satCount sem d₀ (c :: tl) (A (c :: tl)) := by
         exact_mod_cast hle
       have hdiv : (α : ℝ) ≤ (satCount sem d₀ (c :: tl) (A (c :: tl)) : ℝ) / (c :: tl).length := by
-        rw [hαeq, div_le_div_iff₀ hden hlen]
+        rw [hαeq hα0, div_le_div_iff₀ hden hlen]
         linarith
       linarith
 
-/-- **Exercise 7.10(a) (Arbitrary real gap form)**: for any real thresholds `0 ≤ α' < α ≤ 1`, a
+/-- **Exercise 7.10(a) (Arbitrary real gap form)**: for any real thresholds `α' < α`, a
 polynomial-time `(α, β)`-approximation algorithm implies a polynomial-time `(α', β)`-distinguishing
-algorithm (and `GapCSP sem P β α' ∈ PromiseP`). -/
+algorithm (and `GapCSP sem P β α' ∈ PromiseP`). When `α > 1` no admissible instance has optimum at
+least `β`, and the constant-`false` decider suffices. -/
 theorem exists_isDistinguishAlg_of_isApproxAlg {sem : Rel → List D → Bool}
     {encRel : Rel ↪ List Bool} {encD : D ↪ List Bool} {d₀ : D} {P : CSP Rel ℕ → Prop}
-    {α' α β : ℝ} {A : CSP Rel ℕ → List (ℕ × D)}
-    (hα'0 : 0 ≤ α') (hα'α : α' < α) (hα1 : α ≤ 1)
+    {α' α β : ℝ} {A : CSP Rel ℕ → List (ℕ × D)} (hα'α : α' < α)
     (hsem : ComputableInPolyTime (fun p : Rel × List D => sem p.1 p.2)
       (encSemInput encRel encD) encBool)
     (hA : IsApproxAlg sem encRel encD d₀ P α β A) :
     ∃ dec, IsDistinguishAlg sem encRel P α' β dec := by
-  obtain ⟨a, b, hb, hlo, hhi⟩ := exists_nat_div_nat_btwn (by linarith : 0 < α) hα'α
-  let q : ℚ := (a : ℚ) / b
-  have hq0 : 0 ≤ q := by positivity
-  have hqR : (q : ℝ) = (a : ℝ) / b := by simp [q]
-  have hq1 : q ≤ 1 := by exact_mod_cast (hqR ▸ hhi.le.trans hα1 : (q : ℝ) ≤ 1)
+  rcases lt_or_ge 1 α with hα1 | hα1
+  · refine ⟨fun _ => false, const false, fun F hP hβ => absurd (hA.approx F hP hβ) ?_,
+      fun _ _ _ => rfl⟩
+    exact not_le.2 (lt_of_le_of_lt (F.satFraction_mem_Icc sem _).2 hα1)
+  obtain ⟨q, hlo, hhi⟩ := exists_rat_btwn hα'α
+  have hq1 : q ≤ 1 := by exact_mod_cast (hhi.le.trans hα1 : (q : ℝ) ≤ 1)
   have hAq : IsApproxAlg sem encRel encD d₀ P (q : ℝ) β A :=
-    ⟨hA.polyTime, fun F hP hβ => (hqR ▸ hhi.le).trans (hA.approx F hP hβ)⟩
-  have hdec := isDistinguishAlg_distinguishOfApprox hq0 hq1 hsem hAq
-  exact ⟨_, hdec.polyTime, hdec.yes, fun F hP hlt => hdec.no F hP (hlt.trans (hqR ▸ hlo))⟩
+    ⟨hA.polyTime, fun F hP hβ => hhi.le.trans (hA.approx F hP hβ)⟩
+  have hdec := isDistinguishAlg_distinguishOfApprox hq1 hsem hAq
+  exact ⟨_, hdec.polyTime, hdec.yes, fun F hP hlt => hdec.no F hP (hlt.trans hlo)⟩
 
 end ApproxToDistinguish
 
@@ -664,7 +685,8 @@ private theorem findValidVal_some {sem : Rel → List D → Bool} {encRel : Rel 
         exact ⟨List.mem_cons_of_mem a hmem, hres, hd⟩
 
 /-- `findValidVal` succeeds whenever some value in `ds` yields an accepted restriction. -/
-theorem findValidVal_isSome_of_exists {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
+private theorem findValidVal_isSome_of_exists {sem : Rel → List D → Bool}
+    {encRel : Rel ↪ List Bool}
     {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) (dec : CSP Rel ℕ → Bool)
     {F : CSP Rel ℕ} {v : ℕ} {ds : List D}
@@ -696,7 +718,7 @@ theorem findValidVal_isSome_of_exists {sem : Rel → List D → Bool} {encRel : 
         · exact ⟨d, htl, F', hres, hdec⟩
 
 /-- `findValidVal` over a fixed value list is polynomial-time computable. -/
-theorem computableInPolyTime_findValidVal {sem : Rel → List D → Bool}
+private theorem computableInPolyTime_findValidVal {sem : Rel → List D → Bool}
     {encRel : Rel ↪ List Bool} {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) {dec : CSP Rel ℕ → Bool}
     (hdec : ComputableInPolyTime dec (encCSP encRel encNat) encBool) (ds : List D) :
@@ -731,7 +753,7 @@ theorem computableInPolyTime_findValidVal {sem : Rel → List D → Bool}
     exact heq ▸ helim
 
 /-- One step of the self-reduction, `searchStep`, is polynomial-time computable. -/
-theorem computableInPolyTime_searchStep {sem : Rel → List D → Bool}
+private theorem computableInPolyTime_searchStep {sem : Rel → List D → Bool}
     {encRel : Rel ↪ List Bool} {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) {dec : CSP Rel ℕ → Bool}
     (hdec : ComputableInPolyTime dec (encCSP encRel encNat) encBool) :
@@ -766,11 +788,6 @@ theorem computableInPolyTime_searchStep {sem : Rel → List D → Bool}
       unfold searchStep
       cases findValidVal R dec p.1.1 p.2 R.elems <;> rfl
   exact heq ▸ helim
-
-private theorem length_le_length_encList {α : Type*} (enc : α ↪ List Bool) (l : List α) :
-    l.length ≤ (encList enc l).length := by
-  rw [length_encList, show l.length = (l.map fun _ => 1).sum by simp]
-  exact List.sum_le_sum fun _ _ => by omega
 
 private def SearchSizeInv {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
     {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
@@ -896,7 +913,7 @@ theorem computableInPolyTime_searchOfDistinguish {sem : Rel → List D → Bool}
   polytime
 
 /-- Semantic invariant preserved across steps of `searchOfDistinguish`. -/
-def SearchSemInv (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop)
+private def SearchSemInv (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop)
     (F : CSP Rel ℕ) (consumed : List ℕ) (st : CSP Rel ℕ × List (ℕ × D)) : Prop :=
   P st.1 ∧
   st.1.Satisfiable sem ∧
@@ -906,7 +923,7 @@ def SearchSemInv (sem : Rel → List D → Bool) (P : CSP Rel ℕ → Prop)
     (F.eval sem σ = true ↔ st.1.eval sem σ = true))
 
 /-- `searchStep` preserves `SearchSemInv` when consuming a fresh variable `v`. -/
-theorem searchSemInv_step {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
+private theorem searchSemInv_step {sem : Rel → List D → Bool} {encRel : Rel ↪ List Bool}
     {encD : D ↪ List Bool} {P : CSP Rel ℕ → Prop}
     (R : RestrictionSystem Rel D sem encRel encD P) {dec : CSP Rel ℕ → Bool}
     (hdec : IsDistinguishAlg sem encRel P 1 1 dec)
@@ -1043,7 +1060,8 @@ private theorem eval_clauseSem_eq_any_zip (c : Constraint (List Bool) ℕ) (σ :
   rw [hzip, List.any_map]
   rfl
 
-private theorem computableInPolyTime_restrictClause :
+/-- `restrictClause` is polynomial-time computable. -/
+theorem computableInPolyTime_restrictClause :
     ComputableInPolyTime
       (fun p : (Constraint (List Bool) ℕ × ℕ) × Bool => restrictClause p.1.1 p.1.2 p.2)
       (encProd (encProd (encConstraint (encList encBool) encNat) encNat) encBool)
@@ -1062,17 +1080,8 @@ private theorem computableInPolyTime_restrictClause :
   have hisEmpty : ComputableInPolyTime
       (fun p : (Constraint (List Bool) ℕ × ℕ) × Bool =>
         ((p.1.1.rel.zip p.1.1.scope).filter fun q => decide (q.2 ≠ p.1.2)).isEmpty)
-      (encProd (encProd (encConstraint (encList encBool) encNat) encNat) encBool) encBool := by
-    have h1 : ComputableInPolyTime (fun l : List (Bool × ℕ) => l.isEmpty)
-        (encList (encProd encBool encNat)) encBool := by
-      have hlen : ComputableInPolyTime (fun l : List (Bool × ℕ) => decide (l.length = 0))
-          (encList (encProd encBool encNat)) encBool := by
-        have := length_list_binary (encProd encBool encNat)
-        polytime
-      have heq : (fun l : List (Bool × ℕ) => decide (l.length = 0)) = List.isEmpty :=
-        funext fun l => by cases l <;> rfl
-      exact heq ▸ hlen
-    exact h1.comp hrem
+      (encProd (encProd (encConstraint (encList encBool) encNat) encNat) encBool) encBool :=
+    (listIsEmpty' (encProd encBool encNat)).comp hrem
   have hred : ComputableInPolyTime
       (fun p : (Constraint (List Bool) ℕ × ℕ) × Bool =>
         let rem := (p.1.1.rel.zip p.1.1.scope).filter fun q => decide (q.2 ≠ p.1.2)
@@ -1108,21 +1117,13 @@ private theorem computableInPolyTime_restrictClause :
 
 private theorem zip_map_sublist_left {α β : Type*} (l₁ : List α) (l₂ : List β) :
     ((l₁.zip l₂).map Prod.fst).Sublist l₁ := by
-  induction l₁ generalizing l₂ with
-  | nil => simp
-  | cons a l₁ ih =>
-    cases l₂ with
-    | nil => simp
-    | cons b l₂ => simpa using (ih l₂).cons_cons a
+  rw [List.zip_eq_zip_take_min, List.map_fst_zip (by simp)]
+  exact List.take_sublist _ _
 
 private theorem zip_map_sublist_right {α β : Type*} (l₁ : List α) (l₂ : List β) :
     ((l₁.zip l₂).map Prod.snd).Sublist l₂ := by
-  induction l₁ generalizing l₂ with
-  | nil => simp
-  | cons a l₁ ih =>
-    cases l₂ with
-    | nil => simp
-    | cons b l₂ => simpa using (ih l₂).cons_cons b
+  rw [List.zip_eq_zip_take_min, List.map_snd_zip (by simp)]
+  exact List.take_sublist _ _
 
 private theorem restrictClause_reduced_spec {c : Constraint (List Bool) ℕ} {v : ℕ} {b : Bool}
     {c' : Constraint (List Bool) ℕ} (h : restrictClause c v b = .reduced c') :
@@ -1134,7 +1135,8 @@ private theorem restrictClause_reduced_spec {c : Constraint (List Bool) ℕ} {v 
   split_ifs at h with h1 h2
   exact ⟨Bool.eq_false_iff.2 h1, (RestrictOutcome.reduced.inj h).symm⟩
 
-private theorem restrictClause_eval_tautology (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
+/-- A `.tautology` outcome of `restrictClause c v b` is satisfied whenever `σ v = b`. -/
+theorem restrictClause_eval_tautology (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
     (σ : ℕ → Bool) (hσv : σ v = b) (htaut : restrictClause c v b = .tautology) :
     c.eval MaxCSP.clauseSem σ = true := by
   unfold restrictClause at htaut
@@ -1145,7 +1147,8 @@ private theorem restrictClause_eval_tautology (c : Constraint (List Bool) ℕ) (
   rw [eval_clauseSem_eq_any_zip]
   exact List.any_eq_true.2 ⟨p, hp, by simp [hcond.1, hσv, hcond.2]⟩
 
-private theorem restrictClause_eval_contradiction (c : Constraint (List Bool) ℕ) (v : ℕ)
+/-- A `.contradiction` outcome of `restrictClause c v b` is falsified whenever `σ v = b`. -/
+theorem restrictClause_eval_contradiction (c : Constraint (List Bool) ℕ) (v : ℕ)
     (b : Bool) (σ : ℕ → Bool) (hσv : σ v = b) (hcon : restrictClause c v b = .contradiction) :
     c.eval MaxCSP.clauseSem σ = false := by
   unfold restrictClause at hcon
@@ -1164,7 +1167,8 @@ private theorem restrictClause_eval_contradiction (c : Constraint (List Bool) �
     rw [List.isEmpty_iff.1 h2] at hmem
     cases hmem
 
-private theorem restrictClause_eval_reduced (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
+/-- A `.reduced c'` outcome of `restrictClause c v b` agrees with `c` whenever `σ v = b`. -/
+theorem restrictClause_eval_reduced (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
     (c' : Constraint (List Bool) ℕ) (σ : ℕ → Bool) (hσv : σ v = b)
     (hred : restrictClause c v b = .reduced c') :
     c'.eval MaxCSP.clauseSem σ = c.eval MaxCSP.clauseSem σ := by
@@ -1177,7 +1181,8 @@ private theorem restrictClause_eval_reduced (c : Constraint (List Bool) ℕ) (v 
   have hbad := List.any_eq_false.1 hno p hp
   simp [hpv, hσv, hs] at hbad
 
-private theorem restrictClause_scope_sublist (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
+/-- A reduced clause has a sublist scope of the original that omits the fixed variable. -/
+theorem restrictClause_scope_sublist (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
     (c' : Constraint (List Bool) ℕ) (hred : restrictClause c v b = .reduced c') :
     c'.scope.Sublist c.scope ∧ v ∉ c'.scope := by
   obtain ⟨_, rfl⟩ := restrictClause_reduced_spec hred
@@ -1186,7 +1191,9 @@ private theorem restrictClause_scope_sublist (c : Constraint (List Bool) ℕ) (v
   rintro p ⟨_, hne⟩ rfl
   exact hne rfl
 
-private theorem restrictClause_closed_P (k : ℕ) (F : CSP (List Bool) ℕ) (v : ℕ) (b : Bool)
+/-- Clause instances of width at most `k` (with matching polarity lists) are closed under
+`restrictInstance restrictClause`. -/
+theorem restrictClause_closed_P (k : ℕ) (F : CSP (List Bool) ℕ) (v : ℕ) (b : Bool)
     (F' : CSP (List Bool) ℕ)
     (hP : ∀ c ∈ F, c.rel.length = c.scope.length ∧ c.scope.length ≤ k)
     (hres : restrictInstance restrictClause F v b = some F') :
@@ -1198,7 +1205,8 @@ private theorem restrictClause_closed_P (k : ℕ) (F : CSP (List Bool) ℕ) (v :
     (List.length_filter_le _ _).trans (by rw [List.length_zip]; exact Nat.min_le_right _ _)
   exact ⟨by simp, by simpa using hlen.trans (hP c hc).2⟩
 
-private theorem restrictClause_rel_enc_le (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
+/-- Restricting a clause never lengthens the encoding of its polarity list. -/
+theorem restrictClause_rel_enc_le (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
     (c' : Constraint (List Bool) ℕ) (hred : restrictClause c v b = .reduced c') :
     (encList encBool c'.rel).length ≤ max (encList encBool c.rel).length 0 := by
   obtain ⟨_, rfl⟩ := restrictClause_reduced_spec hred
@@ -1208,7 +1216,7 @@ private theorem restrictClause_rel_enc_le (c : Constraint (List Bool) ℕ) (v : 
 
 /-- `Max-k-Sat` (clauses of width at most `k`, in particular Max-3-Sat for `k = 3`) forms a
 `RestrictionSystem` [O'Donnell, Exercise 7.10(b), p. 196][ODonnell2014]. -/
-def clauseRestrictionSystem (k : ℕ) :
+@[expose] def clauseRestrictionSystem (k : ℕ) :
     RestrictionSystem (List Bool) Bool MaxCSP.clauseSem (encList encBool) encBool
       (fun F => ∀ c ∈ F, c.rel.length = c.scope.length ∧ c.scope.length ≤ k) where
   elems := [false, true]
@@ -1245,7 +1253,7 @@ section RandomizedAssignments
 variable {Rel D : Type}
 
 /-- Embed a finite assignment on `W : Finset ℕ` into `ℕ → D` using default value `d₀`. -/
-def embedAssign (d₀ : D) (W : Finset ℕ) (τ : W → D) : ℕ → D :=
+private def embedAssign (d₀ : D) (W : Finset ℕ) (τ : W → D) : ℕ → D :=
   fun v => if hv : v ∈ W then τ ⟨v, hv⟩ else d₀
 
 /-- Sample independent values `d ← μ v` for each variable `v ∈ F.vars.toFinset`, defaulting all
@@ -1275,25 +1283,6 @@ theorem expectedVal_map {α : Type*} [Fintype α] (sem : Rel → List D → Bool
     · intro σ hσ
       simp [hσ]
 
-private theorem satProbPMF_map_subtype [Fintype D] (sem : Rel → List D → Bool) (μ : ℕ → PMF D)
-    {W : Type*} (f : W → ℕ) (c : Constraint Rel W) :
-    c.satProbPMF sem (fun w => μ (f w)) =
-      (Constraint.mk c.rel (c.scope.map f)).satProbPMF sem μ := by
-  have hsp : ∀ (n : ℕ) (hn : n = c.scope.length) (l : List ℕ) (hl : l.length = n)
-      (hget : ∀ j : Fin n, l[j.val]'(hl.symm ▸ j.isLt) = f (c.scope[j.val]'(hn.symm ▸ j.isLt))),
-      ∑ a : Fin n → D, (∏ j, (μ (l[j.val]'(hl.symm ▸ j.isLt)) (a j)).toReal) *
-          (if sem c.rel (List.ofFn a) then 1 else 0) =
-        c.satProbPMF sem (fun w => μ (f w)) := by
-    rintro _ rfl l hl hget
-    rw [Constraint.satProbPMF_def]
-    exact Finset.sum_congr rfl fun a _ => by
-      congr 1
-      exact Finset.prod_congr rfl fun j _ =>
-        congrArg (fun x => (μ x (a j)).toReal) (hget j)
-  rw [Constraint.satProbPMF_def (c := Constraint.mk c.rel (c.scope.map f))]
-  exact (hsp (c.scope.map f).length (List.length_map f) (c.scope.map f) rfl
-    fun j => by simp).symm
-
 /-- **Exercise 7.20(a) exact expectation identity** [O'Donnell, Exercise 7.20(a), p. 198]
 [ODonnell2014]: sampling independently from a per-variable randomized assignment `μ : ℕ → PMF D`
 over `F.vars.toFinset` produces a distribution over ordinary assignments whose expected value equals
@@ -1302,57 +1291,22 @@ theorem expectedVal_assignPMF_eq_expectedSatFractionPMF [Fintype D]
     (sem : Rel → List D → Bool) (d₀ : D) (μ : ℕ → PMF D) {F : CSP Rel ℕ}
     (hnd : ∀ c ∈ F, c.scope.Nodup) :
     expectedVal sem F (assignPMF d₀ F μ) = F.expectedSatFractionPMF sem μ := by
-  classical
-  let W := F.vars.toFinset
-  let liftC : {c : Constraint Rel ℕ // c ∈ F} → Constraint Rel W := fun ⟨c, hc⟩ =>
-    ⟨c.rel, c.scope.pmap (fun v hv => ⟨v, List.mem_toFinset.2 (List.mem_flatMap.2 ⟨c, hc, hv⟩)⟩)
-      (fun _ hv => hv)⟩
-  let F' : CSP Rel W := F.attach.map liftC
-  have hmapC (x : {c : Constraint Rel ℕ // c ∈ F}) :
-      Constraint.mk (liftC x).rel ((liftC x).scope.map Subtype.val) = x.val := by
-    cases x with
-    | mk c hc => simp [liftC]
-  have hnd' : ∀ c' ∈ F', c'.scope.Nodup := by
-    rintro c' hc'
-    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hc'
-    have hsc : (liftC x).scope.map Subtype.val = x.val.scope := congrArg Constraint.scope (hmapC x)
-    exact List.Nodup.of_map Subtype.val (hsc ▸ hnd x.val x.property)
-  have hexp : F'.expectedSatFractionPMF sem (fun w : W => μ w.val) =
-      F.expectedSatFractionPMF sem μ := by
-    rw [CSP.expectedSatFractionPMF_def, CSP.expectedSatFractionPMF_def]
-    simp only [F', List.length_map, List.length_attach, List.map_map]
-    congr 2
-    refine congrArg List.sum (List.ext_getElem (by simp) fun i hi _ => ?_)
-    have hi' : i < F.length := by simpa using hi
-    simp only [List.getElem_map, List.getElem_attach, Function.comp_apply]
-    rw [satProbPMF_map_subtype sem μ Subtype.val (liftC ⟨F[i]'hi', List.getElem_mem hi'⟩)]
-    exact congrArg (1 - Constraint.satProbPMF sem μ ·) (hmapC ⟨F[i]'hi', List.getElem_mem hi'⟩)
-  have hsf (τ : W → D) : F.satFraction sem (embedAssign d₀ W τ) = F'.satFraction sem τ := by
-    simp only [CSP.satFraction_def, F', List.length_map, List.length_attach, List.countP_map]
-    congr 2
-    rw [← List.countP_attach (l := F)]
-    refine congrArg Nat.cast (List.countP_congr fun (x : {c : Constraint Rel ℕ // c ∈ F}) _ => ?_)
-    simp only [Function.comp_apply, Constraint.eval, ← congrArg Constraint.scope (hmapC x),
-      List.map_map, show (liftC x).rel = x.val.rel from rfl]
-    rw [List.map_congr_left (f := embedAssign d₀ W τ ∘ Subtype.val) (g := τ)
-      fun w _ => by simp [embedAssign, w.property]]
   rw [assignPMF, expectedVal_map sem F]
-  have hsf' : ∀ τ : F.vars.toFinset → D,
-      F.satFraction sem (embedAssign d₀ F.vars.toFinset τ) = F'.satFraction sem τ := hsf
-  simp_rw [hsf']
-  rw [F'.sum_pi_mul_satFraction sem (fun w : W => μ w.val) hnd', hexp]
+  exact F.sum_pi_vars_mul_satFraction sem μ hnd (embedAssign d₀ F.vars.toFinset)
+    fun _ w => by simp [embedAssign, w.property]
 
-/-- **Exercise 7.20(a) (Randomized assignment to randomized approximation algorithm)**
-[O'Donnell, Exercise 7.20(a), p. 198][ODonnell2014]: any algorithm `A` that maps an admissible
+/-- **Exercise 7.20(a) (Randomized assignment to expected approximation, distributional form)**
+[O'Donnell, Exercise 7.20(a), p. 198][ODonnell2014]: any map `A` sending an admissible
 distinct-variable instance `F` of optimum at least `β` to a per-variable randomized assignment
-`A F : ℕ → PMF D` of value at least `α` yields a randomized `(α, β)`-approximation algorithm
-outputting ordinary assignments via `assignPMF`. -/
-theorem isRandomizedApproxAlg_of_randomizedAssignment [Fintype D]
+`A F : ℕ → PMF D` of value at least `α` yields, via `assignPMF`, distributions over ordinary
+assignments satisfying the expected `(α, β)`-approximation guarantee `IsExpectedApprox` (no
+sampling or running-time cost is modelled). -/
+theorem isExpectedApprox_of_randomizedAssignment [Fintype D]
     {sem : Rel → List D → Bool} {P : CSP Rel ℕ → Prop} {α β : ℝ}
     (d₀ : D) {A : CSP Rel ℕ → ℕ → PMF D}
     (hnd : ∀ F, P F → ∀ c ∈ F, c.scope.Nodup)
     (hA : ∀ F, P F → β ≤ F.optVal sem → α ≤ F.expectedSatFractionPMF sem (A F)) :
-    IsRandomizedApproxAlg sem P α β (fun F => assignPMF d₀ F (A F)) :=
+    IsExpectedApprox sem P α β (fun F => assignPMF d₀ F (A F)) :=
   ⟨fun F hP hβ => by
     rw [expectedVal_assignPMF_eq_expectedSatFractionPMF sem d₀ (A F) (hnd F hP)]
     exact hA F hP hβ⟩
@@ -1364,14 +1318,14 @@ private theorem uniformOfFintype_bool_eq_meanPMF_zero :
     meanPMF_toReal]
   cases b <;> simp
 
-/-- **Exercise 7.20(b) (Uniform randomized `(7 / 8, β)`-approximation for Max-E3-Sat)**
-[O'Donnell, Exercise 7.20(b), p. 199][ODonnell2014]. -/
-theorem isRandomizedApproxAlg_uniform_maxE3Sat (β : ℝ) :
-    IsRandomizedApproxAlg MaxCSP.clauseSem
+/-- **Exercise 7.20(b) (Uniform random assignment: expected `(7 / 8, β)`-approximation for
+Max-E3-Sat, distributional form)** [O'Donnell, Exercise 7.20(b), p. 199][ODonnell2014]. -/
+theorem isExpectedApprox_uniform_maxE3Sat (β : ℝ) :
+    IsExpectedApprox MaxCSP.clauseSem
       (fun F : CSP (List Bool) ℕ => ∀ c ∈ F, c.rel.length = 3 ∧ c.scope.length = 3 ∧ c.scope.Nodup)
       (7 / 8) β
       (fun F => assignPMF false F (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool)) := by
-  refine isRandomizedApproxAlg_of_randomizedAssignment false
+  refine isExpectedApprox_of_randomizedAssignment false
     (fun _ hF c hc => (hF c hc).2.2) fun F hF _ => ?_
   rw [show (fun _ : ℕ => Cslib.Probability.PMF.uniformOfFintype Bool) =
       fun _ => meanPMF 0 (by norm_num) from funext fun _ => uniformOfFintype_bool_eq_meanPMF_zero,
@@ -1379,14 +1333,14 @@ theorem isRandomizedApproxAlg_uniform_maxE3Sat (β : ℝ) :
   exact CSP.seven_eighths_le_expectedSatFraction_clauseSem_zero
     fun c hc => ⟨(hF c hc).1, (hF c hc).2.1⟩
 
-/-- **Exercise 7.20(b) (Uniform randomized `(1 / 2, β)`-approximation for Max-3-Lin)**
-[O'Donnell, Exercise 7.20(b), p. 199][ODonnell2014]. -/
-theorem isRandomizedApproxAlg_uniform_max3Lin (β : ℝ) :
-    IsRandomizedApproxAlg CSP.paritySem
+/-- **Exercise 7.20(b) (Uniform random assignment: expected `(1 / 2, β)`-approximation for
+Max-3-Lin, distributional form)** [O'Donnell, Exercise 7.20(b), p. 199][ODonnell2014]. -/
+theorem isExpectedApprox_uniform_max3Lin (β : ℝ) :
+    IsExpectedApprox CSP.paritySem
       (fun F : CSP Bool ℕ => ∀ c ∈ F, c.scope ≠ [] ∧ c.scope.length ≤ 3 ∧ c.scope.Nodup)
       (1 / 2) β
       (fun F => assignPMF false F (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool)) := by
-  refine isRandomizedApproxAlg_of_randomizedAssignment false
+  refine isExpectedApprox_of_randomizedAssignment false
     (fun _ hF c hc => (hF c hc).2.2) fun F hF _ => ?_
   rw [show (fun _ : ℕ => Cslib.Probability.PMF.uniformOfFintype Bool) =
       fun _ => meanPMF 0 (by norm_num) from funext fun _ => uniformOfFintype_bool_eq_meanPMF_zero,
@@ -1400,43 +1354,91 @@ theorem isRandomizedApproxAlg_uniform_max3Lin (β : ℝ) :
     (F : CSP Rel ℕ) : List (ℕ × Bool) :=
   derandomizeCSP k sem (F, [])
 
-/-- **Exercise 7.20(d) (Randomized `(ν, β)`-approximation for arbitrary finite Boolean
-`Max-CSP(Ψ)`)** [O'Donnell, Exercise 7.20(d), p. 199][ODonnell2014]: outputting the uniform
-randomized assignment `f ≡ 0` is a `(ν, β)`-approximation algorithm for every `β`, where
-`ν = minEmptyFourierCoeff arity sem`. -/
-theorem isRandomizedApproxAlg_uniform_minEmptyFourierCoeff [Fintype Rel] [Nonempty Rel]
+/-- **Exercise 7.20(d) (Expected `(ν, β)`-approximation for arbitrary finite Boolean
+`Max-CSP(Ψ)`, distributional form)** [O'Donnell, Exercise 7.20(d), p. 199][ODonnell2014]: the
+uniform randomized assignment `f ≡ 0` satisfies the expected `(ν, β)`-approximation guarantee for
+every `β`, where `ν = minEmptyFourierCoeff arity sem`. -/
+theorem isExpectedApprox_uniform_minEmptyFourierCoeff [Fintype Rel] [Nonempty Rel]
     (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) (β : ℝ) :
-    IsRandomizedApproxAlg sem
+    IsExpectedApprox sem
       (fun F : CSP Rel ℕ => F.WellFormed arity ∧ ∀ c ∈ F, c.scope.Nodup)
       (CSP.minEmptyFourierCoeff arity sem) β
       (fun F => assignPMF false F (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool)) := by
-  refine isRandomizedApproxAlg_of_randomizedAssignment false (fun _ hF => hF.2) fun F hF _ => ?_
+  refine isExpectedApprox_of_randomizedAssignment false (fun _ hF => hF.2) fun F hF _ => ?_
   rw [show (fun _ : ℕ => Cslib.Probability.PMF.uniformOfFintype Bool) =
       fun _ => meanPMF 0 (by norm_num) from funext fun _ => uniformOfFintype_bool_eq_meanPMF_zero,
     F.expectedSatFractionPMF_meanPMF sem (fun _ => by norm_num)]
   exact CSP.minEmptyFourierCoeff_le_expectedSatFraction_zero arity sem hF.1
 
+/-- `sem` restricted to argument words of length at most `k`, returning `false` beyond. -/
+private def capSem (k : ℕ) (sem : Rel → List Bool → Bool) (r : Rel) (a : List Bool) : Bool :=
+  if a ∈ (List.range (k + 1)).flatMap enumList then sem r a else false
+
+/-- Over a finite relation alphabet, restricting `sem` to a fixed finite word list `W` gives a
+polynomial-time semantics (a finite case split on the word, then a finite lookup on `Rel`). -/
+private theorem computableInPolyTime_ite_mem [Finite Rel] (encRel : Rel ↪ List Bool)
+    (sem : Rel → List Bool → Bool) (W : List (List Bool)) :
+    ComputableInPolyTime (fun p : Rel × List Bool => if p.2 ∈ W then sem p.1 p.2 else false)
+      (encSemInput encRel encBool) encBool := by
+  induction W with
+  | nil =>
+    simpa using (const false : ComputableInPolyTime (fun _ : Rel × List Bool => false)
+      (encSemInput encRel encBool) encBool)
+  | cons w W ih =>
+    have hw : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 w)
+        (encSemInput encRel encBool) encBool :=
+      (of_finite (fun r : Rel => sem r w) : ComputableInPolyTime _ encRel encBool).comp
+        (fst _ _)
+    have heq : (fun p : Rel × List Bool =>
+        if decide (p.2 = w) then sem p.1 w else if p.2 ∈ W then sem p.1 p.2 else false) =
+        fun p => if p.2 ∈ w :: W then sem p.1 p.2 else false :=
+      funext fun p => by by_cases h : p.2 = w <;> simp [h]
+    exact heq ▸ ComputableInPolyTime.ite (decide_eq' (snd _ _) (const w)) hw ih
+
+/-- The capped derandomizer only queries `sem` on words of length at most `k`, so replacing `sem`
+by `capSem k sem` does not change its output. -/
+private theorem derandomizeCSP_capSem (k : ℕ) (sem : Rel → List Bool → Bool) :
+    derandomizeCSP k (capSem k sem) = derandomizeCSP k sem := by
+  have h (g : ℕ → ℚ) (c : Constraint Rel ℕ) :
+      constraintSatProbBoundedQ k (capSem k sem) g c = constraintSatProbBoundedQ k sem g c := by
+    simp only [constraintSatProbBoundedQ]
+    refine congrArg List.sum (List.map_congr_left fun a ha => ?_)
+    have hlen : a.length ≤ k := by
+      rw [enumListCapped, mem_enumList] at ha
+      omega
+    have hmem : a ∈ (List.range (k + 1)).flatMap enumList :=
+      List.mem_flatMap.2 ⟨a.length, List.mem_range.2 (by omega), mem_enumList.2 rfl⟩
+    simp only [capSem, hmem, ↓reduceIte]
+  funext input
+  simp only [derandomizeCSP, cspDerandomizeGreedyInput, expectedUnsatBoundedQ, h]
+
 /-- **Exercise 7.20(d) (Deterministic polynomial-time `(ν, β)`-approximation for arbitrary finite
 Boolean `Max-CSP(Ψ)`)** [O'Donnell, Exercises 7.20(d) and 7.21][ODonnell2014]: derandomizing the
 uniform assignment `f ≡ 0` yields a certified polynomial-time `(ν, β)`-approximation algorithm for
 every finite Boolean constraint language `(Rel, arity, sem)` and every `β`, where
-`ν = minEmptyFourierCoeff arity sem`. -/
+`ν = minEmptyFourierCoeff arity sem`. No computability assumption on `sem` is needed: `Rel` is
+finite and only words of length at most the maximum arity are queried. -/
 theorem isApproxAlg_derandomizeUniformCSP [Fintype Rel] [Nonempty Rel]
-    (arity : Rel → ℕ) (encRel : Rel ↪ List Bool) (sem : Rel → List Bool → Bool)
-    (hsem : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 p.2)
-      (encSemInput encRel encBool) encBool) (β : ℝ) :
+    (arity : Rel → ℕ) (encRel : Rel ↪ List Bool) (sem : Rel → List Bool → Bool) (β : ℝ) :
     IsApproxAlg sem encRel encBool false
       (fun F : CSP Rel ℕ => F.WellFormed arity ∧ ∀ c ∈ F, c.scope.Nodup)
       (CSP.minEmptyFourierCoeff arity sem) β
       (derandomizeUniformCSP (Finset.univ.sup arity) sem) := by
-  obtain ⟨hpt, hspec⟩ :=
-    derandomizeCSP_polyTime_spec (Finset.univ.sup arity) encRel sem hsem
+  set k := Finset.univ.sup arity
+  have hcapSem : ComputableInPolyTime (fun p : Rel × List Bool => capSem k sem p.1 p.2)
+      (encProd encRel (encList encBool)) encBool :=
+    computableInPolyTime_ite_mem encRel sem _
+  have hpt := computableInPolyTime_derandomizeCSP k encRel (capSem k sem) hcapSem
+  rw [derandomizeCSP_capSem] at hpt
   refine ⟨hpt.comp (id'.prod (const [])), fun F hF _ => ?_⟩
+  have hk : ∀ c ∈ F, c.scope.length ≤ k := fun c hc =>
+    (hF.1 c hc).le.trans (Finset.le_sup (f := arity) (Finset.mem_univ c.rel))
   have hnu := CSP.minEmptyFourierCoeff_le_expectedSatFraction_zero arity sem hF.1
-  have hder := hspec F []
-    (fun c hc => ⟨(hF.1 c hc).le.trans (Finset.le_sup (f := arity) (Finset.mem_univ c.rel)),
-      hF.2 c hc⟩)
-    (fun _ => by simp [lookupMean])
+  have hder : F.expectedSatFraction sem (fun v => (lookupMean [] v : ℝ)) ≤
+      F.satFraction sem (lookupAssign false (derandomizeUniformCSP k sem F)) := by
+    rw [derandomizeUniformCSP, derandomizeCSP_eq_derandomizeState sem hk []]
+    exact CSP.expectedSatFraction_le_satFraction_derandomize sem
+      (fun _ => by simp [lookupMean]) hF.2
   have h0 : (fun v : ℕ => (lookupMean [] v : ℝ)) = 0 := funext fun _ => by simp [lookupMean]
   rw [h0] at hder
   exact hnu.trans hder

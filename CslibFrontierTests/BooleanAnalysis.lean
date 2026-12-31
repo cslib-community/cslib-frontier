@@ -771,7 +771,7 @@ example :
       [⟨[true, false, true], [0, 1, 2]⟩] ∧
     (1 / 2 : ℝ) ≤ CSP.satFraction CSP.paritySem
       (lookupAssign false (derandomizeMax3Lin [⟨true, [0, 1, 2]⟩])) [⟨true, [0, 1, 2]⟩] :=
-  ⟨(isRandomizedApproxAlg_uniform_maxE3Sat 0).approx [⟨[true, false, true], [0, 1, 2]⟩]
+  ⟨(isExpectedApprox_uniform_maxE3Sat 0).approx [⟨[true, false, true], [0, 1, 2]⟩]
       (by decide) (CSP.optVal_mem_Icc _ _).1,
    (isApproxAlg_derandomizeMaxE3Sat 0).approx [⟨[true, false, true], [0, 1, 2]⟩]
       (by decide) (CSP.optVal_mem_Icc _ _).1,
