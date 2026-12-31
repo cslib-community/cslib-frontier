@@ -17,4 +17,5 @@ The equality separation is assembled from existing finite-cost equality theorems
 With two `m`-bit blocks per party, the relation selects the matching block if exactly one matches.
 The explicit depth-six protocol and the `m`-bit parity upper bound supply the constructions implicit in the observation.
 For the lower bound, even though parity must agree with the relation only on the promise, all total Boolean completions have an identity or complement-of-identity submatrix of size at least `2^(m-1)` for positive `m`.
-The rank argument is over `ZMod 2` and gives at least `m-1` witness bits for `m ≥ 3`; the class non-inclusion is not separately formalized.
+Over `ZMod 2` this gives at least `m-1` witness bits for `m ≥ 3`; at `m = 2`, two required hits force a forbidden crossed hit in the single rectangle available with zero witness bits.
+At widths zero and one the lower bound is zero, so the bound is `m-1` for every `m` in natural-number arithmetic; the class non-inclusion is not separately formalized.

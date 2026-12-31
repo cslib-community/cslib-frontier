@@ -26,6 +26,6 @@ register_result "goos-pitassi-watson-which-eq" where
   ]
   scope := "Finite bounds for Which-Eq with two m-bit blocks per party and exactly one matching \
     block. The public-coin depth is at most six, with no wrong answers and failure probability \
-    at most one quarter on the promise. The parity witness length is at least m−1 for m≥3 and \
+    at most one quarter on the promise. The parity witness length is at least m−1 and \
     at most m. These bounds give the finite witness for Observation 7.3; its partial-function \
     class non-inclusion is not separately formalized."

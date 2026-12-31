@@ -44,7 +44,7 @@ label. The promise forces the opposite label at every off-diagonal entry in that
 * `Cslib.Communication.WhichEq.exists_publicCoin`: depth at most six, no wrong answer,
   and abstention probability at most one quarter.
 * `Cslib.Communication.WhichEq.parity_lower`, `Cslib.Communication.WhichEq.parity_upper`:
-  the least parity witness length lies between `m - 1` and `m` for `m ≥ 3`.
+  the least parity witness length lies between `m - 1` and `m`.
 
 These are finite bounds on `2m`-bit inputs. They give the witness behind the source's
 separation of partial-function classes; the class non-inclusion is not separately formalized.
@@ -194,21 +194,18 @@ private theorem exists_diagonal_fiber (hm : 0 < m) (d : BitString m × BitString
   have hpow : 2 * 2 ^ (m - 1) = 2 ^ m := by
     obtain ⟨t, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show m ≠ 0 by omega)
     simp [pow_succ, Nat.mul_comm]
-  have hcard : Fintype.card Bool * (Fintype.card (BitString m) * 2 ^ (m - 1)) ≤
+  have hcard : Fintype.card (Bool × BitString m) * 2 ^ (m - 1) ≤
       Fintype.card (BitString m × BitString m) := by
     simp only [Fintype.card_bool, Fintype.card_prod, BitString.card]
     calc
-      2 * (2 ^ m * 2 ^ (m - 1)) = 2 ^ m * (2 * 2 ^ (m - 1)) := by ac_rfl
+      (2 * 2 ^ m) * 2 ^ (m - 1) = 2 ^ m * (2 * 2 ^ (m - 1)) := by ac_rfl
       _ ≤ 2 ^ m * 2 ^ m := by rw [hpow]
-  obtain ⟨b, hb⟩ := Fintype.exists_le_card_fiber_of_mul_le_card d hcard
-  let s := univ.filter (fun z => d z = b)
-  let fixed (z : BitString m × BitString m) := if b then z.1 else z.2
-  have hs : (univ : Finset (BitString m)).card * 2 ^ (m - 1) ≤ s.card := by
-    simpa only [card_univ, s] using hb
-  obtain ⟨a, _, ha⟩ := Finset.exists_le_card_fiber_of_mul_le_card_of_maps_to
-    (f := fixed) (fun _ _ => mem_univ _) univ_nonempty hs
-  refine ⟨b, a, s.filter (fun z => fixed z = a), ha, fun z hz => ?_⟩
-  exact ⟨(mem_filter.mp (mem_filter.mp hz).1).2, (mem_filter.mp hz).2⟩
+  let classify (z : BitString m × BitString m) := (d z, if d z then z.1 else z.2)
+  obtain ⟨⟨b, a⟩, hs⟩ := Fintype.exists_le_card_fiber_of_mul_le_card classify hcard
+  refine ⟨b, a, univ.filter (fun z => classify z = (b, a)), hs, fun z hz => ?_⟩
+  have he := (mem_filter.mp hz).2
+  have hb : d z = b := congrArg Prod.fst he
+  exact ⟨hb, by simpa only [classify, hb] using congrArg Prod.snd he⟩
 
 open Cslib.ForMathlib.Matrix in
 private theorem rank_completion_ge (hm : 0 < m) (f : Input m → Input m → Bool)
@@ -220,21 +217,17 @@ private theorem rank_completion_ge (hm : 0 < m) (f : Input m → Input m → Boo
   let e (z : s) : Input m := ⟨z.val.1, z.val.2⟩
   have hminor (i j : s) : f (e i) (e j) = if i = j then b else !b := by
     by_cases hij : i = j
-    · rw [ite_eq_left hij]
-      subst j
+    · rw [ite_eq_left hij, ← hij]
       exact (hdiag i.val i.property).1
     have hfix := (hdiag i.val i.property).2.trans (hdiag j.val j.property).2.symm
     rw [ite_eq_right hij]
-    by_cases hb : b = true
-    · have he : i.val.1 = j.val.1 := by simpa only [hb, ite_true] using hfix
-      have hn : i.val.2 ≠ j.val.2 := fun h => hij (Subtype.ext (Prod.ext he h))
-      rw [hb]
-      exact hf _ _ false ⟨he, hn⟩
-    · have hb' := Bool.eq_false_of_not_eq_true hb
-      have he : i.val.2 = j.val.2 := by simpa only [hb', ite_eq_right Bool.false_ne_true] using hfix
-      have hn : i.val.1 ≠ j.val.1 := fun h => hij (Subtype.ext (Prod.ext h he))
-      rw [hb']
-      exact hf _ _ true ⟨he, hn⟩
+    cases b with
+    | false =>
+      have he : i.val.2 = j.val.2 := hfix
+      exact hf _ _ true ⟨he, fun h => hij (Subtype.ext (Prod.ext h he))⟩
+    | true =>
+      have he : i.val.1 = j.val.1 := hfix
+      exact hf _ _ false ⟨he, fun h => hij (Subtype.ext (Prod.ext he h))⟩
   let M := (communicationMatrix (ZMod 2) f).submatrix e e
   have hM : M.rank ≤ (communicationMatrix (ZMod 2) f).rank :=
     Matrix.rank_submatrix_le_of_finite_width _ e e
@@ -271,13 +264,8 @@ private theorem card_lower {k : ℕ} (hm : 0 < m) (h : HasParity m k) :
       ∑ w : BitString k, if x ∈ (C w).1 ∧ y ∈ (C w).2 then (1 : ZMod 2) else 0 := by
     rw [← sum_filter, sum_const, nsmul_eq_mul, mul_one]
     change (if decide (Odd (hits x y)) then 1 else 0 : ZMod 2) = (hits x y : ZMod 2)
-    by_cases hp : Odd (hits x y)
-    · have hcast := (ZMod.natCast_eq_natCast_iff' (hits x y) 1 2).2 (Nat.odd_iff.mp hp)
-      simpa [hp] using hcast.symm
-    · have hnot : hits x y % 2 ≠ 1 := fun he => hp (Nat.odd_iff.mpr he)
-      have hzero : hits x y % 2 = 0 := by omega
-      have hcast := (ZMod.natCast_eq_natCast_iff' (hits x y) 0 2).2 hzero
-      simpa [hp] using hcast.symm
+    rw [← ZMod.natCast_mod (hits x y) 2]
+    rcases Nat.mod_two_eq_zero_or_one (hits x y) with he | he <;> simp [Nat.odd_iff, he]
   have hRank : (communicationMatrix (ZMod 2) f).rank ≤ 2 ^ k := by
     simpa only [card_univ, BitString.card] using
       (rank_le_card_weightedRectangleSupport (D := univ) (rect := C)
@@ -285,15 +273,37 @@ private theorem card_lower {k : ℕ} (hm : 0 < m) (h : HasParity m k) :
         (card_weightedRectangleSupport_le univ C (fun _ => (1 : ZMod 2)))
   exact (rank_completion_ge hm f hf).trans (Nat.add_le_add_right hRank 1)
 
-/-- At least `m - 1` witness bits are necessary when each block contains `m ≥ 3` bits. -/
-theorem parity_lower {k : ℕ} (hm : 3 ≤ m) (h : HasParity m k) : m - 1 ≤ k := by
+/-- At least `m - 1` witness bits are necessary for Which-Eq on `m`-bit blocks.
+At width two the rank bound still allows a single rectangle, so we rule it out by crossing two
+required hits. -/
+theorem parity_lower {k : ℕ} (h : HasParity m k) : m - 1 ≤ k := by
   by_contra! hlt
-  have hcard := card_lower (show 0 < m by omega) h
-  have hle : (2 : ℕ) ^ k ≤ 2 ^ (m - 2) := Nat.pow_le_pow_right (by decide) (by omega)
-  have hpos : 1 < (2 : ℕ) ^ (m - 2) := Nat.one_lt_pow (by omega) Nat.one_lt_two
-  have hexp : m - 1 = (m - 2) + 1 := by omega
-  rw [hexp, pow_succ] at hcard
-  omega
+  by_cases hm : 3 ≤ m
+  · have hcard := card_lower (show 0 < m by omega) h
+    have hle : (2 : ℕ) ^ k ≤ 2 ^ (m - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    have hpos : 1 < (2 : ℕ) ^ (m - 2) := Nat.one_lt_pow (by omega) Nat.one_lt_two
+    have hexp : m - 1 = (m - 2) + 1 := by omega
+    rw [hexp, pow_succ] at hcard
+    omega
+  · obtain ⟨rfl, rfl⟩ : m = 2 ∧ k = 0 := by omega
+    classical
+    obtain ⟨C, hC⟩ := h
+    have hw : (univ : Finset (BitString 0)) = {default} :=
+      univ_eq_singleton_of_card_one _ (by simp)
+    have hit (x y : Input 2) (b : Bool) (hr : Rel x y b) :
+        (x ∈ (C default).1 ∧ y ∈ (C default).2) ↔ b = true := by
+      have hp := hC x y b hr
+      rw [hw, filter_singleton] at hp
+      refine Iff.trans ?_ hp
+      split <;> rename_i hxy
+      · exact iff_of_true hxy (by simp)
+      · exact iff_of_false hxy (by simp)
+    let z₀ : BitString 2 := fun _ => false
+    let z₁ : BitString 2 := fun _ => true
+    have hne : z₀ ≠ z₁ := fun he => Bool.false_ne_true (congrFun he 0)
+    have hx := (hit ⟨z₀, z₀⟩ ⟨z₁, z₀⟩ true ⟨rfl, hne⟩).mpr rfl
+    have hy := (hit ⟨z₁, z₁⟩ ⟨z₀, z₁⟩ true ⟨rfl, hne.symm⟩).mpr rfl
+    exact Bool.false_ne_true ((hit ⟨z₀, z₀⟩ ⟨z₀, z₁⟩ false ⟨rfl, hne⟩).mp ⟨hx.1, hy.2⟩)
 
 /-- One rectangle per second-block word computes equality of that block. On the promise,
 this is precisely the required parity bit. -/
@@ -338,9 +348,14 @@ private example :
 private example (x y : Input 0) (b : Bool) : ¬Rel x y b := by
   cases b <;> intro h <;> exact h.2 (funext fun i => Fin.elim0 i)
 
+private example : ¬HasParity 2 0 := by
+  intro h
+  have := parity_lower h
+  omega
+
 private example : ¬HasParity 3 1 := by
   intro h
-  have := parity_lower (by decide) h
+  have := parity_lower h
   omega
 
 end Cslib.Communication.WhichEq
