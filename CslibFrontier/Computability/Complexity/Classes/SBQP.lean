@@ -13,9 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.A0PP
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Small-bounded quantum polynomial time
@@ -31,6 +28,7 @@ computed threshold. We use the fixed-point threshold convention preceding Lemma 
 
 ## Main results
 
+* `Cslib.Complexity.SBQP_subset_A0PP`, `Cslib.Complexity.A0PP_subset_SBQP`: the two inclusions.
 * `Cslib.Complexity.SBQP_eq_A0PP`: the native uniform circuit version of Proposition 2.13.
 
 ## References
@@ -58,7 +56,9 @@ must strictly exceed `c * b` on members, and be strictly below `b / c` on nonmem
          (a ∈ A → c * b < F.acceptProb (enc a)) ∧
          (a ∉ A → c * F.acceptProb (enc a) < b)}
 
-private theorem SBQP_subset_A0PP : SBQP enc ⊆ A0PP enc := by
+/-- **SBQP ⊆ A₀PP**. Clear the dyadic denominators and use a constant power to amplify
+the gap for positive thresholds. Nonpositive thresholds occur only on members. -/
+theorem SBQP_subset_A0PP : SBQP enc ⊆ A0PP enc := by
   rintro A ⟨F, T, p, c, hc, hT, hA⟩
   obtain ⟨k, hk⟩ := pow_unbounded_of_one_lt (2 : ℝ) hc
   have hk0 : k ≠ 0 := by
@@ -123,7 +123,9 @@ private theorem SBQP_subset_A0PP : SBQP enc ⊆ A0PP enc := by
       (mul_le_mul_of_nonneg_right hk.le hGpow).trans_lt hpow
     exact ⟨by exact_mod_cast hGpow, by exact_mod_cast hhalf⟩
 
-private theorem A0PP_subset_SBQP : A0PP enc ⊆ SBQP enc := by
+/-- **A₀PP ⊆ SBQP**. Replace the gap and threshold by `2` and `1` on inputs with nonpositive
+thresholds, then use a circuit whose acceptance probability is the square of the normalized gap. -/
+theorem A0PP_subset_SBQP : A0PP enc ⊆ SBQP enc := by
   rintro A ⟨g, hg, T, hT, hA⟩
   let good (a : α) : Bool := decide (0 < T a)
   let g' (a : α) := if good a then g a else 2
