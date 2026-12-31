@@ -66,6 +66,11 @@ def cellCoordinates (z : Fin d → ℤ) : Point :=
 @[simp] theorem cellCoordinates_zero : cellCoordinates (0 : Fin d → ℤ) = 0 := by
   simp [cellCoordinates, coordinate_zero, Prod.zero_eq_mk]
 
+/-- Projecting a lattice shift to the plane preserves addition. -/
+theorem cellCoordinates_add (z w : Fin d → ℤ) :
+    cellCoordinates (z + w) = cellCoordinates z + cellCoordinates w := by
+  simp only [cellCoordinates, coordinate_add, Prod.mk_add_mk]
+
 /-- A plane cell address has at most two coordinates, so the projection retains the address. -/
 theorem cellCoordinates_injective (hd : d ≤ 2) :
     Function.Injective (cellCoordinates (d := d)) := by
