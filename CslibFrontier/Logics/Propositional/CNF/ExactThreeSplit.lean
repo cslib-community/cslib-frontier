@@ -402,12 +402,12 @@ theorem Clause.eval_padExact3 (d0 d1 d2 : W) (c : Clause W) (τ : W → Bool) :
   · simp [Clause.padExact3, CNF.eval]
 
 /-- `Clause.padExact3` produces clauses of exact width `3` with pairwise distinct variables when
-`c` has length `≤ 3`, pairwise distinct variables, and `d0, d1, d2` are pairwise distinct and
-fresh. -/
+`c` has length `≤ 3`, pairwise distinct variables, `d0, d1, d2` are pairwise distinct, and
+`d0, d1` are fresh from `c` (`d2` only pads the empty clause, so it needs no freshness). -/
 theorem Clause.isExactThreeDistinct_padExact3 {d0 d1 d2 : W} {c : Clause W}
     (hlen : c.length ≤ 3) (hnodup : (c.map Prod.fst).Nodup)
     (h01 : d0 ≠ d1) (h02 : d0 ≠ d2) (h12 : d1 ≠ d2)
-    (hd0 : d0 ∉ c.map Prod.fst) (hd1 : d1 ∉ c.map Prod.fst) (hd2 : d2 ∉ c.map Prod.fst) :
+    (hd0 : d0 ∉ c.map Prod.fst) (hd1 : d1 ∉ c.map Prod.fst) :
     (Clause.padExact3 d0 d1 d2 c).IsExactThreeDistinct := by
   rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨e, _ | _⟩⟩⟩
   · intro cl hcl
@@ -434,7 +434,7 @@ theorem Clause.isExactThreeDistinct_padExact3 {d0 d1 d2 : W} {c : Clause W}
   · simp only [List.length_cons] at hlen
     omega
 
-/-- Exact clause count after padding a single clause of `to3CNF`. -/
+/-- Upper bound on the clause count after padding a single clause of `to3CNF`. -/
 private theorem Clause.length_flatMap_padExact3_split3 (d0 d1 d2 : W) (fresh : ℕ → W) (j : ℕ)
     (c : Clause W) :
     ((Clause.split3 fresh j c).flatMap (Clause.padExact3 d0 d1 d2)).length ≤
@@ -498,7 +498,7 @@ theorem CNF.isExactThreeDistinct_toExactThreeDistinct [DecidableEq V] (φ : CNF 
     obtain ⟨l', _, rfl⟩ := List.mem_map.1 hl
     cases h : l'.1 <;> simp [liftToExactThree, h] at hlk
   exact Clause.isExactThreeDistinct_padExact3 hlen hnd (by simp) (by simp) (by simp)
-    (hfresh 0) (hfresh 1) (hfresh 2) cl hcl
+    (hfresh 0) (hfresh 1) cl hcl
 
 /-- Pointwise equivalence of `CNF.toExactThreeDistinct`: `σ` satisfies `φ` iff `σ` extends to a
 satisfying assignment of `φ.toExactThreeDistinct`. -/

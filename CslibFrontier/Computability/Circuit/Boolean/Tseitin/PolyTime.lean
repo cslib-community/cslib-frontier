@@ -22,7 +22,6 @@ into Tseitin 3-CNF clauses (`Cslib.Circuits.Boolean.gateClauses`,
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.gateClauses_eq_ite`: branch-form expansion of `gateClauses`.
 * `Cslib.Circuits.Boolean.tseitinCNF_eq_zipIdx`: `zipIdx`-based form of `tseitinCNF`.
 * `Cslib.Circuits.Boolean.computableInPolyTime_gateClauses`: polynomial-time compilation of a
   single gate's Tseitin clauses from a unary wire index and encoded gate.
@@ -35,7 +34,7 @@ namespace Cslib.Circuits.Boolean
 open Cslib.Logic.PL Turing.MultiTapeTM ComputableInPolyTime
 
 /-- Branch-form expansion of `gateClauses` by De Morgan operation. -/
-theorem gateClauses_eq_ite (w : ℕ) (gate : Op × List ℕ) :
+private theorem gateClauses_eq_ite (w : ℕ) (gate : Op × List ℕ) :
     gateClauses w gate =
       let a := gate.2.getD 0 0
       let b := gate.2.getD 1 0
