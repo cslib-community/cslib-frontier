@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.CounterMachine.Basic
 public import CslibFrontier.Computability.Machines.Fractran.Basic
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.NumberTheory.PrimeCounting
-public import Mathlib.Algebra.Order.Field.Rat
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.NumberTheory.PrimeCounting
+import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Data.Nat.GCD.BigOperators
 
 /-!
@@ -79,38 +79,38 @@ open CounterMachine
 /-! ### Primes -/
 
 /-- The primes from `5` on: `bigPrime k` is the `(k + 2)`-th prime, counting from `0`. -/
-@[expose] noncomputable def bigPrime (k : ℕ) : ℕ := Nat.nth Nat.Prime (k + 2)
+private noncomputable def bigPrime (k : ℕ) : ℕ := Nat.nth Nat.Prime (k + 2)
 
 /-- The prime of register `r`: `2` for register `0`, and an odd-indexed `bigPrime` otherwise. -/
-@[expose] noncomputable def regPrime : ℕ → ℕ
+private noncomputable def regPrime : ℕ → ℕ
   | 0 => 2
   | r + 1 => bigPrime (2 * r + 1)
 
 /-- The prime of the control state with program counter `s` and parity `b`: an even-indexed
 `bigPrime`. -/
-@[expose] noncomputable def statePrime (s : ℕ) (b : Bool) : ℕ :=
+private noncomputable def statePrime (s : ℕ) (b : Bool) : ℕ :=
   bigPrime (2 * (2 * s + b.toNat))
 
-theorem bigPrime_prime (k : ℕ) : (bigPrime k).Prime := Nat.prime_nth_prime _
+private theorem bigPrime_prime (k : ℕ) : (bigPrime k).Prime := Nat.prime_nth_prime _
 
-theorem bigPrime_injective : Function.Injective bigPrime := fun _ _ h =>
+private theorem bigPrime_injective : Function.Injective bigPrime := fun _ _ h =>
   Nat.add_right_cancel (Nat.nth_injective Nat.infinite_setOfPred_prime h)
 
-theorem three_lt_bigPrime (k : ℕ) : 3 < bigPrime k := by
+private theorem three_lt_bigPrime (k : ℕ) : 3 < bigPrime k := by
   rw [← Nat.nth_prime_one_eq_three]
   exact Nat.nth_strictMono Nat.infinite_setOfPred_prime (by omega)
 
-theorem regPrime_prime (r : ℕ) : (regPrime r).Prime := by
+private theorem regPrime_prime (r : ℕ) : (regPrime r).Prime := by
   cases r
   · exact Nat.prime_two
   · exact bigPrime_prime _
 
-theorem regPrime_ne_three (r : ℕ) : regPrime r ≠ 3 := by
+private theorem regPrime_ne_three (r : ℕ) : regPrime r ≠ 3 := by
   cases r
   · decide
   · exact (three_lt_bigPrime _).ne'
 
-theorem regPrime_injective : Function.Injective regPrime := by
+private theorem regPrime_injective : Function.Injective regPrime := by
   intro r r' h
   cases r <;> cases r'
   · rfl
@@ -119,19 +119,20 @@ theorem regPrime_injective : Function.Injective regPrime := by
   · have := bigPrime_injective h
     omega
 
-theorem statePrime_prime (s : ℕ) (b : Bool) : (statePrime s b).Prime := bigPrime_prime _
+private theorem statePrime_prime (s : ℕ) (b : Bool) : (statePrime s b).Prime := bigPrime_prime _
 
-theorem statePrime_ne_three (s : ℕ) (b : Bool) : statePrime s b ≠ 3 :=
+private theorem statePrime_ne_three (s : ℕ) (b : Bool) : statePrime s b ≠ 3 :=
   (three_lt_bigPrime _).ne'
 
-theorem statePrime_inj {s s' : ℕ} {b b' : Bool} :
+private theorem statePrime_inj {s s' : ℕ} {b b' : Bool} :
     statePrime s b = statePrime s' b' ↔ s = s' ∧ b = b' := by
   refine ⟨fun h => ?_, fun h => h.1 ▸ h.2 ▸ rfl⟩
   have := bigPrime_injective h
   cases b <;> cases b' <;> simp only [Bool.toNat_false, Bool.toNat_true] at this <;>
     first | exact ⟨by omega, rfl⟩ | omega
 
-theorem statePrime_ne_regPrime (s : ℕ) (b : Bool) (r : ℕ) : statePrime s b ≠ regPrime r := by
+private theorem statePrime_ne_regPrime (s : ℕ) (b : Bool) (r : ℕ) :
+    statePrime s b ≠ regPrime r := by
   cases r
   · have := three_lt_bigPrime (2 * (2 * s + b.toNat))
     simp only [statePrime, regPrime]
@@ -145,61 +146,61 @@ theorem statePrime_ne_regPrime (s : ℕ) (b : Bool) (r : ℕ) : statePrime s b �
 variable (M : CounterMachine)
 
 /-- The registers that the encoding records: `0, …, M.maxRegister`. -/
-@[expose] def numRegs : ℕ := M.maxRegister + 1
+private def numRegs : ℕ := M.maxRegister + 1
 
-theorem numRegs_pos : 0 < numRegs M := Nat.succ_pos _
+private theorem numRegs_pos : 0 < numRegs M := Nat.succ_pos _
 
 /-- The register contents as a number: `∏ r < N, regPrime r ^ regs r`. -/
-@[expose] noncomputable def regVal (N : ℕ) (regs : ℕ → ℕ) : ℕ :=
+private noncomputable def regVal (N : ℕ) (regs : ℕ → ℕ) : ℕ :=
   ∏ r ∈ Finset.range N, regPrime r ^ regs r
 
 /-- The encoding of the configuration `c` with parity `b`. Halted program counters are all
 recorded as `M.prog.length`. -/
-@[expose] noncomputable def encode (c : Cfg) (b : Bool) : ℕ :=
+noncomputable def encode (c : Cfg) (b : Bool) : ℕ :=
   statePrime (min c.pc M.prog.length) b * regVal (numRegs M) c.regs
 
 /-- The state prime of a jump target `t`, with parity `b`. -/
-@[expose] noncomputable def target (t : ℕ) (b : Bool) : ℕ := statePrime (min t M.prog.length) b
+private noncomputable def target (t : ℕ) (b : Bool) : ℕ := statePrime (min t M.prog.length) b
 
 /-! ### The fractions, as pairs (numerator, denominator) -/
 
 /-- The fractions of the instruction `i` at program counter `s` with parity `b`. -/
-@[expose] noncomputable def instrBlock (s : ℕ) (b : Bool) : Instr → List (ℕ × ℕ)
+private noncomputable def instrBlock (s : ℕ) (b : Bool) : Instr → List (ℕ × ℕ)
   | .inc r t => [(target M t (!b) * regPrime r, statePrime s b)]
   | .dec r t z => [(target M t (!b), statePrime s b * regPrime r),
       (target M z (!b), statePrime s b)]
 
 /-- The fractions of the halted state with parity `b` that empty one register other than `0`. -/
-@[expose] noncomputable def cleanBlock (b : Bool) : List (ℕ × ℕ) :=
+private noncomputable def cleanBlock (b : Bool) : List (ℕ × ℕ) :=
   (List.range' 1 M.maxRegister).map fun r =>
     (statePrime M.prog.length (!b), statePrime M.prog.length b * regPrime r)
 
 /-- The fractions of the halted state with parity `b`: empty the registers, then drop the state
 prime. -/
-@[expose] noncomputable def haltBlock (b : Bool) : List (ℕ × ℕ) :=
+private noncomputable def haltBlock (b : Bool) : List (ℕ × ℕ) :=
   cleanBlock M b ++ [(1, statePrime M.prog.length b)]
 
 /-- The fractions of the control state `x`. -/
-@[expose] noncomputable def block (x : ℕ × Bool) : List (ℕ × ℕ) :=
+private noncomputable def block (x : ℕ × Bool) : List (ℕ × ℕ) :=
   match M.prog[x.1]? with
   | some i => instrBlock M x.1 x.2 i
   | none => haltBlock M x.2
 
 /-- The control states: program counters up to `M.prog.length`, with both parities. -/
-@[expose] def states : List (ℕ × Bool) :=
+private def states : List (ℕ × Bool) :=
   (List.range (M.prog.length + 1)).flatMap fun s => [(s, false), (s, true)]
 
 /-- The fraction that starts a run from a power of two. -/
-@[expose] noncomputable def startPair : ℕ × ℕ := (statePrime 0 false, 1)
+private noncomputable def startPair : ℕ × ℕ := (statePrime 0 false, 1)
 
 /-- All fractions, in order, as pairs (numerator, denominator). -/
-@[expose] noncomputable def pairs : List (ℕ × ℕ) := (states M).flatMap (block M) ++ [startPair]
+private noncomputable def pairs : List (ℕ × ℕ) := (states M).flatMap (block M) ++ [startPair]
 
 /-- A pair (numerator, denominator) as a rational number. -/
-@[expose] def toRat (p : ℕ × ℕ) : ℚ := ((p.1 : ℤ) : ℚ) / ((p.2 : ℤ) : ℚ)
+private def toRat (p : ℕ × ℕ) : ℚ := ((p.1 : ℤ) : ℚ) / ((p.2 : ℤ) : ℚ)
 
 /-- A pair is *valid* when both entries are positive, coprime, and not divisible by `3`. -/
-def Valid (p : ℕ × ℕ) : Prop :=
+private def Valid (p : ℕ × ℕ) : Prop :=
   0 < p.1 ∧ 0 < p.2 ∧ p.1.Coprime p.2 ∧ ¬3 ∣ p.1 ∧ ¬3 ∣ p.2
 
 private theorem not_three_dvd_prime {p : ℕ} (hp : p.Prime) (h3 : p ≠ 3) : ¬3 ∣ p := fun h =>
@@ -238,7 +239,7 @@ private theorem valid_reg_state {s r : ℕ} {b : Bool} : Valid (regPrime r, stat
   valid_prime_prime (regPrime_prime _) (statePrime_prime _ _)
     (statePrime_ne_regPrime _ _ _).symm (regPrime_ne_three _) (statePrime_ne_three _ _)
 
-theorem valid_of_mem_pairs {p : ℕ × ℕ} (hp : p ∈ pairs M) : Valid p := by
+private theorem valid_of_mem_pairs {p : ℕ × ℕ} (hp : p ∈ pairs M) : Valid p := by
   simp only [pairs, List.mem_append, List.mem_flatMap, List.mem_singleton] at hp
   rcases hp with ⟨x, -, hx⟩ | rfl
   · simp only [block] at hx
@@ -263,13 +264,13 @@ theorem valid_of_mem_pairs {p : ℕ × ℕ} (hp : p ∈ pairs M) : Valid p := by
     exact ⟨(statePrime_prime _ _).pos, Nat.one_pos, Nat.coprime_one_right _,
       not_three_dvd_prime (statePrime_prime _ _) (statePrime_ne_three _ _), by omega⟩
 
-theorem toRat_den {p : ℕ × ℕ} (hp : Valid p) : (toRat p).den = p.2 := by
+private theorem toRat_den {p : ℕ × ℕ} (hp : Valid p) : (toRat p).den = p.2 := by
   rw [toRat]
   have := Rat.den_div_eq_of_coprime (a := (p.1 : ℤ)) (b := (p.2 : ℤ)) (by exact_mod_cast hp.2.1)
     (by simpa using hp.2.2.1)
   exact_mod_cast this
 
-theorem toRat_num {p : ℕ × ℕ} (hp : Valid p) : (toRat p).num.natAbs = p.1 := by
+private theorem toRat_num {p : ℕ × ℕ} (hp : Valid p) : (toRat p).num.natAbs = p.1 := by
   rw [toRat, Rat.num_div_eq_of_coprime (by exact_mod_cast hp.2.1) (by simpa using hp.2.2.1)]
   rfl
 
@@ -278,7 +279,7 @@ end OfCounterMachine
 open OfCounterMachine
 
 /-- Conway's compilation of the counter machine `M` to a Fractran program. -/
-@[expose] noncomputable def ofCounterMachine (M : CounterMachine) : Fractran where
+noncomputable def ofCounterMachine (M : CounterMachine) : Fractran where
   fractions := (pairs M).map toRat
   pos q hq := by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
@@ -305,7 +306,7 @@ private theorem find?_map_toRat (n : ℕ) :
     · exact ih
 
 /-- The step of the compiled program, in terms of the pairs. -/
-theorem step_ofCounterMachine (n : ℕ) :
+private theorem step_ofCounterMachine (n : ℕ) :
     (ofCounterMachine M).step n =
       ((pairs M).find? fun p => decide (p.2 ∣ n)).map fun p => n / p.2 * p.1 :=
   find?_map_toRat n (pairs M) fun _ => valid_of_mem_pairs M
@@ -325,12 +326,12 @@ private theorem find?_flatMap {α β : Type*} [DecidableEq α] (p : β → Bool)
         simp [h x List.mem_cons_self hx y hy]
       simp [this, Ne.symm hx]
 
-theorem mem_states_iff {x : ℕ × Bool} : x ∈ states M ↔ x.1 ≤ M.prog.length := by
+private theorem mem_states_iff {x : ℕ × Bool} : x ∈ states M ↔ x.1 ≤ M.prog.length := by
   obtain ⟨s, b⟩ := x
   cases b <;> simp [states]
 
-theorem statePrime_dvd_of_mem_block {x : ℕ × Bool} (hx : x.1 ≤ M.prog.length) {y : ℕ × ℕ}
-    (hy : y ∈ block M x) : statePrime x.1 x.2 ∣ y.2 := by
+private theorem statePrime_dvd_of_mem_block {x : ℕ × Bool} (hx : x.1 ≤ M.prog.length)
+    {y : ℕ × ℕ} (hy : y ∈ block M x) : statePrime x.1 x.2 ∣ y.2 := by
   simp only [block] at hy
   split at hy
   · rename_i i _
@@ -358,7 +359,7 @@ private theorem coprime_regVal {p N : ℕ} (regs : ℕ → ℕ)
   · simp [h0]
   · exact (h r hr h0).pow_right _
 
-theorem statePrime_dvd_mul_regVal_iff {s s' N : ℕ} {b b' : Bool} (regs : ℕ → ℕ) :
+private theorem statePrime_dvd_mul_regVal_iff {s s' N : ℕ} {b b' : Bool} (regs : ℕ → ℕ) :
     statePrime s' b' ∣ statePrime s b * regVal N regs ↔ s' = s ∧ b' = b := by
   constructor
   · intro h
@@ -373,14 +374,7 @@ theorem statePrime_dvd_mul_regVal_iff {s s' N : ℕ} {b b' : Bool} (regs : ℕ �
   · rintro ⟨rfl, rfl⟩
     exact dvd_mul_right _ _
 
-theorem statePrime_not_dvd_regVal {s N : ℕ} {b : Bool} (regs : ℕ → ℕ) :
-    ¬statePrime s b ∣ regVal N regs := fun h => by
-  have hc : (statePrime s b).Coprime (regVal N regs) :=
-    coprime_regVal regs fun r _ _ => (Nat.coprime_primes (statePrime_prime _ _)
-      (regPrime_prime r)).mpr (statePrime_ne_regPrime _ _ _)
-  exact (statePrime_prime s b).one_lt.ne' (Nat.Coprime.eq_one_of_dvd hc h)
-
-theorem regVal_update {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) (v : ℕ) :
+private theorem regVal_update {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) (v : ℕ) :
     regVal N (Function.update regs r v) =
       regPrime r ^ v * ∏ x ∈ Finset.range N \ {r}, regPrime x ^ regs x := by
   have : (fun x => regPrime x ^ Function.update regs r v x) =
@@ -392,22 +386,23 @@ theorem regVal_update {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) (v : ℕ) :
     · simp [hx]
   rw [regVal, this, Finset.prod_update_of_mem (Finset.mem_range.mpr hr)]
 
-theorem regVal_eq {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) :
+private theorem regVal_eq {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) :
     regVal N regs = regPrime r ^ regs r * ∏ x ∈ Finset.range N \ {r}, regPrime x ^ regs x := by
   rw [← regVal_update hr, Function.update_eq_self]
 
-theorem regVal_update_succ {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) :
+private theorem regVal_update_succ {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) :
     regVal N (Function.update regs r (regs r + 1)) = regVal N regs * regPrime r := by
   rw [regVal_update hr, regVal_eq hr, pow_succ]
   ring
 
-theorem regVal_update_pred {N r : ℕ} (hr : r < N) {regs : ℕ → ℕ} (h : regs r ≠ 0) :
+private theorem regVal_update_pred {N r : ℕ} (hr : r < N) {regs : ℕ → ℕ}
+    (h : regs r ≠ 0) :
     regVal N regs = regVal N (Function.update regs r (regs r - 1)) * regPrime r := by
   obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h
   rw [regVal_update hr, regVal_eq hr, hk, Nat.succ_sub_one, pow_succ]
   ring
 
-theorem regPrime_dvd_regVal_iff {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) :
+private theorem regPrime_dvd_regVal_iff {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) :
     regPrime r ∣ regVal N regs ↔ regs r ≠ 0 := by
   constructor
   · intro h h0
@@ -420,7 +415,7 @@ theorem regPrime_dvd_regVal_iff {N r : ℕ} (hr : r < N) (regs : ℕ → ℕ) :
     rw [regVal_update_pred hr h]
     exact dvd_mul_left _ _
 
-theorem regVal_eq_two_pow {N : ℕ} (hN : 0 < N) {regs : ℕ → ℕ}
+private theorem regVal_eq_two_pow {N : ℕ} (hN : 0 < N) {regs : ℕ → ℕ}
     (h : ∀ r, 1 ≤ r → r < N → regs r = 0) : regVal N regs = 2 ^ regs 0 := by
   rw [regVal, Finset.prod_eq_single 0]
   · rfl
@@ -429,27 +424,10 @@ theorem regVal_eq_two_pow {N : ℕ} (hN : 0 < N) {regs : ℕ → ℕ}
   · intro h0
     exact absurd (Finset.mem_range.mpr hN) h0
 
-theorem reg_lt_maxRegister {s : ℕ} {i : Instr} (h : M.prog[s]? = some i) :
-    i.reg < M.maxRegister := by
-  have hmem : i.reg + 1 ∈ M.prog.map fun i => i.reg + 1 :=
-    List.mem_map.mpr ⟨i, List.mem_of_getElem? h, rfl⟩
-  have key : ∀ l : List ℕ, ∀ x ∈ l, x ≤ l.foldr max 0 := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons a l ih =>
-      intro x hx
-      simp only [List.mem_cons] at hx
-      simp only [List.foldr_cons]
-      rcases hx with rfl | hx
-      · exact le_max_left _ _
-      · exact (ih x hx).trans (le_max_right _ _)
-  exact key _ _ hmem
-
 /-! ### Simulation -/
 
 /-- The fractions applicable to an encoding are those of its control state. -/
-theorem find?_pairs_encode (c : Cfg) (b : Bool) :
+private theorem find?_pairs_encode (c : Cfg) (b : Bool) :
     (pairs M).find? (fun p => decide (p.2 ∣ encode M c b)) =
       ((block M (min c.pc M.prog.length, b)).find? fun p => decide (p.2 ∣ encode M c b)).or
         ([startPair].find? fun p => decide (p.2 ∣ encode M c b)) := by
@@ -473,7 +451,7 @@ theorem step_encode {c c' : Cfg} (h : M.step c = some c') (b : Bool) :
     cases h
   obtain ⟨i, hi⟩ : ∃ i, M.prog[c.pc]? = some i :=
     ⟨_, List.getElem?_eq_getElem hlt⟩
-  have hr := reg_lt_maxRegister M hi
+  have hr := reg_lt_maxRegister (List.mem_of_getElem? hi)
   have hmin : min c.pc M.prog.length = c.pc := min_eq_left hlt.le
   have hN : i.reg < (numRegs M) := by unfold numRegs; omega
   rw [step_ofCounterMachine, find?_pairs_encode]
@@ -513,7 +491,7 @@ theorem step_encode {c c' : Cfg} (h : M.step c = some c') (b : Bool) :
       ring_nf
 
 /-- A run of the counter machine is followed by the compiled program on encodings. -/
-theorem reaches_encode {c c' : Cfg} (h : StateTransition.Reaches M.step c c') (b : Bool) :
+private theorem reaches_encode {c c' : Cfg} (h : StateTransition.Reaches M.step c c') (b : Bool) :
     ∃ b', StateTransition.Reaches (ofCounterMachine M).step (encode M c b) (encode M c' b') := by
   induction h with
   | refl => exact ⟨b, Relation.ReflTransGen.refl⟩
@@ -523,7 +501,7 @@ theorem reaches_encode {c c' : Cfg} (h : StateTransition.Reaches M.step c c') (b
 
 /-- In the halted state the compiled program empties the registers other than `0` and then drops
 the state prime. -/
-theorem reaches₁_halted (b : Bool) (regs : ℕ → ℕ) :
+private theorem reaches₁_halted (b : Bool) (regs : ℕ → ℕ) :
     StateTransition.Reaches₁ (ofCounterMachine M).step
       (statePrime M.prog.length b * regVal (numRegs M) regs) (2 ^ regs 0) := by
   induction hm : ∑ r ∈ Finset.range (numRegs M), regs r using Nat.strong_induction_on
@@ -582,7 +560,7 @@ theorem reaches₁_halted (b : Bool) (regs : ℕ → ℕ) :
       (ih _ hlt (!b) regs' rfl)
 
 /-- From a power of two, the compiled program enters the encoding of the initial configuration. -/
-theorem step_two_pow (n : ℕ) :
+private theorem step_two_pow (n : ℕ) :
     (ofCounterMachine M).step (2 ^ n) = some (encode M (init n) false) := by
   have hnone : ((states M).flatMap (block M)).find? (fun p => decide (p.2 ∣ 2 ^ n)) = none := by
     refine List.find?_eq_none.mpr fun y hy => ?_
@@ -601,7 +579,7 @@ theorem step_two_pow (n : ℕ) :
   simp [mul_comm]
 
 /-- An encoding is never a power of two. -/
-theorem encode_ne_two_pow (c : Cfg) (b : Bool) (m : ℕ) : encode M c b ≠ 2 ^ m := by
+private theorem encode_ne_two_pow (c : Cfg) (b : Bool) (m : ℕ) : encode M c b ≠ 2 ^ m := by
   intro h
   have h1 : statePrime (min c.pc M.prog.length) b ∣ 2 ^ m := h ▸ dvd_mul_right _ _
   have := (Nat.prime_dvd_prime_iff_eq (statePrime_prime _ _) Nat.prime_two).mp
@@ -611,14 +589,6 @@ theorem encode_ne_two_pow (c : Cfg) (b : Bool) (m : ℕ) : encode M c b ≠ 2 ^ 
 end OfCounterMachine
 
 open OfCounterMachine CounterMachine
-
-private theorem halts_iff (M : CounterMachine) (n : ℕ) :
-    M.Halts n ↔ ∃ c, c ∈ StateTransition.eval M.step (init n) :=
-  Part.dom_iff_mem
-
-private theorem mem_firstReturnSet_iff (F : Fractran) (n : ℕ) :
-    n ∈ F.firstReturnSet ↔ ∃ m, StateTransition.Reaches₁ F.step (2 ^ n) (2 ^ m) :=
-  Iff.rfl
 
 /-- When the counter machine `M` halts on `n` with final configuration `c`, the run of the
 compiled program from `2 ^ n` reaches `2 ^ (c.regs 0)`. -/
@@ -649,7 +619,7 @@ theorem halts_of_ofCounterMachine_reaches₁ (M : CounterMachine) {n m : ℕ}
     | tail _ hs ih =>
       obtain ⟨c, b, hc, rfl⟩ := ih
       rcases hst : M.step c with _ | c'
-      · exact absurd ((halts_iff M n).mpr ⟨c, StateTransition.mem_eval.mpr ⟨hc, hst⟩⟩) hn
+      · exact absurd (M.halts_iff.mpr ⟨c, StateTransition.mem_eval.mpr ⟨hc, hst⟩⟩) hn
       · rw [Option.mem_def, step_encode M hst] at hs
         exact ⟨c', !b, hc.tail hst, (Option.some_inj.mp hs).symm⟩
   obtain ⟨c, b, -, hcb⟩ := key _ h
@@ -658,12 +628,12 @@ theorem halts_of_ofCounterMachine_reaches₁ (M : CounterMachine) {n m : ℕ}
 /-- The first-return set of the compiled program is the halting set of `M`. -/
 theorem mem_firstReturnSet_ofCounterMachine (M : CounterMachine) (n : ℕ) :
     n ∈ (ofCounterMachine M).firstReturnSet ↔ M.Halts n := by
-  rw [mem_firstReturnSet_iff]
+  rw [mem_firstReturnSet]
   constructor
   · rintro ⟨m, hm⟩
     exact halts_of_ofCounterMachine_reaches₁ M hm
   · intro h
-    obtain ⟨c, hc⟩ := (halts_iff M n).mp h
+    obtain ⟨c, hc⟩ := M.halts_iff.mp h
     exact ⟨_, ofCounterMachine_reaches₁_of_mem_eval M hc⟩
 
 /-- No numerator and no denominator of the compiled program is divisible by `3`. -/

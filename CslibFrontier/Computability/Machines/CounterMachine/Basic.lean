@@ -30,7 +30,8 @@ zero (`CounterMachine.init`). `CounterMachine.Halts M n` says that this run halt
   the step function, in the form of Mathlib's `StateTransition`.
 * `Cslib.Machines.CounterMachine.init`, `Cslib.Machines.CounterMachine.Halts`: the run on an input
   and its halting.
-* `Cslib.Machines.CounterMachine.maxRegister`: a bound on the registers the program names.
+* `Cslib.Machines.CounterMachine.maxRegister`: a bound on the registers the program names
+  (`Cslib.Machines.CounterMachine.reg_lt_maxRegister`).
 
 ## References
 
@@ -92,11 +93,30 @@ zero. -/
 /-- The run of `M` on input `n` halts. -/
 @[expose] def Halts (n : ℕ) : Prop := (StateTransition.eval M.step (init n)).Dom
 
-theorem halts_iff {n : ℕ} : M.Halts n ↔ (StateTransition.eval M.step (init n)).Dom := Iff.rfl
+/-- The run of `M` on input `n` halts exactly when it has a final configuration. -/
+theorem halts_iff {n : ℕ} : M.Halts n ↔ ∃ c, c ∈ StateTransition.eval M.step (init n) :=
+  Part.dom_iff_mem
 
 /-- One more than the largest register named by the program; registers from `maxRegister` on are
 never touched. -/
 @[expose] def maxRegister : ℕ := (M.prog.map fun i => i.reg + 1).foldr max 0
+
+/-- Every instruction of the program acts on a register below `maxRegister`. -/
+theorem reg_lt_maxRegister {M : CounterMachine} {i : Instr} (h : i ∈ M.prog) :
+    i.reg < M.maxRegister := by
+  have hmem : i.reg + 1 ∈ M.prog.map fun i => i.reg + 1 := List.mem_map.mpr ⟨i, h, rfl⟩
+  have key : ∀ l : List ℕ, ∀ x ∈ l, x ≤ l.foldr max 0 := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons a l ih =>
+      intro x hx
+      simp only [List.mem_cons] at hx
+      simp only [List.foldr_cons]
+      rcases hx with rfl | hx
+      · exact le_max_left _ _
+      · exact (ih x hx).trans (le_max_right _ _)
+  exact key _ _ hmem
 
 theorem step_eq_none_iff (c : Cfg) : M.step c = none ↔ M.prog.length ≤ c.pc := by
   unfold step
