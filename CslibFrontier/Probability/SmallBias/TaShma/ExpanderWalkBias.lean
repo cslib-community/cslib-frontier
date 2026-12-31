@@ -16,15 +16,12 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Expander-walk parity sampling, Theorem 8 bounds, and operator small-bias lifting
+# Expander-walk parity sampling and Theorem 8 bounds
 
 This module formalizes ordinary expander-walk bias amplification
-([Ta-Shma, Section 3, Theorem 15, pp. 14-16][TaShma2017]), derives the unconditional
+([Ta-Shma, Section 3, Theorem 15, pp. 14-16][TaShma2017]) and derives the unconditional
 polynomial-in-`(1 / ε)` linear-in-`k` bias and support-size bounds of
-[Ta-Shma, Theorem 8, pp. 10 and 17][TaShma2017] using powered Gabber-Galil expanders, and
-exposes a contractive operator-norm small-bias interface matching the execution-operator lifting
-framework of the unrefereed preprint Cohen, Cohen, and Kaplan (ECCC TR26-373, Sections 2.1 and 2.7,
-Definition 2.2, Proposition 2.8, and Corollary 2.9):
+[Ta-Shma, Theorem 8, pp. 10 and 17][TaShma2017] using powered Gabber-Galil expanders:
 
 1. **Ordinary expander-walk parity sampling (`Cslib.BitString.expanderParityWalk`):**
    A `t`-step walk `p = (v, k)` on `G : RotationMap V D` outputs the parity sum
@@ -42,22 +39,11 @@ Definition 2.2, Proposition 2.8, and Corollary 2.9):
    of size `≤ 2 ^ 32 * k * (2 ^ expanderWalkExp) ^ κ` (`expanderWalkSmallBiasSize_le`) and, for
    every `0 < ε ≤ 1`, `ε`-biased spaces of size `O(k / ε ^ expanderWalkExp)`
    (`isSmallBias_expanderWalkSmallBias_precision`, `expanderWalkSmallBiasSize_precision_le`).
-3. **Operator small-bias bridge (`Cslib.BitString.ExecutionSystem`,
-   `Cslib.BitString.IsOperatorSmallBias`):**
-   Bundles contractive mask-indexed execution operators `execOp S` on `EuclideanSpace ℝ V`,
-   closed under powers (`ExecutionSystem.pow`) and composition (`ExecutionSystem.comp`).
-   `expanderExecutionSystem G Z` (`execOp S = walkOp G * diagSign χ_S * walkOp G`) lifts any
-   `ε₀`-biased scalar sample space on `V` to an `(ε₀ + 2 * λ(G))`-operator-small-bias system
-   (`isOperatorSmallBias_expanderExecutionSystem`), and `gabberGalilExecutionSystem` yields an
-   unconditional `((1 / 2) ^ κ)`-operator-small-bias system (`isOperatorSmallBias_of_expanderWalk`).
 
-The sample space `expanderWalkSmallBias` and the execution systems `expanderExecutionSystem` and
-`gabberGalilExecutionSystem` are `noncomputable` mathematical constructions. This module certifies
-only their bias, support-size, and operator-norm bounds; deterministic polynomial-time
-constructibility (`ComputableInPolyTime`, [Ta-Shma, Definition 5 and Lemma 16, pp. 9 and 17]
-[TaShma2017]) is not certified here. Likewise, `ExecutionSystem` and `IsOperatorSmallBias`
-formalize only the contractive operator-norm interface and scalar-to-operator lifting from the
-unrefereed ECCC preprint TR26-373, not twist-resilience itself.
+The sample space `expanderWalkSmallBias` is a `noncomputable` mathematical construction. This module
+certifies only its bias and support-size bounds; deterministic polynomial-time constructibility
+(`ComputableInPolyTime`, [Ta-Shma, Definition 5 and Lemma 16, pp. 9 and 17][TaShma2017]) is not
+certified here.
 
 ## Main definitions
 
@@ -66,9 +52,6 @@ unrefereed ECCC preprint TR26-373, not twist-resilience itself.
 * `Cslib.BitString.expanderWalkSmallBiasSize`, `Cslib.BitString.expanderWalkSmallBias`,
   `Cslib.BitString.expanderWalkPrecision`: unconditional linear-in-`k`, polynomial-in-`(1 / ε)`
   small-bias sample space (`noncomputable`).
-* `Cslib.BitString.ExecutionSystem`, `Cslib.BitString.IsOperatorSmallBias`,
-  `Cslib.BitString.expanderExecutionSystem`, `Cslib.BitString.gabberGalilExecutionSystem`:
-  contractive execution-operator systems (`noncomputable`) and operator small-bias predicate.
 
 ## Main results
 
@@ -88,8 +71,6 @@ unrefereed ECCC preprint TR26-373, not twist-resilience itself.
   `Cslib.BitString.expanderWalkSmallBiasSize_precision_le`: bias and support-size bounds of
   [Ta-Shma, Theorem 8, pp. 10 and 17][TaShma2017] (polynomial-time explicitness is not certified
   here).
-* `Cslib.BitString.isOperatorSmallBias_expanderExecutionSystem`,
-  `Cslib.BitString.isOperatorSmallBias_of_expanderWalk`: scalar-to-operator small-bias lifting.
 
 ## References
 
@@ -97,9 +78,6 @@ unrefereed ECCC preprint TR26-373, not twist-resilience itself.
   Section 1 (pp. 2-3), Section 2 (Theorem 8, p. 10), and Section 3 (Theorem 15, pp. 14-17).
 * [O. Gabber, Z. Galil, *Explicit constructions of linear-sized
   superconcentrators*][GabberGalil1981].
-* G. Cohen, I. Cohen, T. Kaplan, *Small-Bias Sets via Twist Resilience: Optimal up to a
-  Quasi-Polylogarithmic Factor*, ECCC Report TR26-373 (2026, unrefereed preprint), Sections 2.1
-  and 2.7 (Definition 2.2, Proposition 2.8, Corollary 2.9).
 * Builds on `CslibFrontier.Foundations.Combinatorics.Expander.Walk` (Bolton Bailey, Samuel
   Schlesinger), `CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil` (Edward Lockhart,
   Samuel Schlesinger), `CslibFrontier.Foundations.Algebra.Group.AddChar`, and
@@ -527,215 +505,10 @@ theorem expanderWalkSmallBiasSize_precision_le {k : ℕ} (hk : 1 ≤ k) {ε : �
 
 end UnconditionalExpanderWalk
 
-section OperatorSmallBias
-
-variable {V D ι : Type*} [Fintype V]
-
-/-- A contractive execution-operator system on `EuclideanSpace ℝ V` indexed by parity masks
-`S : Finset ι` (contractive operator-norm interface matching the unrefereed preprint Cohen, Cohen,
-and Kaplan, ECCC TR26-373, Section 2.1, Definition 2.2; does not formalize twist-resilience). -/
-@[ext]
-structure ExecutionSystem (V ι : Type*) [Fintype V] where
-  /-- The execution operator `E_S` associated with parity mask `S : Finset ι`. -/
-  execOp : Finset ι → (EuclideanSpace ℝ V →L[ℝ] EuclideanSpace ℝ V)
-  /-- Every execution operator is a contraction: `‖execOp S‖ ≤ 1`. -/
-  opNorm_le_one : ∀ S, ‖execOp S‖ ≤ 1
-
-scoped grind_pattern ExecutionSystem.opNorm_le_one => ‖self.execOp S‖
-
-namespace ExecutionSystem
-
-/-- The `t`-fold power of an execution system: `S ↦ (sys.execOp S) ^ t`. -/
-noncomputable def pow (sys : ExecutionSystem V ι) (t : ℕ) : ExecutionSystem V ι where
-  execOp S := sys.execOp S ^ t
-  opNorm_le_one S := by
-    simpa only [one_pow] using opNorm_pow_le_pow (sys.opNorm_le_one S) t
-
-/-- Evaluating `(sys.pow t).execOp S` raises `sys.execOp S` to the `t`-th power. -/
-@[simp, scoped grind =]
-theorem pow_execOp (sys : ExecutionSystem V ι) (t : ℕ) (S : Finset ι) :
-    (sys.pow t).execOp S = sys.execOp S ^ t := by rfl
-
-/-- Composition of two execution systems on the same state space:
-`S ↦ sys₁.execOp S * sys₂.execOp S`. -/
-noncomputable def comp (sys₁ sys₂ : ExecutionSystem V ι) : ExecutionSystem V ι where
-  execOp S := sys₁.execOp S * sys₂.execOp S
-  opNorm_le_one S :=
-    (ContinuousLinearMap.opNorm_comp_le _ _).trans <|
-      (mul_le_mul (sys₁.opNorm_le_one S) (sys₂.opNorm_le_one S) (norm_nonneg _) zero_le_one).trans
-        (by norm_num)
-
-/-- Evaluating `(sys₁.comp sys₂).execOp S` multiplies the two execution operators. -/
-@[simp, scoped grind =]
-theorem comp_execOp (sys₁ sys₂ : ExecutionSystem V ι) (S : Finset ι) :
-    (sys₁.comp sys₂).execOp S = sys₁.execOp S * sys₂.execOp S := by rfl
-
-end ExecutionSystem
-
-/-- **Operator `ε`-small-bias**: an execution system `sys` is `ε`-operator-small-bias if
-`‖sys.execOp S‖ ≤ ε` for every nonempty parity mask `S : Finset ι`. -/
-def IsOperatorSmallBias (ε : ℝ) (sys : ExecutionSystem V ι) : Prop :=
-  ∀ S : Finset ι, S.Nonempty → ‖sys.execOp S‖ ≤ ε
-
-/-- Unfolding characterization of `IsOperatorSmallBias`. -/
-theorem isOperatorSmallBias_iff (ε : ℝ) (sys : ExecutionSystem V ι) :
-    IsOperatorSmallBias ε sys ↔ ∀ S : Finset ι, S.Nonempty → ‖sys.execOp S‖ ≤ ε :=
-  Iff.rfl
-
-/-- Every execution system is `1`-operator-small-bias. -/
-theorem isOperatorSmallBias_one (sys : ExecutionSystem V ι) : IsOperatorSmallBias 1 sys :=
-  fun S _ => sys.opNorm_le_one S
-
-namespace IsOperatorSmallBias
-
-variable {ε δ ε₁ ε₂ : ℝ} {sys sys₁ sys₂ : ExecutionSystem V ι}
-
-/-- An `ε`-operator-small-bias system satisfies `‖sys.execOp S‖ ≤ ε` at every nonempty mask. -/
-theorem opNorm_le (h : IsOperatorSmallBias ε sys) {S : Finset ι} (hS : S.Nonempty) :
-    ‖sys.execOp S‖ ≤ ε :=
-  h S hS
-
-/-- Monotonicity of `IsOperatorSmallBias` in the bias parameter. -/
-theorem mono (h : IsOperatorSmallBias ε sys) (hεδ : ε ≤ δ) : IsOperatorSmallBias δ sys :=
-  fun _ hS => (h.opNorm_le hS).trans hεδ
-
-/-- Taking the `t`-th power of an `ε`-operator-small-bias system raises the bias to `ε ^ t`. -/
-theorem pow (h : IsOperatorSmallBias ε sys) (t : ℕ) :
-    IsOperatorSmallBias (ε ^ t) (sys.pow t) := fun _ hS =>
-  opNorm_pow_le_pow (h.opNorm_le hS) t
-
-/-- Composing an `ε₁`- and an `ε₂`-operator-small-bias system yields an `(ε₁ * ε₂)`-operator-
-small-bias system. -/
-theorem comp (h₁ : IsOperatorSmallBias ε₁ sys₁) (h₂ : IsOperatorSmallBias ε₂ sys₂) :
-    IsOperatorSmallBias (ε₁ * ε₂) (sys₁.comp sys₂) := fun _ hS =>
-  (ContinuousLinearMap.opNorm_comp_le _ _).trans <|
-    mul_le_mul (h₁.opNorm_le hS) (h₂.opNorm_le hS) (norm_nonneg _)
-      ((norm_nonneg _).trans (h₁.opNorm_le hS))
-
-/-- Operator small-bias bounds the scalar average of `sys.execOp S 1` at every nonempty mask. -/
-theorem abs_expect_apply_one_le (h : IsOperatorSmallBias ε sys) {S : Finset ι}
-    (hS : S.Nonempty) :
-    |𝔼 v, (sys.execOp S (WithLp.toLp 2 fun _ : V => (1 : ℝ))).ofLp v| ≤ ε :=
-  (abs_expect_apply_one_le_opNorm _).trans (h.opNorm_le hS)
-
-end IsOperatorSmallBias
-
-/-- The two-sided expander execution system `S ↦ walkOp G * diagSign χ_S * walkOp G` built from
-`G : RotationMap V D` and `Z : V → ι → Bool` (unrefereed preprint Cohen, Cohen, and Kaplan,
-ECCC TR26-373, Section 2.7, Proposition 2.8). -/
-noncomputable def expanderExecutionSystem [Fintype D] (G : RotationMap V D)
-    (Z : V → ι → Bool) : ExecutionSystem V ι where
-  execOp S := walkOp G * diagSign (fun v => chi ℝ S (Z v)) * walkOp G
-  opNorm_le_one S := by
-    have hχ : ∀ v, |chi ℝ S (Z v)| ≤ 1 := fun v => (abs_chi S (Z v)).le
-    have h1 : ‖walkOp G‖ ≤ 1 := norm_walkOp_le_one G
-    have h2 : ‖diagSign (fun v => chi ℝ S (Z v))‖ ≤ 1 := norm_diagSign_le_one hχ
-    calc ‖walkOp G * diagSign (fun v => chi ℝ S (Z v)) * walkOp G‖
-        ≤ ‖walkOp G * diagSign (fun v => chi ℝ S (Z v))‖ * ‖walkOp G‖ :=
-          ContinuousLinearMap.opNorm_comp_le _ _
-      _ ≤ (‖walkOp G‖ * ‖diagSign (fun v => chi ℝ S (Z v))‖) * ‖walkOp G‖ :=
-          mul_le_mul_of_nonneg_right (ContinuousLinearMap.opNorm_comp_le _ _) (norm_nonneg _)
-      _ ≤ (1 * 1) * 1 :=
-          mul_le_mul (mul_le_mul h1 h2 (norm_nonneg _) zero_le_one) h1 (norm_nonneg _)
-            (by positivity)
-      _ = 1 := by norm_num
-
-/-- Evaluation formula for `expanderExecutionSystem`. -/
-@[simp, scoped grind =]
-theorem expanderExecutionSystem_execOp [Fintype D] (G : RotationMap V D)
-    (Z : V → ι → Bool) (S : Finset ι) :
-    (expanderExecutionSystem G Z).execOp S =
-      walkOp G * diagSign (fun v => chi ℝ S (Z v)) * walkOp G := by rfl
-
-/-- **Scalar-to-operator small-bias lifting** (unrefereed preprint Cohen, Cohen, and Kaplan,
-ECCC TR26-373, Section 2.7, Proposition 2.8): if `Z` is `ε₀`-biased on `V`, then
-`expanderExecutionSystem G Z` is `(ε₀ + 2 * λ(G))`-operator-small-bias. -/
-theorem isOperatorSmallBias_expanderExecutionSystem [Nonempty V] [Fintype D] [Fintype ι]
-    [DecidableEq ι] (G : RotationMap V D) {Z : V → ι → Bool} {ε₀ : ℝ}
-    (hZ : IsSmallBias ε₀ ((PMF.uniformOfFintype V).map Z)) :
-    IsOperatorSmallBias (ε₀ + 2 * G.spectralExpansion) (expanderExecutionSystem G Z) := by
-  intro S hS
-  have hχ : ∀ v, |chi ℝ S (Z v)| ≤ 1 := fun v => (abs_chi S (Z v)).le
-  calc ‖(expanderExecutionSystem G Z).execOp S‖
-      ≤ |𝔼 v, chi ℝ S (Z v)| + 2 * G.spectralExpansion := norm_walk_diagSign_walk_le G hχ
-    _ = |bias ((PMF.uniformOfFintype V).map Z) S| + 2 * G.spectralExpansion := by
-        rw [bias_uniformOfFintype_map]
-    _ ≤ ε₀ + 2 * G.spectralExpansion := add_le_add_left (hZ S hS) _
-
-/-- Grid side for the Gabber-Galil operator small-bias system at precision `κ`. -/
-@[expose] def operatorLiftGridSide (k κ : ℕ) : ℕ :=
-  modPadGridSide (2 ^ (κ + 2)) (expanderWalkSmallBiasSize k (κ + 2))
-
-/-- `operatorLiftGridSide k κ` is always nonzero as a typeclass instance. -/
-instance (k κ : ℕ) : NeZero (operatorLiftGridSide k κ) :=
-  inferInstanceAs (NeZero (modPadGridSide (2 ^ (κ + 2)) (expanderWalkSmallBiasSize k (κ + 2))))
-
-/-- `noncomputable` `((1 / 2) ^ κ)`-operator-small-bias execution system over `BitString k`
-(contractive operator-norm construction matching the unrefereed preprint Cohen, Cohen, and Kaplan,
-ECCC TR26-373, Section 2.7, Corollary 2.9; polynomial-time constructibility and twist-resilience
-are not certified here). -/
-noncomputable def gabberGalilExecutionSystem (k κ : ℕ) :
-    ExecutionSystem (ZMod (operatorLiftGridSide k κ) × ZMod (operatorLiftGridSide k κ)) (Fin k) :=
-  expanderExecutionSystem
-    ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2)))
-    (modPadGridSample (2 ^ (κ + 2)) (expanderWalkSmallBias k (κ + 2)))
-
-/-- Evaluation formula for `gabberGalilExecutionSystem`. -/
-@[simp, scoped grind =]
-theorem gabberGalilExecutionSystem_execOp (k κ : ℕ) (S : Finset (Fin k)) :
-    (gabberGalilExecutionSystem k κ).execOp S =
-      walkOp ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2))) *
-        diagSign
-          (fun v : ZMod (operatorLiftGridSide k κ) × ZMod (operatorLiftGridSide k κ) =>
-            chi ℝ S (expanderWalkSmallBias k (κ + 2)
-              ⟨(v.1.val * operatorLiftGridSide k κ + v.2.val) %
-                  expanderWalkSmallBiasSize k (κ + 2),
-                Nat.mod_lt _ (expanderWalkSmallBiasSize_pos k (κ + 2))⟩)) *
-        walkOp ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2))) := by
-  change walkOp ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2))) *
-      diagSign (fun v : ZMod (operatorLiftGridSide k κ) × ZMod (operatorLiftGridSide k κ) =>
-        chi ℝ S (modPadGridSample (2 ^ (κ + 2)) (expanderWalkSmallBias k (κ + 2)) v)) *
-      walkOp ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2))) = _
-  refine congrArg (fun A =>
-    walkOp ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2))) *
-      diagSign A *
-      walkOp ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2)))) ?_
-  funext v
-  exact congrArg (chi ℝ S)
-    (modPadGridSample_apply (2 ^ (κ + 2)) (expanderWalkSmallBias k (κ + 2)) v)
-
-/-- **Operator small-bias via expander walks** (unrefereed preprint Cohen, Cohen, and Kaplan,
-ECCC TR26-373, Section 2.7, Corollary 2.9): the `noncomputable` execution system
-`gabberGalilExecutionSystem k κ` is `((1 / 2) ^ κ)`-operator-small-bias for every `k, κ : ℕ`
-(polynomial-time constructibility and twist-resilience are not certified here). -/
-theorem isOperatorSmallBias_of_expanderWalk (k κ : ℕ) :
-    IsOperatorSmallBias ((1 / 2 : ℝ) ^ κ) (gabberGalilExecutionSystem k κ) := by
-  have hgrid := isSmallBias_modPadGridSample
-    (Nat.two_pow_pos (κ + 2)) (isSmallBias_expanderWalkSmallBias k (κ + 2))
-  refine (isOperatorSmallBias_expanderExecutionSystem
-    ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2))) hgrid).mono ?_
-  have hlam :
-      ((gabberGalil (operatorLiftGridSide k κ)).pow (17 * (κ + 2))).spectralExpansion ≤
-        (1 / 2 : ℝ) ^ (κ + 2) :=
-    (spectralExpansion_gabberGalil_pow_le _ _).trans
-      (twentyThree_div_twentyFour_pow_seventeen_mul_le (κ + 2))
-  have hpow : (1 : ℝ) / ((2 ^ (κ + 2) : ℕ) : ℝ) = (1 / 2 : ℝ) ^ (κ + 2) := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, one_div_pow]
-  have hsum : (1 / 2 : ℝ) ^ (κ + 2) + (1 / 2 : ℝ) ^ (κ + 2) + 2 * (1 / 2 : ℝ) ^ (κ + 2) =
-      (1 / 2 : ℝ) ^ κ := by
-    rw [pow_add]
-    ring
-  rw [hpow, ← hsum]
-  gcongr
-  exact hlam
-
-end OperatorSmallBias
-
 section Witnesses
 
 /-- Non-vacuity witness: on `gabberGalil 2`, one-edge Rozenman-Wigderson sampling achieves strict
-bias `< 1`, and `expanderWalkSmallBias 1 1` / `gabberGalilExecutionSystem 1 1` satisfy their
-`1 / 2` scalar and operator small-bias bounds. -/
+bias `< 1`, and `expanderWalkSmallBias 1 1` satisfies its `1 / 2` small-bias bound. -/
 private example :
     (∃ Z : ZMod 2 × ZMod 2 → BitString 1,
       IsSmallBias (23 / 24 : ℝ)
@@ -743,9 +516,8 @@ private example :
           (rozenmanWigdersonSample (gabberGalil 2) Z))) ∧
     IsSmallBias (1 / 2 : ℝ)
       ((PMF.uniformOfFintype (Fin (expanderWalkSmallBiasSize 1 1))).map
-        (expanderWalkSmallBias 1 1)) ∧
-    IsOperatorSmallBias (1 / 2 : ℝ) (gabberGalilExecutionSystem 1 1) := by
-  refine ⟨⟨fun v _ => decide (v.1 = 0), ?_⟩, ?_, ?_⟩
+        (expanderWalkSmallBias 1 1)) := by
+  refine ⟨⟨fun v _ => decide (v.1 = 0), ?_⟩, ?_⟩
   · have hZ : IsSmallBias (0 : ℝ)
         ((PMF.uniformOfFintype (ZMod 2 × ZMod 2)).map
           fun (v : ZMod 2 × ZMod 2) (_ : Fin 1) => decide (v.1 = 0)) := by
@@ -765,7 +537,6 @@ private example :
     exact (isSmallBias_rozenmanWigderson (gabberGalil 2) hZ).mono
       (by linarith [spectralExpansion_gabberGalil_le 2])
   · simpa only [pow_one] using isSmallBias_expanderWalkSmallBias 1 1
-  · simpa only [pow_one] using isOperatorSmallBias_of_expanderWalk 1 1
 
 end Witnesses
 

@@ -17,7 +17,6 @@ public import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Foundations.Combinatorics.Expander.Cayley
 import CslibFrontier.Foundations.Data.Code.Justesen
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -98,8 +97,7 @@ bounds; deterministic polynomial-time constructibility (`ComputableInPolyTime`,
 * [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997].
 * Builds on `CslibFrontier.Probability.SmallBias.Code` (Christian Reitwiessner),
   `CslibFrontier.Foundations.FieldTheory.Finite.Trinomial` (Renfei Zhou),
-  `CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic`
-  (Matthew Doty, Karn Seth, Brandon Weeks), `CslibFrontier.Foundations.Data.Code.Basic`,
+  `CslibFrontier.Foundations.Data.Code.Basic`,
   `CslibFrontier.Foundations.Data.Code.Justesen`,
   `CslibFrontier.Foundations.Data.BitString.Block`,
   `CslibFrontier.Probability.SmallBias.Powering`,
@@ -376,31 +374,6 @@ theorem two_pow_justesenDeg_le {k : ℕ} (hk : 1 ≤ k) :
     rw [hstep]
     exact Nat.mul_le_mul_left _ (hle.trans hlt.le)
 
-/-- Numbering of `(BinaryField b)ˣ` by `Fin (2 ^ b - 1)` via polynomial code `m + 1`. -/
-private noncomputable def binaryFieldUnitsEquiv {b : ℕ} (hb : b ≠ 0) :
-    Fin (2 ^ b - 1) ≃ (BinaryField b)ˣ :=
-  have hne (u : (BinaryField b)ˣ) : (BinaryField.equivFin hb (u : BinaryField b)).val ≠ 0 :=
-    fun h => u.ne_zero ((BinaryField.equivFin hb).injective
-      (Fin.ext (h.trans (BinaryField.val_equivFin_zero hb).symm)))
-  { toFun := fun m =>
-      Units.mk0 ((BinaryField.equivFin hb).symm ⟨m.val + 1, by omega⟩) fun h => by
-        have hval := congrArg (fun x => (BinaryField.equivFin hb x).val) h
-        simp only [Equiv.apply_symm_apply, BinaryField.val_equivFin_zero hb] at hval
-        omega
-    invFun := fun u =>
-      ⟨(BinaryField.equivFin hb (u : BinaryField b)).val - 1, by
-        have hlt := (BinaryField.equivFin hb (u : BinaryField b)).isLt
-        have hu := hne u
-        omega⟩
-    left_inv := fun m => Fin.ext (by
-      simp only [Units.val_mk0, Equiv.apply_symm_apply, Nat.add_sub_cancel])
-    right_inv := fun u => Units.ext <| (BinaryField.equivFin hb).injective <| by
-      simp only [Units.val_mk0, Equiv.apply_symm_apply]
-      apply Fin.ext
-      have := hne u
-      dsimp only
-      omega }
-
 /-- Seed equivalence between `Fin (justesenBlockSize s)` and the zero-padded Justesen
 coordinate space `Bool × ((BinaryField (justesenDeg s))ˣ × (Fin 2 × Fin (justesenDeg s)))`. -/
 noncomputable def justesenSeedEquiv (s : ℕ) :
@@ -409,7 +382,8 @@ noncomputable def justesenSeedEquiv (s : ℕ) :
   finProdFinEquiv.symm.trans <|
     Equiv.prodCongr finTwoEquiv <|
       finProdFinEquiv.symm.trans <|
-        Equiv.prodCongr (binaryFieldUnitsEquiv (justesenDeg_ne_zero s)) finProdFinEquiv.symm
+        Equiv.prodCongr (BinaryField.unitsEquivFin (justesenDeg_ne_zero s)).symm
+          finProdFinEquiv.symm
 
 /-- Coordinate specification of `justesenSeedEquiv s idx`: determines the zero-padding flag,
 `BinaryField.equivFin` code of the nonzero field element, half index, and bit index from
@@ -432,7 +406,7 @@ theorem justesenSeedEquiv_eq_iff (s : ℕ) (idx : Fin (justesenBlockSize s))
     fin_cases x <;> rfl
   let idx' : Fin (2 * (M * B)) := idx
   have hseed : justesenSeedEquiv s idx =
-      (finTwoEquiv idx'.divNat, binaryFieldUnitsEquiv hb idx'.modNat.divNat,
+      (finTwoEquiv idx'.divNat, (BinaryField.unitsEquivFin hb).symm idx'.modNat.divNat,
         idx'.modNat.modNat.divNat, idx'.modNat.modNat.modNat) := by rfl
   have hr₂ : idx'.modNat.modNat.val = idx.val % B :=
     Nat.mod_mod_of_dvd idx.val (dvd_mul_left B M)
@@ -444,9 +418,9 @@ theorem justesenSeedEquiv_eq_iff (s : ℕ) (idx : Fin (justesenBlockSize s))
     change idx'.modNat.modNat.val / b = (idx.val % B) / b
     rw [hr₂]
   have hu₀ : (BinaryField.equivFin hb
-      (binaryFieldUnitsEquiv hb idx'.modNat.divNat : BinaryField b)).val =
+      ((BinaryField.unitsEquivFin hb).symm idx'.modNat.divNat : BinaryField b)).val =
       (idx.val % (M * B)) / B + 1 := by
-    simp only [binaryFieldUnitsEquiv, Equiv.coe_fn_mk, Units.val_mk0, Equiv.apply_symm_apply]
+    rw [BinaryField.val_equivFin_unitsEquivFin_symm]
     rfl
   rw [hseed, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq]
   refine ⟨?_, ?_⟩
