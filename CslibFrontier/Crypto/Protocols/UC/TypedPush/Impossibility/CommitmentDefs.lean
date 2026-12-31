@@ -20,10 +20,11 @@ converting any cascade-bounded native `PushCommitmentSim` (including yielding or
 simulators) into a pull-model `PlainCommitmentSim`, and their polynomial call/cascade/emission
 budgets.
 
-It is consumed by `CslibFrontier/Crypto/Protocols/UC/TypedPush/Impossibility/CommitmentLaws.lean`,
-which proves the exact real, ideal, and man-in-the-middle equivocation laws in `pushExec`, and by
-`CslibFrontier/Crypto/Protocols/UC/TypedPush/Impossibility/Commitment.lean`, which proves the
-concrete and asymptotic Canetti-Fischlin impossibility theorems in `UC.TypedPush`.
+It is consumed by
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/Impossibility/CommitmentStep.lean`,
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/Impossibility/CommitmentLaws.lean`,
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/Impossibility/CommitmentBinding.lean`, and
+`CslibFrontier/Crypto/Protocols/UC/TypedPush/Impossibility/Commitment.lean`.
 
 ## Main definitions
 
@@ -217,11 +218,11 @@ theorem pushCorruptReceiverEnv_polyBounded {scheme : PlainCommitmentScheme Commi
     all_goals
       first
       | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩
-         first | trivial | (simp [recEnvBudget] at hk ⊢; omega))
+         first | trivial | (simp only [recEnvBudget] at hk ⊢; omega))
       | (rcases r with _ | ⟨(_ | c) | (_ | o) | _⟩ <;>
            first
            | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩
-              first | trivial | (simp [recEnvBudget] at hk ⊢; omega))
+              first | trivial | (simp only [recEnvBudget] at hk ⊢; omega))
            | (supp_cases hmem; trivial))
 
 /-- Local state of the native four-emission corrupted-committer equivocation environment
@@ -306,18 +307,18 @@ theorem pushCorruptCommitterEnv_polyBounded {S₁ : PlainCommitmentSim CommitMsg
     all_goals
       first
       | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩
-         first | trivial | (simp [commEnvBudget] at hk ⊢; omega))
+         first | trivial | (simp only [commEnvBudget] at hk ⊢; omega))
       | (rcases r with _ | (_ | _) <;>
            first
            | (have h := Prod.mk.inj (mem_support_eval_pure hmem); rcases h with ⟨rfl, rfl⟩; trivial)
            | (supp_cases hmem with ⟨r₂, _, hEq⟩
               rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;>
                 (have h := Prod.mk.inj (mem_support_eval_pure hEq); rcases h with ⟨rfl, rfl⟩;
-                 first | trivial | (simp [commEnvBudget] at hk ⊢; omega))))
+                 first | trivial | (simp only [commEnvBudget] at hk ⊢; omega))))
       | (supp_cases hmem with ⟨⟨⟨r₁, _⟩, _⟩, _, hEq⟩
          rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;>
            (have h := Prod.mk.inj (mem_support_eval_pure hEq); rcases h with ⟨rfl, rfl⟩;
-            first | trivial | (simp [commEnvBudget] at hk ⊢; omega)))
+            first | trivial | (simp only [commEnvBudget] at hk ⊢; omega)))
 
 end NativeDefs
 

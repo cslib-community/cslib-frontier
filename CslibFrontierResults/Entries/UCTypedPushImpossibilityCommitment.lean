@@ -37,13 +37,39 @@ register_result "uc-typedpush-impossibility-commitment-defs" where
     PlainCommitmentScheme; statistical, unbounded-local-computation, call- and cascade-bounded \
     single-token push runtime (not PPT ITM UC)."
 
+register_result "uc-typedpush-impossibility-commitment-step" where
+  title := "Generic UC push-execution step and cascade-unrolling laws"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    eval_pushExec_ucPush_eq_bind,
+    uc_stepEnv_pure,
+    uc_stepEnv_bind,
+    uc_stepProto_pure,
+    uc_stepProto_bind_eq,
+    uc_stepDummyAdv_pure,
+    uc_stepDummyAdv_bind_eq,
+    uc_decide,
+    eval_pushExec_pure_init,
+    eval_pushExec_pure_env_proto,
+    eval_runFrom_adv_query_eq_loop
+  ]
+  review := .recorded
+  scope := "Original library adaptation (original := true, sources := []) providing reusable \
+    single-step, three-step dummy-adversary, and cascade-loop evaluation laws for \
+    pushExec (ucPushProtocol pi C) and runFrom (execSystem (ucProtoComp pi k C) A Z) over \
+    arbitrary cascade-bounded native PushAdversary components (including yielding, halting, and \
+    multi-round cascading adversaries). Model boundaries: statistical, \
+    unbounded-local-computation, call- and cascade-bounded single-token push runtime (not PPT ITM \
+    UC)."
+
 register_result "uc-typedpush-impossibility-commitment-laws" where
   title := "Exact execution laws for native UC.TypedPush commitment impossibility"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    eval_pushExec_ucPush_eq_bind,
     eval_pushExec_real_pushCorruptReceiverEnv,
     eval_pushExec_fcom_pushCorruptReceiverEnv,
     eval_pushExec_real_pushCorruptCommitterEnv_eq_fcom
@@ -58,6 +84,22 @@ register_result "uc-typedpush-impossibility-commitment-laws" where
     single-token push runtime (not PPT ITM UC); scheduler fuel must meet pushExecFuel 4 (t1 k) \
     (and pushExecFuel 4 0 for the real C = {1} and C = {0} executions)."
 
+register_result "uc-typedpush-impossibility-commitment-binding" where
+  title := "Ideal-world binding for arbitrary native UC.TypedPush adversaries against fcom"
+  topic := "cryptography"
+  original := true
+  sources := []
+  theorems := [
+    succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one
+  ]
+  review := .recorded
+  scope := "Original library adaptation (original := true, sources := []) proving ideal-world \
+    equivocation binding for pushCorruptCommitterEnv against ucPushProtocol fcom.toProtocol {0} \
+    over every native PushCommitmentSim S0 (no call, cascade, or halting restriction) and every \
+    scheduler fuel. Model boundaries: single-commit single-open PlainCommitmentScheme; \
+    statistical, unbounded-local-computation, call- and cascade-bounded single-token push runtime \
+    (not PPT ITM UC)."
+
 register_result "uc-typedpush-impossibility-commitment" where
   title := "Canetti-Fischlin plain-model UC bit-commitment impossibility lifted to UC.TypedPush \
     (pull-bridge concrete trade-off and native PushEmulates impossibility)"
@@ -66,7 +108,6 @@ register_result "uc-typedpush-impossibility-commitment" where
   sources := []
   theorems := [
     acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin,
-    succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one,
     acceptProb_add_le_one_add_pushAdvantage,
     not_pushEmulatesDummyWithin_fcom,
     not_pushEmulatesWithin_fcom,
@@ -82,12 +123,11 @@ register_result "uc-typedpush-impossibility-commitment" where
     meet ucPullBridgeFuel, and (2) native push-semantics impossibility for ucPushProtocol \
     scheme.toProtocol C vs. ucPushProtocol fcom.toProtocol C over arbitrary native PushAdversary \
     simulators (even allowing independent simulators S1 for C = {1} and S0 for C = {0}): \
-    ideal-world binding for every native push adversary S0 and every scheduler fuel, quantitative \
-    trade-off acceptProb_add_le_one_add_pushAdvantage, and concrete and asymptotic impossibility \
-    theorems not_pushEmulatesDummyWithin_fcom, not_pushEmulatesWithin_fcom, not_pushEmulates_fcom, \
-    and not_pushEmulates_fcom_of_perfectlyComplete. Model boundaries: single-commit single-open \
-    PlainCommitmentScheme; statistical, unbounded-local-computation, call- and cascade-bounded \
-    single-token push runtime (not PPT ITM UC); simulators fixed before the environment (not \
-    environment-dependent simulators); asymptotic theorem assumes eventual completeness sum at \
-    least 1 + c for a constant c > 0; computational UC commitment and general bilateral protocols \
-    are out of scope."
+    quantitative trade-off acceptProb_add_le_one_add_pushAdvantage, and concrete and asymptotic \
+    impossibility theorems not_pushEmulatesDummyWithin_fcom, not_pushEmulatesWithin_fcom, \
+    not_pushEmulates_fcom, and not_pushEmulates_fcom_of_perfectlyComplete. Model boundaries: \
+    single-commit single-open PlainCommitmentScheme; statistical, unbounded-local-computation, \
+    call- and cascade-bounded single-token push runtime (not PPT ITM UC); simulators fixed before \
+    the environment (not environment-dependent simulators); asymptotic theorem assumes eventual \
+    completeness sum at least 1 + c for a constant c > 0; computational UC commitment and general \
+    bilateral protocols are out of scope."
