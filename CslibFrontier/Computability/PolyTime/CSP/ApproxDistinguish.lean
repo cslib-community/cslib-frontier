@@ -125,7 +125,7 @@ private theorem summable_pmf_toReal {α : Type*} (μ : PMF α) :
 
 private theorem tsum_pmf_toReal {α : Type*} (μ : PMF α) :
     ∑' a, (μ a).toReal = 1 := by
-  simpa [PMF.tsum_coe] using (ENNReal.tsum_toReal_eq fun a => PMF.apply_ne_top μ a).symm
+  simp
 
 /-- Summability of the weighted satisfaction-fraction series defining `expectedVal`. -/
 theorem summable_expectedVal (sem : Rel → List D → Bool) (F : CSP Rel ℕ) (μ : PMF (ℕ → D)) :
@@ -316,7 +316,7 @@ theorem isDistinguishAlg_distinguishOfApprox {sem : Rel → List D → Bool}
     refine decide_eq_false fun hle => ?_
     rcases F with _ | ⟨c, tl⟩
     · rw [CSP.optVal_nil] at hlt
-      exact not_lt.2 (Rat.cast_le_one.2 hα1) hlt
+      exact not_lt.2 (by exact_mod_cast hα1 : (α : ℝ) ≤ 1) hlt
     · have hne : c :: tl ≠ [] := List.cons_ne_nil _ _
       have hlen : (0 : ℝ) < (c :: tl).length := Nat.cast_pos.2 (List.length_pos_of_ne_nil hne)
       have hopt := CSP.satFraction_le_optVal sem (lookupAssign d₀ (A (c :: tl))) (c :: tl)
