@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig.WordRel
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -242,38 +241,6 @@ private theorem injectedSize_of_empty {n : ℕ} (st : SyncSigSimState n)
   simp only [SyncSigSimState.injectedSize, h, encSignedChainSet, length_encSortedFinset_empty,
     Finset.sum_const_zero]
 
-private theorem length_encSyncSigChain_toChain_le {n : ℕ} (sc : SyncSignedChain n) :
-    (encSyncSigChain n sc.toChain).length ≤ (encSyncSignedChain n sc).length := by
-  rw [length_encSyncSigChain, length_encSyncSignedChain]
-  dsimp only [SyncSignedChain.toChain]
-  have hlist : (encList (encFinEnum (Fin n)) (sc.entries.map SyncSignedEntry.signer)).length ≤
-      (encList (encSyncSignedEntry n) sc.entries).length := by
-    rw [length_encList, length_encList, List.map_map]
-    refine List.sum_le_sum fun e _ => ?_
-    dsimp only [Function.comp_apply]
-    enc_len [encFinEnum_fin_apply, length_encSyncSignedEntry]
-  omega
-
-private theorem length_ideal_inspectParty_le {n : ℕ} [NeZero n] (i : Fin n) :
-    ((syncSigIdealNetPort n).query (.inr (.inspectParty i))).length ≤ n + 3 := by
-  have hi := i.isLt
-  change (encSum (syncSigPartyPort n).query
-    (encSilentOption (encSum (encFinEnum (Fin n))
-      (encProd (encFinEnum (Fin n)) (encSyncSigChain n))))
-    (.inr (some (.inl i)))).length ≤ n + 3
-  enc_len [encFinEnum_fin_apply]
-
-private theorem length_ideal_inject_le {n : ℕ} [NeZero n] (j : Fin n)
-    (ch : SyncSigChain n (List Bool)) :
-    ((syncSigIdealNetPort n).query (.inr (.inject j ch))).length ≤
-      (encSyncSigChain n ch).length + 2 * n + 4 := by
-  have hj := j.isLt
-  change (encSum (syncSigPartyPort n).query
-    (encSilentOption (encSum (encFinEnum (Fin n))
-      (encProd (encFinEnum (Fin n)) (encSyncSigChain n))))
-    (.inr (some (.inr (j, ch))))).length ≤ _
-  enc_len [encFinEnum_fin_apply]
-
 private theorem length_ideal_advanceRound_eq {n : ℕ} [NeZero n] :
     ((syncSigIdealNetPort n).query (.inr .advanceRound)).length = 1 := by
   change (encSum (syncSigPartyPort n).query
@@ -281,28 +248,6 @@ private theorem length_ideal_advanceRound_eq {n : ℕ} [NeZero n] :
       (encProd (encFinEnum (Fin n)) (encSyncSigChain n))))
     (.inr none)).length = 1
   enc_len
-
-private theorem length_real_inject_ge {n : ℕ} [NeZero n] (j : Fin n) (pkt : SyncSignedChain n) :
-    (encSyncSignedChain n pkt).length ≤
-      ((syncSigRealNetPort n).query (.inr (.inr (.inr (.inject j pkt))))).length := by
-  change _ ≤ ((syncNetBackPort n).query (.inject j pkt)).length + 3
-  have h : (encSyncSignedChain n pkt).length ≤
-      ((syncNetBackPort n).query (.inject j pkt)).length := by
-    change _ ≤ (encSilentOption (encSum (encFinEnum (Fin n))
-      (encSum (encFinEnum (Fin n)) (encProd (encFinEnum (Fin n)) (encSyncSignedChain n))))
-      (some (.inr (.inr (j, pkt))))).length
-    enc_len
-  omega
-
-private theorem isCostBounded_pollSyncSigParties (n : ℕ) [NeZero n] :
-    OracleComp.IsCostBounded (WordInterface.net (syncSigIdealNetPort n)).requestCost
-      (pollSyncSigParties n) (n * (n + 4)) :=
-  OracleComp.isCostBounded_pi fun i =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr <|
-      (OracleComp.IsCostBounded.query
-        (cost := (WordInterface.net (syncSigIdealNetPort n)).requestCost)
-        (Sum.inr (.inr (.inspectParty i)))).mono <|
-        Nat.succ_le_succ (length_ideal_inspectParty_le i)
 
 private theorem verifiedInjections_bounds {n : ℕ} (S : WordSignatureScheme) (sender : Fin n)
     (pks : Fin n → Option (List Bool)) (curR : ℕ) (st : SyncSigSimState n) :
@@ -356,7 +301,9 @@ theorem isCostBounded_syncSigSim {n : ℕ} [NeZero n] (S : WordSignatureScheme)
       OracleComp.IsCostBounded cost
         (queryNet (NetR := SyncSigIdealR n) (.inr (.inspectParty i))) (n + 4) :=
     (OracleComp.IsCostBounded.query (cost := cost) (Sum.inr (.inr (.inspectParty i)))).mono
-      (Nat.succ_le_succ (length_ideal_inspectParty_le i))
+      (Nat.succ_le_succ (length_syncSigIdeal_inspectParty_le i))
+  have hpoll := isCostBounded_pollSyncSigParties n cost (c := n + 4) fun i =>
+    Nat.succ_le_succ (length_syncSigIdeal_inspectParty_le i)
   rcases q with _ | ⟨⟨i⟩⟩ | ⟨i, x⟩ | (i | i | ⟨j, pkt⟩ | _) <;>
     dsimp only [syncSigSim, StateT.run]
   · exact .pure _ _
@@ -364,7 +311,7 @@ theorem isCostBounded_syncSigSim {n : ℕ} [NeZero n] (S : WordSignatureScheme)
   · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · cases x with
       | registerKey _ | sendRound _ _ => exact .pure _ _
-      | readInbox => exact (isCostBounded_pollSyncSigParties n).bind_pure.mono (by omega)
+      | readInbox => exact hpoll.bind_pure.mono (by omega)
     · exact .pure _ _
   · split_ifs
     · exact .pure _ _
@@ -377,7 +324,7 @@ theorem isCostBounded_syncSigSim {n : ℕ} [NeZero n] (S : WordSignatureScheme)
     · exact .pure _ _
   · exact .pure _ _
   · split_ifs
-    · refine ((isCostBounded_pollSyncSigParties n).bind
+    · refine (hpoll.bind
         (m := st.injectedSize * (st.injectedSize + 2 * n + 5) + 2) fun views => ?_).mono
         (by omega)
       split_ifs
@@ -390,7 +337,8 @@ theorem isCostBounded_syncSigSim {n : ℕ} [NeZero n] (S : WordSignatureScheme)
             (OracleComp.IsCostBounded.query (cost := cost)
               (Sum.inr (.inr (.inject p.1 p.2)))).mono <| by
                 have h2 := hmem p hp
-                exact Nat.succ_le_succ ((length_ideal_inject_le p.1 p.2).trans (by omega))).mono
+                exact Nat.succ_le_succ
+                  ((length_syncSigIdeal_inject_le p.1 p.2).trans (by omega))).mono
           (Nat.mul_le_mul_right _ hlen)
         have hadv : OracleComp.IsCostBounded cost
             (queryNet (NetR := SyncSigIdealR n) (.inr .advanceRound)) 2 :=
@@ -412,7 +360,9 @@ private theorem injectedSize_inject_le {n : ℕ} [NeZero n] (rounds : ℕ)
   dsimp only [SyncNetState.onBackdoor]
   split_ifs
   · have hins := length_encSortedFinset_insert_le (encSyncSignedChain n) pkt (st.net.injected j)
-    have hq := length_real_inject_ge j pkt
+    have hq : (encSyncSignedChain n pkt).length ≤
+        ((syncSigRealNetPort n).query (.inr (.inr (.inr (.inject j pkt))))).length :=
+      (length_syncNetBack_inject_le j pkt).trans (Nat.le_add_right _ 3)
     dsimp only [SyncSigSimState.injectedSize, encSignedChainSet]
     rw [Finset.sum_congr rfl fun k _ =>
         Function.apply_update (fun _ s => (encSortedFinset (encSyncSignedChain n) s).length)

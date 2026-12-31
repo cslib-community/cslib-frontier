@@ -27,18 +27,30 @@ COMMIT_ID = "COMMIT_1"
 
 REAL_FETCH_REVIEW_POSTS = queue_pr.fetch_review_posts
 REAL_CHANGES_LIBRARY = queue_pr.changes_library
+REAL_CHECKOUT_LAG_WARNING = queue_pr._checkout_lag_warning
+
+
+def _default_approval_posts(*_args, **_kwargs) -> list[queue_pr.ReviewPost]:
+    return [queue_pr.ReviewPost(
+        "approve", "2026-11-25T04:00:00Z", f"**APPROVE** at {SHA} by rev-a\n\nLooks right.",
+        "fleet-account", True)]
 
 
 def setUpModule() -> None:
     # `main` reads review records over REST on every run; tests that do not exercise them see a
-    # PR without any, and never reach the network. ReviewRecordTests patch their own.
-    # Likewise for the changed files, which `main` reads once review records are required.
-    # Nor do they see a queue freeze, which `main` reads from labelled issues.
-    for target, value in (("fetch_review_posts", []), ("changes_library", False),
-                          ("freeze_check", (None, False))):
+    # PR with a plain counted approval at `SHA` and never reach the network. ReviewRecordTests
+    # patch their own. Likewise for the changed files, which `main` reads once review records are
+    # required. Nor do they see a queue freeze, which `main` reads from labelled issues, nor a
+    # local checkout lag warning when the branch lags origin/main.
+    for target, value in (("changes_library", False), ("freeze_check", (None, False)),
+                          ("_checkout_lag_warning", None)):
         patcher = patch.object(queue_pr, target, return_value=value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
+    review_patcher = patch.object(queue_pr, "fetch_review_posts",
+                                  side_effect=_default_approval_posts)
+    review_patcher.start()
+    unittest.addModuleCleanup(review_patcher.stop)
     # Nor do they see `Depends-on:` lines in the description (scripts/test_queue_depends.py).
     depends = patch.object(queue_pr, "dependency_refusal", return_value=None)
     depends.start()
@@ -650,9 +662,10 @@ class ReviewRecordTests(unittest.TestCase):
 
     def test_a_hold_named_in_the_approval_itself_refuses(self) -> None:
         named = post(f"**APPROVE** at {SHA} by rev-a\n\nHOLD owner=maintainer "
-                     "until=2026-11-26T00:00Z reason=migration first", "2026-11-25T04:00:00Z")
+                     "until=2026-11-26T00:00Z reason=migration first", "2026-11-25T04:00:00Z",
+                     author="SamuelSchlesinger")
         self.assertRefused(self.check(named), "HOLD owner=maintainer", "migration first",
-                           "posted from the `SamuelSchlesinger` account")
+                           "posted from a maintainer account")
         for by in ("maintainer", "SamuelSchlesinger"):
             for account in ("SamuelSchlesinger", "samuelschlesinger"):
                 released = post(f"HOLD-RELEASED by={by} reason=done", "2026-11-25T04:10:00Z",
@@ -666,7 +679,7 @@ class ReviewRecordTests(unittest.TestCase):
     def test_the_maintainers_hold_is_released_only_from_the_maintainers_account(self) -> None:
         for owner in ("maintainer", "SamuelSchlesinger"):
             hold = post(f"HOLD owner={owner} until=2026-11-26T00:00Z reason=statement review",
-                        "2026-11-25T03:30:00Z", "hold")
+                        "2026-11-25T03:30:00Z", "hold", author="SamuelSchlesinger")
             for by in ("maintainer", "SamuelSchlesinger"):
                 line = f"HOLD-RELEASED by={by} reason=reviewed"
                 with self.subTest(owner=owner, by=by):
@@ -723,7 +736,7 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertRefused(self.check(approve(), dep, active, dep_rel), "owner=ci-wait:rev-a")
         # A shared release clears ci-wait without clearing a maintainer hold.
         maint = post("HOLD owner=maintainer until=2026-11-26T00:00Z reason=sign-off",
-                     "2026-11-25T04:40:00Z", "maint")
+                     "2026-11-25T04:40:00Z", "maint", author="SamuelSchlesinger")
         ci_rel = post("HOLD-RELEASED by=coord-1 reason=ci-green", "2026-11-25T04:50:00Z")
         refusals, _ = self.check(approve(), maint, active, ci_rel)
         self.assertEqual(len(refusals), 1)
@@ -736,8 +749,13 @@ class ReviewRecordTests(unittest.TestCase):
                        f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z\n```\n"
                        "~~~text\nHOLD owner=rev-c until=2026-11-25T08:00Z reason=y\n~~~\n"
                        "Holding nothing here.", "2026-11-25T04:50:00Z", "example")
-        self.assertEqual(self.check(approve(), example),
-                         ([], ["example: Holding nothing here."]))
+        self.assertEqual(self.check(approve(), example), ([], []))
+        example_hold = post("Use this form:\n```\nHOLD owner=rev-b until=2026-11-25T08:00Z reason=x\n"
+                            "```\n~~~text\nHOLD owner=rev-c until=2026-11-25T08:00Z reason=y\n~~~\n"
+                            "Please hold off merging until #10 lands.",
+                            "2026-11-25T04:50:00Z", "example-hold")
+        self.assertEqual(self.check(approve(), example_hold),
+                         ([], ["example-hold: Please hold off merging until #10 lands."]))
         after = post("```\nnot closed\nHOLD owner=rev-b until=2026-11-25T08:00Z reason=x",
                      "2026-11-25T04:50:00Z")
         self.assertEqual(self.check(approve(), after)[0], [])
@@ -1024,8 +1042,7 @@ class ReviewRecordTests(unittest.TestCase):
         plural = post("Holds. None remain; the threshold holds.", "2026-11-25T04:25:00Z")
         refusals, advisories = self.check(before, approve(), malformed, prose, plural)
         self.assertEqual(refusals, [])
-        self.assertEqual(advisories, ["malformed: HOLD owner=rev-b until=tomorrow reason=x",
-                                      "prose: The hypotheses hold for every n."])
+        self.assertEqual(advisories, ["malformed: HOLD owner=rev-b until=tomorrow reason=x"])
         # Without an approval at the head, posts since the head was committed are listed.
         self.assertEqual(self.check(post("hold this", "2026-11-25T02:00:00Z", "old"),
                                     post("hold that", "2026-11-25T03:10:00Z", "new"))[1],
@@ -1033,6 +1050,313 @@ class ReviewRecordTests(unittest.TestCase):
         structured = post("HOLD owner=rev-b until=2026-11-25T04:10Z reason=expired",
                           "2026-11-25T04:05:00Z")
         self.assertEqual(self.check(approve(), structured), ([], []))
+
+    def test_mathematical_and_ordinary_prose_do_not_trigger_hold_advisories(self) -> None:
+        false_positives = (
+            "success means here that all entries of the projection hold, not only the requirements",
+            "`countQueries_lookupQ_le` and its siblings, hold for every oracle",
+            "The two theorems hold for every H.",
+            "The bound holds for all n; theorem holds for all n.",
+            "the two parties hold opposite control bits",
+            "slots 17 and 13 hold the zero and one success",
+            "...so the bounds hold for every positive modulus.",
+            "Holding your PR's naming to a rule that merged code does not follow would be unfair.",
+            "I did not build locally — two other reviews are holding the shared disk near its "
+            "floor — so elaboration of the strengthened definition against its downstream users "
+            "rests on CI.",
+            "Not enough disk space to hold the build outputs.",
+            "Hold on, let me check one more detail.",
+            "The invariants hold on every boundary node.",
+            "All invariants hold until the loop terminates.",
+            "This PR is no longer on hold; not on hold; no hold here.",
+            "No need to wait for CI; not waiting for human review.",
+            "HOLD-RELEASED by=rev-b",
+            "See `--hold-hubs`, `on hold`, `hold this PR`, `do not merge`, and `HOLD` in docs.",
+            "on `x` hold",
+            "do not `simp` merge",
+            "Multi-backtick `` `on hold` `` and `` `do not merge` `` in docs.",
+            "Do not equeue this.",
+            "See `ci-checks`, `lean-checks`, `source-checks`, `#123`, `PR #123`, and "
+            "`@SamuelSchlesinger`.",
+            "Thanks `@user_name` for checking `foo_bar`.",
+            "No need to wait for `ci-checks`; not waiting for `@SamuelSchlesinger`.",
+            "on ** hold",
+            "on * * hold",
+            "on __ hold",
+            "on `#123` hold",
+            "do not `ci-checks` merge",
+            "Checked `Foo.bar` holds for all inputs; no need to wait for upstream.",
+            "**Strength:** the bound holds for all n; hold for every positive modulus.",
+        )
+        for text in false_positives:
+            with self.subTest(text=text):
+                p = post(text, "2026-11-25T04:20:00Z", "fp")
+                self.assertEqual(self.check(approve(), p), ([], []))
+
+    def test_not_a_reason_to_hold_is_not_an_advisory(self) -> None:
+        for text in (
+            "Worth a docstring line so the next reader does not redo this search; "
+            "not a reason to hold the PR.",
+            f"**APPROVE** at {SHA} by rev-a\n\n**Strength:** not a reason to **hold** the PR.",
+        ):
+            with self.subTest(text=text):
+                p = post(text, "2026-11-25T04:20:00Z", "negated")
+                self.assertEqual(self.check(approve(), p), ([], []))
+
+    def test_not_a_reason_to_hold_keeps_a_separate_directive(self) -> None:
+        negated = "not a reason to hold the PR"
+        directive = "please hold off until CI finishes."
+        for text, excerpt in (
+            (f"{negated}; {directive}", f"{negated}; {directive}"),
+            (f"{negated}.\n{directive}", directive),
+        ):
+            with self.subTest(text=text):
+                p = post(text, "2026-11-25T04:20:00Z", "mixed")
+                self.assertEqual(self.check(approve(), p), ([], [f"mixed: {excerpt}"]))
+
+    def test_verdict_sections_and_claims_exclude_prose_but_keep_explicit_holds(self) -> None:
+        verdict = post(
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "I did not build locally — two other reviews are holding the shared disk near its "
+            "floor — so elaboration rests on CI.\n\n"
+            "Scope: whole\n"
+            "Callers: checked `Foo.bar` holds for all inputs\n"
+            "Nearest results: `Mathlib.Foo` holds; no need to wait for upstream\n"
+            "**Strength:** ...so the bounds hold for every positive modulus.\n"
+            "  Even a wrapped continuation line confirming the bounds hold for every n.\n"
+            "Proofs: `Foo.thm` holds for every n\n"
+            "Removals: none",
+            "2026-11-25T04:10:00Z",
+            "verdict",
+        )
+        claim = post(
+            f"CLAIM review head={SHA} by=rev-a until=2026-11-25T05:30Z",
+            "2026-11-25T04:05:00Z",
+            "claim",
+        )
+        claim_rel = post(
+            f"CLAIM-RELEASED head={SHA} by=rev-a reason=holding off for another reviewer",
+            "2026-11-25T04:08:00Z",
+            "claim-rel",
+        )
+        self.assertEqual(self.check(claim, claim_rel, verdict), ([], []))
+
+        # Standalone `**Strength:**` mathematical prose stays clean without suppressing
+        # record lines, while explicit holds inside labelled lines or immediately after `Removals:`
+        # (even without a blank line) ARE flagged as advisories.
+        standalone_record = post(
+            "**Strength:** the bound holds for all n; hold for every positive modulus.",
+            "2026-11-25T04:20:00Z",
+            "strength",
+        )
+        self.assertEqual(self.check(verdict, standalone_record), ([], []))
+
+        for trailer in (
+            "HOLD owner=source-check until=tomorrow reason=pending",
+            "HOLD: pending primary-source check.",
+            "Do not merge until #123 lands.",
+            "**Hold before queueing:** pending source check.",
+        ):
+            for removals_line in ("Removals: none", "- Removals: none"):
+                with self.subTest(removals=removals_line, trailer=trailer):
+                    post_after_removals = post(
+                        f"**APPROVE** at {SHA} by rev-a\n\n"
+                        "Scope: whole\n"
+                        "Callers: ok\n"
+                        "Nearest results: ok\n"
+                        "**Strength:** the bound holds for all n.\n"
+                        "Proofs: ok\n"
+                        f"{removals_line}\n"
+                        f"{trailer}",
+                        "2026-11-25T04:25:00Z",
+                        "after-removals",
+                    )
+                    self.assertEqual(
+                        self.check(post_after_removals),
+                        ([], [f"after-removals: {queue_pr._excerpt(trailer)}"]),
+                    )
+
+        for labelled_hold in (
+            "Proofs: HOLD — I noticed a gap, do not merge.",
+            "Callers: wait for #123 before merging.",
+            "Removals: none (HOLD until #123 lands)",
+        ):
+            with self.subTest(labelled_hold=labelled_hold):
+                comment = post(labelled_hold, "2026-11-25T04:25:00Z", "labelled")
+                self.assertEqual(
+                    self.check(verdict, comment),
+                    ([], [f"labelled: {labelled_hold}"]),
+                )
+
+        verdict_with_hold = post(
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "Scope: whole\n"
+            "Callers: ok\n"
+            "Nearest results: ok\n"
+            "**Strength:** the bound holds for all n.\n"
+            "Proofs: ok\n"
+            "Removals: none\n\n"
+            "Please hold off on merging until #123 lands.",
+            "2026-11-25T04:25:00Z",
+            "verdict-hold",
+        )
+        self.assertEqual(
+            self.check(verdict_with_hold),
+            ([], ["verdict-hold: Please hold off on merging until #123 lands."]),
+        )
+
+        inline_header_hold = post(
+            f"**APPROVE** at {SHA} by rev-a (held until #7 lands)",
+            "2026-11-25T04:25:00Z",
+            "inline-hold",
+        )
+        self.assertEqual(
+            self.check(inline_header_hold),
+            ([], [f"inline-hold: **APPROVE** at {SHA} by rev-a (held until #7 lands)"]),
+        )
+
+        # Reviewer IDs containing hold words in `VERDICT_LINE` do not trigger false positives
+        # when `_verdict(post)` actually recognizes the first non-empty line as a verdict.
+        for reviewer_id in ("HOLD", "hold-bot", "`on-hold`"):
+            with self.subTest(reviewer_id=reviewer_id):
+                clean_verdict = post(
+                    f"**APPROVE** at {SHA} by {reviewer_id}\n\nScope: whole\nStrength: holds.",
+                    "2026-11-25T04:25:00Z",
+                    "hold-id",
+                )
+                self.assertEqual(self.check(clean_verdict), ([], []))
+
+        # A post starting with a fenced block (or prose line) before a verdict-shaped line
+        # is NOT recognized by `_verdict(post)` and must not strip `VERDICT_LINE`.
+        for body in (
+            "```text\nexample\n```\n**APPROVE** at aaaaaaa by HOLD",
+            "Note:\n**APPROVE** at aaaaaaa by HOLD",
+        ):
+            with self.subTest(body=body):
+                fake_verdict = post(body, "2026-11-25T04:25:00Z", "non-verdict")
+                self.assertEqual(
+                    self.check(verdict, fake_verdict),
+                    ([], ["non-verdict: **APPROVE** at aaaaaaa by HOLD"]),
+                )
+
+    def test_genuine_informal_holds_and_waits_are_caught_and_linear(self) -> None:
+        genuine_holds = (
+            "HOLD: waiting for #5",
+            "**HOLD** pending #12",
+            "don't merge",
+            "Do not merge until CI finishes.",
+            "Please don't queue this PR yet.",
+            "do not enqueue",
+            "avoid merging before #123",
+            "avoid enqueueing until #123 lands",
+            "pause queueing",
+            "please hold off on merging",
+            "hold off merging",
+            "hold back merging until #123 lands",
+            "hold this PR",
+            "hold queueing",
+            "holding the queue until CI finishes",
+            "this PR is on hold",
+            "put a hold on this",
+            "placed a hold on this PR",
+            "keeps a hold on merging",
+            "left a hold until CI passes",
+            "added a hold pending review",
+            "wait to merge",
+            "wait for #123 before merging",
+            "wait for `PR #123` before merging",
+            "waiting for CI",
+            "wait for @reviewer",
+            "hold for @reviewer",
+            "wait until @maintainer checks",
+            "wait until #123 lands",
+            "Wait until the lower PR lands.",
+            "This needs human review.",
+            "Human review is required before merge.",
+            "only merge after #123",
+            "Please hold this until I push the fix.",
+            "No. Please hold.",
+            "No. Please hold this until I push the fix.",
+            "I think not. Please hold.",
+            "  Please hold.",
+            "Not waiting for CI, but do not merge.",
+            # Target-like inline code spans
+            "Waiting for `ci-checks`.",
+            "Waiting for `lean-checks` to finish.",
+            "Hold for `ci-checks`.",
+            "Approved; hold until `ci-checks` passes.",
+            "Approved; wait until `lean-checks` is green.",
+            "Hold for `#123`.",
+            "Wait for `#123`.",
+            "Only merge after `#123`.",
+            "Waiting for `@SamuelSchlesinger`.",
+            "Hold for `source-checks`.",
+            "Waiting for `source-checks`.",
+            "Wait for `PR #123`.",
+            "Only merge after `PR #123`.",
+            # Markdown emphasis and list bullets
+            "**Hold:** pending source check.",
+            "**Please hold** until #123 lands.",
+            "**Hold** this PR until #123 lands.",
+            "**Hold** for CI.",
+            "**Wait** until #123 lands.",
+            "**Waiting** for CI.",
+            "**Do not** merge.",
+            "- Please hold.",
+            "- Hold until I push the fix.",
+            "* **Hold:** pending source check.",
+            "1. **Wait** until #123 lands.",
+            "__Hold:__ pending source check.",
+            "_Please hold_ until #123 lands.",
+            "_Wait_ for `@user_name`.",
+            # `without` blocking conditions
+            "Cannot merge without waiting for CI.",
+            "Can't queue without waiting for #123.",
+            "Don't approve without waiting for human review.",
+            "Do not proceed without waiting for @reviewer.",
+            # Common repo hold phrasings and article-prefixed targets
+            "Hold: pending primary-source check.",
+            "Hold — pending primary-source check.",
+            "Hold -- pending primary-source check.",
+            "Approved; Hold: pending source check.",
+            "Approved; Hold — pending source check.",
+            "Hold for primary-source check.",
+            "Hold for source check.",
+            "Hold for a primary-source check.",
+            "Hold on merging until #123 lands.",
+            "Hold on merging.",
+            "Holding on #123.",
+            "Approved; hold until the lower PR lands.",
+            "Approved; hold for the maintainer.",
+            "Approved; hold for the author.",
+            "Approved; wait for a review.",
+        )
+        for text in genuine_holds:
+            with self.subTest(text=text):
+                p = post(text, "2026-11-25T04:20:00Z", "hold")
+                self.assertEqual(
+                    self.check(approve(), p),
+                    ([], [f"hold: {queue_pr._excerpt(text.strip())}"]),
+                )
+
+        # Structured HOLD still produces a blocking refusal (not an advisory).
+        structured = post(
+            "HOLD owner=rev-b until=2026-11-25T08:00Z reason=waiting on #123",
+            "2026-11-25T04:20:00Z",
+            "struct",
+        )
+        refusals, advisories = self.check(approve(), structured)
+        self.assertEqual(len(refusals), 1)
+        self.assertIn("HOLD owner=rev-b", refusals[0])
+        self.assertEqual(advisories, [])
+
+        # Linear-time smoke check on pathological backticks, emphasis runs, check names, and tokens.
+        self.assertFalse(queue_pr._is_free_text_hold("`a``b```c" * 5_000))
+        self.assertFalse(queue_pr._is_free_text_hold("*" * 50_000))
+        self.assertFalse(queue_pr._is_free_text_hold("_" * 50_000))
+        self.assertFalse(queue_pr._is_free_text_hold("`" + "a-" * 10_000 + "checks`"))
+        self.assertTrue(queue_pr._is_free_text_hold("HOLD " * 5_000))
+        self.assertFalse(queue_pr._is_free_text_hold("wait " * 5_000))
 
 
 class RecordAuthorTests(unittest.TestCase):
@@ -1190,7 +1514,7 @@ class ReviewRecordMainTests(unittest.TestCase):
         self.assertIn(f"  forged (`mallory`): **APPROVE** at {SHA} by rev-a", out)
         api.assert_not_called()
         hold = post("HOLD owner=maintainer until=2026-11-26T00:00Z reason=statement review",
-                    "2026-11-25T03:30:00Z", "hold")
+                    "2026-11-25T03:30:00Z", "hold", author="SamuelSchlesinger")
         result, out, _, _, api = self.run_main([[hold, approve(), release]])
         self.assertEqual(result, 1, out)
         self.assertIn("#12 not queued: HOLD owner=maintainer", out)
@@ -1532,9 +1856,11 @@ class FetchReviewPostsTests(unittest.TestCase):
     def test_comments_and_submitted_reviews_are_read_over_rest_oldest_first(self) -> None:
         posts, run = self.fetch(permission("none"), permission("read"), permission("write"))
         self.assertEqual(posts, [
-            queue_pr.ReviewPost("u2", "2026-11-25T04:00:00Z", "early", "app[bot]", False),
+            queue_pr.ReviewPost("u2", "2026-11-25T04:00:00Z", "early", "app[bot]", False,
+                                "review", "approved", ""),
             queue_pr.ReviewPost("u1", "2026-11-25T04:10:00Z", "late", "writer", True),
-            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "", "reader", False),
+            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "", "reader", False,
+                                "review", "commented", ""),
             queue_pr.ReviewPost("u5", "2026-11-25T04:30:00Z", "again", "writer", True),
             queue_pr.ReviewPost("u6", "2026-11-25T04:40:00Z", "no account", "", False)])
         # One lookup for each account that posted; none for a draft review or a missing account.
@@ -1565,10 +1891,12 @@ class FetchReviewPostsTests(unittest.TestCase):
                 permission("none"), permission("write")]) as run:
             posts = REAL_FETCH_REVIEW_POSTS("o", "r", 12)
         self.assertEqual(posts, [
-            queue_pr.ReviewPost("u3", "2026-11-25T04:05:00Z", "review", "Copilot", False),
+            queue_pr.ReviewPost("u3", "2026-11-25T04:05:00Z", "review", "Copilot", False,
+                                "review", "commented", ""),
             queue_pr.ReviewPost("u1", "2026-11-25T04:10:00Z", "ok", "writer", True),
             queue_pr.ReviewPost("u2", "2026-11-25T04:15:00Z", "bot note", "Copilot", False),
-            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "legacy", "app[bot]", False)])
+            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "legacy", "app[bot]", False,
+                                "review", "commented", "")])
         self.assertEqual([c.args[0] for c in run.call_args_list], [
             ["gh", "api", "--paginate", "repos/o/r/issues/12/comments?per_page=100"],
             ["gh", "api", "--paginate", "repos/o/r/pulls/12/reviews?per_page=100"],
@@ -2223,6 +2551,7 @@ class HubImpactQueueTests(unittest.TestCase):
         with patch.object(queue_pr, "ROOT", root), \
              patch.object(queue_pr, "replay_repository", return_value=root), \
              patch.object(queue_pr, "fetch_pr", return_value=candidate_pr), \
+             patch.object(queue_pr, "fetch_review_posts", return_value=[approve(sha=sha)]), \
              patch.object(queue_pr, "fetch_discussion", return_value=("same",)), \
              patch.object(queue_status, "prefix", return_value=(base_sha, entries)), \
              patch.object(queue_status, "fetch_objects"), \
@@ -2391,6 +2720,394 @@ class HubImpactQueueTests(unittest.TestCase):
             self.assertEqual(seen, [(sentinel, "CslibFrontier.Hub")])
             self.assertEqual(len(notices), 1)
             self.assertIn("650 transitive importers", notices[0])
+
+
+class FailedChecksEjectionTests(unittest.TestCase):
+    def test_refuses_requeue_after_failed_checks_ejection_without_new_commit(self) -> None:
+        ejected = pr(
+            check_run(),
+            committed="2026-12-24T10:30:00Z",
+            mergeQueueRemovals={"nodes": [{"createdAt": "2026-12-24T10:50:24Z", "reason": "failed_checks"}]},
+            headForcePushes={"nodes": []},
+        )
+        status, reasons = queue_pr.assess(ejected, SHA)
+        self.assertEqual(status, "refused")
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("2026-12-24T10:50:24Z", reasons[0])
+        self.assertIn("merge `main`", reasons[0])
+        self.assertIn("--after-ejection", reasons[0])
+
+    def test_new_commit_pushed_date_force_push_or_manual_removal_clears_refusal(self) -> None:
+        # 1. Newer commit after ejection
+        newer_commit = pr(
+            check_run(),
+            committed="2026-12-24T11:50:13Z",
+            mergeQueueRemovals={"nodes": [{"createdAt": "2026-12-24T10:50:24Z", "reason": "failed_checks"}]},
+        )
+        self.assertEqual(queue_pr.assess(newer_commit, SHA), ("ready", []))
+
+        # 2. Newer pushedDate after ejection
+        newer_push = pr(
+            check_run(),
+            committed="2026-12-24T10:30:00Z",
+            mergeQueueRemovals={"nodes": [{"createdAt": "2026-12-24T10:50:24Z", "reason": "failed_checks"}]},
+        )
+        newer_push["commits"]["nodes"][0]["commit"]["pushedDate"] = "2026-12-24T11:10:00Z"
+        self.assertEqual(queue_pr.assess(newer_push, SHA), ("ready", []))
+
+        # 3. Newer HeadRefForcePushedEvent matching current head SHA
+        newer_fp = pr(
+            check_run(),
+            committed="2026-12-24T10:30:00Z",
+            mergeQueueRemovals={"nodes": [{"createdAt": "2026-12-24T10:50:24Z", "reason": "failed_checks"}]},
+            headForcePushes={"nodes": [{"createdAt": "2026-12-24T11:53:49Z", "afterCommit": {"oid": SHA}}]},
+        )
+        self.assertEqual(queue_pr.assess(newer_fp, SHA), ("ready", []))
+
+        # 4. Force-push for a different commit SHA does NOT clear the refusal
+        stale_fp = pr(
+            check_run(),
+            committed="2026-12-24T10:30:00Z",
+            mergeQueueRemovals={"nodes": [{"createdAt": "2026-12-24T10:50:24Z", "reason": "failed_checks"}]},
+            headForcePushes={"nodes": [{"createdAt": "2026-12-24T11:53:49Z", "afterCommit": {"oid": "b" * 40}}]},
+        )
+        self.assertEqual(queue_pr.assess(stale_fp, SHA)[0], "refused")
+
+        # 5. Manual removal does not block requeueing
+        manual = pr(
+            check_run(),
+            committed="2026-12-24T10:30:00Z",
+            mergeQueueRemovals={"nodes": [{"createdAt": "2026-12-24T12:27:13Z", "reason": "manual"}]},
+        )
+        self.assertEqual(queue_pr.assess(manual, SHA), ("ready", []))
+
+    def test_after_ejection_override_allows_enqueue_and_prints_reason(self) -> None:
+        ejected = pr(
+            check_run(),
+            committed="2026-12-24T10:30:00Z",
+            mergeQueueRemovals={"nodes": [{"createdAt": "2026-12-24T10:50:24Z", "reason": "failed_checks"}]},
+        )
+        # Blank override is rejected by argument parser
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            queue_pr.main(["12", SHA, "--after-ejection", "   "])
+
+        # Without override, main refuses with exit 1 and prints ejection time
+        out_ref = io.StringIO()
+        with patch.object(queue_pr, "fetch_pr", return_value=ejected), \
+             contextlib.redirect_stdout(out_ref), contextlib.redirect_stderr(out_ref):
+            rc_ref = queue_pr.main(["12", SHA])
+        self.assertEqual(rc_ref, 1)
+        self.assertIn("2026-12-24T10:50:24Z", out_ref.getvalue())
+        self.assertIn("merge `main`", out_ref.getvalue())
+
+        # With explicit --after-ejection REASON, main prints the reason and enqueues
+        out_ok = io.StringIO()
+        with patch.object(queue_pr, "fetch_pr", return_value=ejected), \
+             patch.object(queue_pr, "check_queue_prefix", return_value=None), \
+             patch.object(queue_pr, "gh_graphql", return_value={
+                 "enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}), \
+             contextlib.redirect_stdout(out_ok), contextlib.redirect_stderr(out_ok):
+            rc_ok = queue_pr.main(["12", SHA, "--after-ejection", "shared post-build infra outage"])
+        self.assertEqual(rc_ok, 0, out_ok.getvalue())
+        self.assertIn("shared post-build infra outage", out_ok.getvalue())
+        self.assertIn("2026-12-24T10:50:24Z", out_ok.getvalue())
+        self.assertIn("#12 queued at", out_ok.getvalue())
+
+
+class UnifiedParserQueueTests(unittest.TestCase):
+    """Regression tests for the unified review-record parser rules in `queue_pr.py`."""
+
+    OLD = "b" * 40
+
+    def run_main(self, posts: list[queue_pr.ReviewPost], *,
+                 library: bool = False, signoff_paths: bool = True,
+                 now: datetime.datetime = NOW) -> tuple[int, str, object]:
+        out = io.StringIO()
+        with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
+             patch.object(queue_pr, "fetch_review_posts", return_value=posts), \
+             patch.object(queue_pr, "check_queue_prefix", return_value=None), \
+             patch.object(queue_pr, "changes_library", return_value=library), \
+             patch.object(queue_pr, "changes_maintainer_signoff_paths",
+                          return_value=signoff_paths), \
+             patch.object(queue_pr, "utc_now", return_value=now), \
+             patch.object(queue_pr, "gh_graphql", return_value={
+                 "enqueuePullRequest": {"mergeQueueEntry": {"position": 1}}}) as api, \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            rc = queue_pr.main(["12", SHA])
+        return rc, out.getvalue(), api
+
+    def test_dismissed_reviews_are_skipped_and_native_changes_requested_blocks(self) -> None:
+        dismissed_app = queue_pr.ReviewPost(
+            "r-dis-app", "2026-11-25T04:00:00Z", f"**APPROVE** at {SHA} by rev-a",
+            "writer", True, "review", "dismissed", SHA)
+        dismissed_rc = queue_pr.ReviewPost(
+            "r-dis-rc", "2026-11-25T04:10:00Z", f"**REQUEST_CHANGES** at {SHA} by rev-b",
+            "writer", True, "review", "dismissed", SHA)
+        # Dismissed approval does not satisfy non-library approval gate.
+        self.assertIsNotNone(queue_pr.approval_refusal([dismissed_app], SHA))
+        # Dismissed change request does not block a valid approval.
+        self.assertEqual(
+            queue_pr.review_record_check([approve(), dismissed_rc], SHA, now=NOW, since=HEAD_TIME)[0],
+            [],
+        )
+        # Native CHANGES_REQUESTED without a verdict line blocks until cleared.
+        native_rc = queue_pr.ReviewPost(
+            "r-native-rc", "2026-11-25T04:10:00Z", "Please fix the edge case.",
+            "rev-b", True, "review", "changes_requested", SHA)
+        refusals, _ = queue_pr.review_record_check(
+            [approve(), native_rc], SHA, now=NOW, since=HEAD_TIME)
+        self.assertTrue(any("REQUEST_CHANGES" in r and "r-native-rc" in r for r in refusals),
+                        refusals)
+        cleared = post(
+            f"**APPROVE** at {SHA} by rev-c\n\nSupersedes: rev-b \u2014 edge case verified",
+            "2026-11-25T04:20:00Z", "clear")
+        self.assertEqual(
+            queue_pr.review_record_check([approve(), native_rc, cleared], SHA,
+                                         now=NOW, since=HEAD_TIME)[0],
+            [],
+        )
+
+    def test_negative_source_verdicts_block_until_cleared(self) -> None:
+        for line in (
+                f"SOURCE FAIL by=src-1 head={SHA} reason=wrong theorem",
+                f"SOURCE OBJECTION by=src-1 head={SHA}",
+                f"**SOURCE BLOCKED** at `{SHA[:12]}` by `src-1`: missing hypothesis"):
+            with self.subTest(line=line):
+                neg = post(line, "2026-11-25T04:10:00Z", "src-neg")
+                refusals, _ = queue_pr.review_record_check(
+                    [approve(), neg], SHA, now=NOW, since=HEAD_TIME)
+                self.assertTrue(any("SOURCE " in r and "src-1" in r for r in refusals), refusals)
+                # Same-reviewer later SOURCE PASS clears it.
+                same_pass = post(f"SOURCE PASS by=src-1 head={SHA}", "2026-11-25T04:20:00Z")
+                self.assertEqual(
+                    queue_pr.review_record_check([approve(), neg, same_pass], SHA,
+                                                 now=NOW, since=HEAD_TIME)[0],
+                    [],
+                )
+                # Later APPROVE with Supersedes clears it.
+                sup_app = post(
+                    f"**APPROVE** at {SHA} by rev-b\n\nSupersedes: src-1 \u2014 checked against PDF",
+                    "2026-11-25T04:20:00Z")
+                self.assertEqual(
+                    queue_pr.review_record_check([approve(), neg, sup_app], SHA,
+                                                 now=NOW, since=HEAD_TIME)[0],
+                    [],
+                )
+                # Unrelated SOURCE PASS without Supersedes does not clear it.
+                other_pass = post(f"SOURCE PASS by=src-2 head={SHA}", "2026-11-25T04:20:00Z")
+                refusals2, _ = queue_pr.review_record_check(
+                    [approve(), neg, other_pass], SHA, now=NOW, since=HEAD_TIME)
+                self.assertTrue(any("SOURCE " in r for r in refusals2), refusals2)
+        # Fenced or non-writer negative SOURCE lines do not block.
+        fenced = post(f"```\nSOURCE OBJECTION by=src-1 head={SHA}\n```", "2026-11-25T04:10:00Z")
+        non_writer = outside(f"SOURCE FAIL by=src-1 head={SHA}", "2026-11-25T04:10:00Z")
+        self.assertEqual(
+            queue_pr.review_record_check([approve(), fenced, non_writer], SHA,
+                                         now=NOW, since=HEAD_TIME)[0],
+            [],
+        )
+
+    def test_optional_seconds_in_hold_and_claim_and_verdict_hex_boundary(self) -> None:
+        hold = post("HOLD owner=rev-b until=2026-11-25T05:10:30Z reason=wait",
+                    "2026-11-25T04:50:00Z", "h")
+        claim = post(f"CLAIM review head={SHA} by=rev-c until=2026-11-25T05:15:45Z",
+                     "2026-11-25T04:50:00Z", "cl")
+        refusals, _ = queue_pr.review_record_check([approve(), hold, claim], SHA,
+                                                   now=NOW, since=HEAD_TIME)
+        self.assertEqual(len(refusals), 2, refusals)
+        # 41-char hex string does not match VERDICT_LINE.
+        bad_sha = post(f"**APPROVE** at {SHA}a by rev-a", "2026-11-25T04:00:00Z")
+        self.assertIsNone(queue_pr._verdict(bad_sha))
+
+    def test_non_library_pr_requires_counted_approval_and_supports_restack(self) -> None:
+        # Zero approvals on a non-library PR is refused.
+        rc, out, api = self.run_main([], library=False)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("no counted approval", out)
+        api.assert_not_called()
+
+        # Plain counted **APPROVE** on a non-library PR passes without 5-field Lean record.
+        rc, out, api = self.run_main([approve()], library=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+
+        # Native APPROVED review on a non-library PR passes.
+        native_app = queue_pr.ReviewPost(
+            "r-app", "2026-11-25T04:00:00Z", "Looks good.",
+            "reviewer", True, "review", "approved", SHA)
+        rc, out, api = self.run_main([native_app], library=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+
+        # Writer-posted check_restack.py pass carries approval from OLD to SHA.
+        restack_note = post(
+            f"Restack check: identical to the approved change: approved {self.OLD[:12]} "
+            f"(from 111111111111) replayed onto 222222222222, new {SHA[:12]}. "
+            f"Command: python3 scripts/check_restack.py {self.OLD} {SHA}",
+            "2026-11-25T04:10:00Z", "restack")
+        rc, out, api = self.run_main([approve(sha=self.OLD), restack_note], library=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+
+        # check_restack.py from an unapproved head (or one with uncleared REQUEST_CHANGES) refuses.
+        rc, out, api = self.run_main([restack_note], library=False)
+        self.assertEqual(rc, 1, out)
+        api.assert_not_called()
+        old_rc = post(f"**REQUEST_CHANGES** at {self.OLD} by rev-b", "2026-11-25T04:05:00Z")
+        rc, out, api = self.run_main([approve(sha=self.OLD), old_rc, restack_note], library=False)
+        self.assertEqual(rc, 1, out)
+        api.assert_not_called()
+
+        # Scope: restack of <unapproved> does not bypass approval on a non-library PR.
+        bad_restack_app = post(
+            f"**APPROVE** at {SHA} by rev-a\n\nScope: restack of {self.OLD}",
+            "2026-11-25T04:10:00Z")
+        rc, out, api = self.run_main([bad_restack_app], library=False)
+        self.assertEqual(rc, 1, out)
+        api.assert_not_called()
+
+        # Non-writer approval at SHA does not falsely block a valid check_restack.py carry-forward.
+        uncounted_at_sha = outside(f"**APPROVE** at {SHA} by drive-by", "2026-11-25T04:12:00Z")
+        rc, out, api = self.run_main(
+            [approve(sha=self.OLD), restack_note, uncounted_at_sha], library=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+
+        # Open negative SOURCE verdict on OLD blocks BOTH check_restack.py and Scope: restack of OLD
+        # (for both non-library and library PRs), until cleared by a later SOURCE PASS or Supersedes.
+        old_src_fail = post(
+            f"SOURCE OBJECTION by=src-1 head={self.OLD} reason=citation mismatch",
+            "2026-11-25T04:05:00Z", "src-fail")
+        rc, out, api = self.run_main([approve(sha=self.OLD), old_src_fail, restack_note], library=False)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SOURCE OBJECTION", out)
+        api.assert_not_called()
+
+        whole_old = post(
+            f"**APPROVE** at {self.OLD} by rev-a\n\nScope: whole\n"
+            "Callers: x\nNearest results: x\nStrength: x\nProofs: short\nRemovals: none\n",
+            "2026-11-25T04:00:00Z", "whole-old")
+        restack_app = post(
+            f"**APPROVE** at {SHA} by rev-a\n\nScope: restack of {self.OLD}",
+            "2026-11-25T04:10:00Z", "restack-app")
+        rc, out, api = self.run_main([whole_old, old_src_fail, restack_app], library=True)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SOURCE OBJECTION", out)
+        api.assert_not_called()
+        rc, out, api = self.run_main([whole_old, old_src_fail, restack_app], library=False)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SOURCE OBJECTION", out)
+        api.assert_not_called()
+
+        # A strictly later SOURCE PASS by src-1 at SHA (or OLD) clears the ancestor SOURCE objection.
+        src_pass_sha = post(f"SOURCE PASS by=src-1 head={SHA}", "2026-11-25T04:15:00Z", "src-pass")
+        rc, out, api = self.run_main(
+            [approve(sha=self.OLD), old_src_fail, restack_note, src_pass_sha], library=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+        rc, out, api = self.run_main(
+            [whole_old, old_src_fail, restack_app, src_pass_sha], library=True)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+
+        # Quoted, backtick-wrapped, or negated check_restack.py lines do NOT count as passing restacks.
+        for bad_line in (
+            f"> Restack check: identical to the approved change: ok. Command: python3 scripts/check_restack.py {self.OLD} {SHA}",
+            f"`Restack check: identical to the approved change: ok. Command: python3 scripts/check_restack.py {self.OLD} {SHA}`",
+            f"Did NOT get Restack check: identical to the approved change: ok. Command: python3 scripts/check_restack.py {self.OLD} {SHA}",
+        ):
+            bad_note = post(bad_line, "2026-11-25T04:10:00Z", "bad-restack")
+            rc, out, api = self.run_main([approve(sha=self.OLD), bad_note], library=False)
+            self.assertEqual(rc, 1, (bad_line, out))
+            api.assert_not_called()
+
+    def test_non_maintainer_hold_2h_cap_owner_maintainer_restriction_and_signoff(self) -> None:
+        # Regular non-maintainer hold posted 3h before NOW (02:00Z) with 10h until is expired at NOW.
+        old_hold = post("HOLD owner=rev-b until=2026-11-25T12:00Z reason=wait",
+                        "2026-11-25T02:00:00Z", "old-h")
+        self.assertEqual(
+            queue_pr.review_record_check([approve(), old_hold], SHA, now=NOW, since=HEAD_TIME)[0],
+            [],
+        )
+        # Regular non-maintainer hold posted 1h before NOW (04:00Z) with 10h until shows capped 06:00Z.
+        capped = post("HOLD owner=rev-b until=2026-11-25T14:00Z reason=wait",
+                      "2026-11-25T04:00:00Z", "cap-h")
+        refusals, _ = queue_pr.review_record_check([approve(), capped], SHA,
+                                                   now=NOW, since=HEAD_TIME)
+        self.assertEqual(len(refusals), 1, refusals)
+        self.assertIn("until=2026-11-25T06:00Z", refusals[0])
+
+        # Non-maintainer cannot post HOLD owner=maintainer (ignored & reported).
+        unauth = post("HOLD owner=maintainer until=2026-11-26T00:00Z reason=block",
+                      "2026-11-25T04:00:00Z", "unauth", author="other-fleet")
+        self.assertEqual(
+            queue_pr.review_record_check([approve(), unauth], SHA, now=NOW, since=HEAD_TIME)[0],
+            [],
+        )
+        self.assertTrue(any("needs-maintainer-signoff" in line
+                            for line in queue_pr.ignored_records([unauth])))
+
+        # Bot or non-maintainer writer posts HOLD owner=needs-maintainer-signoff (#13224):
+        # uncapped when PR touches #13224 paths, capped at 2h on non-#13224 PRs, and released
+        # only by a maintainer account.
+        so = post("HOLD owner=needs-maintainer-signoff until=2026-11-26T00:00Z reason=#13224",
+                  "2026-11-25T02:00:00Z", "so", author="cslib-frontier-auto-reviewer[bot]")
+        rc, out, api = self.run_main([approve(), so], signoff_paths=True)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("HOLD owner=needs-maintainer-signoff", out)
+        api.assert_not_called()
+        # Same 3h-old hold expires under 2h cap on a PR touching no #13224 paths.
+        rc, out, api = self.run_main([approve(), so], signoff_paths=False)
+        self.assertEqual(rc, 0, out)
+        api.assert_called_once()
+        # Maintainer in MAINTAINERS (e.g. jessealama) releases it; non-maintainer does not.
+        non_maint_rel = post("HOLD-RELEASED by=needs-maintainer-signoff reason=ok",
+                             "2026-11-25T04:30:00Z", author="other-fleet")
+        rc, out, api = self.run_main([approve(), so, non_maint_rel], signoff_paths=True)
+        self.assertEqual(rc, 1, out)
+        maint_rel = post("HOLD-RELEASED by=needs-maintainer-signoff reason=signed off",
+                         "2026-11-25T04:30:00Z", author="jessealama")
+        rc, out, api = self.run_main([approve(), so, maint_rel], signoff_paths=True)
+        self.assertEqual(rc, 0, out)
+
+    def test_checkout_lag_warning_detects_stale_local_parser_offline(self) -> None:
+        env = {
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.test",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.test",
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, env):
+            root = pathlib.Path(tmp)
+            (root / "scripts").mkdir()
+
+            def git(*args: str) -> str:
+                return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+            git("init", "-q", "-b", "main")
+            (root / "scripts" / "queue_pr.py").write_text("# v1\n", encoding="utf-8")
+            (root / "scripts" / "gh_records.py").write_text("# v1\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "v1")
+            v1 = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", v1)
+            self.assertIsNone(REAL_CHECKOUT_LAG_WARNING(root))
+
+            (root / "scripts" / "queue_pr.py").write_text("# v2\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "v2")
+            v2 = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", v2)
+            git("checkout", "-q", v1)
+            warn = REAL_CHECKOUT_LAG_WARNING(root)
+            self.assertIsNotNone(warn)
+            assert warn is not None
+            self.assertIn("lags origin/main by 1 commit(s)", warn)
+            # Also verify ROOT resolves at call time (not bound at import time).
+            with patch.object(queue_pr, "ROOT", root):
+                self.assertIn("lags origin/main by 1 commit(s)", REAL_CHECKOUT_LAG_WARNING() or "")
 
 
 if __name__ == "__main__":

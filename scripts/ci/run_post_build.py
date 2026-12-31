@@ -10,9 +10,9 @@ post-build audits against the compiled `.olean`/`.ilean` outputs. This orchestra
 1. Verifies build output freshness once upfront (unless `--no-build-check` is passed) instead of
    re-running `lake build --no-build` in each child audit.
 2. Runs one shared `scripts/SecurityPremises.lean --bundle` scan whenever two or more of the
-   security-premises / reduction-witnesses / hardness-assumptions audits are active, and one
-   shared `scripts/ExportResults.lean` export whenever both hardness-assumptions and result
-   registry checks are active, eliminating redundant full-library `.olean` scans.
+   security-premises / elaborated-semantics / reduction-witnesses / hardness-assumptions audits are
+   active, and one shared `scripts/ExportResults.lean` export whenever both hardness-assumptions
+   and result registry checks are active, eliminating redundant full-library `.olean` scans.
 3. Schedules shared producers and checks longest-first (LPT) under worker, Lean-subprocess
    concurrency, and estimated memory budgets. Buffers subprocess output to prevent
    interleaving, preserves GitHub Actions
@@ -45,6 +45,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import check_encoding_readability as cer  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_reduction_witnesses as crw  # noqa: E402
 import check_security_premises as csp  # noqa: E402
@@ -144,6 +145,20 @@ CHECKS: tuple[Check, ...] = (
         lean_heavy=True,
         build_targets=("CslibFrontier",),
         security_scan_kind="premises",
+    ),
+    Check(
+        name="Elaborated semantic notices (changed modules)",
+        command=(
+            "python3", "-B", "scripts/check_elaborated_semantics.py",
+            "--base", BASE_PLACEHOLDER, "--advisory", "--no-build-check",
+        ),
+        events=PR_AND_LOCAL,
+        needs_base=True,
+        memory_weight_gib=SCAN_WEIGHT_GIB,
+        est_seconds=85,
+        lean_heavy=True,
+        build_targets=("CslibFrontier",),
+        security_scan_kind="semantic",
     ),
     Check(
         name="Reduction witness ratchet (changed modules)",
@@ -493,6 +508,29 @@ def build_outputs_current(targets: tuple[str, ...], root: Path = ROOT) -> bool:
         return False
 
 
+def security_scope_for_pr(
+    root: Path, base: str, changed: Sequence[str] | None,
+) -> tuple[str, ...] | None:
+    """Return the changed `CslibFrontier.*` modules to scope PR `premises` and `reductions`
+    bundle scans, or `None` to fall back (fail closed) to a whole-library scan whenever the
+    change touches a checker/baseline or comparison-base resolution fails."""
+    if changed is None or not base:
+        return None
+    try:
+        if csp.checker_changed(root, base) or crw.checker_changed(root, base):
+            return None
+        touched = cer.touched_modules(root, base)
+    except (SystemExit, OSError, subprocess.CalledProcessError):
+        return None
+    return tuple(
+        sorted(
+            crw.module_name(path)
+            for path in touched
+            if path.startswith("CslibFrontier/") and path.endswith(".lean")
+        )
+    )
+
+
 def _plan_tasks(
     selected: Sequence[tuple[Check, tuple[str, ...]]],
     *,
@@ -500,6 +538,7 @@ def _plan_tasks(
     tmp_dir: Path,
     use_shared_scans: bool = True,
     axiom_modules: Sequence[str] | None = None,
+    security_scope_modules: Sequence[str] | None = None,
 ) -> list[_Task]:
     """Build the DAG of optional shared producers and individual checks."""
     producers: list[_Task] = []
@@ -536,29 +575,42 @@ def _plan_tasks(
                 premises_file = tmp_dir / "security_premises.jsonl"
                 assumptions_file = tmp_dir / "security_assumptions.jsonl"
                 reductions_file = tmp_dir / "security_reductions.jsonl"
+                semantic_file = tmp_dir / "security_semantic.jsonl"
                 premises_arg = str(premises_file) if "premises" in bundled_kinds else "-"
                 assumptions_arg = str(assumptions_file) if "assumptions" in bundled_kinds else "-"
                 reductions_arg = str(reductions_file) if "reductions" in bundled_kinds else "-"
-                needs_context = "assumptions" in bundled_kinds or "reductions" in bundled_kinds
+                semantic_arg = str(semantic_file) if "semantic" in bundled_kinds else "-"
+                needs_context = (
+                    "assumptions" in bundled_kinds
+                    or "reductions" in bundled_kinds
+                    or "semantic" in bundled_kinds
+                )
                 upstream = root / ".lake/packages/cslib/.lake/build/lib/lean"
                 lib_dir = root / ".lake/build/lib/lean"
                 stdin_lines = (
                     (cha.context_modules(upstream) if needs_context else [])
                     + csp.library_modules(root)
                     + via_lines
+                    + (
+                        ["scope_mode\t1", *(f"scope\t{mod}" for mod in security_scope_modules)]
+                        if security_scope_modules is not None
+                        else []
+                    )
                 )
+                bundle_args = ["--bundle", premises_arg, assumptions_arg, reductions_arg]
+                bundle_est_seconds = 150 if security_scope_modules is not None else 300
+                if "semantic" in bundled_kinds:
+                    bundle_args.append(semantic_arg)
+                    bundle_est_seconds = 220 if security_scope_modules is not None else 360
                 producers.append(
                     _Task(
                         task_id=SECURITY_BUNDLE_KEY,
                         name="[shared] SecurityPremises --bundle",
                         command=tuple(
-                            csp.security_premises_command(
-                                root, str(lib_dir),
-                                "--bundle", premises_arg, assumptions_arg, reductions_arg,
-                            )
+                            csp.security_premises_command(root, str(lib_dir), *bundle_args)
                         ),
                         memory_weight_gib=SCAN_WEIGHT_GIB,
-                        est_seconds=85,
+                        est_seconds=bundle_est_seconds,
                         lean_heavy=True,
                         is_producer=True,
                         stdin_text="\n".join(stdin_lines) + "\n",
@@ -568,6 +620,7 @@ def _plan_tasks(
                     "premises": premises_file,
                     "assumptions": assumptions_file,
                     "reductions": reductions_file,
+                    "semantic": semantic_file,
                 }
                 for kind, idx in bundled_kinds.items():
                     scan_paths[idx] = kind_to_file[kind]
@@ -749,6 +802,7 @@ def run_checks(
     check_build: bool = True,
     use_shared_scans: bool = True,
     axiom_modules: Sequence[str] | None = None,
+    security_scope_modules: Sequence[str] | None = None,
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
 ) -> int:
@@ -775,18 +829,16 @@ def run_checks(
 
     with tempfile.TemporaryDirectory(prefix="cslib-post-build-") as tmp_str:
         tmp_dir = Path(tmp_str)
+        plan_kwargs: dict[str, object] = {
+            "root": root,
+            "tmp_dir": tmp_dir,
+            "use_shared_scans": use_shared_scans,
+        }
         if axiom_modules is not None:
-            tasks = _plan_tasks(
-                selected,
-                root=root,
-                tmp_dir=tmp_dir,
-                use_shared_scans=use_shared_scans,
-                axiom_modules=axiom_modules,
-            )
-        else:
-            tasks = _plan_tasks(
-                selected, root=root, tmp_dir=tmp_dir, use_shared_scans=use_shared_scans
-            )
+            plan_kwargs["axiom_modules"] = axiom_modules
+        if security_scope_modules is not None:
+            plan_kwargs["security_scope_modules"] = security_scope_modules
+        tasks = _plan_tasks(selected, **plan_kwargs)
         max_workers = max(1, min(workers if workers is not None else default_workers(), len(tasks)))
         max_lean = max(
             1,
@@ -1056,9 +1108,11 @@ def main(argv: list[str] | None = None) -> int:
     resolved_root = args.root.resolve()
     mode = normalize_event(args.event)
     axiom_modules: tuple[str, ...] | None = None
+    security_scope_modules: tuple[str, ...] | None = None
     skip_check_axioms = False
     if mode == "pull_request" and not force_full_ci():
         changed = detect_changed_files(resolved_root, args.base)
+        security_scope_modules = security_scope_for_pr(resolved_root, args.base, changed)
         if not needs_full_axiom_scan(changed, root=resolved_root):
             assert changed is not None
             mods = changed_axiom_modules(changed, root=resolved_root)
@@ -1094,6 +1148,7 @@ def main(argv: list[str] | None = None) -> int:
         root=resolved_root,
         check_build=not args.no_build_check,
         axiom_modules=axiom_modules,
+        security_scope_modules=security_scope_modules,
     )
 
 

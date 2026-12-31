@@ -73,18 +73,6 @@ private abbrev gtSb {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : ℕ :=
   (canonicalTreeLayout h w 0).mm.streamBase
 
-private abbrev gtAltTop {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
-    (mem : ℕ → ℕ) : (canonicalSchedule h).NodeSeed 0 :=
-  let P := canonicalSchedule h
-  extractNodeSeed P 0 (gtSb h w) (altSeedBaseOffOf P 0) P.cap w mem
-
-private abbrev gtTheta {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
-    (mem : ℕ → ℕ) : BridgeSeed (canonicalSchedule h) :=
-  let P := canonicalSchedule h
-  extractBridgeSeed P (gtSb h w) (workBridgeSeedOffOf P) P.cap w mem
-
 private noncomputable abbrev gtAo {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} (c : GlobalSampleCtx h)
     (u : Fin ((canonicalSchedule h).numNodes 1)) : Finset ((canonicalSchedule h).PrimId 1) :=
@@ -94,7 +82,7 @@ private noncomputable abbrev gtAo {U V n R p_min q_min p_max q_max : ℕ}
 private noncomputable abbrev gtAn {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} (c : GlobalSampleCtx h) (mem : ℕ → ℕ)
     (u : Fin ((canonicalSchedule h).numNodes 1)) : Finset ((canonicalSchedule h).PrimId 1) :=
-  (replaceSeedRow c.st.seeds 0 fun _ => gtAltTop h c.w mem).primSetAt c.S' 1
+  (replaceSeedRow c.st.seeds 0 fun _ => altTopSeedOf h c.w mem).primSetAt c.S' 1
     (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) u
 
 private abbrev gtTrialIn {U V n R p_min q_min p_max q_max : ℕ}
@@ -145,13 +133,13 @@ private theorem gtSampleBits_mod {U V n R p_min q_min p_max q_max w off bits a :
 private theorem gtStage2_alt_eq {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) {m m' : ℕ → ℕ} (hU : U ≤ 2 ^ w)
     (hmod : ModifiesStore stage2SampleFootprint (coreView h w 0 m) (coreView h w 0 m')) :
-    gtAltTop h w m' = gtAltTop h w m :=
+    altTopSeedOf h w m' = altTopSeedOf h w m :=
   extractAltTop_eq_of_coreModifies h hU hmod fun _ hi => by
     rcases Set.mem_ofPred_eq.mp hi with he | he | he | he | he <;> exact absurd he (by decide)
 
 private theorem gtAn_congr {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} (c : GlobalSampleCtx h)
-    {m m' : ℕ → ℕ} (ha : gtAltTop h c.w m = gtAltTop h c.w m') :
+    {m m' : ℕ → ℕ} (ha : altTopSeedOf h c.w m = altTopSeedOf h c.w m') :
     gtAn c m = gtAn c m' := funext fun _ => by
   dsimp only [gtAn]
   rw [ha]
@@ -281,7 +269,7 @@ private theorem gtStage1Spec {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} (c : GlobalSampleCtx h) (m₀ : ℕ → ℕ) :
     let P := canonicalSchedule h
     GtStageSpec checkTopAltProg CheckTopAltPre c m₀ (stage1SampleFootprint P) .altSeeds
-      (altSeedBaseOffOf P 0) (P.nodeHashSeedBits 0) (gtAltTop h c.w)
+      (altSeedBaseOffOf P 0) (P.nodeHashSeedBits 0) (altTopSeedOf h c.w)
       (goodNodeSeeds P 0 (primSetZero P c.S'))
       (fun g => P.IsGoodNodeSeed 0 g (primSetZero P c.S')) := by
   intro P
@@ -304,13 +292,13 @@ private theorem gtStage1Spec {U V n R p_min q_min p_max q_max : ℕ}
 open scoped Classical in
 private theorem gtStage2Spec {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} (c : GlobalSampleCtx h) {m₀ : ℕ → ℕ}
-    (hgood : (canonicalSchedule h).IsGoodNodeSeed 0 (gtAltTop h c.w m₀)
+    (hgood : (canonicalSchedule h).IsGoodNodeSeed 0 (altTopSeedOf h c.w m₀)
       (primSetZero (canonicalSchedule h) c.S')) :
     let P := canonicalSchedule h
     GtStageSpec checkBridgeProg CheckBridgePre c m₀ stage2SampleFootprint .bridgeSeed
-      (workBridgeSeedOffOf P) (bridgeSeedBitsOf P) (gtTheta h c.w)
-      (goodBridgeSeeds P (gtAo c) (gtAn c m₀))
-      (fun θ => IsGoodBridgeSeed P θ (gtAo c) (gtAn c m₀)) := by
+      (workBridgeSeedOffOf P) (bridgeSeedBitsOf P) (bridgeSeedOf h c.w)
+      (goodBridgeSeeds P (bridgeStepBits P) (gtAo c) (gtAn c m₀))
+      (fun θ => IsGoodBridgeSeed P (bridgeStepBits P) θ (gtAo c) (gtAn c m₀)) := by
   intro P
   obtain ⟨hcl_w, _⟩ := canonical_seed_widths_le_w h c.u_fit.le
   refine ⟨fun _ => Set.mem_ofPred_eq.mpr (Or.inl rfl), fun hm => stage2_to_globalSample hm,
@@ -318,7 +306,7 @@ private theorem gtStage2Spec {U V n R p_min q_min p_max q_max : ℕ}
     fun _ _ _ => Set.mem_ofPred_eq.mpr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))),
     bridgeSeedBits_le_cap h, fun _ => sampleBridgeSeed_law P (w := c.w) rfl rfl
       ((effChunkBits_le_clmulChunkBits P.cap _).trans hcl_w),
-    uniform_goodBridgeSeeds_ge_half h (gtAo c) (gtAn c m₀)
+    uniform_goodBridgeSeeds_ge_half (canonical_bridgeReady h) (gtAo c) (gtAn c m₀)
       (fun u => (c.st.seeds.card_primSetAt_eq c.wf_pad.goodSeeds _ u).trans_le
         (c.st.seeds.load_bounds_of_allGoodSeeds c.wf_pad.goodSeeds _ u).2)
       (card_newRootSet_le_of_good c hgood),
@@ -440,7 +428,8 @@ theorem exists_sampleGlobalSeeds_flat :
                 (coreView h c.w 0 x.mem) (coreView h c.w 0 z.mem) ∧
               P.IsGoodNodeSeed 0 (extractNodeSeed P 0 sb (altSeedBaseOffOf P 0) P.cap c.w z.mem)
                 (primSetZero P c.S') ∧
-              IsGoodBridgeSeed P (extractBridgeSeed P sb (workBridgeSeedOffOf P) P.cap c.w z.mem)
+              IsGoodBridgeSeed P (bridgeStepBits P)
+                (extractBridgeSeed P sb (workBridgeSeedOffOf P) P.cap c.w z.mem)
                 (fun u => c.st.seeds.primSetAt (P.paddedDom c.d) 1 h1d u)
                 (fun u => gAlt.primSetAt c.S' 1 h1d u) := by
   obtain ⟨nP, Cp, emitP, hP⟩ := exists_globalPrep_code
@@ -474,9 +463,9 @@ theorem exists_sampleGlobalSeeds_flat :
       fun j => work ⟨81 + j.val, by omega⟩)
     (Q := fun z => (∀ i, i ≠ fr → (∀ j, work j ≠ i) → z.regs i = x.regs i) ∧
       ModifiesStore (globalSampleFootprint P) (coreView h c.w 0 x.mem) (coreView h c.w 0 z.mem) ∧
-      P.IsGoodNodeSeed 0 (gtAltTop h c.w z.mem) (primSetZero P c.S') ∧
-      IsGoodBridgeSeed P (gtTheta h c.w z.mem) (gtAo c) (gtAn c z.mem))
-    (fun z => gtAltTop h c.w z.mem) fun u hu => by
+      P.IsGoodNodeSeed 0 (altTopSeedOf h c.w z.mem) (primSetZero P c.S') ∧
+      IsGoodBridgeSeed P (bridgeStepBits P) (bridgeSeedOf h c.w z.mem) (gtAo c) (gtAn c z.mem))
+    (fun z => altTopSeedOf h c.w z.mem) fun u hu => by
       obtain ⟨hub, hufr, hru, hmu, hgu⟩ := hsup1 u hu
       have hin2 := gtCanSrcTrial_eq c (regs := u.regs) (work := work)
         (fun j => (hru (work ⟨j.val, by omega⟩) (hwf _)

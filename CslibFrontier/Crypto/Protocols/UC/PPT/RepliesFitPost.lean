@@ -7,8 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Reply Caps for Composed Callers
@@ -19,7 +24,7 @@ composed caller one activation at a time. They apply when the caller has no requ
 its own, for example because it forwards replies.
 
 All rules quantify over supported outcomes. They are statements about lengths and carry no
-polynomial-time or security claim.
+security claim (and `Computational.protocolCap_of_eval_exec_eq` reuses the given cap verbatim).
 
 ## Main definitions
 
@@ -32,16 +37,29 @@ polynomial-time or security claim.
 
 * `Cslib.Crypto.Protocols.UC.RepliesFitOn.bind`: bind rule along the supported outcomes of
   `Machine.runFrom`.
+* `Cslib.Crypto.Protocols.UC.repliesFitOn_query_iff`,
+  `Cslib.Crypto.Protocols.UC.repliesFitOn_query_pure_iff`: inversion rules for `RepliesFitOn` on
+  a bind after a single query (general and deterministic step).
+* `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_eval_run_eq`: transport `RepliesFitOn` between closed
+  machines (`OracleSpec.empty`) with identical output distributions on all `Bool`-valued programs.
+* `Cslib.Crypto.Protocols.UC.Computational.protocolCap_of_eval_exec_eq`: transport
+  `Computational.ProtocolCap` between two protocols with identical evaluated `dummyAdversary`
+  execution laws at the same corruption set.
 * `Cslib.Crypto.Protocols.UC.RepliesFitPost.pure`, `Cslib.Crypto.Protocols.UC.RepliesFitPost.query`,
   `Cslib.Crypto.Protocols.UC.RepliesFitPost.bind`,
   `Cslib.Crypto.Protocols.UC.RepliesFitPost.sample_bind`,
-  `Cslib.Crypto.Protocols.UC.RepliesFitPost.mono`, `Cslib.Crypto.Protocols.UC.RepliesFitPost.map`:
+  `Cslib.Crypto.Protocols.UC.RepliesFitPost.mono`, `Cslib.Crypto.Protocols.UC.RepliesFitPost.map`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitPost.pi_const`:
   rules for the Hoare triple.
 * `Cslib.Crypto.Protocols.UC.ActivationBounds.query_fits`: one call to a machine with
   `ActivationBounds`.
 * `Cslib.Crypto.Protocols.UC.RepliesFitPost.runFrom_comp_of_inv`: both reply caps of a composition
   `W.comp P` along a caller of bounded request cost, from an invariant that relates the remaining
   cost to both machine states.
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.isPPT_comp_of_repliesFitPost`: strict PPT of a
+  composition `A.comp D` over a closed callee `D` (`OracleSpec.empty`) when each activation of `A`
+  satisfies a `RepliesFitPost` bound with at most `k` callee-growth steps and reachable `A`-states
+  survive truncating callee replies to a constant length `b₀`.
 -/
 
 public section
@@ -77,6 +95,134 @@ theorem RepliesFitOn.bind {ιI ιE α β State : Type} {I : ιI → Type} {E : �
     rw [Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.lowerWith_bind,
       ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff]
     exact ⟨x, hx, hy⟩
+
+/-- Inversion characterization of `RepliesFitOn` on a bind after a single query. -/
+theorem repliesFitOn_query_iff {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {q : ιE} {cont : E q → ProbOracleComp E α} {s0 : m.State} {sO : State} :
+    RepliesFitOn m iI iE b L o (ProbOracleComp.query q >>= cont) s0 sO ↔
+      ∀ (r : E q) (s1 : m.State) (t : State),
+        ((r, s1), t) ∈ (ProbOracleComp.runWith o
+            (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) sO).support →
+          (iE.reply q r).length ≤ L ∧ RepliesFitOn m iI iE b L o (cont r) s1 t := by
+  refine ⟨fun h => ?_, fun h => .query (fun ⟨⟨r, s1⟩, t⟩ hx => (h r s1 t hx).1)
+    (fun ⟨⟨r, s1⟩, t⟩ hx => (h r s1 t hx).2)⟩
+  generalize hp : (ProbOracleComp.query q >>= cont) = p at h
+  cases h with
+  | pure _ _ _ | coin _ => cases hp
+  | query hf hn =>
+    cases hp
+    exact fun r s1 t hx => ⟨hf ((r, s1), t) hx, hn ((r, s1), t) hx⟩
+
+/-- Inversion characterization of `RepliesFitOn` on a bind after a deterministic query step. -/
+theorem repliesFitOn_query_pure_iff {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {o : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {q : ιE} {cont : E q → ProbOracleComp E α} {s0 s1 : m.State} {r : E q} {sO : State}
+    (heq : (m.handle q).run s0 = pure (r, s1)) :
+    RepliesFitOn m iI iE b L o (ProbOracleComp.query q >>= cont) s0 sO ↔
+      (iE.reply q r).length ≤ L ∧ RepliesFitOn m iI iE b L o (cont r) s1 sO := by
+  rw [repliesFitOn_query_iff, heq, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
+  constructor
+  · intro h
+    exact h r s1 sO ((PMF.mem_support_pure_iff _ _).mpr rfl)
+  · intro h r' s1' t' hy
+    rw [PMF.mem_support_pure_iff, Prod.mk.injEq, Prod.mk.injEq] at hy
+    rcases hy with ⟨⟨rfl, rfl⟩, rfl⟩
+    exact h
+
+private def checkFits {ιE : Type} {E : ιE → Type} (iE : WordInterface E) (L : ℕ) {α : Type} :
+    ProbOracleComp E α → ProbOracleComp E Bool
+  | .pure _ => pure true
+  | .liftBind (.inl k) cont =>
+    ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a => checkFits iE L (cont a)
+  | .liftBind (.inr q) cont =>
+    ProbOracleComp.query q >>= fun r =>
+      if (iE.reply q r).length ≤ L then checkFits iE L (cont r) else pure false
+
+private theorem repliesFitOn_iff_checkFits {ιE α State : Type} {E : ιE → Type}
+    (M : Machine OracleSpec.empty E) (iE : WordInterface E) (b L : ℕ)
+    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
+    (prog : ProbOracleComp E α) (s₀ : M.State) (sO : State) :
+    RepliesFitOn M WordInterface.empty iE b L oracle prog s₀ sO ↔
+      ∀ sF, (false, sF) ∉ (Machine.closeEval (M.runFrom (checkFits iE L prog) s₀)).support := by
+  induction prog generalizing s₀ with
+  | pure a =>
+    simp only [checkFits, Machine.runFrom_pure, Machine.mem_support_closeEval_pure, Prod.mk.injEq,
+      Bool.false_eq_true, false_and, not_false_eq_true, implies_true, iff_true]
+    exact .pure a s₀ sO
+  | liftBind op cont ih =>
+    cases op with
+    | inl k =>
+      simp only [checkFits, Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left,
+        Machine.mem_support_closeEval_bind, Machine.closeEval_sample, not_exists, not_and]
+      refine ⟨fun h sF a _ => ?_, fun h => .coin fun a => (ih a s₀).mpr fun sF =>
+        h sF a (by simp [ProbComp.eval_unifFin])⟩
+      cases h with
+      | coin next => exact (ih a s₀).mp (next a) sF
+    | inr q =>
+      simp only [checkFits, Machine.runFrom_bind, Machine.runFrom_query,
+        Machine.mem_support_closeEval_bind, not_exists, not_and, Prod.forall]
+      constructor
+      · intro h sF r s₁ hr
+        cases h with
+        | query hfit hnext =>
+          have hx : ((r, s₁), sO) ∈ (ProbOracleComp.runWith oracle
+              (ProbOracleComp.lowerWith WordInterface.empty b ((M.handle q).run s₀)) sO).support :=
+            runWith_lowerWith_empty _ _ _ _ ▸
+              (PMF.mem_support_map_iff _ _ _).mpr ⟨(r, s₁), hr, rfl⟩
+          simpa only [hfit _ hx, ↓reduceIte] using (ih r s₁).mp (hnext _ hx) sF
+      · intro h
+        have hfit : ∀ {r s₁}, (r, s₁) ∈ (Machine.closeEval ((M.handle q).run s₀)).support →
+            (iE.reply q r).length ≤ L := fun {r s₁} hr => by
+          by_contra hgt
+          exact h s₁ r s₁ hr (by
+            simp only [hgt, ↓reduceIte, Machine.runFrom_pure, Machine.mem_support_closeEval_pure])
+        refine .query (fun x hx => ?_) (fun x hx => ?_) <;>
+          rw [runWith_lowerWith_empty, PMF.mem_support_map_iff] at hx <;>
+          rcases hx with ⟨⟨r, s₁⟩, hr, rfl⟩
+        · exact hfit hr
+        · exact (ih r s₁).mpr fun sF => by simpa only [hfit hr, ↓reduceIte] using h sF r s₁ hr
+
+/-- Transport `RepliesFitOn` between two closed machines (`OracleSpec.empty`) that induce the same
+output distribution on every `Bool`-valued caller program. -/
+theorem RepliesFitOn.of_eval_run_eq {ιE α State : Type} {E : ιE → Type}
+    {M₁ M₂ : Machine OracleSpec.empty E} {iE : WordInterface E} {b L : ℕ}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {prog : ProbOracleComp E α} {s₁ : M₁.State} {sO : State}
+    (heq : ∀ p : ProbOracleComp E Bool, (M₁.run p).eval = (M₂.run p).eval)
+    (hs₁ : s₁ ∈ M₁.init.eval.support)
+    (h₂ : ∀ s₂ ∈ M₂.init.eval.support,
+      RepliesFitOn M₂ WordInterface.empty iE b L oracle prog s₂ sO) :
+    RepliesFitOn M₁ WordInterface.empty iE b L oracle prog s₁ sO := by
+  refine (repliesFitOn_iff_checkFits M₁ iE b L oracle prog s₁ sO).mpr fun sF hF => ?_
+  have hf : false ∈ (M₁.run (checkFits iE L prog)).eval.support := by
+    rw [Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff]
+    exact ⟨s₁, hs₁, (PMF.mem_support_map_iff _ _ _).mpr ⟨(false, sF), hF, rfl⟩⟩
+  rw [heq, Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff] at hf
+  obtain ⟨s₂, hs₂, hmap⟩ := hf
+  rw [PMF.mem_support_map_iff] at hmap
+  obtain ⟨⟨_, sF'⟩, hF', hfst⟩ := hmap
+  cases hfst
+  exact (repliesFitOn_iff_checkFits M₂ iE b L oracle prog s₂ sO).mp (h₂ s₂ hs₂) sF' hF'
+
+/-- Transport `Computational.ProtocolCap` between two protocols with identical evaluated
+`dummyAdversary` execution laws at corruption set `C` (on empty auxiliary input, which suffices
+because `Z'` ranges over all environments). -/
+theorem Computational.protocolCap_of_eval_exec_eq {n : ℕ} {I O NQ NR Q R : Type}
+    {party : WordPort (Fin n × I) (Option O)} {net : WordPort NQ NR}
+    {π₁ π₂ : Protocol n I O NQ NR}
+    {A : ExecAdversary n I O NQ NR Q R} {C : Finset (Fin n)} {Z : Environment n I O Q R}
+    (heq : ∀ (Z' : Environment n I O (RoutedNetQ n I NQ) (RoutedNetR O NR)) (κ : ℕ),
+      (exec π₁ (dummyAdversary n _ _) C Z' κ []).eval =
+        (exec π₂ (dummyAdversary n _ _) C Z' κ []).eval)
+    (h₂ : Computational.ProtocolCap party net π₂ A C Z) :
+    Computational.ProtocolCap party net π₁ A C Z := by
+  obtain ⟨cap, hcap, hfit⟩ := h₂
+  refine ⟨cap, hcap, fun e State oracle sO s₁ hs₁ =>
+    RepliesFitOn.of_eval_run_eq (fun p => ?_) hs₁ (hfit e State oracle sO)⟩
+  simpa only [exec_dummyAdversary] using heq (fun _ _ => p) e.secParam
 
 /-- A Hoare triple for a caller program `prog` run against the machine `m` from state `s₀` under
 the import prefix `b`: every reply of `m` fits in `L` bits, for every import oracle, and every
@@ -147,6 +293,20 @@ theorem map {prog : ProbOracleComp E α} {f : α → β} {s₀ : m.State}
     RepliesFitPost m iI iE b L (f <$> prog) s₀ post := by
   rw [← bind_pure_comp]
   exact h.bind fun _ _ => .pure
+
+/-- Running a finite family of state-preserving programs with `OracleComp.pi` fits and preserves
+the state whenever each component does. -/
+theorem pi_const {s₀ : m.State} :
+    ∀ {k : ℕ} {α : Fin k → Type} {progs : ∀ i, ProbOracleComp E (α i)} {val : ∀ i, α i},
+      (∀ i, RepliesFitPost m iI iE b L (progs i) s₀ fun a s => a = val i ∧ s = s₀) →
+      RepliesFitPost m iI iE b L (OracleComp.pi progs) s₀ fun f s => f = val ∧ s = s₀
+  | 0, _, _, _, _ => .pure ⟨funext fun i => i.elim0, rfl⟩
+  | _ + 1, _, _, _, h =>
+    (h 0).bind fun _ s₁ ⟨ha, hs⟩ => by
+      subst hs
+      exact RepliesFitPost.map <|
+        (pi_const fun i => h i.succ).mono fun _ _ ⟨hf, hs'⟩ =>
+          ⟨funext fun i => Fin.cases ha (fun j => congrFun hf j) i, hs'⟩
 
 end RepliesFitPost
 
@@ -230,6 +390,97 @@ theorem RepliesFitPost.runFrom_comp_of_inv {ιI ιJ ιE α : Type} {I : ιI → 
         obtain ⟨y, hy, he⟩ := hout _ hz <;> cases he
       · exact (hstep.2 y hy).1
       · exact (ih y.1.1 y.1.2 y.2 (hstep.2 y hy).2).2 State oracle s'
+
+section CompOfRepliesFitPost
+
+open Cslib.Probability.ControlTime Turing.MultiTapeTM
+
+/-- Strict PPT of a composition whose callee `D` has no oracle (`OracleSpec.empty`), when the caller
+`A` may forward replies not bounded in terms of its request. It suffices that along every activation
+of `A`, given a single-step bound `(L, G)` for callee calls of request length at most `u req.2` from
+states of size at most `size sD + k * G`, all callee replies fit in `L` bits, the callee state grows
+by at most `k * G`, and each reachable post-state of `A` is also reached when replies are truncated
+to the constant length `b₀`. -/
+theorem PPTCertificate.isPPT_comp_of_repliesFitPost {n : ℕ} {ιJ ιE : Type} {J : ιJ → Type}
+    {E : ιE → Type} {A : ℕ → Finset (Fin n) → Machine J E}
+    {D : ℕ → Finset (Fin n) → Machine OracleSpec.empty J}
+    {iJ : WordInterface J} {iE : WordInterface E} (a : PPTCertificate A iJ iE)
+    (d : PPTCertificate D WordInterface.empty iJ) (b₀ k : ℕ) {u : List Bool → ℕ}
+    (hu : ComputableInPolyTime u encBits encUnary)
+    (hfit : ∀ (p : PPTParam n) (req : iE.Channel × List Bool) sA sD L G
+      (size : (D p.secParam p.corrupted).State → ℕ), b₀ ≤ L →
+      (∀ q s, (iJ.request q).length ≤ u req.2 → size s ≤ size sD + k * G →
+        ∀ y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((D p.secParam p.corrupted).handle q).run s)),
+        (iJ.reply q y.1).length ≤ L ∧ size y.2 ≤ size s + G) →
+      RepliesFitPost (D p.secParam p.corrupted) WordInterface.empty iJ p.replyBound L
+        (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run sA) sD
+        fun y s => (∃ r, (r, y.2) ∈ OracleComp.support (ProbOracleComp.lowerWith iJ b₀
+          (((A p.secParam p.corrupted).handle (iE.decodeQuery req.1 req.2)).run sA))) ∧
+            size s ≤ size sD + k * G) :
+    Machine.IsPPTFamily (fun κ C => (A κ C).comp (D κ C)) WordInterface.empty iE := by
+  obtain ⟨cR, dR, cG, dG, -, -, -, -, hd⟩ := d.exists_empty_handle_bounds
+  let K := 2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iJ.Channel + 8
+  let rep (κ x : ℕ) := gluePoly cR dR (4 * κ + K + 2 * x) + gluePoly cG dG (4 * κ + K + 2 * x)
+  have hmono κ : Monotone (rep κ) := fun x y h => Nat.add_le_add
+    (gluePoly_mono_right _ _ (by omega)) (gluePoly_mono_right _ _ (by omega))
+  let cap (x : PPTParam n × (iE.Channel × List Bool) × List Bool) :=
+    rep x.1.secParam (u x.2.1.2 + (((a.codec.comp d.codec x.1.secParam x.1.corrupted).enc
+      ((a.codec.comp d.codec x.1.secParam x.1.corrupted).decode x.2.2)).length +
+        k * rep x.1.secParam (u x.2.1.2))) + b₀
+  have hfit (p : PPTParam n) (req : iE.Channel × List Bool) sA sD L
+      (hL : rep p.secParam (u req.2 + (((d.codec p.secParam p.corrupted).enc sD).length +
+        k * rep p.secParam (u req.2))) + b₀ ≤ L) :=
+    hfit p req sA sD L (rep p.secParam (u req.2)) (fun s => ((d.codec _ _).enc s).length)
+      ((Nat.le_add_left _ _).trans hL) fun q s hq hs y hy => by
+      have h := hd p q s y hy
+      refine ⟨((h.1.trans (gluePoly_mono_right _ _ ?_)).trans (Nat.le_add_right _ _)).trans
+        (((hmono p.secParam (Nat.add_le_add hq hs)).trans (Nat.le_add_right _ _)).trans hL),
+        h.2.trans (Nat.add_le_add_left (((gluePoly_mono_right _ _ ?_).trans
+          (Nat.le_add_left _ _)).trans (hmono p.secParam hq)) _)⟩ <;> dsimp only [K] <;> omega
+  have hrep : ComputableInPolyTime (fun x : PPTParam n × List Bool => rep x.1.secParam (u x.2))
+      (encProd (encPPTParam n) encBits) encUnary := by realize_ppt [rep, gluePoly]
+  refine ⟨.compOfReachable a d cap ?_ (fun x σ o τ => ?_)
+    (fun p w => 2 * a.growth ⟨p.secParam, b₀, p.corrupted⟩ w + k * rep p.secParam (u w)) ?_
+    fun p req st r hr => ?_⟩
+  · have h1 : ComputableInPolyTime (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
+        (x.1, x.2.2)) (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
+        (encProd (encPPTParam n) encBits) := by realize_ppt [encHandlerCall]
+    have h2 := ComputableInPolyTime.length_bits.comp ((WordCodec.normalize_prod
+      (fun p : PPTParam n => a.codec p.secParam p.corrupted)
+      (fun p : PPTParam n => d.codec p.secParam p.corrupted) a.normalize d.normalize).comp h1)
+    have h3 : ComputableInPolyTime (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
+        (x.1.secParam, u x.2.1.2)) (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
+        (encProd encUnary encUnary) := by realize_ppt [encHandlerCall]
+    realize_ppt [cap, rep, gluePoly]
+  · refine (hfit x.1 x.2.1 _ _ (cap x) (Nat.add_le_add_right (hmono _ (Nat.add_le_add_left
+      (Nat.add_le_add_right ?_ _) _)) _)).1 σ o τ
+    change ((d.codec x.1.secParam x.1.corrupted).enc ((d.codec x.1.secParam x.1.corrupted).decode
+      (dropDelimited x.2.2))).length ≤ (encProd _ _ (_, _)).length
+    enc_len
+  · have hcut : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
+        ((⟨x.1.secParam, b₀, x.1.corrupted⟩ : PPTParam n), x.2))
+        (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
+    exact ((PolyBounded.const 2).mul (a.growth_poly.comp hcut.polyBounded_length)).add
+      ((PolyBounded.const k).mul hrep.polyBounded)
+  · rw [wordHandle, OracleComp.mem_supportWith_map_iff] at hr
+    obtain ⟨y, hy, rfl⟩ := hr
+    have hy' : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        (Equiv.prodAssoc _ _ _ <$> (D _ _).runFrom
+          (((A _ _).handle (iE.decodeQuery req.1 req.2)).run st.1) st.2)) :=
+      (a.codec.comp d.codec p.secParam p.corrupted).decode_enc st ▸ hy
+    rw [ProbOracleComp.lowerWith_map] at hy'
+    obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy'
+    obtain ⟨⟨r, hr⟩, hs⟩ := (hfit p req st.1 st.2 _ le_rfl).2 v hv
+    have ha := a.preserve ⟨p.secParam, b₀, p.corrupted⟩ req st.1 _ (by
+      rw [wordHandle, WordCodec.decode_enc]
+      exact OracleComp.mem_supportWith_map_iff.mpr ⟨_, hr, rfl⟩)
+    change (encProd (a.codec _ _).enc (d.codec _ _).enc (v.1.2, v.2)).length ≤
+      (encProd (a.codec _ _).enc (d.codec _ _).enc (st.1, st.2)).length + _
+    dsimp only at ha
+    enc_len
+
+end CompOfRepliesFitPost
 
 end Cslib.Crypto.Protocols.UC
 

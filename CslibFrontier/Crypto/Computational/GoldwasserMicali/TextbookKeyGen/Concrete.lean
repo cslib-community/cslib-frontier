@@ -94,49 +94,53 @@ open scoped ENNReal NNReal
 
 /-! ### Concrete failure and adaptive decryption-correctness bounds -/
 
-/-- Event game that outputs `true` iff `sampleNonresidueModPrime n p` returns a value failing
-`isNonresidueModPrime p`. -/
+/-- Event game that outputs `true` iff `sampleNonresidueModPrime n p` returns `none`. -/
 @[expose] noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
-  (ProbComp.eval (sampleNonresidueModPrime n p)).map fun a => !isNonresidueModPrime p a
+  (ProbComp.eval (sampleNonresidueModPrime n p)).map Option.isNone
 
-/-- For any odd prime `p > 2`, `sampleNonresidueModPrime n p` fails `isNonresidueModPrime p` with
-probability at most `1 / 2 ^ (n + 1)` (library-adapted capped rejection sampling for
-[KatzLindell2020], Construction 15.28, p. 555). -/
+/-- For any odd prime `p > 2`, `sampleNonresidueModPrime n p` returns `none` with probability at
+most `1 / 2 ^ (n + 1)` (library-adapted capped rejection sampling for [KatzLindell2020],
+Construction 15.28, p. 555). -/
 theorem succProbability_qnrSampleFailGame_le {p : ℕ} [Fact p.Prime] (hp : 2 < p) (n : ℕ) :
     Game.succProbability (qnrSampleFailGame p n) ≤ (1 : ℝ≥0) / 2 ^ (n + 1) := by
   refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
-  simpa only [Bool.not_eq_true', one_div, ENNReal.coe_inv (pow_ne_zero _ two_ne_zero),
+  have hset : {o : Option ℕ | o.isNone = true} = {none} := by
+    ext o
+    cases o <;> simp
+  rw [hset, PMF.toOuterMeasure_apply_singleton]
+  simpa only [one_div, ENNReal.coe_inv (pow_ne_zero _ two_ne_zero),
     ENNReal.coe_pow, ENNReal.coe_ofNat, ← one_div] using
-    toOuterMeasure_not_isNonresidueModPrime_le hp n
+    eval_sampleNonresidueModPrime_none_le hp n
 
 /-- Concrete single-bit decryption-error game for `textbookKeyGen gen`: run a plaintext-choosing
-program `chooseMsg n pk` to select `m`, encrypt `m`, and accept iff `decrypt sk ct ≠ m`. -/
+program `chooseMsg n pk` to select `m`, encrypt `m`, and accept iff `decrypt sk ct ≠ some m`. -/
 @[expose] noncomputable def textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
     let m ← chooseMsg n keys.1
     let ct ← encrypt n keys.1 m
-    return decrypt keys.2 ct != m
+    return decide (decrypt keys.2 ct ≠ some m)
 
 /-- Concrete multi-bit decryption-error game for `textbookKeyGen gen`: run a word-choosing program
 `chooseWord n pk` to select `bits`, encrypt via `encryptWord`, and accept iff
-`decryptWord sk ct ≠ bits`. -/
+`decryptWord sk ct ≠ some bits`. -/
 @[expose] noncomputable def textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     (chooseWord : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
   ProbComp.eval do
     let keys ← textbookKeyGen gen n
     let bits ← chooseWord n keys.1
     let ct ← encryptWord n keys.1 bits
-    return decide (decryptWord keys.2 ct ≠ bits)
+    return decide (decryptWord keys.2 ct ≠ some bits)
 
-private theorem succWithin_roundTripErrorGame {Msg : Type} [DecidableEq Msg]
+private theorem succWithin_roundTripErrorGame {Msg Out : Type} [DecidableEq Out]
     (encProg : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decFn : List Bool → List Bool → Msg)
+    (decFn : List Bool → List Bool → Out)
+    (expected : Msg → Out)
     (gen : ℕ → ProbComp ModulusDesc)
     (hcorrect : ∀ {n : ℕ} (k : KeyDesc) (m : Msg) {ct : List Bool},
       ct ∈ (ProbComp.eval (encProg n (encProd encNat encNat (k.modulus, k.z)) m)).support →
-      decFn (encProd encNat encNat (k.p, k.q)) ct = m)
+      decFn (encProd encNat encNat (k.p, k.q)) ct = expected m)
     {Resource : Type*} (Within : ℕ → Resource → (ℕ → List Bool → ProbComp Msg) → Prop) :
     Game.SuccWithin
       (fun chooseMsg n =>
@@ -144,14 +148,14 @@ private theorem succWithin_roundTripErrorGame {Msg : Type} [DecidableEq Msg]
           let keys ← textbookKeyGen gen n
           let msg ← chooseMsg n keys.1
           let ct ← encProg n keys.1 msg
-          return decide (decFn keys.2 ct ≠ msg))
+          return decide (decFn keys.2 ct ≠ expected msg))
       Within (fun n _ => (1 : ℝ≥0) / 2 ^ n) := by
   intro n _ chooseMsg _
   have hbind :
       ((ProbComp.eval (textbookKeyGen gen n)).bind fun keys =>
         (ProbComp.eval (chooseMsg n keys.1)).bind fun msg =>
           (ProbComp.eval (encProg n keys.1 msg)).bind fun ct =>
-            PMF.pure (decide (decFn keys.2 ct ≠ msg))).toOuterMeasure {true} ≤
+            PMF.pure (decide (decFn keys.2 ct ≠ expected msg))).toOuterMeasure {true} ≤
         ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_add
       (ProbComp.eval (textbookKeyGen gen n)) _
@@ -177,12 +181,9 @@ predicate `Within` and any plaintext-choosing program `chooseMsg`, decryption er
 `1 / 2 ^ n`. -/
 theorem succWithin_textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc) {Resource : Type*}
     (Within : ℕ → Resource → (ℕ → List Bool → ProbComp Bool) → Prop) :
-    Game.SuccWithin (textbookDecryptErrorGame gen) Within (fun n _ => (1 : ℝ≥0) / 2 ^ n) := by
-  intro n r chooseMsg hw
-  have hbne : ∀ a b : Bool, (a != b) = decide (a ≠ b) := by decide
-  simpa only [textbookDecryptErrorGame, hbne] using
-    succWithin_roundTripErrorGame encrypt decrypt gen
-      (fun k m _ hct => k.decrypt_encrypt m hct) Within n r chooseMsg hw
+    Game.SuccWithin (textbookDecryptErrorGame gen) Within (fun n _ => (1 : ℝ≥0) / 2 ^ n) :=
+  succWithin_roundTripErrorGame encrypt decrypt some gen
+    (fun k m _ hct => k.decrypt_encrypt m hct) Within
 
 /-- Concrete bitwise multi-bit adaptive decryption-error bound for `textbookKeyGen gen`
 ([KatzLindell2020], Construction 15.28, p. 555, with bitwise extension per Claim 12.7 and
@@ -192,10 +193,8 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
     {Resource : Type*} (Within : ℕ → Resource → (ℕ → List Bool → ProbComp (List Bool)) → Prop) :
     Game.SuccWithin (textbookWordDecryptErrorGame gen) Within
       (fun n _ => (1 : ℝ≥0) / 2 ^ n) :=
-  succWithin_roundTripErrorGame encryptWord decryptWord gen
-    (fun k bits _ hct =>
-      Encryption.bitwiseDecrypt_bitwiseEncrypt (fun b _ h => k.decrypt_encrypt b h) bits hct)
-    Within
+  succWithin_roundTripErrorGame encryptWord decryptWord some gen
+    (fun k bits _ hct => k.decryptWord_encryptWord bits hct) Within
 
 /-! ### Exact `= 1` attacks on quadratic-residue and `QNR_N^{-1}` public parameters -/
 
@@ -208,7 +207,7 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
     let sk := encProd encNat encNat (d.p, d.q)
     let m ← chooseMsg n pk
     let ct ← encrypt n pk m
-    return decrypt sk ct != m
+    return decide (decrypt sk ct ≠ some m)
 
 /-- Plaintext chooser returning `true` deterministically. -/
 @[expose] def alwaysTrueMsg : ℕ → List Bool → ProbComp Bool :=
@@ -219,15 +218,21 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
 theorem isPPT_alwaysTrueMsg : Probability.IsPPT encBool alwaysTrueMsg :=
   (ComputableInPolyTime.const true).isPPT
 
-/-- If `z` is a quadratic residue modulo `N = d.p * d.q`, then encrypting `m` under
-`⟨N, z⟩` always decrypts to `false` under `⟨d.p, d.q⟩`. -/
+/-- If `z < d.p * d.q` is a quadratic residue modulo `N = d.p * d.q`, then encrypting `m` under
+`⟨N, z⟩` always decrypts to `some false` under `⟨d.p, d.q⟩`. -/
 theorem decrypt_encrypt_eq_false_of_isSquare (d : ModulusDesc) {z : ℕ}
-    (hz : z.Coprime (d.p * d.q)) (hsq : IsSquare (ZMod.unitOfCoprime z hz))
-    {n : ℕ} (m : Bool) {ct : List Bool}
+    (hz_lt : z < d.p * d.q) (hz : z.Coprime (d.p * d.q))
+    (hsq : IsSquare (ZMod.unitOfCoprime z hz)) {n : ℕ} (m : Bool) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n (encProd encNat encNat (d.p * d.q, z)) m)).support) :
-    decrypt (encProd encNat encNat (d.p, d.q)) ct = false := by
-  obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt rfl hct
-  rw [decrypt_encProd, ciphertext_eq_unit_val hz hr m, decryptNat_unit_eq]
+    decrypt (encProd encNat encNat (d.p, d.q)) ct = some false := by
+  have hvpk : validPublicKey (encProd encNat encNat (d.p * d.q, z)) = true := by
+    rw [validPublicKey_encProd, decide_eq_true_eq]
+    exact ⟨d.one_lt_mul, hz_lt, hz⟩
+  obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt rfl hvpk hct
+  have hvc := validCiphertext_ciphertext d.one_lt_mul hz hr m
+  rw [validCiphertext_encNat, decide_eq_true_eq] at hvc
+  rw [decrypt_encProd (validSecretKey_modulusDesc d) hvc.2.1 hvc.2.2,
+    ciphertext_eq_unit_val hz hr m, decryptNat_unit_eq]
   have hunitSq : IsSquare ((if m then ZMod.unitOfCoprime z hz else 1) *
       (ZMod.unitOfCoprime r hr) ^ 2) := by
     cases m
@@ -245,7 +250,19 @@ theorem succProbability_fixedKeyDecryptErrorGame_of_isSquare (d : ModulusDesc) {
   simp only [pmf_norm]
   refine Game.succProbability_bind_eq_of_support _ fun ct hct =>
     Game.succProbability_eq_one_iff.mpr ?_
-  rw [decrypt_encrypt_eq_false_of_isSquare d hz hsq true hct, Bool.false_bne]
+  by_cases hlt : z < d.p * d.q
+  · rw [decrypt_encrypt_eq_false_of_isSquare d hlt hz hsq true hct]
+    rfl
+  · have hinv : validPublicKey (encProd encNat encNat (d.p * d.q, z)) = false := by
+      rw [validPublicKey_encProd, decide_eq_false_iff_not]
+      exact fun h => hlt h.2.1
+    rw [encrypt_of_validPublicKey_false _ hinv, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hct
+    subst hct
+    have hnone : decrypt (encProd encNat encNat (d.p, d.q)) [] = none :=
+      (decrypt_eq_none_iff _ _).mpr (Or.inr (validCiphertext_nil _))
+    rw [hnone]
+    rfl
 
 /-- Bitwise multi-bit chosen-message adversary exploiting a public parameter `z ∈ jacobiNegSet`:
 submits `([false], [true])` and checks `jacobiSym` on the first ciphertext frame. -/
@@ -339,19 +356,18 @@ theorem exists_withinControlProfile_qrDistinguisher :
   simp only [qrDistinguisher, Encryption.keyDistinguisher, Encryption.keyDistinguisherOn,
     qrPrepChoose, qrGlue, qrPrepGuess, qrPost, ↓reduceIte, bind_assoc, bind_map_left]
 
-/-- **Finite conditional concrete IND-CPA transfer for textbook Goldwasser–Micali encryption**
+/-- **Finite conditional concrete IND-CPA transfer for textbook Goldwasser-Micali encryption**
 (formal adaptation of [KatzLindell2020], Definition 15.27, Construction 15.28, and Theorem 15.29,
 locators not verified). Hoists universal reduction overheads `(kGlue, sGlue, c, d)` (with
-`1 ≤ c ∧ 1 ≤ d`) ahead of `gen`, `ε`, `hsize`, and `hQR`, transferring any finite-control concrete
-QR bound `hQR` to a finite-control IND-CPA bound with factor-`2` QR loss and `12 / 2 ^ n`
-statistical tail. Because `WithinQRControl` bounds fixed `(tapes, states)` independent of `n`
-(`#5285`, `#11120`), this concrete transfer also recovers uniform strict-PPT asymptotic security
-(`indcpa_textbookGoldwasserMicali_of_controlWithin`). -/
+`1 ≤ c ∧ 1 ≤ d`) ahead of `gen`, `ε`, and `hQR`, transferring any finite-control concrete
+QR bound `hQR` to a finite-control IND-CPA bound with factor-`2` QR loss and `3 / 2 ^ n`
+statistical tail (no prime bit-length lower bound). Because `WithinQRControl` bounds fixed
+`(tapes, states)` independent of `n` (`#5285`, `#11120`), this concrete transfer also recovers
+uniform strict-PPT asymptotic security (`indcpa_textbookGoldwasserMicali_of_controlWithin`). -/
 theorem indcpaControlWithin_textbookGoldwasserMicali :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {gen : ℕ → ProbComp ModulusDesc}
         {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
-        (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) →
         Game.IndistinguishableWithin
           (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
           (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε →
@@ -362,23 +378,22 @@ theorem indcpaControlWithin_textbookGoldwasserMicali :
             ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary true n))
           (Encryption.WithinStageControl encBool)
           fun n B => 2 * ε n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B) +
-            12 / 2 ^ n := by
+            3 / 2 ^ n := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, htime⟩ := exists_withinControlProfile_qrDistinguisher
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {_} {_} hsize hQR n B adversary hA =>
-    (advantage_textbookGame_le_qr (hsize n) adversary).trans ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {_} {_} hQR n B adversary hA =>
+    (advantage_textbookGame_le_qr adversary).trans ?_⟩
   exact add_le_add (mul_le_mul_of_nonneg_left (hQR n _ _ (htime n adversary B hA)) zero_le)
     le_rfl
 
-/-- **Finite conditional scalar `(k, s, t, ε)` IND-CPA transfer for textbook Goldwasser–Micali
+/-- **Finite conditional scalar `(k, s, t, ε)` IND-CPA transfer for textbook Goldwasser-Micali
 encryption** (formal adaptation of [KatzLindell2020], Definition 15.27 and Theorem 15.29, locators
 not verified), hoisting universal reduction overheads `(kGlue, sGlue, c, d)` (with `1 ≤ c ∧ 1 ≤ d`)
-ahead of `gen`, `maxLen`, `ε`, `hsize`, and `hQR` with separate `(choose, guess)` finite-control
+ahead of `gen`, `maxLen`, `ε`, and `hQR` with separate `(choose, guess)` finite-control
 `StageControlBudgets`. -/
 theorem indcpaControlWithin_upTo_textbookGoldwasserMicali :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {gen : ℕ → ProbComp ModulusDesc} {maxLen : ℕ → ℕ}
         {ε : ℕ → Probability.StageControlBudget → ℝ≥0},
-        (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) →
         Game.IndistinguishableWithin
           (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
           (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n)
@@ -394,20 +409,19 @@ theorem indcpaControlWithin_upTo_textbookGoldwasserMicali :
             (fun n tChoose => Encryption.stageGuessControlLen c d tChoose (maxLen n)))
           fun n B =>
             2 * ε n (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
-              12 / 2 ^ n := by
+              3 / 2 ^ n := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, htime⟩ := exists_withinControlProfile_qrDistinguisher
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {_} {_} {_} hsize hQR n B adversary hA =>
-    (advantage_textbookGame_le_qr (hsize n) adversary).trans ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {_} {_} {_} hQR n B adversary hA =>
+    (advantage_textbookGame_le_qr adversary).trans ?_⟩
   exact add_le_add (mul_le_mul_of_nonneg_left (hQR n _ _
     (Encryption.withinControlProfileUpTo_of_twoStageWrapperControl
       (fun B' hB' => htime n adversary B' hB') hA)) zero_le) le_rfl
 
-/-- Recover asymptotic `Encryption.INDCPA` for textbook Goldwasser–Micali encryption directly
+/-- Recover asymptotic `Encryption.INDCPA` for textbook Goldwasser-Micali encryption directly
 from finite-control concrete QR security `hQR` (`indcpaControlWithin_textbookGoldwasserMicali`)
 and negligibility along polynomially bounded `ControlProfile`s. -/
 theorem indcpa_textbookGoldwasserMicali_of_controlWithin {gen : ℕ → ProbComp ModulusDesc}
     {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : Game.IndistinguishableWithin
       (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
       (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε)
@@ -419,6 +433,6 @@ theorem indcpa_textbookGoldwasserMicali_of_controlWithin {gen : ℕ → ProbComp
   obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinStageControl
   have _ := hneg (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
     (Encryption.polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂)
-  negligible using fun n => hconc hsize hQR n B adversary (hwB n)
+  negligible using fun n => hconc hQR n B adversary (hwB n)
 
 end Cslib.Crypto.GoldwasserMicali
