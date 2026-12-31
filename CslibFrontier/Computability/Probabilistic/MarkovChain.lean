@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Probability.MarkovChain.Perturbation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.PolyTime.Init
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -74,8 +71,7 @@ probabilistic polynomial-time (`Cslib.Probability.IsPPTOn`) samplers over `ProbC
 * [D. A. Levin and Y. Peres, *Markov Chains and Mixing Times*][LevinPeres2017], Section 3.2.
 * [M. Jerrum, A. Sinclair, and E. Vigoda, *A Polynomial-Time Approximation Algorithm for the
   Permanent of a Matrix with Nonnegative Entries*][JerrumSinclairVigoda2004], ECCC TR00-079.
-* Builds directly on `CslibFrontier.Probability.PMF.Bind` (Josha Dekker, Devon Tuma, Kexing Ying,
-  Karn Seth) and
+* Builds directly on
   `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary`
   (Karn Seth).
 -/

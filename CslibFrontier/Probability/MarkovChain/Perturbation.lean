@@ -12,16 +12,9 @@ public import CslibFrontier.Probability.MarkovChain.Metropolis
 public import CslibFrontier.Probability.PMF.Mix
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Topology.UnitInterval
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.HeterogeneousProduct
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
@@ -88,12 +81,9 @@ rapidly mixing Markov chains, without any computability dependencies:
   Permanent of a Matrix with Nonnegative Entries*][JerrumSinclairVigoda2004], ECCC TR00-079,
   Section 2.2, Figure 1 and Lemma 2 (pp. 4--5).
 * [D. A. Levin and Y. Peres, *Markov Chains and Mixing Times*][LevinPeres2017].
-* Builds directly on `CslibFrontier.Probability.PMF.Event` (Josha Dekker, Devon Tuma,
-  Kexing Ying, Renfei Zhou), `CslibFrontier.Probability.PMF.EventCalculus` and `PMF.Expect`
-  (Renfei Zhou), `CslibFrontier.Probability.PMF.Mix` (Matthew Doty, Vinicius de Padua,
-  Pierre Tholoniat), `CslibFrontier.Probability.StatisticalDistance.HeterogeneousProduct`
-  (Edward Lockhart), and `CslibFrontier.Probability.StatisticalDistance.TotalVariation`
-  (Christian Reitwiessner).
+* Builds directly on `CslibFrontier.Probability.PMF.Expect` (Renfei Zhou),
+  `CslibFrontier.Probability.PMF.Mix` (Matthew Doty, Vinicius de Padua, Pierre Tholoniat), and
+  `CslibFrontier.Probability.StatisticalDistance.HeterogeneousProduct` (Edward Lockhart).
 -/
 
 public section

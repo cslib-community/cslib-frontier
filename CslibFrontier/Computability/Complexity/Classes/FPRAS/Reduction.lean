@@ -14,20 +14,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ra
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -93,8 +87,8 @@ Shared infrastructure for building fully polynomial randomized approximation sch
   `CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat`,
   `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat`, and
   `CslibFrontier.Foundations.Data.Rat.ClearDenom` (Christian Reitwiessner),
-  `PolyTime.Int.Binary`, `PolyTime.Nat.Binary`, and `PolyTime.Nat.BinaryDiv` (Karn Seth),
-  `PolyTime.List.Sort` (Sam), and `Probability.PMF.EventCalculus` (Renfei Zhou).
+  `PolyTime.Int.Binary` and `PolyTime.Nat.BinaryDiv` (Karn Seth), `PolyTime.List.Sort` (Sam),
+  and `Probability.PMF.EventCalculus` (Renfei Zhou).
 -/
 
 public section
