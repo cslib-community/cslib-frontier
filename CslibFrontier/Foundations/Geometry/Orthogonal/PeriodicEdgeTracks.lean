@@ -1,0 +1,98 @@
+/-
+Copyright (c) 2026 Erik Demaine. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Erik Demaine
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicPortColumns
+
+/-! # Private rows and columns for periodic edge routes
+
+Two private rows accommodate a change of row at a horizontal seam. A private column
+above the reserved vertex blocks in column order carries the vertical portion of an
+edge crossing a vertical seam. Different translated copies can share a track coordinate
+only when they use the same protoedge and are in the same period along that axis.
+
+This is the edge-indexing step of the construction for [Tromino2025, Theorem 2.1]. -/
+
+public section
+
+namespace Cslib.Orthogonal.PeriodicEdgeTracks
+
+variable {V : Type*} {d : ℕ} {G : PeriodicGraph V d}
+
+/-- The integer side length of a cell, including space for all tracks and the empty graph. -/
+@[expose] def period (G : PeriodicGraph V d) : ℕ :=
+  16 * (G.vertices.length + G.edges.length + 1)
+
+/-- One of the two private rows of a protoedge. -/
+@[expose] def trackRow (i : Fin G.edges.length) (upper : Bool) : ℕ :=
+  6 + 4 * i.val + upper.toNat
+
+/-- The private column of a protoedge that crosses a vertical seam. -/
+@[expose] def gateColumn (G : PeriodicGraph V d) (i : Fin G.edges.length) : ℕ :=
+  3 * G.vertices.length + 2 * G.edges.length + 4 + 2 * i.val
+
+/-- Track rows lie above the port row and strictly inside the period square. -/
+theorem trackRow_bounds (i : Fin G.edges.length) (b : Bool) :
+    3 < trackRow i b ∧ trackRow i b < period G := by
+  have hi := i.isLt
+  cases b <;> simp only [trackRow, period, Bool.toNat_false, Bool.toNat_true] <;> omega
+
+/-- Gate columns lie past all port columns and strictly inside the period square. -/
+theorem gateColumn_bounds (G : PeriodicGraph V d) (i : Fin G.edges.length) :
+    2 + 3 * G.vertices.length + 2 * G.edges.length < gateColumn G i ∧
+      gateColumn G i < period G := by
+  have hi := i.isLt
+  unfold gateColumn period
+  omega
+
+private theorem base_coordinate_eq {n a b : ℕ} (ha : a < n) (hb : b < n)
+    {z w : ℤ} (he : (a : ℤ) + z * n = b + w * n) : a = b := by
+  have h := congrArg (· % (n : ℤ)) he
+  rw [Int.add_mul_emod_self_right, Int.add_mul_emod_self_right,
+    Int.emod_eq_of_lt (by omega) (by omega), Int.emod_eq_of_lt (by omega) (by omega)] at h
+  omega
+
+private theorem shift_eq {n : ℕ} (hn : 0 < n) {a z w : ℤ}
+    (he : a + z * n = a + w * n) : z = w :=
+  mul_right_cancel₀ (by exact_mod_cast hn.ne') (add_left_cancel he)
+
+/-- Equal translated row coordinates determine the edge, the lower or upper row, and
+the period address along the vertical axis. -/
+theorem trackRow_translate_injective {i j : Fin G.edges.length} {b c : Bool} {z w : ℤ}
+    (h : (trackRow i b : ℤ) + z * period G = (trackRow j c : ℤ) + w * period G) :
+    i = j ∧ b = c ∧ z = w := by
+  have hrow := base_coordinate_eq (trackRow_bounds i b).2 (trackRow_bounds j c).2 h
+  have haddr := shift_eq (by simp [period]) (hrow ▸ h)
+  have hij : i = j := Fin.ext (by
+    cases b <;> cases c <;>
+      simp only [trackRow, Bool.toNat_false, Bool.toNat_true] at hrow <;> omega)
+  refine ⟨hij, ?_, haddr⟩
+  rw [hij] at hrow
+  cases b <;> cases c <;> simp_all [trackRow]
+
+/-- Equal translated gate columns determine the edge and its horizontal period address. -/
+theorem gateColumn_translate_injective {i j : Fin G.edges.length} {z w : ℤ}
+    (h : (gateColumn G i : ℤ) + z * period G = (gateColumn G j : ℤ) + w * period G) :
+    i = j ∧ z = w := by
+  have hcol := base_coordinate_eq (gateColumn_bounds G i).2 (gateColumn_bounds G j).2 h
+  refine ⟨Fin.ext (by unfold gateColumn at hcol; omega), ?_⟩
+  exact shift_eq (by simp [period]) (hcol ▸ h)
+
+/-- A translated gate column never coincides with a translated incidence port column. -/
+theorem gateColumn_ne_portColumn [DecidableEq V] (hG : G.IsWellFormed)
+    (e : Fin G.edges.length) (i : PeriodicGraph.Incidence (Fin G.edges.length)) (z w : ℤ) :
+    (gateColumn G e : ℤ) + z * period G ≠
+      PeriodicPortColumns.portColumn G i + w * period G := by
+  intro h
+  have hport := (PeriodicPortColumns.portColumn_bounds hG i).2
+  have hgate := gateColumn_bounds G e
+  have hp : PeriodicPortColumns.portColumn G i < period G := lt_trans hport (hgate.1.trans hgate.2)
+  have he := base_coordinate_eq hgate.2 hp h
+  omega
+
+end Cslib.Orthogonal.PeriodicEdgeTracks
