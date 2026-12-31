@@ -82,14 +82,6 @@ theorem pathWeight_eq_prod (D : ℤ) (p : σ → ℤ) (step : σ → Bool → σ
       List.getD_cons_zero, ih]
     ring
 
-/-- Total accepting weight after a fixed number of adaptive steps, with arbitrary branch weights. -/
-def acceptWeightWith (weight : σ → Bool → ℤ) (step : σ → Bool → σ) (accept : σ → Bool) :
-    ℕ → σ → ℤ
-  | 0, s => if accept s then 1 else 0
-  | n + 1, s =>
-      weight s false * acceptWeightWith weight step accept n (step s false) +
-        weight s true * acceptWeightWith weight step accept n (step s true)
-
 /-- Total accepting weight after a fixed number of adaptive steps. -/
 def acceptWeight (D : ℤ) (p : σ → ℤ) (step : σ → Bool → σ) (accept : σ → Bool) :
     ℕ → σ → ℤ
@@ -97,6 +89,15 @@ def acceptWeight (D : ℤ) (p : σ → ℤ) (step : σ → Bool → σ) (accept 
   | n + 1, s =>
       (D - p s) * acceptWeight D p step accept n (step s false) +
         p s * acceptWeight D p step accept n (step s true)
+
+-- Keep this after `acceptWeight` so its exposed body retains the original generated matcher.
+/-- Total accepting weight after a fixed number of adaptive steps, with arbitrary branch weights. -/
+def acceptWeightWith (weight : σ → Bool → ℤ) (step : σ → Bool → σ) (accept : σ → Bool) :
+    ℕ → σ → ℤ
+  | 0, s => if accept s then 1 else 0
+  | n + 1, s =>
+      weight s false * acceptWeightWith weight step accept n (step s false) +
+        weight s true * acceptWeightWith weight step accept n (step s true)
 
 private theorem acceptWeight_eq_acceptWeightWith (D : ℤ) (p : σ → ℤ)
     (step : σ → Bool → σ) (accept : σ → Bool) (n : ℕ) (s : σ) :
