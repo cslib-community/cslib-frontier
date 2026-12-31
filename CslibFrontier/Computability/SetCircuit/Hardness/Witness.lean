@@ -27,13 +27,18 @@ import Mathlib.Tactic.NormNum.GCD
 /-!
 # A witness circuit with two complex multiplications and one complex addition
 
-We prove Lemma 3.5 of [Anonymous][Anonymous2026SetCircuits]: there is a circuit `B` with two
-complex multiplications and one complex addition such that the halting problem many-one reduces
-to `H_B = {h | h ℕ ∩ I(B) ≠ ∅}`. The source states that `H_B` is `Σ₁`-complete and `I(B)`
-decidable; only the hardness of `H_B` is proved and needed here.
+We prove the hardness direction of Lemma 3.5 of [Anonymous][Anonymous2026SetCircuits], for a
+variant over all natural labels: there is a circuit `B` with two complex multiplications and one
+complex addition such that the halting problem many-one reduces to
+`H_B = {h | h ℕ ∩ I(B) ≠ ∅}`. The source defines `H_B` over positive labels `h` and sends
+exceptional nonmembers to a positive label outside `H_B`; here `h` ranges over `ℕ` and those
+nonmembers go to `0`, which divides no output of `B` because every output is positive. The
+source also states that `H_B` is `Σ₁`-complete and `I(B)` decidable; only the hardness of `H_B`
+is proved and needed here.
 
 Fix a Fractran program `F` without the prime `3` whose first-return set the halting problem
-reduces to (`Cslib.Machines.Fractran.exists_halting_reduces`).
+reduces to (`Cslib.Machines.Fractran.exists_halting_reduces`, the hardness direction of
+Lemma 6.2, whose source statement asserts `Σ₁`-completeness).
 
 * **Lemma 7.4** (`Addr.constructible_acceptingWitness`): the accepting witnesses of `F` form a
   `(2, 1)`-constructible family. The rules (M1) and (M2) on a split `(t, y)` with address `v`
@@ -51,7 +56,8 @@ reduces to (`Cslib.Machines.Fractran.exists_halting_reduces`).
 ## Main results
 
 * `Cslib.SetCircuit.Hardness.Addr.constructible_acceptingWitness`: Lemma 7.4.
-* `Cslib.SetCircuit.Hardness.exists_witness`: Lemma 3.5, hardness part.
+* `Cslib.SetCircuit.Hardness.exists_witness`: Lemma 3.5, hardness direction, over all natural
+  labels.
 
 ## References
 
@@ -266,9 +272,11 @@ private theorem factorization_div_ten {n e : ℕ} (hn : 10 ∣ n) (hn0 : 0 < n)
     h2 ((h10 (e + 1)).2 ((Nat.prime_two.pow_dvd_iff_le_factorization hm0).2 h))
   omega
 
-/-- **Lemma 3.5** (hardness part). There is a well-formed circuit `B` with two complex
-multiplications and one complex addition, and a computable `h`, such that `c` is in the halting
-problem exactly when some element of `I(B)` is a multiple of `h c`. -/
+/-- **Lemma 3.5** (hardness direction, over all natural labels). There is a well-formed circuit
+`B` with two complex multiplications and one complex addition, and a computable `h`, such that
+`c` is in the halting problem exactly when some element of `I(B)` is a multiple of `h c`. Unlike
+the source, which uses positive labels, `h` may take the value `0` on nonmembers; `0` divides no
+element of `I(B)`, since all of them are positive. -/
 theorem exists_witness :
     ∃ B : Circuit, B.WellFormed ∧ B.complexMulCount ≤ 2 ∧ B.complexAddCount ≤ 1 ∧
       ∃ h : ℕ → ℕ, Computable h ∧

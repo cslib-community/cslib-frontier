@@ -51,10 +51,15 @@ register_result "set-circuit-mc21-tt-hard" where
     with at most two complex multiplications and one complex addition. Only the lower bound of \
     Theorem 3.1 is formalized; the upper bound (MC in TT(K), Barth et al. 2017, Corollary 16(3)) \
     and hence completeness, Theorem 3.2 (MC_{1,3}) and Proposition 3.7 are not. Lemma 3.5 is \
-    formalized in its hardness part: the halting set reduces to H_B; decidability of I(B) and \
-    Sigma_1-membership of H_B are not proved. Lemma 6.2 is obtained by simulating cslib's \
-    multi-tape Turing machines by Minsky counter machines and compiling these to Fractran \
-    (Conway). The power of three Q above every numerator is 3^L instead of the least one, and the \
+    formalized only in its hardness direction, for a variant over all natural labels: the source \
+    defines H_B over positive labels and sends exceptional nonmembers to a positive label \
+    outside H_B, while exists_witness takes h : N -> N and sends them to 0, which divides no \
+    output of B because every output is positive. Decidability of I(B) and Sigma_1-membership \
+    of H_B are not proved. Of Lemma 6.2, which states that the first-return set of some \
+    Fractran program without the prime 3 is Sigma_1-complete, only the hardness direction is \
+    formalized (Fractran.exists_halting_reduces), by simulating cslib's multi-tape Turing \
+    machines by Minsky counter machines and compiling these to Fractran (Conway). \
+    The power of three Q above every numerator is 3^L instead of the least one, and the \
     exponent A of Lemma 7.6 is built explicitly instead of by counting. The corollaries give \
     the same reduction to the unrestricted problem MC, and Corollary 3.3's consequence that MC \
     and MC_{2,1} are neither computably enumerable nor co-computably enumerable, from many-one \
