@@ -32,7 +32,9 @@ register_result "uc-impossibility-apake" where
     not_realizesWithin_fapake,
     not_realizes_fapake,
     not_realizes_fapake_of_perfectlyComplete,
-    not_realizes_fapakeUniform_of_perfectlyComplete
+    not_realizes_fapakeUniform_of_perfectlyComplete,
+    not_realizes_cleartextAPAKE_fapakeUniform,
+    not_realizesWithin_cleartextAPAKE_fapakeUniform
   ]
   review := .recorded
   scope := "Original library result (no external theorem claimed; no hardness assumption; \
@@ -48,8 +50,8 @@ register_result "uc-impossibility-apake" where
     completeness on the storePwdFile + serverSession + clientSession flow: concrete \
     2 / (n + 1) trade-off over any injective dictionary pwd : Fin (n + 1) -> List Bool and \
     any C0 with 1 notin C0 (including C0 = {0} and C0 = empty; independent of S0's call budget, \
-    sampleKey, and keyDom), concrete EmulatesDummyWithin / RealizesWithin / \
-    Game.IndistinguishableWithin refutations, asymptotic impossibility for fapake and \
+    sampleKey, and keyDom), concrete Game.IndistinguishableWithin upper bound and \
+    EmulatesDummyWithin / RealizesWithin refutations, asymptotic impossibility for fapake and \
     fapakeUniform (including canonical 3-password dictionary threePasswords for perfectly \
     complete protocols), and closed non-vacuous witnesses via cleartextAPAKE."
 
@@ -80,8 +82,8 @@ register_result "uc-impossibility-apake-typedpush" where
     (2) ideal-world zero-timeout persistence at 2 * b0 * (tS1 + 1) + 7 <= fuel1Ideal and \
     2 * b1 * (tS0 + 1) + 3 <= fuel2Ideal; (3) concrete 2 / (n + 1) ucTypedPushSystem trade-off \
     holding for every ideal fuel pair (no lower bound on ideal fuels, no query budget on S0); \
-    (4) concrete ucTypedPushGame Game.IndistinguishableWithin and asymptotic refutations; \
-    (5) exact 10 vs. 11 scheduler-fuel sharpness and closed non-vacuous witness on \
-    cleartextAPAKE."
+    (4) concrete typedPushGame (ucTypedPushSystem ...) Game.IndistinguishableWithin and \
+    asymptotic refutations; (5) exact 10 vs. 11 scheduler-fuel sharpness and closed non-vacuous \
+    witness on cleartextAPAKE."
 
 end

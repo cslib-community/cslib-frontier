@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.ClientCoupling
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.ServerCoupling
+public import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.Defs
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.RealEquiv
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.ServerCoupling
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.ClientCoupling
 
 /-!
 # Plain-Model UC Impossibility and Quantitative Trade-Off for Augmented PAKE (`fapake`)
@@ -93,6 +95,9 @@ Combining the three links yields the concrete quantitative trade-off:
   `Cslib.Crypto.Protocols.UC.APAKE.not_realizes_fapake_of_perfectlyComplete`,
   `Cslib.Crypto.Protocols.UC.APAKE.not_realizes_fapakeUniform_of_perfectlyComplete`: asymptotic
   plain-model UC impossibility for `fapake` and `fapakeUniform`.
+* `Cslib.Crypto.Protocols.UC.APAKE.not_realizes_cleartextAPAKE_fapakeUniform`,
+  `Cslib.Crypto.Protocols.UC.APAKE.not_realizesWithin_cleartextAPAKE_fapakeUniform`: closed
+  non-vacuous asymptotic and concrete refutation witnesses on `cleartextAPAKE`.
 
 ## References
 
@@ -366,19 +371,21 @@ theorem not_realizes_fapakeUniform_of_perfectlyComplete {NetQ0 NetR0 NetQ1 NetR1
 /-! ### Closed non-vacuous witness examples -/
 
 /-- Closed non-vacuous witness: `cleartextAPAKE` cannot UC-realize `fapakeUniform keyLen`. -/
-private example (keyLen : ℕ → ℕ) :
+theorem not_realizes_cleartextAPAKE_fapakeUniform (keyLen : ℕ → ℕ) :
     ¬ Realizes cleartextAPAKE.toProtocol (fapakeUniform keyLen) :=
   not_realizes_fapakeUniform_of_perfectlyComplete keyLen ⟨[]⟩ ⟨[]⟩
     (pInit := 0) (pIn := 0) (pNet := 0) (pSched := Polynomial.C 2)
     (fun _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
-    (fun _ x _ => by rw [Polynomial.eval_zero]; cases x <;> exact .pure _ 0)
+    (fun _ x _ => by
+      rw [Polynomial.eval_zero]
+      cases x <;> exact .pure _ 0)
     (fun _ _ _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
     (fun κ => by simpa only [Polynomial.eval_C] using (cleartextSched_budgets ⟨[]⟩ κ).1)
     (fun κ => cleartextAPAKE_avgServerAcceptProb κ ⟨[]⟩ ⟨[]⟩ threePasswords)
 
 /-- Closed non-vacuous concrete `RealizesWithin` refutation witness on `cleartextAPAKE` at error
 bound `1 / 10` (`2 / 3 + 1 / 10 + 1 / 10 < 1`). -/
-private example (keyLen : ℕ → ℕ) (g : Polynomial ℕ) :
+theorem not_realizesWithin_cleartextAPAKE_fapakeUniform (keyLen : ℕ → ℕ) (g : Polynomial ℕ) :
     ¬ RealizesWithin cleartextAPAKE.toProtocol (fapakeUniform keyLen) g
       (fun _ _ _ => (1 : ℝ≥0) / 10) := by
   refine not_realizesWithin_fapake
@@ -386,7 +393,9 @@ private example (keyLen : ℕ → ℕ) (g : Polynomial ℕ) :
     ⟨[]⟩ ⟨[]⟩ threePasswords_injective
     (pInit := 0) (pIn := 0) (pNet := 0) (pSched := Polynomial.C 2)
     (fun _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
-    (fun _ x _ => by rw [Polynomial.eval_zero]; cases x <;> exact .pure _ 0)
+    (fun _ x _ => by
+      rw [Polynomial.eval_zero]
+      cases x <;> exact .pure _ 0)
     (fun _ _ _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
     (fun κ => by simpa only [Polynomial.eval_C] using (cleartextSched_budgets ⟨[]⟩ κ).1)
     g (fun _ _ _ => (1 : ℝ≥0) / 10) 0 fun _ _ => ?_

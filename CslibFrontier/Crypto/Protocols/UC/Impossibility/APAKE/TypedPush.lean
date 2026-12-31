@@ -10,6 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.RealEquiv
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.ServerCoupling
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.ClientCoupling
 
 /-!
 # Embedded Typed-Push (`UC.TypedPush`) Impossibility for Plain-Model aPAKE (`fapake`)
@@ -55,7 +59,7 @@ Canetti2020 and CanettiFischlin2001 are cited as background context only).
 * `Cslib.Crypto.Protocols.UC.TypedPush.avgServerAcceptProb_le_two_div_add_typedPush_advantage`:
   concrete `ucTypedPushSystem` quantitative trade-off for every ideal fuel pair.
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_indistinguishableWithin_fapake_typedPush`: concrete
-  `ucTypedPushGame` `Game.IndistinguishableWithin` refutation.
+  `typedPushGame (ucTypedPushSystem ...)` `Game.IndistinguishableWithin` refutation.
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_negligible_fapake_typedPush`: asymptotic refutation in
   `ucTypedPushSystem` against every `Adversary.PolyBounded` simulator.
 * `Cslib.Crypto.Protocols.UC.TypedPush.cleartextAPAKE_corruptClient_typedPush_fuel_sharpness`:
@@ -73,24 +77,11 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.TypedPush
 
-open Polynomial
 open Cslib.Crypto Cslib.Probability
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
 open scoped NNReal
-
-private theorem dummyAdversary_isExtQueryBounded_one {n : ℕ} {NetQ NetR : Type}
-    (κ : ℕ) (C : Finset (Fin n)) (q : NetQ) (s : (dummyAdversary n NetQ NetR κ C).State) :
-    ProbOracleComp.IsQueryBounded (((dummyAdversary n NetQ NetR κ C).handle q).run s) 1 := by
-  have h := (Machine.isBounded_id (netSpec NetQ NetR)).2 q s
-  exact h.of_le fun u => by rcases u with _ | _ <;> [exact Nat.zero_le 1; exact le_rfl]
-
-private theorem isExtQueryBounded_of_isBounded {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR} {κ tA : ℕ} {C : Finset (Fin n)}
-    (hA : (A κ C).IsBounded tA) (q : AdvQ) (s : (A κ C).State) :
-    ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) tA :=
-  (hA.2 q s).of_le fun u => by rcases u with _ | _ <;> [exact Nat.zero_le 1; exact le_rfl]
 
 private theorem succProbability_typedPush_le_pull {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
@@ -121,7 +112,7 @@ theorem eval_run_corruptClientEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : 
     (show 3 * 2 + b0 * 4 ≤ 4 * b0 + 6 by omega)
   rw [eval_run_ucTypedPushSystem_of_cost P.toProtocol (dummyAdversary 2 _ _) {1}
     (corruptClientEnv P sched uid sid pwd) κ z hcost
-    (dummyAdversary_isExtQueryBounded_one κ {1}) (by omega)]
+    (Machine.isExtQueryBounded_id (netSpec _ _)) (by omega)]
   rw [eval_exec_real_corruptClientEnv P sched uid sid pwd κ z []]
 
 /-- Exact real-world `TypedPush.run` equivalence for `corruptServerEnv` under `dummyAdversary`
@@ -143,10 +134,10 @@ theorem eval_run_corruptServerEnv_typedPush_real {Key NetQ0 NetR0 NetQ1 NetR1 : 
     (show 2 + b1 * 4 ≤ 4 * b1 + 2 by omega)
   exact eval_run_ucTypedPushSystem_of_cost P.toProtocol (dummyAdversary 2 _ _) C₀
     (corruptServerEnv S₁ sched uid sid pwd) κ z hcost
-    (dummyAdversary_isExtQueryBounded_one κ C₀) (by omega)
+    (Machine.isExtQueryBounded_id (netSpec _ _)) (by omega)
 
-/-- Ideal-world zero-timeout persistence for `corruptClientEnv` against any `tS1`-bounded simulator
-`S1` once `2 * b0 * (tS1 + 1) + 7 <= fuel`. -/
+/-- Ideal-world zero-timeout persistence for `corruptClientEnv` against any external-query
+`tS1`-bounded simulator `S1` once `2 * b0 * (tS1 + 1) + 7 <= fuel`. -/
 theorem eval_run_corruptClientEnv_typedPush_ideal_none_eq_zero {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1)
     (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
@@ -155,19 +146,20 @@ theorem eval_run_corruptClientEnv_typedPush_ideal_none_eq_zero {Key NetQ0 NetR0 
     (uid : APAKEUserId) (sid : PAKESessionId) {n : ℕ} (pwd : Fin (n + 1) → List Bool)
     {κ b0 tS₁ fuel : ℕ}
     (h0 : OracleComp.IsCostBounded (schedServerCost NetQ0 NetQ1) (sched κ) b0)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁) (hfuel : 2 * b0 * (tS₁ + 1) + 7 ≤ fuel) (z : List Bool) :
+    (hS₁ : ∀ q s, ProbOracleComp.IsQueryBounded (((S₁ κ {1}).handle q).run s) tS₁)
+    (hfuel : 2 * b0 * (tS₁ + 1) + 7 ≤ fuel) (z : List Bool) :
     (run (ucTypedPushSystem (fapake sampleKey keyDom).toProtocol S₁ {1}
       (corruptClientEnv P sched uid sid pwd) κ) z fuel).eval none = 0 := by
   have hcost := (isCostBounded_corruptClientEnv_steps P uid sid pwd h0 2 (2 * (tS₁ + 1)) z).mono
     (show 3 * 2 + b0 * (2 * (tS₁ + 1)) ≤ 2 * b0 * (tS₁ + 1) + 6 by
-      rw [← Nat.mul_assoc, Nat.mul_comm b0 2]; omega)
+      rw [← Nat.mul_assoc, Nat.mul_comm b0 2]
+      omega)
   rw [eval_run_ucTypedPushSystem_of_cost (fapake sampleKey keyDom).toProtocol S₁ {1}
-    (corruptClientEnv P sched uid sid pwd) κ z hcost
-    (isExtQueryBounded_of_isBounded hS₁) (by omega)]
+    (corruptClientEnv P sched uid sid pwd) κ z hcost hS₁ (by omega)]
   simp [PMF.map_apply]
 
-/-- Ideal-world zero-timeout persistence for `corruptServerEnv` against any `tS0`-bounded simulator
-`S0` once `2 * b1 * (tS0 + 1) + 3 <= fuel`. -/
+/-- Ideal-world zero-timeout persistence for `corruptServerEnv` against any external-query
+`tS0`-bounded simulator `S0` once `2 * b1 * (tS0 + 1) + 3 <= fuel`. -/
 theorem eval_run_corruptServerEnv_typedPush_ideal_none_eq_zero {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
     (S₁ : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1)
@@ -176,15 +168,16 @@ theorem eval_run_corruptServerEnv_typedPush_ideal_none_eq_zero {Key NetQ0 NetR0 
     (uid : APAKEUserId) (sid : PAKESessionId) {n : ℕ} (pwd : Fin (n + 1) → List Bool)
     (C₀ : Finset (Fin 2)) {κ b1 tS₀ fuel : ℕ}
     (h1 : OracleComp.IsCostBounded (schedClientCost NetQ0 NetQ1) (sched κ) b1)
-    (hS₀ : (S₀ κ C₀).IsBounded tS₀) (hfuel : 2 * b1 * (tS₀ + 1) + 3 ≤ fuel) (z : List Bool) :
+    (hS₀ : ∀ q s, ProbOracleComp.IsQueryBounded (((S₀ κ C₀).handle q).run s) tS₀)
+    (hfuel : 2 * b1 * (tS₀ + 1) + 3 ≤ fuel) (z : List Bool) :
     (run (ucTypedPushSystem (fapake sampleKey keyDom).toProtocol S₀ C₀
       (corruptServerEnv S₁ sched uid sid pwd) κ) z fuel).eval none = 0 := by
   have hcost := (isCostBounded_corruptServerEnv_steps S₁ uid sid pwd h1 2 (2 * (tS₀ + 1)) z).mono
     (show 2 + b1 * (2 * (tS₀ + 1)) ≤ 2 * b1 * (tS₀ + 1) + 2 by
-      rw [← Nat.mul_assoc, Nat.mul_comm b1 2]; omega)
+      rw [← Nat.mul_assoc, Nat.mul_comm b1 2]
+      omega)
   rw [eval_run_ucTypedPushSystem_of_cost (fapake sampleKey keyDom).toProtocol S₀ C₀
-    (corruptServerEnv S₁ sched uid sid pwd) κ z hcost
-    (isExtQueryBounded_of_isBounded hS₀) (by omega)]
+    (corruptServerEnv S₁ sched uid sid pwd) κ z hcost hS₀ (by omega)]
   simp [PMF.map_apply]
 
 /-! ### Concrete and asymptotic `UC.TypedPush` impossibility -/
@@ -269,9 +262,10 @@ theorem avgServerAcceptProb_le_two_div_add_typedPush_advantage
   push_cast at hstep1 hpull1 hlink2 hstep2 hpull2 hlink3 ⊢
   linarith
 
-/-- **Concrete `ucTypedPushGame` `Game.IndistinguishableWithin` Refutation:** if `eps1` and `eps0`
-bound `ucTypedPushGame` on `C = {1}` and `C0` (`1 notin C0`) at real fuels `fuel1Real >= 4 * b0 + 7`
-and `fuel2Real >= 4 * b1 + 3` and arbitrary ideal fuels `fuel1Ideal, fuel2Ideal`, then
+/-- **Concrete `typedPushGame (ucTypedPushSystem ...)` `Game.IndistinguishableWithin` Refutation:**
+if `eps1` and `eps0` bound `typedPushGame (ucTypedPushSystem ...)` on `C = {1}` and `C0`
+(`1 notin C0`) at real fuels `fuel1Real >= 4 * b0 + 7` and `fuel2Real >= 4 * b1 + 3` and arbitrary
+ideal fuels `fuel1Ideal, fuel2Ideal`, then
 `2 / (n + 1) + eps1 kappa (bInit + bIn + bSched * (bNet + 1) + 4) +
   eps0 kappa (tS + bSched * (tS + 1) + 2) < avgServerAcceptProb` is impossible. -/
 theorem not_indistinguishableWithin_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
@@ -351,10 +345,11 @@ theorem not_negligible_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
       (2 : ℝ≥0) / (n + 1 : ℝ≥0) + c ≤ avgServerAcceptProb P sched κ uid sid pwd) :
     ¬ ∃ (S : PlainAPAKESim Key NetQ0 NetR0 NetQ1 NetR1) (pS : Polynomial ℕ),
         S.PolyBounded pS ∧
-        ∀ (pZ : Polynomial ℕ), ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
-          ∀ (C : Finset (Fin 2)) (Z : UC.Environment 2 APAKEInput (APAKEOutput Key)
-              (PlainAPAKERoutedQ NetQ0 NetQ1) (PlainAPAKERoutedR Key NetR0 NetR1)),
-            Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool),
+        ∀ (C : Finset (Fin 2)) (Z : UC.Environment 2 APAKEInput (APAKEOutput Key)
+            (PlainAPAKERoutedQ NetQ0 NetQ1) (PlainAPAKERoutedR Key NetR0 NetR1))
+          (pZ : Polynomial ℕ),
+          Z.PolyBounded pZ → ∀ (z : List Bool), ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
+            ∀ (κ : ℕ),
               Game.advantage
                 (typedPushGame (ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) C Z κ) z
                   (fuelReal pZ κ))
@@ -363,8 +358,10 @@ theorem not_negligible_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
   rintro ⟨S, pS, hS_poly, hsim⟩
   let pZ₁ := pInit + pIn + pSched * (pNet + 1) + 4
   let pZ₀ := pS + pSched * (pS + 1) + 2
-  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim pZ₁
-  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim pZ₀
+  obtain ⟨ε₁, hε₁_neg, hε₁⟩ := hsim {1} (corruptClientEnv P sched uid sid pwd) pZ₁
+    (corruptClientEnv_polyBounded hInit hIn hNet hSched) []
+  obtain ⟨ε₀, hε₀_neg, hε₀⟩ := hsim {0} (corruptServerEnv S sched uid sid pwd) pZ₀
+    (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) hSched) []
   have ht : Filter.Tendsto (fun κ => ε₁ κ + ε₀ κ) Filter.atTop (nhds 0) := by
     simpa using (hε₁_neg.add hε₀_neg) 0
   obtain ⟨κ, hκ_complete, hκ_lt⟩ := (hcomplete.and (ht.eventually_lt_const hc)).exists
@@ -373,10 +370,8 @@ theorem not_negligible_fapake_typedPush {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
   have htr := avgServerAcceptProb_le_two_div_add_typedPush_advantage
     P sampleKey keyDom S S uid sid hpwd hC0 (h0 κ) (h1 κ) (hf₁ κ) (hf₂ pS κ)
     (fuelIdeal pZ₁ κ) (fuelIdeal pZ₀ κ) []
-  have ha1 := hε₁ {1} (corruptClientEnv P sched uid sid pwd)
-    (corruptClientEnv_polyBounded hInit hIn hNet hSched) κ []
-  have ha0 := hε₀ {0} (corruptServerEnv S sched uid sid pwd)
-    (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) hSched) κ []
+  have ha1 := hε₁ κ
+  have ha0 := hε₀ κ
   calc
     (2 : ℝ≥0) / (n + 1 : ℝ≥0) + c ≤ avgServerAcceptProb P sched κ uid sid pwd := hκ_complete
     _ ≤ (2 : ℝ≥0) / (n + 1 : ℝ≥0) + ε₁ κ + ε₀ κ :=
@@ -417,7 +412,8 @@ theorem cleartextAPAKE_corruptClient_typedPush_fuel_sharpness (uid : APAKEUserId
       cases b
       · have hnot : false ∉ (UC.exec cleartextAPAKE.toProtocol (dummyAdversary 2 _ _) ∅
             (honestServerDictEnv (cleartextSched sid) uid sid pwd) κ []).eval.support := by
-          rw [hsupp]; decide
+          rw [hsupp]
+          decide
         rw [PMF.pure_apply, ite_eq_right (by decide)]
         exact (PMF.apply_eq_zero_iff _ _).mpr hnot
       · simpa using h1
@@ -439,11 +435,12 @@ private example (keyLen : ℕ → ℕ) (fuelIdeal : Polynomial ℕ → ℕ → �
     ¬ ∃ (S : PlainAPAKESim (List Bool) (PAKESessionId × List Bool) PUnit
           PAKESessionId (Option (List Bool))) (pS : Polynomial ℕ),
         S.PolyBounded pS ∧
-        ∀ (pZ : Polynomial ℕ), ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
-          ∀ (C : Finset (Fin 2)) (Z : UC.Environment 2 APAKEInput (APAKEOutput (List Bool))
-              (PlainAPAKERoutedQ (PAKESessionId × List Bool) PAKESessionId)
-              (PlainAPAKERoutedR (List Bool) PUnit (Option (List Bool)))),
-            Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool),
+        ∀ (C : Finset (Fin 2)) (Z : UC.Environment 2 APAKEInput (APAKEOutput (List Bool))
+            (PlainAPAKERoutedQ (PAKESessionId × List Bool) PAKESessionId)
+            (PlainAPAKERoutedR (List Bool) PUnit (Option (List Bool))))
+          (pZ : Polynomial ℕ),
+          Z.PolyBounded pZ → ∀ (z : List Bool), ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
+            ∀ (κ : ℕ),
               Game.advantage
                 (typedPushGame (ucTypedPushSystem cleartextAPAKE.toProtocol
                   (dummyAdversary 2 _ _) C Z κ) z 11)
@@ -453,9 +450,15 @@ private example (keyLen : ℕ → ℕ) (fuelIdeal : Polynomial ℕ → ℕ → �
     (fun κ => BitString.uniformBits (keyLen κ)) (fun κ k => decide (k.length = keyLen κ))
     ⟨[]⟩ ⟨[]⟩ threePasswords_injective
     (pInit := 0) (pIn := 0) (pNet := 0) (pSched := Polynomial.C 2) (p0 := 1) (p1 := 1)
-    (fun _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
-    (fun _ x _ => by rw [Polynomial.eval_zero]; cases x <;> exact .pure _ 0)
-    (fun _ _ _ => by rw [Polynomial.eval_zero]; exact .pure _ 0)
+    (fun _ => by
+      rw [Polynomial.eval_zero]
+      exact .pure _ 0)
+    (fun _ x _ => by
+      rw [Polynomial.eval_zero]
+      cases x <;> exact .pure _ 0)
+    (fun _ _ _ => by
+      rw [Polynomial.eval_zero]
+      exact .pure _ 0)
     (fun κ => by simpa only [Polynomial.eval_C] using (cleartextSched_budgets ⟨[]⟩ κ).1)
     (fun κ => by simpa only [Polynomial.eval_one] using (cleartextSched_budgets ⟨[]⟩ κ).2.1)
     (fun κ => by simpa only [Polynomial.eval_one] using (cleartextSched_budgets ⟨[]⟩ κ).2.2)
