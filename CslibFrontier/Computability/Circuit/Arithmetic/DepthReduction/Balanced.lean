@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthReduction.VSBR
 public import Mathlib.RingTheory.MvPolynomial.WeightedHomogeneous
-import CslibFrontier.Computability.Circuit.FanIn
+import CslibFrontier.Computability.Circuit.CriticalPath
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
@@ -90,13 +90,14 @@ Tavenas's balancing and degree-cut theorems over any commutative semiring `K`
   Using Few Processors*][ValiantSkyumBerkowitzRackoff1983]
 * Reuses `SPCircuit`, `SigmaPiOp`, `sigmaPiSignature`, and `sigmaPiInterpretationWith` from
   `CslibFrontier/Computability/Circuit/Arithmetic/SPCircuit.lean` and `SigmaPi.lean` (author: Karn
-  Seth); `HomogCircuit`, `frontier`, `partialPoly`, `wireIdx`, `wireIdx_lines_lt`,
-  `wirePoly_eq_sum_frontier`, and `partialPoly_eq_sum_frontier` from
+  Seth); `HomogCircuit`, `frontier`, `partialPoly`, `wirePoly_eq_sum_frontier`, and
+  `partialPoly_eq_sum_frontier` from
   `CslibFrontier/Computability/Circuit/Arithmetic/DepthReduction/VSBR.lean` (authors: Karn Seth,
-  Samuel Schlesinger); `Circuit.card_inputSupport_le_size` from
-  `CslibFrontier/Computability/Circuit/FanIn.lean`; total-degree lemmas from
-  `CslibFrontier/Foundations/Data/MvPolynomial/Degrees.lean` (authors: Samuel Schlesinger,
-  lean-canny contributors, Erik Demaine);
+  Samuel Schlesinger); `Wire.rank` and `Program.rank_lt_of_lines_eq` from
+  `CslibFrontier/Computability/Circuit/CriticalPath.lean` (author: Jonathan Katz);
+  `Circuit.card_inputSupport_le_size` from `CslibFrontier/Computability/Circuit/FanIn.lean`;
+  total-degree lemmas from `CslibFrontier/Foundations/Data/MvPolynomial/Degrees.lean` (authors:
+  Samuel Schlesinger, lean-canny contributors, Erik Demaine);
   `Cslib.ForMathlib.MvPolynomial.eq_sum_C_mul_X_of_isHomogeneous_one` from
   `CslibFrontier/Foundations/Data/MvPolynomial/LowestComponent.lean` (authors: Aviv Bar Natan,
   Vincent Liew, Edward Lockhart, Karn Seth, Samuel Schlesinger); and
@@ -718,14 +719,6 @@ end VariableRestriction
 
 namespace MulBalancedCircuit
 
-private theorem wireIdx_lines_lt_of_eq {σ : Signature.{u}} {n g : ℕ}
-    (p : Program σ n g) {w : Wire n g} {k : Fin g} (hw : w = .gate k)
-    {op : σ.Op} {ws : Fin (σ.Arity op) → Wire n g} (hline : p.lines k = ⟨op, ws⟩)
-    (j : Fin (σ.Arity op)) : wireIdx (ws j) < wireIdx w := by
-  have h := wireIdx_lines_lt p k
-  rw [hline] at h
-  exact hw ▸ h j
-
 section CutDeg
 
 variable {K : Type u} [Zero K] {n : ℕ}
@@ -735,20 +728,20 @@ def cutDeg (B : MulBalancedCircuit K n) (t : ℕ) (w : Wire n B.circuit.size) : 
   if B.deg w = 0 then 0
   else if B.deg w < t then 1
   else
-    match hw : w with
+    match w with
     | .input _ => 1
     | .gate k =>
       match hline : B.circuit.program.lines k with
       | ⟨.const _, _⟩ => 0
       | ⟨.add m _, ws⟩ =>
         (Finset.univ : Finset (Fin m)).sup fun j =>
-          have : wireIdx (ws j) < wireIdx w := wireIdx_lines_lt_of_eq B.circuit.program hw hline j
+          have : (ws j).rank < k.val + 1 := B.circuit.program.rank_lt_of_lines_eq k hline j
           B.cutDeg t (ws j)
       | ⟨.mul m, ws⟩ =>
         ∑ j : Fin m,
-          have : wireIdx (ws j) < wireIdx w := wireIdx_lines_lt_of_eq B.circuit.program hw hline j
+          have : (ws j).rank < k.val + 1 := B.circuit.program.rank_lt_of_lines_eq k hline j
           B.cutDeg t (ws j)
-termination_by wireIdx w
+termination_by w.rank
 
 /-- Degree-`0` wires have cut degree `0`. -/
 @[simp, scoped grind =]
@@ -942,20 +935,20 @@ noncomputable def cutPoly (B : MulBalancedCircuit K n) (t : ℕ)
   if B.deg w = 0 then C ((B.wirePoly w).coeff 0)
   else if B.deg w < t then X w
   else
-    match hw : w with
+    match w with
     | .input _ => X w
     | .gate k =>
       match hline : B.circuit.program.lines k with
       | ⟨.const _, _⟩ => 0
       | ⟨.add m c, ws⟩ =>
         ∑ j : Fin m,
-          have : wireIdx (ws j) < wireIdx w := wireIdx_lines_lt_of_eq B.circuit.program hw hline j
+          have : (ws j).rank < k.val + 1 := B.circuit.program.rank_lt_of_lines_eq k hline j
           C (c j) * B.cutPoly t (ws j)
       | ⟨.mul m, ws⟩ =>
         ∏ j : Fin m,
-          have : wireIdx (ws j) < wireIdx w := wireIdx_lines_lt_of_eq B.circuit.program hw hline j
+          have : (ws j).rank < k.val + 1 := B.circuit.program.rank_lt_of_lines_eq k hline j
           B.cutPoly t (ws j)
-termination_by wireIdx w
+termination_by w.rank
 
 /-- Degree-`0` wires evaluate to their constant term in `cutPoly`. -/
 @[simp, scoped grind =]
