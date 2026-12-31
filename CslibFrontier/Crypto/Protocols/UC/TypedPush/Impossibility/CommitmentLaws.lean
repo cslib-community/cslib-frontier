@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentStep
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentDefs
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentStep
 import CslibFrontier.Probability.PMF.Bind
 
 /-!

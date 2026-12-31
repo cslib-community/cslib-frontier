@@ -9,6 +9,8 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.Commitment
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentBinding
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentLaws
 
 /-!
 # Collected results: Canetti-Fischlin plain-model impossibility in `UC.TypedPush`
@@ -37,37 +39,6 @@ register_result "uc-typedpush-impossibility-commitment-defs" where
     PlainCommitmentScheme; statistical, unbounded-local-computation, call- and cascade-bounded \
     single-token push runtime (not PPT ITM UC)."
 
-register_result "uc-typedpush-impossibility-commitment-step" where
-  title := "Generic UC push-execution step and cascade-unrolling laws"
-  topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    eval_pushExec_ucPush_eq_bind,
-    uc_stepEnv_pure,
-    uc_stepEnv_bind,
-    uc_stepAdv_pure,
-    uc_stepAdv_bind,
-    uc_stepProto_pure,
-    uc_stepProto_bind_eq,
-    uc_stepDummyAdv_pure,
-    uc_stepDummyAdv_bind_eq,
-    uc_decide,
-    eval_pushExec_pure_init,
-    eval_pushExec_pure_env_proto,
-    eval_runFrom_adv_step,
-    eval_runFrom_adv_reply_eq_loop,
-    eval_runFrom_adv_query_eq_loop
-  ]
-  review := .recorded
-  scope := "Original library adaptation (original := true, sources := []) providing reusable \
-    single-step, three-step dummy-adversary, and cascade-loop evaluation laws for \
-    pushExec (ucPushProtocol pi C) and runFrom (execSystem (ucProtoComp pi k C) A Z) over \
-    arbitrary cascade-bounded native PushAdversary components (including yielding, halting, and \
-    multi-round cascading adversaries). Model boundaries: statistical, \
-    unbounded-local-computation, call- and cascade-bounded single-token push runtime (not PPT ITM \
-    UC)."
-
 register_result "uc-typedpush-impossibility-commitment-laws" where
   title := "Exact execution laws for native UC.TypedPush commitment impossibility"
   topic := "cryptography"
@@ -94,12 +65,6 @@ register_result "uc-typedpush-impossibility-commitment-binding" where
   original := true
   sources := []
   theorems := [
-    succProb_bind_add_le_one,
-    succProb_bind_eq_zero,
-    fcom_active_step_preserves,
-    fcom_active_party_preserves,
-    fcom_receipt_implies_active,
-    eval_runFrom_pushCommitter_locked_not,
     succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one
   ]
   review := .recorded
@@ -130,7 +95,7 @@ register_result "uc-typedpush-impossibility-commitment" where
     UC.TypedPush (background context: CanettiFischlin2001 Theorem 6 and Canetti2020; not the \
     full source theorem). Covers (1) the concrete ucTypedPushGame trade-off \
     acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin when the four scheduler fuels \
-    meet ucPullBridgeFuel, and (2) native push-semantics impossibility for ucPushProtocol \
+    meet ucPullBridgeFuel 4 _, and (2) native push-semantics impossibility for ucPushProtocol \
     scheme.toProtocol C vs. ucPushProtocol fcom.toProtocol C over arbitrary native PushAdversary \
     simulators (even allowing independent simulators S1 for C = {1} and S0 for C = {0}): \
     quantitative trade-off acceptProb_add_le_one_add_pushAdvantage, and concrete and asymptotic \

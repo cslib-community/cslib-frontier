@@ -30,20 +30,15 @@ It is consumed by
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_pushExec_ucPush_eq_bind`: unfolds
   `pushExec (ucPushProtocol π C)` into sequential binds of the initializers followed by `runFrom`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepEnv_pure`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepEnv_bind`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepAdv_pure`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepAdv_bind`,
+* `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepEnv_bind`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepProto_pure`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepProto_bind_eq`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepDummyAdv_pure`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_stepDummyAdv_bind_eq`,
   `Cslib.Crypto.Protocols.UC.TypedPush.uc_decide`: single-step, three-step dummy-adversary, and
   decision lemmas for `runFrom`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_step`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_reply_eq_loop`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_query_eq_loop`: single-round and
-  cascade-bounded native adversary activation laws equating `runFrom` with `pullOfPushAdvLoop?`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_adv_query_eq_loop`: cascade-bounded native
+  adversary activation law equating `runFrom` with `pullOfPushAdvLoop?`.
 -/
 
 public section
@@ -120,7 +115,7 @@ theorem uc_stepEnv_bind {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
   rfl
 
 /-- Step `runFrom` across a pure adversary transition. -/
-theorem uc_stepAdv_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+private theorem uc_stepAdv_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
     (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
     (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR)) (f : ℕ) (ts : SchedulerState _ _)
@@ -140,7 +135,7 @@ theorem uc_stepAdv_pure {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (updateNode_uc_adv P κ C A Z sE sA sA' sP)
 
 /-- Unfold one probabilistic adversary transition in `runFrom` as a `PMF.bind`. -/
-theorem uc_stepAdv_bind {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+private theorem uc_stepAdv_bind {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (P : UC.Protocol n In Out NetQ NetR) (κ : ℕ) (C : Finset (Fin n))
     (A : PushComponent (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
     (Z : EnvComponent (ucEnvSig n In Out AdvQ AdvR)) (f : ℕ) (ts : SchedulerState _ _)
@@ -413,7 +408,7 @@ include hresume hPstep in
 /-- Unfold one native adversary activation `inp` in `runFrom` against `ucProtoComp P κ C` to one
 step of `pullOfPushAdvLoop? A (k + 1) inp sA`, given handlers for immediate `advReply` and
 recursive `netQuery` continuations. -/
-theorem eval_runFrom_adv_step (k : ℕ)
+private theorem eval_runFrom_adv_step (k : ℕ)
     (inp : PortInput (ucAdvSig n In Out NetQ NetR AdvQ AdvR))
     (sA : A.State) (sP : (P κ C).State) (fuel : ℕ) (ts : SchedulerState _ _)
     (hP : P_st sP) (ho : ts.output = none) (hh : ts.halted = ∅)
@@ -477,7 +472,7 @@ include hresume hStepA hPstep in
 /-- Equate a `netReply` activation of a cascade-bounded native adversary `A` (with remaining
 cascade budget `k`) in `runFrom` against `ucProtoComp P κ C` with running
 `pullOfPushAdvLoop? A (k + 1)` inside `UC.corruptRouter C (P κ C)`. -/
-theorem eval_runFrom_adv_reply_eq_loop
+private theorem eval_runFrom_adv_reply_eq_loop
     (hcont : ∀ r sA' sP' f, InvA t sA' → P_st sP' → fMin ≤ f → ∀ ts',
       ts'.output = none → ts'.halted = ∅ → ts'.token = .env (.deliver ⟨PushEnvIn.advReply, r⟩) →
       ((runFrom (execSystem (ucProtoComp P κ C) A Z) f ts'

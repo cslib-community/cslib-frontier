@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentBinding
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentLaws
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentDefs
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.UCCompose.Dummy
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Protocols.UC.Impossibility.CommitmentConcrete -- shake: keep
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentBinding
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentLaws
 
 /-!
 # Canetti-Fischlin Plain-Model Impossibility in `UC.TypedPush`
@@ -33,7 +33,7 @@ It provides both layers:
    `acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin` is the pull-bridge analogue of
    `acceptProb_add_le_of_indistinguishableWithin` for `ucTypedPushGame`, proved via
    `acceptProb_add_le_one_add_advantage` under fixed `(κ, z)` scheduler fuel hypotheses meeting
-   `ucPullBridgeFuel`.
+   `ucPullBridgeFuel 4 _`.
 2. **Native push-semantics impossibility:** combines the ideal-world binding inequality
    `succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one` (for *every* native push
    adversary `S₀`, without call, cascade, or fuel hypotheses) with the execution laws to derive the
@@ -57,8 +57,8 @@ wiring (not Canetti's PPT ITM UC model). In particular:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin`
-  (pull-bridge analogue of `acceptProb_add_le_of_indistinguishableWithin` for `ucTypedPushGame`).
+* `acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin`:
+  pull-bridge concrete trade-off for `ucTypedPushGame`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.acceptProb_add_le_one_add_pushAdvantage`: quantitative
   native `UC.TypedPush` Canetti-Fischlin trade-off.
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_pushEmulatesDummyWithin_fcom`,
@@ -86,9 +86,40 @@ open scoped NNReal
 
 section PullBridgeConcrete
 
+private theorem isQueryBounded_ext_corruptReceiverEnv {CommitMsg OpenMsg : Type}
+    (scheme : PlainCommitmentScheme CommitMsg OpenMsg) (b : Bool) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (corruptReceiverEnv scheme b κ z) 4 := by
+  rw [show (4 : ℕ) = 1 + (1 + (1 + (1 + 0))) from rfl]
+  refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun r₁ => ?_
+  rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try exact .pure _ _
+  refine (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+    (ProbOracleComp.IsQueryBounded.query _).bind fun r₂ => ?_
+  rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try exact .pure _ _
+  exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ => .pure _ 0
+
+private theorem isQueryBounded_ext_corruptCommitterEnv {CommitMsg OpenMsg : Type}
+    (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (b : Bool) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (corruptCommitterEnv S₁ b κ z) 4 := by
+  simp only [corruptCommitterEnv, corruptCommitterPrefix]
+  rw [show (4 : ℕ) = (0 + 1) + (1 + (0 + (1 + 1))) from rfl]
+  refine ((ProbOracleComp.IsQueryBounded.sample _).bind fun x => ?_).bind fun pre => ?_
+  · rcases x with ⟨⟨r₁, _⟩, _⟩
+    rcases r₁ with _ | ⟨(_ | c) | _ | _⟩ <;> try exact .pure _ _
+    exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+  · rcases pre with _ | ⟨st₁, recDel₁⟩
+    · exact .pure _ _
+    · refine (ProbOracleComp.IsQueryBounded.query _).bind fun recOut => ?_
+      split_ifs <;> try exact .pure _ _
+      refine (ProbOracleComp.IsQueryBounded.sample _).bind fun r₂ => ?_
+      rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> try exact .pure _ _
+      exact ((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+        (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0).mono (by omega)
+
 /-- Pull-bridge analogue of `acceptProb_add_le_of_indistinguishableWithin` for `ucTypedPushGame`,
 proved via `acceptProb_add_le_one_add_advantage` under fixed `(κ, z)` scheduler fuel hypotheses
-meeting `ucPullBridgeFuel`. -/
+meeting `ucPullBridgeFuel 4 _`, since `corruptReceiverEnv` and `corruptCommitterEnv` issue at most
+`4` external queries unconditionally. -/
 theorem acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin {CommitMsg OpenMsg : Type}
     [DecidableEq CommitMsg] [DecidableEq OpenMsg]
     {scheme : PlainCommitmentScheme CommitMsg OpenMsg}
@@ -97,10 +128,10 @@ theorem acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin {CommitMsg 
     (hS : (S₁ κ {1}).IsBounded tS)
     (hS₀ : ∀ q s, ProbOracleComp.IsQueryBounded (((S₀ κ {0}).handle q).run s) tS₀)
     {fuel₁R fuel₁I fuel₀R fuel₀I : ℕ → List Bool → ℕ}
-    (hf₁R : ucPullBridgeFuel (pV + 4) 1 ≤ fuel₁R κ z)
-    (hf₁I : ucPullBridgeFuel (pV + 4) tS ≤ fuel₁I κ z)
-    (hf₀R : ucPullBridgeFuel (3 * tS + 4) 1 ≤ fuel₀R κ z)
-    (hf₀I : ucPullBridgeFuel (3 * tS + 4) tS₀ ≤ fuel₀I κ z)
+    (hf₁R : ucPullBridgeFuel 4 1 ≤ fuel₁R κ z)
+    (hf₁I : ucPullBridgeFuel 4 tS ≤ fuel₁I κ z)
+    (hf₀R : ucPullBridgeFuel 4 1 ≤ fuel₀R κ z)
+    (hf₀I : ucPullBridgeFuel 4 tS₀ ≤ fuel₀I κ z)
     {ε₁ ε₀ : ℕ → ℕ → ℝ≥0}
     (h1 : Game.IndistinguishableWithin
       (ucTypedPushGame scheme.toProtocol (dummyAdversary 2 _ _) fuel₁R)
@@ -127,8 +158,7 @@ theorem acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin {CommitMsg 
         (UC.exec fcom.toProtocol S₁ {1} (corruptReceiverEnv scheme b) κ z).eval ≤
         ε₁ κ (pV + 4) := by
     have hZ := isQueryBounded_corruptReceiverEnv hV b z
-    have hZE : ProbOracleComp.IsQueryBounded (corruptReceiverEnv scheme b κ z) (pV + 4) :=
-      hZ.of_le fun q => by cases q <;> simp
+    have hZE := isQueryBounded_ext_corruptReceiverEnv scheme b κ z
     have ht := h1 κ (pV + 4) ⟨{1}, corruptReceiverEnv scheme b, z⟩ ⟨rfl, rfl, hZ⟩
     rw [ucTypedPushGame_eq_ucGame _ _ _ hZE (hD {1}) hf₁R,
       ucTypedPushGame_eq_ucGame _ _ _ hZE
@@ -141,8 +171,7 @@ theorem acceptProb_add_le_of_ucTypedPushGame_indistinguishableWithin {CommitMsg 
         (UC.exec fcom.toProtocol S₀ {0} (corruptCommitterEnv S₁ b) κ z).eval ≤
         ε₀ κ (3 * tS + 4) := by
     have hZ := isQueryBounded_corruptCommitterEnv hS b z
-    have hZE : ProbOracleComp.IsQueryBounded (corruptCommitterEnv S₁ b κ z) (3 * tS + 4) :=
-      hZ.of_le fun q => by cases q <;> simp
+    have hZE := isQueryBounded_ext_corruptCommitterEnv S₁ b κ z
     have ht := h0 κ (3 * tS + 4) ⟨{0}, corruptCommitterEnv S₁ b, z⟩ ⟨rfl, rfl, hZ⟩
     rw [ucTypedPushGame_eq_ucGame _ _ _ hZE (hD {0}) hf₀R,
       ucTypedPushGame_eq_ucGame _ _ _ hZE hS₀ hf₀I] at ht

@@ -7,9 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentStep
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentDefs
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Impossibility.CommitmentStep
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -24,15 +25,6 @@ It is consumed by `CslibFrontier/Crypto/Protocols/UC/TypedPush/Impossibility/Com
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.succProb_bind_add_le_one`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.succProb_bind_eq_zero`: general `PMF.bind` bounds for
-  `Game.succProbability`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.fcom_active_step_preserves`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.fcom_active_party_preserves`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.fcom_receipt_implies_active`: locking invariants for `fcom`
-  at `C = {0}`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.eval_runFrom_pushCommitter_locked_not`: post-receipt lockout
-  in `runFrom` against `fcom` for arbitrary native push adversaries.
 * `succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one`:
   ideal-world binding for every `S₀` and `fuel`.
 -/
@@ -48,44 +40,9 @@ section IdealBinding
 
 variable {CommitMsg OpenMsg : Type}
 
-/-- If `Game.succProbability (f a) + Game.succProbability (g a) ≤ 1` on `p.support`, then the
-same bound holds after binding `p` into `f` and `g`. -/
-theorem succProb_bind_add_le_one {α : Type} (p : PMF α) (f g : α → PMF Bool)
-    (h : ∀ a ∈ p.support, Game.succProbability (f a) + Game.succProbability (g a) ≤ 1) :
-    Game.succProbability (p.bind f) + Game.succProbability (p.bind g) ≤ 1 := by
-  have hsum (k : α → PMF Bool) : Summable (fun a => (p a).toReal * (k a true).toReal) :=
-    Summable.of_nonneg_of_le (fun _ => by positivity)
-      (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (by simpa [Game.coe_succProbability] using
-          NNReal.coe_le_coe.mpr (Game.succProbability_le_one (k a))))
-      (Probability.PMF.summable_toReal p)
-  have hle a (ha : a ∈ p.support) : (f a true).toReal + (g a true).toReal ≤ 1 := by
-    simpa only [NNReal.coe_add, NNReal.coe_one, Game.coe_succProbability] using
-      NNReal.coe_le_coe.mpr (h a ha)
-  rw [← NNReal.coe_le_coe]
-  simp only [NNReal.coe_add, NNReal.coe_one, Game.coe_succProbability,
-    Probability.PMF.bind_apply_toReal_tsum, ← (hsum f).tsum_add (hsum g)]
-  exact (tsum_congr fun a => (mul_add _ _ _).symm).trans_le
-    (Probability.PMF.tsum_toReal_mul_le_of_support p
-      (((hsum f).add (hsum g)).congr fun a => (mul_add _ _ _).symm) hle)
-
-/-- If `Game.succProbability (f a) = 0` on `p.support`, then
-`Game.succProbability (p.bind f) = 0`. -/
-theorem succProb_bind_eq_zero {α : Type} (p : PMF α) (f : α → PMF Bool)
-    (h : ∀ a ∈ p.support, Game.succProbability (f a) = 0) :
-    Game.succProbability (p.bind f) = 0 := by
-  rw [← NNReal.coe_eq_zero, Game.coe_succProbability, Probability.PMF.bind_apply_toReal_tsum]
-  refine (tsum_congr fun a => ?_).trans tsum_zero
-  by_cases ha : a ∈ p.support
-  · have hf := congrArg (fun x : ℝ≥0 => (x : ℝ)) (h a ha)
-    rw [Game.coe_succProbability, NNReal.coe_zero] at hf
-    simp [hf]
-  · rw [PMF.mem_support_iff, not_not] at ha
-    simp [ha]
-
 /-- Whether `pushCorruptCommitterEnv` is still before the opening phase (`.start`,
 `.afterDeliverCommit`, or `.afterRecQuery`). -/
-@[expose] def commEnvBeforeOpen {St : Type} : CommEnvState St → Bool
+private def commEnvBeforeOpen {St : Type} : CommEnvState St → Bool
   | .start | .afterDeliverCommit _ _ | .afterRecQuery _ _ => true
   | _ => false
 
@@ -107,7 +64,7 @@ private theorem mem_support_close_sample_pure {α : Type} {a x : α}
 
 /-- Once `fcom` at `C = {0}` is active on bit `bStar`, every network query preserves the locked
 bit `bStar`. -/
-theorem fcom_active_step_preserves (κ : ℕ) (bStar : Bool) (phase : CommitmentPhase)
+private theorem fcom_active_step_preserves (κ : ℕ) (bStar : Bool) (phase : CommitmentPhase)
     (q : UC.RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
     (x : UC.RoutedNetR CommitmentOutput (Option CommitmentOutput) × CommitmentState)
     (hx : x ∈ (Machine.closeProgram
@@ -131,7 +88,7 @@ theorem fcom_active_step_preserves (κ : ℕ) (bStar : Bool) (phase : Commitment
 
 /-- Once `fcom` at `C = {0}` is active on bit `bStar`, every party query preserves `bStar` and can
 never emit `some (.opened (!bStar))`. -/
-theorem fcom_active_party_preserves (κ : ℕ) (bStar : Bool) (phase : CommitmentPhase)
+private theorem fcom_active_party_preserves (κ : ℕ) (bStar : Bool) (phase : CommitmentPhase)
     (i : Fin 2) (y : CommitmentInput)
     (x : Option CommitmentOutput × CommitmentState)
     (hx : x ∈ (Machine.closeProgram
@@ -148,7 +105,7 @@ theorem fcom_active_party_preserves (κ : ℕ) (bStar : Bool) (phase : Commitmen
 
 /-- Any party query on `fcom` at `C = {0}` returning `some .receipt` leaves `fcom` in an active
 state locked to a single bit `bStar`. -/
-theorem fcom_receipt_implies_active (κ : ℕ) (sP : CommitmentState)
+private theorem fcom_receipt_implies_active (κ : ℕ) (sP : CommitmentState)
     (i : Fin 2) (y : CommitmentInput)
     (x : Option CommitmentOutput × CommitmentState)
     (hx : x ∈ (Machine.closeProgram
@@ -267,8 +224,8 @@ private theorem lockedPostInv_step
   unfold step at hst
   cases h0 : ts.output with
   | some _ =>
-    simp only [h0, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hst
-    rcases hst with ⟨rfl, rfl⟩
+    simp only [h0, ProbComp.eval_pure] at hst
+    supp_cases hst
     exact ⟨ho, hact, hpost, htok⟩
   | none =>
     cases h1 : ts.token with
@@ -278,14 +235,16 @@ private theorem lockedPostInv_step
       obtain ⟨hne, hpost'⟩ := pushCommEnv_afterReceipt_step S₁ bStar κ d st.env hpost
         (fun h => htok (h1 ▸ congrArg ActiveToken.env h)) hhand
       cases o with
-      | emit p _ => exact ⟨by cases p <;> simp [SchedulerState.stepEnv, ho], hact, hpost',
+      | emit p _ =>
+        exact ⟨by cases p <;> simp [SchedulerState.stepEnv, ho], hact, hpost',
           by cases p <;> simp [SchedulerState.stepEnv, execSystem, pushWiring, ActiveToken.ofDest]⟩
-      | decide _ => exact ⟨by simpa [SchedulerState.stepEnv] using hne, hact, hpost',
+      | decide _ =>
+        exact ⟨by simpa [SchedulerState.stepEnv] using hne, hact, hpost',
           by simpa [SchedulerState.stepEnv] using htok⟩
     | node i inp =>
       by_cases hh : i ∈ ts.halted
-      · simp only [h0, h1, hh, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hst
-        rcases hst with ⟨rfl, rfl⟩
+      · simp only [h0, h1, hh, ↓reduceIte, ProbComp.eval_pure] at hst
+        supp_cases hst
         exact ⟨by simp, hact, hpost, by simp⟩
       · simp only [h0, h1, hh, ↓reduceIte] at hst
         supp_cases hst with ⟨⟨o, s'⟩, hhand, rfl, rfl⟩
@@ -317,7 +276,7 @@ private theorem lockedPostInv_step
 
 /-- Once `fcom` at `C = {0}` is active on `bStar` and `pushCorruptCommitterEnv S₁ (!bStar)` is
 past receipt, the probability of deciding `true` is `0` for every adversary `S₀` and fuel. -/
-theorem eval_runFrom_pushCommitter_locked_not
+private theorem eval_runFrom_pushCommitter_locked_not
     (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (S₀ : PushCommitmentSim CommitMsg OpenMsg)
     (bStar : Bool) (κ : ℕ) :
     ∀ (fuel : ℕ) (ts : SchedulerState _ _)
@@ -339,7 +298,7 @@ theorem eval_runFrom_pushCommitter_locked_not
   | succ fuel ih =>
     intro ts st ho hact hpost htok
     rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind]
-    refine succProb_bind_eq_zero _ _ fun x hx => ?_
+    refine Game.succProbability_bind_eq_of_support _ fun x hx => ?_
     obtain ⟨h1, h2, h3, h4⟩ := lockedPostInv_step S₁ S₀ bStar κ ho hact hpost htok hx
     exact ih x.1 x.2 h1 h2 h3 h4
 
@@ -356,23 +315,17 @@ private theorem commTrigger_zero
       fun y => y.1.output.getD false) = 0 := by
   have hb' : b = !bStar := by cases b <;> cases bStar <;> simp_all
   subst hb'
-  let SB := execSystem (ucProtoComp fcom.toProtocol κ {0}) (S₀ κ)
-    (pushCorruptCommitterEnv S₁ (!bStar) κ)
-  rw [runFrom_succ_env SB fuel ho htok,
-    show SB.env.handle (.deliver ⟨PushEnvIn.partyReply, some .receipt⟩)
-      (.afterRecQuery st₁ recDel₁) = simOpen S₁ (!bStar) κ st₁ recDel₁ >>= fun r₂ => match r₂ with
-        | .inr (.openMsg (some o)) =>
-          pure (.emit .advQuery (.inr (.deliverOpen o)), .afterDeliverOpen)
-        | _ => pure (.decide false, .done) from rfl,
-    ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_bind, PMF.bind_bind]
-  refine succProb_bind_eq_zero _ _ fun r₂ _ => ?_
+  rw [runFrom_succ_env _ fuel ho htok]
+  dsimp only [execSystem, pushCorruptCommitterEnv]
+  rw [ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_bind, PMF.bind_bind]
+  refine Game.succProbability_bind_eq_of_support _ fun r₂ _ => ?_
   rcases r₂ with _ | ⟨_ | (_ | o) | _⟩ <;> simp only [ProbComp.eval_pure, PMF.pure_bind]
   case inr.openMsg.some =>
     exact eval_runFrom_pushCommitter_locked_not S₁ S₀ bStar κ fuel _ _
       (by simp [SchedulerState.stepEnv, ho]) ⟨phase, rfl⟩ rfl
-      (by simp [SchedulerState.stepEnv, SB, execSystem, pushWiring, ActiveToken.ofDest])
+      (by simp [SchedulerState.stepEnv, pushWiring, ActiveToken.ofDest])
   all_goals
-    rw [runFrom_of_output_isSome SB fuel (by simp [SchedulerState.stepEnv]),
+    rw [runFrom_of_output_isSome _ fuel (by simp [SchedulerState.stepEnv]),
       ProbComp.eval_pure, PMF.pure_map]
     simp [SchedulerState.stepEnv, Game.succProbability_pure_false]
 
@@ -452,9 +405,7 @@ private theorem commStep_proj_eq
     · simp only [step, ho, htok, hh, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, commStepProj]
       rfl
     · simp only [step, ho, htok, hh, ↓reduceIte, ProbComp.eval_bind, PMF.map_bind]
-      exact congrArg _ (funext fun ⟨_, _⟩ => by
-        rw [ProbComp.eval_pure, PMF.pure_map, ProbComp.eval_pure, PMF.pure_map]
-        rfl)
+      exact congrArg _ (funext fun ⟨_, _⟩ => by simp [ProbComp.eval_pure, PMF.pure_map]; rfl)
 
 private theorem pushCommitter_beforeOpen_step
     (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (S₀ : PushCommitmentSim CommitMsg OpenMsg)
@@ -480,8 +431,8 @@ private theorem pushCommitter_beforeOpen_step
   | node i inp =>
     rw [htok] at hst
     by_cases hh : i ∈ ts.halted
-    · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hst
-      rcases hst with ⟨rfl, rfl⟩
+    · simp only [hh, ↓reduceIte, ProbComp.eval_pure] at hst
+      supp_cases hst
       exact Or.inl ⟨rfl, hbef, by simp [FcomReceiptLocked]⟩
     · simp only [hh, ↓reduceIte] at hst
       supp_cases hst with ⟨⟨o, _⟩, hhand, rfl, rfl⟩
@@ -534,13 +485,13 @@ private theorem succProb_pushCommitter_add_le_one_aux
         runFrom_succ_commProj S₁ S₀ κ fuel ts sA sP sE true,
         ← commStep_proj_eq S₁ S₀ κ ts sA sP sE ho hbef fun st₁ rd hs ht =>
           htrig ⟨st₁, rd, hs, ht⟩]
-      refine succProb_bind_add_le_one _ _ _ fun ⟨ts', e', a', p'⟩ hmem => ?_
+      refine Game.succProbability_bind_add_le_of_support _ _ _ fun ⟨ts', e', a', p'⟩ hmem => ?_
       obtain ⟨⟨ts₁, st₁⟩, hst, hproj⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
       obtain ⟨rfl, rfl, rfl, rfl⟩ : ts₁ = ts' ∧ st₁.env = e' ∧ st₁.node .adv = a' ∧
           st₁.node .proto = p' := by simpa [commStepProj] using hproj
       rcases pushCommitter_beforeOpen_step S₁ S₀ κ ho hbef
         (fun st₁ rd hs ht => htrig ⟨st₁, rd, hs, ht⟩) hst with ⟨h0, hbef', hlock'⟩ | hfalse
-      · exact ih ts₁ (st₁.node .adv) (st₁.node .proto) st₁.env h0 hbef' hlock'
+      · exact ih ts₁ _ _ _ h0 hbef' hlock'
       · rw [runFrom_of_output_isSome _ fuel (by simp [hfalse]),
           runFrom_of_output_isSome _ fuel (by simp [hfalse])]
         simp [hfalse, PMF.pure_map, Game.succProbability_pure_false]
@@ -559,7 +510,7 @@ theorem succProbability_pushExec_fcom_pushCorruptCommitterEnv_add_le_one
   rw [eval_pushExec_ucPush_eq_bind, eval_pushExec_ucPush_eq_bind]
   simp only [pushCorruptCommitterEnv, fcom, fcomVal, IdealFunctionality.toProtocol,
     ProbComp.eval_pure, PMF.pure_bind]
-  exact succProb_bind_add_le_one (S₀ κ).init.eval _ _ fun sA _ =>
+  exact Game.succProbability_bind_add_le_of_support (S₀ κ).init.eval _ _ fun sA _ =>
     succProb_pushCommitter_add_le_one_aux S₁ S₀ κ fuel (SchedulerState.initial z) sA .idle .start
       rfl rfl (fun h => by simp [SchedulerState.initial] at h)
 
