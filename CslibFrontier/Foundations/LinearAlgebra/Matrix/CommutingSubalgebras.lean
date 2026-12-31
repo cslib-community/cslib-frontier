@@ -343,7 +343,7 @@ private lemma schur_local_nilpotent_finrank_le {K : Type u} {V : Type v} [Field 
     eq_bot_iff.mpr fun (N : 𝒩.restrictScalars K) hN =>
       (Submodule.mem_bot K).mpr <| Subtype.ext <| Subtype.ext <| LinearMap.ext fun x =>
         show N.val • x = 0 from Submodule.span_induction (s := Set.range v)
-          (p := fun y _ => N.val • y = 0)
+          (motive := fun y _ => N.val • y = 0)
           (fun _ ⟨i, hi⟩ => hi ▸ congrArg Subtype.val (congrFun (LinearMap.mem_ker.mp hN) i))
           (smul_zero _) (fun _ _ _ _ ha hb => by rw [smul_add, ha, hb, add_zero])
           (fun _ _ _ ha => by rw [smul_comm, ha, smul_zero]) (hV𝒜_top Submodule.mem_top)

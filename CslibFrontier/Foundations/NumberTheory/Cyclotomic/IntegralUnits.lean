@@ -279,7 +279,7 @@ private theorem isIntegral_of_mem_intZetaSubring (q : ℕ) [NeZero q] {x : Cyclo
 private theorem exists_pow_mul_mem_intZetaSubring (q : ℕ) [NeZero q] (x : integralUnitsRing q) :
     ∃ m : ℕ, (q : CyclotomicField q ℚ) ^ m * (x : CyclotomicField q ℚ) ∈ intZetaSubring q := by
   refine Subring.closure_induction
-    (p := fun y _ => ∃ m : ℕ, (q : CyclotomicField q ℚ) ^ m * y ∈ intZetaSubring q)
+    (motive := fun y _ => ∃ m : ℕ, (q : CyclotomicField q ℚ) ^ m * y ∈ intZetaSubring q)
     ?_ ⟨0, by simp⟩ ⟨0, by simp⟩ ?_ ?_ ?_ x.property
   · rintro y (rfl | rfl)
     · refine ⟨1, ?_⟩

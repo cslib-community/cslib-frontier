@@ -148,7 +148,7 @@ private def pthPowerSubfield (F : Type*) [Field F] (p : ℕ) (hp : Nat.Prime p) 
   add_mem' := by
     have : Fact p.Prime := ⟨hp⟩
     rintro _ _ ⟨y₁, rfl⟩ ⟨y₂, rfl⟩
-    exact ⟨y₁ + y₂, add_pow_char y₁ y₂ p⟩
+    exact ⟨y₁ + y₂, add_pow_char p y₁ y₂⟩
   zero_mem' := ⟨0, zero_pow hp.ne_zero⟩
   neg_mem' := by
     rintro _ ⟨y, rfl⟩

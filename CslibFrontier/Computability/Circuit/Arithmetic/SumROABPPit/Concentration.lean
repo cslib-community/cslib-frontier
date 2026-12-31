@@ -96,7 +96,7 @@ theorem IsStronglyConcentrated.map {K L : Type*} [Semiring K] [Semiring L] {σ :
     {n : ℕ} {V W : Type*} [AddCommMonoid V] [Module K V] [AddCommMonoid W] [Module L W]
     {ℓ : ℕ} {f : (Fin n →₀ ℕ) → V} (hf : IsStronglyConcentrated K ℓ f) (T : V →ₛₗ[σ] W) :
     IsStronglyConcentrated L ℓ (fun m => T (f m)) := fun m => by
-  refine Submodule.span_induction (p := fun x _ => T x ∈ _) ?_
+  refine Submodule.span_induction (motive := fun x _ => T x ∈ _) ?_
     (by rw [map_zero]; exact Submodule.zero_mem _)
     (fun _ _ _ _ hx hy => by rw [map_add]; exact Submodule.add_mem _ hx hy)
     (fun r _ _ hx => by rw [map_smulₛₗ]; exact Submodule.smul_mem _ _ hx) (hf m)

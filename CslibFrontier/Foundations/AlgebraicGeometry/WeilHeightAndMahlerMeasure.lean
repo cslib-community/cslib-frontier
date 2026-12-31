@@ -893,7 +893,7 @@ private lemma gaussNorm_splitting_eq_one {L : Type*} [Field L] [NumberField L]
       (m.map fun r => Polynomial.X - Polynomial.C r).prod.gaussNorm w.val 1 =
         (m.map fun r => max (w r) 1).prod := by
     induction m using Multiset.induction_on with
-    | empty =>
+    | zero =>
       rw [Multiset.map_zero, Multiset.prod_zero, ← Polynomial.C_1, Polynomial.gaussNorm_C]
       simp
     | @cons r m ih =>

@@ -876,7 +876,7 @@ private theorem mvPolynomial_catenary_aux {K : Type u} [Field K] :
       have hmem_prime : ∃ f ∈ factors, f ∈ P := by
         clear hu hgP hg_ne hg_not_unit g u
         induction factors using Multiset.induction_on with
-        | empty =>
+        | zero =>
           simp only [Multiset.prod_zero] at hprod_mem
           exact absurd (Ideal.eq_top_of_isUnit_mem P hprod_mem isUnit_one) hP.ne_top
         | cons a s ih =>

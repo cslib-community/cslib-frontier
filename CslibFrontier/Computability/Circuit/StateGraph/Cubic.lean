@@ -48,7 +48,7 @@ private def total : F →ₗ[Bool] Bool := face false + face true
 private theorem total_mul {f g : F} (hf : f ∈ Submodule.span Bool A)
     (hg : g ∈ Submodule.span Bool A) : total (f * g) = 0 := by
   induction hf, hg using Submodule.span_induction₂ with
-  | mem_mem x y hx hy =>
+  | mem x y hx hy =>
     rcases hx with rfl | ⟨i, rfl⟩ <;> rcases hy with rfl | ⟨j, rfl⟩
     · rfl
     · fin_cases j <;> rfl

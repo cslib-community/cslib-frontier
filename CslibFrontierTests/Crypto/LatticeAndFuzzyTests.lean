@@ -1614,7 +1614,8 @@ private theorem norm_gs_mat2 : ∀ j : Fin 2, ‖gramSchmidt ℝ (intCol mat2) j
         rw [heq]
         exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, by decide, rfl⟩)
       · rw [Submodule.mem_orthogonal]
-        refine fun x hx => Submodule.span_induction (p := fun y _ => inner ℝ y e1 = 0) ?_ (by simp)
+        refine fun x hx => Submodule.span_induction (motive := fun y _ => inner ℝ y e1 = 0)
+          ?_ (by simp)
           (fun _ _ _ _ ha hb => by rw [inner_add_left, ha, hb, add_zero])
           (fun a _ _ hy => by rw [inner_smul_left, hy, mul_zero]) hx
         rintro _ ⟨i, hi, rfl⟩
