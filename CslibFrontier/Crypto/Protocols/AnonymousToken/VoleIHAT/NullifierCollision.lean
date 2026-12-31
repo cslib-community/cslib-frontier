@@ -52,7 +52,7 @@ threshold (`κ ≥ 192`, matching `vole-mole-rs`'s `R_BYTES = 24`):
   2. General upper bound is `(2^κ)⁻¹ + (2^192)⁻¹`.
   3. When `192 ≤ κ` (matching `vole-mole-rs`'s `R_BYTES = 24`, `κ = 192`), the bound `≤ 2^{-191}`
      holds.
-  4. When `1 ≤ κ ≤ 191` (in particular `128 ≤ κ ≤ 191`), the exact probability strictly exceeds
+  4. When `κ ≤ 191` (in particular `κ = 128`), the exact probability strictly exceeds
      `2^{-191}`; at `κ = 128` it strictly exceeds `2^{-128}` (`2^63` times larger than `2^{-191}`).
 
 ## Main definitions
@@ -336,10 +336,6 @@ under `Keccak-p[800, 12]` truncated to `192` bits (`608`-bit tail):
 @[expose] noncomputable def voleIhatNullifierCollisionProb (κ : ℕ) : ℝ :=
   idealPermNullifierCollisionFormula (2 ^ κ) (2 ^ 608) (2 ^ 800)
 
-private lemma two_le_two_pow_pos {n : ℕ} (hn : 1 ≤ n) : 2 ≤ 2 ^ n := by
-  have h := Nat.pow_le_pow_right (n := 2) (by decide) hn
-  rwa [pow_one] at h
-
 private lemma one_lt_two_pow_pos {n : ℕ} (hn : 0 < n) : 1 < 2 ^ n :=
   Nat.one_lt_pow hn.ne' (by decide)
 
@@ -364,7 +360,8 @@ theorem voleIhatNullifierCollision_exact (κ : ℕ)
       voleIhatNullifierCollisionProb κ := by
   have h2 : 2 ≤ Fintype.card (FixedBytes 100) := by
     rw [FixedBytes.card]
-    exact two_le_two_pow_pos (show 1 ≤ 800 by decide)
+    simpa only [pow_one] using
+      Nat.pow_le_pow_right (n := 2) (by decide) (show 1 ≤ 8 * 100 by decide)
   rw [idealPermNullifierCollision_eq ihatDeriveOutputEquiv encode henc h2,
     voleIhatNullifierCollisionProb]
   have hK : Fintype.card (Fin κ → Bool) = 2 ^ κ := by
@@ -407,29 +404,33 @@ theorem voleIhatNullifierCollision_le_of_ge_192 {κ : ℕ} (hκ : 192 ≤ κ) :
     ring
   linarith
 
-/-- **Refutation for `1 ≤ κ ≤ 191` (in particular `128 ≤ κ ≤ 191`):**
-for every `1 ≤ κ ≤ 191`, the exact ideal-permutation nullifier-collision probability strictly
-exceeds `2^{-191}`. -/
-theorem voleIhatNullifierCollision_gt_inv_pow_191 {κ : ℕ} (hlo : 1 ≤ κ) (hhi : κ ≤ 191) :
+/-- **Refutation for `κ ≤ 191` (in particular `κ = 128`):**
+for every `κ ≤ 191`, the exact ideal-permutation nullifier-collision probability strictly exceeds
+`2^{-191}`. -/
+theorem voleIhatNullifierCollision_gt_inv_pow_191 {κ : ℕ} (hhi : κ ≤ 191) :
     ((2 : ℝ) ^ 191)⁻¹ < voleIhatNullifierCollisionProb κ := by
-  unfold voleIhatNullifierCollisionProb idealPermNullifierCollisionFormula
-  have hge : ((2 : ℝ) ^ 191)⁻¹ ≤ ((2 : ℝ) ^ κ)⁻¹ :=
-    inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) hhi)
-  have hlt1 : ((2 : ℝ) ^ κ)⁻¹ < 1 := by
-    have hgt1 : (1 : ℝ) < (2 : ℝ) ^ κ := by
-      have : (2 : ℝ) ^ 1 ≤ (2 : ℝ) ^ κ := pow_le_pow_right₀ (by norm_num) hlo
-      linarith
-    exact inv_lt_one_of_one_lt₀ hgt1
-  have hterm_pos :
-      0 < (1 - ((2 : ℝ) ^ κ)⁻¹) * ((2 ^ 608 - 1 : ℕ) : ℝ) / ((2 ^ 800 - 1 : ℕ) : ℝ) := by
-    have h1 : 0 < 1 - ((2 : ℝ) ^ κ)⁻¹ := sub_pos.mpr hlt1
-    have h2 : (0 : ℝ) < ((2 ^ 608 - 1 : ℕ) : ℝ) :=
-      Nat.cast_pos.mpr (Nat.sub_pos_of_lt (one_lt_two_pow_pos (by decide)))
-    have h3 : (0 : ℝ) < ((2 ^ 800 - 1 : ℕ) : ℝ) :=
-      Nat.cast_pos.mpr (Nat.sub_pos_of_lt (one_lt_two_pow_pos (by decide)))
-    positivity
-  rw [Nat.cast_pow, Nat.cast_ofNat]
-  linarith
+  rcases Nat.eq_zero_or_pos κ with rfl | hlo
+  · unfold voleIhatNullifierCollisionProb idealPermNullifierCollisionFormula
+    simp only [pow_zero, Nat.cast_one, inv_one, sub_self, zero_mul, zero_div, add_zero]
+    exact inv_lt_one_of_one_lt₀ (one_lt_pow₀ (by norm_num) (by decide))
+  · unfold voleIhatNullifierCollisionProb idealPermNullifierCollisionFormula
+    have hge : ((2 : ℝ) ^ 191)⁻¹ ≤ ((2 : ℝ) ^ κ)⁻¹ :=
+      inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) hhi)
+    have hlt1 : ((2 : ℝ) ^ κ)⁻¹ < 1 := by
+      have hgt1 : (1 : ℝ) < (2 : ℝ) ^ κ := by
+        have : (2 : ℝ) ^ 1 ≤ (2 : ℝ) ^ κ := pow_le_pow_right₀ (by norm_num) hlo
+        linarith
+      exact inv_lt_one_of_one_lt₀ hgt1
+    have hterm_pos :
+        0 < (1 - ((2 : ℝ) ^ κ)⁻¹) * ((2 ^ 608 - 1 : ℕ) : ℝ) / ((2 ^ 800 - 1 : ℕ) : ℝ) := by
+      have h1 : 0 < 1 - ((2 : ℝ) ^ κ)⁻¹ := sub_pos.mpr hlt1
+      have h2 : (0 : ℝ) < ((2 ^ 608 - 1 : ℕ) : ℝ) :=
+        Nat.cast_pos.mpr (Nat.sub_pos_of_lt (one_lt_two_pow_pos (by decide)))
+      have h3 : (0 : ℝ) < ((2 ^ 800 - 1 : ℕ) : ℝ) :=
+        Nat.cast_pos.mpr (Nat.sub_pos_of_lt (one_lt_two_pow_pos (by decide)))
+      positivity
+    rw [Nat.cast_pow, Nat.cast_ofNat]
+    linarith
 
 /-- Concrete `κ = 128` witness: the exact nullifier-collision probability strictly exceeds
 `2^{-128} = 2^{63} * 2^{-191}`. -/

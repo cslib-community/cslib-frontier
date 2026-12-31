@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Experiment
-public import CslibFrontier.Crypto.Game.HiddenBit
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IHAT
-public import CslibFrontier.Foundations.Data.List.FindLastMatchIdx
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 
 /-!
@@ -21,13 +19,13 @@ definitions (Definitions 1 to 3) from Jonathan Katz's December 2026 MOLE securit
 proofs draft (with comments from Chris Patton; cf. [VOLEIHAT2026], [VoleMole2026], and Flamini
 et al., `eprint.iacr.org/2026/870`), incorporating two definitional strengthenings:
 
-1. **Syntax (`MultiShowTypes`, `MultiShowScheme`, `validPolicyList`, `findIssuer`):**
+1. **Syntax (`MultiShowTypes`, `MultiShowScheme`, `validPolicyList`):**
    * Models `KeyGen`, `Request`, `Issue`, `Finalize`, `Redeem`, `Vrfy`, and nullifier function `F`.
    * Aligns with `vole-mole-rs`'s compact `Endorsement` omitting `(pk, ctx_iss)`: `redeem` takes
      `ctx_iss` explicitly alongside `(end, P, ctx_red, chal, B, ctr)` so an endorsement storing
-     only `(key, salt, s)` discovers its issuer index dynamically via `findIssuer` (modeling
-     `AnchorSet::find_issuer`), while an endorsement storing `(pk, ctx_iss)` is equally
-     representable.
+     only `(key, salt, s)` discovers its issuer index dynamically via
+     `Cslib.ForMathlib.List.findLastMatchIdx?` (modeling `AnchorSet::find_issuer`), while an
+     endorsement storing `(pk, ctx_iss)` is equally representable.
    * Captures concrete wire limits via optional `maxShowsCap` and `maxAnchorsCap`.
 2. **Definition 1 with Malicious-Anchor Completeness (`HonestComplete`,
    `MaliciousAnchorComplete`, `Def1Complete`):**
@@ -36,7 +34,7 @@ et al., `eprint.iacr.org/2026/870`), incorporating two definitional strengthenin
      adversarially chosen valid `pk` and singleton policy list `P = [pk]`, `finalize st resp =
      some e` implies redemption succeeds and outputs `F key ctx_red ctr` except with error at most
      `ε_comp`.
-3. **Definition 2 with Honest-Nullifier Non-Malleability (`def2ExpWeak`, `def2ExpStrong`,
+3. **Definition 2 with Honest-Nullifier Non-Malleability (`def2WeakGame`, `def2StrongGame`,
    `HasInjectiveMatch`, `HasHonestNullifierReuse`):**
    * Implements the multi-oracle experiment (`OKeyGen`, `OIssue`, `OHonestIssue`, `OHonestRedeem`)
      recording honest anchor keys, adversarial issuances `(pk*_j, ctx_iss*_j)`, honest
@@ -45,17 +43,16 @@ et al., `eprint.iacr.org/2026/870`), incorporating two definitional strengthenin
      strengthened win predicate (`def2AcceptStrong`: Conditions 1 to 3 plus immediate win whenever
      any output tuple reuses an honest nullifier from `Q`, closing honest-nullifier hijacking when
      `ℓ ≥ 1`).
-4. **Definition 3 (`def3World`, `def3Experiment`):**
+4. **Definition 3 (`def3WorldGame`):**
    * Implements the malicious-anchor two-client anonymity experiment (`ctx_iss`, `Request_0/1`,
      `Finalize_0/1`, `Redeem_0/1`, ordered left/right challenge pair `(Redeem_b, Redeem_{1-b})` or
      `⊥` when `⊥ ∈ {end_0, end_1}`, post-challenge queries subject to counter freshness, and
-     canonical left-vs-right `Experiment.advantage` and bit-guessing `Game.guessingAdvantage`).
+     canonical left-vs-right `Experiment.advantage` via `def3WorldGame`).
 
 ## Main definitions
 
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowTypes`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.validPolicyList`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.findIssuer`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme`.
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme.HonestComplete`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.MultiShowScheme.MaliciousAnchorComplete`,
@@ -63,31 +60,26 @@ et al., `eprint.iacr.org/2026/870`), incorporating two definitional strengthenin
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.Def2Query`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.Def2State`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.Def2Tuple`,
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.Def2HonestRedeemEntry.matchesTuple`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.HasInjectiveMatch`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.HasHonestNullifierReuse`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.def2AcceptWeak`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.def2AcceptStrong`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.def2ExpWeak`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.def2ExpStrong`.
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.def2WeakGame`,
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.def2StrongGame`.
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.Def3Query`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.Def3State`,
   `Cslib.Crypto.AnonymousToken.VoleIHAT.def3Oracle`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.def3World`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.def3Experiment`.
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.def3WorldGame`.
 
 ## Main results
 
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.validPolicyList_iff`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.validPolicyList_singleton`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.findIssuer_eq_some_iff`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.exists_findIssuer_eq_some_of_mem`: characterizations of
-  policy validation and dynamic issuer discovery.
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.validPolicyList_singleton`: characterizations of policy
+  validation.
 * `Cslib.Crypto.AnonymousToken.VoleIHAT.def2AcceptWeak_imp_strong`,
-  `Cslib.Crypto.AnonymousToken.VoleIHAT.succProbability_def2ExpWeak_le_strong`: strengthened
+  `Cslib.Crypto.AnonymousToken.VoleIHAT.succProbability_def2WeakGame_le_strong`: strengthened
   Definition 2 unforgeability dominates the original Definition 2 experiment pointwise.
-* `Cslib.Crypto.AnonymousToken.VoleIHAT.advantage_def3World_eq_two_mul_guessingAdvantage`: exact
-  factor-of-2 relation between left-vs-right `def3World` `Experiment.advantage` and bit-guessing
-  `Game.guessingAdvantage` on `def3Experiment`.
 -/
 
 @[expose] public section
@@ -165,34 +157,12 @@ theorem validPolicyList_iff {PK : Type} [DecidableEq PK]
   rw [validPolicyList_iff]
   simp
 
-/-- Dynamic issuer discovery modeling `vole-mole-rs`'s `AnchorSet::find_issuer`: scans the ordered
-policy list `P` via `Cslib.ForMathlib.List.findLastMatchIdx?` to locate an index whose public key
-satisfies the verification predicate `matchesPK`. -/
-def findIssuer {PK : Type} (matchesPK : PK → Bool) (P : List PK) : Option ℕ :=
-  Cslib.ForMathlib.List.findLastMatchIdx? matchesPK P
-
-/-- Exact characterization of `findIssuer matchesPK P = some i`. -/
-theorem findIssuer_eq_some_iff {PK : Type} {matchesPK : PK → Bool} {P : List PK} {i : ℕ} :
-    findIssuer matchesPK P = some i ↔
-      ∃ hi : i < P.length, matchesPK P[i] = true ∧
-        ∀ (j : ℕ) (hj : j < P.length), i < j → matchesPK P[j] = false :=
-  Cslib.ForMathlib.List.findLastMatchIdx?_eq_some_iff
-
-/-- Whenever some `pk ∈ P` satisfies `matchesPK pk = true`, `findIssuer` returns `some i` with
-`i < P.length` and `matchesPK P[i] = true`. -/
-theorem exists_findIssuer_eq_some_of_mem {PK : Type} {matchesPK : PK → Bool} {P : List PK}
-    {pk : PK} (hmem : pk ∈ P) (hmatch : matchesPK pk = true) :
-    ∃ i, findIssuer matchesPK P = some i ∧
-      ∃ hi : i < P.length, matchesPK P[i] = true := by
-  obtain ⟨i, hi⟩ := Cslib.ForMathlib.List.exists_findLastMatchIdx?_eq_some_of_mem hmem hmatch
-  obtain ⟨hlt, hm, _⟩ := findIssuer_eq_some_iff.mp hi
-  exact ⟨i, hi, hlt, hm⟩
-
 /-! ### Unified IHAT scheme syntax (Definition 1) -/
 
 /-- Unified multi-show IHAT scheme (aligned with `vole-mole-rs`):
 * `redeem` takes `ctxIss` explicitly alongside `(end, P, ctxRed, chal, B, ctr)` so `Endorsement`
-  can omit `(pk, ctx_iss)` and discover the issuer index dynamically via `findIssuer`.
+  can omit `(pk, ctx_iss)` and discover the issuer index dynamically via
+  `Cslib.ForMathlib.List.findLastMatchIdx?`.
 * `maxShowsCap` and `maxAnchorsCap` capture concrete wire limits (`B ≤ 2^{16} - 1`,
   `|P| ≤ 2^{32} - 1` or `2^{30}`). -/
 structure MultiShowScheme (T : MultiShowTypes) where
@@ -329,8 +299,6 @@ variable {T : MultiShowTypes}
 
 /-- Record of an adversarial issuance call `OIssue(i, ctxIss, req)` (indexed `0 .. ℓ - 1`). -/
 structure Def2IssueRecord (T : MultiShowTypes) where
-  /-- Anchor index `i < η` queried. -/
-  anchorIdx : ℕ
   /-- Public key `pk*_j := pk_i` of the queried anchor. -/
   pk : T.PK
   /-- Issuance context `ctx_iss*_j := ctxIss`. -/
@@ -338,8 +306,6 @@ structure Def2IssueRecord (T : MultiShowTypes) where
 
 /-- Record of an honest-client issuance call `OHonestIssue(i, ctxIss)` (indexed `0 .. ζ - 1`). -/
 structure Def2HonestRecord (T : MultiShowTypes) where
-  /-- Anchor index `i < η`. -/
-  anchorIdx : ℕ
   /-- Public key `pk^hon_h := pk_i`. -/
   pk : T.PK
   /-- Issuance context `ctx_iss^hon_h := ctxIss`. -/
@@ -410,11 +376,9 @@ structure Def2State (T : MultiShowTypes) where
   honest : List (Def2HonestRecord T)
   /-- Honest redemption log `Q`. -/
   honestLog : List (Def2HonestRedeemEntry T)
-  /-- Event `¬ I`: whether any `OHonestIssue` call produced `end = none`. -/
-  honestIssueFailed : Bool
 
 /-- Initial empty Definition 2 state. -/
-def Def2State.init : Def2State T := ⟨[], [], [], [], false⟩
+def Def2State.init : Def2State T := ⟨[], [], [], []⟩
 
 /-- Stateful oracle handler for Definition 2. -/
 def def2Oracle [DecidableEq T.PK] (S : MultiShowScheme T) (q : Def2Query T) :
@@ -428,17 +392,14 @@ def def2Oracle [DecidableEq T.PK] (S : MultiShowScheme T) (q : Def2Query T) :
     | none => pure (none, st)
     | some kp => do
       let resp? ← S.issue kp.sk ctxIss req
-      return (resp?, { st with issued := st.issued ++ [⟨i, kp.pk, ctxIss⟩] })
+      return (resp?, { st with issued := st.issued ++ [⟨kp.pk, ctxIss⟩] })
   | .honestIssue i ctxIss =>
     match st.keys[i]? with
     | none => pure ((), st)
     | some kp => do
       let key ← S.keySample
       let end? ← S.obtainAndIssue kp.pk kp.sk ctxIss key
-      let failed := st.honestIssueFailed || end?.isNone
-      return ((), { st with
-        honest := st.honest ++ [⟨i, kp.pk, ctxIss, end?⟩]
-        honestIssueFailed := failed })
+      return ((), { st with honest := st.honest ++ [⟨kp.pk, ctxIss, end?⟩] })
   | .honestRedeem h P ctxRed chal B ctr =>
     match st.honest[h]? with
     | none => pure (none, st)
@@ -478,11 +439,19 @@ def HasHonestNullifierReuse
     (honestLog : List (Def2HonestRedeemEntry T)) (nfs : List T.Nullifier) : Prop :=
   ∃ nf ∈ nfs, nf ∈ honestLog.map Def2HonestRedeemEntry.nf
 
+/-- Whether an honest redemption log entry `e ∈ Q` matches `(t, nf)` across all six fields
+`(P, ctx_iss, ctx_red, chal, B, nf)`. -/
+def Def2HonestRedeemEntry.matchesTuple
+    (e : Def2HonestRedeemEntry T) (t : Def2Tuple T) (nf : T.Nullifier) : Prop :=
+  e.policy = t.policy ∧ e.ctxIss = t.ctxIss ∧ e.ctxRed = t.ctxRed ∧
+  e.chal = t.chal ∧ e.bound = t.bound ∧ e.nf = nf
+
 /-- Common Definition 2 preconditions (honest anchor keys + Conditions 1, 2, 3):
 * Every `P_i` consists solely of generated honest anchor keys `⋃_i P_i ⊆ {pk_j}_{j < η}`.
 * Condition 1: Every `π_i` verifies with `nf_i ≠ none`.
 * Condition 2: Tuples sharing `(ctx_iss, ctx_red)` have distinct nullifiers `nf_i ≠ nf_j`.
-* Condition 3: No tuple `(P_i, ctx_iss_i, ctx_red_i, chal_i, B_i, nf_i)` appears in `Q`. -/
+* Condition 3: No tuple `(P_i, ctx_iss_i, ctx_red_i, chal_i, B_i, nf_i)` matches any entry in `Q`.
+-/
 def Def2BaseValid
     (S : MultiShowScheme T) (st : Def2State T) (outs : List (Def2Tuple T))
     (nfs : Fin outs.length → T.Nullifier) : Prop :=
@@ -492,9 +461,7 @@ def Def2BaseValid
       outs[i].bound = some (nfs i)) ∧
   (∀ i j : Fin outs.length, i ≠ j →
     outs[i].ctxIss = outs[j].ctxIss → outs[i].ctxRed = outs[j].ctxRed → nfs i ≠ nfs j) ∧
-  (∀ i : Fin outs.length,
-    ⟨outs[i].policy, outs[i].ctxIss, outs[i].ctxRed, outs[i].chal, outs[i].bound, nfs i⟩ ∉
-      st.honestLog)
+  (∀ i : Fin outs.length, ∀ e ∈ st.honestLog, ¬ e.matchesTuple outs[i] (nfs i))
 
 /-- Original Definition 2 win predicate (Conditions 1 to 4; vulnerable to honest-nullifier
 hijacking when `ℓ ≥ 1`). -/
@@ -525,26 +492,26 @@ theorem def2AcceptWeak_imp_strong
   obtain ⟨nfs, hbase, hno⟩ := h
   exact ⟨nfs, hbase, Or.inr hno⟩
 
-/-- Original Definition 2 unforgeability experiment. -/
-noncomputable def def2ExpWeak [DecidableEq T.PK]
+/-- Original Definition 2 unforgeability game. -/
+noncomputable def def2WeakGame [DecidableEq T.PK]
     (S : MultiShowScheme T) (A : Def2Adversary T) : Experiment := do
   let (outs, st) ← (A.runState (def2Oracle S)).run Def2State.init
   return def2AcceptWeak S st outs
 
-/-- Strengthened Definition 2 unforgeability experiment (closing the `ℓ ≥ 1` honest-nullifier
+/-- Strengthened Definition 2 unforgeability game (closing the `ℓ ≥ 1` honest-nullifier
 hijacking gap). -/
-noncomputable def def2ExpStrong [DecidableEq T.PK]
+noncomputable def def2StrongGame [DecidableEq T.PK]
     (S : MultiShowScheme T) (A : Def2Adversary T) : Experiment := do
   let (outs, st) ← (A.runState (def2Oracle S)).run Def2State.init
   return def2AcceptStrong S st outs
 
 /-- Strengthened Definition 2 security dominates original Definition 2 security pointwise for
 every adversary `A`. -/
-theorem succProbability_def2ExpWeak_le_strong [DecidableEq T.PK]
+theorem succProbability_def2WeakGame_le_strong [DecidableEq T.PK]
     (S : MultiShowScheme T) (A : Def2Adversary T) :
-    Experiment.succProbability (def2ExpWeak S A) ≤
-      Experiment.succProbability (def2ExpStrong S A) := by
-  unfold def2ExpWeak def2ExpStrong Experiment.succProbability Game.succProbability
+    Experiment.succProbability (def2WeakGame S A) ≤
+      Experiment.succProbability (def2StrongGame S A) := by
+  unfold def2WeakGame def2StrongGame Experiment.succProbability Game.succProbability
   have hle :
       (ProbComp.eval (do
         let (outs, st) ← (A.runState (def2Oracle S)).run Def2State.init
@@ -715,24 +682,10 @@ def def3Oracle [DecidableEq T.PK] [DecidableEq T.Context]
         | _, _ => pure (none, st')
     | _, _, _, _, _, _ => pure (none, st)
 
-/-- Fixed-bit Definition 3 experiment outputting the adversary's guess `b'`. -/
-def def3World [DecidableEq T.PK] [DecidableEq T.Context]
+/-- Fixed-bit Definition 3 game outputting the adversary's guess `b'`. -/
+def def3WorldGame [DecidableEq T.PK] [DecidableEq T.Context]
     (S : MultiShowScheme T) (A : Def3Adversary T) (b : Bool) : Experiment :=
   Prod.fst <$> ((A.runState (def3Oracle S b)).run Def3State.init)
-
-/-- Full Definition 3 anonymity experiment: samples uniform `b ← {false, true}`, runs `A` against
-`def3Oracle S b`, and succeeds iff `b' = b`. -/
-noncomputable def def3Experiment [DecidableEq T.PK] [DecidableEq T.Context]
-    (S : MultiShowScheme T) (A : Def3Adversary T) : Experiment :=
-  Experiment.guessBit (def3World S A)
-
-/-- The left-vs-right distinguishing advantage between `def3World S A false` and
-`def3World S A true` equals twice the bit-guessing advantage of `def3Experiment S A`. -/
-theorem advantage_def3World_eq_two_mul_guessingAdvantage [DecidableEq T.PK]
-    [DecidableEq T.Context] (S : MultiShowScheme T) (A : Def3Adversary T) :
-    Experiment.advantage (def3World S A false) (def3World S A true) =
-      2 * Game.guessingAdvantage (ProbComp.eval (def3Experiment S A)) :=
-  Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit (def3World S A)
 
 end Def3
 

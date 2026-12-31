@@ -21,12 +21,17 @@ pairwise domain separation, bidirectional ideal-permutation security bounds, and
 meet-in-the-middle circuit equivalences bridging classical random-oracle VOLE-IHAT proofs (Jonathan
 Katz's December 2026 MOLE security definitions and proofs draft, with comments from Chris Patton;
 cf. [VOLEIHAT2026], [VoleMole2026], and Flamini et al., `eprint.iacr.org/2026/870`) to concrete
-`Keccak-p[800, 12]` sponge instantiations (`R_BYTES = 24`, `κ = 192` bits):
+`Keccak-p[800, 12]` sponge instantiations (`R_BYTES = 24`, `κ = 192` bits).
+
+Layout note: the `8`-byte suffix tags (`"mole\x01c0\x00"`, `"mole\x01t0\x00"`, `"mole\x01d0\x00"`)
+and zero-padding offsets (`0^68`, `0^12`, `0^34`) below model the December 2026 MOLE draft
+layouts, in contrast to `VoleMoleLayout.lean`'s `7`-byte `"mous\x01{c,d}0"` prefix layouts.
 
 1. **`Com(key)` (`voleIhatComState`, `192` variable / `608` fixed bits):**
    * `key : FixedBytes 24` (`κ = 192`), `32`-byte digest (`68`-byte tail `2^{544}`).
    * Valid-state cardinality `|voleIhatComValidSet| = 2^{192}`.
-   * Static hiding: `2 * Q * (2^{-192} + 2^{-544})`.
+   * Real-vs-uniform hiding (`permComHidingWorld voleIhatComPermSpec () A` vs.
+     `permComHidingIdeal voleIhatComPermSpec A`): `Q * (2^{-192} + 2^{-544})`.
    * Collision binding: `((Q_fwd + 2).choose 2 * 2^{544} + Q_inv * 2^{192}) / (2^{800} - Q)`.
 2. **`Tag(c, salt, ctx_iss)` (`voleIhatTagState`, `640` variable / `160` fixed bits):**
    * `c : FixedBytes 32`, `salt : FixedBytes 16`, `ctx_iss : FixedBytes 32` (`80` variable bytes)
@@ -100,7 +105,7 @@ open Cslib.Crypto.AnonymousToken.VoleMole
 open Cslib.Crypto.AnonymousToken.VoleMoleLayout
 open Cslib.Crypto.AnonymousToken.Circuits.Keccak800Mitm
 open Cslib.Crypto.Protocols.Commitment.IdealPerm
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### `100`-byte `Keccak-p[800, 12]` layouts for VOLE-IHAT -/
 
@@ -112,13 +117,6 @@ open scoped NNReal
 
 /-- `8`-byte domain-separation suffix tag for `Derive` (`"mole\x01d0\x00"`). -/
 @[expose] def voleIhatDstDerive : List Byte := [0x6d, 0x6f, 0x6c, 0x65, 0x01, 0x64, 0x30, 0x00]
-
-private lemma peel_fixedBytes {n : ℕ} (a b : FixedBytes n) (r₁ r₂ : List Byte)
-    (h : a.toList ++ r₁ = b.toList ++ r₂) : a = b ∧ r₁ = r₂ := by
-  have hlen : a.toList.length = b.toList.length :=
-    (FixedBytes.length_toList a).trans (FixedBytes.length_toList b).symm
-  obtain ⟨h1, h2⟩ := List.append_inj h hlen
-  exact ⟨List.ofFn_injective h1, h2⟩
 
 /-- `100`-byte `KP800` input state for `Com(key)` with `24`-byte (`192`-bit) key (`R_BYTES = 24`):
 `key (24 B) || 0^68 || voleIhatDstCom (8 B)` (`192` variable / `608` fixed bits). -/
@@ -177,16 +175,16 @@ theorem voleIhatComState_injective : Function.Injective voleIhatComState := by
   intro k₁ k₂ h
   have hlist := congrArg FixedBytes.toList h
   simp only [voleIhatComState, FixedBytes.toList_ofListExact, List.append_assoc] at hlist
-  exact (peel_fixedBytes k₁ k₂ _ _ hlist).1
+  exact (fixedBytes_append_inj k₁ k₂ _ _ hlist).1
 
 /-- `voleIhatTagState` is injective on `(c, salt, ctx_iss)`. -/
 theorem voleIhatTagState_injective : Function.Injective voleIhatTagState := by
   rintro ⟨c₁, s₁, x₁⟩ ⟨c₂, s₂, x₂⟩ h
   have hlist := congrArg FixedBytes.toList h
   simp only [voleIhatTagState, FixedBytes.toList_ofListExact, List.append_assoc] at hlist
-  obtain ⟨rfl, hlist₁⟩ := peel_fixedBytes c₁ c₂ _ _ hlist
-  obtain ⟨rfl, hlist₂⟩ := peel_fixedBytes s₁ s₂ _ _ hlist₁
-  obtain ⟨rfl, _⟩ := peel_fixedBytes x₁ x₂ _ _ hlist₂
+  obtain ⟨rfl, hlist₁⟩ := fixedBytes_append_inj c₁ c₂ _ _ hlist
+  obtain ⟨rfl, hlist₂⟩ := fixedBytes_append_inj s₁ s₂ _ _ hlist₁
+  obtain ⟨rfl, _⟩ := fixedBytes_append_inj x₁ x₂ _ _ hlist₂
   rfl
 
 /-- `voleIhatDeriveState` is injective on `(key, ctx_red, ctr)`. -/
@@ -194,9 +192,9 @@ theorem voleIhatDeriveState_injective : Function.Injective voleIhatDeriveState :
   rintro ⟨k₁, c₁, n₁⟩ ⟨k₂, c₂, n₂⟩ h
   have hlist := congrArg FixedBytes.toList h
   simp only [voleIhatDeriveState, FixedBytes.toList_ofListExact, List.append_assoc] at hlist
-  obtain ⟨rfl, hlist₁⟩ := peel_fixedBytes k₁ k₂ _ _ hlist
-  obtain ⟨rfl, hlist₂⟩ := peel_fixedBytes c₁ c₂ _ _ hlist₁
-  obtain ⟨rfl, _⟩ := peel_fixedBytes n₁ n₂ _ _ hlist₂
+  obtain ⟨rfl, hlist₁⟩ := fixedBytes_append_inj k₁ k₂ _ _ hlist
+  obtain ⟨rfl, hlist₂⟩ := fixedBytes_append_inj c₁ c₂ _ _ hlist₁
+  obtain ⟨rfl, _⟩ := fixedBytes_append_inj n₁ n₂ _ _ hlist₂
   rfl
 
 /-- Valid `100`-byte `Com` input states (`|voleIhatComValidSet| = 2^{192}`). -/
@@ -279,68 +277,75 @@ private lemma voleIhatDeriveState_byte97 (inp : VoleIhatDeriveInput) :
   byte97_of_suffix (pre := inp.key.toList ++ inp.ctxRed.toList ++ inp.ctr.toList ++
       List.replicate 34 0) (dst := voleIhatDstDerive) (by simp) _
 
-/-- `voleIhatComValidSet` and `voleIhatTagValidSet` are disjoint (byte `97`: `'c' ≠ 't'`). -/
-theorem disjoint_voleIhatCom_voleIhatTag : Disjoint voleIhatComValidSet voleIhatTagValidSet := by
+private lemma disjoint_validSet_of_byte97 {α β : Type} [Fintype α] [Fintype β]
+    {f : α → FixedBytes 100} {g : β → FixedBytes 100} {b₁ b₂ : Byte}
+    (hf : ∀ a, f a ⟨97, by decide⟩ = b₁) (hg : ∀ b, g b ⟨97, by decide⟩ = b₂) (hne : b₁ ≠ b₂) :
+    Disjoint (Finset.univ.image f) (Finset.univ.image g) := by
   refine Finset.disjoint_left.mpr fun s hs ht => ?_
-  rw [mem_voleIhatComValidSet] at hs
-  rw [mem_voleIhatTagValidSet] at ht
-  rcases hs with ⟨k, hk⟩
-  rcases ht with ⟨inp, hinp⟩
-  have heq : voleIhatComState k = voleIhatTagState inp := hk.trans hinp.symm
-  have h := (voleIhatComState_byte97 k).symm.trans
-    ((congrFun heq ⟨97, by decide⟩).trans (voleIhatTagState_byte97 inp))
-  exact absurd h (by decide)
+  rcases Finset.mem_image.mp hs with ⟨a, _, rfl⟩
+  rcases Finset.mem_image.mp ht with ⟨b, _, hba⟩
+  exact hne ((hf a).symm.trans ((congrFun hba.symm ⟨97, by decide⟩).trans (hg b)))
+
+/-- `voleIhatComValidSet` and `voleIhatTagValidSet` are disjoint (byte `97`: `'c' ≠ 't'`). -/
+theorem disjoint_voleIhatCom_voleIhatTag : Disjoint voleIhatComValidSet voleIhatTagValidSet :=
+  disjoint_validSet_of_byte97 voleIhatComState_byte97 voleIhatTagState_byte97 (by decide)
 
 /-- `voleIhatComValidSet` and `voleIhatDeriveValidSet` are disjoint (byte `97`: `'c' ≠ 'd'`). -/
 theorem disjoint_voleIhatCom_voleIhatDerive :
-    Disjoint voleIhatComValidSet voleIhatDeriveValidSet := by
-  refine Finset.disjoint_left.mpr fun s hs ht => ?_
-  rw [mem_voleIhatComValidSet] at hs
-  rw [mem_voleIhatDeriveValidSet] at ht
-  rcases hs with ⟨k, hk⟩
-  rcases ht with ⟨inp, hinp⟩
-  have heq : voleIhatComState k = voleIhatDeriveState inp := hk.trans hinp.symm
-  have h := (voleIhatComState_byte97 k).symm.trans
-    ((congrFun heq ⟨97, by decide⟩).trans (voleIhatDeriveState_byte97 inp))
-  exact absurd h (by decide)
+    Disjoint voleIhatComValidSet voleIhatDeriveValidSet :=
+  disjoint_validSet_of_byte97 voleIhatComState_byte97 voleIhatDeriveState_byte97 (by decide)
 
 /-- `voleIhatTagValidSet` and `voleIhatDeriveValidSet` are disjoint (byte `97`: `'t' ≠ 'd'`). -/
 theorem disjoint_voleIhatTag_voleIhatDerive :
-    Disjoint voleIhatTagValidSet voleIhatDeriveValidSet := by
-  refine Finset.disjoint_left.mpr fun s hs ht => ?_
-  rw [mem_voleIhatTagValidSet] at hs
-  rw [mem_voleIhatDeriveValidSet] at ht
-  rcases hs with ⟨t, ht'⟩
-  rcases ht with ⟨d, hd⟩
-  have heq : voleIhatTagState t = voleIhatDeriveState d := ht'.trans hd.symm
-  have h := (voleIhatTagState_byte97 t).symm.trans
-    ((congrFun heq ⟨97, by decide⟩).trans (voleIhatDeriveState_byte97 d))
-  exact absurd h (by decide)
+    Disjoint voleIhatTagValidSet voleIhatDeriveValidSet :=
+  disjoint_validSet_of_byte97 voleIhatTagState_byte97 voleIhatDeriveState_byte97 (by decide)
 
 /-! ### Bidirectional ideal-permutation security bounds (including `Tag`'s `~ Q_inv / 2^{160}`) -/
 
-/-- `PermCommitmentSpec` for VOLE-IHAT `Com(key)` (`key : FixedBytes 24`, `32`-byte digest,
-`68`-byte discarded tail). -/
+private lemma card_fixedBytes_eq {n k : ℕ} (h : 8 * n = k) :
+    Fintype.card (FixedBytes n) = 2 ^ k := by
+  rw [FixedBytes.card, h]
+
+/-- `PermCommitmentSpec` for `Com(key)` (`24`-byte key opening, `32`-byte digest, `68`-byte tail)
+instantiated over `Keccak-p[800, 12]` (`FixedBytes 100`). -/
 @[expose] def voleIhatComPermSpec :
     PermCommitmentSpec Unit (FixedBytes 24) (FixedBytes 32) (FixedBytes 68) (FixedBytes 100) where
   stateEquiv := kp800StateSplitEquiv
   encode _ key := voleIhatComState key
-  encode_inj _ _ _ h := voleIhatComState_injective h
+  encode_inj _ := voleIhatComState_injective
 
-/-- Bidirectional ideal-permutation static hiding bound for `Com(key)` (`κ = 192`):
-advantage at most `2 * Q * (2^{-192} + 2^{-544})`. -/
+/-- Bidirectional ideal-permutation real-vs-uniform hiding bound for `Com(key)` (`κ = 192`): any
+`Q`-query adversary making forward and inverse permutation queries distinguishes a real `32`-byte
+commitment `permComHidingWorld voleIhatComPermSpec () A` from an independent uniform `32`-byte
+digest `permComHidingIdeal voleIhatComPermSpec A` with advantage at most
+`Q * (2^{-192} + 2^{-544})`. -/
 theorem voleIhatCom_idealPerm_hiding_le
     (A : FixedBytes 32 → ProbOracleComp (PermOracleSpec (FixedBytes 100)) Bool)
     {Q : ℕ} (hQ : ∀ c, ProbOracleComp.IsQueryBounded (A c) Q) :
     Game.advantage (permComHidingWorld voleIhatComPermSpec () A)
-        (permComHidingWorld voleIhatComPermSpec () A) ≤
-      2 * (Q : ℝ≥0) * (((2 ^ 192 : ℕ) : ℝ≥0)⁻¹ + ((2 ^ 544 : ℕ) : ℝ≥0)⁻¹) := by
-  have h := permComHiding_advantage_le voleIhatComPermSpec () () A hQ
-  have h24 : Fintype.card (FixedBytes 24) = 2 ^ 192 := by
-    rw [FixedBytes.card, show 8 * 24 = 192 by decide]
-  have h68 : Fintype.card (FixedBytes 68) = 2 ^ 544 := by
-    rw [FixedBytes.card, show 8 * 68 = 544 by decide]
-  rwa [h24, h68] at h
+        (permComHidingIdeal voleIhatComPermSpec A) ≤
+      (Q : ℝ≥0) * (((2 ^ 192 : ℕ) : ℝ≥0)⁻¹ + ((2 ^ 544 : ℕ) : ℝ≥0)⁻¹) := by
+  have h := permComHidingIdeal_advantage_le voleIhatComPermSpec () A hQ
+  rwa [card_fixedBytes_eq (n := 24) (k := 192) (by decide),
+    card_fixedBytes_eq (n := 68) (k := 544) (by decide)] at h
+
+private lemma permCollision_kp800_le {m t tBits vBits : ℕ}
+    (stateEquiv : FixedBytes 100 ≃ FixedBytes m × FixedBytes t)
+    (validSet : Finset (FixedBytes 100))
+    (ht : 8 * t = tBits) (hv : validSet.card = 2 ^ vBits)
+    (A : ProbOracleComp (PermOracleSpec (FixedBytes 100)) (FixedBytes 100 × FixedBytes 100))
+    {Q_fwd Q_inv : ℕ} (hQ : Q_fwd + Q_inv + 2 < 2 ^ 800)
+    (hFwd : IsCostBounded (Sum.elim (fun _ => 0) (permFwdCost (FixedBytes 100))) A Q_fwd)
+    (hInv : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost (FixedBytes 100))) A Q_inv) :
+    Game.succProbability (permCollisionGame stateEquiv validSet A) ≤
+      (((Q_fwd + 2).choose 2 * 2 ^ tBits + Q_inv * 2 ^ vBits : ℕ) : ℝ≥0) *
+        ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0)⁻¹ := by
+  have h := permCollision_succProbability_le stateEquiv validSet A hFwd hInv
+  have hden : ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (Nat.sub_pos_of_lt hQ).ne'
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_inv hden, ENNReal.coe_natCast,
+    ENNReal.coe_natCast]
+  rwa [card_fixedBytes_eq ht, card_fixedBytes_eq (n := 100) (k := 800) (by decide), hv] at h
 
 /-- Bidirectional ideal-permutation collision-binding bound for `Com(key)` (`κ = 192`):
 `((Q_fwd + 2).choose 2 * 2^{544} + Q_inv * 2^{192}) / (2^{800} - (Q_fwd + Q_inv + 2))`
@@ -352,17 +357,9 @@ theorem voleIhatCom_idealPerm_collision_le
     (hInv : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost (FixedBytes 100))) A Q_inv) :
     Game.succProbability (permCollisionGame kp800StateSplitEquiv voleIhatComValidSet A) ≤
       (((Q_fwd + 2).choose 2 * 2 ^ 544 + Q_inv * 2 ^ 192 : ℕ) : ℝ≥0) *
-        ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0)⁻¹ := by
-  have h := permCollision_succProbability_le kp800StateSplitEquiv voleIhatComValidSet A hFwd hInv
-  have h68 : Fintype.card (FixedBytes 68) = 2 ^ 544 := by
-    rw [FixedBytes.card, show 8 * 68 = 544 by decide]
-  have h100 : Fintype.card (FixedBytes 100) = 2 ^ 800 := by
-    rw [FixedBytes.card, show 8 * 100 = 800 by decide]
-  have hden : ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (Nat.sub_pos_of_lt hQ).ne'
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_inv hden, ENNReal.coe_natCast,
-    ENNReal.coe_natCast]
-  rwa [h68, h100, card_voleIhatComValidSet] at h
+        ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0)⁻¹ :=
+  permCollision_kp800_le kp800StateSplitEquiv voleIhatComValidSet (by decide)
+    card_voleIhatComValidSet A hQ hFwd hInv
 
 /-- **`Tag` ideal-permutation fixed-target preimage bound (exhibiting `~ Q_inv / 2^{160}` for
 `Tag`'s `20`-byte fixed zero+DST suffix)**: for any `m`-byte UOV target truncation (`m ≤ 100`,
@@ -382,14 +379,13 @@ theorem voleIhatTag_idealPerm_targetPreimage_le {m : ℕ} (hm : m ≤ 100) (tSta
         ((2 ^ 800 - (Q_fwd + Q_inv + 1) : ℕ) : ℝ≥0)⁻¹ := by
   have h := permComTargetPreimage_succProbability_le (kp800PrefixEquiv m hm) voleIhatTagValidSet
     tStar A hFwd hInv
-  have h100 : Fintype.card (FixedBytes 100) = 2 ^ 800 := by
-    rw [FixedBytes.card, show 8 * 100 = 800 by decide]
   have hden : ((2 ^ 800 - (Q_fwd + Q_inv + 1) : ℕ) : ℝ≥0) ≠ 0 :=
     Nat.cast_ne_zero.mpr (Nat.sub_pos_of_lt hQ).ne'
   rw [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_mul,
     ENNReal.coe_inv hden, ENNReal.coe_natCast, ENNReal.coe_natCast, ENNReal.coe_natCast,
     ENNReal.coe_natCast, ENNReal.coe_natCast]
-  rwa [FixedBytes.card (100 - m), h100, card_voleIhatTagValidSet] at h
+  rwa [FixedBytes.card (100 - m), card_fixedBytes_eq (n := 100) (k := 800) (by decide),
+    card_voleIhatTagValidSet] at h
 
 /-- **`Tag` ideal-permutation collision bound (exhibiting `~ Q_inv / 2^{160}`):**
 for `45`-byte UOV targets (`uovTargetOutputEquiv`, `55`-byte tail `2^{440}`) and
@@ -402,21 +398,9 @@ theorem voleIhatTag_idealPerm_collision_le
     (hInv : IsCostBounded (Sum.elim (fun _ => 0) (permInvCost (FixedBytes 100))) A Q_inv) :
     Game.succProbability (permCollisionGame uovTargetOutputEquiv voleIhatTagValidSet A) ≤
       (((Q_fwd + 2).choose 2 * 2 ^ 440 + Q_inv * 2 ^ 640 : ℕ) : ℝ≥0) *
-        ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0)⁻¹ := by
-  have h := permCollision_succProbability_le uovTargetOutputEquiv voleIhatTagValidSet A hFwd hInv
-  have h55 : Fintype.card (FixedBytes 55) = 2 ^ 440 := by
-    rw [FixedBytes.card, show 8 * 55 = 440 by decide]
-  have h100 : Fintype.card (FixedBytes 100) = 2 ^ 800 := by
-    rw [FixedBytes.card, show 8 * 100 = 800 by decide]
-  have hden : ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (Nat.sub_pos_of_lt hQ).ne'
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_mul, ENNReal.coe_inv hden, ENNReal.coe_natCast,
-    ENNReal.coe_natCast]
-  rwa [h55, h100, card_voleIhatTagValidSet] at h
-
-private lemma two_le_two_pow_of_pos {n : ℕ} (hn : 1 ≤ n) : 2 ≤ 2 ^ n := by
-  have h := Nat.pow_le_pow_right (n := 2) (by decide) hn
-  rwa [pow_one] at h
+        ((2 ^ 800 - (Q_fwd + Q_inv + 2) : ℕ) : ℝ≥0)⁻¹ :=
+  permCollision_kp800_le uovTargetOutputEquiv voleIhatTagValidSet (by decide)
+    card_voleIhatTagValidSet A hQ hFwd hInv
 
 /-- Connection between `voleIhatDeriveState` (`R_BYTES = 24`, `κ = 192`) and the exact
 ideal-permutation nullifier-collision theorem: for every fixed `(ctxRed, ctr)`, the collision
@@ -429,20 +413,31 @@ theorem voleIhatDerive_nullifierCollision_le_inv_pow_191
   have hinj : Function.Injective
       (fun key : FixedBytes 24 => voleIhatDeriveState ⟨key, ctxRed, ctr⟩) :=
     fun _ _ h => congrArg VoleIhatDeriveInput.key (voleIhatDeriveState_injective h)
-  have h100 : Fintype.card (FixedBytes 100) = 2 ^ 800 := by
-    rw [FixedBytes.card, show 8 * 100 = 800 by decide]
+  have h100 := card_fixedBytes_eq (n := 100) (k := 800) (by decide)
   have h2 : 2 ≤ Fintype.card (FixedBytes 100) := by
     rw [h100]
-    exact two_le_two_pow_of_pos (show 1 ≤ 800 by decide)
-  rw [idealPermNullifierCollision_eq ihatDeriveOutputEquiv _ hinj h2]
-  have h24 : Fintype.card (FixedBytes 24) = 2 ^ 192 := by
-    rw [FixedBytes.card, show 8 * 24 = 192 by decide]
-  have h76 : Fintype.card (FixedBytes 76) = 2 ^ 608 := by
-    rw [FixedBytes.card, show 8 * 76 = 608 by decide]
-  rw [h24, h76, h100]
+    simpa only [pow_one] using Nat.pow_le_pow_right (n := 2) (by decide) (show 1 ≤ 800 by decide)
+  rw [idealPermNullifierCollision_eq ihatDeriveOutputEquiv _ hinj h2,
+    card_fixedBytes_eq (n := 24) (k := 192) (by decide),
+    card_fixedBytes_eq (n := 76) (k := 608) (by decide), h100]
   exact voleIhatNullifierCollision_le_of_ge_192 le_rfl
 
 /-! ### Round-7 `s7` meet-in-the-middle circuit equivalences (`300` extra witness bytes) -/
+
+private lemma keccakP800_s7_iff {α β : Type} (rc : Fin 12 → Fin 32 → Bool)
+    (e : FixedBytes 100 ≃ α × β) (x : FixedBytes 100) (out : α) :
+    (∃ s7 : KState (ZMod 2),
+      meetResidual rc (fixedBytes100ToKState x) s7 = 0 ∧
+      (e (kStateToFixedBytes100 (forward5 rc s7))).1 = out) ↔
+    (e (keccakP800Perm rc x)).1 = out := by
+  rw [keccakP800Perm_apply]
+  constructor
+  · rintro ⟨s7, hmeet, hout⟩
+    rw [meetResidual_eq_zero_iff] at hmeet
+    simpa [hmeet] using hout
+  · intro h
+    exact ⟨middle3 rc (forward4 rc (fixedBytes100ToKState x)),
+      (meetResidual_eq_zero_iff _ _ _).mpr rfl, h⟩
 
 /-- Exact round-7 `s7` meet-in-the-middle equivalence for `Com(key)` under `keccakP800Perm rc`
 (`100` B witness `s7Com`). -/
@@ -451,15 +446,8 @@ theorem voleIhatCom_s7_iff (rc : Fin 12 → Fin 32 → Bool) (key : FixedBytes 2
     (∃ s7Com : KState (ZMod 2),
       meetResidual rc (fixedBytes100ToKState (voleIhatComState key)) s7Com = 0 ∧
       (kp800StateSplitEquiv (kStateToFixedBytes100 (forward5 rc s7Com))).1 = c) ↔
-    (kp800StateSplitEquiv (keccakP800Perm rc (voleIhatComState key))).1 = c := by
-  rw [keccakP800Perm_apply]
-  constructor
-  · rintro ⟨s7, hmeet, hout⟩
-    rw [meetResidual_eq_zero_iff] at hmeet
-    simpa [hmeet] using hout
-  · intro h
-    exact ⟨middle3 rc (forward4 rc (fixedBytes100ToKState (voleIhatComState key))),
-      (meetResidual_eq_zero_iff _ _ _).mpr rfl, h⟩
+    (kp800StateSplitEquiv (keccakP800Perm rc (voleIhatComState key))).1 = c :=
+  keccakP800_s7_iff rc kp800StateSplitEquiv (voleIhatComState key) c
 
 /-- Exact round-7 `s7` meet-in-the-middle equivalence for `Tag(c, salt, ctx_iss)` under
 `keccakP800Perm rc` (`100` B witness `s7Tag`). -/
@@ -468,15 +456,8 @@ theorem voleIhatTag_s7_iff (rc : Fin 12 → Fin 32 → Bool) (inp : VoleIhatTagI
     (∃ s7Tag : KState (ZMod 2),
       meetResidual rc (fixedBytes100ToKState (voleIhatTagState inp)) s7Tag = 0 ∧
       (uovTargetOutputEquiv (kStateToFixedBytes100 (forward5 rc s7Tag))).1 = t) ↔
-    (uovTargetOutputEquiv (keccakP800Perm rc (voleIhatTagState inp))).1 = t := by
-  rw [keccakP800Perm_apply]
-  constructor
-  · rintro ⟨s7, hmeet, hout⟩
-    rw [meetResidual_eq_zero_iff] at hmeet
-    simpa [hmeet] using hout
-  · intro h
-    exact ⟨middle3 rc (forward4 rc (fixedBytes100ToKState (voleIhatTagState inp))),
-      (meetResidual_eq_zero_iff _ _ _).mpr rfl, h⟩
+    (uovTargetOutputEquiv (keccakP800Perm rc (voleIhatTagState inp))).1 = t :=
+  keccakP800_s7_iff rc uovTargetOutputEquiv (voleIhatTagState inp) t
 
 /-- Exact round-7 `s7` meet-in-the-middle equivalence for `Derive(key, ctx_red, ctr)` under
 `keccakP800Perm rc` (`100` B witness `s7Derive`). Together with `s7Com` and `s7Tag`, the three
@@ -486,14 +467,7 @@ theorem voleIhatDerive_s7_iff (rc : Fin 12 → Fin 32 → Bool) (inp : VoleIhatD
     (∃ s7Derive : KState (ZMod 2),
       meetResidual rc (fixedBytes100ToKState (voleIhatDeriveState inp)) s7Derive = 0 ∧
       (ihatDeriveOutputEquiv (kStateToFixedBytes100 (forward5 rc s7Derive))).1 = nf) ↔
-    (ihatDeriveOutputEquiv (keccakP800Perm rc (voleIhatDeriveState inp))).1 = nf := by
-  rw [keccakP800Perm_apply]
-  constructor
-  · rintro ⟨s7, hmeet, hout⟩
-    rw [meetResidual_eq_zero_iff] at hmeet
-    simpa [hmeet] using hout
-  · intro h
-    exact ⟨middle3 rc (forward4 rc (fixedBytes100ToKState (voleIhatDeriveState inp))),
-      (meetResidual_eq_zero_iff _ _ _).mpr rfl, h⟩
+    (ihatDeriveOutputEquiv (keccakP800Perm rc (voleIhatDeriveState inp))).1 = nf :=
+  keccakP800_s7_iff rc ihatDeriveOutputEquiv (voleIhatDeriveState inp) nf
 
 end Cslib.Crypto.AnonymousToken.VoleIHAT
