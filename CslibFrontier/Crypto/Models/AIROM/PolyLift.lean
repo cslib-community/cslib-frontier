@@ -25,8 +25,6 @@ of the whole experiment.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.empty_toPMF_eq_uniform`, `Cslib.Crypto.AIROM.bfromGame_empty_eq_airomGame`:
-  an oracle with no fixed coordinates is uniform, and its games are zero-advice `AI-ROM` games.
 * `Cslib.Crypto.AIROM.advantage_airomGame_le_of_advice_eq_zero`: with no advice, a `BF-ROM`
   reduction to a hitting experiment transfers to the `AI-ROM` without any presampling loss.
 * `Cslib.Crypto.AIROM.negligible_of_airom_poly`: concrete `AI-ROM` bounds along `P_d` give a
@@ -37,32 +35,6 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
-
-/-- A `BitFixingOracle` with no fixed coordinates coincides with `uniformOracle`. -/
-@[simp] public theorem empty_toPMF_eq_uniform {D M : Type} [Fintype D] [DecidableEq D]
-    [Fintype M] [Nonempty M] {P : ℕ} (v₀ : D → M) :
-    (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF = uniformOracle D M := by
-  ext H
-  have h1 := (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF_cylinder_toReal
-    (Finset.disjoint_empty_right Finset.univ) H
-  have hsing : {H' : D → M | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} := by
-    ext H'
-    simp [funext_iff]
-  rw [hsing, PMF.toOuterMeasure_apply_singleton] at h1
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
-
-/-- Against an oracle with no fixed coordinates, the `BF-ROM` game of a zero-advice adversary is
-its `AI-ROM` game. -/
-public theorem bfromGame_empty_eq_airomGame {D M γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype M] [Nonempty M] {P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => M) α) → ProbOracleComp (fun _ : D => M) Bool)
-    (A : AIROMAdversary D M 0 γ α) (v₀ : D → M) :
-    bfromGame (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P) exp
-      (A.online (fun _ => false)) = airomGame exp A := by
-  simp only [bfromGame, evalAgainstOracle, airomGame, empty_toPMF_eq_uniform]
-  refine congrArg (PMF.bind _) (funext fun H => ?_)
-  rw [Subsingleton.elim (A.preprocess H) (fun _ => false)]
 
 /-- With zero advice bits, a `BF-ROM` reduction to the hitting experiment `hit` that holds without
 fixed coordinates transfers to the `AI-ROM`, given a bound on `hit` for any presampling budget
@@ -82,7 +54,10 @@ public theorem advantage_airomGame_le_of_advice_eq_zero {D M γ α : Type} [Fint
   let v₀ : D → M := fun _ => Classical.arbitrary M
   have hb := hbf ⟨∅, Nat.zero_le 0, v₀⟩ (A.online fun _ => false)
   have hh := hHit ⟨∅, Nat.zero_le P, v₀⟩ fun _ => false
-  simp only [bfromGame_empty_eq_airomGame] at hb hh
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) real A v₀ (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) ideal A v₀ (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) hit A v₀ (fun _ => false)] at hb
+  rw [← airomGame_zero_advice_eq_bfromGame (P := P) hit A v₀ (fun _ => false)] at hh
   exact hb.trans (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr hh) c.coe_nonneg)
 
 /-- **Asymptotic `AI-ROM` lift along the polynomial-factor budget family.** If for every `d` the
