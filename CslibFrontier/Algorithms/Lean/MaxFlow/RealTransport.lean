@@ -62,7 +62,7 @@ omit [Fintype R] in
 private theorem network_nonneg (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b j)
     (u v : BipartiteVertex L R) : 0 ≤ network N a b u v := by
   have hM : 0 ≤ ∑ i, a i := sum_nonneg fun i _ => ha i
-  exact bipartiteCapacity_nonneg ha (fun _ _ => ite_nonneg hM le_rfl) hb u v
+  exact bipartiteCapacity_nonneg ha (fun _ _ => by split_ifs <;> simp [hM]) hb u v
 
 /-- Every cut of the network weighs at least `∑ a - d`. It cuts an arc of `N`, which can carry the
 whole supply, or it cuts the arcs to the suppliers outside a set `S` and the arcs from a superset
