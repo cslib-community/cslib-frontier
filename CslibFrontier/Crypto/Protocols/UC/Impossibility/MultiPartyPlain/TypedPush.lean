@@ -26,8 +26,7 @@ the embedded three-role single-token push runtime `ucTypedPushSystem` / `ucTyped
 * `Cslib.Crypto.Protocols.UC.MultiPartyPlain.TypedPush.eval_run_honestEnv_real_typedPush`,
   `eval_run_forgeEnv_real_typedPush`, `eval_run_mitmEnv_real_typedPush`: exact real completion laws
   in `ucTypedPushSystem` at sufficient `ucPullBridgeFuel`.
-* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.TypedPush`:
-  `not_typedPush_indistinguishableWithin_of_pull`, `not_typedPush_negligible_of_eventually_pull`,
+* `not_typedPush_indistinguishableWithin_of_pull`, `not_typedPush_negligible_of_eventually_pull`,
   `not_forgeEnv_typedPush_indistinguishableWithin_of_lt`,
   `not_mitmEnv_typedPush_indistinguishableWithin_of_lt`,
   `not_forgeEnv_typedPush_negligible`, `not_mitmEnv_typedPush_negligible`: unconditional concrete
