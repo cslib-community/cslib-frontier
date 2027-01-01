@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
+public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import Mathlib.Data.Fintype.Sum
-import CslibFrontier.Foundations.Combinatorics.WeightedCut
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -111,7 +111,7 @@ theorem sum_bipartiteVertex {M : Type*} [AddCommMonoid M] [Fintype L] [Fintype R
 `.source → .left u`, `.left u → .right v`, and `.right v → .sink`. Unlike
 `capacitatedBipartiteNetwork`, this construction retains the coefficient type and all three
 capacity functions, so it also covers fractional transport and market-flow networks. -/
-@[expose] def bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
+@[expose, simp] def bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
     (capR : R → K) : BipartiteVertex L R → BipartiteVertex L R → K
   | .source, .left u => capL u
   | .left u, .right v => capM u v
