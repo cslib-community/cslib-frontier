@@ -22,7 +22,7 @@ register_result "channel-all-schemata-synchronization" where
     { paper := JurgensenKonstantinidis1997,
       theorem := "Definitions 4.2, 4.3 (generic; Definition 4.2 and statement (b) of Theorem 4.3 \
         spelled out for η = ≤−ω, ≤ζ) and Theorem 4.3 (η = ≤−ω; η = ≤ζ: (b) ⇒ (a), and (a) ⇒ (b) \
-        for stationary length-preserving channels)",
+        for length-preserving channels)",
       locator := "Section 2, pp. 516–518 (concatenation); Section 3, p. 523 (Definition 3.2, \
         𝒫₁, 𝒫₃) and p. 525 (η-messages); Section 4, pp. 535–537" }
   ]

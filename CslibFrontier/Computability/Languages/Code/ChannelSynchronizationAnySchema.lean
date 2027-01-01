@@ -888,9 +888,9 @@ pair `(x, y)` with `(x)(y)` `γ`-admissible for `(w₁)(w₂)`, `w₁, w₂ ∈ 
 `(γ, ≤ζ)`-correcting code; this version replaces the P-channel by the three conditions on `γ`,
 which make the source's regrouping valid for bi-infinite words (`regroupsRight_leZeta`), and uses
 of the code only that different messages in `S(K^{≤ζ})` have disjoint output sets up to `∼`.
-A P-channel need not be stationary (Definition 3.3 does not ask for it) and need not preserve the
-lengths of finite words (insertion and deletion channels do not), so this is a restricted case of
-the source's statement. -/
+A P-channel is stationary (Definition 3.3) but need not preserve the lengths of finite words
+(insertion and deletion channels do not), so this is a restricted case of the source's
+statement. -/
 theorem IsUniformlySynchronousLeZeta.hasSynchronizingPairs_of_length_eq [Inhabited α]
     (hst : γ.IsStationary) (h₀ : γ.PreservesFiniteness)
     (hlen : ∀ a b : List α, ofSchema (.fin a) ∈ γ.outputs (ofSchema (.fin b)) →
@@ -905,10 +905,9 @@ theorem IsUniformlySynchronousLeZeta.hasSynchronizingPairs_of_length_eq [Inhabit
 /-- A restricted case of [JurgensenKonstantinidis1997, Theorem 4.3], `η = ≤ζ`: only for
 stationary channels with `𝒫₀`, `𝒫₁` and `𝒫₃` (of the part on `𝓘(X^{≤ω})`) whose outputs on
 finite words have the length of the input, and codes with `[] ∉ K` whose different messages in
-`S(K^{≤ζ})` have disjoint output sets up to `∼`. Neither stationarity nor the length condition
-is implied by a P-channel (Definition 3.3 does not ask for stationarity, and the length condition
-rules out insertion and deletion channels), so this is a restricted case of the source's
-statement. -/
+`S(K^{≤ζ})` have disjoint output sets up to `∼`. A P-channel is stationary (Definition 3.3) but
+need not preserve the lengths of finite words (insertion and deletion channels do not), so this is
+a restricted case of the source's statement. -/
 theorem exists_isUniformlySynchronousLeZeta_iff_of_length_eq [Inhabited α]
     (hst : γ.IsStationary) (h₀ : γ.PreservesFiniteness)
     (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.toChannel.EmptyToEmpty)
