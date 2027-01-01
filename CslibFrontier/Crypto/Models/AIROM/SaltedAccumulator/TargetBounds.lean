@@ -324,29 +324,80 @@ theorem bfrom_saltedAccTargetPreimage_le {Salt Elem Out : Type}
           (by nlinarith [Nat.cast_nonneg (α := ℝ) bad.card]) (by positivity)
     _ = _ := by field_simp [hS_pos.ne', hR_pos.ne']
 
-private noncomputable def targetMemToPreimage {Salt Elem Out : Type} [LinearOrder Elem]
+private noncomputable def targetGuardedToPreimage {Salt Elem Out : Type} [LinearOrder Elem]
+    (guard : Elem → AccWitness Elem Out → Prop) [∀ x wit, Decidable (guard x wit)]
     (maxDepth : ℕ)
     (B : Salt × Out →
       ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) (Elem × AccWitness Elem Out))
     (c : Salt × Out) :
     ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) (AccInput Elem Out) := do
   let (x, wit) ← B c
-  if wit.steps.length ≤ maxDepth ∧ wit.lo = (x : WithBot Elem) then
+  if wit.steps.length ≤ maxDepth ∧ guard x wit then
     let opt ← evalLastInputComp c.1 x wit
     return opt.getD (.leaf ⊥ ⊤)
   else return .leaf ⊥ ⊤
 
-private noncomputable def targetNonMemToPreimage {Salt Elem Out : Type} [LinearOrder Elem]
+private noncomputable def saltedAccTargetGuardedExp {Salt Elem Out : Type}
+    [Fintype Salt] [Nonempty Salt] [LinearOrder Elem] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    (guard : Elem → AccWitness Elem Out → Prop) [∀ x wit, Decidable (guard x wit)]
     (maxDepth : ℕ)
     (B : Salt × Out →
+      ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) (Elem × AccWitness Elem Out)) :
+    ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let acc ← ProbOracleComp.sample ($ᵗ Out)
+  let (x, wit) ← B (a, acc)
+  if wit.steps.length ≤ maxDepth ∧ guard x wit then do
+    let opt ← evalLastInputComp a x wit
+    match opt with
+    | none => return false
+    | some u =>
+      let d ← ProbOracleComp.query (a, u)
+      return decide (d = acc)
+  else return false
+
+private theorem bfrom_saltedAccTargetGuarded_le {Salt Elem Out : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype Elem] [LinearOrder Elem] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    {P maxDepth T : ℕ} (O : BitFixingOracle (Salt × AccInput Elem Out) Out P)
+    (guard : Elem → AccWitness Elem Out → Prop) [∀ x wit, Decidable (guard x wit)]
+    (B : Salt × Out →
       ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) (Elem × AccWitness Elem Out))
-    (c : Salt × Out) :
-    ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) (AccInput Elem Out) := do
-  let (x, wit) ← B c
-  if wit.steps.length ≤ maxDepth ∧ wit.lo < (x : WithBot Elem) ∧ (x : WithTop Elem) < wit.hi then
-    let opt ← evalLastInputComp c.1 x wit
-    return opt.getD (.leaf ⊥ ⊤)
-  else return .leaf ⊥ ⊤
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Game.succProbability (bfromGame O (saltedAccTargetGuardedExp guard maxDepth) B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Out : ℝ)) +
+        ((T + maxDepth + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ) := by
+  have hq : ∀ c, (targetGuardedToPreimage guard maxDepth B c).IsQueryBounded (T + maxDepth) :=
+    fun c => by
+      unfold targetGuardedToPreimage
+      refine (hB c).bind (m := maxDepth) fun ⟨x, wit⟩ => ?_
+      dsimp only
+      split_ifs with h
+      · exact ((isQueryBounded_evalLastInputComp c.1 x wit).bind fun _ => .pure _ 0).mono (by omega)
+      · exact .pure _ maxDepth
+  have hle : Pr[bfromGame O (saltedAccTargetGuardedExp guard maxDepth) B] ≤
+      Pr[bfromGame O saltedAccTargetPreimageExp (targetGuardedToPreimage guard maxDepth B)] :=
+    evalAgainstOracle_mono_run O.toPMF fun H _ => by
+      refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+      unfold saltedAccTargetGuardedExp saltedAccTargetPreimageExp targetGuardedToPreimage
+      simp only [bind_assoc, run_bind, run_sample, ProbComp.eval_bind]
+      refine Cslib.Probability.PMF.bind_apply_mono_on_support
+        (ProbComp.eval ($ᵗ Salt)) true fun a _ =>
+        Cslib.Probability.PMF.bind_apply_mono_on_support
+          (ProbComp.eval ($ᵗ Out)) true fun acc _ =>
+          Cslib.Probability.PMF.bind_apply_mono_on_support
+            (ProbComp.eval ((B (a, acc)).run fun q => pure (H q))) true fun ⟨x, wit⟩ _ => ?_
+      dsimp only
+      split_ifs with h
+      · simp only [run_bind, run_query, run_pure, ProbComp.eval_bind,
+          ProbComp.eval_pure, PMF.bind_bind]
+        exact Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun opt _ => by
+          cases opt with
+          | none => simp
+          | some u => simp [run_query]
+      · simp [run_pure]
+  simpa only [Game.coe_succProbability] using
+    hle.trans (bfrom_saltedAccTargetPreimage_le O (targetGuardedToPreimage guard maxDepth B) hq)
 
 /-- **Sharp `BF-ROM` Target-Digest Membership Soundness Bound.** -/
 theorem bfrom_saltedAccTargetMem_le {Salt Elem Out : Type}
@@ -359,37 +410,12 @@ theorem bfrom_saltedAccTargetMem_le {Salt Elem Out : Type}
     (Game.succProbability (bfromGame O (saltedAccTargetMemExp maxDepth) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Out : ℝ)) +
         ((T + maxDepth + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ) := by
-  have hq : ∀ c, (targetMemToPreimage maxDepth B c).IsQueryBounded (T + maxDepth) := fun c => by
-    unfold targetMemToPreimage
-    refine (hB c).bind (m := maxDepth) fun ⟨x, wit⟩ => ?_
-    dsimp only
-    split_ifs with h
-    · exact ((isQueryBounded_evalLastInputComp c.1 x wit).bind fun _ => .pure _ 0).mono (by omega)
-    · exact .pure _ maxDepth
-  have hle : Pr[bfromGame O (saltedAccTargetMemExp maxDepth) B] ≤
-      Pr[bfromGame O saltedAccTargetPreimageExp (targetMemToPreimage maxDepth B)] :=
-    evalAgainstOracle_mono_run O.toPMF fun H _ => by
-      refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-      unfold saltedAccTargetMemExp saltedAccTargetPreimageExp targetMemToPreimage
-      simp only [bind_assoc, run_bind, run_sample, ProbComp.eval_bind]
-      refine Cslib.Probability.PMF.bind_apply_mono_on_support
-        (ProbComp.eval ($ᵗ Salt)) true fun a _ =>
-        Cslib.Probability.PMF.bind_apply_mono_on_support
-          (ProbComp.eval ($ᵗ Out)) true fun acc _ =>
-          Cslib.Probability.PMF.bind_apply_mono_on_support
-            (ProbComp.eval ((B (a, acc)).run fun q => pure (H q))) true fun ⟨x, wit⟩ _ => ?_
-      dsimp only
-      unfold verifyMemBoundedComp
-      split_ifs with h
-      · simp only [run_bind, run_query, run_pure, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.bind_bind]
-        exact Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun opt _ => by
-          cases opt with
-          | none => simp
-          | some u => simp [run_query]
-      · simp [run_pure]
-  simpa only [Game.coe_succProbability] using
-    hle.trans (bfrom_saltedAccTargetPreimage_le O (targetMemToPreimage maxDepth B) hq)
+  have h := bfrom_saltedAccTargetGuarded_le (maxDepth := maxDepth) O
+    (fun x wit => wit.lo = (x : WithBot Elem)) B hB
+  unfold saltedAccTargetGuardedExp at h
+  unfold saltedAccTargetMemExp verifyMemBoundedComp
+  convert h
+  next p => cases p; rfl
 
 /-- **Sharp `BF-ROM` Target-Digest Non-Membership Soundness Bound.** -/
 theorem bfrom_saltedAccTargetNonMem_le {Salt Elem Out : Type}
@@ -402,37 +428,12 @@ theorem bfrom_saltedAccTargetNonMem_le {Salt Elem Out : Type}
     (Game.succProbability (bfromGame O (saltedAccTargetNonMemExp maxDepth) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Out : ℝ)) +
         ((T + maxDepth + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ) := by
-  have hq : ∀ c, (targetNonMemToPreimage maxDepth B c).IsQueryBounded (T + maxDepth) := fun c => by
-    unfold targetNonMemToPreimage
-    refine (hB c).bind (m := maxDepth) fun ⟨x, wit⟩ => ?_
-    dsimp only
-    split_ifs with h
-    · exact ((isQueryBounded_evalLastInputComp c.1 x wit).bind fun _ => .pure _ 0).mono (by omega)
-    · exact .pure _ maxDepth
-  have hle : Pr[bfromGame O (saltedAccTargetNonMemExp maxDepth) B] ≤
-      Pr[bfromGame O saltedAccTargetPreimageExp (targetNonMemToPreimage maxDepth B)] :=
-    evalAgainstOracle_mono_run O.toPMF fun H _ => by
-      refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-      unfold saltedAccTargetNonMemExp saltedAccTargetPreimageExp targetNonMemToPreimage
-      simp only [bind_assoc, run_bind, run_sample, ProbComp.eval_bind]
-      refine Cslib.Probability.PMF.bind_apply_mono_on_support
-        (ProbComp.eval ($ᵗ Salt)) true fun a _ =>
-        Cslib.Probability.PMF.bind_apply_mono_on_support
-          (ProbComp.eval ($ᵗ Out)) true fun acc _ =>
-          Cslib.Probability.PMF.bind_apply_mono_on_support
-            (ProbComp.eval ((B (a, acc)).run fun q => pure (H q))) true fun ⟨x, wit⟩ _ => ?_
-      dsimp only
-      unfold verifyNonMemBoundedComp
-      split_ifs with h
-      · simp only [run_bind, run_query, run_pure, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.bind_bind]
-        exact Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun opt _ => by
-          cases opt with
-          | none => simp
-          | some u => simp [run_query]
-      · simp [run_pure]
-  simpa only [Game.coe_succProbability] using
-    hle.trans (bfrom_saltedAccTargetPreimage_le O (targetNonMemToPreimage maxDepth B) hq)
+  have h := bfrom_saltedAccTargetGuarded_le (maxDepth := maxDepth) O
+    (fun x wit => wit.lo < (x : WithBot Elem) ∧ (x : WithTop Elem) < wit.hi) B hB
+  unfold saltedAccTargetGuardedExp at h
+  unfold saltedAccTargetNonMemExp verifyNonMemBoundedComp
+  convert h
+  next p => cases p; rfl
 
 /-! ### `(S, T)`-`AI-ROM` Target-Digest Presampling Lifts (Arbitrary Real `slack`) -/
 

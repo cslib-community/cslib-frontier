@@ -100,6 +100,46 @@ private theorem target_term_le {Salt Out : Type} [Fintype Salt] [Nonempty Salt]
         push_cast
         ring
 
+private theorem negligible_airom_saltedAccTarget_aux
+    {Salt Out : ℕ → Type}
+    [∀ lam, Fintype (Salt lam)] [∀ lam, Nonempty (Salt lam)]
+    [∀ lam, Fintype (Out lam)] [∀ lam, Nonempty (Out lam)]
+    {S k : ℕ → ℕ} (hk : PolynomiallyBounded k)
+    (hOut : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (Out lam))
+    (hSOut : ∀ᶠ lam in Filter.atTop,
+      S lam * 2 ^ lam ≤ Fintype.card (Salt lam) * Fintype.card (Out lam))
+    (g : ℕ → Game)
+    (hg : ∀ᶠ lam in Filter.atTop, ∀ (P : ℕ),
+      ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (k lam : ℝ) ≤ (P : ℝ) →
+      (Game.succProbability (g lam) : ℝ) ≤
+        2 * ((P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (Out lam) : ℝ)) +
+              (k lam : ℝ) / (Fintype.card (Out lam) : ℝ)) +
+          (2 : ℝ) ^ (-((lam + 1 : ℕ) : ℝ))) :
+    Negligible (fun lam => Game.succProbability (g lam)) := by
+  let poly : ℕ → ℕ := fun lam => 2 * ((lam + 3) * k lam)
+  have hpoly : PolynomiallyBounded poly :=
+    (PolynomiallyBounded.const 2).mul ((PolynomiallyBounded.id.add (.const 3)).mul hk)
+  have hle : ∀ᶠ lam in Filter.atTop,
+      (Game.succProbability (g lam) : ℝ) ≤
+        (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
+    filter_upwards [hOut, hSOut, hg] with lam hO hSO hgl
+    set P : ℕ := (S lam + (lam + 1)) * k lam
+    have hreg : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (k lam : ℝ) ≤ (P : ℝ) := by
+      dsimp only [P]
+      push_cast
+      exact le_rfl
+    have hb := hgl P hreg
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    have ht := target_term_le lam (S lam) (k lam) hO hSO
+    refine hb.trans ?_
+    have hrhs : 2 * ((((lam + 3) * k lam : ℕ) : ℝ) / (2 : ℝ) ^ lam) =
+        (poly lam : ℝ) / (2 : ℝ) ^ lam := by
+      dsimp only [poly]
+      push_cast
+      ring
+    linarith
+  negligible eventually hle
+
 /-- **Asymptotic `AI-ROM` Salted Target-Preimage Soundness.** Holds for polynomially bounded `T`,
 eventually `T`-bounded adversaries, `2 ^ lam <= |Out lam|`, and tight advice scaling
 `S lam * 2 ^ lam <= |Salt lam| * |Out lam|` (covering `S lam = 0` and `S lam = 2 ^ lam` when
@@ -116,31 +156,10 @@ theorem negligible_airom_saltedAccTargetPreimage
     (A : ∀ lam, AIROMAdversary (Salt lam × AccInput (Elem lam) (Out lam)) (Out lam) (S lam)
       (Salt lam × Out lam) (AccInput (Elem lam) (Out lam)))
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
-    Negligible (fun lam => Game.succProbability (saltedAccTargetPreimageGame (A lam))) := by
-  let poly : ℕ → ℕ := fun lam => 2 * ((lam + 3) * (T lam + 1))
-  have hpoly : PolynomiallyBounded poly :=
-    (PolynomiallyBounded.const 2).mul
-      ((PolynomiallyBounded.id.add (.const 3)).mul (hT.add (.const 1)))
-  have hle : ∀ᶠ lam in Filter.atTop,
-      (Game.succProbability (saltedAccTargetPreimageGame (A lam)) : ℝ) ≤
-        (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hOut, hSOut, hA] with lam hO hSO hAl
-    set P : ℕ := (S lam + (lam + 1)) * (T lam + 1)
-    have hreg : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * ((T lam + 1 : ℕ) : ℝ) ≤ (P : ℝ) := by
-      dsimp only [P]
-      push_cast
-      exact le_rfl
-    have hb := airom_saltedAccTargetPreimage_le_two (A lam) hAl ((lam + 1 : ℕ) : ℝ) hreg
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have ht := target_term_le lam (S lam) (T lam + 1) hO hSO
-    refine hb.trans ?_
-    have hrhs : 2 * ((((lam + 3) * (T lam + 1) : ℕ) : ℝ) / (2 : ℝ) ^ lam) =
-        (poly lam : ℝ) / (2 : ℝ) ^ lam := by
-      dsimp only [poly]
-      push_cast
-      ring
-    linarith
-  negligible eventually hle
+    Negligible (fun lam => Game.succProbability (saltedAccTargetPreimageGame (A lam))) :=
+  negligible_airom_saltedAccTarget_aux (hT.add (.const 1)) hOut hSOut
+    (fun lam => saltedAccTargetPreimageGame (A lam))
+    (hA.mono fun lam hAl _ hreg => airom_saltedAccTargetPreimage_le_two (A lam) hAl _ hreg)
 
 /-- **Asymptotic `AI-ROM` Target-Digest Membership Soundness.** Holds under tight scaling
 `S lam * 2 ^ lam <= |Salt lam| * |Out lam|` and `2 ^ lam <= |Out lam|`. -/
@@ -157,33 +176,11 @@ theorem negligible_airom_saltedAccTargetMem
       (Salt lam × Out lam) (Elem lam × AccWitness (Elem lam) (Out lam)))
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
     Negligible (fun lam =>
-      Game.succProbability (saltedAccTargetMemGame (maxDepth lam) (A lam))) := by
-  let poly : ℕ → ℕ := fun lam => 2 * ((lam + 3) * (T lam + maxDepth lam + 1))
-  have hpoly : PolynomiallyBounded poly :=
-    (PolynomiallyBounded.const 2).mul
-      ((PolynomiallyBounded.id.add (.const 3)).mul ((hT.add hD).add (.const 1)))
-  have hle : ∀ᶠ lam in Filter.atTop,
-      (Game.succProbability (saltedAccTargetMemGame (maxDepth lam) (A lam)) : ℝ) ≤
-        (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hOut, hSOut, hA] with lam hO hSO hAl
-    set P : ℕ := (S lam + (lam + 1)) * (T lam + maxDepth lam + 1)
-    have hreg : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
-        ((T lam + maxDepth lam + 1 : ℕ) : ℝ) ≤ (P : ℝ) := by
-      dsimp only [P]
-      push_cast
-      exact le_rfl
-    have hb := airom_saltedAccTargetMem_le_two (maxDepth := maxDepth lam) (A lam) hAl
-      ((lam + 1 : ℕ) : ℝ) hreg
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have ht := target_term_le lam (S lam) (T lam + maxDepth lam + 1) hO hSO
-    refine hb.trans ?_
-    have hrhs : 2 * ((((lam + 3) * (T lam + maxDepth lam + 1) : ℕ) : ℝ) / (2 : ℝ) ^ lam) =
-        (poly lam : ℝ) / (2 : ℝ) ^ lam := by
-      dsimp only [poly]
-      push_cast
-      ring
-    linarith
-  negligible eventually hle
+      Game.succProbability (saltedAccTargetMemGame (maxDepth lam) (A lam))) :=
+  negligible_airom_saltedAccTarget_aux ((hT.add hD).add (.const 1)) hOut hSOut
+    (fun lam => saltedAccTargetMemGame (maxDepth lam) (A lam))
+    (hA.mono fun lam hAl _ hreg =>
+      airom_saltedAccTargetMem_le_two (maxDepth := maxDepth lam) (A lam) hAl _ hreg)
 
 /-- **Asymptotic `AI-ROM` Target-Digest Non-Membership Soundness.** Holds under tight scaling
 `S lam * 2 ^ lam <= |Salt lam| * |Out lam|` and `2 ^ lam <= |Out lam|`. -/
@@ -200,33 +197,11 @@ theorem negligible_airom_saltedAccTargetNonMem
       (Salt lam × Out lam) (Elem lam × AccWitness (Elem lam) (Out lam)))
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
     Negligible (fun lam =>
-      Game.succProbability (saltedAccTargetNonMemGame (maxDepth lam) (A lam))) := by
-  let poly : ℕ → ℕ := fun lam => 2 * ((lam + 3) * (T lam + maxDepth lam + 1))
-  have hpoly : PolynomiallyBounded poly :=
-    (PolynomiallyBounded.const 2).mul
-      ((PolynomiallyBounded.id.add (.const 3)).mul ((hT.add hD).add (.const 1)))
-  have hle : ∀ᶠ lam in Filter.atTop,
-      (Game.succProbability (saltedAccTargetNonMemGame (maxDepth lam) (A lam)) : ℝ) ≤
-        (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hOut, hSOut, hA] with lam hO hSO hAl
-    set P : ℕ := (S lam + (lam + 1)) * (T lam + maxDepth lam + 1)
-    have hreg : ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
-        ((T lam + maxDepth lam + 1 : ℕ) : ℝ) ≤ (P : ℝ) := by
-      dsimp only [P]
-      push_cast
-      exact le_rfl
-    have hb := airom_saltedAccTargetNonMem_le_two (maxDepth := maxDepth lam) (A lam) hAl
-      ((lam + 1 : ℕ) : ℝ) hreg
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have ht := target_term_le lam (S lam) (T lam + maxDepth lam + 1) hO hSO
-    refine hb.trans ?_
-    have hrhs : 2 * ((((lam + 3) * (T lam + maxDepth lam + 1) : ℕ) : ℝ) / (2 : ℝ) ^ lam) =
-        (poly lam : ℝ) / (2 : ℝ) ^ lam := by
-      dsimp only [poly]
-      push_cast
-      ring
-    linarith
-  negligible eventually hle
+      Game.succProbability (saltedAccTargetNonMemGame (maxDepth lam) (A lam))) :=
+  negligible_airom_saltedAccTarget_aux ((hT.add hD).add (.const 1)) hOut hSOut
+    (fun lam => saltedAccTargetNonMemGame (maxDepth lam) (A lam))
+    (hA.mono fun lam hAl _ hreg =>
+      airom_saltedAccTargetNonMem_le_two (maxDepth := maxDepth lam) (A lam) hAl _ hreg)
 
 /-- **Asymptotic `AI-ROM` Universal Accumulator Soundness.** Holds for polynomially bounded
 `(S, maxDepth, T)`, eventually `T`-bounded adversaries, `2 ^ lam <= |Salt lam|`, and

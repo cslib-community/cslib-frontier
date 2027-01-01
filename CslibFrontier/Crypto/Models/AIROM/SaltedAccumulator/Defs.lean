@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import Cslib.Init
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod

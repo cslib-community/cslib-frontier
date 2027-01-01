@@ -151,12 +151,24 @@ private theorem run_evalLastInputAuxComp_bind {Salt Elem Out : Type} [LinearOrde
       return decide (d = root)
   else return false
 
-/-- `verifyMemBoundedComp maxDepth` makes at most `maxDepth + 1` oracle queries. -/
-theorem isQueryBounded_verifyMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem]
+private noncomputable def verifyGuardedBoundedComp {Salt Elem Out : Type} [LinearOrder Elem]
     [DecidableEq Out] (maxDepth : ℕ) (a : Salt) (root : Out) (x : Elem)
-    (wit : AccWitness Elem Out) :
-    (verifyMemBoundedComp maxDepth a root x wit).IsQueryBounded (maxDepth + 1) := by
-  unfold verifyMemBoundedComp
+    (wit : AccWitness Elem Out) (guard : Prop) [Decidable guard] :
+    ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) Bool :=
+  if wit.steps.length ≤ maxDepth ∧ guard then do
+    let opt ← evalLastInputComp a x wit
+    match opt with
+    | none => return false
+    | some u =>
+      let d ← ProbOracleComp.query (a, u)
+      return decide (d = root)
+  else return false
+
+private theorem isQueryBounded_verifyGuardedComp {Salt Elem Out : Type} [LinearOrder Elem]
+    [DecidableEq Out] (maxDepth : ℕ) (a : Salt) (root : Out) (x : Elem)
+    (wit : AccWitness Elem Out) (guard : Prop) [Decidable guard] :
+    (verifyGuardedBoundedComp maxDepth a root x wit guard).IsQueryBounded (maxDepth + 1) := by
+  unfold verifyGuardedBoundedComp
   split_ifs with h
   · refine ((isQueryBounded_evalLastInputComp a x wit).bind (m := 1) fun opt => ?_).mono (by omega)
     cases opt with
@@ -164,18 +176,64 @@ theorem isQueryBounded_verifyMemBoundedComp {Salt Elem Out : Type} [LinearOrder 
     | some u => exact (IsQueryBounded.query (a, u)).bind fun _ => .pure _ 0
   · exact .pure false _
 
+private theorem run_verifyGuardedComp {Salt Elem Out : Type} [LinearOrder Elem] [DecidableEq Out]
+    (maxDepth : ℕ) (a : Salt) (H : Salt × AccInput Elem Out → Out) (root : Out) (x : Elem)
+    (wit : AccWitness Elem Out) (guard : Prop) [Decidable guard] :
+    ((verifyGuardedBoundedComp maxDepth a root x wit guard).run fun q => pure (H q)) =
+      pure (decide (wit.steps.length ≤ maxDepth) &&
+        (decide guard &&
+          (evalSteps a H x (H (a, .leaf wit.lo wit.hi)) wit.steps == some root))) := by
+  unfold verifyGuardedBoundedComp evalLastInputComp
+  by_cases hlen : wit.steps.length ≤ maxDepth
+  · by_cases hg : guard
+    · rw [ite_eq_left ⟨hlen, hg⟩]
+      have h := run_evalLastInputAuxComp_bind a H x (.leaf wit.lo wit.hi) wit.steps
+        (fun opt => opt == some root)
+      have heq : (fun opt : Option (AccInput Elem Out) =>
+            match opt with
+            | none => (pure false : ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) Bool)
+            | some u => ProbOracleComp.query (a, u) >>= fun d => pure (decide (d = root))) =
+          fun opt =>
+            match opt with
+            | none => pure ((none : Option Out) == some root)
+            | some u => ProbOracleComp.query (a, u) >>= fun d => pure ((some d) == some root) := by
+        funext opt
+        cases opt with
+        | none => rfl
+        | some u =>
+          refine congrArg (ProbOracleComp.query (a, u) >>= ·) ?_
+          funext d
+          exact congrArg pure (Bool.eq_iff_iff.mpr (by simp))
+      refine (congrArg
+        (fun k => ((evalLastInputAuxComp a x (.leaf wit.lo wit.hi) wit.steps >>= k).run
+          fun q => pure (H q))) heq).trans ?_
+      rw [h]
+      simp [hlen, hg]
+    · simp [hlen, hg, run_pure]
+  · simp [hlen, run_pure]
+
+/-- `verifyMemBoundedComp maxDepth` makes at most `maxDepth + 1` oracle queries. -/
+theorem isQueryBounded_verifyMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem]
+    [DecidableEq Out] (maxDepth : ℕ) (a : Salt) (root : Out) (x : Elem)
+    (wit : AccWitness Elem Out) :
+    (verifyMemBoundedComp maxDepth a root x wit).IsQueryBounded (maxDepth + 1) := by
+  have h := isQueryBounded_verifyGuardedComp maxDepth a root x wit (wit.lo = (x : WithBot Elem))
+  unfold verifyGuardedBoundedComp at h
+  unfold verifyMemBoundedComp
+  convert h
+  next opt => cases opt <;> rfl
+
 /-- `verifyNonMemBoundedComp maxDepth` makes at most `maxDepth + 1` oracle queries. -/
 theorem isQueryBounded_verifyNonMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem]
     [DecidableEq Out] (maxDepth : ℕ) (a : Salt) (root : Out) (x : Elem)
     (wit : AccWitness Elem Out) :
     (verifyNonMemBoundedComp maxDepth a root x wit).IsQueryBounded (maxDepth + 1) := by
+  have h := isQueryBounded_verifyGuardedComp maxDepth a root x wit
+    (wit.lo < (x : WithBot Elem) ∧ (x : WithTop Elem) < wit.hi)
+  unfold verifyGuardedBoundedComp at h
   unfold verifyNonMemBoundedComp
-  split_ifs with h
-  · refine ((isQueryBounded_evalLastInputComp a x wit).bind (m := 1) fun opt => ?_).mono (by omega)
-    cases opt with
-    | none => exact .pure false 1
-    | some u => exact (IsQueryBounded.query (a, u)).bind fun _ => .pure _ 0
-  · exact .pure false _
+  convert h
+  next opt => cases opt <;> rfl
 
 /-- Running `verifyMemBoundedComp` against a fixed oracle `H` agrees with `verifyMemPure` when
 the witness length is within `maxDepth`, and returns `false` otherwise. -/
@@ -184,34 +242,11 @@ theorem run_verifyMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem] [Deci
     (wit : AccWitness Elem Out) :
     ((verifyMemBoundedComp maxDepth a root x wit).run fun q => pure (H q)) =
       pure (decide (wit.steps.length ≤ maxDepth) && verifyMemPure a H root x wit) := by
-  unfold verifyMemBoundedComp verifyMemPure evalLastInputComp
-  by_cases hlen : wit.steps.length ≤ maxDepth
-  · by_cases hlo : wit.lo = (x : WithBot Elem)
-    · rw [ite_eq_left ⟨hlen, hlo⟩]
-      have h := run_evalLastInputAuxComp_bind a H x (.leaf wit.lo wit.hi) wit.steps
-        (fun opt => opt == some root)
-      have heq : (fun opt : Option (AccInput Elem Out) =>
-            match opt with
-            | none => (pure false : ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) Bool)
-            | some u => ProbOracleComp.query (a, u) >>= fun d => pure (decide (d = root))) =
-          fun opt =>
-            match opt with
-            | none => pure ((none : Option Out) == some root)
-            | some u => ProbOracleComp.query (a, u) >>= fun d => pure ((some d) == some root) := by
-        funext opt
-        cases opt with
-        | none => rfl
-        | some u =>
-          refine congrArg (ProbOracleComp.query (a, u) >>= ·) ?_
-          funext d
-          exact congrArg pure (Bool.eq_iff_iff.mpr (by simp))
-      refine (congrArg
-        (fun k => ((evalLastInputAuxComp a x (.leaf wit.lo wit.hi) wit.steps >>= k).run
-          fun q => pure (H q))) heq).trans ?_
-      rw [h]
-      simp [hlen, hlo]
-    · simp [hlen, hlo, run_pure]
-  · simp [hlen, run_pure]
+  have h := run_verifyGuardedComp maxDepth a H root x wit (wit.lo = (x : WithBot Elem))
+  unfold verifyGuardedBoundedComp at h
+  unfold verifyMemBoundedComp verifyMemPure
+  convert h
+  next opt => cases opt <;> rfl
 
 /-- Running `verifyNonMemBoundedComp` against a fixed oracle `H` agrees with `verifyNonMemPure`
 when the witness length is within `maxDepth`, and returns `false` otherwise. -/
@@ -220,34 +255,12 @@ theorem run_verifyNonMemBoundedComp {Salt Elem Out : Type} [LinearOrder Elem] [D
     (wit : AccWitness Elem Out) :
     ((verifyNonMemBoundedComp maxDepth a root x wit).run fun q => pure (H q)) =
       pure (decide (wit.steps.length ≤ maxDepth) && verifyNonMemPure a H root x wit) := by
-  unfold verifyNonMemBoundedComp verifyNonMemPure evalLastInputComp
-  by_cases hlen : wit.steps.length ≤ maxDepth
-  · by_cases hbr : wit.lo < (x : WithBot Elem) ∧ (x : WithTop Elem) < wit.hi
-    · rw [ite_eq_left ⟨hlen, hbr⟩]
-      have h := run_evalLastInputAuxComp_bind a H x (.leaf wit.lo wit.hi) wit.steps
-        (fun opt => opt == some root)
-      have heq : (fun opt : Option (AccInput Elem Out) =>
-            match opt with
-            | none => (pure false : ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) Bool)
-            | some u => ProbOracleComp.query (a, u) >>= fun d => pure (decide (d = root))) =
-          fun opt =>
-            match opt with
-            | none => pure ((none : Option Out) == some root)
-            | some u => ProbOracleComp.query (a, u) >>= fun d => pure ((some d) == some root) := by
-        funext opt
-        cases opt with
-        | none => rfl
-        | some u =>
-          refine congrArg (ProbOracleComp.query (a, u) >>= ·) ?_
-          funext d
-          exact congrArg pure (Bool.eq_iff_iff.mpr (by simp))
-      refine (congrArg
-        (fun k => ((evalLastInputAuxComp a x (.leaf wit.lo wit.hi) wit.steps >>= k).run
-          fun q => pure (H q))) heq).trans ?_
-      rw [h]
-      simp [hlen, hbr]
-    · simp [hlen, hbr, run_pure]
-  · simp [hlen, run_pure]
+  have h := run_verifyGuardedComp maxDepth a H root x wit
+    (wit.lo < (x : WithBot Elem) ∧ (x : WithTop Elem) < wit.hi)
+  unfold verifyGuardedBoundedComp at h
+  unfold verifyNonMemBoundedComp verifyNonMemPure
+  convert h
+  next opt => cases opt <;> rfl
 
 /-- Oracle program tracing authentication steps upward from `cur` into an `AccOpen`. -/
 @[expose] noncomputable def traceStepsAuxComp {Salt Elem Out : Type} [LinearOrder Elem]
