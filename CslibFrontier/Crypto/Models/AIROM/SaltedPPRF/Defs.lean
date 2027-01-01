@@ -1,0 +1,258 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.Core
+
+/-!
+# Salted Binary-Tree GGM Puncturable PRF: Definitions and Query Bounds
+
+This module defines a depth-`d` binary-tree Goldreich-Goldwasser-Micali (GGM) puncturable PRF
+instantiated from a salted random oracle `H : Salt x K x Bool -> K`, where the length-doubling
+generator under public salt `a : Salt` sends a node key `k : K` to
+`(H (a, k, false), H (a, k, true))`.
+
+## Main definitions
+
+* `Cslib.Crypto.AIROM.PuncturedPPRFKey`: punctured key storing `point : Fin d -> Bool` and its
+  sibling co-path `copath : Fin d -> K`.
+* `Cslib.Crypto.AIROM.evalPPRF`: full GGM tree evaluation from a root key along `x : Fin d -> Bool`.
+* `Cslib.Crypto.AIROM.puncturePPRF`: sibling co-path of `d` intermediate nodes along
+  `xstar : Fin d -> Bool`.
+* `Cslib.Crypto.AIROM.evalPunctured`: punctured evaluation returning `none` at `xstar` and
+  `some (evalPPRF H a k x)` on every `x != xstar`.
+* `Cslib.Crypto.AIROM.punctureAndEvalM`: oracle-query computation producing both the co-path and
+  target output in `2 * d` oracle queries.
+* `Cslib.Crypto.AIROM.saltedPprfRealExp`, `Cslib.Crypto.AIROM.saltedPprfIdealExp`: selective
+  punctured pseudorandomness experiments given salt `a` and punctured key `pk`.
+* `Cslib.Crypto.AIROM.saltedPprfRealGame`, `Cslib.Crypto.AIROM.saltedPprfIdealGame`: their
+  `AI-ROM` games.
+
+## Main results
+
+* `Cslib.Crypto.AIROM.evalPunctured_eq_of_ne`: exact agreement between `evalPunctured` and
+  `evalPPRF` on every `x != xstar`.
+* `Cslib.Crypto.AIROM.evalPunctured_self`: evaluating a punctured key at its punctured point
+  returns `none`.
+* `Cslib.Crypto.AIROM.run_punctureAndEvalM`: running `punctureAndEvalM` against a fixed oracle `H`
+  produces `(puncturePPRF H a k xstar, evalPPRF H a k xstar)`.
+* `Cslib.Crypto.AIROM.isQueryBounded_punctureAndEvalM`: `punctureAndEvalM` makes at most `2 * d`
+  oracle queries.
+* `Cslib.Crypto.AIROM.isQueryBounded_saltedPprfRealExp`,
+  `Cslib.Crypto.AIROM.isQueryBounded_saltedPprfIdealExp`: both experiments lift a `T`-query
+  distinguisher to a `(T + 2 * d)`-query Boolean oracle program.
+-/
+
+namespace Cslib.Crypto.AIROM
+
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped NNReal ENNReal Probability
+
+/-! ### Salted Binary-Tree GGM Puncturable PRF -/
+
+/-- A punctured key for the depth-`d` salted binary-tree GGM PRF, storing the punctured input
+`point` and the sibling co-path node at each tree level. -/
+public structure PuncturedPPRFKey (K : Type) (d : ℕ) where
+  /-- The punctured input point `x*`. -/
+  point : Fin d → Bool
+  /-- The sibling co-path node revealed at each level `i : Fin d`. -/
+  copath : Fin d → K
+  deriving DecidableEq
+
+/-- Evaluate the depth-`d` salted binary-tree GGM PRF on input `x : Fin d -> Bool` starting from
+root key `k : K` under salt `a : Salt` and oracle `H : Salt x K x Bool -> K`. -/
+@[expose] public def evalPPRF {Salt K : Type} :
+    ∀ {d : ℕ}, (Salt × K × Bool → K) → Salt → K → (Fin d → Bool) → K
+  | 0, _, _, k, _ => k
+  | _ + 1, H, a, k, x => evalPPRF H a (H (a, k, x 0)) (Fin.tail x)
+
+/-- Compute the sibling co-path of `d` intermediate nodes along the path to `xstar`. -/
+@[expose] public def puncturePPRF {Salt K : Type} :
+    ∀ {d : ℕ}, (Salt × K × Bool → K) → Salt → K → (Fin d → Bool) → (Fin d → K)
+  | 0, _, _, _, _ => Fin.elim0
+  | _ + 1, H, a, k, xstar =>
+      Fin.cons (H (a, k, !xstar 0)) (puncturePPRF H a (H (a, k, xstar 0)) (Fin.tail xstar))
+
+/-- Construct the full punctured key `(xstar, puncturePPRF H a k xstar)`. -/
+@[expose] public def punctureKey {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) :
+    PuncturedPPRFKey K d :=
+  ⟨xstar, puncturePPRF H a k xstar⟩
+
+/-- Recursive helper evaluating a sibling co-path `copath` punctured at `xstar` on input `x`. -/
+@[expose] public def evalPuncturedAux {Salt K : Type} :
+    ∀ {d : ℕ}, (Salt × K × Bool → K) → Salt → (Fin d → Bool) → (Fin d → K) →
+      (Fin d → Bool) → Option K
+  | 0, _, _, _, _, _ => none
+  | _ + 1, H, a, xstar, copath, x =>
+      if x 0 = xstar 0 then
+        evalPuncturedAux H a (Fin.tail xstar) (Fin.tail copath) (Fin.tail x)
+      else
+        some (evalPPRF H a (copath 0) (Fin.tail x))
+
+/-- Evaluate a punctured GGM key `pk` on input `x`, returning `none` when `x = pk.point`. -/
+@[expose] public def evalPunctured {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (pk : PuncturedPPRFKey K d) (x : Fin d → Bool) :
+    Option K :=
+  evalPuncturedAux H a pk.point pk.copath x
+
+private theorem evalPuncturedAux_eq_of_ne {Salt K : Type} :
+    ∀ {d : ℕ} (H : Salt × K × Bool → K) (a : Salt) (k : K)
+      (xstar x : Fin d → Bool), x ≠ xstar →
+      evalPuncturedAux H a xstar (puncturePPRF H a k xstar) x = some (evalPPRF H a k x)
+  | 0, _, _, _, xstar, x, hne => absurd (Subsingleton.elim x xstar) hne
+  | _ + 1, H, a, k, xstar, x, hne => by
+    rw [evalPuncturedAux, puncturePPRF, evalPPRF]
+    by_cases h0 : x 0 = xstar 0
+    · have htne : Fin.tail x ≠ Fin.tail xstar := by
+        intro ht
+        apply hne
+        rw [← Fin.cons_self_tail x, ← Fin.cons_self_tail xstar, h0, ht]
+      simp only [h0, ↓reduceIte, Fin.tail_cons]
+      exact evalPuncturedAux_eq_of_ne H a (H (a, k, xstar 0)) (Fin.tail xstar) (Fin.tail x) htne
+    · have hb : x 0 = !xstar 0 := by
+        cases hx : x 0 <;> cases hs : xstar 0 <;> simp_all
+      rw [ite_eq_right h0, Fin.cons_zero, hb]
+
+/-- **Puncturing Correctness.** Evaluating a punctured key at any `x != xstar` yields
+`some (evalPPRF H a k x)`. -/
+public theorem evalPunctured_eq_of_ne {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (k : K) {xstar x : Fin d → Bool} (hne : x ≠ xstar) :
+    evalPunctured H a (punctureKey H a k xstar) x = some (evalPPRF H a k x) :=
+  evalPuncturedAux_eq_of_ne H a k xstar x hne
+
+private theorem evalPuncturedAux_self {Salt K : Type} :
+    ∀ {d : ℕ} (H : Salt × K × Bool → K) (a : Salt) (xstar : Fin d → Bool) (copath : Fin d → K),
+      evalPuncturedAux H a xstar copath xstar = none
+  | 0, _, _, _, _ => rfl
+  | _ + 1, H, a, xstar, copath => by
+    simp only [evalPuncturedAux, ↓reduceIte]
+    exact evalPuncturedAux_self H a (Fin.tail xstar) (Fin.tail copath)
+
+/-- Evaluating any punctured key at its punctured point returns `none`. -/
+@[simp] public theorem evalPunctured_self {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (pk : PuncturedPPRFKey K d) :
+    evalPunctured H a pk pk.point = none :=
+  evalPuncturedAux_self H a pk.point pk.copath
+
+/-! ### Oracle-Query Experiments and `AI-ROM` Games -/
+
+/-- Oracle computation producing both the sibling co-path and the target evaluation along `xstar`
+using `2 * d` oracle queries. -/
+@[expose] public noncomputable def punctureAndEvalM {Salt K : Type} :
+    ∀ {d : ℕ}, Salt → K → (Fin d → Bool) →
+      ProbOracleComp (fun _ : Salt × K × Bool => K) ((Fin d → K) × K)
+  | 0, _, k, _ => pure (Fin.elim0, k)
+  | _ + 1, a, k, xstar => do
+    let sib ← ProbOracleComp.query (a, k, !xstar 0)
+    let next ← ProbOracleComp.query (a, k, xstar 0)
+    let (rest, y) ← punctureAndEvalM a next (Fin.tail xstar)
+    pure (Fin.cons sib rest, y)
+
+/-- Running `punctureAndEvalM` against a fixed oracle `H` returns
+`(puncturePPRF H a k xstar, evalPPRF H a k xstar)`. -/
+@[simp] public theorem run_punctureAndEvalM {Salt K : Type} (H : Salt × K × Bool → K) :
+    ∀ {d : ℕ} (a : Salt) (k : K) (xstar : Fin d → Bool),
+      (punctureAndEvalM a k xstar).run (fun q => pure (H q)) =
+        pure (puncturePPRF H a k xstar, evalPPRF H a k xstar)
+  | 0, _, _, _ => rfl
+  | _ + 1, a, k, xstar => by
+    simp only [punctureAndEvalM, run_bind, run_query, pure_bind,
+      run_punctureAndEvalM H a (H (a, k, xstar 0)) (Fin.tail xstar), run_pure,
+      puncturePPRF, evalPPRF]
+
+/-- `punctureAndEvalM` makes at most `2 * d` oracle queries. -/
+public theorem isQueryBounded_punctureAndEvalM {Salt K : Type} :
+    ∀ {d : ℕ} (a : Salt) (k : K) (xstar : Fin d → Bool),
+      (punctureAndEvalM a k xstar).IsQueryBounded (2 * d)
+  | 0, _, _, _ => .pure _ 0
+  | d' + 1, a, k, xstar => by
+    unfold punctureAndEvalM
+    have heq : 1 + (1 + (2 * d' + 0)) = 2 * (d' + 1) := by omega
+    rw [← heq]
+    exact (IsQueryBounded.query (a, k, !xstar 0)).bind fun sib =>
+      (IsQueryBounded.query (a, k, xstar 0)).bind fun next =>
+        (isQueryBounded_punctureAndEvalM a next (Fin.tail xstar)).bind fun p => by
+          rcases p with ⟨rest, y⟩
+          exact .pure ((Fin.cons sib rest : Fin (d' + 1) → K), y) 0
+
+/-- Real selective punctured pseudorandomness experiment: sample public salt `a` and root key
+`k`, compute `(copath, y) = (puncturePPRF H a k xstar, evalPPRF H a k xstar)`, and pass
+`(a, <xstar, copath>, y)` to `B`. -/
+@[expose] public noncomputable def saltedPprfRealExp {Salt K : Type}
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] {d : ℕ}
+    (xstar : Fin d → Bool)
+    (B : Salt × PuncturedPPRFKey K d × K →
+      ProbOracleComp (fun _ : Salt × K × Bool => K) Bool) :
+    ProbOracleComp (fun _ : Salt × K × Bool => K) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let k ← ProbOracleComp.sample ($ᵗ K)
+  let (copath, y) ← punctureAndEvalM a k xstar
+  B (a, ⟨xstar, copath⟩, y)
+
+/-- Ideal selective punctured pseudorandomness experiment: sample public salt `a`, root key `k`,
+and an independent uniform challenge `y : K`, compute `copath = puncturePPRF H a k xstar`, and
+pass `(a, <xstar, copath>, y)` to `B`. -/
+@[expose] public noncomputable def saltedPprfIdealExp {Salt K : Type}
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] {d : ℕ}
+    (xstar : Fin d → Bool)
+    (B : Salt × PuncturedPPRFKey K d × K →
+      ProbOracleComp (fun _ : Salt × K × Bool => K) Bool) :
+    ProbOracleComp (fun _ : Salt × K × Bool => K) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let k ← ProbOracleComp.sample ($ᵗ K)
+  let (copath, _) ← punctureAndEvalM a k xstar
+  let y ← ProbOracleComp.sample ($ᵗ K)
+  B (a, ⟨xstar, copath⟩, y)
+
+/-- Real `AI-ROM` game for selective punctured pseudorandomness of the salted GGM PPRF. -/
+@[expose] public noncomputable def saltedPprfRealGame {Salt K : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype K] [Nonempty K] [DecidableEq K] {d S : ℕ}
+    (xstar : Fin d → Bool)
+    (A : AIROMAdversary (Salt × K × Bool) K S (Salt × PuncturedPPRFKey K d × K) Bool) : Game :=
+  airomGame (saltedPprfRealExp xstar) A
+
+/-- Ideal `AI-ROM` game for selective punctured pseudorandomness of the salted GGM PPRF. -/
+@[expose] public noncomputable def saltedPprfIdealGame {Salt K : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype K] [Nonempty K] [DecidableEq K] {d S : ℕ}
+    (xstar : Fin d → Bool)
+    (A : AIROMAdversary (Salt × K × Bool) K S (Salt × PuncturedPPRFKey K d × K) Bool) : Game :=
+  airomGame (saltedPprfIdealExp xstar) A
+
+/-- `saltedPprfRealExp` lifts a `T`-query distinguisher to a `(T + 2 * d)`-query program. -/
+public theorem isQueryBounded_saltedPprfRealExp {Salt K : Type}
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] {d T : ℕ}
+    (xstar : Fin d → Bool)
+    {B : Salt × PuncturedPPRFKey K d × K →
+      ProbOracleComp (fun _ : Salt × K × Bool => K) Bool}
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (saltedPprfRealExp xstar B).IsQueryBounded (T + 2 * d) := by
+  unfold saltedPprfRealExp
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
+      (isQueryBounded_punctureAndEvalM a k xstar).bind fun p =>
+        hB (a, ⟨xstar, p.1⟩, p.2)).mono (by omega)
+
+/-- `saltedPprfIdealExp` lifts a `T`-query distinguisher to a `(T + 2 * d)`-query program. -/
+public theorem isQueryBounded_saltedPprfIdealExp {Salt K : Type}
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] {d T : ℕ}
+    (xstar : Fin d → Bool)
+    {B : Salt × PuncturedPPRFKey K d × K →
+      ProbOracleComp (fun _ : Salt × K × Bool => K) Bool}
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (saltedPprfIdealExp xstar B).IsQueryBounded (T + 2 * d) := by
+  unfold saltedPprfIdealExp
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
+      (isQueryBounded_punctureAndEvalM a k xstar).bind fun p =>
+        (IsQueryBounded.sample ($ᵗ K)).bind fun y =>
+          hB (a, ⟨xstar, p.1⟩, y)).mono (by omega)
+
+end Cslib.Crypto.AIROM
