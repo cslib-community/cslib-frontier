@@ -100,18 +100,18 @@ private theorem abs_pmacReal_plant_sub_blind_le [DecidableEq Salt] [DecidableEq 
       ProbOracleComp (fun _ : PMACDomain Salt K m L => BitString m)
         ((PMACMsg m L × State) ⊕ Bool)) :
     ∀ (r : ℕ) (st : Option (State × BitString m)),
-      |Pr[(saltedPrfLoop a (saltedPmacEvalM a k) B r st).run
+      |Pr[(AdaptivePRF.saltedPrfLoop a (saltedPmacEvalM a k) B r st).run
           fun x => pure (plantOracle a k H f (pmacEquiv.symm x))] -
-        Pr[(saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B r st).run
+        Pr[(AdaptivePRF.saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B r st).run
           fun x => pure (H (pmacEquiv.symm x))]| ≤ Pr[hitPmacLoop H f a k B r st]
   | 0, st => by
     let c : (PMACMsg m L × State) ⊕ Bool → ProbOracleComp (pmacSliceSpec Salt K m L) Bool
       | .inr b => pure b
       | .inl _ => pure false
-    have hrun (G : _ → BitString m) g : (saltedPrfLoop a g B 0 st).run
+    have hrun (G : _ → BitString m) g : (AdaptivePRF.saltedPrfLoop a g B 0 st).run
         (fun x => pure (G (pmacEquiv.symm x))) =
         (pmacSim (B (a, st)) >>= c).run (fun x => pure (G x)) := by
-      rw [saltedPrfLoop, run_bind, run_bind, run_simulate]
+      rw [AdaptivePRF.saltedPrfLoop, run_bind, run_bind, run_simulate]
       exact congrArg (_ >>= ·) (funext fun resp => by cases resp <;> simp [c, run_pure])
     rw [hrun, hrun, hitPmacLoop]
     exact abs_plant_step_le H f a k c c _ fun resp => by cases resp <;> simp [c, run_pure]
@@ -119,21 +119,21 @@ private theorem abs_pmacReal_plant_sub_blind_le [DecidableEq Salt] [DecidableEq 
     let c₁ : (PMACMsg m L × State) ⊕ Bool → ProbOracleComp (pmacSliceSpec Salt K m L) Bool
       | .inr b => pure b
       | .inl p => pmacSim (saltedPmacEvalM a k p.1 >>= fun t =>
-          saltedPrfLoop a (saltedPmacEvalM a k) B r' (some (p.2, t)))
+          AdaptivePRF.saltedPrfLoop a (saltedPmacEvalM a k) B r' (some (p.2, t)))
     let c₂ : (PMACMsg m L × State) ⊕ Bool → ProbOracleComp (pmacSliceSpec Salt K m L) Bool
       | .inr b => pure b
-      | .inl p => pmacSim (saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B r'
+      | .inl p => pmacSim (AdaptivePRF.saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B r'
           (some (p.2, pmacSliceF f p.1)))
-    rw [show (saltedPrfLoop a (saltedPmacEvalM a k) B (r' + 1) st).run
+    rw [show (AdaptivePRF.saltedPrfLoop a (saltedPmacEvalM a k) B (r' + 1) st).run
           (fun x => pure (plantOracle a k H f (pmacEquiv.symm x))) =
         (pmacSim (B (a, st)) >>= c₁).run (fun x => pure (plantOracle a k H f x)) by
-      rw [saltedPrfLoop, run_bind, run_bind, run_simulate]
+      rw [AdaptivePRF.saltedPrfLoop, run_bind, run_bind, run_simulate]
       exact congrArg (_ >>= ·) (funext fun resp => by
         cases resp <;> simp [c₁, pmacSim, run_pure, run_simulate]),
-      show (saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B (r' + 1) st).run
+      show (AdaptivePRF.saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B (r' + 1) st).run
           (fun x => pure (H (pmacEquiv.symm x))) =
         (pmacSim (B (a, st)) >>= c₂).run (fun x => pure (H x)) by
-      rw [saltedPrfLoop, run_bind, run_bind, run_simulate]
+      rw [AdaptivePRF.saltedPrfLoop, run_bind, run_bind, run_simulate]
       exact congrArg (_ >>= ·) (funext fun resp => by
         cases resp <;> simp [c₂, pmacSim, run_pure, pure_bind, run_simulate]), hitPmacLoop]
     refine abs_plant_step_le H f a k c₁ c₂ _ fun
@@ -183,44 +183,45 @@ public theorem bfrom_saltedPmacPRF_le
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (2 : ℝ) ^ m := by
   classical
-  change (Game.advantage (bfromGame O (saltedPrfRealExperiment saltedPmacEvalM q) B)
-    (bfromGame O (saltedPrfRandExperiment q) B) : ℝ) ≤ _
-  rw [bfrom_saltedPrf_adv_eq_reindex pmacEquiv O]
+  rw [bfromGame_eq, bfromGame_eq, saltedPmacRealExp, saltedPmacRandExp,
+    AdaptivePRF.saltedPrfRealExperiment, AdaptivePRF.saltedPrfRandExperiment,
+    AdaptivePRF.bfrom_salted_adv_eq_reindex pmacEquiv O]
   convert bfrom_slice_avg_le (O.reindex pmacEquiv)
-    (fun a k H' => Pr[(saltedPrfLoop a (saltedPmacEvalM a k) B q none).run
+    (fun a k H' => Pr[(AdaptivePRF.saltedPrfLoop a (saltedPmacEvalM a k) B q none).run
       fun x => pure (H' (pmacEquiv.symm x))])
-    (fun a H' f => Pr[(saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B q none).run
-      fun x => pure (H' (pmacEquiv.symm x))])
+    (fun a H' f => Pr[(AdaptivePRF.saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B q
+      none).run fun x => pure (H' (pmacEquiv.symm x))])
     (fun a k H' f => Pr[hitPmacLoop H' f a k B q none])
-    (fun a H' => Pr[(uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
-      ProbComp.eval ((saltedPrfLoop a (fun msg => pure (rf msg)) B q none).run
+    (fun a H' => Pr[(PMF.uniformOfFintype (PMACMsg m L → BitString m)).bind fun rf =>
+      ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun msg => pure (rf msg)) B q none).run
         fun x => pure (H' (pmacEquiv.symm x)))])
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun a k H' f => abs_pmacReal_plant_sub_blind_le H' f a k B q none)
     (fun a H' f => sum_hitPmacLoop_le H' f a hB q none)
     (err := (q.choose 2 : ℝ) / (2 : ℝ) ^ m) fun a H' => ?_
-  have hspec := compilePrfLoop_spec (H' ∘ pmacEquiv.symm) a B q none
-  have hsp := uniformOracle_sum_split (A := BitString m × Fin L) (B := BitString m)
+  have hspec := AdaptivePRF.compilePrfLoop_spec (H' ∘ pmacEquiv.symm) a B q none
+  have hsp := AdaptivePRF.uniformOracle_sum_split (A := BitString m × Fin L) (B := BitString m)
     (R := BitString m) (fun f => ProbComp.eval
-      ((compilePrfLoop (H' ∘ pmacEquiv.symm) a B q none).run fun msg => pure (pmacSliceF f msg)))
+      ((AdaptivePRF.compilePrfLoop (H' ∘ pmacEquiv.symm) a B q none).run
+        fun msg => pure (pmacSliceF f msg)))
   simp only [pmacSliceF, Sum.elim_inl, Sum.elim_inr] at hsp
   rw [show ∑ f, (uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m) f).toReal *
-        Pr[(saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B q none).run
+        Pr[(AdaptivePRF.saltedPrfLoop a (fun msg => pure (pmacSliceF f msg)) B q none).run
           fun x => pure (H' (pmacEquiv.symm x))] =
         (Game.succProbability ((uniformOracle (BitString m × Fin L) (BitString m)).bind fun fIn =>
           (uniformOracle (BitString m) (BitString m)).bind fun fOut =>
-            ProbComp.eval ((compilePrfLoop (H' ∘ pmacEquiv.symm) a B q none).run
+            ProbComp.eval ((AdaptivePRF.compilePrfLoop (H' ∘ pmacEquiv.symm) a B q none).run
               fun msg => pure (fOut (UHF.xorHash fIn msg)))) : ℝ) by
       rw [Game.coe_succProbability, ← hsp, Probability.PMF.bind_apply_toReal]
       exact Finset.sum_congr rfl fun f _ => congrArg
         ((uniformOracle ((BitString m × Fin L) ⊕ BitString m) (BitString m) f).toReal * ·)
         (congrArg (fun μ => (μ true).toReal) (hspec.2 (pmacSliceF f))),
-    show Pr[(uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
-          ProbComp.eval ((saltedPrfLoop a (fun msg => pure (rf msg)) B q none).run
+    show Pr[(PMF.uniformOfFintype (PMACMsg m L → BitString m)).bind fun rf =>
+          ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun msg => pure (rf msg)) B q none).run
             fun x => pure (H' (pmacEquiv.symm x)))] =
         (Game.succProbability ((uniformOracle (PMACMsg m L) (BitString m)).bind fun rf =>
-          ProbComp.eval ((compilePrfLoop (H' ∘ pmacEquiv.symm) a B q none).run
+          ProbComp.eval ((AdaptivePRF.compilePrfLoop (H' ∘ pmacEquiv.symm) a B q none).run
             fun msg => pure (rf msg))) : ℝ) from
       congrArg (fun μ => (μ true).toReal) (congrArg (PMF.bind _) (funext fun rf => hspec.2 rf)),
     ← Game.coe_advantage]
@@ -319,7 +320,7 @@ public theorem negligible_airom_saltedPmacPRF
     filter_upwards [hK, hm, hA] with n hKn hmn hAn
     have hsqrt := airom_saltedPmacPRF_le_sqrt (q := q n) (A n) hAn
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-    exact airom_prf_asymp_step (Tcard := 2 ^ m n) Fintype.card_pos hKn
+    exact AdaptivePRF.airom_prf_asymp_step (Tcard := 2 ^ m n) Fintype.card_pos hKn
       (Nat.pow_le_pow_right (by norm_num) hmn) (by simpa only [Nat.cast_pow, Nat.cast_ofNat] using
         hsqrt)
   have hSK' : Negligible (fun n => (S n : ℝ≥0) /

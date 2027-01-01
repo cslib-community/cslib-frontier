@@ -17,8 +17,9 @@ import Mathlib.Tactic.Positivity
 
 This module derives adaptive `q`-signing-query EUF-CMA (equivalently SUF-CMA for deterministic
 MACs) forgery bounds for single-key salted nested domain-separated HMAC in `(P, T)`-`BF-ROM` and
-`(S, T)`-`AI-ROM` via the generic PRF-to-MAC reduction `Cslib.Crypto.AIROM.bfrom_mac_of_prf_le`
-applied to `bfrom_saltedHmacPRF_le`, together with an asymptotic `Negligible` corollary.
+`(S, T)`-`AI-ROM` via the generic PRF-to-MAC reduction
+`Cslib.Crypto.AIROM.AdaptivePRF.bfrom_mac_of_prf_le` applied to `bfrom_saltedHmacPRF_le`, together
+with an asymptotic `Negligible` corollary.
 
 ## Main results
 
@@ -47,7 +48,7 @@ variable {Salt K M Tag State : Type}
   [Fintype K] [Nonempty K] [DecidableEq K]
   [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
 
-/-- **BF-ROM Salted Nested HMAC EUF-CMA Bound.** Derived via `bfrom_mac_of_prf_le` from
+/-- **BF-ROM Salted Nested HMAC EUF-CMA Bound.** Derived via `AdaptivePRF.bfrom_mac_of_prf_le` from
 `bfrom_saltedHmacPRF_le`. Holds unconditionally for all `P, q, T : Nat` (including `P = 0`,
 `q = 0`, and `T = 0`). -/
 public theorem bfrom_saltedHmacMac_le {P q T : ℕ}
@@ -60,7 +61,7 @@ public theorem bfrom_saltedHmacMac_le {P q T : ℕ}
         (((q + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((q + 1).choose 2 : ℝ) / (Fintype.card Tag : ℝ) +
         1 / (Fintype.card Tag : ℝ) :=
-  bfrom_mac_of_prf_le O saltedHmacEvalM B hB fun B' hB' =>
+  AdaptivePRF.bfrom_mac_of_prf_le O saltedHmacEvalM B hB fun B' hB' =>
     bfrom_saltedHmacPRF_le (q := q + 1) O B' hB'
 
 /-- **AI-ROM Salted Nested HMAC EUF-CMA Bound.** Valid for all `P >= 1` and `slack > 0`. -/
@@ -93,7 +94,7 @@ public theorem airom_saltedHmacMac_le_two {S q T P : ℕ}
             ((q + 1).choose 2 : ℝ) / (Fintype.card Tag : ℝ) +
             1 / (Fintype.card Tag : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
-  airom_search_le_two_of_le (NNReal.coe_le_one.mpr (Game.succProbability_le_one _))
+  AdaptivePRF.airom_search_le_two_of_le (NNReal.coe_le_one.mpr (Game.succProbability_le_one _))
     (by positivity) (by positivity) hregime fun hP hslack' =>
       airom_saltedHmacMac_le A hA hP hslack'
 
@@ -131,7 +132,7 @@ public theorem negligible_airom_saltedHmacMac
         (p1 n : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ))) +
           (p2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hTag] with n hKn hTn
-    exact airom_mac_negl_step Fintype.card_pos hKn hTn
+    exact AdaptivePRF.airom_mac_negl_step Fintype.card_pos hKn hTn
       (airom_saltedHmacMac_le_two (A n) (hA n) (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
         (P := (S n + (n + 1)) * ((q n + 1) * (T n + 2))) (by
           push_cast

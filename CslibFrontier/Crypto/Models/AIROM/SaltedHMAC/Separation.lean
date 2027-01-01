@@ -146,7 +146,7 @@ private theorem expected_hmac_table_hits_ge
       ∑ H : Unit × Bool × K × (Tag ⊕ M) → Tag,
         (uniformOracle (Unit × Bool × K × (Tag ⊕ M)) Tag H).toReal *
           ((Finset.univ.image fun k : K => saltedHmacEval H () k m0).card : ℝ) :=
-    (expected_image_card_of_equiv_prod eAll
+    (AdaptivePRF.expected_image_card_of_equiv_prod eAll
       (fun H k => saltedHmacEval H () k m0) (fun fRest k => fRest (Sum.inl (k, m0)))
       fun _ _ _ => rfl).symm
   rw [show ((Fintype.card Tag : ℝ) / (Fintype.card K : ℝ)) *
@@ -181,7 +181,7 @@ private theorem unsaltedHmacPrf_rand_eq
           Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (hmacTable m0 m1 H x₀))
       · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     convert hrf using 1
-    simp only [saltedHmacRandExp, saltedPrfRandExperiment, saltedPrfLoop, A,
+    simp only [saltedHmacRandExp, AdaptivePRF.saltedPrfRandExperiment, AdaptivePRF.saltedPrfLoop, A,
       unsaltedHmacPrfAdversary, run_bind, run_sample, run_pure, pure_bind, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_apply, tsum_fintype, Fintype.sum_unique,
       PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one, inv_one, one_mul]
@@ -212,13 +212,13 @@ public theorem advantage_unsaltedHmacPrfAdversary_ge
     rw [Game.coe_succProbability, saltedHmacRealGame, airomGame,
       Probability.PMF.bind_apply_toReal]
     refine Finset.sum_congr rfl fun H _ => congrArg (_ * ·) ?_
-    simp only [saltedHmacRealExp, saltedPrfRealExperiment, run_bind, run_sample,
+    simp only [saltedHmacRealExp, AdaptivePRF.saltedPrfRealExperiment, run_bind, run_sample,
       ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
       one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, ← Finset.mul_sum]
     refine congrArg (_ * ·) (Finset.sum_congr rfl fun k _ => ?_)
-    simp only [saltedPrfLoop, saltedHmacEvalM, A, unsaltedHmacPrfAdversary, run_bind, run_query,
-      run_pure, pure_bind]
+    simp only [AdaptivePRF.saltedPrfLoop, saltedHmacEvalM, A, unsaltedHmacPrfAdversary, run_bind,
+      run_query, run_pure, pure_bind]
     change (if saltedHmacEval H () k m1 = hmacTable m0 m1 H (saltedHmacEval H () k m0)
         then (1 : ℝ) else 0) =
       Pr[pure (decide (saltedHmacEval H () k m1 =
@@ -247,13 +247,13 @@ public theorem succProbability_unsaltedHmacMacAdversary_ge
   refine (expected_hmac_table_hits_ge m0 m1).trans_eq ?_
   rw [Game.coe_succProbability, saltedHmacMacGame, airomGame, Probability.PMF.bind_apply_toReal]
   refine Finset.sum_congr rfl fun H _ => congrArg (_ * ·) ?_
-  unfold saltedHmacMacExp saltedMacExperiment
+  unfold saltedHmacMacExp AdaptivePRF.saltedMacExperiment
   simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
     one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, ← Finset.mul_sum]
   refine congrArg (_ * ·) (Finset.sum_congr rfl fun k _ => ?_)
-  simp only [saltedMacLoop, saltedHmacEvalM, unsaltedHmacMacAdversary, run_bind, run_query,
-    run_pure, pure_bind]
+  simp only [AdaptivePRF.saltedMacLoop, saltedHmacEvalM, unsaltedHmacMacAdversary, run_bind,
+    run_query, run_pure, pure_bind]
   change (if saltedHmacEval H () k m1 = hmacTable m0 m1 H (saltedHmacEval H () k m0)
       then (1 : ℝ) else 0) =
     Pr[pure (decide (m1 ∉ [m0] ∧
@@ -301,7 +301,8 @@ public theorem salted_vs_unsalted_hmac_separation :
     rw [Real.rpow_neg zero_le_two]
     norm_num
   have hpow32 : ((1 - 1 / (32 : ℝ)) ^ 32 : ℝ) ≤ 2 / 5 := by
-    simpa only [Nat.cast_ofNat] using one_sub_inv_pow_le_two_fifths (n := 32) (by norm_num)
+    simpa only [Nat.cast_ofNat] using
+      AdaptivePRF.one_sub_inv_pow_le_two_fifths (n := 32) (by norm_num)
   refine ⟨⟨hS, isQueryBounded_unsaltedHmacPrfAdversary _ _ hS, ?_,
       isQueryBounded_unsaltedHmacMacAdversary _ _ hS, ?_⟩, ?_, ?_⟩
   · have h := advantage_unsaltedHmacPrfAdversary_ge (K := BitString 5) Bool.false_ne_true hS
@@ -371,7 +372,7 @@ private example {State : ℕ → Type}
     (hA : ∀ n, (A n).IsQueryBounded n) :
     Negligible (fun n => Game.advantage (saltedHmacRealGame n (A n))
       (saltedHmacRandGame n (A n))) :=
-  negligible_airom_saltedHmacPRF .id .id negligible_two_pow_div_bitString_mul
+  negligible_airom_saltedHmacPRF .id .id AdaptivePRF.negligible_two_pow_div_bitString_mul
     (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString]) A hA
 
 private example {State : ℕ → Type}
@@ -380,7 +381,7 @@ private example {State : ℕ → Type}
       ((Bool × State n) ⊕ (Bool × BitString n)))
     (hA : ∀ n, (A n).IsQueryBounded n) :
     Negligible (fun n => Game.succProbability (saltedHmacMacGame n (A n))) :=
-  negligible_airom_saltedHmacMac .id .id negligible_two_pow_div_bitString_mul
+  negligible_airom_saltedHmacMac .id .id AdaptivePRF.negligible_two_pow_div_bitString_mul
     (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString]) A hA
 
 end Cslib.Crypto.AIROM.SaltedHMAC

@@ -68,12 +68,15 @@ private theorem eval_realLoop_extend_eq_pure (a : Salt) (k : K)
       ProbComp.eval ((saltedHmacRealLoop a k B r st).run fun x => pure (H x)) =
         ProbComp.eval ((hmacLoop a (fun m => pure (f (Sum.inr (f (Sum.inl m))))) B r st).run
           fun x => pure (H x))
-  | 0, _ => by rw [saltedHmacRealLoop, hmacLoop, hmacLoop, saltedPrfLoop, saltedPrfLoop]
+  | 0, _ => by
+    rw [saltedHmacRealLoop, hmacLoop, hmacLoop, AdaptivePRF.saltedPrfLoop,
+      AdaptivePRF.saltedPrfLoop]
   | r' + 1, st => by
     have hf := (hmacEmb_injective (M := M) (Tag := Tag) a k).extend_apply f H₀
     simp only [Sum.forall, hmacEmb] at hf
     dsimp only
-    rw [saltedHmacRealLoop, hmacLoop, hmacLoop, saltedPrfLoop, saltedPrfLoop]
+    rw [saltedHmacRealLoop, hmacLoop, hmacLoop, AdaptivePRF.saltedPrfLoop,
+      AdaptivePRF.saltedPrfLoop]
     simp only [run_bind, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
@@ -211,8 +214,8 @@ public theorem bfrom_saltedHmacPRF_le
   · rw [show bfromGame O (saltedHmacRealExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
         (PMF.uniformOfFintype K).bind fun k => O.toPMF.bind fun H =>
           ProbComp.eval ((saltedHmacRealLoop a k B q none).run fun x => pure (H x)) by
-      simp only [saltedHmacRealExp, saltedPrfRealExperiment, saltedHmacRealLoop, hmacLoop,
-        bfromGame, evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind,
+      simp only [saltedHmacRealExp, AdaptivePRF.saltedPrfRealExperiment, saltedHmacRealLoop,
+        hmacLoop, bfromGame, evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind,
         ProbComp.eval_uniform]
       exact (PMF.bind_comm ..).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm ..))]
     refine (NNReal.coe_le_coe.mpr ((Game.advantage_bind_uniformOfFintype_le_avg _ _).trans
@@ -228,14 +231,14 @@ public theorem bfrom_saltedHmacPRF_le
   · rw [show bfromGame O (saltedHmacRandExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
         O.toPMF.bind fun H₀ => (uniformOracle M Tag).bind fun rf =>
           ProbComp.eval ((saltedHmacRandLoop a rf B q none).run fun x => pure (H₀ x)) by
-      simp only [saltedHmacRandExp, saltedPrfRandExperiment, saltedHmacRandLoop, hmacLoop,
-        bfromGame, evalAgainstOracle, uniformOracle, run_bind, run_sample, ProbComp.eval_bind,
-        ProbComp.eval_uniform]
+      simp only [saltedHmacRandExp, AdaptivePRF.saltedPrfRandExperiment, saltedHmacRandLoop,
+        hmacLoop, bfromGame, evalAgainstOracle, uniformOracle, run_bind, run_sample,
+        ProbComp.eval_bind, ProbComp.eval_uniform]
       exact PMF.bind_comm ..]
     refine Game.advantage_bind_le (PMF.uniformOfFintype Salt) _ _ fun a =>
       Game.advantage_bind_le O.toPMF _ _ fun H₀ => ?_
-    rw [uniformOracle_sum_split]
-    have hspec := compilePrfLoop_spec H₀ a B q none
+    rw [AdaptivePRF.uniformOracle_sum_split]
+    have hspec := AdaptivePRF.compilePrfLoop_spec H₀ a B q none
     simp_rw [Sum.elim_inl, Sum.elim_inr, saltedHmacRandLoop, hmacLoop, hspec.2]
     simpa only [id_eq] using
       advantage_compose_twoUniversal_le (uniformOracle M Tag) id
@@ -328,7 +331,7 @@ public theorem negligible_airom_saltedHmacPRF
           ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hTag] with n hKn hTn
-    exact airom_prf_asymp_step Fintype.card_pos hKn hTn
+    exact AdaptivePRF.airom_prf_asymp_step Fintype.card_pos hKn hTn
       (airom_saltedHmacPRF_le_sqrt (q := q n) (A n) (hA n)
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity))
   have hSK' : Negligible (fun n => (S n : ℝ≥0) /

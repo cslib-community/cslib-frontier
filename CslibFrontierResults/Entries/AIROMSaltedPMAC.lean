@@ -32,7 +32,7 @@ register_result "airom-salted-pmac-prf" where
     AI-ROM, built on CslibFrontier.Crypto.Models.AIROM.{Core,SaltedSlice,AdaptivePRF,Composition} \
     and Cslib.Crypto.UHF.isDeltaUniversalHash_xorHash. Reusing SaltedSlice.{plantOracle, \
     abs_plant_step_le, sum_evalFlag_le, bfrom_slice_avg_le, airom_sqrt_of_exp_le}, \
-    AdaptivePRF.{bfrom_saltedPrf_adv_eq_reindex, compilePrfLoop_spec, uniformOracle_sum_split}, \
+    AdaptivePRF.{bfrom_salted_adv_eq_reindex, compilePrfLoop_spec, uniformOracle_sum_split}, \
     and Composition.advantage_compose_twoUniversal_le yields the \
     unconditional (P, T)-BF-ROM PRF bound \
     P / (|Salt| * |K|) + ((q + 1) * T) / |K| + q.choose 2 / 2 ^ m for all P, q, T, m, L : Nat \

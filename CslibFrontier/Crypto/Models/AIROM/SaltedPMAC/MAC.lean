@@ -17,8 +17,9 @@ import Mathlib.Tactic.Positivity
 
 This module derives adaptive `q`-signing-query EUF-CMA (equivalently SUF-CMA for deterministic
 MACs) forgery bounds for bounded-length salted random-oracle PMAC in `(P, T)`-`BF-ROM` and
-`(S, T)`-`AI-ROM` via the generic PRF-to-MAC reduction `Cslib.Crypto.AIROM.bfrom_mac_of_prf_le`
-applied to `bfrom_saltedPmacPRF_le`, together with an asymptotic `Negligible` corollary.
+`(S, T)`-`AI-ROM` via the generic PRF-to-MAC reduction
+`Cslib.Crypto.AIROM.AdaptivePRF.bfrom_mac_of_prf_le` applied to `bfrom_saltedPmacPRF_le`, together
+with an asymptotic `Negligible` corollary.
 
 ## Main results
 
@@ -47,7 +48,7 @@ section MainBounds
 variable {Salt K State : Type} {m L : ℕ}
   [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
 
-/-- **BF-ROM Salted RO PMAC EUF-CMA Bound.** Derived via `bfrom_mac_of_prf_le` from
+/-- **BF-ROM Salted RO PMAC EUF-CMA Bound.** Derived via `AdaptivePRF.bfrom_mac_of_prf_le` from
 `bfrom_saltedPmacPRF_le`. Holds unconditionally for all `P, q, T, m, L : Nat`
 (including `P = 0`, `q = 0`, `T = 0`, `m = 0`, and `L = 0`). -/
 public theorem bfrom_saltedPmacMac_le {P q T : ℕ}
@@ -63,8 +64,9 @@ public theorem bfrom_saltedPmacMac_le {P q T : ℕ}
         ((q + 1).choose 2 : ℝ) / (2 : ℝ) ^ m +
         1 / (2 : ℝ) ^ m := by
   classical
-  change (Game.succProbability (bfromGame O (saltedMacExperiment saltedPmacEvalM q) B) : ℝ) ≤ _
-  have h := bfrom_mac_of_prf_le O saltedPmacEvalM B hB fun B' hB' =>
+  change (Game.succProbability
+    (bfromGame O (AdaptivePRF.saltedMacExperiment saltedPmacEvalM q) B) : ℝ) ≤ _
+  have h := AdaptivePRF.bfrom_mac_of_prf_le O saltedPmacEvalM B hB fun B' hB' =>
     bfrom_saltedPmacPRF_le (q := q + 1) O B' hB'
   simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using h
 
@@ -102,7 +104,7 @@ public theorem airom_saltedPmacMac_le_two {S q T P : ℕ}
             ((q + 1).choose 2 : ℝ) / (2 : ℝ) ^ m +
             1 / (2 : ℝ) ^ m) +
         (2 : ℝ) ^ (-slack) :=
-  airom_search_le_two_of_le (NNReal.coe_le_one.mpr (Game.succProbability_le_one _))
+  AdaptivePRF.airom_search_le_two_of_le (NNReal.coe_le_one.mpr (Game.succProbability_le_one _))
     (by positivity) (by positivity) hregime fun hP hslack =>
       airom_saltedPmacMac_le A hA hP hslack
 
@@ -144,7 +146,7 @@ public theorem negligible_airom_saltedPmacMac
       (P := (S n + (n + 1)) * ((q n + 1) * (T n + L n + 1))) (by
         push_cast
         rfl)
-    exact airom_mac_negl_step (Tcard := 2 ^ m n) Fintype.card_pos hKn
+    exact AdaptivePRF.airom_mac_negl_step (Tcard := 2 ^ m n) Fintype.card_pos hKn
       (Nat.pow_le_pow_right (by norm_num) hmn) (by simpa only [Nat.cast_pow, Nat.cast_ofNat] using
         hb)
   have hSK' : Negligible (fun n => (S n : ℝ≥0) /

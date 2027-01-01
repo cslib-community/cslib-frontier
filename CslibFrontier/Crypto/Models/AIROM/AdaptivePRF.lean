@@ -25,20 +25,22 @@ This low-fan-in module factors domain-agnostic building blocks shared across ada
 
 * `BitFixingOracle.toPMF_apply_toReal`, `BitFixingOracle.reindex`, and
   `BitFixingOracle.sum_toReal_reindex`: pointwise mass and domain-reindexing for bit-fixing oracles.
-* `uniformOracle_sum_split`: splitting a uniform oracle on `A ⊕ B` into independent uniform oracles
-  on `A` and `B`.
-* `saltedPrfLoop`, `saltedMacLoop`, `saltedPrfRealExperiment`, `saltedPrfRandExperiment`,
-  `saltedMacExperiment`, and their query bounds `isQueryBounded_saltedPrfLoop`,
-  `isQueryBounded_saltedMacLoop`.
-* `compilePrfLoop` and `compilePrfLoop_spec`: compiling a fixed-oracle adaptive PRF distinguisher
-  into a direct `M → Tag` oracle program.
-* `bfrom_saltedPrf_adv_eq_reindex`: rewriting the `BF-ROM` PRF advantage as an averaged difference
-  over `(salt, key, reindexed oracle)`.
-* `bfrom_mac_of_prf_le`: generic `BF-ROM` PRF-to-MAC reduction (`Adv_PRF(q + 1) + 1 / |Tag|`).
-* `airom_mac_le_two_of_le`, `airom_prf_asymp_step`, `airom_mac_negl_step`: concrete and asymptotic
-  algebraic steps shared by PRF and EUF-CMA lifts.
-* `expected_image_card_of_equiv_prod`, `one_sub_inv_pow_le_two_fifths`, and
-  `negligible_two_pow_div_bitString_mul`: shared separation and non-vacuity helpers.
+* `AdaptivePRF.uniformOracle_sum_split`: splitting a uniform oracle on `A ⊕ B` into independent
+  uniform oracles on `A` and `B`.
+* `AdaptivePRF.bfrom_salted_adv_eq_reindex`: rewriting a salted `BF-ROM` distinguishing advantage as
+  an averaged difference over `(salt, key, reindexed oracle)`.
+* `AdaptivePRF.saltedPrfLoop`, `AdaptivePRF.saltedMacLoop`, `AdaptivePRF.saltedPrfRealExperiment`,
+  `AdaptivePRF.saltedPrfRandExperiment`, `AdaptivePRF.saltedMacExperiment`, and their query bounds
+  `AdaptivePRF.isQueryBounded_saltedPrfLoop`, `AdaptivePRF.isQueryBounded_saltedMacLoop`.
+* `AdaptivePRF.compilePrfLoop` and `AdaptivePRF.compilePrfLoop_spec`: compiling a fixed-oracle
+  adaptive PRF distinguisher into a direct `M → Tag` oracle program.
+* `AdaptivePRF.bfrom_mac_of_prf_le`: generic `BF-ROM` PRF-to-MAC reduction
+  (`Adv_PRF(q + 1) + 1 / |Tag|`).
+* `AdaptivePRF.airom_search_le_two_of_le`, `AdaptivePRF.airom_prf_asymp_step`,
+  `AdaptivePRF.airom_mac_negl_step`: concrete and asymptotic algebraic steps shared by PRF and
+  EUF-CMA lifts.
+* `AdaptivePRF.expected_image_card_of_equiv_prod`, `AdaptivePRF.one_sub_inv_pow_le_two_fifths`, and
+  `AdaptivePRF.negligible_two_pow_div_bitString_mul`: shared separation and non-vacuity helpers.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -98,6 +100,10 @@ public theorem BitFixingOracle.sum_toReal_reindex {D D' R : Type}
          obtain ⟨y, hy, rfl⟩ := Finset.mem_map.mp hx
          simpa [BitFixingOracle.reindex] using h y hy⟩ rfl rfl).symm
 
+end BitFixingReindex
+
+namespace AdaptivePRF
+
 /-- Splitting a uniform random oracle on `A ⊕ B` into two independent uniform random oracles on
 `A` and `B`. -/
 public theorem uniformOracle_sum_split {A B R ε : Type}
@@ -112,7 +118,64 @@ public theorem uniformOracle_sum_split {A B R ε : Type}
   simp only [PMF.bind_map, Function.comp_def]
   rfl
 
-end BitFixingReindex
+/-- Rewrite the `BF-ROM` distinguishing advantage between two salted `ProbOracleComp` experiments
+as an averaged difference over `(salt, key, reindexed oracle)`. -/
+public theorem bfrom_salted_adv_eq_reindex {D D' R Salt K Y : Type}
+    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D']
+    [Fintype R] [Nonempty R]
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
+    [Fintype Y] [Nonempty Y] {P : ℕ}
+    (e : D' ≃ D) (O : BitFixingOracle D R P)
+    (realLoop : Salt → K → ProbOracleComp (fun _ : D => R) Bool)
+    (randLoop : Salt → Y → ProbOracleComp (fun _ : D => R) Bool) :
+    (Game.advantage
+      (evalAgainstOracle O.toPMF do
+        let a ← ProbOracleComp.sample ($ᵗ Salt)
+        let k ← ProbOracleComp.sample ($ᵗ K)
+        realLoop a k)
+      (evalAgainstOracle O.toPMF do
+        let a ← ProbOracleComp.sample ($ᵗ Salt)
+        let y ← ProbOracleComp.sample ($ᵗ Y)
+        randLoop a y) : ℝ) =
+      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
+        ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
+          (Pr[(realLoop a k).run fun x => pure (H' (e.symm x))] -
+            Pr[(PMF.uniformOfFintype Y).bind fun y =>
+              ProbComp.eval ((randLoop a y).run fun x => pure (H' (e.symm x)))])| := by
+  have heval {Z : Type} [Fintype Z] [Nonempty Z]
+      (loop : Salt → Z → ProbOracleComp (fun _ : D => R) Bool) :
+      (Game.succProbability (evalAgainstOracle O.toPMF
+        (ProbOracleComp.sample ($ᵗ Salt) >>= fun a =>
+          ProbOracleComp.sample ($ᵗ Z) >>= fun z => loop a z)) : ℝ) =
+        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card Z : ℝ)⁻¹ * ∑ z : Z,
+          ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
+            Pr[(loop a z).run fun x => pure (H' (e.symm x))] := by
+    rw [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
+      O.sum_toReal_reindex e]
+    simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Finset.mul_sum]
+    refine Finset.sum_comm.trans (Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans
+      (Finset.sum_congr rfl fun z _ => Finset.sum_congr rfl fun H' _ => by
+        dsimp only [Function.comp_apply]
+        ring))
+  rw [Game.coe_advantage, heval realLoop, heval randLoop, ← mul_sub, ← Finset.sum_sub_distrib]
+  refine congrArg abs (congrArg _ (Finset.sum_congr rfl fun a _ => ?_))
+  rw [show (Fintype.card Y : ℝ)⁻¹ * ∑ y : Y, ∑ H' : D' → R,
+        ((O.reindex e).toPMF H').toReal *
+          Pr[(randLoop a y).run fun x => pure (H' (e.symm x))] =
+      (Fintype.card K : ℝ)⁻¹ * ∑ _k : K, ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
+        Pr[(PMF.uniformOfFintype Y).bind fun y =>
+          ProbComp.eval ((randLoop a y).run fun x => pure (H' (e.symm x)))] by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), Finset.sum_comm,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun H' _ => ?_
+    rw [Finset.mul_sum, Probability.PMF.bind_apply_toReal,
+      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
+      Finset.mul_sum, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun _ _ => by ring,
+    ← mul_sub, ← Finset.sum_sub_distrib]
+  simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
 
 /-! ### Adaptive Salted PRF and MAC Loops -/
 
@@ -277,64 +340,6 @@ public theorem compilePrfLoop_spec (H₀ : D → R) (a : Salt)
         | .inr _, _ | .inl _, 0 => rfl
         | .inl p, r' + 1 =>
           simpa using (compilePrfLoop_spec H₀ a B r' (some (p.2, g p.1))).2 g)
-
-/-- Rewrite the `BF-ROM` distinguishing advantage between `saltedPrfRealExperiment` and
-`saltedPrfRandExperiment` as an averaged difference over `(salt, key, reindexed oracle)`. -/
-public theorem bfrom_saltedPrf_adv_eq_reindex {D' : Type}
-    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D']
-    [Fintype R] [Nonempty R]
-    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] {P q : ℕ}
-    (e : D' ≃ D) (O : BitFixingOracle D R P)
-    (evalM : Salt → K → M → ProbOracleComp (fun _ : D => R) Tag)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : D => R) ((M × State) ⊕ Bool)) :
-    (Game.advantage (bfromGame O (saltedPrfRealExperiment evalM q) B)
-      (bfromGame O (saltedPrfRandExperiment q) B) : ℝ) =
-      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
-          (Pr[(saltedPrfLoop a (evalM a k) B q none).run fun x => pure (H' (e.symm x))] -
-            Pr[(uniformOracle M Tag).bind fun rf =>
-              ProbComp.eval ((saltedPrfLoop a (fun m => pure (rf m)) B q none).run
-                fun x => pure (H' (e.symm x)))])| := by
-  have heval {Y : Type} [Fintype Y] [Nonempty Y]
-      (loop : Salt → Y → ProbOracleComp (fun _ : D => R) Bool) :
-      (Game.succProbability (evalAgainstOracle O.toPMF
-        (ProbOracleComp.sample ($ᵗ Salt) >>= fun a =>
-          ProbOracleComp.sample ($ᵗ Y) >>= fun y => loop a y)) : ℝ) =
-        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card Y : ℝ)⁻¹ * ∑ y : Y,
-          ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
-            Pr[(loop a y).run fun x => pure (H' (e.symm x))] := by
-    rw [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
-      O.sum_toReal_reindex e]
-    simp_rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Finset.mul_sum]
-    refine Finset.sum_comm.trans (Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans
-      (Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun H' _ => by
-        dsimp only [Function.comp_apply]
-        ring))
-  rw [Game.coe_advantage, bfromGame_eq, bfromGame_eq, saltedPrfRealExperiment,
-    saltedPrfRandExperiment, heval (Y := K) (fun a k => saltedPrfLoop a (evalM a k) B q none),
-    heval (Y := M → Tag) (fun a rf => saltedPrfLoop a (fun m => pure (rf m)) B q none),
-    ← mul_sub, ← Finset.sum_sub_distrib]
-  refine congrArg abs (congrArg _ (Finset.sum_congr rfl fun a _ => ?_))
-  rw [show (Fintype.card (M → Tag) : ℝ)⁻¹ * ∑ rf : M → Tag, ∑ H' : D' → R,
-        ((O.reindex e).toPMF H').toReal *
-          Pr[(saltedPrfLoop a (fun m => pure (rf m)) B q none).run fun x => pure (H' (e.symm x))] =
-      (Fintype.card K : ℝ)⁻¹ * ∑ _k : K, ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
-        Pr[(uniformOracle M Tag).bind fun rf =>
-          ProbComp.eval ((saltedPrfLoop a (fun m => pure (rf m)) B q none).run
-            fun x => pure (H' (e.symm x)))] by
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), Finset.sum_comm,
-      Finset.mul_sum]
-    refine Finset.sum_congr rfl fun H' _ => ?_
-    rw [Finset.mul_sum, Probability.PMF.bind_apply_toReal, uniformOracle,
-      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
-      Finset.mul_sum, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring,
-    ← mul_sub, ← Finset.sum_sub_distrib]
-  simp_rw [← Finset.sum_sub_distrib, ← mul_sub]
 
 end AdaptiveLoops
 
@@ -681,5 +686,7 @@ public theorem negligible_two_pow_div_bitString_mul :
   negligible eventually hle
 
 end BoundsAndSeparation
+
+end AdaptivePRF
 
 end Cslib.Crypto.AIROM

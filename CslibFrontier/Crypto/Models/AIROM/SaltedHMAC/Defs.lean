@@ -30,7 +30,7 @@ coupling surface.)
 * `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacEval`, `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacEvalM`:
   pure and 2-query oracle evaluation of `HMAC_H(a, k, m)`.
 * `Cslib.Crypto.AIROM.SaltedHMAC.hmacLoop`: adaptive `r`-query oracle interaction loop (reusing
-  `Cslib.Crypto.AIROM.saltedPrfLoop`).
+  `Cslib.Crypto.AIROM.AdaptivePRF.saltedPrfLoop`).
 * `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacRealLoop`,
   `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacRealExp`,
   `Cslib.Crypto.AIROM.SaltedHMAC.saltedHmacRealGame`: real PRF loop, experiment, and `AI-ROM` game.
@@ -80,7 +80,7 @@ function implemented by the oracle program `f`. -/
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ Bool))
     (r : ℕ) (st : Option (State × Tag)) :
     ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) Bool :=
-  saltedPrfLoop a f B r st
+  AdaptivePRF.saltedPrfLoop a f B r st
 
 /-- Real PRF loop evaluating `HMAC_H(a, k, m)` with two domain-separated oracle queries per call. -/
 @[expose] noncomputable def saltedHmacRealLoop (a : Salt) (k : K)
@@ -105,7 +105,7 @@ function implemented by the oracle program `f`. -/
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ (M × Tag)))
     (r : ℕ) (log : List M) (st : Option (State × Tag)) :
     ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) Bool :=
-  saltedMacLoop a (saltedHmacEvalM a k) B r log st
+  AdaptivePRF.saltedMacLoop a (saltedHmacEvalM a k) B r log st
 
 section Experiments
 
@@ -116,7 +116,7 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ Bool)) :
     ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) Bool :=
-  saltedPrfRealExperiment saltedHmacEvalM q B
+  AdaptivePRF.saltedPrfRealExperiment saltedHmacEvalM q B
 
 /-- Ideal `q`-query PRF experiment sampling a uniform random function `rf : M -> Tag`. -/
 @[expose] noncomputable def saltedHmacRandExp [Fintype M] [DecidableEq M]
@@ -124,7 +124,7 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ Bool)) :
     ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) Bool :=
-  saltedPrfRandExperiment q B
+  AdaptivePRF.saltedPrfRandExperiment q B
 
 /-- Adaptive `q`-signing-query EUF-CMA experiment for salted nested domain-separated HMAC. -/
 @[expose] noncomputable def saltedHmacMacExp [Fintype K] [Nonempty K]
@@ -132,7 +132,7 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ (M × Tag))) :
     ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) Bool :=
-  saltedMacExperiment saltedHmacEvalM q B
+  AdaptivePRF.saltedMacExperiment saltedHmacEvalM q B
 
 section Games
 
@@ -177,7 +177,7 @@ theorem isQueryBounded_hmacLoop {T cf : ℕ} (a : Salt)
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ Bool)}
     (hB : ∀ c, (B c).IsQueryBounded T) (r : ℕ) (st : Option (State × Tag)) :
     (hmacLoop a f B r st).IsQueryBounded ((r + 1) * T + r * cf) :=
-  isQueryBounded_saltedPrfLoop a hf hB r st
+  AdaptivePRF.isQueryBounded_saltedPrfLoop a hf hB r st
 
 /-- `saltedHmacRealExp q` makes at most `(q + 1) * T + 2 * q` oracle queries. -/
 theorem isQueryBounded_saltedHmacRealExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
@@ -188,8 +188,8 @@ theorem isQueryBounded_saltedHmacRealExp [Fintype Salt] [Nonempty Salt] [Fintype
     (saltedHmacRealExp q B).IsQueryBounded ((q + 1) * T + 2 * q) := by
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
-      isQueryBounded_saltedPrfLoop (cf := 2) a (isQueryBounded_saltedHmacEvalM a k) hB q none).mono
-    ?_
+      AdaptivePRF.isQueryBounded_saltedPrfLoop (cf := 2) a
+        (isQueryBounded_saltedHmacEvalM a k) hB q none).mono ?_
   omega
 
 /-- `saltedHmacRandExp q` makes at most `(q + 1) * T` oracle queries. -/
@@ -201,7 +201,8 @@ theorem isQueryBounded_saltedHmacRandExp [Fintype Salt] [Nonempty Salt]
     (saltedHmacRandExp q B).IsQueryBounded ((q + 1) * T) := by
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (M → Tag))).bind fun rf =>
-      isQueryBounded_saltedPrfLoop (cf := 0) a (fun m => .pure (rf m) 0) hB q none).mono ?_
+      AdaptivePRF.isQueryBounded_saltedPrfLoop (cf := 0) a
+        (fun m => .pure (rf m) 0) hB q none).mono ?_
   simp
 
 /-- `saltedHmacMacExp q` makes at most `(q + 1) * (T + 2)` oracle queries. -/
@@ -211,9 +212,10 @@ theorem isQueryBounded_saltedHmacMacExp [Fintype Salt] [Nonempty Salt] [Fintype 
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ (M × Tag))}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedHmacMacExp q B).IsQueryBounded ((q + 1) * (T + 2)) := by
-  simpa [saltedHmacMacExp, saltedMacExperiment] using
+  simpa [saltedHmacMacExp, AdaptivePRF.saltedMacExperiment] using
     (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
       (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
-        isQueryBounded_saltedMacLoop (cf := 2) a (isQueryBounded_saltedHmacEvalM a k) hB q [] none
+        AdaptivePRF.isQueryBounded_saltedMacLoop (cf := 2) a
+          (isQueryBounded_saltedHmacEvalM a k) hB q [] none
 
 end Cslib.Crypto.AIROM.SaltedHMAC
