@@ -8,35 +8,42 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Games
-public import CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.SaltFresh
+public import CslibFrontier.Crypto.Models.AIROM.SaltFresh
 
 /-!
-# Concrete `BF-ROM` and `AI-ROM` Bounds for Salted Linkable Ring Signatures
+# Salt-Freshness `BF-ROM` and `AI-ROM` Lifting Steps for Salted Linkable Ring Signatures
 
-This module instantiates the salt-freshness reduction of
-`CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.SaltFresh` for the unforgeability and
-signer-anonymity experiments of the salted linkable ring signature, and lifts the resulting
-`(P, T)`-`BF-ROM` bounds to `(S, T)`-`AI-ROM` bounds through the bit-fixing presampling theorems
-of `CslibFrontier.Crypto.Models.AIROM.Core`.
+These theorems fall short of standalone LRS unforgeability or signer-anonymity security: every
+theorem below is a **salt-freshness lifting step** that instantiates
+`CslibFrontier.Crypto.Models.AIROM.SaltFresh` for the unforgeability and signer-anonymity
+experiments of the salted linkable ring signature, and lifts the resulting `(P, T)`-`BF-ROM` bounds
+to `(S, T)`-`AI-ROM` bounds through the bit-fixing presampling theorems of
+`CslibFrontier.Crypto.Models.AIROM.Core`.
 
-Every bound is conditional on a *salt-fresh* premise (`SaltFreshSearchBound` or
-`SaltFreshDistBound`): the online stage of the same adversary succeeds with probability (or
-distinguishes with advantage) at most `eps` against every `P`-bit-fixing oracle whose fixed
-coordinates avoid the experiment salt. This premise is assumed, not derived from a computational
-assumption on the underlying group. With no advice (`S = 0`) the bounds collapse to the plain
-random-oracle premise, with no presampling or salt terms.
+Every bound assumes a *salt-fresh* premise (`SaltFreshSearchBound` or `SaltFreshDistBound`) on the
+same LRS game for the same online adversary `A.online σ`: no LRS reduction to a distinct hardness or
+extraction experiment is proved, and LRS unforgeability and signer-anonymity reductions remain open.
+In particular, because `AIROMAdversary` is computationally unbounded, an explicit 1-query anonymity
+adversary can recover `sk 0` by discrete logarithm and query `(a, .inl (spec.tagImg (ring 0)))`
+once to test `σ.keyImage ≠ sk 0 • spec.toPt v`, breaking `SaltFreshDistBound` with advantage
+`1 - O(1 / |G|)`; a true LRS anonymity proof requires a computational assumption on the group.
+With no advice (`S = 0`) the lifting steps collapse to the plain random-oracle premise, with no
+presampling or salt terms.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.bfrom_saltedLrsForge_le`, `Cslib.Crypto.AIROM.bfrom_saltedLrsAnon_le`:
-  `(P, T)`-`BF-ROM` bounds `P / |Salt| + eps`.
-* `Cslib.Crypto.AIROM.airom_saltedLrsForge_le`, `Cslib.Crypto.AIROM.airom_saltedLrsForge_le_two`:
-  `(S, T)`-`AI-ROM` unforgeability in the multiplicative search form, and its factor-`2`
-  specialization `2 * (P / |Salt| + eps) + 2 ^ (-slack)` when `(S + slack) * T_exp <= P`.
-* `Cslib.Crypto.AIROM.airom_saltedLrsAnon_le`: `(S, T)`-`AI-ROM` anonymity in the additive
-  distinguishing form.
-* `Cslib.Crypto.AIROM.airom_saltedLrsForge_le_of_advice_eq_zero`,
-  `Cslib.Crypto.AIROM.airom_saltedLrsAnon_le_of_advice_eq_zero`: junk-free `S = 0` corollaries
+* `Cslib.Crypto.AIROM.bfrom_saltedLrsForge_le_of_saltFresh_le`,
+  `Cslib.Crypto.AIROM.bfrom_saltedLrsAnon_le_of_saltFresh_le`: `(P, T)`-`BF-ROM` salt-freshness
+  lifting steps `P / |Salt| + eps`.
+* `Cslib.Crypto.AIROM.airom_saltedLrsForge_le_of_saltFresh_le`,
+  `Cslib.Crypto.AIROM.airom_saltedLrsForge_le_two_of_saltFresh_le`: `(S, T)`-`AI-ROM`
+  salt-freshness lifting steps for the unforgeability experiment in multiplicative search form and
+  its factor-`2` specialization `2 * (P / |Salt| + eps) + 2 ^ (-slack)` when
+  `(S + slack) * T_exp <= P`.
+* `Cslib.Crypto.AIROM.airom_saltedLrsAnon_le_of_saltFresh_le`: `(S, T)`-`AI-ROM` salt-freshness
+  lifting step for the anonymity experiment in additive distinguishing form.
+* `Cslib.Crypto.AIROM.airom_saltedLrsForge_le_of_advice_eq_zero_of_rom_le`,
+  `Cslib.Crypto.AIROM.airom_saltedLrsAnon_le_of_advice_eq_zero_of_rom_le`: `S = 0` lifting steps
   in terms of the plain random-oracle premise alone.
 -/
 
@@ -70,7 +77,7 @@ private theorem saltFreshDistBound_zero {body₀ body₁ : Salt → SaltedLRSCom
   rw [O.toPMF_of_fixed_eq_empty (Finset.card_eq_zero.mp (Nat.le_zero.mp O.card_le))]
   exact h a
 
-variable [NeZero n] [CommRing K] [AddCommGroup G] [Module K G] [Fintype K] [Nonempty K]
+variable [NeZero n] [Ring K] [AddCommGroup G] [Module K G] [Fintype K] [Nonempty K]
 
 /-! ### Unforgeability -/
 
@@ -78,9 +85,11 @@ section Forge
 
 variable [DecidableEq K]
 
-/-- **`BF-ROM` unforgeability.** Against every `P`-bit-fixing oracle, the forging probability is
-at most `P / |Salt| + eps` whenever the salt-fresh forging probability is at most `eps`. -/
-public theorem bfrom_saltedLrsForge_le {P q : ℕ}
+/-- Salt-freshness lifting step (not a standalone unforgeability bound): after
+`bfrom_salted_search_le`, bounds the `BF-ROM` forging probability by `P / |Salt| + eps` assuming
+the salt-fresh forging probability of the same game and adversary is at most `eps`. No LRS
+reduction is proved; LRS unforgeability reductions remain open. -/
+public theorem bfrom_saltedLrsForge_le_of_saltFresh_le {P q : ℕ}
     (O : BitFixingOracle (SaltedLRSDomain Salt Tg M G n) R P) (spec : SaltedLRSSpec K G R Tg)
     (keyGen : ProbComp (Fin n → K)) (B : SaltedLRSOnline Salt Tg M K G R State n) {ε : ℝ}
     (hfresh : SaltFreshSearchBound P (saltedLrsForgeBody spec keyGen q B) ε) :
@@ -89,9 +98,12 @@ public theorem bfrom_saltedLrsForge_le {P q : ℕ}
   rw [Game.coe_succProbability]
   exact bfrom_salted_search_le O (saltedLrsForgeBody spec keyGen q B) hfresh
 
-/-- **`AI-ROM` unforgeability (multiplicative search form).** For every `1 <= P` and
-`0 < slack`, with total experiment query count `T_exp = (q + 1) * T + (4 * q + 2) * n`. -/
-public theorem airom_saltedLrsForge_le {S q T P : ℕ} (spec : SaltedLRSSpec K G R Tg)
+/-- Salt-freshness lifting step (not a standalone unforgeability bound): after
+`bfrom_saltedLrsForge_le_of_saltFresh_le`, lifts the `BF-ROM` premise to the `AI-ROM` in
+multiplicative search form for every `1 <= P` and `0 < slack`, with total experiment query count
+`T_exp = (q + 1) * T + (4 * q + 2) * n`. No LRS reduction is proved; LRS unforgeability reductions
+remain open. -/
+public theorem airom_saltedLrsForge_le_of_saltFresh_le {S q T P : ℕ} (spec : SaltedLRSSpec K G R Tg)
     (keyGen : ProbComp (Fin n → K)) (A : SaltedLRSForgeAdversary Salt Tg M K G R State n S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hfresh : ∀ σ : BitString S,
@@ -105,12 +117,15 @@ public theorem airom_saltedLrsForge_le {S q T P : ℕ} (spec : SaltedLRSSpec K G
     (fun _ hB => isQueryBounded_saltedLrsForgeExperiment spec keyGen hB) A hA hP hslack
     fun O σ => ?_
   rw [← Game.coe_succProbability]
-  exact bfrom_saltedLrsForge_le O spec keyGen (A.online σ) (hfresh σ)
+  exact bfrom_saltedLrsForge_le_of_saltFresh_le O spec keyGen (A.online σ) (hfresh σ)
 
-/-- **`AI-ROM` unforgeability (factor-`2` form).** When `(S + slack) * T_exp <= P`, the forging
-probability is at most `2 * (P / |Salt| + eps) + 2 ^ (-slack)`. -/
-public theorem airom_saltedLrsForge_le_two {S q T P : ℕ} (spec : SaltedLRSSpec K G R Tg)
-    (keyGen : ProbComp (Fin n → K)) (A : SaltedLRSForgeAdversary Salt Tg M K G R State n S)
+/-- Salt-freshness lifting step (not a standalone unforgeability bound): factor-`2` specialization
+of `airom_saltedLrsForge_le_of_saltFresh_le` when `(S + slack) * T_exp <= P`, giving
+`2 * (P / |Salt| + eps) + 2 ^ (-slack)` from the assumed salt-fresh premise on the same game and
+adversary. LRS unforgeability reductions remain open. -/
+public theorem airom_saltedLrsForge_le_two_of_saltFresh_le {S q T P : ℕ}
+    (spec : SaltedLRSSpec K G R Tg) (keyGen : ProbComp (Fin n → K))
+    (A : SaltedLRSForgeAdversary Salt Tg M K G R State n S)
     (hA : A.IsQueryBounded T) {slack ε : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * (((q + 1) * T + (4 * q + 2) * n : ℕ) : ℝ) ≤ (P : ℝ))
     (hfresh : ∀ σ : BitString S,
@@ -122,11 +137,13 @@ public theorem airom_saltedLrsForge_le_two {S q T P : ℕ} (spec : SaltedLRSSpec
     (fun _ hB => isQueryBounded_saltedLrsForgeExperiment spec keyGen hB) A hA hslack hregime
     fun O σ => ?_
   rw [← Game.coe_succProbability]
-  exact bfrom_saltedLrsForge_le O spec keyGen (A.online σ) (hfresh σ)
+  exact bfrom_saltedLrsForge_le_of_saltFresh_le O spec keyGen (A.online σ) (hfresh σ)
 
-/-- **`AI-ROM` unforgeability without advice.** For `S = 0`, the forging probability is at most
-the plain random-oracle forging bound `eps`, with no salt or presampling terms. -/
-public theorem airom_saltedLrsForge_le_of_advice_eq_zero {S q : ℕ}
+/-- Salt-freshness lifting step without advice (not a standalone unforgeability bound): for
+`S = 0`, `bfrom_saltedLrsForge_le_of_saltFresh_le` collapses to the assumed plain random-oracle
+forging bound `eps` on the same game and adversary, with no salt or presampling terms. LRS
+unforgeability reductions remain open. -/
+public theorem airom_saltedLrsForge_le_of_advice_eq_zero_of_rom_le {S q : ℕ}
     (spec : SaltedLRSSpec K G R Tg) (keyGen : ProbComp (Fin n → K))
     (A : SaltedLRSForgeAdversary Salt Tg M K G R State n S) {ε : ℝ} (hS : S = 0)
     (hROM : ∀ (σ : BitString S) (a : Salt),
@@ -135,8 +152,8 @@ public theorem airom_saltedLrsForge_le_of_advice_eq_zero {S q : ℕ}
     (Game.succProbability (saltedLrsForgeGame spec keyGen q A) : ℝ) ≤ ε := by
   subst hS
   let v : SaltedLRSDomain Salt Tg M G n → R := fun _ => Classical.arbitrary R
-  have h := bfrom_saltedLrsForge_le (⟨∅, le_rfl, v⟩ : BitFixingOracle _ R 0) spec keyGen
-    (A.online fun _ => false) (saltFreshSearchBound_zero (hROM fun _ => false))
+  have h := bfrom_saltedLrsForge_le_of_saltFresh_le (⟨∅, le_rfl, v⟩ : BitFixingOracle _ R 0) spec
+    keyGen (A.online fun _ => false) (saltFreshSearchBound_zero (hROM fun _ => false))
   rw [Nat.cast_zero, zero_div, zero_add] at h
   rwa [saltedLrsForgeGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A v fun _ => false]
 
@@ -146,9 +163,13 @@ end Forge
 
 section Anon
 
-/-- **`BF-ROM` signer anonymity.** Against every `P`-bit-fixing oracle, the anonymity advantage is
-at most `P / |Salt| + eps` whenever the salt-fresh advantage is at most `eps`. -/
-public theorem bfrom_saltedLrsAnon_le {P : ℕ}
+/-- Salt-freshness lifting step (not a standalone anonymity bound): after `bfrom_salted_dist_le`,
+bounds the `BF-ROM` anonymity advantage by `P / |Salt| + eps` assuming the salt-fresh advantage of
+the same game and adversary is at most `eps`. Because `AIROMAdversary` is computationally
+unbounded, an explicit 1-query adversary can recover `sk 0` by discrete logarithm and query
+`(a, .inl (spec.tagImg (ring 0)))` to break `SaltFreshDistBound` with advantage `1 - O(1 / |G|)`.
+LRS anonymity reductions remain open. -/
+public theorem bfrom_saltedLrsAnon_le_of_saltFresh_le {P : ℕ}
     (O : BitFixingOracle (SaltedLRSDomain Salt Tg M G n) R P) (spec : SaltedLRSSpec K G R Tg)
     (keyGen : ProbComp (Fin n → K)) (B : SaltedLRSAnonOnline Salt Tg M K G R State n) {ε : ℝ}
     (hfresh : SaltFreshDistBound P (saltedLrsAnonBody spec keyGen false B)
@@ -158,9 +179,13 @@ public theorem bfrom_saltedLrsAnon_le {P : ℕ}
       (P : ℝ) / (Fintype.card Salt : ℝ) + ε :=
   bfrom_salted_dist_le O _ _ hfresh
 
-/-- **`AI-ROM` signer anonymity.** For every `1 <= P` and `0 < slack`, with total experiment query
-count `T_exp = 2 * T + 4 * n`. -/
-public theorem airom_saltedLrsAnon_le {S T P : ℕ} (spec : SaltedLRSSpec K G R Tg)
+/-- Salt-freshness lifting step (not a standalone anonymity bound): after
+`bfrom_saltedLrsAnon_le_of_saltFresh_le`, lifts the `BF-ROM` premise to the `AI-ROM` for every
+`1 <= P` and `0 < slack`, with total experiment query count `T_exp = 2 * T + 4 * n`. Because
+`AIROMAdversary` is computationally unbounded, a 1-query adversary can recover `sk 0` by discrete
+logarithm and break `SaltFreshDistBound` with advantage `1 - O(1 / |G|)`. LRS anonymity reductions
+remain open. -/
+public theorem airom_saltedLrsAnon_le_of_saltFresh_le {S T P : ℕ} (spec : SaltedLRSSpec K G R Tg)
     (keyGen : ProbComp (Fin n → K)) (A : SaltedLRSAnonAdversary Salt Tg M K G R State n S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hfresh : ∀ σ : BitString S, SaltFreshDistBound P (saltedLrsAnonBody spec keyGen false
@@ -174,12 +199,16 @@ public theorem airom_saltedLrsAnon_le {S T P : ℕ} (spec : SaltedLRSSpec K G R 
     (saltedLrsAnonExperiment spec keyGen true)
     (fun _ hB => isQueryBounded_saltedLrsAnonExperiment spec keyGen false hB)
     (fun _ hB => isQueryBounded_saltedLrsAnonExperiment spec keyGen true hB) A hA hP hslack
-    fun O σ => bfrom_saltedLrsAnon_le O spec keyGen (A.online σ) (hfresh σ)
+    fun O σ => bfrom_saltedLrsAnon_le_of_saltFresh_le O spec keyGen (A.online σ) (hfresh σ)
 
-/-- **`AI-ROM` signer anonymity without advice.** For `S = 0`, the anonymity advantage is at most
-the plain random-oracle anonymity bound `eps`. -/
-public theorem airom_saltedLrsAnon_le_of_advice_eq_zero {S : ℕ} (spec : SaltedLRSSpec K G R Tg)
-    (keyGen : ProbComp (Fin n → K)) (A : SaltedLRSAnonAdversary Salt Tg M K G R State n S)
+/-- Salt-freshness lifting step without advice (not a standalone anonymity bound): for `S = 0`,
+`bfrom_saltedLrsAnon_le_of_saltFresh_le` collapses to the assumed plain random-oracle anonymity
+bound `eps` on the same game and adversary. Because `AIROMAdversary` is computationally unbounded,
+a 1-query adversary can recover `sk 0` by discrete logarithm and break the plain random-oracle
+advantage with advantage `1 - O(1 / |G|)`. LRS anonymity reductions remain open. -/
+public theorem airom_saltedLrsAnon_le_of_advice_eq_zero_of_rom_le {S : ℕ}
+    (spec : SaltedLRSSpec K G R Tg) (keyGen : ProbComp (Fin n → K))
+    (A : SaltedLRSAnonAdversary Salt Tg M K G R State n S)
     {ε : ℝ} (hS : S = 0)
     (hROM : ∀ (σ : BitString S) (a : Salt),
       |Pr[evalAgainstOracle (uniformOracle (SaltedLRSDomain Salt Tg M G n) R)
@@ -190,8 +219,8 @@ public theorem airom_saltedLrsAnon_le_of_advice_eq_zero {S : ℕ} (spec : Salted
       (saltedLrsAnonGame spec keyGen true A) : ℝ) ≤ ε := by
   subst hS
   let v : SaltedLRSDomain Salt Tg M G n → R := fun _ => Classical.arbitrary R
-  have h := bfrom_saltedLrsAnon_le (⟨∅, le_rfl, v⟩ : BitFixingOracle _ R 0) spec keyGen
-    (A.online fun _ => false) (saltFreshDistBound_zero (hROM fun _ => false))
+  have h := bfrom_saltedLrsAnon_le_of_saltFresh_le (⟨∅, le_rfl, v⟩ : BitFixingOracle _ R 0) spec
+    keyGen (A.online fun _ => false) (saltFreshDistBound_zero (hROM fun _ => false))
   rw [Nat.cast_zero, zero_div, zero_add] at h
   rwa [saltedLrsAnonGame, saltedLrsAnonGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v fun _ => false,

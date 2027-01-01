@@ -67,7 +67,7 @@ challenge. -/
 
 /-- Oracle-query honest signing at position `pi` with secret key `sk`, nonce `u`, and fillers
 `r`. -/
-@[expose] public def saltedLrsSignComp [CommRing K] [AddCommGroup G] [Module K G]
+@[expose] public def saltedLrsSignComp [Ring K] [AddCommGroup G] [Module K G]
     (spec : SaltedLRSSpec K G R Tg) (a : Salt) (ring : Fin n → G) (m : M) (π : Fin n)
     (sk u : K) (r : Fin n → K) : SaltedLRSComp Salt Tg M G R n (SaltedLRSSig K G n) := do
   let v ← ProbOracleComp.query (a, .inl (spec.tagImg (ring π)))
@@ -80,7 +80,7 @@ challenge. -/
   pure ⟨sk • spec.toPt v, c0, s⟩
 
 /-- Oracle-query honest signing with a uniform nonce and uniform filler responses. -/
-@[expose] public noncomputable def saltedLrsSignRand [CommRing K] [AddCommGroup G] [Module K G]
+@[expose] public noncomputable def saltedLrsSignRand [Ring K] [AddCommGroup G] [Module K G]
     [Fintype K] [Nonempty K] (spec : SaltedLRSSpec K G R Tg) (a : Salt) (ring : Fin n → G)
     (m : M) (π : Fin n) (sk : K) : SaltedLRSComp Salt Tg M G R n (SaltedLRSSig K G n) := do
   let u ← ProbOracleComp.sample ($ᵗ K)
@@ -112,7 +112,7 @@ public theorem run_saltedLrsVerifyComp [Semiring K] [AddCommMonoid G] [Module K 
   rfl
 
 /-- Running oracle-query signing against `H` computes `saltedLrsSign`. -/
-public theorem run_saltedLrsSignComp [CommRing K] [AddCommGroup G] [Module K G]
+public theorem run_saltedLrsSignComp [Ring K] [AddCommGroup G] [Module K G]
     (spec : SaltedLRSSpec K G R Tg) (H : SaltedLRSDomain Salt Tg M G n → R) (a : Salt)
     (ring : Fin n → G) (m : M) (π : Fin n) (sk u : K) (r : Fin n → K) :
     (saltedLrsSignComp spec a ring m π sk u r).run (fun x => pure (H x)) =
@@ -145,7 +145,7 @@ public theorem isQueryBounded_saltedLrsVerifyComp [Semiring K] [AddCommMonoid G]
     (m := 0) fun c => .pure (decide (c = σ.c0)) 0).mono (by omega)
 
 /-- Oracle-query signing makes at most `4 * n` queries. -/
-public theorem isQueryBounded_saltedLrsSignComp [CommRing K] [AddCommGroup G] [Module K G]
+public theorem isQueryBounded_saltedLrsSignComp [Ring K] [AddCommGroup G] [Module K G]
     (spec : SaltedLRSSpec K G R Tg) (a : Salt) (ring : Fin n → G) (m : M) (π : Fin n)
     (sk u : K) (r : Fin n → K) :
     (saltedLrsSignComp spec a ring m π sk u r).IsQueryBounded (4 * n) := by
@@ -158,7 +158,7 @@ public theorem isQueryBounded_saltedLrsSignComp [CommRing K] [AddCommGroup G] [M
   omega
 
 /-- Oracle-query signing with random nonce and fillers makes at most `4 * n` queries. -/
-public theorem isQueryBounded_saltedLrsSignRand [CommRing K] [AddCommGroup G] [Module K G]
+public theorem isQueryBounded_saltedLrsSignRand [Ring K] [AddCommGroup G] [Module K G]
     [Fintype K] [Nonempty K] (spec : SaltedLRSSpec K G R Tg) (a : Salt) (ring : Fin n → G)
     (m : M) (π : Fin n) (sk : K) :
     (saltedLrsSignRand spec a ring m π sk).IsQueryBounded (4 * n) := by

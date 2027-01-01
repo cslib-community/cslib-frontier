@@ -16,7 +16,7 @@ This module defines the security experiments for the salted linkable ring signat
 `CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Defs`, as single-stage online oracle
 experiments usable both in the `BF-ROM` and in the `AI-ROM`. Each experiment samples a uniform salt
 `a` and then runs a salt-indexed body, so that the salt-freshness reduction of
-`CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.SaltFresh` applies.
+`CslibFrontier.Crypto.Models.AIROM.SaltFresh` applies.
 
 * **Unforgeability.** A ring of `n` honest keys is sampled from `keyGen`; the adaptive adversary may
   ask for up to `q` honest signatures (by any ring member, on any message) and wins by outputting
@@ -74,7 +74,7 @@ public abbrev SaltedLRSForgeAdversary (Salt Tg M K G R State : Type) (n S : ℕ)
 section Forge
 
 variable {Salt K G R Tg M State : Type} {n : ℕ} [NeZero n]
-  [CommRing K] [AddCommGroup G] [Module K G] [DecidableEq K] [Fintype K] [Nonempty K]
+  [Ring K] [AddCommGroup G] [Module K G] [DecidableEq K] [Fintype K] [Nonempty K]
   [DecidableEq M]
 
 /-- Forgery check: `sigma` verifies on `m` and `m` was never signed. -/
@@ -156,7 +156,7 @@ private theorem isQueryBounded_saltedLrsForgeLoop {T : ℕ} (spec : SaltedLRSSpe
         isQueryBounded_saltedLrsForgeLoop spec a sk hB r (m :: log) (some (st', σ))
 
 /-- Query bound for the salt-indexed unforgeability body. -/
-public theorem isQueryBounded_saltedLrsForgeBody {q T : ℕ} (spec : SaltedLRSSpec K G R Tg)
+private theorem isQueryBounded_saltedLrsForgeBody {q T : ℕ} (spec : SaltedLRSSpec K G R Tg)
     (keyGen : ProbComp (Fin n → K)) {B : SaltedLRSOnline Salt Tg M K G R State n}
     (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) :
     (saltedLrsForgeBody spec keyGen q B a).IsQueryBounded ((q + 1) * T + (4 * q + 2) * n) := by
@@ -199,7 +199,7 @@ public abbrev SaltedLRSAnonAdversary (Salt Tg M K G R State : Type) (n S : ℕ) 
 section Anon
 
 variable {Salt K G R Tg M State : Type} {n : ℕ} [NeZero n]
-  [CommRing K] [AddCommGroup G] [Module K G] [Fintype K] [Nonempty K]
+  [Ring K] [AddCommGroup G] [Module K G] [Fintype K] [Nonempty K]
 
 /-- Salt-indexed anonymity body with hidden signer bit `b`. -/
 @[expose] public noncomputable def saltedLrsAnonBody (spec : SaltedLRSSpec K G R Tg)
@@ -232,7 +232,7 @@ variable {Salt K G R Tg M State : Type} {n : ℕ} [NeZero n]
   airomGame (saltedLrsAnonExperiment spec keyGen b) A
 
 /-- Query bound for the salt-indexed anonymity body: `2 * T + 4 * n` queries. -/
-public theorem isQueryBounded_saltedLrsAnonBody {T : ℕ} (spec : SaltedLRSSpec K G R Tg)
+private theorem isQueryBounded_saltedLrsAnonBody {T : ℕ} (spec : SaltedLRSSpec K G R Tg)
     (keyGen : ProbComp (Fin n → K)) (b : Bool)
     {B : SaltedLRSAnonOnline Salt Tg M K G R State n} (hB : ∀ c, (B c).IsQueryBounded T)
     (a : Salt) : (saltedLrsAnonBody spec keyGen b B a).IsQueryBounded (2 * T + 4 * n) := by

@@ -37,8 +37,6 @@ independent uniform values.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.evalAgainstOracle_sample_bind`: a uniform salt draw commutes with the oracle
-  draw.
 * `Cslib.Crypto.AIROM.bfrom_salted_search_le`: `Pr[O, salted body] <= P / |Salt| + eps`.
 * `Cslib.Crypto.AIROM.bfrom_salted_dist_le`: `Adv[O, salted bodies] <= P / |Salt| + eps`.
 -/
@@ -69,7 +67,7 @@ at salt `a` gives `body0 a` and `body1 a` distinguishing advantage at most `eps`
 
 omit [DecidableEq Salt] [Fintype E] [DecidableEq E] [Fintype R] [Nonempty R] in
 /-- A uniform salt draw commutes with the oracle draw. -/
-public theorem evalAgainstOracle_sample_bind (μ : PMF (Salt × E → R))
+private theorem evalAgainstOracle_sample_bind (μ : PMF (Salt × E → R))
     (body : Salt → ProbOracleComp (fun _ : Salt × E => R) Bool) :
     evalAgainstOracle μ (ProbOracleComp.sample ($ᵗ Salt) >>= body) =
       (PMF.uniformOfFintype Salt).bind fun a => evalAgainstOracle μ (body a) := by

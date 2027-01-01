@@ -14,23 +14,29 @@ import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Positivity
 
 /-!
-# Asymptotic `AI-ROM` Security for Salted Linkable Ring Signatures
+# Asymptotic Salt-Freshness `AI-ROM` Lifting Steps for Salted Linkable Ring Signatures
 
-This module lifts the concrete `AI-ROM` bounds of
+These theorems fall short of standalone asymptotic LRS unforgeability or signer-anonymity
+security: they are **salt-freshness lifting steps** that lift the concrete `AI-ROM` lifting steps of
 `CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Bounds` to `Negligible` statements over
 families of parameters indexed by the security parameter `k`, with every hypothesis on the
-adversary required only eventually (`Filter.Eventually`).
+adversary required only eventually (`Filter.Eventually`). No LRS reduction to a distinct hardness or
+extraction experiment is proved; LRS unforgeability and anonymity reductions remain open, and
+because `AIROMAdversary` is computationally unbounded, an explicit 1-query anonymity adversary can
+recover `sk 0` by discrete logarithm to break `SaltFreshDistBound` with advantage `1 - O(1 / |G|)`.
 
-* Unforgeability is a search game, so the factor-`2` presampling form applies with the single
-  linear budget `P k = (S k + k + 1) * T_exp k`; no polynomial-factor family is needed.
-* Anonymity is a distinguishing game; it uses the polynomial-factor budget family
+* For the unforgeability experiment (a search game), the factor-`2` presampling form applies with
+  the single linear budget `P k = (S k + k + 1) * T_exp k`; no polynomial-factor family is needed.
+* For the anonymity experiment (a distinguishing game), the polynomial-factor budget family
   `P_d(k) = (k + 1) ^ (d + 1) * (S k + k + 1) * T_exp k` of
-  `CslibFrontier.Crypto.Models.AIROM.PolyLift`.
+  `CslibFrontier.Crypto.Models.AIROM.PolyLift` applies.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.negligible_airom_saltedLrsForge`: negligible forging probability.
-* `Cslib.Crypto.AIROM.negligible_airom_saltedLrsAnon`: negligible anonymity advantage.
+* `Cslib.Crypto.AIROM.negligible_airom_saltedLrsForge_of_saltFresh_le`: asymptotic salt-freshness
+  lifting step for the unforgeability experiment.
+* `Cslib.Crypto.AIROM.negligible_airom_saltedLrsAnon_of_saltFresh_le`: asymptotic salt-freshness
+  lifting step for the anonymity experiment.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -39,17 +45,18 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
 variable {Salt K G R Tg M State : ℕ → Type} {N S T : ℕ → ℕ} [∀ k, NeZero (N k)]
-  [∀ k, CommRing (K k)] [∀ k, AddCommGroup (G k)] [∀ k, Module (K k) (G k)]
+  [∀ k, Ring (K k)] [∀ k, AddCommGroup (G k)] [∀ k, Module (K k) (G k)]
   [∀ k, Fintype (K k)] [∀ k, Nonempty (K k)]
   [∀ k, Fintype (Salt k)] [∀ k, Nonempty (Salt k)] [∀ k, DecidableEq (Salt k)]
   [∀ k, Fintype (Tg k)] [∀ k, DecidableEq (Tg k)] [∀ k, Fintype (G k)] [∀ k, DecidableEq (G k)]
   [∀ k, Fintype (M k)] [∀ k, DecidableEq (M k)] [∀ k, Fintype (R k)] [∀ k, Nonempty (R k)]
 
-/-- **Asymptotic `AI-ROM` unforgeability.** If the query budgets `q`, `T`, and the ring size `N`
-are polynomially bounded, `S k / |Salt k|` is negligible, and eventually the salt-fresh forging
-probability at budget `(S k + k + 1) * T_exp k` is at most a negligible `eps k`, then the `AI-ROM`
-forging probability is negligible. -/
-public theorem negligible_airom_saltedLrsForge [∀ k, DecidableEq (K k)] {q : ℕ → ℕ}
+/-- Asymptotic salt-freshness lifting step (not a standalone unforgeability theorem): after
+`airom_saltedLrsForge_le_two_of_saltFresh_le`, if `q`, `T`, and `N` are polynomially bounded,
+`S k / |Salt k|` is negligible, and eventually the salt-fresh forging probability of the same game
+and adversary at budget `(S k + k + 1) * T_exp k` is at most a negligible `eps k`, then the `AI-ROM`
+forging probability is negligible. LRS unforgeability reductions remain open. -/
+public theorem negligible_airom_saltedLrsForge_of_saltFresh_le [∀ k, DecidableEq (K k)] {q : ℕ → ℕ}
     (spec : ∀ k, SaltedLRSSpec (K k) (G k) (R k) (Tg k))
     (keyGen : ∀ k, ProbComp (Fin (N k) → K k)) (hq : PolynomiallyBounded q)
     (hT : PolynomiallyBounded T) (hN : PolynomiallyBounded N)
@@ -70,7 +77,7 @@ public theorem negligible_airom_saltedLrsForge [∀ k, DecidableEq (K k)] {q : �
         ((2 : ℝ) ^ (k + 1))⁻¹ := by
     filter_upwards [hA, hfresh] with k hAk hfk
     by_cases hS : S k = 0
-    · have h0 := airom_saltedLrsForge_le_of_advice_eq_zero (spec k) (keyGen k) (A k) hS
+    · have h0 := airom_saltedLrsForge_le_of_advice_eq_zero_of_rom_le (spec k) (keyGen k) (A k) hS
         fun σ a => by
           simpa only [emptyOracle_toPMF_eq_uniform] using
             hfk σ ⟨∅, Nat.zero_le _, fun _ => Classical.arbitrary _⟩ a
@@ -84,7 +91,7 @@ public theorem negligible_airom_saltedLrsForge [∀ k, DecidableEq (K k)] {q : �
           (((S k + k + 1) * ((q k + 1) * T k + (4 * q k + 2) * N k) : ℕ) : ℝ) := by
         push_cast
         ring
-      have hb := airom_saltedLrsForge_le_two (spec k) (keyGen k) (A k) hAk
+      have hb := airom_saltedLrsForge_le_two_of_saltFresh_le (spec k) (keyGen k) (A k) hAk
         (slack := ((k + 1 : ℕ) : ℝ)) (by positivity) hreg.le hfk
       rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
       have hmul : S k + k + 1 ≤ (k + 2) * S k :=
@@ -106,11 +113,14 @@ public theorem negligible_airom_saltedLrsForge [∀ k, DecidableEq (K k)] {q : �
       gcongr
   negligible eventually hle
 
-/-- **Asymptotic `AI-ROM` signer anonymity.** If the query budget `T` and the ring size `N` are
-polynomially bounded, `S k / |Salt k|` is negligible, and for every `d` eventually the salt-fresh
-anonymity advantage at budget `P_d(k)` is at most a negligible `eps d k`, then the `AI-ROM`
-anonymity advantage is negligible. -/
-public theorem negligible_airom_saltedLrsAnon
+/-- Asymptotic salt-freshness lifting step (not a standalone anonymity theorem): after
+`airom_saltedLrsAnon_le_of_saltFresh_le`, if `T` and `N` are polynomially bounded,
+`S k / |Salt k|` is negligible, and for every `d` eventually the salt-fresh anonymity advantage of
+the same game and adversary at budget `P_d(k)` is at most a negligible `eps d k`, then the `AI-ROM`
+anonymity advantage is negligible. Because `AIROMAdversary` is computationally unbounded, a 1-query
+adversary can recover `sk 0` by discrete logarithm and break `SaltFreshDistBound` with advantage
+`1 - O(1 / |G|)`. LRS anonymity reductions remain open. -/
+public theorem negligible_airom_saltedLrsAnon_of_saltFresh_le
     (spec : ∀ k, SaltedLRSSpec (K k) (G k) (R k) (Tg k))
     (keyGen : ∀ k, ProbComp (Fin (N k) → K k)) (hT : PolynomiallyBounded T)
     (hN : PolynomiallyBounded N)
@@ -133,7 +143,8 @@ public theorem negligible_airom_saltedLrsAnon
     hSalt hε (fun d => ?_) (fun d => ?_)
   · filter_upwards [hfresh d] with k hfk hS
     rw [NNReal.coe_one, one_mul]
-    exact airom_saltedLrsAnon_le_of_advice_eq_zero (spec k) (keyGen k) (A k) hS fun σ a => by
+    exact airom_saltedLrsAnon_le_of_advice_eq_zero_of_rom_le (spec k) (keyGen k) (A k) hS
+      fun σ a => by
       simpa only [emptyOracle_toPMF_eq_uniform] using
         hfk σ ⟨∅, Nat.zero_le _, fun _ => Classical.arbitrary _⟩ a fun d hd => absurd hd (by simp)
   · filter_upwards [hA, hfresh d] with k hAk hfk _
@@ -141,7 +152,7 @@ public theorem negligible_airom_saltedLrsAnon
       have := Nat.pos_of_ne_zero (NeZero.ne (N k))
       exact Nat.succ_le_of_lt (by positivity)
     simpa only [NNReal.coe_one, one_mul, NNReal.coe_natCast] using
-      airom_saltedLrsAnon_le (spec k) (keyGen k) (A k) hAk hP (slack := ((k + 1 : ℕ) : ℝ))
-        (by positivity) hfk
+      airom_saltedLrsAnon_le_of_saltFresh_le (spec k) (keyGen k) (A k) hAk hP
+        (slack := ((k + 1 : ℕ) : ℝ)) (by positivity) hfk
 
 end Cslib.Crypto.AIROM

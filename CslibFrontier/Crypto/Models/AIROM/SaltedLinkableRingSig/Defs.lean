@@ -53,9 +53,11 @@ oracle `H`; the oracle-query versions used in security experiments live in
 * `Cslib.Crypto.AIROM.keyImage_saltedLrsSign`, `Cslib.Crypto.AIROM.saltedLrsLink_sign_sign`:
   linkability correctness; any two honest signatures by the same secret key link, across arbitrary
   rings (of arbitrary sizes), messages, positions, and nonces.
-* `Cslib.Crypto.AIROM.saltedLrsLink_of_binds`, `Cslib.Crypto.AIROM.ne_of_binds_of_link_false`:
-  double-sign linkability soundness; two signatures bound to the same public key always link, so
-  unlinked bound signatures name distinct public keys.
+* `Cslib.Crypto.AIROM.saltedLrsLink_of_binds`: deterministic key-image uniqueness for
+  `SaltedLRSBinds`; for a nonzero generator in a torsion-free module over a domain, two signatures
+  bound to the same public key share the same key image and link. Verification-to-binding
+  linkability soundness (extracting a `SaltedLRSBinds` witness from a verifying signature via
+  forking) is not formalized and remains open.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -319,7 +321,7 @@ public theorem saltedLrsBinds_sign (spec : SaltedLRSSpec K G R Tg)
 
 end Scheme
 
-/-! ### Double-Sign Linkability Soundness -/
+/-! ### Deterministic Key-Image Uniqueness for `SaltedLRSBinds` -/
 
 section Binding
 
@@ -337,9 +339,11 @@ public theorem keyImage_eq_of_binds {spec : SaltedLRSSpec K G R Tg} (hg : spec.g
   obtain ⟨_, y, _, hy, hI⟩ := hσ
   rw [hI, smul_left_injective K hg (hy.symm.trans hx)]
 
-/-- **Double-sign linkability soundness.** For a nonzero generator, any two signatures bound to
-the same public key `pk` (over arbitrary rings of arbitrary sizes, and oracles agreeing on the
-tag-point hash at salt `a`) link. -/
+/-- **Key-image uniqueness for bound signatures.** A corollary of `smul_left_injective` on
+`SaltedLRSBinds`: for a nonzero generator, any two signatures bound to the same public key `pk`
+(over arbitrary rings of arbitrary sizes, and oracles agreeing on the tag-point hash at salt `a`)
+have equal key images and therefore link. This does not inspect `saltedLrsVerify`;
+verification-to-binding linkability soundness (extraction/forking) remains open. -/
 public theorem saltedLrsLink_of_binds [DecidableEq G] {n' : ℕ} {spec : SaltedLRSSpec K G R Tg}
     (hg : spec.g ≠ 0) {H : SaltedLRSDomain Salt Tg M G n → R}
     {H' : SaltedLRSDomain Salt Tg M G n' → R} {a : Salt}
@@ -351,20 +355,6 @@ public theorem saltedLrsLink_of_binds [DecidableEq G] {n' : ℕ} {spec : SaltedL
   obtain ⟨_, x, _, hx, hI⟩ := hσ
   rw [saltedLrsLink, decide_eq_true_eq, hI, keyImage_eq_of_binds hg hx hτ]
   simp only [saltedLrsTagPt, hH]
-
-/-- Contrapositive form: two unlinked bound signatures are bound to distinct public keys. -/
-public theorem ne_of_binds_of_link_false [DecidableEq G] {n' : ℕ}
-    {spec : SaltedLRSSpec K G R Tg} (hg : spec.g ≠ 0) {H : SaltedLRSDomain Salt Tg M G n → R}
-    {H' : SaltedLRSDomain Salt Tg M G n' → R} {a : Salt}
-    (hH : ∀ t : Tg, H (a, .inl t) = H' (a, .inl t))
-    {ring : Fin n → G} {ring' : Fin n' → G} {σ : SaltedLRSSig K G n}
-    {τ : SaltedLRSSig K G n'} {pk pk' : G} (hσ : SaltedLRSBinds spec H a ring σ pk)
-    (hτ : SaltedLRSBinds spec H' a ring' τ pk')
-    (hlink : saltedLrsLink σ τ = false) : pk ≠ pk' := by
-  rintro rfl
-  have hl := saltedLrsLink_of_binds hg hH hσ hτ
-  rw [hlink] at hl
-  exact Bool.false_ne_true hl
 
 end Binding
 

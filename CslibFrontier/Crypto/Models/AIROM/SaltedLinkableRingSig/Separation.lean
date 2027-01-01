@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Bounds
+public import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Foundations.Data.Finset.ScalarSum
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -17,19 +18,23 @@ import Mathlib.Tactic.Positivity
 /-!
 # Salted vs. Unsalted `AI-ROM` Separation for Linkable Ring Signatures
 
-This module shows that salting is what makes the `AI-ROM` unforgeability bounds of
-`CslibFrontier.Crypto.Models.AIROM.SaltedLinkableRingSig.Bounds` meaningful against preprocessing.
+This module shows unconditionally that salting prevents whole-table preprocessing attacks against
+zero-query adversaries for rings of size `1`.
 
 * For rings of size `1` with an injective challenge decoder, every zero-query online adversary has
   salt-fresh forging probability at most `1 / |R|` (`saltFreshSearchBound_saltedLrsForge_zero`);
   the challenge query of verification is a fresh uniform coordinate.
 * Without salt (`Salt = Unit`), a zero-query preprocessing adversary that stores the entire oracle
-  in its advice and recovers secret keys through a discrete-logarithm map `dlog` signs honestly
-  and forges with probability exactly `1` (`succProbability_unsaltedLrsTableAdversary_eq_one`).
+  in its advice via `Cslib.BitString.fintypeEncodingOfCardLe` and recovers secret keys through a
+  discrete-logarithm map `dlog` signs honestly and forges with probability exactly `1`
+  (`succProbability_unsaltedLrsTableAdversary_eq_one`).
 * Over the toy parameters `K = G = R = Tg = ZMod 5` with generator `1`, advice `S = 1500` bits,
   and no signing queries, the unsalted forging probability is `1`, while with
   `Salt = BitString 20` every zero-query adversary forges with probability below `1 / 2`
   (`salted_vs_unsalted_lrs_separation`).
+* Closed `private example` witnesses discharge the zero-query forging premise via
+  `saltFreshSearchBound_saltedLrsForge_zero` and exhibit a concrete two-member-ring anonymity
+  adversary whose salt-fresh advantage is provably `0`.
 
 ## Main definitions
 
@@ -45,38 +50,15 @@ This module shows that salting is what makes the `AI-ROM` unforgeability bounds 
 
 namespace Cslib.Crypto.AIROM
 
-open Cslib.ForMathlib.Finset (inv_mul_sum_fin_le)
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
 /-! ### Zero-Query Salt-Fresh Forging Bound -/
 
-section ZeroQuery
-
-variable {D R : Type} [Fintype D] [DecidableEq D] [Fintype R] [DecidableEq R]
-
-/-- A zero-query prefix does not raise a uniform `cylinderAcc` bound on its continuations. -/
-private theorem cylinderAcc_bind_le_of_zero {α : Type} (μ : PMF (D → R)) (J : Finset D)
-    (z : D → R) {p : ProbOracleComp (fun _ : D => R) α} (hp : p.IsQueryBounded 0)
-    (k : α → ProbOracleComp (fun _ : D => R) Bool) {C : ℝ}
-    (hk : ∀ v, cylinderAcc μ J z (k v) ≤ C) : cylinderAcc μ J z (p >>= k) ≤ C := by
-  induction p using OracleComp.induction with
-  | pure v => simpa using hk v
-  | query_bind q cont ih =>
-    obtain ⟨hq, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
-    cases q with
-    | inl m =>
-      change cylinderAcc μ J z ((OracleComp.query (Sum.inl m) >>= cont) >>= k) ≤ C
-      rw [bind_assoc, cylinderAcc_query_inl]
-      exact inv_mul_sum_fin_le m _ fun a => ih a (by simpa using hcont a)
-    | inr q => simp at hq
-
-end ZeroQuery
-
 section SaltFreshZero
 
 variable {Salt K G R Tg M State : Type}
-  [CommRing K] [AddCommGroup G] [Module K G] [DecidableEq K] [Fintype K] [Nonempty K]
+  [Ring K] [AddCommGroup G] [Module K G] [DecidableEq K] [Fintype K] [Nonempty K]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Tg] [DecidableEq Tg]
   [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R]
 
@@ -159,26 +141,20 @@ end SaltFreshZero
 section Unsalted
 
 variable {K G R Tg M State : Type} {n : ℕ} [NeZero n]
-  [CommRing K] [AddCommGroup G] [Module K G] [DecidableEq K] [Fintype K] [Nonempty K]
+  [Ring K] [AddCommGroup G] [Module K G] [DecidableEq K] [Fintype K] [Nonempty K]
   [Fintype Tg] [DecidableEq Tg] [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M]
   [Fintype R] [Nonempty R]
 
-/-- Embedding of unsalted oracles into `S`-bit advice strings whenever `|D -> R| <= 2 ^ S`. -/
-public noncomputable def unsaltedLrsEmb {S : ℕ}
-    (hS : Fintype.card (SaltedLRSDomain Unit Tg M G n → R) ≤ 2 ^ S) :
-    (SaltedLRSDomain Unit Tg M G n → R) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa using hS))
-
-/-- Zero-query unsalted forger: the advice stores the whole oracle `H`; the online stage decodes
-`H`, recovers the secret key of ring position `0` through `dlog`, and signs `m0` honestly. -/
+/-- Zero-query unsalted forger: the advice stores the whole oracle `H` via
+`Cslib.BitString.fintypeEncodingOfCardLe`; the online stage decodes `H`, recovers the secret key
+of ring position `0` through `dlog`, and signs `m0` honestly. -/
 @[expose] public noncomputable def unsaltedLrsTableAdversary (spec : SaltedLRSSpec K G R Tg)
     (dlog : G → K) (m₀ : M) {S : ℕ}
     (hS : Fintype.card (SaltedLRSDomain Unit Tg M G n → R) ≤ 2 ^ S) :
     SaltedLRSForgeAdversary Unit Tg M K G R State n S where
-  preprocess H := unsaltedLrsEmb hS H
+  preprocess H := BitString.fintypeEncodingOfCardLe _ hS H
   online σ := fun (a, ring, _) => pure (.forge m₀ (saltedLrsSign spec
-    (Function.invFun (unsaltedLrsEmb hS) σ) a ring m₀ 0 (dlog (ring 0)) 0 0))
+    (Function.invFun (BitString.fintypeEncodingOfCardLe _ hS) σ) a ring m₀ 0 (dlog (ring 0)) 0 0))
 
 omit [DecidableEq K] [Fintype K] [Nonempty K] in
 /-- The whole-table forger makes no oracle query. -/
@@ -204,10 +180,12 @@ public theorem succProbability_unsaltedLrsTableAdversary_eq_one (spec : SaltedLR
   have hrun (H : SaltedLRSDomain Unit Tg M G n → R) :
       ProbComp.eval ((saltedLrsForgeExperiment spec keyGen 0
         ((unsaltedLrsTableAdversary (State := State) spec dlog m₀ hS).online
-          (unsaltedLrsEmb hS H))).run fun x => pure (H x)) = PMF.pure true := by
+          (BitString.fintypeEncodingOfCardLe _ hS H))).run fun x => pure (H x)) =
+        PMF.pure true := by
     simp only [saltedLrsForgeExperiment, saltedLrsForgeBody, saltedLrsForgeLoop,
       saltedLrsForgeCheck, unsaltedLrsTableAdversary, run_bind, run_sample, run_pure, pure_bind,
-      run_saltedLrsVerifyComp, Function.leftInverse_invFun (unsaltedLrsEmb hS).injective H, hwin,
+      run_saltedLrsVerifyComp,
+      Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe _ hS).injective H, hwin,
       List.not_mem_nil, not_false_eq_true, decide_true, Bool.and_self, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.bind_const]
   rw [saltedLrsForgeGame, airomGame]
@@ -223,36 +201,102 @@ end Unsalted
 @[expose] public def toyLrsSpec : SaltedLRSSpec (ZMod 5) (ZMod 5) (ZMod 5) (ZMod 5) :=
   ⟨1, id, id, id⟩
 
-/-- The toy unsalted oracle table fits into `1500` advice bits (`5 ^ 630 <= 2 ^ 1500`). -/
-public theorem card_toyLrsDomain :
-    Fintype.card (SaltedLRSDomain Unit (ZMod 5) Unit (ZMod 5) 1 → ZMod 5) ≤ 2 ^ 1500 := by
-  simp only [Fintype.card_fun, Fintype.card_prod, Fintype.card_sum, Fintype.card_unit,
-    ZMod.card, Fintype.card_fin, pow_one, one_mul]
-  rw [show 5 + 5 * (5 * (5 * 5)) = 3 * 210 from rfl, show 1500 = 7 * 210 + 30 from rfl,
-    pow_mul, pow_add, pow_mul]
-  exact (Nat.pow_le_pow_left (by norm_num) 210).trans (Nat.le_mul_of_pos_right _ (by positivity))
-
 /-- **Salted vs. unsalted separation.** Over `toyLrsSpec` with uniform keys, advice `S = 1500`,
 ring size `1`, and no signing queries: the zero-query whole-table forger wins the unsalted game
 with probability exactly `1`, while with `Salt = BitString 20` every zero-query `AI-ROM` adversary
 forges with probability below `1 / 2`. -/
 public theorem salted_vs_unsalted_lrs_separation :
-    (Game.succProbability (saltedLrsForgeGame toyLrsSpec ($ᵗ (Fin 1 → ZMod 5)) 0
-      (unsaltedLrsTableAdversary (State := Unit) toyLrsSpec id () card_toyLrsDomain)) = 1) ∧
+    (∃ hS : Fintype.card (SaltedLRSDomain Unit (ZMod 5) Unit (ZMod 5) 1 → ZMod 5) ≤ 2 ^ 1500,
+      Game.succProbability (saltedLrsForgeGame toyLrsSpec ($ᵗ (Fin 1 → ZMod 5)) 0
+        (unsaltedLrsTableAdversary (State := Unit) toyLrsSpec id () hS)) = 1) ∧
     ∀ {State : Type} (A : SaltedLRSForgeAdversary (BitString 20) (ZMod 5) Unit (ZMod 5) (ZMod 5)
         (ZMod 5) State 1 1500),
       A.IsQueryBounded 0 →
         (Game.succProbability (saltedLrsForgeGame toyLrsSpec ($ᵗ (Fin 1 → ZMod 5)) 0 A) : ℝ) <
           1 / 2 := by
-  refine ⟨succProbability_unsaltedLrsTableAdversary_eq_one toyLrsSpec
-    (fun sk => by simp [toyLrsSpec]) () card_toyLrsDomain _, fun A hA => ?_⟩
-  have hb := airom_saltedLrsForge_le_two (P := 3008) toyLrsSpec ($ᵗ (Fin 1 → ZMod 5)) A hA
-    (slack := 4) (by norm_num) (by norm_num) fun σ =>
+  have hS : Fintype.card (SaltedLRSDomain Unit (ZMod 5) Unit (ZMod 5) 1 → ZMod 5) ≤ 2 ^ 1500 := by
+    simp only [Fintype.card_fun, Fintype.card_prod, Fintype.card_sum, Fintype.card_unit,
+      ZMod.card, Fintype.card_fin, pow_one, one_mul]
+    rw [show 5 + 5 * (5 * (5 * 5)) = 3 * 210 from rfl, show 1500 = 7 * 210 + 30 from rfl,
+      pow_mul, pow_add, pow_mul]
+    exact (Nat.pow_le_pow_left (by norm_num) 210).trans (Nat.le_mul_of_pos_right _ (by positivity))
+  refine ⟨⟨hS, succProbability_unsaltedLrsTableAdversary_eq_one toyLrsSpec
+    (fun sk => by simp [toyLrsSpec]) () hS _⟩, fun A hA => ?_⟩
+  have hb := airom_saltedLrsForge_le_two_of_saltFresh_le (P := 3008) toyLrsSpec
+    ($ᵗ (Fin 1 → ZMod 5)) A hA (slack := 4) (by norm_num) (by norm_num) fun σ =>
       saltFreshSearchBound_saltedLrsForge_zero toyLrsSpec Function.injective_id _
         (hA.online_bounded σ)
   rw [show (-(4 : ℝ)) = ((-4 : ℤ) : ℝ) by norm_num, Real.rpow_intCast] at hb
   simp only [ZMod.card, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hb
   refine hb.trans_lt ?_
   norm_num
+
+/-! ### Closed Non-Vacuity Witnesses -/
+
+/-- Closed zero-query forging witness with all premises discharged via
+`saltFreshSearchBound_saltedLrsForge_zero`. -/
+private example :
+    let A : SaltedLRSForgeAdversary (BitString 20) (ZMod 5) Unit (ZMod 5) (ZMod 5) (ZMod 5) Unit 1
+        1500 :=
+      { preprocess := fun _ _ => false
+        online := fun _ _ => pure (.forge () ⟨0, 0, 0⟩) }
+    A.IsQueryBounded 0 ∧
+      (Game.succProbability (saltedLrsForgeGame toyLrsSpec ($ᵗ (Fin 1 → ZMod 5)) 0 A) : ℝ) <
+        1 / 2 := by
+  intro A
+  have hA : A.IsQueryBounded 0 :=
+    AIROMAdversary.isQueryBounded_of_forall fun _ _ => OracleComp.IsCostBounded.pure _ 0
+  refine ⟨hA, ?_⟩
+  have hb := airom_saltedLrsForge_le_two_of_saltFresh_le (P := 3008) toyLrsSpec
+    ($ᵗ (Fin 1 → ZMod 5)) A hA (slack := 4) (by norm_num) (by norm_num) fun σ =>
+      saltFreshSearchBound_saltedLrsForge_zero toyLrsSpec Function.injective_id _
+        (hA.online_bounded σ)
+  rw [show (-(4 : ℝ)) = ((-4 : ℤ) : ℝ) by norm_num, Real.rpow_intCast] at hb
+  simp only [ZMod.card, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hb
+  exact hb.trans_lt (by norm_num)
+
+/-- Closed trivial-adversary anonymity witness on a two-member ring whose salt-fresh advantage is
+provably `0`, discharging `SaltFreshDistBound` without assumption. -/
+private example :
+    let A : SaltedLRSAnonAdversary (BitString 20) (ZMod 5) Unit (ZMod 5) (ZMod 5) (ZMod 5) Unit 2
+        8 :=
+      { preprocess := fun _ _ => false
+        online := fun _ (_, _, st) =>
+          match st with
+          | none => pure (.challenge () 0 1 ())
+          | some _ => pure (.guess true) }
+    A.IsQueryBounded 0 ∧
+      (∀ σ : BitString 8, SaltFreshDistBound 16384
+        (saltedLrsAnonBody toyLrsSpec ($ᵗ (Fin 2 → ZMod 5)) false (A.online σ))
+        (saltedLrsAnonBody toyLrsSpec ($ᵗ (Fin 2 → ZMod 5)) true (A.online σ)) 0) ∧
+      (Game.advantage (saltedLrsAnonGame toyLrsSpec ($ᵗ (Fin 2 → ZMod 5)) false A)
+        (saltedLrsAnonGame toyLrsSpec ($ᵗ (Fin 2 → ZMod 5)) true A) : ℝ) < 1 / 16 := by
+  intro A
+  have hA : A.IsQueryBounded 0 :=
+    AIROMAdversary.isQueryBounded_of_forall fun _ c => by
+      rcases c with ⟨_, _, st⟩
+      cases st <;> exact OracleComp.IsCostBounded.pure _ 0
+  have hbody (σ : BitString 8) (b : Bool)
+      (O : BitFixingOracle (SaltedLRSDomain (BitString 20) (ZMod 5) Unit (ZMod 5) 2) (ZMod 5) 16384)
+      (a : BitString 20) :
+      evalAgainstOracle O.toPMF
+        (saltedLrsAnonBody toyLrsSpec ($ᵗ (Fin 2 → ZMod 5)) b (A.online σ) a) = PMF.pure true := by
+    simp only [evalAgainstOracle, saltedLrsAnonBody, saltedLrsSignRand, A, run_bind, run_sample,
+      run_pure, pure_bind, run_saltedLrsSignComp, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.bind_const]
+  have hfresh (σ : BitString 8) : SaltFreshDistBound 16384
+      (saltedLrsAnonBody toyLrsSpec ($ᵗ (Fin 2 → ZMod 5)) false (A.online σ))
+      (saltedLrsAnonBody toyLrsSpec ($ᵗ (Fin 2 → ZMod 5)) true (A.online σ)) 0 :=
+    fun O a _ => by rw [hbody σ false O a, hbody σ true O a, sub_self, abs_zero]
+  refine ⟨hA, hfresh, ?_⟩
+  have hb := airom_saltedLrsAnon_le_of_saltFresh_le (P := 16384) toyLrsSpec
+    ($ᵗ (Fin 2 → ZMod 5)) A hA (by norm_num) (slack := 8) (by norm_num) hfresh
+  rw [show (-(8 : ℝ)) = ((-8 : ℤ) : ℝ) by norm_num, Real.rpow_intCast] at hb
+  simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] at hb
+  have hlog : Real.log 2 ≤ 1 := by
+    linarith [Real.log_le_sub_one_of_pos (show (0 : ℝ) < 2 by norm_num)]
+  refine hb.trans_lt ?_
+  norm_num
+  linarith
 
 end Cslib.Crypto.AIROM
