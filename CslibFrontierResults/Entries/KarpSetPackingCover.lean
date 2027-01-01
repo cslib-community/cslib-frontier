@@ -26,9 +26,18 @@ register_result "karp-set-packing" where
     Cslib.Complexity.polyTimeReducible_IndependentSet_SetPacking,
     Cslib.Complexity.SetPacking_npHard
   ]
-  review := .recorded
-  reviewNote := "Primary-source check pending (tracking issue \
-    https://github.com/cslib-community/cslib-frontier/issues/25817)."
+  review := .agentReviewed
+  reviewNote := "Independent agent source check (not human review). A six-point check by a \
+    separate-context Claude Code agent, not the author, on 2027-01-01 read the scanned copy of \
+    Karp1972 (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, SHA-256 \
+    778c8b3507620a68, printed pp. 85-103) against SetPacking_npComplete, its corollaries and \
+    the definitions they use at commit be3ac77935 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293478193). \
+    It passed all six points. Commit 4730c18b30 applies its locators and wording, and a delta \
+    check by the same agent passed at 6202f95c50 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293657694); a \
+    later commit applies the delta check's optional wording. The checks did not inspect the \
+    Lean proofs or Garey and Johnson."
   scope := "Instances pair a list of sets of natural numbers (Karp's family {S_j}) with a binary \
     target k under encSetPacking; a yes-instance has at least k positions of the list whose \
     sets are pairwise disjoint. Any k is allowed (Karp takes a positive integer), and a set \
@@ -59,9 +68,22 @@ register_result "karp-set-cover" where
     Cslib.Complexity.polyTimeReducible_HittingSet_SetCover,
     Cslib.Complexity.SetCover_npHard
   ]
-  review := .recorded
-  reviewNote := "Primary-source check pending (tracking issue \
-    https://github.com/cslib-community/cslib-frontier/issues/25817)."
+  review := .agentReviewed
+  reviewNote := "Independent agent source check (not human review). A six-point check by a \
+    separate-context Claude Code agent, not the author, on 2027-01-01 read the scanned copy of \
+    Karp1972 (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, SHA-256 \
+    778c8b3507620a68, printed pp. 85-103) against SetCover_npComplete, a since-replaced \
+    restriction of SetCover to ground lists equal to the union, and the definitions they use \
+    at commit be3ac77935 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293478193). \
+    It passed all six points and noted that the restriction matched Karp's SET COVERING only \
+    up to an unformalized translation. Commit 4730c18b30 replaces it by SetCovering, Karp's \
+    problem on its own instances, and SetCovering_npComplete, and applies the check's \
+    locators and wording; a delta check by the same agent passed there at 6202f95c50 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25823#issuecomment-8293657694), \
+    finding SetCovering exactly Karp's problem 6 up to k = 0 and the list reading of the \
+    family. A later commit applies the delta check's optional wording. The checks did not \
+    inspect the Lean proofs or Garey and Johnson."
   scope := "SetCovering is Karp's SET COVERING on its own instances: a family F of sets of \
     natural numbers, as a list, and a binary k under encSetCovering; a yes-instance has at most \
     k members of F, taken by position, whose union is the union of F. It is defined as SetCover \
@@ -71,8 +93,9 @@ register_result "karp-set-cover" where
     its own it does not give Karp's form. Hardness of both is a native polynomial-time Karp \
     reduction from HittingSet through the incidence dual HittingSet.toSetCover, whose elements \
     to cover are the positions of the listed subsets; HittingSet.toSetCovering keeps the \
-    dual's family when its ground list has the members of the union of its sets and otherwise \
-    returns the family [[0]] with k = 0, which has no cover. NP membership of SetCovering \
+    dual's family when every element of its ground list lies in one of its sets, so that the \
+    ground list has exactly the members of the union, and otherwise returns the family [[0]] \
+    with k = 0, which has no cover. NP membership of SetCovering \
     reduces to SetCover_mem_NP. The source's reduction from NODE COVER is not stated \
     separately. Garey and Johnson (Problem SP5) is cited in the module but was not checked. \
     Concrete witnesses are checked in \

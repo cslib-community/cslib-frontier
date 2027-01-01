@@ -93,9 +93,10 @@ enc_structure encSetPacking : SetPackingInstance where
 
 attribute [fun_prop] encSetPacking_sets_polyTime encSetPacking_k_polyTime encSetPacking_mk_polyTime
 
-/-- The instances with at least `k` pairwise disjoint sets [Garey and Johnson, Problem
-SP3][GareyJohnson1979]: at least `k` positions of the list of sets such that the sets at two
-different selected positions have no common element. -/
+/-- The instances with at least `k` pairwise disjoint sets, Karp's `SET PACKING` [Karp1972,
+problem 4 of the Main Theorem]: at least `k` positions of the list of sets such that the sets at
+two different selected positions have no common element. See also [Garey and Johnson, Problem
+SP3][GareyJohnson1979]. -/
 def SetPacking : Set SetPackingInstance :=
   {x | ∃ I : Finset ℕ, (∀ i ∈ I, i < x.sets.length) ∧ x.k ≤ I.card ∧
     ∀ i ∈ I, ∀ j ∈ I, i ≠ j → ∀ u ∈ x.sets.getD i [], u ∉ x.sets.getD j []}

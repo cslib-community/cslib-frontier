@@ -25,10 +25,10 @@ list.
 Membership in `NP` is `Cslib.Complexity.SetCover_mem_NP`, through the reduction that adds the union
 as ground list. Hardness composes `HittingSet_npHard` with the incidence dual
 `Cslib.Complexity.HittingSet.toSetCover`, whose elements to cover are the positions of the listed
-subsets. Its candidate sets contain only such positions, so its ground list has the members of the
-union of its sets as soon as every position lies in some candidate set, and it can be dropped
-(`Cslib.Complexity.HittingSet.toSetCovering`). Otherwise the dual has no cover, and the reduction
-returns the family `[[0]]` with `k = 0`, which has none either.
+subsets. Its candidate sets contain only such positions, so as soon as every position lies in some
+candidate set, its ground list has exactly the members of the union of its sets, and it can be
+dropped (`Cslib.Complexity.HittingSet.toSetCovering`). Otherwise the dual has no cover, and the
+reduction returns the family `[[0]]` with `k = 0`, which has none either.
 
 ## Main definitions
 
@@ -83,8 +83,8 @@ union `F.flatten` as ground list. -/
 @[expose] def SetCovering : Set (List (List ℕ) × ℕ) :=
   {p | (⟨⟨p.1.flatten, p.1⟩, p.2⟩ : SetCoverInstance) ∈ SetCover}
 
-/-- A set system whose ground list has the members of the union of its sets has the covers of
-Karp's instance of its sets. -/
+/-- A set system whose ground list has exactly the members of the union of its sets has the covers
+of Karp's instance of its sets. -/
 theorem mem_SetCovering_iff_of_mem_ground_iff {S : SetSystem} (k : ℕ)
     (h : ∀ u, u ∈ S.ground ↔ u ∈ S.sets.flatten) :
     (S.sets, k) ∈ SetCovering ↔ (⟨S, k⟩ : SetCoverInstance) ∈ SetCover := by
