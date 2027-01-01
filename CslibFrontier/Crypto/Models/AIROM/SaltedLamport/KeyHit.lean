@@ -213,9 +213,8 @@ public theorem real_le_badKey_add_blindWin [DecidableEq Salt] [DecidableEq K]
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State)) :
     Pr[(saltedLamportBody a sk B).run fun x => pure (plantAll a sk H y x)] ≤
       Pr[badKeyProg hL a sk y H B] + Pr[(blindWin hL a sk y B).run fun x => pure (H x)] := by
-  have hpk : lamportPk a (plantAll a sk H y) sk = y :=
-    funext fun ib => by simp [lamportPk, plantAll]
-  rw [run_saltedLamportBody, hpk, badKeyProg, blindWin]
+  rw [run_saltedLamportBody, show lamportPk a (plantAll a sk H y) sk = y from
+    funext fun ib => by simp [lamportPk, plantAll], badKeyProg, blindWin]
   dsimp only
   let c₁ : SaltedLamportQuery L K State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool
@@ -225,32 +224,22 @@ public theorem real_le_badKey_add_blindWin [DecidableEq Salt] [DecidableEq K]
         | .forge m sig => pure (decide (m ≠ m0) && lamportVerify y a (plantAll a sk H y) m sig)
   let c₂ : SaltedLamportQuery L K State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool
-    | .forge m sig =>
-      ProbOracleComp.query (a, (⟨0, hL⟩, m ⟨0, hL⟩), sig ⟨0, hL⟩) >>= fun r =>
+    | .forge m sig => ProbOracleComp.query (a, (⟨0, hL⟩, m ⟨0, hL⟩), sig ⟨0, hL⟩) >>= fun r =>
         pure (decide (r = y (⟨0, hL⟩, m ⟨0, hL⟩)))
     | .sign m0 st =>
       interceptComp a m0 (lamportSign sk m0) y (B ⟨a, y, some (st, lamportSign sk m0)⟩) >>= fun
         | .sign _ _ => pure false
         | .forge m sig =>
-          if m ≠ m0 then
-            let i0 := firstDiff hL m m0
-            ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
-              pure (decide (r = y (i0, m i0)))
+          if m ≠ m0 then ProbOracleComp.query (a, (firstDiff hL m m0, m (firstDiff hL m m0)),
+            sig (firstDiff hL m m0)) >>= fun r =>
+              pure (decide (r = y (firstDiff hL m m0, m (firstDiff hL m m0))))
           else pure false
-  have hlhs : ((B ⟨a, y, none⟩).run (fun x => pure (plantAll a sk H y x)) >>= fun
-      | .forge m sig => pure (lamportVerify y a (plantAll a sk H y) m sig)
-      | .sign m0 st =>
-        (B ⟨a, y, some (st, lamportSign sk m0)⟩).run (fun x => pure (plantAll a sk H y x)) >>= fun
-            | .sign _ _ => pure false
-            | .forge m sig =>
-              pure (decide (m ≠ m0) && lamportVerify y a (plantAll a sk H y) m sig)) =
-      (B ⟨a, y, none⟩ >>= c₁).run fun x => pure (plantAll a sk H y x) := by
-    rw [run_bind]
-    exact congrArg (_ >>= ·) (funext fun
+  refine (congrArg (fun p : ProbComp Bool => Pr[p])
+    ((congrArg (_ >>= ·) (funext fun
       | .forge _ _ => rfl
       | .sign _ _ => (congrArg (_ >>= ·) (funext fun r => by cases r <;> rfl)).trans
-          (run_bind ..).symm)
-  refine (congrArg (fun p : ProbComp Bool => Pr[p]) hlhs).trans_le ?_
+          (run_bind ..).symm)).trans
+      (run_bind (B ⟨a, y, none⟩) c₁ (fun x => pure (plantAll a sk H y x))).symm)).trans_le ?_
   refine (run_plant_le_evalLatch (plantAll a sk H y) H
     (fun q => decide (q.1 = a ∧ q.2.2 = sk q.2.1))
     (fun q hq => by simp [plantAll, decide_eq_false_iff_not.mp hq])
