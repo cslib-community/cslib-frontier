@@ -13,6 +13,8 @@ import CslibFrontier.Probability.AdditiveChannel.Reverse
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Chain
 import CslibFrontier.Probability.Divergence.Coin
+import CslibFrontier.Probability.Divergence.Density
+import CslibFrontier.Probability.Divergence.LogRatio
 import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Probability.Divergence.MixtureDerivative
 import CslibFrontier.Probability.Divergence.Product
@@ -24,6 +26,9 @@ import CslibFrontier.Probability.Entropy.Kernel
 import CslibFrontier.Probability.Entropy.Submodularity
 import CslibFrontier.Probability.Entropy.SubsetCoupling
 import CslibFrontier.Probability.LoomisWhitney
+import CslibFrontier.Probability.MutualInformation.Conditional
+import CslibFrontier.Probability.MutualInformation.Entropy
+import CslibFrontier.Probability.MutualInformation.Prefix
 import CslibFrontier.Probability.MutualInformation.Projection
 import CslibFrontier.Probability.Shearer
 
@@ -66,6 +71,25 @@ register_result "binary-divergence-coins" where
     47784004fd27fb2bfe2df742c1e067b6b590e398 \
     (https://github.com/cslib-community/cslib-frontier/pull/25285#independent-source-check)."
   scope := "All Bernoulli parameters including deterministic laws. Divergence in nats."
+
+register_result "expected-log-density-ratio" where
+  title := "Expected log density ratios and differences of divergences"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Lemma 2.5",
+      locator := "CUP prepublication 2024-08-16, pp. 25–26 (PDF pp. 50–51)" }
+  ]
+  theorems := [
+    Cslib.Probability.lintegral_logRatioPos_reverse_le_exp_neg_one,
+    Cslib.Probability.lintegral_logRatioPos_eq,
+    Cslib.Probability.lintegral_logRatioPos_difference
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    3e8713aec68b37a4f6c989d76052cd572ec1ea15 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25546#independent-source-check)."
+  scope := "Lebesgue decompositions with dominated data law. Comparison laws may have singular \
+    parts. The 1/e bound in nats concerns the negative part of log(fP/fQ) under P."
 
 register_result "binary-divergence-event" where
   title := "Divergence of event probabilities"
@@ -293,6 +317,132 @@ register_result "divergence-full-chain" where
     (https://github.com/cslib-community/cslib-frontier/pull/25348#independent-source-check)."
   scope := "Given conditional versions. Each step requires a countable prefix space or a \
     countably generated next coordinate."
+
+register_result "density-divergence-integral" where
+  title := "Divergence from densities and from countable mass functions"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Definition 2.1 and density formulas",
+      locator := "CUP prepublication 2024-08-16, p. 21 (PDF p. 46), (2.1), (2.2), (2.4), \
+        p. 22 (PDF p. 47), (2.5), and p. 26 (PDF p. 51), (2.15)" }
+  ]
+  theorems := [
+    Cslib.Probability.absolutelyContinuous_iff_rnDeriv_zero,
+    Cslib.Probability.lintegral_neg_logRatio_le_exp_neg_one,
+    Cslib.Probability.klDiv_eq_lintegral_logRatio,
+    Cslib.Probability.PMF.klDiv_toMeasure_eq_tsum,
+    Cslib.Probability.PMF.tsum_neg_logRatio_le_exp_neg_one
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    3e8713aec68b37a4f6c989d76052cd572ec1ea15 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25546#independent-source-check)."
+  scope := "Lebesgue decompositions with dominated data law. The reference law may have a \
+    singular part. Units are nats."
+
+register_result "extended-log-ratio" where
+  title := "Extended log ratios at zero and under rescaling"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 2.1 and (2.10)",
+      locator := "CUP prepublication 2024-08-16, p. 25 (PDF p. 50)" }
+  ]
+  theorems := [
+    Cslib.Probability.extendedLogRatio_swap,
+    Cslib.Probability.extendedLogRatio_chain,
+    Cslib.Probability.extendedLogRatio_mul_left
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    eac9321ce5971f87c159b0d1ff7749d552a9d009 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25511#independent-source-check)."
+  scope := "Swap excludes two infinite inputs. Splitting and scaling exclude a common zero."
+
+register_result "conditional-information-chain" where
+  title := "Conditional mutual information, chain rules and data processing"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Definition 3.6 and Theorem 3.7 (corrected equality)",
+      locator := "CUP prepublication 2024-08-16, pp. 50–52 (PDF pp. 75–77), (3.9)–(3.12)" }
+  ]
+  theorems := [
+    Cslib.Probability.measureCondMutualInfo_eq_klDiv,
+    Cslib.Probability.measureCondMutualInfo_eq_zero_iff,
+    Cslib.Probability.measureMutualInfo_chain,
+    Cslib.Probability.measureCondMutualInfo_eq_zero_iff_condIndepFun,
+    Cslib.Probability.measureMutualInfo_chain_map,
+    Cslib.Probability.measureMutualInfo_dataProcessing,
+    Cslib.Probability.measureMutualInfo_le_middle,
+    Cslib.Probability.measureMutualInfo_eq_sum_conditional
+  ]
+  corollaries := [Cslib.Probability.measureMutualInfo_map]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    775aa5454be3e2207e852b09d7e10a79e7a1d437 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25529#independent-source-check)."
+  scope := "Kernels use countable input or countably generated outputs. Conditional \
+    distributions use standard Borel targets. The conditional independence criterion and \
+    both data-processing bounds also use a standard Borel sample space. Part (f) uses \
+    measurable embeddings. \
+    Infinite retained information also gives equality in (3.12)."
+
+register_result "conditional-information-projection" where
+  title := "Projection onto conditionally independent laws"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Equation (4.6) following Theorem 4.3",
+      locator := "CUP prepublication 2024-08-16, p. 69 (PDF p. 94)" }
+  ]
+  theorems := [
+    Cslib.Probability.klDiv_compProd_prod_eq_measureCondMutualInfo_add,
+    Cslib.Probability.isLeast_klDiv_compProd_prod
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    775aa5454be3e2207e852b09d7e10a79e7a1d437 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25529#independent-source-check)."
+  scope := "Optimization over the middle law and both endpoint kernels, in nats. \
+    Countable middle space or countably generated endpoint spaces."
+
+register_result "mutual-information-entropy" where
+  title := "Mutual information and discrete entropy"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 3.4(a–c,e)",
+      locator := "CUP prepublication 2024-08-16, pp. 44–45 (PDF pp. 69–70)" }
+  ]
+  theorems := [
+    Cslib.Probability.PMF.klDiv_add_extendedEntropy,
+    Cslib.Probability.measureMutualInfo_add_kernelConditionalEntropy,
+    Cslib.Probability.measureMutualInfo_diag,
+    Cslib.Probability.PMF.measureMutualInfo_diag,
+    Cslib.Probability.measureMutualInfo_add_joint_entropy,
+    Cslib.Probability.kernelConditionalEntropy_eq_zero_iff,
+    Cslib.Probability.measureMutualInfo_le_entropy
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    35ec49e91b1a9b83b817a95acdca5b771af638d2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25579#independent-source-check)."
+  scope := "Countable discrete outcomes in (b,c,e). Infinite information also gives \
+    equality in (e). The differential identities in (d) are separate."
+
+register_result "entropy-chain-prefix" where
+  title := "Entropy chain rule with prefix conditional distributions"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Remark 3.3",
+      locator := "CUP prepublication 2024-08-16, p. 53 (PDF p. 78)" }
+  ]
+  theorems := [
+    Cslib.Probability.measureCondMutualInfo_eq_kernelConditionalEntropy,
+    Cslib.Probability.extendedEntropy_eq_sum_kernelConditionalEntropy
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    35ec49e91b1a9b83b817a95acdca5b771af638d2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25579#independent-source-check)."
+  scope := "Finite tuples of countable coordinates. Infinite entropies allowed."
 
 register_result "geometric-entropy" where
   title := "Entropy of the number of failures before a success"
@@ -588,20 +738,20 @@ register_result "measure-mutual-information" where
   scope := "Nats. Deterministic processing with equality for measurable embeddings."
 
 register_result "mutual-information-atomless-copy" where
-  title := "Infinite information in a noiseless atomless copy"
+  title := "Infinite information for copies of laws without countable support"
   topic := "probability"
   sources := [
-    { paper := PolyanskiyWu2025, theorem := "Example 3.1",
-      locator := "CUP prepublication 2024-08-16, p. 42 (PDF p. 67)" }
+    { paper := PolyanskiyWu2025, theorem := "Example 3.1 and Theorem 3.4(a)",
+      locator := "CUP prepublication 2024-08-16, pp. 42, 44 (PDF pp. 67, 69)" }
   ]
   theorems := [
     Cslib.Probability.measureMutualInfo_diagonal
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 checked commit \
-    173ea33d4b07adf9ee1354bff205e3b1ef8bcc20 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25499#independent-source-check)."
-  scope := "Measurable diagonal and atomless law. Includes the standard Gaussian."
+    35ec49e91b1a9b83b817a95acdca5b771af638d2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25579#independent-source-check)."
+  scope := "Measurable diagonal. Includes mixed laws with a continuous component."
 
 register_result "mutual-information-golden-formula" where
   title := "Golden formula and minimum mean divergence"
