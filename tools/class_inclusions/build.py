@@ -751,6 +751,9 @@ LITERATURE: list[tuple[str, str, str, str]] = [
     ("AWPP", "subset", "A₀PP", "Vyalyi 2003 (ECCC TR03-021, §1, p. 3, after Definition 2)"),
     ("AWPP", "subset", "PP", "Li 1993; Fenner 2003 (PP-lowness and a simple definition of AWPP)"),
     ("AWPP", "subset", "APP", "Fenner 2003 (PP-Lowness and a Simple Definition of AWPP, Corollary 3.6)"),
+    ("AWPP", "subset", "AmpMP",
+     "combine Fenner 2003 (Theorem 3.1, AWPP amplification) with the bit-packing construction of "
+     "Green–Köbler–Regan–Schwentick–Torán 1995 (Proposition 4.2 in the author manuscript)"),
     ("APP", "subset", "PP", "Fenner 2003 (proof of Corollary 3.7, take error 1/4 and test the ratio against 1/2)"),
     ("PH", "subset", "AmpMP",
      "Green–Köbler–Regan–Schwentick–Torán 1995 (author manuscript, proof of Proposition 4.7)"),
