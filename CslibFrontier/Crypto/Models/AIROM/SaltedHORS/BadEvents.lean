@@ -27,6 +27,16 @@ namespace Cslib.Crypto.AIROM.SaltedHORS
 open Cslib.Probability
 open scoped NNReal ENNReal Probability
 
+private theorem ite_exists_le_sum {ι : Type} (s : Finset ι) (p : ι → Prop) [DecidablePred p] :
+    (if ∃ i ∈ s, p i then (1 : ℝ) else 0) ≤ ∑ i ∈ s, if p i then (1 : ℝ) else 0 := by
+  by_cases h : ∃ i ∈ s, p i
+  · obtain ⟨i₀, hi₀, hp₀⟩ := h
+    exact (ite_eq_left ⟨i₀, hi₀, hp₀⟩).trans_le ((ite_eq_left hp₀).symm.trans_le
+      (Finset.single_le_sum (f := fun i => if p i then (1 : ℝ) else 0)
+        (fun _ _ => by positivity) hi₀))
+  · rw [ite_eq_right h]
+    positivity
+
 /-- Probability over uniform `(a, sk)` that some `(a, i, sk i)` lies in `O.fixed` is at most
 `P / (|Salt| * |K|)`. -/
 public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
@@ -40,13 +50,8 @@ public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
   have hind (a : Salt) (sk : Fin t → K) :
       (if ∃ i : Fin t, (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0) ≤
         ∑ i : Fin t, if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0 := by
-    by_cases h : ∃ i : Fin t, (a, i, sk i) ∈ O.fixed
-    · obtain ⟨i₀, hi₀⟩ := h
-      exact (ite_eq_left ⟨i₀, hi₀⟩).trans_le ((ite_eq_left hi₀).symm.trans_le
-        (Finset.single_le_sum (f := fun i : Fin t => if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0)
-          (fun _ _ => by positivity) (Finset.mem_univ i₀)))
-    · rw [ite_eq_right h]
-      positivity
+    simpa only [Finset.mem_univ, true_and] using
+      ite_exists_le_sum (Finset.univ : Finset (Fin t)) fun i => (a, i, sk i) ∈ O.fixed
   have hinner (a : Salt) (i : Fin t) :
       ∑ sk : Fin t → K, (uniformOracle (Fin t) K sk).toReal *
         (if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0) =
@@ -57,10 +62,14 @@ public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
         = ∑ sk, ∑ x : K, (skDist (fun _ => none) sk).toReal *
             ((if sk i = x then (1 : ℝ) else 0) * (if (a, i, x) ∈ O.fixed then (1 : ℝ) else 0)) :=
           Finset.sum_congr rfl fun sk _ => by
-            rw [Finset.sum_eq_single (sk i)]
-            · simp
-            · intro x _ hne; simp [Ne.symm hne]
-            · intro h; exact absurd (Finset.mem_univ _) h
+            simp only [mul_ite, mul_one, mul_zero]
+            rw [Finset.sum_congr rfl fun x _ => show
+              (if (a, i, x) ∈ O.fixed then
+                if sk i = x then (skDist (fun _ => none) sk).toReal else 0 else 0) =
+              if sk i = x then
+                (if (a, i, x) ∈ O.fixed then (skDist (fun _ => none) sk).toReal else 0) else 0 by
+                split_ifs <;> rfl]
+            simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
       _ = ∑ x : K, (∑ sk, (skDist (fun _ => none) sk).toReal *
             (if sk i = x then (1 : ℝ) else 0)) *
             (if (a, i, x) ∈ O.fixed then (1 : ℝ) else 0) := by
@@ -95,7 +104,7 @@ public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
           gcongr
           exact_mod_cast O.card_le
 
-/-- Probability over uniform `(a, y)` that some `(ua, ui, ux) ∈ O.fixed` with `ua = a` satisfies
+/-- Probability over uniform `(a, y)` that some `(ua, ui, ux)` in `O.fixed` with `ua = a` satisfies
 `O.vals (ua, ui, ux) = y ui` is at most `P / (|Salt| * |R|)`. -/
 public theorem prob_badY_le {Salt K R : Type} {t P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -106,46 +115,32 @@ public theorem prob_badY_le {Salt K R : Type} {t P : ℕ}
         (if ∃ u ∈ O.fixed, (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
           then (1 : ℝ) else 0) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) := by
-  have hind (a : Salt) (y : Fin t → R) :
-      (if ∃ u ∈ O.fixed, (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
-        then (1 : ℝ) else 0) ≤
-        ∑ u ∈ O.fixed,
-          if (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
-          then (1 : ℝ) else 0 := by
-    by_cases h : ∃ u ∈ O.fixed,
-        (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
-    · obtain ⟨u₀, hu₀, hcond⟩ := h
-      exact (ite_eq_left ⟨u₀, hu₀, hcond⟩).trans_le ((ite_eq_left hcond).symm.trans_le
-        (Finset.single_le_sum
-          (f := fun u => if (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
-            then (1 : ℝ) else 0)
-          (fun _ _ => by positivity) hu₀))
-    · rw [ite_eq_right h]
-      positivity
   have hsingle (u : Salt × Fin t × K) :
       ∑ y : Fin t → R, (uniformOracle (Fin t) R y).toReal *
-        (if y u.2.1 = O.vals u then (1 : ℝ) else 0) = (Fintype.card R : ℝ)⁻¹ := by
+        (if y (match u with | (_, ui, _) => ui) = O.vals u then (1 : ℝ) else 0) =
+        (Fintype.card R : ℝ)⁻¹ := by
+    rcases u with ⟨ua, ui, ux⟩
     rw [← skDist_none]
-    exact skDist_marginal_eq _ rfl (O.vals u)
+    exact skDist_marginal_eq _ rfl (O.vals (ua, ui, ux))
   calc _ ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ y : Fin t → R,
           (uniformOracle (Fin t) R y).toReal *
             ∑ u ∈ O.fixed,
               if (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
               then (1 : ℝ) else 0 := by
           gcongr with a _ y _
-          exact hind a y
+          exact ite_exists_le_sum O.fixed fun u =>
+            match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui
     _ = (Fintype.card Salt : ℝ)⁻¹ * ∑ u ∈ O.fixed, ∑ y : Fin t → R,
-          (uniformOracle (Fin t) R y).toReal * (if y u.2.1 = O.vals u then (1 : ℝ) else 0) := by
+          (uniformOracle (Fin t) R y).toReal *
+            (if y (match u with | (_, ui, _) => ui) = O.vals u then (1 : ℝ) else 0) := by
           congr 1
           simp_rw [Finset.mul_sum]
           refine (Finset.sum_congr rfl fun a _ => Finset.sum_comm).trans ?_
           rw [Finset.sum_comm]
           refine Finset.sum_congr rfl fun ⟨ua, ui, ux⟩ _ => Finset.sum_comm.trans ?_
           exact Finset.sum_congr rfl fun y _ => by
-            rw [Finset.sum_eq_single ua]
-            · simp [eq_comm]
-            · intro a _ hne; simp [Ne.symm hne]
-            · intro h; exact absurd (Finset.mem_univ _) h
+            simp only [ite_and, mul_ite, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+              eq_comm]
     _ = (O.fixed.card : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) := by
           simp_rw [hsingle, Finset.sum_const, nsmul_eq_mul]
           ring

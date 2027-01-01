@@ -21,8 +21,8 @@ import Mathlib.Tactic.Positivity
 
 Constructs a zero-oracle-query, zero-signing-query preprocessing adversary against unsalted
 (`Salt = Unit`) HORS reusing `Cslib.Crypto.AIROM.tableEmb`: storing a preimage table `R -> R`
-for index `i₀` breaks unsalted HORS with exact probability `1` whenever `k = 1`, `S m₀ 0 = i₀`,
-and `|R -> R| ≤ 2 ^ S_adv` (since `pk i₀ = H ((), i₀, sk i₀)` always has a preimage).
+for index `i0` breaks unsalted HORS with exact probability `1` whenever `k = 1`, `S m0 0 = i0`,
+and `|R -> R| <= 2 ^ S_adv` (since `pk i0 = H ((), i0, sk i0)` always has a preimage).
 
 Combines this with `airom_saltedHors_le_two` to yield a concrete few-time (`t = 3, k = 1, r = 2`)
 salted-vs-unsalted separation (`= 1` unsalted vs `< 1 / 4` salted), plus closed non-vacuity and
@@ -63,8 +63,8 @@ private noncomputable def unsaltedPreimgTable [Nonempty R]
     if h : ∃ x : R, H ((), i₀, x) = y then Classical.choose h else Classical.arbitrary R
 
 /-- Zero-query preprocessing adversary against unsalted (`Salt = Unit`) `k = 1` HORS: stores a
-lookup table mapping each digest `y : R` to a preimage under `x |-> H ((), i₀, x)` when one exists,
-and immediately outputs `.forge m₀ (fun _ => table (pk i₀))` with zero oracle or signing
+lookup table mapping each digest `y : R` to a preimage under `x |-> H ((), i0, x)` when one exists,
+and immediately outputs `.forge m0 (fun _ => table (pk i0))` with zero oracle or signing
 queries. -/
 public noncomputable def unsaltedHorsAdversary [Fintype R] [Nonempty R] [DecidableEq R]
     {S_adv : ℕ} (i₀ : Fin t) (m₀ : Msg) (hS : Fintype.card (R → R) ≤ 2 ^ S_adv) :
@@ -79,10 +79,10 @@ public noncomputable def unsaltedHorsAdversary [Fintype R] [Nonempty R] [Decidab
     (unsaltedHorsAdversary (State := State) i₀ m₀ hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-/-- **Unsalted HORS Exact Break.** Without salt (`Salt = Unit`), for `k = 1`, `K = R`, any `r : ℕ`,
-any subset map `S : Msg -> Fin 1 -> Fin t` with `S m₀ 0 = i₀`, and `|R -> R| ≤ 2 ^ S_adv`,
-`unsaltedHorsAdversary i₀ m₀ hS` wins the `EUF-r-CMA` game `saltedHorsGame` with exact
-probability `1`. -/
+/-- **Unsalted HORS Exact Break.** Without salt (`Salt = Unit`), for `k = 1`, `K = R`, any
+`r : Nat`, any subset map `S : Msg -> Fin 1 -> Fin t` with `S m0 0 = i0`, and
+`|R -> R| <= 2 ^ S_adv`, `unsaltedHorsAdversary i0 m0 hS` wins the `EUF-r-CMA` game
+`saltedHorsGame` with exact probability `1`. -/
 public theorem succProbability_unsaltedHors_eq_one [Fintype R] [Nonempty R] [DecidableEq R]
     [DecidableEq Msg] {S_adv r : ℕ} (S : Msg → Fin 1 → Fin t)
     (i₀ : Fin t) (m₀ : Msg) (hm₀ : S m₀ 0 = i₀) (hS : Fintype.card (R → R) ≤ 2 ^ S_adv) :
@@ -124,7 +124,7 @@ end Unsalted
 /-- **Salted vs. Unsalted Few-Time HORS Separation Witness.**
 On `t = 3, k = 1, r = 2, Msg = Fin 3, S m _ := m` (which is `2`-subset-resilient),
 `K = R = BitString 6`, `S_adv = 384`, and `T = 0` online queries: the unsalted (`Salt = Unit`)
-adversary wins with exact probability `1` (`≥ 1 / 2`), whereas every `(384, 0)`-`AI-ROM` adversary
+adversary wins with exact probability `1` (`>= 1 / 2`), whereas every `(384, 0)`-`AI-ROM` adversary
 against salted HORS with `Salt = BitString 12` wins with probability strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_hors_separation :
     let S : Fin 3 → Fin 1 → Fin 3 := fun m _ => m
@@ -143,13 +143,13 @@ public theorem salted_vs_unsalted_hors_separation :
       (Game.succProbability (saltedHorsGame S 2 A) : ℝ) < 1 / 4) := by
   intro S
   have hres : IsSubsetResilient S 2 := fun log _ m hm =>
-    ⟨0, fun m' hm' _ heq => hm (by change m' = m at heq; exact heq ▸ hm')⟩
+    ⟨0, fun m' hm' _ heq => hm ((show m' = m from heq) ▸ hm')⟩
   refine ⟨hres, ?_, ?_⟩
   · have hS : Fintype.card (BitString 6 → BitString 6) ≤ 2 ^ 384 := by
       rw [Fintype.card_fun, show Fintype.card (BitString 6) = 2 ^ 6 by simp [BitString], ← pow_mul,
         show 6 * 2 ^ 6 = 384 by norm_num]
     have h1 := succProbability_unsaltedHors_eq_one (State := Unit) (r := 2) S 0 0 rfl hS
-    exact ⟨hS, isQueryBounded_unsaltedHorsAdversary 0 0 hS, h1, by rw [h1]; norm_num⟩
+    exact ⟨hS, isQueryBounded_unsaltedHorsAdversary 0 0 hS, h1, by norm_num [h1]⟩
   · intro State A hA
     have h := airom_saltedHors_le_two (S_adv := 384) (r := 2) (T := 0) (P := 1552)
       (slack := 4) hres A hA (by norm_num) (by norm_num)
@@ -174,7 +174,9 @@ private example :
       fun _ => pure (.forge 0 Fin.elim0)
     (Game.succProbability (bfromGame O (saltedHorsUncoveredExp S 0) B) : ℝ) ≤ 1 / 2 := by
   intro O S B
-  exact (bfrom_saltedHorsUncovered_le S O B fun _ => .pure _ 0).trans_eq (by simp; norm_num)
+  exact (bfrom_saltedHorsUncovered_le S O B fun _ => .pure _ 0).trans_eq (by
+    simp
+    norm_num)
 
 -- Nontrivial `k = 2, t = 4, r = 1` subset-resilience witness (1-SR, NOT 2-SR) and `T = 1`
 -- AI-ROM bound strictly below `1`.
@@ -281,7 +283,7 @@ private example
     (.of_forall fun n => by simp [BitString])
     (fun n m _ => m)
     (.of_forall fun n log _ m hm =>
-      ⟨0, fun m' hm' _ heq => hm (by change m' = m at heq; exact heq ▸ hm')⟩)
+      ⟨0, fun m' hm' _ heq => hm ((show m' = m from heq) ▸ hm')⟩)
     A hA
 
 end Cslib.Crypto.AIROM.SaltedHORS

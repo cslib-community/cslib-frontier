@@ -124,7 +124,7 @@ public theorem firstUncovered_spec {Msg : Type} {t k : ℕ}
   simpa using hp
 
 /-- Subset family `S` is `r`-subset-resilient if no list of at most `r` messages covers the subset
-of any fresh message `m ∉ log`. -/
+of any fresh message `m not in log`. -/
 @[expose] public def IsSubsetResilient {Msg : Type} {t k : ℕ}
     (S : Msg → Fin k → Fin t) (r : ℕ) : Prop :=
   ∀ (log : List Msg), log.length ≤ r → ∀ m : Msg, m ∉ log → IsUncovered S log m
@@ -289,8 +289,8 @@ must additionally satisfy `(firstUncovered S log m).isSome`. -/
       | rem' + 1 =>
         saltedHorsLoopWith checkUncov S a pk sk B rem' (m :: log) (some (st', horsSign S sk m))
 
-/-- Under `IsSubsetResilient S r₀`, checking `firstUncovered` is redundant whenever
-`log.length + rem ≤ r₀`. -/
+/-- Under `IsSubsetResilient S r0`, checking `firstUncovered` is redundant whenever
+`log.length + rem <= r0`. -/
 public theorem saltedHorsLoopWith_eq_of_isSubsetResilient {Salt K R Msg State : Type} {t k : ℕ}
     [DecidableEq Msg] [DecidableEq R]
     {S : Msg → Fin k → Fin t} {r₀ : ℕ} (hres : IsSubsetResilient S r₀)
@@ -317,7 +317,9 @@ public theorem saltedHorsLoopWith_eq_of_isSubsetResilient {Salt K R Msg State : 
       | zero => rfl
       | succ rem' =>
         exact saltedHorsLoopWith_eq_of_isSubsetResilient hres a pk sk B rem' (m :: log)
-          (some (st', horsSign S sk m)) (by simp; omega)
+          (some (st', horsSign S sk m)) (by
+            rw [List.length_cons]
+            omega)
 
 /-- Unconditional uncovered-index `EUF-r-CMA` experiment for salted HORS: samples uniform salt
 `a <- Salt` and secret key `sk <- Fin t -> K`, computes `pk` via `horsPkM`, and runs
@@ -334,7 +336,8 @@ public theorem saltedHorsLoopWith_eq_of_isSubsetResilient {Salt K R Msg State : 
   let pk ← horsPkM a sk
   saltedHorsLoopWith true S a pk sk B r [] none
 
-/-- Standard `EUF-r-CMA` experiment for salted HORS (requires `m ∉ log` and valid signature). -/
+/-- Standard `EUF-r-CMA` experiment for salted HORS (requires `m not in log` and valid
+signature). -/
 @[expose] public noncomputable def saltedHorsExp {Salt K R Msg State : Type} {t k : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Nonempty R]
     [DecidableEq Msg] [DecidableEq R]

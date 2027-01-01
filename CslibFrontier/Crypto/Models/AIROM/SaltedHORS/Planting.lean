@@ -40,12 +40,16 @@ variable {Salt K R Msg State : Type} {t k : ℕ}
     Salt × Fin t × K → R :=
   fun (a', i', x') => if a' = a ∧ x' = sk i' then y i' else H (a', i', x')
 
+private theorem keyCoord_inj (a : Salt) (sk : Fin t → K) :
+    Function.Injective (fun i : Fin t => (a, i, sk i)) := fun _ _ h => by
+  cases h
+  rfl
+
 private theorem plantKey_eq_extend [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (sk : Fin t → K) (H : Salt × Fin t × K → R) (y : Fin t → R) :
     Function.extend (fun i : Fin t => (a, i, sk i)) y H = plantKey a sk H y := by
   funext ⟨a', i', x'⟩
-  have hinj : Function.Injective (fun i : Fin t => (a, i, sk i)) := fun _ _ h =>
-    (Prod.mk.inj (Prod.mk.inj h).2).1
+  have hinj : Function.Injective (fun i : Fin t => (a, i, sk i)) := keyCoord_inj a sk
   by_cases h : a' = a ∧ x' = sk i'
   · rcases h with ⟨rfl, rfl⟩
     simpa [plantKey] using hinj.extend_apply y H i'
@@ -67,7 +71,7 @@ public theorem sum_toReal_plantKey_eq
         ∑ y : Fin t → R, (uniformOracle (Fin t) R y).toReal * g (plantKey a sk H y) := by
   classical
   have hbind := O.toPMF_bind_bind_extend (e := fun i : Fin t => (a, i, sk i))
-    (fun _ _ h => (Prod.mk.inj (Prod.mk.inj h).2).1) hfree
+    (keyCoord_inj a sk) hfree
     (fun H => PMF.pure H)
   simp only [PMF.bind_pure, plantKey_eq_extend] at hbind
   conv_lhs => rw [← hbind]
@@ -231,7 +235,7 @@ private theorem skDist_bind_reveal [Fintype K] [Nonempty K]
 
 /-! ### Pointwise Coupling via `OracleComp.latchHandler` -/
 
-/-- One-round coupling comparing `o₁` against `o₂` via `OracleComp.latchHandler` and
+/-- One-round coupling comparing `o1` against `o2` via `OracleComp.latchHandler` and
 `ProbOracleComp.identicalUntilBad_latchHandler`. -/
 -- game-spelling: exempt[ennreal-in-signature] (private-imported PMF bridge)
 public theorem prob_run_le_latch_add {Q R α : Type}
@@ -272,7 +276,7 @@ public theorem prob_run_le_latch_add {Q R α : Type}
     rw [tsum_add]
   have hμ₁_bad : ∑' v, μ₁ (v, true) * c₁ v ≤ μ₂.map Prod.snd true := by
     calc ∑' v, μ₁ (v, true) * c₁ v
-        ≤ ∑' v, μ₁ (v, true) * 1 := tsum_le_tsum fun v => by gcongr; exact hc₁ v
+        ≤ ∑' v, μ₁ (v, true) * 1 := tsum_le_tsum fun v => mul_le_mul_right (hc₁ v) _
       _ = μ₁.map Prod.snd true := by simp [PMF.map_apply, tsum_prod']
       _ = μ₂.map Prod.snd true := hbad_eq
   have hμ₁_good : ∑' v, μ₁ (v, false) * c₁ v ≤
@@ -281,8 +285,8 @@ public theorem prob_run_le_latch_add {Q R α : Type}
         = ∑' v, μ₂ (v, false) * c₁ v :=
           tsum_congr fun v => by rw [hIUB.run_apply p false v false Bool.false_ne_true]
       _ ≤ ∑' v, μ₂ (v, false) * (cHit v + c₂ v) :=
-          tsum_le_tsum fun v => by gcongr; exact hbase v
-      _ = _ := by simp_rw [mul_add]; exact tsum_add
+          tsum_le_tsum fun v => mul_le_mul_right (hbase v) _
+      _ = _ := by simp_rw [mul_add, tsum_add]
   rw [← hfst o₁, hsplit μ₁ c₁, ← hfst o₂, hsplit μ₂ cHit, hsplit μ₂ c₂]
   calc (∑' v, μ₁ (v, false) * c₁ v) + ∑' v, μ₁ (v, true) * c₁ v
       ≤ ((∑' v, μ₂ (v, false) * cHit v) + ∑' v, μ₂ (v, false) * c₂ v) + μ₂.map Prod.snd true :=
@@ -319,7 +323,8 @@ private theorem expect_unrevHit_single_le [DecidableEq Salt] [Fintype K] [Nonemp
       simp [unrevHit, hc.1, hc.2, @eq_comm K qx]).le
   · have h0 : ∀ sk : Fin t → K, unrevHit a sk rev (qa, qi, qx) ≠ true := fun sk h => by
       simp only [unrevHit, decide_eq_true_eq] at h
-      exact hc ⟨h.1, h.2.2⟩
+      rcases h with ⟨ha, _, hr⟩
+      exact hc ⟨ha, hr⟩
     exact (Finset.sum_eq_zero fun sk _ => by rw [ite_eq_right (h0 sk), mul_zero]).trans_le zero_le
 
 private theorem latch_snd_true_eq_one {Q R α : Type}
@@ -430,7 +435,7 @@ private theorem expect_latch_unrevHit_le
         _ = ((m + 1 : ℕ) : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞) := by
             simp only [div_eq_mul_inv, ← add_mul, Nat.cast_add, Nat.cast_one, add_comm]
 
-/-- Recursive `ℝ≥0∞` upper bound on hitting or guessing an unrevealed secret-key coordinate. -/
+/-- Recursive `ENNReal` upper bound on hitting or guessing an unrevealed secret-key coordinate. -/
 -- game-spelling: exempt[ennreal-in-signature] (private-imported PMF bridge)
 @[expose] public noncomputable def hitKeyMass [DecidableEq Salt] [DecidableEq K] [DecidableEq Msg]
     (S : Msg → Fin k → Fin t) (a : Salt) (y : Fin t → R) (H : Salt × Fin t × K → R)
@@ -480,7 +485,9 @@ private theorem hitKeyMass_forge_le_one [DecidableEq K] [DecidableEq Msg]
       | none => 0) ≤ 1 := by
   cases firstUncovered S log m with
   | none => simp
-  | some j => dsimp only; split_ifs <;> simp
+  | some j =>
+    dsimp only
+    split_ifs <;> simp
 
 private theorem hitKeyMass_le [DecidableEq Salt] [DecidableEq K] [DecidableEq Msg]
     (S : Msg → Fin k → Fin t) (a : Salt) (y : Fin t → R) (H : Salt × Fin t × K → R)

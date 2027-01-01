@@ -10,7 +10,6 @@ module
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Reduction
-import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -84,7 +83,7 @@ private theorem div_effective_sk_eq (x : ℝ) :
   ring
 
 /-- **General Exponential `AI-ROM` Salted HORS Bound (uncovered-index `EUF-r-CMA`).**
-Requires `1 ≤ P` and `0 < slack`; valid for all `t, k, r, S_adv, T : Nat`. -/
+Requires `1 <= P` and `0 < slack`; valid for all `t, k, r, S_adv, T : Nat`. -/
 public theorem airom_saltedHorsUncovered_le {S_adv r T P : ℕ}
     (S : Msg → Fin k → Fin t)
     (A : AIROMAdversary (Salt × Fin t × K) R S_adv
@@ -105,7 +104,7 @@ public theorem airom_saltedHorsUncovered_le {S_adv r T P : ℕ}
         bfrom_saltedHorsUncovered_le S O (A.online σ) (hA.online_bounded σ)
 
 /-- **Regime-2 `AI-ROM` Salted HORS Bound (uncovered-index `EUF-r-CMA`).**
-Valid whenever `(S_adv + slack) * (t + (r + 1) * T + k) ≤ P` (including `T_exp = 0, P = 0`). -/
+Valid whenever `(S_adv + slack) * (t + (r + 1) * T + k) <= P` (including `T_exp = 0, P = 0`). -/
 public theorem airom_saltedHorsUncovered_le_two {S_adv r T P : ℕ}
     (S : Msg → Fin k → Fin t)
     (A : AIROMAdversary (Salt × Fin t × K) R S_adv
@@ -216,17 +215,8 @@ public theorem airom_saltedHorsUncovered_zero_advice_le {r T : ℕ}
         (((r + 1) * T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   let O₀ : BitFixingOracle (Salt × Fin t × K) R 0 :=
     ⟨∅, le_rfl, fun _ => Classical.choice ‹Nonempty R›⟩
-  let σ₀ : BitString 0 := Fin.elim0
-  have hO₀ : O₀.toPMF = uniformOracle (Salt × Fin t × K) R :=
-    SaltedSIV.toPMF_emptyOracle (Classical.choice ‹Nonempty R›)
-  have hgame : saltedHorsUncoveredGame S r A =
-      bfromGame O₀ (saltedHorsUncoveredExp S r) (A.online σ₀) := by
-    unfold saltedHorsUncoveredGame airomGame bfromGame evalAgainstOracle
-    rw [hO₀]
-    refine congrArg ((uniformOracle _ _).bind ·) (funext fun H => ?_)
-    rw [Subsingleton.elim (A.preprocess H) σ₀]
-  rw [hgame]
-  simpa using bfrom_saltedHorsUncovered_le S O₀ (A.online σ₀) (hA.online_bounded σ₀)
+  rw [saltedHorsUncoveredGame, airomGame_zero_advice_eq_bfromGame _ A _ Fin.elim0]
+  simpa using bfrom_saltedHorsUncovered_le S O₀ (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
 
 /-- **General Exponential `AI-ROM` Salted HORS Standard `EUF-r-CMA` Bound.**
 Under `IsSubsetResilient S r`, lifts `airom_saltedHorsUncovered_le` to `saltedHorsGame`. -/
@@ -313,7 +303,7 @@ end Concrete
 /-- **Asymptotic Unconditional `AI-ROM` Salted HORS `EUF-r-CMA` Security.**
 For polynomially bounded `t, k, r, T`, arbitrary advice `S_adv` with negligible
 `S_adv n / (|Salt n| * |K n|)` and `S_adv n / (|Salt n| * |R n|)`, and eventually
-`2 ^ n ≤ |K n|` and `2 ^ n ≤ |R n|`, every adversary family has negligible uncovered-index forgery
+`2 ^ n <= |K n|` and `2 ^ n <= |R n|`, every adversary family has negligible uncovered-index forgery
 probability. No redundant salt-size lower bound is required. -/
 public theorem negligible_airom_saltedHorsUncovered
     {Salt K R Msg State : ℕ → Type} {t k : ℕ → ℕ}
@@ -395,8 +385,8 @@ public theorem negligible_airom_saltedHorsUncovered
     hsplit ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))]
 
 /-- **Asymptotic Standard `AI-ROM` Salted HORS `EUF-r-CMA` Security.**
-Under `∀ᶠ n, IsSubsetResilient (S n) (r n)`, lifts `negligible_airom_saltedHorsUncovered` directly
-to `saltedHorsGame`. No redundant salt-size lower bound is required. -/
+Under eventual `IsSubsetResilient (S n) (r n)`, lifts `negligible_airom_saltedHorsUncovered`
+directly to `saltedHorsGame`. No redundant salt-size lower bound is required. -/
 public theorem negligible_airom_saltedHors
     {Salt K R Msg State : ℕ → Type} {t k : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
