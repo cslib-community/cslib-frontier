@@ -17,9 +17,14 @@ import Mathlib.Tactic.Positivity
 /-!
 # Simple uniform-price Fisher markets and iterative tight-set market clearing
 
-This module formalizes the bipartite simple market model and iterative price-raising / binary-search
-market-clearing algorithm of [TardosVazirani2007], Section 1.8.1 (Figure 1.4, Lemmas 1.15–1.16, and
-Theorem 1.17, pp. 23–26).
+This module formalizes the bipartite simple market model, Figure 1.4, Lemma 1.15, and Lemma 1.16 of
+[TardosVazirani2007], Section 1.8.1 (pp. 23-25), together with a max-flow oracle program
+(`uniformFisherProgram`) as a step towards Theorem 1.17 ([TardosVazirani2007], Section 1.8.1,
+pp. 25-26), not its polynomial-time running-time claim. In `Cslib.FreeM`, only max-flow oracle
+queries are counted: noncomputable real equality (`probeFeasible`), noncomputable residual-cut
+extraction (`maxMinCut`), and host arithmetic (including the `O(log D)` Euclidean rational recovery
+`recoverRat`) are not charged. A machine-level Word-RAM or Turing-machine polynomial-time theorem
+remains open under #7789.
 
 In a **simple bipartite Fisher market** (`UniformFisherMarket I G`), each buyer `i : I` has a
 nonnegative money budget `budget i` (`m_i`) and access to a subset of goods `{g | desires i g}`
@@ -53,12 +58,14 @@ optimal bundles are the budget-exhausting allocations supported on the cheapest 
 * `Cslib.GameTheory.Market.UniformFisherMarket.minPrice`,
   `Cslib.GameTheory.Market.UniformFisherMarket.maxTightSet`: critical uniform price
   `x* = min_{∅ ≠ S ⊆ A} m(Γ(S)) / a(S)` and unique maximal tight set `S*`.
-* `Cslib.GameTheory.Market.recoverRat`: exact recovery of a rational number with denominator at
-  most `D` from its `1 / D²`-width binary-search bracket.
+* `Cslib.GameTheory.Market.recoverRat`, `Cslib.GameTheory.Market.recoverRatSteps`: exact
+  `O(log D)` Euclidean / Stern-Brocot recovery of a rational with denominator at most `D` from its
+  `1 / D²`-width binary-search bracket and its recursive division step count.
 * `Cslib.GameTheory.Market.UniformFisherResult`,
   `Cslib.GameTheory.Market.UniformFisherMarket.findCriticalPriceProgram`,
   `Cslib.GameTheory.Market.UniformFisherMarket.uniformFisherProgram`: iterative binary-search and
-  max-flow market-clearing algorithm in `Cslib.FreeM (LinearFisherMarket.MaxFlowQuery I G)`.
+  max-flow oracle program in `Cslib.FreeM (LinearFisherMarket.MaxFlowQuery I G)` (after
+  [TardosVazirani2007], Section 1.8.1, pp. 25-26).
 
 ## Main results
 
@@ -81,12 +88,18 @@ optimal bundles are the budget-exhausting allocations supported on the cheapest 
   `Cslib.GameTheory.Market.UniformFisherMarket.minPrice_lt_minPrice_sdiff`: **Lemma 1.16**
   ([TardosVazirani2007], Section 1.8.1, p. 25): feasibility of `x*` and nonzero vertex degrees on
   the induced subgraph `(A \ S*, B \ Γ(S*))`, plus strict price increase across iterations.
-* `Cslib.GameTheory.Market.UniformFisherMarket.uniformFisherProgram_spec`: equilibrium correctness,
-  exact rationality (`(priceQ g).den ≤ ∑ g, a g`), `≤ |G|` iteration bound, and polynomial max-flow
-  oracle query bound `≤ |G| * (Nat.log 2 ((∑ g, a g)² * (∑ i, m i) + 1) + 2)` in `Cslib.FreeM`,
-  formalizing the mathematical and query-complexity content of **Theorem 1.17**
-  ([TardosVazirani2007], Section 1.8.1, pp. 25–26; a machine-level bit-complexity runtime bound is
-  tracked separately under #7789).
+* `Cslib.GameTheory.Market.recoverRat_spec`,
+  `Cslib.GameTheory.Market.recoverRat_eq_zero_of_forall_not_mem`,
+  `Cslib.GameTheory.Market.recoverRatSteps_le`: exactness, empty-bracket default, and
+  `≤ 5 * Nat.log 2 D + 6` recursive Euclidean step bound for `recoverRat`.
+* `Cslib.GameTheory.Market.UniformFisherMarket.uniformFisherProgram_spec`: a step towards
+  Theorem 1.17 ([TardosVazirani2007], Section 1.8.1, pp. 25-26), not its polynomial-time claim:
+  for every non-degenerate simple bipartite Fisher market with integer budgets and supplies,
+  `uniformFisherProgram` computes an exact rational equilibrium with denominators at most
+  `∑ g, a g` in at most `|G|` iterations and at most
+  `|G| * (Nat.log 2 ((∑ g, a g)² * (∑ i, m i) + 1) + 2)` max-flow oracle queries in `Cslib.FreeM`
+  (only oracle queries are counted; noncomputable `probeFeasible`/`maxMinCut` and host arithmetic
+  including `recoverRat` are uncharged, and the polynomial-time claim remains open under #7789).
 
 ## References
 
@@ -901,15 +914,196 @@ end UniformFisherMarket
 
 section RationalRecovery
 
-/-- Exact recovery of a nonnegative rational number `p / q` with denominator `1 ≤ q ≤ D` from the
-integer bracket `[k / D², (k + 1) / D²)`: finds the first `q ∈ {1, …, D}` whose ceiling numerator
-`p = ⌈k * q / D²⌉ = (k * q + D² - 1) / D²` satisfies `p * D² < (k + 1) * q`. -/
-@[expose] def recoverRat (D k : ℕ) : ℚ :=
-  let D2 := D ^ 2
-  match ((List.range D).map (· + 1)).find? fun q =>
-      decide (((k * q + D2 - 1) / D2) * D2 < (k + 1) * q) with
-  | some q => ((((k * q + D2 - 1) / D2 : ℕ) : ℚ)) / (q : ℚ)
-  | none => 0
+/-- Output of Euclidean / Stern-Brocot open-interval rational recovery: numerator `num`,
+denominator `den`, and recursive division step count `steps`. -/
+private structure OpenRatResult where
+  num : ℕ
+  den : ℕ
+  steps : ℕ
+
+/-- Euclidean / Stern-Brocot search for the smallest-denominator rational `p / q` strictly inside
+the open interval `(a / b, c / d)` (valid for `0 < b`, `0 < d`, `a * d < c * b`). At each
+recursive call, `a' = d`, `b' = c - (a / b) * d ≤ d`, and `d' = a % b < b`, so from the second
+call onward `2 * (a' * d') < a * d` and the recursion takes `O(log (b * d))` steps. -/
+private def simplestInOpen (a b c d : ℕ) : OpenRatResult :=
+  if hb : b = 0 then ⟨0, 0, 0⟩
+  else if hd : d = 0 then ⟨0, 0, 0⟩
+  else
+    let m := a / b
+    let r := a % b
+    if (m + 1) * d < c then ⟨m + 1, 1, 1⟩
+    else
+      let c' := c - m * d
+      if hr : r = 0 then
+        let q := d / c' + 1
+        ⟨m * q + 1, q, 1⟩
+      else if hc' : c' = 0 then ⟨0, 0, 1⟩
+      else
+        let res := simplestInOpen d c' b r
+        ⟨m * res.num + res.den, res.num, res.steps + 1⟩
+termination_by b + d
+decreasing_by
+  have hr_lt : r < b := Nat.mod_lt a (Nat.pos_of_ne_zero hb)
+  have hc'_le : c' ≤ d := Nat.sub_le_of_le_add (by linarith [Nat.add_mul m 1 d])
+  exact (Nat.add_lt_add_of_le_of_lt hc'_le hr_lt).trans_eq (Nat.add_comm d b)
+
+private theorem simplestInOpen_spec :
+    ∀ n a b c d : ℕ, b + d = n → 0 < b → 0 < d → a * d < c * b →
+      let res := simplestInOpen a b c d
+      1 ≤ res.den ∧ a * res.den < b * res.num ∧ d * res.num < c * res.den ∧
+      (∀ p₀ q₀ : ℕ, 1 ≤ q₀ → a * q₀ < b * p₀ → d * p₀ < c * q₀ →
+        res.num ≤ p₀ ∧ res.den ≤ q₀) ∧
+      res.steps ≤ Nat.log 2 (b * d) + 2 ∧
+      (b ≤ a → res.steps ≤ Nat.log 2 (a * d) + 1) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    intro a b c d hbd hb hd hlt
+    rw [simplestInOpen]
+    simp only [hb.ne', hd.ne', ↓reduceDIte]
+    set m := a / b
+    set r := a % b
+    have hdiv : b * m + r = a := Nat.div_add_mod a b
+    have hr_lt : r < b := Nat.mod_lt a hb
+    split_ifs with h1 hr hc' <;> dsimp only
+    · refine ⟨le_rfl, by nlinarith, by linarith, fun p₀ q₀ hq₀ ha _ => ⟨?_, hq₀⟩, by omega,
+        fun _ => by omega⟩
+      have : m * q₀ < p₀ := by nlinarith
+      nlinarith
+    · have hmc : m * d < c := by nlinarith
+      set c' := c - m * d
+      have hc'_eq : m * d + c' = c := by omega
+      have hc'_pos : 0 < c' := by omega
+      have hdiv_d : d < c' * (d / c' + 1) := Nat.lt_mul_div_succ d hc'_pos
+      refine ⟨Nat.succ_pos _, by nlinarith, by nlinarith, fun p₀ q₀ hq₀ ha hc0 => ?_,
+        by omega, fun _ => by omega⟩
+      have hmp : m * q₀ + 1 ≤ p₀ := by
+        have : m * q₀ < p₀ := by nlinarith
+        omega
+      have := Nat.div_lt_of_lt_mul (by nlinarith : d < c' * q₀)
+      exact ⟨by nlinarith, by omega⟩
+    · exfalso
+      have : m * d < c := by nlinarith
+      omega
+    · have hmc : m * d < c := by nlinarith only [hlt, hdiv, hb]
+      set c' := c - m * d
+      have hc'_eq : m * d + c' = c := by omega
+      have hc'_pos : 0 < c' := Nat.pos_of_ne_zero hc'
+      have hr_pos : 0 < r := Nat.pos_of_ne_zero hr
+      have hc'_le : c' ≤ d := by
+        have : c ≤ m * d + d := by linarith [Nat.add_mul m 1 d]
+        omega
+      obtain ⟨hden, hlo', hhi', hmin', _, hst'⟩ :=
+        ih (c' + r) (by omega) d c' b r rfl hc'_pos hr_pos (by nlinarith only [hlt, hdiv, hc'_eq])
+      generalize simplestInOpen d c' b r = res at hden hlo' hhi' hmin' hst' ⊢
+      have hnum_pos : 1 ≤ res.num := by nlinarith only [hd, hden, hlo']
+      have hst_dr : res.steps ≤ Nat.log 2 (d * r) + 1 := hst' hc'_le
+      have hlog_bd : Nat.log 2 (d * r) ≤ Nat.log 2 (b * d) :=
+        Nat.log_mono_right (by nlinarith only [hr_lt])
+      refine ⟨hnum_pos, by nlinarith only [hdiv, hhi'], by nlinarith only [hc'_eq, hlo'],
+        fun p₀ q₀ hq₀ ha hc0 => ?_, by omega, fun hba => ?_⟩
+      · have hmp : m * q₀ < p₀ := by nlinarith only [ha, hdiv, hb]
+        set p₀' := p₀ - m * q₀
+        have hp₀' : m * q₀ + p₀' = p₀ := by omega
+        obtain ⟨hq_le, hp_le⟩ := hmin' q₀ p₀' (by omega)
+          (by nlinarith only [hc0, hp₀', hc'_eq]) (by nlinarith only [ha, hdiv, hp₀'])
+        exact ⟨by nlinarith only [hq_le, hp_le, hp₀'], hq_le⟩
+      · have hm_pos : 1 ≤ m := Nat.div_pos hba hb
+        have h2r : r * 2 ≤ a := by nlinarith only [hm_pos, hdiv, hr_lt]
+        have hmul := Nat.log_mul_base one_lt_two (Nat.mul_pos hd hr_pos).ne'
+        have hmono := Nat.log_mono_right (b := 2) (by nlinarith only [h2r] : d * r * 2 ≤ a * d)
+        omega
+
+/-- On denominators `1 ≤ q ≤ D` with `1 ≤ k`, membership in the half-open bracket
+`[k / D², (k + 1) / D²)` is equivalent to membership in the open interval
+`((k * (D + 1) - 1) / (D² * (D + 1)), (k + 1) / D²)`. -/
+private theorem open_bracket_iff {D k p q : ℕ} (hk : 1 ≤ k) (hq_pos : 1 ≤ q) (hq_le : q ≤ D) :
+    (k * (D + 1) - 1) * q < D ^ 2 * (D + 1) * p ∧ D ^ 2 * p < (k + 1) * q ↔
+      k * q ≤ p * D ^ 2 ∧ p * D ^ 2 < (k + 1) * q := by
+  have hkD : 1 ≤ k * (D + 1) := Nat.mul_pos hk (Nat.succ_pos D)
+  have hsub : (k * (D + 1) - 1) * q + q = k * (D + 1) * q := by
+    rw [Nat.sub_mul, one_mul, Nat.sub_add_cancel]
+    exact Nat.le_mul_of_pos_left q hkD
+  constructor <;> rintro ⟨h1, h2⟩ <;> refine ⟨?_, by linarith⟩
+  · by_contra hlt
+    push Not at hlt
+    have : (p * D ^ 2 + 1) * (D + 1) ≤ k * q * (D + 1) := Nat.mul_le_mul_right (D + 1) hlt
+    nlinarith
+  · nlinarith
+
+private theorem open_bracket_lt (D k : ℕ) (hD : 0 < D) :
+    (k * (D + 1) - 1) * D ^ 2 < (k + 1) * (D ^ 2 * (D + 1)) := by
+  have hsub : k * (D + 1) - 1 ≤ k * (D + 1) := Nat.sub_le _ 1
+  have hD2 : 0 < D ^ 2 := by positivity
+  nlinarith
+
+/-- Exact `O(log D)` recovery of a nonnegative rational `p / q` with denominator `1 ≤ q ≤ D` from
+the integer bracket `[k / D², (k + 1) / D²)`: maps the half-open bracket to the equivalent open
+interval `((k * (D + 1) - 1) / (D² * (D + 1)), (k + 1) / D²)` and runs Euclidean / Stern-Brocot
+open-interval reduction (`simplestInOpen`), returning `0` if no rational with denominator at most
+`D` lies in the bracket. -/
+def recoverRat (D k : ℕ) : ℚ :=
+  if D = 0 ∨ k = 0 then 0
+  else
+    let D2 := D ^ 2
+    let res := simplestInOpen (k * (D + 1) - 1) (D2 * (D + 1)) (k + 1) D2
+    if res.den ≤ D then (res.num : ℚ) / (res.den : ℚ) else 0
+
+/-- Number of recursive Euclidean / Stern-Brocot open-interval division steps executed by
+`recoverRat D k`. -/
+def recoverRatSteps (D k : ℕ) : ℕ :=
+  if D = 0 ∨ k = 0 then 0
+  else
+    let D2 := D ^ 2
+    (simplestInOpen (k * (D + 1) - 1) (D2 * (D + 1)) (k + 1) D2).steps
+
+/-- Logarithmic step bound for `recoverRat`: Euclidean / Stern-Brocot rational recovery executes at
+most `5 * Nat.log 2 D + 6` recursive division steps for every `D` and `k`. -/
+theorem recoverRatSteps_le (D k : ℕ) :
+    recoverRatSteps D k ≤ 5 * Nat.log 2 D + 6 := by
+  by_cases h0 : D = 0 ∨ k = 0
+  · simp [recoverRatSteps, h0]
+  · simp only [recoverRatSteps, h0, ↓reduceIte]
+    push Not at h0
+    have hD_pos : 0 < D := Nat.pos_of_ne_zero h0.1
+    have hD2_pos : 0 < D ^ 2 := by positivity
+    obtain ⟨-, -, -, -, hst, -⟩ := simplestInOpen_spec _ _ _ _ _ rfl
+      (Nat.mul_pos hD2_pos (Nat.add_one_pos D)) hD2_pos (open_bracket_lt D k hD_pos)
+    have hlt_pow : D < 2 ^ (Nat.log 2 D + 1) := Nat.lt_pow_succ_log_self one_lt_two D
+    set P := 2 ^ (Nat.log 2 D + 1)
+    have hD1 : D + 1 ≤ P := hlt_pow
+    have hsq : D ^ 2 < P ^ 2 := Nat.pow_lt_pow_left hlt_pow two_ne_zero
+    have hpow_bd : D ^ 2 * (D + 1) * D ^ 2 < 2 ^ (5 * Nat.log 2 D + 5) := by
+      have h1 : D ^ 2 * (D + 1) < P ^ 2 * P :=
+        Nat.mul_lt_mul_of_lt_of_le hsq hD1 (by positivity)
+      have h2 : D ^ 2 * (D + 1) * D ^ 2 < P ^ 2 * P * P ^ 2 :=
+        Nat.mul_lt_mul_of_lt_of_le h1 hsq.le (by positivity)
+      have h3 : P ^ 2 * P * P ^ 2 = 2 ^ (5 * Nat.log 2 D + 5) := by
+        simp only [P]
+        ring
+      omega
+    have hlog_lt : Nat.log 2 (D ^ 2 * (D + 1) * D ^ 2) < 5 * Nat.log 2 D + 5 :=
+      Nat.log_lt_of_lt_pow (by positivity) hpow_bd
+    omega
+
+/-- Empty-bracket behavior of `recoverRat`: if no rational `p / q` with `1 ≤ q ≤ D` lies in
+`[k / D², (k + 1) / D²)`, then `recoverRat D k = 0`. -/
+theorem recoverRat_eq_zero_of_forall_not_mem {D k : ℕ}
+    (h : ∀ p q : ℕ, 1 ≤ q → q ≤ D → ¬ (k * q ≤ p * D ^ 2 ∧ p * D ^ 2 < (k + 1) * q)) :
+    recoverRat D k = 0 := by
+  by_cases h0 : D = 0 ∨ k = 0
+  · simp [recoverRat, h0]
+  · simp only [recoverRat, h0, ↓reduceIte]
+    split_ifs with hle
+    · exfalso
+      push Not at h0
+      have hD_pos : 0 < D := Nat.pos_of_ne_zero h0.1
+      have hk_pos : 1 ≤ k := Nat.pos_of_ne_zero h0.2
+      have hD2_pos : 0 < D ^ 2 := by positivity
+      obtain ⟨hden, hlo, hhi, -, -⟩ := simplestInOpen_spec _ _ _ _ _ rfl
+        (Nat.mul_pos hD2_pos (Nat.add_one_pos D)) hD2_pos (open_bracket_lt D k hD_pos)
+      exact h _ _ hden hle ((open_bracket_iff hk_pos hden hle).1 ⟨hlo, hhi⟩)
+    · rfl
 
 /-- **Uniqueness and exact recovery of rationals with denominator `≤ D`**: if `1 ≤ q₀ ≤ D` and
 `k / D² ≤ p₀ / q₀ < (k + 1) / D²`, then `recoverRat D k` equals `p₀ / q₀` and has reduced
@@ -924,85 +1118,54 @@ theorem recoverRat_spec {D k p₀ q₀ : ℕ} (hq₀_pos : 1 ≤ q₀) (hq₀_le
   have hD2_real : (0 : ℝ) < (D2 : ℝ) := by exact_mod_cast hD2_pos
   have hq₀_real : (0 : ℝ) < (q₀ : ℝ) := by exact_mod_cast hq₀_pos
   have hlo_nat : k * q₀ ≤ p₀ * D2 := by
-    have hmul : (k : ℝ) * (q₀ : ℝ) ≤ (p₀ : ℝ) * (D2 : ℝ) := by
-      rwa [div_le_div_iff₀ hD2_real hq₀_real] at hlo
-    exact_mod_cast hmul
+    exact_mod_cast (div_le_div_iff₀ hD2_real hq₀_real).1 hlo
   have hhi_nat : p₀ * D2 < (k + 1) * q₀ := by
-    have hmul : (p₀ : ℝ) * (D2 : ℝ) < ((k + 1 : ℕ) : ℝ) * (q₀ : ℝ) := by
-      rwa [div_lt_div_iff₀ hq₀_real hD2_real] at hhi
-    exact_mod_cast hmul
-  have hq₀_le_D2 : q₀ ≤ D2 := by
-    calc q₀ ≤ D := hq₀_le
-      _ = D * 1 := (Nat.mul_one D).symm
-      _ ≤ D * D := Nat.mul_le_mul_left D hD_pos
-      _ = D2 := (sq D).symm
-  let pred : ℕ → Bool := fun q => decide (((k * q + D2 - 1) / D2) * D2 < (k + 1) * q)
-  have hq₀_mem : q₀ ∈ (List.range D).map (· + 1) := by
-    rw [List.mem_map]
-    exact ⟨q₀ - 1, List.mem_range.2 (by omega), by omega⟩
-  have hq₀_pred : pred q₀ = true := by
-    have hdiv_eq : (k * q₀ + D2 - 1) / D2 = p₀ := by
-      apply le_antisymm
-      · exact Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul hD2_pos).2 (by
-          rw [Nat.succ_mul]; omega))
-      · exact (Nat.le_div_iff_mul_le hD2_pos).2 (by
-          rw [Nat.add_mul, one_mul] at hhi_nat; omega)
-    simp only [pred, hdiv_eq, decide_eq_true_eq]
-    exact hhi_nat
-  have hfind_ne : ((List.range D).map (· + 1)).find? pred ≠ none := fun hnone => by
-    have := List.find?_eq_none.1 hnone q₀ hq₀_mem
-    simp [hq₀_pred] at this
-  obtain ⟨q, hq_find⟩ := Option.ne_none_iff_exists'.1 hfind_ne
-  have hq_mem : q ∈ (List.range D).map (· + 1) := List.mem_of_find?_eq_some hq_find
-  have hq_pred : pred q = true := List.find?_some hq_find
-  obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hq_mem
-  have hq_pos : 1 ≤ r + 1 := Nat.succ_pos r
-  have hq_le : r + 1 ≤ D := List.mem_range.1 hr
-  set q' := r + 1
-  set p := (k * q' + D2 - 1) / D2
-  have hp_hi : p * D2 < (k + 1) * q' := of_decide_eq_true hq_pred
-  have hp_lo : k * q' ≤ p * D2 := by
-    have hmod : D2 * p + (k * q' + D2 - 1) % D2 = k * q' + D2 - 1 :=
-      Nat.div_add_mod (k * q' + D2 - 1) D2
-    rw [Nat.mul_comm] at hmod
-    have hmod_lt : (k * q' + D2 - 1) % D2 < D2 := Nat.mod_lt _ hD2_pos
-    omega
-  have hqq₀_le : q' * q₀ ≤ D2 := by
-    calc q' * q₀ ≤ D * D := Nat.mul_le_mul hq_le hq₀_le
-      _ = D2 := (sq D).symm
-  have hcross : p * q₀ = p₀ * q' := by
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have hstep : (p * q₀ + 1) * D2 ≤ p₀ * q' * D2 := Nat.mul_le_mul_right D2 hlt
-      nlinarith
-    · have hstep : (p₀ * q' + 1) * D2 ≤ p * q₀ * D2 := Nat.mul_le_mul_right D2 hgt
-      nlinarith
-  have hrec_eq : recoverRat D k = (p : ℚ) / (q' : ℚ) := by
-    dsimp only [recoverRat]
-    rw [show (fun q => decide ((k * q + D ^ 2 - 1) / D ^ 2 * D ^ 2 < (k + 1) * q)) = pred from rfl,
-      hq_find]
-  have hq'_real : (0 : ℝ) < (q' : ℝ) := by exact_mod_cast hq_pos
-  have hval : (recoverRat D k : ℝ) = (p₀ : ℝ) / (q₀ : ℝ) := by
-    rw [hrec_eq, Rat.cast_div, Rat.cast_natCast, Rat.cast_natCast,
-      div_eq_div_iff hq'_real.ne' hq₀_real.ne']
-    exact_mod_cast hcross
-  have hden : (recoverRat D k).den ≤ D := by
-    rw [hrec_eq]
-    have hdvd : ((p : ℚ) / (q' : ℚ)).den ∣ q' := by
-      have hdivInt : ((p : ℚ) / (q' : ℚ)) = Rat.divInt (p : ℤ) (q' : ℤ) := by
-        rw [Rat.divInt_eq_div, Int.cast_natCast, Int.cast_natCast]
-      rw [hdivInt]
-      exact Int.natCast_dvd_natCast.1 (Rat.den_dvd (p : ℤ) q')
-    exact (Nat.le_of_dvd hq_pos hdvd).trans hq_le
-  exact ⟨hval, hden⟩
+    exact_mod_cast (div_lt_div_iff₀ hq₀_real hD2_real).1 hhi
+  rcases Nat.eq_zero_or_pos k with rfl | hk_pos
+  · have hq₀_le_D2 : q₀ ≤ D2 := by
+      calc q₀ ≤ D := hq₀_le
+        _ ≤ D * D := Nat.le_mul_self D
+        _ = D2 := (sq D).symm
+    have hp₀ : p₀ = 0 := by nlinarith
+    simp [recoverRat, hp₀, hD_pos]
+  · obtain ⟨hden, hlo', hhi', hmin', -⟩ := simplestInOpen_spec _ _ _ _ _ rfl
+      (Nat.mul_pos hD2_pos (Nat.add_one_pos D)) hD2_pos (open_bracket_lt D k hD_pos)
+    set res := simplestInOpen (k * (D + 1) - 1) (D2 * (D + 1)) (k + 1) D2
+    obtain ⟨hlo₀, hhi₀⟩ := (open_bracket_iff hk_pos hq₀_pos hq₀_le).2 ⟨hlo_nat, hhi_nat⟩
+    have hq_le : res.den ≤ D := (hmin' p₀ q₀ hq₀_pos hlo₀ hhi₀).2.trans hq₀_le
+    obtain ⟨hp_lo, hp_hi⟩ := (open_bracket_iff hk_pos hden hq_le).1 ⟨hlo', hhi'⟩
+    have hqq₀_le : res.den * q₀ ≤ D2 := by
+      calc res.den * q₀ ≤ D * D := Nat.mul_le_mul hq_le hq₀_le
+        _ = D2 := (sq D).symm
+    have hcross : res.num * q₀ = p₀ * res.den := by
+      by_contra hne
+      rcases lt_or_gt_of_ne hne with hlt' | hgt'
+      · have : (res.num * q₀ + 1) * D2 ≤ p₀ * res.den * D2 := Nat.mul_le_mul_right D2 hlt'
+        nlinarith
+      · have : (p₀ * res.den + 1) * D2 ≤ res.num * q₀ * D2 := Nat.mul_le_mul_right D2 hgt'
+        nlinarith
+    have hrec_eq : recoverRat D k = (res.num : ℚ) / (res.den : ℚ) := by
+      have hne : ¬ (D = 0 ∨ k = 0) := by omega
+      simp only [recoverRat, hne, ↓reduceIte, hq_le, res, D2]
+    have hq'_real : (0 : ℝ) < (res.den : ℝ) := by exact_mod_cast hden
+    refine ⟨?_, ?_⟩
+    · rw [hrec_eq, Rat.cast_div, Rat.cast_natCast, Rat.cast_natCast,
+        div_eq_div_iff hq'_real.ne' hq₀_real.ne']
+      exact_mod_cast hcross
+    · rw [hrec_eq]
+      have hdvd : ((res.num : ℚ) / (res.den : ℚ)).den ∣ res.den := by
+        rw [show ((res.num : ℚ) / (res.den : ℚ)) = Rat.divInt (res.num : ℤ) (res.den : ℤ) by
+          rw [Rat.divInt_eq_div, Int.cast_natCast, Int.cast_natCast]]
+        exact Int.natCast_dvd_natCast.1 (Rat.den_dvd (res.num : ℤ) res.den)
+      exact (Nat.le_of_dvd hden hdvd).trans hq_le
 
 end RationalRecovery
 
-/-! ### Theorem 1.17: Binary-search and max-flow market-clearing algorithm -/
+/-! ### Step towards Theorem 1.17: Binary-search and max-flow oracle program -/
 
-/-- Output of the iterative simple-market clearing algorithm ([TardosVazirani2007], Section 1.8.1,
-Theorem 1.17, pp. 25–26): goods allocation, exact rational clearing prices, and number of tight-set
-iterations executed. -/
+/-- Output of the iterative simple-market clearing oracle program (after [TardosVazirani2007],
+Section 1.8.1, Theorem 1.17, pp. 25-26): goods allocation, exact rational clearing prices, and
+number of tight-set iterations executed. -/
 structure UniformFisherResult (I G : Type*) where
   /-- Allocation `alloc i g` of good `g` assigned to buyer `i`. -/
   alloc : I → G → ℝ
@@ -1026,10 +1189,11 @@ noncomputable def probeFeasible (M : UniformFisherMarket I G)
   let F ← FreeM.lift (.maxFlow (M.flowNetwork A B x))
   pure (open scoped Classical in decide (realNetOut F .source = x * M.supplySum A))
 
-/-- **Binary search for the critical uniform price `x*`** ([TardosVazirani2007], Section 1.8.1,
-pp. 25–26): bisects `[0, aTot² * mTot + 1)` via `Cslib.Query.lowerBoundBy` using at most
+/-- Binary search for the critical uniform price `x*` (after [TardosVazirani2007], Section 1.8.1,
+pp. 25-26): bisects `[0, aTot² * mTot + 1)` via `Cslib.Query.lowerBoundBy` using at most
 `Nat.log 2 (aTot² * mTot + 1) + 1` max-flow oracle calls and recovers the exact rational `x*` via
-`recoverRat`. -/
+the `O(log aTot)` Euclidean procedure `recoverRat`. Only max-flow oracle calls are counted in
+`FreeM`; noncomputable classical real equality in `probeFeasible` and `recoverRat` are uncharged. -/
 noncomputable def findCriticalPriceProgram (M : UniformFisherMarket I G)
     (A : Finset G) (B : Finset I) (aTot mTot : ℕ) :
     FreeM (LinearFisherMarket.MaxFlowQuery I G) ℚ := do
@@ -1156,8 +1320,9 @@ private noncomputable def uniformFisherLoop (M : UniformFisherMarket I G) (aTot 
       let priceQ' : G → ℚ := fun g => if g ∈ SStar then xQ else priceQ g
       M.uniformFisherLoop aTot mTot fuel (A \ SStar) (B \ TStar) alloc' priceQ' (iters + 1)
 
-/-- **Iterative market-clearing program** ([TardosVazirani2007], Section 1.8.1, Theorem 1.17,
-pp. 25–26) for a simple bipartite Fisher market with total supply `aTot` and total budget `mTot`. -/
+/-- Iterative market-clearing max-flow oracle program (step towards [TardosVazirani2007],
+Section 1.8.1, Theorem 1.17, pp. 25-26, not its polynomial-time claim) for a simple bipartite
+Fisher market with total supply `aTot` and total budget `mTot`. -/
 noncomputable def uniformFisherProgram (M : UniformFisherMarket I G) (aTot mTot : ℕ) :
     FreeM (LinearFisherMarket.MaxFlowQuery I G) (UniformFisherResult I G) :=
   M.uniformFisherLoop aTot mTot (Fintype.card G) Finset.univ Finset.univ 0 0 0
@@ -1365,9 +1530,10 @@ private theorem uniformFisherLoop_spec {M : UniformFisherMarket I G}
     have hle : (A \ SStar).card + 1 ≤ A.card := by omega
     nlinarith [Nat.mul_le_mul_right (Nat.log 2 (aTot ^ 2 * mTot + 1) + 2) hle]
 
-/-- **Theorem 1.17 (equilibrium correctness, rationality, and max-flow query complexity)**
-([TardosVazirani2007], Section 1.8.1, pp. 25–26): for every non-degenerate simple bipartite Fisher
-market with integer budgets `m : I → ℕ` and integer supplies `a : G → ℕ` (total supply
+/-- Step towards Theorem 1.17 of [TardosVazirani2007] (Section 1.8.1, pp. 25-26), not its
+polynomial-time claim: a bound on equilibrium correctness, price rationality, iteration count, and
+max-flow oracle queries of one `Cslib.FreeM` program. For every non-degenerate simple bipartite
+Fisher market with integer budgets `m : I → ℕ` and integer supplies `a : G → ℕ` (total supply
 `aTot = ∑ g, a g` and total budget `mTot = ∑ i, m i`), evaluating `M.uniformFisherProgram aTot mTot`
 against any valid max-flow oracle computes:
 1. an exact market equilibrium `(res.alloc, fun g => (res.priceQ g : ℝ))`,
@@ -1375,9 +1541,10 @@ against any valid max-flow oracle computes:
 3. in at most `Fintype.card G` tight-set iterations, and
 4. using at most `Fintype.card G * (Nat.log 2 (aTot² * mTot + 1) + 2)` max-flow oracle queries.
 
-Note: this certifies equilibrium correctness, exact rationality, and the polynomial max-flow oracle
-query bound in `Cslib.FreeM` (analogous to `LinearFisherMarket.dpsvProgram_spec` for Theorem 5.22);
-a machine-level Word-RAM / Turing-machine bit-complexity bound is tracked separately under #7789. -/
+Only max-flow oracle queries are counted in `Cslib.FreeM`: noncomputable real equality in
+`probeFeasible`, noncomputable residual-cut extraction via `maxMinCut`, and host arithmetic
+(including the `O(log aTot)` Euclidean rational recovery `recoverRat`) are uncharged. A
+machine-level Word-RAM or Turing-machine polynomial-time theorem remains open under #7789. -/
 theorem uniformFisherProgram_spec {M : UniformFisherMarket I G}
     (hnd : M.IsNonDegenerate)
     {m : I → ℕ} {a : G → ℕ}
