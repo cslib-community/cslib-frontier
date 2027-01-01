@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Tseitin
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Probability.ApproximateCounting.Relative
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -409,21 +410,11 @@ theorem finish (h : B.valid ∅ x) (hb : 0 < b) (hK : 0 < K)
         change (K + 1) ^ l * (K * m S z) ≤ _
         rw [mul_left_comm, mul_assoc (K ^ l), mul_left_comm (K ^ l)]
         exact Nat.mul_le_mul_left K a)
-  have bern (l : ℕ) : K ^ l * K + K ^ l * l ≤ (K + 1) ^ l * K := by
-    induction l with
-    | zero => simp
-    | succ l ih =>
-      have t' := Nat.mul_le_mul_left (K + 1) ih
-      rw [pow_succ, pow_succ]
-      nlinarith [Nat.zero_le (K ^ l * l)]
-  have dbl : 2 * K ^ K ≤ (K + 1) ^ K :=
-    Nat.le_of_mul_le_mul_right (by rw [mul_assoc, two_mul]; exact bern K) hK
   obtain ⟨S, z, v, d, a⟩ := iter (K * t)
-  have small : K ^ (K * t)*bank.card < (K + 1) ^ (K * t) := by
-    rw [pow_mul, pow_mul]
-    apply lt_of_lt_of_le _ (Nat.pow_le_pow_left dbl t)
-    rw [mul_pow, mul_comm (2 ^ t)]
-    exact Nat.mul_lt_mul_of_pos_left size (by positivity)
+  have small : K ^ (K * t) * bank.card < (K + 1) ^ (K * t) := by
+    rw [mul_comm K t, mul_comm _ bank.card]
+    exact (Nat.mul_lt_mul_of_pos_right size (by positivity)).trans_le
+      (Cslib.Probability.ApproximateCounting.two_pow_mul_pow_le_add_one_pow t hK.ne')
   have empty : m S z = 0 := by
     by_contra hn
     exact (a.trans_lt small).not_ge (Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero hn))

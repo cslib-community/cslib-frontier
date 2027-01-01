@@ -21,7 +21,7 @@ Adding a finite set of disjuncts at once allows iterated weakening in one step.
 We use the integer-line convention of Res(LP*), including the Boolean box axioms.
 The default elsewhere in the source is binary rational coefficients.
 The source allows a refutation to end with the singleton false constant `-1 ≥ 0`.
-Our last line is empty. Dropping that constant takes one additional line with no
+We require an empty disjunction. Dropping the constant takes one additional line with no
 variable occurrences, so it increases the support measure by exactly one.
 
 These size measures underestimate printed size by ignoring premise references,
