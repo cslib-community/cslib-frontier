@@ -533,7 +533,9 @@ theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
     · exact Finset.sum_nonneg fun i _ => hf.1 _ i
     · exact hf.1 _ _
     · exact Finset.sum_nonneg fun g _ => hf.1 g _
-  · cases u <;> cases v <;> simp only [toRealFlow, bipCap, reindexBipartiteCapacity, flowVertexEquiv, bipartiteCapacity] <;> try exact le_rfl
+  · cases u <;> cases v <;>
+    simp only [toRealFlow, bipCap, reindexBipartiteCapacity, flowVertexEquiv,
+      Equiv.coe_fn_mk, bipartiteCapacity] <;> try exact le_rfl
     · split_ifs with hgA
       · exact (hf.sum_buyers_of_subset (Finset.subset_univ B) _).trans_le (hf.2.2.1 _ hgA)
       · exact (Finset.sum_eq_zero fun i _ => hf.eq_zero_of_notMem_goods hgA i).le
@@ -583,8 +585,9 @@ theorem isBipFlow_ofRealFlow {A : Finset G} {B : Finset I}
     simpa [ofRealFlow, h0] using hcons.symm
   have hbip : IsBipFlow A B a b E (ofRealFlow F) :=
     ⟨fun _ _ => hF.1 _ _,
-      fun g i hpos => by_contra fun h => hpos.ne' (hzero (by simp [bipCap, reindexBipartiteCapacity, flowVertexEquiv,
-          Equiv.coe_fn_mk, bipartiteCapacity, h])),
+      fun g i hpos => by_contra fun h => hpos.ne' (hzero (by
+        simp [bipCap, reindexBipartiteCapacity, flowVertexEquiv, Equiv.coe_fn_mk,
+          bipartiteCapacity, h])),
       fun g hgA => ((Finset.sum_le_univ_sum_of_nonneg fun _ => hF.1 _ _).trans_eq
         (hsrc_eq g).symm).trans (by simpa [bipCap, reindexBipartiteCapacity, flowVertexEquiv,
           Equiv.coe_fn_mk, bipartiteCapacity, hgA] using hF.2.1 .source (.good g)),
