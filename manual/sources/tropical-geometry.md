@@ -18,3 +18,15 @@ For §5.3 see printed pp. 241–245 and 249 (PDF 247–251 and 255).
 [TropicalRank.lean](../../CslibFrontier/Algorithms/Lean/Assignment/TropicalRank.lean) uses Definitions 5.3.1 and 5.3.3 and Proposition 5.3.5.
 It proves the outer inequality of (5.3.1) directly.
 [TropicalRankSeparation.lean](../../CslibFrontier/Algorithms/Lean/Assignment/TropicalRankSeparation.lean) treats the ordinary identity matrix (5.3.5) from Proposition 5.3.9 and Examples 5.3.10 and 5.3.18.
+
+For §4.4 see pp. 183–184 (PDF 189–190), (4.4.2) and Definition 4.4.1.
+[TropicalPlucker.lean](../../CslibFrontier/Algorithms/Lean/Matroid/TropicalPlucker.lean) relates min-plus basis costs to the negated scores of [Murota's exchange axiom](discrete-convex-analysis.md#murota2003).
+For uniform rank two it gives the distinct-label quartet inequality in Lemma 4.3.6, p. 173 (PDF 179).
+[FourPoint.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/FourPoint.lean) proves necessity for finite trees with positive real edge lengths, including interior points and repeated labels.
+The separation formula for two attachments is a library consequence of the median coordinates.
+The book permits zero edge lengths on p. 172.
+Zero-edge contraction and the converse remain open.
+
+[Assignment/Valuation.lean](../../CslibFrontier/Algorithms/Lean/Assignment/Valuation.lean) combines the Hungarian certificate for §1.2 with integral transport exchange and the §4.4 characterization.
+For a complete integer matrix it evaluates maximal minors and proves the resulting costs satisfy the tropical Plücker relations.
+This is a library application of those results.
