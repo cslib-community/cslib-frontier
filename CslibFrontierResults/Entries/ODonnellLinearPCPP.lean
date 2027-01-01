@@ -22,10 +22,8 @@ register_result "odonnell-linear-pcpp-ip-cq" where
       locator := "arXiv:2105.10386v1, §7.5, printed p. 197" }
   ]
   theorems := [
-    Cslib.PCP.LocalTest.IsPCPP.of_exact_of_radius,
     Cslib.BitString.exists_mem_dotProductOneSet_hammingDist_le,
     Cslib.BitString.isPCPP_ipPcppTest,
-    Cslib.BitString.completeQuadratic_eq_true_iff,
     Cslib.BitString.exists_mem_completeQuadraticOneSet_hammingDist_le,
     Cslib.BitString.isPCPP_cqPcppTest
   ]

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.LocalTest.Property
 public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Foundations.BooleanAnalysis.StandardExpansions
-import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 
