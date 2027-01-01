@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBloom.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBloom.Engine
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.Sampling
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
@@ -30,11 +33,13 @@ preprocessing attack lower bound, and exhibits a concrete salted-vs-unsalted sep
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedBloom.airom_saltedBloom_le`: concrete `(S, T)`-`AI-ROM` bound for
-  arbitrary real `slack` and `1 <= P`.
+  arbitrary real `slack` and `1 <= P`, lifted via the curried oracle `Salt -> (Fin k x X -> Fin m)`
+  with experiment query bound `T + 1`.
 * `Cslib.Crypto.AIROM.SaltedBloom.airom_saltedBloom_le_two`: standard-regime bound under
-  `(S + slack) * (T + (D.card + 1) * k) <= P`, valid for arbitrary real `slack`.
+  `(S + slack) * (T + 1) <= P`, valid for arbitrary real `slack`.
 * `Cslib.Crypto.AIROM.SaltedBloom.negligible_airom_saltedBloom`: asymptotic `Negligible` corollary
-  with eventual hypotheses (`Filter.Eventually`) on `D`, `k`, `m`, and `A`.
+  for polynomially bounded `T`, eventual `lam <= k` and `2 * D.card * k <= m`, negligible
+  advice-to-salt ratio `S / |Salt|`, and eventually `T`-query adversaries `A`.
 * `Cslib.Crypto.AIROM.SaltedBloom.succProbability_unsaltedBloomAdversary_ge`: zero-query unsalted
   attack lower bound `1 - (1 - 1 / m ^ k) ^ (|X| - D.card)`.
 * `Cslib.Crypto.AIROM.SaltedBloom.salted_vs_unsalted_bloom_separation`: concrete separation on
@@ -49,7 +54,209 @@ namespace Cslib.Crypto.AIROM.SaltedBloom
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal NNReal Probability
 
-/-! ### `AI-ROM` Presampling Lifts -/
+/-! ### Curried-Oracle `AI-ROM` Presampling Lifts -/
+
+section CurriedLift
+
+private def curryHandler {Salt X : Type} {k m : ℕ} :
+    Salt × Fin k × X → ProbOracleComp (fun _ : Salt => Fin k × X → Fin m) (Fin m) :=
+  fun (a, i, x) => do
+    let f ← ProbOracleComp.query a
+    pure (f (i, x))
+
+private theorem isQueryBounded_simulate_curry {Salt X α : Type} {k m t : ℕ}
+    {p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α} (hp : p.IsQueryBounded t) :
+    (ProbOracleComp.simulate (curryHandler (Salt := Salt) (X := X) (k := k) (m := m))
+      p).IsQueryBounded t :=
+  hp.simulate fun ⟨a, i, x⟩ =>
+    ((IsQueryBounded.query (spec := fun _ : Salt => Fin k × X → Fin m) a).bind
+      fun f => .pure (f (i, x)) 0).mono (by omega)
+
+private theorem run_simulate_curry {Salt X α : Type} {k m : ℕ}
+    (H' : Salt → Fin k × X → Fin m)
+    (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) α) :
+    (ProbOracleComp.simulate curryHandler p).run (fun a => pure (H' a)) =
+      p.run (fun u => pure (Function.uncurry H' u)) := by
+  rw [ProbOracleComp.run_simulate]
+  congr 1
+
+private def curryAdv {Salt X : Type} {k m S : ℕ}
+    (A : AIROMAdversary (Salt × Fin k × X) (Fin m) S Salt X) :
+    AIROMAdversary Salt (Fin k × X → Fin m) S Salt X where
+  preprocess H' := A.preprocess (Function.uncurry H')
+  online σ a := ProbOracleComp.simulate curryHandler (A.online σ a)
+
+private theorem isQueryBounded_curryAdv {Salt X : Type} {k m S T : ℕ}
+    {A : AIROMAdversary (Salt × Fin k × X) (Fin m) S Salt X} (hA : A.IsQueryBounded T) :
+    (curryAdv A).IsQueryBounded T :=
+  AIROMAdversary.isQueryBounded_of_forall fun σ a =>
+    isQueryBounded_simulate_curry (hA.online_bounded σ a)
+
+private noncomputable def curryBloomCheck {Salt X : Type} {k m : ℕ} [DecidableEq X]
+    (a : Salt) (D : Finset X)
+    (p : ProbOracleComp (fun _ : Salt => Fin k × X → Fin m) X) :
+    ProbOracleComp (fun _ : Salt => Fin k × X → Fin m) Bool := do
+  let x ← p
+  let f ← ProbOracleComp.query a
+  let bits := D.biUnion fun y => Finset.univ.image fun j : Fin k => f (j, y)
+  return decide (x ∉ D ∧ ∀ i : Fin k, f (i, x) ∈ bits)
+
+private noncomputable def curryBloomExp {Salt X : Type} [Fintype Salt] [Nonempty Salt]
+    [DecidableEq X] (k m : ℕ) (D : Finset X)
+    (B : Salt → ProbOracleComp (fun _ : Salt => Fin k × X → Fin m) X) :
+    ProbOracleComp (fun _ : Salt => Fin k × X → Fin m) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  curryBloomCheck a D (B a)
+
+private theorem isQueryBounded_curryBloomExp {Salt X : Type} [Fintype Salt] [Nonempty Salt]
+    [DecidableEq X] {k m T : ℕ} (D : Finset X)
+    {B : Salt → ProbOracleComp (fun _ : Salt => Fin k × X → Fin m) X}
+    (hB : ∀ a, (B a).IsQueryBounded T) :
+    (curryBloomExp k m D B).IsQueryBounded (T + 1) := by
+  unfold curryBloomExp curryBloomCheck
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (hB a).bind fun x =>
+      (IsQueryBounded.query a).bind fun _ => .pure _ 0).mono (by omega)
+
+private theorem run_curryBloomCheck_simulate {Salt X : Type} {k m : ℕ} [DecidableEq X]
+    (H' : Salt → Fin k × X → Fin m) (a : Salt) (D : Finset X)
+    (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) X) :
+    (curryBloomCheck a D (ProbOracleComp.simulate curryHandler p)).run (fun s => pure (H' s)) =
+      (bloomCheck a D p).run (fun u => pure (Function.uncurry H' u)) := by
+  rw [curryBloomCheck, run_bloomCheck]
+  simp only [run_bind, run_query, run_pure, pure_bind, run_simulate_curry]
+  rfl
+
+private theorem airomGame_curryBloomExp {Salt X : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] {k m S : ℕ} [Nonempty (Fin m)] (D : Finset X)
+    (A : AIROMAdversary (Salt × Fin k × X) (Fin m) S Salt X) :
+    airomGame (curryBloomExp k m D) (curryAdv A) = saltedBloomGame k m D A := by
+  have hmap : (uniformOracle Salt (Fin k × X → Fin m)).map
+      (Equiv.curry Salt (Fin k × X) (Fin m)).symm =
+      uniformOracle (Salt × Fin k × X) (Fin m) :=
+    Probability.PMF.uniformOfFintype_map_equiv (Equiv.curry Salt (Fin k × X) (Fin m)).symm
+  change _ = (uniformOracle (Salt × Fin k × X) (Fin m)).bind _
+  rw [← hmap, PMF.bind_map]
+  unfold airomGame curryBloomExp saltedBloomExp curryAdv
+  refine congrArg ((uniformOracle Salt (Fin k × X → Fin m)).bind ·) (funext fun H' => ?_)
+  simp only [Function.comp_def, Equiv.curry_symm_apply, run_bind, run_sample,
+    run_curryBloomCheck_simulate]
+
+private def offSaltOracle {Salt X : Type} {k m : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [Fintype X]
+    (a : Salt) (H' : Salt → Fin k × X → Fin m) :
+    BitFixingOracle (Salt × Fin k × X) (Fin m) (Fintype.card (Salt × Fin k × X)) where
+  fixed := Finset.univ.filter fun u : Salt × Fin k × X => u.1 ≠ a
+  card_le := Finset.card_le_univ _
+  vals := Function.uncurry H'
+
+private theorem evalAgainstOracle_update_eq_offSalt {Salt X : Type} {k m : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
+    (a : Salt) (D : Finset X) (H' : Salt → Fin k × X → Fin m)
+    (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) X) :
+    ((uniformOracle (Fin k × X) (Fin m)).bind fun g =>
+      ProbComp.eval ((bloomCheck a D p).run fun u =>
+        pure (Function.uncurry (Function.update H' a g) u))) =
+      evalAgainstOracle (offSaltOracle a H').toPMF (bloomCheck a D p) := by
+  let O_a := offSaltOracle a H'
+  let e : Fin k × X → Salt × Fin k × X := fun q => (a, q)
+  have he : Function.Injective e := fun _ _ h => (Prod.mk.inj h).2
+  have hfree : ∀ q, e q ∉ O_a.fixed := fun q => by simp [O_a, offSaltOracle, e]
+  have hxt (H : Salt × Fin k × X → Fin m) (hH : H ∈ O_a.toPMF.support)
+      (g : Fin k × X → Fin m) :
+      Function.extend e g H = Function.uncurry (Function.update H' a g) := by
+    funext ⟨a', q⟩
+    by_cases ha' : a' = a
+    · subst ha'
+      simpa [e, Function.uncurry] using he.extend_apply g H q
+    · have hnot : ¬ ∃ r : Fin k × X, e r = (a', q) := by
+        rintro ⟨_, hr⟩
+        exact ha' (Prod.mk.inj hr).1.symm
+      rw [Function.extend_apply' _ _ _ hnot, (O_a.mem_support_toPMF_iff H).mp hH (a', q)
+        (by simp [O_a, offSaltOracle, ha'])]
+      simp [O_a, offSaltOracle, Function.uncurry, ha']
+  rw [evalAgainstOracle, ← O_a.toPMF_bind_bind_extend he hfree]
+  symm
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ =>
+    (uniformOracle (Fin k × X) (Fin m)).bind fun g =>
+      ProbComp.eval ((bloomCheck a D p).run fun u =>
+        pure (Function.uncurry (Function.update H' a g) u))) fun H hH =>
+    congrArg ((uniformOracle (Fin k × X) (Fin m)).bind ·)
+      (funext fun g => by rw [hxt H hH g])).trans (PMF.bind_const _ _)
+
+private theorem bfrom_curryBloom_good_salt_le {Salt X : Type} {k m P T : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
+    (D : Finset X) (O' : BitFixingOracle Salt (Fin k × X → Fin m) P) {a : Salt}
+    (ha : a ∉ O'.fixed) (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) X)
+    (hp : p.IsQueryBounded T) :
+    Pr[evalAgainstOracle O'.toPMF
+      (curryBloomCheck a D (ProbOracleComp.simulate curryHandler p))] ≤
+      (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k := by
+  have hres := congrArg (fun ν : PMF (Salt → Fin k × X → Fin m) =>
+    Pr[evalAgainstOracle ν (curryBloomCheck a D (ProbOracleComp.simulate curryHandler p))])
+    (O'.toPMF_bind_update_uniform ha).symm
+  rw [hres]
+  have heq : evalAgainstOracle
+      (O'.toPMF.bind fun H' =>
+        (PMF.uniformOfFintype (Fin k × X → Fin m)).map fun g => Function.update H' a g)
+      (curryBloomCheck a D (ProbOracleComp.simulate curryHandler p)) =
+      O'.toPMF.bind fun H' =>
+        evalAgainstOracle (offSaltOracle a H').toPMF (bloomCheck a D p) := by
+    unfold evalAgainstOracle
+    rw [PMF.bind_bind]
+    refine congrArg (O'.toPMF.bind ·) (funext fun H' => ?_)
+    rw [PMF.bind_map]
+    refine (congrArg ((uniformOracle (Fin k × X) (Fin m)).bind ·)
+      (funext fun g => by simp [run_curryBloomCheck_simulate])).trans
+      (evalAgainstOracle_update_eq_offSalt a D H' p)
+  rw [heq, Probability.PMF.bind_apply_toReal]
+  refine (Finset.sum_le_sum fun H' _ => mul_le_mul_of_nonneg_left
+    (bfrom_saltedBloom_good_salt_le D (offSaltOracle a H')
+      (fun _ _ _ hm => by simp [offSaltOracle] at hm) p hp)
+    ENNReal.toReal_nonneg).trans_eq
+    (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
+
+private theorem bfrom_curryBloomExp_le {Salt X : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] {k m P T : ℕ} [Nonempty (Fin m)]
+    (D : Finset X) (O' : BitFixingOracle Salt (Fin k × X → Fin m) P)
+    (B : Salt → ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) X)
+    (hB : ∀ a, (B a).IsQueryBounded T) :
+    Pr[bfromGame O' (curryBloomExp k m D)
+      (fun a => ProbOracleComp.simulate curryHandler (B a))] ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) +
+        (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k := by
+  have hS_pos : (0 : ℝ) < (Fintype.card Salt : ℝ) := by exact_mod_cast Fintype.card_pos (α := Salt)
+  set bound : ℝ := (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k
+  have hbound_nn : 0 ≤ bound := by positivity
+  have havg : Pr[bfromGame O' (curryBloomExp k m D)
+      (fun a => ProbOracleComp.simulate curryHandler (B a))] =
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, Pr[evalAgainstOracle O'.toPMF
+        (curryBloomCheck a D (ProbOracleComp.simulate curryHandler (B a)))] := by
+    rw [bfromGame, ← cylinderAcc_empty O'.toPMF O'.vals, curryBloomExp, cylinderAcc_sample_unif_eq]
+    simp_rw [cylinderAcc_empty]
+  rw [havg]
+  calc (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, Pr[evalAgainstOracle O'.toPMF
+          (curryBloomCheck a D (ProbOracleComp.simulate curryHandler (B a)))]
+      ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, if a ∈ O'.fixed then (1 : ℝ) else bound := by
+        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ?_) (by positivity)
+        by_cases ha : a ∈ O'.fixed
+        · rw [ite_eq_left ha]
+          exact Probability.PMF.toReal_apply_le_one _ _
+        · rw [ite_eq_right ha]
+          exact bfrom_curryBloom_good_salt_le D O' ha (B a) (hB a)
+    _ = (Fintype.card Salt : ℝ)⁻¹ *
+          ((O'.fixed.card : ℝ) * 1 + ((Fintype.card Salt : ℝ) - (O'.fixed.card : ℝ)) * bound) := by
+        rw [Fintype.sum_ite_mem_const O'.fixed (1 : ℝ) bound]
+    _ ≤ (Fintype.card Salt : ℝ)⁻¹ * ((P : ℝ) + (Fintype.card Salt : ℝ) * bound) := by
+        have hbad : (O'.fixed.card : ℝ) ≤ (P : ℝ) := by exact_mod_cast O'.card_le
+        refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+        nlinarith [Nat.cast_nonneg (α := ℝ) O'.fixed.card]
+    _ = (P : ℝ) / (Fintype.card Salt : ℝ) + bound := by
+        field_simp [hS_pos.ne']
+
+end CurriedLift
 
 section AIROM
 
@@ -58,59 +265,56 @@ variable {Salt X : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
 
 /-- **AI-ROM Salted Bloom Filter Bound.** For any `1 <= P` and arbitrary real `slack`, every
 `(S, T)`-`AI-ROM` adversary finds an accepted non-member `x not in D` with probability at most
-`exp(log 2 * (S + slack) * (T + (D.card + 1) * k) / P) *
+`exp(log 2 * (S + slack) * (T + 1) / P) *
   (P / |Salt| + (T + 1) * (min 1 (D.card * k / m)) ^ k) + 2 ^ (-slack)`. -/
 theorem airom_saltedBloom_le {k m S T P : ℕ} [Nonempty (Fin m)] (D : Finset X)
     (A : AIROMAdversary (Salt × Fin k × X) (Fin m) S Salt X) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) (slack : ℝ) :
     (Game.succProbability (saltedBloomGame k m D A) : ℝ) ≤
-      Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + (D.card + 1) * k : ℕ) : ℝ) / (P : ℝ)) *
+      Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)) *
           ((P : ℝ) / (Fintype.card Salt : ℝ) +
             (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k) +
         (2 : ℝ) ^ (-slack) := by
   by_cases hslack : 0 < slack
-  · unfold saltedBloomGame
-    exact airom_to_bfrom_search_of_le (saltedBloomExp k m D)
-      (fun _ hB => isQueryBounded_saltedBloomExp D hB) A hA hP hslack fun O σ => by
-        simpa only [Game.coe_succProbability] using
-          bfrom_saltedBloom_le D O (A.online σ) (hA.online_bounded σ)
+  · rw [← airomGame_curryBloomExp D A]
+    exact airom_to_bfrom_search_of_le (curryBloomExp k m D)
+      (fun _ hB => isQueryBounded_curryBloomExp D hB) (curryAdv A) (isQueryBounded_curryAdv hA)
+      hP hslack fun O' σ => bfrom_curryBloomExp_le D O' (A.online σ) (hA.online_bounded σ)
   · have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
       Real.one_le_rpow (by norm_num) (by linarith)
     have hprob : (Game.succProbability (saltedBloomGame k m D A) : ℝ) ≤ 1 := by
       exact_mod_cast Game.succProbability_le_one (saltedBloomGame k m D A)
     have hnn : 0 ≤ Real.exp
-        (Real.log 2 * ((S : ℝ) + slack) * ((T + (D.card + 1) * k : ℕ) : ℝ) / (P : ℝ)) *
+        (Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)) *
         ((P : ℝ) / (Fintype.card Salt : ℝ) +
           (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k) := by
       positivity
     linarith
 
 /-- **AI-ROM Salted Bloom Filter Bound in the Standard Regime.** For arbitrary real `slack` and
-`(S + slack) * (T + (D.card + 1) * k) <= P` (including `T = k = P = 0`), every `(S, T)`-`AI-ROM`
-adversary finds an accepted non-member `x not in D` with probability at most
+`(S + slack) * (T + 1) <= P` (including `T = k = P = 0`), every `(S, T)`-`AI-ROM` adversary finds
+an accepted non-member `x not in D` with probability at most
 `2 * (P / |Salt| + (T + 1) * (min 1 (D.card * k / m)) ^ k) + 2 ^ (-slack)`. -/
 theorem airom_saltedBloom_le_two {k m S T P : ℕ} [Nonempty (Fin m)] (D : Finset X)
     (A : AIROMAdversary (Salt × Fin k × X) (Fin m) S Salt X) (hA : A.IsQueryBounded T)
-    (slack : ℝ) (hregime : ((S : ℝ) + slack) * ((T + (D.card + 1) * k : ℕ) : ℝ) ≤ (P : ℝ)) :
+    (slack : ℝ) (hregime : ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (saltedBloomGame k m D A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k) +
         (2 : ℝ) ^ (-slack) := by
   by_cases hslack : 0 < slack
-  · let bound : ℝ≥0 := (P : ℝ≥0) / (Fintype.card Salt : ℝ≥0) +
-      (T + 1 : ℝ≥0) * (min (1 : ℝ≥0) (((D.card * k : ℕ) : ℝ≥0) / (m : ℝ≥0))) ^ k
-    have hbf : (bfromMaxSucc (Salt × Fin k × X) (Fin m) P T (saltedBloomExp k m D) : ℝ) ≤
-        (P : ℝ) / (Fintype.card Salt : ℝ) +
-          (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k := by
-      have hle : bfromMaxSucc (Salt × Fin k × X) (Fin m) P T (saltedBloomExp k m D) ≤ bound :=
-        bfromMaxSucc_le fun O B hB => by
-          rw [← NNReal.coe_le_coe]
-          simpa [bound] using bfrom_saltedBloom_le D O B hB
-      simpa [bound] using NNReal.coe_le_coe.mpr hle
-    unfold saltedBloomGame
-    exact (airom_to_bfrom_search_two (saltedBloomExp k m D)
-      (fun _ hB => isQueryBounded_saltedBloomExp D hB) A hA hslack hregime).trans
-      (add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl)
+  · have hT_pos : (0 : ℝ) < ((T + 1 : ℕ) : ℝ) := by positivity
+    have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
+    have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
+    have hexp_le : Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)) ≤ 2 := by
+      have hdiv : ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) ≤ 1 :=
+        (div_le_one hP_pos).mpr hregime
+      have hlog : Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) ≤ Real.log 2 := by
+        rw [mul_assoc, mul_div_assoc]
+        exact mul_le_of_le_one_right (Real.log_nonneg (by norm_num)) hdiv
+      exact (Real.exp_le_exp.mpr hlog).trans_eq (Real.exp_log two_pos)
+    exact (airom_saltedBloom_le D A hA hP slack).trans
+      (add_le_add (mul_le_mul_of_nonneg_right hexp_le (by positivity)) le_rfl)
   · have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
       Real.one_le_rpow (by norm_num) (by linarith)
     have hprob : (Game.succProbability (saltedBloomGame k m D A) : ℝ) ≤ 1 := by
@@ -124,32 +328,29 @@ end AIROM
 
 /-! ### Asymptotic `AI-ROM` Security -/
 
-/-- **Asymptotic `AI-ROM` Salted Bloom Filter Security.** For polynomially bounded `n, k, T`,
-eventual bounds `D.card <= n`, `lam <= k`, `2 * n * k <= m`, negligible advice-to-salt ratio
-`S / |Salt|`, and eventually `T`-query adversaries `A`, the false-positive probability is
-negligible. -/
+/-- **Asymptotic `AI-ROM` Salted Bloom Filter Security.** For polynomially bounded `T`, eventual
+bounds `lam <= k` and `2 * D.card * k <= m`, negligible advice-to-salt ratio `S / |Salt|`, and
+eventually `T`-query adversaries `A`, the false-positive probability is negligible. -/
 theorem negligible_airom_saltedBloom {Salt X : ℕ → Type}
     [∀ lam, Fintype (Salt lam)] [∀ lam, Nonempty (Salt lam)] [∀ lam, DecidableEq (Salt lam)]
     [∀ lam, Fintype (X lam)] [∀ lam, DecidableEq (X lam)]
-    {k m n S T : ℕ → ℕ} [∀ lam, Nonempty (Fin (m lam))]
+    {k m S T : ℕ → ℕ} [∀ lam, Nonempty (Fin (m lam))]
     (D : ∀ lam, Finset (X lam))
-    (hn : PolynomiallyBounded n) (hk : PolynomiallyBounded k) (hT : PolynomiallyBounded T)
-    (hD : ∀ᶠ lam in Filter.atTop, (D lam).card ≤ n lam)
+    (hT : PolynomiallyBounded T)
     (hk_lb : ∀ᶠ lam in Filter.atTop, lam ≤ k lam)
-    (hm_lb : ∀ᶠ lam in Filter.atTop, 2 * n lam * k lam ≤ m lam)
+    (hm_lb : ∀ᶠ lam in Filter.atTop, 2 * (D lam).card * k lam ≤ m lam)
     (hS : Negligible (fun lam => (S lam : ℝ≥0) / (Fintype.card (Salt lam) : ℝ≥0)))
     (A : ∀ lam, AIROMAdversary (Salt lam × Fin (k lam) × X lam) (Fin (m lam)) (S lam)
       (Salt lam) (X lam))
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
     Negligible (fun lam => Game.succProbability
       (saltedBloomGame (k lam) (m lam) (D lam) (A lam))) := by
-  let poly : ℕ → ℕ := fun lam => T lam + (n lam + 1) * k lam
   have hle : ∀ᶠ lam in Filter.atTop,
       (Game.succProbability (saltedBloomGame (k lam) (m lam) (D lam) (A lam)) : ℝ) ≤
-        2 * ((poly lam : ℝ) * ((lam + 2 : ℕ) : ℝ) *
+        2 * (((T lam + 1 : ℕ) : ℝ) * ((lam + 2 : ℕ) : ℝ) *
             ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ)) +
             ((T lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam) + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hD, hk_lb, hm_lb, hA] with lam hDn hkL hmL hAL
+    filter_upwards [hk_lb, hm_lb, hA] with lam hkL hmL hAL
     have ht2 : (T lam + 1 : ℝ) * (min 1 ((((D lam).card * k lam : ℕ) : ℝ) / (m lam : ℝ))) ^ k lam ≤
         ((T lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
       have hfrac : min 1 ((((D lam).card * k lam : ℕ) : ℝ) / (m lam : ℝ)) ≤ 1 / 2 :=
@@ -157,7 +358,7 @@ theorem negligible_airom_saltedBloom {Salt X : ℕ → Type}
           (div_le_iff₀ (Nat.cast_pos.mpr (by simpa using Fintype.card_pos (α := Fin (m lam))))).mpr
             <| by
               linarith [show (2 : ℝ) * (((D lam).card * k lam : ℕ) : ℝ) ≤ m lam by
-                exact_mod_cast (by nlinarith : 2 * ((D lam).card * k lam) ≤ m lam)]
+                exact_mod_cast (by linarith : 2 * ((D lam).card * k lam) ≤ m lam)]
       rw [div_eq_mul_inv, Nat.cast_add, Nat.cast_one]
       refine mul_le_mul_of_nonneg_left ((pow_le_pow_left₀ (by positivity) hfrac _).trans <|
         (pow_le_pow_of_le_one (by norm_num) (by norm_num) hkL).trans_eq (by rw [one_div, inv_pow]))
@@ -173,19 +374,17 @@ theorem negligible_airom_saltedBloom {Salt X : ℕ → Type}
           bfromGame O₀ (saltedBloomExp (k lam) (m lam) (D lam)) ((A lam).online fun _ => false) by
         simp only [saltedBloomGame, airomGame, bfromGame, evalAgainstOracle,
           O₀.toPMF_of_fixed_eq_empty rfl, hprep]]
-      linarith [show 0 ≤ 2 * ((poly lam : ℝ) * ((lam + 2 : ℕ) : ℝ) *
+      linarith [show 0 ≤ 2 * (((T lam + 1 : ℕ) : ℝ) * ((lam + 2 : ℕ) : ℝ) *
           ((S lam : ℝ) / (Fintype.card (Salt lam) : ℝ))) +
           ((T lam + 1 : ℕ) : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ by positivity]
-    · set P : ℕ := (S lam + (lam + 1)) * (T lam + ((D lam).card + 1) * k lam)
+    · set P : ℕ := (S lam + (lam + 1)) * (T lam + 1)
       have hb := airom_saltedBloom_le_two (P := P) (D lam) (A lam) hAL ((lam + 1 : ℕ) : ℝ)
         (by simp [P])
       rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-      have hP_le : (P : ℝ) ≤ (poly lam : ℝ) * ((lam + 2 : ℕ) : ℝ) * (S lam : ℝ) := by
-        exact_mod_cast (Nat.mul_le_mul
-          (show S lam + (lam + 1) ≤ (lam + 2) * S lam by nlinarith [Nat.pos_of_ne_zero hS0])
-          (show T lam + ((D lam).card + 1) * k lam ≤ poly lam from
-            Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.succ_le_succ hDn)) _)).trans_eq
-          (by ring)
+      have hP_le : (P : ℝ) ≤ ((T lam + 1 : ℕ) : ℝ) * ((lam + 2 : ℕ) : ℝ) * (S lam : ℝ) := by
+        exact_mod_cast (Nat.mul_le_mul_right (T lam + 1)
+          (show S lam + (lam + 1) ≤ (lam + 2) * S lam by
+            nlinarith [Nat.pos_of_ne_zero hS0])).trans_eq (by ring)
       linarith [(div_le_div_of_nonneg_right hP_le
         (Nat.cast_nonneg (Fintype.card (Salt lam)))).trans_eq (mul_div_assoc' _ _ _).symm]
   negligible eventually hle
@@ -294,7 +493,7 @@ theorem succProbability_unsaltedBloomAdversary_ge {X : Type}
     ennreal_to_real using henn
   have hplant := congrArg (fun ν : PMF (Unit × Fin k × X → Fin m) =>
     Pr[ν, {H | ∃ x ∈ Dᶜ, bloomAccepts H () D x}])
-    (toPMF_bind_plantNonMembers O₀ () D (fun _ h => by simp [O₀] at h)).symm
+    (toPMF_bind_plantNonMembers O₀ () D (fun _ _ _ => by simp [O₀])).symm
   rw [hO₀] at hplant
   refine le_trans ?_ hgame_ge
   rw [hplant, PMF.toOuterMeasure_bind_apply, ENNReal.tsum_toReal_eq fun _ =>
@@ -361,10 +560,8 @@ theorem salted_vs_unsalted_bloom_separation :
       ((sub_le_sub_left hhalf 1).trans (by simpa using h))
   · intro A hA
     have hD_card : D.card = 1 := Finset.card_singleton _
-    have h := airom_saltedBloom_le_two (k := 3) (m := 8) (S := 10) (T := 0) (P := 84)
-      D A hA 4 (by
-        rw [hD_card]
-        norm_num)
+    have h := airom_saltedBloom_le_two (k := 3) (m := 8) (S := 10) (T := 0) (P := 14)
+      D A hA 4 (by norm_num)
     have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card (n := 20)
     have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
       rw [Real.rpow_neg zero_le_two]
@@ -414,15 +611,14 @@ private example :
       simp
     negligible using hle
   refine ⟨A, hA, negligible_airom_saltedBloom
-    (n := fun lam => lam) (k := fun lam => lam) (m := fun lam => 2 * lam ^ 2 + 1)
+    (k := fun lam => lam) (m := fun lam => 2 * lam ^ 2 + 1)
     (S := fun lam => lam) (T := fun lam => lam)
     (fun _ => {fun _ => false})
-    PolynomiallyBounded.id PolynomiallyBounded.id PolynomiallyBounded.id
-    (Filter.eventually_atTop.mpr ⟨1, fun _ h => by simpa using h⟩)
+    PolynomiallyBounded.id
     (Filter.Eventually.of_forall fun _ => le_rfl)
     (Filter.Eventually.of_forall fun lam => by
-      have : 2 * lam * lam = 2 * lam ^ 2 := by ring
-      omega)
+      simp only [Finset.card_singleton]
+      nlinarith)
     hS A hA⟩
 
 private example :

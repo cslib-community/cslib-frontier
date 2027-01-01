@@ -31,7 +31,9 @@ This module proves the `(P, T)`-`BF-ROM` false-positive probability bound for a 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedBloom.toPMF_bind_plantNonMembers`: resampling all non-member coordinates
-  under a salt `a` with no fixed coordinates preserves `O.toPMF`.
+  under a salt `a` whose non-member coordinates are unfixed preserves `O.toPMF`.
+* `Cslib.Crypto.AIROM.SaltedBloom.bfrom_saltedBloom_good_salt_le`: concrete `BF-ROM` false-positive
+  bound conditioned on a salt `a` whose non-member coordinates are unfixed.
 * `Cslib.Crypto.AIROM.SaltedBloom.bfrom_saltedBloom_le`: unconditional concrete `(P, T)`-`BF-ROM`
   false-positive upper bound.
 
@@ -56,12 +58,12 @@ open scoped ENNReal NNReal Probability
     Salt × Fin k × X → Fin m :=
   fun (a', i, x) => if a' = a ∧ x ∉ D then g (i, x) else H (a', i, x)
 
-/-- For any salt `a` with no fixed coordinates in `O.fixed`, resampling all non-member coordinates
-`(a, i, x)` (`x not in D`) independently and uniformly preserves `O.toPMF`. -/
+/-- For any salt `a` whose non-member coordinates `(a, i, x)` (`x not in D`) are not in `O.fixed`,
+resampling all such coordinates independently and uniformly preserves `O.toPMF`. -/
 public theorem toPMF_bind_plantNonMembers {Salt X : Type} {k m P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
     (O : BitFixingOracle (Salt × Fin k × X) (Fin m) P) (a : Salt) (D : Finset X)
-    (hfa : ∀ u ∈ O.fixed, match u with | (a', _, _) => a' ≠ a) :
+    (hfa : ∀ i x, x ∉ D → (a, i, x) ∉ O.fixed) :
     (O.toPMF.bind fun H =>
       (uniformOracle (Fin k × X) (Fin m)).map fun g => plantNonMembers a D H g) = O.toPMF := by
   let e : Fin k × {x : X // x ∉ D} → Salt × Fin k × X := fun (i, x) => (a, i, x.val)
@@ -93,7 +95,7 @@ public theorem toPMF_bind_plantNonMembers {Salt X : Type} {k m P : ℕ}
       (uniformOracle (Fin k × X) (Fin m)).map fun g => plantNonMembers a D H g) =
       O.toPMF.bind fun H => (uniformOracle (Fin k × {x : X // x ∉ D}) (Fin m)).bind fun f =>
         PMF.pure (Function.extend e f H) from congrArg (O.toPMF.bind ·) (funext hstep)]
-  exact (O.toPMF_bind_bind_extend he (fun ⟨i, ⟨x, _⟩⟩ hm => hfa (a, i, x) hm rfl) PMF.pure).trans
+  exact (O.toPMF_bind_bind_extend he (fun ⟨i, ⟨x, hx⟩⟩ => hfa i x hx) PMF.pure).trans
     (PMF.bind_pure _)
 
 private def nonMemberHandler {Salt X : Type} {k m : ℕ} [DecidableEq Salt] [DecidableEq X]
@@ -485,10 +487,14 @@ private theorem cylinderAcc_fixedBloomCheck_le {X : Type} {k m : ℕ}
           _ = _ := by
               field_simp [hm_pos.ne']
 
-private theorem bfrom_saltedBloom_good_salt_le {Salt X : Type} {k m P T : ℕ}
+/-- **BF-ROM Good-Salt False-Positive Bound.** For any `P`-bit-fixing oracle `O` whose fixed set
+avoids all non-member coordinates `(a, i, x)` (`x not in D`) under salt `a`, every `T`-query
+program `p` finds an accepted non-member under `a` with probability at most
+`(T + 1) * (min 1 (D.card * k / m)) ^ k`. -/
+public theorem bfrom_saltedBloom_good_salt_le {Salt X : Type} {k m P T : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Nonempty (Fin m)]
     (D : Finset X) (O : BitFixingOracle (Salt × Fin k × X) (Fin m) P) {a : Salt}
-    (hfa : ∀ u ∈ O.fixed, match u with | (a', _, _) => a' ≠ a)
+    (hfa : ∀ i x, x ∉ D → (a, i, x) ∉ O.fixed)
     (p : ProbOracleComp (fun _ : Salt × Fin k × X => Fin m) X) (hp : p.IsQueryBounded T) :
     Pr[evalAgainstOracle O.toPMF (bloomCheck a D p)] ≤
       (T + 1 : ℝ) * (min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ))) ^ k := by
@@ -545,9 +551,8 @@ public theorem bfrom_saltedBloom_le {Salt X : Type}
         · rw [ite_eq_left ha]
           exact Probability.PMF.toReal_apply_le_one _ _
         · rw [ite_eq_right ha]
-          have hfa : ∀ u ∈ O.fixed, match u with | (a', _, _) => a' ≠ a := by
-            rintro ⟨a', i, x⟩ hu heq
-            exact ha (Finset.mem_image.mpr ⟨(a', i, x), hu, heq⟩)
+          have hfa : ∀ i x, x ∉ D → (a, i, x) ∉ O.fixed := fun i x _ hu =>
+            ha (Finset.mem_image.mpr ⟨(a, i, x), hu, rfl⟩)
           exact bfrom_saltedBloom_good_salt_le D O hfa (B a) (hB a)
     _ = (Fintype.card Salt : ℝ)⁻¹ *
           ((bad.card : ℝ) * 1 + ((Fintype.card Salt : ℝ) - (bad.card : ℝ)) * bound) := by

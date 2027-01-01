@@ -45,12 +45,14 @@ register_result "airom-salted-bloom-filter" where
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) lifting the BF-ROM bound \
-    bfrom_saltedBloom_le into the AI-ROM presampling framework: concrete bounds \
-    airom_saltedBloom_le (1 <= P, arbitrary real slack) and airom_saltedBloom_le_two (standard \
-    regime (S + slack) * (T + (D.card + 1) * k) <= P, arbitrary real slack including \
-    T = k = P = 0), asymptotic Negligible security (negligible_airom_saltedBloom) under eventual \
-    hypotheses on D, k, m, and A with negligible advice-to-salt ratio S / |Salt|, a \
-    zero-query unsalted (Salt = Unit) preprocessing attack (deterministic win when a false \
-    positive exists, and overall probability >= 1 - (1 - 1 / m ^ k) ^ (|X| - D.card) when \
-    |X| <= 2 ^ S and k = 0 or D is nonempty), and a concrete separation on X = BitString 10, \
-    D = {0}, k = 3, m = 8, S = 10, T = 0 (>= 1/2 unsalted vs < 1/4 with Salt = BitString 20)."
+    bfrom_saltedBloom_good_salt_le into the AI-ROM presampling framework via \
+    airom_to_bfrom_search_of_le on the curried oracle Salt -> (Fin k x X -> Fin m) (experiment \
+    query bound T + 1): concrete bounds airom_saltedBloom_le (1 <= P, arbitrary real slack) and \
+    airom_saltedBloom_le_two (standard regime (S + slack) * (T + 1) <= P, arbitrary real slack \
+    including T = k = P = 0), asymptotic Negligible security (negligible_airom_saltedBloom) for \
+    polynomially bounded T under eventual bounds lam <= k and 2 * D.card * k <= m with negligible \
+    advice-to-salt ratio S / |Salt| and eventually T-query adversaries A, a zero-query unsalted \
+    (Salt = Unit) preprocessing attack (deterministic win when a false positive exists, and \
+    overall probability >= 1 - (1 - 1 / m ^ k) ^ (|X| - D.card) when |X| <= 2 ^ S and k = 0 or D \
+    is nonempty), and a concrete separation on X = BitString 10, D = {0}, k = 3, m = 8, S = 10, \
+    T = 0 (>= 1/2 unsalted vs < 1/4 with Salt = BitString 20, P = 14)."
