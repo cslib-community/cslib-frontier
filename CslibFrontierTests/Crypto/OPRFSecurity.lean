@@ -1034,7 +1034,7 @@ private def dleqBatchHashes101 : DLEQHashes 101 (ZMod 101) where
   batchWeight pk idx c d := pk + (idx : ZMod 101) + 3 * c + 5 * d + 1
   challenge pk m z t2 t3 := pk + 2 * m + 3 * z + 5 * t2 + 7 * t3
 
-private def runBatchedDLEQCheck (m : ℕ) (corrupt : Bool) : Bool :=
+private def runBatchedDLEQCheck (m : ℕ) (hm : 0 < m) (corrupt : Bool) : Bool :=
   let g : ZMod 101 := 1
   let sk : ZMod 101 := 17
   let pk : ZMod 101 := sk • g
@@ -1042,18 +1042,23 @@ private def runBatchedDLEQCheck (m : ℕ) (corrupt : Bool) : Bool :=
   let ds : List (ZMod 101) := List.ofFn fun i : Fin m =>
     let base : ZMod 101 := sk * ((i.val + 1 : ℕ) : ZMod 101)
     if corrupt && i.val == 0 then base + 1 else base
-  let stmt : BatchedStatement (ZMod 101) := ⟨pk, cs, ds, by simp [cs, ds]⟩
+  let stmt : BatchedStatement (ZMod 101) := ⟨pk, cs, ds, by simp [cs, ds], by simp [cs, hm]⟩
   let d := dleqBatchHashes101.weights stmt
   let prf := generateProof g dleqBatchHashes101.challenge stmt d sk (23 : ZMod 101)
   verifyProof g dleqBatchHashes101.challenge stmt d prf
 
 -- Compiled runtime `#guard` exercising `@[csimp]` linear-time `DLEQHashes.weights` and
--- `computeComposites` through `generateProof` and `verifyProof` on a `10,000`-element batch
--- (both valid acceptance and corrupted-element rejection) with zero stdout.
+-- `computeComposites` through `generateProof` and `verifyProof` on both the minimal `1`-element
+-- batch (`BatchedStatement.length_pos`) and a `10,000`-element batch (valid acceptance and
+-- corrupted-element rejection) with zero stdout.
 set_option linter.hashCommand false in
-#guard runBatchedDLEQCheck 10000 false == true
+#guard runBatchedDLEQCheck 1 (by decide) false == true
 set_option linter.hashCommand false in
-#guard runBatchedDLEQCheck 10000 true == false
+#guard runBatchedDLEQCheck 1 (by decide) true == false
+set_option linter.hashCommand false in
+#guard runBatchedDLEQCheck 10000 (by decide) false == true
+set_option linter.hashCommand false in
+#guard runBatchedDLEQCheck 10000 (by decide) true == false
 
 end BatchedDLEQRuntime
 
