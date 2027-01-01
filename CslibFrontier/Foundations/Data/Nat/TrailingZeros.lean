@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Cslib Frontier contributors. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Cslib Frontier contributors
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -17,9 +17,10 @@ public import Mathlib.Data.Nat.PadicValNat
 form supports the polynomial-time rule used to select masks in Shoup's construction.
 Hoza's layer weights use the same count.
 
-## Main results
+## Main definitions
 
-* `Cslib.trailingZeros_eq_multiplicity` links the executable count to Mathlib's `multiplicity`.
+* `Cslib.trailingZeros` counts factors of two using `Nat.maxPowDvdDiv`.
+  The lemma `Cslib.trailingZeros_eq_multiplicity` connects it to Mathlib's `multiplicity`.
 -/
 
 public section

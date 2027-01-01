@@ -22,7 +22,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Inpu
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputToTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WorkRuns
 
 /-! # The existing composition machine and its run theorem
 
