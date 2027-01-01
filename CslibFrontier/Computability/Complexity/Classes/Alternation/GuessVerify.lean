@@ -57,6 +57,8 @@ length, regardless of the verifier's output.
   in `AP`.
 * `Cslib.Complexity.mem_ATIME_of_alternation`: a game of `O(t n)` moves with a verifier within time
   `O(t n)` is in `ATIME t`.
+* `Cslib.Complexity.exists_certificateBlockATM`: fixed polynomial-width certificate blocks compile
+  to one alternating machine with a polynomial clock and at most one switch per block boundary.
 
 ## References
 

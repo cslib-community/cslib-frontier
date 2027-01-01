@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import CslibFrontier.Foundations.Data.List.Last
 
 /-!
 # Guessing blocks of certificates on a native alternating machine
@@ -30,6 +29,8 @@ steps, and rewinding from the terminator costs `2 * L + 2` steps.
 * `Turing.MultiTapeATM.certificateBlocks_spec`: given deterministic preparation and verification,
   this machine plays the block game within `tprep + 5 * widths.sum + 3 + tverify` steps on every
   branch.
+* `Turing.MultiTapeATM.certificateBlocks_switchCount_le`: every coin prefix changes owner at most
+  `widths.length - 1` times.
 * `Turing.MultiTapeATM.computableInPolyTime_certificateBlockFrame`: the preparation word for fixed
   polynomial block widths is computable in polynomial time.
 
@@ -39,29 +40,15 @@ not just for accepting transcripts.
 
 ## Switch invariant
 
-For every finite coin word `coins`, let `init := atm.toPTM.toNTM.initCfg input` and let
-`c j := atm.toPTM.stepCoins (coins.take j) init`.
-For `j ≤ coins.length`, a nondecreasing ghost index `phase : ℕ → ℕ` has `phase 0 = 0`,
-`phase j ≤ widths.length - 1`, and
-`atm.universal s = certificateBlockOwner first (phase j)` whenever `c j` has state `some s`.
-The index is not part of the machine state.
+Preparation stays with the first owner; rewind and verification stay with the last scheduled
+owner. Within a block, the first write state can change the owner, but subsequent tag, read, and
+write states keep it. A block can therefore spend at most one entry charge, and spends none if
+it is empty. The block induction reserves one switch per scheduled boundary, even when a
+zero-width block is skipped or the terminator passes directly to the last owner.
 
-In preparation the index is zero. At guess offset `d ≤ 3 * widths.sum`, let `p = (d + 1) / 3`.
-If `p = 0`, retain zero; otherwise use the block containing cell `p - 1`, counting zero-width
-blocks in its index. The write state is the first state assigned the current cell's block;
-the following tag and read retain it. The cell just written is never read again in this scan.
-At the terminator the index is still that of the last written cell (or zero if there was none).
-The terminator step hands off to rewind, where the index becomes `widths.length - 1` and stays
-there through verification and halt. Thus a jump past zero-width blocks can cost at most its
-increase, including a jump to rewind past trailing empty blocks.
-
-To bound `atm.switchCount (atm.universal atm.toPTM.initial) coins init`, charge the change
-at each visited running state to the increase from the preceding index, starting at index zero
-with the initial state's owner. The empty-word equation also inspects the current state: ending
-the coin prefix at the first state of a new owner still counts the switch. Halt has no owner and
-contributes no switch, including on padded coin words. A later rejecting output cannot erase a
-switch already counted. The argument needs only the preparation equation, not acceptance or even
-termination of the verifier.
+The empty-coin equation also inspects the current running state: a prefix ending at the first
+write state of a new owner, or at the rewind handover, already counts the switch. Halt has no
+owner, and neither rejection nor padding after halt affects the switches already counted.
 -/
 
 public section
@@ -81,58 +68,6 @@ def certificateBlockMarkers : Bool → List ℕ → List Bool
   | _, [] => []
   | first, n :: ns => List.replicate n first ++ certificateBlockMarkers (!first) ns
 
-private theorem switchCount_le_of_rankedPrefix {k : ℕ} {S : Type} {input : List Bool}
-    (atm : MultiTapeATM k Bool S) (owner : ℕ → Bool) (coins : List Bool)
-    (c : Cfg k Bool S input) (rank : ℕ → ℕ) (base top : ℕ)
-    (hstart : base ≤ rank 0) (hmono : Monotone rank)
-    (hbound : ∀ j ≤ coins.length, rank j ≤ top)
-    (howner : ∀ j ≤ coins.length, ∀ q,
-      (atm.toPTM.stepCoins (coins.take j) c).state = some q → atm.universal q = owner (rank j)) :
-    atm.switchCount (owner base) coins c ≤ top - base := by
-  have charge (i j : ℕ) (hij : i ≤ j) :
-      (if owner j = owner i then 0 else 1) ≤ j - i := by
-    by_cases h : i = j
-    · subst j
-      simp
-    · have hlt : i < j := lt_of_le_of_ne hij h
-      split <;> omega
-  induction coins generalizing c rank base with
-  | nil =>
-    cases hs : c.state with
-    | none => simp [switchCount, hs]
-    | some q =>
-      have hq := howner 0 (Nat.zero_le _) q (by simpa using hs)
-      have htop := hbound 0 (Nat.zero_le _)
-      simpa only [switchCount, hs, hq] using
-        (charge base (rank 0) hstart).trans (Nat.sub_le_sub_right htop base)
-  | cons b w ih =>
-    cases hs : c.state with
-    | none => simp [switchCount, hs]
-    | some q =>
-      have hq := howner 0 (Nat.zero_le _) q (by simpa using hs)
-      have htop := hbound 0 (Nat.zero_le _)
-      have htail := ih (c := atm.next b c) (rank := fun j => rank (j + 1))
-        (base := rank 0) (hmono (Nat.zero_le _))
-        (fun _ _ hij => hmono (Nat.add_le_add_right hij 1))
-        (fun j hj => hbound (j + 1) (by simpa only [List.length_cons] using Nat.succ_le_succ hj))
-        (fun j hj q' hs' => howner (j + 1)
-          (by simpa only [List.length_cons] using Nat.succ_le_succ hj) q'
-          (by simpa only [List.take_succ_cons, atm.stepCoins_cons] using hs'))
-      simp only [switchCount, hs, hq]
-      have hcharge := charge base (rank 0) hstart
-      omega
-
-private theorem stepCoins_eq_trace {k : ℕ} {S : Type} {input : List Bool}
-    (atm : MultiTapeATM k Bool S) (trace : ℕ → Cfg k Bool S input) (coins : List Bool)
-    (hnext : ∀ j < coins.length, ∀ b, atm.next b (trace j) = trace (j + 1)) :
-    atm.toPTM.stepCoins coins (trace 0) = trace coins.length := by
-  induction coins generalizing trace with
-  | nil => rfl
-  | cons b coins ih =>
-    rw [atm.stepCoins_cons, hnext 0 (by simp) b]
-    exact ih (fun j => trace (j + 1)) fun j hj b' =>
-      hnext (j + 1) (by simpa only [List.length_cons] using Nat.succ_lt_succ hj) b'
-
 section Phases
 
 variable {k : ℕ} {S₁ S₂ : Type} {B : Fin k} {prep : MultiTapeTM k Bool S₁}
@@ -142,6 +77,14 @@ private noncomputable def atFrame (B : Fin k) (verify : MultiTapeTM k Bool S₂)
     (input done todo : List Bool) (state : GuessState) (offset : ℕ) :
     Cfg k Bool (S₁ ⊕ GuessState ⊕ RewindWorkState ⊕ S₂) input :=
   lift S₁ B verify (cfg B (some state) (delimit (done ++ todo) ++ input) (2 * done.length + offset))
+
+private theorem atFrame_state (done todo : List Bool) (s : GuessState) (pos : ℕ) :
+    (atFrame (S₁ := S₁) B verify input done todo s pos).state = some (.inr (.inl s)) := rfl
+
+private theorem markerOwner (s : GuessState) :
+    (guessVerify B prep verify (.markers first last)).universal (.inr (.inl s)) =
+      (match s with | .tag u | .read u | .move u => u) := by
+  cases s <;> rfl
 
 private theorem next_marker_tag (done todo : List Bool) (previous u b : Bool) :
     (guessVerify B prep verify (.markers first last)).next b
@@ -191,279 +134,90 @@ private theorem next_marker_write (done todo : List Bool) (u b : Bool) :
       omega]
   simp only [List.append_assoc, List.singleton_append]
 
-/-- Three coins per marker fill a prefix of the frame and retain its last owner, or the
-incoming owner for an empty prefix. If no markers remain, one more coin enters rewind. -/
-private theorem stepCoins_markerPrefix (markers rest done : List Bool) (previous : Bool)
-    (coins : List Bool) (hlen : coins.length = 3 * markers.length) :
-    let atm := guessVerify B prep verify (.markers first last)
-    let start := atFrame B verify input done (markers ++ rest) (.tag previous) 0
-    ∃ filled : List Bool, filled.length = markers.length ∧
-      atm.toPTM.stepCoins coins start =
-        atFrame B verify input (done ++ filled) rest (.tag (markers.getLastD previous)) 0 ∧
-      (rest = [] → ∀ b : Bool, atm.toPTM.stepCoins (coins ++ [b]) start =
-        lift S₁ B verify (cfg B none (delimit (done ++ filled) ++ input)
-          (2 * (done ++ filled).length))) := by
-  have hscan (ms : List Bool) : ∀ (done : List Bool) (previous : Bool) (coins : List Bool),
-      coins.length = 3 * ms.length →
-      ∃ filled : List Bool, filled.length = ms.length ∧
-        (guessVerify B prep verify (.markers first last)).toPTM.stepCoins coins
-          (atFrame B verify input done (ms ++ rest) (.tag previous) 0) =
-        atFrame B verify input (done ++ filled) rest (.tag (ms.getLastD previous)) 0 := by
-    induction ms with
-    | nil =>
-      intro done previous coins hc
-      obtain rfl : coins = [] := List.length_eq_zero_iff.mp (by simpa using hc)
-      refine ⟨[], rfl, ?_⟩
-      simp only [MultiTapePTM.stepCoins_nil, List.nil_append, List.append_nil, List.getLastD_nil]
-    | cons u ms ih =>
-      intro done previous coins hc
-      rcases coins with _ | ⟨b₁, _ | ⟨b₂, _ | ⟨b, coins⟩⟩⟩ <;>
-        simp only [List.length_cons, List.length_nil] at hc <;> try omega
-      obtain ⟨filled, hlen', hrun⟩ := ih (done ++ [b]) u coins (by omega)
-      refine ⟨b :: filled, by simp only [List.length_cons, hlen'], ?_⟩
-      simpa only [List.cons_append, MultiTapeATM.stepCoins_cons, next_marker_tag,
-        next_marker_read, next_marker_write, List.getLastD_cons,
-        List.append_assoc, List.singleton_append, List.nil_append] using hrun
-  dsimp only
-  obtain ⟨filled, hlen', hrun⟩ := hscan markers done previous coins hlen
-  refine ⟨filled, hlen', hrun, ?_⟩
-  rintro rfl b
-  rw [MultiTapePTM.stepCoins_append, hrun, MultiTapeATM.stepCoins_cons, MultiTapePTM.stepCoins_nil]
-  simpa only [atFrame, List.append_nil, Nat.add_zero] using
-    next_lift_halt (B := B) (prep := prep) (verify := verify) (input := input)
-      (done ++ filled) (markers.getLastD previous) b (.markers first last)
-
-private theorem stepCoins_markers (markers coins : List Bool)
-    (hlen : 3 * markers.length < coins.length) :
-    let atm := guessVerify B prep verify (.markers first last)
-    ∃ filled : List Bool, filled.length = markers.length ∧
-      atm.toPTM.stepCoins (coins.take (3 * markers.length + 1))
-        (atFrame B verify input [] markers (.tag first) 0) =
-        lift S₁ B verify (cfg B none (delimit filled ++ input) (2 * filled.length)) := by
-  dsimp only
-  obtain ⟨filled, hfilled, _, henter⟩ := stepCoins_markerPrefix
-    (B := B) (prep := prep) (verify := verify) (input := input) (first := first) (last := last)
-    markers [] [] first (coins.take (3 * markers.length)) (List.length_take_of_le hlen.le)
-  refine ⟨filled, hfilled, ?_⟩
-  rw [List.take_succ_eq_append_getElem hlen]
-  simpa only [List.append_nil, List.nil_append] using henter rfl coins[3 * markers.length]
-
-private theorem markerScan_owner (markers coins : List Bool)
-    (hlen : coins.length ≤ 3 * markers.length)
-    {q : S₁ ⊕ GuessState ⊕ RewindWorkState ⊕ S₂}
-    (hs : ((guessVerify B prep verify (.markers first last)).toPTM.stepCoins coins
-      (atFrame B verify input [] markers (.tag first) 0)).state = some q) :
-    (guessVerify B prep verify (.markers first last)).universal q =
-      (markers.take ((coins.length + 1) / 3)).getLastD first := by
+private theorem switchCount_rewind (c : Cfg k Bool (RewindWorkState ⊕ S₂) input)
+    (previous : Bool) (coins : List Bool) :
+    (guessVerify B prep verify (.markers first last)).switchCount previous coins
+      ((c.mapState (Option.map .inr)).mapState (Option.map .inr)) ≤
+      if last = previous then 0 else 1 := by
   let atm := guessVerify B prep verify (.markers first last)
-  let i := coins.length / 3
-  have hlo : 3 * i ≤ coins.length := by dsimp [i]; omega
-  have hhi : coins.length < 3 * i + 3 := by dsimp [i]; omega
-  have hi : i ≤ markers.length := by omega
-  obtain ⟨filled, _, hscan, _⟩ := stepCoins_markerPrefix
-    (B := B) (prep := prep) (verify := verify) (input := input) (first := first) (last := last)
-    (markers.take i) (markers.drop i) [] first (coins.take (3 * i))
-    (by rw [List.length_take_of_le hlo, List.length_take_of_le hi])
-  simp only [List.take_append_drop, List.nil_append] at hscan
-  rw [← List.take_append_drop (3 * i) coins, MultiTapePTM.stepCoins_append, hscan] at hs
-  cases htail : coins.drop (3 * i) with
+  let embed (d : Cfg k Bool (RewindWorkState ⊕ S₂) input) :
+      Cfg k Bool (S₁ ⊕ GuessState ⊕ RewindWorkState ⊕ S₂) input :=
+    (d.mapState (Option.map .inr)).mapState (Option.map .inr)
+  change atm.switchCount previous coins (embed c) ≤ _
+  induction coins generalizing c previous with
   | nil =>
-    have hleft : coins.length - 3 * i = 0 := by
-      rw [← List.length_drop, htail, List.length_nil]
-    simp only [htail, MultiTapePTM.stepCoins_nil] at hs
-    change some (.inr (.inl (.tag ((markers.take i).getLastD first)))) = some q at hs
-    cases hs
-    rw [show (coins.length + 1) / 3 = i by omega]
-    rfl
-  | cons b tail =>
-    have hleft : coins.length - 3 * i = tail.length + 1 := by
-      rw [← List.length_drop, htail, List.length_cons]
-    have hi' : i < markers.length := by omega
-    rw [htail, List.drop_eq_getElem_cons hi', MultiTapeATM.stepCoins_cons, next_marker_tag] at hs
-    cases tail with
-    | nil =>
-      rw [MultiTapePTM.stepCoins_nil] at hs
-      change some (.inr (.inl (.read ((markers.take i).getLastD first)))) = some q at hs
-      cases hs
-      rw [show (coins.length + 1) / 3 = i by simp only [List.length_nil] at hleft; omega]
-      rfl
-    | cons b' tail =>
-      simp only [List.length_cons] at hleft
-      obtain rfl : tail = [] := List.length_eq_zero_iff.mp (by omega)
-      rw [MultiTapeATM.stepCoins_cons, next_marker_read, MultiTapePTM.stepCoins_nil] at hs
-      change some (.inr (.inl (.move markers[i]))) = some q at hs
-      cases hs
-      rw [show (coins.length + 1) / 3 = i + 1 by omega,
-        List.take_succ_eq_append_getElem hi', List.getLastD_append]
-      rfl
+    cases hs : c.state with
+    | none => simp [switchCount, embed, Cfg.mapState, hs]
+    | some q => simp [switchCount, embed, Cfg.mapState, hs, atm, guessVerify, ofTMs, isUniversal]
+  | cons b coins ih =>
+    cases hs : c.state with
+    | none => simp [switchCount, embed, Cfg.mapState, hs]
+    | some q =>
+      have hstate : (embed c).state = some (.inr (.inr q)) := by
+        simp only [embed, Cfg.mapState, hs, Option.map_some]
+      have howner : atm.universal (.inr (.inr q)) = last := rfl
+      have hnext : atm.next b (embed c) = embed ((rewindVerify B verify).step c) := by
+        dsimp only [atm, embed]
+        rw [guessVerify, next_ofTMs, machine, step_combine_right, step_combine_right]
+      simpa only [switchCount, hstate, howner, hnext, ↓reduceIte, Nat.add_zero] using
+        Nat.add_le_add_left (ih ((rewindVerify B verify).step c) last)
+          (if last = previous then 0 else 1)
 
-private theorem markerRewind_owner (markers coins : List Bool)
-    (hlen : 3 * markers.length < coins.length)
-    {q : S₁ ⊕ GuessState ⊕ RewindWorkState ⊕ S₂}
-    (hs : ((guessVerify B prep verify (.markers first last)).toPTM.stepCoins coins
-      (atFrame B verify input [] markers (.tag first) 0)).state = some q) :
-    (guessVerify B prep verify (.markers first last)).universal q = last := by
-  let atm := guessVerify B prep verify (.markers first last)
-  let n := 3 * markers.length
-  obtain ⟨filled, _, hstart⟩ := stepCoins_markers
-    (B := B) (prep := prep) (verify := verify) (input := input) (first := first) (last := last)
-    markers coins hlen
-  rw [← List.take_append_drop (n + 1) coins, MultiTapePTM.stepCoins_append, hstart] at hs
-  let c : Cfg k Bool (RewindWorkState ⊕ S₂) input :=
-    cfg B (some (rewindVerify B verify).q₀) (delimit filled ++ input) (2 * filled.length)
-  let trace (j : ℕ) := (machine B prep verify false (.markers first last)).step^[j]
-    ((c.mapState (Option.map .inr)).mapState (Option.map .inr))
-  change (atm.toPTM.stepCoins (coins.drop (n + 1)) (trace 0)).state = some q at hs
-  rw [stepCoins_eq_trace atm trace _ (fun j _ b =>
-    next_iterate_mapState_inr (B := B) (prep := prep) (verify := verify) c j b
-      (.markers first last))] at hs
-  change ((machine B prep verify false (.markers first last)).runFrom
-    ((c.mapState (Option.map .inr)).mapState (Option.map .inr))
-    (coins.drop (n + 1)).length).state = some q at hs
-  rw [machine, runFrom_combine_right, runFrom_combine_right] at hs
-  let suffix := (rewindVerify B verify).runFrom c (coins.drop (n + 1)).length
-  change Option.map Sum.inr (Option.map Sum.inr suffix.state) = some q at hs
-  obtain ⟨mid, hmid, rfl⟩ := Option.map_eq_some_iff.mp hs
-  obtain ⟨s, _, rfl⟩ := Option.map_eq_some_iff.mp hmid
-  rfl
+/-- A block spends at most its entry charge. After its first write, the induction starts with
+the block's own owner, so no additional charge is needed within the block. -/
+private theorem switchCount_markerBlock (r : ℕ) (u : Bool) (todo : List Bool) (budget : ℕ)
+    (hrest : ∀ done previous coins, (guessVerify B prep verify (.markers first last)).switchCount
+      previous coins (atFrame B verify input done todo (.tag previous) 0) ≤
+      (if u = previous then 0 else 1) + budget) :
+    ∀ done previous coins, (guessVerify B prep verify (.markers first last)).switchCount
+      previous coins (atFrame B verify input done (List.replicate r u ++ todo) (.tag previous) 0) ≤
+      (if u = previous then 0 else 1) + budget := by
+  induction r with
+  | zero => simpa only [List.replicate_zero, List.nil_append] using hrest
+  | succ r ih =>
+    intro done previous coins
+    simp only [List.replicate_succ, List.cons_append]
+    rcases coins with _ | ⟨b₁, _ | ⟨b₂, _ | ⟨b, coins⟩⟩⟩
+    · simp [switchCount, atFrame_state, markerOwner]
+    · simp [switchCount, atFrame_state, markerOwner, next_marker_tag]
+    · simpa only [switchCount, atFrame_state, markerOwner, next_marker_tag,
+        next_marker_read, ↓reduceIte, Nat.zero_add] using
+        Nat.le_add_right (if u = previous then 0 else 1) budget
+    · have h := ih (done ++ [b]) u coins
+      simp only [↓reduceIte, Nat.zero_add] at h
+      simpa only [switchCount, atFrame_state, markerOwner, next_marker_tag,
+        next_marker_read, next_marker_write, ↓reduceIte, Nat.zero_add] using
+        Nat.add_le_add_left h (if u = previous then 0 else 1)
 
-private theorem certificateBlockMarkers_prefixRanks (first : Bool) (widths : List ℕ) :
-    let markers := certificateBlockMarkers first widths
-    ∃ rankAt : ℕ → ℕ, rankAt 0 = 0 ∧ Monotone rankAt ∧
-      (∀ j, rankAt j ≤ widths.length - 1) ∧
-      ∀ p ≤ markers.length,
-        (markers.take p).getLastD first = certificateBlockOwner first (rankAt p) := by
-  dsimp only
-  induction widths generalizing first with
+private theorem switchCount_certificateBlocks (widths : List ℕ) (u : Bool)
+    (hLast : last = certificateBlockOwner u (widths.length - 1)) :
+    ∀ done previous coins, (guessVerify B prep verify (.markers first last)).switchCount
+      previous coins (atFrame B verify input done (certificateBlockMarkers u widths)
+        (.tag previous) 0) ≤ (if u = previous then 0 else 1) + (widths.length - 1) := by
+  induction widths generalizing u with
   | nil =>
-    exact ⟨fun _ => 0, rfl, fun _ _ _ => le_rfl, fun _ => Nat.zero_le _, by
-      simp [certificateBlockMarkers, certificateBlockOwner]⟩
-  | cons n ns ih =>
-    let ms := certificateBlockMarkers (!first) ns
-    obtain ⟨tail, _, hmono, hcap, howner⟩ := ih (!first)
-    let rankAt (p : ℕ) := if p ≤ n then 0 else min ns.length (tail (p - n) + 1)
-    refine ⟨rankAt, by simp [rankAt], ?_, ?_, ?_⟩
-    · intro p q hpq
-      by_cases hp : p ≤ n
-      · simp [rankAt, hp]
-      · simp only [rankAt, ite_eq_right hp, ite_eq_right (show ¬ q ≤ n by omega)]
-        exact min_le_min_left _ (Nat.succ_le_succ (hmono (Nat.sub_le_sub_right hpq n)))
-    · intro p
-      change rankAt p ≤ ns.length
-      by_cases hp : p ≤ n
-      · simp [rankAt, hp]
-      · simpa only [rankAt, ite_eq_right hp] using min_le_left ns.length (tail (p - n) + 1)
-    · intro p hp
-      change p ≤ (List.replicate n first ++ ms).length at hp
-      change ((List.replicate n first ++ ms).take p).getLastD first =
-        certificateBlockOwner first (rankAt p)
-      rw [List.take_append, List.length_replicate]
-      by_cases hl : p ≤ n
-      · simp only [List.take_replicate, Nat.min_eq_left hl, Nat.sub_eq_zero_of_le hl,
-          List.take_zero, List.append_nil, rankAt, ite_eq_left hl, certificateBlockOwner]
-        cases p with
-        | zero => rfl
-        | succ p =>
-          rw [List.getLastD_eq_getElem (List.replicate (p + 1) first) first (by simp),
-            List.getElem_replicate]
-      · have hsize : p - n ≤ ms.length := by
-          simp only [List.length_append, List.length_replicate] at hp
-          omega
-        have htake : ms.take (p - n) ≠ [] := by
-          intro he
-          have h := congrArg List.length he
-          simp only [List.length_take_of_le hsize, List.length_nil] at h
-          omega
-        have hns : 0 < ns.length := by
-          cases ns with
-          | nil =>
-            have : ms.length = 0 := rfl
-            omega
-          | cons _ _ => simp
-        have hcap' : tail (p - n) + 1 ≤ ns.length := by
-          have := hcap (p - n)
-          omega
-        rw [List.getLastD_append]
-        simp only [rankAt, ite_eq_right hl, Nat.min_eq_right hcap', certificateBlockOwner]
-        have ht := howner (p - n) hsize
-        rw [List.getLastD_eq_getElem _ _ htake] at ht ⊢
-        exact ht
-
-private theorem certificateBlocks_rankedPrefix (first : Bool) (widths : List ℕ) {tprep : ℕ}
-    (hprep : prep.runFrom (Cfg.init prep.q₀ input) tprep = wordsCfg input none
-      (Function.update (fun _ => []) B (delimit (certificateBlockMarkers first widths) ++ input))
-      []) :
-    let mode := GuessMode.markers first (certificateBlockOwner first (widths.length - 1))
-    let atm := guessVerify B prep verify mode
-    let init := atm.toPTM.toNTM.initCfg input
-    ∃ rank : ℕ → ℕ, rank 0 = 0 ∧ Monotone rank ∧ (∀ j, rank j ≤ widths.length - 1) ∧
-      ∀ (coins : List Bool) (j : ℕ), j ≤ coins.length → ∀ q,
-        (atm.toPTM.stepCoins (coins.take j) init).state = some q →
-        atm.universal q = certificateBlockOwner first (rank j) := by
-  dsimp only
-  let top := widths.length - 1
-  let mode := GuessMode.markers first (certificateBlockOwner first top)
-  let atm := guessVerify B prep verify mode
-  let init := atm.toPTM.toNTM.initCfg input
-  let markers := certificateBlockMarkers first widths
-  obtain ⟨rankAt, hzero, hrankAt_mono, hrankAt_bound, hownerAt⟩ :=
-    certificateBlockMarkers_prefixRanks first widths
-  change ∀ p ≤ markers.length,
-    (markers.take p).getLastD first = certificateBlockOwner first (rankAt p) at hownerAt
-  obtain ⟨u, huLe, hu⟩ := exists_haltsAt (tm := prep) (cfg := Cfg.init prep.q₀ input)
-    (t := tprep) (by rw [hprep]; rfl)
-  obtain ⟨hdet, hstart⟩ := prepare_spec (verify := verify) hu
-    ((hu.runFrom_eq huLe).symm.trans hprep) mode
-  change (machine B prep verify false mode).runFrom init u =
-    atFrame B verify input [] markers (.tag first) 0 at hstart
-  have prepReplay (w : List Bool) (hw : w.length ≤ u) :
-      atm.toPTM.stepCoins w init = (machine B prep verify false mode).runFrom init w.length :=
-    stepCoins_eq_trace atm (fun j => (machine B prep verify false mode).step^[j] init) w
-      fun j hj b => hdet j (hj.trans_le hw) b
-  let rewindAt := u + (3 * markers.length + 1)
-  let rank (j : ℕ) := if rewindAt ≤ j then top else rankAt ((j - u + 1) / 3)
-  have hbound (j : ℕ) : rank j ≤ top := by
-    by_cases hj : rewindAt ≤ j
-    · simp only [rank, ite_eq_left hj, le_refl]
-    · simpa only [rank, ite_eq_right hj] using hrankAt_bound ((j - u + 1) / 3)
-  refine ⟨rank, ?_, ?_, hbound, ?_⟩
-  · have hn : ¬ rewindAt ≤ 0 := by dsimp [rewindAt]; omega
-    simp only [rank, ite_eq_right hn, show (0 - u + 1) / 3 = 0 by omega, hzero]
-  · intro j j' hj
-    by_cases hj' : rewindAt ≤ j'
-    · simpa only [rank, ite_eq_left hj'] using hbound j
-    · simp only [rank, ite_eq_right (show ¬ rewindAt ≤ j by omega), ite_eq_right hj']
-      exact hrankAt_mono (by omega)
-  · intro coins j hj q hq
-    let w := coins.take j
-    have hw : w.length = j := List.length_take_of_le hj
-    change (atm.toPTM.stepCoins w init).state = some q at hq
-    by_cases hbefore : j < u
-    · rw [prepReplay w (by omega), hw] at hq
-      have hrun : (machine B prep verify false mode).runFrom init j =
-          (prep.runFrom (Cfg.init prep.q₀ input) j).mapState
-            (handOver ((guess B false mode).seq (rewindVerify B verify)).q₀) :=
-        hu.runFrom_combine_left (handOver_some _) hbefore.le
-      obtain ⟨s, hs⟩ := Option.ne_none_iff_exists'.mp (hu.not_halted hbefore)
-      simp only [hrun, Cfg.mapState, hs, handOver_some] at hq
-      cases hq
-      change first = certificateBlockOwner first (rank j)
-      simp only [rank, ite_eq_right (show ¬ rewindAt ≤ j by dsimp [rewindAt]; omega),
-        show (j - u + 1) / 3 = 0 by omega, hzero, certificateBlockOwner]
-    · have hplen : (w.take u).length = u := List.length_take_of_le (by omega)
-      have hwlen : (w.drop u).length = j - u := by rw [List.length_drop, hw]
-      rw [← List.take_append_drop u w, MultiTapePTM.stepCoins_append,
-        prepReplay (w.take u) (by omega), hplen, hstart] at hq
-      by_cases hrewind : rewindAt ≤ j
-      · simpa only [rank, ite_eq_left hrewind] using
-          markerRewind_owner markers (w.drop u) (by dsimp [rewindAt] at hrewind; omega) hq
-      · have hscan := markerScan_owner markers (w.drop u)
-          (by dsimp [rewindAt] at hrewind; omega) hq
-        have hseen : (j - u + 1) / 3 ≤ markers.length := by
-          dsimp [rewindAt] at hrewind
-          omega
-        rw [hwlen, hownerAt _ hseen] at hscan
-        simpa only [rank, ite_eq_right hrewind] using hscan
+    have hlast : last = u := hLast
+    intro done previous coins
+    cases coins with
+    | nil => simp [certificateBlockMarkers, switchCount, atFrame_state, markerOwner]
+    | cons b coins =>
+      simp only [certificateBlockMarkers, switchCount, atFrame_state, markerOwner, ↓reduceIte,
+        Nat.zero_add, List.length_nil, Nat.zero_sub, Nat.add_zero, ← hlast]
+      simp only [atFrame, List.append_nil, Nat.add_zero, next_lift_halt]
+      exact switchCount_rewind (B := B) (prep := prep) (first := first) (last := last)
+        (cfg (input := input) B (some (rewindVerify B verify).q₀) (delimit done ++ input)
+          (2 * done.length)) previous coins
+  | cons r rs ih =>
+    simp only [certificateBlockMarkers]
+    apply switchCount_markerBlock (budget := rs.length)
+    cases rs with
+    | nil => exact ih u hLast
+    | cons s ss =>
+      intro done previous coins
+      exact (ih (!u) hLast done previous coins).trans (by
+        change (if !u = previous then 0 else 1) + ss.length ≤
+          (if u = previous then 0 else 1) + (ss.length + 1)
+        split <;> omega)
 
 /-- Every branch of the certificate machine has at most `widths.length - 1` owner changes.
 An empty block may be skipped, and coins after halt do not change the count. -/
@@ -476,17 +230,40 @@ theorem certificateBlocks_switchCount_le (first : Bool) (widths : List ℕ) {tpr
     ∀ coins, atm.switchCount (atm.universal atm.toPTM.initial) coins
       (atm.toPTM.toNTM.initCfg input) ≤ widths.length - 1 := by
   dsimp only
-  let atm := guessVerify B prep verify
-    (.markers first (certificateBlockOwner first (widths.length - 1)))
-  obtain ⟨rank, _, hmono, hbound, howner⟩ :=
-    certificateBlocks_rankedPrefix (verify := verify) first widths hprep
-  intro coins
-  change atm.switchCount (certificateBlockOwner first 0) coins
-    (atm.toPTM.toNTM.initCfg input) ≤ widths.length - 1
-  simpa only [Nat.sub_zero] using
-    switchCount_le_of_rankedPrefix atm (certificateBlockOwner first) coins
-      (atm.toPTM.toNTM.initCfg input) rank 0 (widths.length - 1) (Nat.zero_le _) hmono
-      (fun j _ => hbound j) (howner coins)
+  let last := certificateBlockOwner first (widths.length - 1)
+  let mode := GuessMode.markers first last
+  let atm := guessVerify B prep verify mode
+  let trace (j : ℕ) := (machine B prep verify false mode).step^[j] (atm.toPTM.toNTM.initCfg input)
+  obtain ⟨u, huLe, hu⟩ := exists_haltsAt (tm := prep) (cfg := Cfg.init prep.q₀ input)
+    (t := tprep) (congrArg Cfg.state hprep)
+  obtain ⟨hdet, hstart⟩ := prepare_spec (verify := verify) hu
+    ((hu.runFrom_eq huLe).symm.trans hprep) mode
+  change trace u = atFrame B verify input [] (certificateBlockMarkers first widths) (.tag first) 0
+    at hstart
+  have hbound (m j : ℕ) (coins : List Bool) (hj : j + m = u) :
+      atm.switchCount first coins (trace j) ≤ widths.length - 1 := by
+    induction m generalizing j coins with
+    | zero =>
+      rw [show j = u from hj, hstart]
+      simpa only [↓reduceIte, Nat.zero_add] using
+        switchCount_certificateBlocks (B := B) (prep := prep) (verify := verify) (input := input)
+          (first := first) (last := last) widths first rfl [] first coins
+    | succ m ih =>
+      have hj' : j < u := by omega
+      obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp (hu.not_halted hj')
+      have hrun : trace j = (prep.runFrom (Cfg.init prep.q₀ input) j).mapState
+          (handOver ((guess B false mode).seq (rewindVerify B verify)).q₀) :=
+        hu.runFrom_combine_left (handOver_some _) hj'.le
+      have hs : (trace j).state = some (.inl q) := by
+        simp only [hrun, Cfg.mapState, hq, handOver_some]
+      have ho : atm.universal (.inl q) = first := rfl
+      cases coins with
+      | nil => simp [switchCount, hs, ho]
+      | cons b coins =>
+        have hstep : atm.next b (trace j) = trace (j + 1) := hdet j hj' b
+        simpa only [switchCount, hs, ho, ↓reduceIte, Nat.zero_add, hstep] using
+          ih (j + 1) coins (by omega)
+  exact fun coins => hbound u 0 coins (Nat.zero_add u)
 
 private theorem acceptsWithin_markerBlock (r : ℕ) (u : Bool) (todo : List Bool) (n : ℕ) :
     ∀ (done : List Bool) (previous : Bool),
@@ -508,9 +285,8 @@ private theorem acceptsWithin_markerBlock (r : ℕ) (u : Bool) (todo : List Bool
     simp only [List.replicate_succ, List.cons_append, Nat.succ_ne_zero, ↓reduceIte]
     rw [acceptsWithin_succ_of_next_eq (next_marker_tag _ _ _ _),
       acceptsWithin_succ_of_next_eq (next_marker_read _ _ _ _)]
-    have hs : (atFrame B verify input done (u :: (List.replicate r u ++ todo))
-        (.move u) 1 : Cfg k Bool (S₁ ⊕ GuessState ⊕ RewindWorkState ⊕ S₂) input).state =
-        some (.inr (.inl (.move u))) := rfl
+    have hs := atFrame_state (S₁ := S₁) (B := B) (verify := verify) (input := input)
+      done (u :: (List.replicate r u ++ todo)) (.move u) 1
     have hnext (b : Bool) := ih (done ++ [b]) u
     simp only [ite_self, List.append_assoc, List.singleton_append] at hnext
     cases u
@@ -564,10 +340,29 @@ private theorem acceptsWithin_certificateBlocks (widths : List ℕ) (n : ℕ) :
         ih (done ++ z) (!u) (if r = 0 then previous else u)
     cases u
     · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, alternation_true_cons]
-      exact ⟨fun ⟨z, hz, h⟩ => ⟨z, hz, (hrest z hz).mp h⟩,
-        fun ⟨z, hz, h⟩ => ⟨z, hz, (hrest z hz).mpr h⟩⟩
+      exact exists_congr fun z => and_congr_right (hrest z)
     · simp only [↓reduceIte, Bool.not_true, alternation_false_cons]
-      exact ⟨fun h z hz => (hrest z hz).mp (h z hz), fun h z hz => (hrest z hz).mpr (h z hz)⟩
+      exact forall_congr' fun z => imp_congr_right (hrest z)
+
+private theorem haltsWithin_markers (markers : List Bool) (n : ℕ) (done : List Bool)
+    (previous : Bool)
+    (h : ∀ z : List Bool, z.length = markers.length →
+      (guessVerify B prep verify (.markers first last)).HaltsWithin n
+        (lift S₁ B verify (cfg (input := input) B none (delimit (done ++ z) ++ input)
+          (2 * (done ++ z).length)))) :
+    (guessVerify B prep verify (.markers first last)).HaltsWithin (3 * markers.length + 1 + n)
+      (atFrame B verify input done markers (.tag previous) 0) := by
+  induction markers generalizing done previous with
+  | nil =>
+    rw [show 3 * ([] : List Bool).length + 1 + n = n + 1 from Nat.add_comm 1 n, haltsWithin_succ]
+    simpa only [atFrame, List.append_nil, Nat.add_zero, next_lift_halt, forall_const] using h [] rfl
+  | cons u todo ih =>
+    rw [List.length_cons, show 3 * (todo.length + 1) + 1 + n =
+      (3 * todo.length + 1 + n) + 1 + 1 + 1 by omega]
+    simp only [haltsWithin_succ, next_marker_tag, next_marker_read, forall_const, next_marker_write]
+    exact fun b => ih (done ++ [b]) u fun z hz => by
+      simpa only [List.append_assoc, List.singleton_append] using
+        h (b :: z) (by simp only [List.length_cons, hz])
 
 /-- The prepared marker schedule has exactly as many cells as the eventual certificate. -/
 theorem length_certificateBlockMarkers (first : Bool) (widths : List ℕ) :
@@ -600,34 +395,25 @@ theorem certificateBlocks_spec (first : Bool) (widths : List ℕ) {tprep tverify
   dsimp only
   let mode := GuessMode.markers first (certificateBlockOwner first (widths.length - 1))
   obtain ⟨u, huLe, hu⟩ := exists_haltsAt (tm := prep) (cfg := Cfg.init prep.q₀ input)
-    (t := tprep) (by
-      rw [hprep]
-      rfl)
+    (t := tprep) (congrArg Cfg.state hprep)
   obtain ⟨hdet, hstart⟩ := prepare_spec (verify := verify) hu
     ((hu.runFrom_eq huLe).symm.trans hprep) mode
   change _ = atFrame B verify input [] (certificateBlockMarkers first widths) (.tag first) 0
     at hstart
   refine ⟨u + (3 * widths.sum + 1 + (2 * widths.sum + 2 + tverify)), by omega, ?_, ?_⟩
   · rw [haltsWithin_add_iff_of_next_eq hdet, hstart]
-    intro coins hlen
-    have hpre : 3 * (certificateBlockMarkers first widths).length < coins.length := by
-      rw [length_certificateBlockMarkers]
-      omega
-    obtain ⟨z, hz, hrun⟩ := stepCoins_markers (B := B) (prep := prep)
-      (verify := verify) (input := input) (first := first)
-      (last := certificateBlockOwner first (widths.length - 1))
-      (certificateBlockMarkers first widths) coins hpre
-    rw [length_certificateBlockMarkers] at hz hrun
-    rw [← List.take_append_drop (3 * widths.sum + 1) coins, MultiTapePTM.stepCoins_append, hrun]
-    exact haltsWithin_lift_none (S₁ := S₁) (prep := prep)
-      (two_mul_length_le_length_delimit_append z input) (hverify z hz).1 mode
-      (coins.drop (3 * widths.sum + 1)) (by rw [List.length_drop, hz]; omega)
+    have hguess := haltsWithin_markers (B := B) (prep := prep) (verify := verify) (input := input)
+      (first := first) (last := certificateBlockOwner first (widths.length - 1))
+      (certificateBlockMarkers first widths) (2 * widths.sum + 2 + tverify) [] first
+    rw [length_certificateBlockMarkers] at hguess
+    refine hguess fun z hz => ?_
+    simpa only [List.nil_append, hz] using
+      haltsWithin_lift_none (S₁ := S₁) (prep := prep)
+        (two_mul_length_le_length_delimit_append z input) (hverify z hz).1 mode
   · rw [acceptsWithin_add_iff_of_next_eq hdet, hstart]
     refine (acceptsWithin_certificateBlocks (B := B) (prep := prep) (verify := verify)
       (input := input) (first := first) (last := certificateBlockOwner first (widths.length - 1))
-      widths _ [] first first).trans ?_
-    apply alternation_congr_of_length
-    intro z hz
+      widths _ [] first first).trans (alternation_congr_of_length fun z hz => ?_)
     simpa only [List.nil_append, List.length_nil, zero_add, hz, (hverify z hz).2,
       List.singleton_inj] using
       acceptsWithin_lift_none (S₁ := S₁) (prep := prep)
