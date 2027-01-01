@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID.Event
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
@@ -32,7 +33,8 @@ over `(Salt x K x X -> R)` random oracles:
 * Presampling balance helper (`airom_sqrt_of_exp_le`).
 * `(a, k)`-slice planting and key-hit flagging (`plantOracle`, `toPMF_bind_plantOracle`,
   `flagKeyOracle`, `evalFlag`, `prob_evalFlag_inl`, `evalFlag_true`, `prob_evalFlag_inr`,
-  `abs_plant_step_le`, `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`, `bfrom_slice_avg_le`).
+  `abs_plant_step_le`, `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`,
+  `bfrom_weighted_resample_le`, `bfrom_slice_avg_le`).
 * Unsalted-table hitting, embedding, and expected-image-size helpers (`tableEmb`,
   `prob_uniformOracle_exists_eq`, `expected_image_card_uniformOracle`, `image_card_le_sum_extend`).
 -/
@@ -291,6 +293,19 @@ variable {Salt K X R : Type}
     (H : Salt × K × X → R) (f : X → R) : Salt × K × X → R :=
   fun (a', k', x') => if a' = a ∧ k' = k then f x' else H (a', k', x')
 
+private theorem extend_eq_plantOracle [DecidableEq Salt] [DecidableEq K]
+    (a : Salt) (k : K) (H : Salt × K × X → R) (f : X → R) :
+    Function.extend (fun x : X => (a, k, x)) f H = plantOracle a k H f := by
+  funext ⟨a', k', x'⟩
+  by_cases h : a' = a ∧ k' = k
+  · have hinj : Function.Injective (fun x : X => (a, k, x)) := fun _ _ hx => by simpa using hx
+    simp [plantOracle, h.1, h.2, hinj.extend_apply]
+  · have hnot : ¬ ∃ x : X, (a, k, x) = (a', k', x') := by
+      rintro ⟨_, hx⟩
+      cases hx
+      exact h ⟨rfl, rfl⟩
+    simp [plantOracle, h, Function.extend_apply' _ _ _ hnot]
+
 /-- Re-sampling the unfixed `(a, k)`-slice preserves `O.toPMF`. -/
 public theorem toPMF_bind_plantOracle
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
@@ -299,18 +314,7 @@ public theorem toPMF_bind_plantOracle
     (hfree : ∀ x : X, (a, k, x) ∉ O.fixed) :
     (O.toPMF.bind fun H => (uniformOracle X R).map fun f => plantOracle a k H f) =
       O.toPMF := by
-  have hext (H : Salt × K × X → R) (f : X → R) :
-      Function.extend (fun x : X => (a, k, x)) f H = plantOracle a k H f := by
-    funext ⟨a', k', x'⟩
-    by_cases h : a' = a ∧ k' = k
-    · have hinj : Function.Injective (fun x : X => (a, k, x)) := fun _ _ hx => by simpa using hx
-      simp [plantOracle, h.1, h.2, hinj.extend_apply]
-    · have hnot : ¬ ∃ x : X, (a, k, x) = (a', k', x') := by
-        rintro ⟨_, hx⟩
-        cases hx
-        exact h ⟨rfl, rfl⟩
-      simp [plantOracle, h, Function.extend_apply' _ _ _ hnot]
-  simpa only [PMF.map, Function.comp_def, hext, PMF.bind_pure] using
+  simpa only [PMF.map, Function.comp_def, extend_eq_plantOracle, PMF.bind_pure] using
     O.toPMF_bind_bind_extend (e := fun x : X => (a, k, x))
       (fun _ _ h => by simpa using h) hfree PMF.pure
 
@@ -467,6 +471,22 @@ public theorem sum_evalFlag_le {α : Type} [Fintype K] [DecidableEq Salt] [Decid
         have ihq := ih (H (qa, qk, qx))
         cast_linarith
 
+private theorem sum_toReal_extend_eq {D R X : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype X] [DecidableEq X]
+    {P : ℕ} (O : BitFixingOracle D R P) {e : X → D} (he : Function.Injective e)
+    (hfree : ∀ x : X, e x ∉ O.fixed) (g : (D → R) → ℝ) :
+    ∑ H, (O.toPMF H).toReal * g H =
+      ∑ H, (O.toPMF H).toReal *
+        ∑ f : X → R, (uniformOracle X R f).toReal * g (Function.extend e f H) := by
+  classical
+  have hpmf : (O.toPMF.bind fun H => (uniformOracle X R).map fun f => Function.extend e f H) =
+      O.toPMF := by
+    simpa only [PMF.map, Function.comp_def, PMF.bind_pure] using
+      O.toPMF_bind_bind_extend he hfree PMF.pure
+  conv_lhs => rw [← hpmf]
+  rw [Probability.PMF.sum_bind_mul]
+  exact Finset.sum_congr rfl fun H _ => by rw [Probability.PMF.sum_map_mul]
+
 /-- Expectation invariance under re-sampling an unfixed `(a, k)`-slice of `O.toPMF`. -/
 public theorem sum_toReal_plantOracle_eq
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
@@ -476,97 +496,135 @@ public theorem sum_toReal_plantOracle_eq
     ∑ H, (O.toPMF H).toReal * g H =
       ∑ H, (O.toPMF H).toReal *
         ∑ f : X → R, (uniformOracle X R f).toReal * g (plantOracle a k H f) := by
-  classical
-  conv_lhs => rw [← toPMF_bind_plantOracle O a k hfree]
-  simp only [Probability.PMF.bind_apply_toReal, PMF.map_apply, tsum_fintype]
-  simp_rw [Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun H _ => ?_
-  calc _ = ∑ y, ∑ f : X → R,
-          if y = plantOracle a k H f then
-            (O.toPMF H).toReal * ((uniformOracle X R f).toReal * g y)
-          else 0 := Finset.sum_congr rfl fun y _ => by
-        rw [ENNReal.toReal_sum fun f _ => by
-          split_ifs
-          · exact PMF.apply_ne_top _ _
-          · exact ENNReal.zero_ne_top, Finset.mul_sum, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun f _ => by split_ifs <;> simp [mul_assoc]
-    _ = _ := by
-        rw [Finset.sum_comm, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun f _ => ?_
-        rw [Finset.sum_eq_single (plantOracle a k H f)]
-        · simp
-        · intro y _ hy
-          simp [hy]
-        · intro h
-          exact absurd (Finset.mem_univ _) h
+  simpa only [extend_eq_plantOracle] using
+    sum_toReal_extend_eq O (e := fun x : X => (a, k, x)) (fun _ _ h => by simpa using h) hfree g
 
-private theorem bfrom_slice_term_le
-    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
-    [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R]
-    {P : ℕ} (O : BitFixingOracle (Salt × K × X) R P)
-    (realRun : Salt → K → (Salt × K × X → R) → ℝ)
-    (blindRun : Salt → (Salt × K × X → R) → (X → R) → ℝ)
-    (hitRun : Salt → K → (Salt × K × X → R) → (X → R) → ℝ)
-    (idealRun : Salt → (Salt × K × X → R) → ℝ)
-    (hreal : ∀ a k H, 0 ≤ realRun a k H ∧ realRun a k H ≤ 1)
-    (hideal : ∀ a H, 0 ≤ idealRun a H ∧ idealRun a H ≤ 1) {err : ℝ}
-    (hstep : ∀ a k H f,
-      |realRun a k (plantOracle a k H f) - blindRun a H f| ≤ hitRun a k H f)
-    (hblind : ∀ a H,
-      |(∑ f : X → R, (uniformOracle X R f).toReal * blindRun a H f) - idealRun a H| ≤ err)
-    (a : Salt) (k : K) :
-    |∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
-      (if k ∈ (O.fixed.filter fun x => x.1 = a).image fun x => x.2.1 then (1 : ℝ) else 0) +
-        (∑ H, (O.toPMF H).toReal * ∑ f, (uniformOracle X R f).toReal * hitRun a k H f) + err := by
-  by_cases hk : k ∈ (O.fixed.filter fun x => x.1 = a).image fun x => x.2.1
-  · rw [ite_eq_left hk]
-    have h1 : |∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤ 1 :=
-      (Finset.abs_sum_le_sum_abs _ _).trans <| (Finset.sum_le_sum fun H _ => by
-        rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        exact mul_le_of_le_one_right ENNReal.toReal_nonneg
-          (abs_sub_le_iff.mpr ⟨by linarith [(hreal a k H).2, (hideal a H).1],
-            by linarith [(hreal a k H).1, (hideal a H).2]⟩)).trans_eq
-        (Probability.PMF.sum_toReal O.toPMF)
+private theorem weighted_resample_term_le {D R X : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype X] [DecidableEq X]
+    {P : ℕ} (O : BitFixingOracle D R P) {e : X → D} (he : Function.Injective e)
+    (realRun : (D → R) → ℝ) (blindRun hitRun : (D → R) → (X → R) → ℝ) (idealRun : (D → R) → ℝ)
+    (hreal : ∀ H, 0 ≤ realRun H ∧ realRun H ≤ 1)
+    (hideal : ∀ H, 0 ≤ idealRun H ∧ idealRun H ≤ 1) {err : ℝ} (herr : 0 ≤ err)
+    (hstep : ∀ H f, |realRun (Function.extend e f H) - blindRun H f| ≤ hitRun H f)
+    (hblind : ∀ H,
+      |(∑ f : X → R, (uniformOracle X R f).toReal * blindRun H f) - idealRun H| ≤ err)
+    (bad : Prop) [Decidable bad] (hfree : ¬ bad → ∀ x : X, e x ∉ O.fixed) :
+    |∑ H, (O.toPMF H).toReal * (realRun H - idealRun H)| ≤
+      (if bad then (1 : ℝ) else 0) +
+        (∑ H, (O.toPMF H).toReal * ∑ f : X → R, (uniformOracle X R f).toReal * hitRun H f) +
+        err := by
+  by_cases hbad : bad
+  · rw [ite_eq_left hbad]
+    have h1 : |∑ H, (O.toPMF H).toReal * (realRun H - idealRun H)| ≤ 1 :=
+      (Finset.abs_sum_le_sum_abs _ _).trans <|
+        (Finset.sum_congr rfl fun H _ => by
+          rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]).trans_le <|
+        Probability.PMF.sum_mul_le O.toPMF _ 1 fun H =>
+          abs_sub_le_iff.mpr ⟨by linarith [(hreal H).2, (hideal H).1],
+            by linarith [(hreal H).1, (hideal H).2]⟩
     have hnn : 0 ≤ ∑ H, (O.toPMF H).toReal *
-        ∑ f, (uniformOracle X R f).toReal * hitRun a k H f :=
+        ∑ f : X → R, (uniformOracle X R f).toReal * hitRun H f :=
       Finset.sum_nonneg fun H _ => mul_nonneg ENNReal.toReal_nonneg
         (Finset.sum_nonneg fun f _ => mul_nonneg ENNReal.toReal_nonneg
-          ((abs_nonneg _).trans (hstep a k H f)))
-    have herr : 0 ≤ err := (abs_nonneg _).trans
-      (hblind a (fun _ => Classical.choice ‹Nonempty R›))
+          ((abs_nonneg _).trans (hstep H f)))
     linarith
-  · rw [ite_eq_right hk, zero_add]
-    have hrew := sum_toReal_plantOracle_eq O a k
-      (fun x hx => hk (Finset.mem_image.mpr ⟨(a, k, x), Finset.mem_filter.mpr ⟨hx, rfl⟩, rfl⟩))
-      (realRun a k)
-    rw [show ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H) =
-        ∑ H, (O.toPMF H).toReal *
-          ((∑ f, (uniformOracle X R f).toReal * realRun a k (plantOracle a k H f)) -
-            idealRun a H) by simp_rw [mul_sub, Finset.sum_sub_distrib, hrew]]
-    have hH (H : Salt × K × X → R) :
-        |(∑ f, (uniformOracle X R f).toReal * realRun a k (plantOracle a k H f)) -
-          idealRun a H| ≤
-          (∑ f, (uniformOracle X R f).toReal * hitRun a k H f) + err := by
-      refine (abs_sub_le _ (∑ f, (uniformOracle X R f).toReal * blindRun a H f) _).trans
-        (add_le_add ?_ (hblind a H))
+  · rw [ite_eq_right hbad, zero_add]
+    have hrew : ∑ H, (O.toPMF H).toReal * (realRun H - idealRun H) = ∑ H, (O.toPMF H).toReal *
+        ((∑ f, (uniformOracle X R f).toReal * realRun (Function.extend e f H)) - idealRun H) := by
+      simp_rw [mul_sub, Finset.sum_sub_distrib, sum_toReal_extend_eq O he (hfree hbad) realRun]
+    have hH (H : D → R) :
+        |(∑ f, (uniformOracle X R f).toReal * realRun (Function.extend e f H)) - idealRun H| ≤
+          (∑ f, (uniformOracle X R f).toReal * hitRun H f) + err := by
+      refine (abs_sub_le _ (∑ f, (uniformOracle X R f).toReal * blindRun H f) _).trans
+        (add_le_add ?_ (hblind H))
       rw [← Finset.sum_sub_distrib]
       exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun f _ => by
         rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        exact mul_le_mul_of_nonneg_left (hstep a k H f) ENNReal.toReal_nonneg)
-    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-    calc ∑ H, |(O.toPMF H).toReal *
-            ((∑ f, (uniformOracle X R f).toReal * realRun a k (plantOracle a k H f)) -
-              idealRun a H)|
-        ≤ ∑ H, (O.toPMF H).toReal *
-            ((∑ f, (uniformOracle X R f).toReal * hitRun a k H f) + err) :=
-          Finset.sum_le_sum fun H _ => by
-            rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-            exact mul_le_mul_of_nonneg_left (hH H) ENNReal.toReal_nonneg
-      _ = (∑ H, (O.toPMF H).toReal * ∑ f, (uniformOracle X R f).toReal * hitRun a k H f) +
-            err := by
+        exact mul_le_mul_of_nonneg_left (hstep H f) ENNReal.toReal_nonneg)
+    rw [hrew]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans <|
+      (Finset.sum_le_sum (g := fun H => (O.toPMF H).toReal *
+          ((∑ f, (uniformOracle X R f).toReal * hitRun H f) + err)) fun H _ => by
+        rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+        exact mul_le_mul_of_nonneg_left (hH H) ENNReal.toReal_nonneg).trans_eq ?_
+    simp_rw [mul_add, Finset.sum_add_distrib]
+    rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul]
+
+/-- Average `BF-ROM` bound for resampling an injection-indexed slice weighted by `w : PMF K`,
+allowing a blind-simulation error `err`. -/
+public theorem bfrom_weighted_resample_le {Salt K X D R : Type}
+    [Fintype Salt] [Nonempty Salt] [Fintype K]
+    [Fintype X] [DecidableEq X] [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    {P : ℕ} (O : BitFixingOracle D R P) (w : PMF K) {wmax : ℝ}
+    (hwmax : ∀ k : K, (w k).toReal ≤ wmax)
+    (e : Salt → K → X → D) (he : ∀ a k, Function.Injective (e a k))
+    (bad : Salt → Finset K)
+    (hfree : ∀ a k, k ∉ bad a → ∀ x : X, e a k x ∉ O.fixed)
+    (hbad_sum : ∑ a : Salt, (bad a).card ≤ P)
+    (realRun : Salt → K → (D → R) → ℝ) (blindRun : Salt → (D → R) → (X → R) → ℝ)
+    (hitRun : Salt → K → (D → R) → (X → R) → ℝ) (idealRun : Salt → (D → R) → ℝ)
+    (hreal : ∀ a k H, 0 ≤ realRun a k H ∧ realRun a k H ≤ 1)
+    (hideal : ∀ a H, 0 ≤ idealRun a H ∧ idealRun a H ≤ 1) {budget err : ℝ}
+    (hstep : ∀ a k H f, |realRun a k (Function.extend (e a k) f H) - blindRun a H f| ≤
+      hitRun a k H f)
+    (hblind : ∀ a H,
+      |(∑ f : X → R, (uniformOracle X R f).toReal * blindRun a H f) - idealRun a H| ≤ err)
+    (hhit : ∀ a H f, ∑ k : K, hitRun a k H f ≤ budget) :
+    |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ k : K, (w k).toReal *
+        ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
+      (P : ℝ) * wmax / (Fintype.card Salt : ℝ) + budget * wmax + err := by
+  classical
+  have hSalt : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
+  obtain ⟨k₀, _⟩ := w.support_nonempty
+  have hwmax_nn : 0 ≤ wmax := ENNReal.toReal_nonneg.trans (hwmax k₀)
+  have herr : 0 ≤ err := (abs_nonneg _).trans
+    (hblind (Classical.choice ‹Nonempty Salt›) (fun _ => Classical.choice ‹Nonempty R›))
+  have havg (a : Salt) :
+      |∑ k : K, (w k).toReal * ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
+        ((bad a).card : ℝ) * wmax + budget * wmax + err := by
+    let hitE (k : K) : ℝ :=
+      ∑ H, (O.toPMF H).toReal * ∑ f : X → R, (uniformOracle X R f).toReal * hitRun a k H f
+    have hhit_nn (k : K) : 0 ≤ hitE k := Finset.sum_nonneg fun H _ =>
+      mul_nonneg ENNReal.toReal_nonneg (Finset.sum_nonneg fun f _ =>
+        mul_nonneg ENNReal.toReal_nonneg ((abs_nonneg _).trans (hstep a k H f)))
+    have hhit_sum : ∑ k : K, hitE k ≤ budget := by
+      dsimp only [hitE]
+      rw [Finset.sum_comm]
+      refine (Finset.sum_congr rfl fun H _ => (Finset.mul_sum _ _ _).symm).trans_le ?_
+      refine Probability.PMF.sum_mul_le O.toPMF _ budget fun H => ?_
+      rw [Finset.sum_comm]
+      exact (Finset.sum_congr rfl fun f _ => (Finset.mul_sum _ _ _).symm).trans_le
+        (Probability.PMF.sum_mul_le (uniformOracle X R) _ budget fun f => hhit a H f)
+    have hstep1 :
+        |∑ k : K, (w k).toReal * ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
+          ∑ k : K, (w k).toReal * ((if k ∈ bad a then (1 : ℝ) else 0) + hitE k + err) :=
+      (Finset.abs_sum_le_sum_abs _ _).trans <| Finset.sum_le_sum fun k _ => by
+        rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+        exact mul_le_mul_of_nonneg_left (weighted_resample_term_le O (he a k) (realRun a k)
+          (blindRun a) (hitRun a k) (idealRun a) (hreal a k) (hideal a) herr (hstep a k)
+          (hblind a) (k ∈ bad a) (hfree a k)) ENNReal.toReal_nonneg
+    calc _ ≤ (∑ k : K, (w k).toReal * ((if k ∈ bad a then (1 : ℝ) else 0) + hitE k)) + err := by
+          refine hstep1.trans_eq ?_
           simp_rw [mul_add, Finset.sum_add_distrib]
-          rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul]
+          rw [← Finset.sum_mul, Probability.PMF.sum_toReal w, one_mul]
+      _ ≤ (∑ k : K, wmax * ((if k ∈ bad a then (1 : ℝ) else 0) + hitE k)) + err :=
+          add_le_add_left (Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (hwmax k)
+            (add_nonneg (by split_ifs <;> norm_num) (hhit_nn k))) err
+      _ = wmax * (((bad a).card : ℝ) + ∑ k : K, hitE k) + err := by
+          rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter,
+            Finset.sum_const, nsmul_eq_mul, mul_one]
+      _ ≤ ((bad a).card : ℝ) * wmax + budget * wmax + err := by nlinarith
+  rw [abs_mul, abs_of_nonneg (by positivity)]
+  refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
+    (Finset.sum_le_sum fun a _ => havg a)) (by positivity)).trans ?_
+  have hbad_r : ∑ a : Salt, ((bad a).card : ℝ) ≤ (P : ℝ) := by exact_mod_cast hbad_sum
+  calc (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (((bad a).card : ℝ) * wmax + budget * wmax + err)
+      = (∑ a : Salt, ((bad a).card : ℝ)) * wmax / (Fintype.card Salt : ℝ) +
+          budget * wmax + err := by
+        simp_rw [Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ,
+          nsmul_eq_mul]
+        field_simp [hSalt.ne']
+    _ ≤ (P : ℝ) * wmax / (Fintype.card Salt : ℝ) + budget * wmax + err := by gcongr
 
 /-- Average `BF-ROM` bound via slice planting, key-hit budgeting, and blind simulation. -/
 public theorem bfrom_slice_avg_le
@@ -589,46 +647,32 @@ public theorem bfrom_slice_avg_le
         ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         budget / (Fintype.card K : ℝ) + err := by
-  have hK : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-  have hSalt : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
   have hbad_sum : ∑ a : Salt, ((O.fixed.filter fun x => x.1 = a).image fun x => x.2.1).card ≤ P :=
     (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
       (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm |>.trans O.card_le
-  have havg (a : Salt) :
-      |(Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
-        (((O.fixed.filter fun x => x.1 = a).image fun x => x.2.1).card : ℝ) /
-          (Fintype.card K : ℝ) + budget / (Fintype.card K : ℝ) + err := by
-    rw [abs_mul, abs_of_nonneg (by positivity)]
-    have hhit_sum : ∑ k : K, ∑ H, (O.toPMF H).toReal *
-        ∑ f, (uniformOracle X R f).toReal * hitRun a k H f ≤ budget := by
-      rw [Finset.sum_comm]
-      have hH (H : Salt × K × X → R) :
-          ∑ k : K, (O.toPMF H).toReal * ∑ f, (uniformOracle X R f).toReal * hitRun a k H f ≤
-            (O.toPMF H).toReal * budget := by
-        rw [← Finset.mul_sum, Finset.sum_comm]
-        refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        refine (Finset.sum_le_sum fun f _ => ?_).trans_eq
-          (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle X R), one_mul])
-        rw [← Finset.mul_sum]
-        exact mul_le_mul_of_nonneg_left (hhit a H f) ENNReal.toReal_nonneg
-      exact (Finset.sum_le_sum fun H _ => hH H).trans_eq
-        (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul])
-    refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-      (Finset.sum_le_sum fun k _ =>
-        bfrom_slice_term_le O realRun blindRun hitRun idealRun hreal hideal hstep hblind a k))
-      (by positivity)).trans ?_
-    simp only [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-      Finset.card_univ, nsmul_eq_mul, mul_one, mul_add, inv_mul_cancel_left₀ hK.ne',
-      inv_mul_eq_div]
-    gcongr
-  rw [abs_mul, abs_of_nonneg (by positivity)]
-  refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-    (Finset.sum_le_sum fun a _ => havg a)) (by positivity)).trans ?_
-  simp only [Finset.sum_add_distrib, ← Finset.sum_div, Finset.sum_const, Finset.card_univ,
-    nsmul_eq_mul, mul_add, inv_mul_cancel_left₀ hSalt.ne', mul_div_assoc', inv_mul_eq_div, div_div]
-  gcongr
-  exact_mod_cast hbad_sum
+  have hrew : (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
+        ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H) =
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ k : K, (PMF.uniformOfFintype K k).toReal *
+        ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H) := by
+    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
+  rw [hrew]
+  let bad : Salt → Finset K := fun a => (O.fixed.filter fun x => x.1 = a).image fun x => x.2.1
+  have hbound : |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ k : K,
+        (PMF.uniformOfFintype K k).toReal *
+          ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| ≤
+      (P : ℝ) * (Fintype.card K : ℝ)⁻¹ / (Fintype.card Salt : ℝ) +
+        budget * (Fintype.card K : ℝ)⁻¹ + err :=
+    bfrom_weighted_resample_le O (PMF.uniformOfFintype K)
+      (wmax := (Fintype.card K : ℝ)⁻¹)
+      (fun k => by rw [Probability.PMF.uniformOfFintype_apply_toReal])
+      (fun a k x => (a, k, x)) (fun _ _ _ _ h => by simpa using h)
+      bad
+      (fun a k hk x hx =>
+        hk (Finset.mem_image.mpr ⟨(a, k, x), Finset.mem_filter.mpr ⟨hx, rfl⟩, rfl⟩))
+      hbad_sum realRun blindRun hitRun idealRun hreal hideal
+      (fun a k H f => by simpa only [extend_eq_plantOracle] using hstep a k H f)
+      hblind hhit
+  exact hbound.trans_eq (by ring)
 
 end SliceEngine
 

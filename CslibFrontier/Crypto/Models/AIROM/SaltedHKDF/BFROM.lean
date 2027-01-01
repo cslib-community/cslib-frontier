@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Defs
-import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Coupling
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 
@@ -19,8 +20,8 @@ import Mathlib.Tactic.Linarith
 
 This module proves the two-hop concrete `(P, T)`-`BF-ROM` distinguishing bounds for the salted
 two-stage Extract-then-Expand HKDF defined in `CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Defs`,
-instantiating the weighted slice-resampling and predicate-hit coupling engine from
-`CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Coupling`:
+reusing `bfrom_weighted_resample_le` from `CslibFrontier.Crypto.Models.AIROM.SaltedSlice` and the
+sticky-flag handler lemmas from `CslibFrontier.Languages.Probabilistic.Oracle.Latch`:
 
 * Hop 1 (Extract): replacing `prk = H (a, Sum.inl ikm)` (for `ikm <- ikmDist` with pointwise
   probability at most `pmax`) by a uniform `prk : Key` incurs advantage at most
@@ -95,42 +96,90 @@ private theorem sum_uniform_unit_eq {Key : Type} [Fintype Key] [Nonempty Key] (g
   refine Fintype.sum_equiv e _ _ fun f => ?_
   simp [uniformOracle, e]
 
-private theorem sum_uniform_expand_eq {Info Key : Type} {L : ℕ}
-    [Fintype Info] [DecidableEq Info] [Fintype Key] [Nonempty Key]
-    (info : Info) (g : (Fin L → Key) → ℝ) :
-    ∑ f : Info × Fin L → Key, (uniformOracle (Info × Fin L) Key f).toReal *
-        g (fun i => f (info, i)) =
-      (Fintype.card (Fin L → Key) : ℝ)⁻¹ * ∑ okm : Fin L → Key, g okm := by
-  classical
-  let e : Fin L ↪ Info × Fin L := ⟨fun i => (info, i), fun _ _ h => by simpa using h⟩
-  have hmap : (uniformOracle (Info × Fin L) Key).map (fun f i => f (e i)) =
-      PMF.uniformOfFintype (Fin L → Key) :=
-    Probability.PMF.uniformOfFintype_pi_map_comp_embedding e
-  rw [show (Fintype.card (Fin L → Key) : ℝ)⁻¹ * ∑ okm, g okm =
-      ∑ okm, (PMF.uniformOfFintype (Fin L → Key) okm).toReal * g okm by
-    rw [← div_eq_inv_mul, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div], ← hmap]
-  simp only [PMF.map_apply, tsum_fintype]
-  symm
-  trans ∑ okm : Fin L → Key, ∑ f : Info × Fin L → Key,
-      if okm = fun i => f (e i) then (uniformOracle (Info × Fin L) Key f).toReal * g okm else 0
-  · refine Finset.sum_congr rfl fun okm _ => ?_
-    rw [ENNReal.toReal_sum fun f _ => by
-      split_ifs
-      · exact PMF.apply_ne_top _ _
-      · exact ENNReal.zero_ne_top, Finset.sum_mul]
-    exact Finset.sum_congr rfl fun f _ => by
-      by_cases h : okm = fun i => f (e i)
-      · simp [h]
-      · simp [h]
-  · rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun f _ => ?_
-    rw [Finset.sum_eq_single (fun i => f (e i))]
-    · rw [ite_eq_left rfl]
-      rfl
-    · intro okm _ hne
-      rw [ite_eq_right hne]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
+private noncomputable def predHitProb {D R : Type}
+    (H : D → R) (pred : D → Bool)
+    (p : ProbOracleComp (fun _ : D => R) Bool) : ℝ :=
+  ((ProbOracleComp.runWith
+    (OracleComp.latchHandler (fun q => PMF.pure (H q)) (fun q _ => pred q)) p
+    false).toOuterMeasure {x | x.2 = true}).toReal
+
+private theorem abs_run_agree_sub_le {D R : Type} (H₁ H₂ : D → R) (pred : D → Bool)
+    (hagree : ∀ q, pred q = false → H₁ q = H₂ q)
+    (p : ProbOracleComp (fun _ : D => R) Bool) :
+    |Pr[p.run fun x => pure (H₁ x)] - Pr[p.run fun x => pure (H₂ x)]| ≤
+      predHitProb H₂ pred p := by
+  have hiub := ProbOracleComp.identicalUntilBad_latchHandler
+    (fun q => PMF.pure (H₁ q)) (fun q => PMF.pure (H₂ q)) (fun q _ => pred q)
+    fun q _ hq => by rw [hagree q hq]
+  have hdiff := hiub.abs_sub_le p false (fun x => PMF.pure x.1) true
+  have hfst (K : D → R) :
+      ((ProbOracleComp.runWith
+          (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => pred q)) p
+          false).bind fun x => PMF.pure x.1) = ProbComp.eval (p.run fun q => pure (K q)) := by
+    rw [show ((ProbOracleComp.runWith
+          (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => pred q)) p
+          false).bind fun x => PMF.pure x.1) =
+        (ProbOracleComp.runWith
+          (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => pred q)) p
+          false).map Prod.fst from rfl,
+      runWith_latchHandler_map_fst, eval_run]
+    simp [OracleComp.interpret]
+  rw [hfst, hfst, hiub.bad_eq p false] at hdiff
+  exact hdiff
+
+private theorem sum_predHitProb_le {D R K : Type} [Fintype K] [DecidableEq K]
+    (H : D → R) (proj : D → Option K)
+    {p : ProbOracleComp (fun _ : D => R) Bool} {T : ℕ} (hp : p.IsQueryBounded T) :
+    ∑ k : K, predHitProb H (fun q => decide (proj q = some k)) p ≤ (T : ℝ) := by
+  let O : D → ProbComp R := fun q => pure (H q)
+  let μ := ProbComp.eval (p.runLog O)
+  let hitKeys (z : Bool × List (D × R)) : Finset K := (z.2.filterMap fun e => proj e.1).toFinset
+  have hterm (k : K) :
+      (ProbOracleComp.runWith
+        (OracleComp.latchHandler (fun q => PMF.pure (H q))
+          (fun q _ => decide (proj q = some k))) p false).toOuterMeasure {x | x.2 = true} =
+        ∑' z, μ z * if k ∈ hitKeys z then 1 else 0 := by
+    have hlog := runWith_latchHandler_eq_eval_runLog O (fun q _ => decide (proj q = some k)) p
+    simp only [O, ProbComp.eval_pure] at hlog
+    rw [hlog, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    refine tsum_congr fun z => ?_
+    have hiff : z ∈ (fun x : Bool × List (D × R) =>
+        (x.1, x.2.any fun e => decide (proj e.1 = some k))) ⁻¹' {x | x.2 = true} ↔
+        k ∈ hitKeys z := by
+      simp [hitKeys, List.any_eq_true]
+    by_cases hk : k ∈ hitKeys z
+    · rw [Set.indicator_of_mem (hiff.mpr hk), ite_eq_left hk, mul_one]
+    · rw [Set.indicator_of_notMem (mt hiff.mp hk), ite_eq_right hk, mul_zero]
+  have hsum_enn : ∑ k : K,
+      (ProbOracleComp.runWith
+        (OracleComp.latchHandler (fun q => PMF.pure (H q))
+          (fun q _ => decide (proj q = some k))) p false).toOuterMeasure {x | x.2 = true} ≤
+      (T : ℝ≥0∞) := by
+    simp_rw [hterm]
+    rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+    calc ∑' z, ∑ k : K, μ z * (if k ∈ hitKeys z then (1 : ℝ≥0∞) else 0)
+        = ∑' z, μ z * ((hitKeys z).card : ℝ≥0∞) :=
+          tsum_congr fun z => by
+            rw [← Finset.mul_sum, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
+              nsmul_eq_mul, mul_one]
+      _ ≤ ∑' z, μ z * (T : ℝ≥0∞) :=
+          tsum_le_tsum fun z => by
+            by_cases hz : z ∈ μ.support
+            · gcongr
+              exact_mod_cast (List.toFinset_card_le _).trans
+                ((List.length_filterMap_le _ _).trans (hp.length_runLog_le O z hz))
+            · simp [(μ.apply_eq_zero_iff z).mpr hz]
+      _ = (T : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+  have hfin (k : K) :
+      (ProbOracleComp.runWith
+        (OracleComp.latchHandler (fun q => PMF.pure (H q))
+          (fun q _ => decide (proj q = some k))) p false).toOuterMeasure {x | x.2 = true} ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top <| by
+      rw [PMF.toOuterMeasure_apply]
+      exact (tsum_le_tsum fun z => Set.indicator_le_self _ _ z).trans_eq (PMF.tsum_coe _)
+  simp_rw [predHitProb]
+  rw [← ENNReal.toReal_sum fun k _ => hfin k]
+  exact ENNReal.toReal_le_of_le_ofReal (Nat.cast_nonneg T) (by simpa using hsum_enn)
 
 private theorem card_fiber_biUnion_le {Salt K X R : Type} {P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [DecidableEq K]
@@ -224,49 +273,9 @@ private def expandBad {Salt IKM Info Key : Type} {L P : ℕ}
     | some prk => {prk}
     | none => ∅
 
-private def isExtractCoord {Salt IKM Info Key : Type} {L : ℕ}
-    [DecidableEq Salt] [DecidableEq IKM] [DecidableEq Info] [DecidableEq Key]
-    (a : Salt) (ikm : IKM) (q : SaltedHKDFDomain Salt IKM Info Key L) : Bool :=
-  decide (q = (a, Sum.inl ikm))
-
-private def isExpandSlice {Salt IKM Info Key : Type} {L : ℕ}
-    [DecidableEq Salt] [DecidableEq Key]
-    (a : Salt) (prk : Key) (q : SaltedHKDFDomain Salt IKM Info Key L) : Bool :=
-  match q with
-  | (a', Sum.inr (prk', _, _)) => decide (a' = a ∧ prk' = prk)
-  | _ => false
-
-private theorem sum_isExtractCoord_le {Salt IKM Info Key : Type} {L : ℕ}
-    [Fintype IKM] [DecidableEq Salt] [DecidableEq IKM] [DecidableEq Info] [DecidableEq Key]
-    (a : Salt) (q : SaltedHKDFDomain Salt IKM Info Key L) :
-    ∑ ikm : IKM, (if isExtractCoord a ikm q then (1 : ℝ) else 0) ≤ 1 := by
-  rcases q with ⟨a', ikm' | _⟩
-  · by_cases ha : a' = a
-    · subst ha
-      rw [Finset.sum_eq_single ikm']
-      · simp [isExtractCoord]
-      · intro k _ hk
-        simp [isExtractCoord, hk.symm]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    · simp [isExtractCoord, ha]
-  · simp [isExtractCoord]
-
-private theorem sum_isExpandSlice_le {Salt IKM Info Key : Type} {L : ℕ}
-    [Fintype Key] [DecidableEq Salt] [DecidableEq Key]
-    (a : Salt) (q : SaltedHKDFDomain Salt IKM Info Key L) :
-    ∑ prk : Key, (if isExpandSlice a prk q then (1 : ℝ) else 0) ≤ 1 := by
-  rcases q with ⟨a', _ | ⟨prk', _, _⟩⟩
-  · simp [isExpandSlice]
-  · by_cases ha : a' = a
-    · subst ha
-      rw [Finset.sum_eq_single prk']
-      · simp [isExpandSlice]
-      · intro k _ hk
-        simp [isExpandSlice, hk.symm]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    · simp [isExpandSlice, ha]
+private def liftProj {Salt X K : Type} [DecidableEq Salt]
+    (a : Salt) (proj : X → Option K) (q : Salt × X) : Option K :=
+  if q.1 = a then proj q.2 else none
 
 end Helpers
 
@@ -323,7 +332,8 @@ public theorem bfrom_saltedHkdf_extract_le
       |Pr[(B (a, hkdfDerive a (Function.extend (e a ikm) f H) ikm info)).run
             fun x => pure (Function.extend (e a ikm) f H x)] -
           Pr[(B (a, hkdfExpand a H (f ()) info)).run fun x => pure (H x)]| ≤
-        Pr[hitPred H (isExtractCoord a ikm) (B (a, hkdfExpand a H (f ()) info))] := by
+        predHitProb H (fun q => decide (liftProj a extractProj q = some ikm))
+          (B (a, hkdfExpand a H (f ()) info)) := by
     have hinj : Function.Injective (e a ikm) := fun _ _ _ => rfl
     have hderiv : hkdfDerive a (Function.extend (e a ikm) f H) ikm info =
         hkdfExpand a H (f ()) info := funext fun i => by
@@ -337,23 +347,26 @@ public theorem bfrom_saltedHkdf_extract_le
     exact abs_run_agree_sub_le _ _ _ (fun q hq =>
       Function.extend_apply' _ _ _ fun hex => by
         obtain ⟨_, rfl⟩ := hex
-        exact of_decide_eq_false hq rfl) _
+        simp [e, liftProj, extractProj] at hq) _
   rw [hsplit]
-  exact bfrom_weighted_resample_le O ikmDist hmax' e (fun _ _ _ _ _ => rfl) (extractBad O) hfree
+  refine (bfrom_weighted_resample_le O ikmDist hmax' e (fun _ _ _ _ _ => rfl) (extractBad O) hfree
     (card_fiber_biUnion_le O extractProj)
     (fun a ikm H => Pr[(B (a, hkdfDerive a H ikm info)).run fun x => pure (H x)])
     (fun a H f => Pr[(B (a, hkdfExpand a H (f ()) info)).run fun x => pure (H x)])
-    (fun a ikm H f => Pr[hitPred H (isExtractCoord a ikm) (B (a, hkdfExpand a H (f ()) info))])
+    (fun a ikm H f => predHitProb H (fun q => decide (liftProj a extractProj q = some ikm))
+      (B (a, hkdfExpand a H (f ()) info)))
     (fun a H => ∑ prk : Key, (PMF.uniformOfFintype Key prk).toReal *
       Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun a H => pmf_avg_prob_mem_Icc (PMF.uniformOfFintype Key) _
       fun _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-    hstep
-    (fun a H => (sum_uniform_unit_eq fun prk =>
-      Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)]).symm)
-    (fun a H f => sum_hitPred_le H (isExtractCoord a) (sum_isExtractCoord_le a)
-      (hB (a, hkdfExpand a H (f ()) info)))
+    (err := 0) hstep
+    (fun a H => by
+      rw [sum_uniform_unit_eq fun prk =>
+        Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)]]
+      simp)
+    (fun a H f => sum_predHitProb_le H (liftProj a extractProj)
+      (hB (a, hkdfExpand a H (f ()) info)))).trans_eq (add_zero _)
 
 omit [Nonempty IKM] in
 /-- **Hop 2 (Expand) concrete `(P, T)`-`BF-ROM` bound.** Under a uniform `prk : Key`, replacing
@@ -368,8 +381,8 @@ public theorem bfrom_saltedHkdf_expand_le
       (bfromGame O saltedHkdfIdealExp B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Key : ℝ)) +
         (T : ℝ) / (Fintype.card Key : ℝ) := by
-  let e : Salt → Key → Info × Fin L → SaltedHKDFDomain Salt IKM Info Key L :=
-    fun a prk p => (a, Sum.inr (prk, p.1, p.2))
+  let e : Salt → Key → Fin L → SaltedHKDFDomain Salt IKM Info Key L :=
+    fun a prk i => (a, Sum.inr (prk, info, i))
   have hsplit : (Game.advantage (bfromGame O (saltedHkdfHybridExp info) B)
       (bfromGame O saltedHkdfIdealExp B) : ℝ) =
       |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ prk : Key,
@@ -398,12 +411,13 @@ public theorem bfrom_saltedHkdf_expand_le
     (wmax := (Fintype.card Key : ℝ)⁻¹)
     (fun prk => by rw [Probability.PMF.uniformOfFintype_apply_toReal])
     e (fun _ _ _ _ h => by simpa [e] using h) (expandBad O)
-    (fun a prk hnot p hx => hnot <| Finset.mem_biUnion.mpr
-      ⟨(a, Sum.inr (prk, p.1, p.2)), Finset.mem_filter.mpr ⟨hx, rfl⟩, by simp [expandProj]⟩)
+    (fun a prk hnot i hx => hnot <| Finset.mem_biUnion.mpr
+      ⟨(a, Sum.inr (prk, info, i)), Finset.mem_filter.mpr ⟨hx, rfl⟩, by simp [expandProj]⟩)
     (card_fiber_biUnion_le O expandProj)
     (fun a prk H => Pr[(B (a, hkdfExpand a H prk info)).run fun x => pure (H x)])
-    (fun a H f => Pr[(B (a, fun i => f (info, i))).run fun x => pure (H x)])
-    (fun a prk H f => Pr[hitPred H (isExpandSlice a prk) (B (a, fun i => f (info, i)))])
+    (fun a H f => Pr[(B (a, f)).run fun x => pure (H x)])
+    (fun a prk H f => predHitProb H (fun q => decide (liftProj a expandProj q = some prk))
+      (B (a, f)))
     (fun a H => (Fintype.card (Fin L → Key) : ℝ)⁻¹ * ∑ okm : Fin L → Key,
       Pr[(B (a, okm)).run fun x => pure (H x)])
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
@@ -411,18 +425,19 @@ public theorem bfrom_saltedHkdf_expand_le
       rw [← div_eq_inv_mul, ← Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
       exact pmf_avg_prob_mem_Icc (PMF.uniformOfFintype (Fin L → Key)) _
         fun _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (err := 0)
     (fun a prk H f => by
       have hinj : Function.Injective (e a prk) := fun _ _ h => by simpa [e] using h
-      rw [show hkdfExpand a (Function.extend (e a prk) f H) prk info = fun i => f (info, i) from
-        funext fun i => hinj.extend_apply f H (info, i)]
+      rw [show hkdfExpand a (Function.extend (e a prk) f H) prk info = f from
+        funext fun i => hinj.extend_apply f H i]
       exact abs_run_agree_sub_le _ _ _ (fun q hq =>
         Function.extend_apply' _ _ _ fun hex => by
-          obtain ⟨⟨_, _⟩, rfl⟩ := hex
-          simp [e, isExpandSlice] at hq) _)
-    (fun a H => (sum_uniform_expand_eq info fun okm =>
-      Pr[(B (a, okm)).run fun x => pure (H x)]).symm)
-    (fun a H f => sum_hitPred_le H (isExpandSlice a) (sum_isExpandSlice_le a)
-      (hB (a, fun i => f (info, i))))).trans_eq (by ring)
+          obtain ⟨i, rfl⟩ := hex
+          simp [e, liftProj, expandProj] at hq) _)
+    (fun a H => by
+      rw [uniformOracle, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
+      simp)
+    (fun a H f => sum_predHitProb_le H (liftProj a expandProj) (hB (a, f)))).trans_eq (by ring)
 
 omit [Nonempty IKM] in
 /-- **Combined Two-Hop Concrete `(P, T)`-`BF-ROM` Salted HKDF Bound.** Valid unconditionally for

@@ -28,10 +28,12 @@ register_result "airom-salted-hkdf-bfrom" where
   scope := "Library-original two-hop concrete (P, T)-BF-ROM multi-block key-derivation \
     indistinguishability bounds for domain-separated salted two-stage Extract-then-Expand HKDF \
     over H : Salt x (IKM + (Key x Info x Fin L)) -> Key in \
-    CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.{Defs,Coupling,BFROM}. Extract computes \
+    CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.{Defs,BFROM}. Extract computes \
     prk := H (a, Sum.inl ikm) from an arbitrary source distribution ikmDist : PMF IKM with \
-    pointwise probability at most pmax, and Expand derives okm i := H (a, Sum.inr (prk, info, i)) \
-    for public context info. Hop 1 (bfrom_saltedHkdf_extract_le) bounds the real-to-hybrid \
+    pointwise probability at most pmax, and parallel/counter-mode Expand (distinct from \
+    feedback-chained RFC 5869 in CslibFrontier.Crypto.Primitives.KDF.HKDF) derives \
+    okm i := H (a, Sum.inr (prk, info, i)) for a single challenge with fixed public context info. \
+    Hop 1 (bfrom_saltedHkdf_extract_le) bounds the real-to-hybrid \
     Extract advantage by P * pmax / |Salt| + T * pmax, Hop 2 (bfrom_saltedHkdf_expand_le) bounds \
     the hybrid-to-ideal Expand advantage by P / (|Salt| * |Key|) + T / |Key|, and \
     Game.advantage_triangle combines them (bfrom_saltedHkdf_le, valid at all boundaries P = 0, \

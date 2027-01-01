@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.BFROM
-import CslibFrontier.Crypto.Models.AIROM.SaltedHKDF.Coupling
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -153,48 +153,19 @@ public theorem airom_saltedHkdf_le_sqrt
   have hq_pos : 0 < q := by
     dsimp only [q]
     positivity
-  set num : ℝ := ((S : ℝ) + slack) * T_exp
-  set α : ℝ := q / (Fintype.card Salt : ℝ)
-  have hα_pos : 0 < α := by positivity
-  have hnum_pos : 0 < num := by positivity
-  set P₀ : ℕ := max 1 (Nat.ceil (Real.sqrt (num / α)))
-  have h1 := airom_saltedHkdf_le ikmDist hmax info A hA (P := P₀) (le_max_left _ _) hslack
-  have hP_ge : Real.sqrt (num / α) ≤ (P₀ : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _)
-  have hP_le : (P₀ : ℝ) ≤ Real.sqrt (num / α) + 1 := by
-    have hcast : (P₀ : ℝ) = max (1 : ℝ) (Nat.ceil (Real.sqrt (num / α)) : ℝ) := by simp [P₀]
-    rw [hcast]
-    exact max_le (by linarith [Real.sqrt_nonneg (num / α)])
-      (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le
-  have hrad_eq : num * α = ((S : ℝ) + slack) * T_exp * q / (Fintype.card Salt : ℝ) := by
-    dsimp only [num, α]
-    ring
-  have ht1 : (P₀ : ℝ) * α ≤ Real.sqrt (num * α) + α := by
-    refine (mul_le_mul_of_nonneg_right hP_le hα_pos.le).trans_eq ?_
-    rw [add_mul, one_mul, Real.sqrt_div hnum_pos.le, Real.sqrt_mul hnum_pos.le]
-    have hs := Real.sqrt_pos.mpr hα_pos
-    field_simp [hs.ne']
-    nlinarith [Real.sq_sqrt hα_pos.le, Real.sqrt_nonneg num]
-  have ht2 : num / (P₀ : ℝ) ≤ Real.sqrt (num * α) := by
-    refine (div_le_div_of_nonneg_left hnum_pos.le
-      (Real.sqrt_pos.mpr (div_pos hnum_pos hα_pos)) hP_ge).trans_eq ?_
-    rw [Real.sqrt_div hnum_pos.le, Real.sqrt_mul hnum_pos.le]
-    have hs1 := Real.sqrt_pos.mpr hnum_pos
-    have hs2 := Real.sqrt_pos.mpr hα_pos
-    field_simp [hs1.ne', hs2.ne']
-    rw [Real.sq_sqrt hnum_pos.le]
-  have hlog_nn : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  have hrew : (P₀ : ℝ) * pmax / (Fintype.card Salt : ℝ) + (T : ℝ) * pmax +
-      (P₀ : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Key : ℝ)) +
-      (T : ℝ) / (Fintype.card Key : ℝ) = (P₀ : ℝ) * α + (T : ℝ) * q := by
-    dsimp only [α, q]
-    ring
-  have hrew2 : 2 * Real.log 2 * ((S : ℝ) + slack) * ((T + L + 1 : ℕ) : ℝ) / (P₀ : ℝ) =
-      2 * Real.log 2 * (num / (P₀ : ℝ)) := by
-    dsimp only [num, T_exp]
-    ring
-  rw [← hrad_eq]
-  linarith [mul_le_mul_of_nonneg_left ht2 (by linarith : 0 ≤ 2 * Real.log 2)]
+  have h := airom_sqrt_of_exp_le
+    (SK := (Fintype.card Salt : ℝ) / q)
+    (num := ((S : ℝ) + slack) * T_exp)
+    (rest := (T : ℝ) * q)
+    (slack := slack)
+    (div_pos hSalt_pos hq_pos) (by positivity) fun P hP => by
+      refine (airom_saltedHkdf_exp_le ikmDist hmax info A hA hP hslack).trans_eq ?_
+      dsimp only [q, T_exp]
+      field_simp [hSalt_pos.ne', hKey_pos.ne', hq_pos.ne']
+      ring
+  refine h.trans_eq ?_
+  dsimp only [q, T_exp]
+  field_simp [hSalt_pos.ne', hKey_pos.ne', hq_pos.ne']
 
 /-- Linear `(S, T)`-`AI-ROM` bound specialized to uniformly random `IKM`. -/
 public theorem airom_saltedHkdf_uniform_le (info : Info)

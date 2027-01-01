@@ -18,7 +18,9 @@ random oracle `H : Salt x (IKM + (Key x Info x Fin L)) -> Key`, where `PRK = Key
 * Extract computes `prk := H (a, Sum.inl ikm)` from an input keying material source
   `ikmDist : PMF IKM`.
 * Expand derives `L` keys `okm i := H (a, Sum.inr (prk, info, i))` for `i : Fin L` and public
-  context `info : Info`, yielding `Fin L -> Key`.
+  context `info : Info`, yielding `Fin L -> Key`. This is parallel/counter-mode Expand (distinct
+  from feedback-chained RFC 5869 in `CslibFrontier.Crypto.Primitives.KDF.HKDF`), and the
+  distinguishing game is single-challenge with a fixed public `info`.
 
 It defines the pure functions (`hkdfExtract`, `hkdfExpand`, `hkdfDerive`), their oracle-program
 counterparts (`hkdfExtractM`, `hkdfExpandPrefixM`, `hkdfExpandM`, `hkdfDeriveM`), the real,
@@ -38,8 +40,8 @@ and `BF-ROM`/`AI-ROM` games, and their evaluation and query-bound lemmas.
   `Cslib.Crypto.AIROM.saltedHkdfIdealExp`: distinguishing experiments for real HKDF (given `ikm`),
   uniform-PRK hybrid HKDF, and uniform multi-block output.
 * `Cslib.Crypto.AIROM.bfromSaltedHkdfRealGame`, `Cslib.Crypto.AIROM.saltedHkdfRealGame`,
-  `Cslib.Crypto.AIROM.saltedHkdfHybridGame`, `Cslib.Crypto.AIROM.saltedHkdfIdealGame`:
-  corresponding `BF-ROM` and `AI-ROM` games averaged over `ikmDist : PMF IKM`.
+  `Cslib.Crypto.AIROM.saltedHkdfIdealGame`: corresponding `BF-ROM` and `AI-ROM` games averaged
+  over `ikmDist : PMF IKM`.
 
 ## Main results
 
@@ -246,16 +248,6 @@ derive `okm = hkdfDerive a H ikm info`, and invoke `B (a, okm)`. -/
     (A : AIROMAdversary (SaltedHKDFDomain Salt IKM Info Key L) Key S
       (Salt × (Fin L → Key)) Bool) : Game :=
   ikmDist.bind fun ikm => airomGame (saltedHkdfRealExp ikm info) A
-
-/-- `AI-ROM` game for the hybrid (uniform-`PRK`, real-Expand) salted HKDF experiment. -/
-@[expose] public noncomputable def saltedHkdfHybridGame {Salt IKM Info Key : Type} {S L : ℕ}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype IKM] [DecidableEq IKM] [Fintype Info] [DecidableEq Info]
-    [Fintype Key] [Nonempty Key] [DecidableEq Key]
-    (info : Info)
-    (A : AIROMAdversary (SaltedHKDFDomain Salt IKM Info Key L) Key S
-      (Salt × (Fin L → Key)) Bool) : Game :=
-  airomGame (saltedHkdfHybridExp info) A
 
 /-- `AI-ROM` game for the ideal (uniform `Fin L -> Key`) salted HKDF experiment. -/
 @[expose] public noncomputable def saltedHkdfIdealGame {Salt IKM Info Key : Type} {S L : ℕ}
