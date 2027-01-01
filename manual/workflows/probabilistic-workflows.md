@@ -261,11 +261,13 @@ challenge hidden. For sufficiency, use the prefix reply to choose the next input
 apply Q to the retained coins and use its perfect reference simulator.
 For two rounds, `Probe.seq_iff_together` also equates online and simultaneous privacy.
 
-If both components have probes, `Probe.seq` and `Probe.together` pair independent
-challenges. The **real** coins can have any joint law. With perfect reference
-simulation, `Probe.private_iff` gives a necessary and sufficient condition at each ε.
-The real law must be within ε of the product reference. `Probe.finite_uniform` proves
-that these hypotheses force a finite, uniform reference on the effective coins.
+The construction `Probe.seq` pairs independent challenges for two tested components.
+For two single rounds, `Probe.together` pairs their tests against the unrestricted
+joint simulator of `Disclosure.together`. The **real** coins can have any joint law.
+With perfect reference simulation, `Probe.private_iff` gives a necessary and sufficient
+condition at each ε. The real law must be within ε of the product reference.
+`Probe.finite` shows that a probe by itself forces finitely many effective coin values.
+`Probe.uniform` shows that perfect reference simulation then forces equiprobability.
 Project away unused randomness before looking for a probe. Finding a probe remains a proof task.
 
 ### Check the boundaries
@@ -283,6 +285,10 @@ Project away unused randomness before looking for a probe. Finding a probe remai
   a fixed request changes the bit with probability at most 1/n. An adaptive client
   can force either outcome relative to the first bit. One simulator covering both
   choices must incur error at least 1/2. Four indices already separate the models.
+  Conversely, `exists_probe_separation` keeps a probe but drops perfect reference
+  simulation. Two bits agree with probability 3/4. The client can suppress the last
+  bit or test it against the first. Even with the probe, simultaneous simulation at
+  error 1/4 succeeds and adaptive simulation at that error fails.
 - For [random relabeling](../../CslibFrontier/Crypto/Protocols/Disclosure/Orbit.lean),
   the client chooses a configuration and the simulator learns its orbit. On a nonempty
   space, equality of simulation and source error **for every law and tolerance** holds

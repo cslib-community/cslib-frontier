@@ -30,11 +30,13 @@ This makes it possible to reason about calls that consume arbitrarily correlated
 
 * `Disclosure.Probe.private_iff`: when the reference source admits perfect simulation, privacy
   with error at most ε is exactly closeness to that source at the same ε.
-* `Disclosure.Probe.finite_uniform`: the two hypotheses force a finite uniform reference law.
+* `Disclosure.Probe.finite`: the effective coin type is finite for every probe.
+* `Disclosure.Probe.uniform`: with perfect reference privacy its law is uniform.
 * `Disclosure.Probe.seq_iff`: remove a tested suffix, keeping its unused coins in the
   comparison. No test or perfect simulator is required for the prefix.
 * `Disclosure.Probe.seq_iff_together`: the online and simultaneous bounds then coincide.
-* `Disclosure.Probe.together`: simultaneous releases with an unrestricted joint simulator.
+* `Disclosure.Probe.together`: pair tests for two simultaneous rounds, even when
+  `Disclosure.together` allows an unrestricted joint simulator.
 * `Disclosure.Probe.seq`: independent tests compose even though the simulator can use the
   entire preceding public history and the real source need not factor.
 -/
@@ -197,42 +199,43 @@ theorem private_iff (p : P.Probe ν) (hν : P.Private ν 0) :
   obtain ⟨s, hs⟩ := hν
   exact ⟨s, fun x => eq_of_closeTo_zero (hs x) ▸ h.map (P.view x)⟩
 
-/-- The probe hypothesis has a real restriction. If the reference source also has
-a perfect simulator, its effective coins are finite and equiprobable. No such restriction
-is placed on the replacement law. -/
-theorem finite_uniform (p : P.Probe ν) (hp : P.Private ν 0) :
-    Finite R ∧ ∀ r t, ν r = ν t := by
+private theorem draw_le (p : P.Probe ν) (a : p.Seed) (r : R) : p.draw a ≤ ν r := by
+  have h := PMF.le_map_apply p.draw (fun b => p.read b (P.view (p.ask a) r)) a
+  simpa only [p.blind, p.recover] using h
+
+/-- Each reference atom dominates the mass of any one private challenge. A single
+challenge of positive mass therefore bounds the number of effective coin values. -/
+theorem finite (p : P.Probe ν) : Finite R := by
+  obtain ⟨a, ha⟩ := p.draw.support_nonempty
+  have ht : (∑' r, ν r) ≠ ⊤ := by rw [ν.tsum_coe]; exact ENNReal.one_ne_top
+  exact Set.finite_univ_iff.mp ((ENNReal.finite_const_le_of_tsum_ne_top ht
+    (show p.draw a ≠ 0 from ha)).subset fun r _ => p.draw_le a r)
+
+/-- With perfect reference privacy the effective coins must also be equiprobable.
+Fix a real reply and vary the hidden challenge used to decode it. Every coin can
+occur, but all must have the mass of that same reply. -/
+theorem uniform (p : P.Probe ν) (hp : P.Private ν 0) (r t : R) : ν r = ν t := by
   obtain ⟨s, hs⟩ := hp
   obtain ⟨a, ha⟩ := p.draw.support_nonempty
-  have full (r : R) : r ∈ ν.support := by
-    have hm := (PMF.mem_support_map_iff (fun z => p.read z (P.view (p.ask a) r)) p.draw r).mpr
-      ⟨a, ha, p.recover a r⟩
-    rwa [p.blind] at hm
-  have he (r t : R) : ν r = ν t := by
-    let v := P.view (p.ask a) t
-    have hr := full r
-    rw [← p.blind v] at hr
-    obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff ..).mp hr
-    have hd : ν.map (P.view (p.ask a)) = ν.map (P.view (p.ask b)) :=
-      (eq_of_closeTo_zero (hs _)).trans ((P.congr s _ _ (p.hidden a b)).trans
-        (eq_of_closeTo_zero (hs _)).symm)
-    have hv : v ∈ (ν.map (P.view (p.ask b))).support := by
-      rw [← hd]
-      exact (PMF.mem_support_map_iff ..).mpr ⟨t, full t, rfl⟩
-    obtain ⟨w, _, hw⟩ := (PMF.mem_support_map_iff ..).mp hv
-    have hwr : w = r := (p.recover b w).symm.trans ((congrArg (p.read b) hw).trans hb)
-    have hm (c) := PMF.map_apply_of_injective ν
-      (Function.LeftInverse.injective (show Function.LeftInverse (p.read c)
-        (P.view (p.ask c)) from p.recover c))
-    rw [← hwr, ← hm b w, hw, ← hd]
-    exact hm a t
-  refine ⟨?_, he⟩
-  by_contra h
-  have : Infinite R := ⟨h⟩
-  obtain ⟨r, hr⟩ := ν.support_nonempty
-  have ht : (∑' _ : R, ν r) = 1 := (tsum_congr (fun t => he r t)).trans ν.tsum_coe
-  rw [ENNReal.tsum_const_eq_top_of_ne_zero hr] at ht
-  exact ENNReal.one_ne_top ht.symm
+  have full (w : R) : w ∈ ν.support :=
+    ne_of_gt ((pos_of_ne_zero (show p.draw a ≠ 0 from ha)).trans_le (p.draw_le a w))
+  let v := P.view (p.ask a) t
+  have hr := full r
+  rw [← p.blind v] at hr
+  obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff ..).mp hr
+  have hd : ν.map (P.view (p.ask a)) = ν.map (P.view (p.ask b)) :=
+    (eq_of_closeTo_zero (hs _)).trans ((P.congr s _ _ (p.hidden a b)).trans
+      (eq_of_closeTo_zero (hs _)).symm)
+  have hv : v ∈ (ν.map (P.view (p.ask b))).support := by
+    rw [← hd]
+    exact (PMF.mem_support_map_iff ..).mpr ⟨t, full t, rfl⟩
+  obtain ⟨w, _, hw⟩ := (PMF.mem_support_map_iff ..).mp hv
+  have hwr : w = r := (p.recover b w).symm.trans ((congrArg (p.read b) hw).trans hb)
+  have hm (c) := PMF.map_apply_of_injective ν
+    (Function.LeftInverse.injective (show Function.LeftInverse (p.read c)
+      (P.view (p.ask c)) from p.recover c))
+  rw [← hwr, ← hm b w, hw, ← hd]
+  exact hm a t
 
 private theorem blind_pair (p : P.Probe ν) (q : Q.Probe ρ) (v : V × W) :
     (p.draw.bind fun a => q.draw.map (Prod.mk a)).map
