@@ -99,7 +99,7 @@ theorem input_cover {φ : Word w I → Bit I b → Bool}
   · refine ⟨guard φ T, Set.mem_insert_of_mem _ ⟨T,ok,rfl⟩,fun x hx => ?_⟩
     by_contra miss
     simp [Z,guard,(hit x miss).2] at hx
-  exact ⟨0, Set.mem_insert _ _,fun x _ => by by_contra miss; exact ok (hit x miss).1⟩
+  exact ⟨0, Set.mem_insert_self _ _,fun x _ => by by_contra miss; exact ok (hit x miss).1⟩
 
 open Classical in
 /-- A term with a nonzero guard holds somewhere, so it is short when every available term that

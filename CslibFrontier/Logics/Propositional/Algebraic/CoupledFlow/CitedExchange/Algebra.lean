@@ -120,7 +120,7 @@ private theorem cover (hb : Majority.bits w ≤ m) :
     by_contra miss
     have h : Holds T (f.project hb x) := (hit x miss).2
     simp [Z,Combined.guard,h] at hx
-  exact ⟨0, Set.mem_insert _ _,fun x _ => by by_contra miss; exact ok (hit x miss).1⟩
+  exact ⟨0, Set.mem_insert_self _ _,fun x _ => by by_contra miss; exact ok (hit x miss).1⟩
 open Classical in
 private theorem license (hb : Majority.bits w ≤ m) (hd : 4 * t ≤ d) (prior : Prior H Γ F ρ P t) :
     let G := Exact H Γ (f.project hb)

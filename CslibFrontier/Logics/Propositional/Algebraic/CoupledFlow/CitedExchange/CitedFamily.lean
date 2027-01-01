@@ -48,7 +48,7 @@ private theorem free_copy (unsat : ¬ (traceCNF H b).Satisfiable) :
     | nil =>
       have cert : Persistent.Proof w H ∅ (onPath (∅ ∪ (∅ : Term I b)) D) 1 :=
         one_line ⟨∅,fun z hz _ => (bad z hz.1 (by simp [CNF.eval])).elim⟩
-      exact .clause cert (.stop (Set.mem_insert _ _))
+      exact .clause cert (.stop (Set.mem_insert_self _ _))
     | cons c F ih =>
       let q := clauseToLinClause (R := K₂) c
       have eq (z) : q.Holds z ↔ c.eval z = true := holds_clauseToLinClause_iff _ _

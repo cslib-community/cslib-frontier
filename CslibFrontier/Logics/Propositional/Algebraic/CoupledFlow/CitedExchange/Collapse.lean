@@ -139,7 +139,7 @@ private theorem finish (dead : ∀ z, z ∈ D → False) {ok : Policy I b} :
     Game ok w H ∅ ∅ D 3 := by
   have cert : Persistent.Proof w H ∅ (onPath (∅ ∪ (∅ : Term I b)) D) 1 :=
     one_line ⟨∅,fun z hz _ => (dead z hz.1).elim⟩
-  exact .clause cert (.stop (Set.mem_insert _ _))
+  exact .clause cert (.stop (Set.mem_insert_self _ _))
 
 open Classical in
 /-- Exact ordinary clauses translated through Frontier's LinClause API. -/
