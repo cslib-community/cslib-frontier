@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
-import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
