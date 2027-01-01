@@ -24,8 +24,8 @@ Umbrella module re-exporting:
   transcript simulation (`schnorrSimTranscript`), 2-special-soundness discrete-logarithm extraction,
   the adaptive `q`-signing-query `EUF-CMA` experiment and `AI-ROM` game, and its
   `(q + 1) * (T + 1)` query bound.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedSchnorr.Adapter`: `(a, pk)`-slice embedding,
-  `sampleCoins` for `ProbOracleComp.Coins`, and the `ROMSignature.Forger` adapter `sliceForger`.
+* `CslibFrontier.Crypto.Models.AIROM.SaltedSchnorr.Adapter`: `(a, pk)`-slice embedding and the
+  `ROMSignature.Forger` adapter `sliceForger`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedSchnorr.Forking`: explicit, secret-key-free
   `2 * ((q + 1) * T)`-query forking extractor `schnorrForkExtractor`, its equivalence with
   `Forking.fork` on `FiatShamir.forkingProgram`, soundness, the forking discrete-logarithm

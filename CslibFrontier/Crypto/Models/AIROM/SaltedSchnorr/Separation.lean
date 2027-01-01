@@ -185,14 +185,8 @@ private theorem echo_fork_iff {G : Type} {p : ℕ} [AddCommGroup G] [Fact p.Prim
     (c₁ • g = c₁ • (sk • g) ∧ c₂ • g = c₂ • (sk • g) ∧ c₁ ≠ c₂) ↔
       (sk = 1 ∧ c₁ ≠ c₂) := by
   have heq : ∀ c : ZMod p, c • g = c • (sk • g) ↔ c = 0 ∨ sk = 1 := fun c => by
-    rw [← mul_smul, (smul_left_injective (ZMod p) hg).eq_iff]
-    constructor
-    · intro h
-      have h0 : c * (sk - 1) = 0 := by rw [mul_sub, mul_one, ← h, sub_self]
-      exact (mul_eq_zero.mp h0).imp_right sub_eq_zero.mp
-    · rintro (rfl | rfl)
-      · simp
-      · simp
+    rw [← mul_smul, (smul_left_injective (ZMod p) hg).eq_iff, ← sub_eq_zero,
+      show c - c * sk = c * (1 - sk) by ring, mul_eq_zero, sub_eq_zero, eq_comm (a := (1 : ZMod p))]
   rw [heq c₁, heq c₂]
   constructor
   · rintro ⟨rfl | hsk, rfl | hsk, hne⟩
@@ -203,8 +197,7 @@ private theorem echo_fork_iff {G : Type} {p : ℕ} [AddCommGroup G] [Fact p.Prim
   · rintro ⟨hsk, hne⟩
     exact ⟨Or.inr hsk, Or.inr hsk, hne⟩
 
-/-- Closed-form characterization of `OracleComp.forkingAlgorithm` on `echoSchnorrOnline`. -/
-public theorem echo_forkingAlgorithm_eq {Salt G M State : Type} {p : ℕ}
+private theorem echo_forkingAlgorithm_eq {Salt G M State : Type} {p : ℕ}
     [AddCommGroup G] [Module (ZMod p) G] [NeZero p]
     [DecidableEq Salt] [Fintype G] [DecidableEq G] [DecidableEq M]
     (g : G) (q T : ℕ) (m₀ : M) (H₀ : SchnorrDomain Salt G M → ZMod p)
@@ -220,59 +213,45 @@ public theorem echo_forkingAlgorithm_eq {Salt G M State : Type} {p : ℕ}
         ((if h 0 • g = h 0 • pk then some 0 else none,
           ⟨decide (h 0 • g = h 0 • pk), m₀, 0, h 0, h 0⟩), [(0, m₀)])) := by
   let Q := ROMSignature.ForgerSpec M (SchnorrDomain Salt G M) (G × ZMod p) (ZMod p)
-  have hdet : (sliceForger a pk H₀ q (echoSchnorrOnline (State := State) m₀)).forge pk ω =
-      ((fun ch => (m₀, ((0 : G), ch))) <$> OracleComp.query (Sum.inr ((0 : G), m₀))) := by
-    have hprog : toForgerLoop a pk (echoSchnorrOnline (State := State) m₀) q none =
-        (ProbOracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
-          pure (m₀, ((0 : G), ch))) := by
-      rw [toForgerLoop, echoSchnorrOnline]
-      simp only [simulate_bind, simulate_query, simulate_pure, bind_assoc, pure_bind]
-      rfl
-    have hgen : ∀ (p₀ : ProbOracleComp Q (M × (G × ZMod p))) (u : p₀.Coins),
-        p₀ = (ProbOracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
-          pure (m₀, ((0 : G), ch))) →
-        OracleComp.substitute (routeSlice a pk H₀) (p₀.fixCoins u) =
-          ((fun ch => (m₀, ((0 : G), ch))) <$> OracleComp.query (Sum.inr ((0 : G), m₀))) := by
-      rintro _ _ rfl
-      have h0 := OracleComp.substitute_bind (routeSlice a pk H₀)
-        (OracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)))
-        (fun ch => pure (m₀, ((0 : G), ch)))
-      rw [OracleComp.substitute_query] at h0
-      refine h0.trans ?_
-      change (routeSlice a pk H₀ (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
-        OracleComp.substitute (routeSlice a pk H₀) (pure (m₀, ((0 : G), ch)))) = _
-      simp only [routeSlice, and_self, ↓reduceIte, OracleComp.substitute_pure, bind_pure_comp]
-    exact hgen _ ω hprog
+  have hgen : ∀ (p₀ : ProbOracleComp Q (M × (G × ZMod p))) (u : p₀.Coins),
+      p₀ = (ProbOracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
+        pure (m₀, ((0 : G), ch))) →
+      OracleComp.substitute (routeSlice a pk H₀) (p₀.fixCoins u) =
+        ((fun ch => (m₀, ((0 : G), ch))) <$> OracleComp.query (Sum.inr ((0 : G), m₀))) := by
+    rintro _ u rfl
+    have h0 := OracleComp.substitute_bind (routeSlice a pk H₀)
+      (OracleComp.query (spec := Q) (Sum.inr (a, pk, (0 : G), m₀)))
+      (fun ch => pure (m₀, ((0 : G), ch)))
+    rw [OracleComp.substitute_query] at h0
+    refine h0.trans ?_
+    change (routeSlice a pk H₀ (Sum.inr (a, pk, (0 : G), m₀)) >>= fun ch =>
+      OracleComp.substitute (routeSlice a pk H₀) (pure (m₀, ((0 : G), ch)))) = _
+    simp only [routeSlice, and_self, ↓reduceIte, OracleComp.substitute_pure, bind_pure_comp]
+  have hdet := hgen (toForgerLoop a pk (echoSchnorrOnline (State := State) m₀) q none) ω <| by
+    rw [toForgerLoop, echoSchnorrOnline]
+    simp only [simulate_bind, simulate_query, simulate_pure, bind_assoc, pure_bind]
+    rfl
   have hv : (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g).verify pk 0 (h 0) (h 0) =
-      decide (h 0 • g = h 0 • pk) := by
-    apply Bool.eq_iff_iff.mpr
-    simpa [SigmaProtocol.Accepts, zero_add] using
-      (SigmaProtocol.schnorr_accepts_iff (ι := Function.Embedding.refl (ZMod p))
-        (g := g) (u := pk) (t := (0 : G)) (c := h 0) (z := h 0))
-  have hrun : OracleComp.runWithAnswers (0 : ZMod p)
-      (FiatShamir.forkingProgram (sliceHashPoint M G)
-        (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g)
-        (sliceForger a pk H₀ q (echoSchnorrOnline (State := State) m₀)) (pk, ω, trs))
-      (List.ofFn h) =
-      ((if h 0 • g = h 0 • pk then some 0 else none,
-        ⟨decide (h 0 • g = h 0 • pk), m₀, 0, h 0, h 0⟩), [(0, m₀)]) := by
-    have hq : OracleComp.runWithAnswers (0 : ZMod p)
-        (OracleComp.query (spec := fun _ : G × M => ZMod p) ((0 : G), m₀)) (List.ofFn h) =
-        (h 0, [((0 : G), m₀)]) := by
-      rw [List.ofFn_succ]
-      rfl
-    dsimp only [FiatShamir.forkingProgram, ForkingReduction.program]
-    rw [hdet, OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_map]
-    simp only [ForkingReduction.handler, StateT.run, List.lookup, OracleComp.runWithAnswers_bind,
-      OracleComp.runWithAnswers_map, hq, ForkingReduction.finish, FiatShamir.check, sliceHashPoint,
-      Equiv.coe_toEmbedding, Equiv.prodComm_apply, Prod.swap_prod_mk, beq_self_eq_true,
-      ForkingReduction.verdict, hv, List.contains_nil, Bool.not_false, Bool.and_true,
-      OracleComp.runWithAnswers_pure, List.append_nil, decide_eq_true_eq]
-  simp only [OracleComp.forkingAlgorithm, OracleComp.forkNamedPosition,
-    OracleComp.runWithAnswersOutput, hrun, List.length_singleton]
-  by_cases hc : h 0 • g = h 0 • pk
-  · simp [hc, OracleComp.validIndex]
-  · simp [hc, OracleComp.validIndex]
+      decide (h 0 • g = h 0 • pk) :=
+    Bool.eq_iff_iff.mpr <| by
+      simpa [SigmaProtocol.Accepts, zero_add] using
+        SigmaProtocol.schnorr_accepts_iff (ι := Function.Embedding.refl (ZMod p))
+          (g := g) (u := pk) (t := (0 : G)) (c := h 0) (z := h 0)
+  have hq : OracleComp.runWithAnswers (0 : ZMod p)
+      (OracleComp.query (spec := fun _ : G × M => ZMod p) ((0 : G), m₀)) (List.ofFn h) =
+      (h 0, [((0 : G), m₀)]) := by
+    rw [List.ofFn_succ]
+    rfl
+  dsimp only [OracleComp.forkingAlgorithm, OracleComp.forkNamedPosition,
+    OracleComp.runWithAnswersOutput, FiatShamir.forkingProgram, ForkingReduction.program,
+    sliceForger]
+  rw [hdet, OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_map]
+  simp only [ForkingReduction.handler, StateT.run, List.lookup, OracleComp.runWithAnswers_bind,
+    OracleComp.runWithAnswers_map, hq, ForkingReduction.finish, FiatShamir.check, sliceHashPoint,
+    Equiv.coe_toEmbedding, Equiv.prodComm_apply, Prod.swap_prod_mk, beq_self_eq_true,
+    ForkingReduction.verdict, hv, List.contains_nil, Bool.not_false, Bool.and_true,
+    OracleComp.runWithAnswers_pure, List.append_nil, decide_eq_true_eq, List.length_singleton]
+  by_cases hc : h 0 • g = h 0 • pk <;> simp [hc, OracleComp.validIndex]
 
 private theorem prob_uniform_ne {p k : ℕ} [NeZero p] (c : ZMod p) :
     ((PMF.uniformOfFintype (Fin (k + 1) → ZMod p)).bind fun h' =>
@@ -289,10 +268,12 @@ private theorem prob_uniform_ne {p k : ℕ} [NeZero p] (c : ZMod p) :
   simp only [PMF.uniformOfFintype_apply, ZMod.card, PMF.pure_apply, eq_comm (a := true),
     decide_eq_true_eq, mul_ite, mul_one, mul_zero, Finset.sum_ite, Finset.sum_const_zero, add_zero,
     Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  congr 2
-  rw [show Finset.univ.filter (fun x : ZMod p => c ≠ x) = Finset.univ.erase c by
-    ext x
-    simp [ne_comm], Finset.card_erase_of_mem (Finset.mem_univ c), Finset.card_univ, ZMod.card]
+  have hcard : (Finset.univ.filter fun x : ZMod p => c ≠ x).card = p - 1 := by
+    rw [show Finset.univ.filter (fun x : ZMod p => c ≠ x) = Finset.univ.erase c by
+      ext x
+      simp [ne_comm], Finset.card_erase_of_mem (Finset.mem_univ c), Finset.card_univ,
+      ZMod.card]
+  rw [hcard]
 
 private def checkExtracted {G : Type} {p : ℕ} [AddCommGroup G] [Module (ZMod p) G] [DecidableEq G]
     (g : G) (sk : ZMod p) : Option (ZMod p) → Bool
@@ -320,13 +301,11 @@ private theorem echo_onTapes_check {Salt G M State : Type} {p : ℕ}
     by_cases hne : h 0 ≠ h' 0
     · simp [hne, extractForkResult, checkExtracted, div_self (sub_ne_zero.mpr hne)]
     · simp [hne, extractForkResult, checkExtracted]
-  · have hnot : ¬ (h 0 • g = h 0 • (sk • g) ∧ h' 0 • g = h' 0 • (sk • g) ∧ h 0 ≠ h' 0) := by
-      rw [echo_fork_iff hg]
-      exact fun ⟨h1, _⟩ => hsk h1
+  · have hnot := (echo_fork_iff hg sk (h 0) (h' 0)).not.mpr fun ⟨h1, _⟩ => hsk h1
     by_cases h1 : h 0 • g = h 0 • (sk • g)
     · by_cases h2 : h' 0 • g = h' 0 • (sk • g)
-      · have hne : h 0 = h' 0 := by_contradiction fun hc => hnot ⟨h1, h2, hc⟩
-        simp [hsk, h2, hne, extractForkResult, checkExtracted]
+      · have heq : h 0 = h' 0 := by_contradiction fun hc => hnot ⟨h1, h2, hc⟩
+        simp [hsk, h2, heq, extractForkResult, checkExtracted]
       · simp [hsk, h1, h2, extractForkResult, checkExtracted]
     · simp [hsk, h1, extractForkResult, checkExtracted]
 

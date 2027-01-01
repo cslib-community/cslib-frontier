@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSchnorr.Adapter
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamir
+public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing.Sample
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -20,22 +22,21 @@ extractor `schnorrForkExtractor` and the corresponding `saltedSchnorrForkDLogExp
 random-oracle Schnorr signatures.
 
 Given a public salt `a`, public key `pk`, and online adversary `B`, the extractor samples the
-private coin tree of `toForgerLoop a pk B q none` via `sampleCoins` plus `q + (q + 1) * T` simulated
-HVZK transcripts from `schnorrSimTranscript`, runs the coin-fixed forger through
-`SigmaProtocol.ForkingReduction.handler` and `ForkingReduction.finish` on a fresh uniform answer
-tape `h` for the `(a, pk)`-slice while forwarding out-of-slice queries directly to the external
-random oracle (`runForkBody`, `runForkPass`), and on a valid named query index `j` rewinds with
+private coin tree of `toForgerLoop a pk B q none` via `ProbOracleComp.sampleCoins` plus
+`q + (q + 1) * T` simulated HVZK transcripts from `schnorrSimTranscript`, runs the coin-fixed
+forger through `SigmaProtocol.ForkingReduction.handler` and `ForkingReduction.finish` on a fresh
+uniform answer tape `h` for the `(a, pk)`-slice while forwarding out-of-slice queries directly to
+the external random oracle (`runForkPass`), and on a valid named query index `j` rewinds with
 `Forking.splice j h h'`, returning `some ((z1 - z2) / (c1 - c2))` when both runs name `j` and
 `h j != h' j`.
 
 The extractor is query-bounded (`2 * ((q + 1) * T)` external oracle queries) and type-level
-secret-key-free, with no Turing-machine or PPT runtime certificate (`sampleCoins` samples the full
-finite coin tree of `ProbOracleComp.Coins`).
+secret-key-free, with no Turing-machine or PPT runtime certificate (`ProbOracleComp.sampleCoins`
+samples the full finite coin tree of `ProbOracleComp.Coins`).
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedSchnorr.runForkBody`,
-  `Cslib.Crypto.AIROM.SaltedSchnorr.runForkPass`,
+* `Cslib.Crypto.AIROM.SaltedSchnorr.runForkPass`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.extractForkResult`,
   `Cslib.Crypto.AIROM.SaltedSchnorr.schnorrForkExtractor`: explicit forking extractor.
 * `Cslib.Crypto.AIROM.SaltedSchnorr.saltedSchnorrForkDLogExperiment`: forking discrete-logarithm
@@ -71,7 +72,7 @@ variable {Salt G M : Type} {p : ℕ}
 /-- Run a deterministic full-domain `ForgerSpec` program against `ForkingReduction.handler` (for
 `FiatShamir.signer (sliceHashPoint M G)`) on the `(a, pk)`-slice using the supplied `answers` tape,
 forwarding out-of-slice hash calls to the external random oracle. -/
-@[expose] public noncomputable def runForkBody {α : Type}
+private noncomputable def runForkBody {α : Type}
     [DecidableEq Salt] [DecidableEq G] [DecidableEq M] [Nonempty G]
     (a : Salt) (pk : G) :
     OracleComp (ROMSignature.ForgerSpec M (SchnorrDomain Salt G M) (G × ZMod p) (ZMod p)) α →
@@ -101,7 +102,7 @@ forwarding out-of-slice hash calls to the external random oracle. -/
 
 /-- Complete one pass of `ForkingReduction.program` on a coin-fixed full-domain forger `det`,
 forwarding only out-of-slice hash calls to the external random oracle. -/
-@[expose] public noncomputable def runForkPass
+public noncomputable def runForkPass
     [AddCommGroup G] [Module (ZMod p) G] [NeZero p]
     [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
     (g : G) (a : Salt) (pk : G)
@@ -243,7 +244,8 @@ returns `some ((z1 - z2) / (c1 - c2))` on a successful fork. -/
     ProbOracleComp (fun _ : SchnorrDomain Salt G M => ZMod p) (Option (ZMod p)) := do
   let Qro := (q + 1) * T
   let prog := toForgerLoop a pk B q none
-  let ω ← ProbOracleComp.sample (@sampleCoins _ _ _ forgerSpecFintype prog)
+  let ω ← ProbOracleComp.sample
+    (@ProbOracleComp.sampleCoins _ _ _ ROMSignature.forgerSpecFintype prog)
   let trsVec ← ProbOracleComp.sample
     (OracleComp.replicateFin (q + Qro) (schnorrSimTranscript (p := p) g pk))
   let h ← ProbOracleComp.sample ($ᵗ (Fin (Qro + 1) → ZMod p))
@@ -314,11 +316,11 @@ public theorem eval_run_schnorrForkExtractor_eq_fork {p : ℕ}
           (FiatShamir.forkingProgram (sliceHashPoint M G)
             (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod p)) g)
             (sliceForger a pk H₀ q B)))).map extractForkResult := by
-  let := forgerSpecFintype (M := M) (Query := SchnorrDomain Salt G M)
+  let := ROMSignature.forgerSpecFintype (M := M) (Query := SchnorrDomain Salt G M)
     (Sig := G × ZMod p) (Digest := ZMod p)
   simp only [schnorrForkExtractor, Forking.fork, FiatShamir.coins, sliceForger, run_bind,
-    run_sample, ProbComp.eval_bind, eval_sampleCoins, eval_replicateFin_simTranscript,
-    ProbComp.eval_uniform, pmf_norm]
+    run_sample, ProbComp.eval_bind, ProbOracleComp.eval_sampleCoins,
+    eval_replicateFin_simTranscript, ProbComp.eval_uniform, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun ω => congrArg (PMF.bind _) (funext fun trsVec =>
     congrArg (PMF.bind _) (funext fun h => congrArg (PMF.bind _) (funext fun h' => ?_))))
   simp only [run_runForkPass_eq, ProbComp.eval_pure, PMF.pure_bind, Forking.onTapes,
@@ -430,15 +432,6 @@ public theorem isQueryBounded_saltedSchnorrForkDLogExperiment
 
 /-! ### Zero-Query (`T = 0`) Forking Bound -/
 
-private theorem exists_eq_pure_of_isQueryBounded_zero {Query H α : Type}
-    {prog : OracleComp (fun _ : Query => H) α} (h : prog.IsQueryBounded 0) :
-    ∃ a, prog = pure a := by
-  cases prog with
-  | pure a => exact ⟨a, rfl⟩
-  | liftBind _ _ =>
-    have hle := (OracleComp.IsCostBounded.liftBind_iff.mp h).1
-    omega
-
 private theorem response_eq_of_zero_hashCost {p : ℕ} [NeZero p] [Module (ZMod p) G]
     [DecidableEq G] [DecidableEq M] (g pk : G)
     {A : OracleComp (ROMSignature.ForgerSpec M (G × M) (G × ZMod p) (ZMod p)) (M × (G × ZMod p))}
@@ -464,7 +457,7 @@ private theorem response_eq_of_zero_hashCost {p : ℕ} [NeZero p] [Module (ZMod 
         simp only [ForkingReduction.handler, StateT.run, hl]
         exact .pure _ _
   have hbody := hA.run_interpret hhandler ⟨[], [], 0, trs⟩
-  obtain ⟨⟨⟨m, R, z⟩, st⟩, hpure⟩ := exists_eq_pure_of_isQueryBounded_zero hbody
+  obtain ⟨⟨⟨m, R, z⟩, st⟩, hpure⟩ := OracleComp.exists_eq_pure_of_isQueryBounded_zero hbody
   refine ⟨z, fun answers => ?_⟩
   simp only [ForkingReduction.program, hpure, pure_bind, ForkingReduction.finish]
   cases hl : List.lookup (sliceHashPoint M G (m, R)) st.table with
