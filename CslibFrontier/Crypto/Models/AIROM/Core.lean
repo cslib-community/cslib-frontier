@@ -366,6 +366,30 @@ theorem bfromGame_eq {P : ℕ} (O : BitFixingOracle D R P)
     (B : γ → ProbOracleComp (fun _ : D => R) α) :
     bfromGame O exp B = evalAgainstOracle O.toPMF (exp B) := rfl
 
+/-- A `BitFixingOracle` with empty fixed set induces the uniform random oracle distribution. -/
+theorem empty_toPMF_eq_uniform {P : ℕ} (v₀ : D → R) :
+    (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D R P).toPMF = uniformOracle D R := by
+  ext H
+  have h1 := (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D R P).toPMF_cylinder_toReal
+    (Finset.disjoint_empty_right Finset.univ) H
+  have hsing : {H' : D → R | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} := by
+    ext H'
+    simp [funext_iff]
+  rw [hsing, PMF.toOuterMeasure_apply_singleton] at h1
+  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
+  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
+
+/-- Running `bfromGame` with an empty `BitFixingOracle` and a zero-advice `AIROMAdversary` equals
+`airomGame`. -/
+theorem bfromGame_empty_eq_airomGame {P : ℕ}
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R 0 γ α) (v₀ : D → R) :
+    bfromGame (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D R P) exp
+      (A.online (fun _ => false)) = airomGame exp A := by
+  simp only [bfromGame, evalAgainstOracle, airomGame, empty_toPMF_eq_uniform]
+  refine congrArg (PMF.bind _) (funext fun H => ?_)
+  rw [Subsingleton.elim (A.preprocess H) (fun _ => false)]
+
 /-- Maximum success probability of any `T`-query online adversary against any `P`-bit-fixing
 oracle for experiment `exp`. -/
 noncomputable def bfromMaxSucc (D R : Type) [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]

@@ -254,14 +254,15 @@ private example :
   have hCdh : ∀ (O : BitFixingOracle (SaltedDhkeDomain (BitString 20) (ZMod 5)) Bool 2048)
       (σ : BitString 9),
       (Game.succProbability
-        (bfromGame O (saltedDhkeExtractCdhExperiment 5 (1 : ZMod 5) 1) (A.online σ)) : ℝ) ≤
+        (evalAgainstOracle O.toPMF
+          (saltedDhkeCdhExperiment 5 (1 : ZMod 5) (saltedDhkeToCdh 1 (A.online σ)))) : ℝ) ≤
         9 / 25 := by
     intro O σ
-    rw [bfromGame, evalAgainstOracle, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
+    rw [evalAgainstOracle, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
     have hH (H : SaltedDhkeDomain (BitString 20) (ZMod 5) → Bool) :
-        Pr[(saltedDhkeExtractCdhExperiment 5 (1 : ZMod 5) 1 (A.online σ)).run
+        Pr[(saltedDhkeCdhExperiment 5 (1 : ZMod 5) (saltedDhkeToCdh 1 (A.online σ))).run
           fun pt => pure (H pt)] = 9 / 25 := by
-      rw [saltedDhkeExtractCdhExperiment, eval_saltedDhkeCdhExperiment_run]
+      rw [eval_saltedDhkeCdhExperiment_run]
       have hbody (a : BitString 20) (x y : ZMod 5) :
           Pr[(saltedDhkeToCdh 1 (A.online σ) (a, x • (1 : ZMod 5), y • (1 : ZMod 5))).run
             (fun pt => pure (H pt)) >>= fun z => pure (decide (z = (x * y) • (1 : ZMod 5)))] =

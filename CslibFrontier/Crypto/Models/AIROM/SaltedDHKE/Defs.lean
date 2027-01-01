@@ -26,9 +26,8 @@ Using domain `SaltedDhkeDomain Salt G = Salt x (G x G) x G`, the module provides
 * The tight DH-hitting experiment (`saltedDhkeHitExp`), using `ProbOracleComp.simulateState` to log
   oracle queries without duplicating generic logging combinators.
 * The `AI-ROM` CDH experiment (`saltedDhkeCdhExperiment`), the query-extraction reduction
-  `saltedDhkeToCdh` (packaged as `saltedDhkeExtractCdhExperiment`), and its oracle-free counterpart
-  `saltedDhkeToFiniteCdh` targeting `Cslib.Crypto.cdhExperiment` (packaged as
-  `saltedDhkeFiniteCdhExperiment`).
+  `saltedDhkeToCdh`, and its oracle-free counterpart `saltedDhkeToFiniteCdh` targeting
+  `Cslib.Crypto.cdhExperiment` and `Cslib.Crypto.cdhAdvantage`.
 * Query-bound and `PMF`-level unfolding lemmas for the active experiments and reductions.
 -/
 
@@ -167,27 +166,6 @@ table `H`, salt `a`, and session key `k` inside `saltedDhkeToCdh`. -/
     let i ← $ᵗ Fin (T' + 1)
     match z.2.getD i.val ((a, (u, v), 0), k) with
     | ((_, _, w), _) => return w
-
-/-- Query-extraction CDH experiment running `saltedDhkeCdhExperiment q g` on
-`saltedDhkeToCdh T B`. -/
-@[expose] public noncomputable def saltedDhkeExtractCdhExperiment {Salt G R : Type}
-    [Fintype Salt] [Nonempty Salt] [AddCommGroup G] [DecidableEq G] [Fintype R] [Nonempty R]
-    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
-    (B : SaltedDhkeChallenge Salt G R →
-      ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool) :
-    ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool :=
-  saltedDhkeCdhExperiment q g (saltedDhkeToCdh T B)
-
-/-- Oracle-free CDH game evaluating `Cslib.Crypto.cdhExperiment q g` on
-`saltedDhkeToFiniteCdh T B H a k`; its `Game.succProbability` equals
-`Cslib.Crypto.cdhAdvantage q g (saltedDhkeToFiniteCdh T B H a k)` definitionally. -/
-@[expose] public noncomputable def saltedDhkeFiniteCdhExperiment {Salt G R : Type}
-    [AddCommGroup G] [DecidableEq G]
-    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
-    (B : SaltedDhkeChallenge Salt G R →
-      ProbOracleComp (fun _ : SaltedDhkeDomain Salt G => R) Bool)
-    (H : SaltedDhkeDomain Salt G → R) (a : Salt) (k : R) : Game :=
-  ProbComp.eval (cdhExperiment q g (saltedDhkeToFiniteCdh T B H a k))
 
 /-! ### Query Bounds -/
 

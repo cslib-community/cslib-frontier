@@ -42,16 +42,19 @@ register_result "airom-salted-dhke-security" where
     unfixed challenge coordinate via BitFixingOracle.toPMF_bind_update_uniform and \
     identicalUntilBad_latchHandler yields the tight (P, T)-BF-ROM bound \
     P / (|Salt| * q^2) + Pr[saltedDhkeHitExp] (bfrom_saltedDhke_le_hit) and the query-extraction \
-    reduction saltedDhkeHit_le_mul_cdh to saltedDhkeExtractCdhExperiment (running \
-    saltedDhkeCdhExperiment on saltedDhkeToCdh) and averaged saltedDhkeFiniteCdhExperiment \
-    (definitionally Cslib.Crypto.cdhAdvantage on saltedDhkeToFiniteCdh) \
-    (bfrom_saltedDhke_le_cdh, bfrom_saltedDhke_le_finiteCdh). Lifting \
-    through airom_to_bfrom_distinguish_exp_of_le with an explicit per-adversary uniform (O, sigma) \
-    upper bound yields conditional linear, exponential, and balanced square-root (S, T)-AI-ROM \
-    reductions, the unconditional zero-RO-query bound airom_saltedDhke_le_zero_query, and \
-    conditional asymptotic Negligible lifts via negligible_iff_eventually_le_inv_pow over the \
-    polynomial-factor bit-fixing budget family P_d(n) := (n + 1)^(d + 1) * (S n + n + 1) * \
-    (T n + 1) without any lower-bound hypothesis on |Salt n|."
+    reduction saltedDhkeHit_le_mul_cdh to saltedDhkeCdhExperiment q g (saltedDhkeToCdh T B) and \
+    averaged Cslib.Crypto.cdhAdvantage q g (saltedDhkeToFiniteCdh T B H a k) \
+    (bfrom_saltedDhke_le_cdh, bfrom_saltedDhke_le_finiteCdh). AIROMAdversary is computationally \
+    unbounded, and the CDH-form AI-ROM theorems (airom_saltedDhke_le_cdh_of_le, \
+    airom_saltedDhke_le_cdh_sqrt_of_le, negligible_airom_saltedDhke_of_cdh_le) condition on an \
+    explicit uniform (O, sigma) bound hCdh for the proof-built reduction saltedDhkeToCdh without \
+    an efficiency certificate (computational CDH hardness remains open). Lifting through \
+    airom_to_bfrom_distinguish_exp_of_le and airom_to_bfrom_distinguish_of_le yields conditional \
+    linear, exponential, and balanced square-root (S, T)-AI-ROM reductions, the unconditional \
+    zero-RO-query bound airom_saltedDhke_le_zero_query, and conditional asymptotic Negligible \
+    lifts reusing Cslib.Crypto.AIROM.negligible_of_airom_poly over \
+    P_d(n) := (n + 1)^(d + 1) * (S n + n + 1) * (T n + 1) without any lower-bound hypothesis on \
+    |Salt n|."
 
 register_result "airom-salted-dhke-separation" where
   title := "Salted vs. unsalted AI-ROM separation for hashed-Diffie-Hellman key exchange"
