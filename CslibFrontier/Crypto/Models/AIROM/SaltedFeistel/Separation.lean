@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Engine
 import CslibFrontier.Probability.PMF.EmbeddingPerm
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 
@@ -159,20 +160,6 @@ private theorem ideal_prob_unsaltedFeistelTableAdversary_le {K : Type}
         ((unsaltedFeistelTableAdversary (K := K) p0 hS).online
           ((unsaltedFeistelTableAdversary (K := K) p0 hS).preprocess H))).run
         fun x => pure (H x)] ≤ (Fintype.card K : ℝ) / (2 : ℝ) ^ (2 * m) := by
-    have hperm := congrArg (fun nu : PMF (Block m) =>
-      Pr[nu.bind fun c => PMF.pure (unsaltedImagePred p0 H c)]) (uniform_perm_map_eval p0)
-    rw [PMF.bind_map] at hperm
-    simp only [Function.comp_def, Probability.PMF.bind_apply_toReal] at hperm
-    have hrew (b : Bool) : (PMF.pure b true).toReal = if b = true then (1 : ℝ) else 0 := by
-      cases b <;> simp [PMF.pure_apply]
-    have hperm' :
-        ∑ pi : Equiv.Perm (Block m),
-          (PMF.uniformOfFintype (Equiv.Perm (Block m)) pi).toReal *
-            (if unsaltedImagePred p0 H (pi p0) = true then (1 : ℝ) else 0) =
-        ∑ c : Block m,
-          (PMF.uniformOfFintype (Block m) c).toReal *
-            (if unsaltedImagePred p0 H c = true then (1 : ℝ) else 0) := by
-      simpa only [hrew] using hperm
     have heq :
         Pr[(saltedFeistelIdealExp 1
           ((unsaltedFeistelTableAdversary (K := K) p0 hS).online
@@ -182,27 +169,19 @@ private theorem ideal_prob_unsaltedFeistelTableAdversary_le {K : Type}
           ((Finset.univ.filter fun c : Block m => unsaltedImagePred p0 H c = true).card : ℝ) := by
       unfold saltedFeistelIdealExp
       simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-        Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
-        one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, hrun H]
-      trans ∑ pi : Equiv.Perm (Block m),
-          (PMF.uniformOfFintype (Equiv.Perm (Block m)) pi).toReal *
-            (if unsaltedImagePred p0 H (pi p0) = true then (1 : ℝ) else 0)
-      · exact Finset.sum_congr rfl fun pi _ => by
-          rw [Probability.PMF.uniformOfFintype_apply_toReal]
-      rw [hperm']
-      simp only [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum,
-        Finset.sum_boole]
+        Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, hrun H]
+      rw [← Cslib.Probability.PMF.sum_map_mul
+        (PMF.uniformOfFintype (Equiv.Perm (Block m))) (fun pi => pi p0)
+        (fun c => if unsaltedImagePred p0 H c = true then (1 : ℝ) else 0),
+        uniform_perm_map_eval p0]
+      simp only [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
+        inv_one, one_mul, ← Finset.mul_sum, Finset.sum_boole]
     have hcard_le :
         (Finset.univ.filter fun c : Block m => unsaltedImagePred p0 H c = true).card ≤
           Fintype.card K := by
-      have hsub :
-          (Finset.univ.filter fun c : Block m => unsaltedImagePred p0 H c = true) ⊆
-            Finset.univ.image fun k : K => saltedFeistel3 H () k p0 := fun c hc => by
-        have hex : ∃ k : K, saltedFeistel3 H () k p0 = c := by
-          simpa [unsaltedImagePred] using (Finset.mem_filter.mp hc).2
-        obtain ⟨k, hk⟩ := hex
-        exact Finset.mem_image.mpr ⟨k, Finset.mem_univ k, hk⟩
-      exact (Finset.card_le_card hsub).trans Finset.card_image_le
+      refine (Finset.card_le_card (t := Finset.univ.image fun k : K =>
+        saltedFeistel3 H () k p0) fun c hc => ?_).trans Finset.card_image_le
+      simpa [unsaltedImagePred] using (Finset.mem_filter.mp hc).2
     rw [heq, card_block, Nat.cast_pow, Nat.cast_ofNat, inv_mul_eq_div]
     gcongr
   rw [saltedFeistelIdealGame, airomGame, Probability.PMF.bind_apply_toReal]
@@ -278,16 +257,5 @@ public theorem salted_vs_unsalted_feistel_separation :
     have htail : 1 / ((65536 : ℝ) * 4) + 1 / 16 < 1 / 4 - 1 / 10 := by norm_num
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at h ⊢
     linarith
-
-private example :
-    (3 / 4 : ℝ) ≤ (Game.advantage
-      (saltedFeistelRealGame (Salt := Unit) 1
-        (unsaltedFeistelTableAdversary (K := BitString 2) (m := 2) (S := 16) (0, 0) (by decide)))
-      (saltedFeistelIdealGame (Salt := Unit) 1
-        (unsaltedFeistelTableAdversary (K := BitString 2) (m := 2) (S := 16) (0, 0)
-          (by decide))) : ℝ) :=
-  advantage_unsaltedFeistelTableAdversary_ge (0, 0) (by decide) |>.trans' (by
-    simp [BitString]
-    norm_num)
 
 end Cslib.Crypto.AIROM.SaltedFeistel
