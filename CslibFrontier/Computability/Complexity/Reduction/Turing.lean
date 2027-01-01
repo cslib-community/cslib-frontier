@@ -16,14 +16,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
-import CslibFrontier.Computability.Complexity.Classes.PP.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -50,8 +45,11 @@ oracle for `B` within polynomial time [Ladner, Lynch and Selman][LadnerLynchSelm
 
 ## Main results
 
-* `Cslib.Complexity.polyTimeTuringReducible_iff_mem_PWithOracle`: **the Turing bridge**,
-  `A ≤ᵖ_T B ↔ A ∈ P^(encB '' B)`.
+* `Cslib.Complexity.PolyTimeTuringReducible.mem_PWithOracle_image`,
+  `Cslib.Complexity.polyTimeTuringReducible_iff_mem_PWithOracle_of_range_mem_P`,
+  `Cslib.Complexity.polyTimeTuringReducible_iff_mem_PWithOracle_of_decoder`: **the Turing bridge**,
+  relating `A ≤ᵖ_T B` to `A ∈ P^(encB '' B)` (with full equivalence whenever `Set.range encB ∈ P`
+  or `encB` has a total polynomial-time `Decoder`).
 * `Cslib.Complexity.polyTimeTuringReducible_bits_iff_mem_PWithOracle`: for word languages,
   `A ≤ᵖ_T B ↔ A ∈ P^B`.
 * `Cslib.Complexity.PolyTimeReducible.polyTimeTuringReducible`: many-one reductions are Turing
@@ -71,24 +69,26 @@ oracle for `B` within polynomial time [Ladner, Lynch and Selman][LadnerLynchSelm
   (`≤_tt, ≤_{k-tt}, ≤_btt, ≤_ptt, ≤_dtt, ≤_ctt ⇒ ≤_T`).
 * `Cslib.Complexity.PolyTimeTuringReducible.refl`: reflexivity.
 * `Cslib.Complexity.PolyTimeTuringReducible.mem_PWithOracle`: `P^O` is closed under Turing
-  reductions to word languages, by oracle substitution
+  reductions for arbitrary encodings, by oracle substitution
   (`Cslib.Complexity.PWithOracle_subset_of_mem_PWithOracle`).
 * `Cslib.Complexity.PolyTimeTuringReducible.trans`: transitivity of polynomial-time Turing
-  reductions through word languages (`≤_T ∘ ≤_T ⇒ ≤_T`).
+  reductions across arbitrary encodings (`≤_T ∘ ≤_T ⇒ ≤_T`).
 * `Cslib.Complexity.PolyTimeReducible.trans_turing`: pre-composition with a many-one reduction
   (`≤ₘ ∘ ≤_T ⇒ ≤_T`).
-* `Cslib.Complexity.PolyTimeTuringReducible.compl_left`: complementation of the source language.
+* `Cslib.Complexity.PolyTimeTuringReducible.compl_left`,
+  `Cslib.Complexity.PolyTimeTuringReducible.compl_right`: complementation of the source or target
+  language.
 * `Cslib.Complexity.PolyTimeTuringReducible.compl_self`: a language's complement Turing-reduces to
   the language itself (`Aᶜ ≤_T A`).
-* `Cslib.Complexity.PolyTimeTuringReducible.mem_P`: `P` is closed under Turing reductions to word
-  languages.
+* `Cslib.Complexity.PolyTimeTuringReducible.mem_P`: `P` is closed under Turing reductions for
+  arbitrary encodings.
 * `Cslib.Complexity.PolyTimeHard.polyTimeTuringHard`: many-one hardness implies Turing hardness.
 * `Cslib.Complexity.coNPHard.npTuringHard`, `Cslib.Complexity.NPHard.coNPTuringHard`: Turing
   hardness across complementation between `NP` and `coNP`.
 * `Cslib.Complexity.PolyTimeHard.polyTimeTuringHard_of_turing`: transferring many-one hardness
   across a Turing reduction.
 * `Cslib.Complexity.PolyTimeTuringHard.trans`: transferring Turing hardness across a Turing
-  reduction from a word language; with membership in `NP` this is the Cook-reduction form of
+  reduction; with membership in `NP` this is the Cook-reduction form of
   [Goldreich, Proposition 2.20][Goldreich2008].
 * Hardness transfer to `P`:
   * `Cslib.Complexity.NPHard.P_eq_NP_of_turing_mem_P`: if an NP-hard problem Turing-reduces to a
@@ -98,7 +98,7 @@ oracle for `B` within polynomial time [Ladner, Lynch and Selman][LadnerLynchSelm
   * `Cslib.Complexity.PSPACEHard.P_eq_PSPACE_of_turing_mem_P`: if a PSPACE-hard problem
     Turing-reduces to a problem in `P`, then `P = PSPACE`.
 * `Cslib.Complexity.NPHard.NP_eq_coNP_of_turing_mem_NP_inter_coNP`: if an NP-hard problem
-  Turing-reduces to a problem in `NP ∩ coNP`, then `NP = coNP`.
+  Turing-reduces to a bit-string problem in `NP ∩ coNP`, then `NP = coNP`.
 
 ## References
 
@@ -118,9 +118,13 @@ variable {α β γ : Type}
 variable {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encL : γ ↪ List Bool}
 variable {A : Set α} {B : Set β} {L : Set γ}
 
-/-- `A` is polynomial-time Turing reducible to `B` (`A ≤ᵖ_T B`): some algorithm deciding `A` runs
-in polynomial time relative to an oracle for the encoded language of `B`
+/-- `A` is polynomial-time Turing reducible to `B` (`A ≤ᵖ_T B`): one deterministic polynomial-time
+oracle program decides `A` against every oracle language agreeing with `B` on `Set.range encB`
 [Ladner, Lynch and Selman][LadnerLynchSelman1975].
+
+Quantifying over all admissible oracle languages matching `B` on encoded instances `encB b`
+(matching `PromiseProblem.PolyTimeTuringReducible`) prevents off-range queries from leaking
+`Set.range encB` on arbitrary encodings.
 
 Query and resource conventions: an algorithm is represented by a single deterministic, adaptive
 `WordQueryComp` program certified by `IsOraclePolyTimeOn`. The clock is polynomial in `|encA a|`,
@@ -128,19 +132,24 @@ with each query symbol costing one step, bounding both query length and the numb
 via `IsOraclePolyTimeOn.query_bounds`. Oracle evaluation itself takes one step. -/
 def PolyTimeTuringReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A : Set α)
     (B : Set β) : Prop :=
-  A ∈ PWithOracle (encB '' B) encA
+  PolyTimeOracleProgram encA encBool
+    (fun O => ∀ b, b ∈ B ↔ encB b ∈ O) (fun f => ∀ a, a ∈ A ↔ f a = true)
 
-/-- **The Turing bridge**: `A ≤ᵖ_T B` if and only if `A ∈ P^B` with respect to the encoded oracle
-language `encB '' B`. -/
-theorem polyTimeTuringReducible_iff_mem_PWithOracle :
-    PolyTimeTuringReducible encA encB A B ↔ A ∈ PWithOracle (encB '' B) encA :=
-  Iff.rfl
+/-- Evaluating a polynomial-time Turing reduction against the image oracle `encB '' B` places `A`
+in `P^(encB '' B)`. -/
+theorem PolyTimeTuringReducible.mem_PWithOracle_image
+    (h : PolyTimeTuringReducible encA encB A B) : A ∈ PWithOracle (encB '' B) encA :=
+  h.exists_computableInPolyTimeWithOracle fun _ => encB.injective.mem_set_image.symm
 
 /-- On bitstring languages with the default encoding `encBits`, `A ≤ᵖ_T B` is exactly `A ∈ P^B`. -/
 theorem polyTimeTuringReducible_bits_iff_mem_PWithOracle {B : Set (List Bool)} :
     PolyTimeTuringReducible encA encBits A B ↔ A ∈ PWithOracle B encA := by
-  have : encBits '' B = B := Set.image_id B
-  rw [polyTimeTuringReducible_iff_mem_PWithOracle, this]
+  constructor
+  · intro h
+    exact h.exists_computableInPolyTimeWithOracle (A := B) fun _ => Iff.rfl
+  · rintro ⟨f, hf, hA⟩
+    exact PolyTimeOracleProgram.of_computableInPolyTimeWithOracle hf fun O hO =>
+      ⟨Set.ext fun w => (hO w).symm, hA⟩
 
 open Classical in
 /-- Every polynomial-time many-one reduction is a polynomial-time Turing reduction making a
@@ -148,12 +157,9 @@ single query to the oracle. -/
 theorem PolyTimeReducible.polyTimeTuringReducible
     (h : PolyTimeReducible encA encB A B) : PolyTimeTuringReducible encA encB A B := by
   obtain ⟨f, hf, hAB⟩ := h
-  refine ⟨fun a => decide (encB (f a) ∈ encB '' B), ?_, fun a => ?_⟩
-  · rw [computableInPolyTimeWithOracle_iff_polyTimeOracleProgram]
-    exact PolyTimeOracleProgram.of_query (req := fun a => encB (f a)) hf.encoding_comp
-      fun _ hA => hA ▸ rfl
-  · dsimp only
-    rw [decide_eq_true_iff, encB.injective.mem_set_image, hAB a]
+  exact PolyTimeOracleProgram.of_query (req := fun a => encB (f a)) hf.encoding_comp
+    fun _ hO a => by
+      rw [decide_eq_true_iff, ← hO (f a), hAB a]
 
 /-- A one-one reduction is a polynomial-time Turing reduction. -/
 theorem PolyTimeOneOneReducible.polyTimeTuringReducible
@@ -301,10 +307,25 @@ theorem computableInPolyTimeWithOracle_truthTableAnswers {r : α → ℕ} {q : �
 theorem PolyTimeTruthTableReducible.polyTimeTuringReducible
     (h : PolyTimeTruthTableReducible encA encB A B) :
     PolyTimeTuringReducible encA encB A B := by
+  classical
   obtain ⟨r, q, d, ⟨hr, hq, hd⟩, hA⟩ := h
-  exact ⟨fun a => d (a, truthTableAnswers (q ⁻¹' B) r a),
-    (computableInPolyTimeWithOracle_truthTableAnswers (B := B) hr hq).map_with
-      (g := fun a ans => d (a, ans)) hd, hA⟩
+  have hbatch : ComputableInPolyTime
+      (fun a => (List.range (r a)).map fun i => encB (q (a, i))) encA (encList encBits) :=
+    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hr) hq.encoding_comp
+  refine PolyTimeOracleProgram.of_program
+    (((isOraclePPTOn_queryWords.preprocess hbatch).isOraclePolyTimeOn).map_with
+      (f := fun a ans => d (a, ans)) hd) fun O hO a => ?_
+  have hans : ((List.range (r a)).map fun i => encB (q (a, i))).map (fun w => decide (w ∈ O)) =
+      truthTableAnswers (q ⁻¹' B) r a := by
+    rw [truthTableAnswers_eq_map_range, List.map_map]
+    refine List.map_congr_left fun i _ => ?_
+    simp only [Function.comp_apply, Set.mem_preimage, decide_eq_decide]
+    exact (hO (q (a, i))).symm
+  dsimp only
+  rw [OracleComp.interpret_map, interpret_queryWords]
+  change a ∈ A ↔ d (a, _) = true
+  rw [hans]
+  exact hA a
 
 /-- Every `k`-truth-table reduction is a polynomial-time Turing reduction (`≤_{k-tt} ⇒ ≤_T`). -/
 theorem PolyTimeKTruthTableReducible.polyTimeTuringReducible {k : ℕ}
@@ -338,23 +359,232 @@ theorem PolyTimeCTTReducible.polyTimeTuringReducible
     PolyTimeTuringReducible encA encB A B :=
   h.polyTimeTruthTableReducible.polyTimeTuringReducible
 
-/-! ### Transitivity of Turing reductions -/
+/-! ### Uniform oracle substitution for Boolean oracle programs -/
 
-/-- **`P` relative to an oracle is closed under polynomial-time Turing reductions to word
-languages.** -/
-theorem PolyTimeTuringReducible.mem_PWithOracle {B O : Set (List Bool)}
-    (hAB : PolyTimeTuringReducible encA encBits A B) (hB : B ∈ PWithOracle O encBits) :
+private def substAnswerStep {k : ℕ} {Control : Type}
+    (machine : Turing.MultiTapePTM k Bool Control Unit)
+    (inner : List Bool → WordQueryComp Unit Bool)
+    (cfg : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :
+    WordQueryComp Unit (Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :=
+  if (machine.pendingQuery cfg).isSome then
+    (fun b => machine.receiveBit (cfg, b)) <$> inner (machine.pendingRequest cfg)
+  else
+    pure (machine.localStep cfg)
+
+private theorem interpret_substAnswerStep {k : ℕ} {Control : Type}
+    (machine : Turing.MultiTapePTM k Bool Control Unit)
+    (inner : List Bool → WordQueryComp Unit Bool)
+    (cfg : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :
+    OracleComp.interpret ProbOracleComp.query (substAnswerStep machine inner cfg) =
+      if (machine.pendingQuery cfg).isSome then
+        (fun b => machine.receiveBit (cfg, b)) <$>
+          OracleComp.interpret ProbOracleComp.query (inner (machine.pendingRequest cfg))
+      else
+        pure (machine.localStep cfg) := by
+  unfold substAnswerStep
+  split <;> simp [OracleComp.interpret_map]
+
+attribute [local fun_prop] Turing.MultiTapePTM.pendingQuery_pt
+  Turing.MultiTapePTM.pendingRequest_pt Turing.MultiTapePTM.receiveBit_pt
+  Turing.MultiTapePTM.localStep_pt
+
+private theorem isOraclePPTOn_substAnswerStep {k : ℕ} {Control : Type} [Finite Control]
+    (machine : Turing.MultiTapePTM k Bool Control Unit)
+    {inner : List Bool → WordQueryComp Unit Bool}
+    (hinner : Probability.IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (inner w))) :
+    Probability.IsOraclePPTOn encFiniteConfig encFiniteConfig
+      (fun cfg =>
+        OracleComp.interpret ProbOracleComp.query (substAnswerStep machine inner cfg)) := by
+  simp only [interpret_substAnswerStep]
+  realize_ppt
+
+private theorem spaceBound_of_mem_support_substAnswerStep {k : ℕ} {Control : Type}
+    (machine : Turing.MultiTapePTM k Bool Control Unit)
+    (inner : List Bool → WordQueryComp Unit Bool)
+    {inputSize steps : ℕ}
+    {cfg next : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit}
+    (hcfg : Turing.MultiTapeMachine.FiniteConfig.SpaceBound inputSize steps 1 cfg)
+    (hnext : next ∈ OracleComp.support
+      (OracleComp.interpret ProbOracleComp.query (substAnswerStep machine inner cfg))) :
+    Turing.MultiTapeMachine.FiniteConfig.SpaceBound inputSize (steps + 1) 1 next := by
+  rw [interpret_substAnswerStep] at hnext
+  split_ifs at hnext with hq
+  · obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+    have hstep := machine.spaceBound_answerStep (fun _ => b) hcfg
+    rw [machine.answerStep_bit (fun _ => b)] at hstep
+    simpa [hq] using hstep
+  · rw [OracleComp.eq_of_mem_supportWith_pure hnext]
+    have hstep := machine.spaceBound_answerStep (fun _ => false) hcfg
+    rw [machine.answerStep_bit (fun _ => false)] at hstep
+    simpa [hq] using hstep
+
+private theorem interpret_id_substAnswerStep {k : ℕ} {Control : Type}
+    (machine : Turing.MultiTapePTM k Bool Control Unit)
+    (inner : List Bool → WordQueryComp Unit Bool) (O : Set (List Bool))
+    (cfg : Turing.MultiTapeMachine.FiniteConfig k Bool Control Unit) :
+    OracleComp.interpret (m := Id) (languageOracle O) (substAnswerStep machine inner cfg) =
+      machine.answerStep
+        (fun q => [OracleComp.interpret (m := Id) (languageOracle O) (inner q.2)]) cfg := by
+  rw [machine.answerStep_bit (fun w => OracleComp.interpret (m := Id) (languageOracle O) (inner w))]
+  unfold substAnswerStep
+  split_ifs with hq
+  · rw [OracleComp.interpret_map]
+    rfl
+  · rfl
+
+open Classical in
+/-- Uniformly substitute a polynomial-time Boolean oracle program `inner` for every oracle query
+made by `outer`, yielding one polynomial-time oracle program that evaluates `outer` against the
+language computed by `inner` relative to any oracle `O`. -/
+private theorem substOracleBool {outer : α → WordQueryComp Unit Bool}
+    {inner : List Bool → WordQueryComp Unit Bool}
+    (houter : IsOraclePolyTimeOn encA encBool outer)
+    (hinner : IsOraclePolyTimeOn encBits encBool inner) :
+    ∃ comp : α → WordQueryComp Unit Bool,
+      IsOraclePolyTimeOn encA encBool comp ∧
+      ∀ (O : Set (List Bool)) (a : α),
+        OracleComp.interpret (m := Id) (languageOracle O) (comp a) =
+          OracleComp.interpret (m := Id)
+            (languageOracle
+              {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true})
+            (outer a) := by
+  obtain ⟨k, m, machine, c, d, hrun⟩ := houter.exists_fin_run_pure_false
+  obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
+  let fuelFn : α → ℕ := fun a => c * ((encA a).length + 1) ^ d
+  have hfuel : ComputableInPolyTime fuelFn encA encUnary := by realize_ppt [fuelFn]
+  have hinit : ComputableInPolyTime
+      (fun a => Turing.MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit)
+        machine.initial (encA a)) encA encFiniteConfig :=
+    ComputableInPolyTime.finiteConfig_init
+      (ComputableInPolyTime.of_eq (encIn := encA) (encOut := encBits) fun _ => rfl) machine.initial
+  have hfuel_pb : PolyBounded (fun a => (encA a).length) fuelFn := by
+    simpa only [encUnary_apply, List.length_replicate] using hfuel.polyBounded_length
+  have hbound : PolyBounded (fun a => (encA a).length)
+      (fun a => cf * ((encA a).length + fuelFn a + 1 + 1)) := by
+    growth_poly
+  have hit := (Probability.IsOraclePPTOn.iterate_spec hfuel hinit
+    (isOraclePPTOn_substAnswerStep machine hinner.isOraclePPTOn)
+    (fun a i cfg => Turing.MultiTapeMachine.FiniteConfig.SpaceBound (encA a).length i 1 cfg)
+    (fun _ => Turing.MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _)
+    (fun _ _ _ _ hinv _ hnext =>
+      spaceBound_of_mem_support_substAnswerStep machine inner hinv hnext)
+    hbound
+    (fun _ _ _ hi hinv => (hcf _ _ _ _ hinv).trans (Nat.mul_le_mul_left cf (by omega)))).1
+  refine ⟨fun a => (fun cfg => cfg.tapes.output.headD false) <$>
+      OracleComp.iterate (fuelFn a) (substAnswerStep machine inner)
+        (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a)),
+    ?_, fun O a => ?_⟩
+  · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
+    exact hit.map (by fun_prop)
+  · let O' : Set (List Bool) :=
+      {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true}
+    have hstep : ∀ cfg,
+        OracleComp.interpret (m := Id) (languageOracle O) (substAnswerStep machine inner cfg) =
+          machine.answerStep (languageOracle O') cfg := fun cfg => by
+      rw [interpret_id_substAnswerStep machine inner O cfg]
+      have horacle :
+          (fun q : Unit × List Bool =>
+            [OracleComp.interpret (m := Id) (languageOracle O) (inner q.2)]) =
+            languageOracle O' := by
+        funext q
+        rw [languageOracle_apply]
+        cases hq : OracleComp.interpret (m := Id) (languageOracle O) (inner q.2) <;>
+          simp [O', hq]
+      rw [horacle]
+    rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
+    simp only [hstep]
+    have hfin := congrArg (fun w => w.headD false) (hrun a (languageOracle O'))
+    rw [machine.interpret_run_pure_false] at hfin
+    exact hfin.trans (by simp [encBool_apply, O'])
+
+/-- **The Turing bridge for `P`-recognizable encodings**: when `Set.range encB ∈ P encBits`,
+`A ≤ᵖ_T B` is equivalent to `A ∈ P^(encB '' B)`. Each query filters off-range words to `false`
+using the polynomial-time range decider. -/
+theorem polyTimeTuringReducible_iff_mem_PWithOracle_of_range_mem_P
+    (hrange : Set.range encB ∈ P encBits) :
+    PolyTimeTuringReducible encA encB A B ↔ A ∈ PWithOracle (encB '' B) encA := by
+  classical
+  refine ⟨PolyTimeTuringReducible.mem_PWithOracle_image, fun hA => ?_⟩
+  obtain ⟨r, hr, hrrange⟩ := hrange
+  obtain ⟨f, hf, hAf⟩ := hA
+  obtain ⟨outer, houter, houter_eq⟩ := hf.exists_bool_program
+  let inner : List Bool → WordQueryComp Unit Bool :=
+    fun w => (fun b => r w && b) <$> queryBit w
+  have hinner : IsOraclePolyTimeOn encBits encBool inner :=
+    (isOraclePPTOn_queryBit ComputableInPolyTime.id').isOraclePolyTimeOn.map_with
+      (f := fun w b => r w && b) (by fun_prop)
+  obtain ⟨comp, hcomp, hcomp_eq⟩ := substOracleBool houter hinner
+  refine PolyTimeOracleProgram.of_program hcomp fun O hO a => ?_
+  have hOeq : {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true} =
+      encB '' B := by
+    ext w
+    change OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true ↔ w ∈ encB '' B
+    rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner w) =
+        (r w && OracleComp.interpret (m := Id) (languageOracle O) (queryBit w)) from
+      OracleComp.interpret_map ..]
+    rw [interpret_queryBit, Bool.and_eq_true, decide_eq_true_eq, ← hrrange w]
+    exact ⟨fun ⟨⟨b, hb⟩, hwO⟩ => ⟨b, (hO b).mpr (hb.symm ▸ hwO), hb⟩,
+      fun ⟨b, hb, hbw⟩ => ⟨⟨b, hbw⟩, hbw ▸ (hO b).mp hb⟩⟩
+  dsimp only
+  rw [hcomp_eq O a, hOeq, houter_eq a]
+  exact hAf a
+
+/-- **The Turing bridge for encodings with a total polynomial-time decoder**: `A ≤ᵖ_T B` is
+equivalent to `A ∈ P^(encB '' B)`. -/
+theorem polyTimeTuringReducible_iff_mem_PWithOracle_of_decoder (D : Decoder encB) :
+    PolyTimeTuringReducible encA encB A B ↔ A ∈ PWithOracle (encB '' B) encA := by
+  refine polyTimeTuringReducible_iff_mem_PWithOracle_of_range_mem_P ?_
+  have henc : ComputableInPolyTime (fun b => encB b) encB encBits := .of_eq fun _ => rfl
+  have hdec := D.computableInPolyTime
+  refine mem_P.mpr ⟨fun w => decide (encB (D.decode w) = w), by fun_prop, fun w => ?_⟩
+  simp only [decide_eq_true_eq]
+  exact ⟨fun ⟨b, hb⟩ => by rw [← hb, D.decode_enc], fun hw => ⟨D.decode w, hw⟩⟩
+
+/-! ### Transitivity, complementation, and closure of Turing reductions -/
+
+/-- **`P` relative to an oracle is closed under polynomial-time Turing reductions** for arbitrary
+encodings, by extending the clocked decider of `B` to all words and applying oracle substitution. -/
+theorem PolyTimeTuringReducible.mem_PWithOracle {O : Set (List Bool)}
+    (hAB : PolyTimeTuringReducible encA encB A B) (hB : B ∈ PWithOracle O encB) :
     A ∈ PWithOracle O encA := by
-  rw [polyTimeTuringReducible_bits_iff_mem_PWithOracle] at hAB
-  exact PWithOracle_subset_of_mem_PWithOracle hB encA hAB
+  obtain ⟨f, hf, hBf⟩ := hB
+  obtain ⟨g, hg, hagree⟩ := hf.exists_bool_extension
+  have hO : {w | g w = true} ∈ PWithOracle O encBits := ⟨g, hg, fun _ => Iff.rfl⟩
+  have hA : A ∈ PWithOracle {w | g w = true} encA :=
+    hAB.exists_computableInPolyTimeWithOracle fun b => by
+      simpa only [Set.mem_ofPred_eq, hagree b] using hBf b
+  exact PWithOracle_subset_of_mem_PWithOracle hO encA hA
 
-/-- **Polynomial-time Turing reductions through word languages compose (`≤_T ∘ ≤_T ⇒ ≤_T`).** -/
+/-- **Polynomial-time Turing reductions compose across arbitrary encodings (`≤_T ∘ ≤_T ⇒ ≤_T`).** -/
 @[trans]
-theorem PolyTimeTuringReducible.trans {B : Set (List Bool)}
-    (hAB : PolyTimeTuringReducible encA encBits A B)
-    (hBC : PolyTimeTuringReducible encBits encL B L) :
-    PolyTimeTuringReducible encA encL A L :=
-  hAB.mem_PWithOracle hBC
+theorem PolyTimeTuringReducible.trans
+    (hAB : PolyTimeTuringReducible encA encB A B)
+    (hBL : PolyTimeTuringReducible encB encL B L) :
+    PolyTimeTuringReducible encA encL A L := by
+  obtain ⟨outer, houter, hAB_spec⟩ := hAB.exists_bool_program
+  obtain ⟨progB, hprogB, hBL_spec⟩ := hBL
+  obtain ⟨progB', hprogB', hagree⟩ := hprogB.exists_reencoded encBits
+  let inner : List Bool → WordQueryComp Unit Bool :=
+    fun w => (fun r => r.headD false) <$> progB' w
+  have hinner : IsOraclePolyTimeOn encBits encBool inner := hprogB'.map (by fun_prop)
+  obtain ⟨comp, hcomp, hcomp_eq⟩ := substOracleBool houter hinner
+  refine PolyTimeOracleProgram.of_program hcomp fun O hO => ?_
+  obtain ⟨g, hg, hBg⟩ := hBL_spec O hO
+  have hadm : ∀ b, b ∈ B ↔
+      encB b ∈ {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true} := by
+    intro b
+    change b ∈ B ↔ OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) = true
+    rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) =
+        (OracleComp.interpret (m := Id) (languageOracle O) (progB' (encB b))).headD false from
+      OracleComp.interpret_map ..]
+    rw [hagree b (encB b) rfl, hg b]
+    cases hgb : g b <;> simp [hBg b, hgb]
+  intro a
+  dsimp only
+  rw [hcomp_eq O a]
+  exact hAB_spec _ hadm a
 
 /-- Every problem reduces to itself under polynomial-time Turing reductions. -/
 @[refl]
@@ -367,27 +597,64 @@ yields a polynomial-time Turing reduction. -/
 theorem PolyTimeReducible.trans_turing
     (hAL : PolyTimeReducible encA encL A L)
     (hLB : PolyTimeTuringReducible encL encB L B) :
-    PolyTimeTuringReducible encA encB A B :=
-  hAL.mem_PWithOracle hLB
+    PolyTimeTuringReducible encA encB A B := by
+  obtain ⟨g, hg, hAL⟩ := hAL
+  obtain ⟨prog, hcert, hspec⟩ := hLB
+  refine ⟨fun a => prog (g a), hcert.preprocess hg, fun O hO => ?_⟩
+  obtain ⟨f, hf, hLf⟩ := hspec O hO
+  exact ⟨fun a => f (g a), fun a => hf (g a), fun a => (hAL a).trans (hLf (g a))⟩
 
 /-- Negating the boolean output of the decider reduces the complement `Aᶜ` to `B`. -/
 theorem PolyTimeTuringReducible.compl_left
     (h : PolyTimeTuringReducible encA encB A B) :
-    PolyTimeTuringReducible encA encB Aᶜ B := by
-  obtain ⟨f, hf, hA⟩ := h
-  refine ⟨fun a => !f a, hf.map (g := (!·)) (by fun_prop), fun a => ?_⟩
-  simp [Set.mem_compl_iff, hA a]
+    PolyTimeTuringReducible encA encB Aᶜ B :=
+  h.map (g := (!·)) (by fun_prop) fun f hf a => by
+    simp [Set.mem_compl_iff, hf a]
+
+private theorem PolyTimeTuringReducible.compl_right_imp
+    (h : PolyTimeTuringReducible encA encB A B) :
+    PolyTimeTuringReducible encA encB A Bᶜ := by
+  classical
+  obtain ⟨outer, houter, hspec⟩ := h.exists_bool_program
+  let inner : List Bool → WordQueryComp Unit Bool := fun w => (!·) <$> queryBit w
+  have hinner : IsOraclePolyTimeOn encBits encBool inner :=
+    (isOraclePPTOn_queryBit ComputableInPolyTime.id').isOraclePolyTimeOn.map (by fun_prop)
+  obtain ⟨comp, hcomp, hcomp_eq⟩ := substOracleBool houter hinner
+  refine PolyTimeOracleProgram.of_program hcomp fun O hO a => ?_
+  have hadm : ∀ b, b ∈ B ↔
+      encB b ∈ {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true} := by
+    intro b
+    change b ∈ B ↔ OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) = true
+    rw [show OracleComp.interpret (m := Id) (languageOracle O) (inner (encB b)) =
+        !OracleComp.interpret (m := Id) (languageOracle O) (queryBit (encB b)) from
+      OracleComp.interpret_map ..]
+    rw [interpret_queryBit, Bool.not_eq_true', decide_eq_false_iff_not, ← hO b,
+      Set.mem_compl_iff, not_not]
+  dsimp only
+  rw [hcomp_eq O a]
+  exact hspec _ hadm a
+
+/-- Negating every oracle reply shows `A ≤ᵖ_T Bᶜ ↔ A ≤ᵖ_T B` unconditionally for arbitrary
+encodings `encB`. -/
+theorem PolyTimeTuringReducible.compl_right :
+    PolyTimeTuringReducible encA encB A Bᶜ ↔ PolyTimeTuringReducible encA encB A B :=
+  ⟨fun h => compl_compl B ▸ h.compl_right_imp, fun h => h.compl_right_imp⟩
 
 /-- A language's complement is polynomial-time Turing reducible to the language itself. -/
 theorem PolyTimeTuringReducible.compl_self (encA : α ↪ List Bool) (A : Set α) :
     PolyTimeTuringReducible encA encA Aᶜ A :=
   (PolyTimeTuringReducible.refl encA A).compl_left
 
-/-- **`P` is closed under polynomial-time Turing reductions to word languages.** -/
-theorem PolyTimeTuringReducible.mem_P {B : Set (List Bool)}
-    (h : PolyTimeTuringReducible encA encBits A B) (hB : B ∈ P encBits) : A ∈ P encA := by
-  rw [polyTimeTuringReducible_bits_iff_mem_PWithOracle] at h
-  rwa [← PWithOracle_eq_P hB encA]
+/-- **`P` is closed under polynomial-time Turing reductions** for arbitrary encodings. -/
+theorem PolyTimeTuringReducible.mem_P
+    (h : PolyTimeTuringReducible encA encB A B) (hB : B ∈ P encB) : A ∈ P encA := by
+  obtain ⟨f, hf, hBf⟩ := hB
+  obtain ⟨g, hg, hagree⟩ := hf.exists_bool_extension
+  have hO : {w | g w = true} ∈ P encBits := ⟨g, hg, fun _ => Iff.rfl⟩
+  have hA : A ∈ PWithOracle {w | g w = true} encA :=
+    h.exists_computableInPolyTimeWithOracle fun b => by
+      simpa only [Set.mem_ofPred_eq, hagree b] using hBf b
+  rwa [PWithOracle_eq_P hO encA] at hA
 
 /-- `B` is hard for the class `C` under polynomial-time Turing reductions: every problem in `C`
 Turing-reduces to `B`. -/
@@ -461,71 +728,70 @@ theorem PolyTimeHard.polyTimeTuringHard_of_turing {C : ∀ {α : Type}, (α ↪ 
     PolyTimeTuringHard C encB B :=
   HardUnder.trans (fun _ _ hr h_t => hr.trans_turing h_t) hL hLB
 
-/-- **Turing hardness transfers along Turing reductions** from a word language: if every problem
-of `C` Turing-reduces to `B ⊆ {0,1}*` and `B` Turing-reduces to `L`, then every problem of `C`
-Turing-reduces to `L`. With `C = NP` and `L ∈ NP`, this is the Cook-reduction form of
-[Goldreich, Proposition 2.20][Goldreich2008] (draft `r1.pdf` of 30 December 2006, PDF p. 103,
-printed p. 78), where NP-hardness allows arbitrary Cook reductions and problems are sets of bit
-strings. The intermediate problem is a word language because a Turing reduction to `B` under an
-encoding `encB` may ask about words outside the range of `encB`. -/
+/-- **Turing hardness transfers along Turing reductions**: if every problem of `C` Turing-reduces
+to `B` and `B` Turing-reduces to `L`, then every problem of `C` Turing-reduces to `L`. With
+`C = NP` and `L ∈ NP`, this is the Cook-reduction form of [Goldreich, Proposition 2.20]
+[Goldreich2008] (draft `r1.pdf` of 30 December 2006, PDF p. 103, printed p. 78), generalized to
+arbitrary target encodings `encB`. -/
 theorem PolyTimeTuringHard.trans {C : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α)}
-    {B : Set (List Bool)} (hB : PolyTimeTuringHard C encBits B)
-    (hBL : PolyTimeTuringReducible encBits encL B L) : PolyTimeTuringHard C encL L :=
+    (hB : PolyTimeTuringHard C encB B)
+    (hBL : PolyTimeTuringReducible encB encL B L) : PolyTimeTuringHard C encL L :=
   HardUnder.trans (fun _ _ hr h => hr.trans h) hB hBL
 
 /-- **Hardness transfer to `P`**: if a problem hard for `C` under many-one reductions Turing-reduces
-to a problem `B ∈ P`, then `C ⊆ P`. -/
+to a problem `B ∈ P encB`, then `C ⊆ P`. -/
 theorem PolyTimeHard.subset_P_of_turing_mem_P
     {C : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α)}
-    {B : Set (List Bool)} (hL : PolyTimeHard C encL L)
-    (hLB : PolyTimeTuringReducible encL encBits L B) (hB : B ∈ P encBits)
+    (hL : PolyTimeHard C encL L)
+    (hLB : PolyTimeTuringReducible encL encB L B) (hB : B ∈ P encB)
     {α : Type} (encA : α ↪ List Bool) : C encA ⊆ P encA :=
   fun A hA => (hL.polyTimeTuringHard_of_turing hLB encA A hA).mem_P hB
 
-/-- **NP-hardness transfer**: if an NP-hard problem Turing-reduces to a language in `P`, then
+/-- **NP-hardness transfer**: if an NP-hard problem Turing-reduces to a problem in `P`, then
 `P = NP`. -/
-theorem NPHard.P_eq_NP_of_turing_mem_P {B : Set (List Bool)}
-    (hL : NPHard encL L) (hLB : PolyTimeTuringReducible encL encBits L B)
-    (hB : B ∈ P encBits) : P encBits = NP encBits :=
+theorem NPHard.P_eq_NP_of_turing_mem_P
+    (hL : NPHard encL L) (hLB : PolyTimeTuringReducible encL encB L B)
+    (hB : B ∈ P encB) : P encBits = NP encBits :=
   Set.Subset.antisymm P_subset_NP (hL.subset_P_of_turing_mem_P hLB hB encBits)
 
-/-- **PP-hardness transfer**: if a PP-hard problem Turing-reduces to a language in `P`, then
+/-- **PP-hardness transfer**: if a PP-hard problem Turing-reduces to a problem in `P`, then
 `P = PP`. -/
-theorem PolyTimeHard.P_eq_PP_of_turing_mem_P {B : Set (List Bool)}
-    (hL : PolyTimeHard PP encL L) (hLB : PolyTimeTuringReducible encL encBits L B)
-    (hB : B ∈ P encBits) : P encBits = PP encBits :=
+theorem PolyTimeHard.P_eq_PP_of_turing_mem_P
+    (hL : PolyTimeHard PP encL L) (hLB : PolyTimeTuringReducible encL encB L B)
+    (hB : B ∈ P encB) : P encBits = PP encBits :=
   Set.Subset.antisymm P_subset_PP (hL.subset_P_of_turing_mem_P hLB hB encBits)
 
-/-- **PSPACE-hardness transfer**: if a PSPACE-hard problem Turing-reduces to a language in `P`,
+/-- **PSPACE-hardness transfer**: if a PSPACE-hard problem Turing-reduces to a problem in `P`,
 then `P = PSPACE`. -/
-theorem PSPACEHard.P_eq_PSPACE_of_turing_mem_P {B : Set (List Bool)}
-    (hL : PSPACEHard encL L) (hLB : PolyTimeTuringReducible encL encBits L B)
-    (hB : B ∈ P encBits) : P encBits = PSPACE encBits :=
+theorem PSPACEHard.P_eq_PSPACE_of_turing_mem_P
+    (hL : PSPACEHard encL L) (hLB : PolyTimeTuringReducible encL encB L B)
+    (hB : B ∈ P encB) : P encBits = PSPACE encBits :=
   Set.Subset.antisymm P_subset_PSPACE (hL.subset_P_of_turing_mem_P hLB hB encBits)
 
 /-- A problem that is Turing-hard for `C` and belongs to `P` forces `C ⊆ P`. -/
 theorem PolyTimeTuringHard.subset_P_of_mem_P
     {C : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α)}
-    {B : Set (List Bool)} (hB_hard : PolyTimeTuringHard C encBits B) (hB : B ∈ P encBits)
+    (hB_hard : PolyTimeTuringHard C encB B) (hB : B ∈ P encB)
     {α : Type} (encA : α ↪ List Bool) : C encA ⊆ P encA :=
   fun A hA => (hB_hard encA A hA).mem_P hB
 
 /-- If an NP-Turing-hard problem is in `P`, then `P = NP`. -/
-theorem NPTuringHard.P_eq_NP_of_mem_P {B : Set (List Bool)}
-    (hB_hard : NPTuringHard encBits B) (hB : B ∈ P encBits) : P encBits = NP encBits :=
+theorem NPTuringHard.P_eq_NP_of_mem_P
+    (hB_hard : NPTuringHard encB B) (hB : B ∈ P encB) : P encBits = NP encBits :=
   Set.Subset.antisymm P_subset_NP (hB_hard.subset_P_of_mem_P hB encBits)
 
 /-- If a PP-Turing-hard problem is in `P`, then `P = PP`. -/
-theorem PPTuringHard.P_eq_PP_of_mem_P {B : Set (List Bool)}
-    (hB_hard : PPTuringHard encBits B) (hB : B ∈ P encBits) : P encBits = PP encBits :=
+theorem PPTuringHard.P_eq_PP_of_mem_P
+    (hB_hard : PPTuringHard encB B) (hB : B ∈ P encB) : P encBits = PP encBits :=
   Set.Subset.antisymm P_subset_PP (hB_hard.subset_P_of_mem_P hB encBits)
 
 /-- If a PSPACE-Turing-hard problem is in `P`, then `P = PSPACE`. -/
-theorem PSPACETuringHard.P_eq_PSPACE_of_mem_P {B : Set (List Bool)}
-    (hB_hard : PSPACETuringHard encBits B) (hB : B ∈ P encBits) : P encBits = PSPACE encBits :=
+theorem PSPACETuringHard.P_eq_PSPACE_of_mem_P
+    (hB_hard : PSPACETuringHard encB B) (hB : B ∈ P encB) : P encBits = PSPACE encBits :=
   Set.Subset.antisymm P_subset_PSPACE (hB_hard.subset_P_of_mem_P hB encBits)
 
-/-- If an NP-hard problem Turing-reduces to a problem in `NP ∩ coNP`, then `NP = coNP`. -/
+/-- If an NP-hard problem Turing-reduces to a bit-string problem in `NP ∩ coNP`, then
+`NP = coNP`. -/
 theorem NPHard.NP_eq_coNP_of_turing_mem_NP_inter_coNP {B : Set (List Bool)}
     (hL : NPHard encL L) (hLB : PolyTimeTuringReducible encL encBits L B)
     (hB_np : B ∈ NP encBits) (hB_conp : B ∈ coNP encBits) :
@@ -537,5 +803,20 @@ theorem NPHard.NP_eq_coNP_of_turing_mem_NP_inter_coNP {B : Set (List Bool)}
   ext A
   exact ⟨fun hA => hsub hA, fun hA => by
     simpa only [mem_coNP, compl_compl] using hsub (mem_coNP.mp hA)⟩
+
+/-- **Negative subtype witness:** under the subtype encoding for `H`, `Set.univ` belongs to `P`,
+so no language `H ∉ P encBits` can Turing-reduce to `(Set.univ : Set {w // w ∈ H})`. -/
+private example {H : Set (List Bool)} (hH : H ∉ P encBits) :
+    ¬ PolyTimeTuringReducible encBits ⟨Subtype.val, Subtype.val_injective⟩ H
+        (Set.univ : Set {w : List Bool // w ∈ H}) :=
+  fun hred => hH (hred.mem_P univ_mem_P)
+
+/-- **Positive typed-encoding witness:** right-complementation and the decoder Turing bridge hold
+for typed encodings such as `encBool`. -/
+private example (A : Set (List Bool)) (B : Set Bool) :
+    (PolyTimeTuringReducible encBits encBool A Bᶜ ↔ PolyTimeTuringReducible encBits encBool A B) ∧
+      (PolyTimeTuringReducible encBits encBool A B ↔ A ∈ PWithOracle (encBool '' B) encBits) :=
+  ⟨PolyTimeTuringReducible.compl_right,
+    polyTimeTuringReducible_iff_mem_PWithOracle_of_decoder Decoder.bool⟩
 
 end Cslib.Complexity

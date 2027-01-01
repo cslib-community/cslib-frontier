@@ -57,6 +57,26 @@ example (h : encCNF '' MAJSAT ∈ P encBits) : P encBits = PP encBits :=
 example (h : encQBF '' TQBF ∈ P encBits) : P encBits = PSPACE encBits :=
   image_TQBF_pspaceTuringHard.P_eq_PSPACE_of_mem_P h
 
+/-- `NPTuringHard.P_eq_NP_of_mem_P` applies directly on the typed encoding `(encCNF, SAT)`. -/
+example (h : SAT ∈ P encCNF) : P encBits = NP encBits :=
+  NPTuringHard.P_eq_NP_of_mem_P CookLevin.SAT_npHard.polyTimeTuringHard h
+
+/-- `PPTuringHard.P_eq_PP_of_mem_P` applies directly on the typed encoding `(encCNF, MAJSAT)`. -/
+example (h : MAJSAT ∈ P encCNF) : P encBits = PP encBits :=
+  PPTuringHard.P_eq_PP_of_mem_P MAJSAT_ppHard.polyTimeTuringHard h
+
+/-- `PSPACETuringHard.P_eq_PSPACE_of_mem_P` applies directly on the typed encoding
+`(encQBF, TQBF)`. -/
+example (h : TQBF ∈ P encQBF) : P encBits = PSPACE encBits :=
+  PSPACETuringHard.P_eq_PSPACE_of_mem_P TQBF_pspaceHard.polyTimeTuringHard h
+
+/-- Negative subtype witness: `Set.univ` on `{w // w ∈ H}` is in `P`, so no `H ∉ P encBits`
+Turing-reduces to it. -/
+example {H : Set (List Bool)} (hH : H ∉ P encBits) :
+    ¬ PolyTimeTuringReducible encBits ⟨Subtype.val, Subtype.val_injective⟩ H
+        (Set.univ : Set {w : List Bool // w ∈ H}) :=
+  fun hred => hH (hred.mem_P univ_mem_P)
+
 /-! ### Concrete indistinguishability bounds -/
 
 /-- A game family is indistinguishable from itself with error `0`, for any admissibility

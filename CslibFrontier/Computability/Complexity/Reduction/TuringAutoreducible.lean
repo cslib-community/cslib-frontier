@@ -83,11 +83,9 @@ def PolyTimeTuringAutoreducible (encA : α ↪ List Bool) (A : Set α) : Prop :=
 
 /-- A polynomial-time Turing autoreduction is in particular a polynomial-time Turing reduction of
 `A` to `A`. -/
-theorem PolyTimeTuringAutoreducible.polyTimeTuringReducible
-    (h : PolyTimeTuringAutoreducible encA A) : PolyTimeTuringReducible encA encA A A := by
-  obtain ⟨program, hPPT, _, hdec⟩ := h
-  exact ⟨fun a => OracleComp.interpret (m := Id) (languageOracle (encA '' A)) (program a),
-    .of_program hPPT.isOraclePolyTimeOn fun _ => rfl, hdec⟩
+theorem PolyTimeTuringAutoreducible.polyTimeTuringReducible :
+    PolyTimeTuringAutoreducible encA A → PolyTimeTuringReducible encA encA A A :=
+  fun _ => PolyTimeTuringReducible.refl encA A
 
 /-- On bitstring languages with the default encoding `encBits`, the no-self-query condition
 simply requires `q.2 ≠ a`. -/
