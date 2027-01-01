@@ -15,16 +15,17 @@ register_result "shoup-binary-odd-prime-power-irreducible" where
   title := "Shoup: deterministic binary irreducibles of odd prime-power degree"
   topic := "finite fields"
   sources := [
-    { paper := Shoup1990, theorem := "Theorem 2.1 (Step 1, Case 1) and Lemma 2.2",
-      locator := "author manuscript dated 1989-01-31, §2, pp. 4–5 (PDF pp. 4–5)" }
+    { paper := Shoup1990,
+      theorem := "Theorem 2.1 (Step 1, Case 1), Lemma 2.2, and the setup in Theorem 3.1",
+      locator := "author manuscript dated 1989-01-31, §2, pp. 4–5 and §3, p. 8 (same PDF pages)" }
   ]
   theorems := [Cslib.AffineDisperser.Li.shoupPrimePowerIrreducibleBits_spec]
   corollaries := [Cslib.AffineDisperser.Li.computableInPolyTime_shoupPrimePowerIrreducibleBits]
   review := .agentReviewed
-  reviewNote := "An independent source check read Step 1, Case 1 and Lemma 2.2 in the dated \
-    author manuscript. It checked the field characteristic, exponent indexing, trace, \
-    degree conclusion, and deviations in the proof and cost bound. It did not check \
-    compiled Lean output."
+  reviewNote := "An independent AI source check read Step 1, Case 1, Lemma 2.2 and the \
+    nonresidue construction in the dated author manuscript. It checked the field \
+    characteristic, exponent indexing, trace, degree conclusion, and deviations in the \
+    proof and cost bound. It did not check compiled Lean output."
   scope := "Only the binary odd-prime-power case is covered. For q odd prime and e natural, \
     the output is a normalized coefficient word for an irreducible polynomial of degree \
     q^(e+1). The coefficient field is constructed by the existing binary factoring algorithm. \
