@@ -7,8 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
