@@ -68,10 +68,12 @@ register_result "uc-impossibility-poprf" where
     over x in X of the dummy-adversary distinguishing advantages of corruptClientEnv (C = {1}, one \
     allow info ticket, budget pB + pF + 7) and corruptServerEnv (C = {0}, budget 7 * tS + 3). The \
     corrupted-server experiment uses that fpoprf depends on client 1's honest party-port input \
-    only through its public metadata info (never the private input). In particular, when 1 <= \
-    outBits kappa eventually, no perfectly correct two-message plain-model scheme with polynomial \
-    blind (even restricted to x in X) and finalize call budgets UC-realizes fpoprf (witnessed by \
-    info = [] and X = {[], [false], [true]}). The UC.TypedPush module lifts the three real-world \
+    only through its public metadata info (never the private input). When correctness over X (at \
+    fixed info) eventually exceeds 1 + c + |X| * 2^(-outBits kappa) for some c > 0, no scheme \
+    with polynomial blind (restricted to x in X at info) and finalize call budgets UC-realizes \
+    fpoprf; in particular, when 1 <= outBits kappa eventually, no perfectly correct two-message \
+    plain-model scheme with polynomial blind and finalize call budgets UC-realizes fpoprf \
+    (witnessed by info = [] and X = {[], [false], [true]}). The UC.TypedPush module lifts the \
     execution identities, the ideal-world input-hiding identity and bounds, the summed \
     quantitative trade-offs (separate real/ideal fuel schedules allowed), and the dummy-adversary \
     emulation impossibility theorems (refuting even a single shared fuel schedule ucPullBridgeFuel \

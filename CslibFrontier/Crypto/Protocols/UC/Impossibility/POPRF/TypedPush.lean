@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.POPRF
+public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Typed-Push (`UC.TypedPush`) Plain-Model UC POPRF Impossibility and Trade-Off
@@ -73,19 +75,52 @@ open scoped NNReal
 
 variable {Param KeyState ClientState BlindedMsg RespMsg : Type}
 
-private theorem toProbQueryBounded {Query : Type} {spec : Query → Type} {α : Type}
-    {prog : ProbOracleComp spec α} {n : ℕ} (h : OracleComp.IsQueryBounded prog n) :
-    ProbOracleComp.IsQueryBounded prog n :=
-  h.of_le fun q => by cases q <;> simp
+private theorem probQueryBounded_corruptClientEnv
+    (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
+    (info x : List Bool) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (corruptClientEnv scheme info x κ z) 7 := by
+  simp only [corruptClientEnv, queryParty, queryAdv]
+  refine ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun
+    | none | some (.publicKey _) | some (.value _) => .pure _ 6
+    | some (.params _) =>
+      ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
+        ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
+            ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun
+              | none | some (.params _) | some (.value _) => .pure _ 3
+              | some (.publicKey _) =>
+                ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
+                  ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun
+                    | .inr (.responseMsg (some _)) =>
+                      ProbOracleComp.isCostBounded_sample_bind fun
+                        | some _ =>
+                          ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun
+                            | some (.value _) | none | some (.params _) | some (.publicKey _) =>
+                              .pure _ 0
+                        | none => .pure _ 1
+                    | .inl _ | .inr (.pubKey _) | .inr (.blindedMsg _)
+                    | .inr (.responseMsg none) | .inr .ack => .pure _ 1
 
-private theorem dummyAdv_handle_isQueryBounded {N R : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (q : N) (s : (dummyAdversary 2 N R κ C).State) :
-    ProbOracleComp.IsQueryBounded (((dummyAdversary 2 N R κ C).handle q).run s) 1 := by
-  rw [show (1 : ℕ) = 1 + 0 from rfl]
-  exact (ProbOracleComp.IsQueryBounded.query q).bind fun r => .pure (r, s) 0
+private theorem probQueryBounded_corruptServerEnv
+    (outBits : ℕ → ℕ) (S₁ : PlainPOPRFSim Param BlindedMsg RespMsg)
+    (info x : List Bool) (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (corruptServerEnv outBits S₁ info x κ z) 3 := by
+  simp only [corruptServerEnv, queryParty, queryAdv]
+  refine ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun
+    | none | some (.publicKey _) | some (.value _) => .pure _ 2
+    | some (.params _) =>
+      ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
+        ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun
+          | .inr (.blindedMsg (some _)) =>
+            ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
+          | .inl _ | .inr (.pubKey _) | .inr (.blindedMsg none)
+          | .inr (.responseMsg _) | .inr .ack => .pure _ 0
 
-/-- The honest-environment fuel threshold is `ucPullBridgeFuel 9 1 = 37`. -/
-private example : ucPullBridgeFuel 9 1 = 37 := rfl
+/-- The honest-environment, corrupted-client, and corrupted-server dummy-adversary fuel
+thresholds are `37`, `29`, and `13`. -/
+private example :
+    ucPullBridgeFuel 9 1 = 37 ∧ ucPullBridgeFuel 7 1 = 29 ∧ ucPullBridgeFuel 3 1 = 13 :=
+  ⟨rfl, rfl, rfl⟩
 
 /-- Typed-push honest execution (`C = empty`) equals `scheme.correctGame kappa info x` once `fuel`
 meets `ucPullBridgeFuel 9 1 = 37`. -/
@@ -95,93 +130,84 @@ public theorem eval_exec_typedPush_honestPOPRFEnv [DecidableEq BlindedMsg] [Deci
     (hfuel : ucPullBridgeFuel 9 1 ≤ fuel) :
     (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) ∅
       (honestPOPRFEnv info x) κ) z fuel).eval = scheme.correctGame κ info x := by
-  rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
-    (toProbQueryBounded (isQueryBounded_honestPOPRFEnv info x κ z))
-    (dummyAdv_handle_isQueryBounded κ ∅) hfuel]
+  rw [eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) _ _ _ _
+    ((isQueryBounded_honestPOPRFEnv info x κ z).of_le fun q => by cases q <;> simp)
+    (Machine.isExtQueryBounded_id _) hfuel]
   exact eval_exec_honestPOPRFEnv scheme info x κ z
 
 /-- Typed-push real execution (`C = {1}`) of `corruptClientEnv scheme info x` with
 `dummyAdversary` equals `scheme.correctGame kappa info x` once
-`fuel >= ucPullBridgeFuel (pB + pF + 7) 1`. -/
+`fuel >= ucPullBridgeFuel 7 1 = 29`. -/
 public theorem eval_exec_typedPush_real_poprfCorruptClientEnv [DecidableEq BlindedMsg]
     [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {info x : List Bool} {κ pB pF fuel : ℕ} (z : List Bool)
-    (hB : ∀ p, (scheme.blind κ p info x).IsQueryBounded pB)
-    (hF : ∀ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded pF)
-    (hfuel : ucPullBridgeFuel (pB + pF + 7) 1 ≤ fuel) :
+    {info x : List Bool} {κ fuel : ℕ} (z : List Bool)
+    (hfuel : ucPullBridgeFuel 7 1 ≤ fuel) :
     (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
       (corruptClientEnv scheme info x) κ) z fuel).eval = scheme.correctGame κ info x := by
-  rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
-    (toProbQueryBounded (isQueryBounded_corruptClientEnv hB hF z))
-    (dummyAdv_handle_isQueryBounded κ {1}) hfuel]
+  rw [eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) _ _ _ _
+    (probQueryBounded_corruptClientEnv scheme info x κ z)
+    (Machine.isExtQueryBounded_id _) hfuel]
   exact eval_exec_real_corruptClientEnv scheme info x κ z
 
 /-- Typed-push real execution (`C = {0}`) of `corruptServerEnv outBits S1 info x` with
 `dummyAdversary` equals `extractedGame scheme outBits S1 kappa info x` once
-`fuel >= ucPullBridgeFuel (7 * tS + 3) 1`. -/
+`fuel >= ucPullBridgeFuel 3 1 = 13`. -/
 public theorem eval_exec_typedPush_real_poprfCorruptServerEnv [DecidableEq BlindedMsg]
     [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {S₁ : PlainPOPRFSim Param BlindedMsg RespMsg}
-    {info x : List Bool} {κ tS fuel : ℕ} (z : List Bool)
-    (hS : (S₁ κ {1}).IsBounded tS)
-    (hfuel : ucPullBridgeFuel (7 * tS + 3) 1 ≤ fuel) :
+    {info x : List Bool} {κ fuel : ℕ} (z : List Bool)
+    (hfuel : ucPullBridgeFuel 3 1 ≤ fuel) :
     (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {0}
       (corruptServerEnv outBits S₁ info x) κ) z fuel).eval =
       extractedGame scheme outBits S₁ κ info x := by
-  rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
-    (toProbQueryBounded (isQueryBounded_corruptServerEnv hS info x z))
-    (dummyAdv_handle_isQueryBounded κ {0}) hfuel]
+  rw [eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) _ _ _ _
+    (probQueryBounded_corruptServerEnv outBits S₁ info x κ z)
+    (Machine.isExtQueryBounded_id _) hfuel]
   exact eval_exec_real_corruptServerEnv scheme outBits S₁ info x κ z
 
 /-- Typed-push ideal-world ticket-extraction bound (`C = {1}`) against `fpoprf` once
-`fuel >= ucPullBridgeFuel (pB + pF + 7) tS`. -/
+`fuel >= ucPullBridgeFuel 7 tS`. -/
 public theorem succProb_typedPush_fpoprf_corruptClient_le
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {S₁ : PlainPOPRFSim Param BlindedMsg RespMsg}
-    {info x : List Bool} {κ pB pF tS fuel : ℕ} (z : List Bool)
-    (hB : ∀ p, (scheme.blind κ p info x).IsQueryBounded pB)
-    (hF : ∀ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded pF)
-    (hS : (S₁ κ {1}).IsBounded tS)
-    (hfuel : ucPullBridgeFuel (pB + pF + 7) tS ≤ fuel) :
+    {info x : List Bool} {κ tS fuel : ℕ} (z : List Bool)
+    (hS : (S₁ κ {1}).IsExtQueryBounded tS)
+    (hfuel : ucPullBridgeFuel 7 tS ≤ fuel) :
     Game.succProbability
       (exec (ucTypedPushSystem (fpoprf scheme.gen outBits).toProtocol S₁ {1}
         (corruptClientEnv scheme info x) κ) z fuel).eval ≤
       Game.succProbability (extractedGame scheme outBits S₁ κ info x) +
         ((2 : ℝ≥0) ^ outBits κ)⁻¹ := by
   rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
-    (toProbQueryBounded (isQueryBounded_corruptClientEnv hB hF z))
-    (fun q s => toProbQueryBounded (hS.2 q s)) hfuel]
+    (probQueryBounded_corruptClientEnv scheme info x κ z) hS hfuel]
   exact succProbability_exec_fpoprf_corruptClientEnv_le scheme outBits S₁ info x κ z
 
 /-- Typed-push ideal-world input-hiding identity (`C = {0}`) against `fpoprf` once
-`fuel >= ucPullBridgeFuel (7 * tS1 + 3) tS0`. -/
+`fuel >= ucPullBridgeFuel 3 tS0`. -/
 public theorem exec_typedPush_fpoprf_corruptServerEnv_eq
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     {S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg}
-    {info x : List Bool} {κ tS₁ tS₀ fuel : ℕ} (z : List Bool)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁)
-    (hS₀ : (S₀ κ {0}).IsBounded tS₀)
-    (hfuel : ucPullBridgeFuel (7 * tS₁ + 3) tS₀ ≤ fuel) :
+    {info x : List Bool} {κ tS₀ fuel : ℕ} (z : List Bool)
+    (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (hfuel : ucPullBridgeFuel 3 tS₀ ≤ fuel) :
     (exec (ucTypedPushSystem (fpoprf gen outBits).toProtocol S₀ {0}
       (corruptServerEnv outBits S₁ info x) κ) z fuel).eval =
       (idealBlindedExtractDist gen outBits S₁ S₀ κ info).bind fun xExt =>
         PMF.pure (decide (xExt = some x)) := by
   rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
-    (toProbQueryBounded (isQueryBounded_corruptServerEnv hS₁ info x z))
-    (fun q s => toProbQueryBounded (hS₀.2 q s)) hfuel]
+    (probQueryBounded_corruptServerEnv outBits S₁ info x κ z) hS₀ hfuel]
   exact exec_fpoprf_corruptServerEnv_eq gen outBits S₁ S₀ info x κ z
 
 /-- Typed-push ideal-world multi-input hiding bound (`C = {0}`) summed over any finite set
-`X : Finset (List Bool)` once `fuel >= ucPullBridgeFuel (7 * tS1 + 3) tS0`. -/
+`X : Finset (List Bool)` once `fuel >= ucPullBridgeFuel 3 tS0`. -/
 public theorem sum_succProb_typedPush_fpoprf_corruptServer_le_one
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     {S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg}
-    (info : List Bool) (X : Finset (List Bool)) {κ tS₁ tS₀ fuel : ℕ} (z : List Bool)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁)
-    (hS₀ : (S₀ κ {0}).IsBounded tS₀)
-    (hfuel : ucPullBridgeFuel (7 * tS₁ + 3) tS₀ ≤ fuel) :
+    (info : List Bool) (X : Finset (List Bool)) {κ tS₀ fuel : ℕ} (z : List Bool)
+    (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (hfuel : ucPullBridgeFuel 3 tS₀ ≤ fuel) :
     ∑ x ∈ X, Game.succProbability
       (exec (ucTypedPushSystem (fpoprf gen outBits).toProtocol S₀ {0}
         (corruptServerEnv outBits S₁ info x) κ) z fuel).eval ≤ 1 := by
@@ -193,29 +219,26 @@ public theorem sum_succProb_typedPush_fpoprf_corruptServer_le_one
         (UC.exec (fpoprf gen outBits).toProtocol S₀ {0}
           (corruptServerEnv outBits S₁ info x) κ z).eval := fun x _ => by
     rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
-      (toProbQueryBounded (isQueryBounded_corruptServerEnv hS₁ info x z))
-      (fun q s => toProbQueryBounded (hS₀.2 q s)) hfuel]
+      (probQueryBounded_corruptServerEnv outBits S₁ info x κ z) hS₀ hfuel]
   rw [Finset.sum_congr rfl heq]
   exact sum_succProbability_exec_fpoprf_corruptServerEnv_le_one gen outBits S₁ S₀ info X κ z
 
 /-- **Typed-Push Quantitative Plain-Model UC POPRF Extraction Trade-Off:** with separate scheduler
-step budgets meeting the `ucPullBridgeFuel` thresholds for real/ideal `C = {1}` and `C = {0}`
-executions, summed correctness over `X` (at fixed `info`) is bounded by
+step budgets meeting the external-query `ucPullBridgeFuel` thresholds (`7` for `C = {1}` and `3`
+for `C = {0}`), summed correctness over `X` (at fixed `info`) is bounded by
 `1 + |X| * 2^(-outBits kappa)` plus the typed-push distinguishing advantages. -/
 public theorem sum_poprfCorrectProb_le_typedPush_advantage [DecidableEq BlindedMsg]
     [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {S₁ S₀ : PlainPOPRFSim Param BlindedMsg RespMsg}
     {info : List Bool} {X : Finset (List Bool)}
-    {κ pB pF tS₁ tS₀ fuel₁R fuel₁I fuel₀R fuel₀I : ℕ} (z : List Bool)
-    (hB : ∀ x ∈ X, ∀ p, (scheme.blind κ p info x).IsQueryBounded pB)
-    (hF : ∀ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded pF)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁)
-    (hS₀ : (S₀ κ {0}).IsBounded tS₀)
-    (hf₁R : ucPullBridgeFuel (pB + pF + 7) 1 ≤ fuel₁R)
-    (hf₁I : ucPullBridgeFuel (pB + pF + 7) tS₁ ≤ fuel₁I)
-    (hf₀R : ucPullBridgeFuel (7 * tS₁ + 3) 1 ≤ fuel₀R)
-    (hf₀I : ucPullBridgeFuel (7 * tS₁ + 3) tS₀ ≤ fuel₀I) :
+    {κ tS₁ tS₀ fuel₁R fuel₁I fuel₀R fuel₀I : ℕ} (z : List Bool)
+    (hS₁ : (S₁ κ {1}).IsExtQueryBounded tS₁)
+    (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (hf₁R : ucPullBridgeFuel 7 1 ≤ fuel₁R)
+    (hf₁I : ucPullBridgeFuel 7 tS₁ ≤ fuel₁I)
+    (hf₀R : ucPullBridgeFuel 3 1 ≤ fuel₀R)
+    (hf₀I : ucPullBridgeFuel 3 tS₀ ≤ fuel₀I) :
     ∑ x ∈ X, scheme.correctProb κ info x ≤
       1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
       ∑ x ∈ X,
@@ -243,27 +266,25 @@ public theorem sum_poprfCorrectProb_le_typedPush_advantage [DecidableEq BlindedM
       (UC.advantage scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol
         (dummyAdversary 2 _ _) S₁ {1} (corruptClientEnv scheme info x) κ z +
       UC.advantage scheme.toProtocol (fpoprf scheme.gen outBits).toProtocol
-        (dummyAdversary 2 _ _) S₀ {0} (corruptServerEnv outBits S₁ info x) κ z) := fun x hx => by
-    rw [eval_exec_ucTypedPushSystem _ _ _ _ _ _
-        (toProbQueryBounded (isQueryBounded_corruptClientEnv (hB x hx) hF z))
-        (dummyAdv_handle_isQueryBounded κ {1}) hf₁R,
+        (dummyAdversary 2 _ _) S₀ {0} (corruptServerEnv outBits S₁ info x) κ z) := fun x _ => by
+    rw [eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) _ _ _ _
+        (probQueryBounded_corruptClientEnv scheme info x κ z)
+        (Machine.isExtQueryBounded_id _) hf₁R,
       eval_exec_ucTypedPushSystem _ _ _ _ _ _
-        (toProbQueryBounded (isQueryBounded_corruptClientEnv (hB x hx) hF z))
-        (fun q s => toProbQueryBounded (hS₁.2 q s)) hf₁I,
+        (probQueryBounded_corruptClientEnv scheme info x κ z) hS₁ hf₁I,
+      eval_exec_ucTypedPushSystem _ (dummyAdversary 2 _ _) _ _ _ _
+        (probQueryBounded_corruptServerEnv outBits S₁ info x κ z)
+        (Machine.isExtQueryBounded_id _) hf₀R,
       eval_exec_ucTypedPushSystem _ _ _ _ _ _
-        (toProbQueryBounded (isQueryBounded_corruptServerEnv hS₁ info x z))
-        (dummyAdv_handle_isQueryBounded κ {0}) hf₀R,
-      eval_exec_ucTypedPushSystem _ _ _ _ _ _
-        (toProbQueryBounded (isQueryBounded_corruptServerEnv hS₁ info x z))
-        (fun q s => toProbQueryBounded (hS₀.2 q s)) hf₀I]
+        (probQueryBounded_corruptServerEnv outBits S₁ info x κ z) hS₀ hf₀I]
     rfl
   rw [Finset.sum_congr rfl heq]
   exact sum_correctProb_le_one_add_advantage scheme outBits S₁ S₀ info X κ z
 
 /-- **Concrete `ucTypedPushGame` `Game.IndistinguishableWithin` Trade-Off:** concrete typed-push
-indistinguishability bounds `eps1` (`C = {1}`) and `eps0` (`C = {0}`) yield
-`sum_{x in X} scheme.correctProb kappa info x <= 1 + |X| * 2^(-outBits kappa) + |X| * eps1 +
-|X| * eps0`. -/
+indistinguishability bounds `eps1` (`C = {1}`) and `eps0` (`C = {0}`) at external-query fuel
+thresholds `7`/`3` yield `sum_{x in X} scheme.correctProb kappa info x <= 1 + |X| * 2^(-outBits
+kappa) + |X| * eps1 + |X| * eps0`. -/
 public theorem sum_poprfCorrectProb_le_typedPush_indistinguishableWithin
     [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
@@ -272,11 +293,10 @@ public theorem sum_poprfCorrectProb_le_typedPush_indistinguishableWithin
     {fuelR fuelI : ℕ → List Bool → ℕ} {ε₁ ε₀ : ℕ → ℕ → ℝ≥0}
     (hB : ∀ x ∈ X, ∀ p, (scheme.blind κ p info x).IsQueryBounded pB)
     (hF : ∀ p pk st r, (scheme.finalize κ p pk st r).IsQueryBounded pF)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁) (hS₀ : (S₀ κ {0}).IsBounded tS₀)
-    (hf₁R : ucPullBridgeFuel (pB + pF + 7) 1 ≤ fuelR κ z)
-    (hf₁I : ucPullBridgeFuel (pB + pF + 7) tS₁ ≤ fuelI κ z)
-    (hf₀R : ucPullBridgeFuel (7 * tS₁ + 3) 1 ≤ fuelR κ z)
-    (hf₀I : ucPullBridgeFuel (7 * tS₁ + 3) tS₀ ≤ fuelI κ z)
+    (hS₁ : (S₁ κ {1}).IsBounded tS₁) (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (hf₁R : ucPullBridgeFuel 7 1 ≤ fuelR κ z)
+    (hf₁I : ucPullBridgeFuel 7 tS₁ ≤ fuelI κ z)
+    (hf₀I : ucPullBridgeFuel 3 tS₀ ≤ fuelI κ z)
     (h1 : Game.IndistinguishableWithin
       (ucTypedPushGame scheme.toProtocol (dummyAdversary 2 _ _) fuelR)
       (ucTypedPushGame (fpoprf scheme.gen outBits).toProtocol S₁ fuelI)
@@ -291,8 +311,10 @@ public theorem sum_poprfCorrectProb_le_typedPush_indistinguishableWithin
       1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
       (X.card : ℝ≥0) * ε₁ κ (pB + pF + 7) +
       (X.card : ℝ≥0) * ε₀ κ (7 * tS₁ + 3) := by
-  have htr := sum_poprfCorrectProb_le_typedPush_advantage (outBits := outBits)
-    z hB hF hS₁ hS₀ hf₁R hf₁I hf₀R hf₀I
+  have htr := sum_poprfCorrectProb_le_typedPush_advantage
+    (scheme := scheme) (outBits := outBits) (info := info) (X := X)
+    z hS₁.isExtQueryBounded hS₀ hf₁R hf₁I
+    ((ucPullBridgeFuel_mono (by decide) le_rfl).trans hf₁R) hf₀I
   have hadv : ∑ x ∈ X,
       (Game.advantage
         (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
@@ -320,8 +342,6 @@ private theorem sum_poprfCorrectProb_le_of_typedPush_adv [DecidableEq BlindedMsg
     {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
     {outBits : ℕ → ℕ} {pB pF pS : Polynomial ℕ}
     (info : List Bool) (X : Finset (List Bool)) (κ : ℕ)
-    (hB : ∀ κ', ∀ x ∈ X, ∀ p, (scheme.blind κ' p info x).IsQueryBounded (pB.eval κ'))
-    (hF : ∀ κ' p pk st r, (scheme.finalize κ' p pk st r).IsQueryBounded (pF.eval κ'))
     {S : PlainPOPRFSim Param BlindedMsg RespMsg} (hS_poly : S.PolyBounded pS)
     {e₁ e₀ : List Bool → ℝ≥0}
     (h1 : ∀ x ∈ X, Game.advantage
@@ -346,13 +366,14 @@ private theorem sum_poprfCorrectProb_le_of_typedPush_adv [DecidableEq BlindedMsg
     simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]
   let f₁ := ucPullBridgeFuel ((pB + pF + 7).eval κ) (max 1 (pS.eval κ))
   let f₀ := ucPullBridgeFuel ((7 * pS + 3).eval κ) (max 1 (pS.eval κ))
-  have htr := sum_poprfCorrectProb_le_typedPush_advantage (outBits := outBits) (X := X)
+  have htr := sum_poprfCorrectProb_le_typedPush_advantage
+    (scheme := scheme) (outBits := outBits) (info := info) (X := X)
     (S₁ := S) (S₀ := S) (fuel₁R := f₁) (fuel₁I := f₁) (fuel₀R := f₀) (fuel₀I := f₀)
-    [] (fun x hx p => hB κ x hx p) (hF κ) (hS_poly κ {1}) (hS_poly κ {0})
-    (hev1 ▸ ucPullBridgeFuel_mono le_rfl (le_max_left _ _))
-    (hev1 ▸ ucPullBridgeFuel_mono le_rfl (le_max_right _ _))
-    (hev0 ▸ ucPullBridgeFuel_mono le_rfl (le_max_left _ _))
-    (hev0 ▸ ucPullBridgeFuel_mono le_rfl (le_max_right _ _))
+    [] (hS_poly κ {1}).isExtQueryBounded (hS_poly κ {0}).isExtQueryBounded
+    (ucPullBridgeFuel_mono (hev1 ▸ Nat.le_add_left 7 _) (le_max_left _ _))
+    (ucPullBridgeFuel_mono (hev1 ▸ Nat.le_add_left 7 _) (le_max_right _ _))
+    (ucPullBridgeFuel_mono (hev0 ▸ Nat.le_add_left 3 _) (le_max_left _ _))
+    (ucPullBridgeFuel_mono (hev0 ▸ Nat.le_add_left 3 _) (le_max_right _ _))
   exact htr.trans (add_le_add le_rfl (Finset.sum_le_sum fun x hx =>
     add_le_add (h1 x hx) (h0 x hx)))
 
@@ -385,7 +406,7 @@ public theorem not_typedPush_emulatesWithin_fpoprf [DecidableEq BlindedMsg] [Dec
               fuel).eval ≤ ε pZ κ' := by
   rintro ⟨S, hS_poly, hadv⟩
   refine not_lt_of_ge ?_ hgap
-  have h := sum_poprfCorrectProb_le_of_typedPush_adv info X κ hB hF hS_poly
+  have h := sum_poprfCorrectProb_le_of_typedPush_adv info X κ hS_poly
     (fun x hx => hadv {1} _ _
       (corruptClientEnv_polyBounded info x (fun κ' p => hB κ' x hx p) hF) κ [] le_rfl)
     (fun x _ => hadv {0} _ _
@@ -442,7 +463,7 @@ public theorem not_typedPush_emulates_fpoprf [DecidableEq BlindedMsg] [Decidable
   have ht : Filter.Tendsto (fun κ => ∑ x ∈ X, (ν₁ x κ + ν₀ x κ)) Filter.atTop (nhds 0) := by
     simpa using (Negligible.sum X fun x hx => (hν₁_neg x hx).add (hν₀_neg x hx)) 0
   obtain ⟨κ, hκ_corr, hκ_lt⟩ := (hcorr.and (ht.eventually_lt_const hc)).exists
-  have h := sum_poprfCorrectProb_le_of_typedPush_adv info X κ hB hF hS_poly
+  have h := sum_poprfCorrectProb_le_of_typedPush_adv info X κ hS_poly
     (fun x hx => hν₁ x hx κ [] le_rfl) (fun x hx => hν₀ x hx κ [] le_rfl)
   rw [← NNReal.coe_le_coe] at hκ_corr h
   rw [← NNReal.coe_lt_coe] at hκ_lt
