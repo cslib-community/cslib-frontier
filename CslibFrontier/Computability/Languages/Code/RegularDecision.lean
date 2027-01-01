@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndS
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
+public import CslibFrontier.Foundations.Computability.DFAMarkedCycle
 
 /-!
 # Deciding whether a regular language is a code
@@ -25,7 +26,8 @@ The decision reduces unique decodability to nonemptiness of a product automaton.
 of a word into codewords is encoded by marking the last letter of every factor.
 A finite automaton reads such marked words and checks that each marked factor is accepted by
 `M`. Two copies of it read the two marking tracks of a word over `α × Bool × Bool`, and a third
-component records whether the tracks ever differ (`pairDFA M`). A language without the empty word
+component, the mark tracker `Cslib.ForMathlib.DFA.markSeenDFA` of the letters with different
+marks, records whether the tracks ever differ (`pairDFA M`). A language without the empty word
 is a code exactly when `pairDFA M` accepts nothing (`isUniquelyDecodable_accepts_iff`).
 
 Nonemptiness is decided by computing the reachable states (`DFA.reachFinset`) and testing
@@ -199,6 +201,12 @@ private theorem encodeCuts_injective {L₁ L₂ : List (List α)} (h₁ : ∀ u 
     obtain ⟨rfl, ht⟩ := markLast_append_inj (h₁ u (by simp)) (h₂ u' (by simp)) h
     rw [ih (fun v hv => h₁ v (by simp [hv])) (fun v hv => h₂ v (by simp [hv])) ht]
 
+/-- The mark of a letter of `α × Bool × Bool` on the first track. -/
+abbrev trackMark₁ (x : α × Bool × Bool) : Bool := x.2.1
+
+/-- The mark of a letter of `α × Bool × Bool` on the second track. -/
+abbrev trackMark₂ (x : α × Bool × Bool) : Bool := x.2.2
+
 variable (M : DFA α σ) [DecidablePred (· ∈ M.accept)]
 
 /-- The automaton of pairs of distinct cut-marked factorizations of the same word over
@@ -216,11 +224,10 @@ where
         else some (some (M.step (o.getD M.start) a))
       start := some none
       accept := {some none} }
-  /-- Record whether the marking tracks ever differ. -/
+  /-- Record whether the marking tracks ever differ: the mark tracker `markSeenDFA` of the
+  letters with different marks. -/
   divergeDFA : DFA (α × Bool × Bool) (ULift.{v} Bool) :=
-    { step := fun d (_, left, right) => ⟨d.down || left != right⟩
-      start := ⟨false⟩
-      accept := {⟨true⟩} }
+    Cslib.ForMathlib.DFA.markSeenDFA fun x => trackMark₁ x != trackMark₂ x
 
 /-- The dead state of `pairDFA.cutDFA M` is absorbing. -/
 theorem cutDFA_evalFrom_none (z : List (α × Bool)) :
@@ -367,31 +374,21 @@ theorem cutDFA_evalFrom_markLast_append_encodeCuts (o : Option σ) {s : List α}
   simp only [hacc, ↓reduceIte]
   exact cutDFA_evalFrom_encodeCuts M hY
 
-/-- The divergence component records whether some letter carries different marks on the two
-tracks. -/
-theorem divergeDFA_evalFrom (d : ULift.{v} Bool) (z : List (α × Bool × Bool)) :
-    ((pairDFA.divergeDFA.{u, v} (α := α)).evalFrom d z).down = true ↔
-      d.down = true ∨ ∃ x ∈ z, (let (_, left, right) := x; left ≠ right) := by
-  induction z generalizing d with
-  | nil => simp
-  | cons x z ih =>
-    obtain ⟨a, left, right⟩ := x
-    rw [DFA.evalFrom_cons, ih]
-    simp only [pairDFA.divergeDFA, Bool.or_eq_true, bne_iff_ne, List.mem_cons, exists_eq_or_imp]
-    tauto
-
 private theorem mem_accepts_pairDFA {z : List (α × Bool × Bool)} :
     z ∈ (pairDFA M).accepts ↔ z.map (fun (a, left, _) => (a, left)) ∈ (pairDFA.cutDFA M).accepts ∧
       z.map (fun (a, _, right) => (a, right)) ∈ (pairDFA.cutDFA M).accepts ∧
       ∃ x ∈ z, (let (_, left, right) := x; left ≠ right) := by
   have hd : z ∈ (pairDFA.divergeDFA : DFA (α × Bool × Bool) (ULift.{v} Bool)).accepts ↔
       ∃ x ∈ z, (let (_, left, right) := x; left ≠ right) := by
-    have := divergeDFA_evalFrom (α := α) (d := (⟨false⟩ : ULift.{v} Bool)) z
-    simp only [Bool.false_eq_true, false_or] at this
-    rw [← this]
+    have := show (pairDFA.divergeDFA.{u, v} (α := α)).evalFrom ⟨false⟩ z = _ from
+      Cslib.ForMathlib.DFA.markSeenDFA_evalFrom _ false z
     change (pairDFA.divergeDFA.{u, v} (α := α)).evalFrom ⟨false⟩ z ∈
       ({⟨true⟩} : Set (ULift.{v} Bool)) ↔ _
-    rw [Set.mem_singleton_iff, ULift.ext_iff]
+    rw [this, Set.mem_singleton_iff, ULift.up.injEq, Bool.false_or, decide_eq_true_eq,
+      List.countP_pos_iff]
+    refine exists_congr fun x => and_congr_right fun _ => ?_
+    obtain ⟨a, l, r⟩ := x
+    simp
   rw [pairDFA, DFA.accepts_inter, Language.mem_inf, DFA.accepts_inter, Language.mem_inf,
     DFA.accepts_comap, DFA.accepts_comap, hd, and_assoc]
   rfl

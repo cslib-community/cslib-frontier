@@ -293,12 +293,6 @@ theorem cutDFA_evalFrom_take_ne_none [Inhabited α] {ls : ωSequence (List α)}
 
 /-! ### The lasso automaton -/
 
-/-- The mark of a letter of `α × Bool × Bool` on the first track. -/
-abbrev trackMark₁ (x : α × Bool × Bool) : Bool := x.2.1
-
-/-- The mark of a letter of `α × Bool × Bool` on the second track. -/
-abbrev trackMark₂ (x : α × Bool × Bool) : Bool := x.2.2
-
 /-- The first marking track of a word over `α × Bool × Bool`. -/
 abbrev track₁ (x : α × Bool × Bool) : α × Bool := (x.1, trackMark₁ x)
 
@@ -371,10 +365,10 @@ instance instDecidableHasOmegaLasso [Fintype α] [Fintype σ] [DecidableEq σ] :
 private theorem divergeDFA_of_mem {z : List (α × Bool × Bool)} {x : α × Bool × Bool}
     (hx : x ∈ z) (hne : x.2.1 ≠ x.2.2) :
     pairDFA.divergeDFA.{u, v}.evalFrom ⟨false⟩ z = ⟨true⟩ := by
-  apply ULift.ext
-  refine (divergeDFA_evalFrom ⟨false⟩ z).mpr (Or.inr ⟨x, hx, ?_⟩)
-  obtain ⟨a, l, r⟩ := x
-  exact hne
+  rw [show pairDFA.divergeDFA.{u, v}.evalFrom ⟨false⟩ z = _ from markSeenDFA_evalFrom _ false z,
+    Bool.false_or]
+  exact congrArg ULift.up (decide_eq_true (List.countP_pos_iff.mpr
+    ⟨x, hx, show trackMark₁ x != trackMark₂ x from bne_iff_ne.mpr hne⟩))
 
 /-- A lasso gives an ω-word whose two tracks are never rejected by the cut automaton, are both
 marked infinitely often, and differ somewhere. -/
@@ -433,8 +427,11 @@ private theorem exists_word_of_hasOmegaLasso (h : HasOmegaLasso M) :
     rwa [this]
   · have := congrArg (·.2) hz₁
     simp only [pairDFA_evalFrom, hd] at this
-    obtain ⟨x, hx, hne⟩ := ((divergeDFA_evalFrom _ z₁).mp
-      (congrArg ULift.down this)).resolve_left Bool.false_ne_true
+    rw [show (pairDFA M).start.2 = ⟨false⟩ from rfl,
+      show pairDFA.divergeDFA.{u, v}.evalFrom ⟨false⟩ z₁ = _ from markSeenDFA_evalFrom _ false z₁,
+      ULift.up.injEq, Bool.false_or, decide_eq_true_eq, List.countP_pos_iff] at this
+    obtain ⟨x, hx, hne⟩ := this
+    replace hne := bne_iff_ne.mp hne
     obtain ⟨i, hi, hxi⟩ := List.mem_iff_getElem.mp hx
     refine ⟨i, ?_⟩
     rw [show W i = z₁[i] from ωSequence.get_append_left i z₁ _ hi, hxi]
