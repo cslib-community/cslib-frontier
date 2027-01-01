@@ -8,17 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakable.Defs
-import CslibFrontier.Crypto.Models.AIROM.SaltedTweakable.SliceHit
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedTweakable.XexBound
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -186,7 +182,7 @@ private theorem saltedXexRealLoop_plant_sub_blind_le_hit [DecidableEq Salt] [Dec
       rintro (⟨⟨t, x⟩, st'⟩ | b) <;>
         cases r <;> simp [c₂, run_bind, run_query, run_pure, run_sample]
     rw [saltedXexRealLoop, hitXexLoop, hblind]
-    refine abs_plant_sub_blind_le_hit H f a k c₁ c₂ _ ?_
+    refine abs_plant_step_le H f a k c₁ c₂ _ ?_
     rintro (⟨⟨t, x⟩, st'⟩ | b)
     · cases r with
       | zero => simp [c₁, c₂, run_pure]
@@ -248,168 +244,6 @@ private theorem sum_uniform_sumElim [Fintype Tweak] [DecidableEq Tweak]
   rw [hw, mul_assoc]
   rfl
 
-private theorem bfrom_saltedTweakable_perH_le
-    [DecidableEq Salt] [DecidableEq K] [Fintype Tweak] [DecidableEq Tweak] {q : ℕ}
-    (H : TweakableDomain Salt K Tweak m → BitString m)
-    (B : TweakableAlg Salt K Tweak State m) (a : Salt) (k : K) :
-    |(∑ f : Tweak ⊕ BitString m → BitString m,
-        (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-          Pr[(saltedXexRealLoop a k B q none).run fun x => pure (plantOracle a k H f x)]) -
-      ∑ g : Tweak × BitString m → BitString m,
-        (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-          Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)]| ≤
-      ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m +
-        ∑ f : Tweak ⊕ BitString m → BitString m,
-          (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-            Pr[hitXexLoop H f a k B q none] := by
-  let bterm := ∑ f : Tweak ⊕ BitString m → BitString m,
-    (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-      Pr[(blindXexLoop H a B q none).run fun p =>
-        pure (xexFn (fun t' => f (Sum.inl t')) (fun x' => f (Sum.inr x')) p)]
-  have htri := abs_sub_le (∑ f, (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-      Pr[(saltedXexRealLoop a k B q none).run fun x => pure (plantOracle a k H f x)]) bterm
-    (∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-      Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)])
-  have hhit : |(∑ f, (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (plantOracle a k H f x)]) -
-        bterm| ≤ ∑ f, (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-        Pr[hitXexLoop H f a k B q none] := by
-    dsimp only [bterm]
-    rw [← Finset.sum_sub_distrib]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun f _ => ?_)
-    rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    exact mul_le_mul_of_nonneg_left
-      (saltedXexRealLoop_plant_sub_blind_le_hit H f a k B q none) ENNReal.toReal_nonneg
-  have hxex : |bterm - ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-        Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)]| ≤
-      ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m := by
-    dsimp only [bterm]
-    rw [sum_uniform_sumElim]
-    simp_rw [← run_blindXexLoop_eq_ideal H _ a B q none, Sum.elim_inl, Sum.elim_inr]
-    exact xex_prf_advantage_le (blindXexLoop H a B q none)
-      (isQueryBounded_blindXexLoop H a B q none)
-  linarith
-
-private theorem bfrom_saltedTweakable_key_term_le
-    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
-    [Fintype Tweak] [DecidableEq Tweak] {P q : ℕ}
-    (O : BitFixingOracle (TweakableDomain Salt K Tweak m) (BitString m) P)
-    (B : TweakableAlg Salt K Tweak State m) (a : Salt) (k : K) :
-    |(∑ H, (O.toPMF H).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)]) -
-      ∑ H, (O.toPMF H).toReal *
-        ∑ g : Tweak × BitString m → BitString m,
-          (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-            Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)]| ≤
-      (if k ∈ (O.fixed.filter fun x => x.1 = a).image fun x => x.2.1 then (1 : ℝ) else 0) +
-        ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m +
-        ∑ H, (O.toPMF H).toReal *
-          ∑ f : Tweak ⊕ BitString m → BitString m,
-            (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-              Pr[hitXexLoop H f a k B q none] := by
-  by_cases hk : k ∈ (O.fixed.filter fun x => x.1 = a).image fun x => x.2.1
-  · rw [ite_eq_left hk]
-    have h1 : ∑ H, (O.toPMF H).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)] ≤ 1 :=
-      (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)
-    have h2 : ∑ H, (O.toPMF H).toReal *
-        ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-          Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)] ≤ 1 :=
-      (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        ((Finset.sum_le_sum fun g _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-          (Probability.PMF.toReal_apply_le_one _ _)).trans_eq
-          (Probability.PMF.sum_toReal _))).trans_eq (Probability.PMF.sum_toReal _)
-    have h01 : 0 ≤ ∑ H, (O.toPMF H).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)] := by positivity
-    have h02 : 0 ≤ ∑ H, (O.toPMF H).toReal *
-        ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-          Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)] := by positivity
-    have habs : |(∑ H, (O.toPMF H).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)]) -
-      ∑ H, (O.toPMF H).toReal *
-        ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-          Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)]| ≤ 1 :=
-      abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
-    linarith [show 0 ≤ ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m by positivity,
-      show 0 ≤ ∑ H, (O.toPMF H).toReal * ∑ f,
-        (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-          Pr[hitXexLoop H f a k B q none] by positivity]
-  · have hplant := congrArg (fun ν : PMF (TweakableDomain Salt K Tweak m → BitString m) =>
-      Pr[ν.bind fun H =>
-        ProbComp.eval ((saltedXexRealLoop a k B q none).run fun x => pure (H x))])
-      (toPMF_bind_plantOracle O a k fun u hu =>
-        hk (Finset.mem_image.mpr ⟨(a, k, u), Finset.mem_filter.mpr ⟨hu, rfl⟩, rfl⟩)).symm
-    simp only [pmf_norm, Function.comp_def, Probability.PMF.bind_apply_toReal] at hplant
-    rw [ite_eq_right hk, zero_add, hplant, ← Finset.sum_sub_distrib]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-    calc ∑ H, |(O.toPMF H).toReal * _ - (O.toPMF H).toReal * _|
-        = ∑ H, (O.toPMF H).toReal * |_ - _| := Finset.sum_congr rfl fun H _ => by
-          rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-      _ ≤ ∑ H, (O.toPMF H).toReal * (((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m +
-            ∑ f, (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-              Pr[hitXexLoop H f a k B q none]) :=
-          Finset.sum_le_sum fun H _ =>
-            mul_le_mul_of_nonneg_left (bfrom_saltedTweakable_perH_le H B a k) ENNReal.toReal_nonneg
-      _ = _ := by
-          simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul,
-            Probability.PMF.sum_toReal, one_mul]
-
-private theorem bfrom_saltedTweakable_key_avg_le
-    [Fintype Salt] [DecidableEq Salt] [Fintype K] [Nonempty K] [DecidableEq K]
-    [Fintype Tweak] [DecidableEq Tweak] {P q T : ℕ}
-    (O : BitFixingOracle (TweakableDomain Salt K Tweak m) (BitString m) P)
-    (B : TweakableAlg Salt K Tweak State m) (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) :
-    |(Fintype.card K : ℝ)⁻¹ * ∑ k : K, ∑ H, (O.toPMF H).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)] -
-      ∑ H, (O.toPMF H).toReal *
-        ∑ g : Tweak × BitString m → BitString m,
-          (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-            Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)]| ≤
-      (((O.fixed.filter fun x => x.1 = a).image fun x => x.2.1).card : ℝ) / (Fintype.card K : ℝ) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m := by
-  have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-  let badKeys : Finset K := (O.fixed.filter fun x => x.1 = a).image fun x => x.2.1
-  let idealA := ∑ H, (O.toPMF H).toReal *
-    ∑ g : Tweak × BitString m → BitString m,
-      (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-        Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)]
-  have hpull : (Fintype.card K : ℝ)⁻¹ * ∑ k : K, ∑ H, (O.toPMF H).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)] - idealA =
-      (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ((∑ H, (O.toPMF H).toReal *
-          Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)]) - idealA) := by
-    rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_sub,
-      inv_mul_cancel_left₀ hK_pos.ne']
-  have hhit : ∑ k : K, ∑ H, (O.toPMF H).toReal *
-      ∑ f, (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
-        Pr[hitXexLoop H f a k B q none] ≤ (((q + 1) * T : ℕ) : ℝ) := by
-    rw [Finset.sum_comm]
-    simp_rw [← Finset.mul_sum]
-    refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_
-      ENNReal.toReal_nonneg).trans_eq
-      (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-    rw [Finset.sum_comm]
-    simp_rw [← Finset.mul_sum]
-    exact (Finset.sum_le_sum fun f _ => mul_le_mul_of_nonneg_left
-      (sum_hitXexLoop_le H f a hB q none) ENNReal.toReal_nonneg).trans_eq
-      (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-  rw [hpull, abs_mul, abs_of_nonneg (by positivity)]
-  have hsum : ∑ k : K, |(∑ H, (O.toPMF H).toReal *
-        Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)]) - idealA| ≤
-      (badKeys.card : ℝ) + (Fintype.card K : ℝ) * (((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m) +
-        (((q + 1) * T : ℕ) : ℝ) := by
-    refine (Finset.sum_le_sum fun k _ => bfrom_saltedTweakable_key_term_le O B a k).trans ?_
-    simp only [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one, badKeys]
-    linarith
-  refine (mul_le_mul_of_nonneg_left
-    ((Finset.abs_sum_le_sum_abs _ _).trans hsum) (by positivity)).trans_eq ?_
-  dsimp only [badKeys]
-  field_simp [hK_pos.ne']
-  ring
-
 private theorem negligible_div_two_pow_half {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
     Negligible (fun n => ((p n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n / 2)) := by
   obtain ⟨c, hc⟩ := hp
@@ -453,10 +287,7 @@ public theorem bfrom_saltedTweakable_le {Salt K Tweak State : Type} {m P q T : �
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m := by
-  have hSalt_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  have hbad_sum : ∑ a : Salt, ((O.fixed.filter fun x => x.1 = a).image fun x => x.2.1).card ≤ P :=
-    (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
-      (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm |>.trans O.card_le
+  have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   have hreal : Pr[bfromGame O (saltedXexRealExp q) B] =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
         ∑ H, (O.toPMF H).toReal *
@@ -468,30 +299,41 @@ public theorem bfrom_saltedTweakable_le {Salt K Tweak State : Type} {m P q T : �
     exact Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans
       (Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun H _ => by ring)
   have hideal : Pr[bfromGame O (saltedXexIdealExp q) B] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-        ∑ H, (O.toPMF H).toReal *
-          ∑ g : Tweak × BitString m → BitString m,
-            (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-              Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)] := by
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ _k : K,
+        ∑ H, (O.toPMF H).toReal * ∑ g : Tweak × BitString m → BitString m,
+          (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
+            Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)] := by
+    simp_rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hK_pos.ne']
     rw [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
     simp_rw [saltedXexIdealExp, run_bind, run_sample, ProbComp.probability_bind,
       ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ => ?_
-    simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal]
-    exact Finset.sum_congr rfl fun g _ => by ring
+    exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ =>
+      Finset.sum_congr rfl fun g _ => by
+        simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal]
+        ring
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hreal, hideal,
-    ← mul_sub, abs_mul, abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-  refine (mul_le_mul_of_nonneg_left
-    ((Finset.abs_sum_le_sum_abs _ _).trans
-      (Finset.sum_le_sum fun a _ => bfrom_saltedTweakable_key_avg_le O B hB a))
-    (by positivity)).trans ?_
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.sum_div, Finset.sum_const,
-    Finset.sum_const, Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul, mul_add, mul_add,
-    inv_mul_cancel_left₀ hSalt_pos.ne', inv_mul_cancel_left₀ hSalt_pos.ne',
-    mul_div_assoc', inv_mul_eq_div, div_div]
-  gcongr
-  exact_mod_cast hbad_sum
+    ← mul_sub, ← Finset.sum_sub_distrib]
+  simp_rw [← mul_sub, ← Finset.sum_sub_distrib, ← mul_sub]
+  exact bfrom_slice_avg_le O
+    (fun a k H => Pr[(saltedXexRealLoop a k B q none).run fun x => pure (H x)])
+    (fun a H f => Pr[(blindXexLoop H a B q none).run fun p =>
+      pure (xexFn (fun t' => f (Sum.inl t')) (fun x' => f (Sum.inr x')) p)])
+    (fun a k H f => Pr[hitXexLoop H f a k B q none])
+    (fun a H => ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
+      Pr[(saltedXexIdealLoop a g B q none).run fun x => pure (H x)])
+    (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
+    (fun _ _ => ⟨by positivity, (Finset.sum_le_sum fun _ _ =>
+      mul_le_of_le_one_right ENNReal.toReal_nonneg (Probability.PMF.toReal_apply_le_one _ _)
+      ).trans_eq (Probability.PMF.sum_toReal _)⟩)
+    (budget := (((q + 1) * T : ℕ) : ℝ)) (err := ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m)
+    (fun a k H f => saltedXexRealLoop_plant_sub_blind_le_hit H f a k B q none)
+    (fun a H f => sum_hitXexLoop_le H f a hB q none)
+    (fun a H => by
+      rw [sum_uniform_sumElim]
+      simp_rw [← run_blindXexLoop_eq_ideal H _ a B q none, Sum.elim_inl, Sum.elim_inr]
+      exact xex_prf_advantage_le (blindXexLoop H a B q none)
+        (isQueryBounded_blindXexLoop H a B q none))
 
 /-- **AI-ROM Salted XEX Tweakable PRF Bound (linear presampling form).** For every `P >= 1` and
 `slack > 0`, every `(S, T)`-`AI-ROM` adversary making at most `q` evaluation queries and `T`
@@ -606,9 +448,8 @@ private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
     exact_mod_cast hSK
   have hSK1 : (2 : ℝ) ^ n ≤ (cardSalt : ℝ) * (cardK : ℝ) :=
     (show (2 : ℝ) ^ n = 1 * (2 : ℝ) ^ n by ring).trans_le <|
-      (mul_le_mul_of_nonneg_right (by
-        push_cast
-        linarith) (by positivity)).trans hSK'
+      (mul_le_mul_of_nonneg_right
+        (by exact_mod_cast (by omega : 1 ≤ S + (n + 1))) (by positivity)).trans hSK'
   have hSK1_pos : (0 : ℝ) < (cardSalt : ℝ) * (cardK : ℝ) := lt_of_lt_of_le (by positivity) hSK1
   have ht1 : Real.sqrt (2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
       ((cardSalt : ℝ) * (cardK : ℝ))) ≤ (2 * (Texp : ℝ) + 1) / (2 : ℝ) ^ (n / 2) := by

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Salted Random-Oracle XEX Tweakable PRF: Definitions and Games

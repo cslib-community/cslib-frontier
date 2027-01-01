@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product
-import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -196,19 +194,6 @@ private theorem pmf_prob_eq_sum_ite {α : Type*} [Fintype α] (μ : PMF α) (s :
       · simp [Set.indicator_of_notMem ha]]
   exact Finset.sum_congr rfl fun a _ => by
     by_cases ha : a ∈ s <;> simp [ha]
-
-private theorem uniformOracle_cylinder_toReal {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (J : Finset D) (z : D → R) :
-    Pr[uniformOracle D R, {f | ∀ x ∈ J, f x = z x}] = 1 / (Fintype.card R : ℝ) ^ J.card := by
-  have hevent : {f : D → R | ∀ x ∈ J, f x = z x} =
-      (fun f : D → R => J.restrict f) ⁻¹' {J.restrict z} := by
-    ext f
-    exact ⟨fun h => funext fun x => h x.val x.property, fun h x hx => congrFun h ⟨x, hx⟩⟩
-  rw [uniformOracle, hevent, ← PMF.toOuterMeasure_map_apply,
-    Probability.PMF.uniformOfFintype_pi_map_restrict, PMF.toOuterMeasure_apply_singleton,
-    PMF.uniformOfFintype_apply]
-  simp
 
 private noncomputable def realCyl (mask : Tweak → BitString m)
     (cache : Finset (Tweak × BitString m)) (z : Tweak × BitString m → BitString m)
@@ -654,19 +639,10 @@ public theorem xex_prf_advantage_le {Tweak : Type} [Fintype Tweak] [DecidableEq 
           Pr[prog.run fun p => pure (g p)]| ≤
       ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m := by
   let z0 : Tweak × BitString m → BitString m := fun _ => 0
-  have hstep1 :
-      |(∑ mask : Tweak → BitString m, (uniformOracle Tweak (BitString m) mask).toReal *
-          ∑ block : BitString m → BitString m,
-            (uniformOracle (BitString m) (BitString m) block).toReal *
-              Pr[prog.run fun p => pure (xexFn mask block p)]) -
-        ∑ g : Tweak × BitString m → BitString m,
-          (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-            Pr[prog.run fun p => pure (g p)]| ≤
-      ∑ mask : Tweak → BitString m, (uniformOracle Tweak (BitString m) mask).toReal *
-        ∑ g : Tweak × BitString m → BitString m,
-          (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-            Pr[(xexBadProg mask ∅ prog).run fun p => pure (g p)] := by
-    have hideal : ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
+  refine (?_ : _ ≤ ∑ mask, (uniformOracle Tweak (BitString m) mask).toReal *
+      ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
+        Pr[(xexBadProg mask ∅ prog).run fun p => pure (g p)]).trans ?_
+  · have hideal : ∑ g, (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
         Pr[prog.run fun p => pure (g p)] = ∑ mask, (uniformOracle Tweak (BitString m) mask).toReal *
           cylinderAcc (uniformOracle (Tweak × BitString m) (BitString m)) ∅ z0 prog := by
       rw [cylinderAcc_empty, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul,
@@ -678,7 +654,6 @@ public theorem xex_prf_advantage_le {Tweak : Type} [Fintype Tweak] [DecidableEq 
     nth_rw 2 [cylinderAcc_empty] at hb
     rw [evalAgainstOracle, Probability.PMF.bind_apply_toReal] at hb
     exact mul_le_mul_of_nonneg_left hb ENNReal.toReal_nonneg
-  refine hstep1.trans ?_
   simp_rw [prob_xexBadProg_eq_runCache _ _ prog ∅ (by simp), Finset.mul_sum]
   rw [Finset.sum_comm]
   refine (Finset.sum_le_sum (g := fun g =>
@@ -693,22 +668,22 @@ public theorem xex_prf_advantage_le {Tweak : Type} [Fintype Tweak] [DecidableEq 
     (by
       simp_rw [← Finset.mul_sum, ← Finset.sum_mul,
         Probability.PMF.sum_toReal (ProbComp.eval (runCache g ∅ prog)), one_mul])
-  have hfac : ∑ mask, (uniformOracle Tweak (BitString m) mask).toReal *
-      ((uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-        ((ProbComp.eval (runCache g ∅ prog) s).toReal *
-          if ¬ Set.InjOn (xexCoord mask) (s : Set _) then (1 : ℝ) else 0)) =
-      (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
-        ((ProbComp.eval (runCache g ∅ prog) s).toReal *
-          ∑ mask, (uniformOracle Tweak (BitString m) mask).toReal *
-            if ¬ Set.InjOn (xexCoord mask) (s : Set _) then (1 : ℝ) else 0) := by
-    simp_rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun mask _ => by ring
-  rw [hfac]
-  by_cases hs : s ∈ (ProbComp.eval (runCache g ∅ prog)).support
-  · exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-      (prob_mask_not_injOn_le s (by simpa using card_le_of_mem_support_runCache g hprog ∅ s hs))
-      ENNReal.toReal_nonneg) ENNReal.toReal_nonneg
-  · rw [(PMF.apply_eq_zero_iff (ProbComp.eval (runCache g ∅ prog)) s).mpr hs]
-    simp
+  calc ∑ mask, (uniformOracle Tweak (BitString m) mask).toReal *
+        ((uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
+          ((ProbComp.eval (runCache g ∅ prog) s).toReal *
+            if ¬ Set.InjOn (xexCoord mask) (s : Set _) then (1 : ℝ) else 0))
+      = (uniformOracle (Tweak × BitString m) (BitString m) g).toReal *
+          ((ProbComp.eval (runCache g ∅ prog) s).toReal *
+            ∑ mask, (uniformOracle Tweak (BitString m) mask).toReal *
+              if ¬ Set.InjOn (xexCoord mask) (s : Set _) then (1 : ℝ) else 0) := by
+        simp_rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun mask _ => by ring
+    _ ≤ _ := by
+        by_cases hs : s ∈ (ProbComp.eval (runCache g ∅ prog)).support
+        · have hc : s.card ≤ q := by simpa using card_le_of_mem_support_runCache g hprog ∅ s hs
+          exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+            (prob_mask_not_injOn_le s hc) ENNReal.toReal_nonneg) ENNReal.toReal_nonneg
+        · rw [(PMF.apply_eq_zero_iff (ProbComp.eval (runCache g ∅ prog)) s).mpr hs]
+          simp
 
 end Cslib.Crypto.AIROM.SaltedTweakable

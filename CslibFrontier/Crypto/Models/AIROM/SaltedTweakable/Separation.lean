@@ -8,15 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakable.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedTweakable.Security
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -210,29 +208,6 @@ private theorem prob_exists_key_eval_eq {K Tweak : Type}
   rw [hsum, ← prob_single_key_eval_eq t0 x0 y0]
   ennreal_to_real using hprob
 
-private theorem card_image_le_sum_table {K Tweak : Type} [Fintype K] {m : ℕ}
-    (t0 t1 : Tweak) (x0 : BitString m) (H : TweakableDomain Unit K Tweak m → BitString m) :
-    ((Finset.univ.image fun k : K => tweakableEval H () k t0 x0).card : ℝ) ≤
-      ∑ k : K, if tweakableEval H () k t1 x0 =
-        unsaltedTable t0 t1 x0 H (tweakableEval H () k t0 x0) then (1 : ℝ) else 0 := by
-  classical
-  let img := Finset.univ.image fun k : K => tweakableEval H () k t0 x0
-  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img)
-    (g := fun k : K => tweakableEval H () k t0 x0)
-    (fun k _ => Finset.mem_image_of_mem _ (Finset.mem_univ k)),
-    ← nsmul_one img.card, ← Finset.sum_const]
-  refine Finset.sum_le_sum fun y0 hy0 => ?_
-  obtain ⟨k0, _, hk0⟩ := Finset.mem_image.mp hy0
-  have hex : ∃ k : K, tweakableEval H () k t0 x0 = y0 := ⟨k0, hk0⟩
-  have hmem : Classical.choose hex ∈
-      Finset.univ.filter (fun k : K => tweakableEval H () k t0 x0 = y0) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-  simpa only [Classical.choose_spec hex, unsaltedTable, Function.extend_def,
-    dite_eq_left hex, ↓reduceIte] using Finset.single_le_sum (f := fun k : K =>
-      if tweakableEval H () k t1 x0 =
-        unsaltedTable t0 t1 x0 H (tweakableEval H () k t0 x0) then (1 : ℝ) else 0)
-    (fun _ _ => by positivity) hmem
-
 private theorem real_unsaltedTable_ge {K Tweak : Type}
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype Tweak] [DecidableEq Tweak] {m S : ℕ}
     (t0 t1 : Tweak) (x0 : BitString m)
@@ -286,7 +261,9 @@ private theorem real_unsaltedTable_ge {K Tweak : Type}
   exact Finset.sum_le_sum fun H _ => by
     rw [mul_left_comm]
     exact mul_le_mul_of_nonneg_left
-      (mul_le_mul_of_nonneg_left (card_image_le_sum_table t0 t1 x0 H) (by positivity))
+      (mul_le_mul_of_nonneg_left
+        (image_card_le_sum_extend (fun k : K => tweakableEval H () k t0 x0)
+          (fun k _ => tweakableEval H () k t1 x0) (fun _ => 0)) (by positivity))
       ENNReal.toReal_nonneg
 
 private theorem prob_uniform_eq_fn_other {D : Type} [Fintype D] [DecidableEq D] {m : ℕ}
