@@ -55,8 +55,7 @@ This is an original library formalization (no external theorem claimed).
 * `Cslib.Crypto.Protocols.UC.TypedPush.multiAcceptProb_le_ideal_add_typedPush_advantage`,
   `Cslib.Crypto.Protocols.UC.TypedPush.multiAcceptProb_le_of_typedPush_indistinguishableWithin`:
   concrete `ucTypedPushGame` quantitative trade-offs.
-* `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_indistinguishableWithin_fvoprf`,
-  `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_fvoprf`: concrete and asymptotic
+* `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_fvoprf`: concrete and asymptotic
   `UC.TypedPush` impossibilities against `fvoprf`.
 -/
 
@@ -203,35 +202,6 @@ public theorem multiAcceptProb_le_of_typedPush_indistinguishableWithin
     hS hfR).trans
     (add_le_add le_rfl (hind κ (voprfEnvExtQueries P inputs) ⟨{0}, corruptServerEnv P inputs, z⟩
       ⟨rfl, corruptServerEnv_extQueryBounded P inputs κ z, hfR, hfI⟩))
-
-/-- Concrete refutation of `ucTypedPushGame` `IndistinguishableWithin` at `C = {0}` over
-sufficiently fueled external-query-bounded environments. -/
-public theorem not_typedPush_indistinguishableWithin_fvoprf
-    {Param Key Sk MsgC MsgS : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
-    (P : PlainVOPRFProtocol Param Key Sk MsgC MsgS)
-    (S0 : ExecAdversary 2 VOPRFInput (VOPRFOutput Param Key)
-      (VOPRFBackQ Key) (VOPRFBackR Param Key)
-      (RoutedNetQ 2 VOPRFInput (PlainVOPRFNetQ Param Key MsgC MsgS))
-      (RoutedNetR (VOPRFOutput Param Key) (PlainVOPRFNetR Param Key MsgC MsgS)))
-    {inputs : List (List Bool)} (hnodup : inputs.Nodup) (hne : inputs ≠ [])
-    {κ tS : ℕ} (fuelR fuelI : ℕ → List Bool → ℕ) (z : List Bool)
-    (hS : (S0 κ {0}).IsExtQueryBounded tS)
-    (hfR : voprfAttackFuel P inputs 1 ≤ fuelR κ z)
-    (hfI : voprfAttackFuel P inputs tS ≤ fuelI κ z) {ε : ℕ → ℕ → ℝ≥0}
-    (hgap : (((1 + 2 * inputs.length * (P.extraRounds + 1)) * tS : ℕ) : ℝ≥0) *
-        ((2 : ℝ≥0) ^ outBits κ)⁻¹ ^ inputs.length +
-      ε κ (voprfEnvExtQueries P inputs) < P.multiAcceptProb κ inputs) :
-    ¬ Game.IndistinguishableWithin
-      (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR)
-      (ucTypedPushGame (fvoprf gen outBits).toProtocol S0 fuelI)
-      (fun κ' q test => test.corrupted = {0} ∧
-        ProbOracleComp.IsQueryBounded (test.env κ' test.aux) q ∧
-        ucPullBridgeFuel q 1 ≤ fuelR κ' test.aux ∧
-        ucPullBridgeFuel q tS ≤ fuelI κ' test.aux) ε :=
-  fun hind => not_lt_of_ge
-    (multiAcceptProb_le_of_typedPush_indistinguishableWithin gen outBits P S0 hnodup hne
-      fuelR fuelI z hS hfR hfI hind) hgap
 
 /-- **Asymptotic `UC.TypedPush` Plain-Model VOPRF Impossibility:** when `1 <= outBits kappa`
 eventually and `c <= P.multiAcceptProb kappa (seqInputs (kappa + 1))` eventually (`c > 0`), no

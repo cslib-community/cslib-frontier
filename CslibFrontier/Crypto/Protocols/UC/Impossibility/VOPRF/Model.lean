@@ -55,8 +55,7 @@ real-world execution laws.
 
 * `Cslib.Crypto.Protocols.UC.VOPRF.PlainVOPRFProtocol.toProtocol_isBounded`,
   `Cslib.Crypto.Protocols.UC.VOPRF.PlainVOPRFProtocol.toProtocol_polyBounded`: protocol budgets.
-* `Cslib.Crypto.Protocols.UC.VOPRF.length_seqInputs`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.nodup_seqInputs`,
+* `Cslib.Crypto.Protocols.UC.VOPRF.nodup_seqInputs`,
   `Cslib.Crypto.Protocols.UC.VOPRF.sampleTargets_mem_support`,
   `Cslib.Crypto.Protocols.UC.VOPRF.advBounded_corruptServerEvalLoop`,
   `Cslib.Crypto.Protocols.UC.VOPRF.corruptServerEnv_extQueryBounded`,
@@ -701,37 +700,49 @@ public theorem corruptServerEnvSeq_polyBounded {Param Key Sk MsgC MsgS : Type}
 private theorem advBounded_roundLoop {Param Key Sk MsgC MsgS : Type}
     (P : PlainVOPRFProtocol Param Key Sk MsgC MsgS) (κ : ℕ) (sk : Sk) :
     ∀ rem ss, AdvBounded (2 * rem) (corruptServerRoundLoop P κ sk rem ss)
-  | 0, _ => trivial
+  | 0, _ => by simp only [corruptServerRoundLoop, mul_zero]; exact .pure _ _
   | rem + 1, ss => by
-    refine ⟨by omega, fun rMsg => ?_⟩
-    rcases rMsg with _ | (_ | _ | _ | _) <;> try trivial
+    dsimp only [corruptServerRoundLoop]
+    refine ((ProbOracleComp.isCostBounded_query
+        (Sum.elim (fun _ => 0) (fun _ => 1)) (.inr _)).bind fun rMsg => ?_).mono
+      (show 1 + (1 + 2 * rem) ≤ 2 * (rem + 1) by omega)
+    rcases rMsg with _ | (_ | _ | _ | _) <;> try exact .pure _ _
     rename_i opt
-    rcases opt with _ | _ <;> try trivial
-    refine AdvBounded.sample_bind _ _ fun ⟨_, ss'⟩ => ⟨by omega, fun _ => ?_⟩
-    exact AdvBounded.mono (by omega) (advBounded_roundLoop P κ sk rem ss')
+    rcases opt with _ | _ <;> try exact .pure _ _
+    refine ((ProbOracleComp.isCostBounded_sample
+        (Sum.elim (fun _ => 0) (fun _ => 1)) _).bind fun ⟨_, ss'⟩ => ?_).mono
+      (show 0 + (1 + 2 * rem) ≤ 1 + 2 * rem by omega)
+    exact (ProbOracleComp.isCostBounded_query
+        (Sum.elim (fun _ => 0) (fun _ => 1)) (.inr _)).bind fun _ =>
+      advBounded_roundLoop P κ sk rem ss'
 
 /-- Adversary-port query budget for `corruptServerEvalLoop`. -/
 public theorem advBounded_corruptServerEvalLoop {Param Key Sk MsgC MsgS : Type}
     (P : PlainVOPRFProtocol Param Key Sk MsgC MsgS) (κ : ℕ) (sk : Sk) :
     ∀ targets, AdvBounded (2 * targets.length * (P.extraRounds + 1))
       (corruptServerEvalLoop P κ sk targets)
-  | [] => trivial
-  | (_, y) :: rest => by
-    intro _
-    refine AdvBounded.sample_bind _ _ fun ss0 => ?_
-    refine AdvBounded.mono (show 2 * (P.extraRounds + 1) +
-        2 * rest.length * (P.extraRounds + 1) ≤
-        2 * (rest.length + 1) * (P.extraRounds + 1) by ring_nf; omega)
-      (AdvBounded.bind (corruptServerRoundLoop P κ sk (P.extraRounds + 1) ss0) _
-        (advBounded_roundLoop P κ sk (P.extraRounds + 1) ss0) fun ok => ?_)
-    cases ok <;> try trivial
-    intro out?
-    rcases out? with _ | (_ | v) <;> try trivial
-    change AdvBounded _ (if v = y then corruptServerEvalLoop P κ sk rest else pure false)
+  | [] => by
+    simp only [corruptServerEvalLoop, List.length_nil, mul_zero, zero_mul]
+    exact .pure _ _
+  | (x, y) :: rest => by
+    dsimp only [corruptServerEvalLoop]
+    refine ((ProbOracleComp.isCostBounded_query
+        (Sum.elim (fun _ => 0) (fun _ => 1))
+        (.inl (1, VOPRFInput.eval x))).bind fun _ => ?_).mono
+      (show 0 + (0 + (2 * (P.extraRounds + 1) +
+          (0 + 2 * rest.length * (P.extraRounds + 1)))) ≤
+          2 * (rest.length + 1) * (P.extraRounds + 1) by ring_nf; omega)
+    refine (ProbOracleComp.isCostBounded_sample _ _).bind fun ss0 => ?_
+    refine (advBounded_roundLoop P κ sk (P.extraRounds + 1) ss0).bind fun ok => ?_
+    cases ok <;> try exact .pure _ _
+    refine (ProbOracleComp.isCostBounded_query
+        (Sum.elim (fun _ => 0) (fun _ => 1))
+        (.inl (1, VOPRFInput.poll))).bind fun out? => ?_
+    rcases out? with _ | (_ | v) <;> try exact .pure _ _
     by_cases hv : v = y
     · simp only [hv, ↓reduceIte]
       exact advBounded_corruptServerEvalLoop P κ sk rest
-    · simp only [hv, ↓reduceIte]; trivial
+    · simp only [hv, ↓reduceIte]; exact .pure _ _
 
 /-! ### Exact real-world execution laws -/
 

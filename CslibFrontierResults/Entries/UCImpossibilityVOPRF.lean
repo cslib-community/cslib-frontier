@@ -19,17 +19,14 @@ register_result "uc-impossibility-voprf-potential" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.Protocols.UC.VOPRF.AdvBounded.mono,
-    Cslib.Crypto.Protocols.UC.VOPRF.AdvBounded.sample_bind,
-    Cslib.Crypto.Protocols.UC.VOPRF.AdvBounded.bind,
     Cslib.Crypto.Protocols.UC.VOPRF.execMachine_fvoprf_true_le_of_matchesTargets
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
-    defining the adversary-query counter AdvBounded (with monotonicity and bind closure lemmas) \
+    defining the adversary-query counter AdvBounded (abbrev for OracleComp.IsCostBounded) \
     and the ENNReal-internal table-potential martingale upper bound \
     execMachine_fvoprf_true_le_of_matchesTargets against fvoprf gen outBits under static \
-    corruption C = {0} and clientCorrupt = false, requiring only an external oracle-query bound \
+    corruption C = {0}, requiring only an external oracle-query bound \
     (S kappa {0}).IsExtQueryBounded tS (permitting unbounded private randomness and unbounded \
     local computation). Model boundaries: pull-based UC; relies on unprogrammability of fvoprf's \
     T(some pk*, x) table; ITM UC and adaptive corruptions are out of scope."
@@ -42,7 +39,6 @@ register_result "uc-impossibility-voprf-model" where
   theorems := [
     Cslib.Crypto.Protocols.UC.VOPRF.PlainVOPRFProtocol.toProtocol_isBounded,
     Cslib.Crypto.Protocols.UC.VOPRF.PlainVOPRFProtocol.toProtocol_polyBounded,
-    Cslib.Crypto.Protocols.UC.VOPRF.length_seqInputs,
     Cslib.Crypto.Protocols.UC.VOPRF.nodup_seqInputs,
     Cslib.Crypto.Protocols.UC.VOPRF.sampleTargets_mem_support,
     Cslib.Crypto.Protocols.UC.VOPRF.advBounded_corruptServerEvalLoop,
@@ -74,7 +70,6 @@ register_result "uc-impossibility-voprf-plain" where
     Cslib.Crypto.Protocols.UC.VOPRF.succProbability_exec_fvoprf_corruptServerEnv_le,
     Cslib.Crypto.Protocols.UC.VOPRF.multiAcceptProb_le_ideal_add_advantage,
     Cslib.Crypto.Protocols.UC.VOPRF.multiAcceptProb_le_of_indistinguishableWithin,
-    Cslib.Crypto.Protocols.UC.VOPRF.not_indistinguishableWithin_fvoprf,
     Cslib.Crypto.Protocols.UC.VOPRF.not_emulatesDummyWithin_fvoprf,
     Cslib.Crypto.Protocols.UC.VOPRF.not_realizesWithin_fvoprf,
     Cslib.Crypto.Protocols.UC.VOPRF.not_negligible_advantage_corruptServerEnvSeq_fvoprf,
@@ -85,8 +80,9 @@ register_result "uc-impossibility-voprf-plain" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
     proving the ideal-world upper bound against fvoprf gen outBits for external-query-bounded \
-    simulators, concrete quantitative trade-offs and concrete impossibilities refuting \
-    Game.IndistinguishableWithin, EmulatesDummyWithin, and RealizesWithin, and asymptotic \
+    simulators, concrete quantitative trade-offs (bounding multiAcceptProb via advantage and \
+    Game.IndistinguishableWithin) and concrete impossibilities refuting \
+    EmulatesDummyWithin and RealizesWithin, and asymptotic \
     impossibilities (not_negligible_advantage_corruptServerEnvSeq_fvoprf and not_realizes_fvoprf* \
     refuting external-query negligible advantage on corruptServerEnvSeq and Realizes against \
     fvoprf gen outBits) whenever 1 <= outBits kappa eventually (and from a single fixed input \
@@ -107,7 +103,6 @@ register_result "uc-impossibility-voprf-typedpush" where
     Cslib.Crypto.Protocols.UC.TypedPush.eval_run_fvoprf_corruptServer_typedPush_none_eq_zero,
     Cslib.Crypto.Protocols.UC.TypedPush.multiAcceptProb_le_ideal_add_typedPush_advantage,
     Cslib.Crypto.Protocols.UC.TypedPush.multiAcceptProb_le_of_typedPush_indistinguishableWithin,
-    Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_indistinguishableWithin_fvoprf,
     Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_fvoprf
   ]
   review := .recorded

@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.VOPRF
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Table-Potential Martingale for `fvoprf`
@@ -37,9 +37,6 @@ queries each (with unbounded private randomness).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.VOPRF.AdvBounded.mono`: monotonicity of `AdvBounded` in the bound.
-* `Cslib.Crypto.Protocols.UC.VOPRF.AdvBounded.sample_bind`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.AdvBounded.bind`: closure under private sampling and sequencing.
 * `Cslib.Crypto.Protocols.UC.VOPRF.execMachine_fvoprf_true_le_of_matchesTargets`: concrete
   `NNReal` bound `(b * tS) * (2 ^ outBits kappa)^(-1) ^ targets.length` on any event implying a
   single-key table match of all distinct targets.
@@ -55,47 +52,10 @@ open scoped NNReal ENNReal
 
 /-- Upper bound on the number of adversary-port queries (`.inr (.inr _)`) executed by a
 `ProbOracleComp (execSpec ...)` program; private random draws and party-port queries are free. -/
-@[expose] public def AdvBounded {n : ℕ} {In Out AdvQ AdvR α : Type} (b : ℕ) :
-    ProbOracleComp (execSpec n In Out AdvQ AdvR) α → Prop
-  | .pure _ => True
-  | .liftBind (Sum.inl _) k => ∀ r, AdvBounded b (k r)
-  | .liftBind (Sum.inr (Sum.inl _)) k => ∀ r, AdvBounded b (k r)
-  | .liftBind (Sum.inr (Sum.inr _)) k => 0 < b ∧ ∀ r, AdvBounded (b - 1) (k r)
-
-/-- Monotonicity of `AdvBounded` in the adversary-query budget. -/
-public theorem AdvBounded.mono {n : ℕ} {In Out AdvQ AdvR α : Type} {b₁ b₂ : ℕ}
-    (hle : b₁ ≤ b₂) : ∀ {prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α},
-      AdvBounded b₁ prog → AdvBounded b₂ prog
-  | .pure _, _ => trivial
-  | .liftBind (Sum.inl _) _, h => fun r => AdvBounded.mono hle (h r)
-  | .liftBind (Sum.inr (Sum.inl _)) _, h => fun r => AdvBounded.mono hle (h r)
-  | .liftBind (Sum.inr (Sum.inr _)) _, ⟨hpos, h⟩ =>
-    ⟨lt_of_lt_of_le hpos hle, fun r => AdvBounded.mono (Nat.sub_le_sub_right hle 1) (h r)⟩
-
-/-- Private sampling consumes zero adversary-port queries. -/
-public theorem AdvBounded.sample_bind {n : ℕ} {In Out AdvQ AdvR α β : Type} {b : ℕ}
-    (p : ProbComp α) (k : α → ProbOracleComp (execSpec n In Out AdvQ AdvR) β)
-    (hk : ∀ a, AdvBounded b (k a)) :
-    AdvBounded b (ProbOracleComp.sample p >>= k) := by
-  induction p with
-  | pure a => exact hk a
-  | liftBind _ _ ih => exact fun r => ih r
-
-/-- Sequential composition adds adversary-port query budgets. -/
-public theorem AdvBounded.bind {n : ℕ} {In Out AdvQ AdvR α β : Type} {b₁ b₂ : ℕ}
-    (p : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
-    (k : α → ProbOracleComp (execSpec n In Out AdvQ AdvR) β)
-    (hp : AdvBounded b₁ p) (hk : ∀ a, AdvBounded b₂ (k a)) :
-    AdvBounded (b₁ + b₂) (p >>= k) := by
-  induction p generalizing b₁ with
-  | pure a => exact AdvBounded.mono (Nat.le_add_left _ _) (hk a)
-  | liftBind q _ ih =>
-    rcases q with _ | qE
-    · exact fun r => ih r (hp r)
-    · rcases qE with _ | _
-      · exact fun r => ih r (hp r)
-      · rcases hp with ⟨hpos, hr⟩
-        exact ⟨by omega, fun r => AdvBounded.mono (by omega) (ih r (hr r))⟩
+public abbrev AdvBounded {n : ℕ} {In Out AdvQ AdvR α : Type} (b : ℕ)
+    (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α) : Prop :=
+  OracleComp.IsCostBounded
+    (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) prog b
 
 /-! ### Private `ENNReal` expectation and lookup helpers -/
 
@@ -122,26 +82,6 @@ private theorem tsum_bind_potential_le {α β : Type} (m : PMF α) (k : α → P
   simp only [one_mul] at h1
   rw [h1, ← add_assoc]
   exact add_le_add_left hstep c₂
-
-private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
-    {tab : List (α × β)} {k : α} {v : β} (h : tab.lookup k = some v) : (k, v) ∈ tab := by
-  induction tab with
-  | nil => cases h
-  | cons entry rest ih =>
-    rcases entry with ⟨ek, ev⟩
-    simp only [List.lookup_cons] at h
-    by_cases heq : k = ek
-    · rw [beq_iff_eq.mpr heq] at h
-      cases Option.some.inj h
-      subst heq
-      exact List.mem_cons_self
-    · rw [beq_false_of_ne heq] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
-private theorem lookup_cons_of_ne {α β : Type} [BEq α] [LawfulBEq α]
-    (k k' : α) (v : β) (tab : List (α × β)) (hne : k' ≠ k) :
-    ((k, v) :: tab).lookup k' = tab.lookup k' := by
-  simp [List.lookup_cons, beq_false_of_ne hne]
 
 /-! ### Private `ENNReal` table-potential martingale -/
 
@@ -174,20 +114,6 @@ private noncomputable def tablePotential {Key : Type} [DecidableEq Key]
     (tab : List ((Option Key × List Bool) × ℕ)) : ℝ≥0∞ :=
   ∑ pk ∈ tableKeys tab, keyWeight p ts pk tab
 
-private theorem nodup_fst_unique {ts : List (List Bool × ℕ)} (hnodup : (ts.map Prod.fst).Nodup)
-    {p₁ p₂ : List Bool × ℕ} (h₁ : p₁ ∈ ts) (h₂ : p₂ ∈ ts) (hfst : p₁.1 = p₂.1) :
-    p₁ = p₂ := by
-  induction ts with
-  | nil => cases h₁
-  | cons _ _ ih =>
-    simp only [List.map_cons, List.nodup_cons] at hnodup
-    rcases hnodup with ⟨hnot, htail⟩
-    rcases List.mem_cons.mp h₁ with rfl | h₁' <;> rcases List.mem_cons.mp h₂ with rfl | h₂'
-    · rfl
-    · exact absurd (List.mem_map.mpr ⟨p₂, h₂', hfst.symm⟩) hnot
-    · exact absurd (List.mem_map.mpr ⟨p₁, h₁', hfst⟩) hnot
-    · exact ih htail h₁' h₂'
-
 private theorem keyWeight_congr_lookup {Key : Type} [DecidableEq Key]
     (p : ℝ≥0∞) (ts : List (List Bool × ℕ)) (pk : Key)
     {tab₁ tab₂ : List ((Option Key × List Bool) × ℕ)}
@@ -208,16 +134,15 @@ private theorem keyWeight_cons_other_key {Key : Type} [DecidableEq Key]
     (p : ℝ≥0∞) (ts : List (List Bool × ℕ)) (ok : Option Key) (pk : Key) (x : List Bool) (y : ℕ)
     (tab : List ((Option Key × List Bool) × ℕ)) (hne : ok ≠ some pk) :
     keyWeight p ts pk (((ok, x), y) :: tab) = keyWeight p ts pk tab :=
-  keyWeight_congr_lookup p ts pk fun pair _ =>
-    lookup_cons_of_ne (ok, x) (some pk, pair.1) y tab fun heq =>
-      hne (congrArg Prod.fst heq).symm
+  keyWeight_congr_lookup p ts pk fun _ _ =>
+    List.lookup_cons_of_ne fun heq => hne (congrArg Prod.fst heq).symm
 
 private theorem keyWeight_cons_not_mem {Key : Type} [DecidableEq Key]
     (p : ℝ≥0∞) (ts : List (List Bool × ℕ)) (pk : Key) (x : List Bool) (y : ℕ)
     (tab : List ((Option Key × List Bool) × ℕ)) (hnot : x ∉ ts.map Prod.fst) :
     keyWeight p ts pk (((some pk, x), y) :: tab) = keyWeight p ts pk tab :=
   keyWeight_congr_lookup p ts pk fun pair hp =>
-    lookup_cons_of_ne _ _ y tab fun heq =>
+    List.lookup_cons_of_ne fun heq =>
       hnot (List.mem_map.mpr ⟨pair, hp, congrArg Prod.snd heq⟩)
 
 private theorem keyAlive_cons_of_mem {Key : Type} [DecidableEq Key]
@@ -231,14 +156,14 @@ private theorem keyAlive_cons_of_mem {Key : Type} [DecidableEq Key]
   · intro h
     refine ⟨fun pair hp => ?_, by simpa [List.lookup_cons] using h (x, y0) hmem⟩
     by_cases hx : pair.1 = x
-    · rw [nodup_fst_unique hnodup hp hmem hx]; simp [hnone]
+    · rw [List.inj_on_of_nodup_map hnodup hp hmem hx]; simp [hnone]
     · have hne : (some pk, pair.1) ≠ (some pk, x) := fun heq => hx (congrArg Prod.snd heq)
-      simpa [lookup_cons_of_ne _ _ y tab hne] using h pair hp
+      simpa [List.lookup_cons_of_ne hne] using h pair hp
   · rintro ⟨halive, rfl⟩ pair hp
     by_cases hx : pair.1 = x
-    · rw [nodup_fst_unique hnodup hp hmem hx]; simp
+    · rw [List.inj_on_of_nodup_map hnodup hp hmem hx]; simp
     · have hne : (some pk, pair.1) ≠ (some pk, x) := fun heq => hx (congrArg Prod.snd heq)
-      rw [lookup_cons_of_ne _ _ y tab hne]
+      rw [List.lookup_cons_of_ne hne]
       exact halive pair hp
 
 private theorem keyRem_cons_succ {Key : Type} [DecidableEq Key]
@@ -258,12 +183,12 @@ private theorem keyRem_cons_succ {Key : Type} [DecidableEq Key]
         List.filter_congr fun pair hp => by
           have hne : (some pk, pair.1) ≠ (some pk, x) := fun heq =>
             hnot (List.mem_map.mpr ⟨pair, hp, congrArg Prod.snd heq⟩)
-          rw [lookup_cons_of_ne _ _ y tab hne]
+          rw [List.lookup_cons_of_ne hne]
       simp [keyRem, hnone, hsame]
     · have hne : (some pk, hd.1) ≠ (some pk, x) := fun heq =>
         hnot (List.mem_map.mpr ⟨(x, y0), hmem', (congrArg Prod.snd heq).symm⟩)
       have ih' := ih htail hmem'
-      simp only [keyRem, List.filter_cons, lookup_cons_of_ne _ _ y tab hne] at ih' ⊢
+      simp only [keyRem, List.filter_cons, List.lookup_cons_of_ne hne] at ih' ⊢
       cases tab.lookup (some pk, hd.1) <;> simp [ih']
 
 private theorem keyWeight_cons_eq_ite {Key : Type} [DecidableEq Key]
@@ -360,7 +285,7 @@ private theorem tablePotential_eq_add_erase {Key : Type} [DecidableEq Key]
       | some v =>
         exact hmem (by
           simp only [tableKeys, List.mem_toFinset, List.mem_filterMap]
-          exact ⟨((some pk, pair.1), v), mem_of_lookup_eq_some hlu, rfl⟩)
+          exact ⟨((some pk, pair.1), v), List.mem_of_lookup_eq_some hlu, rfl⟩)
     simp [keyWeight, hnt, Finset.erase_eq_of_notMem hmem, tablePotential]
 
 private theorem evalTable_expected_tablePotential_cons_some_le {Param Key : Type}
@@ -414,22 +339,22 @@ private theorem evalTable_expected_tablePotential_le {Param Key : Type} [Decidab
 
 private theorem fvoprfOnInput_flags {Param Key : Type} [DecidableEq Key]
     (outBits : ℕ → ℕ) (κ : ℕ) (i : Fin 2) (x : VOPRFInput) (s : VOPRFState Param Key)
-    (hκ : s.secParam = κ) (hcc : s.clientCorrupt = false)
+    (hκ : s.secParam = κ)
     {out : Option (VOPRFOutput Param Key)} {s' : VOPRFState Param Key}
     (hm : (out, s') ∈ (fvoprfOnInput outBits i x s).eval.support) :
-    s'.secParam = κ ∧ s'.clientCorrupt = false :=
-  fvoprfOnInput_inv outBits (fun t => t.secParam = κ ∧ t.clientCorrupt = false)
+    s'.secParam = κ :=
+  fvoprfOnInput_inv outBits (fun t => t.secParam = κ)
     (fun _ h => h) (fun _ h _ => h) (fun _ _ h => h)
     (fun _ k' _ _ ht _ hm' => (evalTable_mem_support outBits k' _ hm').elim fun _ heq => heq ▸ ht)
-    i x s ⟨hκ, hcc⟩ hm
+    i x s hκ hm
 
 private theorem fvoprfOnBackdoor_flags {Param Key : Type} [DecidableEq Key]
     (outBits : ℕ → ℕ) (κ : ℕ) (qb : VOPRFBackQ Key) (s : VOPRFState Param Key)
-    (hκ : s.secParam = κ) (hcc : s.clientCorrupt = false)
+    (hκ : s.secParam = κ)
     {out : VOPRFBackR Param Key} {s' : VOPRFState Param Key}
     (hm : (out, s') ∈ (fvoprfOnBackdoor outBits qb s).eval.support) :
-    s'.secParam = κ ∧ s'.clientCorrupt = false :=
-  fvoprfOnBackdoor_inv outBits (fun t => t.secParam = κ ∧ t.clientCorrupt = false)
+    s'.secParam = κ :=
+  fvoprfOnBackdoor_inv outBits (fun t => t.secParam = κ)
     (fun _ _ h _ => h)
     (fun _ _ pk _ _ ht _ _ hm' =>
       (evalTable_mem_support outBits (some pk, _) _ hm').elim fun _ heq => heq ▸ ht)
@@ -437,11 +362,11 @@ private theorem fvoprfOnBackdoor_flags {Param Key : Type} [DecidableEq Key]
       (evalTable_mem_support outBits (none, _) _ hm').elim fun _ heq => heq ▸ ht)
     (fun _ pk _ _ _ ht _ hm' =>
       (evalTable_mem_support outBits (some pk, _) _ hm').elim fun _ heq => heq ▸ ht)
-    qb s ⟨hκ, hcc⟩ hm
+    qb s hκ hm
 
 private theorem fvoprfOnInput_expected_tablePotential_le {Param Key : Type} [DecidableEq Key]
     (outBits : ℕ → ℕ) {ts : List (List Bool × ℕ)} (hnodup : (ts.map Prod.fst).Nodup)
-    (i : Fin 2) (x : VOPRFInput) (s : VOPRFState Param Key) (hcc : s.clientCorrupt = false) :
+    (i : Fin 2) (x : VOPRFInput) (s : VOPRFState Param Key) :
     ∑' y, (fvoprfOnInput outBits i x s).eval y *
       tablePotential (((2 : ℝ≥0∞) ^ outBits s.secParam)⁻¹) ts y.2.table ≤
       tablePotential (((2 : ℝ≥0∞) ^ outBits s.secParam)⁻¹) ts s.table := by
@@ -450,8 +375,13 @@ private theorem fvoprfOnInput_expected_tablePotential_le {Param Key : Type} [Dec
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure, tsum_bind_mul]
     simpa only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, add_zero, tsum_pure_mul]
       using evalTable_expected_tablePotential_le outBits hnodup (none, _) s
-  · simp only [hcc, Bool.false_eq_true, ↓reduceIte]
-    cases s.pending <;> exact (tsum_pure_mul _ _).le
+  · split_ifs
+    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, tsum_bind_mul]
+      simpa only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, add_zero, tsum_pure_mul]
+        using evalTable_expected_tablePotential_le outBits hnodup (none, _)
+          { s with used := s.used + 1 }
+    · exact (tsum_pure_mul _ _).le
+    · cases s.pending <;> exact (tsum_pure_mul _ _).le
 
 private theorem fvoprfOnBackdoor_expected_tablePotential_le {Param Key : Type} [DecidableEq Key]
     (outBits : ℕ → ℕ) {ts : List (List Bool × ℕ)} (hnodup : (ts.map Prod.fst).Nodup)
@@ -479,7 +409,7 @@ private theorem corruptRouter_fvoprf_queryNet_step {Param Key : Type} [Decidable
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     {ts : List (List Bool × ℕ)} (hnodup : (ts.map Prod.fst).Nodup) (κ : ℕ)
     (qn : RoutedNetQ 2 VOPRFInput (VOPRFBackQ Key))
-    (s : VOPRFState Param Key) (hκ : s.secParam = κ) (hcc : s.clientCorrupt = false) :
+    (s : VOPRFState Param Key) (hκ : s.secParam = κ) :
     let M := corruptRouter ({0} : Finset (Fin 2))
       ((fvoprf (Key := Key) gen outBits).toProtocol κ ({0} : Finset (Fin 2)))
     let dist : PMF (RoutedNetR (VOPRFOutput Param Key) (VOPRFBackR Param Key) ×
@@ -488,23 +418,23 @@ private theorem corruptRouter_fvoprf_queryNet_step {Param Key : Type} [Decidable
     (∑' z, dist z * tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts z.2.table ≤
       tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts s.table +
         (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ^ ts.length) ∧
-      ∀ z ∈ dist.support, z.2.secParam = κ ∧ z.2.clientCorrupt = false := by
+      ∀ z ∈ dist.support, z.2.secParam = κ := by
   intro M dist
   rcases qn with ⟨i, x⟩ | qb
   · have hs := closeEval_ideal_queryNet_inl (fvoprf gen outBits) κ {0} i x s
     by_cases hi : i ∈ ({0} : Finset (Fin 2))
     · rw [show dist = (fvoprfOnInput outBits i x s).eval.map fun p => (Sum.inl p.1, p.2) from
         hs.trans (ite_eq_left hi), tsum_map_mul, PMF.support_map]
-      exact ⟨by simpa [hκ] using (fvoprfOnInput_expected_tablePotential_le outBits hnodup i x s
-          hcc).trans le_self_add,
-        fun _ ⟨_, hm, e⟩ => e ▸ fvoprfOnInput_flags outBits κ i x s hκ hcc hm⟩
+      exact ⟨by simpa [hκ] using (fvoprfOnInput_expected_tablePotential_le outBits hnodup i x
+          s).trans le_self_add,
+        fun _ ⟨_, hm, e⟩ => e ▸ fvoprfOnInput_flags outBits κ i x s hκ hm⟩
     · rw [show dist = PMF.pure (Sum.inl none, s) from hs.trans (ite_eq_right hi)]
       exact ⟨(tsum_pure_mul _ _).le.trans le_self_add,
-        fun _ hz => (PMF.mem_support_pure_iff _ _).mp hz ▸ ⟨hκ, hcc⟩⟩
+        fun _ hz => (PMF.mem_support_pure_iff _ _).mp hz ▸ hκ⟩
   · rw [show dist = (fvoprfOnBackdoor outBits qb s).eval.map fun p => (Sum.inr p.1, p.2) from
       closeEval_ideal_queryNet_inr (fvoprf gen outBits) κ {0} qb s, tsum_map_mul, PMF.support_map]
     exact ⟨by simpa [hκ] using fvoprfOnBackdoor_expected_tablePotential_le outBits hnodup qb s,
-      fun _ ⟨_, hm, e⟩ => e ▸ fvoprfOnBackdoor_flags outBits κ qb s hκ hcc hm⟩
+      fun _ ⟨_, hm, e⟩ => e ▸ fvoprfOnBackdoor_flags outBits κ qb s hκ hm⟩
 
 private theorem corruptRouter_fvoprf_expected_tablePotential_le {Param Key : Type}
     [DecidableEq Key] (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -515,7 +445,7 @@ private theorem corruptRouter_fvoprf_expected_tablePotential_le {Param Key : Typ
         (netSpec (RoutedNetQ 2 VOPRFInput (VOPRFBackQ Key))
           (RoutedNetR (VOPRFOutput Param Key) (VOPRFBackR Param Key))) α)
       (s : VOPRFState Param Key),
-      ProbOracleComp.IsQueryBounded prog t → s.secParam = κ → s.clientCorrupt = false →
+      ProbOracleComp.IsQueryBounded prog t → s.secParam = κ →
       ∑' y, (Machine.closeEval
         ((corruptRouter {0} ((fvoprf gen outBits).toProtocol κ {0})).runFrom
           (liftNet prog) s)) y * tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts y.2.table ≤
@@ -524,7 +454,7 @@ private theorem corruptRouter_fvoprf_expected_tablePotential_le {Param Key : Typ
   let p : ℝ≥0∞ := ((2 : ℝ≥0∞) ^ outBits κ)⁻¹
   let M := corruptRouter ({0} : Finset (Fin 2))
     ((fvoprf (Key := Key) gen outBits).toProtocol κ ({0} : Finset (Fin 2)))
-  intro t prog s hq hκ hcc
+  intro t prog s hq hκ
   induction prog generalizing t s with
   | pure a =>
     let st : M.State := s
@@ -536,20 +466,20 @@ private theorem corruptRouter_fvoprf_expected_tablePotential_le {Param Key : Typ
     rcases q with kUnif | qn
     · exact runFrom_unif_expected_le M kUnif (fun r => liftNet (k r)) st
         (fun y => tablePotential p ts y.2.table) _ fun r =>
-          ih r t s ((OracleComp.IsCostBounded.liftBind_iff.mp hq).2 r) hκ hcc
+          ih r t s ((OracleComp.IsCostBounded.liftBind_iff.mp hq).2 r) hκ
     · have ⟨hpos, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hq
       have ht_eq : p ^ ts.length + ((t - 1 : ℕ) : ℝ≥0∞) * p ^ ts.length =
           (t : ℝ≥0∞) * p ^ ts.length := by
         rw [show (t : ℝ≥0∞) = 1 + ((t - 1 : ℕ) : ℝ≥0∞) by
           exact_mod_cast (Nat.add_sub_of_le hpos).symm, add_mul, one_mul]
-      have ⟨hstep, hflags⟩ := corruptRouter_fvoprf_queryNet_step gen outBits hnodup κ qn s hκ hcc
+      have ⟨hstep, hflags⟩ := corruptRouter_fvoprf_queryNet_step gen outBits hnodup κ qn s hκ
       change ∑' y, (Machine.closeEval (M.runFrom (OracleComp.query (spec := probOracleSpec _)
         (.inr (.inr qn)) >>= fun r => liftNet (k r)) st)) y * tablePotential p ts y.2.table ≤ _
       rw [Machine.runFrom_bind, Machine.closeEval_bind, ← ht_eq]
-      exact tsum_bind_potential_le _ _ (fun z : _ × M.State =>
-          z.2.secParam = κ ∧ z.2.clientCorrupt = false) (fun z => tablePotential p ts z.2.table)
+      exact tsum_bind_potential_le _ _ (fun z : _ × M.State => z.2.secParam = κ)
+        (fun z => tablePotential p ts z.2.table)
         (fun y : α × M.State => tablePotential p ts y.2.table) _ _ _ hstep hflags
-        fun z ⟨hzκ, hzcc⟩ => ih z.1 (t - 1) z.2 (hk z.1) hzκ hzcc
+        fun z hzκ => ih z.1 (t - 1) z.2 (hk z.1) hzκ
 
 private theorem corruptRouter_fvoprf_flags_runFrom {Param Key : Type} [DecidableEq Key]
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) (κ : ℕ) {α : Type}
@@ -557,22 +487,21 @@ private theorem corruptRouter_fvoprf_flags_runFrom {Param Key : Type} [Decidable
       (execSpec 2 VOPRFInput (VOPRFOutput Param Key)
         (RoutedNetQ 2 VOPRFInput (VOPRFBackQ Key))
         (RoutedNetR (VOPRFOutput Param Key) (VOPRFBackR Param Key))) α)
-    (sF : VOPRFState Param Key) (hκ : sF.secParam = κ) (hcc : sF.clientCorrupt = false)
+    (sF : VOPRFState Param Key) (hκ : sF.secParam = κ)
     {y : α × VOPRFState Param Key}
     (hy : y ∈ (Machine.closeEval
       ((corruptRouter {0} ((fvoprf gen outBits).toProtocol κ {0})).runFrom prog sF)).support) :
-    y.2.secParam = κ ∧ y.2.clientCorrupt = false :=
+    y.2.secParam = κ :=
   corruptRouter_invariant_of_mem_support_runFrom {0} ((fvoprf gen outBits).toProtocol κ {0})
-    (fun s1 s2 => s1.secParam = κ ∧ s1.clientCorrupt = false →
-      s2.secParam = κ ∧ s2.clientCorrupt = false)
+    (fun s1 s2 => s1.secParam = κ → s2.secParam = κ)
     (fun _ h => h) (fun h12 h23 h1 => h23 (h12 h1))
-    (fun q0 s1 y0 hy0 ⟨hs1κ, hs1cc⟩ => by
+    (fun q0 s1 y0 hy0 hs1κ => by
       rcases q0 with ⟨i0, x0⟩ | q0b
-      · exact fvoprfOnInput_flags outBits κ i0 x0 s1 hs1κ hs1cc
+      · exact fvoprfOnInput_flags outBits κ i0 x0 s1 hs1κ
           (Machine.closeEval_sample (fvoprfOnInput outBits i0 x0 s1) ▸ hy0)
-      · exact fvoprfOnBackdoor_flags outBits κ q0b s1 hs1κ hs1cc
+      · exact fvoprfOnBackdoor_flags outBits κ q0b s1 hs1κ
           (Machine.closeEval_sample (fvoprfOnBackdoor outBits q0b s1) ▸ hy0))
-    prog sF hy ⟨hκ, hcc⟩
+    prog sF hy hκ
 
 private theorem execMachine_fvoprf_party_step {Param Key : Type} [DecidableEq Key]
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -582,12 +511,12 @@ private theorem execMachine_fvoprf_party_step {Param Key : Type} [DecidableEq Ke
     (κ : ℕ) (i : Fin 2) (x : VOPRFInput)
     (sA : (liftAdversary (S κ {0})).State)
     (sF : (corruptRouter {0} ((fvoprf gen outBits).toProtocol κ {0})).State)
-    (hκ : sF.secParam = κ) (hcc : sF.clientCorrupt = false) :
+    (hκ : sF.secParam = κ) :
     let E := execMachine (fvoprf gen outBits).toProtocol S κ {0}
     let dist := Machine.closeEval (E.runFrom (queryParty i x) (sA, sF))
     (∑' z, dist z * tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts z.2.2.table ≤
       tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts sF.table) ∧
-      ∀ z ∈ dist.support, z.2.2.secParam = κ ∧ z.2.2.clientCorrupt = false := by
+      ∀ z ∈ dist.support, z.2.2.secParam = κ := by
   intro E dist
   have hq := congrArg Machine.closeEval (Machine.runFrom_query E (.inl (i, x)) ((sA, sF) : E.State))
   by_cases hi : i = 0
@@ -595,13 +524,13 @@ private theorem execMachine_fvoprf_party_step {Param Key : Type} [DecidableEq Ke
     rw [show dist = PMF.pure (none, (sA, sF)) from (hq.trans <| congrArg Machine.closeEval <|
       congrFun (congrArg StateT.run (execMachine_handle_inl_of_mem _ _ _ _
         (Finset.mem_singleton_self 0) x)) ((sA, sF) : E.State)).trans (Machine.closeEval_pure _)]
-    exact ⟨(tsum_pure_mul _ _).le, fun _ hz => (PMF.mem_support_pure_iff _ _).mp hz ▸ ⟨hκ, hcc⟩⟩
+    exact ⟨(tsum_pure_mul _ _).le, fun _ hz => (PMF.mem_support_pure_iff _ _).mp hz ▸ hκ⟩
   · rw [show dist = (fvoprfOnInput outBits i x sF).eval.map fun (r, sF') => (r, (sA, sF')) from
       (hq.trans <| by rw [execMachine_handle_inl_of_notMem _ _ _ _ (by simp [hi]) x
         ((sA, sF) : E.State), Machine.closeEval_map]; rfl).trans
         (congrArg (PMF.map _) (Machine.closeEval_sample _)), tsum_map_mul, PMF.support_map]
-    exact ⟨by simpa [hκ] using fvoprfOnInput_expected_tablePotential_le outBits hnodup i x sF hcc,
-      fun _ ⟨_, hm, heq⟩ => heq ▸ fvoprfOnInput_flags outBits κ i x sF hκ hcc hm⟩
+    exact ⟨by simpa [hκ] using fvoprfOnInput_expected_tablePotential_le outBits hnodup i x sF,
+      fun _ ⟨_, hm, heq⟩ => heq ▸ fvoprfOnInput_flags outBits κ i x sF hκ hm⟩
 
 private theorem execMachine_fvoprf_adv_step {Param Key : Type} [DecidableEq Key]
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -611,13 +540,13 @@ private theorem execMachine_fvoprf_adv_step {Param Key : Type} [DecidableEq Key]
     (κ tS : ℕ) (hS : (S κ {0}).IsExtQueryBounded tS) (qa : AdvQ)
     (sA : (liftAdversary (S κ {0})).State)
     (sF : (corruptRouter {0} ((fvoprf gen outBits).toProtocol κ {0})).State)
-    (hκ : sF.secParam = κ) (hcc : sF.clientCorrupt = false) :
+    (hκ : sF.secParam = κ) :
     let E := execMachine (fvoprf gen outBits).toProtocol S κ {0}
     let dist := Machine.closeEval (E.runFrom (queryAdv qa) (sA, sF))
     (∑' z, dist z * tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts z.2.2.table ≤
       tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts sF.table +
         (tS : ℝ≥0∞) * (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ^ ts.length) ∧
-      ∀ z ∈ dist.support, z.2.2.secParam = κ ∧ z.2.2.clientCorrupt = false := by
+      ∀ z ∈ dist.support, z.2.2.secParam = κ := by
   intro E dist
   let st : E.State := (sA, sF)
   rw [show dist = (Machine.closeEval
@@ -629,9 +558,9 @@ private theorem execMachine_fvoprf_adv_step {Param Key : Type} [DecidableEq Key]
       execMachine_handle_inr (fvoprf gen outBits).toProtocol S κ {0} qa st, Machine.closeEval_map],
     tsum_map_mul, PMF.support_map]
   exact ⟨corruptRouter_fvoprf_expected_tablePotential_le gen outBits hnodup κ tS
-      (((S κ {0}).handle qa).run sA) sF (hS qa sA) hκ hcc,
+      (((S κ {0}).handle qa).run sA) sF (hS qa sA) hκ,
     fun _ ⟨⟨⟨r', sA'⟩, sF'⟩, hm, heq⟩ =>
-      heq ▸ corruptRouter_fvoprf_flags_runFrom gen outBits κ _ sF hκ hcc (y := ((r', sA'), sF')) hm⟩
+      heq ▸ corruptRouter_fvoprf_flags_runFrom gen outBits κ _ sF hκ (y := ((r', sA'), sF')) hm⟩
 
 private theorem execMachine_fvoprf_expected_tablePotential_le {Param Key : Type}
     [DecidableEq Key] (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -643,7 +572,7 @@ private theorem execMachine_fvoprf_expected_tablePotential_le {Param Key : Type}
       (prog : ProbOracleComp (execSpec 2 VOPRFInput (VOPRFOutput Param Key) AdvQ AdvR) α)
       (sA : (liftAdversary (S κ {0})).State)
       (sF : (corruptRouter {0} ((fvoprf gen outBits).toProtocol κ {0})).State),
-      AdvBounded b prog → sF.secParam = κ → sF.clientCorrupt = false →
+      AdvBounded b prog → sF.secParam = κ →
       ∑' y, (Machine.closeEval
         ((execMachine (fvoprf gen outBits).toProtocol S κ {0}).runFrom prog (sA, sF))) y *
         tablePotential (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ts y.2.2.table ≤
@@ -651,27 +580,28 @@ private theorem execMachine_fvoprf_expected_tablePotential_le {Param Key : Type}
           ((b * tS : ℕ) : ℝ≥0∞) * (((2 : ℝ≥0∞) ^ outBits κ)⁻¹) ^ ts.length := by
   let p : ℝ≥0∞ := ((2 : ℝ≥0∞) ^ outBits κ)⁻¹
   let E := execMachine (fvoprf gen outBits).toProtocol S κ {0}
-  intro b prog sA sF hb hκ hcc
+  intro b prog sA sF hb hκ
   induction prog generalizing b sA sF with
   | pure _ => exact (tsum_pure_mul _ _).le.trans le_self_add
   | liftBind q k ih =>
     let st : E.State := (sA, sF)
+    obtain ⟨hcost, hk⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hb
     rcases q with kU | (⟨i, x⟩ | qa)
     · exact runFrom_unif_expected_le E kU k st (fun y => tablePotential p ts y.2.2.table) _
-        fun r => ih r b sA sF (hb r) hκ hcc
-    · have ⟨hstep, hflags⟩ := execMachine_fvoprf_party_step gen outBits S hnodup κ i x sA sF hκ hcc
+        fun r => ih r b sA sF (by simpa using hk r) hκ
+    · have ⟨hstep, hflags⟩ := execMachine_fvoprf_party_step gen outBits S hnodup κ i x sA sF hκ
       change ∑' y, (Machine.closeEval (E.runFrom (queryParty i x >>= k) st)) y *
         tablePotential p ts y.2.2.table ≤
         tablePotential p ts sF.table + ((b * tS : ℕ) : ℝ≥0∞) * p ^ ts.length
       rw [Machine.runFrom_bind, Machine.closeEval_bind]
       exact (tsum_bind_potential_le _ _ (fun z : Option (VOPRFOutput Param Key) × E.State =>
-          z.2.2.secParam = κ ∧ z.2.2.clientCorrupt = false)
+          z.2.2.secParam = κ)
         (fun z => tablePotential p ts z.2.2.table)
         (fun y : α × E.State => tablePotential p ts y.2.2.table)
         (tablePotential p ts sF.table) 0 (((b * tS : ℕ) : ℝ≥0∞) * p ^ ts.length)
         (by simpa only [add_zero] using hstep) hflags
-        fun z ⟨hzκ, hzcc⟩ => ih z.1 b z.2.1 z.2.2 (hb z.1) hzκ hzcc).trans_eq (by rw [zero_add])
-    · rcases hb with ⟨hpos, hr⟩
+        fun z hzκ => ih z.1 b z.2.1 z.2.2 (by simpa using hk z.1) hzκ).trans_eq (by rw [zero_add])
+    · have hpos : 0 < b := hcost
       have hnat : tS + (b - 1) * tS = b * tS := by
         rcases b with _ | b
         · omega
@@ -679,16 +609,14 @@ private theorem execMachine_fvoprf_expected_tablePotential_le {Param Key : Type}
       have hb_eq : (tS : ℝ≥0∞) * p ^ ts.length + (((b - 1) * tS : ℕ) : ℝ≥0∞) * p ^ ts.length =
           ((b * tS : ℕ) : ℝ≥0∞) * p ^ ts.length := by
         rw [← add_mul]; exact congrArg (· * _) (by exact_mod_cast hnat)
-      have ⟨hstep, hflags⟩ := execMachine_fvoprf_adv_step gen outBits S hnodup κ tS hS qa sA sF
-        hκ hcc
+      have ⟨hstep, hflags⟩ := execMachine_fvoprf_adv_step gen outBits S hnodup κ tS hS qa sA sF hκ
       change ∑' y, (Machine.closeEval (E.runFrom (queryAdv qa >>= k) st)) y *
         tablePotential p ts y.2.2.table ≤ _
       rw [Machine.runFrom_bind, Machine.closeEval_bind, ← hb_eq]
-      exact tsum_bind_potential_le _ _ (fun z : AdvR × E.State =>
-          z.2.2.secParam = κ ∧ z.2.2.clientCorrupt = false)
+      exact tsum_bind_potential_le _ _ (fun z : AdvR × E.State => z.2.2.secParam = κ)
         (fun z => tablePotential p ts z.2.2.table) (fun y : α × E.State =>
           tablePotential p ts y.2.2.table) _ _ _ hstep hflags
-        fun z ⟨hzκ, hzcc⟩ => ih z.1 (b - 1) z.2.1 z.2.2 (hr z.1) hzκ hzcc
+        fun z hzκ => ih z.1 (b - 1) z.2.1 z.2.2 (by simpa using hk z.1) hzκ
 
 private theorem matchesTargets_imp_one_le_tablePotential {Key : Type} [DecidableEq Key]
     (p : ℝ≥0∞) {ts : List (List Bool × ℕ)} (hne : ts ≠ [])
@@ -699,7 +627,7 @@ private theorem matchesTargets_imp_one_le_tablePotential {Key : Type} [Decidable
   obtain ⟨pair0, hpair0⟩ := List.exists_mem_of_ne_nil ts hne
   have hmemKey : pk ∈ tableKeys tab := by
     simp only [tableKeys, List.mem_toFinset, List.mem_filterMap]
-    exact ⟨((some pk, pair0.1), pair0.2), mem_of_lookup_eq_some (hpk pair0 hpair0), rfl⟩
+    exact ⟨((some pk, pair0.1), pair0.2), List.mem_of_lookup_eq_some (hpk pair0 hpair0), rfl⟩
   have htc : keyTouched ts pk tab = true :=
     List.any_eq_true.mpr ⟨pair0, hpair0, by simp [hpk pair0 hpair0]⟩
   have hal : keyAlive ts pk tab = true :=
@@ -711,7 +639,7 @@ private theorem matchesTargets_imp_one_le_tablePotential {Key : Type} [Decidable
   exact Finset.single_le_sum (f := fun k => keyWeight p ts k tab) (fun _ _ => zero_le) hmemKey
 
 /-- **Adaptive table-potential upper bound for `fvoprf` at `C = {0}`:** starting from an empty
-table with `sF.secParam = kappa` and `sF.clientCorrupt = false`, any `AdvBounded b` program running
+table with `sF.secParam = kappa`, any `AdvBounded b` program running
 against `(fvoprf gen outBits, S)` (with `(S kappa {0}).IsExtQueryBounded tS`, bounding external
 oracle queries only and permitting unbounded private randomness) can output `true` only with
 probability at most
@@ -726,7 +654,7 @@ public theorem execMachine_fvoprf_true_le_of_matchesTargets {Param Key : Type} [
     (κ b tS : ℕ) (hS : (S κ {0}).IsExtQueryBounded tS)
     (prog : ProbOracleComp (execSpec 2 VOPRFInput (VOPRFOutput Param Key) AdvQ AdvR) Bool)
     (sA : (liftAdversary (S κ {0})).State) (sF : VOPRFState Param Key)
-    (hb : AdvBounded b prog) (hκ : sF.secParam = κ) (hcc : sF.clientCorrupt = false)
+    (hb : AdvBounded b prog) (hκ : sF.secParam = κ)
     (htab : sF.table = [])
     (himp : ∀ sA' sF',
       (true, (sA', sF')) ∈
@@ -753,7 +681,7 @@ public theorem execMachine_fvoprf_true_le_of_matchesTargets {Param Key : Type} [
   have hle : dist.map Prod.fst true ≤ ((b * tS : ℕ) : ℝ≥0∞) * p ^ targets.length := by
     simpa [tablePotential, tableKeys, htab] using hmarkov.trans
       (execMachine_fvoprf_expected_tablePotential_le gen outBits S hnodup κ tS hS b prog sA sF hb
-        hκ hcc)
+        hκ)
   ennreal_to_nnreal [Game.succProbability, p] using hle
 
 end Cslib.Crypto.Protocols.UC.VOPRF
