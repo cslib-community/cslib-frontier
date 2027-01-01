@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import datetime as dt
 from pathlib import Path
+import re
 from urllib.parse import quote
 
 import audits
@@ -152,6 +153,52 @@ def audit_daily(H: h.History, dates: list[str]) -> dict[str, list[int]]:
             series.append(last)
         out[book.key] = series
     return out
+
+
+def participation(prs: list[dict], audit_daily: dict, head, reviews: dict | None) -> dict:
+    """Public aggregates with separate observation times for PRs, audits and decisions."""
+    # End at the latest observed PR event, even when replaying an older PR export.
+    end = max((t for p in prs for t in (p["created"], p["merged"]) if t), default=None)
+    opened = defaultdict(list)
+    fixes = Counter()
+    unknown = 0
+    for pr in prs:
+        login = (pr["author"] or "").casefold()
+        known = login not in ("", "ghost")
+        if known and not login.endswith("[bot]") and pr["created"]:
+            opened[login].append(pr["created"])
+        if (pr["merged"] and end - 7 * DAY < pr["merged"] <= end
+                and re.match(r"^fix(?:\([^)]*\))?:", pr["title"].strip(), re.I)):
+            if known:
+                fixes[login] += 1
+            else:
+                unknown += 1
+
+    # Give every account the same full 30 days, including those with no accepted PR.
+    cohort = returning = 0
+    for dates in opened.values():
+        start = min(dates)
+        if end - 60 * DAY < start <= end - 30 * DAY:
+            cohort += 1
+            returning += any(7 * DAY <= t - start < 30 * DAY for t in dates)
+
+    books = {}
+    for key, series in audit_daily.items():
+        if "@" in key or not series:
+            continue
+        book = audits.BOOKS_BY_KEY.get(key)
+        books[key] = {"title": book.short_title if book else key, "covered": series[-1],
+                      "week_ago": audit_daily[f"{key}@7"]}
+    followup = reviews.get("followup") if reviews else None
+    return {
+        "schema": 1, "as_of": end,
+        "returning": {"cohort": cohort, "returned": returning},
+        "fixes": {"accounts": len(fixes), "attributed": sum(fixes.values()),
+                  "largest": max(fixes.values(), default=0), "unattributed": unknown},
+        "coverage": {"sha": head.sha, "as_of": head.time, "books": books},
+        "followup": ({"as_of": reviews["as_of"], "merged": reviews["merged"], **followup}
+                     if followup is not None else None),
+    }
 
 
 def tokei_summary(stats_data: dict | None) -> dict | None:

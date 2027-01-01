@@ -644,6 +644,34 @@ class PageData(unittest.TestCase):
         self.assertEqual(c["area_code"], {"Crypto": 4, "Logics": 5})
         self.assertEqual(c["largest"][0]["pr"], 2)
 
+    def test_participation_requires_complete_followup_and_tracks_missing_authors(self):
+        import site_data as sd
+        head = self.H.commits[-1]
+        end = head.time - sd.DAY
+
+        def opened(login, age, merged=False, title="fix(Area): change"):
+            t = end - age * sd.DAY
+            return dict(author=login, title=title, created=t, merged=t if merged else None)
+
+        prs = [opened("A", 30), opened("a", 23), opened("B", 31), opened("B", 1),
+               opened("C", 60), opened("D", 29), opened("app[bot]", 44), opened("ghost", 45),
+               opened("E", 46), opened("E", 45), opened("E", 44), opened("E", 7, True),
+               opened("F", 6, True), opened("f", 4, True, "fix: edit"), opened(None, 3, True),
+               opened("G", 0, True, "fixture: example")]
+        summary = sd.participation(prs, {"book": [7, 9], "book@7": 8}, head, None)
+        self.assertEqual(summary["returning"], {"cohort": 3, "returned": 1})
+        self.assertEqual(summary["fixes"], {"accounts": 1, "largest": 2,
+                                           "attributed": 2, "unattributed": 1})
+        self.assertEqual(summary["coverage"]["books"], {
+            "book": {"title": "book", "covered": 9, "week_ago": 8}})
+        self.assertEqual(summary["as_of"], end)
+        self.assertIsNone(summary["followup"])
+        report = {"merged": 51, "as_of": end - 100, "followup": {
+            "observed": 45, "requested": 5, "revised": 3}}
+        current = sd.participation(prs, {}, head, report)
+        self.assertEqual(current["followup"], {"as_of": end - 100, "merged": 51,
+                                             "observed": 45, "requested": 5, "revised": 3})
+
     def test_rolling_measures_before_and_after(self):
         import site_data as sd
         r = sd.rolling(self.H)
