@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import Mathlib.Algebra.BigOperators.Fin
@@ -29,8 +28,6 @@ noncomputable equivalence `Fintype.equivFin`.
 
 * `Turing.MultiTapeTM.encDPi`: encode a dependent family over a fixed finite index type.
 * `Turing.MultiTapeTM.encFinFn`: computably encode `Fin count → Value` in canonical `Fin` order.
-* `encProdFn` and `encSumFn` compose explicit table layouts in lexicographic and summand order.
-* `unflattenFinFn` reads a rectangular row-major table, padding short inputs.
 
 ## Main results
 
@@ -142,29 +139,5 @@ theorem length_encFinFn_update_le {count : ℕ} {Value : Type} (enc : Value ↪ 
     Finset.sum_eq_add_sum_sdiff_singleton_of_mem (Finset.mem_univ i)
       (fun j => 2 * (enc (values j)).length + 1)]
   omega
-
-variable {ι κ α : Type}
-
-/-- A product table in outer-then-inner order, using the supplied curried table encoding. -/
-def encProdFn (rows : (ι → κ → α) ↪ List Bool) : (ι × κ → α) ↪ List Bool where
-  toFun f := rows (Function.curry f)
-  inj' _ _ h := Function.curry_injective (rows.injective h)
-
-/-- A framed left table followed by the right table, each in its own specified order. -/
-def encSumFn (left : (ι → α) ↪ List Bool) (right : (κ → α) ↪ List Bool) :
-    (ι ⊕ κ → α) ↪ List Bool where
-  toFun f := encProd left right (f ∘ Sum.inl, f ∘ Sum.inr)
-  inj' := by
-    intro f g h
-    obtain ⟨hl, hr⟩ := Prod.mk.inj ((encProd left right).injective h)
-    funext i
-    cases i with
-    | inl i => exact congrFun hl i
-    | inr i => exact congrFun hr i
-
-/-- Read an `m × n` table in row-major order. Missing cells use `fallback`, excess cells are
-ignored. In particular a width of zero still gives exactly `m` empty rows. -/
-def unflattenFinFn (m n : ℕ) (xs : List α) (fallback : α) (i : Fin m) (j : Fin n) : α :=
-  xs.getD (i.val * n + j.val) fallback
 
 end Turing.MultiTapeTM

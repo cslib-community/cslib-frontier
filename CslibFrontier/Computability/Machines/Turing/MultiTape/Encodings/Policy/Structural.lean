@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Derive
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Table
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 
@@ -16,7 +16,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Si
 # Opt-in structural and natural-number encoding policies
 
 Open `Turing.MultiTapeTM.EncodingPolicy.Structural` with `open scoped` for framed containers,
-canonical finite tables and Boolean leaves. Options use the local `encOption` convention
+canonical finite tables and Boolean leaves. Options use the local `encSilentOption` convention
 (`none` is empty and `some` starts with `true`). Choose `UnaryNat` or `BinaryNat` separately for
 naturals. Unary dimensions pay for enumeration. A binary dimension alone does not.
 -/
@@ -24,7 +24,7 @@ naturals. Unary dimensions pay for enumeration. A binary dimension alone does no
 namespace Turing.MultiTapeTM.EncodingPolicy
 
 namespace Structural
-attribute [scoped encoding_rule] encBool encFinFn encProdFn encSumFn encProd encList encOption
+attribute [scoped encoding_rule] encBool encFinFn encProd encList encSilentOption
   encSum encSigma
 end Structural
 

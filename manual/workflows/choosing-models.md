@@ -478,7 +478,7 @@ The table stores a framed tuple in constructor order. Each component tabulates t
 constructor arguments from left to right, with `Fin` coordinates in increasing order.
 The structural policy also covers products, sums, lists, options, sigma types and Booleans.
 Use `BinaryNat` instead of `UnaryNat` for binary naturals. Only the unary choice directly pays
-for iterating over a runtime dimension. With `Complexity.PolyTime.DPi`, use `flattenFinFn`
+for iterating over a runtime dimension. With `Complexity.PolyTime.Table`, use `flattenFinFn`
 and `unflattenFinFn_word` on dependent field words. The latter takes an explicit padding value.
 
 The core import registers no defaults. A named policy must be imported and activated explicitly:

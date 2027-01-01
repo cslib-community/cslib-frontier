@@ -8,7 +8,7 @@ module
 -- upstream: local-only (dependent encoding command and policy tests)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Policy.Structural
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Table
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
@@ -47,6 +47,87 @@ end
 
 open scoped EncodingPolicy.Structural EncodingPolicy.UnaryNat
 
+namespace F
+abbrev encX := encBool
+end F
+
+structure Qualified where
+  F : ℕ
+  x : Bool
+
+enc_structure encQualified : Qualified where
+  F : encUnary, x : F.encX
+
+example (q : Qualified) : encQualified q = encProd encUnary encBool (q.F, q.x) := rfl
+
+structure Shadow where
+  n : ℕ
+  rows : Σ n : ℕ, Fin n → Bool
+
+enc_structure encShadow : Shadow where
+  n : encUnary, rows : (encSigma encUnary (fun n => encFinFn n encBool))
+
+example (x : Shadow) : encShadow x =
+    encProd encUnary (encSigma encUnary (fun n => encFinFn n encBool)) (x.n, x.rows) := rfl
+
+structure Tagged (α : Type) where
+  e : ℕ
+  val : α
+
+section
+variable {α : Type} {e : α ↪ List Bool}
+
+enc_structure encTagged : Tagged α where
+  e : encNat, val : e
+
+example (x : Tagged α) : encTagged (e := e) x = encProd encNat e (x.e, x.val) := rfl
+end
+
+structure Marker where
+
+derive_encoding encMarker : Marker
+
+structure Sized (n : ℕ) where
+  data : Fin n → Bool
+
+abbrev SizedAlias (n : ℕ) := Sized n
+
+derive_encoding encSized (n : ℕ) : SizedAlias n
+example (n : ℕ) (x : Sized n) : encSized n x = encFinFn n encBool x.data := rfl
+
+/-- error: enc_inductive: apply `Sized` to all 1 uniform parameters explicitly -/
+#guard_msgs (whitespace := lax) in
+derive_encoding missing : Sized
+
+structure Certified : Type where
+  valid : True
+
+/-- error: derive_encoding: proof field `valid` is not supported -/
+#guard_msgs in
+derive_encoding proofField : Certified
+
+class ClassTarget where
+  flag : Bool
+
+/-- error: derive_encoding: classes are not supported -/
+#guard_msgs in
+derive_encoding classTarget : ClassTarget
+
+structure ImplicitField where
+  {flag : Bool}
+
+/-- error: derive_encoding: implicit or instance field `flag` is not supported -/
+#guard_msgs in
+derive_encoding implicitField : ImplicitField
+
+structure Statement : Prop where
+  valid : True
+
+/-- error: enc_inductive: proposition-valued inductive types are not supported -/
+#guard_msgs in
+derive_encoding proposition : Statement
+
+
 structure Containers where
   values : List (Option (Bool × (ℕ ⊕ Bool)))
   rows : Σ n : ℕ, Fin n → Bool
@@ -54,6 +135,16 @@ structure Containers where
   joined : Fin 2 ⊕ Fin 3 → Bool
 
 derive_encoding encContainers : Containers
+
+example : ComputableInPolyTime (fun c : Containers =>
+    (List.ofFn fun i => List.ofFn fun j => c.rectangle (i, j)).flatten)
+    encContainers (encList encBool) :=
+  prodFn_list (encContainers_rectangle_polyTime id')
+
+example : ComputableInPolyTime (fun c : Containers => c.joined (.inr 1)) encContainers encBool :=
+  sumFn_apply (encContainers_joined_polyTime id')
+    (const (encOut := encSum (encFinEnum (Fin 2)) (encFinEnum (Fin 3))) (.inr 1))
+
 
 example : ComputableInPolyTime (fun c : Containers =>
     c.rectangle (0, 1)) encContainers encBool :=
@@ -66,7 +157,7 @@ example : ComputableInPolyTime (fun c : Containers =>
   sumFn_list (encContainers_joined_polyTime id')
 
 example (c : Containers) : encContainers c =
-    encProd (encList (encOption (encProd encBool (encSum encUnary encBool))))
+    encProd (encList (encSilentOption (encProd encBool (encSum encUnary encBool))))
       (encProd (encSigma encUnary (fun n => encFinFn n encBool))
         (encProd (encProdFn (encFinFn 2 (encFinFn 3 encBool)))
           (encSumFn (encFinFn 2 encBool) (encFinFn 3 encBool))))

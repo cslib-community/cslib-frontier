@@ -147,40 +147,48 @@ private partial def resolveEncoding (domain : Expr) (visited : Array Expr := #[]
     activate a scoped encoding_rule, or use enc_inductive\
     {indentD ("\n".intercalate failures.toList)}"
 
-private def checkParameters (T : Term) (declared : Array Expr) (expression : Expr) :
+private def checkParameters (command : String) (T : Term) (declared : Array Expr)
+    (expression : Expr) :
     TermElabM Unit := do
   for localDecl in ← getLCtx do
     if expression.containsFVar localDecl.fvarId && !declared.contains localDecl.toExpr then
-      throwErrorAt T "derive_encoding: list parameter `{localDecl.userName}` explicitly \
+      throwErrorAt T "{command}: list parameter `{localDecl.userName}` explicitly \
         before the colon"
 
 private def structureFields? (T : Term) (ps : Array Ident) :
-    CommandElabM (Option (Array Ident × Array Term)) := runTermElabM fun _ =>
+    CommandElabM (Option (Term × Array Ident × Array Term)) := runTermElabM fun _ =>
     Term.withoutErrToSorry do
-  let target ← Term.elabTerm T none
-  Term.synthesizeSyntheticMVarsNoPostponing
-  let target ← instantiateMVars target
-  let .const s levels := target.getAppFn | return none
+  let (target, info) ← inspectInductiveTarget T
+  let s := info.name
+  let levels := target.getAppFn.constLevels!
   let env ← getEnv
   unless isStructure env s do return none
   if isPrivateName s then throwErrorAt T "derive_encoding: target structure must be public"
   let declared ← ps.mapM fun (p : Ident) => Term.elabTerm p none
-  checkParameters T declared target
-  for p in declared do checkParameters T declared (← inferType p)
+  checkParameters "derive_encoding" T declared target
+  for p in declared do checkParameters "derive_encoding" T declared (← inferType p)
   let names := getStructureFields env s
+  if isClass env s then throwErrorAt T "derive_encoding: classes are not supported"
+  -- The inductive generator handles the empty product as a nullary constructor.
+  if names.isEmpty then return none
   let ctor := getStructureCtor env s
   let type ← inferType (mkAppN (mkConst ctor.name levels) target.getAppArgs)
   let rec loop (fields : List Name) (type : Expr) (locals : Array Expr) (es : Array Term) :
       TermElabM (Array Term) := do
     let name :: rest := fields | return es
-    let .forallE _ domain body _ ← whnf type | throwUnsupportedSyntax
+    let .forallE _ domain body bi ← whnf type | throwUnsupportedSyntax
+    unless bi.isExplicit do
+      throwErrorAt T "derive_encoding: implicit or instance field `{name}` is not supported"
+    if ← isProp domain then
+      throwErrorAt T "derive_encoding: proof field `{name}` is not supported"
     let encoding ← resolveEncoding domain
-    checkParameters T locals encoding
+    checkParameters "derive_encoding" T locals encoding
     let e ← PrettyPrinter.delab encoding
     let es := es.push (← `(($e)))
     withLocalDeclD name domain fun x =>
       loop rest (body.instantiate1 x) (locals.push x) es
-  return some (names.map mkIdent, ← loop names.toList type declared #[])
+  let es ← loop names.toList type declared #[]
+  return some (← PrettyPrinter.delab target, names.map mkIdent, es)
 
 end Internal
 
@@ -200,9 +208,9 @@ syntax (name := deriveEncoding) (docComment)? "derive_encoding " ident
   elabCommand (← `(section))
   let generate ← try
     if !params.isEmpty then elabCommand (← `(variable $params*))
-    if let some (fs, es) ← Internal.structureFields? T ps then
+    if let some (target, fs, es) ← Internal.structureFields? T ps then
       let cmd ← `($[$doc:docComment]? enc_structure $eT:ident $[($ps:ident : $pts:term)]* :
-        $T where $[$fs:ident : $es:term],*)
+        $target where $[$fs:ident : $es:term],*)
       pure (elabCommand cmd)
     else
       let (cs, encss, bareType?) ← deriveInductive T ps
@@ -231,7 +239,7 @@ where
       mkIdent (name.replacePrefix checked.typeName .anonymous)
     let encss ← runTermElabM fun _ => Term.withoutErrToSorry do
       let declared ← ps.mapM fun (parameter : Ident) => Term.elabTerm parameter none
-      let checkParameters := Internal.checkParameters T declared
+      let checkParameters := Internal.checkParameters "derive_encoding" T declared
       checkParameters (← Term.elabTerm T none)
       for parameter in declared do checkParameters (← inferType parameter)
       checked.fieldTypes.zip checked.recursiveFields |>.mapM fun (types, flags) =>
@@ -250,16 +258,21 @@ where
 `derive_table_encoding encEdge (n : ℕ) (α : Type) (e : α ↪ List Bool) : Edge n → α`
 stores one curried table per constructor, in declaration order, using the active policy on
 each curried function type. A nullary constructor stores just one value. Constructor arguments
-must be explicit and independent of one another. The result is a scoped encoding rule. -/
+must be explicit and independent of one another. Implicit parameters may precede the explicit
+ones. The result is a scoped encoding rule. -/
 syntax (name := deriveTableEncoding) (docComment)? "derive_table_encoding " ident
-  (" (" ident " : " term ")")* " : " term:26 " → " term : command
+  (" {" ident " : " term "}")* (" (" ident " : " term ")")* " : " term:26 " → " term : command
 
 @[command_elab deriveTableEncoding] def elabDeriveTableEncoding : CommandElab := fun stx => do
-  let `($[$doc:docComment]? derive_table_encoding $eT:ident $[($ps:ident : $pts:term)]* :
+  let `($[$doc:docComment]? derive_table_encoding $eT:ident
+      $[{$is:ident : $its:term}]* $[($ps:ident : $pts:term)]* :
       $T:term → $value:term) := stx | throwUnsupportedSyntax
   if (← getCurrNamespace).isAnonymous then
     throwErrorAt eT "derive_table_encoding: declare the encoding inside a namespace"
   let params ← ps.zip pts |>.mapM fun (p, t) => `(bracketedBinder| ($p:ident : $t))
+  let implicitParams ← is.zip its |>.mapM fun (p, t) => `(bracketedBinder| {$p:ident : $t})
+  let params := implicitParams ++ params
+  let ps : Array Ident := (is ++ ps).map (⟨·⟩)
   elabCommand (← `(section))
   let (ctors, fields, encs) ← try
     if !params.isEmpty then elabCommand (← `(variable $params*))
@@ -269,7 +282,7 @@ syntax (name := deriveTableEncoding) (docComment)? "derive_table_encoding " iden
       throwErrorAt T "derive_table_encoding: expected a public nonrecursive type with constructors"
     let encs ← runTermElabM fun _ => Term.withoutErrToSorry do
       let declared ← ps.mapM fun (p : Ident) => Term.elabTerm p none
-      let check := Internal.checkParameters T declared
+      let check := Internal.checkParameters "derive_table_encoding" T declared
       check (← Term.elabTerm T none)
       for p in declared do check (← inferType p)
       checked.fieldTypes.mapM fun types => do
