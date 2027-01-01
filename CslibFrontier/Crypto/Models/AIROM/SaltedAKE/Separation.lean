@@ -17,10 +17,10 @@ import Mathlib.Tactic.Linarith
 # Unsalted AKE Preprocessing Break and Salted-vs-Unsalted Separation
 
 This module gives a zero-random-oracle-query preprocessing adversary against the unsalted
-(`Salt = Unit`) three-Diffie-Hellman AKE using `S ≥ |G| ^ 4` advice bits: the advice stores the
+(`Salt = Unit`) three-Diffie-Hellman AKE using `S >= |G| ^ 4` advice bits: the advice stores the
 first bit of `H((), ctx, CDH(pkA, Y), CDH(X, pkB), CDH(X, Y))` indexed by the public values
 `(pkA, pkB, X, Y)`, so the adversary recognizes the real session key under every reveal pattern
-(requiring no `Function.Injective` hypothesis on `k ↦ k • g`). It achieves exact session-key
+(requiring no `Function.Injective` hypothesis on `k |-> k smul g`). It achieves exact session-key
 advantage `1 / 2`.
 
 Combined with `airom_saltedAKE_le` at `T = 0`, this yields the concrete separation witness
@@ -53,13 +53,18 @@ variable {Pid G : Type} [AddCommGroup G]
 
 private noncomputable def cdhOf (q : ℕ) [Module (ZMod q) G] (g U V : G) : G :=
   open scoped Classical in
-  if h : ∃ u v : ZMod q, u • g = U ∧ v • g = V then (h.choose * h.choose_spec.choose) • g else 0
+  if h : ∃ u v : ZMod q, u • g = U ∧ v • g = V then
+    let u := Classical.choose h
+    let v := Classical.choose (Classical.choose_spec h)
+    (u * v) • g
+  else 0
 
 private theorem cdhOf_smul {q : ℕ} [Module (ZMod q) G] (g : G) (u v : ZMod q) :
     cdhOf q g (u • g) (v • g) = u • v • g := by
   have hex : ∃ u' v' : ZMod q, u' • g = u • g ∧ v' • g = v • g := ⟨u, v, rfl, rfl⟩
   rw [cdhOf, dite_eq_left hex]
-  obtain ⟨hu, hv⟩ := hex.choose_spec.choose_spec
+  have h1 := Classical.choose_spec hex
+  obtain ⟨hu, hv⟩ := Classical.choose_spec h1
   rw [mul_smul, hv, smul_comm, hu, smul_comm]
 
 private noncomputable def keyBit (q : ℕ) [Module (ZMod q) G] {kLen : ℕ} (g : G) (idA idB : Pid)
@@ -76,7 +81,7 @@ private noncomputable def tableAdvice [Fintype G] (q : ℕ) [Module (ZMod q) G] 
     else false
 
 /-- Zero-RO-query preprocessing adversary against the unsalted (`Salt = Unit`) AKE using
-`S ≥ |G| ^ 4` advice bits: it looks up the stored first key bit for the public values
+`S >= |G| ^ 4` advice bits: it looks up the stored first key bit for the public values
 `(pkA, pkB, X, Y)` and accepts iff it matches the first bit of the candidate key. -/
 public noncomputable def unsaltedAKETableAdversary [Fintype G] (q : ℕ) [Module (ZMod q) G]
     {kLen S : ℕ} (g : G) (idA idB : Pid) (hS : Fintype.card (G × G × G × G) ≤ S) :
@@ -137,9 +142,10 @@ private theorem succProb_table_rand {q : ℕ} [NeZero q] [Module (ZMod q) G] {kL
     let b := tableAdvice (S := S) q g idA idB H
       ⟨(Fintype.equivFin (G × G × G × G) (skA • g, skB • g, x • g, y • g)).val,
         lt_of_lt_of_le (Fintype.equivFin _ _).isLt hS⟩
+    have hbool : ∀ x y : Bool, (x == y) = decide (y = x) := by decide
     have hbeq : (fun K : BitString (kLen + 1) => PMF.pure (K 0 == b)) =
         fun K => PMF.pure (decide (b = K 0)) :=
-      funext fun K => congrArg PMF.pure (by cases K 0 <;> cases b <;> rfl)
+      funext fun K => congrArg PMF.pure (hbool (K 0) b)
     rw [hbeq]
     simpa only [Fintype.card_bool, Nat.cast_ofNat] using
       Probability.PMF.eval_uniformOfFintype_pi_eq_const (ι := Fin (kLen + 1)) (α := Bool) 0 b
@@ -156,7 +162,7 @@ private theorem succProb_table_rand {q : ℕ} [NeZero q] [Module (ZMod q) G] {kL
   norm_num
 
 /-- **Unsalted AKE Session-Key Break.** Exact advantage `1 / 2` under every reveal pattern, with
-zero RO queries and `S ≥ |G| ^ 4` advice bits. -/
+zero RO queries and `S >= |G| ^ 4` advice bits. -/
 public theorem advantage_unsaltedAKETableAdversary_eq {q : ℕ} [NeZero q] [Module (ZMod q) G]
     {kLen S : ℕ} (g : G) (rev : AKEReveal) (idA idB : Pid)
     (hS : Fintype.card (G × G × G × G) ≤ S) :
@@ -232,7 +238,10 @@ private theorem eval_akeToCDH_probeB {Salt : Type} {kLen : ℕ}
       ([((salt, ctx, 1, 1, 1) : SaltedAKEDomain Salt Unit (ZMod 2))].map rev.pick).getD i.val 0 =
         1 := by
     obtain rfl : i = 0 := Subsingleton.elim _ _
-    cases rev <;> rfl
+    cases rev with
+    | bothStatic => rfl
+    | initStaticRespEph => rfl
+    | initEphRespStatic => rfl
   have hsim (ctx : AKECtx Unit (ZMod 2)) (r : ZMod 2 × ZMod 2) (K : BitString kLen) :
       (ProbOracleComp.simulateState (OracleComp.traceHandler
         (ProbOracleComp.query
@@ -255,7 +264,11 @@ private theorem pure_decide_one_toReal (u v : ZMod 2) :
     revert u v
     decide
   rw [hd]
-  by_cases hu : u = 1 <;> by_cases hv : v = 1 <;> simp [hu, hv, PMF.pure_apply]
+  by_cases hu : u = 1
+  · by_cases hv : v = 1
+    · simp [hu, hv, PMF.pure_apply]
+    · simp [hu, hv, PMF.pure_apply]
+  · simp [hu, PMF.pure_apply]
 
 private theorem succ_cdh_const_one {Salt : Type} [Fintype Salt] [Nonempty Salt] {kLen : ℕ}
     (μ : PMF (SaltedAKEDomain Salt Unit (ZMod 2) → BitString kLen))
@@ -276,7 +289,7 @@ private theorem succ_cdh_const_one {Salt : Type} [Fintype Salt] [Nonempty Salt] 
     pure_decide_one_toReal, ZMod.card]
   rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} by decide,
     Finset.sum_pair (by decide : (0 : ZMod 2) ≠ 1)]
-  norm_num [Finset.sum_pair (by decide : (0 : ZMod 2) ≠ 1)]
+  norm_num
 
 private example (rev : AKEReveal) :
     let O : BitFixingOracle (SaltedAKEDomain (BitString 4) Unit (ZMod 2)) (BitString 2) 4 :=

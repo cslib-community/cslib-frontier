@@ -19,12 +19,12 @@ Umbrella module re-exporting:
 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Defs`: the salted three-Diffie-Hellman AKE with
   session key `H(salt, (idA, idB, pkA, pkB, X, Y), dh1, dh2, dh3)` over a `ZMod q`-module `(G, g)`,
-  exact session-key agreement, the static-vs-ephemeral reveal patterns `AKEReveal`, single-test-
-  session real-key and random-key experiments and `AI-ROM` games, the salted `CDH` experiment, the
-  black-box `T`-query reduction `akeToCDH`, and query bounds.
+  exact session-key agreement, the static-vs-ephemeral reveal patterns `AKEReveal`, passive single-
+  test-session real-key and random-key experiments and `AI-ROM` games, the salted `CDH` experiment,
+  the black-box `T`-query reduction `akeToCDH`, and query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Security`: the concrete `(P, T)`-`BF-ROM` bound
   `P / (|Salt| * q ^ 4) + T * Pr[CDH on akeToCDH]`, intermediate `(S, T)`-`AI-ROM` reduction steps
-  for `1 ≤ P` and `0 < slack`, and the zero-advice pure-ROM bound.
+  for `1 <= P` and `0 < slack`, and the zero-advice pure-ROM bound.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Asymptotic`: `Negligible` lifts with explicit
   sufficient hypotheses.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAKE.Separation`: zero-RO-query unsalted

@@ -19,19 +19,20 @@ public import Mathlib.Data.ZMod.Basic
 This module defines a salted random-oracle three-Diffie-Hellman authenticated key exchange in the
 style of NAXOS / HMQV over a `ZMod q`-module `(G, g)` with identities `idA idB : Pid`:
 
-* Long-term keys `pkA = skA • g`, `pkB = skB • g`; ephemeral keys `X = x • g`, `Y = y • g`.
-* Initiator key `H(salt, ctx, skA • Y, x • pkB, x • Y)` and responder key
-  `H(salt, ctx, y • pkA, skB • X, y • X)` with context `ctx = (idA, idB, pkA, pkB, X, Y)`.
+* Long-term keys `pkA = skA smul g`, `pkB = skB smul g`; ephemeral keys `X = x smul g`,
+  `Y = y smul g`.
+* Initiator key `H(salt, ctx, skA smul Y, x smul pkB, x smul Y)` and responder key
+  `H(salt, ctx, y smul pkA, skB smul X, y smul X)` with context `ctx = (idA, idB, pkA, pkB, X, Y)`.
 
-It defines single-test-session eCK-style session-key indistinguishability experiments
-(real session key versus uniform key) for each static-vs-ephemeral reveal pattern `AKEReveal`, their
-`AI-ROM` games, a salted `CDH` experiment over the same random oracle, and the black-box `T`-query
-`CDH` reduction `akeToCDH` (query logging via `ProbOracleComp.simulateState` and
-`OracleComp.traceHandler`, then guessing a logged query).
+It defines passive single-test-session eCK-style session-key indistinguishability experiments
+(real session key versus uniform key) for each static-vs-ephemeral reveal pattern `AKEReveal`
+(without active session or corruption oracles), their `AI-ROM` games, a salted `CDH` experiment over
+the same random oracle, and the black-box `T`-query `CDH` reduction `akeToCDH` (query logging via
+`ProbOracleComp.simulateState` and `OracleComp.traceHandler`, then guessing a logged query).
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedAKE.SaltedAKEDomain`: oracle domain `Salt × AKECtx Pid G × G × G × G`.
+* `Cslib.Crypto.AIROM.SaltedAKE.SaltedAKEDomain`: oracle domain `Salt x AKECtx Pid G x G x G x G`.
 * `Cslib.Crypto.AIROM.SaltedAKE.initInput`, `Cslib.Crypto.AIROM.SaltedAKE.respInput`: initiator and
   responder key-derivation inputs.
 * `Cslib.Crypto.AIROM.SaltedAKE.AKEReveal`: static/ephemeral reveal patterns of the test session.
@@ -74,7 +75,7 @@ public instance instFintypeAKECtx {Pid G : Type} [Fintype Pid] [Fintype G] :
     Fintype (AKECtx Pid G) :=
   inferInstance
 
-/-- Random-oracle domain `Salt × AKECtx Pid G × G × G × G` of `K = H(salt, ctx, dh1, dh2, dh3)`. -/
+/-- Random-oracle domain `Salt x AKECtx Pid G x G x G x G` of `K = H(salt, ctx, dh1, dh2, dh3)`. -/
 public abbrev SaltedAKEDomain (Salt Pid G : Type) : Type := Salt × AKECtx Pid G × G × G × G
 
 /-- Test-session secrets `(skA, skB, x, y)`: both long-term and both ephemeral scalars. -/
@@ -84,12 +85,12 @@ section KeyDerivation
 
 variable {Salt Pid G : Type} {q : ℕ} [AddCommGroup G] [Module (ZMod q) G]
 
-/-- Initiator key-derivation input `(salt, ctx, skA • Y, x • pkB, x • Y)`. -/
+/-- Initiator key-derivation input `(salt, ctx, skA smul Y, x smul pkB, x smul Y)`. -/
 @[expose] public def initInput (salt : Salt) (idA idB : Pid) (skA x : ZMod q) (pkA pkB X Y : G) :
     SaltedAKEDomain Salt Pid G :=
   (salt, (idA, idB, pkA, pkB, X, Y), skA • Y, x • pkB, x • Y)
 
-/-- Responder key-derivation input `(salt, ctx, y • pkA, skB • X, y • X)`. -/
+/-- Responder key-derivation input `(salt, ctx, y smul pkA, skB smul X, y smul X)`. -/
 @[expose] public def respInput (salt : Salt) (idA idB : Pid) (skB y : ZMod q) (pkA pkB X Y : G) :
     SaltedAKEDomain Salt Pid G :=
   (salt, (idA, idB, pkA, pkB, X, Y), y • pkA, skB • X, y • X)
@@ -293,12 +294,13 @@ public theorem isQueryBounded_akeToCDH {T : ℕ} (g : G) (rev : AKEReveal) (idA 
     cases T with
     | zero => exact .pure _ 0
     | succ t => exact ((IsQueryBounded.sample _).bind fun _ => .pure _ 0).mono (Nat.zero_add _).le
+  have hlog (v : AKEView Salt Pid G q) : (akeQueryLog v B).IsQueryBounded T := by
+    refine ((IsQueryBounded.sample _).bind (m := T) fun K => ?_).mono (Nat.zero_add _).le
+    rw [map_eq_pure_bind]
+    exact ((simulateState_isQueryBounded trace htrace (hB (v, K)) []).bind fun _ => .pure _ 0).mono
+      (by omega)
   refine ((IsQueryBounded.sample _).bind (m := T) fun r => ?_).mono (Nat.zero_add _).le
-  refine ((IsQueryBounded.sample _).bind (m := T) fun K => ?_).mono (Nat.zero_add _).le |>.bind
-    hguess |>.mono (Nat.add_zero _).le
-  rw [map_eq_pure_bind]
-  exact ((simulateState_isQueryBounded trace htrace (hB _) []).bind fun _ => .pure _ 0).mono
-    (by omega)
+  exact ((hlog (salt, (idA, idB, rev.pubs g U V r), r)).bind hguess).mono (Nat.add_zero _).le
 
 /-- The salted `CDH` experiment run on the black-box reduction `akeToCDH g rev idA idB T B`. -/
 @[expose] public noncomputable def saltedAKEExtractCDHExperiment [DecidableEq G] [Fintype Salt]

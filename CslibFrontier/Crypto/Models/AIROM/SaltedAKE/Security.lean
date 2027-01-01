@@ -34,16 +34,16 @@ adversary queries the session input, which `akeToCDH` converts into a `CDH` solu
 
 The `(S, T)`-`AI-ROM` theorems are intermediate reduction steps, not standalone computational
 security theorems: their `hcdh` hypothesis directly bounds the `CDH` experiment on the proof-built
-reduction `akeToCDH g rev idA idB T (A.online σ)` for a computationally unbounded `AIROMAdversary`,
-without an adversary efficiency class or reduction efficiency certificate.
+reduction `akeToCDH g rev idA idB T (A.online sigma)` for a computationally unbounded
+`AIROMAdversary`, without an adversary efficiency class or reduction efficiency certificate.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedAKE.bfrom_saltedAKE_le`: concrete `(P, T)`-`BF-ROM` bound.
 * `Cslib.Crypto.AIROM.SaltedAKE.airom_saltedAKE_le_exp`,
   `Cslib.Crypto.AIROM.SaltedAKE.airom_saltedAKE_le`: concrete `(S, T)`-`AI-ROM` reduction steps
-  (exponential and linear presampling forms) for `1 ≤ P` and `0 < slack`.
-* `Cslib.Crypto.AIROM.SaltedAKE.rom_saltedAKE_le`: zero-advice (`S = 0`) pure-ROM bound `T * ε`.
+  (exponential and linear presampling forms) for `1 <= P` and `0 < slack`.
+* `Cslib.Crypto.AIROM.SaltedAKE.rom_saltedAKE_le`: zero-advice (`S = 0`) pure-ROM bound `T * eps`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedAKE
@@ -99,10 +99,13 @@ private theorem prob_hit_le_guess [DecidableEq G] {T : ℕ} (rev : AKEReveal)
   classical
   cases T with
   | zero =>
-    refine ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
-      Set.disjoint_left.mpr fun l hl hm => ?_).le.trans zero_le
-    have h0 : l.length = 0 := Nat.le_zero.mp (length_le_of_mem_akeQueryLog v H hB hl)
-    exact List.not_mem_nil (List.length_eq_zero_iff.mp h0 ▸ hm)
+    have hz : (ProbComp.eval ((akeQueryLog v B).run fun d => pure (H d))).toOuterMeasure
+        {l | qStar ∈ l} = 0 :=
+      (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
+        Set.disjoint_left.mpr fun l hl hm => by
+          have h0 : l.length = 0 := Nat.le_zero.mp (length_le_of_mem_akeQueryLog v H hB hl)
+          exact List.not_mem_nil (List.length_eq_zero_iff.mp h0 ▸ hm)
+    simp [hz]
   | succ t =>
     rw [← Probability.PMF.bind_pure_decide_apply_true, bind_assoc, run_bind, ProbComp.eval_bind]
     refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun l hl => ?_
@@ -121,9 +124,11 @@ private theorem prob_hit_le_guess [DecidableEq G] {T : ℕ} (rev : AKEReveal)
         rw [PMF.bind_map]
         rfl
       rw [hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
-      exact (ENNReal.mul_inv_cancel (by simp : ((t + 1 : ℕ) : ℝ≥0∞) ≠ 0)
-        (ENNReal.natCast_ne_top _)).symm.le.trans <|
-          mul_le_mul' le_rfl (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake)
+      have hmul : (1 : ℝ≥0∞) = ((t + 1 : ℕ) : ℝ≥0∞) * ((t + 1 : ℕ) : ℝ≥0∞)⁻¹ :=
+        (ENNReal.mul_inv_cancel (by simp : ((t + 1 : ℕ) : ℝ≥0∞) ≠ 0)
+          (ENNReal.natCast_ne_top _)).symm
+      rw [hmul]
+      exact mul_le_mul' le_rfl (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake)
     · simp [hm]
 
 end Extraction
@@ -171,7 +176,8 @@ private theorem advantage_keyLoops_le_hit {P : ℕ}
       (fun hsub hm => hsub hm) fun d _ hd => by
         simp [Function.update_of_ne (Ne.symm (by simpa using hd))]
       ).probOracleComp.closeTo_run (B (v, y)) []
-    have hc' := (hc.map Prod.fst).symm
+    have hc1 := hc.map Prod.fst
+    have hc' := hc1.symm
     simp only [runWith_traceHandler_map_fst, interpret_pure_eq_eval_run] at hc'
     rw [← eval_run_trace H (B (v, y)) []] at hc'
     exact Game.closeTo_iff_coe_advantage_le.mp hc'
@@ -210,13 +216,19 @@ private theorem sessionView_split_symm (g : G) (rev : AKEReveal) (salt : Salt) (
     sessionView g rev salt idA idB ((rev.split q).symm ((u, v), r)) =
       (salt, (idA, idB, rev.pubs g (u • g) (v • g) r), r) := by
   obtain ⟨r₁, r₂⟩ := r
-  cases rev <;> rfl
+  cases rev with
+  | bothStatic => rfl
+  | initStaticRespEph => rfl
+  | initEphRespStatic => rfl
 
 private theorem pick_sessionInput_split_symm (g : G) (rev : AKEReveal) (salt : Salt)
     (idA idB : Pid) (u v : ZMod q) (r : ZMod q × ZMod q) :
     rev.pick (sessionInput g salt idA idB ((rev.split q).symm ((u, v), r))) = (u * v) • g := by
   obtain ⟨r₁, r₂⟩ := r
-  cases rev <;> exact (mul_smul u v g).symm
+  cases rev with
+  | bothStatic => exact (mul_smul u v g).symm
+  | initStaticRespEph => exact (mul_smul u v g).symm
+  | initEphRespStatic => exact (mul_smul u v g).symm
 
 /-- `akeToCDH`'s guessing game at fixed salt and test-session secrets. -/
 private noncomputable def guessGame [DecidableEq G]
@@ -327,14 +339,14 @@ public theorem bfrom_saltedAKE_le {P T : ℕ} (g : G)
       exact advantage_loops_le_guess O g rev idA idB salt s hfix hB
 
 /-- **AI-ROM Salted AKE Session-Key Reduction Step (exponential form).** Lifts
-`bfrom_saltedAKE_le` through `airom_to_bfrom_distinguish_exp_of_le` for any `1 ≤ P` and
+`bfrom_saltedAKE_le` through `airom_to_bfrom_distinguish_exp_of_le` for any `1 <= P` and
 `0 < slack`.
 
 **Scope disclosure:** This is an intermediate reduction step, not a standalone computational
 security theorem. The hypothesis `hcdh` directly bounds the salted `CDH` experiment on the
-proof-built reduction `akeToCDH g rev idA idB T (A.online σ)` against every `P`-bit-fixing oracle
-`O` and advice string `σ`, for a computationally unbounded `AIROMAdversary` with no efficiency class
-or reduction efficiency certificate. -/
+proof-built reduction `akeToCDH g rev idA idB T (A.online sigma)` against every `P`-bit-fixing
+oracle `O` and advice string `sigma`, for a computationally unbounded `AIROMAdversary` with no
+efficiency class or reduction efficiency certificate. -/
 public theorem airom_saltedAKE_le_exp {S T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g)) (rev : AKEReveal) (idA idB : Pid)
     (A : SaltedAKEAdversary Salt Pid G q kLen S) (hA : A.IsQueryBounded T) (hP : 1 ≤ P)
@@ -357,8 +369,8 @@ public theorem airom_saltedAKE_le_exp {S T P : ℕ} (g : G)
         (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hcdh O σ) (Nat.cast_nonneg _)))
 
 /-- **AI-ROM Salted AKE Session-Key Reduction Step (linear form).** Linearizes
-`1 - exp(-x) ≤ x` via `airom_to_bfrom_distinguish_of_le`, for any `1 ≤ P` and `0 < slack`, with the
-same scope disclosure as `airom_saltedAKE_le_exp`. -/
+`1 - exp(-x) <= x` via `airom_to_bfrom_distinguish_of_le`, for any `1 <= P` and `0 < slack`, with
+the same scope disclosure as `airom_saltedAKE_le_exp`. -/
 public theorem airom_saltedAKE_le {S T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g)) (rev : AKEReveal) (idA idB : Pid)
     (A : SaltedAKEAdversary Salt Pid G q kLen S) (hA : A.IsQueryBounded T) (hP : 1 ≤ P)
@@ -380,7 +392,7 @@ public theorem airom_saltedAKE_le {S T P : ℕ} (g : G)
         (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hcdh O σ) (Nat.cast_nonneg _)))
 
 /-- **Pure-ROM (`S = 0`) Salted AKE Session-Key Bound.** Without advice, the real and random
-test-session games differ by at most `T` times the success probability `ε` of the salted `CDH`
+test-session games differ by at most `T` times the success probability `eps` of the salted `CDH`
 experiment on `akeToCDH` against a uniform random oracle; no `P`, `slack`, or salt-size term. -/
 public theorem rom_saltedAKE_le {T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g)) (rev : AKEReveal) (idA idB : Pid)
