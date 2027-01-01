@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Uniform
@@ -902,62 +901,13 @@ end MainBounds
 
 /-! ### Asymptotic `AI-ROM` Security -/
 
-private theorem airom_asymp_step {S q T Scard Kcard Ncard n : ℕ} {c adv : ℝ}
-    (hc : 0 ≤ c) (hS_pos : 0 < Scard) (hK : 2 ^ n ≤ Kcard) (hN : 2 ^ n ≤ Ncard)
-    (hbd : ∀ P : ℕ, 1 ≤ P →
-      adv ≤ (P : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ) +
-        2 * (1 - Real.exp
-          (-(Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
-            (P : ℝ)))) +
-        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    adv ≤ 3 * Real.sqrt (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (((q + 1) * T + q : ℕ) : ℝ)) +
-      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n +
-      ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  have hK_pos : 0 < Kcard := Nat.lt_of_lt_of_le (by positivity) hK
-  have hsqrt := airom_sqrt_of_exp_le
-    (adv := adv)
-    (SK := (Scard : ℝ) * (Kcard : ℝ))
-    (num := ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ))
-    (rest := c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) + (q.choose 2 : ℝ) / (Ncard : ℝ))
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by positivity) fun P hP => by
-      have hp := hbd P hP
-      have harg : Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
-          (P : ℝ) = Real.log 2 * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ)) /
-          (P : ℝ) := by ring
-      rw [harg] at hp
-      linarith
-  have hSK_ge : (2 : ℝ) ^ n ≤ (Scard : ℝ) * (Kcard : ℝ) := by
-    exact_mod_cast hK.trans (Nat.le_mul_of_pos_left Kcard hS_pos)
-  have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
-    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have hrad : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 1) * T + q : ℕ) : ℝ) /
-      ((Scard : ℝ) * (Kcard : ℝ)) ≤
-      ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) *
-        (((q + 1) * T + q : ℕ) : ℝ) := by
-    rw [add_mul, add_div, mul_div_right_comm, mul_div_right_comm, ← add_mul]
-    gcongr
-  have ht_sqrt : (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-      (((q + 1) * T + q : ℕ) : ℝ) / ((Scard : ℝ) * (Kcard : ℝ))) ≤
-      3 * Real.sqrt (((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
-        ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (((q + 1) * T + q : ℕ) : ℝ)) :=
-    mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
-  have h1_le : 1 / ((Scard : ℝ) * (Kcard : ℝ)) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-  have hK_le : c * (((q + 1) * T : ℕ) : ℝ) / (Kcard : ℝ) ≤
-      c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    gcongr
-    exact_mod_cast hK
-  have hN_le : (q.choose 2 : ℝ) / (Ncard : ℝ) ≤ ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    have hch : q.choose 2 ≤ q * q := by
-      rw [Nat.choose_two_right]
-      exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left q (Nat.sub_le q 1))
-    exact (div_le_div_of_nonneg_right (by exact_mod_cast hch) (by positivity)).trans
-      (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hN))
-  rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
-  linarith [show 1 / (2 : ℝ) ^ n + c * (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ n +
-      ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n =
-      (1 + c * ((q + 1) * T : ℕ) + (q * q : ℕ)) / (2 : ℝ) ^ n by ring]
+private theorem choose_two_div_le_sq_div {q Ncard n : ℕ} (hN : 2 ^ n ≤ Ncard) :
+    (q.choose 2 : ℝ) / (Ncard : ℝ) ≤ ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+  have hch : q.choose 2 ≤ q * q := by
+    rw [Nat.choose_two_right]
+    exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left q (Nat.sub_le q 1))
+  exact (div_le_div_of_nonneg_right (by exact_mod_cast hch) (by positivity)).trans
+    (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hN))
 
 section Asymptotic
 
@@ -991,8 +941,8 @@ public theorem negligible_airom_saltedSymEncRealRand
           ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_asymp_step (c := 1) zero_le_one Fintype.card_pos
-      hKn hRn fun P hP => by
+    exact (airom_asymp_step (c := 1) zero_le_one Fintype.card_pos hKn
+      (choose_two_div_le_sq_div hRn) fun P hP => by
         simpa only [Nat.cast_mul, one_mul] using
           airom_saltedSymEncRealRand_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
@@ -1031,8 +981,8 @@ public theorem negligible_airom_saltedSymEncLR
           ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
         (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
     filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_asymp_step (c := 2) zero_le_two Fintype.card_pos
-      hKn hRn fun P hP => by
+    exact (airom_asymp_step (c := 2) zero_le_two Fintype.card_pos hKn
+      (choose_two_div_le_sq_div hRn) fun P hP => by
         simpa only [Nat.cast_mul, mul_div_assoc] using
           airom_saltedSymEncLR_le (q := q n) (P := P) (A n) (hA n) hP
             (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
@@ -1069,11 +1019,6 @@ end Asymptotic
 
 /-! ### Unsalted Fixed-Advice Separation Witness -/
 
-private theorem majBit_agree_avg (b0 : Bool) :
-    (∑ b : Fin 3 → Bool, ∑ k : Fin 3,
-      if (xor b0 (b k) == Cslib.majority 3 b) then (1 : ℕ) else 0) = if b0 then 6 else 18 := by
-  cases b0 <;> decide
-
 private noncomputable def majAdvice {N : Type} [Fintype N] {mLen S : ℕ}
     (H : Unit × Fin 3 × N → BitString (mLen + 1)) : BitString S :=
   fun i => if h : i.val < Fintype.card N then
@@ -1100,38 +1045,6 @@ public noncomputable def unsaltedSymEncMajAdversary {N Req : Type} [Fintype N] {
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedSymEncMajAdversary]
     split <;> exact OracleComp.IsCostBounded.pure _ 0
-
-private theorem prob_majBit_agree_at_nonce {N : Type} [Fintype N] [DecidableEq N] {mLen : ℕ}
-    (b0 : Bool) (r : N) :
-    ∑ H : Unit × Fin 3 × N → BitString (mLen + 1),
-      (uniformOracle (Unit × Fin 3 × N) (BitString (mLen + 1)) H).toReal *
-        ((3 : ℝ)⁻¹ * ∑ k : Fin 3,
-          if (xor b0 (H ((), k, r) 0) == Cslib.majority 3 fun k' => H ((), k', r) 0) then (1 : ℝ)
-          else 0) =
-      if b0 then 1 / 4 else 3 / 4 := by
-  let e : Fin 3 ↪ Unit × Fin 3 × N := ⟨fun k => ((), k, r), fun _ _ h => by simpa using h⟩
-  let splitBit : (Fin 3 → BitString (mLen + 1)) ≃ (Fin 3 → Bool) × (Fin 3 → BitString mLen) :=
-    (Equiv.arrowCongr (Equiv.refl (Fin 3))
-      (Fin.consEquiv fun _ : Fin (mLen + 1) => Bool).symm).trans (Equiv.arrowProdEquivProdArrow ..)
-  have hproj : (uniformOracle (Unit × Fin 3 × N) (BitString (mLen + 1))).map
-      (fun H k => H (e k) 0) = PMF.uniformOfFintype (Fin 3 → Bool) := by
-    rw [uniformOracle, show (fun (H : Unit × Fin 3 × N → BitString (mLen + 1)) k => H (e k) 0) =
-        (Prod.fst ∘ splitBit) ∘ (fun H k => H (e k)) from rfl, ← PMF.map_comp,
-      Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, ← PMF.map_comp,
-      Probability.PMF.uniformOfFintype_map_equiv splitBit,
-      Probability.PMF.uniformOfFintype_prod_map_fst]
-  have hsum := Probability.PMF.sum_map_mul (uniformOracle (Unit × Fin 3 × N) (BitString (mLen + 1)))
-    (fun H k => H (e k) 0)
-    (fun b => (3 : ℝ)⁻¹ * ∑ k : Fin 3, if (xor b0 (b k) == Cslib.majority 3 b) then (1 : ℝ) else 0)
-  rw [hproj] at hsum
-  refine hsum.symm.trans ?_
-  simp only [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fun,
-    Fintype.card_bool, Fintype.card_fin, ← Finset.mul_sum]
-  have hm : (∑ b : Fin 3 → Bool, ∑ k : Fin 3,
-      if (xor b0 (b k) == Cslib.majority 3 b) then (1 : ℝ) else 0) = if b0 then 6 else 18 := by
-    cases b0 <;> exact_mod_cast majBit_agree_avg _
-  rw [hm]
-  cases b0 <;> norm_num
 
 private theorem maj_real_run_eq {N Req : Type} [Fintype N] [Nonempty N]
     {mLen S : ℕ} (sel : Req → BitString (mLen + 1)) (req : Req) (hS : Fintype.card N ≤ S)
@@ -1181,7 +1094,15 @@ private theorem succProb_maj_real_eq {N Req : Type} [Fintype N] [Nonempty N] [De
   simp_rw [maj_real_run_eq sel req hS, Finset.mul_sum]
   rw [Finset.sum_comm]
   simp_rw [← mul_assoc, mul_comm ((uniformOracle _ _ _).toReal) ((Fintype.card N : ℝ)⁻¹),
-    mul_assoc, ← Finset.mul_sum, prob_majBit_agree_at_nonce (mLen := mLen) (sel req 0)]
+    mul_assoc, ← Finset.mul_sum,
+    show ∀ r : N, ∑ H : Unit × Fin 3 × N → BitString (mLen + 1),
+        (uniformOracle (Unit × Fin 3 × N) (BitString (mLen + 1)) H).toReal *
+          ((3 : ℝ)⁻¹ * ∑ k : Fin 3,
+            if (xor (sel req 0) (H ((), k, r) 0) == Cslib.majority 3 fun k' => H ((), k', r) 0)
+            then (1 : ℝ) else 0) =
+        if sel req 0 then 1 / 4 else 3 / 4 from fun r =>
+      prob_uniformOracle_majBit_agree ⟨fun k => ((), k, r), fun _ _ h => by simpa using h⟩
+        (sel req 0)]
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
     inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := N)), one_mul]
 

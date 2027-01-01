@@ -704,12 +704,21 @@ jobs:
         run: |
           echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
           exit 125
-      # Only the gated step above can signal this miss. Keep GitHub credentials out of
-      # the network cache reader. As with the main publication, exit 125 stops the job.
+      # Landing jobs use the dedicated lookup above. The daily branch and its repair
+      # PRs try the bump bucket in remote-cache. Require an explicit miss either way.
+      # Keep GitHub credentials out of the network reader. Exit 125 stops the job.
       - name: Recover a missed bump cache from the verified Actions publication
         id: bump-publication
         if: >-
-          steps.bump-cache.outcome == 'success' && steps.bump-cache.outputs.bump-miss == 'true' &&
+          ((steps.bump-cache.outcome == 'success' && steps.bump-cache.outputs.bump-miss == 'true') ||
+           (steps.remote-cache.outcome == 'success' && steps.remote-cache.outputs.bump-miss == 'true' &&
+            vars.BUMP_CACHE_BUCKET != '' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.legacy-lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') ||
+             (github.event_name == 'pull_request' && github.base_ref == 'bump/next' &&
+              github.event.pull_request.head.repo.full_name == github.repository)))) &&
           steps.remote-cache.outputs.restored != 'true' && steps.pr-publication.outputs.restored != 'true' &&
           steps.lake-volume.outputs.hit != 'true' && steps.packages-cache.outputs.cache-hit != 'true' &&
           vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
@@ -982,7 +991,7 @@ jobs:
           command -v lake
           command -v lean
           test -d .lake/packages
-          TIDY_USAGE_NATIVE=1 python3 -B scripts/ci/run_python_tests.py --workers 4 --modules scripts/test_check_tidy_surface.py scripts/test_check_security_premises.py scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py scripts/test_parallel_defs.py scripts/test_check_init_imports.py scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py scripts/test_frontier_lint.py scripts/test_lint_style.py scripts/test_lean_outputs.py scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py scripts/test_sig_fastlane.py
+          TIDY_USAGE_NATIVE=1 python3 -B scripts/ci/run_python_tests.py --workers 4 --modules scripts/test_check_tidy_surface.py scripts/test_check_security_premises.py scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py scripts/test_parallel_defs.py scripts/test_check_init_imports.py scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py scripts/test_frontier_lint.py scripts/test_frontier_cli.py scripts/test_lint_style.py scripts/test_lean_outputs.py scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py scripts/test_sig_fastlane.py
       # The source-only job skips live tests without binaries. Require all five before unittest.
       - name: Test command-line tools
         if: needs.select-checks.outputs.tooling == 'true'
