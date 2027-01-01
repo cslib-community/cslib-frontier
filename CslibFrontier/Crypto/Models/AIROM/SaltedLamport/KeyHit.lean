@@ -18,7 +18,8 @@ import Mathlib.Tactic.Positivity
 
 Decomposes a planted salted Lamport execution (`plantAll`) into a key-hit/key-guess bad event
 (`badKeyProg`, averaging to at most `(2 * T + 1) / |K|` over `sk`) and a blind target-preimage
-game (`blindWin`) that answers revealed coordinates via `interceptComp`.
+game (`blindWin`) that answers revealed coordinates via `ProbOracleComp.simulate` and
+`interceptHandler`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedLamport.Internal
@@ -27,6 +28,8 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
 variable {Salt K R State : Type} {L : ℕ}
+
+/-! ### Predicates, Continuations, and Basic Helpers -/
 
 /-- Pick a differing index `i : Fin L` between `m1` and `m2` (falling back to `0` when equal). -/
 @[expose] public noncomputable def firstDiff (hL : 0 < L) (m1 m2 : BitString L) : Fin L :=
@@ -44,7 +47,7 @@ private theorem firstDiff_spec (hL : 0 < L) {m1 m2 : BitString L} (hne : m1 ≠ 
   rw [dite_eq_left hex]
   exact Classical.choose_spec hex
 
-/-- Exact probability that a uniform function `ι -> K` matches `v` at coordinate `i`. -/
+/-- Exact probability that a uniform function `iota -> K` matches `v` at coordinate `i`. -/
 public theorem avg_eq_coord_eq {ι : Type} [Fintype ι] [DecidableEq ι]
     [Fintype K] [Nonempty K] [DecidableEq K] (i : ι) (v : K) :
     (Fintype.card (ι → K) : ℝ)⁻¹ * ∑ f : ι → K, (if f i = v then (1 : ℝ) else 0) =
@@ -54,7 +57,64 @@ public theorem avg_eq_coord_eq {ι : Type} [Fintype ι] [DecidableEq ι]
   simp only [Finset.card_singleton, pow_one] at h
   rw [← h, Finset.mul_sum]
   refine Finset.sum_congr rfl fun f _ => ?_
-  by_cases hf : f i = v <;> simp [uniformOracle, hf]
+  by_cases hf : f i = v
+  · simp [uniformOracle, hf]
+  · simp [hf]
+
+/-- Stage-1 key-hit predicate matching `(a, ib, sk ib)`. -/
+@[expose] public def badKeyPred1 [DecidableEq Salt] [DecidableEq K]
+    (a : Salt) (sk : LamportSK L K) : LamportOracleDom Salt L K → Bool :=
+  fun (a', ib, k) => decide (a' = a ∧ k = sk ib)
+
+/-- Stage-2 unrevealed key-hit predicate matching `(a, (i, b), sk (i, b))` with `b != m0 i`. -/
+@[expose] public def badKeyPred2 [DecidableEq Salt] [DecidableEq K]
+    (a : Salt) (m0 : BitString L) (sk : LamportSK L K) : LamportOracleDom Salt L K → Bool :=
+  fun (a', (i, b), k) => decide (a' = a ∧ b ≠ m0 i ∧ k = sk (i, b))
+
+/-- Stage-2 predicate parameterized directly by the unrevealed half-key `skU`. -/
+private def badKeyPred2Half [DecidableEq Salt] [DecidableEq K]
+    (a : Salt) (m0 : BitString L) (skU : LamportSig L K) : LamportOracleDom Salt L K → Bool :=
+  fun (a', (i, b), k) => decide (a' = a ∧ b ≠ m0 i ∧ k = skU i)
+
+/-- Predicate stating that `f` avoids the target public key `y` on all salt-`a` entries of `S`. -/
+@[expose] public def avoidsTargets (a : Salt) (y : LamportPK L R)
+    (S : Finset (LamportOracleDom Salt L K)) (f : LamportOracleDom Salt L K → R) : Prop :=
+  ∀ a' ib k, (a', ib, k) ∈ S → a' = a → f (a', ib, k) ≠ y ib
+
+/-- Stage-2 key-guess continuation after the adversary outputs its second-stage action. -/
+@[expose] public noncomputable def badKeyCont2 [DecidableEq K] (hL : 0 < L) (m0 : BitString L)
+    (sk : LamportSK L K) : SaltedLamportQuery L K State → ProbComp Bool
+  | .sign _ _ => pure false
+  | .forge m sig =>
+    if m ≠ m0 then
+      let i0 : Fin L := firstDiff hL m m0
+      pure (decide (sig i0 = sk (i0, m i0)))
+    else pure false
+
+/-- Stage-2 key-guess continuation expressed using the unrevealed half-key `skU`. -/
+private noncomputable def badKeyCont2Half [DecidableEq K] (hL : 0 < L) (m0 : BitString L)
+    (skU : LamportSig L K) : SaltedLamportQuery L K State → ProbComp Bool
+  | .sign _ _ => pure false
+  | .forge m sig =>
+    if m ≠ m0 then pure (decide (sig (firstDiff hL m m0) = skU (firstDiff hL m m0)))
+    else pure false
+
+/-- Single blind preimage check against target `y ib` at query `(a, ib, k)`. -/
+@[expose] public def blindForge [DecidableEq R] (a : Salt) (y : LamportPK L R)
+    (ib : Fin L × Bool) (k : K) :
+    ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool :=
+  ProbOracleComp.query (a, ib, k) >>= fun r => pure (decide (r = y ib))
+
+/-- Stage-2 blind forgery continuation after the adversary outputs its second-stage action. -/
+@[expose] public noncomputable def blindCont2 [DecidableEq R] (hL : 0 < L) (a : Salt)
+    (y : LamportPK L R) (m0 : BitString L) :
+    SaltedLamportQuery L K State → ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool
+  | .sign _ _ => pure false
+  | .forge m sig =>
+    if m ≠ m0 then
+      let i0 : Fin L := firstDiff hL m m0
+      blindForge a y (i0, m i0) (sig i0)
+    else pure false
 
 /-- Key-hit and unrevealed-key-guess bad event across both stages of the `EUF-1-CMA` game. -/
 @[expose] public noncomputable def badKeyProg [DecidableEq Salt] [DecidableEq K] (hL : 0 < L)
@@ -62,45 +122,31 @@ public theorem avg_eq_coord_eq {ι : Type} [Fintype ι] [DecidableEq ι]
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State)) :
     ProbComp Bool :=
-  evalLatch H (fun (a', ib, k) => decide (a' = a ∧ k = sk ib)) false (B ⟨a, y, none⟩) fun resp =>
-    match resp with
+  evalLatch H (badKeyPred1 a sk) false (B ⟨a, y, none⟩) fun
     | .forge m sig =>
       let i0 : Fin L := ⟨0, hL⟩
       pure (decide (sig i0 = sk (i0, m i0)))
     | .sign m0 st =>
       let skRev : LamportSig L K := lamportSign sk m0
-      evalLatch (plantRevSq a m0 skRev H y)
-        (fun (a', (i, b), k) => decide (a' = a ∧ b ≠ m0 i ∧ k = sk (i, b))) false
-        (B ⟨a, y, some (st, skRev)⟩) fun resp2 =>
-          match resp2 with
-          | .sign _ _ => pure false
-          | .forge m sig =>
-            if m ≠ m0 then
-              let i0 : Fin L := firstDiff hL m m0
-              pure (decide (sig i0 = sk (i0, m i0)))
-            else pure false
+      evalLatch (plantRevSq a m0 skRev H y) (badKeyPred2 a m0 sk) false
+        (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2 hL m0 sk)
 
 /-- Blind target-preimage experiment produced after separating key-recovery hits. -/
 @[expose] public noncomputable def blindWin [DecidableEq Salt] [DecidableEq K] [DecidableEq R]
     (hL : 0 < L) (a : Salt) (sk : LamportSK L K) (y : LamportPK L R)
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State)) :
-    ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool := do
-  match ← B ⟨a, y, none⟩ with
-  | .forge m sig =>
-    let i0 : Fin L := ⟨0, hL⟩
-    let r ← ProbOracleComp.query (a, (i0, m i0), sig i0)
-    return decide (r = y (i0, m i0))
-  | .sign m0 st =>
-    let skRev : LamportSig L K := lamportSign sk m0
-    match ← interceptComp a m0 skRev y (B ⟨a, y, some (st, skRev)⟩) with
-    | .sign _ _ => pure false
+    ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool :=
+  B ⟨a, y, none⟩ >>= fun
     | .forge m sig =>
-      if m ≠ m0 then
-        let i0 : Fin L := firstDiff hL m m0
-        let r ← ProbOracleComp.query (a, (i0, m i0), sig i0)
-        return decide (r = y (i0, m i0))
-      else pure false
+      let i0 : Fin L := ⟨0, hL⟩
+      blindForge a y (i0, m i0) (sig i0)
+    | .sign m0 st =>
+      let skRev : LamportSig L K := lamportSign sk m0
+      ProbOracleComp.simulate (interceptHandler a m0 skRev y) (B ⟨a, y, some (st, skRev)⟩) >>=
+        blindCont2 hL a y m0
+
+/-! ### Pointwise Decomposition into `badKeyProg` and `blindWin` -/
 
 private theorem verify_split_le [DecidableEq Salt] [DecidableEq K] [DecidableEq R]
     (a : Salt) (sk : LamportSK L K)
@@ -122,82 +168,59 @@ private theorem verify_split_le [DecidableEq Salt] [DecidableEq K] [DecidableEq 
       ↓reduceIte, ENNReal.toReal_zero]
     positivity
 
-private theorem real_stage2_le_blind [DecidableEq Salt] [DecidableEq K]
-    [DecidableEq R] (hL : 0 < L) (a : Salt) (sk : LamportSK L K)
+private theorem plantAll_eq_plantRevSq_of_badKeyPred2_false
+    [DecidableEq Salt] [DecidableEq K] (a : Salt) (m0 : BitString L) (sk : LamportSK L K)
     (H : LamportOracleDom Salt L K → R) (y : LamportPK L R)
-    (m0 : BitString L) (st : State)
+    (q : LamportOracleDom Salt L K) (hq : badKeyPred2 a m0 sk q = false) :
+    plantAll a sk H y q = plantRevSq a m0 (lamportSign sk m0) H y q := by
+  rcases q with ⟨a', ⟨i, b⟩, k⟩
+  have hnot := decide_eq_false_iff_not.mp hq
+  by_cases h1 : a' = a ∧ k = sk (i, b)
+  · have hm : b = m0 i := by_contra fun hn => hnot ⟨h1.1, hn, h1.2⟩
+    subst hm
+    simp [plantAll, plantRevSq, lamportSign, h1.1, h1.2]
+  · have h2 : ¬ (a' = a ∧ b = m0 i ∧ k = lamportSign sk m0 i) := by
+      rintro ⟨ha, hm, hk⟩
+      subst hm
+      exact h1 ⟨ha, hk⟩
+    simp [plantAll, plantRevSq, h1, h2]
+
+private theorem real_stage2_le_blind [DecidableEq Salt] [DecidableEq K] [DecidableEq R]
+    (hL : 0 < L) (a : Salt) (sk : LamportSK L K)
+    (H : LamportOracleDom Salt L K → R) (y : LamportPK L R) (m0 : BitString L) (st : State)
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State)) :
     let skRev : LamportSig L K := lamportSign sk m0
-    Pr[(B ⟨a, y, some (st, skRev)⟩ >>= fun resp2 =>
-        match resp2 with
+    Pr[(B ⟨a, y, some (st, skRev)⟩ >>= fun
         | .sign _ _ => pure false
         | .forge m sig =>
           pure (decide (m ≠ m0) && lamportVerify y a (plantAll a sk H y) m sig)).run
         fun x => pure (plantAll a sk H y x)] ≤
-      Pr[evalLatch (plantRevSq a m0 skRev H y)
-          (fun q => decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = sk q.2.1)) false
-          (B ⟨a, y, some (st, skRev)⟩) fun resp2 =>
-            match resp2 with
-            | .sign _ _ => pure false
-            | .forge m sig =>
-              if m ≠ m0 then
-                let i0 := firstDiff hL m m0
-                pure (decide (sig i0 = sk (i0, m i0)))
-              else pure false] +
-        Pr[(interceptComp a m0 skRev y (B ⟨a, y, some (st, skRev)⟩) >>= fun resp2 =>
-            match resp2 with
-            | .sign _ _ => pure false
-            | .forge m sig =>
-              if m ≠ m0 then
-                let i0 := firstDiff hL m m0
-                ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
-                  pure (decide (r = y (i0, m i0)))
-              else pure false).run fun x => pure (H x)] := by
+      Pr[evalLatch (plantRevSq a m0 skRev H y) (badKeyPred2 a m0 sk) false
+          (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2 hL m0 sk)] +
+        Pr[(ProbOracleComp.simulate (interceptHandler a m0 skRev y)
+            (B ⟨a, y, some (st, skRev)⟩) >>= blindCont2 hL a y m0).run fun x => pure (H x)] := by
   intro skRev
-  have hc2 : ProbOracleComp.run (interceptComp a m0 skRev y (B ⟨a, y, some (st, skRev)⟩) >>=
-      fun
-        | .sign _ _ => pure false
-        | .forge m sig =>
-          if m ≠ m0 then
-            let i0 := firstDiff hL m m0
-            ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
-              pure (decide (r = y (i0, m i0)))
-          else pure false) (fun x => pure (H x)) =
-      ProbOracleComp.run (B ⟨a, y, some (st, skRev)⟩ >>= fun
-        | .sign _ _ => pure false
-        | .forge m sig =>
-          if m ≠ m0 then
-            let i0 := firstDiff hL m m0
-            ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
-              pure (decide (r = y (i0, m i0)))
-          else pure false) fun x => pure (plantRevSq a m0 skRev H y x) := by
-    rw [run_bind, run_bind, run_interceptComp]
+  have hc2 : (ProbOracleComp.simulate (interceptHandler a m0 skRev y)
+        (B ⟨a, y, some (st, skRev)⟩) >>= blindCont2 hL a y m0).run (fun x => pure (H x)) =
+      (B ⟨a, y, some (st, skRev)⟩ >>= blindCont2 hL a y m0).run
+        (fun x => pure (plantRevSq a m0 skRev H y x)) := by
+    rw [run_bind, run_bind, run_simulate_intercept]
     refine congrArg (_ >>= ·) (funext fun
       | .sign _ _ => rfl
       | .forge m sig => by
+        dsimp only [blindCont2, blindForge]
         by_cases hne : m ≠ m0
         · simp only [ite_eq_left hne, run_bind, run_query, run_pure, pure_bind, plantRevSq,
             firstDiff_spec hL hne, false_and, and_false, ↓reduceIte]
         · simp [ite_eq_right hne])
   rw [hc2]
   refine run_plant_le_evalLatch (plantAll a sk H y) (plantRevSq a m0 skRev H y)
-    (fun q => decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = sk q.2.1))
-    (fun q hq => by
-      have hnot := decide_eq_false_iff_not.mp hq
-      by_cases h1 : q.1 = a ∧ q.2.2 = sk q.2.1
-      · have hm : q.2.1.2 = m0 q.2.1.1 := by_contra fun hn => hnot ⟨h1.1, hn, h1.2⟩
-        have hib : q.2.1 = (q.2.1.1, m0 q.2.1.1) := Prod.ext rfl hm
-        have hsk' : sk q.2.1 = skRev q.2.1.1 := by simpa [skRev, lamportSign] using congrArg sk hib
-        simp only [plantAll, plantRevSq, h1.1, h1.2, hm, hsk', and_self, ↓reduceIte]
-        exact congrArg y hib
-      · have h2 : ¬ (q.1 = a ∧ q.2.1.2 = m0 q.2.1.1 ∧ q.2.2 = skRev q.2.1.1) := fun hx =>
-          h1 ⟨hx.1, by simpa [skRev, lamportSign,
-            (Prod.ext rfl hx.2.1.symm : (q.2.1.1, m0 q.2.1.1) = q.2.1)] using hx.2.2⟩
-        simp [plantAll, plantRevSq, h1, h2])
+    (badKeyPred2 a m0 sk) (plantAll_eq_plantRevSq_of_badKeyPred2_false a m0 sk H y)
     (p := B ⟨a, y, some (st, skRev)⟩) _ _ _ fun
-      | .sign _ _ => by simp [run_pure]
+      | .sign _ _ => by simp [badKeyCont2, blindCont2, run_pure]
       | .forge m sig => by
+        dsimp only [badKeyCont2, blindCont2, blindForge]
         by_cases hne : m ≠ m0
         · simp only [decide_eq_true hne, Bool.true_and, ite_eq_left hne, run_bind, run_query,
             run_pure, pure_bind, plantRevSq, firstDiff_spec hL hne, false_and, and_false,
@@ -224,31 +247,44 @@ public theorem real_le_badKey_add_blindWin [DecidableEq Salt] [DecidableEq K]
         | .forge m sig => pure (decide (m ≠ m0) && lamportVerify y a (plantAll a sk H y) m sig)
   let c₂ : SaltedLamportQuery L K State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool
-    | .forge m sig => ProbOracleComp.query (a, (⟨0, hL⟩, m ⟨0, hL⟩), sig ⟨0, hL⟩) >>= fun r =>
-        pure (decide (r = y (⟨0, hL⟩, m ⟨0, hL⟩)))
+    | .forge m sig => blindForge a y (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩)
     | .sign m0 st =>
-      interceptComp a m0 (lamportSign sk m0) y (B ⟨a, y, some (st, lamportSign sk m0)⟩) >>= fun
-        | .sign _ _ => pure false
-        | .forge m sig =>
-          if m ≠ m0 then ProbOracleComp.query (a, (firstDiff hL m m0, m (firstDiff hL m m0)),
-            sig (firstDiff hL m m0)) >>= fun r =>
-              pure (decide (r = y (firstDiff hL m m0, m (firstDiff hL m m0))))
-          else pure false
-  refine (congrArg (fun p : ProbComp Bool => Pr[p])
-    ((congrArg (_ >>= ·) (funext fun
+      ProbOracleComp.simulate (interceptHandler a m0 (lamportSign sk m0) y)
+        (B ⟨a, y, some (st, lamportSign sk m0)⟩) >>= blindCont2 hL a y m0
+  have hbody : (B ⟨a, y, none⟩).run (fun x => pure (plantAll a sk H y x)) >>= (fun
+      | .forge m sig => pure (lamportVerify y a (plantAll a sk H y) m sig)
+      | .sign m0 st =>
+        (B ⟨a, y, some (st, lamportSign sk m0)⟩).run (fun x => pure (plantAll a sk H y x)) >>=
+          fun
+          | .sign _ _ => pure false
+          | .forge m sig => pure (decide (m ≠ m0) && lamportVerify y a (plantAll a sk H y) m sig)) =
+      (B ⟨a, y, none⟩ >>= c₁).run (fun x => pure (plantAll a sk H y x)) := by
+    rw [run_bind]
+    refine congrArg (_ >>= ·) (funext fun
       | .forge _ _ => rfl
-      | .sign _ _ => (congrArg (_ >>= ·) (funext fun r => by cases r <;> rfl)).trans
-          (run_bind ..).symm)).trans
-      (run_bind (B ⟨a, y, none⟩) c₁ (fun x => pure (plantAll a sk H y x))).symm)).trans_le ?_
-  refine (run_plant_le_evalLatch (plantAll a sk H y) H
-    (fun q => decide (q.1 = a ∧ q.2.2 = sk q.2.1))
-    (fun q hq => by simp [plantAll, decide_eq_false_iff_not.mp hq])
-    (p := B ⟨a, y, none⟩) c₁ c₂ _ fun resp => ?_).trans_eq (by rw [run_bind])
-  cases resp with
-  | forge m sig =>
-    simp only [c₁, c₂, run_bind, run_query, run_pure, pure_bind]
-    exact verify_split_le a sk H y m sig ⟨0, hL⟩
-  | sign m0 st => exact real_stage2_le_blind hL a sk H y m0 st B
+      | .sign _ _ => by
+        rw [run_bind]
+        refine congrArg (_ >>= ·) (funext fun r => ?_)
+        cases r
+        · rfl
+        · rfl)
+  refine (congrArg (fun p : ProbComp Bool => Pr[p]) hbody).trans_le ?_
+  refine (run_plant_le_evalLatch (plantAll a sk H y) H (badKeyPred1 a sk)
+    (fun ⟨a', ib, k⟩ hq => by simp [plantAll, decide_eq_false_iff_not.mp hq])
+    (p := B ⟨a, y, none⟩) c₁ c₂
+    (fun
+      | .forge m sig => pure (decide (sig ⟨0, hL⟩ = sk (⟨0, hL⟩, m ⟨0, hL⟩)))
+      | .sign m0 st =>
+        let skRev : LamportSig L K := lamportSign sk m0
+        evalLatch (plantRevSq a m0 skRev H y) (badKeyPred2 a m0 sk) false
+          (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2 hL m0 sk))
+    fun
+      | .forge m sig => by
+        simp only [c₁, c₂, blindForge, run_bind, run_query, run_pure, pure_bind]
+        exact verify_split_le a sk H y m sig ⟨0, hL⟩
+      | .sign m0 st => real_stage2_le_blind hL a sk H y m0 st B).trans_eq (by rw [run_bind])
+
+/-! ### Averaging Bound for `badKeyProg` -/
 
 private theorem prob_eval_pure_decide_eq {ι : Type} [Fintype ι] [DecidableEq ι]
     [Fintype K] [Nonempty K] [DecidableEq K] (i : ι) (v : K) :
@@ -258,8 +294,41 @@ private theorem prob_eval_pure_decide_eq {ι : Type} [Fintype ι] [DecidableEq �
   congr 1
   refine Finset.sum_congr rfl fun f _ => ?_
   by_cases hf : f i = v
-  · subst hf; simp [ProbComp.eval_pure, PMF.pure_apply]
+  · subst hf
+    simp [ProbComp.eval_pure, PMF.pure_apply]
   · simp [ProbComp.eval_pure, PMF.pure_apply, hf, Ne.symm hf]
+
+private theorem avg_badKeyStage2_half_le [Fintype K] [Nonempty K] [DecidableEq K]
+    [DecidableEq Salt] {T : ℕ} (hL : 0 < L) (a : Salt) (y : LamportPK L R)
+    (H : LamportOracleDom Salt L K → R) (m0 : BitString L) (st : State) (skRev : LamportSig L K)
+    (B : SaltedLamportChallenge Salt L K R State →
+      ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State))
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Fintype.card (LamportSig L K) : ℝ)⁻¹ * ∑ skU : LamportSig L K,
+      Pr[evalLatch (plantRevSq a m0 skRev H y) (badKeyPred2Half a m0 skU) false
+        (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2Half hL m0 skU)] ≤
+      ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
+  refine (avg_evalLatch_le (ι := LamportSig L K) (plantRevSq a m0 skRev H y)
+    (badKeyPred2Half a m0) (hB ⟨a, y, some (st, skRev)⟩) (badKeyCont2Half hL m0)
+    (C := 1 / (Fintype.card K : ℝ))
+    (fun ⟨a', ⟨i, b⟩, k⟩ => by
+      by_cases hc : a' = a ∧ b ≠ m0 i
+      · simpa [badKeyPred2Half, hc, eq_comm] using
+          (avg_eq_coord_eq (ι := Fin L) (K := K) i k).le
+      · have hfalse (skU : LamportSig L K) : badKeyPred2Half a m0 skU (a', (i, b), k) = false :=
+          decide_eq_false fun ⟨ha, hb, _⟩ => hc ⟨ha, hb⟩
+        simp only [hfalse, Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
+        positivity)
+    (fun
+      | .sign _ _ => by simp [badKeyCont2Half, ProbComp.eval_pure, PMF.pure_apply]
+      | .forge m sig => by
+        dsimp only [badKeyCont2Half]
+        by_cases hne : m ≠ m0
+        · simp only [ite_eq_left hne]
+          exact (prob_eval_pure_decide_eq (firstDiff hL m m0) (sig (firstDiff hL m m0))).le
+        · simp [ite_eq_right hne, ProbComp.eval_pure, PMF.pure_apply])).trans_eq ?_
+  push_cast
+  ring
 
 private theorem avg_badKeyStage2_le [Fintype K] [Nonempty K] [DecidableEq K]
     [DecidableEq Salt] {T : ℕ} (hL : 0 < L) (a : Salt) (y : LamportPK L R)
@@ -269,73 +338,40 @@ private theorem avg_badKeyStage2_le [Fintype K] [Nonempty K] [DecidableEq K]
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Fintype.card (LamportSK L K) : ℝ)⁻¹ * ∑ sk : LamportSK L K,
       Pr[let skRev := lamportSign sk m0
-         evalLatch (plantRevSq a m0 skRev H y)
-           (fun q => decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = sk q.2.1)) false
-           (B ⟨a, y, some (st, skRev)⟩) fun resp2 =>
-             match resp2 with
-             | .sign _ _ => pure false
-             | .forge m sig =>
-               if m ≠ m0 then
-                 let i0 := firstDiff hL m m0
-                 pure (decide (sig i0 = sk (i0, m i0)))
-               else pure false] ≤
+         evalLatch (plantRevSq a m0 skRev H y) (badKeyPred2 a m0 sk) false
+           (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2 hL m0 sk)] ≤
       ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
   have hSig_pos : (0 : ℝ) < Fintype.card (LamportSig L K) := by
     exact_mod_cast Fintype.card_pos (α := LamportSig L K)
-  let next2 (skU : LamportSig L K) : SaltedLamportQuery L K State → ProbComp Bool
-    | .sign _ _ => pure false
-    | .forge m sig =>
-      if m ≠ m0 then pure (decide (sig (firstDiff hL m m0) = skU (firstDiff hL m m0)))
-      else pure false
   rw [← Fintype.sum_equiv (splitSKEquiv m0) _ _ (fun _ => rfl), Fintype.sum_prod_type,
     show Fintype.card (LamportSK L K) =
       Fintype.card (LamportSig L K) * Fintype.card (LamportSig L K) by
         rw [← Fintype.card_congr (splitSKEquiv m0), Fintype.card_prod],
     Nat.cast_mul, mul_inv, mul_assoc, Finset.mul_sum]
   refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun _ =>
-    ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ)) fun skRev _ => ?_) (by positivity)).trans_eq
-    (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hSig_pos.ne'])
-  have hrew (skU : LamportSig L K) : lamportSign (splitSKEquiv m0 (skRev, skU)) m0 = skRev :=
-    funext fun _ => by simp [splitSKEquiv, mergeSK, lamportSign]
-  have hbad (skU : LamportSig L K) (q : LamportOracleDom Salt L K) :
-      decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = splitSKEquiv m0 (skRev, skU) q.2.1) =
-      decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = skU q.2.1.1) := by
-    by_cases hm : q.2.1.2 = m0 q.2.1.1 <;> simp [splitSKEquiv, mergeSK, hm]
-  have hnext (skU : LamportSig L K) : ∀ resp2 : SaltedLamportQuery L K State,
-      (match resp2 with
-        | .sign _ _ => pure false
-        | .forge m sig =>
-          if m ≠ m0 then pure (decide (sig (firstDiff hL m m0) =
-            splitSKEquiv m0 (skRev, skU) (firstDiff hL m m0, m (firstDiff hL m m0))))
-          else pure false) = next2 skU resp2
-    | .sign _ _ => rfl
-    | .forge m sig => by
-      dsimp only [next2]
-      by_cases hne : m ≠ m0
-      · simp only [ite_eq_left hne, splitSKEquiv, Equiv.coe_fn_mk, mergeSK,
-          firstDiff_spec hL hne, ↓reduceIte]
-      · simp only [ite_eq_right hne]
-  simp_rw [hrew, hbad, hnext]
-  refine (avg_evalLatch_le (ι := LamportSig L K) (plantRevSq a m0 skRev H y)
-    (fun skU q => decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = skU q.2.1.1))
-    (hB ⟨a, y, some (st, skRev)⟩) next2 (C := 1 / (Fintype.card K : ℝ))
-    (fun q => by
-      by_cases hc : q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1
-      · simpa [hc, eq_comm] using (avg_eq_coord_eq (ι := Fin L) (K := K) q.2.1.1 q.2.2).le
-      · simp only [show ∀ skU : LamportSig L K,
-            decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = skU q.2.1.1) = false
-            from fun _ => decide_eq_false fun hx => hc ⟨hx.1, hx.2.1⟩,
-          Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
-        positivity)
-    (fun
-      | .sign _ _ => by simp [next2, ProbComp.eval_pure, PMF.pure_apply]
+    ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ)) fun skRev _ => ?_)
+    (by positivity)).trans_eq ?_
+  · have hrew (skU : LamportSig L K) : lamportSign (splitSKEquiv m0 (skRev, skU)) m0 = skRev :=
+      funext fun _ => by simp [splitSKEquiv, mergeSK, lamportSign]
+    have hbad (skU : LamportSig L K) :
+        badKeyPred2 a m0 (splitSKEquiv m0 (skRev, skU)) = badKeyPred2Half a m0 skU :=
+      funext fun ⟨a', ⟨i, b⟩, k⟩ => by
+        by_cases hm : b = m0 i
+        · simp [badKeyPred2, badKeyPred2Half, splitSKEquiv, mergeSK, hm]
+        · simp [badKeyPred2, badKeyPred2Half, splitSKEquiv, mergeSK, hm]
+    have hnext (skU : LamportSig L K) : ∀ resp2 : SaltedLamportQuery L K State,
+        badKeyCont2 hL m0 (splitSKEquiv m0 (skRev, skU)) resp2 = badKeyCont2Half hL m0 skU resp2
+      | .sign _ _ => rfl
       | .forge m sig => by
-        dsimp only [next2]
+        dsimp only [badKeyCont2, badKeyCont2Half]
         by_cases hne : m ≠ m0
-        · simp only [ite_eq_left hne]
-          exact (prob_eval_pure_decide_eq (firstDiff hL m m0) (sig (firstDiff hL m m0))).le
-        · simp [ite_eq_right hne, ProbComp.eval_pure, PMF.pure_apply])).trans_eq
-    (by push_cast; ring)
+        · simp only [ite_eq_left hne, splitSKEquiv, Equiv.coe_fn_mk, mergeSK,
+            firstDiff_spec hL hne, ↓reduceIte]
+        · simp only [ite_eq_right hne]
+    simp_rw [hrew, hbad, show ∀ skU, badKeyCont2 hL m0 (splitSKEquiv m0 (skRev, skU)) =
+      badKeyCont2Half hL m0 skU from fun skU => funext (hnext skU)]
+    exact avg_badKeyStage2_half_le hL a y H m0 st skRev B hB
+  · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hSig_pos.ne']
 
 /-- Average of `badKeyProg` over a uniform Lamport secret key `sk` is at most
 `(2 * T + 1) / |K|`. -/
@@ -351,31 +387,26 @@ public theorem avg_badKeyProg_le [Fintype K] [Nonempty K] [DecidableEq K]
     | .forge m sig => pure (decide (sig ⟨0, hL⟩ = sk (⟨0, hL⟩, m ⟨0, hL⟩)))
     | .sign m0 st =>
       let skRev : LamportSig L K := lamportSign sk m0
-      evalLatch (plantRevSq a m0 skRev H y)
-        (fun q => decide (q.1 = a ∧ q.2.1.2 ≠ m0 q.2.1.1 ∧ q.2.2 = sk q.2.1)) false
-        (B ⟨a, y, some (st, skRev)⟩) fun
-          | .sign _ _ => pure false
-          | .forge m sig =>
-            if m ≠ m0 then
-              let i0 := firstDiff hL m m0
-              pure (decide (sig i0 = sk (i0, m i0)))
-            else pure false
-  refine (avg_evalLatch_le (ι := LamportSK L K) H
-    (fun sk q => decide (q.1 = a ∧ q.2.2 = sk q.2.1))
-    (hB ⟨a, y, none⟩) next1 (C := ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ))
-    (fun q => by
-      by_cases ha : q.1 = a
-      · simpa [ha, eq_comm] using (avg_eq_coord_eq (ι := Fin L × Bool) (K := K) q.2.1 q.2.2).le
-      · simp only [show ∀ sk : LamportSK L K, decide (q.1 = a ∧ q.2.2 = sk q.2.1) = false
-            from fun _ => decide_eq_false fun hx => ha hx.1,
-          Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
+      evalLatch (plantRevSq a m0 skRev H y) (badKeyPred2 a m0 sk) false
+        (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2 hL m0 sk)
+  refine (avg_evalLatch_le (ι := LamportSK L K) H (badKeyPred1 a) (hB ⟨a, y, none⟩) next1
+    (C := ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ))
+    (fun ⟨a', ib, k⟩ => by
+      by_cases ha : a' = a
+      · simpa [badKeyPred1, ha, eq_comm] using
+          (avg_eq_coord_eq (ι := Fin L × Bool) (K := K) ib k).le
+      · have hfalse (sk : LamportSK L K) : badKeyPred1 a sk (a', ib, k) = false :=
+          decide_eq_false fun ⟨h, _⟩ => ha h
+        simp only [hfalse, Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
         positivity)
     (fun
       | .forge m sig =>
         (prob_eval_pure_decide_eq (ι := Fin L × Bool)
           (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩)).le.trans
           (div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_pos T) (by positivity))
-      | .sign m0 st => avg_badKeyStage2_le hL a y H m0 st B hB)).trans_eq (by push_cast; ring)
+      | .sign m0 st => avg_badKeyStage2_le hL a y H m0 st B hB)).trans_eq ?_
+  push_cast
+  ring
 
 /-- Averages `avg_badKeyProg_le` over uniform salt `a`, public key `y`, and `O.toPMF`. -/
 public theorem avg_badKeyProg_total_le
@@ -386,26 +417,26 @@ public theorem avg_badKeyProg_total_le
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State))
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    let : Fintype (LamportOracleDom Salt L K → R) := Pi.instFintype
     (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card (LamportSK L K) : ℝ)⁻¹ *
       ∑ sk : LamportSK L K, (Fintype.card (LamportPK L R) : ℝ)⁻¹ * ∑ y : LamportPK L R,
-        ∑ H, (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B] ≤
+        ∑ H : LamportOracleDom Salt L K → R,
+          (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B] ≤
       ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-  let : Fintype (LamportOracleDom Salt L K → R) := Pi.instFintype
-  dsimp only
   have hSalt_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
   have hPK_pos : (0 : ℝ) < Fintype.card (LamportPK L R) := by
     exact_mod_cast Fintype.card_pos (α := LamportPK L R)
   have hinner (a : Salt) :
       (Fintype.card (LamportSK L K) : ℝ)⁻¹ * ∑ sk : LamportSK L K,
         (Fintype.card (LamportPK L R) : ℝ)⁻¹ * ∑ y : LamportPK L R,
-          ∑ H, (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B] ≤
+          ∑ H : LamportOracleDom Salt L K → R,
+            (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B] ≤
       ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
     have hswap : (Fintype.card (LamportSK L K) : ℝ)⁻¹ * ∑ sk : LamportSK L K,
           (Fintype.card (LamportPK L R) : ℝ)⁻¹ * ∑ y : LamportPK L R,
-            ∑ H, (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B] =
+            ∑ H : LamportOracleDom Salt L K → R,
+              (O.toPMF H).toReal * Pr[badKeyProg hL a sk y H B] =
         (Fintype.card (LamportPK L R) : ℝ)⁻¹ * ∑ y : LamportPK L R,
-          ∑ H, (O.toPMF H).toReal *
+          ∑ H : LamportOracleDom Salt L K → R, (O.toPMF H).toReal *
             ((Fintype.card (LamportSK L K) : ℝ)⁻¹ *
               ∑ sk : LamportSK L K, Pr[badKeyProg hL a sk y H B]) := by
       simp_rw [Finset.mul_sum]
@@ -424,41 +455,50 @@ public theorem avg_badKeyProg_total_le
     (by positivity)).trans_eq <| by
       rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hSalt_pos.ne']
 
+/-! ### Blind Target-Preimage Bound -/
+
 private theorem cylinderAcc_query_hitTargets_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R] {P m : ℕ}
     (O : BitFixingOracle (LamportOracleDom Salt L K) R P) {a : Salt}
-    {y : LamportPK L R} (hyI : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y u.2.1)
+    {y : LamportPK L R} (hyI : avoidsTargets a y O.fixed O.vals)
     {J : Finset (LamportOracleDom Salt L K)} (hJI : Disjoint J O.fixed)
-    {z : LamportOracleDom Salt L K → R} (hyJ : ∀ u ∈ J, u.1 = a → z u ≠ y u.2.1)
-    {q : LamportOracleDom Salt L K}
+    {z : LamportOracleDom Salt L K → R} (hyJ : avoidsTargets a y J z)
+    {qa : Salt} {qib : Fin L × Bool} {qk : K}
     (f : R → ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool)
-    (hstep : ∀ J' z' r, Disjoint J' O.fixed → (∀ u ∈ J', u.1 = a → z' u ≠ y u.2.1) →
-      (q.1 = a → r ≠ y q.2.1) →
+    (hstep : ∀ J' z' r, Disjoint J' O.fixed → avoidsTargets a y J' z' →
+      (qa = a → r ≠ y qib) →
       cylinderAcc O.toPMF J' z' (f r) ≤ (m : ℝ) / (Fintype.card R : ℝ) ^ (J'.card + 1)) :
-    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= f) ≤
+    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr (qa, qib, qk)) >>= f) ≤
       ((m + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 1) := by
+  let q : LamportOracleDom Salt L K := (qa, qib, qk)
   have hm := div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ m : (m : ℝ) ≤ (m + 1 : ℕ))
     (show (0 : ℝ) ≤ (Fintype.card R : ℝ) ^ (J.card + 1) by positivity)
   by_cases hqI : q ∈ O.fixed
   · rw [cylinderAcc_query_inr_fixed O.toPMF J z (fun _ h => (O.mem_support_toPMF_iff _).mp h) hqI]
-    exact (hstep J z (O.vals q) hJI hyJ (hyI q hqI)).trans hm
+    exact (hstep J z (O.vals q) hJI hyJ (hyI qa qib qk hqI)).trans hm
   by_cases hqJ : q ∈ J
   · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
-    exact (hstep J z (z q) hJI hyJ (hyJ q hqJ)).trans hm
+    exact (hstep J z (z q) hJI hyJ (hyJ qa qib qk hqJ)).trans hm
   have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
   rw [cylinderAcc_split_coord O.toPMF z hqJ f]
   refine (Finset.sum_le_sum (g := fun r =>
-    (if r = y q.2.1 then 1 / (Fintype.card R : ℝ) ^ (J.card + 1) else 0) +
+    (if r = y qib then 1 / (Fintype.card R : ℝ) ^ (J.card + 1) else 0) +
       (m : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 2)) fun r _ => ?_).trans_eq ?_
-  · by_cases hry : r = y q.2.1
+  · by_cases hry : r = y qib
     · rw [ite_eq_left hry, ← Finset.card_insert_of_notMem hqJ,
         ← O.toPMF_cylinder_toReal hJI' (Function.update z q r)]
       exact (cylinderAcc_le_cylinder _ _ _ _).trans (le_add_of_nonneg_right (by positivity))
     · rw [ite_eq_right hry, zero_add]
-      refine (hstep _ _ r hJI' (fun u hu hua => (Finset.mem_insert.mp hu).elim
-        (fun h => by subst h; simp [hry]) (fun h => by
-          simp [show u ≠ q from fun e => hqJ (e ▸ h), hyJ u h hua])) (fun _ => hry)).trans_eq
+      have hyIns : avoidsTargets a y (insert q J) (Function.update z q r) :=
+        fun a' ib' k' hu hua => (Finset.mem_insert.mp hu).elim
+          (fun h => by
+            dsimp only [q] at h
+            cases h
+            simp [q, hry])
+          (fun h => by
+            simp [show (a', ib', k') ≠ q from fun e => hqJ (e ▸ h), hyJ a' ib' k' h hua])
+      exact (hstep _ _ r hJI' hyIns (fun _ => hry)).trans_eq
         (by rw [Finset.card_insert_of_notMem hqJ])
   · rw [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.sum_const, Finset.card_univ,
       nsmul_eq_mul, ite_eq_left (Finset.mem_univ _), pow_succ _ (J.card + 1), ← mul_div_assoc,
@@ -469,13 +509,13 @@ private theorem cylinderAcc_bind_hitTargets_le
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R] {P k m : ℕ}
     (O : BitFixingOracle (LamportOracleDom Salt L K) R P) {a : Salt}
-    {y : LamportPK L R} (hyI : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y u.2.1)
+    {y : LamportPK L R} (hyI : avoidsTargets a y O.fixed O.vals)
     {α : Type} {p : ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) α}
     (hp : p.IsQueryBounded k)
     (cont : α → ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool)
-    (hcont : ∀ v J z, Disjoint J O.fixed → (∀ u ∈ J, u.1 = a → z u ≠ y u.2.1) →
+    (hcont : ∀ v J z, Disjoint J O.fixed → avoidsTargets a y J z →
       cylinderAcc O.toPMF J z (cont v) ≤ (m : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 1)) :
-    ∀ J z, Disjoint J O.fixed → (∀ u ∈ J, u.1 = a → z u ≠ y u.2.1) →
+    ∀ J z, Disjoint J O.fixed → avoidsTargets a y J z →
       cylinderAcc O.toPMF J z (p >>= cont) ≤
         ((k + m : ℕ) : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 1) := by
   induction hp with
@@ -494,11 +534,51 @@ private theorem cylinderAcc_bind_hitTargets_le
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
         inv_mul_cancel_left₀ (by positivity)]
     | inr q =>
+      rcases q with ⟨qa, qib, qk⟩
       simp only [Sum.elim_inr]
       refine (cylinderAcc_query_hitTargets_le (m := n + m) O hyI hJI hyJ _
         fun J' z' r hJ' hyJ' _ => ih r J' z' hJ' hyJ').trans_eq ?_
       congr 2
       omega
+
+private theorem cylinderAcc_blindForge_le
+    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
+    [Fintype R] [Nonempty R] [DecidableEq R] {P : ℕ}
+    (O : BitFixingOracle (LamportOracleDom Salt L K) R P) {a : Salt} {y : LamportPK L R}
+    (hyI : avoidsTargets a y O.fixed O.vals) (ib : Fin L × Bool) (k : K)
+    {J : Finset (LamportOracleDom Salt L K)} {z : LamportOracleDom Salt L K → R}
+    (hJI : Disjoint J O.fixed) (hyJ : avoidsTargets a y J z) :
+    cylinderAcc O.toPMF J z (blindForge a y ib k) ≤
+      (1 : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 1) := by
+  simpa only [blindForge, ProbOracleComp.query, zero_add, Nat.cast_one] using
+    cylinderAcc_query_hitTargets_le (m := 0) O hyI hJI hyJ
+      (qa := a) (qib := ib) (qk := k) (fun r => pure (decide (r = y ib))) fun _ _ r _ _ hr => by
+        rw [decide_eq_false (hr rfl), cylinderAcc_pure_false]
+        simp
+
+private theorem cylinderAcc_blindCont2_le
+    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
+    [Fintype R] [Nonempty R] [DecidableEq R] {P : ℕ}
+    (O : BitFixingOracle (LamportOracleDom Salt L K) R P) (hL : 0 < L)
+    {a : Salt} {y : LamportPK L R} (hyI : avoidsTargets a y O.fixed O.vals)
+    (m0 : BitString L) (resp2 : SaltedLamportQuery L K State)
+    (J' : Finset (LamportOracleDom Salt L K)) (z' : LamportOracleDom Salt L K → R)
+    (hJ' : Disjoint J' O.fixed) (hyJ' : avoidsTargets a y J' z') :
+    cylinderAcc O.toPMF J' z' (blindCont2 hL a y m0 resp2) ≤
+      ((1 : ℕ) : ℝ) / (Fintype.card R : ℝ) ^ (J'.card + 1) := by
+  cases resp2 with
+  | sign _ _ =>
+    dsimp only [blindCont2]
+    rw [cylinderAcc_pure_false]
+    positivity
+  | forge m sig =>
+    dsimp only [blindCont2]
+    by_cases hne : m ≠ m0
+    · rw [ite_eq_left hne, Nat.cast_one]
+      exact cylinderAcc_blindForge_le O hyI
+        (firstDiff hL m m0, m (firstDiff hL m m0)) (sig (firstDiff hL m m0)) hJ' hyJ'
+    · rw [ite_eq_right hne, cylinderAcc_pure_false]
+      positivity
 
 /-- Bounds the blind target-preimage experiment `blindWin` against an oracle `O` whose fixed
 points on salt `a` avoid the target public key `y`. -/
@@ -507,67 +587,30 @@ public theorem prob_blindWin_le
     [Fintype R] [Nonempty R] [DecidableEq R] {P T : ℕ}
     (O : BitFixingOracle (LamportOracleDom Salt L K) R P)
     (hL : 0 < L) (a : Salt) (sk : LamportSK L K) (y : LamportPK L R)
-    (hyI : ∀ a' ib k, (a', ib, k) ∈ O.fixed → a' = a → O.vals (a', ib, k) ≠ y ib)
+    (hyI : avoidsTargets a y O.fixed O.vals)
     (B : SaltedLamportChallenge Salt L K R State →
       ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State))
     (hB : ∀ c, (B c).IsQueryBounded T) :
     Pr[evalAgainstOracle O.toPMF (blindWin hL a sk y B)] ≤
       ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-  have hyI' : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y u.2.1 :=
-    fun ⟨a', ib, k⟩ hu ha => hyI a' ib k hu ha
-  have hfinal (ib : Fin L × Bool) (k : K) (J : Finset (LamportOracleDom Salt L K))
-      (z : LamportOracleDom Salt L K → R) (hJI : Disjoint J O.fixed)
-      (hyJ : ∀ u ∈ J, u.1 = a → z u ≠ y u.2.1) :
-      cylinderAcc O.toPMF J z
-        (ProbOracleComp.query (a, ib, k) >>= fun r => pure (decide (r = y ib))) ≤
-          (1 : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 1) := by
-    simpa only [ProbOracleComp.query, zero_add, Nat.cast_one] using
-      cylinderAcc_query_hitTargets_le (m := 0) O hyI' hJI hyJ
-        (q := (a, ib, k)) (fun r => pure (decide (r = y ib))) fun _ _ r _ _ hr => by
-          rw [decide_eq_false (hr rfl), cylinderAcc_pure_false]
-          simp
-  let c2 (m0 : BitString L) : SaltedLamportQuery L K State →
-      ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool
-    | .sign _ _ => pure false
-    | .forge m sig =>
-      if m ≠ m0 then
-        let i0 := firstDiff hL m m0
-        ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
-          pure (decide (r = y (i0, m i0)))
-      else pure false
-  have hcont2 (m0 : BitString L) : ∀ (resp2 : SaltedLamportQuery L K State)
-      (J' : Finset (LamportOracleDom Salt L K)) (z' : LamportOracleDom Salt L K → R),
-      Disjoint J' O.fixed → (∀ u ∈ J', u.1 = a → z' u ≠ y u.2.1) →
-      cylinderAcc O.toPMF J' z' (c2 m0 resp2) ≤
-        ((1 : ℕ) : ℝ) / (Fintype.card R : ℝ) ^ (J'.card + 1)
-    | .sign _ _, _, _, _, _ => by dsimp only [c2]; rw [cylinderAcc_pure_false]; positivity
-    | .forge m sig, J', z', hJ', hyJ' => by
-      dsimp only [c2]
-      by_cases hne : m ≠ m0
-      · rw [ite_eq_left hne, Nat.cast_one]
-        exact hfinal (firstDiff hL m m0, m (firstDiff hL m m0))
-          (sig (firstDiff hL m m0)) J' z' hJ' hyJ'
-      · rw [ite_eq_right hne, cylinderAcc_pure_false]
-        positivity
-  have h0 := cylinderAcc_bind_hitTargets_le (k := T) (m := T + 1) O hyI' (hB ⟨a, y, none⟩)
+  have h0 := cylinderAcc_bind_hitTargets_le (k := T) (m := T + 1) O hyI (hB ⟨a, y, none⟩)
     (fun
-      | .forge m sig =>
-        let i0 : Fin L := ⟨0, hL⟩
-        ProbOracleComp.query (a, (i0, m i0), sig i0) >>= fun r =>
-          pure (decide (r = y (i0, m i0)))
+      | .forge m sig => blindForge a y (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩)
       | .sign m0 st =>
-        interceptComp a m0 (lamportSign sk m0) y (B ⟨a, y, some (st, lamportSign sk m0)⟩) >>=
-          c2 m0)
+        ProbOracleComp.simulate (interceptHandler a m0 (lamportSign sk m0) y)
+          (B ⟨a, y, some (st, lamportSign sk m0)⟩) >>= blindCont2 hL a y m0)
     (fun
       | .forge m sig, J, z, hJI, hyJ =>
-        (hfinal (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩) J z hJI hyJ).trans
+        (cylinderAcc_blindForge_le O hyI (⟨0, hL⟩, m ⟨0, hL⟩) (sig ⟨0, hL⟩) hJI hyJ).trans
           (div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_pos T) (by positivity))
       | .sign m0 st, J, z, hJI, hyJ =>
-        cylinderAcc_bind_hitTargets_le (k := T) (m := 1) O hyI'
-          (isQueryBounded_interceptComp a m0 (lamportSign sk m0) y (hB ⟨a, y, some (st, _)⟩))
-          (c2 m0) (hcont2 m0) J z hJI hyJ)
-    ∅ O.vals (Finset.disjoint_empty_left _) (by simp)
+        cylinderAcc_bind_hitTargets_le (k := T) (m := 1) O hyI
+          (isQueryBounded_simulate_intercept a m0 (lamportSign sk m0) y (hB ⟨a, y, some (st, _)⟩))
+          (blindCont2 hL a y m0) (cylinderAcc_blindCont2_le O hL hyI m0) J z hJI hyJ)
+    ∅ O.vals (Finset.disjoint_empty_left _) (by simp [avoidsTargets])
   rw [cylinderAcc_empty, Finset.card_empty, zero_add, pow_one] at h0
-  exact h0.trans_eq (by congr 2; omega)
+  refine h0.trans_eq ?_
+  congr 2
+  omega
 
 end Cslib.Crypto.AIROM.SaltedLamport.Internal

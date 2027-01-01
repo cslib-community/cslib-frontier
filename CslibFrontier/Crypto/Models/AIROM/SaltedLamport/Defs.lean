@@ -150,7 +150,7 @@ public theorem run_lamportPkStep {Salt K R : Type} {L : ℕ}
     (a : Salt) (H : LamportOracleDom Salt L K → R) (sk : LamportSK L K) :
     ∀ (n : ℕ) (hn : n ≤ L) (acc : LamportPK L R),
       (lamportPkStep a sk n hn acc).run (fun x => pure (H x)) =
-        pure fun ib => if ib.1.val < n then H (a, ib, sk ib) else acc ib
+        pure fun (i, b) => if i.val < n then H (a, (i, b), sk (i, b)) else acc (i, b)
   | 0, _, acc => by simp [lamportPkStep]
   | n + 1, hn, acc => by
     simp only [lamportPkStep, run_bind, run_query, pure_bind,
@@ -163,7 +163,9 @@ public theorem run_lamportPkStep {Salt K R : Type} {L : ℕ}
     · by_cases heq : i.val = n
       · have hi : i = ⟨n, hn⟩ := Fin.ext heq
         subst hi
-        cases b <;> simp
+        cases b
+        · simp
+        · simp
       · have hnot : ¬ i.val < n + 1 := by omega
         have hne : i ≠ ⟨n, hn⟩ := fun h => heq (congrArg Fin.val h)
         simp [hlt, hnot, hne]

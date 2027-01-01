@@ -22,7 +22,8 @@ Umbrella module re-exporting:
   and verification without `Fin.cons`, adaptive `EUF-1-CMA` experiment (`saltedLamportExp`),
   `AI-ROM` game (`saltedLamportGame`), and exact query bound `2 * T + 3 * L`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedLamport.Reduction`: unconditional information-theoretic
-  `(P, T)`-`BF-ROM` `EUF-1-CMA` bound (`bfrom_saltedLamport_le`) valid for all `L, P, T : Nat`.
+  `(P, T)`-`BF-ROM` `EUF-1-CMA` bound (`bfrom_saltedLamport_le`) for `L >= 1` (and `<= 1` when
+  `L = 0`), valid for all `L, P, T : Nat`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedLamport.Bounds`: concrete `(S, T)`-`AI-ROM` bounds
   (`airom_saltedLamport_le`, `airom_saltedLamport_le_two`, `airom_saltedLamport_le_sqrt`),
   junk-free pure-ROM `S = 0` corollary (`airom_saltedLamport_le_of_advice_zero`), and asymptotic

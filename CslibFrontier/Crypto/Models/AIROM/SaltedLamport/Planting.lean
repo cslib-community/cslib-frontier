@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedLamport.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -21,8 +22,8 @@ Internal proof helpers supporting `CslibFrontier.Crypto.Models.AIROM.SaltedLampo
 
 * Simultaneous public-key planting (`plantAll`) and expectation invariance under `O.toPMF`
   (`sum_toReal_plantAll_eq`) via `BitFixingOracle.toPMF_bind_bind_extend`.
-* Revealed-coordinate oracle interception (`plantRevSq`, `interceptComp`) and key splitting
-  (`mergeSK`, `splitSKEquiv`).
+* Revealed-coordinate oracle interception (`plantRevSq`, `interceptHandler` via
+  `ProbOracleComp.simulate`) and key splitting (`mergeSK`, `splitSKEquiv`).
 * Sticky-latch comparison (`evalLatch`, `run_plant_le_evalLatch`) and uniform hit averaging
   (`avg_evalLatch_le`) reusing `OracleComp.latchHandler`.
 -/
@@ -53,7 +54,7 @@ variable {Salt K R : Type} {L : ℕ}
 
 /-- Combine revealed (`m0 i`) and unrevealed (`!m0 i`) half-keys into a full Lamport secret key. -/
 @[expose] public def mergeSK (m0 : BitString L) (skRev skUnrev : LamportSig L K) : LamportSK L K :=
-  fun ib => if ib.2 = m0 ib.1 then skRev ib.1 else skUnrev ib.1
+  fun (i, b) => if b = m0 i then skRev i else skUnrev i
 
 /-- Equivalence decomposing a Lamport secret key along the message bits `m0`. -/
 @[expose] public def splitSKEquiv (m0 : BitString L) :
@@ -68,7 +69,14 @@ variable {Salt K R : Type} {L : ℕ}
     funext ⟨i, b⟩
     by_cases h : b = m0 i
     · simp [mergeSK, h]
-    · have hb : b = !m0 i := by cases b <;> cases h0 : m0 i <;> simp_all
+    · have hb : b = !m0 i := by
+        cases b
+        · cases h0 : m0 i
+          · exact absurd h0.symm h
+          · rfl
+        · cases h0 : m0 i
+          · rfl
+          · exact absurd h0.symm h
       simp [mergeSK, hb]
 
 /-- Expectation invariance under resampling all unfixed coordinates `(a, ib, sk ib)` of `O.toPMF`
@@ -84,7 +92,10 @@ public theorem sum_toReal_plantAll_eq
           g (plantAll a sk H y) := by
   classical
   let e : Fin L × Bool → LamportOracleDom Salt L K := fun ib => (a, ib, sk ib)
-  have he : Function.Injective e := fun _ _ h => (Prod.mk.inj (Prod.mk.inj h).2).1
+  have he : Function.Injective e := by
+    intro x y h
+    cases h
+    rfl
   have hext (H : LamportOracleDom Salt L K → R) (y : LamportPK L R) :
       Function.extend e y H = plantAll a sk H y := by
     funext ⟨a', ib', k'⟩
@@ -93,8 +104,8 @@ public theorem sum_toReal_plantAll_eq
       simpa [e, plantAll] using he.extend_apply y H ib'
     · have hnot : ¬ ∃ ib : Fin L × Bool, e ib = (a', ib', k') := by
         rintro ⟨_, hx⟩
-        simp only [e, Prod.mk.injEq] at hx
-        exact h ⟨hx.1.symm, hx.2.2.symm.trans (congrArg sk hx.2.1)⟩
+        cases hx
+        exact h ⟨rfl, rfl⟩
       simp [plantAll, h, Function.extend_apply' _ _ _ hnot]
   have hdist : (O.toPMF.bind fun H => (uniformOracle (Fin L × Bool) R).map fun y =>
       plantAll a sk H y) = O.toPMF := by
@@ -113,7 +124,10 @@ public theorem sum_toReal_plantAll_eq
           split_ifs
           · exact PMF.apply_ne_top _ _
           · exact ENNReal.zero_ne_top, Finset.mul_sum, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun y _ => by split_ifs <;> simp [mul_assoc]
+        exact Finset.sum_congr rfl fun y _ => by
+          by_cases hz : z = plantAll a sk H y
+          · simp [hz, mul_assoc]
+          · simp [hz]
     _ = _ := by
         rw [Finset.sum_comm, Finset.mul_sum]
         refine Finset.sum_congr rfl fun y _ => ?_
@@ -126,98 +140,43 @@ public theorem sum_toReal_plantAll_eq
 
 /-! ### Revealed-Coordinate Interception -/
 
-/-- Handler used by `interceptComp` to answer revealed coordinates with `y`. -/
+/-- Oracle-only handler for `ProbOracleComp.simulate` answering revealed coordinates
+`(a, (i, m0 i), skRev i)` with `y (i, m0 i)` and forwarding all other queries. -/
 @[expose] public def interceptHandler [DecidableEq Salt] [DecidableEq K] (a : Salt)
     (m0 : BitString L) (skRev : LamportSig L K) (y : LamportPK L R)
-    (q : ℕ ⊕ LamportOracleDom Salt L K) :
-    ProbOracleComp (fun _ : LamportOracleDom Salt L K => R)
-      (probOracleSpec (fun _ : LamportOracleDom Salt L K => R) q) :=
-  match q with
-  | Sum.inl d => OracleComp.query (Sum.inl d)
-  | Sum.inr x =>
-    let (a', (i, b), k) := x
-    if a' = a ∧ b = m0 i ∧ k = skRev i then pure (y (i, b))
-    else ProbOracleComp.query x
+    (x : LamportOracleDom Salt L K) :
+    ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) R :=
+  let (a', (i, b), k) := x
+  if a' = a ∧ b = m0 i ∧ k = skRev i then pure (y (i, b))
+  else ProbOracleComp.query x
 
-/-- Intercept queries to revealed coordinates `(a, (i, m0 i), skRev i)`, answering with
-`y (i, m0 i)` and forwarding all other queries to the underlying oracle. -/
-@[expose] public def interceptComp [DecidableEq Salt] [DecidableEq K] (a : Salt) (m0 : BitString L)
-    (skRev : LamportSig L K) (y : LamportPK L R) {α : Type}
+/-- Running `ProbOracleComp.simulate (interceptHandler ...)` against `H` equals running `p`
+against `plantRevSq`. -/
+public theorem run_simulate_intercept [DecidableEq Salt] [DecidableEq K] (a : Salt)
+    (m0 : BitString L) (skRev : LamportSig L K) (H : LamportOracleDom Salt L K → R)
+    (y : LamportPK L R) {α : Type}
     (p : ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) α) :
-    ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) α :=
-  OracleComp.substitute (interceptHandler a m0 skRev y) p
-
-/-- Running `interceptComp` against `H` equals running `p` against `plantRevSq`. -/
-public theorem run_interceptComp [DecidableEq Salt] [DecidableEq K] (a : Salt) (m0 : BitString L)
-    (skRev : LamportSig L K) (H : LamportOracleDom Salt L K → R) (y : LamportPK L R) {α : Type}
-    (p : ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) α) :
-    (interceptComp a m0 skRev y p).run (fun x => pure (H x)) =
+    (ProbOracleComp.simulate (interceptHandler a m0 skRev y) p).run (fun x => pure (H x)) =
       p.run (fun x => pure (plantRevSq a m0 skRev H y x)) := by
-  let h := interceptHandler a m0 skRev y
-  change ProbOracleComp.run (OracleComp.substitute h p) (fun x => pure (H x)) = _
-  induction p using OracleComp.induction with
-  | pure v => simp
-  | query_bind q cont ih =>
-    rw [show OracleComp.substitute h (PFunctor.FreeM.bind (OracleComp.query q) cont) =
-        PFunctor.FreeM.bind (h q) fun r => OracleComp.substitute h (cont r) by
-      rw [OracleComp.substitute_bind, OracleComp.substitute_query]]
-    cases q with
-    | inl d =>
-      change (ProbComp.unifFin d >>= fun c =>
-          ProbOracleComp.run (OracleComp.substitute h (cont c)) fun x => pure (H x)) =
-        ProbComp.unifFin d >>= fun c =>
-          ProbOracleComp.run (cont c) fun x => pure (plantRevSq a m0 skRev H y x)
-      exact congrArg (_ >>= ·) (funext ih)
-    | inr x =>
-      by_cases hx : x.1 = a ∧ x.2.1.2 = m0 x.2.1.1 ∧ x.2.2 = skRev x.2.1.1
-      · change ProbOracleComp.run (PFunctor.FreeM.bind (h (Sum.inr x))
-            fun r => OracleComp.substitute h (cont r)) (fun x => pure (H x)) =
-          ProbOracleComp.run (cont (plantRevSq a m0 skRev H y x))
-            (fun x => pure (plantRevSq a m0 skRev H y x))
-        have hpair : (x.2.1.1, m0 x.2.1.1) = x.2.1 := Prod.ext rfl hx.2.1.symm
-        rw [show h (Sum.inr x) = pure (y x.2.1) by
-            simp only [h, interceptHandler, hx, and_self, ↓reduceIte, hpair],
-          show PFunctor.FreeM.bind (pure (y x.2.1))
-            (fun r => OracleComp.substitute h (cont r)) =
-            OracleComp.substitute h (cont (y x.2.1)) from rfl,
-          show plantRevSq a m0 skRev H y x = y x.2.1 by
-            simp only [plantRevSq, hx, and_self, ↓reduceIte, hpair]]
-        exact ih (y x.2.1)
-      · change ProbOracleComp.run (PFunctor.FreeM.bind (h (Sum.inr x))
-            fun r => OracleComp.substitute h (cont r)) (fun x => pure (H x)) =
-          ProbOracleComp.run (cont (plantRevSq a m0 skRev H y x))
-            (fun x => pure (plantRevSq a m0 skRev H y x))
-        rw [show h (Sum.inr x) = ProbOracleComp.query x by simp [h, interceptHandler, hx],
-          show plantRevSq a m0 skRev H y x = H x by simp [plantRevSq, hx]]
-        change ProbOracleComp.run (OracleComp.substitute h (cont (H x))) (fun x => pure (H x)) = _
-        exact ih (H x)
+  rw [ProbOracleComp.run_simulate]
+  congr 1
+  funext ⟨a', ⟨i, b⟩, k⟩
+  dsimp only [interceptHandler, plantRevSq]
+  by_cases hx : a' = a ∧ b = m0 i ∧ k = skRev i
+  · rw [ite_eq_left hx, ite_eq_left hx, run_pure]
+  · rw [ite_eq_right hx, ite_eq_right hx, run_query]
 
-/-- `interceptComp` never increases the query bound. -/
-public theorem isQueryBounded_interceptComp [DecidableEq Salt] [DecidableEq K] (a : Salt)
+/-- `ProbOracleComp.simulate (interceptHandler ...)` never increases the query bound. -/
+public theorem isQueryBounded_simulate_intercept [DecidableEq Salt] [DecidableEq K] (a : Salt)
     (m0 : BitString L) (skRev : LamportSig L K) (y : LamportPK L R) {α : Type}
     {p : ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) α} {k : ℕ}
     (hp : p.IsQueryBounded k) :
-    (interceptComp a m0 skRev y p).IsQueryBounded k := by
-  unfold interceptComp
-  set h := interceptHandler a m0 skRev y
-  induction hp with
-  | pure v n => exact OracleComp.IsCostBounded.pure v n
-  | liftBind q cont n _ ih =>
-    rw [show OracleComp.substitute h (OracleComp.query q >>= cont) =
-        PFunctor.FreeM.bind (h q) fun r => OracleComp.substitute h (cont r) from
-      (OracleComp.substitute_bind h (OracleComp.query q) cont).trans
-        (by rw [OracleComp.substitute_query])]
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl, add_zero, h, interceptHandler]
-      exact .liftBind (Sum.inl d) _ n ih
-    | inr x =>
-      simp only [Sum.elim_inr, h, interceptHandler]
-      by_cases hx : x.1 = a ∧ x.2.1.2 = m0 x.2.1.1 ∧ x.2.2 = skRev x.2.1.1
-      · rw [ite_eq_left hx]
-        exact (ih (y x.2.1)).mono (Nat.le_succ n)
-      · rw [ite_eq_right hx]
-        exact .liftBind (Sum.inr x) _ n ih
+    (ProbOracleComp.simulate (interceptHandler a m0 skRev y) p).IsQueryBounded k :=
+  ProbOracleComp.IsQueryBounded.simulate (fun ⟨a', ⟨i, b⟩, k⟩ => by
+    dsimp only [interceptHandler]
+    split_ifs
+    · exact .pure _ 1
+    · exact .query _) hp
 
 /-! ### Reusable Sticky-Latch Comparison and Average Hit Bound -/
 
@@ -229,7 +188,7 @@ if the latch fires and otherwise running `next`. -/
     (next : α → ProbComp Bool) : ProbComp Bool :=
   (ProbOracleComp.runState p
     (OracleComp.latchHandler (fun q => (pure (H q) : ProbComp R)) (fun q _ => bad q))).run s >>=
-    fun vh => if vh.2 then pure true else next vh.1
+    fun (v, hit) => if hit then pure true else next v
 
 private theorem evalLatch_query_inr {α : Type} (H : LamportOracleDom Salt L K → R)
     (bad : LamportOracleDom Salt L K → Bool) (s : Bool) (q : LamportOracleDom Salt L K)
@@ -281,7 +240,9 @@ private theorem prob_evalLatch_inr {α : Type} (H : LamportOracleDom Salt L K �
     Pr[evalLatch H bad false (OracleComp.query (Sum.inr q) >>= cont) next] =
       if bad q then 1 else Pr[evalLatch H bad false (cont (H q)) next] := by
   rw [evalLatch_query_inr, Bool.false_or]
-  cases bad q <;> simp [evalLatch_true]
+  cases bad q
+  · simp
+  · simp [evalLatch_true]
 
 /-- Pointwise comparison bounding a run on `H1` by the sticky-latch probability plus a run on `H2`
 whenever `H1` and `H2` agree off `bad`. -/
@@ -321,7 +282,7 @@ public theorem run_plant_le_evalLatch {α : Type}
             (a := ProbComp.eval (ProbOracleComp.run (cont (H₂ q) >>= c₂) fun x => pure (H₂ x))
               true)]
 
-/-- Average sticky-latch hit bound over a finite family `ι` whose per-query hit rate is at most
+/-- Average sticky-latch hit bound over a finite family `iota` whose per-query hit rate is at most
 `1 / |K|`. -/
 public theorem avg_evalLatch_le {ι α : Type} [Fintype ι] [Nonempty ι] [Fintype K] [Nonempty K]
     (H : LamportOracleDom Salt L K → R) (bad : ι → LamportOracleDom Salt L K → Bool)

@@ -21,9 +21,9 @@ import Mathlib.Tactic.Positivity
 
 Lifts `bfrom_saltedLamport_le` through the Coretti-Dodis-Guo-Steinberger bit-fixing presampling
 engine (`airom_to_bfrom_search_of_le` / `airom_to_bfrom_search_two`) and `airom_sqrt_of_two_mul_le`
-to concrete `(S, T)`-`AI-ROM` bounds, a junk-free pure-ROM `S = 0` corollary without `P` or
-`slack`, and an asymptotic `Negligible` `EUF-1-CMA` theorem using `Filter.Eventually` hypotheses
-without a redundant `|Salt|` lower bound.
+to concrete `(S, T)`-`AI-ROM` bounds, a junk-free pure-ROM `S = 0` corollary via
+`airomGame_zero_advice_eq_bfromGame` without `P` or `slack`, and an asymptotic `Negligible`
+`EUF-1-CMA` theorem using `Filter.Eventually` hypotheses without a redundant `|Salt|` lower bound.
 
 ## Main results
 
@@ -96,19 +96,27 @@ public theorem airom_saltedLamport_le_two {S T P : ℕ}
   · subst hL
     simpa using NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
   · rw [ite_eq_right hL]
-    have hTexp_pos : (0 : ℝ) < ((2 * T + 3 * L : ℕ) : ℝ) := by
-      exact_mod_cast (by omega : 0 < 2 * T + 3 * L)
-    have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hTexp_pos) hregime
-    have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-    have hexp : Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 3 * L : ℕ) : ℝ) / (P : ℝ)) ≤
-        2 := by
-      have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-      calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((2 * T + 3 * L : ℕ) : ℝ) / (P : ℝ))
-          ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-        _ = 2 := Real.exp_log two_pos
-    have h := airom_saltedLamport_le A hA hP hslack
-    rw [ite_eq_right hL] at h
-    exact h.trans (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+    let ε : ℝ := (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card R : ℝ)) +
+      ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+      ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)
+    have hmax :
+        (bfromMaxSucc (LamportOracleDom Salt L K) R P T (saltedLamportExp (State := State)) : ℝ) ≤
+          ε := by
+      have h := bfromMaxSucc_le
+        (D := LamportOracleDom Salt L K) (R := R) (P := P) (T := T)
+        (exp := saltedLamportExp (Salt := Salt) (K := K) (R := R) (State := State) (L := L))
+        (ε := ε.toNNReal) fun O B hB =>
+          NNReal.coe_le_coe.mp <| by
+            rw [Real.coe_toNNReal ε (by positivity)]
+            have hb := bfrom_saltedLamport_le (Salt := Salt) (K := K) (R := R) (State := State)
+              O B hB
+            rw [ite_eq_right hL] at hb
+            exact hb
+      exact (NNReal.coe_le_coe.mpr h).trans_eq (Real.coe_toNNReal ε (by positivity))
+    exact (airom_to_bfrom_search_two saltedLamportExp
+      (fun _ hB => isQueryBounded_saltedLamportExp hB) A hA hslack hregime).trans
+      (add_le_add (mul_le_mul_of_nonneg_left hmax zero_le_two) le_rfl)
 
 /-- **Balanced Square-Root `(S, T)`-`AI-ROM` Salted Lamport `EUF-1-CMA` Bound.** Optimizes the
 presampling budget `P` via `SaltedSlice.airom_sqrt_of_two_mul_le` using the exact harmonic
@@ -171,27 +179,12 @@ public theorem airom_saltedLamport_le_of_advice_zero {S T : ℕ} (hS : S = 0)
           ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   subst hS
   let σ₀ : BitString 0 := fun i => Fin.elim0 i
-  let O₀ : BitFixingOracle (LamportOracleDom Salt L K) R 0 :=
-    { fixed := ∅, card_le := by simp, vals := fun _ => Classical.arbitrary R }
-  have hO₀ : O₀.toPMF = uniformOracle (LamportOracleDom Salt L K) R := by
-    ext H
-    have hcyl := O₀.toPMF_cylinder_toReal (Finset.disjoint_empty_right Finset.univ) H
-    have hset : {f : LamportOracleDom Salt L K → R |
-        ∀ x ∈ (Finset.univ : Finset (LamportOracleDom Salt L K)), f x = H x} = {H} :=
-      Set.ext fun f => by simp [funext_iff]
-    rw [hset, PMF.toOuterMeasure_apply_singleton] at hcyl
-    have hto : (O₀.toPMF H).toReal = (uniformOracle (LamportOracleDom Salt L K) R H).toReal := by
-      rw [hcyl]
-      simp [uniformOracle]
-    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp hto
-  have hgame : saltedLamportGame A = bfromGame O₀ saltedLamportExp (A.online σ₀) := by
-    unfold saltedLamportGame airomGame bfromGame evalAgainstOracle
-    rw [hO₀]
-    refine congrArg ((uniformOracle (LamportOracleDom Salt L K) R).bind ·) (funext fun H => ?_)
-    have hσ : A.preprocess H = σ₀ := funext fun i => Fin.elim0 i
-    rw [hσ]
-  rw [hgame]
-  simpa using bfrom_saltedLamport_le O₀ (A.online σ₀) (hA.online_bounded σ₀)
+  let v₀ : LamportOracleDom Salt L K → R := fun _ => Classical.arbitrary R
+  unfold saltedLamportGame
+  rw [airomGame_zero_advice_eq_bfromGame (P := 0) saltedLamportExp A v₀ σ₀]
+  simpa using bfrom_saltedLamport_le
+    (⟨∅, Nat.zero_le 0, v₀⟩ : BitFixingOracle (LamportOracleDom Salt L K) R 0)
+    (A.online σ₀) (hA.online_bounded σ₀)
 
 end ConcreteAIROM
 
@@ -234,7 +227,7 @@ public theorem negligible_airom_saltedLamport
       (by negligible : Negligible fun n => (polyT n : ℝ≥0) / (2 : ℝ≥0) ^ n)).add
       (by negligible : Negligible fun n => ((2 : ℝ≥0) ^ (n + 1))⁻¹)) ?_
   filter_upwards [hLpos, hK, hR] with n hLn hKn hRn
-  have hLne : L n ≠ 0 := by omega
+  have hLne : L n ≠ 0 := Nat.ne_of_gt hLn
   have hK' : (2 : ℝ) ^ n ≤ (Fintype.card (K n) : ℝ) := by exact_mod_cast hKn
   have hR' : (2 : ℝ) ^ n ≤ (Fintype.card (R n) : ℝ) := by exact_mod_cast hRn
   have htT : 2 * (((2 * T n + 1 : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) +
@@ -242,31 +235,32 @@ public theorem negligible_airom_saltedLamport
     (mul_le_mul_of_nonneg_left
       (add_le_add (div_le_div_of_nonneg_left (by positivity) (by positivity) hK')
         (div_le_div_of_nonneg_left (by positivity) (by positivity) hR'))
-      zero_le_two).trans_eq (by dsimp only [polyT]; push_cast; ring)
+      zero_le_two).trans_eq <| by
+        simp only [polyT, Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat]
+        ring
   rw [← NNReal.coe_le_coe]
   simp only [Pi.add_apply, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
     NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat]
   by_cases hS0 : S n = 0
   · have hb := airom_saltedLamport_le_of_advice_zero hS0 (A n) (hA n)
     rw [ite_eq_right hLne] at hb
-    have hnn : 0 ≤ (polyQ n : ℝ) *
+    linarith [show 0 ≤ (polyQ n : ℝ) *
         ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ))) +
       (polyQ n : ℝ) *
         ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))) +
       ((2 : ℝ) ^ (n + 1))⁻¹ +
       (((2 * T n + 1 : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) +
-        ((2 * T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ)) := by positivity
-    linarith
-  · have hS1 : 1 ≤ S n := Nat.pos_of_ne_zero hS0
-    set P : ℕ := (S n + (n + 1)) * (2 * T n + 3 * L n)
+        ((2 * T n + 1 : ℕ) : ℝ) / (Fintype.card (R n) : ℝ)) by positivity]
+  · set P : ℕ := (S n + (n + 1)) * (2 * T n + 3 * L n)
     have hb := airom_saltedLamport_le_two (P := P) (A n) (hA n)
-      (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ)) (by dsimp only [P]; push_cast; exact le_rfl)
+      (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ)) (by simp [P])
     rw [ite_eq_right hLne, Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hPle : 2 * (P : ℝ) ≤ (polyQ n : ℝ) * (S n : ℝ) := by
-      have hSn : S n + (n + 1) ≤ (n + 2) * S n := by nlinarith
-      exact_mod_cast (calc 2 * P
-          ≤ 2 * (((n + 2) * S n) * (2 * T n + 3 * L n)) := by dsimp only [P]; gcongr
-        _ = polyQ n * S n := by dsimp only [polyQ]; ring)
+      have hSn : S n + (n + 1) ≤ (n + 2) * S n := by nlinarith [Nat.pos_of_ne_zero hS0]
+      exact_mod_cast (show 2 * P ≤ polyQ n * S n by
+        change 2 * ((S n + (n + 1)) * (2 * T n + 3 * L n)) ≤
+          2 * (n + 2) * (2 * T n + 3 * L n) * S n
+        nlinarith)
     have htM (m : ℝ) (hm : 0 ≤ m) :
         2 * ((P : ℝ) / ((Fintype.card (Salt n) : ℝ) * m)) ≤
           (polyQ n : ℝ) * ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * m)) := by

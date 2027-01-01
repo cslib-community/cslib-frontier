@@ -16,9 +16,9 @@ import CslibFrontier.Probability.PMF.Bind
 # Unsalted Separation Witness and Boundary Non-Vacuity Examples for Salted Lamport
 
 Without a public salt (`Salt = Unit`), a zero-RO-query preprocessing adversary storing a single
-preimage lookup table `R -> K` for coordinate `(0, true)` breaks Lamport `EUF-1-CMA` with exact
-probability `1` (making 1 signing query on the all-`false` message and forging the message that
-flips bit `0` to `true`) whenever `1 <= L` and `|R -> K| <= 2 ^ S`.
+preimage lookup table `R -> R` (for `K = R`) for coordinate `(0, true)` breaks Lamport `EUF-1-CMA`
+with exact probability `1` (making 1 signing query on the all-`false` message and forging the
+message that flips bit `0` to `true`) whenever `1 <= L` and `|R -> R| <= 2 ^ S`.
 
 Combining this attack with `airom_saltedLamport_le_two` yields a concrete salted-vs-unsalted
 separation (`= 1` unsalted, `>= 1 / 2`, vs `< 1 / 4` salted at `L = 1`, `K = R = BitString 5`,
@@ -82,7 +82,9 @@ public noncomputable def unsaltedLamportAdversary {R : Type}
     (unsaltedLamportAdversary hL hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedLamportAdversary]
-    cases c.reply <;> exact .pure _ 0
+    cases c.reply
+    · exact .pure _ 0
+    · exact .pure _ 0
 
 /-- **Unsalted Lamport Preprocessing Break.** Without salt (`Salt = Unit`), whenever `0 < L` and
 `|R -> R| <= 2 ^ S`, the zero-RO-query `unsaltedLamportAdversary` wins `EUF-1-CMA` with exact
