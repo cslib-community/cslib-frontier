@@ -4,26 +4,8 @@
 Daniel Nicolas Dadush.
 *Integer Programming, Lattice Algorithms, and Deterministic Volume Estimation.*
 Ph.D. dissertation, Georgia Institute of Technology, August 2012 (bibliography key `Dadush2012Thesis`).
-Open-access dissertation PDF at https://homepages.cwi.nl/~dadush/papers/dadush-thesis.pdf . Checked firsthand on 2027-01-01 UTC (SHA-256 `175e4ee73586698feb93f2997564e08b3bce6110b9b32ab9a7671837d157f34f`): Section 1.1.4 (p. 6, fixed-dimension integer programming overview), Section 2.5.3 Theorem 2.5.10 (p. 48, flatness theorem context), Chapter 7 Section 7.1 (pp. 221-223, historical comparison of Lenstra 1983 and Kannan 1987 runtime bounds), and Section 7.2 Lemma 7.2.1 (p. 224).
-Used as a firsthand primary reference alongside `Regev2004IP` and `ReisRothvoss2023` for the `Algorithms/IntegerProgramming/` pillar, starting with bounded LP optimization and exact rational vertex finding in [LPOptimization.lean](../../CslibFrontier/Algorithms/IntegerProgramming/LPOptimization.lean).
-
-<a id="kannan1987"></a>
-## kannan1987
-
-Ravi Kannan.
-"Minkowski's Convex Body Theorem and Integer Programming."
-*Mathematics of Operations Research* 12(3), 415-440, 1987, https://doi.org/10.1287/moor.12.3.415 (bibliography key `Kannan1987`).
-Bibliographic metadata was verified via the Crossref API; the paywalled journal PDF was not directly inspected, so no internal theorem numbers from the journal text are claimed.
-Cited as the historical origin of deterministic `p^{O(p)} * poly(L)` fixed-dimension integer programming and HKZ/SVP lattice enumeration; verified algorithmic bounds and locators are drawn from open-access primary sources (`Dadush2012Thesis`, `ReisRothvoss2023`, and `Banaszczyk1993` via `CoveringTransference.lean`).
-
-<a id="kannanlovasz1988"></a>
-## kannanlovasz1988
-
-Ravi Kannan and Laszlo Lovasz.
-"Covering Minima and Lattice-Point-Free Convex Bodies."
-*Annals of Mathematics* 128(3), 577-602, 1988, https://doi.org/10.2307/1971436 (bibliography key `KannanLovasz1988`).
-Bibliographic metadata was verified via the Crossref API; the paywalled journal PDF was not directly inspected, so no internal theorem numbers from the journal text are claimed.
-Cited as historical background on covering minima and lattice-point-free convex bodies in fixed-dimension integer programming.
+Open-access dissertation PDF at https://homepages.cwi.nl/~dadush/papers/dadush-thesis.pdf . Checked firsthand on 2027-01-01 UTC (SHA-256 `175e4ee73586698feb93f2997564e08b3bce6110b9b32ab9a7671837d157f34f`): Section 1.1.4 (p. 6, fixed-dimension integer programming overview), Section 2.5.3 Theorem 2.5.10 (p. 48, `Algorithm GLS-Round` for ellipsoid rounding; flatness is in Chapter VI), Chapter 7 Section 7.1 (pp. 221-223, historical comparison of Lenstra 1983 and Kannan 1987 runtime bounds), and Section 7.2 Lemma 7.2.1 (p. 224).
+Used as a firsthand primary reference alongside `Regev2004IP` and `ReisRothvoss2023` for the `Algorithms/IntegerProgramming/` pillar, starting with LP optimization and exact rational vertex finding in [LPOptimization.lean](../../CslibFrontier/Algorithms/IntegerProgramming/LPOptimization.lean).
 
 <a id="lenstra1983"></a>
 ## lenstra1983
@@ -39,5 +21,5 @@ Cited as the historical origin of polynomial-time fixed-dimension integer progra
 Oded Regev (scribe: Ishay Haviv).
 "Lattices in Computer Science, Lecture 5: Integer Programming."
 Lecture notes, Tel Aviv University, Fall 2004 (bibliography key `Regev2004IP`).
-Open-access 3-page lecture notes PDF at https://cims.nyu.edu/~regev/teaching/lattices_fall_2004/ln/integer_programming.pdf . Checked firsthand on 2027-01-01 UTC (SHA-256 `e4df923d6e1bc675433e56d99974b7134219673cc9e047cdec565565f83f6129`): Section 1 Remarks 1-2 and Claim 1 (p. 1, rounding and basic LP vertex preprocessing), and Section 2 Theorem 2 and LLL hyperplane branching (pp. 2-3, Lenstra's fixed-dimension algorithm).
-Used as a firsthand primary reference for the `Algorithms/IntegerProgramming/` pillar, beginning with polynomial-time bounded LP optimization and exact rational vertex finding in [LPOptimization.lean](../../CslibFrontier/Algorithms/IntegerProgramming/LPOptimization.lean).
+Open-access 3-page lecture notes PDF at https://cims.nyu.edu/~regev/teaching/lattices_fall_2004/ln/integer_programming.pdf . Checked firsthand on 2027-01-01 UTC (SHA-256 `e4df923d6e1bc675433e56d99974b7134219673cc9e047cdec565565f83f6129`): Section 1 (p. 1: Remark 1 on polynomial-time LP, Remark 2 on equivalent IP forms, and Claim 1 on NP-completeness of IP from SAT) and Section 2 (pp. 2-3: Theorem 2 on John's theorem and LLL hyperplane branching for Lenstra's fixed-dimension algorithm).
+Used as a firsthand primary reference for the `Algorithms/IntegerProgramming/` pillar, beginning with polynomial-time LP optimization and exact rational vertex finding in [LPOptimization.lean](../../CslibFrontier/Algorithms/IntegerProgramming/LPOptimization.lean).

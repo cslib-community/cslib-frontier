@@ -29,12 +29,12 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Polynomial-time LP optimization and exact rational vertex finding over bounded polytopes
+# Polynomial-time LP optimization and exact rational vertex finding
 
 This module upgrades polynomial-time linear-programming feasibility (`LPFeasibility.khachiyan`) to
-exact rational linear-programming optimization and vertex finding over bounded integer inequality
-systems `A *ᵥ x ≤ b` (`IntLPSystem`), following Korte-Vygen Proposition 4.16 and Schrijver
-Sections 7.4 and 10.1.
+exact rational linear-programming optimization and vertex finding over integer inequality systems
+`A *ᵥ x ≤ b` (`IntLPSystem`), following Korte-Vygen Proposition 4.16 and Schrijver Sections 7.4
+and 10.1.
 
 * `pdSystem S c` encodes primal-dual optimality over `d + m` variables `(x, y)`: `A *ᵥ x ≤ b`,
   `0 ≤ y`, `y ᵥ* A = c`, and `y ⬝ᵥ b ≤ c ⬝ᵥ x`, certified by `Matrix.exists_dual_eq_of_bddAbove`
@@ -58,11 +58,14 @@ Sections 7.4 and 10.1.
 
 * `IntLPSystem.IsVertex.cramer_bound`: row-count-independent bound `d! * M^d` on every vertex.
 * `pdSystem_mem_LPFeasibility_iff`: exact characterization of primal-dual feasibility.
-* `lpFeasibleVertex_spec`, `lpFeasibleVertex_eq_none_iff`, `lpFeasibleVertex_cramer_bound`:
-  soundness, unconditional infeasibility characterization, and Cramer bound for `lpFeasibleVertex`.
-* `lpMaxVertex_spec`, `lpMaxVertex_eq_none_iff`, `lpMaxVertex_isGreatest`,
-  `lpMaxVertex_cramer_bound`: exact optimality, unconditional `IsGreatest` and `none`
-  characterizations, vertex characterization, and Cramer bound for `lpMaxVertex`.
+* `lpFeasibleVertex_spec`, `lpFeasibleVertex_eq_none_iff`, `lpFeasibleVertex_satisfies`,
+  `lpFeasibleVertex_of_eq_some`, `lpFeasibleVertex_cramer_bound`: line-free vertex soundness,
+  unconditional infeasibility and feasibility characterizations, and Cramer bound for
+  `lpFeasibleVertex`.
+* `lpMaxVertex_spec`, `lpMaxVertex_eq_none_iff`, `lpMaxVertex_of_eq_some`,
+  `lpMaxVertex_isGreatest`, `lpMaxVertex_cramer_bound`: exact optimality on line-free
+  bounded-above systems, unconditional `none` and feasibility/`IsGreatest` characterizations,
+  vertex characterization, and Cramer bound for `lpMaxVertex`.
 * `computableInPolyTime_pdSystem`, `computableInPolyTime_lpFeasibleVertex`,
   `computableInPolyTime_lpMaxVertex`: multi-tape Turing machine polynomial-time certificates.
 
@@ -102,7 +105,7 @@ Greenfield formalization in `cslib-frontier` (Apache-2.0) building read-only on:
   Section 4.5, Proposition 4.16 and Theorem 4.18
 * [A. Schrijver, *Theory of Linear and Integer Programming*][Schrijver1986], Sections 7.4 and 10.1
 * [O. Regev, *Lattices in Computer Science, Lecture 5: Integer Programming*][Regev2004IP],
-  Section 1 (p. 1)
+  Section 1, Remark 1 (p. 1, polynomial-time LP)
 * [D. N. Dadush, *Integer Programming, Lattice Algorithms, and Deterministic Volume
   Estimation*][Dadush2012Thesis], Section 1.1.4 (p. 6) and Section 7.1 (pp. 221-223)
 * [H. W. Lenstra Jr., *Integer Programming with a Fixed Number of Variables*][Lenstra1983]
@@ -305,29 +308,23 @@ theorem isVertex_iff (S : IntLPSystem) (x : Fin S.numVars → ℚ) :
 theorem IsVertex.satisfies {S : IntLPSystem} {x : Fin S.numVars → ℚ} (hx : S.IsVertex x) :
     S.Satisfies x := Matrix.IsVertex.mulVec_le hx
 
-/-- Every vertex of `S` is an extreme point of `{x | S.Satisfies x}`. -/
-theorem IsVertex.eq_of_midpoint {S : IntLPSystem} {x y z : Fin S.numVars → ℚ}
-    (hx : S.IsVertex x) (hy : S.Satisfies y) (hz : S.Satisfies z)
-    (hmid : ∀ j, x j = (y j + z j) / 2) : y = x ∧ z = x := by
-  have havg : (2 : ℚ) • x = y + z := by
-    ext j
-    simp only [Pi.smul_apply, smul_eq_mul, Pi.add_apply, hmid j]
-    ring
-  have hact : ∀ i ∈ Matrix.tightRows S.matrixQ S.rhsQ x,
-      (S.matrixQ *ᵥ (y - x)) i = 0 := fun i hi => by
-    have hi' : (S.matrixQ *ᵥ x) i = S.rhsQ i := Matrix.mem_tightRows.mp hi
-    have hmul : (2 : ℚ) * (S.matrixQ *ᵥ x) i = (S.matrixQ *ᵥ y) i + (S.matrixQ *ᵥ z) i := by
-      have h1 := congrFun (congrArg (S.matrixQ *ᵥ ·) havg) i
-      simpa only [mulVec_smul, mulVec_add, Pi.smul_apply, smul_eq_mul, Pi.add_apply] using h1
-    have hyi : (S.matrixQ *ᵥ y) i ≤ S.rhsQ i := hy i
-    have hzi : (S.matrixQ *ᵥ z) i ≤ S.rhsQ i := hz i
-    have hsub : (S.matrixQ *ᵥ (y - x)) i = (S.matrixQ *ᵥ y) i - (S.matrixQ *ᵥ x) i := by
-      simp [mulVec_sub]
-    linarith
-  have hy_eq : y = x := sub_eq_zero.mp ((Matrix.isVertex_iff.mp hx).2 (y - x) hact)
-  refine ⟨hy_eq, ?_⟩
-  ext j
-  linarith [hy_eq ▸ hmid j]
+/-- A nonempty box-bounded LP system is line-free (`ker A = 0`). -/
+theorem HasBoxBound.mulVec_eq_zero {S : IntLPSystem} {D : ℚ}
+    (hB : S.HasBoxBound D) (hP : ∃ x, S.Satisfies x) (u : Fin S.numVars → ℚ)
+    (hu : S.matrixQ *ᵥ u = 0) : u = 0 := by
+  obtain ⟨x₀, hx₀⟩ := hP
+  by_contra hu_ne
+  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hu_ne
+  set t : ℚ := (max D 0 + |x₀ j₀| + 1) / |u j₀|
+  have ht_pos : 0 < t := div_pos (by positivity) (abs_pos.mpr hj₀)
+  have hsat : S.Satisfies (x₀ + t • u) := by
+    change S.matrixQ *ᵥ (x₀ + t • u) ≤ S.rhsQ
+    rwa [mulVec_add, mulVec_smul, hu, smul_zero, add_zero]
+  have hbd := hB (x₀ + t • u) hsat j₀
+  have htri := abs_add_le (x₀ j₀ + t * u j₀) (-x₀ j₀)
+  simp only [add_neg_cancel_comm, abs_neg, abs_mul, abs_of_pos ht_pos, Pi.add_apply,
+    Pi.smul_apply, smul_eq_mul] at htri hbd
+  linarith [div_mul_cancel₀ (max D 0 + |x₀ j₀| + 1) (abs_ne_zero.mpr hj₀), le_max_left D 0]
 
 /-- Any linear objective is bounded above on a box-bounded LP system. -/
 theorem HasBoxBound.bddAbove_dotProduct {S : IntLPSystem} {D : ℚ}
@@ -340,13 +337,6 @@ theorem HasBoxBound.bddAbove_dotProduct {S : IntLPSystem} {D : ℚ}
     _ = |c j| * |x j| := abs_mul _ _
     _ ≤ |c j| * max D 0 :=
       mul_le_mul_of_nonneg_left ((hB x hx j).trans (le_max_left D 0)) (abs_nonneg _)
-
-/-- Strong duality on a nonempty box-bounded LP system: every linear objective attains its maximum
-together with a dual solution of equal value. -/
-theorem HasBoxBound.exists_dual_eq {S : IntLPSystem} {D : ℚ}
-    (hB : S.HasBoxBound D) (hP : ∃ x, S.Satisfies x) (c : Fin S.numVars → ℚ) :
-    ∃ x y, S.Satisfies x ∧ 0 ≤ y ∧ y ᵥ* S.matrixQ = c ∧ y ⬝ᵥ S.rhsQ = c ⬝ᵥ x :=
-  Matrix.exists_dual_eq_of_bddAbove S.matrixQ S.rhsQ c hP (hB.bddAbove_dotProduct c)
 
 /-! ### 2. Row-count-independent Cramer vertex bound -/
 
@@ -432,6 +422,10 @@ private theorem rowEval_sub (d : ℕ) (r : LinearInequality) (x y : Fin d → �
   refine Finset.sum_congr rfl fun j _ => ?_
   simp only [Pi.sub_apply]
   ring
+
+private theorem rowEval_neg (d : ℕ) (r : LinearInequality) (x : Fin d → ℚ) :
+    rowEval d r (-x) = -(rowEval d r x) := by
+  simp only [rowEval, Pi.neg_apply, mul_neg, Finset.sum_neg_distrib]
 
 /-- Truncate every row of `S` to at most `S.numVars` coefficients so `LPFeasibility.khachiyan`
 reads only the `S.numVars` active variables. -/
@@ -828,9 +822,7 @@ private theorem dotProduct_eq_zero_of_tight_ker {S : IntLPSystem} {c x₀ u : Fi
     have hopt' := hopt (x₀ + ε • w) hsat
     rw [dotProduct_add, dotProduct_smul, smul_eq_mul] at hopt'
     linarith [mul_pos hε_pos hpos]
-  have h2 := hle (-u) fun r hr => by
-    simp only [rowEval, Pi.neg_apply, mul_neg, Finset.sum_neg_distrib]
-    rw [← rowEval, hu_tight r hr, neg_zero]
+  have h2 := hle (-u) fun r hr => by rw [rowEval_neg, hu_tight r hr, neg_zero]
   rw [dotProduct_neg] at h2
   linarith [hle u hu_tight]
 
@@ -859,28 +851,39 @@ private theorem ray_satisfies_of_tight_ker {S : IntLPSystem} {c x₀ u : Fin S.n
     rw [rowEval_normalizedRows S i₁ (x₀ + ε • u), normalizedRows_bound_eq S i₁] at hlt
     linarith
 
-/-- Second geometric step (unified for both `lpFeasibleVertex` and `lpMaxVertex`): on a bounded
-system `S`, once every primal row not in `tight` is strictly slack on the optimal face restricted
-to `tight`, the tight rows have trivial kernel. -/
-private theorem ker_eq_bot_of_tight_optimal {S : IntLPSystem} {D : ℚ}
-    (hB : S.HasBoxBound D) {c x₀ : Fin S.numVars → ℚ} {tight : List LinearInequality}
+/-- Second geometric step (unified for both `lpFeasibleVertex` and `lpMaxVertex`): on a line-free
+system `S` (`ker A = 0`), once every primal row not in `tight` is strictly slack on the optimal
+face restricted to `tight`, the tight rows have trivial kernel. -/
+private theorem ker_eq_bot_of_tight_optimal {S : IntLPSystem}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    {c x₀ : Fin S.numVars → ℚ} {tight : List LinearInequality}
     (hx₀ : S.Satisfies x₀) (hopt : ∀ x, S.Satisfies x → c ⬝ᵥ x ≤ c ⬝ᵥ x₀)
     (htight_eq : ∀ r ∈ tight, rowEval S.numVars r x₀ = (r.bound : ℚ))
     (hstrict : ∀ r ∈ normalizedRows S, r ∉ tight → ∀ x, S.Satisfies x → c ⬝ᵥ x = c ⬝ᵥ x₀ →
       (∀ t ∈ tight, rowEval S.numVars t x = (t.bound : ℚ)) →
       rowEval S.numVars r x < (r.bound : ℚ)) :
     ∀ u : Fin S.numVars → ℚ, (∀ t ∈ tight, rowEval S.numVars t u = 0) → u = 0 := by
+  have hmul_nonpos (w : Fin S.numVars → ℚ)
+      (hray : ∀ t : ℚ, 0 ≤ t → S.Satisfies (x₀ + t • w)) (i : Fin S.rows.length) :
+      (S.matrixQ *ᵥ w) i ≤ 0 := by
+    by_contra hpos
+    push Not at hpos
+    set t : ℚ := (S.rhsQ i - (S.matrixQ *ᵥ x₀) i + 1) / (S.matrixQ *ᵥ w) i
+    have hslack : 0 ≤ S.rhsQ i - (S.matrixQ *ᵥ x₀) i := sub_nonneg.mpr (hx₀ i)
+    have ht_pos : 0 < t := div_pos (by linarith) hpos
+    have hsat := hray t ht_pos.le i
+    rw [mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hsat
+    linarith [div_mul_cancel₀ (S.rhsQ i - (S.matrixQ *ᵥ x₀) i + 1) hpos.ne']
   intro u hu
-  have hray := (ray_satisfies_of_tight_ker hx₀ hopt htight_eq hstrict hu).2
-  by_contra hu_ne
-  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hu_ne
-  set t : ℚ := (max D 0 + |x₀ j₀| + 1) / |u j₀|
-  have ht_pos : 0 < t := div_pos (by positivity) (abs_pos.mpr hj₀)
-  have hbd := hB (x₀ + t • u) (hray t ht_pos.le) j₀
-  have htri := abs_add_le (x₀ j₀ + t * u j₀) (-x₀ j₀)
-  simp only [add_neg_cancel_comm, abs_neg, abs_mul, abs_of_pos ht_pos, Pi.add_apply,
-    Pi.smul_apply, smul_eq_mul] at htri hbd
-  linarith [div_mul_cancel₀ (max D 0 + |x₀ j₀| + 1) (abs_ne_zero.mpr hj₀), le_max_left D 0]
+  have hpos := (ray_satisfies_of_tight_ker hx₀ hopt htight_eq hstrict hu).2
+  have hu_neg : ∀ t ∈ tight, rowEval S.numVars t (-u) = 0 := fun t ht => by
+    rw [rowEval_neg, hu t ht, neg_zero]
+  have hneg := (ray_satisfies_of_tight_ker hx₀ hopt htight_eq hstrict hu_neg).2
+  refine hker u (funext fun i => by
+    have hle := hmul_nonpos (-u) hneg i
+    rw [mulVec_neg, Pi.neg_apply] at hle
+    rw [Pi.zero_apply]
+    exact le_antisymm (hmul_nonpos u hpos i) (by linarith))
 
 private theorem rowsToRatTable_entry (d : ℕ) (rows : List LinearInequality)
     {i j : ℕ} (hi : i < rows.length) (hj : j < d) :
@@ -1013,20 +1016,46 @@ private theorem tighten_feasible_spec {S : IntLPSystem}
   rw [rowEval_negRow, negRow_bound, Int.cast_neg] at hge
   linarith
 
-/-- On a nonempty bounded system `S`, `lpFeasibleVertex S` returns `some v` where `v` has length
-`S.numVars` and encodes a vertex of `S`. -/
-theorem lpFeasibleVertex_spec {S : IntLPSystem} {D : ℚ}
-    (hB : S.HasBoxBound D) (hP : ∃ x, S.Satisfies x) :
+/-- Unconditional feasibility and objective preservation of `solveTight S.numVars tight = some v`
+for any system (even containing lines). -/
+private theorem solveTight_satisfies_of_tight_optimal {S : IntLPSystem}
+    {c x₀ : Fin S.numVars → ℚ} {tight : List LinearInequality} {v : List ℚ}
+    (hx₀ : S.Satisfies x₀) (hopt : ∀ x, S.Satisfies x → c ⬝ᵥ x ≤ c ⬝ᵥ x₀)
+    (htight_eq : ∀ r ∈ tight, rowEval S.numVars r x₀ = (r.bound : ℚ))
+    (hstrict : ∀ r ∈ normalizedRows S, r ∉ tight → ∀ x, S.Satisfies x → c ⬝ᵥ x = c ⬝ᵥ x₀ →
+      (∀ t ∈ tight, rowEval S.numVars t x = (t.bound : ℚ)) →
+      rowEval S.numVars r x < (r.bound : ℚ))
+    (hv : solveTight S.numVars tight = some v) :
+    v.length = S.numVars ∧ S.Satisfies (ofList S.numVars v) ∧
+      c ⬝ᵥ ofList S.numVars v = c ⬝ᵥ x₀ := by
+  obtain ⟨hv_len, hw_tight⟩ := (solveTight_spec S.numVars tight).1 v hv
+  set w : Fin S.numVars → ℚ := ofList S.numVars v
+  have hu_tight : ∀ t ∈ tight, rowEval S.numVars t (w - x₀) = 0 := fun t ht => by
+    rw [rowEval_sub, hw_tight t ht, htight_eq t ht, sub_self]
+  obtain ⟨hcu, hray⟩ := ray_satisfies_of_tight_ker hx₀ hopt htight_eq hstrict hu_tight
+  have hw_sat : S.Satisfies w := by
+    have h1 := hray 1 zero_le_one
+    rwa [one_smul, add_sub_cancel] at h1
+  have hcw : c ⬝ᵥ w = c ⬝ᵥ x₀ := by
+    have hsub : c ⬝ᵥ w - c ⬝ᵥ x₀ = 0 := by rwa [← dotProduct_sub]
+    linarith
+  exact ⟨hv_len, hw_sat, hcw⟩
+
+/-- On a nonempty line-free system `S` (`ker A = 0`), `lpFeasibleVertex S` returns `some v` where
+`v` has length `S.numVars` and encodes a vertex of `S`. -/
+theorem lpFeasibleVertex_spec {S : IntLPSystem}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    (hP : ∃ x, S.Satisfies x) :
     ∃ v : List ℚ, lpFeasibleVertex S = some v ∧ v.length = S.numVars ∧
       S.IsVertex (ofList S.numVars v) := by
   have hfeas : normalizedRows S ∈ LPFeasibility := (normalizedRows_mem_LPFeasibility_iff S).mpr hP
   have hkh : LPFeasibility.khachiyan (normalizedRows S) = true :=
     (LPFeasibility.khachiyan_iff _).mpr hfeas
   obtain ⟨x₀, hx₀_sat, htight_sub, htight_eq, hstrict⟩ := tighten_feasible_spec hfeas
-  have hker := ker_eq_bot_of_tight_optimal hB (c := 0) hx₀_sat (fun _ _ => by simp) htight_eq
+  have hker' := ker_eq_bot_of_tight_optimal hker (c := 0) hx₀_sat (fun _ _ => by simp) htight_eq
     (fun r hr hnot x hx _ hxt => hstrict r hr hnot x hx hxt)
   obtain ⟨v, hv, hvlen, hveq, hvis⟩ :=
-    solveTight_eq_some_of_unique hx₀_sat htight_sub htight_eq hker
+    solveTight_eq_some_of_unique hx₀_sat htight_sub htight_eq hker'
   refine ⟨v, ?_, hvlen, hveq.symm ▸ hvis⟩
   simpa only [lpFeasibleVertex, hkh, ↓reduceIte] using hv
 
@@ -1050,25 +1079,43 @@ theorem lpFeasibleVertex_eq_none_iff (S : IntLPSystem) :
           ((LPFeasibility.khachiyan_iff _).mp hq)) hno
     simp [lpFeasibleVertex, hkh]
 
-/-- Unpacking `lpFeasibleVertex S = some v` on a bounded system yields a vertex of `S`. -/
-theorem lpFeasibleVertex_of_eq_some {S : IntLPSystem} {D : ℚ} {v : List ℚ}
-    (hB : S.HasBoxBound D) (hv : lpFeasibleVertex S = some v) :
+/-- Unconditional feasibility of `lpFeasibleVertex S = some v` (holds for every `S : IntLPSystem`,
+even when `S` contains lines). -/
+theorem lpFeasibleVertex_satisfies {S : IntLPSystem} {v : List ℚ}
+    (hv : lpFeasibleVertex S = some v) :
+    v.length = S.numVars ∧ S.Satisfies (ofList S.numVars v) := by
+  have hkh : LPFeasibility.khachiyan (normalizedRows S) = true := by
+    cases hq : LPFeasibility.khachiyan (normalizedRows S)
+    · simp [lpFeasibleVertex, hq] at hv
+    · rfl
+  have hfeas : normalizedRows S ∈ LPFeasibility := (LPFeasibility.khachiyan_iff _).mp hkh
+  simp only [lpFeasibleVertex, hkh, ↓reduceIte] at hv
+  obtain ⟨x₀, hx₀_sat, -, htight_eq, hstrict⟩ := tighten_feasible_spec hfeas
+  obtain ⟨hv_len, hw_sat, -⟩ := solveTight_satisfies_of_tight_optimal (c := 0) hx₀_sat
+    (fun _ _ => by simp) htight_eq (fun r hr hnot x hx _ hxt => hstrict r hr hnot x hx hxt) hv
+  exact ⟨hv_len, hw_sat⟩
+
+/-- Unpacking `lpFeasibleVertex S = some v` on a line-free system yields a vertex of `S`. -/
+theorem lpFeasibleVertex_of_eq_some {S : IntLPSystem} {v : List ℚ}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    (hv : lpFeasibleVertex S = some v) :
     v.length = S.numVars ∧ S.IsVertex (ofList S.numVars v) := by
   have hP : ∃ x, S.Satisfies x :=
     not_not.mp <| mt (lpFeasibleVertex_eq_none_iff S).mpr (by simp [hv])
-  obtain ⟨v', hv', hlen, hvis⟩ := lpFeasibleVertex_spec hB hP
+  obtain ⟨v', hv', hlen, hvis⟩ := lpFeasibleVertex_spec hker hP
   rw [hv] at hv'
   obtain rfl := Option.some.inj hv'
   exact ⟨hlen, hvis⟩
 
-/-- Every coordinate of the vertex returned by `lpFeasibleVertex S` satisfies the
-row-count-independent Cramer bound `d! * M^d`. -/
-theorem lpFeasibleVertex_cramer_bound {S : IntLPSystem} {D : ℚ} {M : ℕ} {v : List ℚ}
-    (hB : S.HasBoxBound D) (hM : S.EntryBound M) (hv : lpFeasibleVertex S = some v)
+/-- Every coordinate of the vertex returned by `lpFeasibleVertex S` on a line-free system satisfies
+the row-count-independent Cramer bound `d! * M^d`. -/
+theorem lpFeasibleVertex_cramer_bound {S : IntLPSystem} {M : ℕ} {v : List ℚ}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    (hM : S.EntryBound M) (hv : lpFeasibleVertex S = some v)
     (j : Fin S.numVars) :
     (v.getD j.val 0).num.natAbs ≤ S.numVars.factorial * M ^ S.numVars ∧
       (v.getD j.val 0).den ≤ S.numVars.factorial * M ^ S.numVars := by
-  simpa only [ofList_apply] using (lpFeasibleVertex_of_eq_some hB hv).2.cramer_bound hM j
+  simpa only [ofList_apply] using (lpFeasibleVertex_of_eq_some hker hv).2.cramer_bound hM j
 
 /-- Tightening witness for primal-dual maximization: given `pdSystem S c ∈ LPFeasibility`, there
 exists an optimal feasible point `x₀` satisfying all tightened rows as equalities while every
@@ -1117,24 +1164,32 @@ private theorem tighten_pdSystem_spec {S : IntLPSystem} {c : List ℤ}
     Int.cast_neg] at hge
   linarith
 
-/-- On a nonempty bounded system `S`, `lpMaxVertex S c` returns `some v` where `v` has length
+private theorem pdSystem_mem_of_bddAbove {S : IntLPSystem} {c : List ℤ}
+    (hP : ∃ x, S.Satisfies x)
+    (hBdd : BddAbove ((objVec S.numVars c ⬝ᵥ ·) '' {x | S.Satisfies x})) :
+    pdSystem S c ∈ LPFeasibility := by
+  obtain ⟨x, y, hx, hy, hyA, hval⟩ :=
+    Matrix.exists_dual_eq_of_bddAbove S.matrixQ S.rhsQ (objVec S.numVars c) hP hBdd
+  exact (pdSystem_mem_LPFeasibility_iff S c).mpr ⟨x, y, hx, hy, hyA, hval.le⟩
+
+/-- On a nonempty line-free system `S` (`ker A = 0`) where `objVec S.numVars c ⬝ᵥ x` is bounded
+above on `{x | S.Satisfies x}`, `lpMaxVertex S c` returns `some v` where `v` has length
 `S.numVars`, encodes a vertex of `S`, and maximizes `objVec S.numVars c ⬝ᵥ x` over `S`. -/
-theorem lpMaxVertex_spec {S : IntLPSystem} {D : ℚ}
-    (hB : S.HasBoxBound D) (hP : ∃ x, S.Satisfies x) (c : List ℤ) :
+theorem lpMaxVertex_spec {S : IntLPSystem}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    (hP : ∃ x, S.Satisfies x) (c : List ℤ)
+    (hBdd : BddAbove ((objVec S.numVars c ⬝ᵥ ·) '' {x | S.Satisfies x})) :
     ∃ v : List ℚ, lpMaxVertex S c = some v ∧ v.length = S.numVars ∧
       S.IsVertex (ofList S.numVars v) ∧
       ∀ x, S.Satisfies x →
         objVec S.numVars c ⬝ᵥ x ≤ objVec S.numVars c ⬝ᵥ ofList S.numVars v := by
-  obtain ⟨x_init, y_init, hx_init, hy_init, hyA_init, hval_init⟩ :=
-    hB.exists_dual_eq hP (objVec S.numVars c)
-  have hpd_feas : pdSystem S c ∈ LPFeasibility := (pdSystem_mem_LPFeasibility_iff S c).mpr
-    ⟨x_init, y_init, hx_init, hy_init, hyA_init, hval_init.le⟩
+  have hpd_feas : pdSystem S c ∈ LPFeasibility := pdSystem_mem_of_bddAbove hP hBdd
   have hkh : LPFeasibility.khachiyan (pdSystem S c) = true :=
     (LPFeasibility.khachiyan_iff _).mpr hpd_feas
   obtain ⟨x₀, hx₀_sat, hopt₀, htight_sub, htight_eq, hstrict⟩ := tighten_pdSystem_spec hpd_feas
-  have hker := ker_eq_bot_of_tight_optimal hB hx₀_sat hopt₀ htight_eq hstrict
+  have hker' := ker_eq_bot_of_tight_optimal hker hx₀_sat hopt₀ htight_eq hstrict
   obtain ⟨v, hv, hvlen, hveq, hvis⟩ :=
-    solveTight_eq_some_of_unique hx₀_sat htight_sub htight_eq hker
+    solveTight_eq_some_of_unique hx₀_sat htight_sub htight_eq hker'
   refine ⟨v, ?_, hvlen, hveq.symm ▸ hvis, fun x hx => hveq.symm ▸ hopt₀ x hx⟩
   simpa only [lpMaxVertex, hkh, ↓reduceIte] using hv
 
@@ -1145,10 +1200,7 @@ theorem lpMaxVertex_eq_none_iff (S : IntLPSystem) (c : List ℤ) :
       ¬((∃ x, S.Satisfies x) ∧ BddAbove ((objVec S.numVars c ⬝ᵥ ·) '' {x | S.Satisfies x})) := by
   constructor
   · rintro hnone ⟨hP, hBdd⟩
-    obtain ⟨x_init, y_init, hx_init, hy_init, hyA_init, hval_init⟩ :=
-      Matrix.exists_dual_eq_of_bddAbove S.matrixQ S.rhsQ (objVec S.numVars c) hP hBdd
-    have hpd_feas : pdSystem S c ∈ LPFeasibility := (pdSystem_mem_LPFeasibility_iff S c).mpr
-      ⟨x_init, y_init, hx_init, hy_init, hyA_init, hval_init.le⟩
+    have hpd_feas : pdSystem S c ∈ LPFeasibility := pdSystem_mem_of_bddAbove hP hBdd
     have hkh : LPFeasibility.khachiyan (pdSystem S c) = true :=
       (LPFeasibility.khachiyan_iff _).mpr hpd_feas
     simp only [lpMaxVertex, hkh, ↓reduceIte] at hnone
@@ -1166,25 +1218,27 @@ theorem lpMaxVertex_eq_none_iff (S : IntLPSystem) (c : List ℤ) :
         exact Matrix.dotProduct_le_dotProduct_of_mulVec_le hx' hy hyA
     simp [lpMaxVertex, hkh]
 
-/-- Unpacking `lpMaxVertex S c = some v` on a bounded system yields an optimal vertex of `S`. -/
-theorem lpMaxVertex_of_eq_some {S : IntLPSystem} {D : ℚ} {c : List ℤ} {v : List ℚ}
-    (hB : S.HasBoxBound D) (hv : lpMaxVertex S c = some v) :
+/-- Unpacking `lpMaxVertex S c = some v` on a line-free system yields an optimal vertex of `S`. -/
+theorem lpMaxVertex_of_eq_some {S : IntLPSystem} {c : List ℤ} {v : List ℚ}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    (hv : lpMaxVertex S c = some v) :
     v.length = S.numVars ∧ S.IsVertex (ofList S.numVars v) ∧
       ∀ x, S.Satisfies x →
         objVec S.numVars c ⬝ᵥ x ≤ objVec S.numVars c ⬝ᵥ ofList S.numVars v := by
-  have hP : ∃ x, S.Satisfies x :=
-    not_not.mp <| mt (fun hno => (lpMaxVertex_eq_none_iff S c).mpr fun h => hno h.1) (by simp [hv])
-  obtain ⟨v', hv', hlen, hvis, hopt⟩ := lpMaxVertex_spec hB hP c
+  obtain ⟨hP, hBdd⟩ :=
+    not_not.mp <| mt (lpMaxVertex_eq_none_iff S c).mpr (by simp [hv])
+  obtain ⟨v', hv', hlen, hvis, hopt⟩ := lpMaxVertex_spec hker hP c hBdd
   rw [hv] at hv'
   obtain rfl := Option.some.inj hv'
   exact ⟨hlen, hvis, hopt⟩
 
-/-- Unconditional optimality of `lpMaxVertex S c = some v` stated via Mathlib's `IsGreatest`
-(holds for every `S : IntLPSystem`, even when `S` is unbounded). -/
+/-- Unconditional feasibility and optimality of `lpMaxVertex S c = some v` (holds for every
+`S : IntLPSystem`, even when `S` is unbounded or contains lines). -/
 theorem lpMaxVertex_isGreatest {S : IntLPSystem} {c : List ℤ} {v : List ℚ}
     (hv : lpMaxVertex S c = some v) :
-    IsGreatest ((objVec S.numVars c ⬝ᵥ ·) '' {x | S.Satisfies x})
-      (objVec S.numVars c ⬝ᵥ ofList S.numVars v) := by
+    v.length = S.numVars ∧ S.Satisfies (ofList S.numVars v) ∧
+      IsGreatest ((objVec S.numVars c ⬝ᵥ ·) '' {x | S.Satisfies x})
+        (objVec S.numVars c ⬝ᵥ ofList S.numVars v) := by
   have hkh : LPFeasibility.khachiyan (pdSystem S c) = true := by
     cases hq : LPFeasibility.khachiyan (pdSystem S c)
     · simp [lpMaxVertex, hq] at hv
@@ -1192,29 +1246,20 @@ theorem lpMaxVertex_isGreatest {S : IntLPSystem} {c : List ℤ} {v : List ℚ}
   have hpd_feas : pdSystem S c ∈ LPFeasibility := (LPFeasibility.khachiyan_iff _).mp hkh
   simp only [lpMaxVertex, hkh, ↓reduceIte] at hv
   obtain ⟨x₀, hx₀_sat, hopt₀, -, htight_eq, hstrict⟩ := tighten_pdSystem_spec hpd_feas
-  have hw_tight := ((solveTight_spec S.numVars _).1 v hv).2
-  set w : Fin S.numVars → ℚ := ofList S.numVars v
-  have hu_tight : ∀ t ∈ tightenRows (pdSystem S c) (normalizedRows S),
-      rowEval S.numVars t (w - x₀) = 0 := fun t ht => by
-    rw [rowEval_sub, hw_tight t ht, htight_eq t ht, sub_self]
-  obtain ⟨hcu, hray⟩ := ray_satisfies_of_tight_ker hx₀_sat hopt₀ htight_eq hstrict hu_tight
-  have hw_sat : S.Satisfies w := by
-    have h1 := hray 1 zero_le_one
-    rwa [one_smul, add_sub_cancel] at h1
-  have hcw : objVec S.numVars c ⬝ᵥ w = objVec S.numVars c ⬝ᵥ x₀ := by
-    have hsub : objVec S.numVars c ⬝ᵥ w - objVec S.numVars c ⬝ᵥ x₀ = 0 := by
-      rwa [← dotProduct_sub]
-    linarith
-  exact ⟨⟨w, hw_sat, rfl⟩, Set.forall_mem_image.mpr fun x hx => hcw.symm ▸ hopt₀ x hx⟩
+  obtain ⟨hv_len, hw_sat, hcw⟩ :=
+    solveTight_satisfies_of_tight_optimal hx₀_sat hopt₀ htight_eq hstrict hv
+  exact ⟨hv_len, hw_sat, ⟨⟨ofList S.numVars v, hw_sat, rfl⟩,
+    Set.forall_mem_image.mpr fun x hx => hcw.symm ▸ hopt₀ x hx⟩⟩
 
-/-- Every coordinate of the optimal vertex returned by `lpMaxVertex S c` satisfies the
-row-count-independent Cramer bound `d! * M^d`. -/
-theorem lpMaxVertex_cramer_bound {S : IntLPSystem} {D : ℚ} {M : ℕ} {c : List ℤ} {v : List ℚ}
-    (hB : S.HasBoxBound D) (hM : S.EntryBound M) (hv : lpMaxVertex S c = some v)
+/-- Every coordinate of the optimal vertex returned by `lpMaxVertex S c` on a line-free system
+satisfies the row-count-independent Cramer bound `d! * M^d`. -/
+theorem lpMaxVertex_cramer_bound {S : IntLPSystem} {M : ℕ} {c : List ℤ} {v : List ℚ}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    (hM : S.EntryBound M) (hv : lpMaxVertex S c = some v)
     (j : Fin S.numVars) :
     (v.getD j.val 0).num.natAbs ≤ S.numVars.factorial * M ^ S.numVars ∧
       (v.getD j.val 0).den ≤ S.numVars.factorial * M ^ S.numVars := by
-  simpa only [ofList_apply] using (lpMaxVertex_of_eq_some hB hv).2.1.cramer_bound hM j
+  simpa only [ofList_apply] using (lpMaxVertex_of_eq_some hker hv).2.1.cramer_bound hM j
 
 /-! ### 5. Multi-tape Turing machine polynomial-time certificates -/
 
@@ -1355,15 +1400,15 @@ private example :
 
 /-- On the 0-variable feasible system `0 ≤ 2`, `lpFeasibleVertex` returns `some []`. -/
 private example : lpFeasibleVertex ⟨0, [⟨[], 2⟩]⟩ = some [] := by
-  have hB : (⟨0, [⟨[], 2⟩]⟩ : IntLPSystem).HasBoxBound 0 :=
-    fun _ _ j => Fin.elim0 j
+  have hker : ∀ u : Fin 0 → ℚ, (⟨0, [⟨[], 2⟩]⟩ : IntLPSystem).matrixQ *ᵥ u = 0 → u = 0 :=
+    fun _ _ => Subsingleton.elim _ _
   have hP : ∃ x, (⟨0, [⟨[], 2⟩]⟩ : IntLPSystem).Satisfies x := by
     refine ⟨Fin.elim0, ?_⟩
     rw [IntLPSystem.satisfies_iff]
     intro i
     fin_cases i
     simp
-  obtain ⟨v, hv, hlen, -⟩ := lpFeasibleVertex_spec hB hP
+  obtain ⟨v, hv, hlen, -⟩ := lpFeasibleVertex_spec hker hP
   cases v with
   | nil => exact hv
   | cons _ _ => simp at hlen
@@ -1375,24 +1420,55 @@ private example : lpMaxVertex ⟨0, [⟨[], -1⟩]⟩ [] = none := by
   have h0 := (IntLPSystem.satisfies_iff _ x).mp hx ⟨0, by simp⟩
   norm_num at h0
 
-/-- On the unbounded 1D ray `x ≤ 3` with objective `x`, `lpMaxVertex` achieves the exact maximum
-`3` unconditionally via `lpMaxVertex_eq_none_iff` and `lpMaxVertex_isGreatest`. -/
-private example :
-    ∃ v, lpMaxVertex ⟨1, [⟨[1], 3⟩]⟩ [1] = some v ∧ objVec 1 [1] ⬝ᵥ ofList 1 v = 3 := by
+/-- On the unbounded line-free 1D ray `x ≤ 3` with objective `x`, `lpMaxVertex_spec` yields the
+exact vertex `[3]` directly without box bounds. -/
+private example : lpMaxVertex ⟨1, [⟨[1], 3⟩]⟩ [1] = some [3] := by
   let S : IntLPSystem := ⟨1, [⟨[1], 3⟩]⟩
   have hsat (x : Fin 1 → ℚ) : S.Satisfies x ↔ x 0 ≤ 3 := by
     simp [IntLPSystem.satisfies_iff, S]
-  have hne : lpMaxVertex S [1] ≠ none := by
-    rw [ne_eq, lpMaxVertex_eq_none_iff, not_not]
-    refine ⟨⟨![3], (hsat _).mpr le_rfl⟩, ⟨3, ?_⟩⟩
+  have hker : ∀ u : Fin 1 → ℚ, S.matrixQ *ᵥ u = 0 → u = 0 := fun u hu => by
+    have h0 := congrFun hu 0
+    simp only [mulVec, dotProduct, Fin.sum_univ_one, IntLPSystem.matrixQ_apply, S,
+      Pi.zero_apply] at h0
+    ext j
+    fin_cases j
+    simpa using h0
+  have hBdd : BddAbove ((objVec 1 [1] ⬝ᵥ ·) '' {x | S.Satisfies x}) := ⟨3, by
     rintro _ ⟨x, hx, rfl⟩
-    simpa [dotProduct, objVec] using (hsat x).mp hx
-  obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hne
-  have hg := lpMaxVertex_isGreatest hv
-  obtain ⟨x, hx, hx_eq⟩ := hg.1
-  exact ⟨v, hv, le_antisymm
-    (hx_eq ▸ by simpa [dotProduct, objVec] using (hsat x).mp hx)
-    (by simpa [dotProduct, objVec] using hg.2 ⟨![3], (hsat _).mpr le_rfl, rfl⟩)⟩
+    simpa [dotProduct, objVec] using (hsat x).mp hx⟩
+  obtain ⟨v, hv, hlen, hvis, hopt⟩ := lpMaxVertex_spec hker ⟨![3], (hsat _).mpr le_rfl⟩ [1] hBdd
+  rcases v with _ | ⟨a, _ | ⟨_, _⟩⟩ <;> simp [S] at hlen
+  have hle : a ≤ 3 := by simpa [ofList_apply] using (hsat (ofList 1 [a])).mp hvis.satisfies
+  have hge : 3 ≤ a := by
+    simpa [dotProduct, objVec, ofList_apply] using hopt ![3] ((hsat _).mpr le_rfl)
+  rw [hv, show a = 3 by linarith]
+
+/-- On the line-containing 2D half-space `x₀ ≤ 3` (which has no vertices), `lpFeasibleVertex` and
+`lpMaxVertex` both return unconditionally feasible outputs attaining the maximum `3`. -/
+private example :
+    let S : IntLPSystem := ⟨2, [⟨[1, 0], 3⟩]⟩
+    (∃ v, lpFeasibleVertex S = some v ∧ v.length = 2 ∧ S.Satisfies (ofList 2 v)) ∧
+      (∃ v, lpMaxVertex S [1, 0] = some v ∧ v.length = 2 ∧ S.Satisfies (ofList 2 v) ∧
+        objVec 2 [1, 0] ⬝ᵥ ofList 2 v = 3) := by
+  intro S
+  have hsat (x : Fin 2 → ℚ) : S.Satisfies x ↔ x 0 ≤ 3 := by
+    simp [IntLPSystem.satisfies_iff, Fin.sum_univ_two, S]
+  have hP : ∃ x, S.Satisfies x := ⟨![3, 0], (hsat _).mpr le_rfl⟩
+  have hneF : lpFeasibleVertex S ≠ none := by
+    rwa [ne_eq, lpFeasibleVertex_eq_none_iff, not_not]
+  obtain ⟨vf, hvf⟩ := Option.ne_none_iff_exists'.mp hneF
+  obtain ⟨hvf_len, hvf_sat⟩ := lpFeasibleVertex_satisfies hvf
+  have hneM : lpMaxVertex S [1, 0] ≠ none := by
+    rw [ne_eq, lpMaxVertex_eq_none_iff, not_not]
+    refine ⟨hP, ⟨3, ?_⟩⟩
+    rintro _ ⟨x, hx, rfl⟩
+    simpa [dotProduct, objVec, S, Fin.sum_univ_two] using (hsat x).mp hx
+  obtain ⟨vm, hvm⟩ := Option.ne_none_iff_exists'.mp hneM
+  obtain ⟨hvm_len, hvm_sat, hg⟩ := lpMaxVertex_isGreatest hvm
+  refine ⟨⟨vf, hvf, hvf_len, hvf_sat⟩, ⟨vm, hvm, hvm_len, hvm_sat, le_antisymm ?_ ?_⟩⟩
+  · simpa [dotProduct, objVec, S, Fin.sum_univ_two] using (hsat (ofList 2 vm)).mp hvm_sat
+  · have hge := hg.2 ⟨![3, 0], (hsat _).mpr le_rfl, rfl⟩
+    simpa [dotProduct, objVec, S, Fin.sum_univ_two] using hge
 
 /-- On the 2D polytope `0 ≤ x, 0 ≤ y, x + 2y ≤ 4, 2x + y ≤ 4` with objective `x + y`,
 `lpMaxVertex` returns the exact non-integral rational vertex `[4 / 3, 4 / 3]` attaining maximum
@@ -1413,7 +1489,7 @@ private example :
       Option.getD_some, Int.cast_neg, Int.cast_one, Int.cast_zero, Int.cast_ofNat,
       neg_mul, one_mul, zero_mul, add_zero, zero_add, Fin.forall_fin_zero, and_true]
     constructor <;> rintro ⟨h1, h2, h3, h4⟩ <;> exact ⟨by linarith, by linarith, h3, h4⟩
-  have hB : S.HasBoxBound 4 := fun x hx j => by
+  have hB : S.HasBoxBound 4 := (IntLPSystem.hasBoxBound_iff S 4).mpr fun x hx j => by
     obtain ⟨h0, h1, h2, h3⟩ := (hsat_iff x).mp hx
     fin_cases j
     · change |x 0| ≤ 4
@@ -1422,8 +1498,9 @@ private example :
     · change |x 1| ≤ 4
       rw [abs_of_nonneg h1]
       linarith
+  have hP : ∃ x, S.Satisfies x := ⟨![0, 0], (hsat_iff _).mpr (by norm_num)⟩
   obtain ⟨v, hv, hlen, hvis, hopt⟩ :=
-    lpMaxVertex_spec hB ⟨![0, 0], (hsat_iff _).mpr (by norm_num)⟩ [1, 1]
+    lpMaxVertex_spec (hB.mulVec_eq_zero hP) hP [1, 1] (hB.bddAbove_dotProduct _)
   have hlen2 : v.length = 2 := hlen
   obtain ⟨a, b, rfl⟩ : ∃ a b, v = [a, b] := by
     rcases v with _ | ⟨a, _ | ⟨b, _ | ⟨_, _⟩⟩⟩ <;> simp at hlen2
