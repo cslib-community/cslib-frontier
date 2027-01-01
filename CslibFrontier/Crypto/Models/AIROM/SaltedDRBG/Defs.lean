@@ -48,7 +48,7 @@ open Cslib.Probability Cslib.ProbOracleComp
   H (a, st)
 
 /-- Iterate `saltedDrbgStep` for `L` blocks from state `st`, returning `(st_L, outs)`. -/
-@[expose] public def saltedDrbg {K S Out : Type}
+@[expose] public noncomputable def saltedDrbg {K S Out : Type}
     (H : K × S → S × Out) (a : K) : (L : ℕ) → S → S × (Fin L → Out)
   | 0, st => (st, Fin.elim0)
   | L + 1, st =>

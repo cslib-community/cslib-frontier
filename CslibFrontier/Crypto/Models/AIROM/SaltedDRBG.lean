@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDRBG.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedDRBG.Engine
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
@@ -64,10 +65,6 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
-
-private theorem log_two_lt_one : Real.log 2 < 1 :=
-  (Real.log_lt_iff_lt_exp two_pos).mpr
-    (by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)])
 
 /-! ### Main `BF-ROM` and `AI-ROM` Forward-Security Bounds -/
 
@@ -159,23 +156,6 @@ private theorem saltedDrbg_zero_games_eq {K S Out : Type}
     funext fun outs => by rw [show outs = Fin.elim0 from Subsingleton.elim _ _]]
   exact (PMF.bind_const _ _).symm
 
-private theorem empty_bfrom_eq_uniform {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (O₀ : BitFixingOracle D R 0) :
-    O₀.toPMF = uniformOracle D R := by
-  classical
-  have he : O₀.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O₀.card_le)
-  ext H
-  have hcyl := O₀.toPMF_cylinder_toReal (J := Finset.univ) (by simp [he]) H
-  rw [show {H' : D → R | ∀ x ∈ Finset.univ, H' x = H x} = {H} from
-      Set.ext fun H' => ⟨fun h => funext fun x => h x (Finset.mem_univ x),
-        fun h x _ => congrFun (Set.mem_singleton_iff.mp h) x⟩,
-    PMF.toOuterMeasure_apply_singleton, Finset.card_univ, one_div] at hcyl
-  have hrhs : (uniformOracle D R H).toReal = ((Fintype.card R : ℝ) ^ Fintype.card D)⁻¹ := by
-    rw [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fun,
-      Nat.cast_pow]
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-    (hcyl.trans hrhs.symm)
-
 private theorem airom_saltedDrbg_le_sqrt_pos {K S Out : Type}
     [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype S] [Nonempty S] [DecidableEq S]
@@ -234,7 +214,7 @@ private theorem airom_saltedDrbg_le_sqrt_pos {K S Out : Type}
     nlinarith
   have ht3 : 2 * Real.log 2 * ((S_adv : ℝ) + slack) * ((L + T : ℕ) : ℝ) / (P : ℝ) ≤
       2 * Real.sqrt (a * b) := by
-    have := log_two_lt_one
+    have := Real.log_two_lt_one
     have := Real.log_nonneg (show (1 : ℝ) ≤ 2 by norm_num)
     rw [show 2 * Real.log 2 * ((S_adv : ℝ) + slack) * ((L + T : ℕ) : ℝ) / (P : ℝ) =
       2 * Real.log 2 * (b / P) by ring, ← hbx]
@@ -283,7 +263,7 @@ public theorem airom_saltedDrbg_le_sqrt {K S Out : Type}
     have hgame (exp : _ → ProbOracleComp (fun _ : K × S => S × Out) Bool) :
         airomGame exp A = bfromGame O₀ exp (A.online σ₀) := by
       unfold airomGame bfromGame evalAgainstOracle
-      rw [empty_bfrom_eq_uniform O₀]
+      rw [O₀.toPMF_of_fixed_eq_empty rfl]
       exact congrArg ((uniformOracle (K × S) (S × Out)).bind ·) (funext fun H => by
         rw [show A.preprocess H = σ₀ from Subsingleton.elim _ _])
     have hbf := bfrom_saltedDrbg_le O₀ (A.online σ₀) (hA.online_bounded σ₀)
@@ -525,7 +505,7 @@ public theorem salted_vs_unsalted_drbg_separation :
     linarith
   · intro A hA
     have h := airom_saltedDrbg_le (P := 2048) (slack := 4) A hA (by norm_num) (by norm_num)
-    have hlog := log_two_lt_one
+    have hlog := Real.log_two_lt_one
     have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
       rw [Real.rpow_neg zero_le_two]
       norm_num
@@ -562,15 +542,20 @@ private example :
   norm_num at h
   exact h
 
-private example
-    (A : ∀ n, AIROMAdversary (Unit × BitString n) (BitString n × Bool) 0
-      (Unit × BitString n × (Fin 1 → Bool)) Bool)
-    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded 0) :
-    Negligible (fun n => Game.advantage (saltedDrbgRealGame 1 (A n))
-      (saltedDrbgIdealGame 1 (A n))) :=
+private example :
+    Negligible (fun n => Game.advantage
+      (saltedDrbgRealGame 1
+        ({ preprocess := fun _ _ => false, online := fun _ _ => pure true } :
+          AIROMAdversary (Unit × BitString n) (BitString n × Bool) 0
+            (Unit × BitString n × (Fin 1 → Bool)) Bool))
+      (saltedDrbgIdealGame 1
+        ({ preprocess := fun _ _ => false, online := fun _ _ => pure true } :
+          AIROMAdversary (Unit × BitString n) (BitString n × Bool) 0
+            (Unit × BitString n × (Fin 1 → Bool)) Bool))) :=
   negligible_airom_saltedDrbg (.const 1) (.const 0)
     (Filter.Eventually.of_forall fun _ => by simp)
     (Filter.Eventually.of_forall fun n => by rw [BitString.card])
-    A hA
+    _ (Filter.Eventually.of_forall fun _ =>
+      AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
 
 end Cslib.Crypto.AIROM
