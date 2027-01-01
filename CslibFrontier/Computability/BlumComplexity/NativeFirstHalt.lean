@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.BlumComplexity.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.TM2.Computable
 
 /-!
