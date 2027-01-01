@@ -164,6 +164,16 @@ theorem glue_fin_right {u : AnySchema α} (hu : u.IsLeNegOmega) (a c : List α) 
     glue u a (ofSchema (.fin c)) = glue u (a ++ c) nil := by
   rcases u with (b | _) | s | _ <;> first | exact hu.elim | simp [glue]
 
+/-- With an empty left context and a finite right context, `glue` is concatenation. -/
+@[simp]
+theorem glue_nil_fin (a b : List α) : glue nil a (ofSchema (.fin b)) = ofSchema (.fin (a ++ b)) :=
+  by simp [glue]
+
+/-- With a finite left context and an empty right context, `glue` is concatenation. -/
+@[simp]
+theorem glue_fin_nil (b a : List α) : glue (ofSchema (.fin b)) a nil = ofSchema (.fin (b ++ a)) :=
+  by simp [glue]
+
 /-- Regrouping a finite middle part to the left context. -/
 theorem glue_append_left {u v : AnySchema α} (hu : u.IsLeNegOmega) (hv : v.IsLeOmega)
     (a b : List α) : glue u (a ++ b) v = glue (glue u a nil) b v := by
@@ -441,14 +451,6 @@ private theorem fin_eq_of_mem_outputs {M : Set (AnySchema α)} (hK : γ.IsCorrec
   by_contra hne
   exact Set.disjoint_left.mp (hK _ ha _ hb hne) hoa hob
 
-@[simp]
-theorem glue_nil_fin (a b : List α) : glue nil a (ofSchema (.fin b)) = ofSchema (.fin (a ++ b)) :=
-  by simp [glue]
-
-@[simp]
-theorem glue_fin_nil (b a : List α) : glue (ofSchema (.fin b)) a nil = ofSchema (.fin (b ++ a)) :=
-  by simp [glue]
-
 /-! ### Theorem 4.3 -/
 
 /-- The context conditions of the proof of [JurgensenKonstantinidis1997, Theorem 4.3]: left
@@ -593,7 +595,7 @@ synchronous with delay `n + n`. The source assumes a P-channel; the proof uses o
 `𝒫₁` and `𝒫₃` of the part of `γ` on `𝓘(X^{≤ω})`. -/
 theorem HasSynchronizingPairsOn.isUniformlySynchronousOn [Inhabited α]
     {U V M : Set (AnySchema α)} {K : Set (List α)} {n : ℕ}
-    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty)
+    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.toChannel.EmptyToEmpty)
     (hMl : ∀ z ∈ U, ∀ a b, glue z a nil ∈ M → WordSchema.fin b ∈ finMessages K →
       glue z (a ++ b) nil ∈ M)
     (hMr : ∀ z ∈ V, ∀ a b, glue nil b z ∈ M → WordSchema.fin a ∈ finMessages K →
@@ -606,7 +608,7 @@ theorem HasSynchronizingPairsOn.isUniformlySynchronousOn [Inhabited α]
   have hl₁ : (L.take n).length = n := by simp [hL]
   have hl₂ : (L.drop n).length = n := by simp [hL]
   rw [← List.take_append_drop n L, List.flatten_append] at hw' ⊢
-  obtain ⟨x, y, rfl, hA⟩ := Channel.exists_isAdmissibleFor_pair h₁ h₃.toChannel
+  obtain ⟨x, y, rfl, hA⟩ := Channel.exists_isAdmissibleFor_pair h₁ h₃
     (mem_outputs_toChannel.mpr hw')
   obtain ⟨z₁, hz₁U, z₂, hz₂V, hz₁, hz₂, hz, hA'⟩ := (h _ _ hl₁ hl₂ hK₁ hK₂ x y hA).2 _ _
     ⟨_, hK₁, rfl⟩ ⟨_, hK₂, rfl⟩ hA u hu v hv huv
@@ -615,6 +617,7 @@ theorem HasSynchronizingPairsOn.isUniformlySynchronousOn [Inhabited α]
 
 /-! ### Theorem 4.3 for `η = ≤-ω` -/
 
+/-- Left-infinite-or-finite and finite contexts form a context pair. -/
 theorem isContextPair_leNegOmega : IsContextPair (leNegOmegaSchemata : Set (AnySchema α))
     finSchemata where
   subset_left := fun _ h => h
@@ -706,8 +709,8 @@ theorem IsUniformlySynchronousLeNegOmega.hasSynchronizingPairsLeNegOmega [Inhabi
 uses only properties `𝒫₁` and `𝒫₃` of the part of `γ` on `𝓘(X^{≤ω})` and that `K` does not
 contain the empty word. -/
 theorem HasSynchronizingPairsLeNegOmega.isUniformlySynchronousLeNegOmega [Inhabited α]
-    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty) {K : Set (List α)}
-    (hK : [] ∉ K) {n : ℕ} (h : γ.HasSynchronizingPairsLeNegOmega K n) :
+    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.toChannel.EmptyToEmpty)
+    {K : Set (List α)} (hK : [] ∉ K) {n : ℕ} (h : γ.HasSynchronizingPairsLeNegOmega K n) :
     γ.IsUniformlySynchronousLeNegOmega K (n + n) :=
   HasSynchronizingPairsOn.isUniformlySynchronousOn h₁ h₃
     (fun _ hz => glue_mem_leNegOmegaMessages hK hz)
@@ -720,8 +723,8 @@ if and only if, for some `n`, every pair `(x, y)` with `(x)(y)` `γ`-admissible 
 `w₁, w₂ ∈ S(Kⁿ)`, is `(γ, ≤-ω)`-synchronizing. The source assumes that `γ` is a P-channel; the
 proof uses only properties `𝒫₁` and `𝒫₃` of the part of `γ` on `𝓘(X^{≤ω})`. -/
 theorem exists_isUniformlySynchronousLeNegOmega_iff [Inhabited α]
-    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty) {K : Set (List α)}
-    (hK₀ : [] ∉ K) (hK : γ.IsCorrectingOn (leNegOmegaMessages K)) :
+    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.toChannel.EmptyToEmpty)
+    {K : Set (List α)} (hK₀ : [] ∉ K) (hK : γ.IsCorrectingOn (leNegOmegaMessages K)) :
     (∃ n, γ.IsUniformlySynchronousLeNegOmega K n) ↔ ∃ n, γ.HasSynchronizingPairsLeNegOmega K n :=
   ⟨fun ⟨n, h⟩ => ⟨n, h.hasSynchronizingPairsLeNegOmega hK⟩,
     fun ⟨n, h⟩ => ⟨n + n, h.isUniformlySynchronousLeNegOmega h₁ h₃ hK₀⟩⟩
@@ -799,8 +802,8 @@ private theorem glue_mem_leZetaMessages_right [Inhabited α] {K : Set (List α)}
 only properties `𝒫₁` and `𝒫₃` of the part of `γ` on `𝓘(X^{≤ω})` and that `K` does not contain
 the empty word. Unlike (a) ⇒ (b), this direction does not regroup the factors. -/
 theorem HasSynchronizingPairsLeZeta.isUniformlySynchronousLeZeta [Inhabited α]
-    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty) {K : Set (List α)}
-    (hK : [] ∉ K) {n : ℕ} (h : γ.HasSynchronizingPairsLeZeta K n) :
+    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.toChannel.EmptyToEmpty)
+    {K : Set (List α)} (hK : [] ∉ K) {n : ℕ} (h : γ.HasSynchronizingPairsLeZeta K n) :
     γ.IsUniformlySynchronousLeZeta K (n + n) :=
   HasSynchronizingPairsOn.isUniformlySynchronousOn h₁ h₃
     (fun _ hz a b hm hb => by
@@ -810,6 +813,7 @@ theorem HasSynchronizingPairsLeZeta.isUniformlySynchronousLeZeta [Inhabited α]
 
 /-! ### Theorem 4.3 for `η = ≤ζ`, (a) ⇒ (b), for stationary length-preserving channels -/
 
+/-- Left-infinite-or-finite and right-infinite-or-finite contexts form a context pair. -/
 theorem isContextPair_leZeta :
     IsContextPair (leNegOmegaSchemata : Set (AnySchema α)) leOmegaSchemata where
   subset_left := fun _ h => h
@@ -884,8 +888,9 @@ pair `(x, y)` with `(x)(y)` `γ`-admissible for `(w₁)(w₂)`, `w₁, w₂ ∈ 
 `(γ, ≤ζ)`-correcting code; this version replaces the P-channel by the three conditions on `γ`,
 which make the source's regrouping valid for bi-infinite words (`regroupsRight_leZeta`), and uses
 of the code only that different messages in `S(K^{≤ζ})` have disjoint output sets up to `∼`.
-A P-channel need not preserve the lengths of finite words (insertion and deletion channels do
-not), so this is a restricted case of the source's statement. -/
+A P-channel need not be stationary (Definition 3.3 does not ask for it) and need not preserve the
+lengths of finite words (insertion and deletion channels do not), so this is a restricted case of
+the source's statement. -/
 theorem IsUniformlySynchronousLeZeta.hasSynchronizingPairs_of_length_eq [Inhabited α]
     (hst : γ.IsStationary) (h₀ : γ.PreservesFiniteness)
     (hlen : ∀ a b : List α, ofSchema (.fin a) ∈ γ.outputs (ofSchema (.fin b)) →
@@ -898,14 +903,15 @@ theorem IsUniformlySynchronousLeZeta.hasSynchronizingPairs_of_length_eq [Inhabit
     (fun _ h => .inl (.inl ⟨_, .inl h, rfl⟩)) hK h
 
 /-- A restricted case of [JurgensenKonstantinidis1997, Theorem 4.3], `η = ≤ζ`: only for
-stationary channels with `𝒫₀`, `𝒫₁` (of the part on `𝓘(X^{≤ω})`) and `𝒫₃` whose outputs on
+stationary channels with `𝒫₀`, `𝒫₁` and `𝒫₃` (of the part on `𝓘(X^{≤ω})`) whose outputs on
 finite words have the length of the input, and codes with `[] ∉ K` whose different messages in
-`S(K^{≤ζ})` have disjoint output sets up to `∼`. The length condition is not implied by a
-P-channel (it rules out insertion and deletion channels), so this is a restricted case of the
-source's statement. -/
+`S(K^{≤ζ})` have disjoint output sets up to `∼`. Neither stationarity nor the length condition
+is implied by a P-channel (Definition 3.3 does not ask for stationarity, and the length condition
+rules out insertion and deletion channels), so this is a restricted case of the source's
+statement. -/
 theorem exists_isUniformlySynchronousLeZeta_iff_of_length_eq [Inhabited α]
     (hst : γ.IsStationary) (h₀ : γ.PreservesFiniteness)
-    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.EmptyToEmpty)
+    (h₁ : γ.toChannel.HasAdmissibleFactorizations) (h₃ : γ.toChannel.EmptyToEmpty)
     (hlen : ∀ a b : List α, ofSchema (.fin a) ∈ γ.outputs (ofSchema (.fin b)) →
       a.length = b.length)
     {K : Set (List α)} (hK₀ : [] ∉ K) (hK : γ.IsCorrectingOn (leZetaMessages K)) :

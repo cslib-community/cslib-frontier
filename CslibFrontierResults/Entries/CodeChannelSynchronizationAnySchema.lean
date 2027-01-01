@@ -20,8 +20,9 @@ register_result "channel-all-schemata-synchronization" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions 4.2, 4.3 (generic; spelled out for η = ≤−ω, ≤ζ) and Theorem 4.3 \
-        (η = ≤−ω; η = ≤ζ: (b) ⇒ (a), and (a) ⇒ (b) for stationary length-preserving channels)",
+      theorem := "Definitions 4.2, 4.3 (generic; Definition 4.2 and statement (b) of Theorem 4.3 \
+        spelled out for η = ≤−ω, ≤ζ) and Theorem 4.3 (η = ≤−ω; η = ≤ζ: (b) ⇒ (a), and (a) ⇒ (b) \
+        for stationary length-preserving channels)",
       locator := "Section 2, pp. 516–518 (concatenation); Section 3, p. 523 (Definition 3.2, \
         𝒫₁, 𝒫₃) and p. 525 (η-messages); Section 4, pp. 535–537" }
   ]
@@ -58,7 +59,8 @@ register_result "channel-all-schemata-synchronization" where
     ≤−ω and η = ≤ζ, the cases of Theorem 4.3 treated here. The received word u w' v \
     and the input z₁ w z₂ must be defined, so by the table of p. 516 the left contexts are in \
     X^{≤−ω} ∩ X^{≤η} and the right ones in X^{≤ω} ∩ X^{≤η}; z₁ w and w z₂ range over S(K^{≤η}) \
-    and u w' v, z₁ w z₂ over S(K^η) (for ω: S(K^{≤ω}) and S(K^ω)). The concatenation u a v is \
+    and z₁ w z₂ over S(K^η) (for ω: S(K^{≤ω}) and S(K^ω)), and the received word u w' v is an \
+    output of γ on such a message, in ⟨S(K^η)⟩_γ. The concatenation u a v is \
     AnySchema.glue, which agrees with AnySchema.append₃; middle parts w', x, y are finite words, \
     as they are under 𝒫₀; Definition 3.2 for (u)(w')(v) asks for all five blocks at the times at \
     which the whole word is received, with the times of the whole words as printed \
@@ -68,7 +70,7 @@ register_result "channel-all-schemata-synchronization" where
     proofs follow the source's, as in channel-synchronization-le-omega, through a generic version \
     for contexts that contain the finite words and are closed under concatenation with finite \
     words (FullChannel.IsContextPair). (b) with delay n gives (a) with delay 2n (the source's \
-    bound) for any channel with 𝒫₁ (of its part on 𝓘(X^{≤ω})) and 𝒫₃, when [] ∉ K (K ⊆ X⁺ in the \
+    bound) for any channel whose part on 𝓘(X^{≤ω}) has 𝒫₁ and 𝒫₃, when [] ∉ K (K ⊆ X⁺ in the \
     source) and the messages are closed under prepending and appending finite messages; this \
     holds for η = ≤−ω and η = ≤ζ. (a) with n gives (b) with n when different messages have \
     disjoint output sets up to ∼ (as for (γ, η)-correcting codes) and the step of the proof that \

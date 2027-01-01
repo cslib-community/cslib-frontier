@@ -44,6 +44,8 @@ register_result "channel-all-schemata-bounded-correcting" where
     Cslib.Language.FullChannel.isLeOmegaCorrecting_noiseless_iff,
     Cslib.Language.FullChannel.isLeNegOmegaCorrecting_noiseless_iff,
     Cslib.Language.FullChannel.isLeZetaCorrecting_noiseless_iff,
+    Cslib.Language.FullChannel.isLeOmegaDetecting_noiseless_iff,
+    Cslib.Language.FullChannel.isLeNegOmegaDetecting_noiseless_iff,
     Cslib.Language.FullChannel.isLeZetaDetecting_noiseless_iff
   ]
   review := .recorded

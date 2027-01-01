@@ -340,6 +340,7 @@ theorem isLeOmegaCorrecting_noiseless_iff [Inhabited α] {K : Set (List α)} :
     (noiseless α).IsLeOmegaCorrecting K ↔ IsOmegaCode K :=
   and_iff_left (isCorrectingOn_noiseless _)
 
+/-- For the noiseless channel, the `(γ, ≤ω)`-detecting codes are the ω-codes. -/
 theorem isLeOmegaDetecting_noiseless_iff [Inhabited α] {K : Set (List α)} :
     (noiseless α).IsLeOmegaDetecting K ↔ IsOmegaCode K :=
   and_iff_left (isDetectingOn_noiseless _)
@@ -349,6 +350,7 @@ theorem isLeNegOmegaCorrecting_noiseless_iff [Inhabited α] {K : Set (List α)} 
     (noiseless α).IsLeNegOmegaCorrecting K ↔ IsNegOmegaCode K :=
   and_iff_left (isCorrectingOn_noiseless _)
 
+/-- For the noiseless channel, the `(γ, ≤-ω)`-detecting codes are the (−ω)-codes. -/
 theorem isLeNegOmegaDetecting_noiseless_iff [Inhabited α] {K : Set (List α)} :
     (noiseless α).IsLeNegOmegaDetecting K ↔ IsNegOmegaCode K :=
   and_iff_left (isDetectingOn_noiseless _)
@@ -358,6 +360,7 @@ theorem isLeZetaCorrecting_noiseless_iff [Inhabited α] {K : Set (List α)} :
     (noiseless α).IsLeZetaCorrecting K ↔ IsZetaCode K :=
   and_iff_left (isCorrectingOn_noiseless _)
 
+/-- For the noiseless channel, the `(γ, ≤ζ)`-detecting codes are the ζ-codes. -/
 theorem isLeZetaDetecting_noiseless_iff [Inhabited α] {K : Set (List α)} :
     (noiseless α).IsLeZetaDetecting K ↔ IsZetaCode K :=
   and_iff_left (isDetectingOn_noiseless _)
