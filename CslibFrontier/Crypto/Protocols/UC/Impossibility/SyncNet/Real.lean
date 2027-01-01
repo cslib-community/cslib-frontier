@@ -139,6 +139,39 @@ private theorem mergeSt_update_loc {n : ℕ} {S : Type} {active i : Fin n} (hi :
       Function.update (mergeSt active stReal loc) i v := by
   simp [mergeSt, Function.update_comm (Ne.symm hi)]
 
+private abbrev updDelReal {n : ℕ} {S : Type} (active dst : Fin n)
+    (sR : Fin n → Option S) (d' : S) : Fin n → Option S :=
+  if dst = active then Function.update sR active (some d') else sR
+
+private abbrev updDelLoc {n : ℕ} {S : Type} (active dst : Fin n)
+    (l : Fin n → Option S) (d' : S) : Fin n → Option S :=
+  if dst = active then l else Function.update l dst (some d')
+
+private theorem mergeSt_deliver {n : ℕ} {S : Type} (active dst : Fin n)
+    (sR l : Fin n → Option S) (v : Option S) :
+    mergeSt active (if dst = active then Function.update sR active v else sR)
+      (if dst = active then l else Function.update l dst v) =
+    Function.update (mergeSt active sR l) dst v := by
+  by_cases hd : dst = active
+  · subst hd
+    simp [mergeSt_update_real]
+  · simp [hd, mergeSt_update_loc]
+
+private theorem ite_deliver_loc_active {n : ℕ} {S : Type} (active dst : Fin n)
+    (l : Fin n → Option S) (v : Option S) :
+    (if dst = active then l else Function.update l dst v) active = l active := by
+  by_cases hd : dst = active
+  · simp [hd]
+  · simp [hd, Function.update_of_ne (Ne.symm hd)]
+
+private theorem ite_deliver_update_real {n : ℕ} {S : Type} (active dst : Fin n)
+    (sR : Fin n → Option S) (v w : Option S) :
+    Function.update (if dst = active then Function.update sR active v else sR) active w =
+      Function.update sR active w := by
+  by_cases hd : dst = active
+  · simp [hd]
+  · simp [hd]
+
 private def directFromComp {n : ℕ} {W S Msg : Type}
     (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (sc : SyncNetScenario n W)
     (st₀ : Fin n → Option S) : ProbComp Bool := do
@@ -365,125 +398,46 @@ private theorem runFrom_runHonestInputs {n : ℕ} {W S Msg α : Type}
       simp only [ProbComp.eval_bind, PMF.bind_bind]
       exact congrArg (PMF.bind _) (funext fun _ => ih _)
 
-private theorem runFrom_runForgeSched_deliver_self {n : ℕ} {W S Msg α : Type}
-    (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active src : Fin n) (m : Msg)
-    (rest : List (Fin n × Fin n))
-    (k : (Fin n → Option S) → ProbOracleComp
+private theorem runFrom_deliverForgeStep {n : ℕ} {W S Msg β α : Type}
+    (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active src dst : Fin n) (m : Msg)
+    (f : (Fin n → Option S) → ProbOracleComp
+      (execSpec n (SyncNetIn W) (SyncNetOut n W)
+        (RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
+        (RoutedNetR (SyncNetOut n W) (Option Msg))) β)
+    (k : β → ProbOracleComp
       (execSpec n (SyncNetIn W) (SyncNetOut n W)
         (RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
         (RoutedNetR (SyncNetOut n W) (Option Msg))) α)
-    (stReal loc : Fin n → Option S)
-    (ih : ∀ sR l, Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
-        (runForgeSched P κ active rest l >>= k) (plainSt P κ sR)) =
-      (runDirectSched P κ rest (mergeSt active sR l)).eval.bind fun st' =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k (Function.update st' active (l active)))
-          (plainSt P κ (Function.update sR active (st' active))))) :
+    (stReal loc1 : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
-        ((do
+        ((if dst = active then do
             let _ ← queryAdv (.inr (.deliver src active m))
-            runForgeSched P κ active rest loc) >>= k)
+            f loc1
+          else
+            match loc1 dst with
+            | none => f loc1
+            | some d => do
+              let d' ← ProbOracleComp.sample (P.recv κ dst src m d)
+              f (Function.update loc1 dst (some d'))) >>= k)
         (plainSt P κ stReal)) =
-      (match stReal active with
-        | none => runDirectSched P κ rest (mergeSt active stReal loc)
-        | some d => do
-          let d' ← P.recv κ active src m d
-          runDirectSched P κ rest
-            (Function.update (mergeSt active stReal loc) active (some d'))).eval.bind fun st' =>
+      match mergeSt active stReal loc1 dst with
+      | none =>
         Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k (Function.update st' active (loc active)))
-          (plainSt P κ (Function.update stReal active (st' active)))) := by
-  simp only [bind_assoc]
-  rw [runFrom_plain_deliver]
-  cases stReal active with
-  | none => exact ih stReal loc
-  | some d =>
-    simp only [ProbComp.eval_bind, PMF.bind_bind]
-    exact congrArg (PMF.bind _) (funext fun d' => by
-      simpa only [mergeSt_update_real, Function.update_idem, Function.update_self] using
-        ih (Function.update stReal active (some d')) loc)
-
-private theorem runFrom_runForgeSched_deliver_ne {n : ℕ} {W S Msg α : Type}
-    (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) {active dst : Fin n} (hd : dst ≠ active)
-    (src : Fin n) (m : Msg) (d : S) (rest : List (Fin n × Fin n))
-    (k : (Fin n → Option S) → ProbOracleComp
-      (execSpec n (SyncNetIn W) (SyncNetOut n W)
-        (RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-        (RoutedNetR (SyncNetOut n W) (Option Msg))) α)
-    (stReal loc : Fin n → Option S)
-    (ih : ∀ sR l, Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
-        (runForgeSched P κ active rest l >>= k) (plainSt P κ sR)) =
-      (runDirectSched P κ rest (mergeSt active sR l)).eval.bind fun st' =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k (Function.update st' active (l active)))
-          (plainSt P κ (Function.update sR active (st' active))))) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
-        ((do
-            let d' ← ProbOracleComp.sample (P.recv κ dst src m d)
-            runForgeSched P κ active rest (Function.update loc dst (some d'))) >>= k)
-        (plainSt P κ stReal)) =
-      (do
-          let d' ← P.recv κ dst src m d
-          runDirectSched P κ rest
-            (Function.update (mergeSt active stReal loc) dst (some d'))).eval.bind fun st' =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k (Function.update st' active (loc active)))
-          (plainSt P κ (Function.update stReal active (st' active)))) := by
-  rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
-  simp only [ProbComp.eval_bind, PMF.bind_bind]
-  exact congrArg (PMF.bind _) (funext fun d' => by
-    simpa only [mergeSt_update_loc hd, Function.update_of_ne (Ne.symm hd)] using
-      ih stReal (Function.update loc dst (some d')))
-
-private theorem runFrom_runForgeSched_active {n : ℕ} {W S Msg α : Type}
-    (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active dst : Fin n)
-    (rest : List (Fin n × Fin n))
-    (k : (Fin n → Option S) → ProbOracleComp
-      (execSpec n (SyncNetIn W) (SyncNetOut n W)
-        (RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-        (RoutedNetR (SyncNetOut n W) (Option Msg))) α)
-    (stReal loc : Fin n → Option S)
-    (ih : ∀ sR l, Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
-        (runForgeSched P κ active rest l >>= k) (plainSt P κ sR)) =
-      (runDirectSched P κ rest (mergeSt active sR l)).eval.bind fun st' =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k (Function.update st' active (l active)))
-          (plainSt P κ (Function.update sR active (st' active))))) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
-        (runForgeSched P κ active ((active, dst) :: rest) loc >>= k) (plainSt P κ stReal)) =
-      (runDirectSched P κ ((active, dst) :: rest) (mergeSt active stReal loc)).eval.bind
-        fun st' =>
+          (f loc1 >>= k) (plainSt P κ stReal))
+      | some d =>
+        (P.recv κ dst src m d).eval.bind fun d' =>
           Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k (Function.update st' active (loc active)))
-            (plainSt P κ (Function.update stReal active (st' active)))) := by
-  simp only [runForgeSched, runDirectSched, ↓reduceIte, mergeSt_self, bind_assoc]
-  rw [runFrom_plain_step]
-  cases stReal active with
-  | none => exact ih stReal loc
-  | some s =>
-    simp only [ProbComp.eval_bind, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_)
-    cases m? with
-    | none =>
-      simpa only [mergeSt_update_real, Function.update_idem] using
-        ih (Function.update stReal active (some s')) loc
-    | some m =>
-      by_cases hd : dst = active
-      · subst hd
-        simpa only [↓reduceIte, mergeSt_update_real, Function.update_idem,
-          mergeSt_self, Function.update_self] using
-          runFrom_runForgeSched_deliver_self P κ dst dst m rest k
-            (Function.update stReal dst (some s')) loc ih
-      · dsimp only
-        rw [ite_eq_right hd, ← mergeSt_update_real, mergeSt_ne hd]
-        cases loc dst with
-        | none =>
-          simpa only [mergeSt_update_real, Function.update_idem] using
-            ih (Function.update stReal active (some s')) loc
-        | some d =>
-          simpa only [mergeSt_update_real, Function.update_idem] using
-            runFrom_runForgeSched_deliver_ne P κ hd active m d rest k
-              (Function.update stReal active (some s')) loc ih
+            (f (if dst = active then loc1 else Function.update loc1 dst (some d')) >>= k)
+            (plainSt P κ
+              (if dst = active then Function.update stReal active (some d') else stReal))) := by
+  by_cases hd : dst = active
+  · subst hd
+    simp only [↓reduceIte, mergeSt_self, bind_assoc]
+    rw [runFrom_plain_deliver]
+  · simp only [hd, ↓reduceIte, mergeSt_ne hd]
+    cases loc1 dst with
+    | none => rfl
+    | some d => rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
 
 private theorem runFrom_runForgeSched {n : ℕ} {W S Msg α : Type}
     (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active : Fin n)
@@ -501,16 +455,36 @@ private theorem runFrom_runForgeSched {n : ℕ} {W S Msg α : Type}
           (plainSt P κ (Function.update stReal active (st' active)))) := by
   induction sched generalizing stReal loc with
   | nil =>
-    simp only [runForgeSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-    rw [show Function.update (mergeSt active stReal loc) active (loc active) = loc by
-        simp [mergeSt],
-      show Function.update stReal active (mergeSt active stReal loc active) = stReal by
-        simp [mergeSt]]
+    simp only [runForgeSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
+      mergeSt, Function.update_idem, Function.update_self, Function.update_eq_self]
   | cons p rest ih =>
     rcases p with ⟨src, dst⟩
     by_cases hs : src = active
     · subst hs
-      exact runFrom_runForgeSched_active P κ src dst rest k stReal loc ih
+      simp only [runForgeSched, runDirectSched, ↓reduceIte, mergeSt_self, bind_assoc]
+      rw [runFrom_plain_step]
+      cases stReal src with
+      | none => exact ih stReal loc
+      | some s =>
+        simp only [ProbComp.eval_bind, PMF.bind_bind]
+        refine congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_)
+        have h0 := ih (Function.update stReal src (some s')) loc
+        simp only [mergeSt_update_real, Function.update_idem] at h0
+        cases m? with
+        | none => exact h0
+        | some m =>
+          refine (runFrom_deliverForgeStep P κ src src dst m
+            (runForgeSched P κ src rest) k (Function.update stReal src (some s')) loc).trans ?_
+          rw [← mergeSt_update_real]
+          cases mergeSt src (Function.update stReal src (some s')) loc dst with
+          | none => simpa only [mergeSt_update_real] using h0
+          | some d =>
+            simp only [ProbComp.eval_bind, PMF.bind_bind]
+            exact congrArg (PMF.bind _) (funext fun d' => by
+              have h := ih (updDelReal src dst (Function.update stReal src (some s')) d')
+                (updDelLoc src dst loc d')
+              simp_rw [mergeSt_deliver, ite_deliver_loc_active, ite_deliver_update_real] at h
+              simpa only [updDelReal, updDelLoc, Function.update_idem] using h)
     · simp only [runForgeSched, runDirectSched, hs, ↓reduceIte, mergeSt_ne hs]
       cases loc src with
       | none => exact ih stReal loc
@@ -518,35 +492,24 @@ private theorem runFrom_runForgeSched {n : ℕ} {W S Msg α : Type}
         rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
         simp only [ProbComp.eval_bind, PMF.bind_bind]
         refine congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_)
+        have h0 := ih stReal (Function.update loc src (some s'))
+        simp only [mergeSt_update_loc hs, Function.update_of_ne (Ne.symm hs)] at h0
         cases m? with
-        | none =>
-          simpa only [mergeSt_update_loc hs, Function.update_of_ne (Ne.symm hs)] using
-            ih stReal (Function.update loc src (some s'))
+        | none => exact h0
         | some m =>
-          by_cases hd : dst = active
-          · subst hd
-            simp only [↓reduceIte, bind_assoc]
-            rw [runFrom_plain_deliver, Function.update_of_ne (Ne.symm hs), mergeSt_self]
-            cases stReal dst with
-            | none =>
-              simpa only [mergeSt_update_loc hs, Function.update_of_ne (Ne.symm hs)] using
-                ih stReal (Function.update loc src (some s'))
-            | some d =>
-              simp only [ProbComp.eval_bind, PMF.bind_bind]
-              exact congrArg (PMF.bind _) (funext fun d' => by
-                simpa only [mergeSt_update_real, mergeSt_update_loc hs, Function.update_idem,
-                  Function.update_of_ne (Ne.symm hs), Function.update_comm hs] using
-                  ih (Function.update stReal dst (some d')) (Function.update loc src (some s')))
-          · dsimp only
-            rw [ite_eq_right hd, ← mergeSt_update_loc hs, mergeSt_ne hd]
-            cases Function.update loc src (some s') dst with
-            | none =>
-              simpa only [mergeSt_update_loc hs, Function.update_of_ne (Ne.symm hs)] using
-                ih stReal (Function.update loc src (some s'))
-            | some d =>
-              simpa only [mergeSt_update_loc hs, Function.update_of_ne (Ne.symm hs)] using
-                runFrom_runForgeSched_deliver_ne P κ hd src m d rest k
-                  stReal (Function.update loc src (some s')) ih
+          refine (runFrom_deliverForgeStep P κ active src dst m (runForgeSched P κ active rest)
+            k stReal (Function.update loc src (some s'))).trans ?_
+          rw [← mergeSt_update_loc hs]
+          cases mergeSt active stReal (Function.update loc src (some s')) dst with
+          | none => simpa only [mergeSt_update_loc hs] using h0
+          | some d =>
+            simp only [ProbComp.eval_bind, PMF.bind_bind]
+            exact congrArg (PMF.bind _) (funext fun d' => by
+              simpa only [mergeSt_deliver, ite_deliver_loc_active, ite_deliver_update_real,
+                updDelReal, updDelLoc, mergeSt_update_loc hs,
+                Function.update_of_ne (Ne.symm hs)] using
+                ih (updDelReal active dst stReal d')
+                  (updDelLoc active dst (Function.update loc src (some s')) d'))
 
 private theorem runFrom_runForgeInputs {n : ℕ} {W S Msg α : Type}
     (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active : Fin n)

@@ -151,7 +151,7 @@ public theorem advantage_mitmEnv_subst_eq_mul {n rounds : ℕ} {W S Msg : Type}
       P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ) := by
   rw [advantage,
     eval_exec_fSyncNet_mitmEnv_subst_eq_pure_false P sender target scA scB pkt1 Sim κ z
-      hne htB hpredB hnoA hnoB,
+      htB hpredB hnoA hnoB,
     Game.advantage_pure_false, succProbability_exec_real_mitmEnv P hne]
 
 /-- Exact two-session MITM PKI-equivocation advantage at `C = empty` equals

@@ -360,7 +360,7 @@ public theorem eval_exec_fSyncNet_mitmEnv_subst_eq_pure_false {n rounds : ℕ} {
       (SyncNetBackQ n W) (SyncNetBackR W)
       (RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
       (RoutedNetR (SyncNetOut n W) (Option Msg)))
-    (κ : ℕ) (z : List Bool) (_hne : sender ≠ target) (htB : (scB κ).target = target)
+    (κ : ℕ) (z : List Bool) (htB : (scB κ).target = target)
     (hpredB : (scB κ).pred = hasDeliveredPkt pkt1)
     (hnoA : ∀ q ∈ (scA κ).inputs, q.1 = sender →
       match q.2 with | .sendRound _ pkts => pkt1 ∉ pkts | _ => True)

@@ -455,39 +455,18 @@ public theorem isExtQueryBounded_honestEnv {n : ℕ} {W : Type} (Msg : Type)
         ProbOracleComp.isCostBounded_query_bind (n := 0) fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
-private theorem extQB_runForgeSched_active {n : ℕ} {W S Msg : Type}
-    (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active dst : Fin n)
-    (rest : List (Fin n × Fin n)) (loc : Fin n → Option S)
-    (ih : ∀ l, ProbOracleComp.IsQueryBounded (runForgeSched P κ active rest l) (2 * rest.length)) :
-    ProbOracleComp.IsQueryBounded
-      (do
-        let r ← queryAdv (n := n) (In := SyncNetIn W) (Out := SyncNetOut n W)
-          (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-          (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg)) (.inr (.step active dst))
-        match r with
-        | .inr (some m) =>
-          if dst = active then do
-            let _ ← queryAdv (.inr (.deliver active active m))
-            runForgeSched P κ active rest loc
-          else
-            match loc dst with
-            | none => runForgeSched P κ active rest loc
-            | some d => do
-              let d' ← ProbOracleComp.sample (P.recv κ dst active m d)
-              runForgeSched P κ active rest (Function.update loc dst (some d'))
-        | _ => runForgeSched P κ active rest loc)
-      (2 * rest.length + 2) := by
-  refine (ProbOracleComp.isCostBounded_query_bind (n := 2 * rest.length + 1) ?_).mono (by omega)
-  rintro (_ | (_ | m))
-  · exact (ih loc).mono (by omega)
-  · exact (ih loc).mono (by omega)
-  · by_cases hd : dst = active
-    · simp only [hd, ↓reduceIte]
-      exact ProbOracleComp.isCostBounded_query_bind (n := 2 * rest.length) fun _ => ih loc
-    · simp only [hd, ↓reduceIte]
-      cases loc dst with
-      | none => exact (ih loc).mono (by omega)
-      | some d => exact (ProbOracleComp.isCostBounded_sample_bind fun d' => ih _).mono (by omega)
+private theorem qb_queryAdv {n : ℕ} {W Msg : Type}
+    (q : RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg)) :
+    OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncNetIn W) (Out := SyncNetOut n W)
+      (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
+      (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg)) q) 1 :=
+  OracleComp.IsCostBounded.query _
+
+private theorem qb_queryParty {n : ℕ} {W Msg : Type} (i : Fin n) (x : SyncNetIn W) :
+    OracleComp.IsQueryBounded (queryParty (n := n) (In := SyncNetIn W) (Out := SyncNetOut n W)
+      (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
+      (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg)) i x) 1 :=
+  OracleComp.IsCostBounded.query _
 
 private theorem extQB_runForgeSched {n : ℕ} {W S Msg : Type} (P : PlainSyncNetProtocol n W S Msg)
     (κ : ℕ) (active : Fin n) (sched : List (Fin n × Fin n)) (loc : Fin n → Option S) :
@@ -499,7 +478,19 @@ private theorem extQB_runForgeSched {n : ℕ} {W S Msg : Type} (P : PlainSyncNet
     dsimp only [runForgeSched, List.length_cons]
     by_cases hs : src = active
     · simp only [hs, ↓reduceIte]
-      exact (extQB_runForgeSched_active P κ active dst rest loc ih).mono (by omega)
+      refine (ProbOracleComp.isCostBounded_query_bind (n := 2 * rest.length + 1) ?_).mono
+        (by omega)
+      rintro (_ | (_ | m))
+      · exact (ih loc).mono (by omega)
+      · exact (ih loc).mono (by omega)
+      · by_cases hd : dst = active
+        · simp only [hd, ↓reduceIte]
+          exact ProbOracleComp.isCostBounded_query_bind (n := 2 * rest.length) fun _ => ih loc
+        · simp only [hd, ↓reduceIte]
+          cases loc dst with
+          | none => exact (ih loc).mono (by omega)
+          | some d =>
+            exact (ProbOracleComp.isCostBounded_sample_bind fun d' => ih _).mono (by omega)
     · simp only [hs, ↓reduceIte]
       cases loc src with
       | none => exact (ih loc).mono (by omega)
@@ -573,98 +564,6 @@ public theorem isExtQueryBounded_mitmEnv {n : ℕ} {W S Msg : Type}
   (extQB_runForgeSession P κ sender (scA κ)).bind fun _ =>
     (extQB_runForgeSession P κ target (scB κ)).bind_pure
 
-private theorem totalQB_runForgeSched_active {n : ℕ} {W S Msg : Type}
-    (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active dst : Fin n) {tStep : ℕ}
-    (hR : ∀ d s m st, (P.recv κ d s m st).IsQueryBounded tStep)
-    (rest : List (Fin n × Fin n)) (loc : Fin n → Option S)
-    (ih : ∀ l, OracleComp.IsQueryBounded (runForgeSched P κ active rest l)
-      (2 * rest.length * (tStep + 1))) :
-    OracleComp.IsQueryBounded
-      (do
-        let r ← queryAdv (n := n) (In := SyncNetIn W) (Out := SyncNetOut n W)
-          (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-          (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg)) (.inr (.step active dst))
-        match r with
-        | .inr (some m) =>
-          if dst = active then do
-            let _ ← queryAdv (.inr (.deliver active active m))
-            runForgeSched P κ active rest loc
-          else
-            match loc dst with
-            | none => runForgeSched P κ active rest loc
-            | some d => do
-              let d' ← ProbOracleComp.sample (P.recv κ dst active m d)
-              runForgeSched P κ active rest (Function.update loc dst (some d'))
-        | _ => runForgeSched P κ active rest loc)
-      (2 * (tStep + 1) + 2 * rest.length * (tStep + 1)) := by
-  have hq : OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncNetIn W) (Out := SyncNetOut n W)
-      (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-      (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg)) (.inr (.step active dst))) 1 :=
-    OracleComp.IsCostBounded.query _
-  refine (hq.bind (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun r => ?_).mono (by omega)
-  rcases r with _ | (_ | m)
-  · exact (ih loc).mono (Nat.le_add_left _ _)
-  · exact (ih loc).mono (Nat.le_add_left _ _)
-  · by_cases hd : dst = active
-    · simp only [hd, ↓reduceIte]
-      have hq2 : OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncNetIn W)
-          (Out := SyncNetOut n W) (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-          (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg))
-          (.inr (.deliver active active m))) 1 := OracleComp.IsCostBounded.query _
-      exact (hq2.bind fun _ => ih loc).mono (Nat.add_le_add_right (by omega) _)
-    · simp only [hd, ↓reduceIte]
-      cases loc dst with
-      | none => exact (ih loc).mono (Nat.le_add_left _ _)
-      | some d => exact ((Machine.isQueryBounded_sample (hR dst active m d)).bind fun _ =>
-          ih _).mono (Nat.add_le_add_right (Nat.le_succ _) _)
-
-private theorem totalQB_runForgeSched_local {n : ℕ} {W S Msg : Type}
-    (P : PlainSyncNetProtocol n W S Msg) (κ : ℕ) (active src dst : Fin n) {tStep : ℕ}
-    (hS : ∀ s d st, (P.send κ s d st).IsQueryBounded tStep)
-    (hR : ∀ d s m st, (P.recv κ d s m st).IsQueryBounded tStep)
-    (rest : List (Fin n × Fin n)) (loc : Fin n → Option S)
-    (ih : ∀ l, OracleComp.IsQueryBounded (runForgeSched P κ active rest l)
-      (2 * rest.length * (tStep + 1))) :
-    OracleComp.IsQueryBounded
-      (match loc src with
-      | none => runForgeSched P κ active rest loc
-      | some s => do
-        let (m?, s') ← ProbOracleComp.sample (P.send κ src dst s)
-        let loc1 := Function.update loc src (some s')
-        match m? with
-        | none => runForgeSched P κ active rest loc1
-        | some m =>
-          if dst = active then do
-            let _ ← queryAdv (.inr (.deliver src active m))
-            runForgeSched P κ active rest loc1
-          else
-            match loc1 dst with
-            | none => runForgeSched P κ active rest loc1
-            | some d => do
-              let d' ← ProbOracleComp.sample (P.recv κ dst src m d)
-              runForgeSched P κ active rest (Function.update loc1 dst (some d')))
-      (2 * (tStep + 1) + 2 * rest.length * (tStep + 1)) := by
-  cases loc src with
-  | none => exact (ih loc).mono (by omega)
-  | some s =>
-    refine ((Machine.isQueryBounded_sample (hS src dst s)).bind
-      (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun ⟨m?, s'⟩ => ?_).mono (by omega)
-    cases m? with
-    | none => exact (ih _).mono (Nat.le_add_left _ _)
-    | some m =>
-      by_cases hd : dst = active
-      · simp only [hd, ↓reduceIte]
-        have hq : OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncNetIn W)
-            (Out := SyncNetOut n W) (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-            (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg))
-            (.inr (.deliver src active m))) 1 := OracleComp.IsCostBounded.query _
-        exact (hq.bind fun _ => ih _).mono (Nat.add_le_add_right (by omega) _)
-      · simp only [hd, ↓reduceIte]
-        cases Function.update loc src (some s') dst with
-        | none => exact (ih _).mono (Nat.le_add_left _ _)
-        | some d => exact ((Machine.isQueryBounded_sample (hR dst src m d)).bind fun _ =>
-            ih _).mono (Nat.add_le_add_right (Nat.le_succ _) _)
-
 private theorem totalQB_runForgeSched {n : ℕ} {W S Msg : Type} (P : PlainSyncNetProtocol n W S Msg)
     (κ : ℕ) (active : Fin n) {tStep : ℕ}
     (hS : ∀ src dst s, (P.send κ src dst s).IsQueryBounded tStep)
@@ -682,9 +581,38 @@ private theorem totalQB_runForgeSched {n : ℕ} {W S Msg : Type} (P : PlainSyncN
     rw [hmul]
     by_cases hs : src = active
     · simp only [hs, ↓reduceIte]
-      exact totalQB_runForgeSched_active P κ active dst hR rest loc ih
+      refine ((qb_queryAdv (.inr (.step active dst))).bind
+        (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun r => ?_).mono (by omega)
+      rcases r with _ | (_ | m)
+      · exact (ih loc).mono (Nat.le_add_left _ _)
+      · exact (ih loc).mono (Nat.le_add_left _ _)
+      · by_cases hd : dst = active
+        · simp only [hd, ↓reduceIte]
+          exact ((qb_queryAdv (.inr (.deliver active active m))).bind fun _ =>
+            ih loc).mono (Nat.add_le_add_right (by omega) _)
+        · simp only [hd, ↓reduceIte]
+          cases loc dst with
+          | none => exact (ih loc).mono (Nat.le_add_left _ _)
+          | some d => exact ((Machine.isQueryBounded_sample (hR dst active m d)).bind fun _ =>
+              ih _).mono (Nat.add_le_add_right (Nat.le_succ _) _)
     · simp only [hs, ↓reduceIte]
-      exact totalQB_runForgeSched_local P κ active src dst hS hR rest loc ih
+      cases loc src with
+      | none => exact (ih loc).mono (by omega)
+      | some s =>
+        refine ((Machine.isQueryBounded_sample (hS src dst s)).bind
+          (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun ⟨m?, s'⟩ => ?_).mono (by omega)
+        cases m? with
+        | none => exact (ih _).mono (Nat.le_add_left _ _)
+        | some m =>
+          by_cases hd : dst = active
+          · simp only [hd, ↓reduceIte]
+            exact ((qb_queryAdv (.inr (.deliver src active m))).bind fun _ =>
+              ih _).mono (Nat.add_le_add_right (by omega) _)
+          · simp only [hd, ↓reduceIte]
+            cases Function.update loc src (some s') dst with
+            | none => exact (ih _).mono (Nat.le_add_left _ _)
+            | some d => exact ((Machine.isQueryBounded_sample (hR dst src m d)).bind fun _ =>
+                ih _).mono (Nat.add_le_add_right (Nat.le_succ _) _)
 
 private theorem totalQB_runForgeInputs {n : ℕ} {W S Msg : Type} (P : PlainSyncNetProtocol n W S Msg)
     (κ : ℕ) (active : Fin n) {tStep : ℕ}
@@ -700,11 +628,7 @@ private theorem totalQB_runForgeInputs {n : ℕ} {W S Msg : Type} (P : PlainSync
     rw [Nat.add_mul, Nat.one_mul]
     by_cases hi : i = active
     · simp only [hi, ↓reduceIte]
-      have hq : OracleComp.IsQueryBounded (queryParty (n := n) (In := SyncNetIn W)
-          (Out := SyncNetOut n W) (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-          (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg)) active x) 1 :=
-        OracleComp.IsCostBounded.query _
-      exact (hq.bind fun _ => ih loc).mono (by omega)
+      exact ((qb_queryParty active x).bind fun _ => ih loc).mono (by omega)
     · simp only [hi, ↓reduceIte]
       cases loc i with
       | none => exact (ih loc).mono (by omega)
@@ -743,11 +667,7 @@ private theorem totalQB_runForgeSession {n : ℕ} {W S Msg : Type}
               pure (sc.pred out)) (tStep + 1) := fun loc3 => by
     by_cases ht : sc.target = active
     · simp only [ht, ↓reduceIte]
-      have hq : OracleComp.IsQueryBounded (queryParty (n := n) (In := SyncNetIn W)
-          (Out := SyncNetOut n W) (AdvQ := RoutedNetQ n (SyncNetIn W) (PlainSyncNetNetQ n Msg))
-          (AdvR := RoutedNetR (SyncNetOut n W) (Option Msg)) active .readInbox) 1 :=
-        OracleComp.IsCostBounded.query _
-      exact hq.bind_pure.mono (Nat.le_add_left 1 tStep)
+      exact (qb_queryParty (Msg := Msg) active .readInbox).bind_pure.mono (Nat.le_add_left 1 tStep)
     · simp only [ht, ↓reduceIte]
       cases loc3 sc.target with
       | none => exact OracleComp.IsCostBounded.pure _ _

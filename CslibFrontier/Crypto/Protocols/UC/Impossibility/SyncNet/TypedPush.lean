@@ -205,7 +205,7 @@ public theorem not_plainSyncNet_subst_typedPush_indistinguishableWithin_of_lt {R
     eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fSyncNet n rounds W).toProtocol Sim ∅
       (mitmEnv P sender target scA scB) κ z
       (eval_exec_fSyncNet_mitmEnv_subst_eq_pure_false P sender target scA scB pkt1 Sim κ z
-        hne htB hpredB hnoA hnoB) (fuelI κ z)
+        htB hpredB hnoA hnoB) (fuelI κ z)
   rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z⟩) P.toProtocol (dummyAdversary n _ _) fuelR
       (isExtQueryBounded_mitmEnv P sender target scA scB κ z) (Machine.isExtQueryBounded_id _) hfR,
     hid, Game.advantage_pure_false, ucGame, succProbability_exec_real_mitmEnv P hne] at hbd
@@ -350,7 +350,7 @@ public theorem not_plainSyncNet_subst_typedPush_negligible
     eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fSyncNet n rounds W).toProtocol Sim ∅
       (mitmEnv P sender target scA scB) κ []
       (eval_exec_fSyncNet_mitmEnv_subst_eq_pure_false P sender target scA scB pkt1 Sim κ []
-        hne (htB κ) (hpredB κ) (hnoA κ) (hnoB κ)) (fuelI κ [])
+        (htB κ) (hpredB κ) (hnoA κ) (hnoB κ)) (fuelI κ [])
   rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, []⟩) P.toProtocol (dummyAdversary n _ _) fuelR
       (isExtQueryBounded_mitmEnv P sender target scA scB κ []) (Machine.isExtQueryBounded_id _)
       ((ucPullBridgeFuel_mono (hpB κ) le_rfl).trans (hfR κ [])),
