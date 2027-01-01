@@ -808,43 +808,21 @@ private theorem wireBitsLe_mono {Op : Type*} {c : List (Op × List ℕ) × List 
     (h : WireBitsLe c a) (hab : a ≤ b) : WireBitsLe c b :=
   ⟨fun g hg i hi => (h.1 g hg i hi).trans hab, fun i hi => (h.2 i hi).trans hab⟩
 
-private theorem shiftCodeWire_bits (n offset wire bound : ℕ)
-    (h : (encNat wire).length ≤ bound) :
-    (encNat (shiftCodeWire n offset wire)).length ≤ bound + offset := by
-  unfold shiftCodeWire
-  split
-  · omega
-  · induction offset with
-    | zero => simpa using h
-    | succ k ih =>
-      have hsize : (wire + k + 1).size ≤ (wire + k).size + 1 := by
-        refine Nat.size_le.mpr ?_
-        rw [pow_succ]
-        have := Nat.lt_size_self (wire + k)
-        have := Nat.one_le_two_pow (n := (wire + k).size)
-        omega
-      rw [← Nat.add_assoc, length_encNat_eq_size]
-      rw [length_encNat_eq_size] at ih
-      omega
-
 private theorem wireBitsLe_append {Op : Type*} (n : ℕ)
     {c d : List (Op × List ℕ) × List ℕ} {a b : ℕ}
     (hc : WireBitsLe c a) (hd : WireBitsLe d b) :
     WireBitsLe (appendCode n c d) (a + b + codeMass c) := by
-  constructor
-  · intro gate hg wire hw
-    rcases List.mem_append.mp hg with hg | hg
-    · exact (hc.1 gate hg wire hw).trans (by omega)
-    · obtain ⟨g, hmem, rfl⟩ := List.mem_map.mp hg
-      obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
-      exact (shiftCodeWire_bits n _ i b (hd.1 g hmem i hi)).trans
-        (by have := gates_le_codeMass c; omega)
-  · intro wire hw
-    rcases List.mem_append.mp hw with hw | hw
-    · exact (hc.2 wire hw).trans (by omega)
-    · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
-      exact (shiftCodeWire_bits n _ i b (hd.2 i hi)).trans
-        (by have := gates_le_codeMass c; omega)
+  have left := wireBitsLe_mono hc (show a ≤ a + b + codeMass c by omega)
+  have shift (i : ℕ) (hi : (encNat i).length ≤ b) :
+      (encNat (shiftCodeWire n c.1.length i)).length ≤ a + b + codeMass c := by
+    unfold shiftCodeWire
+    split
+    · omega
+    · exact (length_encNat_add_le i _).trans
+        (Nat.add_le_add (hi.trans (Nat.le_add_left _ _)) (gates_le_codeMass c))
+  exact ⟨List.forall_mem_append.2 ⟨left.1, List.forall_mem_map.2 fun g hg =>
+      List.forall_mem_map.2 fun i hi => shift i (hd.1 g hg i hi)⟩,
+    List.forall_mem_append.2 ⟨left.2, List.forall_mem_map.2 fun i hi => shift i (hd.2 i hi)⟩⟩
 
 private theorem compCodeWire_bits {Op : Type*} (n : ℕ)
     {c : List (Op × List ℕ) × List ℕ} {wire a b : ℕ}
@@ -856,11 +834,9 @@ private theorem compCodeWire_bits {Op : Type*} (n : ℕ)
   · rename_i h
     rw [List.getD_eq_getElem _ _ h]
     exact (hc.2 _ (List.getElem_mem h)).trans (by omega)
-  · have hsub : (encNat (wire - c.2.length)).length ≤ b := by
-      refine (?_ : (encNat (wire - c.2.length)).length ≤ (encNat wire).length).trans hi
-      simpa only [length_encNat_eq_size] using Nat.size_le_size (Nat.sub_le wire c.2.length)
-    have hgate := (length_encNat_le_self c.1.length).trans (gates_le_codeMass c)
-    have hsum := length_encNat_add_le_add n c.1.length
+  · have hsub := (length_encNat_mono (Nat.sub_le wire c.2.length)).trans hi
+    have hgate := gates_le_codeMass c
+    have hsum := length_encNat_add_le n c.1.length
     have htotal := length_encNat_add_le_add (n + c.1.length) (wire - c.2.length)
     omega
 
@@ -970,28 +946,14 @@ private theorem computable_intervalRow {Op α : Type} {encOp : Op ↪ List Bool}
   unfold intervalRow
   exact mapWithInput (by polytime) (by fun_prop)
 
-private theorem intervalRow_getD {Op : Type*} (n : ℕ)
-    (op unit : List (Op × List ℕ) × List ℕ)
-    (leaves : List (List (Op × List ℕ) × List ℕ))
-    (rows : List (List (List (Op × List ℕ) × List ℕ))) (start : ℕ)
-    (hs : start ≤ leaves.length) :
-    (intervalRow n op unit leaves rows).getD start unit =
-      if rows.length = 1 then leaves.getD start unit
-      else if start + rows.length ≤ leaves.length then
-        compCode n op (appendCode n
-          ((rows.getD (rows.length / 2) []).getD start unit)
-          ((rows.getD (rows.length - rows.length / 2) []).getD
-            (start + rows.length / 2) unit))
-      else unit := by
-  rw [List.getD_eq_getElem _ _ (by simp [intervalRow]; omega)]
-  simp [intervalRow]
-
+-- An incomplete interval stores the fallback, not the fold of a truncated suffix.
 private theorem intervalTables_getD {Op : Type*} (n : ℕ)
     (op unit : List (Op × List ℕ) × List ℕ)
     (leaves : List (List (Op × List ℕ) × List ℕ))
-    (count len start : ℕ) (hl : len ≤ count) (hs : start + len ≤ leaves.length) :
+    (count len start : ℕ) (hl : len ≤ count) :
     ((intervalTables n op unit leaves count).getD len []).getD start unit =
-      referenceCode n op unit ((leaves.drop start).take len) := by
+      if start + len ≤ leaves.length then referenceCode n op unit ((leaves.drop start).take len)
+      else unit := by
   induction count generalizing len start with
   | zero =>
     obtain rfl : len = 0 := by omega
@@ -1000,19 +962,26 @@ private theorem intervalTables_getD {Op : Type*} (n : ℕ)
     rw [intervalTables, Function.iterate_succ_apply', ← intervalTables]
     by_cases hlt : len ≤ count
     · rw [List.getD_append _ _ _ _ (by rw [length_intervalTables]; omega)]
-      exact ih _ _ hlt hs
+      exact ih _ _ hlt
     · obtain rfl : len = count + 1 := by omega
-      rw [← length_intervalTables n op unit leaves count, List.getD_append_cons_length,
-        intervalRow_getD n op unit leaves _ start (by omega), length_intervalTables]
+      rw [← length_intervalTables n op unit leaves count, List.getD_append_cons_length]
+      by_cases hs : leaves.length < start
+      · rw [List.getD_eq_default _ _ (by simpa [intervalRow] using hs), if_neg (by omega)]
+      rw [intervalRow, List.getD_map_range _ _ (Nat.lt_succ_of_le (not_lt.mp hs)),
+        length_intervalTables]
       by_cases hc : count = 0
       · subst count
-        rw [ite_eq_left rfl, List.take_one_drop_eq_of_lt_length (by omega),
-          List.getD_eq_getElem _ _ (by omega)]
-        simp [referenceCode]
-      · rw [ite_eq_right (by omega), ite_eq_left hs]
+        rw [if_pos rfl]
+        split
+        · rw [List.take_one_drop_eq_of_lt_length (by omega), List.getD_eq_getElem _ _ (by omega)]
+          simp [referenceCode]
+        · exact List.getD_eq_default _ _ (by omega)
+      rw [if_neg (by omega)]
+      by_cases hfit : start + (count + 1) ≤ leaves.length
+      · simp only [if_pos hfit]
         have hh : (count + 1) / 2 ≤ count := by omega
         have hr : count + 1 - (count + 1) / 2 ≤ count := by omega
-        rw [ih _ _ hh (by omega), ih _ _ hr (by omega)]
+        rw [ih _ _ hh, if_pos (by omega), ih _ _ hr, if_pos (by omega)]
         have hlength : ((leaves.drop start).take (count + 1)).length = count + 1 := by
           simp only [List.length_take, List.length_drop]
           omega
@@ -1021,27 +990,7 @@ private theorem intervalTables_getD {Op : Type*} (n : ℕ)
           rw [List.balancedFold_of_two_le (by rw [hlength]; omega), hlength]
         simp only [List.take_take, List.drop_take, List.drop_drop, referenceCode,
           Nat.min_eq_left (by omega : (count + 1) / 2 ≤ count + 1)]
-
-private theorem intervalTables_getD_invalid {Op : Type*} (n : ℕ)
-    (op unit : List (Op × List ℕ) × List ℕ)
-    (leaves : List (List (Op × List ℕ) × List ℕ))
-    (count len start : ℕ) (hl : len ≤ count) (hs : start ≤ leaves.length)
-    (hinvalid : leaves.length < start + len) :
-    ((intervalTables n op unit leaves count).getD len []).getD start unit = unit := by
-  induction count generalizing len start with
-  | zero => omega
-  | succ count ih =>
-    rw [intervalTables, Function.iterate_succ_apply', ← intervalTables]
-    by_cases hlt : len ≤ count
-    · rw [List.getD_append _ _ _ _ (by rw [length_intervalTables]; omega)]
-      exact ih _ _ hlt hs hinvalid
-    · have heq : len = count + 1 := by omega
-      subst len
-      rw [← length_intervalTables n op unit leaves count, List.getD_append_cons_length,
-        intervalRow_getD n op unit leaves _ start hs, length_intervalTables]
-      split
-      · exact List.getD_eq_default _ _ (by omega)
-      · rw [ite_eq_right (by omega)]
+      · simp only [if_neg hfit]
 
 private theorem intervalTables_row_length {Op : Type*} (n : ℕ)
     (op unit : List (Op × List ℕ) × List ℕ)
@@ -1104,13 +1053,10 @@ private theorem intervalTables_entry_bound {Op : Type} (encOp : Op ↪ List Bool
   obtain ⟨len, hlen, rfl⟩ := List.mem_iff_getElem.mp hr
   obtain ⟨start, hstart, rfl⟩ := List.mem_iff_getElem.mp hc
   have hlen' : len ≤ count := by rw [length_intervalTables] at hlen; omega
-  have hrowlen := intervalTables_row_length n op unit leaves count _
-    (List.getElem_mem hlen)
-  have hstart' : start ≤ leaves.length := by omega
-  rw [← List.getD_eq_getElem _ unit hstart, ← List.getD_eq_getElem _ [] hlen]
-  by_cases hvalid : start + len ≤ leaves.length
-  · rw [intervalTables_getD _ _ _ _ _ _ _ hlen' hvalid]
-    by_cases he : (leaves.drop start).take len = []
+  rw [← List.getD_eq_getElem _ unit hstart, ← List.getD_eq_getElem _ [] hlen,
+    intervalTables_getD _ _ _ _ _ _ _ hlen']
+  split
+  · by_cases he : (leaves.drop start).take len = []
     · rw [he]
       simpa only [referenceCode, List.balancedFold_nil] using
         ⟨hunit.1, hunit.2.1.trans hBM, wireBitsLe_mono hunit.2.2 hBW⟩
@@ -1120,8 +1066,7 @@ private theorem intervalTables_entry_bound {Op : Type} (encOp : Op ↪ List Bool
         (fun c hc => hleaves c (List.mem_of_mem_drop (List.mem_of_mem_take hc))) he
       exact ⟨hbt, hbm.trans (Nat.mul_le_mul_right B (by omega)),
         wireBitsLe_mono hbw (Nat.mul_le_mul_right D (by omega))⟩
-  · rw [intervalTables_getD_invalid _ _ _ _ _ _ _ hlen' hstart' (by omega)]
-    exact ⟨hunit.1, hunit.2.1.trans hBM, wireBitsLe_mono hunit.2.2 hBW⟩
+  · exact ⟨hunit.1, hunit.2.1.trans hBM, wireBitsLe_mono hunit.2.2 hBW⟩
 
 private theorem intervalTables_bound {Op : Type} (encOp : Op ↪ List Bool) (n : ℕ)
     (op unit : List (Op × List ℕ) × List ℕ)
@@ -1168,7 +1113,7 @@ theorem balancedCode_eq_balancedFold {Op : Type*} (n : ℕ)
     balancedCode n op unit leaves =
       leaves.balancedFold (fun c d => compCode n op (appendCode n c d)) unit _root_.id := by
   change ((intervalTables n op unit leaves leaves.length).getD leaves.length []).getD 0 unit = _
-  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl (by omega), List.drop_zero, List.take_length]
+  rw [intervalTables_getD _ _ _ _ _ _ _ le_rfl, if_pos (by omega), List.drop_zero, List.take_length]
   rfl
 
 /-- A nonempty balanced code has the gates of its leaves and one operator per join. -/
