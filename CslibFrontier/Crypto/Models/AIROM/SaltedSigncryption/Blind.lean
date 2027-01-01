@@ -7,10 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Planting
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
@@ -28,7 +29,7 @@ uniform function `f : G x SigncryptOp n -> BitString n`:
 * Blind `IND-CCA` to blind null-decryption coupling (`abs_signcryptBlindCca_sub_nullDec_le`) and
   exact equality for signcrypt-only (`IND$-CPA`) adversaries (`signcryptBlindCca_embedCpa_eq`).
 * Blind null-decryption to ideal ephemeral-collision bound `qOps.choose 2 / q`
-  (`signcrypt_blindNullDec_avg_le`) under injectivity of `e |-> e • g`.
+  (`signcrypt_blindNullDec_avg_le`) under injectivity of `e |-> e * g`.
 * Combined blind `IND-CCA` to ideal bound `qOps / 2 ^ n + qOps.choose 2 / q`
   (`signcrypt_blindCca_avg_le`).
 
@@ -39,10 +40,6 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
-
-private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
-    [DecidableEq α] [Fintype β] : Fintype (α → β) :=
-  @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
 
 /-! ### Blind `INT-CTXT` Bound (`qOps / 2 ^ n`) -/
 
@@ -98,7 +95,8 @@ private theorem blindIntCtxtProg_le_tagLoop [DecidableEq G]
         (if won then (1 : ℝ) else 0) +
           Pr[(blindTagIntCtxtLoop (q := q) g H fPad a pkS pkR B r log st).run
             fun x => pure (fTag x)]
-  | 0, _, _, won => by cases won <;> simp [signcryptBlindIntCtxtProg, blindTagIntCtxtLoop]
+  | 0, _, _, false => by simp [signcryptBlindIntCtxtProg, blindTagIntCtxtLoop]
+  | 0, _, _, true => by simp [signcryptBlindIntCtxtProg, blindTagIntCtxtLoop]
   | r' + 1, log, st, true => by
     simp only [↓reduceIte]
     linarith [Probability.PMF.toReal_apply_le_one
@@ -364,7 +362,10 @@ public theorem abs_signcryptBlindCca_sub_nullDec_le [DecidableEq G]
           fun x => pure (H x)] =
         Pr[(signcryptBlindNullDecLoop (q := q) g H a pkS pkR B 0 st).run fun x => pure (f x)] := by
       rw [signcryptBlindCcaProg, signcryptBlindNullDecLoop, run_bind, run_bind, run_sample]
-      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => by cases resp <;> simp))
+      refine congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => ?_))
+      cases resp with
+      | inl _ => simp
+      | inr _ => simp
     rw [heq, sub_self, abs_zero]
     positivity
   | r' + 1, log, st => by
@@ -425,24 +426,19 @@ public theorem signcryptBlindCca_embedCpa_eq [DecidableEq G]
           fun x => pure (f x)]
   | 0, _, _ => by
     rw [signcryptBlindCcaProg, signcryptBlindNullDecLoop, run_bind, run_bind, run_sample]
-    exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => by cases resp <;> simp))
+    refine congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => ?_))
+    cases resp with
+    | inl _ => simp
+    | inr _ => simp
   | r' + 1, log, st => by
     rw [signcryptBlindCcaProg, signcryptBlindNullDecLoop, run_bind, run_bind, run_sample,
       ProbComp.eval_bind, ProbComp.eval_bind]
     refine congrArg (fun ν : PMF Bool => (ν true).toReal)
       (Probability.PMF.bind_congr_on_support _ _ _ fun resp hsup => ?_)
     have of_prob_eq {p1 p2 : ProbComp Bool} (h : Pr[p1] = Pr[p2]) :
-        ProbComp.eval p1 = ProbComp.eval p2 := by
-      have ht : ProbComp.eval p1 true = ProbComp.eval p2 true :=
-        (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp h
-      have hf : ProbComp.eval p1 false = ProbComp.eval p2 false := by
-        have h1 := (ProbComp.eval p1).tsum_coe
-        have h2 := (ProbComp.eval p2).tsum_coe
-        rw [tsum_bool] at h1 h2
-        exact (ENNReal.add_left_inj (PMF.apply_ne_top (ProbComp.eval p1) true)).mp
-          (ht ▸ h1.trans h2.symm)
-      ext b
-      cases b <;> assumption
+        ProbComp.eval p1 = ProbComp.eval p2 :=
+      Probability.PMF.ext_bool
+        ((ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp h)
     cases resp with
     | inr _ => simp
     | inl qry => cases qry with
@@ -457,7 +453,9 @@ public theorem signcryptBlindCca_embedCpa_eq [DecidableEq G]
         simp only [embedSigncryptCpaOnline, run_bind, ProbComp.eval_bind,
           PMF.mem_support_bind_iff] at hsup
         obtain ⟨r0, _, hr0⟩ := hsup
-        cases r0 <;> simp [ProbComp.eval_pure] at hr0
+        cases r0 with
+        | inl _ => simp [ProbComp.eval_pure] at hr0
+        | inr _ => simp [ProbComp.eval_pure] at hr0
 
 omit [AddCommGroup G] in
 private theorem abs_cylinderAcc_used_le [Fintype G] [DecidableEq G]
@@ -508,11 +506,14 @@ private theorem abs_cylinderAcc_pure_bool [Fintype G] [DecidableEq G]
     (J : Finset (G × SigncryptOp n)) (z : G × SigncryptOp n → BitString n) (b : Bool) :
     |cylinderAcc (uniformOracle (G × SigncryptOp n) (BitString n)) J z (pure b) -
       (1 / (2 ^ n : ℝ) ^ J.card) * Pr[pure b]| = 0 := by
-  cases b <;> simp only [cylinderAcc_pure_false, cylinderAcc_pure_true,
-    uniformOracle_cylinder_toReal, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat, one_div, ProbComp.eval_pure, PMF.pure_apply,
-    Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, ENNReal.toReal_one, mul_zero,
-    mul_one, sub_self, abs_zero]
+  cases b with
+  | false =>
+    simp only [cylinderAcc_pure_false, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false,
+      ↓reduceIte, ENNReal.toReal_zero, mul_zero, sub_self, abs_zero]
+  | true =>
+    simp only [cylinderAcc_pure_true, uniformOracle_cylinder_toReal, Fintype.card_fun,
+      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, one_div,
+      ProbComp.eval_pure, PMF.pure_apply_self, ENNReal.toReal_one, mul_one, sub_self, abs_zero]
 
 private theorem abs_cylinderAcc_blindNullDec_sub_ideal_le [Fintype G] [DecidableEq G]
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
@@ -534,7 +535,6 @@ private theorem abs_cylinderAcc_blindNullDec_sub_ideal_le [Fintype G] [Decidable
     | inr b => simpa [run_pure] using (abs_cylinderAcc_pure_bool J z b).le
   | r' + 1, used, st, J, z, hinv => by
     have hqcard : (Fintype.card (ZMod q) : ℝ) = (q : ℝ) := by simp [ZMod.card]
-    have hqpos : (0 : ℝ) < (q : ℝ) := by exact_mod_cast NeZero.pos q
     rw [signcryptBlindNullDecLoop, signcryptCcaIdealLoop, run_bind]
     refine abs_cylinderAcc_sample_sub_le _ J z _ _ _ fun resp => ?_
     cases resp with
@@ -542,7 +542,9 @@ private theorem abs_cylinderAcc_blindNullDec_sub_ideal_le [Fintype G] [Decidable
     | inl qry => cases qry with
       | unsigncrypt _ _ =>
         exact (abs_cylinderAcc_blindNullDec_sub_ideal_le hgen H a pkS pkR B r' used _ J z
-          hinv).trans (by gcongr <;> exact Nat.le_succ r')
+          hinv).trans (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.add_le_add
+            (Nat.mul_le_mul_left _ (Nat.le_succ r')) (Nat.choose_le_choose 2 (Nat.le_succ r'))))
+            (by positivity))
       | signcrypt m st' =>
         let B0 : ℝ := (((used.card + 1) * r' + r'.choose 2 : ℕ) : ℝ) / (q : ℝ)
         rw [cylinderAcc_sample_unif_eq, run_bind, run_sample, ProbComp.probability_bind,
@@ -562,13 +564,13 @@ private theorem abs_cylinderAcc_blindNullDec_sub_ideal_le [Fintype G] [Decidable
           · rw [ite_eq_right he, run_bind, run_sample]
             have hnot (op : SigncryptOp n) : (e • g, op) ∉ J := fun hm =>
               match hinv _ hm with | ⟨e₀, he₀, heq⟩ => he (hgen heq ▸ he₀)
-            have h1J := hnot .pad
-            refine abs_cylinderAcc_query_unif_le (.addLeft m) J z h1J _ _ (B0 := B0) fun pad => ?_
+            refine abs_cylinderAcc_query_unif_le (.addLeft m) J z (hnot .pad) _ _ (B0 := B0)
+              fun pad => ?_
             have h2J : (e • g, SigncryptOp.tag (m + pad)) ∉ insert (e • g, .pad) J := fun hm =>
               (Finset.mem_insert.mp hm).elim (by simp) (hnot _)
-            rw [← Finset.card_insert_of_notMem h1J, run_bind, run_sample]
+            rw [← Finset.card_insert_of_notMem (hnot .pad), run_bind, run_sample]
             refine abs_cylinderAcc_query_unif_le (.refl _) _ _ h2J _ _ (B0 := B0) fun t => ?_
-            simpa [Finset.card_insert_of_notMem h1J, Finset.card_insert_of_notMem h2J,
+            simpa [Finset.card_insert_of_notMem (hnot .pad), Finset.card_insert_of_notMem h2J,
               Finset.card_insert_of_notMem he, B0, div_div, mul_comm (q : ℝ)] using
               abs_cylinderAcc_blindNullDec_sub_ideal_le hgen H a pkS pkR B r' (insert e used)
                 (some (st', .inl ⟨e • g, m + pad, t⟩))
@@ -581,9 +583,10 @@ private theorem abs_cylinderAcc_blindNullDec_sub_ideal_le [Fintype G] [Decidable
                     match hinv _ hm with | ⟨e₀, he₀, heq⟩ => ⟨e₀, Finset.mem_insert_of_mem he₀, heq⟩
         · have hchoose : used.card + ((used.card + 1) * r' + r'.choose 2) =
               used.card * (r' + 1) + (r' + 1).choose 2 := by
-            nlinarith [Nat.choose_succ_succ r' 1, Nat.choose_one_right r']
+            linarith [Nat.choose_succ_succ r' 1, Nat.choose_one_right r']
           simp only [B0, ← hchoose, Nat.cast_add, Nat.cast_mul]
-          field_simp [hqpos.ne', pow_ne_zero n (two_ne_zero : (2 : ℝ) ≠ 0)]
+          field_simp [Nat.cast_ne_zero.mpr (NeZero.ne q),
+            pow_ne_zero n (two_ne_zero : (2 : ℝ) ≠ 0)]
 
 /-- **Blind Null-Decryption to Ideal Ephemeral-Collision Bound (`qOps.choose 2 / q`).** -/
 public theorem signcrypt_blindNullDec_avg_le [Fintype G] [DecidableEq G]

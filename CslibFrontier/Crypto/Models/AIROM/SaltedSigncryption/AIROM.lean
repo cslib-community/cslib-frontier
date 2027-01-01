@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Outsider
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Insider
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Insider
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Outsider
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Planting
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -61,8 +63,8 @@ public theorem rom_signcrypt_intCtxt_le_hit
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptIntCtxtGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_intCtxt_le_hit (qOps := qOps) O₀ hgen (A.online fun _ => false)
 
@@ -77,8 +79,8 @@ public theorem rom_signcrypt_intCtxt_le_cdh
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptIntCtxtGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_intCtxt_le_cdh (qOps := qOps) O₀ hgen (hA.online_bounded fun _ => false)
 
@@ -94,9 +96,9 @@ public theorem rom_signcrypt_indCpa_le_hit
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptCpaRealGame, signcryptCpaIdealGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_indCpa_le_hit (qOps := qOps) O₀ hgen (A.online fun _ => false)
 
@@ -114,9 +116,9 @@ public theorem rom_signcrypt_indCpa_le_cdh
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptCpaRealGame, signcryptCpaIdealGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_indCpa_le_cdh (qOps := qOps) O₀ hgen (hA.online_bounded fun _ => false)
 
@@ -130,9 +132,9 @@ public theorem rom_signcrypt_indCca_le_hit
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptCcaRealGame, signcryptCcaIdealGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_indCca_le_hit (qOps := qOps) O₀ hgen (A.online fun _ => false)
 
@@ -147,9 +149,9 @@ public theorem rom_signcrypt_indCca_le_cdh
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptCcaRealGame, signcryptCcaIdealGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_indCca_le_cdh (qOps := qOps) O₀ hgen (hA.online_bounded fun _ => false)
 
@@ -162,9 +164,9 @@ public theorem rom_signcrypt_insiderRealIdeal_le_hit
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptInsiderRealGame, signcryptInsiderIdealGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_insiderRealIdeal_le_hit O₀ hgen (A.online fun _ => false)
 
@@ -178,9 +180,9 @@ public theorem rom_signcrypt_insiderRealIdeal_le_cdh
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptInsiderRealGame, signcryptInsiderIdealGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_insiderRealIdeal_le_cdh O₀ hgen (hA.online_bounded fun _ => false)
 
@@ -194,9 +196,9 @@ public theorem rom_signcrypt_insiderLR_le_hit
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptInsiderLRGame, signcryptInsiderLRGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_insiderLR_le_hit O₀ hgen (A.online fun _ => false)
 
@@ -212,9 +214,9 @@ public theorem rom_signcrypt_insiderLR_le_cdh
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
   rw [signcryptInsiderLRGame, signcryptInsiderLRGame,
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame_signcrypt _ A v₀ (P := 0)]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
   simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
     bfrom_signcrypt_insiderLR_le_cdh O₀ hgen (hA.online_bounded fun _ => false)
 
@@ -229,7 +231,7 @@ variable {Salt G State : Type} {q n S qOps T P : ℕ}
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-blind static-DH hitting bound `ε` to a concrete `(S, T)`-`AI-ROM` outsider `INT-CTXT` bound. -/
+blind static-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `INT-CTXT` bound. -/
 public theorem airom_signcrypt_intCtxt_le_of_hit_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
     (A : SigncryptAdversary Salt G State n S)
@@ -250,7 +252,7 @@ public theorem airom_signcrypt_intCtxt_le_of_hit_le
       linarith
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-single-guess CDH bound `ε` to a concrete `(S, T)`-`AI-ROM` outsider `INT-CTXT` bound. -/
+single-guess CDH bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `INT-CTXT` bound. -/
 public theorem airom_signcrypt_intCtxt_le_of_cdh_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
     (A : SigncryptAdversary Salt G State n S)
@@ -268,7 +270,7 @@ public theorem airom_signcrypt_intCtxt_le_of_cdh_le
       (hA.online_bounded σ)).trans (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-blind static-DH hitting bound `ε` to a concrete `(S, T)`-`AI-ROM` outsider `IND$-CPA` bound. -/
+blind static-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `IND$-CPA` bound. -/
 public theorem airom_signcrypt_indCpa_le_of_hit_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
     (A : AIROMAdversary (SigncryptDomain Salt G n) (BitString n) S
@@ -295,7 +297,7 @@ public theorem airom_signcrypt_indCpa_le_of_hit_le
       linarith
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-single-guess CDH bound `ε` to a concrete `(S, T)`-`AI-ROM` outsider `IND$-CPA` bound. -/
+single-guess CDH bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `IND$-CPA` bound. -/
 public theorem airom_signcrypt_indCpa_le_of_cdh_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
     (A : AIROMAdversary (SigncryptDomain Salt G n) (BitString n) S
@@ -315,7 +317,7 @@ public theorem airom_signcrypt_indCpa_le_of_cdh_le
       (hA.online_bounded σ)).trans (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-blind static-DH hitting bound `ε` to a concrete `(S, T)`-`AI-ROM` outsider `IND-CCA` bound. -/
+blind static-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `IND-CCA` bound. -/
 public theorem airom_signcrypt_indCca_le_of_hit_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
     (A : SigncryptAdversary Salt G State n S)
@@ -338,7 +340,7 @@ public theorem airom_signcrypt_indCca_le_of_hit_le
       linarith
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-single-guess CDH bound `ε` to a concrete `(S, T)`-`AI-ROM` outsider `IND-CCA` bound. -/
+single-guess CDH bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `IND-CCA` bound. -/
 public theorem airom_signcrypt_indCca_le_of_cdh_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
     (A : SigncryptAdversary Salt G State n S)
@@ -357,8 +359,8 @@ public theorem airom_signcrypt_indCca_le_of_cdh_le
       (hA.online_bounded σ)).trans (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-blind static-DH hitting bound `ε` to a concrete `(S, T)`-`AI-ROM` outsider `IND$-CCA` bound when
-`e |-> e • g` is bijective. -/
+blind static-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `IND$-CCA` bound when
+`e |-> e * g` is bijective. -/
 public theorem airom_signcrypt_indCcaUniform_le_of_hit_le [Nonempty G]
     {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
     (A : SigncryptAdversary Salt G State n S)
@@ -381,7 +383,7 @@ public theorem airom_signcrypt_indCcaUniform_le_of_hit_le [Nonempty G]
       linarith
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-blind ephemeral-DH hitting bound `ε` to a concrete `(S, T)`-`AI-ROM` insider-sender real-vs-ideal
+blind ephemeral-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` insider-sender real-vs-ideal
 bound. -/
 public theorem airom_signcrypt_insiderRealIdeal_le_of_hit_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
@@ -403,7 +405,7 @@ public theorem airom_signcrypt_insiderRealIdeal_le_of_hit_le
         (add_le_add le_rfl (hHit O σ))
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-single-guess ephemeral-CDH bound `ε` to a concrete `(S, T)`-`AI-ROM` insider-sender real-vs-ideal
+single-guess ephemeral-CDH bound `eps` to a concrete `(S, T)`-`AI-ROM` insider-sender real-vs-ideal
 bound. -/
 public theorem airom_signcrypt_insiderRealIdeal_le_of_cdh_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
@@ -422,7 +424,7 @@ public theorem airom_signcrypt_insiderRealIdeal_le_of_cdh_le
       (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-blind ephemeral-DH hitting bound `ε` to a concrete `(S, T)`-`AI-ROM` insider-sender left-vs-right
+blind ephemeral-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` insider-sender left-vs-right
 `IND-CPA` bound. -/
 public theorem airom_signcrypt_insiderLR_le_of_hit_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
@@ -445,7 +447,7 @@ public theorem airom_signcrypt_insiderLR_le_of_hit_le
         (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hHit O σ) zero_le_two))
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-single-guess ephemeral-CDH bound `ε` to a concrete `(S, T)`-`AI-ROM` insider-sender left-vs-right
+single-guess ephemeral-CDH bound `eps` to a concrete `(S, T)`-`AI-ROM` insider-sender left-vs-right
 `IND-CPA` bound. -/
 public theorem airom_signcrypt_insiderLR_le_of_cdh_le
     {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))

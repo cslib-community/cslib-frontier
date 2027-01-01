@@ -69,9 +69,9 @@ public structure SigncryptInsiderChallenge (Salt G State : Type) (q n : ℕ) whe
   salt : Salt
   /-- Corrupted sender secret key `skS`. -/
   senderSK : ZMod q
-  /-- Sender public key `pkS = skS • g`. -/
+  /-- Sender public key `pkS = skS * g`. -/
   senderPK : G
-  /-- Receiver public key `pkR = skR • g`. -/
+  /-- Receiver public key `pkR = skR * g`. -/
   receiverPK : G
   /-- `none` in stage 1 (find); `some (state, challengeCiphertext)` in stage 2 (guess). -/
   challenge : Option (State × SigncryptCiphertext G n)
@@ -296,7 +296,7 @@ variable [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq G]
 
 /-- Explicit trapdoor-free ephemeral-CDH solver extracted from a two-stage insider-sender adversary:
 given `(ephPK, pkR)` (without `e` or `skR`), samples fresh `(a, skS, uBody, uTag)`, computes
-`dhStat = skS • pkR`, runs `signcryptInsiderBlindBody` under `OracleComp.traceHandler`, and outputs
+`dhStat = skS * pkR`, runs `signcryptInsiderBlindBody` under `OracleComp.traceHandler`, and outputs
 a uniformly chosen candidate from the first `2 * T` logged `dhEph` entries. -/
 @[expose] public noncomputable def signcryptInsiderCdhSolver
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
@@ -314,8 +314,8 @@ a uniformly chosen candidate from the first `2 * T` logged `dhEph` entries. -/
   pickUniformCandidate (2 * T) log
 
 /-- Blind ephemeral-DH hitting experiment for insider-sender (corrupted `skS`) confidentiality:
-accepts iff `B` queries the RO at `(a, pkS, pkR, e • g, skS • pkR)` with
-`d.dhEph = (e * skR) • g`. -/
+accepts iff `B` queries the RO at `(a, pkS, pkR, e * g, skS * pkR)` with
+`d.dhEph = (e * skR) * g`. -/
 @[expose] public noncomputable def signcryptInsiderHitExperiment
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
     (B : SigncryptInsiderOnline Salt G State Req q n) :
@@ -335,7 +335,7 @@ accepts iff `B` queries the RO at `(a, pkS, pkR, e • g, skS • pkR)` with
   return decide ((e * skR) • g ∈ log)
 
 /-- Single-guess ephemeral-CDH extraction experiment for insider-sender confidentiality running
-`signcryptInsiderCdhSolver` on uniform `(e • g, skR • g)`. -/
+`signcryptInsiderCdhSolver` on uniform `(e * g, skR * g)`. -/
 @[expose] public noncomputable def signcryptInsiderCdhExperiment
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (T : ℕ)
     (B : SigncryptInsiderOnline Salt G State Req q n) :
@@ -377,7 +377,7 @@ outputs a uniformly chosen candidate from the first `qOps * T` logged entries. -
   pickUniformCandidate ((qOps + 1) * T) log
 
 /-- Blind static-DH hitting experiment for outsider `INT-CTXT`: accepts iff `B` queries the RO on
-`(a, pkS, pkR)` with `d.dhStat = (skS * skR) • g`. -/
+`(a, pkS, pkR)` with `d.dhStat = (skS * skR) * g`. -/
 @[expose] public noncomputable def signcryptIntCtxtHitExperiment
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (qOps : ℕ)
     (B : SigncryptOnline Salt G State n) :
@@ -395,7 +395,7 @@ outputs a uniformly chosen candidate from the first `qOps * T` logged entries. -
   return decide ((skS * skR) • g ∈ log)
 
 /-- Single-guess CDH extraction experiment for outsider `INT-CTXT` running
-`signcryptIntCtxtCdhSolver` on uniform `(skS • g, skR • g)`. -/
+`signcryptIntCtxtCdhSolver` on uniform `(skS * g, skR * g)`. -/
 @[expose] public noncomputable def signcryptIntCtxtCdhExperiment
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (qOps T : ℕ)
     (B : SigncryptOnline Salt G State n) :
@@ -423,7 +423,7 @@ outputs a uniformly chosen candidate from the first `qOps * T` logged entries. -
   return decide ((skS * skR) • g ∈ log)
 
 /-- Single-guess CDH extraction experiment for outsider `IND-CCA` running
-`signcryptCcaCdhSolver` on uniform `(skS • g, skR • g)`. -/
+`signcryptCcaCdhSolver` on uniform `(skS * g, skR * g)`. -/
 @[expose] public noncomputable def signcryptCcaCdhExperiment
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (qOps T : ℕ)
     (B : SigncryptOnline Salt G State n) :
@@ -463,7 +463,10 @@ private theorem isQueryBounded_insiderStage2 {B : SigncryptInsiderOnline Salt G 
     (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) (skS : ZMod q) (pkS pkR : G) (st : State)
     (ct : SigncryptCiphertext G n) :
     (signcryptInsiderStage2 B a skS pkS pkR st ct).IsQueryBounded T :=
-  ((hB _).bind (m := 0) fun r => by cases r <;> exact .pure _ 0).mono (by omega)
+  ((hB _).bind (m := 0) fun r => by
+    cases r with
+    | inl _ => exact .pure _ 0
+    | inr _ => exact .pure _ 0).mono (by omega)
 
 /-- `signcryptInsiderBlindBody` lifts a per-stage `T`-query adversary to `2 * T` queries. -/
 public theorem isQueryBounded_signcryptInsiderBlindBody
@@ -556,7 +559,9 @@ public theorem isQueryBounded_signcryptBlindCcaProg [DecidableEq G]
   | 0, _, st => by
     unfold signcryptBlindCcaProg
     refine ((hB _).bind (m := 0) fun resp => ?_).mono (by simp)
-    cases resp <;> exact .pure _ 0
+    cases resp with
+    | inl _ => exact .pure _ 0
+    | inr _ => exact .pure _ 0
   | r' + 1, log, st => by
     unfold signcryptBlindCcaProg
     have heq : T + (r' + 1) * T = (r' + 2) * T := by ring
@@ -569,7 +574,10 @@ public theorem isQueryBounded_signcryptBlindCcaProg [DecidableEq G]
           isQueryBounded_signcryptBlindCcaProg g a pkS pkR f hB r' _ _).mono (by omega)
       | unsigncrypt ct _ =>
         dsimp only
-        split_ifs <;> exact isQueryBounded_signcryptBlindCcaProg g a pkS pkR f hB r' log _
+        split_ifs
+        · exact isQueryBounded_signcryptBlindCcaProg g a pkS pkR f hB r' log _
+        · exact isQueryBounded_signcryptBlindCcaProg g a pkS pkR f hB r' log _
+        · exact isQueryBounded_signcryptBlindCcaProg g a pkS pkR f hB r' log _
 
 /-- `signcryptIntCtxtCdhSolver` makes at most `qOps * T` random-oracle queries. -/
 public theorem isQueryBounded_signcryptIntCtxtCdhSolver

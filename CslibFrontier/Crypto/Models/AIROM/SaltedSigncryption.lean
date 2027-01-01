@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Outsider
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Insider
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.AIROM
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Asymptotic
+import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Linarith
 
@@ -54,11 +55,10 @@ variable {G : Type} {q n S : ℕ}
 
 private noncomputable def unsaltedForgeEmb [Fintype G]
     (hS : Fintype.card G * Fintype.card G * n ≤ S) : (G × G → BitString n) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by
-    classical
-    rw [Fintype.card_fun, Fintype.card_prod, BitString.card, ← pow_mul, mul_comm, BitString.card]
-    exact Nat.pow_le_pow_right two_pos hS))
+  letI := Classical.decEq G
+  BitString.fintypeEncodingOfCardLe (G × G → BitString n) (by
+    rw [Fintype.card_fun, Fintype.card_prod, BitString.card, ← pow_mul, mul_comm]
+    exact Nat.pow_le_pow_right two_pos hS)
 
 private noncomputable def unsaltedForgeTable [AddCommGroup G] (q : ℕ) [Module (ZMod q) G]
     (g : G) (H : SigncryptDomain Unit G n → BitString n) : G × G → BitString n :=
@@ -69,7 +69,7 @@ private noncomputable def unsaltedForgeTable [AddCommGroup G] (q : ℕ) [Module 
     H ⟨(), p.1, p.2, 0, (x * y) • g, 0, .tag (fun _ => false)⟩
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) signcryption storing the
-forged tag for ciphertext `⟨0, 0, tag⟩` across all `(pkS, pkR) : G x G` in
+forged tag for ciphertext `(0, 0, tag)` across all `(pkS, pkR) : G x G` in
 `S >= |G| * |G| * n` advice bits. -/
 public noncomputable def unsaltedSigncryptForgeAdversary
     [AddCommGroup G] [Fintype G] (q : ℕ) [Module (ZMod q) G]
@@ -99,7 +99,10 @@ public noncomputable def unsaltedSigncryptForgeAdversary
         cases u
         cases r with
         | inl _ => exact OracleComp.IsCostBounded.pure _ 0
-        | inr m => cases m <;> exact OracleComp.IsCostBounded.pure _ 0
+        | inr m =>
+          cases m with
+          | none => exact OracleComp.IsCostBounded.pure _ 0
+          | some _ => exact OracleComp.IsCostBounded.pure _ 0
 
 /-- **Unsalted `INT-CTXT` Exact Break (`= 1`).** With `S >= |G|^2 * n` advice bits, zero online
 RO queries, and `qOps >= 1` oracle query, `unsaltedSigncryptForgeAdversary` wins
@@ -166,7 +169,9 @@ public theorem advantage_unsaltedSigncrypt_indCca_eq_one
       rw [Function.leftInverse_invFun (unsaltedForgeEmb hS).injective]
       simp only [unsaltedForgeTable, hinv, smul_zero, smul_smul, mul_comm]
     rw [htag]
-    cases q' <;> simp [signcryptCcaRealLoop, run_query, pure_bind, ProbComp.eval_pure]
+    cases q' with
+    | zero => simp [signcryptCcaRealLoop, run_query, pure_bind, ProbComp.eval_pure]
+    | succ q'' => simp [signcryptCcaRealLoop, run_query, pure_bind, ProbComp.eval_pure]
   have hideal : signcryptCcaIdealGame q g (q' + 1)
       (unsaltedSigncryptForgeAdversary (n := n) q g hS) = PMF.pure false := by
     simp only [signcryptCcaIdealGame, airomGame, signcryptCcaIdealExperiment, signcryptCcaIdealLoop,
@@ -179,18 +184,19 @@ public theorem advantage_unsaltedSigncrypt_indCca_eq_one
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun skS _ =>
       (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun skR _ => ?_).trans
         (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-    cases q' <;> simp [signcryptCcaIdealLoop, run_pure, pure_bind, ProbComp.eval_pure]
+    cases q' with
+    | zero => simp [signcryptCcaIdealLoop, run_pure, pure_bind, ProbComp.eval_pure]
+    | succ q'' => simp [signcryptCcaIdealLoop, run_pure, pure_bind, ProbComp.eval_pure]
   rw [hreal, hideal, Game.coe_advantage]
   simp [Game.succProbability]
 
 private noncomputable def unsaltedInsiderEmb [Fintype G]
     (hS : Fintype.card G * Fintype.card G * Fintype.card G ≤ S) :
     (G × G × G → Bool) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by
-    classical
-    rw [Fintype.card_fun, Fintype.card_prod, Fintype.card_prod, Fintype.card_bool, BitString.card]
-    exact Nat.pow_le_pow_right two_pos (by rwa [← mul_assoc])))
+  letI := Classical.decEq G
+  BitString.fintypeEncodingOfCardLe (G × G × G → Bool) (by
+    rw [Fintype.card_fun, Fintype.card_prod, Fintype.card_prod, Fintype.card_bool]
+    exact Nat.pow_le_pow_right two_pos (by rwa [← mul_assoc]))
 
 private noncomputable def unsaltedInsiderTable [AddCommGroup G] (q : ℕ) [Module (ZMod q) G]
     (g : G) (H : SigncryptDomain Unit G (n + 1) → BitString (n + 1)) :
@@ -222,7 +228,12 @@ public noncomputable def unsaltedSigncryptInsiderAdversary
     (g : G) (hS : Fintype.card G * Fintype.card G * Fintype.card G ≤ S) :
     (unsaltedSigncryptInsiderAdversary (n := n) q g hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ ch => by
-    rcases ch with ⟨_, _, _, _, none | ⟨⟨⟩, _⟩⟩ <;> exact OracleComp.IsCostBounded.pure _ 0
+    rcases ch with ⟨_, _, _, _, chal⟩
+    cases chal with
+    | none => exact OracleComp.IsCostBounded.pure _ 0
+    | some p =>
+      rcases p with ⟨⟨⟩, _⟩
+      exact OracleComp.IsCostBounded.pure _ 0
 
 /-- **Unsalted Insider-Sender Left-vs-Right Exact Break (`= 1`).** With `S >= |G|^3` advice bits
 and zero online RO queries, `unsaltedSigncryptInsiderAdversary` achieves exact advantage `1`. -/
@@ -259,8 +270,15 @@ public theorem advantage_unsaltedSigncrypt_insiderLR_eq_one
     change PMF.pure (xor ((if side = true then fun _ => true else fun _ => false) 0)
         (H ⟨(), skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ 0) ==
       H ⟨(), skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ 0) = PMF.pure (!side)
-    cases side <;>
-      cases H ⟨(), skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ 0 <;> rfl
+    cases side with
+    | false =>
+      cases H ⟨(), skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ 0 with
+      | false => rfl
+      | true => rfl
+    | true =>
+      cases H ⟨(), skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ 0 with
+      | false => rfl
+      | true => rfl
   rw [hside false, hside true, Game.coe_advantage]
   simp [Game.succProbability]
 

@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Blind
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Blind
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Planting
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -26,10 +28,6 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
-
-private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
-    [DecidableEq α] [Fintype β] : Fintype (α → β) :=
-  @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
 
 /-! ### Planted-Real to Blind Loop Identities and Outsider Slice-Planting Core -/
 
@@ -590,7 +588,7 @@ public theorem bfrom_signcrypt_indCca_le_cdh
   have h2 := succProbability_signcryptCcaHit_le_cdh (q := q) (qOps := qOps) O g hB
   linarith
 
-/-- When `e |-> e • g` is bijective, outsider ideal and uniform-ciphertext (`IND$-CCA`) experiments
+/-- When `e |-> e * g` is bijective, outsider ideal and uniform-ciphertext (`IND$-CCA`) experiments
 induce identical `BF-ROM` games. -/
 public theorem bfrom_signcrypt_ccaIdeal_eq_uniform_of_bijective [Nonempty G]
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
@@ -605,7 +603,7 @@ public theorem bfrom_signcrypt_ccaIdeal_eq_uniform_of_bijective [Nonempty G]
     congrArg (PMF.bind _) (funext fun skS => congrArg (PMF.bind _) (funext fun skR => ?_))))
   exact ccaIdealLoop_eq_uniformLoop_of_bijective hbij H a (skS • g) (skR • g) B qOps none
 
-/-- **BF-ROM Outsider `IND$-CCA` Uniform-Ciphertext Bound** (hitting form, bijective `e |-> e • g`).
+/-- **BF-ROM Outsider `IND$-CCA` Uniform-Ciphertext Bound** (hitting form, bijective `e |-> e * g`).
 -/
 public theorem bfrom_signcrypt_indCcaUniform_le_hit [Nonempty G]
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)

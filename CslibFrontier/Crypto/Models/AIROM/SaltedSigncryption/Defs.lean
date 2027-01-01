@@ -19,14 +19,14 @@ salted random-oracle Encrypt-then-MAC signcryption scheme over an additive `ZMod
 base element `g : G`, message space `BitString n` (coordinatewise XOR `+`), and public salt
 `a : Salt`.
 
-Given sender keypair `(skS, pkS = skS • g)`, receiver keypair `(skR, pkR = skR • g)`, and ephemeral
-scalar `e : ZMod q` (`E = e • g`), the scheme derives two Diffie-Hellman shared secrets:
-* `dhStat = skS • pkR = skR • pkS = (skS * skR) • g` (static sender-receiver authentication),
-* `dhEph  = e • pkR = skR • E = (e * skR) • g` (ephemeral forward-secret confidentiality).
+Given sender keypair `(skS, pkS = skS * g)`, receiver keypair `(skR, pkR = skR * g)`, and ephemeral
+scalar `e : ZMod q` (`E = e * g`), the scheme derives two Diffie-Hellman shared secrets:
+* `dhStat = skS * pkR = skR * pkS = (skS * skR) * g` (static sender-receiver authentication),
+* `dhEph  = e * pkR = skR * E = (e * skR) * g` (ephemeral forward-secret confidentiality).
 
 A single domain-separated salted random oracle `H : SigncryptDomain Salt G n -> BitString n`
-provides `pad = H ⟨a, pkS, pkR, E, dhStat, dhEph, .pad⟩` and
-`tag = H ⟨a, pkS, pkR, E, dhStat, dhEph, .tag (m + pad)⟩`.
+provides `pad = H (a, pkS, pkR, E, dhStat, dhEph, .pad)` and
+`tag = H (a, pkS, pkR, E, dhStat, dhEph, .tag (m + pad))`.
 
 ## Main definitions
 
@@ -82,19 +82,19 @@ public instance instNonemptySigncryptOp (n : ℕ) : Nonempty (SigncryptOp n) :=
   ⟨.pad⟩
 
 /-- Full input domain of the salted dual-DH signcryption random oracle
-`H ⟨salt, senderPK, receiverPK, ephPK, dhStat, dhEph, op⟩`. -/
+`H (salt, senderPK, receiverPK, ephPK, dhStat, dhEph, op)`. -/
 public structure SigncryptDomain (Salt G : Type) (n : ℕ) where
   /-- Public per-instance salt. -/
   salt : Salt
-  /-- Sender static public key `pkS = skS • g`. -/
+  /-- Sender static public key `pkS = skS * g`. -/
   senderPK : G
-  /-- Receiver static public key `pkR = skR • g`. -/
+  /-- Receiver static public key `pkR = skR * g`. -/
   receiverPK : G
-  /-- Per-ciphertext ephemeral public key `E = e • g`. -/
+  /-- Per-ciphertext ephemeral public key `E = e * g`. -/
   ephPK : G
-  /-- Static Diffie-Hellman shared secret `skS • pkR = skR • pkS`. -/
+  /-- Static Diffie-Hellman shared secret `skS * pkR = skR * pkS`. -/
   dhStat : G
-  /-- Ephemeral Diffie-Hellman shared secret `e • pkR = skR • E`. -/
+  /-- Ephemeral Diffie-Hellman shared secret `e * pkR = skR * E`. -/
   dhEph : G
   /-- Domain-separation operation tag (`pad` or `tag body`). -/
   op : SigncryptOp n
@@ -115,11 +115,11 @@ public instance instFintypeSigncryptDomain {Salt G : Type} {n : ℕ} [Fintype Sa
 /-- Ciphertext of salted dual-DH Encrypt-then-MAC signcryption: ephemeral public key `ephPK`,
 masked message `body`, and authentication tag `tag`. -/
 public structure SigncryptCiphertext (G : Type) (n : ℕ) where
-  /-- Ephemeral public key `E = e • g`. -/
+  /-- Ephemeral public key `E = e * g`. -/
   ephPK : G
-  /-- Masked message `m + H ⟨a, pkS, pkR, E, dhStat, dhEph, .pad⟩`. -/
+  /-- Masked message `m + H (a, pkS, pkR, E, dhStat, dhEph, .pad)`. -/
   body : BitString n
-  /-- Authentication tag `H ⟨a, pkS, pkR, E, dhStat, dhEph, .tag body⟩`. -/
+  /-- Authentication tag `H (a, pkS, pkR, E, dhStat, dhEph, .tag body)`. -/
   tag : BitString n
   deriving DecidableEq
 
@@ -190,7 +190,7 @@ public theorem dh_comm {G : Type} {q : ℕ} [AddCommGroup G] [Module (ZMod q) G]
   simp only [saltedUnsigncrypt, saltedSigncrypt, dh_comm g skS skR, dh_comm g e skR, ↓reduceIte,
     BitString.add_cancel_right]
 
-/-- **Receiver Deniability.** On honest keypairs `(skS • g, skR • g)`, the receiver's simulator
+/-- **Receiver Deniability.** On honest keypairs `(skS * g, skR * g)`, the receiver's simulator
 using `skR` produces the exact same ciphertext as the sender using `skS` (confirming that pure
 dual-DH signcryption provides outsider unforgeability and deniability rather than non-repudiable
 insider-receiver unforgeability). -/
@@ -230,9 +230,9 @@ public key, receiver public key, and optional previous `(state, reply)`. -/
 public structure SigncryptChallenge (Salt G State : Type) (n : ℕ) where
   /-- Public per-instance salt. -/
   salt : Salt
-  /-- Sender public key `pkS = skS • g`. -/
+  /-- Sender public key `pkS = skS * g`. -/
   senderPK : G
-  /-- Receiver public key `pkR = skR • g`. -/
+  /-- Receiver public key `pkR = skR * g`. -/
   receiverPK : G
   /-- Private state and oracle reply from the previous round, if any. -/
   reply : Option (State × SigncryptReply G n)
@@ -348,7 +348,7 @@ and logs the resulting ciphertext, while `unsigncrypt ct` returns `none` and lat
           signcryptCcaRealLoop g a skS skR B r' log (some (st', .inr (some (ct.body + pad))))
         else signcryptCcaRealLoop g a skS skR B r' log (some (st', .inr none))
 
-/-- Adaptive `r`-query outsider ideal `IND-CCA` loop: fresh `e • g` with uniform `(body, tag)` on
+/-- Adaptive `r`-query outsider ideal `IND-CCA` loop: fresh `e * g` with uniform `(body, tag)` on
 `signcrypt` and `none` on `unsigncrypt`. -/
 @[expose] public noncomputable def signcryptCcaIdealLoop
     (g : G) (a : Salt) (pkS pkR : G) (B : SigncryptOnline Salt G State n) :
@@ -496,14 +496,20 @@ public theorem isQueryBounded_embedSigncryptCpaOnline
       ProbOracleComp (fun _ : SigncryptDomain Salt G n => BitString n)
         ((BitString n × State) ⊕ Bool)}
     (hB : ∀ c, (B c).IsQueryBounded T) : ∀ c, (embedSigncryptCpaOnline B c).IsQueryBounded T :=
-  fun _ => ((hB _).bind (m := 0) fun resp => by cases resp <;> exact .pure _ 0).mono (by omega)
+  fun _ => ((hB _).bind (m := 0) fun resp => by
+    cases resp with
+    | inl _ => exact .pure _ 0
+    | inr _ => exact .pure _ 0).mono (by omega)
 
 private theorem isQueryBounded_ccaUniformLoop [Fintype G] [Nonempty G]
     (a : Salt) (pkS pkR : G) {B : SigncryptOnline Salt G State n}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (st : Option (State × SigncryptReply G n)),
       (signcryptCcaUniformLoop a pkS pkR B r st).IsQueryBounded ((r + 1) * (T + 2))
-  | 0, st => ((hB _).bind (m := 2) fun resp => by cases resp <;> exact .pure _ 2).mono (by simp)
+  | 0, st => ((hB _).bind (m := 2) fun resp => by
+      cases resp with
+      | inl _ => exact .pure _ 2
+      | inr _ => exact .pure _ 2).mono (by simp)
   | r' + 1, st => by
     unfold signcryptCcaUniformLoop
     have heq : T + (2 + (r' + 1) * (T + 2)) = (r' + 2) * (T + 2) := by ring
@@ -534,11 +540,9 @@ private theorem isQueryBounded_intCtxtLoop [DecidableEq G] (g : G) (a : Salt) (s
     | inr _ => exact .pure won _
     | inl qry => cases qry with
       | signcrypt m st' =>
-        rw [show 2 + r' * (T + 2) = 0 + (1 + (1 + r' * (T + 2))) by omega]
-        refine (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun e => ?_
-        refine (IsQueryBounded.query _).bind fun pad => ?_
-        refine (IsQueryBounded.query _).bind fun t => ?_
-        exact isQueryBounded_intCtxtLoop g a skS skR hB r' _ _ won
+        exact ((IsQueryBounded.sample ($ᵗ ZMod q)).bind fun _ =>
+          (IsQueryBounded.query _).bind fun _ => (IsQueryBounded.query _).bind fun _ =>
+            isQueryBounded_intCtxtLoop g a skS skR hB r' _ _ won).mono (by omega)
       | unsigncrypt ct st' =>
         exact ((IsQueryBounded.query _).bind fun _ =>
           isQueryBounded_intCtxtLoop g a skS skR hB r' log _ _).mono (by omega)
@@ -547,18 +551,20 @@ private theorem isQueryBounded_intCtxtLoop [DecidableEq G] (g : G) (a : Salt) (s
 public theorem isQueryBounded_signcryptIntCtxtExperiment
     [Fintype Salt] [Nonempty Salt] [DecidableEq G] (g : G)
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (signcryptIntCtxtExperiment q g qOps B).IsQueryBounded (qOps * (T + 2)) := by
-  unfold signcryptIntCtxtExperiment
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (signcryptIntCtxtExperiment q g qOps B).IsQueryBounded (qOps * (T + 2)) :=
+  ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skS =>
       (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skR =>
-        isQueryBounded_intCtxtLoop g a skS skR hB qOps [] none false
+        isQueryBounded_intCtxtLoop g a skS skR hB qOps [] none false).mono (by omega)
 
 private theorem isQueryBounded_ccaRealLoop [DecidableEq G] (g : G) (a : Salt) (skS skR : ZMod q)
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (log : List (SigncryptCiphertext G n)) (st : Option (State × SigncryptReply G n)),
       (signcryptCcaRealLoop g a skS skR B r log st).IsQueryBounded ((r + 1) * (T + 2))
-  | 0, _, st => ((hB _).bind (m := 2) fun resp => by cases resp <;> exact .pure _ 2).mono (by simp)
+  | 0, _, st => ((hB _).bind (m := 2) fun resp => by
+      cases resp with
+      | inl _ => exact .pure _ 2
+      | inr _ => exact .pure _ 2).mono (by simp)
   | r' + 1, log, st => by
     unfold signcryptCcaRealLoop
     have heq : T + (2 + (r' + 1) * (T + 2)) = (r' + 2) * (T + 2) := by ring
@@ -567,11 +573,9 @@ private theorem isQueryBounded_ccaRealLoop [DecidableEq G] (g : G) (a : Salt) (s
     | inr b => exact .pure b _
     | inl qry => cases qry with
       | signcrypt m st' =>
-        rw [show 2 + (r' + 1) * (T + 2) = 0 + (1 + (1 + (r' + 1) * (T + 2))) by omega]
-        refine (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun e => ?_
-        refine (IsQueryBounded.query _).bind fun pad => ?_
-        refine (IsQueryBounded.query _).bind fun t => ?_
-        exact isQueryBounded_ccaRealLoop g a skS skR hB r' _ _
+        exact ((IsQueryBounded.sample ($ᵗ ZMod q)).bind fun _ =>
+          (IsQueryBounded.query _).bind fun _ => (IsQueryBounded.query _).bind fun _ =>
+            isQueryBounded_ccaRealLoop g a skS skR hB r' _ _).mono (by omega)
       | unsigncrypt ct st' =>
         by_cases hmem : ct ∈ log
         · simpa [hmem] using (isQueryBounded_ccaRealLoop g a skS skR hB r' log _).mono (by omega)
@@ -587,18 +591,20 @@ private theorem isQueryBounded_ccaRealLoop [DecidableEq G] (g : G) (a : Salt) (s
 public theorem isQueryBounded_signcryptCcaRealExperiment
     [Fintype Salt] [Nonempty Salt] [DecidableEq G] (g : G)
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (signcryptCcaRealExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) := by
-  unfold signcryptCcaRealExperiment
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (signcryptCcaRealExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) :=
+  ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skS =>
       (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skR =>
-        isQueryBounded_ccaRealLoop g a skS skR hB qOps [] none
+        isQueryBounded_ccaRealLoop g a skS skR hB qOps [] none).mono (by omega)
 
 private theorem isQueryBounded_ccaIdealLoop (g : G) (a : Salt) (pkS pkR : G)
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (st : Option (State × SigncryptReply G n)),
       (signcryptCcaIdealLoop (q := q) g a pkS pkR B r st).IsQueryBounded ((r + 1) * (T + 2))
-  | 0, st => ((hB _).bind (m := 2) fun resp => by cases resp <;> exact .pure _ 2).mono (by simp)
+  | 0, st => ((hB _).bind (m := 2) fun resp => by
+      cases resp with
+      | inl _ => exact .pure _ 2
+      | inr _ => exact .pure _ 2).mono (by simp)
   | r' + 1, st => by
     unfold signcryptCcaIdealLoop
     have heq : T + (2 + (r' + 1) * (T + 2)) = (r' + 2) * (T + 2) := by ring
@@ -619,24 +625,22 @@ private theorem isQueryBounded_ccaIdealLoop (g : G) (a : Salt) (pkS pkR : G)
 public theorem isQueryBounded_signcryptCcaIdealExperiment
     [Fintype Salt] [Nonempty Salt] (g : G)
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (signcryptCcaIdealExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) := by
-  unfold signcryptCcaIdealExperiment
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (signcryptCcaIdealExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) :=
+  ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skS =>
       (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skR =>
-        isQueryBounded_ccaIdealLoop g a (skS • g) (skR • g) hB qOps none
+        isQueryBounded_ccaIdealLoop g a (skS • g) (skR • g) hB qOps none).mono (by omega)
 
 /-- `signcryptCcaUniformExperiment` lifts a per-round `T`-query adversary to
 `(qOps + 1) * (T + 2)`. -/
 public theorem isQueryBounded_signcryptCcaUniformExperiment
     [Fintype Salt] [Nonempty Salt] [Fintype G] [Nonempty G] (g : G)
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (signcryptCcaUniformExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) := by
-  unfold signcryptCcaUniformExperiment
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+    (signcryptCcaUniformExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) :=
+  ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skS =>
       (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skR =>
-        isQueryBounded_ccaUniformLoop a (skS • g) (skR • g) hB qOps none
+        isQueryBounded_ccaUniformLoop a (skS • g) (skR • g) hB qOps none).mono (by omega)
 
 end OutsiderQueryBounds
 

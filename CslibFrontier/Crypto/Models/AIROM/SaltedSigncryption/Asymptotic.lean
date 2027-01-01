@@ -7,8 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.AIROM
-import CslibFrontier.Crypto.Negligible.InversePolynomial
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
+public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.AIROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Planting
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -68,75 +71,6 @@ private theorem airom_exp_log2_le_two (S lam Q : ℕ) :
     nlinarith [show (0 : ℝ) ≤ (S : ℝ) + (lam : ℝ) + 1 by positivity]
   nlinarith [Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2)]
 
-private theorem negligible_of_airom_signcrypt_poly
-    {S Q saltCard q : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} {rest adv : ℕ → ℝ≥0}
-    (hQ : PolynomiallyBounded Q)
-    (hSR : Negligible fun lam =>
-      (S lam : ℝ≥0) / ((saltCard lam : ℝ≥0) * (q lam : ℝ≥0) ^ 2))
-    (hrest : Negligible rest) (hε : ∀ d, Negligible (ε d))
-    (hzero : ∀ d, ∀ᶠ lam in Filter.atTop,
-      S lam = 0 → (adv lam : ℝ) ≤ (ε d lam : ℝ) + (rest lam : ℝ))
-    (hpos : ∀ d, ∀ᶠ lam in Filter.atTop, 1 ≤ S lam →
-      let P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (Q lam + 1)
-      (adv lam : ℝ) ≤ (P : ℝ) / ((saltCard lam : ℝ) * (q lam : ℝ) ^ 2) +
-        (ε d lam : ℝ) + (rest lam : ℝ) +
-        2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (Q lam : ℝ) / (P : ℝ) +
-        (2 : ℝ) ^ (-((lam + 1 : ℕ) : ℝ))) :
-    Negligible adv := by
-  refine negligible_iff_eventually_le_inv_pow.mpr fun k => ?_
-  let poly : ℕ → ℕ := fun lam => (lam + 1) ^ (k + 1) * (lam + 2) * (Q lam + 1)
-  have hpoly : PolynomiallyBounded poly := by fun_prop
-  let rem : ℕ → ℝ≥0 := fun lam =>
-    (poly lam : ℝ≥0) * ((S lam : ℝ≥0) / ((saltCard lam : ℝ≥0) * (q lam : ℝ≥0) ^ 2)) +
-      ε k lam + rest lam + ((2 : ℝ≥0) ^ (lam + 1))⁻¹
-  have hrem2 : Negligible fun lam => 2 * rem lam := by
-    have hk := hε k
-    simpa only [Nat.cast_ofNat, Pi.add_apply] using
-      ((((hSR.polynomiallyBounded_mul hpoly).add (by negligible)).add hrest).add
-        (by negligible)).polynomiallyBounded_mul (PolynomiallyBounded.const 2)
-  filter_upwards [hzero k, hpos k, negligible_iff_eventually_le_inv_pow.mp hrem2 k,
-    Filter.eventually_ge_atTop 3] with lam hz hp hrem hlam3
-  have hrem_r : 2 * (rem lam : ℝ) ≤ 1 / (lam : ℝ) ^ k := by exact_mod_cast hrem
-  simp only [rem, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
-    NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] at hrem_r
-  apply NNReal.coe_le_coe.mp
-  push_cast
-  by_cases hS : S lam = 0
-  · linarith [hz hS, show (0 : ℝ) ≤ 1 / (lam : ℝ) ^ k by positivity,
-      show (0 : ℝ) ≤ (poly lam : ℝ) * ((S lam : ℝ) / ((saltCard lam : ℝ) * (q lam : ℝ) ^ 2)) by
-        positivity,
-      show (0 : ℝ) ≤ ((2 : ℝ) ^ (lam + 1))⁻¹ by positivity]
-  · have hbd := hp (Nat.one_le_iff_ne_zero.mpr hS)
-    dsimp only at hbd
-    set P : ℕ := (lam + 1) ^ (k + 1) * (S lam + lam + 1) * (Q lam + 1)
-    have ht1 : (P : ℝ) / ((saltCard lam : ℝ) * (q lam : ℝ) ^ 2) ≤
-        (poly lam : ℝ) * ((S lam : ℝ) / ((saltCard lam : ℝ) * (q lam : ℝ) ^ 2)) :=
-      airom_presample_scale_le (A := (lam + 1) ^ (k + 1)) (S := S lam) (lam := lam)
-        (B := Q lam + 1) (Nat.one_le_iff_ne_zero.mpr hS) (by positivity)
-    have hden_ge : 4 * (lam : ℝ) ^ k ≤ (lam + 1 : ℝ) ^ (k + 1) := by
-      rw [pow_succ']
-      exact mul_le_mul (by exact_mod_cast (by omega : 4 ≤ lam + 1))
-        (pow_le_pow_left₀ (Nat.cast_nonneg lam) (by linarith) k) (by positivity) (by positivity)
-    have hQle : 2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (Q lam : ℝ) / (P : ℝ) ≤
-        2 * Real.log 2 / ((lam + 1 : ℝ) ^ (k + 1)) := by
-      have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-      have hfac : 0 ≤ 2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) := by positivity
-      refine (div_le_div_of_nonneg_right
-        (b := 2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * ((Q lam : ℝ) + 1))
-        (by nlinarith) (by positivity)).trans_eq ?_
-      dsimp only [P]
-      push_cast
-      field_simp [show ((S lam : ℝ) + ((lam : ℝ) + 1)) ≠ 0 by positivity,
-        show ((Q lam : ℝ) + 1) ≠ 0 by positivity]
-      ring
-    have ht3 : 2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (Q lam : ℝ) / (P : ℝ) ≤
-        (1 / 2) * (1 / (lam : ℝ) ^ k) :=
-      hQle.trans <| (div_le_div_of_nonneg_right (show 2 * Real.log 2 ≤ 2 by
-        linarith [Real.log_le_sub_one_of_pos two_pos]) (by positivity)).trans <|
-        (div_le_div_of_nonneg_left (by norm_num) (by positivity) hden_ge).trans_eq (by ring)
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
-    linarith
-
 /-! ### Asymptotic `AI-ROM` Reduction Steps -/
 
 section AsymptoticReductions
@@ -195,7 +129,7 @@ public theorem negligible_airom_signcrypt_intCtxt_of_cdh_le
           ((qOps lam * T lam : ℕ) : ℝ) * (ε lam : ℝ) + (qOps lam : ℝ) / (2 : ℝ) ^ lam := by
       subst hs
       have hc := NNReal.coe_le_coe.mpr (hCn ⟨∅, Nat.zero_le _, fun _ _ => false⟩ fun _ => false)
-      rw [bfromGame_empty_eq_airomGame_signcrypt] at hc
+      rw [← airomGame_zero_advice_eq_bfromGame] at hc
       linarith [rom_signcrypt_intCtxt_le_cdh (qOps := qOps lam) (hgen lam) An hAn',
         div_two_pow_le_of_le (a := qOps lam) hLenn,
         mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg (qOps lam * T lam))]
@@ -239,7 +173,7 @@ public theorem negligible_airom_signcrypt_indCca_of_cdh_le
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam))
     (hCdh : ∀ d : ℕ, ∀ᶠ lam in Filter.atTop,
       ∀ (O : BitFixingOracle (SigncryptDomain (Salt lam) (G lam) (len lam)) (BitString (len lam))
-          ((lam + 1) ^ (d + 1) * (S lam + lam + 1) * ((qOps lam + 1) * (T lam + 2) + 1)))
+          ((lam + 1) ^ (d + 1) * (S lam + lam + 1) * ((qOps lam + 1) * (T lam + 2))))
         (σ : BitString (S lam)),
         Game.succProbability (bfromGame O
           (signcryptCcaCdhExperiment (q lam) (g lam) (qOps lam) (T lam))
@@ -261,8 +195,10 @@ public theorem negligible_airom_signcrypt_indCca_of_cdh_le
       simpa [div_eq_mul_inv] using
         (by negligible : Negligible fun lam => ((2 : ℝ≥0) ^ lam)⁻¹).polynomiallyBounded_mul hqOps
     exact h1.add (by simpa [div_eq_mul_inv] using hqInv.polynomiallyBounded_mul hch)
-  refine negligible_of_airom_signcrypt_poly (Q := Q) (rest := rest) (by fun_prop) hSR hrest
-    (fun d => (hε d).polynomiallyBounded_mul (p := fun lam => (qOps lam + 1) * T lam) (by fun_prop))
+  refine negligible_of_airom_poly (T_exp := Q) (c := 1) (by fun_prop)
+    (fun lam => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) hSR
+    (fun d => ((hε d).polynomiallyBounded_mul (p := fun lam => (qOps lam + 1) * T lam)
+      (by fun_prop)).add hrest)
     (fun d => ?_) (fun d => ?_)
   · filter_upwards [hLen, hA, hCdh d] with lam hLenn hAn hCdhn hS0
     have hstep {s : ℕ} (hs : s = 0)
@@ -270,34 +206,35 @@ public theorem negligible_airom_signcrypt_indCca_of_cdh_le
         (hAn' : An.IsQueryBounded (T lam))
         (hCn : ∀ (O : BitFixingOracle (SigncryptDomain (Salt lam) (G lam) (len lam))
             (BitString (len lam))
-            ((lam + 1) ^ (d + 1) * (s + lam + 1) * ((qOps lam + 1) * (T lam + 2) + 1)))
+            ((lam + 1) ^ (d + 1) * (s + lam + 1) * ((qOps lam + 1) * (T lam + 2))))
             (σ : BitString s),
           Game.succProbability (bfromGame O
             (signcryptCcaCdhExperiment (q lam) (g lam) (qOps lam) (T lam)) (An.online σ)) ≤
             ε d lam) :
         (Game.advantage (signcryptCcaRealGame (q lam) (g lam) (qOps lam) An)
           (signcryptCcaIdealGame (q lam) (g lam) (qOps lam) An) : ℝ) ≤
-          (((((qOps lam + 1) * T lam : ℕ) : ℝ≥0) * ε d lam : ℝ≥0) : ℝ) + (rest lam : ℝ) := by
+          (1 : ℝ≥0) * (((((qOps lam + 1) * T lam : ℕ) : ℝ≥0) * ε d lam + rest lam : ℝ≥0) : ℝ) := by
       subst hs
       have hrom := rom_signcrypt_indCca_le_cdh (qOps := qOps lam) (hgen lam) An hAn'
       have hc := NNReal.coe_le_coe.mpr (hCn ⟨∅, Nat.zero_le _, fun _ _ => false⟩ fun _ => false)
-      rw [bfromGame_empty_eq_airomGame_signcrypt] at hc
+      rw [← airomGame_zero_advice_eq_bfromGame] at hc
       have hdiv := div_two_pow_le_of_le (a := qOps lam) hLenn
       have hcdh' := mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg ((qOps lam + 1) * T lam))
-      simp only [rest, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
-        NNReal.coe_pow, NNReal.coe_ofNat]
+      simp only [rest, NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div,
+        NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
       linarith
     exact hstep hS0 (A lam) hAn hCdhn
   · filter_upwards [hLen, hA, hCdh d] with lam hLenn hAn hCdhn _
-    have hP : 1 ≤ (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (Q lam + 1) :=
-      Nat.succ_le_of_lt (by positivity)
+    have hP : 1 ≤ (lam + 1) ^ (d + 1) * (S lam + lam + 1) * Q lam :=
+      Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos _) _) (Nat.succ_pos _))
+        (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
     have hb := airom_signcrypt_indCca_le_of_cdh_le (qOps := qOps lam)
-      (P := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (Q lam + 1))
+      (P := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * Q lam)
       (slack := ((lam + 1 : ℕ) : ℝ)) (ε := (ε d lam : ℝ))
       (hgen lam) (A lam) hAn hP (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hCdhn O σ)
     have hdiv := div_two_pow_le_of_le (a := qOps lam) hLenn
-    simp only [rest, Q, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
-      NNReal.coe_pow, NNReal.coe_ofNat] at hb ⊢
+    simp only [rest, Q, Pi.add_apply, NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul,
+      NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat] at hb ⊢
     linarith
 
 /-- Reduction step (not a standalone computational security theorem): lifts a negligible `BF-ROM`
@@ -314,7 +251,7 @@ public theorem negligible_airom_signcrypt_insiderLR_of_cdh_le
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam))
     (hCdh : ∀ d : ℕ, ∀ᶠ lam in Filter.atTop,
       ∀ (O : BitFixingOracle (SigncryptDomain (Salt lam) (G lam) (len lam)) (BitString (len lam))
-          ((lam + 1) ^ (d + 1) * (S lam + lam + 1) * ((2 * T lam + 2) + 1)))
+          ((lam + 1) ^ (d + 1) * (S lam + lam + 1) * (2 * T lam + 2)))
         (σ : BitString (S lam)),
         Game.succProbability (bfromGame O
           (signcryptInsiderCdhExperiment (q lam) (g lam) (T lam)) ((A lam).online σ)) ≤ ε d lam) :
@@ -322,12 +259,10 @@ public theorem negligible_airom_signcrypt_insiderLR_of_cdh_le
       Game.advantage (signcryptInsiderLRGame (q lam) (g lam) false (A lam))
         (signcryptInsiderLRGame (q lam) (g lam) true (A lam)) := by
   let Q : ℕ → ℕ := fun lam => 2 * T lam + 2
-  have hQ : PolynomiallyBounded Q := by fun_prop
-  have hε' : ∀ d, Negligible fun lam => (2 : ℝ≥0) * (((2 * T lam : ℕ) : ℝ≥0) * ε d lam) :=
-    fun d => ((hε d).polynomiallyBounded_mul (by fun_prop)).polynomiallyBounded_mul
-      (PolynomiallyBounded.const 2)
-  refine negligible_of_airom_signcrypt_poly (Q := Q) (rest := fun _ => 0) hQ hSR
-    (by negligible) hε' (fun d => ?_) (fun d => ?_)
+  refine negligible_of_airom_poly (T_exp := Q) (c := 2) (by fun_prop)
+    (fun lam => Nat.succ_pos (2 * T lam + 1)) hSR
+    (fun d => (hε d).polynomiallyBounded_mul (p := fun lam => 2 * T lam) (by fun_prop))
+    (fun d => ?_) (fun d => ?_)
   · filter_upwards [hA, hCdh d] with lam hAn hCdhn hS0
     have hstep {s : ℕ} (hs : s = 0)
         (An : SigncryptInsiderAdversary (Salt lam) (G lam) (State lam)
@@ -335,34 +270,34 @@ public theorem negligible_airom_signcrypt_insiderLR_of_cdh_le
         (hAn' : An.IsQueryBounded (T lam))
         (hCn : ∀ (O : BitFixingOracle (SigncryptDomain (Salt lam) (G lam) (len lam))
             (BitString (len lam))
-            ((lam + 1) ^ (d + 1) * (s + lam + 1) * ((2 * T lam + 2) + 1))) (σ : BitString s),
+            ((lam + 1) ^ (d + 1) * (s + lam + 1) * (2 * T lam + 2))) (σ : BitString s),
           Game.succProbability (bfromGame O
             (signcryptInsiderCdhExperiment (q lam) (g lam) (T lam)) (An.online σ)) ≤ ε d lam) :
         (Game.advantage (signcryptInsiderLRGame (q lam) (g lam) false An)
           (signcryptInsiderLRGame (q lam) (g lam) true An) : ℝ) ≤
-          (((2 : ℝ≥0) * (((2 * T lam : ℕ) : ℝ≥0) * ε d lam) : ℝ≥0) : ℝ) + ((0 : ℝ≥0) : ℝ) := by
+          (2 : ℝ≥0) * ((((2 * T lam : ℕ) : ℝ≥0) * ε d lam : ℝ≥0) : ℝ) := by
       subst hs
       let v₀ : SigncryptDomain (Salt lam) (G lam) (len lam) → BitString (len lam) :=
         fun _ _ => false
       have hrom := rom_signcrypt_insiderLR_le_cdh (hgen lam) An hAn'
       have hc := NNReal.coe_le_coe.mpr (hCn ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
-      rw [bfromGame_empty_eq_airomGame_signcrypt] at hc
+      rw [← airomGame_zero_advice_eq_bfromGame] at hc
       have hmul : 2 * (((2 * T lam : ℕ) : ℝ) * (Game.succProbability (airomGame
           (signcryptInsiderCdhExperiment (q lam) (g lam) (T lam)) An) : ℝ)) ≤
           2 * (((2 * T lam : ℕ) : ℝ) * (ε d lam : ℝ)) :=
         mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg _)) zero_le_two
-      simp only [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_zero, add_zero]
+      simp only [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast]
       exact hrom.trans hmul
     exact hstep hS0 (A lam) hAn hCdhn
   · filter_upwards [hA, hCdh d] with lam hAn hCdhn _
-    have hP : 1 ≤ (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (Q lam + 1) :=
-      Nat.succ_le_of_lt (by positivity)
+    have hP : 1 ≤ (lam + 1) ^ (d + 1) * (S lam + lam + 1) * Q lam :=
+      Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos _) _) (Nat.succ_pos _))
+        (Nat.succ_pos (2 * T lam + 1))
     have hb := airom_signcrypt_insiderLR_le_of_cdh_le
-      (P := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * (Q lam + 1))
+      (P := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * Q lam)
       (slack := ((lam + 1 : ℕ) : ℝ)) (ε := (ε d lam : ℝ))
       (hgen lam) (A lam) hAn hP (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hCdhn O σ)
-    simp only [Q, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_zero,
-      add_zero] at hb ⊢
+    simp only [Q, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_pow] at hb ⊢
     exact hb
 
 end AsymptoticReductions
@@ -371,7 +306,7 @@ end AsymptoticReductions
 
 section OneQueryWitnesses
 
-/-- Explicit 1-RO-query outsider online adversary querying `dhStat = (1 : ZMod q) • g` on its
+/-- Explicit 1-RO-query outsider online adversary querying `dhStat = (1 : ZMod q) * g` on its
 first call and immediately halting with `false`. -/
 @[expose] public noncomputable def oneQuerySigncryptOnline {Salt G : Type} {q n : ℕ}
     [AddCommGroup G] [Module (ZMod q) G] (g : G) : SigncryptOnline Salt G Unit n :=

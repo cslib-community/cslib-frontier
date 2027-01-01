@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Planting
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
+import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Planting
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Uniform
@@ -22,7 +23,7 @@ This module proves concrete `(P, T)`-`BF-ROM` confidentiality bounds for salted 
 against an **insider-sender** adversary who is given the sender's secret key `skS` (forward-secret
 confidentiality under ephemeral Diffie-Hellman):
 
-* Exact real-vs-uniform equivalence when `e |-> e • g` is bijective
+* Exact real-vs-uniform equivalence when `e |-> e * g` is bijective
   (`bfrom_signcrypt_insiderIdeal_eq_uniform_of_bijective`).
 * Concrete `BF-ROM` real-vs-ideal (`IND$-CPA`) and real-vs-uniform bounds
   (`bfrom_signcrypt_insiderRealSel_le_hit`, `bfrom_signcrypt_insiderRealIdeal_le_hit`,
@@ -31,17 +32,13 @@ confidentiality under ephemeral Diffie-Hellman):
   (`bfrom_signcrypt_insiderLR_le_hit`, `bfrom_signcrypt_insiderLR_le_cdh`).
 
 All `BF-ROM` bounds hold unconditionally for every `P : Nat` (including `P = 0`) and require only
-injectivity of `x |-> x • g` (plus bijectivity for the uniform-ciphertext form).
+injectivity of `x |-> x * g` (plus bijectivity for the uniform-ciphertext form).
 -/
 
 namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
-
-private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
-    [DecidableEq α] [Fintype β] : Fintype (α → β) :=
-  @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
 
 /-! ### Challenge-Slice Planting and Exact Blind Distribution Equality -/
 
@@ -65,43 +62,6 @@ private def opFunEquiv (n : ℕ) :
   invFun p := fun | .pad => p.1 | .tag c => p.2 c
   left_inv _ := funext fun | .pad => rfl | .tag _ => rfl
   right_inv := fun ⟨_, _⟩ => rfl
-
-private theorem uniformOfFintype_prod_bind {α β γ : Type} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (k : α × β → PMF γ) :
-    (PMF.uniformOfFintype (α × β)).bind k =
-      (PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b => k (a, b) := by
-  have hprod : PMF.uniformOfFintype (α × β) =
-      (PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b =>
-        PMF.pure (a, b) := by
-    ext ⟨a, b⟩
-    have ha : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    simp only [PMF.uniformOfFintype_apply, PMF.bind_apply, PMF.pure_apply, Fintype.card_prod,
-      Nat.cast_mul, ENNReal.mul_inv (Or.inl ha) (Or.inl (ENNReal.natCast_ne_top _))]
-    rw [tsum_eq_single a]
-    · rw [tsum_eq_single b]
-      · simp
-      · intro b' hb'
-        simp [hb'.symm]
-    · intro a' ha'
-      simp [ha'.symm]
-  rw [hprod]
-  simp only [PMF.bind_bind, PMF.pure_bind]
-
-private theorem uniformOracle_bind_eval_at {α β γ : Type} [Fintype α] [DecidableEq α]
-    [Fintype β] [Nonempty β] (x : α) (k : β → PMF γ) :
-    (uniformOracle α β).bind (fun f => k (f x)) = (PMF.uniformOfFintype β).bind k := by
-  have hmap : (uniformOracle α β).map (fun f => f x) = PMF.uniformOfFintype β := by
-    let heqv : (({x} : Finset α) → β) ≃ β :=
-      ⟨fun g => g ⟨x, Finset.mem_singleton_self x⟩, fun b _ => b,
-       fun g => funext fun ⟨y, hy⟩ => by
-         cases Finset.mem_singleton.mp hy
-         rfl,
-       fun _ => rfl⟩
-    have hcomp : (fun f : α → β => f x) = heqv ∘ (({x} : Finset α).restrict) := rfl
-    rw [uniformOracle, hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_pi_map_restrict,
-      Probability.PMF.uniformOfFintype_map_equiv]
-  rw [← hmap, PMF.bind_map]
-  rfl
 
 private theorem bind_uniformOracle_traced_fixed_eq_blind [DecidableEq Salt] [DecidableEq G]
     (sel : Req → BitString n) (B : SigncryptInsiderOnline Salt G State Req q n)
@@ -136,18 +96,17 @@ private theorem bind_uniformOracle_traced_fixed_eq_blind [DecidableEq Salt] [Dec
         (PMF.uniformOfFintype (BitString n × (BitString n → BitString n))).map
           (opFunEquiv n).symm :=
       (Probability.PMF.uniformOfFintype_map_equiv (opFunEquiv n).symm).symm
-    rw [hsplit, PMF.bind_map, uniformOfFintype_prod_bind]
-    dsimp only [Function.comp_def, opFunEquiv, Equiv.coe_fn_symm_mk]
+    rw [hsplit, PMF.bind_map, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+    simp only [PMF.bind_map, Function.comp_def, opFunEquiv, Equiv.coe_fn_symm_mk]
     refine (Probability.PMF.uniformOfFintype_bind_add_left (sel qst.1) fun uB =>
-      (uniformOracle (BitString n) (BitString n)).bind fun fTag =>
+      (PMF.uniformOfFintype (BitString n → BitString n)).bind fun fTag =>
         ProbComp.eval (((simulateState handler
           (signcryptInsiderStage2 B a skS pkS pkR qst.2 ⟨eph, uB, fTag uB⟩)).run p.2).run
             fun x => pure (H x))).trans ?_
     refine congrArg (PMF.bind _) (funext fun uB => ?_)
-    exact uniformOracle_bind_eval_at uB fun uT =>
-      ProbComp.eval (((simulateState handler
-        (signcryptInsiderStage2 B a skS pkS pkR qst.2 ⟨eph, uB, uT⟩)).run p.2).run
-          fun x => pure (H x))
+    rw [← Probability.PMF.uniformOfFintype_pi_map_eval (ι := BitString n)
+      (π := fun _ => BitString n) uB, PMF.bind_map]
+    rfl
 
 private theorem sum_uniformOracle_insiderFixed_eq
     (sel : Req → BitString n) (B : SigncryptInsiderOnline Salt G State Req q n)
@@ -173,9 +132,8 @@ private theorem sum_uniformOracle_insiderFixed_eq
     simp [ProbOracleComp.query, OracleComp.sumHandler]
   have hmap := congrArg (fun ν => ((ν.map Prod.fst) true).toReal)
     (bind_uniformOracle_traced_fixed_eq_blind sel B a skS pkS pkR eph dhS H)
-  simp only [PMF.map_bind, hfst, Probability.PMF.bind_apply_toReal] at hmap
-  simpa only [ProbComp.eval_bind, ProbComp.eval_uniform, Probability.PMF.bind_apply_toReal] using
-    hmap
+  simpa only [PMF.map_bind, hfst, ProbComp.eval_bind, ProbComp.eval_uniform,
+    Probability.PMF.bind_apply_toReal] using hmap
 
 private theorem sum_uniformOracle_insiderFixed_hit_eq [DecidableEq Salt] [DecidableEq G]
     (sel : Req → BitString n) (B : SigncryptInsiderOnline Salt G State Req q n)
@@ -194,20 +152,8 @@ private theorem sum_uniformOracle_insiderFixed_hit_eq [DecidableEq Salt] [Decida
   have hmap := congrArg (fun ν => ((ν.map fun p => decide (dhE ∈ p.2)) true).toReal)
     (bind_uniformOracle_traced_fixed_eq_blind sel B a skS pkS pkR eph dhS H)
   simp only [PMF.map_bind, Probability.PMF.bind_apply_toReal] at hmap
-  have hrew (prog : ProbOracleComp (fun _ : SigncryptDomain Salt G n => BitString n) Bool) :
-      ((ProbComp.eval (((simulateState (OracleComp.traceHandler
-        (ProbOracleComp.query (spec := fun _ : SigncryptDomain Salt G n => BitString n))
-        (signcryptEphEmit a pkS pkR eph dhS)) prog).run []).run fun x => pure (H x))).map
-        fun p => decide (dhE ∈ p.2)) =
-      ProbComp.eval (((simulateState (OracleComp.traceHandler
-        (ProbOracleComp.query (spec := fun _ : SigncryptDomain Salt G n => BitString n))
-        (signcryptEphEmit a pkS pkR eph dhS)) prog).run [] >>=
-        fun p => pure (decide (dhE ∈ p.2))).run fun x => pure (H x)) := by
-    simp only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-      Function.comp_def]
-  simp_rw [hrew] at hmap
-  simpa only [ProbComp.eval_bind, ProbComp.eval_uniform, Probability.PMF.bind_apply_toReal] using
-    hmap
+  simpa only [PMF.map, Function.comp_def, run_bind, run_pure, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, Probability.PMF.bind_apply_toReal] using hmap
 
 private theorem run_insiderRealBody_extend_eq_fixed [AddCommGroup G] [Module (ZMod q) G]
     (g : G) (sel : Req → BitString n) (B : SigncryptInsiderOnline Salt G State Req q n)
@@ -225,17 +171,12 @@ private theorem run_insiderRealBody_extend_eq_fixed [AddCommGroup G] [Module (ZM
   cases resp with
   | inr _ => rfl
   | inl p =>
-    simp only [run_bind, run_query, pure_bind]
-    have hdhE : e • (skR • g) = (e * skR) • g := smul_smul e skR g
-    have hpad : Function.extend emb f H
-        ⟨a, skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ = f .pad := by
-      rw [hdhE]
-      exact hinj.extend_apply f H .pad
-    have htag (c : BitString n) : Function.extend emb f H
-        ⟨a, skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .tag c⟩ = f (.tag c) := by
-      rw [hdhE]
-      exact hinj.extend_apply f H (.tag c)
-    rw [hpad, htag]
+    simp only [run_bind, run_query, pure_bind, smul_smul e skR g]
+    change (signcryptInsiderStage2 B a skS (skS • g) (skR • g) p.2
+      ⟨e • g, sel p.1 + Function.extend emb f H (emb .pad),
+        Function.extend emb f H (emb (.tag (sel p.1 + Function.extend emb f H (emb .pad))))⟩).run
+      (fun x => pure (Function.extend emb f H x)) = _
+    rw [hinj.extend_apply f H .pad, hinj.extend_apply f H (.tag (sel p.1 + f .pad))]
 
 private theorem abs_unfixed_insiderRealSel_sub_ideal_le
     [Fintype Salt] [DecidableEq Salt] [AddCommGroup G] [Fintype G] [DecidableEq G]
@@ -471,7 +412,7 @@ variable {Salt G State Req : Type} {q n P T : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
 
-/-- When `e |-> e • g` is bijective, insider-sender ideal and uniform-ciphertext experiments induce
+/-- When `e |-> e * g` is bijective, insider-sender ideal and uniform-ciphertext experiments induce
 identical `BF-ROM` games. -/
 public theorem bfrom_signcrypt_insiderIdeal_eq_uniform_of_bijective [Nonempty G]
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
@@ -547,7 +488,7 @@ public theorem bfrom_signcrypt_insiderRealIdeal_le_cdh
   (bfrom_signcrypt_insiderRealIdeal_le_hit O hgen B).trans <|
     add_le_add le_rfl (succProbability_signcryptInsiderHit_le_cdh O g hB)
 
-/-- **BF-ROM Insider-Sender `IND$-CPA` Uniform-Ciphertext Bound** (when `e |-> e • g` is
+/-- **BF-ROM Insider-Sender `IND$-CPA` Uniform-Ciphertext Bound** (when `e |-> e * g` is
 bijective). -/
 public theorem bfrom_signcrypt_insiderUniform_le_hit [Nonempty G]
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformIndex
 import CslibFrontier.Tactic.ENNRealToReal
@@ -25,17 +26,16 @@ This module provides the shared `BF-ROM` proof engine for salted dual-DH signcry
 * Generic identical-until-bad coupling (`abs_run_sub_le_trace_mem`) built directly on
   `Cslib.OracleComp.identicalUntilBad_traceHandler`, `Cslib.ProbOracleComp.IdenticalUntilBad`,
   and `Cslib.ProbOracleComp.interpret_simulateState_traceHandler`.
-* Generic uniform-index CDH guessing (`prob_trace_mem_le_pickUniform`) built directly on
+* Uniform-index CDH guessing built directly on
   `Cslib.ProbOracleComp.length_le_of_mem_support_runWith_traceHandler` and
   `Cslib.Probability.PMF.inv_le_map_uniformOfFintype_getD`, giving the four hit-to-CDH bridges
   (`succProbability_signcryptIntCtxtHit_le_cdh`, `succProbability_signcryptCcaHit_le_cdh`,
   `succProbability_signcryptCpaHit_le_cdh`, `succProbability_signcryptInsiderHit_le_cdh`) and
   zero-query vanishing corollaries.
 * Presampling bad-triple counting (`sum_triple_mem_image_le`) giving `P / (|Salt| * q ^ 2)` under
-  injectivity of `x |-> x • g`.
+  injectivity of `x |-> x * g`.
 * Prime-order target-collision calculation (`prob_mul_smul_eq_one_smul`) for genuine `T = 1`
   concrete and asymptotic non-vacuity witnesses.
-* Pure-ROM (`S = 0`) bridge (`bfromGame_empty_eq_airomGame_signcrypt`).
 
 ## Main definitions
 
@@ -83,7 +83,7 @@ public theorem signcryptSliceEmb_injective {Salt G : Type} {q n : ℕ}
     cases h
     rfl
 
-/-- Any domain point not matching `(a, pkS, pkR, skR • pkS)` lies outside the range of
+/-- Any domain point not matching `(a, pkS, pkR, skR * pkS)` lies outside the range of
 `signcryptSliceEmb`. -/
 public theorem signcryptSliceEmb_notMem_range {Salt G : Type} {q n : ℕ}
     [AddCommGroup G] [Module (ZMod q) G] {a : Salt} {pkS pkR : G} {skR : ZMod q}
@@ -94,7 +94,7 @@ public theorem signcryptSliceEmb_notMem_range {Salt G : Type} {q n : ℕ}
   exact hne ⟨rfl, rfl, rfl, rfl⟩
 
 /-- Single-challenge insider slice embedding mapping `op` to
-`⟨a, pkS, pkR, ephPK, dhStat, dhEph, op⟩`. -/
+`(a, pkS, pkR, ephPK, dhStat, dhEph, op)`. -/
 @[expose] public def signcryptChallEmb {Salt G : Type} {n : ℕ}
     (a : Salt) (pkS pkR ephPK dhStat dhEph : G) :
     SigncryptOp n → SigncryptDomain Salt G n :=
@@ -120,9 +120,9 @@ public theorem signcryptChallEmb_notMem_range {Salt G : Type} {n : ℕ}
 
 /-! ### Generic Identical-Until-Bad Coupling via `OracleComp.traceHandler` -/
 
-/-- Two deterministic oracles `H₁, H₂ : D -> R` that agree on every query not emitting `target`
+/-- Two deterministic oracles `H1, H2 : D -> R` that agree on every query not emitting `target`
 yield acceptance probabilities on any `ProbOracleComp` differing by at most the probability that
-the `OracleComp.traceHandler`-traced execution under `H₂` emits `target`. -/
+the `OracleComp.traceHandler`-traced execution under `H2` emits `target`. -/
 public theorem abs_run_sub_le_trace_mem {D R Ev : Type} [DecidableEq Ev]
     (H₁ H₂ : D → R) (emit : D → R → List Ev) (target : Ev)
     (hagree : ∀ d y, target ∉ emit d y → H₁ d = H₂ d)
@@ -234,30 +234,15 @@ private theorem prob_trace_mem_le_pickUniform_ennreal {D R G α : Type}
             ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
             PMF.pure_bind, PMF.bind_apply, PMF.map_apply, PMF.pure_apply]
           refine tsum_congr fun (i : Fin Q) => ?_
-          by_cases he : target = p.2.getD i.val 0 <;> simp [he, eq_comm]
+          by_cases he : p.2.getD i.val 0 = target
+          · simp only [he, decide_true, ↓reduceIte, mul_one]
+          · simp only [he, Ne.symm he, decide_false, Bool.true_eq_false, ↓reduceIte, mul_zero]
         rw [hpick, decide_eq_true hm, PMF.pure_apply_self]
         calc (1 : ℝ≥0∞) = (Q : ℝ≥0∞) * (Q : ℝ≥0∞)⁻¹ :=
               (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hQ) (ENNReal.natCast_ne_top Q)).symm
           _ ≤ (Q : ℝ≥0∞) * _ := mul_le_mul_of_nonneg_left hidx zero_le
       · simp [hm]
     · rw [(PMF.apply_eq_zero_iff _ _).mpr hp, zero_mul, zero_mul, mul_zero]
-
-/-- Converting a traced membership check into a uniform-index candidate guess loses at most `Q`. -/
-public theorem prob_trace_mem_le_pickUniform {D R G α : Type}
-    [Zero G] [DecidableEq G] (H : D → R) (emit : D → R → List G)
-    (hemit : ∀ d r, (emit d r).length ≤ 1)
-    {prog : ProbOracleComp (fun _ : D => R) α} {Q : ℕ} (hprog : prog.IsQueryBounded Q)
-    (target : G) :
-    Pr[((simulateState (OracleComp.traceHandler ProbOracleComp.query emit) prog).run [] >>=
-        fun p => pure (decide (target ∈ p.2))).run fun x => pure (H x)] ≤
-      (Q : ℝ) *
-        Pr[((simulateState (OracleComp.traceHandler ProbOracleComp.query emit) prog).run [] >>=
-          fun p => pickUniformCandidate Q p.2 >>= fun z => pure (decide (z = target))).run
-            fun x => pure (H x)] := by
-  have h := prob_trace_mem_le_pickUniform_ennreal H emit hemit hprog target
-  have hr := ENNReal.toReal_mono
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top Q) (PMF.apply_ne_top _ _)) h
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using hr
 
 /-! ### Hit-to-CDH Extraction Bounds and Zero-Query Vanishing -/
 
@@ -266,14 +251,18 @@ private theorem signcryptStatEmit_length_le {Salt G : Type} {n : ℕ}
     (d : SigncryptDomain Salt G n) (y : BitString n) :
     (signcryptStatEmit a pkS pkR d y).length ≤ 1 := by
   unfold signcryptStatEmit
-  split_ifs <;> simp
+  split_ifs
+  · simp
+  · simp
 
 private theorem signcryptEphEmit_length_le {Salt G : Type} {n : ℕ}
     [DecidableEq Salt] [DecidableEq G] (a : Salt) (pkS pkR eph dhS : G)
     (d : SigncryptDomain Salt G n) (y : BitString n) :
     (signcryptEphEmit a pkS pkR eph dhS d y).length ≤ 1 := by
   unfold signcryptEphEmit
-  split_ifs <;> simp
+  split_ifs
+  · simp
+  · simp
 
 private theorem bind_apply_le_mul_bind {α β : Type} (μ : PMF α) (f g : α → PMF β)
     (c : ℝ≥0∞) (b : β) (h : ∀ a, f a b ≤ c * g a b) :
@@ -445,7 +434,7 @@ public theorem succProbability_signcryptInsiderHit_eq_zero_of_zero_queries
 
 end HitToCdh
 
-/-! ### Presampling Bad-Triple Mass, Pure-ROM Bridge, and Prime-Order CDH Calculation -/
+/-! ### Presampling Bad-Triple Mass and Prime-Order CDH Calculation -/
 
 /-- Under any injection `phi : K -> G`, the number of triples `(a, x, y)` in `Salt x K x K`
 whose image `(a, phi x, phi y)` hits `proj '' fixed` is at most `fixed.card`. -/
@@ -479,33 +468,8 @@ public theorem sum_triple_mem_image_le {D Salt K G : Type}
     exact (Finset.card_le_card hsub).trans Finset.card_image_le
   exact_mod_cast hle
 
-/-- The empty `BitFixingOracle` (`P = 0`) induces `uniformOracle`. -/
-public theorem empty_bitFixingOracle_toPMF_eq {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] {P : ℕ} (v₀ : D → R) :
-    (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D R P).toPMF = uniformOracle D R := by
-  ext H
-  have h1 := (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D R P).toPMF_cylinder_toReal
-    (Finset.disjoint_empty_right Finset.univ) H
-  have hsing : {H' : D → R | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} := by
-    ext H'
-    simp [funext_iff]
-  rw [hsing, PMF.toOuterMeasure_apply_singleton] at h1
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
-
-/-- For `S = 0` (pure ROM, no advice bits), `airomGame` equals `bfromGame` on the empty oracle. -/
-public theorem bfromGame_empty_eq_airomGame_signcrypt {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R 0 γ α) (v₀ : D → R) :
-    bfromGame (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D R P) exp
-      (A.online (fun _ => false)) = airomGame exp A := by
-  simp only [bfromGame, evalAgainstOracle, airomGame, empty_bitFixingOracle_toPMF_eq]
-  refine congrArg (PMF.bind _) (funext fun H => ?_)
-  rw [Subsingleton.elim (A.preprocess H) (fun _ => false)]
-
 /-- Exact prime-order probability that uniform `(x, y) : ZMod q x ZMod q` satisfy
-`(x * y) • g = (1 : ZMod q) • g` when `k |-> k • g` is injective: equals `(q - 1) / q ^ 2`. -/
+`(x * y) * g = (1 : ZMod q) * g` when `k |-> k * g` is injective: equals `(q - 1) / q ^ 2`. -/
 public theorem prob_mul_smul_eq_one_smul {G : Type} {q : ℕ} [Fact q.Prime]
     [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] {g : G}
     (hgen : Function.Injective (fun x : ZMod q => x • g)) :
@@ -534,9 +498,10 @@ public theorem prob_mul_smul_eq_one_smul {G : Type} {q : ℕ} [Fact q.Prime]
   have hpt (x y : ZMod q) :
       (PMF.pure (decide ((x * y) • g = (1 : ZMod q) • g)) true).toReal =
         if (x * y) • g = (1 : ZMod q) • g then (1 : ℝ) else 0 := by
-    by_cases h : (x * y) • g = (1 : ZMod q) • g <;>
-      simp only [h, decide_true, decide_false, ↓reduceIte, PMF.pure_apply, Bool.true_eq_false,
-        ENNReal.toReal_one, ENNReal.toReal_zero]
+    by_cases h : (x * y) • g = (1 : ZMod q) • g
+    · simp only [h, decide_true, ↓reduceIte, PMF.pure_apply_self, ENNReal.toReal_one]
+    · simp only [h, decide_false, ↓reduceIte, PMF.pure_apply, Bool.true_eq_false,
+        ENNReal.toReal_zero]
   rw [Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
   simp_rw [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
     ZMod.card, hpt, ← Finset.mul_sum, hinner]
@@ -564,27 +529,7 @@ public theorem sum_toReal_extend_eq {D X R : Type} [Fintype D] [DecidableEq D]
     simpa only [PMF.map, Function.comp_def, PMF.bind_pure] using
       O.toPMF_bind_bind_extend he hfree PMF.pure
   conv_lhs => rw [← hpmf]
-  simp only [Probability.PMF.bind_apply_toReal, PMF.map_apply, tsum_fintype]
-  simp_rw [Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun H _ => ?_
-  calc _ = ∑ y, ∑ f : X → R,
-          if y = Function.extend e f H then
-            (O.toPMF H).toReal * ((uniformOracle X R f).toReal * g y)
-          else 0 := Finset.sum_congr rfl fun y _ => by
-        rw [ENNReal.toReal_sum fun f _ => by
-          split_ifs
-          · exact PMF.apply_ne_top _ _
-          · exact ENNReal.zero_ne_top, Finset.mul_sum, Finset.sum_mul]
-        exact Finset.sum_congr rfl fun f _ => by split_ifs <;> simp [mul_assoc]
-    _ = _ := by
-        rw [Finset.sum_comm, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun f _ => ?_
-        rw [Finset.sum_eq_single (Function.extend e f H)]
-        · simp
-        · intro y _ hy
-          simp [hy]
-        · intro h
-          exact absurd (Finset.mem_univ _) h
+  rw [Probability.PMF.sum_bind_mul]
+  exact Finset.sum_congr rfl fun H _ => by rw [Probability.PMF.sum_map_mul]
 
 end Cslib.Crypto.AIROM
