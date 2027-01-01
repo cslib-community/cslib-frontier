@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Density
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Oracle.Time
-public import CslibFrontier.Computability.Probabilistic.Sampling
-public import CslibFrontier.MachineLearning.UniformLearning.BestOf
+public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic
+public import CslibFrontier.MachineLearning.UniformLearning.Basic
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Uniform.CircuitCompiler
 public import CslibFrontier.MachineLearning.UniformLearning.MembershipOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -20,6 +19,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.MachineLearning.UniformLearning.BestOf
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
@@ -30,7 +32,6 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -46,17 +47,19 @@ Provides two uniform `IsOraclePPTOn` components for the CIKK learning framework
    fresh uniform membership queries, and outputs a candidate maximizing empirical agreement.
    Certifies `IsOraclePPTOn`, exact query budget `R * q + S`, output-support preservation, and
    Hoeffding confidence boosting.
-2. **Uniform direct-product reconstruction (`dpReconstructCode`)**
-   [ImpagliazzoJaiswalKabanetsWigderson2010, Theorem 1.2],
-   [CarmosinoImpagliazzoKabanetsKolokolova2016, Theorem 4.1, p. 10:14]: given a `k`-output De
-   Morgan circuit code `C'` agreeing with `f^k` on a `δ` fraction of tuples, samples a fixed
-   `s`-subset indicator via `Cslib.Probability.sampleSubsetProgram`, a base tuple `b₀`, and `m`
-   trials `v` via `Cslib.ProbComp.sampleModIndex`, and emits a compiled single-output De Morgan
-   circuit code implementing `Cslib.Circuits.Boolean.DirectProduct.dpDecode`. Certifies
-   `IsOraclePPTOn`, `0` queries, polynomial De Morgan circuit size, and learning probability at
-   least `δ / 8 - (m + 1) * 2^(-attempts)`. Following `DirectProduct.Density`, this uses the
-   library's uniform `k`-tuple formulation and library-derived constants (`64 / ε`, `16 / δ`,
-   `δ / 8 - (m + 1) * 2^(-attempts)`) rather than IJKW's `k`-set formulation and constants.
+2. **Uniform direct-product reconstruction (`dpReconstructCode`)**, after
+   [CarmosinoImpagliazzoKabanetsKolokolova2016, Theorem 4.1] /
+   [ImpagliazzoJaiswalKabanetsWigderson2010, Theorem 1.2]: given a `k`-output De Morgan circuit
+   code `C'` agreeing with `f^k` on a `δ` fraction of tuples, samples a fixed `s`-subset indicator
+   via `Cslib.Probability.sampleSubsetProgram`, a base tuple `b₀`, and `m` trials `v` via
+   `Cslib.ProbComp.sampleModIndex`, and emits a compiled single-output De Morgan circuit code
+   implementing `Cslib.Circuits.Boolean.DirectProduct.dpDecode`. Certifies `IsOraclePPTOn`, `0`
+   queries, polynomial De Morgan circuit size, and learning probability at least
+   `δ / 8 - (m + 1) * 2^(-attempts)`. Following `DirectProduct.Density`, this uses the library's
+   uniform `k`-tuple formulation and library-derived constants (`64 / ε`, `16 / δ`,
+   `δ / 8 - (m + 1) * 2^(-attempts)`) rather than IJKW's `k`-set formulation and constants;
+   registered CIKK learning headline entries and primary-source correspondence checks live in
+   `CslibFrontierResults`.
 
 ## Main definitions
 
@@ -70,11 +73,11 @@ Provides two uniform `IsOraclePPTOn` components for the CIKK learning framework
 * `Cslib.MachineLearning.UniformLearning.isOraclePPTOn_bestOfCircuitCode`,
   `isQueryBounded_bestOfCircuitCode`, `mem_support_bestOfCircuitCode`,
   `exists_circuit_of_mem_support_bestOfCircuitCode_zero`, `bestOfCircuitCode_learns`,
-  `bestOfCircuitCode_learns_of_success`, `bestOfCircuitCode_learns_of_weak`,
-  `isQueryBounded_mapM_query_take`, `run_mapM_membership`.
-* `Cslib.MachineLearning.UniformLearning.dpReconstructCode_eq`, `isPPTOn_dpReconstructProb`,
+  `bestOfCircuitCode_learns_of_success`, `bestOfCircuitCode_learns_of_weak`.
+* `Cslib.MachineLearning.UniformLearning.isPPTOn_dpReconstructProb`,
   `isOraclePPTOn_dpReconstructCode`, `isQueryBounded_dpReconstructCode`,
-  `exists_size_dpReconstructCode_le`, `dpReconstructCode_learns` (CIKK Theorem 4.1).
+  `exists_size_dpReconstructCode_le`, `dpReconstructCode_learns` (after CIKK Theorem 4.1 /
+  IJKW Theorem 1.2).
 
 ## Notation
 
@@ -90,8 +93,9 @@ Registers scoped `grind` rules in `Cslib.MachineLearning.UniformLearning` for `c
   [ImpagliazzoJaiswalKabanetsWigderson2010], Theorem 1.2.
 * Builds on `CslibFrontier.MachineLearning.UniformLearning.MembershipOracle` (Olivia Daniels),
   `CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking` (Edward Lockhart),
-  `CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure`
-  (Christian Reitwiessner), `CslibFrontier.Computability.Probabilistic.Oracle.Time` (Karn Seth),
+  `CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure` and
+  `CslibFrontier.Languages.Probabilistic.Oracle.Vector` (Christian Reitwiessner),
+  `CslibFrontier.Computability.Probabilistic.Oracle.Time.Basic` (Karn Seth),
   `CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation`
   (Erik Demaine), and `CslibFrontier.Probability.PMF.{Bind,EventBind,Uniform}`
   (Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, Renfei Zhou).
@@ -300,61 +304,24 @@ theorem isOraclePPTOn_bestOfCircuitCode {α : Type} {encIn : α ↪ List Bool}
   exact hcands.bind_with (hpts.bind_with
     (hq.bind_with (hpost.isPPTOn.isOraclePPTOn (Operation := Unit))))
 
-private theorem isQueryBounded_replicate_oracle {Query α : Type} {spec : Query → Type}
-    {prog : ProbOracleComp spec α} {q : ℕ} (h : ProbOracleComp.IsQueryBounded prog q) :
-    ∀ count : ℕ, ProbOracleComp.IsQueryBounded (OracleComp.replicate count prog) (count * q)
-  | 0 => by
-    rw [Nat.zero_mul]
-    exact .pure [] 0
-  | count + 1 => by
-    rw [OracleComp.replicate_succ, Nat.succ_mul, Nat.add_comm]
-    refine h.bind fun x => ?_
-    rw [← bind_pure_comp]
-    exact ((isQueryBounded_replicate_oracle h count).bind fun xs => .pure (x :: xs) 0).mono
-      (by omega)
+private theorem isQueryBounded_mapM_query_take (limit : ℕ) (xs : List (List Bool)) :
+    ProbOracleComp.IsQueryBounded
+      (xs.mapM fun x => List.take limit <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x))
+      xs.length := by
+  simpa only [ProbOracleComp.IsQueryBounded, mul_one] using
+    OracleComp.IsCostBounded.mapM (n := 1) (inputs := xs) fun x _ =>
+      (OracleComp.isCostBounded_map_iff _ _ _).2
+        (ProbOracleComp.IsQueryBounded.query
+          (spec := fun _ : Unit × List Bool => List Bool) ((), x))
 
-/-- Query bound for a batch of `List.take`-truncated membership oracle queries. -/
-theorem isQueryBounded_mapM_query_take (limit : ℕ) :
-    ∀ xs : List (List Bool),
-      ProbOracleComp.IsQueryBounded
-        (xs.mapM fun x => List.take limit <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x))
-        xs.length
-  | [] => .pure [] 0
-  | x :: xs => by
-    rw [List.mapM_cons, List.length_cons, Nat.add_comm]
-    have h1 : ProbOracleComp.IsQueryBounded
-        (List.take limit <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x)) 1 := by
-      simpa only [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff] using
-        ProbOracleComp.IsQueryBounded.query
-          (spec := fun _ : Unit × List Bool => List Bool) ((), x)
-    exact h1.bind fun y =>
-      ((isQueryBounded_mapM_query_take limit xs).bind fun ys => .pure (y :: ys) 0).mono
-        (by omega)
-
-private theorem run_replicate {Query α : Type} {spec : Query → Type}
-    (count : ℕ) (prog : ProbOracleComp spec α) (O : (q : Query) → ProbComp (spec q)) :
-    ProbOracleComp.run (OracleComp.replicate count prog) O =
-      OracleComp.replicate count (ProbOracleComp.run prog O) := by
-  induction count with
-  | zero => rfl
-  | succ count ih =>
-    simp only [OracleComp.replicate_succ, ProbOracleComp.run_bind, ProbOracleComp.run_map, ih]
-
-/-- Running a batch of 1-bit truncated queries against `membershipOracle f` evaluates `f`
-pointwise on `BitString.ofList n`. -/
-theorem run_mapM_membership {n : ℕ} (f : BooleanFunction n) (pts : List (List Bool)) :
+private theorem run_mapM_membership {n : ℕ} (f : BooleanFunction n) (pts : List (List Bool)) :
     ProbOracleComp.run
       (pts.mapM fun x => List.take 1 <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x))
       (membershipOracle f) = pure (pts.map fun x => [f (BitString.ofList n x)]) := by
-  induction pts with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-      ProbOracleComp.run_query, membershipOracle, map_pure, pure_bind, ih, List.map_cons]
-    rfl
+  simp only [ProbOracleComp.run_mapM, ProbOracleComp.run_map, ProbOracleComp.run_query,
+    membershipOracle, map_pure, List.take_succ_cons, List.take_zero, List.mapM_pure]
 
 private theorem isQueryBounded_bestOf_validate (cands : List CircuitCode) (n : ℕ) :
     ∀ (k : ℕ) (acc : List (List Bool)),
@@ -382,7 +349,7 @@ theorem isQueryBounded_bestOfCircuitCode {α : Type}
     {A : α → FunctionOracleComp Unit CircuitCode} {n runs samples : α → ℕ} {a : α} {q : ℕ}
     (hA : (A a).IsQueryBounded q) :
     (bestOfCircuitCode A n runs samples a).IsQueryBounded (runs a * q + samples a) := by
-  refine ((isQueryBounded_replicate_oracle hA (runs a)).bind (m := samples a) fun cands =>
+  refine ((ProbOracleComp.isQueryBounded_replicate (runs a) hA).bind (m := samples a) fun cands =>
     ?_).mono (by omega)
   simpa using isQueryBounded_bestOf_validate cands (n a) (samples a) []
 
@@ -399,9 +366,9 @@ private theorem eval_run_bestOfCircuitCode {α : Type}
         (fun xs i => List.ofFn (xs i)) := by
     rw [BitString.eval_sampleList, BitString.uniformList, PMF.iid_map, PMF.iid_uniformOfFintype]
   simp only [bestOfCircuitCode, bestOfValidate, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
-    run_replicate, ProbOracleComp.run_sample, run_mapM_membership, pure_bind, ProbComp.eval_bind,
-    ProbComp.eval_replicate_iid, ProbComp.eval_pure, hiid, PMF.map, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_def]
+    ProbOracleComp.run_replicate, ProbOracleComp.run_sample, run_mapM_membership, pure_bind,
+    ProbComp.eval_bind, ProbComp.eval_replicate_iid, ProbComp.eval_pure, hiid, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun cands => ?_)
   refine congrArg (PMF.bind _) (funext fun xs => ?_)
   congr 1
@@ -597,7 +564,7 @@ theorem bestOfCircuitCode_learns_of_weak {α : Type}
   have h := bestOfCircuitCode_learns_of_success f hA (by linarith : (0 : ℝ) ≤ γ / 4) hη hk ht'
   simpa only [show 1 / 2 - γ + 2 * (γ / 4) = 1 / 2 - γ / 2 by ring] using h
 
-/-! ### Uniform direct-product reconstructor (`dpReconstructCode`, CIKK Thm. 4.1) -/
+/-! ### Uniform direct-product reconstructor (`dpReconstructCode`) -/
 
 /-- Input record to the uniform direct-product reconstructor. -/
 structure DPReconstructInput where
@@ -639,11 +606,10 @@ private def dpTrialWord (n k : ℕ) (fixedMask baseTuple x : List Bool) (t : ℕ
 
 private def dpAccepts (n k : ℕ) (fixedMask baseTuple x cB0 : List Bool) (code : CircuitCode)
     (t : ℕ × List Bool) : Bool :=
+  let cTrial := evalCircuitOutputs code (dpTrialWord n k fixedMask baseTuple x t)
   !(fixedMask.getD t.1 false) &&
     (List.range k).all fun i =>
-      !(fixedMask.getD i false) ||
-        ((evalCircuitOutputs code (dpTrialWord n k fixedMask baseTuple x t)).getD i false ==
-          cB0.getD i false)
+      !(fixedMask.getD i false) || (cTrial.getD i false == cB0.getD i false)
 
 private def dpEvalPred (p : DPAdvice × List Bool) : Bool :=
   let adv := p.1
@@ -736,7 +702,7 @@ private theorem encDPAdvice_length_le (inp : DPReconstructInput)
     (hfm_len : fixedMask.length = inp.k) (hb0_len : b0.length = inp.k * inp.n)
     (htr_len : trials.length = inp.m)
     (htr_el : ∀ tr ∈ trials, tr.1 ≤ inp.k ∧ tr.2.length = inp.k * inp.n) :
-    let M := inp.n + inp.k + inp.s + inp.m + (encCode inp.code).length + 2
+    let M := inp.n + inp.k + inp.m + (encCode inp.code).length + 2
     (encDPAdvice ⟨inp.n, inp.k, fixedMask, b0, trials, inp.code⟩).length + inp.n + 2 ≤
       24 * M ^ 3 := by
   intro M
@@ -766,16 +732,15 @@ private theorem encDPAdvice_length_le (inp : DPReconstructInput)
   nlinarith [show inp.n ≤ M by omega, show inp.k ≤ M by omega]
 
 /-- **Valid polynomial-size De Morgan circuits on every supported output of
-`dpReconstructCode`**. -/
+`dpReconstructProb`**. -/
 theorem exists_size_dpReconstructCode_le :
-    ∃ C d : ℕ, ∀ (inp : DPReconstructInput) (f : BooleanFunction inp.n) (code : CircuitCode),
-      code ∈ (ProbComp.eval ((dpReconstructCode inp).run (membershipOracle f))).support →
+    ∃ C d : ℕ, ∀ (inp : DPReconstructInput) (code : CircuitCode),
+      code ∈ (ProbComp.eval (dpReconstructProb inp)).support →
       ∃ c : Circuit signature inp.n 1,
         code = c.code ∧
-          c.size ≤ C * (inp.n + inp.k + inp.s + inp.m + (encCode inp.code).length + 2) ^ d := by
+          c.size ≤ C * (inp.n + inp.k + inp.m + (encCode inp.code).length + 2) ^ d := by
   obtain ⟨C₀, d₀, hC₀⟩ := exists_size_compilePolyPredCircuit_le computableInPolyTime_dpEvalPred
-  refine ⟨C₀ * 24 ^ d₀, 3 * d₀, fun inp f code hmem => ?_⟩
-  rw [dpReconstructCode, ProbOracleComp.run_sample] at hmem
+  refine ⟨C₀ * 24 ^ d₀, 3 * d₀, fun inp code hmem => ?_⟩
   simp only [dpReconstructProb, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
     PMF.mem_support_pure_iff] at hmem
   obtain ⟨fixedMask, hfm, b0, hb0, trials, htrials, rfl⟩ := hmem
@@ -837,14 +802,11 @@ private theorem dpEvalPred_eq_dpDecode {n k m : ℕ} (C' : Circuit signature (k 
         decide_eq_false_iff_not, List.all_eq_true, List.mem_range, Bool.or_eq_true, beq_iff_eq,
         decide_eq_true_eq]
       refine and_congr Iff.rfl ((forall₂_congr fun i hi => ?_).trans Fin.forall_iff.symm)
-      rw [BitString.getD_indicatorList P ⟨i, hi⟩, List.getD_eq_getElem _ _ (by simp [hi]),
-        List.getD_eq_getElem _ _ (by simp [hi])]
-      simp [Cfun, imp_iff_not_or]]
+      rw [BitString.getD_indicatorList P ⟨i, hi⟩]
+      simp [Cfun, List.getD_eq_getElem?_getD, hi, imp_iff_not_or]]
     cases accepts Cfun P b₀ x (v 0)
     · simpa [dpEvalPred, evalCircuitOutputs_code, Fin.tail] using ih (Fin.tail v)
-    · simp only [↓reduceIte, Option.isSome_some, Option.getD_some, dpTrialWord_eq,
-        evalCircuitOutputs_code]
-      rw [List.getD_eq_getElem _ _ (by simp [(v 0).1.isLt]), List.getElem_ofFn]
+    · simp [dpTrialWord_eq, evalCircuitOutputs_code, List.getD_eq_getElem?_getD]
 
 private noncomputable def dpCodeOfSeed {n k m : ℕ} (code : CircuitCode)
     (q : Finset (Fin k) × (Fin k → BitString n) × (Fin m → Trial (BitString n) k)) :
@@ -883,11 +845,14 @@ private def dpIdealEquiv (n k s m : ℕ) :
   left_inv _ := rfl
   right_inv _ := rfl
 
+private theorem dpIdealSet_nonempty {n k s m : ℕ} (hsk : s ≤ k + 1) :
+    (dpIdealSet n k s m).Nonempty :=
+  (Finset.powersetCard_nonempty.mpr (by simpa using hsk)).product Finset.univ_nonempty
+
 private noncomputable def dpIdealLaw (n k s m : ℕ) (hsk : s ≤ k + 1) :
     PMF (Finset (Fin (k + 1)) × (Fin (k + 1) → BitString n) ×
       (Fin m → Trial (BitString n) (k + 1))) :=
-  PMF.uniformOfFinset (dpIdealSet n k s m) (show (dpIdealSet n k s m).Nonempty from
-    (Finset.powersetCard_nonempty.mpr (by simpa using hsk)).product Finset.univ_nonempty)
+  PMF.uniformOfFinset (dpIdealSet n k s m) (dpIdealSet_nonempty hsk)
 
 private def dpGoodSeeds {n k m : ℕ} (C' : Circuit signature ((k + 1) * n) (k + 1))
     (f : BooleanFunction n) (ε : ℝ) :
@@ -896,60 +861,57 @@ private def dpGoodSeeds {n k m : ℕ} (C' : Circuit signature ((k + 1) * n) (k +
   {x | (#{z | dpDecode (fun u => C'.eval interpretation (BitString.blocksEquiv.symm u))
     false x.1 x.2.1 x.2.2 z ≠ f z} : ℝ) ≤ ε * Fintype.card (BitString n)}
 
-private theorem dpSeedLaw_spec {n k s m attempts : ℕ} (hsk : s ≤ k + 1) (code : CircuitCode) :
+private theorem dpSeedLaw_spec (n k s m attempts : ℕ) (hsk : s ≤ k + 1) (code : CircuitCode) :
     ∃ μ, ProbComp.eval (dpReconstructProb ⟨n, k + 1, s, m, attempts, code⟩) =
         μ.map (dpCodeOfSeed code) ∧
       dist μ (dpIdealLaw n k s m hsk) ≤ ((m + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ attempts := by
+  have : Nonempty ↑(dpIdealSet n k s m) := (dpIdealSet_nonempty hsk).coe_sort
   have : Nonempty {S : Finset (Fin (k + 1)) // S.card = s} :=
-    ⟨(BitString.subsetEquiv (k + 1) s).symm ⟨0, Nat.choose_pos hsk⟩⟩
-  have : Nonempty ↑(dpIdealSet n k s m) := ⟨dpIdealEquiv n k s m (Classical.arbitrary _)⟩
+    ⟨((dpIdealEquiv n k s m).symm (Classical.arbitrary _)).1⟩
   have hb0 := (BitString.eval_sampleList ((k + 1) * n)).trans <| by
     rw [BitString.uniformList, ← PMF.uniformOfFintype_map_equiv BitString.blocksEquiv.symm,
       PMF.map_comp]
   have htr : ProbComp.eval (dpTrialProg n (k + 1) (k + 1 + attempts)) =
       (dpTrialLaw n k attempts).map
         (fun t => (t.1.val, List.ofFn (BitString.blocksEquiv.symm t.2))) := by
-    simp only [dpTrialProg, dpTrialLaw, ProbComp.sampleModIndex_eq_sampleModNat _
-      (Nat.zero_lt_succ k), ProbComp.eval_bind, ProbComp.eval_pure, hb0, PMF.map, PMF.bind_bind,
-      PMF.pure_bind, Function.comp_def]
-    refine PMF.bind_congr_on_support _ _ _ fun j hj => ?_
-    obtain ⟨x, -, rfl⟩ := (PMF.mem_support_map_iff ..).mp (ProbComp.eval_sampleModNat .. ▸ hj)
-    simp only [ZMod.val_natCast_of_lt (Nat.mod_lt x.val (Nat.zero_lt_succ k))]
+    simp only [dpTrialProg, dpTrialLaw, ProbComp.sampleModIndex_eq_sampleModNat _ (Nat.succ_pos k),
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_sampleModNat, hb0, PMF.map,
+      PMF.bind_bind, PMF.pure_bind, Function.comp_def,
+      ZMod.val_natCast_of_lt (Nat.mod_lt _ (Nat.succ_pos k))]
   refine ⟨dpSeedLaw (dpSubsetLaw k s attempts) (dpTrialLaw n k attempts), ?_, ?_⟩
   · simp only [dpSeedLaw, dpReconstructProb, dpSubsetLaw, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbComp.eval_replicate_iid, htr, hb0, PMF.iid_map]
     simp only [dpCodeOfSeed, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    refine PMF.bind_congr_on_support _ _ _ fun w hw => ?_
-    rw [BitString.indicatorList_supportOfList (mem_support_sampleSubsetProgram hsk hw).1]
+    refine PMF.bind_congr_on_support _ _ _ fun w hw => by
+      rw [BitString.indicatorList_supportOfList (mem_support_sampleSubsetProgram hsk hw).1]
   · have hdiv {a : ℕ} (ha : a ≤ 2 ^ (k + 1)) :
-        (a : ℝ) / 2 ^ (k + 1 + attempts) ≤ (1 / 2) ^ attempts :=
-      (div_le_div_of_nonneg_right (show (a : ℝ) ≤ (2 : ℝ) ^ (k + 1) by exact_mod_cast ha)
-        (by positivity)).trans_eq
-        (by rw [pow_add 2 (k + 1) attempts, div_mul_cancel_left₀ (by positivity), one_div, inv_pow])
+        (a : ℝ) / 2 ^ (k + 1 + attempts) ≤ (1 / 2) ^ attempts := by
+      rw [pow_add, div_le_iff₀ (by positivity), one_div, inv_pow, mul_comm ((2 : ℝ) ^ (k + 1)),
+        ← mul_assoc, inv_mul_cancel₀ (by positivity), one_mul]
+      exact_mod_cast ha
     have hT : dist (dpTrialLaw n k attempts) (PMF.uniformOfFintype _) ≤ (1 / 2 : ℝ) ^ attempts := by
       rw [dpTrialLaw, ← PMF.uniformOfFintype_prod]
-      exact (PMF.dist_bind_le _ _ _).trans
-        ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans (hdiv Nat.lt_two_pow_self.le))
-    have hν : dpSeedLaw (m := m)
+      exact (PMF.dist_bind_le ..).trans
+        ((ProbComp.dist_map_natCast_eval_sampleModNat_le ..).trans (hdiv Nat.lt_two_pow_self.le))
+    rw [show dpIdealLaw n k s m hsk = dpSeedLaw (m := m)
         ((PMF.uniformOfFintype {S : Finset (Fin (k + 1)) // S.card = s}).map Subtype.val)
-        (PMF.uniformOfFintype (Trial (BitString n) (k + 1))) = dpIdealLaw n k s m hsk := by
+        (PMF.uniformOfFintype _) by
       rw [dpIdealLaw, ← PMF.uniformOfFintype_finset_map_val,
         ← PMF.uniformOfFintype_map_equiv (dpIdealEquiv n k s m), dpSeedLaw,
         PMF.iid_uniformOfFintype, ← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod]
-      simp [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, dpIdealEquiv]
-    rw [← hν]
+      simp [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, dpIdealEquiv]]
     refine (dist_triangle _ (dpSeedLaw (m := m) (dpSubsetLaw k s attempts)
         (PMF.uniformOfFintype _)) _).trans
       ((add_le_add (PMF.dist_bind_right_le_of_le _ _ _ fun _ _ =>
-          PMF.dist_bind_right_le_of_le _ _ _ fun _ _ => (PMF.dist_map_le _ _ _).trans
+          PMF.dist_bind_right_le_of_le _ _ _ fun _ _ => (PMF.dist_map_le ..).trans
             ((PMF.dist_iid_le _ _ m).trans (mul_le_mul_of_nonneg_left hT (Nat.cast_nonneg m))))
-        ((PMF.dist_bind_le _ _ _).trans ((dist_eval_sampleSubsetProgram_le hsk).trans
+        ((PMF.dist_bind_le ..).trans ((dist_eval_sampleSubsetProgram_le hsk).trans
           (hdiv (Nat.choose_le_two_pow (k + 1) s))))).trans_eq (by simp [add_mul]))
 
-/-- **Direct-product reconstruction learning theorem (CIKK Theorem 4.1, p. 10:14)**: if `C'` is a
-`k`-output De Morgan circuit agreeing with `f^k` on at least a `δ` fraction of `k`-tuples and
-`2 * s ≤ k`, `64 / ε * log (512 / (ε * δ ^ 2)) ≤ s`, `16 / δ * log (8 / ε) ≤ m`, then
-`dpReconstructCode` outputs a circuit code with error at most `ε` with probability at least
+/-- **Direct-product reconstruction learning theorem (after CIKK Theorem 4.1 / IJKW Theorem 1.2)**:
+if `C'` is a `k`-output De Morgan circuit agreeing with `f^k` on at least a `δ` fraction of
+`k`-tuples and `2 * s ≤ k`, `64 / ε * log (512 / (ε * δ ^ 2)) ≤ s`, `16 / δ * log (8 / ε) ≤ m`,
+then `dpReconstructCode` outputs a circuit code with error at most `ε` with probability at least
 `δ / 8 - (m + 1) * 2 ^ (-attempts)`. Stated in the library's uniform `k`-tuple formulation with
 library-derived constants rather than IJKW's `k`-set formulation and constants. -/
 theorem dpReconstructCode_learns {n k s m attempts : ℕ} (C' : Circuit signature (k * n) k)
@@ -962,39 +924,33 @@ theorem dpReconstructCode_learns {n k s m attempts : ℕ} (C' : Circuit signatur
     δ / 8 - ((m + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ attempts ≤
       ((ProbComp.eval ((dpReconstructCode ⟨n, k, s, m, attempts, C'.code⟩).run
         (membershipOracle f))).toOuterMeasure {code | codeError n f code ≤ ε}).toReal := by
-  have hδ1 : δ ≤ 1 := by
-    nlinarith [show (#(agreeing (fun u => C'.eval interpretation (BitString.blocksEquiv.symm u))
-        f) : ℝ) ≤ (2 ^ n : ℝ) ^ k by exact_mod_cast (Finset.card_le_univ _).trans_eq (by simp),
-      show (0 : ℝ) < (2 ^ n : ℝ) ^ k by positivity]
+  have hδ1 : δ ≤ 1 := le_of_mul_le_mul_right
+    (hG.trans (by exact_mod_cast (Finset.card_le_univ _).trans_eq (by simp))) (by positivity)
   by_cases hε1 : ε ≤ 1
   · cases k with
     | zero =>
-      have hlog : 0 < Real.log (512 / (ε * δ ^ 2)) := Real.log_pos ((one_lt_div (by positivity)).2
-        (by nlinarith [mul_le_mul hε1 hδ1 hδ.le zero_le_one]))
+      have hlog : 0 < Real.log (512 / (ε * δ ^ 2)) := Real.log_pos <|
+        (one_lt_div (by positivity)).2 (by nlinarith [mul_le_mul hε1 hδ1 hδ.le zero_le_one])
       nlinarith [show (s : ℝ) = 0 from Nat.cast_eq_zero.2 (by omega),
         show (0 : ℝ) < 64 / ε * Real.log (512 / (ε * δ ^ 2)) by positivity]
     | succ k =>
-      obtain ⟨μ, hlaw, hdist⟩ := dpSeedLaw_spec (n := n) (m := m) (attempts := attempts)
-        (by omega : s ≤ k + 1) C'.code
-      have hideal : δ / 8 ≤ ((dpIdealLaw n k s m (by omega)).toOuterMeasure
-          (dpGoodSeeds C' f ε)).toReal := by
+      obtain ⟨μ, hlaw, hdist⟩ := dpSeedLaw_spec n k s m attempts (by omega) C'.code
+      let ν := dpIdealLaw n k s m (by omega)
+      have hideal : δ / 8 ≤ (ν.toOuterMeasure (dpGoodSeeds C' f ε)).toReal := by
         classical
-        rw [dpIdealLaw, PMF.toOuterMeasure_uniformOfFinset_toReal, le_div_iff₀ (Nat.cast_pos.mpr
-          (Finset.Nonempty.card_pos ((Finset.powersetCard_nonempty.mpr
-            (by simpa using show s ≤ k + 1 by omega)).product Finset.univ_nonempty)))]
+        simp only [ν, dpIdealLaw, PMF.toOuterMeasure_uniformOfFinset_toReal]
+        rw [le_div_iff₀ (Nat.cast_pos.mpr (dpIdealSet_nonempty (by omega)).card_pos)]
         simpa [dpIdealSet, dpGoodSeeds, BitString.card, mul_assoc] using
-          card_filter_seed_dpDecode_err_le_ge _ f false hε hδ hε1 hδ1
-            (by simpa [BitString.card] using hG) hsk hs hm
+          card_filter_seed_dpDecode_err_le_ge _ f false hε hδ hε1 hδ1 (by simpa using hG) hsk hs hm
       rw [dpReconstructCode, ProbOracleComp.run_sample, hlaw, PMF.toOuterMeasure_map_apply]
-      linarith [(abs_le.mp (PMF.abs_toOuterMeasure_toReal_sub_le_dist μ
-          (dpIdealLaw n k s m (by omega)) (dpGoodSeeds C' f ε))).1,
+      linarith [(abs_le.mp (PMF.abs_toOuterMeasure_toReal_sub_le_dist μ ν (dpGoodSeeds C' f ε))).1,
         PMF.toOuterMeasure_toReal_mono μ (s := dpGoodSeeds C' f ε)
           (t := dpCodeOfSeed C'.code ⁻¹' {code | codeError n f code ≤ ε}) fun q hq => by
           simpa [dpCodeOfSeed, dpGoodSeeds, codeError_eq, uniformError_le_iff,
             evalSingleCode_compilePolyPredCode, dpEvalPred_eq_dpDecode] using hq]
   · rw [show {code | codeError n f code ≤ ε} = Set.univ from Set.eq_univ_of_forall fun _ =>
       (codeError_eq .. ▸ uniformError_le_one f _).trans (le_of_not_ge hε1),
-      (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr (Set.subset_univ _), ENNReal.toReal_one]
+      (PMF.toOuterMeasure_apply_eq_one_iff ..).mpr (Set.subset_univ _), ENNReal.toReal_one]
     nlinarith [show (0 : ℝ) ≤ ((m + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ attempts by positivity]
 
 /-! ### Non-vacuity and boundary witnesses -/
