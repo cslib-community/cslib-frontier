@@ -119,7 +119,7 @@ theorem combination_mulVec_self (a : ι → K) : combination a *ᵥ a = 0 := by
 
 variable [IsStrictOrderedRing K]
 
-omit [DecidableEq ι] [Fintype ι] [IsStrictOrderedRing K] in
+omit [DecidableEq ι] [Fintype ι] in
 /-- Between two finite families, with every lower value below every upper value, lies a point. -/
 private theorem exists_between_of_le {α β : Type*} [Finite α] [Finite β] (f : α → K) (g : β → K)
     (h : ∀ a b, f a ≤ g b) : ∃ t, (∀ a, f a ≤ t) ∧ ∀ b, t ≤ g b := by
