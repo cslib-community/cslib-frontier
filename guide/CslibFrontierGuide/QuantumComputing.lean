@@ -516,12 +516,12 @@ success probability at least `3/4`:
 
 ```lean
 example (z : Fin 4) :
-    3 / 4 ≤ regProb
-      (run (grover 4) (uniform 4) (marked z)
-        ⌊Real.pi / (4 * groverAngle 4)⌋₊) z := by
-  have h := (grover_success (N := 4) (by norm_num) z).1
-  norm_num at h ⊢
-  exact h
+    1 - (4 : ℝ)⁻¹ ≤ regProb
+        (run (grover 4) (uniform 4) (marked z)
+          ⌊Real.pi / (4 * groverAngle 4)⌋₊) z ∧
+      (⌊Real.pi / (4 * groverAngle 4)⌋₊ : ℝ) ≤
+        Real.pi * Real.sqrt 4 / 4 :=
+  grover_success (by norm_num) z
 ```
 
 The general theorem {name}`grover_success` chooses
@@ -539,7 +539,7 @@ marked position with probability at least `2/3`. Then
 
 > `N - 2 ≤ 144 T²`.
 
-Even its coarse explicit constant rules out zero queries once `N = 146`:
+Even its coarse explicit constant makes the consequence visible at `N = 146`:
 
 ```lean
 example {W : Type} [Fintype W]
@@ -547,15 +547,11 @@ example {W : Type} [Fintype W]
     {ψ₀ : State 146 W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (hsucc : ∀ z,
       2 / 3 ≤ regProb (run U ψ₀ (marked z) T) z) :
-    0 < T := by
-  have h := card_sub_two_le U hψ₀ T hsucc
-  by_contra hT
-  have hT0 : T = 0 := Nat.eq_zero_of_not_pos hT
-  subst T
-  norm_num at h
+    (146 : ℝ) - 2 ≤ 144 * (T : ℝ) ^ 2 :=
+  card_sub_two_le U hψ₀ T hsucc
 ```
 
-This comparison charges only calls to the oracle. The isometries between calls
+If `T = 0`, the displayed conclusion would read `144 ≤ 0`, so zero queries are\nimpossible. This comparison charges only calls to the oracle. The isometries between calls
 are free, and {name}`grover` is a noncomputable mathematical construction.
 So this is a tight theorem about **query complexity**, not by itself a
 uniform-circuit or wall-clock implementation theorem. It also does not rule out
