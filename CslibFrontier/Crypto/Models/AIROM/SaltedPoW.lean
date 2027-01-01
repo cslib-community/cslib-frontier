@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Foundations.Combinatorics.BinomialAtLeast
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -23,7 +25,6 @@ adversary must output `k` pairwise-distinct inputs hashing into `Target` under s
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedPoW.binomTail`: upper-tail probability `Pr[Bin(m, p) >= r]`.
 * `Cslib.Crypto.AIROM.SaltedPoW.powCheck`, `Cslib.Crypto.AIROM.SaltedPoW.saltedPoWExp`,
   `Cslib.Crypto.AIROM.SaltedPoW.saltedPoWGame`: single-solution PoW checker, experiment, and game.
 * `Cslib.Crypto.AIROM.SaltedPoW.checkTargets`, `Cslib.Crypto.AIROM.SaltedPoW.powCheckK`,
@@ -47,8 +48,9 @@ adversary must output `k` pairwise-distinct inputs hashing into `Target` under s
   `Cslib.Crypto.AIROM.SaltedPoW.negligible_airom_saltedPoW`: asymptotic `Negligible` bounds.
 * `Cslib.Crypto.AIROM.SaltedPoW.isQueryBounded_unsaltedPoWKAdversary`,
   `Cslib.Crypto.AIROM.SaltedPoW.succProbability_unsaltedPoWK_eq`,
-  `Cslib.Crypto.AIROM.SaltedPoW.salted_vs_unsalted_pow_separation`: unsalted break (`binomTail`)
-  and concrete separation (`>= 3/4` unsalted vs `< 1/4` salted at `k = 2`, `S = 10`, `T = 0`).
+  `Cslib.Crypto.AIROM.SaltedPoW.salted_vs_unsalted_pow_separation`: unsalted break
+  (`Cslib.binomialAtLeast`) and concrete separation (`>= 3/4` unsalted vs `< 1/4` salted at
+  `k = 2`, `S = 10`, `T = 0`).
 
 ## References
 
@@ -61,126 +63,25 @@ namespace Cslib.Crypto.AIROM.SaltedPoW
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
-/-! ### Binomial Upper Tail -/
-
-/-- Upper-tail probability `Pr[Bin(m, p) >= r]`, defined by the Pascal recurrence. -/
-@[expose] public def binomTail (p : ℝ) : ℕ → ℕ → ℝ
-  | _, 0 => 1
-  | 0, _ + 1 => 0
-  | m + 1, r + 1 => p * binomTail p m r + (1 - p) * binomTail p m (r + 1)
-
-private theorem binomTail_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∀ m r : ℕ, 0 ≤ binomTail p m r
-  | _, 0 => by simp [binomTail]
-  | 0, _ + 1 => by simp [binomTail]
-  | m + 1, r + 1 => by
-    rw [binomTail]
-    nlinarith [binomTail_nonneg hp0 hp1 m r, binomTail_nonneg hp0 hp1 m (r + 1)]
-
-private theorem binomTail_le_one {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∀ m r : ℕ, binomTail p m r ≤ 1
-  | _, 0 => by simp [binomTail]
-  | 0, _ + 1 => by simp [binomTail]
-  | m + 1, r + 1 => by
-    rw [binomTail]
-    nlinarith [binomTail_le_one hp0 hp1 m r, binomTail_le_one hp0 hp1 m (r + 1)]
-
-private theorem binomTail_succ_right_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∀ m r : ℕ, binomTail p m (r + 1) ≤ binomTail p m r
-  | m, 0 => by simpa [binomTail] using binomTail_le_one hp0 hp1 m 1
-  | 0, _ + 1 => by simp [binomTail]
-  | m + 1, r + 1 => by
-    rw [binomTail, binomTail]
-    nlinarith [binomTail_succ_right_le hp0 hp1 m r, binomTail_succ_right_le hp0 hp1 m (r + 1)]
-
-private theorem binomTail_antitone_right {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (m : ℕ) {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) : binomTail p m r₂ ≤ binomTail p m r₁ := by
-  induction h with
-  | refl => exact le_rfl
-  | step _ ih => exact (binomTail_succ_right_le hp0 hp1 m _).trans ih
-
-private theorem pow_le_binomTail {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∀ {m r : ℕ}, r ≤ m → p ^ r ≤ binomTail p m r
-  | _, 0, _ => by simp [binomTail]
-  | 0, _ + 1, h => by omega
-  | m + 1, r + 1, h => by
-    rw [pow_succ', binomTail]
-    have h1 := pow_le_binomTail hp0 hp1 (Nat.le_of_succ_le_succ h)
-    have h2 := binomTail_nonneg hp0 hp1 m (r + 1)
-    nlinarith
-
-private theorem binomTail_mono_left {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {m₁ m₂ : ℕ} (r : ℕ) (h : m₁ ≤ m₂) : binomTail p m₁ r ≤ binomTail p m₂ r := by
-  induction h with
-  | refl => exact le_rfl
-  | @step m _ ih =>
-    refine ih.trans ?_
-    cases r with
-    | zero => simp [binomTail]
-    | succ r' =>
-      rw [binomTail]
-      nlinarith [binomTail_succ_right_le hp0 hp1 m r']
-
-private theorem binomTail_le_choose_mul_pow {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    ∀ m r : ℕ, binomTail p m r ≤ (m.choose r : ℝ) * p ^ r
-  | _, 0 => by simp [binomTail]
-  | 0, _ + 1 => by simp [binomTail]
-  | m + 1, r + 1 => by
-    rw [binomTail, Nat.choose_succ_succ, Nat.cast_add, add_mul, pow_succ']
-    calc p * binomTail p m r + (1 - p) * binomTail p m (r + 1)
-        ≤ p * ((m.choose r : ℝ) * p ^ r) + 1 * ((m.choose (r + 1) : ℝ) * p ^ (r + 1)) := by
-          nlinarith [binomTail_le_choose_mul_pow hp0 hp1 m r,
-            binomTail_le_choose_mul_pow hp0 hp1 m (r + 1),
-            binomTail_nonneg hp0 hp1 m (r + 1)]
-      _ = (m.choose r : ℝ) * (p * p ^ r) + (m.choose (r + 1) : ℝ) * (p * p ^ r) := by
-          rw [pow_succ']
-          ring
-
-private theorem binomTail_one (p : ℝ) : ∀ n : ℕ, binomTail p n 1 = 1 - (1 - p) ^ n
-  | 0 => by simp [binomTail]
-  | n + 1 => by
-    rw [binomTail, binomTail, binomTail_one p n]
-    ring
-
-private theorem binomTail_two (p : ℝ) :
-    ∀ n : ℕ, binomTail p n 2 = 1 - (1 - p) ^ n - (n : ℝ) * p * (1 - p) ^ (n - 1)
-  | 0 => by simp [binomTail]
-  | 1 => by simp [binomTail]
-  | n + 2 => by
-    rw [binomTail, binomTail_one, binomTail_two p (n + 1), Nat.add_sub_cancel]
-    push_cast
-    ring
-
-private theorem sum_ite_mem_const {R : Type} [Fintype R] [DecidableEq R]
-    (Target : Finset R) (a b : ℝ) :
-    ∑ r : R, (if r ∈ Target then a else b) =
-      (Target.card : ℝ) * a + ((Fintype.card R : ℝ) - (Target.card : ℝ)) * b := by
-  have hc : (Finset.univ.filter fun r : R => r ∉ Target) = Targetᶜ := by
-    ext r
-    simp
-  rw [Finset.sum_ite, Finset.filter_mem_eq_inter, Finset.univ_inter, Finset.sum_const,
-    Finset.sum_const, nsmul_eq_mul, nsmul_eq_mul, hc, Finset.card_compl,
-    Nat.cast_sub (Finset.card_le_univ Target)]
-
-private theorem sum_binomTail_step {R : Type} [Fintype R] [Nonempty R] [DecidableEq R]
+private theorem sum_binomialAtLeast_step {R : Type} [Fintype R] [Nonempty R] [DecidableEq R]
     (Target : Finset R) (m k h : ℕ) :
-    ∑ r : R, binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) m
-        (k - (h + if r ∈ Target then 1 else 0)) =
+    ∑ r : R, binomialAtLeast m (k - (h + if r ∈ Target then 1 else 0))
+        ((Target.card : ℝ) / (Fintype.card R : ℝ)) =
       (Fintype.card R : ℝ) *
-        binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) (m + 1) (k - h) := by
+        binomialAtLeast (m + 1) (k - h) ((Target.card : ℝ) / (Fintype.card R : ℝ)) := by
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   cases hd : k - h with
   | zero =>
     simp_rw [show ∀ r : R, k - (h + if r ∈ Target then 1 else 0) = 0 from fun _ => by omega,
-      binomTail, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+      binomialAtLeast_zero_right, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
   | succ t =>
-    have hrew (r : R) : binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) m
-        (k - (h + if r ∈ Target then 1 else 0)) =
-        if r ∈ Target then binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) m t
-        else binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) m (t + 1) := by
+    have hrew (r : R) : binomialAtLeast m (k - (h + if r ∈ Target then 1 else 0))
+          ((Target.card : ℝ) / (Fintype.card R : ℝ)) =
+        if r ∈ Target then binomialAtLeast m t ((Target.card : ℝ) / (Fintype.card R : ℝ))
+        else binomialAtLeast m (t + 1) ((Target.card : ℝ) / (Fintype.card R : ℝ)) := by
       by_cases hr : r ∈ Target <;> simp [hr, hd, show k - (h + 1) = t by omega]
     simp_rw [hrew]
-    rw [sum_ite_mem_const, binomTail]
+    rw [Fintype.sum_ite_mem_const, binomialAtLeast_succ_succ]
     field_simp [hR_pos.ne']
 
 /-! ### Single-Solution and `k`-Solution Salted PoW Experiments -/
@@ -414,7 +315,7 @@ private theorem cylinderAcc_checkTargets_le {P : ℕ} (O : BitFixingOracle (K ×
       · have hnot : (a, x) ∉ knownHits O a Target J z := fun h => hq (Finset.mem_filter.mp h).1
         have hx_nf : x ∉ xs.toFinset.filter fun y => (a, y) ∉ knownHits O a Target J z :=
           fun h => hx_xs (List.mem_toFinset.mp (Finset.mem_filter.mp h).1)
-        rw [sum_ite_mem_const, mul_zero, add_zero, List.toFinset_cons, Finset.filter_insert,
+        rw [Fintype.sum_ite_mem_const, mul_zero, add_zero, List.toFinset_cons, Finset.filter_insert,
           ite_eq_left hnot, Finset.card_insert_of_notMem hx_nf, pow_succ, pow_succ]
         dsimp only [p]
         field_simp [hR_pos.ne']
@@ -424,8 +325,8 @@ private theorem cylinderAcc_powCheckK_le {P k : ℕ} (O : BitFixingOracle (K × 
     (hp : p.IsQueryBounded m) :
     ∀ (J : Finset (K × X)), Disjoint J O.fixed → ∀ (z : K × X → R),
       cylinderAcc O.toPMF J z (powCheckK k Target a p) ≤
-        binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) (m + k)
-            (k - (knownHits O a Target J z).card) / (Fintype.card R : ℝ) ^ J.card := by
+        binomialAtLeast (m + k) (k - (knownHits O a Target J z).card)
+            ((Target.card : ℝ) / (Fintype.card R : ℝ)) / (Fintype.card R : ℝ) ^ J.card := by
   obtain ⟨hp0, hp1⟩ := density_mem_Icc Target
   have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   induction hp with
@@ -444,10 +345,10 @@ private theorem cylinderAcc_powCheckK_le {P k : ℕ} (O : BitFixingOracle (K × 
       rw [List.toFinset_card_of_nodup hnd, List.length_ofFn] at hk2
       exact (cylinderAcc_checkTargets_le O a Target (List.ofFn xs) J z hnd hJI).trans
         (div_le_div_of_nonneg_right (((pow_le_pow_of_le_one hp0 hp1 (by omega)).trans
-          (pow_le_binomTail hp0 hp1 (Nat.sub_le k _))).trans
-          (binomTail_mono_left hp0 hp1 _ (Nat.le_add_left k n))) (by positivity))
+          (pow_le_binomialAtLeast hp0 hp1 (Nat.sub_le k _))).trans
+          (binomialAtLeast_mono_left hp0 hp1 _ (Nat.le_add_left k n))) (by positivity))
     · rw [ite_eq_right hnd, cylinderAcc_pure_false]
-      exact div_nonneg (binomTail_nonneg hp0 hp1 _ _) (by positivity)
+      exact div_nonneg (binomialAtLeast_nonneg hp0 hp1 _ _) (by positivity)
   | liftBind q cont n _ ih =>
     intro J hJI z
     cases q with
@@ -458,7 +359,7 @@ private theorem cylinderAcc_powCheckK_le {P k : ℕ} (O : BitFixingOracle (K × 
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
         inv_mul_cancel_left₀ (by positivity), Sum.elim_inl, add_zero]
     | inr q =>
-      have hmono := div_le_div_of_nonneg_right (binomTail_mono_left hp0 hp1
+      have hmono := div_le_div_of_nonneg_right (binomialAtLeast_mono_left hp0 hp1
         (k - (knownHits O a Target J z).card) (show n + k ≤ n + 1 + k by omega))
         (by positivity : (0 : ℝ) ≤ (Fintype.card R : ℝ) ^ J.card)
       by_cases hq : q ∈ O.fixed ∪ J
@@ -475,8 +376,8 @@ private theorem cylinderAcc_powCheckK_le {P k : ℕ} (O : BitFixingOracle (K × 
             cylinderAcc O.toPMF (insert q J) (Function.update z q r) _ ≤ _)).trans ?_
         by_cases hqa : q.1 = a
         · simp only [hqa, true_and, ← Finset.sum_div, show n + 1 + k = n + k + 1 by omega,
-            sum_binomTail_step Target (n + k) k _, pow_succ', mul_div_mul_left _ _ hR_pos.ne',
-            le_refl]
+            sum_binomialAtLeast_step Target (n + k) k _, pow_succ',
+            mul_div_mul_left _ _ hR_pos.ne', le_refl]
         · simp only [hqa, false_and, ↓reduceIte, add_zero, Finset.sum_const, Finset.card_univ,
             nsmul_eq_mul, ← mul_div_assoc, pow_succ', mul_div_mul_left _ _ hR_pos.ne']
           exact hmono
@@ -516,8 +417,8 @@ private theorem bfrom_saltedPoWK_per_salt_le {P k T : ℕ} (O : BitFixingOracle 
     (Target : Finset R) (B : K → ProbOracleComp (fun _ : K × X => R) (Fin k → X))
     (hB : ∀ a, (B a).IsQueryBounded T) (a : K) :
     Pr[evalAgainstOracle O.toPMF (powCheckK k Target a (B a))] ≤
-      binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) (T + k)
-        (k - (fixedHits O a Target).card) := by
+      binomialAtLeast (T + k) (k - (fixedHits O a Target).card)
+        ((Target.card : ℝ) / (Fintype.card R : ℝ)) := by
   have h0 := cylinderAcc_powCheckK_le O a Target (hB a) ∅ (Finset.disjoint_empty_left _) O.vals
   have hkh : knownHits O a Target ∅ O.vals = fixedHits O a Target := by
     ext u
@@ -528,35 +429,35 @@ private theorem bfrom_saltedPoWK_per_salt_le {P k T : ℕ} (O : BitFixingOracle 
 /-- **BF-ROM Salted `k`-Solution PoW Bound (binomial-tail form).** Against any `P`-bit-fixing
 oracle `O`, every `T`-query algorithm given a uniform salt `a <- K` finds `k` pairwise-distinct
 inputs hashing into `Target` under salt `a` with probability at most
-`P / |K| + binomTail (|Target| / |R|) (T + k) k`. -/
+`P / |K| + binomialAtLeast (T + k) k (|Target| / |R|)`. -/
 public theorem bfrom_saltedPoWK_binom_le [Nonempty K] {P k T : ℕ}
     (O : BitFixingOracle (K × X) R P) (Target : Finset R)
     (B : K → ProbOracleComp (fun _ : K × X => R) (Fin k → X))
     (hB : ∀ a, (B a).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedPoWKExp k Target) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card K : ℝ) +
-        binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) (T + k) k := by
+        binomialAtLeast (T + k) k ((Target.card : ℝ) / (Fintype.card R : ℝ)) := by
   obtain ⟨hp0, hp1⟩ := density_mem_Icc Target
   have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   set p := (Target.card : ℝ) / (Fintype.card R : ℝ)
   rw [bfrom_saltedPoWK_eq_avg]
   calc (Fintype.card K : ℝ)⁻¹ * ∑ a : K, Pr[evalAgainstOracle O.toPMF (powCheckK k Target a (B a))]
       ≤ (Fintype.card K : ℝ)⁻¹ *
-          ∑ a : K, (((fixedHits O a Target).card : ℝ) + binomTail p (T + k) k) := by
+          ∑ a : K, (((fixedHits O a Target).card : ℝ) + binomialAtLeast (T + k) k p) := by
         refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ?_) (by positivity)
         refine (bfrom_saltedPoWK_per_salt_le O Target B hB a).trans ?_
         by_cases ha : (fixedHits O a Target).card = 0
         · simp [ha, p]
         · have h1 : (1 : ℝ) ≤ (fixedHits O a Target).card := by
             exact_mod_cast Nat.pos_of_ne_zero ha
-          linarith [binomTail_le_one hp0 hp1 (T + k) (k - (fixedHits O a Target).card),
-            binomTail_nonneg hp0 hp1 (T + k) k]
+          linarith [binomialAtLeast_le_one hp0 hp1 (T + k) (k - (fixedHits O a Target).card),
+            binomialAtLeast_nonneg hp0 hp1 (T + k) k]
     _ = ((∑ a : K, (fixedHits O a Target).card : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-          binomTail p (T + k) k := by
+          binomialAtLeast (T + k) k p := by
         rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
           ← Nat.cast_sum]
         field_simp [hK_pos.ne']
-    _ ≤ (P : ℝ) / (Fintype.card K : ℝ) + binomTail p (T + k) k := by
+    _ ≤ (P : ℝ) / (Fintype.card K : ℝ) + binomialAtLeast (T + k) k p := by
         gcongr
         exact_mod_cast sum_card_fixedHits_le O Target
 
@@ -571,12 +472,12 @@ public theorem bfrom_saltedPoWK_le [Nonempty K] {P k T : ℕ}
         ((T + k).choose k : ℝ) * ((Target.card : ℝ) / (Fintype.card R : ℝ)) ^ k := by
   obtain ⟨hp0, hp1⟩ := density_mem_Icc Target
   exact (bfrom_saltedPoWK_binom_le O Target B hB).trans
-    (add_le_add le_rfl (binomTail_le_choose_mul_pow hp0 hp1 (T + k) k))
+    (add_le_add le_rfl (binomialAtLeast_le_choose_mul_pow hp0 hp1 (T + k) k))
 
 /-- **Sharpened BF-ROM Salted `k`-Solution PoW Bound.** When `1 <= k`, splitting salts with at
 least `k` fixed target hits (charged `P / (k * |K|)`) from those with `1 <= j < k` fixed hits
-(charged `binomTail p (T + k) 1 <= (T + k) * p`) gives a factor-`k` improvement on the dominant
-salt term when `(T + k) * p` is small. -/
+(charged `binomialAtLeast (T + k) 1 p <= (T + k) * p`) gives a factor-`k` improvement on the
+dominant salt term when `(T + k) * p` is small. -/
 public theorem bfrom_saltedPoWK_sharp_le [Nonempty K] {P k T : ℕ} (hk : 1 ≤ k)
     (O : BitFixingOracle (K × X) R P) (Target : Finset R)
     (B : K → ProbOracleComp (fun _ : K × X => R) (Fin k → X))
@@ -590,21 +491,22 @@ public theorem bfrom_saltedPoWK_sharp_le [Nonempty K] {P k T : ℕ} (hk : 1 ≤ 
   have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   have hk_pos : (0 : ℝ) < k := by exact_mod_cast hk
   set p := (Target.card : ℝ) / (Fintype.card R : ℝ)
-  have hbt1 : binomTail p (T + k) 1 ≤ ((T + k : ℕ) : ℝ) * p := by
-    simpa only [Nat.choose_one_right, pow_one] using binomTail_le_choose_mul_pow hp0 hp1 (T + k) 1
-  have hpt (a : K) : binomTail p (T + k) (k - (fixedHits O a Target).card) ≤
+  have hbt1 : binomialAtLeast (T + k) 1 p ≤ ((T + k : ℕ) : ℝ) * p := by
+    simpa only [Nat.choose_one_right, pow_one] using
+      binomialAtLeast_le_choose_mul_pow hp0 hp1 (T + k) 1
+  have hpt (a : K) : binomialAtLeast (T + k) (k - (fixedHits O a Target).card) p ≤
       ((fixedHits O a Target).card : ℝ) * (1 / (k : ℝ) + ((T + k : ℕ) : ℝ) * p) +
-        binomTail p (T + k) k := by
+        binomialAtLeast (T + k) k p := by
     set j := (fixedHits O a Target).card
-    have hbtk_nn := binomTail_nonneg hp0 hp1 (T + k) k
+    have hbtk_nn := binomialAtLeast_nonneg hp0 hp1 (T + k) k
     rw [mul_add, mul_one_div]
     by_cases hjk : k ≤ j
     · linarith [(one_le_div hk_pos).mpr (by exact_mod_cast hjk : (k : ℝ) ≤ j),
-        binomTail_le_one hp0 hp1 (T + k) (k - j),
+        binomialAtLeast_le_one hp0 hp1 (T + k) (k - j),
         (by positivity : 0 ≤ (j : ℝ) * (((T + k : ℕ) : ℝ) * p))]
     · by_cases hj0 : j = 0
       · simp [hj0]
-      · nlinarith [binomTail_antitone_right hp0 hp1 (T + k) (show 1 ≤ k - j by omega),
+      · nlinarith [binomialAtLeast_antitone_right hp0 hp1 (T + k) (show 1 ≤ k - j by omega),
           (by exact_mod_cast Nat.pos_of_ne_zero hj0 : (1 : ℝ) ≤ j),
           (by positivity : 0 ≤ (j : ℝ) / (k : ℝ)),
           (by positivity : 0 ≤ ((T + k : ℕ) : ℝ) * p)]
@@ -612,18 +514,18 @@ public theorem bfrom_saltedPoWK_sharp_le [Nonempty K] {P k T : ℕ} (hk : 1 ≤ 
   calc (Fintype.card K : ℝ)⁻¹ * ∑ a : K, Pr[evalAgainstOracle O.toPMF (powCheckK k Target a (B a))]
       ≤ (Fintype.card K : ℝ)⁻¹ * ∑ a : K,
           (((fixedHits O a Target).card : ℝ) * (1 / (k : ℝ) + ((T + k : ℕ) : ℝ) * p) +
-            binomTail p (T + k) k) :=
+            binomialAtLeast (T + k) k p) :=
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ =>
           (bfrom_saltedPoWK_per_salt_le O Target B hB a).trans (hpt a)) (by positivity)
     _ = ((∑ a : K, (fixedHits O a Target).card : ℕ) : ℝ) / (Fintype.card K : ℝ) *
-          (1 / (k : ℝ) + ((T + k : ℕ) : ℝ) * p) + binomTail p (T + k) k := by
+          (1 / (k : ℝ) + ((T + k : ℕ) : ℝ) * p) + binomialAtLeast (T + k) k p := by
         rw [Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ,
           nsmul_eq_mul, ← Nat.cast_sum]
         field_simp [hK_pos.ne']
     _ ≤ (P : ℝ) / (Fintype.card K : ℝ) * (1 / (k : ℝ) + ((T + k : ℕ) : ℝ) * p) +
           ((T + k).choose k : ℝ) * p ^ k := by
         refine add_le_add (mul_le_mul_of_nonneg_right ?_ (by positivity))
-          (binomTail_le_choose_mul_pow hp0 hp1 (T + k) k)
+          (binomialAtLeast_le_choose_mul_pow hp0 hp1 (T + k) k)
         exact div_le_div_of_nonneg_right (by exact_mod_cast sum_card_fixedHits_le O Target)
           hK_pos.le
     _ = _ := by field_simp [hK_pos.ne', hk_pos.ne']
@@ -894,17 +796,18 @@ private theorem uniform_expect_update_coord {D : Type}
     ring
   exact hlhs.symm.trans (hpmf.trans hrhs)
 
-private theorem prob_uniform_card_filter_ge_eq_binomTail {D : Type}
+private theorem prob_uniform_card_filter_ge_eq_binomialAtLeast {D : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
     (Target : Finset R) :
     ∀ (s : Finset D) (k : ℕ),
       (∑ H : D → R, (uniformOracle D R H).toReal *
         if k ≤ (s.filter fun d => H d ∈ Target).card then (1 : ℝ) else 0) =
-      binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) s.card k
-  | s, 0 => by simp only [Nat.zero_le, ↓reduceIte, mul_one, Probability.PMF.sum_toReal, binomTail]
+      binomialAtLeast s.card k ((Target.card : ℝ) / (Fintype.card R : ℝ))
+  | s, 0 => by simp only [Nat.zero_le, ↓reduceIte, mul_one, Probability.PMF.sum_toReal,
+      binomialAtLeast_zero_right]
   | s, r + 1 => by
     induction s using Finset.induction with
-    | empty => simp [binomTail]
+    | empty => simp
     | @insert d s hds ih =>
       have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
       set p := (Target.card : ℝ) / (Fintype.card R : ℝ)
@@ -924,7 +827,7 @@ private theorem prob_uniform_card_filter_ge_eq_binomTail {D : Type}
           · simp only [hy, ↓reduceIte, add_comm 1, Nat.add_le_add_iff_right]
           · simp [hy]
         simp_rw [hrew]
-        rw [sum_ite_mem_const]
+        rw [Fintype.sum_ite_mem_const]
         dsimp only [p]
         field_simp [hR_pos.ne']
       rw [show (∑ H : D → R, (uniformOracle D R H).toReal *
@@ -934,8 +837,8 @@ private theorem prob_uniform_card_filter_ge_eq_binomTail {D : Type}
               decide (r + 1 ≤ ((insert d s).filter fun x => H x ∈ Target).card)]
       simp_rw [havg, mul_add, Finset.sum_add_distrib, ← mul_assoc, mul_comm _ p,
         mul_comm _ (1 - p), mul_assoc, ← Finset.mul_sum]
-      rw [Finset.card_insert_of_notMem hds, binomTail, ih,
-        prob_uniform_card_filter_ge_eq_binomTail Target s r]
+      rw [Finset.card_insert_of_notMem hds, binomialAtLeast_succ_succ, ih,
+        prob_uniform_card_filter_ge_eq_binomialAtLeast Target s r]
 
 /-- Zero-query unsalted `k`-solution PoW adversary (salt space `Unit`): when
 `|Fin k -> X| <= 2 ^ S`, the advice stores `k` pairwise-distinct elements of `X` hashing into
@@ -983,12 +886,12 @@ private theorem exists_nodup_target_iff [Fintype X] [DecidableEq R]
 /-- **Unsalted `k`-Solution PoW Exact Break Probability.** Without salt (`K = Unit`), when
 `|Fin k -> X| <= 2 ^ S`, the zero-query `unsaltedPoWKAdversary` succeeds deterministically on every
 oracle having at least `k` valid solutions in `X`, and therefore achieves exact success probability
-`binomTail (|Target| / |R|) |X| k` against a uniform random oracle. -/
+`binomialAtLeast |X| k (|Target| / |R|)` against a uniform random oracle. -/
 public theorem succProbability_unsaltedPoWK_eq [Fintype X] [Nonempty X] [DecidableEq X]
     [Fintype R] [Nonempty R] [DecidableEq R]
     (k : ℕ) (Target : Finset R) {S : ℕ} (hS : Fintype.card (Fin k → X) ≤ 2 ^ S) :
     (Game.succProbability (saltedPoWKGame k Target (unsaltedPoWKAdversary k Target hS)) : ℝ) =
-      binomTail ((Target.card : ℝ) / (Fintype.card R : ℝ)) (Fintype.card X) k := by
+      binomialAtLeast (Fintype.card X) k ((Target.card : ℝ) / (Fintype.card R : ℝ)) := by
   classical
   let emb : (Fin k → X) ↪ BitString S :=
     Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa using hS))
@@ -1024,7 +927,7 @@ public theorem succProbability_unsaltedPoWK_eq [Fintype X] [Nonempty X] [Decidab
   unfold saltedPoWKGame airomGame
   rw [Probability.PMF.bind_apply_toReal]
   simp_rw [hrun]
-  convert prob_uniform_card_filter_ge_eq_binomTail Target (Finset.univ : Finset (Unit × X)) k
+  convert prob_uniform_card_filter_ge_eq_binomialAtLeast Target (Finset.univ : Finset (Unit × X)) k
   · simp [Finset.card_univ, Fintype.card_prod]
 
 /-- **Salted vs. Unsalted PoW Separation Witness.** For `k = 2`, `R = BitString 2`,
@@ -1049,7 +952,7 @@ public theorem salted_vs_unsalted_pow_separation :
   · have hS : Fintype.card (Fin 2 → Fin 32) ≤ 2 ^ 10 := by simp
     refine ⟨hS, isQueryBounded_unsaltedPoWKAdversary 2 Target hS, ?_⟩
     have h := succProbability_unsaltedPoWK_eq 2 Target hS
-    rw [hTcard, hRcard, Fintype.card_fin, binomTail_two] at h
+    rw [hTcard, hRcard, Fintype.card_fin, binomialAtLeast_two] at h
     rw [h]
     norm_num
   · intro A hA

@@ -43,15 +43,16 @@ register_result "airom-salted-pow" where
     partial-preimage and k-distinct-solution threshold Proof-of-Work / Hashcash puzzle hardness \
     in the BF-ROM and AI-ROM, built on CslibFrontier.Crypto.Models.AIROM.Core. For a uniform \
     public salt a in K and target set Target in R of density p = |Target| / |R|, proves the exact \
-    binomial-tail (P, T)-BF-ROM bound P / |K| + binomTail p (T + k) k, its closed-form \
+    binomial-tail (P, T)-BF-ROM bound P / |K| + binomialAtLeast (T + k) k p, its closed-form \
     consequence P / |K| + ((T + k).choose k) * p ^ k, a sharpened bound \
     P / (k * |K|) + P * (T + k) * p / |K| + ((T + k).choose k) * p ^ k for 1 <= k, and the \
-    single-solution specialization P / |K| + (T + 1) * |Target| / |R|. Lifts these bounds to the \
+    single-solution specialization P / |K| + (T + 1) * |Target| / |R|. Lifts the closed-form \
+    bounds (bfrom_saltedPoWK_le and bfrom_saltedPoW_le, not _binom_le or _sharp_le) to the \
     (S, T)-AI-ROM via presampling in both general-slack and factor-2 regimes, and proves \
     asymptotic Negligible bounds for polynomially bounded (S, T) whenever eventually 1 <= k n, \
     2^n <= |K n|, and 2^n * |Target n| <= |R n|. Finally, defines a zero-query unsalted \
     (K = Unit) adversary storing k distinct valid solutions whenever |Fin k -> X| <= 2 ^ S, \
-    proves its exact success probability binomTail p |X| k against a uniform random oracle \
+    proves its exact success probability binomialAtLeast |X| k p against a uniform random oracle \
     (deterministic win on every oracle with at least k solutions), and instantiates a concrete \
     separation at k = 2, R = BitString 2, Target = {0}, X = Fin 32, S = 10, T = 0 (>= 3/4 \
     unsalted vs < 1/4 for K = BitString 12)."
