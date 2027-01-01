@@ -672,7 +672,7 @@ theorem bendSubdivisionRasterCore_x_bounds {D : PeriodicDrawing G} (hD : D.IsPla
     let b := D.bendSubdivisionDrawing.liftPoint e.target
     p.1 ∈ Set.uIcc (↑(m • ((k • a).1 + 5 * (b.1 - a.1).sign)) : ℝ)
       (↑(m • ((k • b).1 + 5 * (a.1 - b.1).sign)) : ℝ) := by
-  have hx := rasterSegmentWithHorizontalEnds_x_bounds hp
+  have hx := (rasterSegmentWithHorizontalEnds_box hp).1
   change p.1 ∈ Set.uIcc (↑(m • (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩).1) : ℝ)
     (↑(m • (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩).1) : ℝ) at hx
   rw [bendSubdivisionLiftedAnchor_x hD hG hd k, bendSubdivisionLiftedAnchor_x hD hG hd k] at hx
@@ -785,7 +785,7 @@ private theorem bendSubdivisionRasterCore_x_strip {D : PeriodicDrawing G}
     rw [hx, Set.uIcc_self, Set.mem_singleton_iff] at h
     rw [Int.cast_mul, Int.cast_mul, Int.cast_natCast, Int.cast_natCast, ← mul_assoc] at h
     exact ⟨by simpa only [x, hx] using h, h⟩
-  have hbox : p.1 ∈ Set.uIcc (A.1 : ℝ) (B.1 : ℝ) := rasterSegmentWithHorizontalEnds_x_bounds hp
+  have hbox : p.1 ∈ Set.uIcc (A.1 : ℝ) (B.1 : ℝ) := (rasterSegmentWithHorizontalEnds_box hp).1
   have band {L R : Point} {u v : ℤ} (hg : L.1 + 2 ≤ R.1)
       (hl : L.1 = (m : ℤ) * ((k : ℤ) * u + 5)) (hr : R.1 = (m : ℤ) * ((k : ℤ) * v - 5))
       (hp : p.1 ∈ Set.uIcc (L.1 : ℝ) (R.1 : ℝ)) :

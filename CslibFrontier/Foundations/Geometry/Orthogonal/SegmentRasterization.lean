@@ -523,17 +523,34 @@ theorem rasterSegmentWithHorizontalEnds_simple (a b : Point) :
   · rw [rasterSegmentWithHorizontalEnds, ite_eq_right h]
     exact (rasterSegment_simple _ _).1
 
-/-- The extended raster remains between the two endpoint columns. -/
-theorem rasterSegmentWithHorizontalEnds_x_bounds {a b : Point} {p : ℝ × ℝ}
+/-- The extended raster stays in the closed coordinate rectangle of its endpoints. -/
+theorem rasterSegmentWithHorizontalEnds_box {a b : Point} {p : ℝ × ℝ}
     (hp : p ∈ support (rasterSegmentWithHorizontalEnds a b)) :
-    p.1 ∈ Set.uIcc (a.1 : ℝ) (b.1 : ℝ) := by
+    p.1 ∈ Set.uIcc (a.1 : ℝ) (b.1 : ℝ) ∧ p.2 ∈ Set.uIcc (a.2 : ℝ) (b.2 : ℝ) := by
   by_cases h : 2 ≤ |b.1 - a.1|
-  · rcases rasterSegmentWithHorizontalEnds_interior h hp with hi | rfl | rfl
-    · exact Set.uIoo_subset_uIcc_self hi
-    · exact Set.left_mem_uIcc
-    · exact Set.right_mem_uIcc
+  · have hx : p.1 ∈ Set.uIcc (a.1 : ℝ) (b.1 : ℝ) := by
+      rcases rasterSegmentWithHorizontalEnds_interior h hp with hi | rfl | rfl
+      · exact Set.uIoo_subset_uIcc_self hi
+      · exact Set.left_mem_uIcc
+      · exact Set.right_mem_uIcc
+    refine ⟨hx, ?_⟩
+    let step : Point := ((b.1 - a.1).sign, 0)
+    have ha : (a + step).2 = a.2 := by change a.2 + 0 = a.2; rw [add_zero]
+    have hb : (b - step).2 = b.2 := by change b.2 - 0 = b.2; rw [sub_zero]
+    rw [support_rasterSegmentWithHorizontalEnds h] at hp
+    change (p ∈ segment a (a + step) ∨ p ∈ support (rasterSegment (a + step) (b - step))) ∨
+      p ∈ segment (b - step) b at hp
+    rcases hp with (hp | hp) | hp
+    · have hy := (mem_segment_bounds hp).2
+      rw [ha, Set.uIcc_self, Set.mem_singleton_iff] at hy
+      exact hy.symm ▸ Set.left_mem_uIcc
+    · have hy := (rasterSegment_box hp).2
+      rwa [ha, hb] at hy
+    · have hy := (mem_segment_bounds hp).2
+      rw [hb, Set.uIcc_self, Set.mem_singleton_iff] at hy
+      exact hy.symm ▸ Set.right_mem_uIcc
   · rw [rasterSegmentWithHorizontalEnds, ite_eq_right h] at hp
-    exact (rasterSegment_box hp).1
+    exact rasterSegment_box hp
 
 /-- The endpoint steps increase the raster's distance bound from the original segment
 by at most one grid unit. -/
