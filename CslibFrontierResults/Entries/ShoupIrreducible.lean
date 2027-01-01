@@ -21,11 +21,7 @@ register_result "shoup-binary-odd-prime-power-irreducible" where
   ]
   theorems := [Cslib.AffineDisperser.Li.shoupPrimePowerIrreducibleBits_spec]
   corollaries := [Cslib.AffineDisperser.Li.computableInPolyTime_shoupPrimePowerIrreducibleBits]
-  review := .agentReviewed
-  reviewNote := "An independent AI source check read Step 1, Case 1, Lemma 2.2 and the \
-    nonresidue construction in the dated author manuscript. It checked the field \
-    characteristic, exponent indexing, trace, degree conclusion, and deviations in the \
-    proof and cost bound. It did not check compiled Lean output."
+  review := .recorded
   scope := "Only the binary odd-prime-power case is covered. For q odd prime and e natural, \
     the output is a normalized coefficient word for an irreducible polynomial of degree \
     q^(e+1). The coefficient field is constructed by the existing binary factoring algorithm. \

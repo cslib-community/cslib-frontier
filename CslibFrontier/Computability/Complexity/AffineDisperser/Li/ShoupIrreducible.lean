@@ -401,13 +401,18 @@ private theorem irreducible_X_pow_sub_C_of_orderOf {q k m : ℕ} {f : (ZMod 2)[X
     rw [← Nat.mul_div_cancel' hdvd_q, hdiv, pow_succ']
   exact hk1_ndvd <| by simpa only [hord, Nat.card_units, hcardK] using orderOf_dvd_natCard ηu
 
-/-! ### Explicit arithmetic in `L = K[Y] / (Y ^ q - Z)` and Shoup's irreducible polynomial -/
+/-! ### Explicit arithmetic in `L = K[Y] / (Y ^ d - Z)` and Shoup's irreducible polynomial
 
-/-- Addition in `L = K[Y] / (Y ^ q - Z)`. -/
+The arithmetic routines below take the quotient width `d` as their first argument, named `q`.
+This width need not be the base prime used to construct `K`.
+-/
+
+/-- Add two coefficient vectors in the width-`d` quotient `L`. -/
 @[expose] def shoupLAdd (q : ℕ) (a b : List (List Bool)) : List (List Bool) :=
   (List.range q).map fun i => polyAdd (a.getD i []) (b.getD i [])
 
-/-- Multiplication in `L = K[Y] / (Y ^ q - Z)` with modulus `f` for `K = 𝔽₂[Z] / (f)`. -/
+/-- Multiply two coefficient vectors in the width-`d` quotient `L`, with modulus `f` for
+`K = 𝔽₂[Z] / (f)`. -/
 @[expose] def shoupLMul (q : ℕ) (f : List Bool) (a b : List (List Bool)) : List (List Bool) :=
   (List.range q).map fun k =>
     let low := (List.range (k + 1)).foldl
@@ -418,12 +423,13 @@ private theorem irreducible_X_pow_sub_C_of_orderOf {q k m : ℕ} {f : (ZMod 2)[X
         polyAdd acc (polyMul (a.getD i []) (b.getD (q + k - i) []))) []
     polyMod (polyAdd low (false :: high)) f
 
-/-- Frobenius power `a ^ (2 ^ q)` in `L = K[Y] / (Y ^ q - Z)`. -/
+/-- Apply `d` successive squarings to `a` in the width-`d` quotient `L`. -/
 @[expose] def shoupLFrobQ (q : ℕ) (f : List Bool) (a : List (List Bool)) :
     List (List Bool) :=
   (fun x => shoupLMul q f x x)^[q] a
 
-/-- Element `β = ∑_{s=0}^{m-1} Y ^ (2 ^ (s * q))` in `L`. -/
+/-- Element `β = ∑_{s=0}^{m-1} Y ^ (2 ^ (s * d))` in the width-`d` quotient `L`,
+where `m` is the degree of the coefficient modulus. -/
 @[expose] def shoupBeta (q : ℕ) (f : List Bool) : List (List Bool) :=
   let m := f.length - 1
   let y := (List.range q).map fun i => if i == 1 then [true] else []
@@ -431,14 +437,15 @@ private theorem irreducible_X_pow_sub_C_of_orderOf {q k m : ℕ} {f : (ZMod 2)[X
     (fun st _ => (shoupLAdd q st.1 st.2, shoupLFrobQ q f st.2))
     (List.replicate q [], y)).1
 
-/-- Powers `[1, β, …, β ^ q]` in `L`. -/
+/-- Powers `[1, β, …, β ^ d]` in the width-`d` quotient `L`. -/
 @[expose] def shoupPowers (q : ℕ) (f : List Bool) (β : List (List Bool)) :
     List (List (List Bool)) :=
   let one := (List.range q).map fun i => if i == 0 then [true] else []
   ((List.range (q + 1)).foldl
     (fun st _ => (st.1 ++ [st.2], shoupLMul q f st.2 β)) ([], one)).1
 
-/-- `(q * m) × (q + 1)` Boolean matrix whose columns are `[1, β, …, β ^ q]` in basis `{Z^j Y^i}`. -/
+/-- Boolean matrix with `d * m` rows for the coordinates in basis `{Z^j Y^i}`.
+The powers `[1, β, …, β ^ d]` give its `d + 1` columns. -/
 @[expose] def shoupMinPolyMatrix (q m : ℕ) (pows : List (List (List Bool))) :
     List (List Bool) :=
   (List.range (q * m)).map fun idx =>
