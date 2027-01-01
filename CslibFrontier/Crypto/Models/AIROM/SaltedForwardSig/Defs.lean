@@ -10,40 +10,44 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 
 /-!
-# Salted Random-Oracle Forward-Secure Key-Evolving Signatures: Definitions
+# Salted Random-Oracle Forward-Secure Symmetric Signatures (MACs): Definitions
 
-This module defines a salted random-oracle forward-secure key-evolving signature scheme with
-symmetric (MAC-style) verification over a random oracle
-`H : Salt x ((K x E) + (K x (E x M))) -> K`. Given a public salt `a : Salt`, epoch labels
-`e : E`, and the epoch-`e` signing key `sk_e : K`:
+This module defines a salted random-oracle forward-secure key-evolving symmetric signature
+(MAC-style authentication) scheme over a random oracle
+`H : Salt x ((K x E) + (K x (E x M))) -> K`. Verification is symmetric (secret-key / MAC-style,
+not asymmetric public-key verification). Given a public salt `a : Salt`, epoch labels `e : E`, and
+the epoch-`e` secret signing key `sk_e : K`:
 
 * key evolution computes `sk_{e+1} = H (a, tagEvolve (e, sk_e))`, and the old key is erased;
-* epoch signing computes `sigma = H (a, tagSign (e, sk_e, m))`;
-* verification recomputes the epoch signature and compares.
+* epoch signing (MAC tag generation) computes `sigma = H (a, tagSign (e, sk_e, m))`;
+* symmetric verification takes the epoch secret key `sk_e`, recomputes the epoch tag, and compares.
 
 The forgery experiment models state compromise after `L` epochs: it samples a uniform salt and
 initial key `sk_0`, runs `L` epochs, signing the public message `msg i` in epoch `i` and evolving
-the key, and hands the adversary the salt, the `L` honest signatures, and the compromised current
-state `sk_L`. The adversary wins by forging a valid signature on a fresh message for any past
-epoch `i < L`. The key-recovery experiment instead asks for any past epoch key `sk_i`.
+the key, and hands the adversary the salt, the `L` honest symmetric tags/signatures, and the
+compromised current state `sk_L`. The adversary wins by forging a valid symmetric tag/signature
+(verified under the past epoch secret key `sk_i`) on a fresh message for any past epoch `i < L`.
+The key-recovery experiment instead asks for any past epoch key `sk_i`.
 
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedForwardSig.FSDomain`, `tagEvolve`, `tagSign`: domain-separated salted
   oracle domain and tags.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.fsEvolve`, `fsSign`, `fsVerify`, `fsKeys`, `fsSigs`: pure
-  key evolution, signing, verification, epoch-key schedule, and honest signature schedule.
+  key evolution, symmetric epoch signing, secret-key verification, epoch-key schedule, and honest
+  tag/signature schedule.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.fsChainM`, `fsVerifyM`: oracle evaluation of the honest
-  `L`-epoch run (`2 * L` queries) and one-query forgery verification.
+  `L`-epoch run (`2 * L` queries) and one-query secret-key forgery verification.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.fsForgeExp`, `fsForgeGame`, `fsKeyExp`, `fsKeyGame`:
-  past-epoch forgery and past-epoch key-recovery experiments and `AI-ROM` games.
+  past-epoch symmetric forgery and past-epoch key-recovery experiments and `AI-ROM` games.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedForwardSig.fsVerify_eq_true_iff`,
-  `Cslib.Crypto.AIROM.SaltedForwardSig.fsVerify_fsSign`: exact verification correctness.
+  `Cslib.Crypto.AIROM.SaltedForwardSig.fsVerify_fsSign`: exact secret-key verification correctness.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.run_fsChainM`: the oracle run computes the pure schedule.
-* `Cslib.Crypto.AIROM.SaltedForwardSig.fsVerify_fsSigs`: every honest epoch signature verifies.
+* `Cslib.Crypto.AIROM.SaltedForwardSig.fsVerify_fsSigs`: every honest epoch tag verifies under its
+  epoch secret key.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.isQueryBounded_fsForgeExp`,
   `Cslib.Crypto.AIROM.SaltedForwardSig.isQueryBounded_fsKeyExp`: experiment query bounds.
 -/
@@ -58,7 +62,7 @@ open scoped NNReal Probability
 /-- Tag space: `Sum.inl (sk, e)` evolves the epoch-`e` key and `Sum.inr (sk, (e, m))` signs `m`. -/
 public abbrev FSTag (K E M : Type) := (K × E) ⊕ (K × (E × M))
 
-/-- Salted random-oracle domain of the forward-secure signature scheme. -/
+/-- Salted random-oracle domain of the symmetric forward-secure signature (MAC) scheme. -/
 public abbrev FSDomain (Salt K E M : Type) := Salt × FSTag K E M
 
 /-- Key-evolution tag `tagEvolve (e, sk)`. -/
@@ -75,23 +79,25 @@ variable {Salt K E M : Type}
 @[expose] public def fsEvolve (H : FSDomain Salt K E M → K) (a : Salt) (e : E) (sk : K) : K :=
   H (a, tagEvolve M e sk)
 
-/-- Epoch signing `sigma = H (a, tagSign (e, sk_e, m))`. -/
+/-- Epoch signing (symmetric MAC tag) `sigma = H (a, tagSign (e, sk_e, m))`. -/
 @[expose] public def fsSign (H : FSDomain Salt K E M → K) (a : Salt) (e : E) (sk : K) (m : M) :
     K :=
   H (a, tagSign e sk m)
 
-/-- Verification recomputes the epoch signature and compares it with `sigma`. -/
+/-- Symmetric (secret-key / MAC-style) verification recomputes the epoch tag using the epoch
+secret key `sk` and compares it with `sigma`. -/
 @[expose] public def fsVerify [DecidableEq K] (H : FSDomain Salt K E M → K) (a : Salt) (e : E)
     (sk : K) (m : M) (sigma : K) : Bool :=
   decide (fsSign H a e sk m = sigma)
 
-/-- **Exact verification correctness.** A tag verifies iff it equals the epoch signature. -/
+/-- **Exact secret-key verification correctness.** A tag verifies under `sk` iff it equals the
+epoch tag `fsSign H a e sk m`. -/
 public theorem fsVerify_eq_true_iff [DecidableEq K] (H : FSDomain Salt K E M → K) (a : Salt)
     (e : E) (sk : K) (m : M) (sigma : K) :
     fsVerify H a e sk m sigma = true ↔ sigma = fsSign H a e sk m := by
   rw [fsVerify, decide_eq_true_iff, eq_comm]
 
-/-- Honestly produced epoch signatures always verify. -/
+/-- Honestly produced epoch tags/signatures always verify under their epoch secret key. -/
 @[simp] public theorem fsVerify_fsSign [DecidableEq K] (H : FSDomain Salt K E M → K) (a : Salt)
     (e : E) (sk : K) (m : M) :
     fsVerify H a e sk m (fsSign H a e sk m) = true :=
@@ -125,12 +131,12 @@ public theorem fsKeys_tail (H : FSDomain Salt K E M → K) (a : Salt) {L : ℕ} 
     rw [fsKeys_succ, ih, fsKeys_succ H a sk0 ep j.succ, Fin.succ_castSucc]
     rfl
 
-/-- Honest signature schedule: in epoch `i` the key `sk_i` signs the public message `msg i`. -/
+/-- Honest symmetric tag/signature schedule: in epoch `i` the key `sk_i` signs `msg i`. -/
 @[expose] public def fsSigs (H : FSDomain Salt K E M → K) (a : Salt) {L : ℕ} (sk0 : K)
     (ep : Fin L → E) (msg : Fin L → M) : Fin L → K :=
   fun i => fsSign H a (ep i) (fsKeys H a sk0 ep i.castSucc) (msg i)
 
-/-- Every honest epoch signature verifies under its epoch key. -/
+/-- Every honest epoch tag/signature verifies under its epoch secret key. -/
 public theorem fsVerify_fsSigs [DecidableEq K] (H : FSDomain Salt K E M → K) (a : Salt) {L : ℕ}
     (sk0 : K) (ep : Fin L → E) (msg : Fin L → M) (i : Fin L) :
     fsVerify H a (ep i) (fsKeys H a sk0 ep i.castSucc) (msg i) (fsSigs H a sk0 ep msg i) = true :=
@@ -191,8 +197,8 @@ public theorem isQueryBounded_fsChainM (a : Salt) :
     rw [fsKeys_tail, Fin.succ_castSucc]
     rfl
 
-/-- One-query verification of a claimed forgery `(i, m, sigma)` against the key schedule `keys`:
-the forgery must be on a fresh message `m != msg i`. -/
+/-- One-query symmetric verification of a claimed forgery `(i, m, sigma)` against the epoch
+secret key schedule `keys`: the forgery must be on a fresh message `m != msg i`. -/
 @[expose] public noncomputable def fsVerifyM [DecidableEq K] [DecidableEq M] (a : Salt) {L : ℕ}
     (ep : Fin L → E) (msg : Fin L → M) (keys : Fin (L + 1) → K) :
     Option (Fin L × M × K) → ProbOracleComp (fun _ : FSDomain Salt K E M => K) Bool
@@ -220,7 +226,8 @@ public theorem isQueryBounded_fsVerifyM [DecidableEq K] [DecidableEq M] (a : Sal
 /-- Adversary view after state compromise at epoch `L`: salt, honest signatures, and `sk_L`. -/
 public abbrev FSView (Salt K : Type) (L : ℕ) := Salt × (Fin L → K) × K
 
-/-- Past-epoch forgery experiment under state compromise after `L` epochs. -/
+/-- Past-epoch symmetric forgery experiment (MAC-style verification under `keys i.castSucc`)
+after state compromise at epoch `L`. -/
 @[expose] public noncomputable def fsForgeExp [Fintype Salt] [Nonempty Salt] [Fintype K]
     [Nonempty K] [DecidableEq K] [DecidableEq M] {L : ℕ} (ep : Fin L → E) (msg : Fin L → M)
     (B : FSView Salt K L →
@@ -251,7 +258,7 @@ epoch `L`. -/
   let out ← B (a, res.1, res.2 (Fin.last L))
   pure (fsKeyCheck res.2 out)
 
-/-- `AI-ROM` past-epoch forgery game. -/
+/-- `AI-ROM` past-epoch symmetric forgery game. -/
 @[expose] public noncomputable def fsForgeGame [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype E] [DecidableEq E] [Fintype M]
     [DecidableEq M] {S L : ℕ} (ep : Fin L → E) (msg : Fin L → M)

@@ -12,13 +12,14 @@ import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.NormNum
 
 /-!
-# Unsalted Forward-Secure Signature Break and Salted-vs-Unsalted Separation
+# Unsalted Symmetric Forward-Secure Signature (MAC) Break and Salted-vs-Unsalted Separation
 
 This module constructs a zero-online-query preprocessing forger against the unsalted
-(`Salt = Unit`) one-epoch forward-secure signature scheme. Whenever `|K -> K| <= 2 ^ S`, the
-offline stage stores the lookup table mapping each epoch-0 signature on `m0` to the epoch-0
-signature on `m1` under a chosen preimage key. Online, the forger reads the honest epoch-0
-signature from its view and outputs the table entry as a past-epoch forgery on `m1`, with zero
+(`Salt = Unit`) one-epoch symmetric (secret-key / MAC-style, verified under the epoch-0 secret key
+`sk_0`) forward-secure signature scheme. Whenever `|K -> K| <= 2 ^ S`, the offline stage stores
+the lookup table mapping each epoch-0 tag/signature on `m0` to the epoch-0 tag/signature on `m1`
+under a chosen preimage key. Online, the forger reads the honest epoch-0 tag/signature from its
+view and outputs the table entry as a past-epoch symmetric forgery on `m1`, with zero
 random-oracle queries. It succeeds with probability at least `1 - (1 - 1 / |K|) ^ |K|`.
 
 Combined with `airom_fsForge_le_two`, this gives a concrete separation witness at `L = 1`,
@@ -28,14 +29,14 @@ non-vacuity examples.
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedForwardSig.unsaltedFSTable`: the offline lookup table.
-* `Cslib.Crypto.AIROM.SaltedForwardSig.unsaltedFSTableAdversary`: the unsalted forger.
+* `Cslib.Crypto.AIROM.SaltedForwardSig.unsaltedFSTableAdversary`: the unsalted symmetric forger.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedForwardSig.isQueryBounded_unsaltedFSTableAdversary`: zero online
   random-oracle queries.
-* `Cslib.Crypto.AIROM.SaltedForwardSig.succProbability_unsaltedFSTableAdversary_ge`: forgery
-  probability at least `1 - (1 - 1 / |K|) ^ |K|`.
+* `Cslib.Crypto.AIROM.SaltedForwardSig.succProbability_unsaltedFSTableAdversary_ge`: symmetric
+  forgery probability at least `1 - (1 - 1 / |K|) ^ |K|`.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.salted_vs_unsalted_fs_separation`: concrete separation
   witness (`>= 1 / 2` unsalted vs `< 1 / 2` salted).
 -/
@@ -47,17 +48,17 @@ open scoped NNReal Probability
 
 /-! ### Unsalted Preprocessing Forger -/
 
-/-- Offline lookup table of the unsalted break: each epoch-0 signature on `m0` is mapped to the
-epoch-0 signature on `m1` under a chosen preimage key. -/
+/-- Offline lookup table of the unsalted symmetric break: each epoch-0 tag/signature on `m0` is
+mapped to the epoch-0 tag/signature on `m1` under a chosen preimage key. -/
 @[expose] public noncomputable def unsaltedFSTable {K E M : Type} [Nonempty K] (e0 : E)
     (m0 m1 : M) (H : FSDomain Unit K E M → K) : K → K :=
   open scoped Classical in
   Function.extend (fun k : K => H ((), tagSign e0 k m0)) (fun k => H ((), tagSign e0 k m1))
     fun _ => Classical.choice ‹Nonempty K›
 
-/-- Zero-RO-query preprocessing forger against the unsalted (`Salt = Unit`) one-epoch scheme:
-stores `unsaltedFSTable` in `S >= log2 |K -> K|` advice bits and outputs the table entry of the
-honest epoch-0 signature as a forgery on `m1`. -/
+/-- Zero-RO-query preprocessing forger against the unsalted (`Salt = Unit`) one-epoch symmetric
+(MAC-style) scheme: stores `unsaltedFSTable` in `S >= log2 |K -> K|` advice bits and outputs the
+table entry of the honest epoch-0 tag/signature as a forgery on `m1`. -/
 public noncomputable def unsaltedFSTableAdversary {K E M : Type} [Fintype K] [Nonempty K]
     [DecidableEq K] (e0 : E) (m0 m1 : M) {S : ℕ} (hS : Fintype.card (K → K) ≤ 2 ^ S) :
     AIROMAdversary (FSDomain Unit K E M) K S (FSView Unit K 1) (Option (Fin 1 × M × K)) where
@@ -99,10 +100,10 @@ private theorem prob_unsaltedFS_run_eq {K E M : Type} [Fintype K] [Nonempty K] [
     ← Finset.mul_sum]
   exact congrArg _ (Finset.sum_congr rfl fun k _ => prob_pure_decide _)
 
-/-- **Unsalted Forward-Signature Preprocessing Break.** Whenever `m0 != m1` and
-`|K -> K| <= 2 ^ S`, the zero-RO-query `unsaltedFSTableAdversary` forges a past-epoch signature
-against the unsalted (`Salt = Unit`) one-epoch scheme with probability at least
-`1 - (1 - 1 / |K|) ^ |K|`. -/
+/-- **Unsalted Symmetric Forward-Signature Preprocessing Break.** Whenever `m0 != m1` and
+`|K -> K| <= 2 ^ S`, the zero-RO-query `unsaltedFSTableAdversary` forges a past-epoch symmetric
+tag/signature (verified under `sk_0`) against the unsalted (`Salt = Unit`) one-epoch scheme with
+probability at least `1 - (1 - 1 / |K|) ^ |K|`. -/
 public theorem succProbability_unsaltedFSTableAdversary_ge {K E M : Type}
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype E] [DecidableEq E]
     [Fintype M] [DecidableEq M] (e0 : E) {m0 m1 : M} (hne : m0 ≠ m1) {S : ℕ}
@@ -209,7 +210,8 @@ example (A : AIROMAdversary (FSDomain (BitString 32) (BitString 8) Unit Bool) (B
   rw [hS_card, hK_card, h2pow] at h
   exact lt_of_le_of_lt h (by norm_num)
 
-/-- Non-vacuity of correctness: an honest epoch signature verifies under a concrete oracle. -/
+/-- Non-vacuity of secret-key correctness: an honest epoch tag verifies under its epoch key on a
+concrete oracle. -/
 example : fsVerify (fun q : FSDomain Unit Bool Unit Bool => decide (q.2 = tagSign () true false))
     () () true false
     (fsSign (fun q : FSDomain Unit Bool Unit Bool => decide (q.2 = tagSign () true false))

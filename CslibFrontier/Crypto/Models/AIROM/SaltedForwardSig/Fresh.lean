@@ -15,10 +15,11 @@ import CslibFrontier.Probability.Product
 /-!
 # Fresh-Point Averages of a Uniform Random Function
 
-Finite-sum identities for a uniform random function `f : X -> K` used by the salted forward-secure
-signature proofs: resampling one coordinate preserves every average, two distinct coordinates are
-independent and uniform, and a fresh coordinate outside two observed ones is hit with probability
-at most `1 / |K|` even when the fresh point is chosen adaptively from the observed values.
+Finite-sum identities for a uniform random function `f : X -> K` used by the salted symmetric
+(MAC-style) forward-secure signature proofs: resampling one coordinate preserves every average,
+two distinct coordinates are independent and uniform, and a fresh coordinate outside two observed
+ones is hit with probability at most `1 / |K|` even when the fresh point is chosen adaptively from
+the observed values.
 
 ## Main definitions
 

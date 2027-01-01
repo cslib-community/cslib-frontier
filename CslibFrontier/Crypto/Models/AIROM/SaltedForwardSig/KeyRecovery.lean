@@ -11,12 +11,14 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
-# Salted Forward-Secure Signatures: Epoch-Key Forward Secrecy
+# Salted Symmetric Forward-Secure Signatures (MACs): Epoch-Key Forward Secrecy
 
-This module proves epoch-key forward secrecy under state compromise: after learning the salt, the
-honest signatures of `L` epochs, and the current key `sk_L`, no adversary recovers any past epoch
-key `sk_i` (`i < L`) except with small probability. The proof reduces key recovery to past-epoch
-forgery: a recovered key signs a fresh message with one extra oracle query.
+This module proves epoch-key forward secrecy under state compromise for the symmetric (secret-key /
+MAC-style, verified under the past epoch secret key `sk_i`) forward-secure signature scheme: after
+learning the salt, the honest epoch tags/signatures of `L` epochs, and the current key `sk_L`, no
+adversary recovers any past epoch key `sk_i` (`i < L`) except with small probability. The proof
+reduces key recovery to past-epoch symmetric forgery: a recovered key signs a fresh message with
+one extra oracle query.
 
 ## Main definitions
 
@@ -26,8 +28,8 @@ forgery: a recovered key signs a fresh message with one extra oracle query.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedForwardSig.prob_fsKeyExp_le_fsForgeExp`: key recovery implies forgery
-  against every oracle distribution.
+* `Cslib.Crypto.AIROM.SaltedForwardSig.prob_fsKeyExp_le_fsForgeExp`: key recovery implies
+  symmetric past-epoch forgery against every oracle distribution.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsKey_le`: concrete `(P, T)`-`BF-ROM` bound
   `L * P / (|Salt| * |K|) + L * (T + L + 2) / |K|`.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.rom_fsKey_le`,
@@ -101,8 +103,9 @@ private theorem prob_fsKeyCheck_le [DecidableEq K] [DecidableEq M] [Nontrivial M
         ↓reduceIte]
       exact ENNReal.toReal_nonneg
 
-/-- **Key recovery implies forgery.** Against every oracle distribution, the key-recovery success
-probability of `B` is at most the forgery success probability of `fsKeyToForge ep msg B`. -/
+/-- **Key recovery implies symmetric forgery.** Against every oracle distribution, the key-recovery
+success probability of `B` is at most the past-epoch symmetric forgery success probability of
+`fsKeyToForge ep msg B`. -/
 public theorem prob_fsKeyExp_le_fsForgeExp [Fintype Salt] [Nonempty Salt] [Fintype K]
     [Nonempty K] [DecidableEq K] [Finite E] [Finite M] [DecidableEq M] [Nontrivial M] {L : ℕ}
     (μ : PMF (FSDomain Salt K E M → K)) (ep : Fin L → E) (msg : Fin L → M)
@@ -130,8 +133,8 @@ variable [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype E] [DecidableEq E] [Fintype M] [DecidableEq M] [Nontrivial M]
 
 /-- **BF-ROM Epoch-Key Forward Secrecy.** Against any `P`-bit-fixing oracle, every `T`-query
-adversary that sees the salt, the honest signatures of `L` epochs, and the compromised key `sk_L`
-recovers some past epoch key with probability at most
+adversary that sees the salt, the honest symmetric tags/signatures of `L` epochs, and the
+compromised key `sk_L` recovers some past epoch key with probability at most
 `L * P / (|Salt| * |K|) + L * (T + L + 2) / |K|`. -/
 public theorem bfrom_fsKey_le {P L T : ℕ} (O : BitFixingOracle (FSDomain Salt K E M) K P)
     (ep : Fin L → E) (msg : Fin L → M)
@@ -159,19 +162,17 @@ public theorem rom_fsKey_le {L T : ℕ} (ep : Fin L → E) (msg : Fin L → M)
   exact (prob_fsKeyExp_le_fsForgeExp _ ep msg B).trans h
 
 /-- **Zero-Advice (`S = 0`) `AI-ROM` Epoch-Key Forward Secrecy.** Junk-free bound without `P` or
-`slack`. -/
+`slack`, reduced via `airomGame_zero_advice_eq_bfromGame`. -/
 public theorem airom_fsKey_zero_advice_le {L T : ℕ} (ep : Fin L → E) (msg : Fin L → M)
     (A : AIROMAdversary (FSDomain Salt K E M) K 0 (FSView Salt K L) (Option (Fin L × K)))
     (hA : A.IsQueryBounded T) :
     (Game.succProbability (fsKeyGame ep msg A) : ℝ) ≤
       ((L * (T + L + 2) : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-  let σ0 : BitString 0 := fun i => i.elim0
-  have hconst : fsKeyGame ep msg A = evalAgainstOracle (uniformOracle (FSDomain Salt K E M) K)
-      (fsKeyExp ep msg (A.online σ0)) := by
-    refine congrArg ((uniformOracle (FSDomain Salt K E M) K).bind ·) (funext fun H => ?_)
-    rw [show A.preprocess H = σ0 from Subsingleton.elim _ _]
-  rw [hconst]
-  exact rom_fsKey_le ep msg (A.online σ0) (hA.online_bounded σ0)
+  let v₀ : FSDomain Salt K E M → K := fun _ => Classical.choice ‹Nonempty K›
+  rw [fsKeyGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0]
+  simpa only [Nat.cast_zero, zero_div, zero_add, Nat.mul_zero] using
+    bfrom_fsKey_le (P := 0) ⟨∅, le_rfl, v₀⟩ ep msg (A.online Fin.elim0)
+      (hA.online_bounded Fin.elim0)
 
 end Bounds
 

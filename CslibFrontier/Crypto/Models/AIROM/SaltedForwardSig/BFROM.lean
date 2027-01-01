@@ -12,13 +12,16 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
-# Salted Forward-Secure Signatures: Past-Epoch Unforgeability in `BF-ROM` and `ROM`
+# Salted Symmetric Forward-Secure Signatures (MACs): Past-Epoch Unforgeability in `BF-ROM` and `ROM`
 
-This module proves that after state compromise at epoch `L` (the adversary learns the salt, the
-`L` honest signatures on public messages, and the current key `sk_L`), no `T`-query adversary can
-forge a signature on a fresh message for any past epoch, except with small probability. The proof
-is an induction on `L` over the single-epoch hybrid `bfrom_fsForge_step_le`, which re-samples the
-epoch-0 slice `(a, sk_0)` and shifts the forger to the remaining `L - 1` epochs.
+This module proves past-epoch unforgeability for the symmetric (secret-key / MAC-style)
+forward-secure key-evolving signature scheme: after state compromise at epoch `L` (the adversary
+learns the salt, the `L` honest epoch tags/signatures on public messages, and the current key
+`sk_L`), no `T`-query adversary can forge a tag/signature (verified under the past epoch secret
+key `sk_i`, not an asymmetric public key) on a fresh message for any past epoch, except with small
+probability. The proof is an induction on `L` over the single-epoch hybrid
+`bfrom_fsForge_step_le`, which re-samples the epoch-0 slice `(a, sk_0)` and shifts the forger to
+the remaining `L - 1` epochs.
 
 ## Main results
 
@@ -107,10 +110,11 @@ public theorem evalAgainstOracle_fsForgeExp_zero (μ : PMF (FSDomain Salt K E M 
   simp only [evalAgainstOracle, fsForgeExp, hv, run_bind, run_sample, run_pure,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
 
-/-- **BF-ROM Past-Epoch Unforgeability.** Against any `P`-bit-fixing oracle, every `T`-query
-forger that sees the salt, the honest signatures of `L` epochs, and the compromised key `sk_L`
-forges a fresh message for some past epoch with probability at most
-`L * P / (|Salt| * |K|) + L * (T + L + 1) / |K|`, for all `P, L, T : Nat`. -/
+/-- **BF-ROM Past-Epoch Symmetric Unforgeability.** Against any `P`-bit-fixing oracle, every
+`T`-query forger that sees the salt, the honest epoch tags/signatures of `L` epochs, and the
+compromised key `sk_L` forges a tag (verified under `sk_i`) on a fresh message for some past epoch
+with probability at most `L * P / (|Salt| * |K|) + L * (T + L + 1) / |K|`, for all `P, L, T : Nat`.
+-/
 public theorem bfrom_fsForge_le {P T : ℕ} (O : BitFixingOracle (FSDomain Salt K E M) K P) :
     ∀ {L : ℕ} (ep : Fin L → E) (msg : Fin L → M)
       (B : FSView Salt K L →
@@ -136,8 +140,8 @@ public theorem bfrom_fsForge_le {P T : ℕ} (O : BitFixingOracle (FSDomain Salt 
       ring
     linarith
 
-/-- **Pure-ROM Past-Epoch Unforgeability.** Junk-free corollary of `bfrom_fsForge_le` at `P = 0`
-against the uniform random oracle. -/
+/-- **Pure-ROM Past-Epoch Symmetric Unforgeability.** Junk-free corollary of `bfrom_fsForge_le` at
+`P = 0` against the uniform random oracle. -/
 public theorem rom_fsForge_le {L T : ℕ} (ep : Fin L → E) (msg : Fin L → M)
     (B : FSView Salt K L →
       ProbOracleComp (fun _ : FSDomain Salt K E M => K) (Option (Fin L × M × K)))
@@ -149,19 +153,17 @@ public theorem rom_fsForge_le {L T : ℕ} (ep : Fin L → E) (msg : Fin L → M)
     ⟨∅, le_rfl, fun _ => Classical.choice ‹Nonempty K›⟩
   simpa [bfromGame_eq, toPMF_emptyOracle O0 rfl] using bfrom_fsForge_le O0 ep msg B hB
 
-/-- **Zero-Advice (`S = 0`) `AI-ROM` Past-Epoch Unforgeability.** Junk-free bound without `P` or
-`slack`, since `BitString 0` is a singleton and preprocessing is constant. -/
+/-- **Zero-Advice (`S = 0`) `AI-ROM` Past-Epoch Symmetric Unforgeability.** Junk-free bound without
+`P` or `slack`, reduced via `airomGame_zero_advice_eq_bfromGame`. -/
 public theorem airom_fsForge_zero_advice_le {L T : ℕ} (ep : Fin L → E) (msg : Fin L → M)
     (A : AIROMAdversary (FSDomain Salt K E M) K 0 (FSView Salt K L) (Option (Fin L × M × K)))
     (hA : A.IsQueryBounded T) :
     (Game.succProbability (fsForgeGame ep msg A) : ℝ) ≤
       ((L * (T + L + 1) : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-  let σ0 : BitString 0 := fun i => i.elim0
-  have hconst : fsForgeGame ep msg A = evalAgainstOracle (uniformOracle (FSDomain Salt K E M) K)
-      (fsForgeExp ep msg (A.online σ0)) := by
-    refine congrArg ((uniformOracle (FSDomain Salt K E M) K).bind ·) (funext fun H => ?_)
-    rw [show A.preprocess H = σ0 from Subsingleton.elim _ _]
-  rw [hconst]
-  exact rom_fsForge_le ep msg (A.online σ0) (hA.online_bounded σ0)
+  let v₀ : FSDomain Salt K E M → K := fun _ => Classical.choice ‹Nonempty K›
+  rw [fsForgeGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0]
+  simpa only [Nat.cast_zero, zero_div, zero_add, Nat.mul_zero] using
+    bfrom_fsForge_le (P := 0) ⟨∅, le_rfl, v₀⟩ ep msg (A.online Fin.elim0)
+      (hA.online_bounded Fin.elim0)
 
 end Cslib.Crypto.AIROM.SaltedForwardSig

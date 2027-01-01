@@ -14,15 +14,18 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
-# Salted Forward-Secure Signatures: Single-Epoch Hybrid Step
+# Salted Symmetric Forward-Secure Signatures (MACs): Single-Epoch Hybrid Step
 
-This module proves the single-epoch `BF-ROM` hybrid step for the past-epoch forgery experiment.
-Against a `P`-bit-fixing oracle, the epoch-0 slice `(a, sk_0)` of an `(L + 1)`-epoch run is
-re-sampled by a uniform function via `Cslib.Crypto.AIROM.bfrom_slice_avg_le`, losing
-`P / (|Salt| * |K|)` for fixed slices and `(2 * L + T + 1) / |K|` for queries to the epoch-0 key
-(including the final verification query). In the re-sampled world, an epoch-0 forgery on a fresh
-message hits a fresh uniform value (probability `1 / |K|`), while later forgeries are forgeries
-of the `L`-epoch run against the shifted forger `fsShiftAdv B`.
+This module sets up and bounds the single-epoch `BF-ROM` hybrid components for the symmetric
+(secret-key / MAC-style, verified under the past epoch secret key `sk_i`) past-epoch forgery
+experiment. Against a `P`-bit-fixing oracle, the epoch-0 slice `(a, sk_0)` of an `(L + 1)`-epoch
+run is re-sampled by a uniform function, losing `P / (|Salt| * |K|)` for fixed slices and
+`(2 * L + T + 1) / |K|` for queries to the epoch-0 key (including the final secret-key
+verification query). In the re-sampled world, an epoch-0 forgery on a fresh message hits a fresh
+uniform value (probability `1 / |K|`), while later forgeries are forgeries of the `L`-epoch run
+against the shifted forger `fsShiftAdv B`. Combining these bounds with
+`Cslib.Crypto.AIROM.bfrom_slice_avg_le` to prove `bfrom_fsForge_step_le` happens downstream in
+`CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM`.
 
 ## Main definitions
 
@@ -32,10 +35,16 @@ of the `L`-epoch run against the shifted forger `fsShiftAdv B`.
 
 ## Main results
 
+* `Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsSlice_avg_eq`: slice-average decomposition of any
+  `BF-ROM` success probability along `fsSliceEquiv`.
+* `Cslib.Crypto.AIROM.SaltedForwardSig.avg_le_inv_add_avg`: averaging a pointwise
+  `1 / |K| + (1 / |K|) * sum g` bound over salts, a dummy key, and an oracle distribution.
+* `Cslib.Crypto.AIROM.SaltedForwardSig.abs_fsRealRun_plant_sub_le`: real and blind runs differ
+  by at most the key-hit probability `fsHitRun`.
+* `Cslib.Crypto.AIROM.SaltedForwardSig.sum_fsHitRun_le`: key-hit budget `2 * L + T + 1` summed
+  over epoch-0 keys.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.fsIdealRun_le`: the averaged blind run succeeds with
-  probability at most `1 / |K|` plus the averaged sub-run.
-* `Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsForge_step_le`: the single-epoch `BF-ROM` step
-  `P / (|Salt| * |K|) + (2 * L + T + 2) / |K|`.
+  probability at most `1 / |K|` plus the averaged `L`-epoch sub-run.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedForwardSig
@@ -187,7 +196,12 @@ public theorem abs_fsRealRun_plant_sub_le [DecidableEq Salt] (a : Salt) (k : K)
     |fsRealRun ep msg B a k (plantOracle a k H f) - fsBlindRun ep msg B a H f| ≤
       fsHitRun ep msg B a k H f := by
   have hx (x : FSSliceTag E M) : plantOracle a k H f (a, k, x) = f x := by simp [plantOracle]
-  rw [fsRealRun, hx, hx, reindexProg_bind]
+  have hbind : reindexProg fsSliceEquiv (fsPre ep msg B a (f (Sum.inr (ep 0, msg 0)))
+        (f (Sum.inl (ep 0))) >>= fsRealV ep msg a k) =
+      reindexProg fsSliceEquiv (fsPre ep msg B a (f (Sum.inr (ep 0, msg 0)))
+        (f (Sum.inl (ep 0)))) >>= fun v => reindexProg fsSliceEquiv (fsRealV ep msg a k v) := by
+    simp [reindexProg]
+  rw [fsRealRun, hx, hx, hbind]
   exact abs_plant_step_le H f a k _ _ (fun v => pure (fsHitKey k v))
     (abs_fsRealV_sub_fsBlindV_le ep msg a k H f)
 

@@ -16,12 +16,13 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
-# Salted Forward-Secure Signatures: Epoch-Slice Programs
+# Salted Symmetric Forward-Secure Signatures (MACs): Epoch-Slice Programs
 
-This module sets up the single-epoch hybrid step for the past-epoch forgery experiment. It views
-the domain `Salt x ((K x E) + (K x (E x M)))` as slices `Salt x K x (E + (E x M))` indexed by the
-salt and the epoch key, and splits an `(L + 1)`-epoch run into its epoch-0 slice values (the
-epoch-0 signature `s` and the next key `u`) and the remaining `L`-epoch run.
+This module sets up the single-epoch hybrid step for the symmetric (secret-key / MAC-style,
+verified under the past epoch secret key `sk_i`) past-epoch forgery experiment. It views the domain
+`Salt x ((K x E) + (K x (E x M)))` as slices `Salt x K x (E + (E x M))` indexed by the salt and
+the epoch key, and splits an `(L + 1)`-epoch run into its epoch-0 slice values (the epoch-0
+symmetric tag `s` and the next key `u`) and the remaining `L`-epoch run.
 
 ## Main definitions
 
@@ -53,7 +54,7 @@ variable {Salt K E M : Type}
 /-- Slice tags: `Sum.inl e` evolves and `Sum.inr (e, m)` signs. -/
 public abbrev FSSliceTag (E M : Type) := E ⊕ (E × M)
 
-/-- Slice view `(a, sk, tag)` of the salted forward-signature oracle domain. -/
+/-- Slice view `(a, sk, tag)` of the salted symmetric forward-signature (MAC) oracle domain. -/
 @[expose] public def fsSliceEquiv : FSDomain Salt K E M ≃ Salt × K × FSSliceTag E M where
   toFun
     | (a, .inl (sk, e)) => (a, sk, .inl e)
@@ -163,14 +164,7 @@ later forgeries are verified in the sub-run. -/
   | some (i, _, _) =>
     Fin.cases (motive := fun _ => Bool) false (fun j => decide (v.1 j.castSucc = k)) i
 
-/-- Reindexing commutes with sequential composition. -/
-public theorem reindexProg_bind {D₁ D₂ R α β : Type} (e : D₁ ≃ D₂)
-    (p : ProbOracleComp (fun _ : D₁ => R) α) (g : α → ProbOracleComp (fun _ : D₁ => R) β) :
-    reindexProg e (p >>= g) = reindexProg e p >>= fun v => reindexProg e (g v) := by
-  simp [reindexProg]
-
-/-- Reindexing a pure program is pure. -/
-@[simp] public theorem reindexProg_pure {D₁ D₂ R α : Type} (e : D₁ ≃ D₂) (v : α) :
+@[simp] private theorem reindexProg_pure {D₁ D₂ R α : Type} (e : D₁ ≃ D₂) (v : α) :
     reindexProg (R := R) e (pure v) = pure v :=
   rfl
 
