@@ -59,7 +59,7 @@ public section
 
 namespace Cslib.WordRAM
 
-open Cslib.ForMathlib.List (length_pos_and_le_of_mem_toChunks length_toChunks length_toChunks_le
+open Cslib.ForMathlib.List (length_pos_and_le_of_mem_toChunks length_toChunks_le
   toChunks_of_ne_nil)
 
 /-! ## Memory slices -/
@@ -207,7 +207,7 @@ theorem packBits_fits (w : ℕ) (bs : List Bool) : ∀ v ∈ packBits w bs, Fits
 /-- Exact packed word count `⌈bs.length / w⌉` when `0 < w`. -/
 theorem length_packBits {w : ℕ} (hw : 0 < w) (bs : List Bool) :
     (packBits w bs).length = (bs.length + w - 1) / w := by
-  simp [packBits, hw.ne', length_toChunks hw]
+  simp [packBits, hw.ne', List.length_toChunks hw]
 
 /-- Packed word count never exceeds the bit length. -/
 theorem length_packBits_le (w : ℕ) (bs : List Bool) : (packBits w bs).length ≤ bs.length := by
