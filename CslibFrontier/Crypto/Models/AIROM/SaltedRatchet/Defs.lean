@@ -105,7 +105,9 @@ keys (backed by a materialized length-`L` `Vector` with `O(1)` lookup) and the f
 `c_L`. -/
 @[expose] public def ratchetEval {Salt K AD : Type} (H : RatchetDomain Salt K AD → K) (a : Salt)
     {L : ℕ} (c0 : K) (ad : Fin L → AD) : (Fin L → K) × K :=
-  let rec loop : (rem : ℕ) → (acc : Array K) → acc.size + rem = L → K → Vector K L × K
+  let rec
+    /-- Single-pass tail-recursive accumulator for session keys and the final chain key. -/
+    loop : (rem : ℕ) → (acc : Array K) → acc.size + rem = L → K → Vector K L × K
     | 0, acc, h, c => (⟨acc, by omega⟩, c)
     | rem + 1, acc, h, c =>
       let i : Fin L := ⟨acc.size, by omega⟩
