@@ -232,7 +232,7 @@ private theorem complete (hn : ¬ ∃ x : Word w I, Cover H (decode x)) (P : Msg
     push Not at nc
     obtain ⟨j,hj,bad⟩ := nc
     refine ⟨_,.send (.pcr (K := ℚ) (C := ∅) (G := [1]) (ls := [1]) ?_
-      (.mem .nil List.mem_cons_self) List.mem_cons_self) (.stop (Set.mem_insert _ _))⟩
+      (.mem .nil List.mem_cons_self) List.mem_cons_self) (.stop (Set.mem_insert_self _ _))⟩
     intro f hf
     obtain rfl := List.mem_singleton.mp hf
     refine .inr ⟨by simp,_,⟨_,.inr (.inl ⟨j,hj,rfl⟩),rfl⟩,?_⟩
