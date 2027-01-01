@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.CPA
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.CCA
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.AIROM
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 
@@ -108,15 +108,6 @@ public noncomputable def unsaltedKEMCCATableAdversary {State : Type} [Fintype PK
     (unsaltedKEMCCATableAdversary (State := State) (kLen := kLen) f hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => OracleComp.IsCostBounded.pure _ 0
 
-private theorem uniform_bit_eq_half (b : Bool) :
-    ((PMF.uniformOfFintype (BitString (kLen + 1))).bind fun u => PMF.pure (u 0 == b)) true =
-      2⁻¹ := by
-  have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (kLen + 1) => Bool) 0
-  have hcomp : (fun u : BitString (kLen + 1) => PMF.pure (u 0 == b)) =
-      (fun x : Bool => PMF.pure (x == b)) ∘ fun u => u 0 := rfl
-  rw [hcomp, ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
-  cases b <;> simp [PMF.uniformOfFintype_apply]
-
 private theorem succProb_unsalted_cpa_real
     [Fintype PK] [DecidableEq PK] [Fintype X] [Nonempty X] [DecidableEq X]
     (pkGen : ProbComp PK) (f : PK → X ≃ X) (hS : Fintype.card PK * Fintype.card X ≤ S) :
@@ -154,7 +145,8 @@ private theorem succProb_unsalted_cpa_ideal
             (unsaltedKEMEmb hS (unsaltedKEMTable f H)) (pk, f pk x)) true) = 2⁻¹ from
       fun _ _ => by
         rw [← PMF.bind_apply]
-        exact uniform_bit_eq_half _, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        exact pmf_uniform_first_bit_beq (mLen := kLen) _, ENNReal.tsum_mul_right, PMF.tsum_coe,
+          one_mul]
   simp_rw [hrun, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   norm_num
 
@@ -237,7 +229,8 @@ private theorem succProb_unsalted_cca_ideal {State : Type}
             (unsaltedKEMEmb hS (unsaltedKEMTable f H)) (pk, f pk x)) true) = 2⁻¹ from
       fun _ _ => by
         rw [← PMF.bind_apply]
-        exact uniform_bit_eq_half _, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        exact pmf_uniform_first_bit_beq (mLen := kLen) _, ENNReal.tsum_mul_right, PMF.tsum_coe,
+          one_mul]
   simp_rw [hrun, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   norm_num
 
@@ -261,7 +254,8 @@ private theorem succProb_unsalted_cca_uniform {State : Type}
             (unsaltedKEMEmb hS (unsaltedKEMTable f H)) (pk, y)) true) = 2⁻¹ from
       fun _ _ => by
         rw [← PMF.bind_apply]
-        exact uniform_bit_eq_half _, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        exact pmf_uniform_first_bit_beq (mLen := kLen) _, ENNReal.tsum_mul_right, PMF.tsum_coe,
+          one_mul]
   simp_rw [hrun, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   norm_num
 
