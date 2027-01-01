@@ -127,7 +127,7 @@ private theorem computes_ofThreshold (op : Threshold.Op) :
     rw [ofThreshold, Circuit.eval_comp, eval_pins, Circuit.eval_oneGate]
     simp only [interpretation, id_eq, Function.comp_def, Fin.append_left, Fin.append_right,
       single_apply, Threshold.interpretation_threshold, threshold_apply, decide_eq_decide]
-    have hx := BitString.weight_le_length x
+    have hx : BitString.weight x ≤ m := BitString.weight_le_length x
     have hcut : BitString.weight (fun i : Fin (m + 1) => decide (i.val < j)) =
         min j (m + 1) := by
       simp [BitString.weight, Fin.card_filter_val_lt, min_comm]
@@ -155,8 +155,10 @@ private theorem pin_spec (m j : ℕ) :
     exact ⟨rfl, Circuit.depth_oneGate _ _, (Circuit.fanInAtMost_oneGate ..).2 (Nat.zero_le _),
       Fin.last 0, rfl⟩
   · rw [pins, Fin.append_right]
-    split <;> exact ⟨rfl, Circuit.depth_oneGate _ _, (Circuit.fanInAtMost_oneGate ..).2
-      (Nat.zero_le _), Fin.last 0, rfl⟩
+    by_cases hi : i.val < j <;> [rw [ite_eq_left hi]; rw [ite_eq_right hi]]
+    all_goals
+      exact ⟨rfl, Circuit.depth_oneGate _ _, (Circuit.fanInAtMost_oneGate ..).2
+        (Nat.zero_le _), Fin.last 0, rfl⟩
 
 private theorem bounds_ofThreshold (op : Threshold.Op) :
     (ofThreshold op).size ≤ 2 * op.arity + 3 ∧ (ofThreshold op).depth ≤ 2 := by
@@ -165,11 +167,9 @@ private theorem bounds_ofThreshold (op : Threshold.Op) :
   | threshold m j =>
     obtain ⟨hs, hd, -⟩ := pin_spec m j
     constructor
-    · simp only [ofThreshold, Circuit.size_comp, Circuit.size_pi, hs, Finset.sum_const,
-        Finset.card_univ, Fintype.card_fin, smul_eq_mul, Circuit.size_oneGate, Threshold.Op.arity]
+    · simp only [ofThreshold, circuit_simps, hs, Threshold.Op.arity, Op.arity]
       omega
-    · exact (Circuit.depth_comp_le _ _).trans
-        (Nat.add_le_add (Circuit.depth_oneGate _ _).le (Circuit.depth_pi_le _ fun a => (hd a).le))
+    · circuit_bound [ofThreshold]
 
 -- The wires feeding the replacement may coincide. Only its *internal gates* must
 -- stay distinct when the replacement is inserted in the surrounding program.
@@ -192,9 +192,9 @@ private theorem injective_ofThreshold {n g : ℕ} (op : Threshold.Op)
       have hone := Fin.subsingleton_iff_le_one.mpr
         (Program.fanInAtMost_iff.mp (Circuit.fanInAtMost_pi hfan) i)
       exact fun a b _ => @Subsingleton.elim _ hone a b
-    · obtain rfl : i = Fin.last 0 := Fin.fin_one_eq_zero i
+    · rw [Program.lines_append_natAdd]
+      obtain rfl : i = Fin.last 0 := Fin.fin_one_eq_zero i
       obtain ⟨ws, hinj, hws⟩ := Circuit.outputs_pi_eq_gate (pins m j) hgate
-      rw [Program.lines_append_natAdd]
       change Function.Injective fun a : Fin ((m + 1) + (m + 1)) =>
         Program.appendedWire feed ((P.outputs a).castAdd 1)
       intro a b hab
@@ -214,9 +214,10 @@ private theorem injective_simulate {n g : ℕ} (p : Program Threshold.signature 
     induction k using Fin.addCases with
     | left i =>
       rw [Program.lines_append_castAdd]
+      simp only [Line.mapWires]
       apply Function.Injective.comp _ (ih i)
-      intro a b hab
-      cases a <;> cases b <;> simp_all [Wire.castAdd]
+      intro a b
+      cases a <;> cases b <;> simp
     | right i =>
       rw [Program.lines_append_natAdd]
       exact injective_ofThreshold line.op feed i
@@ -247,9 +248,10 @@ private theorem computes_toMajority (op : Op) :
     change majority (k + k) (Fin.append a fun i => !b i) =
       decide (BitString.weight b ≤ BitString.weight a)
     rw [Bool.eq_iff_iff, majority_eq_true_iff, BitString.weight_append, decide_eq_true_iff]
-    have h := BitString.weight_not_add b
-    rw [Fintype.card_fin] at h
-    omega
+    have h : (k + k + 1) / 2 = BitString.weight (fun i => !b i) + BitString.weight b := by
+      rw [BitString.weight_not_add, Fintype.card_fin]
+      omega
+    rw [h, Nat.add_comm (BitString.weight a), Nat.add_le_add_iff_left]
 
 private theorem bounds_toMajority (op : Op) :
     (toMajority op).size ≤ op.arity + 1 ∧ (toMajority op).depth ≤ 2 := by
@@ -310,7 +312,7 @@ theorem mem_TC0_iff_countComparison {L : Language Bool} :
         rw [Circuit.size_simulate]
         exact C.cost_le_linear _ 3 2 fun op =>
           (bounds_ofThreshold op).1.trans_eq (Nat.add_comm _ _)
-      omega
+      exact Nat.add_le_add_left (hsize.trans (by omega)) n
   · rintro ⟨d, s, hs, hC⟩
     refine ConstDepth.mem_iff.mpr ⟨2 * (d + 1), fun n => s n * (s n + 1), by fun_prop,
       fun n => ?_⟩
@@ -326,10 +328,10 @@ theorem mem_TC0_iff_countComparison {L : Language Bool} :
     · funext o
       rw [Circuit.eval_comp, Circuit.eval_wiring, he, Subsingleton.elim o 0]
       exact h x
-    · refine (Circuit.depth_comp_le _ _).trans ?_
-      rw [Circuit.depth_wiring, Nat.add_zero]
-      exact hdepth.trans (Nat.mul_le_mul_left _ ((depth_le C).trans (Nat.succ_le_succ hd)))
-    · rw [Circuit.size_comp, Circuit.size_wiring, Nat.zero_add]
-      exact hsize.trans (Nat.mul_le_mul_right _ (by omega))
+    · have := depth_le C
+      circuit_bound
+    · have : C.size ≤ s n := by omega
+      change _ ≤ s n * (s n + 1)
+      circuit_bound
 
 end Cslib.Circuits.Boolean
