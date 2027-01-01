@@ -26,8 +26,8 @@ places the connector at the scaled vertex copy, giving the anchors for the incid
 ## Main results
 
 * `bendSubdivisionFanRoute_contact` separates the connectors outside their common center.
-* `bendSubdivisionLiftedFan_endpoints` and `bendSubdivisionRasterCore_endpoints` identify
-  the shared anchors used to concatenate the routes.
+* `bendSubdivisionLiftedAnchor_offset` bounds the displacement of a fan port from its vertex.
+* `bendSubdivisionRasterCore_translate` proves that rasterization respects period shifts.
 
 ## References
 
@@ -99,8 +99,8 @@ theorem bendSubdivisionFanRoute_contact {D : PeriodicDrawing G} (hD : D.IsPlanar
     change p ∈ support (b.fanRoute (b.clockwiseSlot j)) at hj
     cases hi' : b.clockwiseSlot i <;> cases hj' : b.clockwiseSlot j
     · exact (hslot (hi'.trans hj'.symm)).elim
-    · exact b.fanRoutes_contact hD (by rwa [hi'] at hi) (by rwa [hj'] at hj)
-    · exact b.fanRoutes_contact hD (by rwa [hj'] at hj) (by rwa [hi'] at hi)
+    · exact b.fanRoutes_contact hD.1 (by rwa [hi'] at hi) (by rwa [hj'] at hj)
+    · exact b.fanRoutes_contact hD.1 (by rwa [hj'] at hj) (by rwa [hi'] at hi)
     · exact (hslot (hi'.trans hj'.symm)).elim
 
 /-- The full continuous local connector stays inside the fixed fan rectangle. -/
@@ -131,53 +131,21 @@ theorem bendSubdivisionFanAnchor_bounds (D : PeriodicDrawing G) {v : V ⊕ Bend 
     exact_mod_cast hp
   exact ⟨abs_le.mpr ⟨hb.1, hb.2.1⟩, abs_le.mpr hb.2.2⟩
 
-/-- Place an incidence connector at the corresponding scaled vertex copy. -/
-@[expose] def bendSubdivisionPlacedFan (D : PeriodicDrawing G) (k : ℕ)
-    (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d)
-    (h : D.bendSubdivisionGraph.degree v.vertex ≤ 4)
-    (i : D.bendSubdivisionGraph.ProtoEnds v.vertex) : Route :=
-  translate (k • D.bendSubdivisionDrawing.liftPoint v) (D.bendSubdivisionFanRoute h i)
-
-/-- A placed incidence connector runs from the scaled vertex to its translated anchor. -/
-theorem bendSubdivisionPlacedFan_endpoints (D : PeriodicDrawing G) (k : ℕ)
-    (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d)
-    (h : D.bendSubdivisionGraph.degree v.vertex ≤ 4)
-    (i : D.bendSubdivisionGraph.ProtoEnds v.vertex) :
-    (D.bendSubdivisionPlacedFan k v h i).head? = some (k • D.bendSubdivisionDrawing.liftPoint v) ∧
-      (D.bendSubdivisionPlacedFan k v h i).getLast? =
-        some (D.bendSubdivisionFanAnchor h i + k • D.bendSubdivisionDrawing.liftPoint v) := by
-  obtain ⟨hh, hl⟩ := D.bendSubdivisionFanRoute_endpoints h i
-  simp only [bendSubdivisionPlacedFan, translate, List.head?_map, List.getLast?_map, hh, hl,
-    Option.map_some, zero_add, and_true]
-
-private theorem bendSubdivision_liftDegree {D : PeriodicDrawing G} (hG : G.IsWellFormed)
-    (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
-    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
-    D.bendSubdivisionGraph.degree i.vertexCopy.vertex ≤ 4 := by
-  obtain ⟨hs, ht⟩ := i.edge.endpoints_mem (D.bendSubdivisionGraph_wellFormed hG)
-  apply hd
-  obtain ⟨e, _ | _⟩ := i
-  · exact hs
-  · exact ht
-
-private def bendSubdivisionProtoEnd (D : PeriodicDrawing G)
-    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
-    D.bendSubdivisionGraph.ProtoEnds i.vertexCopy.vertex :=
-  (D.bendSubdivisionGraph.incidenceEquiv i.vertexCopy).symm ⟨i, rfl⟩
-
 /-- The fan anchor at a lifted incidence, after scaling the subdivision vertices. -/
-def bendSubdivisionLiftedAnchor (D : PeriodicDrawing G) (hG : G.IsWellFormed)
+@[expose] def bendSubdivisionLiftedAnchor (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
     (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) : Point :=
-  D.bendSubdivisionFanAnchor (bendSubdivision_liftDegree hG hd i) (D.bendSubdivisionProtoEnd i) +
-    k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+  let j := (D.bendSubdivisionGraph.incidenceEquiv i.vertexCopy).symm ⟨i, rfl⟩
+  let h := hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))
+  D.bendSubdivisionFanAnchor h j + k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy
 
 /-- The fan connector placed at the scaled position of the indicated lifted incidence. -/
-def bendSubdivisionLiftedFan (D : PeriodicDrawing G) (hG : G.IsWellFormed)
+@[expose] def bendSubdivisionLiftedFan (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
     (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) : Route :=
-  D.bendSubdivisionPlacedFan k i.vertexCopy
-    (bendSubdivision_liftDegree hG hd i) (D.bendSubdivisionProtoEnd i)
+  let j := (D.bendSubdivisionGraph.incidenceEquiv i.vertexCopy).symm ⟨i, rfl⟩
+  let h := hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))
+  translate (k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy) (D.bendSubdivisionFanRoute h j)
 
 /-- The lifted fan joins the scaled vertex to the anchor used by the incident core. -/
 theorem bendSubdivisionLiftedFan_endpoints (D : PeriodicDrawing G) (hG : G.IsWellFormed)
@@ -186,8 +154,16 @@ theorem bendSubdivisionLiftedFan_endpoints (D : PeriodicDrawing G) (hG : G.IsWel
     (D.bendSubdivisionLiftedFan hG hd k i).head? =
       some (k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy) ∧
     (D.bendSubdivisionLiftedFan hG hd k i).getLast? =
-      some (D.bendSubdivisionLiftedAnchor hG hd k i) :=
-  D.bendSubdivisionPlacedFan_endpoints k i.vertexCopy _ _
+      some (D.bendSubdivisionLiftedAnchor hG hd k i) := by
+  let j := (D.bendSubdivisionGraph.incidenceEquiv i.vertexCopy).symm ⟨i, rfl⟩
+  let h := hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))
+  obtain ⟨hh, hl⟩ := D.bendSubdivisionFanRoute_endpoints h j
+  let v := k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+  change (translate v (D.bendSubdivisionFanRoute h j)).head? = some v ∧
+    (translate v (D.bendSubdivisionFanRoute h j)).getLast? =
+      some (D.bendSubdivisionFanAnchor h j + v)
+  simp only [translate, List.head?_map, List.getLast?_map, hh, hl, Option.map_some,
+    zero_add, and_true]
 
 /-- A lifted anchor perturbs the scaled straight-edge endpoint by at most five horizontally
 and ten vertically. -/
@@ -207,13 +183,36 @@ theorem bendSubdivisionLiftedAnchor_offset (D : PeriodicDrawing G) (hG : G.IsWel
   rasterSegment (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩)
     (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩)
 
-/-- The raster core starts and ends at the corresponding lifted fan anchors. -/
-theorem bendSubdivisionRasterCore_endpoints (D : PeriodicDrawing G) (hG : G.IsWellFormed)
-    (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ) (e : D.bendSubdivisionGraph.EdgeCopy) :
-    (D.bendSubdivisionRasterCore hG hd k e).head? =
-      some (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩) ∧
-    (D.bendSubdivisionRasterCore hG hd k e).getLast? =
-      some (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩) :=
-  rasterSegment_endpoints _ _
+/-- An anchor shifts by the same scaled period as its lifted incidence. -/
+theorem bendSubdivisionLiftedAnchor_translate (D : PeriodicDrawing G) (hG : G.IsWellFormed)
+    (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) (z : Fin d → ℤ) :
+    D.bendSubdivisionLiftedAnchor hG hd k (i.translate z) =
+      D.bendSubdivisionLiftedAnchor hG hd k i + k • D.bendSubdivisionDrawing.cellOffset z := by
+  have h := congrArg (fun v => k • D.bendSubdivisionDrawing.liftPoint v)
+    (i.vertexCopy_translate z)
+  simp only [PeriodicDrawing.liftPoint_translate, nsmul_add] at h
+  unfold bendSubdivisionLiftedAnchor
+  dsimp only
+  rw [h, ← add_assoc]
+  congr 1
+  cases i with
+  | mk e target => cases target <;> rfl
+
+/-- Translating an edge copy translates its entire raster core by the scaled period. -/
+theorem bendSubdivisionRasterCore_translate (D : PeriodicDrawing G) (hG : G.IsWellFormed)
+    (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ) (e : D.bendSubdivisionGraph.EdgeCopy)
+    (z : Fin d → ℤ) :
+    D.bendSubdivisionRasterCore hG hd k (e.translate z) =
+      translate (k • D.bendSubdivisionDrawing.cellOffset z)
+        (D.bendSubdivisionRasterCore hG hd k e) := by
+  unfold bendSubdivisionRasterCore
+  change rasterSegment
+    (D.bendSubdivisionLiftedAnchor hG hd k
+      ((⟨e, false⟩ : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy).translate z))
+    (D.bendSubdivisionLiftedAnchor hG hd k
+      ((⟨e, true⟩ : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy).translate z)) = _
+  rw [D.bendSubdivisionLiftedAnchor_translate, D.bendSubdivisionLiftedAnchor_translate,
+    rasterSegment_translate]
 
 end Cslib.Orthogonal.PeriodicDrawing
