@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Optimization.SDP.BasicCSP
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
 public import CslibFrontier.Foundations.Probability.Gaussian.Correlated
 public import CslibFrontier.Foundations.Probability.Gaussian.Quantile
@@ -15,22 +16,16 @@ public import CslibFrontier.Foundations.Probability.Gaussian.ThresholdCut
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.MutualInformation.Measure
 public import Mathlib.Probability.Moments.Variance
-import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
-import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.Divergence.Gaussian
-import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.MutualInformation.Projection
+import CslibFrontier.Probability.MutualInformation.Gaussian
 import CslibFrontier.Probability.PMF.ToMeasure
 import CslibFrontier.Probability.Pinsker
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -42,28 +37,29 @@ import Mathlib.Tactic.Ring
 
 Formalizes Raghavendra and Tan (SODA 2012, arXiv:1110.1064v1, Section 5):
 1. **Algorithm 5.3:** `orthComponent`, `normalizedOrth`, `thresholdRoundVec`/`thresholdRound`
-   (with boundary `μ = ±1`), marginal bias preservation, antipodal symmetry, pairwise cut formula
-   `quadrantCutProb`, RT12 Lemma 5.4 (`(√2 + 1) * √ε`), and positive-correlation SDP domination.
-2. **Bivariate Gaussian KL & Lemma 5.5:** exact `-(1 / 2) * log (1 - ρ²)` mutual information/KL,
-   Gaussian data-processing bound (`measureMutualInfo_jointRoundLaw_le_gaussian`),
-   `3 * ζ^(1/3)` nats / `5 * ζ^(1/3)` bits mutual information bounds, Pinsker (`5 * ζ^(1/6)`) and
-   HGR (`|⟪w₁, w₂⟫|`) covariance.
+   (with boundary `μ = ±1`, reusing `Cslib.Algorithms.Optimization.SDP.boolSign`), marginal bias
+   preservation, antipodal symmetry, pairwise cut formula `quadrantCutProb`, RT12 Lemma 5.4
+   (`(√2 + 1) * √ε`), and positive-correlation SDP domination.
+2. **Lemma 5.5:** Gaussian data-processing bound (`measureMutualInfo_jointRoundLaw_le_gaussian`,
+   using `Cslib.Probability.measureMutualInfo_correlatedGaussian`), `3 * ζ^(1/3)` nats /
+   `5 * ζ^(1/3)` bits mutual information bounds, Pinsker (`5 * ζ^(1/6)`) and HGR (`|⟪w₁, w₂⟫|`)
+   covariance.
 3. **Theorem 5.6 & Corollary 5.7:** exact expectation, covariance expansion, HGR/info-theoretic
    variance bounds for `weightedBalance`, and Chebyshev tails. Note that arXiv:1110.1064v1
    Corollary 5.7 (p. 14) prints an `α^(1/24)` exponent typo (which fails Chebyshev against Theorem
    5.6's `O(α^(1/12))` variance); `prob_abs_weightedBalance_sub_ge_le_rt12` proves the sound
    `≤ 5 * α^(1/36)` bound at deviation `α^(1/36)` alongside the sharper HGR `α^(1/3)` bound.
 4. **Section 5.4 rebalancing:** unified `exists_exact_cardinality_rebalance` for `|S| ≥ m` and
-   `|S| < m`, reusing `Cslib.WeightedCut.cutWeight`.
+   `|S| < m`, reusing `Cslib.WeightedCut.cutWeight`, `Cslib.WeightedCut.rowDeg`, and
+   `Cslib.WeightedCut.totalDoubledWeight`.
 
 ## Attribution
 
-Clean-room formalization building read-only on merged `CslibFrontier` modules by Vincent Liew
-(`Quantile`, `Correlated`, `Moments`), Samuel Schlesinger (`ThresholdCut`, `WeightedCut`,
-`Multivariate`, `Real`, `Moments`, `Divergence`, `Entropy`, `MutualInformation`,
-`MutualInformation.DataProcessing`, `Pinsker`, `PMF.ToMeasure`, `Product`, `FinsetCard`), Davide
-Paglieri (`Real`), Renfei Zhou (`WeightedCut`), Matthew Doty (`Divergence.Gaussian`), Brandon Weeks
-(`Divergence`, `MutualInformation.Measure`, `MutualInformation.Projection`), and Christian
+Clean-room formalization building on merged Apache-2.0 `CslibFrontier` modules by Vincent Liew
+(`Quantile`, `Correlated`), Samuel Schlesinger (`BasicCSP`, `ThresholdCut`, `WeightedCut`,
+`Multivariate`, `Divergence`, `Entropy`, `MutualInformation`, `MutualInformation.DataProcessing`,
+`MutualInformation.Gaussian`, `Pinsker`, `PMF.ToMeasure`, `Product`, `FinsetCard`), Renfei Zhou
+(`WeightedCut`), Brandon Weeks (`Divergence`, `MutualInformation.Measure`), and Christian
 Reitwiessner (`MutualInformation.DataProcessing`, `PMF.ToMeasure`).
 
 ## References
@@ -154,19 +150,6 @@ theorem inner_eq_bias_mul_add_sqrt {I u v : E} (hI : ‖I‖ = 1) (hu : ‖u‖ 
   rw [inner_orthComponent_eq_mul_inner_normalizedOrth, norm_orthComponent_eq_sqrt hI hu,
     norm_orthComponent_eq_sqrt hI hv] at h
   linarith
-
-/-- `±1` encoding of a Boolean outcome: `true ↦ 1`, `false ↦ -1`. -/
-def boolSign (b : Bool) : ℝ := if b then 1 else -1
-@[scoped grind =] theorem boolSign_def (b : Bool) :
-    boolSign b = if b then 1 else -1 := by rw [boolSign]
-@[simp, scoped grind =] theorem boolSign_true : boolSign true = 1 := by rw [boolSign_def]; rfl
-@[simp, scoped grind =] theorem boolSign_false : boolSign false = -1 := by rw [boolSign_def]; rfl
-@[simp, scoped grind =] theorem boolSign_sq (b : Bool) :
-    boolSign b ^ 2 = 1 := by cases b <;> norm_num
-@[simp, scoped grind =] theorem abs_boolSign (b : Bool) :
-    |boolSign b| = 1 := by cases b <;> norm_num
-@[simp, scoped grind =] theorem boolSign_not (b : Bool) :
-    boolSign (!b) = -boolSign b := by cases b <;> norm_num
 
 end Geometry
 
@@ -272,7 +255,7 @@ theorem integral_boolSign_thresholdRoundVec {I u : E} (hI : ‖I‖ = 1) (hu : �
     (measurableSet_singleton true).preimage (measurable_thresholdRoundVec I u)
   rw [show (fun g => boolSign (thresholdRoundVec I u g)) =
       fun g => 2 * {g | thresholdRoundVec I u g = true}.indicator (1 : E → ℝ) g - 1 by
-      funext g; cases h : thresholdRoundVec I u g <;> simp [boolSign_def, indicator, h]; norm_num,
+      funext g; cases h : thresholdRoundVec I u g <;> simp [boolSign, indicator, h]; norm_num,
     integral_sub (((integrable_const _).indicator hms).const_mul 2) (integrable_const _),
     integral_const_mul, integral_indicator_one hms, prob_thresholdRoundVec_true hI hu,
     integral_const, probReal_univ, smul_eq_mul, mul_one]
@@ -290,7 +273,7 @@ theorem integral_boolSign_mul_thresholdRoundVec_eq (I u v : E) :
         (1 : E → ℝ) g by
       funext g
       cases h1 : thresholdRoundVec I u g <;> cases h2 : thresholdRoundVec I v g <;>
-        simp [boolSign_def, indicator, h1, h2] <;> norm_num,
+        simp [boolSign, indicator, h1, h2] <;> norm_num,
     integral_sub (integrable_const _) (((integrable_const _).indicator hms).const_mul 2),
     integral_const, probReal_univ, smul_eq_mul, mul_one, integral_const_mul,
     integral_indicator_one hms]
@@ -328,8 +311,7 @@ theorem prob_thresholdRoundVec_ne_eq_quadrantCutProb {I u v : E} (hI : ‖I‖ =
   rcases hμ₁.eq_or_lt with heq1 | hlt1
   · exact prob_thresholdRoundVec_ne_of_abs_eq_one hI hv hρ heq1
   rcases hμ₂.eq_or_lt with heq2 | hlt2
-  · rw [quadrantCutProb_comm hρ (by linarith [(abs_le.1 hμ₁).1]) (by linarith [(abs_le.1 hμ₁).2])
-      (by linarith [(abs_le.1 hμ₂).1]) (by linarith [(abs_le.1 hμ₂).2]),
+  · rw [quadrantCutProb_comm hρ,
       ← prob_thresholdRoundVec_ne_of_abs_eq_one hI hu hρ heq2]
     congr 1; ext g; exact ne_comm
   have hne1 := orthComponent_ne_zero_of_abs_inner_lt_one hI hu hlt1
@@ -404,79 +386,9 @@ theorem prob_thresholdRoundVec_ne_ge_sdp_of_nonneg {I u v : E} (hI : ‖I‖ = 1
 
 end Algorithm53
 
-/-! ### Bivariate Gaussian mutual information and Raghavendra--Tan Lemma 5.5 -/
+/-! ### Raghavendra--Tan Lemma 5.5: mutual information and covariance bounds -/
 
 section Lemma55
-
-/-- **Bivariate Gaussian mutual information**: for `|ρ| < 1`,
-`measureMutualInfo (correlatedGaussian ρ) = ENNReal.ofReal (-(1 / 2) * log (1 - ρ²))`. -/
-theorem measureMutualInfo_correlatedGaussian {ρ : ℝ} (hρ : |ρ| < 1) :
-    measureMutualInfo (correlatedGaussian ρ) =
-      ENNReal.ofReal (-(1 / 2) * Real.log (1 - ρ ^ 2)) := by
-  have h1ρ : 0 < 1 - ρ ^ 2 := sub_pos.2 ((sq_lt_one_iff_abs_lt_one ρ).2 hρ)
-  set γ := gaussianReal 0 1
-  let f : ℝ × ℝ → ℝ := fun p => ρ * p.1 + √(1 - ρ ^ 2) * p.2
-  have hf : Measurable f := by unfold f; fun_prop
-  let κ : Kernel ℝ ℝ := (Kernel.id ×ₖ Kernel.const ℝ γ).map f
-  let : IsMarkovKernel κ := Kernel.IsMarkovKernel.map (Kernel.id ×ₖ Kernel.const ℝ γ) hf
-  have hκx (x : ℝ) : κ x = gaussianReal (ρ * x) (Real.toNNReal (1 - ρ ^ 2)) := by
-    rw [Kernel.map_apply _ hf, Kernel.prod_apply, Kernel.id_apply, Kernel.const_apply,
-      Measure.dirac_prod, Measure.map_map hf (by fun_prop),
-      show f ∘ Prod.mk x = (ρ * x + ·) ∘ (√(1 - ρ ^ 2) * ·) by funext y; rfl,
-      ← Measure.map_map (by fun_prop) (by fun_prop),
-      gaussianReal_map_const_mul, gaussianReal_map_const_add]
-    congr 1
-    · simp
-    · ext; simp [Real.coe_toNNReal _ h1ρ.le, sq_sqrt h1ρ.le]
-  have hcomp : γ ⊗ₘ κ = correlatedGaussian ρ := by
-    ext s hs
-    rw [Measure.compProd_apply hs, correlatedGaussian_def,
-      Measure.map_apply (measurable_fst.prodMk hf) hs,
-      ← lintegral_indicator_one (hs.preimage (measurable_fst.prodMk hf)),
-      lintegral_prod _ (measurable_one.indicator
-        (hs.preimage (measurable_fst.prodMk hf))).aemeasurable]
-    refine lintegral_congr fun x => ?_
-    rw [Kernel.map_apply _ hf, Kernel.prod_apply, Kernel.id_apply, Kernel.const_apply,
-      Measure.map_apply hf (hs.preimage measurable_prodMk_left),
-      ← lintegral_indicator_one ((hs.preimage measurable_prodMk_left).preimage hf),
-      Measure.dirac_prod, lintegral_map (measurable_one.indicator
-        ((hs.preimage measurable_prodMk_left).preimage hf)) (by fun_prop)]
-    rfl
-  rw [← hcomp, measureMutualInfo_compProd_eq_lintegral, show κ ∘ₘ γ = γ by
-    rw [← Measure.snd_compProd, hcomp, Measure.snd, correlatedGaussian_map_snd hρ.le]]
-  simp_rw [show ∀ x : ℝ, klDiv (κ x) γ =
-      ENNReal.ofReal ((-Real.log (1 - ρ ^ 2) + ρ ^ 2 * (x ^ 2 - 1)) / 2) from fun x => by
-    rw [hκx x]
-    dsimp only [γ]
-    rw [klDiv_gaussianReal _ _ (ne_of_gt (Real.toNNReal_pos.2 h1ρ)) one_ne_zero]
-    congr 1
-    simp only [NNReal.coe_one, Real.coe_toNNReal _ h1ρ.le, one_div, Real.log_inv, sub_zero, div_one]
-    ring]
-  have hsq : Integrable (fun x : ℝ => x ^ 2) γ :=
-    integrable_of_abs_le_poly_gaussianReal 0 1 (by fun_prop) (C := 1) (k := 2) fun x => by
-      rw [abs_of_nonneg (sq_nonneg x)]; nlinarith [abs_nonneg x, sq_abs x]
-  have hsub : Integrable (fun x : ℝ => ρ ^ 2 * (x ^ 2 - 1)) γ :=
-    (hsq.sub (integrable_const 1)).const_mul _
-  have hint : Integrable (fun x : ℝ => (-Real.log (1 - ρ ^ 2) + ρ ^ 2 * (x ^ 2 - 1)) / 2) γ :=
-    ((integrable_const _).add hsub).div_const 2
-  rw [← ofReal_integral_eq_lintegral_ofReal hint
-    (ae_of_all _ fun x => by
-      dsimp only [Pi.zero_apply]
-      nlinarith [Real.log_le_sub_one_of_pos h1ρ, sq_nonneg (ρ * x), mul_pow ρ x 2])]
-  congr 1
-  rw [integral_div, integral_add (integrable_const _) hsub, integral_const_mul,
-    integral_sub hsq (integrable_const 1), integral_sq_gaussianReal, integral_const,
-    integral_const, probReal_univ, smul_eq_mul, smul_eq_mul, one_mul, one_mul]
-  ring
-
-/-- **Bivariate Gaussian KL divergence**: for `|ρ| < 1`,
-`klDiv (correlatedGaussian ρ) (γ.prod γ) = ENNReal.ofReal (-(1 / 2) * log (1 - ρ²))`. -/
-theorem klDiv_correlatedGaussian_prod {ρ : ℝ} (hρ : |ρ| < 1) :
-    klDiv (correlatedGaussian ρ) ((gaussianReal 0 1).prod (gaussianReal 0 1)) =
-      ENNReal.ofReal (-(1 / 2) * Real.log (1 - ρ ^ 2)) := by
-  have h := measureMutualInfo_correlatedGaussian hρ
-  rwa [measureMutualInfo, Measure.fst, correlatedGaussian_map_fst, Measure.snd,
-    correlatedGaussian_map_snd hρ.le] at h
 
 private theorem log_two_mul_entropy_bool_le (p : PMF Bool) :
     Real.log 2 * Cslib.Probability.PMF.entropy p ≤
@@ -588,13 +500,27 @@ private theorem measureMutualInfo_jointRoundLaw_le_two_mul_norm {I u v : E} (hI 
   linarith
 
 /-- **Gaussian data-processing bound for threshold rounding** (reusable parameter-free DPI bound):
-for interior unit vectors `u, v` with orthogonal correlation `|ρ| < 1`,
+for unit vectors `u, v` with orthogonal correlation `|ρ| < 1`,
 `I(y_u; y_v) ≤ -(1 / 2) * log (1 - ρ²)` nats. -/
 theorem measureMutualInfo_jointRoundLaw_le_gaussian {I u v : E} (hI : ‖I‖ = 1) (hu : ‖u‖ = 1)
-    (hv : ‖v‖ = 1) (hμ₁ : |⟪u, I⟫| < 1) (hμ₂ : |⟪v, I⟫| < 1)
-    (hρ : |⟪normalizedOrth I u, normalizedOrth I v⟫| < 1) :
+    (hv : ‖v‖ = 1) (hρ : |⟪normalizedOrth I u, normalizedOrth I v⟫| < 1) :
     measureMutualInfo (jointRoundLaw I u v) ≤
       ENNReal.ofReal (-(1 / 2) * Real.log (1 - ⟪normalizedOrth I u, normalizedOrth I v⟫ ^ 2)) := by
+  have habs₁ : |⟪u, I⟫| ≤ 1 := by simpa [hu, hI] using abs_real_inner_le_norm u I
+  have habs₂ : |⟪v, I⟫| ≤ 1 := by simpa [hv, hI] using abs_real_inner_le_norm v I
+  rcases habs₁.eq_or_lt with h1 | hμ₁
+  · have hnorm0 : ‖orthComponent I u‖ = 0 := by
+      nlinarith [norm_orthComponent_sq hI hu, sq_abs ⟪u, I⟫, norm_nonneg (orthComponent I u)]
+    exact (measureMutualInfo_jointRoundLaw_le_two_mul_norm hI hu).trans
+      (by simp [hnorm0])
+  rcases habs₂.eq_or_lt with h2 | hμ₂
+  · have hnorm0 : ‖orthComponent I v‖ = 0 := by
+      nlinarith [norm_orthComponent_sq hI hv, sq_abs ⟪v, I⟫, norm_nonneg (orthComponent I v)]
+    rw [show jointRoundLaw I u v = (jointRoundLaw I v u).map Prod.swap by
+        rw [jointRoundLaw_def, jointRoundLaw_def, Measure.map_map measurable_swap (by fun_prop)]
+        rfl, measureMutualInfo_swap]
+    exact (measureMutualInfo_jointRoundLaw_le_two_mul_norm hI hv).trans
+      (by simp [hnorm0])
   have hne1 := orthComponent_ne_zero_of_abs_inner_lt_one hI hu hμ₁
   have hne2 := orthComponent_ne_zero_of_abs_inner_lt_one hI hv hμ₂
   let f₁ (z : ℝ) : Bool := if z ≤ gaussianQuantile ((⟪u, I⟫ + 1) / 2) then true else false
@@ -647,11 +573,8 @@ theorem measureMutualInfo_jointRoundLaw_le {I u v : E} (hI : ‖I‖ = 1) (hu : 
     linarith [show t * t * t = t ^ 3 by ring]
   have hρ2 : ρ ^ 2 ≤ 4 / 9 := by nlinarith [sq_abs ρ, abs_nonneg ρ]
   have hρlt : |ρ| < 1 := (sq_lt_one_iff_abs_lt_one ρ).1 (by linarith)
-  have hμlt {w : E} (hw : ‖w‖ = 1) (hgt : t < ‖orthComponent I w‖) : |⟪w, I⟫| < 1 :=
-    (sq_lt_one_iff_abs_lt_one _).1 <| by
-      linarith [norm_orthComponent_sq hI hw, sq_pos_of_pos (ht0.trans_lt hgt)]
-  refine (measureMutualInfo_jointRoundLaw_le_gaussian hI hu hv (hμlt hu hwu) (hμlt hv hwv)
-    hρlt).trans (ENNReal.ofReal_le_ofReal ?_)
+  refine (measureMutualInfo_jointRoundLaw_le_gaussian hI hu hv hρlt).trans
+    (ENNReal.ofReal_le_ofReal ?_)
   have h1 : -Real.log (1 - ρ ^ 2) ≤ (1 - ρ ^ 2)⁻¹ - 1 := by
     simpa [Real.log_inv] using Real.log_le_sub_one_of_pos (inv_pos.2 (by linarith : 0 < 1 - ρ ^ 2))
   have hinv : (1 - ρ ^ 2)⁻¹ ≤ 1 + 3 * ρ ^ 2 :=
@@ -940,28 +863,15 @@ theorem prob_abs_weightedBalance_sub_ge_le_hgr {W : V → ℝ} (hW : ∀ i, 0 �
 end BalanceConcentration
 /-! ### Raghavendra--Tan Section 5.4: smallest-weighted-degree rebalancing -/
 section Rebalancing
-variable {V : Type*} [Fintype V]
-
-/-- Weighted degree of vertex `u` under edge weight matrix `w`: `∑ v, w u v`. -/
-def vertexWeightedDeg (w : V → V → ℝ) (u : V) : ℝ := ∑ v, w u v
-@[scoped grind =] theorem vertexWeightedDeg_def (w : V → V → ℝ) (u : V) :
-    vertexWeightedDeg w u = ∑ v, w u v := by rw [vertexWeightedDeg]
-/-- Total ordered edge weight `∑ u, ∑ v, w u v`. -/
-def totalEdgeWeight (w : V → V → ℝ) : ℝ := ∑ u, ∑ v, w u v
-@[scoped grind =] theorem totalEdgeWeight_def (w : V → V → ℝ) :
-    totalEdgeWeight w = ∑ u, ∑ v, w u v := by rw [totalEdgeWeight]
-@[scoped grind =] theorem sum_vertexWeightedDeg (w : V → V → ℝ) :
-    ∑ u, vertexWeightedDeg w u = totalEdgeWeight w := by
-  simp_rw [vertexWeightedDeg_def, totalEdgeWeight_def]
-
-variable [DecidableEq V]
+variable {V : Type*} [Fintype V] [DecidableEq V]
 
 /-- Normalized fraction of edge weight cut by `S`:
-`2 * Cslib.WeightedCut.cutWeight w S / totalEdgeWeight w`. -/
+`2 * Cslib.WeightedCut.cutWeight w S / Cslib.WeightedCut.totalDoubledWeight w`. -/
 noncomputable def cutFrac (w : V → V → ℝ) (S : Finset V) : ℝ :=
-  2 * Cslib.WeightedCut.cutWeight w S / totalEdgeWeight w
+  2 * Cslib.WeightedCut.cutWeight w S / Cslib.WeightedCut.totalDoubledWeight w
 @[scoped grind =] theorem cutFrac_def (w : V → V → ℝ) (S : Finset V) :
-    cutFrac w S = 2 * Cslib.WeightedCut.cutWeight w S / totalEdgeWeight w := by rw [cutFrac]
+    cutFrac w S = 2 * Cslib.WeightedCut.cutWeight w S / Cslib.WeightedCut.totalDoubledWeight w := by
+  rw [cutFrac]
 @[simp, scoped grind =] theorem cutFrac_compl {w : V → V → ℝ} (hsym : ∀ u v, w u v = w v u)
     (S : Finset V) : cutFrac w Sᶜ = cutFrac w S := by
   rw [cutFrac_def, cutFrac_def, Finset.compl_eq_univ_sdiff,
@@ -974,47 +884,45 @@ theorem cutFrac_nonneg {w : V → V → ℝ} (hnn : ∀ u v, 0 ≤ w u v) (S : F
 
 theorem cutFrac_le_one {w : V → V → ℝ} (hnn : ∀ u v, 0 ≤ w u v) (hsym : ∀ u v, w u v = w v u)
     (S : Finset V) : cutFrac w S ≤ 1 := by
-  have htot : 0 ≤ totalEdgeWeight w :=
+  have htot : 0 ≤ Cslib.WeightedCut.totalDoubledWeight w :=
     Finset.sum_nonneg fun u _ => Finset.sum_nonneg fun v _ => hnn u v
   rcases htot.eq_or_lt with h0 | hpos
   · rw [cutFrac_def, ← h0, div_zero]; exact zero_le_one
-  have hle (T : Finset V) : Cslib.WeightedCut.cutWeight w T ≤ ∑ u ∈ T, ∑ v, w u v :=
-    Finset.sum_le_sum fun u _ => Finset.sum_le_univ_sum_of_nonneg fun v => hnn u v
-  refine (div_le_one hpos).2 (by
-    rw [totalEdgeWeight_def]
-    have hcompl : Cslib.WeightedCut.cutWeight w Sᶜ = Cslib.WeightedCut.cutWeight w S := by
-      rw [Finset.compl_eq_univ_sdiff, Cslib.WeightedCut.cutWeight_univ_sdiff_of_symm hsym]
-    linarith [hle S, hcompl ▸ hle Sᶜ,
-      Finset.sum_add_sum_compl S (fun u => ∑ v, w u v)])
+  · exact (div_le_one hpos).2
+      (Cslib.WeightedCut.two_mul_cutWeight_le_totalDoubledWeight_of_symm hnn hsym S)
 
-/-- Moving a single vertex `u ∈ S` out of `S` changes `Cslib.WeightedCut.cutWeight` by at most
-`vertexWeightedDeg w u`. -/
+/-- Moving a single vertex `u` out of `S` changes `Cslib.WeightedCut.cutWeight` by at most
+`Cslib.WeightedCut.rowDeg w u`. -/
 theorem abs_cutWeight_erase_sub_le {w : V → V → ℝ} (hnn : ∀ u v, 0 ≤ w u v)
-    (hsym : ∀ u v, w u v = w v u) {S : Finset V} {u : V} (hu : u ∈ S) :
+    (hsym : ∀ u v, w u v = w v u) (S : Finset V) (u : V) :
     |Cslib.WeightedCut.cutWeight w (S.erase u) - Cslib.WeightedCut.cutWeight w S| ≤
-      vertexWeightedDeg w u := by
-  have hcut_erase : Cslib.WeightedCut.cutWeight w (S.erase u) =
-      (∑ x ∈ S.erase u, ∑ v ∈ Sᶜ, w x v) + ∑ x ∈ S.erase u, w u x := by
-    rw [Cslib.WeightedCut.cutWeight, ← Finset.compl_eq_univ_sdiff,
-      show (S.erase u)ᶜ = insert u Sᶜ by ext v; by_cases hv : v = u <;> simp [hv, hu]]
-    simp_rw [Finset.sum_insert (show u ∉ Sᶜ by simp [hu]), Finset.sum_add_distrib, add_comm]
-    congr 1
-    exact Finset.sum_congr rfl fun x _ => hsym x u
-  rw [hcut_erase, show Cslib.WeightedCut.cutWeight w S =
-        (∑ x ∈ S.erase u, ∑ v ∈ Sᶜ, w x v) + ∑ v ∈ Sᶜ, w u v by
+      Cslib.WeightedCut.rowDeg w u := by
+  by_cases hu : u ∈ S
+  · have hcut_erase : Cslib.WeightedCut.cutWeight w (S.erase u) =
+        (∑ x ∈ S.erase u, ∑ v ∈ Sᶜ, w x v) + ∑ x ∈ S.erase u, w u x := by
       rw [Cslib.WeightedCut.cutWeight, ← Finset.compl_eq_univ_sdiff,
-        ← Finset.add_sum_erase _ _ hu, add_comm],
-    add_sub_add_left_eq_sub]
-  refine (abs_sub _ _).trans ?_
-  rw [abs_of_nonneg (Finset.sum_nonneg fun x _ => hnn u x),
-    abs_of_nonneg (Finset.sum_nonneg fun v _ => hnn u v),
-    ← Finset.sum_union (Finset.disjoint_left.2 fun x hx => by
-      simp only [Finset.mem_erase, Finset.mem_compl] at hx ⊢; exact not_not.2 hx.2),
-    vertexWeightedDeg_def]
-  exact Finset.sum_le_univ_sum_of_nonneg fun v => hnn u v
+        show (S.erase u)ᶜ = insert u Sᶜ by ext v; by_cases hv : v = u <;> simp [hv, hu]]
+      simp_rw [Finset.sum_insert (show u ∉ Sᶜ by simp [hu]), Finset.sum_add_distrib, add_comm]
+      congr 1
+      exact Finset.sum_congr rfl fun x _ => hsym x u
+    rw [hcut_erase, show Cslib.WeightedCut.cutWeight w S =
+          (∑ x ∈ S.erase u, ∑ v ∈ Sᶜ, w x v) + ∑ v ∈ Sᶜ, w u v by
+        rw [Cslib.WeightedCut.cutWeight, ← Finset.compl_eq_univ_sdiff,
+          ← Finset.add_sum_erase _ _ hu, add_comm],
+      add_sub_add_left_eq_sub]
+    refine (abs_sub _ _).trans ?_
+    rw [abs_of_nonneg (Finset.sum_nonneg fun x _ => hnn u x),
+      abs_of_nonneg (Finset.sum_nonneg fun v _ => hnn u v),
+      ← Finset.sum_union (Finset.disjoint_left.2 fun x hx => by
+        simp only [Finset.mem_erase, Finset.mem_compl] at hx ⊢; exact not_not.2 hx.2),
+      Cslib.WeightedCut.rowDeg]
+    exact Finset.sum_le_univ_sum_of_nonneg fun v => hnn u v
+  · rw [Finset.erase_eq_of_notMem hu, sub_self, abs_zero]
+    exact Finset.sum_nonneg fun v _ => hnn u v
 
 private theorem exists_exact_cardinality_rebalance_of_ge {w : V → V → ℝ}
-    (hnn : ∀ u v, 0 ≤ w u v) (hsym : ∀ u v, w u v = w v u) (htot : 0 < totalEdgeWeight w)
+    (hnn : ∀ u v, 0 ≤ w u v) (hsym : ∀ u v, w u v = w v u)
+    (htot : 0 < Cslib.WeightedCut.totalDoubledWeight w)
     {m : ℕ} (hm : 0 < m) :
     ∀ k (S : Finset V), S.card = m + k →
       ∃ S' : Finset V, S'.card = m ∧ |cutFrac w S' - cutFrac w S| ≤ 2 * (k : ℝ) / m := by
@@ -1024,26 +932,30 @@ private theorem exists_exact_cardinality_rebalance_of_ge {w : V → V → ℝ}
   | succ k ih =>
     intro S hcard
     obtain ⟨u, huS, humin⟩ :=
-      Finset.exists_min_image S (vertexWeightedDeg w) (Finset.card_pos.1 (by omega))
+      Finset.exists_min_image S (Cslib.WeightedCut.rowDeg w) (Finset.card_pos.1 (by omega))
     obtain ⟨S', hS'card, hS'diff⟩ :=
       ih (S.erase u) (by rw [Finset.card_erase_of_mem huS, hcard]; omega)
-    have hdeg_le : (S.card : ℝ) * vertexWeightedDeg w u ≤ totalEdgeWeight w :=
+    have hdeg_le : (S.card : ℝ) * Cslib.WeightedCut.rowDeg w u ≤
+        Cslib.WeightedCut.totalDoubledWeight w :=
       (by rw [Finset.sum_const, nsmul_eq_mul] :
-          (S.card : ℝ) * vertexWeightedDeg w u = ∑ _x ∈ S, vertexWeightedDeg w u).trans_le
-        ((Finset.sum_le_sum fun x hx => humin x hx).trans
-          ((Finset.sum_le_univ_sum_of_nonneg fun x =>
-            Finset.sum_nonneg fun y _ => hnn x y).trans_eq (sum_vertexWeightedDeg w)))
+          (S.card : ℝ) * Cslib.WeightedCut.rowDeg w u = ∑ _x ∈ S, Cslib.WeightedCut.rowDeg w u
+        ).trans_le ((Finset.sum_le_sum fun x hx => humin x hx).trans
+          (Finset.sum_le_univ_sum_of_nonneg fun x => Finset.sum_nonneg fun y _ => hnn x y))
     have hstep : |cutFrac w (S.erase u) - cutFrac w S| ≤ 2 / (m : ℝ) := by
       rw [cutFrac_def, cutFrac_def, ← sub_div, ← mul_sub, abs_div, abs_mul, abs_of_pos two_pos,
         abs_of_pos htot]
       have h1 := div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left
-        (abs_cutWeight_erase_sub_le hnn hsym huS) zero_le_two) htot.le
-      have h2a : vertexWeightedDeg w u / totalEdgeWeight w ≤ 1 / (S.card : ℝ) :=
+        (abs_cutWeight_erase_sub_le hnn hsym S u) zero_le_two) htot.le
+      have h2a : Cslib.WeightedCut.rowDeg w u / Cslib.WeightedCut.totalDoubledWeight w ≤
+          1 / (S.card : ℝ) :=
         (div_le_div_iff₀ htot (by exact_mod_cast (show 0 < S.card by omega))).2 (by linarith)
-      have h2 : vertexWeightedDeg w u / totalEdgeWeight w ≤ 1 / (m : ℝ) :=
+      have h2 : Cslib.WeightedCut.rowDeg w u / Cslib.WeightedCut.totalDoubledWeight w ≤
+          1 / (m : ℝ) :=
         h2a.trans (one_div_le_one_div_of_le (by exact_mod_cast hm)
           (by exact_mod_cast (show m ≤ S.card by omega)))
-      linarith [h1, h2, mul_div_assoc (2 : ℝ) (vertexWeightedDeg w u) (totalEdgeWeight w),
+      linarith [h1, h2,
+        mul_div_assoc (2 : ℝ) (Cslib.WeightedCut.rowDeg w u)
+          (Cslib.WeightedCut.totalDoubledWeight w),
         show 2 * (1 / (m : ℝ)) = 2 / (m : ℝ) by ring]
     refine ⟨S', hS'card, ?_⟩
     linarith [abs_sub_le (cutFrac w S') (cutFrac w (S.erase u)) (cutFrac w S),
@@ -1053,7 +965,7 @@ private theorem exists_exact_cardinality_rebalance_of_ge {w : V → V → ℝ}
 `|S| < m`): removing smallest-weighted-degree vertices adjusts `S` to exact cardinality `m`
 with cut-fraction distortion at most `2 * |(|S| - m)| / min m (|V| - m)`. -/
 theorem exists_exact_cardinality_rebalance {w : V → V → ℝ} (hnn : ∀ u v, 0 ≤ w u v)
-    (hsym : ∀ u v, w u v = w v u) (htot : 0 < totalEdgeWeight w)
+    (hsym : ∀ u v, w u v = w v u) (htot : 0 < Cslib.WeightedCut.totalDoubledWeight w)
     {m : ℕ} (hm0 : 0 < m) (hmV : m < Fintype.card V) (S : Finset V) :
     ∃ S' : Finset V, S'.card = m ∧
       |cutFrac w S' - cutFrac w S| ≤
@@ -1095,7 +1007,8 @@ private example :
   obtain ⟨S', hcard, hdiff⟩ := exists_exact_cardinality_rebalance (w := w)
     (fun _ _ => by dsimp only [w]; split_ifs <;> norm_num)
     (fun _ _ => by simp [w, eq_comm])
-    (by rw [totalEdgeWeight_def]; simp only [Fin.sum_univ_four, w]; norm_num)
+    (by simp only [Cslib.WeightedCut.totalDoubledWeight, Cslib.WeightedCut.rowDeg,
+      Fin.sum_univ_four, w]; norm_num)
     (m := 2) (by norm_num) (by decide) S
   exact ⟨S', hcard, hdiff.trans (by rw [show S.card = 3 by decide]; norm_num)⟩
 

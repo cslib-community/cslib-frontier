@@ -38,10 +38,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Bivariate Correlated Gaussian Threshold Calculus
 
-Bivariate correlated standard Gaussian CDF (`bivGaussianCDF`), threshold cut probabilities
-(`thresholdCutProb`, `quadrantCutProb`), Plackett's sin-substitution identity (Plackett 1954),
-Gaussian HGR maximal correlation and positive-correlation SDP domination, and Raghavendra--Tan
-(SODA 2012, arXiv:1110.1064v1, Appendix A, Lemmas A.1--A.5 and Lemma 5.4).
+Threshold cut probabilities (`thresholdCutProb`, `quadrantCutProb`), continuity and Plackett's
+derivative and sin-substitution identities for bivariate correlated standard Gaussian quadrants
+(Plackett 1954), Gaussian HGR maximal correlation and positive-correlation SDP domination, and
+Raghavendra--Tan (SODA 2012, arXiv:1110.1064v1, Appendix A, Lemmas A.1, A.4, A.5 and Lemma 5.4).
 
 ## Attribution
 
@@ -77,65 +77,22 @@ local notation "φ" => gaussianPDFReal 0 1
   rw [show 1 - α = Φ (-gaussianQuantile α) by
     rw [cdf_gaussianReal_neg one_ne_zero, cdf_gaussianQuantile hα], gaussianQuantile_cdf]
 
-/-- Bivariate correlated standard Gaussian lower-quadrant CDF. -/
-noncomputable def bivGaussianCDF (t₁ t₂ ρ : ℝ) : ℝ :=
-  (correlatedGaussian ρ).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂}
-
-@[scoped grind =] theorem bivGaussianCDF_def (t₁ t₂ ρ : ℝ) :
-    bivGaussianCDF t₁ t₂ ρ = (correlatedGaussian ρ).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂} := by
-  rw [bivGaussianCDF]
-@[scoped grind =] theorem bivGaussianCDF_eq_gaussianQuadrant (t₁ t₂ ρ : ℝ) :
-    bivGaussianCDF t₁ t₂ ρ = gaussianQuadrant ρ (Φ t₁) (Φ t₂) :=
-  (gaussianQuadrant_cdf_cdf ρ t₁ t₂).symm
-theorem bivGaussianCDF_nonneg (t₁ t₂ ρ : ℝ) : 0 ≤ bivGaussianCDF t₁ t₂ ρ := measureReal_nonneg
-theorem bivGaussianCDF_le_one (t₁ t₂ ρ : ℝ) : bivGaussianCDF t₁ t₂ ρ ≤ 1 := measureReal_le_one
-scoped grind_pattern bivGaussianCDF_nonneg => bivGaussianCDF t₁ t₂ ρ
-scoped grind_pattern bivGaussianCDF_le_one => bivGaussianCDF t₁ t₂ ρ
-
-@[simp, scoped grind =] theorem bivGaussianCDF_zero (t₁ t₂ : ℝ) :
-    bivGaussianCDF t₁ t₂ 0 = Φ t₁ * Φ t₂ :=
-  (bivGaussianCDF_eq_gaussianQuadrant t₁ t₂ 0).trans <|
-    gaussianQuadrant_zero (cdf_nonneg _ _) (cdf_le_one _ _) (cdf_nonneg _ _) (cdf_le_one _ _)
-@[simp, scoped grind =] theorem bivGaussianCDF_one (t₁ t₂ : ℝ) :
-    bivGaussianCDF t₁ t₂ 1 = min (Φ t₁) (Φ t₂) :=
-  (bivGaussianCDF_eq_gaussianQuadrant t₁ t₂ 1).trans <|
-    gaussianQuadrant_one (cdf_nonneg _ _) (cdf_le_one _ _) (cdf_nonneg _ _)
-@[simp, scoped grind =] theorem bivGaussianCDF_neg_one (t₁ t₂ : ℝ) :
-    bivGaussianCDF t₁ t₂ (-1) = max (Φ t₁ + Φ t₂ - 1) 0 :=
-  (bivGaussianCDF_eq_gaussianQuadrant t₁ t₂ (-1)).trans <|
-    gaussianQuadrant_neg_one (cdf_nonneg _ _) (cdf_le_one _ _) (cdf_le_one _ _)
-@[simp, scoped grind =] theorem bivGaussianCDF_zero_zero {ρ : ℝ} (hρ : |ρ| ≤ 1) :
-    bivGaussianCDF 0 0 ρ = 1 / 2 - arccos ρ / (2 * π) := by
-  rw [bivGaussianCDF_eq_gaussianQuadrant, cdf_gaussianReal_zero_zero one_ne_zero, ← one_div,
-    gaussianQuadrant_half_half hρ]
-@[scoped grind =] theorem bivGaussianCDF_comm {ρ : ℝ} (hρ : |ρ| ≤ 1) (t₁ t₂ : ℝ) :
-    bivGaussianCDF t₁ t₂ ρ = bivGaussianCDF t₂ t₁ ρ := by
-  rw [bivGaussianCDF_eq_gaussianQuadrant, bivGaussianCDF_eq_gaussianQuadrant,
-    gaussianQuadrant_comm hρ]
-@[scoped grind =] theorem bivGaussianCDF_neg_neg {ρ : ℝ} (hρ : |ρ| ≤ 1) (t₁ t₂ : ℝ) :
-    bivGaussianCDF (-t₁) (-t₂) ρ = 1 - Φ t₁ - Φ t₂ + bivGaussianCDF t₁ t₂ ρ := by
-  rw [bivGaussianCDF_eq_gaussianQuadrant, bivGaussianCDF_eq_gaussianQuadrant,
-    cdf_gaussianReal_neg one_ne_zero, cdf_gaussianReal_neg one_ne_zero,
-    gaussianQuadrant_one_sub_one_sub hρ (cdf_nonneg _ _) (cdf_le_one _ _)
-      (cdf_nonneg _ _) (cdf_le_one _ _)]
-theorem bivGaussianCDF_mono_rho {ρ₁ ρ₂ : ℝ} (hρ₁ : -1 ≤ ρ₁) (h12 : ρ₁ ≤ ρ₂) (hρ₂ : ρ₂ ≤ 1)
-    (t₁ t₂ : ℝ) : bivGaussianCDF t₁ t₂ ρ₁ ≤ bivGaussianCDF t₁ t₂ ρ₂ :=
-  measureReal_correlatedGaussian_le_and_le_mono hρ₁ h12 hρ₂ t₁ t₂
-
-/-- Continuity of `ρ ↦ bivGaussianCDF t₁ t₂ ρ` on `[-1, 1]`, including `ρ = ±1`. -/
-theorem continuousOn_bivGaussianCDF_rho (t₁ t₂ : ℝ) :
-    ContinuousOn (fun ρ => bivGaussianCDF t₁ t₂ ρ) (Icc (-1) 1) := by
+/-- Continuity of `ρ ↦ (correlatedGaussian ρ).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂}` on `[-1, 1]`,
+including `ρ = ±1`. -/
+theorem continuousOn_measureReal_correlatedGaussian_setOf_le_and_le (t₁ t₂ : ℝ) :
+    ContinuousOn (fun ρ => (correlatedGaussian ρ).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂})
+      (Icc (-1) 1) := by
   set γ := gaussianReal 0 1
   have := nullSingletonClass_gaussianReal (μ := 0) (v := 1) one_ne_zero
   let lin (ρ : ℝ) (g : ℝ × ℝ) : ℝ := ρ * g.1 + √(1 - ρ ^ 2) * g.2
   have hlin (ρ : ℝ) : Measurable (lin ρ) := by unfold lin; fun_prop
   have hS (ρ : ℝ) : MeasurableSet {g : ℝ × ℝ | g.1 ≤ t₁ ∧ lin ρ g ≤ t₂} :=
     (measurableSet_Iic.preimage measurable_fst).inter (measurableSet_le (hlin ρ) measurable_const)
-  have hrepr (ρ : ℝ) : bivGaussianCDF t₁ t₂ ρ =
+  have hrepr (ρ : ℝ) : (correlatedGaussian ρ).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂} =
       ∫ g, {g : ℝ × ℝ | g.1 ≤ t₁ ∧ lin ρ g ≤ t₂}.indicator (1 : ℝ × ℝ → ℝ) g ∂γ.prod γ := by
     have hset : MeasurableSet {p : ℝ × ℝ | p.1 ≤ t₁ ∧ p.2 ≤ t₂} :=
       (measurableSet_Iic.preimage measurable_fst).inter (measurableSet_Iic.preimage measurable_snd)
-    rw [bivGaussianCDF_def, correlatedGaussian_def,
+    rw [correlatedGaussian_def,
       map_measureReal_apply (measurable_fst.prodMk (hlin ρ)) hset, integral_indicator_one (hS ρ)]
     rfl
   intro ρ₀ hρ₀
@@ -203,21 +160,43 @@ scoped grind_pattern quadrantCutProb_le_one => quadrantCutProb p₁ p₂ ρ
   rw [quadrantCutProb_eq_sub_two_mul hρ zero_le_one le_rfl hp₂0 hp₂1,
     gaussianQuadrant_one_left hρ hp₂0 hp₂1]
   ring
-@[scoped grind =] theorem quadrantCutProb_comm {ρ p₁ p₂ : ℝ} (hρ : |ρ| ≤ 1)
-    (hp₁0 : 0 ≤ p₁) (hp₁1 : p₁ ≤ 1) (hp₂0 : 0 ≤ p₂) (hp₂1 : p₂ ≤ 1) :
+private theorem quadrantCutProb_eq_clamp (p₁ p₂ ρ : ℝ) :
+    quadrantCutProb p₁ p₂ ρ =
+      quadrantCutProb (max (min p₁ 1) 0) (max (min p₂ 1) 0) ρ := by
+  have hclamp (x p : ℝ) : Φ x ≤ p ↔ Φ x ≤ max (min p 1) 0 := by
+    simp only [le_max_iff, le_min_iff,
+      not_le.2 (cdf_pos (gaussianReal_absolutelyContinuous' 0 one_ne_zero) x), or_false,
+      cdf_le_one, and_true]
+  rw [quadrantCutProb_def, quadrantCutProb_def]
+  congr 1
+  ext p
+  simp only [mem_ofPred_eq]
+  rw [hclamp p.1 p₁, hclamp p.2 p₂]
+
+@[scoped grind =] theorem quadrantCutProb_comm {ρ : ℝ} (hρ : |ρ| ≤ 1) (p₁ p₂ : ℝ) :
     quadrantCutProb p₁ p₂ ρ = quadrantCutProb p₂ p₁ ρ := by
-  rw [quadrantCutProb_eq_sub_two_mul hρ hp₁0 hp₁1 hp₂0 hp₂1,
-    quadrantCutProb_eq_sub_two_mul hρ hp₂0 hp₂1 hp₁0 hp₁1, gaussianQuadrant_comm hρ]
+  rw [quadrantCutProb_eq_clamp p₁ p₂, quadrantCutProb_eq_clamp p₂ p₁,
+    quadrantCutProb_eq_sub_two_mul hρ (le_max_right _ _) (max_le (min_le_right _ _) zero_le_one)
+      (le_max_right _ _) (max_le (min_le_right _ _) zero_le_one),
+    quadrantCutProb_eq_sub_two_mul hρ (le_max_right _ _) (max_le (min_le_right _ _) zero_le_one)
+      (le_max_right _ _) (max_le (min_le_right _ _) zero_le_one),
+    gaussianQuadrant_comm hρ]
   ring
 
-theorem quadrantCutProb_le_add_abs_sub {ρ p₁ p₂ : ℝ} (hρ : |ρ| ≤ 1)
-    (hp₁0 : 0 ≤ p₁) (hp₁1 : p₁ ≤ 1) (hp₂0 : 0 ≤ p₂) (hp₂1 : p₂ ≤ 1) :
+theorem quadrantCutProb_le_add_abs_sub {ρ : ℝ} (hρ : |ρ| ≤ 1) (p₁ p₂ : ℝ) :
     quadrantCutProb p₁ p₂ ρ ≤ quadrantCutProb p₁ p₁ ρ + |p₁ - p₂| := by
-  rw [quadrantCutProb_eq_sub_two_mul hρ hp₁0 hp₁1 hp₂0 hp₂1,
-    quadrantCutProb_eq_sub_two_mul hρ hp₁0 hp₁1 hp₁0 hp₁1]
-  have hL := (abs_le.1 (abs_gaussianQuadrant_sub_le_right hρ p₁ p₁ p₂)).2
-  rcases le_total p₁ p₂ with h | h
-  · linarith [gaussianQuadrant_mono ρ (le_rfl : p₁ ≤ p₁) h, abs_of_nonpos (sub_nonpos.2 h)]
+  let c (p : ℝ) : ℝ := max (min p 1) 0
+  have hc (p : ℝ) : 0 ≤ c p ∧ c p ≤ 1 := ⟨le_max_right _ _, max_le (min_le_right _ _) zero_le_one⟩
+  rw [quadrantCutProb_eq_clamp p₁ p₂, quadrantCutProb_eq_clamp p₁ p₁,
+    quadrantCutProb_eq_sub_two_mul hρ (hc p₁).1 (hc p₁).2 (hc p₂).1 (hc p₂).2,
+    quadrantCutProb_eq_sub_two_mul hρ (hc p₁).1 (hc p₁).2 (hc p₁).1 (hc p₁).2]
+  have hL := (abs_le.1 (abs_gaussianQuadrant_sub_le_right hρ (c p₁) (c p₁) (c p₂))).2
+  have hlip : |c p₁ - c p₂| ≤ |p₁ - p₂| := by
+    rw [abs_le]
+    dsimp only [c]
+    constructor <;> grind
+  rcases le_total (c p₁) (c p₂) with h | h
+  · linarith [gaussianQuadrant_mono ρ (le_rfl : c p₁ ≤ c p₁) h, abs_of_nonpos (sub_nonpos.2 h)]
   · linarith [abs_of_nonneg (sub_nonneg.2 h)]
 
 /-- Threshold disagreement probability `P_{(X, Y) ~ correlatedGaussian ρ}[(X ≤ t₁) ≠ (Y ≤ t₂)]`. -/
@@ -236,19 +215,20 @@ scoped grind_pattern thresholdCutProb_le_one => thresholdCutProb t₁ t₂ ρ
   simp only [quadrantCutProb_def, thresholdCutProb_def,
     (strictMono_cdf_gaussianReal 0 one_ne_zero).le_iff_le]
 @[scoped grind =] theorem thresholdCutProb_eq_sub_two_mul {ρ : ℝ} (hρ : |ρ| ≤ 1) (t₁ t₂ : ℝ) :
-    thresholdCutProb t₁ t₂ ρ = Φ t₁ + Φ t₂ - 2 * bivGaussianCDF t₁ t₂ ρ := by
+    thresholdCutProb t₁ t₂ ρ = Φ t₁ + Φ t₂ - 2 * gaussianQuadrant ρ (Φ t₁) (Φ t₂) := by
   rw [← quadrantCutProb_cdf_cdf, quadrantCutProb_eq_sub_two_mul hρ (cdf_nonneg _ _) (cdf_le_one _ _)
-    (cdf_nonneg _ _) (cdf_le_one _ _), bivGaussianCDF_eq_gaussianQuadrant]
+    (cdf_nonneg _ _) (cdf_le_one _ _)]
 @[simp, scoped grind =] theorem thresholdCutProb_zero_zero {ρ : ℝ} (hρ : |ρ| ≤ 1) :
     thresholdCutProb 0 0 ρ = arccos ρ / π := by
-  rw [thresholdCutProb_eq_sub_two_mul hρ, bivGaussianCDF_zero_zero hρ,
-    cdf_gaussianReal_zero_zero one_ne_zero]
+  rw [thresholdCutProb_eq_sub_two_mul hρ, cdf_gaussianReal_zero_zero one_ne_zero, ← one_div,
+    gaussianQuadrant_half_half hρ]
   ring
 @[scoped grind =] theorem thresholdCutProb_neg_neg {ρ : ℝ} (hρ : |ρ| ≤ 1) (t₁ t₂ : ℝ) :
     thresholdCutProb (-t₁) (-t₂) ρ = thresholdCutProb t₁ t₂ ρ := by
   rw [thresholdCutProb_eq_sub_two_mul hρ, thresholdCutProb_eq_sub_two_mul hρ,
     cdf_gaussianReal_neg one_ne_zero, cdf_gaussianReal_neg one_ne_zero,
-    bivGaussianCDF_neg_neg hρ]
+    gaussianQuadrant_one_sub_one_sub hρ (cdf_nonneg _ _) (cdf_le_one _ _)
+      (cdf_nonneg _ _) (cdf_le_one _ _)]
   ring
 
 /-! ### Plackett's formula and sin-substitution identity -/
@@ -258,8 +238,8 @@ scoped grind_pattern thresholdCutProb_le_one => thresholdCutProb t₁ t₂ ρ
 Note: because Lean defines `x / 0 = 0`, `plackettIntegrand t₁ t₂ (±π / 2) = exp 0 = 1`, whereas the
 continuous limit as `u → ±π / 2` is `0` for `t₁ ≠ ±t₂` (and `exp (-t₁² / 2)` for `t₁ = ±t₂`). This
 removable discontinuity at the measure-zero endpoints does not affect
-`bivGaussianCDF_sin_eq_add_integral`, but downstream Riemann-sum enclosures should not assume
-continuity at `±π / 2`. -/
+`measureReal_correlatedGaussian_sin_setOf_le_and_le`, but downstream Riemann-sum enclosures should
+not assume continuity at `±π / 2`. -/
 noncomputable def plackettIntegrand (t₁ t₂ u : ℝ) : ℝ :=
   exp (-(t₁ ^ 2 - 2 * sin u * t₁ * t₂ + t₂ ^ 2) / (2 * cos u ^ 2))
 @[scoped grind =] theorem plackettIntegrand_def (t₁ t₂ u : ℝ) :
@@ -344,8 +324,9 @@ private theorem integral_Iic_plackett_deriv {ρ : ℝ} (hρ : |ρ| < 1) (t₁ t�
   ring
 
 /-- **Plackett's derivative identity** (Plackett 1954) for `|ρ| < 1`. -/
-theorem hasDerivAt_bivGaussianCDF_rho {ρ : ℝ} (hρ : |ρ| < 1) (t₁ t₂ : ℝ) :
-    HasDerivAt (fun r => bivGaussianCDF t₁ t₂ r)
+theorem hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_rho {ρ : ℝ} (hρ : |ρ| < 1)
+    (t₁ t₂ : ℝ) :
+    HasDerivAt (fun r => (correlatedGaussian r).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂})
       (exp (-(t₁ ^ 2 - 2 * ρ * t₁ * t₂ + t₂ ^ 2) / (2 * (1 - ρ ^ 2))) /
         (2 * π * √(1 - ρ ^ 2))) ρ := by
   set ρmax := (1 + |ρ|) / 2 with hρmax_def
@@ -386,36 +367,40 @@ theorem hasDerivAt_bivGaussianCDF_rho {ρ : ℝ} (hρ : |ρ| < 1) (t₁ t₂ : �
     measureReal_correlatedGaussian_setOf_le_and_le ((hball hr).trans_lt hρmax) t₁ t₂)
 
 /-- **Plackett's sin-substitution identity** (Plackett 1954): for `θ ∈ [-π / 2, π / 2]`,
-`bivGaussianCDF t₁ t₂ (sin θ) = Φ t₁ * Φ t₂ + (1 / (2 * π)) * ∫ u in 0..θ, plackettIntegrand`. -/
-theorem bivGaussianCDF_sin_eq_add_integral (t₁ t₂ : ℝ) {θ : ℝ}
+`(correlatedGaussian (sin θ)).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂} = Φ t₁ * Φ t₂ + (1 / (2 * π)) *
+∫ u in 0..θ, plackettIntegrand t₁ t₂ u`. -/
+theorem measureReal_correlatedGaussian_sin_setOf_le_and_le (t₁ t₂ : ℝ) {θ : ℝ}
     (hθ : θ ∈ Icc (-(π / 2)) (π / 2)) :
-    bivGaussianCDF t₁ t₂ (sin θ) =
+    (correlatedGaussian (sin θ)).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂} =
       Φ t₁ * Φ t₂ + (1 / (2 * π)) * ∫ u in (0 : ℝ)..θ, plackettIntegrand t₁ t₂ u := by
   have hopen : ∀ ψ ∈ Ioo (-(π / 2)) (π / 2),
-      bivGaussianCDF t₁ t₂ (sin ψ) =
+      (correlatedGaussian (sin ψ)).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂} =
         Φ t₁ * Φ t₂ + (1 / (2 * π)) * ∫ u in (0 : ℝ)..ψ, plackettIntegrand t₁ t₂ u := fun ψ hψ => by
     have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt (a := (0 : ℝ)) (b := ψ)
-      (f := fun v => bivGaussianCDF t₁ t₂ (sin v))
+      (f := fun v => (correlatedGaussian (sin v)).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂})
       (f' := fun u => (1 / (2 * π)) * plackettIntegrand t₁ t₂ u) (fun u hu => by
         have hcos : 0 < cos u := cos_pos_of_mem_Ioo (by
           rcases mem_uIcc.1 hu with ⟨_, _⟩ | ⟨_, _⟩ <;>
             exact ⟨by linarith [hψ.1, pi_pos], by linarith [hψ.2, pi_pos]⟩)
-        refine ((hasDerivAt_bivGaussianCDF_rho ((sq_lt_one_iff_abs_lt_one _).1
-          (by nlinarith [sin_sq_add_cos_sq u, sq_pos_of_pos hcos])) t₁ t₂).comp u
+        refine ((hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_rho
+          ((sq_lt_one_iff_abs_lt_one _).1
+            (by nlinarith [sin_sq_add_cos_sq u, sq_pos_of_pos hcos])) t₁ t₂).comp u
           (hasDerivAt_sin u)).congr_deriv ?_
         rw [show 1 - sin u ^ 2 = cos u ^ 2 by linarith [sin_sq_add_cos_sq u],
           sqrt_sq hcos.le, plackettIntegrand_def]
         field_simp [hcos.ne', pi_ne_zero])
       ((intervalIntegrable_plackettIntegrand t₁ t₂ 0 ψ).const_mul (1 / (2 * π)))
-    rw [intervalIntegral.integral_const_mul, sin_zero, bivGaussianCDF_zero] at hftc
+    rw [intervalIntegral.integral_const_mul, sin_zero, ← gaussianQuadrant_cdf_cdf 0 t₁ t₂,
+      gaussianQuadrant_zero (cdf_nonneg _ _) (cdf_le_one _ _) (cdf_nonneg _ _) (cdf_le_one _ _)]
+      at hftc
     linarith
   have hprim := intervalIntegral.continuousOn_primitive_interval' (a := (0 : ℝ))
     (intervalIntegrable_plackettIntegrand t₁ t₂ (-(π / 2)) (π / 2))
     (mem_uIcc.2 (Or.inl ⟨by linarith [pi_pos], by linarith [pi_pos]⟩))
   rw [uIcc_of_le (by linarith [pi_pos])] at hprim
   exact (Set.EqOn.of_subset_closure hopen
-    ((continuousOn_bivGaussianCDF_rho t₁ t₂).comp continuous_sin.continuousOn
-      fun v _ => ⟨neg_one_le_sin v, sin_le_one v⟩)
+    ((continuousOn_measureReal_correlatedGaussian_setOf_le_and_le t₁ t₂).comp
+      continuous_sin.continuousOn fun v _ => ⟨neg_one_le_sin v, sin_le_one v⟩)
     (continuousOn_const.add (continuousOn_const.mul hprim))
     Ioo_subset_Icc_self (by rw [closure_Ioo (by linarith [pi_pos])])) hθ
 
@@ -495,8 +480,9 @@ theorem abs_cov_correlatedGaussian_le {ρ : ℝ} (hρ : |ρ| ≤ 1) {f g : ℝ �
     (sqrt_nonneg _) (sqrt_nonneg _)
 
 /-- **Gaussian HGR maximal correlation for threshold indicators**. -/
-theorem abs_bivGaussianCDF_sub_mul_le {ρ : ℝ} (hρ : |ρ| ≤ 1) (t₁ t₂ : ℝ) :
-    |bivGaussianCDF t₁ t₂ ρ - Φ t₁ * Φ t₂| ≤
+theorem abs_measureReal_correlatedGaussian_setOf_le_and_le_sub_mul_le {ρ : ℝ} (hρ : |ρ| ≤ 1)
+    (t₁ t₂ : ℝ) :
+    |(correlatedGaussian ρ).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂} - Φ t₁ * Φ t₂| ≤
       |ρ| * √(Φ t₁ * (1 - Φ t₁) * (Φ t₂ * (1 - Φ t₂))) := by
   have hm (t : ℝ) : MemLp ((Iic t).indicator (1 : ℝ → ℝ)) 2 (gaussianReal 0 1) :=
     MemLp.of_bound (measurable_one.indicator measurableSet_Iic).aestronglyMeasurable 1
@@ -508,10 +494,10 @@ theorem abs_bivGaussianCDF_sub_mul_le {ρ : ℝ} (hρ : |ρ| ≤ 1) (t₁ t₂ :
       funext x; by_cases hx : x ≤ t <;> simp [Pi.pow_apply, indicator, hx], hint t]
     ring
   have hprod : ∫ p, (Iic t₁).indicator 1 p.1 * (Iic t₂).indicator 1 p.2 ∂correlatedGaussian ρ =
-      bivGaussianCDF t₁ t₂ ρ := by
+      (correlatedGaussian ρ).real {p | p.1 ≤ t₁ ∧ p.2 ≤ t₂} := by
     have hset : MeasurableSet {p : ℝ × ℝ | p.1 ≤ t₁ ∧ p.2 ≤ t₂} :=
       (measurableSet_Iic.preimage measurable_fst).inter (measurableSet_Iic.preimage measurable_snd)
-    rw [bivGaussianCDF_def, ← integral_indicator_one hset]
+    rw [← integral_indicator_one hset]
     exact integral_congr_ae (ae_of_all _ fun p => by
       by_cases h1 : p.1 ≤ t₁ <;> by_cases h2 : p.2 ≤ t₂ <;> simp [indicator, h1, h2])
   have h := abs_cov_correlatedGaussian_le hρ (hm t₁) (hm t₂)
@@ -525,40 +511,10 @@ theorem abs_gaussianQuadrant_sub_mul_le {ρ p₁ p₂ : ℝ} (hρ : |ρ| ≤ 1)
   rcases hp₁1.eq_or_lt with rfl | h11; · simp [gaussianQuadrant_one_left hρ hp₂0 hp₂1]
   rcases hp₂0.eq_or_lt with rfl | h20; · simp [gaussianQuadrant_zero_right]
   rcases hp₂1.eq_or_lt with rfl | h21; · simp [gaussianQuadrant_one_right ρ hp₁0 hp₁1]
-  have h := abs_bivGaussianCDF_sub_mul_le hρ (gaussianQuantile p₁) (gaussianQuantile p₂)
-  rwa [bivGaussianCDF_eq_gaussianQuadrant, cdf_gaussianQuantile ⟨h10, h11⟩,
+  have h := abs_measureReal_correlatedGaussian_setOf_le_and_le_sub_mul_le hρ
+    (gaussianQuantile p₁) (gaussianQuantile p₂)
+  rwa [← gaussianQuadrant_cdf_cdf, cdf_gaussianQuantile ⟨h10, h11⟩,
     cdf_gaussianQuantile ⟨h20, h21⟩] at h
-
-/-- **Sharp HGR covariance bound for `±1` threshold signs**. -/
-theorem abs_cov_thresholdSign_le {ρ : ℝ} (hρ : |ρ| ≤ 1) (t₁ t₂ : ℝ) :
-    |∫ p, (if p.1 ≤ t₁ then (1 : ℝ) else -1) * (if p.2 ≤ t₂ then 1 else -1)
-          ∂correlatedGaussian ρ -
-        (2 * Φ t₁ - 1) * (2 * Φ t₂ - 1)| ≤
-      |ρ| * √(1 - (2 * Φ t₁ - 1) ^ 2) * √(1 - (2 * Φ t₂ - 1) ^ 2) := by
-  let s (t x : ℝ) : ℝ := if x ≤ t then 1 else -1
-  have hm (t : ℝ) : MemLp (s t) 2 (gaussianReal 0 1) := MemLp.of_bound
-    (measurable_const.ite (measurableSet_le measurable_id measurable_const)
-      measurable_const).aestronglyMeasurable 1 (ae_of_all _ fun x => by
-      dsimp only [s]; split_ifs <;> simp)
-  have hint (t : ℝ) : ∫ x, s t x ∂gaussianReal 0 1 = 2 * Φ t - 1 := by
-    rw [show s t = fun x => 2 * (Iic t).indicator (1 : ℝ → ℝ) x - 1 by
-        funext x
-        by_cases hx : x ≤ t
-        · simp only [s, hx, ↓reduceIte, indicator_of_mem (mem_Iic.2 hx), Pi.one_apply]
-          norm_num
-        · simp only [s, hx, ↓reduceIte, indicator_of_notMem (show x ∉ Iic t from hx)]
-          norm_num,
-      integral_sub (((integrable_const _).indicator measurableSet_Iic).const_mul 2)
-        (integrable_const _), integral_const_mul, integral_indicator_one measurableSet_Iic,
-      cdf_eq_real, integral_const, probReal_univ, smul_eq_mul, mul_one]
-  have hvar (t : ℝ) : Var[s t; gaussianReal 0 1] = 1 - (2 * Φ t - 1) ^ 2 := by
-    rw [variance_eq_sub (hm t), show (s t) ^ 2 = fun _ => (1 : ℝ) by
-        funext x; dsimp only [Pi.pow_apply, s]; split_ifs <;> norm_num,
-      integral_const, probReal_univ, smul_eq_mul, mul_one, hint t]
-  have h := abs_cov_correlatedGaussian_le hρ (hm t₁) (hm t₂)
-  rwa [hint t₁, hint t₂, hvar t₁, hvar t₂,
-    sqrt_mul (by nlinarith [cdf_nonneg (gaussianReal 0 1) t₁, cdf_le_one (gaussianReal 0 1) t₁]),
-    ← mul_assoc] at h
 
 /-- **Positive-correlation SDP domination** (`quadrantCutProb` form). -/
 theorem quadrantCutProb_ge_sdp_of_nonneg {ρ p₁ p₂ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1)
@@ -575,16 +531,7 @@ theorem quadrantCutProb_ge_sdp_of_nonneg {ρ p₁ p₂ : ℝ} (hρ0 : 0 ≤ ρ) 
   rw [quadrantCutProb_eq_sub_two_mul hρ hp₁0 hp₁1 hp₂0 hp₂1, hsq, hsq]
   linarith [(abs_le.1 hHGR).2]
 
-/-- **Positive-correlation SDP domination** (`thresholdCutProb` form). -/
-theorem thresholdCutProb_ge_sdp_of_nonneg {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) (t₁ t₂ : ℝ) :
-    (1 - (2 * Φ t₁ - 1) * (2 * Φ t₂ - 1) -
-        √(1 - (2 * Φ t₁ - 1) ^ 2) * √(1 - (2 * Φ t₂ - 1) ^ 2) * ρ) / 2 ≤
-      thresholdCutProb t₁ t₂ ρ := by
-  rw [← quadrantCutProb_cdf_cdf]
-  exact quadrantCutProb_ge_sdp_of_nonneg hρ0 hρ1 (cdf_nonneg _ _) (cdf_le_one _ _)
-    (cdf_nonneg _ _) (cdf_le_one _ _)
-
-/-! ### Raghavendra--Tan Appendix A: Lemmas A.1--A.5 and Lemma 5.4 -/
+/-! ### Raghavendra--Tan Appendix A: Lemmas A.1, A.4, A.5 and Lemma 5.4 -/
 
 private theorem komatsu_deriv_sign {c x : ℝ} (hc2 : 2 < c) (hc4 : c < 4) (hx : 0 ≤ x) :
     0 ≤ x ^ 2 + c - 2 - x * √(x ^ 2 + c) ↔ x ≤ (c - 2) / √(4 - c) := by
@@ -683,108 +630,6 @@ theorem one_sub_cdf_le_komatsu {t : ℝ} (ht : 0 ≤ t) :
   simp only [sub_zero, NNReal.coe_one, mul_one, neg_div, ← two_mul_inv_sqrt_two_pi]
   ring
 
-private theorem one_sub_cdf_lt_komatsu_sq {t : ℝ} (ht0 : 0 < t) :
-    1 - Φ t < 4 / π / (√(t ^ 2 + 8 / π) * (t + √(t ^ 2 + 8 / π))) := by
-  set r := √(t ^ 2 + 8 / π)
-  have hr : 0 < r := sqrt_pos.2 (by positivity)
-  have hexp : t ^ 2 + 8 / π < 8 / π * exp (t ^ 2) := by
-    nlinarith [add_one_le_exp (t ^ 2), sq_pos_of_pos ht0,
-      (one_lt_div pi_pos).2 (by linarith [pi_lt_four] : π < 8)]
-  refine (one_sub_cdf_le_komatsu ht0.le).trans_lt ((div_lt_div_iff₀ (by positivity)
-    (by positivity)).2 ?_)
-  have hsq : (√(2 / π) * r) ^ 2 < (4 / π * exp (t ^ 2 / 2)) ^ 2 := by
-    rw [mul_pow, mul_pow, sq_sqrt (by positivity), sq_sqrt (by positivity), ← exp_natCast_mul,
-      show ((2 : ℕ) : ℝ) * (t ^ 2 / 2) = t ^ 2 by ring]
-    linarith [mul_lt_mul_of_pos_left hexp (by positivity : (0 : ℝ) < 2 / π),
-      show 2 / π * (8 / π * exp (t ^ 2)) = (4 / π) ^ 2 * exp (t ^ 2) by ring]
-  have hmul := mul_lt_mul_of_pos_right (show √(2 / π) * r < 4 / π * exp (t ^ 2 / 2) by
-    nlinarith [mul_nonneg (sqrt_nonneg (2 / π)) hr.le,
-      mul_nonneg (by positivity : (0 : ℝ) ≤ 4 / π) (exp_pos (t ^ 2 / 2)).le]) (exp_pos (-t ^ 2 / 2))
-  rw [mul_assoc, mul_assoc, ← exp_add, show t ^ 2 / 2 + -t ^ 2 / 2 = 0 by ring, exp_zero,
-    mul_one] at hmul
-  nlinarith [mul_lt_mul_of_pos_right hmul (by positivity : 0 < t + r)]
-
-/-- **Raghavendra--Tan Lemma A.2**: `g(t) = exp (t² / 2) * (1 - (2 Φ t - 1)²)` is strictly
-decreasing on `[0, ∞)`. -/
-theorem strictAntiOn_exp_half_sq_mul_one_sub_bias_sq :
-    StrictAntiOn (fun t => exp (t ^ 2 / 2) * (1 - (2 * Φ t - 1) ^ 2)) (Ici 0) := by
-  have hg_deriv (t : ℝ) : HasDerivAt (fun x => exp (x ^ 2 / 2) * (1 - (2 * Φ x - 1) ^ 2))
-      (4 / √(2 * π) * (t * Φ t * millsRatio t - (2 * Φ t - 1))) t := by
-    refine ((((hasDerivAt_pow 2 t).div_const 2).exp).mul
-      (((((hasDerivAt_cdf_gaussianReal 0 one_ne_zero t).const_mul 2).sub_const 1).pow 2
-        ).const_sub 1)).congr_deriv ?_
-    have hφ : exp (t ^ 2 / 2) * φ t = (√(2 * π))⁻¹ := by
-      rw [gaussianPDFReal_def]
-      simp only [sub_zero, NNReal.coe_one, mul_one, neg_div]
-      rw [mul_left_comm, ← exp_add, add_neg_cancel, exp_zero, mul_one]
-    simp only [Nat.cast_ofNat, Nat.add_one_sub_one, pow_one, Pi.pow_apply]
-    rw [show 1 - (2 * Φ t - 1) ^ 2 = 4 * Φ t * (1 - Φ t) by ring,
-      show 1 - Φ t = φ t * millsRatio t by
-        rw [millsRatio, mul_div_cancel₀ _ (gaussianPDFReal_pos 0 1 t one_ne_zero).ne'],
-      div_eq_mul_inv (4 : ℝ), ← hφ]
-    ring
-  refine strictAntiOn_of_deriv_neg (convex_Ici 0)
-    (fun t _ => (hg_deriv t).continuousAt.continuousWithinAt) fun t ht => ?_
-  have ht0 : 0 < t := by simpa [interior_Ici] using ht
-  rw [(hg_deriv t).deriv]
-  refine mul_neg_of_pos_of_neg (by positivity) (sub_neg.2 ?_)
-  set r := √(t ^ 2 + 8 / π)
-  have hr : 0 < r := sqrt_pos.2 (by positivity)
-  have h1 : t * Φ t * millsRatio t ≤ 2 * t * Φ t / (t + r) := by
-    linarith [mul_le_mul_of_nonneg_left (millsRatio_le_komatsu ht0.le)
-      (mul_nonneg ht0.le (cdf_nonneg (gaussianReal 0 1) t)),
-      show t * Φ t * (2 / (t + r)) = 2 * t * Φ t / (t + r) by ring]
-  refine h1.trans_lt ((div_lt_iff₀ (by positivity)).2 ?_)
-  have hmul := mul_lt_mul_of_pos_left (one_sub_cdf_lt_komatsu_sq ht0)
-    (show 0 < 2 * r * (t + r) by positivity)
-  rw [show 2 * r * (t + r) * (4 / π / (r * (t + r))) = 8 / π by
-    field_simp [hr.ne', (by positivity : t + r ≠ 0)]; ring] at hmul
-  nlinarith [hmul, sq_sqrt (by positivity : 0 ≤ t ^ 2 + 8 / π)]
-
-/-- **Raghavendra--Tan Lemma A.3** (single-crossing comparison lemma). -/
-theorem le_of_single_crossing_deriv_ratio {f₁ f₂ f₂' R : ℝ → ℝ}
-    (hc₁ : ContinuousOn f₁ (Ici 0)) (hc₂ : ContinuousOn f₂ (Ici 0))
-    (hd₁ : ∀ x > 0, HasDerivAt f₁ (R x * f₂' x) x) (hd₂ : ∀ x > 0, HasDerivAt f₂ (f₂' x) x)
-    (hcR : ContinuousOn R (Ioi 0)) (hneg₂ : ∀ x > 0, f₂' x < 0)
-    (h0 : f₁ 0 = f₂ 0) (hinf : Tendsto (fun x => f₁ x - f₂ x) atTop (𝓝 0))
-    (hnear0 : ∀ᶠ x in 𝓝[>] (0 : ℝ), 1 < R x)
-    (huniq : Set.Subsingleton {x ∈ Ioi (0 : ℝ) | R x = 1}) :
-    ∀ x ≥ 0, f₁ x ≤ f₂ x := by
-  intro x₀ hx₀
-  by_contra hgt
-  push Not at hgt
-  have hx₀pos : 0 < x₀ := lt_of_le_of_ne hx₀ fun h => by subst h; linarith
-  let d (x : ℝ) : ℝ := f₁ x - f₂ x
-  obtain ⟨x₁, hx₁, hslope⟩ := exists_hasDerivAt_eq_slope d (fun x => R x * f₂' x - f₂' x) hx₀pos
-    ((hc₁.sub hc₂).mono Icc_subset_Ici_self) fun x hx => (hd₁ x hx.1).sub (hd₂ x hx.1)
-  have hr1_lt : R x₁ < 1 := by
-    have : 0 < R x₁ * f₂' x₁ - f₂' x₁ := by
-      rw [hslope, show d 0 = 0 by simp [d, h0], sub_zero, sub_zero]
-      exact div_pos (sub_pos.2 hgt) hx₀pos
-    nlinarith [hneg₂ x₁ hx₁.1]
-  obtain ⟨ε, hε_gt⟩ := (hnear0.and (Ioo_mem_nhdsGT hx₁.1)).exists
-  obtain ⟨xstar, hxstar_mem, hxstar_eq⟩ := intermediate_value_Icc' hε_gt.2.2.le
-    (hcR.mono fun y hy => lt_of_lt_of_le hε_gt.2.1 hy.1) ⟨hr1_lt.le, hε_gt.1.le⟩
-  have hxstar_lt : xstar < x₁ :=
-    lt_of_le_of_ne hxstar_mem.2 fun h => by subst h; exact hr1_lt.ne hxstar_eq
-  have hr_lt_after : ∀ x ≥ x₁, R x < 1 := fun x hx => by
-    by_contra hge
-    push Not at hge
-    obtain ⟨x2, hx2_mem, hx2_eq⟩ := intermediate_value_Icc hx
-      (hcR.mono fun y hy => lt_of_lt_of_le hx₁.1 hy.1) ⟨hr1_lt.le, hge⟩
-    linarith [hx2_mem.1, huniq ⟨lt_of_lt_of_le hε_gt.2.1 hxstar_mem.1, hxstar_eq⟩
-      ⟨lt_of_lt_of_le hx₁.1 hx2_mem.1, hx2_eq⟩]
-  have hd_mono : MonotoneOn d (Ici x₁) := monotoneOn_of_hasDerivWithinAt_nonneg (convex_Ici x₁)
-    (fun x hx => ((hd₁ x (hx₁.1.trans_le hx)).sub
-      (hd₂ x (hx₁.1.trans_le hx))).continuousAt.continuousWithinAt)
-    (fun x hx => ((hd₁ x (hx₁.1.trans_le (interior_subset hx))).sub
-      (hd₂ x (hx₁.1.trans_le (interior_subset hx)))).hasDerivWithinAt) fun x hx => by
-      have hx' : x₁ < x := by simpa [interior_Ici] using hx
-      nlinarith [hr_lt_after x hx'.le, hneg₂ x (hx₁.1.trans hx')]
-  linarith [ge_of_tendsto hinf
-    ((eventually_ge_atTop x₀).mono fun x hx => hd_mono hx₁.2.le (hx₁.2.le.trans hx) hx),
-    show 0 < d x₀ from sub_pos.2 hgt]
-
 private theorem exp_neg_sq_le_one_sub_bias_sq (t : ℝ) :
     exp (-t ^ 2) ≤ 1 - (2 * Φ t - 1) ^ 2 := by
   wlog ht : 0 ≤ t generalizing t
@@ -810,13 +655,14 @@ private theorem exp_neg_sq_le_one_sub_bias_sq (t : ℝ) :
 
 private theorem thresholdCutProb_self_le_arccos_exp (t : ℝ) {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) :
     thresholdCutProb t t (1 - ρ) ≤ arccos (1 - exp (-t ^ 2) * ρ) / π := by
-  let f (r : ℝ) : ℝ := 2 * π * (Φ t - bivGaussianCDF t t r)
+  let f (r : ℝ) : ℝ := 2 * π * (Φ t - (correlatedGaussian r).real {p | p.1 ≤ t ∧ p.2 ≤ t})
   let g (r : ℝ) : ℝ := arccos (1 - exp (-t ^ 2) * (1 - r))
-  let d (r : ℝ) : ℝ := -exp (-t ^ 2 / 2) / √((1 - r) * (2 - exp (-t ^ 2) * (1 - r))) -
-    (-exp (-t ^ 2 / (1 + r)) / √(1 - r ^ 2))
+  let d (r : ℝ) : ℝ := -(exp (-t ^ 2 / 2) / √((1 - r) * (2 - exp (-t ^ 2) * (1 - r)))) -
+    -(exp (-t ^ 2 / (1 + r)) / √(1 - r ^ 2))
   have hcont : ContinuousOn (fun r => g r - f r) (Icc 0 1) :=
     (continuous_arccos.comp (by fun_prop)).continuousOn.sub
-      ((continuousOn_const.mul (continuousOn_const.sub (continuousOn_bivGaussianCDF_rho t t))).mono
+      ((continuousOn_const.mul (continuousOn_const.sub
+        (continuousOn_measureReal_correlatedGaussian_setOf_le_and_le t t))).mono
         fun r hr => ⟨by linarith [hr.1], hr.2⟩)
   have hd {r : ℝ} (hr : r ∈ Ioo (0 : ℝ) 1) :
       HasDerivAt (fun x => g x - f x) (d r) r ∧ d r ≤ 0 := by
@@ -834,7 +680,8 @@ private theorem thresholdCutProb_self_le_arccos_exp (t : ℝ) {ρ : ℝ} (hρ0 :
             exp (-t ^ 2) * ((1 - r) * (2 - exp (-t ^ 2) * (1 - r))) by ring,
         ← hea, sqrt_mul (sq_nonneg _), sqrt_sq (exp_pos _).le]
       field_simp [(exp_pos (-t ^ 2 / 2)).ne', (sqrt_pos.2 (mul_pos h1r h2m)).ne']
-    · refine (((hasDerivAt_bivGaussianCDF_rho (abs_lt.2 ⟨by linarith [hr.1], hr.2⟩) t t
+    · refine (((hasDerivAt_measureReal_correlatedGaussian_setOf_le_and_le_rho
+          (abs_lt.2 ⟨by linarith [hr.1], hr.2⟩) t t
         ).const_sub (Φ t)).const_mul (2 * π)).congr_deriv ?_
       rw [(div_eq_div_iff (by positivity) h1pr.ne').2 (by ring :
         -(t ^ 2 - 2 * r * t * t + t ^ 2) * (1 + r) = -t ^ 2 * (2 * (1 - r ^ 2)))]
@@ -857,17 +704,14 @@ private theorem thresholdCutProb_self_le_arccos_exp (t : ℝ) {ρ : ℝ} (hρ0 :
             2 - exp (-t ^ 2) * (1 - r) ≤ 1 + r + t ^ 2 * (1 - r))
           (exp_pos _).le).trans hB) (mul_pos (exp_pos (-t ^ 2)) h1r).le
         nlinarith [show 1 - r ^ 2 = (1 - r) * (1 + r) by ring]
-      dsimp only [d]
-      linarith [le_of_sq_le_sq hsq (by positivity),
-        neg_div (√((1 - r) * (2 - exp (-t ^ 2) * (1 - r)))) (exp (-t ^ 2 / 2)),
-        neg_div (√(1 - r ^ 2)) (exp (-t ^ 2 / (1 + r)))]
+      exact sub_nonpos.2 (neg_le_neg (le_of_sq_le_sq hsq (by positivity)))
   have hres := antitoneOn_of_hasDerivWithinAt_nonpos (convex_Icc 0 1) hcont
     (fun r hr => (hd (by simpa [interior_Icc] using hr)).1.hasDerivWithinAt)
     (fun r hr => (hd (by simpa [interior_Icc] using hr)).2)
     ⟨by linarith, by linarith⟩ ⟨zero_le_one, le_rfl⟩ (by linarith : 1 - ρ ≤ 1)
-  dsimp only [g, f] at hres
-  simp only [sub_self, mul_zero, sub_zero, arccos_one, bivGaussianCDF_one, min_self,
-    sub_sub_cancel] at hres
+  simp only [g, f, ← gaussianQuadrant_cdf_cdf,
+    gaussianQuadrant_one (cdf_nonneg _ _) (cdf_le_one _ _) (cdf_nonneg _ _),
+    sub_self, mul_zero, sub_zero, arccos_one, min_self, sub_sub_cancel] at hres
   rw [thresholdCutProb_eq_sub_two_mul (abs_le.2 ⟨by linarith, by linarith⟩), le_div_iff₀ pi_pos]
   linarith
 
@@ -941,8 +785,7 @@ theorem quadrantCutProb_le_of_bias_corr {μ₁ μ₂ ρ ε : ℝ} (hμ₁ : |μ�
     (hdist : (1 - (μ₁ * μ₂ + √(1 - μ₁ ^ 2) * √(1 - μ₂ ^ 2) * ρ)) / 2 ≤ ε) :
     quadrantCutProb ((μ₁ + 1) / 2) ((μ₂ + 1) / 2) ρ ≤ (√2 + 1) * √ε := by
   wlog hbias : |μ₂| ≤ |μ₁| generalizing μ₁ μ₂
-  · rw [quadrantCutProb_comm hρ (by linarith [(abs_le.1 hμ₁).1]) (by linarith [(abs_le.1 hμ₁).2])
-      (by linarith [(abs_le.1 hμ₂).1]) (by linarith [(abs_le.1 hμ₂).2])]
+  · rw [quadrantCutProb_comm hρ]
     exact this hμ₂ hμ₁ (by linarith) (le_of_not_ge hbias)
   set s₁ := √(1 - μ₁ ^ 2)
   set s₂ := √(1 - μ₂ ^ 2)
@@ -966,9 +809,7 @@ theorem quadrantCutProb_le_of_bias_corr {μ₁ μ₂ ρ ε : ℝ} (hμ₁ : |μ�
     rw [sq_abs, sq_sqrt hε0]
     nlinarith [sq_nonneg (s₁ - s₂), hs₁, hs₂, mul_nonneg (sub_nonneg.2 (abs_le.1 hρ).2)
       (mul_nonneg (show 0 ≤ s₁ from sqrt_nonneg _) (show 0 ≤ s₂ from sqrt_nonneg _)), hdist]
-  linarith [quadrantCutProb_le_add_abs_sub (p₁ := (μ₁ + 1) / 2) (p₂ := (μ₂ + 1) / 2) hρ
-      (by linarith [(abs_le.1 hμ₁).1]) (by linarith [(abs_le.1 hμ₁).2])
-      (by linarith [(abs_le.1 hμ₂).1]) (by linarith [(abs_le.1 hμ₂).2]),
+  linarith [quadrantCutProb_le_add_abs_sub hρ ((μ₁ + 1) / 2) ((μ₂ + 1) / 2),
     quadrantCutProb_self_le_sqrt_two_mul_sqrt hμ₁ hρ haux, hbias_diff]
 
 /-! ### Boundary and non-vacuity witnesses -/
