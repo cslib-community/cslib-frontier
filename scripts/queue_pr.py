@@ -209,10 +209,127 @@ mutation($id: ID!, $sha: GitObjectID!) {
   }
 }"""
 ENQUEUE_JUMP = ENQUEUE.replace("expectedHeadOid: $sha", "expectedHeadOid: $sha, jump: true")
+STACKED_ENQUEUE_RE = re.compile(
+    r"part of a stack.*asynchronous merge rest api|asynchronous merge rest api.*part of a stack",
+    re.IGNORECASE,
+)
+ASYNC_MERGE_POLL_ATTEMPTS = 5
+ASYNC_MERGE_POLL_SECONDS = 2.0
 
 
 class GhError(Exception):
     pass
+
+
+def gh_rest_json(method: str, endpoint: str, **fields: str) -> dict:
+    command = [
+        "gh", "api", "--method", method, endpoint,
+        "-H", "Accept: application/vnd.github+json",
+    ]
+    for key, value in fields.items():
+        command += ["-f", f"{key}={value}"]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise GhError(result.stderr.strip() or result.stdout.strip())
+    try:
+        data = json.loads(result.stdout)
+    except ValueError as error:
+        raise GhError("GitHub returned invalid JSON") from error
+    if not isinstance(data, dict):
+        raise GhError("GitHub returned no REST response object")
+    return data
+
+
+def _extract_async_queue_entry(resp: dict) -> dict:
+    details = resp.get("details") if isinstance(resp.get("details"), dict) else {}
+    pos = details.get("position") if isinstance(details.get("position"), int) else resp.get("position")
+    entry: dict[str, object] = {"state": "QUEUED", "via": "merge-async"}
+    if isinstance(pos, int) and not isinstance(pos, bool) and pos > 0:
+        entry["position"] = pos
+    return entry
+
+
+def enqueue_stacked_async(
+    owner: str,
+    name: str,
+    number: int,
+    sha: str,
+    *,
+    base_ref: str,
+    jump: bool = False,
+) -> dict:
+    """Enqueue a base-`main` PR that belongs to a native GitHub stack via `PUT .../merge-async`.
+
+    Refuses `--jump` (unsupported by `merge-async`) and non-`main` bases (where `merge-async`
+    would also enqueue downstack PRs), pins `sha` and `merge_action=merge_queue` (never passing
+    direct-merge fields), and fails closed on `merged`, `failed`, or unconfirmed `pending`.
+    """
+    if jump:
+        raise GhError(
+            f"#{number} is part of a stack and `--jump` is not supported via the asynchronous "
+            "merge REST API; detach the PR from its stack or wait for the freeze to end."
+        )
+    if base_ref != "main":
+        raise GhError(
+            f"#{number} targets `{base_ref}`, not `main`; refusing the asynchronous merge REST "
+            "API because it enqueues downstack pull requests together. Detach the PR from its "
+            "GitHub stack, retarget it to `main` with `Depends-on:`, and rerun."
+        )
+    endpoint = f"repos/{owner}/{name}/pulls/{number}/merge-async"
+    resp = gh_rest_json("PUT", endpoint, sha=sha, merge_action="merge_queue")
+
+    def interpret(payload: dict) -> tuple[str, dict | None, str]:
+        status = str(payload.get("status") or "").strip().lower()
+        details = payload.get("details") if isinstance(payload.get("details"), dict) else {}
+        uuid = str(details.get("uuid") or payload.get("uuid") or "").strip()
+        msg = str(details.get("message") or payload.get("message") or "").strip()
+        if status == "merged":
+            raise GhError(
+                f"#{number} returned status `merged` from merge-async instead of `enqueued`; "
+                "direct merge bypasses the merge queue."
+            )
+        if status == "enqueued":
+            return "enqueued", _extract_async_queue_entry(payload), uuid
+        if status == "pending":
+            return "pending", None, uuid
+        raise GhError(
+            f"#{number} merge-async returned status `{status or 'unknown'}`"
+            + (f": {msg}" if msg else "")
+        )
+
+    state, entry, uuid = interpret(resp)
+    if state == "pending" and uuid:
+        for _ in range(ASYNC_MERGE_POLL_ATTEMPTS):
+            time.sleep(ASYNC_MERGE_POLL_SECONDS)
+            poll_resp = gh_rest_json("GET", f"{endpoint}/{uuid}")
+            state, entry, _ = interpret(poll_resp)
+            if state == "enqueued":
+                break
+    if state == "enqueued" and entry is not None:
+        if "position" not in entry:
+            try:
+                refreshed = fetch_pr(owner, name, number)
+                mq_entry = refreshed.get("mergeQueueEntry")
+                if isinstance(mq_entry, dict) and isinstance(mq_entry.get("position"), int):
+                    entry["position"] = mq_entry["position"]
+            except GhError:
+                pass
+        return entry
+    if state == "pending":
+        try:
+            refreshed = fetch_pr(owner, name, number)
+            mq_entry = refreshed.get("mergeQueueEntry")
+            if isinstance(mq_entry, dict) and isinstance(mq_entry.get("position"), int):
+                return {"position": mq_entry["position"], "state": mq_entry.get("state") or "QUEUED",
+                        "via": "merge-async"}
+        except GhError:
+            pass
+        raise GhError(
+            f"#{number} asynchronous merge-queue request is still pending"
+            + (f" (uuid={uuid})" if uuid else "")
+            + "; recheck queue status before assuming it landed."
+        )
+    raise GhError(f"#{number} merge-async did not confirm a queue entry")
 
 
 def gh_graphql(query: str, **variables: str | int) -> dict:
@@ -2123,12 +2240,12 @@ def main(argv: list[str] | None = None) -> int:
             if discussion is None:
                 discussion = fetch_discussion(pr["id"])
             time.sleep(delay)
-        if (estimate := queue_estimate(pr, args.pr)) is not None:
-            print(estimate)
         if status == "queued":
             entry = pr["mergeQueueEntry"]
             print(f"#{args.pr} is already queued at {args.sha[:12]} "
                   f"(position {entry['position']}, {entry['state'].lower()}).")
+            if (estimate := queue_estimate(pr, args.pr)) is not None:
+                print(estimate)
             if args.jump and entry["position"] != 1:
                 print("--jump does not move an entry that is already queued; remove it from the "
                       "queue and rerun to enqueue it at the front.")
@@ -2218,8 +2335,18 @@ def main(argv: list[str] | None = None) -> int:
         if refusals:
             print(f"#{args.pr} not queued: " + "; ".join(refusals) + ".")
             return 1
-        entry = (gh_graphql(ENQUEUE_JUMP if args.jump else ENQUEUE, id=pr["id"],
-                            sha=args.sha).get("enqueuePullRequest") or {}).get("mergeQueueEntry")
+        try:
+            entry = (gh_graphql(ENQUEUE_JUMP if args.jump else ENQUEUE, id=pr["id"],
+                                sha=args.sha).get("enqueuePullRequest") or {}).get("mergeQueueEntry")
+        except GhError as error:
+            if STACKED_ENQUEUE_RE.search(str(error)):
+                entry = enqueue_stacked_async(
+                    owner, name, args.pr, args.sha,
+                    base_ref=str(pr.get("baseRefName") or ""),
+                    jump=args.jump,
+                )
+            else:
+                raise
     except GhError as error:
         print(f"queue_pr: {error}", file=sys.stderr)
         return 2
@@ -2227,7 +2354,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"queue_pr: GitHub returned no queue entry for #{args.pr}; check its state",
               file=sys.stderr)
         return 2
-    print(f"#{args.pr} queued at {args.sha[:12]} (position {entry['position']}).")
+    if isinstance(entry.get("position"), int):
+        via_note = " via asynchronous merge REST API" if entry.get("via") == "merge-async" else ""
+        print(f"#{args.pr} queued at {args.sha[:12]} (position {entry['position']}){via_note}.")
+        pr["mergeQueueEntry"] = entry
+    else:
+        print(f"#{args.pr} queued at {args.sha[:12]} via asynchronous merge REST API.")
+    if (estimate := queue_estimate(pr, args.pr)) is not None:
+        print(estimate)
     for notice in notices:
         print(notice)
     return 0
