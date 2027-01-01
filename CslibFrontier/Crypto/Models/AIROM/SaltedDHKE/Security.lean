@@ -40,7 +40,8 @@ per-adversary reductions taking an explicit uniform `(O, σ)` upper bound `ε` o
 certificate). The asymptotic `Negligible` lifts reuse `Cslib.Crypto.AIROM.negligible_of_airom_poly`
 over the polynomial-factor bit-fixing budget family
 `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`,
-handling `S n = 0` via the empty oracle (`empty_toPMF_eq_uniform`, `bfromGame_empty_eq_airomGame`)
+handling `S n = 0` via the empty oracle (`BitFixingOracle.toPMF_empty_eq_uniformOracle`,
+`airomGame_zero_advice_eq_bfromGame`)
 and `1 ≤ S n` via `airom_saltedDhke_le_hit_of_le`.
 
 ## Main results
@@ -499,11 +500,11 @@ public theorem negligible_airom_saltedDhke_of_hit_le
       let O₀ : BitFixingOracle (SaltedDhkeDomain (Salt n) (G n)) (R n) 0 := ⟨∅, le_rfl, v₀⟩
       have hb := bfrom_saltedDhke_le_hit (g n) hgn O₀ (An.online fun _ => false)
       rw [saltedDhkeRealGame, saltedDhkeIdealGame,
-        ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0),
-        ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0)]
+        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false),
+        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false)]
       have hh := NNReal.coe_le_coe.mpr (hH ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
-      simp only [O₀, bfromGame, evalAgainstOracle, empty_toPMF_eq_uniform, Nat.cast_zero,
-        zero_div, zero_add] at hb hh ⊢
+      simp only [O₀, bfromGame, evalAgainstOracle, BitFixingOracle.toPMF_empty_eq_uniformOracle,
+        Nat.cast_zero, zero_div, zero_add] at hb hh ⊢
       simpa only [NNReal.coe_one, one_mul] using hb.trans hh
     exact hstep hS0 (A n) hHitn
   · filter_upwards [hg, hA, hHit d] with n hgn hAn hHitn _

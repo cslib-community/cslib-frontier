@@ -194,11 +194,12 @@ public theorem negligible_airom_saltedPKERealIdeal
       let O₀ : BitFixingOracle (SaltedPKEDomain (Salt n) (PK n) (R n)) (BitString (mLen n)) 0 :=
         ⟨∅, le_rfl, v₀⟩
       have hb := bfrom_saltedPKERealIdeal_le O₀ (pkGen n) (f n) (An.online fun _ => false)
-      rw [saltedPKERealGame, saltedPKEIdealGame, ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0),
-        ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0)]
+      rw [saltedPKERealGame, saltedPKEIdealGame,
+        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false),
+        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false)]
       have hh := NNReal.coe_le_coe.mpr (hH ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
-      simp only [O₀, bfromGame, evalAgainstOracle, empty_toPMF_eq_uniform, Nat.cast_zero,
-        zero_div, zero_add] at hb hh ⊢
+      simp only [O₀, bfromGame, evalAgainstOracle, BitFixingOracle.toPMF_empty_eq_uniformOracle,
+        Nat.cast_zero, zero_div, zero_add] at hb hh ⊢
       simpa only [NNReal.coe_one, one_mul] using hb.trans hh
     exact hstep hS0 (A n) hHitn
   · filter_upwards [hA, hHit d] with n hAn hHitn _
@@ -266,11 +267,12 @@ public theorem negligible_airom_saltedPKELR
       let O₀ : BitFixingOracle (SaltedPKEDomain (Salt n) (PK n) (R n)) (BitString (mLen n)) 0 :=
         ⟨∅, le_rfl, v₀⟩
       have hb := bfrom_saltedPKELR_le O₀ (pkGen n) (f n) (An.online fun _ => false)
-      rw [saltedPKELRGame, saltedPKELRGame, ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0),
-        ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0)]
+      rw [saltedPKELRGame, saltedPKELRGame,
+        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false),
+        airomGame_zero_advice_eq_bfromGame (P := 0) _ An v₀ (fun _ => false)]
       have hh := NNReal.coe_le_coe.mpr (hH ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
-      simp only [O₀, bfromGame, evalAgainstOracle, empty_toPMF_eq_uniform, Nat.cast_zero,
-        zero_div, zero_add] at hb hh ⊢
+      simp only [O₀, bfromGame, evalAgainstOracle, BitFixingOracle.toPMF_empty_eq_uniformOracle,
+        Nat.cast_zero, zero_div, zero_add] at hb hh ⊢
       simpa only [NNReal.coe_ofNat] using hb.trans (mul_le_mul_of_nonneg_left hh zero_le_two)
     exact hstep hS0 (A n) hHitn
   · filter_upwards [hA, hHit d] with n hAn hHitn _
