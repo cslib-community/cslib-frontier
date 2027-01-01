@@ -567,264 +567,47 @@ private theorem trackForge_le_simForge_of_planted (f : PK → X ≃ X) (pk : PK)
   · rw [decide_eq_false hwin]
     simp
 
-private theorem trackLoop_le_simLoop_of_planted (f : PK → X ≃ X) (pk : PK) (a : Salt)
-    (H0 : Salt × M → X) (r : M → X) (y : X) (i : ℕ) (B : FdhAdv PK Salt M X State) {mt : M} :
-    ∀ (rem : ℕ) (log : List M) (st : Option (State × SaltedFdhSig Salt X))
-      (sim : SaltedFdhSimState M),
-      sim.planted = some mt → mt ∈ sim.seen →
-      Pr[saltedFdhTrackLoop (fun pk => f pk) pk a H0
-        (Function.update r mt ((f pk).symm y)) i B rem log st sim] ≤
-      Pr[saltedFdhSimLoop (fun pk => f pk) pk a H0 r y i B rem st sim]
-  | rem, log, st, sim, hpl, hseen => by
-    rw [saltedFdhTrackLoop, saltedFdhSimLoop]
-    refine trackStep_le_simStep_of_planted f pk a H0 r y i (B ⟨pk, a, st⟩) _ _
-      (fun resp sim' hpl' hseen' => ?_) sim hpl hseen
-    cases resp with
-    | forge m sig => exact trackForge_le_simForge_of_planted f pk a r y log sim' hpl' m sig
-    | sign m st' =>
-      dsimp only
-      cases rem with
-      | zero => simp
-      | succ rem' =>
-        dsimp only
-        by_cases hmt : m = mt
-        · subst hmt
-          rw [trackLoop_eq_zero_of_mem_log _ _ _ _ _ _ _ _ _ _
-            ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩ List.mem_cons_self hpl']
-          exact ENNReal.toReal_nonneg
-        · simp only [Function.update_of_ne hmt]
-          exact trackLoop_le_simLoop_of_planted f pk a H0 r y i B rem' (m :: log)
-            (some (st', ⟨a, r m⟩)) ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩
-            hpl' (List.mem_cons_of_mem m hseen')
-
-private theorem cylSum_trackStep_inl [Fintype M] [Fintype X] [Nonempty X] {α : Type}
-    (f : PK → X ≃ X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (i n : ℕ)
-    (cont : probOracleSpec (fun _ : Salt × M => X) (Sum.inl n) →
-      ProbOracleComp (fun _ : Salt × M => X) α)
-    (next₁ : (M → X) → α × SaltedFdhSimState M → ProbComp Bool)
-    (next₂ : (M → X) → X → α × SaltedFdhSimState M → ProbComp Bool)
-    (sim : SaltedFdhSimState M) (z : M → X)
-    (ih : ∀ c, cylSum sim.seen.toFinset z (fun r =>
-        Pr[(ProbOracleComp.runState (cont c)
-          (saltedFdhTrackOracle (fun pk => f pk) pk a H0 r i)).run sim >>= next₁ r]) ≤
-      cylSum sim.seen.toFinset z (fun r => xAvg fun y =>
-        Pr[(ProbOracleComp.runState (cont c)
-          (saltedFdhPlantOracle (fun pk => f pk) pk a H0 r y i)).run sim >>= next₂ r y])) :
-    cylSum sim.seen.toFinset z (fun r =>
-      Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont)
-        (saltedFdhTrackOracle (fun pk => f pk) pk a H0 r i)).run sim >>= next₁ r]) ≤
-    cylSum sim.seen.toFinset z (fun r => xAvg fun y =>
-      Pr[(ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont)
-        (saltedFdhPlantOracle (fun pk => f pk) pk a H0 r y i)).run sim >>= next₂ r y]) := by
-  rw [cylSum_congr sim.seen.toFinset z fun r _ => prob_runState_query_inl _ n cont sim (next₁ r),
-    cylSum_congr sim.seen.toFinset z fun r _ => congrArg xAvg
-      (funext fun y => prob_runState_query_inl _ n cont sim (next₂ r y)),
-    cylSum_const_mul, cylSum_fin_sum]
-  have hrhs : cylSum sim.seen.toFinset z (fun r => xAvg fun y =>
-      ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (n + 1),
-        Pr[(ProbOracleComp.runState (cont c)
-          (saltedFdhPlantOracle (fun pk => f pk) pk a H0 r y i)).run sim >>= next₂ r y]) =
-      ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (n + 1), cylSum sim.seen.toFinset z (fun r => xAvg fun y =>
-        Pr[(ProbOracleComp.runState (cont c)
-          (saltedFdhPlantOracle (fun pk => f pk) pk a H0 r y i)).run sim >>= next₂ r y]) := by
-    rw [← cylSum_fin_sum, ← cylSum_const_mul]
-    refine cylSum_congr _ _ fun r _ => ?_
-    dsimp only [xAvg]
-    rw [← Finset.mul_sum, Finset.sum_comm, ← Finset.mul_sum]
-    ring
-  rw [hrhs]
-  exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
-
-private theorem cylSum_trackStep_plant [Fintype M] [Fintype X] [Nonempty X] {α : Type}
-    (f : PK → X ≃ X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (i : ℕ) (m : M)
-    (cont : X → ProbOracleComp (fun _ : Salt × M => X) α)
-    (next₁ : (M → X) → α × SaltedFdhSimState M → ProbComp Bool)
-    (next₂ : (M → X) → X → α × SaltedFdhSimState M → ProbComp Bool)
-    (sim : SaltedFdhSimState M) (z : M → X) (hm : m ∉ sim.seen)
-    (hnext_some : ∀ (v : α) (sim' : SaltedFdhSimState M) (mt : M) (r : M → X) (y : X),
-      sim'.planted = some mt → mt ∈ sim'.seen →
-      Pr[next₁ (Function.update r mt ((f pk).symm y)) (v, sim')] ≤ Pr[next₂ r y (v, sim')]) :
-    cylSum sim.seen.toFinset z (fun r => Pr[(ProbOracleComp.runState (cont (f pk (r m)))
-        (saltedFdhTrackOracle (fun pk => f pk) pk a H0 r i)).run
-          ⟨m :: sim.seen, i + 1, some m⟩ >>= next₁ r]) ≤
-      cylSum sim.seen.toFinset z (fun r => xAvg fun y => Pr[(ProbOracleComp.runState (cont y)
-        (saltedFdhPlantOracle (fun pk => f pk) pk a H0 r y i)).run
-          ⟨m :: sim.seen, i + 1, some m⟩ >>= next₂ r y]) := by
-  rw [cylSum_update_avg sim.seen.toFinset z (fun h => hm (List.mem_toFinset.mp h)),
-    Fintype.sum_equiv (f pk) _ (fun y => cylSum sim.seen.toFinset z (fun r =>
-      Pr[(ProbOracleComp.runState (cont y)
-        (saltedFdhTrackOracle (fun pk => f pk) pk a H0
-          (Function.update r m ((f pk).symm y)) i)).run
-          ⟨m :: sim.seen, i + 1, some m⟩ >>=
-        next₁ (Function.update r m ((f pk).symm y))])) (fun x => by simp)]
-  dsimp only [xAvg]
-  rw [cylSum_const_mul, cylSum_fin_sum]
-  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => cylSum_le _ _ fun r _ =>
-    trackStep_le_simStep_of_planted f pk a H0 r y i (cont y)
-      (next₁ (Function.update r m ((f pk).symm y))) (next₂ r y)
-      (fun v sim' hpl' hseen' => hnext_some v sim' m r y hpl' hseen')
-      ⟨m :: sim.seen, i + 1, some m⟩ rfl List.mem_cons_self) (by positivity)
-
 private theorem cylSum_trackStep_le_simStep [Fintype M] [Fintype X] [Nonempty X] {α : Type}
-    (f : PK → X ≃ X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (i : ℕ)
-    (p : ProbOracleComp (fun _ : Salt × M => X) α)
-    (next₁ : (M → X) → α × SaltedFdhSimState M → ProbComp Bool)
-    (next₂ : (M → X) → X → α × SaltedFdhSimState M → ProbComp Bool)
-    (hnext_none : ∀ (v : α) (sim' : SaltedFdhSimState M) (z : M → X), sim'.planted = none →
-      cylSum sim'.seen.toFinset z (fun r => Pr[next₁ r (v, sim')]) ≤
-        cylSum sim'.seen.toFinset z (fun r => xAvg fun y => Pr[next₂ r y (v, sim')]))
-    (hnext_some : ∀ (v : α) (sim' : SaltedFdhSimState M) (mt : M) (r : M → X) (y : X),
-      sim'.planted = some mt → mt ∈ sim'.seen →
-      Pr[next₁ (Function.update r mt ((f pk).symm y)) (v, sim')] ≤ Pr[next₂ r y (v, sim')]) :
-    ∀ (sim : SaltedFdhSimState M) (z : M → X), sim.planted = none →
-      cylSum sim.seen.toFinset z (fun r =>
-        Pr[(ProbOracleComp.runState p
-          (saltedFdhTrackOracle (fun pk => f pk) pk a H0 r i)).run sim >>= next₁ r]) ≤
-      cylSum sim.seen.toFinset z (fun r => xAvg fun y =>
-        Pr[(ProbOracleComp.runState p
-          (saltedFdhPlantOracle (fun pk => f pk) pk a H0 r y i)).run sim >>= next₂ r y]) := by
-  induction p using OracleComp.induction with
-  | pure v =>
-    intro sim z hpl
-    simpa [runState_pure, StateT.run_pure, pure_bind] using hnext_none v sim z hpl
+    (f : PK → X ≃ X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (i : ℕ) (p)
+    {n₁ : (M → X) → α × SaltedFdhSimState M → _} {n₂ : (M → X) → X → _ → _}
+    (h₀ : ∀ v s z, s.planted = none → cylSum s.seen.toFinset z (fun r => Pr[n₁ r (v, s)]) ≤
+      cylSum s.seen.toFinset z (fun r => xAvg fun y => Pr[n₂ r y (v, s)]))
+    (h₁ : ∀ v s mt r y, s.planted = some mt → mt ∈ s.seen →
+      Pr[n₁ (Function.update r mt ((f pk).symm y)) (v, s)] ≤ Pr[n₂ r y (v, s)]) :
+    ∀ s z, s.planted = none → cylSum s.seen.toFinset z (fun r => Pr[(runState p
+      (saltedFdhTrackOracle (fun pk => f pk) pk a H0 r i)).run s >>= n₁ r]) ≤
+      cylSum s.seen.toFinset z (fun r => xAvg fun y => Pr[(runState p
+        (saltedFdhPlantOracle (fun pk => f pk) pk a H0 r y i)).run s >>= n₂ r y]) := by
+  intro s z hp
+  induction p using OracleComp.induction generalizing s z with
+  | pure v => simpa [runState_pure, StateT.run_pure, pure_bind] using h₀ v s z hp
   | query_bind q cont ih =>
-    intro sim z hpl
-    cases q with
-    | inl n =>
-      exact cylSum_trackStep_inl f pk a H0 i n cont next₁ next₂ sim z fun c => ih c sim z hpl
-    | inr q =>
-      rcases q with ⟨a', m⟩
-      change cylSum sim.seen.toFinset z (fun r =>
-        Pr[(ProbOracleComp.runState
-          (OracleComp.query (Sum.inr (a', m)) >>= cont) _).run sim >>= next₁ r]) ≤
-        cylSum sim.seen.toFinset z (fun r => xAvg fun y =>
-          Pr[(ProbOracleComp.runState
-            (OracleComp.query (Sum.inr (a', m)) >>= cont) _).run sim >>= next₂ r y])
-      rw [cylSum_congr sim.seen.toFinset z fun r _ => congrArg (Pr[·])
-          (prob_runState_query_inr _ (a', m) cont sim (next₁ r)),
-        cylSum_congr sim.seen.toFinset z fun r _ => congrArg xAvg
-          (funext fun y => congrArg (Pr[·])
-            (prob_runState_query_inr _ (a', m) cont sim (next₂ r y)))]
+    rcases q with n | ⟨a', m⟩
+    · refine cylSum_congr_le _ _ (fun _ _ => prob_runState_query_inl _ n cont s _)
+        (fun _ _ => congrArg xAvg (funext fun _ => prob_runState_query_inl _ n cont s _)) ?_
+      simpa only [cylSum_const_mul, cylSum_fin_sum] using (mul_le_mul_of_nonneg_left
+        (Finset.sum_le_sum fun c _ => ih c s z hp) (by positivity)).trans_eq (by
+          simp only [xAvg, cylSum_const_mul, cylSum_fin_sum, ← Finset.mul_sum]
+          rw [mul_left_comm, Finset.sum_comm])
+    · refine cylSum_congr_le _ _ (fun _ _ => congrArg (Pr[·]) (prob_runState_query_inr ..))
+       (fun _ _ => congrArg xAvg (funext fun _ => congrArg (Pr[·]) (prob_runState_query_inr ..))) ?_
       dsimp only [saltedFdhTrackOracle, saltedFdhPlantOracle]
       by_cases ha : a' ≠ a
-      · simpa [ha, pure_bind] using ih (H0 (a', m)) sim z hpl
-      · simp only [ha, ↓reduceIte, hpl]
-        by_cases hm : m ∈ sim.seen
-        · simp only [hm, ↓reduceIte, pure_bind]
-          exact cylSum_congr_le _ _ (fun r hr => by rw [hr m (List.mem_toFinset.mpr hm)])
-            (fun r hr => by rw [hr m (List.mem_toFinset.mpr hm)]) (ih (f pk (z m)) sim z hpl)
-        · by_cases hcnt : sim.roCount = i
-          · simp only [hm, ↓reduceIte, hcnt, pure_bind]
-            exact cylSum_trackStep_plant f pk a H0 i m cont next₁ next₂ sim z hm hnext_some
-          · simp only [hm, ↓reduceIte, hcnt, pure_bind]
-            exact cylSum_split_le sim.seen z hm (fun x r hrm => by rw [hrm])
-              (fun x r hrm => by rw [hrm]) fun x =>
-                ih (f pk x) ⟨m :: sim.seen, sim.roCount + 1, none⟩ (Function.update z m x) rfl
-
-private theorem saltedFdhTrackLoop_unfold (fwd : PK → X → X) (pk : PK) (a : Salt)
-    (H0 : Salt × M → X) (r : M → X) (i : ℕ) (B : FdhAdv PK Salt M X State)
-    (rem : ℕ) (log : List M) (st : Option (State × SaltedFdhSig Salt X))
-    (sim : SaltedFdhSimState M) :
-    saltedFdhTrackLoop fwd pk a H0 r i B rem log st sim =
-      (ProbOracleComp.runState (B ⟨pk, a, st⟩) (saltedFdhTrackOracle fwd pk a H0 r i)).run sim >>=
-        fun p => match p.1 with
-          | .forge m sig => pure (decide (m ∉ log ∧ sig.salt = a ∧
-              fwd pk sig.preimage = fwd pk (r m) ∧ p.2.planted = some m))
-          | .sign m st' => match rem with
-            | 0 => pure false
-            | rem' + 1 => saltedFdhTrackLoop fwd pk a H0 r i B rem' (m :: log)
-                (some (st', ⟨a, r m⟩)) ⟨m :: p.2.seen, p.2.roCount, p.2.planted⟩ := by
-  rw [saltedFdhTrackLoop]
-
-private theorem saltedFdhSimLoop_unfold (fwd : PK → X → X) (pk : PK) (a : Salt)
-    (H0 : Salt × M → X) (r : M → X) (y : X) (i : ℕ) (B : FdhAdv PK Salt M X State)
-    (rem : ℕ) (st : Option (State × SaltedFdhSig Salt X)) (sim : SaltedFdhSimState M) :
-    saltedFdhSimLoop fwd pk a H0 r y i B rem st sim =
-      (ProbOracleComp.runState (B ⟨pk, a, st⟩)
-        (saltedFdhPlantOracle fwd pk a H0 r y i)).run sim >>= fun p =>
-        match p.1 with
-        | .forge _ sig => pure (decide (fwd pk sig.preimage = y))
-        | .sign m st' => match rem with
-          | 0 => pure false
-          | rem' + 1 => saltedFdhSimLoop fwd pk a H0 r y i B rem'
-              (some (st', ⟨a, r m⟩)) ⟨m :: p.2.seen, p.2.roCount, p.2.planted⟩ := by
-  rw [saltedFdhSimLoop]
-  rfl
-
-private theorem trackSign_le_simSign_of_planted (f : PK → X ≃ X) (pk : PK) (a : Salt)
-    (H0 : Salt × M → X) (r : M → X) (y : X) (i : ℕ) (B : FdhAdv PK Salt M X State) {mt : M}
-    (rem : ℕ) (log : List M) (sim' : SaltedFdhSimState M) (hpl' : sim'.planted = some mt)
-    (hseen' : mt ∈ sim'.seen) (m : M) (st' : State) :
-    Pr[match rem with
-      | 0 => pure false
-      | rem' + 1 => saltedFdhTrackLoop (fun pk => f pk) pk a H0
-          (Function.update r mt ((f pk).symm y)) i B rem' (m :: log)
-          (some (st', ⟨a, Function.update r mt ((f pk).symm y) m⟩))
-          ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩] ≤
-    Pr[match rem with
-      | 0 => pure false
-      | rem' + 1 => saltedFdhSimLoop (fun pk => f pk) pk a H0 r y i B rem'
-          (some (st', ⟨a, r m⟩)) ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩] := by
-  cases rem with
-  | zero => simp
-  | succ rem' =>
-    dsimp only
-    by_cases hmt : m = mt
-    · subst hmt
-      rw [trackLoop_eq_zero_of_mem_log _ _ _ _ _ _ _ _ _ _
-        ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩ List.mem_cons_self hpl']
-      exact ENNReal.toReal_nonneg
-    · simp only [Function.update_of_ne hmt]
-      exact trackLoop_le_simLoop_of_planted f pk a H0 r y i B rem' (m :: log)
-        (some (st', ⟨a, r m⟩)) ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩
-        hpl' (List.mem_cons_of_mem m hseen')
-
-private theorem cylSum_trackLoop_le_simLoop [Fintype M] [Fintype X] [Nonempty X]
-    (f : PK → X ≃ X) (pk : PK) (a : Salt) (H0 : Salt × M → X) (i : ℕ)
-    (B : FdhAdv PK Salt M X State) :
-    ∀ (rem : ℕ) (log : List M) (st : Option (State × SaltedFdhSig Salt X))
-      (sim : SaltedFdhSimState M) (z : M → X), sim.planted = none →
-      cylSum sim.seen.toFinset z (fun r =>
-        Pr[saltedFdhTrackLoop (fun pk => f pk) pk a H0 r i B rem log st sim]) ≤
-      cylSum sim.seen.toFinset z (fun r => xAvg fun y =>
-        Pr[saltedFdhSimLoop (fun pk => f pk) pk a H0 r y i B rem st sim])
-  | rem, log, st, sim, z, hpl => by
-    rw [cylSum_congr sim.seen.toFinset z fun r _ => congrArg (Pr[·])
-        (saltedFdhTrackLoop_unfold (fun pk => f pk) pk a H0 r i B rem log st sim),
-      cylSum_congr sim.seen.toFinset z fun r _ => congrArg xAvg
-        (funext fun y => congrArg (Pr[·])
-          (saltedFdhSimLoop_unfold (fun pk => f pk) pk a H0 r y i B rem st sim))]
-    refine cylSum_trackStep_le_simStep f pk a H0 i (B ⟨pk, a, st⟩) _ _
-      (fun resp sim' z' hpl' => ?_) (fun resp sim' mt r y hpl' hseen' => ?_) sim z hpl
-    · cases resp with
-      | forge m sig =>
-        simp only [cylSum, hpl', reduceCtorEq, and_false, decide_false, ProbComp.eval_pure,
-          PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, mul_zero, ite_self,
-          Finset.sum_const_zero]
-        exact Finset.sum_nonneg fun _ _ => by
-          split_ifs
-          · exact mul_nonneg ENNReal.toReal_nonneg
-              (mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg))
-          · exact le_rfl
-      | sign m st' =>
-        cases rem with
-        | zero => simp [xAvg, cylSum]
-        | succ rem' =>
-          dsimp only
-          by_cases hm : m ∈ sim'.seen
-          · exact cylSum_congr_le _ _ (fun r hr => by rw [hr m (List.mem_toFinset.mpr hm), hpl'])
-              (fun r hr => by rw [hr m (List.mem_toFinset.mpr hm), hpl']) (by
-                rw [← toFinset_cons_of_mem hm]
-                exact cylSum_trackLoop_le_simLoop f pk a H0 i B rem' (m :: log)
-                  (some (st', ⟨a, z' m⟩)) ⟨m :: sim'.seen, sim'.roCount, none⟩ z' rfl)
-          · exact cylSum_split_le sim'.seen z' hm (fun x r hrm => by rw [hrm, hpl'])
-              (fun x r hrm => by rw [hrm, hpl']) fun x =>
-                cylSum_trackLoop_le_simLoop f pk a H0 i B rem' (m :: log) (some (st', ⟨a, x⟩))
-                  ⟨m :: sim'.seen, sim'.roCount, none⟩ (Function.update z' m x) rfl
-    · cases resp with
-      | forge m sig => exact trackForge_le_simForge_of_planted f pk a r y log sim' hpl' m sig
-      | sign m st' =>
-        exact trackSign_le_simSign_of_planted f pk a H0 r y i B rem log sim' hpl' hseen' m st'
+      · simpa [ha, pure_bind] using ih (H0 (a', m)) s z hp
+      · by_cases hm : m ∈ s.seen
+        · simpa only [ha, hp, hm, ↓reduceIte, pure_bind] using cylSum_congr_le _ _
+            (fun _ hr => by rw [hr m (List.mem_toFinset.mpr hm)])
+            (fun _ hr => by rw [hr m (List.mem_toFinset.mpr hm)]) (ih (f pk (z m)) s z hp)
+        · by_cases hc : s.roCount = i
+          · simp only [ha, hp, hm, hc, ↓reduceIte, pure_bind]
+            rw [cylSum_update_avg _ _ (by simpa using hm), ← Equiv.sum_comp (f pk).symm]
+            simpa only [Function.update_self, Equiv.apply_symm_apply, xAvg, cylSum_const_mul,
+              cylSum_fin_sum] using mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ =>
+                cylSum_le _ _ fun r _ => trackStep_le_simStep_of_planted f pk a H0 r y i (cont y)
+                  _ _ (fun v s' => h₁ v s' m r y) ⟨_, _, _⟩ rfl List.mem_cons_self) (by positivity)
+          · simpa only [ha, hp, hm, hc, ↓reduceIte, pure_bind] using cylSum_split_le s.seen z hm
+              (fun _ _ h => by rw [h]) (fun _ _ h => by rw [h]) fun x =>
+                ih (f pk x) ⟨m :: s.seen, s.roCount + 1, none⟩ (Function.update z m x) rfl
 
 /-- Expected index-`i` tracked forgery probability over uniform `r : M -> X` is bounded by the
 expected trapdoor-free Bellare-Rogaway target-inversion probability over uniform `(r, y)`. -/
@@ -836,9 +619,42 @@ public theorem expected_saltedFdhTrackLoop_le_simLoop [Fintype M] [Fintype X] [N
         Pr[saltedFdhTrackLoop (fun pk => f pk) pk a H0 r i B q [] none ⟨[], 0, none⟩] ≤
       ∑ r : M → X, (uniformOracle M X r).toReal * ((Fintype.card X : ℝ)⁻¹ * ∑ y : X,
         Pr[saltedFdhSimLoop (fun pk => f pk) pk a H0 r y i B q none ⟨[], 0, none⟩]) := by
-  have hz := cylSum_trackLoop_le_simLoop f pk a H0 i B q [] none ⟨[], 0, none⟩
-    (fun _ => Classical.choice ‹Nonempty X›) rfl
-  simpa only [List.toFinset_nil, cylSum_empty, xAvg] using hz
+  let T r := saltedFdhTrackLoop (fun pk => f pk) pk a H0 r i B
+  let S r y := saltedFdhSimLoop (fun pk => f pk) pk a H0 r y i B
+  let rec hpl (rem : ℕ) log m st' (s : SaltedFdhSimState M) {mt r y} (hp : s.planted = some mt)
+      (hs : mt ∈ s.seen) : Pr[T (Function.update r mt ((f pk).symm y)) rem (m :: log)
+        (some (st', ⟨a, Function.update r mt ((f pk).symm y) m⟩)) {s with seen := m :: s.seen}] ≤
+      Pr[S r y rem (some (st', ⟨a, r m⟩)) {s with seen := m :: s.seen}] := by
+    by_cases hmt : m = mt
+    · exact (trackLoop_eq_zero_of_mem_log _ pk a H0 _ i B _ (m :: log) _
+        {s with seen := m :: s.seen} (by simp [hmt]) hp).symm ▸ ENNReal.toReal_nonneg
+    · simp only [Function.update_of_ne hmt, T, S]
+      rw [saltedFdhTrackLoop, saltedFdhSimLoop]
+      refine trackStep_le_simStep_of_planted f pk a H0 r y i _ _ _ ?_ _ hp (.tail m hs)
+      rintro (⟨m', st''⟩ | ⟨m', sig⟩) s' hp' hs'
+      · cases rem <;> first | exact le_rfl | exact hpl _ (m :: log) m' st'' s' hp' hs'
+      · exact trackForge_le_simForge_of_planted f pk a r y (m :: log) s' hp' m' sig
+  let rec hloop (rem : ℕ) log st (s : SaltedFdhSimState M) z (hp : s.planted = none) :
+      cylSum s.seen.toFinset z (fun r => Pr[T r rem log st s]) ≤
+        cylSum s.seen.toFinset z (fun r => xAvg fun y => Pr[S r y rem st s]) := by
+    refine cylSum_congr_le _ _ (fun _ _ => congrArg (Pr[·]) (saltedFdhTrackLoop.eq_1 ..))
+      (fun _ _ => congrArg xAvg (funext fun _ => congrArg (Pr[·]) (saltedFdhSimLoop.eq_1 ..))) ?_
+    refine cylSum_trackStep_le_simStep f pk a H0 i (B ⟨pk, a, st⟩) ?_ ?_ s z hp
+    · rintro (⟨m, st'⟩ | ⟨_, _⟩) s' z' hp'
+      · cases rem
+        · simp [xAvg, cylSum]
+        · simp only [hp']
+          by_cases hm : m ∈ s'.seen
+          · exact cylSum_congr_le _ _ (fun _ hr => by rw [hr m (by simpa using hm)])
+              (fun _ hr => by rw [hr m (by simpa using hm)])
+              (toFinset_cons_of_mem hm ▸ hloop _ _ _ ⟨_, _, none⟩ z' rfl)
+          · exact cylSum_split_le s'.seen z' hm (fun _ _ h => by rw [h]) (fun _ _ h => by rw [h])
+              fun x => hloop _ _ _ ⟨_, _, none⟩ (Function.update z' m x) rfl
+      · exact cylSum_le _ _ fun _ _ => by simpa [hp', xAvg] using (by positivity : (0 : ℝ) ≤ _)
+    · rintro (⟨m, st'⟩ | ⟨m, sig⟩) s' mt r y hp' hs'
+      · cases rem <;> first | exact le_rfl | exact hpl _ log m st' s' hp' hs'
+      · exact trackForge_le_simForge_of_planted f pk a r y log s' hp' m sig
+  simpa [cylSum_empty, xAvg] using hloop q [] none ⟨[], 0, none⟩ (fun _ => Classical.choice ‹_›) rfl
 
 end Planting
 

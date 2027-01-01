@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
+public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
