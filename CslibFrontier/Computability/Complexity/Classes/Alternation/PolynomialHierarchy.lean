@@ -130,14 +130,14 @@ private example (first : Bool) :
     refine (mem_SigmaP_succ_iff_exists_boundedATM (r := 0)).mp
       (mem_SigmaP.mpr ⟨[1], V, rfl, hV, ?_⟩)
     rintro ⟨a, b⟩
-    simp only [Set.mem_setOf_eq, List.map_cons, List.map_nil, Polynomial.eval_one,
+    simp only [Set.mem_ofPred_eq, List.map_cons, List.map_nil, Polynomial.eval_one,
       alternation_true_one_cons, alternation_nil, Bool.exists_bool]
     cases a <;> cases b <;> decide
   | true =>
     refine (mem_PiP_succ_iff_exists_boundedATM (r := 0)).mp
       (mem_PiP.mpr ⟨[1], V, rfl, hV, ?_⟩)
     rintro ⟨a, b⟩
-    simp only [Set.mem_setOf_eq, List.map_cons, List.map_nil, Polynomial.eval_one,
+    simp only [Set.mem_ofPred_eq, List.map_cons, List.map_nil, Polynomial.eval_one,
       alternation_false_one_cons, alternation_nil, Bool.forall_bool]
     cases a <;> cases b <;> decide
 
