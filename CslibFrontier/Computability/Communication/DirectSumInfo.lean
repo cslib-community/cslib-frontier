@@ -20,7 +20,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Ring
 

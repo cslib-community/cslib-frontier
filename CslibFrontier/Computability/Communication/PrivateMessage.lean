@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.DirectSumInfo
 public import CslibFrontier.Computability.Communication.Protocol.PrivateMessageTree
 import CslibFrontier.Computability.Communication.Protocol.PrefixMessages
-import CslibFrontier.Probability.Product
 
 /-!
 # Pre-sampling prefix-free messages

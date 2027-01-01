@@ -25,18 +25,16 @@ namespace Cslib.Communication.Protocol
 
 variable {X Y Z I : Type*}
 
-open Classical in
 private noncomputable def aliceSendPrefix (code : I → List Bool) (send : X → I)
     (next : I → Protocol X Y Z) (unused : Z) : ℕ → List Bool → Protocol X Y Z
   | fuel, pre =>
-    if h : ∃ i, code i = pre then next (Classical.choose h)
-    else
+    Function.extend code next (fun w =>
       match fuel with
       | 0 => .output unused
       | k + 1 =>
-        .alice (fun x => (code (send x))[pre.length]?.getD false)
-          (aliceSendPrefix code send next unused k (pre ++ [false]))
-          (aliceSendPrefix code send next unused k (pre ++ [true]))
+        .alice (fun x => (code (send x))[w.length]?.getD false)
+          (aliceSendPrefix code send next unused k (w ++ [false]))
+          (aliceSendPrefix code send next unused k (w ++ [true]))) pre
 
 private theorem aliceSendPrefix_spec (code : I ↪ List Bool) (send : X → I)
     (next : I → Protocol X Y Z) (unused : Z)
@@ -50,9 +48,7 @@ private theorem aliceSendPrefix_spec (code : I ↪ List Bool) (send : X → I)
   induction tail generalizing fuel pre with
   | nil =>
     rw [List.append_nil] at hw
-    have h : ∃ i, code i = pre := ⟨send x, hw⟩
-    have hi := code.injective ((Classical.choose_spec h).trans hw.symm)
-    cases fuel <;> rw [aliceSendPrefix, dite_eq_left h, hi, List.nil_append]
+    cases fuel <;> rw [aliceSendPrefix, ← hw, code.injective.extend_apply, List.nil_append]
   | cons bit tail ih =>
     have hn : ¬∃ i, code i = pre := by
       rintro ⟨i, hi⟩
@@ -70,7 +66,7 @@ private theorem aliceSendPrefix_spec (code : I ↪ List Bool) (send : X → I)
     have he : code (send x) = (pre ++ [bit]) ++ tail := by
       simpa only [List.append_assoc, List.singleton_append] using hw
     have htail : tail.length ≤ fuel := Nat.le_of_succ_le_succ hk
-    rw [aliceSendPrefix, dite_eq_right hn, sentBits_alice, run_alice, hb]
+    rw [aliceSendPrefix, Function.extend_apply' _ _ _ hn, sentBits_alice, run_alice, hb]
     have hs := congrArg (fun wz : List Bool × Z => (bit :: wz.1, wz.2))
       (ih (pre := pre ++ [bit]) (fuel := fuel) he htail)
     cases bit <;> simpa only [Bool.cond_false, Bool.cond_true, List.cons_append] using hs
