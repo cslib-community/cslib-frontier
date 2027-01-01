@@ -1071,7 +1071,7 @@ private theorem unsaltedKdfReal_ge {IKM Info Out : Type}
   rw [mul_left_comm]
   exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
     (card_image_le_sum_extend (fun ikm : IKM => H ((), ikm, info0))
-      (fun ikm => H ((), ikm, info1)) id) (by positivity)) ENNReal.toReal_nonneg
+      (fun ikm _ => H ((), ikm, info1)) id) (by positivity)) ENNReal.toReal_nonneg
 
 private theorem unsaltedKdfIdeal_eq {IKM Info Out : Type}
     [Fintype IKM] [DecidableEq IKM] [Fintype Info] [DecidableEq Info]

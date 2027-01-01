@@ -182,21 +182,31 @@ theorem uniformOracle_expected_image_card_eq {ι D R : Type} [Fintype ι]
   rw [Finset.sum_comm]
   simp_rw [uniformOracle_prob_exists_eq e, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
 
-/-- Any lookup table `Function.extend f₀ f₁ d` matches `f₁ i` at `f₀ i` for at least one
-preimage `i` of each value in `Finset.univ.image f₀`. -/
-theorem card_image_le_sum_extend {ι R : Type*} [Fintype ι] [DecidableEq R]
-    (f₀ f₁ : ι → R) (d : R → R) :
-    ((Finset.univ.image f₀).card : ℝ) ≤
-      ∑ i : ι, if f₁ i = Function.extend f₀ f₁ d (f₀ i) then (1 : ℝ) else 0 := by
+/-- Every distinct value in `Finset.univ.image key` contributes at least one matching preimage
+to the `Function.extend` lookup-table sum. -/
+theorem card_image_le_sum_extend {ι α β : Type*} [Fintype ι] [DecidableEq α] [DecidableEq β]
+    (key : ι → α) (val : ι → α → β) (fallback : α → β) :
+    ((Finset.univ.image key).card : ℝ) ≤
+      ∑ i : ι,
+        if val i (key i) = Function.extend key (fun i' => val i' (key i)) fallback (key i)
+        then (1 : ℝ) else 0 := by
   classical
-  rw [Finset.sum_boole]
-  refine Nat.cast_le.mpr ((Finset.card_le_card fun y hy => ?_).trans
-    (Finset.card_image_le (f := f₀)))
-  obtain ⟨i₀, _, rfl⟩ := Finset.mem_image.mp hy
-  have hex : ∃ i : ι, f₀ i = f₀ i₀ := ⟨i₀, rfl⟩
-  exact Finset.mem_image.mpr ⟨Classical.choose hex, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-    by simp only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex]⟩,
-    Classical.choose_spec hex⟩
+  let img := Finset.univ.image key
+  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img) (g := key)
+    (fun i _ => Finset.mem_image_of_mem _ (Finset.mem_univ i)),
+    ← nsmul_one img.card, ← Finset.sum_const]
+  refine Finset.sum_le_sum fun c hc => ?_
+  obtain ⟨i₀, _, hi₀⟩ := Finset.mem_image.mp hc
+  have hex : ∃ i : ι, key i = c := ⟨i₀, hi₀⟩
+  have hmem : Classical.choose hex ∈ Finset.univ.filter (fun i : ι => key i = c) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
+  have hval : (if val (Classical.choose hex) (key (Classical.choose hex)) =
+      Function.extend key (fun i' => val i' (key (Classical.choose hex))) fallback
+        (key (Classical.choose hex)) then (1 : ℝ) else 0) = 1 := by
+    simp only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex, ↓reduceIte]
+  exact hval.symm.trans_le <| Finset.single_le_sum (f := fun i : ι =>
+    if val i (key i) = Function.extend key (fun i' => val i' (key i)) fallback (key i)
+    then (1 : ℝ) else 0) (fun _ _ => by positivity) hmem
 
 /-- An `(S, T)`-AI-ROM adversary against oracles `D → R`: an arbitrary offline preprocessing
 function producing `S` advice bits in `Cslib.BitString S`, paired with an online randomized oracle
@@ -251,6 +261,15 @@ random oracle `H`, compute `σ := A.preprocess H`, and execute `exp (A.online σ
     (A : AIROMAdversary D R S γ α) : Game :=
   (uniformOracle D R).bind fun H =>
     ProbComp.eval ((exp (A.online (A.preprocess H))).run fun x => pure (H x))
+
+/-- `airomGame` is independent of the choice of `DecidableEq D` instance. -/
+theorem airomGame_congr_decEq {D R γ α : Type} [Fintype D] [Fintype R] [Nonempty R]
+    {S : ℕ} (d₁ d₂ : DecidableEq D)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R S γ α) :
+    @airomGame D R γ α _ d₁ _ _ S exp A = @airomGame D R γ α _ d₂ _ _ S exp A := by
+  cases Subsingleton.elim d₁ d₂
+  rfl
 
 /-! ### Bit-Fixing Random Oracle Model (`BF-ROM`) -/
 
