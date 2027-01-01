@@ -164,7 +164,7 @@
           effLabel = "✓ 0 sorry";
         } else {
           effLabel = "✓ Kernel-checked";
-          effTip = "Kernel-checked with zero sorryAx in dependency cone; remaining entries lack a full .olean census rather than containing sorryAx.";
+          effTip = "Kernel-checked with zero sorryAx in dependency cone; remaining entries have incomplete or unavailable .olean census data (sorryAx status unverified).";
         }
       }
       return `<button type="button" class="chip" data-badge="${esc(id)}" aria-pressed="${state.badge === id}"${effTip ? ` data-tip="${esc(effTip)}"` : ""}>` +
@@ -174,16 +174,21 @@
       btn.onclick = () => {
         const id = btn.dataset.badge;
         state.badge = state.badge === id ? "" : id;
-        syncBadgeButtons();
+        syncBadgeButtons(id);
         render(true);
       };
     });
   }
-  function syncBadgeButtons() {
+  function syncBadgeButtons(restoreFocusId = "") {
     if (!badgesEl) return;
-    badgesEl.querySelectorAll("button[data-badge]").forEach((btn) => {
-      btn.setAttribute("aria-pressed", String(btn.dataset.badge === state.badge));
-    });
+    const prevFocus = restoreFocusId || (document.activeElement && badgesEl.contains(document.activeElement)
+      ? document.activeElement.dataset.badge || ""
+      : "");
+    buildBadgeChips();
+    if (prevFocus) {
+      const nextBtn = badgesEl.querySelector(`button[data-badge="${prevFocus.replace(/"/g, '\\"')}"]`);
+      if (nextBtn) nextBtn.focus();
+    }
   }
   buildBadgeChips();
 
