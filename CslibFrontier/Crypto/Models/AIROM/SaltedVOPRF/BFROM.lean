@@ -16,9 +16,9 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.BFROM
 This module proves the concrete `(P, T)`-`BF-ROM` adaptive pseudorandomness bound for the salted
 VOPRF of `CslibFrontier.Crypto.Models.AIROM.SaltedVOPRF.Defs` by an explicit reduction to the salted
 VRF of `CslibFrontier.Crypto.Models.AIROM.SaltedVRF`: the trivial-proof VRF specification
-`saltedVoprfVrfSpec X G` on inputs `(x, N) : X × G` has the same random-oracle domain as the VOPRF
+`saltedVoprfVrfSpec X G` on inputs `(x, N) : X x G` has the same random-oracle domain as the VOPRF
 finalize oracle, and the simulator `saltedVoprfToVrf` samples the VOPRF key `k` itself, translates
-every VOPRF request `x` into the VRF input `(x, k • H_in (a, x))`, and answers the VOPRF adversary
+every VOPRF request `x` into the VRF input `(x, k * H_in (a, x))`, and answers the VOPRF adversary
 from the VRF replies. The real, ideal, and output-hitting VOPRF experiments are proved equal (as
 oracle programs) to the corresponding VRF experiments run against the simulator, so
 `bfrom_saltedVrf_le` yields the VOPRF bound.
@@ -27,7 +27,7 @@ All bounds hold at every boundary `P = 0`, `q = 0`, `T = 0`, and `|Salt| = 1`.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.saltedVoprfVrfSpec`: trivial-proof VRF specification on `X × G`.
+* `Cslib.Crypto.AIROM.saltedVoprfVrfSpec`: trivial-proof VRF specification on `X x G`.
 * `Cslib.Crypto.AIROM.saltedVoprfLiftAction`, `Cslib.Crypto.AIROM.saltedVoprfToVrfStep`,
   `Cslib.Crypto.AIROM.saltedVoprfToVrf`: the explicit VOPRF-to-VRF simulator.
 
@@ -48,7 +48,7 @@ namespace Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
-/-- Trivial-proof salted VRF specification on inputs `X × G` with `PK = SK = Proof = Unit`; its
+/-- Trivial-proof salted VRF specification on inputs `X x G` with `PK = SK = Proof = Unit`; its
 random-oracle domain is `SaltedVOPRFDomain Salt X G`. -/
 @[expose] public def saltedVoprfVrfSpec (X G : Type) : SaltedVRFSpec Unit Unit (X × G) Unit where
   pkOf _ := ()
@@ -61,7 +61,7 @@ section Reduction
 
 variable {Salt X F G Out State : Type} [Field F] [AddCommGroup G] [Module F G]
 
-/-- Lift a VOPRF action under key `k` to a VRF action on the input `(x, k • H_in (a, x))`, storing
+/-- Lift a VOPRF action under key `k` to a VRF action on the input `(x, k * H_in (a, x))`, storing
 the key and the unblinded element in the simulator state. -/
 @[expose] public def saltedVoprfLiftAction (hashIn : Salt → X → G) (a : Salt) (k : F) :
     SaltedVRFAction X State → SaltedVRFAction (X × G) (State × F × G)
@@ -81,21 +81,15 @@ element `N` of an evaluation reply from the stored state. -/
   | ((st, k, _), .inr yStar) =>
     saltedVoprfLiftAction hashIn a k <$> B (a, k • g, some (st, .inr yStar))
 
-/-- **VOPRF-to-VRF simulator.** On the first round it samples the VOPRF key `k ← keyGen`, hands
-`pk = k • g` to the VOPRF adversary `B`, and translates each request `x` into the VRF input
-`(x, k • H_in (a, x))`; later rounds are answered by `saltedVoprfToVrfStep`. -/
+/-- **VOPRF-to-VRF simulator.** On the first round it samples the VOPRF key `k <- keyGen`, hands
+`pk = k * g` to the VOPRF adversary `B`, and translates each request `x` into the VRF input
+`(x, k * H_in (a, x))`; later rounds are answered by `saltedVoprfToVrfStep`. -/
 @[expose] public noncomputable def saltedVoprfToVrf (g : G) (hashIn : Salt → X → G)
     (keyGen : ProbComp F) (B : SaltedVOPRFOnline Salt X G Out State) :
     SaltedVRFOnline Salt Unit (X × G) Out Unit (State × F × G)
   | (a, _, none) => do
     let k ← ProbOracleComp.sample keyGen
     saltedVoprfLiftAction hashIn a k <$> B (a, k • g, none)
-  | (a, _, some s) => saltedVoprfToVrfStep g hashIn B a s
-
-/-- Fixed-key variant of `saltedVoprfToVrf` (no key sampling on the first round). -/
-private def toVrfKey (g : G) (hashIn : Salt → X → G) (B : SaltedVOPRFOnline Salt X G Out State)
-    (k : F) : SaltedVRFOnline Salt Unit (X × G) Out Unit (State × F × G)
-  | (a, _, none) => saltedVoprfLiftAction hashIn a k <$> B (a, k • g, none)
   | (a, _, some s) => saltedVoprfToVrfStep g hashIn B a s
 
 /-- Simulator state corresponding to a VOPRF state under key `k`. -/
@@ -109,12 +103,14 @@ private def mapChal (hashIn : Salt → X → G) (a : Salt) (k : F) :
     Bool × Option X → Bool × Option (X × G)
   | (b, chal) => (b, chal.map fun x => (x, k • hashIn a x))
 
-private theorem toVrfKey_apply (g : G) (hashIn : Salt → X → G)
+private theorem toVrf_some (g : G) (hashIn : Salt → X → G) (keyGen : ProbComp F)
     (B : SaltedVOPRFOnline Salt X G Out State) (k : F) (a : Salt) (pk : Unit)
-    (st : Option (State × ((Out × G) ⊕ Out))) :
-    toVrfKey g hashIn B k (a, pk, st.map (liftState k)) =
-      saltedVoprfLiftAction hashIn a k <$> B (a, k • g, st) := by
-  rcases st with _ | ⟨st, ⟨y, N⟩ | yStar⟩ <;> rfl
+    (p : State × ((Out × G) ⊕ Out)) :
+    saltedVoprfToVrf g hashIn keyGen B (a, pk, some (liftState k p)) =
+      saltedVoprfLiftAction hashIn a k <$> B (a, k • g, some p) := by
+  rcases p with ⟨_, ⟨_, _⟩ | _⟩
+  · rfl
+  · rfl
 
 private theorem mapChal_fst (hashIn : Salt → X → G) (a : Salt) (k : F) (z : Bool × Option X) :
     (mapChal hashIn a k z).1 = z.1 :=
@@ -136,49 +132,21 @@ public theorem isQueryBounded_saltedVoprfToVrf (g : G) (hashIn : Salt → X → 
 
 variable [DecidableEq X] [DecidableEq G]
 
-private theorem post_toVrfKey (g : G) (hashIn : Salt → X → G) (keyGen : ProbComp F)
-    (B : SaltedVOPRFOnline Salt X G Out State) (k : F) (a : Salt) (xStar : X × G) :
-    ∀ (r : ℕ) (s : (State × F × G) × ((Out × Unit) ⊕ Out)),
-      saltedVrfPostLoop (saltedVoprfVrfSpec X G) a () (toVrfKey g hashIn B k) xStar r (some s) =
-        saltedVrfPostLoop (saltedVoprfVrfSpec X G) a () (saltedVoprfToVrf g hashIn keyGen B)
-          xStar r (some s)
-  | 0, s => by
-    rw [saltedVrfPostLoop, saltedVrfPostLoop]
-    rfl
-  | r + 1, s => by
-    rw [saltedVrfPostLoop, saltedVrfPostLoop]
-    refine congrArg₂ (· >>= ·) rfl (funext fun act => ?_)
-    cases act <;> simp only [post_toVrfKey g hashIn keyGen B k a xStar r]
-
-private theorem track_toVrfKey [Fintype Out] [Nonempty Out] (g : G) (hashIn : Salt → X → G)
-    (keyGen : ProbComp F) (B : SaltedVOPRFOnline Salt X G Out State) (k : F) (isReal : Bool)
-    (a : Salt) :
-    ∀ (r : ℕ) (log : List (X × G)) (s : (State × F × G) × ((Out × Unit) ⊕ Out)),
-      saltedVrfTrackLoop (saltedVoprfVrfSpec X G) isReal a () (toVrfKey g hashIn B k) r log
-          (some s) =
-        saltedVrfTrackLoop (saltedVoprfVrfSpec X G) isReal a ()
-          (saltedVoprfToVrf g hashIn keyGen B) r log (some s)
-  | 0, log, s => by
-    rw [saltedVrfTrackLoop, saltedVrfTrackLoop]
-    refine congrArg₂ (· >>= ·) rfl (funext fun act => ?_)
-    cases act <;> simp only [post_toVrfKey g hashIn keyGen B k a]
-  | r + 1, log, s => by
-    rw [saltedVrfTrackLoop, saltedVrfTrackLoop]
-    refine congrArg₂ (· >>= ·) rfl (funext fun act => ?_)
-    cases act <;>
-      simp only [post_toVrfKey g hashIn keyGen B k a, track_toVrfKey g hashIn keyGen B k isReal a r]
-
-private theorem post_eq (g : G) (hashIn : Salt → X → G) (B : SaltedVOPRFOnline Salt X G Out State)
-    (k : F) (a : Salt) (xStar : X) :
+private theorem post_eq (g : G) (hashIn : Salt → X → G) (keyGen : ProbComp F)
+    (B : SaltedVOPRFOnline Salt X G Out State) (k : F) (a : Salt) (xStar : X) :
     ∀ (r : ℕ) (p : State × ((Out × G) ⊕ Out)),
-      saltedVrfPostLoop (saltedVoprfVrfSpec X G) a () (toVrfKey g hashIn B k)
+      saltedVrfPostLoop (saltedVoprfVrfSpec X G) a () (saltedVoprfToVrf g hashIn keyGen B)
           (xStar, k • hashIn a xStar) r (some (liftState k p)) =
         saltedVoprfPostLoop g hashIn a k B xStar r (some p)
   | 0, p => by
-    rw [saltedVrfPostLoop, saltedVoprfPostLoop, ← Option.map_some, toVrfKey_apply, bind_map_left]
-    exact congrArg (_ >>= ·) (funext fun act => by cases act <;> rfl)
+    rw [saltedVrfPostLoop, saltedVoprfPostLoop, toVrf_some, bind_map_left]
+    exact congrArg (_ >>= ·) (funext fun act => by
+      cases act with
+      | guess _ => rfl
+      | challenge _ _ => rfl
+      | eval _ _ => rfl)
   | r + 1, p => by
-    rw [saltedVrfPostLoop, saltedVoprfPostLoop, ← Option.map_some, toVrfKey_apply, bind_map_left]
+    rw [saltedVrfPostLoop, saltedVoprfPostLoop, toVrf_some, bind_map_left]
     refine congrArg (_ >>= ·) (funext fun act => ?_)
     cases act with
     | guess b => rfl
@@ -190,60 +158,69 @@ private theorem post_eq (g : G) (hashIn : Salt → X → G) (B : SaltedVOPRFOnli
           fun h => hx (congrArg Prod.fst h)
         simp only [saltedVoprfLiftAction, hne, hx, ↓reduceIte]
         exact congrArg (_ >>= ·) (funext fun y =>
-          post_eq g hashIn B k a xStar r (st', .inl (y, k • hashIn a x)))
+          post_eq g hashIn keyGen B k a xStar r (st', .inl (y, k • hashIn a x)))
+
+private theorem chal_eq [Fintype Out] [Nonempty Out] (g : G) (hashIn : Salt → X → G)
+    (keyGen : ProbComp F) (B : SaltedVOPRFOnline Salt X G Out State) (k : F) (isReal : Bool)
+    (a : Salt) (m : ℕ) (log : List X) (x : X) (st' : State) :
+    ((if (x, k • hashIn a x) ∈ log.map (fun x => (x, k • hashIn a x)) then pure (false, none)
+      else do
+        let yStar ←
+          if isReal then ProbOracleComp.query (a, (), (x, k • hashIn a x), ())
+          else ProbOracleComp.sample ($ᵗ Out)
+        let b ← saltedVrfPostLoop (saltedVoprfVrfSpec X G) a ()
+          (saltedVoprfToVrf g hashIn keyGen B) (x, k • hashIn a x) m
+          (some ((st', k, 0), .inr yStar))
+        pure (b, some (x, k • hashIn a x))) :
+      ProbOracleComp (fun _ : SaltedVOPRFDomain Salt X G => Out) (Bool × Option (X × G))) =
+    mapChal hashIn a k <$> (if x ∈ log then pure (false, none)
+      else do
+        let yStar ←
+          if isReal then ProbOracleComp.query (a, (), (x, k • hashIn a x), ())
+          else ProbOracleComp.sample ($ᵗ Out)
+        let b ← saltedVoprfPostLoop g hashIn a k B x m (some (st', .inr yStar))
+        pure (b, some x)) := by
+  have hm : (x, k • hashIn a x) ∈ log.map (fun x => (x, k • hashIn a x)) ↔ x ∈ log := by simp
+  by_cases hx : x ∈ log
+  · simp [hm, hx, mapChal]
+  · simp only [hm, hx, ↓reduceIte]
+    have hpost (yStar : Out) :
+        (saltedVrfPostLoop (saltedVoprfVrfSpec X G) a () (saltedVoprfToVrf g hashIn keyGen B)
+            (x, k • hashIn a x) m (some ((st', k, 0), .inr yStar)) >>= fun b =>
+            pure (b, some (x, k • hashIn a x))) =
+          mapChal hashIn a k <$>
+            (saltedVoprfPostLoop g hashIn a k B x m (some (st', .inr yStar)) >>= fun b =>
+              pure (b, some x)) := by
+      rw [map_bind, ← post_eq g hashIn keyGen B k a x m (st', .inr yStar)]
+      exact congrArg (_ >>= ·) (funext fun b => by simp [mapChal])
+    cases isReal with
+    | false => simp only [Bool.false_eq_true, ↓reduceIte, map_bind, hpost]
+    | true => simp only [↓reduceIte, map_bind, hpost]
 
 private theorem track_eq [Fintype Out] [Nonempty Out] (g : G) (hashIn : Salt → X → G)
-    (B : SaltedVOPRFOnline Salt X G Out State) (k : F) (isReal : Bool) (a : Salt) :
-    ∀ (r : ℕ) (log : List X) (st : Option (State × ((Out × G) ⊕ Out))),
-      saltedVrfTrackLoop (saltedVoprfVrfSpec X G) isReal a () (toVrfKey g hashIn B k) r
-          (log.map fun x => (x, k • hashIn a x)) (st.map (liftState k)) =
-        mapChal hashIn a k <$> saltedVoprfTrackLoop g hashIn isReal a k B r log st
-  | r, log, st => by
-    have hchal (m : ℕ) (x : X) (st' : State) :
-        ((if (x, k • hashIn a x) ∈ log.map (fun x => (x, k • hashIn a x)) then pure (false, none)
-          else do
-            let yStar ←
-              if isReal then ProbOracleComp.query (a, (), (x, k • hashIn a x), ())
-              else ProbOracleComp.sample ($ᵗ Out)
-            let b ← saltedVrfPostLoop (saltedVoprfVrfSpec X G) a () (toVrfKey g hashIn B k)
-              (x, k • hashIn a x) m (some ((st', k, 0), .inr yStar))
-            pure (b, some (x, k • hashIn a x))) :
-          ProbOracleComp (fun _ : SaltedVOPRFDomain Salt X G => Out) (Bool × Option (X × G))) =
-        mapChal hashIn a k <$> (if x ∈ log then pure (false, none)
-          else do
-            let yStar ←
-              if isReal then ProbOracleComp.query (a, (), (x, k • hashIn a x), ())
-              else ProbOracleComp.sample ($ᵗ Out)
-            let b ← saltedVoprfPostLoop g hashIn a k B x m (some (st', .inr yStar))
-            pure (b, some x)) := by
-      have hm : (x, k • hashIn a x) ∈ log.map (fun x => (x, k • hashIn a x)) ↔ x ∈ log := by
-        simp
-      by_cases hx : x ∈ log
-      · simp [hm, hx, mapChal]
-      · simp only [hm, hx, ↓reduceIte]
-        cases isReal <;>
-        · simp only [Bool.false_eq_true, ↓reduceIte, map_bind]
-          refine congrArg₂ (· >>= ·) rfl (funext fun yStar => ?_)
-          rw [← post_eq g hashIn B k a x m (st', .inr yStar)]
-          exact congrArg₂ (· >>= ·) rfl (funext fun b => by simp [mapChal])
-    cases r with
-    | zero =>
-      rw [saltedVrfTrackLoop, saltedVoprfTrackLoop, toVrfKey_apply, bind_map_left, map_bind]
-      refine congrArg (_ >>= ·) (funext fun act => ?_)
-      cases act with
-      | guess b => simp [saltedVoprfLiftAction, mapChal]
-      | eval _ _ => simp [saltedVoprfLiftAction, mapChal]
-      | challenge x st' => exact hchal 0 x st'
-    | succ r' =>
-      rw [saltedVrfTrackLoop, saltedVoprfTrackLoop, toVrfKey_apply, bind_map_left, map_bind]
-      refine congrArg (_ >>= ·) (funext fun act => ?_)
-      cases act with
-      | guess b => simp [saltedVoprfLiftAction, mapChal]
-      | challenge x st' => exact hchal (r' + 1) x st'
-      | eval x st' =>
-        rw [map_bind]
-        exact congrArg (_ >>= ·) (funext fun y =>
-          track_eq g hashIn B k isReal a r' (x :: log) (some (st', .inl (y, k • hashIn a x))))
+    (keyGen : ProbComp F) (B : SaltedVOPRFOnline Salt X G Out State) (k : F) (isReal : Bool)
+    (a : Salt) :
+    ∀ (r : ℕ) (log : List X) (p : State × ((Out × G) ⊕ Out)),
+      saltedVrfTrackLoop (saltedVoprfVrfSpec X G) isReal a () (saltedVoprfToVrf g hashIn keyGen B) r
+          (log.map fun x => (x, k • hashIn a x)) (some (liftState k p)) =
+        mapChal hashIn a k <$> saltedVoprfTrackLoop g hashIn isReal a k B r log (some p)
+  | 0, log, p => by
+    rw [saltedVrfTrackLoop, saltedVoprfTrackLoop, toVrf_some, bind_map_left, map_bind]
+    refine congrArg (_ >>= ·) (funext fun act => ?_)
+    cases act with
+    | guess b => simp [saltedVoprfLiftAction, mapChal]
+    | eval _ _ => simp [saltedVoprfLiftAction, mapChal]
+    | challenge x st' => exact chal_eq g hashIn keyGen B k isReal a 0 log x st'
+  | r' + 1, log, p => by
+    rw [saltedVrfTrackLoop, saltedVoprfTrackLoop, toVrf_some, bind_map_left, map_bind]
+    refine congrArg (_ >>= ·) (funext fun act => ?_)
+    cases act with
+    | guess b => simp [saltedVoprfLiftAction, mapChal]
+    | challenge x st' => exact chal_eq g hashIn keyGen B k isReal a (r' + 1) log x st'
+    | eval x st' =>
+      rw [map_bind]
+      exact congrArg (_ >>= ·) (funext fun y =>
+        track_eq g hashIn keyGen B k isReal a r' (x :: log) (st', .inl (y, k • hashIn a x)))
 
 private theorem track_none_eq [Fintype Out] [Nonempty Out] (g : G) (hashIn : Salt → X → G)
     (keyGen : ProbComp F) (B : SaltedVOPRFOnline Salt X G Out State) (isReal : Bool) (a : Salt)
@@ -252,16 +229,28 @@ private theorem track_none_eq [Fintype Out] [Nonempty Out] (g : G) (hashIn : Sal
         [] none =
       ProbOracleComp.sample keyGen >>= fun k =>
         mapChal hashIn a k <$> saltedVoprfTrackLoop g hashIn isReal a k B r [] none := by
-  have h (k : F) := track_eq g hashIn B k isReal a r [] none
-  simp only [List.map_nil, Option.map_none] at h
-  simp only [← h]
-  cases r <;>
-  · rw [saltedVrfTrackLoop]
-    refine (bind_assoc _ _ _).trans (congrArg (_ >>= ·) (funext fun k => ?_))
+  cases r with
+  | zero =>
     rw [saltedVrfTrackLoop]
-    refine congrArg₂ (· >>= ·) rfl (funext fun act => ?_)
-    cases act <;>
-      simp only [track_toVrfKey g hashIn keyGen B k isReal a, post_toVrfKey g hashIn keyGen B k a]
+    refine (bind_assoc _ _ _).trans (congrArg (_ >>= ·) (funext fun k => ?_))
+    rw [saltedVoprfTrackLoop, bind_map_left, map_bind]
+    refine congrArg (_ >>= ·) (funext fun act => ?_)
+    cases act with
+    | guess b => simp [saltedVoprfLiftAction, mapChal]
+    | eval _ _ => simp [saltedVoprfLiftAction, mapChal]
+    | challenge x st' => exact chal_eq g hashIn keyGen B k isReal a 0 [] x st'
+  | succ r' =>
+    rw [saltedVrfTrackLoop]
+    refine (bind_assoc _ _ _).trans (congrArg (_ >>= ·) (funext fun k => ?_))
+    rw [saltedVoprfTrackLoop, bind_map_left, map_bind]
+    refine congrArg (_ >>= ·) (funext fun act => ?_)
+    cases act with
+    | guess b => simp [saltedVoprfLiftAction, mapChal]
+    | challenge x st' => exact chal_eq g hashIn keyGen B k isReal a (r' + 1) [] x st'
+    | eval x st' =>
+      rw [map_bind]
+      exact congrArg (_ >>= ·) (funext fun y =>
+        track_eq g hashIn keyGen B k isReal a r' [x] (st', .inl (y, k • hashIn a x)))
 
 variable [Fintype Salt] [Nonempty Salt] [Fintype Out] [Nonempty Out]
 
@@ -299,7 +288,9 @@ public theorem saltedVrfHitExperiment_toVrf [DecidableEq Salt] (g : G) (hashIn :
     bind_map_left]
   refine congrArg (_ >>= ·) (funext fun k => congrArg (_ >>= ·) (funext fun z => ?_))
   obtain ⟨⟨b, chal⟩, log⟩ := z
-  cases chal <;> rfl
+  cases chal with
+  | none => rfl
+  | some _ => rfl
 
 end Reduction
 

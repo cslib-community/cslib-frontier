@@ -22,9 +22,9 @@ adversaries via `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le` (total exp
 `(q + 2) * T + (q + 1)`), proving:
 
 * `airom_saltedVoprf_le`: the concrete bound
-  `P / |Salt| + ε + 2 * log 2 * (S + slack) * ((q + 2) * T + (q + 1)) / P + 2 ^ (-slack)` for every
-  `1 ≤ P` and `0 < slack`, where `ε` bounds the `BF-ROM` output-hitting probability of the same
-  adversary's online stage against every `P`-bit-fixing oracle and advice string.
+  `P / |Salt| + eps + 2 * log 2 * (S + slack) * ((q + 2) * T + (q + 1)) / P + 2 ^ (-slack)` for
+  every `1 <= P` and `0 < slack`, where `eps` bounds the `BF-ROM` output-hitting probability of the
+  same adversary's online stage against every `P`-bit-fixing oracle and advice string.
 * `airom_saltedVoprf_le_of_zero_advice`: the junk-free pure random-oracle bound (no `P`, no
   `slack`) for `S = 0`: the advantage is at most the output-hitting probability.
 * `negligible_airom_saltedVoprf`: an asymptotic `Negligible` lift over the polynomial-factor
@@ -55,10 +55,10 @@ variable {Salt X F G Out State : Type} [Field F] [AddCommGroup G] [Module F G]
   [Fintype G] [DecidableEq G] [Fintype Out] [Nonempty Out]
 
 /-- **AI-ROM Salted VOPRF Adaptive Pseudorandomness Bound.** For every `(S, T)`-`AI-ROM`
-adversary with `q` adaptive pre- and post-challenge evaluation queries, every `1 ≤ P`, and every
-`0 < slack`, if the online stage has `BF-ROM` output-hitting probability at most `ε` against every
+adversary with `q` adaptive pre- and post-challenge evaluation queries, every `1 <= P`, and every
+`0 < slack`, if the online stage has `BF-ROM` output-hitting probability at most `eps` against every
 `P`-bit-fixing oracle and advice string, then the advantage is at most
-`P / |Salt| + ε + 2 * log 2 * (S + slack) * ((q + 2) * T + (q + 1)) / P + 2 ^ (-slack)`. -/
+`P / |Salt| + eps + 2 * log 2 * (S + slack) * ((q + 2) * T + (q + 1)) / P + 2 ^ (-slack)`. -/
 public theorem airom_saltedVoprf_le {S q T P : ℕ} (g : G) (hashIn : Salt → X → G)
     (keyGen : ProbComp F) (A : SaltedVOPRFAdversary Salt X G Out State S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -109,7 +109,7 @@ variable {Salt X F G Out State : ℕ → Type} {S q T : ℕ → ℕ}
 
 /-- **Asymptotic `AI-ROM` Salted VOPRF Adaptive Pseudorandomness.** If `q` and `T` are
 polynomially bounded, `S / |Salt|` is negligible, the adversary is eventually `T`-query bounded,
-and for every `d` the output-hitting probability is eventually at most a negligible `ε d` against
+and for every `d` the output-hitting probability is eventually at most a negligible `eps d` against
 every bit-fixing oracle with
 `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1))` fixed points, then the
 advantage is negligible. -/

@@ -24,13 +24,13 @@ import Mathlib.Tactic.NormNum.Prime
 
 This module proves that salting the DLEQ challenge oracle is necessary against preprocessing: when
 `Salt = Unit`, the zero-RO-query preprocessing forger `unsaltedDleqAdversary` stores a response
-`s` with `H_dleq ((), (pk, M, Z, s • g, s • M)) = 0` for a fixed false statement `(pk, M, Z)` and
+`s` with `H_dleq ((), (pk, M, Z, s * g, s * M)) = 0` for a fixed false statement `(pk, M, Z)` and
 outputs the challenge-`0` proof `(0, s)`; it succeeds with probability exactly
-`1 - (1 - 1 / |F|) ^ |F| ≥ 3 / 5` (`succProbability_unsaltedDleqAdversary_eq`).
+`1 - (1 - 1 / |F|) ^ |F| >= 3 / 5` (`succProbability_unsaltedDleqAdversary_eq`).
 
-On `F = G = ZMod 31`, `g = 1`, `S = 5`, the unsalted forger wins with probability `≥ 1 / 2`, whereas
-every `(5, 1)`-`AI-ROM` malicious prover against the salted proof with `Salt = BitString 20` wins
-with probability `< 1 / 4`, unconditionally (`salted_vs_unsalted_dleq_separation`).
+On `F = G = ZMod 31`, `g = 1`, `S = 5`, the unsalted forger wins with probability `>= 1 / 2`,
+whereas every `(5, 1)`-`AI-ROM` malicious prover against the salted proof with `Salt = BitString 20`
+wins with probability `< 1 / 4`, unconditionally (`salted_vs_unsalted_dleq_separation`).
 
 Closed non-vacuity examples instantiate the pseudorandomness bounds at `T = 0` and `T = 1`.
 
@@ -57,13 +57,13 @@ section UnsaltedDLEQ
 
 variable {F G : Type} [Field F] [Fintype F] [DecidableEq F] [AddCommGroup G] [Module F G]
 
-/-- Unsalted verification point `((), (pk, M, Z, s • g, s • M))` of the challenge-`0` forgery
+/-- Unsalted verification point `((), (pk, M, Z, s * g, s * M))` of the challenge-`0` forgery
 `(pk, M, Z, 0, s)`. -/
 @[expose] public def unsaltedDleqPoint (g pk M Z : G) (s : F) : DleqDomain Unit G :=
   ((), pk, M, Z, s • g, s • M)
 
 /-- Zero-RO-query preprocessing forger against the unsalted (`Salt = Unit`) DLEQ proof: offline it
-stores (via `emb`) a response `s` with `H ((), (pk, M, Z, s • g, s • M)) = 0` if one exists;
+stores (via `emb`) a response `s` with `H ((), (pk, M, Z, s * g, s * M)) = 0` if one exists;
 online it outputs the challenge-`0` proof `(pk, M, Z, 0, s)`. -/
 @[expose] public noncomputable def unsaltedDleqAdversary {S : ℕ}
     (emb : F ↪ BitString S) (g pk M Z : G) :
@@ -125,7 +125,7 @@ public instance fact_prime_thirtyOne : Fact (Nat.Prime 31) :=
 /-- **Salted vs. unsalted DLEQ soundness separation.** On `F = G = ZMod 31`, generator `g = 1`, and
 the false statement `(1, 1, 0)` with `S = 5` advice bits:
 1. On `Salt = Unit`, the zero-RO-query forger `unsaltedDleqAdversary` wins with probability
-   `≥ 1 / 2`.
+   `>= 1 / 2`.
 2. On `Salt = BitString 20`, every `(5, 1)`-`AI-ROM` malicious prover (hence also every
    `(5, 0)`-prover) wins with probability `< 1 / 4`, unconditionally. -/
 public theorem salted_vs_unsalted_dleq_separation :
@@ -201,7 +201,7 @@ private theorem succProb_probe_hit_eq_zero {Salt : Type} [Fintype Salt] [Nonempt
       fun _ _ => by simp [ProbComp.eval_pure]).trans (PMF.bind_const _ _)
   simp [hgame, Game.succProbability]
 
-/-- Non-vacuity check 1: boundary `P = 0`, `q = 0`, `T = 0`, `Salt = Unit` (`Adv ≤ 0`). -/
+/-- Non-vacuity check 1: boundary `P = 0`, `q = 0`, `T = 0`, `Salt = Unit` (`Adv <= 0`). -/
 private example :
     let O : BitFixingOracle (SaltedVOPRFDomain Unit Bool (ZMod 2)) Bool 0 :=
       { fixed := ∅, card_le := le_rfl, vals := fun _ => false }

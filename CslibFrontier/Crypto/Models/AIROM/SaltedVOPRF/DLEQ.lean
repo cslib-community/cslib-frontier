@@ -19,17 +19,17 @@ import Mathlib.Tactic.Positivity
 # Concrete and Asymptotic Soundness of the Salted DLEQ Proof in `BF-ROM` and `AI-ROM`
 
 This module proves that a malicious VOPRF server cannot produce a verifying salted Chaum-Pedersen
-DLEQ proof for a false statement `(pk, M, Z)` (in particular for `Z ≠ k • M` when `pk = k • g`,
+DLEQ proof for a false statement `(pk, M, Z)` (in particular for `Z != k * M` when `pk = k * g`,
 see `not_dleqRel_smul_iff`):
 
 * `bfrom_dleqSound_le`: every `T`-query prover against a `P`-bit-fixing oracle succeeds with
   probability at most `P / |Salt| + (T + 1) / |F|`. A fixed point can only help on a salt it
-  covers (probability `≤ P / |Salt|` over the uniform salt); on an unfixed salt slice every
+  covers (probability `<= P / |Salt|` over the uniform salt); on an unfixed salt slice every
   random-oracle answer is fresh, and by DLEQ special soundness (`dleq_challenge_unique`) each
   queried point has at most one valid challenge, which a fresh uniform answer hits with
   probability `1 / |F|` (`T` adversary queries plus the final verification query).
-* `airom_dleqSound_le` (for `1 ≤ P`, `0 < slack`) and `airom_dleqSound_le_two` (in the regime
-  `(S + slack) * (T + 1) ≤ P`): `(S, T)`-`AI-ROM` bounds via bit-fixing presampling.
+* `airom_dleqSound_le` (for `1 <= P`, `0 < slack`) and `airom_dleqSound_le_two` (in the regime
+  `(S + slack) * (T + 1) <= P`): `(S, T)`-`AI-ROM` bounds via bit-fixing presampling.
 * `airom_dleqSound_le_of_zero_advice`: the junk-free pure random-oracle bound `(T + 1) / |F|` for
   `S = 0`.
 * `negligible_dleqSound`: negligible soundness error whenever `T` is polynomially bounded and
@@ -59,7 +59,9 @@ private theorem prob_run_pure_le {D R : Type} (b : Bool) (p : Prop) [Decidable p
         ProbOracleComp (fun _ : D => R) Bool).run fun x => pure (H x)] := by
   by_cases hp : p
   · simp only [hp, ↓reduceIte]
-    cases b <;> simp
+    cases b with
+    | false => simp
+    | true => simp
   · have hf : b = false := Bool.eq_false_iff.mpr fun h => hp (hb h)
     simp [hp, hf]
 
@@ -109,7 +111,7 @@ private theorem cylinderAcc_check_le [Nonempty R] {P : ℕ} (O : BitFixingOracle
 accepting only on a reply `r` with `hit (pt out) r`, where every point has at most one hitting
 reply and fixed points never hit, then on every hit-free cylinder `J` disjoint from the fixed set
 the acceptance mass is at most `((n + 1) / |R|) / |R| ^ |J|`. -/
-private theorem cylinderAcc_finalHit_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P)
+public theorem cylinderAcc_finalHit_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P)
     (hit : D → R → Prop) (huniq : ∀ d r₁ r₂, hit d r₁ → hit d r₂ → r₁ = r₂)
     (hfix : ∀ d ∈ O.fixed, ∀ r, ¬ hit d r)
     (pt : α → D) (acc : α → R → Bool) (hacc : ∀ out r, acc out r = true → hit (pt out) r)
@@ -133,11 +135,7 @@ private theorem cylinderAcc_finalHit_le [Nonempty R] {P : ℕ} (O : BitFixingOra
     cases q with
     | inl m =>
       simp only [Sum.elim_inl, add_zero]
-      rw [cylinderAcc_query_inl]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c J hJI z hz)
-        (by positivity)).trans_eq (by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-            inv_mul_cancel₀ (by positivity), one_mul])
+      exact cylinderAcc_query_inl_le O.toPMF J z m _ fun c => ih c J hJI z hz
     | inr d =>
       simp only [Sum.elim_inr]
       have hmono : (((n + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
@@ -271,7 +269,7 @@ section DLEQAIROM
 variable {Salt F G : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Field F] [Fintype F] [DecidableEq F] [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
 
-/-- **AI-ROM DLEQ Soundness.** For every `(S, T)`-`AI-ROM` malicious prover, every `1 ≤ P`, and
+/-- **AI-ROM DLEQ Soundness.** For every `(S, T)`-`AI-ROM` malicious prover, every `1 <= P`, and
 every `0 < slack`, the soundness error is at most
 `exp (log 2 * (S + slack) * (T + 1) / P) * (P / |Salt| + (T + 1) / |F|) + 2 ^ (-slack)`. -/
 public theorem airom_dleqSound_le {S T P : ℕ} (g : G)
@@ -285,7 +283,7 @@ public theorem airom_dleqSound_le {S T P : ℕ} (g : G)
     (fun _ hB => isQueryBounded_dleqSoundExperiment g hB) A hA hP hslack fun O σ => by
       simpa only [Game.coe_succProbability] using bfrom_dleqSound_le O g (hA.online_bounded σ)
 
-/-- **AI-ROM DLEQ Soundness (factor-`2` regime).** Whenever `(S + slack) * (T + 1) ≤ P`, the
+/-- **AI-ROM DLEQ Soundness (factor-`2` regime).** Whenever `(S + slack) * (T + 1) <= P`, the
 soundness error is at most `2 * (P / |Salt| + (T + 1) / |F|) + 2 ^ (-slack)`. -/
 public theorem airom_dleqSound_le_two {S T P : ℕ} (g : G)
     (A : AIROMAdversary (DleqDomain Salt G) F S Salt (DleqForgery F G))

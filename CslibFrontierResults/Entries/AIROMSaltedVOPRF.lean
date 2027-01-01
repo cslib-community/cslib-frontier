@@ -38,8 +38,9 @@ register_result "airom-salted-voprf-protocol" where
     N = r^-1 * Z and finalizes H_out(a, (x, N)). H_in is an arbitrary public function. \
     saltedVoprf_finalize_eq_eval is exact correctness for every r; \
     eval_saltedVoprfBlindSample_eq is perfect blindness (the blinded element has the same \
-    distribution for all inputs) assuming every element of G is a multiple of g and H_in never \
-    returns 0; dleqVerify_prove is completeness for every oracle, salt, and nonce; and \
+    distribution for x1 and x2) assuming every element of G is a multiple of g and H_in(a, x1) \
+    and H_in(a, x2) are nonzero; dleqVerify_prove is completeness for every oracle, salt, and \
+    nonce; and \
     dleq_challenge_unique is special soundness (a false statement admits at most one valid \
     challenge per commitment), with not_dleqRel_smul_iff identifying falsity with Z != k * M \
     for g != 0."
