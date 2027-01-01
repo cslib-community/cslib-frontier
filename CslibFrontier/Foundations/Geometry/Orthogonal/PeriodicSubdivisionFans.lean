@@ -437,27 +437,19 @@ theorem bendSubdivisionRasterCore_x_bounds {D : PeriodicDrawing G} (hD : D.IsPla
   rw [bendSubdivisionLiftedAnchor_x hD hG hd k, bendSubdivisionLiftedAnchor_x hD hG hd k] at hx
   exact hx
 
-private theorem bendSubdivisionRasterAnchors_columns {D : PeriodicDrawing G}
+private theorem bendSubdivisionRasterAnchors_columnGap {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
     {k m : ℕ} (hk : 12 ≤ k) (hm : 0 < m) {e : D.bendSubdivisionGraph.EdgeCopy}
     (hx : (D.bendSubdivisionDrawing.liftPoint e.source).1 ≠
       (D.bendSubdivisionDrawing.liftPoint e.target).1) :
-    let a := D.bendSubdivisionDrawing.liftPoint e.source
-    let b := D.bendSubdivisionDrawing.liftPoint e.target
     let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
     let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
-    (A.1 + 2 ≤ B.1 ∧ A.1 = (m : ℤ) * ((k : ℤ) * a.1 + 5) ∧
-      B.1 = (m : ℤ) * ((k : ℤ) * b.1 - 5)) ∨
-    (B.1 + 2 ≤ A.1 ∧ B.1 = (m : ℤ) * ((k : ℤ) * b.1 + 5) ∧
-      A.1 = (m : ℤ) * ((k : ℤ) * a.1 - 5)) := by
+    2 ≤ |B.1 - A.1| := by
   let a := D.bendSubdivisionDrawing.liftPoint e.source
   let b := D.bendSubdivisionDrawing.liftPoint e.target
   let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
   let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
-  change (A.1 + 2 ≤ B.1 ∧ A.1 = (m : ℤ) * ((k : ℤ) * a.1 + 5) ∧
-      B.1 = (m : ℤ) * ((k : ℤ) * b.1 - 5)) ∨
-    (B.1 + 2 ≤ A.1 ∧ B.1 = (m : ℤ) * ((k : ℤ) * b.1 + 5) ∧
-      A.1 = (m : ℤ) * ((k : ℤ) * a.1 - 5))
+  change 2 ≤ |B.1 - A.1|
   have ha : A.1 = (m : ℤ) * ((k : ℤ) * a.1 + 5 * (b.1 - a.1).sign) := by
     change (m : ℤ) * (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩).1 = _
     rw [bendSubdivisionLiftedAnchor_x hD hG hd k]
@@ -483,14 +475,13 @@ private theorem bendSubdivisionRasterAnchors_columns {D : PeriodicDrawing G}
     have h₂ := Int.sign_eq_neg_one_of_neg (sub_neg.mpr hab)
     have hgap : 2 ≤ B.1 - A.1 := by
       simpa only [ha, hb, h₁, h₂, mul_one, mul_neg, ← sub_eq_add_neg] using hwidth hab
-    exact Or.inl ⟨by omega, by simp only [ha, h₁, mul_one],
-      by rw [hb, h₂, mul_neg, mul_one, sub_eq_add_neg]⟩
+    exact hgap.trans (le_abs_self _)
   · have h₁ := Int.sign_eq_one_of_pos (sub_pos.mpr hba)
     have h₂ := Int.sign_eq_neg_one_of_neg (sub_neg.mpr hba)
     have hgap : 2 ≤ A.1 - B.1 := by
       simpa only [ha, hb, h₁, h₂, mul_one, mul_neg, ← sub_eq_add_neg] using hwidth hba
-    exact Or.inr ⟨by omega, by simp only [hb, h₁, mul_one],
-      by rw [ha, h₂, mul_neg, mul_one, sub_eq_add_neg]⟩
+    rw [abs_sub_comm]
+    exact hgap.trans (le_abs_self _)
 
 private theorem bendSubdivisionRasterCore_support_zero {D : PeriodicDrawing G}
     (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k : ℕ)
@@ -516,15 +507,8 @@ theorem bendSubdivisionRasterCore_horizontal_interior {D : PeriodicDrawing G}
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · exact Or.inr (Or.inl (by simpa only [zero_smul] using
       bendSubdivisionRasterCore_support_zero hG hd k hp))
-  let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
-  let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
-  apply rasterSegmentWithHorizontalEnds_interior (a := A) (b := B) _ hp
-  rcases bendSubdivisionRasterAnchors_columns hD hG hd hk hm hx with ⟨h, _, _⟩ | ⟨h, _, _⟩
-  · change A.1 + 2 ≤ B.1 at h
-    exact (show 2 ≤ B.1 - A.1 by omega).trans (le_abs_self _)
-  · rw [abs_sub_comm]
-    change B.1 + 2 ≤ A.1 at h
-    exact (show 2 ≤ A.1 - B.1 by omega).trans (le_abs_self _)
+  exact rasterSegmentWithHorizontalEnds_interior
+    (bendSubdivisionRasterAnchors_columnGap hD hG hd hk hm hx) hp
 
 private theorem bendSubdivisionRasterAnchor_vertical {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
@@ -665,11 +649,11 @@ theorem bendSubdivisionRasterCore_contactFan {D : PeriodicDrawing G}
     have he := (eq_signedAnchor_of_band hx (r := 5) (by omega) hband hcols).trans ha.symm
     have hk₀ : 12 ≤ k := by omega
     have hgap₀ : (anchor false).1 ≠ (anchor true).1 := by
-      rcases bendSubdivisionRasterAnchors_columns hD hG hd hk₀ hm hx₀ with ⟨hh, _, _⟩ | ⟨hh, _, _⟩
-      · change (anchor false).1 + 2 ≤ (anchor true).1 at hh
-        omega
-      · change (anchor true).1 + 2 ≤ (anchor false).1 at hh
-        omega
+      have h := bendSubdivisionRasterAnchors_columnGap hD hG hd hk₀ hm hx₀
+      change 2 ≤ |(anchor true).1 - (anchor false).1| at h
+      intro hEq
+      rw [hEq, sub_self, abs_zero] at h
+      omega
     have hgap : A.1 ≠ B.1 := by cases target <;> first | exact hgap₀ | exact Ne.symm hgap₀
     have hi : p.1 ∈ Set.uIoo (A.1 : ℝ) (B.1 : ℝ) ∨ p = realPoint A ∨ p = realPoint B := by
       have h : p.1 ∈ Set.uIoo ((anchor false).1 : ℝ) ((anchor true).1 : ℝ) ∨

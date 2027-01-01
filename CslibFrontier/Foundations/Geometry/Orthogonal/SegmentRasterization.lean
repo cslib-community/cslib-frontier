@@ -445,6 +445,23 @@ private theorem support_rasterSegmentWithHorizontalEnds {a b : Point} (h : 2 ≤
   rw [support_join (ht.trans hl) (r := [b - step, b]) rfl, hs]
   simp only [support_pair, r, step]
 
+private theorem horizontalEnds_inner_columns {a b : Point} (h : 2 ≤ |b.1 - a.1|) :
+    let step : Point := ((b.1 - a.1).sign, 0)
+    Set.uIcc ((a + step).1 : ℝ) ((b - step).1 : ℝ) ⊆ Set.uIoo (a.1 : ℝ) (b.1 : ℝ) := by
+  dsimp only
+  intro x hx
+  rcases horizontalEnds_step h with ⟨hd, hs⟩ | ⟨hd, hs⟩
+  · have hd : (a.1 : ℝ) + 2 ≤ b.1 := by exact_mod_cast (show a.1 + 2 ≤ b.1 by omega)
+    rw [Set.uIoo_of_le (by linarith only [hd])]
+    simp only [Prod.fst_add, Prod.fst_sub, hs, Int.cast_add, Int.cast_sub, Int.cast_one,
+      Set.mem_uIcc] at hx
+    grind
+  · have hd : (b.1 : ℝ) + 2 ≤ a.1 := by exact_mod_cast (show b.1 + 2 ≤ a.1 by omega)
+    rw [Set.uIoo_of_ge (by linarith only [hd])]
+    simp only [Prod.fst_add, Prod.fst_sub, hs, Int.cast_add, Int.cast_sub, Int.cast_neg,
+      Int.cast_one, Set.mem_uIcc] at hx
+    grind
+
 /-- If the endpoint columns are at least two units apart, all points other than the
 endpoints have horizontal coordinate strictly between the endpoint columns. -/
 theorem rasterSegmentWithHorizontalEnds_interior {a b : Point} (h : 2 ≤ |b.1 - a.1|)
@@ -459,28 +476,28 @@ theorem rasterSegmentWithHorizontalEnds_interior {a b : Point} (h : 2 ≤ |b.1 -
   by_cases hb : p = realPoint b
   · exact Or.inr (Or.inr hb)
   left
-  have hx : (p.1 ∈ Set.uIcc (a.1 : ℝ) ((a + step).1 : ℝ) ∧ p.1 ≠ (a.1 : ℝ)) ∨
-      p.1 ∈ Set.uIcc ((a + step).1 : ℝ) ((b - step).1 : ℝ) ∨
-      (p.1 ∈ Set.uIcc ((b - step).1 : ℝ) (b.1 : ℝ) ∧ p.1 ≠ (b.1 : ℝ)) := by
-    rcases hp with (hs | hs) | hs
-    · simp only [segment, realPoint, Prod.snd_add, show step.2 = 0 from rfl, add_zero] at hs
-      obtain ⟨hy, hx⟩ := mem_horizontal.mp hs
-      exact Or.inl ⟨hx, fun he => ha (Prod.ext he hy)⟩
-    · exact Or.inr (Or.inl (rasterSegment_box hs).1)
-    · simp only [segment, realPoint, Prod.snd_sub, show step.2 = 0 from rfl, sub_zero] at hs
-      obtain ⟨hy, hx⟩ := mem_horizontal.mp hs
-      exact Or.inr (Or.inr ⟨hx, fun he => hb (Prod.ext he hy)⟩)
-  have hd : ((a.1 : ℝ) + 2 ≤ b.1 ∧ (step.1 : ℝ) = 1) ∨
-      ((b.1 : ℝ) + 2 ≤ a.1 ∧ (step.1 : ℝ) = -1) := by
-    rcases horizontalEnds_step h with ⟨hd, hs⟩ | ⟨hd, hs⟩
-    · exact Or.inl ⟨by exact_mod_cast (show a.1 + 2 ≤ b.1 by omega), by simp [step, hs]⟩
-    · exact Or.inr ⟨by exact_mod_cast (show b.1 + 2 ≤ a.1 by omega), by simp [step, hs]⟩
-  simp only [Prod.fst_add, Prod.fst_sub, Int.cast_add, Int.cast_sub, Set.mem_uIcc] at hx
-  rcases hd with ⟨hd, hs⟩ | ⟨hd, hs⟩
-  · rw [Set.uIoo_of_le (by linarith only [hd])]
-    grind
-  · rw [Set.uIoo_of_ge (by linarith only [hd])]
-    grind
+  have hends (hx : (p.1 ∈ Set.uIcc (a.1 : ℝ) ((a + step).1 : ℝ) ∧ p.1 ≠ (a.1 : ℝ)) ∨
+      (p.1 ∈ Set.uIcc ((b - step).1 : ℝ) (b.1 : ℝ) ∧ p.1 ≠ (b.1 : ℝ))) :
+      p.1 ∈ Set.uIoo (a.1 : ℝ) (b.1 : ℝ) := by
+    have hd : ((a.1 : ℝ) + 2 ≤ b.1 ∧ (step.1 : ℝ) = 1) ∨
+        ((b.1 : ℝ) + 2 ≤ a.1 ∧ (step.1 : ℝ) = -1) := by
+      rcases horizontalEnds_step h with ⟨hd, hs⟩ | ⟨hd, hs⟩
+      · exact Or.inl ⟨by exact_mod_cast (show a.1 + 2 ≤ b.1 by omega), by simp [step, hs]⟩
+      · exact Or.inr ⟨by exact_mod_cast (show b.1 + 2 ≤ a.1 by omega), by simp [step, hs]⟩
+    simp only [Prod.fst_add, Prod.fst_sub, Int.cast_add, Int.cast_sub, Set.mem_uIcc] at hx
+    rcases hd with ⟨hd, hs⟩ | ⟨hd, hs⟩
+    · rw [Set.uIoo_of_le (by linarith only [hd])]
+      grind
+    · rw [Set.uIoo_of_ge (by linarith only [hd])]
+      grind
+  rcases hp with (hs | hs) | hs
+  · simp only [segment, realPoint, Prod.snd_add, show step.2 = 0 from rfl, add_zero] at hs
+    obtain ⟨hy, hx⟩ := mem_horizontal.mp hs
+    exact hends (Or.inl ⟨hx, fun he => ha (Prod.ext he hy)⟩)
+  · exact horizontalEnds_inner_columns h (rasterSegment_box hs).1
+  · simp only [segment, realPoint, Prod.snd_sub, show step.2 = 0 from rfl, sub_zero] at hs
+    obtain ⟨hy, hx⟩ := mem_horizontal.mp hs
+    exact hends (Or.inr ⟨hx, fun he => hb (Prod.ext he hy)⟩)
 
 /-- Reserving the endpoint steps preserves simplicity of the continuous route. -/
 theorem rasterSegmentWithHorizontalEnds_simple (a b : Point) :
@@ -499,20 +516,9 @@ theorem rasterSegmentWithHorizontalEnds_simple (a b : Point) :
     rw [hfirst, List.cons_append, List.nodup_cons, List.nodup_append]
     have hmid {x : Point} (hx : x ∈ r) :
         (x.1 : ℝ) ∈ Set.uIoo (a.1 : ℝ) (b.1 : ℝ) := by
-      have hx : (x.1 : ℝ) ∈ Set.uIcc ((a + step).1 : ℝ) ((b - step).1 : ℝ) :=
+      exact horizontalEnds_inner_columns h
         (rasterSegment_box (a := a + step) (b := b - step) (p := realPoint x)
           (Or.inl ⟨x, hx, rfl⟩)).1
-      rcases horizontalEnds_step h with ⟨hd, hs⟩ | ⟨hd, hs⟩
-      · have hd : (a.1 : ℝ) + 2 ≤ b.1 := by exact_mod_cast (show a.1 + 2 ≤ b.1 by omega)
-        rw [Set.uIoo_of_le (by linarith only [hd])]
-        simp only [Prod.fst_add, Prod.fst_sub, step, hs, Int.cast_add, Int.cast_sub, Int.cast_one,
-          Set.mem_uIcc] at hx
-        grind
-      · have hd : (b.1 : ℝ) + 2 ≤ a.1 := by exact_mod_cast (show b.1 + 2 ≤ a.1 by omega)
-        rw [Set.uIoo_of_ge (by linarith only [hd])]
-        simp only [Prod.fst_add, Prod.fst_sub, step, hs, Int.cast_add, Int.cast_sub, Int.cast_neg,
-          Int.cast_one, Set.mem_uIcc] at hx
-        grind
     refine ⟨?_, (rasterSegment_simple _ _).1, by simp, ?_⟩
     · simp only [List.mem_append, List.mem_singleton, not_or]
       exact ⟨fun ha => Set.left_notMem_uIoo (hmid ha), fun he => by simp [he] at h⟩
