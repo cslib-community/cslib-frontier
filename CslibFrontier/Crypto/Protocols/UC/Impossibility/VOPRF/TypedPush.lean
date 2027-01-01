@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.VOPRF
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Game.Order
 
 /-!
 # Statically Typed `UC.TypedPush` Lift of Plain-Model UC VOPRF Impossibility
@@ -33,8 +34,9 @@ This is an original library formalization (no external theorem claimed).
   environments, and simulators. Every asymptotic and `Game.IndistinguishableWithin` statement
   requires sufficient fuel scaled to each environment's query budget (avoiding fixed-fuel timeout
   vacuity) and uses per-`(C, Z)` negligible errors.
-* Fuel sharpness is witnessed at `bZ = 1`, `tA = 1` on `pushProbeEnv (.inr .status)`
-  (`4` vs `5 = ucPullBridgeFuel 1 1`).
+* Real-side scheduler fuel sharpness (`4` vs `5 = ucPullBridgeFuel 1 1`) follows generically from
+  `eval_run_typedPush_pushProbeEnv_four` and `eval_run_typedPush_pushProbeEnv_five` in
+  `CslibFrontier/Crypto/Protocols/UC/TypedPush/Concrete.lean`.
 
 ## Main definitions
 
@@ -56,8 +58,6 @@ This is an original library formalization (no external theorem claimed).
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_indistinguishableWithin_fvoprf`,
   `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_fvoprf`: concrete and asymptotic
   `UC.TypedPush` impossibilities against `fvoprf`.
-* `Cslib.Crypto.Protocols.UC.TypedPush.plainVOPRF_typedPush_lowFuel_sharpness`: exact `4` vs `5`
-  real-side scheduler fuel sharpness.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.TypedPush
@@ -130,8 +130,9 @@ public theorem eval_run_fvoprf_corruptServer_typedPush_none_eq_zero
   eval_run_ucTypedPushSystem_none_eq_zero (fvoprf gen outBits).toProtocol S0 {0}
     (corruptServerEnv P inputs) κ z (corruptServerEnv_extQueryBounded P inputs κ z) hS hfuel
 
-/-- Quantitative `ucTypedPushGame` trade-off at `C = {0}` when real and ideal fuel schedules meet
-`voprfAttackFuel` at `(kappa, z)` and `(S0 kappa {0}).IsExtQueryBounded tS`. -/
+/-- Quantitative `ucTypedPushGame` trade-off at `C = {0}` when the real fuel schedule meets
+`voprfAttackFuel P inputs 1` at `(kappa, z)` and `(S0 kappa {0}).IsExtQueryBounded tS` (for any
+ideal fuel schedule `fuelI`, since ideal timeouts only lower acceptance probability). -/
 public theorem multiAcceptProb_le_ideal_add_typedPush_advantage
     {Param Key Sk MsgC MsgS : Type} [DecidableEq Key]
     (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
@@ -143,8 +144,7 @@ public theorem multiAcceptProb_le_ideal_add_typedPush_advantage
     {inputs : List (List Bool)} (hnodup : inputs.Nodup) (hne : inputs ≠ [])
     {tS : ℕ} (fuelR fuelI : ℕ → List Bool → ℕ) (κ : ℕ) (z : List Bool)
     (hS : (S0 κ {0}).IsExtQueryBounded tS)
-    (hfR : voprfAttackFuel P inputs 1 ≤ fuelR κ z)
-    (hfI : voprfAttackFuel P inputs tS ≤ fuelI κ z) :
+    (hfR : voprfAttackFuel P inputs 1 ≤ fuelR κ z) :
     P.multiAcceptProb κ inputs ≤
       (((1 + 2 * inputs.length * (P.extraRounds + 1)) * tS : ℕ) : ℝ≥0) *
         ((2 : ℝ≥0) ^ outBits κ)⁻¹ ^ inputs.length +
@@ -156,11 +156,22 @@ public theorem multiAcceptProb_le_ideal_add_typedPush_advantage
   have hR := ucTypedPushGame_eq_ucGame P.toProtocol (dummyAdversary 2 _ _) fuelR
     (test := ⟨{0}, corruptServerEnv P inputs, z⟩)
     (corruptServerEnv_extQueryBounded P inputs κ z) (Machine.isExtQueryBounded_id _) hfR
-  have hI := ucTypedPushGame_eq_ucGame (fvoprf gen outBits).toProtocol S0 fuelI
-    (test := ⟨{0}, corruptServerEnv P inputs, z⟩)
-    (corruptServerEnv_extQueryBounded P inputs κ z) hS hfI
-  rw [hR, hI]
-  exact multiAcceptProb_le_ideal_add_advantage gen outBits P S0 hnodup hne κ z hS
+  have hI_le : (ucTypedPushGame (fvoprf gen outBits).toProtocol S0 fuelI
+        ⟨{0}, corruptServerEnv P inputs, z⟩ κ).succProbability ≤
+      (ucGame (fvoprf gen outBits).toProtocol S0
+        ⟨{0}, corruptServerEnv P inputs, z⟩ κ).succProbability := by
+    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
+    rw [ucTypedPushGame, eval_typedPushGame_true]
+    exact eval_run_ucTypedPushSystem_some_le (fvoprf gen outBits).toProtocol S0 {0}
+      (corruptServerEnv P inputs) κ z (fuelI κ z) true
+  rw [← succProbability_exec_real_corruptServerEnv P inputs κ z]
+  change (ucGame P.toProtocol (dummyAdversary 2 _ _)
+    ⟨{0}, corruptServerEnv P inputs, z⟩ κ).succProbability ≤ _
+  rw [← hR]
+  exact (Game.succProbability_le_add_of_advantage_le le_rfl).trans
+    (add_le_add (hI_le.trans
+      (succProbability_exec_fvoprf_corruptServerEnv_le gen outBits P S0 hnodup hne κ z hS))
+      le_rfl)
 
 /-- Concrete `Game.IndistinguishableWithin` trade-off in `ucTypedPushGame` at `C = {0}` over
 sufficiently fueled external-query-bounded environments (avoiding timeout vacuity). -/
@@ -189,7 +200,7 @@ public theorem multiAcceptProb_le_of_typedPush_indistinguishableWithin
         ((2 : ℝ≥0) ^ outBits κ)⁻¹ ^ inputs.length +
       ε κ (voprfEnvExtQueries P inputs) :=
   (multiAcceptProb_le_ideal_add_typedPush_advantage gen outBits P S0 hnodup hne fuelR fuelI κ z
-    hS hfR hfI).trans
+    hS hfR).trans
     (add_le_add le_rfl (hind κ (voprfEnvExtQueries P inputs) ⟨{0}, corruptServerEnv P inputs, z⟩
       ⟨rfl, corruptServerEnv_extQueryBounded P inputs κ z, hfR, hfI⟩))
 
@@ -263,7 +274,8 @@ public theorem not_typedPush_realizes_fvoprf
     refine (corruptServerEnv_extQueryBounded P (seqInputs (κ + 1)) κ z).mono ?_
     simp only [pZ, length_seqInputs, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
       Polynomial.eval_X, Polynomial.eval_one]
-    ring_nf; exact le_rfl
+    ring_nf
+    exact le_rfl
   obtain ⟨ν, hν_neg, hν⟩ := hsim {0} (corruptServerEnvSeq P) pZ hZ_ext
   refine not_negligible_advantage_corruptServerEnvSeq_fvoprf gen outBits hbits hc hcomplete S0 pS
     (fun κ => hS_ext κ {0}) ν hν_neg fun κ => ?_
@@ -278,21 +290,6 @@ public theorem not_typedPush_realizes_fvoprf
   rw [hR, hI] at hadv
   exact hadv
 
-/-- **Exact `4` vs `5 = ucPullBridgeFuel 1 1` real-side fuel sharpness:** on the one-query
-environment `pushProbeEnv (.inr .status)`, `P.toProtocol` with `dummyAdversary` times out with
-probability `1` at fuel `4` and `0` at fuel `5`. -/
-public theorem plainVOPRF_typedPush_lowFuel_sharpness {Param Key Sk MsgC MsgS : Type}
-    (P : PlainVOPRFProtocol Param Key Sk MsgC MsgS) (κ : ℕ) (z : List Bool) :
-    (run (ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) {0}
-      (pushProbeEnv (n := 2) (In := VOPRFInput) (Out := VOPRFOutput Param Key)
-        (.inr (.status : PlainVOPRFNetQ Param Key MsgC MsgS))) κ) z 4).eval none = 1 ∧
-    (run (ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) {0}
-      (pushProbeEnv (n := 2) (In := VOPRFInput) (Out := VOPRFOutput Param Key)
-        (.inr (.status : PlainVOPRFNetQ Param Key MsgC MsgS))) κ) z 5).eval none = 0 :=
-  ⟨by rw [eval_run_typedPush_pushProbeEnv_four P.toProtocol {0} _ κ z]; simp [PMF.pure_apply],
-    by rw [eval_run_typedPush_pushProbeEnv_five P.toProtocol {0} _ κ z le_rfl]
-       simp [PMF.pure_apply]⟩
-
 /-! ### Closed non-vacuous witnesses -/
 
 private def echoPushVOPRF : PlainVOPRFProtocol Unit Bool Bool (List Bool) ℕ where
@@ -306,14 +303,6 @@ private def echoPushVOPRF : PlainVOPRFProtocol Unit Bool Bool (List Bool) ℕ wh
   clientRecv := fun _ _ ms cs => pure (some ms, cs)
   initServer := fun _ _ => pure ()
   serverMsg := fun _ _ _ mc ss => pure (mc.length % 2, ss)
-
--- Closed witness: fuel sharpness instantiated on echoPushVOPRF.
-private example (κ : ℕ) :
-    (run (ucTypedPushSystem echoPushVOPRF.toProtocol (dummyAdversary 2 _ _) {0}
-      (pushProbeEnv (.inr .status)) κ) [] 4).eval none = 1 ∧
-    (run (ucTypedPushSystem echoPushVOPRF.toProtocol (dummyAdversary 2 _ _) {0}
-      (pushProbeEnv (.inr .status)) κ) [] 5).eval none = 0 :=
-  plainVOPRF_typedPush_lowFuel_sharpness echoPushVOPRF κ []
 
 -- Closed witness: echoPushVOPRF cannot be simulated in ucTypedPushGame against 1-bit fvoprf.
 private example :
@@ -365,7 +354,9 @@ private example :
         dsimp only [PlainVOPRFProtocol.multiEvalRun]
         rw [show echoPushVOPRF.keygen κ = pure ((), false, false) from rfl, pure_bind,
           hts, pure_bind]
-        exact hloop _ fun pair hp => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hp; rfl
+        exact hloop _ fun pair hp => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp hp
+          rfl
       rw [PlainVOPRFProtocol.multiAcceptProb, hrun]
       simp [Game.succProbability])
 

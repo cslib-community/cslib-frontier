@@ -85,15 +85,16 @@ register_result "uc-impossibility-voprf-plain" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
     proving the ideal-world upper bound against fvoprf gen outBits for external-query-bounded \
-    simulators, concrete quantitative trade-offs, and asymptotic impossibilities refuting \
-    Game.IndistinguishableWithin, EmulatesDummyWithin, RealizesWithin, external-query negligible \
-    advantage on corruptServerEnvSeq, and Realizes against fvoprf gen outBits whenever \
-    1 <= outBits kappa eventually (and from a single fixed input when kappa <= outBits kappa \
-    eventually). Model boundaries: static corruption C = {0} and call-bounded pull-based UC \
-    (unbounded local computation; unbounded private randomness for concrete trade-offs and \
-    external-query impossibility); relies on unprogrammability of fvoprf's T(some pk*, x) table \
-    rather than ruling out standalone plain-model OPRFs/VOPRFs or adversary-chosen corrupted-key \
-    outputs; ITM UC and adaptive corruptions are out of scope."
+    simulators, concrete quantitative trade-offs and concrete impossibilities refuting \
+    Game.IndistinguishableWithin, EmulatesDummyWithin, and RealizesWithin, and asymptotic \
+    impossibilities (not_negligible_advantage_corruptServerEnvSeq_fvoprf and not_realizes_fvoprf* \
+    refuting external-query negligible advantage on corruptServerEnvSeq and Realizes against \
+    fvoprf gen outBits) whenever 1 <= outBits kappa eventually (and from a single fixed input \
+    when kappa <= outBits kappa eventually). Model boundaries: static corruption C = {0} and \
+    call-bounded pull-based UC (unbounded local computation; unbounded private randomness for \
+    concrete trade-offs and external-query impossibility); relies on unprogrammability of fvoprf's \
+    T(some pk*, x) table rather than ruling out standalone plain-model OPRFs/VOPRFs or \
+    adversary-chosen corrupted-key outputs; ITM UC and adaptive corruptions are out of scope."
 
 register_result "uc-impossibility-voprf-typedpush" where
   title := "Statically typed UC.TypedPush lift of plain-model UC verifiable OPRF impossibility"
@@ -107,17 +108,15 @@ register_result "uc-impossibility-voprf-typedpush" where
     Cslib.Crypto.Protocols.UC.TypedPush.multiAcceptProb_le_ideal_add_typedPush_advantage,
     Cslib.Crypto.Protocols.UC.TypedPush.multiAcceptProb_le_of_typedPush_indistinguishableWithin,
     Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_indistinguishableWithin_fvoprf,
-    Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_fvoprf,
-    Cslib.Crypto.Protocols.UC.TypedPush.plainVOPRF_typedPush_lowFuel_sharpness
+    Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_realizes_fvoprf
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; no external theorem claimed) \
     lifting plain-model UC impossibility against fvoprf into the statically typed three-role \
     pull-to-push execution model ucTypedPushSystem / ucTypedPushGame with explicit scheduler fuel \
     budget voprfAttackFuel P inputs tA = ucPullBridgeFuel (voprfEnvExtQueries P inputs) tA, \
-    reachable-run sampling budgets, zero-timeout completion theorems, concrete and asymptotic \
+    reachable-run sampling budgets, zero-timeout completion theorems, and concrete and asymptotic \
     impossibility theorems over sufficiently fueled external-query-bounded environments and \
-    simulators with per-(C, Z) negligible errors (avoiding fixed-fuel timeout vacuity), and exact \
-    4 vs 5 = ucPullBridgeFuel 1 1 real-side fuel sharpness \
-    (plainVOPRF_typedPush_lowFuel_sharpness). Model boundaries: embedded pull components only \
-    (ucEnvComp, ucAdvComp, ucProtoComp), not arbitrary native push components or ITM UC."
+    simulators with per-(C, Z) negligible errors (avoiding fixed-fuel timeout vacuity). Model \
+    boundaries: embedded pull components only (ucEnvComp, ucAdvComp, ucProtoComp), not arbitrary \
+    native push components or ITM UC."
