@@ -543,8 +543,8 @@ faster algorithms for inputs with additional structure or a different promise.
 The upper-bound proof and its source comparison are in the
 [Grover module][grover-source]. The lower-bound proof is the
 [BBBV hybrid argument][search-source], with its model and constants stated in
-the module docstring. The two cited declarations are checked by Lean; the numerical consequences
-above are arithmetic derivations from them. The historical explanation comes
+the module docstring. The two cited declarations are checked by Lean; the
+numerical consequences above are arithmetic derivations from them. The historical explanation comes
 from the source mappings.
 
 # Where to Go Next
