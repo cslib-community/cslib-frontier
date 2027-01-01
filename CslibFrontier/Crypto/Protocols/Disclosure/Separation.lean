@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.BindBad
 
 /-!
-# An unbounded gap between simultaneous and adaptive simulation
+# An unbounded ratio of adaptive to simultaneous simulation errors
 
 The first call displays a random index and a fair bit. The second returns the bit,
 flipped only at a requested index. Both calls in isolation perfectly hide their input.
@@ -32,7 +31,7 @@ public section
 namespace Cslib.Crypto.Disclosure
 
 open Cslib.Probability Cslib.Probability.PMF
-open scoped ENNReal
+open scoped NNReal ENNReal
 
 variable {I : Type} [DecidableEq I]
 
@@ -64,16 +63,17 @@ theorem flipAt_private :
 /-- Under reuse, the simultaneous simulator always returns the unmodified bit. -/
 theorem flipAt_together :
     (together (fun _ : Unit => ()) (fun _ => id) (fun _ => ()) (flipAt (I := I))).Private
-      ((PMF.uniformOfFintype (I × Bool)).map fun r => (r, r)) (Fintype.card I : ℝ≥0∞)⁻¹ := by
+      ((PMF.uniformOfFintype (I × Bool)).map fun r => (r, r)) (Fintype.card I : ℝ≥0)⁻¹ := by
   let u := PMF.uniformOfFintype (I × Bool)
   refine ⟨fun _ => u.map (fun r => (r, r.2)), fun x => ?_⟩
   rw [PMF.map_comp]
   change CloseTo (u.map fun r => (r, flipAt x.2 r)) (u.map fun r => (r, r.2)) _
   obtain ⟨i⟩ := ‹Nonempty I›
   let j := x.2.getD i
-  have he : u.toOuterMeasure (Prod.fst ⁻¹' {j}) = (Fintype.card I : ℝ≥0∞)⁻¹ := by
+  have he : u.toOuterMeasure (Prod.fst ⁻¹' {j}) = (Fintype.card I : ℝ≥0)⁻¹ := by
     rw [← PMF.toOuterMeasure_map_apply, uniformOfFintype_prod_map_fst,
-      PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
+      PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply,
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
   rw [← he]
   apply CloseTo.map_of_bad
   intro r _ hr
@@ -82,7 +82,7 @@ theorem flipAt_together :
 
 /-- Under the same reuse, the two adaptive plans "abstain" and "name the displayed
 index" have disjoint real transcripts and identical ideal laws. -/
-theorem flipAt_seq_lower {ε : ℝ≥0∞}
+theorem flipAt_seq_lower {ε : ℝ≥0}
     (h : ((round (fun _ : Unit => ()) (fun _ => id)).seq
         (round (fun _ => ()) (flipAt (I := I)))).Private
           ((PMF.uniformOfFintype (I × Bool)).map fun r => (r, r)) ε) :
@@ -95,18 +95,19 @@ theorem flipAt_seq_lower {ε : ℝ≥0∞}
       PMF.map_const _ _
     simpa only [PMF.map_comp, Function.comp_def, seq, round, flipAt, reduceCtorEq,
       id_eq, ↓reduceIte, Bool.xor_self, Bool.xor_not_self, hc] using he
+  apply ENNReal.coe_le_coe.mp
   simpa using hpair {false}
 
 /-- Four indices suffice for a strict separation at error (1/4). -/
 theorem flipAt_separation :
     let π := (PMF.uniformOfFintype (Fin 4 × Bool)).map fun r => (r, r)
-    let e := (4 : ℝ≥0∞)⁻¹
+    let e := (4 : ℝ≥0)⁻¹
     (together (fun _ : Unit => ()) (fun _ => id) (fun _ => ()) flipAt).Private π e ∧
       ¬ ((round (fun _ : Unit => ()) (fun _ => id)).seq
           (round (fun _ => ()) flipAt)).Private π e := by
   refine ⟨by simpa using flipAt_together (I := Fin 4), fun h => ?_⟩
-  have he : (1 : ℝ≥0∞) ≤ 4⁻¹ + 4⁻¹ := flipAt_seq_lower h
-  ennreal_to_real at he
+  have he : (1 : ℝ≥0) ≤ 4⁻¹ + 4⁻¹ := flipAt_seq_lower h
+  rw [← NNReal.coe_le_coe] at he
   norm_num at he
 
 end Cslib.Crypto.Disclosure

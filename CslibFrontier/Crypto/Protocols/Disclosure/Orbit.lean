@@ -26,10 +26,10 @@ and releases only its orbit to the simulator. The action may have several orbits
 For example, repeated labels may make many shuffles indistinguishable.
 
 One configuration on which the group acts freely suffices for an exact privacy criterion
-for **all** sources. Conversely, if no such configuration exists, even the deterministic
-identity shuffle admits a better bound. This is an independent application of the probe
-criterion. The general characterization does not assume a private test. The threshold
-for words uses the classical base size of a symmetric group in its natural action.
+for **all** sources. Conversely, on a nonempty space with no such configuration, the
+deterministic identity shuffle admits a better bound. This is an independent application
+of the probe criterion. The general characterization does not assume a private test.
+The threshold for words uses the classical base size of a symmetric group in its natural action.
 -/
 
 public section
@@ -37,7 +37,7 @@ public section
 namespace Cslib.Crypto.Disclosure
 
 open Cslib.Probability Cslib.Probability.PMF
-open scoped ENNReal
+open scoped NNReal ENNReal
 
 universe u
 
@@ -89,10 +89,10 @@ private theorem two_preimages (hn : ¬ ∃ x : X, Function.Injective (fun g : G 
   exact_mod_cast Fintype.one_lt_card_iff_nontrivial.mpr ‹Nontrivial {g : G // g • x = x}›
 
 /-- Without a free orbit, the uniform simulator visits each input at least twice.
-This beats the full source error for the deterministic identity shuffle. -/
+On a nonempty space this beats the source error for the identity shuffle. -/
 theorem shuffle_identity_of_no_free_orbit
     (hn : ¬ ∃ x : X, Function.Injective (fun g : G => g • x)) :
-    (shuffle G X).Private (PMF.pure 1) (1 - 2 * (Fintype.card G : ℝ≥0∞)⁻¹) := by
+    (shuffle G X).Private (PMF.pure 1) (1 - 2 * (Fintype.card G : ℝ≥0)⁻¹) := by
   obtain ⟨s, hs⟩ := shuffle_private (G := G) (X := X)
   refine ⟨s, fun x => CloseTo.symm ?_⟩
   rw [← eq_of_closeTo_zero (hs x)]
@@ -100,12 +100,14 @@ theorem shuffle_identity_of_no_free_orbit
     fun g => g • x) _
   rw [PMF.pure_map, one_smul, closeTo_pure_iff, toOuterMeasure_compl,
     PMF.toOuterMeasure_apply_singleton]
+  rw [ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_mul, ENNReal.coe_ofNat,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
   exact tsub_le_tsub_left (two_preimages hn x) _
 
 /-- A structural characterization. The same tolerance works on transcripts and coins
 for every source exactly when at least one orbit is free. -/
 theorem shuffle_exact_iff [Nonempty X] :
-    (∀ (μ : PMF G) (ε : ℝ≥0∞), (shuffle G X).Private μ ε ↔
+    (∀ (μ : PMF G) (ε : ℝ≥0), (shuffle G X).Private μ ε ↔
       CloseTo μ (PMF.uniformOfFintype G) ε) ↔
       ∃ x : X, Function.Injective (fun g : G => g • x) := by
   refine ⟨fun h => ?_, fun ⟨_, hx⟩ _ _ => (shuffleProbe hx).private_iff shuffle_private⟩
@@ -113,7 +115,9 @@ theorem shuffle_exact_iff [Nonempty X] :
   obtain ⟨x⟩ := ‹Nonempty X›
   have hle := (h _ _ |>.mp (shuffle_identity_of_no_free_orbit hn)).symm
   rw [closeTo_pure_iff, toOuterMeasure_compl, PMF.toOuterMeasure_apply_singleton,
-    PMF.uniformOfFintype_apply] at hle
+    PMF.uniformOfFintype_apply, ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_mul,
+    ENNReal.coe_ofNat, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+    ENNReal.coe_natCast] at hle
   have htwo := (two_preimages hn x).trans (PMF.coe_le_one _ x)
   apply (not_lt_of_ge hle)
   apply (ENNReal.cancel_of_ne (by finiteness)).tsub_lt_tsub_left_of_le htwo
@@ -125,7 +129,7 @@ theorem shuffle_exact_iff [Nonempty X] :
 simulation error equals the source error for every distribution precisely at lengths
 `k ≥ n`. One missing symbol is forced by bijectivity. Two missing symbols can be swapped. -/
 theorem relabel_exact_iff (n k : ℕ) :
-    (∀ (μ : PMF (Equiv.Perm (Fin (n + 1)))) (ε : ℝ≥0∞),
+    (∀ (μ : PMF (Equiv.Perm (Fin (n + 1)))) (ε : ℝ≥0),
       (shuffle _ (Fin k → Fin (n + 1))).Private μ ε ↔
         CloseTo μ (PMF.uniformOfFintype _) ε) ↔ n ≤ k := by
   rw [shuffle_exact_iff]
@@ -166,7 +170,7 @@ theorem relabel_exact_iff (n k : ℕ) :
 -- With three symbols a single slot cannot distinguish the two unseen permutations,
 -- whereas two differently labeled slots determine the whole permutation.
 private example :
-    let exactAt := fun k : ℕ => ∀ (μ : PMF (Equiv.Perm (Fin 3))) (ε : ℝ≥0∞),
+    let exactAt := fun k : ℕ => ∀ (μ : PMF (Equiv.Perm (Fin 3))) (ε : ℝ≥0),
       (shuffle _ (Fin k → Fin 3)).Private μ ε ↔ CloseTo μ (PMF.uniformOfFintype _) ε
     ¬ exactAt 1 ∧ exactAt 2 :=
   ⟨mt (relabel_exact_iff 2 1).mp (by decide), (relabel_exact_iff 2 2).mpr le_rfl⟩

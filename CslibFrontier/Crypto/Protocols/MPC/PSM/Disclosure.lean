@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventCalculus
 import Mathlib.Tactic.Ring
 import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Exact statistical privacy for private simultaneous messages
@@ -33,7 +32,7 @@ public section
 namespace Cslib.Crypto.Protocols.MPC
 
 open Cslib.Probability Cslib.Probability.PMF
-open scoped ENNReal
+open scoped NNReal ENNReal
 
 universe u v
 
@@ -42,7 +41,7 @@ predicate. No simulation witnesses or message distributions have to be translate
 theorem PSMScheme.IsPerfectlyPrivate.withRandDist_iff {ι : Type v} {X M : ι → Type u}
     {R : Type (max u v)} {Y : Type*} {S : PSMScheme ι X M R Y} {f : (∀ i, X i) → Y}
     (h : S.IsPerfectlyPrivate f) (p : (Disclosure.round f S.msg).Probe S.randDist)
-    {μ : PMF R} {ε : ℝ≥0∞} :
+    {μ : PMF R} {ε : ℝ≥0} :
     (S.withRandDist μ).IsStatisticallyPrivate f ε ↔ CloseTo μ S.randDist ε :=
   p.private_iff ((S.isPerfectlyPrivate_iff_isStatisticallyPrivate_zero f).mp h)
 
@@ -113,7 +112,7 @@ end Equality
 
 section Composition
 
-variable {F : Type u} [Field F] [Fintype F] [DecidableEq F] {ε : ℝ≥0∞}
+variable {F : Type u} [Field F] [Fintype F] [DecidableEq F] {ε : ℝ≥0}
 
 /-- An equality test followed by an addition whose inputs can be chosen from the entire
 equality transcript. Only the Boolean result and then the sum go to the simulator. -/
@@ -184,12 +183,14 @@ theorem fknEqThenAdd_iff_add (noise : PMF F) :
 /-- With a reused mask both marginals are uniform, but the least possible simulation
 error is `1 - 1 / |F|`, including when the simulator knows that the mask was reused. -/
 theorem fknEqThenAdd_reuse_iff :
-    (fknEqThenAdd F).Private (refreshMask 0) ε ↔ 1 - (Fintype.card F : ℝ≥0∞)⁻¹ ≤ ε := by
+    (fknEqThenAdd F).Private (refreshMask 0) ε ↔ 1 - (Fintype.card F : ℝ≥0)⁻¹ ≤ ε := by
   rw [← PMF.pure_bind (0 : F) refreshMask, fknEqThenAdd_refresh_iff,
     show CloseTo (PMF.pure (0 : F)) (PMF.uniformOfFintype F) ε ↔
       CloseTo (PMF.uniformOfFintype F) (PMF.pure 0) ε from ⟨CloseTo.symm, CloseTo.symm⟩,
     closeTo_pure_iff, toOuterMeasure_compl, PMF.toOuterMeasure_apply_singleton,
-    PMF.uniformOfFintype_apply]
+    PMF.uniformOfFintype_apply, ← ENNReal.coe_le_coe (r := (1 : ℝ≥0) - _), ENNReal.coe_sub,
+    ENNReal.coe_one, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+    ENNReal.coe_natCast]
 
 -- A nonconstant continuation. At these coins the replies are (3, 4), then (2, 0) mod 5.
 section Example
@@ -205,9 +206,8 @@ private example :
 private example :
     ¬ (fknEqThenAdd (ZMod 5)).Private (refreshMask 0) 0 := by
   rw [fknEqThenAdd_reuse_iff, ZMod.card]
-  intro h
-  ennreal_to_real at h
-  norm_num at h
+  rw [tsub_le_iff_right, zero_add, ← NNReal.coe_le_coe]
+  norm_num
 
 end Example
 

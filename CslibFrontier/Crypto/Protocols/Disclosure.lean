@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Zero
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Statistical simulation from private tests
@@ -29,6 +30,10 @@ This makes it possible to reason about calls that consume arbitrarily correlated
 
 * `Disclosure.Probe.private_iff`: when the reference source admits perfect simulation, privacy
   with error at most ε is exactly closeness to that source at the same ε.
+* `Disclosure.Probe.finite_uniform`: the two hypotheses force a finite uniform reference law.
+* `Disclosure.Probe.seq_iff`: remove a tested suffix, keeping its unused coins in the
+  comparison. No test or perfect simulator is required for the prefix.
+* `Disclosure.Probe.seq_iff_together`: the online and simultaneous bounds then coincide.
 * `Disclosure.Probe.together`: simultaneous releases with an unrestricted joint simulator.
 * `Disclosure.Probe.seq`: independent tests compose even though the simulator can use the
   entire preceding public history and the real source need not factor.
@@ -39,14 +44,15 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.Probability
-open scoped ENNReal
+open scoped NNReal ENNReal
 
 universe u v w z
 
 /-- A statistical experiment with client input `X`, effective coins `R`, reply `V` and
 public history `H`. The client may itself be a contingent plan. The simulator receives
-only the releases specified by the constructors. `congr` lets a test hide its private
-input by fixing the public history for every possible reply. -/
+the releases specified by the constructors. The raw interface is extensional. The
+`round` and `seq` constructors enforce the order of access. The `congr` law lets a test
+hide its private input by fixing public history for every possible reply. -/
 structure Disclosure (X R V : Type u) (H : Type v) where
   /-- Real transcript for a fixed choice of coins. -/
   view : X → R → V
@@ -72,7 +78,7 @@ variable {X R V Y T W : Type u} {H : Type v} {J : Type w}
   congr s x _ h := congrArg s (h (s (leak x)).support_nonempty.choose)
 
 /-- One simulator must work on every input. The error is total variation on the full reply. -/
-@[expose] def Private (P : Disclosure X R V H) (μ : PMF R) (ε : ℝ≥0∞) : Prop :=
+@[expose] def Private (P : Disclosure X R V H) (μ : PMF R) (ε : ℝ≥0) : Prop :=
   ∃ s, ∀ x, CloseTo (μ.map (P.view x)) (P.ideal s x) ε
 
 /-- Two simultaneous sends. A single simulator sees both releases and may correlate both
@@ -100,7 +106,7 @@ second stage knows the first public history and the first reply, never the priva
     rw [fst, Q.congr _ (x.2 v) (y.2 v) (fun w => congrArg Prod.snd (h (v, w)))]
 
 variable {P : Disclosure X R V H} {Q : Disclosure Y T W J}
-  {μ ν : PMF R} {ρ : PMF T} {ε δ : ℝ≥0∞}
+  {μ ν : PMF R} {ρ : PMF T} {ε δ : ℝ≥0}
 
 /-- Independent calls add errors, even for an adaptive second input. -/
 theorem Private.seq (hp : P.Private μ ε) (hq : Q.Private ρ δ) :
@@ -110,7 +116,8 @@ theorem Private.seq (hp : P.Private μ ε) (hq : Q.Private ρ δ) :
   refine ⟨⟨s, fun _ _ => t⟩, fun x => ?_⟩
   have hd := (hs x.1).bind (f := fun v => (ρ.map (Q.view (x.2 v))).map (Prod.mk v))
     (fun v _ => (ht (x.2 v)).map (Prod.mk v))
-  simpa only [Disclosure.seq, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def] using hd
+  simpa only [ENNReal.coe_add, Disclosure.seq, PMF.bind_map, PMF.map_bind, PMF.map_comp,
+    Function.comp_def] using hd
 
 /-- Rebracketing three calls preserves privacy for every joint law. A client on the
 right chooses a whole two-stage plan after the first reply. On the left this is exactly
@@ -190,6 +197,43 @@ theorem private_iff (p : P.Probe ν) (hν : P.Private ν 0) :
   obtain ⟨s, hs⟩ := hν
   exact ⟨s, fun x => eq_of_closeTo_zero (hs x) ▸ h.map (P.view x)⟩
 
+/-- The probe hypothesis has a real restriction. If the reference source also has
+a perfect simulator, its effective coins are finite and equiprobable. No such restriction
+is placed on the replacement law. -/
+theorem finite_uniform (p : P.Probe ν) (hp : P.Private ν 0) :
+    Finite R ∧ ∀ r t, ν r = ν t := by
+  obtain ⟨s, hs⟩ := hp
+  obtain ⟨a, ha⟩ := p.draw.support_nonempty
+  have full (r : R) : r ∈ ν.support := by
+    have hm := (PMF.mem_support_map_iff (fun z => p.read z (P.view (p.ask a) r)) p.draw r).mpr
+      ⟨a, ha, p.recover a r⟩
+    rwa [p.blind] at hm
+  have he (r t : R) : ν r = ν t := by
+    let v := P.view (p.ask a) t
+    have hr := full r
+    rw [← p.blind v] at hr
+    obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff ..).mp hr
+    have hd : ν.map (P.view (p.ask a)) = ν.map (P.view (p.ask b)) :=
+      (eq_of_closeTo_zero (hs _)).trans ((P.congr s _ _ (p.hidden a b)).trans
+        (eq_of_closeTo_zero (hs _)).symm)
+    have hv : v ∈ (ν.map (P.view (p.ask b))).support := by
+      rw [← hd]
+      exact (PMF.mem_support_map_iff ..).mpr ⟨t, full t, rfl⟩
+    obtain ⟨w, _, hw⟩ := (PMF.mem_support_map_iff ..).mp hv
+    have hwr : w = r := (p.recover b w).symm.trans ((congrArg (p.read b) hw).trans hb)
+    have hm (c) := PMF.map_apply_of_injective ν
+      (Function.LeftInverse.injective (show Function.LeftInverse (p.read c)
+        (P.view (p.ask c)) from p.recover c))
+    rw [← hwr, ← hm b w, hw, ← hd]
+    exact hm a t
+  refine ⟨?_, he⟩
+  by_contra h
+  have : Infinite R := ⟨h⟩
+  obtain ⟨r, hr⟩ := ν.support_nonempty
+  have ht : (∑' _ : R, ν r) = 1 := (tsum_congr (fun t => he r t)).trans ν.tsum_coe
+  rw [ENNReal.tsum_const_eq_top_of_ne_zero hr] at ht
+  exact ENNReal.one_ne_top ht.symm
+
 private theorem blind_pair (p : P.Probe ν) (q : Q.Probe ρ) (v : V × W) :
     (p.draw.bind fun a => q.draw.map (Prod.mk a)).map
       (fun a => (p.read a.1 v.1, q.read a.2 v.2)) = ν.bind fun r => ρ.map (Prod.mk r) := by
@@ -220,15 +264,77 @@ noncomputable def together (p : (round l f).Probe ν) (q : (round m g).Probe ρ)
   recover _ _ := Prod.ext (p.recover ..) (q.recover ..)
   blind := p.blind_pair q
 
-/-- For two rounds with probes and perfect reference simulations, allowing the client
-to react to the first reply and forcing the simulator to answer online costs exactly zero.
-The real source can be any joint law, even with incorrect marginals. -/
-theorem seq_iff_together (p : (round l f).Probe ν) (q : (round m g).Probe ρ)
-    (hp : (round l f).Private ν 0) (hq : (round m g).Private ρ 0) {π : PMF (R × T)} :
+/-- Decode only the suffix. The prefix reply is retained, so any correlation with
+the decoded coins survives in the real experiment. On an ideal pair, even a correlated
+one, the decoded coins become independent of the prefix. -/
+private theorem strip (q : Q.Probe ρ) (k : R → V) {π : PMF (R × T)} (d : PMF (V × W))
+    (h : ∀ a, CloseTo (π.map (Prod.map k (Q.view (q.ask a)))) d ε) :
+    CloseTo (π.map (Prod.map k id))
+      ((d.map Prod.fst).bind fun v => ρ.map (Prod.mk v)) ε := by
+  have hc := CloseTo.bind_right q.draw (fun a _ => (h a).map (Prod.map id (q.read a)))
+  have hi : (q.draw.bind fun a => d.map (Prod.map id (q.read a))) =
+      (d.map Prod.fst).bind fun v => ρ.map (Prod.mk v) := by
+    rw [PMF.bind_map]
+    unfold PMF.map
+    rw [PMF.bind_comm]
+    congr 1 with vw : 1
+    conv_rhs => rw [← q.blind vw.2, Function.comp_apply, PMF.bind_map]
+    rfl
+  change CloseTo (π.map fun r => (k r.1, r.2)) _ _
+  simpa only [hi, PMF.map_comp, Function.comp_def, Prod.map, id_eq, q.recover,
+    PMF.bind_const] using hc
+
+/-- Eliminate a suffix from the proof obligation without losing any precision. It
+suffices to simulate the prefix while making the unused coins look independent of it.
+The prefix may be any disclosure and need not have either a probe or perfect privacy. -/
+theorem seq_iff (q : Q.Probe ρ) (hq : Q.Private ρ 0) {π : PMF (R × T)} :
+    (P.seq Q).Private π ε ↔ ∃ s : P.Strategy, ∀ x,
+      CloseTo (π.map (Prod.map (P.view x) id))
+        ((P.ideal s x).bind fun v => ρ.map (Prod.mk v)) ε := by
+  constructor
+  · rintro ⟨s, hs⟩
+    refine ⟨s.1, fun x => ?_⟩
+    obtain ⟨b, _⟩ := q.draw.support_nonempty
+    let d := (P.seq Q).ideal s (x, fun _ => q.ask b)
+    have hd : d.map Prod.fst = P.ideal s.1 x := by
+      simp only [d, Disclosure.seq, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      conv_rhs => rw [← PMF.bind_pure (P.ideal s.1 x)]
+      congr 1 with v : 1
+      exact PMF.map_const _ _
+    rw [← hd]
+    apply q.strip
+    intro a
+    have he : (P.seq Q).ideal s (x, fun _ => q.ask a) = d :=
+      (P.seq Q).congr _ _ _ (fun v => Prod.ext rfl (q.hidden a b v.2))
+    rw [← he]
+    exact hs (x, fun _ => q.ask a)
+  · rintro ⟨s, hs⟩
+    obtain ⟨t, ht⟩ := hq
+    refine ⟨(s, fun _ _ => t), fun x => ?_⟩
+    have he (y) := eq_of_closeTo_zero (ht y)
+    have hc := (hs x.1).map (fun p => (p.1, Q.view (x.2 p.1) p.2))
+    simpa only [Disclosure.seq, ← he, PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.map,
+      id_eq] using hc
+
+/-- Only the second round needs a probe and a perfect reference simulator. Allowing
+the client to react to the first reply and forcing the simulator to answer online then
+costs exactly zero extra error for every joint law, even with incorrect marginals. -/
+theorem seq_iff_together (q : (round m g).Probe ρ)
+    (hq : (round m g).Private ρ 0) {π : PMF (R × T)} :
     ((round l f).seq (round m g)).Private π ε ↔
       (Disclosure.together l f m g).Private π ε := by
-  refine ⟨Private.together, fun h => ?_⟩
-  exact ((p.seq q).private_iff (by simpa using hp.seq hq)).mpr ((p.together q).closeTo h)
+  refine ⟨Private.together, fun h => (q.seq_iff hq).mpr ?_⟩
+  obtain ⟨s, hs⟩ := h
+  obtain ⟨b, _⟩ := q.draw.support_nonempty
+  refine ⟨fun h => (s (h, m (q.ask b))).map Prod.fst, fun x => ?_⟩
+  apply q.strip
+  intro a
+  obtain ⟨t, ht⟩ := hq
+  have he : m (q.ask a) = m (q.ask b) :=
+    q.hidden a b (t (m (q.ask b))).support_nonempty.choose
+  change CloseTo _ (s (l x, m (q.ask b))) _
+  rw [← he]
+  exact hs (x, q.ask a)
 
 end Probe
 end Disclosure

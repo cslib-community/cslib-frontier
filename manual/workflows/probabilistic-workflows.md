@@ -201,6 +201,131 @@ In multi-hop security proofs, chain `Game.advantage_comm`, `Game.advantage_trian
 `negligible` (or `negligible using hbound` after applying each hardness assumption to obtain the
 negligibility of `Adv(Bᵢ A, ·)`).
 
+## Prove statistical simulation with correlated coins
+
+Suppose a referee sees two messages for an equality test. A client sees those replies
+and chooses the inputs to an addition. Can the two protocols share randomness?
+The answer depends on the **joint** law. In the
+[worked example](../../CslibFrontier/Crypto/Protocols/MPC/PSM/Disclosure.lean)
+both calls have the right marginal coins even if they reuse the same additive mask.
+Over a field of size q, reuse costs exactly 1 − 1/q in total variation. Adding an
+independent offset to the old mask makes the cost equal to the distance of the offset
+law from uniform. An offset concentrated at one value gives no improvement.
+
+### Specify the interaction
+
+Use [Disclosure](../../CslibFrontier/Crypto/Protocols/Disclosure.lean) for a fixed number
+of passive, statistical calls with deterministic behavior once the coins are supplied.
+
+1. Write `Disclosure.round leak send`. The client chooses `x` and receives `send x r`.
+   A simulator gets just `leak x`. It can output any distribution on the reply type.
+2. Use `P.seq Q` for feedback. The client supplies a first input and a function from the
+   first reply to the next input. The simulator commits to the first reply before seeing
+   the next release. Its continuation can use the first public history and reply.
+   `seq_assoc` lets you rebracket a sequence by reindexing the joint source.
+   Use `Disclosure.together` for two fixed sends with both releases available up front.
+3. Supply the joint law π once at the end. `Private π ε` asks for **one** simulator
+   for all plans. It may depend on π. Each plan's full transcript law must be within
+   ε of its simulated law, in event total variation. On independent coins,
+   `Private.seq` adds the two tolerances.
+
+The raw structure only equates ideal laws of plans with identical public behavior on
+every hypothetical transcript. The constructors enforce online access. If you define
+a new constructor, check this order explicitly. The client here chooses all inputs.
+There are no corrupted parties, concurrent sessions, delivery schedules, aborts or time
+budgets. Establish output correctness separately. For machine emulation and adversarial
+network access, use the [UC workflow](uc-tcb-audit.md).
+
+### Eliminate a suffix from the proof
+
+For a suffix Q, prove perfect privacy at a reference source ρ. Then construct a
+`Probe`. It samples a private challenge and chooses a plan with three properties.
+
+- All challenges have the same public history along each fixed transcript.
+- Decoding a real reply with its challenge recovers the effective coins pointwise.
+- For **every** fixed reply, decoding with a fresh challenge gives ρ. Cover even
+  replies that an honest execution could never produce.
+
+Now apply `Probe.seq_iff`. For any prefix P and joint coins (r, t) with law π,
+you only need to simulate the following pair to within the original tolerance.
+
+| Real comparison | Ideal comparison |
+|---|---|
+| The reply of P on r, paired with the unused t | One prefix simulator's reply, paired with an independent sample from ρ |
+
+This equivalence keeps correlations between the prefix and the remaining coins. It
+requires neither a probe nor perfect simulation for P. For necessity, try the private
+challenge as a constant continuation and decode the last reply. In the real run the
+decoder returns t. In the ideal run even conditioning on both replies leaves the
+challenge hidden. For sufficiency, use the prefix reply to choose the next input,
+apply Q to the retained coins and use its perfect reference simulator.
+For two rounds, `Probe.seq_iff_together` also equates online and simultaneous privacy.
+
+If both components have probes, `Probe.seq` and `Probe.together` pair independent
+challenges. The **real** coins can have any joint law. With perfect reference
+simulation, `Probe.private_iff` gives a necessary and sufficient condition at each ε.
+The real law must be within ε of the product reference. `Probe.finite_uniform` proves
+that these hypotheses force a finite, uniform reference on the effective coins.
+Project away unused randomness before looking for a probe. Finding a probe remains a proof task.
+
+### Check the boundaries
+
+- In the [PSM client](../../CslibFrontier/Crypto/Protocols/MPC/PSM/Disclosure.lean),
+  `fknEqProbe` uses random unequal inputs. Even a simulator returning a zero-sum reply
+  must pass the fixed-reply test. `asUnit` maps that exceptional sum to one before
+  dividing by the private difference. `fknEqThenAdd_iff_add` reduces the adaptive
+  experiment to the existing one-call `PSMScheme.IsStatisticallyPrivate` predicate
+  for addition with the offset as its randomness. The file includes a kernel-checked
+  execution modulo five. The distributional definitions use noncomputable PMFs.
+- In the [separation](../../CslibFrontier/Crypto/Protocols/Disclosure/Separation.lean),
+  a first call shows a uniform index and bit. A second flips the bit only when asked
+  for that index. Both calls in isolation perfectly hide the request. With the same coins
+  a fixed request changes the bit with probability at most 1/n. An adaptive client
+  can force either outcome relative to the first bit. One simulator covering both
+  choices must incur error at least 1/2. Four indices already separate the models.
+- For [random relabeling](../../CslibFrontier/Crypto/Protocols/Disclosure/Orbit.lean),
+  the client chooses a configuration and the simulator learns its orbit. On a nonempty
+  space, equality of simulation and source error **for every law and tolerance** holds
+  exactly when some configuration distinguishes all group elements. Without such a
+  configuration, the identity shuffle gives a strict counterexample. For words over
+  n + 1 symbols the threshold is length n. One missing symbol is forced by bijectivity,
+  while two missing symbols can be swapped.
+
+### Recognize related results
+
+For finite one-round experiments the optimization is the directed comparison of a
+release channel with a reply channel by stochastic postprocessing. See
+[Raginsky, equation (3)](https://maxim.ece.illinois.edu/pubs/raginsky_ISIT11.pdf#page=2)
+on Le Cam deficiency, allowing for the normalization of variation. In particular,
+[Torgersen, Theorem 1(ii)](https://scispace.com/pdf/comparison-of-translation-experiments-47ab0w9hmn.pdf#page=7)
+covers the translation case. On a finite group, convolving any law with uniform leaves
+uniform. Comparing the uninformative uniform experiment with translated copies of a
+law thus yields its distance from uniform. See also
+[Paterson's treatment](https://www.cambridge.org/core/journals/canadian-journal-of-mathematics/article/amenability-and-translation-experiments/AC1376E8EC59E0676EDF4D045F553763).
+The probe proof uses a fixed-reply obligation that works against every allowed simulator
+and preserves an arbitrary correlated prefix.
+
+There are two useful comparisons for the online part.
+[De Oliveira, Definition 2](https://henriquedeoliveira.com/wp-content/uploads/2020/12/blackwells-informativeness-theorem-using-diagrams.pdf#page=6)
+formalizes adapted postprocessing of signals. Here a later input can depend on the simulated
+reply. [Wilde et al., Definition 36 and Theorem 37](https://arxiv.org/pdf/1808.01498#page=41)
+recover an environment state to compare channels. The probe must additionally produce
+a specified reference law against *every fixed reply* of any simulator.
+For the adaptive matching idea in a different privacy model, compare
+[Bun, Gaboardi and Wagaman, section 1.3](https://drops.dagstuhl.de/storage/00lipics/lipics-vol368-forc2026/html/LIPIcs.FORC.2026.22/LIPIcs.FORC.2026.22.html#S1.SS3).
+
+The PSM model comes from [Feige, Kilian and Naor](https://doi.org/10.1145/195058.195408).
+For the equality construction compare
+[Zhao and Sun, sections 3 and 4.3](https://www.mdpi.com/1099-4300/23/11/1461).
+For uniform orbit simulation see
+[Hiwatashi and Eriguchi, Proposition 3](https://drops.dagstuhl.de/storage/00lipics/lipics-vol362-itcs2026/html/LIPIcs.ITCS.2026.76/LIPIcs.ITCS.2026.76.html#S4.SS1).
+[Alon and Lovett, section 1.1](https://theoryofcomputing.org/articles/v009a015/v009a015.pdf#page=6)
+study closeness to distributions uniform on an action.
+[Burness, Examples 5.2](https://seis.bristol.ac.uk/~tb13602/docs/burness_proceedings_4.pdf#page=38)
+gives the classical group-theoretic threshold. The Lean results concern the optimal
+simulation error over arbitrary coin laws. These comparisons are mathematical context,
+with no formal translation between libraries or models.
+
 ## Compare two runs one step at a time
 
 To relate two iterative or stateful computations without inducting on full transcripts by hand:
