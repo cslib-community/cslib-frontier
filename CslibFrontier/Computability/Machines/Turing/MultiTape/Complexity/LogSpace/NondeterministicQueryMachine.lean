@@ -53,13 +53,6 @@ work tapes of the machine. Acceptance requires both halting and an accepting sta
 
 namespace Turing
 
-namespace NondeterministicQueryMachine
-
-/-- Encode the framed optional read bit followed by the unframed binary selector. -/
-abbrev encReadChoice := encProd (encSilentOption encBool) encBool
-
-end NondeterministicQueryMachine
-
 /-- A decision-only query machine with one binary nondeterministic choice per step. -/
 structure NondeterministicQueryMachine (σ : Type*) where
   /-- The initial state. -/
@@ -74,6 +67,10 @@ structure NondeterministicQueryMachine (σ : Type*) where
   accept : σ → Bool
 
 namespace NondeterministicQueryMachine
+
+open Cslib.Encoding in
+/-- Encode the framed optional read bit followed by the unframed binary selector. -/
+abbrev encReadChoice := encProd (MultiTapeTM.encSilentOption encBool) encBool
 
 variable {σ : Type*} (M : NondeterministicQueryMachine σ) (input : List Bool)
 
