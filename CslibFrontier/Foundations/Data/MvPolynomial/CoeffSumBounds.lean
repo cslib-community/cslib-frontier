@@ -11,7 +11,6 @@ import CslibFrontier.Foundations.Data.Finsupp.CoeffSumBounds
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.PDeriv
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-! # Weighted coefficient sums of multivariate polynomials
 
