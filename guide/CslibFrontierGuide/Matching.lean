@@ -205,6 +205,19 @@ theorem path4_optima :
   omega
 ```
 
+## Which graph restrictions change the answer?
+
+The [Information System on Graph Classes and their Inclusions][isgci-bipartite] is built for
+varying the graph class and inspecting the associated problem records. Its bipartite entry
+starts from exactly the restriction used below and gives routes to narrower classes.
+
+Frontier currently checks one conclusion for that class: the Kőnig–Egerváry cardinality
+equality. The derivation below applies to every finite `G.induced` satisfying
+{name}`SimpleGraph.IsBipartite`. It computes the optimum *number* from the length of an
+executable maximum matching; it does not construct a minimum cover. Frontier also has no
+general graph-class restriction index yet. Those are coverage gaps, not claims that the
+underlying algorithms or classifications are open.
+
 *What does bipartiteness buy?* Split the path into `0, 2` on the left and `1, 3` on the
 right. Every edge crosses. On any such graph, Kőnig–Egerváry duality says the maximum
 matching size equals the minimum cover size. See [Kőnig's 1931 proof](https://arxiv.org/pdf/2009.03780)
@@ -367,3 +380,4 @@ It takes one deletion to break that cycle.
 [fvs-entry]: https://www.csc.kth.se/tcs/compendium/node19.html
 [karp-map]: https://www.cs.umd.edu/~gasarch/BLOGPAPERS/Karp.pdf#page=18
 [karp-credit]: https://www.cs.umd.edu/~gasarch/BLOGPAPERS/Karp.pdf#page=20
+[isgci-bipartite]: https://www.graphclasses.org/classes/gc_69.html
