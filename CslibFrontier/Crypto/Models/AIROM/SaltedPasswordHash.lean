@@ -488,8 +488,7 @@ private theorem salt_terms_le {u k k' s n p : ℕ} (hk : k ≤ k') (hsk : s * k 
       ring
     rw [heq, div_le_div_iff₀ hk'R hkR]
     have hch : u.choose 2 ≤ u * p :=
-      (by have := Nat.choose_two_right u; omega : u.choose 2 ≤ u * (u - 1)).trans
-        (Nat.mul_le_mul_left u hu)
+      ((Nat.choose_two_right u).le.trans (Nat.div_le_self _ 2)).trans (Nat.mul_le_mul_left u hu)
     exact_mod_cast calc u.choose 2 * k ≤ (u * p) * k := Nat.mul_le_mul_right k hch
       _ ≤ u * p * k' := Nat.mul_le_mul_left _ hk
   have hrhs : ((u * p * (n + 2) : ℕ) : ℝ) / (k : ℝ) + ((u * p : ℕ) : ℝ) / (k : ℝ) =
@@ -529,10 +528,9 @@ public theorem negligible_airom_saltedMultiUserPwd {U K PW Out : ℕ → Type}
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedMultiUserPwdGame (D n) (A n))) := by
   let poly : ℕ → ℕ := fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n) * (n + 3))
-  have hId : PolynomiallyBounded (fun n : ℕ => n) :=
-    ⟨1, Filter.Eventually.of_forall fun n => by simp⟩
   refine negligible_of_salt_bound hpNeg hT
-    ((PolynomiallyBounded.const 2).mul ((hU.mul (hU.add hT)).mul (hId.add (.const 3)))) ?_
+    ((PolynomiallyBounded.const 2).mul
+      ((hU.mul (hU.add hT)).mul (PolynomiallyBounded.id.add (.const 3)))) ?_
   filter_upwards [hpMax, hK, hSK, hA] with n hpMaxn hKn hSKn hAn
   rw [← NNReal.coe_le_coe]
   have hb := airom_saltedMultiUserPwd_le_two (D n) hpMaxn (A n) hAn
@@ -574,11 +572,9 @@ public theorem negligible_airom_saltedMultiUserPwdPreimg {U K PW Out : ℕ → T
     Negligible (fun n => Game.succProbability (saltedMultiUserPwdPreimgGame (D n) (A n))) := by
   let poly : ℕ → ℕ :=
     fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n + 1) * (n + 3) + (T n + 1))
-  have hId : PolynomiallyBounded (fun n : ℕ => n) :=
-    ⟨1, Filter.Eventually.of_forall fun n => by simp⟩
   refine negligible_of_salt_bound hpNeg hT
     ((PolynomiallyBounded.const 2).mul
-      (((hU.mul ((hU.add hT).add (.const 1))).mul (hId.add (.const 3))).add
+      (((hU.mul ((hU.add hT).add (.const 1))).mul (PolynomiallyBounded.id.add (.const 3))).add
         (hT.add (.const 1)))) ?_
   filter_upwards [hpMax, hK, hSK, hOut, hA] with n hpMaxn hKn hSKn hOutn hAn
   rw [← NNReal.coe_le_coe]
