@@ -49,9 +49,10 @@ register_result "airom-salted-drbg-forward-security" where
     Lifting through airom_to_bfrom_distinguish_of_le yields concrete (S_adv, T)-AI-ROM bounds \
     (airom_saltedDrbg_le and the unconditional-in-slack square-root bound \
     airom_saltedDrbg_le_sqrt) and asymptotic Negligible forward security \
-    (negligible_airom_saltedDrbg) for polynomially bounded (L, T) and any advice schedule S_adv \
-    eventually satisfying (S_adv n + n + 1) * 2 ^ n <= |K n| * |S n| and 2 ^ n <= |S n|. \
-    State-hidden PRG corollaries follow by discarding st_L. Finally, unsaltedDrbgAdversary (zero \
+    (negligible_airom_saltedDrbg) for polynomially bounded (L, T), eventual query bound hA, and \
+    any advice schedule S_adv eventually satisfying S_adv n * 2 ^ n <= |K n| * |S n| and \
+    2 ^ n <= |S n|. State-hidden PRG corollaries follow by discarding st_L. Finally, \
+    unsaltedDrbgAdversary (zero \
     online RO queries) distinguishes the unsalted K = Unit DRBG whenever |S -> S x Out| <= \
     2 ^ S_adv with advantage at least 1 - 1 / |Out| ^ L, and salted_vs_unsalted_drbg_separation \
     instantiates a separation at S = BitString 4, Out = Bool, L = 1, S_adv = 80, T = 0 (>= 1 / 2 \
