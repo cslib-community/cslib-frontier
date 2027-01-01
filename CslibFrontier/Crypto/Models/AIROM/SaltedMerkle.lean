@@ -57,9 +57,10 @@ in `CslibFrontier.Crypto.Models.AIROM.Core`, and prove an unsalted (`K = Unit`) 
 
 * `Cslib.Crypto.AIROM.SaltedMerkle.merkleTreeRoot_open_verify`: honest opening completeness.
 * `Cslib.Crypto.AIROM.SaltedMerkle.isQueryBounded_extractMerkleCollisionM`,
+  `Cslib.Crypto.AIROM.SaltedMerkle.run_extractMerkleCollisionM`,
   `Cslib.Crypto.AIROM.SaltedMerkle.extractMerkleCollision_spec`: the deterministic extractor uses
-  at most `2 * d` oracle queries and recovers a salt-`a` collision from any two distinct colliding
-  openings at the same index.
+  at most `2 * d` oracle queries, reduces to `extractMerkleCollision` against any fixed oracle `H`,
+  and recovers a salt-`a` collision from any two distinct colliding openings at the same index.
 * `Cslib.Crypto.AIROM.SaltedMerkle.isQueryBounded_saltedMerkleBindExp`: the binding experiment
   adds `2 * d` oracle queries.
 * `Cslib.Crypto.AIROM.SaltedMerkle.bfrom_saltedMerkleBind_le`: concrete `(P, T)`-`BF-ROM` bound
@@ -70,7 +71,7 @@ in `CslibFrontier.Crypto.Models.AIROM.Core`, and prove an unsalted (`K = Unit`) 
 * `Cslib.Crypto.AIROM.SaltedMerkle.negligible_airom_saltedMerkleBind`: asymptotic `Negligible`
   position-binding for polynomially bounded `(S, T, d)` with `2 ^ n <= |K n|` and `2 ^ n <= |X n|`.
 * `Cslib.Crypto.AIROM.SaltedMerkle.succProbability_saltedMerkleLeafBind_le_bind`: leaf-binding
-  probability is at most opening-binding probability (in any `AI-ROM` game).
+  probability is at most opening-binding probability (for any `AI-ROM` adversary).
 * `Cslib.Crypto.AIROM.SaltedMerkle.succProbability_unsaltedMerkleBind_eq_one`,
   `Cslib.Crypto.AIROM.SaltedMerkle.succProbability_unsaltedMerkleLeafBind_ge`: unsalted zero-query
   opening-binding break with probability `1` and leaf-binding break with probability at least
@@ -329,6 +330,16 @@ public theorem isQueryBounded_extractMerkleCollisionM [DecidableEq X] {d : ℕ} 
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (isQueryBounded_extractAuxM a idx leaf₁ path₁ leaf₂ path₂ d (Nat.le_refl d))
 
+/-- Running `extractMerkleCollisionM` against a fixed oracle `H` deterministically returns
+`extractMerkleCollision`. -/
+@[simp]
+public theorem run_extractMerkleCollisionM [DecidableEq X] {d : ℕ} (H : K × (X × X) → X)
+    (a : K) (idx : Fin (2 ^ d)) (leaf₁ : X) (path₁ : Fin d → X) (leaf₂ : X)
+    (path₂ : Fin d → X) :
+    (extractMerkleCollisionM a idx leaf₁ path₁ leaf₂ path₂).run (fun x => pure (H x)) =
+      pure (extractMerkleCollision H a idx leaf₁ path₁ leaf₂ path₂) := by
+  simp [extractMerkleCollisionM, extractMerkleCollision, run_extractAuxM]
+
 /-- **Deterministic extractor correctness.** Any two distinct openings `(leaf1, path1) !=
 (leaf2, path2)` at the same index `idx` with equal salted Merkle root yield a colliding pair of
 node pairs `u != v` with `H (a, u) = H (a, v)`. -/
@@ -494,12 +505,8 @@ private theorem prob_merkleBind_le_collCheck {d : ℕ} (H : K × (X × X) → X)
         let found ← extractMerkleCollisionM a o.idx o.leaf₁ o.path₁ o.leaf₂ o.path₂
         let x₀ : X := Classical.arbitrary X
         return found.getD ((x₀, x₀), (x₀, x₀)))).run fun x => pure (H x)] := by
-  have hrun_ext (o : MerkleBindOutput d X) :
-      (extractMerkleCollisionM a o.idx o.leaf₁ o.path₁ o.leaf₂ o.path₂).run (fun x => pure (H x)) =
-        pure (extractMerkleCollision H a o.idx o.leaf₁ o.path₁ o.leaf₂ o.path₂) := by
-    simp [extractMerkleCollisionM, extractMerkleCollision, run_map, run_extractAuxM]
-  simp only [SaltedCollision.collCheck, run_bind, run_merkleEvalM, hrun_ext, run_query, run_pure,
-    pure_bind, bind_assoc]
+  simp only [SaltedCollision.collCheck, run_bind, run_merkleEvalM, run_extractMerkleCollisionM,
+    run_query, run_pure, pure_bind, bind_assoc]
   refine prob_bind_le _ _ _ fun o => ?_
   simp only [ProbComp.eval_pure, PMF.pure_apply]
   by_cases h : (o.leaf₁, o.path₁) ≠ (o.leaf₂, o.path₂) ∧
@@ -631,7 +638,7 @@ private noncomputable def unsaltedEmb [Fintype X] {S : ℕ}
   open scoped Classical in
   Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa using hS))
 
-private noncomputable def unsaltedColl [Fintype X] [Nonempty X] (H : Unit × (X × X) → X) :
+private noncomputable def unsaltedColl [Nonempty X] (H : Unit × (X × X) → X) :
     (X × X) × (X × X) :=
   open scoped Classical in
   if h : ∃ p : (X × X) × (X × X), p.1.1 ≠ p.2.1 ∧ H ((), p.1) = H ((), p.2) then
@@ -713,18 +720,12 @@ public theorem succProbability_unsaltedMerkleBind_eq_one [Fintype X] [Nonempty X
       · rw [dite_eq_right h1, dite_eq_left hex']
         exact Classical.choose_spec hex'
     rw [Function.leftInverse_invFun (unsaltedEmb hS).injective]
-    have hopen : ((mkDepthOutput (d := d) (unsaltedColl H)).leaf₁,
-        (mkDepthOutput (d := d) (unsaltedColl H)).path₁) ≠
-        ((mkDepthOutput (d := d) (unsaltedColl H)).leaf₂,
-          (mkDepthOutput (d := d) (unsaltedColl H)).path₂) :=
+    set o := mkDepthOutput (d := d) (unsaltedColl H)
+    have hopen : (o.leaf₁, o.path₁) ≠ (o.leaf₂, o.path₂) :=
       fun heq => hprop.1 (Prod.ext (Prod.mk.inj heq).1
-        (by simpa [mkDepthOutput] using congrFun (Prod.mk.inj heq).2 ⟨0, by omega⟩))
-    have hroot : merkleEval H () (mkDepthOutput (d := d) (unsaltedColl H)).idx
-        (mkDepthOutput (d := d) (unsaltedColl H)).leaf₁
-          (mkDepthOutput (d := d) (unsaltedColl H)).path₁ =
-        merkleEval H () (mkDepthOutput (d := d) (unsaltedColl H)).idx
-          (mkDepthOutput (d := d) (unsaltedColl H)).leaf₂
-            (mkDepthOutput (d := d) (unsaltedColl H)).path₂ :=
+        (by simpa [o, mkDepthOutput] using congrFun (Prod.mk.inj heq).2 ⟨0, by omega⟩))
+    have hroot : merkleEval H () o.idx o.leaf₁ o.path₁ =
+        merkleEval H () o.idx o.leaf₂ o.path₂ :=
       merkleEval_mkDepthOutput_eq hd H hprop.2
     simp only [hopen, ne_eq, not_false_eq_true, true_and]
     exact congrArg PMF.pure (decide_eq_true hroot)
@@ -777,16 +778,15 @@ private theorem prob_avoid_leaf_coll_eq [Fintype X] [DecidableEq X] [Nonempty X]
     rw [← div_eq_mul_inv, show 1 - 1 / (n : ℝ) = ((n : ℝ) - 1) / (n : ℝ) by field_simp, div_pow]
     field_simp
 
-/-- **Unsalted leaf-binding break.** Even under the weaker leaf-binding condition `leaf1 != leaf2`,
-when `1 < |X|`, `1 <= d`, and `|(X x X) x (X x X)| <= 2 ^ S`, the zero-query
-`unsaltedMerkleBindAdversary` succeeds with probability at least
-`1 - (1 - 1 / |X|) ^ |X| >= 1 / 2`. -/
+/-- **Unsalted leaf-binding break.** Even under the stronger winning condition `leaf1 != leaf2`
+(leaf-binding), when `1 < |X|`, `1 <= d`, and `|(X x X) x (X x X)| <= 2 ^ S`, the zero-query
+`unsaltedMerkleBindAdversary` succeeds with probability at least `1 - (1 - 1 / |X|) ^ |X|`. -/
 public theorem succProbability_unsaltedMerkleLeafBind_ge [Fintype X] [Nonempty X] [DecidableEq X]
     {S d : ℕ} (hd : 1 ≤ d) (hS : Fintype.card ((X × X) × (X × X)) ≤ 2 ^ S)
     (hX : 1 < Fintype.card X) :
     1 - (1 - 1 / (Fintype.card X : ℝ)) ^ Fintype.card X ≤
-      (Game.succProbability (saltedMerkleLeafBindGame d (unsaltedMerkleBindAdversary hS)) : ℝ) :=
-  by
+      (Game.succProbability
+        (saltedMerkleLeafBindGame d (unsaltedMerkleBindAdversary hS)) : ℝ) := by
   classical
   obtain ⟨l₁, l₂, hne⟩ := Fintype.exists_pair_of_one_lt_card hX
   let s₀ : X := Classical.arbitrary X
@@ -842,7 +842,7 @@ private theorem one_half_le_one_sub_pow {n : ℕ} (hn : 1 ≤ n) :
           gcongr
           linarith [Real.add_one_le_exp (-(1 / (n : ℝ)))]
       _ = Real.exp ((n : ℝ) * (-(1 / (n : ℝ)))) := by
-            rw [← Real.rpow_natCast, ← Real.exp_mul, mul_comm]
+            rw [← Real.exp_natCast_mul]
       _ = Real.exp (-1) := by
             congr 1
             field_simp

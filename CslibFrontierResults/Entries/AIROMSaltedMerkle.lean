@@ -33,7 +33,9 @@ register_result "airom-salted-merkle-binding" where
     Cslib.Crypto.AIROM.SaltedMerkle.salted_vs_unsalted_merkle_separation
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.SaltedMerkle.isQueryBounded_saltedMerkleBindExp
+    Cslib.Crypto.AIROM.SaltedMerkle.run_extractMerkleCollisionM,
+    Cslib.Crypto.AIROM.SaltedMerkle.isQueryBounded_saltedMerkleBindExp,
+    Cslib.Crypto.AIROM.SaltedMerkle.isQueryBounded_unsaltedMerkleBindAdversary
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) of depth-d salted \
