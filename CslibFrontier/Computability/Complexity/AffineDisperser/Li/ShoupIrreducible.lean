@@ -782,7 +782,7 @@ theorem shoupPrimePowerIrreducibleBits_spec {q e : ℕ} (hq : q.Prime) (hq3 : 3 
   have hdimK : pbK.dim = m := by simpa [pbK, AdjoinRoot.powerBasis_dim] using hf_deg
   have : Module.Finite (ZMod 2) K := pbK.finite
   have : Finite K := Module.finite_of_finite (ZMod 2)
-  letI : Fintype K := Fintype.ofFinite K
+  let : Fintype K := Fintype.ofFinite K
   have hcardK : Nat.card (AdjoinRoot (polyOfBits f)) = 2 ^ m := by
     change Nat.card K = 2 ^ m
     rw [Nat.card_eq_fintype_card, Module.card_eq_pow_finrank (K := ZMod 2), ZMod.card,
