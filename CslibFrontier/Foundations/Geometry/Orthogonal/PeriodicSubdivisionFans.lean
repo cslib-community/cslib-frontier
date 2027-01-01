@@ -68,22 +68,22 @@ theorem bendSubdivisionFanRoute_endpoints (D : PeriodicDrawing G) {v : V ⊕ Ben
   exact ⟨hh, by
     simp only [bendSubdivisionFanAnchor, List.getLast?_eq_getLast_of_ne_nil hn, Option.getD_some]⟩
 
-/-- The local fan routes of a planar drawing are proper orthogonal routes. -/
-theorem bendSubdivisionFanRoute_orthogonal {D : PeriodicDrawing G} (hD : D.IsPlanar)
+/-- Each local fan route consists of proper orthogonal segments. -/
+theorem bendSubdivisionFanRoute_orthogonal {D : PeriodicDrawing G}
     {v : V ⊕ Bend D} (h : D.bendSubdivisionGraph.degree v ≤ 4)
     (i : D.bendSubdivisionGraph.ProtoEnds v) :
     Orthogonal.IsOrthogonal (D.bendSubdivisionFanRoute h i) := by
   cases v with
   | inl v => exact RectangleAnchors.route_orthogonal _ _
-  | inr b => exact BendFan.Profile.route_orthogonal (b.fanProfile_valid hD) _
+  | inr b => exact BendFan.Profile.route_orthogonal b.fanProfile _
 
 /-- Both kinds of local fan connector are continuously simple. -/
-theorem bendSubdivisionFanRoute_simple {D : PeriodicDrawing G} (hD : D.IsPlanar)
+theorem bendSubdivisionFanRoute_simple {D : PeriodicDrawing G}
     {v : V ⊕ Bend D} (h : D.bendSubdivisionGraph.degree v ≤ 4)
     (i : D.bendSubdivisionGraph.ProtoEnds v) : IsSimple (D.bendSubdivisionFanRoute h i) := by
   cases v with
   | inl v => exact RectangleAnchors.route_simple _ _
-  | inr b => exact BendFan.Profile.route_simple (b.fanProfile_valid hD) _
+  | inr b => exact BendFan.Profile.route_simple b.fanProfile _
 
 /-- Distinct incidents at one vertex have fan routes that meet only at the center. -/
 theorem bendSubdivisionFanRoute_contact {D : PeriodicDrawing G} (hD : D.IsPlanar)
