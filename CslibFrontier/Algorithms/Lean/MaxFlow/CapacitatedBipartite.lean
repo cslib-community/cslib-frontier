@@ -122,7 +122,7 @@ capacity functions, so it also covers fractional transport and market-flow netwo
 
 /-- A bipartite capacity matrix is nonnegative when each layer's capacities are nonnegative. -/
 theorem bipartiteCapacity_nonneg {K : Type*} [Preorder K] [Zero K]
-    (capL : L → K) (capM : L → R → K) (capR : R → K)
+    {capL : L → K} {capM : L → R → K} {capR : R → K}
     (hL : ∀ u, 0 ≤ capL u) (hM : ∀ u v, 0 ≤ capM u v) (hR : ∀ v, 0 ≤ capR v)
     (u v : BipartiteVertex L R) : 0 ≤ bipartiteCapacity capL capM capR u v := by
   rcases u <;> rcases v <;> simp_all [bipartiteCapacity]
