@@ -419,10 +419,10 @@ private unsafe def defFilter (decls : Array Decl) (minSize : Nat) : DefFilter :=
       required := required.insert key
   return { aliases, required }
 
-unsafe def runDefsOn (candidates : Array Decl) (modCount : Nat) (missing : Array String)
+unsafe def runDefsOn (inputDecls : Array Decl) (modCount : Nat) (missing : Array String)
     (minSize maxShared : Nat) : IO Unit := do
   let stdout ← IO.getStdout
-  let mut decls := candidates
+  let mut decls := inputDecls
   -- The distinct large subterms of the examined bodies, indexed by structural `Expr` equality
   -- (not `Expr.hash` alone, which is 32-bit in Lean 4 and suffers birthday collisions across a
   -- large library).
@@ -875,7 +875,7 @@ unsafe def run (libDir : System.FilePath) (minSize maxShared : Nat) : IO Unit :=
       unless ds.isEmpty do
         defs := defs.push ds
         keep := true
-    -- Only candidates and new import roots can refer into an env-only module's mappings.
+    -- Drop `block` before freeing; only retained candidates and new import roots outlive it.
     if keep then regions := regions ++ regs
     else for reg in regs.reverse do reg.free
   missing := missing.reverse
