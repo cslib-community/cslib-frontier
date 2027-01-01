@@ -376,9 +376,9 @@ public theorem eval_exec_real_spendProbeEnv_right (P : PlainACTProtocol n LState
 public theorem deliverProb_sum_le_one_add_emitProb (P : PlainACTProtocol n LState Msg)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
-    (c₁ c₂ : Fin (n + 1)) (ctx : List Bool)
-    (hpost : ∀ κ z, ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
-    (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) (κ : ℕ) (z : List Bool) :
+    (c₁ c₂ : Fin (n + 1)) (ctx : List Bool) {κ : ℕ} {z : List Bool}
+    (hpost : ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
+    (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) :
     ∑ j ∈ J, deliverProb P pre post c₁ c₂ ctx (d j) κ z ≤
       1 + ∑ j ∈ J, emitProb P pre c₁ c₂ ctx (d j) κ z := by
   let f (j : ι) (y : Option (ℕ × ℕ) × (router(P, κ)).State) : ℝ≥0∞ :=
@@ -403,7 +403,7 @@ public theorem deliverProb_sum_le_one_add_emitProb (P : PlainACTProtocol n LStat
             calc pollMeasure P pre c₁ c₂ κ z a * ∑ j ∈ J, f j a
                   ≤ pollMeasure P pre c₁ c₂ κ z a * (1 + ∑ j ∈ J, g j a) :=
                     mul_le_mul_right
-                      (silence_pointwise P κ c₂ ctx (post κ z) (hpost κ z) J d hd a) _
+                      (silence_pointwise P κ c₂ ctx (post κ z) hpost J d hd a) _
               _ = _ := by rw [mul_add, mul_one]
       _ = 1 + ∑' a, ∑ j ∈ J, pollMeasure P pre c₁ c₂ κ z a * g j a := by rw [tsum_add, PMF.tsum_coe]
 

@@ -94,18 +94,18 @@ variable {n : ℕ} {LState Msg : Type}
 spend-linking environments. -/
 public theorem emitProb_le_advantage_add (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ)) {ctx : List Bool}
-    {dmax d : ℕ} (hpre : ∀ κ z, ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
+    {dmax d : ℕ} {κ : ℕ} {z : List Bool}
+    (hpre : ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
     (hd : d ≤ dmax) {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
     (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n)
-      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)))
-    (κ : ℕ) (z : List Bool) :
+      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n))) :
     emitProb P pre c₁ c₂ ctx d κ z ≤
       advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
           (spendProbeEnv pre c₁ c₂ ctx d false) κ z +
         advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
           (spendProbeEnv pre c₁ c₂ ctx d true) κ z := by
   have hR := eval_exec_real_spendProbeEnv_right P pre hne ctx d κ z
-  have hI := eval_exec_fact_spendProbeEnv_swap (mc := mc) (cb := cb) pre (hpre κ z) hd c₁ c₂ S
+  have hI := eval_exec_fact_spendProbeEnv_swap (mc := mc) (cb := cb) pre hpre hd c₁ c₂ S
   unfold emitProb advantage
   rw [hI, hR, Game.advantage_pure_false_left]
   exact (Game.succProbability_le_add_of_advantage_le le_rfl).trans_eq (add_comm _ _)
@@ -117,23 +117,22 @@ public theorem deliverProb_sum_le_one_add_advantage (P : PlainACTProtocol n LSta
     (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
-    {ctx : List Bool} {dmax : ℕ}
-    (hpre : ∀ κ z, ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
+    {ctx : List Bool} {dmax : ℕ} {κ : ℕ} {z : List Bool}
+    (hpre : ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
     {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
-    (hpost : ∀ κ z, ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
+    (hpost : ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
     (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) (hdm : ∀ j ∈ J, d j ≤ dmax)
     (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n)
-      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)))
-    (κ : ℕ) (z : List Bool) :
+      (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n))) :
     ∑ j ∈ J, deliverProb P pre post c₁ c₂ ctx (d j) κ z ≤
       1 + ∑ j ∈ J,
         (advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
             (spendProbeEnv pre c₁ c₂ ctx (d j) false) κ z +
           advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
             (spendProbeEnv pre c₁ c₂ ctx (d j) true) κ z) :=
-  (deliverProb_sum_le_one_add_emitProb P pre post c₁ c₂ ctx hpost J d hd κ z).trans
+  (deliverProb_sum_le_one_add_emitProb P pre post c₁ c₂ ctx hpost J d hd).trans
     (add_le_add_right (Finset.sum_le_sum fun j hj =>
-      emitProb_le_advantage_add P mc cb pre hpre (hdm j hj) hne S κ z) 1)
+      emitProb_le_advantage_add P mc cb pre hpre (hdm j hj) hne S) 1)
 
 /-- **Concrete `Game.IndistinguishableWithin` bound:** if `ucGame` of `P.toProtocol` (dummy
 adversary) and of `fact` (simulator `S`) are `(Within, eps)`-indistinguishable and `Within kappa r`
@@ -143,23 +142,23 @@ public theorem deliverProb_sum_le_of_indistinguishableWithin {Resource : Type*}
     (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
-    {ctx : List Bool} {dmax : ℕ}
-    (hpre : ∀ κ z, ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
+    {ctx : List Bool} {dmax : ℕ} {κ : ℕ} {z : List Bool}
+    (hpre : ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
     {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
-    (hpost : ∀ κ z, ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
+    (hpost : ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
     (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) (hdm : ∀ j ∈ J, d j ≤ dmax)
     (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n)
       (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)))
     {Within : ℕ → Resource → UCTest (n + 1) ACTInput (ACTOutput n)
       (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)) →
       Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource} {z : List Bool}
+    {ε : ℕ → Resource → ℝ≥0} {r : Resource}
     (hW : ∀ j ∈ J, ∀ b, Within κ r ⟨∅, spendProbeEnv pre c₁ c₂ ctx (d j) b, z⟩)
     (hInd : Game.IndistinguishableWithin (ucGame P.toProtocol (dummyAdversary (n + 1) _ _))
       (ucGame (fact n mc cb).toProtocol S) Within ε) :
     ∑ j ∈ J, deliverProb P pre post c₁ c₂ ctx (d j) κ z ≤ 1 + 2 * J.card * ε κ r := by
-  refine (deliverProb_sum_le_one_add_advantage P mc cb pre post hpre hne hpost J d hd hdm S κ
-    z).trans ?_
+  refine (deliverProb_sum_le_one_add_advantage P mc cb pre post hpre hne hpost J d hd hdm S).trans
+    ?_
   have hsum : ∑ j ∈ J,
       (advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
           (spendProbeEnv pre c₁ c₂ ctx (d j) false) κ z +
@@ -179,17 +178,17 @@ public theorem not_indistinguishableWithin_fact_of_lt {Resource : Type*}
     (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
-    {ctx : List Bool} {dmax : ℕ}
-    (hpre : ∀ κ z, ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
+    {ctx : List Bool} {dmax : ℕ} {κ : ℕ} {z : List Bool}
+    (hpre : ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
     {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
-    (hpost : ∀ κ z, ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
+    (hpost : ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
     (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) (hdm : ∀ j ∈ J, d j ≤ dmax)
     (S : ExecAdversary (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n)
       (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)))
     {Within : ℕ → Resource → UCTest (n + 1) ACTInput (ACTOutput n)
       (RoutedNetQ (n + 1) ACTInput (PlainACTNetQ n)) (RoutedNetR (ACTOutput n) (PlainACTNetR n)) →
       Prop}
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource} {z : List Bool}
+    {ε : ℕ → Resource → ℝ≥0} {r : Resource}
     (hW : ∀ j ∈ J, ∀ b, Within κ r ⟨∅, spendProbeEnv pre c₁ c₂ ctx (d j) b, z⟩)
     (hlt : 1 + 2 * J.card * ε κ r < ∑ j ∈ J, deliverProb P pre post c₁ c₂ ctx (d j) κ z) :
     ¬ Game.IndistinguishableWithin (ucGame P.toProtocol (dummyAdversary (n + 1) _ _))
@@ -235,13 +234,15 @@ total probability at least `1 + c` (`0 < c`). -/
 public theorem not_realizes_fact (P : PlainACTProtocol n LState Msg) (mc cb : ℕ → ℕ)
     (pre : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (ℕ × ℕ))
     (post : ℕ → List Bool → ProbOracleComp (PlainACTEnvSpec n) (Option (ACTOutput n)))
-    {ctx : List Bool} {dmax : ℕ}
-    (hpre : ∀ κ z, ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z))
+    (z₀ : List Bool) {ctx : List Bool} {dmax : ℕ}
+    (hpre : ∀ᶠ κ in Filter.atTop,
+      ProbOracleComp.QueriesSatisfy (IssueOnlyQuery ctx dmax) (pre κ z₀))
     {pPre : Polynomial ℕ} (hpreB : ∀ κ z, OracleComp.IsQueryBounded (pre κ z) (pPre.eval κ))
     {c₁ c₂ : Fin (n + 1)} (hne : c₁ ≠ c₂)
-    (hpost : ∀ κ z, ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z)) {ι : Type*}
+    (hpost : ∀ᶠ κ in Filter.atTop,
+      ProbOracleComp.QueriesSatisfy (AvoidsQuery c₁) (post κ z₀)) {ι : Type*}
     (J : Finset ι) (d : ι → ℕ) (hd : Set.InjOn d J) (hdm : ∀ j ∈ J, d j ≤ dmax)
-    (z₀ : List Bool) {c : ℝ≥0} (hc : 0 < c)
+    {c : ℝ≥0} (hc : 0 < c)
     (hcompl : ∀ᶠ κ in Filter.atTop,
       1 + c ≤ ∑ j ∈ J, deliverProb P pre post c₁ c₂ ctx (d j) κ z₀) :
     ¬ Realizes P.toProtocol (fact n mc cb) := by
@@ -254,9 +255,11 @@ public theorem not_realizes_fact (P : PlainACTProtocol n LState Msg) (mc cb : �
         isCostBounded_spendProbeEnv (fun _ => le_rfl) pre c₁ c₂ ctx (d j) b (hpreB κ z)
   have hlim : Filter.Tendsto (fun κ => (2 * J.card : ℝ≥0) * ν κ) Filter.atTop (nhds 0) := by
     simpa using (hν 0).const_mul (2 * J.card : ℝ≥0)
-  obtain ⟨κ, hκ₁, hκ₂⟩ := (hcompl.and (hlim.eventually_lt_const hc)).exists
-  refine absurd (hκ₁.trans ((deliverProb_sum_le_one_add_advantage P mc cb pre post hpre hne hpost
-    J d hd hdm S κ z₀).trans ?_)) (not_le.mpr (by simpa [add_comm] using add_lt_add_left hκ₂ 1))
+  obtain ⟨κ, ⟨hκ₁, hpreκ, hpostκ⟩, hκ₂⟩ :=
+    ((hcompl.and (hpre.and hpost)).and (hlim.eventually_lt_const hc)).exists
+  refine absurd (hκ₁.trans ((deliverProb_sum_le_one_add_advantage P mc cb pre post hpreκ hne
+    hpostκ J d hd hdm S).trans ?_))
+    (not_le.mpr (by simpa [add_comm] using add_lt_add_left hκ₂ 1))
   have hsum : ∑ j ∈ J,
       (advantage P.toProtocol (fact n mc cb).toProtocol (dummyAdversary (n + 1) _ _) S ∅
           (spendProbeEnv pre c₁ c₂ ctx (d j) false) κ z₀ +
@@ -290,7 +293,7 @@ private example (S : ExecAdversary 3 ACTInput (ACTOutput 2) ACTBackQ (ACTBackR 2
         advantage (relayACT 2).toProtocol (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol
           (dummyAdversary 3 _ _) S ∅ (spendProbeEnv (relayPre 2) 1 2 [] 0 true) 0 [] := by
   have h := emitProb_le_advantage_add (relayACT 2) (fun _ => 4) (fun _ => 2) (relayPre 2)
-    (relayPre_issueOnly 2 [] 0) le_rfl (c₁ := 1) (c₂ := 2) (by decide) S 0 []
+    (relayPre_issueOnly 2 [] 0 0 []) le_rfl (c₁ := 1) (c₂ := 2) (by decide) S
   rwa [emitProb_relayACT] at h
 
 -- Concrete refutation on the honest relay with two distinct debits (`0` and `1`): the issuer
@@ -301,11 +304,11 @@ private example (S : ExecAdversary 3 ACTInput (ACTOutput 2) ACTBackQ (ACTBackR 2
       (ucGame (fact 2 (fun _ => 4) (fun _ => 2)).toProtocol S) (fun _ (_ : Unit) _ => True)
       (fun _ _ => (1 / 5 : ℝ≥0)) := by
   refine not_indistinguishableWithin_fact_of_lt (relayACT 2) _ _ (relayPre 2) (relayPost 2)
-    (relayPre_issueOnly 2 [] 1) (c₁ := 1) (c₂ := 2) (by decide) (relayPost_avoids (by decide))
-    ({0, 1} : Finset ℕ) id (Set.injOn_id _) (fun j hj => by
+    (relayPre_issueOnly 2 [] 1 0 []) (c₁ := 1) (c₂ := 2) (by decide)
+    (relayPost_avoids (by decide) 0 []) ({0, 1} : Finset ℕ) id (Set.injOn_id _) (fun j hj => by
       simp at hj ⊢
       omega) S
-    (κ := 0) (r := ()) (z := []) (fun _ _ _ => trivial) ?_
+    (r := ()) (fun _ _ _ => trivial) ?_
   simp only [id, deliverProb_relayACT, Finset.sum_const, Finset.card_pair (by decide : (0 : ℕ) ≠ 1),
     nsmul_eq_mul]
   norm_num
