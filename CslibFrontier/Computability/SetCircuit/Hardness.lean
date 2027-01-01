@@ -14,11 +14,12 @@ public import CslibFrontier.Foundations.Computability.KleenePostJump
 public import Mathlib.Computability.RE
 import CslibFrontier.Computability.SetCircuit.Hardness.OfWitness
 import CslibFrontier.Computability.SetCircuit.Hardness.Witness
+import CslibFrontier.Computability.SetCircuit.UpperBound
 import CslibFrontier.Foundations.Computability.ComputablePred
 import Mathlib.Computability.Halting
 
 /-!
-# Membership with two complex multiplications and one complex addition is hard for `TT(K)`
+# Membership with two complex multiplications and one complex addition is complete for `TT(K)`
 
 The membership problem for circuits over sets of natural numbers with at most two complex
 multiplications and one complex addition, `MC_{2,1}`, is hard for the class of sets
@@ -29,9 +30,10 @@ the queried number is `0`. This is the lower bound of Theorem 3.1 of
 The halting problem and its complement both reduce to it, so it is neither computably
 enumerable nor co-computably enumerable. The same holds for `MC_{2,1}`.
 
-These are hardness results only. The matching upper bound, that `MC` itself is truth-table
-reducible to the halting problem (Barth et al., MFCS 2017, Corollary 16(3)), which makes
-`MC_{2,1}` and `MC` complete for `TT(K)`, is not formalized here.
+With the matching upper bound, that `MC` is truth-table reducible to the halting problem
+[Barth et al., Corollary 16(3)][Barth2017EmptinessIntegerCircuits]
+(`Cslib.SetCircuit.ttReducible_MC_halting`), `MC_{2,1}` and `MC` are complete for `TT(K)` under
+computable many-one reductions: this is Theorem 3.1 of [Anonymous][Anonymous2026SetCircuits].
 
 The proof plugs the witness circuit of Lemma 3.5 (`Cslib.SetCircuit.Hardness.exists_witness`)
 into the reductions `Cslib.SetCircuit.exists_reduction_of_witness` and
@@ -42,6 +44,10 @@ into the reductions `Cslib.SetCircuit.exists_reduction_of_witness` and
 * `Cslib.SetCircuit.exists_reduction_MCRestricted`: every set truth-table reducible to the
   halting problem many-one reduces to `MC_{2,1}` with query `0`.
 * `Cslib.SetCircuit.exists_reduction_MC`: the same for the unrestricted problem `MC`.
+* `Cslib.SetCircuit.ttReducible_halting_iff_exists_reduction_MCRestricted`,
+  `Cslib.SetCircuit.ttReducible_halting_iff_exists_reduction_MC`: **Theorem 3.1**, the sets
+  truth-table reducible to the halting problem are exactly the sets that many-one reduce to
+  `MC_{2,1}`, or to `MC`, with query `0`.
 * `Cslib.SetCircuit.exists_reduction_exists_circuit`: the same for the circuits of the circuit
   framework over `sig`, through their codes.
 * `Cslib.SetCircuit.manyOneReducible_halting_MC`,
@@ -54,6 +60,8 @@ into the reductions `Cslib.SetCircuit.exists_reduction_of_witness` and
 
 ## References
 
+* [D. Barth, M. Beck, T. Dose, C. Glaßer, L. Michler, M. Technau, *Emptiness problems for integer
+  circuits*][Barth2017EmptinessIntegerCircuits]
 * [Anonymous, *Between Fortnow's undecidability theorem and the Goldbach circuit*
   (AI-generated, unrefereed)][Anonymous2026SetCircuits]
 * [P. McKenzie and K. W. Wagner, *The complexity of membership problems for circuits over sets of
@@ -112,6 +120,23 @@ private theorem manyOneReducible_of_exists {α : Type*} [Primcodable α] {A : Se
     ManyOneReducible (· ∈ A) (· ∈ S) :=
   let ⟨_, hf, H⟩ := h
   ⟨_, computable_instance hf, H⟩
+
+/-- **Theorem 3.1**: `MC_{2,1}` is complete for the sets truth-table reducible to the halting
+problem under computable many-one reductions, which can always use the query `0`. -/
+theorem ttReducible_halting_iff_exists_reduction_MCRestricted {α : Type*} [Primcodable α]
+    {A : Set α} : Complexity.TTReducible A halting ↔
+      ∃ f : α → Circuit, Computable f ∧ ∀ a, a ∈ A ↔ (⟨f a, 0⟩ : Instance) ∈ MCRestricted 2 1 :=
+  ⟨exists_reduction_MCRestricted, fun h => .of_manyOneReducible_left
+    (manyOneReducible_of_exists h) (ttReducible_MCRestricted_halting 2 1)⟩
+
+/-- **Theorem 3.1** for the unrestricted problem: `MC(∪, ∩, ‾, +, ×)` is complete for the sets
+truth-table reducible to the halting problem under computable many-one reductions, which can
+always use the query `0`. -/
+theorem ttReducible_halting_iff_exists_reduction_MC {α : Type*} [Primcodable α] {A : Set α} :
+    Complexity.TTReducible A halting ↔
+      ∃ f : α → Circuit, Computable f ∧ ∀ a, a ∈ A ↔ (⟨f a, 0⟩ : Instance) ∈ MC :=
+  ⟨exists_reduction_MC, fun h => .of_manyOneReducible_left (manyOneReducible_of_exists h)
+    ttReducible_MC_halting⟩
 
 /-- The halting problem many-one reduces to `MC_{2,1}`. -/
 theorem manyOneReducible_halting_MCRestricted :

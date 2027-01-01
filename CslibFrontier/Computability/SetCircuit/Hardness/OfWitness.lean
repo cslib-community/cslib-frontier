@@ -165,11 +165,6 @@ private theorem val_append_length {gs l : List Gate} (hl : 0 < l.length) :
     val (gs ++ l) gs.length = l[0].eval (Circuit.mk gs).values := by
   simpa using val_append_add (gs := gs) hl
 
-private theorem eval_eq_val {B : Circuit} (hB : B.gates ≠ []) :
-    B.eval = val B.gates (B.gates.length - 1) := by
-  obtain ⟨gs⟩ := B
-  simp [Circuit.eval, List.getLast?_eq_getElem?, val, List.getD_eq_getElem?_getD]
-
 private theorem litIdx_lt {n i m : ℕ} (hi : i < m) (b : Bool) : litIdx n i b < n + 4 + 5 * m := by
   cases b <;> simp only [litIdx, Bool.cond_true, Bool.cond_false] <;> omega
 
@@ -180,7 +175,9 @@ private theorem setup_spec {B : Circuit} (hB : B.WellFormed) :
     val (B.gates ++ setupGates B.gates.length) (B.gates.length + 2) = ∅ ∧
     val (B.gates ++ setupGates B.gates.length) (B.gates.length + 3) = Set.univ := by
   have hn : 0 < B.gates.length := List.length_pos_iff.2 hB.1
-  refine ⟨?_, by rw [val_of_prefix (List.prefix_append _ _) (by omega), eval_eq_val hB.1], ?_⟩
+  refine ⟨?_, by
+    rw [val_of_prefix (List.prefix_append _ _) (by omega), Circuit.eval_eq_getD_values]
+    rfl, ?_⟩
   · have hs : B.gates ++ setupGates B.gates.length = B.gates ++ [.const 0] ++ [.const 1] ++
         [.inter B.gates.length (B.gates.length + 1)] ++ [.compl (B.gates.length + 2)] := by
       simp [setupGates]
