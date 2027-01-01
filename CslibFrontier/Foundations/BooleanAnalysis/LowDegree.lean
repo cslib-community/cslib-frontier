@@ -57,6 +57,8 @@ These are the polynomials of Razborov's and Smolensky's approximation method
 * `Cslib.BitString.finrank_lowDegree_le`: the dimension of the functions of degree at most `D`.
 * `Cslib.BitString.card_filter_card_le_le_pow`: there are at most `(n + 1) ^ D` sets of at most
   `D` of `n` coordinates.
+* `Cslib.BitString.card_filter_card_le_le_two_mul_pow`: there are at most `2 * n ^ D` such sets
+  when `1 ≤ n`.
 * `Cslib.BitString.card_filter_card_le_le_add_choose`: there are at most `C(n + D, D)` such sets,
   and `Cslib.BitString.card_filter_card_le_mono` shows their number is monotone in `n`; both follow
   from `Finset.card_filter_card_le_eq_sum_choose`.
@@ -269,6 +271,45 @@ theorem card_filter_card_le_le_pow (D : ℕ) :
   classical
   rw [card_filter_card_le_eq_sum_choose]
   exact Cslib.sum_range_choose_le_add_one_pow _ D
+
+/-- For `1 ≤ Fintype.card ι` and any `D : ℕ`, sets of at most `D` coordinates number at most
+`2 * (Fintype.card ι) ^ D`. -/
+theorem card_filter_card_le_le_two_mul_pow (D : ℕ) (hn : 1 ≤ Fintype.card ι) :
+    #{S : Finset ι | #S ≤ D} ≤ 2 * (Fintype.card ι) ^ D := by
+  classical
+  rw [card_filter_card_le_eq_sum_choose]
+  set n := Fintype.card ι
+  by_cases hn1 : n = 1
+  · rw [hn1]
+    have hle : ∑ k ∈ range (D + 1), (1 : ℕ).choose k ≤ ∑ k ∈ range 2, (1 : ℕ).choose k := by
+      refine sum_le_sum_of_ne_zero fun k _ hk => mem_range.2 ?_
+      by_contra hge
+      exact hk (Nat.choose_eq_zero_of_lt (by omega))
+    simpa [sum_range_succ] using hle
+  · have hn2 : 2 ≤ n := by omega
+    have hgeom : ∀ d : ℕ, (n - 1) * ∑ k ∈ range (d + 1), n ^ k + 1 = n ^ (d + 1) := by
+      intro d
+      induction d with
+      | zero =>
+        simp
+        omega
+      | succ d ih =>
+        rw [sum_range_succ, mul_add, add_right_comm, ih,
+          show n ^ (d + 1) + (n - 1) * n ^ (d + 1) = (1 + (n - 1)) * n ^ (d + 1) by ring,
+          show 1 + (n - 1) = n by omega, mul_comm, ← pow_succ]
+    have hch : ∑ k ∈ range (D + 1), n.choose k ≤ ∑ k ∈ range (D + 1), n ^ k :=
+      sum_le_sum fun k _ => by
+        rw [Nat.choose_eq_descFactorial_div_factorial]
+        exact (Nat.div_le_self _ _).trans (Nat.descFactorial_le_pow n k)
+    have hmul : (n - 1) * ∑ k ∈ range (D + 1), n ^ k ≤ (n - 1) * (2 * n ^ D) := by
+      have h1 : (n - 1) * ∑ k ∈ range (D + 1), n ^ k ≤ n ^ (D + 1) := by
+        have := hgeom D
+        omega
+      have h2 : n ^ (D + 1) ≤ (n - 1) * (2 * n ^ D) := by
+        rw [pow_succ, mul_comm (n ^ D) n, ← mul_assoc]
+        exact Nat.mul_le_mul_right (n ^ D) (by omega)
+      exact h1.trans h2
+    exact hch.trans (Nat.le_of_mul_le_mul_left hmul (by omega))
 
 /-- Sets of at most `k` of `D` coordinates number at most `C(D + k, k)`, by Vandermonde's identity:
 `C(D + k, k) = ∑_{i ≤ k} C(D, i) C(k, k - i)` and every `C(k, k - i)` is at least `1`. -/
