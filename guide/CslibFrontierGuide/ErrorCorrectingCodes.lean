@@ -206,6 +206,46 @@ example {F : Type} [Field F] {n k : ℕ} {α : Fin n → F}
   Code.reedSolomonErasureDecode_reedSolomonEncode_eq hα hS msg
 ```
 
+# Why Does an Error Cost Two Erasures?
+%%%
+tag := "ecc-errors-versus-erasures"
+%%%
+
+An erasure tells the receiver which symbol is missing. An error does not: the receiver must find
+both the damaged position and the original value. For a Reed–Solomon code with message length
+`k`, keeping any `k` evaluations is enough to repair erasures, while correcting `e` unknown
+errors needs `2 * e + k ≤ n` evaluations.
+
+Our four-symbol, two-coefficient example therefore survives two erasures or one error. The factor
+of two is necessary. Consider another line, the polynomial `x`:
+
+```lean
+def otherSent : Fin 4 → ZMod 7 := ![0, 1, 2, 3]
+
+example : Code.reedSolomonEncode points 2 ![0, 1] = otherSent := by
+  funext i
+  rw [Code.reedSolomonEncode_eval_eq_sum, Fin.sum_univ_two]
+  revert i
+  decide
+```
+
+The word below takes its first two symbols from `sent` and its last two from `otherSent`. It is
+exactly two errors away from each valid codeword:
+
+```lean
+def ambiguousReceived : Fin 4 → ZMod 7 := ![3, 5, 2, 3]
+
+example :
+    hammingDist sent ambiguousReceived = 2 ∧
+      hammingDist otherSent ambiguousReceived = 2 := by
+  decide
+```
+
+From the received word alone, no decoder can know which line was sent. By contrast, if any two
+positions are marked as erased, the other two positions still determine the line. This is the
+smallest example of the two conditions above: `k ≤ |S|` for the surviving positions, versus
+`2 * e + k ≤ n` for unknown errors.
+
 # Fixing Errors
 %%%
 tag := "ecc-decoding"
