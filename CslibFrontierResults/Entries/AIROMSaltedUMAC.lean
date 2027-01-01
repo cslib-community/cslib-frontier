@@ -32,7 +32,7 @@ register_result "airom-salted-umac-eufcma" where
   review := .recorded
   scope := "Library-original formalization of salted random-oracle nonce-based UMAC \
     (Wegman-Carter-Shoup MAC) over a salted random oracle H : Salt x (K + (K x N)) -> KH x Tag, \
-    an additive commutative group Tag (including BitString mLen and ZMod p), and an \
+    an additive group `Tag` (including BitString mLen and ZMod p), and an \
     eps-Delta-universal (eps-AXU) hash family h : KH -> M -> Tag for arbitrary message type M \
     with [DecidableEq M] (no [Finite M] assumption). Tag generation computes \
     h (H (a, hashKey k)).1 m + (H (a, tagPad (k, nonce))).2, and \
@@ -40,8 +40,10 @@ register_result "airom-salted-umac-eufcma" where
     q-signing-query EUF-CMA game explicitly enforces nonce uniqueness by returning none on \
     repeated signing nonces. Reusing Core (airom_to_bfrom_search_of_le, \
     airomGame_zero_advice_eq_bfromGame), SaltedSlice (bfrom_slice_avg_le, abs_plant_step_le, \
-    sum_evalFlag_le, sum_uniformOracle_sumElim, cylinderAcc helpers), and AdaptivePRF \
-    (BitFixingOracle.sum_toReal_reindex, airom_search_le_two_of_le), blindUmacTagLoop_prob_le \
+    sum_evalFlag_le, sum_uniformOracle_sumElim), AXUCylinder (axuAvgCyl, axuAvgCyl_sample_le, \
+    axuAvgCyl_fresh_eq, axuAvgCyl_forge_le), and AdaptivePRF \
+    (AdaptivePRF.saltedKeyedPairEquiv, BitFixingOracle.sum_toReal_reindex, \
+    AdaptivePRF.airom_search_le_two_of_le), blindUmacTagLoop_prob_le \
     bounds the ideal-pad step by max eps (1 / |Tag|), bfrom_saltedUmacMac_le yields the \
     unconditional (P, T)-BF-ROM bound \
     P / (|Salt| * |K|) + ((q + 1) * T) / |K| + max eps (1 / |Tag|), airom_saltedUmacMac_le \

@@ -18,7 +18,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedUMAC.Separation
 Umbrella module re-exporting:
 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedUMAC.Defs`: construction
-  `tag = h (H (a, hashKey k)).1 m + (H (a, tagPad (k, nonce))).2` in an additive commutative
+  `tag = h (H (a, hashKey k)).1 m + (H (a, tagPad (k, nonce))).2` in an additive
   group `Tag`, exact verification correctness, two-query oracle evaluation, and explicit
   nonce-respecting multi-query EUF-CMA experiments and `AI-ROM` games.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedUMAC.Blind`: information-theoretic ideal-pad

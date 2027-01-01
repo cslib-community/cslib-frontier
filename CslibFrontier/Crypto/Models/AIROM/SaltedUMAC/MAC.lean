@@ -7,9 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.AdaptivePRF
 public import CslibFrontier.Crypto.Models.AIROM.SaltedUMAC.Defs
 public import CslibFrontier.Probability.HashFamily
+import CslibFrontier.Crypto.Models.AIROM.AdaptivePRF
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedUMAC.Blind
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -25,14 +25,15 @@ import Mathlib.Tactic.Positivity
 
 This module proves concrete adaptive `q`-signing-query nonce-respecting EUF-CMA bounds for salted
 nonce-based UMAC over any `eps`-almost-Delta-universal (`eps`-AXU) hash family `h : KH -> M -> Tag`
-into an additive commutative group `Tag` (for arbitrary message type `M` with `[DecidableEq M]`,
+into an additive group `Tag` (for arbitrary message type `M` with `[DecidableEq M]`,
 without any `[Finite M]` assumption) in `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM`, together with a
 junk-free `S = 0` pure-ROM corollary and a sharp `Filter.Eventually` `Negligible` lift.
 
 The key-hit decoupling step reuses `Cslib.Crypto.AIROM.bfrom_slice_avg_le`,
 `Cslib.Crypto.AIROM.abs_plant_step_le`, `Cslib.Crypto.AIROM.sum_evalFlag_le`,
-`Cslib.Crypto.AIROM.sum_uniformOracle_sumElim`, and
-`Cslib.Crypto.AIROM.AdaptivePRF.BitFixingOracle.sum_toReal_reindex`; the ideal-pad tag-oracle step
+`Cslib.Crypto.AIROM.sum_uniformOracle_sumElim`,
+`Cslib.Crypto.AIROM.AdaptivePRF.saltedKeyedPairEquiv`, and
+`Cslib.Crypto.AIROM.BitFixingOracle.sum_toReal_reindex`; the ideal-pad tag-oracle step
 reuses `Cslib.Crypto.AIROM.SaltedUMAC.blindUmacTagLoop_prob_le`; the factor-2 `AI-ROM` regime
 reuses `Cslib.Crypto.AIROM.AdaptivePRF.airom_search_le_two_of_le`; and the `S = 0` pure-ROM lift
 reuses `Cslib.Crypto.AIROM.airomGame_zero_advice_eq_bfromGame`.
@@ -65,32 +66,17 @@ section BFROM
 
 variable {Salt K KH M N Tag State : Type}
 
-private def umacEquiv : Salt × K × (Unit ⊕ N) ≃ UmacDomain Salt K N where
-  toFun
-    | (a, k, .inl ()) => (a, hashKey k)
-    | (a, k, .inr iv) => (a, tagPad (k, iv))
-  invFun
-    | (a, .inl k) => (a, k, .inl ())
-    | (a, .inr (k, iv)) => (a, k, .inr iv)
-  left_inv := by
-    rintro ⟨_, _, ⟨⟩ | _⟩
-    · rfl
-    · rfl
-  right_inv := by
-    rintro ⟨_, _ | ⟨_, _⟩⟩
-    · rfl
-    · rfl
-
-private abbrev umacSliceTag [AddCommGroup Tag] (h : KH → M → Tag)
+private abbrev umacSliceTag [AddGroup Tag] (h : KH → M → Tag)
     (f : Unit ⊕ N → UmacRange KH Tag) (m : M) (nonce : N) : Tag :=
   h (f (.inl ())).1 m + (f (.inr nonce)).2
 
 private abbrev umacSim {α : Type}
     (p : ProbOracleComp (fun _ : UmacDomain Salt K N => UmacRange KH Tag) α) :
     ProbOracleComp (fun _ : Salt × K × (Unit ⊕ N) => UmacRange KH Tag) α :=
-  ProbOracleComp.simulate (fun q => ProbOracleComp.query (umacEquiv.symm q)) p
+  ProbOracleComp.simulate
+    (fun q => ProbOracleComp.query ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm q)) p
 
-private noncomputable def umacHitCont [DecidableEq N] [AddCommGroup Tag]
+private noncomputable def umacHitCont [DecidableEq N] [AddGroup Tag]
     (h : KH → M → Tag) (f : Unit ⊕ N → UmacRange KH Tag) (log : List (M × N))
     (next : List (M × N) → Option (State × Option Tag) → ProbComp Bool) :
     (M × N × State) ⊕ (M × N × Tag) → ProbComp Bool
@@ -100,7 +86,7 @@ private noncomputable def umacHitCont [DecidableEq N] [AddCommGroup Tag]
     else next ((m, nonce) :: log) (some (st', some (umacSliceTag h f m nonce)))
 
 private noncomputable def hitUmacLoop [DecidableEq Salt] [DecidableEq K]
-    [DecidableEq N] [AddCommGroup Tag]
+    [DecidableEq N] [AddGroup Tag]
     (h : KH → M → Tag) (H : Salt × K × (Unit ⊕ N) → UmacRange KH Tag)
     (f : Unit ⊕ N → UmacRange KH Tag) (a : Salt) (k : K)
     (B : UmacMacOnline Salt K KH M N Tag State) :
@@ -111,7 +97,7 @@ private noncomputable def hitUmacLoop [DecidableEq Salt] [DecidableEq K]
       (umacHitCont h f log (hitUmacLoop h H f a k B r'))
 
 private theorem sum_hitUmacLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K]
-    [DecidableEq N] [AddCommGroup Tag] {T : ℕ}
+    [DecidableEq N] [AddGroup Tag] {T : ℕ}
     (h : KH → M → Tag) (H : Salt × K × (Unit ⊕ N) → UmacRange KH Tag)
     (f : Unit ⊕ N → UmacRange KH Tag) (a : Salt)
     {B : UmacMacOnline Salt K KH M N Tag State} (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -136,7 +122,7 @@ private theorem sum_hitUmacLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K
       push_cast
       ring)
 
-private noncomputable def umacRealCont [DecidableEq M] [DecidableEq N] [AddCommGroup Tag]
+private noncomputable def umacRealCont [DecidableEq M] [DecidableEq N] [AddGroup Tag]
     [DecidableEq Tag] (h : KH → M → Tag) (a : Salt) (k : K)
     (B : UmacMacOnline Salt K KH M N Tag State) (r : ℕ) (log : List (M × N)) :
     (M × N × State) ⊕ (M × N × Tag) →
@@ -154,7 +140,7 @@ private noncomputable def umacRealCont [DecidableEq M] [DecidableEq N] [AddCommG
         umacSim (umacQueryM h a k m nonce) >>= fun tag =>
           umacSim (saltedUmacMacLoop h a k B r' ((m, nonce) :: log) (some (st', some tag)))
 
-private noncomputable def umacBlindCont [DecidableEq M] [DecidableEq N] [AddCommGroup Tag]
+private noncomputable def umacBlindCont [DecidableEq M] [DecidableEq N] [AddGroup Tag]
     [DecidableEq Tag] (h : KH → M → Tag) (f : Unit ⊕ N → UmacRange KH Tag)
     (r : ℕ) (log : List (M × N))
     (next : List (M × N) → Option (State × Option Tag) → ProbComp Bool) :
@@ -168,26 +154,26 @@ private noncomputable def umacBlindCont [DecidableEq M] [DecidableEq N] [AddComm
       else next ((m, nonce) :: log) (some (st', some (umacSliceTag h f m nonce)))
 
 private noncomputable def blindUmacRawLoop
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag]
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (H : Salt × K × (Unit ⊕ N) → UmacRange KH Tag)
     (f : Unit ⊕ N → UmacRange KH Tag) (a : Salt)
     (B : UmacMacOnline Salt K KH M N Tag State) :
     ℕ → List (M × N) → Option (State × Option Tag) → ProbComp Bool
   | 0, log, st =>
-    ((B (a, st)).run fun x => pure (H (umacEquiv.symm x))) >>=
+    ((B (a, st)).run fun x => pure (H ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm x))) >>=
       umacBlindCont h f 0 log fun _ _ => pure false
   | r' + 1, log, st =>
-    ((B (a, st)).run fun x => pure (H (umacEquiv.symm x))) >>=
+    ((B (a, st)).run fun x => pure (H ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm x))) >>=
       umacBlindCont h f (r' + 1) log (blindUmacRawLoop h H f a B r')
 
 private theorem saltedUmacMacLoop_plant_eq_cont [DecidableEq Salt] [DecidableEq K]
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag]
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (H : Salt × K × (Unit ⊕ N) → UmacRange KH Tag)
     (f : Unit ⊕ N → UmacRange KH Tag) (a : Salt) (k : K)
     (B : UmacMacOnline Salt K KH M N Tag State)
     (r : ℕ) (log : List (M × N)) (st : Option (State × Option Tag)) :
     (saltedUmacMacLoop h a k B r log st).run
-        (fun x => pure (plantOracle a k H f (umacEquiv.symm x))) =
+        (fun x => pure (plantOracle a k H f ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm x))) =
       (umacSim (B (a, st)) >>= umacRealCont h a k B r log).run
         fun x => pure (plantOracle a k H f x) := by
   unfold saltedUmacMacLoop umacSim
@@ -205,13 +191,14 @@ private theorem saltedUmacMacLoop_plant_eq_cont [DecidableEq Salt] [DecidableEq 
       · simp [umacSim, run_bind, run_simulate, run_query]
 
 private theorem abs_saltedUmacMacLoop_plant_sub_blind_le [DecidableEq Salt] [DecidableEq K]
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag]
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (H : Salt × K × (Unit ⊕ N) → UmacRange KH Tag)
     (f : Unit ⊕ N → UmacRange KH Tag) (a : Salt) (k : K)
     (B : UmacMacOnline Salt K KH M N Tag State) :
     ∀ (r : ℕ) (log : List (M × N)) (st : Option (State × Option Tag)),
       |Pr[(saltedUmacMacLoop h a k B r log st).run
-            fun x => pure (plantOracle a k H f (umacEquiv.symm x))] -
+            fun x => pure (plantOracle a k H f
+              ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm x))] -
         Pr[blindUmacRawLoop h H f a B r log st]| ≤
         Pr[hitUmacLoop h H f a k B r log st]
   | 0, log, st => by
@@ -219,7 +206,7 @@ private theorem abs_saltedUmacMacLoop_plant_sub_blind_le [DecidableEq Salt] [Dec
     have hb : (umacSim (B (a, st)) >>= fun resp => ProbOracleComp.sample
         (umacBlindCont h f 0 log (fun _ _ => pure false) resp)).run
         (fun x => pure (H x)) =
-        ((B (a, st)).run fun x => pure (H (umacEquiv.symm x))) >>=
+        ((B (a, st)).run fun x => pure (H ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm x))) >>=
           umacBlindCont h f 0 log fun _ _ => pure false := by
       simp only [umacSim, run_bind, run_simulate, run_query, run_sample]
     rw [← hb]
@@ -227,15 +214,15 @@ private theorem abs_saltedUmacMacLoop_plant_sub_blind_le [DecidableEq Salt] [Dec
       fun resp => ?_
     cases resp with
     | inr _ =>
-      simp [umacRealCont, umacBlindCont, umacQueryM, umacSliceTag, umacEquiv, plantOracle,
-        run_bind, run_query, run_pure]
+      simp [umacRealCont, umacBlindCont, umacQueryM, umacSliceTag,
+        AdaptivePRF.saltedKeyedPairEquiv, plantOracle, run_bind, run_query, run_pure]
     | inl _ => simp [umacRealCont, umacBlindCont, run_pure]
   | r' + 1, log, st => by
     rw [saltedUmacMacLoop_plant_eq_cont, blindUmacRawLoop, hitUmacLoop]
     have hb : (umacSim (B (a, st)) >>= fun resp => ProbOracleComp.sample
         (umacBlindCont h f (r' + 1) log (blindUmacRawLoop h H f a B r') resp)).run
         (fun x => pure (H x)) =
-        ((B (a, st)).run fun x => pure (H (umacEquiv.symm x))) >>=
+        ((B (a, st)).run fun x => pure (H ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm x))) >>=
           umacBlindCont h f (r' + 1) log (blindUmacRawLoop h H f a B r') := by
       simp only [umacSim, run_bind, run_simulate, run_query, run_sample]
     rw [← hb]
@@ -244,37 +231,37 @@ private theorem abs_saltedUmacMacLoop_plant_sub_blind_le [DecidableEq Salt] [Dec
     cases resp with
     | inr _ =>
       simp [umacRealCont, umacBlindCont, umacHitCont, umacSim, umacQueryM, umacSliceTag,
-        umacEquiv, plantOracle, run_bind, run_query, run_pure]
+        AdaptivePRF.saltedKeyedPairEquiv, plantOracle, run_bind, run_query, run_pure]
     | inl p =>
       rcases p with ⟨m, nonce, st'⟩
       dsimp only [umacRealCont, umacBlindCont, umacHitCont]
       split_ifs
       · simpa [umacSim, run_simulate, run_query, run_sample] using
           abs_saltedUmacMacLoop_plant_sub_blind_le h H f a k B r' log (some (st', none))
-      · simpa [umacSim, umacQueryM, umacSliceTag, umacEquiv, plantOracle, run_bind,
-          run_simulate, run_query, run_sample] using
+      · simpa [umacSim, umacQueryM, umacSliceTag, AdaptivePRF.saltedKeyedPairEquiv, plantOracle,
+          run_bind, run_simulate, run_query, run_sample] using
           abs_saltedUmacMacLoop_plant_sub_blind_le h H f a k B r' ((m, nonce) :: log)
             (some (st', some (umacSliceTag h f m nonce)))
 
 private theorem blindUmacRawLoop_eq_tagLoop
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag]
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (H : Salt × K × (Unit ⊕ N) → UmacRange KH Tag)
     (f : Unit ⊕ N → UmacRange KH Tag) (a : Salt)
     (B : UmacMacOnline Salt K KH M N Tag State) :
     ∀ (r : ℕ) (logTag : List (UmacLogEntry M N Tag)) (st : Option (State × Option Tag)),
-      (∀ e ∈ logTag, e.tag = h (f (.inl ())).1 e.msg + (f (.inr e.nonce)).2) →
       blindUmacRawLoop h H f a B r (logTag.map fun e => (e.msg, e.nonce)) st =
         (blindUmacTagLoop h (f (.inl ())).1
-          (fun s => (B (a, s)).run fun x => pure (H (umacEquiv.symm x)))
+          (fun s => (B (a, s)).run
+            fun x => pure (H ((AdaptivePRF.saltedKeyedPairEquiv Salt K N).symm x)))
           r logTag st).run fun iv => pure ((f (.inr iv)).2)
-  | 0, logTag, st, _ => by
+  | 0, logTag, st => by
     unfold blindUmacRawLoop blindUmacTagLoop
     simp only [run_bind, run_sample]
     refine congrArg _ (funext fun resp => ?_)
     cases resp with
     | inr _ => simp [umacBlindCont, umacSliceTag, run_query]
     | inl _ => simp [umacBlindCont, run_pure]
-  | r' + 1, logTag, st, hlog => by
+  | r' + 1, logTag, st => by
     unfold blindUmacRawLoop blindUmacTagLoop
     simp only [run_bind, run_sample]
     refine congrArg _ (funext fun resp => ?_)
@@ -287,15 +274,12 @@ private theorem blindUmacRawLoop_eq_tagLoop
         simp [List.map_map, Function.comp_def]
       by_cases hn : nonce ∈ logTag.map UmacLogEntry.nonce
       · simp only [umacBlindCont, hmem.mpr hn, hn, ↓reduceIte]
-        exact blindUmacRawLoop_eq_tagLoop h H f a B r' logTag (some (st', none)) hlog
+        exact blindUmacRawLoop_eq_tagLoop h H f a B r' logTag (some (st', none))
       · simp only [umacBlindCont, hmem.not.mpr hn, hn, ↓reduceIte, run_bind, run_query,
           pure_bind]
-        refine blindUmacRawLoop_eq_tagLoop h H f a B r'
+        exact blindUmacRawLoop_eq_tagLoop h H f a B r'
           (⟨m, nonce, umacSliceTag h f m nonce⟩ :: logTag)
-          (some (st', some (umacSliceTag h f m nonce))) fun e he => ?_
-        rcases List.mem_cons.mp he with rfl | he'
-        · rfl
-        · exact hlog e he'
+          (some (st', some (umacSliceTag h f m nonce)))
 
 private theorem sum_uniformOracle_umac_split [Fintype KH] [Nonempty KH]
     [Fintype N] [DecidableEq N] [Fintype Tag] [Nonempty Tag]
@@ -327,7 +311,7 @@ public theorem bfrom_saltedUmacMac_le
     [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype KH] [Nonempty KH]
     [Fintype N] [DecidableEq N]
-    [DecidableEq M] [AddCommGroup Tag] [Fintype Tag] [DecidableEq Tag]
+    [DecidableEq M] [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
     {P q T : ℕ} {ε : ℝ≥0} (h : KH → M → Tag)
     (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype KH) h ε)
     (O : BitFixingOracle (UmacDomain Salt K N) (UmacRange KH Tag) P)
@@ -337,13 +321,14 @@ public theorem bfrom_saltedUmacMac_le
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         max (ε : ℝ) (1 / (Fintype.card Tag : ℝ)) := by
+  let e := AdaptivePRF.saltedKeyedPairEquiv Salt K N
   have hsplit : (Game.succProbability (bfromGame O (saltedUmacMacExp h q) B) : ℝ) =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H' : Salt × K × (Unit ⊕ N) → UmacRange KH Tag, ((O.reindex umacEquiv).toPMF H').toReal *
+        ∑ H' : Salt × K × (Unit ⊕ N) → UmacRange KH Tag, ((O.reindex e).toPMF H').toReal *
           (Pr[(saltedUmacMacLoop h a k B q [] none).run
-            fun x => pure (H' (umacEquiv.symm x))] - 0) := by
+            fun x => pure (H' (e.symm x))] - 0) := by
     rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
-      O.sum_toReal_reindex umacEquiv]
+      O.sum_toReal_reindex e]
     simp_rw [sub_zero, saltedUmacMacExp, run_bind, run_sample, ProbComp.probability_bind,
       ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
       Finset.mul_sum]
@@ -352,9 +337,9 @@ public theorem bfrom_saltedUmacMac_le
         dsimp only [Function.comp_apply]
         ring))
   rw [hsplit]
-  refine (le_abs_self _).trans <| bfrom_slice_avg_le (O.reindex umacEquiv)
+  refine (le_abs_self _).trans <| bfrom_slice_avg_le (O.reindex e)
     (fun a k H' => Pr[(saltedUmacMacLoop h a k B q [] none).run
-      fun x => pure (H' (umacEquiv.symm x))])
+      fun x => pure (H' (e.symm x))])
     (fun a H' f => Pr[blindUmacRawLoop h H' f a B q [] none])
     (fun a k H' f => Pr[hitUmacLoop h H' f a k B q [] none])
     (fun _ _ => 0)
@@ -368,14 +353,14 @@ public theorem bfrom_saltedUmacMac_le
   have hrew (f : Unit ⊕ N → UmacRange KH Tag) :
       Pr[blindUmacRawLoop h H' f a B q [] none] =
         Pr[(blindUmacTagLoop h (f (.inl ())).1
-          (fun s => (B (a, s)).run fun x => pure (H' (umacEquiv.symm x)))
+          (fun s => (B (a, s)).run fun x => pure (H' (e.symm x)))
           q [] none).run fun iv => pure ((f (.inr iv)).2)] :=
     congrArg (fun p : ProbComp Bool => Pr[p])
-      (blindUmacRawLoop_eq_tagLoop h H' f a B q [] none fun _ h => by simp at h)
+      (blindUmacRawLoop_eq_tagLoop h H' f a B q [] none)
   simp_rw [hrew]
   rw [sum_uniformOracle_umac_split (φ := fun kh fPad =>
     Pr[(blindUmacTagLoop h kh
-      (fun s => (B (a, s)).run fun x => pure (H' (umacEquiv.symm x))) q [] none).run
+      (fun s => (B (a, s)).run fun x => pure (H' (e.symm x))) q [] none).run
       fun iv => pure (fPad iv)])]
   exact blindUmacTagLoop_prob_le h hAXU _ q
 
@@ -390,7 +375,7 @@ variable {Salt K KH M N Tag State : Type}
   [Fintype K] [Nonempty K] [DecidableEq K]
   [Fintype KH] [Nonempty KH]
   [Fintype N] [DecidableEq N]
-  [DecidableEq M] [AddCommGroup Tag] [Fintype Tag] [DecidableEq Tag]
+  [DecidableEq M] [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
 
 /-- **AI-ROM Salted Nonce-Based UMAC EUF-CMA Bound.** Valid for all `P >= 1` and `slack > 0`. -/
 public theorem airom_saltedUmacMac_le {S q T P : ℕ} {ε : ℝ≥0} (h : KH → M → Tag)
@@ -452,7 +437,7 @@ private theorem umac_mac_negl_step {Salt K KH M N Tag State : Type} {S q T n : �
     [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype KH] [Nonempty KH]
     [Fintype N] [DecidableEq N]
-    [DecidableEq M] [AddCommGroup Tag] [Fintype Tag] [DecidableEq Tag]
+    [DecidableEq M] [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype KH) h (ε : ℝ≥0∞))
     (A : UmacMacAdversary Salt K KH M N Tag State S)
     (hA : A.IsQueryBounded T) :
@@ -500,7 +485,7 @@ public theorem negligible_airom_saltedUmacMac
     [∀ n, Fintype (KH n)] [∀ n, Nonempty (KH n)]
     [∀ n, Fintype (N n)] [∀ n, DecidableEq (N n)]
     [∀ n, DecidableEq (M n)]
-    [∀ n, AddCommGroup (Tag n)] [∀ n, Fintype (Tag n)] [∀ n, DecidableEq (Tag n)]
+    [∀ n, AddGroup (Tag n)] [∀ n, Fintype (Tag n)] [∀ n, DecidableEq (Tag n)]
     (h : ∀ n, KH n → M n → Tag n)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSK : Negligible (fun n => (S n : ℝ≥0) /

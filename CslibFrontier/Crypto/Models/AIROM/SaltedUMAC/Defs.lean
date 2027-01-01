@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Models.AIROM.Core
 
 This module defines the salted random-oracle nonce-based UMAC (Wegman-Carter-Shoup MAC)
 construction over a salted random oracle `H : Salt x (K + (K x N)) -> KH x Tag`, an additive
-commutative group `Tag` (such as `BitString mLen` or `ZMod p`), and a keyed hash family
+group `Tag` (such as `BitString mLen` or `ZMod p`), and a keyed hash family
 `h : KH -> M -> Tag`:
 
 ```
@@ -85,33 +85,33 @@ variable {Salt K KH M N Tag State : Type}
 
 /-- Pure tag evaluation of salted nonce-based UMAC:
 `let kh := (H (a, hashKey k)).1; h kh m + (H (a, tagPad (k, nonce))).2`. -/
-@[expose] def saltedUmacTag [AddCommGroup Tag] (h : KH → M → Tag)
+@[expose] def saltedUmacTag [AddGroup Tag] (h : KH → M → Tag)
     (H : UmacDomain Salt K N → UmacRange KH Tag) (a : Salt) (k : K) (m : M) (nonce : N) : Tag :=
   let kh := (H (a, hashKey k)).1
   h kh m + (H (a, tagPad (k, nonce))).2
 
 /-- Pure verification predicate for salted nonce-based UMAC. -/
-@[expose] def saltedUmacVerify [AddCommGroup Tag] [DecidableEq Tag] (h : KH → M → Tag)
+@[expose] def saltedUmacVerify [AddGroup Tag] [DecidableEq Tag] (h : KH → M → Tag)
     (H : UmacDomain Salt K N → UmacRange KH Tag) (a : Salt) (k : K) (m : M) (nonce : N)
     (tag : Tag) : Bool :=
   decide (tag = saltedUmacTag h H a k m nonce)
 
 /-- **Verification Correctness.** Verification accepts every honestly generated UMAC tag. -/
-@[simp] theorem saltedUmacVerify_saltedUmacTag [AddCommGroup Tag] [DecidableEq Tag]
+@[simp] theorem saltedUmacVerify_saltedUmacTag [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (H : UmacDomain Salt K N → UmacRange KH Tag)
     (a : Salt) (k : K) (m : M) (nonce : N) :
     saltedUmacVerify h H a k m nonce (saltedUmacTag h H a k m nonce) = true := by
   simp [saltedUmacVerify]
 
 /-- Verification succeeds if and only if `tag` equals `saltedUmacTag h H a k m nonce`. -/
-@[simp] theorem saltedUmacVerify_eq_true_iff [AddCommGroup Tag] [DecidableEq Tag]
+@[simp] theorem saltedUmacVerify_eq_true_iff [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (H : UmacDomain Salt K N → UmacRange KH Tag)
     (a : Salt) (k : K) (m : M) (nonce : N) (tag : Tag) :
     saltedUmacVerify h H a k m nonce tag = true ↔ tag = saltedUmacTag h H a k m nonce := by
   simp [saltedUmacVerify]
 
 /-- Two-query oracle program computing `saltedUmacTag h H a k m nonce`. -/
-@[expose] noncomputable def umacQueryM [AddCommGroup Tag] (h : KH → M → Tag)
+@[expose] noncomputable def umacQueryM [AddGroup Tag] (h : KH → M → Tag)
     (a : Salt) (k : K) (m : M) (nonce : N) :
     ProbOracleComp (fun _ : UmacDomain Salt K N => UmacRange KH Tag) Tag := do
   let (kh, _) ← ProbOracleComp.query (a, hashKey k)
@@ -119,14 +119,14 @@ variable {Salt K KH M N Tag State : Type}
   return h kh m + pad
 
 /-- Running `umacQueryM` against a fixed oracle `H` returns `saltedUmacTag h H a k m nonce`. -/
-@[simp] theorem run_umacQueryM_pure [AddCommGroup Tag] (h : KH → M → Tag)
+@[simp] theorem run_umacQueryM_pure [AddGroup Tag] (h : KH → M → Tag)
     (H : UmacDomain Salt K N → UmacRange KH Tag) (a : Salt) (k : K) (m : M) (nonce : N) :
     (umacQueryM h a k m nonce).run (fun x => pure (H x)) =
       pure (saltedUmacTag h H a k m nonce) := by
   simp [umacQueryM, saltedUmacTag, run_bind, run_query]
 
 /-- `umacQueryM` makes at most `2` oracle queries. -/
-private theorem isQueryBounded_umacQueryM [AddCommGroup Tag] (h : KH → M → Tag)
+private theorem isQueryBounded_umacQueryM [AddGroup Tag] (h : KH → M → Tag)
     (a : Salt) (k : K) (m : M) (nonce : N) :
     (umacQueryM (Tag := Tag) h a k m nonce).IsQueryBounded 2 := by
   unfold umacQueryM
@@ -156,7 +156,7 @@ Signing queries reusing a previously queried `nonce` are rejected with `none` wi
 the oracle or logging `(m, nonce)`. A forgery `(m, nonce, tag)` succeeds iff `(m, nonce) not in log`
 and `umacQueryM` produces `tag`. -/
 @[expose] noncomputable def saltedUmacMacLoop
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag]
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (a : Salt) (k : K)
     (B : UmacMacOnline Salt K KH M N Tag State) :
     ℕ → List (M × N) → Option (State × Option Tag) →
@@ -180,7 +180,7 @@ variable [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
 
 /-- Adaptive `q`-signing-query nonce-respecting EUF-CMA experiment for salted UMAC. -/
 @[expose] noncomputable def saltedUmacMacExp
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag]
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (q : ℕ) (B : UmacMacOnline Salt K KH M N Tag State) :
     ProbOracleComp (fun _ : UmacDomain Salt K N => UmacRange KH Tag) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
@@ -190,7 +190,7 @@ variable [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
 /-- The `AI-ROM` nonce-respecting EUF-CMA game for salted UMAC. -/
 @[expose] noncomputable def saltedUmacMacGame
     [DecidableEq Salt] [DecidableEq K] [Fintype KH] [Nonempty KH]
-    [Fintype N] [DecidableEq N] [DecidableEq M] [AddCommGroup Tag] [Fintype Tag] [DecidableEq Tag]
+    [Fintype N] [DecidableEq N] [DecidableEq M] [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
     {S : ℕ} (h : KH → M → Tag) (q : ℕ)
     (A : UmacMacAdversary Salt K KH M N Tag State S) : Game :=
   airomGame (saltedUmacMacExp h q) A
@@ -200,7 +200,7 @@ end Experiments
 /-! ### Query Bounds -/
 
 private theorem isQueryBounded_saltedUmacMacLoop
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag] {T : ℕ}
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag] {T : ℕ}
     (h : KH → M → Tag) (a : Salt) (k : K)
     {B : UmacMacOnline Salt K KH M N Tag State} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (log : List (M × N)) (st : Option (State × Option Tag)),
@@ -232,7 +232,7 @@ private theorem isQueryBounded_saltedUmacMacLoop
 
 /-- `saltedUmacMacExp h q` makes at most `(q + 1) * (T + 2)` oracle queries. -/
 theorem isQueryBounded_saltedUmacMacExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
-    [DecidableEq M] [DecidableEq N] [AddCommGroup Tag] [DecidableEq Tag]
+    [DecidableEq M] [DecidableEq N] [AddGroup Tag] [DecidableEq Tag]
     (h : KH → M → Tag) {q T : ℕ}
     {B : UmacMacOnline Salt K KH M N Tag State} (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedUmacMacExp h q B).IsQueryBounded ((q + 1) * (T + 2)) := by

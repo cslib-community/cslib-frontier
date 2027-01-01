@@ -73,7 +73,7 @@ section UnsaltedAttack
 
 variable {K KH M N Tag : Type}
 
-private noncomputable def umacTable [AddCommGroup Tag] (h : KH → M → Tag) (m0 m1 : M) (iv0 : N)
+private noncomputable def umacTable [AddGroup Tag] (h : KH → M → Tag) (m0 m1 : M) (iv0 : N)
     (H : UmacDomain Unit K N → UmacRange KH Tag) : Tag → Tag :=
   open scoped Classical in
   Function.extend (fun k : K => saltedUmacTag h H () k m0 iv0)
@@ -83,7 +83,7 @@ private noncomputable def umacTable [AddCommGroup Tag] (h : KH → M → Tag) (m
 (`Salt = Unit`) nonce-based UMAC: requests a tag on `(m0, iv0)` and forges `(m1, iv0)` from
 the precomputed lookup table. -/
 public noncomputable def unsaltedUmacMacAdversary
-    [Fintype Tag] [DecidableEq Tag] [AddCommGroup Tag]
+    [Fintype Tag] [DecidableEq Tag] [AddGroup Tag]
     (h : KH → M → Tag) (m0 m1 : M) (iv0 : N) {S : ℕ}
     (hS : Fintype.card (Tag → Tag) ≤ 2 ^ S) :
     UmacMacAdversary Unit K KH M N Tag Unit S where
@@ -97,7 +97,7 @@ public noncomputable def unsaltedUmacMacAdversary
 
 /-- `unsaltedUmacMacAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedUmacMacAdversary
-    [Fintype Tag] [DecidableEq Tag] [AddCommGroup Tag]
+    [Fintype Tag] [DecidableEq Tag] [AddGroup Tag]
     (h : KH → M → Tag) (m0 m1 : M) (iv0 : N) {S : ℕ}
     (hS : Fintype.card (Tag → Tag) ≤ 2 ^ S) :
     (unsaltedUmacMacAdversary (K := K) h m0 m1 iv0 hS).IsQueryBounded 0 :=
@@ -108,27 +108,27 @@ public noncomputable def unsaltedUmacMacAdversary
     | some (_, some _) => exact OracleComp.IsCostBounded.pure _ 0
     | some (_, none) => exact OracleComp.IsCostBounded.pure _ 0
 
-private def umacUnitEquiv [AddCommGroup Tag] (h : KH → M → Tag) (m0 : M) :
+private def umacUnitEquiv [AddGroup Tag] (h : KH → M → Tag) (m0 : M) :
     (((K → KH) × (K → Tag) × (K × N → KH)) × (K × N → Tag)) ≃
       (UmacDomain Unit K N → UmacRange KH Tag) where
   toFun
     | ⟨⟨fIn, gIn, gOut⟩, fOut⟩, ((), Sum.inl k) => (fIn k, gIn k)
     | ⟨⟨fIn, _, gOut⟩, fOut⟩, ((), Sum.inr (k, iv)) =>
-      (gOut (k, iv), fOut (k, iv) - h (fIn k) m0)
+      (gOut (k, iv), -h (fIn k) m0 + fOut (k, iv))
   invFun H :=
     (((fun k => (H ((), Sum.inl k)).1), (fun k => (H ((), Sum.inl k)).2),
       (fun p => (H ((), Sum.inr p)).1)),
-      fun p => (H ((), Sum.inr p)).2 + h (H ((), Sum.inl p.1)).1 m0)
+      fun p => h (H ((), Sum.inl p.1)).1 m0 + (H ((), Sum.inr p)).2)
   left_inv := fun ⟨⟨_, _, _⟩, _⟩ =>
-    Prod.ext (Prod.ext rfl (Prod.ext rfl rfl)) (funext fun ⟨_, _⟩ => by simp)
+    Prod.ext (Prod.ext rfl (Prod.ext rfl rfl)) (funext fun ⟨_, _⟩ => add_neg_cancel_left _ _)
   right_inv H := funext fun x => by
     rcases x with ⟨⟨⟩, k | ⟨k, iv⟩⟩
     · rfl
-    · simp
+    · exact Prod.ext rfl (neg_add_cancel_left _ _)
 
 private theorem expected_umac_table_hits_ge
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype KH] [Nonempty KH]
-    [Fintype N] [DecidableEq N] [AddCommGroup Tag] [Fintype Tag] [DecidableEq Tag]
+    [Fintype N] [DecidableEq N] [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (m0 m1 : M) (iv0 : N) :
     ((Fintype.card Tag : ℝ) / (Fintype.card K : ℝ)) *
         (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) ≤
@@ -163,7 +163,7 @@ the zero-RO-query, one-signing-query `unsaltedUmacMacAdversary` forges against u
 public theorem succProbability_unsaltedUmacMacAdversary_ge
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype KH] [Nonempty KH]
     [Fintype N] [DecidableEq N] [DecidableEq M]
-    [AddCommGroup Tag] [Fintype Tag] [DecidableEq Tag]
+    [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
     (h : KH → M → Tag) {m0 m1 : M} (hne : m0 ≠ m1) (iv0 : N)
     {S : ℕ} (hS : Fintype.card (Tag → Tag) ≤ 2 ^ S) :
     ((Fintype.card Tag : ℝ) / (Fintype.card K : ℝ)) *
@@ -463,24 +463,14 @@ private example {State : Type}
   simp only [h10, Nat.cast_ofNat, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, one_div] at hb
   exact lt_of_le_of_lt hb (by norm_num)
 
-private theorem negligible_inv_card_bitString :
-    Negligible (fun n => (Fintype.card (BitString n) : ℝ≥0)⁻¹) := by
-  have heq : (fun n => (Fintype.card (BitString n) : ℝ≥0)⁻¹) = fun n => (2 ^ n : ℝ≥0)⁻¹ :=
-    funext fun n => by simp [BitString]
-  rw [heq]
-  negligible
-
-private theorem negligible_inv_two_pow :
-    Negligible (fun n => (2 ^ n : ℝ≥0)⁻¹) := by
-  negligible
-
 private example {State : ℕ → Type}
     (A : ∀ n, UmacMacAdversary (BitString n) (BitString n) (Bool × Fin 1 → BitString n)
       {xs : List Bool // xs.length ≤ 1} (BitString n) (BitString n) (State n) (2 ^ n))
     (hA : ∀ n, (A n).IsQueryBounded n) :
     Negligible (fun n => Game.succProbability (saltedUmacMacGame (umacXorAxuHash n) n (A n))) :=
   negligible_airom_saltedUmacMac (ε := fun n => (2 ^ n : ℝ≥0)⁻¹) umacXorAxuHash .id .id
-    negligible_bitString_two_pow negligible_inv_card_bitString negligible_inv_card_bitString
-    (.of_forall isDeltaUniversalHash_umacXorAxuHash) negligible_inv_two_pow A (.of_forall hA)
+    negligible_bitString_two_pow AdaptivePRF.negligible_inv_card_bitString
+    AdaptivePRF.negligible_inv_card_bitString
+    (.of_forall isDeltaUniversalHash_umacXorAxuHash) (by negligible) A (.of_forall hA)
 
 end Cslib.Crypto.AIROM.SaltedUMAC
