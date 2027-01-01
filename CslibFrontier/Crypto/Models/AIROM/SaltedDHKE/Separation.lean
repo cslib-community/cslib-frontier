@@ -23,8 +23,11 @@ uniform key with exact advantage `1 - 1 / |R|` using zero online random-oracle q
 
 Instantiating with `G = ZMod 3`, `g = 1`, `R = Bool`, `S = 9`, `T = 0`, and `Salt = BitString 20`
 yields a concrete separation witness (`>= 1 / 2` unsalted vs. `< 1 / 4` salted). Closed
-non-vacuity `private example`s confirm both the zero-query asymptotic corollary without any
-`|Salt n|` lower bound (`Salt n = Unit`) and the concrete separation.
+non-vacuity `private example`s confirm both:
+
+* a positive-query (`T = 1`) adversary on `G = ZMod 5`, `Salt = BitString 20`, `S = 9`, `P = 2048`
+  whose conditional CDH-form `AI-ROM` bound yields RHS `< 1`; and
+* the zero-query asymptotic corollary without any `|Salt n|` lower bound (`Salt n = Unit`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -229,15 +232,71 @@ public theorem salted_vs_unsalted_dhke_separation :
 /-! ### Closed Non-Vacuity Examples -/
 
 private example :
-    (1 / 2 : ℝ) ≤ (Game.advantage
-      (saltedDhkeRealGame (Salt := Unit) 3 (1 : ZMod 3)
-        (unsaltedDhkeTableAdversary (G := ZMod 3) (R := Bool) (S := 9) 3 1
-          (by simp [Fintype.card_prod, ZMod.card])))
-      (saltedDhkeIdealGame (Salt := Unit) 3 (1 : ZMod 3)
-        (unsaltedDhkeTableAdversary (G := ZMod 3) (R := Bool) (S := 9) 3 1
-          (by simp [Fintype.card_prod, ZMod.card]))) : ℝ) := by
-  obtain ⟨⟨_, _, hlb⟩, _⟩ := salted_vs_unsalted_dhke_separation
-  exact hlb
+    let A : AIROMAdversary (SaltedDhkeDomain (BitString 20) (ZMod 5)) Bool 9
+        (SaltedDhkeChallenge (BitString 20) (ZMod 5) Bool) Bool := {
+      preprocess := fun _ _ => false
+      online := fun _ ((a, u, v), k) =>
+        ProbOracleComp.query (a, (u, v), (0 : ZMod 5)) >>= fun r => pure (decide (k = r))
+    }
+    A.IsQueryBounded 1 ∧
+    (∀ c, (saltedDhkeToCdh 1 (A.online fun _ => false) c).IsQueryBounded 1) ∧
+    (Game.advantage
+      (saltedDhkeRealGame 5 (1 : ZMod 5) A)
+      (saltedDhkeIdealGame 5 (1 : ZMod 5) A) : ℝ) < 1 := by
+  intro A
+  have hA : A.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ c => by
+    rcases c with ⟨⟨a, u, v⟩, k⟩
+    exact (IsQueryBounded.query (a, (u, v), (0 : ZMod 5))).bind (m := 0) fun _ => .pure _ 0
+  have hg : Function.Injective fun c : ZMod 5 => c • (1 : ZMod 5) := by
+    intro a b h
+    simpa using h
+  refine ⟨hA, isQueryBounded_saltedDhkeToCdh (hA.online_bounded _), ?_⟩
+  have hCdh : ∀ (O : BitFixingOracle (SaltedDhkeDomain (BitString 20) (ZMod 5)) Bool 2048)
+      (σ : BitString 9),
+      (Game.succProbability
+        (bfromGame O (saltedDhkeExtractCdhExperiment 5 (1 : ZMod 5) 1) (A.online σ)) : ℝ) ≤
+        9 / 25 := by
+    intro O σ
+    rw [bfromGame, evalAgainstOracle, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
+    have hH (H : SaltedDhkeDomain (BitString 20) (ZMod 5) → Bool) :
+        Pr[(saltedDhkeExtractCdhExperiment 5 (1 : ZMod 5) 1 (A.online σ)).run
+          fun pt => pure (H pt)] = 9 / 25 := by
+      rw [saltedDhkeExtractCdhExperiment, eval_saltedDhkeCdhExperiment_run]
+      have hbody (a : BitString 20) (x y : ZMod 5) :
+          Pr[(saltedDhkeToCdh 1 (A.online σ) (a, x • (1 : ZMod 5), y • (1 : ZMod 5))).run
+            (fun pt => pure (H pt)) >>= fun z => pure (decide (z = (x * y) • (1 : ZMod 5)))] =
+            if (0 : ZMod 5) = x * y then 1 else 0 := by
+        simp only [saltedDhkeToCdh, A, run_bind, run_sample, run_pure, run_simulateState,
+          runState_bind, runState_query, runState_pure, StateT.run_bind, StateT.run_pure,
+          ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, bind_assoc, pure_bind]
+        simp only [StateT.run, run_map, run_query, map_pure, ProbComp.eval_pure,
+          PMF.pure_bind, PMF.bind_const, List.nil_append, List.getD_eq_getElem?_getD,
+          Fin.val_eq_zero, List.getElem?_cons_zero, Option.getD_some, smul_eq_mul, mul_one]
+        by_cases hxy : (0 : ZMod 5) = x * y <;> simp [hxy]
+      simp_rw [Probability.PMF.bind_apply_toReal, hbody,
+        Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+      have hcnt :
+          ∑ x : ZMod 5, ∑ y : ZMod 5, (if (0 : ZMod 5) = x * y then (1 : ℝ) else 0) = 9 := by
+        have hnat : (∑ x : ZMod 5, ∑ y : ZMod 5, if (0 : ZMod 5) = x * y then (1 : ℕ) else 0) =
+            9 := by decide
+        exact_mod_cast hnat
+      simp_rw [hcnt, Finset.sum_const, nsmul_eq_mul, ZMod.card, Finset.card_univ, Nat.cast_ofNat]
+      norm_num
+    simp_rw [hH, ← Finset.sum_mul]
+    rw [Probability.PMF.sum_toReal, one_mul]
+  have h := airom_saltedDhke_le_cdh_of_le (1 : ZMod 5) hg A hA (P := 2048) (by norm_num)
+    (slack := 4) (by norm_num) hCdh
+  have hS_card : Fintype.card (BitString 20) = 2 ^ 20 := by simp [BitString]
+  have hlog : Real.log 2 ≤ 1 := by
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
+  rw [hS_card, h2pow] at h
+  norm_num at h
+  rw [Game.coe_advantage]
+  rw [NNReal.dist_eq] at h
+  linarith
 
 private example
     (A : ∀ n, AIROMAdversary (SaltedDhkeDomain Unit (ZMod (2 ^ n))) Bool n
@@ -247,13 +306,13 @@ private example
       Game.advantage
         (saltedDhkeRealGame (2 ^ n) (1 : ZMod (2 ^ n)) (A n))
         (saltedDhkeIdealGame (2 ^ n) (1 : ZMod (2 ^ n)) (A n))) := by
-  refine negligible_airom_saltedDhke (fun n => (1 : ZMod (2 ^ n)))
+  refine negligible_airom_saltedDhke_of_hit_le (fun n => (1 : ZMod (2 ^ n)))
     (.of_forall fun n a b h => by simpa using h)
     (by fun_prop)
     ?_
-    (.of_forall fun _ => le_rfl)
-    ?_
+    (ε := fun _ _ => 0) (fun _ => by negligible)
     A (.of_forall hA)
+    fun _ => .of_forall fun n O σ => NNReal.coe_le_coe.mp ?_
   · have hle : ∀ᶠ n : ℕ in Filter.atTop,
         (((n : ℝ≥0) / ((Fintype.card Unit : ℝ≥0) * ((2 ^ n : ℕ) : ℝ≥0) ^ 2)) : ℝ) ≤
         (n : ℝ) / (2 : ℝ) ^ n := by
@@ -264,12 +323,8 @@ private example
         nlinarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := n)]
       gcongr
     negligible eventually hle
-  · have hzero : (fun n =>
-        bfromMaxSucc (SaltedDhkeDomain Unit (ZMod (2 ^ n))) Bool
-          (saltedDhkeOptP n 0 (Fintype.card Unit) (2 ^ n) (n + 1)) 0
-          (saltedDhkeHitExp (2 ^ n) (1 : ZMod (2 ^ n)))) = fun _ => (0 : ℝ≥0) :=
-      funext fun n => bfromMaxSucc_saltedDhkeHitExp_zero _ _
-    rw [hzero]
-    negligible
+  · rw [bfromGame_eq]
+    simpa using saltedDhkeHit_le_mul_cdh (q := 2 ^ n) (1 : ZMod (2 ^ n)) O.toPMF
+      ((A n).online σ) ((hA n).online_bounded σ)
 
 end Cslib.Crypto.AIROM

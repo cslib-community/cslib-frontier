@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDHKE.Defs
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformEval
@@ -22,8 +23,8 @@ import Mathlib.Tactic.Positivity
 /-!
 # Salted Hashed-Diffie-Hellman Key Exchange Security in `BF-ROM` and `AI-ROM`
 
-Concrete `BF-ROM` and `AI-ROM` session-key indistinguishability bounds for salted hashed-DH key
-exchange (`K = H(a, x * g, y * g, (x * y) * g)`) from
+Concrete `BF-ROM` and conditional per-adversary `AI-ROM` session-key indistinguishability bounds
+for salted hashed-DH key exchange (`K = H(a, x * g, y * g, (x * y) * g)`) from
 `CslibFrontier.Crypto.Models.AIROM.SaltedDHKE.Defs`.
 
 When `c |-> c * g` is injective on `ZMod q`, each fixed point in a `P`-bit-fixing oracle `O`
@@ -31,8 +32,16 @@ matches at most one triple `(a, x, y) in Salt x ZMod q x ZMod q`, giving the bad
 `P / (|Salt| * q ^ 2)`. On remaining triples, resampling `(a, (x * g, y * g), (x * y) * g)`
 preserves `O.toPMF`, and `ProbOracleComp.identicalUntilBad_latchHandler` bounds the distinguishing
 gap by `saltedDhkeHitExp`, or by `T` times `saltedDhkeExtractCdhExperiment` (running
-`saltedDhkeCdhExperiment` on `saltedDhkeToCdh`) / averaged `saltedDhkeFiniteCdhExperiment`
-(definitionally `Cslib.Crypto.cdhAdvantage` on `saltedDhkeToFiniteCdh`).
+`saltedDhkeCdhExperiment` on `saltedDhkeToCdh`) / averaged `Cslib.Crypto.cdhAdvantage` on
+`saltedDhkeToFiniteCdh`.
+
+Because `bfromMaxSucc` ranges over computationally unbounded adversaries, positive-query `AI-ROM`
+bounds are stated as conditional per-adversary reductions taking an explicit uniform `(O, σ)` upper
+bound `ε` on `A.online σ` (for `saltedDhkeHitExp` or `saltedDhkeExtractCdhExperiment`). The
+asymptotic `Negligible` lifts use `Cslib.Crypto.negligible_iff_eventually_le_inv_pow` over the
+polynomial-factor bit-fixing budget family
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`,
+handling `S n = 0` via the empty oracle and `1 ≤ S n` via `airom_saltedDhke_le_hit_of_le`.
 
 ## Main results
 
@@ -40,14 +49,17 @@ gap by `saltedDhkeHitExp`, or by `T` times `saltedDhkeExtractCdhExperiment` (run
 * `Cslib.Crypto.AIROM.saltedDhkeHit_le_mul_cdh`: `Pr[hit] <= T * Pr[CDH]` via `saltedDhkeToCdh`.
 * `Cslib.Crypto.AIROM.bfrom_saltedDhke_le_cdh`,
   `Cslib.Crypto.AIROM.bfrom_saltedDhke_le_finiteCdh`: `BF-ROM` bounds via CDH.
-* `Cslib.Crypto.AIROM.airom_saltedDhke_le_hit`, `Cslib.Crypto.AIROM.airom_saltedDhke_le_cdh`,
-  `Cslib.Crypto.AIROM.airom_saltedDhke_le_hit_sqrt`,
-  `Cslib.Crypto.AIROM.airom_saltedDhke_le_cdh_sqrt`,
-  `Cslib.Crypto.AIROM.airom_saltedDhke_le_zero_query`: linear, square-root, and zero-query
-  `(S, T)`-`AI-ROM` bounds.
-* `Cslib.Crypto.AIROM.negligible_airom_saltedDhke`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedDhke_of_cdh`: asymptotic `Negligible` corollaries
-  without any lower-bound hypothesis on `|Salt n|`.
+* `Cslib.Crypto.AIROM.airom_saltedDhke_le_hit_exp_of_le`,
+  `Cslib.Crypto.AIROM.airom_saltedDhke_le_hit_of_le`,
+  `Cslib.Crypto.AIROM.airom_saltedDhke_le_cdh_of_le`,
+  `Cslib.Crypto.AIROM.airom_saltedDhke_le_hit_sqrt_of_le`,
+  `Cslib.Crypto.AIROM.airom_saltedDhke_le_cdh_sqrt_of_le`: conditional per-adversary linear,
+  exponential, and balanced square-root `(S, T)`-`AI-ROM` bounds.
+* `Cslib.Crypto.AIROM.airom_saltedDhke_le_zero_query`: unconditional zero-RO-query `(S, 0)`-`AI-ROM`
+  bound.
+* `Cslib.Crypto.AIROM.negligible_airom_saltedDhke_of_hit_le`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedDhke_of_cdh_le`: conditional asymptotic `Negligible`
+  lifts without any lower-bound hypothesis on `|Salt n|`.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -58,12 +70,6 @@ open scoped NNReal ENNReal Probability
 private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
     [DecidableEq α] [Fintype β] : Fintype (α → β) :=
   @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
-
-/-- Optimal bit-fixing parameter balancing `P / (|Salt| * q ^ 2)` and
-`(S + slack) * (T + 1) / P`. -/
-@[expose] public noncomputable def saltedDhkeOptP (S T saltCard q slack : ℕ) : ℕ :=
-  max 1 (Nat.ceil (Real.sqrt
-    (((S : ℝ) + (slack : ℝ)) * ((T + 1 : ℕ) : ℝ) * ((saltCard : ℝ) * (q : ℝ) ^ 2))))
 
 /-! ### `BF-ROM` Reductions to DH-Hitting and CDH -/
 
@@ -86,8 +92,9 @@ private theorem adv_dhke_good_tuple_le (O : BitFixingOracle (SaltedDhkeDomain Sa
       (O.toPMF.bind fun H => (PMF.uniformOfFintype R).bind fun k =>
         ProbComp.eval ((B ((a, x • g, y • g), k)).run fun p => pure (H p))) : ℝ≥0∞) ≤
     (O.toPMF.bind fun H => (PMF.uniformOfFintype R).bind fun k =>
-      ProbComp.eval ((captureQueries (B ((a, x • g, y • g), k))).run (fun p => pure (H p)) >>=
-        fun z => pure (decide ((a, (x • g, y • g), (x * y) • g) ∈ z.2)))) true := by
+      ProbComp.eval ((B ((a, x • g, y • g), k)).runLog (fun p => pure (H p)) >>=
+        fun z => pure (z.2.any fun p =>
+          decide (p.1 = (a, (x • g, y • g), (x * y) • g))))) true := by
   let pt : SaltedDhkeDomain Salt G := (a, (x • g, y • g), (x * y) • g)
   have hreal : (O.toPMF.bind fun H =>
         ProbComp.eval ((B ((a, x • g, y • g), saltedDhkeKey g H a x y)).run fun p => pure (H p))) =
@@ -113,12 +120,13 @@ private theorem adv_dhke_good_tuple_le (O : BitFixingOracle (SaltedDhkeDomain Sa
     show (fun p => PMF.pure (H p)) = fun p => ProbComp.eval (pure (H p)) from rfl,
     runWith_latchHandler_eq_eval_runLog (fun p => pure (H p))] at hclose
   rw [PMF.toOuterMeasure_map_apply] at hclose
-  rw [ProbComp.eval_bind, eval_captureQueries_run, PMF.bind_map]
-  exact hclose.trans_eq <| ((PMF.toOuterMeasure_map_apply
+  rw [ProbComp.eval_bind]
+  refine hclose.trans_eq <| ((PMF.toOuterMeasure_map_apply
     (fun z : Bool × List (SaltedDhkeDomain Salt G × R) => z.2.any fun p => decide (p.1 = pt)) _
-    {true}).symm.trans (PMF.toOuterMeasure_apply_singleton _ true)).trans <|
-    congrArg (fun μ : PMF Bool => μ true) (congrArg (PMF.bind _) (funext fun _ =>
-      congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simp [pt]))))
+    {true}).symm.trans (PMF.toOuterMeasure_apply_singleton _ true)).trans ?_
+  change _ = ((ProbComp.eval ((B ((a, x • g, y • g), k)).runLog (fun p => pure (H p)))).bind
+    fun z => ProbComp.eval (pure (z.2.any fun p => decide (p.1 = pt)))) true
+  simp [PMF.map, ProbComp.eval_pure, pt]
 
 /-- **Tight `(P, T)`-`BF-ROM` Salted Hashed-DH Bound (DH-hitting form).** -/
 public theorem bfrom_saltedDhke_le_hit (hg : Function.Injective fun c : ZMod q => c • g)
@@ -177,7 +185,7 @@ public theorem bfrom_saltedDhke_le_hit (hg : Function.Injective fun c : ZMod q =
     ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hdiv, PMF.apply_ne_top _ _⟩) henn
 
 omit [Fintype G] in
-/-- Query-extraction bound: the DH-hitting probability under any oracle distribution `mu` is at most
+/-- Query-extraction bound: the DH-hitting probability under any oracle distribution `μ` is at most
 `T` times the CDH success probability of `saltedDhkeExtractCdhExperiment q g T B` (running
 `saltedDhkeCdhExperiment q g` on `saltedDhkeToCdh T B`). -/
 public theorem saltedDhkeHit_le_mul_cdh
@@ -203,40 +211,41 @@ public theorem saltedDhkeHit_le_mul_cdh
       simp only [ProbComp.eval_bind, ProbComp.eval_pure]
       refine (Probability.PMF.bind_apply_le_mul_bind_apply_on_support _
         (g := fun _ => PMF.pure false) (c := 0) fun z hz => ?_).trans (by simp)
-      rw [eval_captureQueries_run, PMF.mem_support_map_iff] at hz
-      obtain ⟨w, hw, rfl⟩ := hz
-      have hlen := (hB ((a, x • g, y • g), k)).length_runLog_le (fun pt => pure (H pt)) w hw
+      have hlen := (hB ((a, x • g, y • g), k)).length_runLog_le (fun pt => pure (H pt)) z hz
       simp [List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (by simpa using hlen))]
     | succ T' =>
       have hcdh : ProbComp.eval ((saltedDhkeToCdh (T' + 1) B (a, x • g, y • g)).run
             (fun pt => pure (H pt)) >>= fun z => pure (decide (z = (x * y) • g))) =
           (PMF.uniformOfFintype R).bind fun k =>
-            ProbComp.eval ((captureQueries (B ((a, x • g, y • g), k))).run
+            ProbComp.eval ((B ((a, x • g, y • g), k)).runLog
               (fun pt => pure (H pt)) >>= fun z => $ᵗ Fin (T' + 1) >>= fun i =>
-                match z.2.getD i.val (a, (x • g, y • g), 0) with
-                | (_, _, w) => pure (decide (w = (x * y) • g))) := by
-        simp only [saltedDhkeToCdh, run_bind, run_sample, run_pure, bind_assoc,
-          ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
+                match z.2.getD i.val ((a, (x • g, y • g), 0), k) with
+                | ((_, _, w), _) => pure (decide (w = (x * y) • g))) := by
+        simp only [saltedDhkeToCdh, run_bind, run_sample, run_pure, run_simulateState,
+          bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind]
+        simp only [StateT.run, run_map, run_query, runLog]
       rw [hcdh]
       refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun k _ => ?_
       simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
       refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun z hz => ?_
-      by_cases hmem : (a, (x • g, y • g), (x * y) • g) ∈ z.2
-      · rw [eval_captureQueries_run, PMF.mem_support_map_iff] at hz
-        obtain ⟨w, hw, rfl⟩ := hz
-        obtain ⟨j, hjlt, hj⟩ := List.mem_iff_getElem.mp hmem
-        have hlen := (hB ((a, x • g, y • g), k)).length_runLog_le (fun pt => pure (H pt)) w hw
+      by_cases hhit : (z.2.any fun p => decide (p.1 = (a, (x • g, y • g), (x * y) • g))) = true
+      · obtain ⟨p, hp, hpeq⟩ := List.any_eq_true.mp hhit
+        obtain ⟨j, hjlt, hj⟩ := List.mem_iff_getElem.mp hp
+        have hlen := (hB ((a, x • g, y • g), k)).length_runLog_le (fun pt => pure (H pt)) z hz
         have hjb : j < T' + 1 := hjlt.trans_le (by simpa using hlen)
         rw [PMF.bind_apply, tsum_fintype]
-        simp only [hmem, decide_true, PMF.pure_apply, ↓reduceIte]
+        simp only [hhit, PMF.pure_apply, ↓reduceIte]
         refine (ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero T'))
           (ENNReal.natCast_ne_top _)).symm.le.trans (mul_le_mul_of_nonneg_left ?_ zero_le)
         refine (?_ : ((T' + 1 : ℕ) : ℝ≥0∞)⁻¹ = _).trans_le
           (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_univ (⟨j, hjb⟩ : Fin (T' + 1))))
         rw [Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
           List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjlt, Option.getD_some, hj]
-        simp
-      · simp [hmem]
+        have hp1 : p.1 = (a, (x • g, y • g), (x * y) • g) := of_decide_eq_true hpeq
+        rcases p with ⟨⟨_, _, w⟩, _⟩
+        simp only [Prod.mk.injEq] at hp1
+        simp [hp1.2.2]
+      · simp [Bool.eq_false_iff.mpr hhit]
   simpa only [Game.coe_succProbability, ENNReal.toReal_mul, ENNReal.toReal_natCast] using
     ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) henn
 
@@ -267,7 +276,7 @@ public theorem bfrom_saltedDhke_le_finiteCdh
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
         (T : ℝ) * ∑ H : SaltedDhkeDomain Salt G → R, (O.toPMF H).toReal *
           ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card R : ℝ)⁻¹ * ∑ k : R,
-            (Game.succProbability (saltedDhkeFiniteCdhExperiment q g T B H a k) : ℝ)) := by
+            (cdhAdvantage q g (saltedDhkeToFiniteCdh T B H a k) : ℝ)) := by
   refine (bfrom_saltedDhke_le_cdh g hg O B hB).trans_eq ?_
   congr 2
   rw [Game.coe_succProbability, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
@@ -279,7 +288,7 @@ public theorem bfrom_saltedDhke_le_finiteCdh
 
 end BFROM
 
-/-! ### `AI-ROM` Linear and Balanced Square-Root Bounds -/
+/-! ### Conditional Per-Adversary `AI-ROM` Bounds -/
 
 section AIROM
 
@@ -289,14 +298,18 @@ variable {Salt G R : Type}
   [Fintype R] [Nonempty R]
   {q S T P : ℕ} [NeZero q] [Module (ZMod q) G] (g : G)
 
-/-- **Exponential-Form `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (DH-hitting form).** -/
-public theorem airom_saltedDhke_le_hit_exp
+/-- **Exponential-Form Conditional `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (DH-hitting form).**
+Given a uniform upper bound `ε` on `saltedDhkeHitExp q g (A.online σ)` across all `P`-bit-fixing
+oracles `O` and advice strings `σ`, lifts `bfrom_saltedDhke_le_hit` via
+`airom_to_bfrom_distinguish_exp_of_le`. -/
+public theorem airom_saltedDhke_le_hit_exp_of_le
     (hg : Function.Injective fun c : ZMod q => c • g)
     (A : AIROMAdversary (SaltedDhkeDomain Salt G) R S (SaltedDhkeChallenge Salt G R) Bool)
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hHit : ∀ (O : BitFixingOracle (SaltedDhkeDomain Salt G) R P) (σ : BitString S),
+      (Game.succProbability (bfromGame O (saltedDhkeHitExp q g) (A.online σ)) : ℝ) ≤ ε) :
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
-      ((P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-        (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeHitExp q g) : ℝ)) +
+      ((P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) + ε) +
       2 * (1 - Real.exp
         (-(Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)))) +
       (2 : ℝ) ^ (-slack) :=
@@ -304,56 +317,40 @@ public theorem airom_saltedDhke_le_hit_exp
     (fun _ hB => isQueryBounded_saltedDhkeRealExp hB)
     (fun _ hB => (isQueryBounded_saltedDhkeIdealExp hB).mono (Nat.le_succ T))
     A hA hP hslack fun O σ =>
-      (bfrom_saltedDhke_le_hit g hg O (A.online σ)).trans <|
-        add_le_add (le_refl _) (NNReal.coe_le_coe.mpr
-          (le_bfromMaxSucc O (saltedDhkeHitExp q g) (A.online σ) (hA.online_bounded σ)))
+      (bfrom_saltedDhke_le_hit g hg O (A.online σ)).trans (add_le_add le_rfl (hHit O σ))
 
-/-- **Linear `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (DH-hitting form).** -/
-public theorem airom_saltedDhke_le_hit
+/-- **Linear Conditional `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (DH-hitting form).** -/
+public theorem airom_saltedDhke_le_hit_of_le
     (hg : Function.Injective fun c : ZMod q => c • g)
     (A : AIROMAdversary (SaltedDhkeDomain Salt G) R S (SaltedDhkeChallenge Salt G R) Bool)
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hHit : ∀ (O : BitFixingOracle (SaltedDhkeDomain Salt G) R P) (σ : BitString S),
+      (Game.succProbability (bfromGame O (saltedDhkeHitExp q g) (A.online σ)) : ℝ) ≤ ε) :
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeHitExp q g) : ℝ) +
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) + ε +
       2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) +
       (2 : ℝ) ^ (-slack) := by
-  have h1 := airom_saltedDhke_le_hit_exp g hg A hA hP hslack
+  have h1 := airom_saltedDhke_le_hit_exp_of_le g hg A hA hP hslack hHit
   have h2 := Real.add_one_le_exp
     (-(Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)))
   linarith [show 2 * (Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ)) =
     2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) by ring]
 
-private theorem bfromMaxSucc_hit_le_cdh (q P T : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) :
-    (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeHitExp q g) : ℝ) ≤
-      (T : ℝ) *
-        (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) := by
-  have hmax : bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeHitExp q g) ≤
-      (T : ℝ≥0) * bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) :=
-    bfromMaxSucc_le fun O B hB => by
-      rw [← NNReal.coe_le_coe]
-      have h1 := saltedDhkeHit_le_mul_cdh (q := q) g O.toPMF B hB
-      have h2 : (Game.succProbability
-          (evalAgainstOracle O.toPMF (saltedDhkeExtractCdhExperiment q g T B)) : ℝ) ≤
-          (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) :=
-        NNReal.coe_le_coe.mpr (le_bfromMaxSucc O (saltedDhkeCdhExperiment q g)
-          (saltedDhkeToCdh T B) (isQueryBounded_saltedDhkeToCdh hB))
-      exact h1.trans (by simpa only [NNReal.coe_mul, NNReal.coe_natCast] using
-        mul_le_mul_of_nonneg_left h2 (Nat.cast_nonneg T))
-  exact_mod_cast hmax
-
-/-- **Linear `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (CDH form).** -/
-public theorem airom_saltedDhke_le_cdh
+/-- **Linear Conditional `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (CDH form).** -/
+public theorem airom_saltedDhke_le_cdh_of_le
     (hg : Function.Injective fun c : ZMod q => c • g)
     (A : AIROMAdversary (SaltedDhkeDomain Salt G) R S (SaltedDhkeChallenge Salt G R) Bool)
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hCdh : ∀ (O : BitFixingOracle (SaltedDhkeDomain Salt G) R P) (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedDhkeExtractCdhExperiment q g T) (A.online σ)) : ℝ) ≤ ε) :
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      (T : ℝ) * (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) +
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) + (T : ℝ) * ε +
       2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) +
       (2 : ℝ) ^ (-slack) :=
-  (airom_saltedDhke_le_hit g hg A hA hP hslack).trans
-    (by linarith [bfromMaxSucc_hit_le_cdh (Salt := Salt) (G := G) (R := R) q P T g])
+  airom_saltedDhke_le_hit_of_le g hg A hA hP hslack fun O σ =>
+    (saltedDhkeHit_le_mul_cdh (q := q) g O.toPMF (A.online σ) (hA.online_bounded σ)).trans
+      (mul_le_mul_of_nonneg_left (hCdh O σ) (Nat.cast_nonneg T))
 
 private theorem sqrt_balance_ineq {num D : ℝ} (hnum : 0 < num) (hD : 0 < D) :
     let P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * D)))
@@ -387,49 +384,51 @@ private theorem sqrt_balance_ineq {num D : ℝ} (hnum : 0 < num) (hD : 0 < D) :
       _ ≤ 2 * Real.log 2 * Real.sqrt (num / D) := by gcongr
   linarith
 
-/-- **Balanced Square-Root `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (DH-hitting form).** -/
-public theorem airom_saltedDhke_le_hit_sqrt
+/-- **Balanced Square-Root Conditional `(S, T)`-`AI-ROM` Salted Hashed-DH Bound
+(DH-hitting form).** -/
+public theorem airom_saltedDhke_le_hit_sqrt_of_le
     (hg : Function.Injective fun c : ZMod q => c • g)
     (A : AIROMAdversary (SaltedDhkeDomain Salt G) R S (SaltedDhkeChallenge Salt G R) Bool)
-    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
+    (hA : A.IsQueryBounded T) {slack ε : ℝ} (hslack : 0 < slack)
+    (hHit :
+      let D : ℝ := (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2
+      let P : ℕ := max 1 (Nat.ceil (Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) * D)))
+      ∀ (O : BitFixingOracle (SaltedDhkeDomain Salt G) R P) (σ : BitString S),
+        (Game.succProbability (bfromGame O (saltedDhkeHitExp q g) (A.online σ)) : ℝ) ≤ ε) :
     let D : ℝ := (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2
-    let P : ℕ := max 1 (Nat.ceil (Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) * D)))
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / D) +
-        1 / D + (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeHitExp q g) : ℝ) +
-        (2 : ℝ) ^ (-slack) := by
-  intro D P
+        1 / D + ε + (2 : ℝ) ^ (-slack) := by
+  intro D
+  let P : ℕ := max 1 (Nat.ceil (Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) * D)))
   have hD : 0 < D := by
     have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
     positivity
-  have hlin := airom_saltedDhke_le_hit g hg A hA (P := P) (le_max_left _ _) hslack
+  have hlin := airom_saltedDhke_le_hit_of_le g hg A hA (P := P) (le_max_left _ _) hslack hHit
   have hbal := sqrt_balance_ineq (by positivity : 0 < ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ)) hD
   have harg : 2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) =
       2 * Real.log 2 * (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ)) / (P : ℝ) := by ring
   linarith
 
-/-- **Balanced Square-Root `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (CDH form).** -/
-public theorem airom_saltedDhke_le_cdh_sqrt
+/-- **Balanced Square-Root Conditional `(S, T)`-`AI-ROM` Salted Hashed-DH Bound (CDH form).** -/
+public theorem airom_saltedDhke_le_cdh_sqrt_of_le
     (hg : Function.Injective fun c : ZMod q => c • g)
     (A : AIROMAdversary (SaltedDhkeDomain Salt G) R S (SaltedDhkeChallenge Salt G R) Bool)
-    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
+    (hA : A.IsQueryBounded T) {slack ε : ℝ} (hslack : 0 < slack)
+    (hCdh :
+      let D : ℝ := (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2
+      let P : ℕ := max 1 (Nat.ceil (Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) * D)))
+      ∀ (O : BitFixingOracle (SaltedDhkeDomain Salt G) R P) (σ : BitString S),
+        (Game.succProbability
+          (bfromGame O (saltedDhkeExtractCdhExperiment q g T) (A.online σ)) : ℝ) ≤ ε) :
     let D : ℝ := (Fintype.card Salt : ℝ) * (q : ℝ) ^ 2
-    let P : ℕ := max 1 (Nat.ceil (Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) * D)))
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / D) +
-        1 / D +
-        (T : ℝ) * (bfromMaxSucc (SaltedDhkeDomain Salt G) R P T (saltedDhkeCdhExperiment q g) : ℝ) +
-        (2 : ℝ) ^ (-slack) := by
-  intro D P
-  linarith [airom_saltedDhke_le_hit_sqrt g hg A hA hslack,
-    bfromMaxSucc_hit_le_cdh (Salt := Salt) (G := G) (R := R) q P T g]
-
-/-- Zero-query `bfromMaxSucc` for `saltedDhkeHitExp` is identically `0`. -/
-public theorem bfromMaxSucc_saltedDhkeHitExp_zero (P : ℕ) :
-    bfromMaxSucc (SaltedDhkeDomain Salt G) R P 0 (saltedDhkeHitExp q g) = 0 := by
-  refine le_antisymm (bfromMaxSucc_le fun O B hB => ?_) (by positivity)
-  rw [← NNReal.coe_le_coe, NNReal.coe_zero, bfromGame_eq]
-  simpa using saltedDhkeHit_le_mul_cdh (q := q) g O.toPMF B hB
+        1 / D + (T : ℝ) * ε + (2 : ℝ) ^ (-slack) := by
+  intro D
+  refine airom_saltedDhke_le_hit_sqrt_of_le g hg A hA hslack fun O σ => ?_
+  exact (saltedDhkeHit_le_mul_cdh (q := q) g O.toPMF (A.online σ) (hA.online_bounded σ)).trans
+    (mul_le_mul_of_nonneg_left (hCdh O σ) (Nat.cast_nonneg T))
 
 /-- **Unconditional Zero-RO-Query `(S, 0)`-`AI-ROM` Salted Hashed-DH Bound.** -/
 public theorem airom_saltedDhke_le_zero_query
@@ -439,13 +438,105 @@ public theorem airom_saltedDhke_le_zero_query
     (Game.advantage (saltedDhkeRealGame q g A) (saltedDhkeIdealGame q g A) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       2 * Real.log 2 * ((S : ℝ) + slack) / (P : ℝ) + (2 : ℝ) ^ (-slack) := by
-  have h := airom_saltedDhke_le_hit g hg A hA hP hslack
-  rw [bfromMaxSucc_saltedDhkeHitExp_zero g P] at h
+  have h := airom_saltedDhke_le_hit_of_le g hg A hA hP hslack (ε := 0) fun O σ => by
+    rw [bfromGame_eq]
+    simpa using saltedDhkeHit_le_mul_cdh (q := q) g O.toPMF (A.online σ) (hA.online_bounded σ)
   simpa using h
 
 end AIROM
 
-/-! ### Asymptotic `AI-ROM` Security -/
+/-! ### Conditional Asymptotic `AI-ROM` Security -/
+
+private theorem empty_toPMF_eq_uniform {D M : Type} [Fintype D] [DecidableEq D]
+    [Fintype M] [Nonempty M] {P : ℕ} (v₀ : D → M) :
+    (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF = uniformOracle D M := by
+  ext H
+  have h1 := (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF_cylinder_toReal
+    (Finset.disjoint_empty_right Finset.univ) H
+  have hsing : {H' : D → M | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} := by
+    ext H'
+    simp [funext_iff]
+  rw [hsing, PMF.toOuterMeasure_apply_singleton] at h1
+  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
+  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
+
+private theorem bfromGame_empty_eq_airomGame {D M γ α : Type} [Fintype D] [DecidableEq D]
+    [Fintype M] [Nonempty M] {P : ℕ}
+    (exp : (γ → ProbOracleComp (fun _ : D => M) α) → ProbOracleComp (fun _ : D => M) Bool)
+    (A : AIROMAdversary D M 0 γ α) (v₀ : D → M) :
+    bfromGame (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P) exp
+      (A.online (fun _ => false)) = airomGame exp A := by
+  simp only [bfromGame, evalAgainstOracle, airomGame, empty_toPMF_eq_uniform]
+  refine congrArg (PMF.bind _) (funext fun H => ?_)
+  rw [Subsingleton.elim (A.preprocess H) (fun _ => false)]
+
+private theorem negligible_of_airom_dhke_poly
+    {S T saltCard qn : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} {adv : ℕ → ℝ≥0}
+    (hT : PolynomiallyBounded T)
+    (hSQ : Negligible fun n => (S n : ℝ≥0) / ((saltCard n : ℝ≥0) * (qn n : ℝ≥0) ^ 2))
+    (hε : ∀ d, Negligible (ε d))
+    (hzero : ∀ d, ∀ᶠ n in Filter.atTop, S n = 0 → (adv n : ℝ) ≤ (ε d n : ℝ))
+    (hpos : ∀ d, ∀ᶠ n in Filter.atTop, 1 ≤ S n →
+      let P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
+      (adv n : ℝ) ≤ (P : ℝ) / ((saltCard n : ℝ) * (qn n : ℝ) ^ 2) + (ε d n : ℝ) +
+        2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    Negligible adv := by
+  refine negligible_iff_eventually_le_inv_pow.mpr fun k => ?_
+  let poly : ℕ → ℕ := fun n => (n + 1) ^ (k + 1) * (n + 2) * (T n + 1)
+  have hpoly : PolynomiallyBounded poly := by fun_prop
+  let rem : ℕ → ℝ≥0 := fun n =>
+    (poly n : ℝ≥0) * ((S n : ℝ≥0) / ((saltCard n : ℝ≥0) * (qn n : ℝ≥0) ^ 2)) +
+      ε k n + ((2 : ℝ≥0) ^ (n + 1))⁻¹
+  have hrem2 : Negligible fun n => 2 * rem n := by
+    have hk := hε k
+    simpa only [Nat.cast_ofNat, Pi.add_apply] using
+      (((hSQ.polynomiallyBounded_mul hpoly).add (by negligible)).add
+        (by negligible)).polynomiallyBounded_mul (PolynomiallyBounded.const 2)
+  filter_upwards [hzero k, hpos k, negligible_iff_eventually_le_inv_pow.mp hrem2 k,
+    Filter.eventually_ge_atTop 3] with n hz hp hrem hn3
+  have hrem_r : 2 * (rem n : ℝ) ≤ 1 / (n : ℝ) ^ k := by exact_mod_cast hrem
+  have hn_pos : (0 : ℝ) < (n : ℝ) ^ k := pow_pos (by exact_mod_cast (by omega : 0 < n)) k
+  apply NNReal.coe_le_coe.mp
+  push_cast
+  by_cases hS : S n = 0
+  · have hε_le : (ε k n : ℝ) ≤ (rem n : ℝ) := NNReal.coe_le_coe.mpr
+      (le_trans (le_add_of_nonneg_left zero_le) (le_add_of_nonneg_right zero_le) : ε k n ≤ rem n)
+    linarith [hz hS, show (0 : ℝ) ≤ 1 / (n : ℝ) ^ k by positivity]
+  · have hbd := hp (Nat.one_le_iff_ne_zero.mpr hS)
+    dsimp only at hbd
+    set P : ℕ := (n + 1) ^ (k + 1) * (S n + n + 1) * (T n + 1)
+    have ht1 : (P : ℝ) / ((saltCard n : ℝ) * (qn n : ℝ) ^ 2) ≤
+        (poly n : ℝ) * ((S n : ℝ) / ((saltCard n : ℝ) * (qn n : ℝ) ^ 2)) := by
+      have hP_le : (P : ℝ) ≤ (poly n : ℝ) * (S n : ℝ) := by
+        dsimp only [P, poly]
+        push_cast
+        have hS1 : (1 : ℝ) ≤ (S n : ℝ) := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hS
+        have h1 : (S n : ℝ) + (n : ℝ) + 1 ≤ ((n : ℝ) + 2) * (S n : ℝ) := by nlinarith
+        nlinarith [show (0 : ℝ) ≤ ((n : ℝ) + 1) ^ (k + 1) * ((T n : ℝ) + 1) by positivity]
+      rw [mul_div_assoc']
+      exact div_le_div_of_nonneg_right hP_le (by positivity)
+    have hden_ge : 4 * (n : ℝ) ^ k ≤ (n + 1 : ℝ) ^ (k + 1) := by
+      rw [pow_succ']
+      exact mul_le_mul (by exact_mod_cast (by omega : 4 ≤ n + 1))
+        (pow_le_pow_left₀ (Nat.cast_nonneg n) (by linarith) k) (by positivity) (by positivity)
+    have hcancel : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
+        ((T n + 1 : ℕ) : ℝ) / (P : ℝ) = 2 * Real.log 2 / ((n + 1 : ℝ) ^ (k + 1)) := by
+      dsimp only [P]
+      push_cast
+      field_simp [show ((S n : ℝ) + ((n : ℝ) + 1)) ≠ 0 by positivity,
+        show ((T n : ℝ) + 1) ≠ 0 by positivity]
+      ring
+    have ht3 : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) /
+        (P : ℝ) ≤ (1 / 2) * (1 / (n : ℝ) ^ k) :=
+      hcancel.le.trans <|
+        (div_le_div_of_nonneg_right (show 2 * Real.log 2 ≤ 2 by
+          linarith [Real.log_le_sub_one_of_pos two_pos]) (by positivity)).trans <|
+          (div_le_div_of_nonneg_left (by norm_num) (by positivity) hden_ge).trans_eq (by ring)
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
+    simp only [rem, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
+      NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] at hrem_r
+    linarith
 
 section Asymptotic
 
@@ -455,112 +546,88 @@ variable {Salt G R : ℕ → Type} {q S T : ℕ → ℕ}
   [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)]
   [∀ n, NeZero (q n)] [∀ n, Module (ZMod (q n)) (G n)] (g : ∀ n, G n)
 
-private theorem inv_salt_q_sq_le {saltCard qn n : ℕ} (hS : 1 ≤ saltCard) (hq : 2 ^ n ≤ qn) :
-    (2 : ℝ) ^ n ≤ (saltCard : ℝ) * (qn : ℝ) ^ 2 := by
-  have hqsq : 2 ^ n ≤ qn ^ 2 := by
-    calc 2 ^ n ≤ qn := hq
-      _ = qn * 1 := (mul_one qn).symm
-      _ ≤ qn * qn := Nat.mul_le_mul_left qn (Nat.one_le_iff_ne_zero.mpr fun h0 => by
-          have : 0 < 2 ^ n := by positivity
-          omega)
-      _ = qn ^ 2 := (sq qn).symm
-  exact_mod_cast hqsq.trans (Nat.le_mul_of_pos_left _ hS)
-
-/-- **Asymptotic `AI-ROM` Salted Hashed-DH Security (DH-hitting hypothesis).**
-No lower-bound hypothesis on `|Salt n|` is required: splitting `S n = 0` vs `1 <= S n` uses only
-`Nonempty (Salt n)` and `2 ^ n <= q n` to absorb the slack and `1 / (|Salt n| * q n ^ 2)` terms. -/
-public theorem negligible_airom_saltedDhke
+/-- **Conditional Asymptotic `AI-ROM` Salted Hashed-DH Security (DH-hitting hypothesis).**
+No lower-bound hypothesis on `|Salt n|` is required; the polynomial-factor bit-fixing budget
+family is `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`. -/
+public theorem negligible_airom_saltedDhke_of_hit_le
     (hg : ∀ᶠ n in Filter.atTop, Function.Injective fun c : ZMod (q n) => c • g n)
     (hT : PolynomiallyBounded T)
-    (hSQ : Negligible (fun n => (S n : ℝ≥0) /
-      ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ 2)))
-    (hQ : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ q n)
-    (hHit : Negligible (fun n =>
-      bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
-        (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-        (T n) (saltedDhkeHitExp (q n) (g n))))
+    (hSQ : Negligible fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ 2))
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
     (A : ∀ n, AIROMAdversary (SaltedDhkeDomain (Salt n) (G n)) (R n) (S n)
       (SaltedDhkeChallenge (Salt n) (G n) (R n)) Bool)
-    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
-    Negligible (fun n =>
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hHit : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedDhkeDomain (Salt n) (G n)) (R n)
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)))
+        (σ : BitString (S n)),
+        Game.succProbability (bfromGame O (saltedDhkeHitExp (q n) (g n))
+          ((A n).online σ)) ≤ ε d n) :
+    Negligible fun n =>
       Game.advantage (saltedDhkeRealGame (q n) (g n) (A n))
-        (saltedDhkeIdealGame (q n) (g n) (A n))) := by
-  let poly1 : ℕ → ℕ := fun n => T n + 1
-  have hpoly1 : PolynomiallyBounded poly1 := hT.add (.const 1)
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.advantage (saltedDhkeRealGame (q n) (g n) (A n))
-        (saltedDhkeIdealGame (q n) (g n) (A n)) : ℝ) ≤
-      3 * Real.sqrt (((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ 2) +
-          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
-        1 / (2 : ℝ) ^ n +
-        (bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
-          (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-          (T n) (saltedDhkeHitExp (q n) (g n)) : ℝ) +
-        ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hg, hQ, hA] with n hgn hQn hAn
-    have hsqrt := airom_saltedDhke_le_hit_sqrt (g n) hgn (A n) hAn
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-    dsimp only at hsqrt
-    have hD_ge : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ 2 :=
-      inv_salt_q_sq_le (Fintype.card_pos (α := Salt n)) hQn
-    have hlog : 1 + 2 * Real.log 2 ≤ 3 := by
-      linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-    have hrad : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) /
-        ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ 2) ≤
-        ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ 2) +
-          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ) := by
-      have hslack_div : ((n + 1 : ℕ) : ℝ) / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ 2) ≤
-          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by gcongr
-      rw [add_mul, add_div, mul_div_right_comm, mul_div_right_comm, ← add_mul]
-      dsimp only [poly1]
-      gcongr
-    have ht_sqrt := mul_le_mul hlog (Real.sqrt_le_sqrt hrad) (Real.sqrt_nonneg _) (by norm_num)
-    have h1_le : 1 / ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ 2) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hsqrt
-    have hPeq : max 1 (Nat.ceil (Real.sqrt (((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-        ((T n + 1 : ℕ) : ℝ) * ((Fintype.card (Salt n) : ℝ) * (q n : ℝ) ^ 2)))) =
-        saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1) := by
-      simp [saltedDhkeOptP]
-    rw [hPeq] at hsqrt
-    linarith
-  have hSQ' : Negligible (fun n => (S n : ℝ≥0) /
-      ((Fintype.card (Salt n) * q n ^ 2 : ℕ) : ℝ≥0)) := by
-    simpa only [Nat.cast_mul, Nat.cast_pow] using hSQ
-  negligible eventually hle
+        (saltedDhkeIdealGame (q n) (g n) (A n)) := by
+  refine negligible_of_airom_dhke_poly hT hSQ hε (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hg, hHit d] with n hgn hHitn hS0
+    have hstep {s : ℕ} (hs : s = 0)
+        (An : AIROMAdversary (SaltedDhkeDomain (Salt n) (G n)) (R n) s
+          (SaltedDhkeChallenge (Salt n) (G n) (R n)) Bool)
+        (hH : ∀ (O : BitFixingOracle (SaltedDhkeDomain (Salt n) (G n)) (R n)
+            ((n + 1) ^ (d + 1) * (s + n + 1) * (T n + 1))) (σ : BitString s),
+          Game.succProbability (bfromGame O (saltedDhkeHitExp (q n) (g n))
+            (An.online σ)) ≤ ε d n) :
+        (Game.advantage (saltedDhkeRealGame (q n) (g n) An)
+          (saltedDhkeIdealGame (q n) (g n) An) : ℝ) ≤ (ε d n : ℝ) := by
+      subst hs
+      let v₀ : SaltedDhkeDomain (Salt n) (G n) → R n := fun _ => Classical.choice inferInstance
+      let O₀ : BitFixingOracle (SaltedDhkeDomain (Salt n) (G n)) (R n) 0 := ⟨∅, le_rfl, v₀⟩
+      have hb := bfrom_saltedDhke_le_hit (g n) hgn O₀ (An.online fun _ => false)
+      rw [saltedDhkeRealGame, saltedDhkeIdealGame,
+        ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0),
+        ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0)]
+      have hh := NNReal.coe_le_coe.mpr (hH ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
+      simp only [O₀, bfromGame, evalAgainstOracle, empty_toPMF_eq_uniform, Nat.cast_zero,
+        zero_div, zero_add] at hb hh ⊢
+      exact hb.trans hh
+    exact hstep hS0 (A n) hHitn
+  · filter_upwards [hg, hA, hHit d] with n hgn hAn hHitn _
+    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1) :=
+      Nat.succ_le_of_lt (by positivity)
+    exact airom_saltedDhke_le_hit_of_le (g n) hgn (A n) hAn hP
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
-/-- **Asymptotic `AI-ROM` Salted Hashed-DH Security (CDH hypothesis).**
-No lower-bound hypothesis on `|Salt n|` is required. -/
-public theorem negligible_airom_saltedDhke_of_cdh
+/-- **Conditional Asymptotic `AI-ROM` Salted Hashed-DH Security (CDH hypothesis).**
+No lower-bound hypothesis on `|Salt n|` is required; the polynomial-factor bit-fixing budget
+family is `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`. -/
+public theorem negligible_airom_saltedDhke_of_cdh_le
     (hg : ∀ᶠ n in Filter.atTop, Function.Injective fun c : ZMod (q n) => c • g n)
     (hT : PolynomiallyBounded T)
-    (hSQ : Negligible (fun n => (S n : ℝ≥0) /
-      ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ 2)))
-    (hQ : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ q n)
-    (hCdh : Negligible (fun n =>
-      bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
-        (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-        (T n) (saltedDhkeCdhExperiment (q n) (g n))))
+    (hSQ : Negligible fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) : ℝ≥0) * (q n : ℝ≥0) ^ 2))
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
     (A : ∀ n, AIROMAdversary (SaltedDhkeDomain (Salt n) (G n)) (R n) (S n)
       (SaltedDhkeChallenge (Salt n) (G n) (R n)) Bool)
-    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
-    Negligible (fun n =>
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hCdh : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedDhkeDomain (Salt n) (G n)) (R n)
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)))
+        (σ : BitString (S n)),
+        Game.succProbability (bfromGame O (saltedDhkeExtractCdhExperiment (q n) (g n) (T n))
+          ((A n).online σ)) ≤ ε d n) :
+    Negligible fun n =>
       Game.advantage (saltedDhkeRealGame (q n) (g n) (A n))
-        (saltedDhkeIdealGame (q n) (g n) (A n))) := by
-  have hHit : Negligible (fun n =>
-      bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
-        (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-        (T n) (saltedDhkeHitExp (q n) (g n))) := by
-    have hle : ∀ᶠ n in Filter.atTop,
-        (bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
-          (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-          (T n) (saltedDhkeHitExp (q n) (g n)) : ℝ) ≤
-        (T n : ℝ) * (bfromMaxSucc (SaltedDhkeDomain (Salt n) (G n)) (R n)
-          (saltedDhkeOptP (S n) (T n) (Fintype.card (Salt n)) (q n) (n + 1))
-          (T n) (saltedDhkeCdhExperiment (q n) (g n)) : ℝ) :=
-      .of_forall fun n =>
-        bfromMaxSucc_hit_le_cdh (Salt := Salt n) (G := G n) (R := R n) (q n) _ (T n) (g n)
-    negligible eventually hle
-  exact negligible_airom_saltedDhke g hg hT hSQ hQ hHit A hA
+        (saltedDhkeIdealGame (q n) (g n) (A n)) :=
+  negligible_airom_saltedDhke_of_hit_le g hg hT hSQ
+    (ε := fun d n => (T n : ℝ≥0) * ε d n)
+    (fun d => (hε d).polynomiallyBounded_mul hT) A hA fun d => by
+    filter_upwards [hA, hCdh d] with n hAn hCn O σ
+    exact NNReal.coe_le_coe.mp <| by
+      have h1 := saltedDhkeHit_le_mul_cdh (q := q n) (g n) O.toPMF ((A n).online σ)
+        (hAn.online_bounded σ)
+      have h2 := NNReal.coe_le_coe.mpr (hCn O σ)
+      rw [bfromGame_eq] at h2 ⊢
+      simpa only [NNReal.coe_mul, NNReal.coe_natCast] using
+        h1.trans (mul_le_mul_of_nonneg_left h2 (Nat.cast_nonneg _))
 
 end Asymptotic
 
