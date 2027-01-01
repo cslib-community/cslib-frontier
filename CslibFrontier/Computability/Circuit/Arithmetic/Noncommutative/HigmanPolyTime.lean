@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.Table
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular
 import CslibFrontier.Tactic.EncLen
@@ -78,6 +79,7 @@ matrix-evaluation corank/invertibility invariance, homogenization equivalence ov
   `CslibFrontier/Computability/PolyTime/LinearAlgebra/RationalElimination.lean` (Samuel
   Schlesinger), `CslibFrontier/Computability/PolyTime/Int/Table.lean` (OpenAI, Samuel
   Schlesinger, Karn Seth, Anton Kovsharov),
+  `CslibFrontier/Foundations/LinearAlgebra/Matrix/Kronecker.lean` (Karn Seth, Samuel Schlesinger),
   `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean` (Samuel Schlesinger, Karn Seth, Sam
   McGuire), and `CslibFrontier/Foundations/LinearAlgebra/Matrix/StrictUpperTriangular.lean`
   (Christian Reitwiessner).
@@ -160,21 +162,6 @@ private theorem flattenBlock_higmanPad_rank {K : Type*} [Field K] {r c k d : ℕ
   rw [← Matrix.rank_submatrix (flattenBlock (higmanPad M k)) eL eR, hsub,
     Matrix.rank_fromBlocks_zero_zero, Matrix.rank_one, Fintype.card_prod, Fintype.card_fin,
     Fintype.card_fin]
-private theorem rank_mul_of_isUnit {K : Type*} [Field K] {m n : Type*} [Fintype m] [Fintype n]
-    [DecidableEq m] [DecidableEq n] {P : Matrix m m K} {Q : Matrix n n K}
-    (hP : IsUnit P) (hQ : IsUnit Q) (A : Matrix m n K) : (P * A * Q).rank = A.rank := by
-  obtain ⟨uP, rfl⟩ := hP
-  obtain ⟨uQ, rfl⟩ := hQ
-  refine le_antisymm
-    ((Matrix.rank_mul_le_left _ uQ.val).trans (Matrix.rank_mul_le_right uP.val A)) ?_
-  calc A.rank = (uP.inv * (uP.val * A * uQ.val) * uQ.inv).rank := by simp [Matrix.mul_assoc]
-    _ ≤ (uP.val * A * uQ.val).rank :=
-        (Matrix.rank_mul_le_left _ uQ.inv).trans (Matrix.rank_mul_le_right uP.inv _)
-private theorem det_ne_zero_iff_rank_eq_card {K : Type*} [Field K] {α : Type*} [Fintype α]
-    [DecidableEq α] (A : Matrix α α K) : A.det ≠ 0 ↔ A.rank = Fintype.card α :=
-  ⟨Matrix.rank_of_det_ne_zero, fun h hd => by
-    obtain ⟨B, hAB⟩ := Matrix.exists_mul_eq_one_of_rank_eq_card h
-    exact zero_ne_one (α := K) <| by simpa [Matrix.det_mul, hd] using congrArg Matrix.det hAB⟩
 
 section HigmanEquiv
 variable {K : Type*} [Field K] {r c m k d : ℕ}
@@ -205,7 +192,11 @@ theorem rank_evalLinearBlock_of_higman_equiv (hP : IsUnit P) (hQ : IsUnit Q)
       by_cases h : a = b <;> simp [eq_intCast, Matrix.intCast_apply, Matrix.one_apply, h]
     simp only [flattenBlock, Matrix.of_apply, hEq e f, Matrix.add_apply, Matrix.sum_apply,
       hz, hm, evalLinearBlock_apply]
-  rw [← hflat, rank_mul_of_isUnit (isUnit_flattenBlock hP) (isUnit_flattenBlock hQ),
+  rw [← hflat,
+    Matrix.rank_mul_eq_left_of_isUnit_det _ _
+      ((Matrix.isUnit_iff_isUnit_det _).mp (isUnit_flattenBlock hQ)),
+    Matrix.rank_mul_eq_right_of_isUnit_det _ _
+      ((Matrix.isUnit_iff_isUnit_det _).mp (isUnit_flattenBlock hP)),
     flattenBlock_higmanPad_rank]
   rfl
 /-- Row and column corank invariance deduced from `rank_evalLinearBlock_of_higman_equiv`. -/
@@ -228,7 +219,8 @@ theorem det_evalLinearBlock_ne_zero_iff_of_higman_equiv {n : ℕ}
       algebraMap ℤ (Matrix (Fin d) (Fin d) K) (A₀ e f) +
         ∑ i, algebraMap ℤ (Matrix (Fin d) (Fin d) K) (A i e f) * X i) :
     (evalLinearBlock A₀ A X).det ≠ 0 ↔ (evalFormulaMatrix Φ X).det ≠ 0 := by
-  rw [det_ne_zero_iff_rank_eq_card, det_ne_zero_iff_rank_eq_card, Fintype.card_prod,
+  rw [Cslib.ForMathlib.Matrix.det_ne_zero_iff_rank_eq_card,
+    Cslib.ForMathlib.Matrix.det_ne_zero_iff_rank_eq_card, Fintype.card_prod,
     Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Fintype.card_fin,
     rank_evalLinearBlock_of_higman_equiv hP hQ hEq, Nat.add_mul]
   omega
@@ -268,17 +260,6 @@ theorem exists_higman_linearization_det_ne_zero_iff {n m : ℕ}
   exact ⟨A₀, A, hA₀, hA, fun {K} _ {d} X =>
     let ⟨_, _, hP, hQ, hEq⟩ := hPQ (R := Matrix (Fin d) (Fin d) K) X
     det_evalLinearBlock_ne_zero_iff_of_higman_equiv hP hQ hEq⟩
-
-/-- Swapping the Kronecker factors of a matrix pencil preserves its determinant. -/
-theorem det_sum_kronecker_comm {K : Type*} [CommRing K] {ι α β : Type*} [Fintype ι]
-    [Fintype α] [DecidableEq α] [Fintype β] [DecidableEq β]
-    (A : ι → Matrix α α K) (T : ι → Matrix β β K) :
-    (∑ i, A i ⊗ₖ T i).det = (∑ i, T i ⊗ₖ A i).det := by
-  have hsub : (∑ i, T i ⊗ₖ A i).submatrix (Equiv.prodComm α β) (Equiv.prodComm α β) =
-      ∑ i, A i ⊗ₖ T i :=
-    Matrix.ext fun ⟨_, _⟩ ⟨_, _⟩ => by simp [Matrix.kroneckerMap_apply, mul_comm]
-  rw [← hsub]
-  exact Matrix.det_reindex_self (Equiv.prodComm α β).symm (∑ i, T i ⊗ₖ A i)
 
 /-- **Homogenization equivalence over infinite fields** (Derksen-Makam, arXiv:1512.03393v1,
 Lemma 4.2, p. 8): `A₀ ⊗ I_d + ∑ A_i ⊗ X_i` has an invertible evaluation `X` iff its
@@ -332,10 +313,12 @@ end MatrixEvaluation
 /-! ### Serialized integer formula matrices and matrix tuples -/
 
 section Encodings
-/-- Encoding of an integer postfix formula token `NoncommFormulaToken ℤ`. -/
+/-- Encoding of an integer postfix formula token `NoncommFormulaToken ℤ` (`kind` and `varIdx` in
+unary via `encUnary`; `coeff` in binary via `encIntBin`). -/
 abbrev encIntFormulaToken : NoncommFormulaToken ℤ ↪ List Bool :=
   encNoncommFormulaTokenWith ℤ encIntBin
-/-- Encoding of an RPN token sequence for an integer non-commutative formula. -/
+/-- Encoding of an RPN token sequence for an integer non-commutative formula (`kind` and `varIdx`
+in unary via `encUnary`; `coeff` in binary via `encIntBin`). -/
 abbrev encIntFormulaRPN : List (NoncommFormulaToken ℤ) ↪ List Bool :=
   encNoncommFormulaRPNWith ℤ encIntBin
 /-- Framed row-major encoding of a matrix of integer RPN formula token sequences. -/
@@ -695,11 +678,6 @@ theorem higmanLinearize_wellFormed (M : IntFormulaMatrix) (hsq : M.numRows = M.n
     (higmanLinearize M).WellFormed := fun T hT => by
   obtain ⟨_, _, rfl⟩ := List.mem_map.mp hT
   simp [Cslib.RowTable.wellFormed_tabulate, higmanLinearize, hsq]
-/-- On any square formula matrix, `higmanLinearize` produces a square `WellFormed` tuple. -/
-theorem higmanLinearize_wellFormed_ofMatrix {n m : ℕ}
-    (Φ : Matrix (Fin n) (Fin n) (Formula (arithSignature ℤ) m)) :
-    (higmanLinearize (IntFormulaMatrix.ofMatrix Φ)).WellFormed :=
-  higmanLinearize_wellFormed _ rfl
 
 private theorem dagCell_prop {P : LinearCell → Prop} (h0 : P zeroCell) {G : LinearDag}
     (hG : ∀ row ∈ G.rows, ∀ c ∈ row, P c) (i j : ℕ) : P (dagCell G i j) := by
@@ -840,28 +818,31 @@ theorem higmanLinearize_block_zero (M : IntFormulaMatrix) {T : IntTable}
   simp [linearizedEntry, he, hf]
 
 /-- The bottom-right auxiliary block `A` of `higmanLinearize M` is unit-upper-triangular. -/
-theorem higmanLinearize_block_unitUpperTri (M : IntFormulaMatrix) (k : ℕ)
-    (hk : k < M.numVars + 1) {u v : ℕ}
-    (hu : M.numRows + u < ((higmanLinearize M).matrices.getD k ⟨0, 0, []⟩).numRows)
-    (hv : M.numCols + v < ((higmanLinearize M).matrices.getD k ⟨0, 0, []⟩).numCols) :
+theorem higmanLinearize_block_unitUpperTri (M : IntFormulaMatrix) (k : ℕ) {u v : ℕ}
+    (hu : M.numRows + u < ((higmanLinearize M).matrices.getD k ⟨0, 0, []⟩).numRows) :
     (u = v → ((higmanLinearize M).matrices.getD k ⟨0, 0, []⟩).entry
         (M.numRows + u) (M.numCols + v) = if k = 0 then 1 else 0) ∧
     (v < u → ((higmanLinearize M).matrices.getD k ⟨0, 0, []⟩).entry
         (M.numRows + u) (M.numCols + v) = 0) := by
+  have hk : k < M.numVars + 1 := by
+    by_contra hk
+    simp [higmanLinearize, List.getD_eq_getElem?_getD, hk] at hu
   rw [show (higmanLinearize M).matrices.getD k ⟨0, 0, []⟩ =
       Cslib.RowTable.tabulate (M.numRows + M.numRows * M.numCols * blockSize (compiledRows M))
         (M.numCols + M.numRows * M.numCols * blockSize (compiledRows M))
         (linearizedEntry M (compiledRows M) (blockSize (compiledRows M)) k) by
-      simp [higmanLinearize, List.getD_eq_getElem?_getD, hk]] at hu hv ⊢
-  simp only [Cslib.RowTable.numRows_tabulate, Cslib.RowTable.numCols_tabulate] at hu hv
-  rw [Cslib.RowTable.entry_tabulate_of_lt _ hu hv]
-  refine ⟨fun huv => by simp [linearizedEntry, huv], fun hvu => ?_⟩
-  have hnot : ¬ (u / blockSize (compiledRows M) = v / blockSize (compiledRows M) ∧
-      u % blockSize (compiledRows M) < v % blockSize (compiledRows M)) := fun ⟨hd, hm⟩ => by
-    rw [← Nat.div_add_mod u (blockSize (compiledRows M)),
-      ← Nat.div_add_mod v (blockSize (compiledRows M)), hd] at hvu
-    omega
-  simp [linearizedEntry, show u ≠ v by omega, hnot]
+      simp [higmanLinearize, List.getD_eq_getElem?_getD, hk]] at hu ⊢
+  simp only [Cslib.RowTable.numRows_tabulate] at hu
+  refine ⟨fun huv => ?_, fun hvu => ?_⟩
+  · rw [Cslib.RowTable.entry_tabulate_of_lt _ hu (by omega)]
+    simp [linearizedEntry, huv]
+  · rw [Cslib.RowTable.entry_tabulate_of_lt _ hu (by omega)]
+    have hnot : ¬ (u / blockSize (compiledRows M) = v / blockSize (compiledRows M) ∧
+        u % blockSize (compiledRows M) < v % blockSize (compiledRows M)) := fun ⟨hd, hm⟩ => by
+      rw [← Nat.div_add_mod u (blockSize (compiledRows M)),
+        ← Nat.div_add_mod v (blockSize (compiledRows M)), hd] at hvu
+      omega
+    simp [linearizedEntry, show u ≠ v by omega, hnot]
 
 /-- **Block Schur-complement factorization for `higmanPad`**
 ([GargGurvitsOliveiraWigderson2020], Appendix A.1, Proposition A.2, pp. 57-59): over any ring `R`,
@@ -1228,9 +1209,9 @@ theorem exists_det_higmanLinearize_toMatrices_ne_zero_iff {K : Type*} [Field K] 
   rw [hstep1, exists_det_evalLinearBlock_ne_zero_iff_homogeneous A₀ A]
   refine ⟨fun ⟨B₀, B, hB⟩ => ⟨fun k => if hk : k.val = 0 then B₀ else B ⟨k.val - 1, by omega⟩, ?_⟩,
     fun ⟨B', hB'⟩ => ⟨B' ⟨0, by omega⟩, fun i => B' ⟨i.val + 1, by omega⟩, ?_⟩⟩
-  · rw [← det_sum_kronecker_comm (T.toMatrices K), hsum]
+  · rw [← Cslib.ForMathlib.Matrix.det_sum_kronecker_comm (T.toMatrices K), hsum]
     simpa using hB
-  · rwa [← det_sum_kronecker_comm (T.toMatrices K) B', hsum B'] at hB'
+  · rwa [← Cslib.ForMathlib.Matrix.det_sum_kronecker_comm (T.toMatrices K) B', hsum B'] at hB'
 end CompilerCorrectness
 
 /-! ### Polynomial-time computability of `higmanLinearize` -/
