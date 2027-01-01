@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
 import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Blind
 import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Planting
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -59,13 +60,13 @@ private theorem run_signcryptIntCtxtLoop_extend_eq_blind [DecidableEq G]
         have hpad : Function.extend (signcryptSliceEmb a (skS • g) (skR • g) skR) f H
             ⟨a, skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ =
             f (e • g, .pad) := by
-          rw [dh_comm g skS skR, dh_comm g e skR]
+          rw [smul_comm skS skR g, smul_comm e skR g]
           exact hinj.extend_apply f H (e • g, .pad)
         have htag (c : BitString n) :
             Function.extend (signcryptSliceEmb a (skS • g) (skR • g) skR) f H
               ⟨a, skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .tag c⟩ =
               f (e • g, .tag c) := by
-          rw [dh_comm g skS skR, dh_comm g e skR]
+          rw [smul_comm skS skR g, smul_comm e skR g]
           exact hinj.extend_apply f H (e • g, .tag c)
         rw [hpad, htag]
         exact run_signcryptIntCtxtLoop_extend_eq_blind g H f a skS skR B r' _ _ won
@@ -100,13 +101,13 @@ private theorem run_signcryptCcaRealLoop_extend_eq_blind [DecidableEq G]
         have hpad : Function.extend (signcryptSliceEmb a (skS • g) (skR • g) skR) f H
             ⟨a, skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .pad⟩ =
             f (e • g, .pad) := by
-          rw [dh_comm g skS skR, dh_comm g e skR]
+          rw [smul_comm skS skR g, smul_comm e skR g]
           exact hinj.extend_apply f H (e • g, .pad)
         have htag (c : BitString n) :
             Function.extend (signcryptSliceEmb a (skS • g) (skR • g) skR) f H
               ⟨a, skS • g, skR • g, e • g, skS • (skR • g), e • (skR • g), .tag c⟩ =
               f (e • g, .tag c) := by
-          rw [dh_comm g skS skR, dh_comm g e skR]
+          rw [smul_comm skS skR g, smul_comm e skR g]
           exact hinj.extend_apply f H (e • g, .tag c)
         rw [hpad, htag]
         exact run_signcryptCcaRealLoop_extend_eq_blind g H f a skS skR B r' _ _
@@ -345,22 +346,25 @@ private theorem abs_blindProg_extend_sub_le [DecidableEq Salt] [DecidableEq G]
         have hdh : skR • (skS • g) = (skS * skR) • g := by rw [smul_smul, mul_comm]
         simp [signcryptStatEmit, h.1, h.2.1, h.2.2.1, h.2.2.2, hdh]))) prog
 
-private theorem ccaIdealLoop_eq_uniformLoop_of_bijective [Fintype G] [Nonempty G]
+private theorem ccaIdealLoop_eq_uniformLoop_of_bijective [Fintype G]
     {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
     (H : SigncryptDomain Salt G n → BitString n) (a : Salt) (pkS pkR : G)
-    (B : SigncryptOnline Salt G State n) :
-    ∀ (r : ℕ) (st : Option (State × SigncryptReply G n)),
-      ProbComp.eval ((signcryptCcaIdealLoop (q := q) g a pkS pkR B r st).run fun x => pure (H x)) =
-        ProbComp.eval ((signcryptCcaUniformLoop a pkS pkR B r st).run fun x => pure (H x))
-  | 0, _ => rfl
-  | r' + 1, st => by
+    (B : SigncryptOnline Salt G State n)
+    (r : ℕ) (st : Option (State × SigncryptReply G n)) :
+    let _ : Nonempty G := ⟨0⟩
+    ProbComp.eval ((signcryptCcaIdealLoop (q := q) g a pkS pkR B r st).run fun x => pure (H x)) =
+      ProbComp.eval ((signcryptCcaUniformLoop a pkS pkR B r st).run fun x => pure (H x)) := by
+  intro _
+  induction r generalizing st with
+  | zero => rfl
+  | succ r' ih =>
     rw [signcryptCcaIdealLoop, signcryptCcaUniformLoop, run_bind, run_bind,
       ProbComp.eval_bind, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
     | inr _ => rfl
     | inl qry => cases qry with
-      | unsigncrypt _ _ => exact ccaIdealLoop_eq_uniformLoop_of_bijective hbij H a pkS pkR B r' _
+      | unsigncrypt _ _ => exact ih _
       | signcrypt _ st' =>
         simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
         have hm := Probability.PMF.uniformOfFintype_map_equiv (Equiv.ofBijective _ hbij)
@@ -375,8 +379,7 @@ private theorem ccaIdealLoop_eq_uniformLoop_of_bijective [Fintype G] [Nonempty G
                   (some (st', .inl ⟨e • g, c, t⟩))).run fun x => pure (H x))) =
             (PMF.uniformOfFintype (ZMod q)).bind fun e => k (e • g) :=
           congrArg (PMF.bind _) (funext fun e => congrArg (PMF.bind _) (funext fun c =>
-            congrArg (PMF.bind _) (funext fun t =>
-              ccaIdealLoop_eq_uniformLoop_of_bijective hbij H a pkS pkR B r' _)))
+            congrArg (PMF.bind _) (funext fun t => ih _)))
         rw [hrew]
         simpa only [k, PMF.bind_map, Function.comp_def, Equiv.ofBijective_apply] using
           congrArg (fun ν => ν.bind k) hm
@@ -590,12 +593,13 @@ public theorem bfrom_signcrypt_indCca_le_cdh
 
 /-- When `e |-> e * g` is bijective, outsider ideal and uniform-ciphertext (`IND$-CCA`) experiments
 induce identical `BF-ROM` games. -/
-public theorem bfrom_signcrypt_ccaIdeal_eq_uniform_of_bijective [Nonempty G]
+public theorem bfrom_signcrypt_ccaIdeal_eq_uniform_of_bijective
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
     {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
     (B : SigncryptOnline Salt G State n) :
     bfromGame O (signcryptCcaIdealExperiment q g qOps) B =
       bfromGame O (signcryptCcaUniformExperiment q g qOps) B := by
+  have : Nonempty G := ⟨0⟩
   simp only [bfromGame, evalAgainstOracle, signcryptCcaIdealExperiment,
     signcryptCcaUniformExperiment, run_bind, run_sample, ProbComp.eval_bind,
     ProbComp.eval_uniform]
@@ -605,7 +609,7 @@ public theorem bfrom_signcrypt_ccaIdeal_eq_uniform_of_bijective [Nonempty G]
 
 /-- **BF-ROM Outsider `IND$-CCA` Uniform-Ciphertext Bound** (hitting form, bijective `e |-> e * g`).
 -/
-public theorem bfrom_signcrypt_indCcaUniform_le_hit [Nonempty G]
+public theorem bfrom_signcrypt_indCcaUniform_le_hit
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
     {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
     (B : SigncryptOnline Salt G State n) :
@@ -618,7 +622,7 @@ public theorem bfrom_signcrypt_indCcaUniform_le_hit [Nonempty G]
   exact bfrom_signcrypt_indCca_le_hit O hbij.injective B
 
 /-- **BF-ROM Outsider `IND$-CCA` Uniform-Ciphertext Bound** (single-guess CDH form). -/
-public theorem bfrom_signcrypt_indCcaUniform_le_cdh [Nonempty G]
+public theorem bfrom_signcrypt_indCcaUniform_le_cdh
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
     {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :

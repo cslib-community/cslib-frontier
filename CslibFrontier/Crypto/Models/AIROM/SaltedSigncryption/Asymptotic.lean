@@ -18,12 +18,12 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Asymptotic `AI-ROM` Reduction Steps and Genuine `T = 1` Non-Vacuity Witnesses
+# Asymptotic `AI-ROM` Reduction Steps for Salted Dual-DH Signcryption
 
 This module proves asymptotic `Negligible` reduction steps for salted dual-DH signcryption in
-`AI-ROM`, together with closed **genuine `T = 1` concrete and asymptotic non-vacuity witnesses**
-for the `INT-CTXT` reduction step via an explicit 1-RO-query adversary with strictly positive
-prime-order CDH success probability `(q - 1) / q ^ 2`.
+`AI-ROM`, together with internal `T = 1` concrete and asymptotic non-vacuity checks for the
+`INT-CTXT` reduction step via an explicit 1-RO-query adversary with strictly positive prime-order
+CDH success probability `(q - 1) / q ^ 2`.
 
 ## Main results
 
@@ -33,10 +33,6 @@ prime-order CDH success probability `(q - 1) / q ^ 2`.
   outsider `IND-CCA` reduction step.
 * `Cslib.Crypto.AIROM.negligible_airom_signcrypt_insiderLR_of_cdh_le`: asymptotic `AI-ROM`
   insider-sender left-vs-right `IND-CPA` reduction step.
-* `Cslib.Crypto.AIROM.oneQuerySigncryptOnline`, `Cslib.Crypto.AIROM.oneQuerySigncryptAdversary`:
-  explicit `T = 1` outsider adversary with strictly positive prime-order CDH probability and closed
-  concrete/asymptotic `INT-CTXT` witness theorems (`signcrypt_oneQuery_intCtxt_witness`,
-  `signcrypt_oneQuery_asymptotic_witness`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -307,30 +303,24 @@ end AsymptoticReductions
 
 section OneQueryWitnesses
 
-/-- Explicit 1-RO-query outsider online adversary querying `dhStat = (1 : ZMod q) * g` on its
-first call and immediately halting with `false`. -/
-@[expose] public noncomputable def oneQuerySigncryptOnline {Salt G : Type} {q n : ℕ}
+private noncomputable def oneQuerySigncryptOnline {Salt G : Type} {q n : ℕ}
     [AddCommGroup G] [Module (ZMod q) G] (g : G) : SigncryptOnline Salt G Unit n :=
   fun ch =>
     ProbOracleComp.query ⟨ch.salt, ch.senderPK, ch.receiverPK, 0, (1 : ZMod q) • g, 0, .pad⟩ >>=
       fun _ => pure (.inr false)
 
-/-- Explicit `(S, T = 1)`-`AI-ROM` outsider adversary wrapping `oneQuerySigncryptOnline`. -/
-@[expose] public noncomputable def oneQuerySigncryptAdversary {Salt G : Type} {q n S : ℕ}
+private noncomputable def oneQuerySigncryptAdversary {Salt G : Type} {q n S : ℕ}
     [AddCommGroup G] [Module (ZMod q) G] (g : G) : SigncryptAdversary Salt G Unit n S where
   preprocess _ := fun _ => false
   online _ := oneQuerySigncryptOnline (q := q) g
 
-/-- `oneQuerySigncryptAdversary` makes exactly `T = 1` random-oracle query per round. -/
-public theorem isQueryBounded_oneQuerySigncryptAdversary {Salt G : Type} {q n S : ℕ}
+private theorem isQueryBounded_oneQuerySigncryptAdversary {Salt G : Type} {q n S : ℕ}
     [AddCommGroup G] [Module (ZMod q) G] (g : G) :
     (oneQuerySigncryptAdversary (Salt := Salt) (q := q) (n := n) (S := S) g).IsQueryBounded 1 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
     (IsQueryBounded.query _).bind fun _ => .pure _ 0
 
-/-- Exact prime-order CDH extraction probability of `oneQuerySigncryptOnline` in
-`signcryptIntCtxtCdhExperiment` (`qOps = 1, T = 1`): equals `(q - 1) / q ^ 2 > 0`. -/
-public theorem succProbability_oneQuery_intCtxtCdh_eq {Salt G : Type} {q n P : ℕ}
+private theorem succProbability_oneQuery_intCtxtCdh_eq {Salt G : Type} {q n P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fact q.Prime]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G]
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
@@ -378,21 +368,23 @@ public theorem succProbability_oneQuery_intCtxtCdh_eq {Salt G : Type} {q n P : �
 /-- **Concrete `T = 1` Non-Vacuity Witness.** Instantiates `airom_signcrypt_intCtxt_le_of_cdh_le`
 at `T = 1`, `G = ZMod 5`, `Salt = BitString 8`, `n = 8`, `S = 4`, `P = 100`, `slack = 4` with an
 explicit 1-RO-query adversary whose single-guess CDH success probability is strictly positive
-(`4 / 25 > 0`). -/
-public theorem signcrypt_oneQuery_intCtxt_witness :
+(`4 / 25 > 0`) and whose concrete RHS bound is `< 1`. -/
+private example :
     let A := oneQuerySigncryptAdversary (Salt := BitString 8) (G := ZMod 5) (q := 5) (n := 8)
       (S := 4) (1 : ZMod 5)
+    let rhs : ℝ :=
+      Real.exp (Real.log 2 * ((4 : ℝ) + 4) * ((1 * (1 + 2) : ℕ) : ℝ) / (100 : ℝ)) *
+          ((100 : ℝ) / ((Fintype.card (BitString 8) : ℝ) * (5 : ℝ) ^ 2) +
+            ((1 * 1 : ℕ) : ℝ) * (4 / 25 : ℝ) + (1 : ℝ) / (2 ^ 8 : ℝ)) +
+        (2 : ℝ) ^ (-(4 : ℝ))
     haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
     A.IsQueryBounded 1 ∧
       (∀ (O : BitFixingOracle (SigncryptDomain (BitString 8) (ZMod 5) 8) (BitString 8) 100)
           (σ : BitString 4),
         (Game.succProbability (bfromGame O (signcryptIntCtxtCdhExperiment 5 (1 : ZMod 5) 1 1)
           (A.online σ)) : ℝ) = 4 / 25) ∧
-      (Game.succProbability (signcryptIntCtxtGame 5 (1 : ZMod 5) 1 A) : ℝ) ≤
-        Real.exp (Real.log 2 * ((4 : ℝ) + 4) * ((1 * (1 + 2) : ℕ) : ℝ) / (100 : ℝ)) *
-            ((100 : ℝ) / ((Fintype.card (BitString 8) : ℝ) * (5 : ℝ) ^ 2) +
-              ((1 * 1 : ℕ) : ℝ) * (4 / 25 : ℝ) + (1 : ℝ) / (2 ^ 8 : ℝ)) +
-          (2 : ℝ) ^ (-(4 : ℝ)) := by
+      (Game.succProbability (signcryptIntCtxtGame 5 (1 : ZMod 5) 1 A) : ℝ) ≤ rhs ∧
+      rhs < 1 := by
   have : Fact (Nat.Prime 5) := ⟨by decide⟩
   have hgen : Function.Injective (fun x : ZMod 5 => x • (1 : ZMod 5)) := fun x y h => by
     simpa using h
@@ -404,22 +396,33 @@ public theorem signcrypt_oneQuery_intCtxt_witness :
     simpa [oneQuerySigncryptAdversary] using
       (by norm_num : ((5 - 1 : ℕ) : ℝ) / (5 : ℝ) ^ 2 = 4 / 25) ▸
         succProbability_oneQuery_intCtxtCdh_eq (Salt := BitString 8) (G := ZMod 5) O hgen
-  exact ⟨isQueryBounded_oneQuerySigncryptAdversary (1 : ZMod 5), hcdh, by
+  have hbd := by
     simpa only [Nat.cast_ofNat, Nat.cast_one] using
       airom_signcrypt_intCtxt_le_of_cdh_le (q := 5) (qOps := 1) (T := 1) (P := 100)
         (slack := 4) (ε := 4 / 25) hgen _ (isQueryBounded_oneQuerySigncryptAdversary _) (by omega)
-        (by norm_num) fun O σ => le_of_eq (hcdh O σ)⟩
+        (by norm_num) fun O σ => le_of_eq (hcdh O σ)
+  have hrhs :
+      Real.exp (Real.log 2 * ((4 : ℝ) + 4) * ((1 * (1 + 2) : ℕ) : ℝ) / (100 : ℝ)) *
+          ((100 : ℝ) / ((Fintype.card (BitString 8) : ℝ) * (5 : ℝ) ^ 2) +
+            ((1 * 1 : ℕ) : ℝ) * (4 / 25 : ℝ) + (1 : ℝ) / (2 ^ 8 : ℝ)) +
+        (2 : ℝ) ^ (-(4 : ℝ)) < 1 := by
+    have hexp :
+        Real.exp (Real.log 2 * ((4 : ℝ) + 4) * ((1 * (1 + 2) : ℕ) : ℝ) / (100 : ℝ)) ≤ 2 :=
+      (Real.exp_le_exp.mpr (by
+        have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+        push_cast
+        linarith)).trans_eq (Real.exp_log two_pos)
+    norm_num [BitString.card, Real.rpow_neg zero_le_two]
+    nlinarith
+  exact ⟨isQueryBounded_oneQuerySigncryptAdversary (1 : ZMod 5), hcdh, hbd, hrhs⟩
 
-/-- Prime integer `>= 2 ^ lam` chosen via `Nat.exists_infinite_primes`. -/
-@[expose] public noncomputable def signcryptPrimeGePow (lam : ℕ) : ℕ :=
+private noncomputable def signcryptPrimeGePow (lam : ℕ) : ℕ :=
   Classical.choose (Nat.exists_infinite_primes (2 ^ lam))
 
-/-- `signcryptPrimeGePow lam` is prime for every `lam`. -/
-public theorem signcryptPrimeGePow_prime (lam : ℕ) : (signcryptPrimeGePow lam).Prime :=
+private theorem signcryptPrimeGePow_prime (lam : ℕ) : (signcryptPrimeGePow lam).Prime :=
   (Classical.choose_spec (Nat.exists_infinite_primes (2 ^ lam))).2
 
-/-- `signcryptPrimeGePow lam` is at least `2 ^ lam` for every `lam`. -/
-public theorem signcryptPrimeGePow_ge (lam : ℕ) : 2 ^ lam ≤ signcryptPrimeGePow lam :=
+private theorem signcryptPrimeGePow_ge (lam : ℕ) : 2 ^ lam ≤ signcryptPrimeGePow lam :=
   (Classical.choose_spec (Nat.exists_infinite_primes (2 ^ lam))).1
 
 /-- **Asymptotic `T = 1` Non-Vacuity Witness.** Instantiates
@@ -427,7 +430,7 @@ public theorem signcryptPrimeGePow_ge (lam : ℕ) : 2 ^ lam ≤ signcryptPrimeGe
 `G(lam) = ZMod (signcryptPrimeGePow lam)` with `Salt(lam) = BitString lam`, `S(lam) = lam`,
 `T(lam) = 1`, `qOps(lam) = 1`, and `oneQuerySigncryptAdversary`, whose CDH success probability is
 strictly positive for every `lam` and asymptotically negligible. -/
-public theorem signcrypt_oneQuery_asymptotic_witness :
+private example :
     let q : ℕ → ℕ := signcryptPrimeGePow
     haveI : ∀ lam, NeZero (q lam) := fun lam => ⟨(signcryptPrimeGePow_prime lam).ne_zero⟩
     (∀ lam, 0 < ((q lam - 1 : ℕ) : ℝ) / (q lam : ℝ) ^ 2) ∧

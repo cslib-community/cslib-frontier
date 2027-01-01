@@ -29,8 +29,7 @@ experiments for salted dual-DH signcryption.
   `Cslib.Crypto.AIROM.signcryptInsiderIdealExperiment`,
   `Cslib.Crypto.AIROM.signcryptInsiderUniformExperiment`,
   `Cslib.Crypto.AIROM.signcryptInsiderRealGame`, `Cslib.Crypto.AIROM.signcryptInsiderLRGame`,
-  `Cslib.Crypto.AIROM.signcryptInsiderIdealGame`,
-  `Cslib.Crypto.AIROM.signcryptInsiderUniformGame`: insider-sender experiments and `AI-ROM` games.
+  `Cslib.Crypto.AIROM.signcryptInsiderIdealGame`: insider-sender experiments and `AI-ROM` games.
 * `Cslib.Crypto.AIROM.signcryptStatEmit`, `Cslib.Crypto.AIROM.signcryptEphEmit`,
   `Cslib.Crypto.AIROM.signcryptBlindIntCtxtProg`, `Cslib.Crypto.AIROM.signcryptBlindCcaProg`,
   `Cslib.Crypto.AIROM.pickUniformCandidate`: trapdoor-free blind loops and candidate sampling.
@@ -204,12 +203,6 @@ variable [DecidableEq Salt] [Fintype G] [DecidableEq G]
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
     (A : SigncryptInsiderAdversary Salt G State Req q n S) : Game :=
   airomGame (signcryptInsiderIdealExperiment q g) A
-
-/-- `AI-ROM` insider-sender uniform-ciphertext game. -/
-@[expose] public noncomputable def signcryptInsiderUniformGame {S : ℕ}
-    (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G)
-    (A : SigncryptInsiderAdversary Salt G State Req q n S) : Game :=
-  airomGame (signcryptInsiderUniformExperiment q g) A
 
 end InsiderExperiments
 

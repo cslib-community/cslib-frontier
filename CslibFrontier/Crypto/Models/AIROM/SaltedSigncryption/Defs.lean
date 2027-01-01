@@ -14,7 +14,7 @@ public import Mathlib.Algebra.Module.ZMod
 /-!
 # Salted Dual-DH Random-Oracle Signcryption: Scheme, Correctness, and Outsider Experiments
 
-This module defines an asymmetric, multi-user, sender-receiver identity-bound dual-Diffie-Hellman
+This module defines an asymmetric, identity-bound `(pkS, pkR)` dual-Diffie-Hellman
 salted random-oracle Encrypt-then-MAC signcryption scheme over an additive `ZMod q`-module `G` with
 base element `g : G`, message space `BitString n` (coordinatewise XOR `+`), and public salt
 `a : Salt`.
@@ -174,11 +174,6 @@ the authentication tag before unmasking the message. -/
   let c := m + H ⟨a, pkS, pkR, eph, dhS, dhE, .pad⟩
   ⟨eph, c, H ⟨a, pkS, pkR, eph, dhS, dhE, .tag c⟩⟩
 
-/-- Commutativity of Diffie-Hellman scalar multiplication in any `ZMod q`-module. -/
-public theorem dh_comm {G : Type} {q : ℕ} [AddCommGroup G] [Module (ZMod q) G]
-    (g : G) (x y : ZMod q) : x • (y • g) = y • (x • g) := by
-  rw [smul_smul, smul_smul, mul_comm]
-
 /-- **Exact Correctness.** Unsigncrypting an honestly signcrypted ciphertext always recovers
 `some m` in every `ZMod q`-module `G`. -/
 @[simp] public theorem saltedUnsigncrypt_signcrypt {Salt G : Type} {q n : ℕ}
@@ -187,7 +182,7 @@ public theorem dh_comm {G : Type} {q : ℕ} [AddCommGroup G] [Module (ZMod q) G]
     (a : Salt) (skS skR e : ZMod q) (m : BitString n) :
     saltedUnsigncrypt H a skR (skS • g) (skR • g)
       (saltedSigncrypt g H a skS (skS • g) (skR • g) e m) = some m := by
-  simp only [saltedUnsigncrypt, saltedSigncrypt, dh_comm g skS skR, dh_comm g e skR, ↓reduceIte,
+  simp only [saltedUnsigncrypt, saltedSigncrypt, smul_comm skS skR g, smul_comm e skR g, ↓reduceIte,
     BitString.add_cancel_right]
 
 /-- **Receiver Deniability.** On honest keypairs `(skS * g, skR * g)`, the receiver's simulator
@@ -200,7 +195,7 @@ public theorem saltedSigncryptAsReceiver_eq_signcrypt {Salt G : Type} {q n : ℕ
     (a : Salt) (skS skR e : ZMod q) (m : BitString n) :
     saltedSigncryptAsReceiver g H a skR (skS • g) (skR • g) e m =
       saltedSigncrypt g H a skS (skS • g) (skR • g) e m := by
-  simp only [saltedSigncryptAsReceiver, saltedSigncrypt, dh_comm g skS skR, dh_comm g e skR]
+  simp only [saltedSigncryptAsReceiver, saltedSigncrypt, smul_comm skS skR g, smul_comm e skR g]
 
 /-- **Direction Separation.** Whenever `pkS != pkR`, any random-oracle domain point for the
 forward direction `(pkS, pkR)` is distinct from every point for the reverse direction
@@ -414,10 +409,11 @@ uniform `(body, tag)` on `signcrypt`, `none` on `unsigncrypt`. -/
 
 /-- Outsider uniform-ciphertext (`IND$-CCA`) experiment. -/
 @[expose] public noncomputable def signcryptCcaUniformExperiment
-    [Fintype Salt] [Nonempty Salt] [Fintype G] [Nonempty G]
+    [Fintype Salt] [Nonempty Salt] [Fintype G]
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (qOps : ℕ)
     (B : SigncryptOnline Salt G State n) :
     ProbOracleComp (fun _ : SigncryptDomain Salt G n => BitString n) Bool := do
+  have : Nonempty G := ⟨0⟩
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let skS ← ProbOracleComp.sample ($ᵗ ZMod q)
   let skR ← ProbOracleComp.sample ($ᵗ ZMod q)
@@ -439,7 +435,7 @@ uniform `(body, tag)` on `signcrypt`, `none` on `unsigncrypt`. -/
 
 /-- Outsider uniform-ciphertext `AI-ROM` `IND$-CCA` game. -/
 @[expose] public noncomputable def signcryptCcaUniformGame
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype G] [Nonempty G] [DecidableEq G]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype G] [DecidableEq G]
     {S : ℕ} (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (qOps : ℕ)
     (A : SigncryptAdversary Salt G State n S) : Game :=
   airomGame (signcryptCcaUniformExperiment q g qOps) A
@@ -634,9 +630,10 @@ public theorem isQueryBounded_signcryptCcaIdealExperiment
 /-- `signcryptCcaUniformExperiment` lifts a per-round `T`-query adversary to
 `(qOps + 1) * (T + 2)`. -/
 public theorem isQueryBounded_signcryptCcaUniformExperiment
-    [Fintype Salt] [Nonempty Salt] [Fintype G] [Nonempty G] (g : G)
+    [Fintype Salt] [Nonempty Salt] [Fintype G] (g : G)
     {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
     (signcryptCcaUniformExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) :=
+  have : Nonempty G := ⟨0⟩
   ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skS =>
       (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skR =>

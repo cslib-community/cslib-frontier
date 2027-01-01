@@ -31,7 +31,7 @@ This module lifts the concrete `(P, T)`-`BF-ROM` outsider and insider bounds of
   `airom_signcrypt_intCtxt_le_of_hit_le`, `airom_signcrypt_intCtxt_le_of_cdh_le`,
   `airom_signcrypt_indCpa_le_of_hit_le`, `airom_signcrypt_indCpa_le_of_cdh_le`,
   `airom_signcrypt_indCca_le_of_hit_le`, `airom_signcrypt_indCca_le_of_cdh_le`,
-  `airom_signcrypt_indCcaUniform_le_of_hit_le`, `airom_signcrypt_insiderRealIdeal_le_of_hit_le`,
+  `airom_signcrypt_insiderRealIdeal_le_of_hit_le`,
   `airom_signcrypt_insiderRealIdeal_le_of_cdh_le`, `airom_signcrypt_insiderLR_le_of_hit_le`,
   `airom_signcrypt_insiderLR_le_of_cdh_le`.
 * **Unconditional `T = 0` balanced square-root `AI-ROM` bounds** reusing
@@ -357,30 +357,6 @@ public theorem airom_signcrypt_indCca_le_of_cdh_le
   airom_signcrypt_indCca_le_of_hit_le hgen A hA hP hslack fun O σ =>
     (succProbability_signcryptCcaHit_le_cdh (q := q) (qOps := qOps) O g
       (hA.online_bounded σ)).trans (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
-
-/-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
-blind static-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` outsider `IND$-CCA` bound when
-`e |-> e * g` is bijective. -/
-public theorem airom_signcrypt_indCcaUniform_le_of_hit_le [Nonempty G]
-    {g : G} (hbij : Function.Bijective (fun x : ZMod q => x • g))
-    (A : SigncryptAdversary Salt G State n S)
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
-    (hHit : ∀ (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P) (σ : BitString S),
-      (Game.succProbability (bfromGame O (signcryptCcaHitExperiment q g qOps) (A.online σ)) :
-        ℝ) ≤ ε) :
-    (Game.advantage (signcryptCcaRealGame q g qOps A) (signcryptCcaUniformGame q g qOps A) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) + ε +
-        (qOps : ℝ) / (2 ^ n : ℝ) + ((qOps.choose 2 : ℕ) : ℝ) / (q : ℝ) +
-        2 * Real.log 2 * ((S : ℝ) + slack) * (((qOps + 1) * (T + 2) : ℕ) : ℝ) / (P : ℝ) +
-        (2 : ℝ) ^ (-slack) :=
-  airom_to_bfrom_distinguish_of_le (signcryptCcaRealExperiment q g qOps)
-    (signcryptCcaUniformExperiment q g qOps)
-    (fun _ hB => isQueryBounded_signcryptCcaRealExperiment g hB)
-    (fun _ hB => isQueryBounded_signcryptCcaUniformExperiment g hB)
-    A hA hP hslack fun O σ => by
-      have h1 := bfrom_signcrypt_indCcaUniform_le_hit (qOps := qOps) O hbij (A.online σ)
-      have h2 := hHit O σ
-      linarith
 
 /-- Reduction step (not a standalone computational security theorem): lifts a uniform `BF-ROM`
 blind ephemeral-DH hitting bound `eps` to a concrete `(S, T)`-`AI-ROM` insider-sender real-vs-ideal

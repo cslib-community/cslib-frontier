@@ -22,7 +22,7 @@ import Mathlib.Tactic.Linarith
 /-!
 # Salted Dual-DH Random-Oracle Encrypt-then-MAC Signcryption in `BF-ROM` and `AI-ROM`
 
-This umbrella module re-exports the asymmetric, multi-user, sender-receiver identity-bound
+This umbrella module re-exports the asymmetric, identity-bound `(pkS, pkR)`
 dual-Diffie-Hellman salted random-oracle Encrypt-then-MAC signcryption scheme and its security
 bounds across `CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.*`:
 
@@ -33,8 +33,8 @@ bounds across `CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.*`:
 * Concrete `BF-ROM` outsider (`Outsider`) and insider-sender (`Insider`) bounds.
 * Junk-free pure-ROM (`S = 0`) corollaries, concrete `AI-ROM` reduction steps, and unconditional
   `T = 0` balanced square-root bounds (`AIROM`).
-* Asymptotic `Negligible` reduction steps and genuine `T = 1` concrete and asymptotic non-vacuity
-  witnesses (`Asymptotic`).
+* Asymptotic `Negligible` reduction steps and internal `T = 1` concrete and asymptotic
+  non-vacuity checks (`Asymptotic`).
 
 This module additionally provides zero-RO-query preprocessing attacks against the unsalted
 (`Salt = Unit`) variant breaking outsider `INT-CTXT`, outsider `IND-CCA`, and insider-sender

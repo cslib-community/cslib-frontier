@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Experiments
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformIndex
 import CslibFrontier.Tactic.ENNRealToReal
@@ -264,14 +264,6 @@ private theorem signcryptEphEmit_length_le {Salt G : Type} {n : ℕ}
   · simp
   · simp
 
-private theorem bind_apply_le_mul_bind {α β : Type} (μ : PMF α) (f g : α → PMF β)
-    (c : ℝ≥0∞) (b : β) (h : ∀ a, f a b ≤ c * g a b) :
-    (μ.bind f) b ≤ c * (μ.bind g) b := by
-  rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun a => ?_
-  rw [mul_left_comm]
-  exact mul_le_mul_of_nonneg_left (h a) zero_le
-
 section HitToCdh
 
 variable {Salt G State Req : Type} {q n P qOps T : ℕ}
@@ -292,15 +284,15 @@ public theorem succProbability_signcryptIntCtxtHit_le_cdh
     simp only [bfromGame, evalAgainstOracle, signcryptIntCtxtHitExperiment,
       signcryptIntCtxtCdhExperiment, signcryptIntCtxtCdhSolver, run_bind, run_sample, run_pure,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    refine bind_apply_le_mul_bind O.toPMF _ _ _ true fun H => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply O.toPMF fun H => ?_
     rw [PMF.bind_comm (PMF.uniformOfFintype Salt)]
     refine le_of_eq_of_le (congrArg (fun ν : Game => ν true) (congrArg (PMF.bind _)
       (funext fun skS => PMF.bind_comm (PMF.uniformOfFintype Salt) _ _))) ?_
-    refine bind_apply_le_mul_bind _ _ _ _ true fun skS =>
-      bind_apply_le_mul_bind _ _ _ _ true fun skR => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun skS =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun skR => ?_
     simp only [PMF.bind_bind]
-    refine bind_apply_le_mul_bind _ _ _ _ true fun a =>
-      bind_apply_le_mul_bind _ _ _ _ true fun f => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun a =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun f => ?_
     simpa only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind] using
       prob_trace_mem_le_pickUniform_ennreal H (signcryptStatEmit a (skS • g) (skR • g))
         (signcryptStatEmit_length_le a (skS • g) (skR • g))
@@ -324,15 +316,15 @@ public theorem succProbability_signcryptCcaHit_le_cdh
     simp only [bfromGame, evalAgainstOracle, signcryptCcaHitExperiment,
       signcryptCcaCdhExperiment, signcryptCcaCdhSolver, run_bind, run_sample, run_pure,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    refine bind_apply_le_mul_bind O.toPMF _ _ _ true fun H => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply O.toPMF fun H => ?_
     rw [PMF.bind_comm (PMF.uniformOfFintype Salt)]
     refine le_of_eq_of_le (congrArg (fun ν : Game => ν true) (congrArg (PMF.bind _)
       (funext fun skS => PMF.bind_comm (PMF.uniformOfFintype Salt) _ _))) ?_
-    refine bind_apply_le_mul_bind _ _ _ _ true fun skS =>
-      bind_apply_le_mul_bind _ _ _ _ true fun skR => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun skS =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun skR => ?_
     simp only [PMF.bind_bind]
-    refine bind_apply_le_mul_bind _ _ _ _ true fun a =>
-      bind_apply_le_mul_bind _ _ _ _ true fun f => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun a =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun f => ?_
     simpa only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind] using
       prob_trace_mem_le_pickUniform_ennreal H (signcryptStatEmit a (skS • g) (skR • g))
         (signcryptStatEmit_length_le a (skS • g) (skR • g))
@@ -386,15 +378,15 @@ public theorem succProbability_signcryptInsiderHit_le_cdh
     simp only [bfromGame, evalAgainstOracle, signcryptInsiderHitExperiment,
       signcryptInsiderCdhExperiment, signcryptInsiderCdhSolver, run_bind, run_sample, run_pure,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    refine bind_apply_le_mul_bind O.toPMF _ _ _ true fun H => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply O.toPMF fun H => ?_
     rw [hreord]
-    refine bind_apply_le_mul_bind _ _ _ _ true fun e =>
-      bind_apply_le_mul_bind _ _ _ _ true fun skR => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun e =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun skR => ?_
     simp only [PMF.bind_bind]
-    refine bind_apply_le_mul_bind _ _ _ _ true fun a =>
-      bind_apply_le_mul_bind _ _ _ _ true fun skS =>
-      bind_apply_le_mul_bind _ _ _ _ true fun uB =>
-      bind_apply_le_mul_bind _ _ _ _ true fun uT => ?_
+    refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun a =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun skS =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun uB =>
+      Probability.PMF.bind_apply_le_mul_bind_apply _ fun uT => ?_
     simpa only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind] using
       prob_trace_mem_le_pickUniform_ennreal H
         (signcryptEphEmit a (skS • g) (skR • g) (e • g) (skS • (skR • g)))
@@ -513,23 +505,5 @@ public theorem prob_mul_smul_eq_one_smul {G : Type} {q : ℕ} [Fact q.Prime]
     rw [hfilt, Finset.card_erase_of_mem (Finset.mem_univ 0), Finset.card_univ, ZMod.card]
   rw [hcard]
   field_simp [hqpos.ne']
-
-/-- Re-sampling an unfixed injective slice of `O.toPMF` via `Function.extend` preserves
-expectations. -/
-public theorem sum_toReal_extend_eq {D X R : Type} [Fintype D] [DecidableEq D]
-    [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle D R P) {e : X → D} (he : Function.Injective e)
-    (hfree : ∀ x, e x ∉ O.fixed) (g : (D → R) → ℝ) :
-    ∑ H, (O.toPMF H).toReal * g H =
-      ∑ H, (O.toPMF H).toReal *
-        ∑ f : X → R, (uniformOracle X R f).toReal * g (Function.extend e f H) := by
-  classical
-  have hpmf : (O.toPMF.bind fun H => (uniformOracle X R).map fun f => Function.extend e f H) =
-      O.toPMF := by
-    simpa only [PMF.map, Function.comp_def, PMF.bind_pure] using
-      O.toPMF_bind_bind_extend he hfree PMF.pure
-  conv_lhs => rw [← hpmf]
-  rw [Probability.PMF.sum_bind_mul]
-  exact Finset.sum_congr rfl fun H _ => by rw [Probability.PMF.sum_map_mul]
 
 end Cslib.Crypto.AIROM

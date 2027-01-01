@@ -112,23 +112,18 @@ register_result "airom-salted-signcryption-airom" where
     CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.AIROM."
 
 register_result "airom-salted-signcryption-asymptotic" where
-  title := "Asymptotic AI-ROM reduction steps and T = 1 witnesses for salted dual-DH signcryption"
+  title := "Asymptotic AI-ROM reduction steps for salted dual-DH signcryption"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.negligible_airom_signcrypt_intCtxt_of_cdh_le,
     Cslib.Crypto.AIROM.negligible_airom_signcrypt_indCca_of_cdh_le,
-    Cslib.Crypto.AIROM.negligible_airom_signcrypt_insiderLR_of_cdh_le,
-    Cslib.Crypto.AIROM.succProbability_oneQuery_intCtxtCdh_eq,
-    Cslib.Crypto.AIROM.signcrypt_oneQuery_intCtxt_witness,
-    Cslib.Crypto.AIROM.signcrypt_oneQuery_asymptotic_witness
+    Cslib.Crypto.AIROM.negligible_airom_signcrypt_insiderLR_of_cdh_le
   ]
   review := .recorded
   scope := "Library-original asymptotic Negligible AI-ROM reduction steps (not standalone \
-    computational theorems; conditioning on explicit BF-ROM CDH hypotheses) and closed genuine \
-    T = 1 concrete and asymptotic non-vacuity witnesses (with strictly positive prime-order CDH \
-    probability (q - 1) / q ^ 2) in \
+    computational theorems; conditioning on explicit BF-ROM CDH hypotheses) in \
     CslibFrontier.Crypto.Models.AIROM.SaltedSigncryption.Asymptotic."
 
 register_result "airom-salted-signcryption-separation" where
