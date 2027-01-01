@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Exp
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games.PolyRounds
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -87,10 +86,14 @@ example :
 
 /-- Superpolynomial collapse witness for `AMPolyRounds`: under exact-pattern semantics,
 `AMPolyRounds encBits (fun n => 2 ^ n) = ∅`. -/
-example : AMPolyRounds encBits (fun n => 2 ^ n) = ∅ :=
-  AMPolyRounds_eq_empty_of_not_polynomiallyBounded fun h =>
-    let ⟨_, hn⟩ := h.eventually_lt_two_pow.exists
-    Nat.lt_irrefl _ hn
+example : AMPolyRounds encBits (fun n => 2 ^ n) = ∅ := by
+  refine AMPolyRounds_eq_empty_of_not_computableInPolyTime fun h => ?_
+  obtain ⟨c, d, hcd⟩ := h.polyBounded_length.exists_le
+  have hpb : PolynomiallyBounded (fun n : ℕ => c * (n + 1) ^ d) := by fun_prop
+  obtain ⟨n, hn⟩ := hpb.eventually_lt_two_pow.exists
+  have hle := hcd n
+  simp only [encUnary_apply, List.length_replicate] at hle
+  omega
 
 /-- Bounded non-poly-time collapse witness for `AMPolyRounds`: there exists `k : ℕ → ℕ` with
 `1 ≤ k n ≤ 2` everywhere such that `AMPolyRounds encBits k = ∅`. -/
@@ -104,15 +107,13 @@ example : ∃ k : ℕ → ℕ, (∀ n, 1 ≤ k n ∧ k n ≤ 2) ∧ AMPolyRounds
     simp only [S, Set.mem_ofPred_eq] at hmem
     tauto
   let k : ℕ → ℕ := fun n => if n ∈ S then 2 else 1
-  refine ⟨k, fun n => by dsimp only [k]; split_ifs <;> omega,
-    AMPolyGameClass_eq_empty_of_not_computableInPolyTime fun hπ => hS ?_⟩
-  have hdec :
-      ComputableInPolyTime (fun n => decide ((GamePlayer.alternating .verifier (k n)).length = 2))
-        encUnary encBool :=
-    ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_list' hπ)
-      (ComputableInPolyTime.const 2)
-  refine ⟨_, hdec, fun n => ?_⟩
-  simp only [GamePlayer.length_alternating, k, decide_eq_true_eq]
-  split_ifs with hn <;> simp [hn]
+  refine ⟨k, ?_, AMPolyRounds_eq_empty_of_not_computableInPolyTime fun hk => hS ?_⟩
+  · intro n
+    dsimp only [k]
+    split_ifs <;> omega
+  · refine ⟨fun n => decide (k n = 2),
+      ComputableInPolyTime.decide_eq' hk (ComputableInPolyTime.const 2), fun n => ?_⟩
+    simp only [k, decide_eq_true_eq]
+    split_ifs with hn <;> simp [hn]
 
 end Cslib.Tests.ArthurMerlinExp

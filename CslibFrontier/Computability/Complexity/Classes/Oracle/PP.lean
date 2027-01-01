@@ -14,15 +14,13 @@ public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Complexity.Classes.Toda
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
-import CslibFrontier.Computability.Complexity.Classes.P.Countable
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Foundations.Data.Polynomial.Countable -- shake: keep
 import Mathlib.Data.Nat.Bitwise
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.EncLen
@@ -72,8 +70,9 @@ gives **Toda's theorem `PH ⊆ P^PP`** [Toda][Toda1991]
 
 * `Cslib.Complexity.P_subset_PWithPPOracle`, `Cslib.Complexity.PP_subset_PWithPPOracle`:
   `P ⊆ P^PP` and `PP ⊆ P^PP`.
+* `Cslib.Complexity.exists_PP_extension`: every arbitrarily encoded `PP` language extends to a
+  total `PP` language on bit strings.
 * `Cslib.Complexity.PWithOracle_subset_PWithPPOracle`,
-  `Cslib.Complexity.exists_mem_PP_mem_PWithOracle`,
   `Cslib.Complexity.mem_PWithPPOracle_iff_exists_mem_PP`: `P^PP` coincides with the union of
   `P^A` over bit-string oracles `A ∈ PP encBits`.
 * `Cslib.Complexity.compl_mem_PWithPPOracle`: closure under complement.
@@ -136,38 +135,24 @@ theorem PWithOracle_subset_PWithPPOracle {A : Set (List Bool)} (hA : A ∈ PP en
   exact ⟨List Bool, encBits, A, hA,
     .of_computableInPolyTimeWithOracle hf fun A' hA' => ⟨Set.ext hA', hL⟩⟩
 
-/-- **`P^PP` reduces to `P^A` for a bit-string oracle `A ∈ PP encBits`**: extending the encoded
-`PP` oracle to all bit strings via `SharpP.exists_extension` produces a total language
-`A ∈ PP encBits` against which the uniform oracle program decides `L`. -/
-theorem exists_mem_PP_mem_PWithOracle (hL : L ∈ PWithPPOracle enc) :
-    ∃ A ∈ PP encBits, L ∈ PWithOracle A enc := by
-  obtain ⟨_, _, _, hB, hprog⟩ := hL
-  obtain ⟨f, hf, p, hBf⟩ := mem_PP_iff_exists_SharpP.mp hB
+/-- An arbitrarily encoded PP language has a total PP extension on words. No recognition of
+valid encodings is required: the clocked count is thresholded on every word. -/
+theorem exists_PP_extension {A : Set α} (hA : A ∈ PP enc) :
+    ∃ B ∈ PP encBits, ∀ a, enc a ∈ B ↔ a ∈ A := by
+  obtain ⟨f, hf, p, hA⟩ := mem_PP_iff_exists_SharpP.mp hA
   obtain ⟨g, hg, hext⟩ := SharpP.exists_extension hf
   refine ⟨{w | 2 ^ p.eval w.length < 2 * g w},
-    mem_PP_iff_exists_SharpP.mpr ⟨g, hg, p, fun _ => Iff.rfl⟩,
-    hprog.exists_computableInPolyTimeWithOracle fun b => ?_⟩
-  simp only [Set.mem_ofPred_eq, hext, hBf b]
+    mem_PP_iff_exists_SharpP.mpr ⟨g, hg, p, fun _ => Iff.rfl⟩, fun a => ?_⟩
+  simp only [Set.mem_ofPred_eq, hext, hA a]
 
-/-- **Membership characterization of `P^PP`**: `L ∈ PWithPPOracle enc` iff `L ∈ PWithOracle A enc`
-for some bit-string oracle `A ∈ PP encBits`. -/
+/-- **Membership characterization of `P^PP`**: `L ∈ PWithPPOracle enc` iff
+`L ∈ PWithOracle A enc` for some bit-string oracle `A ∈ PP encBits`. -/
 theorem mem_PWithPPOracle_iff_exists_mem_PP :
-    L ∈ PWithPPOracle enc ↔ ∃ A ∈ PP encBits, L ∈ PWithOracle A enc :=
-  ⟨exists_mem_PP_mem_PWithOracle, fun ⟨_, hA, hLA⟩ => PWithOracle_subset_PWithPPOracle hA hLA⟩
-
-/-- Legacy compatibility wrapper retained for existing callers; superseded by
-`Cslib.Complexity.exists_mem_PP_mem_PWithOracle` and
-`Cslib.Complexity.mem_PWithPPOracle_iff_exists_mem_PP`. Because `β` and `encβ` are existentially
-quantified without a decodability constraint, the conclusion holds for every `L : Set α` (taking
-`β := {a // a ∈ L}` and `B := Set.univ`). -/
-theorem exists_mem_PP_mem_PWithOracle_image (hL : L ∈ PWithPPOracle enc) :
-    ∃ (β : Type) (encβ : β ↪ List Bool) (B : Set β), B ∈ PP encβ ∧
-      L ∈ PWithOracle (encβ '' B) enc := by
-  obtain ⟨A, hA, hLA⟩ := exists_mem_PP_mem_PWithOracle hL
-  have himg : encBits '' A = A := by
-    ext x
-    simp only [Set.mem_image, encBits_apply, exists_eq_right]
-  exact ⟨List Bool, encBits, A, hA, himg.symm ▸ hLA⟩
+    L ∈ PWithPPOracle enc ↔ ∃ A ∈ PP encBits, L ∈ PWithOracle A enc := by
+  refine ⟨fun ⟨_, _, _, hB, hprog⟩ => ?_, fun ⟨_, hA, hLA⟩ =>
+    PWithOracle_subset_PWithPPOracle hA hLA⟩
+  obtain ⟨A, hA, hext⟩ := exists_PP_extension hB
+  exact ⟨A, hA, hprog.exists_computableInPolyTimeWithOracle hext⟩
 
 /-- **`P^PP` is closed under complement**: negate the deterministic oracle decider's output bit. -/
 theorem compl_mem_PWithPPOracle {A : Set α} (hA : A ∈ PWithPPOracle enc) :
@@ -327,72 +312,5 @@ decided by a polynomial-time oracle program against every oracle language agreei
 in `PP` on its encoded instances. -/
 theorem PH_subset_PWithPPOracle : PH enc ⊆ PWithPPOracle enc :=
   PH_subset_PWithSharpPOracle.trans PWithSharpPOracle_subset_PWithPPOracle
-
-/-! ### Non-triviality and encoding-leak witnesses -/
-
-/-- Positive witness: `Set.univ` satisfies the faithful `PP encBits` elimination. -/
-private example : ∃ A ∈ PP encBits, (Set.univ : Set (List Bool)) ∈ PWithOracle A encBits :=
-  mem_PWithPPOracle_iff_exists_mem_PP.mp (P_subset_PWithPPOracle univ_mem_P)
-
-/-- Negative witness: `∃ A ∈ PP encBits, L ∈ PWithOracle A encBits` is non-vacuous, because
-`PP encBits` and each `PWithOracle A encBits` are countable whereas `Set (List Bool)` is not. -/
-private example : ∃ L : Set (List Bool), ¬ ∃ A ∈ PP encBits, L ∈ PWithOracle A encBits := by
-  classical
-  have hPP_cnt : (PP encBits).Countable := by
-    have : Countable {S : Set (List Bool × List Bool) // S ∈ P (encProd encBits encBits)} :=
-      (countable_P (encProd encBits encBits)).to_subtype
-    let decodePP : Polynomial ℕ × {S : Set (List Bool × List Bool) //
-        S ∈ P (encProd encBits encBits)} → Set (List Bool) := fun q =>
-      {a | 2 ^ q.1.eval a.length <
-        2 * acceptCount (indicator q.2.val) a (q.1.eval a.length)}
-    refine (Set.countable_range decodePP).mono ?_
-    rintro A ⟨p, V, hV, hA⟩
-    refine ⟨(p, ⟨{x | V x = true}, mem_P.mpr ⟨V, hV, fun _ => Iff.rfl⟩⟩), Set.ext fun a => ?_⟩
-    simp only [decodePP, Set.mem_ofPred_eq, hA a, encBits_apply]
-    rw [acceptCount_congr (W := V) fun r => by
-      simp only [indicator, Set.mem_ofPred_eq]
-      split_ifs with h
-      · exact h.symm
-      · exact (Bool.eq_false_iff.mpr h).symm]
-  have hPWith_cnt (A : Set (List Bool)) : (PWithOracle A encBits).Countable := by
-    let decodeP : ClockedOracleMachine → Set (List Bool) := fun M =>
-      {x | M.acceptsWith A x = true}
-    refine (Set.countable_range decodeP).mono ?_
-    rintro L ⟨f, hf, hLf⟩
-    obtain ⟨M, hM⟩ := ClockedOracleMachine.exists_interpret_accept_eq hf
-    refine ⟨M, Set.ext fun x => ?_⟩
-    have hMx : M.acceptsWith A x = f x := hM x
-    simp only [decodeP, Set.mem_ofPred_eq, hMx, hLf x]
-  have hU_cnt : (⋃ A ∈ PP encBits, PWithOracle A encBits).Countable :=
-    hPP_cnt.biUnion fun A _ => hPWith_cnt A
-  obtain ⟨e, he⟩ := hU_cnt.exists_eq_range
-    ⟨Set.univ, Set.mem_biUnion (BPP_subset_PP (P_subset_BPP univ_mem_P))
-      (P_subset_PWithOracle _ _ univ_mem_P)⟩
-  refine ⟨{x | x ∉ e x.length}, fun ⟨A, hA, hLA⟩ => ?_⟩
-  have hmem : {x | x ∉ e x.length} ∈ Set.range e := he ▸ Set.mem_biUnion hA hLA
-  obtain ⟨n, hn⟩ := hmem
-  have h := congrFun (congrArg Membership.mem hn) (List.replicate n false)
-  simp only [List.length_replicate, Set.mem_ofPred_eq] at h
-  tauto
-
-/-- Contrast witness: existentializing `encβ` makes `∃ β encβ B, B ∈ PP encβ ∧
-L ∈ PWithOracle (encβ '' B) encBits` hold unconditionally for every `L : Set (List Bool)`. -/
-private example (L : Set (List Bool)) :
-    ∃ (β : Type) (encβ : β ↪ List Bool) (B : Set β), B ∈ PP encβ ∧
-      L ∈ PWithOracle (encβ '' B) encBits := by
-  classical
-  let encβ : {x : List Bool // x ∈ L} ↪ List Bool := ⟨Subtype.val, Subtype.val_injective⟩
-  have himg : encβ '' (Set.univ : Set {x : List Bool // x ∈ L}) = L := by
-    ext x
-    simp only [Set.mem_image, Set.mem_univ, true_and, encβ, Function.Embedding.coeFn_mk,
-      Subtype.exists, exists_prop, exists_eq_right]
-  refine ⟨{x : List Bool // x ∈ L}, encβ, Set.univ, BPP_subset_PP (P_subset_BPP univ_mem_P), ?_⟩
-  rw [himg]
-  exact (PolyTimeOracleProgram.of_query (input := encBits) (req := id)
-    (Admissible := fun A => ∀ x, encBits x ∈ A ↔ x ∈ L)
-    (Spec := fun g => ∀ x, x ∈ L ↔ g x = true)
-    ComputableInPolyTime.id'
-    fun A hA x => (hA x).symm.trans decide_eq_true_iff.symm).exists_computableInPolyTimeWithOracle
-      (A := L) fun _ => Iff.rfl
 
 end Cslib.Complexity

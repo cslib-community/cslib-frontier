@@ -10,13 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
 # Metric reductions and #P-hardness under one-query reductions
@@ -117,7 +110,7 @@ theorem ParsimoniousReducible.metricReducible {f : α → ℕ} {g : β → ℕ}
 any encoding of its instances, reduces to `g` by a metric reduction. The values of `g` are encoded
 by `encZ`, so that integer-valued problems such as the integer permanent are included. When
 `(encZ (g b)).length` is polynomially bounded in `(encB b).length` (for example under
-`SharpPMetricComplete`), this strengthens one-query Cook `#P`-hardness
+`SharpPMetricComplete`), this implies Cook `#P`-hardness
 (`Cslib.Complexity.SharpPMetricComplete.computableInPolyTimeWithOracle`); for targets with
 superpolynomial encoded output lengths, `post` can use the answer length as padding. -/
 def SharpPMetricHard (encB : β ↪ List Bool) (encZ : Z ↪ List Bool) (g : β → Z) : Prop :=
@@ -151,68 +144,5 @@ theorem SharpPMetricHard.computableInPolyTime {g : β → Z} (hg : SharpPMetricH
   have hgr : ComputableInPolyTime (fun a => g (r a)) enc encZ := hpoly.comp hr
   rw [show f = fun a => post (a, g (r a)) from funext hfg]
   exact hpost.comp (by fun_prop)
-
-/-! ### Boundary witnesses for output-length padding -/
-
-/-- Positive witness: `id : ℕ → ℕ` under `(encNat, encNat)` admits a metric reduction from
-`n ↦ n + 1` via polynomial-time post-processing. -/
-private example : MetricReducible encNat encNat encNat encNat (fun n : ℕ => n + 1) id :=
-  ⟨id, fun q => q.2 + 1, ComputableInPolyTime.id', by fun_prop, fun _ => rfl⟩
-
-/-- Boundary witness: without a polynomial bound on `(encZ (g (r a))).length`, `id : ℕ → ℕ` under
-`(encNat, encUnary)` receives a metric reduction from the non-polynomial-time map `n ↦ 2 ^ n`
-(`encUnary → encUnary`) via exponential output-length inflation. -/
-private example :
-    MetricReducible encUnary encNat encUnary encUnary (fun n : ℕ => 2 ^ n) id ∧
-    ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ n) encUnary encUnary := by
-  refine ⟨⟨fun n => 2 ^ n, Prod.snd, ComputableInPolyTime.binary_two_pow,
-    ComputableInPolyTime.snd encUnary encUnary, fun _ => rfl⟩, fun h => ?_⟩
-  obtain ⟨c, d, hcd⟩ := h.polyBounded_length.exists_le
-  have hpb : PolynomiallyBounded (fun n : ℕ => c * (n + 1) ^ d) := by fun_prop
-  obtain ⟨n, hn⟩ := hpb.eventually_lt_two_pow.exists
-  have hle := hcd n
-  simp only [encUnary_apply, List.length_replicate] at hle
-  omega
-
-/-- Boundary witness: without an output-length bound on `encZ (g (r a))`, `id : ℕ → ℕ` under
-`(encNat, encUnary)` is `SharpPMetricHard`, because `r a = 2 ^ p(|encA a|)` pads `post` with
-exponential unary input length to brute-force `#P`. -/
-private example : SharpPMetricHard encNat encUnary (id : ℕ → ℕ) := by
-  intro α encA f hf
-  obtain ⟨p, V, hV, hVf⟩ := mem_SharpP.mp hf
-  let r : α → ℕ := fun a => 2 ^ p.eval (encA a).length
-  let post : α × ℕ → ℕ := fun q =>
-    (List.range q.2).countP fun i => V (q.1, Cslib.BitString.lowBits (p.eval (encA q.1).length) i)
-  have hr : ComputableInPolyTime r encA encNat :=
-    ComputableInPolyTime.binary_two_pow.comp
-      ((ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length encA))
-  have hpost : ComputableInPolyTime post (encProd encA encUnary) encNat := by
-    have hrange : ComputableInPolyTime (fun q : α × ℕ => List.range q.2)
-        (encProd encA encUnary) (encList encNat) :=
-      ComputableInPolyTime.range_binary.comp (ComputableInPolyTime.snd encA encUnary)
-    have hwidth : ComputableInPolyTime
-        (fun z : (α × ℕ) × ℕ => p.eval (encA z.1.1).length)
-        (encProd (encProd encA encUnary) encNat) encUnary :=
-      (ComputableInPolyTime.unary_eval p).comp
-        ((ComputableInPolyTime.encoding_length encA).comp
-          ((ComputableInPolyTime.fst encA encUnary).comp
-            (ComputableInPolyTime.fst (encProd encA encUnary) encNat)))
-    have htest : ComputableInPolyTime
-        (fun z : (α × ℕ) × ℕ =>
-          V (z.1.1, Cslib.BitString.lowBits (p.eval (encA z.1.1).length) z.2))
-        (encProd (encProd encA encUnary) encNat) encBool :=
-      hV.comp (((ComputableInPolyTime.fst encA encUnary).comp
-        (ComputableInPolyTime.fst (encProd encA encUnary) encNat)).prod
-        (ComputableInPolyTime.bitsLow hwidth
-          (ComputableInPolyTime.snd (encProd encA encUnary) encNat)))
-    exact ComputableInPolyTime.unary_to_binary.comp
-      (ComputableInPolyTime.countPWithInput hrange htest)
-  refine ⟨r, post, hr, hpost, fun a => ?_⟩
-  rw [hVf a, acceptCount]
-  dsimp only [post, r, id_eq]
-  rw [List.countP_range_eq_card_filter]
-  exact (Finset.card_equiv (Cslib.BitString.equivFin (p.eval (encA a).length)).symm fun j => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and,
-      Cslib.BitString.lowBits_eq_ofFn_equivFin_symm]).symm
 
 end Cslib.Complexity

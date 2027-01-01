@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -25,9 +24,9 @@ computable in polynomial time from unary `n` and satisfy `(g n).map Prod.fst = �
 Consequently, `AMPolyGameClass enc π` is non-empty only when `π` is computable in polynomial time
 from unary `n` (and collapses to `∅` otherwise,
 `Cslib.Complexity.AMPolyGameClass_eq_empty_of_not_computableInPolyTime`), and `AMPolyRounds enc k`
-collapses to `∅` whenever `k` is not polynomially bounded or not unary polynomial-time computable
-(`Cslib.Complexity.AMPolyRounds_eq_empty_of_not_polynomiallyBounded`). On unary polynomial-time
-round bounds `k₁ ≤ k₂`, zero-length move padding gives monotonicity
+collapses to `∅` whenever `k` is not unary polynomial-time computable (in particular whenever `k`
+is not polynomially bounded, `Cslib.Complexity.AMPolyRounds_eq_empty_of_not_computableInPolyTime`).
+On unary polynomial-time round bounds `k₁ ≤ k₂`, zero-length move padding gives monotonicity
 (`Cslib.Complexity.AMPolyRounds_mono`).
 
 For any constant pattern `π`, padding each move of a dynamic polynomial-time shape to a uniform
@@ -44,8 +43,8 @@ specialization of `AMPolyGameClass` coincides exactly with `AMGameClass`
 
 * `Cslib.Complexity.isAMPolyGameVerifier_iff_value`: normalized rational value characterization.
 * `Cslib.Complexity.AMPolyGameClass_eq_empty_of_not_computableInPolyTime`,
-  `Cslib.Complexity.AMPolyRounds_eq_empty_of_not_polynomiallyBounded`: empty-class collapse outside
-  unary polynomial-time patterns / round bounds.
+  `Cslib.Complexity.AMPolyRounds_eq_empty_of_not_computableInPolyTime`: empty-class collapse
+  outside unary polynomial-time patterns and round bounds.
 * `Cslib.Complexity.AMPolyRounds_mono`: monotonicity of `AM[k(n)]` for unary polynomial-time
   target round bounds.
 * `Cslib.Complexity.AMGameClass_eq_AMPolyGameClass`, `Cslib.Complexity.AMk_eq_AMPolyRounds`:
@@ -107,7 +106,7 @@ class collapses to `∅` (`Cslib.Complexity.AMPolyGameClass_eq_empty_of_not_comp
 /-- `AM[k(n)]` for input-length-dependent alternating move count `k : ℕ → ℕ`, Arthur first, under
 exact-pattern semantics. Requires `ComputableInPolyTime k encUnary encUnary` (in particular, `k`
 polynomially bounded) to be non-empty; otherwise collapses to `∅`
-(`Cslib.Complexity.AMPolyRounds_eq_empty_of_not_polynomiallyBounded`). -/
+(`Cslib.Complexity.AMPolyRounds_eq_empty_of_not_computableInPolyTime`). -/
 @[expose] def AMPolyRounds (enc : α ↪ List Bool) (k : ℕ → ℕ) : Set (Set α) :=
   AMPolyGameClass enc (fun n => GamePlayer.alternating .verifier (k n))
 
@@ -126,21 +125,16 @@ theorem AMPolyGameClass_eq_empty_of_not_computableInPolyTime {enc : α ↪ List 
     ComputableInPolyTime.mapWith hfst (ComputableInPolyTime.const true) hgp
   rwa [show (fun n => (g n).map Prod.fst) = π from funext hg] at hmap
 
-/-- **`AMPolyRounds` collapses to `∅` for superpolynomial round bounds**: any unary polynomial-time
-shape `g` has polynomially bounded encoded length, hence polynomially bounded move count
-`(g n).length = k n`. -/
-theorem AMPolyRounds_eq_empty_of_not_polynomiallyBounded {enc : α ↪ List Bool} {k : ℕ → ℕ}
-    (hk : ¬ PolynomiallyBounded k) : AMPolyRounds enc k = ∅ := by
+/-- **`AMPolyRounds` collapses to `∅` when `k` is not unary polynomial-time computable**: any
+witnessing unary polynomial-time shape `g` computes `k n = (g n).length` in polynomial time from
+unary `n`. -/
+theorem AMPolyRounds_eq_empty_of_not_computableInPolyTime {enc : α ↪ List Bool} {k : ℕ → ℕ}
+    (hk : ¬ ComputableInPolyTime k encUnary encUnary) : AMPolyRounds enc k = ∅ := by
   refine Set.eq_empty_iff_forall_notMem.mpr fun A ⟨g, _, hg, hgp, _, _⟩ => hk ?_
-  obtain ⟨c, d, hcd⟩ := hgp.polyBounded_length.exists_le
-  refine PolynomiallyBounded.of_forall_le c d fun n => ?_
-  have hlen : k n = (g n).length := by
-    simpa only [List.length_map, GamePlayer.length_alternating] using
-      (congrArg List.length (hg n)).symm
-  have henc : (g n).length ≤ (encGameShape (g n)).length :=
-    length_le_length_encList (encProd encGamePlayer encUnary) (g n)
-  have hbound := hcd n
-  enc_len at hbound
+  have hglen : ComputableInPolyTime (fun n => (g n).length) encUnary encUnary := by polytime
+  have hlen : (fun n => (g n).length) = k := funext fun n => by
+    simpa only [List.length_map, GamePlayer.length_alternating] using congrArg List.length (hg n)
+  rwa [hlen] at hglen
 
 private theorem alternating_eq_map_range (p : GamePlayer) (k : ℕ) :
     GamePlayer.alternating p k =
