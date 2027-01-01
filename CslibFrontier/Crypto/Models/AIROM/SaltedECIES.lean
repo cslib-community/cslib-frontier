@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Asymptotic
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Security
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Separation
@@ -22,12 +21,12 @@ Umbrella module re-exporting:
   challenge `IND$-CPA` and left-vs-right `IND-CPA` experiments and `AI-ROM` games, the salted `CDH`
   experiment `saltedCDHExperiment`, and query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Security`: black-box `2 * T`-query `CDH`
-  reduction `eciesToCDH`, query-extraction wrapper `saltedECIESExtractCDHExperiment`, and concrete
-  `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` bounds.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Asymptotic`: asymptotic `Negligible` lifts using
-  a polynomial-factor bit-fixing budget family.
+  reduction `eciesToCDH`, query-extraction wrapper `saltedECIESExtractCDHExperiment`, concrete
+  `(P, T)`-`BF-ROM` bounds (charging fixed challenge coordinates once in both `IND$-CPA` and
+  left-vs-right `IND-CPA`), and intermediate `(S, T)`-`AI-ROM` reduction steps conditioned on an
+  extraction-game bound.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Separation`: zero-RO-query unsalted
   (`Salt = Unit`) preprocessing attack using `|G| * |G|` advice bits with exact advantage `1 / 2`
-  (`IND$-CPA`) and `1` (`IND-CPA`), and the concrete separation witness against
-  `Salt = BitString 12` (`< 1 / 4` in both games).
+  (`IND$-CPA`) and `1` (`IND-CPA`), the concrete separation witness against `Salt = BitString 12`
+  (`< 1 / 4` in both games), and closed `T = 1` non-vacuity witnesses (`< 1`).
 -/

@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Security
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformPi
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Unsalted Hashed-ElGamal Preprocessing Break and Salted-vs-Unsalted Separation
@@ -23,10 +22,11 @@ This module gives a zero-random-oracle-query preprocessing adversary against uns
 `Function.Injective` hypothesis on `k ↦ k • g`).
 
 It achieves exact advantage `1 / 2` in real-vs-random `IND$-CPA` and `1` in left-vs-right `IND-CPA`.
-Combined with `airom_saltedECIESRealRand_le` and `airom_saltedECIESLR_le`, this yields the concrete
-separation witness `salted_vs_unsalted_ecies_separation` at `q = 3`, `G = ZMod 3`, `g = 1`,
-`mLen = 1`, `S = 9`, `T = 0`, and `Salt = BitString 12`: `1 / 2` and `1` unsalted versus `< 1 / 4`
-salted in both games.
+Combined with `airom_saltedECIESRealRand_of_cdh_le` and `airom_saltedECIESLR_of_cdh_le` (at `T = 0`
+with `ε = 1`), this yields the concrete separation witness `salted_vs_unsalted_ecies_separation` at
+`q = 3`, `G = ZMod 3`, `g = 1`, `mLen = 1`, `S = 9`, `T = 0`, and `Salt = BitString 12`: `1 / 2`
+and `1` unsalted versus `< 1 / 4` salted in both games. Also includes closed `T = 1` non-vacuity
+witnesses (`< 1`) for all four `BF-ROM` and `AI-ROM` security bounds.
 
 ## Main definitions
 
@@ -158,17 +158,6 @@ private theorem succProb_table_real_eq {G Req : Type} [Fintype G] [DecidableEq G
     Finset.sum_congr rfl fun H _ => by rw [hinner H]
   exact hcongr.trans (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
 
-private theorem pmf_uniform_first_bit_beq {mLen : ℕ} (b : Bool) :
-    ((PMF.uniformOfFintype (BitString (mLen + 1))).bind
-      fun ct => PMF.pure (ct 0 == b)) true = 2⁻¹ := by
-  have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (mLen + 1) => Bool) 0
-  have hcomp : (fun ct : BitString (mLen + 1) => PMF.pure (ct 0 == b)) =
-      (fun x : Bool => PMF.pure (x == b)) ∘ (fun ct => ct 0) := rfl
-  rw [hcomp, ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
-  cases b with
-  | false => simp [PMF.uniformOfFintype_apply]
-  | true => simp [PMF.uniformOfFintype_apply]
-
 /-- **Unsalted `IND$-CPA` Break.** Exact advantage `1 / 2` with zero RO queries and
 `S ≥ |G| * |G|` advice bits. -/
 public theorem advantage_unsaltedECIESTableAdversary_realRand_eq {G : Type}
@@ -193,7 +182,16 @@ public theorem advantage_unsaltedECIESTableAdversary_realRand_eq {G : Type}
       dsimp only [A, unsaltedECIESTableAdversary]
       simp only [run_bind, run_sample, run_pure, pure_bind, ProbComp.eval_bind,
         ProbComp.eval_uniform, ProbComp.eval_pure]
-      exact pmf_uniform_first_bit_beq (mLen := mLen) _
+      let b := dhTableAdvice (q := q) (S := S) g H
+        ⟨(Fintype.equivFin (G × G) (x • g, r • g)).val,
+          lt_of_lt_of_le (Fintype.equivFin (G × G) (x • g, r • g)).isLt
+            (by simpa only [Fintype.card_prod] using hS)⟩
+      have hbeq : (fun ct : BitString (mLen + 1) => PMF.pure (ct 0 == b)) =
+          fun ct => PMF.pure (decide (b = ct 0)) :=
+        funext fun ct => congrArg PMF.pure (by cases ct 0 <;> cases b <;> rfl)
+      rw [hbeq]
+      simpa only [Fintype.card_bool, Nat.cast_ofNat] using
+        Probability.PMF.eval_uniformOfFintype_pi_eq_const (ι := Fin (mLen + 1)) (α := Bool) 0 b
     have hinner (H : SaltedECIESDomain Unit G → BitString (mLen + 1)) :
         ProbComp.eval ((saltedECIESRandExp q g (A.online (A.preprocess H))).run
           fun d => pure (H d)) true = 2⁻¹ := by
@@ -266,8 +264,12 @@ public theorem salted_vs_unsalted_ecies_separation :
       (Game.advantage (saltedECIESLRGame 3 (1 : ZMod 3) false A)
         (saltedECIESLRGame 3 (1 : ZMod 3) true A) : ℝ) < 1 / 4) := by
   have hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) ≤ 9 := by simp [ZMod.card]
+  have hg3 : Function.Injective (fun k : ZMod 3 => k • (1 : ZMod 3)) := by
+    have h1 : ∀ z : ZMod 3, z • (1 : ZMod 3) = z := by decide
+    intro x y h
+    simpa only [h1] using h
   have haux {adv : ℝ}
-      (h : adv ≤ 2 * (2048 : ℝ) / ((Fintype.card (BitString 12) : ℝ) * (3 : ℝ) ^ 2) +
+      (h : adv ≤ (2048 : ℝ) / ((Fintype.card (BitString 12) : ℝ) * (3 : ℝ) ^ 2) +
         2 * (1 - Real.exp (-(Real.log 2 * ((9 : ℝ) + 4) * (1 : ℝ) / (2048 : ℝ)))) +
         (2 : ℝ) ^ (-(4 : ℝ))) : adv < 1 / 4 := by
     have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
@@ -283,27 +285,16 @@ public theorem salted_vs_unsalted_ecies_separation :
     advantage_unsaltedECIESTableAdversary_realRand_eq _ hS,
     advantage_unsaltedECIESTableAdversary_lr_eq _ hS⟩, ?_, ?_⟩
   · intro State A hA
-    have hg3 : Function.Injective (fun k : ZMod 3 => k • (1 : ZMod 3)) := by
-      have h1 : ∀ z : ZMod 3, z • (1 : ZMod 3) = z := by decide
-      intro x y h
-      simpa only [h1] using h
-    have h := airom_saltedECIESRealRand_le (1 : ZMod 3) hg3
-      A hA (P := 2048) (by norm_num) (slack := 4) (by norm_num)
+    have h := airom_saltedECIESRealRand_of_cdh_le (1 : ZMod 3) hg3 A hA (P := 2048) (by norm_num)
+      (slack := 4) (by norm_num) (ε := 1) fun _ _ =>
+        NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
     simp only [Nat.cast_ofNat, Nat.cast_zero, mul_zero, zero_mul, add_zero, zero_add, Nat.cast_one]
       at h
-    exact haux (h.trans (by
-      have hpos : (0 : ℝ) ≤ (2048 : ℝ) / ((Fintype.card (BitString 12) : ℝ) * (3 : ℝ) ^ 2) := by
-        positivity
-      have h2eq : 2 * (2048 : ℝ) / ((Fintype.card (BitString 12) : ℝ) * (3 : ℝ) ^ 2) =
-          2 * ((2048 : ℝ) / ((Fintype.card (BitString 12) : ℝ) * (3 : ℝ) ^ 2)) := by ring
-      linarith))
+    exact haux h
   · intro State A hA
-    have hg3 : Function.Injective (fun k : ZMod 3 => k • (1 : ZMod 3)) := by
-      have h1 : ∀ z : ZMod 3, z • (1 : ZMod 3) = z := by decide
-      intro x y h
-      simpa only [h1] using h
-    have h := airom_saltedECIESLR_le (1 : ZMod 3) hg3
-      A hA (P := 2048) (by norm_num) (slack := 4) (by norm_num)
+    have h := airom_saltedECIESLR_of_cdh_le (1 : ZMod 3) hg3 A hA (P := 2048) (by norm_num)
+      (slack := 4) (by norm_num) (ε := 1) fun _ _ =>
+        NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
     simp only [Nat.cast_ofNat, Nat.cast_zero, mul_zero, zero_mul, add_zero, zero_add, Nat.cast_one]
       at h
     exact haux h
@@ -359,7 +350,7 @@ private theorem prob_const_zero_cdh_le {Salt : Type} [Fintype Salt] [Nonempty Sa
   have hsum_a : (17 : ℝ)⁻¹ * ∑ x : ZMod 17, (17 : ℝ)⁻¹ * ∑ r : ZMod 17,
       (if r * x = 0 then (1 : ℝ) else 0) ≤ 2 / 17 := by
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x _ => hsum_x x)
-      (by positivity)).trans ?_
+      (by norm_num)).trans ?_
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod 17))]
     simp only [ite_true]
     have hrest : ∑ x ∈ Finset.univ.erase (0 : ZMod 17), (if x = 0 then (1 : ℝ) else 1 / 17) =
@@ -411,16 +402,26 @@ private theorem prob_eciesToCDH_stage1_query_zero {Salt Req : Type} {mLen : ℕ}
     Pr[(fun w => decide (w = (0 : ZMod 17))) <$>
       (eciesToCDH 1 B (a, pk, u)).run fun d => pure (H d)] = 1 := by
   intro B
-  have h1 : logExec (B (a, pk, none)) [] =
-      OracleComp.query (Sum.inr (a, pk, 0, 0)) >>=
-        fun pad => pure (Sum.inl (mk pad, ()), [(a, pk, 0, 0)]) := by
+  have h1 : (ProbOracleComp.simulateState
+      (OracleComp.traceHandler
+        (ProbOracleComp.query (spec := fun _ : SaltedECIESDomain Salt (ZMod 17) => BitString mLen))
+        (fun d _ => [d])) (B (a, pk, none))).run [] =
+      ProbOracleComp.query (a, pk, 0, 0) >>= fun pad =>
+        pure (Sum.inl (mk pad, ()), [(a, pk, 0, 0)]) := by
     dsimp only [B]
-    exact logExec_query_inr (a, pk, 0, 0) (fun pad => pure (Sum.inl (mk pad, ()))) []
+    rw [simulateState_bind, simulateState_query, StateT.run_bind]
+    simp only [StateT.run, OracleComp.traceHandler_apply, simulateState_pure,
+      List.singleton_append, map_eq_pure_bind, bind_assoc, pure_bind]
+    rfl
+  have hget : ∀ i : Fin 2, ([0] : List (ZMod 17)).getD i.val 0 = 0 := fun ⟨n, _⟩ => by
+    cases n <;> rfl
   unfold eciesToCDH
   dsimp only
   rw [h1]
-  simp [B, run_map, run_bind, run_sample, ProbComp.eval_map,
-    ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_const]
+  simp only [B, simulateState_pure, StateT.run_pure, run_bind, run_query, run_sample, run_pure,
+    pure_bind, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.pure_bind, List.map_cons, List.map_nil, Nat.mul_zero, hget, decide_true, PMF.bind_const,
+    PMF.pure_map, PMF.pure_apply_self, ENNReal.toReal_one]
 
 private theorem injective_smul_one_17 :
     Function.Injective (fun k : ZMod 17 => k • (1 : ZMod 17)) := by
@@ -498,6 +499,36 @@ private example :
     A hA (P := 512) (by norm_num) (slack := 4) (by norm_num) (ε := 2 / 17) fun O σ =>
       prob_const_zero_cdh_le O (eciesToCDH 1 (A.online σ)) fun ⟨a, pk, u⟩ H =>
         prob_eciesToCDH_stage1_query_zero id a pk u H
+  have hlin := Real.add_one_le_exp (-(Real.log 2 * ((4 : ℝ) + 4) * (3 : ℝ) / (512 : ℝ)))
+  have hlog : Real.log 2 ≤ 1 := by
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
+  simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hbd
+  rw [h2pow] at hbd
+  norm_num at hbd hlin ⊢
+  linarith
+
+private example :
+    let A : SaltedECIESAdversary (BitString 8) (ZMod 17) Unit (BitString 2 × BitString 2) 2 4 :=
+      { preprocess := fun _ _ => false
+        online := fun _ c => match c.2.2 with
+          | none => ProbOracleComp.query (c.1, c.2.1, 0, 0) >>=
+              fun pad => pure (Sum.inl ((pad, fun _ => false), ()))
+          | some _ => pure (Sum.inr false) }
+    (Game.advantage (saltedECIESLRGame 17 (1 : ZMod 17) false A)
+      (saltedECIESLRGame 17 (1 : ZMod 17) true A) : ℝ) < 1 := by
+  intro A
+  have hA : A.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ c => by
+    dsimp only [A]
+    cases c.2.2
+    · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
+    · exact .pure _ 1
+  have hbd := airom_saltedECIESLR_of_cdh_le (1 : ZMod 17) injective_smul_one_17
+    A hA (P := 512) (by norm_num) (slack := 4) (by norm_num) (ε := 2 / 17) fun O σ =>
+      prob_const_zero_cdh_le O (eciesToCDH 1 (A.online σ)) fun ⟨a, pk, u⟩ H =>
+        prob_eciesToCDH_stage1_query_zero (fun pad => (pad, fun _ => false)) a pk u H
   have hlin := Real.add_one_le_exp (-(Real.log 2 * ((4 : ℝ) + 4) * (3 : ℝ) / (512 : ℝ)))
   have hlog : Real.log 2 ≤ 1 := by
     linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]

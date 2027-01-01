@@ -9,7 +9,6 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Security
-import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Asymptotic
 import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Separation
 
 /-!
@@ -38,7 +37,7 @@ register_result "airom-salted-ecies-defs" where
     saltedCDHExperiment, and per-experiment query bounds."
 
 register_result "airom-salted-ecies-security" where
-  title := "Concrete BF-ROM and AI-ROM IND-CPA bounds for salted hashed-ElGamal / ECIES"
+  title := "Concrete BF-ROM and AI-ROM IND-CPA reduction bounds for salted hashed-ElGamal / ECIES"
   topic := "cryptography"
   original := true
   sources := []
@@ -46,35 +45,24 @@ register_result "airom-salted-ecies-security" where
     Cslib.Crypto.AIROM.SaltedECIES.bfrom_saltedECIESRealRand_le,
     Cslib.Crypto.AIROM.SaltedECIES.bfrom_saltedECIESLR_le,
     Cslib.Crypto.AIROM.SaltedECIES.airom_saltedECIESRealRand_of_cdh_le,
-    Cslib.Crypto.AIROM.SaltedECIES.airom_saltedECIESRealRand_le,
-    Cslib.Crypto.AIROM.SaltedECIES.airom_saltedECIESLR_le
+    Cslib.Crypto.AIROM.SaltedECIES.airom_saltedECIESLR_of_cdh_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedECIES.isQueryBounded_eciesToCDH
   ]
   review := .recorded
-  scope := "Black-box 2 * T-query CDH reduction eciesToCDH, concrete (P, T)-BF-ROM bounds \
-    P / (|Salt| * q ^ 2) + 2 * T * \
-    Pr[evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T B)] \
-    (running saltedCDHExperiment q g on eciesToCDH T B) \
-    (IND$-CPA) and 2 * that bound (left-vs-right IND-CPA), and concrete (S, T)-AI-ROM lifts \
-    with caller-chosen P >= 1 and 0 < slack, built on CslibFrontier.Crypto.Models.AIROM.Core."
-
-register_result "airom-salted-ecies-asymptotic" where
-  title := "Asymptotic AI-ROM IND-CPA security for salted hashed-ElGamal / ECIES"
-  topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.Crypto.AIROM.SaltedECIES.negligible_airom_saltedECIESRealRand,
-    Cslib.Crypto.AIROM.SaltedECIES.negligible_airom_saltedECIESLR
-  ]
-  review := .recorded
-  scope := "Asymptotic Negligible lifts for single-challenge IND$-CPA and left-vs-right IND-CPA \
-    in the AI-ROM using the polynomial-factor bit-fixing budget family \
-    P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1) via \
-    negligible_iff_eventually_le_inv_pow, so the BF-ROM CDH assumption only quantifies over \
-    polynomially bounded (P, Q)."
+  scope := "Black-box 2 * T-query CDH reduction eciesToCDH (built via simulateState and \
+    traceHandler) and concrete (P, T)-BF-ROM bounds P / (|Salt| * q ^ 2) + 2 * T * \
+    Pr[evalAgainstOracle O.toPMF (saltedECIESExtractCDHExperiment q g T B)] (IND$-CPA) and \
+    P / (|Salt| * q ^ 2) + 4 * T * Pr[...] (left-vs-right IND-CPA, splitting fixed challenge \
+    coordinates before the triangle inequality so P / (|Salt| * q ^ 2) is charged once). Also \
+    provides intermediate (S, T)-AI-ROM reduction steps (airom_saltedECIESRealRand_of_cdh_le, \
+    airom_saltedECIESLR_of_cdh_le) via airom_to_bfrom_distinguish_exp_of_le for caller-chosen \
+    P >= 1 and 0 < slack; these are intermediate reduction steps (not standalone computational \
+    security theorems) whose hcdh hypothesis directly bounds the proof-built extraction game \
+    saltedECIESExtractCDHExperiment q g T (A.online sigma) for computationally unbounded \
+    AIROMAdversary without an adversary efficiency class or reduction efficiency certificate. \
+    Closed T = 1 non-vacuity witnesses (< 1) cover all four bounds in Separation.lean."
 
 register_result "airom-salted-ecies-separation" where
   title := "Unsalted hashed-ElGamal preprocessing break and concrete salted separation"
@@ -94,4 +82,5 @@ register_result "airom-salted-ecies-separation" where
     using S >= |G| * |G| advice bits (no Function.Injective hypothesis), achieving exact \
     advantage 1 / 2 (IND$-CPA) and 1 (IND-CPA), yielding salted_vs_unsalted_ecies_separation at \
     q = 3, G = ZMod 3, g = 1, mLen = 1, S = 9, T = 0, and Salt = BitString 12 (< 1 / 4 in both \
-    games)."
+    games, via airom_saltedECIESRealRand_of_cdh_le and airom_saltedECIESLR_of_cdh_le at \
+    eps = 1)."
