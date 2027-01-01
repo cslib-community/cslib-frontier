@@ -31,18 +31,17 @@ Develops self-dual bases and self-dual normal bases of finite binary extension f
    `Cslib.FieldTheory.OreStickelberger.IsNormalBasisElem`, and explicit Frobenius cyclic shift on
    coordinates (`Cslib.IsSelfDualNormalElem.repr_sq`,
    `Cslib.IsSelfDualNormalElem.repr_pow_two_pow`).
-2. **Lempel-Weinberger characterization theorem** ([LempelWeinberger1988];
+2. **Binary Lempel-Weinberger characterization theorem** ([LempelWeinberger1988];
    [ArnaultPickettVinatier2012], Theorem 1, binary `q = 2` specialization): a finite binary
    field `F` admits a self-dual normal basis over `ZMod 2` if and only if
-   `¬ 4 ∣ Module.finrank (ZMod 2) F` (`Cslib.exists_isSelfDualNormalElem_iff`).
+   `¬ 4 ∣ Module.finrank (ZMod 2) F`, i.e.
+   `(∃ β : F, IsSelfDualNormalElem F β) ↔ ¬ 4 ∣ Module.finrank (ZMod 2) F`
+   (`Cslib.exists_isSelfDualNormalElem_iff`).
    - For odd `k = Module.finrank (ZMod 2) F`, the cyclic-convolution squaring argument constructs a
      symmetric square root of the inverse Gram vector of any normal basis generator.
    - For `k = 2 * m` with `Odd m`, multiplying a self-dual normal generator of `𝔽₄` with one of
      `𝔽_{2^m}` yields a self-dual normal generator of `𝔽_{2^k}` via the Chinese remainder theorem.
    - For `4 ∣ k`, a degree-4 Frobenius sub-sum yields a direct algebraic contradiction.
-
-For explicit closed-form self-dual normal bases on `Cslib.TrinomialField t` (every `t : ℕ`), see
-`CslibFrontier.Foundations.FieldTheory.Finite.TrinomialSelfDualBasis`.
 
 ## Main definitions
 
@@ -73,7 +72,8 @@ For explicit closed-form self-dual normal bases on `Cslib.TrinomialField t` (eve
 * `Cslib.charTwo_deg4_trace_mul_sq`: characteristic-`2` degree-`4` Frobenius-trace identity.
 * `Cslib.exists_isSelfDualNormalElem_of_odd`, `Cslib.exists_isSelfDualNormalElem_of_two_mul_odd`,
   `Cslib.not_exists_isSelfDualNormalElem_of_four_dvd`, `Cslib.exists_isSelfDualNormalElem_iff`:
-  full Lempel-Weinberger characterization (`∃ β, IsSelfDualNormalElem F β ↔ ¬ 4 ∣ finrank`).
+  full binary Lempel-Weinberger characterization
+  (`(∃ β, IsSelfDualNormalElem F β) ↔ ¬ 4 ∣ finrank`).
 
 ## References
 

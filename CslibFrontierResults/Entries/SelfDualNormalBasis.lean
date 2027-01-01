@@ -9,17 +9,13 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.FieldTheory.Finite.SelfDualNormalBasis
-import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialSelfDualBasis
 
 /-!
-# Collected results: binary self-dual normal bases and explicit trinomial generators
+# Collected results: binary self-dual normal bases
 
-Registers:
-1. The binary (`q = 2`) specialization of Lempel and Weinberger's characterization of finite fields
-   admitting a self-dual (self-complementary) normal basis ([ArnaultPickettVinatier2012],
-   Theorem 1; originally [LempelWeinberger1988]).
-2. The independent explicit closed-form self-dual normal basis construction for
-   `Cslib.TrinomialField t` (`original := true`, `sources := []`).
+Registers the binary (`q = 2`) specialization of Lempel and Weinberger's characterization of finite
+fields admitting a self-dual (self-complementary) normal basis ([ArnaultPickettVinatier2012],
+Theorem 1; originally [LempelWeinberger1988]).
 
 ## References
 
@@ -68,27 +64,3 @@ register_result "lempel-weinberger-binary-self-dual-normal-basis" where
     trace-orthonormality Tr(β^(2^i) * β^(2^j)) = δ_{i,j} on Fin (Module.finrank (ZMod 2) F), \
     ruling out infinite-dimensional extensions. Historical credit: LempelWeinberger1988 \
     (paywalled SIAM PDF; SIAM abstract verified)."
-
-register_result "trinomial-field-explicit-self-dual-normal-basis" where
-  title := "Explicit closed-form self-dual normal basis for binary cyclotomic trinomial fields"
-  topic := "coding theory"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.TrinomialField.isSelfDualNormalElem_selfDualNormalGen,
-    Cslib.TrinomialField.isSelfDualBasis_selfDualNormalBasis,
-    Cslib.TrinomialField.val_equivFin_selfDualNormalGen
-  ]
-  corollaries := [
-    Cslib.TrinomialField.selfDualNormalGenCode_lt
-  ]
-  review := .recorded
-  reviewNote := "Independent library-original construction (original := true, sources := []); no \
-    specific numbered theorem endpoint in ArnaultPickettVinatier2012 or LempelWeinberger1988 is \
-    claimed. Awaiting separate-context non-author review (not human review)."
-  scope := "Explicit closed-form self-dual normal generator selfDualNormalGen t = α^(3^t) + \
-    ∑ s < t, (α^(3^t - 3^s) + α^(3^t + 3^s)) for every binary cyclotomic trinomial field \
-    TrinomialField t = AdjoinRoot (X^(2*3^t) + X^(3^t) + 1) of degree 2 * 3^t over ZMod 2, \
-    together with its sparse (2*t + 1)-bit power-basis coordinate code selfDualNormalGenCode t \
-    under equivFin t. Independent construction with no claimed endpoint in \
-    ArnaultPickettVinatier2012 or LempelWeinberger1988."
