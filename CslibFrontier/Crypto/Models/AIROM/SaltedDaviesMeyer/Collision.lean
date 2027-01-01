@@ -268,9 +268,10 @@ theorem airom_saltedDMFixedIVCollision_le_two [Fintype Salt] [Nonempty Salt] [De
 
 /-! ### Length-Strengthened Iterated Merkle-Damgard Collision Variant -/
 
-/-- Length-strengthened Merkle-Damgard collision experiment over `dmCompress`: given an injective
-length block encoding `pad : Nat -> Msg`, accept distinct block lists of length at most `L` whose
-padded hashes `dmIter H a iv (ms ++ [pad ms.length])` agree. -/
+/-- Length-strengthened Merkle-Damgard collision experiment over `dmCompress`: given a length
+block encoding `pad : Nat -> Msg` (intended to be injective on lengths `<= L`), accept distinct
+block lists of length at most `L` whose padded hashes `dmIter H a iv (ms ++ [pad ms.length])`
+agree. -/
 @[expose] noncomputable def saltedDMMDCollisionExp [Fintype Salt] [Nonempty Salt] [DecidableEq Msg]
     (iv : BitString n) (L : ℕ) (pad : ℕ → Msg)
     (B : Salt → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
@@ -439,11 +440,11 @@ private theorem extractEqAux_isSome [DecidableEq Msg]
         rw [ite_eq_right hpair]
         exact ih _ _ r₂ (by simpa using hlen) hdiff' hcol
 
-private noncomputable def extractMDM [DecidableEq Msg] [Nonempty Msg] (iv : BitString n)
+private noncomputable def extractMDM [DecidableEq Msg] (iv : BitString n)
     (pad : ℕ → Msg) (a : Salt) (ms₁ ms₂ : List Msg) :
     ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
       ((BitString n × Msg) × (BitString n × Msg)) :=
-  let m₀ : Msg := Classical.arbitrary Msg
+  let m₀ : Msg := pad 0
   if ms₁.length = ms₂.length then
     (fun o => o.getD ((iv, m₀), (iv, m₀))) <$>
       extractEqAuxM a iv iv (ms₁ ++ [pad ms₁.length]) (ms₂ ++ [pad ms₂.length]) none
@@ -452,10 +453,10 @@ private noncomputable def extractMDM [DecidableEq Msg] [Nonempty Msg] (iv : BitS
     let h₂ ← dmIterM a iv ms₂
     return ((h₁, pad ms₁.length), (h₂, pad ms₂.length))
 
-private theorem prob_md_col_step_le [DecidableEq Msg] [Nonempty Msg] {L : ℕ}
-    (iv : BitString n) {pad : ℕ → Msg} (hpad : Function.Injective pad)
+private theorem prob_md_col_step_le [DecidableEq Msg] {L : ℕ}
+    (iv : BitString n) {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
     (H : Salt × Msg × BitString n → BitString n) (a : Salt) (p : List Msg × List Msg) :
-    let m₀ : Msg := Classical.arbitrary Msg
+    let m₀ : Msg := pad 0
     ProbComp.eval ((if p.1 ≠ p.2 ∧ p.1.length ≤ L ∧ p.2.length ≤ L then
         dmIterM a iv (p.1 ++ [pad p.1.length]) >>= fun r₁ =>
           dmIterM a iv (p.2 ++ [pad p.2.length]) >>= fun r₂ => pure (decide (r₁ = r₂))
@@ -490,7 +491,7 @@ private theorem prob_md_col_step_le [DecidableEq Msg] [Nonempty Msg] {L : ℕ}
       · simp [hcol]
     · rw [ite_eq_right hlen]
       have hne : (dmIter H a iv p.1, pad p.1.length) ≠ (dmIter H a iv p.2, pad p.2.length) :=
-        fun heq => hlen (hpad (Prod.mk.inj heq).2)
+        fun heq => hlen (hpad h.2.1 h.2.2 (Prod.mk.inj heq).2)
       simp only [run_bind, run_dmIterM, run_pure, run_query, pure_bind,
         ProbComp.eval_pure, PMF.pure_bind, dmIter_append, dmIter_cons, dmIter_nil, dmCompress,
         hne, ne_eq, not_false_eq_true, true_and, le_rfl]
@@ -501,15 +502,15 @@ private theorem prob_md_col_step_le [DecidableEq Msg] [Nonempty Msg] {L : ℕ}
 distinct padded messages of length at most `L` to a compression collision using at most
 `2 * (L + 1)` extra oracle queries. -/
 theorem bfrom_saltedDMMDCollision_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] [Nonempty Msg] {P T L : ℕ} (iv : BitString n)
-    {pad : ℕ → Msg} (hpad : Function.Injective pad)
+    [Fintype Msg] [DecidableEq Msg] {P T L : ℕ} (iv : BitString n)
+    {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
     (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
     (B : Salt → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
       (List Msg × List Msg))
     (hB : ∀ a, (B a).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedDMMDCollisionExp iv L pad) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 2 * (L + 1) + 1 : ℝ) ^ 2) / (2 : ℝ) ^ n := by
-  let m₀ : Msg := Classical.arbitrary Msg
+  let m₀ : Msg := pad 0
   let B' : Salt → ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n)
       ((BitString n × Msg) × (BitString n × Msg)) := fun a => do
     let p ← B a
@@ -544,8 +545,8 @@ theorem bfrom_saltedDMMDCollision_le [Fintype Salt] [Nonempty Salt] [DecidableEq
 
 /-- **AI-ROM Length-Strengthened Merkle-Damgard Collision Bound.** -/
 theorem airom_saltedDMMDCollision_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] [Nonempty Msg] {S T L P : ℕ} (iv : BitString n)
-    {pad : ℕ → Msg} (hpad : Function.Injective pad)
+    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n)
+    {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
     (A : AIROMAdversary (Salt × Msg × BitString n) (BitString n) S Salt
       (List Msg × List Msg))
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
@@ -563,8 +564,8 @@ theorem airom_saltedDMMDCollision_le [Fintype Salt] [Nonempty Salt] [DecidableEq
 /-- **AI-ROM Length-Strengthened Merkle-Damgard Collision Bound
 (`(S + slack) * (T + 2 * (L + 1)) <= P`).** -/
 theorem airom_saltedDMMDCollision_le_two [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] [Nonempty Msg] {S T L P : ℕ} (iv : BitString n)
-    {pad : ℕ → Msg} (hpad : Function.Injective pad)
+    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n)
+    {pad : ℕ → Msg} (hpad : Set.InjOn pad (Set.Iic L))
     (A : AIROMAdversary (Salt × Msg × BitString n) (BitString n) S Salt
       (List Msg × List Msg))
     (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack)

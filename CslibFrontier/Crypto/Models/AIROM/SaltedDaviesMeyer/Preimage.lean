@@ -442,23 +442,23 @@ private theorem dmIter_split_last (H : Salt × Msg × BitString n → BitString 
   simp [dmIter_append, dmIter_cons]
 
 private theorem prob_saltedDMMDPreimage_zero [Fintype Salt] [Nonempty Salt]
-    (iv : BitString n)
+    (iv : BitString n) (L : ℕ) (hfalse : ∀ ms : List Msg, ¬ (1 ≤ ms.length ∧ ms.length ≤ L))
     (B : Salt × BitString n →
       ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (List Msg))
     (H : Salt × Msg × BitString n → BitString n) :
-    Pr[(saltedDMMDPreimageExp iv 0 B).run fun q => pure (H q)] = 0 := by
+    Pr[(saltedDMMDPreimageExp iv L B).run fun q => pure (H q)] = 0 := by
   have hbody (a : Salt) (y : BitString n) :
       Pr[(B (a, y) >>= fun ms =>
-        if 1 ≤ ms.length ∧ ms.length ≤ 0 then
+        if 1 ≤ ms.length ∧ ms.length ≤ L then
           dmIterM a iv ms >>= fun h => pure (decide (h = y))
         else pure false).run fun q => pure (H q)] = 0 := by
     rw [run_bind]
     have heq : (ProbComp.eval ((B (a, y)).run fun q => pure (H q))).bind
-        (fun ms => ProbComp.eval ((if 1 ≤ ms.length ∧ ms.length ≤ 0 then
+        (fun ms => ProbComp.eval ((if 1 ≤ ms.length ∧ ms.length ≤ L then
           dmIterM a iv ms >>= fun h => pure (decide (h = y))
         else pure false).run fun q => pure (H q))) = PMF.pure false :=
       (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun ms _ => by
-        rw [ite_eq_right (by omega)]
+        rw [ite_eq_right (hfalse ms)]
         simp [run_pure, ProbComp.eval_pure]).trans (PMF.bind_const _ _)
     simpa [ProbComp.eval_bind] using congrArg (fun p : PMF Bool => (p true).toReal) heq
   unfold saltedDMMDPreimageExp
@@ -470,20 +470,26 @@ private theorem prob_saltedDMMDPreimage_zero [Fintype Salt] [Nonempty Salt]
 /-- **BF-ROM Iterated Merkle-Damgard Preimage Bound.** Reduces any `1 <= ms.length <= L` preimage
 to a compression preimage of the final block step in at most `L - 1` extra queries. -/
 theorem bfrom_saltedDMMDPreimage_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] [Nonempty Msg] {P T L : ℕ} (iv : BitString n)
+    [Fintype Msg] [DecidableEq Msg] {P T L : ℕ} (iv : BitString n)
     (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
     (B : Salt × BitString n →
       ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (List Msg))
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedDMMDPreimageExp iv L) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ n) + ((T + L : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-  by_cases hL : L = 0
-  · subst hL
+  by_cases htriv : L = 0 ∨ IsEmpty Msg
+  · have hfalse : ∀ ms : List Msg, ¬ (1 ≤ ms.length ∧ ms.length ≤ L) := fun ms h => by
+      rcases htriv with rfl | hE
+      · omega
+      · cases ms with
+        | nil => simp at h
+        | cons m _ => exact hE.false m
     rw [Game.coe_succProbability, bfromGame_eq, evalAgainstOracle,
       Probability.PMF.bind_apply_toReal]
-    simp_rw [prob_saltedDMMDPreimage_zero iv B, mul_zero, Finset.sum_const_zero]
+    simp_rw [prob_saltedDMMDPreimage_zero iv L hfalse B, mul_zero, Finset.sum_const_zero]
     positivity
-  let m₀ : Msg := Classical.arbitrary Msg
+  have hL : L ≠ 0 := fun h => htriv (Or.inl h)
+  obtain ⟨m₀⟩ := not_isEmpty_iff.mp fun h => htriv (Or.inr h)
   let B' : Salt × BitString n →
       ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (BitString n × Msg) :=
     fun c => do
@@ -527,7 +533,7 @@ theorem bfrom_saltedDMMDPreimage_le [Fintype Salt] [Nonempty Salt] [DecidableEq 
 
 /-- **AI-ROM Iterated Merkle-Damgard Preimage Bound.** -/
 theorem airom_saltedDMMDPreimage_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] [Nonempty Msg] {S T L P : ℕ} (iv : BitString n)
+    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n)
     (A : AIROMAdversary (Salt × Msg × BitString n) (BitString n) S
       (Salt × BitString n) (List Msg))
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
@@ -544,7 +550,7 @@ theorem airom_saltedDMMDPreimage_le [Fintype Salt] [Nonempty Salt] [DecidableEq 
 
 /-- **AI-ROM Iterated Merkle-Damgard Preimage Bound (`(S + slack) * (T + L) <= P`).** -/
 theorem airom_saltedDMMDPreimage_le_two [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype Msg] [DecidableEq Msg] [Nonempty Msg] {S T L P : ℕ} (iv : BitString n)
+    [Fintype Msg] [DecidableEq Msg] {S T L P : ℕ} (iv : BitString n)
     (A : AIROMAdversary (Salt × Msg × BitString n) (BitString n) S
       (Salt × BitString n) (List Msg))
     (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack)
