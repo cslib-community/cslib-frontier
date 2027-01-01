@@ -169,7 +169,16 @@ private theorem one_sub_le_advantage_directSplit_add_guess {Query Value S0 S1 Ms
         (guessROEnv q (party0OutMode P q)) κ z).eval)
       (B := advantage P.toProtocol (fro 2 sample).toProtocol (dummyAdversary 2 _ _) S ∅
         (guessROEnv q (party0OutMode P q)) κ z) le_rfl
-    exact (splitAgreeProb_le_succProbability_exec_real_guessROEnv P q κ z).trans <|
+    have hmode : splitAgreeProb P κ [] [] (q κ) ≤
+        Game.succProbability
+          (exec P.toProtocol (dummyAdversary 2 _ _) ∅
+            (guessROEnv q (party0OutMode P q)) κ z).eval := by
+      rw [splitAgreeProb, splitAgreeGame]
+      exact succProbability_optionAgree_le_of_forall_le (party0Out P κ [] (q κ))
+        (party1Out P κ [] [] (q κ)) _ fun v =>
+        (succProbability_party0Out_eq_some_le_mode P q κ v).trans_eq <|
+          congrArg Game.succProbability (eval_exec_real_guessROEnv P q _ κ z).symm
+    exact hmode.trans <|
       htri.trans (add_le_add
         (succProbability_exec_fro_guessROEnv_le sample q (party0OutMode P q) S κ z hpMax) le_rfl)
   refine tsub_le_iff_right.mpr ?_

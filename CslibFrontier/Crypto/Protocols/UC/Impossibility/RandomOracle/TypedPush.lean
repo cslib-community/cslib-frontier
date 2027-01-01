@@ -213,7 +213,11 @@ private theorem one_sub_le_advantage_typedPush_directSplit_add_guess [BEq Query]
           (isExtQueryBounded_guessROEnv (Msg := Msg) q (party0OutMode P q) κ z)
           (Machine.isExtQueryBounded_id _) ((ucPullBridgeFuel_mono (by omega) le_rfl).trans hfR),
       ucGame]
-    exact splitAgreeProb_le_succProbability_exec_real_guessROEnv P q κ z
+    rw [splitAgreeProb, splitAgreeGame]
+    exact succProbability_optionAgree_le_of_forall_le (party0Out P κ [] (q κ))
+      (party1Out P κ [] [] (q κ)) _ fun v =>
+      (succProbability_party0Out_eq_some_le_mode P q κ v).trans_eq <|
+        congrArg Game.succProbability (eval_exec_real_guessROEnv P q _ κ z).symm
   have hguessId : Game.succProbability gGI ≤ pMax := by
     refine (Game.succProbability_mono ?_).trans
       (succProbability_exec_fro_guessROEnv_le sample q (party0OutMode P q) S κ z hpMax)

@@ -37,9 +37,12 @@ the exact complementarity identity between `splitAgreeProb` and `splitDisagreePr
   for `predictROEnv` matching `splitAgreeGame P`.
 * `Cslib.Crypto.Protocols.UC.RO.eval_exec_real_directSplitROEnv`: exact real-world distribution
   law for `directSplitROEnv` matching `splitDisagreeGame P kappa [] [] (q kappa)`.
-* `Cslib.Crypto.Protocols.UC.RO.splitAgreeProb_le_succProbability_exec_real_guessROEnv`: lower
-  bound `splitAgreeProb P kappa [] [] (q kappa) <= succProb(exec real (guessROEnv q
-  (party0OutMode P q)))`.
+* `Cslib.Crypto.Protocols.UC.RO.eval_exec_real_guessROEnv`: exact real-world distribution law
+  for `guessROEnv` matching the single-value event of `party0Out P kappa [] (q kappa)`.
+* `Cslib.Crypto.Protocols.UC.RO.succProbability_party0Out_eq_some_le_mode`: `ℝ≥0` optimality spec
+  for `party0OutMode`.
+* `Cslib.Crypto.Protocols.UC.RO.succProbability_optionAgree_le_of_forall_le`: general `Option`
+  independent-draw agreement bound from a uniform upper bound on single-value point masses.
 * `Cslib.Crypto.Protocols.UC.RO.splitAgreeProb_add_splitDisagreeProb`: exact identity
   `splitAgreeProb + splitDisagreeProb = 1`.
 -/
@@ -261,7 +264,9 @@ public noncomputable def party0OutMode {Query Value S0 S1 Msg : Type}
     (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query) (κ : ℕ) : Option Value :=
   Classical.choose (exists_option_mode (party0Out P κ [] (q κ)).eval)
 
-private theorem eval_exec_real_guessROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
+/-- Exact real-world execution law of the 1-query zero-coin `guessROEnv` against `P.toProtocol` and
+`dummyAdversary` at `C = empty`. -/
+public theorem eval_exec_real_guessROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
     (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query)
     (guess : ℕ → Option Value) (κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (guessROEnv q guess) κ z).eval =
@@ -281,23 +286,22 @@ private theorem eval_exec_real_guessROEnv {Query Value S0 S1 Msg : Type} [Decida
   simp only [↓reduceIte, PMF.map_bind, Machine.runFrom_pure, Machine.closeEval_pure,
     PMF.pure_map]
 
-/-- Lower bound on the real-world acceptance probability of `guessROEnv q (party0OutMode P q)`:
-always at least `splitAgreeProb P kappa [] [] (q kappa)`. -/
-public theorem splitAgreeProb_le_succProbability_exec_real_guessROEnv
+/-- `party0OutMode P q kappa` maximizes the `ℝ≥0` probability that `party0Out P kappa [] (q kappa)`
+outputs `some v` over all `v : Value`. -/
+public theorem succProbability_party0Out_eq_some_le_mode
     {Query Value S0 S1 Msg : Type} [DecidableEq Value]
-    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query)
-    (κ : ℕ) (z : List Bool) :
-    splitAgreeProb P κ [] [] (q κ) ≤
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query) (κ : ℕ) (v : Value) :
+    Game.succProbability
+        ((party0Out P κ [] (q κ)).eval.map fun v0? => decide (v0? = some v)) ≤
       Game.succProbability
-        (exec P.toProtocol (dummyAdversary 2 _ _) ∅
-          (guessROEnv q (party0OutMode P q)) κ z).eval := by
+        ((party0Out P κ [] (q κ)).eval.map fun v0? =>
+          decide ((party0OutMode P q κ).isSome ∧ v0? = party0OutMode P q κ)) := by
   have hmode := Classical.choose_spec (exists_option_mode (party0Out P κ [] (q κ)).eval)
-  have hrhs : (exec P.toProtocol (dummyAdversary 2 _ _) ∅
-      (guessROEnv q (party0OutMode P q)) κ z).eval true =
+  have hrhs : ((party0Out P κ [] (q κ)).eval.map fun v0? =>
+        decide ((party0OutMode P q κ).isSome ∧ v0? = party0OutMode P q κ)) true =
       match party0OutMode P q κ with
       | none => 0
       | some vStar => (party0Out P κ [] (q κ)).eval (some vStar) := by
-    rw [eval_exec_real_guessROEnv]
     cases hm : party0OutMode P q κ with
     | none =>
       simp only [Option.isSome_none, Bool.false_eq_true, false_and, decide_false,
@@ -305,14 +309,31 @@ public theorem splitAgreeProb_le_succProbability_exec_real_guessROEnv
     | some vStar =>
       exact Probability.PMF.map_apply_eq_of_unique _ (a₀ := some vStar)
         (by simp) (fun _ _ h => (of_decide_eq_true h).2)
-  rw [splitAgreeProb, splitAgreeGame]
+  rw [Game.succProbability, Game.succProbability, hrhs,
+    Probability.PMF.map_apply_eq_of_unique _ (a₀ := some v) (by simp)
+      (fun _ _ h => of_decide_eq_true h)]
+  exact ENNReal.toNNReal_mono (by
+    cases party0OutMode P q κ with
+    | none => exact ENNReal.zero_ne_top
+    | some vStar => exact PMF.apply_ne_top _ _) (hmode v)
+
+/-- Any game `g` whose success probability dominates every single-value output probability of `mu`
+has success probability at least the probability that independent draws from `mu` and `nu` agree on
+some `some v`. -/
+public theorem succProbability_optionAgree_le_of_forall_le
+    {Value : Type} [DecidableEq Value] (μ ν : ProbComp (Option Value)) (g : Game)
+    (h : ∀ v : Value,
+      Game.succProbability (μ.eval.map fun v0? => decide (v0? = some v)) ≤
+        Game.succProbability g) :
+    Game.succProbability (ProbComp.eval do
+      let v0? ← μ
+      let v1? ← ν
+      pure (decide (v0?.isSome ∧ v0? = v1?))) ≤ Game.succProbability g := by
   have hswap : (ProbComp.eval do
-      let v0? ← party0Out P κ [] (q κ)
-      let v1? ← party1Out P κ [] [] (q κ)
+      let v0? ← μ
+      let v1? ← ν
       pure (decide (v0?.isSome ∧ v0? = v1?))) =
-      (party1Out P κ [] [] (q κ)).eval.bind fun v1? =>
-        (party0Out P κ [] (q κ)).eval.map fun v0? =>
-          decide (v0?.isSome ∧ v0? = v1?) := by
+      ν.eval.bind fun v1? => μ.eval.map fun v0? => decide (v0?.isSome ∧ v0? = v1?) := by
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def]
     exact PMF.bind_comm _ _ _
   rw [hswap]
@@ -323,13 +344,10 @@ public theorem splitAgreeProb_le_succProbability_exec_real_guessROEnv
       rintro (_ | _) <;> rfl
     simp [hfalse, PMF.map, Function.comp_def, PMF.bind_const, Game.succProbability]
   | some v =>
-    rw [Game.succProbability, Game.succProbability, hrhs,
-      Probability.PMF.map_apply_eq_of_unique _ (a₀ := some v) (by simp)
-        (fun _ _ h => (of_decide_eq_true h).2)]
-    exact ENNReal.toNNReal_mono (by
-      cases party0OutMode P q κ with
-      | none => exact ENNReal.zero_ne_top
-      | some vStar => exact PMF.apply_ne_top _ _) (hmode v)
+    have heq : (fun v0? : Option Value => decide (v0?.isSome ∧ v0? = some v)) =
+        fun v0? => decide (v0? = some v) := funext fun v0? => by cases v0? <;> simp
+    rw [heq]
+    exact h v
 
 /-- Exact complementarity of `splitAgreeProb` and `splitDisagreeProb`. -/
 public theorem splitAgreeProb_add_splitDisagreeProb {Query Value S0 S1 Msg : Type}
