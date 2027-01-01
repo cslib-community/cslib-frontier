@@ -1319,7 +1319,7 @@ accepts with exact probability `1 / q`. -/
 theorem succProbability_gaDDHRandom_zmodGADDHAttacker (q : zmodTranslationFamily.Desc) (n : ℕ) :
     Game.succProbability
       (ProbComp.eval ((zmodTranslationFamily.space q).gaDDHRandomExperiment
-        (zmodGADDHAttacker n q))) = (Pos.val q : ℝ≥0)⁻¹ := by
+        (zmodGADDHAttacker n q))) = ((Pos.val q : ℕ) : ℝ≥0)⁻¹ := by
   have : NeZero (Pos.val q) := ⟨q.ne_zero⟩
   rw [(zmodTranslationFamily.space q).eval_gaDDHRandomExperiment]
   have hcard : Fintype.card (zmodTranslationFamily.Group q) = Pos.val q := ZMod.card _
@@ -1328,7 +1328,7 @@ theorem succProbability_gaDDHRandom_zmodGADDHAttacker (q : zmodTranslationFamily
         PMF.pure (decide (zmodTranslationFamily.act q c (zmodTranslationFamily.base q) =
           zmodTranslationFamily.act q (zmodTranslationFamily.act q a (zmodTranslationFamily.base q))
             (zmodTranslationFamily.act q b (zmodTranslationFamily.base q))))) true =
-      (Pos.val q : ℝ≥0∞)⁻¹ := by
+      ((Pos.val q : ℕ) : ℝ≥0∞)⁻¹ := by
     have hact : ∀ c : zmodTranslationFamily.Group q,
         (zmodTranslationFamily.act q c (zmodTranslationFamily.base q) =
           zmodTranslationFamily.act q (zmodTranslationFamily.act q a (zmodTranslationFamily.base q))
@@ -1345,7 +1345,7 @@ theorem succProbability_gaDDHRandom_zmodGADDHAttacker (q : zmodTranslationFamily
             zmodTranslationFamily.act q
               (zmodTranslationFamily.act q a (zmodTranslationFamily.base q))
               (zmodTranslationFamily.act q b (zmodTranslationFamily.base q))))) true =
-      (Pos.val q : ℝ≥0∞)⁻¹ := by
+      ((Pos.val q : ℕ) : ℝ≥0∞)⁻¹ := by
     rw [PMF.bind_apply]
     simp_rw [hinner]
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -1358,8 +1358,8 @@ theorem succProbability_gaDDHRandom_zmodGADDHAttacker (q : zmodTranslationFamily
 theorem advantage_gaDDH_zmodGADDHAttacker_const (q : zmodTranslationFamily.Desc) (n : ℕ) :
     Game.advantage (zmodTranslationFamily.gaDDHRealGame (fun _ => PMF.pure q) zmodGADDHAttacker n)
       (zmodTranslationFamily.gaDDHRandomGame (fun _ => PMF.pure q) zmodGADDHAttacker n) =
-      1 - (Pos.val q : ℝ≥0)⁻¹ := by
-  have hle : (Pos.val q : ℝ≥0)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast q.pos)
+      1 - ((Pos.val q : ℕ) : ℝ≥0)⁻¹ := by
+  have hle : ((Pos.val q : ℕ) : ℝ≥0)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast q.pos)
   simp only [Game.advantage, gaDDHRealGame_zmodGADDHAttacker, GroupActionFamily.gaDDHRandomGame,
     Game.withSetup, rhl_inline, succProbability_gaDDHRandom_zmodGADDHAttacker,
     Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one, NNReal.nnDist_eq,

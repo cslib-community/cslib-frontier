@@ -657,7 +657,7 @@ theorem advantage_zmodCSIDHEavesdropper_const (q : zmodTranslationFamily.Desc) (
         zmodCSIDHEavesdropper n)
       ((zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q)).idealGame
         (fun _ => zmodTranslationFamily.csidhIdealKey) zmodCSIDHEavesdropper n) =
-      1 - (Pos.val q : ℝ≥0)⁻¹ := by
+      1 - ((Pos.val q : ℕ) : ℝ≥0)⁻¹ := by
   rw [zmodTranslationFamily.realGame_csidhKeyExchange,
     zmodTranslationFamily.idealGame_csidhKeyExchange]
   exact advantage_gaDDH_zmodGADDHAttacker_const q n
