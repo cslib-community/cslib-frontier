@@ -420,29 +420,23 @@ distinct declared vertices. A smaller cover can then be padded with unused
 vertices. Above that bound, the at-most question may still be true, but an
 exact-size witness cannot exist.
 
-Try a graph with one isolated declared vertex. Its empty set is already a
-cover. Exact targets zero and one are both possible. A budget of two still
-accepts the empty cover under the usual at-most convention, but Frontier's
-exact-target language rejects it.
+Try a triangle. Taking all three vertices is a cover, so both budget
+three and budget four accept it under the usual at-most convention. Frontier's
+exact-target language accepts three but rejects four: the input declares only
+three distinct vertices.
 
 ```lean
-private def isolatedVertex : Graph := ⟨[7], []⟩
+def budgetTriangle : Graph :=
+  ⟨[0, 1, 2], [(0, 1), (1, 2), (2, 0)]⟩
 
 example :
-    (⟨isolatedVertex, 0⟩ : VertexCoverInstance) ∈ VertexCover ∧
-      (⟨isolatedVertex, 1⟩ : VertexCoverInstance) ∈ VertexCover ∧
-      (⟨isolatedVertex, 2⟩ : VertexCoverInstance) ∉ VertexCover := by
-  constructor
-  · rw [mem_VertexCover_iff_exists_card_le]
-    refine ⟨by simp [isolatedVertex], ∅, by simp, ?_, by simp⟩
-    simp [isolatedVertex, Graph.toSimpleGraph_adj]
-  constructor
-  · rw [mem_VertexCover_iff_exists_card_le]
-    refine ⟨by simp [isolatedVertex], ∅, by simp, ?_, by simp⟩
-    simp [isolatedVertex, Graph.toSimpleGraph_adj]
-  · intro h
-    have hk := (mem_VertexCover_iff_exists_card_le.1 h).1
-    simpa [isolatedVertex] using hk
+    (⟨budgetTriangle, 3⟩ : VertexCoverInstance) ∈ VertexCover ∧
+      (⟨budgetTriangle, 4⟩ : VertexCoverInstance) ∉ VertexCover := by
+  refine ⟨?_, fun h =>
+    absurd (mem_VertexCover_iff_exists_card_le.1 h).1 (by decide)⟩
+  rw [mem_VertexCover_iff]
+  refine ⟨{0, 1, 2}, by decide, fun u hu _ _ _ => Or.inl ?_, rfl⟩
+  simpa [budgetTriangle] using hu
 ```
 
 The direct Lean theorem is
