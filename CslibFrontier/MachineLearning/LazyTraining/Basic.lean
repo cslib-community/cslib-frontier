@@ -17,11 +17,7 @@ import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import CslibFrontier.Foundations.Analysis.ODE.ForwardExistence
 import CslibFrontier.Foundations.Analysis.ODE.HilbertForwardExistence
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Analysis.ODE.Gronwall
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
