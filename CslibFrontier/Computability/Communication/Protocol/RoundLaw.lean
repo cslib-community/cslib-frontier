@@ -91,7 +91,7 @@ private theorem conditionalSnd_roundObservation {U T : Type*} (p : BitTree U T)
 /-- In the current round, the sender samples the word and its continuation (determined by that
 word), then updates only their own seed law. The terminal input is evaluated using the remaining
 seed law; when the output function is constant this is a point mass. -/
-noncomputable def sampleRounds :
+@[expose] noncomputable def sampleRounds :
     ∀ {X Y : Type u} {A B : Type v} {k : ℕ},
       AlternatingProtocol (X × A) (Y × B) Z k →
       PMF A → PMF B → X → Y → PMF (List Bool × Z)

@@ -283,6 +283,20 @@ theorem transcriptLaw_eq (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
     P.transcriptLaw μ = (P.inputLaw μ).map fun (u, v) => (u.1, v.1, P.proto.leaf u v) := by
   rw [transcriptLaw]
 
+/-- The joint law of the bit transcript and final output for one fixed input pair. -/
+@[expose] noncomputable def sentBitsLaw (P : FinitePrivateProtocol X Y Z) (x : X) (y : Y) :
+    PMF (List Bool × Z) :=
+  P.rhoA.bind fun a => P.rhoB.map fun b =>
+    (P.proto.sentBits (x, a) (y, b), P.proto.run (x, a) (y, b))
+
+/-- Numbering the finite seed spaces preserves the joint law of sent bits and output. -/
+theorem sentBitsLaw_ofFinite {A B : Type*} [Finite A] [Finite B]
+    (ρA : PMF A) (ρB : PMF B) (p : Protocol (X × A) (Y × B) Z) (x : X) (y : Y) :
+    (ofFinite ρA ρB p).sentBitsLaw x y =
+      ρA.bind fun a => ρB.map fun b => (p.sentBits (x, a) (y, b), p.run (x, a) (y, b)) := by
+  simp only [sentBitsLaw, ofFinite, PMF.bind_map, PMF.map_comp, Function.comp_def,
+    Protocol.sentBits_comap, Protocol.run_comap, Prod.map_apply, id_eq, Equiv.symm_apply_apply]
+
 /-- Replacing the reached leaf index by the bits sent does not change internal information.
 The finite transcript alphabet is the range of the words on this tree's leaf paths. -/
 theorem internalInfoCost_map_leafWord [Finite X] [Finite Y] (P : FinitePrivateProtocol X Y Z)

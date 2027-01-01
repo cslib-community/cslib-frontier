@@ -83,6 +83,17 @@ theorem sentBits_bob (send : Y → Bool) (p₀ p₁ : Protocol X Y Z) (x : X) (y
   cases h : send y <;> simp only [sentBits, leaf_bob, h, Bool.cond_false, Bool.cond_true,
     leafWord, Fin.append_left, Fin.append_right]
 
+/-- Re-encoding the inputs sends the same bits as applying the input maps before the run. -/
+theorem sentBits_comap {X' Y' : Type*} (p : Protocol X Y Z)
+    (f : X' → X) (g : Y' → Y) (x : X') (y : Y') :
+    (p.comap f g).sentBits x y = p.sentBits (f x) (g y) := by
+  induction p with
+  | output => rfl
+  | alice _ _ _ ih₀ ih₁ =>
+    simp only [Protocol.comap, sentBits_alice, ih₀, ih₁]
+  | bob _ _ _ ih₀ ih₁ =>
+    simp only [Protocol.comap, sentBits_bob, ih₀, ih₁]
+
 /-- Exchanging the players and their inputs leaves the sequence of sent bits unchanged. -/
 theorem sentBits_swap (p : Protocol X Y Z) (x : X) (y : Y) :
     p.swap.sentBits y x = p.sentBits x y := by
