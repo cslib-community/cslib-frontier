@@ -36,7 +36,8 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Sharper time–space lower bounds for nondeterministic linear time** ([#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)): random-access TM `TISP` lower bounds of Fortnow (2000), Lipton–Viglas (1999), and Fortnow–Lipton–van Melkebeek–Viglas (2005) (distinct from sequential `MultiTapeTM` bounds), the exact `√(t·s)` speedup, and the golden-ratio / `2 cos(π/7)` bounds ([#12077](https://github.com/cslib-community/cslib-frontier/issues/12077)).
   Transferring these lower bounds to SAT needs a quasi-linear-size Cook–Levin reduction ([#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)).
 - **Alternating classes** ([#4086](https://github.com/cslib-community/cslib-frontier/issues/4086)): [native deterministic-time deciders use logarithmic accepting-tree space](../CslibFrontier/Computability/Complexity/Classes/Alternation/AcceptingSpace.lean) without constructibility (Chandra–Kozen–Stockmeyer Theorem 3.4, decider case).
-  The full recognizer case and a constructibility-free all-branch bound are not covered. Also open: `NSPACE s ⊆ ATIME (s ^ 2)` without constructibility, bounded-alternation characterizations of PH, and sharp sublinear-space bounds.
+  The full recognizer case and a constructibility-free all-branch bound are not covered. Also open: `NSPACE s ⊆ ATIME (s ^ 2)` without constructibility and sharp sublinear-space bounds.
+  **Milestone completed:** [Positive `SigmaP` and `PiP` levels by native multitape alternation](../CslibFrontier/Computability/Complexity/Classes/Alternation/PolynomialHierarchy.lean). Time and switch bounds hold on every branch; textbook tape-model and fixed-exponent transfers remain open.
 - **Unambiguous space** ([#7185](https://github.com/cslib-community/cslib-frontier/issues/7185)): `NSPACE(s) = USPACE(s)` for every bound `s ≥ log₂ n`, without space-constructibility, for native machines and arbitrary injective input encodings.
   Run the Justesen seed scheduler on configuration graphs of growing radix, for a decider and for its Immerman–Szelepcsényi complement, until one of the two accepts.
   This needs the scheduler's size bounds uniformly in the radix exponent.
@@ -70,7 +71,7 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Heuristic hierarchy and universal distributions** ([#2865](https://github.com/cslib-community/cslib-frontier/issues/2865)): `(BH, U^BH) ∈ Heur_{1/n} P` gives `DistNP ⊆ HeurP`, with the `Avg` analogue (Bogdanov–Trevisan Prop. 21), via a fixed clocked universal program on inputs `(c, z, 1^t)`, since the source's padding can change `BH` membership.
   Also Levin, Li and Vitányi (Bogdanov–Trevisan Thm 16): under `K_n(x) ∝ 2^{-C(x)}` on each length, a decidable `L` with `(L, K) ∈ Heur_{1/n³} P` is in `P`.
 - **Completeness beyond computable ensembles** ([#2865](https://github.com/cslib-community/cslib-frontier/issues/2865)): extend bounded-halting completeness for `DistNP` to samplable distributions (Impagliazzo–Levin, `SampNP`), and bridge the verifier-form bounded halting problem to a nondeterministic machine model.
-  Connect the framework to one-way functions, learning and the metacomplexity track ([#798](https://github.com/cslib-community/cslib-frontier/issues/798)), preserving the distribution and reduction conventions.
+  Connect the framework to one-way functions, learning and the metacomplexity track, preserving the distribution and reduction conventions.
 
 ### Counting and modular classes
 
@@ -88,7 +89,7 @@ Containments, separations, closure properties, complete problems and reductions 
 
 ### Interactive proofs
 
-- **GKR verifier under log-space uniformity** ([#892](https://github.com/cslib-community/cslib-frontier/issues/892)): A strict polynomial-time word machine runs the GKR layer loop with delegated line equations under uniform Boolean wiring. Prove end-to-end completeness and soundness for this implementation, and certify its verifier and honest prover in the source's input-length, depth and size parameters.
+- **GKR verifier under log-space uniformity**: A strict polynomial-time word machine runs the GKR layer loop with delegated line equations under uniform Boolean wiring. Prove end-to-end completeness and soundness for this implementation, and certify its verifier and honest prover in the source's input-length, depth and size parameters.
 - **Arthur–Merlin classes:** the Babai–Moran speedup `AM[2 t(n)] = AM[t(n)]` for polynomially many rounds (patterns that depend on the input length), interactive-machine characterizations of Arthur–Merlin classes, and perfect zero knowledge.
 - **Debate protocols** ([#7579](https://github.com/cslib-community/cslib-frontier/issues/7579)): competing provers with bounded honest strategies, starting from doubly-efficient debate with a stochastic oracle (Brown-Cohen, Irving and Piliouras, arXiv:2311.14125, Section 6).
   The endpoint is the cross-examination protocol for encoded machines, with prover time, verifier time and verifier query bounds, under a Lipschitz hypothesis whose exact form is settled in the issue.
