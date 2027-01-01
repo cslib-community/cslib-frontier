@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.PCSP.Minion
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Reduction
 public import CslibFrontier.Computability.Complexity.Problems.CSP.ExactArity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Replacement
@@ -69,14 +70,23 @@ contravariantly along minion homomorphisms (`PromiseMinorCondition.polyTimeReduc
   `PromiseMinorCondition projMinion N` to `PromiseProblem.ofSet (MinorConditionTriviality N)`.
 * `Cslib.Complexity.PCSP.PromiseMinorCondition.polyTimeReducible_of_minionHom`: contravariant
   identity reduction along any minion homomorphism ([BartoBulinKrokhinOprsal2021], Remark 3.11).
-* `Cslib.Complexity.PCSP.IsPPPower.nonempty_minionHom`,
+* `Cslib.Complexity.PCSP.PPFormula.eval.map_hom`,
+  `Cslib.Complexity.PCSP.IsPPPower.nonempty_minionHom`,
   `Cslib.Complexity.PCSP.PPConstructible.nonempty_minionHom`,
   `Cslib.Complexity.PCSP.exists_ppPower_homRelaxation_freeStruct`,
   `Cslib.Complexity.PCSP.nonempty_minionHom_iff_satisfies_all_bmc`,
+  `Cslib.Complexity.PCSP.nonempty_minionHom_iff_satisfies_all_finite_bmc`,
   `Cslib.Complexity.PCSP.nonempty_minionHom_iff_satisfies_canonicalBMC_freeStruct`,
   `Cslib.Complexity.PCSP.nonempty_minionHom_iff_ppConstructible`: algebraic characterization of
   minion homomorphisms via minor conditions and pp-constructibility
-  ([BartoBulinKrokhinOprsal2021], Lemmas 4.8(2), 4.11, Corollary 4.10, and Theorem 4.12).
+  ([BartoBulinKrokhinOprsal2021], Lemmas 4.8(2), 4.11, Corollary 4.10, and Theorem 4.12). Here
+  `nonempty_minionHom_iff_satisfies_all_bmc` quantifies over arbitrary-size (possibly infinite)
+  `BipartiteMinorCondition`s with no finiteness assumptions on `M₁` or `Rel₂`, whereas
+  `nonempty_minionHom_iff_satisfies_all_finite_bmc` gives the exact [BartoBulinKrokhinOprsal2021]
+  Definition 3.2 / Theorem 4.12 (1) ↔ (2) equivalence over finite bipartite minor conditions
+  (finite `U`, finite `V`, and finite `identities`) under `[Finite Rel₂]` and finiteness of
+  `M₁.ops n` at `n = Nat.card A₂` (equivalently `Finite (M₁.ops (cardPNat A₂))` when `A₂` is
+  nonempty, discharged directly by `Subtype.finite` for `polMinion` of any finite template).
 
 ## References
 
@@ -481,7 +491,7 @@ theorem PromiseMinorCondition_projMinion (N : ℕ) :
 /-- **Promise monotonicity along minion homomorphisms** ([BartoBulinKrokhinOprsal2021], Remark 3.11,
 p. 18): any minion homomorphism `ξ : MinionHom M₁ M₂` strengthens the promise from `PMC_{M₁}(N)` to
 `PMC_{M₂}(N)`, yielding an identity polynomial-time reduction `PMC_{M₂}(N) ≤_p PMC_{M₁}(N)`. -/
-theorem PromiseMinorCondition.polyTimeReducible_of_minionHom {M₁ M₂ : Minion}
+theorem PromiseMinorCondition.polyTimeReducible_of_minionHom {M₁ : Minion} {M₂ : Minion}
     (ξ : MinionHom M₁ M₂) (N : ℕ) :
     PromiseProblem.PolyTimeReducible encEncodedBMC encEncodedBMC
       (PromiseMinorCondition M₂ N) (PromiseMinorCondition M₁ N) :=
@@ -527,6 +537,21 @@ theorem PPFormula.eval_iff {Rel : Type*} {arity : Rel → ℕ} {D : Type*} {k : 
         (∀ p ∈ φ.eqAtoms, Sum.elim a b p.1 = Sum.elim a b p.2) ∧
         ∀ c ∈ φ.relAtoms, (Sum.elim a b ∘ c.args) ∈ A.rel c.rel :=
   Iff.rfl
+
+/-- Relational homomorphisms preserve satisfaction of primitive-positive formulas
+([BartoBulinKrokhinOprsal2021], Definition 2.23, p. 14). -/
+theorem PPFormula.eval.map_hom {Rel : Type*} {arity : Rel → ℕ} {D₁ D₂ : Type*} {k : ℕ}
+    {φ : PPFormula Rel arity k} {A : RelStructure Rel arity D₁} {B : RelStructure Rel arity D₂}
+    {a : Fin k → D₁} (h : φ.eval A a) (f : RelHom A B) :
+    φ.eval B (f ∘ a) := by
+  obtain ⟨b, hbEq, hbRel⟩ := h
+  have hstep : Sum.elim (f ∘ a) (f ∘ b) = f ∘ Sum.elim a b :=
+    funext fun z => by cases z <;> rfl
+  refine ⟨f ∘ b, fun p hp => ?_, fun c hc => ?_⟩
+  · rw [hstep]
+    exact congrArg f (hbEq p hp)
+  · rw [hstep, Function.comp_assoc]
+    exact f.map_rel (hbRel c hc)
 
 private abbrev uncurryFin {α : Type*} {k n : ℕ} (t : Fin k → Fin n → α) : Fin (k * n) → α :=
   fun idx => t (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2
@@ -582,24 +607,21 @@ theorem IsPPPower.nonempty_minionHom {Rel₁ Rel₂ : Type*} {arity₁ : Rel₁ 
       ∀ c ∈ φ.relAtoms, (Sum.elim (uncurryFin (M j)) b ∘ c.args) ∈ T₁.src.rel c.rel :=
     fun j => (PPFormula.eval_iff φ T₁.src _).mp ((hsrc (M j)).mp (hM j))
   choose b hbEq hbRel using hwit
-  rw [htgt, PPFormula.eval_iff]
-  refine ⟨fun q => f.val (fun j => b j q), fun p hp => ?_, fun c hc => ?_⟩
-  · have hstep : ∀ x : Fin (arity₂ R * n) ⊕ Fin φ.numAux,
-        Sum.elim (uncurryFin fun i r => f.val fun j => M j i r)
-          (fun q => f.val fun j => b j q) x =
-        f.val (fun j => Sum.elim (uncurryFin (M j)) (b j) x) := by
-      rintro (i | q) <;> rfl
-    rw [hstep p.1, hstep p.2]
-    exact congrArg f.val (funext fun j => hbEq j p hp)
-  · have hpol := (isPromisePolymorphism_iff.mp f.property) c.rel
-      (fun j => Sum.elim (uncurryFin (M j)) (b j) ∘ c.args) (fun j => hbRel j c hc)
-    have hrow : (Sum.elim (uncurryFin fun i r => f.val fun j => M j i r)
-        (fun q => f.val fun j => b j q) ∘ c.args) =
-        fun i => f.val (fun j => Sum.elim (uncurryFin (M j)) (b j) (c.args i)) := by
-      funext i
-      dsimp only [Function.comp_def]
-      cases c.args i <;> rfl
-    rwa [hrow]
+  have hstep : ∀ j z, Sum.elim (fun idx j => uncurryFin (M j) idx) (fun q j => b j q) z j =
+      Sum.elim (uncurryFin (M j)) (b j) z := fun _ z => by
+    cases z <;> rfl
+  have hpowEval : φ.eval (T₁.src.pow (Fin m)) (fun idx j => uncurryFin (M j) idx) := by
+    refine ⟨fun q j => b j q, fun p hp => funext fun j => ?_, fun c hc => ?_⟩
+    · rw [hstep j p.1, hstep j p.2]
+      exact hbEq j p hp
+    · rw [RelStructure.mem_pow_iff]
+      intro j
+      have hrow : (fun i => ((Sum.elim (fun idx j => uncurryFin (M j) idx)
+          (fun q j => b j q)) ∘ c.args) i j) = (Sum.elim (uncurryFin (M j)) (b j) ∘ c.args) :=
+        funext fun i => hstep j (c.args i)
+      rw [hrow]
+      exact hbRel j c hc
+  exact (htgt _).mpr (hpowEval.map_hom f.property.toRelHom)
 
 /-- Primitive-positive constructibility between PCSP templates with signature types in `Type u`
 and domains in `Type v`: the reflexive transitive closure of homomorphic relaxations and pp-powers
@@ -686,21 +708,7 @@ private noncomputable def ppPowerTemplateOfFormulas {Rel₁ Rel₂ : Type*}
     PCSPTemplate Rel₂ arity₂ (Fin n → A₁) (Fin n → B₁) where
   src := ⟨fun R => {t | (form R).eval T₁.src (uncurryFin t)}⟩
   tgt := ⟨fun R => {t | (form R).eval T₁.tgt (uncurryFin t)}⟩
-  hom := ⟨fun x c => T₁.hom (x c), fun R t ⟨b, hbEq, hbRel⟩ =>
-    ⟨fun q => T₁.hom (b q), fun p hp => by
-        have h1 : ∀ z, Sum.elim (uncurryFin ((fun x c => T₁.hom (x c)) ∘ t))
-            (fun q => T₁.hom (b q)) z = T₁.hom (Sum.elim (uncurryFin t) b z) := by
-          rintro (i | q) <;> rfl
-        rw [h1 p.1, h1 p.2, hbEq p hp],
-      fun c hc => by
-        have hrow : (Sum.elim (uncurryFin ((fun x c => T₁.hom (x c)) ∘ t))
-            (fun q => T₁.hom (b q)) ∘ c.args) =
-            fun i => T₁.hom (Sum.elim (uncurryFin t) b (c.args i)) := by
-          funext i
-          dsimp only [Function.comp_def]
-          cases c.args i <;> rfl
-        rw [hrow]
-        exact T₁.hom.map_rel (hbRel c hc)⟩⟩
+  hom := ⟨fun x c => T₁.hom (x c), fun _ _ ht => ht.map_hom T₁.hom⟩
 
 /-- **Free-structure pp-power realization** ([BartoBulinKrokhinOprsal2021], Lemma 4.11, pp. 26-27):
 for finite source structure `T₁.src` (finite signature `Rel₁`) and finite nonempty `S₂` (with
@@ -776,26 +784,93 @@ theorem exists_ppPower_homRelaxation_freeStruct
     simp only [toF, hfPol i, ↓reduceDIte]
     exact hminor i
 
-/-- **Minion homomorphism iff minor-condition implication** ([BartoBulinKrokhinOprsal2021],
-Theorem 4.12 (1) ↔ (2), p. 27): `M₁` maps to `polMinion T₂` iff `polMinion T₂` satisfies every
-bipartite minor condition satisfied by `M₁`. -/
+private def minionHomOfIsEmpty (M₁ : Minion.{u}) {Rel₂ : Type v} {arity₂ : Rel₂ → ℕ}
+    {A₂ B₂ : Type*} (hA₂ : ¬Nonempty A₂) (T₂ : PCSPTemplate Rel₂ arity₂ A₂ B₂) :
+    MinionHom M₁ (polMinion T₂) where
+  toFun {m} _ :=
+    ⟨fun x => False.elim (hA₂ ⟨x ⟨0, m.pos⟩⟩),
+      isPromisePolymorphism_iff.mpr fun R M hM => by
+        have hrow : (fun i : Fin (arity₂ R) =>
+            (False.elim (hA₂ ⟨M ⟨0, m.pos⟩ i⟩) : B₂)) = T₂.hom ∘ M ⟨0, m.pos⟩ :=
+          funext fun i => False.elim (hA₂ ⟨M ⟨0, m.pos⟩ i⟩)
+        change (fun i : Fin (arity₂ R) =>
+          (False.elim (hA₂ ⟨M ⟨0, m.pos⟩ i⟩) : B₂)) ∈ T₂.tgt.rel R
+        rw [hrow]
+        exact T₂.hom.map_rel (hM ⟨0, m.pos⟩)⟩
+  map_minor {_ n} _ _ := Subtype.ext <| funext fun x => False.elim (hA₂ ⟨x ⟨0, n.pos⟩⟩)
+
+/-- **Minion homomorphism iff arbitrary-size minor-condition implication**
+([BartoBulinKrokhinOprsal2021], Theorem 4.12 (1) ↔ (2), p. 27, generalized to arbitrary-size
+`BipartiteMinorCondition`s without finiteness hypotheses on `M₁` or `Rel₂`): `M₁` maps to
+`polMinion T₂` iff `polMinion T₂` satisfies every (possibly infinite) bipartite minor condition
+satisfied by `M₁`. Unlike [BartoBulinKrokhinOprsal2021] Definition 3.2, `U`, `V`, and
+`mc.identities` are not restricted to be finite here; see
+`nonempty_minionHom_iff_satisfies_all_finite_bmc` for the exact finite-BMC equivalence. -/
 theorem nonempty_minionHom_iff_satisfies_all_bmc
     {M₁ : Minion.{u}} {Rel₂ : Type v} {arity₂ : Rel₂ → ℕ} {A₂ B₂ : Type*}
-    [Finite A₂] [Nonempty A₂] (T₂ : PCSPTemplate Rel₂ arity₂ A₂ B₂) :
+    [Finite A₂] (T₂ : PCSPTemplate Rel₂ arity₂ A₂ B₂) :
     Nonempty (MinionHom M₁ (polMinion T₂)) ↔
       ∀ (U : Type u) (V : Type (max u v)) (mc : BipartiteMinorCondition U V),
         M₁.Satisfies mc → (polMinion T₂).Satisfies mc := by
-  classical
-  let _ : Fintype A₂ := Fintype.ofFinite A₂
   constructor
   · rintro ⟨ξ⟩ _ _ mc hsat
     exact hsat.map ξ
   · intro hall
-    have hsat := hall (M₁.ops (cardPNat A₂)) (CanonicalConstraint (freeStruct M₁ T₂.src))
-      (canonicalBMC T₂.src (freeStruct M₁ T₂.src) (freeStruct_rel_nonempty_imp M₁ T₂.src))
-      (satisfies_canonicalBMC_freeStruct M₁ T₂.src)
-    exact (nonempty_relHom_of_satisfies_canonicalBMC T₂ _ hsat).map
-      (minionHomEquivRelHomFreeStruct M₁ T₂).symm
+    by_cases hA₂ : Nonempty A₂
+    · classical
+      let _ : Fintype A₂ := Fintype.ofFinite A₂
+      have hsat := hall (M₁.ops (cardPNat A₂)) (CanonicalConstraint (freeStruct M₁ T₂.src))
+        (canonicalBMC T₂.src (freeStruct M₁ T₂.src) (freeStruct_rel_nonempty_imp M₁ T₂.src))
+        (satisfies_canonicalBMC_freeStruct M₁ T₂.src)
+      exact (nonempty_relHom_of_satisfies_canonicalBMC T₂ _ hsat).map
+        (minionHomEquivRelHomFreeStruct M₁ T₂).symm
+    · exact ⟨minionHomOfIsEmpty M₁ hA₂ T₂⟩
+
+/-- **Minion homomorphism iff finite minor-condition implication**
+([BartoBulinKrokhinOprsal2021], Definition 3.2 and Theorem 4.12 (1) ↔ (2), pp. 15, 27): when `Rel₂`
+and `A₂` are finite and `M₁.ops n` is finite at `n = Nat.card A₂` (equivalently
+`Finite (M₁.ops (cardPNat A₂))` when `A₂` is nonempty, discharged directly by `Subtype.finite`
+for `polMinion` of any finite template), `M₁` maps to `polMinion T₂` iff `polMinion T₂` satisfies
+every finite bipartite minor condition (`Finite U`, `Finite V`, and `mc.identities.Finite`, which
+also follows automatically from `Finite U` and `Finite V`) satisfied by `M₁`. See
+`nonempty_minionHom_iff_satisfies_all_bmc` for the arbitrary-size generalization dropping
+finiteness on `M₁` and `Rel₂`. -/
+theorem nonempty_minionHom_iff_satisfies_all_finite_bmc
+    {M₁ : Minion.{u}} {Rel₂ : Type v} {arity₂ : Rel₂ → ℕ} {A₂ B₂ : Type*}
+    [Finite Rel₂] [Finite A₂] (T₂ : PCSPTemplate Rel₂ arity₂ A₂ B₂)
+    (hM₁ : ∀ n : ℕ+, (n : ℕ) = Nat.card A₂ → Finite (M₁.ops n)) :
+    Nonempty (MinionHom M₁ (polMinion T₂)) ↔
+      ∀ (U : Type u) (V : Type (max u v)) [Finite U] [Finite V]
+        (mc : BipartiteMinorCondition U V),
+        mc.identities.Finite → M₁.Satisfies mc → (polMinion T₂).Satisfies mc := by
+  constructor
+  · rintro ⟨ξ⟩ _ _ _ _ _ _ hsat
+    exact hsat.map ξ
+  · intro hall
+    by_cases hA₂ : Nonempty A₂
+    · classical
+      let _ : Fintype A₂ := Fintype.ofFinite A₂
+      have : Finite (M₁.ops (cardPNat A₂)) :=
+        hM₁ (cardPNat A₂) (Nat.card_eq_fintype_card.symm)
+      have : Finite (CanonicalConstraint (freeStruct M₁ T₂.src)) :=
+        Finite.of_injective
+          (f := fun c => (⟨c.rel, c.tuple⟩ : Σ R : Rel₂, Fin (arity₂ R) → M₁.ops (cardPNat A₂)))
+          fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by
+            cases h
+            rfl
+      let mc := canonicalBMC T₂.src (freeStruct M₁ T₂.src) (freeStruct_rel_nonempty_imp M₁ T₂.src)
+      have : Finite (MinorIdentity mc.arityU mc.arityV) :=
+        Finite.of_injective
+          (f := fun e => (⟨e.lhs, e.rhs, e.map⟩ :
+            Σ u, Σ v, Fin (mc.arityV v) → Fin (mc.arityU u)))
+          fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by
+            cases h
+            rfl
+      have hsat := hall (M₁.ops (cardPNat A₂)) (CanonicalConstraint (freeStruct M₁ T₂.src))
+        mc (Set.toFinite _) (satisfies_canonicalBMC_freeStruct M₁ T₂.src)
+      exact (nonempty_relHom_of_satisfies_canonicalBMC T₂ _ hsat).map
+        (minionHomEquivRelHomFreeStruct M₁ T₂).symm
+    · exact ⟨minionHomOfIsEmpty M₁ hA₂ T₂⟩
 
 /-- **Minion homomorphism iff canonical free-structure minor condition**
 ([BartoBulinKrokhinOprsal2021], Theorem 4.12 (1) ↔ (3), p. 27): `M₁` maps to `polMinion T₂` iff
@@ -921,5 +996,28 @@ private example :
   have hpow : IsPPPower oneInThreeVsNAE T₁ :=
     isPPPower_iff.mpr fun () => ⟨φ, hrel oneInThreeVsNAE.src, hrel oneInThreeVsNAE.tgt⟩
   exact ⟨hpow, PPConstructible.ppPower (.refl _) hpow, hpow.nonempty_minionHom⟩
+
+-- Boundary check: empty source domain `Empty` (with a nonempty nullary relation) on both
+-- `nonempty_minionHom_iff_satisfies_all_bmc` and `nonempty_minionHom_iff_satisfies_all_finite_bmc`,
+-- and finite-BMC transfer on `oneInThreeVsNAE`.
+private example (M₁ : Minion.{0}) :
+    let T₀ : PCSPTemplate Unit (fun _ => 0) Empty Bool :=
+      { src := ⟨fun () => Set.univ⟩
+        tgt := ⟨fun () => Set.univ⟩
+        hom := ⟨Empty.elim, fun () _ _ => trivial⟩ }
+    Nonempty (MinionHom M₁ (polMinion T₀)) ∧
+      (∀ (U V : Type) [Finite U] [Finite V] (mc : BipartiteMinorCondition U V),
+        mc.identities.Finite → (polMinion oneInThreeVsNAE).Satisfies mc →
+          (polMinion oneInThreeVsNAE).Satisfies mc) := by
+  intro T₀
+  have hM₁ : ∀ n : ℕ+, (n : ℕ) = Nat.card Empty → Finite (M₁.ops n) :=
+    fun n hn => absurd hn (by simp [n.ne_zero])
+  have hbmc := (nonempty_minionHom_iff_satisfies_all_bmc (M₁ := M₁) T₀).mpr
+    fun _ _ mc hsat => hsat.map (minionHomOfIsEmpty M₁ (fun ⟨x⟩ => x.elim) T₀)
+  have hfin := (nonempty_minionHom_iff_satisfies_all_finite_bmc (M₁ := M₁) T₀ hM₁).mp hbmc
+  have hbmc' := (nonempty_minionHom_iff_satisfies_all_finite_bmc (M₁ := M₁) T₀ hM₁).mpr hfin
+  exact ⟨hbmc', (nonempty_minionHom_iff_satisfies_all_finite_bmc
+    (M₁ := polMinion oneInThreeVsNAE) oneInThreeVsNAE fun _ _ => Subtype.finite).mp
+    ⟨MinionHom.id _⟩⟩
 
 end Cslib.Complexity.PCSP
