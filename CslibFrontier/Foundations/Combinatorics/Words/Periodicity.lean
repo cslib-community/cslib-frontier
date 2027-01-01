@@ -32,7 +32,8 @@ powers `u^{|v|}` and `v^{|u|}`, which have length `|u| |v| ≥ |u| + |v| - gcd(|
 
 * `Cslib.Combinatorics.Words.exists_common_root_iff_take_cycle_eq`: the Periodicity Theorem
   (Theorem 6.1).
-* `Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_cycle_eq`: Corollary 6.2.
+* `Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_cycle_eq`: Corollary 6.2, corrected to a
+  common prefix (the source's hypothesis is a common factor, under which it fails).
 * `Cslib.Combinatorics.Words.exists_eq_append_cube_of_hasPeriod`: Lemma 6.1, under the weaker
   hypothesis `|v| ≤ 3q`.
 
@@ -139,8 +140,15 @@ theorem exists_common_root_iff_take_cycle_eq {u v : List α} (hu : u ≠ []) (hv
     take_cycle_eq_take_wordPow hv hL]
   exact exists_common_root_iff_take_wordPow_eq u v
 
-/-- [ChoffrutKarhumaki1997, Corollary 6.2, p. 379]: if `u^ω` and `v^ω` have a common prefix of
-length `|u| + |v| - gcd(|u|, |v|)`, then `u` and `v` have the same primitive root. -/
+/-- Corrected variant of [ChoffrutKarhumaki1997, Corollary 6.2, p. 379]: if `u^ω` and `v^ω` have
+a common prefix of length `L = |u| + |v| - gcd(|u|, |v|)`, then `u` and `v` have the same
+primitive root.
+
+Source corrected: the printed hypothesis is `l(u^ω, v^ω) ≥ L`, where `l(u, v)` is the length of
+a longest common *factor* of `u` and `v` (§2.1, p. 333). Read that way the printed statement
+fails: for `u = ab`, `v = ba` the word `ab` is a common factor of length `L = 2` of `u^ω` and
+`v^ω`, but `ρ(u) = ab ≠ ba = ρ(v)` (see the `private example` below). This theorem assumes a
+common prefix of length `L`, the reading under which the corollary holds. -/
 theorem primitiveRoot_eq_of_take_cycle_eq {u v : List α} (hu : u ≠ []) (hv : v ≠ [])
     (h : (ωSequence.cycle u hu).take (u.length + v.length - u.length.gcd v.length) =
       (ωSequence.cycle v hv).take (u.length + v.length - u.length.gcd v.length)) :
@@ -153,6 +161,19 @@ theorem primitiveRoot_eq_of_take_cycle_eq {u v : List α} (hu : u ≠ []) (hv : 
     rintro rfl
     exact hv (wordPow_zero t)
   rw [primitiveRoot_wordPow t hm, primitiveRoot_wordPow t hn]
+
+/-- The factor reading of Corollary 6.2 fails: `ab` is a factor of (a prefix of) both `(ab)^ω`
+and `(ba)^ω`, of length `|ab| + |ba| - gcd = 2`, but `ρ(ab) ≠ ρ(ba)`. -/
+private example :
+    [0, 1] <:+: (ωSequence.cycle [0, 1] (by simp)).take 3 ∧
+      [0, 1] <:+: (ωSequence.cycle [1, 0] (by simp)).take 3 ∧
+      primitiveRoot [0, 1] ≠ primitiveRoot [1, 0] := by
+  refine ⟨by decide, by decide, ?_⟩
+  rw [(primitiveRoot_eq_iff (by simp)).mpr
+      ⟨isPrimitive_of_count_eq_one (a := 0) (by decide), 1, (wordPow_one _).symm⟩,
+    (primitiveRoot_eq_iff (by simp)).mpr
+      ⟨isPrimitive_of_count_eq_one (a := 0) (by decide), 1, (wordPow_one _).symm⟩]
+  decide
 
 /-- [ChoffrutKarhumaki1997, Lemma 6.1, p. 386]: if `w = v²` has a period `q` with
 `|v| ≤ 3q`, then `w = u x³` with `|x| = |v| - q`. The source assumes `(2/3)|v| < q < |v|`; the

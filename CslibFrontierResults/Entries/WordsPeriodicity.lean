@@ -41,25 +41,49 @@ register_result "words-primitive-root-uniqueness" where
 
 register_result "words-periodicity-theorem" where
   title := "Periodicity Theorem: u, v are powers of one word iff u^ω and v^ω share a prefix of \
-    length |u| + |v| − gcd(|u|, |v|); then ρ(u) = ρ(v)"
+    length |u| + |v| − gcd(|u|, |v|)"
   topic := "combinatorics on words"
   sources := [
     { paper := ChoffrutKarhumaki1997,
-      theorem := "Theorem 6.1 (Periodicity Theorem) and Corollary 6.2",
-      locator := "Section 6.2, Theorem 6.1 p. 378, Corollary 6.2 p. 379" }
+      theorem := "Theorem 6.1 (Periodicity Theorem)",
+      locator := "Section 6.2, p. 378" }
   ]
   theorems := [
-    Cslib.Combinatorics.Words.exists_common_root_iff_take_cycle_eq,
-    Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_cycle_eq
+    Cslib.Combinatorics.Words.exists_common_root_iff_take_cycle_eq
   ]
   review := .recorded
   scope := "u^ω is the ω-sequence ωSequence.cycle u hu (hu : u ≠ ε), and 'u^ω and v^ω have a \
     common prefix of length L' is ωSequence.take L (cycle u hu) = ωSequence.take L \
-    (cycle v hv) with L = |u| + |v| − gcd(|u|, |v|). Both results assume u, v ∈ Σ⁺, as the \
-    source does. 'Powers of a same word' is u = tᵐ, v = tⁿ for some word t. Corollary 6.2 \
-    uses the primitive root Words.primitiveRoot of Theorem 2.1. \
-    The proof goes through Mathlib's List.HasPeriod.gcd (Fine–Wilf) rather than the \
-    position-chasing procedure printed for Theorem 6.1."
+    (cycle v hv) with L = |u| + |v| − gcd(|u|, |v|), as printed on p. 378. The theorem \
+    assumes u, v ∈ Σ⁺, as the source does. 'Powers of a same word' is u = tᵐ, v = tⁿ for \
+    some word t. The proof goes through Mathlib's List.HasPeriod.gcd (Fine–Wilf) rather than \
+    the position-chasing procedure printed for Theorem 6.1."
+
+register_result "words-periodicity-equal-primitive-roots" where
+  title := "If u^ω and v^ω share a prefix of length |u| + |v| − gcd(|u|, |v|), then \
+    ρ(u) = ρ(v)"
+  topic := "combinatorics on words"
+  original := true
+  sources := [
+    { paper := ChoffrutKarhumaki1997,
+      theorem := "Corollary 6.2 (corrected variant)",
+      locator := "Section 6.2, p. 379; l(u, v) defined in Section 2.1, p. 333" }
+  ]
+  theorems := [
+    Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_cycle_eq
+  ]
+  review := .recorded
+  scope := "Source corrected. Corollary 6.2 assumes l(u^ω, v^ω) ≥ |u| + |v| − gcd(|u|, |v|), \
+    where l(u, v) is the length of a longest common factor of u and v (Section 2.1, p. 333; \
+    p. 379 presents the corollary as not requiring the comparison to start from either end). \
+    Read that way the printed statement fails: for u = ab, v = ba the word ab is a common \
+    factor of u^ω and v^ω of length 2 = |u| + |v| − gcd, but ρ(u) = ab ≠ ba = ρ(v); a private \
+    example in the module checks this. The registered statement assumes a common prefix of \
+    length L (ωSequence.take L (cycle u hu) = ωSequence.take L (cycle v hv), i.e. \
+    |u^ω ∧ v^ω| ≥ L), the reading under which it holds, and keeps u, v ∈ Σ⁺. It follows from \
+    Theorem 6.1 (exists_common_root_iff_take_cycle_eq) and the primitive root \
+    Words.primitiveRoot of Theorem 2.1. The correction concerns Corollary 6.2 only; Theorem \
+    6.1 is registered as printed in words-periodicity-theorem."
 
 register_result "words-square-with-long-period-ends-with-cube" where
   title := "A square v² with a period q, |v| ≤ 3q, ends with a cube x³ with |x| = |v| − q \
