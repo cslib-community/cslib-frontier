@@ -34,12 +34,16 @@ places the connector at the scaled vertex copy, giving the anchors for the incid
 * `bendSubdivisionRasterCore_translate` proves that rasterization respects period shifts.
 * `bendSubdivisionRasterCore_disjoint`, `bendSubdivisionLiftedFan_disjoint`, and
   `bendSubdivisionRasterCore_disjointFan` separate pieces at unrelated edges and vertices.
+* `bendSubdivisionRasterCore_fanContact` identifies every core–fan contact as the anchor
+  at one of the core's own incidences.
 
 ## References
 
-Adapted from `PeriodicGridDrawingRawBendFanAssignment` and
-`PeriodicGridDrawingRawBendFanGeometry` in the lean-trominoes companion at revision
-`96661a4d0aec857da619478f5f6ac0e3b4011f9c`.
+The fan construction follows `PeriodicGridDrawingRawBendFanAssignment` and
+`PeriodicGridDrawingRawBendFanGeometry`. The core–fan contact proof follows the horizontal
+and vertical cases in `PeriodicGridDrawingRawBendIncidentFanContacts` and
+`PeriodicGridDrawingRawBendIncidentVerticalFanContacts`. These modules are in the
+lean-trominoes companion at revision `96661a4d0aec857da619478f5f6ac0e3b4011f9c`.
 -/
 
 public section
@@ -303,6 +307,44 @@ theorem bendSubdivisionLiftedFan_endpoints (D : PeriodicDrawing G) (hG : G.IsWel
   simp only [dilateRoute, translate, List.head?_map, List.getLast?_map, hh, hl,
     Option.map_some, zero_add, and_true]
 
+/-- The fans of distinct incidences at a common lifted vertex meet only at that vertex. -/
+theorem bendSubdivisionLiftedFan_contact {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
+    {i j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
+    (hv : i.vertexCopy = j.vertexCopy) (hne : i ≠ j) {p : ℝ × ℝ}
+    (hi : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m i))
+    (hj : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m j)) :
+    p = realPoint ((m * k) • D.bendSubdivisionDrawing.liftPoint i.vertexCopy) := by
+  let H := D.bendSubdivisionGraph
+  have hplace (l : PeriodicGraph.Incidence H.EdgeCopy) (v : PeriodicGraph.VertexCopy _ d)
+      (hl : l.vertexCopy = v) (h : H.degree v.vertex ≤ 4) :
+      D.bendSubdivisionLiftedFan hG hd k m l =
+        dilateRoute m (translate (k • D.bendSubdivisionDrawing.liftPoint v)
+          (D.bendSubdivisionFanRoute h ((H.incidenceEquiv v).symm ⟨l, hl⟩))) := by
+    subst v
+    rfl
+  let v := i.vertexCopy
+  let h := hd _ (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG))
+  let c := k • D.bendSubdivisionDrawing.liftPoint v
+  let I := (H.incidenceEquiv v).symm ⟨i, rfl⟩
+  let J := (H.incidenceEquiv v).symm ⟨j, hv.symm⟩
+  rw [hplace i v rfl h, support_dilateRoute] at hi
+  rw [hplace j v hv.symm h, support_dilateRoute] at hj
+  obtain ⟨q, hq, rfl⟩ := hi
+  by_cases hm : m = 0
+  · subst m
+    simp [realPoint, Prod.zero_eq_mk]
+  obtain ⟨q', hq', hqq'⟩ := hj
+  obtain rfl : q' = q := smul_right_injective (ℝ × ℝ) (Nat.cast_ne_zero.mpr hm) hqq'
+  rw [support_translate] at hq hq'
+  obtain ⟨u, hu, rfl⟩ := hq
+  obtain ⟨u', hu', huu'⟩ := hq'
+  rw [show u' = u from add_right_cancel huu'] at hu'
+  have hij : I ≠ J := fun he => hne (congrArg Subtype.val ((H.incidenceEquiv v).symm.injective he))
+  have hu₀ := bendSubdivisionFanRoute_contact hD h hij hu hu'
+  change (m : ℝ) • (u + realPoint c) = realPoint ((m * k) • D.bendSubdivisionDrawing.liftPoint v)
+  rw [hu₀, show realPoint 0 = 0 by simp [realPoint], zero_add, mul_smul, realPoint_nsmul m]
+
 /-- The twice-dilated fan is within `10 * m` of its scaled vertex in the maximum metric. -/
 theorem bendSubdivisionLiftedFan_near (D : PeriodicDrawing G) (hG : G.IsWellFormed)
     (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ)
@@ -369,6 +411,15 @@ horizontal endpoint steps when there are at least two columns between the anchor
   rasterSegmentWithHorizontalEnds (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩)
     (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩)
 
+/-- The raster core joins its two incident anchors in source-to-target order. -/
+theorem bendSubdivisionRasterCore_endpoints (D : PeriodicDrawing G) (hG : G.IsWellFormed)
+    (hd : D.bendSubdivisionGraph.DegreeAtMost 4) (k m : ℕ) (e : D.bendSubdivisionGraph.EdgeCopy) :
+    (D.bendSubdivisionRasterCore hG hd k m e).head? =
+      some (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩) ∧
+    (D.bendSubdivisionRasterCore hG hd k m e).getLast? =
+      some (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩) :=
+  rasterSegmentWithHorizontalEnds_endpoints ..
+
 /-- The raster core lies between the horizontal coordinates of the two incident anchors.
 Each anchor shifts horizontally by five grid units towards the other vertex, or stays in
 its vertex's column for a vertical edge, before the second dilation. -/
@@ -386,21 +437,27 @@ theorem bendSubdivisionRasterCore_x_bounds {D : PeriodicDrawing G} (hD : D.IsPla
   rw [bendSubdivisionLiftedAnchor_x hD hG hd k, bendSubdivisionLiftedAnchor_x hD hG hd k] at hx
   exact hx
 
-/-- A nonvertical subdivision edge has a raster core strictly between its anchor columns,
-apart from the endpoints, once there is room for both horizontal endpoint steps. -/
-theorem bendSubdivisionRasterCore_horizontal_interior {D : PeriodicDrawing G}
+private theorem bendSubdivisionRasterAnchors_columns {D : PeriodicDrawing G}
     (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
     {k m : ℕ} (hk : 12 ≤ k) (hm : 0 < m) {e : D.bendSubdivisionGraph.EdgeCopy}
     (hx : (D.bendSubdivisionDrawing.liftPoint e.source).1 ≠
-      (D.bendSubdivisionDrawing.liftPoint e.target).1) {p : ℝ × ℝ}
-    (hp : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e)) :
+      (D.bendSubdivisionDrawing.liftPoint e.target).1) :
+    let a := D.bendSubdivisionDrawing.liftPoint e.source
+    let b := D.bendSubdivisionDrawing.liftPoint e.target
     let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
     let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
-    p.1 ∈ Set.uIoo (A.1 : ℝ) (B.1 : ℝ) ∨ p = realPoint A ∨ p = realPoint B := by
+    (A.1 + 2 ≤ B.1 ∧ A.1 = (m : ℤ) * ((k : ℤ) * a.1 + 5) ∧
+      B.1 = (m : ℤ) * ((k : ℤ) * b.1 - 5)) ∨
+    (B.1 + 2 ≤ A.1 ∧ B.1 = (m : ℤ) * ((k : ℤ) * b.1 + 5) ∧
+      A.1 = (m : ℤ) * ((k : ℤ) * a.1 - 5)) := by
   let a := D.bendSubdivisionDrawing.liftPoint e.source
   let b := D.bendSubdivisionDrawing.liftPoint e.target
   let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
   let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
+  change (A.1 + 2 ≤ B.1 ∧ A.1 = (m : ℤ) * ((k : ℤ) * a.1 + 5) ∧
+      B.1 = (m : ℤ) * ((k : ℤ) * b.1 - 5)) ∨
+    (B.1 + 2 ≤ A.1 ∧ B.1 = (m : ℤ) * ((k : ℤ) * b.1 + 5) ∧
+      A.1 = (m : ℤ) * ((k : ℤ) * a.1 - 5))
   have ha : A.1 = (m : ℤ) * ((k : ℤ) * a.1 + 5 * (b.1 - a.1).sign) := by
     change (m : ℤ) * (D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩).1 = _
     rw [bendSubdivisionLiftedAnchor_x hD hG hd k]
@@ -420,19 +477,274 @@ theorem bendSubdivisionRasterCore_horizontal_interior {D : PeriodicDrawing G}
     rw [show (m : ℤ) * ((k : ℤ) * y - 5) - (m : ℤ) * ((k : ℤ) * x + 5) =
       (m : ℤ) * ((k : ℤ) * (y - x) - 10) by ring]
     omega
-  apply rasterSegmentWithHorizontalEnds_interior (a := A) (b := B) _ hp
   change a.1 ≠ b.1 at hx
   rcases lt_or_gt_of_ne hx with hab | hba
   · have h₁ := Int.sign_eq_one_of_pos (sub_pos.mpr hab)
     have h₂ := Int.sign_eq_neg_one_of_neg (sub_neg.mpr hab)
     have hgap : 2 ≤ B.1 - A.1 := by
       simpa only [ha, hb, h₁, h₂, mul_one, mul_neg, ← sub_eq_add_neg] using hwidth hab
-    exact hgap.trans (le_abs_self _)
+    exact Or.inl ⟨by omega, by simp only [ha, h₁, mul_one],
+      by rw [hb, h₂, mul_neg, mul_one, sub_eq_add_neg]⟩
   · have h₁ := Int.sign_eq_one_of_pos (sub_pos.mpr hba)
     have h₂ := Int.sign_eq_neg_one_of_neg (sub_neg.mpr hba)
     have hgap : 2 ≤ A.1 - B.1 := by
       simpa only [ha, hb, h₁, h₂, mul_one, mul_neg, ← sub_eq_add_neg] using hwidth hba
-    simpa only [abs_sub_comm] using hgap.trans (le_abs_self (A.1 - B.1))
+    exact Or.inr ⟨by omega, by simp only [hb, h₁, mul_one],
+      by rw [ha, h₂, mul_neg, mul_one, sub_eq_add_neg]⟩
+
+/-- A nonvertical subdivision edge has a raster core strictly between its anchor columns,
+apart from the endpoints, once there is room for both horizontal endpoint steps. -/
+theorem bendSubdivisionRasterCore_horizontal_interior {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    {k m : ℕ} (hk : 12 ≤ k) (hm : 0 < m) {e : D.bendSubdivisionGraph.EdgeCopy}
+    (hx : (D.bendSubdivisionDrawing.liftPoint e.source).1 ≠
+      (D.bendSubdivisionDrawing.liftPoint e.target).1) {p : ℝ × ℝ}
+    (hp : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e)) :
+    let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
+    let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
+    p.1 ∈ Set.uIoo (A.1 : ℝ) (B.1 : ℝ) ∨ p = realPoint A ∨ p = realPoint B := by
+  let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
+  let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
+  apply rasterSegmentWithHorizontalEnds_interior (a := A) (b := B) _ hp
+  rcases bendSubdivisionRasterAnchors_columns hD hG hd hk hm hx with ⟨h, _, _⟩ | ⟨h, _, _⟩
+  · change A.1 + 2 ≤ B.1 at h
+    exact (show 2 ≤ B.1 - A.1 by omega).trans (le_abs_self _)
+  · rw [abs_sub_comm]
+    change B.1 + 2 ≤ A.1 at h
+    exact (show 2 ≤ A.1 - B.1 by omega).trans (le_abs_self _)
+
+private theorem bendSubdivisionRasterCore_contactFan_horizontal {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    {k m : ℕ} (hk : 12 ≤ k) (hm : 0 < m) {e : D.bendSubdivisionGraph.EdgeCopy}
+    (hx : (D.bendSubdivisionDrawing.liftPoint e.source).1 ≠
+      (D.bendSubdivisionDrawing.liftPoint e.target).1) (target : Bool)
+    {i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
+    (hv : i.vertexCopy = (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy) {p : ℝ × ℝ}
+    (hc : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e))
+    (hf : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m i)) :
+    p = realPoint (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, target⟩) := by
+  let a := D.bendSubdivisionDrawing.liftPoint e.source
+  let b := D.bendSubdivisionDrawing.liftPoint e.target
+  let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
+  let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
+  have hi : p.1 ∈ Set.uIoo (A.1 : ℝ) (B.1 : ℝ) ∨ p = realPoint A ∨ p = realPoint B :=
+    bendSubdivisionRasterCore_horizontal_interior hD hG hd hk hm hx hc
+  have hband : |p.1 - (m : ℝ) * (k : ℝ) * (if target then (b.1 : ℝ) else a.1)| ≤
+      5 * (m : ℝ) := by
+    have he := D.bendSubdivisionLiftedFan_x_bounds hG hd k m hf
+    rw [hv, realPoint_nsmul] at he
+    have hvx : (D.bendSubdivisionDrawing.liftPoint
+        (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy).1 =
+        if target then b.1 else a.1 := by cases target <;> rfl
+    change |p.1 - ((m * k : ℕ) : ℝ) *
+      ((D.bendSubdivisionDrawing.liftPoint
+        (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy).1 : ℝ)| ≤ _ at he
+    rwa [hvx, Nat.cast_mul, Int.cast_ite] at he
+  have ordered_contact {L R : Point} {x y : ℤ} (hgap : L.1 + 2 ≤ R.1)
+      (hl : L.1 = (m : ℤ) * ((k : ℤ) * x + 5)) (hr : R.1 = (m : ℤ) * ((k : ℤ) * y - 5))
+      (right : Bool) (hb : |p.1 - (m : ℝ) * (k : ℝ) * (if right then (y : ℝ) else x)| ≤
+        5 * (m : ℝ)) (hi : p.1 ∈ Set.uIoo (L.1 : ℝ) (R.1 : ℝ) ∨
+        p = realPoint L ∨ p = realPoint R) : p = realPoint (if right then R else L) := by
+    have hg : (L.1 : ℝ) + 2 ≤ R.1 := by exact_mod_cast hgap
+    rw [Set.uIoo_of_le (by linarith only [hg])] at hi
+    cases right
+    · have hl' : (L.1 : ℝ) = (m : ℝ) * ((k : ℝ) * x + 5) := by exact_mod_cast hl
+      have hp : p.1 ≤ (L.1 : ℝ) := by
+        have h := (abs_le.mp hb).2
+        change p.1 - (m : ℝ) * (k : ℝ) * (x : ℝ) ≤ 5 * (m : ℝ) at h
+        linarith only [h, hl']
+      rcases hi with hi | he | he
+      · exact (not_lt_of_ge hp hi.1).elim
+      · exact he
+      · have he' : p.1 = (R.1 : ℝ) := congrArg Prod.fst he
+        linarith only [hg, hp, he']
+    · have hr' : (R.1 : ℝ) = (m : ℝ) * ((k : ℝ) * y - 5) := by exact_mod_cast hr
+      have hp : (R.1 : ℝ) ≤ p.1 := by
+        have h := (abs_le.mp hb).1
+        change -(5 * (m : ℝ)) ≤ p.1 - (m : ℝ) * (k : ℝ) * (y : ℝ) at h
+        linarith only [h, hr']
+      rcases hi with hi | he | he
+      · exact (not_lt_of_ge hp hi.2).elim
+      · have he' : p.1 = (L.1 : ℝ) := congrArg Prod.fst he
+        linarith only [hg, hp, he']
+      · exact he
+  rcases bendSubdivisionRasterAnchors_columns hD hG hd hk hm hx with
+    ⟨hgap, ha, hb⟩ | ⟨hgap, hb, ha⟩
+  · have he := ordered_contact hgap ha hb target hband hi
+    cases target <;> exact he
+  · have hi' : p.1 ∈ Set.uIoo (B.1 : ℝ) (A.1 : ℝ) ∨ p = realPoint B ∨ p = realPoint A := by
+      rw [Set.uIoo_comm] at hi
+      tauto
+    have hb' : |p.1 - (m : ℝ) * (k : ℝ) * (if !target then (a.1 : ℝ) else b.1)| ≤
+        5 * (m : ℝ) := by cases target <;> exact hband
+    have he := ordered_contact hgap hb ha (!target) hb' hi'
+    cases target <;> exact he
+
+private theorem bendSubdivisionRasterAnchor_vertical {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    (k m : ℕ) (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
+    let a := D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+    let b := D.bendSubdivisionDrawing.liftPoint
+      (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy
+    let A := m • D.bendSubdivisionLiftedAnchor hG hd k i
+    a.1 = b.1 → A.1 = (m : ℤ) * (k : ℤ) * a.1 ∧
+      A.2 = (m : ℤ) * ((k : ℤ) * a.2 + if a.2 < b.2 then 10 else -10) := by
+  let a := D.bendSubdivisionDrawing.liftPoint i.vertexCopy
+  let b := D.bendSubdivisionDrawing.liftPoint
+    (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy
+  let anchor := D.bendSubdivisionLiftedAnchor hG hd k i
+  change a.1 = b.1 → (m • anchor).1 = (m : ℤ) * (k : ℤ) * a.1 ∧
+    (m • anchor).2 = (m : ℤ) * ((k : ℤ) * a.2 + if a.2 < b.2 then 10 else -10)
+  intro hx
+  have hs := bendSubdivisionLiftedAnchor_side hD hG hd k i
+  change (match StraightRay.ofDisplacement (b - a) with
+    | .right _ => (anchor - k • a).1 = 5
+    | .left _ => (anchor - k • a).1 = -5
+    | .up => anchor - k • a = (0, 10)
+    | .down => anchor - k • a = (0, -10)) at hs
+  simp only [StraightRay.ofDisplacement, Prod.fst_sub, Prod.snd_sub, hx, sub_self,
+    ite_eq_right (show ¬ (0 : ℤ) < 0 from lt_irrefl _), sub_pos] at hs
+  have ha : anchor = (0, if a.2 < b.2 then 10 else -10) + k • a := by
+    apply sub_eq_iff_eq_add.mp
+    by_cases h : a.2 < b.2
+    · simpa only [ite_eq_left h] using hs
+    · simpa only [ite_eq_right h] using hs
+  rw [ha]
+  constructor
+  · change (m : ℤ) * (0 + (k : ℤ) * a.1) = (m : ℤ) * (k : ℤ) * a.1
+    rw [zero_add, mul_assoc]
+  · change (m : ℤ) * ((if a.2 < b.2 then 10 else -10) + (k : ℤ) * a.2) = _
+    rw [add_comm]
+
+private theorem bendSubdivisionRasterCore_contactFan_vertical {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    {k m : ℕ} (hk : 20 ≤ k) {e : D.bendSubdivisionGraph.EdgeCopy}
+    (hx : (D.bendSubdivisionDrawing.liftPoint e.source).1 =
+      (D.bendSubdivisionDrawing.liftPoint e.target).1) (target : Bool)
+    {i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
+    (hv : i.vertexCopy = (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy) {p : ℝ × ℝ}
+    (hc : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e))
+    (hf : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m i)) :
+    p = realPoint (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, target⟩) := by
+  let N := D.bendSubdivisionDrawing
+  let a := N.liftPoint e.source
+  let b := N.liftPoint e.target
+  let A := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, false⟩
+  let B := m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, true⟩
+  change a.1 = b.1 at hx
+  have hy : a.2 ≠ b.2 := fun hy => bendSubdivisionDrawing_liftPoint_ne hD.1 e (Prod.ext hx hy)
+  obtain ⟨ha, hay⟩ := bendSubdivisionRasterAnchor_vertical hD hG hd k m ⟨e, false⟩ hx
+  obtain ⟨hb, hby⟩ := bendSubdivisionRasterAnchor_vertical hD hG hd k m ⟨e, true⟩ hx.symm
+  have hcols : A.1 = B.1 := calc
+    A.1 = (m : ℤ) * (k : ℤ) * a.1 := ha
+    _ = (m : ℤ) * (k : ℤ) * b.1 := by rw [hx]
+    _ = B.1 := hb.symm
+  change p ∈ support (rasterSegmentWithHorizontalEnds A B) at hc
+  have hr : p ∈ support (rasterSegment A B) := by
+    rwa [rasterSegmentWithHorizontalEnds, hcols, sub_self, abs_zero,
+      ite_eq_right (by norm_num : ¬ (2 : ℤ) ≤ 0)] at hc
+  obtain ⟨hcol, hrow⟩ := rasterSegment_box hr
+  rw [← hcols, Set.uIcc_self, Set.mem_singleton_iff] at hcol
+  have hband : |p.2 - (m : ℝ) * (k : ℝ) * (if target then (b.2 : ℝ) else a.2)| ≤
+      10 * (m : ℝ) := by
+    have ht := D.bendSubdivisionLiftedFan_near hG hd k m hf
+    rw [hv, realPoint_nsmul, Prod.dist_eq] at ht
+    have ht' := (le_max_right _ _).trans ht
+    rw [Real.dist_eq] at ht'
+    have hvy : (N.liftPoint (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy).2 =
+        if target then b.2 else a.2 := by cases target <;> rfl
+    change |p.2 - ((m * k : ℕ) : ℝ) * ((N.liftPoint
+      (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy).2 : ℝ)| ≤ _ at ht'
+    rwa [hvy, Nat.cast_mul, Int.cast_ite] at ht'
+  have ordered_contact {L R : Point} {x y : ℤ} (hxy : x < y)
+      (hl : L.2 = (m : ℤ) * ((k : ℤ) * x + 10)) (hr : R.2 = (m : ℤ) * ((k : ℤ) * y - 10))
+      (right : Bool) (hfan : |p.2 - (m : ℝ) * (k : ℝ) * (if right then (y : ℝ) else x)| ≤
+        10 * (m : ℝ)) (hcore : p.2 ∈ Set.uIcc (L.2 : ℝ) (R.2 : ℝ)) :
+      p.2 = (if right then realPoint R else realPoint L).2 := by
+    have hk' : (20 : ℤ) ≤ k := by exact_mod_cast hk
+    have hstretch := hk'.trans (le_mul_of_one_le_right (Int.natCast_nonneg k)
+      (show 1 ≤ y - x by omega))
+    have hgap : L.2 ≤ R.2 := by
+      rw [hl, hr]
+      apply mul_le_mul_of_nonneg_left _ (Int.natCast_nonneg m)
+      linarith only [hstretch]
+    rw [Set.uIcc_of_le (by exact_mod_cast hgap)] at hcore
+    cases right
+    · change p.2 = (L.2 : ℝ)
+      have hl' : (L.2 : ℝ) = (m : ℝ) * ((k : ℝ) * x + 10) := by exact_mod_cast hl
+      have h := (abs_le.mp hfan).2
+      change p.2 - (m : ℝ) * (k : ℝ) * (x : ℝ) ≤ 10 * (m : ℝ) at h
+      exact le_antisymm (by linarith only [h, hl']) hcore.1
+    · change p.2 = (R.2 : ℝ)
+      have hr' : (R.2 : ℝ) = (m : ℝ) * ((k : ℝ) * y - 10) := by exact_mod_cast hr
+      have h := (abs_le.mp hfan).1
+      change -(10 * (m : ℝ)) ≤ p.2 - (m : ℝ) * (k : ℝ) * (y : ℝ) at h
+      exact le_antisymm hcore.2 (by linarith only [h, hr'])
+  change A.2 = (m : ℤ) * ((k : ℤ) * a.2 + if a.2 < b.2 then 10 else -10) at hay
+  change B.2 = (m : ℤ) * ((k : ℤ) * b.2 + if b.2 < a.2 then 10 else -10) at hby
+  have hpy : p.2 = (if target then realPoint B else realPoint A).2 := by
+    rcases lt_or_gt_of_ne hy with hab | hba
+    · rw [ite_eq_left hab] at hay
+      rw [ite_eq_right hab.not_gt, ← sub_eq_add_neg] at hby
+      exact ordered_contact hab hay hby target hband hrow
+    · rw [ite_eq_left hba] at hby
+      rw [ite_eq_right hba.not_gt, ← sub_eq_add_neg] at hay
+      rw [Set.uIcc_comm] at hrow
+      have hb' : |p.2 - (m : ℝ) * (k : ℝ) * (if !target then (a.2 : ℝ) else b.2)| ≤
+          10 * (m : ℝ) := by cases target <;> exact hband
+      have he := ordered_contact hba hby hay (!target) hb' hrow
+      cases target <;> exact he
+  cases target
+  · exact Prod.ext hcol hpy
+  · exact Prod.ext (hcol.trans (congrArg (fun x : ℤ => (x : ℝ)) hcols)) hpy
+
+/-- A raster core and a fan at one of its incident vertices can meet only at the anchor
+of the core's own incidence. -/
+theorem bendSubdivisionRasterCore_contactFan {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    {k m : ℕ} (hk : 20 ≤ k) (hm : 0 < m) {e : D.bendSubdivisionGraph.EdgeCopy} (target : Bool)
+    {i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
+    (hv : i.vertexCopy = (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy) {p : ℝ × ℝ}
+    (hc : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e))
+    (hf : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m i)) :
+    p = realPoint (m • D.bendSubdivisionLiftedAnchor hG hd k ⟨e, target⟩) := by
+  by_cases hx : (D.bendSubdivisionDrawing.liftPoint e.source).1 =
+      (D.bendSubdivisionDrawing.liftPoint e.target).1
+  · exact bendSubdivisionRasterCore_contactFan_vertical hD hG hd hk hx target hv hc hf
+  · exact bendSubdivisionRasterCore_contactFan_horizontal hD hG hd (by omega) hm hx target hv hc hf
+
+/-- At an incident vertex, a raster core avoids the fans of all other incidences. -/
+theorem bendSubdivisionRasterCore_disjointOtherFan {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (hG : G.IsWellFormed) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    {k m : ℕ} (hk : 20 ≤ k) (hm : 0 < m) {e : D.bendSubdivisionGraph.EdgeCopy} (target : Bool)
+    {i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy}
+    (hv : i.vertexCopy = (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy)
+    (hne : i ≠ ⟨e, target⟩) :
+    Disjoint (support (D.bendSubdivisionRasterCore hG hd k m e))
+      (support (D.bendSubdivisionLiftedFan hG hd k m i)) := by
+  let j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy := ⟨e, target⟩
+  refine Set.disjoint_left.mpr fun p hc hf => ?_
+  have hp := bendSubdivisionRasterCore_contactFan hD hG hd hk hm target hv hc hf
+  have hj : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m j) := by
+    rw [hp]
+    exact Or.inl ⟨_, List.mem_of_getLast? (D.bendSubdivisionLiftedFan_endpoints hG hd k m j).2, rfl⟩
+  have he := bendSubdivisionLiftedFan_contact hD hG hd k m hv.symm hne.symm hj hf
+  change p = realPoint (m • D.bendSubdivisionLiftedAnchor hG hd k j) at hp
+  have h := realPoint_injective (hp.symm.trans he)
+  rw [mul_smul] at h
+  have h := nsmul_right_injective hm.ne' h
+  have hs := bendSubdivisionLiftedAnchor_side hD hG hd k j
+  dsimp only at hs
+  rw [h, sub_self] at hs
+  cases hr : D.bendSubdivisionRay j
+  · norm_num [hr] at hs
+  · norm_num [hr] at hs
+  · have hz : (0 : Point) = (0, 10) := by simpa only [hr] using hs
+    have hn : (0 : ℤ) = 10 := congrArg Prod.snd hz
+    norm_num at hn
+  · have hz : (0 : Point) = (0, -10) := by simpa only [hr] using hs
+    have hn : (0 : ℤ) = -10 := congrArg Prod.snd hz
+    norm_num at hn
 
 /-- An anchor shifts by the same scaled period as its lifted incidence. -/
 theorem bendSubdivisionLiftedAnchor_translate (D : PeriodicDrawing G) (hG : G.IsWellFormed)
@@ -618,6 +930,36 @@ theorem bendSubdivisionRasterCore_disjointFan {D : PeriodicDrawing G} (hD : D.Is
   push_cast at hsep
   nlinarith only [hsep, hupper, hlt]
 
+/-- Any contact between a raster core and a lifted fan occurs at one of the core's own
+incidences and at that incidence's anchor. -/
+theorem bendSubdivisionRasterCore_fanContact {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    (hG : G.IsWellFormed) (hL : D.IsLocal) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
+    {k m : ℕ} (hk : 46 * (2 * (D.gridSize : ℝ) + 1) < k) (hm : 0 < m)
+    {e : D.bendSubdivisionGraph.EdgeCopy}
+    {i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy} {p : ℝ × ℝ}
+    (hc : p ∈ support (D.bendSubdivisionRasterCore hG hd k m e))
+    (hf : p ∈ support (D.bendSubdivisionLiftedFan hG hd k m i)) :
+    i.edge = e ∧ p = realPoint (m • D.bendSubdivisionLiftedAnchor hG hd k i) := by
+  have hk' : 20 ≤ k := by
+    have hM : 0 ≤ (D.gridSize : ℝ) := Nat.cast_nonneg _
+    have h : (20 : ℝ) ≤ k := by linarith only [hk, hM]
+    exact_mod_cast h
+  have atEnd (target : Bool) (hv : i.vertexCopy =
+      (⟨e, target⟩ : PeriodicGraph.Incidence _).vertexCopy) :
+      i.edge = e ∧ p = realPoint (m • D.bendSubdivisionLiftedAnchor hG hd k i) := by
+    have he : i = ⟨e, target⟩ := by
+      by_contra hne
+      exact Set.disjoint_left.mp
+        (bendSubdivisionRasterCore_disjointOtherFan hD hG hd hk' hm target hv hne) hc hf
+    subst i
+    exact ⟨rfl, bendSubdivisionRasterCore_contactFan hD hG hd hk' hm target rfl hc hf⟩
+  by_cases hs : i.vertexCopy = e.source
+  · exact atEnd false hs
+  by_cases ht : i.vertexCopy = e.target
+  · exact atEnd true ht
+  exact (Set.disjoint_left.mp (bendSubdivisionRasterCore_disjointFan hD hG hL hd hk hm hs ht)
+    hc hf).elim
+
 private def rasterExampleGraph : PeriodicGraph Bool 1 :=
   ⟨[false, true], [⟨false, true, 0⟩]⟩
 
@@ -672,9 +1014,7 @@ private example :
   obtain ⟨f, hf⟩ := D.bendSegmentCopy_surjective ⟨s, fun _ => 1⟩
   have nonempty (a : D.bendSubdivisionGraph.EdgeCopy) :
       (support (D.bendSubdivisionRasterCore hG hd 500 2 a)).Nonempty := by
-    have ha := (rasterSegmentWithHorizontalEnds_endpoints
-      (2 • D.bendSubdivisionLiftedAnchor hG hd 500 ⟨a, false⟩)
-      (2 • D.bendSubdivisionLiftedAnchor hG hd 500 ⟨a, true⟩)).1
+    have ha := (D.bendSubdivisionRasterCore_endpoints hG hd 500 2 a).1
     rw [List.head?_eq_getElem?] at ha
     exact ⟨_, .inl ⟨_, List.mem_of_getElem? ha, rfl⟩⟩
   refine ⟨hG, hd, e, f, nonempty e, nonempty f,
