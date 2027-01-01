@@ -75,7 +75,8 @@ private theorem port_mem_closed (hr : 0 < r) (c : Point) (s : Fin 4) :
   rw [← port_shift c s, realPoint_add, mem_closedCell_add_origin_iff]
   fin_cases s <;> norm_num [cellPort, origin_zero, realPoint] <;> norm_cast <;> omega
 
-private theorem placed_inside_or_port (T : CellTemplate r) {c : Point} {p : ℝ × ℝ}
+/-- Each point of a placed template is in the open cell or at a declared side midpoint. -/
+theorem placed_inside_or_port (T : CellTemplate r) {c : Point} {p : ℝ × ℝ}
     (hp : p ∈ T.placedSupport c) :
     p ∈ openCell r c ∨ ∃ s ∈ T.ports, p = realPoint (cellPort r c s) := by
   obtain ⟨route, hroute, hp⟩ := hp

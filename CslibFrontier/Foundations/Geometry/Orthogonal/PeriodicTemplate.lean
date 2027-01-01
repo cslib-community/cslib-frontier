@@ -21,8 +21,9 @@ import Mathlib.Tactic.Ring
 Subdividing a drawing into unit steps determines which sides of each grid cell need ports.
 A template can carry distinct geometry for a vertex, crossing, bend, or straight section
 with the same port set. Once the ports match the drawing, the placed templates touch exactly
-along the used unit steps. Assignment periods give periods of the global geometry after
-scaling by the template side length.
+along the used unit steps. Restricting the global support to a closed cell recovers that
+cell's placed template, including its ports. Assignment periods give periods of the global
+geometry after scaling by the template side length.
 
 The construction and its compatibility proofs are original.
 -/
@@ -155,6 +156,32 @@ theorem inter_templates_nonempty_iff {r : ℤ} (hr : 0 < r) (ho : D.IsOrthogonal
     obtain ⟨s, hs⟩ := exists_neighbor_of_length_eq_one (h.length_eq_one ho)
     exact ⟨realPoint (cellPort r c s), (D.mem_inter_templates_iff hr T hT hne).mpr
       ⟨h, s, hs, rfl⟩⟩
+
+/-- After substituting templates with matching ports, restricting the global geometry to a
+closed cell recovers exactly the template placed there. A neighbor's geometry can contribute
+only at a shared occupied port. The result applies also at period seams. -/
+theorem globalSupport_inter_closedCell {r : ℤ} (hr : 0 < r) (T : Point → CellTemplate r)
+    (hT : ∀ c, (T c).ports = D.templatePorts c) (c : Point) :
+    CellTemplate.globalSupport T ∩ closedCell r c = (T c).placedSupport c := by
+  ext p
+  constructor
+  · rintro ⟨hp, hc⟩
+    obtain ⟨c', h'⟩ := Set.mem_iUnion.mp hp
+    by_cases he : c' = c
+    · exact he ▸ h'
+    rcases (T c').placed_inside_or_port h' with ho | ⟨s, hs, rfl⟩
+    · exact (he (cell_eq_of_mem_open_closed hr ho hc)).elim
+    have hstep := (D.mem_templatePorts_iff c' s).mp (hT c' ▸ hs)
+    obtain ⟨t, hport⟩ := exists_cellPort_eq_of_mem_closedCell hr hc
+    have hneighbor := eq_neighbor_of_cellPort_eq hr he hport
+    subst c
+    have ht : PairedPorts.oppositeSide s ∈ (T (c' + PairedPorts.neighbor s)).ports := by
+      rw [hT, D.mem_templatePorts_iff, neighbor_opposite]
+      exact hstep.symm
+    rw [cellPort_neighbor r c' s]
+    exact (T _).realPoint_mem_placedSupport _ ht
+  · intro hp
+    exact ⟨Set.mem_iUnion.mpr ⟨c, hp⟩, (T c).placedSupport_subset_closedCell hr c hp⟩
 
 /-- A template selection using the drawing's ports and periodic local labels has the scaled
 period. Labels can distinguish sites with the same port set, such as a vertex and a crossing. -/
