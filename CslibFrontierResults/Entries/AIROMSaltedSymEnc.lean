@@ -41,17 +41,20 @@ register_result "airom-salted-symenc-indcpa" where
   review := .recorded
   scope := "Library-original formalization of multi-query IND$-CPA (real-vs-random) and \
     left-vs-right IND-CPA security for the salted random-oracle symmetric encryption scheme \
-    Enc(a, k, m) = (r, m ^^ H(a, k, r)) in the BF-ROM and AI-ROM, built on the bit-fixing \
+    Enc(a, k, m) = (r, m + H(a, k, r)) in the BF-ROM and AI-ROM, built on the bit-fixing \
     presampling engine in CslibFrontier.Crypto.Models.AIROM.Core. Each encryption query samples a \
-    fresh uniform nonce r in N and XORs the message with H(a, k, r); decryption satisfies exact \
-    correctness (saltedSymEncDecrypt_encrypt). Reusing uniformOfFintype_bind_bind_extend, \
+    fresh uniform nonce r in N and XORs the message coordinatewise (+ on BitString mLen) with \
+    H(a, k, r); decryption satisfies exact correctness (saltedSymEncDecrypt_encrypt). Reusing \
+    BitFixingOracle.toPMF_bind_bind_extend, uniformOfFintype_map_add_left, \
     identicalUntilBad_latchHandler, toOuterMeasure_uniformOfFintype_mem_list_le, and \
-    toOuterMeasure_not_injective_uniformOfFintype_le yields the sharp (P, T)-BF-ROM bounds \
+    toOuterMeasure_not_injective_uniformOfFintype_le yields the sharp (P, T)-BF-ROM bounds (for an \
+    adaptive q-encryption-query adversary making at most T random-oracle queries per round) \
     P / (|Salt| * |K|) + ((q + 1) * T) / |K| + q.choose 2 / |N| (real-vs-random) and \
     P / (|Salt| * |K|) + 2 * ((q + 1) * T) / |K| + q.choose 2 / |N| (left-vs-right). Lifting via \
     airom_to_bfrom_distinguish_exp_of_le gives concrete (S, T)-AI-ROM bounds (including the \
     balanced square-root choice of P) and asymptotic Negligible security for polynomially bounded \
-    (q, T) when (S n + n + 1) * ((q n + 1) * T n + q n) * 2 ^ (2 * n) <= |Salt n| * |K n|, \
+    (q, T) (where T n is the per-round RO query budget) when \
+    (S n + n + 1) * ((q n + 1) * T n + q n) * 2 ^ (2 * n) <= |Salt n| * |K n|, \
     2 ^ n <= |K n|, and 2 ^ n <= |N n|. Finally, unsaltedSymEncMajAdversary (zero RO queries, \
     one encryption query, S >= |N| advice bits storing the majority first bit over K = Fin 3) \
     achieves exact advantage 1 / 4 (real-vs-random) and 1 / 2 (left-vs-right) without salt, \

@@ -8,17 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.PMF.UniformExtend
 import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -28,12 +29,13 @@ import Mathlib.Tactic.Positivity
 # Salted Random-Oracle Symmetric Encryption IND-CPA in `BF-ROM` and `AI-ROM`
 
 Multi-query IND$-CPA (real-vs-random) and left-vs-right IND-CPA security for
-`Enc(a, k, m) = (r, m ^^ H(a, k, r))`, where `a : Salt` is a public uniform salt, `k : K` is a
+`Enc(a, k, m) = (r, m + H(a, k, r))`, where `a : Salt` is a public uniform salt, `k : K` is a
 secret uniform key, `r : N` is a fresh uniform nonce drawn per encryption query, and
-`m : BitString mLen` is XORed coordinatewise with `H(a, k, r)`.
+`m : BitString mLen` is XORed coordinatewise (`+` on `BitString mLen`) with `H(a, k, r)`.
 
 Builds on `CslibFrontier.Crypto.Models.AIROM.Core`, reusing
-`Cslib.Probability.PMF.uniformOfFintype_bind_bind_extend`,
+`Cslib.Crypto.AIROM.BitFixingOracle.toPMF_bind_bind_extend`,
+`Cslib.Probability.PMF.uniformOfFintype_map_add_left`,
 `Cslib.ProbOracleComp.identicalUntilBad_latchHandler`,
 `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le`, and
 `Cslib.Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le`. Also gives a
@@ -42,8 +44,8 @@ zero-RO-query, one-encryption-query majority-bit attack breaking the unsalted sc
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.bitXor`, `Cslib.Crypto.AIROM.saltedSymEncDecrypt`: coordinatewise XOR and
-  matching decryption `Dec(a, k, (r, c)) = c ^^ H(a, k, r)`.
+* `Cslib.Crypto.AIROM.saltedSymEncDecrypt`: matching decryption
+  `Dec(a, k, (r, c)) = c + H(a, k, r)`.
 * `Cslib.Crypto.AIROM.saltedSymEncRealLoop`, `Cslib.Crypto.AIROM.saltedSymEncRandLoop`: adaptive
   `q`-encryption-query loops for real and ideal random-ciphertext encryption.
 * `Cslib.Crypto.AIROM.saltedSymEncRealExp`, `Cslib.Crypto.AIROM.saltedSymEncRandExp`,
@@ -81,49 +83,19 @@ namespace Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-/-! ### Bit-String XOR and Encryption Correctness -/
+/-! ### Encryption Correctness -/
 
-/-- Coordinatewise XOR on `BitString mLen`. -/
-@[expose] public def bitXor {mLen : ℕ} (x y : BitString mLen) : BitString mLen :=
-  fun i => xor (x i) (y i)
-
-/-- XORing a bit string with itself yields the all-`false` string. -/
-@[simp] public theorem bitXor_self {mLen : ℕ} (x : BitString mLen) :
-    bitXor x x = fun _ => false :=
-  funext fun i => Bool.xor_self (x i)
-
-/-- XORing twice on the right with the same pad cancels. -/
-@[simp] public theorem bitXor_bitXor_cancel_right {mLen : ℕ} (x y : BitString mLen) :
-    bitXor (bitXor x y) y = x := by
-  funext i
-  change xor (xor (x i) (y i)) (y i) = x i
-  cases x i <;> cases y i <;> rfl
-
-/-- Coordinatewise XOR on `BitString mLen` is commutative. -/
-public theorem bitXor_comm {mLen : ℕ} (x y : BitString mLen) : bitXor x y = bitXor y x :=
-  funext fun i => Bool.xor_comm (x i) (y i)
-
-/-- Decryption `Dec(a, k, (r, c)) = c ^^ H(a, k, r)`. -/
+/-- Decryption `Dec(a, k, (r, c)) = c + H(a, k, r)` (coordinatewise XOR on `BitString mLen`). -/
 @[expose] public def saltedSymEncDecrypt {Salt K N : Type} {mLen : ℕ}
     (H : Salt × K × N → BitString mLen) (a : Salt) (k : K) (ct : N × BitString mLen) :
     BitString mLen :=
-  bitXor ct.2 (H (a, k, ct.1))
+  ct.2 + H (a, k, ct.1)
 
-/-- Exact decryption correctness for `Enc(a, k, m) = (r, m ^^ H(a, k, r))`. -/
+/-- Exact decryption correctness for `Enc(a, k, m) = (r, m + H(a, k, r))`. -/
 @[simp] public theorem saltedSymEncDecrypt_encrypt {Salt K N : Type} {mLen : ℕ}
     (H : Salt × K × N → BitString mLen) (a : Salt) (k : K) (r : N) (m : BitString mLen) :
-    saltedSymEncDecrypt H a k (r, bitXor m (H (a, k, r))) = m :=
-  bitXor_bitXor_cancel_right m (H (a, k, r))
-
-private theorem bitXor_bitXor_cancel_left {mLen : ℕ} (x y : BitString mLen) :
-    bitXor x (bitXor x y) = y := by
-  rw [bitXor_comm x (bitXor x y), bitXor_comm x y, bitXor_bitXor_cancel_right]
-
-private theorem uniformOfFintype_map_bitXor {mLen : ℕ} (m : BitString mLen) :
-    (PMF.uniformOfFintype (BitString mLen)).map (bitXor m) =
-      PMF.uniformOfFintype (BitString mLen) :=
-  Probability.PMF.uniformOfFintype_map_equiv
-    ⟨bitXor m, bitXor m, bitXor_bitXor_cancel_left m, bitXor_bitXor_cancel_left m⟩
+    saltedSymEncDecrypt H a k (r, m + H (a, k, r)) = m :=
+  BitString.add_cancel_right m (H (a, k, r))
 
 /-! ### Multi-Query IND$-CPA and IND-CPA Experiments -/
 
@@ -131,7 +103,7 @@ section Defs
 
 variable {Salt K N Req State : Type} {mLen : ℕ}
 
-/-- Adaptive `r`-encryption-query real loop for `Enc(a, k, m) = (nonce, m ^^ H(a, k, nonce))`. -/
+/-- Adaptive `r`-encryption-query real loop for `Enc(a, k, m) = (nonce, m + H(a, k, nonce))`. -/
 @[expose] public noncomputable def saltedSymEncRealLoop [Fintype N] [Nonempty N]
     (sel : Req → BitString mLen) (a : Salt) (k : K)
     (B : Salt × Option (State × N × BitString mLen) →
@@ -147,7 +119,7 @@ variable {Salt K N Req State : Type} {mLen : ℕ}
       | r' + 1 =>
         let nonce ← ProbOracleComp.sample ($ᵗ N)
         let pad ← ProbOracleComp.query (a, k, nonce)
-        saltedSymEncRealLoop sel a k B r' (some (st', (nonce, bitXor (sel req) pad)))
+        saltedSymEncRealLoop sel a k B r' (some (st', (nonce, sel req + pad)))
 
 /-- Adaptive `r`-encryption-query ideal random-ciphertext loop. -/
 @[expose] public noncomputable def saltedSymEncRandLoop [Fintype N] [Nonempty N] (a : Salt)
@@ -243,7 +215,7 @@ private theorem isQueryBounded_realLoop {T : ℕ}
       refine ((IsQueryBounded.sample ($ᵗ N)).bind (m := 1 + ((r' + 1) * T + r')) fun nonce =>
         (IsQueryBounded.query (a, k, nonce)).bind fun pad =>
           isQueryBounded_realLoop sel a k hB r'
-            (some (p.2, (nonce, bitXor (sel p.1) pad)))).mono
+            (some (p.2, (nonce, sel p.1 + pad)))).mono
         (le_of_eq (zero_add _))
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] in
@@ -301,47 +273,7 @@ public theorem isQueryBounded_saltedSymEncLRExp {q T : ℕ} (side : Bool)
 
 end Defs
 
-/-! ### Bit-Fixing Slice Resampling, Fixed-Nonce Loops, and Key-Hit Decoupling -/
-
-private theorem toPMF_bind_bind_extend {D N R ε : Type} [Fintype D] [DecidableEq D]
-    [Fintype N] [DecidableEq N] [Fintype R] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle D R P) {e : N → D} (he : Function.Injective e)
-    (hfree : ∀ r : N, e r ∉ O.fixed) (g : (D → R) → PMF ε) :
-    (O.toPMF.bind fun H => (uniformOracle N R).bind fun f => g (Function.extend e f H)) =
-      O.toPMF.bind g := by
-  classical
-  have hval (G : D → R) (hG : G ∈ O.toPMF.support) :
-      (O.toPMF G).toReal = 1 / (Fintype.card R : ℝ) ^ (Finset.univ \ O.fixed).card := by
-    rw [← O.toPMF_cylinder_toReal Finset.sdiff_disjoint G,
-      Probability.PMF.toOuterMeasure_apply_toReal, Finset.sum_eq_single G (fun H' _ hne => by
-        split_ifs with hm
-        · rw [(O.toPMF.apply_eq_zero_iff H').mpr fun hs => hne (funext fun x => if hx : x ∈ O.fixed
-            then ((O.mem_support_toPMF_iff H').mp hs x hx).trans
-              ((O.mem_support_toPMF_iff G).mp hG x hx).symm
-            else hm x (Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, hx⟩)), ENNReal.toReal_zero]
-        · rfl) fun h => absurd (Finset.mem_univ G) h]
-    exact (ite_eq_left fun _ _ => rfl).symm
-  have ho (H : D → R) (f : N → R) : O.toPMF (Function.extend e f H) = O.toPMF H := by
-    have hsupp : Function.extend e f H ∈ O.toPMF.support ↔ H ∈ O.toPMF.support := by
-      simpa only [O.mem_support_toPMF_iff] using forall₂_congr fun x hx => by
-        rw [Function.extend_apply' _ _ _ fun ⟨r, hr⟩ => hfree r (hr ▸ hx)]
-    by_cases hH : H ∈ O.toPMF.support
-    · exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-        (by rw [hval _ (hsupp.mpr hH), hval _ hH])
-    · rw [(O.toPMF.apply_eq_zero_iff _).mpr (mt hsupp.mp hH), (O.toPMF.apply_eq_zero_iff H).mpr hH]
-  let swap : (D → R) × (N → R) → _ := fun (H, f) => (Function.extend e f H, H ∘ e)
-  have hinv : Function.Involutive swap := fun (H, f) => Prod.ext (funext fun x =>
-    if hx : ∃ r, e r = x then hx.choose_spec ▸ he.extend_apply (H ∘ e) (Function.extend e f H)
-      hx.choose else by simp [swap, Function.extend_apply' _ _ _ hx]) (Function.extend_comp he f H)
-  ext x
-  simp only [PMF.bind_apply, tsum_fintype, uniformOracle, PMF.uniformOfFintype_apply,
-    Finset.mul_sum]
-  rw [← Fintype.sum_prod_type', Fintype.sum_equiv hinv.toPerm _ (fun p => O.toPMF p.1 *
-      ((Fintype.card (N → R) : ℝ≥0∞)⁻¹ * g p.1 x)) fun p => by simp [swap, ho],
-    Fintype.sum_prod_type]
-  simp_rw [← Finset.mul_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-    ENNReal.inv_mul_cancel_left (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _)]
+/-! ### Fixed-Nonce Loops and Key-Hit Decoupling -/
 
 section CoreProofs
 
@@ -359,7 +291,7 @@ private noncomputable def fixedPadLoop (sel : Req → BitString mLen) (a : Salt)
     | Sum.inl (req, st') =>
       match rs with
       | [] => return false
-      | r :: rest => fixedPadLoop sel a f B rest (some (st', (r, bitXor (sel req) (f r))))
+      | r :: rest => fixedPadLoop sel a f B rest (some (st', (r, sel req + f r)))
 
 private noncomputable def randFixedLoop (a : Salt)
     (B : Salt × Option (State × N × BitString mLen) →
@@ -394,7 +326,7 @@ private theorem isQueryBounded_fixedPadLoop {T : ℕ} (sel : Req → BitString m
     cases resp with
     | inr b => exact .pure b _
     | inl p =>
-      exact isQueryBounded_fixedPadLoop sel a f hB rest (some (p.2, (r, bitXor (sel p.1) (f r))))
+      exact isQueryBounded_fixedPadLoop sel a f hB rest (some (p.2, (r, sel p.1 + f r)))
 
 private theorem eval_realLoop_extend_eq_fixedPad
     [Fintype N] [Nonempty N] (sel : Req → BitString mLen) (a : Salt) (k : K)
@@ -439,7 +371,7 @@ private theorem eval_realLoop_extend_eq_fixedPad
       rw [run_bind, ProbComp.eval_bind, run_query, ProbComp.eval_pure, PMF.pure_bind,
         hinj.extend_apply]
       exact (eval_realLoop_extend_eq_fixedPad sel a k H₀ f B q'
-        (some (p.2, (r, bitXor (sel p.1) (f r))))).symm
+        (some (p.2, (r, sel p.1 + f r)))).symm
 
 private theorem eval_randLoop_eq_randFixed [Fintype N] [Nonempty N] (a : Salt)
     (H₀ : Salt × K × N → BitString mLen)
@@ -598,25 +530,25 @@ private theorem eval_fixedPadLoop_eq_randFixed_of_nodup [Fintype N] [DecidableEq
       have hupd (y : BitString mLen) :
           (uniformOracle N (BitString mLen)).bind
             (fun f => ProbComp.eval ((fixedPadLoop sel a (Function.update f r y) B rest
-              (some (p.2, (r, bitXor (sel p.1) (Function.update f r y r))))).run
+              (some (p.2, (r, sel p.1 + Function.update f r y r)))).run
                 fun x => pure (H₀ x))) =
             ProbComp.eval ((randFixedLoop a B rest
-              (some (p.2, (r, bitXor (sel p.1) y)))).run fun x => pure (H₀ x)) := by
+              (some (p.2, (r, sel p.1 + y)))).run fun x => pure (H₀ x)) := by
         simp_rw [Function.update_self, fixedPadLoop_update_of_notMem sel a _ r y B rest _ hr]
         exact eval_fixedPadLoop_eq_randFixed_of_nodup sel a H₀ B rest hrest _
       dsimp only
       dsimp only [uniformOracle] at hupd
       rw [show (fun y => (PMF.uniformOfFintype (N → BitString mLen)).bind fun f =>
           ProbComp.eval ((fixedPadLoop sel a (Function.update f r y) B rest
-            (some (p.2, (r, bitXor (sel p.1) (Function.update f r y r))))).run
+            (some (p.2, (r, sel p.1 + Function.update f r y r)))).run
               fun x => pure (H₀ x))) =
           fun y => ProbComp.eval ((randFixedLoop a B rest
-            (some (p.2, (r, bitXor (sel p.1) y)))).run fun x => pure (H₀ x))
+            (some (p.2, (r, sel p.1 + y)))).run fun x => pure (H₀ x))
         from funext hupd]
       change ((PMF.uniformOfFintype (BitString mLen)).bind
           ((fun ct => ProbComp.eval ((randFixedLoop a B rest (some (p.2, (r, ct)))).run
-            fun x => pure (H₀ x))) ∘ bitXor (sel p.1))) = _
-      rw [← PMF.bind_map, uniformOfFintype_map_bitXor (sel p.1)]
+            fun x => pure (H₀ x))) ∘ (sel p.1 + ·))) = _
+      rw [← PMF.bind_map, Probability.PMF.uniformOfFintype_map_add_left (sel p.1)]
 
 private theorem adv_bind_not_injective_le [Fintype N] [Nonempty N] {q : ℕ}
     (g₁ g₂ : (Fin q → N) → Game) (heq : ∀ rs, Function.Injective rs → g₁ rs = g₂ rs) :
@@ -682,7 +614,7 @@ private theorem adv_decouple_goodKeys_le {P q T : ℕ}
         (Game.advantage (g0 p k) (g1p p) : ℝ≥0∞)) fun k hk => mul_le_mul_of_nonneg_left (by
         rw [show gReal k = μ.bind (fun p => g0 p k) by
             dsimp only [gReal, g0]
-            rw [← toPMF_bind_bind_extend O (e := fun r : N => (a, k, r))
+            rw [← O.toPMF_bind_bind_extend (e := fun r : N => (a, k, r))
               (fun _ _ h => by simpa using h) fun r hr =>
               (Finset.mem_sdiff.mp hk).2 <| Finset.mem_image.mpr ⟨(a, k, r), by simp [hr]⟩]
             simp [μ, pmf_norm, eval_realLoop_extend_eq_fixedPad],
@@ -1143,18 +1075,15 @@ end Asymptotic
 
 /-! ### Unsalted Fixed-Advice Separation Witness -/
 
-private def majBit (b : Fin 3 → Bool) : Bool :=
-  decide (2 ≤ (Finset.univ.filter fun k : Fin 3 => b k = true).card)
-
 private theorem majBit_agree_avg (b0 : Bool) :
     (∑ b : Fin 3 → Bool, ∑ k : Fin 3,
-      if (xor b0 (b k) == majBit b) then (1 : ℕ) else 0) = if b0 then 6 else 18 := by
+      if (xor b0 (b k) == Cslib.majority 3 b) then (1 : ℕ) else 0) = if b0 then 6 else 18 := by
   cases b0 <;> decide
 
 private noncomputable def majAdvice {N : Type} [Fintype N] {mLen S : ℕ}
     (H : Unit × Fin 3 × N → BitString (mLen + 1)) : BitString S :=
   fun i => if h : i.val < Fintype.card N then
-    majBit fun k => H ((), k, (Fintype.equivFin N).symm ⟨i.val, h⟩) 0
+    Cslib.majority 3 fun k => H ((), k, (Fintype.equivFin N).symm ⟨i.val, h⟩) 0
   else false
 
 /-- Zero-RO-query, one-encryption-query majority-bit preprocessing adversary against the unsalted
@@ -1183,7 +1112,7 @@ private theorem prob_majBit_agree_at_nonce {N : Type} [Fintype N] [DecidableEq N
     ∑ H : Unit × Fin 3 × N → BitString (mLen + 1),
       (uniformOracle (Unit × Fin 3 × N) (BitString (mLen + 1)) H).toReal *
         ((3 : ℝ)⁻¹ * ∑ k : Fin 3,
-          if (xor b0 (H ((), k, r) 0) == majBit (fun k' => H ((), k', r) 0)) then (1 : ℝ)
+          if (xor b0 (H ((), k, r) 0) == Cslib.majority 3 fun k' => H ((), k', r) 0) then (1 : ℝ)
           else 0) =
       if b0 then 1 / 4 else 3 / 4 := by
   let e : Fin 3 ↪ Unit × Fin 3 × N := ⟨fun k => ((), k, r), fun _ _ h => by simpa using h⟩
@@ -1199,13 +1128,13 @@ private theorem prob_majBit_agree_at_nonce {N : Type} [Fintype N] [DecidableEq N
       Probability.PMF.uniformOfFintype_prod_map_fst]
   have hsum := Probability.PMF.sum_map_mul (uniformOracle (Unit × Fin 3 × N) (BitString (mLen + 1)))
     (fun H k => H (e k) 0)
-    (fun b => (3 : ℝ)⁻¹ * ∑ k : Fin 3, if (xor b0 (b k) == majBit b) then (1 : ℝ) else 0)
+    (fun b => (3 : ℝ)⁻¹ * ∑ k : Fin 3, if (xor b0 (b k) == Cslib.majority 3 b) then (1 : ℝ) else 0)
   rw [hproj] at hsum
   refine hsum.symm.trans ?_
   simp only [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fun,
     Fintype.card_bool, Fintype.card_fin, ← Finset.mul_sum]
   have hm : (∑ b : Fin 3 → Bool, ∑ k : Fin 3,
-      if (xor b0 (b k) == majBit b) then (1 : ℝ) else 0) = if b0 then 6 else 18 := by
+      if (xor b0 (b k) == Cslib.majority 3 b) then (1 : ℝ) else 0) = if b0 then 6 else 18 := by
     cases b0 <;> exact_mod_cast majBit_agree_avg _
   rw [hm]
   cases b0 <;> norm_num
@@ -1219,11 +1148,13 @@ private theorem maj_real_run_eq {N Req : Type} [Fintype N] [Nonempty N]
         saltedSymEncRealLoop sel a k ((unsaltedSymEncMajAdversary req hS).online
           ((unsaltedSymEncMajAdversary req hS).preprocess H)) 1 none).run fun x => pure (H x)))
       true).toReal = (Fintype.card N : ℝ)⁻¹ * ∑ r : N, (3 : ℝ)⁻¹ * ∑ k : Fin 3,
-        if (xor (sel req 0) (H ((), k, r) 0) == majBit (fun k' => H ((), k', r) 0)) then 1
+        if (xor (sel req 0) (H ((), k, r) 0) == Cslib.majority 3 fun k' => H ((), k', r) 0) then
+          1
         else 0 := by
   classical
   let f (r : N) (k : Fin 3) : ℝ :=
-    if (xor (sel req 0) (H ((), k, r) 0) == majBit (fun k' => H ((), k', r) 0)) then 1 else 0
+    if (xor (sel req 0) (H ((), k, r) 0) == Cslib.majority 3 fun k' => H ((), k', r) 0) then 1
+    else 0
   change _ = (Fintype.card N : ℝ)⁻¹ * ∑ r : N, (3 : ℝ)⁻¹ * ∑ k : Fin 3, f r k
   simp only [saltedSymEncRealLoop, unsaltedSymEncMajAdversary, run_bind, run_sample, run_pure,
     run_query, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
@@ -1232,14 +1163,16 @@ private theorem maj_real_run_eq {N Req : Type} [Fintype N] [Nonempty N]
     Finset.sum_singleton]
   have hidx (r : N) : majAdvice (S := S) H
       ⟨(Fintype.equivFin N r).val, lt_of_lt_of_le (Fintype.equivFin N r).isLt hS⟩ =
-      majBit (fun k' => H ((), k', r) 0) := by
+      Cslib.majority 3 fun k' => H ((), k', r) 0 := by
     simp [majAdvice, (Fintype.equivFin N r).isLt]
   simp_rw [hidx, Finset.mul_sum, mul_left_comm (3 : ℝ)⁻¹ (Fintype.card N : ℝ)⁻¹]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun k _ =>
     congrArg (fun t => (Fintype.card N : ℝ)⁻¹ * ((3 : ℝ)⁻¹ * t)) ?_
-  dsimp only [bitXor, f]
-  cases (xor (sel req 0) (H ((), k, r) 0) == majBit (fun k' => H ((), k', r) 0)) <;>
+  have hbit : (sel req + H ((), k, r)) 0 = xor (sel req 0) (H ((), k, r) 0) := rfl
+  dsimp only [f]
+  rw [hbit]
+  cases (xor (sel req 0) (H ((), k, r) 0) == Cslib.majority 3 fun k' => H ((), k', r) 0) <;>
     simp [ProbComp.eval_pure]
 
 private theorem succProb_maj_real_eq {N Req : Type} [Fintype N] [Nonempty N] [DecidableEq N]
