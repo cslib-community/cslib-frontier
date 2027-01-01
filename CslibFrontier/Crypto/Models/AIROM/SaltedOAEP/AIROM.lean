@@ -23,8 +23,8 @@ This module lifts the `(P, T)`-`BF-ROM` IND$-CPA and left-vs-right IND-CPA reduc
 **Scope and honesty note (intermediate reduction steps, not standalone computational security):**
 `AIROMAdversary` is computationally unbounded (query-bounded only). Every concrete `(S, T)`-`AI-ROM`
 and asymptotic `Negligible` theorem below (`..._of_owf_le`) is an intermediate reduction step
-conditioned directly on the success probability of the proof-built inverter
-`saltedOAEPInverter (fun pk => f pk) (A.online sigma)` inside `saltedOAEPOwfInvertExperiment`,
+conditioned directly on `saltedOAEPOwfInvertGame` (which runs the proof-built inverter
+`saltedOAEPInverter (fun pk => f pk) (A.online sigma)` inside `saltedOAEPOwfInvertExperiment`)
 without a polynomial-time efficiency certificate (`IsPPT` / `IsOraclePPT`). Computational OWF
 IND-CPA and IND$-CPA security of salted two-round OAEP remain open.
 
@@ -65,9 +65,8 @@ public theorem airom_saltedOAEPRealUniform_zero_advice_le {T : ℕ}
     (hA : A.IsQueryBounded T) :
     (Game.advantage (saltedOAEPRealGame pkGen f A) (saltedOAEPUniformGame pkGen A) : ℝ) ≤
       ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (evalAgainstOracle (uniformOracle _ _)
-          (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk)
-            (saltedOAEPInverter (fun pk => f pk) (A.online fun _ => false)))) : ℝ) := by
+        (Game.succProbability
+          (saltedOAEPRomOwfInvertGame pkGen (fun pk => f pk) (A.online fun _ => false)) : ℝ) := by
   let v₀ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1 :=
     fun _ => ⟨fun _ => false, fun _ => false⟩
   rw [saltedOAEPRealGame, saltedOAEPUniformGame,
@@ -85,9 +84,8 @@ public theorem airom_saltedOAEPLR_zero_advice_le {T : ℕ}
     (hA : A.IsQueryBounded T) :
     (Game.advantage (saltedOAEPLRGame pkGen f false A) (saltedOAEPLRGame pkGen f true A) : ℝ) ≤
       2 * (((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (evalAgainstOracle (uniformOracle _ _)
-          (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk)
-            (saltedOAEPInverter (fun pk => f pk) (A.online fun _ => false)))) : ℝ)) := by
+        (Game.succProbability
+          (saltedOAEPRomOwfInvertGame pkGen (fun pk => f pk) (A.online fun _ => false)) : ℝ)) := by
   let v₀ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1 :=
     fun _ => ⟨fun _ => false, fun _ => false⟩
   rw [saltedOAEPLRGame, saltedOAEPLRGame,
@@ -98,9 +96,9 @@ public theorem airom_saltedOAEPLR_zero_advice_le {T : ℕ}
 
 /-- **Concrete `AI-ROM` IND$-CPA Reduction Step** (not a standalone computational security theorem):
 lifts `bfrom_saltedOAEPRealUniform_le` through `airom_to_bfrom_distinguish_of_le` for any `1 <= P`
-and `0 < slack`, assuming `hOWF` directly on the proof-built inverter `saltedOAEPInverter` without
-an efficiency certificate (`AIROMAdversary` is computationally unbounded; computational OWF
-IND$-CPA security remains open). -/
+and `0 < slack`, assuming `hOWF` directly on `saltedOAEPOwfInvertGame` (which wraps the proof-built
+inverter `saltedOAEPInverter` without an efficiency certificate; `AIROMAdversary` is computationally
+unbounded, so computational OWF IND$-CPA security remains open). -/
 public theorem airom_saltedOAEPRealUniform_le_of_owf_le {S T P : ℕ}
     (pkGen : ProbComp PK)
     (f : PK → (BitString k0 × BitString (mLen + k1)) ≃ (BitString k0 × BitString (mLen + k1)))
@@ -108,8 +106,8 @@ public theorem airom_saltedOAEPRealUniform_le_of_owf_le {S T P : ℕ}
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hOWF : ∀ (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1)
         (SaltedOAEPOut k0 mLen k1) P) (σ : BitString S),
-      (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
-        (saltedOAEPInverter (fun pk => f pk) (A.online σ))) : ℝ) ≤ ε) :
+      (Game.succProbability
+        (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) (A.online σ)) : ℝ) ≤ ε) :
     (Game.advantage (saltedOAEPRealGame pkGen f A) (saltedOAEPUniformGame pkGen A) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ k0) +
         (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
@@ -126,9 +124,9 @@ public theorem airom_saltedOAEPRealUniform_le_of_owf_le {S T P : ℕ}
 
 /-- **Concrete `AI-ROM` Left-vs-Right IND-CPA Reduction Step** (not a standalone computational
 security theorem): lifts `bfrom_saltedOAEPLR_le` through `airom_to_bfrom_distinguish_of_le` for any
-`1 <= P` and `0 < slack`, assuming `hOWF` directly on the proof-built inverter `saltedOAEPInverter`
-without an efficiency certificate (`AIROMAdversary` is computationally unbounded; computational OWF
-IND-CPA security remains open). -/
+`1 <= P` and `0 < slack`, assuming `hOWF` directly on `saltedOAEPOwfInvertGame` (which wraps the
+proof-built inverter `saltedOAEPInverter` without an efficiency certificate; `AIROMAdversary` is
+computationally unbounded, so computational OWF IND-CPA security remains open). -/
 public theorem airom_saltedOAEPLR_le_of_owf_le {S T P : ℕ}
     (pkGen : ProbComp PK)
     (f : PK → (BitString k0 × BitString (mLen + k1)) ≃ (BitString k0 × BitString (mLen + k1)))
@@ -136,8 +134,8 @@ public theorem airom_saltedOAEPLR_le_of_owf_le {S T P : ℕ}
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hOWF : ∀ (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1)
         (SaltedOAEPOut k0 mLen k1) P) (σ : BitString S),
-      (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
-        (saltedOAEPInverter (fun pk => f pk) (A.online σ))) : ℝ) ≤ ε) :
+      (Game.succProbability
+        (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) (A.online σ)) : ℝ) ≤ ε) :
     (Game.advantage (saltedOAEPLRGame pkGen f false A) (saltedOAEPLRGame pkGen f true A) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ k0) +
         2 * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
@@ -226,9 +224,9 @@ variable {Salt PK State : ℕ → Type} {k0 mLen k1 S T : ℕ → ℕ}
 /-- **Asymptotic `AI-ROM` IND$-CPA Reduction Step** (not a standalone computational security
 theorem): lifts `airom_saltedOAEPRealUniform_le_of_owf_le` over the polynomial-factor bit-fixing
 budget family `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)` assuming `hOWF`
-directly on the proof-built inverter `saltedOAEPInverter` without an efficiency certificate
-(`AIROMAdversary` is computationally unbounded; computational OWF IND$-CPA security remains open).
--/
+directly on `saltedOAEPOwfInvertGame` (which wraps the proof-built inverter `saltedOAEPInverter`
+without an efficiency certificate; `AIROMAdversary` is computationally unbounded, so computational
+OWF IND$-CPA security remains open). -/
 public theorem negligible_airom_saltedOAEPRealUniform_of_owf_le
     (pkGen : ∀ n, ProbComp (PK n))
     (f : ∀ n, PK n → (BitString (k0 n) × BitString (mLen n + k1 n)) ≃
@@ -247,9 +245,8 @@ public theorem negligible_airom_saltedOAEPRealUniform_of_owf_le
           (SaltedOAEPOut (k0 n) (mLen n) (k1 n))
           (if S n = 0 then 0 else (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)))
         (σ : BitString (S n)),
-        Game.succProbability (bfromGame O
-          (saltedOAEPOwfInvertExperiment (pkGen n) (fun pk => f n pk))
-          (saltedOAEPInverter (fun pk => f n pk) ((A n).online σ))) ≤ ε d n) :
+        Game.succProbability
+          (saltedOAEPOwfInvertGame O (pkGen n) (fun pk => f n pk) ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedOAEPRealGame (pkGen n) (f n) (A n))
         (saltedOAEPUniformGame (pkGen n) (A n)) := by
@@ -263,9 +260,8 @@ public theorem negligible_airom_saltedOAEPRealUniform_of_owf_le
             (SaltedOAEPOut (k0 n) (mLen n) (k1 n))
             (if s = 0 then 0 else (n + 1) ^ (d + 1) * (s + n + 1) * (2 * T n + 2)))
           (σ : BitString s),
-          Game.succProbability (bfromGame O
-            (saltedOAEPOwfInvertExperiment (pkGen n) (fun pk => f n pk))
-            (saltedOAEPInverter (fun pk => f n pk) (An.online σ))) ≤ ε d n) :
+          Game.succProbability
+            (saltedOAEPOwfInvertGame O (pkGen n) (fun pk => f n pk) (An.online σ)) ≤ ε d n) :
         (Game.advantage (saltedOAEPRealGame (pkGen n) (f n) An)
           (saltedOAEPUniformGame (pkGen n) An) : ℝ) ≤
           ((1 : ℕ) : ℝ) * (((2 * T n : ℕ) : ℝ) / ((2 : ℝ) ^ k0 n) + (ε d n : ℝ)) := by
@@ -274,10 +270,9 @@ public theorem negligible_airom_saltedOAEPRealUniform_of_owf_le
       let O₀ : BitFixingOracle (SaltedOAEPDomain (Salt n) (PK n) (k0 n) (mLen n) (k1 n))
           (SaltedOAEPOut (k0 n) (mLen n) (k1 n)) 0 := ⟨∅, le_rfl, fun _ => d₀⟩
       have hb := airom_saltedOAEPRealUniform_zero_advice_le (pkGen n) (f n) An hAn'
-      have hh : (Game.succProbability (evalAgainstOracle (uniformOracle _ _)
-          (saltedOAEPOwfInvertExperiment (pkGen n) (fun pk => f n pk)
-            (saltedOAEPInverter (fun pk => f n pk) (An.online fun _ => false)))) : ℝ) ≤ ε d n := by
-        simpa only [O₀, bfromGame, BitFixingOracle.toPMF_empty_eq_uniformOracle] using
+      have hh : (Game.succProbability (saltedOAEPRomOwfInvertGame (pkGen n) (fun pk => f n pk)
+          (An.online fun _ => false)) : ℝ) ≤ ε d n := by
+        simpa only [O₀, saltedOAEPOwfInvertGame_empty] using
           NNReal.coe_le_coe.mpr (hO O₀ fun _ => false)
       simpa only [Nat.cast_one, one_mul] using hb.trans (add_le_add le_rfl hh)
     exact hstep hS0 (A n) hAn hOWFn
@@ -289,16 +284,16 @@ public theorem negligible_airom_saltedOAEPRealUniform_of_owf_le
       Nat.succ_le_of_lt (by positivity)
     have hb := airom_saltedOAEPRealUniform_le_of_owf_le (pkGen n) (f n) (A n) hAn hP
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => by
-        rw [← bfromGame_cast_budget hPeq.symm]
+        rw [saltedOAEPOwfInvertGame, ← bfromGame_cast_budget hPeq.symm]
         exact NNReal.coe_le_coe.mpr (hOWFn (hPeq.symm ▸ O) σ)
     simpa only [Nat.cast_one, one_mul, add_assoc] using hb
 
 /-- **Asymptotic `AI-ROM` Left-vs-Right IND-CPA Reduction Step** (not a standalone computational
 security theorem): lifts `airom_saltedOAEPLR_le_of_owf_le` over the polynomial-factor bit-fixing
 budget family `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)` assuming `hOWF`
-directly on the proof-built inverter `saltedOAEPInverter` without an efficiency certificate
-(`AIROMAdversary` is computationally unbounded; computational OWF IND-CPA security remains open).
--/
+directly on `saltedOAEPOwfInvertGame` (which wraps the proof-built inverter `saltedOAEPInverter`
+without an efficiency certificate; `AIROMAdversary` is computationally unbounded, so computational
+OWF IND-CPA security remains open). -/
 public theorem negligible_airom_saltedOAEPLR_of_owf_le
     (pkGen : ∀ n, ProbComp (PK n))
     (f : ∀ n, PK n → (BitString (k0 n) × BitString (mLen n + k1 n)) ≃
@@ -317,9 +312,8 @@ public theorem negligible_airom_saltedOAEPLR_of_owf_le
           (SaltedOAEPOut (k0 n) (mLen n) (k1 n))
           (if S n = 0 then 0 else (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2)))
         (σ : BitString (S n)),
-        Game.succProbability (bfromGame O
-          (saltedOAEPOwfInvertExperiment (pkGen n) (fun pk => f n pk))
-          (saltedOAEPInverter (fun pk => f n pk) ((A n).online σ))) ≤ ε d n) :
+        Game.succProbability
+          (saltedOAEPOwfInvertGame O (pkGen n) (fun pk => f n pk) ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedOAEPLRGame (pkGen n) (f n) false (A n))
         (saltedOAEPLRGame (pkGen n) (f n) true (A n)) := by
@@ -333,9 +327,8 @@ public theorem negligible_airom_saltedOAEPLR_of_owf_le
             (SaltedOAEPOut (k0 n) (mLen n) (k1 n))
             (if s = 0 then 0 else (n + 1) ^ (d + 1) * (s + n + 1) * (2 * T n + 2)))
           (σ : BitString s),
-          Game.succProbability (bfromGame O
-            (saltedOAEPOwfInvertExperiment (pkGen n) (fun pk => f n pk))
-            (saltedOAEPInverter (fun pk => f n pk) (An.online σ))) ≤ ε d n) :
+          Game.succProbability
+            (saltedOAEPOwfInvertGame O (pkGen n) (fun pk => f n pk) (An.online σ)) ≤ ε d n) :
         (Game.advantage (saltedOAEPLRGame (pkGen n) (f n) false An)
           (saltedOAEPLRGame (pkGen n) (f n) true An) : ℝ) ≤
           ((2 : ℕ) : ℝ) * (((2 * T n : ℕ) : ℝ) / ((2 : ℝ) ^ k0 n) + (ε d n : ℝ)) := by
@@ -344,10 +337,9 @@ public theorem negligible_airom_saltedOAEPLR_of_owf_le
       let O₀ : BitFixingOracle (SaltedOAEPDomain (Salt n) (PK n) (k0 n) (mLen n) (k1 n))
           (SaltedOAEPOut (k0 n) (mLen n) (k1 n)) 0 := ⟨∅, le_rfl, fun _ => d₀⟩
       have hb := airom_saltedOAEPLR_zero_advice_le (pkGen n) (f n) An hAn'
-      have hh : (Game.succProbability (evalAgainstOracle (uniformOracle _ _)
-          (saltedOAEPOwfInvertExperiment (pkGen n) (fun pk => f n pk)
-            (saltedOAEPInverter (fun pk => f n pk) (An.online fun _ => false)))) : ℝ) ≤ ε d n := by
-        simpa only [O₀, bfromGame, BitFixingOracle.toPMF_empty_eq_uniformOracle] using
+      have hh : (Game.succProbability (saltedOAEPRomOwfInvertGame (pkGen n) (fun pk => f n pk)
+          (An.online fun _ => false)) : ℝ) ≤ ε d n := by
+        simpa only [O₀, saltedOAEPOwfInvertGame_empty] using
           NNReal.coe_le_coe.mpr (hO O₀ fun _ => false)
       simpa only [Nat.cast_ofNat] using
         hb.trans (mul_le_mul_of_nonneg_left (add_le_add le_rfl hh) zero_le_two)
@@ -361,7 +353,7 @@ public theorem negligible_airom_saltedOAEPLR_of_owf_le
     simpa only [Nat.cast_ofNat] using
       airom_saltedOAEPLR_le_of_owf_le (pkGen n) (f n) (A n) hAn hP
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => by
-          rw [← bfromGame_cast_budget hPeq.symm]
+          rw [saltedOAEPOwfInvertGame, ← bfromGame_cast_budget hPeq.symm]
           exact NNReal.coe_le_coe.mpr (hOWFn (hPeq.symm ▸ O) σ)
 
 end Asymptotic

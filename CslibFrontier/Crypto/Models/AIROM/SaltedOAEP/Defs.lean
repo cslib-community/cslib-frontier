@@ -36,8 +36,9 @@ The module also defines:
   `saltedOAEPRealExperiment`, `saltedOAEPLRExperiment`, `saltedOAEPUniformExperiment`) and their
   `AI-ROM` games (`saltedOAEPRealGame`, `saltedOAEPLRGame`, `saltedOAEPUniformGame`).
 * The explicit trapdoor-free full-domain one-wayness inverter reduction `saltedOAEPInverter`
-  (scanning logged `(G, H)` query pairs for `(r' + outH.hOut, s')` inverting `fwd pk`) and the
-  standard one-wayness inversion experiment `saltedOAEPOwfInvertExperiment`.
+  (scanning logged `(G, H)` query pairs for `(r' + outH.hOut, s')` inverting `fwd pk`), the
+  standard one-wayness inversion experiment `saltedOAEPOwfInvertExperiment`, and the game wrappers
+  `saltedOAEPOwfInvertGame` (`BF-ROM`) and `saltedOAEPRomOwfInvertGame` (pure `ROM`).
 * Exact query-budget preservation theorems for all experiments and for `saltedOAEPInverter`.
 
 ## Main definitions
@@ -57,8 +58,9 @@ The module also defines:
 * `Cslib.Crypto.AIROM.saltedOAEPRealGame`, `Cslib.Crypto.AIROM.saltedOAEPLRGame`,
   `Cslib.Crypto.AIROM.saltedOAEPUniformGame`: the corresponding `AI-ROM` games.
 * `Cslib.Crypto.AIROM.extractOAEPPreimage`, `Cslib.Crypto.AIROM.saltedOAEPInverter`,
-  `Cslib.Crypto.AIROM.saltedOAEPOwfInvertExperiment`: explicit OWF inverter reduction and
-  one-wayness inversion experiment.
+  `Cslib.Crypto.AIROM.saltedOAEPOwfInvertExperiment`,
+  `Cslib.Crypto.AIROM.saltedOAEPOwfInvertGame`, `Cslib.Crypto.AIROM.saltedOAEPRomOwfInvertGame`:
+  explicit OWF inverter reduction, inversion experiment, and scope-disclosed game wrappers.
 
 ## Main results
 
@@ -385,6 +387,43 @@ variable [DecidableEq Salt] [Fintype PK] [DecidableEq PK]
 @[expose] public noncomputable def saltedOAEPUniformGame {S : ℕ}
     (pkGen : ProbComp PK) (A : SaltedOAEPAdversary Salt PK State Req k0 mLen k1 S) : Game :=
   airomGame (saltedOAEPUniformExperiment pkGen) A
+
+/-- The `BF-ROM` one-wayness inversion game running `saltedOAEPOwfInvertExperiment` against the
+explicit trapdoor-free OWF inverter reduction `saltedOAEPInverter fwd B` under the
+`P`-bit-fixing oracle `O`. Carries no adversary efficiency class or inverter efficiency witness
+(only the query bound `isQueryBounded_saltedOAEPInverter`), so bounding it directly is a reduction
+step rather than a standalone computational OWF hardness assumption. -/
+@[expose] public noncomputable def saltedOAEPOwfInvertGame {P : ℕ}
+    (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
+    (pkGen : ProbComp PK)
+    (fwd : PK → BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
+    (B : SaltedOAEPOnline Salt PK State Req k0 mLen k1) : Game :=
+  bfromGame O (saltedOAEPOwfInvertExperiment pkGen fwd) (saltedOAEPInverter fwd B)
+
+omit [Fintype PK] in
+/-- The pure-ROM one-wayness inversion game running `saltedOAEPOwfInvertExperiment` against the
+explicit trapdoor-free OWF inverter reduction `saltedOAEPInverter fwd B` under `uniformOracle`.
+Carries no adversary efficiency class or inverter efficiency witness (only the query bound
+`isQueryBounded_saltedOAEPInverter`), so bounding it directly is a reduction step rather than a
+standalone computational OWF hardness assumption. -/
+@[expose] public noncomputable def saltedOAEPRomOwfInvertGame
+    (pkGen : ProbComp PK)
+    (fwd : PK → BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
+    (B : SaltedOAEPOnline Salt PK State Req k0 mLen k1) : Game :=
+  evalAgainstOracle (uniformOracle _ _)
+    (saltedOAEPOwfInvertExperiment pkGen fwd (saltedOAEPInverter fwd B))
+
+/-- On an empty `BitFixingOracle`, `saltedOAEPOwfInvertGame` equals `saltedOAEPRomOwfInvertGame`.
+-/
+public theorem saltedOAEPOwfInvertGame_empty {P : ℕ}
+    (v : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1)
+    (pkGen : ProbComp PK)
+    (fwd : PK → BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
+    (B : SaltedOAEPOnline Salt PK State Req k0 mLen k1) :
+    saltedOAEPOwfInvertGame (⟨∅, Nat.zero_le P, v⟩ : BitFixingOracle _ _ P) pkGen fwd B =
+      saltedOAEPRomOwfInvertGame pkGen fwd B := by
+  simp [saltedOAEPOwfInvertGame, saltedOAEPRomOwfInvertGame, bfromGame,
+    BitFixingOracle.toPMF_empty_eq_uniformOracle]
 
 end Games
 

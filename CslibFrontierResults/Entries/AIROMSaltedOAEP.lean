@@ -39,8 +39,9 @@ register_result "airom-salted-oaep-bfrom" where
     CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.{Defs,BFROM}. Encryption computes \
     s := (m || 0^k1) + G(a, pk, r), t := r + H(a, pk, s), ct := f pk (t, s); trapdoor decryption \
     verifies the k1 trailing zero bits and recovers some m unconditionally (saltedOAEPDec_enc). \
-    In the (P, T)-BF-ROM, every theorem explicitly exports the trapdoor-free OWF inverter \
-    reduction saltedOAEPInverter (making at most 2 * T oracle queries, proved by \
+    In the (P, T)-BF-ROM, every theorem states its OWF inversion bound via saltedOAEPOwfInvertGame \
+    (or saltedOAEPRomOwfInvertGame in pure ROM), running the trapdoor-free OWF inverter reduction \
+    saltedOAEPInverter (making at most 2 * T oracle queries, proved by \
     isQueryBounded_saltedOAEPInverter) inside saltedOAEPOwfInvertExperiment: \
     P / (|Salt| * 2^k0) + P / (|Salt| * 2^(mLen + k1)) + (2 * T) / 2^k0 + Pr[OWFInvert] for \
     IND$-CPA (bfrom_saltedOAEPRealUniform_le), charging G-fixed triples once for left-vs-right \
@@ -67,9 +68,9 @@ register_result "airom-salted-oaep-airom" where
     Negligible lifts via negligible_iff_eventually_le_inv_pow over the polynomial-factor \
     bit-fixing budget family P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 2). \
     AIROMAdversary is computationally unbounded (query-bounded only), and every conditional \
-    bound assumes hOWF directly on the proof-built inverter saltedOAEPInverter without an \
-    efficiency certificate (IsPPT / IsOraclePPT); computational OWF IND-CPA and IND$-CPA \
-    security of salted two-round OAEP remain open."
+    bound assumes hOWF directly on saltedOAEPOwfInvertGame (wrapping the proof-built inverter \
+    saltedOAEPInverter without an efficiency certificate IsPPT / IsOraclePPT); computational \
+    OWF IND-CPA and IND$-CPA security of salted two-round OAEP remain open."
 
 register_result "airom-salted-oaep-separation" where
   title := "Unsalted preprocessing break and salted separation for two-round OAEP"

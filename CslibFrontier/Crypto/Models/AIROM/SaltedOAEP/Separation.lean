@@ -398,7 +398,7 @@ private example :
     ⟨∅, le_rfl, fun _ => d₀⟩
   have h0 := succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries O₀ ($ᵗ Bool)
     (fun pk => sepOAEPBijection pk) (hA.online_bounded fun _ => false)
-  simp only [O₀, bfromGame, BitFixingOracle.toPMF_empty_eq_uniformOracle] at h0
+  rw [saltedOAEPOwfInvertGame_empty] at h0
   rw [h0, NNReal.coe_zero] at h
   simpa using h
 
@@ -422,9 +422,8 @@ private example :
     · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
     · exact (IsQueryBounded.query _).bind fun _ => .pure _ 0
   have h := bfrom_saltedOAEPRealUniform_le O ($ᵗ Bool) (fun _ => Equiv.refl _) hB
-  have hinv : (Game.succProbability (bfromGame O
-      (saltedOAEPOwfInvertExperiment ($ᵗ Bool) (fun _ => Equiv.refl _))
-      (saltedOAEPInverter (fun _ => Equiv.refl _) B)) : ℝ) =
+  have hinv : (Game.succProbability
+      (saltedOAEPOwfInvertGame O ($ᵗ Bool) (fun _ => Equiv.refl _) B) : ℝ) =
       1 / ((2 : ℝ) ^ 6 * (2 : ℝ) ^ (4 + 2)) :=
     succProbability_saltedOAEPOwfInvert_oneEach_eq O ($ᵗ Bool) (fun _ => Equiv.refl _)
       ((fun _ => false) : BitString 4) ((fun _ => false) : BitString 6)

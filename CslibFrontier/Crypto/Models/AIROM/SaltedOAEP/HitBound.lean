@@ -294,24 +294,23 @@ public theorem saltedOAEPHitG_and_hitH_le_owfInvert
           (ProbComp.eval ((saltedOAEPBlindBody B a pk
             (fwd pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).bind fun z =>
               PMF.pure (saltedOAEPHitGPred a pk r z.2 && saltedOAEPHitHPred a pk s z.2)) : ℝ) ≤
-      (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen fwd)
-        (saltedOAEPInverter fwd B)) : ℝ) := by
+      (Game.succProbability (saltedOAEPOwfInvertGame O pkGen fwd B) : ℝ) := by
   have henn : ((PMF.uniformOfFintype Salt).bind fun a => (ProbComp.eval pkGen).bind fun pk =>
       (PMF.uniformOfFintype (BitString k0)).bind fun r => O.toPMF.bind fun Φ =>
         (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s =>
           (ProbComp.eval ((saltedOAEPBlindBody B a pk
             (fwd pk (r + saltedOAEPH Φ a pk s, s))).runLog fun x => pure (Φ x))).bind fun z =>
               PMF.pure (saltedOAEPHitGPred a pk r z.2 && saltedOAEPHitHPred a pk s z.2)) true ≤
-      bfromGame O (saltedOAEPOwfInvertExperiment pkGen fwd) (saltedOAEPInverter fwd B) true := by
+      saltedOAEPOwfInvertGame O pkGen fwd B true := by
     simp_rw [PMF.bind_comm (PMF.uniformOfFintype (BitString k0)) O.toPMF,
       PMF.bind_comm (ProbComp.eval pkGen) O.toPMF]
     rw [PMF.bind_comm (PMF.uniformOfFintype Salt) O.toPMF]
     have hlog_run (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) a pk y :=
       (run_simulateState logHandler (saltedOAEPBlindBody B a pk y) []
         (fun x => pure (Φ x))).trans rfl
-    simp only [bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment, saltedOAEPInverter,
-      run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      hlog_run, PMF.bind_bind, PMF.pure_bind]
+    simp only [saltedOAEPOwfInvertGame, bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment,
+      saltedOAEPInverter, run_bind, run_sample, run_pure, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, hlog_run, PMF.bind_bind, PMF.pure_bind]
     refine Probability.PMF.bind_apply_mono_on_support O.toPMF true fun Φ _ => ?_
     rw [PMF.bind_comm]
     refine Probability.PMF.bind_apply_mono_on_support _ true fun pk _ => ?_
@@ -370,8 +369,7 @@ public theorem saltedOAEPHitG_total_le
               (fun z => saltedOAEPHitGPred a pk r z.2)) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
         ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen fwd)
-          (saltedOAEPInverter fwd B)) : ℝ) := by
+        (Game.succProbability (saltedOAEPOwfInvertGame O pkGen fwd B) : ℝ) := by
   let mkGame (pred : Salt → PK → BitString k0 → BitString (mLen + k1) →
       List (SaltedOAEPDomain Salt PK k0 mLen k1 × SaltedOAEPOut k0 mLen k1) → Bool) : Game :=
     (PMF.uniformOfFintype Salt).bind fun a =>

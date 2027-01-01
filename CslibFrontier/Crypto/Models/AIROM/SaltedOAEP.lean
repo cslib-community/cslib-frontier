@@ -24,18 +24,20 @@ with two domain-separated random oracles `G(a, Sum.inl (pk, r))` and `H(a, Sum.i
   OAEP Feistel bijection (`saltedOAEPFeistel`), encryption/decryption (`saltedOAEPEnc`,
   `saltedOAEPDec`) with exact correctness (`saltedOAEPDec_enc`), IND$-CPA and left-vs-right
   IND-CPA experiments/games, the explicit trapdoor-free full-domain OWF inverter reduction
-  (`saltedOAEPInverter`), the OWF inversion experiment (`saltedOAEPOwfInvertExperiment`), and
-  query-budget bounds (`isQueryBounded_saltedOAEPInverter`, etc.).
+  (`saltedOAEPInverter`), the OWF inversion experiment (`saltedOAEPOwfInvertExperiment`), the
+  game wrappers (`saltedOAEPOwfInvertGame`, `saltedOAEPRomOwfInvertGame`), and query-budget bounds
+  (`isQueryBounded_saltedOAEPInverter`, etc.).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.BFROM`: concrete `(P, T)`-`BF-ROM` and junk-free
   pure-ROM (`P = 0`) IND$-CPA and LR IND-CPA reductions (`bfrom_saltedOAEPRealUniform_le`,
-  `bfrom_saltedOAEPLR_le`, `rom_saltedOAEPRealUniform_le`, `rom_saltedOAEPLR_le`) explicitly
-  exporting `saltedOAEPInverter`.
+  `bfrom_saltedOAEPLR_le`, `rom_saltedOAEPRealUniform_le`, `rom_saltedOAEPLR_le`) stating their OWF
+  inversion bound via `saltedOAEPOwfInvertGame` / `saltedOAEPRomOwfInvertGame`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.AIROM`: junk-free pure-ROM (`S = 0`) corollaries
   and concrete `(S, T)`-`AI-ROM` / asymptotic `Negligible` intermediate reduction steps
   (`airom_saltedOAEPRealUniform_le_of_owf_le`, `airom_saltedOAEPLR_le_of_owf_le`,
   `negligible_airom_saltedOAEPRealUniform_of_owf_le`, `negligible_airom_saltedOAEPLR_of_owf_le`)
-  conditioned on `saltedOAEPInverter` without an efficiency certificate (`AIROMAdversary` is
-  computationally unbounded; computational OWF IND-CPA security remains open).
+  conditioned on `saltedOAEPOwfInvertGame` / `saltedOAEPRomOwfInvertGame` (wrapping
+  `saltedOAEPInverter` without an efficiency certificate; `AIROMAdversary` is computationally
+  unbounded, so computational OWF IND-CPA security remains open).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Separation`: zero-RO-query unsalted (`Salt = Unit`)
   preprocessing attack (`unsaltedOAEPTableAdversary`, for any message length `mLenPred + 1 >= 1`,
   achieving exact advantage `1 - 1 / 2 ^ (k1 + 1)` in IND$-CPA and `1` in left-vs-right IND-CPA),

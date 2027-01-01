@@ -26,8 +26,9 @@ This module proves concrete `(P, T)`-`BF-ROM` and junk-free pure-ROM (`P = 0`) I
 Bellare-Rogaway OAEP over any keyed trapdoor bijection family
 `f : PK -> (BitString k0 x BitString (mLen + k1)) Equiv (BitString k0 x BitString (mLen + k1))`.
 
-Every theorem exports the explicit trapdoor-free OWF inverter reduction `saltedOAEPInverter`
-applied inside `saltedOAEPOwfInvertExperiment`.
+Every theorem states its OWF inversion bound via `saltedOAEPOwfInvertGame` (in `BF-ROM`) or
+`saltedOAEPRomOwfInvertGame` (in pure `ROM`), running the explicit trapdoor-free inverter
+reduction `saltedOAEPInverter` inside `saltedOAEPOwfInvertExperiment`.
 
 ## Proof outline
 
@@ -333,8 +334,7 @@ public theorem bfrom_saltedOAEPRealSel_le {P T : ℕ}
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ k0) +
         (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
         ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
-          (saltedOAEPInverter (fun pk => f pk) B)) : ℝ) := by
+        (Game.succProbability (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) : ℝ) := by
   rw [bfromGame_realSel_eq, ← avg_mid_eq_uniform O pkGen f B]
   have h1 := avg_salt_pk_r_split_fixed_G O pkGen _ _
     (fun a pk r => O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString (mLen + k1))).bind
@@ -348,7 +348,7 @@ public theorem bfrom_saltedOAEPRealSel_le {P T : ℕ}
   linarith
 
 /-- **BF-ROM Salted OAEP IND$-CPA Bound** (real encryption vs. uniformly random ciphertext),
-with explicit one-wayness inverter `saltedOAEPInverter`. -/
+stating the OWF inversion bound via `saltedOAEPOwfInvertGame`. -/
 public theorem bfrom_saltedOAEPRealUniform_le {P T : ℕ}
     (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
     (pkGen : ProbComp PK)
@@ -360,12 +360,11 @@ public theorem bfrom_saltedOAEPRealUniform_le {P T : ℕ}
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ k0) +
         (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
         ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
-          (saltedOAEPInverter (fun pk => f pk) B)) : ℝ) :=
+        (Game.succProbability (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) : ℝ) :=
   bfrom_saltedOAEPRealSel_le O pkGen f id hB
 
 /-- **BF-ROM Salted OAEP Left-vs-Right IND-CPA Bound**, charging presampled `G`-coordinates once
-and exporting the explicit one-wayness inverter `saltedOAEPInverter`. -/
+and stating the OWF inversion bound via `saltedOAEPOwfInvertGame`. -/
 public theorem bfrom_saltedOAEPLR_le {P T : ℕ}
     (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
     (pkGen : ProbComp PK)
@@ -377,8 +376,7 @@ public theorem bfrom_saltedOAEPLR_le {P T : ℕ}
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ k0) +
         2 * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ (mLen + k1)) +
           ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-          (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
-            (saltedOAEPInverter (fun pk => f pk) B)) : ℝ)) := by
+          (Game.succProbability (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) : ℝ)) := by
   have hside (side : Bool) : bfromGame O (saltedOAEPLRExperiment pkGen f side) B =
       (PMF.uniformOfFintype Salt).bind fun a => (ProbComp.eval pkGen).bind fun pk =>
         (PMF.uniformOfFintype (BitString k0)).bind fun r => O.toPMF.bind fun Φ =>
@@ -418,15 +416,13 @@ public theorem rom_saltedOAEPRealUniform_le {T : ℕ}
       (evalAgainstOracle (uniformOracle _ _) (saltedOAEPRealExperiment pkGen f B))
       (evalAgainstOracle (uniformOracle _ _) (saltedOAEPUniformExperiment pkGen B)) : ℝ) ≤
       ((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (evalAgainstOracle (uniformOracle _ _)
-          (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk)
-            (saltedOAEPInverter (fun pk => f pk) B))) : ℝ) := by
+        (Game.succProbability (saltedOAEPRomOwfInvertGame pkGen (fun pk => f pk) B) : ℝ) := by
   let d : SaltedOAEPOut k0 mLen k1 := ⟨fun _ => false, fun _ => false⟩
   let O₀ : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) 0 :=
     ⟨∅, le_rfl, fun _ => d⟩
   have hb := bfrom_saltedOAEPRealUniform_le O₀ pkGen f hB
   simp only [O₀, bfromGame, BitFixingOracle.toPMF_empty_eq_uniformOracle, Nat.cast_zero, zero_div,
-    zero_add] at hb
+    zero_add, saltedOAEPOwfInvertGame_empty] at hb
   exact hb
 
 /-- **Pure-ROM (`P = 0`) Salted OAEP Left-vs-Right IND-CPA Bound** (junk-free, no `P`/`slack`). -/
@@ -439,36 +435,33 @@ public theorem rom_saltedOAEPLR_le {T : ℕ}
       (evalAgainstOracle (uniformOracle _ _) (saltedOAEPLRExperiment pkGen f false B))
       (evalAgainstOracle (uniformOracle _ _) (saltedOAEPLRExperiment pkGen f true B)) : ℝ) ≤
       2 * (((2 * T : ℕ) : ℝ) / ((2 : ℝ) ^ k0) +
-        (Game.succProbability (evalAgainstOracle (uniformOracle _ _)
-          (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk)
-            (saltedOAEPInverter (fun pk => f pk) B))) : ℝ)) := by
+        (Game.succProbability (saltedOAEPRomOwfInvertGame pkGen (fun pk => f pk) B) : ℝ)) := by
   let d : SaltedOAEPOut k0 mLen k1 := ⟨fun _ => false, fun _ => false⟩
   let O₀ : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) 0 :=
     ⟨∅, le_rfl, fun _ => d⟩
   have hb := bfrom_saltedOAEPLR_le O₀ pkGen f hB
   simp only [O₀, bfromGame, BitFixingOracle.toPMF_empty_eq_uniformOracle, Nat.cast_zero, zero_div,
-    zero_add] at hb
+    zero_add, saltedOAEPOwfInvertGame_empty] at hb
   exact hb
 
-/-- Any zero-query online adversary causes `saltedOAEPInverter` to fail with probability `1`. -/
+/-- Any zero-query online adversary causes `saltedOAEPInverter` in `saltedOAEPOwfInvertGame` to
+fail with probability `1`. -/
 public theorem succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries {P : ℕ}
     (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
     (pkGen : ProbComp PK)
     (fwd : PK → BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
     {B : SaltedOAEPOnline Salt PK State Req k0 mLen k1} (hB : ∀ c, (B c).IsQueryBounded 0) :
-    Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen fwd)
-      (saltedOAEPInverter fwd B)) = 0 := by
-  have hzero : bfromGame O (saltedOAEPOwfInvertExperiment pkGen fwd)
-      (saltedOAEPInverter fwd B) true = 0 := by
+    Game.succProbability (saltedOAEPOwfInvertGame O pkGen fwd B) = 0 := by
+  have hzero : saltedOAEPOwfInvertGame O pkGen fwd B true = 0 := by
     have hlog_run (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1)
         (a : Salt) (pk : PK) (y : BitString k0 × BitString (mLen + k1)) :
         ((simulateState logHandler (saltedOAEPBlindBody B a pk y)).run []).run
             (fun x => pure (Φ x)) =
           (saltedOAEPBlindBody B a pk y).runLog fun x => pure (Φ x) :=
       (run_simulateState ..).trans rfl
-    simp only [bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment, saltedOAEPInverter,
-      run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      hlog_run, PMF.bind_bind, PMF.pure_bind]
+    simp only [saltedOAEPOwfInvertGame, bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment,
+      saltedOAEPInverter, run_bind, run_sample, run_pure, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, hlog_run, PMF.bind_bind, PMF.pure_bind]
     refine le_antisymm (Probability.PMF.bind_apply_le_on_support O.toPMF fun Φ _ =>
       Probability.PMF.bind_apply_le_on_support _ fun pk _ =>
         Probability.PMF.bind_apply_le_on_support _ fun x _ =>
@@ -495,8 +488,7 @@ public theorem succProbability_saltedOAEPOwfInvert_oneEach_eq {P : ℕ}
           fun _ => pure (.inl (req₀, ()))
       | some _ => ProbOracleComp.query (c.salt, Sum.inr (c.pk, s₀)) >>=
           fun _ => pure (.inr false)
-    (Game.succProbability (bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
-      (saltedOAEPInverter (fun pk => f pk) B)) : ℝ) =
+    (Game.succProbability (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) : ℝ) =
       1 / ((2 : ℝ) ^ k0 * (2 : ℝ) ^ (mLen + k1)) := by
   intro B
   have hlog_run (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) a pk y :
@@ -522,12 +514,11 @@ public theorem succProbability_saltedOAEPOwfInvert_oneEach_eq {P : ℕ}
     by_cases h : (r₀ + (Φ (a, Sum.inr (pk, s₀))).hOut, s₀) = x
     · simp [extractOAEPPreimage, saltedOAEPH, List.findSome?_cons, h]
     · simp [extractOAEPPreimage, saltedOAEPH, List.findSome?_cons, h]
-  have heq : (bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
-      (saltedOAEPInverter (fun pk => f pk) B)) true =
+  have heq : (saltedOAEPOwfInvertGame O pkGen (fun pk => f pk) B) true =
       ((Fintype.card (BitString k0 × BitString (mLen + k1)) : ℝ≥0∞))⁻¹ := by
-    simp only [bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment, saltedOAEPInverter,
-      run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      hlog_run, hrun, PMF.bind_bind, PMF.pure_bind]
+    simp only [saltedOAEPOwfInvertGame, bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment,
+      saltedOAEPInverter, run_bind, run_sample, run_pure, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, hlog_run, hrun, PMF.bind_bind, PMF.pure_bind]
     refine Probability.PMF.bind_apply_of_forall O.toPMF fun Φ =>
       Probability.PMF.bind_apply_of_forall _ fun pk => ?_
     rw [PMF.bind_comm]
