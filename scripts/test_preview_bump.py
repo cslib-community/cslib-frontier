@@ -90,6 +90,40 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(preview.preview_bump(self.root, []), 0)
         self.assertEqual(self.log.read_text().splitlines()[2:4], [f"--focused --base {self.base}", ""])
 
+    def test_main_tooling_drift_is_not_a_contributor_edit(self):
+        self.git(self.repo, "checkout", "-q", "main")
+        start = self.commit(self.repo, "scripts/new.py", "# after staging")
+        self.git(self.root, "fetch", "-q", str(self.repo), start)
+        self.git(self.root, "checkout", "-q", "--detach", start)
+        self.commit(self.root, "Topic.lean", "contributor change")
+        self.assertEqual(preview.preview_bump(self.root, []), 0)
+        path, _, args, *_ = self.log.read_text().splitlines()
+        baseline = args.split()[-1]
+        self.assertEqual(self.git(path, "diff", "--name-only", baseline, "HEAD"), "Topic.lean")
+        self.assertEqual(self.git(path, "show", f"{baseline}:lake-manifest.json"), "new")
+        self.git(path, "merge-base", "--is-ancestor", self.tip, "HEAD")
+
+    def test_tracked_cache_link_is_rejected_after_checkout(self):
+        (self.root / ".lake").symlink_to(self.repo)
+        self.git(self.root, "add", "-f", ".lake")
+        self.commit(self.root, "Local.lean", "tracked cache link")
+        with self.assertRaisesRegex(preview.Refused, "unsafe cache"):
+            preview.preview_bump(self.root, [])
+        self.assertFalse(self.log.exists())
+
+    def test_nested_cache_links_on_reuse_stop_before_build(self):
+        self.assertEqual(preview.preview_bump(self.root, []), 0)
+        self.log.unlink()
+        for name in ("cache-bootstrap", "build/lib/lean", "packages/cslib/.lake/build"):
+            with self.subTest(name=name):
+                link = self.tree / ".lake" / name
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(self.repo)
+                with self.assertRaisesRegex(preview.Refused, "unsafe cache"):
+                    preview.preview_bump(self.root, [])
+                link.unlink()
+                self.assertFalse(self.log.exists())
+
     def test_conflict_does_not_run_build(self):
         self.commit(self.repo, "Local.lean", "other change")
         with self.assertRaisesRegex(preview.Refused, "Local.lean"):
