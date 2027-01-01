@@ -53,7 +53,7 @@ inductive FlowVertex (I G : Type*) where
 
 /-- The market-flow vertex representation is the shared source-left-right-sink bipartite
 representation, with goods on the left and buyers on the right. -/
-@[expose] def flowVertexEquiv (I G : Type*) : FlowVertex I G ≃ BipartiteVertex G I where
+private def flowVertexEquiv (I G : Type*) : FlowVertex I G ≃ BipartiteVertex G I where
   toFun
     | .source => .source
     | .good g => .left g
