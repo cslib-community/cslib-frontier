@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Defs
 import CslibFrontier.Crypto.Protocols.UC.Norm
 
@@ -35,204 +36,6 @@ namespace Cslib.Crypto.Protocols.UC.ChannelImpossibility
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped NNReal ENNReal
 
-private def chSt {In S0 S1 Msg : Type} (toOp : In → Option (List Bool))
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (s0 : S0) (s1 : S1) :
-    (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).State :=
-  (s0, s1)
-
-private theorem runFrom_ch_inl {In S0 S1 Msg α : Type} (toOp : In → Option (List Bool))
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (i : Fin 2) (x : In)
-    (k : Option (List Bool) → ProbOracleComp
-      (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) α)
-    (s0 : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).runFrom
-        (queryParty i x >>= k) (chSt toOp P κ s0 s1)) =
-      if i = 0 then
-        (P.onInput0 κ (toOp x) s0).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-            (k p.1) (chSt toOp P κ p.2 s1))
-      else
-        (P.onInput1 κ (toOp x) s1).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-            (k p.1) (chSt toOp P κ s0 p.2)) := by
-  rw [queryParty, Machine.closeEval_runFrom_query_bind,
-    corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
-  have hstep : Machine.closeEval
-      (((P.toProtocolOf toOp κ ∅).handle (.inl (i, x))).run (chSt toOp P κ s0 s1)) =
-    if i = 0 then
-      (P.onInput0 κ (toOp x) s0).eval.bind fun p => PMF.pure (p.1, chSt toOp P κ p.2 s1)
-    else
-      (P.onInput1 κ (toOp x) s1).eval.bind fun p => PMF.pure (p.1, chSt toOp P κ s0 p.2) := by
-    by_cases hi : i = 0 <;>
-      simp only [hi, ↓reduceIte, PlainChannelProtocol.toProtocolOf, chSt, StateT.run,
-        Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_pure] <;> rfl
-  refine (congrArg (fun μ => PMF.bind μ _) hstep).trans ?_
-  by_cases hi : i = 0
-  · simp only [hi, ↓reduceIte]
-    exact (PMF.bind_bind (P.onInput0 κ (toOp x) s0).eval _ _).trans
-      (congrArg (PMF.bind _) (funext fun p => PMF.pure_bind (p.1, chSt toOp P κ p.2 s1) _))
-  · simp only [hi, ↓reduceIte]
-    exact (PMF.bind_bind (P.onInput1 κ (toOp x) s1).eval _ _).trans
-      (congrArg (PMF.bind _) (funext fun p => PMF.pure_bind (p.1, chSt toOp P κ s0 p.2) _))
-
-private theorem runFrom_ch_inr {In S0 S1 Msg α : Type} (toOp : In → Option (List Bool))
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (nq : PlainChannelNetQ Msg)
-    (k : RoutedNetR (List Bool) (Option Msg) → ProbOracleComp
-      (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) α)
-    (s0 : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).runFrom
-        (queryAdv (.inr nq) >>= k) (chSt toOp P κ s0 s1)) =
-      match nq with
-      | .step0To1 =>
-        (P.send0 κ s0).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-            (k (.inr p.1)) (chSt toOp P κ p.2 s1))
-      | .deliverTo1 m =>
-        (P.recv1 κ m s1).eval.bind fun s1' =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-            (k (.inr none)) (chSt toOp P κ s0 s1'))
-      | .step1To0 =>
-        (P.send1 κ s1).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-            (k (.inr p.1)) (chSt toOp P κ s0 p.2))
-      | .deliverTo0 m =>
-        (P.recv0 κ m s0).eval.bind fun s0' =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-            (k (.inr none)) (chSt toOp P κ s0' s1)) := by
-  rw [queryAdv, Machine.closeEval_runFrom_query_bind]
-  have hstep : Machine.closeEval
-      (((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).handle
-        (.inr (.inr nq))).run (chSt toOp P κ s0 s1)) =
-    match nq with
-    | .step0To1 =>
-      (P.send0 κ s0).eval.bind fun p => PMF.pure (.inr p.1, chSt toOp P κ p.2 s1)
-    | .deliverTo1 m =>
-      (P.recv1 κ m s1).eval.bind fun s1' => PMF.pure (.inr none, chSt toOp P κ s0 s1')
-    | .step1To0 =>
-      (P.send1 κ s1).eval.bind fun p => PMF.pure (.inr p.1, chSt toOp P κ s0 p.2)
-    | .deliverTo0 m =>
-      (P.recv0 κ m s0).eval.bind fun s0' => PMF.pure (.inr none, chSt toOp P κ s0' s1) := by
-    refine (closeEval_corruptRouter_inr_inr (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅) nq
-      (s0, s1)).trans ?_
-    cases nq <;>
-      simp only [PlainChannelProtocol.toProtocolOf, StateT.run, Machine.closeEval_sample,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    all_goals rfl
-  refine (congrArg (fun μ => PMF.bind μ _) hstep).trans ?_
-  cases nq <;> simp only [PMF.bind_bind, PMF.pure_bind]
-
-private theorem runFrom_runHonestSched {In S0 S1 Msg α : Type} (toOp : In → Option (List Bool))
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir)
-    (k : Unit → ProbOracleComp
-      (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) α)
-    (s0 : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).runFrom
-        (runHonestSched In Msg sched >>= k) (chSt toOp P κ s0 s1)) =
-      (runDirectSched P κ sched s0 s1).eval.bind fun p =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-          (k ()) (chSt toOp P κ p.1 p.2)) := by
-  induction sched generalizing s0 s1 with
-  | nil => simp only [runHonestSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-  | cons dir rest ih =>
-    cases dir <;>
-      simp only [runHonestSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind] <;>
-      rw [runFrom_ch_inr]
-    · refine congrArg (PMF.bind _) (funext fun ⟨m?, s0'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0' s1
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_ch_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s0' s1')
-    · refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0 s1'
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_ch_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
-
-private theorem runFrom_runForgeSched {In S0 S1 Msg α : Type} (toOp : In → Option (List Bool))
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir)
-    (k : S0 → ProbOracleComp
-      (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) α)
-    (s0Unused s0Local : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).runFrom
-        (runForgeSched P κ sched s0Local >>= k) (chSt toOp P κ s0Unused s1)) =
-      (runDirectSched P κ sched s0Local s1).eval.bind fun p =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-          (k p.1) (chSt toOp P κ s0Unused p.2)) := by
-  induction sched generalizing s0Local s1 with
-  | nil => simp only [runForgeSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      simp only [runForgeSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [Machine.closeEval_runFrom_sample_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s0'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0' s1
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_ch_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s0' s1')
-    | toSender =>
-      simp only [runForgeSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [runFrom_ch_inr]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0Local s1'
-      | some m =>
-        dsimp only
-        rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
-
-private theorem runFrom_runExtractSched {In S0 S1 Msg α : Type} (toOp : In → Option (List Bool))
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir)
-    (k : S1 → ProbOracleComp
-      (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) α)
-    (s0 : S0) (s1Unused s1Local : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).runFrom
-        (runExtractSched P κ sched s1Local >>= k) (chSt toOp P κ s0 s1Unused)) =
-      (runDirectSched P κ sched s0 s1Local).eval.bind fun p =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-          (k p.2) (chSt toOp P κ p.1 s1Unused)) := by
-  induction sched generalizing s0 s1Local with
-  | nil => simp only [runExtractSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      simp only [runExtractSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [runFrom_ch_inr]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s0'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0' s1Local
-      | some m =>
-        dsimp only
-        rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s0' s1')
-    | toSender =>
-      simp only [runExtractSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [Machine.closeEval_runFrom_sample_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0 s1'
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_ch_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
-
 private theorem runFrom_forge_bind {In S0 S1 Msg α : Type}
     (toOp : In → Option (List Bool)) (recv : In) (hrecv : toOp recv = none)
     (P : PlainChannelProtocol S0 S1 Msg) (pre post : List ChannelRelayDir)
@@ -248,25 +51,31 @@ private theorem runFrom_forge_bind {In S0 S1 Msg α : Type}
         let (_, s0) ← ProbOracleComp.sample (P.onInput0 κ (some m) s0)
         let _ ← runForgeSched P κ post s0
         queryParty 1 recv) >>= k)
-      (chSt toOp P κ s0Unused s1)) =
+      (plainSt (P.comapInput toOp) κ s0Unused s1)) =
     (P.init0 κ).eval.bind fun s0 =>
       (runDirectSched P κ pre s0 s1).eval.bind fun p =>
         (P.onInput0 κ (some m) p.1).eval.bind fun q =>
           (runDirectSched P κ post q.2 p.2).eval.bind fun r =>
             (P.onInput1 κ none r.2).eval.bind fun out =>
               Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-                (k out.1) (chSt toOp P κ s0Unused out.2)) := by
+                (k out.1) (plainSt (P.comapInput toOp) κ s0Unused out.2)) := by
   simp only [bind_assoc]
   rw [Machine.closeEval_runFrom_sample_bind]
   refine congrArg (PMF.bind _) (funext fun s0 => ?_)
-  rw [runFrom_runForgeSched]
+  dsimp only [runForgeSched]
+  rw [runVirtual0Sched_comapInput _ toOp, runFrom_runVirtual0Sched,
+    runDirectSched_comapInput]
   refine congrArg (PMF.bind _) (funext fun ⟨s0', s1'⟩ => ?_)
   rw [Machine.closeEval_runFrom_sample_bind]
   refine congrArg (PMF.bind _) (funext fun ⟨_, s0''⟩ => ?_)
-  rw [runFrom_runForgeSched]
+  dsimp only [runForgeSched]
+  rw [runVirtual0Sched_comapInput _ toOp, runFrom_runVirtual0Sched,
+    runDirectSched_comapInput]
   refine congrArg (PMF.bind _) (funext fun ⟨_, s1''⟩ => ?_)
-  rw [runFrom_ch_inl]
-  simp only [show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte, hrecv]
+  rw [runFrom_plain_inl]
+  simp only [TwoPartyPlainProtocol.comapInput, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+    hrecv]
+  rfl
 
 private theorem runFrom_extract_bind {In S0 S1 Msg α : Type}
     (toOp : In → Option (List Bool)) (send : List Bool → In)
@@ -285,23 +94,30 @@ private theorem runFrom_extract_bind {In S0 S1 Msg α : Type}
         let s1' ← runExtractSched P κ post s1'
         let (out1', _) ← ProbOracleComp.sample (P.onInput1 κ none s1')
         pure out1') >>= k)
-      (chSt toOp P κ s0 s1Unused)) =
+      (plainSt (P.comapInput toOp) κ s0 s1Unused)) =
     (P.init1 κ).eval.bind fun s1 =>
       (runDirectSched P κ pre s0 s1).eval.bind fun p =>
         (P.onInput0 κ (some m) p.1).eval.bind fun q =>
           (runDirectSched P κ post q.2 p.2).eval.bind fun r =>
             (P.onInput1 κ none r.2).eval.bind fun out =>
               Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom
-                (k out.1) (chSt toOp P κ r.1 s1Unused)) := by
+                (k out.1) (plainSt (P.comapInput toOp) κ r.1 s1Unused)) := by
   simp only [bind_assoc, pure_bind]
   rw [Machine.closeEval_runFrom_sample_bind]
   refine congrArg (PMF.bind _) (funext fun s1 => ?_)
-  rw [runFrom_runExtractSched]
+  dsimp only [runExtractSched]
+  rw [runVirtual1Sched_comapInput _ toOp, runFrom_runVirtual1Sched,
+    runDirectSched_comapInput]
   refine congrArg (PMF.bind _) (funext fun ⟨s0', s1'⟩ => ?_)
-  rw [runFrom_ch_inl]
-  simp only [↓reduceIte, hsend]
+  rw [runFrom_plain_inl]
+  simp only [↓reduceIte]
+  have h0in : (P.comapInput toOp).onInput0 κ (send m) s0' = P.onInput0 κ (some m) s0' := by
+    simp [TwoPartyPlainProtocol.comapInput, hsend]
+  rw [h0in]
   refine congrArg (PMF.bind _) (funext fun ⟨_, s0''⟩ => ?_)
-  rw [runFrom_runExtractSched]
+  dsimp only [runExtractSched]
+  rw [runVirtual1Sched_comapInput _ toOp, runFrom_runVirtual1Sched,
+    runDirectSched_comapInput]
   refine congrArg (PMF.bind _) (funext fun ⟨_, s1''⟩ => ?_)
   rw [Machine.closeEval_runFrom_sample_bind]
 
@@ -356,7 +172,7 @@ private theorem closeEval_forge_map_fst {In S0 S1 Msg β : Type}
         let _ ← runForgeSched P κ post s0
         let out ← queryParty 1 recv
         pure (f out))
-      (chSt toOp P κ s0Unused s1))).map Prod.fst =
+      (plainSt (P.comapInput toOp) κ s0Unused s1))).map Prod.fst =
     (acceptOutFrom1 P κ pre post m s1).map f := by
   have h := congrArg (PMF.map Prod.fst) (runFrom_forge_bind toOp recv hrecv P pre post m κ
     (fun out => pure (f out)) s0Unused s1)
@@ -375,7 +191,7 @@ private theorem closeEval_extract_bind_map_fst {In S0 S1 Msg β : Type}
     (g : Option (List Bool) → PMF β) (s0 : S0) (s1Unused : S1)
     (hk : ∀ s0' out,
       (Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).runFrom
-        (k out) (chSt toOp P κ s0' s1Unused))).map Prod.fst = g out) :
+        (k out) (plainSt (P.comapInput toOp) κ s0' s1Unused))).map Prod.fst = g out) :
     (Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).runFrom
       (do
         let s1' ← ProbOracleComp.sample (P.init1 κ)
@@ -384,7 +200,7 @@ private theorem closeEval_extract_bind_map_fst {In S0 S1 Msg β : Type}
         let s1' ← runExtractSched P κ post s1'
         let (out1', _) ← ProbOracleComp.sample (P.onInput1 κ none s1')
         k out1')
-      (chSt toOp P κ s0 s1Unused))).map Prod.fst =
+      (plainSt (P.comapInput toOp) κ s0 s1Unused))).map Prod.fst =
     (acceptOutFrom0 P κ pre post m s0).bind g := by
   have h := congrArg (PMF.map Prod.fst)
     (runFrom_extract_bind toOp send hsend P pre post m κ k s0 s1Unused)
@@ -405,7 +221,7 @@ private theorem closeEval_extract_map_fst {In S0 S1 Msg β : Type}
         let s1' ← runExtractSched P κ post s1'
         let (out1', _) ← ProbOracleComp.sample (P.onInput1 κ none s1')
         pure (f out1'))
-      (chSt toOp P κ s0 s1Unused))).map Prod.fst =
+      (plainSt (P.comapInput toOp) κ s0 s1Unused))).map Prod.fst =
     (acceptOutFrom0 P κ pre post m s0).map f :=
   (closeEval_extract_bind_map_fst toOp send hsend P pre post m κ
     (fun out => pure (f out)) (fun out => PMF.pure (f out)) s0 s1Unused
@@ -425,23 +241,29 @@ public theorem eval_exec_real_honestEnv {In S0 S1 Msg : Type}
   rw [exec_dummyAdversary, Machine.run, Machine.link]
   uc_norm
   rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).init =
-      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (chSt toOp P κ s0 s1)) from rfl]
+      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ
+          pure (plainSt (P.comapInput toOp) κ s0 s1)) from rfl]
   simp only [PlainChannelProtocol.acceptGame, PlainChannelProtocol.acceptOutGame, honestEnv,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.map_bind, PMF.pure_map]
   refine congrArg (PMF.bind _) (funext fun s0 => congrArg (PMF.bind _) (funext fun s1 => ?_))
-  refine (PMF.pure_bind (chSt toOp P κ s0 s1) _).trans ?_
-  change (Machine.closeEval ((corruptRouter ∅ (P.toProtocolOf toOp κ ∅)).runFrom _
-    (chSt toOp P κ s0 s1))).map Prod.fst = _
-  rw [runFrom_runHonestSched, PMF.map_bind]
+  refine (PMF.pure_bind (plainSt (P.comapInput toOp) κ s0 s1) _).trans ?_
+  change (Machine.closeEval ((corruptRouter ∅ ((P.comapInput toOp).toProtocol κ ∅)).runFrom _
+    (plainSt (P.comapInput toOp) κ s0 s1))).map Prod.fst = _
+  rw [runFrom_runHonestSched, runDirectSched_comapInput, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun ⟨s0', s1'⟩ => ?_)
-  rw [runFrom_ch_inl]
-  simp only [↓reduceIte, hsend, PMF.map_bind]
+  rw [runFrom_plain_inl]
+  simp only [↓reduceIte, PMF.map_bind]
+  have h0in :
+      (P.comapInput toOp).onInput0 κ (send (msg κ)) s0' = P.onInput0 κ (some (msg κ)) s0' := by
+    simp [TwoPartyPlainProtocol.comapInput, hsend]
+  rw [h0in]
   refine congrArg (PMF.bind _) (funext fun ⟨_, s0''⟩ => ?_)
-  rw [runFrom_runHonestSched, PMF.map_bind]
+  rw [runFrom_runHonestSched, runDirectSched_comapInput, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun ⟨_, s1''⟩ => ?_)
-  rw [runFrom_ch_inl]
-  simp only [show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte, hrecv, PMF.map_bind,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  rw [runFrom_plain_inl]
+  simp only [show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte,
+    TwoPartyPlainProtocol.comapInput, hrecv, PMF.map_bind, Machine.runFrom_pure,
+    Machine.closeEval_pure, PMF.pure_map]
 
 /-- Exact real-world execution law of the active impersonation environment `forgeEnv` against
 `P.toProtocolOf toOp` and `dummyAdversary` at `C = empty`: identical to `P.acceptGame`. -/
@@ -456,9 +278,10 @@ public theorem eval_exec_real_forgeEnv {In S0 S1 Msg : Type}
   rw [exec_dummyAdversary, Machine.run, Machine.link]
   uc_norm
   rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).init =
-      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (chSt toOp P κ s0 s1)) from rfl]
-  simp only [PlainChannelProtocol.acceptGame, forgeEnv, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind]
+      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ
+          pure (plainSt (P.comapInput toOp) κ s0 s1)) from rfl]
+  simp only [PlainChannelProtocol.acceptGame, forgeEnv, ProbComp.eval_bind, PMF.bind_bind]
+  simp only [ProbComp.eval_pure, PMF.pure_bind]
   refine (congrArg (PMF.bind _) (funext fun s0Unused =>
     congrArg (PMF.bind _) (funext fun s1 =>
       closeEval_forge_map_fst toOp recv hrecv P (preSched κ) (postSched κ) (msg κ) κ
@@ -487,8 +310,10 @@ public theorem eval_exec_real_mitmSubstEnv {In S0 S1 Msg : Type}
     rw [exec_dummyAdversary, Machine.run, Machine.link]
     uc_norm
     rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocolOf toOp κ ∅)).init =
-        (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (chSt toOp P κ s0 s1)) from rfl]
-    simp only [mitmSubstEnv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+        (do let s0 ← P.init0 κ; let s1 ← P.init1 κ
+            pure (plainSt (P.comapInput toOp) κ s0 s1)) from rfl]
+    simp only [mitmSubstEnv, ProbComp.eval_bind, PMF.bind_bind]
+    simp only [ProbComp.eval_pure, PMF.pure_bind]
     have hrun (s0 : S0) (s1 : S1) := closeEval_extract_bind_map_fst toOp send hsend P (pre0 κ)
       (post0 κ) (m0 κ) κ
       (fun out1' => do
@@ -538,15 +363,16 @@ public theorem succProbability_exec_real_extractSmtEnv {S0 S1 Msg : Type}
     rw [exec_dummyAdversary, Machine.run, Machine.link]
     uc_norm
     rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toSmtProtocol κ ∅)).init =
-        (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (chSt smtInputToOp P κ s0 s1)) from rfl]
-    simp only [PlainChannelProtocol.toSmtProtocol, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind]
+        (do let s0 ← P.init0 κ; let s1 ← P.init1 κ
+            pure (plainSt (P.comapInput smtInputToOp) κ s0 s1)) from rfl]
+    simp only [PlainChannelProtocol.toSmtProtocol, ProbComp.eval_bind, PMF.bind_bind]
+    simp only [ProbComp.eval_pure, PMF.pure_bind]
     conv_lhs =>
       enter [2, s0, 2, s1Unused]
       change (Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2))
         (P.toProtocolOf smtInputToOp κ ∅)).runFrom
         (extractSmtEnv P preSched postSched m0 m1 κ z)
-        (chSt smtInputToOp P κ s0 s1Unused))).map Prod.fst
+        (plainSt (P.comapInput smtInputToOp) κ s0 s1Unused))).map Prod.fst
       rw [extractSmtEnv, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
       enter [2, b]
       rw [closeEval_extract_map_fst smtInputToOp SmtInput.send (fun _ => rfl) P (preSched κ)

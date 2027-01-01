@@ -39,56 +39,6 @@ open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 
 /-! ### Ideal-world invariants for `fauth` and `fsmt` -/
 
-private theorem runForgeSched_queriesSatisfy {In S0 S1 Msg : Type}
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir) (s0 : S0) :
-    ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
-      (runForgeSched (In := In) P κ sched s0) := by
-  induction sched generalizing s0 with
-  | nil => exact OracleComp.QueriesSatisfy.pure _
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
-        fun ⟨m?, s0'⟩ => ?_
-      cases m? with
-      | none => exact ih s0'
-      | some _ =>
-        exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
-          fun _ => ih s0'
-    | toSender =>
-      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
-        fun r => ?_
-      rcases r with _ | (_ | m)
-      · exact ih s0
-      · exact ih s0
-      · exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
-          fun s0' => ih s0'
-
-private theorem runExtractSched_queriesSatisfy {In S0 S1 Msg : Type}
-    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir) (s1 : S1) :
-    ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
-      (runExtractSched (In := In) P κ sched s1) := by
-  induction sched generalizing s1 with
-  | nil => exact OracleComp.QueriesSatisfy.pure _
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
-        fun r => ?_
-      rcases r with _ | (_ | m)
-      · exact ih s1
-      · exact ih s1
-      · exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
-          fun s1' => ih s1'
-    | toSender =>
-      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
-        fun ⟨m?, s1'⟩ => ?_
-      cases m? with
-      | none => exact ih s1'
-      | some _ =>
-        exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
-          fun _ => ih s1'
-
 private theorem ideal_noParty_inv {In BackQ BackR AdvQ AdvR α : Type}
     (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
     (bdStep : BackQ → F.State → BackR × F.State)
@@ -137,13 +87,13 @@ private theorem eval_exec_ideal_forgeEnv_eq_pure_false {In BackQ BackR S0 S1 Msg
   rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
   supp_cases hout with ⟨⟨_, st₁⟩, hpre, hout⟩
   have hInv₁ := ideal_noParty_inv F bdStep hBd inv hBdInv S κ _
-    (runForgeSched_queriesSatisfy P κ (preSched κ) s0) hInv₀ hpre
+    (queriesSatisfy_advOnly_runVirtual0Sched _ κ (preSched κ) s0) hInv₀ hpre
   rw [Machine.closeEval_runFrom_sample_bind] at hout
   supp_cases hout with ⟨⟨_, s0₂⟩, _, hout⟩
   rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
   supp_cases hout with ⟨⟨_, st₂⟩, hpost, hout⟩
   have hInv₂ := ideal_noParty_inv F bdStep hBd inv hBdInv S κ _
-    (runForgeSched_queriesSatisfy P κ (postSched κ) s0₂) hInv₁ hpost
+    (queriesSatisfy_advOnly_runVirtual0Sched _ κ (postSched κ) s0₂) hInv₁ hpost
   dsimp only at hout
   rw [queryParty, Machine.runFrom_bind, Machine.runFrom_query,
     execMachine_ideal_handle_inl_of_pure F S κ ∅ (Finset.notMem_empty 1) recv st₂
@@ -181,20 +131,20 @@ private theorem eval_exec_ideal_mitmSubstEnv_eq_pure_false {In BackQ BackR S0 S1
   rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
   supp_cases hout with ⟨⟨s1₁, st₁⟩, hpre0, hout⟩
   have hI1 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
-    (runExtractSched_queriesSatisfy P κ (pre0 κ) s1') hI0 hpre0
+    (queriesSatisfy_advOnly_runVirtual1Sched _ κ (pre0 κ) s1') hI0 hpre0
   rw [queryParty, Machine.runFrom_bind, Machine.runFrom_query,
     execMachine_ideal_handle_inl_of_pure F S κ ∅ (Finset.notMem_empty 0) (send (m0 κ)) st₁
       (hIn 0 (send (m0 κ)) st₁.2)] at hout
   uc_norm at hout
   supp_cases hout with ⟨⟨_, st₂⟩, hpost0, hout⟩
   have hI3 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
-    (runExtractSched_queriesSatisfy P κ (post0 κ) s1₁) (hSendInv (m0 κ) st₁.2 hI1) hpost0
+    (queriesSatisfy_advOnly_runVirtual1Sched _ κ (post0 κ) s1₁) (hSendInv (m0 κ) st₁.2 hI1) hpost0
   rcases hout with ⟨_, _, s0', _, ⟨_, st₃⟩, hpre1, ⟨_, s0₂⟩, _, ⟨_, st₄⟩, hpost1,
     ⟨out1, _⟩, hr, rfl, rfl⟩
   have hI4 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
-    (runForgeSched_queriesSatisfy P κ (pre1 κ) s0') hI3 hpre1
+    (queriesSatisfy_advOnly_runVirtual0Sched _ κ (pre1 κ) s0') hI3 hpre1
   have hI5 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
-    (runForgeSched_queriesSatisfy P κ (post1 κ) s0₂) hI4 hpost1
+    (queriesSatisfy_advOnly_runVirtual0Sched _ κ (post1 κ) s0₂) hI4 hpost1
   rw [execMachine_ideal_handle_inl_of_pure F S κ ∅ (Finset.notMem_empty 1) recv st₄
       (hIn 1 recv st₄.2)] at hr
   uc_norm at hr
@@ -329,17 +279,18 @@ private theorem simulate_mapChannelQuery_runExtractSched {S0 S1 Msg : Type}
   | nil => rfl
   | cons dir rest ih =>
     cases dir with
-    | toRecv =>
-      simp only [runExtractSched, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        mapChannelQuery]
+    | toParty1 =>
+      simp only [runVirtual1Sched, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_query, mapChannelQuery]
       refine bind_congr fun r => ?_
       rcases r with _ | (_ | m)
       · exact ih s1
       · exact ih s1
       · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
         exact bind_congr fun s1' => ih s1'
-    | toSender =>
-      simp only [runExtractSched, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+    | toParty0 =>
+      simp only [runVirtual1Sched, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_sample]
       refine bind_congr fun ⟨m?, s1'⟩ => ?_
       cases m? with
       | none => exact ih s1'

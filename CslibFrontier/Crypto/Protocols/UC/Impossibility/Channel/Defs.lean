@@ -7,9 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Crypto.Protocols.UC.Impossibility.TwoPartyPlain
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
@@ -67,38 +66,25 @@ open scoped NNReal ENNReal
 /-- Plain-model two-party single-message channel protocol over an unauthenticated point-to-point
 network, with independent per-party initializers `init0`, `init1` and no shared setup. Party input
 `some m` encodes `send m` and `none` encodes `recv`. -/
-public structure PlainChannelProtocol (S0 S1 Msg : Type) : Type where
-  /-- Independent initialization sampler for sender `0`. -/
-  init0 : ℕ → ProbComp S0
-  /-- Independent initialization sampler for receiver `1`. -/
-  init1 : ℕ → ProbComp S1
-  /-- Party-port transition of sender `0` (`some m` = `send m`, `none` = `recv`). -/
-  onInput0 : ℕ → Option (List Bool) → S0 → ProbComp (Option (List Bool) × S0)
-  /-- Party-port transition of receiver `1` (`some m` = `send m`, `none` = `recv`). -/
-  onInput1 : ℕ → Option (List Bool) → S1 → ProbComp (Option (List Bool) × S1)
-  /-- Outgoing network-message step of sender `0`. -/
-  send0 : ℕ → S0 → ProbComp (Option Msg × S0)
-  /-- Incoming network-message step of sender `0`. -/
-  recv0 : ℕ → Msg → S0 → ProbComp S0
-  /-- Outgoing network-message step of receiver `1`. -/
-  send1 : ℕ → S1 → ProbComp (Option Msg × S1)
-  /-- Incoming network-message step of receiver `1`. -/
-  recv1 : ℕ → Msg → S1 → ProbComp S1
+public abbrev PlainChannelProtocol (S0 S1 Msg : Type) : Type :=
+  TwoPartyPlainProtocol (Option (List Bool)) (List Bool) S0 S1 Msg
 
 /-- Unauthenticated point-to-point network queries for `PlainChannelProtocol`: the adversary may
 pull outgoing messages from either party and deliver arbitrary messages to either party. -/
-public inductive PlainChannelNetQ (Msg : Type) : Type
-  | step0To1
-  | deliverTo1 (msg : Msg)
-  | step1To0
-  | deliverTo0 (msg : Msg)
-  deriving DecidableEq, Repr
+public abbrev PlainChannelNetQ (Msg : Type) : Type :=
+  TwoPartyPlainNetQ Msg
 
 /-- A single message-relay direction between sender `0` and receiver `1`. -/
-public inductive ChannelRelayDir : Type
-  | toRecv
-  | toSender
-  deriving DecidableEq, Repr
+public abbrev ChannelRelayDir : Type :=
+  TwoPartyRelayDir
+
+/-- Relay direction from sender `0` to receiver `1`. -/
+public abbrev ChannelRelayDir.toRecv : ChannelRelayDir :=
+  TwoPartyRelayDir.toParty1
+
+/-- Relay direction from receiver `1` to sender `0`. -/
+public abbrev ChannelRelayDir.toSender : ChannelRelayDir :=
+  TwoPartyRelayDir.toParty0
 
 /-- Decode `AuthInput` into the shared channel operation (`some w` = `send w`, `none` = `recv`). -/
 @[expose] public def authInputToOp : AuthInput → Option (List Bool)
@@ -113,44 +99,10 @@ public inductive ChannelRelayDir : Type
 /-- UC protocol wrapper for `P : PlainChannelProtocol S0 S1 Msg` at any party-input type `In`
 decoded by `toOp`, with independent per-party initialization, empty initial network state, and
 unmodified honest party local outputs. -/
-@[expose] public def PlainChannelProtocol.toProtocolOf {In S0 S1 Msg : Type}
+public abbrev PlainChannelProtocol.toProtocolOf {In S0 S1 Msg : Type}
     (toOp : In → Option (List Bool)) (P : PlainChannelProtocol S0 S1 Msg) :
     Protocol 2 In (List Bool) (PlainChannelNetQ Msg) (Option Msg) :=
-  fun κ _ =>
-    { State := S0 × S1
-      init := do
-        let s0 ← P.init0 κ
-        let s1 ← P.init1 κ
-        pure (s0, s1)
-      handle := fun q st =>
-        match q with
-        | .inl (i, x) =>
-          if i = 0 then
-            ProbOracleComp.sample do
-              let (o, s0') ← P.onInput0 κ (toOp x) st.1
-              pure (o, (s0', st.2))
-          else
-            ProbOracleComp.sample do
-              let (o, s1') ← P.onInput1 κ (toOp x) st.2
-              pure (o, (st.1, s1'))
-        | .inr nq =>
-          match nq with
-          | .step0To1 =>
-            ProbOracleComp.sample do
-              let (m?, s0') ← P.send0 κ st.1
-              pure (m?, (s0', st.2))
-          | .deliverTo1 m =>
-            ProbOracleComp.sample do
-              let s1' ← P.recv1 κ m st.2
-              pure (none, (st.1, s1'))
-          | .step1To0 =>
-            ProbOracleComp.sample do
-              let (m?, s1') ← P.send1 κ st.2
-              pure (m?, (st.1, s1'))
-          | .deliverTo0 m =>
-            ProbOracleComp.sample do
-              let s0' ← P.recv0 κ m st.1
-              pure (none, (s0', st.2)) }
+  (P.comapInput toOp).toProtocol
 
 /-- UC protocol wrapper for `P` matching the `AuthInput` / `List Bool` interface of `fauth`. -/
 @[expose] public def PlainChannelProtocol.toAuthProtocol {S0 S1 Msg : Type}
@@ -178,25 +130,9 @@ public theorem PlainChannelProtocol.toProtocolOf_isBounded {In S0 S1 Msg : Type}
     (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
     (hS1 : ∀ s, (P.send1 κ s).IsQueryBounded tStep)
     (hR1 : ∀ m s, (P.recv1 κ m s).IsQueryBounded tStep) :
-    (P.toProtocolOf toOp κ C).IsBounded (max (t0 + t1) tStep) := by
-  refine ⟨?_, fun q st => ?_⟩
-  · exact (h0.bind fun s0 =>
-      h1.bind fun s1 => OracleComp.IsCostBounded.pure (s0, s1) 0).mono (by omega)
-  · rcases q with ⟨i, x⟩ | nq
-    · by_cases hi : i = 0
-      · simp only [PlainChannelProtocol.toProtocolOf, hi, ↓reduceIte]
-        exact (Machine.isQueryBounded_sample (hIn0 (toOp x) st.1).bind_pure).mono (le_max_right _ _)
-      · simp only [PlainChannelProtocol.toProtocolOf, hi, ↓reduceIte]
-        exact (Machine.isQueryBounded_sample (hIn1 (toOp x) st.2).bind_pure).mono (le_max_right _ _)
-    · cases nq with
-      | step0To1 =>
-        exact (Machine.isQueryBounded_sample (hS0 st.1).bind_pure).mono (le_max_right _ _)
-      | deliverTo1 m =>
-        exact (Machine.isQueryBounded_sample (hR1 m st.2).bind_pure).mono (le_max_right _ _)
-      | step1To0 =>
-        exact (Machine.isQueryBounded_sample (hS1 st.2).bind_pure).mono (le_max_right _ _)
-      | deliverTo0 m =>
-        exact (Machine.isQueryBounded_sample (hR0 m st.1).bind_pure).mono (le_max_right _ _)
+    (P.toProtocolOf toOp κ C).IsBounded (max (t0 + t1) tStep) :=
+  (P.comapInput toOp).toProtocol_isBounded κ C h0 h1
+    (fun x => hIn0 (toOp x)) (fun x => hIn1 (toOp x)) hS0 hR0 hS1 hR1
 
 /-- Polynomial call budget for `PlainChannelProtocol.toProtocolOf` from polynomial `ProbComp` call
 budgets on the initializer and transition samplers. -/
@@ -211,32 +147,16 @@ public theorem PlainChannelProtocol.toProtocolOf_polyBounded {In S0 S1 Msg : Typ
     (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
     (hS1 : ∀ κ s, (P.send1 κ s).IsQueryBounded (pStep.eval κ))
     (hR1 : ∀ κ m s, (P.recv1 κ m s).IsQueryBounded (pStep.eval κ)) :
-    (P.toProtocolOf toOp).PolyBounded (p0 + p1 + pStep) := fun κ C =>
-  (P.toProtocolOf_isBounded toOp κ C (h0 κ) (h1 κ) (hIn0 κ) (hIn1 κ)
-    (hS0 κ) (hR0 κ) (hS1 κ) (hR1 κ)).mono <| by
-      simp only [Polynomial.eval_add]
-      omega
+    (P.toProtocolOf toOp).PolyBounded (p0 + p1 + pStep) :=
+  (P.comapInput toOp).toProtocol_polyBounded p0 p1 pStep h0 h1
+    (fun κ x => hIn0 κ (toOp x)) (fun κ x => hIn1 κ (toOp x)) hS0 hR0 hS1 hR1
 
 /-! ### Schedule runners, acceptance games, and distinguishing environments -/
 
 /-- Execute `sched` directly on local sender and receiver states `(s0, s1)`. -/
-@[expose] public def runDirectSched {S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
-    (κ : ℕ) : List ChannelRelayDir → S0 → S1 → ProbComp (S0 × S1)
-  | [], s0, s1 => pure (s0, s1)
-  | .toRecv :: rest, s0, s1 => do
-    let (m?, s0') ← P.send0 κ s0
-    match m? with
-    | some m =>
-      let s1' ← P.recv1 κ m s1
-      runDirectSched P κ rest s0' s1'
-    | none => runDirectSched P κ rest s0' s1
-  | .toSender :: rest, s0, s1 => do
-    let (m?, s1') ← P.send1 κ s1
-    match m? with
-    | some m =>
-      let s0' ← P.recv0 κ m s0
-      runDirectSched P κ rest s0' s1'
-    | none => runDirectSched P κ rest s0 s1'
+public abbrev runDirectSched {S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
+    (κ : ℕ) : List ChannelRelayDir → S0 → S1 → ProbComp (S0 × S1) :=
+  UC.runDirectSched P κ
 
 /-- Honest execution output distribution: initialize sender `0` and receiver `1` independently, run
 `preSched`, submit `some m` (`send m`) to sender `0`, run `postSched`, poll receiver `1` with
@@ -307,69 +227,27 @@ public theorem acceptProb_add_recvProb_le_one {S0 S1 Msg : Type}
     exact hsum)
 
 /-- Passively relay `sched` between honest parties `0` and `1` through the dummy adversary. -/
-@[expose] public def runHonestSched (In Msg : Type) :
+public abbrev runHonestSched (In Msg : Type) :
     List ChannelRelayDir →
       ProbOracleComp (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) Unit
-  | [] => pure ()
-  | .toRecv :: rest => do
-    let r ← queryAdv (.inr .step0To1)
-    match r with
-    | .inr (some m) =>
-      let _ ← queryAdv (.inr (.deliverTo1 m))
-      runHonestSched In Msg rest
-    | _ => runHonestSched In Msg rest
-  | .toSender :: rest => do
-    let r ← queryAdv (.inr .step1To0)
-    match r with
-    | .inr (some m) =>
-      let _ ← queryAdv (.inr (.deliverTo0 m))
-      runHonestSched In Msg rest
-    | _ => runHonestSched In Msg rest
+        (RoutedNetR (List Bool) (Option Msg))) Unit :=
+  UC.runHonestSched In (List Bool) Msg
 
 /-- Replay `sched` from a locally simulated sender state `s0` against receiver `1` via the
 unauthenticated network queries `step1To0` and `deliverTo1` (never contacting party `0`). -/
-@[expose] public def runForgeSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
+public abbrev runForgeSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
     (κ : ℕ) : List ChannelRelayDir → S0 →
       ProbOracleComp (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) S0
-  | [], s0 => pure s0
-  | .toRecv :: rest, s0 => do
-    let (m?, s0') ← ProbOracleComp.sample (P.send0 κ s0)
-    match m? with
-    | some m =>
-      let _ ← queryAdv (.inr (.deliverTo1 m))
-      runForgeSched P κ rest s0'
-    | none => runForgeSched P κ rest s0'
-  | .toSender :: rest, s0 => do
-    let r ← queryAdv (.inr .step1To0)
-    match r with
-    | .inr (some m) =>
-      let s0' ← ProbOracleComp.sample (P.recv0 κ m s0)
-      runForgeSched P κ rest s0'
-    | _ => runForgeSched P κ rest s0
+        (RoutedNetR (List Bool) (Option Msg))) S0 :=
+  UC.runVirtual0Sched (P.comapInput (fun (_ : In) => none)) κ
 
 /-- Replay `sched` from a locally simulated receiver state `s1` against sender `0` via the
 unauthenticated network queries `step0To1` and `deliverTo0` (never contacting party `1`). -/
-@[expose] public def runExtractSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
+public abbrev runExtractSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
     (κ : ℕ) : List ChannelRelayDir → S1 →
       ProbOracleComp (execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (RoutedNetR (List Bool) (Option Msg))) S1
-  | [], s1 => pure s1
-  | .toRecv :: rest, s1 => do
-    let r ← queryAdv (.inr .step0To1)
-    match r with
-    | .inr (some m) =>
-      let s1' ← ProbOracleComp.sample (P.recv1 κ m s1)
-      runExtractSched P κ rest s1'
-    | _ => runExtractSched P κ rest s1
-  | .toSender :: rest, s1 => do
-    let (m?, s1') ← ProbOracleComp.sample (P.send1 κ s1)
-    match m? with
-    | some m =>
-      let _ ← queryAdv (.inr (.deliverTo0 m))
-      runExtractSched P κ rest s1'
-    | none => runExtractSched P κ rest s1'
+        (RoutedNetR (List Bool) (Option Msg))) S1 :=
+  UC.runVirtual1Sched (P.comapInput (fun (_ : In) => none)) κ
 
 /-- Honest passive-relay environment at `C = empty`: relays `preSched`, inputs `send (msg kappa)` to
 party `0`, relays `postSched`, polls party `1` with `recv`, and checks for `some (msg kappa)`. -/
@@ -443,159 +321,6 @@ testing `out1' = some (m0 kappa)`. -/
 
 /-! ### External and total query budgets -/
 
-private theorem extQB_runHonestSched (In Msg : Type) (sched : List ChannelRelayDir) :
-    ProbOracleComp.IsQueryBounded (runHonestSched In Msg sched) (2 * sched.length) := by
-  induction sched with
-  | nil => exact OracleComp.IsCostBounded.pure () 0
-  | cons dir rest ih =>
-    cases dir <;> dsimp only [runHonestSched, List.length_cons]
-    all_goals
-      refine (ProbOracleComp.isCostBounded_query_bind (n := 2 * rest.length + 1) ?_).mono
-        (by omega)
-      intro r
-      rcases r with _ | (_ | m)
-      · exact ih.mono (by omega)
-      · exact ih.mono (by omega)
-      · exact ProbOracleComp.isCostBounded_query_bind (n := 2 * rest.length) (fun _ => ih)
-
-private theorem costBounded_sched_send {In S Msg α : Type}
-    {cost : (ℕ ⊕ ((Fin 2 × In) ⊕ RoutedNetQ 2 In (PlainChannelNetQ Msg))) → ℕ}
-    {tS n : ℕ} {send : ProbComp (Option Msg × S)}
-    (hs : (ProbOracleComp.sample (spec := execSpec 2 In (List Bool)
-      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
-      send).IsCostBounded cost tS)
-    (q : Msg → PlainChannelNetQ Msg)
-    (hq : ∀ m, cost (.inr (.inr (.inr (q m)))) ≤ 1)
-    (k : S → ProbOracleComp (execSpec 2 In (List Bool)
-      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg))) α)
-    (hk : ∀ s, (k s).IsCostBounded cost n) :
-    (do
-      let (m?, s') ← ProbOracleComp.sample send
-      match m? with
-      | some m =>
-        let _ ← queryAdv (n := 2) (In := In) (Out := List Bool)
-          (AdvQ := RoutedNetQ 2 In (PlainChannelNetQ Msg))
-          (AdvR := RoutedNetR (List Bool) (Option Msg)) (.inr (q m))
-        k s'
-      | none => k s').IsCostBounded cost (tS + 1 + n) := by
-  refine (hs.bind fun ⟨m?, s'⟩ => (?_ : OracleComp.IsCostBounded cost _ (1 + n))).mono (by omega)
-  cases m? with
-  | none => exact (hk s').mono (by omega)
-  | some m =>
-    have hqm : (OracleComp.query (spec := probOracleSpec (execSpec 2 In (List Bool)
-        (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg))))
-        (.inr (.inr (.inr (q m))))).IsCostBounded cost 1 :=
-      (OracleComp.IsCostBounded.query (cost := cost) (.inr (.inr (.inr (q m))))).mono (hq m)
-    exact (hqm.bind fun _ => hk s').mono (by omega)
-
-private theorem costBounded_sched_recv {In S Msg α : Type}
-    {cost : (ℕ ⊕ ((Fin 2 × In) ⊕ RoutedNetQ 2 In (PlainChannelNetQ Msg))) → ℕ}
-    {tR n : ℕ} (q : PlainChannelNetQ Msg)
-    (hq : cost (.inr (.inr (.inr q))) ≤ 1)
-    (s : S) (recv : Msg → S → ProbComp S)
-    (hr : ∀ m, (ProbOracleComp.sample (spec := execSpec 2 In (List Bool)
-      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
-      (recv m s)).IsCostBounded cost tR)
-    (k : S → ProbOracleComp (execSpec 2 In (List Bool)
-      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg))) α)
-    (hk : ∀ s', (k s').IsCostBounded cost n) :
-    (do
-      let r ← queryAdv (n := 2) (In := In) (Out := List Bool)
-        (AdvQ := RoutedNetQ 2 In (PlainChannelNetQ Msg))
-        (AdvR := RoutedNetR (List Bool) (Option Msg)) (.inr q)
-      match r with
-      | .inr (some m) =>
-        let s' ← ProbOracleComp.sample (recv m s)
-        k s'
-      | _ => k s).IsCostBounded cost (1 + tR + n) := by
-  have hq' : (queryAdv (n := 2) (In := In) (Out := List Bool)
-      (AdvQ := RoutedNetQ 2 In (PlainChannelNetQ Msg))
-      (AdvR := RoutedNetR (List Bool) (Option Msg)) (.inr q)).IsCostBounded cost 1 :=
-    (OracleComp.IsCostBounded.query (cost := cost) (.inr (.inr (.inr q)))).mono hq
-  refine (hq'.bind fun r => (?_ : OracleComp.IsCostBounded cost _ (tR + n))).mono (by omega)
-  rcases r with _ | (_ | m)
-  · exact (hk s).mono (by omega)
-  · exact (hk s).mono (by omega)
-  · exact ((hr m).bind hk).mono (by omega)
-
-private theorem extQB_runForgeSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
-    (κ : ℕ) (sched : List ChannelRelayDir) (s0 : S0) :
-    ProbOracleComp.IsQueryBounded (runForgeSched (In := In) P κ sched s0) sched.length := by
-  induction sched generalizing s0 with
-  | nil => exact OracleComp.IsCostBounded.pure s0 0
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      exact (costBounded_sched_send (tS := 0) (n := rest.length)
-        (ProbOracleComp.IsQueryBounded.sample _) PlainChannelNetQ.deliverTo1
-        (fun _ => le_rfl) _ ih).mono (by rw [List.length_cons]; omega)
-    | toSender =>
-      exact (costBounded_sched_recv (tR := 0) (n := rest.length)
-        PlainChannelNetQ.step1To0 le_rfl s0 (P.recv0 κ)
-        (fun _ => ProbOracleComp.IsQueryBounded.sample _) _ ih).mono
-        (by rw [List.length_cons]; omega)
-
-private theorem extQB_runExtractSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
-    (κ : ℕ) (sched : List ChannelRelayDir) (s1 : S1) :
-    ProbOracleComp.IsQueryBounded (runExtractSched (In := In) P κ sched s1) sched.length := by
-  induction sched generalizing s1 with
-  | nil => exact OracleComp.IsCostBounded.pure s1 0
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      exact (costBounded_sched_recv (tR := 0) (n := rest.length)
-        PlainChannelNetQ.step0To1 le_rfl s1 (P.recv1 κ)
-        (fun _ => ProbOracleComp.IsQueryBounded.sample _) _ ih).mono
-        (by rw [List.length_cons]; omega)
-    | toSender =>
-      exact (costBounded_sched_send (tS := 0) (n := rest.length)
-        (ProbOracleComp.IsQueryBounded.sample _) PlainChannelNetQ.deliverTo0
-        (fun _ => le_rfl) _ ih).mono (by rw [List.length_cons]; omega)
-
-private theorem totalQB_runForgeSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
-    (κ : ℕ) {tStep : ℕ}
-    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
-    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
-    (sched : List ChannelRelayDir) (s0 : S0) :
-    OracleComp.IsQueryBounded (runForgeSched (In := In) P κ sched s0)
-      (sched.length * (tStep + 1)) := by
-  induction sched generalizing s0 with
-  | nil => exact (OracleComp.IsCostBounded.pure s0 0).mono (by simp)
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      exact (costBounded_sched_send (tS := tStep) (n := rest.length * (tStep + 1))
-        (Machine.isQueryBounded_sample (hS0 s0)) PlainChannelNetQ.deliverTo1
-        (fun _ => le_rfl) _ ih).mono (by
-          rw [List.length_cons, Nat.add_mul, Nat.one_mul]; omega)
-    | toSender =>
-      exact (costBounded_sched_recv (tR := tStep) (n := rest.length * (tStep + 1))
-        PlainChannelNetQ.step1To0 le_rfl s0 (P.recv0 κ)
-        (fun m => Machine.isQueryBounded_sample (hR0 m s0)) _ ih).mono (by
-          rw [List.length_cons, Nat.add_mul, Nat.one_mul]; omega)
-
-private theorem totalQB_runExtractSched {In S0 S1 Msg : Type} (P : PlainChannelProtocol S0 S1 Msg)
-    (κ : ℕ) {tStep : ℕ}
-    (hS1 : ∀ s, (P.send1 κ s).IsQueryBounded tStep)
-    (hR1 : ∀ m s, (P.recv1 κ m s).IsQueryBounded tStep)
-    (sched : List ChannelRelayDir) (s1 : S1) :
-    OracleComp.IsQueryBounded (runExtractSched (In := In) P κ sched s1)
-      (sched.length * (tStep + 1)) := by
-  induction sched generalizing s1 with
-  | nil => exact (OracleComp.IsCostBounded.pure s1 0).mono (by simp)
-  | cons dir rest ih =>
-    cases dir with
-    | toRecv =>
-      exact (costBounded_sched_recv (tR := tStep) (n := rest.length * (tStep + 1))
-        PlainChannelNetQ.step0To1 le_rfl s1 (P.recv1 κ)
-        (fun m => Machine.isQueryBounded_sample (hR1 m s1)) _ ih).mono (by
-          rw [List.length_cons, Nat.add_mul, Nat.one_mul]; omega)
-    | toSender =>
-      exact (costBounded_sched_send (tS := tStep) (n := rest.length * (tStep + 1))
-        (Machine.isQueryBounded_sample (hS1 s1)) PlainChannelNetQ.deliverTo0
-        (fun _ => le_rfl) _ ih).mono (by
-          rw [List.length_cons, Nat.add_mul, Nat.one_mul]; omega)
-
 /-- External query budget `2 * (preSched kappa).length + 2 * (postSched kappa).length + 2` for
 `honestEnv`. -/
 public theorem isExtQueryBounded_honestEnv {In : Type} (send : List Bool → In) (recv : In)
@@ -604,9 +329,9 @@ public theorem isExtQueryBounded_honestEnv {In : Type} (send : List Bool → In)
     ProbOracleComp.IsQueryBounded (honestEnv send recv Msg preSched postSched msg κ z)
       (2 * (preSched κ).length + 2 * (postSched κ).length + 2) := by
   dsimp only [honestEnv]
-  refine ((extQB_runHonestSched In Msg (preSched κ)).bind fun _ =>
+  refine ((isExtQueryBounded_runHonestSched In (List Bool) Msg (preSched κ)).bind fun _ =>
     ProbOracleComp.isCostBounded_query_bind (n := 2 * (postSched κ).length + 1) fun _ =>
-      (extQB_runHonestSched In Msg (postSched κ)).bind fun _ =>
+      (isExtQueryBounded_runHonestSched In (List Bool) Msg (postSched κ)).bind fun _ =>
         ProbOracleComp.isCostBounded_query_bind (n := 0) fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
@@ -620,9 +345,9 @@ public theorem isExtQueryBounded_forgeEnv {In S0 S1 Msg : Type} (recv : In)
       ((preSched κ).length + (postSched κ).length + 1) := by
   dsimp only [forgeEnv]
   refine ProbOracleComp.isCostBounded_sample_bind fun s0 => ?_
-  refine ((extQB_runForgeSched P κ (preSched κ) s0).bind fun s0' =>
+  refine ((isExtQueryBounded_runVirtual0Sched _ κ (preSched κ) s0).bind fun s0' =>
     ProbOracleComp.isCostBounded_sample_bind fun ⟨_, s0''⟩ =>
-      (extQB_runForgeSched P κ (postSched κ) s0'').bind fun _ =>
+      (isExtQueryBounded_runVirtual0Sched _ κ (postSched κ) s0'').bind fun _ =>
         ProbOracleComp.isCostBounded_query_bind (n := 0) fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
@@ -637,15 +362,15 @@ public theorem isExtQueryBounded_mitmSubstEnv {In S0 S1 Msg : Type}
       ((pre0 κ).length + (post0 κ).length + (pre1 κ).length + (post1 κ).length + 2) := by
   dsimp only [mitmSubstEnv]
   refine ProbOracleComp.isCostBounded_sample_bind fun s1' =>
-    ((extQB_runExtractSched P κ (pre0 κ) s1').bind fun s1'' =>
+    ((isExtQueryBounded_runVirtual1Sched _ κ (pre0 κ) s1').bind fun s1'' =>
       ProbOracleComp.isCostBounded_query_bind
         (n := (post0 κ).length + (pre1 κ).length + (post1 κ).length + 1) fun _ =>
-        ((extQB_runExtractSched P κ (post0 κ) s1'').bind fun s1''' =>
+        ((isExtQueryBounded_runVirtual1Sched _ κ (post0 κ) s1'').bind fun s1''' =>
           ProbOracleComp.isCostBounded_sample_bind fun _ =>
             ProbOracleComp.isCostBounded_sample_bind fun s0' =>
-              (extQB_runForgeSched P κ (pre1 κ) s0').bind fun s0'' =>
+              (isExtQueryBounded_runVirtual0Sched _ κ (pre1 κ) s0').bind fun s0'' =>
                 ProbOracleComp.isCostBounded_sample_bind fun (p : Option (List Bool) × S0) =>
-                  (extQB_runForgeSched P κ (post1 κ) p.2).bind fun _ =>
+                  (isExtQueryBounded_runVirtual0Sched _ κ (post1 κ) p.2).bind fun _ =>
                     ProbOracleComp.isCostBounded_query_bind (n := 0) fun _ =>
                       OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
 
@@ -660,9 +385,9 @@ public theorem isExtQueryBounded_extractSmtEnv {S0 S1 Msg : Type}
   dsimp only [extractSmtEnv]
   refine ProbOracleComp.isCostBounded_sample_bind fun _ =>
     ProbOracleComp.isCostBounded_sample_bind fun s1' =>
-      ((extQB_runExtractSched P κ (preSched κ) s1').bind fun s1'' =>
+      ((isExtQueryBounded_runVirtual1Sched _ κ (preSched κ) s1').bind fun s1'' =>
         ProbOracleComp.isCostBounded_query_bind (n := (postSched κ).length) fun _ =>
-          (extQB_runExtractSched P κ (postSched κ) s1'').bind fun _ =>
+          (isExtQueryBounded_runVirtual1Sched _ κ (postSched κ) s1'').bind fun _ =>
             ProbOracleComp.isCostBounded_sample_bind fun _ =>
               OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
@@ -679,9 +404,11 @@ public theorem isQueryBounded_forgeEnv {In S0 S1 Msg : Type} (recv : In)
       (t0 + ((preSched κ).length + (postSched κ).length + 1) * (tStep + 1)) := by
   dsimp only [forgeEnv]
   refine ((Machine.isQueryBounded_sample h0).bind fun s0 =>
-    (totalQB_runForgeSched P κ hS0 hR0 (preSched κ) s0).bind fun s0' =>
+    (isQueryBounded_runVirtual0Sched (P.comapInput (fun (_ : In) => none)) κ hS0 hR0
+      (preSched κ) s0).bind fun s0' =>
       (Machine.isQueryBounded_sample (hIn0 s0')).bind fun ⟨_, s0''⟩ =>
-        (totalQB_runForgeSched P κ hS0 hR0 (postSched κ) s0'').bind fun _ =>
+        (isQueryBounded_runVirtual0Sched (P.comapInput (fun (_ : In) => none)) κ hS0 hR0
+          (postSched κ) s0'').bind fun _ =>
           (OracleComp.IsCostBounded.query (cost := fun _ => 1)
             (Sum.inr (Sum.inl ((1 : Fin 2), recv)))).bind
             fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by
@@ -705,15 +432,19 @@ public theorem isQueryBounded_mitmSubstEnv {In S0 S1 Msg : Type}
         (tStep + 1)) := by
   dsimp only [mitmSubstEnv]
   refine ((Machine.isQueryBounded_sample h1).bind fun s1' =>
-    (totalQB_runExtractSched P κ hS1 hR1 (pre0 κ) s1').bind fun s1'' =>
+    (isQueryBounded_runVirtual1Sched (P.comapInput (fun (_ : In) => none)) κ hS1 hR1
+      (pre0 κ) s1').bind fun s1'' =>
       (OracleComp.IsCostBounded.query (cost := fun _ => 1)
         (Sum.inr (Sum.inl ((0 : Fin 2), send (m0 κ))))).bind fun _ =>
-        (totalQB_runExtractSched P κ hS1 hR1 (post0 κ) s1'').bind fun s1''' =>
+        (isQueryBounded_runVirtual1Sched (P.comapInput (fun (_ : In) => none)) κ hS1 hR1
+          (post0 κ) s1'').bind fun s1''' =>
           (Machine.isQueryBounded_sample (hIn1 s1''')).bind fun _ =>
             (Machine.isQueryBounded_sample h0).bind fun s0' =>
-              (totalQB_runForgeSched P κ hS0 hR0 (pre1 κ) s0').bind fun s0'' =>
+              (isQueryBounded_runVirtual0Sched (P.comapInput (fun (_ : In) => none)) κ hS0 hR0
+                (pre1 κ) s0').bind fun s0'' =>
                 (Machine.isQueryBounded_sample (hIn0 s0'')).bind fun ⟨_, s0'''⟩ =>
-                  (totalQB_runForgeSched P κ hS0 hR0 (post1 κ) s0''').bind fun _ =>
+                  (isQueryBounded_runVirtual0Sched (P.comapInput (fun (_ : In) => none)) κ hS0 hR0
+                    (post1 κ) s0''').bind fun _ =>
                     (OracleComp.IsCostBounded.query (cost := fun _ => 1)
                       (Sum.inr (Sum.inl ((1 : Fin 2), recv)))).bind
                       fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by
@@ -734,11 +465,13 @@ public theorem isQueryBounded_extractSmtEnv {S0 S1 Msg : Type}
   dsimp only [extractSmtEnv]
   refine ((Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform Bool)).bind fun b =>
     (Machine.isQueryBounded_sample h1).bind fun s1' =>
-      (totalQB_runExtractSched P κ hS1 hR1 (preSched κ) s1').bind fun s1'' =>
+      (isQueryBounded_runVirtual1Sched (P.comapInput (fun (_ : SmtInput) => none)) κ hS1 hR1
+        (preSched κ) s1').bind fun s1'' =>
         (OracleComp.IsCostBounded.query (cost := fun _ => 1)
           (Sum.inr (Sum.inl ((0 : Fin 2), SmtInput.send (if b then m0 κ else m1 κ))))).bind
           fun _ =>
-          (totalQB_runExtractSched P κ hS1 hR1 (postSched κ) s1'').bind fun s1''' =>
+          (isQueryBounded_runVirtual1Sched (P.comapInput (fun (_ : SmtInput) => none)) κ hS1 hR1
+            (postSched κ) s1'').bind fun s1''' =>
             (Machine.isQueryBounded_sample (hIn1 s1''')).bind fun _ =>
               OracleComp.IsCostBounded.pure _ 0).mono (by
     simp only [Nat.add_mul, Nat.one_mul]

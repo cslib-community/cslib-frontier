@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Defs
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Ideal
@@ -200,42 +201,68 @@ public theorem acceptProb_add_le_of_extractSmtEnv {S0 S1 Msg : Type}
         (extractSmtEnv P preSched postSched m0 m1) κ z : ℝ) := by linarith
   exact_mod_cast hreal
 
+private theorem not_emulatesDummyWithin_of_env_at {In BackQ BackR Msg : Type}
+    (proto : Protocol 2 In (List Bool) (PlainChannelNetQ Msg) (Option Msg))
+    (ideal : Protocol 2 In (List Bool) BackQ BackR)
+    (Z : Environment 2 In (List Bool)
+      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
+    (hZ : ∀ z, OracleComp.IsQueryBounded (Z κ z) (q.eval κ))
+    (hContra : ∀ (Sim : ExecAdversary 2 In (List Bool) BackQ BackR
+      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg))),
+      ¬ advantage proto ideal (dummyAdversary 2 _ _) Sim ∅ Z κ [] ≤ err q κ) :
+    ¬ EmulatesDummyWithin proto ideal pD err := by
+  rintro ⟨S, _, hadv⟩
+  let Z' : Environment 2 In (List Bool)
+      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)) :=
+    fun κ' z => if κ' = κ then Z κ' z else pure false
+  have hZ' : Z'.PolyBounded q := fun κ' z' => by
+    by_cases hκ : κ' = κ
+    · subst hκ
+      simpa only [Z', ↓reduceIte] using hZ z'
+    · simp only [Z', hκ, ↓reduceIte]
+      exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
+  have hle := hadv ∅ Z' q hZ' κ []
+  dsimp only [Z'] at hle
+  simp only [advantage, exec, ↓reduceIte] at hle
+  exact hContra S hle
+
 /-- Concrete statistical impossibility against the dummy adversary for `fauth dom`. -/
 public theorem not_emulatesDummyWithin_fauth {S0 S1 Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
-    (p0 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
-    (hgap : err (p0 + pB * (pStep + 1)) κ < P.acceptProb κ (preSched κ) (postSched κ) (msg κ)) :
-    ¬ EmulatesDummyWithin P.toAuthProtocol (fauth dom).toProtocol pD err := by
-  rintro ⟨S, _, hadv⟩
-  have hle := hadv ∅ (forgeEnv AuthInput.recv P preSched postSched msg) (p0 + pB * (pStep + 1))
-    (fun κ' z' => (isQueryBounded_forgeEnv AuthInput.recv P preSched postSched msg κ' z'
-      (h0 κ') (hIn0 κ') (hS0 κ') (hR0 κ')).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ')) _) κ []
-  rw [advantage_forgeEnv_fauth_eq_acceptProb] at hle
-  exact not_lt_of_ge hle hgap
+    (preSched postSched : List ChannelRelayDir) (msg : List Bool)
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (hIn0 : ∀ s, (P.onInput0 κ (some msg) s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hq : t0 + (preSched.length + postSched.length + 1) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err q κ < P.acceptProb κ preSched postSched msg) :
+    ¬ EmulatesDummyWithin P.toAuthProtocol (fauth dom).toProtocol pD err :=
+  not_emulatesDummyWithin_of_env_at P.toAuthProtocol (fauth dom).toProtocol
+    (forgeEnv AuthInput.recv P (fun _ => preSched) (fun _ => postSched) (fun _ => msg))
+    pD q err κ
+    (fun z => (isQueryBounded_forgeEnv AuthInput.recv P (fun _ => preSched) (fun _ => postSched)
+      (fun _ => msg) κ z h0 hIn0 hS0 hR0).mono hq)
+    (fun S hle => by
+      rw [advantage_forgeEnv_fauth_eq_acceptProb] at hle
+      exact not_lt_of_ge hle hgap)
 
 /-- Concrete statistical UC impossibility (`RealizesWithin`) for `fauth dom`. -/
 public theorem not_realizesWithin_fauth {S0 S1 Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
-    (p0 pStep pB g : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
-    (hgap : err 1 (p0 + pB * (pStep + 1)) κ < P.acceptProb κ (preSched κ) (postSched κ) (msg κ)) :
+    (preSched postSched : List ChannelRelayDir) (msg : List Bool)
+    (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (hIn0 : ∀ s, (P.onInput0 κ (some msg) s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hq : t0 + (preSched.length + postSched.length + 1) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err 1 q κ < P.acceptProb κ preSched postSched msg) :
     ¬ RealizesWithin P.toAuthProtocol (fauth dom) g err :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fauth dom P preSched postSched msg p0 pStep pB pD (err 1) κ
-      h0 hIn0 hS0 hR0 hpB hgap hd
+    not_emulatesDummyWithin_fauth dom P preSched postSched msg pD q (err 1) κ
+      h0 hIn0 hS0 hR0 hq hgap hd
 
 /-- Asymptotic statistical UC impossibility (`Realizes`) for `fauth dom`. -/
 public theorem not_realizes_fauth {S0 S1 Msg : Type}
@@ -267,39 +294,39 @@ public theorem not_realizes_fauth {S0 S1 Msg : Type}
 /-- Concrete statistical impossibility against the dummy adversary for `fsmt dom`. -/
 public theorem not_emulatesDummyWithin_fsmt {S0 S1 Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
-    (p0 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
-    (hgap : err (p0 + pB * (pStep + 1)) κ < P.acceptProb κ (preSched κ) (postSched κ) (msg κ)) :
-    ¬ EmulatesDummyWithin P.toSmtProtocol (fsmt dom).toProtocol pD err := by
-  rintro ⟨S, _, hadv⟩
-  have hle := hadv ∅ (forgeEnv SmtInput.recv P preSched postSched msg) (p0 + pB * (pStep + 1))
-    (fun κ' z' => (isQueryBounded_forgeEnv SmtInput.recv P preSched postSched msg κ' z'
-      (h0 κ') (hIn0 κ') (hS0 κ') (hR0 κ')).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ')) _) κ []
-  rw [advantage_forgeEnv_fsmt_eq_acceptProb] at hle
-  exact not_lt_of_ge hle hgap
+    (preSched postSched : List ChannelRelayDir) (msg : List Bool)
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (hIn0 : ∀ s, (P.onInput0 κ (some msg) s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hq : t0 + (preSched.length + postSched.length + 1) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err q κ < P.acceptProb κ preSched postSched msg) :
+    ¬ EmulatesDummyWithin P.toSmtProtocol (fsmt dom).toProtocol pD err :=
+  not_emulatesDummyWithin_of_env_at P.toSmtProtocol (fsmt dom).toProtocol
+    (forgeEnv SmtInput.recv P (fun _ => preSched) (fun _ => postSched) (fun _ => msg))
+    pD q err κ
+    (fun z => (isQueryBounded_forgeEnv SmtInput.recv P (fun _ => preSched) (fun _ => postSched)
+      (fun _ => msg) κ z h0 hIn0 hS0 hR0).mono hq)
+    (fun S hle => by
+      rw [advantage_forgeEnv_fsmt_eq_acceptProb] at hle
+      exact not_lt_of_ge hle hgap)
 
 /-- Concrete statistical UC impossibility (`RealizesWithin`) for `fsmt dom`. -/
 public theorem not_realizesWithin_fsmt {S0 S1 Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
-    (p0 pStep pB g : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
-    (hgap : err 1 (p0 + pB * (pStep + 1)) κ < P.acceptProb κ (preSched κ) (postSched κ) (msg κ)) :
+    (preSched postSched : List ChannelRelayDir) (msg : List Bool)
+    (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (hIn0 : ∀ s, (P.onInput0 κ (some msg) s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hq : t0 + (preSched.length + postSched.length + 1) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err 1 q κ < P.acceptProb κ preSched postSched msg) :
     ¬ RealizesWithin P.toSmtProtocol (fsmt dom) g err :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fsmt dom P preSched postSched msg p0 pStep pB pD (err 1) κ
-      h0 hIn0 hS0 hR0 hpB hgap hd
+    not_emulatesDummyWithin_fsmt dom P preSched postSched msg pD q (err 1) κ
+      h0 hIn0 hS0 hR0 hq hgap hd
 
 /-- Asymptotic statistical UC impossibility (`Realizes`) for `fsmt dom`. -/
 public theorem not_realizes_fsmt {S0 S1 Msg : Type}
@@ -331,89 +358,87 @@ public theorem not_realizes_fsmt {S0 S1 Msg : Type}
 /-- Concrete MITM message-substitution refutation against `fauth dom`. -/
 public theorem not_emulatesDummyWithin_fauth_of_subst {S0 S1 Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (pre0 post0 pre1 post1 : ℕ → List ChannelRelayDir) (m0 m1 : ℕ → List Bool)
-    (p0 p1 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (h1 : ∀ κ', (P.init1 κ').IsQueryBounded (p1.eval κ'))
-    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (m1 κ')) s).IsQueryBounded (pStep.eval κ'))
-    (hIn1 : ∀ κ' s, (P.onInput1 κ' none s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hS1 : ∀ κ' s, (P.send1 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR1 : ∀ κ' m s, (P.recv1 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (pre0 κ').length + (post0 κ').length + (pre1 κ').length + (post1 κ').length + 2
-      ≤ pB.eval κ')
-    (hne : m0 κ ≠ m1 κ)
-    (hgap : err (p0 + p1 + pB * (pStep + 1)) κ <
-      P.acceptProb κ (pre0 κ) (post0 κ) (m0 κ) *
-        P.acceptProb κ (pre1 κ) (post1 κ) (m1 κ)) :
-    ¬ EmulatesDummyWithin P.toAuthProtocol (fauth dom).toProtocol pD err := by
-  rintro ⟨S, _, hadv⟩
-  have hle := hadv ∅ (mitmSubstEnv AuthInput.send AuthInput.recv P pre0 post0 pre1 post1 m0 m1)
-    (p0 + p1 + pB * (pStep + 1))
-    (fun κ' z' => (isQueryBounded_mitmSubstEnv AuthInput.send AuthInput.recv P pre0 post0 pre1
-      post1 m0 m1 κ' z' (h0 κ') (h1 κ') (hIn0 κ') (hIn1 κ') (hS0 κ') (hR0 κ') (hS1 κ')
-      (hR1 κ')).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ')) _) κ []
-  rw [advantage_mitmSubstEnv_fauth_eq_mul dom P pre0 post0 pre1 post1 m0 m1 S κ [] hne] at hle
-  exact not_lt_of_ge hle hgap
+    (pre0 post0 pre1 post1 : List ChannelRelayDir) (m0 m1 : List Bool)
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 t1 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (h1 : (P.init1 κ).IsQueryBounded t1)
+    (hIn0 : ∀ s, (P.onInput0 κ (some m1) s).IsQueryBounded tStep)
+    (hIn1 : ∀ s, (P.onInput1 κ none s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hS1 : ∀ s, (P.send1 κ s).IsQueryBounded tStep)
+    (hR1 : ∀ m s, (P.recv1 κ m s).IsQueryBounded tStep)
+    (hq : t0 + t1 + (pre0.length + post0.length + pre1.length + post1.length + 2) * (tStep + 1)
+      ≤ q.eval κ)
+    (hne : m0 ≠ m1)
+    (hgap : err q κ < P.acceptProb κ pre0 post0 m0 * P.acceptProb κ pre1 post1 m1) :
+    ¬ EmulatesDummyWithin P.toAuthProtocol (fauth dom).toProtocol pD err :=
+  not_emulatesDummyWithin_of_env_at P.toAuthProtocol (fauth dom).toProtocol
+    (mitmSubstEnv AuthInput.send AuthInput.recv P (fun _ => pre0) (fun _ => post0)
+      (fun _ => pre1) (fun _ => post1) (fun _ => m0) (fun _ => m1))
+    pD q err κ
+    (fun z => (isQueryBounded_mitmSubstEnv AuthInput.send AuthInput.recv P (fun _ => pre0)
+      (fun _ => post0) (fun _ => pre1) (fun _ => post1) (fun _ => m0) (fun _ => m1) κ z
+      h0 h1 hIn0 hIn1 hS0 hR0 hS1 hR1).mono hq)
+    (fun S hle => by
+      rw [advantage_mitmSubstEnv_fauth_eq_mul dom P (fun _ => pre0) (fun _ => post0)
+        (fun _ => pre1) (fun _ => post1) (fun _ => m0) (fun _ => m1) S κ [] hne] at hle
+      exact not_lt_of_ge hle hgap)
 
 /-- Concrete MITM message-substitution refutation against `fsmt dom`. -/
 public theorem not_emulatesDummyWithin_fsmt_of_subst {S0 S1 Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (pre0 post0 pre1 post1 : ℕ → List ChannelRelayDir) (m0 m1 : ℕ → List Bool)
-    (p0 p1 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (h1 : ∀ κ', (P.init1 κ').IsQueryBounded (p1.eval κ'))
-    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (m1 κ')) s).IsQueryBounded (pStep.eval κ'))
-    (hIn1 : ∀ κ' s, (P.onInput1 κ' none s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hS1 : ∀ κ' s, (P.send1 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR1 : ∀ κ' m s, (P.recv1 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (pre0 κ').length + (post0 κ').length + (pre1 κ').length + (post1 κ').length + 2
-      ≤ pB.eval κ')
-    (hne : m0 κ ≠ m1 κ)
-    (hgap : err (p0 + p1 + pB * (pStep + 1)) κ <
-      P.acceptProb κ (pre0 κ) (post0 κ) (m0 κ) *
-        P.acceptProb κ (pre1 κ) (post1 κ) (m1 κ)) :
-    ¬ EmulatesDummyWithin P.toSmtProtocol (fsmt dom).toProtocol pD err := by
-  rintro ⟨S, _, hadv⟩
-  have hle := hadv ∅ (mitmSubstEnv SmtInput.send SmtInput.recv P pre0 post0 pre1 post1 m0 m1)
-    (p0 + p1 + pB * (pStep + 1))
-    (fun κ' z' => (isQueryBounded_mitmSubstEnv SmtInput.send SmtInput.recv P pre0 post0 pre1
-      post1 m0 m1 κ' z' (h0 κ') (h1 κ') (hIn0 κ') (hIn1 κ') (hS0 κ') (hR0 κ') (hS1 κ')
-      (hR1 κ')).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ')) _) κ []
-  rw [advantage_mitmSubstEnv_fsmt_eq_mul dom P pre0 post0 pre1 post1 m0 m1 S κ [] hne] at hle
-  exact not_lt_of_ge hle hgap
+    (pre0 post0 pre1 post1 : List ChannelRelayDir) (m0 m1 : List Bool)
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 t1 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (h1 : (P.init1 κ).IsQueryBounded t1)
+    (hIn0 : ∀ s, (P.onInput0 κ (some m1) s).IsQueryBounded tStep)
+    (hIn1 : ∀ s, (P.onInput1 κ none s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hS1 : ∀ s, (P.send1 κ s).IsQueryBounded tStep)
+    (hR1 : ∀ m s, (P.recv1 κ m s).IsQueryBounded tStep)
+    (hq : t0 + t1 + (pre0.length + post0.length + pre1.length + post1.length + 2) * (tStep + 1)
+      ≤ q.eval κ)
+    (hne : m0 ≠ m1)
+    (hgap : err q κ < P.acceptProb κ pre0 post0 m0 * P.acceptProb κ pre1 post1 m1) :
+    ¬ EmulatesDummyWithin P.toSmtProtocol (fsmt dom).toProtocol pD err :=
+  not_emulatesDummyWithin_of_env_at P.toSmtProtocol (fsmt dom).toProtocol
+    (mitmSubstEnv SmtInput.send SmtInput.recv P (fun _ => pre0) (fun _ => post0)
+      (fun _ => pre1) (fun _ => post1) (fun _ => m0) (fun _ => m1))
+    pD q err κ
+    (fun z => (isQueryBounded_mitmSubstEnv SmtInput.send SmtInput.recv P (fun _ => pre0)
+      (fun _ => post0) (fun _ => pre1) (fun _ => post1) (fun _ => m0) (fun _ => m1) κ z
+      h0 h1 hIn0 hIn1 hS0 hR0 hS1 hR1).mono hq)
+    (fun S hle => by
+      rw [advantage_mitmSubstEnv_fsmt_eq_mul dom P (fun _ => pre0) (fun _ => post0)
+        (fun _ => pre1) (fun _ => post1) (fun _ => m0) (fun _ => m1) S κ [] hne] at hle
+      exact not_lt_of_ge hle hgap)
 
 /-- Concrete MITM confidentiality-extraction refutation against `fsmt dom`. -/
 public theorem not_emulatesDummyWithin_fsmt_of_extract {S0 S1 Msg : Type}
     (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List ChannelRelayDir) (m0 m1 : ℕ → List Bool)
-    (p1 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h1 : ∀ κ', (P.init1 κ').IsQueryBounded (p1.eval κ'))
-    (hIn1 : ∀ κ' s, (P.onInput1 κ' none s).IsQueryBounded (pStep.eval κ'))
-    (hS1 : ∀ κ' s, (P.send1 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR1 : ∀ κ' m s, (P.recv1 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
-    (hne : m0 κ ≠ m1 κ) (hd0 : dom κ (m0 κ) = true) (hd1 : dom κ (m1 κ) = true)
-    (hgap : 1 + 2 * err (1 + p1 + pB * (pStep + 1)) κ <
-      P.acceptProb κ (preSched κ) (postSched κ) (m0 κ) +
-        P.acceptProb κ (preSched κ) (postSched κ) (m1 κ)) :
-    ¬ EmulatesDummyWithin P.toSmtProtocol (fsmt dom).toProtocol pD err := by
-  rintro ⟨S, _, hadv⟩
-  have hle := hadv ∅ (extractSmtEnv P preSched postSched m0 m1) (1 + p1 + pB * (pStep + 1))
-    (fun κ' z' => (isQueryBounded_extractSmtEnv P preSched postSched m0 m1 κ' z'
-      (h1 κ') (hIn1 κ') (hS1 κ') (hR1 κ')).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ')) _) κ []
-  have htr := acceptProb_add_le_of_extractSmtEnv dom P preSched postSched m0 m1 S κ [] hne hd0 hd1
-  exact not_lt_of_ge
-    (htr.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hle zero_le))) hgap
+    (preSched postSched : List ChannelRelayDir) (m0 m1 : List Bool)
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t1 tStep : ℕ}
+    (h1 : (P.init1 κ).IsQueryBounded t1)
+    (hIn1 : ∀ s, (P.onInput1 κ none s).IsQueryBounded tStep)
+    (hS1 : ∀ s, (P.send1 κ s).IsQueryBounded tStep)
+    (hR1 : ∀ m s, (P.recv1 κ m s).IsQueryBounded tStep)
+    (hq : 1 + t1 + (preSched.length + postSched.length + 1) * (tStep + 1) ≤ q.eval κ)
+    (hne : m0 ≠ m1) (hd0 : dom κ m0 = true) (hd1 : dom κ m1 = true)
+    (hgap : 1 + 2 * err q κ <
+      P.acceptProb κ preSched postSched m0 + P.acceptProb κ preSched postSched m1) :
+    ¬ EmulatesDummyWithin P.toSmtProtocol (fsmt dom).toProtocol pD err :=
+  not_emulatesDummyWithin_of_env_at P.toSmtProtocol (fsmt dom).toProtocol
+    (extractSmtEnv P (fun _ => preSched) (fun _ => postSched) (fun _ => m0) (fun _ => m1))
+    pD q err κ
+    (fun z => (isQueryBounded_extractSmtEnv P (fun _ => preSched) (fun _ => postSched)
+      (fun _ => m0) (fun _ => m1) κ z h1 hIn1 hS1 hR1).mono hq)
+    (fun S hle => by
+      have htr := acceptProb_add_le_of_extractSmtEnv dom P (fun _ => preSched) (fun _ => postSched)
+        (fun _ => m0) (fun _ => m1) S κ [] hne hd0 hd1
+      exact not_lt_of_ge
+        (htr.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hle zero_le))) hgap)
 
 /-- Asymptotic MITM confidentiality-extraction impossibility against `fsmt dom`. -/
 public theorem not_realizes_fsmt_of_extract {S0 S1 Msg : Type}
@@ -502,7 +527,7 @@ private theorem plainForwardChannelProtocol_acceptProb (κ : ℕ) (m : List Bool
       let (_, s1) ← runDirectSched plainForwardChannelProtocol κ [.toRecv] s0 s1
       let (out, _) ← plainForwardChannelProtocol.onInput1 κ none s1
       pure out) = PMF.pure (some m) := by
-    simp [plainForwardChannelProtocol, runDirectSched]
+    simp [plainForwardChannelProtocol, runDirectSched, UC.runDirectSched]
   rw [h, PMF.pure_map]
   simpa using Game.succProbability_pure_true
 
@@ -518,8 +543,9 @@ private theorem halfChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
       let (_, s1) ← runDirectSched halfChannelProtocol κ [.toRecv] s0 s1
       let (out, _) ← halfChannelProtocol.onInput1 κ none s1
       pure out).map fun out => decide (out = some m)) = (ProbComp.uniform Bool).eval := by
-    simp only [halfChannelProtocol, runDirectSched, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
+    simp only [halfChannelProtocol, runDirectSched, UC.runDirectSched, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
+      PMF.pure_map]
     refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_pure _)
     cases b <;> simp
   rw [h]
@@ -537,9 +563,9 @@ private theorem halfChannelProtocol_recvProb_ne (κ : ℕ) {m target : List Bool
       let (_, s1) ← runDirectSched halfChannelProtocol κ [.toRecv] s0 s1
       let (out, _) ← halfChannelProtocol.onInput1 κ none s1
       pure out) (some target) = 0 := by
-    simp only [halfChannelProtocol, runDirectSched, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, tsum_bool,
-      PMF.pure_apply]
+    simp only [halfChannelProtocol, runDirectSched, UC.runDirectSched, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply,
+      tsum_bool, PMF.pure_apply]
     simp [hne.symm]
   rw [h, ENNReal.toNNReal_zero]
 
@@ -643,22 +669,14 @@ private example (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
     by
       rw [halfChannelProtocol_acceptProb]
       norm_num, ?_, ?_⟩
-  · exact not_emulatesDummyWithin_fauth _ halfChannelProtocol (fun _ => []) (fun _ => [.toRecv])
-      (fun κ => List.replicate κ false) 0 1 2 0 (fun _ _ => (1 / 4 : ℝ≥0)) 1
-      (fun _ => by
-        rw [Polynomial.eval_zero]
-        exact OracleComp.IsCostBounded.pure _ 0)
-      (fun _ _ => by
-        simp only [Polynomial.eval_one]
-        exact OracleComp.IsCostBounded.pure _ 1)
-      (fun _ _ => by
-        simp only [Polynomial.eval_one]
-        exact (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0)
-      (fun _ _ _ => by
-        rw [Polynomial.eval_one]
-        exact OracleComp.IsCostBounded.pure _ 1)
-      (fun _ => by simp)
+  · exact not_emulatesDummyWithin_fauth _ halfChannelProtocol [] [.toRecv]
+      [false] 0 4 (fun _ _ => (1 / 4 : ℝ≥0)) 1
+      (OracleComp.IsCostBounded.pure _ 0)
+      (fun _ => OracleComp.IsCostBounded.pure _ 1)
+      (fun _ => (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0)
+      (fun _ _ => OracleComp.IsCostBounded.pure _ 1)
+      (by simp)
       (by
         rw [halfChannelProtocol_acceptProb]
         norm_num)
@@ -680,7 +698,7 @@ private example :
       let (_, s1) ← runDirectSched rejectChannelProtocol 0 [.toRecv] s0 s1
       let (out, _) ← rejectChannelProtocol.onInput1 0 none s1
       pure out).map fun out => decide (out = some [])) = PMF.pure false := by
-    simp [rejectChannelProtocol, runDirectSched]
+    simp [rejectChannelProtocol, runDirectSched, UC.runDirectSched]
   rw [h]
   exact Game.succProbability_pure_false
 
@@ -723,8 +741,9 @@ private example :
             let (_, s1) ← runDirectSched handshakeChannelProtocol κ [.toRecv] s0 s1
             let (out, _) ← handshakeChannelProtocol.onInput1 κ none s1
             pure out).map fun out => decide (out = some m)) = PMF.pure true := by
-          simp only [handshakeChannelProtocol, runDirectSched, pure_bind, ProbComp.eval_bind,
-            ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
+          simp only [handshakeChannelProtocol, runDirectSched, UC.runDirectSched, pure_bind,
+            ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
+            PMF.pure_map]
           refine (congrArg (PMF.bind _) (funext fun k => ?_)).trans (PMF.bind_const _ _)
           have hinv : ∀ x, k.xor (k.xor x) = x := fun x => by cases k <;> cases x <;> rfl
           simp [Function.comp_def, hinv]

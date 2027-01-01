@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Defs
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
@@ -465,7 +466,7 @@ private theorem plainForwardChannelProtocol_acceptProb (κ : ℕ) (m : List Bool
       let (_, s1) ← runDirectSched plainForwardChannelProtocol κ [.toRecv] s0 s1
       let (out, _) ← plainForwardChannelProtocol.onInput1 κ none s1
       pure out) = PMF.pure (some m) := by
-    simp [plainForwardChannelProtocol, runDirectSched]
+    simp [plainForwardChannelProtocol, runDirectSched, UC.runDirectSched]
   rw [h, PMF.pure_map]
   simp [Game.succProbability]
 
@@ -481,8 +482,9 @@ private theorem halfChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
       let (_, s1) ← runDirectSched halfChannelProtocol κ [.toRecv] s0 s1
       let (out, _) ← halfChannelProtocol.onInput1 κ none s1
       pure out).map fun out => decide (out = some m)) = (ProbComp.uniform Bool).eval := by
-    simp only [halfChannelProtocol, runDirectSched, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
+    simp only [halfChannelProtocol, runDirectSched, UC.runDirectSched, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
+      PMF.pure_map]
     refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_pure _)
     cases b <;> simp
   rw [h]
@@ -501,7 +503,7 @@ private example :
       (fun _ => rfl) rfl plainForwardChannelProtocol
       (fun _ => []) (fun _ => [.toRecv]) (fun _ => []) 0 [] (by decide)]
   rw [PlainChannelProtocol.acceptGame, PlainChannelProtocol.acceptOutGame]
-  simp [plainForwardChannelProtocol, runDirectSched]
+  simp [plainForwardChannelProtocol, runDirectSched, UC.runDirectSched]
 
 -- Closed concrete `ucTypedPushGame` refutations on `halfChannelProtocol` (`0 < 1/2 < 1`,
 -- `eps = 1/4 < 1/2`, `fuelR = 9 = ucPullBridgeFuel 2 1`) and `plainForwardChannelProtocol`
