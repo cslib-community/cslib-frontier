@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -163,45 +162,6 @@ private theorem optTcrCheck_bind {α : Type} (a : K) (x : X)
     (cont : α → ProbOracleComp (fun _ : K × X => R) (Option X)) :
     optTcrCheck a x (p >>= cont) = p >>= fun v => optTcrCheck a x (cont v) := by
   simp [optTcrCheck, bind_assoc]
-
-omit [Fintype K] [DecidableEq K] [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R]
-  [DecidableEq R] in
-private theorem isQueryBounded_map {α β : Type} {f : α → β}
-    {p : ProbOracleComp (fun _ : K × X => R) α} {k : ℕ} (hp : p.IsQueryBounded k) :
-    (p >>= fun v => pure (f v)).IsQueryBounded k := by
-  simpa using hp.bind fun v => .pure (f v) 0
-
-omit [Nonempty R] in
-private theorem cylinderAcc_query_inl_le (μ : PMF (K × X → R)) (J : Finset (K × X))
-    (z : K × X → R) (m : ℕ) {B : ℝ}
-    (cont : probOracleSpec (fun _ : K × X => R) (Sum.inl m) →
-      ProbOracleComp (fun _ : K × X => R) Bool)
-    (h : ∀ i, cylinderAcc μ J z (cont i) ≤ B) :
-    cylinderAcc μ J z (OracleComp.query (Sum.inl m) >>= cont) ≤ B := by
-  rw [cylinderAcc_query_inl]
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => h i) (by positivity)).trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-    inv_mul_cancel₀ (by positivity), one_mul]
-
-omit [Nonempty R] in
-private theorem cylinderAcc_sample_uniform {α : Type} [Fintype α] [Nonempty α]
-    (μ : PMF (K × X → R)) (J : Finset (K × X)) (z : K × X → R)
-    (cont : α → ProbOracleComp (fun _ : K × X => R) Bool) :
-    cylinderAcc μ J z (ProbOracleComp.sample ($ᵗ α) >>= cont) =
-      (Fintype.card α : ℝ)⁻¹ * ∑ a : α, cylinderAcc μ J z (cont a) := by
-  unfold cylinderAcc
-  rw [Finset.mul_sum]
-  trans ∑ H : K × X → R, ∑ a : α, (Fintype.card α : ℝ)⁻¹ *
-      if ∀ u ∈ J, H u = z u then (μ H).toReal * Pr[(cont a).run fun q => pure (H q)] else 0
-  · refine Finset.sum_congr rfl fun H _ => ?_
-    by_cases hJ : ∀ u ∈ J, H u = z u
-    · rw [ite_eq_left hJ, run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform]
-      simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ite_eq_left hJ, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    · rw [ite_eq_right hJ]
-      exact (Finset.sum_eq_zero fun _ _ => by rw [ite_eq_right hJ, mul_zero]).symm
-  · rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
 
 private def saltPts (a : K) (J : Finset (K × X)) : Finset (K × X) :=
   J.filter fun u => u.1 = a
@@ -453,7 +413,7 @@ private noncomputable def tcrStage1Prog [Nonempty K]
   B₁ >>= fun
     | Sum.inr _ => pure false
     | Sum.inl (x, st) => ProbOracleComp.sample ($ᵗ K) >>= fun a =>
-        optTcrCheck a x (B₂ (some (a, st)) >>= fun r => pure (Sum.elim (fun _ => none) some r))
+        optTcrCheck a x (Sum.elim (fun _ => none) some <$> B₂ (some (a, st)))
 
 private theorem cylinderAcc_tcrStage1_le [Nonempty K] {P T₁ T₂ : ℕ}
     (O : BitFixingOracle (K × X) R P)
@@ -490,7 +450,7 @@ private theorem cylinderAcc_tcrStage1_le [Nonempty K] {P T₁ T₂ : ℕ}
           simpa [ha, h0 Finset.subset_union_left, h0 Finset.subset_union_right,
             div_eq_mul_inv] using cylinderAcc_optTcr_unq_le O (x := p.1)
             (fun hf => hne (Finset.mem_union_left _ hf) rfl)
-            (isQueryBounded_map (f := Sum.elim (fun _ => none) some) (hB₂ a p.2)) J hJI z
+            ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hB₂ a p.2)) J hJI z
             (fun hj => hne (Finset.mem_union_right _ hj) rfl)
       · rw [← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_boole, Finset.filter_mem_eq_inter,
           Finset.univ_inter, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_div_assoc,
@@ -559,9 +519,10 @@ public theorem bfrom_saltedSpr_le [Nonempty X] {P T : ℕ} (O : BitFixingOracle 
         show 0 ≤ ((saltPts a O.fixed).card : ℝ) / (Fintype.card R : ℝ) +
           ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) by positivity]
     · rw [ite_eq_right hax, zero_add,
-        show tcrCheck a x (B (a, x)) = optTcrCheck a x (B (a, x) >>= fun x' => pure (some x')) by
-          simp [tcrCheck, optTcrCheck]]
-      exact (cylinderAcc_optTcr_unq_le O hax (isQueryBounded_map (f := some) (hB (a, x)))
+        show tcrCheck a x (B (a, x)) = optTcrCheck a x (some <$> B (a, x)) by
+          simp [tcrCheck, optTcrCheck, bind_pure_comp]]
+      exact (cylinderAcc_optTcr_unq_le O hax
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr (hB (a, x)))
         ∅ (Finset.disjoint_empty_left _) O.vals (Finset.notMem_empty _)).trans_eq
         (by
           simp [saltPts]
@@ -604,7 +565,7 @@ public theorem bfrom_saltedTcr_le {P T₁ T₂ : ℕ} (O : BitFixingOracle (K ×
     | inr _ => rfl
     | inl p =>
       refine congrArg (ProbOracleComp.sample ($ᵗ K) >>= ·) (funext fun a => ?_)
-      simp only [bind_assoc]
+      simp only [bind_map_left]
       refine congrArg (B (some (a, p.2)) >>= ·) (funext fun r => ?_)
       cases r
       · simp
@@ -614,12 +575,6 @@ public theorem bfrom_saltedTcr_le {P T₁ T₂ : ℕ} (O : BitFixingOracle (K ×
   rw [Finset.card_empty, pow_zero, div_one, add_zero]
   have hP : O.fixed.card + T₁ ≤ P + T₁ := Nat.add_le_add_right O.card_le T₁
   gcongr
-
-private theorem exp_log2_mul_div_le_two {a b : ℝ} (hb : 0 < b) (hab : a ≤ b) :
-    Real.exp (Real.log 2 * a / b) ≤ 2 := by
-  have hl : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  exact (Real.exp_le_exp.mpr ((div_le_iff₀ hb).mpr (by nlinarith))).trans_eq
-    (Real.exp_log two_pos)
 
 /-- **AI-ROM Random-Target Salted Second-Preimage Bound.** -/
 public theorem airom_saltedSpr_le [Nonempty X] {S T P : ℕ}
@@ -646,13 +601,11 @@ public theorem airom_saltedSpr_le_two [Nonempty X] {S T P : ℕ}
       2 * ((P : ℝ) / ((Fintype.card K : ℝ) * (Fintype.card X : ℝ)) +
             (P : ℝ) / ((Fintype.card K : ℝ) * (Fintype.card R : ℝ)) +
             ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  have hP_pos : (0 : ℝ) < P := lt_of_lt_of_le (by positivity) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hexp := exp_log2_mul_div_le_two hP_pos hregime
-  rw [← mul_assoc] at hexp
-  exact (airom_saltedSpr_le A hA hP hslack).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le saltedSprExp (fun _ hB => isQueryBounded_saltedSprExp hB)
+    A hA hslack hregime fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedSpr_le O (A.online σ) (hA.online_bounded σ)
 
 /-- **AI-ROM Two-Stage Salted TCR Bound.** -/
 public theorem airom_saltedTcr_le {S T P : ℕ}
@@ -677,21 +630,14 @@ public theorem airom_saltedTcr_le_two {S T P : ℕ}
     (Game.succProbability (saltedTcrGame A) : ℝ) ≤
       2 * (((P + T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
             ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  have hP_pos : (0 : ℝ) < P := lt_of_lt_of_le (by positivity) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hexp := exp_log2_mul_div_le_two hP_pos hregime
-  rw [← mul_assoc] at hexp
-  exact (airom_saltedTcr_le A hA hP hslack).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le saltedTcrExp (fun _ hB => isQueryBounded_saltedTcrExp hB)
+    A hA hslack hregime fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedTcr_le O (A.online σ) (hA.online_bounded σ none)
+          fun a st => hA.online_bounded σ (some (a, st))
 
 end Bounds
-
-private theorem mul_div_mul_le_div {a b c d : ℝ} (ha : 0 ≤ a) (hc : 0 < c) (hd : 0 < d)
-    (h : b * d ≤ c) : a * b / c ≤ a / d := by
-  rw [div_le_div_iff₀ hc hd]
-  calc a * b * d = a * (b * d) := by ring
-    _ ≤ a * c := mul_le_mul_of_nonneg_left h ha
 
 /-- **Asymptotic `AI-ROM` Random-Target Salted Second-Preimage Resistance.** Valid for
 polynomially bounded `T` and arbitrary advice `S` eventually satisfying
@@ -708,6 +654,11 @@ public theorem negligible_airom_saltedSpr {K X R : ℕ → Type}
     (A : ∀ n, AIROMAdversary (K n × X n) (R n) (S n) (K n × X n) (X n))
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedSprGame (A n))) := by
+  have hmul_div {a b c d : ℝ} (ha : 0 ≤ a) (hc : 0 < c) (hd : 0 < d) (h : b * d ≤ c) :
+      a * b / c ≤ a / d := by
+    rw [div_le_div_iff₀ hc hd]
+    calc a * b * d = a * (b * d) := by ring
+      _ ≤ a * c := mul_le_mul_of_nonneg_left h ha
   let poly : ℕ → ℕ := fun n => 2 * (3 * T n + 5)
   have hpoly : PolynomiallyBounded poly :=
     (PolynomiallyBounded.const 2).mul (((PolynomiallyBounded.const 3).mul hT).add (.const 5))
@@ -729,11 +680,11 @@ public theorem negligible_airom_saltedSpr {K X R : ℕ → Type}
     have hKpos : (0 : ℝ) < Fintype.card (K n) := Nat.cast_pos.mpr Fintype.card_pos
     have hXpos : (0 : ℝ) < Fintype.card (X n) := Nat.cast_pos.mpr Fintype.card_pos
     have hRpos : (0 : ℝ) < Fintype.card (R n) := Nat.cast_pos.mpr Fintype.card_pos
-    have ht1 := hPcast ▸ mul_div_mul_le_div (Nat.cast_nonneg (T n + 2)) (mul_pos hKpos hXpos)
+    have ht1 := hPcast ▸ hmul_div (Nat.cast_nonneg (T n + 2)) (mul_pos hKpos hXpos)
       (pow_pos two_pos n) (by
         rw [add_assoc] at hKXn
         exact_mod_cast hKXn : ((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n ≤ _)
-    have ht2 := hPcast ▸ mul_div_mul_le_div (Nat.cast_nonneg (T n + 2)) (mul_pos hKpos hRpos)
+    have ht2 := hPcast ▸ hmul_div (Nat.cast_nonneg (T n + 2)) (mul_pos hKpos hRpos)
       (pow_pos two_pos n) (by
         rw [add_assoc] at hKRn
         exact_mod_cast hKRn : ((S n + (n + 1) : ℕ) : ℝ) * (2 : ℝ) ^ n ≤ _)
@@ -794,11 +745,6 @@ public theorem negligible_airom_saltedTcr {K X R State : ℕ → Type}
   negligible eventually hle
 
 /-! ### Unsalted Fixed-Advice Separation Witness -/
-
-private noncomputable def embBitString {α : Type} [Fintype α] {S : ℕ}
-    (hS : Fintype.card α ≤ 2 ^ S) : α ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [BitString] using hS))
 
 /-- Zero-query preprocessing adversary against unsalted two-stage TCR (`K = Unit`): stores a
 colliding pair `(x_0, x_1)` of `H ((), _)` when `|X x X| <= 2 ^ S`, commits to `x_0` with state
@@ -886,7 +832,7 @@ private example :
     (Game.succProbability (bfromGame
       ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
         BitFixingOracle (Fin 8 × Fin 8) (Fin 16) 2)
-      saltedSprExp fun c => pure c.2) : ℝ) ≤ 23 / 64 :=
+      saltedSprExp fun c => pure (c.2 + 1)) : ℝ) ≤ 23 / 64 :=
   (bfrom_saltedSpr_le _ _ fun _ => .pure _ 4).trans_eq (by
     simp only [Fintype.card_fin]
     norm_num)
