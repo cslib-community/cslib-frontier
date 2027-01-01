@@ -278,7 +278,7 @@ private theorem haifaGoodInv_of_walk_eq {H B S : Type}
     (bad' : Bool) (badSalt' : S → Bool) :
     HAIFAGoodInv iv finalBlock
       { st with table := (p, y) :: st.table, tree := tree', bad := bad', badSalt := badSalt' } :=
-  { table_nodup := List.pairwise_cons_of_lookup_none hp hinv.table_nodup
+  { table_nodup := Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hp hinv.table_nodup
     cacheF_nodup := hinv.cacheF_nodup
     tree_iv := hiv
     tree_len := hlen
@@ -798,7 +798,8 @@ private theorem haifaPhase1_preserves_goodInv_HMiss {H B S : Type} {K : ℕ}
     (st : HAIFACoupledState H B S K) (hinv : HAIFAGoodInv iv finalBlock st)
     (hc : st.cacheF.lookup sm = none) :
     HAIFAGoodInv iv finalBlock (haifaStepHMiss st sm a) :=
-  ⟨hinv.table_nodup, List.pairwise_cons_of_lookup_none hc hinv.cacheF_nodup, hinv.tree_iv,
+  ⟨hinv.table_nodup, Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hc hinv.cacheF_nodup,
+    hinv.tree_iv,
     hinv.tree_len, hinv.tree_dom, hinv.tree_walk, hinv.tree_step,
     fun s' m' v hw => List.lookup_cons_of_ne (k := (s', m')) (l := st.cacheF) (a := sm) (b := a)
         (fun h => by have := hinv.completed_eq_cache sm.1 sm.2 v (h ▸ hw); simp [hc] at this) ▸

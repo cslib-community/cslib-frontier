@@ -117,7 +117,7 @@ theorem hmacMDWalk_mono_of_sub {H B : Type} [DecidableEq H] [DecidableEq B]
     {ms : List B} {v : H} (hw : hmacMDWalk T₁ iv ipad opad embed ms = some v) :
     hmacMDWalk T₂ iv ipad opad embed ms = some v := by
   have hlu {p : H × B} {y : H} (h : T₁.lookup p = some y) : T₂.lookup p = some y :=
-    List.lookup_eq_some_of_mem hnd (hsub _ (List.mem_of_lookup_eq_some h))
+    Cslib.ForMathlib.List.lookup_eq_some_of_mem hnd (hsub _ (List.mem_of_lookup_eq_some h))
   simp only [hmacMDWalk, Option.bind_eq_some_iff] at hw ⊢
   obtain ⟨ivIn, h1, ivOut, h2, h, h3, h4⟩ := hw
   exact ⟨ivIn, hlu h1, ivOut, hlu h2, h, mdIndiffWalk_mono_of_sub hsub hnd h3, hlu h4⟩
@@ -277,7 +277,7 @@ private theorem hmacMDGoodInv_cons_ipad {H B : Type} [DecidableEq H] [DecidableE
     · simp [Function.update_of_ne hvy, hinv.tree_none_of_no_ipad hp v]
   have hwalk_none := hmacMDWalk_cons_ipad_none hpad hembedInv hinv hfresh
   exact {
-    table_nodup := List.pairwise_cons_of_lookup_none hp hinv.table_nodup
+    table_nodup := Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hp hinv.table_nodup
     cacheF_nodup := hinv.cacheF_nodup
     tree_ivIn := fun ivIn h => by
       simp only [List.lookup_cons_self, Option.some.injEq] at h
@@ -332,7 +332,7 @@ private theorem hmacMDGoodInv_cons_opad {H B : Type} [DecidableEq H] [DecidableE
   have hne_ip : (iv, ipad) ≠ (iv, opad) := fun h => hpad (congrArg Prod.snd h)
   have hwalk_none := hmacMDWalk_cons_opad_none hembedInv hinv hfresh
   exact {
-    table_nodup := List.pairwise_cons_of_lookup_none hp hinv.table_nodup
+    table_nodup := Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hp hinv.table_nodup
     cacheF_nodup := hinv.cacheF_nodup
     tree_ivIn := fun ivIn h => hinv.tree_ivIn ivIn (by rwa [List.lookup_cons_of_ne hne_ip] at h)
     tree_none_of_no_ipad := fun h =>
@@ -369,7 +369,7 @@ private theorem hmacMDGoodInv_cons_nonleaf_no_tree {H B : Type} [DecidableEq H] 
         hmacMDWalk st.table iv ipad opad embed ms) (b' : Bool) :
     HMACMDGoodInv iv ipad opad embed { st with table := (p, y) :: st.table, bad := b' } :=
   {
-    table_nodup := List.pairwise_cons_of_lookup_none hp hinv.table_nodup
+    table_nodup := Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hp hinv.table_nodup
     cacheF_nodup := hinv.cacheF_nodup
     tree_ivIn := fun ivIn h =>
       hinv.tree_ivIn ivIn (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h)
@@ -474,7 +474,7 @@ private theorem hmacMDGoodInv_cons_inner {H B : Type} [DecidableEq H] [Decidable
   have hwalk_eq := hmacMDWalk_cons_inner_eq hembedInv hinv hp hne_ip hne_op hop hfresh
   have hupd := @mdIndiffUpdateTree_eq_some_iff H B _ st.tree p y hy_tree
   exact {
-    table_nodup := List.pairwise_cons_of_lookup_none hp hinv.table_nodup
+    table_nodup := Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hp hinv.table_nodup
     cacheF_nodup := hinv.cacheF_nodup
     tree_ivIn := fun ivIn h =>
       hupd.mpr (Or.inl (hinv.tree_ivIn ivIn (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h)))
@@ -585,7 +585,7 @@ theorem hmacMDGoodInv_cons_leaf {H B : Type} [DecidableEq H] [DecidableEq B]
     hmacMDWalk_cons_leaf_other hembedInv hinv hne_ip hne_op hivIn hop he ht hne
   refine ⟨?_, hwalk_new, hwalk_old, hwalk_other⟩
   exact {
-    table_nodup := List.pairwise_cons_of_lookup_none hp hinv.table_nodup
+    table_nodup := Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hp hinv.table_nodup
     cacheF_nodup := hcf_nodup
     tree_ivIn := fun v h => hinv.tree_ivIn v (by rwa [List.lookup_cons_of_ne hne_ip.symm] at h)
     tree_none_of_no_ipad := fun h =>
@@ -675,7 +675,7 @@ private theorem hmacMDPhase1_preserves_goodInv_H {H B : Type}
     simp only [hc] at hmem
     supp_cases hmem
     exact { hinv with
-      cacheF_nodup := List.pairwise_cons_of_lookup_none hc hinv.cacheF_nodup
+      cacheF_nodup := Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hc hinv.cacheF_nodup
       completed_eq_cache := fun ms' v hw => by
         dsimp only [mdIndiffStepHMiss] at hw ⊢
         have hne : ms' ≠ ms := fun h => by
@@ -730,7 +730,7 @@ theorem hmacMDPhase1_preserves_goodInv {H B : Type}
     · exact (hmacMDGoodInv_cons_leaf hembedInv hinv hl hnip hnop hop he ht
         hinv.cacheF_nodup hc (fun _ _ => rfl)).1
     · exact (hmacMDGoodInv_cons_leaf hembedInv hinv hl hnip hnop hop he ht
-        (List.pairwise_cons_of_lookup_none hc hinv.cacheF_nodup)
+        (Cslib.ForMathlib.List.pairwise_cons_of_lookup_none hc hinv.cacheF_nodup)
         (by simp) (fun _ hne => List.lookup_cons_of_ne hne)).1
     · exact hmacMDGoodInv_cons_inner hembedInv hinv hl hnip hnop hop (hfr_of hs') _
 
@@ -790,10 +790,11 @@ theorem hmacMDPhase2Blocks_preserves_goodInv {H B : Type}
       hy1).2.1
     have hmem1 := hmacMDPhase1_P_mem_table iv ipad opad embedInv (h, b) st hy1
     have hlu1 : y.2.table.lookup (h, b) = some y.1 :=
-      List.lookup_eq_some_of_mem hyinv.table_nodup hmem1
+      Cslib.ForMathlib.List.lookup_eq_some_of_mem hyinv.table_nodup hmem1
     obtain ⟨blks, hblks⟩ := Option.isSome_iff_exists.mp htr
     have hivIn1 : y.2.table.lookup (iv, ipad) = some ivIn :=
-      List.lookup_eq_some_of_mem hyinv.table_nodup (hsub1 _ (List.mem_of_lookup_eq_some hivIn))
+      Cslib.ForMathlib.List.lookup_eq_some_of_mem hyinv.table_nodup
+        (hsub1 _ (List.mem_of_lookup_eq_some hivIn))
     have htr_y : y.2.tree y.1 = some (blks ++ [b]) := by
       have hw1 := mdIndiffWalk_mono_of_sub hsub1 hyinv.table_nodup
         (hinv.tree_walk ivIn h blks hivIn hblks)
@@ -801,7 +802,7 @@ theorem hmacMDPhase2Blocks_preserves_goodInv {H B : Type}
     obtain ⟨hxinv, hxwalk, hxcf⟩ := ih hyinv hivIn1 (by simp [htr_y]) hy2
     have hsub2 := (hmacMDPhase2Blocks_grow iv ipad opad embedInv y.1 bs y.2 x hy2).2.2.1
     have hlu2 : x.2.table.lookup (h, b) = some y.1 :=
-      List.lookup_eq_some_of_mem hxinv.table_nodup (hsub2 _ hmem1)
+      Cslib.ForMathlib.List.lookup_eq_some_of_mem hxinv.table_nodup (hsub2 _ hmem1)
     exact ⟨hxinv, by simp [mdIndiffWalk, hlu2, hxwalk], hxcf.trans hcf1⟩
 
 theorem hmacMDPhase2One_preserves_goodInv {H B : Type}
@@ -834,16 +835,17 @@ theorem hmacMDPhase2One_preserves_goodInv {H B : Type}
   have hcf2 := hmacMDPhase2P_cacheF_eq (fun _ _ hop _ _ =>
     absurd rfl (hinv1.opad_sep iv hop).1) hy2
   have hlu_ip2 : y2.2.table.lookup (iv, ipad) = some y1.1 :=
-    List.lookup_eq_some_of_mem hinv2.table_nodup
+    Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv2.table_nodup
       ((hmacMDPhase1_step_mono iv ipad opad embedInv (.inr (.inr (iv, opad))) y1.2 y2.1 y2.2
         hy2).2.1 _ (hmacMDPhase1_P_mem_table iv ipad opad embedInv (iv, ipad) st hy1))
   obtain ⟨hinv3, hcw3, hcf3⟩ := hmacMDPhase2Blocks_preserves_goodInv hpad hembedInv hinv2 hlu_ip2
     (by simp [hinv2.tree_ivIn y1.1 hlu_ip2]) hy3 hb3
   have hsub3 := (hmacMDPhase2Blocks_grow iv ipad opad embedInv y1.1 ms y2.2 y3 hy3).2.2.1
   have hlu_ip3 : y3.2.table.lookup (iv, ipad) = some y1.1 :=
-    List.lookup_eq_some_of_mem hinv3.table_nodup (hsub3 _ (List.mem_of_lookup_eq_some hlu_ip2))
+    Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv3.table_nodup
+      (hsub3 _ (List.mem_of_lookup_eq_some hlu_ip2))
   have hlu_op3 : y3.2.table.lookup (iv, opad) = some y2.1 :=
-    List.lookup_eq_some_of_mem hinv3.table_nodup
+    Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv3.table_nodup
       (hsub3 _ (hmacMDPhase1_P_mem_table iv ipad opad embedInv (iv, opad) y1.2 hy2))
   have htr3 := hmacMDGoodInv_walk_tree hinv3 hlu_ip3 hcw3
   have hinv4 := hmacMDPhase1_preserves_goodInv hpad hembedInv
@@ -858,11 +860,11 @@ theorem hmacMDPhase2One_preserves_goodInv {H B : Type}
   have hsub4 := (hmacMDPhase1_step_mono iv ipad opad embedInv
     (.inr (.inr (y2.1, embed y3.1))) y3.2 x.1 x.2 hy4).2.1
   have hdone : hmacMDWalk x.2.table iv ipad opad embed ms = some x.1 := by
-    have h1 := List.lookup_eq_some_of_mem hinv4.table_nodup
+    have h1 := Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv4.table_nodup
       (hsub4 _ (List.mem_of_lookup_eq_some hlu_ip3))
-    have h2 := List.lookup_eq_some_of_mem hinv4.table_nodup
+    have h2 := Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv4.table_nodup
       (hsub4 _ (List.mem_of_lookup_eq_some hlu_op3))
-    have h4 := List.lookup_eq_some_of_mem hinv4.table_nodup
+    have h4 := Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv4.table_nodup
       (hmacMDPhase1_P_mem_table iv ipad opad embedInv (y2.1, embed y3.1) y3.2 hy4)
     simp only [hmacMDWalk, h1, h2, Option.bind_some,
       mdIndiffWalk_mono_of_sub hsub4 hinv4.table_nodup hcw3, h4]
@@ -923,7 +925,7 @@ theorem hmacMDCoupledRun_good_inv_and_done {H B : Type}
     hinv₁.hQueries_in_cache h2 hbad
   have hcf_eq : ∀ e ∈ st.cacheF, (hmacMDWalk st.table iv ipad opad embed e.1).isSome := by
     intro ⟨ms, v⟩ he
-    have hlu := List.lookup_eq_some_of_mem hinv₂.cacheF_nodup he
+    have hlu := Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv₂.cacheF_nodup he
     have hm_mono := hmacMDPhase2All_mono iv ipad opad embed embedInv st₁.hQueries st₁ ((), st) h2
     cases hw : hmacMDWalk st.table iv ipad opad embed ms with
     | some _ => rfl
@@ -945,7 +947,7 @@ theorem hmacMDCoupledRun_good_inv_and_done {H B : Type}
         cases hu
   refine ⟨hinv₂, fun f hf => ⟨hbad, hinv₂, hf, fun e he => ?_⟩⟩
   obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (hcf_eq e he)
-  have hlu := List.lookup_eq_some_of_mem hinv₂.cacheF_nodup he
+  have hlu := Cslib.ForMathlib.List.lookup_eq_some_of_mem hinv₂.cacheF_nodup he
   have hvu := Option.some.inj ((hinv₂.completed_eq_cache e.1 u hu).symm.trans hlu)
   rw [hmacMDWalk_eq_some_hmacMDEval hf hu, hvu]
 
