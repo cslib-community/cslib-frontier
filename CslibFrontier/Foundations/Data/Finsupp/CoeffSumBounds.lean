@@ -39,43 +39,50 @@ variable {M R S : Type*} [AddMonoid M] [Semiring R]
 theorem sum_add_le_of_subadditive [AddCommMonoid S] [PartialOrder S] [IsOrderedAddMonoid S]
     {ν : R → S} (h0 : ν 0 = 0) (hadd : ∀ a b, ν (a + b) ≤ ν a + ν b)
     (p q : AddMonoidAlgebra R M) :
-    ((p + q).sum fun _ a => ν a) ≤
-      (p.sum fun _ a => ν a) + q.sum fun _ a => ν a := by
+    ((p + q).coeff.sum fun _ a => ν a) ≤
+      (p.coeff.sum fun _ a => ν a) + q.coeff.sum fun _ a => ν a := by
   classical
-  have hs (r : AddMonoidAlgebra R M) (s : Finset M) (h : r.support ⊆ s) :
-      (r.sum fun _ a => ν a) = ∑ i ∈ s, ν (r i) :=
-    Finsupp.sum_of_support_subset r h (fun _ a => ν a) (fun _ _ => h0)
-  let s := p.support ∪ q.support
-  rw [hs (p + q) s Finsupp.support_add, hs p s subset_union_left,
-    hs q s subset_union_right, ← sum_add_distrib]
+  have hs (r : AddMonoidAlgebra R M) (s : Finset M) (h : r.coeff.support ⊆ s) :
+      (r.coeff.sum fun _ a => ν a) = ∑ i ∈ s, ν (r.coeff i) :=
+    Finsupp.sum_of_support_subset r.coeff h (fun _ a => ν a) (fun _ _ => h0)
+  let s := p.coeff.support ∪ q.coeff.support
+  rw [hs (p + q) s (by simpa only [AddMonoidAlgebra.coeff_add] using Finsupp.support_add),
+    hs p s subset_union_left, hs q s subset_union_right, ← sum_add_distrib]
   exact sum_le_sum fun i _ => by
-    simpa only [add_apply] using hadd (p i) (q i)
+    simpa only [AddMonoidAlgebra.coeff_add, add_apply] using
+      hadd (p.coeff i) (q.coeff i)
 
 /-- The weighted support sum of a subadditive, submultiplicative coefficient weight is
 submultiplicative under convolution. -/
 theorem sum_mul_le_of_submultiplicative [CommSemiring S] [PartialOrder S] [IsOrderedRing S]
     {ν : R → S} (h0 : ν 0 = 0) (hadd : ∀ a b, ν (a + b) ≤ ν a + ν b)
     (hmul : ∀ a b, ν (a * b) ≤ ν a * ν b) (p q : AddMonoidAlgebra R M) :
-    ((p * q).sum fun _ a => ν a) ≤
-      (p.sum fun _ a => ν a) * q.sum fun _ a => ν a := by
+    ((p * q).coeff.sum fun _ a => ν a) ≤
+      (p.coeff.sum fun _ a => ν a) * q.coeff.sum fun _ a => ν a := by
   classical
-  let N : AddMonoidAlgebra R M → S := fun r => r.sum fun _ a => ν a
+  let N : AddMonoidAlgebra R M → S := fun r => r.coeff.sum fun _ a => ν a
   have hN0 : N 0 = 0 := by simp [N]
   have hNadd : ∀ r s, N (r + s) ≤ N r + N s := sum_add_le_of_subadditive h0 hadd
-  have hp : ∑ i ∈ p.support, Finsupp.single i (p i) = p := Finsupp.sum_single p
-  have hq : ∑ i ∈ q.support, Finsupp.single i (q i) = q := Finsupp.sum_single q
+  have hp : ∑ i ∈ p.coeff.support, AddMonoidAlgebra.single i (p.coeff i) = p := by
+    simpa only [Finsupp.sum] using AddMonoidAlgebra.sum_coeff_single p
+  have hq : ∑ i ∈ q.coeff.support, AddMonoidAlgebra.single i (q.coeff i) = q := by
+    simpa only [Finsupp.sum] using AddMonoidAlgebra.sum_coeff_single q
   change N (p * q) ≤ N p * N q
   conv_lhs => rw [← hp, ← hq]
   rw [Finset.sum_mul]
   simp only [Finset.mul_sum, AddMonoidAlgebra.single_mul_single]
   calc
-    _ ≤ ∑ i ∈ p.support, ∑ j ∈ q.support,
-        N (Finsupp.single (i + j) (p i * q j)) :=
+    _ ≤ ∑ i ∈ p.coeff.support, ∑ j ∈ q.coeff.support,
+        N (AddMonoidAlgebra.single (i + j) (p.coeff i * q.coeff j)) :=
       (le_sum_of_subadditive N hN0.le hNadd _ _).trans
         (sum_le_sum fun i _ => le_sum_of_subadditive N hN0.le hNadd _ _)
-    _ ≤ ∑ i ∈ p.support, ∑ j ∈ q.support, ν (p i) * ν (q j) :=
-      sum_le_sum fun i _ => sum_le_sum fun j _ =>
-        (Finsupp.sum_single_index (h := fun _ a => ν a) h0).trans_le (hmul _ _)
-    _ = N p * N q := (sum_mul_sum _ _ _ _).symm
+    _ ≤ ∑ i ∈ p.coeff.support, ∑ j ∈ q.coeff.support,
+        ν (p.coeff i) * ν (q.coeff j) :=
+      sum_le_sum fun i _ => sum_le_sum fun j _ => by
+        simpa only [N, AddMonoidAlgebra.coeff_single] using
+          (Finsupp.sum_single_index (h := fun _ a => ν a) h0).trans_le (hmul _ _)
+    _ = N p * N q := by
+      simp only [N, Finsupp.sum]
+      exact (sum_mul_sum _ _ _ _).symm
 
 end Cslib.ForMathlib.AddMonoidAlgebra
