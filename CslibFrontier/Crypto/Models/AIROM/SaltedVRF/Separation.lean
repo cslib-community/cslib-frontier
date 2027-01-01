@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Security
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -45,10 +44,6 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
-
-private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
-    [DecidableEq α] [Fintype β] : Fintype (α → β) :=
-  @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
 
 /-! ### Unsalted Zero-RO-Query Preprocessing Lookup-Table Attack -/
 
@@ -97,78 +92,61 @@ public noncomputable def unsaltedVrfTableAdversary {PK K X Out Proof : Type}
       | some p => exact OracleComp.IsCostBounded.pure _ 0
     | inr p => exact OracleComp.IsCostBounded.pure _ 0
 
-private theorem unsaltedVrf_real_win {PK K X Out Proof : Type}
-    [Fintype K] [Nonempty K] [DecidableEq X] [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (spec : SaltedVRFSpec PK K X Proof) {x0 x1 : X} (hne : x0 ≠ x1) {S : ℕ}
-    (hS : Fintype.card (Out → Out) ≤ 2 ^ S) (H : SaltedVRFDomain Unit K X Proof → Out) :
+section UnsaltedBound
+
+variable {PK K X Out Proof : Type}
+  [Fintype K] [Nonempty K] [DecidableEq X] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+
+private theorem unsaltedVrf_real_win (spec : SaltedVRFSpec PK K X Proof) {x0 x1 : X}
+    (hne : x0 ≠ x1) {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S)
+    (H : SaltedVRFDomain Unit K X Proof → Out) :
     Pr[(saltedVrfRealExp spec 1 ((unsaltedVrfTableAdversary spec x0 x1 hS).online
       ((unsaltedVrfTableAdversary spec x0 x1 hS).preprocess H))).run fun d => pure (H d)] =
       (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
         if H ((), k, (x1, spec.prove k x1)) =
             unsaltedVrfTable spec x0 x1 H (H ((), k, (x0, spec.prove k x0))) then (1 : ℝ)
         else 0 := by
-  have hrun (k : K) :
-      Pr[(saltedVrfLoop spec true () k ((unsaltedVrfTableAdversary spec x0 x1 hS).online
-        ((unsaltedVrfTableAdversary spec x0 x1 hS).preprocess H)) 1 [] none).run
-        fun d => pure (H d)] =
-        if H ((), k, (x1, spec.prove k x1)) =
-            unsaltedVrfTable spec x0 x1 H (H ((), k, (x0, spec.prove k x0)))
-        then (1 : ℝ) else 0 := by
-    rw [saltedVrfLoop]
-    dsimp only [unsaltedVrfTableAdversary]
-    simp only [run_bind, pure_bind, run_query]
-    rw [saltedVrfLoop]
-    simp only [saltedVrfChallenge, run_bind, pure_bind, List.mem_singleton, hne.symm, ↓reduceIte,
-      run_query, saltedVrfDistinguish]
-    rw [Function.leftInverse_invFun (unsaltedVrfEmb hS).injective (unsaltedVrfTable spec x0 x1 H)]
-    by_cases h : H ((), k, (x1, spec.prove k x1)) =
-        unsaltedVrfTable spec x0 x1 H (H ((), k, (x0, spec.prove k x0))) <;> simp [h]
   rw [run_saltedVrfRealExp]
   simp only [Fintype.card_unique, Nat.cast_one, inv_one, one_mul, Finset.univ_unique,
-    PUnit.default_eq_unit, Finset.sum_singleton, hrun]
+    PUnit.default_eq_unit, Finset.sum_singleton]
+  refine congrArg _ (Finset.sum_congr rfl fun k _ => ?_)
+  rw [saltedVrfLoop, unsaltedVrfTableAdversary]
+  simp only [run_bind, pure_bind, run_query, saltedVrfLoop, saltedVrfChallenge,
+    List.mem_singleton, hne.symm, ↓reduceIte, saltedVrfDistinguish]
+  rw [Function.leftInverse_invFun (unsaltedVrfEmb hS).injective (unsaltedVrfTable spec x0 x1 H)]
+  by_cases h : H ((), k, (x1, spec.prove k x1)) =
+      unsaltedVrfTable spec x0 x1 H (H ((), k, (x0, spec.prove k x0))) <;> simp [h]
 
-private theorem unsaltedVrf_ideal_win {PK K X Out Proof : Type}
-    [Fintype K] [Nonempty K] [DecidableEq X] [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (spec : SaltedVRFSpec PK K X Proof) {x0 x1 : X} (hne : x0 ≠ x1) {S : ℕ}
-    (hS : Fintype.card (Out → Out) ≤ 2 ^ S) (H : SaltedVRFDomain Unit K X Proof → Out) :
+private theorem unsaltedVrf_ideal_win (spec : SaltedVRFSpec PK K X Proof) {x0 x1 : X}
+    (hne : x0 ≠ x1) {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S)
+    (H : SaltedVRFDomain Unit K X Proof → Out) :
     Pr[(saltedVrfIdealExp spec 1 ((unsaltedVrfTableAdversary spec x0 x1 hS).online
       ((unsaltedVrfTableAdversary spec x0 x1 hS).preprocess H))).run fun d => pure (H d)] =
       1 / (Fintype.card Out : ℝ) := by
   have hK : (Fintype.card K : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := K)
-  have hrun (k : K) :
-      Pr[(saltedVrfLoop spec false () k ((unsaltedVrfTableAdversary spec x0 x1 hS).online
-        ((unsaltedVrfTableAdversary spec x0 x1 hS).preprocess H)) 1 [] none).run
-        fun d => pure (H d)] = 1 / (Fintype.card Out : ℝ) := by
-    rw [saltedVrfLoop]
-    dsimp only [unsaltedVrfTableAdversary]
-    simp only [run_bind, pure_bind, run_query]
-    rw [saltedVrfLoop]
-    simp only [saltedVrfChallenge, run_bind, pure_bind, List.mem_singleton, hne.symm, ↓reduceIte,
-      Bool.false_eq_true, run_sample, saltedVrfDistinguish, ProbComp.probability_bind,
-      ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
-    set target : Out := Function.invFun (unsaltedVrfEmb hS)
-      (unsaltedVrfEmb hS (unsaltedVrfTable spec x0 x1 H)) (H ((), k, (x0, spec.prove k x0)))
-    have hsum : ∑ y : Out, Pr[(pure (decide (y = target)) : ProbComp Bool)] = 1 := by
-      rw [Finset.sum_eq_single target]
-      · simp
-      · intro y _ hy
-        simp [hy]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    simpa [run_pure] using congrArg (· / (Fintype.card Out : ℝ)) hsum
   rw [run_saltedVrfIdealExp, Finset.univ_unique, Finset.sum_singleton]
-  simp only [Fintype.card_unique, Nat.cast_one, inv_one, one_mul, PUnit.default_eq_unit, hrun,
-    Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hK]
+  simp only [Fintype.card_unique, Nat.cast_one, inv_one, one_mul, PUnit.default_eq_unit]
+  suffices ∀ k : K, Pr[(saltedVrfLoop spec false () k
+      ((unsaltedVrfTableAdversary spec x0 x1 hS).online
+        ((unsaltedVrfTableAdversary spec x0 x1 hS).preprocess H)) 1 [] none).run
+      fun d => pure (H d)] = 1 / (Fintype.card Out : ℝ) by
+    simp only [this, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hK]
+  intro k
+  rw [saltedVrfLoop, unsaltedVrfTableAdversary]
+  simp only [run_bind, pure_bind, run_query, saltedVrfLoop, saltedVrfChallenge,
+    List.mem_singleton, hne.symm, ↓reduceIte, Bool.false_eq_true, run_sample,
+    saltedVrfDistinguish, ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, run_pure]
+  set t := Function.invFun (unsaltedVrfEmb hS)
+    (unsaltedVrfEmb hS (unsaltedVrfTable spec x0 x1 H)) (H ((), k, (x0, spec.prove k x0)))
+  rw [Finset.sum_eq_single t] <;> simp +contextual
 
 /-- **Unsalted VRF Fixed-Advice Break.** Whenever `x0 != x1` and `|Out -> Out| <= 2 ^ S`, the
 zero-RO-query, one-evaluation-query `unsaltedVrfTableAdversary` distinguishes the unsalted
 (`Salt = Unit`) VRF from random with advantage at least
 `(|Out| / |K|) * (1 - (1 - 1 / |Out|) ^ |K|) - 1 / |Out|`. -/
-public theorem advantage_unsaltedVrfTableAdversary_ge {PK K X Out Proof : Type}
-    [Fintype K] [Nonempty K] [DecidableEq K]
-    [Fintype X] [DecidableEq X]
-    [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    [Fintype Proof] [DecidableEq Proof]
+public theorem advantage_unsaltedVrfTableAdversary_ge
+    [DecidableEq K] [Fintype X] [Fintype Proof] [DecidableEq Proof]
     (spec : SaltedVRFSpec PK K X Proof) {x0 x1 : X} (hne : x0 ≠ x1) {S : ℕ}
     (hS : Fintype.card (Out → Out) ≤ 2 ^ S) :
     ((Fintype.card Out : ℝ) / (Fintype.card K : ℝ)) *
@@ -184,25 +162,19 @@ public theorem advantage_unsaltedVrfTableAdversary_ge {PK K X Out Proof : Type}
       Pr[saltedVrfRealGame (Salt := Unit) spec 1 (unsaltedVrfTableAdversary spec x0 x1 hS)] := by
     let e : K ↪ SaltedVRFDomain Unit K X Proof :=
       ⟨fun k => ((), k, (x0, spec.prove k x0)), fun _ _ h => (Prod.mk.inj (Prod.mk.inj h).2).1⟩
-    have hexp : ∑ H : SaltedVRFDomain Unit K X Proof → Out,
-        (uniformOracle (SaltedVRFDomain Unit K X Proof) Out H).toReal *
-          ((Finset.univ.image fun k : K => H ((), k, (x0, spec.prove k x0))).card : ℝ) =
-        (Fintype.card Out : ℝ) * (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card K) := by
-      convert expected_image_card_uniformOracle e
     have hlhs : ((Fintype.card Out : ℝ) / (Fintype.card K : ℝ)) *
         (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card K) =
         (Fintype.card K : ℝ)⁻¹ * ∑ H : SaltedVRFDomain Unit K X Proof → Out,
           (uniformOracle (SaltedVRFDomain Unit K X Proof) Out H).toReal *
-            ((Finset.univ.image fun k : K => H ((), k, (x0, spec.prove k x0))).card : ℝ) := by
-      rw [hexp]
+            ((Finset.univ.image fun k : K => H (e k)).card : ℝ) := by
+      rw [expected_image_card_uniformOracle e]
       ring
-    rw [saltedVrfRealGame, airomGame, Probability.PMF.bind_apply_toReal]
+    rw [saltedVrfRealGame, airomGame, Probability.PMF.bind_apply_toReal, hlhs, Finset.mul_sum]
     simp_rw [unsaltedVrf_real_win spec hne hS]
-    rw [hlhs, Finset.mul_sum]
     refine Finset.sum_le_sum fun H _ => ?_
     rw [mul_left_comm]
     exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-      (image_card_le_sum_extend (fun k : K => H ((), k, (x0, spec.prove k x0)))
+      (image_card_le_sum_extend (fun k : K => H (e k))
         (fun k _ => H ((), k, (x1, spec.prove k x1)))
         (fun _ => Classical.choice ‹Nonempty Out›)) (by positivity)) ENNReal.toReal_nonneg
   have hideal_eq : Pr[saltedVrfIdealGame (Salt := Unit) spec 1
@@ -211,10 +183,11 @@ public theorem advantage_unsaltedVrfTableAdversary_ge {PK K X Out Proof : Type}
     simp_rw [unsaltedVrf_ideal_win spec hne hS, ← Finset.sum_mul,
       Probability.PMF.sum_toReal (uniformOracle (SaltedVRFDomain Unit K X Proof) Out), one_mul]
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-  exact (show _ ≤ Pr[saltedVrfRealGame (Salt := Unit) spec 1
-      (unsaltedVrfTableAdversary spec x0 x1 hS)] -
-      Pr[saltedVrfIdealGame (Salt := Unit) spec 1 (unsaltedVrfTableAdversary spec x0 x1 hS)] by
-    linarith [hreal_ge, hideal_eq]).trans (le_abs_self _)
+  linarith [le_abs_self (Pr[saltedVrfRealGame (Salt := Unit) spec 1
+    (unsaltedVrfTableAdversary spec x0 x1 hS)] -
+    Pr[saltedVrfIdealGame (Salt := Unit) spec 1 (unsaltedVrfTableAdversary spec x0 x1 hS)])]
+
+end UnsaltedBound
 
 /-- **Salted vs. Unsalted VRF Separation Witness.** On `K = Out = BitString 3`, `X = Bool`,
 `PK = Proof = Unit`, `S = 24`, `q = 1`, and `T = 0` online random-oracle queries: the unsalted
@@ -293,7 +266,7 @@ private example {State : ℕ → Type}
         (saltedVrfRealGame (SaltedVRFSpec.trivial (BitString n) Bool) 1 (A n))
         (saltedVrfIdealGame (SaltedVRFSpec.trivial (BitString n) Bool) 1 (A n))) :=
   negligible_airom_saltedVrf (fun n => SaltedVRFSpec.trivial (BitString n) Bool)
-    (by fun_prop) (by fun_prop) (by simp)
+    ⟨0, .of_forall fun _ => by simp⟩ ⟨0, .of_forall fun _ => Nat.zero_le _⟩ (by simp)
     (.of_forall fun n => by simp [BitString]) A (.of_forall hA)
 
 private example {State : ℕ → Type}
@@ -304,7 +277,7 @@ private example {State : ℕ → Type}
         (saltedVrfRealGame (SaltedVRFSpec.trivial (BitString n) Bool) n (A n))
         (saltedVrfIdealGame (SaltedVRFSpec.trivial (BitString n) Bool) n (A n))) :=
   negligible_airom_saltedVrf (fun n => SaltedVRFSpec.trivial (BitString n) Bool)
-    (by fun_prop) (by fun_prop) (by simp)
+    ⟨1, .of_forall fun n => by simp⟩ ⟨1, .of_forall fun n => by simp⟩ (by simp)
     (.of_forall fun n => by simp [BitString]) A (.of_forall hA)
 
 end Cslib.Crypto.AIROM
