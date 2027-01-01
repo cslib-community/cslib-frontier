@@ -36,6 +36,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -754,9 +755,24 @@ class _ShutdownSignal(BaseException):
         self.signum = signum
 
 
-def _is_signal_or_oom_exit(returncode: int) -> bool:
-    """Return whether `returncode` indicates POSIX signal / OOM termination."""
-    return returncode < 0 or returncode in (137, 143)
+_RESOURCE_TERMINATION_EXITS: frozenset[int] = frozenset(
+    (-signal.SIGKILL, 128 + signal.SIGKILL, -signal.SIGTERM, 128 + signal.SIGTERM)
+)
+_PANIC_OR_CRASH_RE = re.compile(
+    r"\b(?:PANIC|panic(?:ked)?|segmentation fault|segfault|sigsegv|sigabrt|sigbus|sigill|sigfpe|"
+    r"aborted|assertion(?:\s+\S+){0,4}\s+failed|internal error|core dumped|stack overflow)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_resource_termination_exit(returncode: int) -> bool:
+    """Return whether `returncode` indicates identifiable resource termination (SIGKILL/SIGTERM)."""
+    return returncode in _RESOURCE_TERMINATION_EXITS
+
+
+def _has_panic_or_crash_output(text: str) -> bool:
+    """Return whether stderr or stdout contains a panic, assertion, or crash marker."""
+    return "PANIC" in text or bool(_PANIC_OR_CRASH_RE.search(text))
 
 
 def _read_meminfo_summary(meminfo_path: Path = Path("/proc/meminfo")) -> str:
@@ -877,13 +893,13 @@ def _run_single_batch(
         export_stderr = export_proc.stderr.decode("utf-8", errors="replace")
         if export_proc.returncode != 0:
             if (
-                "PANIC" not in export_stderr
-                and _is_signal_or_oom_exit(export_proc.returncode)
+                not _has_panic_or_crash_output(export_stderr)
+                and _is_resource_termination_exit(export_proc.returncode)
                 and len(modules) > 1
                 and not (run_state and run_state.get("shutdown_requested"))
             ):
                 raise _SplitBatchRequired(
-                    f"leanexport terminated by signal/OOM (exit {export_proc.returncode}; "
+                    f"leanexport terminated by resource signal (exit {export_proc.returncode}; "
                     f"mem: {_read_meminfo_summary()})"
                 )
             raise RuntimeError(
@@ -934,9 +950,10 @@ def _run_single_batch(
         )
         check_seconds = time.monotonic() - t1
 
+        raw_stdout = check_proc.stdout.strip()
         parsed_report: object = None
         parse_error: str | None = None
-        if check_proc.stdout.strip():
+        if raw_stdout:
             try:
                 parsed_report = json.loads(check_proc.stdout)
             except json.JSONDecodeError as exc:
@@ -944,23 +961,29 @@ def _run_single_batch(
 
         if check_proc.returncode != 0:
             if (
-                parsed_report is None
-                and _is_signal_or_oom_exit(check_proc.returncode)
+                not raw_stdout
+                and parsed_report is None
+                and parse_error is None
+                and not _has_panic_or_crash_output(check_proc.stderr)
+                and _is_resource_termination_exit(check_proc.returncode)
                 and len(modules) > 1
                 and not (run_state and run_state.get("shutdown_requested"))
             ):
                 raise _SplitBatchRequired(
-                    f"lake check terminated by signal/OOM (exit {check_proc.returncode}, "
+                    f"lake check terminated by resource signal (exit {check_proc.returncode}, "
                     f"export {export_mib:.2f} MiB; mem: {_read_meminfo_summary()})"
                 )
-            detail = (
-                json.dumps(parsed_report)
-                if parsed_report is not None
-                else (check_proc.stderr.strip() or check_proc.stdout.strip())
-            )
+            if parsed_report is not None:
+                detail = json.dumps(parsed_report)
+            elif parse_error is not None:
+                detail = f"{parse_error}; stdout={raw_stdout[:200]!r}"
+                if check_proc.stderr.strip():
+                    detail += f"; stderr={check_proc.stderr.strip()}"
+            else:
+                detail = check_proc.stderr.strip() or raw_stdout
             mem_note = (
                 f" [export={export_mib:.2f} MiB, mem: {_read_meminfo_summary()}]"
-                if _is_signal_or_oom_exit(check_proc.returncode)
+                if _is_resource_termination_exit(check_proc.returncode)
                 else ""
             )
             raise RuntimeError(
@@ -969,6 +992,11 @@ def _run_single_batch(
             )
         if parse_error is not None:
             raise RuntimeError(parse_error)
+        if _has_panic_or_crash_output(check_proc.stderr):
+            raise RuntimeError(
+                f"lake check reported panic/crash for {batch_label!r}: "
+                f"{check_proc.stderr.strip()}"
+            )
 
         verdict = validate_lake_check_report(
             parsed_report, paranoid=paranoid, no_sandbox=no_sandbox

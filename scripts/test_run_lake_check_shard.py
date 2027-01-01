@@ -1032,7 +1032,7 @@ class ExecutionAndCleanupTests(unittest.TestCase):
         self.assertEqual(res["batch_count"], 2)
         self.assertEqual(sum(b["module_count"] for b in res["batches"]), 4)
         self.assertEqual(list(tmp_dir.iterdir()), [])
-        self.assertIn("terminated by signal/OOM (exit 143", progress.getvalue())
+        self.assertIn("terminated by resource signal (exit 143", progress.getvalue())
 
         # A real JSON rejection must NEVER trigger split-retry even if returncode is 143.
         reject_calls = 0
@@ -1072,6 +1072,137 @@ class ExecutionAndCleanupTests(unittest.TestCase):
                 progress_stream=io.StringIO(),
             )
         self.assertEqual(reject_calls, 1)
+        self.assertEqual(list(tmp_dir.iterdir()), [])
+
+    def test_fail_closed_on_panics_crash_signals_and_malformed_reports(self):
+        mods = [f"CslibFrontier.Logics.M{i}" for i in range(4)]
+        tmp_dir = Path(tempfile.mkdtemp(prefix="test-lake-check-failclosed-"))
+        self.addCleanup(lambda: _rmdir_safe(tmp_dir))
+
+        # 1. Crash signals (SIGSEGV, SIGABRT, SIGBUS) with no report must fail immediately
+        #    in both leanexport and lake check, without split-retrying.
+        for bad_rc in (-11, 139, -6, 134, -7, 135):
+            for stage in ("export", "check"):
+                with self.subTest(stage=stage, rc=bad_rc):
+                    calls = 0
+
+                    def fake_crash(cmd, *, cwd=None, env=None, stdout=None, stderr=None, **kwargs):
+                        nonlocal calls
+                        if cmd[0] == "/fake/bin/leanexport":
+                            if stage == "export":
+                                calls += 1
+                                return subprocess.CompletedProcess(cmd, bad_rc, stdout=None, stderr=b"")
+                            if stdout is not None:
+                                stdout.write(b'{"meta":{"format":{"version":"3.2.0"}}}\n{"in":1}\n')
+                                stdout.flush()
+                            return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr=b"")
+                        if cmd[:2] == ["lake", "check"]:
+                            calls += 1
+                            return subprocess.CompletedProcess(cmd, bad_rc, stdout="", stderr="")
+                        raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+                    with (
+                        patch.object(
+                            shard_runner,
+                            "resolve_lean_env",
+                            return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+                        ),
+                        patch.object(shard_runner.subprocess, "run", side_effect=fake_crash),
+                        self.assertRaises(RuntimeError),
+                    ):
+                        shard_runner.run_shard_check(
+                            "logics",
+                            mods,
+                            root=ROOT,
+                            export_dir=tmp_dir,
+                            max_batch_modules=4,
+                            progress_stream=io.StringIO(),
+                        )
+                    self.assertEqual(calls, 1)
+                    self.assertEqual(list(tmp_dir.iterdir()), [])
+
+        # 2. Checker panic with no parsed report (even under exit -9/137/143 or -6) and
+        #    malformed/partial rejection JSON must fail immediately without split-retrying.
+        checker_cases = [
+            ("panic_sigabrt", -6, "", "PANIC at Lean.Kernel: unexpected expression"),
+            ("panic_sigterm", 143, "", "thread 'main' panicked at checker.rs:42"),
+            ("panic_sigkill", -9, "", "PANIC: kernel assertion failed"),
+            ("partial_json_sigterm", 143, '{"judgement":"failure","errors":[', ""),
+            ("partial_json_sigkill", 137, '{"judgement":"rejected"', ""),
+            ("malformed_stdout_sigkill", -9, "kernel rejected declaration foo", ""),
+        ]
+        for label, rc, out_text, err_text in checker_cases:
+            with self.subTest(case=label):
+                check_calls = 0
+
+                def fake_checker_fail(cmd, *, cwd=None, env=None, stdout=None, stderr=None, **kwargs):
+                    nonlocal check_calls
+                    if cmd[0] == "/fake/bin/leanexport":
+                        if stdout is not None:
+                            stdout.write(b'{"meta":{"format":{"version":"3.2.0"}}}\n{"in":1}\n')
+                            stdout.flush()
+                        return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr=b"")
+                    if cmd[:2] == ["lake", "check"]:
+                        check_calls += 1
+                        return subprocess.CompletedProcess(cmd, rc, stdout=out_text, stderr=err_text)
+                    raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+                with (
+                    patch.object(
+                        shard_runner,
+                        "resolve_lean_env",
+                        return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+                    ),
+                    patch.object(shard_runner.subprocess, "run", side_effect=fake_checker_fail),
+                    self.assertRaises(RuntimeError),
+                ):
+                    shard_runner.run_shard_check(
+                        "logics",
+                        mods,
+                        root=ROOT,
+                        export_dir=tmp_dir,
+                        max_batch_modules=4,
+                        progress_stream=io.StringIO(),
+                    )
+                self.assertEqual(check_calls, 1)
+                self.assertEqual(list(tmp_dir.iterdir()), [])
+
+        # 3. Clean SIGKILL (-9) with empty stdout and no panic text DOES split-retry.
+        fake_report = json.dumps(_accepted_report())
+        export_batches: list[int] = []
+
+        def fake_sigkill_oom(cmd, *, cwd=None, env=None, stdout=None, stderr=None, **kwargs):
+            if cmd[0] == "/fake/bin/leanexport":
+                export_batches.append(len(cmd[1:]))
+                if stdout is not None:
+                    stdout.write(b'{"meta":{"format":{"version":"3.2.0"}}}\n{"in":1}\n')
+                    stdout.flush()
+                return subprocess.CompletedProcess(cmd, 0, stdout=None, stderr=b"")
+            if cmd[:2] == ["lake", "check"]:
+                if export_batches[-1] > 2:
+                    return subprocess.CompletedProcess(cmd, -9, stdout="", stderr="")
+                return subprocess.CompletedProcess(cmd, 0, stdout=fake_report, stderr="")
+            raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+        with (
+            patch.object(
+                shard_runner,
+                "resolve_lean_env",
+                return_value=("/fake/lean_path", "/fake/bin", "/fake/bin/leanexport"),
+            ),
+            patch.object(shard_runner.subprocess, "run", side_effect=fake_sigkill_oom),
+        ):
+            res = shard_runner.run_shard_check(
+                "logics",
+                mods,
+                root=ROOT,
+                export_dir=tmp_dir,
+                max_batch_modules=4,
+                progress_stream=io.StringIO(),
+            )
+        self.assertEqual(res["judgement"], "accepted")
+        self.assertEqual(res["batch_count"], 2)
+        self.assertEqual(sum(b["module_count"] for b in res["batches"]), 4)
         self.assertEqual(list(tmp_dir.iterdir()), [])
 
     def test_sigterm_flushes_diagnostics_cleans_up_export_and_exits_143(self):
