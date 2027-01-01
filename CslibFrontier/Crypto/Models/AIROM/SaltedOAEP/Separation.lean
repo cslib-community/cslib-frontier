@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.AIROM
-import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
@@ -19,18 +18,18 @@ import Mathlib.Tactic.Linarith
 
 Without a public salt (`Salt = Unit`), an offline preprocessing adversary knowing the random
 oracle `Phi` and the keyed bijection family `f` can precompute `saltedOAEPDec f Phi () pk ct`
-for every `(pk, ct)` pair and store one bit per pair in `S >= |PK| * 2 ^ (k0 + (mLen + 1) + k1)`
-bits of advice. Online, with zero random-oracle queries (`T = 0`), `unsaltedOAEPTableAdversary`
-achieves:
+for every `(pk, ct)` pair and store one bit per pair in `S >= |PK| * 2 ^ (k0 + (mLenPred + 1) + k1)`
+bits of advice (for message length `mLen := mLenPred + 1 >= 1`). Online, with zero random-oracle
+queries (`T = 0`), `unsaltedOAEPTableAdversary` achieves:
 
 * Exact IND$-CPA (real-vs-uniform ciphertext) advantage `1 - 1 / 2 ^ (k1 + 1)` (`>= 1 / 2` for
   every `k1 : Nat`, and `= 3 / 4` at `k1 = 1`), proved cleanly via the two-round OAEP Feistel
   bijection `saltedOAEPFeistel`.
 * Exact left-vs-right IND-CPA advantage `1`.
 
-In contrast, with `Salt = BitString 20`, `PK = Bool`, `k0 = 1`, `mLen = 1`, `k1 = 1`, `S = 16`,
-and `T = 0`, every `(16, 0)`-`AI-ROM` adversary achieves advantage strictly below `1 / 4` in both
-games (`salted_vs_unsalted_oaep_separation`).
+In contrast, with `Salt = BitString 20`, `PK = Bool`, `k0 = 1`, `mLen = 1` (`mLenPred = 0`),
+`k1 = 1`, `S = 16`, and `T = 0`, every `(16, 0)`-`AI-ROM` adversary achieves advantage strictly
+below `1 / 4` in both games (`salted_vs_unsalted_oaep_separation`).
 
 This module also includes closed non-vacuity checks at both `T = 0` and `T = 1` (strictly `< 1`,
 exercising both `G` and `H` queries and strictly positive OWF inversion probability) as well as a
@@ -63,11 +62,11 @@ open scoped NNReal ENNReal Probability
 
 section UnsaltedAttack
 
-variable {PK : Type} {k0 mLen k1 S : ℕ}
+variable {PK : Type} {k0 mLenPred k1 S : ℕ}
 
 private noncomputable def unsaltedOAEPEmb [Fintype PK]
-    (hS : Fintype.card PK * 2 ^ (k0 + (mLen + 1) + k1) ≤ S) :
-    (PK × (BitString k0 × BitString (mLen + 1 + k1)) → Bool) ↪ BitString S :=
+    (hS : Fintype.card PK * 2 ^ (k0 + (mLenPred + 1) + k1) ≤ S) :
+    (PK × (BitString k0 × BitString (mLenPred + 1 + k1)) → Bool) ↪ BitString S :=
   open scoped Classical in
   Classical.choice (Function.Embedding.nonempty_of_card_le (by
     classical
@@ -76,21 +75,21 @@ private noncomputable def unsaltedOAEPEmb [Fintype PK]
     exact Nat.pow_le_pow_right two_pos hS))
 
 private def unsaltedOAEPTable
-    (f : PK → (BitString k0 × BitString (mLen + 1 + k1)) ≃
-      (BitString k0 × BitString (mLen + 1 + k1)))
-    (Φ : SaltedOAEPDomain Unit PK k0 (mLen + 1) k1 → SaltedOAEPOut k0 (mLen + 1) k1) :
-    PK × (BitString k0 × BitString (mLen + 1 + k1)) → Bool :=
+    (f : PK → (BitString k0 × BitString (mLenPred + 1 + k1)) ≃
+      (BitString k0 × BitString (mLenPred + 1 + k1)))
+    (Φ : SaltedOAEPDomain Unit PK k0 (mLenPred + 1) k1 → SaltedOAEPOut k0 (mLenPred + 1) k1) :
+    PK × (BitString k0 × BitString (mLenPred + 1 + k1)) → Bool :=
   fun (pk, ct) => match saltedOAEPDec f Φ () pk ct with
     | some m => !(m 0)
     | none => false
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) two-round OAEP using
-`S >= |PK| * 2 ^ (k0 + (mLen + 1) + k1)` advice bits. -/
+`S >= |PK| * 2 ^ (k0 + (mLenPred + 1) + k1)` advice bits for message length `mLenPred + 1`. -/
 public noncomputable def unsaltedOAEPTableAdversary {Req : Type} [Fintype PK]
-    (f : PK → (BitString k0 × BitString (mLen + 1 + k1)) ≃
-      (BitString k0 × BitString (mLen + 1 + k1)))
-    (req : Req) (hS : Fintype.card PK * 2 ^ (k0 + (mLen + 1) + k1) ≤ S) :
-    SaltedOAEPAdversary Unit PK Unit Req k0 (mLen + 1) k1 S where
+    (f : PK → (BitString k0 × BitString (mLenPred + 1 + k1)) ≃
+      (BitString k0 × BitString (mLenPred + 1 + k1)))
+    (req : Req) (hS : Fintype.card PK * 2 ^ (k0 + (mLenPred + 1) + k1) ≤ S) :
+    SaltedOAEPAdversary Unit PK Unit Req k0 (mLenPred + 1) k1 S where
   preprocess Φ := unsaltedOAEPEmb hS (unsaltedOAEPTable f Φ)
   online σ c := match c.stage2 with
     | none => pure (.inl (req, ()))
@@ -98,20 +97,23 @@ public noncomputable def unsaltedOAEPTableAdversary {Req : Type} [Fintype PK]
 
 /-- `unsaltedOAEPTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedOAEPTableAdversary {Req : Type} [Fintype PK]
-    (f : PK → (BitString k0 × BitString (mLen + 1 + k1)) ≃
-      (BitString k0 × BitString (mLen + 1 + k1)))
-    (req : Req) (hS : Fintype.card PK * 2 ^ (k0 + (mLen + 1) + k1) ≤ S) :
-    (unsaltedOAEPTableAdversary (k0 := k0) (mLen := mLen) (k1 := k1) f req hS).IsQueryBounded 0 :=
+    (f : PK → (BitString k0 × BitString (mLenPred + 1 + k1)) ≃
+      (BitString k0 × BitString (mLenPred + 1 + k1)))
+    (req : Req) (hS : Fintype.card PK * 2 ^ (k0 + (mLenPred + 1) + k1) ≤ S) :
+    (unsaltedOAEPTableAdversary (k0 := k0) (mLenPred := mLenPred) (k1 := k1) f req hS
+      ).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedOAEPTableAdversary]
-    cases c.stage2 <;> exact .pure _ 0
+    cases c.stage2 with
+    | none => exact .pure _ 0
+    | some _ => exact .pure _ 0
 
 private theorem succProb_unsalted_realSel_eq {Req : Type} [Fintype PK] [DecidableEq PK]
     (pkGen : ProbComp PK)
-    (f : PK → (BitString k0 × BitString (mLen + 1 + k1)) ≃
-      (BitString k0 × BitString (mLen + 1 + k1)))
-    (sel : Req → BitString (mLen + 1)) (req : Req)
-    (hS : Fintype.card PK * 2 ^ (k0 + (mLen + 1) + k1) ≤ S) :
+    (f : PK → (BitString k0 × BitString (mLenPred + 1 + k1)) ≃
+      (BitString k0 × BitString (mLenPred + 1 + k1)))
+    (sel : Req → BitString (mLenPred + 1)) (req : Req)
+    (hS : Fintype.card PK * 2 ^ (k0 + (mLenPred + 1) + k1) ≤ S) :
     (Game.succProbability (airomGame (saltedOAEPRealSelExperiment pkGen f sel)
       (unsaltedOAEPTableAdversary f req hS)) : ℝ) = if sel req 0 then 0 else 1 := by
   have hgame : airomGame (saltedOAEPRealSelExperiment pkGen f sel)
@@ -134,73 +136,57 @@ private theorem succProb_unsalted_realSel_eq {Req : Type} [Fintype PK] [Decidabl
     rw [hct]
     simp [unsaltedOAEPTable, saltedOAEPDec_enc]
   rw [hgame, Game.coe_succProbability]
-  cases sel req 0 <;> simp
+  cases sel req 0
+  · simp
+  · simp
 
 private theorem prob_uniform_pad_valid_bit0 :
-    ((PMF.uniformOfFintype (BitString (mLen + 1 + k1))).bind fun padded =>
+    ((PMF.uniformOfFintype (BitString (mLenPred + 1 + k1))).bind fun padded =>
       PMF.pure (if BitString.sndBits padded = fun _ => false then
         !(BitString.fstBits padded 0) else false)) true = ((2 : ℝ≥0∞) ^ (k1 + 1))⁻¹ := by
-  have heq : (PMF.uniformOfFintype (BitString (mLen + 1 + k1))).bind (fun padded =>
+  have heq : (PMF.uniformOfFintype (BitString (mLenPred + 1 + k1))).bind (fun padded =>
       PMF.pure (if BitString.sndBits padded = fun _ => false then
         !(BitString.fstBits padded 0) else false)) =
-      (PMF.uniformOfFintype (BitString (mLen + 1))).bind fun m =>
+      (PMF.uniformOfFintype (BitString (mLenPred + 1))).bind fun m =>
         (PMF.uniformOfFintype (BitString k1)).bind fun z =>
           PMF.pure (if z = fun _ => false then !(m 0) else false) := by
-    rw [← Probability.PMF.uniformOfFintype_map_equiv (Fin.appendEquiv (mLen + 1) k1), PMF.bind_map,
-      ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+    rw [← Probability.PMF.uniformOfFintype_map_equiv (Fin.appendEquiv (mLenPred + 1) k1),
+      PMF.bind_map, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
     simp_rw [PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun m => congrArg (PMF.bind _) (funext fun z => ?_))
-    simp [Function.comp_def, Fin.appendEquiv]
-  rw [heq, PMF.bind_apply]
-  have hz (m : BitString (mLen + 1)) :
+    exact congrArg (PMF.bind _) (funext fun m => congrArg (PMF.bind _) (funext fun z => by
+      simp [Function.comp_def, Fin.appendEquiv]))
+  have hz (m : BitString (mLenPred + 1)) :
       ((PMF.uniformOfFintype (BitString k1)).bind fun z =>
         PMF.pure (if z = fun _ => false then !(m 0) else false)) true =
-      if m 0 = false then ((2 : ℝ≥0∞) ^ k1)⁻¹ else 0 := by
+      PMF.pure (!(m 0)) true * ((2 : ℝ≥0∞) ^ k1)⁻¹ := by
     rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single (fun _ => false)]
-    · cases hm : m 0 <;> simp [PMF.uniformOfFintype_apply]
+    · cases hm : m 0
+      · simp [PMF.uniformOfFintype_apply]
+      · simp [PMF.uniformOfFintype_apply]
     · intro z _ hne
       simp [hne]
     · intro h
       exact absurd (Finset.mem_univ _) h
-  simp_rw [hz]
-  have hbit : ((PMF.uniformOfFintype (BitString (mLen + 1))).bind fun m =>
+  have hbit : ((PMF.uniformOfFintype (BitString (mLenPred + 1))).bind fun m =>
       PMF.pure (!(m 0))) true = 2⁻¹ := by
-    have hm := Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (mLen + 1) => Bool) 0
-    have hcomp : (fun m : BitString (mLen + 1) => PMF.pure (!(m 0))) =
-        (fun x : Bool => PMF.pure (!x)) ∘ fun m => m 0 := rfl
-    rw [hcomp, ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
+    have hm := Probability.PMF.uniformOfFintype_pi_map_eval
+      (π := fun _ : Fin (mLenPred + 1) => Bool) 0
+    rw [show (fun m : BitString (mLenPred + 1) => PMF.pure (!(m 0))) =
+        (fun x : Bool => PMF.pure (!x)) ∘ fun m => m 0 from rfl,
+      ← PMF.bind_map, hm, PMF.bind_apply, tsum_bool]
     simp [PMF.uniformOfFintype_apply]
-  have hmul : (∑' m : BitString (mLen + 1), PMF.uniformOfFintype (BitString (mLen + 1)) m *
-      if m 0 = false then ((2 : ℝ≥0∞) ^ k1)⁻¹ else 0) =
-      ((PMF.uniformOfFintype (BitString (mLen + 1))).bind fun m => PMF.pure (!(m 0))) true *
-        ((2 : ℝ≥0∞) ^ k1)⁻¹ := by
-    rw [PMF.bind_apply, ← ENNReal.tsum_mul_right]
-    refine tsum_congr fun m => ?_
-    cases hm : m 0 <;> simp
-  rw [hmul, hbit, pow_succ', ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+  rw [heq, PMF.bind_apply]
+  simp_rw [hz, ← mul_assoc]
+  rw [ENNReal.tsum_mul_right, ← PMF.bind_apply, hbit, pow_succ',
+    ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
 
 private theorem succProb_unsalted_uniform_eq {Req : Type} [Fintype PK] [DecidableEq PK]
     (pkGen : ProbComp PK)
-    (f : PK → (BitString k0 × BitString (mLen + 1 + k1)) ≃
-      (BitString k0 × BitString (mLen + 1 + k1)))
-    (req : Req) (hS : Fintype.card PK * 2 ^ (k0 + (mLen + 1) + k1) ≤ S) :
+    (f : PK → (BitString k0 × BitString (mLenPred + 1 + k1)) ≃
+      (BitString k0 × BitString (mLenPred + 1 + k1)))
+    (req : Req) (hS : Fintype.card PK * 2 ^ (k0 + (mLenPred + 1) + k1) ≤ S) :
     (Game.succProbability (saltedOAEPUniformGame pkGen
       (unsaltedOAEPTableAdversary f req hS)) : ℝ) = 1 / (2 : ℝ) ^ (k1 + 1) := by
-  have hinner (Φ : SaltedOAEPDomain Unit PK k0 (mLen + 1) k1 → SaltedOAEPOut k0 (mLen + 1) k1)
-      (pk : PK) :
-      ((PMF.uniformOfFintype (BitString k0 × BitString (mLen + 1 + k1))).bind fun y =>
-        PMF.pure (unsaltedOAEPTable f Φ (pk, y))) true = ((2 : ℝ≥0∞) ^ (k1 + 1))⁻¹ := by
-    let e := (saltedOAEPFeistel Φ () pk).trans (f pk)
-    rw [← Probability.PMF.uniformOfFintype_bind_equiv e]
-    have htab (p : BitString k0 × BitString (mLen + 1 + k1)) :
-        unsaltedOAEPTable f Φ (pk, e p) =
-          if BitString.sndBits p.2 = fun _ => false then !(BitString.fstBits p.2 0) else false := by
-      simp only [unsaltedOAEPTable, saltedOAEPDec, e, Equiv.trans_apply, Equiv.symm_apply_apply]
-      split_ifs <;> rfl
-    simp_rw [htab]
-    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp_rw [PMF.bind_map]
-    exact Probability.PMF.bind_apply_of_forall _ fun _ => prob_uniform_pad_valid_bit0
   have heq : (saltedOAEPUniformGame pkGen (unsaltedOAEPTableAdversary f req hS)) true =
       ((2 : ℝ≥0∞) ^ (k1 + 1))⁻¹ := by
     simp only [saltedOAEPUniformGame, airomGame, saltedOAEPUniformExperiment, saltedOAEPBlindBody,
@@ -209,36 +195,48 @@ private theorem succProb_unsalted_uniform_eq {Req : Type} [Fintype PK] [Decidabl
     refine Probability.PMF.bind_apply_of_forall _ fun Φ =>
       Probability.PMF.bind_apply_of_forall _ fun _ =>
         Probability.PMF.bind_apply_of_forall _ fun pk => ?_
-    simpa only [Function.leftInverse_invFun (unsaltedOAEPEmb hS).injective
-      (unsaltedOAEPTable f Φ)] using hinner Φ pk
+    simp only [Function.leftInverse_invFun (unsaltedOAEPEmb hS).injective (unsaltedOAEPTable f Φ)]
+    let e := (saltedOAEPFeistel Φ () pk).trans (f pk)
+    rw [← Probability.PMF.uniformOfFintype_bind_equiv e]
+    have htab (p : BitString k0 × BitString (mLenPred + 1 + k1)) :
+        unsaltedOAEPTable f Φ (pk, e p) =
+          if BitString.sndBits p.2 = fun _ => false then !(BitString.fstBits p.2 0) else false := by
+      simp only [unsaltedOAEPTable, saltedOAEPDec, e, Equiv.trans_apply, Equiv.symm_apply_apply]
+      split_ifs
+      · rfl
+      · rfl
+    simp_rw [htab]
+    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+    simp_rw [PMF.bind_map]
+    exact Probability.PMF.bind_apply_of_forall _ fun _ => prob_uniform_pad_valid_bit0
   rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
     one_div]
 
 /-- **Unsalted IND$-CPA Constant-Advantage Break.** On `Salt = Unit`, whenever
-`|PK| * 2 ^ (k0 + (mLen + 1) + k1) <= S`, `unsaltedOAEPTableAdversary` makes zero online RO
+`|PK| * 2 ^ (k0 + (mLenPred + 1) + k1) <= S`, `unsaltedOAEPTableAdversary` makes zero online RO
 queries and achieves exact real-vs-uniform advantage `1 - 1 / 2 ^ (k1 + 1)` (`>= 1 / 2` for every
 `k1 : Nat`). -/
 public theorem advantage_unsaltedOAEPTableAdversary_realUniform_eq [Fintype PK] [DecidableEq PK]
     (pkGen : ProbComp PK)
-    (f : PK → (BitString k0 × BitString (mLen + 1 + k1)) ≃
-      (BitString k0 × BitString (mLen + 1 + k1)))
-    (hS : Fintype.card PK * 2 ^ (k0 + (mLen + 1) + k1) ≤ S) :
+    (f : PK → (BitString k0 × BitString (mLenPred + 1 + k1)) ≃
+      (BitString k0 × BitString (mLenPred + 1 + k1)))
+    (hS : Fintype.card PK * 2 ^ (k0 + (mLenPred + 1) + k1) ≤ S) :
     (Game.advantage
       (saltedOAEPRealGame pkGen f
-        (unsaltedOAEPTableAdversary f (fun _ : Fin (mLen + 1) => false) hS))
+        (unsaltedOAEPTableAdversary f (fun _ : Fin (mLenPred + 1) => false) hS))
       (saltedOAEPUniformGame pkGen
-        (unsaltedOAEPTableAdversary f (fun _ : Fin (mLen + 1) => false) hS)) : ℝ) =
+        (unsaltedOAEPTableAdversary f (fun _ : Fin (mLenPred + 1) => false) hS)) : ℝ) =
       1 - 1 / (2 : ℝ) ^ (k1 + 1) := by
-  have hR := succProb_unsalted_realSel_eq (k0 := k0) (mLen := mLen) (k1 := k1) pkGen f id
-    (fun _ : Fin (mLen + 1) => false) hS
-  have hU := succProb_unsalted_uniform_eq (k0 := k0) (mLen := mLen) (k1 := k1) pkGen f
-    (fun _ : Fin (mLen + 1) => false) hS
+  have hR := succProb_unsalted_realSel_eq (k0 := k0) (mLenPred := mLenPred) (k1 := k1) pkGen f id
+    (fun _ : Fin (mLenPred + 1) => false) hS
+  have hU := succProb_unsalted_uniform_eq (k0 := k0) (mLenPred := mLenPred) (k1 := k1) pkGen f
+    (fun _ : Fin (mLenPred + 1) => false) hS
   have hR' : (Game.succProbability (saltedOAEPRealGame pkGen f
-      (unsaltedOAEPTableAdversary f (fun _ : Fin (mLen + 1) => false) hS)) : ℝ) = 1 := by
+      (unsaltedOAEPTableAdversary f (fun _ : Fin (mLenPred + 1) => false) hS)) : ℝ) = 1 := by
     rw [show saltedOAEPRealGame pkGen f
-        (unsaltedOAEPTableAdversary f (fun _ : Fin (mLen + 1) => false) hS) =
+        (unsaltedOAEPTableAdversary f (fun _ : Fin (mLenPred + 1) => false) hS) =
         airomGame (saltedOAEPRealSelExperiment pkGen f id)
-          (unsaltedOAEPTableAdversary f (fun _ : Fin (mLen + 1) => false) hS) from
+          (unsaltedOAEPTableAdversary f (fun _ : Fin (mLenPred + 1) => false) hS) from
         congrArg (fun e => airomGame e _) (funext fun _ => rfl)]
     simpa only [id_eq, Bool.false_eq_true, ↓reduceIte] using hR
   have hle : 1 / (2 : ℝ) ^ (k1 + 1) ≤ 1 := by
@@ -247,25 +245,29 @@ public theorem advantage_unsaltedOAEPTableAdversary_realUniform_eq [Fintype PK] 
   rw [Game.coe_advantage, hR', hU, abs_of_nonneg (by linarith)]
 
 /-- **Unsalted Left-vs-Right IND-CPA Break.** On `Salt = Unit`, whenever
-`|PK| * 2 ^ (k0 + (mLen + 1) + k1) <= S`, `unsaltedOAEPTableAdversary` makes zero online RO
+`|PK| * 2 ^ (k0 + (mLenPred + 1) + k1) <= S`, `unsaltedOAEPTableAdversary` makes zero online RO
 queries and achieves exact left-vs-right IND-CPA advantage `1`. -/
 public theorem advantage_unsaltedOAEPTableAdversary_lr_eq [Fintype PK] [DecidableEq PK]
     (pkGen : ProbComp PK)
-    (f : PK → (BitString k0 × BitString (mLen + 1 + k1)) ≃
-      (BitString k0 × BitString (mLen + 1 + k1)))
-    (hS : Fintype.card PK * 2 ^ (k0 + (mLen + 1) + k1) ≤ S) :
+    (f : PK → (BitString k0 × BitString (mLenPred + 1 + k1)) ≃
+      (BitString k0 × BitString (mLenPred + 1 + k1)))
+    (hS : Fintype.card PK * 2 ^ (k0 + (mLenPred + 1) + k1) ≤ S) :
     (Game.advantage
       (saltedOAEPLRGame pkGen f false
         (unsaltedOAEPTableAdversary f
-          (fun _ : Fin (mLen + 1) => false, fun _ : Fin (mLen + 1) => true) hS))
+          (fun _ : Fin (mLenPred + 1) => false, fun _ : Fin (mLenPred + 1) => true) hS))
       (saltedOAEPLRGame pkGen f true
         (unsaltedOAEPTableAdversary f
-          (fun _ : Fin (mLen + 1) => false, fun _ : Fin (mLen + 1) => true) hS)) : ℝ) = 1 := by
-  let req : BitString (mLen + 1) × BitString (mLen + 1) := (fun _ => false, fun _ => true)
-  have hL := succProb_unsalted_realSel_eq (k0 := k0) (mLen := mLen) (k1 := k1) pkGen f
-    (fun p : BitString (mLen + 1) × BitString (mLen + 1) => if false then p.2 else p.1) req hS
-  have hR := succProb_unsalted_realSel_eq (k0 := k0) (mLen := mLen) (k1 := k1) pkGen f
-    (fun p : BitString (mLen + 1) × BitString (mLen + 1) => if true then p.2 else p.1) req hS
+          (fun _ : Fin (mLenPred + 1) => false, fun _ : Fin (mLenPred + 1) => true) hS)) : ℝ) =
+      1 := by
+  let req : BitString (mLenPred + 1) × BitString (mLenPred + 1) :=
+    (fun _ => false, fun _ => true)
+  have hL := succProb_unsalted_realSel_eq (k0 := k0) (mLenPred := mLenPred) (k1 := k1) pkGen f
+    (fun p : BitString (mLenPred + 1) × BitString (mLenPred + 1) => if false then p.2 else p.1)
+    req hS
+  have hR := succProb_unsalted_realSel_eq (k0 := k0) (mLenPred := mLenPred) (k1 := k1) pkGen f
+    (fun p : BitString (mLenPred + 1) × BitString (mLenPred + 1) => if true then p.2 else p.1)
+    req hS
   have hL' : (Game.succProbability (saltedOAEPLRGame pkGen f false
       (unsaltedOAEPTableAdversary f req hS)) : ℝ) = 1 := by
     rw [show saltedOAEPLRGame pkGen f false (unsaltedOAEPTableAdversary f req hS) =
@@ -313,29 +315,31 @@ private theorem sep_oaep_arith {adv : ℝ}
   linarith
 
 /-- **Salted vs. Unsalted Two-Round OAEP Separation Witness.** On `PK = Bool`, keyed non-identity
-bijection `sepOAEPBijection`, `k0 = 1`, `mLen = 1`, `k1 = 1`, `S = 16`, and `T = 0`: the unsalted
-(`Salt = Unit`) scheme breaks with exact advantage `3 / 4` (`>= 1 / 2`) in IND$-CPA and `1` in
-left-vs-right IND-CPA, whereas every `(16, 0)`-`AI-ROM` adversary against `Salt = BitString 20`
-achieves advantage strictly below `1 / 4` in both games. -/
+bijection `sepOAEPBijection`, `k0 = 1`, `mLen = 1` (`mLenPred = 0`), `k1 = 1`, `S = 16`, and
+`T = 0`: the unsalted (`Salt = Unit`) scheme breaks with exact advantage `3 / 4` (`>= 1 / 2`) in
+IND$-CPA and `1` in left-vs-right IND-CPA, whereas every `(16, 0)`-`AI-ROM` adversary against
+`Salt = BitString 20` achieves advantage strictly below `1 / 4` in both games. -/
 public theorem salted_vs_unsalted_oaep_separation :
     let f : Bool → (BitString 1 × BitString (1 + 1)) ≃ (BitString 1 × BitString (1 + 1)) :=
       sepOAEPBijection
     (∃ (hS : Fintype.card Bool * 2 ^ (1 + (0 + 1) + 1) ≤ 16),
-      (unsaltedOAEPTableAdversary (k0 := 1) (mLen := 0) (k1 := 1) f
+      (unsaltedOAEPTableAdversary (k0 := 1) (mLenPred := 0) (k1 := 1) f
         (fun _ : Fin 1 => false) hS).IsQueryBounded 0 ∧
+      (unsaltedOAEPTableAdversary (k0 := 1) (mLenPred := 0) (k1 := 1) f
+        (fun _ : Fin 1 => false, fun _ : Fin 1 => true) hS).IsQueryBounded 0 ∧
       (Game.advantage
         (saltedOAEPRealGame ($ᵗ Bool) f
-          (unsaltedOAEPTableAdversary (k0 := 1) (mLen := 0) (k1 := 1) f
+          (unsaltedOAEPTableAdversary (k0 := 1) (mLenPred := 0) (k1 := 1) f
             (fun _ : Fin 1 => false) hS))
         (saltedOAEPUniformGame ($ᵗ Bool)
-          (unsaltedOAEPTableAdversary (k0 := 1) (mLen := 0) (k1 := 1) f
+          (unsaltedOAEPTableAdversary (k0 := 1) (mLenPred := 0) (k1 := 1) f
             (fun _ : Fin 1 => false) hS)) : ℝ) = 3 / 4 ∧
       (Game.advantage
         (saltedOAEPLRGame ($ᵗ Bool) f false
-          (unsaltedOAEPTableAdversary (k0 := 1) (mLen := 0) (k1 := 1) f
+          (unsaltedOAEPTableAdversary (k0 := 1) (mLenPred := 0) (k1 := 1) f
             (fun _ : Fin 1 => false, fun _ : Fin 1 => true) hS))
         (saltedOAEPLRGame ($ᵗ Bool) f true
-          (unsaltedOAEPTableAdversary (k0 := 1) (mLen := 0) (k1 := 1) f
+          (unsaltedOAEPTableAdversary (k0 := 1) (mLenPred := 0) (k1 := 1) f
             (fun _ : Fin 1 => false, fun _ : Fin 1 => true) hS)) : ℝ) = 1) ∧
     (∀ {State : Type}
       (A : SaltedOAEPAdversary (BitString 20) Bool State (BitString 1) 1 1 1 16),
@@ -349,11 +353,12 @@ public theorem salted_vs_unsalted_oaep_separation :
         (saltedOAEPLRGame ($ᵗ Bool) f true A) : ℝ) < 1 / 4) := by
   intro f
   have hS : Fintype.card Bool * 2 ^ (1 + (0 + 1) + 1) ≤ 16 := by norm_num
-  have hU := advantage_unsaltedOAEPTableAdversary_realUniform_eq (k0 := 1) (mLen := 0) (k1 := 1)
+  have hU := advantage_unsaltedOAEPTableAdversary_realUniform_eq (k0 := 1) (mLenPred := 0)
+    (k1 := 1) ($ᵗ Bool) f hS
+  have hL := advantage_unsaltedOAEPTableAdversary_lr_eq (k0 := 1) (mLenPred := 0) (k1 := 1)
     ($ᵗ Bool) f hS
-  have hL := advantage_unsaltedOAEPTableAdversary_lr_eq (k0 := 1) (mLen := 0) (k1 := 1)
-    ($ᵗ Bool) f hS
-  refine ⟨⟨hS, isQueryBounded_unsaltedOAEPTableAdversary f _ hS, by linarith [hU], hL⟩,
+  refine ⟨⟨hS, isQueryBounded_unsaltedOAEPTableAdversary f _ hS,
+      isQueryBounded_unsaltedOAEPTableAdversary f _ hS, by linarith [hU], hL⟩,
     fun A hA => sep_oaep_arith <| by
       have h := airom_saltedOAEPRealUniform_le_of_owf_le (P := 4096) (ε := 0)
         ($ᵗ Bool) f A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
@@ -393,7 +398,7 @@ private example :
     ⟨∅, le_rfl, fun _ => d₀⟩
   have h0 := succProbability_saltedOAEPOwfInvert_eq_zero_of_zero_queries O₀ ($ᵗ Bool)
     (fun pk => sepOAEPBijection pk) (hA.online_bounded fun _ => false)
-  simp only [O₀, bfromGame, SaltedSIV.toPMF_emptyOracle d₀] at h0
+  simp only [O₀, bfromGame, BitFixingOracle.toPMF_empty_eq_uniformOracle] at h0
   rw [h0, NNReal.coe_zero] at h
   simpa using h
 
@@ -461,7 +466,7 @@ private example :
 
 /-- Non-vacuity check: closed asymptotic `Negligible` instantiation at `T = 1` with `S n = n`,
 `Salt n = BitString n`, `k0 n = mLen n = k1 n = n`, and strictly positive OWF inversion bound
-`ε d n = 1 / (2 ^ n * 2 ^ (n + n))`. -/
+`eps d n = 1 / (2 ^ n * 2 ^ (n + n))`. -/
 private example :
     let A : ∀ n, SaltedOAEPAdversary (BitString n) Unit Unit (BitString n) n n n n := fun _ =>
       { preprocess := fun _ _ => false

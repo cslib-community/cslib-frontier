@@ -280,15 +280,10 @@ satisfying `fwd (r' + outH.hOut, s') = y`. Uses only forward evaluations of `fwd
       else none
     | _ => none
 
-/-- Stateful forwarding handler recording every `(query, reply)` pair in order. -/
-@[expose] public def saltedOAEPLogHandler {Q M : Type} :
-    Q → StateT (List (Q × M)) (ProbOracleComp (fun _ : Q => M)) M :=
-  fun q log => ProbOracleComp.query q >>= fun r => pure (r, log ++ [(q, r)])
-
 /-- **Explicit OWF Inverter Reduction for Salted OAEP.** Given `(pk, y)` and forward access only
 (`fwd : PK -> X -> X`, no trapdoor), samples a fresh public salt `a <- Salt`, runs the online
-adversary `B` on the blind challenge `y` while logging all random-oracle queries, and extracts a
-candidate preimage `(r' + outH.hOut, s')` via `extractOAEPPreimage`. -/
+adversary `B` on the blind challenge `y` while logging all random-oracle queries via `logHandler`,
+and extracts a candidate preimage `(r' + outH.hOut, s')` via `extractOAEPPreimage`. -/
 @[expose] public noncomputable def saltedOAEPInverter
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq PK]
     (fwd : PK → BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
@@ -299,7 +294,7 @@ candidate preimage `(r' + outH.hOut, s')` via `extractOAEPPreimage`. -/
   fun (pk, y) => do
     let a ← ProbOracleComp.sample ($ᵗ Salt)
     let (_, log) ←
-      (simulateState saltedOAEPLogHandler (saltedOAEPBlindBody B a pk y)).run []
+      (simulateState logHandler (saltedOAEPBlindBody B a pk y)).run []
     return extractOAEPPreimage (fwd pk) a pk y log
 
 end Bodies
@@ -399,8 +394,11 @@ omit [Fintype Salt] [Nonempty Salt] in
 private theorem isQueryBounded_stage2 {T : ℕ}
     {B : SaltedOAEPOnline Salt PK State Req k0 mLen k1} (hB : ∀ c, (B c).IsQueryBounded T)
     (a : Salt) (pk : PK) (st : State) (ct : BitString k0 × BitString (mLen + k1)) :
-    (saltedOAEPStage2 B a pk st ct).IsQueryBounded T :=
-  ((hB _).bind (m := 0) fun r => by cases r <;> exact .pure _ 0).mono (by omega)
+    (saltedOAEPStage2 B a pk st ct).IsQueryBounded T := by
+  refine ((hB _).bind (m := 0) fun r => ?_).mono (by omega)
+  cases r with
+  | inl p => exact .pure _ 0
+  | inr b => exact .pure _ 0
 
 omit [Fintype Salt] [Nonempty Salt] in
 /-- `saltedOAEPBlindBody` lifts a per-stage `T`-query adversary to `2 * T` queries. -/
@@ -466,12 +464,6 @@ public theorem isQueryBounded_saltedOAEPUniformExperiment {T : ℕ}
     (IsQueryBounded.sample ($ᵗ (BitString k0 × BitString (mLen + k1)))).bind fun y =>
       isQueryBounded_saltedOAEPBlindBody hB a pk y).mono (by omega)
 
-private theorem isQueryBounded_logHandler {Q M : Type} (q : Q) (log : List (Q × M)) :
-    (saltedOAEPLogHandler q log).IsQueryBounded 1 := by
-  unfold saltedOAEPLogHandler
-  exact ((IsQueryBounded.query (spec := fun _ : Q => M) q).bind (m := 0) fun _ => .pure _ 0).mono
-    (by omega)
-
 /-- **Inverter Query Bound.** `saltedOAEPInverter fwd B` makes at most `2 * T` random-oracle
 queries on every challenge input `(pk, y)` whenever `B` makes at most `T` queries per stage. -/
 public theorem isQueryBounded_saltedOAEPInverter [DecidableEq Salt] [DecidableEq PK] {T : ℕ}
@@ -481,7 +473,7 @@ public theorem isQueryBounded_saltedOAEPInverter [DecidableEq Salt] [DecidableEq
     (saltedOAEPInverter fwd B c).IsQueryBounded (2 * T) := by
   rcases c with ⟨pk, y⟩
   exact ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-    (simulateState_isQueryBounded saltedOAEPLogHandler isQueryBounded_logHandler
+    (simulateState_isQueryBounded logHandler isQueryBounded_logHandler
       (isQueryBounded_saltedOAEPBlindBody hB a pk y) []).bind fun _ => .pure _ 0).mono (by omega)
 
 omit [Fintype Salt] [Nonempty Salt] in
@@ -491,10 +483,12 @@ public theorem isQueryBounded_saltedOAEPOwfInvertExperiment {D Out X : Type}
     (pkGen : ProbComp PK) (fwd : PK → X → X)
     {I : PK × X → ProbOracleComp (fun _ : D => Out) (Option X)}
     (hI : ∀ c, (I c).IsQueryBounded Q) :
-    (saltedOAEPOwfInvertExperiment pkGen fwd I).IsQueryBounded Q :=
-  ((IsQueryBounded.sample pkGen).bind fun pk => (IsQueryBounded.sample ($ᵗ X)).bind fun x =>
-    (hI (pk, fwd pk x)).bind (m := 0) fun res => by
-      cases res <;> exact .pure _ 0).mono (by omega)
+    (saltedOAEPOwfInvertExperiment pkGen fwd I).IsQueryBounded Q := by
+  refine ((IsQueryBounded.sample pkGen).bind fun pk => (IsQueryBounded.sample ($ᵗ X)).bind
+    fun x => (hI (pk, fwd pk x)).bind (m := 0) fun res => ?_).mono (by omega)
+  cases res with
+  | none => exact .pure _ 0
+  | some y => exact .pure _ 0
 
 end Experiments
 

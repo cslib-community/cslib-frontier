@@ -86,10 +86,11 @@ register_result "airom-salted-oaep-separation" where
   ]
   review := .recorded
   scope := "Library-original unsalted preprocessing break and concrete separation in \
-    CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Separation. For Salt = Unit, whenever \
-    |PK| * 2 ^ (k0 + (mLen + 1) + k1) <= S, unsaltedOAEPTableAdversary makes zero online RO \
-    queries and achieves exact IND$-CPA advantage 1 - 1 / 2 ^ (k1 + 1) (>= 1 / 2 for all k1) \
-    and exact left-vs-right IND-CPA advantage 1. At PK = Bool, k0 = 1, mLen = 1, k1 = 1, \
-    S = 16, T = 0, salted_vs_unsalted_oaep_separation contrasts 3 / 4 IND$-CPA and 1 LR unsalted \
-    against < 1 / 4 in both games for Salt = BitString 20, alongside closed non-vacuity checks \
-    at T = 0 and T = 1 (strictly < 1, with positive OWF inversion probability)."
+    CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Separation. For Salt = Unit and message length \
+    mLen := mLenPred + 1 >= 1, whenever |PK| * 2 ^ (k0 + (mLenPred + 1) + k1) <= S, \
+    unsaltedOAEPTableAdversary makes zero online RO queries and achieves exact IND$-CPA advantage \
+    1 - 1 / 2 ^ (k1 + 1) (>= 1 / 2 for all k1) and exact left-vs-right IND-CPA advantage 1. At \
+    PK = Bool, k0 = 1, mLen = 1 (mLenPred = 0), k1 = 1, S = 16, T = 0, \
+    salted_vs_unsalted_oaep_separation contrasts 3 / 4 IND$-CPA and 1 LR unsalted against \
+    < 1 / 4 in both games for Salt = BitString 20, alongside closed non-vacuity checks at T = 0 \
+    and T = 1 (strictly < 1, with positive OWF inversion probability)."

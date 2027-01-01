@@ -37,7 +37,8 @@ with two domain-separated random oracles `G(a, Sum.inl (pk, r))` and `H(a, Sum.i
   conditioned on `saltedOAEPInverter` without an efficiency certificate (`AIROMAdversary` is
   computationally unbounded; computational OWF IND-CPA security remains open).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedOAEP.Separation`: zero-RO-query unsalted (`Salt = Unit`)
-  preprocessing attack (`unsaltedOAEPTableAdversary`, exact advantage `1 - 1 / 2 ^ (k1 + 1)` in
-  IND$-CPA and `1` in left-vs-right IND-CPA), concrete salted-vs-unsalted separation witness
-  (`salted_vs_unsalted_oaep_separation`), and closed non-vacuity witnesses at `T = 0` and `T = 1`.
+  preprocessing attack (`unsaltedOAEPTableAdversary`, for any message length `mLenPred + 1 >= 1`,
+  achieving exact advantage `1 - 1 / 2 ^ (k1 + 1)` in IND$-CPA and `1` in left-vs-right IND-CPA),
+  concrete salted-vs-unsalted separation witness (`salted_vs_unsalted_oaep_separation`), and closed
+  non-vacuity witnesses at `T = 0` and `T = 1`.
 -/

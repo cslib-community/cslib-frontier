@@ -25,9 +25,9 @@ re-exported by the `SaltedOAEP` umbrella). It provides:
 * `Cslib.Crypto.AIROM.saltedOAEPBadFixedMassEmb_le`: generic bad-fixed mass bound
   `P / (|Salt| * |X|)` for any injective `(a, x) |-> emb a pk x` embedding into `O.fixed`.
 * `Cslib.Crypto.AIROM.saltedOAEPHitG_not_hitH_le`: information-theoretic randomness-hiding bound
-  `Pr[HitG ∧ ¬ HitH] <= P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0`.
+  `Pr[HitG and not HitH] <= P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0`.
 * `Cslib.Crypto.AIROM.saltedOAEPHitG_and_hitH_le_owfInvert`: full-domain preimage extraction
-  soundness `Pr[HitG ∧ HitH] <= Pr[OWFInvert]`.
+  soundness `Pr[HitG and HitH] <= Pr[OWFInvert]`.
 * `Cslib.Crypto.AIROM.saltedOAEPHitG_total_le`: combined partition bound for `HitG`.
 -/
 
@@ -55,22 +55,6 @@ variable {Salt PK State Req : Type} {k0 mLen k1 : ℕ}
     (s : BitString (mLen + k1))
     (log : List (SaltedOAEPDomain Salt PK k0 mLen k1 × SaltedOAEPOut k0 mLen k1)) : Bool :=
   log.any fun p => decide (p.1 = (a, Sum.inr (pk, s)))
-
-private theorem run_simulateState_oaepLog {Q M α : Type}
-    (p : ProbOracleComp (fun _ : Q => M) α) (Φ : Q → M) :
-    ((simulateState saltedOAEPLogHandler p).run []).run (fun x => pure (Φ x)) =
-      p.runLog fun x => pure (Φ x) := by
-  rw [run_simulateState, runLog]
-  rfl
-
-private theorem bind_comm_triple_hit {α β γ δ ε : Type}
-    (μ : PMF α) (ν₁ : PMF β) (ν₂ : PMF γ) (ν₃ : PMF δ) (k : α → β → γ → δ → PMF ε) :
-    (μ.bind fun h => ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => k h a b c) =
-      ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => μ.bind fun h => k h a b c := by
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind ν₁) (funext fun _ => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
 
 private theorem bad_fixed_mass_emb_ennreal_le {D Out X : Type} [Fintype Salt] [Nonempty Salt]
     [Fintype X] [Nonempty X] [DecidableEq D] {P : ℕ} (O : BitFixingOracle D Out P)
@@ -159,16 +143,19 @@ private theorem hitG_unfixed_H_le [DecidableEq Salt] [DecidableEq PK] {T : ℕ}
     fun hVal _ => Probability.PMF.bind_apply_mono_on_support _ true fun r _ => by
       rw [prob_runLog_hitG_not_hitH_update_eq]
       exact Probability.PMF.bind_apply_mono_on_support _ true fun z _ => by
-        cases saltedOAEPHitGPred a pk r z.2 <;> cases saltedOAEPHitHPred a pk s z.2 <;> simp).trans
-    ?_
+        cases saltedOAEPHitGPred a pk r z.2
+        · simp
+        · cases saltedOAEPHitHPred a pk s z.2
+          · simp
+          · simp).trans ?_
   have hshift (hVal : SaltedOAEPOut k0 mLen k1) :
       (PMF.uniformOfFintype (BitString k0)).bind (fun r =>
         (runAt (r + hVal.hOut)).bind fun z => PMF.pure (saltedOAEPHitGPred a pk r z.2)) =
       (PMF.uniformOfFintype (BitString k0)).bind fun t =>
         (runAt t).bind fun z => PMF.pure (saltedOAEPHitGPred a pk (t + hVal.hOut) z.2) := by
     simpa only [BitString.add_cancel_right] using
-      (Probability.PMF.uniformOfFintype_bind_add_right hVal.hOut fun t =>
-        (runAt t).bind fun z => PMF.pure (saltedOAEPHitGPred a pk (t + hVal.hOut) z.2))
+      Probability.PMF.uniformOfFintype_bind_add_right hVal.hOut fun t =>
+        (runAt t).bind fun z => PMF.pure (saltedOAEPHitGPred a pk (t + hVal.hOut) z.2)
   simp_rw [hshift]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_apply_le_on_support _ fun t _ => ?_
@@ -184,7 +171,7 @@ private theorem hitG_unfixed_H_le [DecidableEq Salt] [DecidableEq PK] {T : ℕ}
   refine (Probability.PMF.bind_uniformOfFintype_map_true_le _ _
     (((2 * T : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card (BitString k0))) fun z hz => ?_).trans_eq
     (by simp [div_eq_mul_inv])
-  refine (MeasureTheory.measure_mono fun r' hr' => by
+  exact (MeasureTheory.measure_mono fun r' hr' => by
     obtain ⟨out, hout⟩ : ∃ out, ((a, Sum.inl (pk, r')), out) ∈ z.2 := by
       simpa [saltedOAEPHitGPred] using hr'
     exact List.mem_filterMap.mpr ⟨((a, Sum.inl (pk, r')), out), hout, by simp⟩).trans
@@ -195,8 +182,8 @@ private theorem hitG_unfixed_H_le [DecidableEq Salt] [DecidableEq PK] {T : ℕ}
       (mul_le_mul_left (Nat.cast_le.mpr ((List.length_filterMap_le ..).trans
         ((isQueryBounded_saltedOAEPBlindBody hB a pk (f pk (t, s))).length_runLog_le _ z hz))) _))
 
-/-- Information-theoretic randomness-hiding bound on `HitG ∧ ¬ HitH`:
-`Pr[HitG ∧ ¬ HitH] <= P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0`. -/
+/-- Information-theoretic randomness-hiding bound on `HitG and not HitH`:
+`Pr[HitG and not HitH] <= P / (|Salt| * 2 ^ (mLen + k1)) + (2 * T) / 2 ^ k0`. -/
 public theorem saltedOAEPHitG_not_hitH_le
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK] {P T : ℕ}
     (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
@@ -221,9 +208,9 @@ public theorem saltedOAEPHitG_not_hitH_le
       ((PMF.uniformOfFintype (BitString k0)).bind fun r => O.toPMF.bind fun Φ =>
         (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s => step a pk r Φ s) =
       (PMF.uniformOfFintype (BitString (mLen + k1))).bind fun s => O.toPMF.bind fun Φ =>
-        (PMF.uniformOfFintype (BitString k0)).bind fun r => step a pk r Φ s := by
-    rw [PMF.bind_comm]
-    refine (congrArg (PMF.bind O.toPMF) (funext fun _ => PMF.bind_comm ..)).trans (PMF.bind_comm ..)
+        (PMF.uniformOfFintype (BitString k0)).bind fun r => step a pk r Φ s :=
+    (PMF.bind_comm ..).trans <|
+      (congrArg (PMF.bind O.toPMF) (funext fun _ => PMF.bind_comm ..)).trans (PMF.bind_comm ..)
   have hpt (a : Salt) (pk : PK) (s : BitString (mLen + k1)) :
       (O.toPMF.bind fun Φ => (PMF.uniformOfFintype (BitString k0)).bind fun r =>
         step a pk r Φ s) true ≤
@@ -250,19 +237,16 @@ public theorem saltedOAEPHitG_not_hitH_le
       (add_le_add ?_ le_rfl)
     simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
       bad_fixed_mass_emb_ennreal_le O pkGen (fun a pk s => (a, Sum.inr (pk, s)))
-        fun pk ⟨a₁, s₁⟩ ⟨a₂, s₂⟩ h => by
-          cases h
-          rfl
-  have hS0 : (Fintype.card Salt : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+        fun pk _ _ h => match Prod.mk.inj h with
+          | ⟨ha, hp⟩ => match Prod.mk.inj (Sum.inr.inj hp) with | ⟨_, hs⟩ => Prod.ext ha hs
   have hd1 : (P : ℝ≥0∞) / ((Fintype.card Salt : ℝ≥0∞) * (2 : ℝ≥0∞) ^ (mLen + k1)) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (mul_ne_zero hS0 (by positivity))
+    ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
+      (mul_ne_zero (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (by positivity))
   have hd2 : ((2 * T : ℕ) : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ k0) ≠ ⊤ :=
     ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by positivity)
-  have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hd1, hd2⟩) henn
-  rw [ENNReal.toReal_add hd1 hd2, ENNReal.toReal_div, ENNReal.toReal_div, ENNReal.toReal_mul,
-    ENNReal.toReal_pow, ENNReal.toReal_pow, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    ENNReal.toReal_natCast, ENNReal.toReal_ofNat] at hr
-  simpa only [step, Game.coe_succProbability] using hr
+  simpa only [step, Game.coe_succProbability, ENNReal.toReal_add hd1 hd2, ENNReal.toReal_div,
+    ENNReal.toReal_mul, ENNReal.toReal_pow, ENNReal.toReal_natCast, ENNReal.toReal_ofNat] using
+    ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hd1, hd2⟩) henn
 
 private theorem pure_hitG_and_hitH_le_extract [DecidableEq Salt] [DecidableEq PK]
     (fwd : BitString k0 × BitString (mLen + k1) → BitString k0 × BitString (mLen + k1))
@@ -296,10 +280,10 @@ private theorem pure_hitG_and_hitH_le_extract [DecidableEq Salt] [DecidableEq PK
         · dsimp only at hinner
           split_ifs at hinner with hc₂
           cases hinner
-          simp [hG, hH, hc₂.2.2]
+          obtain ⟨_, _, hfwd⟩ := hc₂
+          simp [hG, hH, hfwd]
       · simp at houter
     | none =>
-      exfalso
       have hnone₁ := List.findSome?_eq_none_iff.mp hex e₁ he₁
       rcases e₁ with ⟨q₁, out₁⟩
       dsimp only at heq₁
@@ -314,8 +298,8 @@ private theorem pure_hitG_and_hitH_le_extract [DecidableEq Salt] [DecidableEq PK
       simp [hval] at hnone₂
   · simp [Bool.eq_false_iff.mpr hboth]
 
-/-- Full-domain preimage extraction soundness on `HitG ∧ HitH`:
-`Pr[HitG ∧ HitH] <= Pr[OWFInvert]`. -/
+/-- Full-domain preimage extraction soundness on `HitG and HitH`:
+`Pr[HitG and HitH] <= Pr[OWFInvert]`. -/
 public theorem saltedOAEPHitG_and_hitH_le_owfInvert
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK] {P : ℕ}
     (O : BitFixingOracle (SaltedOAEPDomain Salt PK k0 mLen k1) (SaltedOAEPOut k0 mLen k1) P)
@@ -338,10 +322,15 @@ public theorem saltedOAEPHitG_and_hitH_le_owfInvert
               PMF.pure (saltedOAEPHitGPred a pk r z.2 && saltedOAEPHitHPred a pk s z.2)) true ≤
       bfromGame O (saltedOAEPOwfInvertExperiment pkGen (fun pk => f pk))
         (saltedOAEPInverter (fun pk => f pk) B) true := by
-    rw [← bind_comm_triple_hit O.toPMF]
+    simp_rw [PMF.bind_comm (PMF.uniformOfFintype (BitString k0)) O.toPMF,
+      PMF.bind_comm (ProbComp.eval pkGen) O.toPMF]
+    rw [PMF.bind_comm (PMF.uniformOfFintype Salt) O.toPMF]
+    have hlog_run (Φ : SaltedOAEPDomain Salt PK k0 mLen k1 → SaltedOAEPOut k0 mLen k1) a pk y :=
+      (run_simulateState logHandler (saltedOAEPBlindBody B a pk y) []
+        (fun x => pure (Φ x))).trans rfl
     simp only [bfromGame, evalAgainstOracle, saltedOAEPOwfInvertExperiment, saltedOAEPInverter,
       run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      run_simulateState_oaepLog, PMF.bind_bind, PMF.pure_bind]
+      hlog_run, PMF.bind_bind, PMF.pure_bind]
     refine Probability.PMF.bind_apply_mono_on_support O.toPMF true fun Φ _ => ?_
     rw [PMF.bind_comm]
     refine Probability.PMF.bind_apply_mono_on_support _ true fun pk _ => ?_
@@ -358,9 +347,10 @@ public theorem saltedOAEPHitG_and_hitH_le_owfInvert
       rw [PMF.bind_comm]
       have h1 (s : BitString (mLen + k1)) :=
         Probability.PMF.uniformOfFintype_bind_add_right (saltedOAEPH Φ a pk s) fun t =>
-          (ProbComp.eval ((saltedOAEPBlindBody B a pk (f pk (t, s))).runLog fun q => pure (Φ q)))
-            |>.bind fun z => PMF.pure (saltedOAEPHitGPred a pk (t + saltedOAEPH Φ a pk s) z.2 &&
-              saltedOAEPHitHPred a pk s z.2)
+          (ProbComp.eval ((saltedOAEPBlindBody B a pk (f pk (t, s))).runLog
+            fun q => pure (Φ q))).bind fun z => PMF.pure
+              (saltedOAEPHitGPred a pk (t + saltedOAEPH Φ a pk s) z.2 &&
+                saltedOAEPHitHPred a pk s z.2)
       simp_rw [BitString.add_cancel_right] at h1
       simp_rw [h1]
       rw [PMF.bind_comm, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
@@ -375,8 +365,9 @@ public theorem saltedOAEPHitG_and_hitH_le_owfInvert
       ProbOracleComp.forall_mem_runLog (P := fun e => e.2 = Φ e.1)
         (fun q r hr => by simpa [ProbComp.eval_pure] using hr) _ hz
     have hstep := pure_hitG_and_hitH_le_extract (fun p => f pk p) Φ a pk x.1 x.2 z.2 hlog
-    cases hex : extractOAEPPreimage (fun p => f pk p) a pk (f pk x) z.2 <;>
-      simpa [hex, run_pure, ProbComp.eval_pure] using hstep
+    cases hex : extractOAEPPreimage (fun p => f pk p) a pk (f pk x) z.2 with
+    | none => simpa [hex, run_pure, ProbComp.eval_pure] using hstep
+    | some _ => simpa [hex, run_pure, ProbComp.eval_pure] using hstep
   simpa only [Game.coe_succProbability] using ENNReal.toReal_mono (PMF.apply_ne_top _ _) henn
 
 /-- Partition bound for `HitG` in the intermediate blind OAEP experiment:
@@ -420,8 +411,11 @@ public theorem saltedOAEPHitG_total_le
           Probability.PMF.bind_apply_le_add_on_support _ true fun Φ _ =>
             Probability.PMF.bind_apply_le_add_on_support _ true fun s _ =>
               Probability.PMF.bind_apply_le_add_on_support _ true fun z _ => by
-                cases hG : saltedOAEPHitGPred a pk r z.2 <;>
-                  cases hH : saltedOAEPHitHPred a pk s z.2 <;> simp [hG]
+                cases hG : saltedOAEPHitGPred a pk r z.2
+                · simp [hG]
+                · cases hH : saltedOAEPHitHPred a pk s z.2
+                  · simp [hG]
+                  · simp [hG]
   have hreal := ENNReal.toReal_mono
     (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hpart
   rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hreal
