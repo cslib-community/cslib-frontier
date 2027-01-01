@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.StreamReplay
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Randomized.Verdict
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
 import CslibFrontier.Foundations.Analysis.ENNRealFraction
@@ -583,18 +584,13 @@ private theorem verifier_computableInO {t : ℕ → ℕ} {V : α × List Bool �
       (fun p => c₁ * t (enc p.1).length + c₂) (fun p => s (encProd enc encBits p).length)) :
     ComputableInOWithOutput V (encProd enc encBits) encBool
       (fun p => t (enc p.1).length) (fun p => t (enc p.1).length) := by
-  obtain ⟨k, State, hfin, tm, htm⟩ := hV
-  have hcomp : ComputableInTimeAndSpace V (encProd enc encBits) encBool
+  obtain ⟨g, ⟨k, State, hfin, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hV
+  have hEq : g = V := funext fun p => Bool.eq_iff_iff.mpr (hg p).symm
+  subst hEq
+  have hcomp : ComputableInTimeAndSpace g (encProd enc encBits) encBool
       (fun p => c₁ * t (enc p.1).length + c₂)
-      (fun p => k * (c₁ * t (enc p.1).length + c₂ + 1)) := by
-    refine ⟨k, State, hfin, tm, fun p => ?_⟩
-    have h := htm p
-    have hout : (tm.runFrom (tm.initCfg (encProd enc encBits p))
-        (c₁ * t (enc p.1).length + c₂)).output = encBool (V p) := by
-      have hr := h.runFrom_of_le le_rfl
-      rw [hr.2]
-      cases hVp : V p <;> simp [indicator, hVp]
-    exact ⟨⟨_, (h.runFrom_of_le le_rfl).1, hout⟩, h.2.1, h.2.1.runsInSpace⟩
+      (fun p => k * (c₁ * t (enc p.1).length + c₂ + 1)) :=
+    ⟨k, State, hfin, tm, fun p => ⟨(htm p).1, (htm p).2.1, (htm p).2.1.runsInSpace⟩⟩
   have hbase (p : α × List Bool) :
       c₁ * t (enc p.1).length + c₂ + 1 ≤ (c₁ + c₂ + 1) * (t (enc p.1).length + 1) := by nlinarith
   exact ComputableInOWithOutput.of_bounds hcomp ((k + 1) * (c₁ + c₂ + 1))
@@ -626,28 +622,22 @@ theorem BPTIMERAND_subset_BPTIME {t r : ℕ → ℕ} (ht : TimeConstructible t) 
     BPTIMERAND enc t r ⊆ BPTIME enc (fun n => n + t n) := by
   intro A hA
   obtain ⟨V, ⟨c₁, c₂, s, hV⟩, hinv, hmem⟩ := mem_BPTIMERAND_iff.mp hA
+  obtain ⟨g, hg, hgV⟩ := decidableInTimeAndSpace_iff.mp hV
+  have hEq : g = V := funext fun p => Bool.eq_iff_iff.mpr (hgV p).symm
+  subst hEq
   let ℓ : α → ℕ := fun a => (c₁ + c₂) * 2 ^ Nat.size (t (enc a).length)
   have hT_le (a : α) : c₁ * t (enc a).length + c₂ ≤ ℓ a := affine_le_unaryClock c₁ c₂ _
-  have hraw (a : α) : (a ∈ A → 2 * 2 ^ ℓ a ≤ 3 * acceptCount V a (ℓ a)) ∧
-      (a ∉ A → 3 * acceptCount V a (ℓ a) ≤ 2 ^ ℓ a) := by
+  have hraw (a : α) : (a ∈ A → 2 * 2 ^ ℓ a ≤ 3 * acceptCount g a (ℓ a)) ∧
+      (a ∉ A → 3 * acceptCount g a (ℓ a) ≤ 2 ^ ℓ a) := by
     rcases le_total (r (enc a).length) (ℓ a) with hle | hle
-    · have hcnt := acceptCount_eq_two_pow_mul_of_suffix_inv hle (hinv a)
-      have hpow : 2 ^ ℓ a = 2 ^ (ℓ a - r (enc a).length) * 2 ^ r (enc a).length := by
-        rw [← pow_add, Nat.sub_add_cancel hle]
-      rw [hpow, hcnt, Nat.mul_left_comm 2, Nat.mul_left_comm 3]
-      exact ⟨fun ha => Nat.mul_le_mul_left _ ((hmem a).1 ha),
-        fun ha => Nat.mul_le_mul_left _ ((hmem a).2 ha)⟩
-    · have hcnt := acceptCount_eq_two_pow_mul_of_time hV (hT_le a) hle
-      have hpow : 2 ^ r (enc a).length = 2 ^ (r (enc a).length - ℓ a) * 2 ^ ℓ a := by
-        rw [← pow_add, Nat.sub_add_cancel hle]
-      have hpos : 0 < 2 ^ (r (enc a).length - ℓ a) := Nat.two_pow_pos _
-      refine ⟨fun ha => ?_, fun hna => ?_⟩
-      · have h1 := (hmem a).1 ha
-        rw [hpow, hcnt, Nat.mul_left_comm 2, Nat.mul_left_comm 3] at h1
-        exact Nat.le_of_mul_le_mul_left h1 hpos
-      · have h1 := (hmem a).2 hna
-        rw [hpow, hcnt, Nat.mul_left_comm 3] at h1
-        exact Nat.le_of_mul_le_mul_left h1 hpos
+    · refine (acceptCount_gap_iff_of_take hle fun w => ?_).mpr (hmem a)
+      rcases le_or_gt w.length (r (enc a).length) with hw | hw
+      · rw [List.take_of_length_le hw]
+      · conv_lhs => rw [← List.take_append_drop (r (enc a).length) w]
+        exact hinv a _ (List.length_take_of_le hw.le) _
+    · exact (acceptCount_gap_iff_of_take hle fun w =>
+        (inputClocked_eq_take_of_le (t := fun n => c₁ * t n + c₂) hg a w (hT_le a)).symm).mp
+        (hmem a)
   exact ofSet_mem_PromiseBPTIME.mp (mem_PromiseBPTIME_of_verifier (Q := PromiseProblem.ofSet A)
     (unaryClock_enc ht (c₁ + c₂)) (verifier_computableInO hV) (C := 2)
     (fun a _ _ => by
@@ -655,7 +645,7 @@ theorem BPTIMERAND_subset_BPTIME {t r : ℕ → ℕ} (ht : TimeConstructible t) 
       omega)
     (fun a ha => (hraw a).1 ha)
     (fun a hna => by
-      have hnot := acceptCount_add_acceptCount_not V a (ℓ a)
+      have hnot := acceptCount_add_acceptCount_not g a (ℓ a)
       have hle := (hraw a).2 hna
       dsimp only [ℓ] at hnot hle
       omega))
@@ -668,38 +658,30 @@ theorem SigmaKTIMEGUESS_one_subset_NTIME {t g : ℕ → ℕ} (ht : TimeConstruct
     SigmaKTIMEGUESS 1 enc t g ⊆ NTIME enc (fun n => n + t n) := by
   intro A hA
   obtain ⟨V, ⟨c₁, c₂, s, hV⟩, hinv, hmem⟩ := mem_SigmaKTIMEGUESS_one_iff.mp hA
+  obtain ⟨V', hV', hVV'⟩ := decidableInTimeAndSpace_iff.mp hV
+  have hEq : V' = V := funext fun p => Bool.eq_iff_iff.mpr (hVV' p).symm
+  subst hEq
   let ℓ : α → ℕ := fun a => (c₁ + c₂) * 2 ^ Nat.size (t (enc a).length)
   have hT_le (a : α) : c₁ * t (enc a).length + c₂ ≤ ℓ a := affine_le_unaryClock c₁ c₂ _
-  have hset : A = {a | ∃ w : List Bool, w.length = ℓ a ∧ V (a, w) = true} := by
+  have hset : A = {a | ∃ w : List Bool, w.length = ℓ a ∧ V' (a, w) = true} := by
     ext a
     rw [hmem a]
     rcases le_total (g (enc a).length) (ℓ a) with hle | hle
     · refine ⟨fun ⟨w, hw, hVw⟩ => ?_, fun ⟨w, hw, hVw⟩ => ?_⟩
-      · refine ⟨w ++ List.replicate (ℓ a - g (enc a).length) false, ?_, ?_⟩
-        · simp only [List.length_append, hw, List.length_replicate]
-          omega
-        · rw [hinv a w hw, hVw]
+      · exact ⟨w ++ List.replicate (ℓ a - g (enc a).length) false,
+          by simp only [List.length_append, hw, List.length_replicate]; omega,
+          by rw [hinv a w hw, hVw]⟩
       · refine ⟨w.take (g (enc a).length),
           by simp only [List.length_take, hw, Nat.min_eq_left hle], ?_⟩
-        have htake : (w.take (g (enc a).length)).length = g (enc a).length := by
-          simp only [List.length_take, hw, Nat.min_eq_left hle]
-        rw [← hinv a _ htake (w.drop (g (enc a).length)), List.take_append_drop, hVw]
+        rw [← hinv a _ (List.length_take_of_le (hw ▸ hle)) (w.drop (g (enc a).length)),
+          List.take_append_drop, hVw]
     · refine ⟨fun ⟨w, hw, hVw⟩ => ?_, fun ⟨w, hw, hVw⟩ => ?_⟩
-      · refine ⟨w.take (ℓ a), by simp only [List.length_take, hw, Nat.min_eq_left hle], ?_⟩
-        have h1 := verifier_eq_take_of_time hV a w
-        have h2 := verifier_eq_take_of_time hV a (w.take (ℓ a))
-        rw [List.take_take, Nat.min_eq_left (hT_le a)] at h2
-        rw [h2, ← h1, hVw]
-      · let w' := w ++ List.replicate (g (enc a).length - ℓ a) false
-        have hw' : w'.length = g (enc a).length := by
-          simp only [w', List.length_append, hw, List.length_replicate]
-          omega
-        refine ⟨w', hw', ?_⟩
-        have h1 := verifier_eq_take_of_time hV a w'
-        have h2 := verifier_eq_take_of_time hV a w
-        have htake : w'.take (c₁ * t (enc a).length + c₂) = w.take (c₁ * t (enc a).length + c₂) :=
-          List.take_append_of_le_length (hw ▸ hT_le a)
-        rw [h1, htake, ← h2, hVw]
+      · exact ⟨w.take (ℓ a), by simp only [List.length_take, hw, Nat.min_eq_left hle],
+          (inputClocked_eq_take_of_le (t := fun n => c₁ * t n + c₂) hV' a w (hT_le a)).trans hVw⟩
+      · refine ⟨w ++ List.replicate (g (enc a).length - ℓ a) false,
+          by simp only [List.length_append, hw, List.length_replicate]; omega, ?_⟩
+        rw [← inputClocked_eq_take_of_le (t := fun n => c₁ * t n + c₂) hV' a
+          (w ++ List.replicate (g (enc a).length - ℓ a) false) (hw ▸ hT_le a), List.take_left, hVw]
   rw [hset]
   exact setOf_exists_mem_NTIME (unaryClock_enc ht (c₁ + c₂)) (verifier_computableInO hV)
     (C := 2) fun a _ _ => by

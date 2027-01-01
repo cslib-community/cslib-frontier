@@ -12,14 +12,18 @@ public import CslibFrontier.Computability.Complexity.AcceptCount
 public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
+public import CslibFrontier.Foundations.Data.BitString.List.Transpose
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
+import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.Classes.Space.Quantitative
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WilliamsSeparation
+import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
@@ -40,7 +44,7 @@ For a deterministic verifier `V` on encoded instance-witness pairs `(a, w)` cloc
 `O(t n)` in the **instance length** `n = |enc a|` (not the combined pair length
 `2 * n + 1 + |w|`):
 * `SigmaKTIMEGUESS k enc t g`: `k` alternating quantifiers (`Cslib.Complexity.Alternation`) over
-  `g n`-bit blocks passed to `V` via `Cslib.Complexity.interleaveBlocks` (round-robin bit
+  `g n`-bit blocks passed to `V` via `Cslib.BitString.transposeBits` (round-robin bit
   interleaving, the identity at `k = 1`, giving `NTIMEGUESS(t, g)`), where `V` is suffix-padding
   invariant past length `k * g n`.
 * `BPTIMERAND enc t r`: two-sided bounded error `≥ 2/3` over uniform `r n`-bit strings
@@ -62,7 +66,6 @@ growth assumption).
 
 ## Main definitions
 
-* `Cslib.Complexity.interleaveBlocks`: round-robin bit interleaving of `k` witness blocks.
 * `Cslib.Complexity.SigmaKTIMEGUESS`: `k`-alternation bounded-guess time `ΣₖTIMEGUESS(t, g)`.
 * `Cslib.Complexity.BPTIMERAND`: bounded-randomness two-sided-error time `BPTIMERAND(t, r)`.
 
@@ -99,44 +102,11 @@ open Turing.MultiTapeTM Filter
 
 /-! ### Bounded-guess alternating and bounded-randomness time classes -/
 
-/-- Round-robin bit interleaving of `k` concatenated witness blocks of length `L`: bit `j` of
-block `i` (index `i * L + j` in `w`) is placed at index `j * k + i`. For `k = 1` and
-`w.length = L`, this is the identity (`Cslib.Complexity.interleaveBlocks_one_eq`); padding every
-block by `d` bits corresponds to appending `k * d` bits to the interleaved string, preventing
-inter-block boundaries from leaking `L`. -/
-@[expose] def interleaveBlocks (k L : ℕ) (w : List Bool) : List Bool :=
-  (List.range L).flatMap fun j => (List.range k).map fun i => w.getD (i * L + j) false
-
-/-- `interleaveBlocks k L w` has exact length `k * L`. -/
-@[simp]
-theorem length_interleaveBlocks (k L : ℕ) (w : List Bool) :
-    (interleaveBlocks k L w).length = k * L := by
-  simp only [interleaveBlocks, List.length_flatMap, List.length_map, List.length_range,
-    List.map_const', List.sum_replicate, smul_eq_mul, Nat.mul_comm]
-
-/-- Interleaving zero blocks always yields the empty list. -/
-@[simp]
-theorem interleaveBlocks_zero (L : ℕ) (w : List Bool) : interleaveBlocks 0 L w = [] := by
-  simp [interleaveBlocks]
-
-/-- Interleaving a single block of length `L` is the identity. -/
-theorem interleaveBlocks_one_eq {L : ℕ} {w : List Bool} (hw : w.length = L) :
-    interleaveBlocks 1 L w = w := by
-  have hmap : interleaveBlocks 1 L w = (List.range L).map fun j => w.getD j false := by
-    simp only [interleaveBlocks, List.range_one, List.map_cons, List.map_nil, zero_mul, zero_add]
-    induction List.range L with
-    | nil => rfl
-    | cons j js ih => simp only [List.flatMap_cons, List.singleton_append, List.map_cons, ih]
-  rw [hmap]
-  refine List.ext_getElem
-    (by simp only [List.length_map, List.length_range, hw]) fun j hj₁ hj₂ => ?_
-  simp only [List.getElem_map, List.getElem_range]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj₂, Option.getD_some]
-
 /-- **Bounded-guess alternating time** `ΣₖTIMEGUESS(t, g)`: problems decided by a deterministic
 verifier `V` running in time `O(t |enc a|)` on encoded instance-witness pairs `(a, w)` under `k`
-alternating witness blocks of length `g |enc a|` supplied round-robin via `interleaveBlocks`
-(`NTIMEGUESS(t, g)` at `k = 1`, see `Cslib.Complexity.mem_SigmaKTIMEGUESS_one_iff`).
+alternating witness blocks of length `g |enc a|` supplied round-robin via
+`Cslib.BitString.transposeBits` (`NTIMEGUESS(t, g)` at `k = 1`, see
+`Cslib.Complexity.mem_SigmaKTIMEGUESS_one_iff`).
 
 `V` is required to be suffix-padding invariant past length `k * g |enc a|` so trailing blanks on
 the input tape cannot leak `g |enc a|` as unary-length advice, and bit interleaving ensures block
@@ -152,7 +122,7 @@ def SigmaKTIMEGUESS {α : Type} (k : ℕ) (enc : α ↪ List Bool) (t g : ℕ �
       V (a, w ++ u) = V (a, w)) ∧
     ∀ a, a ∈ A ↔
       Alternation true (List.replicate k (g (enc a).length))
-        fun w => V (a, interleaveBlocks k (g (enc a).length) w) = true}
+        fun w => V (a, Cslib.BitString.transposeBits k (g (enc a).length) w) = true}
 
 /-- **Bounded-randomness probabilistic time** `BPTIMERAND(t, r)`: problems decided by a
 deterministic verifier `V` running in time `O(t |enc a|)` on encoded pairs `(a, w)` with
@@ -185,7 +155,7 @@ theorem mem_SigmaKTIMEGUESS_iff {α : Type} {k : ℕ} {enc : α ↪ List Bool} {
           V (a, w ++ u) = V (a, w)) ∧
         ∀ a, a ∈ A ↔
           Alternation true (List.replicate k (g (enc a).length))
-            fun w => V (a, interleaveBlocks k (g (enc a).length) w) = true :=
+            fun w => V (a, Cslib.BitString.transposeBits k (g (enc a).length) w) = true :=
   Iff.rfl
 
 /-- `SigmaKTIMEGUESS 1 enc t g` is bounded-nondeterminism time `NTIMEGUESS(t, g)` with
@@ -203,7 +173,7 @@ theorem mem_SigmaKTIMEGUESS_one_iff {α : Type} {enc : α ↪ List Bool} {t g : 
   simp only [mem_SigmaKTIMEGUESS_iff, one_mul, List.replicate_one, alternation_singleton_true]
   refine exists_congr fun V => and_congr_right fun _ => and_congr_right fun _ =>
     forall_congr' fun a => iff_congr Iff.rfl (exists_congr fun w => and_congr_right fun hw => ?_)
-  rw [interleaveBlocks_one_eq hw]
+  rw [Cslib.BitString.transposeBits_one_left hw]
 
 /-- Unfold membership in `BPTIMERAND enc t r`. -/
 theorem mem_BPTIMERAND_iff {α : Type} {enc : α ↪ List Bool} {t r : ℕ → ℕ} {A : Set α} :
@@ -221,16 +191,24 @@ theorem mem_BPTIMERAND_iff {α : Type} {enc : α ↪ List Bool} {t r : ℕ → �
 
 /-! ### Padding invariance, interleaving alignment, and monotonicity -/
 
-private lemma interleaveBlocks_eq_append_of_agree {k L₁ L₂ : ℕ} (hle : L₁ ≤ L₂)
+private lemma eq_take_of_suffix_inv {α : Type} {V : α × List Bool → Bool} {a : α} {m : ℕ}
+    (hinv : ∀ w : List Bool, w.length = m → ∀ u : List Bool, V (a, w ++ u) = V (a, w))
+    (w : List Bool) : V (a, w) = V (a, w.take m) := by
+  rcases le_or_gt w.length m with hle | hlt
+  · rw [List.take_of_length_le hle]
+  · conv_lhs => rw [← List.take_append_drop m w]
+    exact hinv _ (List.length_take_of_le hlt.le) _
+
+private lemma transposeBits_eq_append_of_agree {k L₁ L₂ : ℕ} (hle : L₁ ≤ L₂)
     {w₁ w₂ : List Bool}
     (hagree : ∀ i < k, ∀ j < L₁, w₂.getD (i * L₂ + j) false = w₁.getD (i * L₁ + j) false) :
     ∃ tail : List Bool, tail.length = k * (L₂ - L₁) ∧
-      interleaveBlocks k L₂ w₂ = interleaveBlocks k L₁ w₁ ++ tail := by
+      Cslib.BitString.transposeBits k L₂ w₂ = Cslib.BitString.transposeBits k L₁ w₁ ++ tail := by
   refine ⟨((List.range (L₂ - L₁)).map (L₁ + ·)).flatMap fun j =>
       (List.range k).map fun i => w₂.getD (i * L₂ + j) false, ?_, ?_⟩
   · simp only [List.length_flatMap, List.map_map, Function.comp_def, List.length_map,
       List.length_range, List.map_const', List.sum_replicate, smul_eq_mul, Nat.mul_comm]
-  · unfold interleaveBlocks
+  · unfold Cslib.BitString.transposeBits
     have hrange : List.range L₂ = List.range L₁ ++ (List.range (L₂ - L₁)).map (L₁ + ·) := by
       rw [← List.range_add, Nat.add_sub_of_le hle]
     rw [hrange, List.flatMap_append]
@@ -238,82 +216,70 @@ private lemma interleaveBlocks_eq_append_of_agree {k L₁ L₂ : ℕ} (hle : L�
     refine List.flatMap_congr fun j hj => List.map_congr_left fun i hi => ?_
     exact hagree i (List.mem_range.mp hi) j (List.mem_range.mp hj)
 
-private lemma getD_append_block {r L₁ L₂ : ℕ} (hle : L₁ ≤ L₂)
-    {p₁ p₂ y x : List Bool} (hp₁ : p₁.length = r * L₁) (hp₂ : p₂.length = r * L₂)
-    (hagree : ∀ i < r, ∀ j < L₁, p₂.getD (i * L₂ + j) false = p₁.getD (i * L₁ + j) false)
-    (hblk : ∀ j < L₁, x.getD j false = y.getD j false) :
-    ∀ i < r + 1, ∀ j < L₁,
-      (p₂ ++ x).getD (i * L₂ + j) false = (p₁ ++ y).getD (i * L₁ + j) false := by
-  intro i hi j hj
-  rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hlt | rfl
-  · have h1 : i * L₁ + j < p₁.length := hp₁.symm ▸ by nlinarith
-    have h2 : i * L₂ + j < p₂.length := hp₂.symm ▸ by nlinarith
-    rw [List.getD_eq_getElem?_getD, List.getElem?_append_left h2,
-      List.getD_eq_getElem?_getD, List.getElem?_append_left h1]
-    simpa only [List.getD_eq_getElem?_getD] using hagree i hlt j hj
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (hp₂ ▸ Nat.le_add_right _ _), hp₂,
-      Nat.add_sub_cancel_left, List.getD_eq_getElem?_getD,
-      List.getElem?_append_right (hp₁ ▸ Nat.le_add_right _ _), hp₁, Nat.add_sub_cancel_left]
-    simpa only [List.getD_eq_getElem?_getD] using hblk j hj
+private lemma getD_takeBlocks_replicate {k L₁ L₂ : ℕ} (hle : L₁ ≤ L₂) {w : List Bool}
+    (hw : w.length = k * L₂) {i j : ℕ} (hi : i < k) (hj : j < L₁) :
+    (takeBlocks (List.replicate k (L₁, L₂)) w).getD (i * L₁ + j) false =
+      w.getD (i * L₂ + j) false := by
+  induction k generalizing i w with
+  | zero => omega
+  | succ k ih =>
+    have hL₁_le : L₁ ≤ w.length := hw.symm ▸ hle.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos k))
+    have htk : (w.take L₁).length = L₁ := List.length_take_of_le hL₁_le
+    rw [List.replicate_succ, takeBlocks]
+    cases i with
+    | zero =>
+      simp only [zero_mul, zero_add, List.getD_eq_getElem?_getD,
+        List.getElem?_append_left (htk.symm ▸ hj), List.getElem?_take_of_lt hj]
+    | succ i =>
+      rw [Nat.succ_mul, Nat.add_right_comm, List.getD_eq_getElem?_getD,
+        List.getElem?_append_right (by dsimp only; rw [htk]; exact Nat.le_add_left _ _)]
+      dsimp only
+      rw [htk, Nat.add_sub_cancel_right, ← List.getD_eq_getElem?_getD,
+        ih (by simp only [List.length_drop, hw, Nat.succ_mul]; omega)
+          (Nat.lt_of_succ_lt_succ hi)]
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_drop, Nat.succ_mul]
+      congr 2
+      omega
 
-private lemma alternation_interleaveBlocks_iff_of_suffix_inv {k L₁ L₂ : ℕ} (hle : L₁ ≤ L₂)
+private lemma alternation_transposeBits_iff_of_suffix_inv {k L₁ L₂ : ℕ} (hle : L₁ ≤ L₂)
     {P : List Bool → Prop}
     (hinv : ∀ u : List Bool, u.length = k * L₁ → ∀ v : List Bool, v.length = k * (L₂ - L₁) →
       (P (u ++ v) ↔ P u)) :
-    ∀ (m : ℕ) (pol : Bool) (r : ℕ), r + m = k →
-      ∀ (p₁ p₂ : List Bool), p₁.length = r * L₁ → p₂.length = r * L₂ →
-      (∀ i < r, ∀ j < L₁, p₂.getD (i * L₂ + j) false = p₁.getD (i * L₁ + j) false) →
-      (Alternation pol (List.replicate m L₂) (fun v => P (interleaveBlocks k L₂ (p₂ ++ v))) ↔
-        Alternation pol (List.replicate m L₁) (fun v => P (interleaveBlocks k L₁ (p₁ ++ v)))) := by
-  intro m
-  induction m with
-  | zero =>
-    intro pol r hr p₁ p₂ _ _ hagree
-    obtain rfl : r = k := by omega
-    simp only [List.replicate_zero, alternation_nil, List.append_nil]
-    obtain ⟨tail, htail, heq⟩ := interleaveBlocks_eq_append_of_agree hle hagree
-    exact heq ▸ hinv _ (length_interleaveBlocks r L₁ p₁) tail htail
-  | succ m ih =>
-    intro pol r hr p₁ p₂ hp₁ hp₂ hagree
-    have hstep (x y : List Bool) (hx : x.length = L₂) (hy : y.length = L₁)
-        (hxy : ∀ j < L₁, x.getD j false = y.getD j false) := by
-      simpa only [List.append_assoc] using ih (!pol) (r + 1) (by omega) (p₁ ++ y) (p₂ ++ x)
-        (by rw [List.length_append, hp₁, hy, Nat.succ_mul])
-        (by rw [List.length_append, hp₂, hx, Nat.succ_mul])
-        (getD_append_block hle hp₁ hp₂ hagree hxy)
-    have htake (x : List Bool) (hx : x.length = L₂) :
-        (x.take L₁).length = L₁ ∧ ∀ j < L₁, x.getD j false = (x.take L₁).getD j false :=
-      ⟨by simp only [List.length_take, hx, Nat.min_eq_left hle], fun j hj => by
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hj]⟩
-    have hpad (y : List Bool) (hy : y.length = L₁) :
-        (y ++ List.replicate (L₂ - L₁) false).length = L₂ ∧
-        ∀ j < L₁, (y ++ List.replicate (L₂ - L₁) false).getD j false = y.getD j false :=
-      ⟨by simp only [List.length_append, hy, List.length_replicate, Nat.add_sub_of_le hle],
-        fun j hj => by simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left (hy ▸ hj)]⟩
-    cases pol
-    · simp only [List.replicate_succ, alternation_false_cons]
-      refine ⟨fun hall y hy => (hstep _ y (hpad y hy).1 hy (hpad y hy).2).mp (hall _ (hpad y hy).1),
-        fun hall x hx => (hstep x _ hx (htake x hx).1 (htake x hx).2).mpr (hall _ (htake x hx).1)⟩
-    · simp only [List.replicate_succ, alternation_true_cons]
-      refine ⟨fun ⟨x, hx, h⟩ => ⟨_, (htake x hx).1,
-          (hstep x _ hx (htake x hx).1 (htake x hx).2).mp h⟩,
-        fun ⟨y, hy, h⟩ => ⟨_, (hpad y hy).1,
-          (hstep _ y (hpad y hy).1 hy (hpad y hy).2).mpr h⟩⟩
+    Alternation true (List.replicate k L₂)
+        (fun w => P (Cslib.BitString.transposeBits k L₂ w)) ↔
+      Alternation true (List.replicate k L₁)
+        (fun w => P (Cslib.BitString.transposeBits k L₁ w)) := by
+  have hcongr : Alternation true (List.replicate k L₂)
+      (fun w => P (Cslib.BitString.transposeBits k L₂ w)) ↔
+      Alternation true (List.replicate k L₂)
+        (fun w => P (Cslib.BitString.transposeBits k L₁
+          (takeBlocks (List.replicate k (L₁, L₂)) w))) := by
+    refine alternation_congr_of_length fun w hw => ?_
+    have hw' : w.length = k * L₂ := by simpa only [List.sum_replicate, smul_eq_mul] using hw
+    obtain ⟨tail, htail, heq⟩ := transposeBits_eq_append_of_agree hle
+      (fun i hi j hj => (getD_takeBlocks_replicate hle hw' hi hj).symm)
+    rw [heq]
+    exact hinv _ ((Cslib.BitString.length_transposeBits k L₁ _).trans (Nat.mul_comm _ _)) tail htail
+  have halt := alternation_takeBlocks (ls := List.replicate k (L₁, L₂))
+    (fun _ hl => by rw [List.mem_replicate.mp hl |>.2]; exact hle) (q := true)
+    (P := fun w => P (Cslib.BitString.transposeBits k L₁ w))
+  simp only [List.map_replicate] at halt
+  exact hcongr.trans halt
 
-/-- Suffix-padding invariance lifts `acceptCount` by `2 ^ (n - m)`. -/
-theorem acceptCount_eq_two_pow_mul_of_suffix_inv {α : Type} {V : α × List Bool → Bool}
-    {a : α} {m n : ℕ} (hle : m ≤ n)
-    (hinv : ∀ w : List Bool, w.length = m → ∀ u : List Bool, V (a, w ++ u) = V (a, w)) :
-    acceptCount V a n = 2 ^ (n - m) * acceptCount V a m := by
-  rw [acceptCount, acceptCount, ← Cslib.BitString.card_filter_take hle fun w => V (a, w) = true]
-  congr 1
-  ext w
-  have htake : ((List.ofFn w).take m).length = m := by
-    simp only [List.length_take, List.length_ofFn, Nat.min_eq_left hle]
-  have heq : V (a, List.ofFn w) = V (a, (List.ofFn w).take m) := by
-    conv_lhs => rw [← List.take_append_drop m (List.ofFn w)]
-    exact hinv _ htake _
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, heq]
+/-- If `V` on `(a, ·)` agrees with its `k`-bit prefix, then the `2/3`-`1/3` acceptance gap at
+length `K ≥ k` is equivalent to the gap at length `k`. -/
+theorem acceptCount_gap_iff_of_take {α : Type} {V : α × List Bool → Bool} {A : Set α} {a : α}
+    {k K : ℕ} (hk : k ≤ K) (hV : ∀ w, V (a, w) = V (a, w.take k)) :
+    ((a ∈ A → 2 * 2 ^ K ≤ 3 * acceptCount V a K) ∧
+      (a ∉ A → 3 * acceptCount V a K ≤ 2 ^ K)) ↔
+    ((a ∈ A → 2 * 2 ^ k ≤ 3 * acceptCount V a k) ∧
+      (a ∉ A → 3 * acceptCount V a k ≤ 2 ^ k)) := by
+  have hcnt := acceptCount_eq_two_pow_mul_of_take hk hV
+  have hpow : 2 ^ K = 2 ^ (K - k) * 2 ^ k := by rw [← pow_add, Nat.sub_add_cancel hk]
+  have hpos : 0 < 2 ^ (K - k) := Nat.two_pow_pos _
+  have hmul (x y : ℕ) : 2 ^ (K - k) * x ≤ 2 ^ (K - k) * y ↔ x ≤ y :=
+    ⟨fun h => Nat.le_of_mul_le_mul_left h hpos, Nat.mul_le_mul_left _⟩
+  rw [hpow, hcnt, Nat.mul_left_comm 2, Nat.mul_left_comm 3, hmul, hmul]
 
 /-- `SigmaKTIMEGUESS` is unconditionally monotone in the guess bound `g`. -/
 theorem SigmaKTIMEGUESS_mono_guess {α : Type} {k : ℕ} {enc : α ↪ List Bool} {t g₁ g₂ : ℕ → ℕ}
@@ -321,16 +287,12 @@ theorem SigmaKTIMEGUESS_mono_guess {α : Type} {k : ℕ} {enc : α ↪ List Bool
     SigmaKTIMEGUESS k enc t g₁ ⊆ SigmaKTIMEGUESS k enc t g₂ := by
   rintro A ⟨V, hV, hinv, hA⟩
   refine ⟨V, hV, fun a w hw u => ?_, fun a => ?_⟩
-  · have hle : k * g₁ (enc a).length ≤ k * g₂ (enc a).length := Nat.mul_le_mul_left k (hg _)
-    have htake : (w.take (k * g₁ (enc a).length)).length = k * g₁ (enc a).length := by
-      simp only [List.length_take, hw, Nat.min_eq_left hle]
-    conv_lhs => rw [← List.take_append_drop (k * g₁ (enc a).length) w, List.append_assoc]
-    rw [hinv a _ htake, ← hinv a _ htake (w.drop (k * g₁ (enc a).length)), List.take_append_drop]
+  · rw [eq_take_of_suffix_inv (hinv a) (w ++ u),
+      List.take_append_of_le_length (hw ▸ Nat.mul_le_mul_left k (hg _)),
+      ← eq_take_of_suffix_inv (hinv a) w]
   · rw [hA a]
-    simpa only [List.nil_append] using
-      (alternation_interleaveBlocks_iff_of_suffix_inv (P := fun w => V (a, w) = true)
-        (hg (enc a).length) (fun u hu v _ => by rw [hinv a u hu v]) k true 0 (zero_add k) [] []
-        (by simp) (by simp) (fun _ hi => absurd hi (Nat.not_lt_zero _))).symm
+    exact (alternation_transposeBits_iff_of_suffix_inv (P := fun w => V (a, w) = true)
+      (hg (enc a).length) (fun u hu v _ => by rw [hinv a u hu v])).symm
 
 /-- `BPTIMERAND` is unconditionally monotone in the randomness bound `r`. -/
 theorem BPTIMERAND_mono_rand {α : Type} {enc : α ↪ List Bool} {t r₁ r₂ : ℕ → ℕ}
@@ -338,18 +300,10 @@ theorem BPTIMERAND_mono_rand {α : Type} {enc : α ↪ List Bool} {t r₁ r₂ :
     BPTIMERAND enc t r₁ ⊆ BPTIMERAND enc t r₂ := by
   rintro A ⟨V, hV, hinv, hA⟩
   refine ⟨V, hV, fun a w hw u => ?_, fun a => ?_⟩
-  · have htake : (w.take (r₁ (enc a).length)).length = r₁ (enc a).length := by
-      simp only [List.length_take, hw, Nat.min_eq_left (hr _)]
-    conv_lhs => rw [← List.take_append_drop (r₁ (enc a).length) w, List.append_assoc]
-    rw [hinv a _ htake, ← hinv a _ htake (w.drop (r₁ (enc a).length)), List.take_append_drop]
-  · have hle := hr (enc a).length
-    have hcnt := acceptCount_eq_two_pow_mul_of_suffix_inv hle (hinv a)
-    have hpow : 2 ^ r₂ (enc a).length =
-        2 ^ (r₂ (enc a).length - r₁ (enc a).length) * 2 ^ r₁ (enc a).length := by
-      rw [← pow_add, Nat.sub_add_cancel hle]
-    rw [hpow, hcnt, Nat.mul_left_comm 2, Nat.mul_left_comm 3]
-    exact ⟨fun ha => Nat.mul_le_mul_left _ ((hA a).1 ha),
-      fun ha => Nat.mul_le_mul_left _ ((hA a).2 ha)⟩
+  · rw [eq_take_of_suffix_inv (hinv a) (w ++ u),
+      List.take_append_of_le_length (hw ▸ hr _), ← eq_take_of_suffix_inv (hinv a) w]
+  · exact (acceptCount_gap_iff_of_take (hr (enc a).length)
+      (eq_take_of_suffix_inv (hinv a))).mpr (hA a)
 
 /-! ### Bit-string enumeration and space-simulation helpers -/
 
@@ -475,9 +429,9 @@ private theorem sqrt_max_pairLen_le (k n tn gn : ℕ) :
         (Nat.le_add_right gn (Nat.sqrt (u * (Nat.log2 u + 1))))
       omega
 
-/-- One round of `interleaveBlocks`: for fixed `k`, extract bit `j` from each of the `k` blocks of
-length `L` in `w` within space linear in the encoded input. -/
-private theorem interleaveRow_inSpace (k : ℕ) :
+/-- One round of `Cslib.BitString.transposeBits`: for fixed `k`, extract bit `j` from each of the
+`k` blocks of length `L` in `w` within space linear in the encoded input. -/
+private theorem transposeBitsRow_inSpace (k : ℕ) :
     ComputableInSpaceWithOutput
       (fun q : (List Bool × ℕ) × ℕ =>
         (List.range k).map fun i => q.1.1.getD (i * q.1.2 + q.2) false)
@@ -504,15 +458,15 @@ private theorem interleaveRow_inSpace (k : ℕ) :
       fun q => (encProd (encProd encBits encNat) encNat q).length).of_enc_eq fun q => by
         simp only [List.range_succ, List.map_append, List.map_singleton]
 
-/-- Compute `interleaveBlocks k L w` in space `O(|w| + (k + 1) * L)`. -/
-theorem interleaveBlocks_inSpace (k : ℕ) :
-    ComputableInSpaceWithOutput (fun q : List Bool × ℕ => interleaveBlocks k q.2 q.1)
+/-- Compute `Cslib.BitString.transposeBits k L w` in space `O(|w| + (k + 1) * L)`. -/
+theorem transposeBits_inSpace (k : ℕ) :
+    ComputableInSpaceWithOutput (fun q : List Bool × ℕ => Cslib.BitString.transposeBits k q.2 q.1)
       (encProd encBits encNat) encBits fun q => q.1.length + (k + 1) * q.2 := by
   let encSt := encProd (encProd encBits encNat) (encProd encNat encBits)
   let step : (List Bool × ℕ) × (ℕ × List Bool) → (List Bool × ℕ) × (ℕ × List Bool) :=
     fun s => (s.1, (s.2.1 + 1,
       s.2.2 ++ (List.range k).map fun i => s.1.1.getD (i * s.1.2 + s.2.1) false))
-  have _ := ComputableInSpaceWithOutput.budget_comp_linear (interleaveRow_inSpace k)
+  have _ := ComputableInSpaceWithOutput.budget_comp_linear (transposeBitsRow_inSpace k)
     (by space : ComputableInSpaceWithOutput
       (fun s : (List Bool × ℕ) × (ℕ × List Bool) => (s.1, s.2.1))
       encSt (encProd (encProd encBits encNat) encNat) fun s => (encSt s).length)
@@ -600,7 +554,7 @@ private theorem guardedVerifier_inSpace {α : Type} (enc : α ↪ List Bool) (k 
         (fun p => c₁ * t (enc p.1).length + c₂)
         (fun p => s (encProd enc encBits p).length)) :
     ComputableInSpaceWithOutput
-      (fun p : List Bool × α => V (p.2, interleaveBlocks k (g (enc p.2).length) p.1))
+      (fun p : List Bool × α => V (p.2, Cslib.BitString.transposeBits k (g (enc p.2).length) p.1))
       (encProd encBits enc) encBool
       fun p => (encBits p.1).length + collapseBudget t g (enc p.2).length := by
   let B (p : List Bool × α) : ℕ := (encBits p.1).length + collapseBudget t g (enc p.2).length
@@ -615,17 +569,18 @@ private theorem guardedVerifier_inSpace {α : Type} (enc : α ↪ List Bool) (k 
       (fun p : List Bool × α => (p.1, g (enc p.2).length))
       (encProd encBits enc) (encProd encBits encNat) B := by space
   have hint : ComputableInSpaceWithOutput
-      (fun p : List Bool × α => interleaveBlocks k (g (enc p.2).length) p.1)
+      (fun p : List Bool × α => Cslib.BitString.transposeBits k (g (enc p.2).length) p.1)
       (encProd encBits enc) encBits B :=
     ComputableInSpaceWithOutput.budget_comp
-      (g := fun q : List Bool × ℕ => interleaveBlocks k q.2 q.1) (interleaveBlocks_inSpace k)
+      (g := fun q : List Bool × ℕ => Cslib.BitString.transposeBits k q.2 q.1)
+      (transposeBits_inSpace k)
       hpair ⟨k + 2, fun p => by
         dsimp only [B, collapseBudget, encBits_apply]
         nlinarith⟩
   exact (ComputableInSpaceWithOutput.budget_let (S := fun a => collapseBudget t g (enc a).length)
     hint (guardedPlainVerifier_inSpace enc k hg hV) hctx
     (.of_le fun _ => Nat.le_add_left _ _)).of_enc_eq
-    fun p => by simp only [length_interleaveBlocks, ↓reduceIte]
+    fun p => by simp only [Cslib.BitString.length_transposeBits, Nat.mul_comm, ↓reduceIte]
 
 /-- Executable `j`-block width-`L` alternating quantifier evaluation from prefix `pre`. -/
 private def evalAlt (pol : Bool) : ℕ → (List Bool → Bool) → ℕ → List Bool → Bool
@@ -729,7 +684,8 @@ theorem SigmaKTIMEGUESS_subset_DSPACE {α : Type} (enc : α ↪ List Bool) (k : 
         g n + Nat.sqrt (max n (t n) * (Nat.log2 (max n (t n)) + 1))) := by
   rintro A ⟨V, hV, _, hA⟩
   let S (a : α) : ℕ := collapseBudget t g (enc a).length
-  let F (p : List Bool × α) : Bool := V (p.2, interleaveBlocks k (g (enc p.2).length) p.1)
+  let F (p : List Bool × α) : Bool :=
+    V (p.2, Cslib.BitString.transposeBits k (g (enc p.2).length) p.1)
   have heval := evalAlt_inSpace enc hg (S := S) (fun _ => by dsimp only [S, collapseBudget]; omega)
     (guardedVerifier_inSpace enc k hg hV) k true
   have hdec : ComputableInSpaceWithOutput
@@ -817,47 +773,17 @@ theorem BPTIMERAND_subset_DSPACE {α : Type} (enc : α ↪ List Bool)
 /-! ### Prefix-locality bounds and unconditional linear-time collapses -/
 
 /-- A verifier halting in `c₁ * t |enc a| + c₂` steps on `delimit (enc a) ++ w` depends only on
-the first `c₁ * t |enc a| + c₂` bits of `w`. -/
-theorem verifier_eq_take_of_time {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
+any prefix of `w` of length `m ≥ c₁ * t |enc a| + c₂`. -/
+private theorem verifier_eq_take_of_time {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
     {V : α × List Bool → Bool} {c₁ c₂ : ℕ} {s : ℕ → ℕ}
     (hV : DecidableInTimeAndSpace {p : α × List Bool | V p = true}
       (encProd enc encBits) (fun p => c₁ * t (enc p.1).length + c₂)
       (fun p => s (encProd enc encBits p).length))
-    (a : α) (w : List Bool) :
-    V (a, w) = V (a, w.take (c₁ * t (enc a).length + c₂)) := by
-  obtain ⟨k_m, Q, _, M, hM⟩ := hV
-  set T := c₁ * t (enc a).length + c₂
-  have h1 := (hM (a, w)).runFrom_of_le le_rfl
-  have h2 := (hM (a, w.take T)).runFrom_of_le le_rfl
-  have hsplit : encProd enc encBits (a, w) =
-      encProd enc encBits (a, w.take T) ++ w.drop T := by
-    simp only [encProd_apply, encBits_apply, List.append_assoc, List.take_append_drop]
-  rcases le_or_gt w.length T with hle | hlt
-  · rw [List.take_of_length_le hle]
-  · have hlen : T ≤ (encProd enc encBits (a, w.take T)).length := by
-      enc_len [List.length_take, Nat.min_eq_left hlt.le]
-    have hmatch := Turing.MultiTapeTM.matches_runFrom_append M
-      (encProd enc encBits (a, w.take T)) (w.drop T) hlen
-    rw [← hsplit] at hmatch
-    have hind := List.singleton_injective (h2.2.symm.trans (hmatch.output.trans h1.2))
-    cases hVw : V (a, w) <;> cases hVt : V (a, w.take T) <;>
-      simp [indicator, hVw, hVt] at hind ⊢
-
-/-- Time-prefix locality lifts `acceptCount` from any `L ≥ c₁ * t |enc a| + c₂` up to `m ≥ L`. -/
-theorem acceptCount_eq_two_pow_mul_of_time {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
-    {V : α × List Bool → Bool} {c₁ c₂ : ℕ} {s : ℕ → ℕ}
-    (hV : DecidableInTimeAndSpace {p : α × List Bool | V p = true}
-      (encProd enc encBits) (fun p => c₁ * t (enc p.1).length + c₂)
-      (fun p => s (encProd enc encBits p).length))
-    {a : α} {L m : ℕ} (hT : c₁ * t (enc a).length + c₂ ≤ L) (hle : L ≤ m) :
-    acceptCount V a m = 2 ^ (m - L) * acceptCount V a L := by
-  rw [acceptCount, acceptCount, ← Cslib.BitString.card_filter_take hle fun w => V (a, w) = true]
-  congr 1
-  ext w
-  have h1 := verifier_eq_take_of_time hV a (List.ofFn w)
-  have h2 := verifier_eq_take_of_time hV a ((List.ofFn w).take L)
-  rw [List.take_take, Nat.min_eq_left hT] at h2
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, h1.trans h2.symm]
+    (a : α) (w : List Bool) {m : ℕ} (hm : c₁ * t (enc a).length + c₂ ≤ m) :
+    V (a, w) = V (a, w.take m) := by
+  obtain ⟨g, hg, hgV⟩ := decidableInTimeAndSpace_iff.mp hV
+  have hEq : g = V := funext fun p => Bool.eq_iff_iff.mpr (hgV p).symm
+  exact (hEq ▸ inputClocked_eq_take_of_le (t := fun n => c₁ * t n + c₂) hg a w hm).symm
 
 /-- **Unconditional linear-time collapse for `SigmaKTIMEGUESS k`:** combining suffix-padding
 invariance and time-prefix locality, every `SigmaKTIMEGUESS k encBits id g` language lies in
@@ -870,33 +796,24 @@ theorem SigmaKTIMEGUESS_id_subset_DSPACE_id (k : ℕ) (g : ℕ → ℕ) :
     (spaceConstructible_id.const_mul c₁).add (spaceConstructible_const c₂)
   have hA_eq (x : List Bool) :
       x ∈ A ↔ Alternation true (List.replicate k (g' x.length))
-        fun w => V (x, interleaveBlocks k (g' x.length) w) = true := by
+        fun w => V (x, Cslib.BitString.transposeBits k (g' x.length) w) = true := by
     rw [hmem x]
     simp only [encBits_apply]
     rcases le_total (g x.length) (g' x.length) with hle | hle
-    · simpa only [List.nil_append] using
-        (alternation_interleaveBlocks_iff_of_suffix_inv (P := fun w => V (x, w) = true) hle
-          (fun u hu v _ => by rw [hinv x u hu v]) k true 0 (zero_add k) [] []
-          (by simp) (by simp) (fun _ hi => absurd hi (Nat.not_lt_zero _))).symm
+    · exact (alternation_transposeBits_iff_of_suffix_inv (P := fun w => V (x, w) = true) hle
+        (fun u hu v _ => by rw [hinv x u hu v])).symm
     · cases k with
       | zero =>
-        simp only [List.replicate_zero, alternation_nil, interleaveBlocks_zero]
+        simp only [List.replicate_zero, alternation_nil, Cslib.BitString.transposeBits_zero_left]
       | succ k' =>
         have htake_inv (u : List Bool) (hu : u.length = (k' + 1) * g' x.length) (v : List Bool)
             (_ : v.length = (k' + 1) * (g x.length - g' x.length)) :
             V (x, u ++ v) = true ↔ V (x, u) = true := by
-          have hT : g' x.length ≤ u.length := by
-            rw [hu]
-            exact Nat.le_mul_of_pos_left _ (Nat.succ_pos k')
-          have h1 := verifier_eq_take_of_time hV x (u ++ v)
-          have h2 := verifier_eq_take_of_time hV x u
-          simp only [id_eq, encBits_apply] at h1 h2
-          rw [List.take_append_of_le_length hT] at h1
-          rw [h1, ← h2]
-        simpa only [List.nil_append] using
-          alternation_interleaveBlocks_iff_of_suffix_inv (P := fun w => V (x, w) = true) hle
-            htake_inv (k' + 1) true 0 (zero_add _) [] [] (by simp) (by simp)
-            (fun _ hi => absurd hi (Nat.not_lt_zero _))
+          have hT : c₁ * id (encBits x).length + c₂ ≤ u.length :=
+            hu ▸ Nat.le_mul_of_pos_left _ (Nat.succ_pos k')
+          rw [verifier_eq_take_of_time hV x (u ++ v) hT, List.take_left]
+        exact alternation_transposeBits_iff_of_suffix_inv (P := fun w => V (x, w) = true) hle
+          htake_inv
   have hA_mem : A ∈ SigmaKTIMEGUESS k encBits id g' := by
     refine ⟨V, ⟨c₁, c₂, s, hV⟩, fun x w hw u => ?_, hA_eq⟩
     cases k with
@@ -905,14 +822,9 @@ theorem SigmaKTIMEGUESS_id_subset_DSPACE_id (k : ℕ) (g : ℕ → ℕ) :
       subst hw0
       exact hinv x [] (by simp) u
     | succ k' =>
-      have hT : c₁ * x.length + c₂ ≤ w.length := by
-        rw [hw]
-        exact Nat.le_mul_of_pos_left _ (Nat.succ_pos k')
-      have h1 := verifier_eq_take_of_time hV x (w ++ u)
-      have h2 := verifier_eq_take_of_time hV x w
-      simp only [id_eq, encBits_apply] at h1 h2
-      rw [List.take_append_of_le_length hT] at h1
-      exact h1.trans h2.symm
+      have hT : c₁ * id (encBits x).length + c₂ ≤ w.length :=
+        hw ▸ Nat.le_mul_of_pos_left _ (Nat.succ_pos k')
+      rw [verifier_eq_take_of_time hV x (w ++ u) hT, List.take_left]
   refine DSPACE_mono_of_le_mul_add (C := c₁ + c₂ + 2) (fun n => ?_)
     (SigmaKTIMEGUESS_subset_DSPACE encBits k hg'_sc hA_mem)
   have hsqrt := sqrt_mul_log2_succ_le n
@@ -930,30 +842,11 @@ theorem BPTIMERAND_id_subset_DSPACE_id (r : ℕ → ℕ) :
     (spaceConstructible_id.const_mul c₁).add (spaceConstructible_const c₂)
   have hA_mem : A ∈ BPTIMERAND encBits id r' := by
     refine ⟨V, ⟨c₁, c₂, s, hV⟩, fun x w hw u => ?_, fun x => ?_⟩
-    · have h1 := verifier_eq_take_of_time hV x (w ++ u)
-      have h2 := verifier_eq_take_of_time hV x w
-      have hT : c₁ * x.length + c₂ ≤ w.length := by simpa [r'] using hw.ge
-      simp only [id_eq, encBits_apply] at h1 h2
-      rw [List.take_append_of_le_length hT] at h1
-      exact h1.trans h2.symm
+    · rw [verifier_eq_take_of_time hV x (w ++ u) (by simpa [r'] using hw.ge), List.take_left]
     · rcases le_total (r x.length) (r' x.length) with hle | hle
-      · have hcnt := acceptCount_eq_two_pow_mul_of_suffix_inv hle (hinv x)
-        have hpow : 2 ^ r' x.length = 2 ^ (r' x.length - r x.length) * 2 ^ r x.length := by
-          rw [← pow_add, Nat.sub_add_cancel hle]
-        rw [encBits_apply, hpow, hcnt, Nat.mul_left_comm 2, Nat.mul_left_comm 3]
-        exact ⟨fun ha => Nat.mul_le_mul_left _ ((hmem x).1 ha),
-          fun ha => Nat.mul_le_mul_left _ ((hmem x).2 ha)⟩
-      · have hcnt := acceptCount_eq_two_pow_mul_of_time hV (a := x) (by simp [r']) hle
-        have hpow : 2 ^ r x.length = 2 ^ (r x.length - r' x.length) * 2 ^ r' x.length := by
-          rw [← pow_add, Nat.sub_add_cancel hle]
-        have hpos : 0 < 2 ^ (r x.length - r' x.length) := Nat.two_pow_pos _
-        refine ⟨fun ha => ?_, fun hna => ?_⟩
-        · have h1 := (hmem x).1 ha
-          rw [encBits_apply, hpow, hcnt, Nat.mul_left_comm 2, Nat.mul_left_comm 3] at h1
-          exact Nat.le_of_mul_le_mul_left h1 hpos
-        · have h1 := (hmem x).2 hna
-          rw [encBits_apply, hpow, hcnt, Nat.mul_left_comm 3] at h1
-          exact Nat.le_of_mul_le_mul_left h1 hpos
+      · exact (acceptCount_gap_iff_of_take hle (eq_take_of_suffix_inv (hinv x))).mpr (hmem x)
+      · exact (acceptCount_gap_iff_of_take hle
+          (fun w => verifier_eq_take_of_time hV x w (by simp [r']))).mp (hmem x)
   refine DSPACE_mono_of_le_mul_add (C := c₁ + c₂ + 2) (fun n => ?_)
     (BPTIMERAND_subset_DSPACE encBits hr'_sc hA_mem)
   have hsqrt := sqrt_mul_log2_succ_le n

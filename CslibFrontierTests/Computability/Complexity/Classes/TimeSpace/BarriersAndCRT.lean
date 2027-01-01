@@ -480,12 +480,13 @@ example :
     rcases List.length_eq_one_iff.mp hw₁ with ⟨b₁, rfl⟩
     have hfalse := hall [false] rfl
     cases b₁ <;>
-      simp [parityTwoBitVerifier, parityPrefixVerifier, interleaveBlocks, hx,
+      simp [parityTwoBitVerifier, parityPrefixVerifier, Cslib.BitString.transposeBits, hx,
         List.range_succ] at hfalse
   · refine iff_of_true (by simp [parityLang, hx]) ⟨[true], rfl, fun w₂ hw₂ => ?_⟩
     rcases List.length_eq_one_iff.mp hw₂ with ⟨b₂, rfl⟩
     cases b₂ <;>
-      simp [parityTwoBitVerifier, parityPrefixVerifier, interleaveBlocks, hx, List.range_succ]
+      simp [parityTwoBitVerifier, parityPrefixVerifier, Cslib.BitString.transposeBits, hx,
+        List.range_succ]
 
 /-- Non-vacuity of `BPTIMERAND`: odd-parity bitstrings lie in `BPTIMERAND encBits id (fun _ => 2)`
 via `parityTwoBitVerifier` with genuine two-sided error (`3/4` acceptance on odd-parity inputs and
@@ -544,17 +545,17 @@ example :
 /-- Negative / anti-advice-leak witness: for **arbitrary** (including uncomputable `≤ 1`) bounds
 `r, g : ℕ → ℕ`, the undecidable `selfHaltingProblem` cannot enter `BPTIMERAND encBits id r` or
 `SigmaKTIMEGUESS k encBits id g`; the exact-length verifier `fun p => decide (p.2.length = 1)`
-fails suffix-padding invariance at `w = []`; and `interleaveBlocks 2 2` keeps bit `0` in block `0`
-and bit `1` in block `1`. -/
+fails suffix-padding invariance at `w = []`; and `Cslib.BitString.transposeBits 2 2` keeps bit `0`
+in block `0` and bit `1` in block `1`. -/
 example (k : ℕ) (r g : ℕ → ℕ) :
     Turing.MultiTapeTM.selfHaltingProblem ∉ BPTIMERAND encBits id r ∧
       Turing.MultiTapeTM.selfHaltingProblem ∉ SigmaKTIMEGUESS k encBits id g ∧
       decide (([] ++ [false]).length = 1) ≠ decide (([] : List Bool).length = 1) ∧
-      interleaveBlocks 2 2 [true, false, false, true] = [true, false, false, true] ∧
-      interleaveBlocks 2 2 [true, true, false, false] = [true, false, true, false] ∧
-      ComputableInSpaceWithOutput (fun q : List Bool × ℕ => interleaveBlocks 2 q.2 q.1)
+      Cslib.BitString.transposeBits 2 2 [true, false, false, true] = [true, false, false, true] ∧
+      Cslib.BitString.transposeBits 2 2 [true, true, false, false] = [true, false, true, false] ∧
+      ComputableInSpaceWithOutput (fun q : List Bool × ℕ => Cslib.BitString.transposeBits 2 q.2 q.1)
         (encProd encBits encNat) encBits (fun q => q.1.length + 3 * q.2) := by
-  refine ⟨fun h => ?_, fun h => ?_, by decide, by decide, by decide, interleaveBlocks_inSpace 2⟩
+  refine ⟨fun h => ?_, fun h => ?_, by decide, by decide, by decide, transposeBits_inSpace 2⟩
   · obtain ⟨_, _, _, hdec⟩ := BPTIMERAND_id_subset_DSPACE_id r h
     exact Turing.MultiTapeTM.not_isDecidable_selfHaltingProblem ⟨_, _, hdec⟩
   · obtain ⟨_, _, _, hdec⟩ := SigmaKTIMEGUESS_id_subset_DSPACE_id k g h
