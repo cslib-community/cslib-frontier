@@ -502,7 +502,7 @@ tag := "quantum-grover-limit"
 
 Can a quantum search keep improving from square-root time to constant time?
 
-**Answer.** Not in the black-box model used here. If exactly one of `N`
+*Answer.* Not in the black-box model used here. If exactly one of `N`
 positions is marked, Grover's algorithm finds it with `O(√N)` queries. The
 BBBV hybrid argument proves that every algorithm which succeeds uniformly on
 all `N` possible marked positions needs `Ω(√N)` queries. The two results
@@ -536,7 +536,7 @@ Therefore a zero-query algorithm cannot meet the uniform success hypothesis.
 
 This comparison charges only calls to the oracle. The isometries between calls
 are free, and {name}`grover` is a noncomputable mathematical construction.
-So this is a tight theorem about **query complexity**, not by itself a
+So this is a tight theorem about *query complexity*, not by itself a
 uniform-circuit or wall-clock implementation theorem. It also does not rule out
 faster algorithms for inputs with additional structure or a different promise.
 
