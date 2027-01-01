@@ -42,7 +42,7 @@ theorem exists_between_of_pairwise_mixed {α β K : Type*} [Field K] [LinearOrde
     ∃ x, (∀ l ∈ L, if lowerStrict l then lo l < x else lo l ≤ x) ∧
       ∀ u ∈ U, if upperStrict u then x < hi u else x ≤ hi u := by
   have of_lt {s : Bool} {a b : K} (h : a < b) : if s then a < b else a ≤ b := by
-    cases s <;> simp only [if_false, if_true, h, h.le]
+    cases s <;> simp [h, h.le]
   by_cases hL : L.Nonempty
   · obtain ⟨l₀, hl₀L, hl₀_max⟩ := Finset.exists_max_image L lo hL
     by_cases hU : U.Nonempty
@@ -55,18 +55,19 @@ theorem exists_between_of_pairwise_mixed {α β K : Type*} [Field K] [LinearOrde
       · have hle : lo l₀ ≤ hi u₀ := by
           have hp := hpair l₀ hl₀L u₀ hu₀U
           cases hs : lowerStrict l₀ || upperStrict u₀
-          · simpa only [hs, if_false] using hp
-          · exact (by simpa only [hs, if_true] using hp).le
+          · simpa [hs] using hp
+          · have hp' : lo l₀ < hi u₀ := by simpa [hs] using hp
+            exact hp'.le
         have heq : lo l₀ = hi u₀ := le_antisymm hle (not_lt.mp hlt)
         refine ⟨lo l₀, fun l hl => ?_, fun u hu => ?_⟩
         · cases hls : lowerStrict l
-          · simpa only [hls, if_false] using hl₀_max l hl
+          · simpa [hls] using hl₀_max l hl
           · have hp := hpair l hl u₀ hu₀U
-            simpa only [hls, Bool.true_or, if_true, heq] using hp
+            simpa [hls, heq] using hp
         · cases hus : upperStrict u
-          · simpa only [hus, if_false] using heq.le.trans (hu₀_min u hu)
+          · simpa [hus] using heq.le.trans (hu₀_min u hu)
           · have hp := hpair l₀ hl₀L u hu
-            simpa only [hus, Bool.or_true, if_true] using hp
+            simpa [hus] using hp
     · rw [Finset.not_nonempty_iff_eq_empty] at hU
       refine ⟨lo l₀ + 1, fun l hl => of_lt (by linarith [hl₀_max l hl]),
         fun u hu => (Finset.notMem_empty u (hU ▸ hu)).elim⟩

@@ -124,16 +124,16 @@ omit [DecidableEq ι] [Fintype ι] in
 private theorem exists_between_of_le {α β : Type*} [Finite α] [Finite β] (f : α → K) (g : β → K)
     (h : ∀ a b, f a ≤ g b) : ∃ t, (∀ a, f a ≤ t) ∧ ∀ b, t ≤ g b := by
   classical
-  letI := Fintype.ofFinite α
-  letI := Fintype.ofFinite β
+  let _ := Fintype.ofFinite α
+  let _ := Fintype.ofFinite β
   obtain ⟨t, hlo, hhi⟩ :=
     Cslib.ForMathlib.Finset.exists_between_of_pairwise_mixed
       (Finset.univ : Finset α) (Finset.univ : Finset β) f g (fun _ => false) (fun _ => false)
       (by
         intro a _ b _
-        simpa only [Bool.false_or, if_false] using h a b)
-  exact ⟨t, fun a => by simpa only [if_false] using hlo a (Finset.mem_univ _),
-    fun b => by simpa only [if_false] using hhi b (Finset.mem_univ _)⟩
+        simpa using h a b)
+  exact ⟨t, fun a => by simpa using hlo a (Finset.mem_univ _),
+    fun b => by simpa using hhi b (Finset.mem_univ _)⟩
 
 /-- **One step of Fourier–Motzkin elimination**: the system `t • a + v ≤ b` is solvable in `t`
 exactly when the combined system without `t` holds. -/
