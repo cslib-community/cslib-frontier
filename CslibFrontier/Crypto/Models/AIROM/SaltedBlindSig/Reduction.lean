@@ -28,7 +28,7 @@ inversions.
 
 * `Cslib.Crypto.AIROM.SaltedBlindSig.bfrom_blindSig_le`: the explicit inverter makes at most
   `(q + 1) * T + q` oracle queries, and every forger succeeds with probability at most
-  `P / |Salt| + Pr[ctiExp f (blindSigCoins O) (blindSigInverter q B)]`.
+  `P / |Salt| + Pr[blindSigCtiGame f q O B]`.
 * `Cslib.Crypto.AIROM.SaltedBlindSig.bfrom_blindSig_le_of_cti_le`: the same bound with an assumed
   upper bound `eps` on the chosen-target one-more inversion experiment.
 -/
@@ -203,7 +203,8 @@ private theorem succProbability_bfromGame_blindSig_le {P q : ℕ} (f : PK → G 
 `f : PK -> MulEquiv G G`, and every adaptive one-more forger `B` making at most `T` random-oracle
 queries per round and at most `q` blinded signer queries, the explicit trapdoor-free inverter
 `blindSigInverter q B` makes at most `(q + 1) * T + q` chosen-target oracle queries, and `B` wins
-with probability at most `P / |Salt| + Pr[ctiExp f (blindSigCoins O) (blindSigInverter q B)]`.
+with probability at most `P / |Salt| + Pr[blindSigCtiGame f q O B]` (where `blindSigCtiGame` runs
+`ctiExp` with coins `blindSigCoins O` and `blindSigInverter q B`).
 Valid for all `P`, `q`, `T`, and `|Salt|`. -/
 public theorem bfrom_blindSig_le {P q T : ℕ} (f : PK → G ≃* G)
     (O : BitFixingOracle (Salt × M) G P)
@@ -213,8 +214,7 @@ public theorem bfrom_blindSig_le {P q T : ℕ} (f : PK → G ≃* G)
     (∀ k pk, (blindSigInverter q B k pk).IsQueryBounded ((q + 1) * T + q)) ∧
       (Game.succProbability (bfromGame O (blindSigExp f q) B) : ℝ) ≤
         (P : ℝ) / (Fintype.card Salt : ℝ) +
-          (Game.succProbability
-            (ctiExp (fun pk => (f pk).toEquiv) (blindSigCoins O) (blindSigInverter q B)) : ℝ) :=
+          (Game.succProbability (blindSigCtiGame f q O B) : ℝ) :=
   ⟨isQueryBounded_blindSigInverter hB, succProbability_bfromGame_blindSig_le f O B⟩
 
 /-- `bfrom_blindSig_le` with an assumed bound `eps` on the chosen-target one-more inversion

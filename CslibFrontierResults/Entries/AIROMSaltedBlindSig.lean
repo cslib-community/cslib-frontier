@@ -80,8 +80,9 @@ register_result "airom-salted-blind-sig-bfrom-reduction" where
     forward map. The explicit trapdoor-free inverter blindSigInverter (coins: a uniform salt and \
     an off-slice table drawn from O.toPMF) answers salt-a random-oracle queries with target \
     queries and blinded queries with inversion queries, makes at most (q + 1) * T + q oracle \
-    queries, and yields P / |Salt| + Pr[ctiExp] (bfrom_blindSig_le), valid for all P, q, T, and \
-    |Salt|."
+    queries, and yields P / |Salt| + Pr[blindSigCtiGame] (bfrom_blindSig_le), where \
+    blindSigCtiGame is ctiExp run with blindSigCoins O and blindSigInverter q B, valid for all \
+    P, q, T, and |Salt|."
 
 register_result "airom-salted-blind-sig-airom-bounds" where
   title := "AI-ROM reduction steps for salted FDH blind signatures"

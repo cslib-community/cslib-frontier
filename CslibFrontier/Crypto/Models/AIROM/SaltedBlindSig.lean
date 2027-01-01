@@ -24,7 +24,7 @@ unblinding `sigma = s' * r^(-1)`):
 * `CslibFrontier.Crypto.Models.AIROM.SaltedBlindSig.Defs`: scheme, exact correctness
   (`blindSigVerify_unblind_sign`), the one-more unforgeability experiment and `AI-ROM` game, the
   chosen-target one-more inversion experiment `ctiExp`, and the explicit trapdoor-free reduction
-  inverter `blindSigInverter` with its query bound.
+  inverter `blindSigInverter`, its query bound, and the induced game `blindSigCtiGame`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedBlindSig.Blindness`: perfect information-theoretic
   blindness against malicious stateful signers (`blindSigView_eq_uniform`,
   `advantage_blindnessExp_eq_zero`).

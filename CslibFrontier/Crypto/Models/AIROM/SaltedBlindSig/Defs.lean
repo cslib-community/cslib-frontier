@@ -35,7 +35,8 @@ blinding factor `r`, sends `y = f pk r * H (a, m)`, receives `s' = (f pk).symm y
   inversion experiment over a keyed permutation family `f : PK -> Equiv X X` with labelled uniform
   targets `t : L -> X`; the winning check uses only the forward map.
 * `Cslib.Crypto.AIROM.SaltedBlindSig.blindSigRoHandler`, `.blindSigInvLoop`, `.blindSigInverter`,
-  `.blindSigCoins`: the explicit trapdoor-free reduction inverter and its coin distribution.
+  `.blindSigCoins`, `.blindSigCtiGame`: the explicit trapdoor-free reduction inverter, its coin
+  distribution, and the resulting chosen-target one-more inversion game.
 
 ## Main results
 
@@ -273,6 +274,19 @@ blinded query to the inversion oracle, and outputs the forgeries as labelled pre
     [Fintype M] [DecidableEq Salt] [DecidableEq M] [Fintype G] [Nonempty G] {P : ℕ}
     (O : BitFixingOracle (Salt × M) G P) : PMF (Salt × (Salt × M → G)) :=
   (PMF.uniformOfFintype Salt).bind fun a => O.toPMF.map fun H0 => (a, H0)
+
+/-- The chosen-target one-more inversion game running `ctiExp` with coins `blindSigCoins O` and
+the explicit trapdoor-free reduction `blindSigInverter q B`. Carries no adversary efficiency class
+or inverter efficiency witness (only the query bound `isQueryBounded_blindSigInverter`), so
+bounding it directly is a reduction step rather than a standalone computational hardness
+assumption. -/
+@[expose] public noncomputable def blindSigCtiGame {PK Salt M G State : Type} [Mul G]
+    [Fintype PK] [Nonempty PK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype M] [DecidableEq M] [Fintype G] [Nonempty G] [DecidableEq G]
+    {P : ℕ} (f : PK → G ≃* G) (q : ℕ) (O : BitFixingOracle (Salt × M) G P)
+    (B : BlindSigChallenge PK Salt G State →
+      ProbOracleComp (fun _ : Salt × M => G) (BlindSigQuery M G State)) : Game :=
+  ctiExp (fun pk => (f pk).toEquiv) (blindSigCoins O) (blindSigInverter q B)
 
 private theorem isQueryBounded_blindSigInvLoop {PK Salt M G State : Type} [DecidableEq Salt]
     {T : ℕ} (pk : PK) (a : Salt) (H0 : Salt × M → G)
