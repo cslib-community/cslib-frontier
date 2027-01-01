@@ -62,8 +62,9 @@ omit [Fintype R] in
 private theorem network_nonneg (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b j)
     (u v : BipartiteVertex L R) : 0 ≤ network N a b u v := by
   have hM : 0 ≤ ∑ i, a i := sum_nonneg fun i _ => ha i
-  rcases u with _ | _ | i | j <;> rcases v with _ | _ | i' | j' <;> simp only [network, bipartiteCapacity, le_refl] <;>
-    first | exact ha _ | exact hb _ | (split_ifs <;> simp [hM])
+  rcases u with _ | _ | i | j <;> rcases v with _ | _ | i' | j' <;>
+    simp only [network, bipartiteCapacity, le_refl] <;>
+      first | exact ha _ | exact hb _ | (split_ifs <;> simp [hM])
 
 /-- Every cut of the network weighs at least `∑ a - d`. It cuts an arc of `N`, which can carry the
 whole supply, or it cuts the arcs to the suppliers outside a set `S` and the arcs from a superset
@@ -121,19 +122,19 @@ theorem exists_transport_of_defect (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b 
     le_antisymm (huv ▸ hf.2.1 u v) (hf.1 u v)
   -- Only the arcs of the network carry flow.
   have out_left (i : L) : ∑ w, f (.left i, w) = ∑ j, f (.left i, .right j) := by
-    simp [sum_bipartiteVertex, zero, network.eq_def]
+    simp [sum_bipartiteVertex, zero, network.eq_def, bipartiteCapacity]
   have in_right (j : R) : ∑ u, f (u, .right j) = ∑ i, f (.left i, .right j) := by
-    simp [sum_bipartiteVertex, zero, network.eq_def]
+    simp [sum_bipartiteVertex, zero, network.eq_def, bipartiteCapacity]
   have out_source : ∑ w, f (.source, w) = ∑ i, f (.source, .left i) := by
-    simp [sum_bipartiteVertex, zero, network.eq_def]
+    simp [sum_bipartiteVertex, zero, network.eq_def, bipartiteCapacity]
   have in_source : ∑ u, f (u, .source) = 0 := by
-    simp [zero, network.eq_def]
+    simp [zero, network.eq_def, bipartiteCapacity]
   have in_left (i : L) : ∑ u, f (u, .left i) ≤ a i :=
     (sum_le_sum fun u _ => hf.2.1 u (.left i)).trans_eq
-      (by simp [sum_bipartiteVertex, network.eq_def])
+      (by simp [sum_bipartiteVertex, network.eq_def, bipartiteCapacity])
   have out_right (j : R) : ∑ w, f (.right j, w) ≤ b j :=
     (sum_le_sum fun w _ => hf.2.1 (.right j) w).trans_eq
-      (by simp [sum_bipartiteVertex, network.eq_def])
+      (by simp [sum_bipartiteVertex, network.eq_def, bipartiteCapacity])
   have conserve_left (i : L) := hf.2.2 (.left i) (by simp) (by simp)
   have conserve_right (j : R) := hf.2.2 (.right j) (by simp) (by simp)
   -- The maximum flow has the value of the minimum cut.
@@ -142,7 +143,7 @@ theorem exists_transport_of_defect (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b 
       le_cutWeight_network N ha hb h hs ht
     rwa [← (isMaxRealFlow_minRealCutBetween hW (by simp)).1 hmax, WithTop.coe_le_coe] at le
   refine ⟨fun i j => f (.left i, .right j), fun i j => hf.1 _ _, fun i j hj => zero (by
-      simp [network.eq_def, hj]), fun i => ?_, fun j => ?_, value.trans ?_⟩
+      simp [network.eq_def, bipartiteCapacity, hj]), fun i => ?_, fun j => ?_, value.trans ?_⟩
   · rw [← out_left, ← conserve_left]
     exact in_left i
   · rw [← in_right, conserve_right]
