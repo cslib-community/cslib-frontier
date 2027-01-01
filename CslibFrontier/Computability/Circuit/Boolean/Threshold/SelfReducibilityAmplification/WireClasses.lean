@@ -12,7 +12,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.Multiplicity
 public import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
-import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification.Internal.CircuitHelpers
+import CslibFrontier.Computability.Circuit.FanIn.Cost
+import CslibFrontier.Computability.Circuit.SimulationDepth
 
 /-!
 # Wire-bounded constant-depth Boolean circuit classes
@@ -47,7 +48,7 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
-open Finset SelfReducibilityAmplification.Internal
+open Finset
 
 /-- **Wire-bounded constant-depth class**
 [AllenderKoucky2010, Section 2.1, ECCC TR08-038 Revision 2, pp. 4–5]: languages decided at every
@@ -243,7 +244,7 @@ theorem TC0Wires_eq_constDepthWires_threshold :
     (C.size_simulate _).trans_le (C.program.cost_le_mul Threshold.size_majorityCircuit_le)
   have hDw : D.totalFanIn ≤ 2 * C.size + 2 * C.totalFanIn := by
     rw [Circuit.totalFanIn_simulate]
-    exact cost_linear_le C _ 2 2
+    exact C.cost_le_linear _ 2 2
       fun op => (Threshold.totalFanIn_majorityCircuit_le op).trans (by
         change 2 * op.arity + 2 ≤ 2 + 2 * op.arity
         omega)
