@@ -1056,14 +1056,54 @@ theorem card_perfectMatchings_bipartiteGraph {A : Matrix (Fin n) (Fin n) ℕ}
     | Sum.inl i => exact by simp [σ.symm_apply_eq.mpr
         (Sum.inr.inj ((hright i).choose_spec.1.symm.trans (by rw [← h, τ.property.1]))).symm]
 
-/-- **Bipartite Pólya-matrix equivalence** ([Thomas2006], Theorem 3.2, p. 5;
-[RobertsonSeymourThomas1999], Statement 1.1, p. 930). -/
-theorem polya_matrix_iff_isPfaffian {A : Matrix (Fin n) (Fin n) ℕ} (hA : ∀ i j, A i j ≤ 1) :
+/-- Existence of a Pólya matrix depends only on the `0`-`1` support matrix of `A`. -/
+private theorem exists_isPolyaMatrix_iff_support (A : Matrix (Fin n) (Fin n) ℕ) :
+    (∃ B, IsPolyaMatrix A B) ↔
+      ∃ B₀, IsPolyaMatrix (Matrix.of fun i j => if A i j = 0 then 0 else 1) B₀ := by
+  let A₀ : Matrix (Fin n) (Fin n) ℕ := Matrix.of fun i j => if A i j = 0 then 0 else 1
+  have hterm {M : Matrix (Fin n) (Fin n) ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+      (hB : ∀ i j, (B i j).natAbs = M i j) : B.det = (M.permanent : ℤ) ↔
+        ∀ σ : Perm (Fin n), (Perm.sign σ : ℤ) * ∏ i, B (σ i) i = ∏ i, (M (σ i) i : ℤ) := by
+    simpa [Matrix.det_apply, Matrix.permanent, Units.smul_def, zsmul_eq_mul] using
+      Finset.sum_eq_sum_iff_of_le (s := Finset.univ) fun σ _ =>
+        (le_abs_self ((Perm.sign σ : ℤ) * ∏ i, B (σ i) i)).trans_eq <| by
+          rcases Int.units_eq_one_or (Perm.sign σ) with h | h <;>
+            simp [h, Finset.abs_prod, ← hB]
+  have hiff {B B₀ : Matrix (Fin n) (Fin n) ℤ} (hB₀ : ∀ i j, (B₀ i j).natAbs = A₀ i j)
+      (hBB : ∀ i j, B i j = B₀ i j * (A i j : ℤ)) : IsPolyaMatrix A B ↔ IsPolyaMatrix A₀ B₀ := by
+    have hB (i j) : (B i j).natAbs = A i j := by
+      by_cases h0 : A i j = 0 <;> simp [hBB, Int.natAbs_mul, hB₀, A₀, h0]
+    rw [IsPolyaMatrix, IsPolyaMatrix, and_iff_right hB, and_iff_right hB₀, hterm hB, hterm hB₀]
+    refine forall_congr' fun σ => ?_
+    simp_rw [hBB, Finset.prod_mul_distrib, ← mul_assoc]
+    by_cases hz : ∃ i, A (σ i) i = 0
+    · rcases hz with ⟨i, hi⟩
+      simp [Finset.prod_eq_zero (Finset.mem_univ i), hi,
+        Int.natAbs_eq_zero.mp (by simp [hB₀, A₀, hi] : (B₀ (σ i) i).natAbs = 0), A₀]
+    · push Not at hz
+      rw [Finset.prod_eq_one (f := fun i => (A₀ (σ i) i : ℤ)) fun i _ => by simp [A₀, hz i]]
+      exact mul_eq_right₀ (Finset.prod_ne_zero_iff.mpr fun i _ => Nat.cast_ne_zero.mpr (hz i))
+  refine ⟨fun ⟨B, hB⟩ => ⟨Matrix.of fun i j => (B i j).sign, (hiff (fun i j => by
+      rcases h : B i j with (_ | k) | k <;> simp [A₀, ← hB.1 i j, h, Nat.cast_add_one_ne_zero])
+    fun i j => by rw [Matrix.of_apply, ← hB.1 i j, Int.sign_mul_natAbs]).mp hB⟩,
+    fun ⟨B₀, hB₀⟩ => ⟨Matrix.of fun i j => B₀ i j * (A i j : ℤ),
+      (hiff hB₀.1 fun _ _ => rfl).mpr hB₀⟩⟩
+
+/-- **Bipartite Pólya-matrix equivalence** for arbitrary `ℕ`-valued matrices, generalizing the
+`0`-`1` case ([Thomas2006], Theorem 3.2, p. 5; [RobertsonSeymourThomas1999], Statement 1.1,
+p. 930). -/
+theorem polya_matrix_iff_isPfaffian {A : Matrix (Fin n) (Fin n) ℕ} :
     (∃ B : Matrix (Fin n) (Fin n) ℤ, IsPolyaMatrix A B) ↔ IsPfaffian (bipartiteGraph A) := by
+  suffices h01 : ∀ {A : Matrix (Fin n) (Fin n) ℕ}, (∀ i j, A i j ≤ 1) →
+      ((∃ B, IsPolyaMatrix A B) ↔ IsPfaffian (bipartiteGraph A)) by
+    rw [exists_isPolyaMatrix_iff_support A, show bipartiteGraph A =
+      bipartiteGraph (Matrix.of fun i j => if A i j = 0 then 0 else 1) by
+      ext (i | j) (i' | j') <;> simp]
+    exact h01 fun i j => show (if A i j = 0 then 0 else 1) ≤ 1 by split_ifs <;> decide
+  intro A hA
   let e : Fin (2 * n) ≃ Fin n ⊕ Fin n := (finCongr (two_mul n)).trans finSumFinEquiv.symm
-  have hblocks (D : GraphOrientation (bipartiteGraph A)) :
-      (skewAdjMatrix D e).det =
-        (Matrix.of fun i j : Fin n => D.sign (Sum.inl i) (Sum.inr j)).det ^ 2 := by
+  have hblocks (D : GraphOrientation (bipartiteGraph A)) : (skewAdjMatrix D e).det =
+      (Matrix.of fun i j : Fin n => D.sign (Sum.inl i) (Sum.inr j)).det ^ 2 := by
     let B : Matrix (Fin n) (Fin n) ℤ := Matrix.of fun i j => D.sign (Sum.inl i) (Sum.inr j)
     rw [← Matrix.det_reindex_self e (skewAdjMatrix D e), show (skewAdjMatrix D e).reindex e e =
       Matrix.fromBlocks 0 B (-Bᵀ) 0 from Matrix.ext fun x y => by
@@ -1082,8 +1122,7 @@ theorem polya_matrix_iff_isPfaffian {A : Matrix (Fin n) (Fin n) ℕ} (hA : ∀ i
     exact ⟨D, (isPfaffianOrientation_iff_det_eq_sq D e).mpr (by
       rw [card_perfectMatchings_bipartiteGraph hA, hblocks D,
         show (Matrix.of fun i j => D.sign (Sum.inl i) (Sum.inr j)) = B from
-          Matrix.ext fun _ _ => by simp [D, GraphOrientation.ofSign_sign]]
-      exact congrArg (· ^ 2) hBdet)⟩
+          Matrix.ext fun _ _ => by simp [D, GraphOrientation.ofSign_sign], hBdet])⟩
   · let B : Matrix (Fin n) (Fin n) ℤ := Matrix.of fun i j => D.sign (Sum.inl i) (Sum.inr j)
     have hBabs (i j) : (B i j).natAbs = A i j := by
       by_cases h0 : A i j = 0
@@ -1095,19 +1134,17 @@ theorem polya_matrix_iff_isPfaffian {A : Matrix (Fin n) (Fin n) ℕ} (hA : ∀ i
           card_perfectMatchings_bipartiteGraph hA]) with hpos | hneg
     · exact ⟨B, hBabs, hpos⟩
     · cases n with
-      | zero => exact ⟨B, hBabs, by simp [Matrix.det_isEmpty, Matrix.permanent]⟩
-      | succ k =>
-        exact ⟨B.updateRow 0 ((-1 : ℤ) • B 0), fun i j => by
+      | zero => simp [Matrix.det_isEmpty, Matrix.permanent] at hneg
+      | succ k => exact ⟨B.updateRow 0 ((-1 : ℤ) • B 0), fun i j => by
           by_cases hi : i = 0 <;> simp [Matrix.updateRow_apply, hi, hBabs], by
-          rw [Matrix.det_updateRow_smul, Matrix.updateRow_eq_self, hneg]
-          ring⟩
+          rw [Matrix.det_updateRow_smul, Matrix.updateRow_eq_self, hneg, neg_one_mul, neg_neg]⟩
 
 /-- **`K_{3,3}` is not Pfaffian** ([Thomas2006], Section 1, p. 2). -/
 theorem not_isPfaffian_K33 : ¬IsPfaffian (completeBipartiteGraph (Fin 3) (Fin 3)) := by
   let A : Matrix (Fin 3) (Fin 3) ℕ := Matrix.of fun _ _ => 1
   rw [show completeBipartiteGraph (Fin 3) (Fin 3) = bipartiteGraph A by
       ext (i | j) (i' | j') <;> simp [completeBipartiteGraph, A],
-    ← polya_matrix_iff_isPfaffian (A := A) fun _ _ => le_rfl]
+    ← polya_matrix_iff_isPfaffian (A := A)]
   rintro ⟨B, hBabs, hBdet⟩
   have hperm : (A.permanent : ℤ) = 6 := by
     rw [Matrix.permanent_eq_card_filter_of_le_one (A := A) fun _ _ => le_rfl]
@@ -1149,7 +1186,7 @@ private example : IsPfaffian (⊤ : SimpleGraph (Fin 4)) := by
 
 /-- Boundary witness: `C_4` admits a Pfaffian orientation with `pfaffian = 2 = #PM(C_4)`. -/
 private example : IsPfaffian (bipartiteGraph (Matrix.of fun _ _ : Fin 2 => (1 : ℕ))) := by
-  rw [← polya_matrix_iff_isPfaffian (A := Matrix.of fun _ _ : Fin 2 => (1 : ℕ)) fun _ _ => le_rfl]
+  rw [← polya_matrix_iff_isPfaffian (A := Matrix.of fun _ _ : Fin 2 => (1 : ℕ))]
   exact ⟨!![(1 : ℤ), 1; -1, 1], fun i j => by fin_cases i <;> fin_cases j <;> decide, by
     rw [Matrix.det_fin_two, Matrix.permanent_eq_card_filter_of_le_one
       (A := Matrix.of fun _ _ : Fin 2 => (1 : ℕ)) fun _ _ => le_rfl]
