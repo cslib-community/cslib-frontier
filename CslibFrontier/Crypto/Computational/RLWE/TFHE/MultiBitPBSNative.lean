@@ -408,7 +408,7 @@ theorem multiBitBlindRotateResidues_eq {d q ℓ k β : ℕ} (hq : d ≠ 0 → 0 
         (polyResidues tv.coeffs) =
       ctResidues (multiBitBlindRotate b_g bk a b tv) := by
   have hzero : List.replicate d 0 = polyResidues (0 : Negacyclic (ZMod q) d).coeffs :=
-    List.ext_getElem (by simp [polyResidues]) fun _ _ _ => by simp [polyResidues]
+    polyResidues_zero.symm
   rw [multiBitBlindRotateResidues, hzero]
   change multiBitBlindRotateAccResidues d q b_g ℓ β (multiBitBKResidues bk) (polyResidues a) b.val
     (ctResidues ⟨0, tv⟩) = _
