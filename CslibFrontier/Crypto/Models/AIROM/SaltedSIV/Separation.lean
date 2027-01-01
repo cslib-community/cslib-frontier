@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Defs
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.IntCtxt
 import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.MRAE
 import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
@@ -456,7 +457,7 @@ private theorem blindSiv_dec_prob_eq {Salt K AD : Type} {ivLen msgLen : ℕ}
       ∑ f0 : AD × BitString msgLen → BitString ivLen, (O0.toPMF f0).toReal *
         ∑ f1 : BitString ivLen → BitString msgLen, (O1.toPMF f1).toReal *
           (if (sivDecPair f0 f1 ad0 ct0).isSome then (1 : ℝ) else 0) := by
-    simp only [O0, O1, toPMF_emptyOracle]
+    simp only [O0, O1, empty_toPMF_eq_uniform]
     rw [← sum_uniformOracle_sivSplit (g := fun f0 f1 =>
       if (sivDecPair f0 f1 ad0 ct0).isSome then (1 : ℝ) else 0)]
     let emb : ((AD × BitString msgLen) ⊕ BitString ivLen) ↪ SivDomain Salt K AD ivLen msgLen :=

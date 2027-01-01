@@ -7,9 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.AIROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Defs
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.AIROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.BFROM
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -321,7 +323,7 @@ private theorem succProb_probeFalse_hit_eq_zero {Salt : Type}
           (keyedBitStringVRFSpec k).prove sk true) := by
       intro h
       exact Bool.false_ne_true (Prod.mk.inj (Prod.mk.inj (Prod.mk.inj h).2).2).1
-    have hlog : (((simulateState saltedVrfLogHandler
+    have hlog : (((simulateState logHandler
         (saltedVrfTrackLoop (keyedBitStringVRFSpec k) false a sk (probeFalseOnline k) 1 []
           none)).run []).run fun d => pure (H d)) =
         ($ᵗ BitString k) >>= fun _ =>
@@ -333,7 +335,7 @@ private theorem succProb_probeFalse_hit_eq_zero {Salt : Type}
       simp only [saltedVrfTrackLoop, saltedVrfPostLoop, probeFalseOnline, runState_bind,
         runState_query, runState_pure, StateT.run_bind, StateT.run_pure, List.not_mem_nil,
         ↓reduceIte, Bool.false_eq_true, pure_bind]
-      simp only [saltedVrfLogHandler, run_bind, run_query, run_pure, pure_bind, StateT.run,
+      simp only [logHandler, run_bind, run_query, run_pure, pure_bind, StateT.run,
         List.nil_append, runState_bind, runState_sample, runState_pure]
       change ((StateT.lift ($ᵗ BitString k) >>= fun _ => pure (false, some true)) :
         StateT _ ProbComp _).run _ = _

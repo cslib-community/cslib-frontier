@@ -70,7 +70,11 @@ register_result "airom-salted-vrf-airom" where
     yielding concrete (S, T)-AI-ROM bounds and asymptotic Negligible theorems via \
     negligible_iff_eventually_le_inv_pow over the polynomial-factor bit-fixing budget family \
     P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) in both \
-    proof-hitting and publicly verifiable proof-extraction forms."
+    proof-hitting and publicly verifiable proof-extraction forms. Every bound is conditional on \
+    an adversary-indexed BF-ROM premise (hHit or hForge): the online stage of the same adversary \
+    must have proof-hitting or proof-extraction probability at most epsilon against every \
+    bit-fixing oracle with P fixed points and every advice string. This premise is assumed, not \
+    derived from a proof-unpredictability assumption on the unique-proof structure."
 
 register_result "airom-salted-vrf-separation" where
   title := "Salted vs. unsalted AI-ROM separation for random-oracle public-key VRFs"

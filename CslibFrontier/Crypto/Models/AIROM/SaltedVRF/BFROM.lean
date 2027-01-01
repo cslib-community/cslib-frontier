@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Defs
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.SliceTrack
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -343,7 +344,7 @@ private theorem adv_unfixed_slice_le
     (hfree : ∀ p : X × Proof, (a, spec.pkOf sk, p) ∉ O.fixed) :
     let pk := spec.pkOf sk
     let hitRun (H : SaltedVRFDomain Salt PK X Proof → Out) : Game :=
-      ProbComp.eval (((simulateState saltedVrfLogHandler
+      ProbComp.eval (((simulateState logHandler
         (saltedVrfTrackLoop spec false a sk B q [] none)).run []).run fun d => pure (H d)) >>=
         fun z => match z.1.2 with
           | none => PMF.pure false
@@ -459,7 +460,7 @@ public theorem bfrom_saltedVrf_le_of_pkProb {P q : ℕ}
   let expAt (b : Bool) (p : Salt × SK) : Game := O.toPMF.bind fun H => ProbComp.eval
     ((Prod.fst <$> saltedVrfTrackLoop spec b p.1 p.2 B q [] none).run fun d => pure (H d))
   let hitAt (p : Salt × SK) : Game := O.toPMF.bind fun H =>
-    ProbComp.eval (((simulateState saltedVrfLogHandler
+    ProbComp.eval (((simulateState logHandler
       (saltedVrfTrackLoop spec false p.1 p.2 B q [] none)).run []).run fun d => pure (H d)) >>=
       fun z => match z.1.2 with
         | none => PMF.pure false
@@ -594,36 +595,13 @@ public theorem bfrom_saltedVrf_le_forge_of_injective [Fintype SK] [Nonempty SK] 
   rw [← bfrom_saltedVrfHit_eq_forge O spec ($ᵗ SK) B]
   exact bfrom_saltedVrf_le_of_injective O spec hinj B
 
-private theorem runState_log_append {Q M α : Type} (H : Q → M)
-    (p : ProbOracleComp (fun _ : Q => M) α) (l : List (Q × M)) :
-    (p.runState fun q m => pure (H q, m ++ [(q, H q)])).run l =
-      (fun z => (z.1, l ++ z.2)) <$> p.runLog (fun q => pure (H q)) := by
-  have hrunLog (r : ProbOracleComp (fun _ : Q => M) α) :
-      r.runLog (fun q => pure (H q)) =
-        (r.runState fun q m => pure (H q, m ++ [(q, H q)])).run [] := by
-    rw [runLog]
-    rfl
-  induction p generalizing l with
-  | pure _ => simp [runState_pure, StateT.run_pure, runLog]
-  | liftBind q cont ih =>
-    cases q with
-    | inl m =>
-      change ProbComp.unifFin m >>= (fun c => (ProbOracleComp.runState (cont c) _).run l) =
-        (fun z => (z.1, l ++ z.2)) <$> (ProbComp.unifFin m >>= fun c =>
-          ProbOracleComp.runLog (cont c) _)
-      simp only [ih, map_bind]
-    | inr d =>
-      rw [hrunLog]
-      change (ProbOracleComp.runState (cont (H d)) _).run (l ++ [(d, H d)]) =
-        (fun z => (z.1, l ++ z.2)) <$> (ProbOracleComp.runState (cont (H d)) _).run [(d, H d)]
-      rw [ih (H d) (l ++ [(d, H d)]), ih (H d) [(d, H d)], Functor.map_map]
-      simp [List.append_assoc]
-
 private theorem runState_log_eq_of_zero {Q M α : Type} (H : Q → M)
     {p : ProbOracleComp (fun _ : Q => M) α} (hp : p.IsQueryBounded 0)
     (l : List (Q × M)) {z : α × List (Q × M)}
     (hz : z ∈ (ProbComp.eval ((p.runState fun q m => pure (H q, m ++ [(q, H q)])).run l)).support) :
     z.2 = l := by
+  change z ∈ (ProbComp.eval ((p.runState fun q m =>
+    (fun r => (r, m ++ [(q, r)])) <$> pure (H q)).run l)).support at hz
   rw [runState_log_append, ProbComp.eval_map, PMF.mem_support_map_iff] at hz
   obtain ⟨w, hw, rfl⟩ := hz
   have hnil := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (hp.length_runLog_le _ w hw))

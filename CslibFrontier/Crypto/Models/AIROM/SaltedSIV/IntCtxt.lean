@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Defs
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
@@ -240,7 +241,7 @@ private theorem intCtxt_blind_le {Salt K AD State : Type} {ivLen msgLen q : ℕ}
     (⟨∅, le_rfl, fun _ => fun _ => false⟩ : BitFixingOracle _ _ 0)
     (⟨∅, le_rfl, fun _ => fun _ => false⟩ : BitFixingOracle _ _ 0)
     [] none (by simp [SivCacheInv])
-  simpa only [toPMF_emptyOracle] using h0
+  simpa only [empty_toPMF_eq_uniform] using h0
 
 /-- **BF-ROM Salted SIV INT-CTXT Bound.** Against any `P`-bit-fixing oracle `O`, every adaptive
 `q`-encryption-query adversary making at most `T` random-oracle queries per round forges a fresh

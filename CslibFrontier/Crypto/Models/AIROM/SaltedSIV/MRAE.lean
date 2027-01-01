@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Defs
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.MRAECoupling
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.PMF.UniformEval
@@ -79,7 +80,7 @@ private theorem mrae_blind_sub_ideal_le {Salt K AD State : Type} {ivLen msgLen :
     · dsimp only [f0, f1]
       rw [sum_uniformOracle_sivSplit
         (g := fun g0 g1 => Pr[blindBadDecLoop H g0 g1 a B qe qd [] [] none])]
-      simpa only [O0, O1, toPMF_emptyOracle] using
+      simpa only [O0, O1, empty_toPMF_eq_uniform] using
         prob_blindBadDecLoop_le H a B qe qd O0 O1 [] [] none (by simp [O0])
           (by simp [SivCacheInv, O0])
   have h3 : |(∑ f, (uniformOracle _ _ f).toReal *
@@ -90,7 +91,7 @@ private theorem mrae_blind_sub_ideal_le {Salt K AD State : Type} {ivLen msgLen :
     rw [sum_uniformOracle_sivSplit
       (g := fun g0 g1 => Pr[blindMraeLoop H g0 g1 a false B qe qd [] [] none])]
     have hb := abs_decNone_sub_ideal_le H a B qe qd O0 O1 [] [] none (by simp [O0])
-    simpa only [O0, O1, toPMF_emptyOracle, Finset.card_empty, Nat.cast_zero, mul_zero,
+    simpa only [O0, O1, empty_toPMF_eq_uniform, Finset.card_empty, Nat.cast_zero, mul_zero,
       zero_add] using hb
   exact (abs_sub_le _ _ _).trans ((add_le_add h2 h3).trans_eq (by ring))
 

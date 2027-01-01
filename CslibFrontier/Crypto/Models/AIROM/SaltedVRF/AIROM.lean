@@ -7,11 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.BFROM
-import CslibFrontier.Crypto.Negligible.InversePolynomial
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.Defs
+public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.BFROM
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -157,101 +157,6 @@ end ConcreteAIROM
 
 /-! ### Asymptotic `AI-ROM` Security -/
 
-private theorem empty_toPMF_eq_uniform {D M : Type} [Fintype D] [DecidableEq D]
-    [Fintype M] [Nonempty M] {P : ℕ} (v₀ : D → M) :
-    (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF = uniformOracle D M := by
-  ext H
-  have h1 := (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF_cylinder_toReal
-    (Finset.disjoint_empty_right Finset.univ) H
-  have hsing : {H' : D → M | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} := by
-    ext H'
-    simp [funext_iff]
-  rw [hsing, PMF.toOuterMeasure_apply_singleton] at h1
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
-
-private theorem bfromGame_empty_eq_airomGame {D M γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype M] [Nonempty M] {P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => M) α) → ProbOracleComp (fun _ : D => M) Bool)
-    (A : AIROMAdversary D M 0 γ α) (v₀ : D → M) :
-    bfromGame (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P) exp
-      (A.online (fun _ => false)) = airomGame exp A := by
-  simp only [bfromGame, evalAgainstOracle, airomGame, empty_toPMF_eq_uniform]
-  refine congrArg (PMF.bind _) (funext fun H => ?_)
-  rw [Subsingleton.elim (A.preprocess H) (fun _ => false)]
-
-private theorem negligible_of_airom_vrf_poly
-    {S q T denom : ℕ → ℕ} {ε : ℕ → ℕ → ℝ≥0} {adv : ℕ → ℝ≥0}
-    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSD : Negligible fun n => (S n : ℝ≥0) / (denom n : ℝ≥0))
-    (hε : ∀ d, Negligible (ε d))
-    (hzero : ∀ d, ∀ᶠ n in Filter.atTop, S n = 0 → (adv n : ℝ) ≤ (ε d n : ℝ))
-    (hpos : ∀ d, ∀ᶠ n in Filter.atTop, 1 ≤ S n →
-      let T_exp : ℕ := (q n + 2) * T n + (q n + 1)
-      let P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp
-      (adv n : ℝ) ≤ (P : ℝ) / (denom n : ℝ) + (ε d n : ℝ) +
-        2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp : ℝ) / (P : ℝ) +
-        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible adv := by
-  refine negligible_iff_eventually_le_inv_pow.mpr fun k => ?_
-  let T_exp : ℕ → ℕ := fun n => (q n + 2) * T n + (q n + 1)
-  let poly : ℕ → ℕ := fun n => (n + 1) ^ (k + 1) * (n + 2) * T_exp n
-  have hpoly : PolynomiallyBounded poly := by fun_prop
-  let rem : ℕ → ℝ≥0 := fun n =>
-    (poly n : ℝ≥0) * ((S n : ℝ≥0) / (denom n : ℝ≥0)) + ε k n + ((2 : ℝ≥0) ^ (n + 1))⁻¹
-  have hrem2 : Negligible fun n => 2 * rem n := by
-    have hk := hε k
-    simpa only [Nat.cast_ofNat, Pi.add_apply] using
-      (((hSD.polynomiallyBounded_mul hpoly).add hk).add
-        (by negligible)).polynomiallyBounded_mul (PolynomiallyBounded.const 2)
-  filter_upwards [hzero k, hpos k, negligible_iff_eventually_le_inv_pow.mp hrem2 k,
-    Filter.eventually_ge_atTop 3] with n hz hp hrem hn3
-  have hrem_r : 2 * (rem n : ℝ) ≤ 1 / (n : ℝ) ^ k := by exact_mod_cast hrem
-  have hn_pos : (0 : ℝ) < (n : ℝ) ^ k := pow_pos (by exact_mod_cast (by omega : 0 < n)) k
-  apply NNReal.coe_le_coe.mp
-  push_cast
-  by_cases hS : S n = 0
-  · have hε_le : (ε k n : ℝ) ≤ (rem n : ℝ) := by
-      exact NNReal.coe_le_coe.mpr
-        (le_trans (le_add_of_nonneg_left zero_le) (le_add_of_nonneg_right zero_le) :
-          ε k n ≤ rem n)
-    linarith [hz hS, show (0 : ℝ) ≤ 1 / (n : ℝ) ^ k by positivity]
-  · have hbd := hp (Nat.one_le_iff_ne_zero.mpr hS)
-    dsimp only at hbd
-    set P : ℕ := (n + 1) ^ (k + 1) * (S n + n + 1) * T_exp n
-    have ht1 : (P : ℝ) / (denom n : ℝ) ≤ (poly n : ℝ) * ((S n : ℝ) / (denom n : ℝ)) := by
-      have hP_le : (P : ℝ) ≤ (poly n : ℝ) * (S n : ℝ) := by
-        dsimp only [P, poly]
-        push_cast
-        have hS1 : (1 : ℝ) ≤ (S n : ℝ) := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hS
-        have h1 : (S n : ℝ) + (n : ℝ) + 1 ≤ ((n : ℝ) + 2) * (S n : ℝ) := by nlinarith
-        nlinarith [show (0 : ℝ) ≤ ((n : ℝ) + 1) ^ (k + 1) * (T_exp n : ℝ) by positivity]
-      rw [mul_div_assoc']
-      exact div_le_div_of_nonneg_right hP_le (by positivity)
-    have hden_ge : 4 * (n : ℝ) ^ k ≤ (n + 1 : ℝ) ^ (k + 1) := by
-      rw [pow_succ']
-      exact mul_le_mul (by exact_mod_cast (by omega : 4 ≤ n + 1))
-        (pow_le_pow_left₀ (Nat.cast_nonneg n) (by linarith) k) (by positivity) (by positivity)
-    have hTpos : (0 : ℝ) < (T_exp n : ℝ) := by
-      dsimp only [T_exp]
-      positivity
-    have hcancel : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ) =
-        2 * Real.log 2 / ((n + 1 : ℝ) ^ (k + 1)) := by
-      dsimp only [P]
-      push_cast
-      field_simp [show ((S n : ℝ) + ((n : ℝ) + 1)) ≠ 0 by positivity, hTpos.ne']
-      ring
-    have ht3 : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ) ≤
-        (1 / 2) * (1 / (n : ℝ) ^ k) :=
-      hcancel.le.trans <|
-        (div_le_div_of_nonneg_right (show 2 * Real.log 2 ≤ 2 by
-          linarith [Real.log_le_sub_one_of_pos two_pos]) (by positivity)).trans <|
-          (div_le_div_of_nonneg_left (by norm_num) (by positivity) hden_ge).trans_eq (by ring)
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
-    simp only [rem, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
-      NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] at hrem_r
-    linarith
-
 section Asymptotic
 
 variable {Salt PK SK X Out Proof State : ℕ → Type} {S q T : ℕ → ℕ}
@@ -260,27 +165,6 @@ variable {Salt PK SK X Out Proof State : ℕ → Type} {S q T : ℕ → ℕ}
   [∀ n, Fintype (X n)] [∀ n, DecidableEq (X n)]
   [∀ n, Fintype (Out n)] [∀ n, Nonempty (Out n)]
   [∀ n, Fintype (Proof n)] [∀ n, DecidableEq (Proof n)]
-
-private theorem zero_advice_adv_le {n P : ℕ}
-    (spec : SaltedVRFSpec (PK n) (SK n) (X n) (Proof n)) (keyGen : ProbComp (SK n))
-    (An : SaltedVRFAdversary (Salt n) (PK n) (X n) (Out n) (Proof n) (State n) 0) {εn : ℝ≥0}
-    (hH : ∀ (O : BitFixingOracle (SaltedVRFDomain (Salt n) (PK n) (X n) (Proof n)) (Out n) P)
-      (σ : BitString 0),
-      Game.succProbability (bfromGame O (saltedVrfHitExperiment spec keyGen (q n))
-        (An.online σ)) ≤ εn) :
-    (Game.advantage (saltedVrfRealGame spec keyGen (q n) An)
-      (saltedVrfIdealGame spec keyGen (q n) An) : ℝ) ≤ (εn : ℝ) := by
-  let v₀ : SaltedVRFDomain (Salt n) (PK n) (X n) (Proof n) → Out n :=
-    fun _ => Classical.arbitrary (Out n)
-  let O₀ : BitFixingOracle (SaltedVRFDomain (Salt n) (PK n) (X n) (Proof n)) (Out n) 0 :=
-    ⟨∅, le_rfl, v₀⟩
-  have hb := bfrom_saltedVrf_le O₀ spec keyGen (q := q n) (An.online fun _ => false)
-  rw [saltedVrfRealGame, saltedVrfIdealGame, ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0),
-    ← bfromGame_empty_eq_airomGame _ An v₀ (P := 0)]
-  have hh := NNReal.coe_le_coe.mpr (hH ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
-  simp only [O₀, bfromGame, evalAgainstOracle, empty_toPMF_eq_uniform, Nat.cast_zero,
-    zero_div, zero_add] at hb hh ⊢
-  exact hb.trans hh
 
 /-- **Asymptotic `AI-ROM` Salted VRF Adaptive Pseudorandomness** (arbitrary `keyGen`,
 proof-hitting form). Uses the polynomial-factor bit-fixing budget family
@@ -302,26 +186,17 @@ public theorem negligible_airom_saltedVrf
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) (keyGen n) (q n) (A n))
         (saltedVrfIdealGame (spec n) (keyGen n) (q n) (A n)) := by
-  refine negligible_of_airom_vrf_poly (denom := fun n => Fintype.card (Salt n)) hq hT hSalt hε
-    (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn hS0
-    have hstep {s : ℕ} (hs : s = 0)
-        (An : SaltedVRFAdversary (Salt n) (PK n) (X n) (Out n) (Proof n) (State n) s)
-        (hH : ∀ (O : BitFixingOracle (SaltedVRFDomain (Salt n) (PK n) (X n) (Proof n)) (Out n)
-            ((n + 1) ^ (d + 1) * (s + n + 1) * ((q n + 2) * T n + (q n + 1))))
-          (σ : BitString s),
-          Game.succProbability (bfromGame O (saltedVrfHitExperiment (spec n) (keyGen n) (q n))
-            (An.online σ)) ≤ ε d n) :
-        (Game.advantage (saltedVrfRealGame (spec n) (keyGen n) (q n) An)
-          (saltedVrfIdealGame (spec n) (keyGen n) (q n) An) : ℝ) ≤ (ε d n : ℝ) := by
-      subst hs
-      exact zero_advice_adv_le (q := q) (spec n) (keyGen n) An hH
-    exact hstep hS0 (A n) hHitn
+  refine negligible_of_airom_poly (T_exp := fun n => (q n + 2) * T n + (q n + 1)) (c := 1)
+    (by fun_prop) (fun _ => by positivity) hSalt hε (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hHit d] with n hHitn
+    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
+      simpa using bfrom_saltedVrf_le O (spec n) (keyGen n) B) (A n) hHitn
   · filter_upwards [hA, hHit d] with n hAn hHitn _
     have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) :=
       Nat.succ_le_of_lt (by positivity)
-    exact airom_saltedVrf_le (spec n) (keyGen n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
-      (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+    simpa only [NNReal.coe_one, one_mul, NNReal.coe_natCast] using
+      airom_saltedVrf_le (spec n) (keyGen n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
+        (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
 /-- **Asymptotic `AI-ROM` Salted VRF Adaptive Pseudorandomness** (uniform `sk`, injective `pkOf`,
 proof-hitting form). Requires only `Negligible (S n / (|Salt n| * |SK n|))` with no lower bound on
@@ -345,29 +220,15 @@ public theorem negligible_airom_saltedVrf_of_injective
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) ($ᵗ SK n) (q n) (A n))
         (saltedVrfIdealGame (spec n) ($ᵗ SK n) (q n) (A n)) := by
-  have hSD : Negligible fun n =>
-      (S n : ℝ≥0) / ((Fintype.card (Salt n) * Fintype.card (SK n) : ℕ) : ℝ≥0) := by
-    simpa only [Nat.cast_mul] using hSSK
-  refine negligible_of_airom_vrf_poly
-    (denom := fun n => Fintype.card (Salt n) * Fintype.card (SK n)) hq hT hSD hε
-    (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn hS0
-    have hstep {s : ℕ} (hs : s = 0)
-        (An : SaltedVRFAdversary (Salt n) (PK n) (X n) (Out n) (Proof n) (State n) s)
-        (hH : ∀ (O : BitFixingOracle (SaltedVRFDomain (Salt n) (PK n) (X n) (Proof n)) (Out n)
-            ((n + 1) ^ (d + 1) * (s + n + 1) * ((q n + 2) * T n + (q n + 1))))
-          (σ : BitString s),
-          Game.succProbability (bfromGame O (saltedVrfHitExperiment (spec n) ($ᵗ SK n) (q n))
-            (An.online σ)) ≤ ε d n) :
-        (Game.advantage (saltedVrfRealGame (spec n) ($ᵗ SK n) (q n) An)
-          (saltedVrfIdealGame (spec n) ($ᵗ SK n) (q n) An) : ℝ) ≤ (ε d n : ℝ) := by
-      subst hs
-      exact zero_advice_adv_le (q := q) (spec n) ($ᵗ SK n) An hH
-    exact hstep hS0 (A n) hHitn
+  refine negligible_of_airom_poly (T_exp := fun n => (q n + 2) * T n + (q n + 1)) (c := 1)
+    (by fun_prop) (fun _ => by positivity) hSSK hε (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hHit d] with n hHitn
+    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
+      simpa using bfrom_saltedVrf_le O (spec n) ($ᵗ SK n) B) (A n) hHitn
   · filter_upwards [hA, hHit d] with n hAn hHitn _
     have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) :=
       Nat.succ_le_of_lt (by positivity)
-    simpa only [Nat.cast_mul] using
+    simpa only [NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
       airom_saltedVrf_le_of_injective (spec n) (hinj n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
         (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 

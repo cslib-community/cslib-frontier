@@ -30,8 +30,8 @@ pseudorandomness experiments, proof-hitting and publicly verifiable proof-extrac
 * `Cslib.Crypto.AIROM.SaltedVRFAction`, `Cslib.Crypto.AIROM.SaltedVRFInput`,
   `Cslib.Crypto.AIROM.SaltedVRFOnline`, `Cslib.Crypto.AIROM.SaltedVRFAdversary`: adaptive
   pre- and post-challenge evaluation and challenge-distinguishing adversary interface.
-* `Cslib.Crypto.AIROM.saltedVrfPostLoop`, `Cslib.Crypto.AIROM.saltedVrfTrackLoop`,
-  `Cslib.Crypto.AIROM.saltedVrfLogHandler`: adaptive experiment loops and query-logging handler.
+* `Cslib.Crypto.AIROM.saltedVrfPostLoop`, `Cslib.Crypto.AIROM.saltedVrfTrackLoop`:
+  adaptive experiment loops.
 * `Cslib.Crypto.AIROM.saltedVrfRealExperiment`, `Cslib.Crypto.AIROM.saltedVrfIdealExperiment`,
   `Cslib.Crypto.AIROM.saltedVrfHitExperiment`, `Cslib.Crypto.AIROM.saltedVrfForgeExperiment`:
   real, ideal, proof-hitting, and publicly verifiable proof-extraction experiments.
@@ -140,11 +140,6 @@ public abbrev SaltedVRFAdversary (Salt PK X Out Proof State : Type) (S : ℕ) : 
   AIROMAdversary (SaltedVRFDomain Salt PK X Proof) Out S
     (SaltedVRFInput Salt PK Out Proof State) (SaltedVRFAction X State)
 
-/-- Stateful handler forwarding every oracle query while logging `(query, reply)` pairs. -/
-@[expose] public def saltedVrfLogHandler {Q M : Type} :
-    Q → StateT (List (Q × M)) (ProbOracleComp (fun _ : Q => M)) M :=
-  fun q log => ProbOracleComp.query q >>= fun r => pure (r, log ++ [(q, r)])
-
 /-- Post-challenge adaptive evaluation loop with remaining evaluation budget `r`, answering every
 `eval x` with `x ≠ xStar` and returning `false` on forbidden `eval xStar`, duplicate `challenge`,
 or budget exhaustion. -/
@@ -241,7 +236,7 @@ random-oracle queries and accepts iff `B` submits a fresh challenge `xStar` and 
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let sk ← ProbOracleComp.sample keyGen
   let ((_, chal), log) ←
-    (simulateState saltedVrfLogHandler (saltedVrfTrackLoop spec false a sk B q [] none)).run []
+    (simulateState logHandler (saltedVrfTrackLoop spec false a sk B q [] none)).run []
   match chal with
   | none => pure false
   | some xStar =>
@@ -260,7 +255,7 @@ query log contains `(a, pkOf sk, xStar, π)` with `spec.verifyProof (spec.pkOf s
   let sk ← ProbOracleComp.sample keyGen
   let pk := spec.pkOf sk
   let ((_, chal), log) ←
-    (simulateState saltedVrfLogHandler (saltedVrfTrackLoop spec false a sk B q [] none)).run []
+    (simulateState logHandler (saltedVrfTrackLoop spec false a sk B q [] none)).run []
   match chal with
   | none => pure false
   | some xStar =>
@@ -394,12 +389,6 @@ public theorem isQueryBounded_saltedVrfIdealExperiment {q T : ℕ}
   exact ((isQueryBounded_saltedVrfTrackLoop spec false a sk hB q [] none).bind (m := 0)
     fun r => .pure r.1 0).mono (by simp)
 
-private theorem isQueryBounded_logHandler {Q M : Type} (q : Q) (log : List (Q × M)) :
-    (saltedVrfLogHandler q log).IsQueryBounded 1 := by
-  unfold saltedVrfLogHandler
-  exact ((IsQueryBounded.query (spec := fun _ : Q => M) q).bind (m := 0) fun _ => .pure _ 0).mono
-    (by omega)
-
 /-- Query bound for `saltedVrfHitExperiment`: `(q + 2) * T + q` total queries. -/
 public theorem isQueryBounded_saltedVrfHitExperiment
     [DecidableEq Salt] [DecidableEq PK] [DecidableEq Proof] {q T : ℕ}
@@ -409,7 +398,7 @@ public theorem isQueryBounded_saltedVrfHitExperiment
   unfold saltedVrfHitExperiment
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample keyGen).bind fun sk =>
-      (simulateState_isQueryBounded saltedVrfLogHandler isQueryBounded_logHandler
+      (simulateState_isQueryBounded logHandler isQueryBounded_logHandler
         (isQueryBounded_saltedVrfTrackLoop spec false a sk hB q [] none) []).bind (m := 0)
         fun z => by
           dsimp only
@@ -424,7 +413,7 @@ public theorem isQueryBounded_saltedVrfForgeExperiment
   unfold saltedVrfForgeExperiment
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample keyGen).bind fun sk =>
-      (simulateState_isQueryBounded saltedVrfLogHandler isQueryBounded_logHandler
+      (simulateState_isQueryBounded logHandler isQueryBounded_logHandler
         (isQueryBounded_saltedVrfTrackLoop spec false a sk hB q [] none) []).bind (m := 0)
         fun z => by
           dsimp only
