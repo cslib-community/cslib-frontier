@@ -7,8 +7,10 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
-public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.Matrix.Mul
+public import Mathlib.Data.ZMod.Basic
+
+import CslibFrontier.Foundations.Data.BitString.ZModTwo
 
 /-!
 # Linear Arithmetic Circuits over OR, SUM, and XOR
@@ -114,11 +116,12 @@ def ofZMod2 {α β : Type*} (A : Matrix α β (ZMod 2)) : Matrix α β Bool :=
 
 @[simp] theorem toZMod2_apply {α β : Type*} (A : Matrix α β Bool) (i : α) (j : β) :
     toZMod2 A i j = if A i j then 1 else 0 := by
-  simp only [toZMod2, Matrix.map_apply, Cslib.BitString.bitEquiv_symm_apply, Cslib.BitString.bitVal]
+  change Cslib.BitString.bitEquiv.symm (A i j) = Cslib.BitString.bitVal (ZMod 2) (A i j)
+  exact Cslib.BitString.bitEquiv_symm_apply (A i j)
 
 @[simp] theorem ofZMod2_apply {α β : Type*} (A : Matrix α β (ZMod 2)) (i : α) (j : β) :
     ofZMod2 A i j = decide (A i j = 1) := by
-  simp only [ofZMod2, Matrix.map_apply]
+  change Cslib.BitString.bitEquiv (A i j) = decide (A i j = 1)
   rfl
 
 @[simp] theorem ofZMod2_toZMod2 {α β : Type*} (A : Matrix α β Bool) :
@@ -134,6 +137,8 @@ def ofZMod2 {α β : Type*} (A : Matrix α β (ZMod 2)) : Matrix α β Bool :=
 /-- Matrix product of Boolean matrices over `GF(2)`. -/
 def xorMul {α β γ : Type*} [Fintype γ] (B : Matrix α γ Bool) (A : Matrix γ β Bool) :
     Matrix α β Bool :=
+  letI : AddCommMonoid (ZMod 2) := (ZMod.commRing 2).toAddCommMonoid
+  letI : Mul (ZMod 2) := (ZMod.commRing 2).toMul
   ofZMod2 (toZMod2 B * toZMod2 A)
 
 theorem toZMod2_xorMul {α β γ : Type*} [Fintype γ] (B : Matrix α γ Bool) (A : Matrix γ β Bool) :
