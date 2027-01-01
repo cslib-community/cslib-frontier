@@ -84,21 +84,16 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
   · obtain ⟨i₀, j₀, hi₀, hj₀, hj₀'⟩ := cross
     have hentry (i j) : 0 ≤ if .left i ∈ X ∧ .right j ∉ X then
         (if j ∈ N i then ∑ i, a i else 0) else 0 := by split_ifs <;> simp_all
-    have hinner := Finset.single_le_sum (s := Finset.univ)
-      (fun j _ => hentry i₀ j) (mem_univ j₀)
-    have houter := Finset.single_le_sum (s := Finset.univ)
-      (fun i _ => sum_nonneg (s := Finset.univ) fun j _ => hentry i j) (mem_univ i₀)
-    have hmid := (show ∑ i, a i ≤ _ by simpa [hi₀, hj₀, hj₀'] using hinner.trans houter)
-    have hleft : 0 ≤ ∑ i : L, if .left i ∉ X then a i else 0 :=
-      sum_nonneg fun i _ => by
-        by_cases hi : .left i ∈ X
-        · simp [hi]
-        · simpa [hi] using ha i
-    have hright : 0 ≤ ∑ j : R, if .right j ∈ X then b j else 0 :=
-      sum_nonneg fun j _ => by
-        by_cases hj : .right j ∈ X
-        · simpa [hj] using hb j
-        · simp [hj]
+    have hmid : ∑ i, a i ≤ ∑ i, ∑ j,
+        if .left i ∈ X ∧ .right j ∉ X then (if j ∈ N i then ∑ i, a i else 0) else 0 := by
+      simpa [hi₀, hj₀, hj₀'] using
+        (Finset.single_le_sum (s := Finset.univ) (fun j _ => hentry i₀ j) (mem_univ j₀)).trans
+          (Finset.single_le_sum (s := Finset.univ)
+            (fun i _ => sum_nonneg (s := Finset.univ) fun j _ => hentry i j) (mem_univ i₀))
+    have hleft : 0 ≤ ∑ i : L, if .left i ∉ X then a i else 0 := sum_nonneg fun i _ => by
+      by_cases hi : .left i ∈ X <;> simp_all
+    have hright : 0 ≤ ∑ j : R, if .right j ∈ X then b j else 0 := sum_nonneg fun j _ => by
+      by_cases hj : .right j ∈ X <;> simp_all
     linarith
   · simp only [not_exists, not_and, not_not] at cross
     let S : Finset L := {i | .left i ∈ X}
@@ -106,22 +101,15 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have hST : S.biUnion N ⊆ T := fun j hj => by
       obtain ⟨i, hi, hj⟩ := mem_biUnion.1 hj
       simpa [T] using cross i j (by simpa [S] using hi) hj
-    have hSTsum : ∑ j ∈ S.biUnion N, b j ≤ ∑ j ∈ T, b j :=
-      sum_le_sum_of_subset_of_nonneg hST fun j _ _ => hb j
-    rw [show (∑ i, if .left i ∉ X then a i else 0) = ∑ i ∈ Sᶜ, a i by
-      rw [← Finset.sum_filter]
-      simp [S], show (∑ j, if .right j ∈ X then b j else 0) =
+    have hmiddle : (∑ i, ∑ j, if .left i ∈ X ∧ .right j ∉ X then
+        (if j ∈ N i then ∑ i, a i else 0) else 0) = 0 :=
+      Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => by
+        by_cases hi : .left i ∈ X <;> by_cases hj : j ∈ N i <;> simp_all [cross]
+    rw [hmiddle, add_zero, show (∑ i, if .left i ∉ X then a i else 0) = ∑ i ∈ Sᶜ, a i by
+      rw [← Finset.sum_filter]; simp [S], show (∑ j, if .right j ∈ X then b j else 0) =
         ∑ j ∈ T, b j by rw [← Finset.sum_filter]]
-    have hmiddle : 0 ≤ ∑ i, ∑ j,
-        if .left i ∈ X ∧ .right j ∉ X then
-          (if j ∈ N i then ∑ i, a i else 0) else 0 :=
-      sum_nonneg fun i _ => sum_nonneg fun j _ => by
-        by_cases hcut : .left i ∈ X ∧ .right j ∉ X
-        · by_cases hj : j ∈ N i
-          · simpa [hcut, hj] using hM
-          · simp [hcut, hj]
-        · simp [hcut]
-    linarith [sum_compl_add_sum S a, h S]
+    linarith [sum_compl_add_sum S a, h S,
+      sum_le_sum_of_subset_of_nonneg hST fun j _ _ => hb j]
 
 /-- **Hall's theorem for fractional supplies, with a defect.** If every set `S` of suppliers has
 neighbors of total capacity at least its supply less `d`, then all but `d` of the supplies `a`
