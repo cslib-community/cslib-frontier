@@ -114,11 +114,12 @@ An *advantage bound* is a claim atom `a ≤ b`, `a < b`, a reversal of these, or
 `a ≤ b`, in the conclusion of a public scanned theorem, where either the bounded side `a` mentions
 a bounded advantage (directly via `advantage` / `succProbability` / `*Advantage`, as a
 numeric-valued `adv` / `*Adv`, or by unfolding at most two steps to a strict advantage excluding
-`succProbability`), or the bounding side `b` mentions a bounded advantage and `a` evaluates a
-security game or experiment (excluding completeness/correctness games). This excludes impossibility
-lower bounds such as `acceptProb S ≤ 1 + advantage (toProtocol S) ...` while keeping reductions
-stated with `Pr[...Game ...]` / `ProbComp.eval (...Experiment ...) true` or custom advantage
-aliases covered.
+`succProbability` or to a numeric-valued `adv` / `*Adv`), or the bounding side `b` mentions a
+bounded advantage and `a` evaluates a security game or experiment (directly or via a numeric
+wrapper unfolding in at most two steps, excluding completeness/correctness games). This excludes
+impossibility lower bounds such as `acceptProb S ≤ 1 + advantage (toProtocol S) ...` while keeping
+reductions stated with `Pr[...Game ...]` / `ProbComp.eval (...Experiment ...) true`, numeric
+search-game wrappers, or custom advantage aliases covered.
 A *reduction* is a constructed constant (above) of a scanned module that occurs on the bounding
 side `b` of an advantage bound and not on the bounded side `a`, whose type finally yields a
 *program* (a `ProbComp`, `OracleComp` or other `PFunctor.FreeM` computation, a `PMF`, or a
@@ -3064,7 +3065,8 @@ def isShortAdvantageConst (env : Env) (c : Name) : Bool :=
 
 /-- Whether `c` is a numeric-valued definition that unfolds in at most `fuel` steps to an
 expression mentioning a strict advantage (`advantage` or `*Advantage`, strictly excluding
-`succProbability` so completeness probabilities such as `acceptProb` remain excluded). -/
+`succProbability` so completeness probabilities such as `acceptProb` remain excluded) or a
+numeric-valued short-named advantage (`adv` or `*Adv`). -/
 def unfoldsToAdvantage (env : Env) : Nat → Name → Bool
   | 0, _ => false
   | fuel + 1, c =>
@@ -3074,14 +3076,25 @@ def unfoldsToAdvantage (env : Env) : Nat → Name → Bool
       | some (.defnInfo v) =>
         !v.value.isBVar &&
           v.value.getUsedConstants.any fun u =>
-            u != c && (strictAdvantageName (last u) || unfoldsToAdvantage env fuel u)
+            u != c &&
+              (strictAdvantageName (last u) || isShortAdvantageConst env u ||
+                unfoldsToAdvantage env fuel u)
       | _ => false
 
 /-- Whether a last name component names a completeness or correctness game rather than a security
-game or experiment (for example `acceptGame`, `completenessGame`, `correctnessGame`). -/
+game or experiment (exact `acceptGame`, `acceptExperiment`, `completenessGame`,
+`completenessExperiment`, `correctnessGame`, `correctnessExperiment`, or suffixed `*CompleteGame`
+excluding `*Incomplete*`, `*CompletenessGame` excluding `*Incomplete*`, or `*CorrectnessGame`
+excluding `*Incorrect*`). Soundness `*AcceptGame` and failure `*IncorrectGame` definitions are not
+completeness games. -/
 def completenessGameName (s : String) : Bool :=
   let low := s.toLower
-  low.contains "accept" || low.contains "complete" || low.contains "correct"
+  low == "acceptgame" || low == "acceptexperiment" ||
+    low == "completenessgame" || low == "completenessexperiment" ||
+    low == "correctnessgame" || low == "correctnessexperiment" ||
+    (low.endsWith "completegame" && !low.contains "incomplete") ||
+    (low.endsWith "completenessgame" && !low.contains "incomplete") ||
+    (low.endsWith "correctnessgame" && !low.contains "incorrect")
 
 /-- Whether `c` is a non-type constant naming a security game or experiment (matching the
 `"game"` / `"experiment"` convention of `constructedAt`, excluding completeness/correctness games
@@ -3092,13 +3105,31 @@ def isSecurityGameConst (env : Env) (c : Name) : Bool :=
     !completenessGameName (last c) &&
     !isSortValuedDecl env c
 
-/-- Whether `e` mentions a security game or experiment constant. -/
+/-- Whether `c` is a numeric-valued definition that unfolds in at most `fuel` steps to an
+expression mentioning a security game or experiment (`isSecurityGameConst`), keeping numeric
+search-game wrappers such as `def forgeProb S A n := Game.succProbability (forgeGame S A n)`
+covered while completeness probabilities such as `acceptProb` remain excluded. -/
+def unfoldsToSecurityGame (env : Env) : Nat → Name → Bool
+  | 0, _ => false
+  | fuel + 1, c =>
+    if !isNumericConst env c then false
+    else
+      match env.consts[c]? with
+      | some (.defnInfo v) =>
+        !v.value.isBVar &&
+          v.value.getUsedConstants.any fun u =>
+            u != c && (isSecurityGameConst env u || unfoldsToSecurityGame env fuel u)
+      | _ => false
+
+/-- Whether `e` mentions a security game or experiment constant directly or through a numeric-valued
+definition unfolding in at most two steps. -/
 def mentionsSecurityGame (env : Env) (e : Expr) : Bool :=
-  e.getUsedConstants.any (isSecurityGameConst env)
+  e.getUsedConstants.any fun c =>
+    isSecurityGameConst env c || unfoldsToSecurityGame env 2 c
 
 /-- Whether `e` mentions an advantage directly, via a numeric-valued `adv` / `*Adv` helper, or via
 a numeric-valued definition that unfolds in at most two steps to a strict advantage (`advantage` or
-`*Advantage`, excluding `succProbability`). -/
+`*Advantage`, excluding `succProbability`) or a numeric-valued `adv` / `*Adv` helper. -/
 def mentionsBoundedAdvantage (env : Env) (e : Expr) : Bool :=
   e.getUsedConstants.any fun c =>
     advantageName (last c) || isShortAdvantageConst env c || unfoldsToAdvantage env 2 c

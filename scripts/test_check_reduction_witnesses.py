@@ -942,12 +942,32 @@ theorem unfoldAdvRed_eq :
     customProbNested S A n = advantage G (unfoldAdvRed A) n :=
   Nat.le_antisymm (Nat.le_refl _) (Nat.le_refl _)
 
-/-- Numeric-valued short `*Adv` advantage alias (like `baseIndDollarAdv`). -/
+/-- Numeric-valued short `*Adv` advantage alias (like `baseIndDollarAdv`), plus a one-step alias. -/
 def shortAdv (_S : Scheme) (_A : Adversary) (n : Nat) : Nat := n
 def shortAdvRed (A : Adversary) : Adversary := A
 theorem isPPT_shortAdvRed (_h : IsPPT A) : IsPPT (shortAdvRed A) := trivial
 theorem shortAdvRed_le :
     shortAdv S A n ≤ advantage G (shortAdvRed A) n := Nat.le_refl _
+
+def aliasShortAdv (S : Scheme) (A : Adversary) (n : Nat) : Nat := shortAdv S A n
+def aliasShortAdvRed (A : Adversary) : Adversary := A
+theorem isPPT_aliasShortAdvRed (_h : IsPPT A) : IsPPT (aliasShortAdvRed A) := trivial
+theorem aliasShortAdvRed_le :
+    aliasShortAdv S A n ≤ advantage G (aliasShortAdvRed A) n := Nat.le_refl _
+
+/-- Soundness `*AcceptGame` on the bounded side (like `VDAF.invalidAcceptGame`) stays covered. -/
+def invalidAcceptGame (_S : Scheme) (_A : Adversary) (_n : Nat) : ProbComp Bool := ⟨fun _ => true⟩
+def invalidAcceptRed (A : Adversary) : Adversary := A
+theorem isPPT_invalidAcceptRed (_h : IsPPT A) : IsPPT (invalidAcceptRed A) := trivial
+theorem invalidAcceptRed_le :
+    evalProb (invalidAcceptGame S A n) ≤ advantage G (invalidAcceptRed A) n := Nat.zero_le _
+
+/-- Failure `*IncorrectGame` on the bounded side (like `multiPartyMulIncorrectGame`) stays covered. -/
+def incorrectGame (_S : Scheme) (_A : Adversary) (_n : Nat) : ProbComp Bool := ⟨fun _ => true⟩
+def incorrectRed (A : Adversary) : Adversary := A
+theorem isPPT_incorrectRed (_h : IsPPT A) : IsPPT (incorrectRed A) := trivial
+theorem incorrectRed_le :
+    evalProb (incorrectGame S A n) ≤ advantage G (incorrectRed A) n := Nat.zero_le _
 
 /-- A reduction whose own name ends in `Adv` must remain detected as a reduction. -/
 def reductionAdv (A : Adversary) : Adversary := A
@@ -969,6 +989,13 @@ theorem impossibility_acceptGame_le :
     evalProb (acceptGame S n) ≤
       1 + schemeAdvantage (impossibilityProtocol S) (impossibilityEnv S) n :=
   Nat.zero_le _
+
+/-- Numeric search-game wrapper unfolding to `succProbability (sufGame ...)` stays covered. -/
+def sufProb (S : Scheme) (A : Adversary) (n : Nat) : Nat := succProbability (sufGame S A n)
+def sufProbRed (A : Adversary) : Adversary := A
+theorem isPPT_sufProbRed (_h : IsPPT A) : IsPPT (sufProbRed A) := trivial
+theorem sufProbRed_le :
+    sufProb S A n ≤ advantage G (sufProbRed A) n := Nat.zero_le _
 
 /-- A simulator on the bounded side (a known gap). -/
 def simulator (A : Adversary) : Adversary := A
@@ -1310,6 +1337,10 @@ class CompiledFixtureTests(unittest.TestCase):
             ("expBoundRed", "isPPT_expBoundRed"),
             ("unfoldAdvRed", "isPPT_unfoldAdvRed"),
             ("shortAdvRed", "isPPT_shortAdvRed"),
+            ("aliasShortAdvRed", "isPPT_aliasShortAdvRed"),
+            ("invalidAcceptRed", "isPPT_invalidAcceptRed"),
+            ("incorrectRed", "isPPT_incorrectRed"),
+            ("sufProbRed", "isPPT_sufProbRed"),
             ("reductionAdv", "isPPT_reductionAdv"),
         ):
             self.assertEqual(self.certificate(name), ("direct", (wit,)), name)
@@ -1322,7 +1353,7 @@ class CompiledFixtureTests(unittest.TestCase):
                          [t for r in self.reductions.values() for t in r.theorems])
 
     def test_exactly_the_expected_reductions(self) -> None:
-        self.assertEqual(len(self.reductions), 19)
+        self.assertEqual(len(self.reductions), 23)
         self.assertEqual(len(c.uncertified(self.reductions)), 9)
         self.assertEqual(self.summary["missing"], [])
 
