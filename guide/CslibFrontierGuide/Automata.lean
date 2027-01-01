@@ -18,10 +18,10 @@ tag := "finite-automata"
 %%%
 
 Can alternation turn an automaton with `n` states into one with about `log₂ n`
-states? For a reversed language, yes. A deterministic finite automaton (DFA) with
-`n` states gives a special alternating finite automaton (s-AFA) with
-`⌈log₂ n⌉ + 1` states. In the other direction, an AFA with `k` states gives a
-DFA for the reversed language with at most `2 ^ k` states.
+states? For a reversed language, yes. A deterministic finite automaton (DFA)
+with `n` states gives a special alternating finite automaton (s-AFA) with
+`⌈log₂ n⌉ + 1` states. In the other direction, an AFA with `k` states gives
+a DFA for the reversed language with at most `2 ^ k` states.
 
 The reversal is essential. A DFA carries one state from left to right. An AFA
 state instead asks a Boolean question about the vector of answers on the
@@ -39,8 +39,8 @@ tag := "automata-alternation-reversal"
 
 Let `A` have state type `σ`. Its answer vector is a set of states, so there are
 at most `2 ^ Fintype.card σ` possible vectors. The DFA
-{name}`Cslib.Automata.AFA.reverseDFA` uses those sets as its states. Its language
-is exactly the reversal of `A.accepts`.
+{name}`Cslib.Automata.AFA.reverseDFA` uses those sets as its states. Its
+language is exactly the reversal of `A.accepts`.
 
 ```lean
 example {α σ : Type} [Fintype σ] (A : AFA α σ) :
