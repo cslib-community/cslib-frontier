@@ -53,7 +53,8 @@ private theorem fillPprfM_succ {d : ℕ} (a : Salt) (xstar : Fin d → Bool)
   rfl
 
 /-- Pure specification of `fillPprfM` against a fixed oracle `H`. -/
-private def fillPprf {d : ℕ} (H : Salt × K × Bool → K) (a : Salt) (xstar : Fin d → Bool) :
+private noncomputable def fillPprf {d : ℕ} (H : Salt × K × Bool → K) (a : Salt)
+    (xstar : Fin d → Bool) :
     (rem : ℕ) → rem ≤ d → (Fin d → K) → K → (Fin d → K) × K
   | 0, _, acc, u => (acc, u)
   | r + 1, hle, acc, u =>

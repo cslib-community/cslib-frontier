@@ -78,67 +78,117 @@ root key `k : K` under salt `a : Salt` and oracle `H : Salt x K x Bool -> K`. -/
   | _ + 1, H, a, k, xstar =>
       Fin.cons (H (a, k, !xstar 0)) (puncturePPRF H a (H (a, k, xstar 0)) (Fin.tail xstar))
 
+/-- Tail-recursive co-path builder materializing each level's sibling node into a `Vector`. -/
+private def puncturePPRFLoop {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (xstar : Vector Bool d) :
+    (m i : ℕ) → i + m = d → K → Vector K i → Vector K d
+  | 0, _, hi, _, acc => acc.cast hi
+  | m + 1, i, hi, cur, acc =>
+      let b := xstar[i]'(by omega)
+      let sib := H (a, cur, !b)
+      let next := H (a, cur, b)
+      puncturePPRFLoop H a xstar m (i + 1) (by omega) next (acc.push sib)
+
+private theorem puncturePPRFLoop_get {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (xstar : Vector Bool d) :
+    ∀ (m i : ℕ) (hi : i + m = d) (cur : K) (acc : Vector K i) (j : Fin d),
+      (puncturePPRFLoop H a xstar m i hi cur acc)[j.val] =
+        if hj : j.val < i then
+          acc[j.val]
+        else
+          puncturePPRF H a cur (fun r : Fin m => xstar[i + r.val]'(by omega))
+            ⟨j.val - i, by omega⟩
+  | 0, i, hi, _, acc, j => by
+      have hj : j.val < i := by omega
+      simp only [puncturePPRFLoop, hj, ↓reduceDIte, Vector.getElem_cast]
+  | m + 1, i, hi, cur, acc, j => by
+      dsimp only [puncturePPRFLoop]
+      rw [puncturePPRFLoop_get H a xstar m (i + 1) (by omega)]
+      by_cases hlt : j.val < i
+      · have hlt' : j.val < i + 1 := by omega
+        simp only [hlt, hlt', ↓reduceDIte, Vector.getElem_push_lt hlt]
+      · by_cases heq : j.val = i
+        · subst heq
+          simp only [hlt, Nat.lt_succ_self, ↓reduceDIte, Vector.getElem_push_eq,
+            show (⟨j.val - j.val, by omega⟩ : Fin (m + 1)) = 0 from Fin.ext (Nat.sub_self _),
+            puncturePPRF, Fin.cons_zero, Fin.val_zero, Nat.add_zero]
+        · have hge' : ¬ j.val < i + 1 := by omega
+          simp only [hlt, hge', ↓reduceDIte,
+            show (⟨j.val - i, by omega⟩ : Fin (m + 1)) =
+                (⟨j.val - (i + 1), by omega⟩ : Fin m).succ from
+              Fin.ext (by dsimp [Fin.succ]; omega),
+            puncturePPRF, Fin.cons_succ, Fin.val_zero, Nat.add_zero]
+          congr 2
+          funext r
+          congr 1
+          simp only [Fin.val_succ]
+          omega
+
+/-- Materialized compiler implementation of `puncturePPRF`, computing each level's node key and
+co-path sibling once into a `Vector` table instead of nested `Fin.cons` closures. -/
+public def puncturePPRFImpl {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) : Fin d → K :=
+  let xstarVec := Vector.ofFn xstar
+  let copathVec := puncturePPRFLoop H a xstarVec d 0 (Nat.zero_add d) k
+    ⟨Array.emptyWithCapacity d, rfl⟩
+  fun j => copathVec[j.val]
+
+/-- Compiled code replaces `puncturePPRF` with `puncturePPRFImpl`, avoiding exponential closure
+nesting across recursion levels and `Fin.cons` co-path lookups. -/
+@[csimp] public theorem puncturePPRF_eq_puncturePPRFImpl :
+    @puncturePPRF = @puncturePPRFImpl := by
+  funext Salt K d H a k xstar j
+  dsimp only [puncturePPRFImpl]
+  rw [puncturePPRFLoop_get]
+  simp only [Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero]
+  rw [show (fun r : Fin d => (Vector.ofFn xstar)[0 + r.val]'(by omega)) = xstar from
+        funext fun r => by simp only [Nat.zero_add, Vector.getElem_ofFn]]
+
 /-- Construct the full punctured key `(xstar, puncturePPRF H a k xstar)`. -/
 @[expose] public def punctureKey {Salt K : Type} {d : ℕ}
     (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) :
     PuncturedPPRFKey K d :=
   ⟨xstar, puncturePPRF H a k xstar⟩
 
-/-- Recursive helper evaluating a sibling co-path `copath` punctured at `xstar` on input `x`. -/
-@[expose] public def evalPuncturedAux {Salt K : Type} :
-    ∀ {d : ℕ}, (Salt × K × Bool → K) → Salt → (Fin d → Bool) → (Fin d → K) →
-      (Fin d → Bool) → Option K
-  | 0, _, _, _, _, _ => none
-  | _ + 1, H, a, xstar, copath, x =>
-      if x 0 = xstar 0 then
-        evalPuncturedAux H a (Fin.tail xstar) (Fin.tail copath) (Fin.tail x)
-      else
-        some (evalPPRF H a (copath 0) (Fin.tail x))
-
 /-- Evaluate a punctured GGM key `pk` on input `x`, returning `none` when `x = pk.point`. -/
-@[expose] public def evalPunctured {Salt K : Type} {d : ℕ}
-    (H : Salt × K × Bool → K) (a : Salt) (pk : PuncturedPPRFKey K d) (x : Fin d → Bool) :
-    Option K :=
-  evalPuncturedAux H a pk.point pk.copath x
+@[expose] public def evalPunctured {Salt K : Type} :
+    ∀ {d : ℕ}, (Salt × K × Bool → K) → Salt → PuncturedPPRFKey K d → (Fin d → Bool) → Option K
+  | 0, _, _, _, _ => none
+  | _ + 1, H, a, pk, x =>
+      if x 0 = pk.point 0 then
+        evalPunctured H a ⟨Fin.tail pk.point, Fin.tail pk.copath⟩ (Fin.tail x)
+      else
+        some (evalPPRF H a (pk.copath 0) (Fin.tail x))
 
-private theorem evalPuncturedAux_eq_of_ne {Salt K : Type} :
-    ∀ {d : ℕ} (H : Salt × K × Bool → K) (a : Salt) (k : K)
-      (xstar x : Fin d → Bool), x ≠ xstar →
-      evalPuncturedAux H a xstar (puncturePPRF H a k xstar) x = some (evalPPRF H a k x)
+/-- **Puncturing Correctness.** Evaluating a punctured key at any `x != xstar` yields
+`some (evalPPRF H a k x)`. -/
+public theorem evalPunctured_eq_of_ne {Salt K : Type} :
+    ∀ {d : ℕ} (H : Salt × K × Bool → K) (a : Salt) (k : K) {xstar x : Fin d → Bool},
+      x ≠ xstar →
+      evalPunctured H a (punctureKey H a k xstar) x = some (evalPPRF H a k x)
   | 0, _, _, _, xstar, x, hne => absurd (Subsingleton.elim x xstar) hne
   | _ + 1, H, a, k, xstar, x, hne => by
-    rw [evalPuncturedAux, puncturePPRF, evalPPRF]
+    rw [evalPunctured, punctureKey, puncturePPRF, evalPPRF]
     by_cases h0 : x 0 = xstar 0
     · have htne : Fin.tail x ≠ Fin.tail xstar := by
         intro ht
         apply hne
         rw [← Fin.cons_self_tail x, ← Fin.cons_self_tail xstar, h0, ht]
       simp only [h0, ↓reduceIte, Fin.tail_cons]
-      exact evalPuncturedAux_eq_of_ne H a (H (a, k, xstar 0)) (Fin.tail xstar) (Fin.tail x) htne
+      exact evalPunctured_eq_of_ne H a (H (a, k, xstar 0)) htne
     · have hb : x 0 = !xstar 0 := by
         cases hx : x 0 <;> cases hs : xstar 0 <;> simp_all
-      rw [ite_eq_right h0, Fin.cons_zero, hb]
-
-/-- **Puncturing Correctness.** Evaluating a punctured key at any `x != xstar` yields
-`some (evalPPRF H a k x)`. -/
-public theorem evalPunctured_eq_of_ne {Salt K : Type} {d : ℕ}
-    (H : Salt × K × Bool → K) (a : Salt) (k : K) {xstar x : Fin d → Bool} (hne : x ≠ xstar) :
-    evalPunctured H a (punctureKey H a k xstar) x = some (evalPPRF H a k x) :=
-  evalPuncturedAux_eq_of_ne H a k xstar x hne
-
-private theorem evalPuncturedAux_self {Salt K : Type} :
-    ∀ {d : ℕ} (H : Salt × K × Bool → K) (a : Salt) (xstar : Fin d → Bool) (copath : Fin d → K),
-      evalPuncturedAux H a xstar copath xstar = none
-  | 0, _, _, _, _ => rfl
-  | _ + 1, H, a, xstar, copath => by
-    simp only [evalPuncturedAux, ↓reduceIte]
-    exact evalPuncturedAux_self H a (Fin.tail xstar) (Fin.tail copath)
+      simp only [h0, ↓reduceIte, Fin.cons_zero]
+      rw [hb]
 
 /-- Evaluating any punctured key at its punctured point returns `none`. -/
-@[simp] public theorem evalPunctured_self {Salt K : Type} {d : ℕ}
-    (H : Salt × K × Bool → K) (a : Salt) (pk : PuncturedPPRFKey K d) :
-    evalPunctured H a pk pk.point = none :=
-  evalPuncturedAux_self H a pk.point pk.copath
+@[simp] public theorem evalPunctured_self {Salt K : Type} :
+    ∀ {d : ℕ} (H : Salt × K × Bool → K) (a : Salt) (pk : PuncturedPPRFKey K d),
+      evalPunctured H a pk pk.point = none
+  | 0, _, _, _ => rfl
+  | _ + 1, H, a, pk => by
+    simp only [evalPunctured, ↓reduceIte]
+    exact evalPunctured_self H a ⟨Fin.tail pk.point, Fin.tail pk.copath⟩
 
 /-! ### Oracle-Query Experiments and `AI-ROM` Games -/
 
