@@ -392,7 +392,7 @@ from Theorem 7.4 certifies at least `2` steps:
 example {S : Type} [Fintype S] [DecidableEq S]
     (P : MarkovChain S) (π : PMF S) (hπ : P.IsStationary π)
     (hΦ : P.conductance π = 1 / 8) (t : ℕ)
-    (ht : P.mixingTime π (1 / 4) ≤ t) : (2 : ℝ) ≤ t := by
+    (ht : P.mixingTime π (1 / 4) ≤ t) : (2 : ℕ) ≤ t := by
   have hp : 0 < P.conductance π := by
     rw [hΦ]
     norm_num
