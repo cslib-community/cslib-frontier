@@ -154,7 +154,9 @@ end ConcreteAIROM
 
 section Asymptotic
 
-private theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
+/-- Generic asymptotic `Negligible` lift for salted `AI-ROM` bounds of the form
+`2 * ((S + n + 1) * polyQ / |Salt| + 1 / |X| + polyQ * eps_inv) + 2 ^ (-(n + 1))`. -/
+public theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Fintype (X n)]
     {S polyQ : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0} {g : ℕ → Game}
     (hpolyQ : PolynomiallyBounded polyQ)
