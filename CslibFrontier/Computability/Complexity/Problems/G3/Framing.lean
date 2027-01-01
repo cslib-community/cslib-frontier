@@ -791,8 +791,9 @@ public theorem marker_logSpace {dst : α → V} {src : α → Fin 3 → Option V
     (hs : ∀ i, ComputableInLogSpace (fun x => src x i) enc (encSilentOption encV))
     (j : Fin 4) :
     ComputableInLogSpace (fun x => markerClause (dst x) (src x) j) enc (encClause encV) := by
-  rcases isEmpty_or_nonempty V with h | ⟨default⟩
+  rcases isEmpty_or_nonempty V with h | h
   · exact (const []).congr_fun fun x => (h.false (dst x)).elim
+  obtain ⟨default⟩ := h
   refine Fin.cases ?_ (fun i => ?_) j
   · have hl i := markerBackLiteral_logSpace default hd (hs i)
     have h := (hd.pair (.const false)).listCons ((hl 0).listCons
