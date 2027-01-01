@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Crypto.Models.AIROM.Transport
 
 /-!
 # Salted Davies-Meyer Compression Function: Definitions and XOR-Shift Reduction
@@ -120,30 +121,23 @@ theorem dmShift_dmCompress (H : Salt × Msg × BitString n → BitString n) (a :
 theorem toPMF_map_dmShift [Fintype Salt] [DecidableEq Salt] [Fintype Msg] [DecidableEq Msg]
     {P : ℕ} (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P) :
     O.toPMF.map dmShift = (dmShiftOracle O).toPMF := by
+  classical
   ext G
-  have hmap : O.toPMF.map dmShift G = O.toPMF (dmShift G) := by
-    rw [PMF.map_apply, tsum_eq_single (dmShift G)]
-    · simp [dmShift_involutive G]
-    · intro H hne
-      have : G ≠ dmShift H := fun h => hne (by rw [h, dmShift_involutive H])
-      simp [this]
-  rw [hmap]
-  have hiff : (∀ x ∈ O.fixed, dmShift G x = O.vals x) ↔
-      ∀ x ∈ (dmShiftOracle O).fixed, G x = (dmShiftOracle O).vals x := by
-    refine forall₂_congr fun (a, m, h) _ => ?_
-    change G (a, m, h) + h = O.vals (a, m, h) ↔ G (a, m, h) = O.vals (a, m, h) + h
-    exact ⟨fun heq => by simpa only [BitString.add_cancel_right] using congrArg (· + h) heq,
-      fun heq => by simp [heq]⟩
-  by_cases hG : ∀ x ∈ O.fixed, dmShift G x = O.vals x
-  · rw [O.toPMF_apply_of_mem (dmShift G) hG,
-      (dmShiftOracle O).toPMF_apply_of_mem G (hiff.mp hG)]
-    rfl
-  · have h1 : O.toPMF (dmShift G) = 0 :=
-      (O.toPMF.apply_eq_zero_iff _).mpr (mt (O.mem_support_toPMF_iff _).mp hG)
-    have h2 : (dmShiftOracle O).toPMF G = 0 :=
-      ((dmShiftOracle O).toPMF.apply_eq_zero_iff _).mpr
-        (mt ((dmShiftOracle O).mem_support_toPMF_iff _).mp (mt hiff.mpr hG))
-    rw [h1, h2]
+  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
+  rw [PMF.map_apply, tsum_eq_single (dmShift G)]
+  · rw [ite_eq_left (dmShift_involutive G).symm, toPMF_apply_eq, toPMF_apply_eq]
+    have hiff : (∀ x ∈ O.fixed, dmShift G x = O.vals x) ↔
+        ∀ x ∈ (dmShiftOracle O).fixed, G x = (dmShiftOracle O).vals x := by
+      refine forall₂_congr fun (a, m, h) _ => ?_
+      change G (a, m, h) + h = O.vals (a, m, h) ↔ G (a, m, h) = O.vals (a, m, h) + h
+      exact ⟨fun heq => by simpa only [BitString.add_cancel_right] using congrArg (· + h) heq,
+        fun heq => by simp [heq]⟩
+    by_cases hG : ∀ x ∈ O.fixed, dmShift G x = O.vals x
+    · rw [ite_eq_left hG, ite_eq_left (hiff.mp hG)]
+      rfl
+    · rw [ite_eq_right hG, ite_eq_right (mt hiff.mpr hG)]
+  · intro H hne
+    exact ite_eq_right fun h => hne (by rw [h, dmShift_involutive H])
 
 /-- Oracle substitution that answers each query `q = (a, m, h)` by querying `q` and XORing `h`
 back in, built directly on `ProbOracleComp.simulate`. -/

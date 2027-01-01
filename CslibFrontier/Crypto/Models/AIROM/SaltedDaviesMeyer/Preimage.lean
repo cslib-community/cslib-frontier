@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDaviesMeyer.Defs
-import CslibFrontier.Crypto.Models.AIROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedTreeHash.Preimage
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -111,131 +110,18 @@ theorem isQueryBounded_saltedDMPreimageExp [Fintype Salt] [Nonempty Salt] {T : �
     (IsQueryBounded.sample ($ᵗ BitString n)).bind fun y =>
       (hB (a, y)).bind fun hm => (IsQueryBounded.query (a, hm.2, hm.1)).bind fun _ => .pure _ 0
 
-section PreimageProof
-
-private noncomputable def saltedRoPreimageExp [Fintype Salt] [Nonempty Salt]
-    (B : Salt × BitString n →
-      ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (BitString n × Msg)) :
-    ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let y ← ProbOracleComp.sample ($ᵗ BitString n)
-  let hm ← B (a, y)
-  let g ← ProbOracleComp.query (a, hm.2, hm.1)
-  return decide (g = y)
-
 private theorem dmSim_saltedDMPreimageExp [Fintype Salt] [Nonempty Salt]
     (B : Salt × BitString n →
       ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (BitString n × Msg)) :
-    dmSim (saltedDMPreimageExp B) = saltedRoPreimageExp (fun c => dmSim (B c)) := by
-  unfold saltedDMPreimageExp saltedRoPreimageExp dmSim
+    dmSim (saltedDMPreimageExp B) =
+      SaltedTreeHash.saltedRoPreimageExp (fun c => Prod.swap <$> dmSim (B c)) := by
+  unfold saltedDMPreimageExp SaltedTreeHash.saltedRoPreimageExp dmSim
   simp only [simulate_bind, simulate_sample, simulate_query, simulate_pure,
-    bind_map_left, BitString.add_cancel_right]
+    bind_map_left, BitString.add_cancel_right, Prod.swap]
 
-private noncomputable def simFixOther [DecidableEq Salt] {α : Type} (a : Salt)
-    (H : Salt × Msg × BitString n → BitString n)
-    (p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) α) :
-    ProbOracleComp (fun _ : Msg × BitString n => BitString n) α :=
-  ProbOracleComp.simulate (fun (a', m, h) =>
-    if a' = a then ProbOracleComp.query (m, h) else pure (H (a', m, h))) p
-
-private theorem isQueryBounded_simFixOther [DecidableEq Salt] {α : Type} {k : ℕ} (a : Salt)
-    (H : Salt × Msg × BitString n → BitString n)
-    {p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) α}
-    (hp : p.IsQueryBounded k) : (simFixOther a H p).IsQueryBounded k := by
-  rw [simFixOther, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine hp.interpret fun
-    | .inl d => by
-      change (ProbOracleComp.sample (ProbComp.unifFin d)).IsQueryBounded 0
-      exact IsQueryBounded.sample (ProbComp.unifFin d)
-    | .inr (a', m, h) => by
-      simp only [OracleComp.sumHandler]
-      by_cases ha : a' = a
-      · rw [ite_eq_left ha]
-        exact IsQueryBounded.query (m, h)
-      · rw [ite_eq_right ha]
-        exact .pure _ 1
-
-private theorem run_simFixOther [DecidableEq Salt] {α : Type} (a : Salt)
-    (H : Salt × Msg × BitString n → BitString n) (f : Msg × BitString n → BitString n)
-    (p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) α) :
-    (simFixOther a H p).run (fun x => pure (f x)) =
-      p.run (fun q => pure (BitFixingOracle.spliceOracle a H f q)) := by
-  rw [simFixOther, ProbOracleComp.run_simulate]
-  congr 1
-  funext (a', m, h)
-  by_cases ha : a' = a <;> simp [BitFixingOracle.spliceOracle, ha]
-
-private theorem bfrom_saltedRoPreimage_le
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Msg] [DecidableEq Msg]
-    {P T : ℕ} (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
-    (B : Salt × BitString n →
-      ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (BitString n × Msg))
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    (Game.succProbability (bfromGame O saltedRoPreimageExp B) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ n) + ((T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-  have hK : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos
-  have hR : (Fintype.card (BitString n) : ℝ) = (2 : ℝ) ^ n := by
-    exact_mod_cast BitString.card (n := n)
-  let sliceExp (a : Salt) :
-      ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) Bool :=
-    ProbOracleComp.sample ($ᵗ BitString n) >>= fun y => B (a, y) >>= fun hm =>
-      ProbOracleComp.query (a, hm.2, hm.1) >>= fun g => pure (decide (g = y))
-  have hsalt (a : Salt) :
-      Pr[evalAgainstOracle O.toPMF (sliceExp a)] ≤
-        (((O.fixed.filter fun q => q.1 = a).card + T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    rw [evalAgainstOracle, ← O.toPMF_bind_splice a, PMF.bind_bind,
-      Probability.PMF.bind_apply_toReal]
-    refine (Finset.sum_le_sum fun H _ =>
-      mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq
-      (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-    let Ba : BitString n → ProbOracleComp (fun _ : Msg × BitString n => BitString n)
-        (Msg × BitString n) := fun y => Prod.swap <$> simFixOther a H (B (a, y))
-    have hBa : ∀ y, (Ba y).IsQueryBounded T := fun y =>
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_simFixOther a H (hB (a, y)))
-    have hro := bfrom_roPreimage_le (O.sliceOracle a) Ba hBa
-    rw [hR, Game.coe_succProbability, bfromGame_eq, evalAgainstOracle,
-      Probability.PMF.bind_apply_toReal] at hro
-    rw [PMF.bind_map, Probability.PMF.bind_apply_toReal]
-    refine (le_of_eq (Finset.sum_congr rfl fun f _ => congrArg _ ?_)).trans hro
-    congr 1
-    unfold sliceExp roPreimageExp
-    simp only [Ba, Function.comp_def, run_bind, run_sample, run_query, run_pure,
-      bind_map_left, run_simFixOther, BitFixingOracle.spliceOracle, ↓reduceIte, Prod.swap]
-  have hsplit : (Game.succProbability (bfromGame O saltedRoPreimageExp B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, Pr[evalAgainstOracle O.toPMF (sliceExp a)] := by
-    have hrun (H : Salt × Msg × BitString n → BitString n) :
-        Pr[(saltedRoPreimageExp B).run fun q => pure (H q)] =
-          (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, Pr[(sliceExp a).run fun q => pure (H q)] := by
-      unfold saltedRoPreimageExp sliceExp
-      simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-        Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-    rw [Game.coe_succProbability, bfromGame_eq, evalAgainstOracle,
-      Probability.PMF.bind_apply_toReal]
-    simp_rw [hrun, evalAgainstOracle, Probability.PMF.bind_apply_toReal, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ => by ring
-  have hcard : ∑ a : Salt, (O.fixed.filter fun q => q.1 = a).card ≤ P :=
-    (Finset.card_eq_sum_card_fiberwise (f := Prod.fst) (s := O.fixed) (t := Finset.univ)
-      fun _ _ => Finset.mem_univ _).symm.trans_le O.card_le
-  rw [hsplit]
-  calc (Fintype.card Salt : ℝ)⁻¹ * _
-      ≤ (Fintype.card Salt : ℝ)⁻¹ *
-          ∑ a : Salt, (((O.fixed.filter fun q => q.1 = a).card + T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-        gcongr with a
-        exact hsalt a
-    _ = ((∑ a : Salt, (O.fixed.filter fun q => q.1 = a).card : ℕ) : ℝ) /
-          ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ n) + ((T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-        simp only [Nat.cast_add, add_div, Finset.sum_add_distrib, ← Finset.sum_div,
-          Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_add]
-        field_simp [hK.ne']
-        push_cast
-        ring
-    _ ≤ _ := by gcongr
-
-end PreimageProof
-
-/-- **BF-ROM Salted Davies-Meyer Random-Target Preimage Bound.** Valid unconditionally for all
-`P : Nat` and `T : Nat` (including `P = 0` and `T = 0`). -/
+/-- **BF-ROM Salted Davies-Meyer Random-Target Preimage Bound.** Reduces via `dmShift` directly
+to `SaltedTreeHash.bfrom_saltedRoPreimage_le`. Valid unconditionally for all `P : Nat` and
+`T : Nat` (including `P = 0` and `T = 0`). -/
 theorem bfrom_saltedDMPreimage_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype Msg] [DecidableEq Msg] {P T : ℕ}
     (O : BitFixingOracle (Salt × Msg × BitString n) (BitString n) P)
@@ -244,12 +130,18 @@ theorem bfrom_saltedDMPreimage_le [Fintype Salt] [Nonempty Salt] [DecidableEq Sa
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O saltedDMPreimageExp B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (2 : ℝ) ^ n) + ((T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+  let B' : Salt × BitString n →
+      ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) (Msg × BitString n) :=
+    fun c => Prod.swap <$> dmSim (B c)
+  have hB' : ∀ c, (B' c).IsQueryBounded T := fun c =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_dmSim (hB c))
   have heq : bfromGame O saltedDMPreimageExp B =
-      bfromGame (dmShiftOracle O) saltedRoPreimageExp (fun c => dmSim (B c)) := by
+      bfromGame (dmShiftOracle O) SaltedTreeHash.saltedRoPreimageExp B' := by
     rw [bfromGame_eq, bfromGame_eq, evalAgainstOracle_dmShift, dmSim_saltedDMPreimageExp]
   rw [heq]
-  exact bfrom_saltedRoPreimage_le (dmShiftOracle O) (fun c => dmSim (B c))
-    fun c => isQueryBounded_dmSim (hB c)
+  have hcard : (Fintype.card (BitString n) : ℝ) = (2 : ℝ) ^ n := by
+    exact_mod_cast BitString.card (n := n)
+  simpa only [hcard] using SaltedTreeHash.bfrom_saltedRoPreimage_le (dmShiftOracle O) B' hB'
 
 /-- **AI-ROM Salted Davies-Meyer Random-Target Preimage Bound.** General presampling bound for
 all `1 <= P` and `0 < slack`. -/
@@ -600,14 +492,21 @@ theorem negligible_airom_saltedDMPreimage
         dsimp only [polyD]; push_cast; ring]
       gcongr
     by_cases hS0 : S n = 0
-    · have hb := bfrom_saltedDMPreimage_le (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)
-        ((A n).online (fun _ => false)) ((hA n).online_bounded (fun _ => false))
-      rw [← airomGame_zero_eq_bfromGame hS0 saltedDMPreimageExp (A n) _,
-        Nat.cast_zero, zero_div, zero_add] at hb
+    · have hzero : ∀ s (A₀ : AIROMAdversary (Salt n × Msg n × BitString (m n))
+          (BitString (m n)) s (Salt n × BitString (m n)) (BitString (m n) × Msg n)),
+          s = 0 → A₀.IsQueryBounded (T n) →
+          (Game.succProbability (saltedDMPreimageGame A₀) : ℝ) ≤
+            ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ m n := by
+        rintro _ A₀ rfl hA₀
+        have hb := bfrom_saltedDMPreimage_le (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)
+          (A₀.online (fun _ => false)) (hA₀.online_bounded (fun _ => false))
+        rw [← airomGame_zero_advice_eq_bfromGame saltedDMPreimageExp A₀ _ _,
+          Nat.cast_zero, zero_div, zero_add] at hb
+        exact hb
+      have hb := hzero (S n) (A n) hS0 (hA n)
       have hnn : 0 ≤ (polyS n : ℝ) *
           ((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (2 : ℝ) ^ m n)) +
           ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
-      unfold saltedDMPreimageGame
       linarith [show (0 : ℝ) ≤ ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ m n by positivity]
     · set P : ℕ := (S n + (n + 1)) * (T n + 1)
       have hb := airom_saltedDMPreimage_le_two (A n) (hA n) (P := P)

@@ -67,10 +67,8 @@ formalized here.
 * `Cslib.Crypto.AIROM.evalAgainstOracle`, `Cslib.Crypto.AIROM.airomGame`: running a single-stage
   online experiment against an oracle distribution or in the `AI-ROM`.
 * `Cslib.Crypto.AIROM.BitFixingOracle`, `Cslib.Crypto.AIROM.BitFixingOracle.toPMF`,
-  `Cslib.Crypto.AIROM.BitFixingOracle.sliceOracle`,
-  `Cslib.Crypto.AIROM.BitFixingOracle.spliceOracle`, `Cslib.Crypto.AIROM.bfromGame`,
-  `Cslib.Crypto.AIROM.bfromMaxSucc`, `Cslib.Crypto.AIROM.bfromMaxAdvantage`: the bit-fixing
-  random oracle model (`BF-ROM`).
+  `Cslib.Crypto.AIROM.bfromGame`, `Cslib.Crypto.AIROM.bfromMaxSucc`,
+  `Cslib.Crypto.AIROM.bfromMaxAdvantage`: the bit-fixing random oracle model (`BF-ROM`).
 * `Cslib.Crypto.AIROM.IsDenseOn`, `Cslib.Crypto.AIROM.IsDense`,
   `Cslib.Crypto.AIROM.DenseComponent`: `(P, δ)`-dense oracle distributions and decomposition pieces.
 * `Cslib.Crypto.AIROM.cylinderAcc`: acceptance mass of a Boolean oracle program restricted to a
@@ -78,10 +76,6 @@ formalized here.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.BitFixingOracle.toPMF_apply_of_mem`: exact point mass of any oracle agreeing
-  with `O.vals` on `O.fixed` under `O.toPMF`.
-* `Cslib.Crypto.AIROM.airomGame_zero_eq_bfromGame`: reduces zero-advice `airomGame` to
-  `bfromGame` against any `0`-bit-fixing oracle.
 * `Cslib.Crypto.AIROM.dense_to_bitFixing_search`,
   `Cslib.Crypto.AIROM.dense_to_bitFixing_distinguish`: every `T`-query experiment on a
   `(P, δ)`-dense oracle satisfies `Pr[A^Y] ≤ exp(log 2 * T * δ) * Pr[A^U]` and
@@ -268,24 +262,6 @@ noncomputable def toPMF {P : ℕ} (O : BitFixingOracle D R P) : PMF (D → R) :=
   Probability.PMF.pi fun d =>
     if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R
 
-/-- Exact probability mass of an oracle `G` agreeing with `O.vals` on `O.fixed` under `O.toPMF`:
-equals `1 / |R| ^ |D \ O.fixed|` (as an `NNReal` coerced into `PMF`). -/
-theorem toPMF_apply_of_mem {P : ℕ} (O : BitFixingOracle D R P) (G : D → R)
-    (hG : ∀ x ∈ O.fixed, G x = O.vals x) :
-    O.toPMF G = (((Fintype.card R : ℝ≥0) ^ O.fixedᶜ.card)⁻¹ : ℝ≥0) := by
-  have hne : ((Fintype.card R : ℝ≥0) ^ O.fixedᶜ.card) ≠ 0 :=
-    pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-  rw [ENNReal.coe_inv hne, ENNReal.coe_pow, ENNReal.coe_natCast, toPMF, Probability.PMF.pi_apply]
-  calc ∏ d : D, (if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype R) (G d)
-      = ∏ d : D, if d ∈ O.fixed then 1 else (Fintype.card R : ℝ≥0∞)⁻¹ :=
-        Finset.prod_congr rfl fun d _ => by
-          by_cases hd : d ∈ O.fixed <;> simp [hd, hG, PMF.uniformOfFintype_apply]
-    _ = ((Fintype.card R : ℝ≥0∞) ^ O.fixedᶜ.card)⁻¹ := by
-        rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const, ← ENNReal.inv_pow,
-          show Finset.univ.filter (fun d => d ∉ O.fixed) = O.fixedᶜ by
-            ext d
-            simp]
-
 /-- Support characterization for `O.toPMF`. -/
 @[scoped grind =]
 theorem mem_support_toPMF_iff {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :
@@ -384,88 +360,6 @@ theorem toPMF_empty_eq_uniformOracle {P : ℕ} (v : D → R) :
 
 end ToPMF
 
-section Slice
-
-/-- Restrict a `BitFixingOracle` on `Salt x X` to its fixed coordinates under salt `a`. -/
-@[expose] def sliceOracle {Salt X R : Type} [DecidableEq Salt] [DecidableEq X] {P : ℕ}
-    (O : BitFixingOracle (Salt × X) R P) (a : Salt) :
-    BitFixingOracle X R (O.fixed.filter fun q => q.1 = a).card where
-  fixed := (O.fixed.filter fun q => q.1 = a).image Prod.snd
-  card_le := Finset.card_image_le
-  vals x := O.vals (a, x)
-
-/-- Replace the `a`-slice of `H : Salt x X -> R` with `f : X -> R`, leaving other salts fixed. -/
-@[expose] def spliceOracle {Salt X R : Type} [DecidableEq Salt] (a : Salt)
-    (H : Salt × X → R) (f : X → R) : Salt × X → R :=
-  fun q => if q.1 = a then f q.2 else H q
-
-/-- Sampling `H <- O.toPMF` and independently resampling its `a`-slice from
-`(O.sliceOracle a).toPMF` leaves the distribution `O.toPMF` invariant. -/
-theorem toPMF_bind_splice {Salt X R : Type} [Fintype Salt] [DecidableEq Salt]
-    [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle (Salt × X) R P) (a : Salt) :
-    (O.toPMF.bind fun H => (O.sliceOracle a).toPMF.map fun f => spliceOracle a H f) = O.toPMF := by
-  classical
-  let Oa := O.sliceOracle a
-  have hprod (H : Salt × X → R) (f : X → R) :
-      O.toPMF (spliceOracle a H f) * Oa.toPMF (fun x => H (a, x)) =
-        O.toPMF H * Oa.toPMF f := by
-    simp only [toPMF, Probability.PMF.pi_apply, Oa]
-    rw [Fintype.prod_prod_type, Fintype.prod_prod_type,
-      ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ a),
-      ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ a)]
-    have hrest :
-        (∏ a' ∈ Finset.univ.erase a, ∏ x : X,
-          (if (a', x) ∈ O.fixed then PMF.pure (O.vals (a', x)) else PMF.uniformOfFintype R)
-            (spliceOracle a H f (a', x))) =
-        ∏ a' ∈ Finset.univ.erase a, ∏ x : X,
-          (if (a', x) ∈ O.fixed then PMF.pure (O.vals (a', x)) else PMF.uniformOfFintype R)
-            (H (a', x)) :=
-      Finset.prod_congr rfl fun a' ha' => Finset.prod_congr rfl fun x _ => by
-        simp [spliceOracle, Finset.ne_of_mem_erase ha']
-    have hslice (g : X → R) :
-        (∏ x : X,
-          (if (a, x) ∈ O.fixed then PMF.pure (O.vals (a, x)) else PMF.uniformOfFintype R) (g x)) =
-        ∏ x : X,
-          (if x ∈ Oa.fixed then PMF.pure (Oa.vals x) else PMF.uniformOfFintype R) (g x) :=
-      Finset.prod_congr rfl fun x _ => by simp [Oa, sliceOracle]
-    have hfa :
-        (∏ x : X,
-          (if (a, x) ∈ O.fixed then PMF.pure (O.vals (a, x)) else PMF.uniformOfFintype R)
-            (spliceOracle a H f (a, x))) =
-        ∏ x : X,
-          (if x ∈ Oa.fixed then PMF.pure (Oa.vals x) else PMF.uniformOfFintype R) (f x) := by
-      simpa [spliceOracle] using hslice f
-    rw [hrest, hfa, ← hslice (fun x => H (a, x))]
-    ring
-  let swap : (Salt × X → R) × (X → R) → (Salt × X → R) × (X → R) :=
-    fun (H, f) => (spliceOracle a H f, fun x => H (a, x))
-  have hinv : Function.Involutive swap := fun (H, f) => Prod.ext (funext fun (a', x) => by
-    by_cases ha : a' = a <;> simp [swap, spliceOracle, ha]) (funext fun x => by
-    simp [swap, spliceOracle])
-  ext G
-  simp only [PMF.bind_apply, PMF.map_apply, tsum_fintype, Finset.mul_sum, mul_ite, mul_zero]
-  rw [← Fintype.sum_prod_type']
-  have hsum := Fintype.sum_equiv hinv.toPerm
-    (fun p : (Salt × X → R) × (X → R) =>
-      if G = spliceOracle a p.1 p.2 then O.toPMF p.1 * Oa.toPMF p.2 else 0)
-    (fun p : (Salt × X → R) × (X → R) =>
-      if G = p.1 then O.toPMF p.1 * Oa.toPMF p.2 else 0)
-    fun (H, f) => by
-      change (if G = spliceOracle a H f then O.toPMF H * Oa.toPMF f else 0) =
-        if G = spliceOracle a H f then
-          O.toPMF (spliceOracle a H f) * Oa.toPMF (fun x => H (a, x)) else 0
-      simp [hprod H f]
-  rw [hsum, Fintype.sum_prod_type, Finset.sum_eq_single G]
-  · simp only [↓reduceIte, ← Finset.mul_sum]
-    rw [show (∑ f, Oa.toPMF f) = 1 from by simpa [tsum_fintype] using Oa.toPMF.tsum_coe, mul_one]
-  · intro H _ hne
-    simp [Ne.symm hne]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
-end Slice
-
 end BitFixingOracle
 
 /-- An empty bit-fixing oracle induces the uniform random oracle distribution. -/
@@ -495,26 +389,6 @@ theorem bfromGame_eq {P : ℕ} (O : BitFixingOracle D R P)
     (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (B : γ → ProbOracleComp (fun _ : D => R) α) :
     bfromGame O exp B = evalAgainstOracle O.toPMF (exp B) := rfl
-
-/-- When `S = 0`, `airomGame exp A` equals `bfromGame` against any `0`-bit-fixing oracle `O`
-(whose fixed set is necessarily empty) at the unique advice string `fun _ => false`. -/
-theorem airomGame_zero_eq_bfromGame {S : ℕ} (hS : S = 0)
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R S γ α) (O : BitFixingOracle D R 0) :
-    airomGame exp A = bfromGame O exp (A.online (fun _ => false)) := by
-  have hempty : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O.card_le)
-  have hO : O.toPMF = uniformOracle D R := by
-    have hne : ((Fintype.card R : ℝ≥0) ^ Fintype.card D) ≠ 0 :=
-      pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-    ext H
-    rw [O.toPMF_apply_of_mem H (by simp [hempty]), hempty, Finset.compl_empty,
-      Finset.card_univ, ENNReal.coe_inv hne, ENNReal.coe_pow, ENNReal.coe_natCast,
-      uniformOracle, PMF.uniformOfFintype_apply, Fintype.card_fun, Nat.cast_pow]
-  have hsub : Subsingleton (BitString S) :=
-    Fintype.card_le_one_iff_subsingleton.mp (by simp [hS])
-  rw [bfromGame_eq, airomGame, evalAgainstOracle, hO]
-  exact congrArg ((uniformOracle D R).bind ·) (funext fun H => by
-    rw [hsub.elim (A.preprocess H) (fun _ => false)])
 
 /-- A zero-advice (`S = 0`) `AI-ROM` game equals the corresponding `BF-ROM` game against an empty
 `BitFixingOracle` with any fixed advice string `σ : BitString 0`. -/

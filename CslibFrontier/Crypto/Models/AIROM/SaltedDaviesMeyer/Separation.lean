@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDaviesMeyer.Collision
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDaviesMeyer.Preimage
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.Finset.Sampling
-import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -84,38 +82,6 @@ theorem isQueryBounded_unsaltedDMPreimageAdversary {Msg : Type} [Fintype Msg] [N
     (unsaltedDMPreimageAdversary h₀ hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-private theorem prob_dm_hit_target_eq {Msg : Type} [Fintype Msg] [DecidableEq Msg] {n : ℕ}
-    (h₀ y : BitString n) :
-    Pr[uniformOracle (Unit × Msg × BitString n) (BitString n),
-      {H | ∃ m : Msg, dmCompress H () (h₀, m) = y}] =
-      1 - (1 - 1 / (2 : ℝ) ^ n) ^ Fintype.card Msg := by
-  let e : Fin (Fintype.card Msg) ↪ Unit × Msg × BitString n :=
-    ⟨fun i => ((), (Fintype.equivFin Msg).symm i, h₀), fun i j hij => by simpa using hij⟩
-  have hset : {H : Unit × Msg × BitString n → BitString n |
-        ∃ m : Msg, dmCompress H () (h₀, m) = y} =
-      (fun H i => H (e i)) ⁻¹' {v | ∃ i, v i ∈ ({y + h₀} : Set (BitString n))} := by
-    ext H
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff, dmCompress_eq_iff]
-    exact ⟨fun ⟨m, hm⟩ => ⟨Fintype.equivFin Msg m, by
-        change H ((), (Fintype.equivFin Msg).symm (Fintype.equivFin Msg m), h₀) = y + h₀
-        simpa using hm⟩,
-      fun ⟨i, hi⟩ => ⟨(Fintype.equivFin Msg).symm i, hi⟩⟩
-  have hprob := Probability.PMF.toOuterMeasure_iid_exists
-    (PMF.uniformOfFintype (BitString n)) ({y + h₀} : Set (BitString n)) (Fintype.card Msg)
-  rw [Probability.PMF.iid_uniformOfFintype,
-    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.toOuterMeasure_map_apply,
-    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply,
-    BitString.card] at hprob
-  have hle : ((2 ^ n : ℕ) : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Nat.two_pow_pos n)
-  rw [one_div]
-  unfold uniformOracle
-  have hreal : Pr[PMF.uniformOfFintype (Unit × Msg × BitString n → BitString n),
-      {H | ∃ m : Msg, dmCompress H () (h₀, m) = y}] =
-      1 - (1 - ((2 ^ n : ℕ) : ℝ)⁻¹) ^ Fintype.card Msg := by
-    ennreal_to_real using hprob
-  simpa only [Nat.cast_pow, Nat.cast_ofNat] using hreal
-
 /-- **Unsalted Davies-Meyer Preimage Table Break.** Whenever `|BitString n -> Msg| <= 2 ^ S`,
 `unsaltedDMPreimageAdversary` succeeds with probability at least
 `1 - (1 - 1 / 2 ^ n) ^ |Msg|`. -/
@@ -125,50 +91,51 @@ theorem succProbability_unsaltedDMPreimage_ge {Msg : Type} [Fintype Msg] [Nonemp
     1 - (1 - 1 / (2 : ℝ) ^ n) ^ Fintype.card Msg ≤
       (Game.succProbability (saltedDMPreimageGame (unsaltedDMPreimageAdversary h₀ hS)) : ℝ) := by
   classical
+  let e : Msg ↪ Unit × Msg × BitString n :=
+    ⟨fun m => ((), m, h₀), fun _ _ h => by simpa using h⟩
   have hrun (H : Unit × Msg × BitString n → BitString n) (y : BitString n) :
-      (if ∃ m : Msg, dmCompress H () (h₀, m) = y then (1 : ℝ) else 0) ≤
+      (if ∃ m : Msg, H (e m) = y + h₀ then (1 : ℝ) else 0) ≤
         Pr[(do
           let hm ← (unsaltedDMPreimageAdversary h₀ hS).online
             ((unsaltedDMPreimageAdversary h₀ hS).preprocess H) ((), y)
           let z ← ProbOracleComp.query ((), hm.2, hm.1)
           return decide (z + hm.1 = y)).run fun q => pure (H q)] := by
-    by_cases h : ∃ m : Msg, dmCompress H () (h₀, m) = y
-    · rw [ite_eq_left h]
+    by_cases h : ∃ m : Msg, H (e m) = y + h₀
+    · have hdm : ∃ m : Msg, dmCompress H () (h₀, m) = y :=
+        h.imp fun m hm => (dmCompress_eq_iff H () h₀ y m).mpr hm
+      rw [ite_eq_left h]
       simp only [unsaltedDMPreimageAdversary, run_bind, run_pure, run_query, pure_bind,
         ProbComp.eval_pure, PMF.pure_apply]
       rw [Function.leftInverse_invFun (preTableEmb hS).injective (preTable h₀ H),
-        preTable, Function.extend_def, dite_eq_left h, id_eq]
-      have hspec : H ((), Classical.choose h, h₀) + h₀ = y := Classical.choose_spec h
+        preTable, Function.extend_def, dite_eq_left hdm, id_eq]
+      have hspec : H ((), Classical.choose hdm, h₀) + h₀ = y := Classical.choose_spec hdm
       rw [hspec]
       simp
     · rw [ite_eq_right h]
       exact ENNReal.toReal_nonneg
-  rw [Game.coe_succProbability, saltedDMPreimageGame, airomGame,
-    Probability.PMF.bind_apply_toReal]
-  have havg : 1 - (1 - 1 / (2 : ℝ) ^ n) ^ Fintype.card Msg =
-      ((2 : ℝ) ^ n)⁻¹ * ∑ y : BitString n,
-        ∑ H : Unit × Msg × BitString n → BitString n,
+  have hsum :
+      ∑ H : Unit × Msg × BitString n → BitString n,
           (uniformOracle (Unit × Msg × BitString n) (BitString n) H).toReal *
-            (if ∃ m : Msg, dmCompress H () (h₀, m) = y then (1 : ℝ) else 0) := by
+            (((2 : ℝ) ^ n)⁻¹ * ∑ y : BitString n,
+              (if ∃ m : Msg, H (e m) = y + h₀ then (1 : ℝ) else 0)) =
+        1 - (1 - 1 / (2 : ℝ) ^ n) ^ Fintype.card Msg := by
+    simp_rw [Finset.mul_sum]
+    rw [Finset.sum_comm]
     have hpt (y : BitString n) :
         ∑ H : Unit × Msg × BitString n → BitString n,
-          (uniformOracle (Unit × Msg × BitString n) (BitString n) H).toReal *
-            (if ∃ m : Msg, dmCompress H () (h₀, m) = y then (1 : ℝ) else 0) =
-          1 - (1 - 1 / (2 : ℝ) ^ n) ^ Fintype.card Msg := by
-      rw [← prob_dm_hit_target_eq h₀ y, Probability.PMF.toOuterMeasure_apply_toReal]
-      refine Finset.sum_congr rfl fun H _ => ?_
-      by_cases h : ∃ m : Msg, dmCompress H () (h₀, m) = y
-      · have hm : H ∈ {H | ∃ m : Msg, dmCompress H () (h₀, m) = y} := h
-        rw [ite_eq_left h, ite_eq_left hm, mul_one]
-      · have hm : H ∉ {H | ∃ m : Msg, dmCompress H () (h₀, m) = y} := h
-        rw [ite_eq_right h, ite_eq_right hm, mul_zero]
+            (uniformOracle (Unit × Msg × BitString n) (BitString n) H).toReal *
+              (((2 : ℝ) ^ n)⁻¹ * (if ∃ m : Msg, H (e m) = y + h₀ then (1 : ℝ) else 0)) =
+          ((2 : ℝ) ^ n)⁻¹ * (1 - (1 - 1 / (2 : ℝ) ^ n) ^ Fintype.card Msg) := by
+      have hp := prob_uniformOracle_exists_eq e (y + h₀)
+      rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hp
+      rw [← hp, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun H _ => by ring
     simp_rw [hpt, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, BitString.card,
-      Nat.cast_pow, Nat.cast_ofNat, ← mul_assoc, inv_mul_cancel₀ (by positivity : (2 : ℝ) ^ n ≠ 0),
+      Nat.cast_pow, Nat.cast_ofNat, ← mul_assoc, mul_inv_cancel₀ (by positivity : (2 : ℝ) ^ n ≠ 0),
       one_mul]
-  rw [havg, Finset.sum_comm, Finset.mul_sum]
-  refine Finset.sum_le_sum fun H _ => ?_
-  rw [← Finset.mul_sum, mul_left_comm]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  rw [← hsum, Game.coe_succProbability, saltedDMPreimageGame, airomGame,
+    Probability.PMF.bind_apply_toReal]
+  refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   unfold saltedDMPreimageExp
   rw [run_bind, run_sample, ProbComp.probability_bind]
   simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal,

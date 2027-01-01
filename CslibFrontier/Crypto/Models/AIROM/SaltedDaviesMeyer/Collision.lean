@@ -631,13 +631,21 @@ theorem negligible_airom_saltedDMCollision
         dsimp only [polyD]; push_cast; ring]
       gcongr
     by_cases hS0 : S n = 0
-    · have hb := bfrom_saltedDMCollision_le (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)
-        ((A n).online (fun _ => false)) ((hA n).online_bounded (fun _ => false))
-      rw [← airomGame_zero_eq_bfromGame hS0 saltedDMCollisionExp (A n) _,
-        Nat.cast_zero, zero_div, zero_add] at hb
+    · have hzero : ∀ s (A₀ : AIROMAdversary (Salt n × Msg n × BitString (m n))
+          (BitString (m n)) s (Salt n)
+          ((BitString (m n) × Msg n) × (BitString (m n) × Msg n))),
+          s = 0 → A₀.IsQueryBounded (T n) →
+          (Game.succProbability (saltedDMCollisionGame A₀) : ℝ) ≤
+            ((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ m n := by
+        rintro _ A₀ rfl hA₀
+        have hb := bfrom_saltedDMCollision_le (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle _ _ 0)
+          (A₀.online (fun _ => false)) (hA₀.online_bounded (fun _ => false))
+        rw [← airomGame_zero_advice_eq_bfromGame saltedDMCollisionExp A₀ _ _,
+          Nat.cast_zero, zero_div, zero_add] at hb
+        exact hb
+      have hb := hzero (S n) (A n) hS0 (hA n)
       have hnn : 0 ≤ (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
           ((2 : ℝ) ^ (n + 1))⁻¹ := by positivity
-      unfold saltedDMCollisionGame
       linarith [show (0 : ℝ) ≤ ((T n + 1 : ℝ) ^ 2) / (2 : ℝ) ^ m n by positivity]
     · set P : ℕ := (S n + (n + 1)) * (T n + 2)
       have hb := airom_saltedDMCollision_le_two (A n) (hA n) (P := P)
