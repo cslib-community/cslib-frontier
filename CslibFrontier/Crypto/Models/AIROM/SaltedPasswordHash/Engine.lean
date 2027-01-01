@@ -293,12 +293,13 @@ private theorem plant_exact_le_evalHitExact [Fintype U] (a : U → K) (pw : U �
         exact ih (H q)
 
 private theorem sum_hit_coord_le [Fintype U] [DecidableEq U] [Fintype PW] (D : ProbComp PW)
-    {pMax : ℝ}
-    (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax) (hp0 : 0 ≤ pMax)
+    {pMax : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax)
     {a : U → K} (hinj : Function.Injective a) (q : K × PW) :
     ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
         (open Classical in if ∃ j : U, q = (a j, pw j) then (1 : ℝ) else 0) ≤ pMax := by
   classical
+  obtain ⟨x₀, _⟩ := (ProbComp.eval D).support_nonempty
+  have hp0 : 0 ≤ pMax := ENNReal.toReal_nonneg.trans (hpMax x₀)
   by_cases hj : ∃ j0 : U, q.1 = a j0
   · obtain ⟨j0, hj0⟩ := hj
     have hiff (pw : U → PW) : (∃ j : U, q = (a j, pw j)) ↔ pw j0 = q.2 :=
@@ -330,8 +331,7 @@ private theorem sum_weighted_inv_fin {α : Type} [Fintype α] (w : α → ℝ) (
         exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
 
 private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] (D : ProbComp PW)
-    {pMax c : ℝ}
-    (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax) (hp0 : 0 ≤ pMax)
+    {pMax c : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax)
     {a : U → K} (hinj : Function.Injective a) (H : K × PW → Out)
     (check : (U → PW) → U × PW → Bool)
     (hcheck : ∀ res : U × PW, ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
@@ -340,6 +340,8 @@ private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] 
     ∑ pw : U → PW, ((ProbComp.eval (samplePi U D)) pw).toReal *
         Pr[evalHitExact a pw H false p (check pw)] ≤ (k : ℝ) * pMax + c := by
   classical
+  obtain ⟨x₀, _⟩ := (ProbComp.eval D).support_nonempty
+  have hp0 : 0 ≤ pMax := ENNReal.toReal_nonneg.trans (hpMax x₀)
   induction hp with
   | pure res n =>
     have hrew (pw : U → PW) :
@@ -387,7 +389,7 @@ private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] 
               rw [← mul_add]
               exact mul_le_mul_of_nonneg_left (hstep pw) ENNReal.toReal_nonneg
         _ ≤ pMax + ((n : ℝ) * pMax + c) :=
-            add_le_add (sum_hit_coord_le D hpMax hp0 hinj q) (ih (H q))
+            add_le_add (sum_hit_coord_le D hpMax hinj q) (ih (H q))
         _ = ((n + 1 : ℕ) : ℝ) * pMax + c := by
             push_cast
             ring
@@ -419,6 +421,29 @@ private noncomputable def hitPreimgProg (a : U → K) (y : U → Out) :
     PFunctor.FreeM.liftBind (Sum.inr q) fun r =>
       if ∃ j : U, q.1 = a j ∧ r = y j then pure true else hitPreimgProg a y (cont r)
 
+private theorem hitPreimgProg_pure (a : U → K) (y : U → Out) (res : U × PW) :
+    hitPreimgProg a y (pure res) = pure false := rfl
+
+private theorem hitPreimgProg_inl (a : U → K) (y : U → Out) (m : ℕ)
+    (cont : Fin (m + 1) → ProbOracleComp (fun _ : K × PW => Out) (U × PW)) :
+    hitPreimgProg a y (OracleComp.query (Sum.inl m) >>= cont) =
+      (OracleComp.query (Sum.inl m) :
+        ProbOracleComp (fun _ : K × PW => Out) (Fin (m + 1))) >>=
+        fun c => hitPreimgProg a y (cont c) := by
+  change hitPreimgProg a y (PFunctor.FreeM.liftBind (Sum.inl m) cont) = _
+  rw [hitPreimgProg]
+  rfl
+
+private theorem hitPreimgProg_inr (a : U → K) (y : U → Out) (q : K × PW)
+    (cont : Out → ProbOracleComp (fun _ : K × PW => Out) (U × PW)) :
+    hitPreimgProg a y (OracleComp.query (Sum.inr q) >>= cont) =
+      open Classical in
+      (OracleComp.query (Sum.inr q) : ProbOracleComp (fun _ : K × PW => Out) Out) >>= fun r =>
+        if ∃ j : U, q.1 = a j ∧ r = y j then pure true else hitPreimgProg a y (cont r) := by
+  change hitPreimgProg a y (PFunctor.FreeM.liftBind (Sum.inr q) cont) = _
+  rw [hitPreimgProg]
+  rfl
+
 private theorem plant_preimg_pure_le [Fintype U] (a : U → K) (pw : U → PW) (y : U → Out)
     (H : K × PW → Out) (res : U × PW) :
     Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] ≤
@@ -428,7 +453,7 @@ private theorem plant_preimg_pure_le [Fintype U] (a : U → K) (pw : U → PW) (
   have h1 : Pr[(preimgCheck a y (pure res)).run fun x => pure (plantVec a pw y H x)] =
       if plantVec a pw y H (a res.1, res.2) = y res.1 then (1 : ℝ) else 0 := by
     simp only [preimgCheck, pure_bind, run_bind, run_query, run_pure, ProbComp.eval_pure]
-    by_cases h : plantVec a pw y H (a res.1, res.2) = y res.1 <;> simp [h]
+    split_ifs <;> simp [*]
   have h2 : Pr[evalHitExact a pw H false (appendCheckQuery a (pure res)) (fun _ => false)] =
       if ∃ j : U, (a res.1, res.2) = (a j, pw j) then (1 : ℝ) else 0 := by
     change Pr[evalHitExact a pw H false
@@ -437,29 +462,20 @@ private theorem plant_preimg_pure_le [Fintype U] (a : U → K) (pw : U → PW) (
     simp [evalHitExact, runState_pure]
   have h3 : Pr[(hitPreimgProg a y (appendCheckQuery a (pure res))).run fun x => pure (H x)] =
       if ∃ j : U, a res.1 = a j ∧ H (a res.1, res.2) = y j then (1 : ℝ) else 0 := by
-    have hp : hitPreimgProg a y (appendCheckQuery a (pure res)) =
-        (OracleComp.query (Sum.inr (a res.1, res.2)) :
-          ProbOracleComp (fun _ : K × PW => Out) Out) >>= fun r =>
-            @ite _ (∃ j : U, a res.1 = a j ∧ r = y j) (Classical.propDecidable _)
-              (pure true) (pure false) := by
-      unfold appendCheckQuery
-      rw [pure_bind]
-      change hitPreimgProg a y (PFunctor.FreeM.liftBind (Sum.inr (a res.1, res.2))
-        fun _ => pure res) = _
-      rw [hitPreimgProg]
-      rfl
-    rw [hp, prob_run_query_inr]
-    by_cases h : ∃ j : U, a res.1 = a j ∧ H (a res.1, res.2) = y j <;> simp [h]
+    change Pr[(hitPreimgProg a y
+      (OracleComp.query (Sum.inr (a res.1, res.2)) >>= fun _ => pure res)).run _] = _
+    rw [hitPreimgProg_inr, prob_run_query_inr]
+    split_ifs <;> simp [hitPreimgProg_pure]
   rw [h1, h2, h3]
   by_cases he : ∃ j : U, (a res.1, res.2) = (a j, pw j)
   · rw [ite_eq_left he]
     split_ifs <;> linarith
   · rw [ite_eq_right he, zero_add, plantVec_of_not_exists a pw y H he]
-    by_cases hy : H (a res.1, res.2) = y res.1
-    · rw [ite_eq_left hy, ite_eq_left (show ∃ j : U, a res.1 = a j ∧ H (a res.1, res.2) = y j from
-        ⟨res.1, rfl, hy⟩)]
-    · rw [ite_eq_right hy]
-      split_ifs <;> linarith
+    split_ifs with hy hhit
+    · rfl
+    · exact absurd ⟨res.1, rfl, hy⟩ hhit
+    · simp
+    · rfl
 
 private theorem prob_hitPreimg_inr (a : U → K) (y : U → Out) (H : K × PW → Out) (q : K × PW)
     (cont : Out → ProbOracleComp (fun _ : K × PW => Out) (U × PW)) :
@@ -469,16 +485,11 @@ private theorem prob_hitPreimg_inr (a : U → K) (y : U → Out) (H : K × PW �
       if ∃ j : U, q.1 = a j ∧ H q = y j then 1
       else Pr[(hitPreimgProg a y (appendCheckQuery a (cont (H q)))).run fun x => pure (H x)] := by
   classical
-  have hp : hitPreimgProg a y (appendCheckQuery a (OracleComp.query (Sum.inr q) >>= cont)) =
-      (OracleComp.query (Sum.inr q) : ProbOracleComp (fun _ : K × PW => Out) Out) >>= fun r =>
-        @ite _ (∃ j : U, q.1 = a j ∧ r = y j) (Classical.propDecidable _)
-          (pure true) (hitPreimgProg a y (appendCheckQuery a (cont r))) := by
-    unfold appendCheckQuery
-    rw [bind_assoc]
-    change hitPreimgProg a y (PFunctor.FreeM.liftBind (Sum.inr q) _) = _
-    rw [hitPreimgProg]
-    rfl
-  rw [hp, prob_run_query_inr]
+  have hap : appendCheckQuery a (OracleComp.query (Sum.inr q) >>= cont) =
+      (OracleComp.query (Sum.inr q) : ProbOracleComp (fun _ : K × PW => Out) Out) >>=
+        fun r => appendCheckQuery a (cont r) :=
+    bind_assoc _ _ _
+  rw [hap, hitPreimgProg_inr, prob_run_query_inr]
   split_ifs <;> simp
 
 private theorem plant_preimg_le_hitExact_add_hitPreimg [Fintype U] (a : U → K) (pw : U → PW)
@@ -492,59 +503,17 @@ private theorem plant_preimg_le_hitExact_add_hitPreimg [Fintype U] (a : U → K)
   | query_bind q cont ih =>
     cases q with
     | inl m =>
-      have hl : Pr[(preimgCheck a y (OracleComp.query (Sum.inl m) >>= cont)).run
-            fun x => pure (plantVec a pw y H x)] = ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1),
-              Pr[(preimgCheck a y (cont c)).run fun x => pure (plantVec a pw y H x)] := by
-        change Pr[ProbOracleComp.run ((OracleComp.query (Sum.inl m) >>= cont) >>= _) _] = _
-        rw [bind_assoc]
-        exact prob_run_query_inl m _ _
-      have hr1 : Pr[evalHitExact a pw H false
-            (appendCheckQuery a (OracleComp.query (Sum.inl m) >>= cont)) (fun _ => false)] =
-          ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1),
-            Pr[evalHitExact a pw H false (appendCheckQuery a (cont c)) (fun _ => false)] := by
-        change Pr[evalHitExact a pw H false ((OracleComp.query (Sum.inl m) >>= cont) >>= _) _] = _
-        rw [bind_assoc]
-        exact prob_evalHitExact_inl a pw H false m _ _
-      have hr2 : Pr[(hitPreimgProg a y
-            (appendCheckQuery a (OracleComp.query (Sum.inl m) >>= cont))).run
-              fun x => pure (H x)] =
-          ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1),
-            Pr[(hitPreimgProg a y (appendCheckQuery a (cont c))).run fun x => pure (H x)] := by
-        have hp : hitPreimgProg a y (appendCheckQuery a (OracleComp.query (Sum.inl m) >>= cont)) =
-            (OracleComp.query (Sum.inl m) : ProbOracleComp (fun _ : K × PW => Out) (Fin (m + 1)))
-              >>= fun c => hitPreimgProg a y (appendCheckQuery a (cont c)) := by
-          unfold appendCheckQuery
-          rw [bind_assoc]
-          rfl
-        rw [hp]
-        exact prob_run_query_inl m _ _
-      change Pr[(preimgCheck a y (OracleComp.query (Sum.inl m) >>= cont)).run _] ≤
-        Pr[evalHitExact a pw H false (appendCheckQuery a (OracleComp.query (Sum.inl m) >>= cont))
-          _] +
-        Pr[(hitPreimgProg a y (appendCheckQuery a (OracleComp.query (Sum.inl m) >>= cont))).run _]
-      rw [hl, hr1, hr2, ← mul_add, ← Finset.sum_add_distrib]
+      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont =
+        OracleComp.query (Sum.inl m) >>= cont from rfl]
+      simp only [preimgCheck, appendCheckQuery, bind_assoc]
+      rw [hitPreimgProg_inl, prob_run_query_inl, prob_evalHitExact_inl, prob_run_query_inl,
+        ← mul_add, ← Finset.sum_add_distrib]
       exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
     | inr q =>
-      change Pr[(preimgCheck a y (OracleComp.query (Sum.inr q) >>= cont)).run _] ≤
-        Pr[evalHitExact a pw H false (appendCheckQuery a (OracleComp.query (Sum.inr q) >>= cont))
-          _] +
-        Pr[(hitPreimgProg a y (appendCheckQuery a (OracleComp.query (Sum.inr q) >>= cont))).run _]
-      have hl : Pr[(preimgCheck a y (OracleComp.query (Sum.inr q) >>= cont)).run
-            fun x => pure (plantVec a pw y H x)] =
-          Pr[(preimgCheck a y (cont (plantVec a pw y H q))).run
-            fun x => pure (plantVec a pw y H x)] := by
-        change Pr[ProbOracleComp.run ((OracleComp.query (Sum.inr q) >>= cont) >>= _) _] = _
-        rw [bind_assoc]
-        exact prob_run_query_inr q _ _
-      have hr1 : Pr[evalHitExact a pw H false
-            (appendCheckQuery a (OracleComp.query (Sum.inr q) >>= cont)) (fun _ => false)] =
-          @ite _ (∃ j : U, q = (a j, pw j)) (Classical.propDecidable _) 1
-            (Pr[evalHitExact a pw H false
-              (appendCheckQuery a (cont (H q))) (fun _ => false)]) := by
-        change Pr[evalHitExact a pw H false ((OracleComp.query (Sum.inr q) >>= cont) >>= _) _] = _
-        rw [bind_assoc]
-        exact prob_evalHitExact_inr a pw H q (fun r => appendCheckQuery a (cont r)) (fun _ => false)
-      rw [hl, hr1, prob_hitPreimg_inr]
+      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont =
+        OracleComp.query (Sum.inr q) >>= cont from rfl, prob_hitPreimg_inr]
+      simp only [preimgCheck, appendCheckQuery, bind_assoc]
+      rw [prob_run_query_inr, prob_evalHitExact_inr]
       by_cases he : ∃ j : U, q = (a j, pw j)
       · rw [ite_eq_left he]
         exact (Probability.PMF.toReal_apply_le_one _ _).trans
@@ -571,7 +540,6 @@ private theorem cylinderAcc_hitPreimg_fresh_le [Fintype K] [Fintype PW]
         open Classical in if ∃ j : U, q.1 = a j ∧ r = y j then pure true else f r) ≤
       (((n + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) * (1 / (Fintype.card Out : ℝ) ^ J.card) := by
   classical
-  have hO : (0 : ℝ) < Fintype.card Out := by exact_mod_cast Fintype.card_pos (α := Out)
   have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
   have hcard : (insert q J).card = J.card + 1 := Finset.card_insert_of_notMem hqJ
   set base : ℝ := 1 / (Fintype.card Out : ℝ) ^ (J.card + 1)
@@ -587,34 +555,27 @@ private theorem cylinderAcc_hitPreimg_fresh_le [Fintype K] [Fintype PW]
     · rw [ite_eq_right hr, ite_eq_right hr]
       have hz' : NoHit a y (insert q J) (Function.update z q r) := fun u hu j huj => by
         rcases Finset.mem_insert.mp hu with rfl | huJ
-        · rw [Function.update_self]
-          exact fun h => hr ⟨j, huj, h⟩
-        · rw [Function.update_of_ne (ne_of_mem_of_not_mem huJ hqJ)]
-          exact hz u huJ j huj
+        · simpa [Function.update_self] using fun h => hr ⟨j, huj, h⟩
+        · simpa [Function.update_of_ne (ne_of_mem_of_not_mem huJ hqJ)] using hz u huJ j huj
       simpa only [hcard, base, tail] using ih r (insert q J) (Function.update z q r) hJI' hz'
-  refine (Finset.sum_le_sum fun r _ => hterm r).trans ?_
   have hsum : ∑ r : Out, (if ∃ j : U, q.1 = a j ∧ r = y j then base else tail) ≤
       base + (Fintype.card Out : ℝ) * tail := by
     by_cases hj : ∃ j0 : U, q.1 = a j0
     · obtain ⟨j0, hj0⟩ := hj
       have hiff (r : Out) : (∃ j : U, q.1 = a j ∧ r = y j) ↔ r = y j0 :=
         ⟨fun ⟨j, e, hr⟩ => by rwa [← hinj (e.symm.trans hj0)], fun h => ⟨j0, hj0, h⟩⟩
-      calc _ ≤ ∑ r : Out, ((if r = y j0 then base else 0) + tail) :=
-            Finset.sum_le_sum fun r _ => by
-              simp only [hiff r]
-              split_ifs <;> linarith [show 0 ≤ tail by positivity]
-        _ = base + (Fintype.card Out : ℝ) * tail := by
-            rw [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.sum_const, Finset.card_univ,
-              nsmul_eq_mul]
-            simp
+      refine (Finset.sum_le_sum fun r _ => show _ ≤ (if r = y j0 then base else 0) + tail by
+        simp only [hiff r]
+        split_ifs <;> linarith [show 0 ≤ base by positivity, show 0 ≤ tail by positivity]).trans ?_
+      simp [Finset.sum_add_distrib]
     · have hno (r : Out) : ¬ ∃ j : U, q.1 = a j ∧ r = y j := fun ⟨j, e, _⟩ => hj ⟨j, e⟩
       simp only [hno, ↓reduceIte, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
       linarith [show 0 ≤ base by positivity]
-  exact hsum.trans_eq (by
-    simp only [tail, base, pow_succ]
-    push_cast
-    field_simp [hO.ne']
-    ring)
+  refine (Finset.sum_le_sum fun r _ => hterm r).trans (hsum.trans_eq ?_)
+  simp only [tail, base, pow_succ]
+  push_cast
+  field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Out))]
+  ring
 
 private theorem cylinderAcc_hitPreimgProg_le [Fintype K] [Fintype PW]
     [DecidableEq K] [DecidableEq PW] [Fintype Out] [DecidableEq Out] [Nonempty Out]
@@ -628,8 +589,7 @@ private theorem cylinderAcc_hitPreimgProg_le [Fintype K] [Fintype PW]
   induction hp with
   | pure _ n =>
     intro J _ z _
-    change cylinderAcc O.toPMF J z (pure false) ≤ _
-    rw [cylinderAcc_pure_false]
+    rw [show hitPreimgProg a y (pure _) = pure false from rfl, cylinderAcc_pure_false]
     positivity
   | liftBind q cont n _ ih =>
     intro J hJI z hz
@@ -648,9 +608,8 @@ private theorem cylinderAcc_hitPreimgProg_le [Fintype K] [Fintype PW]
         if ∃ j : U, q.1 = a j ∧ r = y j then pure true else hitPreimgProg a y (cont r)) ≤ _
       have hmono : ((n : ℝ) / (Fintype.card Out : ℝ)) * (1 / (Fintype.card Out : ℝ) ^ J.card) ≤
           (((n + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) * (1 / (Fintype.card Out : ℝ) ^ J.card) := by
-        push_cast
         gcongr
-        linarith
+        exact_mod_cast Nat.le_succ n
       by_cases hqI : q ∈ O.fixed
       · rw [cylinderAcc_query_inr_fixed O.toPMF J z
           (fun H hH => (O.mem_support_toPMF_iff H).mp hH) hqI,
@@ -745,7 +704,7 @@ private theorem sum_triple_swap {α β γ : Type} [Fintype α] [Fintype β] [Fin
 public theorem bfrom_multiUser_exact_good_salt [Fintype U] [DecidableEq U] [Fintype K]
     [Fintype PW] [DecidableEq K] [DecidableEq PW] [Fintype Out] [Nonempty Out] {P T : ℕ}
     (O : BitFixingOracle (K × PW) Out P) (D : ProbComp PW)
-    {pMax : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax) (hp0 : 0 ≤ pMax)
+    {pMax : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax)
     (B : (U → K × Out) → ProbOracleComp (fun _ : K × PW => Out) (U × PW))
     (hB : ∀ file, (B file).IsQueryBounded T) {a : U → K} (hinj : Function.Injective a)
     (hfree : ∀ j : U, ∀ q ∈ O.fixed, q.1 ≠ a j) :
@@ -762,7 +721,7 @@ public theorem bfrom_multiUser_exact_good_salt [Fintype U] [DecidableEq U] [Fint
   rw [sum_triple_swap]
   refine (Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
     (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
-      (expect_evalHitExact_le D hpMax hp0 hinj H (fun pw res => decide (res.2 = pw res.1))
+      (expect_evalHitExact_le D hpMax hinj H (fun pw res => decide (res.2 = pw res.1))
         (fun res => by
           simpa using (sum_samplePi_fun D res.1 fun p => if res.2 = p then (1 : ℝ) else 0).trans_le
             (by simpa [eq_comm] using hpMax res.2))
@@ -773,10 +732,10 @@ public theorem bfrom_multiUser_exact_good_salt [Fintype U] [DecidableEq U] [Fint
 
 /-- Good-salt multi-user hash-preimage cracking bound (internal engine). -/
 public theorem bfrom_multiUser_preimg_good_salt [Fintype U] [DecidableEq U] [Fintype K]
-    [Fintype PW] [DecidableEq K] [DecidableEq PW] [Fintype Out] [DecidableEq Out] [Nonempty Out]
+    [Fintype PW] [DecidableEq K] [DecidableEq PW] [Fintype Out] [Nonempty Out]
     {P T : ℕ}
     (O : BitFixingOracle (K × PW) Out P) (D : ProbComp PW)
-    {pMax : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax) (hp0 : 0 ≤ pMax)
+    {pMax : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax)
     (B : (U → K × Out) → ProbOracleComp (fun _ : K × PW => Out) (U × PW))
     (hB : ∀ file, (B file).IsQueryBounded T) {a : U → K} (hinj : Function.Injective a)
     (hfree : ∀ j : U, ∀ q ∈ O.fixed, q.1 ≠ a j) :
@@ -822,7 +781,7 @@ public theorem bfrom_multiUser_preimg_good_salt [Fintype U] [DecidableEq U] [Fin
   refine add_le_add ?_ ?_
   · refine (Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left
       (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
-        (expect_evalHitExact_le D hpMax hp0 hinj H (c := 0) (fun _ _ => false) (by simp)
+        (expect_evalHitExact_le D hpMax hinj H (c := 0) (fun _ _ => false) (by simp)
           (isQueryBounded_appendCheckQuery a (hB fun j => (a j, y j))))
         ENNReal.toReal_nonneg) ENNReal.toReal_nonneg).trans_eq ?_
     simp_rw [add_zero, ← Finset.sum_mul, Probability.PMF.sum_toReal (PMF.uniformOfFintype _),

@@ -14,7 +14,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Tactic.Linarith
@@ -182,7 +181,7 @@ public theorem bfrom_saltedMultiUserPwd_le {U K PW Out : Type}
   have h := @bfrom_multiUser_avg_split U K PW Out _ (Classical.decEq U) _ _ _ _ _ _ _ _ O D cont
     (((T + 1 : ℕ) : ℝ) * pMax) (by positivity) fun a hinj hfree => by
       convert @bfrom_multiUser_exact_good_salt U K PW Out _ (Classical.decEq U) _ _ _ _ _ _ _ _
-        O D _ hpMax hp0 B hB a hinj hfree
+        O D _ hpMax B hB a hinj hfree
   have hEq : bfromGame O (saltedMultiUserPwdExp D) B =
       evalAgainstOracle O.toPMF
         (ProbOracleComp.sample
@@ -214,7 +213,7 @@ public theorem bfrom_saltedMultiUserPwdPreimg_le {U K PW Out : Type}
     (((T + 1 : ℕ) : ℝ) * pMax + ((T + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ))
     (by positivity) fun a hinj hfree => by
       convert @bfrom_multiUser_preimg_good_salt U K PW Out _ (Classical.decEq U) _ _ _ _ _
-        (Classical.decEq Out) _ _ _ O D _ hpMax hp0 B hB a hinj hfree
+        _ _ _ O D _ hpMax B hB a hinj hfree
   have hEq : bfromGame O (saltedMultiUserPwdPreimgExp D) B =
       evalAgainstOracle O.toPMF
         (ProbOracleComp.sample
@@ -293,23 +292,13 @@ private theorem airom_search_two_any_slack {D R γ α : Type}
       (∀ c, (B c).IsQueryBounded T) → Pr[bfromGame O exp B] ≤ ε) :
     (Game.succProbability (airomGame exp A) : ℝ) ≤ 2 * ε + (2 : ℝ) ^ (-slack) := by
   by_cases hslack : 0 < slack
-  · by_cases hP0 : P = 0
-    · subst hP0
-      have hle : bfromMaxSucc D R 0 T exp ≤ Real.toNNReal ε :=
-        bfromMaxSucc_le fun O B hB => by
-          rw [← NNReal.coe_le_coe]
-          simpa [Real.coe_toNNReal _ hε, Game.coe_succProbability] using hbf O B hB
-      exact (airom_to_bfrom_search_two exp hexp A hA hslack hregime).trans
-        (add_le_add (mul_le_mul_of_nonneg_left
-          (by simpa [Real.coe_toNNReal _ hε] using NNReal.coe_le_coe.mpr hle) zero_le_two) le_rfl)
-    · have hP : 1 ≤ P := Nat.pos_of_ne_zero hP0
-      have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-      have hexp_le : Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 :=
-        (Real.exp_le_exp.mpr ((div_le_iff₀ (by exact_mod_cast hP)).mpr (by nlinarith))).trans_eq
-          (Real.exp_log two_pos)
-      exact (airom_to_bfrom_search_of_le exp hexp A hA hP hslack
-        fun O σ => hbf O (A.online σ) (hA.online_bounded σ)).trans
-        (add_le_add (mul_le_mul_of_nonneg_right hexp_le hε) le_rfl)
+  · have hle : bfromMaxSucc D R P T exp ≤ Real.toNNReal ε :=
+      bfromMaxSucc_le fun O B hB => by
+        rw [← NNReal.coe_le_coe]
+        simpa [Real.coe_toNNReal _ hε, Game.coe_succProbability] using hbf O B hB
+    exact (airom_to_bfrom_search_two exp hexp A hA hslack hregime).trans
+      (add_le_add (mul_le_mul_of_nonneg_left
+        (by simpa [Real.coe_toNNReal _ hε] using NNReal.coe_le_coe.mpr hle) zero_le_two) le_rfl)
   · have h1 := NNReal.coe_le_one.mpr (Game.succProbability_le_one (airomGame exp A))
     have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) := Real.one_le_rpow (by norm_num) (by linarith)
     linarith
@@ -476,52 +465,38 @@ public theorem airom_saltedPwdInvPreimg_le_two {K PW Out : Type}
 
 /-! ### Asymptotic Multi-User `AI-ROM` Security -/
 
-private theorem salt_terms_le {u k k' s p : ℕ} (hn : (s + 1) * u * p * k ≤ k')
+private theorem salt_terms_le {u k k' s n p : ℕ} (hk : k ≤ k') (hsk : s * k ≤ k')
     (hu : u - 1 ≤ p) (hpos : 0 < k') (hkpos : 0 < k) :
-    ((u * ((s + 1) * p) : ℕ) : ℝ) / (k' : ℝ) + (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) ≤
-      (u : ℝ) * ((p + 1 : ℕ) : ℝ) / (k : ℝ) := by
+    ((u * ((s + (n + 1)) * p) : ℕ) : ℝ) / (k' : ℝ) + (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) ≤
+      ((u * p * (n + 3) : ℕ) : ℝ) / (k : ℝ) := by
   have hk'R : (0 : ℝ) < k' := by exact_mod_cast hpos
   have hkR : (0 : ℝ) < k := by exact_mod_cast hkpos
-  have h1 : ((u * ((s + 1) * p) : ℕ) : ℝ) / (k' : ℝ) ≤ (u : ℝ) * (p : ℝ) / (k : ℝ) := by
+  have h1 : ((u * ((s + (n + 1)) * p) : ℕ) : ℝ) / (k' : ℝ) ≤
+      ((u * p * (n + 2) : ℕ) : ℝ) / (k : ℝ) := by
     rw [div_le_div_iff₀ hk'R hkR]
-    by_cases hup : u = 0 ∨ p = 0
-    · rcases hup with rfl | rfl <;> simp
-    · push Not at hup
-      have h1up : (1 : ℝ) ≤ (u : ℝ) * (p : ℝ) := by
-        exact_mod_cast Nat.mul_pos (Nat.pos_of_ne_zero hup.1) (Nat.pos_of_ne_zero hup.2)
-      have hR : ((s + 1 : ℕ) : ℝ) * (k : ℝ) * ((u : ℝ) * (p : ℝ)) ≤ (k' : ℝ) := by
-        have : ((s + 1 : ℕ) : ℝ) * (u : ℝ) * (p : ℝ) * (k : ℝ) ≤ (k' : ℝ) := by
-          exact_mod_cast hn
-        linarith
-      calc ((u * ((s + 1) * p) : ℕ) : ℝ) * (k : ℝ)
-          = (u : ℝ) * (p : ℝ) * (((s + 1 : ℕ) : ℝ) * (k : ℝ)) := by
-            push_cast
-            ring
-        _ ≤ (u : ℝ) * (p : ℝ) * (k' : ℝ) := by
-            refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-            nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) (s + 1)) (Nat.cast_nonneg (α := ℝ) k)]
-  have h2 : (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) ≤ (u : ℝ) / (k : ℝ) := by
+    have hmul : (s + (n + 1)) * k ≤ (n + 2) * k' := by
+      calc (s + (n + 1)) * k = s * k + (n + 1) * k := by ring
+        _ ≤ k' + (n + 1) * k' := Nat.add_le_add hsk (Nat.mul_le_mul_left (n + 1) hk)
+        _ = (n + 2) * k' := by ring
+    exact_mod_cast calc u * ((s + (n + 1)) * p) * k
+        = (u * p) * ((s + (n + 1)) * k) := by ring
+      _ ≤ (u * p) * ((n + 2) * k') := Nat.mul_le_mul_left _ hmul
+      _ = u * p * (n + 2) * k' := by ring
+  have h2 : (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) ≤ ((u * p : ℕ) : ℝ) / (k : ℝ) := by
     have heq : (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ)) = ((u.choose 2 : ℕ) : ℝ) / (k' : ℝ) := by
       rw [Nat.cast_choose_two (K := ℝ)]
       ring
     rw [heq, div_le_div_iff₀ hk'R hkR]
-    by_cases hu0 : u = 0
-    · subst hu0
-      simp
-    · have hch_raw : u.choose 2 ≤ u * (u - 1) := by
-        have := Nat.choose_two_right u
-        omega
-      have hch : u.choose 2 ≤ (s + 1) * u * p :=
-        (hch_raw.trans (Nat.mul_le_mul_left u hu)).trans
-          (by simpa [mul_assoc] using Nat.mul_le_mul_right (u * p) (show 1 ≤ s + 1 by omega))
-      cast_nlinarith [(Nat.mul_le_mul_right k hch).trans hn, Nat.pos_of_ne_zero hu0]
-  have hrhs : (u : ℝ) * (p : ℝ) / (k : ℝ) + (u : ℝ) / (k : ℝ) =
-      (u : ℝ) * ((p + 1 : ℕ) : ℝ) / (k : ℝ) := by
+    have hch : u.choose 2 ≤ u * p :=
+      (by have := Nat.choose_two_right u; omega : u.choose 2 ≤ u * (u - 1)).trans
+        (Nat.mul_le_mul_left u hu)
+    exact_mod_cast calc u.choose 2 * k ≤ (u * p) * k := Nat.mul_le_mul_right k hch
+      _ ≤ u * p * k' := Nat.mul_le_mul_left _ hk
+  have hrhs : ((u * p * (n + 2) : ℕ) : ℝ) / (k : ℝ) + ((u * p : ℕ) : ℝ) / (k : ℝ) =
+      ((u * p * (n + 3) : ℕ) : ℝ) / (k : ℝ) := by
     push_cast
     ring
-  calc ((u * ((s + 1) * p) : ℕ) : ℝ) / (k' : ℝ) + (u : ℝ) * ((u : ℝ) - 1) / (2 * (k' : ℝ))
-      ≤ (u : ℝ) * (p : ℝ) / (k : ℝ) + (u : ℝ) / (k : ℝ) := add_le_add h1 h2
-    _ = (u : ℝ) * ((p + 1 : ℕ) : ℝ) / (k : ℝ) := hrhs
+  exact (add_le_add h1 h2).trans_eq hrhs
 
 private theorem negligible_of_salt_bound {pMax : ℕ → ℝ≥0} {T poly : ℕ → ℕ}
     {f : ℕ → ℝ≥0} (hpNeg : Negligible pMax) (hT : PolynomiallyBounded T)
@@ -548,27 +523,28 @@ public theorem negligible_airom_saltedMultiUserPwd {U K PW Out : ℕ → Type}
     (hpMax : ∀ᶠ n in Filter.atTop, ∀ x, ((ProbComp.eval (D n)) x).toReal ≤ (pMax n : ℝ))
     (hpNeg : Negligible pMax) (hU : PolynomiallyBounded fun n => Fintype.card (U n))
     (hT : PolynomiallyBounded T)
-    (hSK : ∀ᶠ n in Filter.atTop,
-      (S n + n + 1) * Fintype.card (U n) * (Fintype.card (U n) + T n) * 2 ^ n ≤
-        Fintype.card (K n))
+    (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
+    (hSK : ∀ᶠ n in Filter.atTop, S n * 2 ^ n ≤ Fintype.card (K n))
     (A : ∀ n, AIROMAdversary (K n × PW n) (Out n) (S n) (U n → K n × Out n) (U n × PW n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedMultiUserPwdGame (D n) (A n))) := by
-  let poly : ℕ → ℕ := fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n + 1))
+  let poly : ℕ → ℕ := fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n) * (n + 3))
+  have hId : PolynomiallyBounded (fun n : ℕ => n) :=
+    ⟨1, Filter.Eventually.of_forall fun n => by simp⟩
   refine negligible_of_salt_bound hpNeg hT
-    ((PolynomiallyBounded.const 2).mul (hU.mul ((hU.add hT).add (.const 1)))) ?_
-  filter_upwards [hpMax, hSK, hA] with n hpMaxn hSKn hAn
+    ((PolynomiallyBounded.const 2).mul ((hU.mul (hU.add hT)).mul (hId.add (.const 3)))) ?_
+  filter_upwards [hpMax, hK, hSK, hA] with n hpMaxn hKn hSKn hAn
   rw [← NNReal.coe_le_coe]
   have hb := airom_saltedMultiUserPwd_le_two (D n) hpMaxn (A n) hAn
     (P := (S n + (n + 1)) * (Fintype.card (U n) + T n))
     (slack := ((n + 1 : ℕ) : ℝ)) (by
       push_cast
       exact le_rfl)
-  have hs := salt_terms_le (s := S n + n) (u := Fintype.card (U n))
+  have hs := salt_terms_le (s := S n) (n := n) (u := Fintype.card (U n))
     (p := Fintype.card (U n) + T n) (k := 2 ^ n) (k' := Fintype.card (K n))
-    (by simpa only [add_assoc] using hSKn) (by omega) Fintype.card_pos (by positivity)
+    hKn hSKn (by omega) Fintype.card_pos (by positivity)
   rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-  have hdiv : 2 * ((Fintype.card (U n) : ℝ) * ((Fintype.card (U n) + T n + 1 : ℕ) : ℝ) /
+  have hdiv : 2 * (((Fintype.card (U n) * (Fintype.card (U n) + T n) * (n + 3) : ℕ) : ℝ) /
       (2 : ℝ) ^ n) = (poly n : ℝ) / (2 : ℝ) ^ n := by
     dsimp only [poly]
     push_cast
@@ -576,11 +552,6 @@ public theorem negligible_airom_saltedMultiUserPwd {U K PW Out : ℕ → Type}
   rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
     NNReal.coe_pow, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_ofNat]
   rw [Nat.cast_pow, Nat.cast_ofNat] at hs
-  have hs' : ((Fintype.card (U n) * ((S n + (n + 1)) * (Fintype.card (U n) + T n)) : ℕ) : ℝ) /
-        (Fintype.card (K n) : ℝ) +
-      (Fintype.card (U n) : ℝ) * ((Fintype.card (U n) : ℝ) - 1) / (2 * (Fintype.card (K n) : ℝ)) ≤
-    (Fintype.card (U n) : ℝ) * ((Fintype.card (U n) + T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    simpa only [add_assoc] using hs
   have hp2 : ((2 * (T n + 1) : ℕ) : ℝ) * (pMax n : ℝ) =
       2 * (((T n + 1 : ℕ) : ℝ) * (pMax n : ℝ)) := by
     push_cast
@@ -595,34 +566,36 @@ public theorem negligible_airom_saltedMultiUserPwdPreimg {U K PW Out : ℕ → T
     (hpMax : ∀ᶠ n in Filter.atTop, ∀ x, ((ProbComp.eval (D n)) x).toReal ≤ (pMax n : ℝ))
     (hpNeg : Negligible pMax) (hU : PolynomiallyBounded fun n => Fintype.card (U n))
     (hT : PolynomiallyBounded T)
-    (hSK : ∀ᶠ n in Filter.atTop,
-      (S n + n + 1) * Fintype.card (U n) * (Fintype.card (U n) + T n + 1) * 2 ^ n ≤
-        Fintype.card (K n))
+    (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
+    (hSK : ∀ᶠ n in Filter.atTop, S n * 2 ^ n ≤ Fintype.card (K n))
     (hOut : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Out n))
     (A : ∀ n, AIROMAdversary (K n × PW n) (Out n) (S n) (U n → K n × Out n) (U n × PW n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (saltedMultiUserPwdPreimgGame (D n) (A n))) := by
   let poly : ℕ → ℕ :=
-    fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n + 2) + (T n + 1))
+    fun n => 2 * (Fintype.card (U n) * (Fintype.card (U n) + T n + 1) * (n + 3) + (T n + 1))
+  have hId : PolynomiallyBounded (fun n : ℕ => n) :=
+    ⟨1, Filter.Eventually.of_forall fun n => by simp⟩
   refine negligible_of_salt_bound hpNeg hT
     ((PolynomiallyBounded.const 2).mul
-      ((hU.mul ((hU.add hT).add (.const 2))).add (hT.add (.const 1)))) ?_
-  filter_upwards [hpMax, hSK, hOut, hA] with n hpMaxn hSKn hOutn hAn
+      (((hU.mul ((hU.add hT).add (.const 1))).mul (hId.add (.const 3))).add
+        (hT.add (.const 1)))) ?_
+  filter_upwards [hpMax, hK, hSK, hOut, hA] with n hpMaxn hKn hSKn hOutn hAn
   rw [← NNReal.coe_le_coe]
   have hb := airom_saltedMultiUserPwdPreimg_le_two (D n) hpMaxn (A n) hAn
     (P := (S n + (n + 1)) * (Fintype.card (U n) + T n + 1))
     (slack := ((n + 1 : ℕ) : ℝ)) (by
       push_cast
       exact le_rfl)
-  have hs := salt_terms_le (s := S n + n) (u := Fintype.card (U n))
+  have hs := salt_terms_le (s := S n) (n := n) (u := Fintype.card (U n))
     (p := Fintype.card (U n) + T n + 1) (k := 2 ^ n) (k' := Fintype.card (K n))
-    (by simpa only [add_assoc] using hSKn) (by omega) Fintype.card_pos (by positivity)
+    hKn hSKn (by omega) Fintype.card_pos (by positivity)
   have ho : ((T n + 1 : ℕ) : ℝ) / (Fintype.card (Out n) : ℝ) ≤
       ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
     have : (2 : ℝ) ^ n ≤ (Fintype.card (Out n) : ℝ) := by exact_mod_cast hOutn
     gcongr
   rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-  have hdiv : 2 * ((Fintype.card (U n) : ℝ) * ((Fintype.card (U n) + T n + 2 : ℕ) : ℝ) /
+  have hdiv : 2 * (((Fintype.card (U n) * (Fintype.card (U n) + T n + 1) * (n + 3) : ℕ) : ℝ) /
         (2 : ℝ) ^ n + ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) =
       (poly n : ℝ) / (2 : ℝ) ^ n := by
     dsimp only [poly]
@@ -631,11 +604,6 @@ public theorem negligible_airom_saltedMultiUserPwdPreimg {U K PW Out : ℕ → T
   rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
     NNReal.coe_pow, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_ofNat]
   rw [Nat.cast_pow, Nat.cast_ofNat] at hs
-  have hs' : ((Fintype.card (U n) * ((S n + (n + 1)) * (Fintype.card (U n) + T n + 1)) : ℕ) : ℝ) /
-        (Fintype.card (K n) : ℝ) +
-      (Fintype.card (U n) : ℝ) * ((Fintype.card (U n) : ℝ) - 1) / (2 * (Fintype.card (K n) : ℝ)) ≤
-    (Fintype.card (U n) : ℝ) * ((Fintype.card (U n) + T n + 2 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    convert hs using 2
   have hp2 : ((2 * (T n + 1) : ℕ) : ℝ) * (pMax n : ℝ) =
       2 * (((T n + 1 : ℕ) : ℝ) * (pMax n : ℝ)) := by
     push_cast
