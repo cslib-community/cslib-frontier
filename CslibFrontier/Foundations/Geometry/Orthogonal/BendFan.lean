@@ -27,6 +27,7 @@ the order of their outgoing heights.
 ## Main results
 
 * `Profile.ofRays_valid` gives a valid profile for two distinct rays.
+* `Profile.port_height_order` compares the ports of two rays on the same vertical side.
 * `Profile.route_preserves_halfPlanes` and `Profile.routes_contact` control the
   support of its connectors.
 
@@ -93,7 +94,8 @@ instance (P : Profile) : Decidable P.Valid := by
   unfold Valid
   infer_instance
 
-private def outwardHeight : StraightRay → ℚ
+/-- The signed height at unit outward horizontal displacement, or at the vertical unit step. -/
+@[expose] def outwardHeight : StraightRay → ℚ
   | .right m => m
   | .left m => -m
   | .up => 1
@@ -170,21 +172,18 @@ theorem endpoints (P : Profile) (second : Bool) :
   obtain ⟨a, b⟩ := P
   cases a <;> cases b <;> cases second <;> decide +kernel
 
-/-- Each valid bend route consists of proper axis-aligned segments. -/
-theorem route_orthogonal {P : Profile} (hP : P.Valid) (second : Bool) :
+/-- Each bend route consists of proper axis-aligned segments. -/
+theorem route_orthogonal (P : Profile) (second : Bool) :
     IsOrthogonal (P.route second) := by
-  revert hP
   obtain ⟨a, b⟩ := P
   cases a <;> cases b <;> cases second <;> decide +kernel
 
-/-- Each valid bend route is continuously simple. -/
-theorem route_simple {P : Profile} (hP : P.Valid) (second : Bool) : IsSimple (P.route second) := by
+/-- Each bend route is continuously simple. -/
+theorem route_simple (P : Profile) (second : Bool) : IsSimple (P.route second) := by
   apply isSimple_of_segmentContactCheck
-  · revert hP
-    obtain ⟨a, b⟩ := P
+  · obtain ⟨a, b⟩ := P
     cases a <;> cases b <;> cases second <;> decide +kernel
-  · revert hP
-    obtain ⟨a, b⟩ := P
+  · obtain ⟨a, b⟩ := P
     cases a <;> cases b <;> cases second <;> decide +kernel
 
 /-- Every bend connector stays in the closed vertex rectangle. -/
@@ -243,12 +242,29 @@ theorem port_boundary (P : Profile) (second : Bool) :
   obtain ⟨a, b⟩ := P
   cases a <;> cases b <;> cases second <;> decide +kernel
 
-/-- Two ports on the same vertical side have a gap of at least two in outward height. -/
+/-- The first port on a shared vertical side is at least two units above the second port. -/
 theorem port_gap {P : Profile} (hP : P.Valid) (hs : P.sameSide) :
     (P.port true).2 + 2 ≤ (P.port false).2 := by
   revert hP hs
   obtain ⟨a, b⟩ := P
   cases a <;> cases b <;> decide +kernel
+
+/-- Of two rays leaving through the same vertical side, the one with smaller outward height
+gets a port at least two units below the other one. The flag selects the lower input ray. -/
+theorem port_height_order {a b : StraightRay} (hs : (ofRays a b).sameSide) (lower : Bool)
+    (hlt : (if lower then outwardHeight b else outwardHeight a) <
+      (if lower then outwardHeight a else outwardHeight b)) :
+    ((ofRays a b).port (slot a b lower)).2 + 2 ≤
+      ((ofRays a b).port (slot a b (!lower))).2 := by
+  have hne : a ≠ b := by
+    rintro rfl
+    cases lower <;> exact (lt_irrefl _) hlt
+  have hgap := port_gap (ofRays_valid hne) hs
+  cases lower
+  · change outwardHeight a < outwardHeight b at hlt
+    simpa only [slot, ite_eq_left hlt, Bool.not_false, Bool.not_true] using hgap
+  · change outwardHeight b < outwardHeight a at hlt
+    simpa only [slot, ite_eq_right hlt.not_gt, Bool.not_true] using hgap
 
 /-- A bend connector avoids the other connector's boundary port. -/
 theorem route_avoids_other_port {P : Profile} (hP : P.Valid) (second : Bool) :
