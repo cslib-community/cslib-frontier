@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Exchange
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import CslibFrontier.Foundations.Data.Finset.FrequentMember
 import CslibFrontier.Foundations.Data.Nat.SubPow
-import Mathlib.RingTheory.Noetherian.Basic
 
 /-!
 # Whole-block pinning and local hardness on majority-w lifts
