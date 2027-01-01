@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Computability.Communication.InteractiveCoding.EdgeEncoding
 public import CslibFrontier.Computability.Communication.InteractiveCoding.Model
-public import CslibFrontier.Foundations.Data.Code.TreeCode.Decoding
+public import CslibFrontier.Computability.Communication.InteractiveCoding.TreeCodePJ
+public import CslibFrontier.Foundations.Data.Code.NearestDecoding
+public import CslibFrontier.Foundations.Data.Code.TreeCode.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Code.TreeCode.Decoding
 import CslibFrontier.Foundations.Data.Code.TreeCode.Existence
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fin.Tuple.Take
@@ -20,15 +23,12 @@ import Mathlib.Tactic.Positivity
 # Braverman-Rao Section 4 polynomial-alphabet `(1/4 - ε)`-resilient simulation
 
 This module formalizes the polynomial-alphabet warmup interactive coding protocol of Braverman and
-Rao [BravermanRao2014, Section 4] over `EdgeOp R` (`|(EdgeOp R)| = (R + 1) * 7`), together with
-reusable mismatch (`firstMismatch`), online-history (`iterHistory`), generic tree-code
-pointer-jumping (`treeCodePJ`), weighted interval corruption (`intervalCost`), and protocol-lifting
-(`liftPJProtocol`) combinators shared with Section 5.
+Rao [BravermanRao2014, Section 4] over `EdgeOp R` (`|(EdgeOp R)| = (R + 1) * 7`), building on the
+generic tree-code pointer-jumping combinators in
+`CslibFrontier.Computability.Communication.InteractiveCoding.TreeCodePJ`.
 
 ## Main definitions
 
-* `Cslib.Communication.InteractiveCoding.firstMismatch`, `iterHistory`, `treeCodePJ`,
-  `liftPJProtocol`, `intervalCost`: reusable Section 4/5 protocol and analysis combinators.
 * `Cslib.Communication.InteractiveCoding.polyNextOp`, `polyPJProtocol`, `polySimProtocol`:
   Section 4 single-step selector and simulation protocols.
 
@@ -47,12 +47,16 @@ pointer-jumping (`treeCodePJ`), weighted interval corruption (`intervalCost`), a
   [BravermanRao2014], Section 4, Lemmas 4-6 (pp. 3-6).
 * [R. Gelles, *Coding for Interactive Communication: A Survey*][Gelles2017], Section 2.1
   (v1.3, pp. 12-16).
-* In-repo tree-code decoding and existence from
-  `CslibFrontier.Foundations.Data.Code.TreeCode.Decoding` and
+* In-repo tree-code definitions, decoding, and existence from
+  `CslibFrontier.Foundations.Data.Code.TreeCode.Basic`,
+  `CslibFrontier.Foundations.Data.Code.NearestDecoding`,
+  `CslibFrontier.Foundations.Data.Code.TreeCode.Decoding`, and
   `CslibFrontier.Foundations.Data.Code.TreeCode.Existence` (Samuel Schlesinger), noisy protocol
   model from `CslibFrontier.Computability.Communication.InteractiveCoding.Model` (Samuel
-  Schlesinger), and sequential edge encoding from
-  `CslibFrontier.Computability.Communication.InteractiveCoding.EdgeEncoding` (Samuel Schlesinger).
+  Schlesinger), sequential edge encoding from
+  `CslibFrontier.Computability.Communication.InteractiveCoding.EdgeEncoding` (Samuel Schlesinger),
+  and tree-code pointer-jumping combinators from
+  `CslibFrontier.Computability.Communication.InteractiveCoding.TreeCodePJ` (Samuel Schlesinger).
 -/
 
 public section
@@ -61,362 +65,9 @@ namespace Cslib.Communication.InteractiveCoding
 
 open Finset Cslib.Code Cslib.Code.TreeCode
 
-/-! ### Shared mismatch, online-history, tree-code PJ, lifting, and interval-cost helpers -/
+/-! ### Section 4 macro-round corruption accounting -/
 
-section SharedHelpers
-
-/-- First index where two length-`n` vectors differ, or `n` when they are equal. -/
-def firstMismatch {α : Type*} [DecidableEq α] {n : ℕ} (u v : Fin n → α) : ℕ :=
-  if h : u ≠ v then (firstDiff u v h).val else n
-
-theorem firstMismatch_eq_of_ne {α : Type*} [DecidableEq α] {n : ℕ} {u v : Fin n → α}
-    (h : u ≠ v) : firstMismatch u v = (firstDiff u v h).val := by simp [firstMismatch, h]
-
-theorem firstMismatch_eq_of_eq {α : Type*} [DecidableEq α] {n : ℕ} {u v : Fin n → α}
-    (h : u = v) : firstMismatch u v = n := by simp [firstMismatch, h]
-
-theorem firstMismatch_le {α : Type*} [DecidableEq α] {n : ℕ} (u v : Fin n → α) :
-    firstMismatch u v ≤ n := by
-  by_cases h : u ≠ v
-  · rw [firstMismatch_eq_of_ne h]
-    exact (firstDiff u v h).isLt.le
-  · rw [firstMismatch_eq_of_eq (not_ne_iff.mp h)]
-
-theorem take_ofFn_eq_of_le_firstMismatch {α : Type*} [DecidableEq α] {n k : ℕ}
-    {u v : Fin n → α} (hk : k ≤ firstMismatch u v) :
-    (List.ofFn u).take k = (List.ofFn v).take k := by
-  have hkn : k ≤ n := hk.trans (firstMismatch_le u v)
-  refine List.ext_getElem (by simp) fun i hi₁ _ => ?_
-  have hik : i < k := by
-    simp only [List.length_take, List.length_ofFn] at hi₁
-    omega
-  simp only [List.getElem_take, List.getElem_ofFn]
-  have hi := lt_of_lt_of_le hik hk
-  by_cases h : u ≠ v
-  · rw [firstMismatch_eq_of_ne h] at hi
-    exact eq_of_lt_firstDiff h (Fin.lt_def.mpr hi)
-  · exact congrFun (not_ne_iff.mp h) ⟨i, lt_of_lt_of_le hik hkn⟩
-
-/-- Generic online party-history recursion shared by Sections 4 and 5. -/
-def iterHistory {α σ : Type*} (step : List α → List α → α)
-    (decode : ∀ k, (Fin k → σ) → List α) : ∀ k, (Fin k → σ) → (Fin k → α)
-  | 0, _ => Fin.elim0
-  | k + 1, recv =>
-    let prevRecv : Fin k → σ := recv ∘ Fin.castLE (Nat.le_succ k)
-    let prev := iterHistory step decode k prevRecv
-    Fin.snoc prev (step (List.ofFn prev) (decode k prevRecv))
-
-theorem iterHistory_castLE {α σ : Type*} (step : List α → List α → α)
-    (decode : ∀ k, (Fin k → σ) → List α) {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) (recv : Fin k₂ → σ) :
-    iterHistory step decode k₂ recv ∘ Fin.castLE h =
-      iterHistory step decode k₁ (recv ∘ Fin.castLE h) := by
-  induction k₂ with
-  | zero =>
-    obtain rfl : k₁ = 0 := Nat.eq_zero_of_le_zero h
-    rfl
-  | succ k ih =>
-    rcases Nat.eq_or_lt_of_le h with rfl | hlt
-    · rfl
-    · have hle : k₁ ≤ k := Nat.le_of_lt_succ hlt
-      funext i
-      rw [Function.comp_apply, show Fin.castLE h i = (Fin.castLE hle i).castSucc from rfl,
-        iterHistory, Fin.snoc_castSucc]
-      exact congrFun (ih hle (recv ∘ Fin.castLE (Nat.le_succ k))) i
-
-theorem iterHistory_apply {α σ : Type*} (step : List α → List α → α)
-    (decode : ∀ k, (Fin k → σ) → List α) {n : ℕ} (recv : Fin n → σ) (k : Fin n) :
-    iterHistory step decode n recv k =
-      step ((List.ofFn (iterHistory step decode n recv)).take k.val)
-        (decode k.val (recv ∘ Fin.castLE k.isLt.le)) := by
-  have h1 := congrFun (iterHistory_castLE step decode (Nat.succ_le_of_lt k.isLt) recv)
-    (Fin.last k.val)
-  have h2 := iterHistory_castLE step decode k.isLt.le recv
-  have hlast : Fin.castLE (Nat.succ_le_of_lt k.isLt) (Fin.last k.val) = k := Fin.ext rfl
-  have h3 : (recv ∘ Fin.castLE (Nat.succ_le_of_lt k.isLt)) ∘ Fin.castLE (Nat.le_succ k.val) =
-      recv ∘ Fin.castLE k.isLt.le := rfl
-  have htake : List.ofFn (iterHistory step decode n recv ∘ Fin.castLE k.isLt.le) =
-      (List.ofFn (iterHistory step decode n recv)).take k.val :=
-    Fin.ofFn_take_eq_take_ofFn k.isLt.le (iterHistory step decode n recv)
-  simpa only [Function.comp_apply, hlast, iterHistory, Fin.snoc_last, h3, ← h2, htake] using h1
-
-theorem iterHistory_decode_subset {α σ : Type*} {T R : ℕ} (dec : List α → Finset (TreeEdge T))
-    (hdec_nil : dec [] = ∅) (step : List α → List α → α) (decode : ∀ k, (Fin k → σ) → List α)
-    {E_own : Finset (TreeEdge T)}
-    (hstep : ∀ xs ys, xs.length < R → dec xs ⊆ E_own → dec (xs ++ [step xs ys]) ⊆ E_own)
-    (recv : Fin R → σ) (r : ℕ) :
-    dec ((List.ofFn (iterHistory step decode R recv)).take r) ⊆ E_own := by
-  induction r with
-  | zero => simp [hdec_nil]
-  | succ r ih =>
-    rcases lt_or_ge r R with hr | hge
-    · have hlen_lt : ((List.ofFn (iterHistory step decode R recv)).take r).length < R := by
-        rw [List.length_take, List.length_ofFn, Nat.min_eq_left hr.le]
-        exact hr
-      rw [List.take_succ_eq_append_getElem (by simpa using hr), List.getElem_ofFn,
-        iterHistory_apply]
-      exact hstep _ _ hlen_lt ih
-    · have hlen1 : (List.ofFn (iterHistory step decode R recv)).length ≤ r + 1 := by
-        rw [List.length_ofFn]
-        omega
-      have hlen0 : (List.ofFn (iterHistory step decode R recv)).length ≤ r := by
-        rw [List.length_ofFn]
-        exact hge
-      rw [List.take_of_length_le hlen1]
-      rwa [List.take_of_length_le hlen0] at ih
-
-/-- Generic tree-code-encoded alternating pointer-jumping protocol shared by Sections 4 and 5. -/
-def treeCodePJ {α σ : Type*} (T R : ℕ) (TC : TreeCode α σ)
-    (dec : List α → Finset (TreeEdge T))
-    (step : Bool → Finset (TreeEdge T) → List α → List α → α)
-    (D : ∀ n, (Fin n → σ) → (Fin n → α)) :
-    AlternatingNoisyProtocol (Finset (TreeEdge T)) (Finset (TreeEdge T)) σ (TreeNode T) R where
-  aliceSend k E_A bobRecv :=
-    let prev := iterHistory (step true E_A) (fun n r => List.ofFn (D n r)) k.val bobRecv
-    TC.edgeLabel (List.ofFn prev) (step true E_A (List.ofFn prev) (List.ofFn (D k.val bobRecv)))
-  bobSend k E_B aliceRecv :=
-    let prev := iterHistory (step false E_B) (fun n r => List.ofFn (D n r)) k.val aliceRecv
-    TC.edgeLabel (List.ofFn prev) (step false E_B (List.ofFn prev) (List.ofFn (D k.val aliceRecv)))
-  aliceOutput E_A bobRecv :=
-    maxVertex (dec (List.ofFn (iterHistory (step true E_A)
-        (fun n r => List.ofFn (D n r)) R bobRecv)) ∪
-      (dec (List.ofFn (D R bobRecv))).filter TreeEdge.IsBobEdge)
-  bobOutput E_B aliceRecv :=
-    maxVertex ((dec (List.ofFn (D R aliceRecv))).filter TreeEdge.IsAliceEdge ∪
-      dec (List.ofFn (iterHistory (step false E_B) (fun n r => List.ofFn (D n r)) R aliceRecv)))
-
-private theorem iterHistory_edgeLabel_eq {α σ : Type*} {R : ℕ} (TC : TreeCode α σ)
-    (step : List α → List α → α) (D : ∀ n, (Fin n → σ) → (Fin n → α))
-    (recv : Fin R → σ) (s : Fin R) :
-    TC.edgeLabel
-        (List.ofFn (iterHistory step (fun n r => List.ofFn (D n r)) s.val
-          (recv ∘ Fin.castLE s.isLt.le)))
-        (step (List.ofFn (iterHistory step (fun n r => List.ofFn (D n r)) s.val
-            (recv ∘ Fin.castLE s.isLt.le)))
-          (List.ofFn (D s.val (recv ∘ Fin.castLE s.isLt.le)))) =
-      TC.encodeVec (iterHistory step (fun n r => List.ofFn (D n r)) R recv) s := by
-  rw [encodeVec_apply, iterHistory_apply,
-    ← (Fin.ofFn_take_eq_take_ofFn s.isLt.le _ :
-      List.ofFn (_ ∘ Fin.castLE s.isLt.le) = _),
-    ← iterHistory_castLE _ _ s.isLt.le recv]
-  rfl
-
-/-- Both parties' sent transcripts in `treeCodePJ` equal tree-code encodings of their online
-histories. -/
-theorem treeCodePJ_sent_eq_encodeVec {α σ : Type*} {T R : ℕ} (TC : TreeCode α σ)
-    (dec : List α → Finset (TreeEdge T))
-    (step : Bool → Finset (TreeEdge T) → List α → List α → α)
-    (D : ∀ n, (Fin n → σ) → (Fin n → α)) (ch : CausalChannel σ (2 * R))
-    (E_A E_B : Finset (TreeEdge T)) :
-    let exec := (treeCodePJ T R TC dec step D).toNoisyProtocol.run ch E_A E_B
-    let aRecv : Fin R → σ := fun s => exec.received ⟨2 * s.val, by omega⟩
-    let bRecv : Fin R → σ := fun s => exec.received ⟨2 * s.val + 1, by omega⟩
-    (fun s : Fin R => exec.sent ⟨2 * s.val, by omega⟩) =
-        TC.encodeVec (iterHistory (step true E_A) (fun n r => List.ofFn (D n r)) R bRecv) ∧
-      (fun s : Fin R => exec.sent ⟨2 * s.val + 1, by omega⟩) =
-        TC.encodeVec (iterHistory (step false E_B) (fun n r => List.ofFn (D n r)) R aRecv) := by
-  intro exec aRecv bRecv
-  refine ⟨funext fun s => ?_, funext fun s => ?_⟩
-  · rw [AlternatingNoisyProtocol.toNoisyProtocol_run_sent_even]
-    exact iterHistory_edgeLabel_eq TC (step true E_A) D bRecv s
-  · rw [AlternatingNoisyProtocol.toNoisyProtocol_run_sent_odd]
-    exact iterHistory_edgeLabel_eq TC (step false E_B) D aRecv s
-
-/-- Shared output-correctness finish for `treeCodePJ` once `tT ≤ mR`. -/
-theorem treeCodePJ_outputs_eq {α σ : Type*} [DecidableEq α] {T R : ℕ} (TC : TreeCode α σ)
-    (dec : List α → Finset (TreeEdge T)) (hcons : ∀ xs, IsConsistent (dec xs))
-    (hmono : ∀ (xs : List α) {i j : ℕ}, i ≤ j → dec (xs.take i) ⊆ dec (xs.take j))
-    (step : Bool → Finset (TreeEdge T) → List α → List α → α)
-    (D : ∀ n, (Fin n → σ) → (Fin n → α)) (ch : CausalChannel σ (2 * R))
-    {E_A E_B : Finset (TreeEdge T)} (hAP : ∀ e ∈ E_A, e.IsAliceEdge)
-    (hBP : ∀ e ∈ E_B, e.IsBobEdge) (hvLeaf : (maxVertex (E_A ∪ E_B)).IsLeaf) :
-    let exec := (treeCodePJ T R TC dec step D).toNoisyProtocol.run ch E_A E_B
-    let aRecv : Fin R → σ := fun s => exec.received ⟨2 * s.val, by omega⟩
-    let bRecv : Fin R → σ := fun s => exec.received ⟨2 * s.val + 1, by omega⟩
-    let aHist := iterHistory (step true E_A) (fun n r => List.ofFn (D n r)) R bRecv
-    let bHist := iterHistory (step false E_B) (fun n r => List.ofFn (D n r)) R aRecv
-    let tT := progressTime dec (maxVertex (E_A ∪ E_B)) hvLeaf aHist bHist T
-    dec (List.ofFn aHist) ⊆ E_A → dec (List.ofFn bHist) ⊆ E_B →
-      tT ≤ min (firstMismatch (D R bRecv) bHist) (firstMismatch (D R aRecv) aHist) →
-      exec.aliceOut = maxVertex (E_A ∪ E_B) ∧ exec.bobOut = maxVertex (E_A ∪ E_B) := by
-  intro exec aRecv bRecv aHist bHist tT hsubA hsubB hmR_ge
-  have htT_le : tT ≤ R := hmR_ge.trans ((min_le_left _ _).trans (firstMismatch_le _ _))
-  obtain ⟨hA, hB⟩ := pathEdge_party_mem_of_progressTime hmono le_rfl htT_le le_rfl
-  refine ⟨?_, ?_⟩
-  · rw [AlternatingNoisyProtocol.toNoisyProtocol_run_aliceOut]
-    exact decoded_output_eq_leaf dec hcons hmono (isAlice := true) hAP hsubA
-      (take_ofFn_eq_of_le_firstMismatch (hmR_ge.trans (min_le_left _ _))) hA hB
-  · rw [AlternatingNoisyProtocol.toNoisyProtocol_run_bobOut]
-    dsimp only [treeCodePJ]
-    rw [Finset.union_comm]
-    exact decoded_output_eq_leaf dec hcons hmono (isAlice := false) hBP hsubB
-      (take_ofFn_eq_of_le_firstMismatch (hmR_ge.trans (min_le_right _ _))) hB hA
-
-/-- Lift any alternating pointer-jumping noisy protocol to simulate `p : Protocol X Y Z`. -/
-def liftPJProtocol {X Y Z σ : Type*} (p : Protocol X Y Z) {R : ℕ}
-    (Q : AlternatingNoisyProtocol (Finset (TreeEdge (2 * p.depth)))
-      (Finset (TreeEdge (2 * p.depth))) σ (TreeNode (2 * p.depth)) R) :
-    AlternatingNoisyProtocol X Y σ Z R where
-  aliceSend k x r := Q.aliceSend k (aliceEdgeSet p x) r
-  bobSend k y r := Q.bobSend k (bobEdgeSet p y) r
-  aliceOutput x r := leafOutput p (Q.aliceOutput (aliceEdgeSet p x) r)
-  bobOutput y r := leafOutput p (Q.bobOutput (bobEdgeSet p y) r)
-
-/-- Running `liftPJProtocol p Q` matches running `Q` on `aliceEdgeSet p x` and `bobEdgeSet p y`. -/
-theorem liftPJProtocol_run_eq {X Y Z σ : Type*} (p : Protocol X Y Z) {R : ℕ}
-    (Q : AlternatingNoisyProtocol (Finset (TreeEdge (2 * p.depth)))
-      (Finset (TreeEdge (2 * p.depth))) σ (TreeNode (2 * p.depth)) R)
-    (ch : CausalChannel σ (2 * R)) (x : X) (y : Y) :
-    let exS := (liftPJProtocol p Q).toNoisyProtocol.run ch x y
-    let exP := Q.toNoisyProtocol.run ch (aliceEdgeSet p x) (bobEdgeSet p y)
-    exS.sent = exP.sent ∧ exS.received = exP.received ∧
-      exS.aliceOut = leafOutput p exP.aliceOut ∧ exS.bobOut = leafOutput p exP.bobOut := by
-  intro exS exP
-  let P := (liftPJProtocol p Q).toNoisyProtocol
-  let chC : CausalChannel σ (2 * R) := ⟨fun t _ => exP.received t⟩
-  have hrecC : ∀ t, (P.run chC x y).received t = exP.received t :=
-    fun t => NoisyProtocol.run_received_apply P chC x y t
-  have hsent : ∀ t : Fin (2 * R), exP.sent t =
-      if P.speaker t then P.aliceSend t x fun j => exP.received j.val
-      else P.bobSend t y fun j => exP.received j.val := by
-    intro t
-    have h1 := NoisyProtocol.run_sent_apply P chC x y t
-    simp only [hrecC] at h1
-    rw [← h1]
-    let s : Fin R := ⟨t.val / 2, by omega⟩
-    rcases Nat.mod_two_eq_zero_or_one t.val with hev | hodd
-    · have ht : t = ⟨2 * s.val, by omega⟩ := Fin.ext (by
-        dsimp only [s]
-        omega)
-      rw [ht]
-      dsimp only [exP, P]
-      rw [AlternatingNoisyProtocol.toNoisyProtocol_run_sent_even,
-        AlternatingNoisyProtocol.toNoisyProtocol_run_sent_even]
-      exact congrArg (Q.aliceSend s (aliceEdgeSet p x)) (funext fun m => (hrecC _).symm)
-    · have ht : t = ⟨2 * s.val + 1, by omega⟩ := Fin.ext (by
-        dsimp only [s]
-        omega)
-      rw [ht]
-      dsimp only [exP, P]
-      rw [AlternatingNoisyProtocol.toNoisyProtocol_run_sent_odd,
-        AlternatingNoisyProtocol.toNoisyProtocol_run_sent_odd]
-      exact congrArg (Q.bobSend s (bobEdgeSet p y)) (funext fun m => (hrecC _).symm)
-  obtain ⟨hs, hr⟩ := NoisyProtocol.run_eq_of_eq P ch x y hsent
-    (fun t => NoisyProtocol.run_received_apply Q.toNoisyProtocol ch _ _ t)
-  refine ⟨hs, hr, ?_, ?_⟩
-  · dsimp only [exS, exP]
-    rw [AlternatingNoisyProtocol.toNoisyProtocol_run_aliceOut,
-      AlternatingNoisyProtocol.toNoisyProtocol_run_aliceOut]
-    exact congrArg (fun f => leafOutput p (Q.aliceOutput (aliceEdgeSet p x) f))
-      (funext fun _ => congrFun hr _)
-  · dsimp only [exS, exP]
-    rw [AlternatingNoisyProtocol.toNoisyProtocol_run_bobOut,
-      AlternatingNoisyProtocol.toNoisyProtocol_run_bobOut]
-    exact congrArg (fun f => leafOutput p (Q.bobOutput (bobEdgeSet p y) f))
-      (funext fun _ => congrFun hr _)
-
-/-- When `p.depth = 0`, every `v : TreeNode (2 * p.depth)` satisfies `leafOutput p v = p.run x y`.
--/
-theorem leafOutput_eq_run_of_depth_zero {X Y Z : Type*} (p : Protocol X Y Z) (hd0 : p.depth = 0)
-    (x : X) (y : Y) (v : TreeNode (2 * p.depth)) : leafOutput p v = p.run x y := by
-  have heq : v = maxVertex (aliceEdgeSet p x ∪ bobEdgeSet p y) := TreeNode.ext (by
-    have h1 : v.path.length ≤ 0 := by simpa [hd0] using v.length_le
-    have h2 : (maxVertex (aliceEdgeSet p x ∪ bobEdgeSet p y)).path.length ≤ 0 := by
-      simpa [hd0] using (maxVertex (aliceEdgeSet p x ∪ bobEdgeSet p y)).length_le
-    rw [List.eq_nil_of_length_eq_zero (Nat.le_zero.mp h1),
-      List.eq_nil_of_length_eq_zero (Nat.le_zero.mp h2)])
-  rw [heq, leafOutput_maxVertex_aliceEdgeSet_union_bobEdgeSet]
-
-/-- Two-way weighted cost across macro-rounds `s ∈ [i, j)` (unifying symbol and block corruptions).
--/
-def intervalCost {R : ℕ} (cost : Fin (2 * R) → ℕ) (i j : ℕ) : ℕ :=
-  ∑ s : Fin R, if i ≤ s.val ∧ s.val < j then
-    cost ⟨2 * s.val, by omega⟩ + cost ⟨2 * s.val + 1, by omega⟩
-  else 0
-
-/-- Explicit sum formula for `intervalCost`. -/
-@[scoped grind =]
-theorem intervalCost_eq {R : ℕ} (cost : Fin (2 * R) → ℕ) (i j : ℕ) :
-    intervalCost cost i j =
-      ∑ s : Fin R, if i ≤ s.val ∧ s.val < j then
-        cost ⟨2 * s.val, by omega⟩ + cost ⟨2 * s.val + 1, by omega⟩
-      else 0 := by rfl
-
-@[simp, scoped grind =]
-theorem intervalCost_of_ge {R : ℕ} (cost : Fin (2 * R) → ℕ) {i j : ℕ} (h : j ≤ i) :
-    intervalCost cost i j = 0 :=
-  Finset.sum_eq_zero fun s _ => by simp [show ¬(i ≤ s.val ∧ s.val < j) by omega]
-
-theorem intervalCost_add {R : ℕ} (cost : Fin (2 * R) → ℕ) {i k j : ℕ} (hik : i ≤ k) (hkj : k ≤ j) :
-    intervalCost cost i k + intervalCost cost k j = intervalCost cost i j := by
-  unfold intervalCost
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  by_cases h1 : i ≤ s.val ∧ s.val < k
-  · simp [h1, show i ≤ s.val ∧ s.val < j by omega]
-  · by_cases h2 : k ≤ s.val ∧ s.val < j
-    · simp [h2, show i ≤ s.val ∧ s.val < j by omega]
-    · simp [h1, h2, show ¬(i ≤ s.val ∧ s.val < j) by omega]
-
-theorem intervalCost_mono_right {R : ℕ} (cost : Fin (2 * R) → ℕ) {i j₁ j₂ : ℕ} (h : j₁ ≤ j₂) :
-    intervalCost cost i j₁ ≤ intervalCost cost i j₂ := by
-  refine Finset.sum_le_sum fun s _ => ?_
-  split_ifs <;> omega
-
-private theorem sum_filter_parity_eq {R : ℕ} (cost : Fin (2 * R) → ℕ) (b : ℕ) (hb : b < 2) :
-    (∑ s : Fin R, cost ⟨2 * s.val + b, by omega⟩) =
-      ∑ t ∈ univ.filter (fun t : Fin (2 * R) => t.val % 2 = b), cost t :=
-  Finset.sum_nbij (fun s : Fin R => (⟨2 * s.val + b, by omega⟩ : Fin (2 * R)))
-    (fun _ _ => mem_filter.mpr ⟨mem_univ _, by
-      dsimp only
-      omega⟩)
-    (fun _ _ _ _ h => Fin.ext (by
-      have := congrArg Fin.val h
-      dsimp only at this
-      omega))
-    (fun t ht => ⟨⟨t.val / 2, by omega⟩, mem_univ _, Fin.ext (by
-      have := (mem_filter.mp ht).2
-      dsimp only
-      omega)⟩)
-    (fun _ _ => rfl)
-
-@[simp, scoped grind =]
-theorem intervalCost_zero_full {R : ℕ} (cost : Fin (2 * R) → ℕ) :
-    intervalCost cost 0 R = ∑ t : Fin (2 * R), cost t := by
-  unfold intervalCost
-  have hall : ∀ s : Fin R, 0 ≤ s.val ∧ s.val < R := fun s => ⟨Nat.zero_le _, s.isLt⟩
-  simp only [hall, and_self, ↓reduceIte, Finset.sum_add_distrib]
-  rw [← Finset.sum_filter_add_sum_filter_not univ (fun t : Fin (2 * R) => t.val % 2 = 0)]
-  congr 1
-  · exact sum_filter_parity_eq cost 0 (by decide)
-  · rw [sum_filter_parity_eq cost 1 (by decide)]
-    refine Finset.sum_congr ?_ fun _ _ => rfl
-    ext t
-    simp only [mem_filter, mem_univ, true_and]
-    omega
-
-theorem sum_suffix_parity_le_intervalCost {R r : ℕ} (hr : r ≤ R) (cost : Fin (2 * R) → ℕ)
-    (b : ℕ) (hb : b < 2) (j : ℕ) :
-    (∑ s ∈ univ.filter (fun s : Fin r => j ≤ s.val), cost ⟨2 * s.val + b, by omega⟩) ≤
-      intervalCost cost j r := by
-  have h1 : (∑ s ∈ univ.filter (fun s : Fin r => j ≤ s.val), cost ⟨2 * s.val + b, by omega⟩) =
-      ∑ s : Fin R, if j ≤ s.val ∧ s.val < r then cost ⟨2 * s.val + b, by omega⟩ else 0 := by
-    rw [Finset.sum_filter]
-    have hsub : (∑ s : Fin R, if j ≤ s.val ∧ s.val < r then cost ⟨2 * s.val + b, by omega⟩ else 0) =
-        ∑ s ∈ univ.filter (fun s : Fin R => s.val < r),
-          if j ≤ s.val then cost ⟨2 * s.val + b, by omega⟩ else 0 := by
-      rw [Finset.sum_filter]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      by_cases h1 : s.val < r <;> by_cases h2 : j ≤ s.val <;> simp [h1, h2]
-    rw [hsub]
-    exact Finset.sum_nbij (Fin.castLE hr) (fun s _ => mem_filter.mpr ⟨mem_univ _, s.isLt⟩)
-      (fun _ _ _ _ h => Fin.castLE_injective hr h)
-      (fun s hs => ⟨⟨s.val, (mem_filter.mp hs).2⟩, mem_univ _, Fin.ext rfl⟩) (fun _ _ => rfl)
-  rw [h1]
-  refine Finset.sum_le_sum fun s _ => ?_
-  by_cases h : j ≤ s.val ∧ s.val < r
-  · match b, hb with
-    | 0, _ | 1, _ => simp [h]
-  · simp [h]
+section MacroCorruptions
 
 variable {σ Z : Type*}
 
@@ -458,7 +109,7 @@ private theorem suffixHammingDist_odd_le_macroCorruptions [DecidableEq σ] {R r 
   exact sum_suffix_parity_le_intervalCost hr
     (fun t => if exec.sent t ≠ exec.received t then 1 else 0) 1 (by decide) j
 
-end SharedHelpers
+end MacroCorruptions
 
 /-! ### Section 4 polynomial-alphabet simulation protocol -/
 
@@ -570,7 +221,7 @@ variable {σ : Type*} [DecidableEq σ]
 
 private theorem poly_lemma4 {T R : ℕ} {TC : TreeCode (EdgeOp R) σ} {δ : ℝ}
     (hT : TC.HasDistanceUpTo δ R) {D : ∀ n, (Fin n → σ) → (Fin n → EdgeOp R)}
-    (hD : ∀ n, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
+    (hD : ∀ n ≤ R, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
     (ch : CausalChannel σ (2 * R)) (E_A E_B : Finset (TreeEdge T)) {r : ℕ} (hr : r ≤ R) :
     let exec := (polyPJProtocol T R TC D).toNoisyProtocol.run ch E_A E_B
     let aRecv : Fin R → σ := fun s => exec.received ⟨2 * s.val, by omega⟩
@@ -591,7 +242,7 @@ private theorem poly_lemma4 {T R : ℕ} {TC : TreeCode (EdgeOp R) σ} {δ : ℝ}
     intro u recv hle
     by_cases hne : D r recv ≠ u
     · rw [firstMismatch_eq_of_ne hne]
-      have h1 := mul_divergenceLen_div_two_le_suffixHammingDist (hT.mono_depth hr) (hD r) hne
+      have h1 := mul_divergenceLen_div_two_le_suffixHammingDist (hT.mono_depth hr) (hD r hr) hne
       have h2 := hle (firstDiff (D r recv) u hne).val
       cast_linarith [h1, h2]
     · rw [firstMismatch_eq_of_eq (not_ne_iff.mp hne)]
@@ -681,7 +332,7 @@ private theorem poly_lemma5_core {T R : ℕ} {vStar : TreeNode T} {hvLeaf : vSta
 
 private theorem poly_lemma6 {T R : ℕ} {TC : TreeCode (EdgeOp R) σ} {δ : ℝ} (hδ : 0 ≤ δ)
     (hT : TC.HasDistanceUpTo δ R) {D : ∀ n, (Fin n → σ) → (Fin n → EdgeOp R)}
-    (hD : ∀ n, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
+    (hD : ∀ n ≤ R, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
     (ch : CausalChannel σ (2 * R)) {E_A E_B : Finset (TreeEdge T)}
     (hAC : IsConsistent E_A) (hBC : IsConsistent E_B)
     (hAP : ∀ e ∈ E_A, e.IsAliceEdge) (hBP : ∀ e ∈ E_B, e.IsBobEdge)
@@ -730,7 +381,7 @@ private theorem poly_lemma6 {T R : ℕ} {TC : TreeCode (EdgeOp R) σ} {δ : ℝ}
 Lemmas 4-6]. -/
 theorem polyPJProtocol_correct {T R : ℕ} {TC : TreeCode (EdgeOp R) σ} {δ : ℝ} (hδ : 0 ≤ δ)
     (hT : TC.HasDistanceUpTo δ R) {D : ∀ n, (Fin n → σ) → (Fin n → EdgeOp R)}
-    (hD : ∀ n, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
+    (hD : ∀ n ≤ R, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
     (ch : CausalChannel σ (2 * R)) {E_A E_B : Finset (TreeEdge T)}
     (hAC : IsConsistent E_A) (hBC : IsConsistent E_B)
     (hAP : ∀ e ∈ E_A, e.IsAliceEdge) (hBP : ∀ e ∈ E_B, e.IsBobEdge)
@@ -771,7 +422,7 @@ theorem polyPJProtocol_correct {T R : ℕ} {TC : TreeCode (EdgeOp R) σ} {δ : �
 theorem polySimProtocol_correct {X Y Z : Type*} (p : Protocol X Y Z) {R : ℕ}
     {TC : TreeCode (EdgeOp R) σ} {δ : ℝ} (hδ : 0 ≤ δ) (hT : TC.HasDistanceUpTo δ R)
     {D : ∀ n, (Fin n → σ) → (Fin n → EdgeOp R)}
-    (hD : ∀ n, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
+    (hD : ∀ n ≤ R, Cslib.BitString.IsNearestDecoder (TC.encodeVec (n := n)) (D n))
     (ch : CausalChannel σ (2 * R)) (x : X) (y : Y)
     (hcor : (((polySimProtocol p R TC D).toNoisyProtocol.run ch x y).corruptions : ℝ) <
       (δ / 2) * ((R : ℝ) - ((2 * p.depth : ℕ) : ℝ))) :
@@ -826,12 +477,12 @@ theorem exists_polyAlphabet_interactiveCoding {X Y Z : Type*} (p : Protocol X Y 
           (δ / 2) * ((R : ℝ) - ((2 * p.depth : ℕ) : ℝ)) := by
         dsimp only [δ]
         cast_nlinarith [hεR, hTpos, hε0]
-      exact polySimProtocol_correct p (by linarith) (hTC.hasDistanceUpTo R) hD ch x y
+      exact polySimProtocol_correct p (by linarith) (hTC.hasDistanceUpTo R) (fun n _ => hD n) ch x y
         (lt_of_le_of_lt hcorR hstrict)
 
 end PolyAnalysis
 
-/-! ### Inline positive and negative boundary witnesses -/
+/-! ### Inline boundary witnesses -/
 
 -- Witness 1 (boundary `d = 0`): depth-0 constant protocol compiles to `0` rounds.
 private example :

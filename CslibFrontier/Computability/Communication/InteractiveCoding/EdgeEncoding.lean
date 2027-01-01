@@ -263,11 +263,6 @@ theorem edgeStepBits_of_depth_pos {T : ℕ} (e : TreeEdge T) (h : 0 < e.src.dept
         (TreeNode.depth_eq e.src))) e.bit := by
   simp [edgeStepBits, Nat.ne_of_gt h]
 
-theorem edgeStepBits_ne_empty {T : ℕ} (e : TreeEdge T) : edgeStepBits e ≠ .empty := by
-  rcases Nat.eq_zero_or_pos e.src.depth with h | h
-  · simp [edgeStepBits_of_depth_zero e h]
-  · simp [edgeStepBits_of_depth_pos e h]
-
 /-- For `e.src.depth ≤ 1`, descending `edgeStepBits e` from the root recovers `e`. -/
 theorem candidateEdge_root_edgeStepBits {T : ℕ} (e : TreeEdge T) (h : e.src.depth ≤ 1) :
     candidateEdge (TreeNode.root T) (edgeStepBits e) = some e := by
@@ -376,18 +371,7 @@ theorem isAliceEdge_pathEdge_iff {T : ℕ} {v : TreeNode T} (hv : v.IsLeaf) (j :
     (pathEdge v hv j hj).IsAliceEdge ↔ j % 2 = 0 := by
   rw [TreeEdge.IsAliceEdge, depth_src_pathEdge]
 
-theorem grandparentEdge_pathEdge {T : ℕ} {v : TreeNode T} (hv : v.IsLeaf) {j : ℕ} (hj : j < T)
-    (h2 : 2 ≤ (pathEdge v hv j hj).src.depth) :
-    grandparentEdge (pathEdge v hv j hj) h2 = pathEdge v hv (j - 2) (by omega) := by
-  have hj2 : 2 ≤ j := depth_src_pathEdge v hv j hj ▸ h2
-  have htake : (v.take j).depth = j := by rw [TreeNode.depth_take, hv, Nat.min_eq_left hj.le]
-  have hlen : j < v.path.length := (TreeNode.depth_eq v ▸ hv : v.path.length = T).symm ▸ hj
-  refine TreeEdge.ext (TreeNode.ext (by simp [grandparentEdge, pathEdge, htake, List.take_take])) ?_
-  simp only [grandparentEdge, pathEdge, htake, TreeNode.path_take, List.getElem_take,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : j - 2 < v.path.length),
-    Option.getD_some]
-
-theorem take_succ_eq_child_getD {T : ℕ} (v : TreeNode T) {j : ℕ} (hj : j < v.depth) :
+private theorem take_succ_eq_child_getD {T : ℕ} (v : TreeNode T) {j : ℕ} (hj : j < v.depth) :
     v.take (j + 1) = (v.take j).child (v.depth_take_lt hj) (v.path.getD j false) := by
   refine TreeNode.ext ?_
   have hjl : j < v.path.length := TreeNode.depth_eq v ▸ hj
@@ -613,8 +597,7 @@ private theorem acceptIfFresh_eq_some_iff {T : ℕ} (recs : List (Option (TreeEd
     · simp only [Option.some.injEq]
       exact ⟨fun heq => ⟨heq, fun e' he' hsrc => h ⟨e', by simpa using he', heq ▸ hsrc⟩⟩, And.left⟩
 
-/-- Uniqueness of source vertices across a record stream `recs`. -/
-@[expose] def RecordsSrcUnique {T : ℕ} (recs : List (Option (TreeEdge T))) : Prop :=
+private def RecordsSrcUnique {T : ℕ} (recs : List (Option (TreeEdge T))) : Prop :=
   ∀ (i j : ℕ) (hi : i < recs.length) (hj : j < recs.length) (e₁ e₂ : TreeEdge T),
     recs[i] = some e₁ → recs[j] = some e₂ → e₁.src = e₂.src → i = j ∧ e₁ = e₂
 
@@ -682,27 +665,6 @@ private theorem records_take_of_step {α β : Type*} (f : List α → List β)
         simp
         omega
       rw [List.take_of_length_le hge, List.take_of_length_le (by simpa [hlen] using hge)]
-
-private theorem mem_records_take_iff_idxOf_lt {T : ℕ} {recs : List (Option (TreeEdge T))}
-    (huniq : RecordsSrcUnique recs) {r : ℕ} (hr : r ≤ recs.length) (e : TreeEdge T) :
-    some e ∈ recs.take r ↔ recs.idxOf (some e) < r := by
-  constructor
-  · intro hmem
-    obtain ⟨i, hi, hei⟩ := List.getElem_of_mem hmem
-    have hir : i < r := by
-      rw [List.length_take] at hi
-      omega
-    have hget : recs[i]'(lt_of_lt_of_le hir hr) = some e := by rwa [List.getElem_take] at hei
-    have hidx := List.idxOf_lt_length_of_mem (hget ▸ List.getElem_mem (lt_of_lt_of_le hir hr))
-    have := (huniq _ _ hidx (lt_of_lt_of_le hir hr) e e (List.getElem_idxOf hidx) hget rfl).1
-    omega
-  · intro hlt
-    have hlt' : recs.idxOf (some e) < (recs.take r).length := by
-      rw [List.length_take, Nat.min_eq_left hr]
-      exact hlt
-    have hget : (recs.take r)[recs.idxOf (some e)] = some e := by
-      rw [List.getElem_take, List.getElem_idxOf (lt_of_lt_of_le hlt hr)]
-    exact hget ▸ List.getElem_mem hlt'
 
 /-! ### Section 4 deterministic sequential edge decoder `decodeEdges` -/
 
@@ -774,7 +736,7 @@ theorem mem_decodeEdges_iff {T R : ℕ} {ops : List (EdgeOp R)} {e : TreeEdge T}
     e ∈ decodeEdges ops ↔ some e ∈ decodeEdgeRecords (T := T) ops :=
   mem_recordsToFinset_iff
 
-theorem recordsSrcUnique_decodeEdgeRecords {T R : ℕ} (ops : List (EdgeOp R)) :
+private theorem recordsSrcUnique_decodeEdgeRecords {T R : ℕ} (ops : List (EdgeOp R)) :
     RecordsSrcUnique (decodeEdgeRecords (T := T) ops) := by
   induction ops using List.reverseRecOn with
   | nil =>
@@ -965,16 +927,6 @@ theorem length_encodeRelativeEdge_none_le (bits : StepBits) :
 
 scoped grind_pattern length_encodeRelativeEdge_none_le => encodeRelativeEdge none bits
 
-theorem length_encodeRelativeEdge_mono {l₁ l₂ : ℕ} (h : l₁ ≤ l₂) (bits : StepBits) :
-    (encodeRelativeEdge (some l₁) bits).length ≤ (encodeRelativeEdge (some l₂) bits).length := by
-  cases bits with
-  | empty => simp
-  | one _ | two _ _ =>
-    simp only [encodeRelativeEdge, encodePayload, List.length_append, List.length_cons,
-      List.length_nil, List.length_map, Nat.size_eq_bits_len]
-    have := Nat.size_le_size h
-    omega
-
 /-- Relative-offset packet length bound `≤ 2 * Nat.log 2 (l + 2) + 6` [BravermanRao2014, Section 5].
 -/
 theorem length_encodeRelativeEdge_le (l : ℕ) (bits : StepBits) :
@@ -1125,15 +1077,7 @@ theorem decodeDelimState_append_langle_openBuf {T : ℕ} (s : List DelimSym) :
   rw [decodeDelimState_append_singleton]
   simp [stepDelimState, ← decodeDelimRecords_eq]
 
-theorem decodeDelimState_append_ofBool_openBuf {T : ℕ} (s : List DelimSym) {start : ℕ}
-    {acc : List Bool} (hopen : (decodeDelimState (T := T) s).openBuf = some (start, acc))
-    (b : Bool) :
-    (decodeDelimState (T := T) (s ++ [DelimSym.ofBool b])).openBuf =
-      some (start, acc ++ [b]) := by
-  rw [decodeDelimState_append_singleton]
-  cases b <;> simp [DelimSym.ofBool, stepDelimState, hopen]
-
-theorem decodeDelimState_openBuf_start_lt {T : ℕ} (s : List DelimSym) {start : ℕ}
+private theorem decodeDelimState_openBuf_start_lt {T : ℕ} (s : List DelimSym) {start : ℕ}
     {acc : List Bool} (hopen : (decodeDelimState (T := T) s).openBuf = some (start, acc)) :
     start + acc.length < s.length := by
   induction s using List.reverseRecOn generalizing start acc with
@@ -1170,7 +1114,7 @@ theorem mem_decodeDelimEdges_iff {T : ℕ} {s : List DelimSym} {e : TreeEdge T} 
     e ∈ decodeDelimEdges s ↔ some e ∈ decodeDelimRecords (T := T) s :=
   mem_recordsToFinset_iff
 
-theorem recordsSrcUnique_decodeDelimRecords {T : ℕ} (s : List DelimSym) :
+private theorem recordsSrcUnique_decodeDelimRecords {T : ℕ} (s : List DelimSym) :
     RecordsSrcUnique (decodeDelimRecords (T := T) s) := by
   induction s using List.reverseRecOn with
   | nil =>
@@ -1196,51 +1140,11 @@ theorem existsUnique_index_of_mem_decodeDelimEdges {T : ℕ} {s : List DelimSym}
   exact ⟨⟨i, by simpa using hi⟩, hei, fun j hj =>
     Fin.ext (Fin.mk.inj (huniq ⟨j.val, (decodeDelimRecords_length s).symm ▸ j.isLt⟩ hj))⟩
 
-theorem mem_decodeDelimEdges_take_iff_idxOf_lt {T : ℕ} (s : List DelimSym) {r : ℕ}
-    (hr : r ≤ s.length) (e : TreeEdge T) :
-    e ∈ decodeDelimEdges (T := T) (s.take r) ↔
-      (decodeDelimRecords (T := T) s).idxOf (some e) < r := by
-  rw [mem_decodeDelimEdges_iff, decodeDelimRecords_take]
-  exact mem_records_take_iff_idxOf_lt (recordsSrcUnique_decodeDelimRecords s) (by simpa using hr) e
-
-theorem idxOf_decodeDelimRecords_take {T : ℕ} (s : List DelimSym) {r : ℕ}
-    {e : TreeEdge T} (he : e ∈ decodeDelimEdges (T := T) (s.take r)) :
-    (decodeDelimRecords (T := T) (s.take r)).idxOf (some e) =
-      (decodeDelimRecords (T := T) s).idxOf (some e) := by
-  rcases le_or_gt r s.length with hr | hgt
-  · have hlt := (mem_decodeDelimEdges_take_iff_idxOf_lt s hr e).mp he
-    have hmem_t : some e ∈ (decodeDelimRecords (T := T) s).take r :=
-      decodeDelimRecords_take s r ▸ mem_decodeDelimEdges_iff.mp he
-    have hlt_t : ((decodeDelimRecords (T := T) s).take r).idxOf (some e) <
-        ((decodeDelimRecords (T := T) s).take r).length := List.idxOf_lt_length_of_mem hmem_t
-    have hlt_s : ((decodeDelimRecords (T := T) s).take r).idxOf (some e) <
-        (decodeDelimRecords (T := T) s).length := by
-      rw [List.length_take] at hlt_t
-      omega
-    have hget1 : (decodeDelimRecords (T := T) s)[
-        ((decodeDelimRecords (T := T) s).take r).idxOf (some e)] = some e := by
-      have := List.getElem_idxOf hlt_t
-      rwa [List.getElem_take] at this
-    have hlt_s2 : (decodeDelimRecords (T := T) s).idxOf (some e) <
-        (decodeDelimRecords (T := T) s).length := by
-      rw [decodeDelimRecords_length]
-      omega
-    rw [decodeDelimRecords_take]
-    exact (recordsSrcUnique_decodeDelimRecords s _ _ hlt_s hlt_s2 e e hget1
-      (List.getElem_idxOf hlt_s2) rfl).1
-  · rw [List.take_of_length_le hgt.le]
-
 /-- Prefix monotonicity of `decodeDelimEdges` [BravermanRao2014, Section 5]. -/
 theorem decodeDelimEdges_take_subset {T : ℕ} (s : List DelimSym) {i j : ℕ} (hij : i ≤ j) :
     decodeDelimEdges (T := T) (s.take i) ⊆ decodeDelimEdges (T := T) (s.take j) := by
   simp only [decodeDelimEdges, decodeDelimRecords_take]
   exact recordsToFinset_take_subset hij
-
-theorem decodeDelimEdges_subset_append {T : ℕ} (s₁ s₂ : List DelimSym) :
-    decodeDelimEdges (T := T) s₁ ⊆ decodeDelimEdges (T := T) (s₁ ++ s₂) := by
-  have h := decodeDelimEdges_take_subset (T := T) (s₁ ++ s₂) (i := s₁.length)
-    (j := (s₁ ++ s₂).length) (by simp)
-  rwa [List.take_left, List.take_length] at h
 
 theorem decodeDelimEdges_append_ne_rangle {T : ℕ} (s : List DelimSym) {sym : DelimSym}
     (hsym : sym ≠ .rangle) :
@@ -1257,7 +1161,7 @@ theorem decodeDelimEdges_append_pad {T : ℕ} (s : List DelimSym) :
     decodeDelimEdges (T := T) (s ++ [.pad]) = decodeDelimEdges (T := T) s :=
   decodeDelimEdges_append_ne_rangle s (by simp)
 
-theorem decodeDelimState_append_map_ofBool {T : ℕ} (s : List DelimSym) (start : ℕ)
+private theorem decodeDelimState_append_map_ofBool {T : ℕ} (s : List DelimSym) (start : ℕ)
     (acc bs : List Bool) (hopen : (decodeDelimState (T := T) s).openBuf = some (start, acc)) :
     decodeDelimState (T := T) (s ++ bs.map DelimSym.ofBool) =
       ⟨decodeDelimRecords (T := T) s ++ List.replicate bs.length none,
