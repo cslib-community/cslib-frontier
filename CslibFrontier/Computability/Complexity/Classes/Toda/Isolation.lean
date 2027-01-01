@@ -55,7 +55,7 @@ first failure has probability at most `2 ^ M * 2 ^ (-(E + M + 1))`, the second a
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.Toda
 

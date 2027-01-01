@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.Toda
-import CslibFrontier.Computability.Complexity.Classes.Toda.Counting
 import CslibFrontier.Computability.Complexity.Classes.Toda.FormulaAmplification
 import CslibFrontier.Computability.Complexity.Classes.Toda.RandomParitySAT
 
