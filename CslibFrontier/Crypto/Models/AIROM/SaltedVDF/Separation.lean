@@ -111,24 +111,25 @@ private theorem pow_mod_card_eq {G : Type} [Group G] [Fintype G] (u : G) (m : �
   conv_rhs => rw [← Nat.div_add_mod m (Fintype.card G), pow_add, pow_mul, pow_card_eq_one,
     one_pow, one_mul]
 
-private noncomputable def coprimeRoot {G : Type} [CommGroup G] [Fintype G] {l : ℕ}
+private noncomputable def coprimeRoot {G : Type} [Group G] [Fintype G] {l : ℕ}
     (hcop : Nat.Coprime l (Fintype.card G)) (u : G) : G :=
   have : NeZero (Fintype.card G) := ⟨Fintype.card_ne_zero⟩
-  let k : ℕ := ((ZMod.unitOfCoprime l hcop)⁻¹ : (ZMod (Fintype.card G))ˣ).val.val
-  u ^ k
+  let invZ : ZMod (Fintype.card G) := Units.val ((ZMod.unitOfCoprime l hcop)⁻¹)
+  u ^ ZMod.val invZ
 
-private theorem coprimeRoot_pow {G : Type} [CommGroup G] [Fintype G] {l : ℕ}
+private theorem coprimeRoot_pow {G : Type} [Group G] [Fintype G] {l : ℕ}
     (hcop : Nat.Coprime l (Fintype.card G)) (u : G) :
     (coprimeRoot hcop u) ^ l = u := by
   have : NeZero (Fintype.card G) := ⟨Fintype.card_ne_zero⟩
   let invU := ((ZMod.unitOfCoprime l hcop)⁻¹ : (ZMod (Fintype.card G))ˣ)
-  have hcast : ((l * invU.val.val : ℕ) : ZMod (Fintype.card G)) = (1 : ℕ) := by
+  let k : ℕ := ZMod.val (Units.val invU)
+  have hcast : ((l * k : ℕ) : ZMod (Fintype.card G)) = (1 : ℕ) := by
     push_cast
-    rw [ZMod.natCast_zmod_val, ← ZMod.coe_unitOfCoprime l hcop, ← Units.val_mul, mul_inv_cancel,
-      Units.val_one]
-  have hmod : l * invU.val.val % Fintype.card G = 1 % Fintype.card G :=
+    rw [show (k : ZMod (Fintype.card G)) = Units.val invU from ZMod.natCast_zmod_val _,
+      ← ZMod.coe_unitOfCoprime l hcop, ← Units.val_mul, mul_inv_cancel, Units.val_one]
+  have hmod : l * k % Fintype.card G = 1 % Fintype.card G :=
     (ZMod.natCast_eq_natCast_iff' _ _ _).mp hcast
-  change (u ^ invU.val.val) ^ l = u
+  change (u ^ k) ^ l = u
   rw [← pow_mul, mul_comm, ← pow_mod_card_eq, hmod, pow_mod_card_eq, pow_one]
 
 /-- Zero-RO-query preprocessing cheating adversary against unsalted (`Salt = Unit`) Wesolowski VDF:
@@ -137,7 +138,7 @@ and challenges coprime to `|G|`, offline preprocessing computes the exact cheati
 `pi = coprimeRoot (y0 * (vdfEval x0 (steps t0))^-1) * vdfProve x0 (steps t0) l` and stores `pi` in
 `S` advice bits; online it outputs `((x0, y0, t0), pi)` with zero RO queries. -/
 public noncomputable def unsaltedVdfCheatAdversary {G Time Chall : Type}
-    [CommGroup G] [Fintype G] [Nonempty G]
+    [Group G] [Fintype G]
     (steps : Time → ℕ) (lOf : Chall → ℕ)
     (hcop : ∀ c : Chall, Nat.Coprime (lOf c) (Fintype.card G))
     (x₀ y₀ : G) (t₀ : Time) {S : ℕ} (hS : Fintype.card G ≤ 2 ^ S) :
@@ -151,7 +152,7 @@ public noncomputable def unsaltedVdfCheatAdversary {G Time Chall : Type}
 
 /-- `unsaltedVdfCheatAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedVdfCheatAdversary {G Time Chall : Type}
-    [CommGroup G] [Fintype G] [Nonempty G]
+    [Group G] [Fintype G]
     (steps : Time → ℕ) (lOf : Chall → ℕ)
     (hcop : ∀ c : Chall, Nat.Coprime (lOf c) (Fintype.card G))
     (x₀ y₀ : G) (t₀ : Time) {S : ℕ} (hS : Fintype.card G ≤ 2 ^ S) :
@@ -344,7 +345,7 @@ private example :
     fun O _ => (succProb_probeVdf_root_eq O).le
 
 /-- Non-vacuity check 2: boundary `P = 0, T = 0, Salt = Unit` and `S = 0` pure-ROM divisor-hit
-bound (`<= 1 / 16`) on `Multiplicative (ZMod 61)` with `vdfPrimes16`. -/
+bound (`<= 5 / 16`) on `Multiplicative (ZMod 61)` with `vdfPrimes16`. -/
 private example :
     let A : SaltedVdfAdversary Unit (Multiplicative (ZMod 61)) Unit (Fin 16) 0 :=
       { preprocess := fun _ => Fin.elim0, online := fun _ _ => pure ⟨⟨1, 1, ()⟩, 1⟩ }

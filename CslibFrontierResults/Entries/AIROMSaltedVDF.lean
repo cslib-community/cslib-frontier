@@ -66,7 +66,8 @@ register_result "airom-salted-vdf-bfrom-unconditional" where
     <= D-bad salt-a challenge with probability <= P / |Salt| + T * D / |Chall|, hits a prime \
     challenge l dividing orderOf (y * (x ^ (2 ^ t))^-1) for y != x ^ (2 ^ t) with probability \
     <= P / |Salt| + (T + 1) * Nat.log 2 |G| / |Chall| (<= P / |Salt| + (T + 1) / |Chall| for \
-    prime |G|), and any zero-RO-query prover cheats under 2 ^ (steps time) < lOf c < orderOf g \
+    prime |G|, requiring only injective lOf with lOf c != 1), and any zero-RO-query prover cheats \
+    under 2 ^ (steps time) < lOf c < orderOf g \
     (g != 1) with probability <= P / |Salt| + 1 / |Chall|. Valid at all boundaries P = 0, T = 0, \
     and |Salt| = 1."
 
@@ -85,7 +86,7 @@ register_result "airom-salted-vdf-bfrom-reduction" where
     Pr[bfromGame O (saltedVdfSoundnessExperiment steps lOf) B] <= P / |Salt| + (T + 1) * \
     Pr[saltedVdfAdaptiveRootGame steps lOf T O B] at all boundaries P = 0, T = 0, |Salt| = 1 by \
     decoupling unfixed salt slices via toPMF_bind_bind_extend, partitioning over Fin (T + 1) \
-    distinct salt-a queries via simulateState + PMF.map_true_le_sum, and coupling each target \
+    distinct salt-a queries via runState + PMF.map_true_le_sum, and coupling each target \
     index to the two-stage game vdfRootStage1 >>= vdfRootStage2 (which commits to \
     u = y * (x ^ (2 ^ t))^-1 before sampling independent lStar <- Chall)."
 

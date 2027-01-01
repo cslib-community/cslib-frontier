@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Defs
-import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Planting
-import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Planting
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -21,15 +20,17 @@ import Mathlib.Tactic.Positivity
 Proves the concrete `(P, T)`-`BF-ROM` soundness reduction for salted Wesolowski VDF over any finite
 abelian group `G`:
 
+* `Cslib.Crypto.AIROM.SaltedVDF.prob_saltedVdfSoundnessCheck_le_sum_track`: partitions winning
+  outputs under a fixed oracle `H` across the at most `T + 1` distinct salt-`a` queries (including
+  the verifier's final query).
 * `Cslib.Crypto.AIROM.SaltedVDF.bfrom_saltedVdfSoundness_le`: against any `P`-bit-fixing oracle
   `O`, every `T`-query prover `B` cheats in `saltedVdfSoundnessExperiment` with probability at most
   `P / |Salt| + (T + 1) * Pr[saltedVdfAdaptiveRootGame]`.
 
 The reduction decouples every unfixed salt slice via `BitFixingOracle.toPMF_bind_bind_extend`,
-tracks distinct fresh salt-`a` queries via `ProbOracleComp.simulateState` (`freshSaltHandler`),
-partitions winning outputs across the at most `T + 1` distinct salt-`a` queries (including the
-verifier's final query) via `Cslib.Probability.PMF.map_true_le_sum`, and applies the per-index
-cylinder-sum coupling `expected_saltedVdfTrack_le_root` from
+tracks distinct fresh salt-`a` queries directly via `ProbOracleComp.runState` with
+`freshSaltDetOracle`, partitions winning outputs via `Cslib.Probability.PMF.map_true_le_sum`, and
+applies the per-index cylinder-sum coupling `expected_saltedVdfTrack_le_root` from
 `CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Planting`.
 -/
 
@@ -57,53 +58,33 @@ private theorem extend_eq_vdfPlantSlice [DecidableEq Salt] (a : Salt)
       exact ha rfl
     simp [vdfPlantSlice, ha, Function.extend_apply' _ _ _ hnot]
 
-private def freshSaltHandler [DecidableEq Salt] [DecidableEq G] [DecidableEq Time] (a : Salt) :
-    SaltedVdfDomain Salt G Time → StateT (List (VdfStatement G Time))
-      (ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall)) Chall :=
-  fun q seen => do
-    let (a', s) := q
-    let c ← ProbOracleComp.query (a', s)
-    let seen' := if a' = a ∧ s ∉ seen then seen ++ [s] else seen
-    return (c, seen')
-
-private theorem eval_simulateState_freshSalt [DecidableEq Salt] [DecidableEq G] [DecidableEq Time]
-    (a : Salt) (H : SaltedVdfDomain Salt G Time → Chall)
-    (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time))
-    (seen : List (VdfStatement G Time)) :
-    (((ProbOracleComp.simulateState (freshSaltHandler a) p).run seen).run fun q => pure (H q)) =
-      (ProbOracleComp.runState p (freshSaltDetOracle a H)).run seen := by
-  rw [run_simulateState]
-  rfl
-
-private theorem prob_plantSlice_le_sum_track [DecidableEq Salt] [CommGroup G] [DecidableEq G]
-    [DecidableEq Time] {T : ℕ} (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
+/-- Partition the soundness win probability under a fixed oracle `H` across the at most `T + 1`
+distinct salt-`a` queries tracked by `freshSaltDetOracle` (including the verifier's final query). -/
+public theorem prob_saltedVdfSoundnessCheck_le_sum_track [DecidableEq Salt] [CommGroup G]
+    [DecidableEq G] [DecidableEq Time] {T : ℕ} (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
     (H : SaltedVdfDomain Salt G Time → Chall)
     {p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time)}
     (hp : p.IsQueryBounded T) :
     Pr[(saltedVdfSoundnessCheck steps lOf a p).run fun q => pure (H q)] ≤
       ∑ i : Fin (T + 1),
-        Pr[(ProbOracleComp.runState p (freshSaltDetOracle a H)).run [] >>= fun cs =>
-          pure (vdfWinPred steps lOf a H cs.1 &&
-            decide ((finalSeen cs.1 cs.2)[i.val]? = some cs.1.stmt))] := by
-  let μ := ProbComp.eval (((ProbOracleComp.simulateState (freshSaltHandler a) p).run []).run
-    fun q => pure (H q))
-  have hμ : μ = ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run []) := by
-    simp [μ, eval_simulateState_freshSalt]
+        Pr[(ProbOracleComp.runState p (freshSaltDetOracle a H)).run [] >>= fun ⟨claim, seen⟩ =>
+          pure (vdfWinPred steps lOf a H claim &&
+            decide ((finalSeen claim seen)[i.val]? = some claim.stmt))] := by
+  let μ := ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run [])
   have hreal : ProbComp.eval ((saltedVdfSoundnessCheck steps lOf a p).run fun q => pure (H q)) =
-      μ.map fun cs => vdfWinPred steps lOf a H cs.1 := by
-    rw [hμ]
+      μ.map fun ⟨claim, _⟩ => vdfWinPred steps lOf a H claim := by
     change _ = PMF.map (vdfWinPred steps lOf a H ∘ Prod.fst) _
     rw [← PMF.map_comp, map_fst_freshSaltDet]
     simp only [saltedVdfSoundnessCheck, run_bind, run_query, run_pure,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
     rfl
   have htrack (i : Fin (T + 1)) :
-      ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run [] >>= fun cs =>
-          pure (vdfWinPred steps lOf a H cs.1 &&
-            decide ((finalSeen cs.1 cs.2)[i.val]? = some cs.1.stmt))) =
-        μ.map fun cs => vdfWinPred steps lOf a H cs.1 &&
-          decide ((finalSeen cs.1 cs.2)[i.val]? = some cs.1.stmt) := by
-    rw [hμ, ProbComp.eval_bind]
+      ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run [] >>=
+          fun ⟨claim, seen⟩ => pure (vdfWinPred steps lOf a H claim &&
+            decide ((finalSeen claim seen)[i.val]? = some claim.stmt))) =
+        μ.map fun ⟨claim, seen⟩ => vdfWinPred steps lOf a H claim &&
+          decide ((finalSeen claim seen)[i.val]? = some claim.stmt) := by
+    rw [ProbComp.eval_bind]
     simp only [ProbComp.eval_pure]
     rfl
   rw [hreal]
@@ -112,7 +93,6 @@ private theorem prob_plantSlice_le_sum_track [DecidableEq Salt] [CommGroup G] [D
     (Probability.PMF.map_true_le_sum μ Finset.univ ?_)).trans_eq
     (ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _)
   rintro ⟨claim, seen⟩ hcs hwin
-  rw [hμ] at hcs
   have hlen : seen.length ≤ T := by
     simpa using measure_runState_le (cost := fun _ => 1) hp (freshSaltDetOracle a H)
       List.length (fun ⟨a', s'⟩ st z hz => by
@@ -234,7 +214,7 @@ public theorem bfrom_saltedVdfSoundness_le {Salt G Time Chall : Type}
       rw [h1]
       refine Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
       refine (Finset.sum_le_sum fun h _ => mul_le_mul_of_nonneg_left
-        (prob_plantSlice_le_sum_track steps lOf a (vdfPlantSlice a H0 h) (hB a))
+        (prob_saltedVdfSoundnessCheck_le_sum_track steps lOf a (vdfPlantSlice a H0 h) (hB a))
         ENNReal.toReal_nonneg).trans ?_
       simp_rw [Finset.mul_sum]
       rw [Finset.sum_comm]

@@ -66,9 +66,10 @@ verifier's final RO query). -/
 @[expose] public def vdfWinPred {Salt G Time Chall : Type} [Monoid G] [DecidableEq G]
     (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt) (H : SaltedVdfDomain Salt G Time → Chall)
     (claim : VdfClaim G Time) : Bool :=
-  let t := steps claim.stmt.time
-  decide (claim.stmt.y ≠ vdfEval claim.stmt.x t ∧
-    vdfVerify claim.stmt.x t claim.stmt.y claim.proof (lOf (H (a, claim.stmt))) = true)
+  let ⟨stmt, proof⟩ := claim
+  let ⟨x, y, time⟩ := stmt
+  let t := steps time
+  decide (y ≠ vdfEval x t ∧ vdfVerify x t y proof (lOf (H (a, stmt))) = true)
 
 private theorem vdfPlantSlice_update_eq_plantTarget {Salt G Time Chall : Type}
     [DecidableEq Salt] [DecidableEq G] [DecidableEq Time]
@@ -138,9 +139,9 @@ public theorem vdfTrack_after_target_le_root {Salt G Time Chall : Type}
     (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time)) :
     Pr[(ProbOracleComp.runState p
         (freshSaltDetOracle a (vdfPlantSlice a H0 (Function.update h s lStar)))).run
-        (seen ++ [s]) >>= fun cs =>
-        pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 (Function.update h s lStar)) cs.1 &&
-          decide ((finalSeen cs.1 cs.2)[seen.length]? = some cs.1.stmt))] ≤
+        (seen ++ [s]) >>= fun ⟨claim, seen'⟩ =>
+        pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 (Function.update h s lStar)) claim &&
+          decide ((finalSeen claim seen')[seen.length]? = some claim.stmt))] ≤
       Pr[ProbOracleComp.run p (fun q => pure (plantTargetOracle a H0 h s lStar q)) >>= fun claim =>
         let t := steps s.time
         let u := s.y * (vdfEval s.x t)⁻¹
@@ -150,11 +151,11 @@ public theorem vdfTrack_after_target_le_root {Salt G Time Chall : Type}
   rw [vdfPlantSlice_update_eq_plantTarget]
   let μ := ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run (seen ++ [s]))
   have hlhs : ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run
-        (seen ++ [s]) >>= fun cs =>
-      pure (vdfWinPred steps lOf a H cs.1 &&
-        decide ((finalSeen cs.1 cs.2)[seen.length]? = some cs.1.stmt))) =
-      μ.map fun cs => vdfWinPred steps lOf a H cs.1 &&
-        decide ((finalSeen cs.1 cs.2)[seen.length]? = some cs.1.stmt) := by
+        (seen ++ [s]) >>= fun ⟨claim, seen'⟩ =>
+      pure (vdfWinPred steps lOf a H claim &&
+        decide ((finalSeen claim seen')[seen.length]? = some claim.stmt))) =
+      μ.map fun ⟨claim, seen'⟩ => vdfWinPred steps lOf a H claim &&
+        decide ((finalSeen claim seen')[seen.length]? = some claim.stmt) := by
     rw [ProbComp.eval_bind]
     simp only [ProbComp.eval_pure, μ]
     rfl
@@ -163,10 +164,10 @@ public theorem vdfTrack_after_target_le_root {Salt G Time Chall : Type}
       let u := s.y * (vdfEval s.x t)⁻¹
       let w := claim.proof * (vdfProve s.x t (lOf lStar))⁻¹
       pure (decide (u ≠ 1 ∧ w ^ lOf lStar = u))) =
-      μ.map fun cs =>
+      μ.map fun ⟨claim, _⟩ =>
         let t := steps s.time
         let u := s.y * (vdfEval s.x t)⁻¹
-        let w := cs.1.proof * (vdfProve s.x t (lOf lStar))⁻¹
+        let w := claim.proof * (vdfProve s.x t (lOf lStar))⁻¹
         decide (u ≠ 1 ∧ w ^ lOf lStar = u) := by
     rw [ProbComp.eval_bind]
     simp only [ProbComp.eval_pure]
@@ -175,8 +176,7 @@ public theorem vdfTrack_after_target_le_root {Salt G Time Chall : Type}
     rfl
   rw [hlhs, hrhs]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-    (Probability.PMF.map_true_mono μ fun cs hcs hw => ?_)
-  rcases cs with ⟨claim, seen'⟩
+    (Probability.PMF.map_true_mono μ fun ⟨claim, seen'⟩ hcs hw => ?_)
   obtain ⟨rest, rfl⟩ := freshSalt_prefix_invariant a H p hcs
   have hget : (finalSeen claim ((seen ++ [s]) ++ rest))[seen.length]? = some s := by
     have hlt : seen.length < (seen ++ [s]).length := by simp
@@ -197,35 +197,36 @@ public theorem vdfTrack_after_target_le_root {Salt G Time Chall : Type}
   rw [hstmt]
   exact decide_eq_true ⟨hu, hpow⟩
 
-/-! ### Cylinder Sums on Uniform Salt Slices -/
+/-! ### Generic Cylinder Sums on Uniform Function Tables -/
 
 section CylSum
 
-variable {G Time Chall : Type}
-  [Fintype G] [DecidableEq G] [Fintype Time] [DecidableEq Time]
-  [Fintype Chall] [Nonempty Chall] [DecidableEq Chall]
+variable {α β : Type} [Fintype α] [DecidableEq α] [Fintype β] [Nonempty β] [DecidableEq β]
 
-private noncomputable def cylSum (J : Finset (VdfStatement G Time))
-    (z : VdfStatement G Time → Chall) (g : (VdfStatement G Time → Chall) → ℝ) : ℝ :=
-  ∑ h : VdfStatement G Time → Chall,
-    if ∀ s ∈ J, h s = z s then (uniformOracle (VdfStatement G Time) Chall h).toReal * g h else 0
+/-- Weighted sum of `g : (a -> b) -> R` over the uniform-oracle cylinder agreeing with `z` on
+`J`. -/
+@[expose] public noncomputable def cylSum (J : Finset α) (z : α → β) (g : (α → β) → ℝ) : ℝ :=
+  ∑ h : α → β, if ∀ s ∈ J, h s = z s then (uniformOracle α β h).toReal * g h else 0
 
-private theorem cylSum_congr_le (J : Finset (VdfStatement G Time))
-    (z : VdfStatement G Time → Chall) {g₁ g₁' g₂ g₂' : (VdfStatement G Time → Chall) → ℝ}
+/-- Congruence of `cylSum` on functions agreeing on the cylinder `(J, z)`. -/
+public theorem cylSum_congr (J : Finset α) (z : α → β) {g₁ g₂ : (α → β) → ℝ}
+    (h : ∀ f, (∀ s ∈ J, f s = z s) → g₁ f = g₂ f) :
+    cylSum J z g₁ = cylSum J z g₂ :=
+  Finset.sum_congr rfl fun f _ => by
+    by_cases hf : ∀ s ∈ J, f s = z s
+    · rw [ite_eq_left hf, ite_eq_left hf, h f hf]
+    · rw [ite_eq_right hf, ite_eq_right hf]
+
+/-- Congruence-monotonicity of `cylSum` on functions agreeing on the cylinder `(J, z)`. -/
+public theorem cylSum_congr_le (J : Finset α) (z : α → β) {g₁ g₁' g₂ g₂' : (α → β) → ℝ}
     (h₁ : ∀ h, (∀ s ∈ J, h s = z s) → g₁ h = g₁' h)
     (h₂ : ∀ h, (∀ s ∈ J, h s = z s) → g₂ h = g₂' h)
     (hle : cylSum J z g₁' ≤ cylSum J z g₂') :
     cylSum J z g₁ ≤ cylSum J z g₂ := by
-  have hc {u v : (VdfStatement G Time → Chall) → ℝ}
-      (h : ∀ f, (∀ s ∈ J, f s = z s) → u f = v f) : cylSum J z u = cylSum J z v :=
-    Finset.sum_congr rfl fun f _ => by
-      by_cases hf : ∀ s ∈ J, f s = z s
-      · rw [ite_eq_left hf, ite_eq_left hf, h f hf]
-      · rw [ite_eq_right hf, ite_eq_right hf]
-  rwa [hc h₁, hc h₂]
+  rwa [cylSum_congr J z h₁, cylSum_congr J z h₂]
 
-private theorem cylSum_le (J : Finset (VdfStatement G Time))
-    (z : VdfStatement G Time → Chall) {g₁ g₂ : (VdfStatement G Time → Chall) → ℝ}
+/-- Pointwise monotonicity of `cylSum` on the cylinder `(J, z)`. -/
+public theorem cylSum_le (J : Finset α) (z : α → β) {g₁ g₂ : (α → β) → ℝ}
     (h : ∀ f, (∀ s ∈ J, f s = z s) → g₁ f ≤ g₂ f) :
     cylSum J z g₁ ≤ cylSum J z g₂ :=
   Finset.sum_le_sum fun f _ => by
@@ -234,8 +235,8 @@ private theorem cylSum_le (J : Finset (VdfStatement G Time))
       exact mul_le_mul_of_nonneg_left (h f hf) ENNReal.toReal_nonneg
     · rw [ite_eq_right hf, ite_eq_right hf]
 
-private theorem cylSum_const_mul (J : Finset (VdfStatement G Time))
-    (z : VdfStatement G Time → Chall) (c : ℝ) (g : (VdfStatement G Time → Chall) → ℝ) :
+/-- Pull a constant scalar factor out of `cylSum`. -/
+public theorem cylSum_const_mul (J : Finset α) (z : α → β) (c : ℝ) (g : (α → β) → ℝ) :
     cylSum J z (fun h => c * g h) = c * cylSum J z g := by
   unfold cylSum
   rw [Finset.mul_sum]
@@ -244,8 +245,9 @@ private theorem cylSum_const_mul (J : Finset (VdfStatement G Time))
   · ring
   · ring
 
-private theorem cylSum_fin_sum {ι : Type*} [Fintype ι] (J : Finset (VdfStatement G Time))
-    (z : VdfStatement G Time → Chall) (g : ι → (VdfStatement G Time → Chall) → ℝ) :
+/-- Commute a finite sum with `cylSum`. -/
+public theorem cylSum_fin_sum {ι : Type*} [Fintype ι] (J : Finset α) (z : α → β)
+    (g : ι → (α → β) → ℝ) :
     cylSum J z (fun h => ∑ i : ι, g i h) = ∑ i : ι, cylSum J z (g i) := by
   unfold cylSum
   rw [Finset.sum_comm]
@@ -256,9 +258,9 @@ private theorem cylSum_fin_sum {ι : Type*} [Fintype ι] (J : Finset (VdfStateme
   · rw [ite_eq_right hh]
     exact (Finset.sum_eq_zero fun _ _ => ite_eq_right hh).symm
 
-private theorem cylSum_split (J : Finset (VdfStatement G Time)) (z : VdfStatement G Time → Chall)
-    {s : VdfStatement G Time} (hs : s ∉ J) (g : (VdfStatement G Time → Chall) → ℝ) :
-    cylSum J z g = ∑ c : Chall, cylSum (insert s J) (Function.update z s c) g := by
+/-- Partition a cylinder `(J, z)` along an unfixed coordinate `s` not in `J`. -/
+public theorem cylSum_split (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J) (g : (α → β) → ℝ) :
+    cylSum J z g = ∑ c : β, cylSum (insert s J) (Function.update z s c) g := by
   unfold cylSum
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun h _ => ?_
@@ -283,21 +285,19 @@ private theorem cylSum_split (J : Finset (VdfStatement G Time)) (z : VdfStatemen
         simpa [show u ≠ s from fun e => hs (e ▸ huJ)] using hf u (Finset.mem_insert_of_mem huJ)
     rw [ite_eq_right hnot]
 
-private theorem cylSum_update_avg (J : Finset (VdfStatement G Time))
-    (z : VdfStatement G Time → Chall) {s : VdfStatement G Time} (hs : s ∉ J)
-    (g : (VdfStatement G Time → Chall) → ℝ) :
+/-- Re-sample an unfixed coordinate `s` not in `J` uniformly inside `cylSum`. -/
+public theorem cylSum_update_avg (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J)
+    (g : (α → β) → ℝ) :
     cylSum J z g =
-      (Fintype.card Chall : ℝ)⁻¹ *
-        ∑ c : Chall, cylSum J z (fun h => g (Function.update h s c)) := by
+      (Fintype.card β : ℝ)⁻¹ * ∑ c : β, cylSum J z (fun h => g (Function.update h s c)) := by
   let f h := if ∀ u ∈ J, h u = z u then g h else 0
-  have hupd := congrArg (fun ν : PMF (VdfStatement G Time → Chall) =>
-      ∑ h, (ν h).toReal * f h)
-    (Probability.PMF.uniformOfFintype_update (ι := VdfStatement G Time) (γ := Chall) s).symm
+  have hupd := congrArg (fun ν : PMF (α → β) => ∑ h, (ν h).toReal * f h)
+    (Probability.PMF.uniformOfFintype_update (ι := α) (γ := β) s).symm
   simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
     mul_assoc, ← Finset.mul_sum, Finset.sum_mul] at hupd
-  rw [show cylSum J z g = (Fintype.card (VdfStatement G Time → Chall) : ℝ)⁻¹ * ∑ h, f h by
+  rw [show cylSum J z g = (Fintype.card (α → β) : ℝ)⁻¹ * ∑ h, f h by
       simp [cylSum, uniformOracle, f, Finset.mul_sum, apply_ite], hupd, Finset.sum_comm]
-  refine congrArg ((Fintype.card Chall : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun c _ => ?_)
+  refine congrArg ((Fintype.card β : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun c _ => ?_)
   rw [Probability.PMF.sum_map_mul]
   refine Finset.sum_congr rfl fun h0 _ => ?_
   have hiff : (∀ u ∈ J, Function.update h0 s c u = z u) ↔ ∀ u ∈ J, h0 u = z u :=
@@ -311,47 +311,41 @@ end CylSum
 
 /-! ### Per-Index Coupling Induction -/
 
-section Coupling
-
-variable {Salt G Time Chall : Type}
-  [DecidableEq Salt] [CommGroup G] [Fintype G] [DecidableEq G]
-  [Fintype Time] [DecidableEq Time] [Fintype Chall] [Nonempty Chall] [DecidableEq Chall]
-
-private noncomputable def trackProb (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
+/-- Probability that `p` wins `vdfWinPred` with its output statement at distinct salt-`a` query
+index `targetIdx` against oracle `vdfPlantSlice a H0 h`, starting from seen list `seen`. -/
+@[expose] public noncomputable def vdfTrackProb {Salt G Time Chall : Type}
+    [DecidableEq Salt] [Monoid G] [DecidableEq G] [DecidableEq Time]
+    (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
     (H0 : SaltedVdfDomain Salt G Time → Chall) (targetIdx : ℕ)
     (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time))
     (seen : List (VdfStatement G Time)) (h : VdfStatement G Time → Chall) : ℝ :=
   Pr[(ProbOracleComp.runState p (freshSaltDetOracle a (vdfPlantSlice a H0 h))).run seen >>=
-    fun cs => pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 h) cs.1 &&
-      decide ((finalSeen cs.1 cs.2)[targetIdx]? = some cs.1.stmt))]
+    fun ⟨claim, seen'⟩ => pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 h) claim &&
+      decide ((finalSeen claim seen')[targetIdx]? = some claim.stmt))]
 
-private noncomputable def rootProb (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
+/-- Success probability of the two-stage adaptive-root game starting from `p` and `seen` at
+distinct salt-`a` query index `targetIdx`. -/
+@[expose] public noncomputable def vdfRootProb {Salt G Time Chall : Type}
+    [DecidableEq Salt] [CommGroup G] [DecidableEq G] [DecidableEq Time]
+    [Fintype Chall] [Nonempty Chall]
+    (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
     (H0 : SaltedVdfDomain Salt G Time → Chall) (targetIdx : ℕ)
     (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time))
     (seen : List (VdfStatement G Time)) (h : VdfStatement G Time → Chall) : ℝ :=
   Pr[vdfRootStage1 a H0 h targetIdx p seen >>= vdfRootStage2 steps lOf]
 
-private noncomputable def targetRootProb (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
-    (H0 : SaltedVdfDomain Salt G Time → Chall) (s : VdfStatement G Time)
-    (cont : Chall → ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time))
-    (h : VdfStatement G Time → Chall) (lStar : Chall) : ℝ :=
-  Pr[ProbOracleComp.run (cont lStar) (fun q' => pure (plantTargetOracle a H0 h s lStar q')) >>=
-    fun claim =>
-      let t := steps s.time
-      let u := s.y * (vdfEval s.x t)⁻¹
-      let w := claim.proof * (vdfProve s.x t (lOf lStar))⁻¹
-      pure (decide (u ≠ 1 ∧ w ^ lOf lStar = u))]
-
-omit [Fintype G] [Fintype Time] [Fintype Chall] [Nonempty Chall] [DecidableEq Chall] in
-private theorem trackProb_inl (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
+/-- Unfold `vdfTrackProb` on a private uniform coin-flip query `Sum.inl n`. -/
+public theorem vdfTrackProb_inl {Salt G Time Chall : Type}
+    [DecidableEq Salt] [Monoid G] [DecidableEq G] [DecidableEq Time]
+    (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
     (H0 : SaltedVdfDomain Salt G Time → Chall) (targetIdx n : ℕ)
     (cont : Fin (n + 1) → ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall)
       (VdfClaim G Time))
     (seen : List (VdfStatement G Time)) (h : VdfStatement G Time → Chall) :
-    trackProb steps lOf a H0 targetIdx (.liftBind (Sum.inl n) cont) seen h =
-      ((n + 1 : ℕ) : ℝ)⁻¹ *
-        ∑ c : Fin (n + 1), trackProb steps lOf a H0 targetIdx (cont c) seen h := by
-  have hstep : (ProbOracleComp.runState (.liftBind (Sum.inl n) cont)
+    vdfTrackProb steps lOf a H0 targetIdx (.liftBind (Sum.inl n) cont) seen h =
+      ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (n + 1),
+        vdfTrackProb steps lOf a H0 targetIdx (cont c) seen h := by
+  have hs : (ProbOracleComp.runState (.liftBind (Sum.inl n) cont)
       (freshSaltDetOracle a (vdfPlantSlice a H0 h))).run seen =
       ProbComp.unifFin n >>= fun c =>
         (ProbOracleComp.runState (cont c)
@@ -359,16 +353,18 @@ private theorem trackProb_inl (steps : Time → ℕ) (lOf : Chall → ℕ) (a : 
     change (ProbOracleComp.runState (OracleComp.query (Sum.inl n) >>= cont) _).run seen = _
     rw [runState_bind]
     rfl
-  simp only [trackProb, hstep, bind_assoc, ProbComp.probability_bind, ProbComp.eval_unifFin,
+  simp only [vdfTrackProb, hs, bind_assoc, ProbComp.probability_bind, ProbComp.eval_unifFin,
     Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fin, ← Finset.mul_sum]
 
-omit [Fintype G] [Fintype Time] [Fintype Chall] [Nonempty Chall] [DecidableEq Chall] in
-private theorem trackProb_inr (steps : Time → ℕ) (lOf : Chall → ℕ) (a a' : Salt)
+/-- Unfold `vdfTrackProb` on a random-oracle query `Sum.inr (a', s)`. -/
+public theorem vdfTrackProb_inr {Salt G Time Chall : Type}
+    [DecidableEq Salt] [Monoid G] [DecidableEq G] [DecidableEq Time]
+    (steps : Time → ℕ) (lOf : Chall → ℕ) (a a' : Salt)
     (H0 : SaltedVdfDomain Salt G Time → Chall) (targetIdx : ℕ) (s : VdfStatement G Time)
     (cont : Chall → ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time))
     (seen : List (VdfStatement G Time)) (h : VdfStatement G Time → Chall) :
-    trackProb steps lOf a H0 targetIdx (.liftBind (Sum.inr (a', s)) cont) seen h =
-      trackProb steps lOf a H0 targetIdx (cont (vdfPlantSlice a H0 h (a', s)))
+    vdfTrackProb steps lOf a H0 targetIdx (.liftBind (Sum.inr (a', s)) cont) seen h =
+      vdfTrackProb steps lOf a H0 targetIdx (cont (vdfPlantSlice a H0 h (a', s)))
         (if a' = a ∧ s ∉ seen then seen ++ [s] else seen) h := by
   have hstep : (ProbOracleComp.runState (.liftBind (Sum.inr (a', s)) cont)
       (freshSaltDetOracle a (vdfPlantSlice a H0 h))).run seen =
@@ -380,48 +376,69 @@ private theorem trackProb_inr (steps : Time → ℕ) (lOf : Chall → ℕ) (a a'
           (a', s) >>= cont) _).run seen = _
     rw [runState_bind, runState_query, StateT.run_bind]
     simp [freshSaltDetOracle, StateT.run]
-  simp only [trackProb, hstep]
+  simp only [vdfTrackProb, hstep]
+
+section Coupling
+
+variable {Salt G Time Chall : Type}
+  [DecidableEq Salt] [CommGroup G] [Fintype G] [DecidableEq G]
+  [Fintype Time] [DecidableEq Time] [Fintype Chall] [Nonempty Chall] [DecidableEq Chall]
+
+private theorem prob_vdfRootStage2_some {G Time Chall : Type}
+    [CommGroup G] [DecidableEq G] [Fintype Chall] [Nonempty Chall]
+    (steps : Time → ℕ) (lOf : Chall → ℕ) (s : VdfStatement G Time)
+    (resume : Chall → ProbComp (VdfClaim G Time)) :
+    Pr[vdfRootStage2 steps lOf (some (s, resume))] =
+      (Fintype.card Chall : ℝ)⁻¹ * ∑ c : Chall,
+        Pr[resume c >>= fun claim =>
+          let t := steps s.time
+          let u := s.y * (vdfEval s.x t)⁻¹
+          let w := claim.proof * (vdfProve s.x t (lOf c))⁻¹
+          pure (decide (u ≠ 1 ∧ w ^ lOf c = u))] := by
+  simp only [vdfRootStage2, ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
 
 private theorem cylSum_track_pure_le (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
     (H0 : SaltedVdfDomain Salt G Time → Chall) (targetIdx : ℕ) (claim : VdfClaim G Time)
     (seen : List (VdfStatement G Time)) (hlen : seen.length ≤ targetIdx)
     (z : VdfStatement G Time → Chall) :
-    cylSum seen.toFinset z (trackProb steps lOf a H0 targetIdx (.pure claim) seen) ≤
-      cylSum seen.toFinset z (rootProb steps lOf a H0 targetIdx (.pure claim) seen) := by
+    cylSum seen.toFinset z (vdfTrackProb steps lOf a H0 targetIdx (.pure claim) seen) ≤
+      cylSum seen.toFinset z (vdfRootProb steps lOf a H0 targetIdx (.pure claim) seen) := by
   by_cases hcond : claim.stmt ∉ seen ∧ seen.length = targetIdx
   · rcases hcond with ⟨hns, heq⟩
     have hns' : claim.stmt ∉ seen.toFinset := fun hm => hns (List.mem_toFinset.mp hm)
     have hget : (finalSeen claim seen)[targetIdx]? = some claim.stmt := by
       simp [finalSeen, hns, ← heq]
-    refine cylSum_congr_le _ _
-      (g₁' := fun h => Pr[pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 h) claim)])
-      (g₂' := fun h => (Fintype.card Chall : ℝ)⁻¹ * ∑ c : Chall,
-        Pr[pure (vdfWinPred steps lOf a
-          (vdfPlantSlice a H0 (Function.update h claim.stmt c)) claim)])
-      (fun h _ => by
+    refine le_of_eq ?_
+    rw [cylSum_congr _ _ (g₂ := fun h => Pr[pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 h)
+        claim)]) fun _ _ => by
         change Pr[(ProbOracleComp.runState (pure claim) _).run seen >>= _] = _
-        simp [runState_pure, StateT.run_pure, hget])
-      (fun h _ => by
-        simp only [rootProb, vdfRootStage1, hns, heq, not_false_eq_true, and_self, ↓reduceIte,
-          pure_bind, vdfRootStage2, ProbComp.probability_bind, ProbComp.eval_uniform,
-          Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-        refine congrArg ((Fintype.card Chall : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun c _ => ?_)
+        simp [runState_pure, StateT.run_pure, hget],
+      cylSum_update_avg _ _ hns']
+    trans cylSum seen.toFinset z fun _ => (Fintype.card Chall : ℝ)⁻¹ * ∑ c : Chall,
+      Pr[pure (decide
+        (claim.stmt.y * (vdfEval claim.stmt.x (steps claim.stmt.time))⁻¹ ≠ 1 ∧
+          (claim.proof * (vdfProve claim.stmt.x (steps claim.stmt.time) (lOf c))⁻¹) ^ lOf c =
+            claim.stmt.y * (vdfEval claim.stmt.x (steps claim.stmt.time))⁻¹))]
+    · rw [cylSum_const_mul, cylSum_fin_sum]
+      exact congrArg _ (Finset.sum_congr rfl fun c _ => cylSum_congr _ _ fun _ _ => by
+        rcases claim with ⟨⟨x, y, time⟩, proof⟩
         simp [vdfWinPred, vdfPlantSlice, mul_inv_eq_one,
-          (vdfVerify_iff_root claim.stmt.x claim.stmt.y claim.proof (steps claim.stmt.time)
-            (lOf c)).symm]) ?_
-    rw [cylSum_update_avg _ _ hns', cylSum_const_mul, cylSum_fin_sum]
-  · refine cylSum_le _ _ fun h _ => ?_
+          (vdfVerify_iff_root x y proof (steps time) (lOf c)).symm])
+    · exact cylSum_congr _ _ fun _ _ => by
+        simp only [vdfRootProb, vdfRootStage1, hns, heq, not_false_eq_true, and_self, ↓reduceIte,
+          pure_bind, prob_vdfRootStage2_some]
+  · refine cylSum_le _ _ fun _ _ => ?_
     have hnone : (finalSeen claim seen)[targetIdx]? = none := by
       unfold finalSeen
-      by_cases hm : claim.stmt ∈ seen
-      · simp [hm, List.getElem?_eq_none hlen]
-      · rw [ite_eq_right hm]
-        exact List.getElem?_eq_none
-          (by simp [Nat.succ_le_of_lt (lt_of_le_of_ne hlen fun heq => hcond ⟨hm, heq⟩)])
+      split_ifs with hm
+      · exact List.getElem?_eq_none hlen
+      · exact List.getElem?_eq_none (by
+          simp [Nat.succ_le_of_lt (lt_of_le_of_ne hlen fun heq => hcond ⟨hm, heq⟩)])
     change Pr[(ProbOracleComp.runState (pure claim) _).run seen >>= _] ≤ _
-    simp only [runState_pure, StateT.run_pure, pure_bind, hnone, reduceCtorEq, decide_false,
-      Bool.and_false, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      ENNReal.toReal_zero]
+    simp only [runState_pure, StateT.run_pure, bind_pure_comp, map_pure, hnone, reduceCtorEq,
+      decide_false, Bool.and_false, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false,
+      ↓reduceIte, ENNReal.toReal_zero]
     exact ENNReal.toReal_nonneg
 
 private theorem cylSum_track_inl_le (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
@@ -430,16 +447,18 @@ private theorem cylSum_track_inl_le (steps : Time → ℕ) (lOf : Chall → ℕ)
       (VdfClaim G Time))
     (seen : List (VdfStatement G Time)) (z : VdfStatement G Time → Chall)
     (ih : ∀ c : Fin (n + 1),
-      cylSum seen.toFinset z (trackProb steps lOf a H0 targetIdx (cont c) seen) ≤
-        cylSum seen.toFinset z (rootProb steps lOf a H0 targetIdx (cont c) seen)) :
-    cylSum seen.toFinset z (trackProb steps lOf a H0 targetIdx (.liftBind (Sum.inl n) cont) seen) ≤
+      cylSum seen.toFinset z (vdfTrackProb steps lOf a H0 targetIdx (cont c) seen) ≤
+        cylSum seen.toFinset z (vdfRootProb steps lOf a H0 targetIdx (cont c) seen)) :
+    cylSum seen.toFinset z
+        (vdfTrackProb steps lOf a H0 targetIdx (.liftBind (Sum.inl n) cont) seen) ≤
       cylSum seen.toFinset z
-        (rootProb steps lOf a H0 targetIdx (.liftBind (Sum.inl n) cont) seen) := by
-  refine cylSum_congr_le _ _ (fun h _ => trackProb_inl steps lOf a H0 targetIdx n cont seen h)
+        (vdfRootProb steps lOf a H0 targetIdx (.liftBind (Sum.inl n) cont) seen) := by
+  refine cylSum_congr_le _ _
+    (fun h _ => vdfTrackProb_inl steps lOf a H0 targetIdx n cont seen h)
     (g₂' := fun h => ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (n + 1),
-      rootProb steps lOf a H0 targetIdx (cont c) seen h)
-    (fun h _ => by
-      simp only [rootProb, vdfRootStage1, bind_assoc, ProbComp.probability_bind,
+      vdfRootProb steps lOf a H0 targetIdx (cont c) seen h)
+    (fun _ _ => by
+      simp only [vdfRootProb, vdfRootStage1, bind_assoc, ProbComp.probability_bind,
         ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fin,
         ← Finset.mul_sum]) ?_
   rw [cylSum_const_mul, cylSum_const_mul, cylSum_fin_sum, cylSum_fin_sum]
@@ -452,69 +471,74 @@ private theorem cylSum_track_inr_le (steps : Time → ℕ) (lOf : Chall → ℕ)
     (seen : List (VdfStatement G Time)) (hlen : seen.length ≤ targetIdx)
     (z : VdfStatement G Time → Chall)
     (ih : ∀ (c : Chall) (seen' : List (VdfStatement G Time)), seen'.length ≤ targetIdx →
-      ∀ z', cylSum seen'.toFinset z' (trackProb steps lOf a H0 targetIdx (cont c) seen') ≤
-        cylSum seen'.toFinset z' (rootProb steps lOf a H0 targetIdx (cont c) seen')) :
+      ∀ z', cylSum seen'.toFinset z' (vdfTrackProb steps lOf a H0 targetIdx (cont c) seen') ≤
+        cylSum seen'.toFinset z' (vdfRootProb steps lOf a H0 targetIdx (cont c) seen')) :
     cylSum seen.toFinset z
-        (trackProb steps lOf a H0 targetIdx (.liftBind (Sum.inr (a', s)) cont) seen) ≤
+        (vdfTrackProb steps lOf a H0 targetIdx (.liftBind (Sum.inr (a', s)) cont) seen) ≤
       cylSum seen.toFinset z
-        (rootProb steps lOf a H0 targetIdx (.liftBind (Sum.inr (a', s)) cont) seen) := by
+        (vdfRootProb steps lOf a H0 targetIdx (.liftBind (Sum.inr (a', s)) cont) seen) := by
   by_cases ha : a' ≠ a
-  · refine cylSum_congr_le _ _
-      (fun h _ => by simp only [trackProb_inr, vdfPlantSlice, ha, false_and, ↓reduceIte])
-      (fun h _ => by
-        rw [rootProb, vdfRootStage1, ite_eq_left ha]
+  · exact cylSum_congr_le _ _
+      (fun _ _ => by simp only [vdfTrackProb_inr, vdfPlantSlice, ha, false_and, ↓reduceIte])
+      (fun _ _ => by
+        rw [vdfRootProb, vdfRootStage1, ite_eq_left ha]
         rfl)
       (ih (H0 (a', s)) seen hlen z)
   · have ha' : a' = a := not_not.mp ha
     subst ha'
     by_cases hs : s ∈ seen
-    · refine cylSum_congr_le _ _
-        (fun h hh => by
-          simp only [trackProb_inr, vdfPlantSlice, hs, not_true_eq_false, and_false, ↓reduceIte,
+    · exact cylSum_congr_le _ _
+        (fun _ hh => by
+          simp only [vdfTrackProb_inr, vdfPlantSlice, hs, not_true_eq_false, and_false, ↓reduceIte,
             hh s (List.mem_toFinset.mpr hs)])
-        (fun h hh => by
-          simp only [rootProb, vdfRootStage1, ne_eq, not_true_eq_false, ↓reduceIte, hs,
+        (fun _ hh => by
+          simp only [vdfRootProb, vdfRootStage1, ne_eq, not_true_eq_false, ↓reduceIte, hs,
             hh s (List.mem_toFinset.mpr hs)])
         (ih (z s) seen hlen z)
     · have hs' : s ∉ seen.toFinset := fun hm => hs (List.mem_toFinset.mp hm)
       by_cases heq : seen.length = targetIdx
-      · refine cylSum_congr_le _ _ (g₁' := fun h =>
-            trackProb steps lOf a' H0 targetIdx (cont (h s)) (seen ++ [s]) h)
-          (g₂' := fun h => (Fintype.card Chall : ℝ)⁻¹ * ∑ lStar : Chall,
-            targetRootProb steps lOf a' H0 s cont h lStar)
-          (fun h _ => by simp only [trackProb_inr, vdfPlantSlice, hs, not_false_eq_true, and_self,
-            ↓reduceIte])
-          (fun h _ => by
-            simp only [rootProb, targetRootProb, vdfRootStage1, ne_eq, not_true_eq_false,
-              ↓reduceIte, hs, heq, pure_bind, vdfRootStage2, ProbComp.probability_bind,
-              ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal,
-              ← Finset.mul_sum]) ?_
-        rw [cylSum_update_avg _ _ hs', cylSum_const_mul, cylSum_fin_sum]
-        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun lStar _ =>
-          cylSum_le _ _ fun h _ => ?_) (by positivity)
-        simp only [trackProb, targetRootProb, Function.update_self, ← heq]
-        exact vdfTrack_after_target_le_root steps lOf a' H0 h s lStar seen (cont lStar)
+      · rw [cylSum_congr _ _ (g₂ := fun h =>
+            vdfTrackProb steps lOf a' H0 targetIdx (cont (h s)) (seen ++ [s]) h)
+            fun _ _ => by simp only [vdfTrackProb_inr, vdfPlantSlice, hs, not_false_eq_true,
+              and_self, ↓reduceIte],
+          cylSum_update_avg _ _ hs']
+        refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun lStar _ =>
+          cylSum_le _ _ fun h _ => by
+            simpa only [vdfTrackProb, Function.update_self, ← heq] using
+              vdfTrack_after_target_le_root steps lOf a' H0 h s lStar seen (cont lStar))
+          (by positivity)).trans_eq ?_
+        rw [← cylSum_fin_sum, ← cylSum_const_mul]
+        exact cylSum_congr _ _ fun _ _ => by
+          simp only [vdfRootProb, vdfRootStage1, ne_eq, not_true_eq_false, ↓reduceIte, hs, heq,
+            pure_bind, prob_vdfRootStage2_some]
       · rw [cylSum_split seen.toFinset z hs', cylSum_split seen.toFinset z hs']
         refine Finset.sum_le_sum fun c _ => ?_
         rw [show insert s seen.toFinset = (seen ++ [s]).toFinset from
-          Finset.ext fun u => by simp]
+          Finset.ext fun _ => by simp]
         refine cylSum_congr_le _ _
-          (fun h hh => by
-            simp only [trackProb_inr, vdfPlantSlice, hs, not_false_eq_true, and_self, ↓reduceIte,
-              show h s = c by simpa using hh s (by simp)])
-          (fun h hh => by
-            simp only [rootProb, vdfRootStage1, ne_eq, not_true_eq_false, ↓reduceIte, hs, heq,
-              show h s = c by simpa using hh s (by simp)])
+          (fun _ hh => by
+            simp only [vdfTrackProb_inr, vdfPlantSlice, hs, not_false_eq_true, and_self, ↓reduceIte,
+              show _ = c by simpa using hh s (by simp)])
+          (fun _ hh => by
+            simp only [vdfRootProb, vdfRootStage1, ne_eq, not_true_eq_false, ↓reduceIte, hs, heq,
+              show _ = c by simpa using hh s (by simp)])
           (ih c (seen ++ [s]) (by simpa using Nat.succ_le_of_lt (lt_of_le_of_ne hlen heq))
             (Function.update z s c))
 
-private theorem cylSum_track_le_root (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
+end Coupling
+
+/-- Cylinder-sum invariant relating `vdfTrackProb` to `vdfRootProb` for every reachable seen list
+of length at most `targetIdx`. -/
+public theorem cylSum_vdfTrack_le_root {Salt G Time Chall : Type}
+    [DecidableEq Salt] [CommGroup G] [Fintype G] [DecidableEq G]
+    [Fintype Time] [DecidableEq Time] [Fintype Chall] [Nonempty Chall] [DecidableEq Chall]
+    (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
     (H0 : SaltedVdfDomain Salt G Time → Chall) (targetIdx : ℕ)
     (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time)) :
     ∀ (seen : List (VdfStatement G Time)), seen.length ≤ targetIdx →
       ∀ (z : VdfStatement G Time → Chall),
-        cylSum seen.toFinset z (trackProb steps lOf a H0 targetIdx p seen) ≤
-          cylSum seen.toFinset z (rootProb steps lOf a H0 targetIdx p seen) := by
+        cylSum seen.toFinset z (vdfTrackProb steps lOf a H0 targetIdx p seen) ≤
+          cylSum seen.toFinset z (vdfRootProb steps lOf a H0 targetIdx p seen) := by
   induction p with
   | pure claim => exact cylSum_track_pure_le steps lOf a H0 targetIdx claim
   | liftBind q cont ih =>
@@ -525,8 +549,6 @@ private theorem cylSum_track_le_root (steps : Time → ℕ) (lOf : Chall → ℕ
     | inr q =>
       rcases q with ⟨a', s⟩
       exact cylSum_track_inr_le steps lOf a a' H0 targetIdx s cont seen hlen z ih
-
-end Coupling
 
 /-- **Per-Index Salt-Slice Target-Planting Coupling.** Averaged over a uniform salt-`a` slice
 `h : VdfStatement G Time -> Chall`, the probability that `p` wins `vdfWinPred` with its output
@@ -540,14 +562,14 @@ public theorem expected_saltedVdfTrack_le_root {Salt G Time Chall : Type}
     (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time)) :
     (∑ h : VdfStatement G Time → Chall, (uniformOracle (VdfStatement G Time) Chall h).toReal *
       Pr[(ProbOracleComp.runState p (freshSaltDetOracle a (vdfPlantSlice a H0 h))).run [] >>=
-        fun cs => pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 h) cs.1 &&
-          decide ((finalSeen cs.1 cs.2)[targetIdx]? = some cs.1.stmt))]) ≤
+        fun ⟨claim, seen'⟩ => pure (vdfWinPred steps lOf a (vdfPlantSlice a H0 h) claim &&
+          decide ((finalSeen claim seen')[targetIdx]? = some claim.stmt))]) ≤
     ∑ h : VdfStatement G Time → Chall, (uniformOracle (VdfStatement G Time) Chall h).toReal *
       Pr[vdfRootStage1 a H0 h targetIdx p [] >>= vdfRootStage2 steps lOf] := by
   classical
-  have hc := cylSum_track_le_root steps lOf a H0 targetIdx p [] (Nat.zero_le _)
+  have hc := cylSum_vdfTrack_le_root steps lOf a H0 targetIdx p [] (Nat.zero_le _)
     (fun _ => Classical.choice ‹Nonempty Chall›)
-  simpa only [List.toFinset_nil, cylSum, trackProb, rootProb, Finset.notMem_empty,
+  simpa only [List.toFinset_nil, cylSum, vdfTrackProb, vdfRootProb, Finset.notMem_empty,
     IsEmpty.forall_iff, implies_true, ↓reduceIte] using hc
 
 end Cslib.Crypto.AIROM.SaltedVDF
