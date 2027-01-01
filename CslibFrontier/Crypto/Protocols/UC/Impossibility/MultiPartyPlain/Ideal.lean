@@ -17,22 +17,16 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Ideal-World Query-Footprint and Zero-Acceptance Engine for Plain-Model Impossibility
 
-This module provides the `(In Out : Type)`-polymorphic query-footprint lemmas (`queriesSatisfy_*`)
-and pure-functionality ideal-world invariant/zero-acceptance theorems
-(`ideal_stepInv_of_pure`, `runForgeSession_target_false_of_pure`,
-`exec_ideal_forgeEnv_eq_pure_false_of_pure`, `exec_ideal_mitmEnv_eq_pure_false_of_pure`) at
-`C = empty` for every simulator `Sim` (even computationally unbounded).
+This module provides the `(In Out : Type)`-polymorphic pure-functionality ideal-world
+zero-acceptance theorems (`exec_ideal_forgeEnv_eq_pure_false_of_pure`,
+`exec_ideal_mitmEnv_eq_pure_false_of_pure`) at `C = empty` for every simulator `Sim` (even
+computationally unbounded).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.queriesSatisfy_runForgeSched`,
-  `queriesSatisfy_runForgeInputs`, `queriesSatisfy_runForgeSession`: query-footprint bounds for
-  local-simulation runners.
-* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.ideal_stepInv_of_pure`: query-guarded invariant
-  preservation for pure-step ideal functionalities at `C = empty`.
-* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.runForgeSession_target_false_of_pure`,
-  `exec_ideal_forgeEnv_eq_pure_false_of_pure`, `exec_ideal_mitmEnv_eq_pure_false_of_pure`:
-  generic `PMF.pure false` ideal-world refutations for `forgeEnv` and two-session `mitmEnv`.
+* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.exec_ideal_forgeEnv_eq_pure_false_of_pure`,
+  `exec_ideal_mitmEnv_eq_pure_false_of_pure`: generic `PMF.pure false` ideal-world refutations for
+  `forgeEnv` and two-session `mitmEnv`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.MultiPartyPlain
@@ -42,7 +36,7 @@ open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 /-! ### Query-footprint lemmas -/
 
 /-- Query-footprint bound for `forgeDeliverStep`. -/
-public theorem queriesSatisfy_forgeDeliverStep {n : ℕ} {In Out S Msg : Type}
+private theorem queriesSatisfy_forgeDeliverStep {n : ℕ} {In Out S Msg : Type}
     (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active src dst : Fin n) (m : Msg)
     (loc : Fin n → Option S)
     (Q : (Fin n × In) ⊕ RoutedNetQ n In (PlainNetQ n Msg) → Prop)
@@ -61,7 +55,7 @@ public theorem queriesSatisfy_forgeDeliverStep {n : ℕ} {In Out S Msg : Type}
         fun _ => OracleComp.QueriesSatisfy.pure _
 
 /-- Query-footprint bound for `forgeSchedStep`. -/
-public theorem queriesSatisfy_forgeSchedStep {n : ℕ} {In Out S Msg : Type}
+private theorem queriesSatisfy_forgeSchedStep {n : ℕ} {In Out S Msg : Type}
     (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active src dst : Fin n)
     (loc : Fin n → Option S)
     (Q : (Fin n × In) ⊕ RoutedNetQ n In (PlainNetQ n Msg) → Prop)
@@ -86,7 +80,7 @@ public theorem queriesSatisfy_forgeSchedStep {n : ℕ} {In Out S Msg : Type}
       | some m => exact queriesSatisfy_forgeDeliverStep P κ active src dst m _ Q hAdv
 
 /-- Query-footprint bound for `runForgeSched`: issues only adversary network queries. -/
-public theorem queriesSatisfy_runForgeSched {n : ℕ} {In Out S Msg : Type}
+private theorem queriesSatisfy_runForgeSched {n : ℕ} {In Out S Msg : Type}
     (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active : Fin n)
     (sched : List (Fin n × Fin n)) (loc : Fin n → Option S)
     (Q : (Fin n × In) ⊕ RoutedNetQ n In (PlainNetQ n Msg) → Prop)
@@ -100,7 +94,7 @@ public theorem queriesSatisfy_runForgeSched {n : ℕ} {In Out S Msg : Type}
       (queriesSatisfy_forgeSchedStep P κ active src dst loc Q hAdv) ih
 
 /-- Query-footprint bound for `runForgeInputs`: only queries party `active` on inputs in `ops`. -/
-public theorem queriesSatisfy_runForgeInputs {n : ℕ} {In Out S Msg : Type}
+private theorem queriesSatisfy_runForgeInputs {n : ℕ} {In Out S Msg : Type}
     (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active : Fin n)
     (ops : List (Fin n × In)) (loc : Fin n → Option S)
     (Q : (Fin n × In) ⊕ RoutedNetQ n In (PlainNetQ n Msg) → Prop)
@@ -128,7 +122,7 @@ public theorem queriesSatisfy_runForgeInputs {n : ℕ} {In Out S Msg : Type}
 
 /-- Query-footprint bound for `runForgeSession`: only queries party `active` on inputs in
 `sc.inputs` (and on `sc.poll` when `sc.target = active`), plus adversary network queries. -/
-public theorem queriesSatisfy_runForgeSession {n : ℕ} {In Out S Msg : Type}
+private theorem queriesSatisfy_runForgeSession {n : ℕ} {In Out S Msg : Type}
     (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active : Fin n)
     (sc : PlainNetScenario n In Out)
     (Q : (Fin n × In) ⊕ RoutedNetQ n In (PlainNetQ n Msg) → Prop)
@@ -159,7 +153,7 @@ public theorem queriesSatisfy_runForgeSession {n : ℕ} {In Out S Msg : Type}
 
 /-- Query-guarded invariant preservation at `C = empty` for any ideal functionality `F` with pure
 `onInput` and `onBackdoor` transitions. -/
-public theorem ideal_stepInv_of_pure {n : ℕ} {In Out BackQ BackR Msg α : Type}
+private theorem ideal_stepInv_of_pure {n : ℕ} {In Out BackQ BackR Msg α : Type}
     (F : IdealFunctionality n In Out BackQ BackR)
     (Sim : ExecAdversary n In Out BackQ BackR
       (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg)))
@@ -189,7 +183,7 @@ public theorem ideal_stepInv_of_pure {n : ℕ} {In Out BackQ BackR Msg α : Type
 /-- Support-level zero-acceptance theorem for `runForgeSession` when `sc.target = active` against
 any pure-step ideal functionality `F` at `C = empty`. Supports an optional auxiliary execution
 invariant `ExecInv` (set `ExecInv := fun _ => True` when not needed). -/
-public theorem runForgeSession_target_false_of_pure {n : ℕ} {In Out BackQ BackR S Msg : Type}
+private theorem runForgeSession_target_false_of_pure {n : ℕ} {In Out BackQ BackR S Msg : Type}
     (F : IdealFunctionality n In Out BackQ BackR) (P : PlainNetProtocol n In Out S Msg)
     (Sim : ExecAdversary n In Out BackQ BackR
       (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg)))

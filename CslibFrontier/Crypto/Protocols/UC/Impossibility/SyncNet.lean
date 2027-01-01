@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet.Defs
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.MultiPartyPlain
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet.Ideal
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -170,13 +171,6 @@ public theorem advantage_mitmEnv_pki_eq_mul {n rounds : ℕ} {W S Msg : Type}
     (eval_exec_fSyncNet_mitmEnv_pki_eq_pure_false P sender target scA scB pk0 pk1 Sim κ z
       hne hpk htB hpredB hkeyA)
 
-private theorem not_negligible_of_eventually_ge {f : ℕ → ℝ≥0} {c : ℝ≥0} (hc : 0 < c)
-    (hge : ∀ᶠ κ in Filter.atTop, c ≤ f κ) : ¬ Negligible f := fun hneg => by
-  have hsmall : ∀ᶠ κ in Filter.atTop, f κ < c := by
-    simpa only [pow_zero, one_mul] using (hneg 0).eventually_lt_const hc
-  obtain ⟨κ, h1, h2⟩ := (hge.and hsmall).exists
-  exact not_lt_of_ge h1 h2
-
 /-- Concrete statistical impossibility against `dummyAdversary` via packet impersonation. -/
 public theorem not_emulatesDummyWithin_fSyncNet_pkt {n rounds : ℕ} {W S Msg : Type}
     [DecidableEq W] (P : PlainSyncNetProtocol n W S Msg) (sc : ℕ → SyncNetScenario n W)
@@ -235,7 +229,7 @@ public theorem not_realizes_fSyncNet_pkt {n rounds : ℕ} {W S Msg : Type}
     (Filter.Eventually.of_forall hpB)
     (fun Sim => Filter.Eventually.of_forall fun κ =>
       eval_exec_fSyncNet_forgeEnv_pkt_eq_pure_false P sc sender pkt Sim κ [] (hne κ) (hpred κ))
-    (not_negligible_of_eventually_ge hc hacc)
+    (fun h => not_negligible_const hc.ne' (negligible_of_eventually_le h hacc))
 
 /-- Concrete statistical impossibility against `dummyAdversary` via PKI impersonation. -/
 public theorem not_emulatesDummyWithin_fSyncNet_pki {n rounds : ℕ} {W S Msg : Type}
@@ -278,7 +272,7 @@ public theorem not_realizes_fSyncNet_pki {n rounds : ℕ} {W S Msg : Type}
     (Filter.Eventually.of_forall hpB)
     (fun Sim => Filter.Eventually.of_forall fun κ =>
       eval_exec_fSyncNet_forgeEnv_pki_eq_pure_false P sc sender pk Sim κ [] (hne κ) (hpred κ))
-    (not_negligible_of_eventually_ge hc hacc)
+    (fun h => not_negligible_const hc.ne' (negligible_of_eventually_le h hacc))
 
 /-- Concrete statistical impossibility against `dummyAdversary` via two-session MITM packet
 substitution: rules out error `< P.acceptProb (scA k) * P.acceptProb (scB k)`. -/

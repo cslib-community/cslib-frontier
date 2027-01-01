@@ -26,8 +26,7 @@ the embedded three-role single-token push runtime `ucTypedPushSystem` / `ucTyped
 * `Cslib.Crypto.Protocols.UC.MultiPartyPlain.TypedPush.eval_run_honestEnv_real_typedPush`,
   `eval_run_forgeEnv_real_typedPush`, `eval_run_mitmEnv_real_typedPush`: exact real completion laws
   in `ucTypedPushSystem` at sufficient `ucPullBridgeFuel`.
-* `not_typedPush_indistinguishableWithin_of_pull`, `not_typedPush_negligible_of_eventually_pull`,
-  `not_forgeEnv_typedPush_indistinguishableWithin_of_lt`,
+* `not_forgeEnv_typedPush_indistinguishableWithin_of_lt`,
   `not_mitmEnv_typedPush_indistinguishableWithin_of_lt`,
   `not_forgeEnv_typedPush_negligible`, `not_mitmEnv_typedPush_negligible`: unconditional concrete
   and sharp asymptotic `ucTypedPushGame` refutations for arbitrary unbounded simulators and
@@ -89,7 +88,7 @@ public theorem eval_run_mitmEnv_real_typedPush (P : PlainNetProtocol n In Out S 
 
 /-- Generic concrete `ucTypedPushGame` refutation from pull-model real success probability and
 ideal `PMF.pure false` at arbitrary ideal fuel schedules `fuelI`. -/
-public theorem not_typedPush_indistinguishableWithin_of_pull {Resource : Type*}
+private theorem not_typedPush_indistinguishableWithin_of_pull {Resource : Type*}
     (F : IdealFunctionality n In Out BackQ BackR) (P : PlainNetProtocol n In Out S Msg)
     (Sim : ExecAdversary n In Out BackQ BackR
       (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg)))
@@ -120,7 +119,7 @@ public theorem not_typedPush_indistinguishableWithin_of_pull {Resource : Type*}
 
 /-- Generic sharp asymptotic per-`(C, Z)` `ucTypedPushGame` refutation from eventual call bounds,
 sufficient real fuel, non-negligible real acceptance, and eventual ideal `PMF.pure false`. -/
-public theorem not_typedPush_negligible_of_eventually_pull
+private theorem not_typedPush_negligible_of_eventually_pull
     (F : IdealFunctionality n In Out BackQ BackR) (P : PlainNetProtocol n In Out S Msg)
     (Z : Environment n In Out
       (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg)))

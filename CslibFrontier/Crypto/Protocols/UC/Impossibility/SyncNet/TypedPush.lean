@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet.Defs
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.MultiPartyPlain.TypedPush
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncNet.Ideal
 
@@ -59,13 +60,6 @@ open scoped NNReal ENNReal
 section Lift
 
 variable {n rounds : ℕ} {W S Msg : Type} [DecidableEq W]
-
-private theorem not_negligible_of_eventually_ge {f : ℕ → ℝ≥0} {c : ℝ≥0} (hc : 0 < c)
-    (hge : ∀ᶠ κ in Filter.atTop, c ≤ f κ) : ¬ Negligible f := fun hneg => by
-  have hsmall : ∀ᶠ κ in Filter.atTop, f κ < c := by
-    simpa only [pow_zero, one_mul] using (hneg 0).eventually_lt_const hc
-  obtain ⟨κ, h1, h2⟩ := (hge.and hsmall).exists
-  exact not_lt_of_ge h1 h2
 
 /-! ### 1. Sufficient-fuel `run` equivalences in `ucTypedPushSystem` -/
 
@@ -254,7 +248,7 @@ public theorem not_plainSyncNet_pkt_typedPush_negligible
     (Filter.Eventually.of_forall fun κ i _ => hInit κ i)
     (Filter.Eventually.of_forall fun κ => SessionStepBounded.of_forall (hIn κ) (hS κ) (hR κ))
     (Filter.Eventually.of_forall hpB) fuelR fuelI hfR
-    (not_negligible_of_eventually_ge hc hacc) Sim
+    (fun h => not_negligible_const hc.ne' (negligible_of_eventually_le h hacc)) Sim
     (Filter.Eventually.of_forall fun κ =>
       eval_exec_fSyncNet_forgeEnv_pkt_eq_pure_false P sc sender pkt Sim κ [] (hne κ) (hpred κ))
 
@@ -301,7 +295,7 @@ public theorem not_plainSyncNet_subst_typedPush_negligible
     (Filter.Eventually.of_forall fun κ => SessionStepBounded.of_forall (hIn κ) (hS κ) (hR κ))
     (Filter.Eventually.of_forall fun κ => SessionStepBounded.of_forall (hIn κ) (hS κ) (hR κ))
     (Filter.Eventually.of_forall hpB) fuelR fuelI hfR
-    (not_negligible_of_eventually_ge hc hacc) Sim
+    (fun h => not_negligible_const hc.ne' (negligible_of_eventually_le h hacc)) Sim
     (Filter.Eventually.of_forall fun κ =>
       eval_exec_fSyncNet_mitmEnv_subst_eq_pure_false P sender target scA scB pkt1 Sim κ []
         (htB κ) (hpredB κ) (hnoA κ) (hnoB κ))

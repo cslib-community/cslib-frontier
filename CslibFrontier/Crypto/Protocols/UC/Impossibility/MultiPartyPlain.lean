@@ -25,9 +25,6 @@ bounds via `SessionStepBounded`) for plain-model `n`-party unauthenticated-netwo
 * `Cslib.Crypto.Protocols.UC.MultiPartyPlain.advantage_forgeEnv_eq_acceptProb_of_ideal_false`,
   `advantage_mitmEnv_eq_mul_of_ideal_false`: exact advantage identities whenever the ideal
   execution evaluates to `PMF.pure false`.
-* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.not_emulatesDummyWithin_of_env_at`,
-  `not_realizesWithin_of_env_at`, `not_realizes_of_eventually_env`: generic single-`k` and
-  eventual non-negligible UC refutation engines.
 * `Cslib.Crypto.Protocols.UC.MultiPartyPlain.not_emulatesDummyWithin_forgeEnv`,
   `not_realizesWithin_forgeEnv`, `not_realizes_forgeEnv`, `not_emulatesDummyWithin_mitmEnv`,
   `not_realizesWithin_mitmEnv`, `not_realizes_mitmEnv`: sharp `forgeEnv` and `mitmEnv` UC
@@ -78,7 +75,7 @@ public theorem advantage_mitmEnv_eq_mul_of_ideal_false
 /-- Concrete single-`k` refutation of `EmulatesDummyWithin` from a single distinguishing environment
 `Z` whose call budget at `k` fits in `q.eval k` and whose advantage equals `val > err q k` against
 every simulator `Sim`. -/
-public theorem not_emulatesDummyWithin_of_env_at {n : ℕ} {In Out BackQ BackR S Msg : Type}
+private theorem not_emulatesDummyWithin_of_env_at {n : ℕ} {In Out BackQ BackR S Msg : Type}
     (F : IdealFunctionality n In Out BackQ BackR) (P : PlainNetProtocol n In Out S Msg)
     (Z : Environment n In Out
       (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg)))
@@ -106,24 +103,9 @@ public theorem not_emulatesDummyWithin_of_env_at {n : ℕ} {In Out BackQ BackR S
   rw [hadvEq Sim] at hle
   exact not_lt_of_ge hle hgap
 
-/-- Concrete single-`k` refutation of `RealizesWithin` from `not_emulatesDummyWithin_of_env_at`. -/
-public theorem not_realizesWithin_of_env_at {n : ℕ} {In Out BackQ BackR S Msg : Type}
-    (F : IdealFunctionality n In Out BackQ BackR) (P : PlainNetProtocol n In Out S Msg)
-    (Z : Environment n In Out
-      (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg)))
-    (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) (val : ℝ≥0)
-    (hZ : ∀ z, OracleComp.IsQueryBounded (Z κ z) (q.eval κ))
-    (hadvEq : ∀ (Sim : ExecAdversary n In Out BackQ BackR
-      (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg))),
-      advantage P.toProtocol F.toProtocol (dummyAdversary n _ _) Sim ∅ Z κ [] = val)
-    (hgap : err 1 q κ < val) :
-    ¬ RealizesWithin P.toProtocol F g err :=
-  fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_of_env_at F P Z pD q (err 1) κ val hZ hadvEq hgap hd
-
 /-- Sharp asymptotic refutation of `Realizes` from an eventually `q`-bounded environment `Z` whose
 advantage eventually equals a non-negligible function `f` against every simulator `Sim`. -/
-public theorem not_realizes_of_eventually_env {n : ℕ} {In Out BackQ BackR S Msg : Type}
+private theorem not_realizes_of_eventually_env {n : ℕ} {In Out BackQ BackR S Msg : Type}
     (F : IdealFunctionality n In Out BackQ BackR) (P : PlainNetProtocol n In Out S Msg)
     (Z : Environment n In Out
       (RoutedNetQ n In (PlainNetQ n Msg)) (RoutedNetR Out (Option Msg)))
