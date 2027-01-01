@@ -38,6 +38,7 @@ import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Data.List.Iterate
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -192,30 +193,35 @@ private def popTraceStep (machine : MultiTapePTM k Bool Control Operation)
   else
     ⟨machine.localStep st.cfg, st.answers, st.queries⟩
 
-/-- List of oracle answer bits received at actual query instructions during a `fuel`-step coin-fixed
-run from `cfg` against `g`. -/
-private def queryAnswersFrom (machine : MultiTapePTM k Bool Control Operation)
-    (g : List Bool → Bool) :
-    MultiTapeMachine.FiniteConfig k Bool Control Operation → ℕ → List Bool
-  | _, 0 => []
-  | cfg, fuel + 1 =>
-    let next := machine.answerStep (fun q => [g q.2]) cfg
-    if (machine.pendingQuery cfg).isSome then
-      g (machine.pendingRequest cfg) :: queryAnswersFrom machine g next fuel
-    else
-      queryAnswersFrom machine g next fuel
-
 /-- List of query words submitted during a `fuel`-step coin-fixed run from `cfg` against `g`. -/
 private def queryWordsFrom (machine : MultiTapePTM k Bool Control Operation)
-    (g : List Bool → Bool) :
-    MultiTapeMachine.FiniteConfig k Bool Control Operation → ℕ → List (List Bool)
-  | _, 0 => []
-  | cfg, fuel + 1 =>
-    let next := machine.answerStep (fun q => [g q.2]) cfg
-    if (machine.pendingQuery cfg).isSome then
-      machine.pendingRequest cfg :: queryWordsFrom machine g next fuel
-    else
-      queryWordsFrom machine g next fuel
+    (g : List Bool → Bool) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation)
+    (fuel : ℕ) : List (List Bool) :=
+  (List.iterate (machine.answerStep (fun q => [g q.2])) cfg fuel).filterMap fun current =>
+    if (machine.pendingQuery current).isSome then some (machine.pendingRequest current) else none
+
+private theorem queryWordsFrom_succ (machine : MultiTapePTM k Bool Control Operation)
+    (g : List Bool → Bool) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation)
+    (fuel : ℕ) :
+    queryWordsFrom machine g cfg (fuel + 1) =
+      let qs := queryWordsFrom machine g (machine.answerStep (fun q => [g q.2]) cfg) fuel
+      if (machine.pendingQuery cfg).isSome then machine.pendingRequest cfg :: qs else qs := by
+  by_cases hq : (machine.pendingQuery cfg).isSome <;> simp [queryWordsFrom, hq]
+
+/-- Answers to the requests submitted during a `fuel`-step coin-fixed run from `cfg` against `g`. -/
+private def queryAnswersFrom (machine : MultiTapePTM k Bool Control Operation)
+    (g : List Bool → Bool) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation)
+    (fuel : ℕ) : List Bool :=
+  (queryWordsFrom machine g cfg fuel).map g
+
+private theorem queryAnswersFrom_succ (machine : MultiTapePTM k Bool Control Operation)
+    (g : List Bool → Bool) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation)
+    (fuel : ℕ) :
+    queryAnswersFrom machine g cfg (fuel + 1) =
+      let bs := queryAnswersFrom machine g (machine.answerStep (fun q => [g q.2]) cfg) fuel
+      if (machine.pendingQuery cfg).isSome then g (machine.pendingRequest cfg) :: bs else bs := by
+  by_cases hq : (machine.pendingQuery cfg).isSome <;>
+    simp [queryAnswersFrom, queryWordsFrom_succ, hq]
 
 omit [DecidableEq Operation] in
 private theorem countStep_freeM {β : Type} (answer : Operation × List Bool → List Bool)
@@ -288,7 +294,7 @@ private theorem countStep_run (machine : MultiTapePTM k Bool Control Operation)
     rw [OracleComp.iterate_succ_bind, OracleComp.interpret_bind, StateT.run_bind,
       countStep_finiteStep, Function.iterate_succ_apply]
     refine (ih _ _).trans ?_
-    simp only [queryAnswersFrom]
+    simp only [queryAnswersFrom_succ]
     split_ifs <;> simp [Nat.add_assoc, Nat.add_comm]
 
 private theorem popTraceStep_iterate_eq_queryWords (machine : MultiTapePTM k Bool Control Operation)
@@ -302,23 +308,27 @@ private theorem popTraceStep_iterate_eq_queryWords (machine : MultiTapePTM k Boo
   induction fuel generalizing cfg s acc with
   | zero => simp [queryWordsFrom]
   | succ fuel ih =>
-    rw [Function.iterate_succ_apply, queryWordsFrom, popTraceStep]
+    rw [Function.iterate_succ_apply, queryWordsFrom_succ, popTraceStep]
     by_cases hq : (machine.pendingQuery cfg).isSome
     · have h0 : s.headD false = g (machine.pendingRequest cfg) := by
-        cases s <;> simpa [queryAnswersFrom, hq] using hs 0 (by simp [queryAnswersFrom, hq])
+        cases s <;>
+          simpa [queryAnswersFrom_succ, hq] using hs 0 (by simp [queryAnswersFrom_succ, hq])
       simp only [hq, ↓reduceIte, show machine.receiveBit (cfg, s.headD false) =
           machine.answerStep (fun q => [g q.2]) cfg by
             rw [h0, machine.answerStep_bit g cfg, ite_eq_left hq]]
       rw [ih _ s.tail (acc ++ [machine.pendingRequest cfg]) fun i hi => by
-        cases s <;> simpa [queryAnswersFrom, hq] using
-          hs (i + 1) (by simp only [queryAnswersFrom, hq, ↓reduceIte, List.length_cons]; omega),
+        cases s <;> simpa [queryAnswersFrom_succ, hq] using
+          hs (i + 1) (by
+            simp only [queryAnswersFrom_succ, hq, ↓reduceIte, List.length_cons]
+            omega),
         List.append_assoc, List.singleton_append]
     · have hqf := Bool.eq_false_iff.2 hq
       simp only [hqf, Bool.false_eq_true, ↓reduceIte, show machine.localStep cfg =
           machine.answerStep (fun q => [g q.2]) cfg by
             rw [machine.answerStep_bit g cfg, ite_eq_right hq]]
       exact ih _ s acc fun i hi => by
-        simpa [queryAnswersFrom, hqf] using hs i (by simpa [queryAnswersFrom, hqf] using hi)
+        simpa [queryAnswersFrom_succ, hqf] using
+          hs i (by simpa [queryAnswersFrom_succ, hqf] using hi)
 
 private theorem oracleReplies_congr_of_queryWords
     (machine : MultiTapePTM k Bool Control Operation)
@@ -329,24 +339,8 @@ private theorem oracleReplies_congr_of_queryWords
   refine machine.oracleReplies_congr_of_visited input fun i hi hq => ?_
   rw [machine.replayPrefix_oracleReplies g fuel input i, Nat.min_eq_left hi.le] at hq ⊢
   refine (h _ ?_).symm
-  let step := machine.answerStep (fun q => [g q.2])
-  suffices hm : ∀ (fuel i : ℕ) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation),
-      i < fuel → (machine.pendingQuery (step^[i] cfg)).isSome = true →
-        machine.pendingRequest (step^[i] cfg) ∈ queryWordsFrom machine g cfg fuel from
-    hm fuel i _ hi hq
-  intro fuel
-  induction fuel with
-  | zero => exact fun _ _ hlt => (Nat.not_lt_zero _ hlt).elim
-  | succ fuel ih =>
-    rintro (_ | i) cfg hi hq
-    · simp only [Function.iterate_zero_apply] at hq ⊢
-      simp [queryWordsFrom, hq]
-    · rw [Function.iterate_succ_apply] at hq ⊢
-      have hm := ih i (step cfg) (Nat.lt_of_succ_lt_succ hi) hq
-      rw [queryWordsFrom]
-      split
-      · exact List.mem_cons_of_mem _ hm
-      · exact hm
+  rw [queryWordsFrom, List.mem_filterMap]
+  exact ⟨_, List.mem_iterate.2 ⟨i, hi, rfl⟩, by simp [hq]⟩
 
 private theorem computableInPolyTime_popTraceStep [Finite Control] [Fintype Operation]
     (machine : MultiTapePTM k Bool Control Operation) :
@@ -542,16 +536,6 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
   rw [hrep_eq, hout_true]
   cases f a <;> simp [encBool_apply]
 
-private theorem length_queryWordsFrom (machine : MultiTapePTM k Bool Control Operation)
-    (g : List Bool → Bool) (fuel : ℕ)
-    (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) :
-    (queryWordsFrom machine g cfg fuel).length = (queryAnswersFrom machine g cfg fuel).length := by
-  induction fuel generalizing cfg with
-  | zero => rfl
-  | succ fuel ih =>
-    simp only [queryWordsFrom, queryAnswersFrom]
-    split_ifs <;> simp [ih]
-
 /-- The first request of a run does not depend on the answers. -/
 private theorem head?_queryWordsFrom_congr (machine : MultiTapePTM k Bool Control Operation)
     (g g' : List Bool → Bool) (fuel : ℕ)
@@ -560,24 +544,11 @@ private theorem head?_queryWordsFrom_congr (machine : MultiTapePTM k Bool Contro
   induction fuel generalizing cfg with
   | zero => rfl
   | succ fuel ih =>
-    simp only [queryWordsFrom]
+    simp only [queryWordsFrom_succ]
     by_cases hq : (machine.pendingQuery cfg).isSome
     · simp [hq]
     · simp only [hq, Bool.false_eq_true, ↓reduceIte, machine.answerStep_bit]
       exact ih _
-
-private theorem getD_queryAnswersFrom_false (machine : MultiTapePTM k Bool Control Operation)
-    (fuel : ℕ) (cfg : MultiTapeMachine.FiniteConfig k Bool Control Operation) (i : ℕ) :
-    (queryAnswersFrom machine (fun _ => false) cfg fuel).getD i false = false := by
-  induction fuel generalizing cfg i with
-  | zero => simp [queryAnswersFrom]
-  | succ fuel ih =>
-    simp only [queryAnswersFrom]
-    split_ifs
-    · cases i with
-      | zero => rfl
-      | succ i => exact ih _ i
-    · exact ih _ i
 
 open Classical in
 /-- **One request.** A problem decided in polynomial time with a single request to an oracle
@@ -615,13 +586,13 @@ theorem exists_request_of_mem_PWithOracleQueries_one {α : Type} {enc : α ↪ L
   set W0 := queryWordsFrom machine (fun _ => false) (.init machine.initial (enc a)) (T a)
   have hfacts := run_facts (r := fun _ => 1) machine hrun hprog a
   have hlenW : W.length ≤ 1 := by
-    rw [hW, length_queryWordsFrom]
-    exact hfacts.1
+    simpa only [hW, queryAnswersFrom, List.length_map] using hfacts.1
   have htrace : traceQ (a, 0) = W0 := by
     simpa only [traceQ, List.nil_append] using popTraceStep_iterate_eq_queryWords machine
       (fun _ => false) (T a) _ (Nat.bits 0) [] fun i _ => by
-        rw [getD_queryAnswersFrom_false]
-        simp
+        change (Nat.bits 0).getD i false = (W0.map fun _ => false).getD i false
+        simp only [Nat.zero_bits, List.getD_nil,
+          List.getD_map W0 ([] : List Bool) (n := i) (fun _ => false)]
   have hhead : W.head? = W0.head? := head?_queryWordsFrom_congr machine _ _ _ _
   -- the words queried against `A` are at most the first request
   have hrep_eq : machine.oracleReplies
