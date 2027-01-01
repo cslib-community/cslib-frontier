@@ -1,0 +1,99 @@
+/-
+Copyright (c) 2027 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Protocols.Disclosure
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance.BindBad
+
+/-!
+# An unbounded gap between simultaneous and adaptive simulation
+
+The first call displays a random index and a fair bit. The second returns the bit,
+flipped only at a requested index. Both calls in isolation perfectly hide their input.
+If they use the same coins, a fixed request changes the bit with probability at most
+`1 / |I|`. A client who sees the index can always flip it or always leave it alone.
+An online simulator must spend at least `1 / 2` error, regardless of `|I|`.
+
+This family separates the two composition rules outside the hypotheses of
+`Disclosure.Probe.seq_iff_together`. Both releases are constant.
+-/
+
+public section
+
+namespace Cslib.Crypto.Disclosure
+
+open Cslib.Probability Cslib.Probability.PMF
+open scoped ENNReal
+
+variable {I : Type} [DecidableEq I]
+
+/-- A request may name one index where the reply bit is complemented, or abstain. -/
+@[expose] def flipAt (x : Option I) (r : I × Bool) : Bool :=
+  if x = some r.1 then !r.2 else r.2
+
+variable [Fintype I] [Nonempty I]
+
+/-- Each call separately has a perfect simulator. For any fixed request the
+conditional flip permutes the uniform source. -/
+theorem flipAt_private :
+    (round (fun _ : Unit => ()) (fun _ => id)).Private (PMF.uniformOfFintype (I × Bool)) 0 ∧
+    (round (fun _ => ()) (flipAt (I := I))).Private (PMF.uniformOfFintype _) 0 := by
+  constructor
+  · exact ⟨fun _ => PMF.uniformOfFintype _, fun _ => by
+      change CloseTo ((PMF.uniformOfFintype _).map id) _ _
+      rw [PMF.map_id]
+      exact CloseTo.refl _⟩
+  refine ⟨fun _ => PMF.uniformOfFintype Bool, fun x => ?_⟩
+  let f (r : I × Bool) := (r.1, flipAt x r)
+  have hi : Function.Involutive f := by
+    rintro ⟨i, b⟩
+    by_cases h : x = some i <;> simp [f, flipAt, h]
+  change CloseTo ((PMF.uniformOfFintype _).map (Prod.snd ∘ hi.toPerm)) _ _
+  rw [← PMF.map_comp, uniformOfFintype_map_equiv, uniformOfFintype_prod_map_snd]
+  exact CloseTo.refl _
+
+/-- Under reuse, the simultaneous simulator always returns the unmodified bit. -/
+theorem flipAt_together :
+    (together (fun _ : Unit => ()) (fun _ => id) (fun _ => ()) (flipAt (I := I))).Private
+      ((PMF.uniformOfFintype (I × Bool)).map fun r => (r, r)) (Fintype.card I : ℝ≥0∞)⁻¹ := by
+  let u := PMF.uniformOfFintype (I × Bool)
+  refine ⟨fun _ => u.map (fun r => (r, r.2)), fun x => ?_⟩
+  rw [PMF.map_comp]
+  change CloseTo (u.map fun r => (r, flipAt x.2 r)) (u.map fun r => (r, r.2)) _
+  obtain ⟨i⟩ := ‹Nonempty I›
+  let j := x.2.getD i
+  have he : u.toOuterMeasure (Prod.fst ⁻¹' {j}) = (Fintype.card I : ℝ≥0∞)⁻¹ := by
+    rw [← PMF.toOuterMeasure_map_apply, uniformOfFintype_prod_map_fst,
+      PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
+  rw [← he]
+  apply CloseTo.map_of_bad
+  intro r _ hr
+  have hn : x.2 ≠ some r.1 := fun h => hr (by simp [j, h])
+  simp [flipAt, hn]
+
+/-- Under the same reuse, the two adaptive plans "abstain" and "name the displayed
+index" have disjoint real transcripts and identical ideal laws. -/
+theorem flipAt_seq_lower {ε : ℝ≥0∞}
+    (h : ((round (fun _ : Unit => ()) (fun _ => id)).seq
+        (round (fun _ => ()) (flipAt (I := I)))).Private
+          ((PMF.uniformOfFintype (I × Bool)).map fun r => (r, r)) ε) :
+    1 ≤ ε + ε := by
+  obtain ⟨s, hs⟩ := h
+  have hd := (hs ((), fun _ => none)).trans (hs ((), fun r => some r.1)).symm
+  have he := hd.map (fun v => v.1.2 ^^ v.2)
+  have hpair : CloseTo (PMF.pure false) (PMF.pure true) (ε + ε) := by
+    have hc (b : Bool) : (PMF.uniformOfFintype (I × Bool)).map (fun _ => b) = PMF.pure b :=
+      PMF.map_const _ _
+    simpa only [PMF.map_comp, Function.comp_def, seq, round, flipAt, reduceCtorEq,
+      id_eq, ↓reduceIte, Bool.xor_self, Bool.xor_not_self, hc] using he
+  simpa using hpair {false}
+
+end Cslib.Crypto.Disclosure
