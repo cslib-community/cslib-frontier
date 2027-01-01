@@ -1,13 +1,14 @@
 /-
 Copyright (c) 2027 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Edward Lockhart, OpenAI, Aviv Bar Natan, Christian Reitwiessner
+Authors: Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Orientation
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Pfaffian
 public import Mathlib.Algebra.BigOperators.Finprod
 public import Mathlib.Algebra.Order.Ring.Abs
@@ -22,15 +23,14 @@ import Mathlib.Tactic.Ring
 /-!
 # Pfaffian orientations of simple graphs
 
-An orientation `D` of a simple graph `G` assigns a skew-symmetric sign `D.sign u v ∈ {-1, 1}` on
-edges (`0` off edges). Building read-only atop `Cslib.ForMathlib.Matrix.pfaffian`, `pfaffian_sq`,
+An orientation `D : Cslib.ForMathlib.SimpleGraph.GraphOrientation G` of a simple graph `G` assigns
+a skew-symmetric sign `D.sign u v ∈ {-1, 1}` on edges (`0` off edges). Building atop
+`Cslib.ForMathlib.SimpleGraph.GraphOrientation`, `Cslib.ForMathlib.Matrix.pfaffian`, `pfaffian_sq`,
 and `wick`, this module develops the combinatorial theory of Pfaffian orientations ([Thomas2006],
 Sections 1--3; [Little1973], Section 3; [RobertsonSeymourThomas1999], Section 1).
 
 ## Main definitions
 
-* `GraphOrientation`: skew-symmetric `{-1, 0, 1}` edge orientation with restriction (`ofLE`) and
-  gauge switching (`flipVertices`).
 * `weightedSkewMatrix`, `skewAdjMatrix`: skew-symmetric adjacency matrices of `(G, D)`.
 * `IsCentralSubgraph`, `SimpleCycle`, `forwardCount`, `IsOddlyOriented`, `IsPfaffianOrientation`,
   `IsPfaffian`, `matchingSign`, `matchingWeight`, `bipartiteGraph`, `IsPolyaMatrix`.
@@ -53,7 +53,8 @@ Sections 1--3; [Little1973], Section 3; [RobertsonSeymourThomas1999], Section 1)
 
 ## Attribution
 
-Reuses read-only Apache-2.0 modules from `cslib-frontier`:
+Builds atop Apache-2.0 modules in `cslib-frontier`:
+`CslibFrontier/Foundations/Combinatorics/SimpleGraph/Orientation.lean`,
 `CslibFrontier/Foundations/LinearAlgebra/Matrix/Pfaffian.lean`,
 `CslibFrontier/Foundations/Combinatorics/SimpleGraph/SymmDiff.lean`, and
 `CslibFrontier/Foundations/Combinatorics/KahnLovasz.lean` (Samuel Schlesinger);
@@ -68,97 +69,11 @@ namespace Cslib.Combinatorics.Pfaffian
 
 open _root_.Matrix SimpleGraph Equiv Finset Cslib.Pfaffian Cslib.ForMathlib.Matrix
 open Cslib.ForMathlib.SimpleGraph
-open scoped symmDiff
+open scoped symmDiff Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*} {G H : SimpleGraph V} {R : Type*} [CommRing R] {n m : ℕ}
 
-/-! ### Section 1: Graph orientations, gauge switching, and skew adjacency matrices -/
-
-/-- A skew-symmetric `{-1, 0, 1}`-valued orientation supported on the edges of `G`. -/
-@[ext] structure GraphOrientation (G : SimpleGraph V) where
-  /-- Oriented incidence sign: `1` forward, `-1` backward, `0` off edges. -/
-  sign : V → V → ℤ
-  /-- Non-edges carry sign `0`. -/
-  zero_of_not_adj : ∀ ⦃u v : V⦄, ¬G.Adj u v → sign u v = 0
-  /-- Reversing an ordered pair negates the sign. -/
-  skew : ∀ u v : V, sign v u = -sign u v
-  /-- Adjacent vertices carry sign `±1`. -/
-  sq_eq_one : ∀ ⦃u v : V⦄, G.Adj u v → sign u v * sign u v = 1
-
-namespace GraphOrientation
-
-variable (D : GraphOrientation G)
-
-/-- Every diagonal sign vanishes because `G` is loopless. -/
-@[simp] theorem sign_self (u : V) : D.sign u u = 0 :=
-  D.zero_of_not_adj (G.loopless.irrefl u)
-
-/-- On an edge of `G`, the orientation sign is `1` or `-1`. -/
-theorem sign_eq_one_or_neg_one {u v : V} (h : G.Adj u v) : D.sign u v = 1 ∨ D.sign u v = -1 :=
-  mul_self_eq_one_iff.mp (D.sq_eq_one h)
-
-/-- An edge of `G` has nonzero orientation sign. -/
-theorem sign_ne_zero_of_adj {u v : V} (h : G.Adj u v) : D.sign u v ≠ 0 := by
-  rcases D.sign_eq_one_or_neg_one h with h1 | h1 <;> omega
-
-/-- The orientation sign vanishes iff the pair is not an edge of `G`. -/
-@[simp] theorem sign_eq_zero_iff {u v : V} : D.sign u v = 0 ↔ ¬G.Adj u v :=
-  ⟨fun h0 hadj => D.sign_ne_zero_of_adj hadj h0, fun h => D.zero_of_not_adj h⟩
-
-/-- Every edge of `G` has orientation sign of absolute value `1`. -/
-@[simp] theorem natAbs_sign_of_adj {u v : V} (h : G.Adj u v) :
-    (D.sign u v).natAbs = 1 := by rcases D.sign_eq_one_or_neg_one h with h1 | h1 <;> simp [h1]
-
-/-- Restricting an orientation `D` of `G` to a subgraph `H ≤ G`. -/
-noncomputable def ofLE (h : H ≤ G) : GraphOrientation H where
-  sign u v := by classical exact if H.Adj u v then D.sign u v else 0
-  zero_of_not_adj := fun _ _ hna => by classical simp [hna]
-  skew := fun u v => by
-    classical
-    by_cases huv : H.Adj u v
-    · simpa [huv, huv.symm] using D.skew u v
-    · simp [huv, mt SimpleGraph.Adj.symm huv]
-  sq_eq_one := fun _ _ huv => by classical simp [huv, D.sq_eq_one (h huv)]
-
-/-- Defining equation for `GraphOrientation.ofLE`. -/
-@[simp] theorem ofLE_sign (h : H ≤ G) (u v : V) [Decidable (H.Adj u v)] :
-    (D.ofLE h).sign u v = if H.Adj u v then D.sign u v else 0 := by
-  rw [ofLE]
-  by_cases huv : H.Adj u v <;> simp only [huv, ↓reduceIte]
-
-/-- Gauge switching (vertex-cut reversal): reverse all edges crossing `(S, Sᶜ)`. -/
-noncomputable def flipVertices (S : Set V) : GraphOrientation G where
-  sign u v := by
-    classical exact (if u ∈ S then (-1 : ℤ) else 1) * (if v ∈ S then (-1 : ℤ) else 1) * D.sign u v
-  zero_of_not_adj := fun _ _ hna => by classical simp [D.zero_of_not_adj hna]
-  skew := fun u v => by
-    classical
-    rw [D.skew]
-    ring
-  sq_eq_one := fun u v huv => by
-    classical by_cases hu : u ∈ S <;> by_cases hv : v ∈ S <;> simp [hu, hv, D.sq_eq_one huv]
-
-/-- Defining equation for `GraphOrientation.flipVertices`. -/
-@[simp] theorem flipVertices_sign (S : Set V) [DecidablePred (· ∈ S)] (u v : V) :
-    (D.flipVertices S).sign u v =
-      (if u ∈ S then (-1 : ℤ) else 1) * (if v ∈ S then (-1 : ℤ) else 1) * D.sign u v := by
-  rw [flipVertices]
-  by_cases hu : u ∈ S <;> by_cases hv : v ∈ S <;> simp only [hu, hv, ↓reduceIte]
-
-/-- Vertex-cut switching at `S` is an involution. -/
-@[simp] theorem flipVertices_flipVertices (S : Set V) :
-    (D.flipVertices S).flipVertices S = D := GraphOrientation.ext (funext fun u => funext fun v =>
-  by classical by_cases hu : u ∈ S <;> by_cases hv : v ∈ S <;> simp [hu, hv])
-
-/-- Vertex-cut switching at the empty set leaves `D` unchanged. -/
-@[simp] theorem flipVertices_empty : D.flipVertices ∅ = D :=
-  GraphOrientation.ext (funext fun _ => funext fun _ => by classical simp)
-
-end GraphOrientation
-
-attribute [scoped grind =] GraphOrientation.sign_self GraphOrientation.sign_eq_zero_iff
-  GraphOrientation.natAbs_sign_of_adj GraphOrientation.ofLE_sign GraphOrientation.flipVertices_sign
-  GraphOrientation.flipVertices_flipVertices GraphOrientation.flipVertices_empty
+/-! ### Section 1: Skew adjacency matrices and gauge switching -/
 
 /-- Weighted skew-symmetric adjacency matrix of `(G, D)` with symmetric edge weights `w`. -/
 def weightedSkewMatrix {R : Type*} [Ring R] (D : GraphOrientation G) (w : Sym2 V → R)
@@ -1060,7 +975,7 @@ theorem abs_pfaffian_weightedSkewMatrix_eq_sum [LinearOrder R] [IsOrderedRing R]
 /-! ### Section 5: Bipartite Pólya matrices and the `K_{3,3}` non-Pfaffian obstruction -/
 
 /-- **Skew-block determinant identity**: `det [[0, B], [-Bᵀ, 0]] = (det B)²`. -/
-theorem det_fromBlocks_skew {α : Type*} [Fintype α] [DecidableEq α] (B : Matrix α α R) :
+private theorem det_fromBlocks_skew {α : Type*} [Fintype α] [DecidableEq α] (B : Matrix α α R) :
     (Matrix.fromBlocks (0 : Matrix α α R) B (-Bᵀ) 0).det = B.det ^ 2 := by
   let J : Matrix (α ⊕ α) (α ⊕ α) R := Matrix.fromBlocks 0 1 (-1) 0
   have hJ : J.det = 1 := by
@@ -1158,15 +1073,16 @@ theorem polya_matrix_iff_isPfaffian {A : Matrix (Fin n) (Fin n) ℕ} (hA : ∀ i
   · have hpm (i j) (h : A i j ≠ 0) : B i j * B i j = 1 := by
       rcases Int.natAbs_eq_iff.mp ((hBabs i j).trans (le_antisymm (hA i j) (Nat.pos_of_ne_zero h)))
         with hB | hB <;> simp [hB]
-    let D : GraphOrientation (bipartiteGraph A) :=
-      { sign := fun u v => match u, v with
-          | Sum.inl i, Sum.inr j => B i j | Sum.inr j, Sum.inl i => -B i j | _, _ => 0
-        zero_of_not_adj := by
-          rintro (i | j) (i' | j') h <;> first | rfl | simpa [← Int.natAbs_eq_zero, hBabs] using h
-        skew := by rintro (i | j) (i' | j') <;> simp
-        sq_eq_one := by rintro (i | j) (i' | j') h <;> simp_all }
+    let D : GraphOrientation (bipartiteGraph A) := GraphOrientation.ofSign
+      (fun u v => match u, v with
+        | Sum.inl i, Sum.inr j => B i j | Sum.inr j, Sum.inl i => -B i j | _, _ => 0)
+      (by rintro (i | j) (i' | j') h <;> first | rfl | simpa [← Int.natAbs_eq_zero, hBabs] using h)
+      (by rintro (i | j) (i' | j') <;> simp)
+      (by rintro (i | j) (i' | j') h <;> simp_all)
     exact ⟨D, (isPfaffianOrientation_iff_det_eq_sq D e).mpr (by
-      rw [card_perfectMatchings_bipartiteGraph hA, hblocks D]
+      rw [card_perfectMatchings_bipartiteGraph hA, hblocks D,
+        show (Matrix.of fun i j => D.sign (Sum.inl i) (Sum.inr j)) = B from
+          Matrix.ext fun _ _ => by simp [D, GraphOrientation.ofSign_sign]]
       exact congrArg (· ^ 2) hBdet)⟩
   · let B : Matrix (Fin n) (Fin n) ℤ := Matrix.of fun i j => D.sign (Sum.inl i) (Sum.inr j)
     have hBabs (i j) : (B i j).natAbs = A i j := by
@@ -1217,17 +1133,17 @@ theorem not_isPfaffian_K33 : ¬IsPfaffian (completeBipartiteGraph (Fin 3) (Fin 3
 
 /-- Boundary witness: `K_4` admits a Pfaffian orientation with `pfaffian = 3 = #PM(K_4)`. -/
 private example : IsPfaffian (⊤ : SimpleGraph (Fin 4)) := by
-  let D : GraphOrientation (⊤ : SimpleGraph (Fin 4)) :=
-    { sign := fun i j => if i = j then 0
-        else if (i = 0 ∧ j = 2) ∨ (i = 2 ∧ j = 0) then (if i < j then -1 else 1)
-        else if i < j then 1 else -1
-      zero_of_not_adj := fun {u v} h => by simp [show u = v by simpa using h]
-      skew := fun u v => by fin_cases u <;> fin_cases v <;> decide
-      sq_eq_one := fun {u v} h => by fin_cases u <;> fin_cases v <;> simp_all }
+  let D : GraphOrientation (⊤ : SimpleGraph (Fin 4)) := GraphOrientation.ofSign
+    (fun i j => if i = j then 0
+      else if (i = 0 ∧ j = 2) ∨ (i = 2 ∧ j = 0) then (if i < j then -1 else 1)
+      else if i < j then 1 else -1)
+    (fun {u v} h => by simp [show u = v by simpa using h])
+    (fun u v => by fin_cases u <;> fin_cases v <;> decide)
+    (fun {u v} h => by fin_cases u <;> fin_cases v <;> simp_all)
   refine ⟨D, (isPfaffianOrientation_iff_natAbs_pfaffian_eq_card D (m := 2) (Equiv.refl _)).mpr ?_⟩
   rw [show (pfaffian (m := 2) (skewAdjMatrix D (Equiv.refl (Fin 4)))).natAbs = 3 from by
       rw [pfaffian, show List.finRange 4 = [(0 : Fin 4), 1, 2, 3] by decide]
-      simp [D, wick_cons_eq_sum, Fin.sum_univ_three],
+      simp [D, GraphOrientation.ofSign_sign, wick_cons_eq_sum, Fin.sum_univ_three],
     Nat.card_congr (isPerfectMatchingEquivInvolution _), Nat.card_eq_fintype_card]
   decide
 
