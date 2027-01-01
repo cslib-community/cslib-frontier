@@ -1535,12 +1535,7 @@ theorem bendSubdivisionLiftedFan_disjoint {D : PeriodicDrawing G} (hD : D.IsPlan
   have hG' := D.bendSubdivisionGraph_wellFormed hG
   have hab : a ≠ b := fun h => hne (D.liftPoint_bendSubdivision_injOn hD
     (i.vertex_mem hG') (j.vertex_mem hG') h)
-  have hseg : Disjoint (segment a a) (segment b b) := by
-    simp only [segment, segment_same, Set.disjoint_singleton]
-    exact realPoint_injective.ne hab
-  have hsep : (m * k : ℕ) ≤ dist (realPoint ((m * k) • a)) (realPoint ((m * k) • b)) :=
-    dist_dilated_segments_ge (Or.inl rfl) (Or.inl rfl) hseg
-      (left_mem_segment ℝ _ _) (left_mem_segment ℝ _ _)
+  have hsep := dist_dilated_points_ge hab (m * k)
   refine Set.disjoint_left.mpr fun p hi hj => ?_
   have hx := bendSubdivisionLiftedFan_near D hG hd k m hi
   have hy := bendSubdivisionLiftedFan_near D hG hd k m hj
