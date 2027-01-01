@@ -88,6 +88,7 @@ No primary-source internal theorem/section locators or `register_result` entries
 * `Cslib.Crypto.RLWE.InspiRING.KeyBundle`, `Cslib.Crypto.RLWE.InspiRING.IsKeyBundle`: two-key
   InspiRING automorphism key bundle `(ksk5, kskNeg)` and its integer-error invariant.
 * `Cslib.Crypto.RLWE.InspiRING.fiveChainHorner`,
+  `Cslib.Crypto.RLWE.InspiRING.fiveChainHornerImpl`,
   `Cslib.Crypto.RLWE.InspiRING.fiveChainHornerNoise`,
   `Cslib.Crypto.RLWE.InspiRING.fiveChainSteps`,
   `Cslib.Crypto.RLWE.InspiRING.fiveChainStepsImpl`, `Cslib.Crypto.RLWE.InspiRING.fiveChainNoise`,
@@ -107,10 +108,13 @@ No primary-source internal theorem/section locators or `register_result` entries
   integer packing noise polynomial and closed-form `Θ(d^3)` `ℓ_∞` bound for unfused
   `preprocessPack`.
 * `Cslib.Crypto.RLWE.InspiRING.preprocessMasks`,
+  `Cslib.Crypto.RLWE.InspiRING.preprocessMasksImpl`,
   `Cslib.Crypto.RLWE.InspiRING.evalPreprocessedMasks`,
+  `Cslib.Crypto.RLWE.InspiRING.evalPreprocessedMasksImpl`,
   `Cslib.Crypto.RLWE.InspiRING.fusedPackNoise`,
   `Cslib.Crypto.RLWE.InspiRING.fusedPackNoiseBound`: `kb`-free mask-only CRS aggregation, fused
-  `(d - 1)`-KSK two-chain evaluation, exact integer noise polynomial, and `Θ(d^2)` `ℓ_∞` bound.
+  `(d - 1)`-KSK two-chain evaluation, their `Vector`-materialized `@[csimp]` compiler
+  implementations, exact integer noise polynomial, and `Θ(d^2)` `ℓ_∞` bound.
 
 ## Main results
 
@@ -120,10 +124,14 @@ No primary-source internal theorem/section locators or `register_result` entries
   `Cslib.Crypto.RLWE.InspiRING.coeffs_zero_negacyclicRev_mul`: `rotMatrix` transpose/row-`0`
   identities and LWE inner-product embedding.
 * `Cslib.Crypto.RLWE.InspiRING.fiveChainSteps_eq_fiveChainStepsImpl`,
+  `Cslib.Crypto.RLWE.InspiRING.fiveChainHorner_eq_fiveChainHornerImpl`,
   `Cslib.Crypto.RLWE.InspiRING.traceChain2KSK_eq_traceChain2KSKImpl`,
   `Cslib.Crypto.RLWE.InspiRING.preprocessPack_eq_preprocessPackImpl`,
-  `Cslib.Crypto.RLWE.InspiRING.pack_eq_packImpl`: unconditional `@[csimp]` compiler-replacement
-  theorems for `fiveChainSteps`, `traceChain2KSK`, `preprocessPack`, and `pack`.
+  `Cslib.Crypto.RLWE.InspiRING.pack_eq_packImpl`,
+  `Cslib.Crypto.RLWE.InspiRING.preprocessMasks_eq_preprocessMasksImpl`,
+  `Cslib.Crypto.RLWE.InspiRING.evalPreprocessedMasks_eq_evalPreprocessedMasksImpl`:
+  unconditional `@[csimp]` compiler-replacement theorems for `fiveChainSteps`, `fiveChainHorner`,
+  `traceChain2KSK`, `preprocessPack`, `pack`, `preprocessMasks`, and `evalPreprocessedMasks`.
 * `Cslib.Crypto.RLWE.InspiRING.fiveChainHorner_phase`,
   `Cslib.Crypto.RLWE.InspiRING.abs_fiveChainHornerNoise_le`,
   `Cslib.Crypto.RLWE.InspiRING.fiveChainSteps_phase`,
@@ -408,6 +416,12 @@ def fiveChainStepsImpl {d q : ℕ} (b ℓ : ℕ) (ksk5 : KeySwitchKey d q ℓ)
       galoisAutomorph 5 odd_five prevErr +
         polyDecomp b ℓ (galoisAutomorph 5 odd_five prevCt.mask) ⬝ᵥ e5
 
+private def fiveChainHornerVec {d q ℓ : ℕ} (b : ℕ)
+    (ksk5 : Vector (CtVec d q) ℓ) (cts : ℕ → CtVec d q) (steps : ℕ) : CtVec d q :=
+  Fin.foldl steps
+    (fun acc i => ctVecAdd (cts (steps - 1 - i.val)) (automorphKeySwitchVec b 5 ksk5 acc))
+    (cts steps)
+
 /-- General Horner `⟨5⟩`-automorphism accumulation chain over a ciphertext sequence `cts`:
 applies `automorphKeySwitch` for `τ_5` sequentially `steps` times to evaluate
 `∑_{e=0}^{steps} τ_{5^e}(cts e)` with only `steps` key-switches. -/
@@ -418,8 +432,50 @@ applies `automorphKeySwitch` for `τ_5` sequentially `steps` times to evaluate
       cts 0 + automorphKeySwitch b ℓ 5 odd_five ksk5
         (fiveChainHorner b ℓ ksk5 (fun k => cts (k + 1)) n)
 
+private theorem vecToCt_fiveChainHornerVec {d q ℓ : ℕ} (b : ℕ) (ksk5 : KeySwitchKey d q ℓ)
+    (cts : ℕ → CtVec d q) (steps : ℕ) :
+    vecToCt (fiveChainHornerVec b (kskToVec ksk5) cts steps) =
+      fiveChainHorner b ℓ ksk5 (fun k => vecToCt (cts k)) steps := by
+  induction steps generalizing cts with
+  | zero => simp only [fiveChainHornerVec, Fin.foldl_zero, fiveChainHorner]
+  | succ n ih =>
+    rw [fiveChainHornerVec, Fin.foldl_succ_last]
+    have hinner :
+        Fin.foldl n
+          (fun acc i => ctVecAdd (cts (n + 1 - 1 - i.castSucc.val))
+            (automorphKeySwitchVec b 5 (kskToVec ksk5) acc))
+          (cts (n + 1)) =
+        fiveChainHornerVec b (kskToVec ksk5) (fun k => cts (k + 1)) n := by
+      unfold fiveChainHornerVec
+      congr 1
+      funext acc i
+      have hidx : n + 1 - 1 - i.val = n - 1 - i.val + 1 := by omega
+      simp only [Fin.val_castSucc, hidx]
+    rw [hinner, vecToCt_ctVecAdd, vecToCt_automorphKeySwitchVec b 5 odd_five,
+      show n + 1 - 1 - (Fin.last n).val = 0 by simp, ih, fiveChainHorner]
+
+/-- Materialized `Vector`-backed compiler implementation of `fiveChainHorner`: tabulates `ksk5`
+once into flat `Vector (ZMod q) d` buffers and iterates the `steps` Horner `τ_5` key-switching
+steps without closure nesting. -/
+def fiveChainHornerImpl {d q : ℕ} (b ℓ : ℕ) (ksk5 : KeySwitchKey d q ℓ)
+    (cts : ℕ → Ciphertext d q) (steps : ℕ) : Ciphertext d q :=
+  if steps = 0 then vecToCt (ctToVec (cts 0))
+  else vecToCt (fiveChainHornerVec b (kskToVec ksk5) (fun k => ctToVec (cts k)) steps)
+
+/-- Compiled code replaces `fiveChainHorner` with `fiveChainHornerImpl`, eliminating exponential
+`Negacyclic` closure blowup across chained `automorphKeySwitch` steps. -/
+@[csimp] theorem fiveChainHorner_eq_fiveChainHornerImpl :
+    @fiveChainHorner = @fiveChainHornerImpl := by
+  funext d q b ℓ ksk5 cts steps
+  unfold fiveChainHornerImpl
+  split_ifs with h0
+  · subst h0
+    rw [fiveChainHorner, vecToCt_ctToVec]
+  · rw [vecToCt_fiveChainHornerVec]
+    simp only [vecToCt_ctToVec]
+
 /-- Exact integer key-switching noise polynomial accumulated by `fiveChainHorner` over `ℤ`. -/
-@[expose] def fiveChainHornerNoise {d q : ℕ} (b ℓ : ℕ) (ksk5 : KeySwitchKey d q ℓ)
+@[expose] noncomputable def fiveChainHornerNoise {d q : ℕ} (b ℓ : ℕ) (ksk5 : KeySwitchKey d q ℓ)
     (e5 : Fin ℓ → Negacyclic ℤ d) (cts : ℕ → Ciphertext d q) : ℕ → Negacyclic ℤ d
   | 0 => 0
   | n + 1 =>
@@ -969,6 +1025,76 @@ strictly independent of any client secret `s` or key bundle `kb`. -/
         (odd_two_mul_two_pow_sub_one m).pow (negacyclicMonomial i.val)) *
       negacyclicRev (a i)
 
+/-- Materialized `Vector`-backed compiler implementation of `preprocessMasks`: shifts each
+negacyclic-reversed mask `a i` by `negacyclicMulMonomialVec` in `O(2 ^ m)` time and accumulates
+the scaled sum into a flat `Vector (ZMod q) (2 ^ m)` buffer. -/
+def preprocessMasksImpl {m q : ℕ} (a : Fin (2 ^ m) → Fin (2 ^ m) → ZMod q)
+    (σ : Fin 2) (e : Fin (2 ^ m / 2)) : Negacyclic (ZMod q) (2 ^ m) :=
+  let d := 2 ^ m
+  let invD : ZMod q := (2 ^ m : ZMod q)⁻¹
+  let k1 := Nat.powMod 5 (d / 2 - e.val) (2 * d)
+  let k2 := (2 * d - 1) ^ σ.val
+  let sumV := Fin.foldl d (fun acc i =>
+    let revA : Vector (ZMod q) d := Vector.ofFn fun j : Fin d =>
+      if h : j.val = 0 then a i j else -a i ⟨d - j.val, by omega⟩
+    let shifted := negacyclicMulMonomialVec (i.val * k2 * k1) revA
+    Vector.ofFn fun j : Fin d => acc[j.val] + shifted[j.val]) (Vector.replicate d 0)
+  vecToPoly (Vector.ofFn fun j : Fin d => invD * sumV[j.val])
+
+/-- Compiled code replaces `preprocessMasks` with `preprocessMasksImpl`, evaluating each
+preprocessed mask polynomial via `negacyclicMulMonomialVec` into a flat `Vector` buffer. -/
+@[csimp] theorem preprocessMasks_eq_preprocessMasksImpl :
+    @preprocessMasks = @preprocessMasksImpl := by
+  funext m q a σ e
+  let d := 2 ^ m
+  let invD : ZMod q := (2 ^ m : ZMod q)⁻¹
+  let k1 := Nat.powMod 5 (d / 2 - e.val) (2 * d)
+  let k2 := (2 * d - 1) ^ σ.val
+  have hrev (i : Fin d) :
+      vecToPoly (Vector.ofFn fun j : Fin d =>
+          if h : j.val = 0 then a i j else -a i ⟨d - j.val, by omega⟩) =
+        negacyclicRev (a i) := by
+    ext j
+    simp only [vecToPoly, Negacyclic.coeffs_ofCoeffs, vecGetFn_apply, Vector.getElem_ofFn,
+      coeffs_negacyclicRev]
+  have hadd (u v : Vector (ZMod q) d) :
+      vecToPoly (Vector.ofFn fun j : Fin d => u[j.val] + v[j.val]) =
+        vecToPoly u + vecToPoly v := by
+    ext j
+    simp only [vecToPoly, Negacyclic.coeffs_ofCoeffs, vecGetFn_apply, Vector.getElem_ofFn,
+      Negacyclic.coeffs_add, Pi.add_apply]
+  have hfold := Cslib.ForMathlib.Fin.map_foldl_add (M := Negacyclic (ZMod q) d)
+    vecToPoly
+    (fun acc (i : Fin d) =>
+      let revA : Vector (ZMod q) d := Vector.ofFn fun j : Fin d =>
+        if h : j.val = 0 then a i j else -a i ⟨d - j.val, by omega⟩
+      let shifted := negacyclicMulMonomialVec (i.val * k2 * k1) revA
+      Vector.ofFn fun j : Fin d => acc[j.val] + shifted[j.val])
+    (fun i =>
+      galoisAutomorph k1 (odd_powMod_five m (d / 2 - e.val))
+        (galoisAutomorph k2 (odd_two_mul_two_pow_sub_one m).pow (negacyclicMonomial i.val)) *
+        negacyclicRev (a i))
+    (fun acc i => by
+      rw [hadd, vecToPoly_negacyclicMulMonomialVec, hrev, galoisAutomorph_monomial,
+        galoisAutomorph_monomial])
+    (Vector.replicate d 0)
+  have hsmul (v : Vector (ZMod q) d) :
+      vecToPoly (Vector.ofFn fun j : Fin d => invD * v[j.val]) = invD • vecToPoly v := by
+    ext j
+    simp only [vecToPoly, Negacyclic.coeffs_ofCoeffs, vecGetFn_apply, Vector.getElem_ofFn,
+      Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul]
+  rw [preprocessMasks, preprocessMasksImpl, hsmul, hfold, vecToPoly_replicate_zero, zero_add]
+
+private def evalPreprocessedMasksVec {m q ℓ : ℕ} (b : ℕ)
+    (ksk5 kskNeg : Vector (CtVec (2 ^ m) q) ℓ)
+    (y : Fin 2 → Fin (2 ^ m / 2) → Negacyclic (ZMod q) (2 ^ m)) : CtVec (2 ^ m) q :=
+  let zeroPoly : Vector (ZMod q) (2 ^ m) := Vector.replicate (2 ^ m) 0
+  let slotVec (σ : Fin 2) (e : ℕ) : CtVec (2 ^ m) q :=
+    (if h : e < 2 ^ m / 2 then polyToVec (y σ ⟨e, h⟩) else zeroPoly, zeroPoly)
+  let c0 := fiveChainHornerVec b ksk5 (slotVec 0) (2 ^ m / 2 - 1)
+  let c1 := fiveChainHornerVec b ksk5 (slotVec 1) (2 ^ m / 2 - 1)
+  ctVecAdd c0 (conjKeySwitchVec b kskNeg c1)
+
 /-- Fused `(2^m - 1)`-KSK two-chain evaluation of `kb`-free preprocessed masks `y`: runs two
 Horner `⟨5⟩`-chains of depth `2^m / 2 - 1` (one per `σ ∈ {0, 1}`) and one final `τ_{2d - 1}`
 key-switch, using `2 * (2^m / 2 - 1) + 1 = 2^m - 1` key-switches in total. -/
@@ -981,9 +1107,37 @@ key-switch, using `2 * (2^m / 2 - 1) + 1 = 2^m - 1` key-switches in total. -/
   let c1 := fiveChainHorner b ℓ kb.ksk5 (slotCt 1) (2 ^ m / 2 - 1)
   c0 + automorphKeySwitch b ℓ (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) kb.kskNeg c1
 
+/-- Materialized `Vector`-backed compiler implementation of `evalPreprocessedMasks`: tabulates
+`kb.ksk5`, `kb.kskNeg`, and each input mask polynomial `y σ e` once into flat
+`Vector (ZMod q) (2 ^ m)` buffers and evaluates both `⟨5⟩`-Horner chains and the final
+`τ_{2d - 1}` key-switch without closure nesting. -/
+def evalPreprocessedMasksImpl {m q ℓ : ℕ} (b : ℕ) (kb : KeyBundle (2 ^ m) q ℓ)
+    (y : Fin 2 → Fin (2 ^ m / 2) → Negacyclic (ZMod q) (2 ^ m)) :
+    Ciphertext (2 ^ m) q :=
+  vecToCt (evalPreprocessedMasksVec b (kskToVec kb.ksk5) (kskToVec kb.kskNeg) y)
+
+/-- Compiled code replaces `evalPreprocessedMasks` with `evalPreprocessedMasksImpl`, sharing the
+tabulated key bundle across both Horner chains and eliminating exponential `Negacyclic` closure
+blowup. -/
+@[csimp] theorem evalPreprocessedMasks_eq_evalPreprocessedMasksImpl :
+    @evalPreprocessedMasks = @evalPreprocessedMasksImpl := by
+  funext m q ℓ b kb y
+  have hslot (σ : Fin 2) (e : ℕ) :
+      vecToCt (if h : e < 2 ^ m / 2 then polyToVec (y σ ⟨e, h⟩) else Vector.replicate (2 ^ m) 0,
+        Vector.replicate (2 ^ m) 0) =
+      ⟨if h : e < 2 ^ m / 2 then y σ ⟨e, h⟩ else 0, 0⟩ := by
+    apply Ciphertext.ext
+    · split_ifs with h
+      · exact vecToPoly_polyToVec (y σ ⟨e, h⟩)
+      · exact vecToPoly_replicate_zero
+    · exact vecToPoly_replicate_zero
+  simp only [evalPreprocessedMasksImpl, evalPreprocessedMasksVec, evalPreprocessedMasks,
+    vecToCt_ctVecAdd, vecToCt_conjKeySwitchVec b (odd_two_mul_two_pow_sub_one m),
+    vecToCt_fiveChainHornerVec, hslot]
+
 /-- Exact integer packing noise polynomial over `Negacyclic ℤ (2^m)` induced by
 `evalPreprocessedMasks b kb y` (independent of online bodies `b_vec`). -/
-@[expose] def fusedPackNoise {m q ℓ : ℕ} (b : ℕ) (kb : KeyBundle (2 ^ m) q ℓ)
+@[expose] noncomputable def fusedPackNoise {m q ℓ : ℕ} (b : ℕ) (kb : KeyBundle (2 ^ m) q ℓ)
     (e5 eNeg : Fin ℓ → Negacyclic ℤ (2 ^ m))
     (y : Fin 2 → Fin (2 ^ m / 2) → Negacyclic (ZMod q) (2 ^ m)) :
     Negacyclic ℤ (2 ^ m) :=
@@ -1146,7 +1300,8 @@ theorem fusedPack_phase_encryptLWEQueries {m q ℓ : ℕ} (hm : 1 ≤ m) (hq_odd
   funext i
   ring
 
-/-- Sharp linear-in-`d` `ℓ_∞` noise bound for fused `(2^m - 1)`-KSK packing:
+/-- Quadratic-in-`d` (`Θ(d^2 ℓ 2^b B_ksk)`, linear in the `2^m - 1` key-switch count times `d`)
+`ℓ_∞` noise bound for fused `(2^m - 1)`-KSK packing:
 `‖fusedPackNoise‖_∞ ≤ (2^m - 1) * ℓ * 2^m * (2^b - 1) * B_ksk` whenever `1 ≤ m` and both KSK
 error vectors are bounded by `B_ksk` (`2^m`-fold sharper than `abs_packNoise_le`). -/
 theorem abs_fusedPackNoise_le {m q ℓ B_ksk : ℕ} (hm : 1 ≤ m) (b : ℕ)

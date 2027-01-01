@@ -9,6 +9,9 @@ module
 
 import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
+meta import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Pack
+meta import CslibFrontier.Foundations.Algebra.Negacyclic
+meta import Mathlib.Data.ZMod.Basic
 
 /-!
 # Concrete Witnesses and Assumption Nonvacuity for InspiRING Ring Packing
@@ -20,26 +23,30 @@ for `CslibFrontier.Crypto.Computational.RLWE.InspiRING` and `InspiRING.Concrete`
    negacyclic reversal inner-product embedding at `d = 4, q = 17` and algebraic phase recovery of
    unfused `preprocessPack` across two distinct online body vectors (algebraic-only check, not a
    multi-query privacy guarantee).
-2. **Concrete multi-premise witnesses at `d = 4, q = 17, b = 2, ℓ = 3`** (`witness_d4_q17` and
-   fused `preprocessMasks` + `evalPreprocessedMasks` witness): verifies `(2^2 : ZMod 17)⁻¹ = 13`,
-   algebraic phase recovery via `pack_phase_encryptLWEQueries` (`432` bound for unfused
-   `preprocessPack`) and `fusedPack_phase_encryptLWEQueries` (`kb`-free `preprocessMasks` with
-   `4`-fold tighter `108` bound), plus a negative mask-reuse check showing `b₁ - b₂ = msg₁ - msg₂`
-   on reused `(s, a)` with zero error.
+2. **Concrete multi-premise witnesses at `d = 4, q = 17, b = 2, ℓ = 3` and compiled `d = 16`
+   runtime `#guard` checks** (`witness_d4_q17` and fused `preprocessMasks` +
+   `evalPreprocessedMasks` witnesses): verifies `(2^2 : ZMod 17)⁻¹ = 13`, algebraic phase recovery
+   via `pack_phase_encryptLWEQueries` (`432` bound for unfused `preprocessPack`) and
+   `fusedPack_phase_encryptLWEQueries` (`kb`-free `preprocessMasks` with `4`-fold tighter `108`
+   bound), a negative mask-reuse check showing `b₁ - b₂ = msg₁ - msg₂` on reused `(s, a)` with zero
+   error, and compiled `d = 16` (`m = 4`) `#guard` checks exercising the `Vector`-backed `@[csimp]`
+   implementations of `fiveChainHorner`, `preprocessMasks`, and `evalPreprocessedMasks`.
 3. **Key-decoupling nonvacuity & finite-control witnesses**
    (`not_automorphCircularSecure_zeroNoise`, `inspiRINGKeyBundleSlack`, schedule-only existential
-   overhead extraction from `clientView_controlWithin_hybrid` across two distinct `kskError` laws
-   and a threshold bound `ε_K`, and zero-noise `ControlProfile` refutations): reuses
-   `advantage_circularZeroNoise_firstKsk5BodyZeroDist` to prove `¬ AutomorphCircularSecure` at
-   `m = 1` (`d = 2`), `Q = 1`, `q = 2`, `b = 1`, `ℓ = 1` with advantage `1 / 2`, and checks the
-   `< 1` slack transition and uniform zero-noise breaks.
+   overhead extraction from `clientView_controlWithin_hybrid` at nontrivial `ℓ = 1, q = 2` across
+   uniform vs `1/4`-point-mass / `3/4`-uniform `kskError` laws inducing distinct
+   `clientViewEnsemble` laws with threshold bound `ε_K < 1`, and zero-noise `ControlProfile`
+   refutations): reuses `advantage_circularZeroNoise_firstKsk5BodyZeroDist` to prove
+   `¬ AutomorphCircularSecure` at `m = 1` (`d = 2`), `Q = 1`, `q = 2`, `b = 1`, `ℓ = 1` with
+   advantage `1 / 2`, and checks the `< 1` slack transition and uniform zero-noise breaks.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.InspiRING
 
-open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.InspiRING Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.InspiRING Probability
+  Turing.MultiTapeTM
 open scoped Matrix NNReal
 
 /-! ### Concrete Multi-Premise Witness at `d = 4, q = 17, b = 2, ℓ = 3` -/
@@ -216,8 +223,22 @@ example :
     (preprocessMasks witnessA)
   have hne : fusedPackNoise 2 (witnessKeyBundle witnessE5 witnessENeg) witnessE5 witnessENeg
       (preprocessMasks witnessA) ≠ 0 := by
-    simp only [fusedPackNoise, preprocessMasks, witnessInv4]
-    decide
+    intro h0
+    have hph_eq :
+        (pack (evalPreprocessedMasks 2 (witnessKeyBundle witnessE5 witnessENeg)
+            (preprocessMasks witnessA))
+          (encryptLWEQueries witnessS witnessA 0 witnessMsg₁).bodies).phase witnessS =
+          Negacyclic.ofCoeffs witnessMsg₁ := by
+      simpa only [encryptLWEQueries, h0, map_zero, add_zero, Pi.zero_apply, zero_add] using hph1
+    have hneq :
+        ((pack (evalPreprocessedMasks 2 (witnessKeyBundle witnessE5 witnessENeg)
+            (preprocessMasks witnessA))
+          (encryptLWEQueries witnessS witnessA 0 witnessMsg₁).bodies).phase witnessS).coeffs 0 ≠
+          witnessMsg₁ 0 := by
+      simp only [evalPreprocessedMasks, preprocessMasks, witnessInv4]
+      decide
+    have hc0 := congrArg (fun p : Negacyclic (ZMod 17) (2 ^ 2) => p.coeffs 0) hph_eq
+    exact hneq (by simpa only [Negacyclic.coeffs_ofCoeffs] using hc0)
   refine ⟨⟨by decide, by decide⟩,
     ⟨by simpa only [encryptLWEQueries, hzero, map_zero, add_zero, Pi.zero_apply, zero_add] using
         hph0,
@@ -227,6 +248,47 @@ example :
         simp only [encryptLWEQueries, Pi.zero_apply, add_zero]
         ring,
       by decide⟩⟩
+
+/-! ### Compiled `d = 16` Runtime `@[csimp]` Verification -/
+
+private def runtimeS16 : Negacyclic (ZMod 17) (2 ^ 4) :=
+  Negacyclic.ofCoeffs fun i => if i.val % 3 = 0 then 1 else if i.val % 3 = 1 then -1 else 0
+
+private def runtimeA16 : Fin (2 ^ 4) → Fin (2 ^ 4) → ZMod 17 :=
+  fun i j => ((3 * i.val + 5 * j.val + 1 : ℕ) : ZMod 17)
+
+private def runtimeMsg16 : Fin (2 ^ 4) → ZMod 17 :=
+  fun i => ((2 * i.val + 3 : ℕ) : ZMod 17)
+
+private def runtimeKB16 : KeyBundle (2 ^ 4) 17 3 where
+  ksk5 := ⟨fun j =>
+    let a := Negacyclic.ofCoeffs fun i : Fin (2 ^ 4) => ((7 * j.val + i.val + 2 : ℕ) : ZMod 17)
+    ⟨a, a * runtimeS16 + (2 ^ (j.val * 2) : ZMod 17) • galoisAutomorph 5 odd_five runtimeS16⟩⟩
+  kskNeg := ⟨fun j =>
+    let a := Negacyclic.ofCoeffs fun i : Fin (2 ^ 4) => ((11 * j.val + 3 * i.val + 1 : ℕ) : ZMod 17)
+    ⟨a, a * runtimeS16 +
+      (2 ^ (j.val * 2) : ZMod 17) •
+        galoisAutomorph (2 * 2 ^ 4 - 1) (odd_two_mul_two_pow_sub_one 4) runtimeS16⟩⟩
+
+private def checkRuntimeFusedPack16 : Bool :=
+  let masks := preprocessMasks runtimeA16
+  let qs := encryptLWEQueries runtimeS16 runtimeA16 0 runtimeMsg16
+  let packed := pack (evalPreprocessedMasks 2 runtimeKB16 masks) qs.bodies
+  decide (packed.phase runtimeS16 = Negacyclic.ofCoeffs runtimeMsg16)
+
+private def checkRuntimeFiveChainHorner16 : Bool :=
+  let ct (k : ℕ) : Ciphertext (2 ^ 4) 17 :=
+    ⟨Negacyclic.ofCoeffs fun i => ((k + i.val + 1 : ℕ) : ZMod 17), 0⟩
+  let res := fiveChainHorner 2 3 runtimeKB16.ksk5 ct 7
+  let expected :=
+    ∑ e : Fin 8, galoisAutomorph (5 ^ e.val) odd_five.pow ((ct e.val).phase runtimeS16)
+  decide (res.phase runtimeS16 = expected)
+
+set_option linter.hashCommand false in
+#guard checkRuntimeFusedPack16
+
+set_option linter.hashCommand false in
+#guard checkRuntimeFiveChainHorner16
 
 /-! ### Nonvacuity of `InspiRING.AutomorphCircularSecure` -/
 
@@ -313,98 +375,202 @@ example :
     ⟨B₂, hB₂, hview zeroKskErr 0 (by decide) hlt⟩,
     ⟨B₃, hB₃, hfix zeroKskErr 0 (by decide) (by decide) (by norm_num)⟩⟩
 
-/-- Schedule-only existential witness for `clientView_controlWithin_hybrid`: extracts a single
-fixed overhead tuple `(kC, sC, cC, dC)` ahead of the distribution and error-bound choices, then
-applies that same tuple to two distinct `kskError` laws (`PMF.pure 0` vs `PMF.pure 1`) and a
-threshold bound `ε_K` with `K = B₀.tapes + kC + 1 > B₀.tapes + kC`, confirming
-`ε_K 0 (prepareControlProfile kC sC cC dC B₀) = 0 < 1` rather than trivializing to `1`. -/
+private noncomputable def unifKskErr : ℕ → PMF (Negacyclic (ZMod 2) (2 ^ 1)) :=
+  fun _ => PMF.uniformOfFintype _
+
+private noncomputable def mixKskErr : ℕ → PMF (Negacyclic (ZMod 2) (2 ^ 1)) :=
+  fun _ => (PMF.uniformOfFintype (Fin 4)).bind fun r =>
+    if r = 0 then PMF.pure 0 else PMF.uniformOfFintype _
+
+private theorem keyBundleLaw_zero_apply
+    (err : PMF (Negacyclic (ZMod 2) (2 ^ 1))) (kb : KeyBundle (2 ^ 1) 2 1) :
+    keyBundleLaw (m := 1) (q := 2) 1 1 err 0 kb =
+      ((4 : ENNReal)⁻¹ * err (kb.ksk5.entries 0).body) *
+        ((4 : ENNReal)⁻¹ * err (kb.kskNeg.entries 0).body) := by
+  have hcard : (Fintype.card (Negacyclic (ZMod 2) 2) : ENNReal) = 4 := by
+    rw [Fintype.card_congr (negacyclicRevEquiv (ZMod 2) 2).symm]
+    norm_num
+  have hksk (ksk : KeySwitchKey (2 ^ 1) 2 1) :
+      kskLaw 1 1 err 0 0 ksk = (4 : ENNReal)⁻¹ * err (ksk.entries 0).body := by
+    rw [kskLaw, PMF.map_apply,
+      tsum_eq_single (fun j : Fin 1 => ((ksk.entries j).mask, (ksk.entries j).body)),
+      ite_eq_left rfl]
+    · simp [PMF.pi_apply, Bind.bind, Pure.pure, PMF.bind_apply, PMF.pure_apply, Prod.mk.injEq,
+        PMF.uniformOfFintype_apply, hcard, ite_and]
+    · intro f hf
+      refine ite_eq_right fun heq => hf (funext fun j => ?_)
+      have hj := congrArg (fun k : KeySwitchKey (2 ^ 1) 2 1 => k.entries j) heq
+      exact Prod.ext (congrArg Ciphertext.mask hj).symm (congrArg Ciphertext.body hj).symm
+  simp only [keyBundleLaw, map_zero, Bind.bind, Pure.pure, PMF.bind_apply, PMF.pure_apply, hksk,
+    mul_ite, mul_one, mul_zero]
+  rw [tsum_eq_single kb.ksk5, tsum_eq_single kb.kskNeg, ite_eq_left rfl]
+  · intro a ha
+    exact ite_eq_right fun h => ha (congrArg KeyBundle.kskNeg h).symm
+  · intro a ha
+    simp [ite_eq_right (fun (h : kb = ⟨a, _⟩) => ha (congrArg KeyBundle.ksk5 h).symm)]
+
+private theorem card_keyBundle_d2_q2_l1 :
+    (Fintype.card (KeyBundle (2 ^ 1) 2 1) : ENNReal) = 256 := by
+  rw [Fintype.card_congr (keyBundleArrayEquiv (2 ^ 1) 2 1)]
+  norm_num
+
+private theorem mixKskErr_apply (κ : ℕ) (x : Negacyclic (ZMod 2) (2 ^ 1)) :
+    mixKskErr κ x = (4 : ENNReal)⁻¹ * PMF.pure 0 x +
+      ((4 : ENNReal)⁻¹ * 4⁻¹ + ((4 : ENNReal)⁻¹ * 4⁻¹ + (4 : ENNReal)⁻¹ * 4⁻¹)) := by
+  have hcard : (Fintype.card (Negacyclic (ZMod 2) 2) : ENNReal) = 4 := by
+    rw [Fintype.card_congr (negacyclicRevEquiv (ZMod 2) 2).symm]
+    norm_num
+  simp only [mixKskErr, pow_one, PMF.bind_apply, tsum_fintype, Fin.sum_univ_four,
+    PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, hcard, ↓reduceIte,
+    show (1 : Fin 4) ≠ 0 by decide, show (2 : Fin 4) ≠ 0 by decide,
+    show (3 : Fin 4) ≠ 0 by decide, add_assoc]
+
+private theorem keyBundleLaw_unifKskErr (κ : ℕ) :
+    keyBundleLaw (m := 1) (q := 2) 1 1 (unifKskErr κ) 0 =
+      PMF.uniformOfFintype (KeyBundle (2 ^ 1) 2 1) := by
+  have hcardP : (Fintype.card (Negacyclic (ZMod 2) 2) : ENNReal) = 4 := by
+    rw [Fintype.card_congr (negacyclicRevEquiv (ZMod 2) 2).symm]
+    norm_num
+  ext kb
+  rw [keyBundleLaw_zero_apply, PMF.uniformOfFintype_apply (α := KeyBundle (2 ^ 1) 2 1),
+    card_keyBundle_d2_q2_l1]
+  simp only [unifKskErr, pow_one, PMF.uniformOfFintype_apply, hcardP]
+  simpa [ENNReal.coe_inv] using
+    congrArg ((↑) : ℝ≥0 → ENNReal) (by norm_num : ((4 : ℝ≥0)⁻¹ * 4⁻¹) * (4⁻¹ * 4⁻¹) = 256⁻¹)
+
+private theorem keyBundleLaw_mixKskErr_close (κ : ℕ) :
+    CloseTo (keyBundleLaw (m := 1) (q := 2) 1 1 (mixKskErr κ) 0)
+      (PMF.uniformOfFintype (KeyBundle (2 ^ 1) 2 1)) ((1 / 2 : ℝ≥0) : ENNReal) := by
+  refine CloseTo.of_one_sub_mul_le fun kb => ?_
+  rw [keyBundleLaw_zero_apply, mixKskErr_apply, mixKskErr_apply, PMF.uniformOfFintype_apply,
+    card_keyBundle_d2_q2_l1]
+  have hnn : (1 - (1 / 2 : ℝ≥0)) * 256⁻¹ ≤
+      (4⁻¹ * (4⁻¹ * 4⁻¹ + (4⁻¹ * 4⁻¹ + 4⁻¹ * 4⁻¹))) *
+        (4⁻¹ * (4⁻¹ * 4⁻¹ + (4⁻¹ * 4⁻¹ + 4⁻¹ * 4⁻¹))) := by
+    rw [← NNReal.coe_le_coe]
+    push_cast [NNReal.coe_sub (by norm_num : (1 / 2 : ℝ≥0) ≤ 1)]
+    norm_num
+  calc (1 - ((1 / 2 : ℝ≥0) : ENNReal)) * (256 : ENNReal)⁻¹
+      ≤ ((4 : ENNReal)⁻¹ * ((4 : ENNReal)⁻¹ * 4⁻¹ + ((4 : ENNReal)⁻¹ * 4⁻¹ + 4⁻¹ * 4⁻¹))) *
+          ((4 : ENNReal)⁻¹ * ((4 : ENNReal)⁻¹ * 4⁻¹ + ((4 : ENNReal)⁻¹ * 4⁻¹ + 4⁻¹ * 4⁻¹))) := by
+        simpa [ENNReal.coe_inv, ENNReal.coe_sub] using ENNReal.coe_le_coe.mpr hnn
+    _ ≤ _ := mul_le_mul' (mul_le_mul_of_nonneg_left le_add_self zero_le)
+      (mul_le_mul_of_nonneg_left le_add_self zero_le)
+
+private theorem advantage_mixKskErr_le (κ : ℕ) (W : Distinguisher) :
+    Game.advantage
+      (distinguishingGame
+        (circularRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
+          zeroSecret mixKskErr zeroQueryErr κ) (W κ))
+      (distinguishingGame
+        (circularHybridEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+          zeroSecret zeroQueryErr κ) (W κ)) ≤ 1 / 2 := by
+  have hclose : CloseTo
+      (distinguishingGame
+        (circularRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 1)
+          zeroSecret mixKskErr zeroQueryErr κ) (W κ))
+      (distinguishingGame
+        (circularHybridEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 1)
+          zeroSecret zeroQueryErr κ) (W κ)) ((1 / 2 : ℝ≥0) : ENNReal) := by
+    simp only [distinguishingGame_eq_bind, circularRealEnsemble, circularHybridEnsemble,
+      realBaseLaw, hybridBaseLaw, ModuleLWE.sampleLaw, zeroSecret, Bind.bind, Pure.pure,
+      PMF.pure_bind, PMF.bind_bind,
+      show Negacyclic.ofCoeffs ((0 : Fin 1 → Fin (2 ^ 1) → ZMod 2) 0) = 0 from rfl]
+    exact (((keyBundleLaw_mixKskErr_close κ).bind_left _).map encodeBase).bind_left _
+  have hadv := Game.advantage_le_of_apply_le ENNReal.coe_ne_top
+    (by simpa only [PMF.toOuterMeasure_apply_singleton] using hclose {true})
+    (by simpa only [PMF.toOuterMeasure_apply_singleton] using hclose.symm {true})
+  rwa [ENNReal.coe_toReal, NNReal.coe_le_coe] at hadv
+
+/-- Schedule-only existential witness for `clientView_controlWithin_hybrid` at nontrivial
+non-subsingleton `KeyBundle` (`m = 1, Q = 1, q = 2, b = 1, ℓ = 1`): extracts a single fixed
+overhead tuple `(kC, sC, cC, dC)` ahead of the distribution and error-bound choices, then applies
+that same tuple to two `kskError` laws (`unifKskErr` vs `1/4`-point-mass / `3/4`-uniform
+`mixKskErr`, `TVD ≤ 1 / 2 < 1`) whose induced `clientViewEnsemble` laws are provably distinct (with
+the mixture distinct from `hybridViewEnsemble`), and confirms
+`ε_K 0 (prepareControlProfile kC sC cC dC B₀) = 1 / 2 < 1`. -/
 example :
     let m : ℕ → ℕ := fun _ => 1
     let Q : ℕ → ℕ := fun _ => 1
     let q : ℕ → ℕ := fun _ => 2
+    let b : ℕ → ℕ := fun _ => 1
+    let ℓ : ℕ → ℕ := fun _ => 1
     let msg : (κ : ℕ) → Fin (Q κ) → ZMod (q κ) := fun _ _ => 0
-    let kskErr₁ : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)) := fun _ => PMF.pure 0
-    let kskErr₂ : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ)) := fun _ => PMF.pure 1
     let B₀ : Probability.ControlTime.ControlProfile :=
       { tapes := 3, states := 5, profile := fun _ => 1 }
-    kskErr₁ 0 ≠ kskErr₂ 0 ∧
+    clientViewEnsemble m Q q b ℓ zeroSecret unifKskErr zeroQueryErr msg 0 ≠
+        clientViewEnsemble m Q q b ℓ zeroSecret mixKskErr zeroQueryErr msg 0 ∧
+      clientViewEnsemble m Q q b ℓ zeroSecret mixKskErr zeroQueryErr msg 0 ≠
+        hybridViewEnsemble m Q q ℓ zeroSecret zeroQueryErr msg 0 ∧
       ∃ kC sC cC dC : ℕ, 1 ≤ cC ∧ 1 ≤ dC ∧
         let K := B₀.tapes + kC + 1
         let ε_K : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 :=
-          fun _ B => if B.tapes < K then 0 else 1
-        ε_K 0 (Probability.ControlTime.prepareControlProfile kC sC cC dC B₀) = 0 ∧
+          fun _ B => if B.tapes < K then (1 / 2 : ℝ≥0) else 1
+        ε_K 0 (Probability.ControlTime.prepareControlProfile kC sC cC dC B₀) < 1 ∧
           Game.IndistinguishableWithin
             (fun W κ => distinguishingGame
-              (clientViewEnsemble m Q q (fun _ => 1) (fun _ => 0) zeroSecret kskErr₁ zeroQueryErr
-                msg κ) (W κ))
+              (clientViewEnsemble m Q q b ℓ zeroSecret unifKskErr zeroQueryErr msg κ) (W κ))
             (fun W κ => distinguishingGame
-              (hybridViewEnsemble m Q q (fun _ => 0) zeroSecret zeroQueryErr msg κ) (W κ))
+              (hybridViewEnsemble m Q q ℓ zeroSecret zeroQueryErr msg κ) (W κ))
             WithinDistinguisherControl
             (fun κ B => ε_K κ (Probability.ControlTime.prepareControlProfile kC sC cC dC B)) ∧
           Game.IndistinguishableWithin
             (fun W κ => distinguishingGame
-              (clientViewEnsemble m Q q (fun _ => 1) (fun _ => 0) zeroSecret kskErr₂ zeroQueryErr
-                msg κ) (W κ))
+              (clientViewEnsemble m Q q b ℓ zeroSecret mixKskErr zeroQueryErr msg κ) (W κ))
             (fun W κ => distinguishingGame
-              (hybridViewEnsemble m Q q (fun _ => 0) zeroSecret zeroQueryErr msg κ) (W κ))
+              (hybridViewEnsemble m Q q ℓ zeroSecret zeroQueryErr msg κ) (W κ))
             WithinDistinguisherControl
             (fun κ B => ε_K κ (Probability.ControlTime.prepareControlProfile kC sC cC dC B)) := by
-  intro m Q q msg kskErr₁ kskErr₂ B₀
-  have hne : kskErr₁ 0 ≠ kskErr₂ 0 := by
-    intro h
-    have h0 := congrArg (fun p : PMF (Negacyclic (ZMod (q 0)) (2 ^ m 0)) => p 0) h
-    have hne0 : (0 : Negacyclic (ZMod (q 0)) (2 ^ m 0)) ≠ 1 := by
-      intro heq
-      have hc := congrArg (fun p : Negacyclic (ZMod (q 0)) (2 ^ m 0) => p.coeffs 0) heq
-      revert hc
-      decide
-    dsimp only [kskErr₁, kskErr₂] at h0
-    rw [PMF.pure_apply, PMF.pure_apply, ite_eq_left rfl, ite_eq_right hne0] at h0
-    exact one_ne_zero h0
-  have hd : ComputableInPolyTime (fun κ => 2 ^ m κ) encUnary encUnary :=
-    ComputableInPolyTime.const 2
-  have hQ : ComputableInPolyTime Q encUnary encUnary := ComputableInPolyTime.const 1
-  have hq : ComputableInPolyTime q encUnary encNat := ComputableInPolyTime.const 2
-  have hmsg : ComputableInPolyTime (fun κ => msgCoeffs (msg κ)) encUnary (encList encNat) :=
-    ComputableInPolyTime.const [0]
+  intro m Q q b ℓ msg B₀
+  have hbase_unif (κ : ℕ) :
+      realBaseLaw (m := 1) (Q := 1) (q := 2) 1 1 (zeroSecret κ) (unifKskErr κ) (zeroQueryErr κ) =
+        hybridBaseLaw (m := 1) (Q := 1) (q := 2) 1 (zeroSecret κ) (zeroQueryErr κ) := by
+    simp only [realBaseLaw, hybridBaseLaw, ModuleLWE.sampleLaw, zeroSecret, Bind.bind, Pure.pure,
+      PMF.pure_bind, show Negacyclic.ofCoeffs ((0 : Fin 1 → Fin (2 ^ 1) → ZMod 2) 0) = 0 from rfl,
+      keyBundleLaw_unifKskErr κ, PMF.bind_bind]
+  have hviews_ne :
+      clientViewEnsemble m Q q b ℓ zeroSecret unifKskErr zeroQueryErr msg 0 ≠
+        clientViewEnsemble m Q q b ℓ zeroSecret mixKskErr zeroQueryErr msg 0 := by
+    let kb0 : KeyBundle (2 ^ 1) 2 1 := ⟨⟨fun _ => ⟨0, 0⟩⟩, ⟨fun _ => ⟨0, 0⟩⟩⟩
+    intro heq
+    have hmap := congrArg (fun p : PMF (List Bool) =>
+      (p.map fun w => ((Decoder.pair Decoder.bits Decoder.bits).decode w).1)
+        (encodeKeyBundle kb0)) heq
+    simp only [clientViewEnsemble, encodeClientView, Decoder.decode_enc, clientViewLaw,
+      zeroSecret, m, Q, q, b, ℓ, Bind.bind, Pure.pure, PMF.pure_bind, PMF.map_bind, PMF.pure_map,
+      PMF.bind_const, show Negacyclic.ofCoeffs ((0 : Fin 1 → Fin (2 ^ 1) → ZMod 2) 0) = 0 from rfl,
+      PMF.bind_apply, PMF.pure_apply, mul_ite, mul_one, mul_zero] at hmap
+    have hzero_kb (err : PMF (Negacyclic (ZMod 2) (2 ^ 1))) (a : KeyBundle (2 ^ 1) 2 1)
+        (ha : a ≠ kb0) :
+        (if encodeKeyBundle kb0 = encodeKeyBundle a then keyBundleLaw 1 1 err 0 a else 0) = 0 :=
+      ite_eq_right fun h => ha (encodeKeyBundle_injective h).symm
+    rw [tsum_eq_single kb0 (hzero_kb _), tsum_eq_single kb0 (hzero_kb _), ite_eq_left rfl,
+      ite_eq_left rfl, keyBundleLaw_unifKskErr 0, PMF.uniformOfFintype_apply,
+      card_keyBundle_d2_q2_l1, keyBundleLaw_zero_apply, mixKskErr_apply] at hmap
+    simp only [kb0, PMF.pure_apply_self, mul_one] at hmap
+    exact (by norm_num : (256 : ℝ≥0)⁻¹ ≠
+      (4⁻¹ * (4⁻¹ + (4⁻¹ * 4⁻¹ + (4⁻¹ * 4⁻¹ + 4⁻¹ * 4⁻¹)))) *
+      (4⁻¹ * (4⁻¹ + (4⁻¹ * 4⁻¹ + (4⁻¹ * 4⁻¹ + 4⁻¹ * 4⁻¹)))))
+      (ENNReal.coe_inj.mp (by simpa [ENNReal.coe_inv] using hmap))
   obtain ⟨kC, sC, cC, dC, hcC, hdC, hlift⟩ :=
-    clientView_controlWithin_hybrid (m := m) (Q := Q) (q := q) (msg := msg) hd hQ hq hmsg
-  let K := B₀.tapes + kC + 1
+    clientView_controlWithin_hybrid (m := m) (Q := Q) (q := q) (msg := msg)
+      (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 2) (ComputableInPolyTime.const [0])
   let ε_K : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 :=
-    fun _ B => if B.tapes < K then 0 else 1
-  have hzero (err : (κ : ℕ) → PMF (Negacyclic (ZMod (q κ)) (2 ^ m κ))) :
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame
-          (circularRealEnsemble m Q q (fun _ => 1) (fun _ => 0) zeroSecret err zeroQueryErr κ)
-          (W κ))
-        (fun W κ => distinguishingGame
-          (circularHybridEnsemble m Q q (fun _ => 0) zeroSecret zeroQueryErr κ) (W κ))
-        WithinDistinguisherControl ε_K := by
-    intro κ B W _
-    have hkb_sub : Subsingleton (KeyBundle (2 ^ m κ) (q κ) 0) :=
-      ⟨fun x y => (keyBundleArrayEquiv _ _ _).injective (Subsingleton.elim _ _)⟩
-    let kb0 : KeyBundle (2 ^ m κ) (q κ) 0 := ⟨⟨Fin.elim0⟩, ⟨Fin.elim0⟩⟩
-    have hpmf (p : PMF (KeyBundle (2 ^ m κ) (q κ) 0)) : p = PMF.pure kb0 := by
-      ext x
-      have hx : x = kb0 := Subsingleton.elim x kb0
-      subst hx
-      have hsum : ∑ y : KeyBundle (2 ^ m κ) (q κ) 0, p y = 1 := by
-        simpa only [tsum_fintype] using p.tsum_coe
-      have hsingle : ∑ y : KeyBundle (2 ^ m κ) (q κ) 0, p y = p kb0 :=
-        Finset.sum_eq_single kb0 (fun y _ hy => absurd (Subsingleton.elim y kb0) hy)
-          (fun hmem => absurd (Finset.mem_univ kb0) hmem)
-      rw [← hsingle, hsum, PMF.pure_apply_self]
-    have heq : circularRealEnsemble m Q q (fun _ => 1) (fun _ => 0) zeroSecret err zeroQueryErr κ =
-        circularHybridEnsemble m Q q (fun _ => 0) zeroSecret zeroQueryErr κ := by
-      simp only [circularRealEnsemble, circularHybridEnsemble, realBaseLaw, hybridBaseLaw,
-        ModuleLWE.sampleLaw, hpmf, Bind.bind, Pure.pure, PMF.pure_bind, PMF.bind_bind]
-    dsimp only
-    rw [heq, Game.advantage_self]
+    fun _ B => if B.tapes < B₀.tapes + kC + 1 then (1 / 2 : ℝ≥0) else 1
+  refine ⟨hviews_ne, ?_, kC, sC, cC, dC, hcC, hdC, ?_,
+    hlift (εCirc := ε_K) fun κ B W _ => ?_, hlift (εCirc := ε_K) fun κ B W _ => ?_⟩
+  · intro heq
+    apply hviews_ne
+    rw [← circularRealEnsemble_map_extractClientViewWord, circularRealEnsemble, hbase_unif 0,
+      ← circularHybridEnsemble, circularHybridEnsemble_map_extractClientViewWord, heq]
+  · simp only [Probability.ControlTime.prepareControlProfile]
+    norm_num
+  · simp only [circularRealEnsemble, circularHybridEnsemble, b, ℓ, hbase_unif κ,
+      Game.advantage_self]
     exact bot_le
-  have hlt : (Probability.ControlTime.prepareControlProfile kC sC cC dC B₀).tapes < K := by
-    simp only [Probability.ControlTime.prepareControlProfile, K]
-    omega
-  refine ⟨hne, kC, sC, cC, dC, hcC, hdC, ite_eq_left hlt,
-    hlift (hzero kskErr₁), hlift (hzero kskErr₂)⟩
+  · refine (advantage_mixKskErr_le κ W).trans ?_
+    dsimp only [ε_K]
+    split_ifs <;> norm_num
 
 end CslibFrontierTests.Crypto.InspiRING
