@@ -30,7 +30,8 @@ import Mathlib.Tactic.Positivity
 This module provides generic infrastructure shared across salted `AI-ROM` / `BF-ROM` security proofs
 over `(Salt x K x X -> R)` random oracles:
 
-* `cylinderAcc` and `uniformOracle` helpers (`cylinderAcc_sample_le`,
+* `prob_bind_le` (monotonicity under a common first stage without `[Finite _]`), `cylinderAcc` and
+  `uniformOracle` helpers (`cylinderAcc_sample_le`,
   `abs_cylinderAcc_sample_sub_le`, `abs_cylinderAcc_sample_sub_tsum_le`, `cylinderAcc_or_le`,
   `uniformOracle_cylinder_toReal`, `sum_uniformOracle_sumElim`,
   `blindMacLoop`, `cylinderAcc_verify_le`, `cylinderAcc_blindMacLoop_le`).
@@ -53,7 +54,27 @@ namespace Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-/-! ### `cylinderAcc` and `uniformOracle` Helpers -/
+/-! ### `ProbComp` Monotonicity, `cylinderAcc`, and `uniformOracle` Helpers -/
+
+/-- Monotonicity of `ProbComp` success probabilities under a common first stage (no `[Finite]`
+assumption needed on `γ`). -/
+public theorem prob_bind_le {γ : Type} (p : ProbComp γ) (f g : γ → ProbComp Bool)
+    (hle : ∀ x, Pr[f x] ≤ Pr[g x]) : Pr[p >>= f] ≤ Pr[p >>= g] := by
+  induction p using OracleComp.induction with
+  | pure x => exact hle x
+  | query_bind m cont ih =>
+    have hunif (next : Fin (m + 1) → ProbComp Bool) :
+        Pr[OracleComp.query m >>= next] =
+          ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1), Pr[next c] := by
+      change Pr[ProbComp.unifFin m >>= next] = _
+      rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
+    have hassoc (h : γ → ProbComp Bool) :
+        PFunctor.FreeM.bind (OracleComp.query m) cont >>= h =
+          OracleComp.query m >>= fun c => cont c >>= h :=
+      bind_assoc (m := ProbComp) _ _ _
+    rw [hassoc f, hassoc g, hunif, hunif]
+    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c) (by positivity)
 
 private theorem sample_query_bind {D R α : Type} (m : ℕ)
     (contP : unifSpec m → ProbComp α) (cont : α → ProbOracleComp (fun _ : D => R) Bool) :

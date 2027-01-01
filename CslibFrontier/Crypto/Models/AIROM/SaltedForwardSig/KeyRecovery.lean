@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Expect
 
 /-!
@@ -81,13 +83,6 @@ public theorem isQueryBounded_fsKeyToForge [Nontrivial M] {L T : ℕ} (ep : Fin 
     · exact .pure _ 1
     · exact (IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0
 
-/-- Monotonicity of success probabilities under a common finite first stage. -/
-public theorem prob_bind_mono {α : Type} [Finite α] (p : ProbComp α) (f g : α → ProbComp Bool)
-    (h : ∀ v, Pr[f v] ≤ Pr[g v]) : Pr[p >>= f] ≤ Pr[p >>= g] := by
-  have := Fintype.ofFinite α
-  rw [ProbComp.probability_bind, ProbComp.probability_bind]
-  exact Finset.sum_le_sum fun v _ => mul_le_mul_of_nonneg_left (h v) ENNReal.toReal_nonneg
-
 private theorem prob_fsKeyCheck_le [DecidableEq K] [DecidableEq M] [Nontrivial M] (a : Salt)
     {L : ℕ} (ep : Fin L → E) (msg : Fin L → M) (H : FSDomain Salt K E M → K)
     (keys : Fin (L + 1) → K) (out : Option (Fin L × K)) :
@@ -120,8 +115,8 @@ private theorem prob_fsKeyExp_le_fsForgeExp [Fintype Salt] [Nonempty Salt] [Fint
   refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
   simp only [fsKeyExp, fsForgeExp, fsKeyToForge, run_bind, run_sample, run_fsChainM, pure_bind,
     bind_assoc, run_pure]
-  exact prob_bind_mono _ _ _ fun a => prob_bind_mono _ _ _ fun sk =>
-    prob_bind_mono _ _ _ fun out => by
+  exact prob_bind_le _ _ _ fun a => prob_bind_le _ _ _ fun sk =>
+    prob_bind_le _ _ _ fun out => by
       simpa only [run_bind] using prob_fsKeyCheck_le a ep msg H (fsKeys H a sk ep) out
 
 section Bounds

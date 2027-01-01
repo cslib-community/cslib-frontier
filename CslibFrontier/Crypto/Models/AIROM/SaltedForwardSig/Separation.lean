@@ -7,7 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.AIROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.AIROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.KeyRecovery
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.NormNum
 

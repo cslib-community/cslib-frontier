@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import Cslib.Crypto.Negligible
-public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.KeyRecovery
+public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Defs
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM
+import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.KeyRecovery
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

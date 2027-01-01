@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Fresh
-public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Slice
-public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Step
 public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM
 public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.KeyRecovery
 public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.AIROM
@@ -30,11 +27,6 @@ Umbrella module re-exporting:
   `H (a, tagSign (e, sk_e, m))`, exact secret-key verification correctness, the honest `L`-epoch
   oracle run, and the past-epoch forgery and key-recovery experiments under state compromise at
   epoch `L`.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Fresh`: fresh-point averages of a uniform
-  random function.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Slice`,
-  `CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Step`: the epoch-slice view and the
-  single-epoch hybrid step.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM`: past-epoch symmetric unforgeability
   in `BF-ROM`, pure `ROM`, and zero-advice `AI-ROM`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.KeyRecovery`: epoch-key forward secrecy
@@ -43,4 +35,6 @@ Umbrella module re-exporting:
   asymptotic `Negligible` corollaries.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Separation`: unsalted preprocessing break,
   concrete salted-vs-unsalted separation witness, and closed non-vacuity examples.
+
+The internal hybrid-step modules (`Fresh`, `Slice`, `Step`) are kept out of the umbrella export.
 -/

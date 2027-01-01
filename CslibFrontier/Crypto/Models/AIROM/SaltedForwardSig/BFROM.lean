@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Step
+public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Step
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 
