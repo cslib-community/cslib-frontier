@@ -320,9 +320,9 @@ theorem bendContractionDrawing_isLocal {D : PeriodicDrawing G} (hD : D.IsDrawing
 
 end
 
-/-- The cubic refinement of [Tromino2025] Theorem 2.2 as formalized in the
-lean-trominoes companion (`polygonal_cubic_refinement` in
-`PeriodicGridDrawingCubicRefinementTheorem.lean` at the revision above).
+/-- The cubic analogue of Lemma 2.2 in [Tromino2025] (arXiv v1), adapted from
+`polygonal_cubic_refinement` in the lean-trominoes companion
+(`PeriodicGridDrawingCubicRefinementTheorem.lean` at the revision above).
 Integer coordinates represent the rational grid with denominator `D.gridSize`. The period and
 all vertex coordinates grow by the same factor, preserving rational placements. The predicate
 `IsPlanar` governs the real polygonal supports, and `IsLocal` includes locality of the edge

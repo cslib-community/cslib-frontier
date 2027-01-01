@@ -26,4 +26,4 @@ register_result "periodic-polygonal-cubic-refinement" where
     in its endpoint cells. The output is planar, local, and orthogonal on the same graph, with \
     period at most 84480·M³. The period and vertex coordinates scale by (16·M+32)(160·M+1600), \
     preserving rational vertex placements. Loops and bends on periodic seams are included. \
-    The bound is the companion's cubic bound. The arXiv v1 paper states a quadratic bound."
+    The bound is the companion's cubic bound. Lemma 2.2 of arXiv v1 states a quadratic bound."
