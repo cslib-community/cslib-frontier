@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Defs
-import CslibFrontier.Crypto.Game.AttackReplay
-import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ChannelConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -38,164 +37,78 @@ namespace Cslib.Crypto.Protocols.UC.ChannelImpossibility
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 
-private def idealSt {In BackQ BackR AdvQ AdvR : Type}
-    (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
-    (S : ExecAdversary 2 In (List Bool) BackQ BackR AdvQ AdvR)
-    (κ : ℕ) (sA : (S κ ∅).State) (sP : F.State) :
-    (execMachine F.toProtocol S κ ∅).State :=
-  (sA, sP)
-
 /-! ### Ideal-world invariants for `fauth` and `fsmt` -/
 
-private theorem ideal_adv_step_inv {In BackQ BackR AdvQ AdvR : Type}
-    (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
-    (step : BackQ → F.State → BackR × F.State)
-    (hstep : ∀ q s, F.onBackdoor q s = pure (step q s))
-    (inv : F.State → Prop) (hinv : ∀ q s, inv s → inv (step q s).2)
-    (S : ExecAdversary 2 In (List Bool) BackQ BackR AdvQ AdvR)
-    (κ : ℕ) (aq : AdvQ) (sA : (S κ ∅).State) (sP : F.State)
-    {r : AdvR} {sA' : (S κ ∅).State} {sP' : F.State}
-    (hr : (r, idealSt F S κ sA' sP') ∈ (Machine.closeEval
-      (((execMachine F.toProtocol S κ ∅).handle (.inr aq)).run (idealSt F S κ sA sP))).support)
-    (hs : inv sP) : inv sP' := by
-  rw [execMachine_handle_inr, Machine.closeEval_map] at hr
-  supp_cases hr with ⟨⟨⟨_, _⟩, sP''⟩, hz, heq⟩
-  cases heq
-  rw [closeEval_runFrom_liftNet] at hz
-  refine ProbOracleComp.runWith_invariant
-    (oracle := fun q t => Machine.closeEval
-      (((corruptRouter (∅ : Finset (Fin 2)) (F.toProtocol κ ∅)).handle (.inr q)).run t))
-    (invariant := inv) (fun q t ht x t' hy => ?_) (((S κ ∅).handle aq).run sA) sP hs _ sP'' hz
-  rcases q with ⟨i, _⟩ | bq
-  · rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i),
-      StateT.run_pure, Machine.closeEval_pure] at hy
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).2 ▸ ht
-  · rw [corruptRouter_handle_inr_inr] at hy
-    let t₀ : F.State := t
-    let t₀' : F.State := t'
-    let x₀ : Option (List Bool) ⊕ BackR := x
-    have hhy : (F.toProtocol κ ∅).handle (Sum.inr bq) = fun s => pure (step bq s) := by
-      funext s
-      let s' : F.State := s
-      change ProbOracleComp.sample (F.onBackdoor bq s') = pure (step bq s')
-      rw [hstep bq s', ProbOracleComp.sample_pure]
-    rw [hhy] at hy
-    dsimp only [Functor.map, StateT.map, StateT.run] at hy
-    have hy' : (x₀, t₀') ∈ (Machine.closeEval (pure (Sum.inr (step bq t₀).1,
-        (step bq t₀).2))).support := by
-      have heq : (pure (step bq t₀) >>= fun __x =>
-          pure (Sum.inr __x.1, __x.2) :
-            ProbOracleComp OracleSpec.empty ((Option (List Bool) ⊕ BackR) × F.State)) =
-          pure (Sum.inr (step bq t₀).1, (step bq t₀).2) :=
-        pure_bind (step bq t₀) _
-      exact heq ▸ hy
-    rw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hy'
-    exact show inv t₀' from (Prod.mk.inj hy').2 ▸ hinv bq t₀ ht
-
-private theorem ideal_party_step {In BackQ BackR AdvQ AdvR α : Type}
-    (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
-    (step : Fin 2 → In → F.State → Option (List Bool) × F.State)
-    (hstep : ∀ i x s, F.onInput i x s = pure (step i x s))
-    (S : ExecAdversary 2 In (List Bool) BackQ BackR AdvQ AdvR)
-    (κ : ℕ) (i : Fin 2) (x : In)
-    (k : Option (List Bool) → ProbOracleComp (execSpec 2 In (List Bool) AdvQ AdvR) α)
-    (sA : (S κ ∅).State) (sP : F.State) :
-    Machine.closeEval ((execMachine F.toProtocol S κ ∅).runFrom
-        (queryParty i x >>= k) (idealSt F S κ sA sP)) =
-      Machine.closeEval ((execMachine F.toProtocol S κ ∅).runFrom
-        (k (step i x sP).1) (idealSt F S κ sA (step i x sP).2)) := by
-  refine Machine.closeEval_runFrom_query_pure _ (Sum.inl (i, x)) (idealSt F S κ sA sP) _ _ k ?_
-  rw [execMachine_handle_inl_of_notMem F.toProtocol S κ ∅ (Finset.notMem_empty i),
-    Machine.closeEval_map]
-  refine (congrArg (PMF.map _) (Machine.closeEval_sample _)).trans ?_
-  dsimp only [IdealFunctionality.toProtocol, StateT.run, idealSt]
-  rw [hstep, ProbComp.eval_pure, PMF.pure_map]
-
-private theorem ideal_runForgeSched_inv {In BackQ BackR S0 S1 Msg : Type}
-    (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
-    (step : BackQ → F.State → BackR × F.State)
-    (hstep : ∀ q s, F.onBackdoor q s = pure (step q s))
-    (inv : F.State → Prop) (hinv : ∀ q s, inv s → inv (step q s).2)
-    (P : PlainChannelProtocol S0 S1 Msg)
-    (S : ExecAdversary 2 In (List Bool) BackQ BackR
-      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
-    (κ : ℕ) (sched : List ChannelRelayDir)
-    (s0 : S0) (sA : (S κ ∅).State) (sP : F.State) (hs : inv sP)
-    {s0' : S0} {sA' : (S κ ∅).State} {sP' : F.State}
-    (hmem : (s0', idealSt F S κ sA' sP') ∈
-      (Machine.closeEval ((execMachine F.toProtocol S κ ∅).runFrom
-        (runForgeSched P κ sched s0) (idealSt F S κ sA sP))).support) : inv sP' := by
-  induction sched generalizing s0 sA sP with
-  | nil =>
-    rw [runForgeSched, Machine.runFrom_pure, Machine.closeEval_pure] at hmem
-    exact (Prod.mk.inj (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hmem)).2).2 ▸ hs
+private theorem runForgeSched_queriesSatisfy {In S0 S1 Msg : Type}
+    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir) (s0 : S0) :
+    ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
+      (runForgeSched (In := In) P κ sched s0) := by
+  induction sched generalizing s0 with
+  | nil => exact OracleComp.QueriesSatisfy.pure _
   | cons dir rest ih =>
     cases dir with
     | toRecv =>
-      rw [runForgeSched, Machine.closeEval_runFrom_sample_bind] at hmem
-      supp_cases hmem with ⟨⟨m?, s0Next⟩, _, hmem⟩
+      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
+        fun ⟨m?, s0'⟩ => ?_
       cases m? with
-      | none => exact ih s0Next sA sP hs hmem
+      | none => exact ih s0'
       | some _ =>
-        dsimp only at hmem
-        rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hmem
-        supp_cases hmem with ⟨⟨_, st1⟩, hst, hmem⟩
-        exact ih s0Next st1.1 st1.2 (ideal_adv_step_inv F step hstep inv hinv S κ _ sA sP hst hs)
-          hmem
+        exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
+          fun _ => ih s0'
     | toSender =>
-      rw [runForgeSched, Machine.runFrom_bind, Machine.runFrom_query,
-        Machine.closeEval_bind] at hmem
-      supp_cases hmem with ⟨⟨r, st1⟩, hst, hmem⟩
-      have h1 := ideal_adv_step_inv F step hstep inv hinv S κ _ sA sP hst hs
+      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
+        fun r => ?_
       rcases r with _ | (_ | m)
-      · exact ih s0 st1.1 st1.2 h1 hmem
-      · exact ih s0 st1.1 st1.2 h1 hmem
-      · rw [Machine.closeEval_runFrom_sample_bind] at hmem
-        supp_cases hmem with ⟨s0Next, _, hmem⟩
-        exact ih s0Next st1.1 st1.2 h1 hmem
+      · exact ih s0
+      · exact ih s0
+      · exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
+          fun s0' => ih s0'
 
-private theorem ideal_runExtractSched_inv {In BackQ BackR S0 S1 Msg : Type}
-    (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
-    (step : BackQ → F.State → BackR × F.State)
-    (hstep : ∀ q s, F.onBackdoor q s = pure (step q s))
-    (inv : F.State → Prop) (hinv : ∀ q s, inv s → inv (step q s).2)
-    (P : PlainChannelProtocol S0 S1 Msg)
-    (S : ExecAdversary 2 In (List Bool) BackQ BackR
-      (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
-    (κ : ℕ) (sched : List ChannelRelayDir)
-    (s1 : S1) (sA : (S κ ∅).State) (sP : F.State) (hs : inv sP)
-    {s1' : S1} {sA' : (S κ ∅).State} {sP' : F.State}
-    (hmem : (s1', idealSt F S κ sA' sP') ∈
-      (Machine.closeEval ((execMachine F.toProtocol S κ ∅).runFrom
-        (runExtractSched P κ sched s1) (idealSt F S κ sA sP))).support) : inv sP' := by
-  induction sched generalizing s1 sA sP with
-  | nil =>
-    rw [runExtractSched, Machine.runFrom_pure, Machine.closeEval_pure] at hmem
-    exact (Prod.mk.inj (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hmem)).2).2 ▸ hs
+private theorem runExtractSched_queriesSatisfy {In S0 S1 Msg : Type}
+    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir) (s1 : S1) :
+    ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
+      (runExtractSched (In := In) P κ sched s1) := by
+  induction sched generalizing s1 with
+  | nil => exact OracleComp.QueriesSatisfy.pure _
   | cons dir rest ih =>
     cases dir with
     | toRecv =>
-      rw [runExtractSched, Machine.runFrom_bind, Machine.runFrom_query,
-        Machine.closeEval_bind] at hmem
-      supp_cases hmem with ⟨⟨r, st1⟩, hst, hmem⟩
-      have h1 := ideal_adv_step_inv F step hstep inv hinv S κ _ sA sP hst hs
+      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
+        fun r => ?_
       rcases r with _ | (_ | m)
-      · exact ih s1 st1.1 st1.2 h1 hmem
-      · exact ih s1 st1.1 st1.2 h1 hmem
-      · rw [Machine.closeEval_runFrom_sample_bind] at hmem
-        supp_cases hmem with ⟨s1Next, _, hmem⟩
-        exact ih s1Next st1.1 st1.2 h1 hmem
+      · exact ih s1
+      · exact ih s1
+      · exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
+          fun s1' => ih s1'
     | toSender =>
-      rw [runExtractSched, Machine.closeEval_runFrom_sample_bind] at hmem
-      supp_cases hmem with ⟨⟨m?, s1Next⟩, _, hmem⟩
+      refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
+        fun ⟨m?, s1'⟩ => ?_
       cases m? with
-      | none => exact ih s1Next sA sP hs hmem
+      | none => exact ih s1'
       | some _ =>
-        dsimp only at hmem
-        rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hmem
-        supp_cases hmem with ⟨⟨_, st1⟩, hst, hmem⟩
-        exact ih s1Next st1.1 st1.2 (ideal_adv_step_inv F step hstep inv hinv S κ _ sA sP hst hs)
-          hmem
+        exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
+          fun _ => ih s1'
+
+private theorem ideal_noParty_inv {In BackQ BackR AdvQ AdvR α : Type}
+    (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
+    (bdStep : BackQ → F.State → BackR × F.State)
+    (hBd : ∀ q s, F.onBackdoor q s = pure (bdStep q s))
+    (inv : F.State → Prop) (hBdInv : ∀ q s, inv s → inv (bdStep q s).2)
+    (S : ExecAdversary 2 In (List Bool) BackQ BackR AdvQ AdvR) (κ : ℕ)
+    (prog : ProbOracleComp (execSpec 2 In (List Bool) AdvQ AdvR) α)
+    (hprog : ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True)) prog)
+    {st₀ st₁ : (execMachine F.toProtocol S κ ∅).State} (hs₀ : inv st₀.2) {a : α}
+    (hx : (a, st₁) ∈ (Machine.closeEval
+      ((execMachine F.toProtocol S κ ∅).runFrom prog st₀)).support) : inv st₁.2 :=
+  execMachine_ideal_invariant_of_mem_support_runFrom F S κ ∅
+    (Sum.elim (fun _ => False) (fun _ => True)) inv
+    (fun _ _ _ h => h.elim)
+    (fun _ _ _ h => (Finset.notMem_empty _ h).elim)
+    (fun q s hs r hr => by
+      change r ∈ ((F.onBackdoor q s).eval).support at hr
+      rw [hBd q s, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
+      exact hr ▸ hBdInv q s hs)
+    prog hprog hs₀ hx
 
 private theorem eval_exec_ideal_forgeEnv_eq_pure_false {In BackQ BackR S0 S1 Msg : Type}
     (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
@@ -213,34 +126,32 @@ private theorem eval_exec_ideal_forgeEnv_eq_pure_false {In BackQ BackR S0 S1 Msg
       (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
     (κ : ℕ) (z : List Bool) :
     (exec F.toProtocol S ∅ (forgeEnv recv P preSched postSched msg) κ z).eval =
-      PMF.pure false :=
-  Game.succProbability_eq_zero_iff.mp <| Game.succProbability_eq_zero_of_support fun b hb => by
-    simp only [exec, Machine.run, Machine.link, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_bind,
-      ProbComp.eval_map] at hb
-    supp_cases hb with ⟨st₀, hst₀, out, hout, rfl⟩
-    have hInv₀ : inv st₀.2 := hInit κ st₀.2 (mem_support_execMachine_init hst₀).2
-    change out ∈ (Machine.closeEval ((execMachine F.toProtocol S κ ∅).runFrom
-      (forgeEnv recv P preSched postSched msg κ z) (idealSt F S κ st₀.1 st₀.2))).support at hout
-    dsimp only [forgeEnv] at hout
-    rw [Machine.closeEval_runFrom_sample_bind] at hout
-    supp_cases hout with ⟨s0, _, hout⟩
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨_, st₁⟩, hpre, hout⟩
-    have hInv₁ := ideal_runForgeSched_inv F bdStep hBd inv hBdInv P S κ (preSched κ)
-      s0 st₀.1 st₀.2 hInv₀ hpre
-    rw [Machine.closeEval_runFrom_sample_bind] at hout
-    supp_cases hout with ⟨⟨_, s0₂⟩, _, hout⟩
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨_, st₂⟩, hpost, hout⟩
-    have hInv₂ := ideal_runForgeSched_inv F bdStep hBd inv hBdInv P S κ (postSched κ)
-      s0₂ st₁.1 st₁.2 hInv₁ hpost
-    dsimp only at hout
-    rw [show st₂ = idealSt F S κ st₂.1 st₂.2 from rfl,
-      ideal_party_step F inStep hIn S κ 1 recv _ st₂.1 st₂.2,
-      Machine.runFrom_pure, Machine.closeEval_pure] at hout
-    have hEq := congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hout)
-    simp [hEq, hRecvNone st₂.2 hInv₂]
+      PMF.pure false := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => ?_
+  refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨out, stLast⟩ hout => ?_
+  have hInv₀ : inv st₀.2 := hInit κ st₀.2 (mem_support_execMachine_init hst₀).2
+  dsimp only [forgeEnv] at hout
+  rw [Machine.closeEval_runFrom_sample_bind] at hout
+  supp_cases hout with ⟨s0, _, hout⟩
+  rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
+  supp_cases hout with ⟨⟨_, st₁⟩, hpre, hout⟩
+  have hInv₁ := ideal_noParty_inv F bdStep hBd inv hBdInv S κ _
+    (runForgeSched_queriesSatisfy P κ (preSched κ) s0) hInv₀ hpre
+  rw [Machine.closeEval_runFrom_sample_bind] at hout
+  supp_cases hout with ⟨⟨_, s0₂⟩, _, hout⟩
+  rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
+  supp_cases hout with ⟨⟨_, st₂⟩, hpost, hout⟩
+  have hInv₂ := ideal_noParty_inv F bdStep hBd inv hBdInv S κ _
+    (runForgeSched_queriesSatisfy P κ (postSched κ) s0₂) hInv₁ hpost
+  dsimp only at hout
+  rw [queryParty, Machine.runFrom_bind, Machine.runFrom_query,
+    execMachine_ideal_handle_inl_of_pure F S κ ∅ (Finset.notMem_empty 1) recv st₂
+      (hIn 1 recv st₂.2)] at hout
+  uc_norm at hout
+  rcases Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hout) with ⟨hEq, _⟩
+  dsimp only at hEq
+  simp [hEq, hRecvNone st₂.2 hInv₂]
 
 private theorem eval_exec_ideal_mitmSubstEnv_eq_pure_false {In BackQ BackR S0 S1 Msg : Type}
     (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
@@ -259,48 +170,37 @@ private theorem eval_exec_ideal_mitmSubstEnv_eq_pure_false {In BackQ BackR S0 S1
       (RoutedNetQ 2 In (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
     (κ : ℕ) (z : List Bool) (hne : m0 κ ≠ m1 κ) :
     (exec F.toProtocol S ∅ (mitmSubstEnv send recv P pre0 post0 pre1 post1 m0 m1) κ z).eval =
-      PMF.pure false :=
-  Game.succProbability_eq_zero_iff.mp <| Game.succProbability_eq_zero_of_support fun b hb => by
-    simp only [exec, Machine.run, Machine.link, Machine.closeProgram_bind,
-      Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_bind,
-      ProbComp.eval_map] at hb
-    supp_cases hb with ⟨st₀, hst₀, out, hout, rfl⟩
-    have hI0 := hInit κ (m0 κ) st₀.2 (mem_support_execMachine_init hst₀).2
-    change out ∈ (Machine.closeEval ((execMachine F.toProtocol S κ ∅).runFrom
-      (mitmSubstEnv send recv P pre0 post0 pre1 post1 m0 m1 κ z)
-      (idealSt F S κ st₀.1 st₀.2))).support at hout
-    dsimp only [mitmSubstEnv] at hout
-    rw [Machine.closeEval_runFrom_sample_bind] at hout
-    supp_cases hout with ⟨s1', _, hout⟩
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨s1₁, st₁⟩, hpre0, hout⟩
-    have hI1 := ideal_runExtractSched_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) P S κ
-      (pre0 κ) s1' st₀.1 st₀.2 hI0 hpre0
-    rw [show st₁ = idealSt F S κ st₁.1 st₁.2 from rfl,
-      ideal_party_step F inStep hIn S κ 0 (send (m0 κ)) _ st₁.1 st₁.2,
-      Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨_, st₂⟩, hpost0, hout⟩
-    have hI3 := ideal_runExtractSched_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) P S κ
-      (post0 κ) s1₁ st₁.1 _ (hSendInv (m0 κ) st₁.2 hI1) hpost0
-    rw [Machine.closeEval_runFrom_sample_bind] at hout
-    supp_cases hout with ⟨_, _, hout⟩
-    rw [Machine.closeEval_runFrom_sample_bind] at hout
-    supp_cases hout with ⟨s0', _, hout⟩
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨_, st₃⟩, hpre1, hout⟩
-    have hI4 := ideal_runForgeSched_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) P S κ
-      (pre1 κ) s0' st₂.1 st₂.2 hI3 hpre1
-    rw [Machine.closeEval_runFrom_sample_bind] at hout
-    supp_cases hout with ⟨⟨_, s0₂⟩, _, hout⟩
-    rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
-    supp_cases hout with ⟨⟨_, st₄⟩, hpost1, hout⟩
-    have hI5 := ideal_runForgeSched_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) P S κ
-      (post1 κ) s0₂ st₃.1 st₃.2 hI4 hpost1
-    rw [show st₄ = idealSt F S κ st₄.1 st₄.2 from rfl,
-      ideal_party_step F inStep hIn S κ 1 recv _ st₄.1 st₄.2,
-      Machine.runFrom_pure, Machine.closeEval_pure] at hout
-    simp [congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hout),
-      hRecvNe (m0 κ) (m1 κ) st₄.2 hne hI5]
+      PMF.pure false := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => ?_
+  refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨out, stLast⟩ hout => ?_
+  have hI0 := hInit κ (m0 κ) st₀.2 (mem_support_execMachine_init hst₀).2
+  dsimp only [mitmSubstEnv] at hout
+  rw [Machine.closeEval_runFrom_sample_bind] at hout
+  supp_cases hout with ⟨s1', _, hout⟩
+  rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
+  supp_cases hout with ⟨⟨s1₁, st₁⟩, hpre0, hout⟩
+  have hI1 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
+    (runExtractSched_queriesSatisfy P κ (pre0 κ) s1') hI0 hpre0
+  rw [queryParty, Machine.runFrom_bind, Machine.runFrom_query,
+    execMachine_ideal_handle_inl_of_pure F S κ ∅ (Finset.notMem_empty 0) (send (m0 κ)) st₁
+      (hIn 0 (send (m0 κ)) st₁.2)] at hout
+  uc_norm at hout
+  supp_cases hout with ⟨⟨_, st₂⟩, hpost0, hout⟩
+  have hI3 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
+    (runExtractSched_queriesSatisfy P κ (post0 κ) s1₁) (hSendInv (m0 κ) st₁.2 hI1) hpost0
+  rcases hout with ⟨_, _, s0', _, ⟨_, st₃⟩, hpre1, ⟨_, s0₂⟩, _, ⟨_, st₄⟩, hpost1,
+    ⟨out1, _⟩, hr, rfl, rfl⟩
+  have hI4 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
+    (runForgeSched_queriesSatisfy P κ (pre1 κ) s0') hI3 hpre1
+  have hI5 := ideal_noParty_inv F bdStep hBd (inv (m0 κ)) (hBdInv (m0 κ)) S κ _
+    (runForgeSched_queriesSatisfy P κ (post1 κ) s0₂) hI4 hpost1
+  rw [execMachine_ideal_handle_inl_of_pure F S κ ∅ (Finset.notMem_empty 1) recv st₄
+      (hIn 1 recv st₄.2)] at hr
+  uc_norm at hr
+  rcases Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hr) with ⟨hr1, _⟩
+  dsimp only at hr1 ⊢
+  simp [hr1, hRecvNe (m0 κ) (m1 κ) st₄.2 hne hI5]
 
 /-- Exact ideal-world distribution: against `fauth dom` at `C = empty`, every simulator `S`
 (even unbounded) makes `forgeEnv` output `false` with probability `1`. -/
@@ -419,67 +319,40 @@ public theorem eval_exec_fsmt_mitmSubstEnv_eq_pure_false {S0 S1 Msg : Type}
 
 /-! ### Ideal-world message-hiding law for `fsmt` -/
 
-private def eraseSmtMsg (s : SmtState) : SmtState :=
-  { s with msg := s.msg.map fun _ => [] }
-
-private theorem fsmt_adv_step_erase {AdvQ AdvR : Type} (dom : ℕ → List Bool → Bool)
-    (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus AdvQ AdvR)
-    (κ : ℕ) (aq : AdvQ) (sA : (S κ ∅).State) (sP : SmtState) :
-    (Machine.closeEval (((execMachine (fsmt dom).toProtocol S κ ∅).handle (.inr aq)).run
-        (idealSt (fsmt dom) S κ sA sP))).map
-        (fun p => (p.1, idealSt (fsmt dom) S κ p.2.1 (eraseSmtMsg p.2.2))) =
-      Machine.closeEval (((execMachine (fsmt dom).toProtocol S κ ∅).handle (.inr aq)).run
-        (idealSt (fsmt dom) S κ sA (eraseSmtMsg sP))) := by
-  rw [execMachine_handle_inr, execMachine_handle_inr, Machine.closeEval_map,
-    Machine.closeEval_map, PMF.map_comp, closeEval_runFrom_liftNet, closeEval_runFrom_liftNet]
-  let oracle := fun q t => Machine.closeEval
-    (((corruptRouter (∅ : Finset (Fin 2)) ((fsmt dom).toProtocol κ ∅)).handle (.inr q)).run t)
-  have hrun := ProbOracleComp.runWith_map_state oracle oracle eraseSmtMsg (fun q t => by
-    dsimp only [oracle]
-    rcases q with ⟨i, _⟩ | bq
-    · rw [corruptRouter_handle_inr_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
-      exact PMF.pure_map _ _
-    · rw [corruptRouter_handle_inr_inr]
-      change (Machine.closeEval (pure (Sum.inr (SmtState.backdoor bq t).1,
-          (SmtState.backdoor bq t).2))).map (fun p => (p.1, eraseSmtMsg p.2)) =
-        Machine.closeEval (pure (Sum.inr (SmtState.backdoor bq (eraseSmtMsg t)).1,
-          (SmtState.backdoor bq (eraseSmtMsg t)).2))
-      cases bq <;> cases h : t.msg <;> cases hl : t.live <;>
-        simp [Machine.closeEval_pure, PMF.pure_map, SmtState.backdoor, eraseSmtMsg, h, hl])
-    (((S κ ∅).handle aq).run sA) sP
-  have h1 := congrArg (PMF.map fun x => (x.1.1, idealSt (fsmt dom) S κ x.1.2 x.2)) hrun
-  simp only [PMF.map_comp] at h1
-  exact h1
-
-private theorem fsmt_extractSched_erase {S0 S1 Msg : Type}
-    (dom : ℕ → List Bool → Bool) (P : PlainChannelProtocol S0 S1 Msg)
-    (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
-      (RoutedNetQ 2 SmtInput (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)))
-    (κ : ℕ) (sched : List ChannelRelayDir) (s1 : S1) (sA : (S κ ∅).State) (sP : SmtState) :
-    (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom
-        (runExtractSched P κ sched s1) (idealSt (fsmt dom) S κ sA sP))).map Prod.fst =
-      (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom
-        (runExtractSched P κ sched s1) (idealSt (fsmt dom) S κ sA (eraseSmtMsg sP)))).map
-        Prod.fst := by
-  induction sched generalizing s1 sA sP with
-  | nil => simp [runExtractSched, Machine.runFrom_pure, Machine.closeEval_pure]
+private theorem simulate_mapChannelQuery_runExtractSched {S0 S1 Msg : Type}
+    (onSend0 : SmtInput → SmtInput) (onRecv1 : Option (List Bool) → Option (List Bool))
+    (P : PlainChannelProtocol S0 S1 Msg) (κ : ℕ) (sched : List ChannelRelayDir) (s1 : S1) :
+    ProbOracleComp.simulate (mapChannelQuery onSend0 onRecv1)
+        (runExtractSched (In := SmtInput) P κ sched s1) =
+      runExtractSched (In := SmtInput) P κ sched s1 := by
+  induction sched generalizing s1 with
+  | nil => rfl
   | cons dir rest ih =>
-    cases dir
-    · simp only [runExtractSched, Machine.runFrom_bind, Machine.runFrom_query,
-        Machine.closeEval_bind, PMF.map_bind]
-      rw [← fsmt_adv_step_erase dom S κ _ sA sP, PMF.bind_map]
-      refine congrArg (PMF.bind _) (funext fun ⟨r, st1⟩ => ?_)
-      rcases r with _ | (_ | m) <;> try exact ih s1 st1.1 st1.2
-      simp only [Function.comp_def, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-      exact congrArg (PMF.bind _) (funext fun s1' => ih s1' st1.1 st1.2)
-    · simp only [runExtractSched, Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m?
-      · exact ih s1' sA sP
-      · simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-          PMF.map_bind]
-        rw [← fsmt_adv_step_erase dom S κ _ sA sP, PMF.bind_map]
-        exact congrArg (PMF.bind _) (funext fun ⟨_, st1⟩ => ih s1' st1.1 st1.2)
+    cases dir with
+    | toRecv =>
+      simp only [runExtractSched, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        mapChannelQuery]
+      refine bind_congr fun r => ?_
+      rcases r with _ | (_ | m)
+      · exact ih s1
+      · exact ih s1
+      · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+        exact bind_congr fun s1' => ih s1'
+    | toSender =>
+      simp only [runExtractSched, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+      refine bind_congr fun ⟨m?, s1'⟩ => ?_
+      cases m? with
+      | none => exact ih s1'
+      | some _ =>
+        simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, mapChannelQuery]
+        exact bind_congr fun _ => ih s1'
+
+private theorem eval_run_map_not {ιE : Type} {E : ιE → Type}
+    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E Bool) :
+    (M.run (Bool.not <$> prog)).eval = (M.run prog).eval.map Bool.not := by
+  simp only [Machine.eval_run_eq_bind_closeEval, Machine.closeEval_runFrom_map, PMF.map_bind,
+    PMF.map_comp]
+  rfl
 
 /-- Exact ideal-world distribution: against `fsmt dom` at `C = empty`, when both `m0 kappa` and
 `m1 kappa` lie in `dom kappa`, every simulator `S` (even unbounded) yields the uniform coin
@@ -492,55 +365,65 @@ public theorem eval_exec_fsmt_extractSmtEnv_eq_uniform {S0 S1 Msg : Type}
     (κ : ℕ) (z : List Bool) (h0 : dom κ (m0 κ) = true) (h1 : dom κ (m1 κ) = true) :
     (exec (fsmt dom).toProtocol S ∅ (extractSmtEnv P preSched postSched m0 m1) κ z).eval =
       (ProbComp.uniform Bool).eval := by
-  simp only [exec, Machine.run, Machine.link, Machine.closeProgram_bind,
-    Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_bind, ProbComp.eval_map]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun st₀ hst₀ => ?_).trans
-    (PMF.bind_const _ _)
-  have hm := (mem_support_execMachine_init hst₀).2
-  simp only [fsmt, IdealFunctionality.toProtocol, ProbComp.eval_pure] at hm
-  have hsec₀ : st₀.2.secParam = κ := by simp [(PMF.mem_support_pure_iff _ _).mp hm]
-  dsimp only [extractSmtEnv]
-  change (Machine.closeEval ((execMachine (fsmt dom).toProtocol S κ ∅).runFrom _
-    (idealSt (fsmt dom) S κ st₀.1 st₀.2))).map Prod.fst = _
-  simp only [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
-  conv_lhs =>
-    enter [2, b, 2, s1']
-    rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
-  rw [PMF.bind_comm]
-  refine (congrArg (PMF.bind _) (funext fun s1' => ?_)).trans (PMF.bind_const _ _)
-  rw [PMF.bind_comm]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨s1₁, st₁⟩ hmem => ?_).trans
-    (PMF.bind_const _ _)
-  have hsec₁ : st₁.2.secParam = κ :=
-    ideal_runExtractSched_inv (fsmt dom) SmtState.backdoor (fun _ _ => rfl)
-      (fun s => s.secParam = κ)
-      (fun q s hs => by cases q <;> cases hl : s.live <;> simp [SmtState.backdoor, hl, hs])
-      P S κ (preSched κ) s1' st₀.1 st₀.2 hsec₀ hmem
-  have herase (b : Bool) :
-      eraseSmtMsg (SmtState.input dom 0 (.send (if b then m0 κ else m1 κ)) st₁.2).2 =
-        eraseSmtMsg (SmtState.input dom 0 (.send (m1 κ)) st₁.2).2 := by
-    cases b <;> cases hm : st₁.2.msg <;> by_cases ha : st₁.2.armed <;>
-      simp [SmtState.input, eraseSmtMsg, hm, ha, hsec₁, h0, h1]
-  conv_lhs =>
-    enter [2, b]
-    rw [show st₁ = idealSt (fsmt dom) S κ st₁.1 st₁.2 from rfl,
-      ideal_party_step (fsmt dom) (SmtState.input dom) (fun _ _ _ => rfl) S κ 0 _ _ st₁.1 st₁.2,
-      Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
-    simp only [Machine.closeEval_runFrom_sample_bind, PMF.map_bind, Machine.runFrom_pure,
-      Machine.closeEval_pure, PMF.pure_map]
-    rw [show (fun x : S1 × (execMachine (fsmt dom).toProtocol S κ ∅).State =>
-        (P.onInput1 κ none x.1).eval.bind fun out => PMF.pure
-          (if b then decide (out.1 = some (m0 κ)) else decide (out.1 ≠ some (m0 κ)))) =
-        (fun s1₂ : S1 => (P.onInput1 κ none s1₂).eval.bind fun out => PMF.pure
-          (if b then decide (out.1 = some (m0 κ)) else decide (out.1 ≠ some (m0 κ)))) ∘ Prod.fst
-      from rfl, ← PMF.bind_map, fsmt_extractSched_erase dom P S κ (postSched κ) s1₁ st₁.1 _,
-      herase b]
-  rw [PMF.bind_comm]
-  refine (congrArg (PMF.bind _) (funext fun s1₂ => ?_)).trans (PMF.bind_const _ _)
-  rw [PMF.bind_comm]
-  refine (congrArg (PMF.bind _) (funext fun out => ?_)).trans (PMF.bind_const _ _)
-  ext b
-  by_cases ho : out.1 = some (m0 κ) <;>
-    cases b <;> simp [ho, ProbComp.eval_uniform, PMF.uniformOfFintype_apply]
+  let swap : List Bool → List Bool := fun w =>
+    if w = m0 κ then m1 κ else if w = m1 κ then m0 κ else w
+  let probe (m : List Bool) : Environment 2 SmtInput (List Bool)
+      (RoutedNetQ 2 SmtInput (PlainChannelNetQ Msg)) (RoutedNetR (List Bool) (Option Msg)) :=
+    fun κ' _ => do
+      let s1' ← ProbOracleComp.sample (P.init1 κ')
+      let s1' ← runExtractSched P κ' (preSched κ') s1'
+      let _ ← queryParty 0 (.send m)
+      let s1' ← runExtractSched P κ' (postSched κ') s1'
+      let (out1', _) ← ProbOracleComp.sample (P.onInput1 κ' none s1')
+      pure (decide (out1' = some (m0 κ)))
+  have hdom (w : List Bool) : dom κ (swap w) = dom κ w := by
+    simp only [swap]
+    split_ifs <;> simp_all
+  have hinv (w : List Bool) (_ : dom κ w = true) : swap (swap w) = w := by
+    simp only [swap]
+    split_ifs <;> simp_all
+  have hif : swap (m0 κ) = m1 κ := by simp [swap]
+  have hswap : mapSmtEnv swap swap (probe (m0 κ)) κ z = probe (m1 κ) κ z := by
+    simp only [mapSmtEnv, probe, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+      simulate_mapChannelQuery_runExtractSched, ProbOracleComp.simulate_query, mapChannelQuery,
+      ↓reduceIte, ProbOracleComp.simulate_pure]
+    rw [hif]
+  have heq : (exec (fsmt dom).toProtocol S ∅ (probe (m1 κ)) κ z).eval =
+      (exec (fsmt dom).toProtocol S ∅ (probe (m0 κ)) κ z).eval := by
+    have h := exec_fsmt_mapSmtEnv_eq dom swap swap S ∅ (Finset.notMem_empty 0)
+      (Finset.notMem_empty 1) (probe (m0 κ)) κ z hdom hinv
+    rw [exec, hswap] at h
+    exact congrArg ProbComp.eval h
+  have hsplit : extractSmtEnv P preSched postSched m0 m1 κ z =
+      ProbOracleComp.sample (ProbComp.uniform Bool) >>= fun b =>
+        if b then probe (m0 κ) κ z else Bool.not <$> probe (m1 κ) κ z :=
+    bind_congr fun
+      | true => rfl
+      | false => by
+        simp only [probe, map_bind, map_pure, decide_not]
+        rfl
+  rw [exec, hsplit, Machine.eval_run_sample_bind]
+  let μ := (exec (fsmt dom).toProtocol S ∅ (probe (m0 κ)) κ z).eval
+  have hbranch : (fun b : Bool => (Machine.run (execMachine (fsmt dom).toProtocol S κ ∅)
+      (if b then probe (m0 κ) κ z else Bool.not <$> probe (m1 κ) κ z)).eval) =
+      fun b => if b then μ else μ.map Bool.not :=
+    funext fun
+      | true => rfl
+      | false => by
+        simp only [Bool.false_eq_true, ↓reduceIte, μ, eval_run_map_not]
+        exact congrArg (PMF.map Bool.not) heq
+  rw [hbranch]
+  ext c
+  have hsum : μ true + μ false = 1 := by simpa [tsum_bool] using μ.tsum_coe
+  have hnot (x : Bool) : (μ.map Bool.not) x = μ (!x) := by
+    rw [PMF.map_apply, tsum_eq_single (!x)]
+    · simp
+    · intro y hy
+      cases x <;> cases y <;> simp_all
+  rw [PMF.bind_apply, tsum_bool]
+  cases c <;> simp only [ProbComp.eval_uniform, PMF.uniformOfFintype_apply, Fintype.card_bool,
+    Nat.cast_ofNat, ↓reduceIte, Bool.false_eq_true, Bool.not_true, Bool.not_false, hnot, ← mul_add]
+  · rw [hsum, mul_one]
+  · rw [add_comm, hsum, mul_one]
 
 end Cslib.Crypto.Protocols.UC.ChannelImpossibility

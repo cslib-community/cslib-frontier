@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Defs
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Ideal
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Channel.Real
 
@@ -326,12 +325,13 @@ public theorem not_plainChannel_fauth_typedPush_negligible
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB : Polynomial ℕ)
     (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (hIn0 : ∀ κ x s, (P.onInput0 κ x s).IsQueryBounded (pStep.eval κ))
+    (hIn0 : ∀ κ s, (P.onInput0 κ (some (msg κ)) s).IsQueryBounded (pStep.eval κ))
     (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
     (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (preSched κ).length + (postSched κ).length + 1 ≤ pB.eval κ)
-    (fuelR fuelI : ℕ → List Bool → ℕ)
-    (hfR : ∀ κ z, ucPullBridgeFuel (pB.eval κ) 1 ≤ fuelR κ z)
+    (fuelR fuelI : ℕ → List Bool → ℕ) {z₀ : List Bool}
+    (hfR : ∀ᶠ κ in Filter.atTop,
+      ucPullBridgeFuel ((preSched κ).length + (postSched κ).length + 1) 1 ≤ fuelR κ z₀)
     {c : ℝ≥0} (hc : 0 < c)
     (hacc : ∀ᶠ κ in Filter.atTop, c ≤ P.acceptProb κ (preSched κ) (postSched κ) (msg κ))
     (S : ExecAdversary 2 AuthInput (List Bool) AuthBackdoor (Option (List Bool))
@@ -353,16 +353,15 @@ public theorem not_plainChannel_fauth_typedPush_negligible
           exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ)) _)
   have hsmall : ∀ᶠ κ in Filter.atTop, ν κ < c := by
     simpa only [pow_zero, one_mul] using (hν 0).eventually_lt_const hc
-  obtain ⟨κ, h1, h2⟩ := (hacc.and hsmall).exists
-  have hle := hbd κ []
+  obtain ⟨κ, h1, h2, hfuel⟩ := (hacc.and (hsmall.and hfR)).exists
+  have hle := hbd κ z₀
   have hid : ucTypedPushGame (fauth dom).toProtocol S fuelI
-      ⟨∅, forgeEnv AuthInput.recv P preSched postSched msg, []⟩ κ = PMF.pure false :=
-    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fauth dom).toProtocol S ∅ _ κ []
-      (eval_exec_fauth_forgeEnv_eq_pure_false dom P preSched postSched msg S κ []) (fuelI κ [])
-  rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, []⟩) P.toAuthProtocol (dummyAdversary 2 _ _) fuelR
-      (isExtQueryBounded_forgeEnv AuthInput.recv P preSched postSched msg κ [])
-      (Machine.isExtQueryBounded_id _)
-      ((ucPullBridgeFuel_mono (hpB κ) le_rfl).trans (hfR κ [])),
+      ⟨∅, forgeEnv AuthInput.recv P preSched postSched msg, z₀⟩ κ = PMF.pure false :=
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fauth dom).toProtocol S ∅ _ κ z₀
+      (eval_exec_fauth_forgeEnv_eq_pure_false dom P preSched postSched msg S κ z₀) (fuelI κ z₀)
+  rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z₀⟩) P.toAuthProtocol (dummyAdversary 2 _ _) fuelR
+      (isExtQueryBounded_forgeEnv AuthInput.recv P preSched postSched msg κ z₀)
+      (Machine.isExtQueryBounded_id _) hfuel,
     hid, Game.advantage_pure_false, ucGame, PlainChannelProtocol.toAuthProtocol,
     eval_exec_real_forgeEnv authInputToOp AuthInput.recv rfl] at hle
   exact not_lt_of_ge (h1.trans hle) h2
@@ -373,12 +372,13 @@ public theorem not_plainChannel_fsmt_typedPush_negligible
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB : Polynomial ℕ)
     (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (hIn0 : ∀ κ x s, (P.onInput0 κ x s).IsQueryBounded (pStep.eval κ))
+    (hIn0 : ∀ κ s, (P.onInput0 κ (some (msg κ)) s).IsQueryBounded (pStep.eval κ))
     (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
     (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (preSched κ).length + (postSched κ).length + 1 ≤ pB.eval κ)
-    (fuelR fuelI : ℕ → List Bool → ℕ)
-    (hfR : ∀ κ z, ucPullBridgeFuel (pB.eval κ) 1 ≤ fuelR κ z)
+    (fuelR fuelI : ℕ → List Bool → ℕ) {z₀ : List Bool}
+    (hfR : ∀ᶠ κ in Filter.atTop,
+      ucPullBridgeFuel ((preSched κ).length + (postSched κ).length + 1) 1 ≤ fuelR κ z₀)
     {c : ℝ≥0} (hc : 0 < c)
     (hacc : ∀ᶠ κ in Filter.atTop, c ≤ P.acceptProb κ (preSched κ) (postSched κ) (msg κ))
     (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
@@ -400,16 +400,15 @@ public theorem not_plainChannel_fsmt_typedPush_negligible
           exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ)) _)
   have hsmall : ∀ᶠ κ in Filter.atTop, ν κ < c := by
     simpa only [pow_zero, one_mul] using (hν 0).eventually_lt_const hc
-  obtain ⟨κ, h1, h2⟩ := (hacc.and hsmall).exists
-  have hle := hbd κ []
+  obtain ⟨κ, h1, h2, hfuel⟩ := (hacc.and (hsmall.and hfR)).exists
+  have hle := hbd κ z₀
   have hid : ucTypedPushGame (fsmt dom).toProtocol S fuelI
-      ⟨∅, forgeEnv SmtInput.recv P preSched postSched msg, []⟩ κ = PMF.pure false :=
-    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fsmt dom).toProtocol S ∅ _ κ []
-      (eval_exec_fsmt_forgeEnv_eq_pure_false dom P preSched postSched msg S κ []) (fuelI κ [])
-  rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, []⟩) P.toSmtProtocol (dummyAdversary 2 _ _) fuelR
-      (isExtQueryBounded_forgeEnv SmtInput.recv P preSched postSched msg κ [])
-      (Machine.isExtQueryBounded_id _)
-      ((ucPullBridgeFuel_mono (hpB κ) le_rfl).trans (hfR κ [])),
+      ⟨∅, forgeEnv SmtInput.recv P preSched postSched msg, z₀⟩ κ = PMF.pure false :=
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false (fsmt dom).toProtocol S ∅ _ κ z₀
+      (eval_exec_fsmt_forgeEnv_eq_pure_false dom P preSched postSched msg S κ z₀) (fuelI κ z₀)
+  rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, z₀⟩) P.toSmtProtocol (dummyAdversary 2 _ _) fuelR
+      (isExtQueryBounded_forgeEnv SmtInput.recv P preSched postSched msg κ z₀)
+      (Machine.isExtQueryBounded_id _) hfuel,
     hid, Game.advantage_pure_false, ucGame, PlainChannelProtocol.toSmtProtocol,
     eval_exec_real_forgeEnv smtInputToOp SmtInput.recv rfl] at hle
   exact not_lt_of_ge (h1.trans hle) h2
@@ -417,6 +416,78 @@ public theorem not_plainChannel_fsmt_typedPush_negligible
 end Lift
 
 /-! ### 3. Closed non-vacuous witnesses -/
+
+private def plainForwardChannelProtocol :
+    PlainChannelProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
+  init0 _ := pure none
+  init1 _ := pure none
+  onInput0 _ x s :=
+    match x with
+    | some m => pure (none, some m)
+    | none => pure (none, s)
+  onInput1 _ x s :=
+    match x with
+    | none => pure (s, none)
+    | some _ => pure (none, s)
+  send0 _ s := pure (s, none)
+  recv0 _ _ s := pure s
+  send1 _ s := pure (none, s)
+  recv1 _ m _ := pure (some m)
+
+private noncomputable def halfChannelProtocol :
+    PlainChannelProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
+  init0 _ := pure none
+  init1 _ := pure none
+  onInput0 _ x s :=
+    match x with
+    | some m => pure (none, some m)
+    | none => pure (none, s)
+  onInput1 _ x s :=
+    match x with
+    | none => pure (s, none)
+    | some _ => pure (none, s)
+  send0 _ s := do
+    let b ← ProbComp.uniform Bool
+    pure (if b then s else none, none)
+  recv0 _ _ s := pure s
+  send1 _ s := pure (none, s)
+  recv1 _ m _ := pure (some m)
+
+private theorem plainForwardChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
+    plainForwardChannelProtocol.acceptProb κ [] [.toRecv] m = 1 := by
+  rw [PlainChannelProtocol.acceptProb, PlainChannelProtocol.acceptGame,
+    PlainChannelProtocol.acceptOutGame]
+  have h : (ProbComp.eval do
+      let s0 ← plainForwardChannelProtocol.init0 κ
+      let s1 ← plainForwardChannelProtocol.init1 κ
+      let (s0, s1) ← runDirectSched plainForwardChannelProtocol κ [] s0 s1
+      let (_, s0) ← plainForwardChannelProtocol.onInput0 κ (some m) s0
+      let (_, s1) ← runDirectSched plainForwardChannelProtocol κ [.toRecv] s0 s1
+      let (out, _) ← plainForwardChannelProtocol.onInput1 κ none s1
+      pure out) = PMF.pure (some m) := by
+    simp [plainForwardChannelProtocol, runDirectSched]
+  rw [h, PMF.pure_map]
+  simp [Game.succProbability]
+
+private theorem halfChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
+    halfChannelProtocol.acceptProb κ [] [.toRecv] m = (1 / 2 : ℝ≥0) := by
+  rw [PlainChannelProtocol.acceptProb, PlainChannelProtocol.acceptGame,
+    PlainChannelProtocol.acceptOutGame]
+  have h : ((ProbComp.eval do
+      let s0 ← halfChannelProtocol.init0 κ
+      let s1 ← halfChannelProtocol.init1 κ
+      let (s0, s1) ← runDirectSched halfChannelProtocol κ [] s0 s1
+      let (_, s0) ← halfChannelProtocol.onInput0 κ (some m) s0
+      let (_, s1) ← runDirectSched halfChannelProtocol κ [.toRecv] s0 s1
+      let (out, _) ← halfChannelProtocol.onInput1 κ none s1
+      pure out).map fun out => decide (out = some m)) = (ProbComp.uniform Bool).eval := by
+    simp only [halfChannelProtocol, runDirectSched, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
+    refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_pure _)
+    cases b <;> simp
+  rw [h]
+  simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
 -- Honest-run completion for `fauth` at `fuelR = 17 = ucPullBridgeFuel 4 1`.
 private example :

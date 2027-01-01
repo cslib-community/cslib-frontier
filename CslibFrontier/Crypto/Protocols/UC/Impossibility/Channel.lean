@@ -56,15 +56,10 @@ confidentiality extraction.
   queries, and `TypedPush` counts only external queries.
 - Simulators receive the static corruption set `C = empty` and are fixed before the environment.
 - `PlainChannelProtocol.toProtocolOf` never overwrites honest party local I/O outputs.
-- Closed non-vacuous `private example` witnesses instantiate `plainForwardChannelProtocol`
-  (`acceptProb = 1`), `halfChannelProtocol` (`0 < acceptProb = 1/2 < 1`, `extractSmtEnv`
+- Closed non-vacuous `private example` witnesses instantiate a forwarding protocol
+  (`acceptProb = 1`), a half-accepting protocol (`0 < acceptProb = 1/2 < 1`, `extractSmtEnv`
   advantage `1/4`), a rejecting protocol (`acceptProb = 0`), and a two-phase random-mask handshake
   protocol (`acceptProb = 1`).
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.ChannelImpossibility.plainForwardChannelProtocol`,
-  `halfChannelProtocol`: concrete witness protocols (`acceptProb = 1` and `1/2`).
 
 ## Main results
 
@@ -80,8 +75,6 @@ confidentiality extraction.
   `not_emulatesDummyWithin_fauth_of_subst`, `not_emulatesDummyWithin_fsmt_of_subst`,
   `not_emulatesDummyWithin_fsmt_of_extract`, `not_realizes_fsmt_of_extract`: concrete and
   asymptotic statistical UC impossibility theorems.
-* `Cslib.Crypto.Protocols.UC.ChannelImpossibility.plainForwardChannelProtocol_acceptProb`,
-  `halfChannelProtocol_acceptProb`, `halfChannelProtocol_recvProb_ne`: exact witness probabilities.
 
 ## References
 
@@ -213,7 +206,7 @@ public theorem not_emulatesDummyWithin_fauth {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
+    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
     (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
     (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
     (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
@@ -234,7 +227,7 @@ public theorem not_realizesWithin_fauth {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB g : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
+    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
     (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
     (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
     (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
@@ -250,7 +243,7 @@ public theorem not_realizes_fauth {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB : Polynomial ℕ)
     (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (hIn0 : ∀ κ x s, (P.onInput0 κ x s).IsQueryBounded (pStep.eval κ))
+    (hIn0 : ∀ κ s, (P.onInput0 κ (some (msg κ)) s).IsQueryBounded (pStep.eval κ))
     (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
     (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (preSched κ).length + (postSched κ).length + 1 ≤ pB.eval κ)
@@ -277,7 +270,7 @@ public theorem not_emulatesDummyWithin_fsmt {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
+    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
     (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
     (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
     (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
@@ -298,7 +291,7 @@ public theorem not_realizesWithin_fsmt {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB g : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
+    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (msg κ')) s).IsQueryBounded (pStep.eval κ'))
     (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
     (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
     (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
@@ -314,7 +307,7 @@ public theorem not_realizes_fsmt {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB : Polynomial ℕ)
     (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (hIn0 : ∀ κ x s, (P.onInput0 κ x s).IsQueryBounded (pStep.eval κ))
+    (hIn0 : ∀ κ s, (P.onInput0 κ (some (msg κ)) s).IsQueryBounded (pStep.eval κ))
     (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
     (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (preSched κ).length + (postSched κ).length + 1 ≤ pB.eval κ)
@@ -342,8 +335,8 @@ public theorem not_emulatesDummyWithin_fauth_of_subst {S0 S1 Msg : Type}
     (p0 p1 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
     (h1 : ∀ κ', (P.init1 κ').IsQueryBounded (p1.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
-    (hIn1 : ∀ κ' x s, (P.onInput1 κ' x s).IsQueryBounded (pStep.eval κ'))
+    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (m1 κ')) s).IsQueryBounded (pStep.eval κ'))
+    (hIn1 : ∀ κ' s, (P.onInput1 κ' none s).IsQueryBounded (pStep.eval κ'))
     (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
     (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
     (hS1 : ∀ κ' s, (P.send1 κ' s).IsQueryBounded (pStep.eval κ'))
@@ -373,8 +366,8 @@ public theorem not_emulatesDummyWithin_fsmt_of_subst {S0 S1 Msg : Type}
     (p0 p1 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
     (h1 : ∀ κ', (P.init1 κ').IsQueryBounded (p1.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
-    (hIn1 : ∀ κ' x s, (P.onInput1 κ' x s).IsQueryBounded (pStep.eval κ'))
+    (hIn0 : ∀ κ' s, (P.onInput0 κ' (some (m1 κ')) s).IsQueryBounded (pStep.eval κ'))
+    (hIn1 : ∀ κ' s, (P.onInput1 κ' none s).IsQueryBounded (pStep.eval κ'))
     (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
     (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
     (hS1 : ∀ κ' s, (P.send1 κ' s).IsQueryBounded (pStep.eval κ'))
@@ -403,7 +396,7 @@ public theorem not_emulatesDummyWithin_fsmt_of_extract {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (m0 m1 : ℕ → List Bool)
     (p1 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (h1 : ∀ κ', (P.init1 κ').IsQueryBounded (p1.eval κ'))
-    (hIn1 : ∀ κ' x s, (P.onInput1 κ' x s).IsQueryBounded (pStep.eval κ'))
+    (hIn1 : ∀ κ' s, (P.onInput1 κ' none s).IsQueryBounded (pStep.eval κ'))
     (hS1 : ∀ κ' s, (P.send1 κ' s).IsQueryBounded (pStep.eval κ'))
     (hR1 : ∀ κ' m s, (P.recv1 κ' m s).IsQueryBounded (pStep.eval κ'))
     (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
@@ -428,7 +421,7 @@ public theorem not_realizes_fsmt_of_extract {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List ChannelRelayDir) (m0 m1 : ℕ → List Bool)
     (p1 pStep pB : Polynomial ℕ)
     (h1 : ∀ κ, (P.init1 κ).IsQueryBounded (p1.eval κ))
-    (hIn1 : ∀ κ x s, (P.onInput1 κ x s).IsQueryBounded (pStep.eval κ))
+    (hIn1 : ∀ κ s, (P.onInput1 κ none s).IsQueryBounded (pStep.eval κ))
     (hS1 : ∀ κ s, (P.send1 κ s).IsQueryBounded (pStep.eval κ))
     (hR1 : ∀ κ m s, (P.recv1 κ m s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (preSched κ).length + (postSched κ).length + 1 ≤ pB.eval κ)
@@ -461,8 +454,7 @@ public theorem not_realizes_fsmt_of_extract {S0 S1 Msg : Type}
 
 /-! ### Concrete witness protocols and closed non-vacuous examples -/
 
-/-- Simple forwarding plain-model channel protocol (`acceptProb = 1` along `([], [.toRecv])`). -/
-@[expose] public def plainForwardChannelProtocol :
+private def plainForwardChannelProtocol :
     PlainChannelProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
   init0 _ := pure none
   init1 _ := pure none
@@ -479,8 +471,7 @@ public theorem not_realizes_fsmt_of_extract {S0 S1 Msg : Type}
   send1 _ s := pure (none, s)
   recv1 _ m _ := pure (some m)
 
-/-- Half-accepting plain-model channel protocol (`acceptProb = 1/2` along `([], [.toRecv])`). -/
-@[expose] public noncomputable def halfChannelProtocol :
+private noncomputable def halfChannelProtocol :
     PlainChannelProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
   init0 _ := pure none
   init1 _ := pure none
@@ -499,8 +490,7 @@ public theorem not_realizes_fsmt_of_extract {S0 S1 Msg : Type}
   send1 _ s := pure (none, s)
   recv1 _ m _ := pure (some m)
 
-/-- Exact delivery probability `1` for `plainForwardChannelProtocol`. -/
-public theorem plainForwardChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
+private theorem plainForwardChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
     plainForwardChannelProtocol.acceptProb κ [] [.toRecv] m = 1 := by
   rw [PlainChannelProtocol.acceptProb, PlainChannelProtocol.acceptGame,
     PlainChannelProtocol.acceptOutGame]
@@ -516,8 +506,7 @@ public theorem plainForwardChannelProtocol_acceptProb (κ : ℕ) (m : List Bool)
   rw [h, PMF.pure_map]
   simpa using Game.succProbability_pure_true
 
-/-- Exact delivery probability `1/2` for `halfChannelProtocol`. -/
-public theorem halfChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
+private theorem halfChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
     halfChannelProtocol.acceptProb κ [] [.toRecv] m = (1 / 2 : ℝ≥0) := by
   rw [PlainChannelProtocol.acceptProb, PlainChannelProtocol.acceptGame,
     PlainChannelProtocol.acceptOutGame]
@@ -537,8 +526,7 @@ public theorem halfChannelProtocol_acceptProb (κ : ℕ) (m : List Bool) :
   simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
     Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
-/-- Off-diagonal output probability `0` for `halfChannelProtocol` on distinct messages. -/
-public theorem halfChannelProtocol_recvProb_ne (κ : ℕ) {m target : List Bool} (hne : m ≠ target) :
+private theorem halfChannelProtocol_recvProb_ne (κ : ℕ) {m target : List Bool} (hne : m ≠ target) :
     halfChannelProtocol.recvProb κ [] [.toRecv] m target = 0 := by
   rw [PlainChannelProtocol.recvProb, PlainChannelProtocol.acceptOutGame]
   have h : (ProbComp.eval do
@@ -608,9 +596,9 @@ private example :
       (fun _ => by
         rw [Polynomial.eval_zero]
         exact OracleComp.IsCostBounded.pure _ 0)
-      (fun _ x s => by
+      (fun _ _ => by
         rw [Polynomial.eval_zero]
-        cases x <;> exact OracleComp.IsCostBounded.pure _ 0)
+        exact OracleComp.IsCostBounded.pure _ 0)
       (fun _ _ => by
         rw [Polynomial.eval_zero]
         exact OracleComp.IsCostBounded.pure _ 0)
@@ -624,9 +612,9 @@ private example :
       (fun _ => by
         rw [Polynomial.eval_zero]
         exact OracleComp.IsCostBounded.pure _ 0)
-      (fun _ x s => by
+      (fun _ _ => by
         rw [Polynomial.eval_zero]
-        cases x <;> exact OracleComp.IsCostBounded.pure _ 0)
+        exact OracleComp.IsCostBounded.pure _ 0)
       (fun _ _ => by
         rw [Polynomial.eval_zero]
         exact OracleComp.IsCostBounded.pure _ 0)
@@ -660,9 +648,9 @@ private example (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
       (fun _ => by
         rw [Polynomial.eval_zero]
         exact OracleComp.IsCostBounded.pure _ 0)
-      (fun _ x s => by
+      (fun _ _ => by
         simp only [Polynomial.eval_one]
-        cases x <;> exact OracleComp.IsCostBounded.pure _ 1)
+        exact OracleComp.IsCostBounded.pure _ 1)
       (fun _ _ => by
         simp only [Polynomial.eval_one]
         exact (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
@@ -706,9 +694,9 @@ private example :
     (fun _ => by
       rw [Polynomial.eval_zero]
       exact OracleComp.IsCostBounded.pure _ 0)
-    (fun _ x s => by
+    (fun _ _ => by
       simp only [Polynomial.eval_one]
-      cases x <;> exact OracleComp.IsCostBounded.pure _ 1)
+      exact OracleComp.IsCostBounded.pure _ 1)
     (fun _ s => by
       rw [Polynomial.eval_one]
       dsimp only [handshakeChannelProtocol]

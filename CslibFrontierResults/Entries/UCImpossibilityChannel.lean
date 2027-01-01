@@ -27,10 +27,6 @@ register_result "uc-impossibility-channel-defs" where
   theorems := [
     PlainChannelProtocol.toProtocolOf_isBounded,
     PlainChannelProtocol.toProtocolOf_polyBounded,
-    PlainChannelProtocol.toAuthProtocol_isBounded,
-    PlainChannelProtocol.toAuthProtocol_polyBounded,
-    PlainChannelProtocol.toSmtProtocol_isBounded,
-    PlainChannelProtocol.toSmtProtocol_polyBounded,
     PlainChannelProtocol.acceptProb_eq_recvProb,
     acceptProb_add_recvProb_le_one,
     isExtQueryBounded_honestEnv,
@@ -111,10 +107,7 @@ register_result "uc-impossibility-channel" where
     not_emulatesDummyWithin_fauth_of_subst,
     not_emulatesDummyWithin_fsmt_of_subst,
     not_emulatesDummyWithin_fsmt_of_extract,
-    not_realizes_fsmt_of_extract,
-    plainForwardChannelProtocol_acceptProb,
-    halfChannelProtocol_acceptProb,
-    halfChannelProtocol_recvProb_ne
+    not_realizes_fsmt_of_extract
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background context: \
@@ -127,9 +120,9 @@ register_result "uc-impossibility-channel" where
     |acceptProb m0 - recvProb m1 m0| / 2, trade-off acceptProb m0 + acceptProb m1 <= 1 + 2 * adv). \
     Formalized in the statistical call-bounded UC model (simulators S k C are fixed before Z). \
     Contrasts with the hybrid-model OTP realization in UC/Constructions/OTPSecureChannel. \
-    Includes closed non-vacuous witnesses plainForwardChannelProtocol (acceptProb = 1), \
-    halfChannelProtocol (0 < acceptProb = 1/2 < 1, exact extractSmtEnv advantage 1/4), a rejecting \
-    protocol (acceptProb = 0), and a two-phase random-mask handshake protocol."
+    Includes closed non-vacuous witnesses for a forwarding protocol (acceptProb = 1), a \
+    half-accepting protocol (0 < acceptProb = 1/2 < 1, exact extractSmtEnv advantage 1/4), a \
+    rejecting protocol (acceptProb = 0), and a two-phase random-mask handshake protocol."
 
 open Cslib.Crypto.Protocols.UC.ChannelImpossibility.TypedPush in
 register_result "uc-impossibility-channel-typedpush" where
