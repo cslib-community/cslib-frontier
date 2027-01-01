@@ -149,12 +149,14 @@ factorization, ultimately periodic words (§6.4), unavoidable sets (§7.4), the 
 characterization results on repetition-free words (§§8.4–8.5) and subword complexity (§9).
 
 **Source errors noted.** Corollary 4.2 types the maps wrongly (p : Δ\* → Δ\* should be p : Σ\* →
-Δ\*; counterexample h(a) = xx, h(b) = xy, h(c) = y). The free and prefix hulls are named the other
-way round on p. 355, and the divisibility condition on p. 346 is reversed. Example 6.4's local
-periods of aababaaa are 1, 5, 2, 2, 6, 1, 1, not 1, 5, 2, 6, 6, 1, 1. The strictness example after
-Theorem 7.1 does not work, and the data of Example 7.3 is inconsistent. Table 8.1 swaps the abelian
-entries for (2, 3) and (3, 2) (9 and 7). Theorem 8.4 says SF_n(2) for SF_n(3). Proposition 8.3 needs
-k ≥ 0 and Proposition 8.7 needs w′ overlap-free. Details are in the rows.
+Δ\*; counterexample h(a) = xx, h(b) = xy, h(c) = y). Corollary 6.2 fails with l read as the longest
+common factor, as printed (u = ab, v = ba); it holds for a common prefix. The free and prefix hulls
+are named the other way round on p. 355, and the divisibility condition on p. 346 is reversed.
+Example 6.4's local periods of aababaaa are 1, 5, 2, 2, 6, 1, 1, not 1, 5, 2, 6, 6, 1, 1. The
+strictness example after Theorem 7.1 does not work, and the data of Example 7.3 is inconsistent.
+Table 8.1 swaps the abelian entries for (2, 3) and (3, 2) (9 and 7). Theorem 8.4 says SF_n(2) for
+SF_n(3). Proposition 8.3 needs k ≥ 0 and Proposition 8.7 needs w′ overlap-free. Details are in the
+rows.
 
 **Not reusable (15 items).** Example 2.1 with Figs. 2.3–2.5, Figs. 3.1 and 3.2, Examples 4.4, 5.1,
 7.1, 7.2 and 7.4 work through fixed sets, automata or solutions and state nothing general; Fig. 6.6
@@ -218,7 +220,7 @@ as printed also needs a ≠ b). **Out of scope (6 items).** Problems 4.1, 4.2 an
 | I ch. 6 Theorem 5.3, Grigorieff: x = u ∨ y = v is ∃z∃t λ = zρt | Theorem | 374 | **Not located.** |
 | I ch. 6 Theorem 6.1, Periodicity Theorem: u, v are powers of one word iff u^ω and v^ω share a prefix of length \|u\| + \|v\| − gcd(\|u\|, \|v\|) | Theorem | 378 | **Partial.** The core is Mathlib's `List.HasPeriod.gcd` (pinned Mathlib, `Mathlib/Data/List/PeriodicityLemma.lean`): the common prefix has periods \|u\| and \|v\|, hence period gcd. The commuting-words side is `Cslib.Combinatorics.Words.append_eq_append_comm_iff_exists_common_root` (DefectTheorem.lean). The statement in terms of u^ω and v^ω is not stated in Lean. |
 | I ch. 6 Corollary 6.1, Periods p, q and \|w\| ≥ p + q − gcd(p, q) give period gcd(p, q) | Corollary | 379 | **Covered.** Mathlib's `List.HasPeriod.gcd` (hypothesis `p + q - p.gcd q ≤ w.length`). It also holds for the empty word and for p or q = 0. |
-| I ch. 6 Corollary 6.2, l(u^ω, v^ω) ≥ \|u\| + \|v\| − gcd ⇒ ρ(u) = ρ(v) | Corollary | 379 | **Partial.** Same core as Theorem 6.1 (`List.HasPeriod.gcd`; `Cslib.Combinatorics.Words.exists_isPrimitive_pow` in Primitive.lean). There is no primitive-root function ρ and no common-prefix length l(·, ·) of infinite words, so the statement is not formalized. |
+| I ch. 6 Corollary 6.2, l(u^ω, v^ω) ≥ \|u\| + \|v\| − gcd ⇒ ρ(u) = ρ(v) | Corollary | 379 | **Partial.** Same core as Theorem 6.1 (`List.HasPeriod.gcd`; `Cslib.Combinatorics.Words.exists_isPrimitive_pow` in Primitive.lean). False as printed: l(u, v) is the length of the longest common factor (p. 333, and p. 379 stresses that the comparison need not start at either end), and u = ab, v = ba share the factor ab of length 2 = \|u\| + \|v\| − gcd while ρ(u) ≠ ρ(v). It holds for a common prefix of that length. There is no primitive-root function ρ on main, so neither form is formalized. |
 | I ch. 6 Example 6.1, W_{p,q} (coprime p, q) contains exactly one word up to renaming, and it is binary | Example | 379 | **Partial.** Existence of a binary word of length p + q − 2 with periods p and q that is not unary: `Cslib.Combinatorics.Words.fineWilfExtremalWord_spec_and_iff` with gcd 1, in [FineWilf.lean](../CslibFrontier/Foundations/Combinatorics/Words/FineWilfThueMorseMorseHedlundAndShirshov/FineWilf.lean). It needs p, q ≥ 2; for min(p, q) = 1 every word of W_{p,q} is unary, so "binary" needs p, q ≥ 2 (the iff part of that theorem). Uniqueness up to renaming is not located. The displayed word (aaaba)²aa = (aaabaaaab)aaa with periods 5 and 9 checks. |
 | I ch. 6 Example 6.2, A word of length dp + dq − d − 1 with periods dp, dq but not d exists, so the bound of Theorem 6.1 is optimal; structure of such words | Example | 380 | **Partial.** The existence claim is `fineWilfExtremalWord_spec_and_iff`, which gives a binary witness for every d when p, q ≥ 2. The same theorem shows that no binary witness exists when p = 1 or q = 1: then d divides the other period, so "in all cases" fails for the period formulation. The Theorem 6.1 bound is still optimal in those cases, via a different pair u, v, which is not in Lean. The structural claim (positions i + jd constant for i < d, the class d + jd filled by a word of W_{p,q}) is not located. |
 | I ch. 6 Example 6.3, For 2 ≤ k ≤ q < p coprime, a unique word w_k up to renaming with \|w_k\| = p + q − k, k letters, periods p and q | Example | 380 | **Not located.** |
