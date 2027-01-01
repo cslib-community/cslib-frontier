@@ -142,8 +142,8 @@ theorem prod_sub_erase_eq_neg_one {F : Type*} [Field F] [Fintype F] [DecidableEq
 
 /-! ### 2. Cyclic coordinate shift linear equivalence -/
 
-/-- Cyclic right-shift `R`-linear equivalence on `Fin d → R`, sending entry `j` to entry
-`(j + d - 1) % d`. -/
+/-- Cyclic right-shift `R`-linear equivalence on `Fin d → R`, setting output coordinate `j` to
+input coordinate `(j + d - 1) % d` (shifting entry `k` right to `(k + 1) % d`). -/
 def cyclicShift (R : Type*) [Semiring R] (d : ℕ) : (Fin d → R) ≃ₗ[R] (Fin d → R) where
   toFun v j := v ⟨(j.val + d - 1) % d, Nat.mod_lt _ j.pos⟩
   invFun v j := v ⟨(j.val + 1) % d, Nat.mod_lt _ j.pos⟩
