@@ -217,7 +217,7 @@ square-root `AI-ROM` regime requiring `hDlog` only at the single balanced budget
 `P = max 1 (ceil (sqrt ((S + slack) * (T + 2) * |Salt|)))` (never universally over all `P`). -/
 public theorem airom_chColl_balanced_of_dlog_le {S T : ℕ} (g : G)
     (hg : Function.Injective fun k : ZMod q => k • g) (A : ChAdversary G Salt M q S)
-    (hA : A.IsQueryBounded T) {slack eps_dlog : ℝ} (hslack : 0 < slack) (hε : 0 ≤ eps_dlog)
+    (hA : A.IsQueryBounded T) {slack eps_dlog : ℝ} (hslack : 0 < slack)
     (hDlog : ∀ (O : BitFixingOracle (Salt × (G × M)) (ZMod q)
         (max 1 (Nat.ceil (Real.sqrt
           (((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) * (Fintype.card Salt : ℝ))))))
@@ -227,6 +227,8 @@ public theorem airom_chColl_balanced_of_dlog_le {S T : ℕ} (g : G)
       2 * (Real.sqrt (((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) / (Fintype.card Salt : ℝ)) +
             1 / (Fintype.card Salt : ℝ) + ((T + 1 : ℝ) ^ 2) / (q : ℝ) + eps_dlog) +
         (2 : ℝ) ^ (-slack) := by
+  have hε : 0 ≤ eps_dlog := le_trans (NNReal.coe_nonneg _)
+    (hDlog ⟨∅, Nat.zero_le _, fun _ => 0⟩ (fun _ => false))
   set num : ℝ := ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ)
   set SK : ℝ := (Fintype.card Salt : ℝ)
   have hSK : 0 < SK := Nat.cast_pos.mpr (Fintype.card_pos (α := Salt))
@@ -472,7 +474,7 @@ private example :
   have h := airom_chColl_balanced_of_dlog_le (S := 4) (T := 1) (slack := 4) (eps_dlog := 0)
     (1 : ZMod 257) (injective_smul_one_zmod 257) A
     (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
-    (by norm_num) le_rfl fun O σ => by
+    (by norm_num) fun O σ => by
       dsimp only [A]
       rw [succProbability_chDLGame_const_zero]
       simp

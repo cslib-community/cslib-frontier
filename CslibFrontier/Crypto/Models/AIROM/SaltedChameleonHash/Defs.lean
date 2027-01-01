@@ -71,7 +71,7 @@ open Cslib.Probability Cslib.ProbOracleComp
 
 /-! ### Scheme Records, Hash Evaluation, and Trapdoor Forging -/
 
-/-- Candidate collision `(m, r, m', r')` for the salted random-oracle chameleon hash. -/
+/-- Candidate collision `(m, m', r, r')` for the salted random-oracle chameleon hash. -/
 public structure ChCollision (M : Type) (q : ℕ) where
   /-- First message. -/
   m : M
@@ -122,7 +122,7 @@ target message `m'`, outputs `r + (H (a, (sk * g, m)) - H (a, (sk * g, m'))) * s
 
 /-- Algebraic discrete-log extractor from two openings `(r, e)` and `(r', e')`:
 `(r - r') * (e' - e)^(-1)`. -/
-@[expose] public def chExtract [Fact q.Prime] (e e' r r' : ZMod q) : ZMod q :=
+@[expose] public def chExtract (e e' r r' : ZMod q) : ZMod q :=
   (r - r') * (e' - e)⁻¹
 
 /-- Equivalent single-scalar-multiplication form under `pk = sk * g`. -/

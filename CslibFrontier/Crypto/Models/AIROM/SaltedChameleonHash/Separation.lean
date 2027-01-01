@@ -67,7 +67,7 @@ private theorem recoverScalar_smul {q : ℕ} {G : Type} [SMul (ZMod q) G] (g : G
 hash: encodes `fun pk => H ((), (pk, m1)) - H ((), (pk, m0))` into `S` advice bits, then online
 recovers a scalar `sk'` with `sk' * g = pk` and outputs `(m0, m1, delta pk * sk', 0)`. -/
 public noncomputable def unsaltedChCollAdversary {G M : Type} {q S : ℕ}
-    [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [DecidableEq G] [NeZero q]
+    [SMul (ZMod q) G] [Fintype G] [DecidableEq G] [NeZero q]
     (g : G) (m0 m1 : M) (hS : Fintype.card (G → ZMod q) ≤ 2 ^ S) :
     ChAdversary G Unit M q S where
   preprocess H :=
@@ -80,7 +80,7 @@ public noncomputable def unsaltedChCollAdversary {G M : Type} {q S : ℕ}
 
 /-- `unsaltedChCollAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedChCollAdversary {G M : Type} {q S : ℕ}
-    [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [DecidableEq G] [NeZero q]
+    [SMul (ZMod q) G] [Fintype G] [DecidableEq G] [NeZero q]
     (g : G) (m0 m1 : M) (hS : Fintype.card (G → ZMod q) ≤ 2 ^ S) :
     (unsaltedChCollAdversary g m0 m1 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
