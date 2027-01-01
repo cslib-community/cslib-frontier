@@ -111,7 +111,7 @@ theorem sum_bipartiteVertex {M : Type*} [AddCommMonoid M] [Fintype L] [Fintype R
 `.source → .left u`, `.left u → .right v`, and `.right v → .sink`. Unlike
 `capacitatedBipartiteNetwork`, this construction retains the coefficient type and all three
 capacity functions, so it also covers fractional transport and market-flow networks. -/
-@[expose, simp] def bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
+@[expose] abbrev bipartiteCapacity {K : Type*} [Zero K] (capL : L → K) (capM : L → R → K)
     (capR : R → K) : BipartiteVertex L R → BipartiteVertex L R → K
   | .source, .left u => capL u
   | .left u, .right v => capM u v
@@ -158,8 +158,7 @@ theorem capacitatedBipartiteFlow_value_eq_sum_left
     (f : (capacitatedBipartiteNetwork G capL capR).Flow) :
     f.value = ∑ u : L, (f .source (.left u) : ℤ) := by
   rw [Network.Flow.value, Network.Flow.netOut_eq_sum_sub]
-  simp [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def,
-    bipartiteCapacity]
+  simp [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
 
 /-- Conservation at a left vertex `.left u`: total flow leaving `.left u` into right vertices
 equals the flow entering `.left u` from `.source`. -/
@@ -168,8 +167,7 @@ theorem capacitatedBipartiteFlow_left_conserve
     (∑ v : R, f (.left u) (.right v)) = f .source (.left u) := by
   have hcons := f.conserve (.left u) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def,
-    bipartiteCapacity]
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
     using hcons.symm
 
 /-- Conservation at a right vertex `.right v`: total flow entering `.right v` from left vertices
@@ -179,8 +177,7 @@ theorem capacitatedBipartiteFlow_right_conserve
     (∑ u : L, f (.left u) (.right v)) = f (.right v) .sink := by
   have hcons := f.conserve (.right v) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def,
-    bipartiteCapacity]
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
     using hcons
 
 /-- The net value of any feasible flow on `capacitatedBipartiteNetwork G capL capR` equals the
@@ -301,7 +298,7 @@ theorem exists_capacitated_subgraph_iff {L R : Type*} [Fintype L] [DecidableEq L
     have h01 (u : L) (v : R₀) :
         (if 0 < f (.left u) (.right v) then 1 else 0) = f (.left u) (.right v) := by
       have hcap := f.le_cap (.left u) (.right v)
-      simp only [N, capacitatedBipartiteNetwork, bipartiteCapacity] at hcap
+      simp only [N, capacitatedBipartiteNetwork] at hcap
       split_ifs at hcap ⊢ <;> omega
     let M₀ : Finset (L × R₀) :=
       Finset.univ.filter fun p : L × R₀ => 0 < f (.left p.1) (.right p.2)
@@ -312,7 +309,7 @@ theorem exists_capacitated_subgraph_iff {L R : Type*} [Fintype L] [DecidableEq L
       rcases Finset.mem_image.mp hq with ⟨⟨u, v⟩, hp, rfl⟩
       have hpos : 0 < f (.left u) (.right v) := (Finset.mem_filter.mp hp).2
       have hcap := f.le_cap (.left u) (.right v)
-      simp only [N, capacitatedBipartiteNetwork, bipartiteCapacity, G₀] at hcap
+      simp only [N, capacitatedBipartiteNetwork, G₀] at hcap
       split_ifs at hcap with h
       · exact of_decide_eq_true h
       · omega
