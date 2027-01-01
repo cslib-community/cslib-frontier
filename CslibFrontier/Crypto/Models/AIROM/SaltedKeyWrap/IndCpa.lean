@@ -406,41 +406,48 @@ private theorem blindCcaRealLoop_embed_eq
         obtain ⟨r0, _, hr0⟩ := hsup
         cases r0 <;> simp [ProbComp.eval_pure] at hr0
 
-/-- Rewrite the `BF-ROM` `IND-CCA` / `IND$-CPA` advantage as a salt/key/oracle average. -/
-public theorem bfrom_saltedKeyWrapCca_eq_avg
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K] [Nonempty K] [DecidableEq K]
-    [Fintype (SaltedKeyWrapDomain Salt K kLen → BitString kLen)]
-    {P q : ℕ} (O : BitFixingOracle (SaltedKeyWrapDomain Salt K kLen) (BitString kLen) P)
-    (B : SaltedKeyWrapOnline Salt K State kLen) :
-    (Game.advantage (bfromGame O (saltedKeyWrapCcaRealExp q) B)
-      (bfromGame O (saltedKeyWrapCcaIdealExp q) B) : ℝ) =
+/-- Rewrite a salted, keyed `BF-ROM` distinguishing advantage as a salt/key/oracle average. -/
+public theorem bfrom_saltedKeyWrap_adv_eq_avg {D R : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype (D → R)]
+    {P : ℕ} (O : BitFixingOracle D R P)
+    (real : Salt → K → ProbOracleComp (fun _ : D => R) Bool)
+    (ideal : Salt → ProbOracleComp (fun _ : D => R) Bool) :
+    (Game.advantage
+      (evalAgainstOracle O.toPMF (do
+        let a ← ProbOracleComp.sample ($ᵗ Salt)
+        let wk ← ProbOracleComp.sample ($ᵗ K)
+        real a wk))
+      (evalAgainstOracle O.toPMF (do
+        let a ← ProbOracleComp.sample ($ᵗ Salt)
+        ideal a)) : ℝ) =
       |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ wk : K,
         ∑ H, (O.toPMF H).toReal *
-          (Pr[(saltedKeyWrapCcaRealLoop a wk B q [] none).run fun x => pure (H x)] -
-            Pr[(saltedKeyWrapCcaIdealLoop a B q [] none).run fun x => pure (H x)])| := by
+          (Pr[(real a wk).run fun x => pure (H x)] -
+            Pr[(ideal a).run fun x => pure (H x)])| := by
   have hK : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    bfromGame, bfromGame, evalAgainstOracle, evalAgainstOracle,
+    evalAgainstOracle, evalAgainstOracle,
     Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal]
-  have hr : ∑ H, (O.toPMF H).toReal * Pr[(saltedKeyWrapCcaRealExp q B).run fun x => pure (H x)] =
+  have hr : ∑ H, (O.toPMF H).toReal *
+        Pr[(ProbOracleComp.sample ($ᵗ Salt) >>= fun a =>
+          ProbOracleComp.sample ($ᵗ K) >>= fun wk => real a wk).run fun x => pure (H x)] =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ wk : K,
-        ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedKeyWrapCcaRealLoop a wk B q [] none).run fun x => pure (H x)] := by
-    simp_rw [saltedKeyWrapCcaRealExp, run_bind, run_sample, ProbComp.probability_bind,
+        ∑ H, (O.toPMF H).toReal * Pr[(real a wk).run fun x => pure (H x)] := by
+    simp_rw [run_bind, run_sample, ProbComp.probability_bind,
       ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
       Finset.mul_sum]
     exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
       (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring))
-  have hi : ∑ H, (O.toPMF H).toReal * Pr[(saltedKeyWrapCcaIdealExp q B).run fun x => pure (H x)] =
+  have hi : ∑ H, (O.toPMF H).toReal *
+        Pr[(ProbOracleComp.sample ($ᵗ Salt) >>= fun a => ideal a).run fun x => pure (H x)] =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ wk : K,
-        ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedKeyWrapCcaIdealLoop a B q [] none).run fun x => pure (H x)] := by
+        ∑ H, (O.toPMF H).toReal * Pr[(ideal a).run fun x => pure (H x)] := by
     have h1 : ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedKeyWrapCcaIdealExp q B).run fun x => pure (H x)] =
-        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedKeyWrapCcaIdealLoop a B q [] none).run fun x => pure (H x)] := by
-      simp_rw [saltedKeyWrapCcaIdealExp, run_bind, run_sample, ProbComp.probability_bind,
+          Pr[(ProbOracleComp.sample ($ᵗ Salt) >>= fun a => ideal a).run fun x => pure (H x)] =
+        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+          ∑ H, (O.toPMF H).toReal * Pr[(ideal a).run fun x => pure (H x)] := by
+      simp_rw [run_bind, run_sample, ProbComp.probability_bind,
         ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
         div_eq_inv_mul, Finset.mul_sum]
       exact Finset.sum_comm.trans
@@ -473,7 +480,8 @@ public theorem bfrom_saltedKeyWrap_indCpa_le {Salt K State : Type} {kLen P q T :
   let Be := embedSaltedKeyWrapCpaOnline B
   change (Game.advantage (bfromGame O (saltedKeyWrapCcaRealExp q) Be)
     (bfromGame O (saltedKeyWrapCcaIdealExp q) Be) : ℝ) ≤ _
-  rw [bfrom_saltedKeyWrapCca_eq_avg O Be]
+  rw [bfromGame, bfromGame, saltedKeyWrapCcaRealExp, saltedKeyWrapCcaIdealExp,
+    bfrom_saltedKeyWrap_adv_eq_avg O]
   exact bfrom_slice_avg_le O
     (fun a wk H => Pr[(saltedKeyWrapCcaRealLoop a wk Be q [] none).run fun x => pure (H x)])
     (fun a H f => Pr[(blindCcaNullUnwrapLoop H a Be q [] none).run fun x => pure (f x)])

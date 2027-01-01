@@ -139,7 +139,8 @@ public theorem bfrom_saltedKeyWrap_indCca_le {Salt K State : Type} {kLen P q T :
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q : ℝ) / (2 ^ kLen : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (2 ^ kLen : ℝ) := by
   let : Fintype (SaltedKeyWrapDomain Salt K kLen → BitString kLen) := Pi.instFintype
-  rw [bfrom_saltedKeyWrapCca_eq_avg O B]
+  rw [bfromGame, bfromGame, saltedKeyWrapCcaRealExp, saltedKeyWrapCcaIdealExp,
+    bfrom_saltedKeyWrap_adv_eq_avg O]
   refine (bfrom_slice_avg_le O
     (fun a wk H => Pr[(saltedKeyWrapCcaRealLoop a wk B q [] none).run fun x => pure (H x)])
     (fun a H f => Pr[blindCcaRealLoop H f a B q [] none])
