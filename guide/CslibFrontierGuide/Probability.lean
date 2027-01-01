@@ -39,14 +39,15 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.SmallBias.Fooling
 
-open Finset Cslib Cslib.BitString Cslib.Probability
+open Cslib Cslib.BitString Cslib.Probability
 open Cslib.Probability.PMF
 open scoped ENNReal Matrix
 ```
 
 ```lean -show
-open Finset Cslib Cslib.BitString Cslib.Probability
+open Cslib Cslib.BitString Cslib.Probability
 open Cslib.Probability.PMF
 open scoped ENNReal Matrix
 ```
@@ -257,16 +258,19 @@ the eight possible strings is all false:
 
 ```lean
 example :
-    #{s : BitString 2 | ∀ i, evenParityGen 2 s i = false} = 1 := by
+    (Finset.univ.filter fun s : BitString 2 =>
+      ∀ i, evenParityGen 2 s i = false).card = 1 := by
   decide
 
 example :
-    #{x : BitString 3 | ∀ i, x i = false} = 1 := by
+    (Finset.univ.filter fun x : BitString 3 =>
+      ∀ i, x i = false).card = 1 := by
   decide
 ```
 
-Thus the failure probability is `1 / 4` in the pairwise-independent sample
-space, not the independent value `1 / 8`. These fractions are an explicit
+Thus this three-way all-false event has probability `1 / 4` in the
+pairwise-independent sample space, not the independent value `1 / 8`.
+These fractions are an explicit
 derivation from the checked counts and the uniform seed spaces. The product
 rule used by {name}`parity_tests` needs joint independence of all the
 repetitions in the event, not merely independence of each pair.
