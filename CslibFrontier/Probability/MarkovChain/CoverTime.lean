@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.MarkovChain.RandomWalk
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.List.Perm.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -403,11 +402,8 @@ theorem commuteTime_randomWalk_eq_mul_effectiveResistance (hG : G.Connected) (u 
   have hfin : commuteTime (randomWalk G) u v ≠ ⊤ :=
     ENNReal.add_ne_top.mpr ⟨hittingTime_randomWalk_ne_top hG v u,
       hittingTime_randomWalk_ne_top hG u v⟩
-  refine (ENNReal.toReal_eq_toReal_iff' hfin
-    (ENNReal.mul_ne_top (ENNReal.mul_ne_top ENNReal.ofNat_ne_top (ENNReal.natCast_ne_top _))
-      ENNReal.ofReal_ne_top)).mp ?_
-  simpa only [M, ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_natCast,
-    ENNReal.toReal_ofReal (effectiveResistance_nonneg hG u v)] using hR
+  have hnonneg := effectiveResistance_nonneg hG u v
+  ennreal_to_real using hR
 
 /-- **Adjacent-Edge Commute-Time Theorem** [AleliunasEtAl1979], [LevinPeres2017]:
 for every edge `{u, v}` of a finite connected simple graph `G`, the expected commute time between
