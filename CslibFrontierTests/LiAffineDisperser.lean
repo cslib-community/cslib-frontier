@@ -159,6 +159,9 @@ example :
     irreducible_polyOfBits_shoupIrreducibleBits (by norm_num) (by norm_num),
     natDegree_polyOfBits_shoupIrreducibleBits (by norm_num) (by norm_num)⟩
 
+#guard shoupPrimePowerIrreducibleBits 3 9 ==
+  [true, true, false, false, false, true, false, true, false, true]
+
 /-- Pseudorandom bits from an LCG, exercising `primeDisperserBits` at `N = 64`. -/
 def lcgBits (N seed : ℕ) : List Bool :=
   ((List.range N).foldl (fun (state : ℕ × List Bool) _ =>
