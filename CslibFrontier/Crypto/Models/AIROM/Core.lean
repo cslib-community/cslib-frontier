@@ -339,6 +339,23 @@ theorem toPMF_of_fixed_eq_empty {P : ℕ} (O : BitFixingOracle D R P) (h : O.fix
   simp only [toPMF, h, Finset.notMem_empty, ↓reduceIte]
   exact Probability.PMF.pi_uniformOfFintype
 
+/-- Averaging `g (Function.update H x y)` over `O.toPMF` for an unfixed coordinate `x ∉ O.fixed`
+restricts `O.toPMF` to `{H | H x = y}` scaled by `|R|`. -/
+theorem sum_toPMF_update_eq [DecidableEq R] {P : ℕ} (O : BitFixingOracle D R P) {x : D}
+    (hx : x ∉ O.fixed) (y : R) (g : (D → R) → ℝ) :
+    ∑ H : D → R, (O.toPMF H).toReal * g (Function.update H x y) =
+      (Fintype.card R : ℝ) * ∑ H : D → R, (O.toPMF H).toReal * (if H x = y then g H else 0) := by
+  have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
+  have hbind := congrArg (fun μ : PMF (D → R) =>
+      ∑ H : D → R, (μ H).toReal * (if H x = y then g H else 0))
+    (O.toPMF_bind_update_uniform hx)
+  rw [Probability.PMF.sum_bind_mul] at hbind
+  simp_rw [Probability.PMF.sum_map_mul, Function.update_self,
+    Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum] at hbind
+  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, ← Finset.mul_sum,
+    mul_left_comm] at hbind
+  rw [← hbind, ← mul_assoc, mul_inv_cancel₀ hR.ne', one_mul]
+
 /-- Resampling all coordinates in the range of an injection `e : N → D` whose image is disjoint
 from `O.fixed` with an independent uniform oracle `f ← uniformOracle N R` preserves `O.toPMF`. -/
 theorem toPMF_bind_bind_extend {N ε : Type} [Fintype N] [DecidableEq N] {P : ℕ}
@@ -638,6 +655,37 @@ theorem cylinderAcc_query_inl (μ : PMF (D → R)) (J : Finset D) (z : D → R) 
       exact (Finset.sum_eq_zero fun a _ => by rw [ite_eq_right hJ, mul_zero]).symm
   · rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun a _ => (Finset.mul_sum _ _ _).symm
+
+/-- Bound `cylinderAcc` over a coin-flip query `Sum.inl m` by a uniform branch bound. -/
+theorem cylinderAcc_query_inl_le (μ : PMF (D → R)) (J : Finset D) (z : D → R) (m : ℕ)
+    {B : ℝ}
+    (cont : probOracleSpec (fun _ : D => R) (Sum.inl m) → ProbOracleComp (fun _ : D => R) Bool)
+    (h : ∀ i, cylinderAcc μ J z (cont i) ≤ B) :
+    cylinderAcc μ J z (OracleComp.query (Sum.inl m) >>= cont) ≤ B := by
+  rw [cylinderAcc_query_inl]
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => h i) (by positivity)).trans_eq ?_
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
+    inv_mul_cancel₀ (by positivity), one_mul]
+
+/-- Pull a uniform `Fintype` sample outside `cylinderAcc`. -/
+theorem cylinderAcc_sample_unif_eq {α : Type} [Fintype α] [Nonempty α]
+    (μ : PMF (D → R)) (J : Finset D) (z : D → R)
+    (cont : α → ProbOracleComp (fun _ : D => R) Bool) :
+    cylinderAcc μ J z (ProbOracleComp.sample ($ᵗ α) >>= cont) =
+      (Fintype.card α : ℝ)⁻¹ * ∑ a : α, cylinderAcc μ J z (cont a) := by
+  unfold cylinderAcc
+  rw [Finset.mul_sum]
+  trans ∑ H : D → R, ∑ a : α, (Fintype.card α : ℝ)⁻¹ *
+      if ∀ u ∈ J, H u = z u then (μ H).toReal * Pr[(cont a).run fun q => pure (H q)] else 0
+  · refine Finset.sum_congr rfl fun H _ => ?_
+    by_cases hJ : ∀ u ∈ J, H u = z u
+    · rw [ite_eq_left hJ, run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform]
+      simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ite_eq_left hJ, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun _ _ => by ring
+    · rw [ite_eq_right hJ]
+      exact (Finset.sum_eq_zero fun _ _ => by rw [ite_eq_right hJ, mul_zero]).symm
+  · rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
 
 /-- Querying a coordinate fixed by `μ`'s support deterministically substitutes `vals q`. -/
 theorem cylinderAcc_query_inr_fixed (μ : PMF (D → R)) (J : Finset D) (z : D → R)
@@ -1507,8 +1555,7 @@ theorem airom_to_bfrom_search_two_of_le {S T T_exp P : ℕ}
             refine Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
             rw [hconst σ _ O₀.toPMF]
             exact hbf O₀ σ
-        _ = ε := by
-            rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+        _ = ε := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
     have hpos : (0 : ℝ) ≤ (2 : ℝ) ^ (-slack) := by positivity
     linarith
   · have hT_pos : (0 : ℝ) < T_exp := by exact_mod_cast Nat.pos_of_ne_zero hT
