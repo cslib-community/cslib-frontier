@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+import CslibFrontier.Foundations.Data.Finset.ScalarSum
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -34,6 +33,7 @@ Public interface (`Cslib.Crypto.AIROM.SaltedMultiTarget.Internal`):
 namespace Cslib.Crypto.AIROM.SaltedMultiTarget.Internal
 
 open Cslib.Crypto.AIROM Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ForMathlib.Finset (sum_mul_scalar_sum_comm inv_mul_sum_fin_le)
 open scoped NNReal ENNReal Probability
 
 section Helpers
@@ -168,54 +168,12 @@ public theorem avg_over_salts_le [Nonempty K] {P : ℕ} (O : BitFixingOracle (K 
 private def spliceOracle (a : K) (S : Finset X) (H₁ H₂ : K × X → R) : K × X → R :=
   fun q => if q.1 = a ∧ q.2 ∈ S then H₁ q else H₂ q
 
-omit [Fintype R] [Nonempty R] [DecidableEq R] in
-private theorem pi_splice_eq [Finite R] (p : K × X → PMF R) (a : K) (S : Finset X) :
-    ((Probability.PMF.pi p).bind fun H₁ =>
-      (Probability.PMF.pi p).map fun H₂ => spliceOracle a S H₁ H₂) = Probability.PMF.pi p := by
-  classical
-  have : Fintype R := Fintype.ofFinite R
-  ext H
-  simp only [PMF.bind_apply, PMF.map_apply, Probability.PMF.pi_apply, tsum_fintype]
-  let f₁ : (K × X) → R → ℝ≥0∞ := fun q r =>
-    if q.1 = a ∧ q.2 ∈ S then (if H q = r then p q r else 0) else p q r
-  let f₂ : (K × X) → R → ℝ≥0∞ := fun q r =>
-    if q.1 = a ∧ q.2 ∈ S then p q r else (if H q = r then p q r else 0)
-  calc _ = (∑ H₁ : K × X → R, ∏ q, f₁ q (H₁ q)) * (∑ H₂ : K × X → R, ∏ q, f₂ q (H₂ q)) := by
-        rw [Finset.sum_mul]
-        refine Finset.sum_congr rfl fun H₁ _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        refine Finset.sum_congr rfl fun H₂ _ => ?_
-        by_cases hEq : H = spliceOracle a S H₁ H₂
-        · rw [ite_eq_left hEq, ← Finset.prod_mul_distrib, ← Finset.prod_mul_distrib]
-          refine Finset.prod_congr rfl fun q _ => ?_
-          have hq := congrFun hEq q
-          by_cases hqS : q.1 = a ∧ q.2 ∈ S <;>
-            simp [f₁, f₂, spliceOracle, hqS] at hq ⊢ <;> simp [hq]
-        · rw [ite_eq_right hEq, mul_zero]
-          have ⟨q, hq⟩ : ∃ q, H q ≠ spliceOracle a S H₁ H₂ q := by
-            by_contra h
-            exact hEq (funext fun q => by_contra fun hne => h ⟨q, hne⟩)
-          by_cases hqS : q.1 = a ∧ q.2 ∈ S
-          · symm
-            exact mul_eq_zero.mpr (Or.inl (Finset.prod_eq_zero (Finset.mem_univ q) (by
-              simp only [f₁, hqS, and_self, ite_true]
-              exact ite_eq_right (by simpa [spliceOracle, hqS] using hq))))
-          · symm
-            exact mul_eq_zero.mpr (Or.inr (Finset.prod_eq_zero (Finset.mem_univ q) (by
-              simp only [f₂, hqS, ite_false]
-              exact ite_eq_right (by simpa [spliceOracle, hqS] using hq))))
-    _ = ∏ q, p q (H q) := by
-        rw [← Fintype.prod_sum f₁, ← Fintype.prod_sum f₂, ← Finset.prod_mul_distrib]
-        refine Finset.prod_congr rfl fun q _ => ?_
-        have htsum : ∑ x : R, p q x = 1 := by simpa [tsum_fintype] using (p q).tsum_coe
-        by_cases hqS : q.1 = a ∧ q.2 ∈ S <;> simp [f₁, f₂, hqS, htsum]
-
 omit [DecidableEq R] in
 /-- Splicing two independent draws from `O.toPMF` along any slice subset preserves `O.toPMF`. -/
 private theorem toPMF_splice_eq {P : ℕ} (O : BitFixingOracle (K × X) R P) (a : K) (S : Finset X) :
     (O.toPMF.bind fun H₁ => O.toPMF.map fun H₂ => spliceOracle a S H₁ H₂) = O.toPMF := by
   rw [O.toPMF_eq_pi]
-  exact pi_splice_eq _ a S
+  exact Probability.PMF.pi_splice_eq (fun q : K × X => q.1 = a ∧ q.2 ∈ S) _
 
 /-- Permute the `X`-coordinates of slice `a` inside an oracle `K x X -> R`. -/
 private def permSlice (a : K) (π : Equiv.Perm X) : (K × X → R) ≃ (K × X → R) where
@@ -266,25 +224,6 @@ private noncomputable def avoidInputHitTargetProg {m : ℕ} (a : K) (S : Finset 
     if ix.2 ∈ S then pure false
     else do let r ← ProbOracleComp.query (a, ix.2); return decide (r = y ix.1)) p
 
-omit [Fintype K] [DecidableEq K] [Fintype X] [DecidableEq X] [Fintype R]
-  [Nonempty R] [DecidableEq R] in
-private theorem prob_run_liftBind_inl (c : ℕ)
-    (cont : probOracleSpec (fun _ : K × X => R) (Sum.inl c) →
-      ProbOracleComp (fun _ : K × X => R) Bool) (H : K × X → R) :
-    Pr[ProbOracleComp.run (PFunctor.FreeM.liftBind (Sum.inl c) cont) fun x => pure (H x)] =
-      ((c + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (c + 1),
-        Pr[ProbOracleComp.run (cont i) fun x => pure (H x)] :=
-  prob_run_query_inl c cont H
-
-omit [Fintype K] [DecidableEq K] [Fintype X] [DecidableEq X] [Fintype R]
-  [Nonempty R] [DecidableEq R] in
-private theorem prob_run_liftBind_inr (q : K × X)
-    (cont : probOracleSpec (fun _ : K × X => R) (Sum.inr q) →
-      ProbOracleComp (fun _ : K × X => R) Bool) (H : K × X → R) :
-    Pr[ProbOracleComp.run (PFunctor.FreeM.liftBind (Sum.inr q) cont) fun x => pure (H x)] =
-      Pr[ProbOracleComp.run (cont (H q)) fun x => pure (H x)] :=
-  prob_run_query_inr q cont H
-
 omit [Fintype K] [Fintype X] [Fintype R] [Nonempty R] [DecidableEq R] in
 private theorem run_guardInputProg_splice {m : ℕ} (a : K) (S : Finset X) (onHit : Bool)
     (onDone : Fin m × X → ProbOracleComp (fun _ : K × X => R) Bool) (H₁ H₂ : K × X → R)
@@ -328,8 +267,15 @@ private theorem prob_hitTargetVec_split {m : ℕ} (a : K) (S : Finset X) (y : Fi
     | inl c =>
       simp only [hitInputProg, avoidInputHitTargetProg, guardInputProg]
       rw [show hitTargetVecProg a y (PFunctor.FreeM.liftBind (Sum.inl c) cont) =
-          PFunctor.FreeM.liftBind (Sum.inl c) fun r => hitTargetVecProg a y (cont r) from rfl,
-        prob_run_liftBind_inl, prob_run_liftBind_inl, prob_run_liftBind_inl,
+          OracleComp.query (Sum.inl c) >>= fun r => hitTargetVecProg a y (cont r) from rfl,
+        show PFunctor.FreeM.liftBind (Sum.inl c) (fun r => guardInputProg a S true
+            (fun ix => pure (decide (ix.2 ∈ S))) (cont r)) =
+          OracleComp.query (Sum.inl c) >>= fun r => guardInputProg a S true
+            (fun ix => pure (decide (ix.2 ∈ S))) (cont r) from rfl,
+        show PFunctor.FreeM.liftBind (Sum.inl c) (fun r => guardInputProg a S false _ (cont r)) =
+          OracleComp.query (Sum.inl c) >>= fun r =>
+            guardInputProg a S false _ (cont r) from rfl,
+        prob_run_query_inl, prob_run_query_inl, prob_run_query_inl,
         ← mul_add, ← Finset.sum_add_distrib]
       exact ⟨mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => (ih r).1) (by positivity),
         mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => (ih r).2) (by positivity)⟩
@@ -340,8 +286,15 @@ private theorem prob_hitTargetVec_split {m : ℕ} (a : K) (S : Finset X) (y : Fi
           ENNReal.toReal_one, ENNReal.toReal_zero, add_zero]
         exact ⟨Probability.PMF.toReal_apply_le_one _ _, ENNReal.toReal_nonneg⟩
       · rw [show hitTargetVecProg a y (PFunctor.FreeM.liftBind (Sum.inr q) cont) =
-            PFunctor.FreeM.liftBind (Sum.inr q) fun r => hitTargetVecProg a y (cont r) from rfl,
-          prob_run_liftBind_inr, prob_run_liftBind_inr, prob_run_liftBind_inr]
+            OracleComp.query (Sum.inr q) >>= fun r => hitTargetVecProg a y (cont r) from rfl,
+          show PFunctor.FreeM.liftBind (Sum.inr q) (fun r => guardInputProg a S true
+              (fun ix => pure (decide (ix.2 ∈ S))) (cont r)) =
+            OracleComp.query (Sum.inr q) >>= fun r => guardInputProg a S true
+              (fun ix => pure (decide (ix.2 ∈ S))) (cont r) from rfl,
+          show PFunctor.FreeM.liftBind (Sum.inr q) (fun r => guardInputProg a S false _ (cont r)) =
+            OracleComp.query (Sum.inr q) >>= fun r =>
+              guardInputProg a S false _ (cont r) from rfl,
+          prob_run_query_inr, prob_run_query_inr, prob_run_query_inr]
         exact ih (H q)
 
 /-- Cyclic shift permutation on a finite nonempty type `X` via `ZMod (Fintype.card X)`. -/
@@ -395,8 +348,9 @@ private theorem sum_shift_hitInputProg_le [Nonempty X] {m k : ℕ} (a : K) (S : 
     cases q with
     | inl c =>
       simp only [Sum.elim_inl, add_zero]
-      change ∑ d, Pr[run (liftBind (Sum.inl c) fun r => hitInputProg a _ (cont r)) _] ≤ _
-      rw [sum_congr rfl fun d _ => prob_run_liftBind_inl c _ H, ← mul_sum, sum_comm]
+      change ∑ d, Pr[run (OracleComp.query (Sum.inl c) >>= fun r =>
+        hitInputProg a _ (cont r)) _] ≤ _
+      rw [sum_congr rfl fun d _ => prob_run_query_inl c _ H, ← mul_sum, sum_comm]
       exact inv_mul_sum_fin_le c _ ih
     | inr q =>
       simp only [Sum.elim_inr]
@@ -408,8 +362,12 @@ private theorem sum_shift_hitInputProg_le [Nonempty X] {m k : ℕ} (a : K) (S : 
         split_ifs with h1 h2
         · simp
         · exact absurd h1.2 h2
-        · exact (prob_run_liftBind_inr q _ H).trans_le (le_add_of_nonneg_left zero_le_one)
-        · rw [prob_run_liftBind_inr, zero_add]).trans ?_
+        · exact (prob_run_query_inr q _ H).trans_le (le_add_of_nonneg_left zero_le_one)
+        · rw [show liftBind (Sum.inr q) (fun r => guardInputProg a (S.image (shiftPerm d).symm)
+              true (fun ix => pure (decide (ix.2 ∈ S.image (shiftPerm d).symm))) (cont r)) =
+            OracleComp.query (Sum.inr q) >>= fun r => guardInputProg a (S.image (shiftPerm d).symm)
+              true (fun ix => pure (decide (ix.2 ∈ S.image (shiftPerm d).symm))) (cont r) from rfl,
+            prob_run_query_inr, zero_add]).trans ?_
       rw [sum_add_distrib, sum_ite_mem_shiftPerm_image]
       have hih := ih (H q)
       cast_linarith

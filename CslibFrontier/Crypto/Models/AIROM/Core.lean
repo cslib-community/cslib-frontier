@@ -115,33 +115,6 @@ namespace Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-/-! ### Shared Finite-Sum Helpers -/
-
-/-- Swap a weighted outer sum with a scaled inner sum. -/
-theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (a : ι → ℝ) (c : ℝ) (f : ι → κ → ℝ) :
-    (∑ i : ι, a i * (c * ∑ j : κ, f i j)) = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-  calc (∑ i : ι, a i * (c * ∑ j : κ, f i j))
-      = ∑ i : ι, ∑ j : κ, c * (a i * f i j) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [Finset.mul_sum, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
-    _ = ∑ j : κ, ∑ i : ι, c * (a i * f i j) := Finset.sum_comm
-    _ = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => (Finset.mul_sum _ _ _).symm
-
-/-- Average of `m + 1` real values bounded by `B` is at most `B`. -/
-theorem inv_mul_sum_fin_le (m : ℕ) (f : Fin (m + 1) → ℝ) {B : ℝ} (h : ∀ a, f a ≤ B) :
-    ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), f a ≤ B :=
-  calc ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), f a
-      ≤ ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ _a : Fin (m + 1), B := by
-        gcongr with a
-        exact h a
-    _ = B := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-          inv_mul_cancel₀ (by positivity), one_mul]
-
 /-! ### Uniform and Auxiliary-Input Random Oracle Models -/
 
 /-- The uniform random oracle distribution on finite functions `D → R`. -/

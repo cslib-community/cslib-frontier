@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Crypto.Models.AIROM.SaltedMultiTarget.Engine
+import CslibFrontier.Foundations.Data.Finset.ScalarSum
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
@@ -40,7 +43,6 @@ achieving success probability `1` whenever `0 < m` and `|R -> X| <= 2 ^ S`.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedMultiTarget.evalTargets`: evaluate `H (a, xs i)` for `i : Fin m`.
 * `Cslib.Crypto.AIROM.SaltedMultiTarget.saltedMultiPreimageExp`,
   `Cslib.Crypto.AIROM.SaltedMultiTarget.saltedMultiPreimageGame`: salted multi-target preimage.
 * `Cslib.Crypto.AIROM.SaltedMultiTarget.saltedMultiInvertExp`,
@@ -70,6 +72,7 @@ achieving success probability `1` whenever `0 < m` and `|R -> X| <= 2 ^ S`.
 namespace Cslib.Crypto.AIROM.SaltedMultiTarget
 
 open Cslib.Crypto.AIROM Cslib.Crypto.AIROM.SaltedMultiTarget.Internal
+open Cslib.ForMathlib.Finset (sum_mul_scalar_sum_comm)
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
@@ -80,37 +83,6 @@ public section
 section Experiments
 
 variable {K X R : Type}
-
-/-- Evaluate a salted oracle at `(a, xs i)` for all `i : Fin m` using `m` oracle queries. -/
-@[expose] noncomputable def evalTargets :
-    ∀ {m : ℕ}, K → (Fin m → X) → ProbOracleComp (fun _ : K × X => R) (Fin m → R)
-  | 0, _, _ => pure Fin.elim0
-  | _ + 1, a, xs => do
-    let r₀ ← ProbOracleComp.query (a, xs 0)
-    let rest ← evalTargets a (fun i => xs i.succ)
-    return Fin.cons r₀ rest
-
-/-- `evalTargets` makes at most `m` oracle queries on `Fin m`. -/
-theorem isQueryBounded_evalTargets :
-    ∀ {m : ℕ} (a : K) (xs : Fin m → X), (evalTargets (R := R) a xs).IsQueryBounded m
-  | 0, _, _ => .pure _ 0
-  | _ + 1, a, xs => by
-    unfold evalTargets
-    refine ((IsQueryBounded.query (a, xs 0)).bind fun _ =>
-      (isQueryBounded_evalTargets a (fun i => xs i.succ)).bind fun _ => .pure _ 0).mono (by omega)
-
-/-- Running `evalTargets a xs` against a deterministic oracle `H` returns `fun i => H (a, xs i)`. -/
-@[simp]
-theorem run_evalTargets :
-    ∀ {m : ℕ} (a : K) (xs : Fin m → X) (H : K × X → R),
-      (evalTargets a xs).run (fun q => pure (H q)) = pure (fun i => H (a, xs i))
-  | 0, _, _, _ => by
-    simp only [evalTargets, run_pure]
-    exact congrArg pure (funext fun i => Fin.elim0 i)
-  | _ + 1, a, xs, H => by
-    simp only [evalTargets, run_bind, run_query, run_pure, pure_bind,
-      run_evalTargets a (fun i => xs i.succ) H]
-    exact congrArg pure (funext fun i => Fin.cases rfl (fun _ => rfl) i)
 
 /-- Salted multi-target random-target preimage search experiment. -/
 @[expose] noncomputable def saltedMultiPreimageExp [Fintype K] [Nonempty K]
@@ -130,7 +102,7 @@ theorem run_evalTargets :
     ProbOracleComp (fun _ : K × X => R) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ K)
   let xs ← ProbOracleComp.sample ($ᵗ (Fin m → X))
-  let y ← evalTargets a xs
+  let y ← OracleComp.pi (fun i => ProbOracleComp.query (a, xs i))
   let ix ← B (a, y)
   let r ← ProbOracleComp.query (a, ix.2)
   return decide (r = y ix.1)
@@ -156,9 +128,10 @@ theorem isQueryBounded_saltedMultiInvertExp [Fintype K] [Nonempty K]
   unfold saltedMultiInvertExp
   refine ((IsQueryBounded.sample ($ᵗ K)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (Fin m → X))).bind fun xs =>
-      (isQueryBounded_evalTargets a xs).bind fun y =>
+      (ProbOracleComp.isQueryBounded_pi_query (m := m) (fun i => (a, xs i))).bind fun y =>
         (hB (a, y)).bind fun ix =>
-          (IsQueryBounded.query (a, ix.2)).bind fun _ => .pure _ 0).mono (by omega)
+          (IsQueryBounded.query (a, ix.2)).bind fun _ => .pure _ 0).mono ?_
+  omega
 
 variable [Fintype K] [Nonempty K] [DecidableEq K]
 variable [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R] [DecidableEq R]
@@ -257,8 +230,9 @@ theorem bfrom_saltedMultiInvert_le [Nonempty X] {P m T : ℕ} (O : BitFixingOrac
               Pr[(hitTargetVecProg a (fun i => H (a, xs i)) (B (a, fun i => H (a, xs i)))).run
                 fun q => pure (H q)] := by
       unfold saltedMultiInvertExp hitTargetVecProg
-      simp only [run_bind, run_sample, run_evalTargets, pure_bind, ProbComp.probability_bind,
-        ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+      simp only [run_bind, run_sample, ProbOracleComp.run_pi_query, pure_bind,
+        ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
     simp_rw [hrun]
     rw [sum_mul_scalar_sum_comm]
     refine congrArg _ (Finset.sum_congr rfl fun a _ =>
@@ -467,7 +441,7 @@ theorem succProbability_saltedMultiInvertGame_unsaltedMultiTarget [DecidableEq X
   let emb : (R → X) ↪ BitString S := Classical.choice (Function.Embedding.nonempty_of_card_le hcard)
   have hgame : saltedMultiInvertGame m (unsaltedMultiTargetAdversary hm hS) = PMF.pure true := by
     unfold saltedMultiInvertGame airomGame saltedMultiInvertExp unsaltedMultiTargetAdversary
-    simp only [run_bind, run_sample, run_evalTargets, run_query, run_pure, pure_bind,
+    simp only [run_bind, run_sample, ProbOracleComp.run_pi_query, run_query, run_pure, pure_bind,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ => ?_).trans
@@ -546,7 +520,7 @@ private theorem const_invert_succ_pos [Nonempty X] {m S : ℕ} (i₀ : Fin m) (x
   let r₀ : R := Classical.choice ‹Nonempty R›
   refine airomGame_succ_pos_of_witness (saltedMultiInvertExp m) _ (fun _ => r₀) ?_
   unfold saltedMultiInvertExp
-  simp [constAdversary, ProbComp.eval_uniform]
+  simp [constAdversary, ProbOracleComp.run_pi_query, ProbComp.eval_uniform]
 
 end Witnesses
 
