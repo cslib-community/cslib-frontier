@@ -461,11 +461,9 @@ private example :
     (Game.succProbability (bfromGame O0
       (saltedGCMIntCtxtExp (State := Unit) (twoBlockGHash 6) 0) fun _ => pure (.inr false)) : ℝ) <
       1 := by
+  intro O0
   have hb := bfrom_saltedGCM_intCtxt_le (isBitStringAXU_twoBlockGHash 6)
-    (Salt := BitString 4) (K := BitString 4) (N := BitString 4) (State := Unit)
-    (P := 0) (q := 0) (T := 0)
-    { fixed := ∅, card_le := le_rfl, vals := fun _ => 0 }
-    (fun _ => pure (.inr false)) (fun _ => .pure _ 0)
+    (State := Unit) (q := 0) (T := 0) O0 (fun _ => pure (.inr false)) (fun _ => .pure _ 0)
   exact hb.trans_lt (by norm_num)
 
 private example :
@@ -478,11 +476,9 @@ private example :
       (bfromGame O0 (saltedGCMCpaIdealExp (AD := BitString 6) (State := Unit) 0)
         fun _ => pure (.inr true)) : ℝ) <
       1 := by
+  intro O0
   have hb := bfrom_saltedGCM_indCpa_le (twoBlockGHash 6)
-    (Salt := BitString 4) (K := BitString 4) (N := BitString 4) (State := Unit)
-    (P := 0) (q := 0) (T := 0)
-    { fixed := ∅, card_le := le_rfl, vals := fun _ => 0 }
-    (fun _ => pure (.inr true)) (fun _ => .pure _ 0)
+    (State := Unit) (q := 0) (T := 0) O0 (fun _ => pure (.inr true)) (fun _ => .pure _ 0)
   exact hb.trans_lt (by norm_num)
 
 private example :

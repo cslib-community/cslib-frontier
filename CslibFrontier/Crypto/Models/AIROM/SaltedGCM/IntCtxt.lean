@@ -322,60 +322,54 @@ private theorem avgCyl_dec_head_le [Fintype N] [DecidableEq N]
         (1 / (2 ^ mLen : ℝ) ^ (log.map SaltedGCMCiphertext.nonce).toFinset.card) := by
   classical
   set J := (log.map SaltedGCMCiphertext.nonce).toFinset
-  let w (kh : BitString mLen) := (PMF.uniformOfFintype (BitString mLen) kh).toReal
-  let q (kh : BitString mLen) : ProbOracleComp (fun _ : N => BitString mLen) Bool :=
-    OracleComp.query (Sum.inr ct.nonce) >>= fun mask =>
-      pure (decide (ct ∉ log ∧ ct.tag = hash kh (ct.ad, ct.body) + mask))
   have hcardR : (Fintype.card (BitString mLen) : ℝ) = (2 ^ mLen : ℝ) := by simp [BitString]
-  change ∑ kh, w kh * cylinderAcc (uniformOracle N (BitString mLen)) J (zKey hash log kh) (q kh) ≤ _
+  simp only [avgCyl, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
   by_cases hmem : ct.nonce ∈ J
   · obtain ⟨e, he, hiv⟩ := List.mem_map.mp (List.mem_toFinset.mp hmem)
     cases hf : log.find? (fun x => decide (x.nonce = ct.nonce)) with
     | none => exact absurd ((List.find?_eq_none.mp hf) e he) (by simp [hiv])
     | some e' =>
-      have he'_mem := List.mem_of_find?_eq_some hf
-      have hq (kh) : cylinderAcc (uniformOracle N (BitString mLen)) J (zKey hash log kh) (q kh) =
-          (if ct ∉ log ∧ hash kh (ct.ad, ct.body) + hash kh (e'.ad, e'.body) = ct.tag + e'.tag
-            then (1 : ℝ) else 0) * (1 / (2 ^ mLen : ℝ) ^ J.card) := by
-        rw [cylinderAcc_query_inr_mem _ _ hmem,
-          show zKey hash log kh ct.nonce = e'.tag + hash kh (e'.ad, e'.body) by simp [zKey, hf]]
-        by_cases hp : ct ∉ log ∧
+      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun kh =>
+          (if (ct.ad, ct.body) ≠ (e'.ad, e'.body) ∧
             hash kh (ct.ad, ct.body) + hash kh (e'.ad, e'.body) = ct.tag + e'.tag
-        · rw [ite_eq_left hp, decide_eq_true ⟨hp.1, (xor_tag_eq_iff ..).mpr hp.2⟩,
+            then (1 : ℝ) else 0) * (1 / (2 ^ mLen : ℝ) ^ J.card)) fun kh _ => ?_)
+        (by positivity)).trans ?_
+      · rw [show ProbOracleComp.query ct.nonce = OracleComp.query (Sum.inr ct.nonce) from rfl,
+          cylinderAcc_query_inr_mem _ _ hmem,
+          show zKey hash log kh ct.nonce = e'.tag + hash kh (e'.ad, e'.body) by simp [zKey, hf]]
+        by_cases h1 : ct ∉ log ∧
+            ct.tag = hash kh (ct.ad, ct.body) + (e'.tag + hash kh (e'.ad, e'.body))
+        · have hs := (xor_tag_eq_iff ..).mp h1.2
+          rw [decide_eq_true h1, ite_eq_left ⟨fun hp => h1.1 (by
+              rw [hp, BitString.add_self] at hs
+              have : ct.tag = e'.tag := by simpa [add_assoc] using (congrArg (· + e'.tag) hs).symm
+              have he'_mem := List.mem_of_find?_eq_some hf
+              have he'_iv : e'.nonce = ct.nonce := by simpa using List.find?_some hf
+              rcases ct
+              rcases e'
+              simp_all), hs⟩,
             cylinderAcc_pure_true, uniformOracle_cylinder_toReal, hcardR, one_mul]
-        · rw [ite_eq_right hp, decide_eq_false fun h => hp ⟨h.1, (xor_tag_eq_iff ..).mp h.2⟩,
-            cylinderAcc_pure_false, zero_mul]
-      rw [Finset.sum_congr rfl fun kh _ => (congrArg (w kh * ·) (hq kh)).trans (mul_assoc ..).symm,
-        ← Finset.sum_mul]
-      refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-      by_cases hpair : (ct.ad, ct.body) = (e'.ad, e'.body)
-      · exact (Finset.sum_eq_zero fun _ _ => mul_eq_zero_of_right _ (ite_eq_right fun ⟨hn, hs⟩ => by
-          rw [hpair, BitString.add_self] at hs
-          have htag : ct.tag = e'.tag := by simpa [add_assoc] using (congrArg (· + e'.tag) hs).symm
-          have he'_iv : e'.nonce = ct.nonce := by simpa using List.find?_some hf
-          cases ct
-          cases e'
-          simp_all)).trans_le (zero_le_max_inv_pow ε mLen)
-      · refine (Finset.sum_le_sum (g := fun kh => w kh * if hash kh (ct.ad, ct.body) +
-          hash kh (e'.ad, e'.body) = ct.tag + e'.tag then 1 else 0) fun _ _ =>
-          mul_le_mul_of_nonneg_left (by split_ifs <;> simp_all) ENNReal.toReal_nonneg).trans ?_
-        simp only [w, Probability.PMF.uniformOfFintype_apply_toReal]
-        rw [← Finset.mul_sum, Finset.sum_boole, inv_mul_eq_div]
-        exact (hAXU (ct.ad, ct.body) (e'.ad, e'.body) hpair _).trans (le_max_left _ _)
-  · refine (Finset.sum_congr rfl (g := fun kh => w kh *
-        ((1 / (2 ^ mLen : ℝ)) * (1 / (2 ^ mLen : ℝ) ^ J.card))) fun kh _ =>
-      congrArg (w kh * ·) (by
-        let m0 : BitString mLen := ct.tag + hash kh (ct.ad, ct.body)
-        rw [cylinderAcc_split_coord _ _ hmem, Finset.sum_eq_single_of_mem m0 (Finset.mem_univ _)]
-        · rw [decide_eq_true ⟨fun h => hmem (List.mem_toFinset.mpr (List.mem_map_of_mem h)),
-              by simp [m0, ← add_assoc, add_comm ct.tag]⟩, cylinderAcc_pure_true,
-            uniformOracle_cylinder_toReal, hcardR, Finset.card_insert_of_notMem hmem, pow_succ,
-            one_div_mul_one_div, mul_comm]
-        · exact fun u _ hne => by rw [decide_eq_false fun h => hne (by simp only [m0, h.2,
-            add_comm (hash kh _), add_assoc, BitString.add_self, add_zero]),
-            cylinderAcc_pure_false])).le.trans ?_
-    rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-    exact mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity)
+        · rw [decide_eq_false h1, cylinderAcc_pure_false]
+          positivity
+      · rw [← Finset.sum_mul, ← mul_assoc, Finset.sum_boole, inv_mul_eq_div]
+        refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+        by_cases hpair : (ct.ad, ct.body) = (e'.ad, e'.body)
+        · simp [hpair]
+        · simpa [hpair] using (hAXU _ _ hpair (ct.tag + e'.tag)).trans (le_max_left _ _)
+  · refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun _ =>
+        (1 / (2 ^ mLen : ℝ)) * (1 / (2 ^ mLen : ℝ) ^ J.card)) fun kh _ => le_of_eq ?_)
+      (by positivity)).trans ?_
+    · rw [show ProbOracleComp.query ct.nonce = OracleComp.query (Sum.inr ct.nonce) from rfl,
+        cylinderAcc_split_coord _ _ hmem,
+        Finset.sum_eq_single_of_mem (ct.tag + hash kh (ct.ad, ct.body)) (Finset.mem_univ _)]
+      · rw [decide_eq_true ⟨fun h => hmem (List.mem_toFinset.mpr (List.mem_map_of_mem h)),
+            by simp [← add_assoc, add_comm ct.tag]⟩, cylinderAcc_pure_true,
+          uniformOracle_cylinder_toReal, hcardR, Finset.card_insert_of_notMem hmem, pow_succ,
+          one_div_mul_one_div, mul_comm]
+      · exact fun u _ hne => by rw [decide_eq_false fun h => hne (by simp only [h.2,
+          add_comm (hash kh _), add_assoc, BitString.add_self, add_zero]), cylinderAcc_pure_false]
+    · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ (by positivity)]
+      exact mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity)
 
 private theorem avgCyl_sample_le [Fintype N] [DecidableEq N] {α : Type}
     (hash : BitString mLen → AD × BitString mLen → BitString mLen)
@@ -386,24 +380,17 @@ private theorem avgCyl_sample_le [Fintype N] [DecidableEq N] {α : Type}
   induction p using OracleComp.induction with
   | pure v => simpa using h v
   | query_bind d next ih =>
-    unfold avgCyl
+    let g kh u := ProbOracleComp.sample (next u) >>= fun v => cont v kh
     have hq (kh) : (ProbOracleComp.sample (PFunctor.FreeM.bind (OracleComp.query d) next) >>=
-        fun v => cont v kh) = OracleComp.query (Sum.inl d) >>=
-          fun u => ProbOracleComp.sample (next u) >>= fun v => cont v kh :=
-      (congrArg (· >>= fun v => cont v kh) (OracleComp.substitute_bind _ _ _)).trans
-        (bind_assoc (m := ProbOracleComp (fun _ : N => BitString mLen)) _ _ _)
-    refine (Finset.sum_le_sum (g := fun kh => ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u : Fin (d + 1),
-      (PMF.uniformOfFintype (BitString mLen) kh).toReal *
-        cylinderAcc (uniformOracle N (BitString mLen)) (log.map SaltedGCMCiphertext.nonce).toFinset
-          (zKey hash log kh) (ProbOracleComp.sample (next u) >>= fun v => cont v kh))
-      fun kh _ => le_of_eq (by
-        dsimp only
-        rw [hq kh, cylinderAcc_query_inl, mul_left_comm, Finset.mul_sum])).trans ?_
-    rw [← Finset.mul_sum, Finset.sum_comm]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun u _ => ih u)
-      (by positivity)).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      inv_mul_cancel_left₀ (by positivity)]
+        fun v => cont v kh) = OracleComp.query (Sum.inl d) >>= g kh := (congrArg (· >>= _)
+      (OracleComp.substitute_bind _ _ _)).trans (bind_assoc (m := ProbOracleComp _) _ _ _)
+    simp only [avgCyl, Probability.PMF.uniformOfFintype_apply_toReal, hq] at ih ⊢
+    simp only [fun kh => cylinderAcc_query_inl (uniformOracle N _) (log.map (·.nonce)).toFinset
+      (zKey hash log kh) d (g kh), mul_left_comm ((Fintype.card _ : ℝ)⁻¹), Finset.mul_sum]
+    rw [Finset.sum_comm]
+    simp only [← Finset.mul_sum (a := ((d + 1 : ℕ) : ℝ)⁻¹)]
+    refine le_trans (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun u _ => ih u) (by positivity))
+      (by simp [inv_mul_cancel_left₀ (by positivity : (d : ℝ) + 1 ≠ 0)])
 
 private theorem avgCyl_enc_fresh_eq [Fintype N] [DecidableEq N]
     (hash : BitString mLen → AD × BitString mLen → BitString mLen)
@@ -442,7 +429,6 @@ private theorem avgCyl_blindTagLoop_le [Fintype N] [DecidableEq N]
   | 0, _, _ => by simp [avgCyl, blindTagLoop, cylinderAcc_pure_false]
   | r' + 1, log, st => by
     classical
-    have hmr := zero_le_max_inv_pow ε mLen
     rw [show (fun kh => blindTagLoop hash H fEnc kh a B (r' + 1) log st) = fun kh =>
         ProbOracleComp.sample ((B (a, st)).run fun x => pure (H x)) >>=
           blindTagStep hash fEnc kh log (blindTagLoop hash H fEnc kh a B r') from
@@ -454,23 +440,19 @@ private theorem avgCyl_blindTagLoop_le [Fintype N] [DecidableEq N]
       positivity
     | inl qry => cases qry with
       | dec ct st' =>
-        refine (show avgCyl hash log _ ≤ avgCyl hash log (fun kh => ProbOracleComp.query ct.nonce
-            >>= fun mask => pure (decide (ct ∉ log ∧ ct.tag = hash kh (ct.ad, ct.body) + mask))) +
-            avgCyl hash log (fun kh => blindTagLoop hash H fEnc kh a B r' log
-              (some (st', .inr none))) by
-          unfold avgCyl
-          rw [← Finset.sum_add_distrib]
-          exact Finset.sum_le_sum fun _ _ => (mul_le_mul_of_nonneg_left (by
-            dsimp only [blindTagStep]
-            convert cylinderAcc_or_le _ _ _ _ _) ENNReal.toReal_nonneg).trans_eq (mul_add ..)).trans
-          ((add_le_add (avgCyl_dec_head_le hash hAXU log ct)
-            (avgCyl_blindTagLoop_le hash hAXU H fEnc a B r' log _)).trans_eq (by
-              push_cast
-              ring))
+        refine le_trans ?_ ((add_le_add (avgCyl_dec_head_le hash hAXU log ct)
+          (avgCyl_blindTagLoop_le hash hAXU H fEnc a B r' log (some (st', .inr none)))).trans_eq
+          (by rw [Nat.cast_add_one, add_mul, one_mul, add_mul, add_comm]))
+        unfold avgCyl
+        rw [← Finset.sum_add_distrib]
+        exact Finset.sum_le_sum fun _ _ => (mul_le_mul_of_nonneg_left (by
+          dsimp only [blindTagStep]
+          convert cylinderAcc_or_le _ _ _ _ _) ENNReal.toReal_nonneg).trans_eq (mul_add ..)
       | enc iv ad m st' =>
         set J := (log.map SaltedGCMCiphertext.nonce).toFinset
-        have hle := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
-          (Nat.cast_le.mpr (Nat.le_succ r')) hmr) (by positivity : 0 ≤ 1 / (2 ^ mLen : ℝ) ^ J.card)
+        have hle : ((r' : ℝ) * max ε (1 / (2 ^ mLen : ℝ))) * (1 / (2 ^ mLen : ℝ) ^ J.card) ≤ _ :=
+          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+            (Nat.cast_le.mpr (Nat.le_succ r')) (zero_le_max_inv_pow ε mLen)) (by positivity)
         dsimp only [blindTagStep]
         split_ifs with hmem
         · exact (avgCyl_blindTagLoop_le hash hAXU H fEnc a B r' log _).trans hle
@@ -480,11 +462,9 @@ private theorem avgCyl_blindTagLoop_le [Fintype N] [DecidableEq N]
           refine (Finset.sum_le_sum fun t _ => (avgCyl_blindTagLoop_le hash hAXU H fEnc a B r' _ _)
             |>.trans_eq (by
               rw [List.map_cons, List.toFinset_cons, Finset.card_insert_of_notMem hnotJ])).trans ?_
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, BitString.card, Nat.cast_pow,
-            Nat.cast_ofNat, pow_succ]
-          exact (le_of_eq (show _ = ((r' : ℝ) * max ε (1 / (2 ^ mLen : ℝ))) *
-            (1 / (2 ^ mLen : ℝ) ^ J.card) by
-              field_simp [pow_ne_zero mLen (two_ne_zero (α := ℝ))])).trans hle
+          simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, BitString.card,
+            Nat.cast_pow, Nat.cast_ofNat, pow_succ]
+          exact (le_of_eq (by field_simp [pow_ne_zero mLen (two_ne_zero (α := ℝ))])).trans hle
 
 private theorem saltedGCM_blindIntCtxt_avg_le [Fintype N] [DecidableEq N]
     (hash : BitString mLen → AD × BitString mLen → BitString mLen) {ε : ℝ}
