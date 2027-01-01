@@ -69,7 +69,10 @@ Consolidated concrete boundary checks, counterexamples, and axiom guards for
 * Minimal-axiom guard for `DecisionTree.leafCount_le_two_pow_depth`;
 * CSP derandomization executable evaluations (`derandomizeMax3Lin`, `derandomizeMaxE3Sat`,
   non-uniform rational `derandomizeCSP`) and repeated-variable boundary witness (`neqSelf` showing
-  `c.scope.Nodup` is necessary for `expectedSatFraction ≤ optVal`).
+  `c.scope.Nodup` is necessary for `expectedSatFraction ≤ optVal`);
+* Exact learning of low-degree `𝔽₂`-polynomials (Exercise 6.30): monomial count, pairwise
+  agreement sharpness (`3/4 = 1 - 2⁻²`), sample-uniqueness separation, Word RAM execution via
+  `FieldElimination.exists_input`, and `O(n)^{3ℓ}` / `O(n)^{3ℓ} · log(1/δ)` cost bounds.
 -/
 
 set_option linter.privateModule false
@@ -994,6 +997,49 @@ example :
         11100 * (4 : ℝ) ^ 1 * (2 : ℝ) ^ (3 * 1) * Real.log (1 / (1 / 4 : ℝ)) :=
   ⟨cost_lowDegree_const_le (by omega),
    boosted_lowDegree_cost_le (by omega) (by norm_num) (by norm_num)⟩
+
+-- Exercise 6.30(b) Word RAM execution check from an external module client (`exists_input` +
+-- `wordRAM_exactLearn_lowDegree_exec` on `n = 1, ℓ = 1, m = 2`).
+example :
+    letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+    let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
+    let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
+    ∃ state y,
+      Input zmod2EquivFin2
+        (system (s := monomialCount 1 1) (monomialMatrix 1 1 xFull) (fun i => p (xFull i)) 1)
+        2 (2 + monomialCount 1 1) state ∧
+      Cslib.WordRAM.ExecWithin 32 program state y (cost 2 (2 * 2) (monomialCount 1 1)) ∧
+      y.regs failed = 0 ∧
+      y.regs rankReg = monomialCount 1 1 := by
+  let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
+  let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
+  have hp : p ∈ lowDegree (ZMod 2) (Fin 1) 1 :=
+    monomial_mem_lowDegree (R := ZMod 2) (by decide)
+  have hNm : monomialCount 1 1 ≤ 2 := by decide
+  obtain ⟨state, hinput⟩ := exists_input zmod2EquivFin2
+    (system (s := monomialCount 1 1) (monomialMatrix 1 1 xFull) (fun i => p (xFull i)) 1)
+    2 (2 + monomialCount 1 1)
+  have hN2 : monomialCount 1 1 = 2 := by decide
+  have hw : Cslib.WordRAM.Fits 32 (room (2 ^ 4) 2 (2 + monomialCount 1 1) (monomialCount 1 1)) := by
+    rw [hN2]
+    decide
+  obtain ⟨y, hexec, hfail, hrank, _⟩ := wordRAM_exactLearn_lowDegree_exec hp hNm xFull hinput hw
+  have huniq : ∀ q ∈ lowDegree (ZMod 2) (Fin 1) 1, (∀ i, q (xFull i) = p (xFull i)) → q = p := by
+    intro q _ hagree
+    funext y
+    by_cases hy : y 0 = false
+    · have hy' : y = xFull 0 := funext fun i => by
+        fin_cases i
+        exact hy
+      rw [hy']
+      exact hagree 0
+    · have hy' : y = xFull 1 := funext fun i => by
+        fin_cases i
+        cases h : y 0 <;> simp [xFull, h] at hy ⊢
+      rw [hy']
+      exact hagree 1
+  exact ⟨state, y, hinput, hexec, hfail, hrank.2 huniq⟩
 
 end LowDegreeF2Examples
 

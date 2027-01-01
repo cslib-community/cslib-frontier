@@ -15,7 +15,7 @@ import CslibFrontier.MachineLearning.UniformLearning.LowDegreeF2Examples
 
 register_result "odonnell-low-degree-f2-examples" where
   title := "Exact learning of degree-ℓ 𝔽₂-polynomials from random examples"
-  topic := "learning theory"
+  topic := "statistical learning"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 6.30",
       locator := "arXiv:2105.10386v1, §6.6, printed p. 167, parts (a)–(c)" }
@@ -41,18 +41,19 @@ register_result "odonnell-low-degree-f2-examples" where
     Cslib.MachineLearning.UniformLearning.monomialCount_le_sampleCountHalf,
     Cslib.MachineLearning.UniformLearning.monomialCount_le_sampleCountConst
   ]
-  scope := "Covers O'Donnell Exercise 6.30(a)–(c) for every n ≥ 1 and ℓ : ℕ (in particular ℓ ≥ 1) \
-    over 𝔽₂ (ZMod 2). Part (a) proves pairwise agreement ≤ 1 - 2⁻ℓ via Exercise 6.11, ambiguity \
+  scope := "Proves O'Donnell Exercise 6.30(a) in full and certifies the standard Word RAM \
+    linear-solver core of Exercise 6.30(b)–(c) on the monomial-evaluated sample system over 𝔽₂ \
+    (ZMod 2). Part (a) proves pairwise agreement ≤ 1 - 2⁻ℓ via Exercise 6.11, ambiguity \
     probability ≤ 2^(monomialCount n ℓ) * (1 - 2⁻ℓ)^m, and uniqueness with probability ≥ 1 - δ \
-    whenever m ≥ 2 * 2^ℓ * (n^ℓ + log(1/δ)) (universal constant C = 2, valid for all 0 < δ ≤ 1, \
-    using BitString.card_filter_card_le_le_two_mul_pow in LowDegree.lean). Part (b) runs standard \
-    Word RAM FieldElimination.program via FieldElimination.solve_tall on the monomial-evaluated \
-    system system (monomialMatrix n ℓ x) (fun i => p (x i)) 1: at m = sampleCountConst n ℓ, \
-    full rank (rankReg = monomialCount n ℓ) certifies exact zero-error recovery of every monomial \
-    coefficient in memory (Outputs) with failure probability ≤ 1/10 and instruction count \
-    ≤ 11600 * 4^ℓ * n^(3ℓ). Part (c) boosts confidence to 1 - δ (failure ≤ δ for all 0 < δ) \
-    across trialCount δ = max 1 ⌈log(1/δ) / log 2⌉ independent batches of size sampleCountHalf n ℓ \
-    in total instruction count ≤ 11100 * 4^ℓ * n^(3ℓ) * log(1/δ) for 0 < δ ≤ 1/2. Matches the \
-    batch-input model of LinearExamples; on-machine monomial-evaluation preprocessing, a single \
-    combined randomized multi-trial Word RAM loop, circuit-output decoding, and the optional \
-    O(n)^{ωℓ} matrix-multiplication remark are outside this result."
+    for all n, ℓ : ℕ and 0 < δ whenever m ≥ 2 * 2^ℓ * (n^ℓ + log(1/δ)) (universal constant C = 2). \
+    Part (b) runs standard Word RAM FieldElimination.program via FieldElimination.solve_tall on \
+    system (monomialMatrix n ℓ x) (fun i => p (x i)) 1: at m = sampleCountConst n ℓ, full rank \
+    (rankReg = monomialCount n ℓ) certifies exact zero-error recovery of every monomial \
+    coefficient in memory (Outputs) with failure probability ≤ 1/10 (for all n, ℓ : ℕ) and \
+    instruction count ≤ 11600 * 4^ℓ * n^(3ℓ) (for 1 ≤ n). Part (c) boosts confidence to 1 - δ \
+    (failure ≤ δ for all n, ℓ : ℕ and 0 < δ) across trialCount δ = max 1 ⌈log(1/δ) / log 2⌉ \
+    independent batches of size sampleCountHalf n ℓ in total instruction count \
+    ≤ 11100 * 4^ℓ * n^(3ℓ) * log(1/δ) (for 1 ≤ n and 0 < δ ≤ 1/2). Matches the batch-input model \
+    of LinearExamples; on-machine monomial-evaluation preprocessing, a single combined randomized \
+    multi-trial Word RAM loop, circuit-output decoding, and the optional O(n)^{ωℓ} \
+    matrix-multiplication remark are outside this result."

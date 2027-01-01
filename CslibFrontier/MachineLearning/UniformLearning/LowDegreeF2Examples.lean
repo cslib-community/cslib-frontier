@@ -8,13 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.LinearCode
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
+public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -23,8 +26,10 @@ import Mathlib.Tactic.Positivity
 /-!
 # Exact learning of degree-`ℓ` `𝔽₂`-polynomials from random examples
 
-Formalizes [O'Donnell, Exercise 6.30, p. 167][ODonnell2014] generalizing Exercise 3.43
-(`LinearExamples`) from linear functions to `𝔽₂`-polynomials (`ZMod 2`) of degree at most `ℓ ≥ 1`:
+Proves [O'Donnell, Exercise 6.30(a), p. 167][ODonnell2014] in full and certifies the standard
+Word RAM linear-solver core of Exercise 6.30(b)–(c) on the monomial-evaluated sample system
+(generalizing Exercise 3.43 in `LinearExamples` from linear functions to `𝔽₂`-polynomials
+`ZMod 2` of degree at most `ℓ`):
 
 1. **Part (a) (Sample uniqueness):** By Exercise 6.11 (`card_ne_zero_ge_of_mem_lowDegree`), any
    two distinct functions `p, q ∈ lowDegree (ZMod 2) (Fin n) ℓ` agree on at most a `1 - 2⁻ℓ`
@@ -32,33 +37,36 @@ Formalizes [O'Donnell, Exercise 6.30, p. 167][ODonnell2014] generalizing Exercis
    `2 ^ monomialCount n ℓ` degree-`≤ ℓ` polynomials and `monomialCount n ℓ ≤ 2 * n ^ ℓ` for
    `1 ≤ n`, a union bound over `m` i.i.d. uniform examples gives ambiguity probability at most
    `2 ^ monomialCount n ℓ * (1 - 2⁻ℓ) ^ m` (`uniform_exists_ne_forall_eq_le_lowDegree`), which is
-   at most `δ` whenever `m ≥ 2 * 2 ^ ℓ * (n ^ ℓ + Real.log (1 / δ))`
+   at most `δ` for all `n, ℓ : ℕ` and `0 < δ` whenever `m ≥ 2 * 2 ^ ℓ * (n ^ ℓ + Real.log (1 / δ))`
    (`uniform_exists_ne_forall_eq_le_of_sample_bound`, universal constant `C = 2`).
-2. **Part (b) (Exact learning in Word RAM time `O(n)^{3ℓ}`):** Expressing `m` examples
+2. **Part (b) (Word RAM linear-solver core in time `O(n)^{3ℓ}`):** Expressing `m` examples
    `(x i, p (x i))` as the linear system `monomialMatrix n ℓ x *ᵥ c = fun i => p (x i)` over the
    `N = monomialCount n ℓ` degree-`≤ ℓ` monomials and invoking `FieldElimination.solve_tall` from
    `Algorithms.WordRAM.LinearCode` (`wordRAM_exactLearn_lowDegree_exec`) certifies exact consistency
    (`failed = 0`), full-rank uniqueness (`rankReg = N` iff `p` is uniquely determined), and exact
    zero-error recovery of every monomial coefficient of `p` (`Outputs`) whenever `rankReg = N`. At
    `m = sampleCountConst n ℓ = ⌈2 * 2^ℓ * (n^ℓ + log 10)⌉`, `N ≤ m`, the failure probability is at
-   most `1 / 10` (`uniform_sampleCountConst_failure_le`), and the Word RAM instruction count is at
-   most `11600 * 4 ^ ℓ * n ^ (3 * ℓ)` (`cost_lowDegree_const_le`).
+   most `1 / 10` (`uniform_sampleCountConst_failure_le`), and for `1 ≤ n` the Word RAM instruction
+   count is at most `11600 * 4 ^ ℓ * n ^ (3 * ℓ)` (`cost_lowDegree_const_le`).
 3. **Part (c) (Confidence boosting to `1 - δ` in Word RAM time `O(n)^{3ℓ} · log(1 / δ)`):**
    Running `T = trialCount δ = max 1 ⌈log(1 / δ) / log 2⌉` independent trials of
    `FieldElimination.program` on batches of size `sampleCountHalf n ℓ = ⌈2 * 2^ℓ * (n^ℓ + log 2)⌉`
    (`wordRAM_boosted_exactLearn_lowDegree_exec`) and selecting any full-rank trial (`rankReg = N`)
    guarantees deterministic zero error on success, fails with probability at most `(1 / 2) ^ T ≤ δ`
-   (`uniform_boosted_lowDegree_failure_le`), and uses at most
-   `11100 * 4 ^ ℓ * n ^ (3 * ℓ) * Real.log (1 / δ)` total Word RAM instructions
-   (`boosted_lowDegree_cost_le`).
+   (`uniform_boosted_lowDegree_failure_le`, for all `n, ℓ : ℕ`, `0 < δ`), and for `1 ≤ n` and
+   `0 < δ ≤ 1 / 2` uses at most `11100 * 4 ^ ℓ * n ^ (3 * ℓ) * Real.log (1 / δ)` total Word RAM
+   instructions (`boosted_lowDegree_cost_le`).
 
 ## Scope
 
 The Word RAM instruction bounds in parts (b) and (c) certify `FieldElimination.program` via
 `FieldElimination.solve_tall` on the monomial-evaluated sample system (`monomialMatrix`), matching
-the batch-input model of `LinearExamples`; the `O(m · N · ℓ) ≤ O(n^{2ℓ})` monomial-evaluation
-preprocessing, a single combined randomized multi-trial Word RAM loop, circuit-output decoding, and
-the optional fast-matrix-multiplication remark (`O(n)^{ωℓ}`) are outside this module.
+the batch-input model of `LinearExamples`; the `O(m · N · ℓ) ≤ O(n)^{2ℓ}` (for fixed `ℓ`)
+monomial-evaluation preprocessing, a single combined randomized multi-trial Word RAM loop,
+circuit-output decoding, and the optional fast-matrix-multiplication remark (`O(n)^{ωℓ}`) are
+outside this module. External callers invoking `FieldElimination.Input` or `exists_input` over
+`ZMod 2` should bring `Fact (Nat.Prime 2)` (e.g., `haveI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩`)
+into scope.
 
 ## Main definitions
 
@@ -98,8 +106,8 @@ namespace Cslib.MachineLearning.UniformLearning
 open BitString Finset Cslib.Probability Cslib.WordRAM.FieldElimination
 open scoped BigOperators Matrix
 
-/-- Scoped primality fact equipping `ZMod 2` with its `Field` instance for `FieldElimination`. -/
-scoped instance fact_prime_two : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+/-- Local primality fact equipping `ZMod 2` with its `Field` instance for `FieldElimination`. -/
+local instance fact_prime_two : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
 
 /-! ### Monomial basis and polynomial evaluation over `ZMod 2` -/
 
@@ -110,12 +118,12 @@ section MonomialBasis
   #{S : Finset (Fin n) | #S ≤ ℓ}
 
 /-- Canonical enumeration of subsets of `Fin n` of size at most `ℓ`. -/
-noncomputable def monomialEquiv (n ℓ : ℕ) :
+@[expose] noncomputable def monomialEquiv (n ℓ : ℕ) :
     Fin (monomialCount n ℓ) ≃ {S : Finset (Fin n) // #S ≤ ℓ} :=
   (Fintype.equivFinOfCardEq (by simp [monomialCount, Fintype.card_subtype])).symm
 
 /-- Evaluate the degree-`≤ ℓ` `𝔽₂`-polynomial with coefficient vector `c` at `x : BitString n`. -/
-noncomputable def evalLowDegreePoly (n ℓ : ℕ) (c : Fin (monomialCount n ℓ) → ZMod 2)
+@[expose] noncomputable def evalLowDegreePoly (n ℓ : ℕ) (c : Fin (monomialCount n ℓ) → ZMod 2)
     (x : BitString n) : ZMod 2 :=
   ∑ j : Fin (monomialCount n ℓ), c j * monomial (ZMod 2) (monomialEquiv n ℓ j).val x
 
@@ -170,8 +178,41 @@ theorem mem_lowDegree_iff_exists_evalLowDegreePoly {n ℓ : ℕ} {f : BitString 
 /-- For `1 ≤ n` and any `ℓ : ℕ`, `monomialCount n ℓ ≤ 2 * n ^ ℓ`. -/
 theorem monomialCount_le_two_mul_pow {n ℓ : ℕ} (hn : 1 ≤ n) :
     monomialCount n ℓ ≤ 2 * n ^ ℓ := by
-  simpa [monomialCount, Fintype.card_fin] using
-    card_filter_card_le_le_two_mul_pow (ι := Fin n) ℓ (by simpa using hn)
+  classical
+  rw [monomialCount, card_filter_card_le_eq_sum_choose, Fintype.card_fin]
+  by_cases hn1 : n = 1
+  · rw [hn1]
+    have hle : ∑ k ∈ range (ℓ + 1), (1 : ℕ).choose k ≤ ∑ k ∈ range 2, (1 : ℕ).choose k := by
+      refine sum_le_sum_of_ne_zero fun k _ hk => mem_range.2 ?_
+      by_contra hge
+      exact hk (Nat.choose_eq_zero_of_lt (by omega))
+    simpa [sum_range_succ] using hle
+  · have hn2 : 2 ≤ n := by omega
+    have hch : ∑ k ∈ range (ℓ + 1), n.choose k ≤ ∑ k ∈ range (ℓ + 1), n ^ k :=
+      sum_le_sum fun k _ => by
+        rw [Nat.choose_eq_descFactorial_div_factorial]
+        exact (Nat.div_le_self _ _).trans (Nat.descFactorial_le_pow n k)
+    have hgeom : (n - 1) * ∑ k ∈ range (ℓ + 1), n ^ k ≤ n ^ (ℓ + 1) := by
+      have hg : ∀ d : ℕ, ∑ k ∈ range (d + 1), n ^ k * (n - 1) + 1 = n ^ (d + 1) := by
+        intro d
+        induction d with
+        | zero =>
+          simp
+          omega
+        | succ d ih =>
+          rw [sum_range_succ, add_right_comm, ih,
+            show n ^ (d + 1) + n ^ (d + 1) * (n - 1) = n ^ (d + 1) * (1 + (n - 1)) by ring,
+            show 1 + (n - 1) = n by omega, ← pow_succ]
+      have hgl := hg ℓ
+      rw [mul_sum]
+      have hcomm : ∑ k ∈ range (ℓ + 1), (n - 1) * n ^ k = ∑ k ∈ range (ℓ + 1), n ^ k * (n - 1) :=
+        sum_congr rfl fun k _ => mul_comm _ _
+      omega
+    have hmul : (n - 1) * ∑ k ∈ range (ℓ + 1), n ^ k ≤ (n - 1) * (2 * n ^ ℓ) := by
+      refine hgeom.trans ?_
+      rw [pow_succ, mul_comm (n ^ ℓ) n, ← mul_assoc]
+      exact Nat.mul_le_mul_right (n ^ ℓ) (by omega)
+    exact hch.trans (Nat.le_of_mul_le_mul_left hmul (by omega))
 
 end MonomialBasis
 
@@ -287,21 +328,41 @@ theorem uniform_exists_ne_forall_eq_le_lowDegree {n ℓ : ℕ} {p : BitString n 
   exact mul_le_mul_of_nonneg_right (by exact_mod_cast hS) hnn
 
 /-- **Exercise 6.30(a) (Uniqueness from `C · 2^ℓ · (n^ℓ + log(1/δ))` random examples)**
-[O'Donnell, Exercise 6.30(a), p. 167][ODonnell2014]: for all `1 ≤ n`, `ℓ : ℕ`, `0 < δ ≤ 1`, and
+[O'Donnell, Exercise 6.30(a), p. 167][ODonnell2014]: for all `n, ℓ : ℕ`, `0 < δ`, and
 `m ≥ 2 * 2^ℓ * (n^ℓ + Real.log (1 / δ))` (universal constant `C = 2`), except with probability at
 most `δ`, `p` is the unique degree-`≤ ℓ` `𝔽₂`-polynomial consistent with all `m` examples. -/
 theorem uniform_exists_ne_forall_eq_le_of_sample_bound {n ℓ m : ℕ} {δ : ℝ}
-    {p : BitString n → ZMod 2} (hn : 1 ≤ n) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1)
+    {p : BitString n → ZMod 2} (hδ0 : 0 < δ)
     (hp : p ∈ lowDegree (ZMod 2) (Fin n) ℓ)
     (hm : 2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log (1 / δ)) ≤ m) :
     (PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
         {x | ∃ q ∈ lowDegree (ZMod 2) (Fin n) ℓ, q ≠ p ∧ ∀ j, q (x j) = p (x j)} ≤
       ENNReal.ofReal δ := by
+  by_cases hδ1 : 1 ≤ δ
+  · classical
+    rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)]
+    apply ENNReal.ofReal_le_ofReal
+    rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
+    exact (div_le_one_of_le₀ (by exact_mod_cast (card_filter_le univ _).trans_eq card_univ)
+      (Nat.cast_nonneg _)).trans hδ1
+  have hδlt : δ < 1 := lt_of_not_ge hδ1
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hlogpos : 0 < Real.log (1 / δ) := Real.log_pos ((one_lt_div hδ0).2 hδlt)
+    have hmpos : 0 < m := by
+      exact_mod_cast lt_of_lt_of_le
+        (mul_pos (by positivity) (add_pos_of_nonneg_of_pos (by positivity) hlogpos)) hm
+    have hemp : {x : Fin m → BitString 0 |
+          ∃ q ∈ lowDegree (ZMod 2) (Fin 0) ℓ, q ≠ p ∧ ∀ j, q (x j) = p (x j)} = ∅ := by
+      ext x
+      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists, not_and]
+      intro q _ hqp hall
+      refine hqp (funext fun y => ?_)
+      rw [Subsingleton.elim y (x ⟨0, hmpos⟩)]
+      exact hall ⟨0, hmpos⟩
+    simp [hemp]
   refine (uniform_exists_ne_forall_eq_le_lowDegree hp m).trans (ENNReal.ofReal_le_ofReal ?_)
-  have h12 : (1 : ℝ) ≤ 2 ^ ℓ := one_le_pow₀ (by norm_num)
-  have h01 : 0 ≤ 1 - 1 / (2 : ℝ) ^ ℓ := by
-    have : 1 / (2 : ℝ) ^ ℓ ≤ 1 := div_le_one_of_le₀ h12 (by positivity)
-    linarith
+  have h01 : 0 ≤ 1 - 1 / (2 : ℝ) ^ ℓ :=
+    sub_nonneg.2 (div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity))
   have hexp1 : (1 - 1 / (2 : ℝ) ^ ℓ) ^ m ≤ Real.exp (-(m : ℝ) / (2 : ℝ) ^ ℓ) := by
     calc (1 - 1 / (2 : ℝ) ^ ℓ) ^ m
         ≤ (Real.exp (-(1 / (2 : ℝ) ^ ℓ))) ^ m :=
@@ -313,10 +374,9 @@ theorem uniform_exists_ne_forall_eq_le_of_sample_bound {n ℓ m : ℕ} {δ : ℝ
   have hN : (monomialCount n ℓ : ℝ) ≤ 2 * (n : ℝ) ^ ℓ := by
     exact_mod_cast monomialCount_le_two_mul_pow hn
   have hlog2 : Real.log 2 ≤ 1 := le_of_lt (Real.log_two_lt_d9.trans (by norm_num))
-  have hlogδ : 0 ≤ Real.log (1 / δ) := Real.log_nonneg ((one_le_div hδ0).2 hδ1)
-  have hdiv : 2 * ((n : ℝ) ^ ℓ + Real.log (1 / δ)) ≤ (m : ℝ) / (2 : ℝ) ^ ℓ := by
-    rw [le_div_iff₀ (by positivity)]
-    linarith
+  have hlogδ : 0 ≤ Real.log (1 / δ) := Real.log_nonneg ((one_le_div hδ0).2 hδlt.le)
+  have hdiv : 2 * ((n : ℝ) ^ ℓ + Real.log (1 / δ)) ≤ (m : ℝ) / (2 : ℝ) ^ ℓ :=
+    (le_div_iff₀ (by positivity)).2 (by linarith)
   have h2N : (2 : ℝ) ^ monomialCount n ℓ = Real.exp (monomialCount n ℓ * Real.log 2) := by
     rw [Real.exp_natCast_mul, Real.exp_log (by norm_num)]
   calc (2 : ℝ) ^ monomialCount n ℓ * (1 - 1 / (2 : ℝ) ^ ℓ) ^ m
@@ -325,10 +385,8 @@ theorem uniform_exists_ne_forall_eq_le_of_sample_bound {n ℓ m : ℕ} {δ : ℝ
         exact mul_le_mul_of_nonneg_left hexp1 (Real.exp_pos _).le
     _ = Real.exp (monomialCount n ℓ * Real.log 2 - (m : ℝ) / (2 : ℝ) ^ ℓ) := by
         rw [← Real.exp_add, sub_eq_add_neg, neg_div]
-    _ ≤ Real.exp (-Real.log (1 / δ)) := by
-        apply Real.exp_le_exp.2
-        have hNlog : (monomialCount n ℓ : ℝ) * Real.log 2 ≤ 2 * (n : ℝ) ^ ℓ := by nlinarith
-        linarith
+    _ ≤ Real.exp (-Real.log (1 / δ)) :=
+        Real.exp_le_exp.2 (by nlinarith)
     _ = δ := by
         rw [Real.exp_neg, Real.exp_log (by positivity), one_div, inv_inv]
 
@@ -344,7 +402,7 @@ section WordRAMLearning
 
 /-- Monomial-evaluation design matrix for sample inputs `x : Fin m → BitString n`: entry `(i, j)`
 evaluates the `j`-th degree-`≤ ℓ` monomial at `x i`. -/
-noncomputable def monomialMatrix (n ℓ : ℕ) {m : ℕ} (x : Fin m → BitString n) :
+@[expose] noncomputable def monomialMatrix (n ℓ : ℕ) {m : ℕ} (x : Fin m → BitString n) :
     Matrix (Fin m) (Fin (monomialCount n ℓ)) (ZMod 2) :=
   fun i j => monomial (ZMod 2) (monomialEquiv n ℓ j).val (x i)
 
@@ -420,49 +478,54 @@ theorem wordRAM_exactLearn_lowDegree_exec {n ℓ m w : ℕ} {p : BitString n →
     exact hzc ▸ hz_out
 
 /-- Sample budget for constant-confidence (`9 / 10`) exact learning in Exercise 6.30(b). -/
-noncomputable def sampleCountConst (n ℓ : ℕ) : ℕ :=
+@[expose] noncomputable def sampleCountConst (n ℓ : ℕ) : ℕ :=
   Nat.ceil (2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log 10))
 
 /-- Sample budget per independent trial (confidence `1 / 2`) for Exercise 6.30(c). -/
-noncomputable def sampleCountHalf (n ℓ : ℕ) : ℕ :=
+@[expose] noncomputable def sampleCountHalf (n ℓ : ℕ) : ℕ :=
   Nat.ceil (2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log 2))
 
 /-- Number of independent trials for confidence `1 - δ` in Exercise 6.30(c). -/
-noncomputable def trialCount (δ : ℝ) : ℕ :=
+@[expose] noncomputable def trialCount (δ : ℝ) : ℕ :=
   max 1 (Nat.ceil (Real.log (1 / δ) / Real.log 2))
 
-/-- For `1 ≤ n` and any `ℓ : ℕ`, `sampleCountHalf n ℓ` is at least `monomialCount n ℓ`
-(tall system). -/
-theorem monomialCount_le_sampleCountHalf {n ℓ : ℕ} (hn : 1 ≤ n) :
+/-- For all `n, ℓ : ℕ`, `sampleCountHalf n ℓ` is at least `monomialCount n ℓ` (tall system). -/
+theorem monomialCount_le_sampleCountHalf (n ℓ : ℕ) :
     monomialCount n ℓ ≤ sampleCountHalf n ℓ := by
-  have hN : (monomialCount n ℓ : ℝ) ≤ 2 * (n : ℝ) ^ ℓ := by
-    exact_mod_cast monomialCount_le_two_mul_pow hn
   have h21 : (1 : ℝ) ≤ (2 : ℝ) ^ ℓ := one_le_pow₀ (by norm_num)
-  have hlog2 : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  have hle : (monomialCount n ℓ : ℝ) ≤ 2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log 2) := by
+  have hlog2 : (2 / 3 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hN0 : monomialCount 0 ℓ = 1 := by
+      rw [monomialCount, card_filter_card_le_eq_sum_choose, Fintype.card_fin, sum_range_succ']
+      simp
+    rw [hN0]
+    have h0 : (0 : ℝ) ≤ (0 : ℝ) ^ ℓ := by positivity
+    have hle : (1 : ℝ) ≤ 2 * (2 : ℝ) ^ ℓ * ((0 : ℝ) ^ ℓ + Real.log 2) := by nlinarith
+    exact Nat.cast_le (α := ℝ).1 (by simpa [sampleCountHalf] using hle.trans (Nat.le_ceil _))
+  · have hN : (monomialCount n ℓ : ℝ) ≤ 2 * (n : ℝ) ^ ℓ := by
+      exact_mod_cast monomialCount_le_two_mul_pow hn
     have hn0 : (0 : ℝ) ≤ (n : ℝ) ^ ℓ := by positivity
-    nlinarith
-  exact Nat.cast_le (α := ℝ).1 (hle.trans (Nat.le_ceil _))
+    have hle : (monomialCount n ℓ : ℝ) ≤ 2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log 2) := by
+      nlinarith
+    exact Nat.cast_le (α := ℝ).1 (hle.trans (Nat.le_ceil _))
 
-/-- For `1 ≤ n` and any `ℓ : ℕ`, `sampleCountConst n ℓ` is at least `monomialCount n ℓ`
-(tall system). -/
-theorem monomialCount_le_sampleCountConst {n ℓ : ℕ} (hn : 1 ≤ n) :
+/-- For all `n, ℓ : ℕ`, `sampleCountConst n ℓ` is at least `monomialCount n ℓ` (tall system). -/
+theorem monomialCount_le_sampleCountConst (n ℓ : ℕ) :
     monomialCount n ℓ ≤ sampleCountConst n ℓ := by
-  refine (monomialCount_le_sampleCountHalf hn).trans (Nat.ceil_mono ?_)
+  refine (monomialCount_le_sampleCountHalf n ℓ).trans (Nat.ceil_mono ?_)
   have hlog : Real.log 2 ≤ Real.log 10 := Real.log_le_log (by norm_num) (by norm_num)
   have h2pos : (0 : ℝ) ≤ 2 * (2 : ℝ) ^ ℓ := by positivity
   nlinarith
 
-/-- **Exercise 6.30(b) success probability** [O'Donnell, Exercise 6.30(b), p. 167][ODonnell2014]:
-on `sampleCountConst n ℓ` uniform examples, `FieldElimination.program` fails to reach full rank
-(equivalently, fails to uniquely determine and recover `p` with error `0`) with probability at most
-`1 / 10`. -/
-theorem uniform_sampleCountConst_failure_le {n ℓ : ℕ} {p : BitString n → ZMod 2}
-    (hn : 1 ≤ n) (hp : p ∈ lowDegree (ZMod 2) (Fin n) ℓ) :
-    (PMF.uniformOfFintype (Fin (sampleCountConst n ℓ) → BitString n)).toOuterMeasure
+/-- Shared probability bound that `monomialMatrix n ℓ x *ᵥ c = fun i => p (x i)` fails to have a
+unique solution on `m` uniform examples. -/
+private theorem uniform_not_existsUnique_mulVec_monomialMatrix_le {n ℓ m : ℕ} {δ : ℝ}
+    {p : BitString n → ZMod 2} (hδ0 : 0 < δ) (hp : p ∈ lowDegree (ZMod 2) (Fin n) ℓ)
+    (hm : 2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log (1 / δ)) ≤ m) :
+    (PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
         {x | ¬ ∃! c, monomialMatrix n ℓ x *ᵥ c = fun i => p (x i)} ≤
-      ENNReal.ofReal (1 / 10) := by
-  have heq : {x : Fin (sampleCountConst n ℓ) → BitString n |
+      ENNReal.ofReal δ := by
+  have heq : {x : Fin m → BitString n |
         ¬ ∃! c, monomialMatrix n ℓ x *ᵥ c = fun i => p (x i)} =
       {x | ∃ q ∈ lowDegree (ZMod 2) (Fin n) ℓ, q ≠ p ∧ ∀ j, q (x j) = p (x j)} := by
     ext x
@@ -471,11 +534,22 @@ theorem uniform_sampleCountConst_failure_le {n ℓ : ℕ} {p : BitString n → Z
     exact ⟨fun ⟨q, hq, hall, hqp⟩ => ⟨q, hq, hqp, hall⟩,
       fun ⟨q, hq, hqp, hall⟩ => ⟨q, hq, hall, hqp⟩⟩
   rw [heq]
+  exact uniform_exists_ne_forall_eq_le_of_sample_bound hδ0 hp hm
+
+/-- **Exercise 6.30(b) success probability** [O'Donnell, Exercise 6.30(b), p. 167][ODonnell2014]:
+on `sampleCountConst n ℓ` uniform examples, `FieldElimination.program` fails to reach full rank
+(equivalently, fails to uniquely determine and recover `p` with error `0`) with probability at most
+`1 / 10`. -/
+theorem uniform_sampleCountConst_failure_le {n ℓ : ℕ} {p : BitString n → ZMod 2}
+    (hp : p ∈ lowDegree (ZMod 2) (Fin n) ℓ) :
+    (PMF.uniformOfFintype (Fin (sampleCountConst n ℓ) → BitString n)).toOuterMeasure
+        {x | ¬ ∃! c, monomialMatrix n ℓ x *ᵥ c = fun i => p (x i)} ≤
+      ENNReal.ofReal (1 / 10) := by
   have hm : 2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log (1 / (1 / 10 : ℝ))) ≤
       sampleCountConst n ℓ := by
     simpa [sampleCountConst] using
       Nat.le_ceil (2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log 10))
-  exact uniform_exists_ne_forall_eq_le_of_sample_bound hn (by norm_num) (by norm_num) hp hm
+  exact uniform_not_existsUnique_mulVec_monomialMatrix_le (by norm_num) hp hm
 
 /-- Shared cubic upper bound on `FieldElimination.cost m (2 * m) N` when `m ≤ c * 2^ℓ * n^ℓ`. -/
 private theorem cost_lowDegree_le_of_sample_le {n ℓ m c : ℕ} (hn : 1 ≤ n)
@@ -541,8 +615,7 @@ theorem cost_lowDegree_const_le {n ℓ : ℕ} (hn : 1 ≤ n) :
     refine Nat.ceil_le.2 ?_
     have hn1 : (1 : ℝ) ≤ (n : ℝ) ^ ℓ := one_le_pow₀ (by exact_mod_cast hn)
     have h21 : (1 : ℝ) ≤ (2 : ℝ) ^ ℓ := one_le_pow₀ (by norm_num)
-    push_cast
-    nlinarith
+    cast_nlinarith
   exact (cost_lowDegree_le_of_sample_le hn hm).trans
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega)))
 
@@ -589,10 +662,9 @@ theorem wordRAM_boosted_exactLearn_lowDegree_exec {n ℓ m w T : ℕ} {p : BitSt
 [O'Donnell, Exercise 6.30(c), p. 167][ODonnell2014]: running `trialCount δ` independent trials
 of `FieldElimination.program` on batches of size `sampleCountHalf n ℓ` and selecting any full-rank
 trial (`rankReg = monomialCount n ℓ`) fails to recover `p` exactly with probability at most `δ` for
-all `1 ≤ n`, `ℓ : ℕ`, and `0 < δ`. -/
+all `n, ℓ : ℕ`, and `0 < δ`. -/
 theorem uniform_boosted_lowDegree_failure_le {n ℓ : ℕ} {δ : ℝ} {p : BitString n → ZMod 2}
-    (hn : 1 ≤ n) (hδ0 : 0 < δ)
-    (hp : p ∈ lowDegree (ZMod 2) (Fin n) ℓ) :
+    (hδ0 : 0 < δ) (hp : p ∈ lowDegree (ZMod 2) (Fin n) ℓ) :
     (PMF.uniformOfFintype
         (Fin (trialCount δ) → Fin (sampleCountHalf n ℓ) → BitString n)).toOuterMeasure
         {xs | ∀ t, ¬ ∃! c, monomialMatrix n ℓ (xs t) *ᵥ c = fun i => p (xs t i)} ≤
@@ -602,20 +674,13 @@ theorem uniform_boosted_lowDegree_failure_le {n ℓ : ℕ} {δ : ℝ} {p : BitSt
     {x | ¬ ∃! c, monomialMatrix n ℓ x *ᵥ c = fun i => p (x i)}
   change (PMF.iid _ (trialCount δ)).toOuterMeasure {xs | ∀ t, xs t ∈ bad} ≤ _
   rw [PMF.toOuterMeasure_iid_forall]
+  have hm : 2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log (1 / (1 / 2 : ℝ))) ≤
+      sampleCountHalf n ℓ := by
+    simpa [sampleCountHalf] using
+      Nat.le_ceil (2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log 2))
   have hbad : (PMF.uniformOfFintype (Fin (sampleCountHalf n ℓ) → BitString n)).toOuterMeasure bad ≤
-      ENNReal.ofReal (1 / 2) := by
-    have heq : bad = {x | ∃ q ∈ lowDegree (ZMod 2) (Fin n) ℓ, q ≠ p ∧ ∀ j, q (x j) = p (x j)} := by
-      ext x
-      simp only [bad, Set.mem_ofPred_eq, existsUnique_mulVec_monomialMatrix_iff hp x]
-      push Not
-      exact ⟨fun ⟨q, hq, hall, hqp⟩ => ⟨q, hq, hqp, hall⟩,
-        fun ⟨q, hq, hqp, hall⟩ => ⟨q, hq, hall, hqp⟩⟩
-    rw [heq]
-    have hm : 2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log (1 / (1 / 2 : ℝ))) ≤
-        sampleCountHalf n ℓ := by
-      simpa [sampleCountHalf] using
-        Nat.le_ceil (2 * (2 : ℝ) ^ ℓ * ((n : ℝ) ^ ℓ + Real.log 2))
-    exact uniform_exists_ne_forall_eq_le_of_sample_bound hn (by norm_num) (by norm_num) hp hm
+      ENNReal.ofReal (1 / 2) :=
+    uniform_not_existsUnique_mulVec_monomialMatrix_le (by norm_num) hp hm
   refine (pow_le_pow_left hbad (trialCount δ)).trans ?_
   rw [← ENNReal.ofReal_pow (by norm_num)]
   apply ENNReal.ofReal_le_ofReal
@@ -647,8 +712,7 @@ theorem boosted_lowDegree_cost_le {n ℓ : ℕ} {δ : ℝ} (hn : 1 ≤ n)
     refine Nat.ceil_le.2 ?_
     have hn1 : (1 : ℝ) ≤ (n : ℝ) ^ ℓ := one_le_pow₀ (by exact_mod_cast hn)
     have h21 : (1 : ℝ) ≤ (2 : ℝ) ^ ℓ := one_le_pow₀ (by norm_num)
-    push_cast
-    nlinarith
+    cast_nlinarith
   have hcost : (cost (sampleCountHalf n ℓ) (2 * sampleCountHalf n ℓ)
       (monomialCount n ℓ) : ℝ) ≤ 3700 * (4 : ℝ) ^ ℓ * (n : ℝ) ^ (3 * ℓ) := by
     have hc := (cost_lowDegree_le_of_sample_le hn hm).trans
