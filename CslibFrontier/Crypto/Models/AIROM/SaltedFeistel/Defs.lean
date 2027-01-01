@@ -189,7 +189,7 @@ uniform salt `a : Salt` and uniform permutation `pi : Equiv.Perm (Block m)`, the
 /-- The `AI-ROM` ideal CPA PRP game for salted 3-round Luby-Rackoff Feistel. -/
 @[expose] public noncomputable def saltedFeistelIdealGame {Salt K State : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K] [Nonempty K] [DecidableEq K] {m S : ℕ} (q : ℕ)
+    [Fintype K] [DecidableEq K] {m S : ℕ} (q : ℕ)
     (A : AIROMAdversary (FeistelDomain Salt K m) (BitString m) S
       (Salt × Option (State × Block m)) ((Block m × State) ⊕ Bool)) : Game :=
   airomGame (saltedFeistelIdealExp q) A

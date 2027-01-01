@@ -138,7 +138,7 @@ private theorem real_prob_unsaltedFeistelTableAdversary {K : Type}
   exact Probability.PMF.sum_toReal _
 
 private theorem ideal_prob_unsaltedFeistelTableAdversary_le {K : Type}
-    [Fintype K] [Nonempty K] [DecidableEq K] {m S : ℕ}
+    [Fintype K] [DecidableEq K] {m S : ℕ}
     (p0 : Block m) (hS : 2 ^ (2 * m) ≤ S) :
     Pr[saltedFeistelIdealGame (Salt := Unit) 1 (unsaltedFeistelTableAdversary (K := K) p0 hS)] ≤
       (Fintype.card K : ℝ) / (2 : ℝ) ^ (2 * m) := by
