@@ -218,7 +218,18 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
     (reindexBipartiteCapacity (Equiv.refl _) capL
       (fun u v => if G (u, v) then 1 else 0) capR) S = _
   rw [reindexBipartiteCapacity_cutWeight_eq (Equiv.refl _) _ _ _ hS.1 hS.2]
-  simp only [Equiv.refl_symm, Equiv.refl_apply, ← ite_and, and_assoc]
+  simp only [Equiv.refl_symm, Equiv.refl_apply]
+  apply congrArg₂ (· + ·)
+  · apply congrArg₂ (· + ·)
+    · rfl
+    · refine Finset.sum_congr rfl fun u _ => ?_
+      refine Finset.sum_congr rfl fun v _ => ?_
+      by_cases hu : BipartiteVertex.left u ∈ S
+      · by_cases hv : BipartiteVertex.right v ∈ S
+        · simp [hu, hv]
+        · cases hG : G (u, v) <;> simp [hu, hv, hG]
+      · simp [hu]
+  · rfl
 
 end FlowAndCutProperties
 
