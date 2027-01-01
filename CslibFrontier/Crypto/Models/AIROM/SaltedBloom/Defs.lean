@@ -60,7 +60,7 @@ open scoped Probability
     let rs ← queryList qs
     return r :: rs
 
-/-- `queryList qs` makes exactly `qs.length` oracle queries. -/
+/-- `queryList qs` makes at most `qs.length` oracle queries. -/
 theorem isQueryBounded_queryList {D R : Type} :
     ∀ qs : List D, (queryList (R := R) qs).IsQueryBounded qs.length
   | [] => .pure [] 0
@@ -115,20 +115,17 @@ theorem bloomBits_card_le {Salt X : Type} {k m : ℕ}
     _ = D.card * k := by
         simp [Finset.sum_const]
 
-/-- The fraction of set bits in a nonempty Bloom filter array is at most
-`min 1 (D.card * k / m)`. -/
-theorem bloomBits_card_div_le_min {Salt X : Type} {k m : ℕ} [Nonempty (Fin m)]
+/-- The fraction of set bits in a Bloom filter array is at most `min 1 (D.card * k / m)`. -/
+theorem bloomBits_card_div_le_min {Salt X : Type} {k m : ℕ}
     (H : Salt × Fin k × X → Fin m) (a : Salt) (D : Finset X) :
     ((bloomBits H a D).card : ℝ) / (m : ℝ) ≤ min 1 (((D.card * k : ℕ) : ℝ) / (m : ℝ)) := by
-  have hm : (0 : ℝ) < (m : ℝ) := by
-    have := Fintype.card_pos (α := Fin m)
-    exact_mod_cast (by simpa using this : 0 < m)
   refine le_min ?_ ?_
-  · refine (div_le_one hm).mpr ?_
+  · refine div_le_one_of_le₀ ?_ (Nat.cast_nonneg m)
     have hcard : (bloomBits H a D).card ≤ m := by
       simpa using Finset.card_le_univ (bloomBits H a D)
     exact_mod_cast hcard
-  · exact div_le_div_of_nonneg_right (by exact_mod_cast bloomBits_card_le H a D) hm.le
+  · exact div_le_div_of_nonneg_right (by exact_mod_cast bloomBits_card_le H a D)
+      (Nat.cast_nonneg m)
 
 /-- Ordered list of oracle queries computing the Bloom filter bits of `D` under salt `a`. -/
 @[expose] noncomputable def bloomQueries {Salt X : Type} (k : ℕ) (a : Salt) (D : Finset X) :
