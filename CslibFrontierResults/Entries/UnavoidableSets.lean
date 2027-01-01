@@ -35,9 +35,11 @@ register_result "unavoidable-sets-simplification" where
     alphabet ∅ is unavoidable and admits no step. Private examples in the module check both \
     boundaries. The source gives no proof and cites Rosaz [Ros2] and Duval. The Lean proof \
     follows Rosaz's argument [Rosaz1995, Proposition 5.9, pp. 353–354, and Theorem 5.10, \
-    pp. 354–355]: for X ≠ {1} take a longest word u avoiding X; for each letter b the word ub \
-    has a suffix u_b b ∈ X; for a letter a with u_a longest, replacing u_a a by u_a is a \
-    simplification; induction on the total length of X then reaches {1}. Rosaz states this for \
+    pp. 354–355]: let X be unavoidable with X ≠ {1}. If 1 ∈ X, delete another word of X, \
+    which has 1 as a proper factor. If 1 ∉ X, take a longest word u avoiding X (it exists \
+    since 1 avoids X and X is unavoidable); for each letter b the word ub has a suffix \
+    u_b b ∈ X; for a letter a with u_a longest, replacing u_a a by u_a is a simplification. \
+    Induction on the total length of X then reaches {1}. Rosaz states this for \
     a finite alphabet. original := true only because the registered statement extends it to an \
     arbitrary nonempty alphabet (the maximum over letters exists since every u_b is a suffix \
     of u); it makes no claim that the argument is new. Unavoidability \
