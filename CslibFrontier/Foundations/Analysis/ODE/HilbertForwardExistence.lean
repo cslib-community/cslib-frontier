@@ -15,8 +15,6 @@ import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Forward existence and gluing for autonomous ODEs on real Hilbert spaces
