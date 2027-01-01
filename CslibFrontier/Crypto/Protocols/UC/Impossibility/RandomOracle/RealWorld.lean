@@ -9,274 +9,50 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.RandomOracle.Defs
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Exact Real-World Execution Laws for Plain-Model RO Protocols
 
 This module establishes the exact real-world execution distributions against `dummyAdversary` at
-`C = empty` for `PlainROProtocol` (`Defs.lean`), together with the exact complementarity identity
-between `splitAgreeProb` and `splitDisagreeProb`.
+`C = empty` for `TwoPartyPlainProtocol` (`TwoPartyPlain.lean`) and the RO distinguishing
+environments (`Defs.lean`), together with the classical mode `party0OutMode` of `party0Out` and
+the exact complementarity identity between `splitAgreeProb` and `splitDisagreeProb`.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.RO.party0OutMode`: classical mode `Option Value` maximizing the
+  point mass `((party0Out P kappa [] (q kappa)).eval) (some v)` (attained by finiteness of
+  superlevel sets of a `PMF`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.RO.eval_exec_real_honestROEnv`: exact real-world distribution law
-  for `honestROEnv` matching `P.honestAgreeGame`.
 * `Cslib.Crypto.Protocols.UC.RO.eval_exec_real_splitViewROEnv`: exact real-world distribution law
-  for `splitViewROEnv` matching `P.splitDisagreeGame`.
+  for `splitViewROEnv` matching `splitDisagreeGame P`.
 * `Cslib.Crypto.Protocols.UC.RO.eval_exec_real_predictROEnv`: exact real-world distribution law
-  for `predictROEnv` matching `P.splitAgreeGame`.
+  for `predictROEnv` matching `splitAgreeGame P`.
+* `Cslib.Crypto.Protocols.UC.RO.eval_exec_real_directSplitROEnv`: exact real-world distribution
+  law for `directSplitROEnv` matching `splitDisagreeGame P kappa [] [] (q kappa)`.
+* `Cslib.Crypto.Protocols.UC.RO.splitAgreeProb_le_succProbability_exec_real_guessROEnv`: lower
+  bound `splitAgreeProb P kappa [] [] (q kappa) <= succProb(exec real (guessROEnv q
+  (party0OutMode P q)))`.
 * `Cslib.Crypto.Protocols.UC.RO.splitAgreeProb_add_splitDisagreeProb`: exact identity
-  `P.splitAgreeProb + P.splitDisagreeProb = 1`.
+  `splitAgreeProb + splitDisagreeProb = 1`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.RO
 
 open Cslib.Crypto Cslib.Probability
-open scoped NNReal
+open scoped NNReal ENNReal
 
-/-! ### Real-world step and schedule lemmas -/
-
-private def plainROSt {Query Value S0 S1 Msg : Type} (P : PlainROProtocol Query Value S0 S1 Msg)
-    (κ : ℕ) (s0 : S0) (s1 : S1) :
-    (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).State :=
-  (s0, s1)
-
-private theorem runFrom_plain_inl {Query Value S0 S1 Msg α : Type}
-    (P : PlainROProtocol Query Value S0 S1 Msg) (κ : ℕ) (i : Fin 2) (x : Query)
-    (k : Option Value → ProbOracleComp
-      (execSpec 2 Query Value (RoutedNetQ 2 Query (PlainRONetQ Msg))
-        (RoutedNetR Value (Option Msg))) α)
-    (s0 : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
-        (queryParty i x >>= k) (plainROSt P κ s0 s1)) =
-      if i = 0 then
-        (P.onInput0 κ x s0).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k p.1) (plainROSt P κ p.2 s1))
-      else
-        (P.onInput1 κ x s1).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k p.1) (plainROSt P κ s0 p.2)) := by
-  rw [queryParty, Machine.closeEval_runFrom_query_bind,
-    corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i)]
-  have hstep : Machine.closeEval
-      (((P.toProtocol κ ∅).handle (Sum.inl (i, x))).run (plainROSt P κ s0 s1)) =
-    if i = 0 then (P.onInput0 κ x s0).eval.bind fun p => PMF.pure (p.1, plainROSt P κ p.2 s1)
-    else (P.onInput1 κ x s1).eval.bind fun p => PMF.pure (p.1, plainROSt P κ s0 p.2) := by
-    by_cases hi : i = 0
-    · simp only [hi, ↓reduceIte, PlainROProtocol.toProtocol, plainROSt, StateT.run,
-        Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_pure]
-      rfl
-    · simp only [hi, ↓reduceIte, PlainROProtocol.toProtocol, plainROSt, StateT.run,
-        Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_pure]
-      rfl
-  refine (congrArg (fun μ => PMF.bind μ _) hstep).trans ?_
-  by_cases hi : i = 0
-  · simp only [hi, ↓reduceIte]
-    exact (PMF.bind_bind (P.onInput0 κ x s0).eval _ _).trans
-      (congrArg (PMF.bind _) (funext fun p => PMF.pure_bind (p.1, plainROSt P κ p.2 s1) _))
-  · simp only [hi, ↓reduceIte]
-    exact (PMF.bind_bind (P.onInput1 κ x s1).eval _ _).trans
-      (congrArg (PMF.bind _) (funext fun p => PMF.pure_bind (p.1, plainROSt P κ s0 p.2) _))
-
-private theorem runFrom_plain_inr {Query Value S0 S1 Msg α : Type}
-    (P : PlainROProtocol Query Value S0 S1 Msg) (κ : ℕ) (nq : PlainRONetQ Msg)
-    (k : RoutedNetR Value (Option Msg) → ProbOracleComp
-      (execSpec 2 Query Value (RoutedNetQ 2 Query (PlainRONetQ Msg))
-        (RoutedNetR Value (Option Msg))) α)
-    (s0 : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
-        (queryAdv (.inr nq) >>= k) (plainROSt P κ s0 s1)) =
-      match nq with
-      | .step0To1 =>
-        (P.send0 κ s0).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k (.inr p.1)) (plainROSt P κ p.2 s1))
-      | .deliverTo1 m =>
-        (P.recv1 κ m s1).eval.bind fun s1' =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k (.inr none)) (plainROSt P κ s0 s1'))
-      | .step1To0 =>
-        (P.send1 κ s1).eval.bind fun p =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k (.inr p.1)) (plainROSt P κ s0 p.2))
-      | .deliverTo0 m =>
-        (P.recv0 κ m s0).eval.bind fun s0' =>
-          Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-            (k (.inr none)) (plainROSt P κ s0' s1)) := by
-  rw [queryAdv, Machine.closeEval_runFrom_query_bind]
-  have hstep : Machine.closeEval
-      (((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).handle
-        (Sum.inr (Sum.inr nq))).run (plainROSt P κ s0 s1)) =
-    match nq with
-    | .step0To1 =>
-      (P.send0 κ s0).eval.bind fun p => PMF.pure (Sum.inr p.1, plainROSt P κ p.2 s1)
-    | .deliverTo1 m =>
-      (P.recv1 κ m s1).eval.bind fun s1' => PMF.pure (Sum.inr none, plainROSt P κ s0 s1')
-    | .step1To0 =>
-      (P.send1 κ s1).eval.bind fun p => PMF.pure (Sum.inr p.1, plainROSt P κ s0 p.2)
-    | .deliverTo0 m =>
-      (P.recv0 κ m s0).eval.bind fun s0' => PMF.pure (Sum.inr none, plainROSt P κ s0' s1) := by
-    refine (closeEval_corruptRouter_inr_inr (∅ : Finset (Fin 2)) (P.toProtocol κ ∅) nq
-      (s0, s1)).trans ?_
-    cases nq <;>
-      simp only [PlainROProtocol.toProtocol, StateT.run, Machine.closeEval_sample,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-    all_goals rfl
-  refine (congrArg (fun μ => PMF.bind μ _) hstep).trans ?_
-  cases nq <;> simp only [PMF.bind_bind, PMF.pure_bind]
-
-private theorem runFrom_runHonestSched {Query Value S0 S1 Msg α : Type}
-    (P : PlainROProtocol Query Value S0 S1 Msg) (κ : ℕ) (sched : List RORelayDir)
-    (k : Unit → ProbOracleComp
-      (execSpec 2 Query Value (RoutedNetQ 2 Query (PlainRONetQ Msg))
-        (RoutedNetR Value (Option Msg))) α)
-    (s0 : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
-        (runHonestSched Query Value Msg sched >>= k) (plainROSt P κ s0 s1)) =
-      (runDirectSched P κ sched s0 s1).eval.bind fun p =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k ()) (plainROSt P κ p.1 p.2)) := by
-  induction sched generalizing s0 s1 with
-  | nil =>
-    simp only [runHonestSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-  | cons dir rest ih =>
-    cases dir with
-    | toParty1 =>
-      simp only [runHonestSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [runFrom_plain_inr]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s0'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0' s1
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_plain_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s0' s1')
-    | toParty0 =>
-      simp only [runHonestSched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [runFrom_plain_inr]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0 s1'
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_plain_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
-
-private theorem runFrom_runVirtual1Sched {Query Value S0 S1 Msg α : Type}
-    (P : PlainROProtocol Query Value S0 S1 Msg) (κ : ℕ) (sched : List RORelayDir)
-    (k : S1 → ProbOracleComp
-      (execSpec 2 Query Value (RoutedNetQ 2 Query (PlainRONetQ Msg))
-        (RoutedNetR Value (Option Msg))) α)
-    (s0 : S0) (s1Real s1Virt : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
-        (runVirtual1Sched P κ sched s1Virt >>= k) (plainROSt P κ s0 s1Real)) =
-      (runDirectSched P κ sched s0 s1Virt).eval.bind fun p =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k p.2) (plainROSt P κ p.1 s1Real)) := by
-  induction sched generalizing s0 s1Virt with
-  | nil =>
-    simp only [runVirtual1Sched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-  | cons dir rest ih =>
-    cases dir with
-    | toParty1 =>
-      simp only [runVirtual1Sched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [runFrom_plain_inr]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s0'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0' s1Virt
-      | some m =>
-        dsimp only
-        rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s0' s1')
-    | toParty0 =>
-      simp only [runVirtual1Sched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [Machine.closeEval_runFrom_sample_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0 s1'
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_plain_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
-
-private theorem runFrom_runVirtual0Sched {Query Value S0 S1 Msg α : Type}
-    (P : PlainROProtocol Query Value S0 S1 Msg) (κ : ℕ) (sched : List RORelayDir)
-    (k : S0 → ProbOracleComp
-      (execSpec 2 Query Value (RoutedNetQ 2 Query (PlainRONetQ Msg))
-        (RoutedNetR Value (Option Msg))) α)
-    (s0Real s0Virt : S0) (s1 : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
-        (runVirtual0Sched P κ sched s0Virt >>= k) (plainROSt P κ s0Real s1)) =
-      (runDirectSched P κ sched s0Virt s1).eval.bind fun p =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k p.1) (plainROSt P κ s0Real p.2)) := by
-  induction sched generalizing s0Virt s1 with
-  | nil =>
-    simp only [runVirtual0Sched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-  | cons dir rest ih =>
-    cases dir with
-    | toParty1 =>
-      simp only [runVirtual0Sched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [Machine.closeEval_runFrom_sample_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s0'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0' s1
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_plain_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s0' s1')
-    | toParty0 =>
-      simp only [runVirtual0Sched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [runFrom_plain_inr]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0Virt s1'
-      | some m =>
-        dsimp only
-        rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
-
-/-! ### Exact real-world execution laws -/
-
-/-- Exact real-world execution law of `honestROEnv` against `P.toProtocol` and `dummyAdversary` at
-`C = empty`. -/
-public theorem eval_exec_real_honestROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
-    (P : PlainROProtocol Query Value S0 S1 Msg) (preSched midSched : ℕ → List RORelayDir)
-    (q : ℕ → Query) (κ : ℕ) (z : List Bool) :
-    (exec P.toProtocol (dummyAdversary 2 _ _) ∅
-        (honestROEnv Query Value Msg preSched midSched q) κ z).eval =
-      P.honestAgreeGame κ (preSched κ) (midSched κ) (q κ) := by
-  rw [exec_dummyAdversary, Machine.run, Machine.link]
-  uc_norm
-  rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).init =
-      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (plainROSt P κ s0 s1)) from rfl]
-  simp only [PlainROProtocol.honestAgreeGame, honestROEnv, ProbComp.eval_bind, PMF.bind_bind,
-    ProbComp.eval_pure]
-  refine congrArg (PMF.bind _) (funext fun s0 => congrArg (PMF.bind _) (funext fun s1 => ?_))
-  refine (PMF.pure_bind (plainROSt P κ s0 s1) _).trans ?_
-  change (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom _
-    (plainROSt P κ s0 s1))).map Prod.fst = _
-  rw [runFrom_runHonestSched, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨s0', s1'⟩ => ?_)
-  rw [runFrom_plain_inl]
-  simp only [↓reduceIte, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨v0?, s0''⟩ => ?_)
-  rw [runFrom_runHonestSched, PMF.map_bind]
-  refine congrArg (PMF.bind _) (funext fun ⟨_, s1''⟩ => ?_)
-  rw [runFrom_plain_inl]
-  simp only [show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte, PMF.map_bind,
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+/-! ### Exact real-world execution laws for constructive environments -/
 
 private theorem eval_splitView_phase1 {Query Value S0 S1 Msg : Type} [DecidableEq Value]
-    (P : PlainROProtocol Query Value S0 S1 Msg) (preSched midSched : List RORelayDir)
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (preSched midSched : List TwoPartyRelayDir)
     (q : Query) (κ : ℕ) (s0Real : S0) (s1Real : S1) (v0? : Option Value) :
     (Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
       (do
@@ -286,7 +62,7 @@ private theorem eval_splitView_phase1 {Query Value S0 S1 Msg : Type} [DecidableE
         let _ ← runVirtual0Sched P κ midSched p.2
         let v1? ← queryParty 1 q
         pure (decide (v0?.isNone ∨ v0? ≠ v1?)))
-      (plainROSt P κ s0Real s1Real))).map Prod.fst =
+      (plainSt P κ s0Real s1Real))).map Prod.fst =
     (P.init0 κ).eval.bind fun s0Virt =>
       (runDirectSched P κ preSched s0Virt s1Real).eval.bind fun p =>
         (P.onInput0 κ q p.1).eval.bind fun r =>
@@ -306,20 +82,19 @@ private theorem eval_splitView_phase1 {Query Value S0 S1 Msg : Type} [DecidableE
     Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
 
 /-- Exact real-world execution law of `splitViewROEnv` against `P.toProtocol` and `dummyAdversary`
-at `C = empty`: identical to `P.splitDisagreeGame`. -/
+at `C = empty`: identical to `splitDisagreeGame P`. -/
 public theorem eval_exec_real_splitViewROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
-    (P : PlainROProtocol Query Value S0 S1 Msg) (preSched midSched : ℕ → List RORelayDir)
-    (q : ℕ → Query) (κ : ℕ) (z : List Bool) :
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg)
+    (preSched midSched : ℕ → List TwoPartyRelayDir) (q : ℕ → Query) (κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary 2 _ _) ∅
         (splitViewROEnv P preSched midSched q) κ z).eval =
-      P.splitDisagreeGame κ (preSched κ) (midSched κ) (q κ) := by
+      splitDisagreeGame P κ (preSched κ) (midSched κ) (q κ) := by
   rw [exec_dummyAdversary, Machine.run, Machine.link]
   uc_norm
   rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).init =
-      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (plainROSt P κ s0 s1)) from rfl]
-  simp only [PlainROProtocol.splitDisagreeGame, PlainROProtocol.party0Out,
-    PlainROProtocol.party1Out, splitViewROEnv, ProbComp.eval_bind, PMF.bind_bind,
-    ProbComp.eval_pure, PMF.pure_bind]
+      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (plainSt P κ s0 s1)) from rfl]
+  simp only [splitDisagreeGame, party0Out, party1Out, splitViewROEnv, ProbComp.eval_bind,
+    PMF.bind_bind, ProbComp.eval_pure, PMF.pure_bind]
   refine congrArg (PMF.bind _) (funext fun s0 => ?_)
   have hinner (s1Real : S1) :
       (Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
@@ -333,7 +108,7 @@ public theorem eval_exec_real_splitViewROEnv {Query Value S0 S1 Msg : Type} [Dec
           let _ ← runVirtual0Sched P κ (midSched κ) p.2
           let v1? ← queryParty 1 (q κ)
           pure (decide (v0?.isNone ∨ v0? ≠ v1?)))
-        (plainROSt P κ s0 s1Real))).map Prod.fst =
+        (plainSt P κ s0 s1Real))).map Prod.fst =
       (P.init1 κ).eval.bind fun s1Virt =>
         (runDirectSched P κ (preSched κ) s0 s1Virt).eval.bind fun p0 =>
           (P.onInput0 κ (q κ) p0.1).eval.bind fun q0 =>
@@ -352,42 +127,36 @@ public theorem eval_exec_real_splitViewROEnv {Query Value S0 S1 Msg : Type} [Dec
     exact congrArg (PMF.bind _) (funext fun ⟨v0?, s0''⟩ =>
       eval_splitView_phase1 P (preSched κ) (midSched κ) (q κ) κ s0'' s1Real v0?)
   refine (congrArg (PMF.bind _) (funext hinner)).trans ?_
-  rw [PMF.bind_comm (P.init1 κ).eval (P.init1 κ).eval]
-  refine congrArg (PMF.bind _) (funext fun s1Virt => ?_)
-  rw [PMF.bind_comm (P.init1 κ).eval]
-  refine congrArg (PMF.bind _) (funext fun p0 => ?_)
-  rw [PMF.bind_comm (P.init1 κ).eval]
-  refine congrArg (PMF.bind _) (funext fun q0 => ?_)
-  exact PMF.bind_comm (P.init1 κ).eval (P.init0 κ).eval _
+  pmf_swap
 
 /-- Exact real-world execution law of `predictROEnv` against `P.toProtocol` and `dummyAdversary`
-at `C = empty`: identical to `P.splitAgreeGame`. -/
+at `C = empty`: identical to `splitAgreeGame P`. -/
 public theorem eval_exec_real_predictROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
-    (P : PlainROProtocol Query Value S0 S1 Msg) (preSched midSched : ℕ → List RORelayDir)
-    (q : ℕ → Query) (κ : ℕ) (z : List Bool) :
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg)
+    (preSched midSched : ℕ → List TwoPartyRelayDir) (q : ℕ → Query) (κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary 2 _ _) ∅
         (predictROEnv P preSched midSched q) κ z).eval =
-      P.splitAgreeGame κ (preSched κ) (midSched κ) (q κ) := by
+      splitAgreeGame P κ (preSched κ) (midSched κ) (q κ) := by
   rw [exec_dummyAdversary, Machine.run, Machine.link]
   uc_norm
   rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).init =
-      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (plainROSt P κ s0 s1)) from rfl]
-  simp only [PlainROProtocol.splitAgreeGame, PlainROProtocol.party0Out, predictROEnv,
-    ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_pure, PMF.pure_bind]
+      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (plainSt P κ s0 s1)) from rfl]
+  simp only [splitAgreeGame, party0Out, predictROEnv, ProbComp.eval_bind, PMF.bind_bind,
+    ProbComp.eval_pure, PMF.pure_bind]
   refine congrArg (PMF.bind _) (funext fun s0 => ?_)
   have hinner (s1Real : S1) :
       (Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
         (do
-          let v1Sim? ← ProbOracleComp.sample (P.party1Out κ (preSched κ) (midSched κ) (q κ))
+          let v1Sim? ← ProbOracleComp.sample (party1Out P κ (preSched κ) (midSched κ) (q κ))
           let s1Virt ← ProbOracleComp.sample (P.init1 κ)
           let _ ← runVirtual1Sched P κ (preSched κ) s1Virt
           let v0? ← queryParty 0 (q κ)
           pure (decide (v1Sim?.isSome ∧ v0? = v1Sim?)))
-        (plainROSt P κ s0 s1Real))).map Prod.fst =
+        (plainSt P κ s0 s1Real))).map Prod.fst =
       (P.init1 κ).eval.bind fun s1Virt =>
         (runDirectSched P κ (preSched κ) s0 s1Virt).eval.bind fun p0 =>
           (P.onInput0 κ (q κ) p0.1).eval.bind fun q0 =>
-            (P.party1Out κ (preSched κ) (midSched κ) (q κ)).eval.bind fun v1Sim? =>
+            (party1Out P κ (preSched κ) (midSched κ) (q κ)).eval.bind fun v1Sim? =>
               PMF.pure (decide (q0.1.isSome ∧ q0.1 = v1Sim?)) := by
     rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
     have hbody (v1Sim? : Option Value) :
@@ -397,7 +166,7 @@ public theorem eval_exec_real_predictROEnv {Query Value S0 S1 Msg : Type} [Decid
             let _ ← runVirtual1Sched P κ (preSched κ) s1Virt
             let v0? ← queryParty 0 (q κ)
             pure (decide (v1Sim?.isSome ∧ v0? = v1Sim?)))
-          (plainROSt P κ s0 s1Real))).map Prod.fst =
+          (plainSt P κ s0 s1Real))).map Prod.fst =
         (P.init1 κ).eval.bind fun s1Virt =>
           (runDirectSched P κ (preSched κ) s0 s1Virt).eval.bind fun p0 =>
             (P.onInput0 κ (q κ) p0.1).eval.bind fun q0 =>
@@ -413,26 +182,168 @@ public theorem eval_exec_real_predictROEnv {Query Value S0 S1 Msg : Type} [Decid
       congr 1
       cases v0? <;> cases v1Sim? <;> simp [eq_comm]
     simp_rw [hbody]
-    rw [PMF.bind_comm _ (P.init1 κ).eval]
-    refine congrArg (PMF.bind _) (funext fun s1Virt => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun p0 => ?_)
+    pmf_swap
+  drop_uniform with s1Real
+  exact hinner s1Real
+
+/-! ### Exact real-world laws for zero-coin `directSplitROEnv` and `guessROEnv` -/
+
+/-- Exact real-world execution law of the 2-query zero-coin `directSplitROEnv` against
+`P.toProtocol` and `dummyAdversary` at `C = empty`: identical to `splitDisagreeGame P kappa [] []
+(q kappa)`. -/
+public theorem eval_exec_real_directSplitROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query) (κ : ℕ) (z : List Bool) :
+    (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (directSplitROEnv q) κ z).eval =
+      splitDisagreeGame P κ [] [] (q κ) := by
+  rw [exec_dummyAdversary, Machine.run, Machine.link]
+  uc_norm
+  rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).init =
+      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (plainSt P κ s0 s1)) from rfl]
+  simp only [splitDisagreeGame, party0Out, party1Out, directSplitROEnv, runDirectSched,
+    pure_bind, ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_pure, PMF.pure_bind]
+  refine congrArg (PMF.bind _) (funext fun s0 => ?_)
+  have hinner (s1 : S1) :
+      (Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
+        (do
+          let v0? ← queryParty 0 (q κ)
+          let v1? ← queryParty 1 (q κ)
+          pure (decide (v0?.isNone ∨ v0? ≠ v1?)))
+        (plainSt P κ s0 s1))).map Prod.fst =
+      (P.onInput0 κ (q κ) s0).eval.bind fun q0 =>
+        (P.onInput1 κ (q κ) s1).eval.bind fun u1 =>
+          PMF.pure (decide (q0.1.isNone ∨ q0.1 ≠ u1.1)) := by
+    rw [runFrom_plain_inl]
+    simp only [↓reduceIte, PMF.map_bind]
+    refine congrArg (PMF.bind _) (funext fun ⟨v0?, s0'⟩ => ?_)
+    rw [runFrom_plain_inl]
+    simp only [show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte, PMF.map_bind,
+      Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  refine (congrArg (PMF.bind _) (funext hinner)).trans ?_
+  pmf_swap
+
+private theorem exists_option_mode {Value : Type} (μ : PMF (Option Value)) :
+    ∃ o : Option Value,
+      ∀ v : Value, μ (some v) ≤ match o with | none => 0 | some vStar => μ (some vStar) := by
+  classical
+  by_cases h0 : ∀ v : Value, μ (some v) = 0
+  · exact ⟨none, fun v => by simp [h0 v]⟩
+  · push Not at h0
+    obtain ⟨v₀, hv₀⟩ := h0
+    let c : ℝ≥0∞ := μ (some v₀)
+    let S : Set Value := {v | c ≤ μ (some v)}
+    have hfin : S.Finite := by
+      by_contra hinf
+      obtain ⟨n, hn⟩ := ENNReal.exists_nat_gt (ENNReal.inv_ne_top.mpr hv₀)
+      have h1lt : (1 : ℝ≥0∞) < c * (n : ℝ≥0∞) := by
+        rw [← ENNReal.mul_inv_cancel hv₀ (PMF.apply_ne_top μ (some v₀))]
+        exact ENNReal.mul_lt_mul_right hv₀ (PMF.apply_ne_top μ (some v₀)) hn
+      obtain ⟨t, ht, hcard⟩ := Set.Infinite.exists_subset_card_eq hinf n
+      have hle : c * (t.card : ℝ≥0∞) ≤ 1 := calc
+        c * (t.card : ℝ≥0∞) = ∑ _ ∈ t, c := by simp [mul_comm]
+        _ ≤ ∑ v ∈ t, μ (some v) := Finset.sum_le_sum fun v hv => ht hv
+        _ = ∑ x ∈ t.image some, μ x :=
+          (Finset.sum_image (fun _ _ _ _ h => Option.some.inj h)).symm
+        _ ≤ ∑' x, μ x := sum_le_tsum (t.image some)
+        _ = 1 := μ.tsum_coe
+      exact not_lt_of_ge (hcard ▸ hle) h1lt
+    have hne : hfin.toFinset.Nonempty := ⟨v₀, hfin.mem_toFinset.mpr (le_rfl : c ≤ μ (some v₀))⟩
+    obtain ⟨vStar, hvStar, hmax⟩ := Finset.exists_max_image hfin.toFinset (fun v => μ (some v)) hne
+    refine ⟨some vStar, fun v => ?_⟩
+    by_cases hv : v ∈ hfin.toFinset
+    · exact hmax v hv
+    · have hlt : μ (some v) < c := lt_of_not_ge (fun h => hv (hfin.mem_toFinset.mpr h))
+      exact hlt.le.trans (hfin.mem_toFinset.mp hvStar)
+
+/-- Classical mode of `(party0Out P kappa [] (q kappa)).eval`: either `none` (when every `some v`
+has probability `0`) or `some vStar` maximizing `((party0Out P kappa [] (q kappa)).eval) (some v)`
+over all `v : Value`. -/
+public noncomputable def party0OutMode {Query Value S0 S1 Msg : Type}
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query) (κ : ℕ) : Option Value :=
+  Classical.choose (exists_option_mode (party0Out P κ [] (q κ)).eval)
+
+private theorem eval_exec_real_guessROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query)
+    (guess : ℕ → Option Value) (κ : ℕ) (z : List Bool) :
+    (exec P.toProtocol (dummyAdversary 2 _ _) ∅ (guessROEnv q guess) κ z).eval =
+      (party0Out P κ [] (q κ)).eval.map fun v0? =>
+        decide ((guess κ).isSome ∧ v0? = guess κ) := by
+  rw [exec_dummyAdversary, Machine.run, Machine.link]
+  uc_norm
+  rw [show (corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).init =
+      (do let s0 ← P.init0 κ; let s1 ← P.init1 κ; pure (plainSt P κ s0 s1)) from rfl]
+  simp only [party0Out, guessROEnv, runDirectSched, pure_bind, ProbComp.eval_bind,
+    PMF.bind_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
+  refine congrArg (PMF.bind _) (funext fun s0 => congrArg (PMF.bind _) (funext fun s1 => ?_))
+  change (Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
+      (queryParty 0 (q κ) >>= fun v0? => pure (decide ((guess κ).isSome ∧ v0? = guess κ)))
+      (plainSt P κ s0 s1))).map Prod.fst = _
+  rw [runFrom_plain_inl]
+  simp only [↓reduceIte, PMF.map_bind, Machine.runFrom_pure, Machine.closeEval_pure,
+    PMF.pure_map]
+
+/-- Lower bound on the real-world acceptance probability of `guessROEnv q (party0OutMode P q)`:
+always at least `splitAgreeProb P kappa [] [] (q kappa)`. -/
+public theorem splitAgreeProb_le_succProbability_exec_real_guessROEnv
+    {Query Value S0 S1 Msg : Type} [DecidableEq Value]
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (q : ℕ → Query)
+    (κ : ℕ) (z : List Bool) :
+    splitAgreeProb P κ [] [] (q κ) ≤
+      Game.succProbability
+        (exec P.toProtocol (dummyAdversary 2 _ _) ∅
+          (guessROEnv q (party0OutMode P q)) κ z).eval := by
+  have hmode := Classical.choose_spec (exists_option_mode (party0Out P κ [] (q κ)).eval)
+  have hrhs : (exec P.toProtocol (dummyAdversary 2 _ _) ∅
+      (guessROEnv q (party0OutMode P q)) κ z).eval true =
+      match party0OutMode P q κ with
+      | none => 0
+      | some vStar => (party0Out P κ [] (q κ)).eval (some vStar) := by
+    rw [eval_exec_real_guessROEnv]
+    cases hm : party0OutMode P q κ with
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, false_and, decide_false,
+        PMF.map, Function.comp_def, PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte]
+    | some vStar =>
+      exact Probability.PMF.map_apply_eq_of_unique _ (a₀ := some vStar)
+        (by simp) (fun _ _ h => (of_decide_eq_true h).2)
+  rw [splitAgreeProb, splitAgreeGame]
+  have hswap : (ProbComp.eval do
+      let v0? ← party0Out P κ [] (q κ)
+      let v1? ← party1Out P κ [] [] (q κ)
+      pure (decide (v0?.isSome ∧ v0? = v1?))) =
+      (party1Out P κ [] [] (q κ)).eval.bind fun v1? =>
+        (party0Out P κ [] (q κ)).eval.map fun v0? =>
+          decide (v0?.isSome ∧ v0? = v1?) := by
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def]
     exact PMF.bind_comm _ _ _
-  exact (congrArg (PMF.bind _) (funext hinner)).trans (PMF.bind_const _ _)
+  rw [hswap]
+  refine Game.succProbability_bind_le_of_support _ _ fun v1? _ => ?_
+  cases v1? with
+  | none =>
+    have hfalse : ∀ v0? : Option Value, decide (v0?.isSome ∧ v0? = none) = false := by
+      rintro (_ | _) <;> rfl
+    simp [hfalse, PMF.map, Function.comp_def, PMF.bind_const, Game.succProbability]
+  | some v =>
+    rw [Game.succProbability, Game.succProbability, hrhs,
+      Probability.PMF.map_apply_eq_of_unique _ (a₀ := some v) (by simp)
+        (fun _ _ h => (of_decide_eq_true h).2)]
+    exact ENNReal.toNNReal_mono (by
+      cases party0OutMode P q κ with
+      | none => exact ENNReal.zero_ne_top
+      | some vStar => exact PMF.apply_ne_top _ _) (hmode v)
 
 /-- Exact complementarity of `splitAgreeProb` and `splitDisagreeProb`. -/
 public theorem splitAgreeProb_add_splitDisagreeProb {Query Value S0 S1 Msg : Type}
-    [DecidableEq Value] (P : PlainROProtocol Query Value S0 S1 Msg) (κ : ℕ)
-    (preSched midSched : List RORelayDir) (q : Query) :
-    P.splitAgreeProb κ preSched midSched q + P.splitDisagreeProb κ preSched midSched q = 1 := by
-  have hcomp : P.splitDisagreeGame κ preSched midSched q =
-      (P.splitAgreeGame κ preSched midSched q).map (!·) := by
-    simp only [PlainROProtocol.splitDisagreeGame, PlainROProtocol.splitAgreeGame,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+    [DecidableEq Value] (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (κ : ℕ)
+    (preSched midSched : List TwoPartyRelayDir) (q : Query) :
+    splitAgreeProb P κ preSched midSched q + splitDisagreeProb P κ preSched midSched q = 1 := by
+  have hcomp : splitDisagreeGame P κ preSched midSched q =
+      (splitAgreeGame P κ preSched midSched q).map (!·) := by
+    simp only [splitDisagreeGame, splitAgreeGame, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map]
     refine congrArg (PMF.bind _) (funext fun v0? => congrArg (PMF.bind _) (funext fun v1? => ?_))
     congr 1
     cases v0? <;> cases v1? <;> simp
-  rw [PlainROProtocol.splitDisagreeProb, hcomp, Game.succProbability_not,
-    PlainROProtocol.splitAgreeProb, Game.succProbability_add_failProbability]
+  rw [splitDisagreeProb, hcomp, Game.succProbability_not,
+    splitAgreeProb, Game.succProbability_add_failProbability]
 
 end Cslib.Crypto.Protocols.UC.RO

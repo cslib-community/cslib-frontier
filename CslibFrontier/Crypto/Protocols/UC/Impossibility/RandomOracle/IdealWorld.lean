@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.RandomOracle.Defs
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
@@ -15,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Exact Ideal-World Execution Laws Against `fro` for Plain-Model RO Environments
@@ -23,16 +25,16 @@ This module proves the exact ideal-world execution laws at `C = empty` against `
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/RandomOracle.lean`) for every simulator `S`
 (even computationally unbounded):
 
-* `Cslib.Crypto.Protocols.UC.RO.eval_exec_fro_honestROEnv_eq_pure_true`: `honestROEnv` outputs
-  `true` with probability `1`.
-* `Cslib.Crypto.Protocols.UC.RO.eval_exec_fro_splitViewROEnv_eq_pure_false`: `splitViewROEnv`
-  outputs `false` with probability `1`.
+* `Cslib.Crypto.Protocols.UC.RO.eval_exec_fro_splitViewROEnv_eq_pure_false`,
+  `eval_exec_fro_directSplitROEnv_eq_pure_false`: `splitViewROEnv` and `directSplitROEnv` output
+  `false` with probability `1`.
 * `Cslib.Crypto.Protocols.UC.RO.eval_exec_fro_predictROEnv`: `predictROEnv` compares the locally
-  simulated `P.party1Out` against an independent draw from `(sample kappa (q kappa)).eval`,
-  proved via a PMF-level marginal invariance law reusing `evalRandomOracle_repeat`.
-* `Cslib.Crypto.Protocols.UC.RO.succProbability_exec_fro_predictROEnv_le`: acceptance of
-  `predictROEnv` against `fro 2 sample` is at most any pointwise upper bound `pMax` on
-  `(sample kappa (q kappa)).eval`.
+  simulated `party1Out P` against an independent draw from `(sample kappa (q kappa)).eval`,
+  proved via a PMF-level marginal invariance law reusing `evalRandomOracle_repeat` and
+  `ProbOracleComp.runWith_bind_inv`.
+* `Cslib.Crypto.Protocols.UC.RO.succProbability_exec_fro_predictROEnv_le`,
+  `succProbability_exec_fro_guessROEnv_le`: acceptance of `predictROEnv` and `guessROEnv` against
+  `fro 2 sample` is at most any pointwise upper bound `pMax` on `(sample kappa (q kappa)).eval`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.RO
@@ -219,41 +221,25 @@ private theorem fro_query0_then_prog_query1_support {Query Value AdvQ AdvR α β
   have hEq := congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hout)
   simpa [hEq] using hpost v
 
-/-- Against `fro 2 sample` at `C = empty`, every simulator `S` (even computationally unbounded)
-makes `honestROEnv` output `true` with probability `1`. -/
-public theorem eval_exec_fro_honestROEnv_eq_pure_true {Query Value Msg : Type} [BEq Query]
-    [LawfulBEq Query] [DecidableEq Value] (sample : ℕ → Query → ProbComp Value)
-    (preSched midSched : ℕ → List RORelayDir) (q : ℕ → Query)
-    (S : ExecAdversary 2 Query Value Query Value
-      (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg)))
-    (κ : ℕ) (z : List Bool) :
-    (exec (fro 2 sample).toProtocol S ∅
-        (honestROEnv Query Value Msg preSched midSched q) κ z).eval =
-      PMF.pure true :=
-  Game.succProbability_eq_one_iff.mp <| Game.succProbability_eq_one_of_support fun _ hb =>
-    fro_query0_then_prog_query1_support sample S κ (q κ)
-      (runHonestSched Query Value Msg (preSched κ))
-      (fun _ => runHonestSched Query Value Msg (midSched κ))
-      (fun v0? v1? => decide (v0?.isSome ∧ v0? = v1?)) true (fun _ => by simp) z hb
-
 /-- Exact ideal-world distribution: against `fro 2 sample` at `C = empty`, every simulator `S`
 (even computationally unbounded) makes `splitViewROEnv` output `false` with probability `1`. -/
 public theorem eval_exec_fro_splitViewROEnv_eq_pure_false {Query Value S0 S1 Msg : Type}
     [BEq Query] [LawfulBEq Query] [DecidableEq Value]
-    (sample : ℕ → Query → ProbComp Value) (P : PlainROProtocol Query Value S0 S1 Msg)
-    (preSched midSched : ℕ → List RORelayDir) (q : ℕ → Query)
+    (sample : ℕ → Query → ProbComp Value) (P : TwoPartyPlainProtocol Query Value S0 S1 Msg)
+    (preSched midSched : ℕ → List TwoPartyRelayDir) (q : ℕ → Query)
     (S : ExecAdversary 2 Query Value Query Value
-      (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg)))
+      (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg)) (RoutedNetR Value (Option Msg)))
     (κ : ℕ) (z : List Bool) :
     (exec (fro 2 sample).toProtocol S ∅ (splitViewROEnv P preSched midSched q) κ z).eval =
       PMF.pure false :=
   Game.succProbability_eq_zero_iff.mp <| Game.succProbability_eq_zero_of_support fun b hb => by
-    let preP : ProbOracleComp (execSpec 2 Query Value (RoutedNetQ 2 Query (PlainRONetQ Msg))
+    let preP : ProbOracleComp (execSpec 2 Query Value (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg))
         (RoutedNetR Value (Option Msg))) S1 := do
       let s1Virt ← ProbOracleComp.sample (P.init1 κ)
       runVirtual1Sched P κ (preSched κ) s1Virt
     let midP : Option Value → ProbOracleComp (execSpec 2 Query Value
-        (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg))) S0 := fun _ => do
+        (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg)) (RoutedNetR Value (Option Msg))) S0 :=
+      fun _ => do
       let s0Virt ← ProbOracleComp.sample (P.init0 κ)
       let s0Virt ← runVirtual0Sched P κ (preSched κ) s0Virt
       let (_, s0Virt) ← ProbOracleComp.sample (P.onInput0 κ (q κ) s0Virt)
@@ -269,7 +255,28 @@ public theorem eval_exec_fro_splitViewROEnv_eq_pure_false {Query Value S0 S1 Msg
     exact fro_query0_then_prog_query1_support sample S κ (q κ) preP midP
       (fun v0? v1? => decide (v0?.isNone ∨ v0? ≠ v1?)) false (fun _ => by simp) z hb'
 
-/-! ### Ideal-world PMF marginal invariance for `fro` and `predictROEnv` -/
+/-- Exact ideal-world distribution: against `fro 2 sample` at `C = empty`, every simulator `S`
+(even computationally unbounded) makes `directSplitROEnv` output `false` with probability `1`. -/
+public theorem eval_exec_fro_directSplitROEnv_eq_pure_false {Query Value Msg : Type}
+    [BEq Query] [LawfulBEq Query] [DecidableEq Value]
+    (sample : ℕ → Query → ProbComp Value) (q : ℕ → Query)
+    (S : ExecAdversary 2 Query Value Query Value
+      (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg)) (RoutedNetR Value (Option Msg)))
+    (κ : ℕ) (z : List Bool) :
+    (exec (fro 2 sample).toProtocol S ∅ (directSplitROEnv q) κ z).eval = PMF.pure false :=
+  Game.succProbability_eq_zero_iff.mp <| Game.succProbability_eq_zero_of_support fun b hb => by
+    have hb' : b ∈ (exec (fro 2 sample).toProtocol S ∅
+      (fun _ _ => do
+        let _ ← (pure () : ProbOracleComp _ Unit)
+        let v0? ← queryParty 0 (q κ)
+        let _ ← (pure () : ProbOracleComp _ Unit)
+        let v1? ← queryParty 1 (q κ)
+        pure (decide (v0?.isNone ∨ v0? ≠ v1?))) κ z).eval.support := by
+      simpa only [exec, directSplitROEnv, pure_bind] using hb
+    exact fro_query0_then_prog_query1_support sample S κ (q κ) (pure ()) (fun _ => pure ())
+      (fun v0? v1? => decide (v0?.isNone ∨ v0? ≠ v1?)) false (fun _ => by simp) z hb'
+
+/-! ### Ideal-world PMF marginal invariance for `fro`, `predictROEnv`, and `guessROEnv` -/
 
 private theorem eval_evalRandomOracle_map_fst_step {Query Value : Type} [BEq Query]
     [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value) (q' q : Query)
@@ -290,36 +297,17 @@ private theorem eval_evalRandomOracle_map_fst_step {Query Value : Type} [BEq Que
       simp only [evalRandomOracle, StateT.run, memoize_of_none _ _ _ hlk', bind_assoc,
         pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
       have hbeq : (q == q') = false := beq_false_of_ne (Ne.symm hqq)
-      have hconst (v' : Value) :
-          ((memoize (sample s.secParam) q ((q', v') :: s.cache)).eval.bind fun x =>
-            PMF.pure (x.1, { s with cache := x.2 })).map Prod.fst =
-          ((memoize (sample s.secParam) q s.cache).eval.bind fun x =>
-            PMF.pure (x.1, { s with cache := x.2 })).map Prod.fst := by
-        cases hlk : s.cache.lookup q with
-        | some v =>
-          have hlk2 : ((q', v') :: s.cache).lookup q = some v := by
-            simp [List.lookup, hbeq, hlk]
-          simp [memoize_of_some _ _ _ _ hlk, memoize_of_some _ _ _ _ hlk2]
-        | none =>
-          have hlk2 : ((q', v') :: s.cache).lookup q = none := by
-            simp [List.lookup, hbeq, hlk]
-          simp only [memoize_of_none _ _ _ hlk, memoize_of_none _ _ _ hlk2, ProbComp.eval_bind,
-            ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.pure_map]
-      exact (congrArg (PMF.bind _) (funext hconst)).trans (PMF.bind_const _ _)
-
-private theorem runWith_bind_inv {Query State α β : Type} {spec : Query → Type}
-    (oracle : (q : Query) → StateT State PMF (spec q)) (f : State → PMF β)
-    (hstep : ∀ q s, (oracle q s).bind (fun p => f p.2) = f s)
-    (prog : ProbOracleComp spec α) (s : State) :
-    (ProbOracleComp.runWith oracle prog s).bind (fun x => f x.2) = f s := by
-  induction prog using ProbOracleComp.induction generalizing s with
-  | pure a => simp [ProbOracleComp.runWith_pure]
-  | sample_bind n cont ih =>
-    rw [ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
-    exact (congrArg (PMF.bind _) (funext fun i => ih i s)).trans (PMF.bind_const _ _)
-  | query_bind q cont ih =>
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
-    exact (congrArg (PMF.bind _) (funext fun ⟨a, s'⟩ => ih a s')).trans (hstep q s)
+      drop_uniform with v'
+      cases hlk : s.cache.lookup q with
+      | some v =>
+        have hlk2 : ((q', v') :: s.cache).lookup q = some v := by
+          simp [List.lookup, hbeq, hlk]
+        simp [memoize_of_some _ _ _ _ hlk, memoize_of_some _ _ _ _ hlk2]
+      | none =>
+        have hlk2 : ((q', v') :: s.cache).lookup q = none := by
+          simp [List.lookup, hbeq, hlk]
+        simp only [memoize_of_none _ _ _ hlk, memoize_of_none _ _ _ hlk2, ProbComp.eval_bind,
+          ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
 private theorem fro_corruptRouter_marginal_step {Query Value : Type} [BEq Query] [LawfulBEq Query]
     (sample : ℕ → Query → ProbComp Value) (κ : ℕ) (q : Query)
@@ -349,7 +337,8 @@ private theorem fro_execMachine_marginal_inv {Query Value AdvQ AdvR α : Type} [
         (fun x => ((evalRandomOracle sample q).run x.2.2).eval.map Prod.fst) =
       ((evalRandomOracle sample q).run st.2).eval.map Prod.fst := by
   rw [Machine.closeEval_runFrom]
-  refine runWith_bind_inv _ (fun t => ((evalRandomOracle sample q).run t.2).eval.map Prod.fst)
+  refine ProbOracleComp.runWith_bind_inv _
+    (fun t => ((evalRandomOracle sample q).run t.2).eval.map Prod.fst)
     (fun eq t => ?_) prog st
   let sA : (S κ ∅).State := t.1
   let sP : RandomOracleState Query Value := t.2
@@ -361,7 +350,8 @@ private theorem fro_execMachine_marginal_inv {Query Value AdvQ AdvR α : Type} [
   · rw [closeEval_execMachine_fro_inl, PMF.bind_map]
     exact eval_evalRandomOracle_map_fst_step sample q' q sP
   · rw [execMachine_handle_inr, Machine.closeEval_map, PMF.bind_map, closeEval_runFrom_liftNet]
-    exact runWith_bind_inv _ (fun s => ((evalRandomOracle sample q).run s).eval.map Prod.fst)
+    exact ProbOracleComp.runWith_bind_inv _
+      (fun s => ((evalRandomOracle sample q).run s).eval.map Prod.fst)
       (fun nq s => fro_corruptRouter_marginal_step sample κ q nq s)
       (((S κ ∅).handle aq).run sA) sP
 
@@ -370,13 +360,13 @@ every simulator `S` (even computationally unbounded), the queried value from `fr
 as `(sample kappa (q kappa)).eval`, independent of the locally simulated `v1Sim?`. -/
 public theorem eval_exec_fro_predictROEnv {Query Value S0 S1 Msg : Type} [BEq Query]
     [LawfulBEq Query] [DecidableEq Value] (sample : ℕ → Query → ProbComp Value)
-    (P : PlainROProtocol Query Value S0 S1 Msg) (preSched midSched : ℕ → List RORelayDir)
-    (q : ℕ → Query)
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg)
+    (preSched midSched : ℕ → List TwoPartyRelayDir) (q : ℕ → Query)
     (S : ExecAdversary 2 Query Value Query Value
-      (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg)))
+      (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg)) (RoutedNetR Value (Option Msg)))
     (κ : ℕ) (z : List Bool) :
     (exec (fro 2 sample).toProtocol S ∅ (predictROEnv P preSched midSched q) κ z).eval =
-      (P.party1Out κ (preSched κ) (midSched κ) (q κ)).eval.bind fun v1? =>
+      (party1Out P κ (preSched κ) (midSched κ) (q κ)).eval.bind fun v1? =>
         match v1? with
         | none => PMF.pure false
         | some y => (sample κ (q κ)).eval.map fun v => decide (v = y) := by
@@ -390,14 +380,14 @@ public theorem eval_exec_fro_predictROEnv {Query Value S0 S1 Msg : Type} [BEq Qu
     simp [M, sP₀, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
       IdealFunctionality.toProtocol, fro, PMF.map]
   refine (congrArg (fun μ : PMF M.State => μ.bind _) hinit).trans ((PMF.bind_map _ _ _).trans ?_)
-  refine (congrArg (PMF.bind _) (funext fun sA => ?_)).trans (PMF.bind_const _ _)
+  drop_uniform with sA
   let st₀ : M.State := (sA, sP₀)
   change (Machine.closeEval (M.runFrom (predictROEnv P preSched midSched q κ z) st₀)).map
     Prod.fst = _
   dsimp only [predictROEnv]
   rw [Machine.closeEval_runFrom_sample_bind, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun v1? => ?_)
-  let pref : ProbOracleComp (execSpec 2 Query Value (RoutedNetQ 2 Query (PlainRONetQ Msg))
+  let pref : ProbOracleComp (execSpec 2 Query Value (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg))
       (RoutedNetR Value (Option Msg))) S1 := do
     let s1Virt ← ProbOracleComp.sample (P.init1 κ)
     runVirtual1Sched P κ (preSched κ) s1Virt
@@ -442,10 +432,10 @@ kappa)).eval` is at most `pMax`, then against `fro 2 sample` every simulator `S`
 makes `predictROEnv` output `true` with probability at most `pMax`. -/
 public theorem succProbability_exec_fro_predictROEnv_le {Query Value S0 S1 Msg : Type} [BEq Query]
     [LawfulBEq Query] [DecidableEq Value] (sample : ℕ → Query → ProbComp Value)
-    (P : PlainROProtocol Query Value S0 S1 Msg) (preSched midSched : ℕ → List RORelayDir)
-    (q : ℕ → Query)
+    (P : TwoPartyPlainProtocol Query Value S0 S1 Msg)
+    (preSched midSched : ℕ → List TwoPartyRelayDir) (q : ℕ → Query)
     (S : ExecAdversary 2 Query Value Query Value
-      (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg)))
+      (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg)) (RoutedNetR Value (Option Msg)))
     (κ : ℕ) (z : List Bool) {pMax : ℝ≥0} (hpMax : ∀ y, ((sample κ (q κ)).eval y).toNNReal ≤ pMax) :
     Game.succProbability
         (exec (fro 2 sample).toProtocol S ∅ (predictROEnv P preSched midSched q) κ z).eval ≤
@@ -456,6 +446,57 @@ public theorem succProbability_exec_fro_predictROEnv_le {Query Value S0 S1 Msg :
   | none => simp [Game.succProbability]
   | some y =>
     dsimp only
+    rw [Game.succProbability, Probability.PMF.map_apply_eq_of_unique _ (a₀ := y)
+      (decide_eq_true rfl) fun _ _ h => of_decide_eq_true h]
+    exact hpMax y
+
+/-- Ideal-world acceptance bound for `guessROEnv`: if every point mass of `(sample kappa (q
+kappa)).eval` is at most `pMax`, then against `fro 2 sample` every simulator `S` (even unbounded)
+makes `guessROEnv` output `true` with probability at most `pMax`. -/
+public theorem succProbability_exec_fro_guessROEnv_le {Query Value Msg : Type} [BEq Query]
+    [LawfulBEq Query] [DecidableEq Value] (sample : ℕ → Query → ProbComp Value)
+    (q : ℕ → Query) (guess : ℕ → Option Value)
+    (S : ExecAdversary 2 Query Value Query Value
+      (RoutedNetQ 2 Query (TwoPartyPlainNetQ Msg)) (RoutedNetR Value (Option Msg)))
+    (κ : ℕ) (z : List Bool) {pMax : ℝ≥0} (hpMax : ∀ y, ((sample κ (q κ)).eval y).toNNReal ≤ pMax) :
+    Game.succProbability
+        (exec (fro 2 sample).toProtocol S ∅ (guessROEnv q guess) κ z).eval ≤
+      pMax := by
+  let M := execMachine (fro 2 sample).toProtocol S κ ∅
+  have heval : (exec (fro 2 sample).toProtocol S ∅ (guessROEnv q guess) κ z).eval =
+      match guess κ with
+      | none => PMF.pure false
+      | some y => (sample κ (q κ)).eval.map fun v => decide (v = y) := by
+    simp only [exec, Machine.run, Machine.link, Machine.closeProgram_bind,
+      Machine.closeProgram_sample, Machine.closeProgram_map, ProbComp.eval_bind,
+      ProbComp.eval_map]
+    let sP₀ : (corruptRouter (∅ : Finset (Fin 2)) ((fro 2 sample).toProtocol κ ∅)).State :=
+      ({ secParam := κ, cache := [] } : RandomOracleState Query Value)
+    have hinit : M.init.eval = (S κ ∅).init.eval.map (fun sA => ((sA, sP₀) : M.State)) := by
+      simp [M, sP₀, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        IdealFunctionality.toProtocol, fro, PMF.map]
+    refine (congrArg (fun μ : PMF M.State => μ.bind _) hinit).trans ((PMF.bind_map _ _ _).trans ?_)
+    drop_uniform with sA
+    let sA' : (S κ ∅).State := sA
+    change (Machine.closeEval (M.runFrom (queryParty 0 (q κ) >>= fun v0? =>
+        pure (decide ((guess κ).isSome ∧ v0? = guess κ))) (froSt sample S κ sA' sP₀))).map
+      Prod.fst = _
+    rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, PMF.map_bind]
+    change (Machine.closeEval (((execMachine (fro 2 sample).toProtocol S κ ∅).handle
+        (.inl (0, q κ))).run (froSt sample S κ sA' sP₀))).bind _ = _
+    rw [closeEval_execMachine_fro_inl, PMF.bind_map]
+    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.map,
+      Function.comp_def, PMF.bind_bind, PMF.pure_bind, evalRandomOracle, StateT.run,
+      memoize_nil, ProbComp.eval_bind, ProbComp.eval_pure]
+    cases guess κ with
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, false_and, decide_false]
+      exact PMF.bind_const _ _
+    | some y => simp
+  rw [heval]
+  cases guess κ with
+  | none => simp [Game.succProbability]
+  | some y =>
     rw [Game.succProbability, Probability.PMF.map_apply_eq_of_unique _ (a₀ := y)
       (decide_eq_true rfl) fun _ _ h => of_decide_eq_true h]
     exact hpMax y
