@@ -314,8 +314,7 @@ private example :
       dmCompress H () (0, false) = 0 ∧
       dmCompress H () (0, false) = dmCompress H () (0, true) := by
   intro H
-  refine ⟨by simp, (dmCompress_eq_zero_iff_fixed H () 0 false).mpr rfl,
-    dmCompress_collision_of_fixedPoints H () rfl rfl⟩
+  simp [H, dmCompress]
 
 private example :
     (1 / 4 : ℝ) ≤ (Game.succProbability (bfromGame

@@ -28,6 +28,14 @@ experiment reduces with zero query or bit-fixing loss to a plain salted random-o
 experiment, where each fixed coordinate `(a, m, h)` covers only a single `(salt, target)` pair
 `(a, y)` out of `|Salt| * 2 ^ n`.
 
+## Model Scope
+
+Here `H` is modeled as a forward-only random function `Salt x Msg x BitString n -> BitString n`
+in the `BF-ROM` / `AI-ROM` (with no inverse block-cipher oracle `E^-1`, distinct from ideal-cipher /
+`AI-ICM` Davies-Meyer such as `CslibFrontier.Crypto.Primitives.IdealCipher.Compression`).
+In this forward-only model, `+ h` acts as an involutive relabeling (`dmShift`) of a salted
+random oracle rather than an inverse-query defense.
+
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedDaviesMeyer.saltedDMPreimageExp`,
@@ -134,43 +142,28 @@ private theorem isQueryBounded_simFixOther [DecidableEq Salt] {α : Type} {k : �
     (H : Salt × Msg × BitString n → BitString n)
     {p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) α}
     (hp : p.IsQueryBounded k) : (simFixOther a H p).IsQueryBounded k := by
-  induction hp with
-  | pure v m => exact .pure v m
-  | liftBind q cont m _ ih =>
-    rw [simFixOther, simulate_bind]
-    cases q with
-    | inl d =>
-      have hs : OracleComp.query (Sum.inl d) =
-          ProbOracleComp.sample (spec := fun _ : Salt × Msg × BitString n => BitString n)
-            (ProbComp.unifFin d) := rfl
-      simp only [hs, simulate_sample, Sum.elim_inl, add_zero]
-      simpa only [Nat.zero_add, simFixOther] using
-        (IsQueryBounded.sample (ProbComp.unifFin d)).bind ih
-    | inr q =>
-      rcases q with ⟨a', m', h⟩
-      change (ProbOracleComp.simulate _
-          (ProbOracleComp.query (spec := fun _ : Salt × Msg × BitString n => BitString n)
-            (a', m', h)) >>= fun r => simFixOther a H (cont r)).IsQueryBounded (m + 1)
-      rw [simulate_query]
-      dsimp only
+  rw [simFixOther, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  refine hp.interpret fun
+    | .inl d => by
+      change (ProbOracleComp.sample (ProbComp.unifFin d)).IsQueryBounded 0
+      exact IsQueryBounded.sample (ProbComp.unifFin d)
+    | .inr (a', m, h) => by
+      simp only [OracleComp.sumHandler]
       by_cases ha : a' = a
       · rw [ite_eq_left ha]
-        exact ((IsQueryBounded.query (m', h)).bind ih).mono (by omega)
+        exact IsQueryBounded.query (m, h)
       · rw [ite_eq_right ha]
-        simpa only [Nat.zero_add] using ((OracleComp.IsCostBounded.pure (H (a', m', h)) 0).bind
-          ih).mono (by omega)
+        exact .pure _ 1
 
 private theorem run_simFixOther [DecidableEq Salt] {α : Type} (a : Salt)
     (H : Salt × Msg × BitString n → BitString n) (f : Msg × BitString n → BitString n)
     (p : ProbOracleComp (fun _ : Salt × Msg × BitString n => BitString n) α) :
     (simFixOther a H p).run (fun x => pure (f x)) =
-      p.run (fun q => pure (spliceOracle a H f q)) := by
-  unfold simFixOther ProbOracleComp.run
-  rw [ProbOracleComp.interpret_simulate]
-  refine congrArg (fun handler =>
-    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin handler) p)
-    (funext fun (a', m, h) => ?_)
-  by_cases ha : a' = a <;> simp [spliceOracle, ha]
+      p.run (fun q => pure (BitFixingOracle.spliceOracle a H f q)) := by
+  rw [simFixOther, ProbOracleComp.run_simulate]
+  congr 1
+  funext (a', m, h)
+  by_cases ha : a' = a <;> simp [BitFixingOracle.spliceOracle, ha]
 
 private theorem bfrom_saltedRoPreimage_le
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Msg] [DecidableEq Msg]
@@ -190,7 +183,7 @@ private theorem bfrom_saltedRoPreimage_le
   have hsalt (a : Salt) :
       Pr[evalAgainstOracle O.toPMF (sliceExp a)] ≤
         (((O.fixed.filter fun q => q.1 = a).card + T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    rw [evalAgainstOracle, ← toPMF_bind_splice O a, PMF.bind_bind,
+    rw [evalAgainstOracle, ← O.toPMF_bind_splice a, PMF.bind_bind,
       Probability.PMF.bind_apply_toReal]
     refine (Finset.sum_le_sum fun H _ =>
       mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq
@@ -199,7 +192,7 @@ private theorem bfrom_saltedRoPreimage_le
         (Msg × BitString n) := fun y => Prod.swap <$> simFixOther a H (B (a, y))
     have hBa : ∀ y, (Ba y).IsQueryBounded T := fun y =>
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_simFixOther a H (hB (a, y)))
-    have hro := bfrom_roPreimage_le (sliceOracle O a) Ba hBa
+    have hro := bfrom_roPreimage_le (O.sliceOracle a) Ba hBa
     rw [hR, Game.coe_succProbability, bfromGame_eq, evalAgainstOracle,
       Probability.PMF.bind_apply_toReal] at hro
     rw [PMF.bind_map, Probability.PMF.bind_apply_toReal]
@@ -207,7 +200,7 @@ private theorem bfrom_saltedRoPreimage_le
     congr 1
     unfold sliceExp roPreimageExp
     simp only [Ba, Function.comp_def, run_bind, run_sample, run_query, run_pure,
-      bind_map_left, run_simFixOther, spliceOracle, ↓reduceIte, Prod.swap]
+      bind_map_left, run_simFixOther, BitFixingOracle.spliceOracle, ↓reduceIte, Prod.swap]
   have hsplit : (Game.succProbability (bfromGame O saltedRoPreimageExp B) : ℝ) =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, Pr[evalAgainstOracle O.toPMF (sliceExp a)] := by
     have hrun (H : Salt × Msg × BitString n → BitString n) :

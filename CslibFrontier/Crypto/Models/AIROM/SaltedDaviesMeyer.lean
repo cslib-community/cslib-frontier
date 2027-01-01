@@ -16,7 +16,17 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedDaviesMeyer.Separation
 # Salted Davies-Meyer Compression Function in the `BF-ROM` and `AI-ROM`
 
 Umbrella module re-exporting the salted Davies-Meyer compression function
-`dmCompress H a (h, m) = H (a, m, h) + h` over `BitString n`:
+`dmCompress H a (h, m) = H (a, m, h) + h` over `BitString n`.
+
+## Model Scope
+
+Here `H` is modeled as a forward-only random function `Salt x Msg x BitString n -> BitString n`
+in the `BF-ROM` / `AI-ROM` (with no inverse block-cipher oracle `E^-1`, distinct from ideal-cipher /
+`AI-ICM` Davies-Meyer such as `CslibFrontier.Crypto.Primitives.IdealCipher.Compression`).
+In this forward-only model, `+ h` acts as an involutive relabeling (`dmShift`) of a salted
+random oracle rather than an inverse-query defense.
+
+## Submodules
 
 * `SaltedDaviesMeyer.Defs`: compression function, XOR-shift involution `dmShift`,
   `BitFixingOracle` pushforward `dmShiftOracle`, `ProbOracleComp.simulate` transport `dmSim`,

@@ -26,6 +26,14 @@ Using `evalAgainstOracle_dmShift` from `SaltedDaviesMeyer.Defs`, `bfrom_saltedDM
 reduces directly with zero query or bit-fixing loss to `SaltedCollision.bfrom_saltedRoCollision_le`
 because `Salt x Msg x BitString n` is definitionally `Salt x (Msg x BitString n)`.
 
+## Model Scope
+
+Here `H` is modeled as a forward-only random function `Salt x Msg x BitString n -> BitString n`
+in the `BF-ROM` / `AI-ROM` (with no inverse block-cipher oracle `E^-1`, distinct from ideal-cipher /
+`AI-ICM` Davies-Meyer such as `CslibFrontier.Crypto.Primitives.IdealCipher.Compression`).
+In this forward-only model, `+ h` acts as an involutive relabeling (`dmShift`) of a salted
+random oracle rather than an inverse-query defense.
+
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedDaviesMeyer.saltedDMCollisionExp`,

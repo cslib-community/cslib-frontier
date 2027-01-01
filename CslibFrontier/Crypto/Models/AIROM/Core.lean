@@ -67,8 +67,10 @@ formalized here.
 * `Cslib.Crypto.AIROM.evalAgainstOracle`, `Cslib.Crypto.AIROM.airomGame`: running a single-stage
   online experiment against an oracle distribution or in the `AI-ROM`.
 * `Cslib.Crypto.AIROM.BitFixingOracle`, `Cslib.Crypto.AIROM.BitFixingOracle.toPMF`,
-  `Cslib.Crypto.AIROM.bfromGame`, `Cslib.Crypto.AIROM.bfromMaxSucc`,
-  `Cslib.Crypto.AIROM.bfromMaxAdvantage`: the bit-fixing random oracle model (`BF-ROM`).
+  `Cslib.Crypto.AIROM.BitFixingOracle.sliceOracle`,
+  `Cslib.Crypto.AIROM.BitFixingOracle.spliceOracle`, `Cslib.Crypto.AIROM.bfromGame`,
+  `Cslib.Crypto.AIROM.bfromMaxSucc`, `Cslib.Crypto.AIROM.bfromMaxAdvantage`: the bit-fixing
+  random oracle model (`BF-ROM`).
 * `Cslib.Crypto.AIROM.IsDenseOn`, `Cslib.Crypto.AIROM.IsDense`,
   `Cslib.Crypto.AIROM.DenseComponent`: `(P, δ)`-dense oracle distributions and decomposition pieces.
 * `Cslib.Crypto.AIROM.cylinderAcc`: acceptance mass of a Boolean oracle program restricted to a
@@ -337,6 +339,88 @@ theorem toPMF_bind_bind_extend {N ε : Type} [Fintype N] [DecidableEq N] {P : �
       (ENNReal.natCast_ne_top _)]
 
 end ToPMF
+
+section Slice
+
+/-- Restrict a `BitFixingOracle` on `Salt x X` to its fixed coordinates under salt `a`. -/
+@[expose] def sliceOracle {Salt X R : Type} [DecidableEq Salt] [DecidableEq X] {P : ℕ}
+    (O : BitFixingOracle (Salt × X) R P) (a : Salt) :
+    BitFixingOracle X R (O.fixed.filter fun q => q.1 = a).card where
+  fixed := (O.fixed.filter fun q => q.1 = a).image Prod.snd
+  card_le := Finset.card_image_le
+  vals x := O.vals (a, x)
+
+/-- Replace the `a`-slice of `H : Salt x X -> R` with `f : X -> R`, leaving other salts fixed. -/
+@[expose] def spliceOracle {Salt X R : Type} [DecidableEq Salt] (a : Salt)
+    (H : Salt × X → R) (f : X → R) : Salt × X → R :=
+  fun q => if q.1 = a then f q.2 else H q
+
+/-- Sampling `H <- O.toPMF` and independently resampling its `a`-slice from
+`(O.sliceOracle a).toPMF` leaves the distribution `O.toPMF` invariant. -/
+theorem toPMF_bind_splice {Salt X R : Type} [Fintype Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] [Fintype R] [Nonempty R] {P : ℕ}
+    (O : BitFixingOracle (Salt × X) R P) (a : Salt) :
+    (O.toPMF.bind fun H => (O.sliceOracle a).toPMF.map fun f => spliceOracle a H f) = O.toPMF := by
+  classical
+  let Oa := O.sliceOracle a
+  have hprod (H : Salt × X → R) (f : X → R) :
+      O.toPMF (spliceOracle a H f) * Oa.toPMF (fun x => H (a, x)) =
+        O.toPMF H * Oa.toPMF f := by
+    simp only [toPMF, Probability.PMF.pi_apply, Oa]
+    rw [Fintype.prod_prod_type, Fintype.prod_prod_type,
+      ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ a),
+      ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ a)]
+    have hrest :
+        (∏ a' ∈ Finset.univ.erase a, ∏ x : X,
+          (if (a', x) ∈ O.fixed then PMF.pure (O.vals (a', x)) else PMF.uniformOfFintype R)
+            (spliceOracle a H f (a', x))) =
+        ∏ a' ∈ Finset.univ.erase a, ∏ x : X,
+          (if (a', x) ∈ O.fixed then PMF.pure (O.vals (a', x)) else PMF.uniformOfFintype R)
+            (H (a', x)) :=
+      Finset.prod_congr rfl fun a' ha' => Finset.prod_congr rfl fun x _ => by
+        simp [spliceOracle, Finset.ne_of_mem_erase ha']
+    have hslice (g : X → R) :
+        (∏ x : X,
+          (if (a, x) ∈ O.fixed then PMF.pure (O.vals (a, x)) else PMF.uniformOfFintype R) (g x)) =
+        ∏ x : X,
+          (if x ∈ Oa.fixed then PMF.pure (Oa.vals x) else PMF.uniformOfFintype R) (g x) :=
+      Finset.prod_congr rfl fun x _ => by simp [Oa, sliceOracle]
+    have hfa :
+        (∏ x : X,
+          (if (a, x) ∈ O.fixed then PMF.pure (O.vals (a, x)) else PMF.uniformOfFintype R)
+            (spliceOracle a H f (a, x))) =
+        ∏ x : X,
+          (if x ∈ Oa.fixed then PMF.pure (Oa.vals x) else PMF.uniformOfFintype R) (f x) := by
+      simpa [spliceOracle] using hslice f
+    rw [hrest, hfa, ← hslice (fun x => H (a, x))]
+    ring
+  let swap : (Salt × X → R) × (X → R) → (Salt × X → R) × (X → R) :=
+    fun (H, f) => (spliceOracle a H f, fun x => H (a, x))
+  have hinv : Function.Involutive swap := fun (H, f) => Prod.ext (funext fun (a', x) => by
+    by_cases ha : a' = a <;> simp [swap, spliceOracle, ha]) (funext fun x => by
+    simp [swap, spliceOracle])
+  ext G
+  simp only [PMF.bind_apply, PMF.map_apply, tsum_fintype, Finset.mul_sum, mul_ite, mul_zero]
+  rw [← Fintype.sum_prod_type']
+  have hsum := Fintype.sum_equiv hinv.toPerm
+    (fun p : (Salt × X → R) × (X → R) =>
+      if G = spliceOracle a p.1 p.2 then O.toPMF p.1 * Oa.toPMF p.2 else 0)
+    (fun p : (Salt × X → R) × (X → R) =>
+      if G = p.1 then O.toPMF p.1 * Oa.toPMF p.2 else 0)
+    fun (H, f) => by
+      change (if G = spliceOracle a H f then O.toPMF H * Oa.toPMF f else 0) =
+        if G = spliceOracle a H f then
+          O.toPMF (spliceOracle a H f) * Oa.toPMF (fun x => H (a, x)) else 0
+      simp [hprod H f]
+  rw [hsum, Fintype.sum_prod_type, Finset.sum_eq_single G]
+  · simp only [↓reduceIte, ← Finset.mul_sum]
+    rw [show (∑ f, Oa.toPMF f) = 1 from by simpa [tsum_fintype] using Oa.toPMF.tsum_coe, mul_one]
+  · intro H _ hne
+    simp [Ne.symm hne]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
+end Slice
 
 end BitFixingOracle
 
