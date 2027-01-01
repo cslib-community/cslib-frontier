@@ -11,10 +11,12 @@ public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID.Event
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -26,12 +28,14 @@ over `(Salt x K x X -> R)` random oracles:
 
 * `cylinderAcc` and `uniformOracle` helpers (`cylinderAcc_sample_le`,
   `abs_cylinderAcc_sample_sub_le`, `cylinderAcc_or_le`, `cylinderAcc_sample_unif_eq`,
-  `uniformOracle_cylinder_toReal`).
+  `uniformOracle_cylinder_toReal`, `sum_uniformOracle_sumElim`).
 * `(a, k)`-slice planting and key-hit flagging (`plantOracle`, `toPMF_bind_plantOracle`,
   `flagKeyOracle`, `evalFlag`, `prob_evalFlag_inl`, `evalFlag_true`, `prob_evalFlag_inr`,
   `abs_plant_step_le`, `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`, `bfrom_slice_avg_le`).
-* Unsalted-table hitting and expected-image-size helpers (`prob_uniformOracle_exists_eq`,
+* Unsalted-table hitting, collision, and expected-image-size helpers
+  (`prob_uniformOracle_apply_eq`, `prob_uniformOracle_exists_eq`,
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`).
+* Square-root parameter balancing helper (`sqrt_balance_le`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -153,6 +157,27 @@ public theorem uniformOracle_cylinder_toReal {D R : Type} [Fintype D] [Decidable
     Probability.PMF.uniformOfFintype_pi_map_restrict, PMF.toOuterMeasure_apply_singleton,
     PMF.uniformOfFintype_apply]
   simp
+
+/-- Split a uniform random oracle over a sum domain `A + B` into independent uniform functions
+on `A` and `B` via `Sum.elim`. -/
+public theorem sum_uniformOracle_sumElim {A B R : Type}
+    [Fintype A] [DecidableEq A] [Fintype B] [DecidableEq B]
+    [Fintype R] [Nonempty R] (φ : (A ⊕ B → R) → ℝ) :
+    ∑ f : A ⊕ B → R, (uniformOracle (A ⊕ B) R f).toReal * φ f =
+      ∑ fA : A → R, (uniformOracle A R fA).toReal *
+        ∑ fB : B → R, (uniformOracle B R fB).toReal * φ (Sum.elim fA fB) := by
+  let e : (A → R) × (B → R) ≃ (A ⊕ B → R) := (Equiv.sumArrowEquivProdArrow A B R).symm
+  have hmap : (PMF.uniformOfFintype ((A → R) × (B → R))).map e = uniformOracle (A ⊕ B) R := by
+    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_map_equiv e
+  rw [← hmap, Probability.PMF.sum_map_mul, Fintype.sum_prod_type]
+  simp_rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun fA _ => Finset.sum_congr rfl fun fB _ => ?_
+  have hw : (PMF.uniformOfFintype ((A → R) × (B → R)) (fA, fB)).toReal =
+      (uniformOracle A R fA).toReal * (uniformOracle B R fB).toReal := by
+    simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod,
+      Nat.cast_mul, mul_inv]
+  rw [hw, mul_assoc]
+  rfl
 
 /-! ### Slice-Planting and Key-Hit Engine -/
 
@@ -510,6 +535,40 @@ end SliceEngine
 
 section UnsaltedTable
 
+/-- For distinct domain coordinates `p != q`, a uniform random function `g : D -> R` satisfies
+`g p = f (g q)` with probability `1 / |R|`. -/
+public theorem prob_uniformOracle_apply_eq {D R : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
+    {p q : D} (hne : p ≠ q) (f : R → R) :
+    ∑ g : D → R, (uniformOracle D R g).toReal *
+        (if g p = f (g q) then (1 : ℝ) else 0) =
+      1 / (Fintype.card R : ℝ) := by
+  have hupd : (PMF.uniformOfFintype R).bind
+      (fun y => (uniformOracle D R).map fun g => Function.update g p y) =
+      uniformOracle D R := by
+    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_update p (γ := R)
+  have hrew := congrArg (fun ν : PMF (D → R) =>
+    ∑ g, (ν g).toReal * (if g p = f (g q) then (1 : ℝ) else 0)) hupd.symm
+  simp only [Probability.PMF.sum_bind_mul, Probability.PMF.sum_map_mul] at hrew
+  rw [hrew]
+  simp_rw [Finset.mul_sum]
+  rw [Finset.sum_comm]
+  calc _ = ∑ g : D → R, (uniformOracle D R g).toReal *
+        ∑ y : R, (PMF.uniformOfFintype R y).toReal *
+          (if y = f (g q) then (1 : ℝ) else 0) :=
+      Finset.sum_congr rfl fun g _ => by
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun y _ => by
+          simp only [Function.update_self, Function.update_of_ne hne.symm]
+          ring
+    _ = 1 / (Fintype.card R : ℝ) := by
+      have hin (g : D → R) :
+          ∑ y : R, (PMF.uniformOfFintype R y).toReal *
+            (if y = f (g q) then (1 : ℝ) else 0) = 1 / (Fintype.card R : ℝ) := by
+        simp [one_div]
+      simp_rw [hin]
+      rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+
 /-- Probability that at least one coordinate in the image of `e : K -> D` under a uniform
 random oracle equals `t`. -/
 public theorem prob_uniformOracle_exists_eq {D K R : Type}
@@ -588,5 +647,27 @@ public theorem image_card_le_sum_extend {K α β : Type} [Fintype K] [DecidableE
     then (1 : ℝ) else 0) (fun _ _ => by positivity) hmem
 
 end UnsaltedTable
+
+/-- Balance `ceil (sqrt (a * SK)) / SK + a / ceil (sqrt (a * SK))` against
+`2 * sqrt (a / SK) + 1 / SK` for positive `a` and `SK`. -/
+public theorem sqrt_balance_le {a SK : ℝ} (ha : 0 < a) (hSK : 0 < SK) :
+    ((Nat.ceil (Real.sqrt (a * SK)) : ℕ) : ℝ) / SK +
+      a / ((Nat.ceil (Real.sqrt (a * SK)) : ℕ) : ℝ) ≤ 2 * Real.sqrt (a / SK) + 1 / SK := by
+  set r : ℝ := Real.sqrt (a * SK)
+  have hr_pos : 0 < r := Real.sqrt_pos.mpr (mul_pos ha hSK)
+  have h1 : ((Nat.ceil r : ℕ) : ℝ) / SK ≤ r / SK + 1 / SK := by
+    rw [← add_div]
+    exact div_le_div_of_nonneg_right (Nat.ceil_lt_add_one hr_pos.le).le hSK.le
+  have h2 : a / ((Nat.ceil r : ℕ) : ℝ) ≤ a / r :=
+    div_le_div_of_nonneg_left ha.le hr_pos (Nat.le_ceil r)
+  have hr1 : r / SK = Real.sqrt (a / SK) := by
+    rw [show r = Real.sqrt (a * SK) from rfl, Real.sqrt_mul ha.le, Real.sqrt_div ha.le]
+    field_simp [(Real.sqrt_pos.mpr hSK).ne']
+    linarith [Real.mul_self_sqrt hSK.le]
+  have hr2 : a / r = Real.sqrt (a / SK) := by
+    rw [show r = Real.sqrt (a * SK) from rfl, Real.sqrt_mul ha.le, Real.sqrt_div ha.le]
+    field_simp [(Real.sqrt_pos.mpr ha).ne', (Real.sqrt_pos.mpr hSK).ne']
+    linarith [Real.mul_self_sqrt ha.le]
+  linarith
 
 end Cslib.Crypto.AIROM

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -184,17 +184,6 @@ section Helpers
 
 variable {Tweak : Type} [Fintype Tweak] [DecidableEq Tweak] {m : ℕ}
 
-private theorem pmf_prob_eq_sum_ite {α : Type*} [Fintype α] (μ : PMF α) (s : Set α)
-    [DecidablePred (· ∈ s)] :
-    Pr[μ, s] = ∑ a : α, if a ∈ s then (μ a).toReal else 0 := by
-  rw [PMF.toOuterMeasure_apply, tsum_fintype,
-    ENNReal.toReal_sum fun a _ => by
-      by_cases ha : a ∈ s
-      · simp [Set.indicator_of_mem ha, μ.apply_ne_top]
-      · simp [Set.indicator_of_notMem ha]]
-  exact Finset.sum_congr rfl fun a _ => by
-    by_cases ha : a ∈ s <;> simp [ha]
-
 private noncomputable def realCyl (mask : Tweak → BitString m)
     (cache : Finset (Tweak × BitString m)) (z : Tweak × BitString m → BitString m)
     (prog : ProbOracleComp (fun _ : Tweak × BitString m => BitString m) Bool) : ℝ :=
@@ -260,7 +249,7 @@ private theorem realCyl_le_bound (mask : Tweak → BitString m)
     (prog : ProbOracleComp (fun _ : Tweak × BitString m => BitString m) Bool) :
     realCyl mask cache z prog ≤ 1 / ((2 : ℝ) ^ m) ^ cache.card := by
   classical
-  rw [← realCyl_prob_event mask hinj z, pmf_prob_eq_sum_ite]
+  rw [← realCyl_prob_event mask hinj z, Probability.PMF.toOuterMeasure_apply_toReal]
   refine Finset.sum_le_sum fun block _ => ?_
   by_cases h : ∀ q ∈ cache, xexFn mask block q = z q
   · have hm : block ∈ {block | ∀ q ∈ cache, xexFn mask block q = z q} := h
@@ -278,7 +267,8 @@ private theorem realCyl_pure (mask : Tweak → BitString m)
   cases b
   · refine Finset.sum_eq_zero fun block _ => ?_
     simp [run_pure, ProbComp.eval_pure, PMF.pure_apply]
-  · simp only [↓reduceIte, ← realCyl_prob_event mask hinj z, pmf_prob_eq_sum_ite]
+  · simp only [↓reduceIte, ← realCyl_prob_event mask hinj z,
+      Probability.PMF.toOuterMeasure_apply_toReal]
     refine Finset.sum_congr rfl fun block _ => ?_
     by_cases h : ∀ q ∈ cache, xexFn mask block q = z q
     · have hm : block ∈ {block | ∀ q ∈ cache, xexFn mask block q = z q} := h
@@ -512,46 +502,6 @@ private theorem prob_xexBadProg_eq_runCache (mask : Tweak → BitString m)
         · rw [ite_eq_right hcol, prob_run_query_inr,
             ih (g q) (insert q cache) (injOn_insert_xexCoord mask hinj hcol)]
 
-private theorem prob_mask_coord_eq (p q : Tweak × BitString m) (hne : p.1 ≠ q.1) :
-    ∑ mask : Tweak → BitString m, (uniformOracle Tweak (BitString m) mask).toReal *
-      (if xexCoord mask p = xexCoord mask q then (1 : ℝ) else 0) = 1 / (2 : ℝ) ^ m := by
-  have hupd : (PMF.uniformOfFintype (BitString m)).bind
-      (fun y => (uniformOracle Tweak (BitString m)).map fun mask => Function.update mask p.1 y) =
-      uniformOracle Tweak (BitString m) := by
-    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_update p.1 (γ := BitString m)
-  have hrew := congrArg (fun ν : PMF (Tweak → BitString m) =>
-    ∑ mask, (ν mask).toReal * (if xexCoord mask p = xexCoord mask q then (1 : ℝ) else 0))
-    hupd.symm
-  simp only [Probability.PMF.sum_bind_mul, Probability.PMF.sum_map_mul] at hrew
-  rw [hrew]
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  have hinner (mask : Tweak → BitString m) :
-      ∑ y : BitString m, (PMF.uniformOfFintype (BitString m) y).toReal *
-        (if xexCoord (Function.update mask p.1 y) p =
-          xexCoord (Function.update mask p.1 y) q then (1 : ℝ) else 0) = 1 / (2 : ℝ) ^ m := by
-    let target := p.2 + (q.2 + mask q.1)
-    rw [Finset.sum_eq_single target]
-    · simp [xexCoord, target, Function.update_of_ne hne.symm, BitString.add_cancel_left,
-        BitString, one_div]
-    · intro y _ hy
-      have hneq : xexCoord (Function.update mask p.1 y) p ≠
-          xexCoord (Function.update mask p.1 y) q := fun heq => hy <| by
-        simp only [xexCoord, Function.update_self, Function.update_of_ne hne.symm] at heq
-        simpa [target, BitString.add_cancel_left] using congrArg (p.2 + ·) heq
-      simp [hneq]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  calc _ = ∑ mask : Tweak → BitString m, (uniformOracle Tweak (BitString m) mask).toReal *
-          ∑ y : BitString m, (PMF.uniformOfFintype (BitString m) y).toReal *
-            if xexCoord (Function.update mask p.1 y) p =
-              xexCoord (Function.update mask p.1 y) q then (1 : ℝ) else 0 :=
-        Finset.sum_congr rfl fun mask _ => by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun y _ => by ring
-    _ = 1 / (2 : ℝ) ^ m := by
-        simp_rw [hinner, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-
 omit [Fintype Tweak] in
 private theorem two_mul_not_injOn_le_sum_offDiag (mask : Tweak → BitString m)
     (s : Finset (Tweak × BitString m)) :
@@ -603,7 +553,17 @@ private theorem prob_mask_not_injOn_le (s : Finset (Tweak × BitString m)) {q : 
       _ ≤ ∑ _pq ∈ s.offDiag, 1 / (2 : ℝ) ^ m := Finset.sum_le_sum fun pq _ => by
           by_cases htw : pq.1.1 ≠ pq.2.1
           · simp only [htw, true_and, ne_eq, not_false_eq_true]
-            exact (prob_mask_coord_eq pq.1 pq.2 htw).le
+            have heq (mask : Tweak → BitString m) :
+                (xexCoord mask pq.1 = xexCoord mask pq.2) ↔
+                  mask pq.1.1 = pq.1.2 + (pq.2.2 + mask pq.2.1) := by
+              constructor
+              · intro h
+                simpa [xexCoord, BitString.add_cancel_left] using congrArg (pq.1.2 + ·) h
+              · intro h
+                simpa [xexCoord, BitString.add_cancel_left] using congrArg (pq.1.2 + ·) h
+            simp_rw [heq]
+            exact (prob_uniformOracle_apply_eq htw fun r => pq.1.2 + (pq.2.2 + r)).le.trans_eq
+              (by simp [BitString])
           · simp only [htw, false_and, ↓reduceIte, mul_zero, Finset.sum_const_zero]
             positivity
       _ = (s.offDiag.card : ℝ) / (2 : ℝ) ^ m := by simp [nsmul_eq_mul, div_eq_mul_inv]

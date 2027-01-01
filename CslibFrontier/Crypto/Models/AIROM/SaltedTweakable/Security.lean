@@ -12,7 +12,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedTweakable.XexBound
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -54,29 +54,6 @@ section Helpers
 
 variable {Salt K Tweak State : Type} {m : ℕ}
 
-private theorem isQueryBounded_simulate_zero {Q Q' α : Type} {spec : Q → Type} {spec' : Q' → Type}
-    (handler : (q : Q) → ProbOracleComp spec' (spec q))
-    (h0 : ∀ q, (handler q).IsQueryBounded 0)
-    (p : ProbOracleComp spec α) :
-    (ProbOracleComp.simulate handler p).IsQueryBounded 0 := by
-  induction p using OracleComp.induction with
-  | pure v => exact .pure v 0
-  | query_bind q cont ih =>
-    cases q with
-    | inl n =>
-      change (ProbOracleComp.simulate handler (OracleComp.query (Sum.inl n) >>= cont)
-        ).IsQueryBounded 0
-      rw [simulate_bind]
-      have hq : ProbOracleComp.simulate handler (OracleComp.query (Sum.inl n)) =
-          ProbOracleComp.sample (ProbComp.unifFin n) := rfl
-      rw [hq]
-      exact (OracleComp.IsCostBounded.bind (m := 0) (IsQueryBounded.sample (ProbComp.unifFin n))
-        fun c => ih c).mono (by omega)
-    | inr q =>
-      change (ProbOracleComp.simulate handler (ProbOracleComp.query q >>= cont)).IsQueryBounded 0
-      rw [simulate_bind, simulate_query]
-      exact (h0 q).bind fun v => ih v
-
 private noncomputable def blindXexLoop
     (H : TweakableDomain Salt K Tweak m → BitString m) (a : Salt)
     (B : TweakableAlg Salt K Tweak State m) :
@@ -97,21 +74,29 @@ private theorem isQueryBounded_blindXexLoop
     (H : TweakableDomain Salt K Tweak m → BitString m) (a : Salt)
     (B : TweakableAlg Salt K Tweak State m) :
     ∀ (r : ℕ) (st : Option (State × BitString m)),
-      (blindXexLoop H a B r st).IsQueryBounded r
-  | 0, st => by
+      (blindXexLoop H a B r st).IsQueryBounded r := by
+  have hsim (st : Option (State × BitString m)) :
+      (ProbOracleComp.simulate (spec' := fun _ : Tweak × BitString m => BitString m)
+        (fun q => ProbOracleComp.sample (pure (H q))) (B (a, st))).IsQueryBounded 0 :=
+    ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 0)
+      (cost' := fun _ => 1) (fun _ => IsQueryBounded.sample _)
+      (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) _)
+  intro r
+  induction r with
+  | zero =>
+    intro st
     unfold blindXexLoop
-    refine (OracleComp.IsCostBounded.bind (m := 0)
-      (isQueryBounded_simulate_zero _ (fun _ => IsQueryBounded.sample _) _) ?_).mono (by omega)
+    refine (OracleComp.IsCostBounded.bind (m := 0) (hsim st) ?_).mono (by omega)
     rintro (p | b)
     · exact .pure false 0
     · exact .pure b 0
-  | r' + 1, st => by
+  | succ r' ih =>
+    intro st
     unfold blindXexLoop
-    refine (OracleComp.IsCostBounded.bind (m := r' + 1)
-      (isQueryBounded_simulate_zero _ (fun _ => IsQueryBounded.sample _) _) ?_).mono (by omega)
+    refine (OracleComp.IsCostBounded.bind (m := r' + 1) (hsim st) ?_).mono (by omega)
     rintro (⟨⟨t, x⟩, st'⟩ | b)
-    · exact ((IsQueryBounded.query (t, x)).bind fun y =>
-        isQueryBounded_blindXexLoop H a B r' (some (st', y))).mono (Nat.add_comm 1 r').le
+    · exact ((IsQueryBounded.query (t, x)).bind fun y => ih (some (st', y))).mono
+        (Nat.add_comm 1 r').le
     · exact .pure b _
 
 private theorem run_blindXexLoop_eq_ideal
@@ -218,55 +203,6 @@ private theorem sum_hitXexLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K]
       exact sum_hitXexLoop_le H f a hB r' (some (p.2,
         xexFn (fun t' => f (Sum.inl t')) (fun x' => f (Sum.inr x')) p.1))
 
-private theorem sum_uniform_sumElim [Fintype Tweak] [DecidableEq Tweak]
-    (φ : (Tweak ⊕ BitString m → BitString m) → ℝ) :
-    ∑ f : Tweak ⊕ BitString m → BitString m,
-        (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal * φ f =
-      ∑ mask : Tweak → BitString m, (uniformOracle Tweak (BitString m) mask).toReal *
-        ∑ block : BitString m → BitString m,
-          (uniformOracle (BitString m) (BitString m) block).toReal * φ (Sum.elim mask block) := by
-  let e : (Tweak → BitString m) × (BitString m → BitString m) ≃
-      (Tweak ⊕ BitString m → BitString m) :=
-    (Equiv.sumArrowEquivProdArrow Tweak (BitString m) (BitString m)).symm
-  have hmap : (PMF.uniformOfFintype ((Tweak → BitString m) × (BitString m → BitString m))).map e =
-      uniformOracle (Tweak ⊕ BitString m) (BitString m) := by
-    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_map_equiv e
-  rw [← hmap, Probability.PMF.sum_map_mul]
-  rw [Fintype.sum_prod_type]
-  simp_rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun mask _ => Finset.sum_congr rfl fun block _ => ?_
-  have hw : (PMF.uniformOfFintype ((Tweak → BitString m) × (BitString m → BitString m))
-      (mask, block)).toReal =
-      (uniformOracle Tweak (BitString m) mask).toReal *
-        (uniformOracle (BitString m) (BitString m) block).toReal := by
-    simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod,
-      Nat.cast_mul, mul_inv]
-  rw [hw, mul_assoc]
-  rfl
-
-private theorem negligible_div_two_pow_half {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
-    Negligible (fun n => ((p n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n / 2)) := by
-  obtain ⟨c, hc⟩ := hp
-  have hlb : PolynomiallyLowerBounded (fun n => n / 2) := ⟨2, 1, fun n => by
-    simp only [pow_one]
-    omega⟩
-  have hbase : Negligible (fun n => (((2 ^ c * (n / 2 + 1) ^ c : ℕ) : ℝ≥0) /
-      (2 : ℝ≥0) ^ (n / 2))) := by
-    have hpoly : PolynomiallyBounded (fun k => 2 ^ c * (k + 1) ^ c) := by
-      fun_prop
-    have hneg := hpoly.negligible_div_two_pow
-    simpa [Function.comp_def] using hneg.comp_polynomiallyLowerBounded hlb
-  have hle : ∀ᶠ n in Filter.atTop,
-      ((p n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n / 2) ≤
-        ((2 ^ c * (n / 2 + 1) ^ c : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n / 2) := by
-    filter_upwards [hc] with n hcn
-    gcongr
-    have hn : n ≤ 2 * (n / 2 + 1) := by omega
-    calc p n ≤ n ^ c := hcn
-      _ ≤ (2 * (n / 2 + 1)) ^ c := by gcongr
-      _ = 2 ^ c * (n / 2 + 1) ^ c := mul_pow 2 (n / 2 + 1) c
-  negligible eventually hle
-
 end Helpers
 
 /-! ### Main `BF-ROM`, `AI-ROM`, and Asymptotic Security Bounds -/
@@ -330,7 +266,7 @@ public theorem bfrom_saltedTweakable_le {Salt K Tweak State : Type} {m P q T : �
     (fun a k H f => saltedXexRealLoop_plant_sub_blind_le_hit H f a k B q none)
     (fun a H f => sum_hitXexLoop_le H f a hB q none)
     (fun a H => by
-      rw [sum_uniform_sumElim]
+      rw [sum_uniformOracle_sumElim]
       simp_rw [← run_blindXexLoop_eq_ideal H _ a B q none, Sum.elim_inl, Sum.elim_inr]
       exact xex_prf_advantage_le (blindXexLoop H a B q none)
         (isQueryBounded_blindXexLoop H a B q none))
@@ -359,26 +295,6 @@ public theorem airom_saltedTweakable_le {Salt K Tweak State : Type} {m S q T P :
     (fun _ hB => isQueryBounded_saltedXexIdealExp hB)
     A hA hP hslack (fun O σ => bfrom_saltedTweakable_le O (A.online σ) (hA.online_bounded σ))
   simpa only [saltedXexRealGame, saltedXexIdealGame, add_assoc] using h
-
-private theorem sqrt_balance_le {a SK : ℝ} (ha : 0 < a) (hSK : 0 < SK) :
-    ((Nat.ceil (Real.sqrt (a * SK)) : ℕ) : ℝ) / SK +
-      a / ((Nat.ceil (Real.sqrt (a * SK)) : ℕ) : ℝ) ≤ 2 * Real.sqrt (a / SK) + 1 / SK := by
-  set r : ℝ := Real.sqrt (a * SK)
-  have hr_pos : 0 < r := Real.sqrt_pos.mpr (mul_pos ha hSK)
-  have h1 : ((Nat.ceil r : ℕ) : ℝ) / SK ≤ r / SK + 1 / SK := by
-    rw [← add_div]
-    exact div_le_div_of_nonneg_right (Nat.ceil_lt_add_one hr_pos.le).le hSK.le
-  have h2 : a / ((Nat.ceil r : ℕ) : ℝ) ≤ a / r :=
-    div_le_div_of_nonneg_left ha.le hr_pos (Nat.le_ceil r)
-  have hr1 : r / SK = Real.sqrt (a / SK) := by
-    rw [show r = Real.sqrt (a * SK) from rfl, Real.sqrt_mul ha.le, Real.sqrt_div ha.le]
-    field_simp [(Real.sqrt_pos.mpr hSK).ne']
-    linarith [Real.mul_self_sqrt hSK.le]
-  have hr2 : a / r = Real.sqrt (a / SK) := by
-    rw [show r = Real.sqrt (a * SK) from rfl, Real.sqrt_mul ha.le, Real.sqrt_div ha.le]
-    field_simp [(Real.sqrt_pos.mpr ha).ne', (Real.sqrt_pos.mpr hSK).ne']
-    linarith [Real.mul_self_sqrt ha.le]
-  linarith
 
 /-- **AI-ROM Salted XEX Tweakable PRF Bound (balanced square-root form).** Valid for all
 `S, q, T : Nat` (including `q = 0` and `T = 0`) and arbitrary `slack : Real`. -/
@@ -427,7 +343,7 @@ public theorem airom_saltedTweakable_sqrt_le {Salt K Tweak State : Type} {m S q 
       linarith [sqrt_balance_le ha_pos hSK_pos]
 
 private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
-    (hSK : (S + n + 1) * 2 ^ n ≤ cardSalt * cardK)
+    (hSalt : 1 ≤ cardSalt) (hSK : S * 2 ^ n ≤ cardSalt * cardK)
     (hK : 2 ^ n ≤ cardK) (hm : n ≤ m) :
     let Texp := (q + 1) * T + 2 * q
     2 * Real.sqrt (2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
@@ -436,31 +352,34 @@ private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
       (((q + 1) * T : ℕ) : ℝ) / (cardK : ℝ) +
       ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m +
       (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤
-      ((2 * (2 * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
+      ((2 * ((n + 2) * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
   intro Texp
   have hhalf : (2 : ℝ) ^ (n / 2) ≤ (2 : ℝ) ^ n :=
     pow_le_pow_right₀ one_le_two (Nat.div_le_self n 2)
   have h2half : (2 : ℝ) ^ (n / 2) * (2 : ℝ) ^ (n / 2) ≤ (2 : ℝ) ^ n := by
     rw [← pow_add]
     exact pow_le_pow_right₀ one_le_two (by omega)
-  have hSK' : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ n ≤ (cardSalt : ℝ) * (cardK : ℝ) := by
-    rw [add_assoc] at hSK
-    exact_mod_cast hSK
-  have hSK1 : (2 : ℝ) ^ n ≤ (cardSalt : ℝ) * (cardK : ℝ) :=
-    (show (2 : ℝ) ^ n = 1 * (2 : ℝ) ^ n by ring).trans_le <|
-      (mul_le_mul_of_nonneg_right
-        (by exact_mod_cast (by omega : 1 ≤ S + (n + 1))) (by positivity)).trans hSK'
+  have hSK1_nat : 2 ^ n ≤ cardSalt * cardK := hK.trans (Nat.le_mul_of_pos_left _ hSalt)
+  have hSK1 : (2 : ℝ) ^ n ≤ (cardSalt : ℝ) * (cardK : ℝ) := by exact_mod_cast hSK1_nat
+  have hSK' : ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ n ≤
+      ((n + 2 : ℕ) : ℝ) * ((cardSalt : ℝ) * (cardK : ℝ)) := by
+    exact_mod_cast show (S + (n + 1)) * 2 ^ n ≤ (n + 2) * (cardSalt * cardK) by nlinarith
   have hSK1_pos : (0 : ℝ) < (cardSalt : ℝ) * (cardK : ℝ) := lt_of_lt_of_le (by positivity) hSK1
   have ht1 : Real.sqrt (2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
-      ((cardSalt : ℝ) * (cardK : ℝ))) ≤ (2 * (Texp : ℝ) + 1) / (2 : ℝ) ^ (n / 2) := by
+      ((cardSalt : ℝ) * (cardK : ℝ))) ≤ (((n + 2) * Texp + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
     refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
     rw [div_pow, div_le_div_iff₀ hSK1_pos (by positivity)]
-    have hnum : 2 * (Texp : ℝ) ≤ (2 * (Texp : ℝ) + 1) ^ 2 := by nlinarith
+    have hnum : 2 * (((n + 2 : ℕ) : ℝ) * (Texp : ℝ)) ≤
+        (((n + 2) * Texp + 1 : ℕ) : ℝ) ^ 2 := by
+      push_cast
+      nlinarith
     calc 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) * ((2 : ℝ) ^ (n / 2)) ^ 2
         = 2 * (Texp : ℝ) * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
             ((2 : ℝ) ^ (n / 2) * (2 : ℝ) ^ (n / 2))) := by ring
       _ ≤ 2 * (Texp : ℝ) * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ n) := by gcongr
-      _ ≤ (2 * (Texp : ℝ) + 1) ^ 2 * ((cardSalt : ℝ) * (cardK : ℝ)) := by gcongr
+      _ ≤ 2 * (Texp : ℝ) * (((n + 2 : ℕ) : ℝ) * ((cardSalt : ℝ) * (cardK : ℝ))) := by gcongr
+      _ = 2 * (((n + 2 : ℕ) : ℝ) * (Texp : ℝ)) * ((cardSalt : ℝ) * (cardK : ℝ)) := by ring
+      _ ≤ (((n + 2) * Texp + 1 : ℕ) : ℝ) ^ 2 * ((cardSalt : ℝ) * (cardK : ℝ)) := by gcongr
   have ht2 : 1 / ((cardSalt : ℝ) * (cardK : ℝ)) ≤ 1 / (2 : ℝ) ^ (n / 2) :=
     div_le_div_of_nonneg_left zero_le_one (by positivity) (hhalf.trans hSK1)
   have ht3 : (((q + 1) * T : ℕ) : ℝ) / (cardK : ℝ) ≤ (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) :=
@@ -474,8 +393,9 @@ private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
   have ht5 : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤ 1 / (2 : ℝ) ^ (n / 2) := by
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, one_div]
     exact inv_anti₀ (by positivity) (pow_le_pow_right₀ one_le_two (by omega))
-  have hrhs : ((2 * (2 * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) =
-      2 * ((2 * (Texp : ℝ) + 1) / (2 : ℝ) ^ (n / 2)) + 1 / (2 : ℝ) ^ (n / 2) +
+  have hrhs : ((2 * ((n + 2) * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) /
+      (2 : ℝ) ^ (n / 2) =
+      2 * ((((n + 2) * Texp + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2)) + 1 / (2 : ℝ) ^ (n / 2) +
       (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) + ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) +
       1 / (2 : ℝ) ^ (n / 2) := by
     push_cast
@@ -483,10 +403,10 @@ private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
   linarith
 
 /-- **Asymptotic `AI-ROM` Salted XEX Tweakable PRF Security.** For polynomially bounded `q` and
-`T`, and parameter families eventually satisfying `(S n + n + 1) * 2 ^ n <= |Salt n| * |K n|`,
+`T`, and parameter families eventually satisfying `S n * 2 ^ n <= |Salt n| * |K n|`,
 `2 ^ n <= |K n|`, and `n <= m n` (covering canonical `n`-bit parameters
-`Salt n = K n = BitString n`, `m n = n`), every `(S n, T n)`-`AI-ROM` adversary family has
-negligible distinguishing advantage. -/
+`Salt n = K n = BitString n`, `m n = n`, as well as `S n = 0` with `Salt n = Unit`), every
+`(S n, T n)`-`AI-ROM` adversary family has negligible distinguishing advantage. -/
 public theorem negligible_airom_saltedTweakable
     {Salt K Tweak State : ℕ → Type} {m : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
@@ -494,7 +414,7 @@ public theorem negligible_airom_saltedTweakable
     [∀ n, Fintype (Tweak n)] [∀ n, DecidableEq (Tweak n)]
     {S q T : ℕ → ℕ} (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSK : ∀ᶠ n in Filter.atTop,
-      (S n + n + 1) * 2 ^ n ≤ Fintype.card (Salt n) * Fintype.card (K n))
+      S n * 2 ^ n ≤ Fintype.card (Salt n) * Fintype.card (K n))
     (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
     (hm : ∀ᶠ n in Filter.atTop, n ≤ m n)
     (A : ∀ n, TweakableAdv (Salt n) (K n) (Tweak n) (State n) (S n) (m n))
@@ -502,12 +422,8 @@ public theorem negligible_airom_saltedTweakable
     Negligible (fun n => Game.advantage
       (saltedXexRealGame (q n) (A n)) (saltedXexIdealGame (q n) (A n))) := by
   let poly : ℕ → ℕ := fun n =>
-    2 * (2 * ((q n + 1) * T n + 2 * q n) + 1) + 1 + (q n + 1) * T n + q n * q n + 1
-  have hpoly : PolynomiallyBounded poly := by
-    dsimp only [poly]
-    fun_prop
-  have hneg : Negligible (fun n => ((poly n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n / 2)) :=
-    negligible_div_two_pow_half hpoly
+    2 * ((n + 2) * ((q n + 1) * T n + 2 * q n) + 1) + 1 + (q n + 1) * T n + q n * q n + 1
+  have hpoly : PolynomiallyBounded poly := by fun_prop
   have hle : ∀ᶠ n in Filter.atTop,
       Game.advantage (saltedXexRealGame (q n) (A n)) (saltedXexIdealGame (q n) (A n)) ≤
         ((poly n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n / 2) := by
@@ -515,7 +431,7 @@ public theorem negligible_airom_saltedTweakable
     rw [← NNReal.coe_le_coe]
     push_cast
     exact (airom_saltedTweakable_sqrt_le (q := q n) (A n) (hA n) ((n + 1 : ℕ) : ℝ)).trans
-      (saltedTweakable_dyadic_step_le hSKn hKn hmn)
+      (saltedTweakable_dyadic_step_le Fintype.card_pos hSKn hKn hmn)
   negligible eventually hle
 
 end Cslib.Crypto.AIROM.SaltedTweakable

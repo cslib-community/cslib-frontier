@@ -86,35 +86,11 @@ public theorem unsaltedTweakableTableAdversary_isQueryBounded {K Tweak : Type} {
     dsimp only [unsaltedTweakableTableAdversary]
     split <;> exact OracleComp.IsCostBounded.pure _ 0
 
-private theorem empty_bitFixing_toPMF_eq_uniform {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (O : BitFixingOracle D R 0) (h : O.fixed = ∅) :
-    O.toPMF = uniformOracle D R := by
-  ext z
-  have hdisj : Disjoint (Finset.univ : Finset D) O.fixed := by
-    rw [h]
-    exact Finset.disjoint_empty_right _
-  have hcyl := O.toPMF_cylinder_toReal hdisj z
-  have hev : {H : D → R | ∀ x ∈ (Finset.univ : Finset D), H x = z x} = {z} := by
-    ext H
-    simp [funext_iff]
-  rw [hev, PMF.toOuterMeasure_apply_singleton] at hcyl
-  have : (O.toPMF z).toReal = (uniformOracle D R z).toReal := by
-    simpa [uniformOracle, PMF.uniformOfFintype_apply, Fintype.card_fun] using hcyl
-  exact (ENNReal.toReal_eq_toReal_iff' (O.toPMF.apply_ne_top z)
-    ((uniformOracle D R).apply_ne_top z)).mp this
-
 private theorem prob_single_key_eval_eq {Tweak : Type}
     [Fintype Tweak] [DecidableEq Tweak] {m : ℕ}
     (t0 : Tweak) (x0 y0 : BitString m) :
     Pr[uniformOracle (Tweak ⊕ BitString m) (BitString m),
       {f | f (Sum.inr (x0 + f (Sum.inl t0))) + f (Sum.inl t0) = y0}] = 1 / (2 : ℝ) ^ m := by
-  let e : (Tweak → BitString m) × (BitString m → BitString m) ≃
-      (Tweak ⊕ BitString m → BitString m) :=
-    (Equiv.sumArrowEquivProdArrow Tweak (BitString m) (BitString m)).symm
-  have hmap : (PMF.uniformOfFintype ((Tweak → BitString m) × (BitString m → BitString m))).map e =
-      uniformOracle (Tweak ⊕ BitString m) (BitString m) := by
-    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_map_equiv e
   have hinner (mask : Tweak → BitString m) :
       ∑ block : BitString m → BitString m,
         (uniformOracle (BitString m) (BitString m) block).toReal *
@@ -125,7 +101,6 @@ private theorem prob_single_key_eval_eq {Tweak : Type}
       simp only [Set.mem_ofPred_eq, Finset.mem_singleton, forall_eq]
       exact ⟨fun h => by simpa [BitString.add_cancel_right] using congrArg (· + mask t0) h,
         fun h => by simp [h, BitString.add_cancel_right]⟩
-    let O : BitFixingOracle (BitString m) (BitString m) 0 := ⟨∅, le_rfl, fun _ => 0⟩
     rw [show ∑ block, (uniformOracle (BitString m) (BitString m) block).toReal *
         (if block (x0 + mask t0) + mask t0 = y0 then (1 : ℝ) else 0) =
         Pr[uniformOracle (BitString m) (BitString m),
@@ -133,32 +108,21 @@ private theorem prob_single_key_eval_eq {Tweak : Type}
       rw [← heq, Probability.PMF.toOuterMeasure_apply_toReal]
       exact Finset.sum_congr rfl fun block _ => by
         by_cases hb : block (x0 + mask t0) + mask t0 = y0 <;> simp [hb],
-      ← empty_bitFixing_toPMF_eq_uniform O rfl,
-      O.toPMF_cylinder_toReal (Finset.disjoint_empty_right _)]
+      uniformOracle_cylinder_toReal]
     simp [BitString]
-  have hsum := Probability.PMF.sum_map_mul
-    (PMF.uniformOfFintype ((Tweak → BitString m) × (BitString m → BitString m))) e
-    (fun f => if f (Sum.inr (x0 + f (Sum.inl t0))) + f (Sum.inl t0) = y0 then (1 : ℝ) else 0)
-  rw [hmap] at hsum
   rw [Probability.PMF.toOuterMeasure_apply_toReal]
   trans ∑ f, (uniformOracle (Tweak ⊕ BitString m) (BitString m) f).toReal *
       (if f (Sum.inr (x0 + f (Sum.inl t0))) + f (Sum.inl t0) = y0 then (1 : ℝ) else 0)
   · exact Finset.sum_congr rfl fun f _ => by
       by_cases hf : f (Sum.inr (x0 + f (Sum.inl t0))) + f (Sum.inl t0) = y0 <;>
         simp [Set.mem_ofPred_eq, hf]
-  rw [hsum, Fintype.sum_prod_type]
-  calc _ = ∑ mask, (uniformOracle Tweak (BitString m) mask).toReal *
-        ∑ block, (uniformOracle (BitString m) (BitString m) block).toReal *
-          (if block (x0 + mask t0) + mask t0 = y0 then (1 : ℝ) else 0) := by
-        refine Finset.sum_congr rfl fun mask _ => by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun block _ => ?_
-          simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal,
-            Fintype.card_prod, Nat.cast_mul, mul_inv]
-          ring_nf
-          rfl
-    _ = 1 / (2 : ℝ) ^ m := by
-        simp_rw [hinner, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  rw [sum_uniformOracle_sumElim]
+  have hterm (mask : Tweak → BitString m) (block : BitString m → BitString m) :
+      (if Sum.elim mask block (Sum.inr (x0 + Sum.elim mask block (Sum.inl t0))) +
+          Sum.elim mask block (Sum.inl t0) = y0 then (1 : ℝ) else 0) =
+        if block (x0 + mask t0) + mask t0 = y0 then (1 : ℝ) else 0 := by
+    by_cases h : block (x0 + mask t0) + mask t0 = y0 <;> simp [h]
+  simp_rw [hterm, hinner, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
 
 private theorem prob_exists_key_eval_eq {K Tweak : Type}
     [Fintype K] [DecidableEq K] [Fintype Tweak] [DecidableEq Tweak] {m : ℕ}
@@ -266,36 +230,6 @@ private theorem real_unsaltedTable_ge {K Tweak : Type}
           (fun k _ => tweakableEval H () k t1 x0) (fun _ => 0)) (by positivity))
       ENNReal.toReal_nonneg
 
-private theorem prob_uniform_eq_fn_other {D : Type} [Fintype D] [DecidableEq D] {m : ℕ}
-    {p q : D} (hne : p ≠ q) (φ : BitString m → BitString m) :
-    ∑ g : D → BitString m, (uniformOracle D (BitString m) g).toReal *
-      (if g p = φ (g q) then (1 : ℝ) else 0) = 1 / (2 : ℝ) ^ m := by
-  have hupd : (PMF.uniformOfFintype (BitString m)).bind
-      (fun y => (uniformOracle D (BitString m)).map fun g => Function.update g p y) =
-      uniformOracle D (BitString m) := by
-    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_update p (γ := BitString m)
-  have hrew := congrArg (fun ν : PMF (D → BitString m) =>
-    ∑ g, (ν g).toReal * (if g p = φ (g q) then (1 : ℝ) else 0)) hupd.symm
-  simp only [Probability.PMF.sum_bind_mul, Probability.PMF.sum_map_mul] at hrew
-  rw [hrew]
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  calc _ = ∑ g : D → BitString m, (uniformOracle D (BitString m) g).toReal *
-        ∑ y : BitString m, (PMF.uniformOfFintype (BitString m) y).toReal *
-          (if y = φ (g q) then (1 : ℝ) else 0) :=
-        Finset.sum_congr rfl fun g _ => by
-          rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun y _ => by
-            simp only [Function.update_self, Function.update_of_ne hne.symm]
-            ring
-    _ = 1 / (2 : ℝ) ^ m := by
-        have hin (g : D → BitString m) :
-            ∑ y : BitString m, (PMF.uniformOfFintype (BitString m) y).toReal *
-              (if y = φ (g q) then (1 : ℝ) else 0) = 1 / (2 : ℝ) ^ m := by
-          simp [BitString, one_div]
-        simp_rw [hin]
-        rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-
 private theorem ideal_unsaltedTable_eq {K Tweak : Type}
     [Fintype K] [DecidableEq K] [Fintype Tweak] [DecidableEq Tweak] {m S : ℕ}
     {t0 t1 : Tweak} (hne : t0 ≠ t1) (x0 : BitString m)
@@ -328,7 +262,9 @@ private theorem ideal_unsaltedTable_eq {K Tweak : Type}
         simp only [run_pure, pure_bind]
         rw [Function.leftInverse_invFun (unsaltedEmb hS).injective tbl]
         by_cases h : g (t1, x0) = tbl (g (t0, x0)) <;> simp [uniformOracle, h]
-    exact hrew.trans (prob_uniform_eq_fn_other (fun h => hne (congrArg Prod.fst h).symm) tbl)
+    exact (hrew.trans
+      (prob_uniformOracle_apply_eq (fun h => hne (congrArg Prod.fst h).symm) tbl)).trans
+      (by simp [BitString])
   rw [saltedXexIdealGame, airomGame, Probability.PMF.bind_apply_toReal]
   simp_rw [hperH, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
 
@@ -443,8 +379,8 @@ private example :
     ⟨1, Filter.Eventually.of_forall fun n => by simp⟩
   refine negligible_airom_saltedTweakable (T := fun n => n) hid hid ?_ ?_ ?_
     A (fun n => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ n)
-  · have hgrow : ∀ᶠ n in Filter.atTop, n ^ 2 + n + 1 ≤ 2 ^ n := by
-      filter_upwards [Filter.eventually_ge_atTop 5] with n hn
+  · have hgrow : ∀ᶠ n in Filter.atTop, n ^ 2 ≤ 2 ^ n := by
+      filter_upwards [Filter.eventually_ge_atTop 4] with n hn
       induction n, hn using Nat.le_induction with
       | base => norm_num
       | succ k hk ih =>
@@ -576,9 +512,9 @@ private theorem sharpness_ideal_eq
         by_cases h : g (true, 0) = g (false, 0) <;> simp [uniformOracle, h]
     simp_rw [hH, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
   rw [hi]
-  have h := prob_uniform_eq_fn_other (D := Bool × BitString 2) (m := 2)
+  have h := prob_uniformOracle_apply_eq (D := Bool × BitString 2) (R := BitString 2)
     (p := (true, 0)) (q := (false, 0)) (by decide) id
-  simpa using h.trans (by norm_num)
+  simpa [BitString] using h.trans (by norm_num)
 
 private example :
     let O : BitFixingOracle (TweakableDomain Unit Unit Bool 2) (BitString 2) 0 :=
@@ -588,7 +524,9 @@ private example :
     (Game.advantage (bfromGame O (saltedXexRealExp 2) sharpnessAlg)
       (bfromGame O (saltedXexIdealExp 2) sharpnessAlg) : ℝ) ≤ 1 / 4 := by
   intro O
-  have hO := empty_bitFixing_toPMF_eq_uniform O rfl
+  have hO : O.toPMF = uniformOracle (TweakableDomain Unit Unit Bool 2) (BitString 2) := by
+    simpa [Function.extend_id, PMF.bind_const] using
+      (O.toPMF_bind_bind_extend (e := id) Function.injective_id (by simp [O]) PMF.pure).symm
   constructor
   · rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
       sharpness_real_eq O hO, sharpness_ideal_eq O hO]
