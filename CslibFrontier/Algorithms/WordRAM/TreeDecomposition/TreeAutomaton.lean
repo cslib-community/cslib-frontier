@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.TreeAutomaton.Model
 public import CslibFrontier.Computability.WordRAM.Function
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
@@ -34,7 +33,7 @@ with constant factor independent of the automaton state count `Q` and symbol cou
   - Materializing the flat transition tables (`delta0`, `delta1`, `delta2`, `accept`) and the
     4-word-per-node post-order tree array (`encodeBinaryTreeNodes`) in `BinaryDFTAInstance.encode`
     (or `BinaryDFTAInstance.ofTreeAutomaton`) happens before `State.init inst.encode`.
-* **Charged Word-RAM evaluation pass (`runBinaryDFTAProg`):**
+* **Charged Word-RAM evaluation pass:**
   - Reads the 5-word header (`numStates`, `numSym0`, `numSym1`, `numSym2`, `numNodes`), computes
     the flat table pointers in `O(1)` exact-basis arithmetic, and allocates a `numNodes`-word
     state array via `Memory.allocDirty`.
@@ -49,20 +48,10 @@ with constant factor independent of the automaton state count `Q` and symbol cou
   - By `BinaryDFTAInstance.wordBound_le`, logarithmic word width
     `w = O(log(numNodes + numSym0 + numSym1 * Q + numSym2 * Q ^ 2 + Q))` suffices.
 
-## Main definitions
-
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.runBinaryDFTAProg`: top-level `Memory.Prog ℕ`
-  evaluator over `BinaryDFTAInstance.encode`.
-
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.BinaryDFTAInstance.inputFits_encode`:
   `Fits w inst.wordBound` implies `InputFits w inst.encode` for every valid `BinaryDFTAInstance`.
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.runBinaryDFTAProg_spec`: end-to-end history
-  validity, output agreement with `BinaryDFTAInstance.result`, and linear memory-cost bound
-  `≤ inst.stepBound`.
-* `Cslib.Algorithms.WordRAM.TreeDecomposition.runBinaryDFTAProg_realizesBounded`: frontier-bounded
-  `RealizesBounded .exact` realization certificate for `runBinaryDFTAProg`.
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.exists_program_evalBinaryDFTA`: fixed
   `Program .exact r` deciding `BinaryDFTAInstance.result` in `≤ C * (inst.numNodes + 1) + 1`
   instructions at every fitting word width `Fits w inst.wordBound`.
@@ -75,11 +64,12 @@ with constant factor independent of the automaton state count `Q` and symbol cou
 ## References
 
 * [H. Comon, M. Dauchet, R. Gilleron, F. Jacquemard, D. Lugiez, C. Löding, S. Tison, M. Tommasi,
-  *Tree Automata Techniques and Applications*][ComonEtAl2008]
+  *Tree Automata Techniques and Applications*][ComonEtAl2008] (bottom-up deterministic finite
+  tree automata and linear-time evaluation).
 * [J. W. Thatcher, J. B. Wright, *Generalized finite automata theory with an application to a
-  decision problem of second-order logic*][ThatcherWright1968]
-* B. Courcelle and J. Engelfriet, *Graph Structure and Monadic Second-Order Logic: A
-  Language-Theoretic Approach* (Cambridge University Press, 2012), Theorem 6.3(1).
+  decision problem of second-order logic*][ThatcherWright1968] (classical foundation for finite
+  tree automata and monadic second-order decision procedures, motivating linear-time evaluation
+  subroutines for bounded-treewidth graph model checking).
 * Builds directly and transitively on in-repo modules authored by Edward Lockhart
   (`CslibFrontier/Computability/Automata/Tree/Basic.lean`), Renfei Zhou
   (`CslibFrontier/Computability/WordRAM/Realization/BoundedTactic.lean`), vvauted
@@ -181,10 +171,8 @@ private theorem realizesBounded_evalNodeStep :
     RealizesBounded .exact evalNodeStep WordEncoding.encode WordEncoding.encode
       evalNodeStepSafe (fun _ _ => 0) := by
   unfold evalNodeStep
-  realize
+  realize cases ⟨⟨env, i⟩, acc⟩
   all_goals
-    rcases d with ⟨⟨env, i⟩, acc⟩
-    dsimp only [evalNodeStepSafe] at h
     obtain ⟨h4, hbase3, hst, hbr⟩ := h
     fits
 
@@ -200,12 +188,11 @@ private theorem realizesBounded_evalPassProg :
       (fun _ _ => 0) :=
   realizesBounded_forRangeFoldProg realizesBounded_evalNodeStep fun ⟨⟨_, _⟩, _⟩ _ => by
     unfold evalNodeStep
-    dsimp only
     prog_cost
 
 /-- Top-level exact-basis Word-RAM program evaluating a serialized `BinaryDFTAInstance` loaded at
 `Memory.State.init inst.encode` in a single bottom-up pass of `O(inst.numNodes)` instructions. -/
-def runBinaryDFTAProg (_ : Unit) : Memory.Prog ℕ := do
+private def runBinaryDFTAProg (_ : Unit) : Memory.Prog ℕ := do
   let numStates ← Memory.read 1
   let numSym0 ← Memory.read 2
   let numSym1 ← Memory.read 3
@@ -238,29 +225,22 @@ private abbrev dftaEnv (inst : BinaryDFTAInstance) : BinaryDFTAEvalEnv :=
   let acc := d2 + inst.numSym2 * inst.numStates * inst.numStates
   ⟨inst.numStates, 6, d1, d2, acc + inst.numStates, inst.encode.length + 1⟩
 
-private theorem holdsIn_encode_decode {inst : BinaryDFTAInstance} (hval : inst.Valid) :
-    let s₀ := Memory.State.init inst.encode
+private theorem holdsIn_encode_decode {inst : BinaryDFTAInstance} {t : Memory.State}
+    (hval : inst.Valid) (ht : HoldsIn 1 inst.encode t) :
     let env := dftaEnv inst
     let acceptPtr := env.delta2Ptr + inst.numSym2 * inst.numStates * inst.numStates
-    s₀.frontier = inst.encode.length + 1 ∧
-    s₀.mem 1 = inst.numStates ∧
-    s₀.mem 2 = inst.numSym0 ∧
-    s₀.mem 3 = inst.numSym1 ∧
-    s₀.mem 4 = inst.numSym2 ∧
-    s₀.mem 5 = inst.numNodes ∧
-    HoldsIn env.delta0Ptr inst.delta0 s₀ ∧
-    HoldsIn env.delta1Ptr inst.delta1 s₀ ∧
-    HoldsIn env.delta2Ptr inst.delta2 s₀ ∧
-    HoldsIn acceptPtr (inst.accept.map fun b => if b then 1 else 0) s₀ ∧
-    HoldsIn env.nodesPtr (encodeBinaryTreeNodes inst.nodes) s₀ := by
-  let s₀ := Memory.State.init inst.encode
-  have hall : HoldsIn 1 inst.encode s₀ := holdsIn_init inst.encode
+    t.mem 1 = inst.numStates ∧ t.mem 2 = inst.numSym0 ∧ t.mem 3 = inst.numSym1 ∧
+    t.mem 4 = inst.numSym2 ∧ t.mem 5 = inst.numNodes ∧
+    HoldsIn env.delta0Ptr inst.delta0 t ∧
+    HoldsIn env.delta1Ptr inst.delta1 t ∧
+    HoldsIn env.delta2Ptr inst.delta2 t ∧
+    HoldsIn acceptPtr (inst.accept.map fun b => if b then 1 else 0) t ∧
+    HoldsIn env.nodesPtr (encodeBinaryTreeNodes inst.nodes) t := by
   simp only [BinaryDFTAInstance.encode, HoldsIn.append_iff, HoldsIn.cons_iff, List.length_append,
     List.length_cons, List.length_nil, List.length_map, hval.delta0_len, hval.delta1_len,
-    hval.delta2_len, hval.accept_len, ← Nat.add_assoc, Nat.reduceAdd] at hall
-  obtain ⟨⟨⟨⟨⟨⟨_, hm1, _, hm2, _, hm3, _, hm4, _, hm5, _⟩, hd0⟩, hd1⟩, hd2⟩, hacc⟩, hnd⟩ := hall
-  refine ⟨rfl, hm1, hm2, hm3, hm4, hm5, hd0, hd1, hd2, hacc, ?_⟩
-  simpa only [dftaEnv, Nat.add_assoc] using hnd
+    hval.delta2_len, hval.accept_len, ← Nat.add_assoc, Nat.reduceAdd] at ht
+  obtain ⟨⟨⟨⟨⟨⟨_, hm1, _, hm2, _, hm3, _, hm4, _, hm5, _⟩, hd0⟩, hd1⟩, hd2⟩, hacc⟩, hnd⟩ := ht
+  exact ⟨hm1, hm2, hm3, hm4, hm5, hd0, hd1, hd2, hacc, by simpa [dftaEnv, Nat.add_assoc] using hnd⟩
 
 private theorem holdsIn_nodes_get {inst : BinaryDFTAInstance} {t : Memory.State}
     (hnd : HoldsIn (dftaEnv inst).nodesPtr (encodeBinaryTreeNodes inst.nodes) t)
@@ -270,95 +250,59 @@ private theorem holdsIn_nodes_get {inst : BinaryDFTAInstance} {t : Memory.State}
     base + 3 < t.frontier ∧ t.mem base = node.arity ∧ t.mem (base + 1) = node.sym ∧
     t.mem (base + 2) = node.left ∧ t.mem (base + 3) = node.right := by
   have hfr := length_encodeBinaryTreeNodes inst.nodes ▸ hnd.1
-  have hg (off : ℕ) (hoff : off < 4) :
-      t.mem ((dftaEnv inst).nodesPtr + 4 * k + off) =
-        (inst.nodes[k]'hk).encode[off]'(BinaryTreeNode.length_encode _ ▸ hoff) := by
-    rw [Nat.add_assoc, hnd.get (4 * k + off) (length_encodeBinaryTreeNodes inst.nodes ▸ by omega)]
-    exact encodeBinaryTreeNodes_getElem inst.nodes hk hoff
-  exact ⟨by omega, Nat.add_zero _ ▸ hg 0 (by omega), hg 1 (by omega),
-    hg 2 (by omega), hg 3 (by omega)⟩
+  have hg (o : Fin 4) : t.mem ((dftaEnv inst).nodesPtr + 4 * k + o.val) =
+      (inst.nodes[k]'hk).encode[o.val]'o.isLt := by
+    rw [Nat.add_assoc, hnd.get (4 * k + o.val) (length_encodeBinaryTreeNodes _ ▸ by omega)]
+    exact encodeBinaryTreeNodes_getElem _ hk o.isLt
+  exact ⟨by omega, Nat.add_zero _ ▸ hg 0, hg 1, hg 2, hg 3⟩
 
-private theorem post_update_prefix {inst : BinaryDFTAInstance} {k q : ℕ} {mem : ℕ → ℕ}
-    (hprev : ∀ j < k, mem ((dftaEnv inst).stateBase + j) = inst.evalStates.getD j 0)
-    (hq : q = inst.evalStates.getD k 0) :
-    ∀ j < k + 1,
-      Function.update mem ((dftaEnv inst).stateBase + k) q ((dftaEnv inst).stateBase + j) =
-        inst.evalStates.getD j 0 := by
-  intro j hj
-  rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with rfl | hlt
-  · simp only [Function.update_self, hq]
-  · update_simp
-    exact hprev j hlt
+private theorem post_update_prefix {inst : BinaryDFTAInstance} {k : ℕ} {mem : ℕ → ℕ}
+    (hprev : ∀ j < k, mem ((dftaEnv inst).stateBase + j) = inst.evalStates.getD j 0) :
+    ∀ j < k + 1, Function.update mem ((dftaEnv inst).stateBase + k) (inst.evalStates.getD k 0)
+      ((dftaEnv inst).stateBase + j) = inst.evalStates.getD j 0 :=
+  Nat.forall_lt_succ_right.2 ⟨fun j hj => by
+    update_simp
+    exact hprev j hj, by update_simp⟩
 
 private theorem evalNodeStep_spec {w : ℕ} {inst : BinaryDFTAInstance} (hval : inst.Valid)
     (hw : Fits w inst.wordBound) {k acc : ℕ} (hk : k < inst.numNodes) {t : Memory.State}
-    (hfr : t.frontier = inst.encode.length + 1 + inst.numNodes)
-    (hd0 : HoldsIn (dftaEnv inst).delta0Ptr inst.delta0 t)
-    (hd1 : HoldsIn (dftaEnv inst).delta1Ptr inst.delta1 t)
-    (hd2 : HoldsIn (dftaEnv inst).delta2Ptr inst.delta2 t)
-    (hnd : HoldsIn (dftaEnv inst).nodesPtr (encodeBinaryTreeNodes inst.nodes) t)
+    (hfr : t.frontier = inst.encode.length + 1 + inst.numNodes) (ht : HoldsIn 1 inst.encode t)
     (hprev : ∀ j < k, t.mem ((dftaEnv inst).stateBase + j) = inst.evalStates.getD j 0) :
     evalNodeStepSafe w ((dftaEnv inst, k), acc) t ∧
     Memory.FramedTriple w t (evalNodeStep ((dftaEnv inst, k), acc)) 8
       (Set.Ico (dftaEnv inst).stateBase ((dftaEnv inst).stateBase + inst.numNodes)) fun r t' =>
         t'.frontier = inst.encode.length + 1 + inst.numNodes ∧
-        r = inst.evalStates.getD k 0 ∧
+        (0 < k + 1 → r = inst.evalStates.getD k 0) ∧
         ∀ j < k + 1, t'.mem ((dftaEnv inst).stateBase + j) = inst.evalStates.getD j 0 := by
-  let nd := inst.nodes[k]'hk
+  obtain ⟨-, -, -, -, -, hd0, hd1, hd2, -, hnd⟩ := holdsIn_encode_decode hval ht
   have hlen := inst.length_encode_of_valid hval
-  have hwb : inst.wordBound = inst.encode.length + 1 + inst.numNodes +
-      inst.numSym1 + inst.numSym2 + inst.numStates + 6 := rfl
+  unfold BinaryDFTAInstance.wordBound at hw
   obtain ⟨hbase_lt, hm0, hm1, hm2, hm3⟩ := holdsIn_nodes_get hnd hk
-  have hfit_q : Fits w (inst.evalStates.getD k 0) :=
-    hw.of_le ((inst.evalStates_lt hval hk).le.trans (by omega))
+  have hfit_q : Fits w (inst.evalStates.getD k 0) := by fits [inst.evalStates_lt hval hk]
+  have hstep := inst.evalStates_getD_step hval hk
+  have slt {a b n q : ℕ} (ha : a < n) (hb : b < q) : a * q + b < n * q := by stride_omega
+  dsimp only [evalNodeStepSafe, evalNodeStep, dftaEnv] at hbase_lt hm0 hm1 hm2 hm3 ⊢
+  simp only [hm0, hm1, hm2, hm3]
   rcases hval.nodes_valid k hk with ⟨ha0, hsym, _, _⟩ | ⟨ha1, hsym, hl, _⟩ | ⟨ha2, hsym, hl, hr⟩
-  · have hread := (hd0.getD _ (hval.delta0_len.symm ▸ hsym) 0).trans
-      ((inst.evalStates_getD_step hval hk).trans (ite_eq_left ha0)).symm
-    dsimp only [dftaEnv, nd] at hbase_lt hm0 hm1 hread
-    refine ⟨?_, ?_⟩
-    · dsimp only [evalNodeStepSafe, dftaEnv]
-      rw [hm0, hm1, ite_eq_left ha0]
-      exact ⟨by fits, by fits, by fits, by fits⟩
-    · dsimp only [evalNodeStep, dftaEnv]
-      framed_triple [hm0, hm1, ha0, hread]
-      exact ⟨hfr, rfl, post_update_prefix hprev rfl⟩
-  · let s0 := inst.evalStates.getD nd.left 0
-    have hst0 := hprev _ hl
-    have hs0_lt : s0 < inst.numStates := inst.evalStates_lt hval (hl.trans hk)
-    have hidx : nd.sym * inst.numStates + s0 < inst.numSym1 * inst.numStates := by stride_omega
-    have hread := (hd1.getD _ (hval.delta1_len.symm ▸ hidx) 0).trans
-      ((inst.evalStates_getD_step hval hk).trans
-        ((ite_eq_right (by omega)).trans (ite_eq_left ha1))).symm
-    dsimp only [dftaEnv, nd, s0] at hbase_lt hm0 hm1 hm2 hst0 hidx hread
-    refine ⟨?_, ?_⟩
-    · dsimp only [evalNodeStepSafe, dftaEnv]
-      rw [hm0, hm1, hm2, hst0, ite_eq_right (by omega), ite_eq_left ha1]
-      exact ⟨by fits, by fits, by fits, by fits, by fits⟩
-    · dsimp only [evalNodeStep, dftaEnv]
-      framed_triple [hm0, hm1, hm2, ha1, hst0, hread]
-      exact ⟨hfr, rfl, post_update_prefix hprev rfl⟩
-  · let s0 := inst.evalStates.getD nd.left 0
-    let s1 := inst.evalStates.getD nd.right 0
-    have hst0 := hprev _ hl
-    have hst1 := hprev _ hr
-    have hs0_lt : s0 < inst.numStates := inst.evalStates_lt hval (hl.trans hk)
-    have hs1_lt : s1 < inst.numStates := inst.evalStates_lt hval (hr.trans hk)
-    have hmid_lt : nd.sym * inst.numStates + s0 < inst.numSym2 * inst.numStates := by stride_omega
-    have hidx : (nd.sym * inst.numStates + s0) * inst.numStates + s1 <
-        inst.numSym2 * inst.numStates * inst.numStates := by stride_omega
-    have hmid_le : inst.numSym2 * inst.numStates ≤ inst.numSym2 * inst.numStates * inst.numStates :=
-      Nat.le_mul_of_pos_right _ hval.numStates_pos
-    have hread := (hd2.getD _ (hval.delta2_len.symm ▸ hidx) 0).trans
-      ((inst.evalStates_getD_step hval hk).trans
-        ((ite_eq_right (by omega)).trans (ite_eq_right (by omega)))).symm
-    dsimp only [dftaEnv, nd, s0, s1] at hbase_lt hm0 hm1 hm2 hm3 hst0 hst1 hmid_lt hidx hread
-    refine ⟨?_, ?_⟩
-    · dsimp only [evalNodeStepSafe, dftaEnv]
-      rw [hm0, hm1, hm2, hm3, hst0, hst1, ite_eq_right (by omega), ite_eq_right (by omega)]
-      exact ⟨by fits, by fits, by fits, by fits, by fits, by fits, by fits⟩
-    · dsimp only [evalNodeStep, dftaEnv]
-      framed_triple [hm0, hm1, hm2, hm3, ha2, hst0, hst1, hread]
-      exact ⟨hfr, rfl, post_update_prefix hprev rfl⟩
+  · simp only [ha0, ↓reduceIte] at hstep ⊢
+    refine ⟨⟨by fits, by fits, by fits, by fits⟩, ?_⟩
+    framed_triple [hm0, hm1, ha0, hd0.getD _ (hval.delta0_len.symm ▸ hsym) 0, ← hstep]
+    exact ⟨hfr, fun _ => rfl, post_update_prefix hprev⟩
+  · have hst0 := hprev _ hl
+    have hidx := slt hsym (inst.evalStates_lt hval (hl.trans hk))
+    simp only [hst0, ha1, Nat.one_ne_zero, ↓reduceIte] at hstep ⊢
+    refine ⟨⟨by fits, by fits, by fits, by fits, by fits⟩, ?_⟩
+    framed_triple [hm0, hm1, hm2, ha1, hst0, hd1.getD _ (hval.delta1_len.symm ▸ hidx) 0, ← hstep]
+    exact ⟨hfr, fun _ => rfl, post_update_prefix hprev⟩
+  · obtain ⟨hst0, hst1⟩ : _ ∧ _ := ⟨hprev _ hl, hprev _ hr⟩
+    have hmid := slt hsym (inst.evalStates_lt hval (hl.trans hk))
+    have hidx := slt hmid (inst.evalStates_lt hval (hr.trans hk))
+    have hq := Nat.le_mul_of_pos_right (inst.numSym2 * inst.numStates) hval.numStates_pos
+    simp only [hst0, hst1, ha2, OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, ↓reduceIte] at hstep ⊢
+    refine ⟨⟨by fits, by fits, by fits, by fits, by fits, by fits, by fits⟩, ?_⟩
+    framed_triple [hm0, hm1, hm2, hm3, ha2, hst0, hst1,
+      hd2.getD _ (hval.delta2_len.symm ▸ hidx) 0, ← hstep]
+    exact ⟨hfr, fun _ => rfl, post_update_prefix hprev⟩
 
 private theorem evalPassProg_spec {w : ℕ} {inst : BinaryDFTAInstance} (hval : inst.Valid)
     (hw : Fits w inst.wordBound) :
@@ -369,90 +313,41 @@ private theorem evalPassProg_spec {w : ℕ} {inst : BinaryDFTAInstance} (hval : 
     forRangeFoldSafe evalNodeStep evalNodeStepSafe w env inst.numNodes 0 s₁ ∧
     Memory.FramedTriple w s₁ (evalPassProg ((env, inst.numNodes), 0)) (8 * inst.numNodes) S
       fun rootState s₂ =>
-        s₂.frontier = s₁.frontier ∧
         rootState = inst.evalStates.getD (inst.numNodes - 1) 0 ∧
         HoldsIn (env.delta2Ptr + inst.numSym2 * inst.numStates * inst.numStates)
           (inst.accept.map fun b => if b then 1 else 0) s₂ := by
-  obtain ⟨hfr₀, -, -, -, -, -, hd0₀, hd1₀, hd2₀, hacc₀, hnd₀⟩ := holdsIn_encode_decode hval
-  have hlen := inst.length_encode_of_valid hval
-  have hnn : inst.numNodes = inst.nodes.length := rfl
-  have hlo : (dftaEnv inst).delta0Ptr = 6 ∧ (dftaEnv inst).delta1Ptr = 6 + inst.numSym0 ∧
-      (dftaEnv inst).delta2Ptr = 6 + inst.numSym0 + inst.numSym1 * inst.numStates ∧
-      (dftaEnv inst).nodesPtr = 6 + inst.numSym0 + inst.numSym1 * inst.numStates +
-        inst.numSym2 * inst.numStates * inst.numStates + inst.numStates := ⟨rfl, rfl, rfl, rfl⟩
-  let s₀ := Memory.State.init inst.encode
-  have hpres {base len hi : ℕ} {xs : List ℕ} {t : Memory.State} (h : HoldsIn base xs s₀)
-      (hmod : Memory.Modifies (Set.Ico (inst.encode.length + 1) hi)
-        ⟨s₀.mem, s₀.frontier + inst.numNodes⟩ t)
-      (hxs : xs.length = len) (hhi : base + len ≤ inst.encode.length + 1) : HoldsIn base xs t :=
-    (h.of_modifies (Memory.Modifies.allocDirty _ _) (by simp)).of_modifies hmod fun _ _ hlt hmem =>
-      absurd hmem.1 (not_le.mpr (lt_of_lt_of_le (hxs ▸ hlt) hhi))
-  refine forRangeFoldProg_framed
+  have henc {t hi} (hm : Memory.Modifies (Set.Ico (inst.encode.length + 1) hi)
+      ⟨(Memory.State.init inst.encode).mem, inst.encode.length + 1 + inst.numNodes⟩ t) :=
+    ((holdsIn_init _).of_modifies (Memory.Modifies.allocDirty _ _) (by simp)).of_modifies hm
+      fun _ _ hlt hmem => absurd hmem.1 (not_le.mpr (by omega))
+  exact forRangeFoldProg_framed
     (fun k acc t => t.frontier = inst.encode.length + 1 + inst.numNodes ∧
       (0 < k → acc = inst.evalStates.getD (k - 1) 0) ∧
       ∀ j < k, t.mem ((dftaEnv inst).stateBase + j) = inst.evalStates.getD j 0)
-    ⟨hfr₀ ▸ rfl, fun h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk acc t ⟨htfr, _, hprev⟩ hmod => by
-      obtain ⟨hsafe, hft⟩ := evalNodeStep_spec hval hw hk htfr
-        (hpres hd0₀ hmod hval.delta0_len (by omega)) (hpres hd1₀ hmod hval.delta1_len (by omega))
-        (hpres hd2₀ hmod hval.delta2_len (by omega))
-        (hpres hnd₀ hmod (length_encodeBinaryTreeNodes _) (by omega)) hprev
-      exact ⟨hsafe, hft.mono le_rfl fun r t' ⟨hf', hr', hp'⟩ =>
-        ⟨hf', fun _ => Nat.add_sub_cancel k 1 ▸ hr', hp'⟩⟩)
-    fun acc t ⟨htfr, hacc_eq, _⟩ hmod =>
-      ⟨hfr₀ ▸ htfr, hacc_eq hval.nodes_pos,
-        hpres hacc₀ hmod (List.length_map _ ▸ hval.accept_len) (by omega)⟩
+    ⟨rfl, by simp, by simp⟩
+    (fun k hk _ _ ⟨htfr, _, hprev⟩ hm => evalNodeStep_spec hval hw hk htfr (henc hm) hprev)
+    fun _ _ h hm => ⟨h.2.1 hval.nodes_pos, (holdsIn_encode_decode hval (henc hm)).2.2.2.2.2.2.2.2.1⟩
 
-/-- End-to-end history validity, output equality with `inst.result`, and linear memory-cost bound
-`memoryCost ≤ inst.stepBound` (`= 8 * (inst.numNodes + 1)`) for `runBinaryDFTAProg`. -/
-theorem runBinaryDFTAProg_spec {w : ℕ} (inst : BinaryDFTAInstance) (hval : inst.Valid)
+/-- End-to-end framed specification for `runBinaryDFTAProg`: admissible history, output agreement
+with `inst.result`, and linear memory-cost bound `8 * (inst.numNodes + 1)`. -/
+private theorem runBinaryDFTAProg_spec {w : ℕ} (inst : BinaryDFTAInstance) (hval : inst.Valid)
     (hw : Fits w inst.wordBound) :
-    let s₀ := Memory.State.init inst.encode
-    (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ (runBinaryDFTAProg ())) ∧
-    (Memory.spec 0).clientResult s₀ (runBinaryDFTAProg ()) = inst.result ∧
-    memoryCost (runBinaryDFTAProg ()) s₀ ≤ inst.stepBound := by
-  dsimp only
-  let s₀ := Memory.State.init inst.encode
-  let env := dftaEnv inst
-  let acceptPtr := env.delta2Ptr + inst.numSym2 * inst.numStates * inst.numStates
-  obtain ⟨hfr₀, hm1, hm2, hm3, hm4, hm5, -, -, -, -, -⟩ := holdsIn_encode_decode hval
+    Memory.FramedTriple w (Memory.State.init inst.encode) (runBinaryDFTAProg ())
+      (8 * (inst.numNodes + 1)) Set.univ fun r _ => r = inst.result := by
+  obtain ⟨hm1, hm2, hm3, hm4, hm5, -⟩ := holdsIn_encode_decode hval (holdsIn_init inst.encode)
+  have hfr₀ : (Memory.State.init inst.encode).frontier = inst.encode.length + 1 := rfl
   have hlen := inst.length_encode_of_valid hval
-  have hwb : inst.wordBound = inst.encode.length + 1 + inst.numNodes +
-      inst.numSym1 + inst.numSym2 + inst.numStates + 6 := rfl
-  have hfit_alloc : Fits w (s₀.frontier + inst.numNodes) := by
-    rw [hfr₀]
-    fits
-  obtain ⟨-, hpass⟩ := evalPassProg_spec hval hw
-  obtain ⟨rootState, s₂, -, -, hpass_eq, -, ⟨hfr₂, hroot_eq, hacc₂⟩⟩ := hpass.exists_eq
-  have hroot_lt : rootState < inst.numStates := by
-    rw [hroot_eq]
-    exact inst.evalStates_lt hval (Nat.sub_lt hval.nodes_pos Nat.zero_lt_one)
-  have hacc_lt : acceptPtr + rootState < s₂.frontier := by
-    have h1 := hacc₂.1
-    rw [List.length_map, hval.accept_len] at h1
-    dsimp only [acceptPtr, env, dftaEnv] at h1 ⊢
-    omega
-  have hacc_read : s₂.mem (acceptPtr + rootState) = inst.result := by
-    have hget := hacc₂.get rootState (by
-      rw [List.length_map, hval.accept_len]
-      exact hroot_lt)
-    rw [List.getElem_map] at hget
-    rw [hget, BinaryDFTAInstance.result, ← hroot_eq,
-      List.getD_eq_getElem _ false (hval.accept_len.symm ▸ hroot_lt)]
-  have hft : Memory.FramedTriple w s₀ (runBinaryDFTAProg ()) inst.stepBound Set.univ
-      fun r _ => r = inst.result := by
-    refine Memory.FramedTriple.mono
-      (c := 1 + (1 + (1 + (1 + (1 + (1 + (8 * inst.numNodes + 1)))))))
-      ?_ (by
-        unfold BinaryDFTAInstance.stepBound
-        omega) fun _ _ => id
-    unfold runBinaryDFTAProg
-    framed_triple [hm1, hm2, hm3, hm4, hm5, hfr₀, hfit_alloc]
-  obtain ⟨hv, hc, -, hr⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, hr, hc⟩
+  unfold BinaryDFTAInstance.wordBound at hw
+  obtain ⟨r, s₂, -, -, hpass, -, ⟨hr, hacc₂⟩⟩ := (evalPassProg_spec hval hw).2.exists_eq
+  have hlt := hr ▸ inst.evalStates_lt hval (Nat.sub_lt hval.nodes_pos Nat.zero_lt_one)
+  have hacc_lt := (Nat.add_lt_add_left hlt _).trans_le (by simpa [hval.accept_len] using hacc₂.1)
+  framed_triple [runBinaryDFTAProg, hm1, hm2, hm3, hm4, hm5, hfr₀]
+  simpa only [dftaEnv, BinaryDFTAInstance.result, ← hr, List.getD_eq_getElem _ false
+    (hval.accept_len.symm ▸ hlt)] using
+    (hacc₂.get r (by simpa [hval.accept_len] using hlt)).trans (List.getElem_map ..)
 
 /-- Frontier-bounded exact-basis Word-RAM realization certificate for `runBinaryDFTAProg`. -/
-theorem runBinaryDFTAProg_realizesBounded :
+private theorem runBinaryDFTAProg_realizesBounded :
     RealizesBounded .exact runBinaryDFTAProg WordEncoding.encode WordEncoding.encode
       (fun w _ s =>
         ∃ inst : BinaryDFTAInstance,
@@ -464,25 +359,15 @@ theorem runBinaryDFTAProg_realizesBounded :
   realize [realizesBounded_evalPassProg]
   all_goals
     obtain ⟨inst, rfl, hval, hw⟩ := h
-    obtain ⟨hfr₀, hm1, hm2, hm3, hm4, hm5, -, -, -, -, -⟩ := holdsIn_encode_decode hval
+    obtain ⟨hm1, hm2, hm3, hm4, hm5, -⟩ := holdsIn_encode_decode hval (holdsIn_init inst.encode)
     have hlen := inst.length_encode_of_valid hval
-    have hwb : inst.wordBound = inst.encode.length + 1 + inst.numNodes +
-        inst.numSym1 + inst.numSym2 + inst.numStates + 6 := rfl
-    have hmid_le : inst.numSym2 * inst.numStates ≤ inst.numSym2 * inst.numStates * inst.numStates :=
-      Nat.le_mul_of_pos_right _ hval.numStates_pos
-  all_goals try rw [hm1]
-  all_goals try rw [hm2]
-  all_goals try rw [hm3]
-  all_goals try rw [hm4]
-  all_goals try rw [hm5]
+    unfold BinaryDFTAInstance.wordBound at hw
+  all_goals try simp only [hm1, hm2, hm3, hm4, hm5]
   all_goals try exact (evalPassProg_spec hval hw).1
-  all_goals try fits
-  obtain ⟨-, -, -, -, hroot_eq, -⟩ := framedTriple_iff_realization.mp (evalPassProg_spec hval hw).2
-  dsimp only [dftaEnv] at hroot_eq
-  rw [← hfr₀] at hroot_eq
-  rw [hroot_eq]
-  have hroot_lt := inst.evalStates_lt hval (Nat.sub_lt hval.nodes_pos Nat.zero_lt_one)
-  fits
+  all_goals try fits [Nat.le_mul_of_pos_right (inst.numSym2 * inst.numStates) hval.numStates_pos]
+  change Fits w (_ + (Memory.spec 0).clientResult _ (evalPassProg ((dftaEnv inst, _), 0)))
+  rw [(framedTriple_iff_realization.mp (evalPassProg_spec hval hw).2).2.2.2.1]
+  fits [inst.evalStates_lt hval (Nat.sub_lt hval.nodes_pos Nat.zero_lt_one)]
 
 /-! ### Top-level Word-RAM linear-time evaluator theorems -/
 
@@ -498,26 +383,15 @@ theorem exists_program_evalBinaryDFTA :
         (fun inst w => inst.Valid ∧ Fits w inst.wordBound)
         BinaryDFTAInstance.result := by
   obtain ⟨r, C, pc, prog, _, _, hexec⟩ :=
-    runBinaryDFTAProg_realizesBounded.toRealizes.exists_standard_init_program_state_from_words
-      (0 : Fin 1)
+    runBinaryDFTAProg_realizesBounded.toRealizes.exists_standard_init_program_state_from_words 0
   refine ⟨r, C * 9, prog, fun inst w ⟨hval, hw⟩ hin => ?_⟩
-  obtain ⟨hval_hist, hres, hcost⟩ := runBinaryDFTAProg_spec inst hval hw
-  have hfit_len : Fits w (inst.encode.length + 1) :=
-    hw.of_le (by
-      unfold BinaryDFTAInstance.wordBound
-      omega)
-  obtain ⟨y, n, hruns, hhalt, _, _, hn_le⟩ :=
-    hexec w () inst.encode (fun j => Fin.elim0 j) (Nat.zero_le _) hfit_len hin
-      ⟨inst, rfl, hval, hw⟩ hval_hist
-  rw [clientResult_width, hres] at hhalt
-  have hstep_le : memoryCost (runBinaryDFTAProg ()) (Memory.State.init inst.encode) + 0 + 1 ≤
-      9 * (inst.numNodes + 1) := by
-    unfold BinaryDFTAInstance.stepBound at hcost
-    omega
-  refine ⟨n + 1, ⟨⟨pc, y⟩, n, hruns, hhalt, rfl⟩, hn_le.trans ?_⟩
-  dsimp only
-  rw [Nat.mul_assoc]
-  exact Nat.add_le_add_right (Nat.mul_le_mul_left C hstep_le) 1
+  obtain ⟨hv, hc, -, hr⟩ := framedTriple_iff_realization.mp (runBinaryDFTAProg_spec inst hval hw)
+  unfold BinaryDFTAInstance.wordBound at hw
+  obtain ⟨y, n, hrun, hhalt, _, _, hle⟩ :=
+    hexec w () inst.encode (·.elim0) (Nat.zero_le _) (by fits) hin ⟨inst, rfl, hval, hw⟩ hv
+  rw [clientResult_width, hr] at hhalt
+  refine ⟨n + 1, ⟨⟨pc, y⟩, n, hrun, hhalt, rfl⟩, hle.trans ?_⟩
+  simpa only [Nat.mul_assoc] using Nat.add_le_add_right (Nat.mul_le_mul_left C (by omega)) 1
 
 /-- Uniform exact-basis Word-RAM computability certificate for valid `BinaryDFTAInstance`
 evaluation in linear time `O(inst.numNodes)`. -/
@@ -533,9 +407,11 @@ theorem uniformComputableInTime_evalBinaryDFTA :
   obtain ⟨w, hw_le, hin⟩ := InputFits.exists_width inst.val.encode inst.val.wordBound
   exact ⟨w, (fits_self inst.val.wordBound).mono hw_le, hin⟩
 
-/-- **Linear-time Word-RAM membership for bottom-up binary tree automata** (Courcelle and
-Engelfriet 2012, Theorem 6.3(1)): one fixed exact-basis Word-RAM program decides `t ∈ M.language`
-(returning `1` if `M.eval t ∈ M.accept`, else `0`) from the pre-serialized instance
+/-- **Linear-time Word-RAM membership for bottom-up binary tree automata** (see
+[Comon et al.][ComonEtAl2008] and [Thatcher and Wright][ThatcherWright1968] for deterministic
+bottom-up tree automata; used as background infrastructure for linear-time MSO evaluation on
+parse trees): one fixed exact-basis Word-RAM program decides `t ∈ M.language` (returning `1` if
+`M.eval t ∈ M.accept`, else `0`) from the pre-serialized instance
 `BinaryDFTAInstance.ofTreeAutomaton E M eQ t` in `≤ C * (t.size + 1) + 1` instructions (`C`
 independent of `M`, `A`, and `Q`) at every word width `w` satisfying `Fits w inst.wordBound`. -/
 theorem exists_program_treeAutomaton_linear :
