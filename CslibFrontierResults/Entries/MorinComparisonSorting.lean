@@ -19,7 +19,8 @@ register_result "morin-expected-comparison-sorting" where
     Cslib.Query.log_factorial_error_isBigO
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author Copilot source and hypothesis audit, 2027-01-01, \
+  reviewNote := "Independent non-author Codex source check, 2027-01-01: \
+    https://github.com/cslib-community/cslib-frontier/pull/25642#pullrequestreview-6584214788 \
     against patmorin/ods revision 9d22c44906dda2017b2ef0c762025bee644b58aa, \
     sorting.tex lines 410–419 and 480–517. Checked the comparison tree and reached query cost, \
     independent uniform input and tape, sorted position output, quantifiers, probability and \

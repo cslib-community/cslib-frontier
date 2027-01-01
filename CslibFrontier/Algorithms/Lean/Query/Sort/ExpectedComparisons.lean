@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.MeasureTheory.Measure.Prod
 import Cslib.Algorithms.Lean.Query.Sort.Insertion.Lemmas
+import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.QueriedPairs
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.Divergence
 import Mathlib.Analysis.SpecialFunctions.Log.Sum
@@ -40,20 +41,9 @@ namespace Cslib.Query
 
 variable {α β : Type}
 
-private def answers (oracle : {ι : Type} → LEQuery α ι → ι) :
-    FreeM (LEQuery α) β → List Bool
-  | .pure _ => []
-  | .liftBind (.le a b) next => oracle (.le a b) :: answers oracle (next (oracle (.le a b)))
-
-private theorem length_answers (oracle : {ι : Type} → LEQuery α ι → ι)
-    (p : FreeM (LEQuery α) β) : (answers oracle p).length = p.countQueries oracle := by
-  induction p with
-  | pure x => rfl
-  | lift_bind op next ih =>
-    rcases op with ⟨a, b⟩
-    change (oracle (.le a b) :: answers oracle (next (oracle (.le a b)))).length =
-      1 + (next (oracle (.le a b))).countQueries oracle
-    simp only [List.length_cons, ih, Nat.add_comm]
+private def answers (oracle : {ι : Type} → LEQuery α ι → ι)
+    (p : FreeM (LEQuery α) β) : List Bool :=
+  (LEQuery.queriedPairs oracle p).map fun (a, b) => oracle (.le a b)
 
 private theorem eval_eq_of_answers_prefix
     (oracle oracle' : {ι : Type} → LEQuery α ι → ι) (p : FreeM (LEQuery α) β)
@@ -62,8 +52,7 @@ private theorem eval_eq_of_answers_prefix
   | pure x => rfl
   | lift_bind op next ih =>
     rcases op with ⟨a, b⟩
-    change oracle (.le a b) :: answers oracle (next (oracle (.le a b))) <+:
-      oracle' (.le a b) :: answers oracle' (next (oracle' (.le a b))) at h
+    simp only [answers, FreeM.bind_eq_bind, LEQuery.queriedPairs_liftBind, List.map_cons] at h
     obtain ⟨he, hp⟩ := List.cons_prefix_cons.mp h
     change (next (oracle (.le a b))).eval oracle = (next (oracle' (.le a b))).eval oracle'
     rw [← he] at hp ⊢
@@ -98,13 +87,15 @@ private theorem log_factorial_le_average_comparisons {n : ℕ}
       Probability.Coding.entropy_le_expected_length_of_isPrefixFree u enc hinj hpf
     _ = _ := by
       simp only [u, Probability.PMF.uniformOfFinset_apply, Finset.mem_univ, ite_true,
-        Finset.card_univ, hcard, ENNReal.toReal_inv, ENNReal.toReal_natCast, enc, length_answers]
+        Finset.card_univ, hcard, ENNReal.toReal_inv, ENNReal.toReal_natCast, enc, answers,
+        List.length_map, LEQuery.length_queriedPairs]
       rw [← Finset.mul_sum, div_eq_inv_mul]
 
 /-- A comparison sort of `n` distinct opaque keys uses at least `log₂(n!)` comparisons in
 expectation. The tape has probability law `μ`; the independent input order is uniform over
-the permutations of the fixed key names. Each tape gives one program for all orders.
-The expectation allows infinite expected cost. -/
+the permutations of the fixed key names. For almost every tape, its program sorts all orders.
+The reached comparison count must be a.e. measurable under the product law. Its expectation
+may be infinite. -/
 theorem log_factorial_le_expected_comparisons {n : ℕ} {Tape : Type*} [MeasurableSpace Tape]
     (μ : Measure Tape) [IsProbabilityMeasure μ]
     (sort : Tape → FreeM (LEQuery (Fin n)) (List (Fin n)))
