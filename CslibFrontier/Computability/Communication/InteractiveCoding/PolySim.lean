@@ -80,19 +80,6 @@ private theorem macroCorruptions_zero_full [DecidableEq σ] {R : ℕ} (exec : Ex
   rw [macroCorruptions, intervalCost_zero_full, Execution.corruptions_eq, hammingDist,
     Finset.card_filter]
 
-private theorem suffixHammingDist_eq_sum_filter [DecidableEq σ] {n : ℕ} (x y : Fin n → σ) (j : ℕ) :
-    suffixHammingDist x y j =
-      ∑ i ∈ univ.filter (fun i : Fin n => j ≤ i.val), if x i ≠ y i then 1 else 0 := by
-  have h1 := suffixHammingDist_prefix_add x y j
-  rw [hammingDist, Finset.card_filter, Finset.card_filter] at h1
-  have h2 : (∑ i : Fin n, if i.val < j ∧ x i ≠ y i then 1 else 0) +
-      (∑ i ∈ univ.filter (fun i : Fin n => j ≤ i.val), if x i ≠ y i then 1 else 0) =
-      ∑ i : Fin n, if x i ≠ y i then 1 else 0 := by
-    rw [Finset.sum_filter, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    by_cases hlt : i.val < j <;> by_cases hne : x i ≠ y i <;> simp_all
-  omega
-
 private theorem suffixHammingDist_even_le_macroCorruptions [DecidableEq σ] {R r : ℕ} (hr : r ≤ R)
     (exec : Execution σ Z (2 * R)) (j : ℕ) :
     suffixHammingDist (fun s : Fin r => exec.sent ⟨2 * s.val, by omega⟩)

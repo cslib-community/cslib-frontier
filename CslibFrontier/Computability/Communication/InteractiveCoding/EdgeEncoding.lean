@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Communication.InteractiveCoding.Pointe
 public import Mathlib.Data.Nat.Bits
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Counter
+import CslibFrontier.Foundations.Data.List.Fold
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -52,8 +53,10 @@ branch bits [BravermanRao2014, Sections 4-5].
   (v1.3, pp. 12-16).
 * In-repo binary protocol trees and maximal reachable vertices from
   `CslibFrontier.Computability.Communication.InteractiveCoding.PointerJumping`
-  (Samuel Schlesinger), and least-significant-bit word decoding `Cslib.BitString.lsbValue` from
-  `CslibFrontier.Foundations.Data.BitString.Counter` (Samuel Schlesinger).
+  (Samuel Schlesinger), least-significant-bit word decoding `Cslib.BitString.lsbValue` from
+  `CslibFrontier.Foundations.Data.BitString.Counter` (Samuel Schlesinger), and prefix-commuting
+  list-map lemmas from `CslibFrontier.Foundations.Data.List.Fold` (Christian Reitwiessner,
+  Samuel Schlesinger).
 -/
 
 public section
@@ -650,22 +653,6 @@ private theorem recordsToFinset_take_subset {T : ℕ} {recs : List (Option (Tree
     exact mem_recordsToFinset_iff.mp he
   exact mem_recordsToFinset_iff.mpr (List.mem_of_mem_take hmem)
 
-private theorem records_take_of_step {α β : Type*} (f : List α → List β)
-    (hnil : f [] = []) (hlen : ∀ xs, (f xs).length = xs.length)
-    (hstep : ∀ xs x, ∃ r, f (xs ++ [x]) = f xs ++ [r]) (xs : List α) (n : ℕ) :
-    f (xs.take n) = (f xs).take n := by
-  induction xs using List.reverseRecOn with
-  | nil => simp [hnil]
-  | append_singleton xs x ih =>
-    obtain ⟨r, hr⟩ := hstep xs x
-    rcases le_or_gt n xs.length with hle | hgt
-    · rw [List.take_append_of_le_length hle, hr,
-        List.take_append_of_le_length (by simpa [hlen] using hle), ih]
-    · have hge : (xs ++ [x]).length ≤ n := by
-        simp
-        omega
-      rw [List.take_of_length_le hge, List.take_of_length_le (by simpa [hlen] using hge)]
-
 /-! ### Section 4 deterministic sequential edge decoder `decodeEdges` -/
 
 /-- Decode one Section 4 edge operation `op` against previously accepted edge records `recs`. -/
@@ -722,8 +709,8 @@ theorem decodeEdgeRecords_length {T R : ℕ} (ops : List (EdgeOp R)) :
 
 @[simp, scoped grind =]
 theorem decodeEdgeRecords_take {T R : ℕ} (ops : List (EdgeOp R)) (n : ℕ) :
-    decodeEdgeRecords (T := T) (ops.take n) = (decodeEdgeRecords (T := T) ops).take n :=
-  records_take_of_step decodeEdgeRecords rfl decodeEdgeRecords_length
+    decodeEdgeRecords (T := T) (ops.take n) = (decodeEdgeRecords (T := T) ops).take n := by
+  simpa using Cslib.ForMathlib.List.apply_take_of_append_singleton decodeEdgeRecords
     (fun xs x => ⟨_, decodeEdgeRecords_append_singleton xs x⟩) ops n
 
 @[simp, scoped grind =]
@@ -1100,8 +1087,8 @@ private theorem decodeDelimState_openBuf_start_lt {T : ℕ} (s : List DelimSym) 
 
 @[simp, scoped grind =]
 theorem decodeDelimRecords_take {T : ℕ} (s : List DelimSym) (n : ℕ) :
-    decodeDelimRecords (T := T) (s.take n) = (decodeDelimRecords (T := T) s).take n :=
-  records_take_of_step decodeDelimRecords rfl decodeDelimRecords_length
+    decodeDelimRecords (T := T) (s.take n) = (decodeDelimRecords (T := T) s).take n := by
+  simpa using Cslib.ForMathlib.List.apply_take_of_append_singleton decodeDelimRecords
     decodeDelimRecords_append_exists s n
 
 @[simp, scoped grind =]

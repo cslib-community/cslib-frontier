@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.InteractiveCoding.EdgeEncoding
 public import CslibFrontier.Computability.Communication.InteractiveCoding.Model
 public import CslibFrontier.Foundations.Data.Code.TreeCode.Basic
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Take
 
 /-!
@@ -63,8 +64,10 @@ polynomial-alphabet warmup and Section 5 constant-alphabet interactive coding si
   Schlesinger), edge encodings and progress tracking from
   `CslibFrontier.Computability.Communication.InteractiveCoding.EdgeEncoding` (Samuel Schlesinger),
   noisy protocol model from `CslibFrontier.Computability.Communication.InteractiveCoding.Model`
-  (Samuel Schlesinger), and online tree codes from
-  `CslibFrontier.Foundations.Data.Code.TreeCode.Basic` (Samuel Schlesinger).
+  (Samuel Schlesinger), online tree codes from
+  `CslibFrontier.Foundations.Data.Code.TreeCode.Basic` (Samuel Schlesinger), and finite-sum
+  reindexing lemmas from `CslibFrontier.Foundations.Algebra.BigOperators.Fin` (Samuel Schlesinger,
+  Christian Reitwiessner).
 -/
 
 public section
@@ -385,23 +388,6 @@ theorem intervalCost_mono_right {R : ℕ} (cost : Fin (2 * R) → ℕ) {i j₁ j
   refine Finset.sum_le_sum fun s _ => ?_
   split_ifs <;> omega
 
-private theorem sum_filter_parity_eq {R : ℕ} (cost : Fin (2 * R) → ℕ) (b : ℕ) (hb : b < 2) :
-    (∑ s : Fin R, cost ⟨2 * s.val + b, by omega⟩) =
-      ∑ t ∈ univ.filter (fun t : Fin (2 * R) => t.val % 2 = b), cost t :=
-  Finset.sum_nbij (fun s : Fin R => (⟨2 * s.val + b, by omega⟩ : Fin (2 * R)))
-    (fun _ _ => mem_filter.mpr ⟨mem_univ _, by
-      dsimp only
-      omega⟩)
-    (fun _ _ _ _ h => Fin.ext (by
-      have := congrArg Fin.val h
-      dsimp only at this
-      omega))
-    (fun t ht => ⟨⟨t.val / 2, by omega⟩, mem_univ _, Fin.ext (by
-      have := (mem_filter.mp ht).2
-      dsimp only
-      omega)⟩)
-    (fun _ _ => rfl)
-
 /-- The full-range `[0, R)` interval cost equals the total cost over all `2 * R` rounds. -/
 @[simp, scoped grind =]
 theorem intervalCost_zero_full {R : ℕ} (cost : Fin (2 * R) → ℕ) :
@@ -411,8 +397,8 @@ theorem intervalCost_zero_full {R : ℕ} (cost : Fin (2 * R) → ℕ) :
   simp only [hall, and_self, ↓reduceIte, Finset.sum_add_distrib]
   rw [← Finset.sum_filter_add_sum_filter_not univ (fun t : Fin (2 * R) => t.val % 2 = 0)]
   congr 1
-  · exact sum_filter_parity_eq cost 0 (by decide)
-  · rw [sum_filter_parity_eq cost 1 (by decide)]
+  · exact (Cslib.ForMathlib.Fin.sum_filter_mod_two_eq_sum_fin 0 (by decide) cost).symm
+  · rw [← Cslib.ForMathlib.Fin.sum_filter_mod_two_eq_sum_fin 1 (by decide) cost]
     refine Finset.sum_congr ?_ fun _ _ => rfl
     ext t
     simp only [mem_filter, mem_univ, true_and]
@@ -424,25 +410,20 @@ theorem sum_suffix_parity_le_intervalCost {R r : ℕ} (hr : r ≤ R) (cost : Fin
     (b : ℕ) (hb : b < 2) (j : ℕ) :
     (∑ s ∈ univ.filter (fun s : Fin r => j ≤ s.val), cost ⟨2 * s.val + b, by omega⟩) ≤
       intervalCost cost j r := by
-  have h1 : (∑ s ∈ univ.filter (fun s : Fin r => j ≤ s.val), cost ⟨2 * s.val + b, by omega⟩) =
-      ∑ s : Fin R, if j ≤ s.val ∧ s.val < r then cost ⟨2 * s.val + b, by omega⟩ else 0 := by
-    rw [Finset.sum_filter]
-    have hsub : (∑ s : Fin R, if j ≤ s.val ∧ s.val < r then cost ⟨2 * s.val + b, by omega⟩ else 0) =
-        ∑ s ∈ univ.filter (fun s : Fin R => s.val < r),
-          if j ≤ s.val then cost ⟨2 * s.val + b, by omega⟩ else 0 := by
-      rw [Finset.sum_filter]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      by_cases h1 : s.val < r <;> by_cases h2 : j ≤ s.val <;> simp [h1, h2]
-    rw [hsub]
-    exact Finset.sum_nbij (Fin.castLE hr) (fun s _ => mem_filter.mpr ⟨mem_univ _, s.isLt⟩)
-      (fun _ _ _ _ h => Fin.castLE_injective hr h)
-      (fun s hs => ⟨⟨s.val, (mem_filter.mp hs).2⟩, mem_univ _, Fin.ext rfl⟩) (fun _ _ => rfl)
-  rw [h1]
+  have hreidx :
+      (∑ s : Fin r, if j ≤ s.val then cost ⟨2 * s.val + b, by omega⟩ else 0) =
+        ∑ s : Fin R, if s.val < r then
+          (if j ≤ s.val then cost ⟨2 * s.val + b, by omega⟩ else 0) else 0 :=
+    (Fin.sum_ite_lt_eq_sum_fin hr
+      (fun s : Fin R => if j ≤ s.val then cost ⟨2 * s.val + b, by omega⟩ else 0)).symm
+  rw [Finset.sum_filter, hreidx]
   refine Finset.sum_le_sum fun s _ => ?_
-  by_cases h : j ≤ s.val ∧ s.val < r
+  by_cases h1 : s.val < r <;> by_cases h2 : j ≤ s.val
   · match b, hb with
-    | 0, _ | 1, _ => simp [h]
-  · simp [h]
+    | 0, _ | 1, _ => simp [h1, h2]
+  · simp [h1, h2]
+  · simp [h1, h2]
+  · simp [h1, h2]
 
 end IntervalCost
 
