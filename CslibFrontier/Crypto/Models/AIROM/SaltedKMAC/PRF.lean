@@ -51,149 +51,83 @@ section Helpers
 
 variable {Salt K Ch Block Tag State : Type} {L : ℕ}
 
-private noncomputable def blindKmacLoop
-    (H : Salt × K × KmacInput Ch Block → Ch × Tag) (a : Salt) (g : KmacMsg Block L → Tag)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
-        ((KmacMsg Block L × State) ⊕ Bool)) :
-    ℕ → Option (State × Tag) → ProbComp Bool
-  | r, st => do
-    match ← (B (a, st)).run fun x => pure (H x) with
-    | Sum.inr b => return b
-    | Sum.inl (m, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 => blindKmacLoop H a g B r' (some (st', g m))
+private abbrev PrfAdv (Salt K Ch Block Tag State : Type) (L : ℕ) :=
+  Salt × Option (State × Tag) →
+    ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
+      ((KmacMsg Block L × State) ⊕ Bool)
 
 private noncomputable def hitKmacLoop [DecidableEq Salt] [DecidableEq K]
-    (H : Salt × K × KmacInput Ch Block → Ch × Tag) (f : KmacInput Ch Block → Ch × Tag)
-    (a : Salt) (k : K)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
-        ((KmacMsg Block L × State) ⊕ Bool)) :
+    (H : Salt × K × KmacInput Ch Block → Ch × Tag) (g : KmacMsg Block L → Tag)
+    (a : Salt) (k : K) (B : PrfAdv Salt K Ch Block Tag State L) :
     ℕ → Option (State × Tag) → ProbComp Bool
-  | r, st =>
-    evalFlag H a k false (B (a, st)) fun resp =>
-      match resp with
-      | Sum.inr _ => pure false
-      | Sum.inl (m, st') =>
-        match r with
-        | 0 => pure false
-        | r' + 1 =>
-          let t := (f (Sum.inr (absorbList (fun x => (f (Sum.inl x)).1) m.blocks))).2
-          hitKmacLoop H f a k B r' (some (st', t))
+  | r, st => evalFlag H a k false (B (a, st)) fun
+    | .inr _ => pure false
+    | .inl (m, st') => match r with
+      | 0 => pure false
+      | r' + 1 => hitKmacLoop H g a k B r' (some (st', g m))
 
-private theorem kmacEvalM_plantOracle [DecidableEq Salt] [DecidableEq K]
+private theorem abs_saltedKmacRealLoop_plant_sub_rand_le [DecidableEq Salt] [DecidableEq K]
     (H : Salt × K × KmacInput Ch Block → Ch × Tag) (f : KmacInput Ch Block → Ch × Tag)
-    (a : Salt) (k : K) (bs : List Block) :
-    (kmacEvalM a k bs).run (fun x => pure (plantOracle a k H f x)) =
-      pure (f (Sum.inr (absorbList (fun x => (f (Sum.inl x)).1) bs))).2 := by
-  rw [run_kmacEvalM]
-  simp [kmacEval, plantOracle]
-
-private theorem abs_saltedKmacRealLoop_plant_sub_blind_le [DecidableEq Salt] [DecidableEq K]
-    (H : Salt × K × KmacInput Ch Block → Ch × Tag) (f : KmacInput Ch Block → Ch × Tag)
-    (a : Salt) (k : K)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
-        ((KmacMsg Block L × State) ⊕ Bool)) :
-    let g (m : KmacMsg Block L) : Tag :=
-      (f (Sum.inr (absorbList (fun x => (f (Sum.inl x)).1) m.blocks))).2
+    (a : Salt) (k : K) (g : KmacMsg Block L → Tag)
+    (hg : ∀ m, g m = (f (.inr (absorbList (fun x => (f (.inl x)).1) m.blocks))).2)
+    (B : PrfAdv Salt K Ch Block Tag State L) :
     ∀ (r : ℕ) (st : Option (State × Tag)),
       |Pr[(saltedKmacRealLoop a k B r st).run fun x => pure (plantOracle a k H f x)] -
-        Pr[blindKmacLoop H a g B r st]| ≤ Pr[hitKmacLoop H f a k B r st]
+        Pr[(saltedKmacRandLoop a g B r st).run fun x => pure (H x)]| ≤
+        Pr[hitKmacLoop H g a k B r st]
   | r, st => by
-    let g (m : KmacMsg Block L) : Tag :=
-      (f (Sum.inr (absorbList (fun x => (f (Sum.inl x)).1) m.blocks))).2
-    let c₁ : (KmacMsg Block L × State) ⊕ Bool →
-        ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag) Bool
-      | .inr b => pure b
-      | .inl (m, st') => match r with
-        | 0 => pure false
-        | r' + 1 => kmacEvalM a k m.blocks >>= fun t =>
-            saltedKmacRealLoop a k B r' (some (st', t))
-    let c₂ : (KmacMsg Block L × State) ⊕ Bool →
-        ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag) Bool
-      | .inr b => pure b
-      | .inl (m, st') => match r with
-        | 0 => pure false
-        | r' + 1 => ProbOracleComp.sample (blindKmacLoop H a g B r' (some (st', g m)))
-    have hblind : Pr[blindKmacLoop H a g B r st] =
-        Pr[(B (a, st) >>= c₂).run fun x => pure (H x)] := by
-      rw [blindKmacLoop, run_bind]
-      refine congrArg (Pr[·]) (congrArg (_ >>= ·) (funext ?_))
-      rintro (⟨m, st'⟩ | b) <;> cases r <;> simp [c₂, run_pure, run_sample]
-    rw [saltedKmacRealLoop, kmacLoop, hitKmacLoop, hblind]
-    refine abs_plant_step_le H f a k c₁ c₂ _ ?_
+    rw [saltedKmacRealLoop, saltedKmacRandLoop, kmacLoop, kmacLoop, hitKmacLoop]
+    refine abs_plant_step_le H f a k _ _ _ ?_
     rintro (⟨m, st'⟩ | b)
     · cases r with
-      | zero => simp [c₁, c₂, run_pure]
+      | zero => simp [run_pure]
       | succ r' =>
-        simp only [c₁, c₂, run_bind, run_sample, kmacEvalM_plantOracle, pure_bind]
-        exact abs_saltedKmacRealLoop_plant_sub_blind_le H f a k B r' (some (st', g m))
-    · simp [c₁, c₂, run_pure]
+        simpa only [run_bind, run_kmacEvalM, kmacEval, plantOracle, and_self, ↓reduceIte,
+          pure_bind, ← hg m, saltedKmacRealLoop, saltedKmacRandLoop] using
+          abs_saltedKmacRealLoop_plant_sub_rand_le H f a k g hg B r' (some (st', g m))
+    · simp [run_pure]
 
 private theorem sum_hitKmacLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K]
-    {T : ℕ} (H : Salt × K × KmacInput Ch Block → Ch × Tag) (f : KmacInput Ch Block → Ch × Tag)
-    (a : Salt)
-    {B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
-        ((KmacMsg Block L × State) ⊕ Bool)}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
+    {T : ℕ} (H : Salt × K × KmacInput Ch Block → Ch × Tag) (g : KmacMsg Block L → Tag) (a : Salt)
+    {B : PrfAdv Salt K Ch Block Tag State L} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (st : Option (State × Tag)),
-      ∑ k : K, Pr[hitKmacLoop H f a k B r st] ≤ (((r + 1) * T : ℕ) : ℝ)
-  | 0, st => by
-    have heq (k : K) : hitKmacLoop H f a k B 0 st =
-        evalFlag H a k false (B (a, st)) (fun _ => pure false) := by
-      unfold hitKmacLoop
-      congr 1
-      funext resp
-      cases resp <;> rfl
-    simp_rw [heq]
-    simpa using sum_evalFlag_le H a (hB (a, st)) (fun _ _ => pure false) (C := 0) (by simp)
-  | r' + 1, st => by
+      ∑ k : K, Pr[hitKmacLoop H g a k B r st] ≤ (((r + 1) * T : ℕ) : ℝ)
+  | r, st => by
     unfold hitKmacLoop
-    refine (sum_evalFlag_le H a (hB (a, st))
-      (fun k resp => match resp with
-        | .inr _ => pure false
-        | .inl (m, st') => hitKmacLoop H f a k B r'
-            (some (st', (f (Sum.inr (absorbList (fun x => (f (Sum.inl x)).1) m.blocks))).2)))
-      (C := (((r' + 1) * T : ℕ) : ℝ)) fun resp => ?_).trans_eq (by push_cast; ring)
-    cases resp with
-    | inr _ =>
-      simp only [ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-        ENNReal.toReal_zero, Finset.sum_const_zero]
-      positivity
-    | inl p => exact sum_hitKmacLoop_le H f a hB r' _
+    refine (sum_evalFlag_le H a (hB (a, st)) _ (C := ((r * T : ℕ) : ℝ)) fun resp => ?_).trans_eq ?_
+    · cases resp with
+      | inr _ =>
+        simp only [ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+          ENNReal.toReal_zero, Finset.sum_const_zero, Nat.cast_mul]
+        positivity
+      | inl p =>
+        cases r with
+        | zero => simp [ProbComp.eval_pure, PMF.pure_apply]
+        | succ r' => exact sum_hitKmacLoop_le H g a hB r' (some (p.2, g p.1))
+    · push_cast
+      ring
 
 private noncomputable def compileKmacLoop
     (H : Salt × K × KmacInput Ch Block → Ch × Tag) (a : Salt)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
-        ((KmacMsg Block L × State) ⊕ Bool)) :
+    (B : PrfAdv Salt K Ch Block Tag State L) :
     ℕ → Option (State × Tag) → ProbOracleComp (fun _ : KmacMsg Block L => Tag) Bool
   | r, st => do
     match ← ProbOracleComp.sample ((B (a, st)).run fun x => pure (H x)) with
-    | Sum.inr b => return b
-    | Sum.inl (m, st') =>
-      match r with
+    | .inr b => return b
+    | .inl (m, st') => match r with
       | 0 => return false
-      | r' + 1 =>
-        let t ← ProbOracleComp.query m
-        compileKmacLoop H a B r' (some (st', t))
+      | r' + 1 => ProbOracleComp.query m >>= fun t => compileKmacLoop H a B r' (some (st', t))
 
 private theorem compileKmacLoop_spec
     (H : Salt × K × KmacInput Ch Block → Ch × Tag) (a : Salt)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
-        ((KmacMsg Block L × State) ⊕ Bool)) :
+    (B : PrfAdv Salt K Ch Block Tag State L) :
     ∀ (r : ℕ) (st : Option (State × Tag)),
       (compileKmacLoop H a B r st).IsQueryBounded r ∧
       ∀ g : KmacMsg Block L → Tag,
-        ProbComp.eval (blindKmacLoop H a g B r st) =
+        ProbComp.eval ((saltedKmacRandLoop a g B r st).run fun x => pure (H x)) =
           ProbComp.eval ((compileKmacLoop H a B r st).run fun m => pure (g m))
   | r, st => by
-    unfold blindKmacLoop compileKmacLoop
+    unfold saltedKmacRandLoop kmacLoop compileKmacLoop
     refine ⟨((IsQueryBounded.sample _).bind (m := r) fun resp => ?_).mono (by simp), fun g => ?_⟩
     · match resp, r with
       | .inr b, _ => exact .pure b _
@@ -206,27 +140,9 @@ private theorem compileKmacLoop_spec
       match resp, r with
       | .inr _, _ => rfl
       | .inl _, 0 => rfl
-      | .inl p, r' + 1 => simpa using (compileKmacLoop_spec H a B r' (some (p.2, g p.1))).2 g
-
-private theorem eval_saltedKmacRandLoop_eq_blind
-    (a : Salt) (rf : KmacMsg Block L → Tag) (H : Salt × K × KmacInput Ch Block → Ch × Tag)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × K × KmacInput Ch Block => Ch × Tag)
-        ((KmacMsg Block L × State) ⊕ Bool)) :
-    ∀ (r : ℕ) (st : Option (State × Tag)),
-      ProbComp.eval ((saltedKmacRandLoop a rf B r st).run fun x => pure (H x)) =
-        ProbComp.eval (blindKmacLoop H a rf B r st)
-  | 0, st => by
-    unfold saltedKmacRandLoop kmacLoop blindKmacLoop
-    simp only [run_bind, ProbComp.eval_bind]
-    exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> rfl)
-  | r' + 1, st => by
-    unfold saltedKmacRandLoop kmacLoop blindKmacLoop
-    simp only [run_bind, ProbComp.eval_bind]
-    exact congrArg (PMF.bind _) (funext fun resp => by
-      cases resp with
-      | inr _ => rfl
-      | inl p => exact eval_saltedKmacRandLoop_eq_blind a rf H B r' (some (p.2, rf p.1)))
+      | .inl p, r' + 1 =>
+        simpa only [saltedKmacRandLoop, pure_bind, run_bind, run_query, run_pure] using
+          (compileKmacLoop_spec H a B r' (some (p.2, g p.1))).2 g
 
 end Helpers
 
@@ -259,59 +175,54 @@ public theorem bfrom_saltedKmacPRF_le {P L q T : ℕ}
   let realRun (a : Salt) (k : K) (H : Salt × K × KmacInput Ch Block → Ch × Tag) :=
     Pr[(saltedKmacRealLoop a k B q none).run fun x => pure (H x)]
   let idealRun (a : Salt) (H : Salt × K × KmacInput Ch Block → Ch × Tag) :=
-    ∑ rf : KmacMsg Block L → Tag,
-      (uniformOracle (KmacMsg Block L) Tag rf).toReal * Pr[blindKmacLoop H a rf B q none]
+    ∑ rf : KmacMsg Block L → Tag, (uniformOracle (KmacMsg Block L) Tag rf).toReal *
+      Pr[(saltedKmacRandLoop a rf B q none).run fun x => pure (H x)]
   have hreal : (Game.succProbability (bfromGame O (saltedKmacRealExp L q) B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ k,
         ∑ H, (O.toPMF H).toReal * realRun a k H := by
-    rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-    simp_rw [saltedKmacRealExp, run_bind, run_sample, ProbComp.probability_bind,
+    simp only [Game.coe_succProbability, bfromGame, evalAgainstOracle, saltedKmacRealExp,
+      Probability.PMF.bind_apply_toReal, run_bind, run_sample, ProbComp.probability_bind,
       ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
       (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
   have hideal : (Game.succProbability (bfromGame O (saltedKmacRandExp L q) B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ _k : K,
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ _k : K,
         ∑ H, (O.toPMF H).toReal * idealRun a H := by
-    rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-    simp_rw [saltedKmacRandExp, run_bind, run_sample, ProbComp.probability_bind,
-      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal,
-      show ∀ a rf H, Pr[(saltedKmacRandLoop a rf B q none).run fun x => pure (H x)] =
-        Pr[blindKmacLoop H a rf B q none] from fun a rf H => congrArg
-          (fun μ : PMF Bool => (μ true).toReal) (eval_saltedKmacRandLoop_eq_blind a rf H B q none)]
-    rw [Finset.mul_sum]
-    conv_lhs =>
-      arg 2
-      ext x
-      rw [Finset.mul_sum]
+    simp only [Game.coe_succProbability, bfromGame, evalAgainstOracle, saltedKmacRandExp,
+      Probability.PMF.bind_apply_toReal, run_bind, run_sample, ProbComp.probability_bind,
+      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, idealRun,
+      uniformOracle, Finset.mul_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      inv_mul_cancel_left₀ (by exact_mod_cast Fintype.card_ne_zero (α := K) :
+        (Fintype.card K : ℝ) ≠ 0)]
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun _ _ => ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      inv_mul_cancel_left₀ (by exact_mod_cast Fintype.card_ne_zero (α := K)), Finset.mul_sum]
-    refine Finset.sum_congr rfl fun _ _ => ?_
-    simp only [idealRun, uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal,
-      Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by ring
+    rw [Finset.sum_comm]
+    simp_rw [mul_left_comm (O.toPMF _).toReal]
+    exact Finset.sum_comm
   rw [show (Game.advantage (bfromGame O (saltedKmacRealExp L q) B)
       (bfromGame O (saltedKmacRandExp L q) B) : ℝ) =
-      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
+      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ k,
         ∑ H, (O.toPMF H).toReal * (realRun a k H - idealRun a H)| by
     rw [Game.coe_advantage, hreal, hideal]
     simp only [mul_sub, Finset.sum_sub_distrib]]
+  let tagOf (f : KmacInput Ch Block → Ch × Tag) (m : KmacMsg Block L) : Tag :=
+    (f (.inr (absorbList (fun x => (f (.inl x)).1) m.blocks))).2
   refine bfrom_slice_avg_le O realRun
-    (fun a H f => Pr[blindKmacLoop H a
-      (fun m => (f (Sum.inr (absorbList (fun x => (f (Sum.inl x)).1) m.blocks))).2) B q none])
-    (fun a k H f => Pr[hitKmacLoop H f a k B q none]) idealRun
+    (fun a H f => Pr[(saltedKmacRandLoop a (tagOf f) B q none).run fun x => pure (H x)])
+    (fun a k H f => Pr[hitKmacLoop H (tagOf f) a k B q none]) idealRun
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun _ _ => ⟨Finset.sum_nonneg fun _ _ =>
         mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
       (Finset.sum_le_sum fun _ _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
         (Probability.PMF.toReal_apply_le_one _ _)).trans_eq
         (Probability.PMF.sum_toReal (uniformOracle _ _))⟩)
-    (fun a k H f => abs_saltedKmacRealLoop_plant_sub_blind_le H f a k B q none)
-    (fun a H f => sum_hitKmacLoop_le H f a hB q none) fun a H => by
+    (fun a k H f => abs_saltedKmacRealLoop_plant_sub_rand_le H f a k (tagOf f) (fun _ => rfl) B q
+      none)
+    (fun a H f => sum_hitKmacLoop_le H (tagOf f) a hB q none) fun a H => by
       obtain ⟨hbound, hcomp⟩ := compileKmacLoop_spec H a B q none
-      simpa only [idealRun, show ∀ g, Pr[blindKmacLoop H a g B q none] =
+      simpa only [idealRun, tagOf, show ∀ g,
+          Pr[(saltedKmacRandLoop a g B q none).run fun x => pure (H x)] =
           Pr[(compileKmacLoop H a B q none).run fun m => pure (g m)] from
         fun g => congrArg (fun μ : PMF Bool => (μ true).toReal) (hcomp g)] using
         advantage_kmacBlind_le (compileKmacLoop H a B q none) hbound
@@ -360,20 +271,17 @@ public theorem airom_saltedKmacPRF_le_sqrt {S L q T : ℕ}
       linarith
   linarith
 
-/-- An empty `0`-bit-fixing oracle induces the uniform random oracle distribution. -/
-public theorem toPMF_empty_eq_uniformOracle {D R : Type}
+private theorem toPMF_empty_eq_uniformOracle {D R : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] (v : D → R) :
     (⟨∅, le_rfl, v⟩ : BitFixingOracle D R 0).toPMF = uniformOracle D R := by
-  let O₀ : BitFixingOracle D R 0 := ⟨∅, le_rfl, v⟩
   ext H
-  have h1 := O₀.toPMF_cylinder_toReal (J := Finset.univ) (by simp [O₀]) H
+  have h1 := (⟨∅, le_rfl, v⟩ : BitFixingOracle D R 0).toPMF_cylinder_toReal
+    (Finset.disjoint_empty_right Finset.univ) H
   have hset : {f : D → R | ∀ x ∈ Finset.univ, f x = H x} = {H} :=
     Set.ext fun f => by simp [funext_iff]
-  rw [hset, PMF.toOuterMeasure_apply_singleton, one_div] at h1
-  have hto : (O₀.toPMF H).toReal = ((uniformOracle D R) H).toReal := by
-    rw [h1, uniformOracle, PMF.uniformOfFintype_apply, Fintype.card_fun, Finset.card_univ,
-      ENNReal.toReal_inv, ENNReal.toReal_natCast, Nat.cast_pow]
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp hto
+  rw [hset, PMF.toOuterMeasure_apply_singleton] at h1
+  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
+  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
 
 /-- **Pure-ROM (`S = 0`) Salted Keyed-Sponge / KMAC PRF Bound.** Junk-free specialization with
 no presampling budget `P` or failure `slack`. -/

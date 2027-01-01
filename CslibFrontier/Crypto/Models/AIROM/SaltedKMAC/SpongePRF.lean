@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.LazyCompose
 import CslibFrontier.Crypto.Models.AIROM.SaltedKMAC.SpongeCollision
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 
@@ -38,24 +39,6 @@ open scoped NNReal ENNReal Probability
 section SpongePRF
 
 variable {Ch Block Tag : Type}
-
-private theorem sum_map_mul_toReal {α β : Type} [Fintype α] [Fintype β]
-    (μ : PMF α) (f : α → β) (g : β → ℝ) :
-    ∑ b : β, ((μ.map f) b).toReal * g b = ∑ a : α, (μ a).toReal * g (f a) := by
-  classical
-  have hstep (b : β) : ((μ.map f) b).toReal * g b =
-      ∑ a : α, (if b = f a then (μ a).toReal else 0) * g b := by
-    rw [PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum fun a _ => by by_cases h : b = f a <;> simp [h, PMF.apply_ne_top],
-      Finset.sum_mul]
-    exact Finset.sum_congr rfl fun a _ => by by_cases h : b = f a <;> simp [h]
-  simp_rw [hstep]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun a _ => by
-    rw [Finset.sum_eq_single (f a)]
-    · simp
-    · intro _ _ h; simp [h]
-    · intro h; exact absurd (Finset.mem_univ _) h
 
 private theorem sum_uniformOracle_kmacSplit
     [Fintype Ch] [Nonempty Ch] [DecidableEq Ch]
@@ -90,19 +73,18 @@ private theorem sum_uniformOracle_kmacSplit
           g (fun x => (f (.inl x)).1) (fun s => (f (.inr s)).2)
       = ∑ p, (((uniformOracle (KmacInput Ch Block) (Ch × Tag)).map
           (fun f => (fun x => (f (.inl x)).1, fun s => (f (.inr s)).2))) p).toReal *
-          g p.1 p.2 := (sum_map_mul_toReal (uniformOracle (KmacInput Ch Block) (Ch × Tag))
-            (fun f => (fun x => (f (.inl x)).1, fun s => (f (.inr s)).2))
-            (Function.uncurry g)).symm
+          Function.uncurry g p :=
+        (Probability.PMF.sum_map_mul (uniformOracle (KmacInput Ch Block) (Ch × Tag))
+          (fun f => (fun x => (f (.inl x)).1, fun s => (f (.inr s)).2))
+          (Function.uncurry g)).symm
     _ = ∑ p, (((uniformOracle (Unit ⊕ (Ch × Block)) Ch).bind fun fCh =>
-          (uniformOracle Ch Tag).map fun fTag => (fCh, fTag)) p).toReal * g p.1 p.2 := by rw [hmap]
+          (uniformOracle Ch Tag).map fun fTag => (fCh, fTag)) p).toReal *
+          Function.uncurry g p := by rw [hmap]
     _ = ∑ fCh, (uniformOracle (Unit ⊕ (Ch × Block)) Ch fCh).toReal *
           ∑ fTag, (uniformOracle Ch Tag fTag).toReal * g fCh fTag := by
-        simp_rw [Probability.PMF.bind_apply_toReal, Finset.sum_mul]
-        rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun fCh _ => ?_
-        simp_rw [mul_assoc, ← Finset.mul_sum]
-        exact congrArg (_ * ·) (sum_map_mul_toReal (uniformOracle Ch Tag)
-          (fun fTag => (fCh, fTag)) (Function.uncurry g))
+        rw [Probability.PMF.sum_bind_mul]
+        exact Finset.sum_congr rfl fun fCh _ => congrArg (_ * ·)
+          (Probability.PMF.sum_map_mul (uniformOracle Ch Tag) (fCh, ·) (Function.uncurry g))
 
 /-- **Blind Keyed-Sponge PRF Indistinguishability Bound.** Any `q`-query Boolean oracle program
 distinguishes the uniform keyed-sponge slice oracle `m ↦ fTag (absorbList fCh m.blocks)` from a
@@ -149,18 +131,10 @@ public theorem advantage_kmacBlind_le
           (uniformOracle (Unit ⊕ (Ch × Block)) Ch).bind fun fCh =>
             PMF.pure (decide (¬ ((z.2.map fun p => p.1.blocks).map (absorbList fCh)).Nodup)))
           true).toReal := by
-        have hswap := PMF.bind_comm (uniformOracle (Unit ⊕ (Ch × Block)) Ch)
-          (runWith lazyIdH P []) (fun fCh z =>
-            PMF.pure (decide (¬ (z.2.map fun p => absorbList fCh p.1.blocks).Nodup)))
-        rw [show ∑ fCh, (uniformOracle (Unit ⊕ (Ch × Block)) Ch fCh).toReal *
-              (((runWith lazyIdH P []).map fun z =>
-                decide (¬ (z.2.map fun p => absorbList fCh p.1.blocks).Nodup)) true).toReal =
-            (((uniformOracle (Unit ⊕ (Ch × Block)) Ch).bind fun fCh =>
-              (runWith lazyIdH P []).bind fun z =>
-                PMF.pure (decide (¬ (z.2.map fun p => absorbList fCh p.1.blocks).Nodup)))
-              true).toReal by rw [Probability.PMF.bind_apply_toReal]; rfl]
         simp_rw [List.map_map, Function.comp_def]
-        exact congrArg (fun μ => (μ true).toReal) hswap
+        rw [← PMF.bind_comm (uniformOracle (Unit ⊕ (Ch × Block)) Ch) (runWith lazyIdH P []),
+          Probability.PMF.bind_apply_toReal]
+        rfl
     _ ≤ (((q * L + 1).choose 2 : ℕ) : ℝ) / (Fintype.card Ch : ℝ) := by
         have htop : ((((q * L + 1).choose 2 : ℕ) : ℝ≥0∞) / (Fintype.card Ch : ℝ≥0∞)) ≠ ⊤ :=
           ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
