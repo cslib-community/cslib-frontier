@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
@@ -901,7 +902,8 @@ section UnsaltedTable
 /-- Embedding of self-maps `R -> R` into `BitString S` whenever `|R -> R| <= 2 ^ S`. -/
 public noncomputable def tableEmb {R : Type} [Fintype R] [DecidableEq R]
     {S : ℕ} (hS : Fintype.card (R → R) ≤ 2 ^ S) : (R → R) ↪ BitString S :=
-  bitStringEmbedding hS
+  open scoped Classical in
+  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
 
 /-- For distinct domain coordinates `p != q`, a uniform random function `g : D -> R` satisfies
 `g p = f (g q)` with probability `1 / |R|`. -/
@@ -945,8 +947,33 @@ public theorem prob_uniformOracle_exists_eq {D K R : Type}
     (e : K ↪ D) (t : R) :
     ∑ H : D → R, (uniformOracle D R H).toReal *
         (if ∃ k : K, H (e k) = t then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K :=
-  uniformOracle_prob_exists_eq e t
+      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K := by
+  let eFin : Fin (Fintype.card K) ↪ D :=
+    ⟨fun i => e ((Fintype.equivFin K).symm i), fun _ _ h =>
+      (Fintype.equivFin K).symm.injective (e.injective h)⟩
+  have hset : {H : D → R | ∃ k : K, H (e k) = t} =
+      (fun H i => H (eFin i)) ⁻¹' {v | ∃ i, v i ∈ ({t} : Set R)} := by
+    ext H
+    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff]
+    exact ⟨fun ⟨k, hk⟩ => ⟨Fintype.equivFin K k, by
+        change H (e ((Fintype.equivFin K).symm (Fintype.equivFin K k))) = t
+        simpa using hk⟩,
+      fun ⟨i, hi⟩ => ⟨(Fintype.equivFin K).symm i, hi⟩⟩
+  have hsum : ∑ H : D → R, (uniformOracle D R H).toReal *
+        (if ∃ k : K, H (e k) = t then (1 : ℝ) else 0) =
+      Pr[uniformOracle D R, {H | ∃ k : K, H (e k) = t}] := by
+    rw [Probability.PMF.toOuterMeasure_apply_toReal]
+    exact Finset.sum_congr rfl fun H _ => by by_cases h : ∃ k : K, H (e k) = t <;> simp [h]
+  have hprob := Probability.PMF.toOuterMeasure_iid_exists
+    (PMF.uniformOfFintype R) ({t} : Set R) (Fintype.card K)
+  rw [Probability.PMF.iid_uniformOfFintype,
+    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding eFin, PMF.toOuterMeasure_map_apply,
+    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
+  have hle : (Fintype.card R : ℝ≥0∞)⁻¹ ≤ 1 :=
+    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := R))
+  rw [hsum, one_div]
+  unfold uniformOracle
+  ennreal_to_real using hprob
 
 /-- Expected size of `{H (e k) | k : K}` under a uniform random oracle `H : D -> R`. -/
 public theorem expected_image_card_uniformOracle {D K R : Type}
@@ -955,8 +982,13 @@ public theorem expected_image_card_uniformOracle {D K R : Type}
     (e : K ↪ D) :
     ∑ H : D → R, (uniformOracle D R H).toReal *
         ((Finset.univ.image fun k : K => H (e k)).card : ℝ) =
-      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K) :=
-  uniformOracle_expected_image_card_eq e
+      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K) := by
+  have hind (H : D → R) :
+      ((Finset.univ.image fun k : K => H (e k)).card : ℝ) =
+        ∑ t : R, if ∃ k : K, H (e k) = t then (1 : ℝ) else 0 := by simp
+  simp_rw [hind, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  simp_rw [prob_uniformOracle_exists_eq e, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
 
 /-- Every distinct value in `Finset.univ.image key` contributes at least one matching preimage
 to the `Function.extend` lookup-table sum. -/
@@ -965,8 +997,24 @@ public theorem image_card_le_sum_extend {K α β : Type} [Fintype K] [DecidableE
     ((Finset.univ.image key).card : ℝ) ≤
       ∑ k : K,
         if val k (key k) = Function.extend key (fun k' => val k' (key k)) fallback (key k)
-        then (1 : ℝ) else 0 :=
-  card_image_le_sum_extend key val fallback
+        then (1 : ℝ) else 0 := by
+  classical
+  let img := Finset.univ.image key
+  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img) (g := key)
+    (fun k _ => Finset.mem_image_of_mem _ (Finset.mem_univ k)),
+    ← nsmul_one img.card, ← Finset.sum_const]
+  refine Finset.sum_le_sum fun c hc => ?_
+  obtain ⟨k0, _, hk0⟩ := Finset.mem_image.mp hc
+  have hex : ∃ k : K, key k = c := ⟨k0, hk0⟩
+  have hmem : Classical.choose hex ∈ Finset.univ.filter (fun k : K => key k = c) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
+  have hval : (if val (Classical.choose hex) (key (Classical.choose hex)) =
+      Function.extend key (fun k' => val k' (key (Classical.choose hex))) fallback
+        (key (Classical.choose hex)) then (1 : ℝ) else 0) = 1 := by
+    simp only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex, ↓reduceIte]
+  exact hval.symm.trans_le <| Finset.single_le_sum (f := fun k : K =>
+    if val k (key k) = Function.extend key (fun k' => val k' (key k)) fallback (key k)
+    then (1 : ℝ) else 0) (fun _ _ => by positivity) hmem
 
 end UnsaltedTable
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Bind
@@ -985,13 +986,13 @@ public noncomputable def unsaltedKdfTableAdversary {IKM Info Out : Type}
     (info0 info1 : Info) {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S) :
     AIROMAdversary (Unit × IKM × Info) Out S
       ((Unit → Unit) × Option (Option Out × Out)) ((Unit × Info × Option Out) ⊕ Bool) where
-  preprocess H := bitStringEmbedding hS (unsaltedKdfTable info0 info1 H)
+  preprocess H := tableEmb hS (unsaltedKdfTable info0 info1 H)
   online σ c :=
     match c.2 with
     | none => pure (Sum.inl ((), info0, none))
     | some (none, k0) => pure (Sum.inl ((), info1, some k0))
     | some (some k0, k1) =>
-      pure (Sum.inr (decide (k1 = bitStringDecode hS id σ k0)))
+      pure (Sum.inr (decide (k1 = Function.extend (tableEmb hS) id (fun _ => id) σ k0)))
 
 /-- `unsaltedKdfTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem unsaltedKdfTableAdversary_isQueryBounded {IKM Info Out : Type}
@@ -1008,7 +1009,7 @@ private theorem saltedKdfLoop_unsaltedTable_eval {IKM Info Out : Type}
     (der : Unit → Info → ProbOracleComp (fun _ : Unit × IKM × Info => Out) Out)
     (a : Unit → Unit) (H : Unit × IKM × Info → Out) (tbl : Out → Out) :
     ProbComp.eval ((saltedKdfLoop der a
-      ((unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS).online (bitStringEmbedding hS tbl))
+      ((unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS).online (tableEmb hS tbl))
       2 none).run fun x => pure (H x)) =
     (ProbComp.eval ((der () info0).run fun x => pure (H x))).bind fun k0 =>
       (ProbComp.eval ((der () info1).run fun x => pure (H x))).map fun k1 =>
@@ -1021,7 +1022,7 @@ private theorem saltedKdfLoop_unsaltedTable_eval {IKM Info Out : Type}
   simp only [run_bind, pure_bind, ProbComp.eval_bind]
   refine congrArg _ (funext fun k1 => ?_)
   unfold saltedKdfLoop
-  rw [bitStringDecode_embedding hS id tbl]
+  rw [(tableEmb hS).injective.extend_apply id (fun _ => id) tbl]
   rfl
 
 private theorem unsaltedKdfReal_win {IKM Info Out : Type}
@@ -1042,7 +1043,7 @@ private theorem unsaltedKdfReal_win {IKM Info Out : Type}
   refine congrArg _ ((Finset.sum_congr rfl fun ikm _ => ?_).trans
     (Fintype.sum_equiv (Equiv.funUnique Unit IKM) _ _ fun _ => rfl))
   rw [show (unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS).preprocess H =
-        bitStringEmbedding hS (unsaltedKdfTable info0 info1 H) from rfl,
+        tableEmb hS (unsaltedKdfTable info0 info1 H) from rfl,
     show Pr[_] = (ProbComp.eval _ true).toReal from rfl, saltedKdfLoop_unsaltedTable_eval]
   simp only [run_query, ProbComp.eval_pure, PMF.pure_bind, PMF.map_apply, PMF.pure_apply,
     show (default : Unit → Unit) () = () from rfl, Equiv.funUnique_apply]
@@ -1064,13 +1065,13 @@ private theorem unsaltedKdfReal_ge {IKM Info Out : Type}
       Fintype.card IKM) = (Fintype.card IKM : ℝ)⁻¹ * ∑ H : Unit × IKM × Info → Out,
       (uniformOracle (Unit × IKM × Info) Out H).toReal *
         ((Finset.univ.image fun ikm : IKM => H (e ikm)).card : ℝ) from by
-      rw [uniformOracle_expected_image_card_eq e]
+      rw [expected_image_card_uniformOracle e]
       ring,
     Finset.mul_sum]
   refine Finset.sum_le_sum fun H _ => ?_
   rw [mul_left_comm]
   exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-    (card_image_le_sum_extend (fun ikm : IKM => H ((), ikm, info0))
+    (image_card_le_sum_extend (fun ikm : IKM => H ((), ikm, info0))
       (fun ikm _ => H ((), ikm, info1)) id) (by positivity)) ENNReal.toReal_nonneg
 
 private theorem unsaltedKdfIdeal_eq {IKM Info Out : Type}
@@ -1101,7 +1102,7 @@ private theorem unsaltedKdfIdeal_eq {IKM Info Out : Type}
       unfold saltedKdfIdealExp
       simp only [run_bind, run_sample, ProbComp.eval_bind]
       refine (Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_).trans (PMF.bind_const _ _)
-      rw [show A.preprocess H = bitStringEmbedding hS (tbl H) from rfl]
+      rw [show A.preprocess H = tableEmb hS (tbl H) from rfl]
       dsimp only [A]
       simp_rw [saltedKdfLoop_unsaltedTable_eval info0 info1 hS _ a H (tbl H), run_pure,
         ProbComp.eval_pure, PMF.pure_bind]

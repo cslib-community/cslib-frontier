@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -144,7 +145,7 @@ private theorem unsaltedAE_avg_table_hit_ge {K N : Type} {n : ℕ}
       (2 ^ n : ℝ) * (1 - (1 - 1 / (2 ^ n : ℝ)) ^ Fintype.card K) := by
     let e : K ↪ SaltedAEDomain Unit K N n :=
       ⟨fun k => ((), k, .inl r), fun _ _ h => by simpa using h⟩
-    have h := uniformOracle_expected_image_card_eq (R := BitString n) e
+    have h := expected_image_card_uniformOracle (R := BitString n) e
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
       Nat.cast_ofNat] at h
     convert h
@@ -175,7 +176,7 @@ private theorem unsaltedAE_avg_table_hit_ge {K N : Type} {n : ℕ}
   exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
     mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun H _ =>
       mul_le_mul_of_nonneg_left
-        (card_image_le_sum_extend (fun k : K => H ((), k, .inl r))
+        (image_card_le_sum_extend (fun k : K => H ((), k, .inl r))
           (fun k c => H ((), k, .inr (r, c + (fun _ : Fin n => true))))
           (fun _ _ => false))
         ENNReal.toReal_nonneg) (by positivity))

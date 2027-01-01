@@ -16,10 +16,8 @@ public import CslibFrontier.Probability.MinEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Game.MultiplicativeConcrete
-import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToReal
@@ -116,97 +114,6 @@ open scoped NNReal ENNReal Probability
 @[expose] noncomputable def uniformOracle (D R : Type) [Fintype D] [DecidableEq D]
     [Fintype R] [Nonempty R] : PMF (D → R) :=
   PMF.uniformOfFintype (D → R)
-
-/-- Embed any finite type `α` with `|α| ≤ 2 ^ S` into `S`-bit strings `BitString S`. -/
-noncomputable def bitStringEmbedding {α : Type*} [Fintype α] {S : ℕ}
-    (hS : Fintype.card α ≤ 2 ^ S) : α ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [BitString] using hS))
-
-/-- Decode an `S`-bit advice string back into `α` via `Function.extend`, using `d : α` as
-fallback outside the range of `bitStringEmbedding hS`. -/
-noncomputable def bitStringDecode {α : Type*} [Fintype α] {S : ℕ}
-    (hS : Fintype.card α ≤ 2 ^ S) (d : α) (σ : BitString S) : α :=
-  Function.extend (bitStringEmbedding hS) id (fun _ => d) σ
-
-/-- Decoding an embedded value recovers it. -/
-@[simp] theorem bitStringDecode_embedding {α : Type*} [Fintype α] {S : ℕ}
-    (hS : Fintype.card α ≤ 2 ^ S) (d x : α) :
-    bitStringDecode hS d (bitStringEmbedding hS x) = x :=
-  (bitStringEmbedding hS).injective.extend_apply id (fun _ => d) x
-
-/-- Probability that a uniform random oracle `H ← uniformOracle D R` hits target `t : R` on
-at least one point of an embedded slice `e : ι ↪ D`: `1 - (1 - 1 / |R|) ^ |ι|`. -/
-theorem uniformOracle_prob_exists_eq {ι D R : Type} [Fintype ι]
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
-    (e : ι ↪ D) (t : R) :
-    ∑ H : D → R, (uniformOracle D R H).toReal *
-        (if ∃ i : ι, H (e i) = t then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι := by
-  classical
-  let emb : Fin (Fintype.card ι) ↪ D := (Fintype.equivFin ι).symm.toEmbedding.trans e
-  have hset : {H : D → R | ∃ i : ι, H (e i) = t} =
-      (fun H i => H (emb i)) ⁻¹' {v | ∃ i, v i ∈ ({t} : Set R)} := by
-    ext H
-    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff, emb,
-      Function.Embedding.trans_apply, Equiv.toEmbedding_apply]
-    exact (Fintype.equivFin ι).exists_congr_left (p := fun i => H (e i) = t)
-  have hsum : ∑ H : D → R, (uniformOracle D R H).toReal *
-        (if ∃ i : ι, H (e i) = t then (1 : ℝ) else 0) =
-      Pr[uniformOracle D R, {H | ∃ i : ι, H (e i) = t}] := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun H _ => by by_cases h : ∃ i : ι, H (e i) = t <;> simp [h]
-  have hprob := Probability.PMF.toOuterMeasure_iid_exists
-    (PMF.uniformOfFintype R) ({t} : Set R) (Fintype.card ι)
-  rw [Probability.PMF.iid_uniformOfFintype,
-    ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb, PMF.toOuterMeasure_map_apply,
-    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
-  have hle : (Fintype.card R : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := R))
-  rw [hsum, one_div]
-  unfold uniformOracle
-  ennreal_to_real using hprob
-
-/-- Expected image cardinality of an embedded slice `e : ι ↪ D` under a uniform random oracle
-`H ← uniformOracle D R`: `|R| * (1 - (1 - 1 / |R|) ^ |ι|)`. -/
-theorem uniformOracle_expected_image_card_eq {ι D R : Type} [Fintype ι]
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
-    (e : ι ↪ D) :
-    ∑ H : D → R, (uniformOracle D R H).toReal *
-        ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
-      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card ι) := by
-  classical
-  simp_rw [show ∀ H : D → R, ((Finset.univ.image fun i : ι => H (e i)).card : ℝ) =
-      ∑ t : R, if ∃ i : ι, H (e i) = t then (1 : ℝ) else 0 from fun _ => by simp,
-    Finset.mul_sum]
-  rw [Finset.sum_comm]
-  simp_rw [uniformOracle_prob_exists_eq e, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-
-/-- Every distinct value in `Finset.univ.image key` contributes at least one matching preimage
-to the `Function.extend` lookup-table sum. -/
-theorem card_image_le_sum_extend {ι α β : Type*} [Fintype ι] [DecidableEq α] [DecidableEq β]
-    (key : ι → α) (val : ι → α → β) (fallback : α → β) :
-    ((Finset.univ.image key).card : ℝ) ≤
-      ∑ i : ι,
-        if val i (key i) = Function.extend key (fun i' => val i' (key i)) fallback (key i)
-        then (1 : ℝ) else 0 := by
-  classical
-  let img := Finset.univ.image key
-  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img) (g := key)
-    (fun i _ => Finset.mem_image_of_mem _ (Finset.mem_univ i)),
-    ← nsmul_one img.card, ← Finset.sum_const]
-  refine Finset.sum_le_sum fun c hc => ?_
-  obtain ⟨i₀, _, hi₀⟩ := Finset.mem_image.mp hc
-  have hex : ∃ i : ι, key i = c := ⟨i₀, hi₀⟩
-  have hmem : Classical.choose hex ∈ Finset.univ.filter (fun i : ι => key i = c) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-  have hval : (if val (Classical.choose hex) (key (Classical.choose hex)) =
-      Function.extend key (fun i' => val i' (key (Classical.choose hex))) fallback
-        (key (Classical.choose hex)) then (1 : ℝ) else 0) = 1 := by
-    simp only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex, ↓reduceIte]
-  exact hval.symm.trans_le <| Finset.single_le_sum (f := fun i : ι =>
-    if val i (key i) = Function.extend key (fun i' => val i' (key i)) fallback (key i)
-    then (1 : ℝ) else 0) (fun _ _ => by positivity) hmem
 
 /-- An `(S, T)`-AI-ROM adversary against oracles `D → R`: an arbitrary offline preprocessing
 function producing `S` advice bits in `Cslib.BitString S`, paired with an online randomized oracle

@@ -413,28 +413,29 @@ public theorem negligible_airom_saltedMac
 
 /-! ### Unsalted Fixed-Advice Zero-RO-Query Separation Witness -/
 
-private noncomputable def unsaltedMacTable {K M R : Type}
+private noncomputable def unsaltedMacTable {K M R : Type} [Nonempty R]
     (m0 m1 : M) (H : Unit × K × M → R) : R → R :=
   open scoped Classical in
-  Function.extend (fun k : K => H ((), k, m0)) (fun k => H ((), k, m1)) id
+  Function.extend (fun k : K => H ((), k, m0)) (fun k => H ((), k, m1))
+    fun _ => Classical.choice ‹Nonempty R›
 
 /-- Zero-RO-query, one-signing-query preprocessing adversary against the unsalted MAC
 `H((), k, m)`: when `|R -> R| <= 2 ^ S`, `preprocess H` records a table mapping each tag `t` in the
 image of `k |-> H((), k, m0)` to `H((), k, m1)` for a chosen preimage `k`. Online, the adversary
 requests a signature on `m0` and outputs `(m1, table t0)` with zero random-oracle queries. -/
 public noncomputable def unsaltedMacTableAdversary {K M R : Type}
-    [Fintype R] [DecidableEq R]
+    [Fintype R] [Nonempty R] [DecidableEq R]
     (m0 m1 : M) {S : ℕ} (hS : Fintype.card (R → R) ≤ 2 ^ S) :
     AIROMAdversary (Unit × K × M) R S (Unit × Option (Unit × R)) ((M × Unit) ⊕ (M × R)) where
-  preprocess H := bitStringEmbedding hS (unsaltedMacTable m0 m1 H)
+  preprocess H := tableEmb hS (unsaltedMacTable m0 m1 H)
   online σ c :=
     match c.2 with
     | none => pure (Sum.inl (m0, ()))
-    | some (_, t0) => pure (Sum.inr (m1, bitStringDecode hS id σ t0))
+    | some (_, t0) => pure (Sum.inr (m1, Function.invFun (tableEmb hS) σ t0))
 
 /-- `unsaltedMacTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem unsaltedMacTableAdversary_isQueryBounded {K M R : Type}
-    [Fintype R] [DecidableEq R]
+    [Fintype R] [Nonempty R] [DecidableEq R]
     (m0 m1 : M) {S : ℕ} (hS : Fintype.card (R → R) ≤ 2 ^ S) :
     (unsaltedMacTableAdversary (K := K) m0 m1 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
@@ -467,7 +468,7 @@ public theorem succProbability_unsaltedMacTableAdversary_ge {K M R : Type}
       dsimp only
       simp only [run_bind]
       unfold saltedMacLoop
-      rw [bitStringDecode_embedding hS id (unsaltedMacTable m0 m1 H)]
+      rw [Function.leftInverse_invFun (tableEmb hS).injective (unsaltedMacTable m0 m1 H)]
       by_cases h : H ((), k, m1) = unsaltedMacTable m0 m1 H (H ((), k, m0)) <;> simp [h, hne.symm]
     unfold saltedMacExp
     simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
@@ -477,19 +478,24 @@ public theorem succProbability_unsaltedMacTableAdversary_ge {K M R : Type}
   let e : K ↪ Unit × K × M := ⟨fun k => ((), k, m0), fun _ _ h => by simpa using h⟩
   rw [Game.coe_succProbability, saltedMacGame, airomGame, Probability.PMF.bind_apply_toReal]
   simp_rw [hwin_eq]
+  have hexp : ∑ H : Unit × K × M → R, (uniformOracle (Unit × K × M) R H).toReal *
+      ((Finset.univ.image fun k : K => H ((), k, m0)).card : ℝ) =
+      (Fintype.card R : ℝ) * (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K) := by
+    convert expected_image_card_uniformOracle e
   have hlhs : ((Fintype.card R : ℝ) / (Fintype.card K : ℝ)) *
       (1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card K) =
       (Fintype.card K : ℝ)⁻¹ * ∑ H : Unit × K × M → R,
         (uniformOracle (Unit × K × M) R H).toReal *
-          ((Finset.univ.image fun k : K => H (e k)).card : ℝ) := by
-    rw [uniformOracle_expected_image_card_eq e]
+          ((Finset.univ.image fun k : K => H ((), k, m0)).card : ℝ) := by
+    rw [hexp]
     ring
   rw [hlhs, Finset.mul_sum]
   refine Finset.sum_le_sum fun H _ => ?_
   rw [mul_left_comm]
   exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-    (card_image_le_sum_extend (fun k : K => H ((), k, m0)) (fun k _ => H ((), k, m1)) id)
-    (by positivity)) ENNReal.toReal_nonneg
+    (image_card_le_sum_extend (fun k : K => H ((), k, m0)) (fun k _ => H ((), k, m1))
+      (fun _ => Classical.choice ‹Nonempty R›)) (by positivity))
+    ENNReal.toReal_nonneg
 
 /-- **Salted vs. Unsalted Separation Witness.** On `K = R = BitString 3`, `M = Bool`, `S = 24`,
 `q = 1`, and `T = 0` online random-oracle queries: the unsalted (`Salt = Unit`) MAC is broken with
