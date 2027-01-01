@@ -13,11 +13,8 @@ public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Redu
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.ModelWitness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.CopyReadback
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Foundations.Data.List.IdxOf
-import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence.PolyTime
 import CslibFrontier.Tactic.PolyTime
@@ -144,7 +141,7 @@ private theorem eval_split_of_evalOne_raw {φ : CNF ℕ}
     {τ : CNF.PositiveExactOneCompile.Variable ℕ → Bool}
     (hτ : (compiledRaw φ).evalOne τ = true) :
     φ.toThreeOccurrence.eval (fun o => τ (.inl (.inl (ThreeSATThree.numberCopy o)))) = true := by
-  have h := CNF.PositiveExactOneCompile.eval_source_of_rawFormula (width_toThreeSATThree φ) hτ
+  have h := CNF.PositiveExactOneCompile.eval_source_of_rawFormula hτ
   rwa [toThreeSATThree_eq_relabel hw, CNF.eval_relabel] at h
 
 private theorem eval_restrictRaw {φ : CNF ℕ} (hw : (φ.all fun c => decide (c.length ≤ 3)) = true)

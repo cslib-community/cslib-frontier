@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactOne
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Compile
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.PolyTime
@@ -282,6 +281,13 @@ private theorem computableInPolyTime_positiveExtend {A : Type}
     ((((φ a)[u.1.1]?).bind fun c => c[u.1.2]?).map fun l => !σ a l.1).getD false
     else u.2 == 3) (eb := encProd (encProd encUnary encUnary) encUnary)
     hσ ?_
+  have hread : ComputableInPolyTime (fun p : A × ((ℕ × ℕ) × ℕ) =>
+      ((((φ p.1)[p.2.1.1]?).bind fun c => c[p.2.1.2]?).map fun l => !σ p.1 l.1).getD false)
+      (encProd input (encProd (encProd encUnary encUnary) encUnary)) encBool := by
+    refine ComputableInPolyTime.optionGetDWithInput ?_ (.const false)
+    refine ComputableInPolyTime.optionMapWithInput (encB := encProd enc encBool) ?_ (by fun_prop)
+    exact ComputableInPolyTime.optionBindWithInput (encB := encClause enc)
+      (.getElem? (hφ.comp (.fst _ _)) (by fun_prop)) (.getElem? (.snd _ _) (by fun_prop))
   fun_prop
 
 /-- Computing an extended variable's bit is native polynomial-time when the source formula

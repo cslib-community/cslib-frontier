@@ -59,7 +59,7 @@ example : ThreeSAT.modelWitness [] (PlanarThreeSATThree.ofPlanarWitness ([], [])
       exact ⟨rfl, rfl, rfl⟩
     · simp [hFormula, CNF.vars]
   exact PlanarThreeSATThree.modelWitness_ofPlanarWitness
-    (PlanarThreeSATThree.modelWitness_iff.mp hWord).1
+    (PlanarThreeSATThree.modelWitness_iff.mp hWord).1.2.2
 
 -- The model-word readback fixture has a genuine crossing after occurrence splitting.
 set_option linter.hashCommand false in
@@ -133,16 +133,38 @@ end CslibFrontierTests.PlanarThreeSATThree
 namespace CslibFrontierTests.PlanarPositiveOneInThreeSAT
 
 open Cslib.Logic.PL Cslib.Complexity
-open PlanarPositiveOneInExactThreeSATThree (ofPlanarPositiveWitness toPlanarPositiveWitness)
+open PlanarPositiveOneInExactThreeSATThree (ofPlanarPositiveWitness
+  ofPlanarPositiveWitness_toPlanarPositiveWitness modelWitness_toPlanarPositiveWitness
+  toPlanarPositiveWitness)
 
 private def mixedSource : CNF ℕ :=
   [[(0, true), (1, false)], [(0, false), (2, true)]]
 
 example : ofPlanarPositiveWitness ([], toPlanarPositiveWitness ([], [])) = [] :=
-  PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness
-    ⟨rfl, rfl, rfl⟩
+  ofPlanarPositiveWitness_toPlanarPositiveWitness rfl rfl
+
+open PlanarPositiveOneInExactThreeSATThree in
+/-- Extra bits do not prevent transport when the decoded assignments satisfy the formulas. -/
+example :
+    let target := toPlanarPositiveOneInExactThreeSATThree []
+    modelWitness target (toPlanarPositiveWitness ([], [true])) ∧
+    ThreeSAT.modelWitness [] (ofPlanarPositiveWitness ([], [true])) :=
+  ⟨modelWitness_toPlanarPositiveWitness rfl rfl,
+    modelWitness_ofPlanarPositiveWitness (by decide +kernel)⟩
 
 private def signedRepeated : CNF ℕ := [[(2 ^ 100, false), (7, true), (2 ^ 100, false)]]
+
+open Turing.MultiTapeTM PlanarPositiveOneInExactThreeSATThree in
+/-- The timed composition preserves correctly sized words even when they fail the source clause. -/
+example :
+    let roundTrip (x : CNF ℕ × List Bool) :=
+      ofPlanarPositiveWitness (x.1, toPlanarPositiveWitness x)
+    ComputableInPolyTime roundTrip (encProd encCNF encBits) encBits ∧
+    signedRepeated.eval (SAT.readAssignment signedRepeated.distinctVars [true, false]) = false ∧
+    roundTrip (signedRepeated, [true, false]) = [true, false] :=
+  ⟨computableInPolyTime_ofPlanarPositiveWitness.comp
+    ((ComputableInPolyTime.fst encCNF encBits).prod computableInPolyTime_toPlanarPositiveWitness),
+    by decide, ofPlanarPositiveWitness_toPlanarPositiveWitness (by decide) (by decide)⟩
 
 example :
     let target := toPlanarPositiveOneInExactThreeSATThree signedRepeated
@@ -160,13 +182,12 @@ example :
     unfold ThreeSAT.modelWitness
     decide +kernel
   have hw₀ : PlanarPositiveOneInExactThreeSATThree.modelWitness target w₀ :=
-    PlanarPositiveOneInExactThreeSATThree.modelWitness_toPlanarPositiveWitness h₀
+    modelWitness_toPlanarPositiveWitness h₀.1 h₀.2.2
   have hr₀ : ofPlanarPositiveWitness (signedRepeated, w₀) = [false, true] :=
-    PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness h₀
+    ofPlanarPositiveWitness_toPlanarPositiveWitness h₀.1 h₀.2.1
   have hr₁ : ofPlanarPositiveWitness (signedRepeated, w₁) = [true, true] :=
-    PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness h₁
-  refine ⟨hw₀, PlanarPositiveOneInExactThreeSATThree.modelWitness_toPlanarPositiveWitness h₁,
-    hr₀, ?_, fun hb => ?_⟩
+    ofPlanarPositiveWitness_toPlanarPositiveWitness h₁.1 h₁.2.1
+  refine ⟨hw₀, modelWitness_toPlanarPositiveWitness h₁.1 h₁.2.2, hr₀, ?_, fun hb => ?_⟩
   · intro he
     have hr := congrArg (fun w => ofPlanarPositiveWitness (signedRepeated, w)) he
     cases hr₀.symm.trans (hr.trans hr₁)
@@ -175,11 +196,13 @@ example :
     rw [List.length_cons] at h
     exact Nat.succ_ne_self w₀.length h
 
-example : ¬∃ w, PlanarPositiveOneInExactThreeSATThree.modelWitness
+open PlanarPositiveOneInExactThreeSATThree in
+example : ¬∃ w, modelWitness
     (toPlanarPositiveOneInExactThreeSATThree [[]]) w := by
-  rw [← mem_searchDomain, PlanarPositiveOneInExactThreeSATThree.searchDomain_modelWitness,
-    mem_PlanarPositiveOneInExactThreeSATThree_toPlanar_iff]
-  simp [ThreeSAT, CNF.Satisfiable]
+  rintro ⟨w, hw⟩
+  have h := (modelWitness_ofPlanarPositiveWitness (modelWitness_iff.mp hw).1.2.2).2.2
+  exact Bool.noConfusion
+    (show false = true by simpa only [CNF.eval_cons, Clause.eval_nil, Bool.false_and] using h)
 
 /-- Both source polarities are compiled away, while all four models are retained. -/
 example : (toPlanarPositiveOneInExactThreeSATThree mixedSource).oneModelCount = 4 := by

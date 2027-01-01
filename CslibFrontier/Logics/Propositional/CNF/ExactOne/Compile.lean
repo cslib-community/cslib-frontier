@@ -71,10 +71,10 @@ theorem evalOne_rawFormula_extendAssignment (φ : CNF V) (σ : V → Bool)
   (PositiveExactOne.evalOne_formula_extend _ _).trans (FromSAT.evalOne_formula_assignment _ _ hw)
 
 /-- Reading the inherited variables of a satisfying raw assignment satisfies the original CNF. -/
-theorem eval_source_of_rawFormula {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ 3)
-    {τ : Variable V → Bool} (hτ : (rawFormula φ).evalOne τ = true) :
+theorem eval_source_of_rawFormula {φ : CNF V} {τ : Variable V → Bool}
+    (hτ : (rawFormula φ).evalOne τ = true) :
     φ.eval (fun v => τ (.inl (.inl v))) = true :=
-  FromSAT.formula_sound φ hw _ (PositiveExactOne.evalOne_of_formula _ τ hτ)
+  FromSAT.formula_sound φ _ (PositiveExactOne.evalOne_of_formula _ τ hτ)
 
 /-- Every occurring source variable has an inherited label in the raw positive formula. -/
 theorem sourceVariable_mem_rawFormula {φ : CNF V} (hw : ∀ c ∈ φ, c.length ≤ 3)

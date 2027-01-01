@@ -11,11 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneInThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.WitnessBijection
 import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.WitnessReadback
-import CslibFrontier.Computability.Complexity.Problems.SAT.DistinctVerifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Foundations.Data.List.IdxOf
-import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 
 /-!
 # Model-word transport to planar positive exact-one SAT
@@ -30,9 +28,10 @@ names but not bit positions.
 
 * `PlanarPositiveOneInExactThreeSATThree.modelWitness_toPlanarPositiveWitness` and
   `PlanarPositiveOneInExactThreeSATThree.modelWitness_ofPlanarPositiveWitness`:
-  the two maps transport valid canonical words for the existing compiler.
+  the two maps return canonical model words when the decoded assignment satisfies its formula.
 * `PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness`:
-  transporting and reading back recovers the source word exactly.
+  transporting and reading back recovers a correctly sized source word exactly, even if it is
+  not a model.
 
 ## References
 
@@ -60,18 +59,6 @@ theorem modelWitness_iff {φ : CNF ℕ} {w : List Bool} :
       ∃ d, Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph φ) d :=
   Iff.rfl
 
-/-- The formulas with a canonical positive planar model word form the existing planar language. -/
-theorem searchDomain_modelWitness :
-    searchDomain modelWitness = PlanarPositiveOneInExactThreeSATThree := by
-  ext φ
-  have h : (∃ w, PositiveOneInExactThreeSATThree.modelWitness φ w) ↔
-      φ ∈ PositiveOneInExactThreeSATThree := by
-    rw [← PositiveOneInExactThreeSATThree.searchDomain_modelWitness, mem_searchDomain]
-  rw [mem_searchDomain]
-  exact ⟨fun ⟨w, hw, hd⟩ => ⟨h.mp ⟨w, hw⟩, hd⟩, fun ⟨hw, hd⟩ =>
-    let ⟨w, hw⟩ := h.mpr hw
-    ⟨w, hw, hd⟩⟩
-
 open CNF.PositiveExactOneCompile
   (encVariable evalOne_rawFormula_extendAssignment
     eval_source_of_rawFormula extendAssignment rawFormula sourceVariable_mem_rawFormula)
@@ -93,15 +80,17 @@ def ofPlanarPositiveWitness (x : CNF ℕ × List Bool) : List Bool :=
 private theorem width_planar (φ : CNF ℕ) : ∀ c ∈ toPlanarThreeSAT φ, c.length ≤ 3 :=
   width_toPlanarThreeSATThree (toThreeSATThree φ)
 
-/-- Every valid source word extends to a valid word for the actual positive planar output. -/
+/-- A word that satisfies a width-at-most-three source extends to a canonical positive planar
+model word, without a source word-length hypothesis. -/
 theorem modelWitness_toPlanarPositiveWitness {φ : CNF ℕ} {w : List Bool}
-    (h : ThreeSAT.modelWitness φ w) :
+    (hw : (φ.all fun c => decide (c.length ≤ 3)) = true)
+    (h : φ.eval (readAssignment φ.distinctVars w) = true) :
     modelWitness (toPlanarPositiveOneInExactThreeSATThree φ) (toPlanarPositiveWitness (φ, w)) := by
   let ψ := toPlanarThreeSAT φ
   let u := PlanarThreeSATThree.toPlanarWitness (φ, w)
   let τ := extendAssignment ψ (readAssignment ψ.distinctVars u)
   have hψ := ((PlanarThreeSATThree.modelWitness_iff.mp
-    (PlanarThreeSATThree.modelWitness_toPlanarWitness h)).1).2.2
+    (PlanarThreeSATThree.modelWitness_toPlanarWitness hw h)).1).2.2
   refine ⟨⟨(PositiveOneInExactThreeSATThree.syntaxCheck_iff _).mpr
     ⟨exactClauses_toPlanarPositiveOneInExactThreeSATThree φ,
       positive_toPlanarPositiveOneInExactThreeSATThree φ,
@@ -114,21 +103,19 @@ theorem modelWitness_toPlanarPositiveWitness {φ : CNF ℕ} {w : List Bool}
         readAssignment_map τ (CNF.mem_distinctVars.mpr hv)).trans
           ((evalOne_rawFormula_extendAssignment ψ _ (width_planar φ)).trans hψ))
 
-/-- Every canonical exact-one word of the compiled formula reads back to a valid source word.
-Neither a width assumption on the original input nor a supplied drawing is needed. -/
+/-- A word whose assignment passes the compiled exact-one clauses reads back to a canonical
+source model word, without a length or drawing premise. -/
 theorem modelWitness_ofPlanarPositiveWitness {φ : CNF ℕ} {w : List Bool}
-    (h : PositiveOneInExactThreeSATThree.modelWitness
-      (toPlanarPositiveOneInExactThreeSATThree φ) w) :
+    (h : (toPlanarPositiveOneInExactThreeSATThree φ).evalOne
+      (readAssignment (toPlanarPositiveOneInExactThreeSATThree φ).distinctVars w) = true) :
     ThreeSAT.modelWitness φ (ofPlanarPositiveWitness (φ, w)) := by
   let ψ := toPlanarThreeSAT φ
   let τ := readAssignment (rawFormula ψ).distinctVars w
   have hτ : (rawFormula ψ).evalOne τ = true :=
-    (CNF.evalOne_compact_readWord (rawFormula ψ) w).symm.trans h.2.2
+    (CNF.evalOne_compact_readWord (rawFormula ψ) w).symm.trans h
   apply PlanarThreeSATThree.modelWitness_ofPlanarWitness
-  refine ⟨?_, by simp only [readPositiveWord, List.length_map], ?_⟩
-  · simpa only [List.all_eq_true, decide_eq_true_eq] using width_planar φ
-  · exact (CNF.eval_congr fun _ hv => readAssignment_map (fun v => τ (.inl (.inl v)))
-      (CNF.mem_distinctVars.mpr hv)).trans (eval_source_of_rawFormula (width_planar φ) hτ)
+  exact (CNF.eval_congr fun _ hv => readAssignment_map (fun v => τ (.inl (.inl v)))
+    (CNF.mem_distinctVars.mpr hv)).trans (eval_source_of_rawFormula hτ)
 
 private theorem readPositiveWord_positiveWord {ψ : CNF ℕ} {w : List Bool}
     (hw : ∀ c ∈ ψ, c.length ≤ 3) (hlen : w.length = ψ.distinctVars.length) :
@@ -141,15 +128,14 @@ private theorem readPositiveWord_positiveWord {ψ : CNF ℕ} {w : List Bool}
         (CNF.mem_distinctVars.mpr (sourceVariable_mem_rawFormula hw (CNF.mem_distinctVars.mp hv)))
     _ = w := Cslib.ForMathlib.List.map_getD_idxOf ψ.nodup_distinctVars hlen false
 
-/-- Readback after the two forward stages recovers every bit of a valid source word in order. -/
+/-- Readback recovers every bit of a correctly sized source word, even if it is not a model. -/
 theorem ofPlanarPositiveWitness_toPlanarPositiveWitness {φ : CNF ℕ} {w : List Bool}
-    (h : ThreeSAT.modelWitness φ w) :
+    (hw : (φ.all fun c => decide (c.length ≤ 3)) = true) (hlen : w.length = φ.distinctVars.length) :
     ofPlanarPositiveWitness (φ, toPlanarPositiveWitness (φ, w)) = w := by
-  have hlen := (PlanarThreeSATThree.modelWitness_iff.mp
-    (PlanarThreeSATThree.modelWitness_toPlanarWitness h)).1.2.1
   unfold ofPlanarPositiveWitness toPlanarPositiveWitness
-  rw [readPositiveWord_positiveWord (width_planar φ) hlen]
-  exact PlanarThreeSATThree.ofPlanarWitness_toPlanarWitness h
+  rw [readPositiveWord_positiveWord (width_planar φ)
+    (PlanarThreeSATThree.length_toPlanarWitness φ w)]
+  exact PlanarThreeSATThree.ofPlanarWitness_toPlanarWitness hw hlen
 
 private theorem computableInPolyTime_positiveWord :
     ComputableInPolyTime positiveWord (encProd encCNF encBits) encBits := by
