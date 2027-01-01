@@ -24,6 +24,11 @@ register_result "thue-morse-overlap-free" where
   ]
   theorems := [Cslib.Combinatorics.Words.thueMorse_overlapFree_and_cubeFree]
   corollaries := [Cslib.Combinatorics.Words.thueMorse_recurrence]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-25561 at #25561 head \
+    b2b9cf5361 against ChoffrutKarhumaki1997 (first edition, Vol. 1, Ch. 6; scan SHA-256 \
+    10c9ada5…a83bab) from rendered page images: PASS (#25561, issuecomment-8279511571; printed pp. \
+    409, 413). The entry and the cited Lean files are byte-identical on main 9d8e1ba93a."
   scope := "thueMorse n is the parity of the binary digit sum of n (false = a). The corollary \
     thueMorse_recurrence gives t(0) = a, t(2n) = t(n), t(2n + 1) = ¬t(n), so thueMorse is the \
     fixed point w_T of T : a ↦ ab, b ↦ ba (p. 409). The theorem says that no factor of thueMorse \
@@ -43,6 +48,11 @@ register_result "fibonacci-word-complexity" where
     Cslib.Combinatorics.Words.fibFactors_mem_and_card,
     Cslib.Combinatorics.Words.fibFinite_and_fibWord_spec
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-25561 at #25561 head \
+    b2b9cf5361 against ChoffrutKarhumaki1997 (first edition, Vol. 1, Ch. 6; scan SHA-256 \
+    10c9ada5…a83bab) from rendered page images: PASS (#25561, issuecomment-8279511571; printed pp. \
+    409, 424–425). The entry and the cited Lean files are byte-identical on main 9d8e1ba93a."
   scope := "fibWord is w_F, the fixed point of F : a ↦ ab, b ↦ a with a = false (fibFinite 1 = a \
     by definition): by fibFinite_and_fibWord_spec, fibFinite (k + 1) = F(fibFinite k) and every \
     fibFinite k with k ≥ 1 is a prefix of fibWord. fibFactors_mem_and_card says that fibFactors n \
