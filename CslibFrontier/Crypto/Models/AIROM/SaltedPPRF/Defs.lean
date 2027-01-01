@@ -78,6 +78,58 @@ root key `k : K` under salt `a : Salt` and oracle `H : Salt x K x Bool -> K`. -/
   | _ + 1, H, a, k, xstar =>
       Fin.cons (H (a, k, !xstar 0)) (puncturePPRF H a (H (a, k, xstar 0)) (Fin.tail xstar))
 
+/-- Tail-recursive lookup of the sibling co-path node `rem` steps below depth `i` along `xstar`,
+making `rem + 1` oracle calls without allocating a `Vector` table. -/
+private def puncturePPRFAtLoop {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (xstar : Fin d → Bool) :
+    (rem i : ℕ) → i + rem < d → K → K
+  | 0, i, hi, cur => H (a, cur, !xstar ⟨i, by omega⟩)
+  | rem + 1, i, hi, cur =>
+      puncturePPRFAtLoop H a xstar rem (i + 1) (by omega) (H (a, cur, xstar ⟨i, by omega⟩))
+
+private theorem puncturePPRFAtLoop_eq {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (xstar : Fin d → Bool) :
+    ∀ (m i : ℕ) (hi : i + m = d) (rem : ℕ) (hrem : rem < m) (cur : K),
+      puncturePPRFAtLoop H a xstar rem i (by omega) cur =
+        puncturePPRF H a cur (fun r : Fin m => xstar ⟨i + r.val, by omega⟩) ⟨rem, hrem⟩
+  | 0, _, _, _, hrem, _ => absurd hrem (Nat.not_lt_zero _)
+  | m + 1, i, hi, 0, _, cur => by
+      simp only [puncturePPRFAtLoop, puncturePPRF,
+        show (⟨0, _⟩ : Fin (m + 1)) = 0 from rfl, Fin.cons_zero, Fin.val_zero, Nat.add_zero]
+  | m + 1, i, hi, rem + 1, hrem, cur => by
+      simp only [puncturePPRFAtLoop]
+      rw [puncturePPRFAtLoop_eq H a xstar m (i + 1) (by omega) rem (by omega)]
+      simp only [puncturePPRF,
+        show (⟨rem + 1, hrem⟩ : Fin (m + 1)) = (⟨rem, by omega⟩ : Fin m).succ from rfl,
+        Fin.cons_succ, Fin.val_zero, Nat.add_zero]
+      congr 2
+      funext r
+      exact congrArg xstar (Fin.ext (by simp only [Fin.val_succ]; omega))
+
+/-- Per-coordinate compiler implementation of `puncturePPRF`, walking only `j.val` steps along
+`xstar` (`j.val + 1` calls to `H`) without allocating a `Vector` table. Call `punctureKey` when
+reading multiple co-path coordinates so the full co-path is materialized once. -/
+public def puncturePPRFImpl {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) (j : Fin d) : K :=
+  puncturePPRFAtLoop H a xstar j.val 0 (by omega) k
+
+/-- Compiled code replaces `puncturePPRF` with `puncturePPRFImpl`, avoiding exponential closure
+nesting across recursion levels and `Fin.cons` co-path lookups via a tail-recursive `j.val`-step
+walk without allocating a `Vector` table. -/
+@[csimp] public theorem puncturePPRF_eq_puncturePPRFImpl :
+    @puncturePPRF = @puncturePPRFImpl := by
+  funext Salt K d H a k xstar j
+  dsimp only [puncturePPRFImpl]
+  rw [puncturePPRFAtLoop_eq H a xstar d 0 (Nat.zero_add d) j.val j.isLt k]
+  rw [show (fun r : Fin d => xstar ⟨0 + r.val, by omega⟩) = xstar from
+        funext fun r => congrArg xstar (Fin.ext (Nat.zero_add r.val))]
+
+/-- Construct the full punctured key `(xstar, puncturePPRF H a k xstar)`. -/
+@[expose] public def punctureKey {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) :
+    PuncturedPPRFKey K d :=
+  ⟨xstar, puncturePPRF H a k xstar⟩
+
 /-- Tail-recursive co-path builder materializing each level's sibling node into a `Vector`. -/
 private def puncturePPRFLoop {Salt K : Type} {d : ℕ}
     (H : Salt × K × Bool → K) (a : Salt) (xstar : Vector Bool d) :
@@ -124,31 +176,30 @@ private theorem puncturePPRFLoop_get {Salt K : Type} {d : ℕ}
           simp only [Fin.val_succ]
           omega
 
-/-- Materialized compiler implementation of `puncturePPRF`, computing each level's node key and
-co-path sibling once into a `Vector` table instead of nested `Fin.cons` closures. -/
-public def puncturePPRFImpl {Salt K : Type} {d : ℕ}
-    (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) : Fin d → K :=
+/-- Materialized compiler implementation of `punctureKey`, computing `xstar` and each level's node
+key and co-path sibling once into `Vector` tables while returning the `PuncturedPPRFKey` structure
+so LCNF cannot eta-expand across the `let` bindings. -/
+public def punctureKeyImpl {Salt K : Type} {d : ℕ}
+    (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) :
+    PuncturedPPRFKey K d :=
   let xstarVec := Vector.ofFn xstar
   let copathVec := puncturePPRFLoop H a xstarVec d 0 (Nat.zero_add d) k
     ⟨Array.emptyWithCapacity d, rfl⟩
-  fun j => copathVec[j.val]
+  ⟨fun i => xstarVec[i.val], fun j => copathVec[j.val]⟩
 
-/-- Compiled code replaces `puncturePPRF` with `puncturePPRFImpl`, avoiding exponential closure
-nesting across recursion levels and `Fin.cons` co-path lookups. -/
-@[csimp] public theorem puncturePPRF_eq_puncturePPRFImpl :
-    @puncturePPRF = @puncturePPRFImpl := by
-  funext Salt K d H a k xstar j
-  dsimp only [puncturePPRFImpl]
-  rw [puncturePPRFLoop_get]
-  simp only [Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero]
-  rw [show (fun r : Fin d => (Vector.ofFn xstar)[0 + r.val]'(by omega)) = xstar from
-        funext fun r => by simp only [Nat.zero_add, Vector.getElem_ofFn]]
-
-/-- Construct the full punctured key `(xstar, puncturePPRF H a k xstar)`. -/
-@[expose] public def punctureKey {Salt K : Type} {d : ℕ}
-    (H : Salt × K × Bool → K) (a : Salt) (k : K) (xstar : Fin d → Bool) :
-    PuncturedPPRFKey K d :=
-  ⟨xstar, puncturePPRF H a k xstar⟩
+/-- Compiled code replaces `punctureKey` with `punctureKeyImpl`, materializing `point` and
+`copath` once in `2 * d` oracle calls and returning the `PuncturedPPRFKey` structure directly. -/
+@[csimp] public theorem punctureKey_eq_punctureKeyImpl :
+    @punctureKey = @punctureKeyImpl := by
+  funext Salt K d H a k xstar
+  dsimp only [punctureKey, punctureKeyImpl]
+  congr 1
+  · exact funext fun i => (Vector.getElem_ofFn i.isLt).symm
+  · funext j
+    rw [puncturePPRFLoop_get]
+    simp only [Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero]
+    rw [show (fun r : Fin d => (Vector.ofFn xstar)[0 + r.val]'(by omega)) = xstar from
+          funext fun r => by simp only [Nat.zero_add, Vector.getElem_ofFn]]
 
 /-- Evaluate a punctured GGM key `pk` on input `x`, returning `none` when `x = pk.point`. -/
 @[expose] public def evalPunctured {Salt K : Type} :
