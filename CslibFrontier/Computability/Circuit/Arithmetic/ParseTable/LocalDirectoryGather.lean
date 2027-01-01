@@ -299,7 +299,7 @@ theorem stepInit_inputs_fit {w T : ℕ} {x y : Data 48} (run : ExecWithin w step
   cases hLoad
   obtain ⟨_, hB, -⟩ := step run
   obtain ⟨fitBase, -⟩ := Data.put_eq_some.mp hB
-  exact ⟨fitHeader.of_le (Nat.le_add_right _ _), fitBase.of_le (Nat.le_add_left _ _)⟩
+  constructor <;> fits
 
 /-- Each call to the lane writer receives fresh arguments. The end cursor in `c9` is then
 available to `stepCopyPre`. -/
