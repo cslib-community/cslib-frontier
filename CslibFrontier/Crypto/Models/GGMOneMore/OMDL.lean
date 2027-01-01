@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Defs
 import CslibFrontier.Crypto.Models.GGMOneMore.OMDL.Basic
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
@@ -79,17 +80,6 @@ section OmdlAnalysis
 
 variable {k q : ℕ}
 
-theorem withBadFlag_true_le {I α Q : Type} {spec : OracleSpec I}
-    (step : (i : I) → Q → PMF (spec i × (Q × Bool))) (prog : OracleComp spec α) (s : Q)
-    (b : Bool) :
-    (((OracleComp.interpret (withBadFlag step) prog).run (s, b)).map fun ⟨_, _, flg⟩ => flg) true ≤
-      (if b then (1 : ℝ≥0∞) else 0) +
-        (((OracleComp.interpret (withBadFlag step) prog).run (s, false)).map
-          fun ⟨_, _, flg⟩ => flg) true := by
-  cases b
-  · simp
-  · exact (PMF.coe_le_one _ _).trans (by simp)
-
 theorem prob_exists_tab_eval_eq_le [NeZero q] (hq : q.Prime)
     {C : List (AffForm (Fin k) q × ZMod q)} (hne : (affSol C).Nonempty)
     (tab : List (AffForm (Fin k) q × ZMod q)) (K : AffForm (Fin k) q)
@@ -129,16 +119,6 @@ theorem card_le_length_of_freshConsts_empty [NeZero q] {C : List (AffForm (Fin k
     _ ≤ (tab.map fun e => affEval x₀ e.1).toFinset.card := Finset.card_le_card hsub
     _ ≤ (tab.map fun e => affEval x₀ e.1).length := List.toFinset_card_le _
     _ = tab.length := List.length_map _
-
-theorem choose_two_step (t n : ℕ) :
-    t + ((t + 1 + n).choose 2 - (t + 1).choose 2) = (t + (n + 1)).choose 2 - t.choose 2 := by
-  have h1 : (t + 1).choose 2 = t.choose 2 + t := by
-    rw [Nat.choose_succ_succ', Nat.choose_one_right, add_comm]
-  have h2 : t + 1 + n = t + (n + 1) := by omega
-  have h3 : (t + 1).choose 2 ≤ (t + (n + 1)).choose 2 := Nat.choose_le_choose 2 (by omega)
-  have h4 : t.choose 2 ≤ (t + 1).choose 2 := Nat.choose_le_choose 2 (by omega)
-  rw [h2]
-  omega
 
 theorem omdlSymBad_step_fwd [NeZero q] (hq : q.Prime) {st : OmdlSt k q}
     (hInd : AffIndep st.cons) {K : AffForm (Fin k) q}
@@ -209,15 +189,14 @@ theorem omdlSymBad_branch_step [NeZero q] (hq : q.Prime) {α : Type}
     (g₂ := fun x => (((OracleComp.interpret (withBadFlag (omdlSymStep x)) cont).run
       ({ st with tab := (K, ℓ) :: st.tab }, false)).map fun ⟨_, _, b⟩ => b))
     (fun x _ => by
-      have hstep := withBadFlag_true_le (omdlSymStep x) cont
-        { st with tab := (K, ℓ) :: st.tab } (flg x)
-      cases hflg : flg x
+      cases flg x
       · simp [PMF.pure_apply]
-      · simpa [hflg, PMF.pure_apply] using hstep)
+      · simp only [PMF.pure_apply_self]
+        exact (PMF.coe_le_one _ _).trans le_self_add)
   refine (hadd.trans (add_le_add hstep_bad hcont)).trans_eq ?_
   rw [List.length_cons, ← ENNReal.add_div, ← Nat.cast_add]
   conv_rhs => rw [show n = (n - 1) + 1 by omega]
-  rw [choose_two_step]
+  rw [Cslib.ForMathlib.Nat.choose_two_step]
 
 theorem uniform_affSol_evalDlog_apply_le [NeZero q] (hq : q.Prime)
     (st : OmdlSt k q) (hInd : AffIndep st.cons) (K : AffForm (Fin k) q)
@@ -537,28 +516,33 @@ private theorem runOmdlLabeled_omdlQueryPrefix (L : ZMod q ↪ S) {k : ℕ} (x :
       have hi : i.val < n ↔ i.val < n + 1 := by omega
       simp [hi]
 
-private theorem card_filter_prefix_eq [NeZero q] (k qD : ℕ) (hqD : qD ≤ k) :
+private theorem card_filter_prefix_eq [NeZero q] (k qD : ℕ) :
     (Finset.univ.filter fun x : Fin k → ZMod q =>
-      (fun i : Fin k => if i.val < qD then x i else 0) = x).card = q ^ qD := by
-  let e : (Fin qD → ZMod q) → (Fin k → ZMod q) := fun y i =>
-    if hi : i.val < qD then y ⟨i.val, hi⟩ else 0
+      (fun i : Fin k => if i.val < qD then x i else 0) = x).card = q ^ min qD k := by
+  have hmin : min qD k ≤ k := Nat.min_le_right qD k
+  let e : (Fin (min qD k) → ZMod q) → (Fin k → ZMod q) := fun y i =>
+    if hi : i.val < min qD k then y ⟨i.val, hi⟩ else 0
   have hinj : Function.Injective e := fun y₁ y₂ h => funext fun j => by
-    have hj := congrFun h ⟨j.val, lt_of_lt_of_le j.isLt hqD⟩
-    simpa [e, j.isLt] using hj
-  have himg : (Finset.univ : Finset (Fin qD → ZMod q)).image e =
+    have hj := congrFun h ⟨j.val, lt_of_lt_of_le j.isLt hmin⟩
+    simpa [e, show j.val < qD by omega] using hj
+  have himg : (Finset.univ : Finset (Fin (min qD k) → ZMod q)).image e =
       Finset.univ.filter fun x : Fin k → ZMod q =>
         (fun i : Fin k => if i.val < qD then x i else 0) = x := by
     ext x
     simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_filter]
     constructor
     · rintro ⟨y, rfl⟩
-      funext i; by_cases hi : i.val < qD <;> simp [e, hi]
+      funext i
+      by_cases hi : i.val < min qD k
+      · simp [e, show i.val < qD by omega]
+      · simp [e, show ¬ i.val < qD by omega]
     · intro hx
-      refine ⟨fun j => x ⟨j.val, lt_of_lt_of_le j.isLt hqD⟩, funext fun i => ?_⟩
+      refine ⟨fun j => x ⟨j.val, lt_of_lt_of_le j.isLt hmin⟩, funext fun i => ?_⟩
       have hi := congrFun hx i
-      by_cases hlt : i.val < qD
-      · simp [e, hlt]
-      · simp only [e, hlt, ↓reduceDIte, ↓reduceIte] at hi ⊢; exact hi
+      by_cases hlt : i.val < min qD k
+      · simp [e, show i.val < qD by omega]
+      · have hnot : ¬ i.val < qD := by omega
+        simp only [e, hlt, hnot, ↓reduceDIte, ↓reduceIte] at hi ⊢; exact hi
   rw [← himg, Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fun,
     Fintype.card_fin, ZMod.card]
 
@@ -590,9 +574,9 @@ theorem isOmdlBounded_omdlHelperGuessAdv (k qD : ℕ) (g : S) (u : Fin k → S) 
       · exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 /-- **Sharpness witness for adaptive OMDL:** `omdlHelperGuessAdv k qD` wins `ggmOmdlGame k` with
-exact probability `1 / q ^ (k - qD)` for every `qD <= k`. -/
+exact probability `1 / q ^ (k - qD)` for all `k` and `qD`. -/
 theorem succProbability_ggmOmdlGame_omdlHelperGuessAdv [NeZero q] [Fintype S]
-    [Nonempty (ZMod q ↪ S)] (k qD : ℕ) (hqD : qD ≤ k) :
+    [Nonempty (ZMod q ↪ S)] (k qD : ℕ) :
     (ggmOmdlGame k (omdlHelperGuessAdv (q := q) (S := S) k qD)).succProbability =
       1 / (q : ℝ≥0) ^ (k - qD) := by
   have hmass : ggmOmdlGame k (omdlHelperGuessAdv (q := q) (S := S) k qD) true =
@@ -608,7 +592,7 @@ theorem succProbability_ggmOmdlGame_omdlHelperGuessAdv [NeZero q] [Fintype S]
       have hsum : ∑ x : Fin k → ZMod q,
           Set.indicator {x | (fun i : Fin k => if i.val < qD then x i else 0) = x}
             (PMF.uniformOfFintype (Fin k → ZMod q)) x =
-          ((q ^ qD : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) ^ k)⁻¹ := by
+          ((q ^ min qD k : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) ^ k)⁻¹ := by
         calc ∑ x : Fin k → ZMod q,
               Set.indicator {x | (fun i : Fin k => if i.val < qD then x i else 0) = x}
                 (PMF.uniformOfFintype (Fin k → ZMod q)) x
@@ -619,12 +603,12 @@ theorem succProbability_ggmOmdlGame_omdlHelperGuessAdv [NeZero q] [Fintype S]
                   refine Finset.sum_congr rfl fun x _ => ?_
                   by_cases hx : (fun i : Fin k => if i.val < qD then x i else 0) = x <;>
                     simp [Set.indicator, PMF.uniformOfFintype_apply, ZMod.card, hx]
-          _ = ((q ^ qD : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) ^ k)⁻¹ := by
+          _ = ((q ^ min qD k : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) ^ k)⁻¹ := by
                 rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul,
-                  card_filter_prefix_eq k qD hqD]
-      rw [hsum, Nat.cast_pow]
-      conv_lhs => rw [← Nat.add_sub_cancel' hqD]
-      rw [pow_add,
+                  card_filter_prefix_eq k qD]
+      rw [hsum, Nat.cast_pow,
+        show (q : ℝ≥0∞) ^ k = (q : ℝ≥0∞) ^ min qD k * (q : ℝ≥0∞) ^ (k - qD) by
+          rw [← pow_add, show min qD k + (k - qD) = k by omega],
         ENNReal.mul_inv (Or.inl (pow_ne_zero _ (Nat.cast_ne_zero.mpr (NeZero.ne q))))
           (Or.inl (ENNReal.pow_ne_top (ENNReal.natCast_ne_top q))),
         ← mul_assoc, ENNReal.mul_inv_cancel (pow_ne_zero _ (Nat.cast_ne_zero.mpr (NeZero.ne q)))
