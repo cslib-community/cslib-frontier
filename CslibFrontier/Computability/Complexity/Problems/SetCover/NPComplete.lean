@@ -18,9 +18,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 every element of a given ground list; see also [Garey and Johnson, Problem SP5][GareyJohnson1979].
 Karp's `SET COVERING` [Karp1972] has no ground list: an instance is a family `{Sⱼ}` and a positive
 integer `k`, and it asks for at most `k` members of the family whose union is `⋃ Sⱼ`.
-`Cslib.Complexity.SetCovering` is that problem, on the instances `(F, k)` with `F` a list of sets,
-encoded by `Cslib.Complexity.encSetCovering`: it is `SetCover` with the union `F.flatten` as ground
-list.
+`Cslib.Complexity.SetCovering` is that problem, on the instances
+`Cslib.Complexity.SetCoveringInstance` (a family `sets`, as a list, and a budget `k`) encoded by
+`Cslib.Complexity.encSetCovering`: it is `SetCover` with the union `sets.flatten` as ground list.
 
 Membership in `NP` is `Cslib.Complexity.SetCover_mem_NP`, through the reduction that adds the union
 as ground list. Hardness composes `HittingSet_npHard` with the incidence dual
@@ -28,11 +28,12 @@ as ground list. Hardness composes `HittingSet_npHard` with the incidence dual
 subsets. Its candidate sets contain only such positions, so as soon as every position lies in some
 candidate set, its ground list has exactly the members of the union of its sets, and it can be
 dropped (`Cslib.Complexity.HittingSet.toSetCovering`). Otherwise the dual has no cover, and the
-reduction returns the family `[[0]]` with `k = 0`, which has none either.
+reduction returns the family `[[0]]` with budget `0`, which has none either.
 
 ## Main definitions
 
-* `Cslib.Complexity.SetCovering`, `Cslib.Complexity.encSetCovering`: Karp's `SET COVERING`.
+* `Cslib.Complexity.SetCoveringInstance`, `Cslib.Complexity.encSetCovering`,
+  `Cslib.Complexity.SetCovering`: Karp's `SET COVERING`.
 * `Cslib.Complexity.HittingSet.toSetCovering`: the reduction from `HittingSet`.
 
 ## Main results
@@ -73,21 +74,38 @@ theorem SetCover_npComplete : NPComplete encSetCover SetCover :=
 
 /-! ### Karp's `SET COVERING` -/
 
-/-- The encoding of an instance `(F, k)` of Karp's `SET COVERING`: the framed family `F`, then `k`
-in binary. -/
-abbrev encSetCovering : List (List ℕ) × ℕ ↪ List Bool := encProd encNatSetList encNat
+/-- An instance of Karp's `SET COVERING`: a family of sets and a budget. -/
+@[ext]
+structure SetCoveringInstance where
+  /-- The family `{Sⱼ}`, in order; a set may be listed more than once. -/
+  sets : List (List ℕ)
+  /-- The largest number of members allowed in a cover. -/
+  k : ℕ
+  deriving DecidableEq, Repr
 
-/-- **Karp's `SET COVERING`** [Karp1972]: the instances `(F, k)` such that at most `k` members of
-the family `F`, taken by position, have the union of `F` as union. This is `SetCover` with the
-union `F.flatten` as ground list. -/
-@[expose] def SetCovering : Set (List (List ℕ) × ℕ) :=
-  {p | (⟨⟨p.1.flatten, p.1⟩, p.2⟩ : SetCoverInstance) ∈ SetCover}
+/-- Framed `encNatSetList` followed by binary `encNat`, encoding `SetCoveringInstance`. -/
+enc_structure encSetCovering : SetCoveringInstance where
+  sets : encNatSetList,
+  k : encNat
+
+attribute [fun_prop] encSetCovering_sets_polyTime encSetCovering_k_polyTime
+  encSetCovering_mk_polyTime
+
+-- encoded words unchanged: the framed family, then the budget in binary
+example (x : SetCoveringInstance) :
+    encSetCovering x = encProd encNatSetList encNat (x.sets, x.k) := rfl
+
+/-- **Karp's `SET COVERING`** [Karp1972]: the instances such that at most `k` members of the
+family `sets`, taken by position, have the union of `sets` as union. This is `SetCover` with the
+union `sets.flatten` as ground list. -/
+@[expose] def SetCovering : Set SetCoveringInstance :=
+  {x | (⟨⟨x.sets.flatten, x.sets⟩, x.k⟩ : SetCoverInstance) ∈ SetCover}
 
 /-- A set system whose ground list has exactly the members of the union of its sets has the covers
 of Karp's instance of its sets. -/
 theorem mem_SetCovering_iff_of_mem_ground_iff {S : SetSystem} (k : ℕ)
     (h : ∀ u, u ∈ S.ground ↔ u ∈ S.sets.flatten) :
-    (S.sets, k) ∈ SetCovering ↔ (⟨S, k⟩ : SetCoverInstance) ∈ SetCover := by
+    (⟨S.sets, k⟩ : SetCoveringInstance) ∈ SetCovering ↔ (⟨S, k⟩ : SetCoverInstance) ∈ SetCover := by
   obtain ⟨g, F⟩ := S
   simp only [SetCovering, Set.mem_ofPred_eq, mem_SetCover_iff, SetSystem.IsCover] at h ⊢
   simp only [h]
@@ -95,7 +113,7 @@ theorem mem_SetCovering_iff_of_mem_ground_iff {S : SetSystem} (k : ℕ)
 /-- Karp's instances reduce to `SetCover` by adding the union of the family as ground list. -/
 theorem polyTimeReducible_SetCovering_SetCover :
     PolyTimeReducible encSetCovering encSetCover SetCovering SetCover :=
-  ⟨fun p => ⟨⟨p.1.flatten, p.1⟩, p.2⟩, by fun_prop, fun _ => Iff.rfl⟩
+  ⟨fun x => ⟨⟨x.sets.flatten, x.sets⟩, x.k⟩, by fun_prop, fun _ => Iff.rfl⟩
 
 namespace HittingSet
 
@@ -110,9 +128,9 @@ theorem mem_ground_toSetCover {x : HittingSetInstance} {A : List ℕ}
 
 /-- **The reduction to Karp's `SET COVERING`**: the family of the incidence dual `toSetCover x`
 with the same budget when every element to cover lies in one of its sets, and otherwise the family
-`[[0]]` with `k = 0`, which has no cover. -/
-@[expose] def toSetCovering (x : HittingSetInstance) : List (List ℕ) × ℕ :=
-  if (toSetCover x).system.coverableBool then ((toSetCover x).system.sets, x.k) else ([[0]], 0)
+`[[0]]` with budget `0`, which has no cover. -/
+@[expose] def toSetCovering (x : HittingSetInstance) : SetCoveringInstance :=
+  if (toSetCover x).system.coverableBool then ⟨(toSetCover x).system.sets, x.k⟩ else ⟨[[0]], 0⟩
 
 /-- The reduction `toSetCovering` is polynomial-time. -/
 @[fun_prop]

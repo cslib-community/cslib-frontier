@@ -25,9 +25,11 @@ namespace CslibFrontierTests.Computability.Complexity.Problems.SetSystems
 
 open Cslib.Complexity
 
-/-- `[1, 2]` and `[4]` are disjoint, while `[1, 2]` and `[2, 3]` share `2`. -/
+/-- `[1, 2]` and `[4]` are disjoint, while `[1, 2]` and `[2, 3]` share `2`. A position outside the
+list is rejected rather than read as an empty set. -/
 example : SetPacking.isPacking [[1, 2], [2, 3], [4]] [0, 2] = true ∧
-    SetPacking.isPacking [[1, 2], [2, 3], [4]] [0, 1] = false := by
+    SetPacking.isPacking [[1, 2], [2, 3], [4]] [0, 1] = false ∧
+    SetPacking.isPacking [] [0] = false ∧ SetPacking.isPacking [[1]] [0, 3] = false := by
   decide
 
 /-- Two copies of the empty set occupy two positions and are disjoint. -/
@@ -50,17 +52,17 @@ example : (IndependentSet.toSetPacking ⟨⟨[0, 0], []⟩, 2⟩).sets = [[]] :=
 
 /-- In Karp's `SET COVERING`, the members `[1, 2]` and `[2, 3]` of `[[1, 2], [2, 3], [3]]` cover
 its union `{1, 2, 3}`, so `k = 2` is enough. -/
-example : ([[1, 2], [2, 3], [3]], 2) ∈ SetCovering :=
+example : (⟨[[1, 2], [2, 3], [3]], 2⟩ : SetCoveringInstance) ∈ SetCovering :=
   ⟨{0, 1}, by unfold SetSystem.IsCover; decide, by decide⟩
 
 /-- Every listed subset meets the ground list `[1, 2]`, so the reduction returns the family of the
 incidence dual: ground element `v` gives the positions of the subsets containing `v`. -/
-example : HittingSet.toSetCovering ⟨⟨[1, 2], [[1], [1, 2]]⟩, 1⟩ = ([[0, 1], [1]], 1) := by
+example : HittingSet.toSetCovering ⟨⟨[1, 2], [[1], [1, 2]]⟩, 1⟩ = ⟨[[0, 1], [1]], 1⟩ := by
   rfl
 
 /-- The subset `[2]` meets no ground element, so no hitting set exists, and the reduction returns
-the family `[[0]]` with `k = 0`, which has no cover. -/
-example : HittingSet.toSetCovering ⟨⟨[1], [[1], [2]]⟩, 1⟩ = ([[0]], 0) := by
+the family `[[0]]` with budget `0`, which has no cover. -/
+example : HittingSet.toSetCovering ⟨⟨[1], [[1], [2]]⟩, 1⟩ = ⟨[[0]], 0⟩ := by
   rfl
 
 end CslibFrontierTests.Computability.Complexity.Problems.SetSystems

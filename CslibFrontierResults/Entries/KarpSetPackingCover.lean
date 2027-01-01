@@ -84,10 +84,11 @@ register_result "karp-set-cover" where
     finding SetCovering exactly Karp's problem 6 up to k = 0 and the list reading of the \
     family. A later commit applies the delta check's optional wording. The checks did not \
     inspect the Lean proofs or Garey and Johnson."
-  scope := "SetCovering is Karp's SET COVERING on its own instances: a family F of sets of \
-    natural numbers, as a list, and a binary k under encSetCovering; a yes-instance has at most \
-    k members of F, taken by position, whose union is the union of F. It is defined as SetCover \
-    with the union F.flatten as ground list. SetCovering_npComplete is its NP-completeness. Any \
+  scope := "SetCovering is Karp's SET COVERING on its own instances SetCoveringInstance: a \
+    family of sets of natural numbers, as a list, and a binary budget k under encSetCovering; a \
+    yes-instance has at most k members of the family, taken by position, whose union is the \
+    union of the family. It is defined as SetCover with that union (List.flatten) as ground \
+    list. SetCovering_npComplete is its NP-completeness. Any \
     k is allowed (Karp takes a positive integer). SetCover_npComplete is the NP-completeness \
     of SetCover itself, where a ground list is given separately and a cover must cover it; on \
     its own it does not give Karp's form. Hardness of both is a native polynomial-time Karp \

@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.Complexity.Problems.SetCover.IncidenceDual
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
+import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -32,7 +32,8 @@ Karp asks whether a family `{Sⱼ}` contains `ℓ` mutually disjoint sets, for a
   the empty set is listed twice.
 
 `NP` membership uses `subsetVerifier`: the certificate selects distinct positions of the list, and
-`SetPacking.isPacking` checks that the selected sets are pairwise disjoint.
+`SetPacking.isPacking` checks that they are positions of the list whose sets are pairwise
+disjoint.
 
 ## The reduction from independent set
 
@@ -51,8 +52,8 @@ vertex once matters: two copies of an isolated vertex would give two disjoint em
 * `Cslib.Complexity.SetPackingInstance`, `Cslib.Complexity.encSetPacking`.
 * `Cslib.Complexity.SetPacking`: the decision problem.
 * `Cslib.Complexity.SetPacking.isPacking`, with
-  `Cslib.Complexity.SetPacking.isPacking_eq_true_iff`: the executable test that selected sets are
-  pairwise disjoint.
+  `Cslib.Complexity.SetPacking.isPacking_eq_true_iff`: the executable test that selected entries
+  are positions of the list whose sets are pairwise disjoint.
 * `Cslib.Complexity.IndependentSet.toSetPacking`: the reduction from `IndependentSet`.
 
 ## Main results
@@ -103,20 +104,21 @@ def SetPacking : Set SetPackingInstance :=
 
 namespace SetPacking
 
-/-- Whether the sets of `sets` at the positions in `I` are pairwise disjoint. For example,
-`isPacking [[1, 2], [2, 3], [4]] [0, 2] = true` and `isPacking [[1, 2], [2, 3], [4]] [0, 1] =
-false`. -/
+/-- Whether every entry of `I` is a position of `sets` and the sets at two different entries are
+disjoint. For example, `isPacking [[1, 2], [2, 3], [4]] [0, 2] = true`, while
+`isPacking [[1, 2], [2, 3], [4]] [0, 1] = false` and `isPacking [] [0] = false`. -/
 def isPacking (sets : List (List ℕ)) (I : List ℕ) : Bool :=
-  I.all fun i => I.all fun j =>
+  I.all (fun i => decide (i < sets.length)) && I.all fun i => I.all fun j =>
     i == j || (sets.getD i []).all fun u => !(sets.getD j []).contains u
 
-/-- `isPacking sets I` holds exactly when the sets at two different positions of `I` have no common
-element. -/
+/-- `isPacking sets I` holds exactly when every entry of `I` is a position of `sets` and the sets
+at two different entries of `I` have no common element. -/
 theorem isPacking_eq_true_iff (sets : List (List ℕ)) (I : List ℕ) :
-    isPacking sets I = true ↔
+    isPacking sets I = true ↔ (∀ i ∈ I, i < sets.length) ∧
       ∀ i ∈ I, ∀ j ∈ I, i ≠ j → ∀ u ∈ sets.getD i [], u ∉ sets.getD j [] := by
-  simp only [isPacking, List.all_eq_true, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true']
-  refine forall₂_congr fun i _ => forall₂_congr fun j _ => ?_
+  simp only [isPacking, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.or_eq_true,
+    beq_iff_eq, Bool.not_eq_true']
+  refine and_congr_right' (forall₂_congr fun i _ => forall₂_congr fun j _ => ?_)
   by_cases hij : i = j
   · simp [hij]
   · simp only [hij, false_or, ne_eq, not_false_eq_true, forall_const, ← Bool.not_eq_true,
@@ -132,14 +134,14 @@ theorem computableInPolyTime_isPacking :
 
 /-! ### Membership in `NP` -/
 
-/-- The check of a selection `q.2` of positions of the instance `q.1`: it has at least `k` entries
-and the sets at its positions are pairwise disjoint. -/
-def check (q : SetPackingInstance × List ℕ) : Bool :=
+/-- The check of a selection `q.2` of positions of the instance `q.1`: it has at least `k` entries,
+and `isPacking` holds. Only `mem_NP` uses it, on duplicate-free selections of positions. -/
+private def check (q : SetPackingInstance × List ℕ) : Bool :=
   decide (q.1.k ≤ q.2.length) && isPacking q.1.sets q.2
 
 /-- The check of a selection of positions is polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_check :
+private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd encSetPacking (encList encUnary)) encBool := by
   unfold check
   fun_prop
@@ -152,9 +154,11 @@ theorem mem_NP : SetPacking ∈ NP encSetPacking := by
   have hmem := mem_NP_of_subsetWitness (encγ := encUnary) (vs := fun x => List.range x.sets.length)
     (P := fun x I => x.k ≤ I.card ∧
       ∀ i ∈ I, ∀ j ∈ I, i ≠ j → ∀ u ∈ x.sets.getD i [], u ∉ x.sets.getD j [])
-    hvs computableInPolyTime_check fun x l hl _ => by
+    hvs computableInPolyTime_check fun x l hl hvl => by
+      have hb : ∀ i ∈ l, i < x.sets.length := fun i hi => List.mem_range.1 (hvl i hi)
       simp only [check, Bool.and_eq_true, decide_eq_true_eq, isPacking_eq_true_iff,
         List.toFinset_card_of_nodup hl, List.mem_toFinset]
+      exact ⟨fun h => ⟨h.1, h.2.2⟩, fun h => ⟨h.1, hb, h.2⟩⟩
   convert hmem using 1
   ext x
   simp only [SetPacking, Set.mem_ofPred_eq, List.mem_range]
