@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHMAC.Defs
-public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedHMAC.MAC
 import CslibFrontier.Crypto.Models.AIROM.SaltedHMAC.PRF
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Uniform
@@ -60,11 +60,6 @@ open scoped NNReal ENNReal Probability
 section Attacks
 
 variable {K M Tag : Type}
-
-private noncomputable def tableEmb [Fintype Tag] [DecidableEq Tag] {S : ℕ}
-    (hS : Fintype.card (Tag → Tag) ≤ 2 ^ S) : (Tag → Tag) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
 
 private noncomputable def hmacTable [Nonempty Tag] (m0 m1 : M)
     (H : Unit × Bool × K × (Tag ⊕ M) → Tag) : Tag → Tag :=
@@ -217,25 +212,6 @@ private theorem expected_hmac_table_hits_ge
             if saltedHmacEval H () k m1 = hmacTable m0 m1 H (saltedHmacEval H () k m0)
             then (1 : ℝ) else 0) := by
   classical
-  have himg (H : Unit × Bool × K × (Tag ⊕ M) → Tag) :
-      ((Finset.univ.image fun k : K => saltedHmacEval H () k m0).card : ℝ) ≤
-        ∑ k : K, if saltedHmacEval H () k m1 = hmacTable m0 m1 H (saltedHmacEval H () k m0)
-          then (1 : ℝ) else 0 := by
-    rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
-      (t := Finset.univ.image fun k : K => saltedHmacEval H () k m0)
-      (g := fun k : K => saltedHmacEval H () k m0)
-      (fun k _ => Finset.mem_image_of_mem _ (Finset.mem_univ k)),
-      ← nsmul_one (Finset.univ.image _).card, ← Finset.sum_const]
-    refine Finset.sum_le_sum fun t ht => ?_
-    obtain ⟨k0, _, hk0⟩ := Finset.mem_image.mp ht
-    have hex : ∃ k : K, saltedHmacEval H () k m0 = t := ⟨k0, hk0⟩
-    simpa only [Classical.choose_spec hex, hmacTable, Function.extend_def,
-      dite_eq_left hex, ↓reduceIte] using Finset.single_le_sum
-        (f := fun k : K => if saltedHmacEval H () k m1 =
-          hmacTable m0 m1 H (saltedHmacEval H () k m0) then (1 : ℝ) else 0)
-        (fun _ _ => by positivity)
-        (Finset.mem_filter.mpr
-          ⟨Finset.mem_univ (Classical.choose hex), Classical.choose_spec hex⟩)
   have hexp : (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
       ∑ H : Unit × Bool × K × (Tag ⊕ M) → Tag,
         (uniformOracle (Unit × Bool × K × (Tag ⊕ M)) Tag H).toReal *
@@ -252,8 +228,10 @@ private theorem expected_hmac_table_hits_ge
         (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K)) by ring, hexp, Finset.mul_sum]
   exact Finset.sum_le_sum fun H _ => by
     rw [mul_left_comm]
-    exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (himg H) (by positivity))
-      ENNReal.toReal_nonneg
+    exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+      (image_card_le_sum_extend (fun k : K => saltedHmacEval H () k m0)
+        (fun k _ => saltedHmacEval H () k m1) (fun _ => Classical.choice ‹Nonempty Tag›))
+      (by positivity)) ENNReal.toReal_nonneg
 
 private theorem unsaltedHmacPrf_rand_eq
     [Fintype K] [DecidableEq K] [Fintype M] [DecidableEq M]

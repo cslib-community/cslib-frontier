@@ -21,7 +21,6 @@ register_result "airom-salted-hmac-prf" where
   theorems := [
     Cslib.Crypto.AIROM.SaltedHMAC.bfrom_saltedHmacPRF_le,
     Cslib.Crypto.AIROM.SaltedHMAC.airom_saltedHmacPRF_le,
-    Cslib.Crypto.AIROM.SaltedHMAC.airom_saltedHmacPRF_le_two,
     Cslib.Crypto.AIROM.SaltedHMAC.airom_saltedHmacPRF_le_sqrt,
     Cslib.Crypto.AIROM.SaltedHMAC.negligible_airom_saltedHmacPRF
   ]
@@ -37,7 +36,7 @@ register_result "airom-salted-hmac-prf" where
     toOuterMeasure_not_injective_uniformOfFintype_le yields the unconditional (P, T)-BF-ROM PRF \
     bound P / (|Salt| * |K|) + ((q + 1) * T) / |K| + q.choose 2 / |Tag| for all P, q, T : Nat \
     (including P = 0, q = 0, T = 0). Lifting through Core yields concrete (S, T)-AI-ROM bounds \
-    (including balanced square-root and multiplicative-factor-2 regimes, handling q = 0 directly) \
+    (including the balanced square-root regime) \
     and an asymptotic Negligible corollary for polynomially bounded (q, T) whenever \
     Negligible (fun n => (S n : NNReal) / (|Salt n| * |K n|)), 2 ^ n <= |K n|, and \
     2 ^ n <= |Tag n| (accepting canonical Salt n = K n = Tag n = BitString n with S n <= 2 ^ n)."

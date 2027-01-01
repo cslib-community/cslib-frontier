@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedHMAC.PRF
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -188,37 +187,21 @@ private theorem saltedHmacMacLoop_eq_macLoopWith [DecidableEq M] [DecidableEq Ta
 
 /-! ### Ideal Random-Function MAC Forgery Bound (`<= 1 / |Tag|`) -/
 
-private noncomputable def blindRfMacLoop [DecidableEq M] [DecidableEq Tag]
-    (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (a : Salt)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ (M × Tag))) :
-    ℕ → List M → Option (State × Tag) → ProbOracleComp (fun _ : M => Tag) Bool
-  | r, log, st => do
-    match ← ProbOracleComp.sample ((B (a, st)).run fun x => pure (H₀ x)) with
-    | Sum.inr (m, t) =>
-      let t' ← ProbOracleComp.query m
-      return decide (m ∉ log ∧ t' = t)
-    | Sum.inl (m, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        let t ← ProbOracleComp.query m
-        blindRfMacLoop H₀ a B r' (m :: log) (some (st', t))
-
 private theorem eval_macLoopWith_rf_eq_blind [DecidableEq M] [DecidableEq Tag]
     (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (a : Salt) (rf : M → Tag)
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ (M × Tag))) :
     ∀ (r : ℕ) (log : List M) (st : Option (State × Tag)),
       ProbComp.eval ((macLoopWith a (fun m => pure (rf m)) B r log st).run fun x => pure (H₀ x)) =
-        ProbComp.eval ((blindRfMacLoop H₀ a B r log st).run fun m => pure (rf m))
+        ProbComp.eval ((blindMacLoop (fun s => (B (a, s)).run fun x => pure (H₀ x)) r log st).run
+          fun m => pure (rf m))
   | 0, log, st => by
-    unfold macLoopWith blindRfMacLoop
+    unfold macLoopWith blindMacLoop
     simp only [run_bind, run_sample, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp <;> rfl
   | r' + 1, log, st => by
-    unfold macLoopWith blindRfMacLoop
+    unfold macLoopWith blindMacLoop
     simp only [run_bind, run_sample, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
@@ -226,104 +209,6 @@ private theorem eval_macLoopWith_rf_eq_blind [DecidableEq M] [DecidableEq Tag]
     | inl p =>
       simp only [pure_bind]
       exact eval_macLoopWith_rf_eq_blind H₀ a rf B r' (p.1 :: log) (some (p.2, rf p.1))
-
-private theorem cylinderAcc_bind_zero {α : Type}
-    [Fintype M] [DecidableEq M] [Fintype Tag] [DecidableEq Tag]
-    (μ : PMF (M → Tag)) (J : Finset M) (z : M → Tag)
-    {p : ProbOracleComp (fun _ : M => Tag) α} (hp : p.IsQueryBounded 0)
-    (cont : α → ProbOracleComp (fun _ : M => Tag) Bool) {C : ℝ}
-    (hcont : ∀ v, cylinderAcc μ J z (cont v) ≤ C) :
-    cylinderAcc μ J z (p >>= cont) ≤ C := by
-  generalize hk : (0 : ℕ) = k at hp
-  induction hp with
-  | pure v _ => simpa only [pure_bind] using hcont v
-  | liftBind q next _ _ ih =>
-    cases q with
-    | inl m =>
-      simp only [Sum.elim_inl, add_zero] at hk
-      rw [bind_assoc, cylinderAcc_query_inl]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c hk)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
-    | inr _ => simp at hk
-
-private theorem cylinderAcc_verify_le
-    [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (log : List M) (z : M → Tag) (m : M) (t : Tag) :
-    cylinderAcc (uniformOracle M Tag) log.toFinset z
-      (ProbOracleComp.query m >>= fun t' => pure (decide (m ∉ log ∧ t' = t))) ≤
-      (1 / (Fintype.card Tag : ℝ)) * (1 / (Fintype.card Tag : ℝ) ^ log.toFinset.card) := by
-  have hT_pos : (0 : ℝ) < Fintype.card Tag := by exact_mod_cast Fintype.card_pos (α := Tag)
-  have hcyl (J : Finset M) (w : M → Tag) :
-      Pr[uniformOracle M Tag, {f | ∀ x ∈ J, f x = w x}] = 1 / (Fintype.card Tag : ℝ) ^ J.card := by
-    have hev : {f : M → Tag | ∀ x ∈ J, f x = w x} =
-        (fun f : M → Tag => J.restrict f) ⁻¹' {J.restrict w} := by
-      ext f
-      exact ⟨fun h => funext fun x => h x.val x.property, fun h x hx => congrFun h ⟨x, hx⟩⟩
-    rw [uniformOracle, hev, ← PMF.toOuterMeasure_map_apply,
-      Probability.PMF.uniformOfFintype_pi_map_restrict, PMF.toOuterMeasure_apply_singleton,
-      PMF.uniformOfFintype_apply]
-    simp
-  by_cases hm : m ∈ log.toFinset
-  · change cylinderAcc _ _ _ (OracleComp.query (Sum.inr m) >>= _) ≤ _
-    rw [cylinderAcc_query_inr_mem _ z hm]
-    simp only [List.mem_toFinset.mp hm, not_true_eq_false, false_and, decide_false,
-      cylinderAcc_pure_false]
-    positivity
-  · change cylinderAcc _ _ _ (OracleComp.query (Sum.inr m) >>= _) ≤ _
-    rw [cylinderAcc_split_coord _ z hm, Finset.sum_eq_single t]
-    · simp only [show m ∉ log from fun h => hm (List.mem_toFinset.mpr h), not_false_eq_true,
-        true_and, decide_true, cylinderAcc_pure_true, hcyl, Finset.card_insert_of_notMem hm,
-        pow_succ]
-      exact (show (1 : ℝ) / ((Fintype.card Tag : ℝ) ^ log.toFinset.card * (Fintype.card Tag : ℝ)) =
-        1 / (Fintype.card Tag : ℝ) * (1 / (Fintype.card Tag : ℝ) ^ log.toFinset.card) by
-          field_simp [hT_pos.ne']).le
-    · intro y _ hne
-      simp [hne, cylinderAcc_pure_false]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-
-private theorem cylinderAcc_blindRfMacLoop_le
-    [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (H₀ : Salt × Bool × K × (Tag ⊕ M) → Tag) (a : Salt)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : Salt × Bool × K × (Tag ⊕ M) => Tag) ((M × State) ⊕ (M × Tag))) :
-    ∀ (r : ℕ) (log : List M) (st : Option (State × Tag)) (z : M → Tag),
-      cylinderAcc (uniformOracle M Tag) log.toFinset z (blindRfMacLoop H₀ a B r log st) ≤
-        (1 / (Fintype.card Tag : ℝ)) * (1 / (Fintype.card Tag : ℝ) ^ log.toFinset.card)
-  | 0, log, st, z => by
-    unfold blindRfMacLoop
-    refine cylinderAcc_bind_zero _ _ _ (IsQueryBounded.sample _) _ ?_
-    rintro (p | p)
-    · rw [cylinderAcc_pure_false]
-      positivity
-    · exact cylinderAcc_verify_le log z p.1 p.2
-  | r' + 1, log, st, z => by
-    have hT_pos : (0 : ℝ) < Fintype.card Tag := by exact_mod_cast Fintype.card_pos (α := Tag)
-    unfold blindRfMacLoop
-    refine cylinderAcc_bind_zero _ _ _ (IsQueryBounded.sample _) _ ?_
-    rintro (⟨m, st'⟩ | ⟨m, t⟩)
-    · change cylinderAcc _ _ _ (OracleComp.query (Sum.inr m) >>= _) ≤ _
-      by_cases hm : m ∈ log.toFinset
-      · have hfin : (m :: log).toFinset = log.toFinset := by
-          rw [List.toFinset_cons, Finset.insert_eq_of_mem hm]
-        rw [cylinderAcc_query_inr_mem _ z hm]
-        simpa only [hfin] using
-          cylinderAcc_blindRfMacLoop_le H₀ a B r' (m :: log) (some (st', z m)) z
-      · rw [cylinderAcc_split_coord _ z hm]
-        calc ∑ y : Tag, cylinderAcc (uniformOracle M Tag) (insert m log.toFinset)
-                (Function.update z m y) (blindRfMacLoop H₀ a B r' (m :: log) (some (st', y)))
-            ≤ ∑ _y : Tag, (1 / (Fintype.card Tag : ℝ)) *
-                (1 / (Fintype.card Tag : ℝ) ^ (log.toFinset.card + 1)) := by
-              refine Finset.sum_le_sum fun y _ => ?_
-              have hstep := cylinderAcc_blindRfMacLoop_le H₀ a B r' (m :: log) (some (st', y))
-                (Function.update z m y)
-              rwa [List.toFinset_cons, Finset.card_insert_of_notMem hm] at hstep
-          _ = (1 / (Fintype.card Tag : ℝ)) * (1 / (Fintype.card Tag : ℝ) ^ log.toFinset.card) := by
-              rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_succ]
-              field_simp [hT_pos.ne']
-    · exact cylinderAcc_verify_le log z m t
 
 end Reduction
 
@@ -369,7 +254,8 @@ public theorem bfrom_saltedHmacMac_le {P q T : ℕ}
       simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
         uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, List.toFinset_nil,
         Finset.card_empty, pow_zero, div_one, mul_one] using
-        cylinderAcc_blindRfMacLoop_le H₀ a B q [] none (fun _ => Classical.choice ‹Nonempty Tag›)
+        cylinderAcc_blindMacLoop_le (fun s => (B (a, s)).run fun x => pure (H₀ x)) q [] none
+          (fun _ => Classical.choice ‹Nonempty Tag›)
     · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
         inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := Salt)), one_mul]
   have hprf := bfrom_saltedHmacPRF_le (q := q + 1) O (macToPrfAdv q B)
