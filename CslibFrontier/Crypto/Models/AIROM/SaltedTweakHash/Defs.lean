@@ -44,14 +44,12 @@ and non-vacuous (via `pure none`).
   experiment query bound `T + 2`.
 * `Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_saltedTweakMtSecPreimageWithDigestsExperiment`:
   experiment query bound `T + m + 1`.
-* `Cslib.Crypto.AIROM.SaltedTweakHash.airomGame_zero_advice_eq_bfromGame`: exact bridge turning
-  any zero-advice (`S = 0`) `AI-ROM` game into a `0`-bit-fixing `BF-ROM` game.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTweakHash
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 variable {Salt Tweak X R : Type}
 
@@ -233,35 +231,5 @@ public theorem isQueryBounded_saltedTweakMtSecPreimageWithDigestsExperiment
           | none => .pure false 1
           | some (i, x') =>
             (IsQueryBounded.query (a, tw i, x')).bind fun _ => .pure _ 0).mono (by omega)
-
-/-! ### Zero-Advice Pure-ROM Bridge -/
-
-/-- The `0`-bit-fixing oracle with no fixed coordinates induces `uniformOracle D R`. -/
-public theorem emptyBitFixingOracle_toPMF {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] (vals : D → R) :
-    (⟨∅, Nat.zero_le 0, vals⟩ : BitFixingOracle D R 0).toPMF = uniformOracle D R := by
-  ext H
-  have hcyl := (⟨∅, Nat.zero_le 0, vals⟩ : BitFixingOracle D R 0).toPMF_cylinder_toReal
-    (J := Finset.univ) (Finset.disjoint_empty_right _) H
-  have hset : {H' : D → R | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} :=
-    Set.ext fun H' => by simp [funext_iff]
-  rw [hset, PMF.toOuterMeasure_apply_singleton] at hcyl
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp <|
-    hcyl.trans (by
-      simp [uniformOracle, PMF.uniformOfFintype_apply, ENNReal.toReal_inv])
-
-/-- Any zero-advice (`S = 0`) `AI-ROM` game coincides identically with the `0`-bit-fixing
-`BF-ROM` game running `A.online` on the unique empty advice string `fun i => i.elim0`. -/
-public theorem airomGame_zero_advice_eq_bfromGame {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R 0 γ α) :
-    airomGame exp A =
-      bfromGame ⟨∅, Nat.zero_le 0, fun _ => Classical.choice ‹Nonempty R›⟩
-        exp (A.online fun i => i.elim0) := by
-  have hunif := emptyBitFixingOracle_toPMF (D := D) (fun _ => Classical.choice ‹Nonempty R›)
-  have hprep (H : D → R) : A.preprocess H = (fun i => i.elim0) :=
-    funext fun i => i.elim0
-  simp only [airomGame, bfromGame, evalAgainstOracle, hunif, hprep]
 
 end Cslib.Crypto.AIROM.SaltedTweakHash

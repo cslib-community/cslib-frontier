@@ -76,6 +76,9 @@ formalized here.
 
 ## Main results
 
+* `Cslib.Crypto.AIROM.emptyBitFixingOracle_toPMF`,
+  `Cslib.Crypto.AIROM.airomGame_zero_advice_eq_bfromGame`: the `0`-bit-fixing oracle is the uniform
+  oracle, so every zero-advice (`S = 0`) `AI-ROM` game is a `0`-bit-fixing `BF-ROM` game.
 * `Cslib.Crypto.AIROM.dense_to_bitFixing_search`,
   `Cslib.Crypto.AIROM.dense_to_bitFixing_distinguish`: every `T`-query experiment on a
   `(P, δ)`-dense oracle satisfies `Pr[A^Y] ≤ exp(log 2 * T * δ) * Pr[A^U]` and
@@ -365,6 +368,29 @@ theorem bfromGame_eq {P : ℕ} (O : BitFixingOracle D R P)
     (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
     (B : γ → ProbOracleComp (fun _ : D => R) α) :
     bfromGame O exp B = evalAgainstOracle O.toPMF (exp B) := rfl
+
+/-- The `0`-bit-fixing oracle with no fixed coordinates induces `uniformOracle D R`. -/
+@[simp]
+theorem emptyBitFixingOracle_toPMF (vals : D → R) :
+    (⟨∅, Nat.zero_le 0, vals⟩ : BitFixingOracle D R 0).toPMF = uniformOracle D R := by
+  ext H
+  have hcyl := (⟨∅, Nat.zero_le 0, vals⟩ : BitFixingOracle D R 0).toPMF_cylinder_toReal
+    (J := Finset.univ) (Finset.disjoint_empty_right _) H
+  have hset : {H' : D → R | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} :=
+    Set.ext fun H' => by simp [funext_iff]
+  rw [hset, PMF.toOuterMeasure_apply_singleton] at hcyl
+  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp <|
+    hcyl.trans (by
+      simp [uniformOracle, PMF.uniformOfFintype_apply, ENNReal.toReal_inv])
+
+/-- Any zero-advice (`S = 0`) `AI-ROM` game equals the `0`-bit-fixing `BF-ROM` game running
+`A.online` on the unique empty advice string, for arbitrary (ignored) prescribed values `vals`. -/
+theorem airomGame_zero_advice_eq_bfromGame
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R 0 γ α) (vals : D → R) :
+    airomGame exp A = bfromGame ⟨∅, Nat.zero_le 0, vals⟩ exp (A.online fun i => i.elim0) := by
+  have hprep (H : D → R) : A.preprocess H = (fun i => i.elim0) := funext fun i => i.elim0
+  simp only [airomGame, bfromGame, evalAgainstOracle, emptyBitFixingOracle_toPMF, hprep]
 
 /-- Maximum success probability of any `T`-query online adversary against any `P`-bit-fixing
 oracle for experiment `exp`. -/

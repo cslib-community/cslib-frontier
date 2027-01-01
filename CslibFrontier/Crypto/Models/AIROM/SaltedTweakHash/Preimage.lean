@@ -444,9 +444,9 @@ public theorem airom_saltedTweakMtPreimage_zero_advice [Nonempty Salt] {m T : �
     (Game.succProbability (saltedTweakMtPreimageGame tw A) : ℝ) ≤
       ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   unfold saltedTweakMtPreimageGame
-  rw [airomGame_zero_advice_eq_bfromGame]
+  rw [airomGame_zero_advice_eq_bfromGame (vals := fun _ => Classical.choice ‹Nonempty R›)]
   simpa using bfrom_saltedTweakMtPreimage_le
-    ⟨∅, Nat.zero_le 0, fun _ => Classical.choice ‹Nonempty R›⟩ htw _ (hA.online_bounded _)
+    ⟨∅, Nat.zero_le 0, _⟩ htw _ (hA.online_bounded _)
 
 end CylinderTargetHit
 

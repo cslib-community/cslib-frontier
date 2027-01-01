@@ -31,7 +31,8 @@ This module proves three concrete separations plus closed non-vacuity and bounda
    a preimage table `R → X` for `tw 0` achieves probability `≥ 1 - (1 - 1 / |R|) ^ |X| ≥ 1 / 2`
    at `X = R = BitString 6`, `S = 384`, `T = 0`, whereas with `Salt = BitString 12` every
    `(384, 0)`-`AI-ROM` adversary succeeds with probability strictly below `1 / 4`.
-3. **Salted-vs-unsalted multi-target second-preimage separation.** Without salt (`Salt = Unit`),
+3. **Salted-vs-unsalted multi-target second-preimage separation** (in
+   `saltedTweakMtSecPreimageGame`, without precomputed digests). Without salt (`Salt = Unit`),
    storing a sibling map `X → X` for `tw 0` achieves probability
    `≥ 1 - (1 - 1 / |R|) ^ (|X| - 1) ≥ 1 / 2` at `X = R = BitString 6`, `S = 384`, `T = 0`,
    whereas with `Salt = BitString 12` every `(384, 0)`-`AI-ROM` adversary succeeds with probability

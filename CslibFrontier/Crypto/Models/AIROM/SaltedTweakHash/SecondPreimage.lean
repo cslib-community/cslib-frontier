@@ -20,8 +20,9 @@ import Mathlib.Tactic.Ring
 This module lifts the `m`-free `BF-ROM` multi-target second-preimage bounds from
 `SaltedTweakHash.SecondPreimageBFROM` to the `(S, T)`-`AI-ROM` via bit-fixing presampling,
 provides junk-free pure-ROM `S = 0` corollaries without `P` or `slack`, and proves asymptotic
-`Negligible` lifts requiring no `PolynomiallyBounded S` and no redundant `2 ^ n ≤ |Salt n|`
-lower bound (and no `PolynomiallyBounded m` when challenge digests are not precomputed).
+`Negligible` lifts for polynomially bounded `T`, negligible `S n / (|Salt n| * |X n|)` and
+`S n / (|Salt n| * |R n|)`, and eventually `2 ^ n ≤ |X n|` and `2 ^ n ≤ |R n|` (plus polynomially
+bounded `m` when challenge digests are supplied upfront).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTweakHash
@@ -98,9 +99,9 @@ public theorem airom_saltedTweakMtSecPreimage_zero_advice {m T : ℕ}
     (Game.succProbability (saltedTweakMtSecPreimageGame tw A) : ℝ) ≤
       ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   unfold saltedTweakMtSecPreimageGame
-  rw [airomGame_zero_advice_eq_bfromGame]
+  rw [airomGame_zero_advice_eq_bfromGame (vals := fun _ => Classical.choice ‹Nonempty R›)]
   simpa using bfrom_saltedTweakMtSecPreimage_le
-    ⟨∅, Nat.zero_le 0, fun _ => Classical.choice ‹Nonempty R›⟩ htw _ (hA.online_bounded _)
+    ⟨∅, Nat.zero_le 0, _⟩ htw _ (hA.online_bounded _)
 
 /-- **AI-ROM Salted Tweakable Multi-Target Second-Preimage Bound (with digests supplied).**
 Valid for all `m, S, T : ℕ`, `1 ≤ P`, and `0 < slack`. -/
@@ -165,9 +166,9 @@ public theorem airom_saltedTweakMtSecPreimageWithDigests_zero_advice {m T : ℕ}
     (Game.succProbability (saltedTweakMtSecPreimageWithDigestsGame tw A) : ℝ) ≤
       ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   unfold saltedTweakMtSecPreimageWithDigestsGame
-  rw [airomGame_zero_advice_eq_bfromGame]
+  rw [airomGame_zero_advice_eq_bfromGame (vals := fun _ => Classical.choice ‹Nonempty R›)]
   simpa using bfrom_saltedTweakMtSecPreimageWithDigests_le
-    ⟨∅, Nat.zero_le 0, fun _ => Classical.choice ‹Nonempty R›⟩ htw _ (hA.online_bounded _)
+    ⟨∅, Nat.zero_le 0, _⟩ htw _ (hA.online_bounded _)
 
 end AIROM
 
@@ -243,8 +244,9 @@ private theorem negligible_of_secPreimage_regime
     hsplit ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ))]
 
 /-- **Asymptotic `AI-ROM` Salted Tweakable Multi-Target Second-Preimage Resistance.**
-Requires no `PolynomiallyBounded m`, no `PolynomiallyBounded S`, and no redundant
-`2 ^ n ≤ |Salt n|` assumption. -/
+Assumes injective tweaks, polynomially bounded `T`, negligible `S n / (|Salt n| * |X n|)` and
+`S n / (|Salt n| * |R n|)`, and eventually `2 ^ n ≤ |X n|` and `2 ^ n ≤ |R n|`. The target count
+`m` is unrestricted. -/
 public theorem negligible_airom_saltedTweakMtSecPreimage {Salt Tweak X R : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (Tweak n)] [∀ n, DecidableEq (Tweak n)]
@@ -272,7 +274,8 @@ public theorem negligible_airom_saltedTweakMtSecPreimage {Salt Tweak X R : ℕ �
           ring))
 
 /-- **Asymptotic `AI-ROM` Salted Tweakable Multi-Target Second-Preimage Resistance (with digests
-supplied upfront).** Requires no `PolynomiallyBounded S` and no redundant `2 ^ n ≤ |Salt n|`. -/
+supplied upfront).** Same hypotheses as `negligible_airom_saltedTweakMtSecPreimage`, plus
+polynomially bounded `m`, since supplying the digests costs `m` experiment queries. -/
 public theorem negligible_airom_saltedTweakMtSecPreimageWithDigests {Salt Tweak X R : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (Tweak n)] [∀ n, DecidableEq (Tweak n)]
