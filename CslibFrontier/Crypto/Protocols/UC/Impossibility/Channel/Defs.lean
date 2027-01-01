@@ -170,21 +170,6 @@ unmodified honest party local outputs. -/
 
 /-! ### Protocol call budgets -/
 
-private theorem totalQB_sample {ι : Type} {I : ι → Type} {α : Type}
-    {p : ProbComp α} {t : ℕ} (hp : p.IsQueryBounded t) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := I) p) t := by
-  induction hp with
-  | pure a n => exact OracleComp.IsCostBounded.pure a n
-  | liftBind q cont n _ ih =>
-    rw [ProbOracleComp.sample_bind, ProbOracleComp.sample, OracleComp.substitute_query]
-    exact .liftBind (Sum.inl q) _ n ih
-
-private theorem qb_sample_bind_pure {ι : Type} {I : ι → Type} {α β : Type}
-    {p : ProbComp α} {f : α → β} {t : ℕ} (hp : p.IsQueryBounded t) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := I) (p >>= fun a => pure (f a))) t :=
-  totalQB_sample <|
-    (hp.bind fun a => OracleComp.IsCostBounded.pure (f a) 0).mono (by omega)
-
 /-- Per-activation call budget for `PlainChannelProtocol.toProtocolOf` from pointwise `ProbComp`
 call budgets on the initializer and transition samplers. -/
 public theorem PlainChannelProtocol.toProtocolOf_isBounded {In S0 S1 Msg : Type}
@@ -204,14 +189,18 @@ public theorem PlainChannelProtocol.toProtocolOf_isBounded {In S0 S1 Msg : Type}
   · rcases q with ⟨i, x⟩ | nq
     · by_cases hi : i = 0
       · simp only [PlainChannelProtocol.toProtocolOf, hi, ↓reduceIte]
-        exact (qb_sample_bind_pure (hIn0 (toOp x) st.1)).mono (le_max_right _ _)
+        exact (Machine.isQueryBounded_sample (hIn0 (toOp x) st.1).bind_pure).mono (le_max_right _ _)
       · simp only [PlainChannelProtocol.toProtocolOf, hi, ↓reduceIte]
-        exact (qb_sample_bind_pure (hIn1 (toOp x) st.2)).mono (le_max_right _ _)
+        exact (Machine.isQueryBounded_sample (hIn1 (toOp x) st.2).bind_pure).mono (le_max_right _ _)
     · cases nq with
-      | step0To1 => exact (qb_sample_bind_pure (hS0 st.1)).mono (le_max_right _ _)
-      | deliverTo1 m => exact (qb_sample_bind_pure (hR1 m st.2)).mono (le_max_right _ _)
-      | step1To0 => exact (qb_sample_bind_pure (hS1 st.2)).mono (le_max_right _ _)
-      | deliverTo0 m => exact (qb_sample_bind_pure (hR0 m st.1)).mono (le_max_right _ _)
+      | step0To1 =>
+        exact (Machine.isQueryBounded_sample (hS0 st.1).bind_pure).mono (le_max_right _ _)
+      | deliverTo1 m =>
+        exact (Machine.isQueryBounded_sample (hR1 m st.2).bind_pure).mono (le_max_right _ _)
+      | step1To0 =>
+        exact (Machine.isQueryBounded_sample (hS1 st.2).bind_pure).mono (le_max_right _ _)
+      | deliverTo0 m =>
+        exact (Machine.isQueryBounded_sample (hR0 m st.1).bind_pure).mono (le_max_right _ _)
 
 /-- Polynomial call budget for `PlainChannelProtocol.toProtocolOf` from polynomial `ProbComp` call
 budgets on the initializer and transition samplers. -/
@@ -584,7 +573,7 @@ private theorem totalQB_runForgeSched {In S0 S1 Msg : Type} (P : PlainChannelPro
     cases dir with
     | toRecv =>
       dsimp only [runForgeSched, List.length_cons]
-      have hs := totalQB_sample
+      have hs := Machine.isQueryBounded_sample
         (I := execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
           (RoutedNetR (List Bool) (Option Msg))) (hS0 s0)
       have hcont : ∀ p : Option Msg × S0,
@@ -625,7 +614,8 @@ private theorem totalQB_runForgeSched {In S0 S1 Msg : Type} (P : PlainChannelPro
         rintro (_ | (_ | m))
         · exact (ih s0).mono (by omega)
         · exact (ih s0).mono (by omega)
-        · exact ((totalQB_sample (hR0 m s0)).bind fun s0' => ih s0').mono (by omega)
+        · exact ((Machine.isQueryBounded_sample (hR0 m s0)).bind fun s0' => ih s0').mono
+            (by omega)
       exact (hq.bind hcont).mono (by
         rw [Nat.add_mul, Nat.one_mul]
         omega)
@@ -658,13 +648,14 @@ private theorem totalQB_runExtractSched {In S0 S1 Msg : Type} (P : PlainChannelP
         rintro (_ | (_ | m))
         · exact (ih s1).mono (by omega)
         · exact (ih s1).mono (by omega)
-        · exact ((totalQB_sample (hR1 m s1)).bind fun s1' => ih s1').mono (by omega)
+        · exact ((Machine.isQueryBounded_sample (hR1 m s1)).bind fun s1' => ih s1').mono
+            (by omega)
       exact (hq.bind hcont).mono (by
         rw [Nat.add_mul, Nat.one_mul]
         omega)
     | toSender =>
       dsimp only [runExtractSched, List.length_cons]
-      have hs := totalQB_sample
+      have hs := Machine.isQueryBounded_sample
         (I := execSpec 2 In (List Bool) (RoutedNetQ 2 In (PlainChannelNetQ Msg))
           (RoutedNetR (List Bool) (Option Msg))) (hS1 s1)
       have hcont : ∀ p : Option Msg × S1,
@@ -771,9 +762,9 @@ public theorem isQueryBounded_forgeEnv {In S0 S1 Msg : Type} (recv : In)
     OracleComp.IsQueryBounded (forgeEnv recv P preSched postSched msg κ z)
       (t0 + ((preSched κ).length + (postSched κ).length + 1) * (tStep + 1)) := by
   dsimp only [forgeEnv]
-  refine ((totalQB_sample h0).bind fun s0 =>
+  refine ((Machine.isQueryBounded_sample h0).bind fun s0 =>
     (totalQB_runForgeSched P κ hS0 hR0 (preSched κ) s0).bind fun s0' =>
-      (totalQB_sample (hIn0 (some (msg κ)) s0')).bind fun ⟨_, s0''⟩ =>
+      (Machine.isQueryBounded_sample (hIn0 (some (msg κ)) s0')).bind fun ⟨_, s0''⟩ =>
         (totalQB_runForgeSched P κ hS0 hR0 (postSched κ) s0'').bind fun _ =>
           (OracleComp.IsCostBounded.query (cost := fun _ => 1)
             (Sum.inr (Sum.inl ((1 : Fin 2), recv)))).bind
@@ -797,15 +788,15 @@ public theorem isQueryBounded_mitmSubstEnv {In S0 S1 Msg : Type}
       (t0 + t1 + ((pre0 κ).length + (post0 κ).length + (pre1 κ).length + (post1 κ).length + 2) *
         (tStep + 1)) := by
   dsimp only [mitmSubstEnv]
-  refine ((totalQB_sample h1).bind fun s1' =>
+  refine ((Machine.isQueryBounded_sample h1).bind fun s1' =>
     (totalQB_runExtractSched P κ hS1 hR1 (pre0 κ) s1').bind fun s1'' =>
       (OracleComp.IsCostBounded.query (cost := fun _ => 1)
         (Sum.inr (Sum.inl ((0 : Fin 2), send (m0 κ))))).bind fun _ =>
         (totalQB_runExtractSched P κ hS1 hR1 (post0 κ) s1'').bind fun s1''' =>
-          (totalQB_sample (hIn1 none s1''')).bind fun _ =>
-            (totalQB_sample h0).bind fun s0' =>
+          (Machine.isQueryBounded_sample (hIn1 none s1''')).bind fun _ =>
+            (Machine.isQueryBounded_sample h0).bind fun s0' =>
               (totalQB_runForgeSched P κ hS0 hR0 (pre1 κ) s0').bind fun s0'' =>
-                (totalQB_sample (hIn0 (some (m1 κ)) s0'')).bind fun ⟨_, s0'''⟩ =>
+                (Machine.isQueryBounded_sample (hIn0 (some (m1 κ)) s0'')).bind fun ⟨_, s0'''⟩ =>
                   (totalQB_runForgeSched P κ hS0 hR0 (post1 κ) s0''').bind fun _ =>
                     (OracleComp.IsCostBounded.query (cost := fun _ => 1)
                       (Sum.inr (Sum.inl ((1 : Fin 2), recv)))).bind
@@ -825,14 +816,14 @@ public theorem isQueryBounded_extractSmtEnv {S0 S1 Msg : Type}
     OracleComp.IsQueryBounded (extractSmtEnv P preSched postSched m0 m1 κ z)
       (1 + t1 + ((preSched κ).length + (postSched κ).length + 1) * (tStep + 1)) := by
   dsimp only [extractSmtEnv]
-  refine ((totalQB_sample (ProbComp.isQueryBounded_uniform Bool)).bind fun b =>
-    (totalQB_sample h1).bind fun s1' =>
+  refine ((Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform Bool)).bind fun b =>
+    (Machine.isQueryBounded_sample h1).bind fun s1' =>
       (totalQB_runExtractSched P κ hS1 hR1 (preSched κ) s1').bind fun s1'' =>
         (OracleComp.IsCostBounded.query (cost := fun _ => 1)
           (Sum.inr (Sum.inl ((0 : Fin 2), SmtInput.send (if b then m0 κ else m1 κ))))).bind
           fun _ =>
           (totalQB_runExtractSched P κ hS1 hR1 (postSched κ) s1'').bind fun s1''' =>
-            (totalQB_sample (hIn1 none s1''')).bind fun _ =>
+            (Machine.isQueryBounded_sample (hIn1 none s1''')).bind fun _ =>
               OracleComp.IsCostBounded.pure _ 0).mono (by
     simp only [Nat.add_mul, Nat.one_mul]
     omega)
