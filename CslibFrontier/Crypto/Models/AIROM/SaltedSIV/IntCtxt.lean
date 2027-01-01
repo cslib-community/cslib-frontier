@@ -163,67 +163,13 @@ private theorem sum_hitIntCtxtLoop_le {Salt K AD State : Type} {ivLen msgLen T :
       exact sum_hitIntCtxtLoop_le H f a hB r'
         (some (st', ((f (.inl (ad, m))).1, m + (f (.inr (f (.inl (ad, m))).1)).2)))
 
-private theorem prob_blind_enc_step_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
-    [Fintype AD] [DecidableEq AD]
-    (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
-    (O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) P1)
-    (ad : AD) (m : BitString msgLen)
-    (g : (AD × BitString msgLen → BitString ivLen) → (BitString ivLen → BitString msgLen) →
-      SivCiphertext ivLen msgLen → ℝ)
-    (hg_fresh : ∀ (iv : BitString ivLen) (pad : BitString msgLen),
-      (ad, m) ∉ O0.fixed → iv ∉ O1.fixed →
-      ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-        ∑ f1, ((fixPoint O1 iv pad).toPMF f1).toReal * g f0 f1 (iv, m + pad) ≤
-        1 / (2 : ℝ) ^ ivLen)
-    (hg_mem1 : ∀ (iv : BitString ivLen), (ad, m) ∉ O0.fixed → iv ∈ O1.fixed →
-      ∑ f0, ((fixPoint O0 (ad, m) iv).toPMF f0).toReal *
-        ∑ f1, (O1.toPMF f1).toReal * g f0 f1 (iv, m + O1.vals iv) ≤ 1 / (2 : ℝ) ^ ivLen)
-    (hg_mem0 : (ad, m) ∈ O0.fixed → O0.vals (ad, m) ∈ O1.fixed →
-      ∑ f0, (O0.toPMF f0).toReal *
-        ∑ f1, (O1.toPMF f1).toReal * g f0 f1 (O0.vals (ad, m), m + O1.vals (O0.vals (ad, m))) ≤
-        1 / (2 : ℝ) ^ ivLen)
-    (hinv0 : ∀ p ∈ O0.fixed, O0.vals p ∈ O1.fixed) :
-    ∑ f0, (O0.toPMF f0).toReal *
-      ∑ f1, (O1.toPMF f1).toReal * g f0 f1 (sivEncPair f0 f1 ad m) ≤ 1 / (2 : ℝ) ^ ivLen := by
-  by_cases hm : (ad, m) ∈ O0.fixed
-  · rw [sum_sivEnc_swap O0 O1 ad m (O0.vals (ad, m)) (O1.vals (O0.vals (ad, m)))
-      (fun f0 hs0 => (O0.mem_support_toPMF_iff f0).mp hs0 (ad, m) hm)
-      (fun f1 hs1 => (O1.mem_support_toPMF_iff f1).mp hs1 _ (hinv0 (ad, m) hm))]
-    exact hg_mem0 hm (hinv0 (ad, m) hm)
-  · exact sum_sivEnc_expect_le O0 O1 ad m hm g
-      (fun iv hiv => hg_mem1 iv hm hiv) (fun iv pad hiv => hg_fresh iv pad hm hiv)
-
-private theorem prob_blindIntCtxtLoop_forge_le {AD : Type} {ivLen msgLen P0 P1 : ℕ}
-    [Fintype AD] [DecidableEq AD]
-    (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
-    (O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) P1)
-    (log : List (AD × SivCiphertext ivLen msgLen)) (hinv : SivCacheInv O0 O1 log)
-    (ad : AD) (ct : SivCiphertext ivLen msgLen) :
-    ∑ f0, (O0.toPMF f0).toReal * ∑ f1, (O1.toPMF f1).toReal *
-      Pr[(pure (decide ((ad, ct) ∉ log ∧ (sivDecPair f0 f1 ad ct).isSome)) : ProbComp Bool)] ≤
-      1 / (2 : ℝ) ^ ivLen := by
-  by_cases hlog : (ad, ct) ∈ log
-  · simp only [hlog, not_true_eq_false, false_and, decide_false, ProbComp.eval_pure,
-      PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, mul_zero,
-      Finset.sum_const_zero]
-    positivity
-  · have heq (f0 : AD × BitString msgLen → BitString ivLen)
-        (f1 : BitString ivLen → BitString msgLen) :
-        Pr[(pure (decide ((ad, ct) ∉ log ∧ (sivDecPair f0 f1 ad ct).isSome)) : ProbComp Bool)] =
-          if (sivDecPair f0 f1 ad ct).isSome then (1 : ℝ) else 0 := by
-      simp only [hlog, not_false_eq_true, true_and, ProbComp.eval_pure, PMF.pure_apply]
-      cases (sivDecPair f0 f1 ad ct).isSome <;> simp
-    simp_rw [heq]
-    exact sivDec_hit_prob_le O0 O1 log hinv ad ct hlog
-
 private theorem prob_blindIntCtxtLoop_le {Salt K AD State : Type} {ivLen msgLen P0 P1 : ℕ}
     [Fintype AD] [DecidableEq AD]
     (H : SivDomain Salt K AD ivLen msgLen → SivCiphertext ivLen msgLen) (a : Salt)
     (B : Salt × Option (State × SivCiphertext ivLen msgLen) →
       ProbOracleComp (fun _ : SivDomain Salt K AD ivLen msgLen => SivCiphertext ivLen msgLen)
         (SivIntCtxtAction AD ivLen msgLen State)) :
-    ∀ (r : ℕ)
-      (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
+    ∀ (r : ℕ) (O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) P0)
       (O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) P1)
       (log : List (AD × SivCiphertext ivLen msgLen))
       (st : Option (State × SivCiphertext ivLen msgLen)),
@@ -231,48 +177,49 @@ private theorem prob_blindIntCtxtLoop_le {Salt K AD State : Type} {ivLen msgLen 
       ∑ f0, (O0.toPMF f0).toReal * ∑ f1, (O1.toPMF f1).toReal *
         Pr[blindIntCtxtLoop H f0 f1 a B r log st] ≤ 1 / (2 : ℝ) ^ ivLen
   | r, O0, O1, log, st, hinv => by
-    let ι := (AD × BitString msgLen → BitString ivLen) × (BitString ivLen → BitString msgLen)
-    let w : ι → ℝ := fun p => (O0.toPMF p.1).toReal * (O1.toPMF p.2).toReal
-    let next : ι → SivIntCtxtAction AD ivLen msgLen State → ProbComp Bool := fun p resp =>
-      match resp with
-      | .forge ad ct => pure (decide ((ad, ct) ∉ log ∧ (sivDecPair p.1 p.2 ad ct).isSome))
-      | .enc ad m st' => match r with
-        | 0 => pure false
-        | r' + 1 => blindIntCtxtLoop H p.1 p.2 a B r' ((ad, sivEncPair p.1 p.2 ad m) :: log)
-            (some (st', sivEncPair p.1 p.2 ad m))
-    have hrew : ∑ f0, (O0.toPMF f0).toReal * ∑ f1, (O1.toPMF f1).toReal *
-        Pr[blindIntCtxtLoop H f0 f1 a B r log st] =
-        ∑ p : ι, w p * Pr[(B (a, st)).run (fun x => pure (H x)) >>= next p] := by
+    have hsum (g : (AD × BitString msgLen → BitString ivLen) →
+        (BitString ivLen → BitString msgLen) → ℝ) :
+        ∑ f0, (O0.toPMF f0).toReal * ∑ f1, (O1.toPMF f1).toReal * g f0 f1 =
+          ∑ p : _ × _, ((O0.toPMF p.1).toReal * (O1.toPMF p.2).toReal) * g p.1 p.2 := by
       simp_rw [Finset.mul_sum, ← mul_assoc]
-      rw [← Fintype.sum_prod_type']
-      refine Finset.sum_congr rfl fun p _ => ?_
-      dsimp only [w, next]
-      rw [blindIntCtxtLoop]
-    rw [hrew]
-    refine sum_run_pure_bind_le H (B (a, st)) next w fun resp => ?_
-    have hprod : ∑ p : ι, w p * Pr[next p resp] =
-        ∑ f0, (O0.toPMF f0).toReal * ∑ f1, (O1.toPMF f1).toReal * Pr[next (f0, f1) resp] := by
-      rw [Fintype.sum_prod_type]
-      exact Finset.sum_congr rfl fun f0 _ => by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun f1 _ => mul_assoc _ _ _
-    rw [hprod]
+      exact (Fintype.sum_prod_type' _).symm
+    unfold blindIntCtxtLoop
+    rw [hsum]
+    refine sum_run_pure_bind_le H (B (a, st)) _ _ fun resp => ?_
+    rw [Fintype.sum_prod_type]
+    simp_rw [mul_assoc, ← Finset.mul_sum]
     cases resp with
-    | forge ad ct => exact prob_blindIntCtxtLoop_forge_le O0 O1 log hinv ad ct
+    | forge ad ct =>
+      by_cases hlog : (ad, ct) ∈ log
+      · simp only [hlog, not_true_eq_false, false_and, decide_false, ProbComp.eval_pure,
+          PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, mul_zero,
+          Finset.sum_const_zero]
+        positivity
+      · have heq (f0 f1) :
+            Pr[(pure (decide ((ad, ct) ∉ log ∧ (sivDecPair f0 f1 ad ct).isSome)) :
+              ProbComp Bool)] = if (sivDecPair f0 f1 ad ct).isSome then (1 : ℝ) else 0 := by
+          simp only [hlog, not_false_eq_true, true_and, ProbComp.eval_pure, PMF.pure_apply]
+          cases (sivDecPair f0 f1 ad ct).isSome <;> simp
+        simp_rw [heq]
+        exact sivDec_hit_prob_le O0 O1 log hinv ad ct hlog
     | enc ad m st' =>
       cases r with
       | zero =>
-        simp only [next, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+        simp only [ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
           ENNReal.toReal_zero, mul_zero, Finset.sum_const_zero]
         positivity
       | succ r' =>
-        exact prob_blind_enc_step_le O0 O1 ad m
-          (fun f0 f1 ct => Pr[blindIntCtxtLoop H f0 f1 a B r' ((ad, ct) :: log) (some (st', ct))])
-          (fun iv pad hm hiv => prob_blindIntCtxtLoop_le H a B r' _ _ _ _
-            (hinv.insert_enc_fresh hm hiv))
-          (fun iv hm hiv => prob_blindIntCtxtLoop_le H a B r' _ _ _ _ (hinv.insert_enc_mem hm hiv))
-          (fun _ _ => prob_blindIntCtxtLoop_le H a B r' _ _ _ _ (hinv.cons_log _))
-          (fun p hp => (hinv p hp).1)
+        dsimp only
+        let g f0 f1 ct := Pr[blindIntCtxtLoop H f0 f1 a B r' ((ad, ct) :: log) (some (st', ct))]
+        by_cases hm : (ad, m) ∈ O0.fixed
+        · rw [sum_sivEnc_swap O0 O1 ad m (O0.vals (ad, m)) (O1.vals (O0.vals (ad, m)))
+            (fun f0 hs0 => (O0.mem_support_toPMF_iff f0).mp hs0 (ad, m) hm)
+            (fun f1 hs1 => (O1.mem_support_toPMF_iff f1).mp hs1 _ (hinv (ad, m) hm).1) g]
+          exact prob_blindIntCtxtLoop_le H a B r' O0 O1 _ _ (hinv.cons_log _)
+        · exact sum_sivEnc_expect_le O0 O1 ad m hm g
+            (fun iv hiv => prob_blindIntCtxtLoop_le H a B r' _ _ _ _ (hinv.insert_enc_mem hm hiv))
+            (fun iv pad hiv => prob_blindIntCtxtLoop_le H a B r' _ _ _ _
+              (hinv.insert_enc_fresh hm hiv))
 
 /-! ### Main `BF-ROM` and `AI-ROM` Authenticity Bounds -/
 
@@ -288,14 +235,12 @@ private theorem intCtxt_blind_le {Salt K AD State : Type} {ivLen msgLen q : ℕ}
             a B q [] none]) - 0| ≤ 1 / (2 : ℝ) ^ ivLen := by
   rw [sub_zero, abs_of_nonneg (Finset.sum_nonneg fun _ _ =>
     mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg),
-    sum_uniformOracle_sivSplit
-      (g := fun f0 f1 => Pr[blindIntCtxtLoop H f0 f1 a B q [] none])]
-  let O0 : BitFixingOracle (AD × BitString msgLen) (BitString ivLen) 0 :=
-    ⟨∅, le_rfl, fun _ => fun _ => false⟩
-  let O1 : BitFixingOracle (BitString ivLen) (BitString msgLen) 0 :=
-    ⟨∅, le_rfl, fun _ => fun _ => false⟩
-  have h0 := prob_blindIntCtxtLoop_le H a B q O0 O1 [] none (by simp [SivCacheInv, O0])
-  simpa only [O0, O1, toPMF_emptyOracle] using h0
+    sum_uniformOracle_sivSplit (g := fun f0 f1 => Pr[blindIntCtxtLoop H f0 f1 a B q [] none])]
+  have h0 := prob_blindIntCtxtLoop_le H a B q
+    (⟨∅, le_rfl, fun _ => fun _ => false⟩ : BitFixingOracle _ _ 0)
+    (⟨∅, le_rfl, fun _ => fun _ => false⟩ : BitFixingOracle _ _ 0)
+    [] none (by simp [SivCacheInv])
+  simpa only [toPMF_emptyOracle] using h0
 
 /-- **BF-ROM Salted SIV INT-CTXT Bound.** Against any `P`-bit-fixing oracle `O`, every adaptive
 `q`-encryption-query adversary making at most `T` random-oracle queries per round forges a fresh
