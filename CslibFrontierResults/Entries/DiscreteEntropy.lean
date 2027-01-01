@@ -10,6 +10,10 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Probability.AdditiveChannel.Reverse
+import CslibFrontier.Probability.DifferentialEntropy.Affine
+import CslibFrontier.Probability.DifferentialEntropy.Extended
+import CslibFrontier.Probability.DifferentialEntropy.Gaussian
+import CslibFrontier.Probability.DifferentialEntropy.Uniform
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Chain
 import CslibFrontier.Probability.Divergence.Coin
@@ -159,6 +163,75 @@ register_result "entropy-uniform-divergence" where
     7b811e07fb72d15934b242607fd36ed30459990f \
     (https://github.com/cslib-community/cslib-frontier/pull/25264#independent-source-check)."
   scope := "A finite nonempty discrete alphabet. Entropy is in bits and divergence in nats."
+
+register_result "extended-differential-entropy" where
+  title := "Differential entropy with infinite and undefined values"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Definition 2.6, density formulation",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.extendedDiffEntropy_eq_expectation,
+    Cslib.Probability.extendedDiffEntropy_eq_diffEntropy,
+    Cslib.Probability.condKernel_swap_eq_withDensity,
+    Cslib.Probability.conditionalDiffEntropy_prod
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e2690b9e5b2d2a3d28883a54bc1a44d1e386010c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25594#independent-source-check)."
+  scope := "The density formula takes arbitrary measures without normalization. \
+    The expectation identity uses a probability law and a σ-finite reference. \
+    Conditional density via the joint law."
+
+register_result "gaussian-differential-entropy" where
+  title := "Differential entropy of a nondegenerate real Gaussian"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 2.4, scalar (2.17)",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.diffEntropy_gaussianPDFReal
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e2690b9e5b2d2a3d28883a54bc1a44d1e386010c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25594#independent-source-check)."
+  scope := "Scalar Gaussian with positive variance. Entropy in nats."
+
+register_result "differential-entropy-support-bound" where
+  title := "Uniform densities maximize finite differential entropy on a support"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 2.7(a)",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.diffEntropy_le_log_measure
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e2690b9e5b2d2a3d28883a54bc1a44d1e386010c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25594#independent-source-check)."
+  scope := "Arbitrary reference measure. Equality requires finite support measure."
+
+register_result "affine-differential-entropy" where
+  title := "Differential entropy under an invertible affine transformation"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 2.7(b)",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.diffEntropy_map_affine
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    e2690b9e5b2d2a3d28883a54bc1a44d1e386010c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25594#independent-source-check)."
+  scope := "Finite-dimensional real spaces, Haar measure and integrable log density."
 
 register_result "discrete-cross-entropy-minimum" where
   title := "The true discrete law minimizes expected logarithmic loss"
@@ -418,13 +491,13 @@ register_result "mutual-information-entropy" where
     Cslib.Probability.measureMutualInfo_diag,
     Cslib.Probability.PMF.measureMutualInfo_diag,
     Cslib.Probability.measureMutualInfo_add_joint_entropy,
-    Cslib.Probability.kernelConditionalEntropy_eq_zero_iff,
     Cslib.Probability.measureMutualInfo_le_entropy
   ]
+  corollaries := [Cslib.Probability.kernelConditionalEntropy_eq_zero_iff]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 checked commit \
-    35ec49e91b1a9b83b817a95acdca5b771af638d2 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25579#independent-source-check)."
+    e3b8155268152f033df6a5227a03ecb993a1874c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25605#independent-source-check)."
   scope := "Countable discrete outcomes in (b,c,e). Infinite information also gives \
     equality in (e). The differential identities in (d) are separate."
 
@@ -827,8 +900,8 @@ register_result "fisher-information-transformation" where
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 checked commit \
-    37cd9345f38e5cf1acb3ea30fdf55b3ea8ce20d5 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25573#independent-source-check)."
+    84463167b06013934be5c54e44db794a47567ad0 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25613#independent-source-check)."
   scope := "Differentiability and integrability assumptions are explicit. Independent \
     repetition requires centered scores."
 
