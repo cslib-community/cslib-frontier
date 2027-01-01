@@ -170,26 +170,13 @@ private lemma entropy_bind_pair_swap_tri [Fintype ι] [Finite β] {γ : Type*} [
       exact Prod.ext h.2.1 (Prod.ext h.1 h.2.2))
     (fun _ _ => rfl)
 
-private lemma inputLaw_eq_bind (P : FinitePrivateProtocol X Y Z) (μ : PMF (X × Y)) :
-    P.inputLaw μ =
-      μ.bind fun xy => P.rhoA.bind fun rA => P.rhoB.map fun rB => ((xy.1, rA), (xy.2, rB)) := by
-  ext ⟨⟨x, rA⟩, ⟨y, rB⟩⟩
-  have hrhs :
-      (μ.bind fun xy => P.rhoA.bind fun rA => P.rhoB.map fun rB => ((xy.1, rA), (xy.2, rB))) =
-      (μ.bind fun xy => (P.rhoA.bind fun rA => P.rhoB.map (rA, ·)).map (xy, ·)).map
-        (Equiv.prodProdProdComm X Y (Fin P.aliceCoins) (Fin P.bobCoins)) := by
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, Equiv.prodProdProdComm_apply]
-  rw [P.inputLaw_apply, hrhs, map_equiv_apply, bind_map_prodMk_apply, bind_map_prodMk_apply,
-    mul_assoc]
-  rfl
-
 private lemma transcriptLaw_eq_bind_leafKernel (P : FinitePrivateProtocol X Y Z)
     (μ : PMF (X × Y)) :
     P.transcriptLaw μ =
       μ.bind fun xy =>
         (P.rhoA.bind fun rA => P.rhoB.map fun rB => P.proto.leaf (xy.1, rA) (xy.2, rB)).map
           fun t => (xy.1, xy.2, t) := by
-  rw [FinitePrivateProtocol.transcriptLaw_eq, inputLaw_eq_bind]
+  rw [FinitePrivateProtocol.transcriptLaw_eq, FinitePrivateProtocol.inputLaw_eq]
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
 
 private lemma entropy_transcriptLaw_sub [Fintype X] [Fintype Y]
@@ -535,7 +522,8 @@ private lemma coord_jensenShannon_eq {n : ℕ} (j : Fin n) (z : BitString n) (is
       (P.transcriptLaw (collapsingSlice n (Function.update z j isAlice))).map
         (fun xyt => ((xyt.1 j, xyt.2.1 j), xyt.2.2)) =
       law.map (Prod.map emb eLeaf) := by
-    rw [FinitePrivateProtocol.transcriptLaw_eq, collapsingSlice_update_eq_bind, inputLaw_eq_bind]
+    rw [FinitePrivateProtocol.transcriptLaw_eq, collapsingSlice_update_eq_bind,
+      FinitePrivateProtocol.inputLaw_eq]
     simp only [law, NIH.leafDist_eq, PMF.map_bind, PMF.map_comp, PMF.bind_bind, Function.comp_def,
       Prod.map_apply]
     refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
@@ -552,7 +540,7 @@ private lemma coord_jensenShannon_eq {n : ℕ} (j : Fin n) (z : BitString n) (is
       by
         rw [← map_pi_privPairPMF P μA μB, PMF.map_comp]
         exact PMF.map_congr_on_support _ _ _ fun u _ =>
-          Prod.ext rfl (Fin.ext (leaf_toNIH2_val P.proto u)), inputLaw_eq_bind]
+          Prod.ext rfl (Fin.ext (leaf_toNIH2_val P.proto u)), FinitePrivateProtocol.inputLaw_eq]
     simp only [pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun x hx => PMF.bind_congr_on_support _ _ _ fun y hy =>
       PMF.bind_congr_on_support _ _ _ fun rA _ => PMF.map_congr_on_support _ _ _ fun rB _ => ?_
@@ -763,7 +751,8 @@ theorem and2_condExternalInfoCost_ge (π : MixedProtocol Bool Bool Bool) {ε : �
         (P.transcriptLaw (collapsingBitDist (e1 z))).map
           fun q => (e1.symm q.1, e1.symm q.2.1, leafEquiv.symm q.2.2) := by
       rw [hslice_eq z, FinitePrivateProtocol.transcriptLaw_eq,
-        FinitePrivateProtocol.transcriptLaw_eq, inputLaw_eq_bind, inputLaw_eq_bind]
+        FinitePrivateProtocol.transcriptLaw_eq, FinitePrivateProtocol.inputLaw_eq,
+        FinitePrivateProtocol.inputLaw_eq]
       simp only [liftP, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def,
         Equiv.prodCongr_apply]
       refine PMF.bind_congr_on_support _ _ _ fun ab _ =>
