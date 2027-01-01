@@ -21,15 +21,10 @@ register_result "airom-salted-hashchain-inversion" where
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.SaltedHashChain.bfrom_saltedHashChainRollback_le,
-    Cslib.Crypto.AIROM.SaltedHashChain.bfrom_saltedHashChainInv_le,
     Cslib.Crypto.AIROM.SaltedHashChain.airom_saltedHashChainRollback_le,
     Cslib.Crypto.AIROM.SaltedHashChain.airom_saltedHashChainRollback_le_two,
-    Cslib.Crypto.AIROM.SaltedHashChain.airom_saltedHashChainInv_le,
-    Cslib.Crypto.AIROM.SaltedHashChain.airom_saltedHashChainInv_le_two,
     Cslib.Crypto.AIROM.SaltedHashChain.negligible_airom_saltedHashChainRollback,
-    Cslib.Crypto.AIROM.SaltedHashChain.negligible_airom_saltedHashChainInv,
     Cslib.Crypto.AIROM.SaltedHashChain.succProbability_unsaltedHashChainRollback_eq_one,
-    Cslib.Crypto.AIROM.SaltedHashChain.succProbability_unsaltedHashChainInv_eq_one,
     Cslib.Crypto.AIROM.SaltedHashChain.salted_vs_unsalted_hashchain_separation
   ]
   corollaries := [
@@ -38,8 +33,6 @@ register_result "airom-salted-hashchain-inversion" where
     Cslib.Crypto.AIROM.SaltedHashChain.isQueryBounded_saltedHashChainM,
     Cslib.Crypto.AIROM.SaltedHashChain.run_saltedHashChainM,
     Cslib.Crypto.AIROM.SaltedHashChain.isQueryBounded_saltedHashChainRollbackExp,
-    Cslib.Crypto.AIROM.SaltedHashChain.isQueryBounded_saltedHashChainInvExp,
-    Cslib.Crypto.AIROM.SaltedHashChain.unsalted_chain_rollback_le,
     Cslib.Crypto.AIROM.SaltedHashChain.isQueryBounded_unsaltedHashChainAdversary
   ]
   review := .recorded
@@ -49,14 +42,14 @@ register_result "airom-salted-hashchain-inversion" where
     CslibFrontier.Crypto.Models.AIROM.Core. Defines saltedHashChain, its monadic oracle \
     evaluation saltedHashChainM (with isQueryBounded_saltedHashChainM and run_saltedHashChainM), \
     saltedRollbackProg, the k-step rollback game saltedHashChainRollbackGame (find x' with \
-    H^k(a, x') = H^L(a, x0) given (a, H^L(a, x0))), and the end-to-end inversion specialization \
-    saltedHashChainInvGame (k = L). Proves the standalone plain-ROM rollback bound \
-    unsalted_chain_rollback_le and lifts it to the concrete (P, T)-BF-ROM bound \
-    P / |K| + (L * (L - 1) / 2 + (L + 1) * (T + k)) / |X| for 1 <= k via salt-slice planting, \
-    initial-chain collision bounding, backward chain-tail planting via pointUpdate_sensitivity_le, \
-    and reduction to bfrom_roPreimage_le; lifts to concrete (S, T)-AI-ROM bounds valid for all \
-    real slack (general and factor-2 regime) and asymptotic Negligible corollaries for \
-    polynomially bounded parameters; constructs the zero-query unsalted (K = Unit) adversary \
+    H^k(a, x') = H^L(a, x0) given (a, H^L(a, x0))), and the end-to-end inversion abbreviations \
+    saltedHashChainInvExp and saltedHashChainInvGame (k = L). Proves the concrete (P, T)-BF-ROM \
+    rollback bound P / |K| + (L * (L - 1) / 2 + (L + 1) * (T + k)) / |X| for 1 <= k \
+    (bfrom_saltedHashChainRollback_le) via salt-slice simulation, initial-chain collision \
+    bounding, backward chain-tail decoupling via pointUpdate_sensitivity_le, and reduction to \
+    bfrom_roPreimage_le; lifts to concrete (S, T)-AI-ROM bounds valid for all real slack \
+    (general and factor-2 regime) and an asymptotic Negligible corollary for polynomially \
+    bounded parameters; constructs the zero-query unsalted (K = Unit) adversary \
     unsaltedHashChainAdversary achieving exact win probability 1 when k <= L and \
     |X| ^ |X| <= 2 ^ S; and proves the concrete inversion separation witness \
     salted_vs_unsalted_hashchain_separation (k = L = 2, = 1 unsalted vs < 1/4 salted on \

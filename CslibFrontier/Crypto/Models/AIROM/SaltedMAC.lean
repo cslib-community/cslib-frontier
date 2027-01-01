@@ -152,82 +152,8 @@ section Helpers
 
 variable {Salt K M R State : Type}
 
-private def plantSlice [DecidableEq Salt] [DecidableEq K]
-    (a : Salt) (k : K) (s : Finset M) [DecidablePred (· ∈ s)]
-    (H : Salt × K × M → R) (f : M → R) : Salt × K × M → R :=
-  fun x => if x.1 = a ∧ x.2.1 = k ∧ x.2.2 ∈ s then f x.2.2 else H x
-
-private def plantOracle [DecidableEq Salt] [DecidableEq K]
-    (a : Salt) (k : K) (H : Salt × K × M → R) (f : M → R) : Salt × K × M → R :=
-  fun x => if x.1 = a ∧ x.2.1 = k then f x.2.2 else H x
-
-private theorem toPMF_bind_plantSlice
-    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
-    [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R]
-    {P : ℕ} (O : BitFixingOracle (Salt × K × M) R P) (a : Salt) (k : K) :
-    ∀ (s : Finset M), (∀ m ∈ s, (a, k, m) ∉ O.fixed) →
-      (O.toPMF.bind fun H => (uniformOracle M R).map fun f => plantSlice a k s H f) = O.toPMF := by
-  intro s
-  induction s using Finset.induction with
-  | empty =>
-    intro _
-    have h0 (H : Salt × K × M → R) :
-        ((uniformOracle M R).map fun f => plantSlice a k ∅ H f) = PMF.pure H := by
-      ext y
-      have heq (f : M → R) : plantSlice a k ∅ H f = H := funext fun _ => by simp [plantSlice]
-      simp only [PMF.map_apply, heq, PMF.pure_apply, tsum_fintype]
-      by_cases hy : y = H
-      · simp only [hy, ↓reduceIte]
-        exact (tsum_fintype (uniformOracle M R)).symm.trans (PMF.tsum_coe _)
-      · simp [hy]
-    exact (congrArg (O.toPMF.bind ·) (funext h0)).trans (PMF.bind_pure _)
-  | @insert m s hms ih =>
-    intro hdisj
-    have hm : (a, k, m) ∉ O.fixed := hdisj m (Finset.mem_insert_self m s)
-    have hcomm (H : Salt × K × M → R) (f : M → R) (y : R) :
-        plantSlice a k (insert m s) H (Function.update f m y) =
-          plantSlice a k s (Function.update H (a, k, m) y) f := by
-      funext ⟨a', k', m'⟩
-      by_cases h0 : (a', k', m') = (a, k, m)
-      · obtain ⟨rfl, rfl, rfl⟩ := h0
-        simp [plantSlice, hms]
-      · simp only [plantSlice, Finset.mem_insert, Function.update_of_ne h0]
-        by_cases h2 : a' = a ∧ k' = k ∧ m' ∈ s
-        · have hm' : m' ≠ m := fun h => hms (h ▸ h2.2.2)
-          simp [h2, Function.update_of_ne hm']
-        · have h1 : ¬ (a' = a ∧ k' = k ∧ (m' = m ∨ m' ∈ s)) := by
-            rintro ⟨rfl, rfl, rfl | hms'⟩ <;> [exact h0 rfl; exact h2 ⟨rfl, rfl, hms'⟩]
-          simp [h2, h1]
-    have hstep (H : Salt × K × M → R) :
-        ((uniformOracle M R).map fun f => plantSlice a k (insert m s) H f) =
-          (PMF.uniformOfFintype R).bind fun y =>
-            (uniformOracle M R).map fun f =>
-              plantSlice a k s (Function.update H (a, k, m) y) f := by
-      conv_lhs => rw [uniformOracle, ← Probability.PMF.uniformOfFintype_update m]
-      simp only [uniformOracle, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind, hcomm]
-    calc (O.toPMF.bind fun H => (uniformOracle M R).map fun f => plantSlice a k (insert m s) H f)
-        = (O.toPMF.bind fun H => (PMF.uniformOfFintype R).bind fun y =>
-            (uniformOracle M R).map fun f => plantSlice a k s (Function.update H (a, k, m) y) f) :=
-          congrArg (O.toPMF.bind ·) (funext hstep)
-      _ = ((O.toPMF.bind fun H => (PMF.uniformOfFintype R).map fun y =>
-            Function.update H (a, k, m) y).bind fun H =>
-              (uniformOracle M R).map fun f => plantSlice a k s H f) := by
-          simp only [pmf_norm, Function.comp_def]
-      _ = O.toPMF := by
-          rw [O.toPMF_bind_update_uniform hm,
-            ih fun m' hm' => hdisj m' (Finset.mem_insert_of_mem hm')]
-
-private theorem toPMF_bind_plantOracle
-    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
-    [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R]
-    {P : ℕ} (O : BitFixingOracle (Salt × K × M) R P) (a : Salt) (k : K)
-    (hfree : ∀ m : M, (a, k, m) ∉ O.fixed) :
-    (O.toPMF.bind fun H => (uniformOracle M R).map fun f => plantOracle a k H f) = O.toPMF := by
-  have heq : (fun (H : Salt × K × M → R) (f : M → R) => plantSlice a k Finset.univ H f) =
-      plantOracle a k := by
-    funext H f x
-    simp [plantSlice, plantOracle]
-  simpa only [heq] using toPMF_bind_plantSlice O a k Finset.univ fun m _ => hfree m
+private def macSliceEmb (a : Salt) (k : K) : M ↪ Salt × K × M :=
+  ⟨fun m => (a, k, m), fun _ _ h => (Prod.mk.inj (Prod.mk.inj h).2).2⟩
 
 private noncomputable def blindMacLoop [DecidableEq M] [DecidableEq R]
     (H : Salt × K × M → R) (a : Salt)
@@ -430,9 +356,9 @@ private theorem plant_step_le_blind_add_hit {α : Type} [DecidableEq Salt] [Deci
     (H : Salt × K × M → R) (f : M → R) (a : Salt) (k : K)
     {p : ProbOracleComp (fun _ : Salt × K × M => R) α}
     (c₁ c₂ : α → ProbOracleComp (fun _ : Salt × K × M => R) Bool) (h : α → ProbComp Bool)
-    (hbase : ∀ v, Pr[(c₁ v).run fun x => pure (plantOracle a k H f x)] ≤
+    (hbase : ∀ v, Pr[(c₁ v).run fun x => pure (Function.extend (macSliceEmb a k) f H x)] ≤
       Pr[(c₂ v).run fun x => pure (H x)] + Pr[h v]) :
-    Pr[(p >>= c₁).run fun x => pure (plantOracle a k H f x)] ≤
+    Pr[(p >>= c₁).run fun x => pure (Function.extend (macSliceEmb a k) f H x)] ≤
       Pr[(p >>= c₂).run fun x => pure (H x)] + Pr[evalFlag H a k false p h] := by
   induction p using OracleComp.induction with
   | pure v => simpa [evalFlag, runState_pure, pure_bind] using hbase v
@@ -449,10 +375,15 @@ private theorem plant_step_le_blind_add_hit {α : Type} [DecidableEq Salt] [Deci
       rw [bind_assoc, prob_run_query_inr, bind_assoc, prob_run_query_inr, prob_evalFlag_inr]
       by_cases hqk : q.1 = a ∧ q.2.1 = k
       · rw [ite_eq_left hqk]
-        have h1 : Pr[ProbOracleComp.run (cont (plantOracle a k H f q) >>= c₁)
-            fun x => pure (plantOracle a k H f x)] ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
+        have h1 : Pr[ProbOracleComp.run
+            (cont (Function.extend (macSliceEmb a k) f H q) >>= c₁)
+            fun x => pure (Function.extend (macSliceEmb a k) f H x)] ≤ 1 :=
+          Probability.PMF.toReal_apply_le_one _ _
         exact h1.trans (le_add_of_nonneg_of_le ENNReal.toReal_nonneg le_rfl)
-      · rw [ite_eq_right hqk, show plantOracle a k H f q = H q by simp [plantOracle, hqk]]
+      · have hnot : Function.extend (macSliceEmb a k) f H q = H q :=
+          Function.extend_apply' f H q fun ⟨m, hm⟩ =>
+            hqk ⟨(Prod.mk.inj hm).1.symm, (Prod.mk.inj (Prod.mk.inj hm).2).1.symm⟩
+        rw [ite_eq_right hqk, hnot]
         exact ih (H q)
 
 private theorem sum_evalFlag_le {α : Type} [Fintype K] [DecidableEq Salt] [DecidableEq K]
@@ -515,7 +446,8 @@ private theorem saltedMacLoop_plant_le_blind_add_hit
     (B : Salt × Option (State × R) →
       ProbOracleComp (fun _ : Salt × K × M => R) ((M × State) ⊕ (M × R))) :
     ∀ (r : ℕ) (log : List M) (st : Option (State × R)),
-      Pr[(saltedMacLoop a k B r log st).run fun x => pure (plantOracle a k H f x)] ≤
+      Pr[(saltedMacLoop a k B r log st).run fun x =>
+          pure (Function.extend (macSliceEmb a k) f H x)] ≤
         Pr[(blindMacLoop H a B r log st).run fun m => pure (f m)] +
           Pr[hitMacLoop H f a k B r st]
   | r, log, st => by
@@ -547,15 +479,17 @@ private theorem saltedMacLoop_plant_le_blind_add_hit
       refine congrArg (Pr[·]) (congrArg (_ >>= ·) (funext ?_))
       rintro (⟨m, st'⟩ | ⟨m, t⟩) <;>
         cases r <;> simp [c₂, run_bind, run_query, run_pure, run_sample]
+    have happ (m : M) : Function.extend (macSliceEmb a k) f H (a, k, m) = f m :=
+      (macSliceEmb a k).injective.extend_apply f H m
     rw [saltedMacLoop, hhit, hblind]
     refine plant_step_le_blind_add_hit H f a k c₁ c₂ _ ?_
     rintro (⟨m, st'⟩ | ⟨m, t⟩)
     · cases r with
       | zero => simp [c₁, c₂, run_pure]
       | succ r' =>
-        simpa [c₁, c₂, plantOracle, run_bind, run_query, run_sample] using
+        simpa [c₁, c₂, happ, run_bind, run_query, run_sample] using
           saltedMacLoop_plant_le_blind_add_hit H f a k B r' (m :: log) (some (st', f m))
-    · simp [c₁, c₂, plantOracle, run_query, run_pure]
+    · simp [c₁, c₂, happ, run_query, run_pure]
 
 private theorem sum_hitMacLoop_le
     [Fintype K] [DecidableEq Salt] [DecidableEq K]
@@ -607,11 +541,12 @@ private theorem bfrom_saltedMac_key_term_le
     exact ((Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
       (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)).trans
       (le_add_of_nonneg_right (Finset.sum_nonneg fun _ _ => by positivity))
-  · have hplant := congrArg (fun ν : PMF (Salt × K × M → R) =>
-      Pr[ν.bind fun H => ProbComp.eval ((saltedMacLoop a k B q [] none).run fun x => pure (H x))])
-      (toPMF_bind_plantOracle O a k fun m hm =>
-        hk (Finset.mem_image.mpr ⟨(a, k, m), Finset.mem_filter.mpr ⟨hm, rfl⟩, rfl⟩)).symm
-    simp only [pmf_norm, Function.comp_def, Probability.PMF.bind_apply_toReal] at hplant
+  · have hfree : ∀ m : M, macSliceEmb a k m ∉ O.fixed := fun m hm =>
+      hk (Finset.mem_image.mpr ⟨(a, k, m), Finset.mem_filter.mpr ⟨hm, rfl⟩, rfl⟩)
+    have hplant := congrArg (fun ν : PMF Bool => Pr[ν])
+      (O.toPMF_bind_bind_extend (macSliceEmb a k) hfree
+        (fun H => ProbComp.eval ((saltedMacLoop a k B q [] none).run fun x => pure (H x)))).symm
+    simp only [Probability.PMF.bind_apply_toReal] at hplant
     rw [ite_eq_right hk, zero_add, hplant]
     exact Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun f _ =>
       mul_le_mul_of_nonneg_left (saltedMacLoop_plant_le_blind_add_hit H f a k B q [] none)
