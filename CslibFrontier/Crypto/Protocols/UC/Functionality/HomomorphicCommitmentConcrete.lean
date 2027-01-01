@@ -350,7 +350,9 @@ structure HComInv (cap : ℕ) (s : HComState) : Prop where
   /-- Delivered opening receipts correspond to recorded openings. -/
   openDelivered_spec : ∀ ids, s.openDelivered ids = true → (s.opened ids).isSome = true
 
-private def HComStepRel (cap : ℕ) (s₁ s₂ : HComState) : Prop :=
+/-- Reachability step relation on `HComState` at capacity `cap`: preserves `HComInv cap`,
+write-once committed `bits`, and write-once recorded `opened` values. -/
+@[expose] def HComStepRel (cap : ℕ) (s₁ s₂ : HComState) : Prop :=
   HComInv cap s₁ →
     HComInv cap s₂ ∧
       (∀ id b, s₁.bits id = some b → s₂.bits id = some b) ∧
@@ -440,7 +442,7 @@ private theorem hcomStepBackdoor_stepRel {cap : ℕ} (s : HComState) (q : HComBa
 
 /-- Every reachable execution state of `fHCom sender cap` satisfies `HComStepRel (cap κ)` along
 arbitrary multi-step adversary/environment runs. -/
-private theorem execMachine_fHCom_stepRel {AdvQ AdvR α : Type}
+theorem execMachine_fHCom_stepRel {AdvQ AdvR α : Type}
     (sender : Fin 2) (cap : ℕ → ℕ)
     (A : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) AdvQ AdvR)
     (κ : ℕ) (C : Finset (Fin 2))

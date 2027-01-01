@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.HomomorphicCommitment
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.PullBridgeConcrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
@@ -63,19 +64,10 @@ private theorem succProbability_typedPush_le_ucExec {n : ℕ} {In Out NetQ NetR 
     (C : Finset (Fin n)) (Z : UC.Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
     (fuel : ℕ) :
     Game.succProbability (TypedPush.exec (ucTypedPushSystem π A C Z κ) z fuel).eval ≤
-      Game.succProbability (UC.exec π A C Z κ z).eval := by
-  rw [← NNReal.coe_le_coe, Game.coe_succProbability, Game.coe_succProbability]
-  have h1 : (TypedPush.exec (ucTypedPushSystem π A C Z κ) z fuel).eval true =
-      (run (ucTypedPushSystem π A C Z κ) z fuel).eval (some true) := by
-    rw [eval_exec, PMF.map_apply]
-    refine (tsum_eq_single (some true) fun a ha => ?_).trans (by simp)
-    rcases a with _ | (_ | _)
-    · simp
-    · simp
-    · exact absurd rfl ha
-  rw [h1]
-  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-    (eval_run_ucTypedPushSystem_some_le π A C Z κ z fuel true)
+      Game.succProbability (UC.exec π A C Z κ z).eval :=
+  Game.succProbability_mono
+    ((eval_typedPushGame_true (ucTypedPushSystem π A C Z κ) z fuel).trans_le
+      (eval_run_ucTypedPushSystem_some_le π A C Z κ z fuel true))
 
 /-- Unconditional ideal-world `C = {0}` binding inequality in `ucTypedPushSystem`: for every
 simulator `S0`, every `S1`, every `(kappa, id, z1, z2)`, and every pair of fuels `fuel1 fuel2 : Nat`

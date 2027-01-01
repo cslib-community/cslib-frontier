@@ -43,8 +43,9 @@ register_result "uc-impossibility-hcom" where
     ideal-world binding inequality bounding the sum of false and true success probabilities by 1; \
     (4) concrete single-(kappa, id) quantitative trade-offs against arbitrary simulators and \
     Game.IndistinguishableWithin; and (5) concrete and asymptotic plain-model impossibility \
-    theorems against dummy-adversary emulation and full UC realization (assuming eventually \
-    id < cap kappa and honest acceptance probabilities summing to at least 1 + c with c > 0). \
+    theorems against dummy-adversary emulation and full UC realization (assuming \
+    polynomial-call-bounded linear-opening verification hV at slot id, eventually id < cap kappa, \
+    and honest acceptance probabilities summing to at least 1 + c with c > 0). \
     Model boundaries: PlainHComScheme models a two-party, single-session plain-model multi-slot \
     commitment and linear-opening protocol with no setup and no shared state; when cap kappa = 0, \
     fHCom 0 cap accepts no commitments and is trivially realizable; PolyBounded counts oracle \

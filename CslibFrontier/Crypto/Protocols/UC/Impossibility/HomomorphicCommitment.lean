@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.HomomorphicCommitment.Environments
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Support
@@ -431,119 +432,17 @@ public theorem exec_real_corruptCommitterEnv_eq_exec_fHCom {CommitMsg Decom Open
   rw [exec_real_corruptCommitterEnv_eq scheme S₁ cap hid b z₁,
     exec_fHCom_corruptReceiverEnv_eq scheme S₁ cap hid b z₂]
 
-/-! ### Ideal-world binding invariant for `fHCom 0 cap` -/
+/-! ### Ideal-world binding via `HComInv` and `HComStepRel` -/
 
-private def hcomSound (s : HComState) : Prop :=
-  (∀ j, s.comDelivered j = true → (s.bits j).isSome = true) ∧
-  (∀ id v, s.opened [id] = some v → s.bits id = some v)
-
-private def hcomBitsMono (s s' : HComState) : Prop :=
-  ∀ j b, s.bits j = some b → s'.bits j = some b
-
-private def HComStepRel (s s' : HComState) : Prop :=
-  (hcomSound s → hcomSound s') ∧ hcomBitsMono s s'
-
-private theorem hcom_stepSender_rel (x : HComInput) (s : HComState) :
-    HComStepRel s (s.stepSender x).2 := by
-  cases x with
-  | commit cid cb =>
-    dsimp only [HComState.stepSender]
-    split_ifs with h
-    · have hnone : s.bits cid = none :=
-        Option.isNone_iff_eq_none.mp (Bool.and_eq_true _ _ |>.mp h).2
-      refine ⟨fun ⟨hc, ho⟩ => ⟨fun j hj => ?_,
-          fun id v hv => update_option_mono hnone (ho id v hv)⟩,
-        fun j b hj => update_option_mono hnone hj⟩
-      rcases eq_or_ne j cid with rfl | hne
-      · simp
-      · simpa [Function.update_of_ne hne] using hc j hj
-    · exact ⟨id, fun _ _ h => h⟩
-  | openLin ids =>
-    dsimp only [HComState.stepSender]
-    split_ifs with hall
-    · refine ⟨fun ⟨hc, ho⟩ => ⟨hc, fun id v hv => ?_⟩, fun _ _ h => h⟩
-      rcases eq_or_ne ids [id] with rfl | hid
-      · simp only [Function.update_self, Option.some.injEq] at hv
-        obtain ⟨b, hb⟩ :=
-          Option.isSome_iff_exists.mp ((List.all_eq_true.mp hall) id List.mem_cons_self)
-        simp only [xorBits, List.foldl_cons, List.foldl_nil, hb, Option.getD_some,
-          Bool.false_xor] at hv
-        exact hv ▸ hb
-      · exact ho id v (by simpa [Function.update_of_ne (Ne.symm hid)] using hv)
-    · exact ⟨id, fun _ _ h => h⟩
-  | queryCommit _ | queryOpen _ => exact ⟨id, fun _ _ h => h⟩
-
-private theorem hcom_stepBackdoor_rel (q : HComBackdoor) (s : HComState) :
-    HComStepRel s (s.stepBackdoor q).2 := by
-  refine ⟨fun ⟨hc, ho⟩ => ⟨fun j hj => ?_, ?_⟩, fun j b hb => ?_⟩
-  · rw [HComState.stepBackdoor_bits]
-    cases q with
-    | deliverCommit cid =>
-      dsimp only [HComState.stepBackdoor] at hj
-      split_ifs at hj with h
-      · rcases eq_or_ne j cid with rfl | hne
-        · exact (Bool.and_eq_true _ _ |>.mp h).2
-        · exact hc j (by simpa [Function.update_of_ne hne] using hj)
-      · exact hc j hj
-    | deliverOpen _ =>
-      dsimp only [HComState.stepBackdoor] at hj
-      split_ifs at hj <;> exact hc j hj
-    | queryCommit _ | queryOpen _ | abort => exact hc j hj
-  · simpa only [HComState.stepBackdoor_bits, HComState.stepBackdoor_opened] using ho
-  · rwa [HComState.stepBackdoor_bits]
-
-private theorem execMachine_fHCom_rel {AdvQ AdvR α : Type} (cap : ℕ → ℕ)
-    (S₀ : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin 2))
-    (prog : ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) α)
-    (st₀ : (execMachine (fHCom 0 cap).toProtocol S₀ κ C).State) {a : α}
-    {st₁ : (execMachine (fHCom 0 cap).toProtocol S₀ κ C).State}
-    (hx : (a, st₁) ∈ (Machine.closeEval
-      ((execMachine (fHCom 0 cap).toProtocol S₀ κ C).runFrom prog st₀)).support) :
-    HComStepRel st₀.2 st₁.2 := by
-  refine execMachine_invariant_of_mem_support_runFrom (fHCom 0 cap).toProtocol S₀ κ C HComStepRel
-    (fun _ => ⟨id, fun _ _ h => h⟩)
-    (fun h1 h2 => ⟨h2.1 ∘ h1.1, fun j b hb => h2.2 j b (h1.2 j b hb)⟩) ?_ prog st₀ hx
-  intro q₀ s r hr
-  rcases q₀ with ⟨i, x⟩ | bq
-  · change r ∈ (Machine.closeEval (pure (s.stepInput 0 i x))).support at hr
-    rw [Machine.closeEval_pure] at hr
-    supp_cases hr
-    dsimp only [HComState.stepInput]
-    split_ifs
-    · exact hcom_stepSender_rel x s
-    · cases x <;> exact ⟨id, fun _ _ h => h⟩
-  · change r ∈ (Machine.closeEval (pure (s.stepBackdoor bq))).support at hr
-    rw [Machine.closeEval_pure] at hr
-    supp_cases hr
-    exact hcom_stepBackdoor_rel bq s
-
-private theorem execMachine_fHCom_sound_of_init {AdvQ AdvR α : Type} (cap : ℕ → ℕ)
-    (S₀ : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin 2))
-    (prog : ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) α)
-    {a : α} {st₁ : (execMachine (fHCom 0 cap).toProtocol S₀ κ C).State}
-    (hx : (a, st₁) ∈
-      ((execMachine (fHCom 0 cap).toProtocol S₀ κ C).init >>= fun st₀ =>
-        Machine.closeProgram
-          ((execMachine (fHCom 0 cap).toProtocol S₀ κ C).runFrom prog st₀)).eval.support) :
-    hcomSound st₁.2 := by
-  rw [ProbComp.eval_bind] at hx
-  supp_cases hx with ⟨st₀, hst₀, hx'⟩
-  rw [init_execMachine_fHCom, ProbComp.eval_map] at hst₀
-  supp_cases hst₀ with ⟨_, _, rfl⟩
-  exact (execMachine_fHCom_rel cap S₀ κ C prog _ hx').1
-    ⟨fun _ h => absurd h Bool.false_ne_true, fun _ _ h => by simp [fHComExecState] at h⟩
-
-private theorem queryOpen_not_eq_of_locked (s : HComState) (id : ℕ) (bStar : Bool)
-    (hsnd : hcomSound s) (hbit : s.bits id = some bStar) :
+private theorem queryOpen_not_eq_of_locked {c : ℕ} (s : HComState) (id : ℕ) (bStar : Bool)
+    (hinv : HComInv c s) (hbit : s.bits id = some bStar) :
     (s.stepReceiver (.queryOpen [id])).1 ≠ some (.openedLin [id] (!bStar)) := by
   dsimp only [HComState.stepReceiver]
   split_ifs
   · cases ho : s.opened [id] with
     | none => simp
     | some v =>
-      have hv : v = bStar := Option.some.inj ((hsnd.2 id v ho).symm.trans hbit)
+      have hv : v = bStar := by simpa [xorBits, hbit] using (hinv.opened_spec [id] v ho).2
       subst hv
       cases v <;> simp
   · simp
@@ -563,7 +462,7 @@ private theorem handle_execMachine_fHCom_query_one {AdvQ AdvR : Type} (cap : ℕ
 private theorem eval_corruptCommitterSuffix_locked_not {CommitMsg OpenMsg : Type}
     (S₁ S₀ : HComSim CommitMsg OpenMsg) (cap : ℕ → ℕ) (κ id : ℕ) (bStar : Bool)
     (st₁ : (S₁ κ {1}).State) (recDel₁ ab₁ : Bool) (stS₀ : (S₀ κ {0}).State)
-    (s : HComState) (hsnd : hcomSound s) (hbit : s.bits id = some bStar) :
+    (s : HComState) (hinv : HComInv (cap κ) s) (hbit : s.bits id = some bStar) :
     (Prod.fst <$> Machine.closeProgram
       ((execMachine (fHCom 0 cap).toProtocol S₀ κ {0}).runFrom
         (corruptCommitterSuffix S₁ cap (!bStar) κ id (some (st₁, recDel₁, ab₁)))
@@ -583,7 +482,7 @@ private theorem eval_corruptCommitterSuffix_locked_not {CommitMsg OpenMsg : Type
         ProbComp.eval_pure] using hres' : res = false ∧ _).1
     rw [Machine.runFrom_bind, Machine.closeProgram_bind, ProbComp.eval_bind] at hres'
     supp_cases hres' with ⟨⟨_, ⟨stA, stP⟩⟩, hmid, htail⟩
-    have hrel := execMachine_fHCom_rel cap S₀ κ {0} _ _ hmid
+    have hrel := execMachine_fHCom_stepRel 0 cap S₀ κ {0} _ _ _ hmid
     have htail' : (res, stf) ∈ (Machine.closeProgram
         ((execMachine (fHCom 0 cap).toProtocol S₀ κ {0}).runFrom
           (ProbOracleComp.query (Sum.inl (1, .queryOpen [id])) >>= fun out =>
@@ -593,15 +492,15 @@ private theorem eval_corruptCommitterSuffix_locked_not {CommitMsg OpenMsg : Type
       handle_execMachine_fHCom_query_one cap S₀ κ stA stP (.queryOpen [id]),
       pure_bind, Machine.runFrom_pure, Machine.closeProgram_pure, ProbComp.eval_pure] at htail'
     supp_cases htail'
-    exact decide_eq_false (queryOpen_not_eq_of_locked stP id bStar (hrel.1 hsnd)
-      (hrel.2 id bStar hbit))
+    exact decide_eq_false (queryOpen_not_eq_of_locked stP id bStar (hrel hinv).1
+      ((hrel hinv).2.1 id bStar hbit))
   · uc_norm
 
 private theorem succProbability_corruptCommitterSuffix_add_le_one {CommitMsg OpenMsg : Type}
     (S₁ S₀ : HComSim CommitMsg OpenMsg) (cap : ℕ → ℕ) (κ id : ℕ)
     (x : Option ((S₁ κ {1}).State × Bool × Bool) ×
       (execMachine (fHCom 0 cap).toProtocol S₀ κ {0}).State)
-    (hsnd : hcomSound x.2.2) :
+    (hinv : HComInv (cap κ) x.2.2) :
     Game.succProbability (Prod.fst <$> Machine.closeProgram
       ((execMachine (fHCom 0 cap).toProtocol S₀ κ {0}).runFrom
         (corruptCommitterSuffix S₁ cap false κ id x.1) x.2)).eval +
@@ -612,11 +511,11 @@ private theorem succProbability_corruptCommitterSuffix_add_le_one {CommitMsg Ope
   · simp [corruptCommitterSuffix, Game.succProbability_pure_false]
   · obtain ⟨stS₀, sP, rfl⟩ : ∃ stS₀ sP, st = fHComExecState cap S₀ κ {0} stS₀ sP :=
       ⟨st.1, st.2, rfl⟩
-    dsimp only [fHComExecState] at hsnd
+    dsimp only [fHComExecState] at hinv
     cases hbit : sP.bits id with
     | none =>
       have hcd : sP.comDelivered id = false :=
-        Bool.eq_false_iff.mpr fun h => by simpa [hbit] using hsnd.1 id h
+        Bool.eq_false_iff.mpr fun h => by simpa [hbit] using hinv.comDelivered_spec id h
       have hne : (sP.stepReceiver (.queryCommit id)).1 ≠ some (.committed id) := by
         dsimp only [HComState.stepReceiver]
         simp only [hcd, Bool.false_eq_true, ↓reduceIte]
@@ -630,7 +529,7 @@ private theorem succProbability_corruptCommitterSuffix_add_le_one {CommitMsg Ope
       norm_num
     | some bStar =>
       have h := eval_corruptCommitterSuffix_locked_not S₁ S₀ cap κ id bStar st₁ recDel₁ ab₁
-        stS₀ sP hsnd hbit
+        stS₀ sP hinv hbit
       cases bStar <;> simp only [Bool.not_false, Bool.not_true] at h <;>
         rw [h, Game.succProbability_pure_false] <;> simp [Game.succProbability_le_one]
 
@@ -662,11 +561,14 @@ public theorem succProbability_exec_fHCom_corruptCommitterEnv {CommitMsg OpenMsg
           NNReal.coe_le_coe.mpr (Game.succProbability_le_one (sufDist b x))
   have hle (x) (hx : x ∈ preDist.support) :
       (sufDist false x true).toReal + (sufDist true x true).toReal ≤ 1 := by
-    have hsnd : hcomSound x.2.2 := execMachine_fHCom_sound_of_init cap S₀ κ {0}
-      (corruptCommitterPrefix S₁ κ id) hx
+    have hinv : HComInv (cap κ) x.2.2 := by
+      dsimp only [preDist] at hx
+      rw [ProbComp.eval_bind] at hx
+      supp_cases hx with ⟨st₀, hst₀, hx'⟩
+      exact execMachine_fHCom_inv 0 cap S₀ κ {0} (corruptCommitterPrefix S₁ κ id) hst₀ hx'
     simpa only [NNReal.coe_add, NNReal.coe_one, Game.coe_succProbability, sufDist, M₀] using
       NNReal.coe_le_coe.mpr
-        (succProbability_corruptCommitterSuffix_add_le_one S₁ S₀ cap κ id x hsnd)
+        (succProbability_corruptCommitterSuffix_add_le_one S₁ S₀ cap κ id x hinv)
   rw [hexec false z₁, hexec true z₂, ← NNReal.coe_le_coe]
   simp only [NNReal.coe_add, NNReal.coe_one, Game.coe_succProbability,
     Probability.PMF.bind_apply_toReal_tsum, ← (hsum false).tsum_add (hsum true)]
