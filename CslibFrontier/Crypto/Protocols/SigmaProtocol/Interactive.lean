@@ -80,7 +80,6 @@ rewinding extractor, built for indexed families in
   `SigmaProtocol.commitOfTranscript`, `SigmaProtocol.challengeOfTranscript`,
   `SigmaProtocol.responseOfTranscript`, `SigmaProtocol.conversationOfTranscript`: transcript
   constructors and projections.
-* `SigmaProtocol.CommitRealizedBy`: `ProbComp` realization of `P.commit`.
 * `SigmaProtocol.toInteractiveVerifier`, `SigmaProtocol.toInteractiveProver`,
   `SigmaProtocol.toInteractiveReduction`: the interactive verifier, prover and reduction.
 * `SigmaProtocol.rbrState`: the round-by-round state function on prefixes of `P.interactiveSpec`.

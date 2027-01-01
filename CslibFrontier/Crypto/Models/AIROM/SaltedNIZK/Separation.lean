@@ -7,10 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness
-public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge
+public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Defs
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Asymptotic
+import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness
+import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
@@ -134,10 +135,8 @@ private theorem xorSigma_unpredictableCommitments (k : ℕ) :
 
 /-! ### Unsalted Zero-RO-Query Soundness Attack -/
 
-private noncomputable def comEmb (k S : ℕ) (hS : k ≤ S) : BitString k ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le
-    (by simpa [BitString.card] using Nat.pow_le_pow_right two_pos hS))
+private def comEmb (k S : ℕ) (hS : k ≤ S) : BitString k ↪ BitString S :=
+  ⟨BitString.zeroExtend, BitString.zeroExtend_injective hS⟩
 
 /-- Zero-RO-query preprocessing soundness attacker against unsalted (`Salt = Unit`) `xorSigma k`
 when `k <= S`. -/

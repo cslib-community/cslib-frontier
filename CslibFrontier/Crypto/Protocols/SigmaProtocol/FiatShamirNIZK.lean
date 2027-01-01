@@ -114,8 +114,6 @@ family, certified strict-PPT adaptive extractors (both witness-free simulation-e
 * `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKProve`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKVerify`: Fiat–Shamir non-interactive prover
   and verifier programs.
-* `Cslib.Crypto.Protocols.SigmaProtocol.UnpredictableCommitments`: `δ`-unpredictable commitments
-  on a relation.
 * `Cslib.Crypto.Protocols.SigmaProtocol.NIZKDistinguisherSpec`,
   `Cslib.Crypto.Protocols.SigmaProtocol.NIZKCallBounded`: two-channel prove/hash oracle interface
   and separate call budgets.

@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZkBridge
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

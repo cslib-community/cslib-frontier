@@ -51,6 +51,9 @@ challenge this gives the book's Definition 19.5 (`SpecialHVZK.conversation_eq`).
 * `SigmaProtocol.Complete`: honest conversations always accept.
 * `SigmaProtocol.SpecialSoundness`: an explicit witness extractor (Definition 19.4).
 * `SigmaProtocol.SpecialHVZK`: an explicit perfect simulator (Definition 19.5).
+* `SigmaProtocol.CommitRealizedBy`: `ProbComp` realization of `P.commit`.
+* `SigmaProtocol.UnpredictableCommitments`: `δ`-unpredictable commitments on a relation
+  (Definition 19.7).
 
 ## Main results
 

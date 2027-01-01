@@ -169,7 +169,7 @@ public theorem forgeWin_eq_bad {sp : SigmaProtocol Wit Stmt Com Chal Resp} {L : 
 /-- Action returned by an adaptive zero-knowledge distinguisher with private state `State`: either
 request a proof for `(w, x)` carrying next state `st`, or output a final distinguishing bit `b`.
 -/
-public inductive NizkZkAction (Wit Stmt Com Resp State : Type) : Type
+public inductive NizkZkAction (Wit Stmt State : Type) : Type
   /-- Request a proof for `(w, x)` with next adversary state `st`. -/
   | prove (w : Wit) (x : Stmt) (st : State)
   /-- Terminate with distinguishing bit `b`. -/
@@ -178,12 +178,12 @@ public inductive NizkZkAction (Wit Stmt Com Resp State : Type) : Type
 /-- Online distinguisher callback type for the adaptive salted NIZK zero-knowledge experiment. -/
 public abbrev NizkZkOnline (Salt Wit Stmt Com Chal Resp State : Type) : Type :=
   Salt × Option (State × Option (Com × Resp)) →
-    ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal) (NizkZkAction Wit Stmt Com Resp State)
+    ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal) (NizkZkAction Wit Stmt State)
 
 /-- `(S, T)`-`AI-ROM` distinguisher type for adaptive salted NIZK zero-knowledge games. -/
 public abbrev NizkZkAdversary (Salt Wit Stmt Com Chal Resp State : Type) (S : ℕ) : Type :=
   AIROMAdversary (Salt × (Stmt × Com)) Chal S
-    (Salt × Option (State × Option (Com × Resp))) (NizkZkAction Wit Stmt Com Resp State)
+    (Salt × Option (State × Option (Com × Resp))) (NizkZkAction Wit Stmt State)
 
 /-- Real `r`-prove-query loop for salted Fiat-Shamir zero knowledge under salt `a`. Valid prove
 requests (`valid w x = true`) receive an honest proof using `sampleCommit` and `H`; invalid

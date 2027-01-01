@@ -264,7 +264,7 @@ private theorem runWith_sliceReal_eq [DecidableEq Salt] [DecidableEq Stmt] [Deci
     (sp : SigmaProtocol Wit Stmt Com Chal Resp) (valid : Wit → Stmt → Bool)
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
     (p : ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal)
-      (NizkZkAction Wit Stmt Com Resp State))
+      (NizkZkAction Wit Stmt State))
     (cache : List ((Stmt × Com) × Chal)) :
     ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Chal)
         (ProbOracleComp.simulate (sliceRealQuery a H₀) p) cache =
@@ -360,7 +360,7 @@ private noncomputable def nizkZkSimSingle [DecidableEq Salt] [DecidableEq Stmt] 
 private theorem run_simulateState_progHandler_plantSalt [DecidableEq Salt] [DecidableEq Stmt]
     [DecidableEq Com] (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal) (f : Stmt × Com → Chal)
     (p : ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal)
-      (NizkZkAction Wit Stmt Com Resp State))
+      (NizkZkAction Wit Stmt State))
     (tbl : List ((Stmt × Com) × Chal)) :
     ((simulateState (nizkZkProgHandler a) p).run tbl).run (fun q => pure (plantSalt a H₀ f q)) =
       (·, tbl) <$> (ProbOracleComp.simulate (sliceSimQuery a H₀ tbl) p).run
@@ -452,7 +452,7 @@ private theorem runWith_sliceSim_eq [DecidableEq Salt] [DecidableEq Stmt] [Decid
     (valid : Wit → Stmt → Bool) (sim : Stmt → Chal → ProbComp (Com × Resp))
     (a : Salt) (H₀ : Salt × (Stmt × Com) → Chal)
     (p : ProbOracleComp (fun _ : Salt × (Stmt × Com) => Chal)
-      (NizkZkAction Wit Stmt Com Resp State))
+      (NizkZkAction Wit Stmt State))
     (tbl cache_ro : List ((Stmt × Com) × Chal)) :
     (ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype Chal)
         (ProbOracleComp.simulate (sliceSimQuery a H₀ tbl) p) cache_ro).map

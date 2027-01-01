@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import Cslib.Crypto.Negligible
-public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness
-public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge
+public import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Defs
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.Soundness
+import CslibFrontier.Crypto.Models.AIROM.SaltedNIZK.ZeroKnowledge
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
