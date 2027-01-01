@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.BitBlast
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLSynthesis
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
 public import CslibFrontier.Computability.Circuit.ReedMullerDecoding
-public import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform -- shake: keep
 
 /-!
 # The stages of local list decoding as De Morgan circuits
