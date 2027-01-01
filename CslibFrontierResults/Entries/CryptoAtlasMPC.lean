@@ -169,20 +169,15 @@ register_result "iknp-oblivious-transfer-extension-semi-honest" where
   ]
   scope := "Asymptotic uniform strict-PPT semi-honest security (ProtocolFamily.SemiHonestSecure \
     against corrupted sender {0} and corrupted receiver {1}) of the IKNP bit-transfer extension \
-    family iknpFamily hash m in the ideal batchOTSpec hybrid model (n base transfers of \
-    (m n)-bit strings extending to m n bit transfers, ℓ = 1, for any PolynomiallyBounded m) \
-    under standard CorrelationRobust hash, with certified PPT simulators and reduction \
-    (perfect sender simulation; exact game equality to CorrelationRobust against receiver). \
-    Static single-party semi-honest corruption only; malicious security (Theorems 2–3) and \
-    OT-hybrid composition remain open."
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    IshaiKilianNissimPetrank2003 (https://mit6875.github.io/PAPERS/extendingOT.pdf, CRYPTO 2003, \
-    LNCS 2729, pp. 145-161, SHA-256 b1336e811da8, Fig. 1 p. 152, Section 3.1 pp. 153-154, Section \
-    5 Def. 1 p. 157): verified all 4 theorems and opened definitions \
-    (ProtocolFamily.SemiHonestSecure, CorrelationRobust, iknpProtocol) with l = 1, ideal \
-    OT-hybrid model, and semi-honest static corruption clearly scoped."
+    family iknpFamily hash in the ideal batchOTSpec hybrid model (n base transfers of d-bit \
+    strings extending to d bit transfers with public batch-size parameter Desc := ℕ encoded in \
+    unary via encUnary and deterministic setup fun n => PMF.pure (m n), ℓ = 1, for any \
+    PolynomiallyBounded m, keeping Environment.IsPPT inhabited even for non-computable m) under \
+    standard CorrelationRobust hash, with certified PPT simulators and reduction (perfect sender \
+    simulation; exact game equality to CorrelationRobust against receiver). Static single-party \
+    semi-honest corruption only; malicious security (Theorems 2-3) and OT-hybrid composition \
+    remain open."
+  review := .recorded
 
 end
 
@@ -215,21 +210,18 @@ register_result "bellare-micali-ot-concrete-finite-control-bounds" where
   scope := "Library-original standalone concrete finite-control (ControlProfile / \
     StageControlBudgets) security reductions with explicit wrapper resource formulas and F-only \
     existential glue constants in Prop (hoisted before setup, maxLen, and ε), asymptotic \
-    recoveries, and fixed-group zero-key/zero-CRS tightness refutations for word-level CRS \
-    Bellare–Micali 1-out-of-2 OT with independent per-branch sender exponents (r₀, r₁) (inspired \
-    by Bellare–Micali CRYPTO 1989): semi-honest sender privacy from DDH (with 5 / 2 ^ n fair-coin \
-    slack) and malicious-receiver simultaneous-recovery security for independent uniform random \
-    group-element messages from CDH/WordCDH (with expected inverse-order slack plus 8 / 2 ^ n \
-    fair-coin slack; full malicious-receiver simulation for arbitrary chosen messages is not \
-    proved). Primary asymptotic security theorems live in BellareMicaliOT.Security \
+    recoveries, and odd prime-order (2 < F.order d) fixed-group generator-based tightness \
+    refutations (bmOTDoubleGenReceiver and bmOTGenCRSEnv) for word-level CRS Bellare-Micali \
+    1-out-of-2 OT with canonical subgroup/non-identity validation, nonzero setup/key/nonce \
+    sampling, and independent per-branch sender exponents (r₀, r₁) (inspired by Bellare-Micali \
+    CRYPTO 1989): semi-honest sender privacy from DDH (with 4 * expected_inv_order \
+    nonzero-exponent slack plus 5 / 2 ^ n fair-coin slack) and malicious-receiver \
+    simultaneous-recovery security for independent uniform random group-element messages from \
+    CDH/WordCDH (with expected inverse-order slack plus 8 / 2 ^ n fair-coin slack; full \
+    malicious-receiver simulation for arbitrary chosen messages is not proved). Primary \
+    asymptotic security theorems live in BellareMicaliOT.Security \
     (DDH.bmOTSemiHonestSenderSecure and CDH.bmOTMaliciousBothRandomMessagesSecure)."
-  review := .agentReviewed
-  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
-    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
-    true; no external source locators claimed) concrete finite-control Bellare–Micali 1-out-of-2 \
-    OT security reductions and fixed-group tightness refutations (all eleven registered theorems) \
-    in CslibFrontier.Crypto.Computational.BellareMicaliOT.Concrete. Title and scope accurately \
-    disclose finite-control resource profiles, fair-coin slacks, and random-message scope."
+  review := .recorded
 
 end
 
