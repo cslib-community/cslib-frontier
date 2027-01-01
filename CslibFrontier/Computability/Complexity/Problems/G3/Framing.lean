@@ -15,11 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.SumBounds
-import CslibFrontier.Foundations.Data.Nat.Fields
-import CslibFrontier.Foundations.Data.Nat.Log2
+import CslibFrontier.Foundations.Data.List.ZipIdxFind
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
-import CslibFrontier.Logics.Propositional.CNF.Eval
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -47,7 +44,7 @@ open Cslib.Logic.PL Turing.MultiTapeTM ComputableInLogSpace
 
 variable {α : Type}
 
-public def emitDNF (outer : α → ℕ) (terms : α × ℕ → ℕ) (size : (α × ℕ) × ℕ → ℕ)
+private def emitDNF (outer : α → ℕ) (terms : α × ℕ → ℕ) (size : (α × ℕ) × ℕ → ℕ)
     (name : ((α × ℕ) × ℕ) × ℕ → ℕ) (polarity : ((α × ℕ) × ℕ) × ℕ → Bool) (x : α) : DNF ℕ :=
   (List.range (outer x)).flatMap fun i =>
     (List.range (terms (x, i))).map fun j =>
@@ -242,7 +239,7 @@ open Cslib.Logic.PL Turing.MultiTapeTM ComputableInLogSpace
 open Cslib.BitString (blocksEquiv length_enum)
 open G3Clock (Index next)
 open G3ClockDNF (FrontierTest adjacency synchronization illAt illDNF rowTerm
-  compileFrontiers compileFrontiers_eq_rows clockRows clockRows_logSpace encFixedBits)
+  compileFrontiers compileFrontiers_eq_rows clockRows clockRows_logSpace)
 open G3ClockPosition (varIndex varIndex_eq)
 open G3Framing (emitDNF emitDNF_logSpace encChunk encTermIndex encLiteralIndex)
 
@@ -250,7 +247,7 @@ private def nextPair (pairs i : ℕ) : ℕ := (i + 1) % pairs
 
 private def prevPair (pairs i : ℕ) : ℕ := if i = 0 then pairs - 1 else i - 1
 
-public abbrev arity (sync : Bool) : ℕ := if sync then 3 else 2
+private abbrev arity (sync : Bool) : ℕ := if sync then 3 else 2
 
 private def endpoint (second sync : Bool) (pairs i block : ℕ) : ℕ :=
   if block = 0 then i
@@ -266,7 +263,7 @@ private def owner (second sync : Bool) (block : ℕ) : Bool :=
 private def expected (sync : Bool) (block : ℕ) : Bool :=
   if sync then decide (block < 2) else true
 
-public def localRows (second sync : Bool) (pairs i : ℕ) :
+private def localRows (second sync : Bool) (pairs i : ℕ) :
     List (BitString (arity sync * 4)) :=
   clockRows (fun b => decide (endpoint second sync pairs i b.val = 0))
     (fun b => expected sync b.val)
@@ -275,7 +272,7 @@ private def blockName (pairs : ℕ) (second : Bool) (e slot : ℕ) : ℕ :=
   (if second then 2 * pairs else 0) +
     2 * (if slot < 2 then prevPair pairs e else e) + slot % 2
 
-public def slotName (second sync : Bool) (pairs i k : ℕ) : ℕ :=
+private def slotName (second sync : Bool) (pairs i k : ℕ) : ℕ :=
   blockName pairs (owner second sync (k / 4)) (endpoint second sync pairs i (k / 4)) (k % 4)
 
 private def checks {n : ℕ} (second : Bool) (i : Index n) :
@@ -330,7 +327,7 @@ private theorem varIndex_scope {n : ℕ} (second sync : Bool) (i : Index n)
 private example : (List.range 4).map (fun k => slotName true true 4 2 (k + 4)) = [6, 7, 0, 1] := by
   decide
 
-public def templateTerm {w : ℕ} (name : ℕ → ℕ) (row : BitString w) : Term ℕ :=
+private def templateTerm {w : ℕ} (name : ℕ → ℕ) (row : BitString w) : Term ℕ :=
   List.ofFn (fun k => (name k.val, row k))
 
 private def templateChunk (second : Bool) (n i : ℕ) : DNF ℕ :=
@@ -363,25 +360,25 @@ private theorem relabel_illAt_eq_template {n : ℕ} (second : Bool) (i : Index n
   exact congrArg₂ List.append (relabel_compileFrontiers_eq_template second false i)
     (relabel_compileFrontiers_eq_template second true i)
 
-public def adjacencyCount (second : Bool) (n i : ℕ) : ℕ :=
+private def adjacencyCount (second : Bool) (n i : ℕ) : ℕ :=
   (localRows second false (n + 3) i).length
 
-public def useSync (second : Bool) (n i j : ℕ) : Bool :=
+private def useSync (second : Bool) (n i j : ℕ) : Bool :=
   decide (adjacencyCount second n i ≤ j)
 
-public def termCount (second : Bool) : ℕ × ℕ → ℕ
+private def termCount (second : Bool) : ℕ × ℕ → ℕ
   | (n, i) => adjacencyCount second n i + (localRows second true (n + 3) i).length
 
-public def termSize (second : Bool) : (ℕ × ℕ) × ℕ → ℕ
+private def termSize (second : Bool) : (ℕ × ℕ) × ℕ → ℕ
   | ((n, i), j) => arity (useSync second n i j) * 4
 
-public def literalName (second : Bool) : ((ℕ × ℕ) × ℕ) × ℕ → ℕ
+private def literalName (second : Bool) : ((ℕ × ℕ) × ℕ) × ℕ → ℕ
   | (((n, i), j), k) => slotName second (useSync second n i j) (n + 3) i k
 
-public def rowPolarity {w : ℕ} (rows : List (BitString w)) (j k : ℕ) : Bool :=
+private def rowPolarity {w : ℕ} (rows : List (BitString w)) (j k : ℕ) : Bool :=
   (List.ofFn (rows.getD j (fun _ => false))).getD k false
 
-public def literalPolarity (second : Bool) : ((ℕ × ℕ) × ℕ) × ℕ → Bool
+private def literalPolarity (second : Bool) : ((ℕ × ℕ) × ℕ) × ℕ → Bool
   | (((n, i), j), k) =>
     if useSync second n i j then
       rowPolarity (localRows second true (n + 3) i) (j - adjacencyCount second n i) k
@@ -433,7 +430,7 @@ private theorem illDNF_eq_flatMap_template (second : Bool) (n : ℕ) :
   intro i _
   exact relabel_illAt_eq_template second i
 
-@[expose] public def emitClock (second : Bool) : ℕ → DNF ℕ :=
+public def emitClock (second : Bool) : ℕ → DNF ℕ :=
   emitDNF (· + 3) (termCount second) (termSize second) (literalName second) (literalPolarity second)
 
 /-- The indexed emitter preserves the source's term order and each term's literal order. -/
@@ -501,12 +498,12 @@ private theorem slotName_logSpace (second sync : Bool) {pairs i k : α → ℕ}
   exact blockName_logSpace hp he hs (owner_logSpace second sync hb)
 
 private theorem rowPolarity_logSpace {w : ℕ} {rows : α → List (BitString w)} {j k : α → ℕ}
-    (hr : ComputableInLogSpace rows enc (encList (encFixedBits w)))
+    (hr : ComputableInLogSpace rows enc (encList (encBitString w)))
     (hj : ComputableInLogSpace j enc encUnary) (hk : ComputableInLogSpace k enc encUnary) :
     ComputableInLogSpace (fun a => rowPolarity (rows a) (j a) (k a)) enc encBool := by
   have hrow := (optionGetD (fun _ : Fin w => false)).comp' (hr.getElem?' hj)
   have hofFn : ComputableInLogSpace (List.ofFn : BitString w → List Bool)
-      (encFixedBits w) (encList encBool) := .of_finite _
+      (encBitString w) (encList encBool) := .of_finite _
   refine ((optionGetD false).comp' ((hofFn.comp' hrow).getElem?' hk)).congr_fun fun a => ?_
   simp only [rowPolarity, List.getD_eq_getElem?_getD]
 
@@ -517,7 +514,7 @@ private theorem outer_logSpace : ComputableInLogSpace (fun n => n + 3) encUnary 
 
 private theorem localRows_logSpace (second sync : Bool) :
     ComputableInLogSpace (fun p : ℕ × ℕ => localRows second sync (p.1 + 3) p.2)
-      (encChunk encUnary) (encList (encFixedBits (arity sync * 4))) := by
+      (encChunk encUnary) (encList (encBitString (arity sync * 4))) := by
   let hchunk := fst (encChunk encUnary) encUnary
   let hblock := snd (encChunk encUnary) encUnary
   have hp := outer_logSpace.comp' (fst' hchunk)
@@ -614,7 +611,7 @@ preserve the literal order required by the binary record encoding.
 namespace Cslib.Complexity.G3OrderedEmitter
 
 open Cslib.Logic.PL
-open G3Framing (emitDNF getElem?_split3 indexedSplit)
+open G3Framing (getElem?_split3 indexedSplit)
 
 private theorem split3_eq_range {V : Type*} (fresh : ℕ → V) (c : Clause V) :
     Clause.split3 fresh 0 c =
@@ -638,33 +635,13 @@ public def splitAt {V : Type*} (φ : CNF V) (q : ℕ) : List (Clause (V ⊕ (ℕ
 
 public theorem to3CNF_eq_flatMap_splitAt {V : Type*} (φ : CNF V) :
     φ.to3CNF = (List.range φ.length).flatMap (splitAt φ) := by
-  rw [CNF.to3CNF, G3SuccessorClause.zipIdx_eq_ofFn, List.ofFn_eq_map, List.flatMap_map,
+  rw [CNF.to3CNF, Cslib.ForMathlib.List.zipIdx_eq_ofFn, List.ofFn_eq_map, List.flatMap_map,
     ← List.map_coe_finRange_eq_range, List.flatMap_map]
   apply List.flatMap_congr
   intro i _
   simp only [splitAt, rawAt, List.getD_eq_getElem?_getD,
     List.getElem?_eq_getElem i.isLt, Option.getD_some]
   rw [split3_eq_range, Clause.length_relabel]
-
-private def guardChunk {V W : Type*} (guard : Term W) (name : V ⊕ (ℕ × ℕ) → W)
-    (φ : CNF V) (q : ℕ) : DNF W :=
-  (splitAt φ q).map fun c => guard ++ (c.relabel name).negate
-
-private theorem guardedNegate_eq_flatMap {V W : Type*} (guard : Term W)
-    (name : V ⊕ (ℕ × ℕ) → W) (φ : CNF V) :
-    ((φ.to3CNF.relabel name).negate.map fun term => guard ++ term) =
-      (List.range φ.length).flatMap (guardChunk guard name φ) := by
-  simp only [to3CNF_eq_flatMap_splitAt, CNF.relabel, CNF.negate, List.map_flatMap, List.map_map,
-    Function.comp_def]
-  rfl
-
-public theorem map_range_getD_eq {A : Type*} (l : List A) (d : A) :
-    (List.range l.length).map (fun i => l.getD i d) = l := by
-  apply List.ext_getElem
-  · simp only [List.length_map, List.length_range]
-  · intro i hi hj
-    simp only [List.getElem_map, List.getElem_range, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hj, Option.getD_some]
 
 end Cslib.Complexity.G3OrderedEmitter
 
@@ -683,7 +660,6 @@ open G3ClockDNF (frontierDNF frontierDNF_eq_rows frontierRows rowTerm)
 open G3ClockPosition (varIndex)
 open G3ClockEmitter (blockName blockName_logSpace range_templateTerm rowPolarity
   rowPolarity_logSpace seam_eq templateTerm varIndex_frontierVars)
-open G3OrderedEmitter (map_range_getD_eq)
 open G3WriteBlock (guardEndpoint)
 
 private def boundary (second : Bool) (m : ℕ) : ℕ :=
@@ -696,7 +672,7 @@ private theorem boundary_eq (second : Bool) (m : ℕ) :
 private theorem boundary_ne_zero (second : Bool) (m : ℕ) : boundary second m ≠ 0 := by
   cases second <;> simp only [boundary, Bool.false_eq_true, ite_false, ite_true] <;> omega
 
-public def guardName (second : Bool) (m occurrence : ℕ) : ℕ :=
+private def guardName (second : Bool) (m occurrence : ℕ) : ℕ :=
   blockName (2 * m + 4) second (boundary second m) occurrence
 
 private theorem guardName_logSpace {α : Type} {enc : α ↪ List Bool} (second : Bool)
@@ -709,7 +685,7 @@ private theorem guardName_logSpace {α : Type} {enc : α ↪ List Bool} (second 
   · exact blockName_logSpace hp (hm.unaryAdd (.const 1)) hl (.const false)
   · exact blockName_logSpace hp (htwo.unaryAdd (.const 3)) hl (.const true)
 
-@[expose] public def guardTerms (second : Bool) (m : ℕ) : DNF ℕ :=
+public def guardTerms (second : Bool) (m : ℕ) : DNF ℕ :=
   (frontierRows false).map (templateTerm (guardName second m))
 
 public theorem guardTerms_eq (second : Bool) (m : ℕ) :
@@ -746,7 +722,7 @@ public theorem guardTerms_logSpace (second : Bool) :
     exact range_templateTerm _ _ _
   · simpa only [List.map_map, Function.comp_def] using
       congrArg (List.map (templateTerm (guardName second m)))
-        (map_range_getD_eq rows (fun _ => false))
+        (List.map_getD_range rows (fun _ => false))
 
 end Cslib.Complexity.G3GuardEmitter
 
@@ -968,7 +944,7 @@ namespace Cslib.Complexity.G3LossEmitter
 open Cslib.Logic.PL Turing.MultiTapeTM ComputableInLogSpace
 open G3ClauseEmitter (encLiteral)
 open G3SplitEmitter (split3_logSpace indexedSplit_relabel)
-open G3OrderedEmitter (guardedNegate_eq_flatMap guardChunk rawAt splitAt split3_eq_range)
+open G3OrderedEmitter (rawAt splitAt split3_eq_range)
 
 variable {α : Type} {enc : α ↪ List Bool}
 

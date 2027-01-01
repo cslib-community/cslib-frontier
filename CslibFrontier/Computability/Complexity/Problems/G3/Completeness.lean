@@ -14,13 +14,9 @@ import CslibFrontier.Computability.Complexity.Classes.Alternation.TimeInSpace
 import CslibFrontier.Computability.Complexity.Problems.G3.Framing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.Log2
-import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import Mathlib.Tactic.FinCases
 
@@ -145,7 +141,8 @@ private theorem rawFormula_getElem?_grid {core rows stride : ℕ} (table : Table
       some ((Sum.inr (finProdFinEquiv.symm i).1, false) ::
         (table (finProdFinEquiv.symm i).1 (finProdFinEquiv.symm i).2).relabel Sum.inl) := by
   simp only [rawFormula, CNF.atLeastOne, List.singleton_append, List.getElem?_cons_succ,
-    List.getElem?_ofFn, dite_eq_left i.isLt, guardedGridClause]
+    List.getElem?_ofFn, dite_eq_left i.isLt, guardedGridClause,
+    Cslib.BitString.blocksEquiv_symm_apply]
 
 private def splitIndex (core rows width q i : ℕ) : ℕ :=
   core + (rows + (i + width * q))
@@ -1229,7 +1226,7 @@ open G3NativeGame (Budget ChecksPerRow CoreLength RowCount table)
 open G3NativeIndex (address_guardedGrid coreLength_logSpace radius rawCount_logSpace
   rawFormula_getElem?_grid rawFormula_getElem?_zero tableRow tableRow_logSpace tableSlot
   tableSlot_logSpace)
-open G3OrderedEmitter (map_range_getD_eq rawAt)
+open G3OrderedEmitter (rawAt)
 open G3RowEmitter (encOffset nameIn nameIn_logSpace rowAt rowAt_logSpace)
 open G3RowEmitterCorrect (clauseAt_relabel physicalFields_eq rowAt_eq)
 open G3SuccessorCompiler (RawCount rawFormula)

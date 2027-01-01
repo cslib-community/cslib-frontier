@@ -8,16 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.G3
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Init
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Foundations.Data.BitString.CyclicDifference
 import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.SplitIfs
 
@@ -314,7 +316,7 @@ private example (x : PairBits 1) (side : Bool) :
 end Cslib.Complexity.G3Clock
 
 /-!
-## Local DNFs for the paired-bit clock (draft)
+## Local DNFs for the paired-bit clock
 
 `CNF.ofTruthTable` takes falsifying rows in noncomputable `Finset.toList` order. Its Boolean dual
 `CNF.negate (CNF.ofTruthTable (fun row => !test row))` has the right DNF semantics, and
@@ -360,7 +362,7 @@ variable {V : Type*} {w n : ℕ}
   List.ofFn fun j => (scope j, row j)
 
 /-- Emit one term per accepting local row. A slot map need not be injective. -/
-public def compileLocal (scope : Fin w → V) (test : BitString w → Bool) : DNF V :=
+private def compileLocal (scope : Fin w → V) (test : BitString w → Bool) : DNF V :=
   ((Cslib.BitString.enum w).filter test).map (rowTerm scope)
 
 private theorem eval_rowTerm_eq_true_iff (σ : V → Bool) (scope : Fin w → V) (row : BitString w) :
@@ -471,7 +473,7 @@ private theorem FrontierTest.read_acceptingRow (c : FrontierTest n) :
   cases value <;> cases seam <;> rfl
 
 /-- Compile a positive frontier bit for the successor guard at one endpoint. -/
-@[expose] public def frontierDNF (second : Bool) (i : Index n) : DNF (ClockVar n) :=
+public def frontierDNF (second : Bool) (i : Index n) : DNF (ClockVar n) :=
   let c : FrontierTest n := ⟨second, i, true⟩
   compileLocal c.vars c.read
 
@@ -497,7 +499,7 @@ theorem length_frontierDNF_le (second : Bool) (i : Index n) :
     (frontierDNF second i).length ≤ 2 ^ 4 :=
   length_compileLocal_le _ _
 
-@[expose] public def compileFrontiers {q : ℕ} (checks : Fin q → FrontierTest n) :
+public def compileFrontiers {q : ℕ} (checks : Fin q → FrontierTest n) :
     DNF (ClockVar n) :=
   compileLocal (Cslib.BitString.blocksEquiv.symm (fun j => (checks j).vars)) fun row =>
     (List.finRange q).all fun j =>
@@ -518,29 +520,21 @@ section Space
 
 open Turing.MultiTapeTM ComputableInLogSpace
 
-/-- A fixed-width clock row uses its raw bits as its input to the finite table. -/
-@[expose] public def encFixedBits (q : ℕ) : BitString q ↪ List Bool :=
-  ⟨List.ofFn, List.ofFn_injective⟩
-
 private theorem fixedBits_logSpace {α : Type} {enc : α ↪ List Bool} (q : ℕ)
     {bit : α × ℕ → Bool}
     (hbit : ComputableInLogSpace bit (encProd enc encUnary) encBool) :
-    ComputableInLogSpace (fun a (i : Fin q) => bit (a, i.val)) enc (encFixedBits q) := by
+    ComputableInLogSpace (fun a (i : Fin q) => bit (a, i.val)) enc (encBitString q) := by
   refine (mapToBits_range_const q hbit).congr fun a => ?_
-  change List.ofFn (fun i : Fin q => bit (a, i.val)) = (List.range q).map (fun i => bit (a, i))
-  apply List.ext_getElem
-  · simp only [List.length_ofFn, List.length_map, List.length_range]
-  · intro i hi _
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
+  exact (List.map_range_eq_ofFn q (fun i => bit (a, i))).symm
 
 public theorem clockRows_logSpace {α : Type} {enc : α ↪ List Bool} (q : ℕ)
     {seam expected : α × ℕ → Bool}
     (hseam : ComputableInLogSpace seam (encProd enc encUnary) encBool)
     (hexpected : ComputableInLogSpace expected (encProd enc encUnary) encBool) :
     ComputableInLogSpace (fun a => clockRows (fun i : Fin q => seam (a, i.val))
-      (fun i : Fin q => expected (a, i.val))) enc (encList (encFixedBits (q * 4))) := by
+      (fun i : Fin q => expected (a, i.val))) enc (encList (encBitString (q * 4))) := by
   have htable : ComputableInLogSpace (fun p : BitString q × BitString q => clockRows p.1 p.2)
-      (encProd (encFixedBits q) (encFixedBits q)) (encList (encFixedBits (q * 4))) :=
+      (encProd (encBitString q) (encBitString q)) (encList (encBitString (q * 4))) :=
     .of_finite _
   exact htable.comp' ((fixedBits_logSpace q hseam).pair (fixedBits_logSpace q hexpected))
 

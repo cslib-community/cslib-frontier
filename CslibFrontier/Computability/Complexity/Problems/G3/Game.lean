@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF
 import CslibFrontier.Computability.Circuit.Boolean.Tseitin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
-import CslibFrontier.Foundations.Data.BiTape.Operations
 
 /-!
 # The game for a bounded-space alternating machine
@@ -256,29 +255,6 @@ theorem viewAcceptsWithin_of_winsWithin [Finite State] {n : ℕ} {p : Position k
     · have hstep : WinsWithin atm n (p.after p.view) := by
         simpa only [nextViews_wrong (p := p) ht, pre_singleton] using h
       exact (ih hstep).mono (Nat.le_succ n)
-
-/-- In particular, a closed region of running views, such as a closed cycle, cannot win
-at any finite stage. -/
-theorem not_winsWithin_of_running_closed [Finite State] {C : FiniteCfg k Bool State → Prop}
-    (hrun : ∀ v, C v → ∃ q, v.state = some q)
-    (hclosed : ∀ v, C v → ∀ w ∈ atm.toPTM.toNTM.viewSucc v, C w)
-    {p : Position k State} (hp : C p.view) (n : ℕ) : ¬ WinsWithin atm n p := by
-  have hnever (m : ℕ) (v : FiniteCfg k Bool State) (hv : C v) :
-      ¬ atm.ViewAcceptsWithin m v := by
-    induction m generalizing v with
-    | zero =>
-      obtain ⟨q, hq⟩ := hrun v hv
-      exact not_viewAcceptsWithin_zero hq
-    | succ m ih =>
-      obtain ⟨q, hq⟩ := hrun v hv
-      intro h
-      cases ht : atm.universal q
-      · obtain ⟨w, hw, ha⟩ := (viewAcceptsWithin_succ_of_existential hq ht).mp h
-        exact ih w (hclosed v hv w hw) ha
-      · have hw : native atm v q false ∈ atm.toPTM.toNTM.viewSucc v :=
-          (mem_viewSucc_iff hq).mpr ⟨false, rfl⟩
-        exact ih _ (hclosed v hv _ hw) ((viewAcceptsWithin_succ_of_universal hq ht).mp h _ hw)
-  exact fun h => hnever n p.view hp (viewAcceptsWithin_of_winsWithin h)
 
 /-- ATM acceptance is a finite win from the initial I-turn position. -/
 theorem accepts_iff_exists_winsWithin [Finite State] (input : List Bool) :
@@ -905,32 +881,10 @@ private theorem eval_clauses (a : V → Bool) (old new : Fields V header inputs 
   rw [heval]
   simp only [Sum.forall, Prod.forall, clauseAt, eval_pin, eval_write, eval_marker]
 
+/-- Enumerate row checks in row-major order, with the corresponding selector guarding each. -/
 @[expose] public def guardedGridClause {rows stride : ℕ} (select : Fin rows → V)
-    (checks : Fin rows → Fin stride → Clause V) (i : Fin (rows * stride)) : Clause V :=
-  let slot := finProdFinEquiv.symm i
-  (select slot.1, false) :: checks slot.1 slot.2
-
-private theorem guardedGrid_order {rows stride : ℕ} (select : Fin rows → V)
-    (checks : Fin rows → Fin stride → Clause V) :
-    List.ofFn (guardedGridClause select checks) =
-      (List.ofFn fun r => List.ofFn fun s => (select r, false) :: checks r s).flatten := by
-  rw [List.ofFn_mul]
-  apply congrArg List.flatten
-  apply congrArg List.ofFn
-  funext r
-  apply congrArg List.ofFn
-  funext s
-  have hi : finProdFinEquiv (r, s) =
-      ⟨r.val * stride + s.val, by
-        calc
-          r.val * stride + s.val < (r.val + 1) * stride := by
-            rw [Nat.add_mul, Nat.one_mul]
-            exact Nat.add_lt_add_left s.isLt _
-          _ ≤ rows * stride := Nat.mul_le_mul_right _ r.isLt⟩ :=
-    Fin.ext (by
-      change s.val + stride * r.val = r.val * stride + s.val
-      ac_rfl)
-  simp only [guardedGridClause, ← hi, Equiv.symm_apply_apply]
+    (checks : Fin rows → Fin stride → Clause V) : Fin (rows * stride) → Clause V :=
+  Cslib.BitString.blocksEquiv.symm fun r s => (select r, false) :: checks r s
 
 end Cslib.Complexity.G3IndexedRow
 
@@ -1564,13 +1518,6 @@ private theorem split_variable_bounds (φ : CNF V) {width : ℕ}
   change q = i ∧ k < width at h
   exact ⟨h.1.symm ▸ hi, h.2⟩
 
-public theorem zipIdx_eq_ofFn (φ : CNF V) :
-    φ.zipIdx = List.ofFn (fun i : Fin φ.length => (φ[i.val], i.val)) := by
-  apply List.ext_getElem
-  · simp
-  · intro i hi _
-    simp [List.getElem_zipIdx]
-
 end Cslib.Complexity.G3SuccessorClause
 
 /-!
@@ -1585,7 +1532,7 @@ namespace Cslib.Complexity.G3SuccessorCompiler
 
 open Cslib.Logic.PL
 open G3BankLayout (BankSize compactName coreOf eval_compact_iff)
-open G3IndexedRow (guardedGridClause guardedGrid_order)
+open G3IndexedRow (guardedGridClause)
 open G3SuccessorClause (indexedRow indexedRows_extend_iff selectorTable guardedChecks
   split_variable_bounds)
 
@@ -1611,7 +1558,7 @@ private def bankCore (bank : Fin (BankLength core rows stride) → Bool) : Fin c
 
 private theorem rawFormula_eq_selectorTable (table : Table core rows stride) :
     rawFormula table = selectorTable (List.ofFn (indexedRow (fun r => List.ofFn (table r)))) := by
-  rw [rawFormula, selectorTable, guardedGrid_order]
+  rw [rawFormula, selectorTable, guardedGridClause, Cslib.BitString.ofFn_blocksEquiv_symm]
   congr 1
   · simp only [List.map_ofFn, Function.comp_def, indexedRow]
   · rw [List.flatMap_def, List.map_ofFn]
@@ -1639,7 +1586,10 @@ public theorem length_of_mem_rawFormula (table : Table core rows stride)
     rw [Clause.length_relabel]
     exact (Nat.succ_le_succ (hwidth _ _)).trans (le_max_right _ _)
 
-@[expose] public def nextFormula (positive : 0 < core) (table : Table core rows stride) :
+/-- Compile a checked successor table, allocating disjoint slots for selectors and split names.
+Each row check has at most four literals; adding its selector leaves at most five. -/
+@[expose] public def nextFormula (positive : 0 < core) (table : Table core rows stride)
+    (_width : ∀ r s, (table r s).length ≤ 4) :
     CNF (Fin (BankLength core rows stride) ⊕ Fin (BankLength core rows stride)) :=
   (rawFormula table).to3CNF.relabel (compactName (count := RawCount rows stride)
     (width := RawWidth rows) positive)
@@ -1648,7 +1598,7 @@ private theorem eval_nextFormula_iff (positive : 0 < core) (table : Table core r
     (hwidth : ∀ r s, (table r s).length ≤ 4)
     (old : Fin (BankLength core rows stride) → Bool) (next : Fin core → Bool) :
     (∃ new : Fin (BankLength core rows stride) → Bool, bankCore new = next ∧
-      (nextFormula positive table).eval (Sum.elim old new) = true) ↔
+      (nextFormula positive table hwidth).eval (Sum.elim old new) = true) ↔
       ∃ r, CNF.eval (Sum.elim (bankCore old) next) (List.ofFn (table r)) = true := by
   have support : ∀ v : ℕ × ℕ, Sum.inr v ∈ (rawFormula table).to3CNF.vars →
       v.1 < RawCount rows stride ∧ v.2 < RawWidth rows := by
@@ -1720,7 +1670,7 @@ public theorem table_width (i : Fin (RowCount atm))
   exact List.mem_ofFn.mpr ⟨j, rfl⟩
 
 @[expose] public noncomputable def next : CNF (Fin (Budget atm word r) ⊕ Fin (Budget atm word r)) :=
-  nextFormula (by unfold CoreLength; omega) (table atm word r)
+  nextFormula (by unfold CoreLength; omega) (table atm word r) (table_width atm word r)
 
 public theorem next_width {c : Clause (Fin (Budget atm word r) ⊕ Fin (Budget atm word r))}
     (hc : c ∈ next atm word r) : c.length ≤ 3 := by
