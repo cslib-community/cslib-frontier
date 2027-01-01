@@ -34,8 +34,9 @@ oracle `H_dleq` is the random oracle of the separate DLEQ soundness experiment.
   `Cslib.Crypto.AIROM.saltedVoprfBlind`, `Cslib.Crypto.AIROM.saltedVoprfEvaluate`,
   `Cslib.Crypto.AIROM.saltedVoprfUnblind`, `Cslib.Crypto.AIROM.saltedVoprfFinalize`,
   `Cslib.Crypto.AIROM.saltedVoprfBlindSample`: PRF evaluation and blind-evaluate-unblind protocol.
-* `Cslib.Crypto.AIROM.DleqDomain`, `Cslib.Crypto.AIROM.DleqRel`, `Cslib.Crypto.AIROM.dleqProve`,
-  `Cslib.Crypto.AIROM.dleqPoint`, `Cslib.Crypto.AIROM.dleqVerify`: salted Chaum-Pedersen DLEQ.
+* `Cslib.Crypto.AIROM.DleqDomain`, `Cslib.Crypto.AIROM.DleqRel`, `Cslib.Crypto.AIROM.DleqProof`,
+  `Cslib.Crypto.AIROM.dleqProve`, `Cslib.Crypto.AIROM.dleqPoint`,
+  `Cslib.Crypto.AIROM.dleqVerify`: salted Chaum-Pedersen DLEQ.
 * `Cslib.Crypto.AIROM.DleqForgery`, `Cslib.Crypto.AIROM.dleqCheck`,
   `Cslib.Crypto.AIROM.dleqSoundExperiment`, `Cslib.Crypto.AIROM.dleqSoundGame`: malicious-server
   DLEQ soundness experiment and `AI-ROM` game.
@@ -162,12 +163,20 @@ public abbrev DleqDomain (Salt G : Type) : Type :=
 public abbrev DleqRel (F : Type) {G : Type} [SMul F G] (g pk M Z : G) : Prop :=
   ∃ k : F, pk = k • g ∧ Z = k • M
 
+/-- Chaum-Pedersen DLEQ proof `(c, s)`. -/
+public structure DleqProof (F : Type) where
+  /-- Fiat-Shamir challenge scalar `c = H_dleq (a, (pk, M, Z, t1, t2))`. -/
+  c : F
+  /-- Schnorr-style response scalar `s = t - c * k`. -/
+  s : F
+  deriving DecidableEq
+
 /-- Honest Chaum-Pedersen prover with nonce `t`: `c = H_dleq (a, (k * g, M, k * M, t * g, t * M))`
 and `s = t - c * k`. -/
 @[expose] public def dleqProve (g : G) (H : DleqDomain Salt G → F) (a : Salt) (k : F) (M : G)
-    (t : F) : F × F :=
+    (t : F) : DleqProof F :=
   let c := H (a, k • g, M, k • M, t • g, t • M)
-  (c, t - c * k)
+  ⟨c, t - c * k⟩
 
 /-- Verification query point `(a, (pk, M, Z, s * g + c * pk, s * M + c * Z))` recomputing the
 commitments from the response `(c, s)`. -/
@@ -183,7 +192,7 @@ commitments from the response `(c, s)`. -/
 salt `a`, and nonce `t`. -/
 @[simp] public theorem dleqVerify_prove [DecidableEq F] (g : G) (H : DleqDomain Salt G → F)
     (a : Salt) (k : F) (M : G) (t : F) :
-    dleqVerify g H a (k • g) M (k • M) (dleqProve g H a k M t).1 (dleqProve g H a k M t).2 =
+    dleqVerify g H a (k • g) M (k • M) (dleqProve g H a k M t).c (dleqProve g H a k M t).s =
       true := by
   have hcomm (c : F) (v : G) : (t - c * k) • v + c • (k • v) = t • v := by
     rw [sub_smul, smul_smul, sub_add_cancel]
@@ -213,14 +222,23 @@ public theorem not_dleqRel_smul_iff {g : G} (hg : g ≠ 0) {k : F} {M Z : G} :
     exact hZ (hkk ▸ hZ')
 
 /-- Output of a malicious DLEQ prover: statement `(pk, M, Z)` and response `(c, s)`. -/
-public abbrev DleqForgery (F G : Type) : Type :=
-  G × G × G × F × F
+public structure DleqForgery (F G : Type) where
+  /-- Claimed public key `pk`. -/
+  pk : G
+  /-- Claimed blinded element `M`. -/
+  M : G
+  /-- Claimed evaluated element `Z`. -/
+  Z : G
+  /-- Claimed DLEQ challenge scalar `c`. -/
+  c : F
+  /-- Claimed DLEQ response scalar `s`. -/
+  s : F
 
-/-- Verification of a forgery `(pk, M, Z, c, s)` under salt `a`: query `H_dleq` at the recomputed
+/-- Verification of a forgery `⟨pk, M, Z, c, s⟩` under salt `a`: query `H_dleq` at the recomputed
 point and accept iff the statement is false and the reply equals `c`. -/
 @[expose] public def dleqCheck [Fintype F] [DecidableEq F] [DecidableEq G] (g : G) (a : Salt) :
     DleqForgery F G → ProbOracleComp (fun _ : DleqDomain Salt G => F) Bool
-  | (pk, M, Z, c, s) => do
+  | ⟨pk, M, Z, c, s⟩ => do
     let c' ← ProbOracleComp.query (dleqPoint g a pk M Z c s)
     pure (decide (¬ DleqRel F g pk M Z ∧ c' = c))
 

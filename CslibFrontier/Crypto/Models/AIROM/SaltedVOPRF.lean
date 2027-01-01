@@ -21,8 +21,9 @@ This umbrella module re-exports the salted RFC 9497-style Diffie-Hellman Verifia
 the blind-evaluate-unblind protocol with exact correctness and perfect client blindness, the salted
 Chaum-Pedersen DLEQ proof with completeness, special soundness, and concrete and asymptotic
 `BF-ROM` / `AI-ROM` soundness against malicious servers, adaptive pseudorandomness reduced (via an
-explicit simulator) to the salted VRF bounds of `CslibFrontier.Crypto.Models.AIROM.SaltedVRF`, and
-an unsalted preprocessing DLEQ forgery with a concrete salted-vs-unsalted separation.
+explicit simulator) to the salted VRF bounds of `CslibFrontier.Crypto.Models.AIROM.SaltedVRF`
+with conditional `AI-ROM` reduction steps, and an unsalted preprocessing DLEQ forgery with a
+concrete salted-vs-unsalted separation.
 
 ## Main definitions
 
@@ -30,7 +31,8 @@ an unsalted preprocessing DLEQ forgery with a concrete salted-vs-unsalted separa
   `Cslib.Crypto.AIROM.saltedVoprfBlind`, `Cslib.Crypto.AIROM.saltedVoprfEvaluate`,
   `Cslib.Crypto.AIROM.saltedVoprfUnblind`, `Cslib.Crypto.AIROM.saltedVoprfFinalize`,
   `Cslib.Crypto.AIROM.saltedVoprfBlindSample`: PRF and blind-evaluate-unblind protocol.
-* `Cslib.Crypto.AIROM.DleqRel`, `Cslib.Crypto.AIROM.dleqProve`, `Cslib.Crypto.AIROM.dleqVerify`,
+* `Cslib.Crypto.AIROM.DleqRel`, `Cslib.Crypto.AIROM.DleqProof`, `Cslib.Crypto.AIROM.dleqProve`,
+  `Cslib.Crypto.AIROM.dleqVerify`, `Cslib.Crypto.AIROM.DleqForgery`,
   `Cslib.Crypto.AIROM.dleqSoundExperiment`, `Cslib.Crypto.AIROM.dleqSoundGame`: salted DLEQ proofs
   and their soundness experiment.
 * `Cslib.Crypto.AIROM.saltedVoprfRealExperiment`, `Cslib.Crypto.AIROM.saltedVoprfIdealExperiment`,
@@ -50,9 +52,10 @@ an unsalted preprocessing DLEQ forgery with a concrete salted-vs-unsalted separa
   `Cslib.Crypto.AIROM.airom_dleqSound_le_two`,
   `Cslib.Crypto.AIROM.airom_dleqSound_le_of_zero_advice`, `Cslib.Crypto.AIROM.negligible_dleqSound`:
   DLEQ soundness.
-* `Cslib.Crypto.AIROM.bfrom_saltedVoprf_le`, `Cslib.Crypto.AIROM.airom_saltedVoprf_le`,
+* `Cslib.Crypto.AIROM.bfrom_saltedVoprf_le`, `Cslib.Crypto.AIROM.airom_saltedVoprf_le_of_hit_le`,
   `Cslib.Crypto.AIROM.airom_saltedVoprf_le_of_zero_advice`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedVoprf`: adaptive pseudorandomness.
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVoprf_of_hit_le`: `BF-ROM` pseudorandomness and
+  conditional `AI-ROM` reduction steps.
 * `Cslib.Crypto.AIROM.succProbability_unsaltedDleqAdversary_eq`,
   `Cslib.Crypto.AIROM.salted_vs_unsalted_dleq_separation`: unsalted forgery and separation.
 -/

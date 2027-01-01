@@ -26,7 +26,7 @@ This module proves that salting the DLEQ challenge oracle is necessary against p
 `Salt = Unit`, the zero-RO-query preprocessing forger `unsaltedDleqAdversary` stores a response
 `s` with `H_dleq ((), (pk, M, Z, s * g, s * M)) = 0` for a fixed false statement `(pk, M, Z)` and
 outputs the challenge-`0` proof `(0, s)`; it succeeds with probability exactly
-`1 - (1 - 1 / |F|) ^ |F| >= 3 / 5` (`succProbability_unsaltedDleqAdversary_eq`).
+`1 - (1 - 1 / |F|) ^ |F|` (`succProbability_unsaltedDleqAdversary_eq`).
 
 On `F = G = ZMod 31`, `g = 1`, `S = 5`, the unsalted forger wins with probability `>= 1 / 2`,
 whereas every `(5, 1)`-`AI-ROM` malicious prover against the salted proof with `Salt = BitString 20`
@@ -70,7 +70,7 @@ online it outputs the challenge-`0` proof `(pk, M, Z, 0, s)`. -/
     AIROMAdversary (DleqDomain Unit G) F S Unit (DleqForgery F G) where
   preprocess H := emb (open scoped Classical in
     if h : ∃ s : F, H (unsaltedDleqPoint g pk M Z s) = 0 then Classical.choose h else 0)
-  online σ _ := pure (pk, M, Z, 0, Function.invFun emb σ)
+  online σ _ := pure ⟨pk, M, Z, 0, Function.invFun emb σ⟩
 
 /-- `unsaltedDleqAdversary` makes zero online random-oracle queries. -/
 public theorem isQueryBounded_unsaltedDleqAdversary {S : ℕ}
@@ -242,8 +242,8 @@ private example :
   intro A
   have hA : A.IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => probeOnline_isQueryBounded
-  have hb := airom_saltedVoprf_le (q := 1) (P := 16384) (ε := 0) 1 (fun _ _ => 1) ($ᵗ ZMod 2) A
-    hA (by norm_num) (slack := 4) (by norm_num) fun O _ => by
+  have hb := airom_saltedVoprf_le_of_hit_le (q := 1) (P := 16384) (ε := 0) 1 (fun _ _ => 1)
+    ($ᵗ ZMod 2) A hA (by norm_num) (slack := 4) (by norm_num) fun O _ => by
       rw [succProb_probe_hit_eq_zero O]
       simp
   have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
@@ -264,7 +264,7 @@ private example :
   intro A
   have hA (n : ℕ) : (A n).IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => probeOnline_isQueryBounded
-  refine negligible_airom_saltedVoprf (Salt := fun n => BitString n) (X := fun _ => Bool)
+  refine negligible_airom_saltedVoprf_of_hit_le (Salt := fun n => BitString n) (X := fun _ => Bool)
     (F := fun _ => ZMod 2) (G := fun _ => ZMod 2) (Out := fun _ => Bool) (State := fun _ => Unit)
     (fun _ => 1) (fun _ _ _ => 1) (fun _ => $ᵗ ZMod 2)
     (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) ?_ (ε := fun _ _ => 0)

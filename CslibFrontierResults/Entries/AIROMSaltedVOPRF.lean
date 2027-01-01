@@ -102,28 +102,32 @@ register_result "airom-salted-voprf-bfrom" where
     generator and input hash (bfrom_saltedVoprf_le, valid at P = 0, q = 0, T = 0, |Salt| = 1)."
 
 register_result "airom-salted-voprf-airom" where
-  title := "Concrete and asymptotic AI-ROM adaptive pseudorandomness for a salted DH VOPRF"
+  title := "Concrete, pure-ROM, and asymptotic AI-ROM reduction steps for a salted DH VOPRF"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.airom_saltedVoprf_le,
-    Cslib.Crypto.AIROM.negligible_airom_saltedVoprf
+    Cslib.Crypto.AIROM.airom_saltedVoprf_le_of_hit_le,
+    Cslib.Crypto.AIROM.negligible_airom_saltedVoprf_of_hit_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.airom_saltedVoprf_le_of_zero_advice
   ]
   review := .recorded
-  scope := "Library-original AI-ROM lift in CslibFrontier.Crypto.Models.AIROM.SaltedVOPRF.AIROM: \
-    airom_saltedVoprf_le gives P / |Salt| + eps + 2 * log 2 * (S + slack) * ((q + 2) * T + \
-    (q + 1)) / P + 2^-slack for 1 <= P and 0 < slack, where eps bounds the BF-ROM \
-    output-hitting probability of the same adversary's online stage against every P-bit-fixing \
-    oracle and advice string; the S = 0 pure random-oracle bound is Pr[Hit] with no P or slack; \
-    negligible_airom_saltedVoprf requires q and T polynomially bounded, S / |Salt| negligible, \
-    eventual T-query boundedness, and eventual negligible hitting bounds at \
-    P_d(n) = (n + 1)^(d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)). The hitting premise \
-    is assumed, not derived; bounding it needs a computational one-more Diffie-Hellman \
-    assumption on the group."
+  scope := "Conditional AI-ROM reduction steps (not standalone pseudorandomness theorems) in \
+    CslibFrontier.Crypto.Models.AIROM.SaltedVOPRF.AIROM lifting bfrom_saltedVoprf_le through \
+    airom_to_bfrom_distinguish_of_le: airom_saltedVoprf_le_of_hit_le gives \
+    P / |Salt| + eps + 2 * log 2 * (S + slack) * ((q + 2) * T + (q + 1)) / P + 2^-slack for \
+    1 <= P and 0 < slack, where eps bounds the BF-ROM output-hitting probability of the same \
+    adversary's online stage against every P-bit-fixing oracle and advice string; the S = 0 \
+    pure random-oracle step is Pr[Hit] with no P or slack; negligible_airom_saltedVoprf_of_hit_le \
+    requires q and T polynomially bounded, S / |Salt| negligible, eventual T-query boundedness, \
+    and eventual negligible hitting bounds at P_d(n) = (n + 1)^(d + 1) * (S n + n + 1) * \
+    ((q n + 2) * T n + (q n + 1)). Note: AIROMAdversary is computationally unbounded \
+    (query-bounded only, with no efficiency class or DH/OMDH assumption) and hHit is assumed \
+    directly on saltedVoprfHitExperiment (broken in 1 RO query by an unbounded DLog solver; \
+    bounding it from group DH/OMDH also requires H_in to avoid collisions and linear relations); \
+    standalone computational pseudorandomness in AI-ROM remains open."
 
 register_result "airom-salted-voprf-separation" where
   title := "Salted vs. unsalted AI-ROM separation for the DLEQ proof of a DH VOPRF"
@@ -142,8 +146,9 @@ register_result "airom-salted-voprf-separation" where
     CslibFrontier.Crypto.Models.AIROM.SaltedVOPRF.Separation. For Salt = Unit, the \
     zero-RO-query preprocessing forger unsaltedDleqAdversary stores a response s with \
     H_dleq((), (pk, M, Z, s * g, s * M)) = 0 for a fixed false statement and outputs the \
-    proof (0, s), winning with probability exactly 1 - (1 - 1 / |F|)^|F| >= 3 / 5 whenever \
-    g != 0. On F = G = ZMod 31, g = 1, statement (1, 1, 0), and S = 5, \
+    proof (0, s), winning with probability exactly 1 - (1 - 1 / |F|)^|F| whenever g != 0 (and \
+    >= 3 / 5 via one_sub_inv_pow_le_two_fifths). On F = G = ZMod 31, g = 1, statement (1, 1, 0), \
+    and S = 5, \
     salted_vs_unsalted_dleq_separation shows unsalted success >= 1 / 2, while every \
     (5, 1)-AI-ROM prover against the salted proof with Salt = BitString 20 has success < 1 / 4, \
     unconditionally."

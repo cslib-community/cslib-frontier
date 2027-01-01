@@ -111,7 +111,7 @@ private theorem cylinderAcc_check_le [Nonempty R] {P : ℕ} (O : BitFixingOracle
 accepting only on a reply `r` with `hit (pt out) r`, where every point has at most one hitting
 reply and fixed points never hit, then on every hit-free cylinder `J` disjoint from the fixed set
 the acceptance mass is at most `((n + 1) / |R|) / |R| ^ |J|`. -/
-public theorem cylinderAcc_finalHit_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P)
+private theorem cylinderAcc_finalHit_le [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P)
     (hit : D → R → Prop) (huniq : ∀ d r₁ r₂, hit d r₁ → hit d r₂ → r₁ = r₂)
     (hfix : ∀ d ∈ O.fixed, ∀ r, ¬ hit d r)
     (pt : α → D) (acc : α → R → Bool) (hacc : ∀ out r, acc out r = true → hit (pt out) r)
@@ -187,17 +187,17 @@ private theorem dleqHit_unique (g : G) (a : Salt) :
 
 /-- Verification point of a forgery. -/
 private def dleqPt (g : G) (a : Salt) : DleqForgery F G → DleqDomain Salt G
-  | (pk, M, Z, c, s) => dleqPoint g a pk M Z c s
+  | ⟨pk, M, Z, c, s⟩ => dleqPoint g a pk M Z c s
 
 variable [Fintype F] [DecidableEq F] [DecidableEq G]
 
 /-- Acceptance of a forgery given the verification reply `r`. -/
 private def dleqAcc (g : G) : DleqForgery F G → F → Bool
-  | (pk, M, Z, c, _), r => decide (¬ DleqRel F g pk M Z ∧ r = c)
+  | ⟨pk, M, Z, c, _⟩, r => decide (¬ DleqRel F g pk M Z ∧ r = c)
 
 private theorem dleqAcc_hit (g : G) (a : Salt) :
     ∀ (out : DleqForgery F G) (r : F), dleqAcc g out r = true → dleqHit g a (dleqPt g a out) r
-  | (_, _, _, _, s), _, h => by
+  | ⟨_, _, _, _, s⟩, _, h => by
     simp only [dleqAcc, decide_eq_true_eq] at h
     obtain ⟨hL, rfl⟩ := h
     exact ⟨rfl, hL, s, rfl, rfl⟩
