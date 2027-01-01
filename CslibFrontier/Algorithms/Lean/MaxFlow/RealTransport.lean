@@ -84,7 +84,7 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
   by_cases cross : ∃ i j, .left i ∈ X ∧ j ∈ N i ∧ .right j ∉ X
   · obtain ⟨i, j, hi, hj, hj'⟩ := cross
     refine le_trans ?_ (sub (P := {(.left i, .right j)}) (by simp [hi, hj']))
-    simp only [sum_singleton, network, bipartiteCapacity, hj]
+    simp only [sum_singleton, network, bipartiteCapacity, hj, ↓reduceIte]
     linarith
   · simp only [not_exists, not_and, not_not] at cross
     let S : Finset L := {i | .left i ∈ X}
