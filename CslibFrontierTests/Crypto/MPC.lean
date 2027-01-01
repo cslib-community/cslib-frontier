@@ -865,10 +865,10 @@ example (b₀ b₁ c : Bool) :
   rfl
 
 /-- Concrete end-to-end instantiation of the joint-runner proper-coalition step after Theorem 7.5.12
-(`exists_perfectSemiHonestPrivate_ot14_of_polyTime`) on the polynomial-time family indexed by
-`a : ℕ` (`encUnary`) with `m = 2`, `coins a = a`, `n a = a`, `k a = a`, and cross-party /
-coin-dependent shift functionality `F (a, w) = w.tail` (under which party 0's output depends on
-party 1's input and party 1's output depends on the shared coins for `a ≥ 1`). -/
+(`exists_perfectSemiHonestPrivateProper_jointRunner_ot14_of_polyTime`) on the polynomial-time
+family indexed by `a : ℕ` (`encUnary`) with `m = 2`, `coins a = a`, `n a = a`, `k a = a`, and
+cross-party / coin-dependent shift functionality `F (a, w) = w.tail` (under which party 0's output
+depends on party 1's input and party 1's output depends on the shared coins for `a ≥ 1`). -/
 example :
     ∃ C : (a : ℕ) → Cslib.Circuits.Circuit Boolean.signature (2 * a + a) (2 * a),
       Turing.MultiTapeTM.ComputableInPolyTime (fun a => (C a).code)
@@ -885,9 +885,9 @@ example :
         (fun _ _ => ⟨List.ofFn, List.ofFn_injective⟩) ∧
       (∀ (I : Finset (Fin 2)), I ≠ Finset.univ →
         CoalitionSimulator.Family.IsPPT Turing.MultiTapeTM.encUnary 2 id id I
-          (fun a => encGMWPartyView 2 a a a (C a))
+          (fun a => encGMWPartyViewEmb 2 a a a (C a))
           (fun a => gmwOT14RandomizedSim 2 a a a (C a) I)) :=
-  exists_perfectSemiHonestPrivate_ot14_of_polyTime 2
+  exists_perfectSemiHonestPrivateProper_jointRunner_ot14_of_polyTime 2
     Turing.MultiTapeTM.ComputableInPolyTime.id'
     Turing.MultiTapeTM.ComputableInPolyTime.id'
     Turing.MultiTapeTM.ComputableInPolyTime.id'

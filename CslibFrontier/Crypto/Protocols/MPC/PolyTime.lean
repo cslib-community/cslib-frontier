@@ -50,7 +50,8 @@ by a word-level evaluator
    and output embeddings (`Protocol.Family.IsJointRunnerOraclePPT`, falling short of separate
    per-party local PPT strategies), and `familyIsPPT_gmwOT14RandomizedSim` certifies that for every
    static coalition `I : Finset (Fin m)`, the encoded view simulator `gmwOT14RandomizedSim` is
-   uniformly PPT (`CoalitionSimulator.Family.IsPPT`). Because `gmwCircuitProtocol` (Construction
+   uniformly PPT under the injective view embedding `encGMWPartyViewEmb`
+   (`CoalitionSimulator.Family.IsPPT`). Because `gmwCircuitProtocol` (Construction
    7.5.10, p. 706, locator not verified) includes one `sharedMulSpec m` share-refresh call per
    output coordinate `(r, j) : Fin m × Fin k a` in Step 3 in addition to one call per `.and`/`.or`
    gate in Step 2, composing with `multiPartyMulProtocol m` (Construction 7.5.8, p. 704, locator
@@ -58,7 +59,8 @@ by a word-level evaluator
    expands each `sharedMulSpec m` call into $m(m-1)/2$ pairwise `ot14Spec` calls (adding
    $m \cdot k(a) \cdot m(m-1)/2$ calls in Step 3, polynomial in
    $m, n(a), k(a), (C\,a).\text{size}$).
-4. **Joint-Runner Proper-Coalition Step (`exists_perfectSemiHonestPrivate_ot14_of_polyTime`):**
+4. **Joint-Runner Proper-Coalition Step**
+   (`exists_perfectSemiHonestPrivateProper_jointRunner_ot14_of_polyTime`):
    Intermediate step after Goldreich's Theorem 7.5.12 (locator not verified) combining uniform
    circuit compilation, proper-coalition perfect semi-honest privacy in `ot14World`
    (`PerfectSemiHonestPrivateProper`), the centralized joint-runner oracle-PPT certificate
@@ -88,13 +90,13 @@ The development is split by stage:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.exists_perfectSemiHonestPrivate_ot14_of_polyTime`: intermediate step
-  after Theorem 7.5.12 ([Goldreich2004], Section 7.5.2.4, print p. 707; generalizing
-  Theorem 7.3.11, Section 7.3.4, print p. 648; locator not verified), certifying uniform circuit
-  compilation, proper-coalition (`I ≠ Finset.univ`) perfect semi-honest privacy in `ot14World`,
-  centralized joint-runner oracle-PPT execution (`Protocol.Family.IsJointRunnerOraclePPT`), and
-  uniform PPT proper-coalition simulators (leaving per-party local PPT and full-coalition
-  simulation open).
+* `Cslib.Crypto.Protocols.MPC.exists_perfectSemiHonestPrivateProper_jointRunner_ot14_of_polyTime`:
+  intermediate step after Theorem 7.5.12 ([Goldreich2004], Section 7.5.2.4, print p. 707;
+  generalizing Theorem 7.3.11, Section 7.3.4, print p. 648; locator not verified), certifying
+  uniform circuit compilation, proper-coalition (`I ≠ Finset.univ`) perfect semi-honest privacy in
+  `ot14World`, centralized joint-runner oracle-PPT execution
+  (`Protocol.Family.IsJointRunnerOraclePPT`), and uniform PPT proper-coalition simulators under
+  injective view embeddings (leaving per-party local PPT and full-coalition simulation open).
 
 ## References
 
@@ -122,7 +124,8 @@ proper-coalition perfect semi-honest privacy in `ot14World` (`PerfectSemiHonestP
 uniform `IsOraclePPTOn` **centralized joint word-level runner** execution via
 `Protocol.runEncoded` (`Protocol.Family.IsJointRunnerOraclePPT` under injective view and output
 embeddings, linked to `Protocol.evalWith ot14World` by `Protocol.eval_runEncoded_eq_evalWith_map`),
-and uniform `IsPPTOn` proper-coalition simulators (`CoalitionSimulator.Family.IsPPT`).
+and uniform `IsPPTOn` proper-coalition simulators under injective view embeddings
+(`CoalitionSimulator.Family.IsPPT`).
 
 Two gaps leave the full Theorem 7.5.12 objective open:
 1. **Centralized joint runner vs. per-party local PPT:** `Protocol.Family.IsJointRunnerOraclePPT`
@@ -140,7 +143,8 @@ Two gaps leave the full Theorem 7.5.12 objective open:
    [CslibFrontierTests/Crypto/MPC.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Crypto/MPC.lean),
    and any full-coalition simulator receiving only `(x, y)` would have to sample coin shares whose
    XOR `r` satisfies `g(r, x) = y`. -/
-theorem exists_perfectSemiHonestPrivate_ot14_of_polyTime {α : Type} {enc : α ↪ List Bool}
+theorem exists_perfectSemiHonestPrivateProper_jointRunner_ot14_of_polyTime {α : Type}
+    {enc : α ↪ List Bool}
     (m : ℕ) [NeZero m] {coins n k : α → ℕ} {F : α × List Bool → List Bool}
     (hcoins : ComputableInPolyTime coins enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary)
@@ -161,7 +165,7 @@ theorem exists_perfectSemiHonestPrivate_ot14_of_polyTime {α : Type} {enc : α �
         (fun _ _ => ⟨List.ofFn, List.ofFn_injective⟩) ∧
       (∀ (I : Finset (Fin m)), I ≠ Finset.univ →
         CoalitionSimulator.Family.IsPPT enc m n k I
-          (fun a => encGMWPartyView m (coins a) (n a) (k a) (C a))
+          (fun a => encGMWPartyViewEmb m (coins a) (n a) (k a) (C a))
           (fun a => gmwOT14RandomizedSim m (coins a) (n a) (k a) (C a) I)) := by
   obtain ⟨C, hC_code, hC_eval⟩ := Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily
     (by realize_ppt : ComputableInPolyTime (fun a => m * n a + coins a) enc encUnary)

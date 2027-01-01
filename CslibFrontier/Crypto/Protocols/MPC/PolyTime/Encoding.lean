@@ -17,11 +17,11 @@ This module fixes the word-level interface of the uniform efficiency claims in
 `Cslib.Crypto.Protocols.MPC.PolyTime`. A family instance is packaged with its party inputs
 (`FamilyRunInput`) or with a coalition's inputs and outputs (`FamilySimInput`), records encoded
 injectively as bit lists by `enc_structure`. Party views of `gmwOT14RandomizedProtocol` are
-encoded injectively by `encGMWPartyView` (`encGMWPartyViewEmb`), and coalition view tuples by
-`encodeCoalitionView`. The named predicates `Protocol.Family.IsJointRunnerOraclePPT` and
-`CoalitionSimulator.Family.IsPPT` state uniform efficiency of a protocol family's centralized
-joint word-level runner (under injective view and output embeddings) and of a coalition simulator
-family.
+encoded injectively by `encGMWPartyView` (`encGMWPartyViewEmb`), and coalition view tuples
+injectively by `encodeCoalitionView` (from injective per-party view embeddings). The named
+predicates `Protocol.Family.IsJointRunnerOraclePPT` and `CoalitionSimulator.Family.IsPPT` state
+uniform efficiency of a protocol family's centralized joint word-level runner and of a coalition
+simulator family, both under injective view (and output) embeddings.
 
 ## Main definitions
 
@@ -29,11 +29,13 @@ family.
   `Cslib.Crypto.Protocols.MPC.encFamilyRunInput`, `Cslib.Crypto.Protocols.MPC.encFamilySimInput`:
   family input records and their injective bit-list encodings.
 * `Cslib.Crypto.Protocols.MPC.encGMWPartyView`, `Cslib.Crypto.Protocols.MPC.encGMWPartyViewEmb`,
-  `Cslib.Crypto.Protocols.MPC.encodeCoalitionView`: injective word-level view encoders for
-  `gmwOT14RandomizedProtocol` and `gmwOT14RandomizedSim`.
+  `Cslib.Crypto.Protocols.MPC.encodeCoalitionView`: injective word-level view embeddings for
+  `gmwOT14RandomizedProtocol` and `gmwOT14RandomizedSim` (with `encodeCoalitionView` producing a
+  coalition-view embedding from injective per-party view embeddings).
 * `Cslib.Crypto.Protocols.MPC.Protocol.Family.IsJointRunnerOraclePPT`,
-  `Cslib.Crypto.Protocols.MPC.CoalitionSimulator.Family.IsPPT`: uniform efficiency of a
-  protocol family's centralized joint word-level runner and of a coalition simulator family.
+  `Cslib.Crypto.Protocols.MPC.CoalitionSimulator.Family.IsPPT`: uniform efficiency of a protocol
+  family's centralized joint word-level runner and of a coalition simulator family under injective
+  view (and output) embeddings.
 
 ## References
 
@@ -507,14 +509,25 @@ packaging `encGMWPartyView` with `encGMWPartyView_injective`. -/
       List Bool :=
   ⟨encGMWPartyView m coins n k C i, encGMWPartyView_injective m coins n k C i⟩
 
-/-- Encode a coalition view tuple `vI : (i : I) → PartyView In Coins sc i.1` into `List Bool`
-by listing `encView i (vI ⟨i, hi⟩)` for `i ∈ I` and `[]` for `i ∉ I`. -/
+/-- Injective bit-list embedding of a coalition view tuple
+`vI : (i : I) → PartyView In Coins sc i.1` from injective per-party view embeddings `encView`,
+listing `encView i (vI ⟨i, hi⟩)` for `i ∈ I` and `[]` for `i ∉ I`. -/
 @[expose] def encodeCoalitionView {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins : Fin m → Type}
-    (encView : (i : Fin m) → PartyView In Coins sc i → List Bool)
-    (I : Finset (Fin m)) (vI : (i : I) → PartyView In Coins sc i.val) : List Bool :=
-  encList encBits
-    ((List.finRange m).map fun i => if hi : i ∈ I then encView i (vI ⟨i, hi⟩) else [])
+    (encView : (i : Fin m) → PartyView In Coins sc i ↪ List Bool)
+    (I : Finset (Fin m)) : ((i : I) → PartyView In Coins sc i.val) ↪ List Bool where
+  toFun vI :=
+    encList encBits
+      ((List.finRange m).map fun i => if hi : i ∈ I then encView i (vI ⟨i, hi⟩) else [])
+  inj' v₁ v₂ h := by
+    have hmap := (encList encBits).injective h
+    funext ⟨i, hi⟩
+    have hget := congrArg (fun l => l[i.val]?) hmap
+    simp only [List.getElem?_map,
+      List.getElem?_eq_getElem (by simp : i.val < (List.finRange m).length),
+      List.getElem_finRange, Fin.cast_mk, Fin.eta, Option.map_some, Option.some.injEq, hi,
+      ↓reduceDIte] at hget
+    exact (encView i).injective hget
 
 /-! ### Named efficiency predicates for protocol and simulator families -/
 
@@ -536,14 +549,14 @@ and falls short of separate per-party local PPT next-message and output strategi
       (fun i => encOut inp.index i) inp.inputs
 
 /-- A family of coalition-`I` simulators `S a`, indexed by `a : α` with `n a`-bit party inputs and
-`k a`-bit party outputs, is uniformly PPT: on the family input encoding `encFamilySimInput enc m n k
-I`, sampling the simulated coalition views and encoding them with `encodeCoalitionView (encView a)
-I` is `Cslib.Probability.IsPPTOn`. -/
+`k a`-bit party outputs, is uniformly PPT under injective per-party view embeddings `encView a`: on
+the family input encoding `encFamilySimInput enc m n k I`, sampling the simulated coalition views
+and encoding them with `encodeCoalitionView (encView a) I` is `Cslib.Probability.IsPPTOn`. -/
 @[expose] def CoalitionSimulator.Family.IsPPT {α : Type} (enc : α ↪ List Bool) (m : ℕ)
     (n k : α → ℕ) {spec : MultiOracleSpec} {sc : α → Schedule m spec} {Coins : α → Fin m → Type}
     (I : Finset (Fin m))
     (encView : (a : α) → (i : Fin m) →
-      PartyView (fun _ => BitString (n a)) (Coins a) (sc a) i → List Bool)
+      PartyView (fun _ => BitString (n a)) (Coins a) (sc a) i ↪ List Bool)
     (S : (a : α) →
       CoalitionSimulator (sc a) (fun _ => BitString (n a)) (Coins a) (fun _ => BitString (k a)) I) :
     Prop :=

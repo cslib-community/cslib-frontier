@@ -391,15 +391,15 @@ honest parties' delivered replicated output shares (`some` on accept, `none` on 
     outputPrev := if out.acceptedPrev then some (fun m => partyHold (cShare m) (c + 2)) else none }
 
 /-- Real joint distribution of corrupted party `c`'s transcript view and both honest parties'
-delivered output shares with abort. -/
+delivered output shares with selective abort. -/
 @[expose] noncomputable def malicious3PCRealJoint {M : ℕ} {F : Type} [CommRing F] [Fintype F]
     [DecidableEq F] (a b : Fin M → RSS3Share F) (c : Fin 3) (adv : Mal3Adversary M F) :
     PMF (Mal3JointOutcome M F) :=
   (PMF.uniformOfFintype (Mal3RealRand M F)).map (malicious3PCRealJointDet a b c adv)
 
-/-- Deterministic ideal multiplication-with-abort execution: runs `malicious3PCSimDet` using only
-`c`'s input views `(aView, bView)` (never seeing `idealProd` or honest hidden shares), then
-delivers consistent zero-error replicated shares of `idealProd` (`reconstruct (idealShare m) =
+/-- Deterministic ideal multiplication-with-selective-abort execution: runs `malicious3PCSimDet`
+using only `c`'s input views `(aView, bView)` (never seeing `idealProd` or honest hidden shares),
+then delivers consistent zero-error replicated shares of `idealProd` (`reconstruct (idealShare m) =
 idealProd m`) to each accepting honest party and `none` to any aborting honest party. -/
 @[expose] def malicious3PCIdealJointDet {M : ℕ} {F : Type*} [CommRing F] [DecidableEq F]
     (aView bView : Fin M → F × F) (idealProd : Fin M → F) (c : Fin 3) (adv : Mal3Adversary M F)
@@ -418,8 +418,8 @@ idealProd m`) to each accepting honest party and `none` to any aborting honest p
     outputPrev :=
       if sim.acceptedPrev then some (fun m => partyHold (idealShare m) (c + 2)) else none }
 
-/-- Ideal multiplication-with-abort joint distribution of corrupted party `c`'s simulated view and
-both honest parties' zero-error output shares. -/
+/-- Ideal multiplication-with-selective-abort joint distribution of corrupted party `c`'s
+simulated view and both honest parties' zero-error output shares. -/
 @[expose] noncomputable def malicious3PCIdealJoint {M : ℕ} {F : Type} [CommRing F] [Fintype F]
     [DecidableEq F] (aView bView : Fin M → F × F) (idealProd : Fin M → F) (c : Fin 3)
     (adv : Mal3Adversary M F) : PMF (Mal3JointOutcome M F) :=
