@@ -62,9 +62,8 @@ omit [Fintype R] in
 private theorem network_nonneg (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b j)
     (u v : BipartiteVertex L R) : 0 ≤ network N a b u v := by
   have hM : 0 ≤ ∑ i, a i := sum_nonneg fun i _ => ha i
-  rcases u with _ | _ | i | j <;> rcases v with _ | _ | i' | j' <;>
-    simp only [network, bipartiteCapacity, le_refl] <;>
-      first | exact ha _ | exact hb _ | (split_ifs <;> simp [hM])
+  rcases u with _ | _ | i | j <;> rcases v with _ | _ | i' | j' <;> simp only [network, le_refl] <;>
+    first | exact ha _ | exact hb _ | (split_ifs <;> simp [hM])
 
 /-- Every cut of the network weighs at least `∑ a - d`. It cuts an arc of `N`, which can carry the
 whole supply, or it cuts the arcs to the suppliers outside a set `S` and the arcs from a superset
@@ -76,24 +75,15 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     ((∑ i, a i - d : K) : WithTop K) ≤ cutWeight (network N a b) X := by
   classical
   have hd : 0 ≤ d := by simpa using h ∅
-  have hM : 0 ≤ ∑ i, a i := sum_nonneg fun i _ => ha i
-  change ((∑ i, a i - d : K) : WithTop K) ≤
-    cutWeight (bipartiteCapacity a (fun i j => if j ∈ N i then ∑ i, a i else 0) b) X
-  rw [WithTop.coe_le_coe, bipartiteCapacity_cutWeight_eq _ _ _ hs ht]
+  rw [WithTop.coe_le_coe, cutWeight, ← sum_product']
+  have sub {P : Finset (BipartiteVertex L R × BipartiteVertex L R)}
+      (hP : P ⊆ X ×ˢ (univ \ X)) :
+      ∑ p ∈ P, network N a b p.1 p.2 ≤ ∑ p ∈ X ×ˢ (univ \ X), network N a b p.1 p.2 :=
+    sum_le_sum_of_subset_of_nonneg hP fun p _ _ => network_nonneg N ha hb _ _
   by_cases cross : ∃ i j, .left i ∈ X ∧ j ∈ N i ∧ .right j ∉ X
-  · obtain ⟨i₀, j₀, hi₀, hj₀, hj₀'⟩ := cross
-    have hentry (i j) : 0 ≤ if .left i ∈ X ∧ .right j ∉ X then
-        (if j ∈ N i then ∑ i, a i else 0) else 0 := by split_ifs <;> simp_all
-    have hmid : ∑ i, a i ≤ ∑ i, ∑ j,
-        if .left i ∈ X ∧ .right j ∉ X then (if j ∈ N i then ∑ i, a i else 0) else 0 := by
-      simpa [hi₀, hj₀, hj₀'] using
-        (Finset.single_le_sum (s := Finset.univ) (fun j _ => hentry i₀ j) (mem_univ j₀)).trans
-          (Finset.single_le_sum (s := Finset.univ)
-            (fun i _ => sum_nonneg (s := Finset.univ) fun j _ => hentry i j) (mem_univ i₀))
-    have hleft : 0 ≤ ∑ i : L, if .left i ∉ X then a i else 0 := sum_nonneg fun i _ => by
-      by_cases hi : .left i ∈ X <;> simp_all
-    have hright : 0 ≤ ∑ j : R, if .right j ∈ X then b j else 0 := sum_nonneg fun j _ => by
-      by_cases hj : .right j ∈ X <;> simp_all
+  · obtain ⟨i, j, hi, hj, hj'⟩ := cross
+    refine le_trans ?_ (sub (P := {(.left i, .right j)}) (by simp [hi, hj']))
+    simp only [sum_singleton, network, hj, ↓reduceIte]
     linarith
   · simp only [not_exists, not_and, not_not] at cross
     let S : Finset L := {i | .left i ∈ X}
@@ -101,18 +91,21 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
     have hST : S.biUnion N ⊆ T := fun j hj => by
       obtain ⟨i, hi, hj⟩ := mem_biUnion.1 hj
       simpa [T] using cross i j (by simpa [S] using hi) hj
-    have hmiddle : (∑ i, ∑ j, if .left i ∈ X ∧ .right j ∉ X then
-        (if j ∈ N i then ∑ i, a i else 0) else 0) = 0 :=
-      Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => by
-        by_cases hcut : .left i ∈ X ∧ .right j ∉ X
-        · have hj : j ∉ N i := fun hj => hcut.2 (cross i j hcut.1 hj)
-          simp [hcut, hj]
-        · simp [hcut]
-    rw [hmiddle, add_zero, show (∑ i, if .left i ∉ X then a i else 0) = ∑ i ∈ Sᶜ, a i by
-      rw [← Finset.sum_filter]; simp [S], show (∑ j, if .right j ∈ X then b j else 0) =
-        ∑ j ∈ T, b j by rw [← Finset.sum_filter]]
-    linarith [sum_compl_add_sum S a, h S,
-      sum_le_sum_of_subset_of_nonneg hST fun j _ _ => hb j]
+    let P : Finset (BipartiteVertex L R × BipartiteVertex L R) :=
+      Sᶜ.image (fun i => (BipartiteVertex.source, BipartiteVertex.left i)) ∪
+        T.image (fun j => (BipartiteVertex.right j, BipartiteVertex.sink))
+    refine le_trans ?_ (sub (P := P) fun p hp => ?_)
+    · rw [sum_union (disjoint_left.2 fun p hp hp' => by
+          obtain ⟨_, -, rfl⟩ := mem_image.1 hp
+          obtain ⟨_, -, e⟩ := mem_image.1 hp'
+          simp at e), sum_image (by simp), sum_image (by simp)]
+      simp only [network]
+      linarith [sum_compl_add_sum S a, h S, sum_le_sum_of_subset_of_nonneg hST
+        fun j _ _ => hb j]
+    · simp only [P, mem_union, mem_image, mem_compl, S, T, mem_filter, mem_univ, true_and] at hp
+      rcases hp with ⟨i, hi, rfl⟩ | ⟨j, hj, rfl⟩
+      · simp [hs, hi]
+      · simp [ht, hj]
 
 /-- **Hall's theorem for fractional supplies, with a defect.** If every set `S` of suppliers has
 neighbors of total capacity at least its supply less `d`, then all but `d` of the supplies `a`
@@ -128,19 +121,19 @@ theorem exists_transport_of_defect (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b 
     le_antisymm (huv ▸ hf.2.1 u v) (hf.1 u v)
   -- Only the arcs of the network carry flow.
   have out_left (i : L) : ∑ w, f (.left i, w) = ∑ j, f (.left i, .right j) := by
-    simp [sum_bipartiteVertex, zero, network.eq_def, bipartiteCapacity]
+    simp [sum_bipartiteVertex, zero, network.eq_def]
   have in_right (j : R) : ∑ u, f (u, .right j) = ∑ i, f (.left i, .right j) := by
-    simp [sum_bipartiteVertex, zero, network.eq_def, bipartiteCapacity]
+    simp [sum_bipartiteVertex, zero, network.eq_def]
   have out_source : ∑ w, f (.source, w) = ∑ i, f (.source, .left i) := by
-    simp [sum_bipartiteVertex, zero, network.eq_def, bipartiteCapacity]
+    simp [sum_bipartiteVertex, zero, network.eq_def]
   have in_source : ∑ u, f (u, .source) = 0 := by
-    simp [zero, network.eq_def, bipartiteCapacity]
+    simp [zero, network.eq_def]
   have in_left (i : L) : ∑ u, f (u, .left i) ≤ a i :=
     (sum_le_sum fun u _ => hf.2.1 u (.left i)).trans_eq
-      (by simp [sum_bipartiteVertex, network.eq_def, bipartiteCapacity])
+      (by simp [sum_bipartiteVertex, network.eq_def])
   have out_right (j : R) : ∑ w, f (.right j, w) ≤ b j :=
     (sum_le_sum fun w _ => hf.2.1 (.right j) w).trans_eq
-      (by simp [sum_bipartiteVertex, network.eq_def, bipartiteCapacity])
+      (by simp [sum_bipartiteVertex, network.eq_def])
   have conserve_left (i : L) := hf.2.2 (.left i) (by simp) (by simp)
   have conserve_right (j : R) := hf.2.2 (.right j) (by simp) (by simp)
   -- The maximum flow has the value of the minimum cut.
@@ -149,7 +142,7 @@ theorem exists_transport_of_defect (ha : ∀ i, 0 ≤ a i) (hb : ∀ j, 0 ≤ b 
       le_cutWeight_network N ha hb h hs ht
     rwa [← (isMaxRealFlow_minRealCutBetween hW (by simp)).1 hmax, WithTop.coe_le_coe] at le
   refine ⟨fun i j => f (.left i, .right j), fun i j => hf.1 _ _, fun i j hj => zero (by
-      simp [network.eq_def, bipartiteCapacity, hj]), fun i => ?_, fun j => ?_, value.trans ?_⟩
+      simp [network.eq_def, hj]), fun i => ?_, fun j => ?_, value.trans ?_⟩
   · rw [← out_left, ← conserve_left]
     exact in_left i
   · rw [← in_right, conserve_right]
