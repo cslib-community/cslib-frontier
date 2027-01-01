@@ -31,9 +31,11 @@ This umbrella module re-exports the salted Diffie-Hellman Strong Designated-Veri
   pseudorandomness reductions (for arbitrary `g` and injective `k -> k smul g`, in both DH-slice
   hitting and CDH query-extraction forms), valid unconditionally at all boundaries `P = 0`,
   `q = 0`, `T = 0`, and `|Salt| = 1`.
-* `AIROM`: concrete `(S, T)`-`AI-ROM` bounds (`1 <= P`, `0 < slack`), junk-free `S = 0` pure-ROM
-  corollaries, and sharp `Filter.Eventually` `Negligible` asymptotic lifts.
+* `AIROM`: concrete `(S, T)`-`AI-ROM` reduction steps (`1 <= P`, `0 < slack`), junk-free
+  `S = 0` pure-ROM corollaries, and sharp `Filter.Eventually` `Negligible` asymptotic reduction
+  steps.
 * `Separation`: zero-RO-query unsalted (`Salt = Unit`) preprocessing attacks (`1` EUF-CMA forgery
   probability and `1 - 1 / 2 ^ tagLen` PRF advantage), the concrete separation witness (`1` and
-  `15 / 16` unsalted vs `< 1 / 4` salted), and closed `T = 1` non-vacuity witnesses.
+  `15 / 16` unsalted vs `< 1 / 4` salted), and closed `T = 1` non-vacuity witnesses for the
+  DH-slice hitting bounds and adaptive non-transferability.
 -/

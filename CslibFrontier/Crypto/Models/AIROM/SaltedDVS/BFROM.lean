@@ -63,21 +63,13 @@ private def queryToSum : SaltedDvsQuery M Tag State → (M × State) ⊕ (M × T
   | .sign m st => Sum.inl (m, st)
   | .forge m σ => Sum.inr (m, σ)
 
-private theorem run_simulateState_logHandler_eq_runLog {α : Type}
-    (H : SaltedDVSDomain Salt G M → Tag)
-    (prog : ProbOracleComp (fun _ : SaltedDVSDomain Salt G M => Tag) α) :
-    ((simulateState logHandler prog).run []).run (fun d => pure (H d)) =
-      prog.runLog (fun d => pure (H d)) := by
-  rw [run_simulateState, runLog]
-  rfl
-
 private theorem predHitProb_eq_logHandler
     (H : SaltedDVSDomain Salt G M → Tag) (pred : SaltedDVSDomain Salt G M → Bool)
     (prog : ProbOracleComp (fun _ : SaltedDVSDomain Salt G M => Tag) Bool) :
     predHitProb H pred prog =
       Pr[(((simulateState logHandler prog).run []).run fun d => pure (H d)) >>=
         fun z => pure (List.any z.2 fun e => pred e.1)] := by
-  rw [predHitProb, run_simulateState_logHandler_eq_runLog]
+  rw [predHitProb, run_simulateState_log]
   have hlog := runWith_latchHandler_eq_eval_runLog (fun d => pure (H d)) (fun d _ => pred d) prog
   simp only [ProbComp.eval_pure] at hlog
   rw [hlog, show {x : Bool × Bool | x.2 = true} = Prod.snd ⁻¹' {true} from rfl,
@@ -360,7 +352,7 @@ private theorem log_any_eq_zero_of_zero_queries {α : Type}
     (pred : SaltedDVSDomain Salt G M × Tag → Bool) :
     ProbComp.eval (((simulateState logHandler prog).run []).run (fun d => pure (H d)) >>=
       fun z => pure (List.any z.2 pred)) true = 0 := by
-  rw [run_simulateState_logHandler_eq_runLog, ProbComp.eval_bind]
+  rw [run_simulateState_log, ProbComp.eval_bind]
   have hmap : ((ProbComp.eval (prog.runLog fun d => pure (H d))).bind fun z =>
       ProbComp.eval (pure (List.any z.2 pred))) =
       (ProbComp.eval (prog.runLog fun d => pure (H d))).map fun z => List.any z.2 pred := by
@@ -395,7 +387,7 @@ private theorem hit_fiber_le_extractCDH_succ
     hQ ▸ isQueryBounded_saltedDvsBlindExecLoop a (skS • g) (skV • g) f hB q [] none
   simp only [run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
-  rw [run_simulateState_logHandler_eq_runLog]
+  rw [run_simulateState_log]
   refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun z hz => ?_
   let dhs := List.map dhOf z.2
   by_cases hany : List.any z.2 (fun e =>

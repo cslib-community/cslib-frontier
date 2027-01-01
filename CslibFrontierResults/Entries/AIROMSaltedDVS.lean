@@ -91,34 +91,34 @@ register_result "airom-salted-dvs-bfrom" where
     and |Salt| = 1."
 
 register_result "airom-salted-dvs-airom" where
-  title := "Concrete, pure-ROM, and asymptotic AI-ROM bounds for salted DH-based SDVS"
+  title := "Concrete, pure-ROM, and asymptotic AI-ROM reduction steps for salted DH-based SDVS"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_injective,
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_injective,
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_injective_of_hit_le,
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_injective_of_hit_le,
     Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_zero_le,
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le_of_injective,
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le_of_injective_of_hit_le,
     Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_zero_le,
-    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_injective,
-    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_cdh_injective,
-    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf_of_injective
+    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_injective_of_hit_le,
+    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_injective_of_cdh_le,
+    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf_of_injective_of_hit_le
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le,
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two,
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_cdh_of_injective,
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_cdh_of_injective,
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_hit_le,
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_hit_le,
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_injective_of_cdh_le,
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_injective_of_cdh_le,
     Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_zero_le_cdh,
-    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le,
-    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf,
-    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf
+    Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le_of_hit_le,
+    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_hit_le,
+    Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf_of_hit_le
   ]
   review := .recorded
-  scope := "Library-original concrete (S, T)-AI-ROM bounds (requiring 1 <= P and 0 < slack), \
+  scope := "Library-original conditional AI-ROM reduction steps (requiring 1 <= P and 0 < slack), \
     junk-free S = 0 pure-ROM corollaries (no P or slack), and sharp Filter.Eventually asymptotic \
-    Negligible lifts in CslibFrontier.Crypto.Models.AIROM.SaltedDVS.AIROM (reusing \
+    Negligible reduction steps in CslibFrontier.Crypto.Models.AIROM.SaltedDVS.AIROM (reusing \
     AIROM.PolyLift.negligible_of_airom_poly for strong DVS pseudorandomness). Positive sufficient \
     asymptotic hypotheses for injective EUF-CMA: eventually injective k -> k smul g n, \
     PolynomiallyBounded q, PolynomiallyBounded T, Negligible (S n / (|Salt n| * qMod n ^ 2)), \
@@ -128,9 +128,13 @@ register_result "airom-salted-dvs-airom" where
     eventually injective, PolynomiallyBounded q and T, Negligible (S n / (|Salt n| * qMod n ^ 2)), \
     per-degree Negligible (eps d), eventually query-bounded A n, and eventually BF-ROM hitting \
     bound <= eps d n along P_d(n) = (n + 1)^(d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1)). \
-    Every AI-ROM and asymptotic bound is a reduction step conditioned on an adversary-indexed \
-    BF-ROM hitting or query-extraction CDH premise for a computationally unbounded AIROMAdversary \
-    without an efficiency class or reduction efficiency certificate."
+    Every conditional AI-ROM and asymptotic theorem is a reduction step conditioned on an \
+    adversary-indexed BF-ROM hitting or query-extraction CDH premise assumed directly on the \
+    proof-built experiment for a computationally unbounded AIROMAdversary without an efficiency \
+    class or reduction efficiency certificate; standalone computational CDH security in AI-ROM \
+    remains open. For general adaptive T >= 1 (q >= 1) online adversaries, hHit / hCdh requires \
+    P < |G| (at P >= |G| with |Tag| >= qMod, O can encode a discrete-log table on an auxiliary \
+    salt)."
 
 register_result "airom-salted-dvs-separation" where
   title := "Unsalted SDVS preprocessing break and concrete salted separation"
@@ -155,5 +159,6 @@ register_result "airom-salted-dvs-separation" where
     yields salted_vs_unsalted_dvs_separation: exact 1 (EUF-CMA) and 15 / 16 (PRF) unsalted versus \
     strictly < 1 / 4 salted (Salt = BitString 20) in EUF-CMA at T = 0 unconditionally and T = 1 \
     for adversaries with P = 160 BF-ROM hitting probability <= 1 / 64, and < 1 / 4 in PRF at \
-    T = 0. Includes closed T = 1 non-vacuity witnesses (< 1) for BF-ROM, AI-ROM, pure-ROM \
-    (S = 0), asymptotic Negligible EUF-CMA and PRF, and adaptive non-transferability."
+    T = 0. Includes closed T = 1 non-vacuity witnesses (< 1) for the DH-slice hitting forms of \
+    BF-ROM, AI-ROM, pure-ROM (S = 0), asymptotic Negligible EUF-CMA and PRF bounds, and adaptive \
+    non-transferability (the CDH-extraction variants are not directly instantiated)."

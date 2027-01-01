@@ -132,13 +132,6 @@ public abbrev SaltedDVSDomain (Salt G M : Type) : Type :=
     (a : Salt) (skV : ZMod qMod) (pkS : G) (m : M) (σ : Tag) : Bool :=
   decide (σ = simSign g H a skV pkS m)
 
-/-- Commutativity of scalar Diffie-Hellman key agreement:
-`skS smul (skV smul g) = (skS * skV) smul g`. -/
-public theorem smul_smul_eq_mul_smul {G : Type} {qMod : ℕ}
-    [AddCommGroup G] [Module (ZMod qMod) G] (g : G) (skS skV : ZMod qMod) :
-    skS • (skV • g) = (skS * skV) • g :=
-  (mul_smul skS skV g).symm
-
 /-- **Perfect Pointwise Non-Transferability.** The designated verifier holding `skV` and `pkS`
 produces the exact same signature as the real signer holding `skS` and `pkV`. -/
 @[simp] public theorem simSign_eq_sign {Salt G M Tag : Type} {qMod : ℕ}
@@ -156,7 +149,7 @@ public theorem oracle_honestSliceKey_eq_sign {Salt G M Tag : Type} {qMod : ℕ}
     (g : G) (H : SaltedDVSDomain Salt G M → Tag)
     (a : Salt) (skS skV : ZMod qMod) (m : M) :
     H (a, honestSliceKey g skS skV, m) = sign g H a skS (skV • g) m := by
-  simp only [honestSliceKey, sign, smul_smul_eq_mul_smul]
+  simp only [honestSliceKey, sign, mul_smul]
 
 /-- **Exact Verification Correctness.** Every honestly generated signature passes designated
 verification under `(skV, skS smul g)`. -/

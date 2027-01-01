@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedDVS.AIROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedDVS.BFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedDVS.NonTransfer
+import CslibFrontier.Foundations.Data.ZMod.Neighbors
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
@@ -37,8 +38,9 @@ Instantiating at `qMod = 3`, `G = ZMod 3`, `g = 1`, `M = Bool`, `Tag = BitString
 and `q = 1` separates unsalted (`1` EUF-CMA forgery probability and `15 / 16` PRF advantage) from
 salted (`Salt = BitString 20`, strictly `< 1 / 4` in EUF-CMA at both `T = 0` unconditionally and
 `T = 1` for bounded-hit adversaries, and `< 1 / 4` in PRF at `T = 0`). Closed `T = 1` non-vacuity
-witnesses exercise every concrete `BF-ROM`, `AI-ROM`, pure-ROM (`S = 0`), and asymptotic
-`Negligible` bound as well as perfect non-transferability.
+witnesses exercise the DH-slice hitting forms of concrete `BF-ROM`, `AI-ROM`, pure-ROM (`S = 0`),
+and asymptotic `Negligible` EUF-CMA and PRF bounds as well as adaptive non-transferability (the
+CDH-extraction variants are not directly instantiated among the six witnesses).
 
 ## Main definitions
 
@@ -346,18 +348,19 @@ public theorem salted_vs_unsalted_dvs_separation :
     exact h
   · intro State A hA
     exact dvs_sep_euf_arith (P := 80) (ε := 0) (by norm_num) (by norm_num) <|
-      airom_saltedDvsEuf_le_two_of_injective (q := 1) (T := 0) (P := 80) (slack := 4) (ε := 0)
-        (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) fun O σ => by
+      airom_saltedDvsEuf_le_two_of_injective_of_hit_le (q := 1) (T := 0) (P := 80) (slack := 4)
+        (ε := 0) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) fun O σ => by
           rw [succProbability_saltedDvsHitExperiment_eq_zero_of_zero_queries (1 : ZMod 3) O
             (hA.online_bounded σ)]
           simp
   · intro State A hA hHit
     exact dvs_sep_euf_arith (P := 160) (ε := 1 / 64) le_rfl le_rfl <|
-      airom_saltedDvsEuf_le_two_of_injective (q := 1) (T := 1) (P := 160) (slack := 4)
+      airom_saltedDvsEuf_le_two_of_injective_of_hit_le (q := 1) (T := 1) (P := 160) (slack := 4)
         (ε := 1 / 64) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) hHit
   · intro State A hA
-    have hb := airom_saltedDvsPrf_le_of_injective (q := 1) (T := 0) (P := 2048) (slack := 4)
-      (ε := 0) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num) fun O σ => by
+    have hb := airom_saltedDvsPrf_le_of_injective_of_hit_le (q := 1) (T := 0) (P := 2048)
+      (slack := 4) (ε := 0) (1 : ZMod 3) (injective_smul_one 3) A hA (by norm_num) (by norm_num)
+      fun O σ => by
         rw [succProbability_saltedDvsPrfHitExperiment_eq_zero_of_zero_queries (1 : ZMod 3) O
           (hA.online_bounded σ)]
         simp
@@ -472,9 +475,9 @@ private example :
   intro A
   have hA : A.IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeZeroDhOnline
-  have hb := airom_saltedDvsEuf_le_two_of_injective (q := 1) (T := 1) (P := 32) (slack := 4)
-    (ε := 2 / 17) (1 : ZMod 17) (injective_smul_one 17) A hA (by norm_num) (by norm_num)
-    fun O _ => succProb_probeZeroDh_hit_le O
+  have hb := airom_saltedDvsEuf_le_two_of_injective_of_hit_le (q := 1) (T := 1) (P := 32)
+    (slack := 4) (ε := 2 / 17) (1 : ZMod 17) (injective_smul_one 17) A hA (by norm_num)
+    (by norm_num) fun O _ => succProb_probeZeroDh_hit_le O
   have hSalt : Fintype.card (BitString 12) = 4096 := by norm_num [BitString.card]
   have hTag : Fintype.card (BitString 4) = 16 := by norm_num [BitString.card]
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
@@ -497,11 +500,6 @@ private example :
   rw [hTag] at hb
   norm_num at hb hh ⊢
   linarith
-
-private theorem add_one_ne_self_zmod (n : ℕ) (x : ZMod (n + 2)) : x + 1 ≠ x := fun h => by
-  have h10 : (1 : ZMod (n + 2)) = 0 := by linear_combination h
-  have hdvd : (n + 2) ∣ 1 := (ZMod.natCast_eq_zero_iff 1 (n + 2)).mp h10
-  exact absurd (Nat.le_of_dvd Nat.one_pos hdvd) (by omega)
 
 private theorem negligible_salt_div_zmod :
     Negligible fun n =>
@@ -542,8 +540,8 @@ private theorem succProb_probeShiftPrf_hit_eq_zero (n : ℕ) {Salt Tag : Type}
                 simulateState_query, simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind,
                 run_logHandler_run, run_pure, pure_bind, List.nil_append, List.any_cons,
                 List.any_nil, Bool.or_false, honestSliceKey, SaltedDvsSliceKey.mk.injEq,
-                add_one_ne_self_zmod n (skS • (1 : ZMod (n + 2))), false_and, and_false,
-                decide_false, ProbComp.eval_pure, PMF.pure_bind]).trans
+                Cslib.ForMathlib.ZMod.add_one_ne_self (by omega) (skS • (1 : ZMod (n + 2))),
+                false_and, and_false, decide_false, ProbComp.eval_pure, PMF.pure_bind]).trans
               (PMF.bind_const _ _)).trans
             (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
         (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
@@ -558,7 +556,7 @@ private example :
       Game.advantage (saltedDvsPrfRealGame (n + 2) (1 : ZMod (n + 2)) 1 (A n))
         (saltedDvsPrfIdealGame (n + 2) (1 : ZMod (n + 2)) 1 (A n)) := by
   intro A
-  refine negligible_airom_saltedDvsPrf_of_injective (qMod := fun n => n + 2)
+  refine negligible_airom_saltedDvsPrf_of_injective_of_hit_le (qMod := fun n => n + 2)
     (fun n => (1 : ZMod (n + 2)))
     (.of_forall fun n => injective_smul_one (n + 2))
     (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_zmod
@@ -594,8 +592,8 @@ private theorem succProb_probeShiftEuf_hit_eq_zero (n : ℕ) {Salt Tag : Type}
                 simulateState_query, simulateState_pure, StateT.run_bind, StateT.run_pure, run_bind,
                 run_logHandler_run, run_pure, pure_bind, List.nil_append, List.any_cons,
                 List.any_nil, Bool.or_false, honestSliceKey, SaltedDvsSliceKey.mk.injEq,
-                add_one_ne_self_zmod n (skS • (1 : ZMod (n + 2))), false_and, and_false,
-                decide_false, ProbComp.eval_pure, PMF.pure_bind]).trans
+                Cslib.ForMathlib.ZMod.add_one_ne_self (by omega) (skS • (1 : ZMod (n + 2))),
+                false_and, and_false, decide_false, ProbComp.eval_pure, PMF.pure_bind]).trans
               (PMF.bind_const _ _)).trans
             (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
         (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
@@ -613,7 +611,7 @@ private example :
     have hle : ∀ n : ℕ, (1 : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
         ((2 : ℝ≥0) ^ n)⁻¹ := fun n => by simp [div_eq_mul_inv]
     negligible using hle
-  refine negligible_airom_saltedDvsEuf_of_injective (qMod := fun n => n + 2)
+  refine negligible_airom_saltedDvsEuf_of_injective_of_hit_le (qMod := fun n => n + 2)
     (fun n => (1 : ZMod (n + 2)))
     (.of_forall fun n => injective_smul_one (n + 2))
     (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1) negligible_salt_div_zmod hTag

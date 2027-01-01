@@ -16,43 +16,50 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete and Asymptotic `AI-ROM` Bounds for Salted Strong Designated-Verifier Signatures
+# Concrete, Pure-ROM, and Asymptotic `AI-ROM` Reduction Steps for Salted SDVS
 
 This module lifts the concrete `(P, T)`-`BF-ROM` third-party EUF-CMA unforgeability and strong DVS
 pseudorandomness reductions from `CslibFrontier.Crypto.Models.AIROM.SaltedDVS.BFROM` to
 `(S, T)`-`AI-ROM` adversaries via `Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`,
+`Cslib.Crypto.AIROM.airom_to_bfrom_search_two_of_le`,
 `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le`, and `AIROM.PolyLift`.
 
 Every concrete presampling bound with `/ (P : Real)` requires `hP : 1 <= P` and
 `hslack : 0 < slack`; separate junk-free `S = 0` pure-ROM corollaries omit `P` and `slack` entirely.
 
-**Scope disclosure:** Every `AI-ROM` and asymptotic theorem below is a reduction step conditioned
-on an adversary-indexed `BF-ROM` DH-slice hitting or query-extraction CDH premise (`hHit` / `hCdh`)
-for a computationally unbounded `AIROMAdversary`, without an adversary efficiency class or reduction
-efficiency certificate. Concrete group-level CDH hardness remains an external premise.
+These conditional `AI-ROM` and asymptotic theorems are reduction steps rather than standalone
+computational CDH security theorems: `AIROMAdversary` is computationally unbounded (query-bounded
+only, without an adversary efficiency class or reduction efficiency certificate), and each
+conditional theorem assumes a uniform `(O, sigma)` bound (`hHit` / `hCdh`) directly on the
+proof-built hitting or extraction experiment (`saltedDvsHitExperiment`,
+`saltedDvsExtractCDHExperiment`, or `saltedDvsPrfHitExperiment`). Standalone computational CDH
+security for salted SDVS in `AI-ROM` remains open. Moreover, for general adaptive `T >= 1`
+(`q >= 1`) online adversaries, a non-trivial `hHit` / `hCdh` premise requires `P < |G|` (when
+`P >= |G|` and `|Tag| >= qMod`, a bit-fixing oracle `O` can encode a discrete-log table on an
+auxiliary salt).
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le`,
-  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_injective`,
-  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two`,
-  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_injective`,
-  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_cdh_of_injective`,
-  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_cdh_of_injective`: concrete
-  `(S, T)`-`AI-ROM` adaptive third-party EUF-CMA reduction bounds.
+* `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_injective_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_injective_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_of_injective_of_cdh_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_le_two_of_injective_of_cdh_le`: concrete
+  `(S, T)`-`AI-ROM` adaptive third-party EUF-CMA reduction steps.
 * `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsEuf_zero_le_cdh`: junk-free `S = 0` pure-ROM
   EUF-CMA corollaries.
-* `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le`,
-  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le_of_injective`,
-  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_zero_le`: concrete `(S, T)`-`AI-ROM` and
-  `S = 0` pure-ROM adaptive strong DVS pseudorandomness bounds.
-* `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf`,
-  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_injective`,
-  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_cdh_injective`,
-  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf`,
-  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf_of_injective`: sharp
-  `Filter.Eventually` asymptotic `Negligible` lifts.
+* `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_le_of_injective_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.airom_saltedDvsPrf_zero_le`: concrete `(S, T)`-`AI-ROM`
+  reduction steps and `S = 0` pure-ROM adaptive strong DVS pseudorandomness corollary.
+* `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_injective_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsEuf_of_injective_of_cdh_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf_of_hit_le`,
+  `Cslib.Crypto.AIROM.SaltedDVS.negligible_airom_saltedDvsPrf_of_injective_of_hit_le`: sharp
+  `Filter.Eventually` asymptotic `Negligible` reduction steps.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedDVS
@@ -69,21 +76,14 @@ variable {Salt G M Tag State : Type} {qMod : ℕ}
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod qMod) G] [NeZero qMod]
   [Fintype M] [DecidableEq M] [Fintype Tag] [Nonempty Tag]
 
-private theorem exp_regime_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
-
-/-- **AI-ROM Salted SDVS Adaptive Third-Party EUF-CMA Bound (arbitrary `g`).**
-Reduction step conditioned on `hHit` over all `P`-bit-fixing oracles (`1 <= P`, `0 < slack`). -/
-public theorem airom_saltedDvsEuf_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
+/-- Conditional reduction step (not a standalone security theorem): after `bfrom_saltedDvsEuf_le`,
+lifts the `(P, T)`-`BF-ROM` EUF-CMA reduction through bit-fixing presampling (`1 <= P`,
+`0 < slack`) assuming `hHit` directly on the proof-built hitting experiment
+`saltedDvsHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
+Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
+(`q >= 1`) online adversaries, `hHit` requires `P < |G|` (when `P >= |G|` and `|Tag| >= qMod`,
+`O` can encode a discrete-log table on an auxiliary salt). -/
+public theorem airom_saltedDvsEuf_le_of_hit_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hHit : ∀ (O : BitFixingOracle (SaltedDVSDomain Salt G M) Tag P) (σ : BitString S),
@@ -98,9 +98,13 @@ public theorem airom_saltedDvsEuf_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
       rw [← Game.coe_succProbability]
       exact (bfrom_saltedDvsEuf_le g O (A.online σ)).trans (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted SDVS Adaptive Third-Party EUF-CMA Bound (injective `k -> k smul g`).**
-Reduction step conditioned on `hHit` over all `P`-bit-fixing oracles (`1 <= P`, `0 < slack`). -/
-public theorem airom_saltedDvsEuf_le_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
+/-- Conditional reduction step (not a standalone security theorem): after
+`bfrom_saltedDvsEuf_le_of_injective`, lifts the injective `(P, T)`-`BF-ROM` EUF-CMA reduction
+through bit-fixing presampling (`1 <= P`, `0 < slack`) assuming `hHit` directly on the proof-built
+`saltedDvsHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
+Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
+(`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+public theorem airom_saltedDvsEuf_le_of_injective_of_hit_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -118,9 +122,13 @@ public theorem airom_saltedDvsEuf_le_of_injective [DecidableEq Tag] {S q T P : �
       exact (bfrom_saltedDvsEuf_le_of_injective g hg O (A.online σ)).trans
         (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (arbitrary `g`).**
-Specializes `airom_saltedDvsEuf_le` to `((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`. -/
-public theorem airom_saltedDvsEuf_le_two [DecidableEq Tag] {S q T P : ℕ} (g : G)
+/-- Conditional reduction step (not a standalone security theorem): after `bfrom_saltedDvsEuf_le`
+and `airom_to_bfrom_search_two_of_le`, proves the factor-2 `AI-ROM` EUF-CMA bound under
+`((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`, assuming `hHit` directly on the proof-built
+`saltedDvsHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
+Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
+(`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+public theorem airom_saltedDvsEuf_le_two_of_hit_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     {slack ε : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * (((q + 1) * (T + 1) : ℕ) : ℝ) ≤ (P : ℝ))
@@ -129,19 +137,20 @@ public theorem airom_saltedDvsEuf_le_two [DecidableEq Tag] {S q T P : ℕ} (g : 
         ε) :
     (Game.succProbability (saltedDvsEufGame qMod g q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card Tag : ℝ) + ε) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_regime_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T))
-    hregime
-  have hε : 0 ≤ ε := le_trans (NNReal.coe_nonneg _)
-    (hHit ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty Tag›⟩ (fun _ => false))
-  exact (airom_saltedDvsEuf_le g A hA hP hslack hHit).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedDvsEufExperiment qMod g q)
+    (fun _ hB => isQueryBounded_saltedDvsEufExperiment g hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_saltedDvsEuf_le g O (A.online σ)).trans (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (injective `k -> k smul g`).**
-Specializes `airom_saltedDvsEuf_le_of_injective` to
-`((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`. -/
-public theorem airom_saltedDvsEuf_le_two_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod qMod => k • g))
+/-- Conditional reduction step (not a standalone security theorem): after
+`bfrom_saltedDvsEuf_le_of_injective` and `airom_to_bfrom_search_two_of_le`, proves the factor-2
+injective `AI-ROM` EUF-CMA bound under `((S : Real) + slack) * ((q + 1) * (T + 1)) <= P`, assuming
+`hHit` directly on the proof-built `saltedDvsHitExperiment` (no adversary efficiency class or
+reduction efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open;
+for general adaptive `T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+public theorem airom_saltedDvsEuf_le_two_of_injective_of_hit_le [DecidableEq Tag] {S q T P : ℕ}
+    (g : G) (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     {slack ε : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * (((q + 1) * (T + 1) : ℕ) : ℝ) ≤ (P : ℝ))
@@ -151,16 +160,21 @@ public theorem airom_saltedDvsEuf_le_two_of_injective [DecidableEq Tag] {S q T P
     (Game.succProbability (saltedDvsEufGame qMod g q A) : ℝ) ≤
       2 * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (qMod : ℝ) ^ 2) +
             1 / (Fintype.card Tag : ℝ) + ε) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_regime_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T))
-    hregime
-  have hε : 0 ≤ ε := le_trans (NNReal.coe_nonneg _)
-    (hHit ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty Tag›⟩ (fun _ => false))
-  exact (airom_saltedDvsEuf_le_of_injective g hg A hA hP hslack hHit).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedDvsEufExperiment qMod g q)
+    (fun _ hB => isQueryBounded_saltedDvsEufExperiment g hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_saltedDvsEuf_le_of_injective g hg O (A.online σ)).trans
+        (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted SDVS EUF-CMA Bound (CDH extraction form, injective `k -> k smul g`).** -/
-public theorem airom_saltedDvsEuf_le_cdh_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
+/-- Conditional reduction step (not a standalone security theorem): after
+`airom_saltedDvsEuf_le_of_injective_of_hit_le` and `bfrom_saltedDvsHit_le_extractCDH`, assumes
+`hCdh` directly on the proof-built query-extraction experiment `saltedDvsExtractCDHExperiment`
+(no adversary efficiency class or reduction efficiency certificate). Standalone computational CDH
+security in `AI-ROM` remains open; for general adaptive `T >= 1` (`q >= 1`) online adversaries,
+`hCdh` requires `P < |G|` (at `P >= |G|` with `|Tag| >= qMod`, `O` can encode a discrete-log table
+on an auxiliary salt). -/
+public theorem airom_saltedDvsEuf_le_of_injective_of_cdh_le [DecidableEq Tag] {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -172,14 +186,18 @@ public theorem airom_saltedDvsEuf_le_cdh_of_injective [DecidableEq Tag] {S q T P
           ((P : ℝ) / ((Fintype.card Salt : ℝ) * (qMod : ℝ) ^ 2) +
             1 / (Fintype.card Tag : ℝ) + (((q + 1) * T : ℕ) : ℝ) * ε) +
         (2 : ℝ) ^ (-slack) :=
-  airom_saltedDvsEuf_le_of_injective g hg A hA hP hslack fun O σ =>
+  airom_saltedDvsEuf_le_of_injective_of_hit_le g hg A hA hP hslack fun O σ =>
     (bfrom_saltedDvsHit_le_extractCDH g O (A.online σ) (hA.online_bounded σ)).trans
       (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
 
-/-- **AI-ROM Salted SDVS EUF-CMA Factor-2 Bound (CDH extraction form,
-injective `k -> k smul g`).** -/
-public theorem airom_saltedDvsEuf_le_two_cdh_of_injective [DecidableEq Tag] {S q T P : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod qMod => k • g))
+/-- Conditional reduction step (not a standalone security theorem): after
+`airom_saltedDvsEuf_le_two_of_injective_of_hit_le` and `bfrom_saltedDvsHit_le_extractCDH`, assumes
+`hCdh` directly on the proof-built `saltedDvsExtractCDHExperiment` under
+`((S : Real) + slack) * ((q + 1) * (T + 1)) <= P` (no adversary efficiency class or reduction
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
+general adaptive `T >= 1` (`q >= 1`) online adversaries, `hCdh` requires `P < |G|`. -/
+public theorem airom_saltedDvsEuf_le_two_of_injective_of_cdh_le [DecidableEq Tag] {S q T P : ℕ}
+    (g : G) (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     {slack ε : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * (((q + 1) * (T + 1) : ℕ) : ℝ) ≤ (P : ℝ))
@@ -190,7 +208,7 @@ public theorem airom_saltedDvsEuf_le_two_cdh_of_injective [DecidableEq Tag] {S q
       2 * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (qMod : ℝ) ^ 2) +
             1 / (Fintype.card Tag : ℝ) + (((q + 1) * T : ℕ) : ℝ) * ε) +
         (2 : ℝ) ^ (-slack) :=
-  airom_saltedDvsEuf_le_two_of_injective g hg A hA hslack hregime fun O σ =>
+  airom_saltedDvsEuf_le_two_of_injective_of_hit_le g hg A hA hslack hregime fun O σ =>
     (bfrom_saltedDvsHit_le_extractCDH g O (A.online σ) (hA.online_bounded σ)).trans
       (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity))
 
@@ -226,8 +244,14 @@ public theorem airom_saltedDvsEuf_zero_le_cdh [DecidableEq Tag] {q T : ℕ} (g :
 
 /-! ### Concrete `(S, T)`-`AI-ROM` Strong DVS Pseudorandomness Bounds -/
 
-/-- **AI-ROM Salted SDVS Adaptive Strong Pseudorandomness Bound (arbitrary `g`).** -/
-public theorem airom_saltedDvsPrf_le {S q T P : ℕ} (g : G)
+/-- Conditional reduction step (not a standalone security theorem): after `bfrom_saltedDvsPrf_le`,
+lifts the `(P, T)`-`BF-ROM` strong DVS pseudorandomness reduction through bit-fixing presampling
+(`1 <= P`, `0 < slack`) assuming `hHit` directly on the proof-built hitting experiment
+`saltedDvsPrfHitExperiment` (no adversary efficiency class or reduction efficiency certificate).
+Standalone computational CDH security in `AI-ROM` remains open; for general adaptive `T >= 1`
+(`q >= 1`) online adversaries, `hHit` requires `P < |G|` (at `P >= |G|` with `|Tag| >= qMod`, `O`
+can encode a discrete-log table on an auxiliary salt). -/
+public theorem airom_saltedDvsPrf_le_of_hit_le {S q T P : ℕ} (g : G)
     (A : SaltedDvsPrfAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hHit : ∀ (O : BitFixingOracle (SaltedDVSDomain Salt G M) Tag P) (σ : BitString S),
@@ -245,8 +269,13 @@ public theorem airom_saltedDvsPrf_le {S q T P : ℕ} (g : G)
     A hA hP hslack fun O σ =>
       (bfrom_saltedDvsPrf_le g O (A.online σ)).trans (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted SDVS Adaptive Strong Pseudorandomness Bound (injective `k -> k smul g`).** -/
-public theorem airom_saltedDvsPrf_le_of_injective {S q T P : ℕ} (g : G)
+/-- Conditional reduction step (not a standalone security theorem): after
+`bfrom_saltedDvsPrf_le_of_injective`, lifts the injective `(P, T)`-`BF-ROM` strong DVS
+pseudorandomness reduction through bit-fixing presampling (`1 <= P`, `0 < slack`) assuming `hHit`
+directly on the proof-built `saltedDvsPrfHitExperiment` (no adversary efficiency class or reduction
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
+general adaptive `T >= 1` (`q >= 1`) online adversaries, `hHit` requires `P < |G|`. -/
+public theorem airom_saltedDvsPrf_le_of_injective_of_hit_le {S q T P : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod qMod => k • g))
     (A : SaltedDvsPrfAdversary Salt G M Tag State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -357,12 +386,16 @@ variable {Salt G M Tag State : ℕ → Type} {qMod S q T : ℕ → ℕ}
   [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
   [∀ n, Fintype (Tag n)] [∀ n, Nonempty (Tag n)]
 
-/-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Third-Party EUF-CMA Lift (arbitrary `g`).**
-Positive sufficient hypotheses: `PolynomiallyBounded q`, `PolynomiallyBounded T`,
-`Negligible (S n / |Salt n|)`, `Negligible (1 / |Tag n|)`, `Negligible eps`, eventually
-`(A n).IsQueryBounded (T n)`, and eventually `BF-ROM` hitting probability `<= eps n` at presampling
-budget `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))`. No redundant `|Salt n|` lower bound. -/
-public theorem negligible_airom_saltedDvsEuf [∀ n, DecidableEq (Tag n)]
+/-- Conditional reduction step (not a standalone security theorem): after
+`airom_saltedDvsEuf_le_two_of_hit_le`, deduces negligible EUF-CMA forgery probability from
+`PolynomiallyBounded q`, `PolynomiallyBounded T`, `Negligible (S n / |Salt n|)`,
+`Negligible (1 / |Tag n|)`, `Negligible eps`, eventually `(A n).IsQueryBounded (T n)`, and
+eventually `BF-ROM` hitting probability `<= eps n` assumed directly on the proof-built
+`saltedDvsHitExperiment` at `P n = (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary
+efficiency class or reduction efficiency certificate). Standalone computational CDH security in
+`AI-ROM` remains open; for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit`
+requires `P n < |G n|`. -/
+public theorem negligible_airom_saltedDvsEuf_of_hit_le [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (hTag : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (Tag n) : ℝ≥0))
@@ -382,17 +415,19 @@ public theorem negligible_airom_saltedDvsEuf [∀ n, DecidableEq (Tag n)]
     exact euf_zero_advice_le (g n) (A n) hHitn hS0
   · filter_upwards [hA, hHit] with n hAn hHitn _
     simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast] using
-      airom_saltedDvsEuf_le_two (g n) (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-        (by norm_cast) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+      airom_saltedDvsEuf_le_two_of_hit_le (g n) (A n) hAn (slack := ((n + 1 : ℕ) : ℝ))
+        (by positivity) (by norm_cast) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
-/-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Third-Party EUF-CMA Lift
-(injective `k -> k smul g`).**
-Positive sufficient hypotheses: eventually injective `k -> k smul g n`, `PolynomiallyBounded q`,
-`PolynomiallyBounded T`, `Negligible (S n / (|Salt n| * qMod n ^ 2))`,
-`Negligible (1 / |Tag n|)`, `Negligible eps`, eventually `(A n).IsQueryBounded (T n)`, and
-eventually `BF-ROM` hitting probability `<= eps n` at
-`P n = (S n + n + 1) * ((q n + 1) * (T n + 1))`. -/
-public theorem negligible_airom_saltedDvsEuf_of_injective [∀ n, DecidableEq (Tag n)]
+/-- Conditional reduction step (not a standalone security theorem): after
+`airom_saltedDvsEuf_le_two_of_injective_of_hit_le`, deduces negligible EUF-CMA forgery probability
+from eventually injective `k -> k smul g n`, `PolynomiallyBounded q`, `PolynomiallyBounded T`,
+`Negligible (S n / (|Salt n| * qMod n ^ 2))`, `Negligible (1 / |Tag n|)`, `Negligible eps`,
+eventually `(A n).IsQueryBounded (T n)`, and eventually `BF-ROM` hitting probability `<= eps n`
+assumed directly on the proof-built `saltedDvsHitExperiment` at
+`P n = (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency class or reduction
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
+general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit` requires `P n < |G n|`. -/
+public theorem negligible_airom_saltedDvsEuf_of_injective_of_hit_le [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
@@ -416,13 +451,17 @@ public theorem negligible_airom_saltedDvsEuf_of_injective [∀ n, DecidableEq (T
   · filter_upwards [hinj, hA, hHit] with n hinjn hAn hHitn _
     simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_mul, NNReal.coe_pow,
       NNReal.coe_natCast] using
-      airom_saltedDvsEuf_le_two_of_injective (g n) hinjn (A n) hAn
+      airom_saltedDvsEuf_le_two_of_injective_of_hit_le (g n) hinjn (A n) hAn
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by norm_cast)
         fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
 
-/-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Third-Party EUF-CMA Lift (CDH extraction form,
-injective `k -> k smul g`).** -/
-public theorem negligible_airom_saltedDvsEuf_of_cdh_injective [∀ n, DecidableEq (Tag n)]
+/-- Conditional reduction step (not a standalone security theorem): after
+`negligible_airom_saltedDvsEuf_of_injective_of_hit_le` and `bfrom_saltedDvsHit_le_extractCDH`,
+assumes `hCdh` directly on the proof-built `saltedDvsExtractCDHExperiment` at
+`P n = (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency class or reduction
+efficiency certificate). Standalone computational CDH security in `AI-ROM` remains open; for
+general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hCdh` requires `P n < |G n|`. -/
+public theorem negligible_airom_saltedDvsEuf_of_injective_of_cdh_le [∀ n, DecidableEq (Tag n)]
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
@@ -440,7 +479,7 @@ public theorem negligible_airom_saltedDvsEuf_of_cdh_injective [∀ n, DecidableE
           (saltedDvsExtractCDHExperiment (qMod n) (g n) (q n) (T n)) ((A n).online σ)) ≤ ε n) :
     Negligible fun n => Game.succProbability (saltedDvsEufGame (qMod n) (g n) (q n) (A n)) := by
   have hqT : PolynomiallyBounded (fun n => (q n + 1) * T n) := by fun_prop
-  refine negligible_airom_saltedDvsEuf_of_injective g hinj hq hT hSaltQ hTag
+  refine negligible_airom_saltedDvsEuf_of_injective_of_hit_le g hinj hq hT hSaltQ hTag
     (ε := fun n => (((q n + 1) * T n : ℕ) : ℝ≥0) * ε n) (hε.polynomiallyBounded_mul hqT) A hA ?_
   filter_upwards [hA, hCdh] with n hAn hCdhn O σ
   refine NNReal.coe_le_coe.mp ?_
@@ -448,10 +487,14 @@ public theorem negligible_airom_saltedDvsEuf_of_cdh_injective [∀ n, DecidableE
     (bfrom_saltedDvsHit_le_extractCDH (g n) O ((A n).online σ) (hAn.online_bounded σ)).trans
       (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr (hCdhn O σ)) (by positivity))
 
-/-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Strong Pseudorandomness Lift (arbitrary `g`).**
-Reuses `Cslib.Crypto.AIROM.negligible_of_airom_poly` along the polynomial-factor budget family
-`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))`. -/
-public theorem negligible_airom_saltedDvsPrf
+/-- Conditional reduction step (not a standalone security theorem): after
+`airom_saltedDvsPrf_le_of_hit_le` and `Cslib.Crypto.AIROM.negligible_of_airom_poly`, assumes `hHit`
+directly on the proof-built `saltedDvsPrfHitExperiment` along
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency
+class or reduction efficiency certificate). Standalone computational CDH security in `AI-ROM`
+remains open; for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit` requires
+`P_d(n) < |G n|`. -/
+public theorem negligible_airom_saltedDvsPrf_of_hit_le
     (g : ∀ n, G n) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
@@ -476,7 +519,7 @@ public theorem negligible_airom_saltedDvsPrf
       Nat.succ_le_of_lt (by positivity)
     have hqle : (((q n + 1) * T n + q n : ℕ) : ℝ) ≤ (((q n + 1) * (T n + 1) : ℕ) : ℝ) := by
       exact_mod_cast (show (q n + 1) * T n + q n ≤ (q n + 1) * (T n + 1) by nlinarith)
-    have hb := airom_saltedDvsPrf_le (g n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
+    have hb := airom_saltedDvsPrf_le_of_hit_le (g n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
       (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
     have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
     have hmono : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
@@ -488,9 +531,14 @@ public theorem negligible_airom_saltedDvsPrf
     simp only [NNReal.coe_one, one_mul, NNReal.coe_natCast]
     linarith
 
-/-- **Asymptotic `AI-ROM` Salted SDVS Adaptive Strong Pseudorandomness Lift (injective
-`k -> k smul g`).** Reuses `Cslib.Crypto.AIROM.negligible_of_airom_poly`. -/
-public theorem negligible_airom_saltedDvsPrf_of_injective
+/-- Conditional reduction step (not a standalone security theorem): after
+`airom_saltedDvsPrf_le_of_injective_of_hit_le` and `Cslib.Crypto.AIROM.negligible_of_airom_poly`,
+assumes `hHit` directly on the proof-built `saltedDvsPrfHitExperiment` along
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 1))` (no adversary efficiency
+class or reduction efficiency certificate). Standalone computational CDH security in `AI-ROM`
+remains open; for general adaptive `T n >= 1` (`q n >= 1`) online adversaries, `hHit` requires
+`P_d(n) < |G n|`. -/
+public theorem negligible_airom_saltedDvsPrf_of_injective_of_hit_le
     (g : ∀ n, G n)
     (hinj : ∀ᶠ n in Filter.atTop, Function.Injective (fun k : ZMod (qMod n) => k • g n))
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
@@ -518,7 +566,7 @@ public theorem negligible_airom_saltedDvsPrf_of_injective
       Nat.succ_le_of_lt (by positivity)
     have hqle : (((q n + 1) * T n + q n : ℕ) : ℝ) ≤ (((q n + 1) * (T n + 1) : ℕ) : ℝ) := by
       exact_mod_cast (show (q n + 1) * T n + q n ≤ (q n + 1) * (T n + 1) by nlinarith)
-    have hb := airom_saltedDvsPrf_le_of_injective (g n) hinjn (A n) hAn hP
+    have hb := airom_saltedDvsPrf_le_of_injective_of_hit_le (g n) hinjn (A n) hAn hP
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
     have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
     have hmono : 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
