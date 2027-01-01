@@ -11,12 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.Lasserre
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.MutualInformation
-public import CslibFrontier.Probability.PMF.Variance
+public import CslibFrontier.Probability.PMF.ConditionalVariance
 public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Probability.Conditioning.Observation
-import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.MutualInformation.Extended
+import CslibFrontier.Probability.MutualInformation.DataProcessing
+import CslibFrontier.Probability.MutualInformation.Pinsker
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.ExpectCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -26,17 +27,19 @@ import Mathlib.Tactic.Ring
 /-!
 # Mutual-information conditioning and BRS variance bounds for Lasserre SDP solutions
 
-Formalizes the information-theoretic global-correlation conditioning framework of
+Formalizes the Lasserre-level global-correlation conditioning framework of
 [RaghavendraTan2012, Sections 4--5 and Appendix B, pp. 9--11, 30] and the categorical conditional-
-variance inequalities of [BarakRaghavendraSteurer2011, Section 5 and Appendix C, pp. 11, 30] atop
-`CslibFrontier.Algorithms.Optimization.SDP.Cardinality.Lasserre`: Pinsker covariance-to-mutual-
-information bounds (`sum_abs_sub_mul_le_sqrt_two_mul_mutualInfo`,
-`inv_two_mul_log_two_mul_sum_sq_le_mutualInfo` with exact `1 / (2 * ln 2)` via
-`KLBridge.pinsker_bits`, `abs_pairCov_le_sqrt_two_mul_pairMutualInfo`), Lemma 5.2
+variance inequalities of [BarakRaghavendraSteurer2011, Section 5, p. 11] atop
+`CslibFrontier.Algorithms.Optimization.SDP.Cardinality.Lasserre`, reusing the general finite-`PMF`
+Pinsker bounds in `CslibFrontier.Probability.MutualInformation.Pinsker` and the conditional-variance
+API in `CslibFrontier.Probability.PMF.ConditionalVariance`: pairwise Pinsker covariance bounds
+(`abs_pairCov_le_sqrt_two_mul_pairMutualInfo`,
+`inv_two_mul_log_two_mul_sum_pairCov_sq_le_pairMutualInfo`), Lemma 5.2
 (`abs_inner_boolOrthVec_le`), Lemma 4.5 (`exists_step_iterConditionExpect_globalCorrelation_le`),
-Theorem 4.6 (`exists_conditionSet_alphaIndependent_max` / `_min` and explicit ceil corollaries),
-and BRS11 Lemmas C.1--C.2 and 5.1--5.2 (`variance_sub_expectedCondVar`, `expectedCondVar_le_comp`,
-`expectedCondVar_bool`, `two_mul_dist_pairDist_prodMarginals`,
+the existential seed-set conditioning core of Theorem 4.6
+(`exists_conditionSet_alphaIndependent_max` / `_min` and explicit ceil corollaries, from a
+caller-supplied `(l + m)`-round solution relative to `sol.obj`, leaving SDP solving and algorithmic
+runtime open), and BRS11 Lemmas 5.1--5.2 (`two_mul_dist_pairDist_prodMarginals`,
 `varCatVar_sub_expectedCondCatVar_ge`).
 
 ## References
@@ -44,20 +47,21 @@ and BRS11 Lemmas C.1--C.2 and 5.1--5.2 (`variance_sub_expectedCondVar`, `expecte
 * [P. Raghavendra, N. Tan, *Approximating CSPs with Global Cardinality Constraints Using SDP
   Hierarchies*][RaghavendraTan2012], Sections 4--5 and Appendix B (Fact B.5).
 * [B. Barak, P. Raghavendra, D. Steurer, *Rounding Semidefinite Programming Hierarchies via Global
-  Correlation*][BarakRaghavendraSteurer2011], Section 5 and Appendix C.
+  Correlation*][BarakRaghavendraSteurer2011], Section 5 (pp. 11).
 
 Built atop `CslibFrontier` foundations by Samuel Schlesinger (`Probability.Conditioning`,
-`Probability.Conditioning.Observation`, `Probability.MutualInformation`, `Probability.Divergence`,
-`Probability.PMF.{ExactCoupling, Expect, Variance}`, `Tactic.ENNRealToReal`), Edward Lockhart
-(`MutualInformation.KLBridge`, `PMF.Variance`), Brandon Weeks (`Divergence`,
-`MutualInformation.Extended`), Christian Reitwiessner (`PMF.ExactCoupling`), Renfei Zhou
-(`PMF.Expect`), Karn Seth and Davide Paglieri (`PMF.Variance`), plus upstream
-`Cslib.Probability.StatisticalDistance`.
+`Probability.Conditioning.Observation`, `Probability.MutualInformation`,
+`Probability.MutualInformation.{DataProcessing, Pinsker}`,
+`Probability.PMF.{ConditionalVariance, Expect}`, `Tactic.ENNRealToReal`), Christian Reitwiessner
+(`Probability.MutualInformation.DataProcessing`, `Probability.PMF.Expect`), Brandon Weeks
+(`Probability.MutualInformation`, `Probability.MutualInformation.DataProcessing`), Renfei Zhou
+(`Probability.PMF.Expect`), Anthropic, PBC and Uladzislau Artsemyeu
+(`Probability.PMF.ExpectCalculus`), and upstream `Cslib.Probability.StatisticalDistance`.
 -/
 
 public section
 
-open Finset Cslib.Probability Cslib.Probability.PMF Cslib.Probability.MutualInformation
+open Finset Cslib.Probability Cslib.Probability.PMF
 open scoped RealInnerProductSpace BigOperators ENNReal
 namespace Cslib.Algorithms.Optimization.SDP.Cardinality
 
@@ -66,42 +70,6 @@ namespace LasserreSolution
 variable {V D : Type*} [DecidableEq V] {r : ℕ}
   {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 section IteratedConditioning
-/-- Single-variable conditioning from `r + 1` rounds to `r` rounds (avoids `Nat.sub` casts). -/
-noncomputable def conditionSucc (sol : LasserreSolution V D (r + 1) E) (i : V) (b : D)
-    (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
-    LasserreSolution V D r E :=
-  sol.conditionSet {i} (by simp; omega) (fun _ => b) (by simpa [varProb_eq_assignProb] using hpos)
-theorem conditionSucc_def (sol : LasserreSolution V D (r + 1) E) (i : V) (b : D)
-    (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
-    sol.conditionSucc i b hpos =
-      sol.conditionSet {i} (by simp; omega) (fun _ => b)
-        (by simpa [varProb_eq_assignProb] using hpos) := by rfl
-theorem conditionSucc_satisfiesCardinality [Fintype V] [Fintype D]
-    {sol : LasserreSolution V D (r + 1) E} {spec : CardinalitySpec V D}
-    (hcard : sol.SatisfiesCardinality spec) (i : V) (b : D)
-    (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
-    (sol.conditionSucc i b hpos).SatisfiesCardinality spec :=
-  conditionSet_satisfiesCardinality hcard {i} (by simp; omega) (fun _ => b)
-    (by simpa [varProb_eq_assignProb] using hpos)
-theorem restrict_conditionSucc {r' : ℕ} (sol : LasserreSolution V D (r + 1) E) (hrr' : r' ≤ r)
-    (i : V) (b : D) (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
-    (sol.restrict (Nat.succ_le_succ hrr')).conditionSucc i b (by rwa [restrict_varProb]) =
-      (sol.conditionSucc i b hpos).restrict hrr' := by
-  rw [conditionSucc_def, conditionSucc_def, sol.conditionSet_restrict hrr']
-  exact sol.restrict_conditionSet (Nat.succ_le_succ hrr') {i} (by simp; omega) (fun _ => b)
-    (by simpa [varProb_eq_assignProb] using hpos)
-theorem sum_varProb_mul_conditionSucc_obj [Fintype D] {k : ℕ} (sol : LasserreSolution V D (r + 1) E)
-    (I : WeightedGCSP V D k) (hk : k ≤ r) (i : V) :
-    (∑ b : D, if h : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b then
-        sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b * (sol.conditionSucc i b h).obj I hk
-      else 0) = sol.obj I (hk.trans (Nat.le_succ r)) := by
-  let e : D ≃ (↥({i} : Finset V) → D) :=
-    ⟨fun b _ => b, fun α => α ⟨i, mem_singleton_self i⟩, fun _ => rfl,
-      fun _ => funext fun ⟨_, hv⟩ => by rcases mem_singleton.mp hv with rfl; rfl⟩
-  rw [← sol.sum_assignProb_mul_conditionSet_obj I {i} (by simp; omega) hk]
-  exact Fintype.sum_equiv e _ _ fun _ => by
-    simp only [e, varProb_eq_assignProb, conditionSucc_def]
-    rfl
 theorem conditionSucc_varDist (sol : LasserreSolution V D (r + 1) E) (h1 : 1 ≤ r) (i j : V) (b : D)
     (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
     (sol.conditionSucc i b hpos).varDist h1 j =
@@ -179,15 +147,7 @@ theorem pairMutualInfo_le_log_card (h2 : 2 ≤ r) (i j : V) :
   (mutualInfo_le_entropy_map_snd _).trans (entropy_le_log_card _)
 theorem pairMutualInfo_symm (h2 : 2 ≤ r) (i j : V) :
     sol.pairMutualInfo h2 i j = sol.pairMutualInfo h2 j i := by
-  have hmi (q : PMF (D × D)) :
-      mutualInfo q = entropy (q.map Prod.fst) + entropy (q.map Prod.snd) - entropy q := by
-    simpa only [show (q.map fun p : D × D => (p.1, p.2)) = q from PMF.map_id q] using
-      mutualInfo_map q Prod.fst Prod.snd
-  rw [pairMutualInfo_def, pairMutualInfo_def, ← sol.pairDist_swap h2 i j, hmi, hmi,
-    PMF.map_comp, PMF.map_comp, entropy_map_of_injective _ Prod.swap_injective]
-  change _ = entropy ((sol.pairDist h2 i j).map Prod.snd) +
-      entropy ((sol.pairDist h2 i j).map Prod.fst) - _
-  ring
+  rw [pairMutualInfo_def, pairMutualInfo_def, ← sol.pairDist_swap h2 i j, mutualInfo_map_swap]
 /-- Weighted global correlation `E_{i, j ~ W}[I(X_i; X_j)]` in bits (`2 ≤ r`)
 [RaghavendraTan2012, Definition 4.1, p. 9]. -/
 noncomputable def globalCorrelation [Fintype V] (h2 : 2 ≤ r) (W : V → ℝ) : ℝ :=
@@ -216,91 +176,8 @@ theorem IsAlphaIndependent.mono [Fintype V] {sol : LasserreSolution V D r E} {h2
     {W : V → ℝ} {α α' : ℝ} (h : sol.IsAlphaIndependent h2 W α) (hle : α ≤ α') :
     sol.IsAlphaIndependent h2 W α' := h.trans hle
 end GlobalCorrelation
-end LasserreSolution
 
 /-! ### Pinsker bounds relating mutual information, covariance, and orthogonal vectors -/
-section PinskerBounds
-variable {α β : Type*}
-/-- Statistical distance between `joint` and the product of its marginals is at most
-`√(I(X; Y) / 2)`, via `KLBridge.pinsker_bits` and `Extended.extendedMutualInfo_eq_ofReal`. -/
-theorem dist_prodMarginals_le_sqrt_mutualInfo [Fintype α] [Fintype β] (joint : PMF (α × β)) :
-    dist joint ((joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·)) ≤
-      Real.sqrt (mutualInfo joint / 2) := by
-  have hmi : (extendedMutualInfo joint).toReal = mutualInfo joint := by
-    rw [extendedMutualInfo_eq_ofReal, ENNReal.toReal_ofReal (mutualInfo_nonneg joint)]
-  exact hmi ▸ pinsker_bits (support_subset_bind_map_prodMk joint)
-/-- **Raghavendra–Tan Fact 4.3 / Fact B.5** (`L¹` form) [RaghavendraTan2012, pp. 9, 30]:
-`∑ a, ∑ b, |P(a, b) - P(a) P(b)| ≤ √(2 I(X; Y))`. -/
-theorem sum_abs_sub_mul_le_sqrt_two_mul_mutualInfo [Fintype α] [Fintype β] (joint : PMF (α × β)) :
-    ∑ a : α, ∑ b : β,
-        |(joint (a, b)).toReal -
-          ((joint.map Prod.fst) a).toReal * ((joint.map Prod.snd) b).toReal| ≤
-      Real.sqrt (2 * mutualInfo joint) := by
-  have hp := dist_prodMarginals_le_sqrt_mutualInfo joint
-  rw [show ∑ a : α, ∑ b : β, |(joint (a, b)).toReal -
-        ((joint.map Prod.fst) a).toReal * ((joint.map Prod.snd) b).toReal| =
-      2 * dist joint ((joint.map Prod.fst).bind fun a => (joint.map Prod.snd).map (a, ·)) by
-      rw [dist_eq, Fintype.sum_prod_type, mul_div_cancel₀ _ two_ne_zero]
-      exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by
-        rw [bind_map_prodMk_apply, ENNReal.toReal_mul],
-    show Real.sqrt (2 * mutualInfo joint) = 2 * Real.sqrt (mutualInfo joint / 2) by
-      rw [show (2 : ℝ) * Real.sqrt (mutualInfo joint / 2) =
-          Real.sqrt (2 ^ 2) * Real.sqrt (mutualInfo joint / 2) by rw [Real.sqrt_sq (by norm_num)],
-        ← Real.sqrt_mul (by norm_num)]
-      congr 1
-      ring]
-  linarith
-/-- Pointwise Pinsker covariance bound [RaghavendraTan2012, Fact 4.3, p. 9]:
-`|P(a, b) - P(a) P(b)| ≤ √(2 I(X; Y))`. -/
-theorem abs_sub_mul_le_sqrt_two_mul_mutualInfo [Finite α] [Finite β] (joint : PMF (α × β))
-    (a : α) (b : β) :
-    |(joint (a, b)).toReal - ((joint.map Prod.fst) a).toReal * ((joint.map Prod.snd) b).toReal| ≤
-      Real.sqrt (2 * mutualInfo joint) := by
-  have : Fintype α := Fintype.ofFinite α
-  have : Fintype β := Fintype.ofFinite β
-  have h1 := single_le_sum (f := fun b' : β =>
-    |(joint (a, b')).toReal - ((joint.map Prod.fst) a).toReal * ((joint.map Prod.snd) b').toReal|)
-    (fun _ _ => abs_nonneg _) (mem_univ b)
-  have h2 := single_le_sum (f := fun a' : α => ∑ b' : β,
-    |(joint (a', b')).toReal - ((joint.map Prod.fst) a').toReal * ((joint.map Prod.snd) b').toReal|)
-    (fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) (mem_univ a)
-  exact (h1.trans h2).trans (sum_abs_sub_mul_le_sqrt_two_mul_mutualInfo joint)
-/-- **Raghavendra–Tan Fact 4.3 / Fact B.5** (`L²` form with the exact `1 / (2 ln 2)` constant,
-correcting Appendix B's dropped factor of `1/2`) [RaghavendraTan2012, pp. 9, 30]:
-`(1 / (2 ln 2)) ∑_{a, b} (P(a, b) - P(a) P(b))² ≤ I(X; Y)`. -/
-theorem inv_two_mul_log_two_mul_sum_sq_le_mutualInfo [Fintype α] [Fintype β] (joint : PMF (α × β)) :
-    (1 / (2 * Real.log 2)) * ∑ a : α, ∑ b : β,
-        ((joint (a, b)).toReal -
-          ((joint.map Prod.fst) a).toReal * ((joint.map Prod.snd) b).toReal) ^ 2 ≤
-      mutualInfo joint := by
-  let prod := indepCoupling (joint.map Prod.fst) (joint.map Prod.snd)
-  have hlog : (0 : ℝ) < Real.log 2 := Real.log_pos one_lt_two
-  have hkl : 2 * dist joint prod ^ 2 ≤ Real.log 2 * mutualInfo joint := by
-    refine (two_mul_dist_sq_le_sum_mul_log_div (support_subset_bind_map_prodMk joint)).trans_eq ?_
-    rw [← ENNReal.toReal_ofReal (mutualInfo_nonneg joint), ← extendedMutualInfo_eq_ofReal,
-      extendedMutualInfo, indepCoupling,
-      toReal_klDivBits_eq_sum (support_subset_bind_map_prodMk joint), mul_sum]
-    exact sum_congr rfl fun _ _ => by rw [Real.logb, mul_div_assoc', mul_div_cancel₀ _ hlog.ne']
-  have hl2 : ∑ p : α × β, ((joint p).toReal - (prod p).toReal) ^ 2 ≤
-      (2 * dist joint prod) ^ 2 := by
-    rw [dist_eq, mul_div_cancel₀ _ two_ne_zero]
-    refine (sum_le_sum fun p _ => ?_).trans_eq (by rw [← sum_mul, sq])
-    rw [← sq_abs, sq]
-    exact mul_le_mul_of_nonneg_left (single_le_sum
-      (f := fun q : α × β => |(joint q).toReal - (prod q).toReal|)
-      (fun _ _ => abs_nonneg _) (mem_univ p)) (abs_nonneg _)
-  rw [show ∑ a, ∑ b, ((joint (a, b)).toReal -
-        ((joint.map Prod.fst) a).toReal * ((joint.map Prod.snd) b).toReal) ^ 2 =
-        ∑ p, ((joint p).toReal - (prod p).toReal) ^ 2 by
-      rw [Fintype.sum_prod_type]
-      exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by
-        simp only [prod, indepCoupling, bind_map_prodMk_apply, ENNReal.toReal_mul],
-    one_div_mul_eq_div, div_le_iff₀ (by positivity)]
-  nlinarith
-end PinskerBounds
-namespace LasserreSolution
-variable {V D : Type*} [DecidableEq V] {r : ℕ}
-  {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 theorem abs_pairCov_le_sqrt_two_mul_pairMutualInfo [Fintype D] (sol : LasserreSolution V D r E)
     (h2 : 2 ≤ r) (i : V) (a : D) (j : V) (b : D) :
     |sol.pairCov h2 i a j b| ≤ Real.sqrt (2 * sol.pairMutualInfo h2 i j) := by
@@ -535,38 +412,39 @@ theorem exists_step_iterConditionExpect_globalCorrelation_le {W : V → ℝ}
     mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr hk.ne')] at hlt
   linarith
 
-/-! ### Seed-set conditioning theorem (Raghavendra–Tan Theorem 4.6) -/
+/-! ### Existential seed-set conditioning core of Raghavendra–Tan Theorem 4.6 -/
 private theorem exists_conditionSucc_le_stepConditionExpect {W : V → ℝ} (hW0 : ∀ i, 0 ≤ W i)
     (hW1 : ∑ i, W i = 1) (sol : LasserreSolution V D (r + 1) E)
     (f : LasserreSolution V D r E → ℝ) :
     ∃ (i : V) (b : D) (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b),
       f (sol.conditionSucc i b hpos) ≤ stepConditionExpect W sol f := by
-  by_contra h
-  push Not at h
-  have hrow (i : V) : stepConditionExpect W sol f < ∑ b : D,
-      if hp : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b then
-        sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b * f (sol.conditionSucc i b hp)
-      else 0 := by
-    have ⟨b₀, hb₀⟩ : ∃ b, 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b :=
-      by_contra fun hall => by
-        push Not at hall
-        linarith [sum_eq_zero (s := univ) fun b _ => le_antisymm (hall b) (sol.varProb_nonneg ..),
-          sol.sum_varProb_eq_one (Nat.succ_le_succ (Nat.zero_le r)) i]
-    rw [show stepConditionExpect W sol f = ∑ b, sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b *
-        stepConditionExpect W sol f by rw [← sum_mul, sol.sum_varProb_eq_one, one_mul]]
-    refine sum_lt_sum (fun b _ => ?_) ⟨b₀, mem_univ b₀, by
-      simp only [hb₀, ↓reduceDIte]
-      exact mul_lt_mul_of_pos_left (h i b₀ hb₀) hb₀⟩
+  let pW : PMF V := PMF.ofFintype (fun i => ENNReal.ofReal (W i)) (by
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun i _ => hW0 i), hW1, ENNReal.ofReal_one])
+  let g (i : V) : ℝ := ∑ b : D,
+    if hp : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b then
+      sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b * f (sol.conditionSucc i b hp)
+    else 0
+  obtain ⟨i, _, hi⟩ := exists_mem_support_le_expect pW g
+  have hEW : PMF.expect pW g = stepConditionExpect W sol f := by
+    simp only [PMF.expect, pW, PMF.ofFintype_apply, stepConditionExpect, g]
+    exact sum_congr rfl fun v _ => by rw [ENNReal.toReal_ofReal (hW0 v)]
+  let hfun (b : D) : ℝ :=
+    if hp : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b then
+      f (sol.conditionSucc i b hp)
+    else 0
+  obtain ⟨b, hb, hfb⟩ :=
+    exists_mem_support_le_expect (sol.varDist (Nat.succ_le_succ (Nat.zero_le r)) i) hfun
+  have hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b := by
+    rw [varProb_def]
+    exact toReal_apply_pos _ hb
+  have hEb : PMF.expect (sol.varDist (Nat.succ_le_succ (Nat.zero_le r)) i) hfun = g i := by
+    refine sum_congr rfl fun c _ => ?_
+    simp only [hfun, ← varProb_def]
     split_ifs with hp
-    · exact mul_le_mul_of_nonneg_left (h i b hp).le hp.le
-    · rw [le_antisymm (not_lt.mp hp) (sol.varProb_nonneg ..), zero_mul]
-  have ⟨i₀, hi₀⟩ : ∃ i, 0 < W i := by_contra fun hall => by
-    push Not at hall
-    linarith [sum_eq_zero (s := univ) fun i _ => le_antisymm (hall i) (hW0 i)]
-  exact lt_irrefl (stepConditionExpect W sol f) <|
-    (by rw [← sum_mul, hW1, one_mul] : stepConditionExpect W sol f = ∑ i, W i * _).trans_lt <|
-      sum_lt_sum (fun i _ => mul_le_mul_of_nonneg_left (hrow i).le (hW0 i))
-        ⟨i₀, mem_univ i₀, mul_lt_mul_of_pos_left (hrow i₀) hi₀⟩
+    · rfl
+    · rw [mul_zero]
+  exact ⟨i, b, hpos, by
+    simpa only [hfun, hpos, ↓reduceDIte] using hfb.trans (hEb.trans_le (hi.trans_eq hEW))⟩
 /-- Probabilistic method over `iterConditionExpect`: any `localDist`-invariant functional `f` is
 attained at or below its `t`-step expectation by conditioning on some seed set `S` with `|S| ≤ t`.
 -/
@@ -592,10 +470,12 @@ theorem exists_conditionSet_le_iterConditionExpect {W : V → ℝ} (hW0 : ∀ i,
         ((Nat.add_le_add_right hS l).trans (Nat.add_comm t l ▸ le_rfl)) α hposS
     exact ⟨insert i S, (card_insert_le i S).trans (Nat.succ_le_succ hS), α', hpos',
       (hf _ _ hdist) ▸ hle.trans hstep⟩
-/-- General nonnegative martingale seed-set conditioning [RaghavendraTan2012, Theorem 4.6,
-pp. 10--11]: any `localDist`-invariant nonnegative score `score` with initial value at most `1`
-and preserved in expectation by `iterConditionExpect` admits a seed `(S, xS)` with `|S| < m`
-yielding an `α`-independent `l`-round solution with `score s' ≤ score (sol.restrict _) + α`. -/
+/-- General nonnegative martingale seed-set conditioning engine underlying the existential core of
+[RaghavendraTan2012, Theorem 4.6, pp. 10--11]: given a caller-supplied `(l + m)`-round solution
+`sol`, any `localDist`-invariant nonnegative `score` with initial value at most `1` and preserved
+in expectation by `iterConditionExpect` admits a seed `(S, xS)` with `|S| < m` yielding an
+`α`-independent `l`-round solution with `score s' ≤ score (sol.restrict _) + α`. SDP solving and
+algorithmic runtime are left open. -/
 theorem exists_conditionSet_alphaIndependent_of_score {l m : ℕ} {W : V → ℝ}
     (hW0 : ∀ i, 0 ≤ W i) (hW1 : ∑ i, W i = 1) (hl2 : 2 ≤ l) (hm : 0 < m)
     {α : ℝ} (hα : 0 < α) (hm_bound : Real.logb 2 (Fintype.card D) / m ≤ α ^ 2 / (1 + α))
@@ -647,7 +527,10 @@ variable {k l m : ℕ} {W : V → ℝ} (hW0 : ∀ i, 0 ≤ W i) (hW1 : ∑ i, W 
   (hb : I.PayoffBounded 0 1) (htw : I.totalWeight ≤ 1) {α : ℝ} (hα : 0 < α)
   (hm_bound : Real.logb 2 (Fintype.card D) / m ≤ α ^ 2 / (1 + α))
 include hW0 hW1 hw hb htw hα hm_bound
-/-- **Raghavendra–Tan Theorem 4.6 (maximization)** [RaghavendraTan2012, pp. 10--11]. -/
+/-- Existential seed-set conditioning core of **Raghavendra–Tan Theorem 4.6** (maximization)
+[RaghavendraTan2012, pp. 10--11]: from a caller-supplied `(l + m)`-round solution `sol`, there
+exists a conditioning seed `(S, xS)` with `|S| < m` yielding an `α`-independent `l`-round solution
+of objective at least `sol.obj I - α` (SDP solving and algorithmic runtime left open). -/
 theorem exists_conditionSet_alphaIndependent_max (sol : LasserreSolution V D (l + m) E) :
     ∃ (S : Finset V) (hS : S.card < m) (xS : ↥S → D) (hpos : 0 < sol.assignProb S (by omega) xS),
       (sol.conditionSet S (by omega) xS hpos).IsAlphaIndependent hl2 W α ∧
@@ -661,7 +544,10 @@ theorem exists_conditionSet_alphaIndependent_max (sol : LasserreSolution V D (l 
       rw [iterConditionExpect_linear, iterConditionExpect_const hW1,
         iterConditionExpect_obj hW1 l I hk t.val, restrict_obj, restrict_obj])
   exact ⟨S, hS, xS, hpos, hind, by rw [restrict_obj] at hsc; linarith⟩
-/-- **Raghavendra–Tan Theorem 4.6 (minimization)** [RaghavendraTan2012, pp. 10--11]. -/
+/-- Existential seed-set conditioning core of **Raghavendra–Tan Theorem 4.6** (minimization)
+[RaghavendraTan2012, pp. 10--11]: from a caller-supplied `(l + m)`-round solution `sol`, there
+exists a conditioning seed `(S, xS)` with `|S| < m` yielding an `α`-independent `l`-round solution
+of objective at most `sol.obj I + α` (SDP solving and algorithmic runtime left open). -/
 theorem exists_conditionSet_alphaIndependent_min (sol : LasserreSolution V D (l + m) E) :
     ∃ (S : Finset V) (hS : S.card < m) (xS : ↥S → D) (hpos : 0 < sol.assignProb S (by omega) xS),
       (sol.conditionSet S (by omega) xS hpos).IsAlphaIndependent hl2 W α ∧
@@ -689,7 +575,10 @@ variable {k l m : ℕ} (spec : CardinalitySpec V D) (hl2 : 2 ≤ l) (hk : k ≤ 
   (I : WeightedGCSP V D k) (hw : I.NonnegWeights) (hb : I.PayoffBounded 0 1)
   (htw : I.totalWeight ≤ 1) {α : ℝ} (hα0 : 0 < α) (hα1 : α ≤ 1)
 include hw hb htw hα0 hα1
-/-- Theorem 4.6 (maximization) at `m ≥ ⌈2 log₂ |D| / α²⌉ + 1`, preserving `SatisfiesCardinality`. -/
+/-- Existential seed-set conditioning core of Theorem 4.6 (maximization) at
+`m ≥ ⌈2 log₂ |D| / α²⌉ + 1` (sharper than the `4 log₂ |D| / α²` constant stated in
+[RaghavendraTan2012, Theorem 4.6, p. 10]), preserving `SatisfiesCardinality` from a caller-supplied
+`(l + m)`-round solution relative to `sol.obj` (SDP solving and algorithmic runtime left open). -/
 theorem exists_conditionSet_alphaIndependent_max_of_ceil
     (hm : Nat.ceil (2 * Real.logb 2 (Fintype.card D) / α ^ 2) + 1 ≤ m)
     (sol : LasserreSolution V D (l + m) E) (hcard : sol.SatisfiesCardinality spec) :
@@ -701,7 +590,10 @@ theorem exists_conditionSet_alphaIndependent_max_of_ceil
     spec.vertexWeight_nonneg spec.sum_vertexWeight hl2 hk (by omega) I hw hb htw hα0
     (logb_div_le_of_ceil_two hα0 hα1 hm) sol
   exact ⟨S, hS, xS, hpos, conditionSet_satisfiesCardinality hcard S (r' := l) _ xS hpos, hind, hobj⟩
-/-- Theorem 4.6 (minimization) at `m ≥ ⌈2 log₂ |D| / α²⌉ + 1`, preserving `SatisfiesCardinality`. -/
+/-- Existential seed-set conditioning core of Theorem 4.6 (minimization) at
+`m ≥ ⌈2 log₂ |D| / α²⌉ + 1` (sharper than the `4 log₂ |D| / α²` constant stated in
+[RaghavendraTan2012, Theorem 4.6, p. 10]), preserving `SatisfiesCardinality` from a caller-supplied
+`(l + m)`-round solution relative to `sol.obj` (SDP solving and algorithmic runtime left open). -/
 theorem exists_conditionSet_alphaIndependent_min_of_ceil
     (hm : Nat.ceil (2 * Real.logb 2 (Fintype.card D) / α ^ 2) + 1 ≤ m)
     (sol : LasserreSolution V D (l + m) E) (hcard : sol.SatisfiesCardinality spec) :
@@ -713,149 +605,11 @@ theorem exists_conditionSet_alphaIndependent_min_of_ceil
     spec.vertexWeight_nonneg spec.sum_vertexWeight hl2 hk (by omega) I hw hb htw hα0
     (logb_div_le_of_ceil_two hα0 hα1 hm) sol
   exact ⟨S, hS, xS, hpos, conditionSet_satisfiesCardinality hcard S (r' := l) _ xS hpos, hind, hobj⟩
-/-- Theorem 4.6 (maximization) at `m ≥ ⌈4 log₂ |D| / α²⌉ + 1`
-[RaghavendraTan2012, Theorem 4.6, p. 10]. -/
-theorem exists_conditionSet_alphaIndependent_max_of_ceil_four
-    (hm : Nat.ceil (4 * Real.logb 2 (Fintype.card D) / α ^ 2) + 1 ≤ m)
-    (sol : LasserreSolution V D (l + m) E) (hcard : sol.SatisfiesCardinality spec) :
-    ∃ (S : Finset V) (hS : S.card < m) (xS : ↥S → D) (hpos : 0 < sol.assignProb S (by omega) xS),
-      (sol.conditionSet S (r' := l) (by omega) xS hpos).SatisfiesCardinality spec ∧
-      (sol.conditionSet S (r' := l) (by omega) xS hpos).IsAlphaIndependent hl2 spec.vertexWeight α ∧
-      sol.obj I (by omega) - α ≤ (sol.conditionSet S (r' := l) (by omega) xS hpos).obj I hk := by
-  have hlog : 0 ≤ Real.logb 2 (Fintype.card D) :=
-    (isEmpty_or_nonempty D).elim (fun _ => by simp [Fintype.card_eq_zero])
-      fun _ => Real.logb_nonneg one_lt_two (by exact_mod_cast Fintype.card_pos (α := D))
-  exact exists_conditionSet_alphaIndependent_max_of_ceil spec hl2 hk I hw hb htw hα0 hα1
-    ((Nat.add_le_add_right
-      (Nat.ceil_mono (div_le_div_of_nonneg_right (by linarith) (sq_nonneg α))) 1).trans hm)
-    sol hcard
 end Theorem46Ceil
 end EntropyTelescoping
 end LasserreSolution
 
-/-! ### Conditional variance and covariance lemmas (BRS11 Lemmas C.1--C.2 and 5.1--5.2) -/
-section BRSVarLemmas
-variable {Ω β γ : Type*} [Fintype Ω]
-theorem pmf_variance_map [Fintype β] (p : PMF Ω) (f : Ω → β) (g : β → ℝ) :
-    PMF.variance (p.map f) g = PMF.variance p (g ∘ f) := by
-  simp only [PMF.variance_eq_expect_sq_sub_sq, PMF.expect, sum_map_mul, Function.comp_apply]
-theorem pmf_variance_ind [DecidableEq Ω] (p : PMF Ω) (a : Ω) :
-    PMF.variance p (fun x => if x = a then 1 else 0) = (p a).toReal * (1 - (p a).toReal) := by
-  have he : PMF.expect p (fun x => if x = a then (1 : ℝ) else 0) = (p a).toReal := by
-    rw [PMF.expect, sum_eq_single a (fun _ _ hx => by simp [hx]) (by simp)]; simp
-  rw [PMF.variance_eq_expect_sq_sub_sq, he,
-    show PMF.expect p (fun x => (if x = a then (1 : ℝ) else 0) ^ 2) = (p a).toReal from
-      he ▸ sum_congr rfl fun _ _ => by dsimp only; split_ifs <;> simp]
-  ring
-/-- Covariance of two real-valued random variables under a finite `PMF`. -/
-noncomputable def pmfCov (p : PMF Ω) (X Y : Ω → ℝ) : ℝ :=
-  PMF.expect p fun ω => (X ω - PMF.expect p X) * (Y ω - PMF.expect p Y)
-theorem pmfCov_def (p : PMF Ω) (X Y : Ω → ℝ) :
-    pmfCov p X Y = PMF.expect p fun ω => (X ω - PMF.expect p X) * (Y ω - PMF.expect p Y) := by rfl
-theorem pmfCov_eq_expect_mul_sub (p : PMF Ω) (X Y : Ω → ℝ) :
-    pmfCov p X Y = PMF.expect p (fun ω => X ω * Y ω) - PMF.expect p X * PMF.expect p Y := by
-  rw [pmfCov, PMF.expect]
-  simp only [show ∀ ω, (p ω).toReal * ((X ω - PMF.expect p X) * (Y ω - PMF.expect p Y)) =
-      (p ω).toReal * (X ω * Y ω) - PMF.expect p Y * ((p ω).toReal * X ω) -
-        PMF.expect p X * ((p ω).toReal * Y ω) + (p ω).toReal * (PMF.expect p X * PMF.expect p Y)
-      from fun _ => by ring,
-    sum_add_distrib, sum_sub_distrib, ← mul_sum, ← sum_mul, sum_toReal, one_mul]
-  change PMF.expect p (fun ω => X ω * Y ω) - PMF.expect p Y * PMF.expect p X -
-      PMF.expect p X * PMF.expect p Y + PMF.expect p X * PMF.expect p Y = _
-  ring
-/-- Conditional expectation `E[X | Y = y]` under `p : PMF Ω`. -/
-noncomputable def condExpect (p : PMF Ω) (Y : Ω → β) (X : Ω → ℝ) (y : β) : ℝ :=
-  PMF.expect (conditionalSnd (p.map fun ω => (Y ω, ω)) y) X
-theorem condExpect_def (p : PMF Ω) (Y : Ω → β) (X : Ω → ℝ) (y : β) :
-    condExpect p Y X y = PMF.expect (conditionalSnd (p.map fun ω => (Y ω, ω)) y) X := by rfl
-variable [Fintype β]
-/-- Expected conditional variance `E_Y[Var(X | Y)]` under `p : PMF Ω`. -/
-noncomputable def expectedCondVar (p : PMF Ω) (Y : Ω → β) (X : Ω → ℝ) : ℝ :=
-  PMF.expect (p.map Y) fun y => PMF.variance (conditionalSnd (p.map fun ω => (Y ω, ω)) y) X
-theorem expectedCondVar_def (p : PMF Ω) (Y : Ω → β) (X : Ω → ℝ) :
-    expectedCondVar p Y X =
-      PMF.expect (p.map Y) fun y => PMF.variance (conditionalSnd (p.map fun ω => (Y ω, ω)) y) X :=
-  by rfl
-theorem expect_condExpect (p : PMF Ω) (Y : Ω → β) (X : Ω → ℝ) :
-    PMF.expect (p.map Y) (condExpect p Y X) = PMF.expect p X := by
-  rw [PMF.expect, sum_map_mul]; exact sum_conditionalSnd_map p Y fun _ ω => X ω
-/-- **BRS11 Lemma C.1 (Law of total variance)** [BarakRaghavendraSteurer2011, p. 30]:
-`Var(X) - E_Y[Var(X | Y)] = Var_Y(E[X | Y])`. -/
-theorem variance_sub_expectedCondVar (p : PMF Ω) (Y : Ω → β) (X : Ω → ℝ) :
-    PMF.variance p X - expectedCondVar p Y X = PMF.variance (p.map Y) (condExpect p Y X) := by
-  rw [show expectedCondVar p Y X = PMF.expect p (fun ω => X ω ^ 2) -
-      PMF.expect (p.map Y) (fun y => condExpect p Y X y ^ 2) by
-      simp only [expectedCondVar, PMF.variance_eq_expect_sq_sub_sq, PMF.expect_sub]
-      exact congrArg (· - _) (expect_condExpect p Y fun ω => X ω ^ 2),
-    PMF.variance_eq_expect_sq_sub_sq, PMF.variance_eq_expect_sq_sub_sq, expect_condExpect]
-  ring
-/-- **BRS11 Lemma C.1 (Conditioning coarsening monotonicity)**
-[BarakRaghavendraSteurer2011, p. 30]: `E_Y[Var(X | Y)] ≤ E_{g(Y)}[Var(X | g(Y))]`. -/
-theorem expectedCondVar_le_comp [Fintype γ] (p : PMF Ω) (Y : Ω → β) (g : β → γ) (X : Ω → ℝ) :
-    expectedCondVar p Y X ≤ expectedCondVar p (g ∘ Y) X := by
-  let f (y : β) := PMF.expect (conditionalSnd (p.map fun ω => (Y ω, ω)) y)
-    fun ω => (X ω - condExpect p (g ∘ Y) X (g y)) ^ 2
-  refine (sum_le_sum (g := fun y => ((p.map Y) y).toReal * f y) fun y _ =>
-    mul_le_mul_of_nonneg_left (by
-      simp only [f, PMF.expect_sub_sq, ← condExpect_def]
-      linarith [sq_nonneg (condExpect p Y X y - condExpect p (g ∘ Y) X (g y))])
-      ENNReal.toReal_nonneg).trans_eq ?_
-  rw [sum_map_mul]
-  simp only [f, PMF.expect]
-  rw [sum_conditionalSnd_map p Y fun y ω => (X ω - condExpect p (g ∘ Y) X (g y)) ^ 2,
-    expectedCondVar, PMF.expect, sum_map_mul]
-  exact (sum_conditionalSnd_map p (g ∘ Y) fun z ω => (X ω - condExpect p (g ∘ Y) X z) ^ 2).symm
-/-- **BRS11 Lemma C.2** [BarakRaghavendraSteurer2011, p. 30]: for a Boolean variable `Y`,
-`E_Y[Var(X | Y)] = Var(X) - Cov(X, 1_Y)² / Var(1_Y)`. -/
-theorem expectedCondVar_bool (p : PMF Ω) (Y : Ω → Bool) (X : Ω → ℝ) :
-    expectedCondVar p Y X =
-      PMF.variance p X -
-        pmfCov p X (fun ω => if Y ω then 1 else 0) ^ 2 /
-          PMF.variance p (fun ω => if Y ω then 1 else 0) := by
-  let indY : Ω → ℝ := fun ω => if Y ω then 1 else 0
-  set q := ((p.map Y) true).toReal
-  set μ := PMF.expect p X
-  set μ₁ := condExpect p Y X true
-  set μ₀ := condExpect p Y X false
-  have hqf : ((p.map Y) false).toReal = 1 - q := by
-    linarith [Fintype.sum_bool (fun b => ((p.map Y) b).toReal) ▸ sum_toReal (p.map Y)]
-  have hindE : PMF.expect p indY = q := by
-    have h := sum_map_mul p Y (fun b : Bool => if b then (1 : ℝ) else 0)
-    rw [Fintype.sum_bool] at h
-    simpa only [indY, PMF.expect, Bool.false_eq_true, ite_true, ite_false, mul_one, mul_zero,
-      add_zero] using h.symm
-  have hindV : PMF.variance p indY = q * (1 - q) := by
-    rw [show indY = (fun b : Bool => if b = true then (1 : ℝ) else 0) ∘ Y from rfl,
-      ← pmf_variance_map, pmf_variance_ind]
-  have hmean : q * μ₁ + (1 - q) * μ₀ = μ := by
-    have h := expect_condExpect p Y X
-    rw [PMF.expect, Fintype.sum_bool, hqf] at h
-    exact h
-  have hcov : pmfCov p X indY = q * (μ₁ - μ) := by
-    rw [pmfCov_eq_expect_mul_sub, hindE, show PMF.expect p (fun ω => X ω * indY ω) = q * μ₁ by
-      have h := sum_conditionalSnd_map p Y fun b ω => X ω * if b then (1 : ℝ) else 0
-      rw [← sum_map_mul p Y (fun b => ∑ y, (conditionalSnd (p.map fun a => (Y a, a)) b y).toReal *
-        (X y * if b then (1 : ℝ) else 0)), Fintype.sum_bool] at h
-      simpa only [indY, PMF.expect, μ₁, condExpect, Bool.false_eq_true, ite_true, ite_false,
-        mul_one, mul_zero, sum_const_zero, add_zero] using h.symm]
-    ring
-  change expectedCondVar p Y X = PMF.variance p X - pmfCov p X indY ^ 2 / PMF.variance p indY
-  rw [eq_sub_iff_add_eq, ← eq_sub_iff_add_eq', variance_sub_expectedCondVar,
-    hindV, hcov, PMF.variance, expect_condExpect, Fintype.sum_bool, hqf]
-  change (q * (μ₁ - μ)) ^ 2 / (q * (1 - q)) = q * (μ₁ - μ) ^ 2 + (1 - q) * (μ₀ - μ) ^ 2
-  by_cases hq0 : q = 0
-  · rw [hq0] at hmean ⊢
-    rw [show μ₀ = μ by linarith]
-    ring
-  · by_cases hq1 : q = 1
-    · rw [hq1] at hmean ⊢
-      rw [show μ₁ = μ by linarith]
-      ring
-    · have h1q : 1 - q ≠ 0 := sub_ne_zero.mpr (Ne.symm hq1)
-      rw [show μ₀ - μ = -q * (μ₁ - μ) / (1 - q) by rw [eq_div_iff h1q]; linarith]
-      field_simp [hq0, h1q]
-      ring
-end BRSVarLemmas
+/-! ### Categorical variance and covariance bounds (BRS11 Lemmas 5.1--5.2) -/
 namespace LasserreSolution
 variable {V D : Type*} [DecidableEq V] [Fintype D] {r : ℕ}
   {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
@@ -886,11 +640,12 @@ theorem expectedCondCatVar_def (sol : LasserreSolution V D r E) (h2 : 2 ≤ r) (
     sol.expectedCondCatVar h2 i j = ∑ b : D, sol.varProb (by omega) j b *
       ∑ a : D, (conditionalSnd (sol.pairDist h2 j i) b a).toReal *
         (1 - (conditionalSnd (sol.pairDist h2 j i) b a).toReal) := by rfl
-theorem pmfCov_pairDist_ind [DecidableEq D] (sol : LasserreSolution V D r E) (h2 : 2 ≤ r)
+/-- Pairwise indicator covariance under `pairDist j i` agrees with `pairCov i a j b`. -/
+theorem cov_pairDist_ind [DecidableEq D] (sol : LasserreSolution V D r E) (h2 : 2 ≤ r)
     (i : V) (a : D) (j : V) (b : D) :
-    pmfCov (sol.pairDist h2 j i) (fun q => if q.2 = a then 1 else 0)
+    PMF.cov (sol.pairDist h2 j i) (fun q => if q.2 = a then 1 else 0)
         (fun q => if q.1 = b then 1 else 0) = sol.pairCov h2 i a j b := by
-  rw [pmfCov_eq_expect_mul_sub, pairCov_def, sol.pairProb_symm h2 i j a b]
+  rw [cov_eq_expect_mul_sub, pairCov_def, sol.pairProb_symm h2 i j a b]
   have hmarg (proj : D × D → D) (c : D) :
       PMF.expect (sol.pairDist h2 j i) (fun q => if proj q = c then (1 : ℝ) else 0) =
         ((sol.pairDist h2 j i).map proj c).toReal := by
@@ -931,16 +686,16 @@ theorem varCatVar_sub_expectedCondCatVar_ge
     have hVxa : PMF.variance p Xa =
         sol.varProb (by omega) i a * (1 - sol.varProb (by omega) i a) := by
       rw [show Xa = (fun x => if x = a then (1 : ℝ) else 0) ∘ Prod.snd from rfl,
-        ← pmf_variance_map, sol.pairDist_map_snd h2 j i, pmf_variance_ind, ← varProb_def]
+        ← variance_map, sol.pairDist_map_snd h2 j i, variance_ind, ← varProb_def]
     have hEcv : expectedCondVar p Prod.fst Xa = ∑ b : D, sol.varProb (by omega) j b *
         ((conditionalSnd p b a).toReal * (1 - (conditionalSnd p b a).toReal)) := by
-      rw [expectedCondVar, PMF.expect, sol.pairDist_map_fst h2 j i]
+      rw [expectedCondVar_def, PMF.expect, sol.pairDist_map_fst h2 j i]
       refine sum_congr rfl fun b _ => congrArg₂ (· * ·) (varProb_def ..).symm ?_
       have hc : (conditionalSnd (p.map fun q => (q.1, q)) b).map Prod.snd = conditionalSnd p b := by
         simpa only [show (p.map fun q : D × D => (q.1, q.2)) = p from PMF.map_id p] using
           map_conditionalSnd_eq p Prod.fst Prod.snd b
       rw [show Xa = (fun x => if x = a then (1 : ℝ) else 0) ∘ Prod.snd from rfl,
-        ← pmf_variance_map, hc, pmf_variance_ind]
+        ← variance_map, hc, variance_ind]
     have hpt (b : D) : sol.pairCov h2 i a j b ^ 2 /
         (sol.varProb (by omega) j b * (1 - sol.varProb (by omega) j b)) ≤
         PMF.variance p Xa - expectedCondVar p Prod.fst Xa := by
@@ -948,9 +703,9 @@ theorem varCatVar_sub_expectedCondCatVar_ge
       rw [expectedCondVar_bool, show (fun q : D × D => if ((fun y => decide (y = b)) ∘ Prod.fst) q
           then (1 : ℝ) else 0) = (fun x => if x = b then (1 : ℝ) else 0) ∘ Prod.fst from
           funext fun _ => by simp,
-        ← pmf_variance_map, sol.pairDist_map_fst h2 j i, pmf_variance_ind, ← varProb_def,
+        ← variance_map, sol.pairDist_map_fst h2 j i, variance_ind, ← varProb_def,
         show ((fun x => if x = b then (1 : ℝ) else 0) ∘ Prod.fst) =
-          fun q => if q.1 = b then 1 else 0 from rfl, sol.pmfCov_pairDist_ind h2 i a j b] at hle
+          fun q => if q.1 = b then 1 else 0 from rfl, sol.cov_pairDist_ind h2 i a j b] at hle
       linarith
     rw [← hVxa, ← hEcv, one_div_mul_eq_div, div_le_iff₀ hcard]
     exact (sum_le_sum fun b _ => hpt b).trans_eq (by

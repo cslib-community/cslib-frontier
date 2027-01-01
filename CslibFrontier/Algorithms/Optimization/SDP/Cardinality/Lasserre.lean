@@ -33,10 +33,10 @@ global cardinality constraints (`SatisfiesCardinality`), following
 [BarakRaghavendraSteurer2011, Sections 3.2--3.3, p. 8]. Proves relaxation soundness
 (`balancedOpt_le_lasserreOpt`, `lasserreMinOpt_le_minBalancedOpt`), `BasicSdpSolution` projection
 (`toBasicSdp_obj`), Boolean SoS bridge (`ofBoolSOS`, `ofBoolSOS_assignProb`), conditioning
-(`conditionSet`, `condition`, `conditionSet_satisfiesCardinality`,
-`sum_assignProb_mul_conditionSet_obj`), Boolean `{±1}` vector extraction
-(`pairCutProb_eq_norm_sub_sq_div_four`, `inner_boolOrthVec_eq`), and PSD pairwise covariance
-(`covMatrix_posSemidef`).
+(`conditionSet`, `conditionSucc`, `conditionSet_satisfiesCardinality`,
+`sum_assignProb_mul_conditionSet_obj`, `sum_varProb_mul_conditionSucc_obj`), Boolean `{±1}` vector
+extraction (`pairCutProb_eq_norm_sub_sq_div_four`, `inner_boolOrthVec_eq`), and PSD pairwise
+covariance (`covMatrix_posSemidef`).
 
 ## References
 
@@ -265,7 +265,11 @@ end CardinalityGCSP
 /-! ### `r`-round Lasserre SDP hierarchy -/
 /-- Feasible solution to the `r`-round Lasserre SDP hierarchy over variables `V`, domain `D`,
 and real inner product space `E` [RaghavendraTan2012, Section 3, p. 8;
-BarakRaghavendraSteurer2011, Sections 3.2--3.3, p. 8]. -/
+BarakRaghavendraSteurer2011, Sections 3.2--3.3, p. 8]. The moment-product identity `inner_vec_eq`
+is enforced on pairs with `(S ∪ T).card ≤ r` (the local-distribution view of BRS11 Section 3.2 and
+RT12 Section 3, weaker on `|S ∪ T| > r` than full degree-`2r` sum-of-squares while strengthening
+positive conditioning and rounding bounds; `ofBoolSOS` embeds degree-`2r` Boolean sum-of-squares
+pseudo-expectations into this structure). -/
 structure LasserreSolution (V D : Type*) [DecidableEq V] (r : ℕ)
     (E : Type*) [NormedAddCommGroup E] [InnerProductSpace ℝ E] where
   /-- Distinguished unit anchor vector `I` corresponding to `v_{∅, ∅}`. -/
@@ -1189,14 +1193,6 @@ theorem sum_assignProb_mul_conditionSet_obj [Fintype D] {k r' : ℕ} (I : Weight
           ∑ γ, (sol.conditionSet S hSr α h).assignProb T hT γ * P γ from sum_map_mul _ _ _, mul_sum]
       exact sum_congr rfl fun _ _ => by ring
     · simp
-/-- Single-variable conditioning from `r` rounds (`1 ≤ r`) to `r - 1` rounds. -/
-noncomputable def condition (h1 : 1 ≤ r) (i : V) (b : D) (hpos : 0 < sol.varProb h1 i b) :
-    LasserreSolution V D (r - 1) E :=
-  sol.conditionSet {i} (by simp; omega) (fun _ => b) (by simpa [varProb_eq_assignProb] using hpos)
-theorem condition_def (h1 : 1 ≤ r) (i : V) (b : D) (hpos : 0 < sol.varProb h1 i b) :
-    sol.condition h1 i b hpos =
-      sol.conditionSet {i} (by simp; omega) (fun _ => b)
-        (by simpa [varProb_eq_assignProb] using hpos) := by rfl
 @[simp, scoped grind =] theorem restrict_conditionSet {r₁ r₂ : ℕ} (h2r : r₂ ≤ r)
     (S : Finset V) (hSr : S.card + r₁ ≤ r₂) (α : ↥S → D)
     (hpos : 0 < sol.assignProb S (((Nat.le_add_right S.card r₁).trans hSr).trans h2r) α) :
@@ -1208,6 +1204,45 @@ theorem condition_def (h1 : 1 ≤ r) (i : V) (b : D) (hpos : 0 < sol.varProb h1 
     (sol.conditionSet S hSr α hpos).restrict h12 =
       sol.conditionSet S ((Nat.add_le_add_left h12 S.card).trans hSr) α hpos := by rfl
 end Conditioning
+section SingleVarConditioning
+/-- Single-variable conditioning from `r + 1` rounds to `r` rounds (avoids `Nat.sub` casts). -/
+noncomputable def conditionSucc (sol : LasserreSolution V D (r + 1) E) (i : V) (b : D)
+    (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
+    LasserreSolution V D r E :=
+  sol.conditionSet {i} (by simp; omega) (fun _ => b) (by simpa [varProb_eq_assignProb] using hpos)
+/-- Defining equation for `conditionSucc`. -/
+theorem conditionSucc_def (sol : LasserreSolution V D (r + 1) E) (i : V) (b : D)
+    (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
+    sol.conditionSucc i b hpos =
+      sol.conditionSet {i} (by simp; omega) (fun _ => b)
+        (by simpa [varProb_eq_assignProb] using hpos) := by rfl
+/-- Single-variable conditioning preserves `SatisfiesCardinality`. -/
+theorem conditionSucc_satisfiesCardinality [Fintype V] [Fintype D]
+    {sol : LasserreSolution V D (r + 1) E} {spec : CardinalitySpec V D}
+    (hcard : sol.SatisfiesCardinality spec) (i : V) (b : D)
+    (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
+    (sol.conditionSucc i b hpos).SatisfiesCardinality spec :=
+  conditionSet_satisfiesCardinality hcard {i} (by simp; omega) (fun _ => b)
+    (by simpa [varProb_eq_assignProb] using hpos)
+/-- Restriction commutes with `conditionSucc`. -/
+theorem restrict_conditionSucc {r' : ℕ} (sol : LasserreSolution V D (r + 1) E) (hrr' : r' ≤ r)
+    (i : V) (b : D) (hpos : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b) :
+    (sol.restrict (Nat.succ_le_succ hrr')).conditionSucc i b (by rwa [restrict_varProb]) =
+      (sol.conditionSucc i b hpos).restrict hrr' := by
+  rw [conditionSucc_def, conditionSucc_def, sol.conditionSet_restrict hrr']
+  exact sol.restrict_conditionSet (Nat.succ_le_succ hrr') {i} (by simp; omega) (fun _ => b)
+    (by simpa [varProb_eq_assignProb] using hpos)
+/-- Martingale preservation of the GCSP objective under `conditionSucc`. -/
+theorem sum_varProb_mul_conditionSucc_obj [Fintype D] {k : ℕ}
+    (sol : LasserreSolution V D (r + 1) E) (I : WeightedGCSP V D k) (hk : k ≤ r) (i : V) :
+    (∑ b : D, if h : 0 < sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b then
+        sol.varProb (Nat.succ_le_succ (Nat.zero_le r)) i b * (sol.conditionSucc i b h).obj I hk
+      else 0) = sol.obj I (hk.trans (Nat.le_succ r)) := by
+  rw [← sol.sum_assignProb_mul_conditionSet_obj I {i} (by simp; omega) hk]
+  exact Fintype.sum_equiv (singletonEquiv i) _ _ fun _ => by
+    simp only [singletonEquiv, Equiv.coe_fn_mk, varProb_eq_assignProb, conditionSucc_def]
+    rfl
+end SingleVarConditioning
 
 /-! ### Boolean `{±1}` vector extraction (Raghavendra–Tan Proposition 5.1) -/
 section Boolean
