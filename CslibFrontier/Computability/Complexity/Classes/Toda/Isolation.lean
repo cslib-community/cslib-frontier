@@ -7,15 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.WordCount
-public import CslibFrontier.Probability.BitString.AffineHash
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+public import CslibFrontier.Probability.BitString.AffineHash.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import Mathlib.Algebra.BigOperators.Ring.Nat
-import Mathlib.Data.List.GetD
 
 /-!
 # Isolation with parities
@@ -32,8 +30,7 @@ affine hash `Cslib.BitString.LinearHash.affineHash` of the seed's coefficients a
 `M`, with `k = log₂ #S + 2` equations, exactly one element of `S` passes the test for at least
 `3 / 16` of the seeds of length `B ≥ (M + 2) (M + 1)`
 (`Cslib.Complexity.Toda.three_mul_two_pow_le_card_filter_card_eq_one`), by the Valiant–Vazirani
-lemma
-`Cslib.Probability.IsPairwiseIndependentHash.three_sixteenths_le_dens_filter_card_filter_eq_one`.
+lemma `Cslib.BitString.LinearHash.three_mul_two_pow_le_card_isolatingSeed`.
 
 A *trial* sums the numbers `c x` over the strings `x` passing the test of some level `k` with some
 seed; its parity is the parity of the number of `x` with `c x` odd that pass the test
@@ -93,36 +90,25 @@ theorem computableInPolyTime_hashesToZero {γ : Type} {input : γ ↪ List Bool}
   unfold hashesToZero
   fun_prop
 
-/-- The offsets of the Valiant–Vazirani equations are the row of `k` bits after the `k` rows of
-`M` coefficients. -/
-private theorem listRow_eq_ofFn_offset (k M : ℕ) (seed : List Bool) :
-    BitString.listRow k M seed = List.ofFn (ValiantVazirani.offset k M seed) := by
-  rw [BitString.listRow, Nat.mul_comm M k]
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.length_take, List.length_append, List.length_replicate] at hi
-  rw [List.getElem_ofFn, List.getElem_take]
-  simp only [ValiantVazirani.offset, BitString.ofList]
-  by_cases h : i < (seed.drop (k * M)).length
-  · rw [List.getElem_append_left h, List.getD_eq_getElem _ _ h]
-  · rw [List.getElem_append_right (by omega), List.getElem_replicate,
-      List.getD_eq_default _ _ (by omega)]
-
+open BitString.LinearHash in
 /-- On a bit string, the test is the affine hash of the coefficients and offsets read from the
 seed hitting `0`. -/
 theorem hashesToZero_ofFn_iff {k M : ℕ} (seed : List Bool) (x : BitString M) :
     hashesToZero k seed (List.ofFn x) = true ↔
-      BitString.LinearHash.affineHash
-        (ValiantVazirani.matrix k M seed, ValiantVazirani.offset k M seed) x = 0 := by
-  rw [hashesToZero, beq_iff_eq, BitString.LinearHash.wordHash_eq_ofFn, List.length_ofFn,
-    listRow_eq_ofFn_offset, List.ofFn_inj, BitString.LinearHash.affineHash, ValiantVazirani.matrix]
+      affineHash (unpackAffineSeed k M seed) x = 0 := by
+  have hoff : listRow k M seed = List.ofFn (unpackAffineSeed k M seed).2 := by
+    rw [ofFn_unpackAffineSeed_snd]
+    simp only [listRow, Nat.mul_comm M k, Nat.zero_mul, List.drop_zero]
+  rw [hashesToZero, beq_iff_eq, wordHash_eq_ofFn, List.length_ofFn, hoff, List.ofFn_inj,
+    affineHash, unpackAffineSeed_eq_ofList]
   simp only [funext_iff, Pi.add_apply, Pi.zero_apply]
   refine forall_congr' fun i => ?_
-  generalize BitString.LinearHash.hash _ x i = a
-  generalize ValiantVazirani.offset k M seed i = b
+  generalize hash _ x i = a
+  generalize ofList k (seed.drop (k * M)) i = b
   revert a b
   decide
 
-open ValiantVazirani BitString.LinearHash in
+open BitString.LinearHash in
 /-- **Isolation with probability `3 / 16`**: for a nonempty set `S` of strings of length `M`, with
 `k = log₂ #S + 2` equations, exactly one element of `S` passes the test for at least `3 / 16` of
 the seeds of any length `B ≥ k M + k`. -/
@@ -132,26 +118,14 @@ theorem three_mul_two_pow_le_card_filter_card_eq_one {M B : ℕ} {S : Finset (Bi
     3 * 2 ^ B ≤ 16 * (univ.filter fun σ : Fin B → Bool =>
       #{x ∈ S | hashesToZero (Nat.log 2 #S + 2) (List.ofFn σ) (List.ofFn x)} = 1).card := by
   classical
-  set k := Nat.log 2 #S + 2 with hk
-  -- the Valiant–Vazirani lemma for the seeds
-  have hU : 3 * 2 ^ (k * M + k) ≤
-      16 * (univ.filter fun p : (Fin k → BitString M) × BitString k =>
-        #{x ∈ S | affineHash p x = 0} = 1).card :=
-    three_mul_two_pow_le_card_filter_card_filter_eq_one hS
-  -- transfer to the words read by the test
-  have hsplit := BitString.card_filter_take_drop (m := B) hB
-    (fun w => #{x ∈ S | affineHash (matrix k M w, offset k M w) x = 0} = 1) (fun _ => True)
-  simp only [and_true, filter_true, card_univ, Fintype.card_fun, Fintype.card_bool,
-    Fintype.card_fin, matrix_take, offset_take,
-    card_filter_seed (fun p => #{x ∈ S | affineHash p x = 0} = 1)] at hsplit
   simp only [hashesToZero_ofFn_iff]
-  rw [hsplit]
-  calc 3 * 2 ^ B = 3 * 2 ^ (k * M + k) * 2 ^ (B - (k * M + k)) := by
-        rw [Nat.mul_assoc, ← pow_add, Nat.add_sub_cancel' hB]
-    _ ≤ 16 * (univ.filter fun p : (Fin k → BitString M) × BitString k =>
-          #{x ∈ S | affineHash p x = 0} = 1).card * 2 ^ (B - (k * M + k)) :=
-        Nat.mul_le_mul_right _ hU
-    _ = _ := Nat.mul_assoc 16 _ _
+  have hlo := Nat.pow_log_le_self 2 hS.card_pos.ne'
+  have hhi := Nat.lt_pow_succ_log_self (b := 2) Nat.one_lt_two #S
+  rw [pow_succ] at hhi
+  refine three_mul_two_pow_le_card_isolatingSeed ?_ ?_ hB
+  all_goals
+    rw [pow_add]
+    omega
 
 /-! ### The isolation step -/
 
