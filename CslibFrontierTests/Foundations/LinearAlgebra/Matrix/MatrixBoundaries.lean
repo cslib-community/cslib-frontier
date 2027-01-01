@@ -678,7 +678,7 @@ private theorem finrank_span_rankDefLewisV :
     rw [heq]
     exact Submodule.add_mem S (Submodule.smul_mem S a h0) (Submodule.smul_mem S c h2)
   have hzero2 : ∀ w ∈ S, w 2 = 0 := fun w hw =>
-    Submodule.span_induction (p := fun w _ => w 2 = 0)
+    Submodule.span_induction (motive := fun w _ => w 2 = 0)
       (fun _ hx => by
         rcases hx with ⟨x, rfl⟩
         fin_cases x <;> rfl)
