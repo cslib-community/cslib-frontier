@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Security
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
+import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -87,53 +90,6 @@ private theorem isQueryBounded_ufToPrfOnline {q T : ℕ}
       split_ifs <;> exact .pure _ 0
   · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le T)
 
-private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
-    {l : List (α × β)} {a : α} {b : β} (h : l.lookup a = some b) : (a, b) ∈ l := by
-  induction l with
-  | nil => simp at h
-  | cons p ps ih =>
-    rw [List.lookup_cons] at h
-    cases he : (a == p.1) with
-    | true =>
-      rw [he] at h
-      simp only [Option.some.injEq] at h
-      have ha : a = p.1 := eq_of_beq he
-      rcases p with ⟨a', b'⟩
-      dsimp only at ha h
-      subst ha h
-      exact List.mem_cons_self
-    | false =>
-      rw [he] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
-private theorem prob_bind_tsum {α : Type} (source : ProbComp α) (next : α → ProbComp Bool) :
-    Pr[source >>= next] = ∑' a, (ProbComp.eval source a).toReal * Pr[next a] := by
-  rw [ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
-
-private theorem prob_run_bind_eq {D R α : Type}
-    (p : ProbOracleComp (fun _ : D => R) α)
-    (f g : α → ProbOracleComp (fun _ : D => R) Bool) (H : D → R)
-    (h : ∀ v, Pr[(f v).run fun x => pure (H x)] = Pr[(g v).run fun x => pure (H x)]) :
-    Pr[(p >>= f).run fun x => pure (H x)] = Pr[(p >>= g).run fun x => pure (H x)] := by
-  rw [run_bind, run_bind, prob_bind_tsum, prob_bind_tsum]
-  exact tsum_congr fun v => congrArg _ (h v)
-
-private theorem prob_run_bind_le {D R α : Type}
-    (p : ProbOracleComp (fun _ : D => R) α)
-    (f : α → ProbOracleComp (fun _ : D => R) Bool) (H : D → R) {C : ℝ}
-    (h : ∀ v, Pr[(f v).run fun x => pure (H x)] ≤ C) :
-    Pr[(p >>= f).run fun x => pure (H x)] ≤ C := by
-  rw [run_bind, prob_bind_tsum]
-  refine (Summable.tsum_le_tsum (g := fun v => (ProbComp.eval (p.run fun x => pure (H x)) v).toReal
-      * C) (fun v => mul_le_mul_of_nonneg_left (h v) ENNReal.toReal_nonneg)
-    (Summable.of_nonneg_of_le
-      (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (Probability.PMF.toReal_apply_le_one _ _))
-      (Probability.PMF.summable_toReal _))
-    ((Probability.PMF.summable_toReal _).mul_right C)).trans_eq ?_
-  rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
-
 private theorem lookup_iff_cons_same {α β : Type} [BEq α]
     {log : List α} {logPrf : List (α × β)} {x : α} {t : β}
     (hiff : ∀ a, a ∈ log ↔ ∃ b, logPrf.lookup a = some b)
@@ -194,13 +150,13 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
       rcases hnone rfl with ⟨rfl, hq0⟩
       rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
       simp only [Option.map_none, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_eq (B (a, none)) _ _ H fun
+      exact prob_run_bind_eq (B (a, none)) _ _ (fun x => pure (H x)) fun
         | .inl _ => by simp [← hq0]
         | .inr p => uf_real_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
     | some pair =>
       rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
       simp only [Option.map_some, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_eq (B (a, some pair)) _ _ H fun
+      exact prob_run_bind_eq (B (a, some pair)) _ _ (fun x => pure (H x)) fun
         | .inl _ => by simp [pure_bind]
         | .inr p => uf_real_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
   | r' + 1, log, logPrf, st, hiff, hval, hnone => by
@@ -215,7 +171,8 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
               (some (.inl (p.2, p.1 :: log, r'), t))).run fun x => pure (H x)] := by
       cases hlk : logPrf.lookup p.1 with
       | some t =>
-        simp only [run_bind, saltedCBCMACQuery_run, pure_bind, ← hval _ (mem_of_lookup_eq_some hlk)]
+        simp only [run_bind, saltedCBCMACQuery_run, pure_bind,
+          ← hval _ (List.mem_of_lookup_eq_some hlk)]
         exact ufCmaLoop_eq_prfRealLoop a k q B H r' (p.1 :: log) logPrf (some (p.2, t))
           (lookup_iff_cons_same hiff hlk) hval (by simp)
       | none =>
@@ -229,7 +186,7 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
       rcases hnone rfl with ⟨rfl, hq⟩
       rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
       simp only [Option.map_none, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_eq (B (a, none)) _ _ H fun
+      exact prob_run_bind_eq (B (a, none)) _ _ (fun x => pure (H x)) fun
         | .inl p => by
           dsimp only
           rw [match_q_succ q r' _ _ hq, pure_bind]
@@ -238,7 +195,7 @@ private theorem ufCmaLoop_eq_prfRealLoop (a : Salt) (k : K) (q : ℕ)
     | some pair =>
       rw [saltedCBCMACUfCmaLoop, saltedCBCMACPrfRealLoop]
       simp only [Option.map_some, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_eq (B (a, some pair)) _ _ H fun
+      exact prob_run_bind_eq (B (a, some pair)) _ _ (fun x => pure (H x)) fun
         | .inl p => by
           dsimp only
           rw [pure_bind]
@@ -287,13 +244,13 @@ private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
       rcases hnone rfl with ⟨rfl, hq0⟩
       rw [saltedCBCMACPrfIdealLoop]
       simp only [Option.map_none, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_le (B (a, none)) _ H fun
+      exact prob_run_bind_le (B (a, none)) _ (fun x => pure (H x)) fun
         | .inl _ => by simp [← hq0]
         | .inr p => uf_ideal_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
     | some pair =>
       rw [saltedCBCMACPrfIdealLoop]
       simp only [Option.map_some, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_le (B (a, some pair)) _ H fun
+      exact prob_run_bind_le (B (a, some pair)) _ (fun x => pure (H x)) fun
         | .inl _ => by simp [pure_bind]
         | .inr p => uf_ideal_inr a q B 0 p hiff _ (fun _ _ h => by simp [h]) fun _ => rfl
   | r' + 1, log, logPrf, st, hiff, hnone => by
@@ -322,7 +279,7 @@ private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
       rcases hnone rfl with ⟨rfl, hq⟩
       rw [saltedCBCMACPrfIdealLoop]
       simp only [Option.map_none, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_le (B (a, none)) _ H fun
+      exact prob_run_bind_le (B (a, none)) _ (fun x => pure (H x)) fun
         | .inl p => by
           dsimp only
           rw [match_q_succ q r' _ _ hq, pure_bind]
@@ -331,7 +288,7 @@ private theorem ufCma_ideal_le (a : Salt) (q : ℕ)
     | some pair =>
       rw [saltedCBCMACPrfIdealLoop]
       simp only [Option.map_some, ufToPrfOnline, bind_assoc]
-      exact prob_run_bind_le (B (a, some pair)) _ H fun
+      exact prob_run_bind_le (B (a, some pair)) _ (fun x => pure (H x)) fun
         | .inl p => by
           rw [pure_bind]
           exact hinl p
@@ -447,47 +404,18 @@ public theorem airom_saltedCBCMAC_ufCma_le_sqrt
             1 / (2 ^ m : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
   intro T_exp SK
-  have hSK_pos : 0 < SK := mul_pos (by exact_mod_cast Fintype.card_pos (α := Salt))
-    (by exact_mod_cast Fintype.card_pos (α := K))
-  set num : ℝ := ((S : ℝ) + slack) * (T_exp : ℝ)
-  have hnum_pos : 0 < num := by positivity
-  by_cases hbig : SK ≤ num
-  · have h1 : (1 : ℝ) ≤ Real.sqrt (num / SK) := by
-      rw [Real.le_sqrt zero_le_one (by positivity), one_pow]
-      exact (one_le_div hSK_pos).mpr hbig
-    have hpr : (Game.succProbability (saltedCBCMACUfCmaGame q A) : ℝ) ≤ 1 :=
-      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
-    have hnn : 0 ≤ 1 / SK + (((q + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        (((q + 1).choose 2 : ℕ) : ℝ) * (3 * (L : ℝ) ^ 2) / (2 ^ m : ℝ) + 1 / (2 ^ m : ℝ) := by
-      positivity
-    linarith [Real.rpow_nonneg zero_le_two (-slack)]
-  · push Not at hbig
-    set P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
-    have hP_ge : Real.sqrt (num * SK) ≤ (P : ℝ) :=
-      (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _)
-    have hP_le : (P : ℝ) ≤ Real.sqrt (num * SK) + 1 := by
-      have hle1 : (1 : ℝ) ≤ Real.sqrt (num * SK) + 1 := by linarith [Real.sqrt_nonneg (num * SK)]
-      have hle2 : (Nat.ceil (Real.sqrt (num * SK)) : ℝ) ≤ Real.sqrt (num * SK) + 1 :=
-        (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le
-      have hcast : (P : ℝ) = max (1 : ℝ) (Nat.ceil (Real.sqrt (num * SK)) : ℝ) := by simp [P]
-      rw [hcast]
-      exact max_le hle1 hle2
-    have hnum_le_P : num ≤ (P : ℝ) := by
-      have : num ≤ Real.sqrt (num * SK) := by
-        rw [Real.le_sqrt hnum_pos.le (by positivity)]
-        nlinarith
-      exact this.trans hP_ge
-    have h2 := airom_saltedCBCMAC_ufCma_le_two (P := P) A hA hslack (by
-      simpa only [num, T_exp] using hnum_le_P)
-    have hP_div : (P : ℝ) / SK ≤ Real.sqrt (num / SK) + 1 / SK := by
-      refine (div_le_div_of_nonneg_right hP_le hSK_pos.le).trans_eq ?_
-      rw [add_div, Real.sqrt_div hnum_pos.le, Real.sqrt_mul hnum_pos.le]
-      have hs : 0 < Real.sqrt SK := Real.sqrt_pos.mpr hSK_pos
-      field_simp [hs.ne', hSK_pos.ne']
-      calc Real.sqrt SK * (Real.sqrt num * Real.sqrt SK + 1)
-          = Real.sqrt num * (Real.sqrt SK * Real.sqrt SK) + Real.sqrt SK := by ring
-        _ = Real.sqrt num * SK + Real.sqrt SK := by rw [Real.mul_self_sqrt hSK_pos.le]
-    linarith
+  have h := airom_sqrt_of_two_mul_le
+    (adv := (Game.succProbability (saltedCBCMACUfCmaGame q A) : ℝ))
+    (SK := SK)
+    (num := ((S : ℝ) + slack) * (T_exp : ℝ))
+    (rest := (((q + 2) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+      (((q + 1).choose 2 : ℕ) : ℝ) * (3 * (L : ℝ) ^ 2) / (2 ^ m : ℝ) + 1 / (2 ^ m : ℝ))
+    (slack := slack) (by positivity) (by positivity)
+    (NNReal.coe_le_one.mpr (Game.succProbability_le_one _)) (by positivity)
+    fun P _ hnum_le => by
+      have h2 := airom_saltedCBCMAC_ufCma_le_two (P := P) A hA hslack hnum_le
+      linarith
+  linarith [h]
 
 private theorem ufCma_negl_step {Salt K State : Type} [Fintype Salt] [Nonempty Salt]
     [Fintype K] [Nonempty K] {S q T L m n : ℕ}
@@ -573,9 +501,9 @@ public theorem negligible_airom_saltedCBCMAC_ufCma
         (((hq.add (.const 1)).pow 2).mul ((PolynomiallyBounded.const 3).mul (hL.pow 2)))).add
         (.const 1))).mono (Filter.Eventually.of_forall fun n => by
           dsimp only [poly]
-          have hc : (q n + 1).choose 2 ≤ (q n + 1) ^ 2 := by
-            rw [Nat.choose_two_right, sq]
-            exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
+          have hc : (q n + 1).choose 2 ≤ (q n + 1) ^ 2 :=
+            (by omega : (q n + 1).choose 2 ≤ 2 * (q n + 1).choose 2).trans
+              (Cslib.ForMathlib.Nat.two_mul_choose_two_le (q n + 1))
           gcongr)
   let rad : ℕ → ℝ≥0 := fun n => (Texp n : ℝ≥0) / (2 : ℝ≥0) ^ n
   have hrad_neg : Negligible rad := by negligible

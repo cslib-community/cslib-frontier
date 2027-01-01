@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.ChainSafe
+import CslibFrontier.Foundations.Data.Fin.SumChooseTwo
+import CslibFrontier.Foundations.Data.List.CommonPrefix
+import CslibFrontier.Foundations.Data.List.NodupPairs
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -231,24 +234,6 @@ private theorem prob_chain_branch_eq_le {p : List (BitString m)} {a b : BitStrin
     push_cast
     ring)
 
-private theorem list_split_common_prefix {α : Type*} :
-    ∀ (l₁ l₂ : List α), l₁ ≠ l₂ →
-      ∃ (p s₁ s₂ : List α), l₁ = p ++ s₁ ∧ l₂ = p ++ s₂ ∧
-        ((∃ b s₂', s₁ = [] ∧ s₂ = b :: s₂') ∨
-         (∃ a s₁', s₂ = [] ∧ s₁ = a :: s₁') ∨
-         (∃ a b s₁' s₂', a ≠ b ∧ s₁ = a :: s₁' ∧ s₂ = b :: s₂'))
-  | [], [], h => absurd rfl h
-  | [], b :: s₂', _ => ⟨[], [], b :: s₂', rfl, rfl, Or.inl ⟨b, s₂', rfl, rfl⟩⟩
-  | a :: s₁', [], _ => ⟨[], a :: s₁', [], rfl, rfl, Or.inr (Or.inl ⟨a, s₁', rfl, rfl⟩)⟩
-  | a :: s₁', b :: s₂', h => by
-    classical
-    by_cases hab : a = b
-    · subst hab
-      obtain ⟨p, t₁, t₂, h1, h2, hcase⟩ := list_split_common_prefix s₁' s₂'
-        (fun he => h (by rw [he]))
-      exact ⟨a :: p, t₁, t₂, by simp [h1], by simp [h2], hcase⟩
-    · exact ⟨[], a :: s₁', b :: s₂', rfl, rfl, Or.inr (Or.inr ⟨a, b, s₁', s₂', hab, rfl, rfl⟩)⟩
-
 /-- **Pairwise Inner-CBC Collision Bound.** Under a uniform random function
 `f0 : BitString m -> BitString m`, any two distinct messages `M1 != M2` of length at most `L`
 collide under `saltedCBCChain` with probability at most `3 * L ^ 2 / 2 ^ m`. -/
@@ -257,62 +242,30 @@ public theorem prob_saltedCBCChain_eq_le {L : ℕ} {M₁ M₂ : List (BitString 
     Pr[uniformOracle (BitString m) (BitString m),
         {f0 | saltedCBCChain (fun x => f0 x.2) 0 M₁ = saltedCBCChain (fun x => f0 x.2) 0 M₂}] ≤
       (3 * (L : ℝ) ^ 2) / (2 ^ m : ℝ) := by
-  obtain ⟨p, s₁, s₂, rfl, rfl, hcase⟩ := list_split_common_prefix M₁ M₂ hne
+  have hspec := Cslib.ForMathlib.List.splitCommonPrefix_spec M₁ M₂
+  rcases hsp : Cslib.ForMathlib.List.splitCommonPrefix M₁ M₂ with ⟨p, s₁, s₂⟩
+  rw [hsp] at hspec
+  obtain ⟨h1, h2, hdiff⟩ := hspec
+  rw [← h1] at hne hL₁ ⊢
+  rw [← h2] at hne hL₂ ⊢
   rw [List.length_append] at hL₁ hL₂
-  rcases hcase with ⟨b, s₂', rfl, rfl⟩ | ⟨a, s₁', rfl, rfl⟩ | ⟨a, b, s₁', s₂', hab, rfl, rfl⟩
-  · simpa only [List.append_nil] using prob_chain_prefix_eq_le hL₂
-  · have hsym : {f0 : BitString m → BitString m |
-        saltedCBCChain (fun x => f0 x.2) 0 (p ++ a :: s₁') =
-          saltedCBCChain (fun x => f0 x.2) 0 (p ++ [])} =
-        {f0 | saltedCBCChain (fun x => f0 x.2) 0 p =
-          saltedCBCChain (fun x => f0 x.2) 0 (p ++ a :: s₁')} :=
-      Set.ext fun _ => by simp [eq_comm]
-    rw [hsym]
-    exact prob_chain_prefix_eq_le hL₁
-  · exact prob_chain_branch_eq_le hab hL₁ hL₂
-
-private theorem not_nodup_map_le_sum_pairs {α β : Type*} [DecidableEq β]
-    (g : α → β) (l : List α) :
-    (if (l.map g).Nodup then (0 : ℝ) else 1) ≤
-      ∑ i : Fin l.length, ∑ j : Fin l.length,
-        if i < j ∧ g (l.get i) = g (l.get j) then (1 : ℝ) else 0 := by
-  by_cases hnd : (l.map g).Nodup
-  · rw [ite_eq_left hnd]
-    exact Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => by positivity
-  · rw [ite_eq_right hnd]
-    have hnotinj : ¬ Function.Injective fun i : Fin l.length => g (l.get i) := fun hi =>
-      hnd (List.nodup_iff_injective_get.mpr fun i j he => by
-        have h := hi (a₁ := i.cast (List.length_map g)) (a₂ := j.cast (List.length_map g))
-          (by simpa using he)
-        exact Fin.ext (by simpa using congrArg Fin.val h))
-    obtain ⟨i, j, hij_eq, hne⟩ := Function.not_injective_iff.mp hnotinj
-    have hpair : ∀ {a b : Fin l.length}, a < b → g (l.get a) = g (l.get b) →
-        (1 : ℝ) ≤ ∑ i' : Fin l.length, ∑ j' : Fin l.length,
-          if i' < j' ∧ g (l.get i') = g (l.get j') then (1 : ℝ) else 0 := fun {a b} hab he =>
-      (by simp only [hab, he, and_self, ↓reduceIte] :
-        (1 : ℝ) = if a < b ∧ g (l.get a) = g (l.get b) then 1 else 0).trans_le
-        <| (Finset.single_le_sum (f := fun j' : Fin l.length =>
-            if a < j' ∧ g (l.get a) = g (l.get j') then (1 : ℝ) else 0)
-            (fun _ _ => by positivity) (Finset.mem_univ b)).trans
-          (Finset.single_le_sum (f := fun i' : Fin l.length => ∑ j' : Fin l.length,
-            if i' < j' ∧ g (l.get i') = g (l.get j') then (1 : ℝ) else 0)
-            (fun _ _ => Finset.sum_nonneg fun _ _ => by positivity) (Finset.mem_univ a))
-    exact (lt_or_gt_of_ne hne).elim (fun h => hpair h hij_eq) (fun h => hpair h hij_eq.symm)
-
-private theorem sum_fin_lt_eq_choose_two :
-    ∀ n : ℕ, (∑ i : Fin n, ∑ j : Fin n, if i < j then (1 : ℕ) else 0) = n.choose 2
-  | 0 => by simp
-  | n + 1 => by
-    rw [Fin.sum_univ_succ]
-    have h0 : (∑ j : Fin (n + 1), if (0 : Fin (n + 1)) < j then (1 : ℕ) else 0) = n := by
-      rw [Fin.sum_univ_succ]
-      simp [Fin.succ_pos]
-    have hrest : (∑ i : Fin n, ∑ j : Fin (n + 1), if i.succ < j then (1 : ℕ) else 0) =
-        ∑ i : Fin n, ∑ j : Fin n, if i < j then (1 : ℕ) else 0 := by
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Fin.sum_univ_succ]
-      simp [Fin.succ_lt_succ_iff]
-    rw [h0, hrest, sum_fin_lt_eq_choose_two n, Nat.choose_succ_succ n 1, Nat.choose_one_right]
+  cases s₁ with
+  | nil =>
+    cases s₂ with
+    | nil => exact absurd rfl hne
+    | cons b s₂' => simpa only [List.append_nil] using prob_chain_prefix_eq_le hL₂
+  | cons a s₁' =>
+    cases s₂ with
+    | nil =>
+      have hsym : {f0 : BitString m → BitString m |
+          saltedCBCChain (fun x => f0 x.2) 0 (p ++ a :: s₁') =
+            saltedCBCChain (fun x => f0 x.2) 0 (p ++ [])} =
+          {f0 | saltedCBCChain (fun x => f0 x.2) 0 p =
+            saltedCBCChain (fun x => f0 x.2) 0 (p ++ a :: s₁')} :=
+        Set.ext fun _ => by simp [eq_comm]
+      rw [hsym]
+      exact prob_chain_prefix_eq_le hL₁
+    | cons b s₂' => exact prob_chain_branch_eq_le (hdiff a s₁' b s₂' rfl rfl) hL₁ hL₂
 
 private theorem prob_saltedCBCChain_not_nodup_le_sum (msgs : List (List (BitString m))) :
     ∑ f0 : BitString m → BitString m,
@@ -330,7 +283,10 @@ private theorem prob_saltedCBCChain_not_nodup_le_sum (msgs : List (List (BitStri
               if i < j ∧ saltedCBCChain (fun x => f0 x.2) 0 (msgs.get i) =
                 saltedCBCChain (fun x => f0 x.2) 0 (msgs.get j) then (1 : ℝ) else 0 :=
         Finset.sum_le_sum fun f0 _ => mul_le_mul_of_nonneg_left
-          (not_nodup_map_le_sum_pairs (fun ms => saltedCBCChain (fun x => f0 x.2) 0 ms) msgs)
+          (by
+            have h := Cslib.ForMathlib.List.not_nodup_map_le_sum_pairs
+              (fun ms => saltedCBCChain (fun x => f0 x.2) 0 ms) msgs
+            exact_mod_cast h)
           ENNReal.toReal_nonneg
     _ = _ := by
         simp_rw [Finset.mul_sum]
@@ -370,7 +326,7 @@ public theorem prob_saltedCBCChain_not_nodup_le {L : ℕ} {msgs : List (List (Bi
     _ = ((msgs.length.choose 2 : ℕ) : ℝ) * (3 * (L : ℝ) ^ 2) / (2 ^ m : ℝ) := by
         have hcard : (∑ i : Fin msgs.length, ∑ j : Fin msgs.length,
             if i < j then (1 : ℝ) else 0) = ((msgs.length.choose 2 : ℕ) : ℝ) := by
-          exact_mod_cast sum_fin_lt_eq_choose_two msgs.length
+          exact_mod_cast Cslib.ForMathlib.Fin.sum_lt_eq_choose_two msgs.length
         have hfactor : (∑ i : Fin msgs.length, ∑ j : Fin msgs.length,
             if i < j then (3 * (L : ℝ) ^ 2) / (2 ^ m : ℝ) else 0) =
             (∑ i : Fin msgs.length, ∑ j : Fin msgs.length, if i < j then (1 : ℝ) else 0) *

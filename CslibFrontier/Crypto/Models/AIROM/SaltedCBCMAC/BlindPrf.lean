@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.BlindPlant
 import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Collision
+import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -77,11 +78,11 @@ private theorem blindCBCMACF1Loop_run_eq
         Pr[blindCBCMACRealLoop H (splitBoolOracle f0 f1) a B r log st]
   | 0, _, _ => by
     simp only [blindCBCMACF1Loop, blindCBCMACRealLoop_zero, run_bind, run_sample]
-    rw [prob_bind_tsum, prob_bind_tsum]
+    rw [ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum]
     exact tsum_congr fun resp => by cases resp <;> simp
   | r' + 1, log, st => by
     simp only [blindCBCMACF1Loop, blindCBCMACRealLoop_succ, run_bind, run_sample]
-    rw [prob_bind_tsum, prob_bind_tsum]
+    rw [ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum]
     refine tsum_congr fun resp => congrArg _ ?_
     cases resp with
     | inr _ => simp
@@ -158,7 +159,7 @@ private theorem badCBCMACLoop_succ_eq
     Pr[badCBCMACLoop H f0 a B (r' + 1) log st] =
       ∑' resp, (ProbComp.eval ((B (a, st)).run fun x => pure (H x)) resp).toReal *
         badEFun H f0 a B r' log resp := by
-  rw [badCBCMACLoop, traceIdealLoop, bind_assoc, prob_bind_tsum]
+  rw [badCBCMACLoop, traceIdealLoop, bind_assoc, ProbComp.probability_bind_tsum]
   refine tsum_congr fun resp => congrArg _ ?_
   cases resp with
   | inr _ =>
@@ -201,63 +202,6 @@ private theorem badCBCMACLoop_of_not_nodup
             ((p.1, t) :: log) (some (p.2, t)) (fun h => hnot (List.nodup_cons.mp h).2)
           simp [ht]
     simp_rw [h1, mul_one, Probability.PMF.tsum_toReal]
-
-private theorem tsum_bind_unifFin_mul {α : Type} {d : ℕ}
-    (cont : Fin (d + 1) → ProbComp α) (e : α → ℝ) (he : ∀ v, 0 ≤ e v ∧ e v ≤ 1) :
-    ∑' v, (ProbComp.eval (PFunctor.FreeM.bind (OracleComp.query d) cont) v).toReal * e v =
-      ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), ∑' v, (ProbComp.eval (cont c) v).toReal * e v := by
-  have hsum_c (c : Fin (d + 1)) : Summable fun v =>
-      ((ProbComp.unifFin d).eval c).toReal * ((ProbComp.eval (cont c)) v).toReal * e v :=
-    Summable.of_nonneg_of_le (fun v => mul_nonneg (mul_nonneg ENNReal.toReal_nonneg
-      ENNReal.toReal_nonneg) (he v).1) (fun v => mul_le_of_le_one_right
-      (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg) (he v).2)
-      ((Probability.PMF.summable_toReal (ProbComp.eval (cont c))).mul_left _)
-  rw [show ProbComp.eval (PFunctor.FreeM.bind (OracleComp.query d) cont) =
-      (ProbComp.eval (ProbComp.unifFin d)).bind fun c => ProbComp.eval (cont c) from
-      ProbComp.eval_bind _ _]
-  simp_rw [Probability.PMF.bind_apply_toReal, Finset.sum_mul]
-  rw [Summable.tsum_finsetSum (fun c _ => hsum_c c), ProbComp.eval_unifFin, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun c _ => by
-    simp_rw [mul_assoc, tsum_mul_left, Probability.PMF.uniformOfFintype_apply_toReal,
-      Fintype.card_fin]
-
-private theorem abs_cylinderAcc_sample_sub_tsum_le {α : Type}
-    (J : Finset (BitString m)) (z : BitString m → BitString m)
-    (p : ProbComp α) (f : α → ProbOracleComp (fun _ : BitString m => BitString m) Bool)
-    (g : α → ProbComp Bool) (e : α → ℝ) (he : ∀ v, 0 ≤ e v ∧ e v ≤ 1)
-    (hpt : ∀ v, |cylinderAcc (uniformOracle (BitString m) (BitString m)) J z (f v) -
-      (1 / (2 ^ m : ℝ) ^ J.card) * Pr[g v]| ≤ (1 / (2 ^ m : ℝ) ^ J.card) * e v) :
-    (|cylinderAcc (uniformOracle (BitString m) (BitString m)) J z
-        (ProbOracleComp.sample p >>= f) - (1 / (2 ^ m : ℝ) ^ J.card) * Pr[p >>= g]|) ≤
-      (1 / (2 ^ m : ℝ) ^ J.card) * ∑' v, (ProbComp.eval p v).toReal * e v := by
-  induction p using OracleComp.induction with
-  | pure v =>
-    have hts : ∑' v', (ProbComp.eval (pure v) v').toReal * e v' = e v := by
-      rw [tsum_eq_single v]
-      · simp [ProbComp.eval_pure]
-      · intro v' hne
-        simp [ProbComp.eval_pure, PMF.pure_apply, hne]
-    exact (hpt v).trans_eq (by rw [hts])
-  | query_bind d cont ih =>
-    have hrew : ProbOracleComp.sample (PFunctor.FreeM.bind (OracleComp.query d) cont) >>= f =
-        OracleComp.query (Sum.inl d) >>= fun c => ProbOracleComp.sample (cont c) >>= f := by
-      rw [show ProbOracleComp.sample (PFunctor.FreeM.bind (OracleComp.query d) cont) =
-          OracleComp.query (Sum.inl d) >>= fun c => ProbOracleComp.sample (cont c) from
-            OracleComp.substitute_bind _ _ _]
-      exact bind_assoc (m := ProbOracleComp (fun _ : BitString m => BitString m)) _ _ _
-    have hunif (next : Fin (d + 1) → ProbComp Bool) : Pr[OracleComp.query d >>= next] =
-        ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), Pr[next c] := by
-      change Pr[ProbComp.unifFin d >>= next] = _
-      rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
-    rw [hrew, show PFunctor.FreeM.bind (OracleComp.query d) cont >>= g =
-        OracleComp.query d >>= fun c => cont c >>= g from bind_assoc (m := ProbComp) _ _ _,
-      cylinderAcc_query_inl, hunif, tsum_bind_unifFin_mul cont e he,
-      mul_left_comm (1 / (2 ^ m : ℝ) ^ J.card), mul_left_comm (1 / (2 ^ m : ℝ) ^ J.card),
-      ← mul_sub, abs_mul, abs_of_nonneg (by positivity), Finset.mul_sum, ← Finset.sum_sub_distrib]
-    refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans ?_) (by positivity)
-    rw [Finset.mul_sum]
-    exact Finset.sum_le_sum fun c _ => ih c
 
 private theorem blindF1_fresh_coll_le
     (H : SaltedCBCMACDomain Salt K m → BitString m) (f0 : BitString m → BitString m)
@@ -367,7 +311,7 @@ private theorem abs_cylinderAcc_blindF1_sub_ideal_le
       (by positivity)
   | r' + 1, log, st, z => by
     rw [badCBCMACLoop_succ_eq, blindCBCMACF1Loop, saltedCBCMACPrfIdealLoop, run_bind]
-    refine abs_cylinderAcc_sample_sub_tsum_le _ z _ _ _ (badEFun H f0 a B r' log)
+    refine abs_cylinderAcc_sample_sub_tsum_le _ _ z _ _ _ (badEFun H f0 a B r' log)
       (badEFun_bounds H f0 a B r' log) fun
       | .inr false => by
         dsimp only [badEFun]
@@ -458,7 +402,7 @@ private theorem avg_badCBCMACLoop_le
         exact mul_le_of_le_one_right ENNReal.toReal_nonneg
           (Probability.PMF.toReal_apply_le_one _ _))
       (Probability.PMF.summable_toReal tr)
-  simp_rw [badCBCMACLoop, prob_bind_tsum, ← tsum_mul_left]
+  simp_rw [badCBCMACLoop, ProbComp.probability_bind_tsum, ← tsum_mul_left]
   rw [Finset.sum_congr rfl fun f0 _ => tsum_congr fun msgs => hsw f0 msgs]
   rw [(Summable.tsum_finsetSum (f := fun f0 msgs => term msgs f0) fun f0 _ => hsum_f0 f0).symm]
   have hsum_lhs : Summable fun msgs => ∑ f0, term msgs f0 :=

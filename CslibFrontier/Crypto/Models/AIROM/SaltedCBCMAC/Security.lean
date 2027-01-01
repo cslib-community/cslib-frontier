@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.BlindPrf
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -107,59 +108,9 @@ public theorem airom_saltedCBCMAC_prf_le
   have h1 := airom_to_bfrom_distinguish_of_le (saltedCBCMACPrfRealExp q)
     (saltedCBCMACPrfIdealExp q)
     (fun _ hB => isQueryBounded_saltedCBCMACPrfRealExp hB)
-    (fun _ hB => isQueryBounded_saltedCBCMACPrfIdealExp hB)
+    (fun _ hB => (isQueryBounded_saltedCBCMACPrfIdealExp hB).mono (Nat.le_add_right _ _))
     A hA hP hslack fun O σ => bfrom_saltedCBCMAC_prf_le O (A.online σ) (hA.online_bounded σ)
   simpa only [saltedCBCMACPrfRealGame, saltedCBCMACPrfIdealGame] using h1
-
-private theorem airom_sqrt_balance {S T_exp Scard Kcard : ℕ} {slack rest adv : ℝ}
-    (hS : 0 < Scard) (hK : 0 < Kcard) (hslack : 0 < slack)
-    (hbd : ∀ P : ℕ, 1 ≤ P →
-      adv ≤ (P : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + rest +
-        2 * Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ) + (2 : ℝ) ^ (-slack)) :
-    let SK : ℝ := (Scard : ℝ) * (Kcard : ℝ)
-    adv ≤ (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * (T_exp : ℝ) / SK) +
-      1 / SK + rest + (2 : ℝ) ^ (-slack) := by
-  intro SK
-  have hSK_pos : 0 < SK := mul_pos (by exact_mod_cast hS) (by exact_mod_cast hK)
-  set num : ℝ := ((S : ℝ) + slack) * (T_exp : ℝ)
-  have hnum_nn : 0 ≤ num := by positivity
-  set P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
-  have h1 := hbd P (le_max_left _ _)
-  have hP_ge : Real.sqrt (num * SK) ≤ (P : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _)
-  have hP_le : (P : ℝ) ≤ Real.sqrt (num * SK) + 1 := by
-    rw [show (P : ℝ) = max (1 : ℝ) (Nat.ceil (Real.sqrt (num * SK)) : ℝ) by simp [P]]
-    exact max_le (by linarith [Real.sqrt_nonneg (num * SK)])
-      (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le
-  have hterm1 : (P : ℝ) / SK ≤ Real.sqrt (num / SK) + 1 / SK := by
-    refine (div_le_div_of_nonneg_right hP_le hSK_pos.le).trans_eq ?_
-    rw [add_div, Real.sqrt_div hnum_nn, Real.sqrt_mul hnum_nn]
-    have hs : 0 < Real.sqrt SK := Real.sqrt_pos.mpr hSK_pos
-    field_simp [hs.ne', hSK_pos.ne']
-    calc Real.sqrt SK * (Real.sqrt num * Real.sqrt SK + 1)
-        = Real.sqrt num * (Real.sqrt SK * Real.sqrt SK) + Real.sqrt SK := by ring
-      _ = Real.sqrt num * SK + Real.sqrt SK := by rw [Real.mul_self_sqrt hSK_pos.le]
-  have hterm2 : 2 * Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ) ≤
-      2 * Real.log 2 * Real.sqrt (num / SK) := by
-    have hlog_nn : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-    by_cases hnum0 : num = 0
-    · rw [show 2 * Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) = 2 * Real.log 2 * num by
-        dsimp only [num]
-        ring, hnum0, mul_zero, zero_div]
-      positivity
-    · have hnum_pos : 0 < num := lt_of_le_of_ne hnum_nn (Ne.symm hnum0)
-      have hdiv : num / (P : ℝ) ≤ Real.sqrt (num / SK) :=
-        (div_le_div_of_nonneg_left hnum_nn (Real.sqrt_pos.mpr (mul_pos hnum_pos hSK_pos))
-          hP_ge).trans_eq <| by
-          rw [Real.sqrt_mul hnum_nn, Real.sqrt_div hnum_nn]
-          field_simp [(Real.sqrt_pos.mpr hnum_pos).ne', (Real.sqrt_pos.mpr hSK_pos).ne']
-          rw [Real.sq_sqrt hnum_pos.le]
-      calc 2 * Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)
-          = 2 * Real.log 2 * (num / (P : ℝ)) := by
-            dsimp only [num]
-            ring
-        _ ≤ 2 * Real.log 2 * Real.sqrt (num / SK) := by gcongr
-  linarith
 
 /-- **Balanced Square-Root `AI-ROM` Salted CBC-MAC PRF Bound.** -/
 public theorem airom_saltedCBCMAC_prf_le_sqrt
@@ -173,13 +124,23 @@ public theorem airom_saltedCBCMAC_prf_le_sqrt
         1 / SK + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((q.choose 2 : ℕ) : ℝ) * (3 * (L : ℝ) ^ 2) / (2 ^ m : ℝ) +
         (2 : ℝ) ^ (-slack) := by
-  have h := airom_sqrt_balance (S := S) (T_exp := (q + 1) * T + q * (L + 1))
-    (Scard := Fintype.card Salt) (Kcard := Fintype.card K) (slack := slack)
+  classical
+  have h := airom_sqrt_of_exp_le
+    (adv := (Game.advantage (saltedCBCMACPrfRealGame q A) (saltedCBCMACPrfIdealGame q A) : ℝ))
+    (SK := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))
+    (num := ((S : ℝ) + slack) * (((q + 1) * T + q * (L + 1) : ℕ) : ℝ))
     (rest := (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
       ((q.choose 2 : ℕ) : ℝ) * (3 * (L : ℝ) ^ 2) / (2 ^ m : ℝ))
-    (adv := (Game.advantage (saltedCBCMACPrfRealGame q A) (saltedCBCMACPrfIdealGame q A) : ℝ))
-    Fintype.card_pos Fintype.card_pos hslack fun P hP => by
-      linarith [airom_saltedCBCMAC_prf_le (q := q) (P := P) A hA hP hslack]
+    (slack := slack) (by positivity) (by positivity) fun P hP => by
+      have hp := airom_to_bfrom_distinguish_exp_of_le (saltedCBCMACPrfRealExp q)
+        (saltedCBCMACPrfIdealExp q)
+        (fun _ hB => isQueryBounded_saltedCBCMACPrfRealExp hB)
+        (fun _ hB => (isQueryBounded_saltedCBCMACPrfIdealExp hB).mono (Nat.le_add_right _ _))
+        A hA hP hslack fun O σ => bfrom_saltedCBCMAC_prf_le O (A.online σ) (hA.online_bounded σ)
+      rw [mul_assoc (Real.log 2)] at hp
+      simpa only [saltedCBCMACPrfRealGame, saltedCBCMACPrfIdealGame] using
+        (by linarith [hp] : (Game.advantage (airomGame (saltedCBCMACPrfRealExp q) A)
+          (airomGame (saltedCBCMACPrfIdealExp q) A) : ℝ) ≤ _)
   linarith [h]
 
 private theorem prf_negl_step {Salt K State : Type} [Fintype Salt] [Nonempty Salt]
@@ -268,9 +229,9 @@ public theorem negligible_airom_saltedCBCMAC_prf
       ((hq.pow 2).mul ((PolynomiallyBounded.const 3).mul (hL.pow 2)))).mono
       (Filter.Eventually.of_forall fun n => by
         dsimp only [poly]
-        have hc : (q n).choose 2 ≤ (q n) ^ 2 := by
-          rw [Nat.choose_two_right, sq]
-          exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
+        have hc : (q n).choose 2 ≤ (q n) ^ 2 :=
+          (by omega : (q n).choose 2 ≤ 2 * (q n).choose 2).trans
+            (Cslib.ForMathlib.Nat.two_mul_choose_two_le (q n))
         gcongr)
   let rad : ℕ → ℝ≥0 := fun n => (Texp n : ℝ≥0) / (2 : ℝ≥0) ^ n
   have hrad_neg : Negligible rad := by negligible

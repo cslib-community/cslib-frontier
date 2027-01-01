@@ -48,8 +48,7 @@ register_result "airom-salted-cbcmac-prf" where
   ]
   review := .recorded
   scope := "Library-original adaptive q-query PRF security proofs for salted domain-separated \
-    CBC-MAC (EMAC) over BitString m blocks with messages of length at most L (including \
-    fixed-length Fin L -> BitString m via BoundedMsg.ofFn) in \
+    CBC-MAC (EMAC) over BitString m blocks with messages of length at most L in \
     CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Security. A single salted random oracle \
     H(a, k, (isFinal, x)) separates the inner chain (false) and outer tag finalization (true). \
     Reusing CslibFrontier.Crypto.Models.AIROM.SaltedSlice for slice planting and key-hit \

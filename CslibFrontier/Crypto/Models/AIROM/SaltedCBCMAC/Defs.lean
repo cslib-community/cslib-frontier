@@ -14,10 +14,9 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 # Salted Domain-Separated CBC-MAC / EMAC: Definitions and Query Bounds
 
 This module defines the salted random-oracle domain-separated CBC-MAC (EMAC) construction over
-`BitString m` blocks with variable-length messages of at most `L` blocks (including fixed-length
-`Fin L -> BitString m` messages via `BoundedMsg.ofFn`), its adaptive multi-query PRF and
-EUF-CMA (coinciding with SUF-CMA for deterministic MACs) experiments and `AI-ROM` games, and the
-associated query-bound lemmas.
+`BitString m` blocks with variable-length messages of at most `L` blocks, its adaptive
+multi-query PRF and EUF-CMA (coinciding with SUF-CMA for deterministic MACs) experiments and
+`AI-ROM` games, and the associated query-bound lemmas.
 
 A single salted random oracle `H : Salt x K x (Bool x BitString m) -> BitString m` supplies two
 domain-separated functions under public salt `a` and secret key `k`:
@@ -29,8 +28,7 @@ domain-separated functions under public salt `a` and secret key `k`:
 
 * `Cslib.Crypto.AIROM.SaltedCBCMACInput`, `Cslib.Crypto.AIROM.SaltedCBCMACDomain`: per-`(salt, key)`
   domain-separated input and full oracle domain.
-* `Cslib.Crypto.AIROM.BoundedMsg`, `Cslib.Crypto.AIROM.BoundedMsg.ofFn`: messages of length at
-  most `L` over `BitString m`, embedding fixed-length `Fin L -> BitString m`.
+* `Cslib.Crypto.AIROM.BoundedMsg`: messages of length at most `L` over `BitString m`.
 * `Cslib.Crypto.AIROM.saltedCBCChain`, `Cslib.Crypto.AIROM.saltedCBCMAC`,
   `Cslib.Crypto.AIROM.saltedCBCMACKeyed`: pure inner chain and finalized EMAC evaluation.
 * `Cslib.Crypto.AIROM.saltedCBCChainComp`, `Cslib.Crypto.AIROM.saltedCBCMACQuery`: oracle programs
@@ -69,10 +67,6 @@ public abbrev SaltedCBCMACDomain (Salt K : Type) (m : ℕ) : Type :=
 
 /-- A list of `m`-bit message blocks of length at most `L`. -/
 public abbrev BoundedMsg (L m : ℕ) : Type := { ms : List (BitString m) // ms.length ≤ L }
-
-/-- Embed a fixed-length `L`-block message `Fin L -> BitString m` into `BoundedMsg L m`. -/
-@[expose] public def BoundedMsg.ofFn {L m : ℕ} (v : Fin L → BitString m) : BoundedMsg L m :=
-  ⟨List.ofFn v, by simp⟩
 
 /-- Inner salted CBC chain `c_{i+1} = f (false, c_i + m_i)` starting from accumulator `c`. -/
 @[expose] public def saltedCBCChain {m : ℕ} (f : SaltedCBCMACInput m → BitString m) :
@@ -301,34 +295,28 @@ public theorem isQueryBounded_saltedCBCMACPrfRealExp
 private theorem isQueryBounded_saltedCBCMACPrfIdealLoop (a : Salt)
     {B : SaltedCBCMACPrfOnline Salt K State L m} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (log : List (BoundedMsg L m × BitString m)) (st : Option (State × BitString m)),
-      (saltedCBCMACPrfIdealLoop a B r log st).IsQueryBounded ((r + 1) * T + r * (L + 1))
+      (saltedCBCMACPrfIdealLoop a B r log st).IsQueryBounded ((r + 1) * T)
   | 0, _, st => by
     refine ((hB (a, st)).bind (m := 0) fun resp => ?_).mono (by simp)
     cases resp <;> exact .pure _ 0
   | r' + 1, log, st => by
-    have heq : T + (L + 1 + ((r' + 1) * T + r' * (L + 1))) =
-        (r' + 2) * T + (r' + 1) * (L + 1) := by ring
-    refine ((hB (a, st)).bind (m := L + 1 + ((r' + 1) * T + r' * (L + 1))) fun resp => ?_).mono
-      heq.le
+    have heq : T + (r' + 1) * T = (r' + 2) * T := by ring
+    refine ((hB (a, st)).bind (m := (r' + 1) * T) fun resp => ?_).mono heq.le
     cases resp with
     | inr b => exact .pure b _
     | inl p =>
       dsimp only
       cases log.lookup p.1 with
-      | some t =>
-        exact (isQueryBounded_saltedCBCMACPrfIdealLoop a hB r' log (some (p.2, t))).mono
-          (Nat.le_add_left _ _)
+      | some t => exact isQueryBounded_saltedCBCMACPrfIdealLoop a hB r' log (some (p.2, t))
       | none =>
         exact ((IsQueryBounded.sample ($ᵗ BitString m)).bind fun t =>
           isQueryBounded_saltedCBCMACPrfIdealLoop a hB r' ((p.1, t) :: log) (some (p.2, t))).mono
-          (by
-            rw [zero_add]
-            exact Nat.le_add_left _ _)
+          (by rw [zero_add])
 
 /-- Query bound for `saltedCBCMACPrfIdealExp`. -/
 public theorem isQueryBounded_saltedCBCMACPrfIdealExp [Fintype Salt] [Nonempty Salt]
     {B : SaltedCBCMACPrfOnline Salt K State L m} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedCBCMACPrfIdealExp q B).IsQueryBounded ((q + 1) * T + q * (L + 1)) := by
+    (saltedCBCMACPrfIdealExp q B).IsQueryBounded ((q + 1) * T) := by
   unfold saltedCBCMACPrfIdealExp
   simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     isQueryBounded_saltedCBCMACPrfIdealLoop a hB q [] none

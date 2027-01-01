@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCBCMAC.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 
 /-!
 # Key-Hit and Slice-Planting Helpers for Salted Domain-Separated CBC-MAC
@@ -25,11 +26,6 @@ open scoped NNReal ENNReal Probability
 section BlindPlant
 
 variable {Salt K State : Type} {L m : ℕ}
-
-/-- Unfolds probability of a bind into a `tsum` without requiring `Fintype alpha`. -/
-public theorem prob_bind_tsum {α : Type} (source : ProbComp α) (next : α → ProbComp Bool) :
-    Pr[source >>= next] = ∑' a, (ProbComp.eval source a).toReal * Pr[next a] := by
-  rw [ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
 
 /-- Key-hit indicator loop for the adaptive salted CBC-MAC PRF experiment. -/
 public noncomputable def hitCBCMACLoop [DecidableEq Salt] [DecidableEq K]
@@ -157,11 +153,12 @@ private theorem abs_plant_sub_blind_zero [DecidableEq Salt] [DecidableEq K]
   have hhit : Pr[hitCBCMACLoop H f a k B 0 log st] =
       Pr[evalFlag H a k false (B (a, st)) (fun _ => pure false)] := by
     unfold hitCBCMACLoop evalFlag
-    rw [map_eq_pure_bind, prob_bind_tsum, prob_bind_tsum]
+    rw [map_eq_pure_bind, ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum]
     exact tsum_congr fun ⟨_, hit⟩ => by cases hit <;> simp
   have hb : Pr[blindCBCMACRealLoop H f a B 0 log st] =
       Pr[(B (a, st) >>= c₁).run fun x => pure (H x)] := by
-    rw [blindCBCMACRealLoop, run_bind, prob_bind_tsum, prob_bind_tsum]
+    rw [blindCBCMACRealLoop, run_bind, ProbComp.probability_bind_tsum,
+      ProbComp.probability_bind_tsum]
     exact tsum_congr fun resp => by cases resp <;> simp [c₁]
   have ha : (do match ← B (a, st) with | .inr b => pure b | .inl _ => pure false) =
       B (a, st) >>= c₁ :=
@@ -183,7 +180,7 @@ private theorem blindCBCMACRealLoop_succ_eq
           | none => ProbOracleComp.sample
               (blindCBCMACRealLoop H f a B r' ((msg, saltedCBCMAC f msg.val) :: log)
                 (some (st', saltedCBCMAC f msg.val)))).run fun x => pure (H x)] := by
-  rw [blindCBCMACRealLoop, run_bind, prob_bind_tsum, prob_bind_tsum]
+  rw [blindCBCMACRealLoop, run_bind, ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum]
   refine tsum_congr fun resp => congrArg _ ?_
   cases resp with
   | inr _ => simp
@@ -202,7 +199,7 @@ private theorem hitCBCMACLoop_succ_eq [DecidableEq Salt] [DecidableEq K]
           | some t => hitCBCMACLoop H f a k B r' log (some (st', t))
           | none => hitCBCMACLoop H f a k B r' ((msg, saltedCBCMAC f msg.val) :: log)
               (some (st', saltedCBCMAC f msg.val))] := by
-  rw [hitCBCMACLoop, evalFlag, prob_bind_tsum, prob_bind_tsum]
+  rw [hitCBCMACLoop, evalFlag, ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum]
   refine tsum_congr fun ⟨resp, hit⟩ => congrArg _ ?_
   cases hit with
   | true => simp
