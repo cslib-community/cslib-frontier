@@ -1125,11 +1125,12 @@ private theorem restrictClause_reduced_spec {c : Constraint (List Bool) ℕ} {v 
     {c' : Constraint (List Bool) ℕ} (h : restrictClause c v b = .reduced c') :
     let rem := (c.rel.zip c.scope).filter fun p => decide (p.2 ≠ v)
     (c.rel.zip c.scope).any (fun p => decide (p.2 = v) && (p.1 == b)) = false ∧
-      c' = ⟨rem.map Prod.fst, rem.map Prod.snd⟩ := by
+      rem ≠ [] ∧ c' = ⟨rem.map Prod.fst, rem.map Prod.snd⟩ := by
   unfold restrictClause at h
   dsimp only at h
   split_ifs at h with h1 h2
-  exact ⟨Bool.eq_false_iff.2 h1, (RestrictOutcome.reduced.inj h).symm⟩
+  exact ⟨Bool.eq_false_iff.2 h1, fun hemp => h2 (List.isEmpty_iff.2 hemp),
+    (RestrictOutcome.reduced.inj h).symm⟩
 
 /-- A `.tautology` outcome of `restrictClause c v b` is satisfied whenever `σ v = b`. -/
 theorem restrictClause_eval_tautology (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
@@ -1168,7 +1169,7 @@ theorem restrictClause_eval_reduced (c : Constraint (List Bool) ℕ) (v : ℕ) (
     (c' : Constraint (List Bool) ℕ) (σ : ℕ → Bool) (hσv : σ v = b)
     (hred : restrictClause c v b = .reduced c') :
     c'.eval MaxCSP.clauseSem σ = c.eval MaxCSP.clauseSem σ := by
-  obtain ⟨hno, rfl⟩ := restrictClause_reduced_spec hred
+  obtain ⟨hno, _, rfl⟩ := restrictClause_reduced_spec hred
   rw [eval_clauseSem_eq_any_zip, eval_clauseSem_eq_any_zip, ← List.unzip_fst, ← List.unzip_snd,
     List.zip_unzip]
   apply Bool.eq_iff_iff.2
@@ -1181,40 +1182,48 @@ theorem restrictClause_eval_reduced (c : Constraint (List Bool) ℕ) (v : ℕ) (
 theorem restrictClause_scope_sublist (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
     (c' : Constraint (List Bool) ℕ) (hred : restrictClause c v b = .reduced c') :
     c'.scope.Sublist c.scope ∧ v ∉ c'.scope := by
-  obtain ⟨_, rfl⟩ := restrictClause_reduced_spec hred
+  obtain ⟨_, _, rfl⟩ := restrictClause_reduced_spec hred
   refine ⟨((List.filter_sublist).map Prod.snd).trans (zip_map_sublist_right _ _), ?_⟩
   simp only [List.mem_map, List.mem_filter, decide_eq_true_eq, not_exists, not_and]
   rintro p ⟨_, hne⟩ rfl
   exact hne rfl
 
-/-- Clause instances of width at most `k` (with matching polarity lists) are closed under
-`restrictInstance restrictClause`. -/
+/-- Distinct-variable nonempty clause instances of width `1..k` (with matching polarity lists) are
+closed under `restrictInstance restrictClause`. -/
 theorem restrictClause_closed_P (k : ℕ) (F : CSP (List Bool) ℕ) (v : ℕ) (b : Bool)
     (F' : CSP (List Bool) ℕ)
-    (hP : ∀ c ∈ F, c.rel.length = c.scope.length ∧ c.scope.length ≤ k)
+    (hP : ∀ c ∈ F, c.rel.length = c.scope.length ∧ 1 ≤ c.scope.length ∧ c.scope.length ≤ k ∧
+      c.scope.Nodup)
     (hres : restrictInstance restrictClause F v b = some F') :
-    ∀ c' ∈ F', c'.rel.length = c'.scope.length ∧ c'.scope.length ≤ k := by
+    ∀ c' ∈ F', c'.rel.length = c'.scope.length ∧ 1 ≤ c'.scope.length ∧ c'.scope.length ≤ k ∧
+      c'.scope.Nodup := by
   intro c' hc'
   obtain ⟨c, hc, hr⟩ := mem_restrictInstance_some hres hc'
-  obtain ⟨_, rfl⟩ := restrictClause_reduced_spec hr
+  obtain ⟨_, _, hle, hnd⟩ := hP c hc
+  have hsub := (restrictClause_scope_sublist c v b c' hr).1
+  obtain ⟨_, hne, rfl⟩ := restrictClause_reduced_spec hr
   have hlen : ((c.rel.zip c.scope).filter fun p => decide (p.2 ≠ v)).length ≤ c.scope.length :=
     (List.length_filter_le _ _).trans (by rw [List.length_zip]; exact Nat.min_le_right _ _)
-  exact ⟨by simp, by simpa using hlen.trans (hP c hc).2⟩
+  have hpos : 1 ≤ ((c.rel.zip c.scope).filter fun p => decide (p.2 ≠ v)).length :=
+    Nat.pos_of_ne_zero (mt List.eq_nil_of_length_eq_zero hne)
+  exact ⟨by simp, by simpa using hpos, by simpa using hlen.trans hle, hsub.nodup hnd⟩
 
 /-- Restricting a clause never lengthens the encoding of its polarity list. -/
 theorem restrictClause_rel_enc_le (c : Constraint (List Bool) ℕ) (v : ℕ) (b : Bool)
     (c' : Constraint (List Bool) ℕ) (hred : restrictClause c v b = .reduced c') :
     (encList encBool c'.rel).length ≤ max (encList encBool c.rel).length 0 := by
-  obtain ⟨_, rfl⟩ := restrictClause_reduced_spec hred
+  obtain ⟨_, _, rfl⟩ := restrictClause_reduced_spec hred
   have hsub : (((c.rel.zip c.scope).filter fun p => decide (p.2 ≠ v)).map Prod.fst).Sublist
       c.rel := ((List.filter_sublist).map Prod.fst).trans (zip_map_sublist_left _ _)
   exact (length_encList_sublist encBool hsub).trans (le_max_left _ _)
 
-/-- `Max-k-Sat` (clauses of width at most `k`, in particular Max-3-Sat for `k = 3`) forms a
-`RestrictionSystem` [O'Donnell, Exercise 7.10(b), p. 196][ODonnell2014]. -/
+/-- `Max-k-Sat` (distinct-variable clauses of width `1..k`, in particular Max-3-Sat for `k = 3`,
+matching Definition 7.24 and §7.3) forms a `RestrictionSystem`
+[O'Donnell, Exercise 7.10(b), p. 196][ODonnell2014]. -/
 @[expose] def clauseRestrictionSystem (k : ℕ) :
     RestrictionSystem (List Bool) Bool MaxCSP.clauseSem (encList encBool) encBool
-      (fun F => ∀ c ∈ F, c.rel.length = c.scope.length ∧ c.scope.length ≤ k) where
+      (fun F => ∀ c ∈ F, c.rel.length = c.scope.length ∧ 1 ≤ c.scope.length ∧
+        c.scope.length ≤ k ∧ c.scope.Nodup) where
   elems := [false, true]
   defaultVal := false
   mem_elems b := by cases b <;> simp
@@ -1230,13 +1239,16 @@ theorem restrictClause_rel_enc_le (c : Constraint (List Bool) ℕ) (v : ℕ) (b 
 
 /-- **Exercise 7.10(b) for `Max-k-Sat` (in particular Max-3-Sat when `k = 3`)**
 [O'Donnell, Exercise 7.10(b), p. 196][ODonnell2014]: any polynomial-time `(1, 1)`-distinguisher for
-`Max-k-Sat` yields a polynomial-time `(1, 1)`-approximation algorithm for `Max-k-Sat`. -/
+distinct-variable `Max-k-Sat` (clauses of width `1..k`, Definition 7.24 / §7.3) yields a
+polynomial-time `(1, 1)`-approximation algorithm for the same class. -/
 theorem exists_isApproxAlg_one_maxKSat_of_distinguish (k : ℕ)
     {dec : CSP (List Bool) ℕ → Bool}
     (hdec : IsDistinguishAlg MaxCSP.clauseSem (encList encBool)
-      (fun F => ∀ c ∈ F, c.rel.length = c.scope.length ∧ c.scope.length ≤ k) 1 1 dec) :
+      (fun F => ∀ c ∈ F, c.rel.length = c.scope.length ∧ 1 ≤ c.scope.length ∧
+        c.scope.length ≤ k ∧ c.scope.Nodup) 1 1 dec) :
     ∃ A, IsApproxAlg MaxCSP.clauseSem (encList encBool) encBool false
-      (fun F => ∀ c ∈ F, c.rel.length = c.scope.length ∧ c.scope.length ≤ k) 1 1 A :=
+      (fun F => ∀ c ∈ F, c.rel.length = c.scope.length ∧ 1 ≤ c.scope.length ∧
+        c.scope.length ≤ k ∧ c.scope.Nodup) 1 1 A :=
   ⟨searchOfDistinguish (clauseRestrictionSystem k) dec,
     isApproxAlg_one_searchOfDistinguish (clauseRestrictionSystem k) hdec⟩
 

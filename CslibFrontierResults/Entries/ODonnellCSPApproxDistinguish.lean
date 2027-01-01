@@ -41,7 +41,8 @@ register_result "odonnell-csp-approx-distinguish" where
     restriction-closed CSP language (RestrictionSystem) converts any polynomial-time \
     (1, 1)-distinguishing algorithm into a polynomial-time (1, 1)-approximation algorithm via \
     variable-by-variable self-reduction (isApproxAlg_one_searchOfDistinguish), instantiated in \
-    particular for Max-k-Sat including Max-3-Sat (exists_isApproxAlg_one_maxKSat_of_distinguish). \
+    particular for distinct-variable Max-k-Sat of widths 1..k (including Max-3-Sat at k = 3, \
+    matching Definition 7.24 and §7.3; exists_isApproxAlg_one_maxKSat_of_distinguish). \
     Only deterministic algorithms are covered: distinguishing from randomized approximation \
     algorithms (e.g. via repeated sampling) is not formalized."
 
