@@ -14,14 +14,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 register_result "binary-power-of-two-irreducible" where
   title := "Binary irreducible polynomials of exact power-of-two degree"
   topic := "algorithms"
-  sources := [
-    { paper := Ugolini2012,
-      theorem := "Theorem 1.2 and the following type-A iteration",
-      locator := "arXiv:1204.6692v2, 2012-09-01, §1, pp. 1–2 (PDF pp. 1–2)" }
-  ]
+  original := true
+  sources := []
   theorems := [Cslib.binaryPowerOfTwoIrreducibleBits_spec]
   corollaries := [Cslib.computableInPolyTime_binaryPowerOfTwoIrreducibleBits]
-  scope := "Only the degree and irreducibility conclusions for iteration from X + 1 are covered. \
+  scope := "Construction-specific result after Meyn's transform as presented in Ugolini2012, \
+    Theorem 1.2 and the following iteration (arXiv:1204.6692v2, 2012-09-01, §1, pp. 1–2). \
+    Only the degree and irreducibility conclusions for iteration from X + 1 are covered. \
     The proof checks the degree-one base directly and preserves the absolute trace of \
     a root and its inverse. Neither self-reciprocity nor eventual doubling from arbitrary \
     initial polynomials is asserted. The separate multitape certificate charges the \

@@ -16,6 +16,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryQuadratic
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
+import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 import Mathlib.RingTheory.Trace.Basic
 
 /-!
@@ -142,9 +144,9 @@ private theorem reciprocalTransformBits_append_true (p : List Bool) :
     rw [hw] at hlen
     simp only [List.length_append, List.length_singleton, Nat.add_sub_cancel,
       Nat.add_right_cancel_iff] at hlen
-    let l := w ++ [true, false]
-    let r := false :: false :: w
-    let m := List.replicate (p.length + 1) false ++ [b] ++ List.replicate p.length false
+    let l := (w ++ [true]) ++ [false, false]
+    let r := false :: false :: (w ++ [true])
+    let m := List.replicate (p.length + 1) false ++ [b] ++ List.replicate (p.length + 1) false
     have h₁ : l.length = r.length := by simp [l, r]
     have h₂ : (l.zipWith xor r).length = m.length := by
       simp only [List.length_zipWith, ← h₁, min_self, l, m, List.length_append,
@@ -153,20 +155,17 @@ private theorem reciprocalTransformBits_append_true (p : List Bool) :
     have hj : ((w ++ [true]).length + 1) / 2 = p.length + 1 := by
       simp only [List.length_append, List.length_singleton, hlen]
       omega
-    have hl : (w ++ [true]) ++ [false, false] = l ++ [false] := by
-      simp only [l, List.append_assoc]
-      rfl
-    have hr : false :: false :: (w ++ [true]) = r ++ [true] := rfl
-    have hm : List.replicate (p.length + 1) false ++ [b] ++
-        List.replicate (p.length + 1) false = m ++ [false] := by
-      exact (congrArg (fun s => List.replicate (p.length + 1) false ++ [b] ++ s)
-        (List.replicate_succ' (n := p.length) (a := false))).trans (List.append_assoc ..).symm
-    refine ⟨(l.zipWith xor r).zipWith xor m, ?_⟩
-    change reciprocalHornerStep b (reciprocalTransformBits (p ++ [true])) = _
-    rw [hw, reciprocalHornerStep_of_ne_nil b (by simp), hj, hl, hr, hm, List.zipWith_append h₁]
-    change ((l.zipWith xor r) ++ [true]).zipWith xor (m ++ [false]) = _
-    rw [List.zipWith_append h₂]
-    rfl
+    change ∃ v, reciprocalHornerStep b (reciprocalTransformBits (p ++ [true])) = v ++ [true]
+    rw [hw, reciprocalHornerStep_of_ne_nil b (by simp), hj]
+    change ∃ v, (l.zipWith xor r).zipWith xor m = v ++ [true]
+    suffices ∃ v, ((l.zipWith xor r).zipWith xor m).reverse = true :: v by
+      obtain ⟨v, hv⟩ := this
+      refine ⟨v.reverse, ?_⟩
+      simpa only [List.reverse_reverse, List.reverse_cons] using congrArg List.reverse hv
+    rw [List.reverse_zipWith h₂, List.reverse_zipWith h₁]
+    exact ⟨_, by simp only [l, r, m, List.reverse_append, List.reverse_cons, List.reverse_singleton,
+      List.reverse_replicate, List.reverse_nil, List.nil_append, List.cons_append,
+      List.replicate_succ, List.zipWith_cons_cons]⟩
 
 private theorem polyOfBits_reciprocalTransformBits_degree (p : List Bool) :
     let f := polyOfBits (reciprocalTransformBits (p ++ [true]))
@@ -178,76 +177,6 @@ private theorem polyOfBits_reciprocalTransformBits_degree (p : List Bool) :
   rw [hw, natDegree_polyOfBits_append_true]
   exact ⟨monic_polyOfBits_append_true w, by simpa only [List.length_append,
     List.length_singleton, Nat.add_sub_cancel, Nat.add_right_cancel_iff] using hlen⟩
-
-private theorem adjoin_root_reciprocal_eq_top
-    {f : (ZMod 2)[X]} [Fact (Irreducible f)]
-    {g : (AdjoinRoot f)[X]} [Fact (Irreducible g)]
-    (h : AdjoinRoot.root g + (AdjoinRoot.root g)⁻¹ =
-      algebraMap (AdjoinRoot f) (AdjoinRoot g) (AdjoinRoot.root f)) :
-    (ZMod 2)⟮AdjoinRoot.root g⟯ = ⊤ := by
-  let b := AdjoinRoot.root g
-  let L := (ZMod 2)⟮b⟯
-  have hb : b ∈ L := IntermediateField.mem_adjoin_simple_self ..
-  have ha : algebraMap (AdjoinRoot f) (AdjoinRoot g) (AdjoinRoot.root f) ∈ L :=
-    h ▸ add_mem hb (inv_mem hb)
-  have hK (x : AdjoinRoot f) : algebraMap (AdjoinRoot f) (AdjoinRoot g) x ∈ L := by
-    induction x using AdjoinRoot.induction_on with
-    | ih p =>
-      let a : L := ⟨_, ha⟩
-      rw [← AdjoinRoot.aeval_eq, ← aeval_algebraMap_apply]
-      change aeval (L.val a) p ∈ L
-      rw [aeval_algHom_apply]
-      exact (aeval a p).property
-  apply top_unique
-  intro y hy
-  clear hy
-  induction y using AdjoinRoot.induction_on with
-  | ih q =>
-    rw [← AdjoinRoot.aeval_eq]
-    induction q using Polynomial.induction_on' with
-    | add p q hp hq =>
-      rw [map_add]
-      exact add_mem hp hq
-    | monomial n c =>
-      rw [aeval_monomial]
-      exact mul_mem (hK c) (pow_mem hb n)
-
-private theorem reciprocal_root_trace {K : Type*} [Field K] [CharP K 2] (a : K)
-    {g : K[X]} [Fact (Irreducible g)] (hg : g = X ^ 2 + C a * X + C 1) :
-    let b := AdjoinRoot.root g
-    b ≠ 0 ∧ b + b⁻¹ = algebraMap K (AdjoinRoot g) a ∧
-      Algebra.trace K (AdjoinRoot g) b = a ∧ Algebra.trace K (AdjoinRoot g) b⁻¹ = a := by
-  let E := AdjoinRoot g
-  let b := AdjoinRoot.root g
-  have : CharP E 2 := charP_of_injective_algebraMap (algebraMap K E).injective 2
-  have hm : g.Monic := by rw [hg]; monicity!
-  have hd : g.natDegree = 2 := by rw [hg]; compute_degree!
-  let pb := AdjoinRoot.powerBasis hm.ne_zero
-  have heq : b ^ 2 + algebraMap K E a * b + 1 = 0 := by
-    have h : aeval b g = 0 := by rw [AdjoinRoot.aeval_eq, AdjoinRoot.mk_self]
-    simpa only [hg, map_add, map_mul, map_pow, aeval_X, aeval_C, map_one] using h
-  have hb : b ≠ 0 := by
-    intro hz
-    simp only [hz, zero_pow (by decide : 2 ≠ 0), mul_zero, zero_add, one_ne_zero] at heq
-  have hsum : b + b⁻¹ = algebraMap K E a := by
-    have h := congrArg (· * b⁻¹) heq
-    simpa only [add_mul, pow_two, mul_assoc, mul_inv_cancel₀ hb, mul_one, one_mul, zero_mul,
-      add_right_comm, CharTwo.add_eq_zero] using h
-  have hdim : Module.finrank K E = 2 :=
-    pb.finrank.trans ((AdjoinRoot.powerBasis_dim _).trans hd)
-  have hmin : minpoly K b = g := by
-    rw [AdjoinRoot.minpoly_root hm.ne_zero, hm.leadingCoeff, inv_one, C_1, mul_one]
-  have ht : Algebra.trace K E b = a := by
-    have h := pb.trace_gen_eq_nextCoeff_minpoly
-    change Algebra.trace K E b = -(minpoly K b).nextCoeff at h
-    rw [h, hmin, nextCoeff_of_natDegree_pos (hd ▸ two_pos), hd]
-    rw [hg, coeff_add, coeff_add, coeff_X_pow, coeff_C_mul, coeff_X_one, coeff_C]
-    simp [CharTwo.neg_eq]
-  have hti : Algebra.trace K E b⁻¹ = a := by
-    have h := congrArg (Algebra.trace K E) hsum
-    rw [map_add, Algebra.trace_algebraMap, hdim, two_nsmul, CharTwo.add_self_eq_zero, ht] at h
-    exact (CharTwo.add_eq_zero.mp h).symm
-  exact ⟨hb, hsum, ht, hti⟩
 
 private def hasUnitRootTraces (f : (ZMod 2)[X]) : Prop :=
   ∃ hf : Irreducible f, letI : Fact (Irreducible f) := ⟨hf⟩
@@ -269,16 +198,14 @@ private theorem hasUnitRootTraces_reciprocalTransformBits (p : List Bool)
   let g : K[X] := X ^ 2 + C a * X + C 1
   have hg : Irreducible g := by
     apply (irreducible_X_sq_add_C_mul_X_add_C_iff_trace a 1).2
-    have h := Algebra.trace_eq_of_algEquiv (FiniteField.frobeniusAlgEquiv F K 2) a⁻¹
-    have hc : Fintype.card F = 2 := ZMod.card 2
-    have ht : Algebra.trace F K a⁻¹ = 1 := htai
-    simpa only [FiniteField.frobeniusAlgEquiv_apply, hc, one_div, inv_pow, ht] using h
+    simpa only [ZMod.card, pow_one, one_div, inv_pow] using
+      (trace_pow_card_pow (F := ZMod 2) a⁻¹ 1).trans htai
   let : Fact (Irreducible g) := ⟨hg⟩
   let E := AdjoinRoot g
   let : Module.Finite K E := (AdjoinRoot.powerBasis hg.ne_zero).finite
   let : Module.Finite F E := Module.Finite.trans K E
   let b := AdjoinRoot.root g
-  obtain ⟨hb, hsum, htb, htbi⟩ := reciprocal_root_trace a (g := g) rfl
+  obtain ⟨hb, hsum, htb, htbi⟩ := reciprocal_root_trace a
   let Q := polyOfBits (reciprocalTransformBits (p ++ [true]))
   obtain ⟨hQm, hQd⟩ := polyOfBits_reciprocalTransformBits_degree p
   have hQ : aeval b Q = 0 := by
@@ -286,17 +213,17 @@ private theorem hasUnitRootTraces_reciprocalTransformBits (p : List Bool)
     rw [aeval_reciprocalTransformBits hb (by simp), hsum, aeval_algebraMap_apply,
       AdjoinRoot.aeval_eq, AdjoinRoot.mk_self, map_zero, mul_zero]
   have hi : IsIntegral F b := Algebra.IsIntegral.isIntegral b
-  have hgen : F⟮b⟯ = ⊤ := adjoin_root_reciprocal_eq_top hsum
+  have hgen : F⟮b⟯ = ⊤ := by
+    have hmem : b ∈ F⟮b⟯ := IntermediateField.mem_adjoin_simple_self F b
+    exact ForMathlib.AdjoinRoot.adjoin_root_tower_eq_top_of_mem (hsum ▸ add_mem hmem (inv_mem hmem))
   let pb := PowerBasis.ofAdjoinSimpleEqTop hi hgen
   have hbd : (minpoly F b).natDegree = 2 * p.length := by
     have hf' : Module.finrank F K = p.length :=
-      (AdjoinRoot.powerBasis hf.ne_zero).finrank.trans
-        ((AdjoinRoot.powerBasis_dim _).trans (natDegree_polyOfBits_append_true p))
+      finrank_quotient_span_eq_natDegree.trans (natDegree_polyOfBits_append_true p)
     have hg' : Module.finrank K E = 2 :=
-      (AdjoinRoot.powerBasis hg.ne_zero).finrank.trans
-        ((AdjoinRoot.powerBasis_dim _).trans (by dsimp only [g]; compute_degree!))
-    rw [← PowerBasis.ofAdjoinSimpleEqTop_dim hi hgen,
-      ← pb.finrank, ← Module.finrank_mul_finrank F K E, hf', hg', mul_comm]
+      finrank_quotient_span_eq_natDegree.trans (by dsimp only [g]; compute_degree!)
+    rw [← PowerBasis.ofAdjoinSimpleEqTop_dim hi hgen, ← pb.finrank,
+      ← Module.finrank_mul_finrank F K E, hf', hg', mul_comm]
   have hQeq : Q = minpoly F b :=
     eq_of_monic_of_dvd_of_natDegree_le (minpoly.monic hi) hQm (minpoly.dvd F b hQ)
       ((show Q.natDegree = _ from hQd).trans hbd.symm).le
@@ -304,9 +231,8 @@ private theorem hasUnitRootTraces_reciprocalTransformBits (p : List Bool)
   let : Fact (Irreducible Q) := ⟨hQi⟩
   let pq := AdjoinRoot.powerBasis hQi.ne_zero
   have heq : minpoly F pb.gen = minpoly F pq.gen := by
-    change minpoly F pb.gen = minpoly F (AdjoinRoot.root Q)
-    rw [PowerBasis.ofAdjoinSimpleEqTop_gen, AdjoinRoot.minpoly_root hQi.ne_zero,
-      hQm.leadingCoeff, inv_one, C_1, mul_one, ← hQeq]
+    rw [PowerBasis.ofAdjoinSimpleEqTop_gen, AdjoinRoot.minpoly_powerBasis_gen_of_monic hQm]
+    exact hQeq.symm
   let e := pb.equivOfMinpoly pq heq
   have he : e b = AdjoinRoot.root Q := by
     simpa only [e, pb, PowerBasis.ofAdjoinSimpleEqTop_gen, pq, AdjoinRoot.powerBasis_gen]
@@ -332,8 +258,7 @@ private theorem hasUnitRootTraces_base : hasUnitRootTraces (polyOfBits [true, tr
     have h : aeval (AdjoinRoot.root f) f = 0 := by rw [AdjoinRoot.aeval_eq, AdjoinRoot.mk_self]
     simpa only [f, heq, map_add, aeval_X, map_one, CharTwo.add_eq_zero] using h
   have hd : Module.finrank (ZMod 2) E = 1 :=
-    (AdjoinRoot.powerBasis hirr.ne_zero).finrank.trans
-      ((AdjoinRoot.powerBasis_dim _).trans (by change f.natDegree = 1; simp [f, heq]))
+    finrank_quotient_span_eq_natDegree.trans (by simp [f, heq])
   change Algebra.trace (ZMod 2) E (AdjoinRoot.root f) = 1 ∧
     Algebra.trace (ZMod 2) E (AdjoinRoot.root f)⁻¹ = 1
   rw [hb, inv_one, ← map_one (algebraMap (ZMod 2) E), Algebra.trace_algebraMap, hd, one_nsmul]
@@ -369,7 +294,7 @@ private theorem length_iterate_reciprocalTransformBits (e : ℕ) :
     omega
 
 /-- Iterating the binary reciprocal transform from `X + 1` produces a monic irreducible
-polynomial of each power-of-two degree ([Ugolini2012], Theorem 1.2 and the type-A iteration).
+polynomial of each power-of-two degree, after [Ugolini2012], Theorem 1.2.
 This is the degree and irreducibility conclusion for this initial polynomial, not the
 general theorem about starting polynomials or the self-reciprocity conclusion. -/
 theorem binaryPowerOfTwoIrreducibleBits_spec (e : ℕ) :

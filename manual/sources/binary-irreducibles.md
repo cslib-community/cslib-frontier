@@ -1,6 +1,7 @@
 # Sequences of binary irreducible polynomials
 
-## Ugolini2012
+<a id="ugolini2012"></a>
+## ugolini2012
 
 Simone Ugolini, *Sequences of Binary Irreducible Polynomials*, [arXiv:1204.6692v2](https://arxiv.org/abs/1204.6692v2), 1 September 2012.
 The PDF SHA-256 is `522b53e114329ca1f881846eb39a056019054b1771899d94ea006b3c9746f70e`.
