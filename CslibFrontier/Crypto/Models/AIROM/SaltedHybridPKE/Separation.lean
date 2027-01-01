@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 

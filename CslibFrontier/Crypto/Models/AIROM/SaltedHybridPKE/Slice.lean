@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
-import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 import CslibFrontier.Probability.PMF.PowerExpect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product.Resample
@@ -22,12 +21,11 @@ import Mathlib.Tactic.Positivity
 # Shared Logging Reduction and Slice-Patching Engine for Salted Hybrid KEM-DEM PKE
 
 This internal module collects the shared helpers used by
-`CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security`:
+`CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security` and
+`CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Asymptotic`:
 
-* `hybridInvRed`: the uniform `2 * T`-query inversion reduction (independent of `P`, `O`, advice,
-  message selector, and trapdoor `sk`), built via `ProbOracleComp.simulateState`.
-* `bad_prob_le_mul_inv`: upper-bounds the bad-query probability of a two-stage random run by
-  `2 * T` times the inversion probability of `hybridInvRed`.
+* `randLogProb`, `run_hybridInvRed_eq`, `bad_prob_le_mul_inv`: two-stage ideal query-log
+  decomposition and bad-query bound in terms of `hybridInvRed` (`SaltedHybridPKE.Defs`).
 * `patchSlice`, `eval_uniform_patchSlice`, `eval_runLog_eq_of_good`, `abs_run_agree_le_bad`:
   uniform coordinate resampling (via `PMF.sum_pi_mul_update` and `PMF.pi_uniformOfFintype`) and
   good-log / identical-until-bad lemmas built on `ProbOracleComp.eval_runLog_apply_eq_of_agree` and
@@ -48,10 +46,6 @@ variable {Salt PK X State Req β : Type} {n : ℕ}
 private abbrev logHandler {Q R : Type} :
     Q → StateT (List (Q × R)) (ProbOracleComp (fun _ : Q => R)) R :=
   fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])
-
-private theorem isQueryBounded_logHandler {Q R : Type} (q : Q) (s : List (Q × R)) :
-    (logHandler q s).IsQueryBounded 1 :=
-  (IsQueryBounded.query q).bind fun r => .pure (r, s ++ [(q, r)]) 0
 
 private theorem run_simulateState_logHandler {Q R α : Type} (H : Q → R)
     (p : ProbOracleComp (fun _ : Q => R) α) (log : List (Q × R)) :
@@ -80,68 +74,6 @@ public instance instDecidableHybridBad [DecidableEq Salt] [DecidableEq PK] [Deci
     (a : Salt) (pk : PK) (x : X)
     (log : List (SaltedHybridDomain Salt PK X n × BitString n)) : Bool :=
   log.any fun p => decide (hybridBad a pk x p.1)
-
-/-- Extract the seed component of the `i`-th logged query on slice `(a, pk)`. -/
-@[expose] public noncomputable def extractCand [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
-    (a : Salt) (pk : PK)
-    (log : List (SaltedHybridDomain Salt PK X n × BitString n)) (i : ℕ) : X :=
-  match log[i]? with
-  | some ((a', pk', inp), _) =>
-    if a' = a ∧ pk' = pk then Sum.elim id Prod.fst inp else Classical.choice ‹Nonempty X›
-  | none => Classical.choice ‹Nonempty X›
-
-/-- Uniform `2 * T`-query inversion reduction for two-stage salted hybrid KEM-DEM adversaries,
-independent of `P`, `O`, advice, message selector, and trapdoor `sk`. -/
-public noncomputable def hybridInvRed [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
-    (T : ℕ) (B : SaltedHybridOnline Salt PK X State Req β n) :
-    Salt × PK × X → ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X :=
-  fun (a, pk, y) =>
-    (ProbOracleComp.simulateState logHandler (B (a, pk, none))).run [] >>= fun (resp, log₁) =>
-      (match resp with
-        | .inr _ => pure log₁
-        | .inl (_, st) =>
-          ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
-            ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
-              (ProbOracleComp.simulateState logHandler
-                (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
-                pure (log₁ ++ log₂)) >>= fun log =>
-        match T with
-        | 0 => pure (Classical.choice ‹Nonempty X›)
-        | T' + 1 =>
-          ProbOracleComp.sample ($ᵗ Fin (2 * (T' + 1))) >>= fun idx =>
-            pure (extractCand a pk log idx.val)
-
-/-- `hybridInvRed T B` makes at most `2 * T` oracle queries on every input. -/
-public theorem isQueryBounded_hybridInvRed [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
-    {T : ℕ} {B : SaltedHybridOnline Salt PK X State Req β n} (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ c, (hybridInvRed T B c).IsQueryBounded (2 * T) := fun (a, pk, y) => by
-  unfold hybridInvRed
-  have hlog : ∀ c, ((ProbOracleComp.simulateState logHandler (B c)).run []).IsQueryBounded T :=
-    fun c => by
-      simpa only [one_mul] using
-        ProbOracleComp.simulateState_isQueryBounded logHandler isQueryBounded_logHandler (hB c) []
-  refine ((hlog (a, pk, none)).bind (m := T) fun (resp, log₁) => ?_).mono (by omega)
-  have hmid : (match resp with
-      | .inr _ => pure log₁
-      | .inl (_, st) =>
-        ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
-          ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
-            (ProbOracleComp.simulateState logHandler
-              (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
-              pure (log₁ ++ log₂) :
-      ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) _).IsQueryBounded T :=
-    match resp with
-    | .inr _ => .pure log₁ T
-    | .inl (_, st) =>
-      ((IsQueryBounded.sample ($ᵗ BitString n)).bind (m := T) fun c₁ =>
-        ((IsQueryBounded.sample ($ᵗ BitString n)).bind (m := T) fun tag =>
-          ((hlog (a, pk, some (st, ⟨y, c₁, tag⟩))).bind (m := 0)
-            fun (_, log₂) => .pure (log₁ ++ log₂) 0).mono (Nat.add_zero T).le).mono
-          (Nat.zero_add T).le).mono (Nat.zero_add T).le
-  refine (hmid.bind (m := 0) fun log => ?_).mono (Nat.add_zero T).le
-  cases T with
-  | zero => exact .pure _ 0
-  | succ T' => exact (IsQueryBounded.sample ($ᵗ Fin (2 * (T' + 1)))).bind fun _ => .pure _ 0
 
 /-- Query log distribution of the two-stage ideal run against a fixed oracle `H`. -/
 @[expose] public noncomputable def randLogProb
@@ -175,7 +107,7 @@ public theorem run_hybridInvRed_eq [Nonempty X] [DecidableEq Salt] [DecidableEq 
   | inl _ =>
     cases T <;>
       simp [runLog, run_sample, run_bind, run_simulateState_logHandler, run_pure, map_pure,
-        bind_assoc]
+        bind_assoc, -bind_pure_comp]
 
 private theorem bad_log_le_mul_extract [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
     [DecidableEq X] {T : ℕ} (a : Salt) (pk : PK) (x : X)

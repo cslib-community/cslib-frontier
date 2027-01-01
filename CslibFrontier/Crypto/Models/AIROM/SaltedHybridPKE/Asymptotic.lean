@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Slice
 import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security
+import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Slice
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
@@ -78,29 +78,6 @@ private theorem exists_max_bfrom_advice {D R : Type} [Finite D] [Finite R] [None
   obtain ⟨⟨O, σ⟩, _, hmax⟩ := Finset.exists_max_image (Finset.univ :
     Finset (BitFixingOracle D R P × BitString S)) (fun p => score p.1 p.2) Finset.univ_nonempty
   exact ⟨O, σ, fun O' σ' => hmax (O', σ') (Finset.mem_univ _)⟩
-
-private theorem empty_toPMF_eq_uniform {D M : Type} [Fintype D] [DecidableEq D]
-    [Fintype M] [Nonempty M] {P : ℕ} (v₀ : D → M) :
-    (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF = uniformOracle D M := by
-  ext H
-  have h1 := (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P).toPMF_cylinder_toReal
-    (Finset.disjoint_empty_right Finset.univ) H
-  have hsing : {H' : D → M | ∀ x ∈ (Finset.univ : Finset D), H' x = H x} = {H} := by
-    ext H'
-    simp [funext_iff]
-  rw [hsing, PMF.toOuterMeasure_apply_singleton] at h1
-  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
-  simpa [uniformOracle, PMF.uniformOfFintype_apply, one_div] using h1
-
-private theorem bfromGame_empty_eq_airomGame {D M γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype M] [Nonempty M] {P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => M) α) → ProbOracleComp (fun _ : D => M) Bool)
-    (A : AIROMAdversary D M 0 γ α) (v₀ : D → M) :
-    bfromGame (⟨∅, Nat.zero_le P, v₀⟩ : BitFixingOracle D M P) exp
-      (A.online (fun _ => false)) = airomGame exp A := by
-  simp only [bfromGame, evalAgainstOracle, airomGame, empty_toPMF_eq_uniform]
-  refine congrArg (PMF.bind _) (funext fun H => ?_)
-  rw [Subsingleton.elim (A.preprocess H) (fun _ => false)]
 
 private theorem eventually_poly_budget_salt_le {Salt : ℕ → Type}
     [∀ n, Fintype (Salt n)] {S T : ℕ → ℕ} (hT : PolynomiallyBounded T)
@@ -272,8 +249,8 @@ private theorem zero_advice_step_le {Salt PK X State Req : Type} {mLen s T q : �
   subst hq
   let O₀ : BitFixingOracle (SaltedHybridDomain Salt PK X mLen) (BitString mLen) 0 :=
     ⟨∅, le_rfl, fun _ _ => false⟩
-  rw [← bfromGame_empty_eq_airomGame e₁ A (fun _ _ => false) (P := 0),
-    ← bfromGame_empty_eq_airomGame e₂ A (fun _ _ => false) (P := 0)]
+  rw [airomGame_zero_advice_eq_bfromGame (P := 0) e₁ A (fun _ _ => false) (fun _ => false),
+    airomGame_zero_advice_eq_bfromGame (P := 0) e₂ A (fun _ _ => false) (fun _ => false)]
   have hb := hbf O₀
   simp only [Nat.cast_zero, zero_div, zero_add] at hb
   exact hb.trans (mul_le_mul_of_nonneg_left (hε O₀ (fun _ => false)) hc)

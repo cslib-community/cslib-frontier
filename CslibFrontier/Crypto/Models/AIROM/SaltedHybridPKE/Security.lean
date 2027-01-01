@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Slice
+import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Slice
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Probability.PMF.PowerExpect
 import CslibFrontier.Probability.PMF.UniformEval

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 
 /-!
 # Salted Random-Oracle Hybrid KEM-DEM PKE: Definitions and Query Bounds
@@ -45,6 +46,8 @@ security experiment.
   `Cslib.Crypto.AIROM.saltedHybridPKELRExp`: `IND$-CPA` and left-vs-right `IND-CPA` experiments.
 * `Cslib.Crypto.AIROM.saltedHybridPKERealGame`, `Cslib.Crypto.AIROM.saltedHybridPKERandGame`,
   `Cslib.Crypto.AIROM.saltedHybridPKELRGame`: corresponding `AI-ROM` games.
+* `Cslib.Crypto.AIROM.extractCand`, `Cslib.Crypto.AIROM.hybridInvRed`: explicit `2 * T`-query
+  inversion reduction (independent of `P`, `O`, advice, message selector, and `sk`).
 
 ## Main results
 
@@ -53,6 +56,7 @@ security experiment.
 * `Cslib.Crypto.AIROM.isQueryBounded_saltedHybridPKERealExp`,
   `Cslib.Crypto.AIROM.isQueryBounded_saltedHybridPKERandExp`,
   `Cslib.Crypto.AIROM.isQueryBounded_saltedHybridPKELRExp`: experiment query bounds.
+* `Cslib.Crypto.AIROM.isQueryBounded_hybridInvRed`: query bound (`2 * T`) for `hybridInvRed`.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -310,5 +314,86 @@ public theorem isQueryBounded_saltedHybridPKELRExp (pkGen : ProbComp PK) (fwd : 
     (fun p => if side then p.2 else p.1) hB
 
 end QueryBounds
+
+/-! ### Explicit `2 * T`-Query Inversion Reduction -/
+
+section Reduction
+
+variable {Salt PK X State Req β : Type} {n : ℕ}
+
+private abbrev logHandler {Q R : Type} :
+    Q → StateT (List (Q × R)) (ProbOracleComp (fun _ : Q => R)) R :=
+  fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])
+
+private theorem isQueryBounded_logHandler {Q R : Type} (q : Q) (s : List (Q × R)) :
+    (logHandler q s).IsQueryBounded 1 :=
+  (IsQueryBounded.query q).bind fun r => .pure (r, s ++ [(q, r)]) 0
+
+/-- Extract the seed component of the `i`-th logged query on slice `(a, pk)`. -/
+@[expose] public noncomputable def extractCand [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
+    (a : Salt) (pk : PK)
+    (log : List (SaltedHybridDomain Salt PK X n × BitString n)) (i : ℕ) : X :=
+  match log[i]? with
+  | some ((a', pk', inp), _) =>
+    if a' = a ∧ pk' = pk then Sum.elim id Prod.fst inp else Classical.choice ‹Nonempty X›
+  | none => Classical.choice ‹Nonempty X›
+
+/-- Uniform `2 * T`-query inversion reduction for two-stage salted hybrid KEM-DEM adversaries,
+independent of `P`, `O`, advice, message selector, and trapdoor `sk`. -/
+@[expose] public noncomputable def hybridInvRed [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
+    (T : ℕ) (B : SaltedHybridOnline Salt PK X State Req β n) :
+    Salt × PK × X → ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X :=
+  fun (a, pk, y) =>
+    (ProbOracleComp.simulateState
+      (fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)]))
+      (B (a, pk, none))).run [] >>= fun (resp, log₁) =>
+      (match resp with
+        | .inr _ => pure log₁
+        | .inl (_, st) =>
+          ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
+            ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
+              (ProbOracleComp.simulateState
+                (fun q s => ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)]))
+                (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
+                pure (log₁ ++ log₂)) >>= fun log =>
+        match T with
+        | 0 => pure (Classical.choice ‹Nonempty X›)
+        | T' + 1 =>
+          ProbOracleComp.sample ($ᵗ Fin (2 * (T' + 1))) >>= fun idx =>
+            pure (extractCand a pk log idx.val)
+
+/-- `hybridInvRed T B` makes at most `2 * T` oracle queries on every input. -/
+public theorem isQueryBounded_hybridInvRed [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
+    {T : ℕ} {B : SaltedHybridOnline Salt PK X State Req β n} (hB : ∀ c, (B c).IsQueryBounded T) :
+    ∀ c, (hybridInvRed T B c).IsQueryBounded (2 * T) := fun (a, pk, y) => by
+  unfold hybridInvRed
+  have hlog : ∀ c, ((ProbOracleComp.simulateState logHandler (B c)).run []).IsQueryBounded T :=
+    fun c => by
+      simpa only [one_mul] using
+        ProbOracleComp.simulateState_isQueryBounded logHandler isQueryBounded_logHandler (hB c) []
+  refine ((hlog (a, pk, none)).bind (m := T) fun (resp, log₁) => ?_).mono (by omega)
+  have hmid : (match resp with
+      | .inr _ => pure log₁
+      | .inl (_, st) =>
+        ProbOracleComp.sample ($ᵗ BitString n) >>= fun c₁ =>
+          ProbOracleComp.sample ($ᵗ BitString n) >>= fun tag =>
+            (ProbOracleComp.simulateState logHandler
+              (B (a, pk, some (st, ⟨y, c₁, tag⟩)))).run [] >>= fun (_, log₂) =>
+              pure (log₁ ++ log₂) :
+      ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) _).IsQueryBounded T :=
+    match resp with
+    | .inr _ => .pure log₁ T
+    | .inl (_, st) =>
+      ((IsQueryBounded.sample ($ᵗ BitString n)).bind (m := T) fun c₁ =>
+        ((IsQueryBounded.sample ($ᵗ BitString n)).bind (m := T) fun tag =>
+          ((hlog (a, pk, some (st, ⟨y, c₁, tag⟩))).bind (m := 0)
+            fun (_, log₂) => .pure (log₁ ++ log₂) 0).mono (Nat.add_zero T).le).mono
+          (Nat.zero_add T).le).mono (Nat.zero_add T).le
+  refine (hmid.bind (m := 0) fun log => ?_).mono (Nat.add_zero T).le
+  cases T with
+  | zero => exact .pure _ 0
+  | succ T' => exact (IsQueryBounded.sample ($ᵗ Fin (2 * (T' + 1)))).bind fun _ => .pure _ 0
+
+end Reduction
 
 end Cslib.Crypto.AIROM

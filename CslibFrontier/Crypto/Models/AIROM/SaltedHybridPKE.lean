@@ -16,8 +16,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Separation
 # Salted Random-Oracle Hybrid KEM-DEM PKE in `BF-ROM` and `AI-ROM`
 
 This umbrella module re-exports the domain-separated, salted random-oracle hybrid KEM-DEM
-public-key encryption scheme (`SaltedHybridPKE.Defs`), its explicit `2 * T`-query inversion
-reduction (`SaltedHybridPKE.Slice`), its concrete `BF-ROM` reductions and conditional `AI-ROM`
+public-key encryption scheme and its explicit `2 * T`-query inversion reduction
+(`SaltedHybridPKE.Defs`), its concrete `BF-ROM` reductions and conditional `AI-ROM`
 presampling steps (`SaltedHybridPKE.Security`), its conditional asymptotic `Negligible` reduction
 steps using polynomial-factor presampling budgets (`SaltedHybridPKE.Asymptotic`), and its
 salted-vs-unsalted separation witness (`SaltedHybridPKE.Separation`).
