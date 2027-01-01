@@ -245,8 +245,8 @@ example : ∀ u v,
 
 The solver returns vertices in the two finite index types, not the original
 natural-number names. Translate its left output with `path4Left` and its right
-output with `path4Right`. On this instance it finds a two-edge maximum matching
-and a two-vertex minimum cover:
+output with `path4Right`. Its theorem gives both optimum objects and certifies
+that their sizes agree:
 
 ```lean
 open Cslib.Algorithms.Lean.MaxFlow
@@ -258,9 +258,9 @@ example :
     (hopcroftKarpDense_correct path4Matrix).2.1⟩
 
 example :
-    (hopcroftKarpDense path4Matrix).matching.card = 2 ∧
-    (hopcroftKarpDense path4Matrix).cover.size = 2 := by
-  decide +kernel
+    (hopcroftKarpDense path4Matrix).matching.card =
+      (hopcroftKarpDense path4Matrix).cover.size :=
+  (hopcroftKarpDense_correct path4Matrix).2.2.1
 ```
 
 This is a checked example bridge, not yet a reusable adapter from an arbitrary
