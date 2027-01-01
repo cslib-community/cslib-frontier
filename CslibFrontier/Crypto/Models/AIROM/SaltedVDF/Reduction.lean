@@ -51,7 +51,7 @@ private theorem prob_saltedVdfSoundnessCheck_le_sum_track [DecidableEq Salt] [Co
       ∑ i : Fin (T + 1),
         Pr[(ProbOracleComp.runState p (freshSaltDetOracle a H)).run [] >>= fun ⟨claim, seen⟩ =>
           pure (vdfWinPred steps lOf a H claim &&
-            decide ((finalSeen claim seen)[i.val]? = some claim.stmt))] := by
+            decide ((finalSeen claim seen).reverse[i.val]? = some claim.stmt))] := by
   let μ := ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run [])
   have hreal : ProbComp.eval ((saltedVdfSoundnessCheck steps lOf a p).run fun q => pure (H q)) =
       μ.map fun ⟨claim, _⟩ => vdfWinPred steps lOf a H claim := by
@@ -63,9 +63,9 @@ private theorem prob_saltedVdfSoundnessCheck_le_sum_track [DecidableEq Salt] [Co
   have htrack (i : Fin (T + 1)) :
       ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run [] >>=
           fun ⟨claim, seen⟩ => pure (vdfWinPred steps lOf a H claim &&
-            decide ((finalSeen claim seen)[i.val]? = some claim.stmt))) =
+            decide ((finalSeen claim seen).reverse[i.val]? = some claim.stmt))) =
         μ.map fun ⟨claim, seen⟩ => vdfWinPred steps lOf a H claim &&
-          decide ((finalSeen claim seen)[i.val]? = some claim.stmt) := by
+          decide ((finalSeen claim seen).reverse[i.val]? = some claim.stmt) := by
     rw [ProbComp.eval_bind]
     simp only [ProbComp.eval_pure]
     rfl
@@ -84,12 +84,14 @@ private theorem prob_saltedVdfSoundnessCheck_le_sum_track [DecidableEq Salt] [Co
         split_ifs
         · simp
         · simp) [] (claim, seen) hcs
-  have hmem : claim.stmt ∈ finalSeen claim seen := by
+  have hmem : claim.stmt ∈ (finalSeen claim seen).reverse := by
+    rw [List.mem_reverse]
     unfold finalSeen
     split_ifs with h
     · exact h
     · simp
-  have hflen : (finalSeen claim seen).length ≤ T + 1 := by
+  have hflen : (finalSeen claim seen).reverse.length ≤ T + 1 := by
+    rw [List.length_reverse]
     unfold finalSeen
     split_ifs
     · omega

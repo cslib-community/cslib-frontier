@@ -54,7 +54,6 @@ Deterministic algebraic steps and finite-`PMF` acceptance bounds in a fixed comm
 * `Cslib.Crypto.Protocols.WesolowskiVDF.verify_iff`: `verify x y π T ℓ` holds if and only if
   `π * (prove x T ℓ)⁻¹` is an `ℓ`-th root of `y * (eval x T)⁻¹`.
 * `Cslib.Crypto.Protocols.WesolowskiVDF.extractRoot_of_verify`,
-  `Cslib.Crypto.Protocols.WesolowskiVDF.eq_eval_of_verify_of_no_root`,
   `Cslib.Crypto.Protocols.WesolowskiVDF.eq_eval_of_verify_of_card_dvd`,
   `Cslib.Crypto.Protocols.WesolowskiVDF.orderOf_extractRoot_of_verify`: discrepancy-root
   extraction and group-order obstructions.
@@ -62,7 +61,7 @@ Deterministic algebraic steps and finite-`PMF` acceptance bounds in a fixed comm
   `Cslib.Crypto.Protocols.WesolowskiVDF.eq_prove_of_verify_of_coprime`: uniqueness of accepting
   proofs for any claim `(x, y, T)` (and for `eval x T`) when `ℓ` is coprime to `Fintype.card G`.
 * `Cslib.Crypto.Protocols.WesolowskiVDF.card_verify_le_one_of_lt_orderOf`: at most one challenge
-  `c` with `2 ^ T < lOf c < orderOf g` (`g ≠ 1`) verifies a fixed false claim.
+  `c` with `2 ^ T < lOf c` (and `lOf c < orderOf π` when `π ≠ 1`) verifies a fixed false claim.
 * `Cslib.Crypto.Protocols.WesolowskiVDF.extractCombinedRoot_of_two_verifies`: combining two
   accepting proofs under coprime challenges `ℓ₁, ℓ₂` into an `(ℓ₁ * ℓ₂)`-th root of
   `y * (eval x T)⁻¹`.
@@ -155,14 +154,6 @@ theorem extractRoot_of_verify {x y π : G} {T ℓ : ℕ}
   have hl : ℓ ≠ 0 := fun h => hu (by rw [← hpow, h, pow_zero])
   exact ⟨hu, hw, hl, hpow⟩
 
-/-- If `y * (eval x T)⁻¹` admits no `ℓ`-th root in `G`, verification forces `y = eval x T`. -/
-theorem eq_eval_of_verify_of_no_root {x y π : G} {T ℓ : ℕ}
-    (hno : ∀ w : G, w ^ ℓ ≠ y * (eval x T)⁻¹) (hver : verify x y π T ℓ) :
-    y = eval x T :=
-  by_contra fun hne =>
-    let ⟨_, _, _, hpow⟩ := extractRoot_of_verify hne hver
-    hno _ hpow
-
 /-- If `Fintype.card G ∣ ℓ`, every `ℓ`-th power in `G` is `1`, so verification forces
 `y = eval x T`. -/
 theorem eq_eval_of_verify_of_card_dvd [Fintype G] {x y π : G} {T ℓ : ℕ}
@@ -208,15 +199,15 @@ theorem eq_prove_of_verify_of_coprime [Fintype G] {x π : G} {T ℓ : ℕ}
     π = prove x T ℓ :=
   eq_of_verify_of_coprime hcop hver (verify_prove x T ℓ)
 
-/-- Fixed-claim pre-challenge collision bound: if `2 ^ T < lOf c < orderOf g` for every
-challenge `c` and every non-identity `g : G`, and `lOf` is injective, then any fixed cheating
-claim `(x, y, T, π)` with `y ≠ eval x T` satisfies `verify x y π T (lOf c)` for at most one
-challenge `c`. -/
+/-- Fixed-claim pre-challenge collision bound: if `2 ^ T < lOf c` for every challenge `c`,
+`π ≠ 1 → ∀ c : Chall, lOf c < orderOf π`, and `lOf` is injective, then any fixed cheating claim
+`(x, y, T, π)` with `y ≠ eval x T` satisfies `verify x y π T (lOf c)` for at most one challenge
+`c`. -/
 theorem card_verify_le_one_of_lt_orderOf {Chall : Type*} [DecidableEq G] [Fintype Chall]
     (lOf : Chall → ℕ) (hinj : Function.Injective lOf)
     {x y π : G} {T : ℕ} (hne : y ≠ eval x T)
     (hgt : ∀ c : Chall, 2 ^ T < lOf c)
-    (hlt : ∀ g : G, g ≠ 1 → ∀ c : Chall, lOf c < orderOf g) :
+    (hlt : π ≠ 1 → ∀ c : Chall, lOf c < orderOf π) :
     (Finset.univ.filter fun c : Chall => verify x y π T (lOf c)).card ≤ 1 := by
   refine Finset.card_le_one.mpr fun c₁ hc₁ c₂ hc₂ => ?_
   have hv₁ : verify x y π T (lOf c₁) := (Finset.mem_filter.mp hc₁).2
@@ -239,7 +230,7 @@ theorem card_verify_le_one_of_lt_orderOf {Chall : Type*} [DecidableEq G] [Fintyp
       exact mul_right_cancel heq
     have hdvd : orderOf π ∣ (lOf b - lOf a) := orderOf_dvd_of_pow_eq_one hdiff
     have hle : orderOf π ≤ lOf b - lOf a := Nat.le_of_dvd (Nat.sub_pos_of_lt hab) hdvd
-    have hltb : lOf b < orderOf π := hlt π hπ b
+    have hltb : lOf b < orderOf π := hlt hπ b
     omega
   by_contra hne_c
   rcases lt_or_gt_of_ne (fun h => hne_c (hinj h)) with hlt12 | hgt12

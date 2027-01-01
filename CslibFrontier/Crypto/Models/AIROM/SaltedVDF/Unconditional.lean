@@ -460,7 +460,8 @@ private theorem cylinderAcc_zero_query_soundness_le
       rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul]
       have hcard : ((Finset.univ.filter fun c : Chall =>
           WesolowskiVDF.verify x y proof t (lOf c)).card : ℝ) ≤ 1 := by
-        exact_mod_cast WesolowskiVDF.card_verify_le_one_of_lt_orderOf lOf hinj hne (hgt time) hlt
+        exact_mod_cast WesolowskiVDF.card_verify_le_one_of_lt_orderOf lOf hinj hne (hgt time)
+          (hlt proof)
       exact (mul_le_mul_of_nonneg_right hcard (by positivity)).trans_eq (one_mul _)
     · simp only [hne, false_and, decide_false, cylinderAcc_pure_false, Finset.sum_const_zero]
       positivity

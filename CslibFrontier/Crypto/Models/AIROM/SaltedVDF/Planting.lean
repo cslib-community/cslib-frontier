@@ -35,7 +35,7 @@ open scoped NNReal ENNReal Probability
 
 /-! ### Public Slice-Planting and Fresh-Query Tracking Definitions -/
 
-/-- Deterministic oracle wrapper answering from `H` while appending each fresh salt-`a` statement
+/-- Deterministic oracle wrapper answering from `H` while prepending each fresh salt-`a` statement
 to the seen list. -/
 @[expose] public def freshSaltDetOracle {Salt G Time Chall : Type}
     [DecidableEq Salt] [DecidableEq G] [DecidableEq Time]
@@ -43,14 +43,14 @@ to the seen list. -/
     SaltedVdfDomain Salt G Time → StateT (List (VdfStatement G Time)) ProbComp Chall :=
   fun q seen =>
     let (a', s) := q
-    let seen' := if a' = a ∧ s ∉ seen then seen ++ [s] else seen
+    let seen' := if a' = a ∧ s ∉ seen then s :: seen else seen
     pure (H (a', s), seen')
 
-/-- Append `claim.stmt` to `seen` if the prover did not already query it on salt `a` (modeling the
+/-- Prepend `claim.stmt` to `seen` if the prover did not already query it on salt `a` (modeling the
 verifier's final RO query). -/
 @[expose] public def finalSeen {G Time : Type} [DecidableEq G] [DecidableEq Time]
     (claim : VdfClaim G Time) (seen : List (VdfStatement G Time)) : List (VdfStatement G Time) :=
-  if claim.stmt ∈ seen then seen else seen ++ [claim.stmt]
+  if claim.stmt ∈ seen then seen else claim.stmt :: seen
 
 /-- Soundness winning predicate for `claim` against deterministic oracle `H` at salt `a`. -/
 @[expose] public def vdfWinPred {Salt G Time Chall : Type} [CommGroup G] [DecidableEq G]
@@ -95,32 +95,31 @@ public theorem map_fst_freshSaltDet {Salt G Time Chall : Type}
     ProbComp.eval_map, PMF.map_comp]
   exact PMF.map_id _
 
-private theorem freshSalt_prefix_invariant {Salt G Time Chall : Type}
+private theorem freshSalt_suffix_invariant {Salt G Time Chall : Type}
     [DecidableEq Salt] [DecidableEq G] [DecidableEq Time]
     (a : Salt) (H : SaltedVdfDomain Salt G Time → Chall)
     (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time))
     {seen seen' : List (VdfStatement G Time)} {claim : VdfClaim G Time}
     (hmem : (claim, seen') ∈
       (ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run seen)).support) :
-    ∃ rest, seen' = seen ++ rest := by
+    ∃ rest, seen' = rest ++ seen := by
   rw [eval_runState] at hmem
   exact runWith_invariant (fun q s => ProbComp.eval (freshSaltDetOracle a H q s))
-    (fun s => ∃ rest, s = seen ++ rest)
+    (fun s => ∃ rest, s = rest ++ seen)
     (fun ⟨a', s'⟩ st ⟨rest, hst⟩ _ st' hm => by
       dsimp only [freshSaltDetOracle] at hm
       rw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
       rcases hm with ⟨_, rfl⟩
       by_cases hcond : a' = a ∧ s' ∉ st
-      · refine ⟨rest ++ [s'], ?_⟩
-        rw [ite_eq_left hcond, hst, List.append_assoc]
-      · refine ⟨rest, ?_⟩
-        rw [ite_eq_right hcond, hst])
+      · exact ⟨s' :: rest, by rw [ite_eq_left hcond, hst, List.cons_append]⟩
+      · exact ⟨rest, by rw [ite_eq_right hcond, hst]⟩)
     p seen ⟨[], by simp⟩ claim seen' hmem
 
 /-- **Post-Target Root Extraction Coupling.** Once statement `s` has been recorded at index
-`seen.length` with challenge `lStar` planted via `plantTargetOracle`, every subsequent winning
-execution whose `seen.length`-th distinct salt-`a` statement equals the output claim yields an
-`lStar`-th root of `s.y * (vdfEval s.x (steps s.time))^-1`. -/
+`seen.length` (in query order, i.e. `(s :: seen).reverse[seen.length]?`) with challenge `lStar`
+planted via `plantTargetOracle`, every subsequent winning execution whose `seen.length`-th distinct
+salt-`a` statement equals the output claim yields an `lStar`-th root of
+`s.y * (vdfEval s.x (steps s.time))^-1`. -/
 private theorem vdfTrack_after_target_le_root {Salt G Time Chall : Type}
     [DecidableEq Salt] [CommGroup G] [DecidableEq G] [DecidableEq Time]
     (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
@@ -129,62 +128,33 @@ private theorem vdfTrack_after_target_le_root {Salt G Time Chall : Type}
     (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time)) :
     Pr[(ProbOracleComp.runState p
         (freshSaltDetOracle a (plantSlice a H0 (Function.update h s lStar)))).run
-        (seen ++ [s]) >>= fun ⟨claim, seen'⟩ =>
+        (s :: seen) >>= fun ⟨claim, seen'⟩ =>
         pure (vdfWinPred steps lOf a (plantSlice a H0 (Function.update h s lStar)) claim &&
-          decide ((finalSeen claim seen')[seen.length]? = some claim.stmt))] ≤
+          decide ((finalSeen claim seen').reverse[seen.length]? = some claim.stmt))] ≤
       Pr[ProbOracleComp.run p (fun q => pure (plantTargetOracle a H0 h s lStar q)) >>= fun claim =>
         let t := steps s.time
         let u := s.y * (PietrzakVDF.eval s.x t)⁻¹
         let w := claim.proof * (WesolowskiVDF.prove s.x t (lOf lStar))⁻¹
         pure (decide (u ≠ 1 ∧ w ^ lOf lStar = u))] := by
   let H := plantTargetOracle a H0 h s lStar
+  let μ := ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run (s :: seen))
   rw [plantSlice_update_eq_plantTarget]
-  let μ := ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run (seen ++ [s]))
-  have hlhs : ProbComp.eval ((ProbOracleComp.runState p (freshSaltDetOracle a H)).run
-        (seen ++ [s]) >>= fun ⟨claim, seen'⟩ =>
-      pure (vdfWinPred steps lOf a H claim &&
-        decide ((finalSeen claim seen')[seen.length]? = some claim.stmt))) =
-      μ.map fun ⟨claim, seen'⟩ => vdfWinPred steps lOf a H claim &&
-        decide ((finalSeen claim seen')[seen.length]? = some claim.stmt) := by
-    rw [ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure, μ]
-    rfl
-  have hrhs : ProbComp.eval (ProbOracleComp.run p (fun q => pure (H q)) >>= fun claim =>
-      let t := steps s.time
-      let u := s.y * (PietrzakVDF.eval s.x t)⁻¹
-      let w := claim.proof * (WesolowskiVDF.prove s.x t (lOf lStar))⁻¹
-      pure (decide (u ≠ 1 ∧ w ^ lOf lStar = u))) =
-      μ.map fun ⟨claim, _⟩ =>
-        let t := steps s.time
-        let u := s.y * (PietrzakVDF.eval s.x t)⁻¹
-        let w := claim.proof * (WesolowskiVDF.prove s.x t (lOf lStar))⁻¹
-        decide (u ≠ 1 ∧ w ^ lOf lStar = u) := by
-    rw [ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure]
-    change (ProbComp.eval (ProbOracleComp.run p fun q => pure (H q))).map _ = _
-    rw [← map_fst_freshSaltDet a H p (seen ++ [s]), PMF.map_comp]
-    rfl
-  rw [hlhs, hrhs]
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+  change (μ.map (fun z => vdfWinPred steps lOf a H z.1 &&
+      decide ((finalSeen z.1 z.2).reverse[seen.length]? = some z.1.stmt)) true).toReal ≤
+    ((ProbComp.eval (ProbOracleComp.run p fun q => pure (H q))).map _ true).toReal
+  rw [← map_fst_freshSaltDet a H p (s :: seen), PMF.map_comp]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _)
     (Probability.PMF.map_true_mono μ fun ⟨claim, seen'⟩ hcs hw => ?_)
-  obtain ⟨rest, rfl⟩ := freshSalt_prefix_invariant a H p hcs
-  have hget : (finalSeen claim ((seen ++ [s]) ++ rest))[seen.length]? = some s := by
-    have hlt : seen.length < (seen ++ [s]).length := by simp
-    have h2 : ((seen ++ [s]) ++ rest)[seen.length]? = some s := by
-      rw [List.getElem?_append_left hlt]
-      simp
+  obtain ⟨rest, rfl⟩ := freshSalt_suffix_invariant a H p hcs
+  have hget : (finalSeen claim (rest ++ s :: seen)).reverse[seen.length]? = some s := by
     unfold finalSeen
-    split_ifs
-    · exact h2
-    · rw [List.getElem?_append_left (lt_of_lt_of_le hlt (by simp)), h2]
+    split_ifs <;> simp [List.reverse_append, List.reverse_cons]
   simp only [Bool.and_eq_true, decide_eq_true_eq, hget, Option.some.injEq] at hw
-  rcases hw with ⟨hwin, hstmt⟩
-  have hH : H (a, claim.stmt) = lStar := by
-    rw [← hstmt]
-    simp [H, plantTargetOracle]
-  simp only [vdfWinPred, hH, decide_eq_true_eq] at hwin
-  obtain ⟨hu, _, _, hpow⟩ := WesolowskiVDF.extractRoot_of_verify hwin.1 hwin.2
-  rw [hstmt]
+  have hH : H (a, claim.stmt) = lStar := by rw [← hw.2]; simp [H, plantTargetOracle]
+  simp only [vdfWinPred, hH, decide_eq_true_eq] at hw
+  obtain ⟨hu, _, _, hpow⟩ := WesolowskiVDF.extractRoot_of_verify hw.1.1 hw.1.2
+  simp only [Function.comp_apply, hw.2]
   exact decide_eq_true ⟨hu, hpow⟩
 
 /-! ### Per-Index Coupling Induction -/
@@ -197,7 +167,7 @@ private noncomputable def vdfTrackProb {Salt G Time Chall : Type}
     (seen : List (VdfStatement G Time)) (h : VdfStatement G Time → Chall) : ℝ :=
   Pr[(ProbOracleComp.runState p (freshSaltDetOracle a (plantSlice a H0 h))).run seen >>=
     fun ⟨claim, seen'⟩ => pure (vdfWinPred steps lOf a (plantSlice a H0 h) claim &&
-      decide ((finalSeen claim seen')[targetIdx]? = some claim.stmt))]
+      decide ((finalSeen claim seen').reverse[targetIdx]? = some claim.stmt))]
 
 private noncomputable def vdfRootProb {Salt G Time Chall : Type}
     [DecidableEq Salt] [CommGroup G] [DecidableEq G] [DecidableEq Time]
@@ -229,7 +199,7 @@ private theorem vdfTrackProb_pure {Salt G Time Chall : Type}
     (claim : VdfClaim G Time) (seen : List (VdfStatement G Time))
     (h : VdfStatement G Time → Chall) :
     vdfTrackProb steps lOf a H0 targetIdx (.pure claim) seen h =
-      if (finalSeen claim seen)[targetIdx]? = some claim.stmt then
+      if (finalSeen claim seen).reverse[targetIdx]? = some claim.stmt then
         Pr[pure (vdfWinPred steps lOf a (plantSlice a H0 h) claim)]
       else 0 := by
   change Pr[(ProbOracleComp.runState (pure claim) _).run seen >>= _] = _
@@ -267,12 +237,12 @@ private theorem vdfTrackProb_inr {Salt G Time Chall : Type}
     (seen : List (VdfStatement G Time)) (h : VdfStatement G Time → Chall) :
     vdfTrackProb steps lOf a H0 targetIdx (.liftBind (Sum.inr (a', s)) cont) seen h =
       vdfTrackProb steps lOf a H0 targetIdx (cont (plantSlice a H0 h (a', s)))
-        (if a' = a ∧ s ∉ seen then seen ++ [s] else seen) h := by
+        (if a' = a ∧ s ∉ seen then s :: seen else seen) h := by
   have hstep : (ProbOracleComp.runState (.liftBind (Sum.inr (a', s)) cont)
       (freshSaltDetOracle a (plantSlice a H0 h))).run seen =
       (ProbOracleComp.runState (cont (plantSlice a H0 h (a', s)))
         (freshSaltDetOracle a (plantSlice a H0 h))).run
-          (if a' = a ∧ s ∉ seen then seen ++ [s] else seen) := by
+          (if a' = a ∧ s ∉ seen then s :: seen else seen) := by
     change (ProbOracleComp.runState
         (ProbOracleComp.query (spec := fun _ : SaltedVdfDomain Salt G Time => Chall)
           (a', s) >>= cont) _).run seen = _
@@ -342,45 +312,6 @@ private theorem vdfRootProb_inr {Salt G Time Chall : Type}
   · rw [pure_bind, prob_vdfRootStage2_some]
   · rfl
 
-private theorem vdfRootProb_congr_seen {Salt G Time Chall : Type}
-    [DecidableEq Salt] [CommGroup G] [DecidableEq G] [DecidableEq Time]
-    [Fintype Chall] [Nonempty Chall]
-    (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
-    (H0 : SaltedVdfDomain Salt G Time → Chall) (targetIdx : ℕ)
-    (p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time))
-    {seen₁ seen₂ : List (VdfStatement G Time)}
-    (hmem : ∀ s, s ∈ seen₁ ↔ s ∈ seen₂) (hlen : seen₁.length = seen₂.length)
-    (h : VdfStatement G Time → Chall) :
-    vdfRootProb steps lOf a H0 targetIdx p seen₁ h =
-      vdfRootProb steps lOf a H0 targetIdx p seen₂ h := by
-  induction p generalizing seen₁ seen₂ with
-  | pure claim =>
-    simp only [vdfRootProb_pure, hmem claim.stmt, hlen]
-  | liftBind q cont ih =>
-    cases q with
-    | inl n =>
-      rw [vdfRootProb_inl, vdfRootProb_inl]
-      exact congrArg _ (Finset.sum_congr rfl fun c _ => ih c hmem hlen)
-    | inr q =>
-      rcases q with ⟨a', s⟩
-      rw [vdfRootProb_inr, vdfRootProb_inr]
-      by_cases ha : a' ≠ a
-      · rw [ite_eq_left ha, ite_eq_left ha]
-        exact ih (H0 (a', s)) hmem hlen
-      · rw [ite_eq_right ha, ite_eq_right ha]
-        by_cases hs : s ∈ seen₁
-        · have hs2 : s ∈ seen₂ := (hmem s).mp hs
-          rw [ite_eq_left hs, ite_eq_left hs2]
-          exact ih (h s) hmem hlen
-        · have hs2 : s ∉ seen₂ := fun h2 => hs ((hmem s).mpr h2)
-          rw [ite_eq_right hs, ite_eq_right hs2]
-          by_cases heq : seen₁.length = targetIdx
-          · have heq2 : seen₂.length = targetIdx := hlen ▸ heq
-            rw [ite_eq_left heq, ite_eq_left heq2]
-          · have heq2 : seen₂.length ≠ targetIdx := hlen ▸ heq
-            rw [ite_eq_right heq, ite_eq_right heq2]
-            exact ih (h s) (fun u => by simp only [List.mem_cons, hmem u]) (by simp [hlen])
-
 section Coupling
 
 variable {Salt G Time Chall : Type}
@@ -397,8 +328,9 @@ private theorem cylSum_track_pure_le (steps : Time → ℕ) (lOf : Chall → ℕ
   by_cases hcond : (⟨x, y, time⟩ : VdfStatement G Time) ∉ seen ∧ seen.length = targetIdx
   · rcases hcond with ⟨hns, heq⟩
     have hns' : (⟨x, y, time⟩ : VdfStatement G Time) ∉ seen.toFinset := by simpa
-    have hget : (finalSeen ⟨⟨x, y, time⟩, proof⟩ seen)[targetIdx]? = some ⟨x, y, time⟩ := by
-      simp [finalSeen, hns, ← heq]
+    have hget : (finalSeen ⟨⟨x, y, time⟩, proof⟩ seen).reverse[targetIdx]? =
+        some ⟨x, y, time⟩ := by
+      simp [finalSeen, hns, ← heq, List.reverse_cons]
     have ht : vdfTrackProb steps lOf a H0 targetIdx (.pure ⟨⟨x, y, time⟩, proof⟩) seen = _ :=
       funext fun h => (vdfTrackProb_pure steps lOf a H0 targetIdx _ seen h).trans (ite_eq_left hget)
     have hr : vdfRootProb steps lOf a H0 targetIdx (.pure ⟨⟨x, y, time⟩, proof⟩) seen = _ :=
@@ -410,12 +342,12 @@ private theorem cylSum_track_pure_le (steps : Time → ℕ) (lOf : Chall → ℕ
     simp [vdfWinPred, plantSlice, mul_inv_eq_one,
       (WesolowskiVDF.verify_iff (x := x) (y := y) (π := proof) (T := steps time)
         (ℓ := lOf c)).symm]
-  · have hnone : (finalSeen ⟨⟨x, y, time⟩, proof⟩ seen)[targetIdx]? = none := by
+  · have hnone : (finalSeen ⟨⟨x, y, time⟩, proof⟩ seen).reverse[targetIdx]? = none := by
       unfold finalSeen
       split_ifs with hm
-      · exact List.getElem?_eq_none hlen
+      · exact List.getElem?_eq_none (by simpa using hlen)
       · exact List.getElem?_eq_none (by
-          simp [Nat.succ_le_of_lt (lt_of_le_of_ne hlen fun heq => hcond ⟨hm, heq⟩)])
+          simpa using Nat.succ_le_of_lt (lt_of_le_of_ne hlen fun heq => hcond ⟨hm, heq⟩))
     refine cylSum_le _ _ fun h _ => le_of_eq ?_
     rw [vdfTrackProb_pure, vdfRootProb_pure, hnone, ite_eq_right (by simp), ite_eq_right hcond]
 
@@ -445,7 +377,7 @@ private theorem cylSum_track_inr_le (steps : Time → ℕ) (lOf : Chall → ℕ)
     · have hs' : s ∉ seen.toFinset := by simpa
       by_cases heq : seen.length = targetIdx
       · rw [cylSum_congr _ _ (g₂ := fun h =>
-            vdfTrackProb steps lOf a' H0 targetIdx (cont (h s)) (seen ++ [s]) h)
+            vdfTrackProb steps lOf a' H0 targetIdx (cont (h s)) (s :: seen) h)
             fun _ _ => by simp only [vdfTrackProb_inr, plantSlice, hs, not_false_eq_true,
               and_self, ↓reduceIte],
           cylSum_update_avg _ _ hs']
@@ -457,21 +389,14 @@ private theorem cylSum_track_inr_le (steps : Time → ℕ) (lOf : Chall → ℕ)
         rw [← cylSum_fin_sum, ← cylSum_const_mul]
         exact cylSum_congr _ _ fun _ _ => by
           simp only [vdfRootProb_inr, ne_eq, not_true_eq_false, ↓reduceIte, hs, heq]
-      · rw [cylSum_split seen.toFinset z hs', cylSum_split seen.toFinset z hs']
-        refine Finset.sum_le_sum fun c _ => ?_
-        rw [show insert s seen.toFinset = (seen ++ [s]).toFinset from
-          Finset.ext fun _ => by simp]
-        refine cylSum_congr_le _ _
-          (fun _ hh => by
+      · exact cylSum_split_le seen z hs
+          (fun _ _ hc => by
             simp only [vdfTrackProb_inr, plantSlice, hs, not_false_eq_true, and_self, ↓reduceIte,
-              show _ = c by simpa using hh s (by simp)])
-          (fun h' hh => by
-            simp only [vdfRootProb_inr, ne_eq, not_true_eq_false, ↓reduceIte, hs, heq]
-            rw [vdfRootProb_congr_seen (seen₂ := seen ++ [s]) _ _ _ _ _ _
-                (fun u => by simp [List.mem_cons, or_comm]) (by simp),
-              show h' s = c by simpa using hh s (by simp)])
-          (ih c (seen ++ [s]) (by simpa using Nat.succ_le_of_lt (lt_of_le_of_ne hlen heq))
-            (Function.update z s c))
+              hc])
+          (fun _ _ hc => by
+            simp only [vdfRootProb_inr, ne_eq, not_true_eq_false, ↓reduceIte, hs, heq, hc])
+          fun c => ih c (s :: seen) (Nat.succ_le_of_lt (lt_of_le_of_ne hlen heq))
+            (Function.update z s c)
   · exact cylSum_congr_le _ _
       (fun _ _ => by simp only [vdfTrackProb_inr, plantSlice, ha, false_and, ↓reduceIte])
       (fun _ _ => by rw [vdfRootProb_inr, ite_eq_left ha])
@@ -506,8 +431,8 @@ private theorem cylSum_vdfTrack_le_root {Salt G Time Chall : Type}
 
 /-- **Per-Index Salt-Slice Target-Planting Coupling.** Averaged over a uniform salt-`a` slice
 `h : VdfStatement G Time -> Chall`, the probability that `p` wins `vdfWinPred` with its output
-statement appearing at index `targetIdx` of `finalSeen` is at most the success probability of
-`vdfRootStage1 a H0 h targetIdx p [] >>= vdfRootStage2 steps lOf`. -/
+statement appearing at index `targetIdx` of `(finalSeen claim seen').reverse` is at most the
+success probability of `vdfRootStage1 a H0 h targetIdx p [] >>= vdfRootStage2 steps lOf`. -/
 public theorem expected_saltedVdfTrack_le_root {Salt G Time Chall : Type}
     [DecidableEq Salt] [CommGroup G] [Fintype G] [DecidableEq G]
     [Fintype Time] [DecidableEq Time] [Fintype Chall] [Nonempty Chall]
@@ -517,7 +442,7 @@ public theorem expected_saltedVdfTrack_le_root {Salt G Time Chall : Type}
     (∑ h : VdfStatement G Time → Chall, (uniformOracle (VdfStatement G Time) Chall h).toReal *
       Pr[(ProbOracleComp.runState p (freshSaltDetOracle a (plantSlice a H0 h))).run [] >>=
         fun ⟨claim, seen'⟩ => pure (vdfWinPred steps lOf a (plantSlice a H0 h) claim &&
-          decide ((finalSeen claim seen')[targetIdx]? = some claim.stmt))]) ≤
+          decide ((finalSeen claim seen').reverse[targetIdx]? = some claim.stmt))]) ≤
     ∑ h : VdfStatement G Time → Chall, (uniformOracle (VdfStatement G Time) Chall h).toReal *
       Pr[vdfRootStage1 a H0 h targetIdx p [] >>= vdfRootStage2 steps lOf] := by
   classical
