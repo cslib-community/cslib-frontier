@@ -121,8 +121,9 @@ capacity functions, so it also covers fractional transport and market-flow netwo
 /-- Exact cut decomposition for a four-part bipartite capacity matrix. This is purely
 additive: it applies equally to natural, real, and ordered-field capacities and makes no positivity
 assumption. -/
-theorem bipartiteCapacity_cutWeight_eq [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
-    {M : Type*} [AddCommMonoid M] (capL : L → M) (capM : L → R → M) (capR : R → M)
+theorem bipartiteCapacity_cutWeight_eq [Fintype L] [Fintype R]
+    [DecidableEq (BipartiteVertex L R)] {M : Type*} [AddCommMonoid M]
+    (capL : L → M) (capM : L → R → M) (capR : R → M)
     {S : Finset (BipartiteVertex L R)} (hs : .source ∈ S) (ht : .sink ∉ S) :
     Cslib.WeightedCut.cutWeight (bipartiteCapacity capL capM capR) S =
       (∑ u : L, if .left u ∉ S then capL u else 0) +
