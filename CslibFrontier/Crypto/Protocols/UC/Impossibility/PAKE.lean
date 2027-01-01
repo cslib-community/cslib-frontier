@@ -29,8 +29,10 @@ It re-exports:
   `noGuess1` coupling, and the `2 * epsPwd` single-online-guess secrecy bound.
 * `CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Defs`: `PlainPAKEProtocol` interface,
   `toProtocol` embedding, distinguishing environments, and query/poly/external-query budgets.
-* `CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Coupling`: exact real-world execution
-  laws and ideal `C = {1}` matching upper bound.
+* `CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.RealExec`: exact real-world execution laws
+  (`eval_exec_honestPAKEEnv`, `eval_exec_real_pakeMatchEnv`).
+* `CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.Coupling`: ideal `C = {1}` matching upper
+  bound (`succProbability_exec_fpake_pakeMatchEnv_le`).
 
 ## Proof overview
 
@@ -71,14 +73,20 @@ unbounded-local-computation, static-corruption, call-bounded, pull-based UC port
   UC PAKE impossibility are not covered here.
 * **Protocol class (`PlainPAKEProtocol`):** covers two-party, finite-round (`rounds k`
   alternating `0 -> 1`, `1 -> 0` exchanges; `1`-first protocols fit by taking `0`'s leading
-  message to be dummy), write-once, pull-based plain-model protocols without setup. Adaptive
+  message to be dummy), write-once, pull-based plain-model protocols without setup. While the
+  concrete trade-offs (`acceptProb_le_two_pwd_add_key_add_advantage`,
+  `acceptProb_le_of_indistinguishableWithin`) allow arbitrary `rounds : Nat -> Nat`, the
+  `EmulatesDummyWithin`, `RealizesWithin`, and `Realizes` impossibility theorems
+  (`not_emulatesDummyWithin_fpake` through `not_realizes_fpakeUniform_of_perfectlyComplete`)
+  require a constant round bound `hR : forall k, prot.rounds k <= R` independent of `k`. Adaptive
   schedules and multi-session-correlated protocols are not modeled.
 * **Single session against multi-session `fpake`:** the distinguishing environments open one
   session `sid`, which suffices to refute realizing full multi-session `fpake`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKE.acceptProb_le_two_pwd_add_key_add_advantage`,
+* `Cslib.Crypto.Protocols.UC.PAKE.succProbability_exec_fpake_pakeExtractEnv_le`,
+  `Cslib.Crypto.Protocols.UC.PAKE.acceptProb_le_two_pwd_add_key_add_advantage`,
   `Cslib.Crypto.Protocols.UC.PAKE.acceptProb_le_of_indistinguishableWithin`.
 * `Cslib.Crypto.Protocols.UC.PAKE.not_emulatesDummyWithin_fpake`,
   `Cslib.Crypto.Protocols.UC.PAKE.not_realizesWithin_fpake`,
@@ -121,6 +129,29 @@ private theorem queriesSatisfy_pakeExtractLoop (sid : PAKESessionId) (S₁ : Pla
           | .inr ((_, stS''), comp'') =>
             queriesSatisfy_pakeExtractLoop sid S₁ κ rem stS'' comp''
 
+/-- Ideal `C = {0}` `pakeExtractEnv` success probability against any simulator `S0` is bounded by
+`2 * epsPwd`. -/
+public theorem succProbability_exec_fpake_pakeExtractEnv_le (rounds : ℕ → ℕ)
+    (sampleKey : ℕ → ProbComp Key) (samplePwd : ℕ → ProbComp (List Bool))
+    (sid : PAKESessionId) (S₁ S₀ : PlainPAKESim Msg Key) (κ : ℕ) (z : List Bool)
+    {εPwd : ℝ≥0} (hPwd : ∀ pw, (samplePwd κ).eval pw ≤ εPwd) :
+    Game.succProbability (exec (fpake sampleKey).toProtocol S₀ {0}
+      (pakeExtractEnv rounds samplePwd sid S₁) κ z).eval ≤ 2 * εPwd := by
+  have hno := OracleComp.QueriesSatisfy.bind
+    (ProbOracleComp.QueriesSatisfy.sample (S₁ κ {1}).init) fun stS =>
+    queriesSatisfy_pakeExtractLoop sid S₁ κ (rounds κ) stS false
+  have heq : pakeExtractEnv rounds samplePwd sid S₁ =
+      pakeGuessEnv samplePwd sid (fun κ' _ => do
+        let stS ← ProbOracleComp.sample (S₁ κ' {1}).init
+        pakeExtractLoop sid S₁ κ' (rounds κ') stS false) := by
+    funext κ' z'
+    simp [pakeExtractEnv, pakeGuessEnv]
+  rw [heq]
+  exact fpake_single_guess_secrecy_corrupt0 sampleKey samplePwd sid S₀
+    (fun κ' _ => do
+      let stS ← ProbOracleComp.sample (S₁ κ' {1}).init
+      pakeExtractLoop sid S₁ κ' (rounds κ') stS false) κ z hno hPwd
+
 /-- **Quantitative plain-model UC PAKE trade-off:** honest key agreement is bounded by
 `2 * epsPwd + epsKey + adv1 + adv0`. -/
 public theorem acceptProb_le_two_pwd_add_key_add_advantage [DecidableEq Key]
@@ -151,20 +182,8 @@ public theorem acceptProb_le_two_pwd_add_key_add_advantage [DecidableEq Key]
       advantage prot.toProtocol (fpake sampleKey).toProtocol (dummyAdversary 2 _ _) S₀ {0}
         (pakeExtractEnv prot.rounds samplePwd sid S₁) κ z :=
     Game.succProbability_le_add_of_advantage_le le_rfl
-  have hno := OracleComp.QueriesSatisfy.bind
-    (ProbOracleComp.QueriesSatisfy.sample (S₁ κ {1}).init) fun stS =>
-    queriesSatisfy_pakeExtractLoop sid S₁ κ (prot.rounds κ) stS false
-  have h4 := fpake_single_guess_secrecy_corrupt0 sampleKey samplePwd sid S₀
-    (fun κ' _ => do
-      let stS ← ProbOracleComp.sample (S₁ κ' {1}).init
-      pakeExtractLoop sid S₁ κ' (prot.rounds κ') stS false) κ z hno hPwd
-  have heq_ext : pakeExtractEnv prot.rounds samplePwd sid S₁ =
-      pakeGuessEnv samplePwd sid (fun κ' _ => do
-        let stS ← ProbOracleComp.sample (S₁ κ' {1}).init
-        pakeExtractLoop sid S₁ κ' (prot.rounds κ') stS false) := by
-    funext κ' z'
-    simp [pakeExtractEnv, pakeGuessEnv]
-  rw [heq_ext] at h2 h3 ⊢
+  have h4 := succProbability_exec_fpake_pakeExtractEnv_le prot.rounds sampleKey samplePwd sid
+    S₁ S₀ κ z hPwd
   rw [← NNReal.coe_le_coe] at h1 h2 h3 h4 ⊢
   push_cast at h1 h2 h3 h4 ⊢
   linarith

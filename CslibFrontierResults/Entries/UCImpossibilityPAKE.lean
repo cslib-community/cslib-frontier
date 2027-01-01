@@ -93,9 +93,9 @@ register_result "uc-impossibility-pake" where
   scope := "Original library result (no external theorem claimed; no hardness assumption; \
     plain model without CRS, RO, or PKI) in the two-party (0, 1), static-corruption \
     (C : Finset (Fin 2)), fixed-round PlainPAKEProtocol model against fpake and fpakeUniform. \
-    Covers: (1) sharp 2 * epsPwd single-online-guess secrecy of fpake at C = {0} \
+    Covers: (1) 2 * epsPwd single-online-guess secrecy of fpake at C = {0} \
     (corollary fpake_single_guess_secrecy_corrupt0, for arbitrary even unbounded simulators S0 \
-    and continuations making no honest party-1 queries); (2) concrete quantitative trade-off \
+    and continuations making no party-port queries); (2) concrete quantitative trade-off \
     acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0 against arbitrary simulators S1 (C = {1}) \
     and S0 (C = {0}); (3) Game.IndistinguishableWithin refutations (not_emulatesDummyWithin_fpake, \
     not_realizesWithin_fpake), asymptotic Realizes refutation (not_realizes_fpake) for \
@@ -123,11 +123,12 @@ register_result "uc-typedpush-impossibility-pake" where
     lifting the plain-model two-party static-corruption PAKE impossibility against fpake and \
     fpakeUniform into the embedded pull-bridge ucTypedPushSystem (wrappers ucProtoComp, \
     ucAdvComp, ucEnvComp only, not native PushComponent or EnvComponent; no ITM UC equivalence \
-    claimed). Covers: (1) ideal C = {0} guessing bound 2 * epsPwd under external-query bounds \
-    bProg and tS with ucPullBridgeFuel (bProg + 1) tS <= fuel k aux; (2) concrete trade-off \
-    acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0 with separate ucPullBridgeFuel schedules \
-    for real/ideal C = {1} and C = {0}; (3) concrete Game.IndistinguishableWithin refutations \
-    for fpake and fpakeUniform (using IsExtQueryBounded on S0, and IsBounded on S1 because \
+    claimed). Covers: (1) ideal C = {0} guessing bound 2 * epsPwd for arbitrary fuel, prog \
+    (making no party-port queries), and S0 via eval_run_ucTypedPushSystem_some_le; (2) concrete \
+    trade-off acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0 under real-world ucPullBridgeFuel \
+    thresholds fuelR1 and fuelR0 (against dummyAdversary) for arbitrary S1, S0, fuelI1, and \
+    fuelI0; (3) concrete Game.IndistinguishableWithin refutations for fpake and fpakeUniform \
+    (holding for arbitrary S0, fuelI1, and fuelI0; S1 takes IsBounded solely because \
     pakeExtractEnv embeds S1 under ucWithinCalls). Same single-session, fixed-round, \
     straight-line plain-model scope as uc-impossibility-pake."
 

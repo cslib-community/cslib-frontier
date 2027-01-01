@@ -132,25 +132,34 @@ private theorem matchNoGuessTail_int (sid : PAKESessionId) (pw : List Bool)
       exact matchNoGuessStep_int sid pw prot S₁ κ t st₁ _
         (matchNoGuessTail_int sid pw prot S₁ κ rem) x c').trans (PMF.bind_const _ _)
 
-private theorem runWith_fpake_sample_bind {α β : Type} (sampleKey : ℕ → ProbComp Key)
-    (S₁ : PlainPAKESim Msg Key) (κ : ℕ) (p : ProbComp α)
-    (cont : α → ProbOracleComp (execSpec 2 PAKEInput (PAKEOutput Key)
-      (RoutedNetQ 2 PAKEInput (PlainPAKENetQ Msg))
-      (RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg))) β)
-    (sA : (liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})).State)
-    (sF : PAKEState Key) :
+private theorem execMachine_fpake_queryAdv_bind
+    (sampleKey : ℕ → ProbComp Key) (S₁ : PlainPAKESim Msg Key) (κ : ℕ) (q : PlainPAKENetQ Msg)
+    (cont : RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg) →
+      ProbOracleComp (execSpec 2 PAKEInput (PAKEOutput Key)
+        (RoutedNetQ 2 PAKEInput (PlainPAKENetQ Msg))
+        (RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg))) Bool)
+    (stS0 : (liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})).State)
+    (sF0 : PAKEState Key) :
     PMF.map (fun x => x.1.1) (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
       ((liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})).runFrom
-        (ProbOracleComp.sample p >>= cont) sA) sF) =
-    p.eval.bind fun a => PMF.map (fun x => x.1.1)
-      (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
+        (queryAdv (.inr q) >>= cont) stS0) sF0) =
+    (ProbOracleComp.runWith (fpakeNetStep sampleKey {1})
+      (((S₁ κ {1}).handle (.inr q)).run stS0) sF0).bind fun ((r, stS'), sF') =>
+      PMF.map (fun x => x.1.1) (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
         ((liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})).runFrom
-          (cont a) sA) sF) := by
+          (cont r) (stS' : (liftAdversary (n := 2) (In := PAKEInput)
+            (Out := PAKEOutput Key) (S₁ κ {1})).State)) sF') := by
   let M := liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})
-  rw [Machine.runFrom_bind M, Machine.runFrom_sample M, ProbOracleComp.runWith_bind]
-  simp only [map_eq_bind_pure_comp, Function.comp_def, ProbOracleComp.runWith_sample_bind,
-    ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.map_bind, PMF.bind_bind]
-  rfl
+  rw [Machine.runFrom_bind M, Machine.runFrom_query M,
+    show (M.handle (.inr (.inr q))).run stS0 = _ from
+      liftAdversary_handle_inr (n := 2) (S₁ κ {1}) (.inr q) stS0]
+  refine (congrArg (PMF.map fun (x : (Bool × M.State) × PAKEState Key) => x.1.1)
+    (ProbOracleComp.runWith_bind _ _ _ sF0)).trans ?_
+  change PMF.map (fun (x : (Bool × M.State) × PAKEState Key) => x.1.1)
+    ((ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
+      (liftNet (((S₁ κ {1}).handle (.inr q)).run stS0)) sF0).bind _) = _
+  rw [runWith_fpake_inr sampleKey {1} _ sF0]
+  exact PMF.map_bind _ _ _
 
 private theorem pakeMatchTail_step [DecidableEq Key]
     (prot : PlainPAKEProtocol State0 State1 Msg Key) (sampleKey : ℕ → ProbComp Key)
@@ -172,25 +181,6 @@ private theorem pakeMatchTail_step [DecidableEq Key]
   let M := liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})
   refine (execMachine_fpake_runFrom_map sampleKey S₁ κ {1}
     (pakeMatchTail prot sid κ (rem + 1) t st₁) stS sF Prod.fst).trans ?_
-  have hq : ∀ (q : PlainPAKENetQ Msg) cont (stS0 : (S₁ κ {1}).State) sF0,
-      PMF.map (fun x => x.1.1) (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
-        (M.runFrom (queryAdv (.inr q) >>= cont) stS0) sF0) =
-      (ProbOracleComp.runWith (fpakeNetStep sampleKey {1})
-        (((S₁ κ {1}).handle (.inr q)).run stS0) sF0).bind fun ((r, stS'), sF') =>
-        PMF.map (fun x => x.1.1) (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
-          (M.runFrom (cont r) stS') sF') := fun q cont stS0 sF0 => by
-    let sA0 : M.State := stS0
-    rw [show M.runFrom (queryAdv (.inr q) >>= cont) sA0 = _ from Machine.runFrom_bind M _ _ sA0,
-      Machine.runFrom_query M,
-      show (M.handle (.inr (.inr q))).run sA0 = _ from
-        liftAdversary_handle_inr (n := 2) (S₁ κ {1}) (.inr q) stS0]
-    refine (congrArg (PMF.map fun (x : (Bool × M.State) × PAKEState Key) => x.1.1)
-      (ProbOracleComp.runWith_bind _ _ _ sF0)).trans ?_
-    change PMF.map (fun (x : (Bool × M.State) × PAKEState Key) => x.1.1)
-      ((ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
-        (liftNet (((S₁ κ {1}).handle (.inr q)).run stS0)) sF0).bind _) = _
-    rw [runWith_fpake_inr sampleKey {1} _ sF0]
-    exact PMF.map_bind _ _ _
   rw [show pakeMatchTail prot sid κ (rem + 1) t st₁ = queryAdv (.inr .readMsg0) >>= fun
         | .inr (.msg0 (some m₀)) => ProbOracleComp.sample (prot.step1 κ t st₁ m₀) >>= fun y =>
             queryAdv (.inr (.deliverTo0 y.1)) >>= fun _ => pakeMatchTail prot sid κ rem (t + 1) y.2
@@ -198,65 +188,61 @@ private theorem pakeMatchTail_step [DecidableEq Key]
     simp only [pakeMatchTail, pakeMatchLoop, bind_assoc]
     exact congrArg (queryAdv _ >>= ·) (funext fun r₀ => by
       rcases r₀ with _ | ⟨(_ | m₀) | _ | _⟩ <;> simp only [pure_bind, bind_assoc])]
-  refine (hq .readMsg0 _ stS sF).trans (congrArg (PMF.bind _) (funext fun ⟨⟨r₀, stS'⟩, sF'⟩ => ?_))
+  refine (execMachine_fpake_queryAdv_bind sampleKey S₁ κ .readMsg0 _ stS sF).trans
+    (congrArg (PMF.bind _) (funext fun ⟨⟨r₀, stS'⟩, sF'⟩ => ?_))
+  let sA' : M.State := stS'
+  change PMF.map (fun (x : (Bool × M.State) × PAKEState Key) => x.1.1)
+    (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1}) (M.runFrom _ sA') sF') = _
   rcases r₀ with _ | ⟨(_ | m₀) | _ | _⟩
   case inr.msg0.some =>
-    refine (runWith_fpake_sample_bind sampleKey S₁ κ (prot.step1 κ t st₁ m₀) _ stS' sF').trans ?_
-    exact congrArg (PMF.bind _) (funext fun ⟨m₁, st₁'⟩ => (hq (.deliverTo0 m₁) _ stS' sF').trans
-      (congrArg (PMF.bind _) (funext fun ⟨⟨_, stS''⟩, sF''⟩ =>
-        (execMachine_fpake_runFrom_map sampleKey S₁ κ {1}
-          (pakeMatchTail prot sid κ rem (t + 1) st₁') stS'' sF'' Prod.fst).symm)))
-  all_goals
-    let sA' : M.State := stS'
-    change PMF.map (fun x => x.1.1) (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
-      (M.runFrom (pure false) sA') sF') = PMF.pure false
-    rw [Machine.runFrom_pure M, ProbOracleComp.runWith_pure, PMF.pure_map]
+    dsimp only
+    rw [Machine.runFrom_bind M, Machine.runFrom_sample M, map_eq_bind_pure_comp,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample_bind, PMF.map_bind, PMF.bind_bind]
+    simp only [Function.comp_def, ProbOracleComp.runWith_pure, PMF.pure_bind]
+    exact congrArg (PMF.bind _) (funext fun ⟨m₁, st₁'⟩ =>
+      (execMachine_fpake_queryAdv_bind sampleKey S₁ κ (.deliverTo0 m₁) _ stS' sF').trans
+        (congrArg (PMF.bind _) (funext fun ⟨⟨_, stS''⟩, sF''⟩ =>
+          (execMachine_fpake_runFrom_map sampleKey S₁ κ {1}
+            (pakeMatchTail prot sid κ rem (t + 1) st₁') stS'' sF'' Prod.fst).symm)))
+  all_goals simp only [Machine.runFrom_pure M, ProbOracleComp.runWith_pure, PMF.pure_map]
 
 private theorem pakeMatchTail_zero_le [DecidableEq Key]
     (prot : PlainPAKEProtocol State0 State1 Msg Key) (sampleKey : ℕ → ProbComp Key)
     (sid : PAKESessionId) (pw : List Bool) (S₁ : PlainPAKESim Msg Key) (κ : ℕ)
-    {εKey : ℝ≥0} (hKey : ∀ k, (sampleKey κ).eval k ≤ εKey)
-    (t : ℕ) (st₁ : State1) (stS : (S₁ κ {1}).State) (s0 : PAKEStatus) (c0 : Bool) :
+    {εKey : ℝ≥0} (hKey : ∀ k, (sampleKey κ).eval k ≤ εKey) (t : ℕ) (st₁ : State1)
+    (stS : (liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})).State)
+    (s0 : PAKEStatus) (c0 : Bool) :
     ((hydrate0 sampleKey κ sid pw (s0, c0)).bind fun sF =>
       (Machine.closeEval ((execMachine (fpake sampleKey).toProtocol S₁ κ {1}).runFrom
         (pakeMatchTail prot sid κ 0 t st₁) (stS, sF))).map Prod.fst) true ≤ εKey := by
   let M := liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) (S₁ κ {1})
-  have hpoll : ∀ sF : PAKEState Key,
+  have hpoll : ∀ k?,
       (Machine.closeEval ((execMachine (fpake sampleKey).toProtocol S₁ κ {1}).runFrom
-        (pakeMatchTail prot sid κ 0 t st₁) (stS, sF))).map Prod.fst =
+        (pakeMatchTail prot sid κ 0 t st₁) (stS, mkState0 κ sid pw s0 k?))).map Prod.fst =
       (prot.finish1 κ st₁).eval.bind fun k₁? =>
-        PMF.pure (match k₁?, (fpakeOnInput 0 (.poll sid) sF).1 with
-          | some k₁, some (.key k₀) => decide (k₀ = k₁) | _, _ => false) := fun sF => by
-    refine (execMachine_fpake_runFrom_map sampleKey S₁ κ {1}
-      (pakeMatchTail prot sid κ 0 t st₁) stS sF Prod.fst).trans ?_
-    let sA : M.State := stS
-    change PMF.map (fun x => x.1.1) (ProbOracleComp.runWith (fpakeRouterStep sampleKey {1})
-      (M.runFrom (queryParty 0 (.poll sid) >>= fun out₀ =>
-        ProbOracleComp.sample (prot.finish1 κ st₁) >>= fun k₁? =>
-          pure (match k₁?, out₀ with
-            | some k₁, some (.key k₀) => decide (k₀ = k₁) | _, _ => false)) sA) sF) = _
-    rw [Machine.runFrom_bind M, Machine.runFrom_query M,
-      show (M.handle (.inl (0, .poll sid))).run sA =
-          (fun a => (a, sA)) <$> ProbOracleComp.query (Sum.inl (0, PAKEInput.poll sid)) from
+        PMF.pure (match k₁?, k? with | some k₁, some k₀ => decide (k₀ = k₁) | _, _ => false) :=
+    fun k? => by
+      refine (execMachine_fpake_runFrom_map sampleKey S₁ κ {1} _ stS _ Prod.fst).trans ?_
+      simp only [pakeMatchTail, pakeMatchLoop, pure_bind, Machine.runFrom_bind,
+        Machine.runFrom_query, Machine.runFrom_sample, Machine.runFrom_pure]
+      rw [show (M.handle (.inl (0, .poll sid))).run stS =
+          (fun a => (a, stS)) <$> ProbOracleComp.query (Sum.inl (0, PAKEInput.poll sid)) from
         liftAdversary_handle_inl (S₁ κ {1}) (0, PAKEInput.poll sid) stS]
-    simp only [Machine.runFrom_bind, Machine.runFrom_sample, Machine.runFrom_pure,
-      map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
-    have hq0 : fpakeRouterStep sampleKey {1} (.inl (0, .poll sid)) sF =
-        PMF.pure ((fpakeOnInput 0 (.poll sid) sF).1, sF) := by
-      simp only [fpakeRouterStep, fpakeOnInput, PAKEState.isCorrupt]
-      cases sF.corrupt0 <;> cases sF.getRecord 0 sid <;> rfl
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hq0, PMF.pure_bind,
-      ProbOracleComp.runWith_sample_bind]
-    simp only [ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-  simp_rw [hpoll, hydrate0, PMF.bind_map]
+      simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
+      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        show fpakeRouterStep sampleKey {1} (.inl (0, .poll sid)) (mkState0 κ sid pw s0 k?) =
+            PMF.pure (k?.map .key, mkState0 κ sid pw s0 k?) by
+          simp [fpakeRouterStep, fpakeOnInput, mkState0, PAKEState.isCorrupt, PAKEState.getRecord],
+        PMF.pure_bind, ProbOracleComp.runWith_sample_bind]
+      simp only [ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
+      exact congrArg (PMF.bind _) (funext fun k₁? => by cases k₁? <;> cases k? <;> rfl)
+  simp_rw [hydrate0, PMF.bind_map, Function.comp_def, hpoll]
   cases c0
-  · simp [hydrateKey0, fpakeOnInput, mkState0, PAKEState.isCorrupt, PAKEState.getRecord,
-      PMF.bind_const]
+  · simp [hydrateKey0, PMF.bind_const]
   · simp only [hydrateKey0, ↓reduceIte, PMF.bind_map, Function.comp_def]
     pmf_hoist (prot.finish1 κ st₁).eval
-    refine PMF.bind_apply_le_on_support _ fun k₁? _ => ?_
-    cases k₁? <;> [simp; simpa [fpakeOnInput, mkState0, PAKEState.isCorrupt, PAKEState.getRecord,
-      PMF.bind_apply, eq_comm] using hKey _]
+    exact PMF.bind_apply_le_on_support _ fun k₁? _ => by
+      cases k₁? <;> [simp; simpa [PMF.bind_apply, eq_comm] using hKey _]
 
 private theorem supp_fpakeNetStep_mkState0 (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (sid : PAKESessionId) (pw : List Bool) (s0 : PAKEStatus) (k? : Option Key)
@@ -286,20 +272,12 @@ private theorem supp_fpakeNetStep_mkState0 (sampleKey : ℕ → ProbComp Key) (�
       · rcases h with ⟨rfl, rfl⟩
         simp only [fpakeOnBackdoor, mkState0, PAKEState.getRecord, List.lookup,
           beq_self_eq_true] at hw
-        cases k?
-        · simp only [Option.isNone_none, Bool.and_true] at hw
-          split_ifs at hw with hs hg
-          · supp_cases hw
-            exact ⟨.compromised, none, by
-              simp [mkState0, PAKEState.setRecord, Cslib.ForMathlib.List.upsertAssoc]⟩
-          · supp_cases hw
-            exact ⟨.interrupted, none, by
-              simp [mkState0, PAKEState.setRecord, Cslib.ForMathlib.List.upsertAssoc]⟩
-          · supp_cases hw
-            exact ⟨s0, none, rfl⟩
-        · simp only [Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at hw
-          supp_cases hw
-          exact ⟨s0, some _, rfl⟩
+        split_ifs at hw <;> supp_cases hw
+        · exact ⟨.compromised, k?, by
+            simp [mkState0, PAKEState.setRecord, Cslib.ForMathlib.List.upsertAssoc]⟩
+        · exact ⟨.interrupted, k?, by
+            simp [mkState0, PAKEState.setRecord, Cslib.ForMathlib.List.upsertAssoc]⟩
+        · exact ⟨s0, k?, rfl⟩
       · simp only [fpakeOnBackdoor, mkState0, PAKEState.getRecord, List.lookup,
           beq_false_of_ne (ne0 h)] at hw
         supp_cases hw
@@ -309,17 +287,15 @@ private theorem supp_fpakeNetStep_mkState0 (sampleKey : ℕ → ProbComp Key) (�
       · rcases h with ⟨rfl, rfl⟩
         simp only [fpakeOnBackdoor, mkState0, PAKEState.getRecord, List.lookup,
           beq_self_eq_true] at hw
-        cases k?
-        · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hw
-          cases s0 <;> cases chosen? <;>
+        split_ifs at hw
+        · supp_cases hw
+          exact ⟨s0, k?, rfl⟩
+        · cases s0 <;> cases chosen? <;>
             (simp only [PAKEState.freshPartnerKey, PAKEState.isCorrupt, partner_zero, Fin.isValue,
                 Fin.reduceEq, ↓reduceIte, PAKEState.setRecord,
                 Cslib.ForMathlib.List.upsertAssoc] at hw
              supp_cases hw
              exact ⟨_, some _, rfl⟩)
-        · simp only [Option.isSome_some, ↓reduceIte] at hw
-          supp_cases hw
-          exact ⟨s0, some _, rfl⟩
       · simp only [fpakeOnBackdoor, mkState0, PAKEState.getRecord, List.lookup,
           beq_false_of_ne (ne0 h)] at hw
         supp_cases hw
@@ -334,8 +310,11 @@ private theorem supp_runWith_fpakeNetStep_mkState0 {α : Type} (sampleKey : ℕ 
         (mkState0 κ sid pw s0 k?)).support →
       ∃ s' k'?, x.2 = mkState0 κ sid pw s' k'? := by
   induction prog using ProbOracleComp.induction with
-  | pure _ => intro s0 k? _ hx; simp only [ProbOracleComp.runWith_pure] at hx; supp_cases hx
-              exact ⟨s0, k?, rfl⟩
+  | pure _ =>
+    intro s0 k? _ hx
+    simp only [ProbOracleComp.runWith_pure] at hx
+    supp_cases hx
+    exact ⟨s0, k?, rfl⟩
   | sample_bind _ _ ih =>
     intro s0 k? _ hx
     simp only [ProbOracleComp.runWith_sample_bind] at hx
@@ -348,20 +327,19 @@ private theorem supp_runWith_fpakeNetStep_mkState0 {α : Type} (sampleKey : ℕ 
     rcases supp_fpakeNetStep_mkState0 sampleKey κ sid pw s0 k? q hs1 with ⟨s1', k1'?, rfl⟩
     exact ih r s1' k1'? hr
 
-private theorem bind_hydrateKey0_mkState0_congr {α : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+private theorem bind_hydrate0_mkState0_congr {α : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (sid : PAKESessionId) (pw : List Bool)
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 PAKEInput (PAKEBackQ Key))
       (RoutedNetR (PAKEOutput Key) PAKEBackR)) α)
     (s0 : PAKEStatus) (c0 : Bool) (f : α → PAKEState Key → PMF Bool) :
-    ((hydrateKey0 sampleKey κ c0).bind fun k? =>
-      (ProbOracleComp.runWith (fpakeNetStep sampleKey {1}) prog
-        (mkState0 κ sid pw s0 k?)).bind fun x => f x.1 x.2) =
-    ((hydrateKey0 sampleKey κ c0).bind fun k? =>
-      (ProbOracleComp.runWith (fpakeNetStep sampleKey {1}) prog
-        (mkState0 κ sid pw s0 k?)).bind fun x =>
+    ((hydrate0 sampleKey κ sid pw (s0, c0)).bind fun sF =>
+      (ProbOracleComp.runWith (fpakeNetStep sampleKey {1}) prog sF).bind fun x => f x.1 x.2) =
+    ((hydrate0 sampleKey κ sid pw (s0, c0)).bind fun sF =>
+      (ProbOracleComp.runWith (fpakeNetStep sampleKey {1}) prog sF).bind fun x =>
         match x.2.getRecord 0 sid with
         | some rec => f x.1 (mkState0 κ sid pw rec.status rec.key)
         | none => PMF.pure false) := by
+  simp only [hydrate0, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun k? _ =>
     PMF.bind_congr_on_support _ _ _ fun ⟨a, sF'⟩ hx => ?_
   rcases supp_runWith_fpakeNetStep_mkState0 sampleKey κ sid pw prog s0 k? hx with ⟨s', k'?, rfl⟩
@@ -380,10 +358,8 @@ private theorem pakeMatchTail_fpake_le_noGuess [DecidableEq Key]
     simpa [matchNoGuessTail] using
       pakeMatchTail_zero_le prot sampleKey sid pw S₁ κ hKey t st₁ stS s0 c0
   | rem + 1, t, st₁, stS, s0, c0, hs0 => by
-    simp_rw [pakeMatchTail_step prot sampleKey sid S₁ κ rem t st₁ stS, hydrate0, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    let gTail st₁' (x : RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg) × (S₁ κ {1}).State)
-        (sF'' : PAKEState Key) :=
+    simp_rw [pakeMatchTail_step prot sampleKey sid S₁ κ rem t st₁ stS]
+    let gTail st₁' (x : RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg) × (S₁ κ {1}).State) sF'' :=
       (Machine.closeEval ((execMachine (fpake sampleKey).toProtocol S₁ κ {1}).runFrom
         (pakeMatchTail prot sid κ rem (t + 1) st₁') (x.2, sF''))).map Prod.fst
     let fR (x : RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg) × (S₁ κ {1}).State) sF' :=
@@ -393,37 +369,30 @@ private theorem pakeMatchTail_fpake_le_noGuess [DecidableEq Key]
             (((S₁ κ {1}).handle (.inr (.deliverTo0 m₁))).run x.2) sF').bind
             fun (y, sF'') => gTail st₁' y sF''
       | _ => PMF.pure false
-    refine (le_of_eq (congrArg (· true) (bind_hydrateKey0_mkState0_congr sampleKey κ sid pw
+    refine (le_of_eq (congrArg (· true) (bind_hydrate0_mkState0_congr sampleKey κ sid pw
       (((S₁ κ {1}).handle (.inr .readMsg0)).run stS) s0 c0 fR))).trans ?_
-    refine (show _ = ((hydrate0 sampleKey κ sid pw (s0, c0)).bind _) true by
-        simp only [hydrate0, PMF.bind_map, Function.comp_def]
-        rfl).trans_le
-      (fpake_vs_noGuess1_prog sampleKey κ sid pw _ (s0, c0) hs0
-        (fun x (s', _) k? => fR x (mkState0 κ sid pw s' k?))
-        (matchNoGuessStep sid pw prot S₁ κ t st₁ (matchNoGuessTail sid pw prot S₁ κ rem))
-        (fun ⟨r₀, stS'⟩ s' c' hs' => by
-          rcases r₀ with _ | ⟨(_ | m₀) | _ | _⟩
-          case inr.msg0.some =>
-            rw [show ((hydrateKey0 sampleKey κ c').bind fun k? => fR (.inr (.msg0 (some m₀)), stS')
-                (mkState0 κ sid pw s' k?)) = _ from
-                PMF.bind_comm (hydrateKey0 sampleKey κ c') (prot.step1 κ t st₁ m₀).eval _]
-            refine PMF.bind_apply_le_add_const_on_support _ true fun ⟨m₁, st₁'⟩ _ => ?_
-            rw [congrArg (· true) (bind_hydrateKey0_mkState0_congr sampleKey κ sid pw
-              (((S₁ κ {1}).handle (.inr (.deliverTo0 m₁))).run stS') s' c' (gTail st₁'))]
-            refine (show _ = ((hydrate0 sampleKey κ sid pw (s', c')).bind _) true by
-                simp only [hydrate0, PMF.bind_map, Function.comp_def]
-                rfl).trans_le
-              (fpake_vs_noGuess1_prog sampleKey κ sid pw _ (s', c') hs'
-                (fun x (s'', _) k? => gTail st₁' x (mkState0 κ sid pw s'' k?))
-                (fun x x'' => matchNoGuessTail sid pw prot S₁ κ rem (t + 1) st₁' x.2 x'')
-                (fun ⟨_, stS''⟩ s'' c'' hs'' => by
-                  simpa [hydrate0, PMF.bind_map, Function.comp_def, gTail] using
-                    pakeMatchTail_fpake_le_noGuess prot sampleKey sid pw S₁ κ hKey rem (t + 1)
-                      st₁' stS'' s'' c'' hs'')
-                (fun ⟨_, stS''⟩ s'' c'' =>
-                  matchNoGuessTail_hit sid pw prot S₁ κ rem (t + 1) st₁' stS'' s'' c''))
-          all_goals simp [fR, PMF.bind_const])
-        (matchNoGuessStep_hit sid pw prot S₁ κ t st₁ _ (matchNoGuessTail_hit sid pw prot S₁ κ rem)))
+    refine fpake_vs_noGuess1_prog sampleKey κ sid pw _ (s0, c0) hs0
+      (fun x (s', _) k? => fR x (mkState0 κ sid pw s' k?))
+      (matchNoGuessStep sid pw prot S₁ κ t st₁ (matchNoGuessTail sid pw prot S₁ κ rem))
+      (fun ⟨r₀, stS'⟩ s' c' hs' => by
+        rcases r₀ with _ | ⟨(_ | m₀) | _ | _⟩
+        case inr.msg0.some =>
+          rw [PMF.bind_comm (hydrateKey0 sampleKey κ c') (prot.step1 κ t st₁ m₀).eval]
+          refine PMF.bind_apply_le_add_const_on_support _ true fun ⟨m₁, st₁'⟩ _ => ?_
+          simpa only [hydrate0, PMF.bind_map, Function.comp_def] using
+            (le_of_eq (congrArg (· true) (bind_hydrate0_mkState0_congr sampleKey κ sid pw
+              (((S₁ κ {1}).handle (.inr (.deliverTo0 m₁))).run stS') s' c' (gTail st₁')))).trans
+            (fpake_vs_noGuess1_prog sampleKey κ sid pw _ (s', c') hs'
+              (fun x (s'', _) k? => gTail st₁' x (mkState0 κ sid pw s'' k?))
+              (fun x x'' => matchNoGuessTail sid pw prot S₁ κ rem (t + 1) st₁' x.2 x'')
+              (fun ⟨_, stS''⟩ s'' c'' hs'' => by
+                simpa [hydrate0, PMF.bind_map, Function.comp_def, gTail] using
+                  pakeMatchTail_fpake_le_noGuess prot sampleKey sid pw S₁ κ hKey rem (t + 1)
+                    st₁' stS'' s'' c'' hs'')
+              (fun ⟨_, stS''⟩ s'' c'' =>
+                matchNoGuessTail_hit sid pw prot S₁ κ rem (t + 1) st₁' stS'' s'' c''))
+        all_goals simp [fR, PMF.bind_const])
+      (matchNoGuessStep_hit sid pw prot S₁ κ t st₁ _ (matchNoGuessTail_hit sid pw prot S₁ κ rem))
 
 private theorem runFrom_pure_decide_eq (prot : PlainPAKEProtocol State0 State1 Msg Key)
     (κ : ℕ) (pw : List Bool) (a : Option (List Bool))
@@ -437,39 +406,6 @@ private theorem runFrom_pure_decide_eq (prot : PlainPAKEProtocol State0 State1 M
     pure (a, st0) from hrf]
   change (ProbComp.eval (pure (a, st0))).bind _ = _
   rw [ProbComp.eval_pure, PMF.pure_bind]
-
-private theorem matchNoGuessTail_done_eq (prot : PlainPAKEProtocol State0 State1 Msg Key)
-    (sid : PAKESessionId) (pw : List Bool) (S₁ : PlainPAKESim Msg Key) (κ : ℕ) (m₁ : Msg)
-    (st₁' : State1) (stS' : (S₁ κ {1}).State) (comp' : Bool) (s₁ : PAKEP0State State0 Msg Key) :
-    (runUntilTestPwd sid (((S₁ κ {1}).handle (.inr (.deliverTo0 m₁))).run stS') comp').eval.bind
-      (fun | .inl g => PMF.pure (decide (g = pw)) | .inr _ => PMF.pure false) =
-    ((fun k => PAKEP1State.done sid (some m₁) k) <$> prot.finish1 κ st₁').eval.bind fun p₁ =>
-      (Machine.closeProgram ((corruptRouter {0} (prot.toProtocol κ {0})).runFrom
-        (do
-          let r ← queryAdv (.inr .readMsg1)
-          match r with
-          | .inr (.msg1 (some m₁')) =>
-            let res ← ProbOracleComp.sample (runUntilTestPwd sid
-                (((S₁ κ {1}).handle (.inr (.deliverTo0 m₁'))).run stS') comp')
-            match res with
-            | .inl g => pure (some g)
-            | .inr ((_, stS''), comp'') => pakeExtractLoop sid S₁ κ 0 stS'' comp''
-          | _ => pure none)
-        ((s₁, p₁) : (corruptRouter {0} (prot.toProtocol κ {0})).State))).eval.bind
-        (fun a => PMF.pure (decide (a.1 = some pw))) := by
-  have hr1 : ∀ k?, ((corruptRouter {0} (prot.toProtocol κ {0})).handle (.inr (.inr .readMsg1))).run
-      ((s₁, .done sid (some m₁) k?) : (corruptRouter {0} (prot.toProtocol κ {0})).State) =
-      pure (.inr (.msg1 (some m₁)), (s₁, .done sid (some m₁) k?)) := fun _ => rfl
-  refine (PMF.bind_const (prot.finish1 κ st₁').eval _).symm.trans ?_
-  rw [ProbComp.eval_map, PMF.bind_map]
-  refine congrArg (PMF.bind (prot.finish1 κ st₁').eval) (funext fun k? => ?_)
-  dsimp only [Function.comp_def]
-  uc_norm [hr1 k?, ProbComp.eval_pure, PMF.pure_bind, pakeExtractLoop]
-  refine congrArg (PMF.bind _) (funext fun
-    | .inl g => by simpa using (runFrom_pure_decide_eq prot κ pw (some g)
-        (s₁, PAKEP1State.done sid (some m₁) k?)).symm
-    | .inr _ => by simpa using (runFrom_pure_decide_eq prot κ pw none
-        (s₁, PAKEP1State.done sid (some m₁) k?)).symm)
 
 private theorem matchNoGuessTail_eq_extractLoop
     (prot : PlainPAKEProtocol State0 State1 Msg Key)
@@ -487,7 +423,8 @@ private theorem matchNoGuessTail_eq_extractLoop
     simp only [matchNoGuessTail, pakeExtractLoop, Nat.lt_irrefl, ↓reduceIte, pure_bind,
       show (none : Option (List Bool)) ≠ some pw by simp, decide_false, Machine.closeProgram,
       ProbComp.eval_map]
-    symm; drop_uniform with p₁
+    symm
+    drop_uniform with p₁
     rw [Machine.runFrom_pure (corruptRouter {0} (prot.toProtocol κ {0})) false
       ((s₁, PAKEP1State.done sid out p₁) : (corruptRouter {0} (prot.toProtocol κ {0})).State)]
     simp only [OracleComp.interpret_pure, ProbComp.eval_pure, PMF.pure_map]
@@ -516,30 +453,32 @@ private theorem matchNoGuessTail_eq_extractLoop
             matchNoGuessTail_hit sid pw prot S₁ κ rem (t + 1) st₁' stS'' s'' c'')
           (fun ⟨_, stS''⟩ c'' =>
             matchNoGuessTail_int sid pw prot S₁ κ rem (t + 1) st₁' stS'' c'')).trans ?_
-        by_cases hpos : 0 < rem
-        · have hr1 : ((corruptRouter {0} (prot.toProtocol κ {0})).handle
-              (.inr (.inr .readMsg1))).run ((s₁, .waiting sid (t + 1) (some m₁) st₁') :
-                (corruptRouter {0} (prot.toProtocol κ {0})).State) =
-              pure (.inr (.msg1 (some m₁)), (s₁, .waiting sid (t + 1) (some m₁) st₁')) := rfl
-          uc_norm [hpos, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, hr1]
-          refine congrArg (PMF.bind _) (funext fun
-            | .inl g => by simpa using (runFrom_pure_decide_eq prot κ pw (some g)
-                (s₁, PAKEP1State.waiting sid (t + 1) (some m₁) st₁')).symm
-            | .inr ((_, stS''), comp'') => by
-              have ih := matchNoGuessTail_eq_extractLoop prot sid pw S₁ κ rem (t + 1)
-                st₁' stS'' comp'' (some m₁) s₁ (by omega)
-              uc_norm [hpos, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind] at ih; exact ih)
-        · have hrem0 : rem = 0 := by omega
-          subst hrem0
-          have hd := matchNoGuessTail_done_eq prot sid pw S₁ κ m₁ st₁' stS' comp' s₁
-          uc_norm [matchNoGuessTail, Nat.lt_irrefl, ↓reduceIte, pakeExtractLoop] at hd
-          uc_norm [matchNoGuessTail, Nat.lt_irrefl, ↓reduceIte, pakeExtractLoop]
-          refine (congrArg (PMF.bind _) (funext fun x => by cases x <;> rfl)).trans
-            (hd.trans (congrArg (PMF.bind _) (funext fun _ =>
-              congrArg (PMF.bind _) (funext fun a => ?_))))
-          refine congrArg (fun p => (Machine.closeProgram
-            ((corruptRouter {0} (prot.toProtocol κ {0})).runFrom p a.2)).eval.bind _) ?_
-          rcases a.1 with _ | ⟨_ | (_ | _) | _⟩ <;> rfl)
+        let pDist : ProbComp (PAKEP1State State1 Msg Key) :=
+          if 0 < rem then pure (.waiting sid (t + 1) (some m₁) st₁')
+          else (fun k => .done sid (some m₁) k) <$> prot.finish1 κ st₁'
+        have hr1 : ∀ p₁ ∈ pDist.eval.support,
+            ((corruptRouter {0} (prot.toProtocol κ {0})).handle (.inr (.inr .readMsg1))).run
+              ((s₁, p₁) : (corruptRouter {0} (prot.toProtocol κ {0})).State) =
+            pure (.inr (.msg1 (some m₁)), (s₁, p₁)) := fun p₁ hp₁ => by
+          dsimp only [pDist] at hp₁
+          split_ifs at hp₁ <;> supp_cases hp₁ <;> rfl
+        symm
+        refine (PMF.bind_congr_on_support pDist.eval _ _ fun p₁ hp₁ => by
+          uc_norm [hr1 p₁ hp₁, ProbComp.eval_pure, PMF.pure_bind]
+          rfl).trans ?_
+        pmf_swap with res
+        cases res with
+        | inl g =>
+          refine (congrArg (PMF.bind pDist.eval) (funext fun p₁ => ?_)).trans
+            (PMF.bind_const pDist.eval _)
+          simpa using runFrom_pure_decide_eq prot κ pw (some g) (s₁, p₁)
+        | inr w =>
+          rcases w with ⟨⟨_, stS''⟩, comp''⟩
+          have ih := matchNoGuessTail_eq_extractLoop prot sid pw S₁ κ rem (t + 1)
+            st₁' stS'' comp'' (some m₁) s₁ (by omega)
+          uc_norm [pDist] at ih
+          uc_norm [pDist]
+          exact ih.symm)
 
 private theorem eval_exec_fpake_pakeMatchEnv [DecidableEq Key]
     (prot : PlainPAKEProtocol State0 State1 Msg Key)

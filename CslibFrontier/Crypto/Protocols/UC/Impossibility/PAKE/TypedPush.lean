@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Order
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -31,14 +32,22 @@ unbounded-local-computation, fixed two-party, static-corruption, call-bounded pu
 * **Embedded wrappers only:** every statement quantifies strictly over embedded pull-model wrappers
   (`ucProtoComp`, `ucAdvComp`, `ucEnvComp`), not arbitrary native `PushComponent` or `EnvComponent`
   participants, and claims no equivalence with polynomial-time ITM UC [Canetti2020].
-* **External-query fuel schedules:** `ucPullBridgeFuel bZ tA := 2 * bZ * (tA + 1) + 1` depends only
-  on external query bounds (`ProbOracleComp.IsQueryBounded` / `Machine.IsExtQueryBounded`).
-  Private random draws inside `pakeMatchEnv`, `pakeExtractEnv`, and `pakeGuessEnv` (including
-  `S1`'s embedded `runUntilTestPwd` activations) do not consume scheduler steps.
-  On `S0`, only `(S0 k {0}).IsExtQueryBounded tS0` is assumed; `S1` retains `IsBounded tS1` in the
-  `IndistinguishableWithin` corollaries solely because `pakeExtractEnv` embeds `S1` and the
-  `ucWithinCalls` predicate counts total calls including `S1`'s private draws.
-* **No hidden truncation assumptions:** separate `fuelR1, fuelI1, fuelR0, fuelI0` thresholds are
+* **External-query fuel schedules and one-sided ideal monotonicity:**
+  `ucPullBridgeFuel bZ tA := 2 * bZ * (tA + 1) + 1` depends only on external query bounds
+  (`ProbOracleComp.IsQueryBounded` / `Machine.IsExtQueryBounded`); private random draws inside
+  `pakeMatchEnv`, `pakeExtractEnv`, and `pakeGuessEnv` (including `S1`'s embedded
+  `runUntilTestPwd` activations) do not consume scheduler steps. Because `ucTypedPushGame` maps
+  scheduler fuel exhaustion (`none`) to `false`, `eval_run_ucTypedPushSystem_some_le` bounds every
+  ideal-world `ucTypedPushGame` acceptance probability from above by its pull-model `ucGame`
+  counterpart for arbitrary simulators and arbitrary fuel schedules. Consequently:
+  - `eval_exec_fpake_typedPush_guess_le` requires no query-bound or fuel hypotheses;
+  - `acceptProb_le_two_pwd_add_key_add_typedPush_advantage` requires only real-world fuel
+    thresholds `fuelR1`, `fuelR0` (against `dummyAdversary`, which has `IsExtQueryBounded 1`),
+    holding for arbitrary `S1`, `S0`, `fuelI1`, and `fuelI0`;
+  - in the `IndistinguishableWithin` corollaries, `S0`, `fuelI1`, and `fuelI0` remain completely
+    unconstrained, while `S1` retains `IsBounded tS1` solely because `pakeExtractEnv` embeds `S1`
+    and `ucWithinCalls` counts total calls including `S1`'s private draws.
+* **No hidden truncation assumptions:** real-world fuel thresholds `fuelR1` and `fuelR0` are
   explicit hypotheses; fuel deficits below `ucPullBridgeFuel` reflect scheduler timeout, not a
   protocol attack.
 
@@ -52,10 +61,12 @@ unbounded-local-computation, fixed two-party, static-corruption, call-bounded pu
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_exec_fpake_typedPush_guess_le`: lifts
-  `fpake_single_guess_secrecy_corrupt0` into `ucTypedPushGame` with external-query fuel.
+  `fpake_single_guess_secrecy_corrupt0` into `ucTypedPushGame` for arbitrary `fuel`, `prog`, and
+  `S0` via `eval_run_ucTypedPushSystem_some_le`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.acceptProb_le_two_pwd_add_key_add_typedPush_advantage`:
-  concrete `ucTypedPushGame` trade-off `acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0` with
-  separate real/ideal `ucPullBridgeFuel` schedules.
+  concrete `ucTypedPushGame` trade-off `acceptProb <= 2 * epsPwd + epsKey + adv1 + adv0` using
+  real-world `ucPullBridgeFuel` thresholds `fuelR1`, `fuelR0` and arbitrary `S1`, `S0`, `fuelI1`,
+  `fuelI0`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.acceptProb_le_of_typedPush_indistinguishableWithin`:
   concrete `Game.IndistinguishableWithin` lower bound in `ucTypedPushGame`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.not_typedPush_indistinguishableWithin_fpake`,
@@ -105,9 +116,18 @@ end Tests
 section TypedPushBounds
 variable {State0 State1 Msg Key : Type}
 
-/-- Lift `fpake_single_guess_secrecy_corrupt0` into `ucTypedPushGame` under external-query bounds
-`bProg` (for `prog k aux`) and `tS` (for `S0 k {0}`) and sufficient fuel
-`ucPullBridgeFuel (bProg + 1) tS <= fuel k aux`. -/
+private theorem succProbability_ucTypedPushGame_le {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (π : UC.Protocol n In Out NetQ NetR) (A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (fuel : ℕ → List Bool → ℕ) (test : UCTest n In Out AdvQ AdvR) (κ : ℕ) :
+    Game.succProbability (ucTypedPushGame π A fuel test κ) ≤
+      Game.succProbability (ucGame π A test κ) := by
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
+  exact (eval_typedPushGame_true _ _ _).trans_le
+    (eval_run_ucTypedPushSystem_some_le π A test.corrupted test.env κ test.aux
+      (fuel κ test.aux) true)
+
+/-- Lift `fpake_single_guess_secrecy_corrupt0` into `ucTypedPushGame` unconditionally for arbitrary
+`fuel`, `prog` (making no party-port queries), and `S0`, since fuel exhaustion maps to `false`. -/
 public theorem eval_exec_fpake_typedPush_guess_le {AdvQ AdvR : Type}
     (sampleKey : ℕ → ProbComp Key) (samplePwd : ℕ → ProbComp (List Bool))
     (sid : PAKESessionId)
@@ -115,36 +135,26 @@ public theorem eval_exec_fpake_typedPush_guess_le {AdvQ AdvR : Type}
       (RoutedNetR (PAKEOutput Key) PAKEBackR))
     (prog : ℕ → List Bool →
       ProbOracleComp (execSpec 2 PAKEInput (PAKEOutput Key) AdvQ AdvR) (Option (List Bool)))
-    (fuel : ℕ → List Bool → ℕ) (κ : ℕ) (aux : List Bool) {bProg tS : ℕ}
-    (hProg : ProbOracleComp.IsQueryBounded (prog κ aux) bProg)
-    (hS : (S₀ κ {0}).IsExtQueryBounded tS)
-    (hfuel : ucPullBridgeFuel (bProg + 1) tS ≤ fuel κ aux)
+    (fuel : ℕ → List Bool → ℕ) (κ : ℕ) (aux : List Bool)
     (hno : ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True)) (prog κ aux))
     {εPwd : ℝ≥0} (hPwd : ∀ pw, (samplePwd κ).eval pw ≤ εPwd) :
     Game.succProbability (ucTypedPushGame (fpake sampleKey).toProtocol S₀ fuel
-      (pakeGuessTest samplePwd sid prog aux) κ) ≤ 2 * εPwd := by
-  have hZ : ProbOracleComp.IsQueryBounded (pakeGuessEnv samplePwd sid prog κ aux) (bProg + 1) := by
-    rw [pakeGuessEnv, show bProg + 1 = 0 + (1 + (bProg + 0)) by omega]
-    exact (isExtQueryBounded_sample _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ => hProg.bind fun _ => .pure _ _
-  rw [ucTypedPushGame_eq_ucGame (fpake sampleKey).toProtocol S₀ fuel
-    (test := pakeGuessTest samplePwd sid prog aux) hZ hS hfuel]
-  exact fpake_single_guess_secrecy_corrupt0 sampleKey samplePwd sid S₀ prog κ aux hno hPwd
+      (pakeGuessTest samplePwd sid prog aux) κ) ≤ 2 * εPwd :=
+  (succProbability_ucTypedPushGame_le (fpake sampleKey).toProtocol S₀ fuel
+    (pakeGuessTest samplePwd sid prog aux) κ).trans
+    (fpake_single_guess_secrecy_corrupt0 sampleKey samplePwd sid S₀ prog κ aux hno hPwd)
 
-/-- **Concrete `ucTypedPushGame` plain-model UC PAKE trade-off:** with separate sufficient
-`ucPullBridgeFuel` schedules for real/ideal `C = {1}` and `C = {0}`, honest agreement is bounded by
-`2 * epsPwd + epsKey + adv1 + adv0`. -/
+/-- **Concrete `ucTypedPushGame` plain-model UC PAKE trade-off:** with sufficient real-world
+`ucPullBridgeFuel` schedules `fuelR1` and `fuelR0` against `dummyAdversary`, honest agreement is
+bounded by `2 * epsPwd + epsKey + adv1 + adv0` for arbitrary `S1`, `S0`, `fuelI1`, and `fuelI0`. -/
 public theorem acceptProb_le_two_pwd_add_key_add_typedPush_advantage [DecidableEq Key]
     (prot : PlainPAKEProtocol State0 State1 Msg Key)
     (samplePwd : ℕ → ProbComp (List Bool)) (sampleKey : ℕ → ProbComp Key)
     (sid : PAKESessionId) (S₁ S₀ : PlainPAKESim Msg Key)
     (fuelR₁ fuelI₁ fuelR₀ fuelI₀ : ℕ → List Bool → ℕ)
-    (κ : ℕ) (aux : List Bool) {tS₁ tS₀ : ℕ}
-    (hS₁ : (S₁ κ {1}).IsExtQueryBounded tS₁) (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (κ : ℕ) (aux : List Bool)
     (hfuelR₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) 1 ≤ fuelR₁ κ aux)
-    (hfuelI₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) tS₁ ≤ fuelI₁ κ aux)
     (hfuelR₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) 1 ≤ fuelR₀ κ aux)
-    (hfuelI₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) tS₀ ≤ fuelI₀ κ aux)
     {εPwd εKey : ℝ≥0}
     (hPwd : ∀ pw, (samplePwd κ).eval pw ≤ εPwd)
     (hKey : ∀ k, (sampleKey κ).eval k ≤ εKey) :
@@ -160,34 +170,69 @@ public theorem acceptProb_le_two_pwd_add_key_add_typedPush_advantage [DecidableE
           (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ)
         (ucTypedPushGame (fpake sampleKey).toProtocol S₀ fuelI₀
           (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ) := by
-  have hm := isExtQueryBounded_pakeMatchEnv prot samplePwd sid κ aux
-  have he := isExtQueryBounded_pakeExtractEnv prot.rounds samplePwd sid S₁ κ aux
-  have hd1 : (dummyAdversary 2 (RoutedNetQ 2 PAKEInput (PlainPAKENetQ Msg))
-      (RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg)) κ {1}).IsExtQueryBounded 1 :=
-    Machine.isExtQueryBounded_id _
-  have hd0 : (dummyAdversary 2 (RoutedNetQ 2 PAKEInput (PlainPAKENetQ Msg))
-      (RoutedNetR (PAKEOutput Key) (PlainPAKENetR Msg)) κ {0}).IsExtQueryBounded 1 :=
-    Machine.isExtQueryBounded_id _
-  rw [ucTypedPushGame_eq_ucGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₁
-        (test := pakeMatchTest prot samplePwd sid aux) hm hd1 hfuelR₁,
-      ucTypedPushGame_eq_ucGame (fpake sampleKey).toProtocol S₁ fuelI₁
-        (test := pakeMatchTest prot samplePwd sid aux) hm hS₁ hfuelI₁,
-      ucTypedPushGame_eq_ucGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₀
-        (test := pakeExtractTest prot.rounds samplePwd sid S₁ aux) he hd0 hfuelR₀,
-      ucTypedPushGame_eq_ucGame (fpake sampleKey).toProtocol S₀ fuelI₀
-        (test := pakeExtractTest prot.rounds samplePwd sid S₁ aux) he hS₀ hfuelI₀]
-  exact acceptProb_le_two_pwd_add_key_add_advantage prot samplePwd sampleKey sid S₁ S₀ κ aux
-    hPwd hKey
+  have hR1 : ucTypedPushGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₁
+      (pakeMatchTest prot samplePwd sid aux) κ =
+      ucGame prot.toProtocol (dummyAdversary 2 _ _)
+        (pakeMatchTest prot samplePwd sid aux) κ :=
+    ucTypedPushGame_eq_ucGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₁
+      (test := pakeMatchTest prot samplePwd sid aux)
+      (isExtQueryBounded_pakeMatchEnv prot samplePwd sid κ aux)
+      (Machine.isExtQueryBounded_id _) hfuelR₁
+  have hR0 : ucTypedPushGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₀
+      (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ =
+      ucGame prot.toProtocol (dummyAdversary 2 _ _)
+        (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ :=
+    ucTypedPushGame_eq_ucGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₀
+      (test := pakeExtractTest prot.rounds samplePwd sid S₁ aux)
+      (isExtQueryBounded_pakeExtractEnv prot.rounds samplePwd sid S₁ κ aux)
+      (Machine.isExtQueryBounded_id _) hfuelR₀
+  have h1 : prot.acceptProb samplePwd sid κ ≤
+      Game.succProbability (ucGame (fpake sampleKey).toProtocol S₁
+        (pakeMatchTest prot samplePwd sid aux) κ) +
+      Game.advantage
+        (ucTypedPushGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₁
+          (pakeMatchTest prot samplePwd sid aux) κ)
+        (ucTypedPushGame (fpake sampleKey).toProtocol S₁ fuelI₁
+          (pakeMatchTest prot samplePwd sid aux) κ) := by
+    rw [PlainPAKEProtocol.acceptProb, ← eval_exec_real_pakeMatchEnv prot samplePwd sid κ aux]
+    change Game.succProbability (ucGame prot.toProtocol (dummyAdversary 2 _ _)
+      (pakeMatchTest prot samplePwd sid aux) κ) ≤ _
+    rw [← hR1]
+    exact (Game.succProbability_le_add_of_advantage_le le_rfl).trans
+      (add_le_add (succProbability_ucTypedPushGame_le _ _ _ _ _) le_rfl)
+  have h2 := succProbability_exec_fpake_pakeMatchEnv_le prot samplePwd sampleKey sid S₁ κ
+    aux aux hKey
+  have h3 : Game.succProbability (ucGame prot.toProtocol (dummyAdversary 2 _ _)
+        (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ) ≤
+      Game.succProbability (ucGame (fpake sampleKey).toProtocol S₀
+        (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ) +
+      Game.advantage
+        (ucTypedPushGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₀
+          (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ)
+        (ucTypedPushGame (fpake sampleKey).toProtocol S₀ fuelI₀
+          (pakeExtractTest prot.rounds samplePwd sid S₁ aux) κ) := by
+    rw [← hR0]
+    exact (Game.succProbability_le_add_of_advantage_le le_rfl).trans
+      (add_le_add (succProbability_ucTypedPushGame_le _ _ _ _ _) le_rfl)
+  have h4 := succProbability_exec_fpake_pakeExtractEnv_le prot.rounds sampleKey samplePwd sid
+    S₁ S₀ κ aux hPwd
+  calc prot.acceptProb samplePwd sid κ
+      ≤ _ + _ := h1
+    _ ≤ (_ + εKey) + _ := add_le_add h2 le_rfl
+    _ ≤ ((_ + _) + εKey) + _ := add_le_add (add_le_add h3 le_rfl) le_rfl
+    _ ≤ ((2 * εPwd + _) + εKey) + _ :=
+      add_le_add (add_le_add (add_le_add h4 le_rfl) le_rfl) le_rfl
+    _ = _ := by ac_rfl
 
 /-- Concrete `Game.IndistinguishableWithin` lower bound in `ucTypedPushGame`.
-Uses `IsExtQueryBounded` on `S0`; `S1` takes `IsBounded` because `pakeExtractEnv` embeds `S1`
-under `ucWithinCalls`. -/
+Holds for arbitrary `S0`, `fuelI1`, and `fuelI0`; `S1` takes `IsBounded` because `pakeExtractEnv`
+embeds `S1` under `ucWithinCalls`. -/
 public theorem acceptProb_le_of_typedPush_indistinguishableWithin [DecidableEq Key]
     {prot : PlainPAKEProtocol State0 State1 Msg Key}
     {samplePwd : ℕ → ProbComp (List Bool)} {sampleKey : ℕ → ProbComp Key}
     {sid : PAKESessionId} {S₁ S₀ : PlainPAKESim Msg Key}
     {fuelR₁ fuelI₁ fuelR₀ fuelI₀ : ℕ → List Bool → ℕ}
-    {κ pPwd pInit pStep pFin tS₁ tS₀ : ℕ} (aux : List Bool)
+    {κ pPwd pInit pStep pFin tS₁ : ℕ} (aux : List Bool)
     {εPwd εKey : ℝ≥0} {ε₁ ε₀ : ℕ → ℕ → ℝ≥0}
     (hPwdProb : ∀ pw, (samplePwd κ).eval pw ≤ εPwd)
     (hKeyProb : ∀ k, (sampleKey κ).eval k ≤ εKey)
@@ -195,11 +240,9 @@ public theorem acceptProb_le_of_typedPush_indistinguishableWithin [DecidableEq K
     (hInit : ∀ pw, (prot.init1 κ sid pw).IsQueryBounded pInit)
     (hStep : ∀ t st m, (prot.step1 κ t st m).IsQueryBounded pStep)
     (hFin : ∀ st, (prot.finish1 κ st).IsQueryBounded pFin)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁) (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (hS₁ : (S₁ κ {1}).IsBounded tS₁)
     (hfuelR₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) 1 ≤ fuelR₁ κ aux)
-    (hfuelI₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) tS₁ ≤ fuelI₁ κ aux)
     (hfuelR₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) 1 ≤ fuelR₀ κ aux)
-    (hfuelI₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) tS₀ ≤ fuelI₀ κ aux)
     (h1 : Game.IndistinguishableWithin
       (ucTypedPushGame prot.toProtocol (dummyAdversary 2 _ _) fuelR₁)
       (ucTypedPushGame (fpake sampleKey).toProtocol S₁ fuelI₁)
@@ -213,8 +256,7 @@ public theorem acceptProb_le_of_typedPush_indistinguishableWithin [DecidableEq K
       ε₁ κ (pPwd + pInit + pFin + prot.rounds κ * (pStep + 2) + 2) +
       ε₀ κ (pPwd + tS₁ + 1 + prot.rounds κ * (2 * tS₁ + 2)) := by
   have htr := acceptProb_le_two_pwd_add_key_add_typedPush_advantage prot samplePwd sampleKey sid
-    S₁ S₀ fuelR₁ fuelI₁ fuelR₀ fuelI₀ κ aux hS₁.isExtQueryBounded hS₀ hfuelR₁ hfuelI₁
-    hfuelR₀ hfuelI₀ hPwdProb hKeyProb
+    S₁ S₀ fuelR₁ fuelI₁ fuelR₀ fuelI₀ κ aux hfuelR₁ hfuelR₀ hPwdProb hKeyProb
   have hm := h1 κ _ (pakeMatchTest prot samplePwd sid aux)
     ⟨rfl, rfl, isQueryBounded_pakeMatchEnv prot hPwdB hInit hStep hFin aux⟩
   have he := h0 κ _ (pakeExtractTest prot.rounds samplePwd sid S₁ aux)
@@ -228,7 +270,7 @@ public theorem not_typedPush_indistinguishableWithin_fpake [DecidableEq Key]
     {samplePwd : ℕ → ProbComp (List Bool)} {sampleKey : ℕ → ProbComp Key}
     {sid : PAKESessionId} {S₁ S₀ : PlainPAKESim Msg Key}
     {fuelR₁ fuelI₁ fuelR₀ fuelI₀ : ℕ → List Bool → ℕ}
-    {κ pPwd pInit pStep pFin tS₁ tS₀ : ℕ} (aux : List Bool)
+    {κ pPwd pInit pStep pFin tS₁ : ℕ} (aux : List Bool)
     {εPwd εKey : ℝ≥0} {ε₁ ε₀ : ℕ → ℕ → ℝ≥0}
     (hPwdProb : ∀ pw, (samplePwd κ).eval pw ≤ εPwd)
     (hKeyProb : ∀ k, (sampleKey κ).eval k ≤ εKey)
@@ -236,11 +278,9 @@ public theorem not_typedPush_indistinguishableWithin_fpake [DecidableEq Key]
     (hInit : ∀ pw, (prot.init1 κ sid pw).IsQueryBounded pInit)
     (hStep : ∀ t st m, (prot.step1 κ t st m).IsQueryBounded pStep)
     (hFin : ∀ st, (prot.finish1 κ st).IsQueryBounded pFin)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁) (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (hS₁ : (S₁ κ {1}).IsBounded tS₁)
     (hfuelR₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) 1 ≤ fuelR₁ κ aux)
-    (hfuelI₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) tS₁ ≤ fuelI₁ κ aux)
     (hfuelR₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) 1 ≤ fuelR₀ κ aux)
-    (hfuelI₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) tS₀ ≤ fuelI₀ κ aux)
     (hgap : 2 * εPwd + εKey +
         ε₁ κ (pPwd + pInit + pFin + prot.rounds κ * (pStep + 2) + 2) +
         ε₀ κ (pPwd + tS₁ + 1 + prot.rounds κ * (2 * tS₁ + 2)) <
@@ -255,7 +295,7 @@ public theorem not_typedPush_indistinguishableWithin_fpake [DecidableEq Key]
         (fun κ' q test => test.corrupted = {0} ∧ test.aux = aux ∧ ucWithinCalls κ' q test) ε₀) :=
   fun ⟨h1, h0⟩ => not_lt_of_ge
     (acceptProb_le_of_typedPush_indistinguishableWithin aux hPwdProb hKeyProb hPwdB hInit hStep
-      hFin hS₁ hS₀ hfuelR₁ hfuelI₁ hfuelR₀ hfuelI₀ h1 h0) hgap
+      hFin hS₁ hfuelR₁ hfuelR₀ h1 h0) hgap
 
 /-- Concrete refutation of `ucTypedPushGame` `Game.IndistinguishableWithin` for plain-model PAKE
 against `fpakeUniform keyLen` with uniform `pwLen k`-bit passwords. -/
@@ -263,15 +303,13 @@ public theorem not_typedPush_indistinguishableWithin_fpakeUniform
     {prot : PlainPAKEProtocol State0 State1 Msg (List Bool)}
     {pwLen keyLen : ℕ → ℕ} {sid : PAKESessionId} {S₁ S₀ : PlainPAKESim Msg (List Bool)}
     {fuelR₁ fuelI₁ fuelR₀ fuelI₀ : ℕ → List Bool → ℕ}
-    {κ pInit pStep pFin tS₁ tS₀ : ℕ} (aux : List Bool) {ε₁ ε₀ : ℕ → ℕ → ℝ≥0}
+    {κ pInit pStep pFin tS₁ : ℕ} (aux : List Bool) {ε₁ ε₀ : ℕ → ℕ → ℝ≥0}
     (hInit : ∀ pw, (prot.init1 κ sid pw).IsQueryBounded pInit)
     (hStep : ∀ t st m, (prot.step1 κ t st m).IsQueryBounded pStep)
     (hFin : ∀ st, (prot.finish1 κ st).IsQueryBounded pFin)
-    (hS₁ : (S₁ κ {1}).IsBounded tS₁) (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
+    (hS₁ : (S₁ κ {1}).IsBounded tS₁)
     (hfuelR₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) 1 ≤ fuelR₁ κ aux)
-    (hfuelI₁ : ucPullBridgeFuel (2 * prot.rounds κ + 2) tS₁ ≤ fuelI₁ κ aux)
     (hfuelR₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) 1 ≤ fuelR₀ κ aux)
-    (hfuelI₀ : ucPullBridgeFuel (2 * prot.rounds κ + 1) tS₀ ≤ fuelI₀ κ aux)
     (hgap : 2 * ((2 : ℝ≥0) ^ pwLen κ)⁻¹ + ((2 : ℝ≥0) ^ keyLen κ)⁻¹ +
         ε₁ κ (1 + pInit + pFin + prot.rounds κ * (pStep + 2) + 2) +
         ε₀ κ (1 + tS₁ + 1 + prot.rounds κ * (2 * tS₁ + 2)) <
@@ -291,7 +329,7 @@ public theorem not_typedPush_indistinguishableWithin_fpakeUniform
   exact not_typedPush_indistinguishableWithin_fpake
     (samplePwd := fun κ' => BitString.uniformBits (pwLen κ')) (κ := κ) aux
     (heval (pwLen κ)) (heval (keyLen κ)) (BitString.uniformBits_isQueryBounded (pwLen κ))
-    hInit hStep hFin hS₁ hS₀ hfuelR₁ hfuelI₁ hfuelR₀ hfuelI₀ hgap
+    hInit hStep hFin hS₁ hfuelR₁ hfuelR₀ hgap
 
 end TypedPushBounds
 
@@ -312,18 +350,18 @@ private def dummyPlainPAKE :
   finish1 _ st := pure st.2
 
 /-- Non-vacuous `ucTypedPushGame` refutation for `dummyPlainPAKE` at `k = 0`, `pwLen = keyLen = 2`,
-and unit-call simulators (`fuelR1 = 17`, `fuelI1 = 17`, `fuelR0 = 13`, `fuelI0 = 13`,
+unit-call `S1`, and arbitrary `S0`, `fuelI1`, `fuelI0` (`fuelR1 = 17`, `fuelR0 = 13`,
 `2/4 + 1/4 + 1/16 + 1/16 = 7/8 < 1`). -/
 private example (S₁ S₀ : PlainPAKESim (List Bool) (List Bool))
-    (hS₁ : (S₁ 0 {1}).IsBounded 1) (hS₀ : (S₀ 0 {0}).IsExtQueryBounded 1) :
+    (fuelI₁ fuelI₀ : ℕ → List Bool → ℕ) (hS₁ : (S₁ 0 {1}).IsBounded 1) :
     ¬ (Game.IndistinguishableWithin
         (ucTypedPushGame dummyPlainPAKE.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 17))
-        (ucTypedPushGame (fpakeUniform (fun _ => 2)).toProtocol S₁ (fun _ _ => 17))
+        (ucTypedPushGame (fpakeUniform (fun _ => 2)).toProtocol S₁ fuelI₁)
         (fun κ' q test => test.corrupted = {1} ∧ test.aux = [] ∧ ucWithinCalls κ' q test)
         (fun _ _ => (16 : ℝ≥0)⁻¹) ∧
       Game.IndistinguishableWithin
         (ucTypedPushGame dummyPlainPAKE.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 13))
-        (ucTypedPushGame (fpakeUniform (fun _ => 2)).toProtocol S₀ (fun _ _ => 13))
+        (ucTypedPushGame (fpakeUniform (fun _ => 2)).toProtocol S₀ fuelI₀)
         (fun κ' q test => test.corrupted = {0} ∧ test.aux = [] ∧ ucWithinCalls κ' q test)
         (fun _ _ => (16 : ℝ≥0)⁻¹)) := by
   have hR1 : ucPullBridgeFuel (2 * dummyPlainPAKE.rounds 0 + 2) 1 ≤ 17 := by
@@ -338,7 +376,7 @@ private example (S₁ S₀ : PlainPAKESim (List Bool) (List Bool))
       split_ifs
       · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (BitString.uniformBits_isQueryBounded 2)
       · exact .pure _ _)
-    (fun _ => .pure _ _) hS₁ hS₀ hR1 hR1 hR0 hR0 ?_
+    (fun _ => .pure _ _) hS₁ hR1 hR0 ?_
   have hcomp : dummyPlainPAKE.acceptProb (fun _ => BitString.uniformBits 2) ⟨[]⟩ 0 = 1 :=
     Game.succProbability_eq_one_iff.mpr (by
       have hconst : PMF.map (fun _ => true) (BitString.uniformList 2) = PMF.pure true :=

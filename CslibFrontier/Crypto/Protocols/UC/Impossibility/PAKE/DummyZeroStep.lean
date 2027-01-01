@@ -39,10 +39,12 @@ for `newKey` queries on session `sid`. It is consumed privately by
   `Cslib.Crypto.Protocols.UC.PAKE.eqMod_setRecord`,
   `Cslib.Crypto.Protocols.UC.PAKE.eqMod_set1`,
   `Cslib.Crypto.Protocols.UC.PAKE.eqMod_get1`,
+  `Cslib.Crypto.Protocols.UC.PAKE.eqMod_hydrate1_support`,
   `Cslib.Crypto.Protocols.UC.PAKE.dummy0Step_eq_map_of_ne`,
   `Cslib.Crypto.Protocols.UC.PAKE.dummy0_fg_mono`,
   `Cslib.Crypto.Protocols.UC.PAKE.dummy0Step_newKey0_eqMod`,
-  `Cslib.Crypto.Protocols.UC.PAKE.dummy0Step_newKey1_eqMod`.
+  `Cslib.Crypto.Protocols.UC.PAKE.dummy0Step_newKey1_eqMod`,
+  `Cslib.Crypto.Protocols.UC.PAKE.dummy0Step_testPwd1_eqMod`.
 -/
 
 namespace Cslib.Crypto.Protocols.UC.PAKE
@@ -125,9 +127,11 @@ private theorem upsertAssoc_comm_of_some {K V : Type} [BEq K] [LawfulBEq K] [Dec
   | cons hd tl ih =>
     rcases hd with ⟨a, b⟩
     by_cases h1 : a = k₁
-    · subst h1; simp [upsertAssoc, hne]
+    · subst h1
+      simp [upsertAssoc, hne]
     · by_cases h2 : a = k₂
-      · subst h2; simp [upsertAssoc, hne.symm]
+      · subst h2
+        simp [upsertAssoc, hne.symm]
       · rw [List.lookup_cons_eq_ite, ite_eq_right (Ne.symm h1)] at hm
         simp [upsertAssoc, h1, h2, ih hm]
 
@@ -152,7 +156,10 @@ public theorem mem_support_newKey (sampleKey : ℕ → ProbComp Key) (sid : PAKE
       y.2 = s.setRecord p sid { rec with key := some k } := by
   rw [eval_newKey_eq] at hy
   cases hr : s.getRecord p sid with
-  | none => simp only [hr] at hy; supp_cases hy; exact Or.inl rfl
+  | none =>
+    simp only [hr] at hy
+    supp_cases hy
+    exact Or.inl rfl
   | some rec =>
     simp only [hr] at hy
     cases hk : rec.key with
@@ -187,17 +194,15 @@ public theorem sessionViews_set1_eq (sid : PAKESessionId) (s : PAKEState Key)
   (s₁.getRecord 1 sid).map (fun r => (r.status, r.key.isSome)) =
     (s₂.getRecord 1 sid).map (fun r => (r.status, r.key.isSome))
 
-/-- `EqModPwKey1` is preserved by setting any record other than `(1, sid)`. -/
+/-- `EqModPwKey1` is preserved by setting any record to the same value. -/
 public theorem eqMod_setRecord (sid : PAKESessionId) {s₁ s₂ : PAKEState Key}
-    (h : EqModPwKey1 sid s₁ s₂) (p : Fin 2) (sid' : PAKESessionId) (r : PAKEPartyRecord Key)
-    (hne : ¬ (p = 1 ∧ sid' = sid)) :
+    (h : EqModPwKey1 sid s₁ s₂) (p : Fin 2) (sid' : PAKESessionId) (r : PAKEPartyRecord Key) :
     EqModPwKey1 sid (s₁.setRecord p sid' r) (s₂.setRecord p sid' r) := by
   refine ⟨h.1, h.2.1, h.2.2.1, by simp [h.2.2.2.1], fun p' s' h' => ?_, ?_⟩
   · simp only [PAKEState.getRecord_setRecord]
     split_ifs <;> first | rfl | exact h.2.2.2.2.1 _ _ h'
-  · have hne' : ¬ ((1 : Fin 2) = p ∧ sid = sid') := fun ⟨a, b⟩ => hne ⟨a.symm, b.symm⟩
-    simp only [PAKEState.getRecord_setRecord, ite_eq_right hne']
-    exact h.2.2.2.2.2
+  · simp only [PAKEState.getRecord_setRecord]
+    split_ifs <;> first | rfl | exact h.2.2.2.2.2
 
 /-- `EqModPwKey1` is preserved by setting `(1, sid)` to records with matching `(status, isSome)`. -/
 public theorem eqMod_set1 (sid : PAKESessionId) {s₁ s₂ : PAKEState Key}
@@ -230,19 +235,24 @@ public theorem eqMod_get1 {sid : PAKESessionId} {s₁ s₂ : PAKEState Key}
     else PMF.pure s
   | none => PMF.pure s
 
-private theorem eqMod_hydrate1_support (sampleKey : ℕ → ProbComp Key) (κ : ℕ) (sid : PAKESessionId)
+/-- Every state in the support of `hydrate1 sampleKey k sid s` is `EqModPwKey1 sid`-equivalent
+to `s`. -/
+public theorem eqMod_hydrate1_support (sampleKey : ℕ → ProbComp Key) (κ : ℕ) (sid : PAKESessionId)
     {s t : PAKEState Key} (ht : t ∈ (hydrate1 sampleKey κ sid s).support) :
     EqModPwKey1 sid t s := by
   dsimp only [hydrate1] at ht
   cases hr : s.getRecord 1 sid with
   | none =>
-    simp only [hr] at ht; supp_cases ht
+    simp only [hr] at ht
+    supp_cases ht
     exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ => rfl, rfl⟩
   | some r =>
     simp only [hr] at ht
     split_ifs at ht with hc
     · supp_cases ht with ⟨k, _, rfl⟩
-      have hk : r.key.isSome = true := by simp only [Bool.and_eq_true] at hc; exact hc.1.1
+      have hk : r.key.isSome = true := by
+        simp only [Bool.and_eq_true] at hc
+        exact hc.1.1
       exact ⟨rfl, rfl, rfl, sessionViews_set1_eq sid s hr rfl (by simp [hk]),
         fun p' s' h' => by simp [PAKEState.getRecord_setRecord, h'],
         by simp [PAKEState.getRecord_setRecord, hr, hk]⟩
@@ -290,7 +300,7 @@ public theorem dummy0Step_eq_map_of_ne (sampleKey : ℕ → ProbComp Key) (sid :
   rcases q with _ | (_ | _ | ⟨sid', p, g⟩ | _) <;> try rfl
   fin_cases p
   · rfl
-  · simp [dummy0Step, show sid' ≠ sid from fun hs => hn g (by subst hs; rfl)]
+  · simp [dummy0Step, show sid' ≠ sid from fun hs => hn g (hs ▸ rfl)]
 
 /-- Once the recorded guess `fg` is `some g`, `dummy0Step` never overwrites it. -/
 public theorem dummy0_fg_mono {α : Type} (sampleKey : ℕ → ProbComp Key) (sid : PAKESessionId)
@@ -300,7 +310,11 @@ public theorem dummy0_fg_mono {α : Type} (sampleKey : ℕ → ProbComp Key) (si
       (ProbOracleComp.runWith (dummy0Step sampleKey sid) prog (s, some g)).support →
       fg' = some g := by
   induction prog using ProbOracleComp.induction generalizing s with
-  | pure _ => intro a s' fg' hx; simp only [ProbOracleComp.runWith_pure] at hx; supp_cases hx; rfl
+  | pure _ =>
+    intro a s' fg' hx
+    simp only [ProbOracleComp.runWith_pure] at hx
+    supp_cases hx
+    rfl
   | sample_bind _ _ ih =>
     intro a s' fg' hx
     simp only [ProbOracleComp.runWith_sample_bind] at hx
@@ -315,8 +329,14 @@ public theorem dummy0_fg_mono {α : Type} (sampleKey : ℕ → ProbComp Key) (si
       · rcases ht with ⟨g', rfl⟩
         simp only [dummy0Step, ↓reduceIte] at hst
         cases hr : s.getRecord 1 sid with
-        | none => simp only [hr] at hst; supp_cases hst; rfl
-        | some _ => simp only [hr] at hst; split_ifs at hst <;> (supp_cases hst; rfl)
+        | none =>
+          simp only [hr] at hst
+          supp_cases hst
+          rfl
+        | some _ =>
+          simp only [hr] at hst
+          split_ifs at hst <;> supp_cases hst
+          all_goals rfl
       · rw [dummy0Step_eq_map_of_ne sampleKey sid q (fun g' h => ht ⟨g', h⟩),
           PMF.mem_support_map_iff] at hst
         rcases hst with ⟨_, _, heq⟩
@@ -337,99 +357,109 @@ private theorem freshPartnerKey_none_of_no_key0 (sid : PAKESessionId)
     | some r0 =>
       cases hk0 : r0.key with
       | none => simp [hk0]
-      | some _ => simp only [h0, hk0, Option.isSome_some] at hf; exact absurd hf (by decide)
+      | some _ =>
+        simp only [h0, hk0, Option.isSome_some] at hf
+        exact absurd hf (by decide)
 
-private theorem dummy0Step_newKey0_active (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
-    (sid : PAKESessionId) (chosen? : Option Key) (s : PAKEState Key)
-    (r0 r1 : PAKEPartyRecord Key) (hr0 : s.getRecord 0 sid = some r0) (hk0 : r0.key = none)
-    (hr1 : s.getRecord 1 sid = some r1) (hk1 : r1.key.isSome = true) (hs1 : r1.status = .fresh)
-    (hsec : s.secParam = κ) (hc0 : s.corrupt0 = true) (hc1 : s.corrupt1 = false)
-    (fg : Option (List Bool))
-    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) →
-      PMF (Option (List Bool) × Option (List Bool)))
-    (hdone : ∀ a b r, EqModPwKey1 sid a b → hasKey0 sid a = true →
-      a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false →
-      k_cont r a fg = k_cont r b fg) :
-    ((hydrate1 sampleKey κ sid s).bind fun t =>
-      (dummy0Step sampleKey sid (.inr (.newKey sid 0 chosen?)) (t, fg)).bind fun x =>
-        k_cont x.1 x.2.1 x.2.2) =
-    (match (match r0.status with | .compromised => chosen? | _ => none) with
-      | some k => PMF.pure k | none => (sampleKey κ).eval).bind fun k =>
-        k_cont (.inr (.keyDelivered (some { r0 with key := some k }.toView)))
-          (s.setRecord 0 sid { r0 with key := some k }) fg := by
-  have hd : ∀ k1 k, k_cont (.inr (.keyDelivered (some { r0 with key := some k }.toView)))
-      ((s.setRecord 1 sid { password := r1.password, key := some k1 }).setRecord 0 sid
-        { r0 with key := some k }) fg =
-      k_cont (.inr (.keyDelivered (some { r0 with key := some k }.toView)))
-        (s.setRecord 0 sid { r0 with key := some k }) fg := fun k1 k =>
-    hdone _ _ _ (eqMod_setRecord sid
-      (s₁ := s.setRecord 1 sid { password := r1.password, key := some k1 }) (s₂ := s)
-      ⟨rfl, rfl, rfl, sessionViews_set1_eq sid s hr1 (by simp [hs1]) (by simp [hk1]),
-        fun _ _ h' => by simp [h'], by simp [hr1, hs1, hk1]⟩ 0 sid _ (by simp))
-      (by simp [hasKey0, PAKEState.getRecord_setRecord]) hsec hc0 hc1
-  simp only [hydrate1, hr1, hk1, hs1, beq_self_eq_true, Bool.and_self,
-    show hasKey0 sid s = false by simp [hasKey0, hr0, hk0], Bool.not_false, ↓reduceIte,
-    PMF.bind_map]
-  have hstep : ∀ k1, (dummy0Step sampleKey sid (.inr (.newKey sid 0 chosen?))
-      (s.setRecord 1 sid { password := r1.password, key := some k1 }, fg)).bind
-      (fun x => k_cont x.1 x.2.1 x.2.2) =
-      if r0.status = .fresh ∧ r1.password = r0.password then
-        k_cont (.inr (.keyDelivered (some { r0 with key := some k1 }.toView)))
-          (s.setRecord 0 sid { r0 with key := some k1 }) fg
-      else (match (match r0.status with | .compromised => chosen? | _ => none) with
-        | some k => PMF.pure k | none => (sampleKey κ).eval).bind fun k =>
-          k_cont (.inr (.keyDelivered (some { r0 with key := some k }.toView)))
-            (s.setRecord 0 sid { r0 with key := some k }) fg := fun k1 => by
-    rw [dummy0Step_eq_map_of_ne sampleKey sid _ (fun _ h => by cases h)]
-    simp only [fpakeNetStep, fpakeRouterStep, eval_newKey_eq, PAKEState.getRecord_setRecord,
-      show (0 : Fin 2) ≠ 1 by decide, false_and, ↓reduceIte, hr0, hk0, Option.isSome_none,
-      PMF.bind_map, PMF.map_comp, newKeyDist, newKeyTarget, PAKEState.secParam_setRecord, hsec,
-      Function.comp_def]
-    cases hs0 : r0.status <;>
-      simp only [hs0, PAKEPartyRecord.toView, Option.isSome_some, Bool.false_eq_true, ↓reduceIte,
-        PAKEState.freshPartnerKey, PAKEState.isCorrupt_setRecord, partner_zero,
-        show s.isCorrupt 1 = false by simp [PAKEState.isCorrupt, hc1],
-        PAKEState.getRecord_setRecord, and_self, beq_self_eq_true, Bool.true_and, true_and,
-        reduceCtorEq, false_and] at hd ⊢
-    · by_cases hpw : r1.password = r0.password
-      · simpa [hpw, PMF.pure_map, PMF.pure_bind] using hd k1 k1
-      · simpa [hpw, beq_false_of_ne hpw, PMF.bind_map, Function.comp_def] using
-          congrArg (PMF.bind (sampleKey κ).eval) (funext fun k => hd k1 k)
-    · cases chosen? <;> simp only [PMF.bind_map, PMF.pure_map, PMF.pure_bind, Function.comp_def]
-      all_goals first | exact hd k1 _ | exact congrArg (PMF.bind _) (funext fun k => hd k1 k)
-    · simpa [PMF.bind_map, Function.comp_def] using
-        congrArg (PMF.bind (sampleKey κ).eval) (funext fun k => hd k1 k)
-  refine (congrArg (PMF.bind _) (funext hstep)).trans ?_
-  split_ifs with hmatch <;> [simp [hmatch.1]; exact PMF.bind_const _ _]
+private noncomputable def newKey0Dist (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+    (chosen? : Option Key) (r0 : PAKEPartyRecord Key) : PMF Key :=
+  match r0.status, chosen? with
+  | .compromised, some k => PMF.pure k
+  | _, _ => (sampleKey κ).eval
 
-private theorem dummy0Step_newKey0_unpaired (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+private theorem newKeyDist_eq_newKey0Dist (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (sid : PAKESessionId) (chosen? : Option Key) (s : PAKEState Key) (r0 : PAKEPartyRecord Key)
-    (hr0 : s.getRecord 0 sid = some r0) (hk0 : r0.key = none)
-    (hfp : s.freshPartnerKey 0 sid r0.password = none) (hs : s.secParam = κ)
-    (hhyd : hydrate1 sampleKey κ sid s = PMF.pure s) (fg : Option (List Bool))
-    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) →
-      PMF (Option (List Bool) × Option (List Bool))) :
+    (hsec : s.secParam = κ) (hfp : s.freshPartnerKey 0 sid r0.password = none) :
+    newKeyDist sampleKey s 0 sid chosen? r0 = newKey0Dist sampleKey κ chosen? r0 := by
+  cases hs0 : r0.status <;> cases chosen? <;>
+    simp [newKeyDist, newKeyTarget, newKey0Dist, hs0, hsec, hfp]
+
+private theorem bind_newKeyDist_set1 (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+    (sid : PAKESessionId) (chosen? : Option Key) (s : PAKEState Key)
+    (r0 r1 : PAKEPartyRecord Key) (hsec : s.secParam = κ) (hc1 : s.corrupt1 = false) :
+    ((sampleKey κ).eval.bind fun k1 =>
+      newKeyDist sampleKey (s.setRecord 1 sid { password := r1.password, key := some k1 })
+        0 sid chosen? r0) =
+    newKey0Dist sampleKey κ chosen? r0 := by
+  cases hs0 : r0.status
+  · have hcor : ∀ r, (s.setRecord 1 sid r).corrupt1 = false := fun _ => hc1
+    by_cases hpw : r1.password = r0.password
+    · simp [newKeyDist, newKeyTarget, newKey0Dist, PAKEState.freshPartnerKey, PAKEState.isCorrupt,
+        PAKEState.getRecord_setRecord, partner_zero, hcor, hs0, hpw, PMF.bind_pure]
+    · simp [newKeyDist, newKeyTarget, newKey0Dist, PAKEState.freshPartnerKey, PAKEState.isCorrupt,
+        PAKEState.getRecord_setRecord, partner_zero, hcor, hs0, beq_false_of_ne hpw, hsec,
+        PMF.bind_const]
+  · cases chosen? <;> simp [newKeyDist, newKeyTarget, newKey0Dist, hs0, hsec, PMF.bind_const]
+  · simp [newKeyDist, newKeyTarget, newKey0Dist, hs0, hsec, PMF.bind_const]
+
+private theorem dummy0Step_newKey0_eval {β : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+    (sid : PAKESessionId) (chosen? : Option Key) (s : PAKEState Key)
+    (hs : s.secParam = κ) (h0 : s.corrupt0 = true) (h1 : s.corrupt1 = false)
+    (fg : Option (List Bool))
+    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) → PMF β)
+    (hdone : ∀ a b r, EqModPwKey1 sid a b → hasKey0 sid a = true →
+      a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false → k_cont r a fg = k_cont r b fg) :
     ((hydrate1 sampleKey κ sid s).bind fun t =>
-      (dummy0Step sampleKey sid (.inr (.newKey sid 0 chosen?)) (t, fg)).bind fun x =>
-        k_cont x.1 x.2.1 x.2.2) =
-    (match (match r0.status with | .compromised => chosen? | _ => none) with
-      | some k => PMF.pure k | none => (sampleKey κ).eval).bind fun k =>
+      (dummy0Step sampleKey sid (.inr (.newKey sid 0 chosen?)) (t, fg)).bind fun (r, y) =>
+        k_cont r y.1 y.2) =
+    match s.getRecord 0 sid with
+    | none => (hydrate1 sampleKey κ sid s).bind fun t => k_cont (.inr (.keyDelivered none)) t fg
+    | some r0 =>
+      if r0.key.isSome then (hydrate1 sampleKey κ sid s).bind fun t =>
+          k_cont (.inr (.keyDelivered (some r0.toView))) t fg
+      else (newKey0Dist sampleKey κ chosen? r0).bind fun k =>
         k_cont (.inr (.keyDelivered (some { r0 with key := some k }.toView)))
           (s.setRecord 0 sid { r0 with key := some k }) fg := by
-  rw [hhyd, PMF.pure_bind,
-    dummy0Step_eq_map_of_ne sampleKey sid (.inr (.newKey sid 0 chosen?)) (fun _ h => by cases h)]
-  simp only [fpakeNetStep, fpakeRouterStep, eval_newKey_eq, hr0, hk0, Option.isSome_none,
-    Bool.false_eq_true, ↓reduceIte, newKeyDist, newKeyTarget, hs, hfp, PMF.bind_map, PMF.map_comp,
-    Function.comp_def]
-  cases r0.status <;> simp
+  have hne := dummy0Step_eq_map_of_ne sampleKey sid (.inr (.newKey sid 0 chosen?))
+    (fun _ h => by cases h)
+  cases hr0 : s.getRecord 0 sid with
+  | none =>
+    exact PMF.bind_congr_on_support _ _ _ fun t ht => by
+      simp [hne, fpakeNetStep, fpakeRouterStep, eval_newKey_eq,
+        ((eqMod_hydrate1_support sampleKey κ sid ht).2.2.2.2.1 0 sid (by simp)).trans hr0]
+  | some r0 =>
+    cases hk0 : r0.key with
+    | some _ =>
+      have hh0 : hasKey0 sid s = true := by simp [hasKey0, hr0, hk0]
+      rw [show hydrate1 sampleKey κ sid s = PMF.pure s by
+        cases h1' : s.getRecord 1 sid <;> simp [hydrate1, h1', hh0], PMF.pure_bind]
+      simp [hne, fpakeNetStep, fpakeRouterStep, eval_newKey_eq, hr0, hk0]
+    | none =>
+      have hh0 : hasKey0 sid s = false := by simp [hasKey0, hr0, hk0]
+      by_cases hact : ∃ r1, s.getRecord 1 sid = some r1 ∧
+          r1.key.isSome = true ∧ r1.status = .fresh
+      · rcases hact with ⟨r1, hr1, hk1, hs1⟩
+        simp only [hydrate1, hr1, hk1, hs1, hh0, Option.isSome_none, Bool.false_eq_true,
+          beq_self_eq_true, Bool.and_self, Bool.not_false, ↓reduceIte, PMF.bind_map, hne,
+          fpakeNetStep, fpakeRouterStep, eval_newKey_eq, PAKEState.getRecord_setRecord,
+          show (0 : Fin 2) ≠ 1 by decide, false_and, hr0, hk0, PMF.map_comp, Function.comp_def]
+        rw [← bind_newKeyDist_set1 sampleKey κ sid chosen? s r0 r1 hs h1, PMF.bind_bind]
+        refine congrArg (PMF.bind _) (funext fun k1 => congrArg (PMF.bind _) (funext fun k =>
+          hdone _ _ _ (eqMod_setRecord sid
+            (s₁ := s.setRecord 1 sid { password := r1.password, key := some k1 }) (s₂ := s)
+            ⟨rfl, rfl, rfl, sessionViews_set1_eq sid s hr1 (by simp [hs1]) (by simp [hk1]),
+              fun _ _ h' => by simp [h'], by simp [hr1, hs1, hk1]⟩ 0 sid _)
+            (by simp [hasKey0, PAKEState.getRecord_setRecord]) hs h0 h1))
+      · have hhyd : hydrate1 sampleKey κ sid s = PMF.pure s := by
+          cases hr1 : s.getRecord 1 sid <;> simp only [hydrate1, hr1]
+          rename_i r1
+          cases hk1 : r1.key <;> cases hs1 : r1.status <;> simp_all
+        have hfp : s.freshPartnerKey 0 sid r0.password = none := by
+          cases hr1 : s.getRecord 1 sid with
+          | none => simp [PAKEState.freshPartnerKey, partner_zero, hr1]
+          | some r1 => cases hk1 : r1.key <;> cases hs1 : r1.status <;>
+              simp_all [PAKEState.freshPartnerKey, partner_zero]
+        simp only [hhyd, PMF.pure_bind, hne, fpakeNetStep, fpakeRouterStep, eval_newKey_eq,
+          hr0, hk0, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, PMF.bind_map,
+          PMF.map_comp, Function.comp_def, newKeyDist_eq_newKey0Dist sampleKey κ sid chosen?
+            s r0 hs hfp]
 
 /-- `dummy0Step` invariance under `EqModPwKey1` for `newKey sid 0 chosen?`. -/
-public theorem dummy0Step_newKey0_eqMod (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+public theorem dummy0Step_newKey0_eqMod {β : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (sid : PAKESessionId) (chosen? : Option Key) {s₁ s₂ : PAKEState Key}
     (h : EqModPwKey1 sid s₁ s₂) (hsec : s₁.secParam = κ) (hc0 : s₁.corrupt0 = true)
     (hc1 : s₁.corrupt1 = false) (fg : Option (List Bool))
-    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) →
-      PMF (Option (List Bool) × Option (List Bool)))
+    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) → PMF β)
     (hcont : ∀ r a b, EqModPwKey1 sid a b →
       a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false →
       ((hydrate1 sampleKey κ sid a).bind fun t => k_cont r t fg) =
@@ -440,71 +470,29 @@ public theorem dummy0Step_newKey0_eqMod (sampleKey : ℕ → ProbComp Key) (κ :
     ((hydrate1 sampleKey κ sid s₂).bind fun t =>
       (dummy0Step sampleKey sid (.inr (.newKey sid 0 chosen?)) (t, fg)).bind fun (r, y) =>
         k_cont r y.1 y.2) := by
-  have hne := dummy0Step_eq_map_of_ne sampleKey sid (.inr (.newKey sid 0 chosen?))
-    (fun _ h => by cases h)
   have hdone : ∀ a b r, EqModPwKey1 sid a b → hasKey0 sid a = true →
       a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false → k_cont r a fg = k_cont r b fg :=
     fun a b r hab hh ha hb hc => by
       cases hga : a.getRecord 1 sid <;> cases hgb : b.getRecord 1 sid <;>
         simpa [hydrate1, hh, (eqMod_hasKey0 sid hab).symm.trans hh, hga, hgb] using
           hcont r a b hab ha hb hc
-  have hside : ∀ s : PAKEState Key, s.secParam = κ → s.corrupt0 = true → s.corrupt1 = false →
-      ((hydrate1 sampleKey κ sid s).bind fun t =>
-        (dummy0Step sampleKey sid (.inr (.newKey sid 0 chosen?)) (t, fg)).bind fun (r, y) =>
-          k_cont r y.1 y.2) =
-      match s.getRecord 0 sid with
-      | none => (hydrate1 sampleKey κ sid s).bind fun t => k_cont (.inr (.keyDelivered none)) t fg
-      | some r0 =>
-        if r0.key.isSome then (hydrate1 sampleKey κ sid s).bind fun t =>
-            k_cont (.inr (.keyDelivered (some r0.toView))) t fg
-        else (match (match r0.status with | .compromised => chosen? | _ => none) with
-            | some k => PMF.pure k | none => (sampleKey κ).eval).bind fun k =>
-              k_cont (.inr (.keyDelivered (some { r0 with key := some k }.toView)))
-                (s.setRecord 0 sid { r0 with key := some k }) fg := fun s hs h0 h1 => by
-    cases hr0 : s.getRecord 0 sid with
-    | none =>
-      exact PMF.bind_congr_on_support _ _ _ fun t ht => by
-        simp [hne, fpakeNetStep, fpakeRouterStep, eval_newKey_eq,
-          ((eqMod_hydrate1_support sampleKey κ sid ht).2.2.2.2.1 0 sid (by simp)).trans hr0]
-    | some r0 =>
-      cases hk0 : r0.key with
-      | some _ =>
-        have hh0 : hasKey0 sid s = true := by simp [hasKey0, hr0, hk0]
-        rw [show hydrate1 sampleKey κ sid s = PMF.pure s by
-          cases h1' : s.getRecord 1 sid <;> simp [hydrate1, h1', hh0], PMF.pure_bind]
-        simp [hne, fpakeNetStep, fpakeRouterStep, eval_newKey_eq, hr0, hk0]
-      | none =>
-        simp only [hk0, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-        by_cases hact : ∃ r1, s.getRecord 1 sid = some r1 ∧
-            r1.key.isSome = true ∧ r1.status = .fresh
-        · rcases hact with ⟨r1, hr1, hk1, hs1⟩
-          exact dummy0Step_newKey0_active sampleKey κ sid chosen? s r0 r1 hr0 hk0 hr1
-            hk1 hs1 hs h0 h1 fg k_cont hdone
-        · refine dummy0Step_newKey0_unpaired sampleKey κ sid chosen? s r0 hr0 hk0 ?_ hs ?_ fg _
-          · cases hr1 : s.getRecord 1 sid with
-            | none => simp [PAKEState.freshPartnerKey, partner_zero, hr1]
-            | some r1 => cases hk1 : r1.key <;> cases hs1 : r1.status <;>
-                simp_all [PAKEState.freshPartnerKey, partner_zero]
-          · cases hr1 : s.getRecord 1 sid with
-            | none => simp [hydrate1, hr1]
-            | some _ =>
-              simp only [hydrate1, hr1, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
-                ite_eq_right_iff]
-              exact fun ⟨⟨hk1, hs1⟩, _⟩ => absurd ⟨_, hr1, hk1, hs1⟩ hact
-  rw [hside s₁ hsec hc0 hc1, hside s₂ (h.1.symm.trans hsec) (h.2.1.symm.trans hc0)
-      (h.2.2.1.symm.trans hc1), h.2.2.2.2.1 0 sid (by simp)]
-  cases s₂.getRecord 0 sid
-  · exact hcont _ s₁ s₂ h hsec hc0 hc1
-  · dsimp only; split_ifs <;> [exact hcont _ s₁ s₂ h hsec hc0 hc1;
-      exact congrArg (PMF.bind _) (funext fun _ => hdone _ _ _
-        (eqMod_setRecord sid h 0 sid _ (by simp))
-        (by simp [hasKey0, PAKEState.getRecord_setRecord]) hsec hc0 hc1)]
+  rw [dummy0Step_newKey0_eval sampleKey κ sid chosen? s₁ hsec hc0 hc1 fg k_cont hdone,
+    dummy0Step_newKey0_eval sampleKey κ sid chosen? s₂ (h.1.symm.trans hsec)
+      (h.2.1.symm.trans hc0) (h.2.2.1.symm.trans hc1) fg k_cont hdone,
+    h.2.2.2.2.1 0 sid (by simp)]
+  cases s₂.getRecord 0 sid with
+  | none => exact hcont _ s₁ s₂ h hsec hc0 hc1
+  | some r0 =>
+    dsimp only
+    split_ifs
+    · exact hcont _ s₁ s₂ h hsec hc0 hc1
+    · exact congrArg (PMF.bind _) (funext fun _ => hdone _ _ _ (eqMod_setRecord sid h 0 sid _)
+        (by simp [hasKey0, PAKEState.getRecord_setRecord]) hsec hc0 hc1)
 
-private theorem dummy0Step_newKey1_some_eq (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+private theorem dummy0Step_newKey1_some_eq {β : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (sid : PAKESessionId) (chosen? : Option Key) (s : PAKEState Key) (r : PAKEPartyRecord Key)
     (hr : s.getRecord 1 sid = some r) (hkr : r.key.isSome = true) (fg : Option (List Bool))
-    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) →
-      PMF (Option (List Bool) × Option (List Bool)))
+    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) → PMF β)
     {t : PAKEState Key} (ht : t ∈ (hydrate1 sampleKey κ sid s).support) :
     (dummy0Step sampleKey sid (.inr (.newKey sid 1 chosen?)) (t, fg)).bind
       (fun (r', y) => k_cont r' y.1 y.2) =
@@ -522,15 +510,12 @@ private theorem dummy0Step_newKey1_some_eq (sampleKey : ℕ → ProbComp Key) (�
     simp [fpakeNetStep, fpakeRouterStep, eval_newKey_eq, htr, hview.2,
       PAKEPartyRecord.toView, hview.1, hkr]
 
-private theorem dummy0Step_newKey1_none_eqMod (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+private theorem dummy0Step_newKey1_none_eqMod {β : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (sid : PAKESessionId) (chosen? : Option Key) {s₁ s₂ : PAKEState Key}
     (h : EqModPwKey1 sid s₁ s₂) (hsec : s₁.secParam = κ) (hc0 : s₁.corrupt0 = true)
     (hc1 : s₁.corrupt1 = false) (fg : Option (List Bool))
-    {r₁ r₂ : PAKEPartyRecord Key} (_hr1 : s₁.getRecord 1 sid = some r₁)
-    (_hr2 : s₂.getRecord 1 sid = some r₂) (hs : r₁.status = r₂.status)
-    (_hk1 : r₁.key = none) (_hk2 : r₂.key = none)
-    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) →
-      PMF (Option (List Bool) × Option (List Bool)))
+    {r₁ r₂ : PAKEPartyRecord Key} (hs : r₁.status = r₂.status)
+    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) → PMF β)
     (hcont : ∀ r a b, EqModPwKey1 sid a b →
       a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false →
       ((hydrate1 sampleKey κ sid a).bind fun t => k_cont r t fg) =
@@ -548,18 +533,17 @@ private theorem dummy0Step_newKey1_none_eqMod (sampleKey : ℕ → ProbComp Key)
       (s₂.setRecord 1 sid { r₂ with key := some k₂ }) (eqMod_set1 sid h hs rfl) hsec hc0 hc1
   cases hh0 : hasKey0 sid s₁ with
   | true =>
-    have hhset : ∀ (s : PAKEState Key) (r : PAKEPartyRecord Key) k, hasKey0 sid s = true →
-        hydrate1 sampleKey κ sid (s.setRecord 1 sid { r with key := some k }) =
-          PMF.pure (s.setRecord 1 sid { r with key := some k }) := fun s r k hh => by
-      have hh' : hasKey0 sid (s.setRecord 1 sid { r with key := some k }) = true := by
-        simpa [hasKey0, PAKEState.getRecord_setRecord] using hh
-      rw [hydrate1, PAKEState.getRecord_setRecord, ite_eq_left ⟨rfl, rfl⟩, hh']
-      simp
     have heq_k : ∀ k₁ k₂,
         k_cont (.inr (.keyDelivered (some { r₁ with key := some k₁ }.toView)))
           (s₁.setRecord 1 sid { r₁ with key := some k₁ }) fg =
         k_cont (.inr (.keyDelivered (some { r₂ with key := some k₂ }.toView)))
           (s₂.setRecord 1 sid { r₂ with key := some k₂ }) fg := fun k₁ k₂ => by
+      have hhset : ∀ (s : PAKEState Key) (r : PAKEPartyRecord Key) k, hasKey0 sid s = true →
+          hydrate1 sampleKey κ sid (s.setRecord 1 sid { r with key := some k }) =
+            PMF.pure (s.setRecord 1 sid { r with key := some k }) := fun s r k hh => by
+        have hh' : hasKey0 sid (s.setRecord 1 sid { r with key := some k }) = true := by
+          simpa [hasKey0, PAKEState.getRecord_setRecord] using hh
+        simp [hydrate1, PAKEState.getRecord_setRecord, hh']
       have h1 := hc_eq k₁ k₂
       rw [hhset s₁ r₁ k₁ hh0, hhset s₂ r₂ k₂ ((eqMod_hasKey0 sid h).symm.trans hh0),
         PMF.pure_bind, PMF.pure_bind] at h1
@@ -575,30 +559,27 @@ private theorem dummy0Step_newKey1_none_eqMod (sampleKey : ℕ → ProbComp Key)
     · exact heq_k _ _
   | false =>
     have hh02f : hasKey0 sid s₂ = false := (eqMod_hasKey0 sid h).symm.trans hh0
-    cases hs1 : r₁.status
-    · rcases (sampleKey κ).eval.support_nonempty with ⟨k0, _⟩
+    cases hs1 : r₁.status with
+    | fresh =>
+      rcases (sampleKey κ).eval.support_nonempty with ⟨k0, _⟩
       have h1 := hc_eq k0 k0
       rw [hydrate1_set1_fresh sampleKey κ sid s₁ r₁ hs1 hh0 k0,
         hydrate1_set1_fresh sampleKey κ sid s₂ r₂ (hs.symm.trans hs1) hh02f k0] at h1
       simpa [PMF.bind_map, newKeyDist, newKeyTarget, hs1, hs.symm.trans hs1, hsec, hsec2,
         freshPartnerKey_none_of_no_key0 sid r₁ hh0, freshPartnerKey_none_of_no_key0 sid r₂ hh02f,
         PAKEPartyRecord.toView, Function.comp_def] using h1
-    · simp only [newKeyDist, newKeyTarget, hs1, hs.symm.trans hs1, hsec, hsec2]
-      exact congrArg (PMF.bind _) (funext fun k => by
-        simpa [hydrate1, PAKEState.getRecord_setRecord, hs1, hs.symm.trans hs1,
-          PAKEPartyRecord.toView] using hc_eq k k)
-    · simp only [newKeyDist, newKeyTarget, hs1, hs.symm.trans hs1, hsec, hsec2]
+    | compromised | interrupted =>
+      simp only [newKeyDist, newKeyTarget, hs1, hs.symm.trans hs1, hsec, hsec2]
       exact congrArg (PMF.bind _) (funext fun k => by
         simpa [hydrate1, PAKEState.getRecord_setRecord, hs1, hs.symm.trans hs1,
           PAKEPartyRecord.toView] using hc_eq k k)
 
 /-- `dummy0Step` invariance under `EqModPwKey1` for `newKey sid 1 chosen?`. -/
-public theorem dummy0Step_newKey1_eqMod (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+public theorem dummy0Step_newKey1_eqMod {β : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (sid : PAKESessionId) (chosen? : Option Key) {s₁ s₂ : PAKEState Key}
     (h : EqModPwKey1 sid s₁ s₂) (hsec : s₁.secParam = κ) (hc0 : s₁.corrupt0 = true)
     (hc1 : s₁.corrupt1 = false) (fg : Option (List Bool))
-    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) →
-      PMF (Option (List Bool) × Option (List Bool)))
+    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) → PMF β)
     (hcont : ∀ r a b, EqModPwKey1 sid a b →
       a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false →
       ((hydrate1 sampleKey κ sid a).bind fun t => k_cont r t fg) =
@@ -629,11 +610,66 @@ public theorem dummy0Step_newKey1_eqMod (sampleKey : ℕ → ProbComp Key) (κ :
       exact hcont _ s₁ s₂ h hsec hc0 hc1
     | none =>
       have hk2f : r₂.key = none := Option.isNone_iff_eq_none.mp
-        (Option.isSome_eq_false_iff.mp (by rw [← hk, hk1]; rfl))
+        (Option.isSome_eq_false_iff.mp (hk.symm.trans (by simp [hk1])))
       simp only [hydrate1, hr1, hr2, hk1, hk2f, Option.isSome_none, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, hne, fpakeNetStep, fpakeRouterStep,
         eval_newKey_eq, PMF.bind_map, PMF.map_comp, Function.comp_def]
       exact dummy0Step_newKey1_none_eqMod sampleKey κ sid chosen? h hsec hc0 hc1 fg
-        hr1 hr2 hs hk1 hk2f k_cont hcont
+        hs k_cont hcont
+
+/-- `dummy0Step` invariance under `EqModPwKey1` for `testPwd sid 1 g`. -/
+public theorem dummy0Step_testPwd1_eqMod {β : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
+    (sid : PAKESessionId) (g : List Bool) {s₁ s₂ : PAKEState Key}
+    (h : EqModPwKey1 sid s₁ s₂) (hsec : s₁.secParam = κ) (hc0 : s₁.corrupt0 = true)
+    (hc1 : s₁.corrupt1 = false) (fg : Option (List Bool))
+    (k_cont : RoutedNetR (PAKEOutput Key) PAKEBackR → PAKEState Key → Option (List Bool) → PMF β)
+    (hcont : ∀ r fg' a b, EqModPwKey1 sid a b →
+      a.secParam = κ → a.corrupt0 = true → a.corrupt1 = false →
+      ((hydrate1 sampleKey κ sid a).bind fun t => k_cont r t fg') =
+      ((hydrate1 sampleKey κ sid b).bind fun t => k_cont r t fg')) :
+    ((hydrate1 sampleKey κ sid s₁).bind fun t =>
+      (dummy0Step sampleKey sid (.inr (.testPwd sid 1 g)) (t, fg)).bind fun (r, y) =>
+        k_cont r y.1 y.2) =
+    ((hydrate1 sampleKey κ sid s₂).bind fun t =>
+      (dummy0Step sampleKey sid (.inr (.testPwd sid 1 g)) (t, fg)).bind fun (r, y) =>
+        k_cont r y.1 y.2) := by
+  cases hr1 : s₁.getRecord 1 sid <;> cases hr2 : s₂.getRecord 1 sid
+  · simpa [hydrate1, dummy0Step, hr1, hr2] using hcont _ _ _ _ h hsec hc0 hc1
+  · exact absurd h.2.2.2.2.2 (by simp [hr1, hr2])
+  · exact absurd h.2.2.2.2.2 (by simp [hr1, hr2])
+  · rename_i r₁ r₂
+    obtain ⟨hs, hk⟩ := eqMod_get1 h hr1 hr2
+    cases hk1 : r₁.key with
+    | some _ =>
+      have hnoop : ∀ s (r : PAKEPartyRecord Key), s.getRecord 1 sid = some r →
+          r.key.isSome = true → ∀ t ∈ (hydrate1 sampleKey κ sid s).support,
+            dummy0Step sampleKey sid (.inr (.testPwd sid 1 g)) (t, fg) =
+              PMF.pure (.inr (.testResult false), (t, fg)) := fun s r hr hkr t ht => by
+        have hv := (eqMod_hydrate1_support sampleKey κ sid ht).2.2.2.2.2
+        rw [hr] at hv
+        cases htr : t.getRecord 1 sid with
+        | none => simp [htr] at hv
+        | some rt =>
+          simp only [htr, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hv
+          simp [dummy0Step, htr, Option.isNone_eq_false_iff.mpr (hv.2.trans hkr)]
+      rw [PMF.bind_congr_on_support (hydrate1 sampleKey κ sid s₁) _
+            (fun t => k_cont (.inr (.testResult false)) t fg)
+            (fun t ht => by rw [hnoop s₁ r₁ hr1 (by simp [hk1]) t ht, PMF.pure_bind]),
+          PMF.bind_congr_on_support (hydrate1 sampleKey κ sid s₂) _
+            (fun t => k_cont (.inr (.testResult false)) t fg)
+            (fun t ht => by
+              rw [hnoop s₂ r₂ hr2 (hk.symm.trans (by simp [hk1])) t ht, PMF.pure_bind])]
+      exact hcont _ _ _ _ h hsec hc0 hc1
+    | none =>
+      have hk2 : r₂.key = none := Option.isNone_iff_eq_none.mp
+        (Option.isSome_eq_false_iff.mp (hk.symm.trans (by simp [hk1])))
+      simp only [hydrate1, dummy0Step, hr1, hr2, hk1, hk2, hs, Option.isSome_none,
+        Option.isNone_none, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
+      split_ifs
+      · simpa [hydrate1, PAKEState.getRecord_setRecord, hk1, hk2] using
+          hcont (.inr (.testResult false)) (fg <|> some g) _ _
+            (eqMod_set1 sid h (r₁ := { r₁ with status := .interrupted })
+              (r₂ := { r₂ with status := .interrupted }) rfl hk) hsec hc0 hc1
+      · simpa [hydrate1, hr1, hr2, hk1, hk2] using hcont _ _ _ _ h hsec hc0 hc1
 
 end Cslib.Crypto.Protocols.UC.PAKE

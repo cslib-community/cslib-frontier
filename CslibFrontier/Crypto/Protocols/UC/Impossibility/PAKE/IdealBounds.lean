@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 # Single-Guess Secrecy of `fpake` at `C = {0}`
 
 This module re-exports the pre-guess view and `noGuess1` coupling from
-`CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealStep` and proves the sharp `2 * epsPwd`
+`CslibFrontier.Crypto.Protocols.UC.Impossibility.PAKE.IdealStep` and proves the `2 * epsPwd`
 single-online-guess secrecy bound `fpake_single_guess_secrecy_corrupt0` against arbitrary (even
 unbounded) simulators `S0`.
 
@@ -25,7 +25,7 @@ statistical, unbounded-local-computation, static-corruption, pull-based UC port 
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKE.fpake_single_guess_secrecy_corrupt0`: sharp `2 * epsPwd`
+* `Cslib.Crypto.Protocols.UC.PAKE.fpake_single_guess_secrecy_corrupt0`: `2 * epsPwd`
   single-online-guess secrecy bound for `fpake` at `C = {0}`.
 
 ## References
@@ -72,7 +72,7 @@ private theorem liftNet_toNetProg {α : Type}
       simpa using (OracleComp.QueriesSatisfy.liftBind_iff.mp hp').2 r
     change liftNet (ProbOracleComp.sample (ProbComp.unifFin n) >>= fun r =>
       toNetProg (cont r) (hc r)) = _
-    rw [liftNet_sample_bind]
+    simp only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
     exact congrArg _ (funext fun r => ih r (hc r))
   | query_bind q _ ih =>
     rcases q with _ | rq
@@ -87,10 +87,7 @@ private theorem queriesSatisfy_liftRightProgram {α : Type}
   induction p using ProbOracleComp.induction with
   | pure _ => exact OracleComp.QueriesSatisfy.pure _
   | sample_bind _ _ ih =>
-    rw [show Machine.liftRightProgram (partySpec 2 PAKEInput (PAKEOutput Key))
-        (ProbOracleComp.sample _ >>= _) = ProbOracleComp.sample _ >>= fun r =>
-          Machine.liftRightProgram (partySpec 2 PAKEInput (PAKEOutput Key)) _ from
-      liftNet_sample_bind _ _]
+    simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
     exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _) ih
   | query_bind _ _ ih =>
     simp only [Machine.liftRightProgram, OracleComp.interpret_bind]
@@ -165,9 +162,9 @@ private theorem tsum_two_guesses_le {samplePwd : PMF (List Bool)}
         tsum_le_tsum fun p => mul_le_mul_right (add_le_add (hpt p.1) (hpt p.2)) _
     _ = 2 * εPwd := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, two_mul]
 
-/-- **Sharp `2 * epsPwd` single-online-guess secrecy of `fpake` at `C = {0}`:** for any
+/-- **`2 * epsPwd` single-online-guess secrecy of `fpake` at `C = {0}`:** for any
 `sampleKey`, any `samplePwd` with max point mass `<= epsPwd`, any (even unbounded) simulator `S0`,
-and any continuation `prog` making no honest party-`1` queries after `newSession sid pw`, guessing
+and any continuation `prog` making no party-port queries after `newSession sid pw`, guessing
 `pw` succeeds with probability at most `2 * epsPwd`. -/
 public theorem fpake_single_guess_secrecy_corrupt0 {AdvQ AdvR : Type}
     (sampleKey : ℕ → ProbComp Key) (samplePwd : ℕ → ProbComp (List Bool))

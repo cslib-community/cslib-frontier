@@ -470,7 +470,7 @@ private theorem isExtQueryBounded_pakeMatchLoop (prot : PlainPAKEProtocol State0
     rw [pakeMatchLoop, show 2 * (rem + 1) = 1 + (0 + (1 + 2 * rem)) by omega]
     refine (OracleComp.IsCostBounded.query _).bind fun r₀ => ?_
     rcases r₀ with _ | ⟨(_ | m₀) | _ | _⟩ <;> try exact .pure _ _
-    exact (isExtQueryBounded_sample _).bind fun y =>
+    exact (ProbOracleComp.IsQueryBounded.sample _).bind fun y =>
       (OracleComp.IsCostBounded.query _).bind fun _ =>
         isExtQueryBounded_pakeMatchLoop prot κ rem (t + 1) y.2
 
@@ -482,13 +482,13 @@ public theorem isExtQueryBounded_pakeMatchEnv [DecidableEq Key]
       (2 * prot.rounds κ + 2) := by
   rw [pakeMatchEnv, show 2 * prot.rounds κ + 2 =
       0 + (1 + (0 + (2 * prot.rounds κ + (1 + 0)))) by omega]
-  refine (isExtQueryBounded_sample _).bind fun _ =>
+  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (isExtQueryBounded_sample _).bind fun st₁ =>
+      (ProbOracleComp.IsQueryBounded.sample _).bind fun st₁ =>
         (isExtQueryBounded_pakeMatchLoop prot κ (prot.rounds κ) 0 st₁).bind fun
           | none => .pure _ _
           | some _ => (OracleComp.IsCostBounded.query _).bind fun _ =>
-              (isExtQueryBounded_sample _).bind_pure
+              (ProbOracleComp.IsQueryBounded.sample _).bind_pure
 
 private theorem isQueryBounded_pakeExtractLoop (sid : PAKESessionId) (S₁ : PlainPAKESim Msg Key)
     {κ tS : ℕ} (hS : (S₁ κ {1}).IsBounded tS) : ∀ rem stS comp,
@@ -545,14 +545,14 @@ private theorem isExtQueryBounded_pakeExtractLoop (sid : PAKESessionId) (S₁ : 
   | 0, _, _ => .pure _ _
   | rem + 1, stS, comp => by
     rw [pakeExtractLoop, show 2 * (rem + 1) = 0 + (1 + (1 + (0 + 2 * rem))) by omega]
-    refine (isExtQueryBounded_sample _).bind fun
+    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun
       | .inl _ => .pure _ _
       | .inr ((r₀, stS'), comp') => by
         rcases r₀ with _ | ⟨(_ | m₀) | _ | _⟩ <;> try exact .pure _ _
         refine (OracleComp.IsCostBounded.query _).bind fun _ =>
           (OracleComp.IsCostBounded.query _).bind fun r₁ => ?_
         rcases r₁ with _ | ⟨_ | (_ | m₁) | _⟩ <;> try exact .pure _ _
-        exact (isExtQueryBounded_sample _).bind fun
+        exact (ProbOracleComp.IsQueryBounded.sample _).bind fun
           | .inl _ => .pure _ _
           | .inr ((_, stS''), comp'') =>
             isExtQueryBounded_pakeExtractLoop sid S₁ κ rem stS'' comp''
@@ -564,9 +564,9 @@ public theorem isExtQueryBounded_pakeExtractEnv (rounds : ℕ → ℕ)
     ProbOracleComp.IsQueryBounded (pakeExtractEnv rounds samplePwd sid S₁ κ z)
       (2 * rounds κ + 1) := by
   rw [pakeExtractEnv, show 2 * rounds κ + 1 = 0 + (1 + (0 + 2 * rounds κ)) by omega]
-  exact (isExtQueryBounded_sample _).bind fun _ =>
+  exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (isExtQueryBounded_sample _).bind fun stS =>
+      (ProbOracleComp.IsQueryBounded.sample _).bind fun stS =>
         (isExtQueryBounded_pakeExtractLoop sid S₁ κ (rounds κ) stS false).bind_pure
 
 end Environments
