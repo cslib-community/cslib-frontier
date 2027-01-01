@@ -246,10 +246,10 @@ private theorem bfrom_saltedPRFRealExp_eq_mixed {Salt Key X R : Type}
   · have he : Function.Injective (fun x : X => (a, k, x)) :=
       fun _ _ h => (Prod.mk.inj (Prod.mk.inj h).2).2
     rw [ite_eq_right hak]
-    conv_lhs => rw [← O.toPMF_bind_extend fun x hx =>
-      hak (Finset.mem_image.mpr ⟨(a, k, x), hx, rfl⟩)]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def,
-      saltedPRFRounds_run_query_eq_pure a k _ _ (fun x => he.extend_apply _ _ x)]
+    conv_lhs => rw [← O.toPMF_bind_bind_extend he (fun x hx =>
+      hak (Finset.mem_image.mpr ⟨(a, k, x), hx, rfl⟩))]
+    simp only [uniformOracle, saltedPRFRounds_run_query_eq_pure a k _ _
+      (fun x => he.extend_apply _ _ x)]
 
 private theorem bfrom_saltedPRFIdealExp_eq {Salt Key X R : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
