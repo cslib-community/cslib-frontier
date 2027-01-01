@@ -1197,16 +1197,6 @@ theorem zetaFlatten_natCast_add {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []
     change _ = _ + ((φ n).length : ℤ) + m
     omega
 
-omit [Inhabited α] in
-/-- If the factorization `t` of `t.flatten` consists of nonempty words, every position `p` of
-`t.flatten` lies in a word `t n`, at offset `r`. -/
-theorem exists_cumLen_add_eq {t : ωSequence (List α)} (ht : ∀ k, 0 < (t k).length)
-    (p : ℕ) : ∃ n r, r < (t n).length ∧ t.cumLen n + r = p := by
-  have hm := cumLen_strictMono ht
-  have hl := Nat.segment_lower_bound hm cumLen_zero p
-  have hu := Nat.segment_upper_bound hm cumLen_zero p
-  rw [cumLen_succ] at hu
-  exact ⟨Nat.segment t.cumLen p, p - t.cumLen (Nat.segment t.cumLen p), by omega, by omega⟩
 
 /-- Every position `q` of a bi-infinite concatenation of nonempty words lies in some word
 `φ p`, at offset `r`: moving the origin to the start of `φ p` moves it to `q - r`. -/

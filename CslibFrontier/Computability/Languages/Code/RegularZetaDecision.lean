@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Code.RegularOmegaDecision
 import Mathlib.Data.Fintype.Pigeonhole
 import CslibFrontier.Foundations.Data.OmegaSequence.TakeExtract
+import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
 # A decidable sufficient condition for regular ζ-codes
@@ -258,47 +259,14 @@ private theorem hasDisjointCycle_of_offset [Inhabited α] [Finite σ] {ls ls' : 
 
 /-! ### The ω- and `(−ω)`-code properties follow from unique decodability -/
 
-private theorem extract_eq_drop_take' {β : Type*} (xs : ωSequence β) {m n : ℕ} (h : m ≤ n) :
-    xs.extract m n = (xs.take n).drop m := by
-  refine List.ext_getElem (by simp [ωSequence.length_take]) fun t h₁ h₂ => ?_
-  simp only [ωSequence.length_extract] at h₁
-  rw [ωSequence.get_extract h₁, List.getElem_drop]
-  have := ωSequence.getElem?_take (s := xs) (k := m + t) (n := n) (by omega)
-  rw [List.getElem?_eq_getElem (by rw [ωSequence.length_take]; omega)] at this
-  exact (Option.some_injective _ this).symm
+private theorem length_markFirst (u : List α) : (markFirst u).length = u.length := by
+  cases u <;> simp
 
-/-- A segment between two word ends of a concatenation is the concatenation of the words in
-between. -/
-private theorem extract_cumLen_flatten {β : Type*} [Inhabited β] {s : ωSequence (List β)}
-    (hs : ∀ k, 0 < (s k).length) (a n : ℕ) :
-    s.flatten.extract (s.cumLen a) (s.cumLen (a + n)) = ((s.drop a).take n).flatten := by
-  have h₁ := ωSequence.flatten_take hs (a + n)
-  rw [ωSequence.take_add, List.flatten_append, ωSequence.flatten_take hs a] at h₁
-  rw [extract_eq_drop_take' _ ((ωSequence.cumLen_strictMono hs).monotone (Nat.le_add_right _ _)),
-    ← h₁, List.drop_left' (by simp [ωSequence.length_take])]
-
-/-- A segment inside one word of a concatenation is a segment of that word. -/
-private theorem extract_flatten_cumLen_add {β : Type*} [Inhabited β] {s : ωSequence (List β)}
-    (hs : ∀ k, 0 < (s k).length) (k : ℕ) {x y : ℕ} (hxy : x ≤ y) (hy : y ≤ (s k).length) :
-    s.flatten.extract (s.cumLen k + x) (s.cumLen k + y) = ((s k).take y).drop x := by
-  refine List.ext_getElem (by simp; omega) fun t h₁ h₂ => ?_
-  simp only [ωSequence.length_extract] at h₁
-  rw [ωSequence.get_extract h₁, List.getElem_drop, List.getElem_take, add_assoc,
-    ωSequence.flatten_get_add s (by omega) hs]
-
-/-- Mark the first letter of a word. -/
-private def markHead : List α → List (α × Bool)
-  | [] => []
-  | a :: t => (a, true) :: t.map (·, false)
-
-private theorem length_markHead (u : List α) : (markHead u).length = u.length := by
-  cases u <;> simp [markHead]
-
-private theorem getElem_markHead (u : List α) (i : ℕ) (hi : i < (markHead u).length) :
-    (markHead u)[i] = (u[i]'(by simpa [length_markHead] using hi), decide (i = 0)) := by
+private theorem getElem_markFirst (u : List α) (i : ℕ) (hi : i < (markFirst u).length) :
+    (markFirst u)[i] = (u[i]'(by simpa [length_markFirst] using hi), decide (i = 0)) := by
   cases u with
-  | nil => simp [markHead] at hi
-  | cons a t => cases i <;> simp [markHead]
+  | nil => simp at hi
+  | cons a t => cases i <;> simp
 
 private theorem markLast_append_singleton (l : List α) (a : α) :
     markLast (l ++ [a]) = l.map (·, false) ++ [(a, true)] := by
@@ -307,44 +275,44 @@ private theorem markLast_append_singleton (l : List α) (a : α) :
   | cons b l ih => simp [markLast_cons, ih]
 
 /-- Reading a word backwards turns its first letter into its last. -/
-private theorem reverse_markHead (u : List α) : (markHead u).reverse = markLast u.reverse := by
+private theorem reverse_markFirst (u : List α) : (markFirst u).reverse = markLast u.reverse := by
   cases u with
-  | nil => simp [markHead]
-  | cons a t => simp [markHead, markLast_append_singleton, List.map_reverse]
+  | nil => simp
+  | cons a t => simp [markLast_append_singleton, List.map_reverse]
 
-private theorem take_markHead (u : List α) {t : ℕ} (ht : 0 < t) :
-    (markHead u).take t = markHead (u.take t) := by
+private theorem take_markFirst (u : List α) {t : ℕ} (ht : 0 < t) :
+    (markFirst u).take t = markFirst (u.take t) := by
   cases u with
-  | nil => simp [markHead]
+  | nil => simp
   | cons a l =>
     cases t with
     | zero => omega
-    | succ t => simp [markHead, List.map_take]
+    | succ t => simp [List.map_take]
 
-private theorem drop_markHead (u : List α) {d : ℕ} (hd : 0 < d) :
-    (markHead u).drop d = (u.drop d).map (·, false) := by
+private theorem drop_markFirst (u : List α) {d : ℕ} (hd : 0 < d) :
+    (markFirst u).drop d = (u.drop d).map (·, false) := by
   cases u with
-  | nil => simp [markHead]
+  | nil => simp
   | cons a l =>
     cases d with
     | zero => omega
-    | succ d => simp [markHead, List.map_drop]
+    | succ d => simp [List.map_drop]
 
-private theorem cumLen_map_markHead (ls : ωSequence (List α)) :
-    (ls.map markHead).cumLen = ls.cumLen := by
+private theorem cumLen_map_markFirst (ls : ωSequence (List α)) :
+    (ls.map markFirst).cumLen = ls.cumLen := by
   funext k
   induction k with
   | zero => rfl
   | succ k ih =>
-    rw [ωSequence.cumLen_succ, ωSequence.cumLen_succ, ih, ωSequence.get_map, length_markHead]
+    rw [ωSequence.cumLen_succ, ωSequence.cumLen_succ, ih, ωSequence.get_map, length_markFirst]
 
 /-- Read backwards, a concatenation of head-marked words is the cut-marked encoding of the
 reversed words in reverse order. -/
-private theorem reverse_flatten_map_markHead (L : List (List α)) :
-    ((L.map markHead).flatten).reverse = encodeCuts (L.map List.reverse).reverse := by
+private theorem reverse_flatten_map_markFirst (L : List (List α)) :
+    ((L.map markFirst).flatten).reverse = encodeCuts (L.map List.reverse).reverse := by
   rw [List.reverse_flatten, encodeCuts_def, List.map_map, List.map_reverse, List.map_map]
   congr 2
-  exact List.map_congr_left fun u _ => reverse_markHead u
+  exact List.map_congr_left fun u _ => reverse_markFirst u
 
 /-- Two factorizations over a uniquely decodable language of the same ω-word with different
 first words have no common factor end. -/
@@ -413,41 +381,41 @@ private theorem isOmegaCode_of_not_hasDisjointCycle [Inhabited α] [Finite σ]
 
 /-- In a concatenation of head-marked words, the letter at offset `i` of word `k` is the `i`-th
 letter of that word, marked exactly when `i = 0`. -/
-private theorem flatten_map_markHead_cumLen_add [Inhabited α] {s : ωSequence (List α)}
+private theorem flatten_map_markFirst_cumLen_add [Inhabited α] {s : ωSequence (List α)}
     (hs : ∀ k, 0 < (s k).length) (k : ℕ) {i : ℕ} (hi : i < (s k).length) :
-    (s.map markHead).flatten (s.cumLen k + i) = ((s k)[i], decide (i = 0)) := by
-  have hs' : ∀ k, 0 < ((s.map markHead) k).length := fun k => by
-    rw [ωSequence.get_map, length_markHead]; exact hs k
-  have := ωSequence.flatten_get_add (s.map markHead) (n := k) (k := i)
-    (by rw [ωSequence.get_map, length_markHead]; exact hi) hs'
-  rw [cumLen_map_markHead] at this
+    (s.map markFirst).flatten (s.cumLen k + i) = ((s k)[i], decide (i = 0)) := by
+  have hs' : ∀ k, 0 < ((s.map markFirst) k).length := fun k => by
+    rw [ωSequence.get_map, length_markFirst]; exact hs k
+  have := ωSequence.flatten_get_add (s.map markFirst) (n := k) (k := i)
+    (by rw [ωSequence.get_map, length_markFirst]; exact hi) hs'
+  rw [cumLen_map_markFirst] at this
   rw [this]
-  simp only [ωSequence.get_map, getElem_markHead]
+  simp only [ωSequence.get_map, getElem_markFirst]
 
-private theorem fst_flatten_map_markHead [Inhabited α] {s : ωSequence (List α)}
-    (hs : ∀ k, 0 < (s k).length) (n : ℕ) : ((s.map markHead).flatten n).1 = s.flatten n := by
-  obtain ⟨k, i, hi, rfl⟩ := exists_cumLen_add_eq hs n
-  rw [flatten_map_markHead_cumLen_add hs k hi, ωSequence.flatten_get_add s hi hs]
+private theorem fst_flatten_map_markFirst [Inhabited α] {s : ωSequence (List α)}
+    (hs : ∀ k, 0 < (s k).length) (n : ℕ) : ((s.map markFirst).flatten n).1 = s.flatten n := by
+  obtain ⟨k, i, hi, rfl⟩ := ωSequence.exists_cumLen_add_eq hs n
+  rw [flatten_map_markFirst_cumLen_add hs k hi, ωSequence.flatten_get_add s hi hs]
 
 /-- In a concatenation of head-marked words, a marked letter starts a word. -/
-private theorem exists_cumLen_of_snd_flatten_markHead [Inhabited α] {s : ωSequence (List α)}
-    (hs : ∀ k, 0 < (s k).length) {n : ℕ} (hn : ((s.map markHead).flatten n).2 = true) :
+private theorem exists_cumLen_of_snd_flatten_markFirst [Inhabited α] {s : ωSequence (List α)}
+    (hs : ∀ k, 0 < (s k).length) {n : ℕ} (hn : ((s.map markFirst).flatten n).2 = true) :
     ∃ k, n = s.cumLen k := by
-  obtain ⟨k, i, hi, rfl⟩ := exists_cumLen_add_eq hs n
-  rw [flatten_map_markHead_cumLen_add hs k hi] at hn
+  obtain ⟨k, i, hi, rfl⟩ := ωSequence.exists_cumLen_add_eq hs n
+  rw [flatten_map_markFirst_cumLen_add hs k hi] at hn
   simp only [decide_eq_true_eq] at hn
   exact ⟨k, by omega⟩
 
 omit [DecidablePred (· ∈ M.accept)] in
 /-- Reversed, the words of a segment of a factorization over the reversal of `M.accepts`, in
 reverse order, are nonempty words of `M.accepts`. -/
-private theorem mem_reverse_map_reverse_take {s : ωSequence (List α)}
-    (h : ∀ k, s k ∈ Language.reverse (M.accepts : Set (List α)) ∧ s k ≠ []) (a n : ℕ) :
-    ∀ u ∈ (((s.drop a).take n).map List.reverse).reverse, u ∈ M.accepts ∧ u ≠ [] := by
+private theorem mem_reverse_map_reverse_extract {s : ωSequence (List α)}
+    (h : ∀ k, s k ∈ Language.reverse (M.accepts : Set (List α)) ∧ s k ≠ []) (a b : ℕ) :
+    ∀ u ∈ ((s.extract a b).map List.reverse).reverse, u ∈ M.accepts ∧ u ≠ [] := by
   intro u hu
   simp only [List.mem_reverse, List.mem_map] at hu
   obtain ⟨v, hv, rfl⟩ := hu
-  obtain ⟨i, -, rfl⟩ := ωSequence.mem_take_iff.mp hv
+  obtain ⟨i, -, -, rfl⟩ := ωSequence.mem_extract_iff.mp hv
   refine ⟨Language.mem_reverse.mp (h _).1, ?_⟩
   rw [ne_eq, List.reverse_eq_nil_iff]
   exact (h _).2
@@ -462,23 +430,22 @@ private theorem cutDFA_evalFrom_reverse_extract [Inhabited α] {s : ωSequence (
     (hq₁ : M.evalFrom M.start ((s j₁).drop d₁).reverse = q)
     (hq₂ : M.evalFrom M.start ((s j₂).drop d₂).reverse = q) :
     (pairDFA.cutDFA M).evalFrom (some (some q))
-      ((s.map markHead).flatten.extract (s.cumLen j₁ + d₁) (s.cumLen j₂ + d₂)).reverse =
+      ((s.map markFirst).flatten.extract (s.cumLen j₁ + d₁) (s.cumLen j₂ + d₂)).reverse =
         some (some q) := by
   have hs : ∀ k, 0 < (s k).length := fun k => List.length_pos_iff.mpr (h k).2
-  have hs' : ∀ k, 0 < ((s.map markHead) k).length := fun k => by
-    rw [ωSequence.get_map, length_markHead]; exact hs k
+  have hs' : ∀ k, 0 < ((s.map markFirst) k).length := fun k => by
+    rw [ωSequence.get_map, length_markFirst]; exact hs k
   have hm := (ωSequence.cumLen_strictMono hs).monotone (show j₁ + 1 ≤ j₂ from hj)
-  have hA := extract_flatten_cumLen_add hs' j₁ (x := d₁) (y := (s j₁).length) hd₁'.le
-    (by rw [ωSequence.get_map, length_markHead])
-  rw [cumLen_map_markHead, ← ωSequence.cumLen_succ, ωSequence.get_map,
-    List.take_of_length_le (by rw [length_markHead]), drop_markHead _ hd₁] at hA
-  have hB := extract_cumLen_flatten hs' (j₁ + 1) (j₂ - (j₁ + 1))
-  rw [cumLen_map_markHead, show j₁ + 1 + (j₂ - (j₁ + 1)) = j₂ by omega, ωSequence.drop_map,
-    ← ωSequence.map_take] at hB
-  have hC := extract_flatten_cumLen_add hs' j₂ (Nat.zero_le d₂)
-    (by rw [ωSequence.get_map, length_markHead]; exact hd₂'.le)
-  rw [cumLen_map_markHead, add_zero, ωSequence.get_map, List.drop_zero,
-    take_markHead _ hd₂] at hC
+  have hA := ωSequence.extract_flatten_cumLen_add hs' j₁ (x := d₁) (y := (s j₁).length) hd₁'.le
+    (by rw [ωSequence.get_map, length_markFirst])
+  rw [cumLen_map_markFirst, ← ωSequence.cumLen_succ, ωSequence.get_map,
+    List.take_of_length_le (by rw [length_markFirst]), drop_markFirst _ hd₁] at hA
+  have hB := ωSequence.extract_flatten_cumLen hs' (show j₁ + 1 ≤ j₂ from hj)
+  rw [cumLen_map_markFirst, ← ωSequence.map_extract] at hB
+  have hC := ωSequence.extract_flatten_cumLen_add hs' j₂ (Nat.zero_le d₂)
+    (by rw [ωSequence.get_map, length_markFirst]; exact hd₂'.le)
+  rw [cumLen_map_markFirst, add_zero, ωSequence.get_map, List.drop_zero,
+    take_markFirst _ hd₂] at hC
   have h₁ : s.cumLen j₁ + d₁ ≤ s.cumLen (j₁ + 1) := by rw [ωSequence.cumLen_succ]; omega
   have hrev : (((s j₁).drop d₁).map (·, false)).reverse = ((s j₁).drop d₁).reverse.map (·, false) :=
     List.map_reverse.symm
@@ -490,9 +457,9 @@ private theorem cutDFA_evalFrom_reverse_extract [Inhabited α] {s : ωSequence (
     omega
   rw [← ωSequence.append_extract_extract h₁ (hm.trans (Nat.le_add_right _ _)),
     ← ωSequence.append_extract_extract hm (Nat.le_add_right _ d₂), hA, hB, hC,
-    List.reverse_append, List.reverse_append, reverse_markHead, reverse_flatten_map_markHead,
+    List.reverse_append, List.reverse_append, reverse_markFirst, reverse_flatten_map_markFirst,
     DFA.evalFrom_of_append, cutDFA_evalFrom_markLast_append_encodeCuts M (some q) hne₂ ?_
-      (mem_reverse_map_reverse_take M h _ _), hrev, cutDFA_evalFrom_map_false M none hne₁,
+      (mem_reverse_map_reverse_extract M h _ _), hrev, cutDFA_evalFrom_map_false M none hne₁,
     Option.getD_none, hq₁]
   rw [Option.getD_some, ← hq₂, ← DFA.evalFrom_of_append, ← List.reverse_append,
     List.take_append_drop]
@@ -503,21 +470,13 @@ private theorem cutDFA_evalFrom_reverse_extract [Inhabited α] {s : ωSequence (
 private theorem cutDFA_evalFrom_reverse_extract_cumLen [Inhabited α] {s : ωSequence (List α)}
     (h : ∀ k, s k ∈ Language.reverse (M.accepts : Set (List α)) ∧ s k ≠ []) {a b : ℕ}
     (hab : a ≤ b) : (pairDFA.cutDFA M).evalFrom (some none)
-      ((s.map markHead).flatten.extract (s.cumLen a) (s.cumLen b)).reverse = some none := by
-  have hs' : ∀ k, 0 < ((s.map markHead) k).length := fun k => by
-    rw [ωSequence.get_map, length_markHead]; exact List.length_pos_iff.mpr (h k).2
-  have hE := extract_cumLen_flatten hs' a (b - a)
-  rw [cumLen_map_markHead, Nat.add_sub_cancel' hab, ωSequence.drop_map,
-    ← ωSequence.map_take] at hE
-  rw [hE, reverse_flatten_map_markHead]
-  exact cutDFA_evalFrom_encodeCuts M (mem_reverse_map_reverse_take M h _ _)
-
-/-- Segments commute with letterwise maps. -/
-private theorem map_extract {β γ : Type*} (f : β → γ) (xs : ωSequence β) (m n : ℕ) :
-    (xs.extract m n).map f = (xs.map f).extract m n := by
-  refine List.ext_getElem (by simp) fun t h₁ _ => ?_
-  simp only [List.getElem_map, List.length_map, ωSequence.length_extract] at h₁ ⊢
-  rw [ωSequence.get_extract h₁, ωSequence.get_extract h₁, ωSequence.get_map]
+      ((s.map markFirst).flatten.extract (s.cumLen a) (s.cumLen b)).reverse = some none := by
+  have hs' : ∀ k, 0 < ((s.map markFirst) k).length := fun k => by
+    rw [ωSequence.get_map, length_markFirst]; exact List.length_pos_iff.mpr (h k).2
+  have hE := ωSequence.extract_flatten_cumLen hs' hab
+  rw [cumLen_map_markFirst, ← ωSequence.map_extract] at hE
+  rw [hE, reverse_flatten_map_markFirst]
+  exact cutDFA_evalFrom_encodeCuts M (mem_reverse_map_reverse_extract M h _ _)
 
 /-- A disjoint cycle from a word that marks both tracks, marks no letter on both tracks, runs the
 cut automaton on the first track from a factor end to a factor end, and runs it on the second
@@ -532,7 +491,7 @@ private theorem hasDisjointCycle_of_run {z : List (α × Bool × Bool)} (q : σ)
   rw [zetaDFA_evalFrom, pairDFA_evalFrom, h₁, h₂, h₃]
   simp only [pairCut₁, pairCut₂]
   rw [hr₁, hr₂, show pairDFA.divergeDFA.evalFrom (⟨true⟩ : ULift.{v} Bool) z = ⟨true⟩ from
-      ULift.ext ((divergeDFA_evalFrom _ _).mpr (Or.inl rfl))]
+      markSeenDFA_evalFrom _ true z]
   rfl
 
 /-- Two factorizations of the same ω-word over a uniquely decodable language with different
@@ -543,7 +502,7 @@ private theorem exists_cumLen_add_pos [Inhabited α] {S : Set (List α)}
     ∃ j d, 0 < d ∧ d < (ls' j).length ∧ ls.cumLen (k + 1) = ls'.cumLen j + d := by
   have hpos' : ∀ k, 0 < (ls' k).length := fun k =>
     List.length_pos_iff.mpr fun h₀ => hud.epsilon_notMem (h₀ ▸ h' k)
-  obtain ⟨j, d, hd, hjd⟩ := exists_cumLen_add_eq hpos' (ls.cumLen (k + 1))
+  obtain ⟨j, d, hd, hjd⟩ := ωSequence.exists_cumLen_add_eq hpos' (ls.cumLen (k + 1))
   refine ⟨j, d, Nat.pos_of_ne_zero fun hd0 => ?_, hd, hjd.symm⟩
   subst hd0
   exact false_of_cumLen_eq hud h h' hf h0 (Nat.succ_pos k) hjd.symm
@@ -583,14 +542,14 @@ private theorem hasDisjointCycle_of_reverse [Inhabited α] [Finite σ]
     have := hlt k₂
     omega
   have hC₁₂ : ls.cumLen (k₁ + 1) < ls.cumLen (k₂ + 1) := hm (by omega)
-  let X : ωSequence (α × Bool × Bool) := ⟨fun n => (((ls.map markHead).flatten n).1,
-    ((ls.map markHead).flatten n).2, ((ls'.map markHead).flatten n).2)⟩
+  let X : ωSequence (α × Bool × Bool) := ⟨fun n => (((ls.map markFirst).flatten n).1,
+    ((ls.map markFirst).flatten n).2, ((ls'.map markFirst).flatten n).2)⟩
   have hmem : ∀ x, x ∈ (X.extract (ls.cumLen (k₁ + 1)) (ls.cumLen (k₂ + 1))).reverse ↔
       ∃ n, ls.cumLen (k₁ + 1) ≤ n ∧ n < ls.cumLen (k₂ + 1) ∧ X n = x := fun x => by
     rw [List.mem_reverse, ωSequence.mem_extract_iff]
   have hmark : ∀ (s : ωSequence (List α)) (hs : ∀ k, 0 < (s k).length) k,
-      ((s.map markHead).flatten (s.cumLen k)).2 = true := fun s hs k => by
-    have := flatten_map_markHead_cumLen_add hs k (hs k)
+      ((s.map markFirst).flatten (s.cumLen k)).2 = true := fun s hs k => by
+    have := flatten_map_markFirst_cumLen_add hs k (hs k)
     rw [add_zero] at this
     rw [this]
     rfl
@@ -600,17 +559,18 @@ private theorem hasDisjointCycle_of_reverse [Inhabited α] [Finite σ]
     (List.any_eq_false.mpr fun x hx hx' => ?_) ?_ ?_
   · obtain ⟨n, hn₁, hn₂, rfl⟩ := (hmem x).mp hx
     simp only [Bool.and_eq_true] at hx'
-    obtain ⟨a, rfl⟩ := exists_cumLen_of_snd_flatten_markHead hpos hx'.1
-    obtain ⟨b, hb⟩ := exists_cumLen_of_snd_flatten_markHead hpos' hx'.2
+    obtain ⟨a, rfl⟩ := exists_cumLen_of_snd_flatten_markFirst hpos hx'.1
+    obtain ⟨b, hb⟩ := exists_cumLen_of_snd_flatten_markFirst hpos' hx'.2
     exact false_of_cumLen_eq hud h h' hf h0 (Nat.pos_of_ne_zero fun ha => by
       subst ha; rw [ωSequence.cumLen_zero] at hn₁; omega) hb
-  · rw [List.map_reverse, map_extract, show X.map track₁ = (ls.map markHead).flatten from
-      ωSequence.ext fun n => rfl]
+  · rw [List.map_reverse, ωSequence.map_extract,
+      show X.map track₁ = (ls.map markFirst).flatten from ωSequence.ext fun n => rfl]
     exact cutDFA_evalFrom_reverse_extract_cumLen M hh (by omega)
-  · rw [List.map_reverse, map_extract, show X.map track₂ = (ls'.map markHead).flatten from
-      ωSequence.ext fun n => Prod.ext (by
-        change ((ls.map markHead).flatten _).1 = ((ls'.map markHead).flatten _).1
-        rw [fst_flatten_map_markHead hpos, fst_flatten_map_markHead hpos', hf]) rfl, hJD k₁, hJD k₂]
+  · rw [List.map_reverse, ωSequence.map_extract,
+      show X.map track₂ = (ls'.map markFirst).flatten from ωSequence.ext fun n => Prod.ext (by
+        change ((ls.map markFirst).flatten _).1 = ((ls'.map markFirst).flatten _).1
+        rw [fst_flatten_map_markFirst hpos, fst_flatten_map_markFirst hpos', hf]) rfl,
+      hJD k₁, hJD k₂]
     exact cutDFA_evalFrom_reverse_extract M hh' hJ₁₂ (hD0 k₁) (hDl k₁) (hD0 k₂) (hDl k₂) hk₁ hk₂
 
 /-- Unique decodability and no disjoint cycle give the `(−ω)`-code property. -/
@@ -670,17 +630,6 @@ theorem isZetaCode_accepts_of_not_hasDisjointCycle [Inhabited α] [Finite σ]
 
 /-! ### The condition applies -/
 
-/-- An automaton for `{a}` over the one-letter alphabet `Unit`. -/
-private def singleDFA : DFA Unit (Fin 3) where
-  step p _ := if p = 0 then 1 else 2
-  start := 0
-  accept := {p | p = 1}
-
-private instance : DecidablePred (· ∈ singleDFA.accept) :=
-  fun p => inferInstanceAs (Decidable (p = 1))
-
-example : ¬HasDisjointCycle singleDFA := by decide +kernel
-
 /-- An automaton for `{101, 01}` over `Bool`. -/
 private def oneZeroOneDFA : DFA Bool (Fin 5) where
   step p a := if p = 0 then (if a then 1 else 2) else if p = 1 ∧ a = false then 2
@@ -710,7 +659,7 @@ private theorem mem_accepts_oneZeroOneDFA (w : List Bool) :
     simp
 
 /-- **The condition applies** (original). The automaton of the code `{101, 01}` over `Bool`
-(Example 3.1(3), p. 525) has no disjoint cycle (checked by `decide +kernel`), so
+(Example 3.1(3), p. 526) has no disjoint cycle (checked by `decide +kernel`), so
 `isZetaCode_accepts_of_not_hasDisjointCycle` applies to it. -/
 theorem exists_isUniquelyDecodable_not_hasDisjointCycle :
     ∃ (M : DFA Bool (Fin 5)) (_ : DecidablePred (· ∈ M.accept)),

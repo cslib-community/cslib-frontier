@@ -46,7 +46,7 @@ register_result "regular-zeta-code-criterion" where
     the state of M on the reversed rest of that word gives one. Then two ζ-factorizations over an \
     ω-code and (−ω)-code with a common cut are equivalent, so two non-equivalent ones have \
     disjoint cuts, and pigeonhole gives the cycle. The condition applies to the automaton of the \
-    code {101, 01} over Bool (Example 3.1(3), p. 525; the absence of a disjoint cycle is checked \
+    code {101, 01} over Bool (Example 3.1(3), p. 526; the absence of a disjoint cycle is checked \
     by decide +kernel). Being a code, or even an ω-code and a (−ω)-code, does not suffice alone: \
     {01, 10} (Example 3.1(2), p. 525; exists_isBiprefix_not_isZetaCode in omega-codes). The \
     condition is not necessary: {00} is a ζ-code whose automaton has a disjoint cycle, from the \

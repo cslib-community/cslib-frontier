@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.Precircular
+import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
 # ζ-codes in the hierarchy of Theorem 7.1
