@@ -8,23 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.LpNorm
-public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Basic.Real.ConjExponents
+import CslibFrontier.Foundations.Algebra.BigOperators.PiFinset
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
-import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
-import CslibFrontier.Foundations.Data.Finset.Holder
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.Data.ZMod.Basic -- shake: keep (used in ZMod boundary witnesses)
 
 /-!
@@ -39,34 +34,30 @@ additive group `G`, reusing the uniform probability-normalized `L^p` norm `Cslib
 
 ## Overview
 
-1. **Convolutions and `Cslib.lpNorm` group analysis:** `convProb S f x = 𝔼 s ∈ S, f (x - s)`
-   and empirical convolution `empConv s f x = 𝔼 j : Fin k, f (x - s j)`, together with
-   translation isometry (`lpNorm_add_right`, `lpNorm_sub_right`, `lpNorm_add_left`), Minkowski's
-   inequality (`lpNorm_add_le`, `lpNorm_expect_le`), Holder's inequality
-   (`expect_abs_mul_le_lpNorm_mul_lpNorm`), convolution contraction (`lpNorm_convProb_le`),
-   `m`-fold sumset telescoping (`lpNorm_translate_nsmul_sub_le`), and the Lopez-Ross/Holder
-   averaging coupling (`abs_expect_sub_le_lpNorm_mul_rpow`).
+1. **Convolutions and empirical convolutions:** `convProb S f x = 𝔼 s ∈ S, f (x - s)` and
+   `empConv s f x = 𝔼 j : Fin k, f (x - s j)`, together with unbiasedness
+   (`expect_piFinset_empConv`, via `Cslib.ForMathlib.Finset.expect_piFinset_avg_eq`),
+   exact non-abelian right-translation cancellation (`empConv_sub_right`), and `L^p` contraction
+   (`lpNorm_convProb_le`, via `Cslib.lpNorm_expect_le` and `Cslib.lpNorm_equiv`).
 2. **General `L^(2q)` empirical-convolution sampling (Marcinkiewicz-Zygmund bound):**
    `expect_piFinset_empConv_sub_convProb_pow_le` bounds
    `𝔼 s ∈ S^k, 𝔼 y, (empConv s f y - convProb S f y) ^ (2 * q)` by
-   `(8 * q / k) ^ q * 𝔼 y, |f y| ^ (2 * q)` for arbitrary `f : G → ℝ` via Rademacher
-   symmetrization (`Cslib.BitString.sum_piFinset_rademacher_symmetrization_pow`) and
-   Khintchine's inequality (`Cslib.BitString.lpNorm_sum_mul_signVal_le`, wrapped in average form
-   as `khintchine_expect_pow_le`).
-3. **Local and global Croot-Sisask `L^(2q)`, `L^2`, and `L^1` almost-periodicity:**
-   using the exact non-abelian right-translation cancellation `(y - t) - (u j - t) = y - u j`
-   and double counting on `(S + T)^k` (`exists_translate_filter_card_ge`),
-   `croot_sisask_lp_almost_periodicity` constructs a symmetric set `0 ∈ X ⊆ T - T` of size at
-   least `(1 / 2) * K ^ (-⌈64 * q / ε ^ 2⌉₊) * #T` of `(ε, L^(2q))` almost-periods of
-   `convProb S f`. Specializations give global density
-   (`croot_sisask_lp_almost_periodicity_global`), `L^2` (`croot_sisask_l2_almost_periodicity`),
-   and `L^1` / total-variation (`croot_sisask_l1_almost_periodicity`) forms.
+   `(8 * q / k) ^ q * 𝔼 y, |f y| ^ (2 * q)` for arbitrary `f : G → ℝ` via
+   `Cslib.BitString.expect_piFinset_avg_sub_expect_pow_le` (Rademacher symmetrization and
+   Khintchine's inequality in `CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments`).
+3. **Local and global Croot-Sisask `L^(2q)` and `L^2` almost-periodicity:** using the exact
+   non-abelian right-translation cancellation `(y - t) - (u j - t) = y - u j` and double counting
+   on `(S + T)^k` (`exists_translate_filter_card_ge`), `croot_sisask_lp_almost_periodicity`
+   constructs a symmetric set `0 ∈ X ⊆ T - T` of size at least
+   `(1 / 2) * K ^ (-⌈64 * q / ε ^ 2⌉₊) * #T` of `(ε, L^(2q))` almost-periods of `convProb S f`.
+   Specializations give global density (`croot_sisask_lp_almost_periodicity_global`) and `L^2`
+   (`croot_sisask_l2_almost_periodicity`) forms.
 4. **Iterated `k`-fold almost-periodicity:** combining `L^(2q)` almost-periodicity at
-   `q = max 1 ⌈log K⌉₊` with `k`-fold telescoping and `abs_expect_sub_le_lpNorm_mul_rpow`
-   yields `sanders_iterated_almost_periodicity` ([Sanders][Sanders2012], Proposition 4.2),
-   `sanders_prop_4_1` ([Sanders][Sanders2012], Proposition 4.1:
-   `k • X ⊆ (-A) + A + S + (-S)`), and `lovett_near_invariant_set` ([Lovett][Lovett2015],
-   Lemma 4.1).
+   `q = max 1 ⌈log K⌉₊` with `k`-fold telescoping (`IsAlmostPeriodSet.lpNorm_nsmul_sub_le`) and
+   `Cslib.abs_expect_sub_le_lpNorm_mul_rpow` yields `sanders_iterated_almost_periodicity`
+   ([Sanders][Sanders2012], Proposition 4.2), `sanders_prop_4_1` ([Sanders][Sanders2012],
+   Proposition 4.1: `k • X ⊆ (-A) + A + S + (-S)`), and `lovett_near_invariant_set`
+   ([Lovett][Lovett2015], Lemma 4.1).
 
 ## Main definitions
 
@@ -81,12 +72,8 @@ additive group `G`, reusing the uniform probability-normalized `L^p` norm `Cslib
 
 ## Main results
 
-* `Cslib.Combinatorics.Additive.BogolyubovRuzsa.lpNorm_add_le`: Minkowski's triangle inequality
-  for `Cslib.lpNorm`.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.lpNorm_convProb_le`: `L^p` contraction of
   normalized convolution for `1 ≤ p`.
-* `Cslib.Combinatorics.Additive.BogolyubovRuzsa.khintchine_expect_pow_le`: average-form
-  `L^(2q)` Khintchine moment bound for Rademacher averages.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.expect_piFinset_empConv_sub_convProb_pow_le`:
   general `L^(2q)` empirical-convolution Marcinkiewicz-Zygmund bound.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.exists_translate_filter_card_ge`: non-abelian
@@ -97,8 +84,6 @@ additive group `G`, reusing the uniform probability-normalized `L^p` norm `Cslib
   global density-parameterized Croot-Sisask `L^(2q)` almost-periodicity.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.croot_sisask_l2_almost_periodicity`:
   `L^2` Croot-Sisask almost-periodicity.
-* `Cslib.Combinatorics.Additive.BogolyubovRuzsa.croot_sisask_l1_almost_periodicity`:
-  `L^1` / total-variation Croot-Sisask almost-periodicity bridge.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.sanders_iterated_almost_periodicity`:
   explicit-constant Sanders Proposition 4.2 iterated `k`-fold almost-periodicity.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.sanders_prop_4_1`: explicit-constant Sanders
@@ -115,10 +100,13 @@ additive group `G`, reusing the uniform probability-normalized `L^p` norm `Cslib
 * [S. Lovett, *An Exposition of Sanders' Quasi-Polynomial Freiman-Ruzsa Theorem*,
   Theory of Computing, Graduate Surveys 6:1-14 (2015)][Lovett2015]
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
-* Reuses existing `CslibFrontier.Foundations.*` modules (Apache-2.0, Samuel Schlesinger and
-  contributors, including Vincent Liew for `Cslib.lpNorm_le_lpNorm_of_exponent_le` in
-  `CslibFrontier.Foundations.Analysis.LpNorm` and contributions to
-  `CslibFrontier.Foundations.Data.BitString.Sign`).
+* Reuses existing `CslibFrontier.Foundations.*` modules (Apache-2.0):
+  `CslibFrontier.Foundations.Analysis.LpNorm` (Samuel Schlesinger and Vincent Liew),
+  `CslibFrontier.Foundations.Algebra.BigOperators.PiFinset` (Anthropic, PBC, Aviv Bar Natan,
+  and Samuel Schlesinger), `CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments`
+  (Samuel Schlesinger), `CslibFrontier.Foundations.Data.Finset.Expect` (Samuel Schlesinger and
+  Vincent Liew), `CslibFrontier.Foundations.Data.Finset.Markov` (Samuel Schlesinger), and
+  `CslibFrontier.Foundations.Data.Finset.SumAveraging` (Samuel Schlesinger).
 -/
 
 public section
@@ -128,9 +116,9 @@ namespace Cslib.Combinatorics.Additive.BogolyubovRuzsa
 open Finset
 open scoped BigOperators Pointwise
 
-section ConvolutionsAndLpNorm
+section Convolutions
 
-variable {α G : Type*}
+variable {G : Type*}
 
 /-- Probability-normalized right convolution `(f * μ_S)(x) = 𝔼 s ∈ S, f (x - s)` of a real
 function `f : G → ℝ` against the uniform probability measure on a finite subset `S ⊆ G`. -/
@@ -243,195 +231,14 @@ theorem empConv_sub_right [AddGroup G] {k : ℕ} (s : Fin k → G) (f : G → �
     empConv (fun j => s j - t) f (x - t) = empConv s f x := by
   simp only [empConv, sub_sub_sub_cancel_right]
 
-/-- Unbiasedness of i.i.d. uniform empirical averages over `S ^ k`: for any finite set `S` and
-`1 ≤ k`, averaging `𝔼 j : Fin k, g (s j)` over `s ∈ S ^ k` equals `𝔼 a ∈ S, g a`. -/
-theorem expect_piFinset_avg_eq {α : Type*} (S : Finset α) (g : α → ℝ)
-    {k : ℕ} (hk : 1 ≤ k) :
-    𝔼 s ∈ Fintype.piFinset (fun _ : Fin k => S), 𝔼 j : Fin k, g (s j) = 𝔼 a ∈ S, g a := by
-  classical
-  rcases S.eq_empty_or_nonempty with rfl | hS
-  · have hpi : Fintype.piFinset (fun _ : Fin k => (∅ : Finset α)) = ∅ :=
-      eq_empty_of_forall_notMem fun s hs =>
-        notMem_empty _ (Fintype.mem_piFinset.mp hs ⟨0, by omega⟩)
-    simp only [hpi, expect_empty]
-  have hcoord (j : Fin k) :
-      𝔼 s ∈ Fintype.piFinset (fun _ : Fin k => S), g (s j) = 𝔼 a ∈ S, g a := by
-    let rest := Fintype.piFinset fun _ : {i : Fin k // i ≠ j} => S
-    have hrest_ne : rest.Nonempty :=
-      ⟨fun _ => hS.choose, Fintype.mem_piFinset.mpr fun _ => hS.choose_spec⟩
-    have heq : 𝔼 s ∈ Fintype.piFinset (fun _ : Fin k => S), g (s j) =
-        𝔼 p ∈ S ×ˢ rest, g p.1 :=
-      Finset.expect_equiv (Equiv.piSplitAt j fun _ => α) (fun s => by
-        simp only [rest, mem_product, Fintype.mem_piFinset, Equiv.piSplitAt_apply]
-        exact ⟨fun h => ⟨h j, fun i => h i.val⟩, fun ⟨h1, h2⟩ i => by
-          by_cases hi : i = j
-          · exact hi ▸ h1
-          · exact h2 ⟨i, hi⟩⟩) (fun _ _ => rfl)
-    rw [heq, Finset.expect_product]
-    exact Finset.expect_congr rfl fun a _ => by
-      dsimp only
-      exact Finset.expect_const hrest_ne _
-  have : Nonempty (Fin k) := ⟨⟨0, by omega⟩⟩
-  rw [Finset.expect_comm, Finset.expect_congr rfl fun j _ => hcoord j, Fintype.expect_const]
-
 /-- Unbiasedness of empirical convolution: averaging `empConv s f x` uniformly over `s ∈ S ^ k`
 recovers `convProb S f x` for any finite set `S` and `1 ≤ k`. -/
 theorem expect_piFinset_empConv [Sub G] (S : Finset G) (f : G → ℝ)
     {k : ℕ} (hk : 1 ≤ k) (x : G) :
     𝔼 s ∈ Fintype.piFinset (fun _ : Fin k => S), empConv s f x = convProb S f x := by
-  simpa only [empConv_apply, convProb_apply] using expect_piFinset_avg_eq S (fun u => f (x - u)) hk
-
-/-- Negating a function preserves `Cslib.lpNorm`. -/
-@[simp]
-theorem lpNorm_neg [Fintype α] (p : ℝ) (f : α → ℝ) :
-    lpNorm p (fun x => -f x) = lpNorm p f := by
-  simp only [lpNorm, abs_neg]
-
-/-- `Cslib.lpNorm` of the zero function vanishes for `p ≠ 0`. -/
-@[simp, scoped grind =]
-theorem lpNorm_zero_fn [Fintype α] {p : ℝ} (hp : p ≠ 0) :
-    lpNorm p (fun _ : α => (0 : ℝ)) = 0 := by
-  simp only [lpNorm, abs_zero, Real.zero_rpow hp, expect_const_zero,
-    Real.zero_rpow (inv_ne_zero hp)]
-
-/-- The `L^p` norm of a `Finset` indicator `if y ∈ B then 1 else 0` is `(#B / |α|) ^ p⁻¹` for
-`p ≠ 0`. -/
-theorem lpNorm_boole_mem [Fintype α] [DecidableEq α] {p : ℝ} (hp : p ≠ 0) (B : Finset α) :
-    lpNorm p (fun y => if y ∈ B then (1 : ℝ) else 0) =
-      ((B.card : ℝ) / (Fintype.card α : ℝ)) ^ p⁻¹ := by
-  rw [lpNorm, Fintype.expect_eq_sum_div_card]
-  congr 2
-  have hterm (y : α) : |if y ∈ B then (1 : ℝ) else 0| ^ p = if y ∈ B then 1 else 0 := by
-    by_cases hy : y ∈ B
-    · simp only [hy, ite_true, abs_one, Real.one_rpow]
-    · simp only [hy, ite_false, abs_zero, Real.zero_rpow hp]
-  simp only [hterm, sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul, mul_one]
-
-/-- Right-translation isometry of `Cslib.lpNorm` on any finite additive group. -/
-theorem lpNorm_add_right [AddGroup G] [Fintype G] (p : ℝ) (f : G → ℝ) (t : G) :
-    lpNorm p (fun x => f (x + t)) = lpNorm p f :=
-  lpNorm_equiv (Equiv.addRight t) p f
-
-/-- Right-subtraction isometry of `Cslib.lpNorm` on any finite additive group. -/
-theorem lpNorm_sub_right [AddGroup G] [Fintype G] (p : ℝ) (f : G → ℝ) (t : G) :
-    lpNorm p (fun x => f (x - t)) = lpNorm p f := by
-  simpa only [sub_eq_add_neg] using lpNorm_add_right p f (-t)
-
-/-- Left-translation isometry of `Cslib.lpNorm` on any finite additive group. -/
-theorem lpNorm_add_left [AddGroup G] [Fintype G] (p : ℝ) (f : G → ℝ) (t : G) :
-    lpNorm p (fun x => f (t + x)) = lpNorm p f :=
-  lpNorm_equiv (Equiv.addLeft t) p f
-
-/-- Right-translation invariance of uniform averages on any finite additive group. -/
-theorem expect_sub_right [AddGroup G] [Fintype G] (f : G → ℝ) (t : G) :
-    𝔼 y : G, f (y - t) = 𝔼 y : G, f y := by
-  simpa only [sub_eq_add_neg] using
-    Fintype.expect_equiv (Equiv.addRight (-t)) (fun y => f (y + -t)) f fun _ => rfl
-
-/-- Triangle inequality for finite averages: `|𝔼 i ∈ s, f i| ≤ 𝔼 i ∈ s, |f i|`. -/
-theorem abs_expect_le {ι : Type*} (s : Finset ι) (f : ι → ℝ) :
-    |𝔼 i ∈ s, f i| ≤ 𝔼 i ∈ s, |f i| := by
-  have hcard : |(s.card : ℝ)| = s.card := abs_of_nonneg (Nat.cast_nonneg _)
-  rw [Finset.expect_eq_sum_div_card, Finset.expect_eq_sum_div_card, abs_div, hcard]
-  exact div_le_div_of_nonneg_right (abs_sum_le_sum_abs f s) (Nat.cast_nonneg s.card)
-
-/-- Jensen's inequality for natural powers of finite averages:
-`|𝔼 i ∈ s, f i| ^ m ≤ 𝔼 i ∈ s, |f i| ^ m` on any nonempty `s`. -/
-theorem abs_expect_pow_le {ι : Type*} {s : Finset ι} (hs : s.Nonempty) (f : ι → ℝ) (m : ℕ) :
-    |𝔼 i ∈ s, f i| ^ m ≤ 𝔼 i ∈ s, |f i| ^ m := by
-  have hs_pos : (0 : ℝ) < s.card := Nat.cast_pos.mpr hs.card_pos
-  have hj := Real.pow_arith_mean_le_arith_mean_pow (s := s) (fun _ => (s.card : ℝ)⁻¹)
-    (fun i => |f i|) (fun _ _ => by positivity) (by simp [hs_pos.ne']) (fun _ _ => abs_nonneg _) m
-  refine (pow_le_pow_left₀ (abs_nonneg _) (abs_expect_le s f) m).trans ?_
-  simpa only [Finset.expect_eq_sum_div_card, div_eq_inv_mul, ← mul_sum] using hj
-
-/-- Markov's half-set lemma for `Finset.expect`: if `0 ≤ f` on `s` and `𝔼 i ∈ s, f i ≤ (1 / 2) * c`
-with `0 ≤ c`, then at least half of `s` satisfies `f i ≤ c`. -/
-theorem card_filter_le_ge_half_of_expect_le {ι : Type*} {s : Finset ι} {f : ι → ℝ}
-    (hf : ∀ i ∈ s, 0 ≤ f i) {c : ℝ} (hc : 0 ≤ c) (havg : 𝔼 i ∈ s, f i ≤ (1 / 2 : ℝ) * c)
-    [DecidablePred fun i => f i ≤ c] :
-    (1 / 2 : ℝ) * (s.card : ℝ) ≤ ((s.filter fun i => f i ≤ c).card : ℝ) := by
-  rcases s.eq_empty_or_nonempty with rfl | hs
-  · simp
-  rcases hc.eq_or_lt with rfl | hc_pos
-  · have hsum0 : ∑ i ∈ s, f i = 0 := by
-      rw [Finset.expect_eq_sum_div_card, mul_zero,
-        div_le_iff₀ (Nat.cast_pos.mpr hs.card_pos), zero_mul] at havg
-      exact le_antisymm havg (sum_nonneg hf)
-    have hfilt : s.filter (fun i => f i ≤ 0) = s :=
-      filter_true_of_mem fun i hi => ((sum_eq_zero_iff_of_nonneg hf).mp hsum0 i hi).le
-    rw [hfilt]
-    linarith [Nat.cast_nonneg (α := ℝ) s.card]
-  rw [Finset.expect_eq_sum_div_card, div_le_iff₀ (Nat.cast_pos.mpr hs.card_pos)] at havg
-  have hmark := Finset.card_filter_mul_le_sum s (fun i => ¬f i ≤ c) f hf
-    (fun _ _ h => (lt_of_not_ge h).le)
-  have hbad : ((s.filter fun i => ¬f i ≤ c).card : ℝ) ≤ (1 / 2 : ℝ) * (s.card : ℝ) :=
-    le_of_mul_le_mul_right ((hmark.trans havg).trans_eq (by ring)) hc_pos
-  have hsplit : ((s.filter fun i => f i ≤ c).card : ℝ) +
-      ((s.filter fun i => ¬f i ≤ c).card : ℝ) = (s.card : ℝ) := by
-    exact_mod_cast s.card_filter_add_card_filter_not (fun i => f i ≤ c)
-  linarith only [hbad, hsplit]
-
-/-- **Minkowski's triangle inequality** for `Cslib.lpNorm`: for `1 ≤ p`,
-`lpNorm p (f + g) ≤ lpNorm p f + lpNorm p g`. -/
-theorem lpNorm_add_le [Fintype α] {p : ℝ} (hp : 1 ≤ p) (f g : α → ℝ) :
-    lpNorm p (fun x => f x + g x) ≤ lpNorm p f + lpNorm p g := by
-  have hp0 : 0 < p := zero_lt_one.trans_le hp
-  rcases isEmpty_or_nonempty α with hα | hα
-  · simp only [lpNorm, univ_eq_empty, expect_empty, Real.zero_rpow (inv_ne_zero hp0.ne'),
-      add_zero, le_rfl]
-  have hlp (u : α → ℝ) :
-      lpNorm p u = (Fintype.card α : ℝ)⁻¹ ^ p⁻¹ * (∑ x : α, |u x| ^ p) ^ (1 / p) := by
-    rw [lpNorm, Fintype.expect_eq_sum_div_card, div_eq_inv_mul,
-      Real.mul_rpow (by positivity) (sum_nonneg fun _ _ => Real.rpow_nonneg (abs_nonneg _) _),
-      one_div]
-  rw [hlp, hlp, hlp, ← mul_add]
-  exact mul_le_mul_of_nonneg_left (Real.Lp_add_le Finset.univ f g hp) (by positivity)
-
-/-- Triangle inequality for differences in `Cslib.lpNorm`. -/
-theorem lpNorm_sub_le [Fintype α] {p : ℝ} (hp : 1 ≤ p) (f g h : α → ℝ) :
-    lpNorm p (fun x => f x - h x) ≤
-      lpNorm p (fun x => f x - g x) + lpNorm p (fun x => g x - h x) := by
-  have heq : (fun x => f x - h x) = fun x => (f x - g x) + (g x - h x) :=
-    funext fun _ => by ring
-  rw [heq]
-  exact lpNorm_add_le hp _ _
-
-/-- **Holder's inequality** for `Cslib.lpNorm`: for conjugate exponents `p, q`,
-`𝔼 x, |f x * g x| ≤ lpNorm p f * lpNorm q g`. -/
-theorem expect_abs_mul_le_lpNorm_mul_lpNorm [Fintype α] {p q : ℝ} (hpq : p.HolderConjugate q)
-    (f g : α → ℝ) :
-    𝔼 x : α, |f x * g x| ≤ lpNorm p f * lpNorm q g := by
-  simpa only [lpNorm, abs_mul, one_div] using
-    Fintype.expect_mul_le_rpow_mul_rpow (fun x => abs_nonneg (f x)) (fun x => abs_nonneg (g x)) hpq
-
-/-- Signed **Holder's inequality** for `Cslib.lpNorm`:
-`|𝔼 x, f x * g x| ≤ lpNorm p f * lpNorm q g`. -/
-theorem abs_expect_mul_le_lpNorm_mul_lpNorm [Fintype α] {p q : ℝ} (hpq : p.HolderConjugate q)
-    (f g : α → ℝ) :
-    |𝔼 x : α, f x * g x| ≤ lpNorm p f * lpNorm q g :=
-  (abs_expect_le Finset.univ _).trans (expect_abs_mul_le_lpNorm_mul_lpNorm hpq f g)
-
-/-- **Minkowski's integral inequality** for finite averages: for `1 ≤ p` and a finite index set `s`,
-`lpNorm p (fun x => 𝔼 i ∈ s, F i x) ≤ 𝔼 i ∈ s, lpNorm p (F i)`. -/
-theorem lpNorm_expect_le {ι : Type*} [Fintype α] {p : ℝ} (hp : 1 ≤ p) (s : Finset ι)
-    (F : ι → α → ℝ) :
-    lpNorm p (fun x => 𝔼 i ∈ s, F i x) ≤ 𝔼 i ∈ s, lpNorm p (F i) := by
-  classical
-  have hp0 : 0 < p := zero_lt_one.trans_le hp
-  have hsum : ∀ t : Finset ι,
-      lpNorm p (fun x => ∑ i ∈ t, F i x) ≤ ∑ i ∈ t, lpNorm p (F i) := by
-    intro t
-    induction t using Finset.induction_on with
-    | empty => simp only [sum_empty, lpNorm_zero_fn hp0.ne', le_rfl]
-    | insert a t ha ih =>
-      simp only [sum_insert ha]
-      exact (lpNorm_add_le hp (F a) (fun x => ∑ i ∈ t, F i x)).trans (add_le_add le_rfl ih)
-  rcases s.eq_empty_or_nonempty with rfl | hs
-  · simp only [expect_empty, lpNorm_zero_fn hp0.ne', le_rfl]
-  simp only [Finset.expect_eq_sum_div_card, div_eq_inv_mul]
-  rw [lpNorm_const_mul hp0.ne', abs_of_nonneg (by positivity)]
-  exact mul_le_mul_of_nonneg_left (hsum s) (by positivity)
+  have : Nonempty (Fin k) := ⟨⟨0, by omega⟩⟩
+  simpa only [empConv_apply, convProb_apply] using
+    Cslib.ForMathlib.Finset.expect_piFinset_avg_eq S (fun u => f (x - u))
 
 /-- **Convolution contraction**: normalized convolution against any finite subset `S`
 is a contraction in `Cslib.lpNorm p` for `1 ≤ p`. -/
@@ -444,235 +251,33 @@ theorem lpNorm_convProb_le [AddGroup G] [Fintype G] (S : Finset G)
     exact lpNorm_nonneg p f
   calc lpNorm p (convProb S f)
       ≤ 𝔼 s ∈ S, lpNorm p (fun x => f (x - s)) := lpNorm_expect_le hp S fun s x => f (x - s)
-    _ = 𝔼 _s ∈ S, lpNorm p f := Finset.expect_congr rfl fun s _ => lpNorm_sub_right p f s
+    _ = 𝔼 _s ∈ S, lpNorm p f := Finset.expect_congr rfl fun s _ => by
+          simpa only [Function.comp_def, Equiv.coe_addRight, ← sub_eq_add_neg] using
+            lpNorm_equiv (Equiv.addRight (-s)) p f
     _ = lpNorm p f := Finset.expect_const hS _
 
-/-- **Iterated `m`-fold sumset telescoping**: if every `x ∈ X` translates `g` by at most `δ` in
-`L^p` (`1 ≤ p`), then every `z ∈ m • X` translates `g` by at most `m * δ` in `L^p`. Works in
-any (possibly non-abelian) finite additive group. -/
-theorem lpNorm_translate_nsmul_sub_le [AddGroup G] [Fintype G] [DecidableEq G]
-    {X : Finset G} {g : G → ℝ} {p δ : ℝ} (hp : 1 ≤ p)
-    (hX : ∀ ⦃x : G⦄, x ∈ X → lpNorm p (fun y => g (y + x) - g y) ≤ δ) :
-    ∀ {m : ℕ} ⦃z : G⦄, z ∈ m • X →
-      lpNorm p (fun y => g (y + z) - g y) ≤ (m : ℝ) * δ
-  | 0, z, hz => by
-    have hp0 : p ≠ 0 := (zero_lt_one.trans_le hp).ne'
-    rw [zero_nsmul, Finset.mem_zero] at hz
-    subst hz
-    simp only [add_zero, sub_self, lpNorm_zero_fn hp0, Nat.cast_zero, zero_mul, le_rfl]
-  | m + 1, z, hz => by
-    rw [succ_nsmul, Finset.mem_add] at hz
-    rcases hz with ⟨w, hw, x, hx, rfl⟩
-    have htri := lpNorm_sub_le hp (fun y => g (y + (w + x))) (fun y => g (y + w)) g
-    have hshift : lpNorm p (fun y => g (y + (w + x)) - g (y + w)) =
-        lpNorm p (fun y => g (y + x) - g y) := by
-      simpa only [add_assoc] using lpNorm_add_right p (fun y => g (y + x) - g y) w
-    have h1 := hX hx
-    have h2 := lpNorm_translate_nsmul_sub_le hp hX hw
-    rw [hshift] at htri
-    cast_linarith
-
-/-- A sum of `k` elements of `X` in a commutative additive monoid belongs to `k • X`. -/
-theorem sum_mem_nsmul [AddCommMonoid G] [DecidableEq G] {X : Finset G} {k : ℕ}
-    {z : Fin k → G} (hz : ∀ i, z i ∈ X) : (∑ i : Fin k, z i) ∈ k • X := by
-  induction k with
-  | zero => simp only [Finset.univ_eq_empty, sum_empty, zero_nsmul, Finset.mem_zero]
-  | succ k ih =>
-    rw [Fin.sum_univ_castSucc, succ_nsmul]
-    exact Finset.add_mem_add (ih fun i => hz i.castSucc) (hz (Fin.last k))
-
-/-- The `(2 * q)`-th moment of `|f|` equals `lpNorm (2 * q) f ^ (2 * q)` for `1 ≤ q`. -/
-theorem expect_abs_pow_two_mul_eq_lpNorm_pow [Fintype α] {q : ℕ} (hq : 1 ≤ q) (f : α → ℝ) :
-    𝔼 x : α, |f x| ^ (2 * q) = lpNorm (2 * (q : ℝ)) f ^ (2 * q) := by
-  have h := lpNorm_rpow (by positivity : (2 * (q : ℝ)) ≠ 0) f
-  simpa only [show (2 * (q : ℝ)) = ((2 * q : ℕ) : ℝ) by rw [Nat.cast_mul, Nat.cast_ofNat],
-    Real.rpow_natCast] using h.symm
-
-/-- Moment-to-norm bound: if `𝔼 x, f x ^ (2 * q) ≤ c ^ (2 * q)` with `0 ≤ c` and `1 ≤ q`, then
-`lpNorm (2 * q) f ≤ c`. -/
-theorem lpNorm_two_mul_le_of_expect_pow_le [Fintype α] {q : ℕ} (hq : 1 ≤ q) {f : α → ℝ} {c : ℝ}
-    (hc : 0 ≤ c) (h : 𝔼 x : α, f x ^ (2 * q) ≤ c ^ (2 * q)) :
-    lpNorm (2 * (q : ℝ)) f ≤ c := by
-  have hcast : (2 * (q : ℝ)) = ((2 * q : ℕ) : ℝ) := by rw [Nat.cast_mul, Nat.cast_ofNat]
-  rw [lpNorm]
-  conv_lhs => rw [hcast]
-  have herr : 𝔼 x : α, |f x| ^ ((2 * q : ℕ) : ℝ) ≤ c ^ (2 * q) := by
-    simpa only [Real.rpow_natCast, (even_two_mul q).pow_abs] using h
-  exact (Real.rpow_le_rpow (expect_nonneg fun _ _ => Real.rpow_nonneg (abs_nonneg _) _) herr
-    (by positivity)).trans_eq (Real.pow_rpow_inv_natCast hc (by omega))
-
-/-- **Lopez-Ross / Holder averaging coupling**: for any nonempty `A ⊆ G` and `1 ≤ p`, the
-difference of averages on `A` of two functions is bounded by `(|G| / |A|) ^ (1 / p)` times
-the `L^p` norm of their difference. -/
-theorem abs_expect_sub_le_lpNorm_mul_rpow [Fintype G] {A : Finset G}
-    (hA : A.Nonempty) (g₁ g₂ : G → ℝ) {p : ℝ} (hp : 1 ≤ p) :
-    |𝔼 a ∈ A, g₁ a - 𝔼 a ∈ A, g₂ a| ≤
-      ((Fintype.card G : ℝ) / (A.card : ℝ)) ^ (1 / p) * lpNorm p (fun y => g₁ y - g₂ y) := by
-  classical
-  have hA_pos : (0 : ℝ) < A.card := Nat.cast_pos.mpr hA.card_pos
-  have : Nonempty G := ⟨hA.choose⟩
-  have hG_pos : (0 : ℝ) < Fintype.card G := Nat.cast_pos.mpr Fintype.card_pos
-  rcases hp.eq_or_lt with rfl | hp_gt1
-  · rw [div_one, Real.rpow_one, lpNorm_one, ← Finset.expect_sub_distrib]
-    refine (abs_expect_le A _).trans ?_
-    rw [Finset.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card]
-    have hsum : ∑ a ∈ A, |g₁ a - g₂ a| ≤ ∑ y : G, |g₁ y - g₂ y| :=
-      sum_le_sum_of_subset_of_nonneg (subset_univ A) fun _ _ _ => abs_nonneg _
-    calc (∑ a ∈ A, |g₁ a - g₂ a|) / (A.card : ℝ)
-        ≤ (∑ y : G, |g₁ y - g₂ y|) / (A.card : ℝ) := div_le_div_of_nonneg_right hsum hA_pos.le
-      _ = (Fintype.card G : ℝ) / (A.card : ℝ) *
-            ((∑ y : G, |g₁ y - g₂ y|) / (Fintype.card G : ℝ)) := by
-          field_simp [hA_pos.ne', hG_pos.ne']
-  set r : ℝ := (Fintype.card G : ℝ) / (A.card : ℝ)
-  set μ : G → ℝ := fun y => r * (if y ∈ A then 1 else 0)
-  have hrewrite : 𝔼 a ∈ A, g₁ a - 𝔼 a ∈ A, g₂ a = 𝔼 y : G, (g₁ y - g₂ y) * μ y := by
-    rw [← Finset.expect_sub_distrib, Finset.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card]
-    have hsum : ∑ y : G, (g₁ y - g₂ y) * μ y = r * ∑ a ∈ A, (g₁ a - g₂ a) := by
-      simp only [μ, mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter]
-      rw [mul_sum]
-      exact sum_congr rfl fun _ _ => mul_comm _ _
-    rw [hsum]
-    dsimp only [r]
-    field_simp [hA_pos.ne', hG_pos.ne']
-  have hpq : p.HolderConjugate (Real.conjExponent p) := .conjExponent hp_gt1
-  set q := Real.conjExponent p
-  have hμ_norm : lpNorm q μ = r ^ (1 / p) := by
-    rw [lpNorm_const_mul hpq.symm.pos.ne', abs_of_nonneg (by positivity),
-      lpNorm_boole_mem hpq.symm.pos.ne']
-    have hinv : (A.card : ℝ) / (Fintype.card G : ℝ) = r⁻¹ := by
-      dsimp only [r]
-      rw [inv_div]
-    rw [hinv, Real.inv_rpow (by positivity), ← Real.rpow_neg (by positivity)]
-    conv_lhs => arg 1; rw [← Real.rpow_one r]
-    rw [← Real.rpow_add (by positivity : 0 < r)]
-    congr 1
-    have h1 : p⁻¹ + q⁻¹ = 1 := by simpa only [one_div, inv_one] using hpq.one_div_add_one_div
-    rw [one_div]
-    linarith only [h1]
-  rw [hrewrite, mul_comm]
-  exact (abs_expect_mul_le_lpNorm_mul_lpNorm hpq (fun y => g₁ y - g₂ y) μ).trans_eq
-    (by rw [hμ_norm])
-
-end ConvolutionsAndLpNorm
+end Convolutions
 
 section EmpiricalSampling
 
 variable {G : Type*} [AddGroup G] [Fintype G]
 
-/-- **Average-form `L^(2q)` Khintchine bound**: for `1 ≤ k`, `q : ℕ`, and any real vector
-`a : Fin k → ℝ`, the `(2 * q)`-th moment of the Rademacher average `𝔼 j, a j * signVal (ε j)`
-is bounded by `(2 * q / k) ^ q * 𝔼 j, a j ^ (2 * q)`. -/
-theorem khintchine_expect_pow_le {k : ℕ} (hk : 1 ≤ k) (q : ℕ) (a : Fin k → ℝ) :
-    𝔼 ε : Fin k → Bool, (𝔼 j : Fin k, a j * Cslib.BitString.signVal (ε j)) ^ (2 * q) ≤
-      (2 * (q : ℝ) / (k : ℝ)) ^ q * 𝔼 j : Fin k, a j ^ (2 * q) := by
-  rcases Nat.eq_zero_or_pos q with rfl | hq
-  · have : Nonempty (Fin k) := ⟨⟨0, by omega⟩⟩
-    simp only [mul_zero, pow_zero, Fintype.expect_const, mul_one, le_rfl]
-  have hk_pos : (0 : ℝ) < k := Nat.cast_pos.mpr (by omega)
-  have hkh := pow_le_pow_left₀ (lpNorm_nonneg _ _)
-    (Cslib.BitString.lpNorm_sum_mul_signVal_le
-      (by exact_mod_cast (by omega : 2 ≤ 2 * q) : (2 : ℝ) ≤ (2 * q : ℕ)) a) (2 * q)
-  rw [← Real.rpow_natCast, lpNorm_rpow (by positivity)] at hkh
-  simp only [Real.rpow_natCast, (even_two_mul q).pow_abs] at hkh
-  have hsum_nn : 0 ≤ ∑ j : Fin k, a j ^ 2 := sum_nonneg fun _ _ => sq_nonneg _
-  have hsq_le : (√(((2 * q : ℕ) : ℝ) - 1) * √(∑ j : Fin k, a j ^ 2)) ^ (2 * q) ≤
-      (2 * (q : ℝ) * ∑ j : Fin k, a j ^ 2) ^ q := by
-    rw [pow_mul, mul_pow, Real.sq_sqrt (by cast_linarith), Real.sq_sqrt hsum_nn]
-    exact pow_le_pow_left₀ (mul_nonneg (by cast_linarith) hsum_nn)
-      (mul_le_mul_of_nonneg_right (by cast_linarith) hsum_nn) q
-  have hpm : (𝔼 j : Fin k, a j ^ 2) ^ q ≤ 𝔼 j : Fin k, a j ^ (2 * q) := by
-    have : Nonempty (Fin k) := ⟨⟨0, by omega⟩⟩
-    have hj := abs_expect_pow_le (Finset.univ_nonempty (α := Fin k)) (fun j : Fin k => a j ^ 2) q
-    have hnn : 0 ≤ 𝔼 j : Fin k, a j ^ 2 := expect_nonneg fun _ _ => sq_nonneg _
-    rw [abs_of_nonneg hnn] at hj
-    exact hj.trans_eq (Finset.expect_congr rfl fun j _ => by
-      rw [abs_of_nonneg (sq_nonneg (a j)), ← pow_mul])
-  have hpull :
-      𝔼 ε : Fin k → Bool, (𝔼 j : Fin k, a j * Cslib.BitString.signVal (ε j)) ^ (2 * q) =
-        (k : ℝ)⁻¹ ^ (2 * q) *
-          𝔼 ε : Fin k → Bool, (∑ j : Fin k, a j * Cslib.BitString.signVal (ε j)) ^ (2 * q) := by
-    simp only [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, div_eq_inv_mul,
-      mul_pow, ← mul_sum]
-    ring
-  rw [hpull]
-  calc (k : ℝ)⁻¹ ^ (2 * q) *
-          𝔼 ε : Fin k → Bool, (∑ j : Fin k, a j * Cslib.BitString.signVal (ε j)) ^ (2 * q)
-      ≤ (k : ℝ)⁻¹ ^ (2 * q) * (2 * (q : ℝ) * ∑ j : Fin k, a j ^ 2) ^ q :=
-        mul_le_mul_of_nonneg_left (hkh.trans hsq_le) (by positivity)
-    _ = (2 * (q : ℝ) / (k : ℝ)) ^ q * (𝔼 j : Fin k, a j ^ 2) ^ q := by
-        rw [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, pow_mul, ← mul_pow,
-          ← mul_pow]
-        congr 1
-        field_simp [hk_pos.ne']
-    _ ≤ (2 * (q : ℝ) / (k : ℝ)) ^ q * 𝔼 j : Fin k, a j ^ (2 * q) :=
-        mul_le_mul_of_nonneg_left hpm (by positivity)
-
-/-- **Finite-population Marcinkiewicz-Zygmund symmetrization inequality**: for i.i.d. uniform draws
-`s ∈ S ^ k` from any finite set `S` with `1 ≤ k` and `q : ℕ`, the `(2 * q)`-th central moment of
-the empirical average `𝔼 j, g (s j)` is bounded by `(2 * q / k) ^ q` times the symmetrized
-`(2 * q)`-th moment of coordinate differences. -/
-theorem expect_piFinset_avg_sub_expect_pow_le {α : Type*} (S : Finset α) (g : α → ℝ)
-    {k : ℕ} (hk : 1 ≤ k) (q : ℕ) :
-    𝔼 s ∈ Fintype.piFinset (fun _ : Fin k => S),
-        (𝔼 j : Fin k, g (s j) - 𝔼 a ∈ S, g a) ^ (2 * q) ≤
-      (2 * (q : ℝ) / (k : ℝ)) ^ q *
-        𝔼 s ∈ Fintype.piFinset (fun _ : Fin k => S),
-          𝔼 s' ∈ Fintype.piFinset (fun _ : Fin k => S),
-            𝔼 j : Fin k, (g (s j) - g (s' j)) ^ (2 * q) := by
-  classical
-  set piS := Fintype.piFinset (fun _ : Fin k => S)
-  rcases S.eq_empty_or_nonempty with rfl | hS
-  · have hpi_empty : piS = ∅ := eq_empty_of_forall_notMem fun s hs =>
-      notMem_empty _ (Fintype.mem_piFinset.mp hs ⟨0, by omega⟩)
-    simp only [hpi_empty, expect_empty, mul_zero, le_rfl]
-  have hpi_ne : piS.Nonempty :=
-    ⟨fun _ => hS.choose, Fintype.mem_piFinset.mpr fun _ => hS.choose_spec⟩
-  have hcard_eps : (Fintype.card (Fin k → Bool) : ℝ) = (2 : ℝ) ^ k := by
-    simp only [Fintype.card_pi, prod_const, card_univ, Fintype.card_fin, Fintype.card_bool,
-      Nat.cast_pow, Nat.cast_ofNat]
-  have hjen : 𝔼 s ∈ piS, (𝔼 j : Fin k, g (s j) - 𝔼 a ∈ S, g a) ^ (2 * q) ≤
-      𝔼 s ∈ piS, 𝔼 s' ∈ piS, (𝔼 j : Fin k, g (s j) - 𝔼 j : Fin k, g (s' j)) ^ (2 * q) :=
-    Finset.expect_le_expect fun s _ => by
-      have hdiff : 𝔼 j : Fin k, g (s j) - 𝔼 a ∈ S, g a =
-          𝔼 s' ∈ piS, (𝔼 j : Fin k, g (s j) - 𝔼 j : Fin k, g (s' j)) := by
-        rw [Finset.expect_sub_distrib, Finset.expect_const hpi_ne,
-          expect_piFinset_avg_eq S g hk]
-      simpa only [← hdiff, (even_two_mul q).pow_abs] using
-        abs_expect_pow_le hpi_ne (fun s' => 𝔼 j : Fin k, g (s j) - 𝔼 j : Fin k, g (s' j)) (2 * q)
-  have hsymm :
-      𝔼 s ∈ piS, 𝔼 s' ∈ piS, (𝔼 j : Fin k, g (s j) - 𝔼 j : Fin k, g (s' j)) ^ (2 * q) =
-        𝔼 s ∈ piS, 𝔼 s' ∈ piS, 𝔼 ε : Fin k → Bool,
-          (𝔼 j : Fin k, (g (s j) - g (s' j)) * Cslib.BitString.signVal (ε j)) ^ (2 * q) := by
-    simp only [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, div_eq_inv_mul,
-      hcard_eps, ← mul_sum, ← mul_assoc]
-    have hrad : ∑ s ∈ piS, ∑ s' ∈ piS,
-          ((k : ℝ)⁻¹ * ∑ j : Fin k, g (s j) - (k : ℝ)⁻¹ * ∑ j : Fin k, g (s' j)) ^ (2 * q) =
-        ((2 : ℝ) ^ k)⁻¹ * ∑ ε : Fin k → Bool, ∑ s ∈ piS, ∑ s' ∈ piS,
-          ((k : ℝ)⁻¹ * ∑ j : Fin k, (g (s j) - g (s' j)) *
-            Cslib.BitString.signVal (ε j)) ^ (2 * q) := by
-      rw [sum_congr rfl fun ε _ =>
-          Cslib.BitString.sum_piFinset_rademacher_symmetrization_pow S g (k : ℝ)⁻¹ (2 * q) ε,
-        sum_const, card_univ, nsmul_eq_mul, hcard_eps, inv_mul_cancel_left₀ (by positivity)]
-    rw [hrad]
-    sum_ring
-  refine (hjen.trans_eq hsymm).trans ?_
-  rw [Finset.mul_expect]
-  exact Finset.expect_le_expect fun s _ => by
-    rw [Finset.mul_expect]
-    exact Finset.expect_le_expect fun s' _ =>
-      khintchine_expect_pow_le hk q fun j => g (s j) - g (s' j)
-
 private theorem expect_sub_pow_two_mul_le (f : G → ℝ) {q : ℕ} (hq : 1 ≤ q) (a b : G) :
     𝔼 y : G, (f (y - a) - f (y - b)) ^ (2 * q) ≤ (4 : ℝ) ^ q * 𝔼 y : G, |f y| ^ (2 * q) := by
   have hp1 : (1 : ℝ) ≤ 2 * (q : ℝ) := by exact_mod_cast (by omega : 1 ≤ 2 * q)
+  have hcast : (2 * (q : ℝ)) = ((2 * q : ℕ) : ℝ) := by rw [Nat.cast_mul, Nat.cast_ofNat]
+  have hsub (t : G) : lpNorm (2 * (q : ℝ)) (fun y => f (y - t)) = lpNorm (2 * (q : ℝ)) f := by
+    simpa only [Function.comp_def, Equiv.coe_addRight, ← sub_eq_add_neg] using
+      lpNorm_equiv (Equiv.addRight (-t)) (2 * (q : ℝ)) f
   have htri :
       lpNorm (2 * (q : ℝ)) (fun y => f (y - a) - f (y - b)) ≤ 2 * lpNorm (2 * (q : ℝ)) f := by
     have h := lpNorm_add_le hp1 (fun y => f (y - a)) (fun y => -f (y - b))
-    rw [lpNorm_sub_right, lpNorm_neg, lpNorm_sub_right] at h
+    rw [hsub a, lpNorm_neg, hsub b] at h
     simpa only [sub_eq_add_neg, two_mul] using h
   have hpow := pow_le_pow_left₀ (lpNorm_nonneg _ _) htri (2 * q)
-  rw [← expect_abs_pow_two_mul_eq_lpNorm_pow hq, mul_pow,
-    ← expect_abs_pow_two_mul_eq_lpNorm_pow hq, pow_mul] at hpow
+  have hmom (g : G → ℝ) : lpNorm (2 * (q : ℝ)) g ^ (2 * q) = 𝔼 y : G, |g y| ^ (2 * q) := by
+    simpa only [hcast, Real.rpow_natCast] using lpNorm_rpow (by positivity : (2 * (q : ℝ)) ≠ 0) g
+  rw [hmom, mul_pow, hmom, pow_mul] at hpow
   simpa only [(even_two_mul q).pow_abs, show ((2 : ℝ) ^ 2) = 4 by norm_num] using hpow
 
 /-- **General `L^(2q)` empirical-convolution Marcinkiewicz-Zygmund bound** ([Sanders][Sanders2012],
@@ -702,8 +307,9 @@ theorem expect_piFinset_empConv_sub_convProb_pow_le (S : Finset G) (f : G → �
     _ ≤ 𝔼 y : G, (2 * (q : ℝ) / (k : ℝ)) ^ q *
           𝔼 s ∈ piS, 𝔼 s' ∈ piS, 𝔼 j : Fin k, (f (y - s j) - f (y - s' j)) ^ (2 * q) :=
         Finset.expect_le_expect fun y _ => by
-          simpa only [empConv_apply, convProb_apply] using
-            expect_piFinset_avg_sub_expect_pow_le S (fun u => f (y - u)) hk q
+          simpa only [empConv_apply, convProb_apply, Fintype.card_fin] using
+            Cslib.BitString.expect_piFinset_avg_sub_expect_pow_le (ι := Fin k) S
+              (fun u => f (y - u)) q
     _ = (2 * (q : ℝ) / (k : ℝ)) ^ q *
           𝔼 s ∈ piS, 𝔼 s' ∈ piS, 𝔼 j : Fin k, 𝔼 y : G, (f (y - s j) - f (y - s' j)) ^ (2 * q) := by
         rw [← Finset.mul_expect, Finset.expect_comm]
@@ -753,9 +359,27 @@ theorem IsAlmostPeriodSet.nonempty {S T X : Finset G} {f : G → ℝ} {p ε ρ :
 /-- `m`-fold sumset telescoping for `IsAlmostPeriodSet`: every `z ∈ m • X` translates
 `convProb S f` by at most `m * ε * lpNorm p f` in `L^p`. -/
 theorem IsAlmostPeriodSet.lpNorm_nsmul_sub_le {S T X : Finset G} {f : G → ℝ} {p ε ρ : ℝ}
-    (hX : IsAlmostPeriodSet S T X f p ε ρ) (hp : 1 ≤ p) {m : ℕ} {z : G} (hz : z ∈ m • X) :
-    lpNorm p (fun y => convProb S f (y + z) - convProb S f y) ≤ (m : ℝ) * ε * lpNorm p f := by
-  simpa only [mul_assoc] using lpNorm_translate_nsmul_sub_le hp hX.lpNorm_sub_le hz
+    (hX : IsAlmostPeriodSet S T X f p ε ρ) (hp : 1 ≤ p) :
+    ∀ {m : ℕ} {z : G}, z ∈ m • X →
+      lpNorm p (fun y => convProb S f (y + z) - convProb S f y) ≤ (m : ℝ) * ε * lpNorm p f
+  | 0, z, hz => by
+    have hp0 : p ≠ 0 := (zero_lt_one.trans_le hp).ne'
+    rw [zero_nsmul, Finset.mem_zero] at hz
+    subst hz
+    simp only [add_zero, sub_self, lpNorm_zero_fn hp0, Nat.cast_zero, zero_mul, le_rfl]
+  | m + 1, z, hz => by
+    rw [succ_nsmul, Finset.mem_add] at hz
+    rcases hz with ⟨w, hw, x, hx, rfl⟩
+    have htri := Cslib.lpNorm_sub_le hp (fun y => convProb S f (y + (w + x)))
+      (fun y => convProb S f (y + w)) (convProb S f)
+    have hshift : lpNorm p (fun y => convProb S f (y + (w + x)) - convProb S f (y + w)) =
+        lpNorm p (fun y => convProb S f (y + x) - convProb S f y) := by
+      simpa only [Function.comp_def, Equiv.coe_addRight, add_assoc] using
+        lpNorm_equiv (Equiv.addRight w) p (fun y => convProb S f (y + x) - convProb S f y)
+    have h1 := hX.lpNorm_sub_le hx
+    have h2 := hX.lpNorm_nsmul_sub_le hp hw
+    rw [hshift] at htri
+    cast_linarith
 
 /-- Convolving `convProb S f` by the almost-period set `X` changes it by at most
 `ε * lpNorm p f` in `L^p`. -/
@@ -786,7 +410,7 @@ theorem IsAlmostPeriodSet.lpNorm_iterate_convProb_sub_le {S T X : Finset G} {f :
       zero_mul, le_rfl]
   | succ k ih =>
     rw [Function.iterate_succ_apply']
-    have htri := BogolyubovRuzsa.lpNorm_sub_le hp
+    have htri := Cslib.lpNorm_sub_le hp
       (convProb X ((convProb X)^[k] (convProb S f)))
       (convProb X (convProb S f)) (convProb S f)
     have h1 : lpNorm p (fun y => convProb X ((convProb X)^[k] (convProb S f)) y -
@@ -903,20 +527,26 @@ private theorem lpNorm_sub_le_of_empConv_good {k q : ℕ} (hq : 1 ≤ q) {δ : �
       (empConv (fun j => uStar j - t₂) f y - convProb S f y) ^ (2 * q) ≤ δ ^ (2 * q)) :
     lpNorm (2 * (q : ℝ)) (fun y => convProb S f (y + (t₂ - t₁)) - convProb S f y) ≤ 2 * δ := by
   have hp1 : (1 : ℝ) ≤ 2 * (q : ℝ) := by exact_mod_cast (by omega : 1 ≤ 2 * q)
+  have hcast : (2 * (q : ℝ)) = ((2 * q : ℕ) : ℝ) := by rw [Nat.cast_mul, Nat.cast_ofNat]
+  have hle {g : G → ℝ} (hg : 𝔼 y : G, g y ^ (2 * q) ≤ δ ^ (2 * q)) :
+      lpNorm (2 * (q : ℝ)) g ≤ δ :=
+    lpNorm_le_of_expect_abs_rpow_le (by positivity) hδ (by
+      simpa only [hcast, Real.rpow_natCast, (even_two_mul q).pow_abs] using hg)
   have h1 : lpNorm (2 * (q : ℝ)) (fun y => convProb S f (y - t₁) - empConv uStar f y) ≤ δ := by
-    have h := lpNorm_sub_right (2 * (q : ℝ))
-      (fun y => empConv (fun j => uStar j - t₁) f y - convProb S f y) t₁
+    have h := lpNorm_equiv (Equiv.addRight (-t₁)) (2 * (q : ℝ))
+      (fun y => empConv (fun j => uStar j - t₁) f y - convProb S f y)
     rw [← lpNorm_neg] at h
-    simpa only [empConv_sub_right, neg_sub] using
-      h.trans_le (lpNorm_two_mul_le_of_expect_pow_le hq hδ ht₁)
+    simpa only [Function.comp_def, Equiv.coe_addRight, ← sub_eq_add_neg, empConv_sub_right,
+      neg_sub] using h.trans_le (hle ht₁)
   have h2 : lpNorm (2 * (q : ℝ)) (fun y => empConv uStar f y - convProb S f (y - t₂)) ≤ δ := by
-    have h := lpNorm_sub_right (2 * (q : ℝ))
-      (fun y => empConv (fun j => uStar j - t₂) f y - convProb S f y) t₂
-    simpa only [empConv_sub_right] using h.trans_le (lpNorm_two_mul_le_of_expect_pow_le hq hδ ht₂)
-  have hdiff := lpNorm_add_right (2 * (q : ℝ))
-    (fun y => convProb S f (y - t₁) - convProb S f (y - t₂)) t₂
-  simp only [add_sub_cancel_right, add_sub_assoc] at hdiff
-  linarith only [hdiff, lpNorm_sub_le hp1
+    have h := lpNorm_equiv (Equiv.addRight (-t₂)) (2 * (q : ℝ))
+      (fun y => empConv (fun j => uStar j - t₂) f y - convProb S f y)
+    simpa only [Function.comp_def, Equiv.coe_addRight, ← sub_eq_add_neg, empConv_sub_right] using
+      h.trans_le (hle ht₂)
+  have hdiff := lpNorm_equiv (Equiv.addRight t₂) (2 * (q : ℝ))
+    (fun y => convProb S f (y - t₁) - convProb S f (y - t₂))
+  simp only [Function.comp_def, Equiv.coe_addRight, add_sub_cancel_right, add_sub_assoc] at hdiff
+  linarith only [hdiff, Cslib.lpNorm_sub_le hp1
     (fun y => convProb S f (y - t₁)) (empConv uStar f) (fun y => convProb S f (y - t₂)), h1, h2]
 
 /-- **Local Croot-Sisask `L^(2q)` almost-periodicity** ([Sanders][Sanders2012], Lemma 4.3,
@@ -944,23 +574,27 @@ theorem croot_sisask_lp_almost_periodicity {S T : Finset G} (hS : S.Nonempty) (h
       nlinarith only [hpow, Nat.cast_le (α := ℝ).mpr (card_sub_ge_of_nonempty hT),
         Nat.cast_nonneg (α := ℝ) T.card]
     · have h0 := le_antisymm ((lpNorm_convProb_le S hp1 f).trans_eq hf0.symm) (lpNorm_nonneg _ _)
-      simpa only [sub_eq_add_neg, lpNorm_add_right, lpNorm_neg, h0, add_zero, ← hf0, mul_zero] using
+      have hsh : lpNorm (2 * (q : ℝ)) (fun y => convProb S f (y + x)) = 0 :=
+        (lpNorm_equiv (Equiv.addRight x) (2 * (q : ℝ)) (convProb S f)).trans h0
+      simpa only [sub_eq_add_neg, hsh, lpNorm_neg, h0, add_zero, ← hf0, mul_zero] using
         lpNorm_add_le hp1 (fun y => convProb S f (y + x)) (fun y => -convProb S f y)
   set piS := Fintype.piFinset (fun _ : Fin k => S)
   set δ := (ε / 2) * lpNorm (2 * (q : ℝ)) f
   let err : (Fin k → G) → ℝ := fun s => 𝔼 y : G, (empConv s f y - convProb S f y) ^ (2 * q)
   have havg_err : 𝔼 s ∈ piS, err s ≤ (1 / 2 : ℝ) * δ ^ (2 * q) := by
     refine (expect_piFinset_empConv_sub_convProb_pow_le S f hk_ge1 q).trans ?_
-    rw [expect_abs_pow_two_mul_eq_lpNorm_pow hq]
+    have hmom : 𝔼 y : G, |f y| ^ (2 * q) = lpNorm (2 * (q : ℝ)) f ^ (2 * q) := by
+      simpa only [show (2 * (q : ℝ)) = ((2 * q : ℕ) : ℝ) by rw [Nat.cast_mul, Nat.cast_ofNat],
+        Real.rpow_natCast] using (lpNorm_rpow (by positivity : (2 * (q : ℝ)) ≠ 0) f).symm
+    rw [hmom]
     simpa only [δ, mul_pow, mul_assoc] using
       mul_le_mul_of_nonneg_right hsample (pow_nonneg hf_pos.le (2 * q))
   set L := piS.filter fun s => err s ≤ δ ^ (2 * q)
   have hL_card : (1 / 2 : ℝ) * (S.card : ℝ) ^ k ≤ (L.card : ℝ) := by
     rw [show (S.card : ℝ) ^ k = (piS.card : ℝ) by
       simp only [piS, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin, Nat.cast_pow]]
-    exact card_filter_le_ge_half_of_expect_le (f := err)
-      (fun _ _ => expect_nonneg fun _ _ => (even_two_mul q).pow_nonneg _)
-      (pow_pos (mul_pos (half_pos hε) hf_pos) (2 * q)).le havg_err
+    exact Cslib.ForMathlib.Finset.card_filter_le_ge_half_of_expect_le (f := err)
+      (fun _ _ => expect_nonneg fun _ _ => (even_two_mul q).pow_nonneg _) havg_err
   obtain ⟨uStar, _, huStar⟩ :=
     exists_translate_filter_card_ge hS hT (filter_subset (fun s => err s ≤ δ ^ (2 * q)) piS)
   set T₀ := T.filter fun t => (fun j => uStar j - t) ∈ L
@@ -1020,21 +654,6 @@ theorem croot_sisask_l2_almost_periodicity {S T : Finset G} (hS : S.Nonempty) (h
   simpa only [Nat.cast_one, mul_one] using
     croot_sisask_lp_almost_periodicity hS hT hK f le_rfl hε
 
-/-- **`L^1` / total-variation Croot-Sisask almost-periodicity bridge**: for nonempty `S, T ⊆ G`
-with `#(S + T) ≤ K * #S`, any `f : G → ℝ`, and `0 < ε`, there exists a symmetric set
-`0 ∈ X ⊆ T - T` of size at least `(1 / 2) * K ^ (-⌈64 / ε ^ 2⌉₊) * #T` such that every
-`z ∈ m • X` satisfies `𝔼 y, |convProb S f (y + z) - convProb S f y| ≤ m * ε * lpNorm 2 f`. -/
-theorem croot_sisask_l1_almost_periodicity {S T : Finset G} (hS : S.Nonempty) (hT : T.Nonempty)
-    {K : ℝ} (hK : ((S + T).card : ℝ) ≤ K * (S.card : ℝ)) (f : G → ℝ) {ε : ℝ} (hε : 0 < ε) :
-    ∃ X : Finset G,
-      (0 : G) ∈ X ∧ (∀ ⦃x : G⦄, x ∈ X → -x ∈ X) ∧ X ⊆ T - T ∧
-      (1 / 2 : ℝ) * K ^ (-(⌈64 / ε ^ 2⌉₊ : ℤ)) * (T.card : ℝ) ≤ (X.card : ℝ) ∧
-      ∀ ⦃m : ℕ⦄ ⦃z : G⦄, z ∈ m • X →
-        𝔼 y : G, |convProb S f (y + z) - convProb S f y| ≤ (m : ℝ) * ε * lpNorm 2 f := by
-  obtain ⟨X, hX⟩ := croot_sisask_l2_almost_periodicity hS hT hK f hε
-  exact ⟨X, hX.zero_mem, hX.neg_mem, hX.subset_sub, hX.card_ge,
-    fun _ _ hz => hX.expect_abs_nsmul_sub_le one_le_two hz⟩
-
 end AlmostPeriodicityCore
 
 section IteratedAlmostPeriodicity
@@ -1057,17 +676,25 @@ structure IsNearInvariantSet (A S T X : Finset G) (k : ℕ) (ε ρ : ℝ) : Prop
   abs_expect_sub_one_le : ∀ ⦃x : G⦄, x ∈ k • X →
     |𝔼 a ∈ A, 𝔼 s ∈ S, (if a + x + s ∈ A + S then (1 : ℝ) else 0) - 1| ≤ ε
 
-/-- When `ε < 1` and `A, S` are nonempty, every `x ∈ k • X` of a near-invariant set lies in
+/-- When `ε < 1`, every `x ∈ k • X` of a near-invariant set lies in
 `(-A) + A + S + (-S)` (in multiplicative notation, `A⁻¹ A S S⁻¹`). -/
 theorem IsNearInvariantSet.nsmul_subset_quad {A S T X : Finset G} {k : ℕ} {ε ρ : ℝ}
-    (hX : IsNearInvariantSet A S T X k ε ρ) (hA : A.Nonempty) (hS : S.Nonempty) (hε : ε < 1) :
+    (hX : IsNearInvariantSet A S T X k ε ρ) (hε : ε < 1) :
     k • X ⊆ (-A) + A + S + (-S) := by
   intro x hx
   have hpos : 0 < 𝔼 a ∈ A, 𝔼 s ∈ S, (if a + x + s ∈ A + S then (1 : ℝ) else 0) := by
     linarith only [(abs_le.mp (hX.abs_expect_sub_one_le hx)).1, hε]
+  have hA : A.Nonempty := by
+    rcases A.eq_empty_or_nonempty with rfl | hA
+    · simp only [expect_empty, lt_self_iff_false] at hpos
+    · exact hA
   rw [Finset.expect_eq_sum_div_card] at hpos
   obtain ⟨a, ha, ha_pos⟩ := Finset.exists_pos_of_sum_pos
     ((div_pos_iff_of_pos_right (Nat.cast_pos.mpr hA.card_pos)).mp hpos)
+  have hS : S.Nonempty := by
+    rcases S.eq_empty_or_nonempty with rfl | hS
+    · simp only [expect_empty, lt_self_iff_false] at ha_pos
+    · exact hS
   rw [Finset.expect_eq_sum_div_card] at ha_pos
   obtain ⟨s, hs, hs_pos⟩ := Finset.exists_pos_of_sum_pos
     ((div_pos_iff_of_pos_right (Nat.cast_pos.mpr hS.card_pos)).mp ha_pos)
@@ -1151,7 +778,9 @@ theorem sanders_iterated_almost_periodicity [Finite G] {A S T : Finset G}
         fun ⟨t, ht, s, hs, h⟩ => ⟨-s, by simpa only [neg_neg] using hs, -t,
           by simpa only [neg_neg] using ht, by rw [← neg_add_rev, h, neg_neg]⟩⟩
     simpa only [hneg_add, Finset.card_neg] using hL
-  set f : G → ℝ := fun y => if y ∈ A + S then 1 else 0
+  set f : G → ℝ := (↑(A + S) : Set G).indicator 1
+  have hf_eq (y : G) : f y = if y ∈ A + S then (1 : ℝ) else 0 := by
+    simp only [f, Set.indicator_apply, Pi.one_apply, mem_coe]
   obtain ⟨X, hX⟩ := croot_sisask_lp_almost_periodicity hS.neg hT.neg hL' f hq_ge1
     (ε := δ) (div_pos hε (mul_pos two_pos hk_pos))
   have hceil_eq : ⌈64 * (q : ℝ) / δ ^ 2⌉₊ = ⌈256 * (q : ℝ) * (k : ℝ) ^ 2 / ε ^ 2⌉₊ := by
@@ -1164,7 +793,11 @@ theorem sanders_iterated_almost_periodicity [Finite G] {A S T : Finset G}
   have hp1 : (1 : ℝ) ≤ 2 * (q : ℝ) := by exact_mod_cast (by omega : 1 ≤ 2 * q)
   have hcancel :
       ((Fintype.card G : ℝ) / (A.card : ℝ)) ^ (1 / (2 * (q : ℝ))) * lpNorm (2 * (q : ℝ)) f ≤ 2 := by
-    rw [lpNorm_boole_mem (zero_lt_one.trans_le hp1).ne', ← one_div,
+    have hf_avg : 𝔼 y : G, f y = ((A + S).card : ℝ) / (Fintype.card G : ℝ) := by
+      have hboole := Fintype.expect_boole_mem (𝕜 := ℝ) (A + S)
+      rw [nnratCast_dens] at hboole
+      simpa only [hf_eq] using hboole
+    rw [lpNorm_indicator_one (zero_lt_one.trans_le hp1).ne', hf_avg, ← one_div,
       ← Real.mul_rpow (by positivity) (by positivity),
       div_mul_div_cancel₀' (Nat.cast_pos.mpr Fintype.card_pos).ne']
     exact (Real.rpow_le_rpow (by positivity)
@@ -1173,8 +806,7 @@ theorem sanders_iterated_almost_periodicity [Finite G] {A S T : Finset G}
   have hhold := (abs_expect_sub_le_lpNorm_mul_rpow hA (fun y => convProb (-S) f (y + x))
     (convProb (-S) f) hp1).trans
     (mul_le_mul_of_nonneg_left (hX.lpNorm_nsmul_sub_le hp1 hx) (by positivity))
-  have h1 : 𝔼 a ∈ A, 𝔼 s ∈ S, f (a + s) = 1 := expect_ind_add_eq_one hA hS
-  simp only [convProb_neg_set, h1] at hhold
+  simp only [convProb_neg_set, hf_eq, expect_ind_add_eq_one hA hS] at hhold
   have hmul : (k : ℝ) * δ *
       (((Fintype.card G : ℝ) / (A.card : ℝ)) ^ (1 / (2 * (q : ℝ))) * lpNorm (2 * (q : ℝ)) f) ≤
       (k : ℝ) * δ * 2 :=
@@ -1201,7 +833,7 @@ theorem sanders_prop_4_1 [Finite G] {A S : Finset G} (hA : A.Nonempty) (hS : S.N
   obtain ⟨X, hX⟩ := sanders_iterated_almost_periodicity hA hS hA hKA hKS k
     (ε := 1 / 2) (by norm_num)
   refine ⟨X, hX.zero_mem, hX.neg_mem, hX.subset_neg_add,
-    hX.nsmul_subset_quad hA hS (by norm_num), ?_⟩
+    hX.nsmul_subset_quad (by norm_num), ?_⟩
   set m := 1024 * max 1 ⌈Real.log K⌉₊ * k ^ 2
   have hceil :
       ⌈256 * ((max 1 ⌈Real.log K⌉₊ : ℕ) : ℝ) * (k : ℝ) ^ 2 / (1 / 2 : ℝ) ^ 2⌉₊ = m := by
