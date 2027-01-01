@@ -8,7 +8,11 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Probability.BitString.ProbabilityLimit
 import CslibFrontier.Probability.SufficientStatistic
+import CslibFrontier.Probability.SufficientStatistic.Information
+import CslibFrontier.Probability.SufficientStatistic.Prior
+import CslibFrontier.Probability.SufficientStatistic.RandomAxis
 import CslibFrontier.Probability.SufficientStatistic.Sample
 import CslibFrontier.Probability.SufficientStatistic.Testing
 
@@ -72,3 +76,48 @@ register_result "sufficient-binary-testing" where
     (https://github.com/cslib-community/cslib-frontier/pull/25673#independent-source-check)."
   scope := "Posterior comparison assumes absolute continuity of output laws. Infinite \
     output divergence also implies KL equality."
+
+register_result "sufficiency-all-priors" where
+  title := "Sufficiency via all priors under dominated output laws"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 3.9, corrected",
+      locator := "CUP prepublication 2024-08-16, p. 54 (PDF p. 79)" }
+  ]
+  theorems := [
+    Cslib.Probability.condIndepFun_iff_information_binary,
+    Cslib.Probability.isSufficientStatistic_tfae
+  ]
+  corollaries := [
+    Cslib.Probability.exists_information_eq_not_sufficient
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    ac242e4bfc6f9eebde646e19e2bd1fe59d053f21 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25695#independent-source-check)."
+  scope := "All priors under common s-finite domination of statistic laws. The example \
+    refutes the unrestricted converse from information equality. At a fixed prior, testing \
+    every binary question characterizes reverse independence without domination."
+
+register_result "prior-dependent-reversals" where
+  title := "Reverse conditional independence for every prior without sufficiency"
+  topic := "probability"
+  original := true
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Theorem 3.9(b) to (a), counterexample",
+      locator := "CUP prepublication 2024-08-16, pp. 53–54 (PDF pp. 78–79)" },
+    { paper := Kriz2011, theorem := "Definition 2 and nonexistence of Borel SPLIFs",
+      locator := "WDS 2011, Part I, pp. 44–45" }
+  ]
+  theorems := [
+    Cslib.Probability.exists_condIndepFun_not_sufficient
+  ]
+  corollaries := [
+    Cslib.BitString.exists_probabilityLimit_ne
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    af64d0d3aed7e78aa508b87ebc9e7fa31d7b9a81 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25720#independent-source-check)."
+  scope := "One Borel experiment with a deterministic statistic. Every prior admits a decoder. \
+    No common randomized reverse exists. Continuous simulations defeat each Borel decoder."
