@@ -529,12 +529,13 @@ theorem card_wellPositioned_ge {H d K : ℕ} {v : Fin d → ℕ → ℕ} {x : �
   simp only [poorlyPosSet, wellPosSet] at hbad ⊢
   omega
 
-/-- Discretized coordinates of well-positioned samples are non-decreasing along `t₁ < t₂`
-(first inequality of Equation (12) in Lemma 8.6 of [ChenDengTeng2009]). -/
+/-- Discretized coordinate `i` is non-decreasing along `t₁ < t₂` when sample `t₂` is not poorly
+positioned in coordinate `i` (first inequality of Equation (12) in Lemma 8.6 of
+[ChenDengTeng2009]). -/
 theorem wellPositioned_coords_mono {H d K : ℕ} {v : Fin d → ℕ → ℕ} {x : ℕ → F}
     (hp1 : Part1Approx H K v x) (hK : 1 ≤ K)
-    {t₁ t₂ : Fin H} (hlt : t₁ < t₂)
-    (hg₂ : IsWellPositioned K (fun i : Fin d => 8 * (K : F) * x (v i t₂.val))) (i : Fin d) :
+    {t₁ t₂ : Fin H} (hlt : t₁ < t₂) (i : Fin d)
+    (hg₂ : ¬ IsPoorlyPositioned K (8 * (K : F) * x (v i t₂.val))) :
     samplePt K v x t₁ i ≤ samplePt K v x t₂ i := by
   unfold samplePt
   have hKne : (K : F) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
@@ -546,7 +547,7 @@ theorem wellPositioned_coords_mono {H d K : ℕ} {v : Fin d → ℕ → ℕ} {x 
   have hle2 : 8 * (K : F) * x (v i t₂.val) ≤ ((q2 + 1 : ℕ) : F) :=
     (truncCoord_le_iff hq2lt7).mp le_rfl
   have hne : ¬ |8 * (K : F) * x (v i t₂.val) - ((q2 + 1 : ℕ) : F)| ≤ (80 : F) / (K : F) ^ 2 :=
-    fun h => hg₂ i ⟨⟨q2 + 1, by omega⟩, h⟩
+    fun h => hg₂ ⟨⟨q2 + 1, by omega⟩, h⟩
   rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hle2), not_le] at hne
   have hmin : min (x (v i 0) + (t₁.val : F) / (8 * (K : F) ^ 2)) ((1 : F) / (K : F)) ≤
       min (x (v i 0) + (t₂.val : F) / (8 * (K : F) ^ 2)) ((1 : F) / (K : F)) :=
@@ -568,16 +569,14 @@ theorem wellPositioned_coords_mono {H d K : ℕ} {v : Fin d → ℕ → ℕ} {x 
   exact absurd ((le_truncCoord_iff (a := 8 * (K : F) * x (v i t₁.val))
     (t := q2 + 1) (by omega) (by omega)).mp hgt) (not_lt.mpr h8x1.le)
 
-/-- Discretized coordinates increase by at most `1` along `t₁ < t₂`
-(second inequality of Equation (12) in Lemma 8.6 of [ChenDengTeng2009]). -/
+/-- Discretized coordinates differ by at most `1` between any two samples `t₁, t₂ : Fin H`
+(strengthening the second inequality of Equation (12) in Lemma 8.6 of [ChenDengTeng2009]). -/
 theorem wellPositioned_coords_step_le_one {H d K : ℕ} {v : Fin d → ℕ → ℕ} {x : ℕ → F}
     (hp1 : Part1Approx H K v x) (hKH : 100 * H ≤ K)
-    {t₁ t₂ : Fin H} (hlt : t₁ < t₂) (i : Fin d) :
+    {t₁ t₂ : Fin H} (i : Fin d) :
     samplePt K v x t₂ i ≤ samplePt K v x t₁ i + 1 := by
   unfold samplePt
-  have hK : 200 ≤ K := by
-    have := t₂.isLt
-    omega
+  have hH1 : 1 ≤ H := Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (Nat.zero_le _) t₁.isLt)
   have hKne : (K : F) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have h8K : (0 : F) < 8 * (K : F) := by exact_mod_cast (by omega : 0 < 8 * K)
   by_contra hgt
@@ -599,16 +598,18 @@ theorem wellPositioned_coords_step_le_one {H d K : ℕ} {v : Fin d → ℕ → �
       (x (v i 0) + (t₂.val : F) / (8 * (K : F) ^ 2)) ((1 : F) / (K : F))
       (x (v i 0) + (t₁.val : F) / (8 * (K : F) ^ 2)) ((1 : F) / (K : F))
     rw [sub_self, abs_zero, max_eq_left (abs_nonneg _), add_sub_add_left_eq_sub, ← sub_div,
-      abs_of_nonneg (div_nonneg (sub_nonneg.mpr (Nat.cast_le.mpr (Fin.le_def.mp hlt.le)))
-        (show (0 : F) ≤ 8 * (K : F) ^ 2 by positivity))] at hsub
-    exact (le_abs_self _).trans (hsub.trans (div_le_div_of_nonneg_right
-      (by linarith [show (t₂.val : F) ≤ (H : F) by exact_mod_cast t₂.isLt.le,
-        Nat.cast_nonneg (α := F) t₁.val]) (by positivity)))
+      abs_div, abs_of_pos (show (0 : F) < 8 * (K : F) ^ 2 by positivity)] at hsub
+    have htdiff : |(t₂.val : F) - (t₁.val : F)| ≤ (H : F) := abs_le.mpr
+      ⟨by linarith [show (t₁.val : F) ≤ (H : F) by exact_mod_cast t₁.isLt.le,
+          Nat.cast_nonneg (α := F) t₂.val],
+       by linarith [show (t₂.val : F) ≤ (H : F) by exact_mod_cast t₂.isLt.le,
+          Nat.cast_nonneg (α := F) t₁.val]⟩
+    exact (le_abs_self _).trans (hsub.trans (div_le_div_of_nonneg_right htdiff (by positivity)))
   have hcontra : (H : F) / (8 * (K : F) ^ 2) + 4 * ((1 : F) / (K : F) ^ 3) <
       (1 : F) / (8 * (K : F)) := by
     rw [← sub_pos]
     field_simp [hKne]
-    nlinarith [show (200 : F) ≤ (K : F) by exact_mod_cast hK,
+    nlinarith [show (1 : F) ≤ (H : F) by exact_mod_cast hH1,
       show (100 : F) * (H : F) ≤ (K : F) by exact_mod_cast hKH]
   linarith [(abs_sub_le_iff.mp (hp1 i t₁.val t₁.isLt)).2,
     (abs_sub_le_iff.mp (hp1 i t₂.val t₂.isLt)).1]
@@ -624,12 +625,12 @@ theorem wellPositioned_image_accommodated {H d K : ℕ} {v : Fin d → ℕ → �
       have hK1 : 1 ≤ K := by
         have := t₂.isLt
         omega
-      exact ⟨wellPositioned_coords_mono hp1 hK1 hlt (Finset.mem_filter.mp ht₂).2 i,
-        wellPositioned_coords_step_le_one hp1 hKH hlt i⟩
+      exact ⟨wellPositioned_coords_mono hp1 hK1 hlt i ((Finset.mem_filter.mp ht₂).2 i),
+        wellPositioned_coords_step_le_one hp1 hKH i⟩
 
 /-- **Abstract equiangle averaging** (Lemma 8.2 of [ChenDengTeng2009]): if an equiangle segment
 `v` satisfies `Part1Approx` and the sum of color vectors over `I_G` plus bounded error vectors `r`
-over `I_B` has `ℓ_∞` norm at most `1 / K ^ 2`, then the discretized image `Q` is a panchromatic
+over `I_B` has `ℓ_∞` norm at most `2 / K ^ 2`, then the discretized image `Q` is a panchromatic
 simplex. -/
 theorem equiangleAveraging_panchromatic {H d K : ℕ} {v : Fin d → ℕ → ℕ} {x : ℕ → F}
     {col : (Fin d → ℕ) → Fin (d + 1)} {r : Fin H → Fin d → F}
@@ -638,7 +639,7 @@ theorem equiangleAveraging_panchromatic {H d K : ℕ} {v : Fin d → ℕ → ℕ
     (hr : ∀ k ∈ poorlyPosSet H K v x, ∀ i : Fin d, |r k i| ≤ (1 : F) / (K : F) ^ 2)
     (hsum : ∀ i : Fin d,
       |goodColorSum K (wellPosSet H K v x) (fun k => col (samplePt K v x k)) i +
-        ∑ k ∈ poorlyPosSet H K v x, r k i| ≤ (1 : F) / (K : F) ^ 2) :
+        ∑ k ∈ poorlyPosSet H K v x, r k i| ≤ (2 : F) / (K : F) ^ 2) :
     (⟨d, fun _ => 8, col⟩ : ColoringTriple).IsPanchromaticSimplex
       ((wellPosSet H K v x).image (samplePt K v x)) := by
   set IG := wellPosSet H K v x
@@ -660,11 +661,9 @@ theorem equiangleAveraging_panchromatic {H d K : ℕ} {v : Fin d → ℕ → ℕ
           exact div_le_div_of_nonneg_right (by exact_mod_cast hIB) hpos.le
     have htri := abs_sub_abs_le_abs_add (goodColorSum (F := F) K IG (fun k => col (q k)) l)
       (∑ k ∈ IB, r k l)
-    have hstep : (d : F) / (K : F) ^ 2 + (1 : F) / (K : F) ^ 2 <
+    have hstep : (d : F) / (K : F) ^ 2 + (2 : F) / (K : F) ^ 2 =
         ((d + 2 : ℕ) : F) / (K : F) ^ 2 := by
-      rw [← add_div]
-      exact div_lt_div_of_pos_right
-        (by exact_mod_cast (by omega : d + 1 < d + 2) : (d : F) + 1 < ((d + 2 : ℕ) : F)) hpos
+      rw [← add_div, Nat.cast_add, Nat.cast_ofNat]
     linarith [hsum l]
   have hsurj : (IG.image q).image col = Finset.univ := Finset.eq_univ_of_forall fun c => by
     obtain ⟨k, hk⟩ := Finset.card_pos.mp (hall c)
@@ -924,7 +923,7 @@ coordinate `a = 8 * K * x v`, the 7-gate `extractBitsGates` gadget outputs
 `BoolValEps K (1 / K ^ 3)` encodings of the three binary bits of `truncCoord a` at
 `base + 3 * (2 - r)` (`r ∈ {0, 1, 2}`). -/
 theorem extractBitsGates_correct {K halfK quarterK eighthK v base : ℕ} {x : ℕ → F}
-    (hK : 5 ≤ K)
+    (hK : 1 ≤ K)
     (hxh : (1 : F) / (2 * (K : F)) - (1 : F) / (K : F) ^ 3 ≤ x halfK ∧
       x halfK ≤ (1 : F) / (2 * (K : F)) + (1 : F) / (K : F) ^ 3)
     (hxq : (1 : F) / (4 * (K : F)) - (1 : F) / (K : F) ^ 3 ≤ x quarterK ∧
@@ -937,19 +936,31 @@ theorem extractBitsGates_correct {K halfK quarterK eighthK v base : ℕ} {x : �
     (hgood : ¬ IsPoorlyPositioned K (8 * (K : F) * x v)) :
     ∀ r < 3, BoolValEps K ((1 : F) / (K : F) ^ 3)
       ((truncCoord (8 * (K : F) * x v)).testBit r) (x (base + 3 * (2 - r))) := by
+  have hKne : (K : F) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have h8K : (0 : F) < 8 * (K : F) := by exact_mod_cast (by omega : 0 < 8 * K)
+  have hK5 : 5 ≤ K := by
+    by_contra hKlt
+    have hK4 : (K : F) ≤ 4 := by exact_mod_cast (show K ≤ 4 by omega)
+    have hle : 8 * (K : F) * x v ≤ 8 + 8 / (K : F) ^ 2 :=
+      (mul_le_mul_of_nonneg_left hv_range.2 h8K.le).trans_eq (by field_simp [hKne])
+    have hgap : (4 : F) + 8 / (K : F) ^ 2 ≤ 80 / (K : F) ^ 2 :=
+      sub_nonneg.mp (by
+        field_simp [hKne]
+        nlinarith)
+    exact hgood ⟨⟨4, by decide⟩, by
+      simpa using abs_le.mpr ⟨by linarith [mul_nonneg h8K.le hv_range.1,
+        show (0 : F) ≤ 8 / (K : F) ^ 2 by positivity], by linarith⟩⟩
+  have h80 : 8 * (K : F) * (10 * ((1 : F) / (K : F) ^ 3)) = (80 : F) / (K : F) ^ 2 := by
+    field_simp [hKne]
+    norm_num
   set ε : F := (1 : F) / (K : F) ^ 3
   set t : ℕ := truncCoord (8 * (K : F) * x v)
   have ht8 : t < 8 := truncCoord_lt _
-  have hKne : (K : F) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have h8K : (0 : F) < 8 * (K : F) := by exact_mod_cast (by omega : 0 < 8 * K)
   have hεpos : (0 : F) < ε := by positivity
   have hbounds := not_isPoorlyPositioned_bounds (mul_nonneg h8K.le hv_range.1) hgood
-  have hmem (idx : ℕ) (h : idx < 7) :=
-    hsat _ (List.getElem_mem (l := extractBitsGates halfK quarterK eighthK v base) (n := idx) h)
-  have h80 : 8 * (K : F) * (10 * ε) = (80 : F) / (K : F) ^ 2 := by
-    rw [show ε = 1 / (K : F) ^ 3 from rfl]
-    field_simp [hKne]
-    ring
+  simp only [extractBitsGates, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+    forall_eq] at hsat
+  obtain ⟨hg0, hg1, hg2, hg3, hg4, hg5, hg6⟩ := hsat
   have hxlo : (t : F) / (8 * (K : F)) + 10 * ε < x v := (mul_lt_mul_iff_right₀ h8K).mp <| by
     simpa only [mul_add, mul_div_cancel₀ _ h8K.ne', h80] using hbounds.1
   have hxhi : t + 1 < 8 → x v < ((t + 1 : ℕ) : F) / (8 * (K : F)) - 10 * ε := fun ht7 =>
@@ -959,25 +970,20 @@ theorem extractBitsGates_correct {K halfK quarterK eighthK v base : ℕ} {x : �
     rw [Nat.cast_ofNat, ← div_div, show (4 : F) / 8 = 1 / 2 by norm_num, div_div]
   have h2f : ((2 : ℕ) : F) / (8 * (K : F)) = (1 : F) / (4 * (K : F)) := by
     rw [Nat.cast_ofNat, ← div_div, show (2 : F) / 8 = 1 / 4 by norm_num, div_div]
-  have hs1 := extractBits_step (w := 4) (r := t) (margin := 10 * ε) hK ⟨by decide, by decide⟩ ht8
-    (by linarith) (by simpa only [h4f] using hxh) hxlo hxhi hv_range.2 (hmem 0 (by decide))
-    (by simpa only [extractBitsGates, List.getElem_cons_succ, List.getElem_cons_zero,
-      show ((4 : ℕ) : ℚ) / 8 = 1 / 2 by norm_num] using hmem 1 (by decide)) (hmem 2 (by decide))
+  have hs1 := extractBits_step (w := 4) (r := t) (margin := 10 * ε) hK5 ⟨by decide, by decide⟩ ht8
+    (by linarith) (by simpa only [h4f] using hxh) hxlo hxhi hv_range.2 hg0
+    (by simpa only [show ((4 : ℕ) : ℚ) / 8 = 1 / 2 by norm_num] using hg1) hg2
   simp only [Nat.cast_ofNat] at hs1
-  have hs2 := extractBits_step (w := 2) (r := t % 4) (margin := (15 / 2 : F) * ε) hK
+  have hs2 := extractBits_step (w := 2) (r := t % 4) (margin := (15 / 2 : F) * ε) hK5
     ⟨by decide, by decide⟩ (Nat.mod_lt t (by decide)) (by linarith) (by simpa only [h2f] using hxq)
-    (by linarith [hs1.2.1]) (fun _ => by linarith [hs1.2.2.1 (by omega)]) hs1.2.2.2
-    (hmem 3 (by decide))
-    (by simpa only [extractBitsGates, List.getElem_cons_succ, List.getElem_cons_zero,
-      show ((2 : ℕ) : ℚ) / 8 = 1 / 4 by norm_num] using hmem 4 (by decide)) (hmem 5 (by decide))
+    (by linarith [hs1.2.1]) (fun _ => by linarith [hs1.2.2.1 (by omega)]) hs1.2.2.2 hg3
+    (by simpa only [show ((2 : ℕ) : ℚ) / 8 = 1 / 4 by norm_num] using hg4) hg5
   simp only [Nat.cast_ofNat] at hs2
   have hb0 := extractBits_lsb (inNode := base + 5) (bitNode := base + 6) (r := t % 4 % 2)
     (by omega) hxe (by linarith [hs2.2.1]) (fun h0 => by
       have hhi3 := hs2.2.2.1 (by omega)
       rw [h0, Nat.zero_add, Nat.cast_one] at hhi3
-      linarith)
-    (by simpa only [extractBitsGates, List.getElem_cons_succ, List.getElem_cons_zero] using
-      hmem 6 (by decide))
+      linarith) hg6
   have hbits : decide (4 ≤ t) = t.testBit 2 ∧ decide (2 ≤ t % 4) = t.testBit 1 ∧
       decide (t % 4 % 2 = 1) = t.testBit 0 := by
     generalize ht_eq : t = n at ht8 ⊢
@@ -990,7 +996,7 @@ theorem extractBitsGates_correct {K halfK quarterK eighthK v base : ℕ} {x : �
 /-- Single-gate De Morgan simulation (Lemma 8.4 of [ChenDengTeng2009]). -/
 theorem simBoolGate_sat {K zeroNode oneNode numInputs j out : ℕ} {wireNode : ℕ → ℕ} {ε : F}
     {x : ℕ → F} {vals : List Bool} {gate : Boolean.Op × List ℕ}
-    (hlen : vals.length = numInputs + j)
+    (hlen : vals.length ≤ numInputs + j)
     (hzero : BoolValEps K ε false (x zeroNode)) (hone : BoolValEps K ε true (x oneNode))
     (hvals : ∀ w < numInputs + j, BoolValEps K ε (vals.getD w false) (x (wireNode w)))
     (hsat : SatGate K ε (simBoolGate K zeroNode oneNode numInputs j out wireNode gate) x)
@@ -1085,7 +1091,7 @@ theorem evalCode_boolValEps {K zeroNode oneNode : ℕ} {wireNode : ℕ → ℕ} 
       · have hw_eq : w = u.length + n := by omega
         subst hw_eq
         rw [List.getD_append_right _ _ _ _ (by omega), hlen, Nat.sub_self, List.getD_cons_zero]
-        exact simBoolGate_sat hlen hzero hone (ih hn'.le) (hgates n hn') (hnn n hn')
+        exact simBoolGate_sat hlen.le hzero hone (ih hn'.le) (hgates n hn') (hnn n hn')
   simpa using hprefix gates.length le_rfl
 
 /-- **De Morgan circuit output simulation** (Lemma 8.4 of [ChenDengTeng2009], output form). -/
@@ -1112,19 +1118,19 @@ theorem evalCircuitOutputs_boolValEps {K zeroNode oneNode : ℕ} {wireNode : ℕ
     · rw [getD_evalCode_of_le _ _ _ _ (by omega)]
       exact hzero
 
-/-- **Color-vector encoding accuracy** (Lemma 8.7 of [ChenDengTeng2009]): on a grid point `q` where
-`inst.IsValidAt q` holds, `(1 / K) * (x uPos - x uNeg)` matches `colorVec K (inst.color q) i`
-within `2 * ε / K`. -/
+/-- **Color-vector encoding accuracy** (Lemma 8.7 of [ChenDengTeng2009]): on a grid point `q` whose
+circuit output satisfies `IsValidColorBits inst.dim (inst.evalColorBits q)`,
+`(1 / K) * (x uPos - x uNeg)` matches `colorVec K (inst.color q) i` within `2 * ε / K`. -/
 theorem colorOutput_diff_approx {K : ℕ} {ε : F} {inst : BrouwerF1Instance} {q : Fin inst.dim → ℕ}
-    {x : ℕ → F} {uPos uNeg : ℕ} (hK : 1 ≤ K) (hval : inst.IsValidAt q) (i : Fin inst.dim)
+    {x : ℕ → F} {uPos uNeg : ℕ} (hK : 1 ≤ K)
+    (hval : IsValidColorBits inst.dim (inst.evalColorBits q)) (i : Fin inst.dim)
     (hpos : BoolValEps K ε ((inst.evalColorBits q).getD (2 * i.val) false) (x uPos))
     (hneg : BoolValEps K ε ((inst.evalColorBits q).getD (2 * i.val + 1) false) (x uNeg)) :
     |(1 / (K : F)) * (x uPos - x uNeg) - colorVec K (inst.color q) i| ≤ 2 * ε / (K : F) := by
   have hKpos : (0 : F) < (K : F) := by positivity
   have hKne : (K : F) ≠ 0 := hKpos.ne'
-  rw [BrouwerF1Instance.isValidAt_iff] at hval
   have hbits : inst.evalColorBits q = encodeColorBits inst.dim (inst.color q) := by
-    simpa only [BrouwerF1Instance.color_eq] using (isValidColorBits_iff inst.dim _).mp hval.1
+    simpa only [BrouwerF1Instance.color_eq] using (isValidColorBits_iff inst.dim _).mp hval
   rw [hbits, encodeColorBits, getD_encodeColorBitsRaw_even i.isLt] at hpos
   rw [hbits, encodeColorBits, getD_encodeColorBitsRaw_odd i.isLt] at hneg
   have hraw : |x uPos - x uNeg - (K : F) * colorVec K (inst.color q) i| ≤ 2 * ε := by
@@ -1184,7 +1190,6 @@ theorem part4_loop_lower {K v0 vPos vNeg v1 v2 : ℕ} {x : ℕ → F} (hK : 1 �
 `x v0 < 1 / K - 2 * H / K ^ 2`, then `x vPos - x vNeg < 4 * ε`. -/
 theorem part4_loop_upper {H K v0 vPos vNeg v1 v2 : ℕ} {x : ℕ → F}
     (hH : 1 ≤ H) (hKH : 100 * H ≤ K)
-    (hvNeg_nn : 0 ≤ x vNeg)
     (hvPos_hi : x vPos ≤ (H : F) / (K : F) ^ 2 + 3 * (H : F) / (K : F) ^ 3)
     (hadd : SatGate K ((1 : F) / (K : F) ^ 3) ⟨.add, v0, vPos, v1, 0⟩ x)
     (hsub : SatGate K ((1 : F) / (K : F) ^ 3) ⟨.sub, v1, vNeg, v2, 0⟩ x)
@@ -1195,26 +1200,23 @@ theorem part4_loop_upper {H K v0 vPos vNeg v1 v2 : ℕ} {x : ℕ → F}
   have hKne : (K : F) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hKH' : (100 : F) * (H : F) ≤ (K : F) := by exact_mod_cast hKH
   have hHpos : (1 : F) ≤ (H : F) := by exact_mod_cast hH
-  have h2H : 2 * (H : F) / (K : F) ^ 2 = (H : F) / (K : F) ^ 2 + (H : F) / (K : F) ^ 2 := by ring
-  have hslack : 3 * (H : F) / (K : F) ^ 3 + 2 * ε < (H : F) / (K : F) ^ 2 := by
-    rw [← sub_pos, show ε = 1 / (K : F) ^ 3 from rfl]
-    field_simp [hKne]
-    nlinarith
-  have hinv_ge : ε ≤ (1 : F) / (K : F) := by
+  have hεpos : (0 : F) < ε := by positivity
+  have hslack : 3 * (H : F) / (K : F) ^ 3 + 3 * ε ≤ (H : F) / (K : F) ^ 2 := by
     rw [← sub_nonneg, show ε = 1 / (K : F) ^ 3 from rfl]
     field_simp [hKne]
     nlinarith
+  have h2H : (H : F) / (K : F) ^ 2 + (H : F) / (K : F) ^ 2 = 2 * (H : F) / (K : F) ^ 2 := by ring
   simp only [satGate_iff, satGateWith_iff] at hadd hsub hcopy
   by_contra hge
   push Not at hge
-  rw [min_eq_left (by linarith : x v0 + x vPos ≤ (1 : F) / (K : F))] at hadd
-  rw [min_eq_left (by linarith [hadd.2] : x v1 - x vNeg ≤ (1 : F) / (K : F))] at hsub
-  have hv2_hi : x v2 ≤ (1 : F) / (K : F) := by
-    linarith [hadd.2, hsub.2,
-      max_le (show x v1 - x vNeg ≤ (1 : F) / (K : F) - ε by linarith [hadd.2])
-        (show (0 : F) ≤ (1 : F) / (K : F) - ε by linarith)]
-  rw [min_eq_left hv2_hi] at hcopy
-  linarith [hadd.1, hsub.1, hcopy.1, le_max_left (x v1 - x vNeg) 0, show (0 : F) < ε by positivity]
+  have h3ε : x v0 + 3 * ε ≤ (1 : F) / (K : F) := by
+    linarith [show (0 : F) ≤ 3 * (H : F) / (K : F) ^ 3 by positivity,
+      show (0 : F) ≤ (H : F) / (K : F) ^ 2 by positivity]
+  have hv1 : x v0 + x vPos - ε ≤ x v1 := by
+    linarith [hadd.1, le_min le_rfl (show x v0 + x vPos ≤ (1 : F) / (K : F) by linarith)]
+  have hv2 : x v0 + 2 * ε ≤ x v2 := by
+    linarith [hsub.1, le_min (show x v0 + 3 * ε ≤ x v1 - x vNeg by linarith) h3ε]
+  linarith [hcopy.1, le_min hv2 (show x v0 + 2 * ε ≤ (1 : F) / (K : F) by linarith)]
 
 /-- If base coordinate `x (v k 0) ≤ 4 / K ^ 3`, every sample coordinate along `k` truncates to `0`.
 -/
@@ -1415,12 +1417,12 @@ theorem equiangle_all_colors_present (hyp : EquiangleLoopHyp F H K inst v vPos v
 
 end LoopHyp
 
-/-- Any choice of well-positioned samples realizing all `inst.dim + 1` colors encodes a valid
-panchromatic simplex witness for `inst`. -/
+/-- Any choice of samples along an approximate equiangle segment realizing all `inst.dim + 1`
+colors encodes a valid panchromatic simplex witness for `inst`. -/
 theorem equiangle_isPanchromaticSimplexWitness {H K : ℕ} {inst : BrouwerF1Instance}
     {v : Fin inst.dim → ℕ → ℕ} {x : ℕ → F}
     (hp1 : Part1Approx H K v x) (hKH : 100 * H ≤ K)
-    {pick : Fin (inst.dim + 1) → Fin H} (hgood : ∀ c, pick c ∈ wellPosSet H K v x)
+    {pick : Fin (inst.dim + 1) → Fin H}
     (hcol : ∀ c, inst.evalColorBits (samplePt K v x (pick c)) = encodeColorBits inst.dim c) :
     inst.IsPanchromaticSimplexWitness (encodeSimplex fun c => samplePt K v x (pick c)) := by
   have hlt8 : ∀ c i, samplePt K v x (pick c) i < 8 := fun _ _ => truncCoord_lt _
@@ -1429,16 +1431,7 @@ theorem equiangle_isPanchromaticSimplexWitness {H K : ℕ} {inst : BrouwerF1Inst
   · rw [decodeSimplex_encodeSimplex hlt8]
     exact hcol c
   · rw [decodeSimplex_encodeSimplex hlt8]
-    dsimp only
-    rcases lt_trichotomy (pick c₁) (pick c₂) with hlt | heq | hlt
-    · have hK1 : 1 ≤ K := by
-        have := (pick c₂).isLt
-        omega
-      exact (wellPositioned_coords_mono hp1 hK1 hlt
-        (Finset.mem_filter.mp (hgood c₂)).2 i).trans (Nat.le_succ _)
-    · rw [heq]
-      exact Nat.le_succ _
-    · exact wellPositioned_coords_step_le_one hp1 hKH hlt i
+    exact wellPositioned_coords_step_le_one hp1 hKH i
 
 end LoopClosing
 
