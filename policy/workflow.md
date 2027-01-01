@@ -63,37 +63,63 @@ in the PR how its guarantee survives.
 - Never run unbounded or multi-round autonomous hardening loops over `scripts/` or `tools/`.
 - **Explicit human maintainer scope authorization (#13224, narrowed).** Recorded human maintainer
   authorization in the PR thread or linked issue (a maintainer `APPROVED` review or explicit
-  sign-off / `HOLD-RELEASED` comment at the current head) is required before queueing for:
+  sign-off / `HOLD-RELEASED` comment at the current head) is required before queueing for the
+  categories below. A recorded human maintainer `#13224` scope authorization / `HOLD-RELEASED` at
+  an earlier head carries forward across a mechanical restack when
+  `python3 scripts/check_restack.py <authorized_sha> <new_sha>` passes from trusted `origin/main`
+  and CI passes (matching [Restacks](review.md#restacks) and `scripts/queue_pr.py`); any
+  non-mechanical change still requires fresh maintainer scope authorization at the new head.
   - **Always required (takes precedence over net-zero/net-negative exemptions and reverts):**
-    (a) weakening any CI gate or check; (b) adding ratchet baseline or allowlist entries
-    (`scripts/*_baseline.json`, `scripts/*_allowlist.txt`, `scripts/nolints-style.txt`);
+    (a) weakening any CI gate or check; (b) adding `gap` entries to
+    `scripts/reduction_witnesses_baseline.json`, downgrading an existing baseline entry's `kind`
+    (such as `via_certified_program` to `exempt` or any entry to `gap`), removing or altering a
+    `via_certified_program` entry's `program`, `certificate`, `equality`, `equality_module`,
+    `module`, `headline`, or `scope` (or weakening its `consumers` tracking), or adding entries to
+    other baselines or allowlists (`scripts/*_baseline.json`, `scripts/*_allowlist.txt`,
+    `scripts/nolints-style.txt`, `scripts/crypto_vectors/known_failures.json`) (updates to existing
+    `scripts/reduction_witnesses_baseline.json` entries with zero new keys, no `kind` downgrade,
+    and no removed or altered certificate, equality, headline, scope, or weakened `consumers`
+    tracking are not new entries);
     (c) modifying `.github/workflows/`, build/toolchain files (`lean-toolchain`, `lakefile.*`,
     `lake-manifest.json`, including root and subdirectory copies such as `docbuild/` and `guide/`),
-    or repository permissions (except strictly scoped broken-CI repairs that do not weaken checks
-    or alter permissions); (d) relaxing a rule in `policy/`, `AGENTS.md`, `.agents/`,
-    `review/rubrics/`, `CONTRIBUTING.md`, or `SECURITY.md`.
-  - **Policy and governance:** net-positive edits to `policy/`, `AGENTS.md`, `.agents/`,
-    `review/rubrics/`, `CONTRIBUTING.md`, or `SECURITY.md`.
+    or repository permissions; (d) relaxing a rule in `policy/`, `AGENTS.md`, `.agents/`,
+    `review/rubrics/`, `CONTRIBUTING.md`, `SECURITY.md`, or `CODE_OF_CONDUCT.md`.
+  - **Policy and governance:** net-positive edits (and any rule relaxation) in `policy/`,
+    `AGENTS.md`, `.agents/`, `review/rubrics/`, `CONTRIBUTING.md`, `SECURITY.md`, or
+    `CODE_OF_CONDUCT.md`.
   - **Queue, review, axiom, and soundness-gate enforcement:** net-positive edits to
-    `scripts/queue_*.py`, `scripts/gh_records.py`, `scripts/review_pr.py`, `scripts/ci/`,
-    Lean verification or lint executables (`scripts/Check*.lean`, `scripts/SigSnapshot.lean`,
-    `scripts/FastlaneAudit.lean`, `scripts/SecurityPremises.lean`, `scripts/FrontierLint.lean`),
-    CI-enforced `scripts/check_*.py`, `scripts/results_registry.py`, `scripts/frontier_lint.py`
-    (and their helper modules), or baseline/allowlist exemption files (such as
-    `scripts/reduction_witnesses_baseline.json`), except strictly scoped non-weakening broken-CI
-    repairs. Net-zero or net-negative cleanups and reverts in these files are exempt only when
-    they do not trigger an always-required rule above.
+    `scripts/queue_*.py`, `scripts/gh_records.py`, `scripts/review_pr.py`, Lean verification or
+    lint executables (`scripts/Check*.lean`, `scripts/SigSnapshot.lean`,
+    `scripts/FastlaneAudit.lean`, `scripts/SecurityPremises.lean`, `scripts/FrontierLint.lean`,
+    `scripts/ExportResults.lean`, `scripts/LeanOutputs.lean`), CI-enforced `scripts/check_*.py`,
+    `scripts/results_registry.py`, `scripts/frontier_lint.py` (and their gate-enforcement helper
+    modules), outside the strictly scoped non-weakening `scripts/ci/` operational fixes covered by
+    the two-review tier below. Net-zero or net-negative cleanups and reverts in these files are
+    exempt from maintainer scope authorization only when they do not trigger an always-required
+    rule above (and still require two independent non-author reviews confirming non-weakening).
   - **Honest labeling:** Maintainer sign-off authorizes scope only. Never label scope authorization
     as human diff review unless a human actually read the diff.
-- **Routine net-positive `scripts/` and `tools/` PRs (two independent reviews).** Ordinary
-  net-positive edits under `scripts/` or `tools/` that fall outside the maintainer-only categories
-  above and outside the single-review exemptions below do not need prior human maintainer sign-off.
-  Instead, they require **two independent non-author `**APPROVE**` reviews** from separate
-  contexts with distinct `<reviewer-id>`s (preferring distinct reviewers or model families where
-  available; an allowlisted review bot such as `cslib-frontier-auto-reviewer[bot]` may supply one
-  of the two, labeled honestly as agent review, never human review). Measure
-  `insertions - deletions` across **non-exempt** `{scripts/, tools/}` paths against the PR's base
-  (`main` or lower stacked head), independent of edits elsewhere.
+- **Two-independent-review tier (no prior human maintainer sign-off; any maintainer may still post
+  `HOLD`).** The following categories outside the maintainer-only categories above and outside the
+  single-review exemptions below require **two independent non-author `**APPROVE**` reviews** from
+  separate contexts with distinct `<reviewer-id>`s (preferring distinct accounts or model families
+  where available; an allowlisted review bot such as `cslib-frontier-auto-reviewer[bot]` counts as
+  at most one of the two, labeled honestly as agent review, never human review):
+  - **Routine net-positive `scripts/` and `tools/` PRs:** ordinary net-positive edits under
+    `scripts/` or `tools/` outside maintainer-only paths and single-review exemptions. Measure
+    `insertions - deletions` across **non-exempt** `{scripts/, tools/}` paths against the PR's base
+    (`main` or lower stacked head), independent of edits elsewhere.
+  - **New `exempt` entries in `scripts/reduction_witnesses_baseline.json`:** PRs adding one or more
+    new `kind: "exempt"` entries (with zero `gap` entries, zero `kind` downgrades, zero weakening
+    edits to existing entries, and zero additions to other allowlists or nolints). Both reviewers
+    must explicitly verify that each new `exempt` entry is genuinely not a computational reduction
+    (for example, an information-theoretic bound, protocol wrapper, or unconditional experiment)
+    with no hidden hardness-assumption reduction.
+  - **Strictly scoped, non-weakening `scripts/ci/` operational fixes:** operational repairs under
+    `scripts/ci/` (such as shard sizing, OOM handling, timeout/reporting fixes, and broken-CI
+    repairs) that do not touch `.github/workflows/`, repository permissions, or build/toolchain
+    files, and do not weaken, skip, or suppress any required check or kernel verification. Both
+    reviewers must explicitly confirm non-weakening.
 - **Exempt from prior maintainer sign-off and the second-review requirement** (one independent
   non-author `**APPROVE**` suffices unless a maintainer posts `HOLD`; never overrides the
   always-required triggers above, including workflows, build/toolchain files, repository

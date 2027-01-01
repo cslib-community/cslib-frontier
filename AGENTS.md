@@ -85,12 +85,15 @@ Write-access non-authors queue via `scripts/queue_pr.py` from trusted `main`; au
 **all merges to `main` use the merge queue** ([details](policy/review.md#approve-and-queue)).
 Follow the [narrowed `#13224` maintainer sign-off scope](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening):
 explicit human maintainer scope authorization (scope only, never labeled human diff review unless
-a human read the diff) is required for policy/governance (including `review/rubrics/`),
-workflows/toolchain, queue/review/CI/axiom/soundness-gate enforcement, CI gate weakening, and
-baseline/allowlist additions; routine non-exempt net-positive `scripts/` and `tools/` PRs instead
-require two independent non-author `**APPROVE**` reviews with distinct reviewer IDs; minor
-map/viz/site/doc-presentation tweaks, non-weakening test-only edits, necessary broken-CI/tool
-fixes, and non-overriding net-zero/net-negative cleanups need one review.
+a human read the diff; carries forward across `scripts/check_restack.py`-verified mechanical
+restacks) is required for policy/governance (including `review/rubrics/`), workflows/permissions/toolchain,
+growing queue/review/axiom/soundness-gate enforcement scripts, CI gate weakening, `gap` baseline
+entries or `kind` downgrades, and other allowlists/nolints; routine non-exempt net-positive
+`scripts/` and `tools/` PRs, verified new `exempt`-only `reduction_witnesses_baseline.json`
+entries, and strictly scoped non-weakening `scripts/ci/` operational fixes instead require two
+independent non-author `**APPROVE**` reviews with distinct reviewer IDs (bot counts as at most 1 of
+2); minor map/viz/site/doc-presentation tweaks, non-weakening test-only edits, non-adding
+baseline metadata updates, and non-overriding net-zero/net-negative routine cleanups need one review.
 
 ### Verdicts, claims and holds
 
