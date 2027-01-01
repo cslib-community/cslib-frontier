@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Computability.Circuit.Replication
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Circuit.Encoding.CodeLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -729,7 +730,7 @@ private def referenceCode {Op : Type*} (n : ℕ) (op unit : List (Op × List ℕ
   leaves.balancedFold (fun c d => compCode n op (appendCode n c d)) unit _root_.id
 
 private def codeMass {Op : Type*} (c : List (Op × List ℕ) × List ℕ) : ℕ :=
-  (c.1.map fun gate => gate.2.length + 1).sum + c.2.length
+  c.1.length + c.2.length + (c.1.map fun gate => gate.2.length).sum
 
 private def OpBitsLe {Op : Type} (encOp : Op ↪ List Bool)
     (c : List (Op × List ℕ) × List ℕ) (bound : ℕ) : Prop :=
@@ -738,18 +739,6 @@ private def OpBitsLe {Op : Type} (encOp : Op ↪ List Bool)
 private def WireBitsLe {Op : Type*} (c : List (Op × List ℕ) × List ℕ) (bound : ℕ) : Prop :=
   (∀ gate ∈ c.1, ∀ wire ∈ gate.2, (encNat wire).length ≤ bound) ∧
     ∀ wire ∈ c.2, (encNat wire).length ≤ bound
-
-private theorem codeMass_le_encoding {Op : Type} (encOp : Op ↪ List Bool)
-    (c : List (Op × List ℕ) × List ℕ) : codeMass c ≤ (encCode encOp c).length := by
-  have hg : (c.1.map fun gate => gate.2.length + 1).sum ≤
-      (encList (encGate encOp) c.1).length := by
-    rw [length_encList]
-    apply List.sum_le_sum
-    intro gate _
-    have := length_le_length_encList encNat gate.2
-    enc_len [encGate]
-  have ho := length_le_length_encList encNat c.2
-  enc_len [codeMass, encCode, encGate] at hg ⊢
 
 private theorem opBitsLe_encoding {Op : Type} (encOp : Op ↪ List Bool)
     (c : List (Op × List ℕ) × List ℕ) : OpBitsLe encOp c (encCode encOp c).length := by
@@ -775,17 +764,13 @@ private theorem codeMass_append {Op : Type*} (n : ℕ) (c d : List (Op × List �
 
 private theorem codeMass_comp_le {Op : Type*} (n : ℕ) (d c : List (Op × List ℕ) × List ℕ) :
     codeMass (compCode n d c) ≤ codeMass c + codeMass d := by
-  simp only [codeMass, compCode, List.map_append, List.map_map, Function.comp_def,
-    List.length_map, List.sum_append]
+  simp only [codeMass, compCode, List.length_append, List.map_append, List.map_map,
+    Function.comp_def, List.length_map, List.sum_append]
   omega
 
 private theorem gates_le_codeMass {Op : Type*} (c : List (Op × List ℕ) × List ℕ) :
-    c.1.length ≤ codeMass c := by
-  have h : c.1.length ≤ (c.1.map fun gate => gate.2.length + 1).sum := by
-    induction c.1 with
-    | nil => simp
-    | cons a l ih => simp only [List.length_cons, List.map_cons, List.sum_cons]; omega
-  exact h.trans (Nat.le_add_right _ _)
+    c.1.length ≤ codeMass c :=
+  (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
 
 private theorem opBitsLe_mono {Op : Type} {encOp : Op ↪ List Bool}
     {c : List (Op × List ℕ) × List ℕ} {a b : ℕ} (h : OpBitsLe encOp c a) (hab : a ≤ b) :
@@ -907,7 +892,7 @@ private theorem length_encoding_of_bounds {Op : Type} {encOp : Op ↪ List Bool}
       (encGate encOp g).length ≤ 2 * B + 1 + M * (2 * W + 1) := by
     have htag := ht g hg
     have hargs : g.2.length ≤ M := by
-      have h := List.le_sum_of_mem (List.mem_map_of_mem (f := fun g => g.2.length + 1) hg)
+      have h := List.le_sum_of_mem (List.mem_map_of_mem (f := fun g => g.2.length) hg)
       dsimp only [codeMass] at hm
       omega
     have hwords := length_encList_le encNat g.2 (hw.1 g hg)
@@ -1039,7 +1024,8 @@ private theorem intervalTables_entry_bound {Op : Type} (encOp : Op ↪ List Bool
   let D := B + (encNat n).length + 3 * M + 2
   have hbits (c) (hB : (encCode encOp c).length ≤ B) :
       OpBitsLe encOp c B ∧ codeMass c ≤ B ∧ WireBitsLe c B :=
-    ⟨opBitsLe_mono (opBitsLe_encoding encOp c) hB, (codeMass_le_encoding encOp c).trans hB,
+    ⟨opBitsLe_mono (opBitsLe_encoding encOp c) hB,
+      (length_add_sum_le_length_encCode encOp c).trans hB,
       wireBitsLe_mono (wireBitsLe_encoding encOp c) hB⟩
   have hunit := hbits unit (by dsimp [B, inputBudget]; omega)
   have hop := hbits op (by dsimp [B, inputBudget]; omega)
