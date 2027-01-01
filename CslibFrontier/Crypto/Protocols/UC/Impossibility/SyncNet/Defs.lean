@@ -90,6 +90,25 @@ public inductive PlainSyncNetNetQ (n : ℕ) (Msg : Type) : Type
     let si ← P.init κ i
     initMap P κ rest (Function.update st i (some si))
 
+/-- Evaluating `initMap` when every party initializes purely to `s0` replaces each `i` in `l`
+with `some s0` and preserves all other entries of `st`. -/
+public theorem initMap_pure_eq {n : ℕ} {W S Msg : Type} (P : PlainSyncNetProtocol n W S Msg)
+    (κ : ℕ) (s₀ : S) (hP : ∀ i, P.init κ i = pure s₀) (l : List (Fin n)) (st : Fin n → Option S)
+    {α : Type} (k : (Fin n → Option S) → ProbComp α) :
+    (initMap P κ l st >>= k).eval = (k (fun i => if i ∈ l then some s₀ else st i)).eval := by
+  induction l generalizing st with
+  | nil => simp [initMap]
+  | cons j rest ih =>
+    simp only [initMap, hP, pure_bind, ih]
+    congr 2
+    funext i
+    by_cases h1 : i ∈ rest
+    · simp [h1]
+    · by_cases h2 : i = j
+      · subst h2
+        simp [h1]
+      · simp [h1, h2]
+
 /-- UC protocol wrapper for `P : PlainSyncNetProtocol n W S Msg` over an unauthenticated network
 with independent per-party initialization (`initMap`) and empty initial network state. Party inputs
 delegate directly to `P.onInput` without overwriting honest outputs or exposing local-I/O

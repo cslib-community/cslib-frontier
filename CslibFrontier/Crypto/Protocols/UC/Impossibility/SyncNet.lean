@@ -380,23 +380,6 @@ private noncomputable def halfSyncNetProtocol (n : ℕ) (W : Type) [DecidableEq 
     let pks' := match m.1 with | some pk => Function.update d.pks src (some pk) | none => d.pks
     pure { d with round := max d.round 1, pks := pks', pkts := d.pkts ∪ m.2 }
 
-private theorem initMap_pure_eq {n : ℕ} {W S Msg : Type} (P : PlainSyncNetProtocol n W S Msg)
-    (κ : ℕ) (s₀ : S) (hP : ∀ i, P.init κ i = pure s₀) (l : List (Fin n)) (st : Fin n → Option S)
-    {α : Type} (k : (Fin n → Option S) → ProbComp α) :
-    (initMap P κ l st >>= k).eval = (k (fun i => if i ∈ l then some s₀ else st i)).eval := by
-  induction l generalizing st with
-  | nil => simp [initMap]
-  | cons j rest ih =>
-    simp only [initMap, hP, pure_bind, ih]
-    congr 2
-    funext i
-    by_cases h1 : i ∈ rest
-    · simp [h1]
-    · by_cases h2 : i = j
-      · subst h2
-        simp [h1]
-      · simp [h1, h2]
-
 private theorem plainForwardSyncNetProtocol_pkt_acceptGame {n : ℕ} {W : Type} [DecidableEq W]
     {sender target : Fin n} (hne : sender ≠ target) (κ : ℕ) (pkt : W) :
     (plainForwardSyncNetProtocol n W).acceptGame κ
