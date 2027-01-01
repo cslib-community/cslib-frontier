@@ -263,7 +263,8 @@ private theorem exists_extract_of_hitG_and_hitH [DecidableEq Salt] [DecidableEq 
       · dsimp only at hinner
         split_ifs at hinner with hc₂
         cases hinner
-        exact ⟨_, rfl, hc₂.2.2⟩
+        obtain ⟨_, _, hfwd⟩ := hc₂
+        exact ⟨_, rfl, hfwd⟩
     · simp at houter
   | none =>
     have hnone₁ := List.findSome?_eq_none_iff.mp hex e₁ he₁
