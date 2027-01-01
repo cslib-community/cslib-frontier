@@ -43,9 +43,9 @@ error):
 3. **Chang-driven `𝔽₂^ι` subspace density increment (`chang_subspace_rel_codim_le`,
    `subspace_density_increment_of_large_fourier_mass`)**: combines subspace Parseval with
    `chang_finrank_span_largeSpec_le` from `LargeSpectrum.lean` to pass from large Fourier `L²` mass
-   of `balIndSubspace W A` on `largeSpecSubspace W T η` to an exact sub-subspace
-   `W' = W ⊓ (span(largeSpecSubspace W T η))ᗮ` of relative codimension at most
-   `2 ln(1 / τ) / η² ≤ 2 ln(2 / τ) / η²` and a coset density increment `α + M / α`.
+   of `balIndSubspace W A` on `largeSpecZMod2 T η` to an exact sub-subspace
+   `W' = W ⊓ (span(largeSpecZMod2 T η))ᗮ` of relative codimension at most
+   `2 ln(1 / τ) / η²` and a coset density increment `α + M / α`.
 4. **Iterative subspace density-increment driver (`SubspaceDensityIncrementResult`,
    `exists_subspace_density_increment_or_property`)**: an abstract reusable loop terminating in at
    most `⌊ln(1 / α₀) / ln(1 + δ)⌋` steps whenever each failure of a target property `P W A` yields
@@ -63,9 +63,8 @@ error):
   `Cslib.Combinatorics.Additive.BogolyubovRuzsa.corrSubspace`,
   `Cslib.Combinatorics.Additive.BogolyubovRuzsa.heavyCorrSubspace`: exact-subspace density,
   normalized/balanced indicators, correlation, and heavy correlation set over `ι → ZMod 2`.
-* `Cslib.Combinatorics.Additive.BogolyubovRuzsa.fourierCoeffSubspace`,
-  `Cslib.Combinatorics.Additive.BogolyubovRuzsa.largeSpecSubspace`: subspace-restricted real
-  Fourier coefficients and localized large spectrum.
+* `Cslib.Combinatorics.Additive.BogolyubovRuzsa.fourierCoeffSubspace`: subspace-restricted real
+  Fourier coefficients.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.HeavySubspaceSiftingResult`,
   `Cslib.Combinatorics.Additive.BogolyubovRuzsa.SubspaceDensityIncrementResult`: named-field
   witness structures for heavy-pair sifting and iterative density increment.
@@ -83,7 +82,7 @@ error):
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.sifting_extract_dense_heavy_subspace`: heavy-pair
   sifting extraction on exact `𝔽₂^ι` subspaces.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.subspace_density_increment_of_large_fourier_mass`:
-  Chang-driven subspace density increment with relative codimension at most `2 ln(2 / τ) / η²`.
+  Chang-driven subspace density increment with relative codimension at most `2 ln(1 / τ) / η²`.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.exists_subspace_density_increment_or_property`:
   abstract reusable iterative subspace density-increment driver.
 
@@ -787,24 +786,6 @@ theorem fourierCoeffSubspace_apply (W : Submodule (ZMod 2) (ι → ZMod 2))
     fourierCoeffSubspace W f r = 𝔼 x ∈ subspaceFinset W, f x * zmod2Char r x := by
   rfl
 
-/-- Localized `η`-large Fourier spectrum of `T` inside a subspace `W`. -/
-noncomputable def largeSpecSubspace (W : Submodule (ZMod 2) (ι → ZMod 2))
-    (T : Finset (ι → ZMod 2)) (η : ℝ) : Finset (ι → ZMod 2) :=
-  largeSpecZMod2 (T ∩ subspaceFinset W) η
-
-/-- Defining equation for `largeSpecSubspace`. -/
-theorem largeSpecSubspace_eq (W : Submodule (ZMod 2) (ι → ZMod 2))
-    (T : Finset (ι → ZMod 2)) (η : ℝ) :
-    largeSpecSubspace W T η = largeSpecZMod2 (T ∩ subspaceFinset W) η := by
-  rfl
-
-/-- When `T ⊆ subspaceFinset W`, `largeSpecSubspace W T η` equals `largeSpecZMod2 T η`. -/
-@[simp, scoped grind =]
-theorem largeSpecSubspace_of_subset {W : Submodule (ZMod 2) (ι → ZMod 2)}
-    {T : Finset (ι → ZMod 2)} (hT : T ⊆ subspaceFinset W) (η : ℝ) :
-    largeSpecSubspace W T η = largeSpecZMod2 T η := by
-  rw [largeSpecSubspace_eq, Finset.inter_eq_left.mpr hT]
-
 /-- **Subspace Parseval identity** on `W ≤ ι → ZMod 2`:
 `|Wᗮ|⁻¹ * ∑ r, f̂_W(r)² = 𝔼 x ∈ W, f x ^ 2`. -/
 theorem subspace_parseval (W : Submodule (ZMod 2) (ι → ZMod 2)) (f : (ι → ZMod 2) → ℝ) :
@@ -904,19 +885,19 @@ theorem expect_coset_avg_sq_eq_sum_fourierCoeffSubspace
 
 /-- **Relative codimension Chang bound inside a subspace `W`**: for nonempty `T ⊆ W` of relative
 density `τ = |T| / |W|` and `η > 0`, the sub-subspace
-`W' = W ⊓ (span(largeSpecSubspace W T η))ᗮ` has relative codimension at most `2 ln(1 / τ) / η²`.
+`W' = W ⊓ (span(largeSpecZMod2 T η))ᗮ` has relative codimension at most `2 ln(1 / τ) / η²`.
 -/
 theorem chang_subspace_rel_codim_le {W : Submodule (ZMod 2) (ι → ZMod 2)}
     {T : Finset (ι → ZMod 2)} (hT : T ⊆ subspaceFinset W) (hT_ne : T.Nonempty)
     {η : ℝ} (hη : 0 < η) :
     let W' := W ⊓ Cslib.BitString.orthogonal
-      (Submodule.span (ZMod 2) (largeSpecSubspace W T η : Set (ι → ZMod 2)))
+      (Submodule.span (ZMod 2) (largeSpecZMod2 T η : Set (ι → ZMod 2)))
     ((Module.finrank (ZMod 2) W - Module.finrank (ZMod 2) W' : ℕ) : ℝ) ≤
       2 * Real.log (densSubspace W T)⁻¹ / η ^ 2 := by
   classical
   dsimp only
   set m := Module.finrank (ZMod 2) W
-  set L := Submodule.span (ZMod 2) (largeSpecSubspace W T η : Set (ι → ZMod 2))
+  set L := Submodule.span (ZMod 2) (largeSpecZMod2 T η : Set (ι → ZMod 2))
   let b : Module.Basis (Fin m) (ZMod 2) W := Module.finBasis (ZMod 2) W
   let ιW : (Fin m → ZMod 2) →ₗ[ZMod 2] (ι → ZMod 2) :=
     W.subtype.comp b.equivFun.symm.toLinearMap
@@ -942,9 +923,9 @@ theorem chang_subspace_rel_codim_le {W : Submodule (ZMod 2) (ι → ZMod 2)}
   have hT₀_card : T₀.card = T.card := by
     rw [← hT₀_img, Finset.card_image_of_injective _ hιW_inj]
   have hT₀_ne : T₀.Nonempty := Finset.card_pos.mp (hT₀_card ▸ hT_ne.card_pos)
-  have hspec_map (r : ι → ZMod 2) (hr : r ∈ largeSpecSubspace W T η) :
+  have hspec_map (r : ι → ZMod 2) (hr : r ∈ largeSpecZMod2 T η) :
       π r ∈ largeSpecZMod2 T₀ η := by
-    rw [largeSpecSubspace_of_subset hT, mem_largeSpecZMod2] at hr
+    rw [mem_largeSpecZMod2] at hr
     rw [mem_largeSpecZMod2, hT₀_card]
     refine ⟨hT₀_ne, hr.2.trans_eq (congrArg abs ?_)⟩
     rw [← hT₀_img, Finset.sum_image (fun _ _ _ _ h => hιW_inj h)]
@@ -1016,39 +997,34 @@ theorem expect_densSubspace_vadd_inter {W W' : Submodule (ZMod 2) (ι → ZMod 2
 
 /-- **Chang-driven `𝔽₂^ι` subspace density increment**: if `A, T ⊆ W` are nonempty and the
 balanced indicator `balIndSubspace W A` puts Fourier `L²` mass at least `M` onto
-`largeSpecSubspace W T η`, then `W' = W ⊓ (span(largeSpecSubspace W T η))ᗮ` satisfies
-`codim_W(W') ≤ 2 ln(1 / τ) / η² ≤ 2 ln(2 / τ) / η²` and some translate `a ∈ W` gives density at
+`largeSpecZMod2 T η`, then `W' = W ⊓ (span(largeSpecZMod2 T η))ᗮ` satisfies
+`codim_W(W') ≤ 2 ln(1 / τ) / η²` and some translate `a ∈ W` gives density at
 least `densSubspace W A + M / densSubspace W A` on `W'`. -/
 theorem subspace_density_increment_of_large_fourier_mass
     {W : Submodule (ZMod 2) (ι → ZMod 2)} {A T : Finset (ι → ZMod 2)}
     (hA : A ⊆ subspaceFinset W) (hA_ne : A.Nonempty)
     (hT : T ⊆ subspaceFinset W) (hT_ne : T.Nonempty) {η M : ℝ} (hη : 0 < η)
     (hmass : M ≤ ((subspaceFinset (Cslib.BitString.orthogonal W)).card : ℝ)⁻¹ *
-      ∑ r ∈ largeSpecSubspace W T η, fourierCoeffSubspace W (balIndSubspace W A) r ^ 2) :
+      ∑ r ∈ largeSpecZMod2 T η, fourierCoeffSubspace W (balIndSubspace W A) r ^ 2) :
     let W' := W ⊓ Cslib.BitString.orthogonal
-      (Submodule.span (ZMod 2) (largeSpecSubspace W T η : Set (ι → ZMod 2)))
+      (Submodule.span (ZMod 2) (largeSpecZMod2 T η : Set (ι → ZMod 2)))
     W' ≤ W ∧
       ((Module.finrank (ZMod 2) W - Module.finrank (ZMod 2) W' : ℕ) : ℝ) ≤
-        2 * Real.log (2 / densSubspace W T) / η ^ 2 ∧
+        2 * Real.log (densSubspace W T)⁻¹ / η ^ 2 ∧
       ∃ a ∈ W, densSubspace W A + M / densSubspace W A ≤
         densSubspace W' ((a +ᵥ A) ∩ subspaceFinset W') := by
   classical
   dsimp only
   set W' := W ⊓ Cslib.BitString.orthogonal
-    (Submodule.span (ZMod 2) (largeSpecSubspace W T η : Set (ι → ZMod 2)))
+    (Submodule.span (ZMod 2) (largeSpecZMod2 T η : Set (ι → ZMod 2)))
   set α := densSubspace W A
   let d (a : ι → ZMod 2) : ℝ := densSubspace W' ((a +ᵥ A) ∩ subspaceFinset W')
   have hα_pos : 0 < α := densSubspace_pos W hA_ne
   have hle : W' ≤ W := inf_le_left
   have hcodim : ((Module.finrank (ZMod 2) W - Module.finrank (ZMod 2) W' : ℕ) : ℝ) ≤
-      2 * Real.log (2 / densSubspace W T) / η ^ 2 := by
-    have hτ := densSubspace_pos W hT_ne
-    refine (chang_subspace_rel_codim_le hT hT_ne hη).trans ?_
-    gcongr
-    rw [inv_eq_one_div]
-    gcongr
-    norm_num
-  have hspec_orth : largeSpecSubspace W T η ⊆ subspaceFinset (Cslib.BitString.orthogonal W') := by
+      2 * Real.log (densSubspace W T)⁻¹ / η ^ 2 :=
+    chang_subspace_rel_codim_le hT hT_ne hη
+  have hspec_orth : largeSpecZMod2 T η ⊆ subspaceFinset (Cslib.BitString.orthogonal W') := by
     intro r hr
     refine mem_subspaceFinset.mpr (Cslib.BitString.mem_orthogonal.mpr fun x hx => ?_)
     rw [dotProduct_comm]

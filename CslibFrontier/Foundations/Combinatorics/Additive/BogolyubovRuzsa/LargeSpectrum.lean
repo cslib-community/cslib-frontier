@@ -47,10 +47,9 @@ quasi-polynomial Bogolyubov-Ruzsa theorem and Kelley-Meka subspace density incre
    functions, yielding the sharp constant `2 ln(1 / α) / γ²`) and
    `Cslib.BitString.levelWeight_one_le_two_mul_sq_mul_log_two_div` (for `[-1, 1]`-valued
    functions, yielding `2 ln(2 / 𝔼 |f|) / γ²`).
-4. **Fourier subspace-smoothing annihilation (`expect_conv_subspace_fourier_diff_le`,
-   `expect_conv_subspace_fourier_diff_ind_le`)**: whenever `largeSpecZMod2 X γ ⊆ Vᗮ`, convolving
-   `f * μ_A * μ_X^(k)` with `μ_V` perturbs its inner product against `μ_A` by at most
-   `(𝔼 |f|) γ^k / α` (at most `γ^k / α` for indicators).
+4. **Fourier subspace-smoothing annihilation (`expect_conv_subspace_fourier_diff_le`)**:
+   whenever `largeSpecZMod2 X γ ⊆ Vᗮ`, convolving `f * μ_A * μ_X^(k)` with `μ_V` perturbs its
+   inner product against `μ_A` by at most `(𝔼 |f|) γ^k / α`.
 5. **Characteristic-2 `4A` pigeonhole containment
    (`subspace_subset_four_nsmul_of_coset_density_gt_half`)**: if a coset `b + V` meets `2 • A`
    in density `ρ > 1 / 2`, then `V ⊆ 4 • A` and every `v ∈ V` has at least `(2 ρ - 1) |V|`
@@ -89,7 +88,7 @@ quasi-polynomial Bogolyubov-Ruzsa theorem and Kelley-Meka subspace density incre
 * M.-C. Chang, *A polynomial bound in Freiman's theorem*, Duke Math. J. 113(3):399-419 (2002).
 * T. Sanders, *On the Bogolyubov-Ruzsa lemma*, Analysis & PDE 5(3):627-655 (2012), Lemma A.4 and
   Appendix A (arXiv:1011.0107v2).
-* S. Lovett, *An exposition of Sanders' quasi-polynomial Bogolyubov-Ruzsa lemma*, Theory of
+* S. Lovett, *An Exposition of Sanders' Quasi-Polynomial Freiman-Ruzsa Theorem*, Theory of
   Computing Graduate Surveys 6:1-14 (2015), Theorem 5.1 and Section 5.
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 * [R. Impagliazzo, C. Moore, A. Russell, *An Entropic Proof of Chang's
@@ -729,21 +728,6 @@ theorem chang_finrank_span_largeSpec_le {A : Finset (ι → ZMod 2)} (hA : A.Non
   rw [← ht_card, le_div_iff₀ (sq_pos_of_pos hγ)]
   exact le_of_mul_le_mul_right (by nlinarith [hlb.trans hub]) (sq_pos_of_pos hα_pos)
 
-/-- Weakened `2 ln(2 / α) / γ²` form of Chang's lemma (matching Lovett 2015, Theorem 5.1, with
-sharp constant `2` instead of `8`). -/
-theorem chang_finrank_span_largeSpec_le_two_div {A : Finset (ι → ZMod 2)} (hA : A.Nonempty)
-    {γ : ℝ} (hγ : 0 < γ) :
-    (Module.finrank (ZMod 2)
-        (Submodule.span (ZMod 2) (largeSpecZMod2 A γ : Set (ι → ZMod 2))) : ℝ) ≤
-      2 * Real.log (2 / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι)) / γ ^ 2 := by
-  have hα_pos : 0 < (A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι :=
-    div_pos (Nat.cast_pos.mpr hA.card_pos) (by positivity)
-  refine (chang_finrank_span_largeSpec_le hA hγ).trans ?_
-  gcongr
-  rw [inv_eq_one_div]
-  gcongr
-  norm_num
-
 /-- **Sharp `𝔽₂^ι` Chang's Lemma on `ι → Bool`**: for nonempty `A ⊆ ι → Bool` of density
 `α = |A| / 2^|ι|` and `γ > 0`, `finrank Bool (span(largeSpecBool A γ)) ≤ 2 ln(1 / α) / γ²`. -/
 theorem chang_finrank_span_largeSpecBool_le {A : Finset (ι → Bool)}
@@ -909,26 +893,6 @@ theorem expect_conv_subspace_fourier_diff_le {A : Finset (ι → ZMod 2)} (hA : 
           ∑ r : ι → ZMod 2, (𝔼 a ∈ A, zmod2Char r a) ^ 2 := by rw [← Finset.mul_sum]
     _ = (𝔼 x : ι → ZMod 2, |f x|) * γ ^ k / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι) := by
         rw [sum_expect_zmod2Char_sq hA, ← div_eq_mul_inv]
-
-/-- Indicator specialization of `expect_conv_subspace_fourier_diff_le`: for `f = 1_B`, the error is
-at most `γ ^ k / α`. -/
-theorem expect_conv_subspace_fourier_diff_ind_le {A : Finset (ι → ZMod 2)} (hA : A.Nonempty)
-    (B X : Finset (ι → ZMod 2)) (V : Submodule (ZMod 2) (ι → ZMod 2)) (k : ℕ) {γ : ℝ}
-    (hγ : 0 ≤ γ) (hspec : ∀ r ∈ largeSpecZMod2 X γ, r ∈ Cslib.BitString.orthogonal V) :
-    let indB : (ι → ZMod 2) → ℝ := fun x => if x ∈ B then 1 else 0
-    |𝔼 a ∈ A, (convSet X)^[k] (convSet A indB) a -
-        𝔼 a ∈ A, convSubspace V ((convSet X)^[k] (convSet A indB)) a| ≤
-      γ ^ k / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι) := by
-  intro indB
-  refine (expect_conv_subspace_fourier_diff_le hA X V indB k hγ hspec).trans ?_
-  have hE : 𝔼 x : ι → ZMod 2, |indB x| ≤ 1 := by
-    refine Finset.expect_le Finset.univ_nonempty fun x _ => ?_
-    dsimp only [indB]
-    split_ifs <;> norm_num
-  have hα : (0 : ℝ) ≤ (A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι := by positivity
-  calc (𝔼 x : ι → ZMod 2, |indB x|) * γ ^ k / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι)
-      ≤ 1 * γ ^ k / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι) := by gcongr
-    _ = γ ^ k / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι) := by rw [one_mul]
 
 /-- Averaging pigeonhole for `𝔼` on a nonempty `Finset`. -/
 private theorem exists_ge_of_le_expect {α : Type*} {s : Finset α} (hs : s.Nonempty)
