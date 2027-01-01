@@ -117,7 +117,7 @@ public theorem airom_saltedGroupSigAnonLR_le_of_zero_advice {T : ℕ}
 public theorem airom_saltedGroupSigTrace_le_of_zero_advice {q : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
-    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen 0) :
+    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen 0) :
     (Game.succProbability (saltedGroupSigTraceGame spec mskGen oskGen q A) : ℝ) ≤
       1 / (2 : ℝ) ^ kLen +
         (Game.succProbability
@@ -267,7 +267,7 @@ public theorem airom_saltedGroupSigTrace_le_of_mpkProb {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) {pMax : ℝ}
     (hpMax : ∀ mpk : MPK, (ProbComp.eval (spec.mpkOf <$> mskGen) mpk).toReal ≤ pMax)
-    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen S)
+    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hExt : ∀ (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
         (BitString kLen) P) (σ : BitString S),
@@ -289,7 +289,7 @@ public theorem airom_saltedGroupSigTrace_le_of_mpkProb {S q T P : ℕ}
 public theorem airom_saltedGroupSigTrace_le {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
-    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen S)
+    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hExt : ∀ (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
         (BitString kLen) P) (σ : BitString S),
@@ -308,7 +308,7 @@ public theorem airom_saltedGroupSigTrace_le {S q T P : ℕ}
 public theorem airom_saltedGroupSigTrace_le_of_injective [Fintype MSK] [Nonempty MSK] {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (hinj : Function.Injective spec.mpkOf) (oskGen : ProbComp OSK)
-    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen S)
+    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
     (hExt : ∀ (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
         (BitString kLen) P) (σ : BitString S),
@@ -331,7 +331,7 @@ arbitrary `mskGen`). -/
 public theorem airom_saltedGroupSigTrace_le_two {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
-    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen S)
+    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen S)
     (hA : A.IsQueryBounded T) {slack ε : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * (((q + 1) * (T + 2) : ℕ) : ℝ) ≤ (P : ℝ))
     (hExt : ∀ (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
@@ -355,7 +355,7 @@ public theorem airom_saltedGroupSigTrace_le_two_of_injective [Fintype MSK] [None
     {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (hinj : Function.Injective spec.mpkOf) (oskGen : ProbComp OSK)
-    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen S)
+    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen S)
     (hA : A.IsQueryBounded T) {slack ε : ℝ} (hslack : 0 < slack)
     (hregime : ((S : ℝ) + slack) * (((q + 1) * (T + 2) : ℕ) : ℝ) ≤ (P : ℝ))
     (hExt : ∀ (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)

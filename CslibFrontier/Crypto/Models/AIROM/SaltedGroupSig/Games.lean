@@ -14,10 +14,13 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 /-!
 # Salted Random-Oracle Group Signatures: Security Experiments, Games, and Query Bounds
 
-This module defines the full-key-exposure signer-anonymity and adaptive `q`-query
+This module defines the full-key-exposure signer-anonymity and adaptive `q`-query outsider
 traceability/unforgeability experiments and `AI-ROM` games for the salted random-oracle Group
 Signature scheme of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs`, together with
-query-bound preservation lemmas.
+query-bound preservation lemmas. The traceability adversary receives the opener secret key and
+adaptive signing queries but no member-corruption oracle: since the membership-proof relation is
+random-oracle free and the identity is only random-oracle masked, corrupt insiders can always frame
+other members, so insider framing is out of scope.
 
 ## Main definitions
 
@@ -33,10 +36,10 @@ query-bound preservation lemmas.
   `Cslib.Crypto.AIROM.saltedGroupSigAnonInvertExperiment`,
   `Cslib.Crypto.AIROM.saltedGroupSigAnonRealGame`,
   `Cslib.Crypto.AIROM.saltedGroupSigAnonIdealGame`: signer-anonymity experiments and games.
-* `Cslib.Crypto.AIROM.SaltedGroupSigTraceReply`,
-  `Cslib.Crypto.AIROM.SaltedGroupSigTraceAction`,
+* `Cslib.Crypto.AIROM.SaltedGroupSigTraceAction`,
   `Cslib.Crypto.AIROM.SaltedGroupSigTraceOnline`,
-  `Cslib.Crypto.AIROM.SaltedGroupSigTraceAdversary`: adaptive traceability interface.
+  `Cslib.Crypto.AIROM.SaltedGroupSigTraceAdversary`: adaptive outsider traceability interface
+  (opener-key exposure and adaptive signing, no member corruption).
 * `Cslib.Crypto.AIROM.saltedGroupSigTraceCheckM`,
   `Cslib.Crypto.AIROM.saltedGroupSigTraceLoop`,
   `Cslib.Crypto.AIROM.saltedGroupSigTraceExtractLoop`,
@@ -239,46 +242,41 @@ variable [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK] [DecidableEq Rnd]
 
 end AnonGames
 
-/-! ### Adaptive Traceability / Unforgeability Interface, Experiments, and Game -/
+/-! ### Adaptive Outsider Traceability / Unforgeability Interface, Experiments, and Game
 
-/-- Reply returned to an adaptive traceability adversary for `.sign` or `.corrupt` queries. -/
-public inductive SaltedGroupSigTraceReply (CTHead Com Resp Cert : Type) (kLen : ℕ) where
-  /-- Honest signature returned for a `.sign id m` query. -/
-  | sign (sig : SaltedGroupSig CTHead Com Resp kLen)
-  /-- Manager-issued certificate returned for a `.corrupt id` query. -/
-  | corrupt (cert : Cert)
+The adversary receives the opener secret key `osk` and adaptive signing queries for arbitrary
+`(id, m)`, but no member-corruption oracle: insider framing by corrupt members is out of scope (see
+the module docstring of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs`). -/
 
 /-- Action returned by an adaptive traceability adversary with private state `State`. -/
 public inductive SaltedGroupSigTraceAction (CTHead Com Resp M State : Type) (kLen : ℕ) where
   /-- Adaptively request an honest group signature by member `id` on message `m`. -/
   | sign (id : BitString kLen) (m : M) (st' : State)
-  /-- Adaptively corrupt member `id` to receive its certificate `spec.issue msk id`. -/
-  | corrupt (id : BitString kLen) (st' : State)
   /-- Output a candidate forged message-signature pair `(mStar, sigStar)`. -/
   | forge (mStar : M) (sigStar : SaltedGroupSig CTHead Com Resp kLen)
 
-/-- Online adversary callback for adaptive traceability (exposing the opener secret key `osk`). -/
+/-- Online adversary callback for adaptive traceability (exposing the opener secret key `osk`),
+receiving the honest signature answering its previous `.sign` query. -/
 public abbrev SaltedGroupSigTraceOnline
-    (Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State : Type) (kLen : ℕ) : Type :=
-  Salt × MPK × OSK × Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen) →
+    (Salt MPK OPK OSK Rnd CTHead M Com Resp State : Type) (kLen : ℕ) : Type :=
+  Salt × MPK × OSK × Option (State × SaltedGroupSig CTHead Com Resp kLen) →
     ProbOracleComp
       (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen)
       (SaltedGroupSigTraceAction CTHead Com Resp M State kLen)
 
 /-- `(S, T)`-`AI-ROM` adversary type for adaptive group-signature traceability. -/
 public abbrev SaltedGroupSigTraceAdversary
-    (Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State : Type) (kLen S : ℕ) : Type :=
+    (Salt MPK OPK OSK Rnd CTHead M Com Resp State : Type) (kLen S : ℕ) : Type :=
   AIROMAdversary (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen) (BitString kLen) S
-    (Salt × MPK × OSK × Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen))
+    (Salt × MPK × OSK × Option (State × SaltedGroupSig CTHead Com Resp kLen))
     (SaltedGroupSigTraceAction CTHead Com Resp M State kLen)
 
 /-- Check whether a candidate forgery `(mStar, sigStar)` wins traceability: public verification
-succeeds AND either selective opening returns `none` (untraceable valid signature) or it opens to
-an uncorrupted member `idStar` for which `(idStar, mStar)` was never signed. -/
+succeeds AND either selective opening fails (untraceable valid signature) or it opens to a member
+`idStar` for which `(idStar, mStar)` was never signed. -/
 @[expose] public noncomputable def saltedGroupSigTraceCheckM [DecidableEq CTHead] [DecidableEq M]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
-    (mpk : MPK) (osk : OSK) (a : Salt)
-    (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
+    (mpk : MPK) (osk : OSK) (a : Salt) (signedLog : List (BitString kLen × M))
     (mStar : M) (sigStar : SaltedGroupSig CTHead Com Resp kLen) :
     ProbOracleComp
       (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen) Bool := do
@@ -286,35 +284,28 @@ an uncorrupted member `idStar` for which `(idStar, mStar)` was never signed. -/
   let ok ← saltedGroupSigVerifyM spec mpk opk a mStar sigStar
   if !ok then return false
   else
-    let rOpen := spec.decHead osk sigStar.ct.head
-    if spec.encHead opk rOpen = sigStar.ct.head then
+    let ct := sigStar.ct
+    let rOpen := spec.decHead osk ct.head
+    if spec.encHead opk rOpen = ct.head then
       let pad ← ProbOracleComp.query (a, .enc opk rOpen)
-      let idStar := sigStar.ct.maskedId + pad
-      return decide (idStar ∉ corruptLog ∧ (idStar, mStar) ∉ signedLog)
+      return decide ((ct.maskedId + pad, mStar) ∉ signedLog)
     else return true
 
-/-- Adaptive `r`-query traceability loop supporting `.sign` and `.corrupt` queries against a
-fixed `(a, msk, osk)` tuple. -/
+/-- Adaptive `r`-query outsider traceability loop supporting `.sign` queries against a fixed
+`(a, msk, osk)` tuple. -/
 @[expose] public noncomputable def saltedGroupSigTraceLoop [DecidableEq CTHead] [DecidableEq M]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
-    ℕ → List (BitString kLen) → List (BitString kLen × M) →
-      Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen) →
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
+    ℕ → List (BitString kLen × M) → Option (State × SaltedGroupSig CTHead Com Resp kLen) →
       ProbOracleComp
         (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen) Bool
-  | r, corruptLog, signedLog, st => do
+  | r, signedLog, st => do
     let mpk := spec.mpkOf msk
     let opk := spec.opkOf osk
     match ← B (a, mpk, osk, st) with
     | .forge mStar sigStar =>
-      saltedGroupSigTraceCheckM spec mpk osk a corruptLog signedLog mStar sigStar
-    | .corrupt id st' =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        saltedGroupSigTraceLoop spec a msk osk B r'
-          (id :: corruptLog) signedLog (some (st', .corrupt (spec.issue msk id)))
+      saltedGroupSigTraceCheckM spec mpk osk a signedLog mStar sigStar
     | .sign id m st' =>
       match r with
       | 0 => return false
@@ -322,39 +313,32 @@ fixed `(a, msk, osk)` tuple. -/
         let rSig ← ProbOracleComp.sample ($ᵗ Rnd)
         let rho ← ProbOracleComp.sample ($ᵗ ComRnd)
         let sig ← saltedGroupSigSignM spec mpk opk a id (spec.issue msk id) rSig rho m
-        saltedGroupSigTraceLoop spec a msk osk B r'
-          corruptLog ((id, m) :: signedLog) (some (st', .sign sig))
+        saltedGroupSigTraceLoop spec a msk osk B r' ((id, m) :: signedLog) (some (st', sig))
 
 /-- Logged-adversary-query traceability extraction loop: identical to `saltedGroupSigTraceLoop`,
 logging only `B`'s own oracle queries and accepting iff `B` wins traceability AND directly queried
-the verification coordinate `(a, .sig mpk sigStar.ct mStar sigStar.com)`. -/
+the verification coordinate of its forgery. -/
 @[expose] public noncomputable def saltedGroupSigTraceExtractLoop
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
-    ℕ → List (BitString kLen) → List (BitString kLen × M) →
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
+    ℕ → List (BitString kLen × M) →
       List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen) →
-      Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen) →
+      Option (State × SaltedGroupSig CTHead Com Resp kLen) →
       ProbOracleComp
         (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen) Bool
-  | r, corruptLog, signedLog, advLog, st => do
+  | r, signedLog, advLog, st => do
     let mpk := spec.mpkOf msk
     let opk := spec.opkOf osk
     let (resp, advLog') ← (simulateState logHandler (B (a, mpk, osk, st))).run advLog
     match resp with
     | .forge mStar sigStar =>
-      let win ← saltedGroupSigTraceCheckM spec mpk osk a corruptLog signedLog mStar sigStar
+      let win ← saltedGroupSigTraceCheckM spec mpk osk a signedLog mStar sigStar
       let queried := advLog'.any fun entry =>
         decide (entry.1 = (a, .sig mpk sigStar.ct mStar sigStar.com))
       return win && queried
-    | .corrupt id st' =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        saltedGroupSigTraceExtractLoop spec a msk osk B r'
-          (id :: corruptLog) signedLog advLog' (some (st', .corrupt (spec.issue msk id)))
     | .sign id m st' =>
       match r with
       | 0 => return false
@@ -362,21 +346,21 @@ the verification coordinate `(a, .sig mpk sigStar.ct mStar sigStar.com)`. -/
         let rSig ← ProbOracleComp.sample ($ᵗ Rnd)
         let rho ← ProbOracleComp.sample ($ᵗ ComRnd)
         let sig ← saltedGroupSigSignM spec mpk opk a id (spec.issue msk id) rSig rho m
-        saltedGroupSigTraceExtractLoop spec a msk osk B r'
-          corruptLog ((id, m) :: signedLog) advLog' (some (st', .sign sig))
+        saltedGroupSigTraceExtractLoop spec a msk osk B r' ((id, m) :: signedLog) advLog'
+          (some (st', sig))
 
-/-- Adaptive `q`-query traceability / unforgeability experiment. -/
+/-- Adaptive `q`-query outsider traceability / unforgeability experiment. -/
 @[expose] public noncomputable def saltedGroupSigTraceExperiment
     [DecidableEq CTHead] [DecidableEq M]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) (q : ℕ)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
     ProbOracleComp
       (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let msk ← ProbOracleComp.sample mskGen
   let osk ← ProbOracleComp.sample oskGen
-  saltedGroupSigTraceLoop spec a msk osk B q [] [] none
+  saltedGroupSigTraceLoop spec a msk osk B q [] none
 
 /-- Adaptive `q`-query logged-query traceability extraction experiment. -/
 @[expose] public noncomputable def saltedGroupSigTraceExtractExperiment
@@ -384,22 +368,22 @@ the verification coordinate `(a, .sig mpk sigStar.ct mStar sigStar.com)`. -/
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) (q : ℕ)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
     ProbOracleComp
       (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let msk ← ProbOracleComp.sample mskGen
   let osk ← ProbOracleComp.sample oskGen
-  saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] [] none
+  saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] none
 
-/-- The `AI-ROM` adaptive `q`-query traceability / unforgeability game. -/
+/-- The `AI-ROM` adaptive `q`-query outsider traceability / unforgeability game. -/
 @[expose] public noncomputable def saltedGroupSigTraceGame
     [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK] [DecidableEq Rnd]
     [Fintype MPK] [DecidableEq MPK] [Fintype CTHead] [DecidableEq CTHead]
     [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com] {S : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) (q : ℕ)
-    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen S) :
+    (A : SaltedGroupSigTraceAdversary Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen S) :
     Game :=
   airomGame (saltedGroupSigTraceExperiment spec mskGen oskGen q) A
 
@@ -416,7 +400,8 @@ private theorem isQueryBounded_anonStage2 {T : ℕ}
     | inl _ => exact OracleComp.IsCostBounded.pure false 0
     | inr b => exact OracleComp.IsCostBounded.pure b 0).mono (by omega)
 
-omit [Fintype Salt] [Nonempty Salt] [Fintype Rnd] [Nonempty Rnd] in
+omit [Fintype Salt] [Nonempty Salt] [Fintype Rnd] [Nonempty Rnd] [Fintype ComRnd]
+  [Nonempty ComRnd] in
 private theorem isQueryBounded_anonIdealBody
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com] {T : ℕ}
@@ -458,6 +443,7 @@ public theorem isQueryBounded_saltedGroupSigAnonRealExperiment {T : ℕ}
         (if side then ch.id₁ else ch.id₀) _ r rho ch.msg).bind fun sig =>
           isQueryBounded_anonStage2 hB a msk (spec.opkOf osk) st sig).mono (by omega)
 
+omit [Fintype ComRnd] [Nonempty ComRnd] in
 /-- `saltedGroupSigAnonIdealExperiment` lifts a per-stage `T`-query adversary to `2 * T` queries.
 -/
 public theorem isQueryBounded_saltedGroupSigAnonIdealExperiment
@@ -475,6 +461,7 @@ public theorem isQueryBounded_saltedGroupSigAnonIdealExperiment
           isQueryBounded_anonIdealBody spec hB a msk (spec.opkOf osk)
             (spec.encHead (spec.opkOf osk) r)).mono (by omega)
 
+omit [Fintype ComRnd] [Nonempty ComRnd] in
 /-- `saltedGroupSigAnonHitExperiment` lifts a per-stage `T`-query adversary to `2 * T` queries. -/
 public theorem isQueryBounded_saltedGroupSigAnonHitExperiment
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
@@ -493,6 +480,7 @@ public theorem isQueryBounded_saltedGroupSigAnonHitExperiment
               (spec.encHead (spec.opkOf osk) r)) []).bind fun _ =>
                 OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
+omit [Fintype ComRnd] [Nonempty ComRnd] in
 /-- `saltedGroupSigAnonInvertExperiment` lifts a per-stage `T`-query adversary to `2 * T` queries.
 -/
 public theorem isQueryBounded_saltedGroupSigAnonInvertExperiment
@@ -512,22 +500,22 @@ public theorem isQueryBounded_saltedGroupSigAnonInvertExperiment
               (spec.encHead (spec.opkOf osk) r)) []).bind fun _ =>
                 OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
-omit [Fintype Salt] [Nonempty Salt] [Fintype Rnd] [Nonempty Rnd] in
+omit [Fintype Salt] [Nonempty Salt] [Fintype Rnd] [Nonempty Rnd] [Fintype ComRnd]
+  [Nonempty ComRnd] in
 private theorem isQueryBounded_traceCheckM [DecidableEq CTHead] [DecidableEq M]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
-    (mpk : MPK) (osk : OSK) (a : Salt)
-    (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
+    (mpk : MPK) (osk : OSK) (a : Salt) (signedLog : List (BitString kLen × M))
     (mStar : M) (sigStar : SaltedGroupSig CTHead Com Resp kLen) :
-    (saltedGroupSigTraceCheckM spec mpk osk a corruptLog signedLog mStar sigStar).IsQueryBounded
-      2 := by
+    (saltedGroupSigTraceCheckM spec mpk osk a signedLog mStar sigStar).IsQueryBounded 2 := by
+  rcases sigStar with ⟨ct, com, resp⟩
   unfold saltedGroupSigTraceCheckM
-  refine ((isQueryBounded_saltedGroupSigVerifyM spec mpk (spec.opkOf osk) a mStar sigStar).bind
-    (m := 1) fun ok => ?_).mono (by omega)
+  refine ((isQueryBounded_saltedGroupSigVerifyM spec mpk (spec.opkOf osk) a mStar
+    ⟨ct, com, resp⟩).bind (m := 1) fun ok => ?_).mono (by omega)
   cases ok with
   | false => exact OracleComp.IsCostBounded.pure false 1
   | true =>
     dsimp only
-    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk sigStar.ct.head) = sigStar.ct.head
+    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk ct.head) = ct.head
     · simp only [hh, ↓reduceIte]
       exact (IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
     · simp only [hh, ↓reduceIte]
@@ -537,26 +525,20 @@ omit [Fintype Salt] [Nonempty Salt] in
 private theorem isQueryBounded_traceLoop [DecidableEq CTHead] [DecidableEq M] {T : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen}
+    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
-      (st : Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen)),
-      (saltedGroupSigTraceLoop spec a msk osk B r corruptLog signedLog st).IsQueryBounded
+    ∀ (r : ℕ) (signedLog : List (BitString kLen × M))
+      (st : Option (State × SaltedGroupSig CTHead Com Resp kLen)),
+      (saltedGroupSigTraceLoop spec a msk osk B r signedLog st).IsQueryBounded
         ((r + 1) * (T + 2))
-  | r, corruptLog, signedLog, st => by
+  | r, signedLog, st => by
     unfold saltedGroupSigTraceLoop
     refine ((hB _).bind (m := 2 + r * (T + 2)) fun resp => ?_).mono
       (le_of_eq (by ring : T + (2 + r * (T + 2)) = (r + 1) * (T + 2)))
     cases resp with
     | forge mStar sigStar =>
-      exact (isQueryBounded_traceCheckM spec (spec.mpkOf msk) osk a corruptLog signedLog
+      exact (isQueryBounded_traceCheckM spec (spec.mpkOf msk) osk a signedLog
         mStar sigStar).mono (by omega)
-    | corrupt id st' =>
-      cases r with
-      | zero => exact OracleComp.IsCostBounded.pure false _
-      | succ r' =>
-        exact (isQueryBounded_traceLoop spec a msk osk hB r'
-          (id :: corruptLog) signedLog _).mono (by omega)
     | sign id m st' =>
       cases r with
       | zero => exact OracleComp.IsCostBounded.pure false _
@@ -566,7 +548,7 @@ private theorem isQueryBounded_traceLoop [DecidableEq CTHead] [DecidableEq M] {T
             (isQueryBounded_saltedGroupSigSignM spec (spec.mpkOf msk) (spec.opkOf osk) a id
               (spec.issue msk id) rSig rho m).bind fun sig =>
                 isQueryBounded_traceLoop spec a msk osk hB r'
-                  corruptLog ((id, m) :: signedLog) (some (st', .sign sig))).mono (by omega)
+                  ((id, m) :: signedLog) (some (st', sig))).mono (by omega)
 
 omit [Fintype Salt] [Nonempty Salt] in
 private theorem isQueryBounded_traceExtractLoop
@@ -574,14 +556,14 @@ private theorem isQueryBounded_traceExtractLoop
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com] {T : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen}
+    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
+    ∀ (r : ℕ) (signedLog : List (BitString kLen × M))
       (advLog : List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen))
-      (st : Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen)),
-      (saltedGroupSigTraceExtractLoop spec a msk osk B r corruptLog signedLog advLog
-        st).IsQueryBounded ((r + 1) * (T + 2))
-  | r, corruptLog, signedLog, advLog, st => by
+      (st : Option (State × SaltedGroupSig CTHead Com Resp kLen)),
+      (saltedGroupSigTraceExtractLoop spec a msk osk B r signedLog advLog st).IsQueryBounded
+        ((r + 1) * (T + 2))
+  | r, signedLog, advLog, st => by
     unfold saltedGroupSigTraceExtractLoop
     refine (((simulateState_isQueryBounded logHandler isQueryBounded_logHandler (hB _)
       advLog).mono (by omega : 1 * T ≤ T)).bind (m := 2 + r * (T + 2)) fun res => ?_).mono
@@ -589,14 +571,8 @@ private theorem isQueryBounded_traceExtractLoop
     rcases res with ⟨resp, advLog'⟩
     cases resp with
     | forge mStar sigStar =>
-      exact ((isQueryBounded_traceCheckM spec (spec.mpkOf msk) osk a corruptLog signedLog
+      exact ((isQueryBounded_traceCheckM spec (spec.mpkOf msk) osk a signedLog
         mStar sigStar).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    | corrupt id st' =>
-      cases r with
-      | zero => exact OracleComp.IsCostBounded.pure false _
-      | succ r' =>
-        exact (isQueryBounded_traceExtractLoop spec a msk osk hB r'
-          (id :: corruptLog) signedLog advLog' _).mono (by omega)
     | sign id m st' =>
       cases r with
       | zero => exact OracleComp.IsCostBounded.pure false _
@@ -606,7 +582,7 @@ private theorem isQueryBounded_traceExtractLoop
             (isQueryBounded_saltedGroupSigSignM spec (spec.mpkOf msk) (spec.opkOf osk) a id
               (spec.issue msk id) rSig rho m).bind fun sig =>
                 isQueryBounded_traceExtractLoop spec a msk osk hB r'
-                  corruptLog ((id, m) :: signedLog) advLog' (some (st', .sign sig))).mono (by omega)
+                  ((id, m) :: signedLog) advLog' (some (st', sig))).mono (by omega)
 
 /-- `saltedGroupSigTraceExperiment` lifts a per-round `T`-query adversary to
 `((q + 1) * (T + 2))` queries. -/
@@ -614,13 +590,13 @@ public theorem isQueryBounded_saltedGroupSigTraceExperiment [DecidableEq CTHead]
     {q T : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
-    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen}
+    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedGroupSigTraceExperiment spec mskGen oskGen q B).IsQueryBounded ((q + 1) * (T + 2)) :=
   ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample mskGen).bind fun msk =>
       (IsQueryBounded.sample oskGen).bind fun osk =>
-        isQueryBounded_traceLoop spec a msk osk hB q [] [] none).mono (by omega)
+        isQueryBounded_traceLoop spec a msk osk hB q [] none).mono (by omega)
 
 /-- `saltedGroupSigTraceExtractExperiment` lifts a per-round `T`-query adversary to
 `((q + 1) * (T + 2))` queries. -/
@@ -629,14 +605,14 @@ public theorem isQueryBounded_saltedGroupSigTraceExtractExperiment
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com] {q T : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
-    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen}
+    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedGroupSigTraceExtractExperiment spec mskGen oskGen q B).IsQueryBounded
       ((q + 1) * (T + 2)) :=
   ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample mskGen).bind fun msk =>
       (IsQueryBounded.sample oskGen).bind fun osk =>
-        isQueryBounded_traceExtractLoop spec a msk osk hB q [] [] [] none).mono (by omega)
+        isQueryBounded_traceExtractLoop spec a msk osk hB q [] [] none).mono (by omega)
 
 end SecurityExperiments
 

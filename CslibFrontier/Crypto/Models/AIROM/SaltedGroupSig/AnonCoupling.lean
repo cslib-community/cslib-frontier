@@ -455,7 +455,7 @@ public theorem ideal_hitFlag_or_and_bounds
     let idealG : Game := O.toPMF.bind fun H => ProbComp.eval (idealBody.run fun x => pure (H x))
     let hitG : Game := O.toPMF.bind fun H =>
       (ProbComp.eval (((simulateState logHandler idealBody).run []).run fun x => pure (H x))).bind
-        fun z => PMF.pure (z.2.any fun entry => decide (entry.1 = xEnc))
+        fun z => PMF.pure (List.any z.2 fun entry => decide (entry.1 = xEnc))
     Pr[evalAgainstOracle O.toPMF
         (runWithHitFlag xEnc idealBody false fun b h => pure (b || h))] ≤
         (idealG true).toReal + (hitG true).toReal ∧
@@ -526,7 +526,7 @@ public theorem adv_unfixed_anon_le
           (ProbComp.eval (((simulateState logHandler
             (saltedGroupSigAnonIdealBody spec B a msk opk (spec.encHead opk r))).run []).run
               fun x => pure (H x))).bind fun z =>
-            PMF.pure (z.2.any fun entry => decide (entry.1 = (a, .enc opk r)))) : ℝ) := by
+            PMF.pure (List.any z.2 fun entry => decide (entry.1 = (a, .enc opk r)))) : ℝ) := by
   let xEnc : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen := (a, .enc opk r)
   let idealBody := saltedGroupSigAnonIdealBody spec B a msk opk (spec.encHead opk r)
   let realG : Game := O.toPMF.bind fun H =>

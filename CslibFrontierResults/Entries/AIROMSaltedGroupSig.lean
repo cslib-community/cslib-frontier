@@ -33,7 +33,8 @@ register_result "airom-salted-group-sig-correctness" where
     opening by a trapdoor opener) over an abstract specification SaltedGroupSigSpec in \
     CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs. Exact public verification correctness, \
     exact selective-opening correctness, opener soundness, exact opening characterization, and \
-    completeness on surjective headers hold unconditionally for arbitrary keys and oracles."
+    completeness on surjective headers hold unconditionally for arbitrary keys and oracles. \
+    Traceability is stated against outsiders only (no member-corruption oracle)."
 
 register_result "airom-salted-group-sig-anon-bfrom" where
   title := "BF-ROM full-key-exposure signer-anonymity bounds for salted group signatures"
@@ -60,7 +61,7 @@ register_result "airom-salted-group-sig-anon-bfrom" where
     spec.decHead_encHead."
 
 register_result "airom-salted-group-sig-trace-bfrom" where
-  title := "BF-ROM adaptive traceability bounds for salted group signatures"
+  title := "BF-ROM adaptive outsider traceability bounds for salted group signatures"
   topic := "cryptography"
   original := true
   sources := []
@@ -73,13 +74,17 @@ register_result "airom-salted-group-sig-trace-bfrom" where
     Cslib.Crypto.AIROM.succProbability_saltedGroupSigTraceExtract_eq_zero_of_zero_queries
   ]
   review := .recorded
-  scope := "Library-original (P, T)-BF-ROM adaptive q-query traceability reductions in \
-    CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM (with adaptive signing and \
-    member-corruption oracles and full opener-key exposure osk). By planting the (a, mpk)-sig \
-    slice while keeping opener queries on the base oracle, traceability reduces to logged \
-    verification-coordinate extraction with error P * pMax / |Salt| + 1 / 2 ^ kLen \
+  scope := "Library-original (P, T)-BF-ROM adaptive q-query outsider traceability reductions in \
+    CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM (with an adaptive signing oracle \
+    and full opener-key exposure osk, but no member-corruption oracle). By planting the \
+    (a, mpk)-sig slice while keeping opener queries on the base oracle, traceability reduces to \
+    logged verification-coordinate extraction with error P * pMax / |Salt| + 1 / 2 ^ kLen \
     (specializing to P / |Salt| for arbitrary mskGen and P / (|Salt| * |MSK|) for uniform msk \
-    with injective spec.mpkOf)."
+    with injective spec.mpkOf). Insider framing by corrupt members is out of scope: the \
+    membership-proof relation is random-oracle free while the signer identity is only \
+    random-oracle masked, so a certificate holder can always make a valid signature open to \
+    another identity; binding identities against corrupt insiders needs a relation-bound \
+    standard-model PKE/KEM for the identity ciphertext."
 
 register_result "airom-salted-group-sig-airom" where
   title := "Pure-ROM and concrete AI-ROM anonymity and traceability for salted group signatures"
@@ -132,7 +137,8 @@ register_result "airom-salted-group-sig-asymptotic" where
     uses the polynomial-factor budget family P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * \
     (2 * T n + 2) via PolyLift, while adaptive traceability uses the single sharp search-game \
     budget P(n) = (S n + n + 1) * ((q n + 1) * (T n + 2)) with no d or (n + 1) ^ (d + 1) \
-    inflation. Bounds remain conditional on the corresponding adversary-indexed BF-ROM premises."
+    inflation, and covers the zero-advice regime S n = 0 without any extra salt-size hypothesis. \
+    Bounds remain conditional on the corresponding adversary-indexed BF-ROM premises."
 
 register_result "airom-salted-group-sig-unsalted-attacks" where
   title := "Unsalted zero-RO-query preprocessing attacks against random-oracle group signatures"

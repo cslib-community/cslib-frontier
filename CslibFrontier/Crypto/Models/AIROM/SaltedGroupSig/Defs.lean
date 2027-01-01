@@ -28,8 +28,22 @@ sharing one domain-separated salted random oracle
 * **Public verification**: `saltedGroupSigVerify` uses only `(mpk, opk, a, H, m, sig)` (no secret
   keys) to check `spec.verifyProof`.
 * **Selective opening**: `saltedGroupSigOpen` uses only `(mpk, osk, a, H, m, sig)` (no manager
-  key or member keys), checks public verification and header consistency, inverts `sig.ct.head`
-  via `spec.decHead osk`, and unmasks `id = sig.ct.maskedId + H(a, .enc opk r)`.
+  key or member keys), checks public verification and header consistency, inverts the header
+  `ct.head` of the opener ciphertext `ct` of `sig` via `spec.decHead osk`, and unmasks
+  `id = ct.maskedId + H(a, .enc opk r)`.
+
+## Scope: outsider traceability only
+
+The membership-proof relation of `SaltedGroupSigSpec` is random-oracle free, while the signer
+identity is carried only by the random-oracle-masked component `ct.maskedId`. Public verification
+therefore cannot bind `ct.maskedId` to the certified witness identity, and exact per-`r` HVZK makes
+`(ct.head, com, resp)` identity-independent. Consequently a corrupt member holding a valid
+certificate can always produce a valid signature whose ciphertext opens to any other identity
+(insider framing). Binding identities against corrupt insiders requires a relation-bound
+standard-model PKE/KEM for the identity ciphertext (as in Bellare-Micciancio-Warinschi) and is out
+of scope here: the traceability experiments of
+`CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games` give the adversary the opener secret key
+and adaptive signing queries, but no member-corruption oracle.
 
 ## Main definitions
 
@@ -143,8 +157,7 @@ public abbrev SaltedGroupSigDomain (Salt OPK Rnd MPK CTHead M Com : Type) (kLen 
 3. An HVZK, unique-challenge three-move anonymous membership proof
    `(commit, respond, verifyProof, simProof)`. -/
 public structure SaltedGroupSigSpec
-    (MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type)
-    [Fintype ComRnd] [Nonempty ComRnd] (kLen : ℕ) where
+    (MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type) (kLen : ℕ) where
   /-- Public group-manager key derived from manager secret key `msk`. -/
   mpkOf : MSK → MPK
   /-- Group-manager certificate issuance for member identity `id`. -/
@@ -183,7 +196,8 @@ public structure SaltedGroupSigSpec
   /-- HVZK proof simulator depending only on public `(mpk, opk, ct, m, c)`. -/
   simProof : MPK → OPK → OpenerCiphertext CTHead kLen → M → BitString kLen → ProbComp (Com × Resp)
   /-- Exact HVZK: honest `(commit, respond)` under uniform `rho` matches `simProof`. -/
-  hvzk : ∀ (mpk : MPK) (opk : OPK) (id : BitString kLen) (cert : Cert)
+  hvzk : ∀ [Fintype ComRnd] [Nonempty ComRnd] (mpk : MPK) (opk : OPK) (id : BitString kLen)
+    (cert : Cert)
     (r : Rnd) (ct : OpenerCiphertext CTHead kLen) (m : M) (c : BitString kLen),
     verifyCert mpk id cert = true → ct.head = encHead opk r →
     ProbComp.eval ((fun rho => (commit mpk opk id cert r rho,
@@ -194,8 +208,7 @@ public structure SaltedGroupSigSpec
 
 section PureAlgorithms
 
-variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type}
-  [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
+variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type} {kLen : ℕ}
 
 /-- Anonymous group signing by member `id` with manager-issued certificate `cert` and explicit
 randomness `(r, rho)`. -/
@@ -227,9 +240,10 @@ trapdoor header consistency, and recovers the signer identity. -/
     (m : M) (sig : SaltedGroupSig CTHead Com Resp kLen) : Option (BitString kLen) :=
   let opk := spec.opkOf osk
   if saltedGroupSigVerify spec mpk opk a H m sig then
-    let r := spec.decHead osk sig.ct.head
-    if spec.encHead opk r = sig.ct.head then
-      some (sig.ct.maskedId + H (a, .enc opk r))
+    let ct := sig.ct
+    let r := spec.decHead osk ct.head
+    if spec.encHead opk r = ct.head then
+      some (ct.maskedId + H (a, .enc opk r))
     else none
   else none
 
@@ -274,21 +288,21 @@ public theorem saltedGroupSigVerify_of_open_eq_some [DecidableEq CTHead]
   | true => rfl
   | false => simp [hv] at h
 
-/-- **Exact opening characterization.** `saltedGroupSigOpen` returns `some id` iff public
-verification holds, the header is in the image of `encHead (opkOf osk)`, and unmasking yields
-`id`. -/
+/-- **Exact opening characterization.** `saltedGroupSigOpen` returns `some id` on a signature
+`⟨ct, com, resp⟩` iff public verification holds, the header `ct.head` is in the image of
+`encHead (opkOf osk)`, and unmasking yields `id`. -/
 public theorem saltedGroupSigOpen_eq_some_iff [DecidableEq CTHead]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mpk : MPK) (osk : OSK) (a : Salt)
     (H : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
-    (m : M) (sig : SaltedGroupSig CTHead Com Resp kLen) (id : BitString kLen) :
-    saltedGroupSigOpen spec mpk osk a H m sig = some id ↔
-      saltedGroupSigVerify spec mpk (spec.opkOf osk) a H m sig = true ∧
-      spec.encHead (spec.opkOf osk) (spec.decHead osk sig.ct.head) = sig.ct.head ∧
-      sig.ct.maskedId + H (a, .enc (spec.opkOf osk) (spec.decHead osk sig.ct.head)) = id := by
+    (m : M) (ct : OpenerCiphertext CTHead kLen) (com : Com) (resp : Resp) (id : BitString kLen) :
+    saltedGroupSigOpen spec mpk osk a H m ⟨ct, com, resp⟩ = some id ↔
+      saltedGroupSigVerify spec mpk (spec.opkOf osk) a H m ⟨ct, com, resp⟩ = true ∧
+      spec.encHead (spec.opkOf osk) (spec.decHead osk ct.head) = ct.head ∧
+      ct.maskedId + H (a, .enc (spec.opkOf osk) (spec.decHead osk ct.head)) = id := by
   unfold saltedGroupSigOpen
-  by_cases hv : saltedGroupSigVerify spec mpk (spec.opkOf osk) a H m sig = true
-  · by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk sig.ct.head) = sig.ct.head
+  by_cases hv : saltedGroupSigVerify spec mpk (spec.opkOf osk) a H m ⟨ct, com, resp⟩ = true
+  · by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk ct.head) = ct.head
     · simp [hv, hh]
     · simp [hv, hh]
   · simp [hv]
@@ -338,10 +352,11 @@ public theorem saltedGroupSigOpen_isSome_of_verify [DecidableEq CTHead]
   let opk := spec.opkOf osk
   let ok ← saltedGroupSigVerifyM spec mpk opk a m sig
   if ok then
-    let r := spec.decHead osk sig.ct.head
-    if spec.encHead opk r = sig.ct.head then
+    let ct := sig.ct
+    let r := spec.decHead osk ct.head
+    if spec.encHead opk r = ct.head then
       let pad ← ProbOracleComp.query (a, .enc opk r)
-      return some (sig.ct.maskedId + pad)
+      return some (ct.maskedId + pad)
     else return none
   else return none
 
@@ -368,14 +383,15 @@ public theorem isQueryBounded_saltedGroupSigOpenM [DecidableEq CTHead]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mpk : MPK) (osk : OSK) (a : Salt) (m : M) (sig : SaltedGroupSig CTHead Com Resp kLen) :
     (saltedGroupSigOpenM spec mpk osk a m sig).IsQueryBounded 2 := by
+  rcases sig with ⟨ct, com, resp⟩
   unfold saltedGroupSigOpenM
-  refine ((isQueryBounded_saltedGroupSigVerifyM spec mpk (spec.opkOf osk) a m sig).bind (m := 1)
-    fun ok => ?_).mono (by omega)
+  refine ((isQueryBounded_saltedGroupSigVerifyM spec mpk (spec.opkOf osk) a m
+    ⟨ct, com, resp⟩).bind (m := 1) fun ok => ?_).mono (by omega)
   cases ok with
   | false => exact OracleComp.IsCostBounded.pure none 1
   | true =>
     dsimp only
-    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk sig.ct.head) = sig.ct.head
+    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk ct.head) = ct.head
     · simp only [hh, ↓reduceIte]
       exact (IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
     · simp only [hh, ↓reduceIte]
@@ -409,12 +425,13 @@ public theorem isQueryBounded_saltedGroupSigOpenM [DecidableEq CTHead]
     (m : M) (sig : SaltedGroupSig CTHead Com Resp kLen) :
     (saltedGroupSigOpenM spec mpk osk a m sig).run (fun x => pure (H x)) =
       pure (saltedGroupSigOpen spec mpk osk a H m sig) := by
+  rcases sig with ⟨ct, com, resp⟩
   simp only [saltedGroupSigOpenM, saltedGroupSigOpen, run_bind, run_saltedGroupSigVerifyM,
     pure_bind]
-  cases saltedGroupSigVerify spec mpk (spec.opkOf osk) a H m sig with
+  cases saltedGroupSigVerify spec mpk (spec.opkOf osk) a H m ⟨ct, com, resp⟩ with
   | false => simp
   | true =>
-    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk sig.ct.head) = sig.ct.head
+    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk ct.head) = ct.head
     · simp [hh]
     · simp [hh]
 

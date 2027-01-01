@@ -123,7 +123,7 @@ private theorem avg_fixed_sig_err_le {P T : ℕ}
 
 omit [Fintype OPK] [DecidableEq OPK] [DecidableEq Rnd] [Fintype MPK] [DecidableEq MPK]
   [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com]
-  in
+  [Fintype ComRnd] [Nonempty ComRnd] in
 private theorem avg_anon_split_fixed {P T : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)
@@ -235,7 +235,7 @@ public theorem bfrom_saltedGroupSigAnonRealIdeal_le {P T : ℕ}
       (ProbComp.eval (((simulateState logHandler (saltedGroupSigAnonIdealBody spec B a msk
         (spec.opkOf osk) (spec.encHead (spec.opkOf osk) r))).run []).run
           fun x => pure (H x))).bind fun z =>
-        PMF.pure (z.2.any fun entry => decide (entry.1 = (a, .enc (spec.opkOf osk) r))))
+        PMF.pure (List.any z.2 fun entry => decide (entry.1 = (a, .enc (spec.opkOf osk) r))))
     zero_le_one fun a msk osk r hf => by
       simpa only [one_mul] using adv_unfixed_anon_le O spec side hB a msk (spec.opkOf osk) r hf
 
@@ -271,7 +271,7 @@ public theorem bfrom_saltedGroupSigAnonLR_le {P T : ℕ}
       (ProbComp.eval (((simulateState logHandler (saltedGroupSigAnonIdealBody spec B a msk
         (spec.opkOf osk) (spec.encHead (spec.opkOf osk) r))).run []).run
           fun x => pure (H x))).bind fun z =>
-        PMF.pure (z.2.any fun entry => decide (entry.1 = (a, .enc (spec.opkOf osk) r))))
+        PMF.pure (List.any z.2 fun entry => decide (entry.1 = (a, .enc (spec.opkOf osk) r))))
     zero_le_two fun a msk osk r hf => ?_
   let gL : Game := O.toPMF.bind fun H =>
     ProbComp.eval ((saltedGroupSigAnonRealBody spec false B a msk (spec.opkOf osk) r).run
@@ -289,6 +289,7 @@ public theorem bfrom_saltedGroupSigAnonLR_le {P T : ℕ}
     := by exact_mod_cast Game.advantage_triangle gL mid gR
   linarith
 
+omit [Fintype ComRnd] [Nonempty ComRnd] in
 /-- By opener trapdoor invertibility (`spec.decHead_encHead`), blind opener-seed hitting and
 opener header preimage extraction induce identical `BF-ROM` games unconditionally. -/
 public theorem bfrom_saltedGroupSigAnonHit_eq_invert {P : ℕ}
@@ -362,6 +363,7 @@ public theorem bfrom_saltedGroupSigAnonLR_le_invert {P T : ℕ}
   rw [← bfrom_saltedGroupSigAnonHit_eq_invert O spec mskGen oskGen B]
   exact bfrom_saltedGroupSigAnonLR_le O spec mskGen oskGen hB
 
+omit [Fintype ComRnd] [Nonempty ComRnd] in
 /-- Any `0`-RO-query online adversary has zero hitting probability in
 `saltedGroupSigAnonHitExperiment`. -/
 public theorem succProbability_saltedGroupSigAnonHit_eq_zero_of_zero_queries {P : ℕ}
@@ -401,7 +403,7 @@ public theorem succProbability_saltedGroupSigAnonHit_eq_zero_of_zero_queries {P 
         ((ProbComp.eval (((simulateState logHandler (saltedGroupSigAnonIdealBody spec B a msk
             (spec.opkOf osk) (spec.encHead (spec.opkOf osk) r))).run []).run
               fun x => pure (H x))).bind fun z =>
-          PMF.pure (z.2.any fun entry => decide (entry.1 = (a, .enc (spec.opkOf osk) r)))) =
+          PMF.pure (List.any z.2 fun entry => decide (entry.1 = (a, .enc (spec.opkOf osk) r)))) =
           PMF.pure false := by
       have hlog : ((simulateState logHandler (saltedGroupSigAnonIdealBody spec B a msk
           (spec.opkOf osk) (spec.encHead (spec.opkOf osk) r))).run []).run (fun x => pure (H x)) =

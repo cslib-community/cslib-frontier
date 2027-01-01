@@ -10,24 +10,28 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceCoupling
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete `BF-ROM` Adaptive Traceability Bounds for Salted Group Signatures
 
-This module proves concrete `(P, T)`-`BF-ROM` adaptive `q`-query traceability/unforgeability
-bounds for the salted random-oracle Group Signature scheme defined in
+This module proves concrete `(P, T)`-`BF-ROM` adaptive `q`-query outsider
+traceability/unforgeability bounds for the salted random-oracle Group Signature scheme defined in
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs` and
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games`.
 
-An adversary is given the opener secret key `osk` and up to `q` adaptive `.sign` and `.corrupt`
-queries, and wins iff it outputs a publicly valid forgery `(mStar, sigStar)` that either fails to
-open (`none`) or opens to an uncorrupted member `idStar` for which `(idStar, mStar)` was never
-signed. On any unfixed `(a, mpk)`-signature slice, planting the `.sig` slice independently of the
-`.enc` coordinates bounds the probability of winning without directly querying the verification
-coordinate `(a, .sig mpk sigStar.ct mStar sigStar.com)` by `1 / 2 ^ kLen` via unique-challenge
-soundness (`spec.uniqueChal`) and exact opener correctness (`spec.decHead_encHead`).
+An adversary is given the opener secret key `osk` and up to `q` adaptive `.sign` queries (but no
+member-corruption oracle, since insider framing is out of scope for this random-oracle-masked
+opener; see `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs`), and wins iff it outputs a
+publicly valid forgery `(mStar, sigStar)` that either fails to open or opens to a member `idStar`
+for which `(idStar, mStar)` was never signed. On any unfixed `(a, mpk)`-signature slice, planting
+the `.sig` slice independently of the `.enc` coordinates bounds the probability of winning without
+directly querying the verification coordinate of the forgery by `1 / 2 ^ kLen` via unique-challenge
+soundness (`spec.uniqueChal`) and exact opener correctness (`spec.decHead_encHead`). The remaining
+extraction term `Pr[TraceExtract]` is the proof-of-knowledge / certificate-unforgeability premise:
+without a corruption oracle the forger holds no certificate, so no generic attack wins it.
 
 All bounds hold unconditionally at every boundary `P = 0`, `q = 0`, `T = 0`, and `|Salt| = 1`.
 
@@ -72,6 +76,73 @@ private theorem bind_comm_triple_trace {α β γ δ ε : Type}
   rw [PMF.bind_comm]
   exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
 
+omit [Nonempty Salt] in
+/-- Per-tuple unfixed-slice traceability bound: whenever the `(a, spec.mpkOf msk)` signature slice
+is disjoint from `O.fixed`, adaptive traceability reduces to extraction with additive error at most
+`1 / 2 ^ kLen`. -/
+private theorem prob_unfixed_trace_le {P q : ℕ}
+    (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
+      (BitString kLen) P)
+    (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
+    (a : Salt) (msk : MSK) (osk : OSK)
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen)
+    (hfree : ∀ x : SigCoord CTHead M Com kLen, sigEmbed a (spec.mpkOf msk) x ∉ O.fixed) :
+    (Game.succProbability (O.toPMF.bind fun H => ProbComp.eval
+        ((saltedGroupSigTraceLoop spec a msk osk B q [] none).run fun d => pure (H d))) : ℝ) ≤
+      1 / (2 : ℝ) ^ kLen +
+        (Game.succProbability (O.toPMF.bind fun H => ProbComp.eval
+          ((saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] none).run
+            fun d => pure (H d))) : ℝ) := by
+  let jointAt (H : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen) :
+      PMF (Bool × Bool) :=
+    ProbComp.eval ((traceJointLoop spec a msk osk B q [] [] none).run fun d => pure (H d))
+  have hsplit : ((O.toPMF.bind fun H => (jointAt H).map Prod.fst) true).toReal ≤
+      ((O.toPMF.bind fun H => (jointAt H).map fun wb => wb.1 && !wb.2) true).toReal +
+        ((O.toPMF.bind fun H => (jointAt H).map fun wb => wb.1 && wb.2) true).toReal := by
+    rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
+    refine ENNReal.toReal_mono
+      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) ?_
+    simp only [← PMF.map_bind]
+    refine Probability.PMF.map_true_le_add (O.toPMF.bind jointAt) fun wb _ h => ?_
+    cases wb.2 with
+    | false => exact Or.inl (by simp [h])
+    | true => exact Or.inr (by simp [h])
+  have hgap_le :
+      ((O.toPMF.bind fun H => (jointAt H).map fun wb => wb.1 && !wb.2) true).toReal ≤
+        1 / (2 : ℝ) ^ kLen := by
+    have hpmf : (O.toPMF.bind fun H =>
+        (uniformOracle (SigCoord CTHead M Com kLen) (BitString kLen)).map
+          fun f => plantSigOracle a (spec.mpkOf msk) H f) = O.toPMF := by
+      simpa only [PMF.map, Function.comp_def, extend_eq_plantSigOracle, PMF.bind_pure] using
+        O.toPMF_bind_bind_extend (sigEmbed_injective a (spec.mpkOf msk)) hfree PMF.pure
+    conv_lhs => rw [← hpmf]
+    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, Probability.PMF.bind_apply_toReal]
+    refine (Finset.sum_le_sum (g := fun H₀ => (O.toPMF H₀).toReal * (1 / (2 : ℝ) ^ kLen))
+      fun H₀ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq ?_
+    · have hEq : ∀ f, (((jointAt (plantSigOracle a (spec.mpkOf msk) H₀ f)).map
+          fun wb => wb.1 && !wb.2) true).toReal =
+          Pr[(traceGapSliceLoop spec a msk osk H₀ B q [] [] none).run fun x => pure (f x)] := by
+        intro f
+        rw [run_traceGapSliceLoop_eq spec a msk osk H₀ f B q [] [] [] none (by simp),
+          ProbComp.eval_map]
+      simp_rw [hEq]
+      have hcyl := cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B q [] [] none ∅
+        (fun _ _ => false) (fun _ hx => absurd hx (Finset.notMem_empty _))
+      simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
+        Finset.card_empty, pow_zero, div_one, mul_one] using hcyl
+    · rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul]
+  have hfst : ∀ H, (jointAt H).map Prod.fst =
+      ProbComp.eval ((saltedGroupSigTraceLoop spec a msk osk B q [] none).run
+        fun d => pure (H d)) := fun H =>
+    run_traceJointLoop_map_fst spec a msk osk B H q [] [] none
+  have hand : ∀ H, (jointAt H).map (fun wb => wb.1 && wb.2) =
+      ProbComp.eval ((saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] none).run
+        fun d => pure (H d)) := fun H =>
+    run_traceJointLoop_map_and spec a msk osk B H q [] [] none
+  simp_rw [hfst, hand] at hsplit
+  rw [Game.coe_succProbability, Game.coe_succProbability]
+  linarith
+
 /-- **BF-ROM Salted Group Signature Adaptive Traceability Bound** (general `mskGen` with max
 public-key probability `pMax`). Holds unconditionally at `P = 0`, `q = 0`, `T = 0`, `|Salt| = 1`. -/
 public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
@@ -80,23 +151,23 @@ public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) {pMax : ℝ}
     (hpMax : ∀ mpk : MPK, (ProbComp.eval (spec.mpkOf <$> mskGen) mpk).toReal ≤ pMax)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
     (Game.succProbability (bfromGame O (saltedGroupSigTraceExperiment spec mskGen oskGen q) B) :
         ℝ) ≤
       (P : ℝ) * pMax / (Fintype.card Salt : ℝ) + 1 / (2 : ℝ) ^ kLen +
         (Game.succProbability
           (bfromGame O (saltedGroupSigTraceExtractExperiment spec mskGen oskGen q) B) : ℝ) := by
-  let bad : Finset (Salt × MPK) := O.fixed.biUnion sigPairSingleton
+  let bad : Finset (Salt × MPK) := Finset.biUnion O.fixed sigPairSingleton
   let μ := (PMF.uniformOfFintype Salt).bind fun a => (ProbComp.eval mskGen).bind fun msk =>
     (ProbComp.eval oskGen).bind fun osk => PMF.pure (a, msk, osk)
   let traceAt (p : Salt × MSK × OSK) : Game :=
     let (a, msk, osk) := p
     O.toPMF.bind fun H => ProbComp.eval
-      ((saltedGroupSigTraceLoop spec a msk osk B q [] [] none).run fun d => pure (H d))
+      ((saltedGroupSigTraceLoop spec a msk osk B q [] none).run fun d => pure (H d))
   let extAt (p : Salt × MSK × OSK) : Game :=
     let (a, msk, osk) := p
     O.toPMF.bind fun H => ProbComp.eval
-      ((saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] [] none).run fun d => pure (H d))
+      ((saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] none).run fun d => pure (H d))
   let badAt (p : Salt × MSK × OSK) : Game :=
     let (a, msk, _) := p
     PMF.pure (decide ((a, spec.mpkOf msk) ∈ bad))
@@ -152,7 +223,7 @@ public theorem bfrom_saltedGroupSigTrace_le {P q : ℕ}
       (BitString kLen) P)
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
     (Game.succProbability (bfromGame O (saltedGroupSigTraceExperiment spec mskGen oskGen q) B) :
         ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (2 : ℝ) ^ kLen +
@@ -168,7 +239,7 @@ public theorem bfrom_saltedGroupSigTrace_le_of_injective [Fintype MSK] [Nonempty
       (BitString kLen) P)
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (hinj : Function.Injective spec.mpkOf) (oskGen : ProbComp OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
     (Game.succProbability (bfromGame O (saltedGroupSigTraceExperiment spec ($ᵗ MSK) oskGen q) B) :
         ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card MSK : ℝ)) + 1 / (2 : ℝ) ^ kLen +
@@ -209,14 +280,14 @@ omit [Fintype Salt] [Nonempty Salt] [Fintype OPK] [Fintype MPK] [Fintype CTHead]
 private theorem eval_traceExtractLoop_eq_false_of_zero
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen}
+    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen}
     (hB : ∀ c, (B c).IsQueryBounded 0)
     (H : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen) :
-    ∀ (r : ℕ) (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
-      (st : Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen)),
-      ProbComp.eval ((saltedGroupSigTraceExtractLoop spec a msk osk B r corruptLog signedLog []
-        st).run fun d => pure (H d)) = PMF.pure false
-  | r, corruptLog, signedLog, st => by
+    ∀ (r : ℕ) (signedLog : List (BitString kLen × M))
+      (st : Option (State × SaltedGroupSig CTHead Com Resp kLen)),
+      ProbComp.eval ((saltedGroupSigTraceExtractLoop spec a msk osk B r signedLog [] st).run
+        fun d => pure (H d)) = PMF.pure false
+  | r, signedLog, st => by
     unfold saltedGroupSigTraceExtractLoop
     simp only [run_bind, ProbComp.eval_bind, run_simulateState]
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun z hz => ?_)
@@ -227,12 +298,6 @@ private theorem eval_traceExtractLoop_eq_false_of_zero
     | forge mStar sigStar =>
       simp only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure, List.any_nil,
         Bool.and_false, PMF.bind_const]
-    | corrupt id st' =>
-      cases r with
-      | zero => simp [run_pure, ProbComp.eval_pure]
-      | succ r' =>
-        exact eval_traceExtractLoop_eq_false_of_zero spec a msk osk hB H r' (id :: corruptLog)
-          signedLog _
     | sign id m st' =>
       cases r with
       | zero => simp [run_pure, ProbComp.eval_pure]
@@ -241,18 +306,18 @@ private theorem eval_traceExtractLoop_eq_false_of_zero
         refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun _ _ =>
           (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun _ _ =>
             (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun _ _ =>
-              eval_traceExtractLoop_eq_false_of_zero spec a msk osk hB H r' _ _ _).trans
+              eval_traceExtractLoop_eq_false_of_zero spec a msk osk hB H r' _ _).trans
               (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
 
 /-- Any `0`-RO-query online adversary has zero extraction probability in
-`saltedGroupSigTraceExtractExperiment`, even with arbitrarily many adaptive `.sign` and `.corrupt`
-queries `q`. -/
+`saltedGroupSigTraceExtractExperiment`, even with arbitrarily many adaptive `.sign` queries `q`.
+-/
 public theorem succProbability_saltedGroupSigTraceExtract_eq_zero_of_zero_queries {P q : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
-    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen}
+    {B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen}
     (hB : ∀ c, (B c).IsQueryBounded 0) :
     Game.succProbability
       (bfromGame O (saltedGroupSigTraceExtractExperiment spec mskGen oskGen q) B) = 0 := by

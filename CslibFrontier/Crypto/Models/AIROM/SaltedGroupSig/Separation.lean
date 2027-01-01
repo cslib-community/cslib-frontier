@@ -123,13 +123,13 @@ public theorem salted_vs_unsalted_groupSig_separation :
       (Game.advantage (saltedGroupSigAnonRealGame spec ($ᵗ Bool) ($ᵗ Bool) false A)
         (saltedGroupSigAnonRealGame spec ($ᵗ Bool) ($ᵗ Bool) true A) : ℝ) < 1 / 4) ∧
     (∀ {State : Type}
-      (A : SaltedGroupSigTraceAdversary (BitString 24) Bool Bool Bool (BitString 6) (BitString 4)
-        (BitString 4) Bool (BitString 6) (BitString 6) State 6 32),
+      (A : SaltedGroupSigTraceAdversary (BitString 24) Bool Bool Bool (BitString 4) (BitString 4)
+        Bool (BitString 6) (BitString 6) State 6 32),
       A.IsQueryBounded 0 →
       (Game.succProbability (saltedGroupSigTraceGame spec ($ᵗ Bool) ($ᵗ Bool) 1 A) : ℝ) < 1 / 4) ∧
     (∀ {State : Type}
-      (A : SaltedGroupSigTraceAdversary (BitString 24) Bool Bool Bool (BitString 6) (BitString 4)
-        (BitString 4) Bool (BitString 6) (BitString 6) State 6 32),
+      (A : SaltedGroupSigTraceAdversary (BitString 24) Bool Bool Bool (BitString 4) (BitString 4)
+        Bool (BitString 6) (BitString 6) State 6 32),
       A.IsQueryBounded 1 →
       (∀ (O : BitFixingOracle (SaltedGroupSigDomain (BitString 24) Bool (BitString 4) Bool
             (BitString 4) Bool (BitString 6) 6) (BitString 6) 216) (σ : BitString 32),
@@ -237,8 +237,8 @@ private theorem succProb_probeAnon_hit_eq_zero {Salt : Type}
 /-- `1`-RO-query traceability adversary making one `.enc` query (never `.sig`) and then outputting
 a dummy forgery, so its `.sig`-coordinate extraction probability is identically `0`. -/
 private noncomputable def probeTraceOnline (rLen kLen : ℕ) {Salt : Type} :
-    SaltedGroupSigTraceOnline Salt Bool Bool Bool (BitString kLen) (BitString rLen)
-      (BitString rLen) Bool (BitString kLen) (BitString kLen) Unit kLen :=
+    SaltedGroupSigTraceOnline Salt Bool Bool Bool (BitString rLen) (BitString rLen) Bool
+      (BitString kLen) (BitString kLen) Unit kLen :=
   fun inp =>
     let (a, _, _, _) := inp
     ProbOracleComp.query (a, .enc false 0) >>= fun _ => pure (.forge false ⟨⟨0, 0⟩, 0, 0⟩)
@@ -290,8 +290,8 @@ private example :
     let A0 : SaltedGroupSigAnonAdversary (BitString 8) Bool Bool Bool (BitString 4) (BitString 4)
         Bool (BitString 6) (BitString 6) Unit 6 0 :=
       { preprocess := fun _ _ => false, online := fun _ => probeAnonOnline 4 6 }
-    let T0 : SaltedGroupSigTraceAdversary (BitString 8) Bool Bool Bool (BitString 6) (BitString 4)
-        (BitString 4) Bool (BitString 6) (BitString 6) Unit 6 0 :=
+    let T0 : SaltedGroupSigTraceAdversary (BitString 8) Bool Bool Bool (BitString 4) (BitString 4)
+        Bool (BitString 6) (BitString 6) Unit 6 0 :=
       { preprocess := fun _ _ => false, online := fun _ => probeTraceOnline 4 6 }
     (Game.advantage (bfromGame O (saltedGroupSigAnonRealExperiment spec ($ᵗ Bool) ($ᵗ Bool) false)
         (probeAnonOnline 4 6))
@@ -328,7 +328,7 @@ private example :
         (BitString n) Bool (BitString n) (BitString n) Unit n (n + 1) := fun n =>
       { preprocess := fun _ _ => false, online := fun _ => probeAnonOnline n n }
     let TraceA : ∀ n, SaltedGroupSigTraceAdversary (BitString n) Bool Bool Bool (BitString n)
-        (BitString n) (BitString n) Bool (BitString n) (BitString n) Unit n (n + 1) := fun n =>
+        (BitString n) Bool (BitString n) (BitString n) Unit n (n + 1) := fun n =>
       { preprocess := fun _ _ => false, online := fun _ => probeTraceOnline n n }
     (Negligible fun n =>
       Game.advantage
@@ -362,8 +362,6 @@ private example :
       (PolynomiallyBounded.const 1)
       (by simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
         (by negligible : Negligible fun n => ((n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n))
-      (by simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-        (by negligible : Negligible fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n))
       (by negligible) (ε := fun _ => 0) (by negligible) TraceA
       (.of_forall fun n => AIROMAdversary.isQueryBounded_of_forall fun _ =>
         probeTraceOnline_isQueryBounded n n)

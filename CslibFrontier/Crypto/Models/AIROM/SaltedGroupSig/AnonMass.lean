@@ -38,8 +38,7 @@ variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype OPK] [DecidableEq OPK] [Fintype Rnd] [Nonempty Rnd] [DecidableEq Rnd]
   [Fintype MPK] [DecidableEq MPK] [Fintype CTHead] [DecidableEq CTHead]
-  [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com]
-  [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
+  [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com] {kLen : ℕ}
 
 /-- Singleton extractor projecting `(a, .enc opk r)` coordinates matching `opk` to `{(a, r)}`. -/
 @[expose] public def encSingleton (opk : OPK)
@@ -56,7 +55,7 @@ public theorem card_fixed_enc_slice_le {P : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P) (opk : OPK) :
     ∑ a : Salt, ∑ r : Rnd, (if (a, .enc opk r) ∈ O.fixed then 1 else 0) ≤ P := by
-  let s : Finset (Salt × Rnd) := O.fixed.biUnion (encSingleton opk)
+  let s : Finset (Salt × Rnd) := Finset.biUnion O.fixed (encSingleton opk)
   have heq : ∑ a : Salt, ∑ r : Rnd, (if (a, .enc opk r) ∈ O.fixed then 1 else 0) = s.card := by
     rw [← Fintype.sum_prod_type',
       show s.card = ∑ p : Salt × Rnd, if p ∈ s then 1 else 0 by simp]
@@ -76,7 +75,7 @@ public theorem card_fixed_enc_slice_le {P : ℕ}
         · simp [encSingleton] at hds
     simp [hm]
   rw [heq]
-  have hcard : s.card ≤ O.fixed.card := Finset.card_biUnion_le.trans <|
+  have hcard : s.card ≤ Finset.card O.fixed := Finset.card_biUnion_le.trans <|
     (Finset.sum_le_sum (g := fun _ => 1) fun d _ => by
       rcases d with ⟨a', ⟨opk', r'⟩ | ⟨_, _, _, _⟩⟩
       · by_cases ho : opk' = opk
@@ -135,8 +134,7 @@ public theorem bad_fixed_enc_mass_le {P : ℕ}
 
 omit [Fintype OPK] [DecidableEq OPK] [Fintype Rnd] [Nonempty Rnd] [DecidableEq Rnd]
   [Fintype MPK] [DecidableEq MPK] [Fintype CTHead] [DecidableEq CTHead]
-  [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com]
-  [Fintype ComRnd] [Nonempty ComRnd] in
+  [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com] in
 /-- Averaging the per-salt signature-slice collision bound over a uniform salt yields
 `c * (P / (|Salt| * 2 ^ kLen)) + c * (T / 2 ^ kLen)`. -/
 public theorem sum_fixedSaltSigCount_avg_le {P T : ℕ}

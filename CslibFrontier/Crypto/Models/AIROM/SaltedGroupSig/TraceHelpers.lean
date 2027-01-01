@@ -26,8 +26,7 @@ namespace Cslib.Crypto.AIROM.SaltedGroupSig
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
-  [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
+variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type} {kLen : ℕ}
 
 /-- Coordinate inside a fixed `(a, mpk)` signature-challenge slice. -/
 public structure SigCoord (CTHead M Com : Type) (kLen : ℕ) where
@@ -275,33 +274,28 @@ public theorem run_trackSlice_simulate_eq_runState {α β : Type}
 
 /-- Joint traceability loop returning `(win, advQueriedTarget)`. -/
 @[expose] public noncomputable def traceJointLoop [Fintype Rnd] [Nonempty Rnd]
+    [Fintype ComRnd] [Nonempty ComRnd]
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
-    ℕ → List (BitString kLen) → List (BitString kLen × M) →
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
+    ℕ → List (BitString kLen × M) →
       List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen) →
-      Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen) →
+      Option (State × SaltedGroupSig CTHead Com Resp kLen) →
       ProbOracleComp
         (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen)
         (Bool × Bool)
-  | r, corruptLog, signedLog, advLog, st => do
+  | r, signedLog, advLog, st => do
     let mpk := spec.mpkOf msk
     let opk := spec.opkOf osk
     let (resp, advLog') ← (simulateState logHandler (B (a, mpk, osk, st))).run advLog
     match resp with
     | .forge mStar sigStar =>
-      let win ← saltedGroupSigTraceCheckM spec mpk osk a corruptLog signedLog mStar sigStar
+      let win ← saltedGroupSigTraceCheckM spec mpk osk a signedLog mStar sigStar
       let queried := advLog'.any fun entry =>
         decide (entry.1 = (a, .sig mpk sigStar.ct mStar sigStar.com))
       return (win, queried)
-    | .corrupt id st' =>
-      match r with
-      | 0 => return (false, false)
-      | r' + 1 =>
-        traceJointLoop spec a msk osk B r'
-          (id :: corruptLog) signedLog advLog' (some (st', .corrupt (spec.issue msk id)))
     | .sign id m st' =>
       match r with
       | 0 => return (false, false)
@@ -309,8 +303,7 @@ public theorem run_trackSlice_simulate_eq_runState {α β : Type}
         let rSig ← ProbOracleComp.sample ($ᵗ Rnd)
         let rho ← ProbOracleComp.sample ($ᵗ ComRnd)
         let sig ← saltedGroupSigSignM spec mpk opk a id (spec.issue msk id) rSig rho m
-        traceJointLoop spec a msk osk B r'
-          corruptLog ((id, m) :: signedLog) advLog' (some (st', .sign sig))
+        traceJointLoop spec a msk osk B r' ((id, m) :: signedLog) advLog' (some (st', sig))
 
 private theorem runState_log_map_fst {Q R α : Type}
     (p : ProbOracleComp (fun _ : Q => R) α) (H : Q → R) (log : List (Q × R)) :
@@ -329,20 +322,21 @@ private theorem runState_log_map_fst {Q R α : Type}
 
 /-- Projecting `traceJointLoop` onto its first coordinate recovers `saltedGroupSigTraceLoop`. -/
 public theorem run_traceJointLoop_map_fst [Fintype Rnd] [Nonempty Rnd]
+    [Fintype ComRnd] [Nonempty ComRnd]
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen)
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen)
     (H : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen) :
-    ∀ (r : ℕ) (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
+    ∀ (r : ℕ) (signedLog : List (BitString kLen × M))
       (advLog : List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen))
-      (st : Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen)),
-      (ProbComp.eval ((traceJointLoop spec a msk osk B r corruptLog signedLog advLog st).run
+      (st : Option (State × SaltedGroupSig CTHead Com Resp kLen)),
+      (ProbComp.eval ((traceJointLoop spec a msk osk B r signedLog advLog st).run
           fun d => pure (H d))).map Prod.fst =
-        ProbComp.eval ((saltedGroupSigTraceLoop spec a msk osk B r corruptLog signedLog st).run
+        ProbComp.eval ((saltedGroupSigTraceLoop spec a msk osk B r signedLog st).run
           fun d => pure (H d))
-  | r, corruptLog, signedLog, advLog, st => by
+  | r, signedLog, advLog, st => by
     unfold traceJointLoop saltedGroupSigTraceLoop
     simp only [run_bind, ProbComp.eval_bind, PMF.map_bind, run_simulateState]
     have hlog_fst : (ProbComp.eval (((B (a, spec.mpkOf msk, osk, st)).runState
@@ -356,10 +350,6 @@ public theorem run_traceJointLoop_map_fst [Fintype Rnd] [Nonempty Rnd]
     | forge mStar sigStar =>
       simp only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
         PMF.bind_bind, PMF.pure_bind, Function.comp_apply, PMF.bind_pure]
-    | corrupt id st' =>
-      cases r with
-      | zero => simp [run_pure, ProbComp.eval_pure]
-      | succ r' => exact run_traceJointLoop_map_fst spec a msk osk B H r' _ _ _ _
     | sign id m st' =>
       cases r with
       | zero => simp [run_pure, ProbComp.eval_pure]
@@ -367,33 +357,30 @@ public theorem run_traceJointLoop_map_fst [Fintype Rnd] [Nonempty Rnd]
         simp only [run_bind, run_sample, ProbComp.eval_bind, PMF.map_bind]
         refine congrArg (PMF.bind _) (funext fun rSig => congrArg (PMF.bind _) (funext fun rho =>
           congrArg (PMF.bind _) (funext fun sig =>
-            run_traceJointLoop_map_fst spec a msk osk B H r' _ _ _ _)))
+            run_traceJointLoop_map_fst spec a msk osk B H r' _ _ _)))
 
 /-- Conjoining the two outputs of `traceJointLoop` recovers `saltedGroupSigTraceExtractLoop`. -/
 public theorem run_traceJointLoop_map_and [Fintype Rnd] [Nonempty Rnd]
+    [Fintype ComRnd] [Nonempty ComRnd]
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen)
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen)
     (H : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen) :
-    ∀ (r : ℕ) (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
+    ∀ (r : ℕ) (signedLog : List (BitString kLen × M))
       (advLog : List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen))
-      (st : Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen)),
-      (ProbComp.eval ((traceJointLoop spec a msk osk B r corruptLog signedLog advLog st).run
+      (st : Option (State × SaltedGroupSig CTHead Com Resp kLen)),
+      (ProbComp.eval ((traceJointLoop spec a msk osk B r signedLog advLog st).run
           fun d => pure (H d))).map (fun wb => wb.1 && wb.2) =
-        ProbComp.eval ((saltedGroupSigTraceExtractLoop spec a msk osk B r corruptLog signedLog
+        ProbComp.eval ((saltedGroupSigTraceExtractLoop spec a msk osk B r signedLog
           advLog st).run fun d => pure (H d))
-  | r, corruptLog, signedLog, advLog, st => by
+  | r, signedLog, advLog, st => by
     unfold traceJointLoop saltedGroupSigTraceExtractLoop
     simp only [run_bind, ProbComp.eval_bind, PMF.map_bind]
     refine congrArg (PMF.bind _) (funext fun z => ?_)
     cases z.1 with
     | forge mStar sigStar => simp [PMF.map_comp, Function.comp_def]
-    | corrupt id st' =>
-      cases r with
-      | zero => simp [run_pure, ProbComp.eval_pure]
-      | succ r' => exact run_traceJointLoop_map_and spec a msk osk B H r' _ _ _ _
     | sign id m st' =>
       cases r with
       | zero => simp [run_pure, ProbComp.eval_pure]
@@ -401,35 +388,33 @@ public theorem run_traceJointLoop_map_and [Fintype Rnd] [Nonempty Rnd]
         simp only [run_bind, run_sample, ProbComp.eval_bind, PMF.map_bind]
         refine congrArg (PMF.bind _) (funext fun rSig => congrArg (PMF.bind _) (funext fun rho =>
           congrArg (PMF.bind _) (funext fun sig =>
-            run_traceJointLoop_map_and spec a msk osk B H r' _ _ _ _)))
+            run_traceJointLoop_map_and spec a msk osk B H r' _ _ _)))
 
 /-- Pure opener-freshness check against fixed base oracle `H0` (never queries the `.sig` slice). -/
 @[expose] public def traceOpenOk [DecidableEq CTHead] [DecidableEq M]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (osk : OSK)
     (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
-    (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
-    (mStar : M) (ct : OpenerCiphertext CTHead kLen) : Bool :=
+    (signedLog : List (BitString kLen × M)) (mStar : M) (ct : OpenerCiphertext CTHead kLen) :
+    Bool :=
   let opk := spec.opkOf osk
   let rOpen := spec.decHead osk ct.head
   if spec.encHead opk rOpen = ct.head then
-    let idStar := ct.maskedId + H₀ (a, .enc opk rOpen)
-    decide (idStar ∉ corruptLog ∧ (idStar, mStar) ∉ signedLog)
+    decide ((ct.maskedId + H₀ (a, .enc opk rOpen), mStar) ∉ signedLog)
   else true
 
 /-- Slice-level unqueried-forgery gap loop running against a uniform `.sig`-slice oracle `f`. -/
 @[expose] public noncomputable def traceGapSliceLoop [Fintype Rnd] [Nonempty Rnd]
-    [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
+    [Fintype ComRnd] [Nonempty ComRnd] [DecidableEq Salt] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
     (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
-    ℕ → List (BitString kLen) → List (BitString kLen × M) →
-      List (SigCoord CTHead M Com kLen) →
-      Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen) →
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
+    ℕ → List (BitString kLen × M) → List (SigCoord CTHead M Com kLen) →
+      Option (State × SaltedGroupSig CTHead Com Resp kLen) →
       ProbOracleComp (fun _ : SigCoord CTHead M Com kLen => BitString kLen) Bool
-  | r, corruptLog, signedLog, advSeen, st =>
+  | r, signedLog, advSeen, st =>
     let mpk := spec.mpkOf msk
     let opk := spec.opkOf osk
     trackSlice (ProbOracleComp.simulate (sigSliceHandler a mpk H₀) (B (a, mpk, osk, st))) advSeen
@@ -439,14 +424,8 @@ public theorem run_traceJointLoop_map_and [Fintype Rnd] [Nonempty Rnd]
           let xStar : SigCoord CTHead M Com kLen := ⟨sigStar.ct, mStar, sigStar.com⟩
           ProbOracleComp.query xStar >>= fun c =>
             pure (spec.verifyProof mpk opk sigStar.ct mStar sigStar.com c sigStar.resp &&
-              traceOpenOk spec a osk H₀ corruptLog signedLog mStar sigStar.ct &&
+              traceOpenOk spec a osk H₀ signedLog mStar sigStar.ct &&
               !decide (xStar ∈ advSeen'))
-        | .corrupt id st' =>
-          match r with
-          | 0 => pure false
-          | r' + 1 =>
-            traceGapSliceLoop spec a msk osk H₀ B r'
-              (id :: corruptLog) signedLog advSeen' (some (st', .corrupt (spec.issue msk id)))
         | .sign id m st' =>
           match r with
           | 0 => pure false
@@ -458,8 +437,8 @@ public theorem run_traceJointLoop_map_and [Fintype Rnd] [Nonempty Rnd]
               let com := spec.commit mpk opk id (spec.issue msk id) rSig rho
               ProbOracleComp.query ⟨ct, m, com⟩ >>= fun c =>
                 let z := spec.respond mpk opk id (spec.issue msk id) rSig rho ct m c
-                traceGapSliceLoop spec a msk osk H₀ B r'
-                  corruptLog ((id, m) :: signedLog) advSeen' (some (st', .sign ⟨ct, com, z⟩))
+                traceGapSliceLoop spec a msk osk H₀ B r' ((id, m) :: signedLog) advSeen'
+                  (some (st', ⟨ct, com, z⟩))
 
 private theorem run_traceCheckM_plantSig [DecidableEq Salt] [DecidableEq MPK] [DecidableEq CTHead]
     [DecidableEq M]
@@ -467,47 +446,47 @@ private theorem run_traceCheckM_plantSig [DecidableEq Salt] [DecidableEq MPK] [D
     (a : Salt) (mpk : MPK) (osk : OSK)
     (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
     (f : SigCoord CTHead M Com kLen → BitString kLen)
-    (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
-    (mStar : M) (sigStar : SaltedGroupSig CTHead Com Resp kLen) :
-    (saltedGroupSigTraceCheckM spec mpk osk a corruptLog signedLog mStar sigStar).run
+    (signedLog : List (BitString kLen × M)) (mStar : M)
+    (sigStar : SaltedGroupSig CTHead Com Resp kLen) :
+    (saltedGroupSigTraceCheckM spec mpk osk a signedLog mStar sigStar).run
         (fun d => pure (plantSigOracle a mpk H₀ f d)) =
       pure (spec.verifyProof mpk (spec.opkOf osk) sigStar.ct mStar sigStar.com
           (f ⟨sigStar.ct, mStar, sigStar.com⟩) sigStar.resp &&
-        traceOpenOk spec a osk H₀ corruptLog signedLog mStar sigStar.ct) := by
+        traceOpenOk spec a osk H₀ signedLog mStar sigStar.ct) := by
+  rcases sigStar with ⟨ct, com, resp⟩
   simp only [saltedGroupSigTraceCheckM, saltedGroupSigVerifyM, traceOpenOk, plantSigOracle,
     run_bind, run_query, pure_bind, and_self, ↓reduceIte]
-  cases hok : spec.verifyProof mpk (spec.opkOf osk) sigStar.ct mStar sigStar.com
-      (f ⟨sigStar.ct, mStar, sigStar.com⟩) sigStar.resp with
+  cases hok : spec.verifyProof mpk (spec.opkOf osk) ct mStar com (f ⟨ct, mStar, com⟩) resp with
   | false => simp
   | true =>
     simp only [Bool.true_and]
-    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk sigStar.ct.head) =
-        sigStar.ct.head
+    by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk ct.head) = ct.head
     · simp [hh]
     · simp [hh]
 
 /-- Running `traceGapSliceLoop` against `f` equals `fun wb => wb.1 && !wb.2` mapped over
 `traceJointLoop` against `plantSigOracle a (spec.mpkOf msk) H0 f`. -/
 public theorem run_traceGapSliceLoop_eq [Fintype Rnd] [Nonempty Rnd]
+    [Fintype ComRnd] [Nonempty ComRnd]
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
     (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
     (f : SigCoord CTHead M Com kLen → BitString kLen)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
-    ∀ (r : ℕ) (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
+    ∀ (r : ℕ) (signedLog : List (BitString kLen × M))
       (advSeen : List (SigCoord CTHead M Com kLen))
       (advLog : List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen))
-      (st : Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen)),
+      (st : Option (State × SaltedGroupSig CTHead Com Resp kLen)),
       (∀ x : SigCoord CTHead M Com kLen, decide (x ∈ advSeen) =
         advLog.any fun entry => decide (entry.1 = sigEmbed a (spec.mpkOf msk) x)) →
-      (traceGapSliceLoop spec a msk osk H₀ B r corruptLog signedLog advSeen st).run
+      (traceGapSliceLoop spec a msk osk H₀ B r signedLog advSeen st).run
           (fun x => pure (f x)) =
         (fun wb => wb.1 && !wb.2) <$>
-          ((traceJointLoop spec a msk osk B r corruptLog signedLog advLog st).run
+          ((traceJointLoop spec a msk osk B r signedLog advLog st).run
             fun d => pure (plantSigOracle a (spec.mpkOf msk) H₀ f d))
-  | r, corruptLog, signedLog, advSeen, advLog, st, hseen => by
+  | r, signedLog, advSeen, advLog, st, hseen => by
     let plantH := plantSigOracle a (spec.mpkOf msk) H₀ f
     let k₂ (resp : SaltedGroupSigTraceAction CTHead Com Resp M State kLen)
         (log' : List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen)) :
@@ -515,18 +494,11 @@ public theorem run_traceGapSliceLoop_eq [Fintype Rnd] [Nonempty Rnd]
       (fun wb : Bool × Bool => wb.1 && !wb.2) <$>
         ((match resp with
           | .forge mStar sigStar => do
-            let win ← saltedGroupSigTraceCheckM spec (spec.mpkOf msk) osk a corruptLog signedLog
-              mStar sigStar
+            let win ← saltedGroupSigTraceCheckM spec (spec.mpkOf msk) osk a signedLog mStar sigStar
             let queried := log'.any fun entry =>
               decide (entry.1 = (a, SaltedGroupSigInput.sig (spec.mpkOf msk) sigStar.ct mStar
                 sigStar.com))
             return (win, queried)
-          | .corrupt id st' =>
-            match r with
-            | 0 => return (false, false)
-            | r' + 1 =>
-              traceJointLoop spec a msk osk B r' (id :: corruptLog) signedLog log'
-                (some (st', .corrupt (spec.issue msk id)))
           | .sign id m st' =>
             match r with
             | 0 => return (false, false)
@@ -535,8 +507,8 @@ public theorem run_traceGapSliceLoop_eq [Fintype Rnd] [Nonempty Rnd]
               let rho ← ProbOracleComp.sample ($ᵗ ComRnd)
               let sig ← saltedGroupSigSignM spec (spec.mpkOf msk) (spec.opkOf osk) a id
                 (spec.issue msk id) rSig rho m
-              traceJointLoop spec a msk osk B r' corruptLog ((id, m) :: signedLog) log'
-                (some (st', .sign sig))).run fun d => pure (plantH d))
+              traceJointLoop spec a msk osk B r' ((id, m) :: signedLog) log'
+                (some (st', sig))).run fun d => pure (plantH d))
     have hlog_eq : (fun q s => ((logHandler q).run s).run fun d => pure (plantH d)) =
         fun q s => pure (plantH q, s ++ [(q, plantH q)]) := by
       funext q s
@@ -551,12 +523,6 @@ public theorem run_traceGapSliceLoop_eq [Fintype Rnd] [Nonempty Rnd]
       simp only [run_bind, run_query, run_pure, pure_bind, map_pure, run_traceCheckM_plantSig]
       rw [hseen' ⟨sigStar.ct, mStar, sigStar.com⟩]
       rfl
-    | corrupt id st' =>
-      cases r with
-      | zero => simp [run_pure]
-      | succ r' =>
-        exact run_traceGapSliceLoop_eq spec a msk osk H₀ f B r' (id :: corruptLog) signedLog
-          seen' log' _ hseen'
     | sign id m st' =>
       cases r with
       | zero => simp [run_pure]
@@ -565,7 +531,7 @@ public theorem run_traceGapSliceLoop_eq [Fintype Rnd] [Nonempty Rnd]
           saltedGroupSigSign, plantSigOracle, and_self, ↓reduceIte]
         refine congrArg (($ᵗ Rnd) >>= ·) (funext fun rSig =>
           congrArg (($ᵗ ComRnd) >>= ·) (funext fun rho => ?_))
-        exact run_traceGapSliceLoop_eq spec a msk osk H₀ f B r' corruptLog ((id, m) :: signedLog)
+        exact run_traceGapSliceLoop_eq spec a msk osk H₀ f B r' ((id, m) :: signedLog)
           seen' log' _ hseen'
 
 end Cslib.Crypto.AIROM.SaltedGroupSig

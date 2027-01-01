@@ -83,6 +83,8 @@ open scoped NNReal ENNReal Probability
   hvzk mpk _ id cert _ _ _ c hcert _ := by
     have hc : cert = if mpk then id + (fun _ => true) else id := of_decide_eq_true hcert
     simp only [hc, BitString.add_cancel_right]
+    congr
+    exact Subsingleton.elim _ _
 
 /-! ### Unsalted Zero-RO-Query Signer-Anonymity Attack -/
 
@@ -92,8 +94,7 @@ private noncomputable def tableEmbOf {α : Type} [Fintype α] {S : ℕ}
     ((Fin.castLEEmb hS).trans (BitString.equivFin S).symm.toEmbedding)
 
 private noncomputable def unsaltedAnonBitTable
-    {MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type}
-    [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
+    {MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type} {kLen : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (hk : 0 < kLen)
     (H : SaltedGroupSigDomain Unit OPK Rnd MPK CTHead M Com kLen → BitString kLen) :
@@ -110,8 +111,7 @@ table `(opk, head) |-> H((), .enc opk r)[0]`, and online it submits `(0, 1, m0)`
 `0` of the challenge ciphertext. -/
 public noncomputable def unsaltedGroupSigAnonTableAdversary
     {MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type}
-    [Fintype OPK] [DecidableEq OPK] [Fintype CTHead] [DecidableEq CTHead]
-    [Fintype ComRnd] [Nonempty ComRnd] {kLen S : ℕ}
+    [Fintype OPK] [DecidableEq OPK] [Fintype CTHead] [DecidableEq CTHead] {kLen S : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (hk : 0 < kLen) (m0 : M)
     (hS : Fintype.card (OPK × CTHead → Bool) ≤ 2 ^ S) :
@@ -122,14 +122,14 @@ public noncomputable def unsaltedGroupSigAnonTableAdversary
     match st with
     | none => pure (.inl (⟨fun _ => false, fun _ => true, m0⟩, ()))
     | some ((), sig) =>
-      let padBit := Function.invFun (tableEmbOf hS) σ (opk, sig.ct.head)
-      pure (.inr (decide (sig.ct.maskedId ⟨0, hk⟩ ≠ padBit)))
+      let ct := sig.ct
+      let padBit := Function.invFun (tableEmbOf hS) σ (opk, ct.head)
+      pure (.inr (decide (ct.maskedId ⟨0, hk⟩ ≠ padBit)))
 
 /-- `unsaltedGroupSigAnonTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedGroupSigAnonTableAdversary
     {MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type}
-    [Fintype OPK] [DecidableEq OPK] [Fintype CTHead] [DecidableEq CTHead]
-    [Fintype ComRnd] [Nonempty ComRnd] {kLen S : ℕ}
+    [Fintype OPK] [DecidableEq OPK] [Fintype CTHead] [DecidableEq CTHead] {kLen S : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (hk : 0 < kLen) (m0 : M)
     (hS : Fintype.card (OPK × CTHead → Bool) ≤ 2 ^ S) :
@@ -235,6 +235,7 @@ private theorem uniform_bitString_bit_ne_half (hk : 0 < kLen) (b : Bool) :
   rw [hsym] at hsum
   linarith [congrArg ENNReal.toReal hsym]
 
+omit [Fintype ComRnd] [Nonempty ComRnd] in
 private theorem unsaltedAnon_ideal_eq_half
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) (hk : 0 < kLen) (m0 : M)
@@ -331,11 +332,11 @@ private noncomputable def unsaltedTraceTable (rLen kLen : ℕ)
 /-- Zero-RO-query preprocessing adversary against traceability of the unsalted (`Salt = Unit`)
 `bitStringGroupSigSpec rLen kLen` whenever `|Bool -> BitString kLen| <= 2 ^ S`. Offline it stores
 `mpk |-> H((), .sig mpk (0, 0) false 0)`, and online it outputs that response directly as a valid
-forgery without making any signing, corruption, or random-oracle queries. -/
+forgery without making any signing or random-oracle queries. -/
 public noncomputable def unsaltedGroupSigTraceTableAdversary {rLen kLen S : ℕ}
     (hS : Fintype.card (Bool → BitString kLen) ≤ 2 ^ S) :
-    SaltedGroupSigTraceAdversary Unit Bool Bool Bool (BitString kLen) (BitString rLen)
-      (BitString rLen) Bool (BitString kLen) (BitString kLen) Unit kLen S where
+    SaltedGroupSigTraceAdversary Unit Bool Bool Bool (BitString rLen) (BitString rLen) Bool
+      (BitString kLen) (BitString kLen) Unit kLen S where
   preprocess H := tableEmbOf hS (unsaltedTraceTable rLen kLen H)
   online σ inp :=
     let (_, mpk, _, _) := inp
@@ -364,7 +365,7 @@ public theorem succProbability_unsaltedGroupSigTraceTableAdversary_eq {rLen kLen
       ProbComp.eval ((saltedGroupSigTraceLoop (bitStringGroupSigSpec rLen kLen) () msk osk
         ((unsaltedGroupSigTraceTableAdversary (rLen := rLen) hS).online
           ((unsaltedGroupSigTraceTableAdversary (rLen := rLen) hS).preprocess H))
-        q [] [] none).run fun d => pure (H d)) = PMF.pure true := by
+        q [] none).run fun d => pure (H d)) = PMF.pure true := by
     have hinv : Function.invFun (tableEmbOf hS)
         (tableEmbOf hS (unsaltedTraceTable rLen kLen H)) msk =
         H ((), .sig msk ⟨0, 0⟩ false 0) := by
@@ -374,7 +375,7 @@ public theorem succProbability_unsaltedGroupSigTraceTableAdversary_eq {rLen kLen
     simp only [unsaltedGroupSigTraceTableAdversary, saltedGroupSigTraceCheckM,
       saltedGroupSigVerifyM, bitStringGroupSigSpec, id_eq, run_bind, run_pure, run_query,
       pure_bind, hinv, zero_add, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      List.not_mem_nil, not_false_eq_true, and_self]
+      List.not_mem_nil, not_false_eq_true]
     cases osk with
     | false => simp [run_map, run_query, ProbComp.eval_pure]
     | true => simp [BitString.add_self, run_map, run_query, ProbComp.eval_pure]

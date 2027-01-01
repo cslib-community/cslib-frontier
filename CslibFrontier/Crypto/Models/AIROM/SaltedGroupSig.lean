@@ -23,9 +23,16 @@ This umbrella module re-exports the salted random-oracle Group Signature scheme 
 issued member certificates, anonymous signing, public verification, and selective opening by the
 group opener), exact verification and opening correctness/soundness/completeness theorems,
 concrete `(P, T)`-`BF-ROM`, junk-free `S = 0` pure-ROM, concrete `(S, T)`-`AI-ROM`, and sharp
-asymptotic `Negligible` full-key-exposure signer-anonymity and adaptive `q`-query traceability
-theorems, together with unsalted zero-RO-query preprocessing breaks and a concrete salted-vs-
-unsalted separation witness.
+asymptotic `Negligible` full-key-exposure signer-anonymity and adaptive `q`-query outsider
+traceability theorems, together with unsalted zero-RO-query preprocessing breaks and a concrete
+salted-vs-unsalted separation witness.
+
+Traceability is proved against outsiders holding the opener secret key and an adaptive signing
+oracle, but without a member-corruption oracle. Insider framing is out of scope: the
+membership-proof relation of `SaltedGroupSigSpec` is random-oracle free while the signer identity
+is only random-oracle masked, so a member holding a valid certificate can always produce a valid
+signature opening to another identity. Binding identities against corrupt insiders requires a
+relation-bound standard-model PKE/KEM for the identity ciphertext.
 
 ## Main definitions
 
@@ -41,7 +48,7 @@ unsalted separation witness.
   `Cslib.Crypto.AIROM.saltedGroupSigAnonInvertExperiment`,
   `Cslib.Crypto.AIROM.saltedGroupSigAnonRealGame`,
   `Cslib.Crypto.AIROM.saltedGroupSigAnonIdealGame`.
-* `Cslib.Crypto.AIROM.SaltedGroupSigTraceReply`, `Cslib.Crypto.AIROM.SaltedGroupSigTraceAction`,
+* `Cslib.Crypto.AIROM.SaltedGroupSigTraceAction`,
   `Cslib.Crypto.AIROM.SaltedGroupSigTraceOnline`,
   `Cslib.Crypto.AIROM.SaltedGroupSigTraceAdversary`,
   `Cslib.Crypto.AIROM.saltedGroupSigTraceExperiment`,

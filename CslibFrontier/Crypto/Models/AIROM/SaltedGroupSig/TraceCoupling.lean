@@ -9,15 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceHelpers
-import CslibFrontier.Probability.PMF.Bool
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
 # Per-Slice Traceability Coupling and Bad-Slice Mass Bounds
 
-This internal helper module provides the two building blocks used by
+This internal helper module provides the building blocks used by
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM`:
 
 * `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_forge_gap_le` and
@@ -25,9 +23,6 @@ This internal helper module provides the two building blocks used by
   that on any unfixed `(a, mpk)` signature slice, the probability of producing a valid unqueried
   forgery is at most `1 / 2 ^ kLen` by unique-challenge soundness (`spec.uniqueChal`) and opener
   correctness (`spec.decHead_encHead`).
-* `Cslib.Crypto.AIROM.SaltedGroupSig.prob_unfixed_trace_le`: per-tuple reduction from adaptive
-  traceability to `1 / 2 ^ kLen + Pr[TraceExtract]` whenever the `(a, mpk)` signature slice is
-  disjoint from `O.fixed`.
 * `Cslib.Crypto.AIROM.SaltedGroupSig.bad_sig_pairs_mass_le`: bound `P * pMax / |Salt|` on the
   probability that a fresh `(a, msk, osk)` tuple lands on a presampled `(a, mpk)` signature slice.
 -/
@@ -45,8 +40,32 @@ private local instance (priority := low) instFintypeArrow {α β : Type} [Fintyp
 
 section TraceGapBound
 
-variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
-  [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
+variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type} {kLen : ℕ}
+
+/-- Opener-freshness failures persist when the signed log grows. -/
+private theorem traceOpenOk_cons_eq_false [DecidableEq CTHead] [DecidableEq M]
+    (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
+    (a : Salt) (osk : OSK)
+    (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
+    (signedLog : List (BitString kLen × M)) (p : BitString kLen × M) (m : M)
+    (ct : OpenerCiphertext CTHead kLen)
+    (h : traceOpenOk spec a osk H₀ signedLog m ct = false) :
+    traceOpenOk spec a osk H₀ (p :: signedLog) m ct = false := by
+  unfold traceOpenOk at h ⊢
+  by_cases hh : spec.encHead (spec.opkOf osk) (spec.decHead osk ct.head) = ct.head
+  · simp only [hh, ↓reduceIte, decide_eq_false_iff_not, not_not] at h ⊢
+    exact List.mem_cons_of_mem p h
+  · simp [hh] at h
+
+/-- An honestly signed pair `(id, m)` is never a fresh opener attribution for its own ciphertext. -/
+private theorem traceOpenOk_sign_eq_false [DecidableEq CTHead] [DecidableEq M]
+    (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
+    (a : Salt) (osk : OSK)
+    (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
+    (signedLog : List (BitString kLen × M)) (id : BitString kLen) (m : M) (rSig : Rnd) :
+    traceOpenOk spec a osk H₀ ((id, m) :: signedLog) m
+      ⟨spec.encHead (spec.opkOf osk) rSig, id + H₀ (a, .enc (spec.opkOf osk) rSig)⟩ = false := by
+  simp [traceOpenOk, spec.decHead_encHead, BitString.add_cancel_right]
 
 /-- Final forgery cylinder bound: an unqueried signature coordinate can satisfy `spec.verifyProof`
 for at most one challenge `c0 : BitString kLen`, yielding cylinder probability at most
@@ -57,19 +76,15 @@ public theorem cylinderAcc_forge_gap_le
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (mpk : MPK) (osk : OSK)
     (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
-    (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
-    (advSeen : List (SigCoord CTHead M Com kLen))
+    (signedLog : List (BitString kLen × M)) (advSeen : List (SigCoord CTHead M Com kLen))
     (J : Finset (SigCoord CTHead M Com kLen)) (z : SigCoord CTHead M Com kLen → BitString kLen)
-    (hinv : ∀ x ∈ J, x ∈ advSeen ∨
-      (spec.encHead (spec.opkOf osk) (spec.decHead osk x.ct.head) = x.ct.head ∧
-        (x.ct.maskedId + H₀ (a, .enc (spec.opkOf osk) (spec.decHead osk x.ct.head)), x.msg) ∈
-          signedLog))
+    (hinv : ∀ x ∈ J, x ∈ advSeen ∨ traceOpenOk spec a osk H₀ signedLog x.msg x.ct = false)
     (mStar : M) (sigStar : SaltedGroupSig CTHead Com Resp kLen) :
     let xStar : SigCoord CTHead M Com kLen := ⟨sigStar.ct, mStar, sigStar.com⟩
     cylinderAcc (uniformOracle (SigCoord CTHead M Com kLen) (BitString kLen)) J z
       (ProbOracleComp.query xStar >>= fun c =>
         pure (spec.verifyProof mpk (spec.opkOf osk) sigStar.ct mStar sigStar.com c sigStar.resp &&
-          traceOpenOk spec a osk H₀ corruptLog signedLog mStar sigStar.ct &&
+          traceOpenOk spec a osk H₀ signedLog mStar sigStar.ct &&
           !decide (xStar ∈ advSeen))) ≤
       (1 / (2 : ℝ) ^ kLen) * (1 / ((2 : ℝ) ^ kLen) ^ J.card) := by
   intro xStar
@@ -77,12 +92,10 @@ public theorem cylinderAcc_forge_gap_le
   change cylinderAcc _ J z (OracleComp.query (Sum.inr xStar) >>= _) ≤ _
   by_cases hxJ : xStar ∈ J
   · rw [cylinderAcc_query_inr_mem _ z hxJ]
-    rcases hinv xStar hxJ with hseen | ⟨hhead, hlog⟩
+    rcases hinv xStar hxJ with hseen | hopen
     · simp only [hseen, decide_true, Bool.not_true, Bool.and_false, cylinderAcc_pure_false]
       positivity
-    · have hopen : traceOpenOk spec a osk H₀ corruptLog signedLog mStar sigStar.ct = false := by
-        dsimp only [xStar] at hhead hlog
-        simp [traceOpenOk, hhead, hlog]
+    · simp only [xStar] at hopen
       simp only [hopen, Bool.and_false, Bool.false_and, cylinderAcc_pure_false]
       positivity
   · rw [cylinderAcc_split_coord _ z hxJ]
@@ -107,50 +120,36 @@ public theorem cylinderAcc_forge_gap_le
       simp only [hzero, Bool.false_and, cylinderAcc_pure_false, Finset.sum_const_zero]
       positivity
 
-/-- Inductive cylinder bound over `r` remaining adaptive `.sign`/`.corrupt` queries in
-`traceGapSliceLoop`. -/
+/-- Inductive cylinder bound over `r` remaining adaptive `.sign` queries in `traceGapSliceLoop`. -/
 public theorem cylinderAcc_traceGapSliceLoop_le [Fintype Rnd] [Nonempty Rnd]
-    [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
+    [Fintype ComRnd] [Nonempty ComRnd] [DecidableEq Salt] [DecidableEq MPK]
     [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]
     [Fintype Com] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (a : Salt) (msk : MSK) (osk : OSK)
     (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen) :
-    ∀ (r : ℕ) (corruptLog : List (BitString kLen)) (signedLog : List (BitString kLen × M))
+    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Rnd CTHead M Com Resp State kLen) :
+    ∀ (r : ℕ) (signedLog : List (BitString kLen × M))
       (advSeen : List (SigCoord CTHead M Com kLen))
-      (st : Option (State × SaltedGroupSigTraceReply CTHead Com Resp Cert kLen))
+      (st : Option (State × SaltedGroupSig CTHead Com Resp kLen))
       (J : Finset (SigCoord CTHead M Com kLen)) (z : SigCoord CTHead M Com kLen → BitString kLen),
-      (∀ x ∈ J, x ∈ advSeen ∨
-        (spec.encHead (spec.opkOf osk) (spec.decHead osk x.ct.head) = x.ct.head ∧
-          (x.ct.maskedId + H₀ (a, .enc (spec.opkOf osk) (spec.decHead osk x.ct.head)), x.msg) ∈
-            signedLog)) →
+      (∀ x ∈ J, x ∈ advSeen ∨ traceOpenOk spec a osk H₀ signedLog x.msg x.ct = false) →
       cylinderAcc (uniformOracle (SigCoord CTHead M Com kLen) (BitString kLen)) J z
-        (traceGapSliceLoop spec a msk osk H₀ B r corruptLog signedLog advSeen st) ≤
+        (traceGapSliceLoop spec a msk osk H₀ B r signedLog advSeen st) ≤
         (1 / (2 : ℝ) ^ kLen) * (1 / ((2 : ℝ) ^ kLen) ^ J.card)
-  | r, corruptLog, signedLog, advSeen, st, J, z, hinv => by
+  | r, signedLog, advSeen, st, J, z, hinv => by
     have hcard_bs : (Fintype.card (BitString kLen) : ℝ) = (2 : ℝ) ^ kLen := by simp [BitString]
     unfold traceGapSliceLoop
     rw [← hcard_bs]
     refine cylinderAcc_trackSlice_le _ _ J z advSeen fun resp J' z' seen' hsub hJ' => ?_
     rw [hcard_bs]
-    have hinv' : ∀ x ∈ J', x ∈ seen' ∨
-        (spec.encHead (spec.opkOf osk) (spec.decHead osk x.ct.head) = x.ct.head ∧
-          (x.ct.maskedId + H₀ (a, .enc (spec.opkOf osk) (spec.decHead osk x.ct.head)), x.msg) ∈
-            signedLog) := fun x hx =>
+    have hinv' : ∀ x ∈ J', x ∈ seen' ∨ traceOpenOk spec a osk H₀ signedLog x.msg x.ct = false :=
+      fun x hx =>
       (hJ' x hx).elim (fun hxJ => (hinv x hxJ).imp_left (hsub x)) Or.inl
     cases resp with
     | forge mStar sigStar =>
-      exact cylinderAcc_forge_gap_le spec a (spec.mpkOf msk) osk H₀ corruptLog signedLog seen'
-        J' z' hinv' mStar sigStar
-    | corrupt id st' =>
-      cases r with
-      | zero =>
-        rw [cylinderAcc_pure_false]
-        positivity
-      | succ r' =>
-        exact cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B r' (id :: corruptLog) signedLog
-          seen' _ J' z' hinv'
+      exact cylinderAcc_forge_gap_le spec a (spec.mpkOf msk) osk H₀ signedLog seen' J' z' hinv'
+        mStar sigStar
     | sign id m st' =>
       cases r with
       | zero =>
@@ -165,14 +164,12 @@ public theorem cylinderAcc_traceGapSliceLoop_le [Fintype Rnd] [Nonempty Rnd]
           ⟨ct, m, spec.commit (spec.mpkOf msk) (spec.opkOf osk) id (spec.issue msk id) rSig rho⟩
         change cylinderAcc _ J' z' (OracleComp.query (Sum.inr xSig) >>= _) ≤ _
         have hinv_cons (x : SigCoord CTHead M Com kLen) (hx : x ∈ J') :
-            x ∈ seen' ∨ (spec.encHead (spec.opkOf osk) (spec.decHead osk x.ct.head) = x.ct.head ∧
-              (x.ct.maskedId + H₀ (a, .enc (spec.opkOf osk) (spec.decHead osk x.ct.head)), x.msg) ∈
-                (id, m) :: signedLog) :=
-          (hinv' x hx).imp_right fun h => ⟨h.1, List.mem_cons_of_mem _ h.2⟩
+            x ∈ seen' ∨ traceOpenOk spec a osk H₀ ((id, m) :: signedLog) x.msg x.ct = false :=
+          (hinv' x hx).imp_right (traceOpenOk_cons_eq_false spec a osk H₀ signedLog (id, m) _ _)
         by_cases hxJ : xSig ∈ J'
         · rw [cylinderAcc_query_inr_mem _ z' hxJ]
-          exact cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B r' corruptLog
-            ((id, m) :: signedLog) seen' _ J' z' hinv_cons
+          exact cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B r' ((id, m) :: signedLog)
+            seen' _ J' z' hinv_cons
         · rw [cylinderAcc_split_coord _ z' hxJ]
           refine (Finset.sum_le_sum
             (g := fun _ => (1 / (2 : ℝ) ^ kLen) * (1 / ((2 : ℝ) ^ kLen) ^ (J'.card + 1)))
@@ -180,81 +177,11 @@ public theorem cylinderAcc_traceGapSliceLoop_le [Fintype Rnd] [Nonempty Rnd]
               rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard_bs, pow_succ]
               field_simp [show ((2 : ℝ) ^ kLen) ≠ 0 by positivity])
           rw [← Finset.card_insert_of_notMem hxJ]
-          exact cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B r' corruptLog
-            ((id, m) :: signedLog) seen' _ (insert xSig J') (Function.update z' xSig c)
+          exact cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B r' ((id, m) :: signedLog)
+            seen' _ (insert xSig J') (Function.update z' xSig c)
             fun x hx => (Finset.mem_insert.mp hx).elim (fun hxeq => Or.inr (by
               subst hxeq
-              simp [xSig, ct, spec.decHead_encHead, BitString.add_cancel_right])) (hinv_cons x)
-
-/-- Per-tuple unfixed-slice traceability bound: whenever the `(a, spec.mpkOf msk)` signature slice
-is disjoint from `O.fixed`, adaptive traceability reduces to extraction with additive error at most
-`1 / 2 ^ kLen`. -/
-public theorem prob_unfixed_trace_le
-    [Fintype Salt] [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK]
-    [Fintype Rnd] [Nonempty Rnd] [DecidableEq Rnd] [Fintype MPK] [DecidableEq MPK]
-    [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]
-    [Fintype Com] [DecidableEq Com] {P q : ℕ}
-    (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
-      (BitString kLen) P)
-    (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
-    (a : Salt) (msk : MSK) (osk : OSK)
-    (B : SaltedGroupSigTraceOnline Salt MPK OPK OSK Cert Rnd CTHead M Com Resp State kLen)
-    (hfree : ∀ x : SigCoord CTHead M Com kLen, sigEmbed a (spec.mpkOf msk) x ∉ O.fixed) :
-    (Game.succProbability (O.toPMF.bind fun H => ProbComp.eval
-        ((saltedGroupSigTraceLoop spec a msk osk B q [] [] none).run fun d => pure (H d))) : ℝ) ≤
-      1 / (2 : ℝ) ^ kLen +
-        (Game.succProbability (O.toPMF.bind fun H => ProbComp.eval
-          ((saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] [] none).run
-            fun d => pure (H d))) : ℝ) := by
-  let jointAt (H : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen) :
-      PMF (Bool × Bool) :=
-    ProbComp.eval ((traceJointLoop spec a msk osk B q [] [] [] none).run fun d => pure (H d))
-  have hsplit : ((O.toPMF.bind fun H => (jointAt H).map Prod.fst) true).toReal ≤
-      ((O.toPMF.bind fun H => (jointAt H).map fun wb => wb.1 && !wb.2) true).toReal +
-        ((O.toPMF.bind fun H => (jointAt H).map fun wb => wb.1 && wb.2) true).toReal := by
-    rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-    refine ENNReal.toReal_mono
-      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) ?_
-    simp only [← PMF.map_bind]
-    refine Probability.PMF.map_true_le_add (O.toPMF.bind jointAt) fun wb _ h => ?_
-    cases wb.2 with
-    | false => exact Or.inl (by simp [h])
-    | true => exact Or.inr (by simp [h])
-  have hgap_le :
-      ((O.toPMF.bind fun H => (jointAt H).map fun wb => wb.1 && !wb.2) true).toReal ≤
-        1 / (2 : ℝ) ^ kLen := by
-    have hpmf : (O.toPMF.bind fun H =>
-        (uniformOracle (SigCoord CTHead M Com kLen) (BitString kLen)).map
-          fun f => plantSigOracle a (spec.mpkOf msk) H f) = O.toPMF := by
-      simpa only [PMF.map, Function.comp_def, extend_eq_plantSigOracle, PMF.bind_pure] using
-        O.toPMF_bind_bind_extend (sigEmbed_injective a (spec.mpkOf msk)) hfree PMF.pure
-    conv_lhs => rw [← hpmf]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, Probability.PMF.bind_apply_toReal]
-    refine (Finset.sum_le_sum (g := fun H₀ => (O.toPMF H₀).toReal * (1 / (2 : ℝ) ^ kLen))
-      fun H₀ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq ?_
-    · have hEq : ∀ f, (((jointAt (plantSigOracle a (spec.mpkOf msk) H₀ f)).map
-          fun wb => wb.1 && !wb.2) true).toReal =
-          Pr[(traceGapSliceLoop spec a msk osk H₀ B q [] [] [] none).run fun x => pure (f x)] := by
-        intro f
-        rw [run_traceGapSliceLoop_eq spec a msk osk H₀ f B q [] [] [] [] none (by simp),
-          ProbComp.eval_map]
-      simp_rw [hEq]
-      have hcyl := cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B q [] [] [] none ∅
-        (fun _ _ => false) (fun _ hx => absurd hx (Finset.notMem_empty _))
-      simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
-        Finset.card_empty, pow_zero, div_one, mul_one] using hcyl
-    · rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul]
-  have hfst : ∀ H, (jointAt H).map Prod.fst =
-      ProbComp.eval ((saltedGroupSigTraceLoop spec a msk osk B q [] [] none).run
-        fun d => pure (H d)) := fun H =>
-    run_traceJointLoop_map_fst spec a msk osk B H q [] [] [] none
-  have hand : ∀ H, (jointAt H).map (fun wb => wb.1 && wb.2) =
-      ProbComp.eval ((saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] [] none).run
-        fun d => pure (H d)) := fun H =>
-    run_traceJointLoop_map_and spec a msk osk B H q [] [] [] none
-  simp_rw [hfst, hand] at hsplit
-  rw [Game.coe_succProbability, Game.coe_succProbability]
-  linarith
+              exact traceOpenOk_sign_eq_false spec a osk H₀ signedLog id m rSig)) (hinv_cons x)
 
 end TraceGapBound
 
@@ -264,7 +191,7 @@ section BadSliceMass
 
 variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [DecidableEq MPK] [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
+  [DecidableEq MPK] {kLen : ℕ}
 
 /-- Singleton extractor projecting `(a, .sig mpk _ _ _)` coordinates to `{(a, mpk)}`. -/
 @[expose] public def sigPairSingleton
@@ -281,7 +208,7 @@ public theorem bad_sig_pairs_mass_le [Finite MPK] {P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) {pMax : ℝ}
     (hpMax : ∀ mpk : MPK, (ProbComp.eval (spec.mpkOf <$> mskGen) mpk).toReal ≤ pMax) :
-    let bad : Finset (Salt × MPK) := O.fixed.biUnion sigPairSingleton
+    let bad : Finset (Salt × MPK) := Finset.biUnion O.fixed sigPairSingleton
     let μ := (PMF.uniformOfFintype Salt).bind fun a => (ProbComp.eval mskGen).bind fun msk =>
       (ProbComp.eval oskGen).bind fun osk => PMF.pure (a, msk, osk)
     (Game.succProbability (μ.bind fun q =>
@@ -298,7 +225,7 @@ public theorem bad_sig_pairs_mass_le [Finite MPK] {P : ℕ}
           rcases d with ⟨a', ⟨_, _⟩ | ⟨mpk', _, _, _⟩⟩
           · simp [sigPairSingleton]
           · simp [sigPairSingleton]
-      _ = O.fixed.card := by simp
+      _ = Finset.card O.fixed := by simp
   have henn : (μ.bind fun q => let (a, msk, _) := q
       PMF.pure (decide ((a, spec.mpkOf msk) ∈ bad))) true =
       (Fintype.card Salt : ℝ≥0∞)⁻¹ * ∑ a : Salt, ∑ mpk : MPK,
