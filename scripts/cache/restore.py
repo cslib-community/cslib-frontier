@@ -609,6 +609,14 @@ def restore(root, env, missing=False, explicit=None, branch=None, require_pin_ch
             remaining = retry_deadline - time.monotonic()
             if remaining > 0 and attempt(*retry, min(timeout, remaining)) == 0:
                 return True
+    # Landing jobs fetch the bump branch explicitly. Dispatches and repair PRs
+    # try its bucket as an extra origin. A single-URL override skips extras.
+    # Signal only after the configured origins and any retry have all missed.
+    used_extra = (not branch and explicit is None and "COMPLEXITYLIB_CACHE_URL" not in env
+                  and env.get("COMPLEXITYLIB_CACHE_EXTRA_URLS", "").strip())
+    if (branch == "bump/next" or used_extra) and missing and env.get("GITHUB_OUTPUT"):
+        with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print("bump-miss=true", file=output)
     print("note: no configured origin completed restoration; lake build will compile missing outputs",
           file=sys.stderr, flush=True)
     return False
@@ -651,11 +659,12 @@ def main():
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"note: cache restoration unavailable: {error}", file=sys.stderr)
         restored = False
-    if (not restored and args.missing and not args.from_branch
-            and os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true"
-            and os.environ.get("GITHUB_OUTPUT")):
+    if args.missing and not args.from_branch and os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            print("miss=true", file=output)
+            if restored:
+                print("restored=true", file=output)
+            elif os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true":
+                print("miss=true", file=output)
     return 0
 
 
