@@ -28,8 +28,6 @@ one extra oracle query.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedForwardSig.prob_fsKeyExp_le_fsForgeExp`: key recovery implies
-  symmetric past-epoch forgery against every oracle distribution.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsKey_le`: concrete `(P, T)`-`BF-ROM` bound
   `L * P / (|Salt| * |K|) + L * (T + L + 2) / |K|`.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.rom_fsKey_le`,
@@ -106,7 +104,7 @@ private theorem prob_fsKeyCheck_le [DecidableEq K] [DecidableEq M] [Nontrivial M
 /-- **Key recovery implies symmetric forgery.** Against every oracle distribution, the key-recovery
 success probability of `B` is at most the past-epoch symmetric forgery success probability of
 `fsKeyToForge ep msg B`. -/
-public theorem prob_fsKeyExp_le_fsForgeExp [Fintype Salt] [Nonempty Salt] [Fintype K]
+private theorem prob_fsKeyExp_le_fsForgeExp [Fintype Salt] [Nonempty Salt] [Fintype K]
     [Nonempty K] [DecidableEq K] [Finite E] [Finite M] [DecidableEq M] [Nontrivial M] {L : ℕ}
     (μ : PMF (FSDomain Salt K E M → K)) (ep : Fin L → E) (msg : Fin L → M)
     (B : FSView Salt K L →

@@ -19,13 +19,11 @@ forward-secure key-evolving signature scheme: after state compromise at epoch `L
 learns the salt, the `L` honest epoch tags/signatures on public messages, and the current key
 `sk_L`), no `T`-query adversary can forge a tag/signature (verified under the past epoch secret
 key `sk_i`, not an asymmetric public key) on a fresh message for any past epoch, except with small
-probability. The proof is an induction on `L` over the single-epoch hybrid
-`bfrom_fsForge_step_le`, which re-samples the epoch-0 slice `(a, sk_0)` and shifts the forger to
-the remaining `L - 1` epochs.
+probability. The proof is an induction on `L` over a single-epoch hybrid step, which re-samples
+the epoch-0 slice `(a, sk_0)` and shifts the forger to the remaining `L - 1` epochs.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsForge_step_le`: single-epoch `BF-ROM` hybrid step.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.evalAgainstOracle_fsForgeExp_zero`: with `L = 0` past
   epochs the forgery experiment never succeeds.
 * `Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsForge_le`: concrete `(P, T)`-`BF-ROM` bound
@@ -49,7 +47,7 @@ variable {Salt K E M : Type}
 /-- **Single-epoch hybrid step.** Re-sampling the epoch-0 slice costs
 `P / (|Salt| * |K|) + (2 * L + T + 1) / |K|`, an epoch-0 forgery then succeeds with probability
 at most `1 / |K|`, and later forgeries are forgeries of the `L`-epoch run by `fsShiftAdv B`. -/
-public theorem bfrom_fsForge_step_le {P L T : ℕ} (O : BitFixingOracle (FSDomain Salt K E M) K P)
+private theorem bfrom_fsForge_step_le {P L T : ℕ} (O : BitFixingOracle (FSDomain Salt K E M) K P)
     (ep : Fin (L + 1) → E) (msg : Fin (L + 1) → M)
     (B : FSView Salt K (L + 1) →
       ProbOracleComp (fun _ : FSDomain Salt K E M => K) (Option (Fin (L + 1) × M × K)))

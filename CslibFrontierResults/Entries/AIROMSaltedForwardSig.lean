@@ -44,7 +44,6 @@ register_result "airom-salted-forward-sig-unforgeability" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsForge_step_le,
     Cslib.Crypto.AIROM.SaltedForwardSig.evalAgainstOracle_fsForgeExp_zero,
     Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsForge_le,
     Cslib.Crypto.AIROM.SaltedForwardSig.rom_fsForge_le,
@@ -67,7 +66,6 @@ register_result "airom-salted-forward-sig-forward-secrecy" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedForwardSig.prob_fsKeyExp_le_fsForgeExp,
     Cslib.Crypto.AIROM.SaltedForwardSig.bfrom_fsKey_le,
     Cslib.Crypto.AIROM.SaltedForwardSig.rom_fsKey_le,
     Cslib.Crypto.AIROM.SaltedForwardSig.airom_fsKey_zero_advice_le

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Slice
 import CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.Fresh
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -24,7 +23,7 @@ run is re-sampled by a uniform function, losing `P / (|Salt| * |K|)` for fixed s
 verification query). In the re-sampled world, an epoch-0 forgery on a fresh message hits a fresh
 uniform value (probability `1 / |K|`), while later forgeries are forgeries of the `L`-epoch run
 against the shifted forger `fsShiftAdv B`. Combining these bounds with
-`Cslib.Crypto.AIROM.bfrom_slice_avg_le` to prove `bfrom_fsForge_step_le` happens downstream in
+`Cslib.Crypto.AIROM.bfrom_slice_avg_le` to prove the single-epoch hybrid step happens downstream in
 `CslibFrontier.Crypto.Models.AIROM.SaltedForwardSig.BFROM`.
 
 ## Main definitions
