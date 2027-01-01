@@ -380,17 +380,24 @@ private theorem capture_step_source {α : Type*} (tape : BiTape α) (r : ℕ)
       (workCellSource r action.1 ((j.val : ℤ) - r + (action.2 : ℤ))).eval (capture tape r) := by
   rw [eval_workCellSource, capture_step _ _ hsize]
 
+/-- The configuration data stored in a game bank, with work tapes limited to head windows. -/
 public structure Snapshot (k r : ℕ) (State : Type) where
+  /-- The current machine state, or `none` after halting. -/
   state : Option State
+  /-- The input head position, including the endmarker positions. -/
   inputPos : ℕ
+  /-- The cells of each work tape at offsets `-r` through `r` from its head. -/
   work : Fin k → Fin (2 * r + 1) → Option Bool
+  /-- The output category used to determine acceptance at a halt. -/
   output : OutputSummary
 
+/-- Read a finite configuration into windows of radius `r` and summarize its output. -/
 @[expose] public def snapshot {k : ℕ} {State : Type} (r : ℕ) (v : FiniteCfg k Bool State) :
     Snapshot k r State :=
   ⟨v.state, v.inputPos.val, fun tape => capture (v.workTapes tape) r,
     OutputSummary.ofList v.output⟩
 
+/-- A core bit: the turn, a one-hot state, output or input field, or a work-cell bit. -/
 public inductive CoreBit (k r n : ℕ) (State : Type)
   | turn
   | state (q : Option State)
@@ -417,6 +424,7 @@ private def CoreBit.fields (k r n : ℕ) (State : Type) :
   right_inv := by
     rintro (⟨⟩ | q | s | i | ⟨t, j, b⟩) <;> rfl
 
+/-- Enumerate core bits in turn, state, output, input, and work-tape order. -/
 public noncomputable def CoreBit.numbering (k r n : ℕ) (State : Type) [Fintype State] :
     CoreBit k r n State ≃
       Fin (1 + (Fintype.card (Option State) + (Fintype.card OutputSummary +
@@ -441,6 +449,7 @@ public theorem CoreBit.numbering_apply_val {k r n : ℕ} {State : Type} [Fintype
           ((n + 2) + ((finTwoEquiv.symm b).val + 2 * j.val + (2 * r + 1) * 2 * t.val)))) := by
   cases bit <;> rfl
 
+/-- Read a work cell's presence bit or its value bit, using `false` for a blank value. -/
 @[expose] public def workBit (cell : Option Bool) (valueBit : Bool) : Bool :=
   if valueBit then cell.getD false else cell.isSome
 
@@ -450,6 +459,7 @@ private theorem workBit_injective : Function.Injective workBit := by
   have hv := congrFun h true
   cases left <;> cases right <;> simp_all [workBit]
 
+/-- Interpret a core bit using the turn flag, the snapshot's one-hot fields, and its tape cells. -/
 @[expose] public def coreVal {k r n : ℕ} {State : Type} [DecidableEq State]
     (second : Bool) (s : Snapshot k r State) : CoreBit k r n State → Bool
   | .turn => second
@@ -474,6 +484,7 @@ open G3PacedViews (Position preferred preferred_running preferred_halted
   nextViews nextViews_halted nextViews_wrong mem_nextViews_running)
 open MultiTapeNTM.ConfigurationGraph (Instruction instructions mem_instructions)
 
+/-- A native instruction with its source output, or a dummy row for a mismatched turn. -/
 public inductive Row (k : ℕ) (State : Type)
   | native (entry : Instruction k State) (output : OutputSummary)
   | dummyRunning (state : State)
@@ -481,6 +492,7 @@ public inductive Row (k : ℕ) (State : Type)
 
 variable {k : ℕ} {State : Type} (atm : MultiTapeATM k Bool State)
 
+/-- List native instructions paired with outputs, then the running and halting dummy rows. -/
 @[expose] public noncomputable def rows [Fintype State] : List (Row k State) :=
   let outputs := (Finset.univ : Finset OutputSummary).toList
   (instructions atm.toPTM.toNTM).flatMap (fun entry => outputs.map (.native entry)) ++
@@ -510,20 +522,24 @@ private def enabled (p : Position k State) : Row k State → Prop
     p.view.state = none ∧ OutputSummary.ofList p.view.output = output ∧
       p.secondToMove ≠ decide (output = .accept)
 
+/-- The turn on which the row may start, opposite the preferred turn for dummy rows. -/
 public def sourceTurn : Row k State → Bool
   | .native entry _ => atm.universal entry.state
   | .dummyRunning q => !(atm.universal q)
   | .dummyHalted output => !(decide (output = .accept))
 
+/-- The required source state; `none` requires a halted configuration. -/
 public def Row.requiredState : Row k State → Option State
   | .native entry _ => some entry.state
   | .dummyRunning q => some q
   | .dummyHalted _ => none
 
+/-- The required source output, if the row tests it. -/
 public def Row.requiredOutput : Row k State → Option OutputSummary
   | .native _ output | .dummyHalted output => some output
   | .dummyRunning _ => none
 
+/-- The machine instruction for a native row; a dummy row has no instruction. -/
 @[expose] public def Row.instruction : Row k State → Option (Instruction k State)
   | .native entry _ => some entry
   | .dummyRunning _ | .dummyHalted _ => none
@@ -554,6 +570,7 @@ private def target (v : FiniteCfg k Bool State) : Row k State → FiniteCfg k Bo
     { v.step entry.action with output := (output.append entry.action.output).toList }
   | .dummyRunning _ | .dummyHalted _ => v
 
+/-- The output summary after a native instruction, or `none` if the row leaves it unchanged. -/
 public def Row.writtenOutput : Row k State → Option OutputSummary
   | .native entry output => some (output.append entry.action.output)
   | .dummyRunning _ | .dummyHalted _ => none
@@ -664,6 +681,7 @@ open _root_.Turing (moveInputPos moveInputPosNat val_moveInputPos_eq_moveInputPo
 
 variable {V : Type*} {header inputs tapes cells : ℕ}
 
+/-- A clause containing both polarities of `v`, used for an unconstrained slot. -/
 @[expose] public def tautology (v : V) : Clause V :=
   [(v, false), (v, true)]
 
@@ -671,6 +689,7 @@ private theorem eval_tautology (a : V → Bool) (v : V) :
     (tautology v).eval a = true := by
   cases h : a v <;> simp [tautology, h]
 
+/-- Require a value of `v` if one is given, and impose no constraint otherwise. -/
 @[expose] public def pin (v : V) (required : Option Bool) : Clause V :=
   required.elim (tautology v) fun b => [(v, b)]
 
@@ -682,6 +701,7 @@ private theorem length_pin_le (v : V) (required : Option Bool) :
     (pin v required).length ≤ 2 := by
   cases required <;> simp [pin, tautology]
 
+/-- One of the two clauses forcing `dst` to equal a constant or a source variable. -/
 @[expose] public def writeClause (dst : V) (src : Bool ⊕ V) (direction : Bool) : Clause V :=
   match src with
   | .inl b => if direction then tautology dst else [(dst, b)]
@@ -698,6 +718,7 @@ private theorem length_writeClause_le (dst : V) (src : Bool ⊕ V) (direction : 
     (writeClause dst src direction).length ≤ 2 := by
   cases src <;> cases direction <;> simp [writeClause, tautology]
 
+/-- Four clauses equating the new marker bit to the disjunction of its possible sources. -/
 @[expose] public def markerClause (dst : V) (incoming : Fin 3 → Option V) : Fin 4 → Clause V :=
   Fin.cases
     ((dst, false) :: List.ofFn fun i => (incoming i).elim (dst, false) fun v => (v, true))
@@ -753,9 +774,11 @@ private theorem length_markerClause_le (dst : V) (incoming : Fin 3 → Option V)
   · simp [markerClause]
   · cases h : incoming i <;> simp [markerClause, h, tautology]
 
+/-- The left neighbor (clipped at zero), current slot, or right neighbor of `j`. -/
 @[expose] public def candidate (j : ℕ) (i : Fin 3) : ℕ :=
   if i.val = 0 then j - 1 else if i.val = 1 then j else j + 1
 
+/-- Keep a candidate source only if it lies on the input tape and the move sends it to `j`. -/
 @[expose] public def markerSourceAt {n : ℕ} (d : SignType) (j : Fin (n + 2)) (i : Fin 3) :
     Option (Fin (n + 2)) :=
   if h : candidate j.val i < n + 2 ∧ moveInputPosNat n (candidate j.val i) d = j.val then
@@ -791,17 +814,26 @@ private theorem exists_markerSourceAt_iff {n : ℕ} (p j : Fin (n + 2)) (d : Sig
 
 /-- Variable names for the header, one-hot input marker, and bounded work cells of a bank. -/
 public structure Fields (V : Type*) (header inputs tapes cells : ℕ) where
+  /-- The variable for each header bit. -/
   headerBit : Fin header → V
+  /-- The variable for each position of the one-hot input marker. -/
   markerBit : Fin inputs → V
+  /-- The presence or value variable for a cell of a work tape. -/
   workBit : Fin tapes → Fin cells → Bool → V
 
 /-- The old bit requirements and new bit sources for one native transition-table row. -/
 public structure Row (header inputs tapes cells : ℕ) where
+  /-- The required value of an old header bit, if constrained. -/
   headerGuard : Fin header → Option Bool
+  /-- The constant or old header bit to write at each new header position. -/
   headerSource : Fin header → Bool ⊕ Fin header
+  /-- The required value of an old input marker bit, if constrained. -/
   inputGuard : Fin inputs → Option Bool
+  /-- The possible old marker positions that move to each new position. -/
   markerSource : Fin inputs → Fin 3 → Option (Fin inputs)
+  /-- The required presence and value bits of the old head cell on each work tape. -/
   headGuard : Fin tapes → Bool → Option Bool
+  /-- The constant or old cell supplying each bit of the updated work window. -/
   cellSource : Fin tapes → Fin cells → Bool → Bool ⊕ Fin cells
 
 /-- The six regions of a row's fixed-stride clause block, in serialization order. -/
@@ -809,9 +841,11 @@ public abbrev Slot (header inputs tapes cells : ℕ) :=
   Fin header ⊕ (Fin header × Bool) ⊕ Fin inputs ⊕ (Fin inputs × Fin 4) ⊕
     (Fin tapes × Bool) ⊕ (Fin tapes × Fin cells × Bool × Bool)
 
+/-- The number of clause slots in one row, including unconstrained slots. -/
 public abbrev Stride (header inputs tapes cells : ℕ) :=
   header + (header * 2 + (inputs + (inputs * 4 + (tapes * 2 + tapes * (cells * (2 * 2))))))
 
+/-- Flatten the six clause slot regions into consecutive indices within a row. -/
 @[expose] public def slotNumbering :
     Slot header inputs tapes cells ≃ Fin (Stride header inputs tapes cells) :=
   let boolPair := (finTwoEquiv.symm.prodCongr finTwoEquiv.symm).trans finProdFinEquiv
@@ -825,6 +859,7 @@ public abbrev Stride (header inputs tapes cells : ℕ) :=
   let afterRead := (headerWrite.sumCongr input).trans finSumFinEquiv
   ((Equiv.refl (Fin header)).sumCongr afterRead).trans finSumFinEquiv
 
+/-- Emit the clause for a given row slot using the variable names of the old and new banks. -/
 @[expose] public def clauseAt (old new : Fields V header inputs tapes cells) (head : Fin cells)
     (row : Row header inputs tapes cells) : Slot header inputs tapes cells → Clause V
   | .inl i => pin (old.headerBit i) (row.headerGuard i)
@@ -906,9 +941,11 @@ variable {k r n : ℕ} {State V : Type}
 /-- Turn, state, and output-summary fields of the core header. -/
 public abbrev Header (State : Type) := Unit ⊕ Option State ⊕ OutputSummary
 
+/-- The number of header bits: one for turn and one-hot fields for state and output. -/
 public abbrev HeaderSize (State : Type) [Fintype State] :=
   1 + (Fintype.card (Option State) + Fintype.card OutputSummary)
 
+/-- Number the header bits in turn, state, and output order. -/
 @[expose] public noncomputable def headerNumbering [Fintype State] :
     Header State ≃ Fin (HeaderSize State) :=
   let stateOutput :=
@@ -916,17 +953,20 @@ public abbrev HeaderSize (State : Type) [Fintype State] :=
       finSumFinEquiv
   (finOneEquiv.symm.sumCongr stateOutput).trans finSumFinEquiv
 
+/-- View a header bit as a bit of the full configuration encoding. -/
 @[expose] public def headerCoreBit : Header State → CoreBit k r n State
   | .inl _ => .turn
   | .inr (.inl state) => .state state
   | .inr (.inr output) => .output output
 
+/-- Use the configuration bit labels as header, marker, and work-cell variable names. -/
 @[expose] public noncomputable def coreFields [Fintype State] (label : CoreBit k r n State → V) :
     Fields V (HeaderSize State) (n + 2) k (2 * r + 1) where
   headerBit i := label (headerCoreBit (headerNumbering.symm i))
   markerBit i := label (.input i)
   workBit t j b := label (.work t j b)
 
+/-- Check the old turn and pin the true bits of the required state and output fields. -/
 @[expose] public def requiredHeader [DecidableEq State] (atm : MultiTapeATM k Bool State)
     (row : G3NativeRows.Row k State) : Header State → Option Bool
   | .inl _ => some (G3NativeRows.sourceTurn atm row)
@@ -970,6 +1010,7 @@ private theorem requiredHeader_iff [DecidableEq State] (atm : MultiTapeATM k Boo
         exact (decide_eq_true (ho o hout)).trans hp
       · simp [requiredHeader, hout] at hb
 
+/-- Toggle the turn, and write new state and output fields only for a native row. -/
 @[expose] public def writtenHeader [DecidableEq State] (atm : MultiTapeATM k Bool State)
     (row : G3NativeRows.Row k State) : Header State → Option Bool
   | .inl _ => some (!(G3NativeRows.sourceTurn atm row))
@@ -1030,11 +1071,13 @@ private theorem requiredWork_iff (row : G3NativeRows.Row k State)
       rw [hbit]
       exact Option.some.inj hb
 
+/-- Select an incoming marker for the input move, or copy the marker on a dummy row. -/
 @[expose] public def inputSource (row : G3NativeRows.Row k State) (dst : Fin (n + 2)) (i : Fin 3) :
     Option (Fin (n + 2)) :=
   row.instruction.elim (if i = 0 then some dst else none)
     (fun entry => markerSourceAt entry.action.inputTape dst i)
 
+/-- Compute the constant or old cell used by a work-tape write and shift. -/
 @[expose] public def cellSource (row : G3NativeRows.Row k State) (t : Fin k)
     (j : Fin (2 * r + 1)) (tag : Bool) : Bool ⊕ Fin (2 * r + 1) :=
   row.instruction.elim (.inr j) fun entry =>
@@ -1043,6 +1086,7 @@ private theorem requiredWork_iff (row : G3NativeRows.Row k State)
     | .constant symbol => .inl (workBit symbol tag)
     | .copy i => .inr i
 
+/-- Compile a machine row into the bit guards and write sources for the fixed input and window. -/
 @[expose] public noncomputable def compileRow [Fintype State] [DecidableEq State]
     (atm : MultiTapeATM k Bool State) (word : List Bool) (r : ℕ) (row : G3NativeRows.Row k State) :
     Cslib.Complexity.G3IndexedRow.Row (HeaderSize State) (word.length + 2) k (2 * r + 1) where
@@ -1062,6 +1106,7 @@ private theorem input_at_cursor (word : List Bool) (v : FiniteCfg k Bool State)
   subst word
   exact (Cfg.inputSymbol_eq_inputAt v.toCfg).symm
 
+/-- The center of a work window, corresponding to the cell under the tape head. -/
 public abbrev headSlot (r : ℕ) : Fin (2 * r + 1) :=
   ⟨r, by omega⟩
 
@@ -1252,6 +1297,7 @@ public abbrev FormulaBit (core selectors : ℕ) :=
 public abbrev BankSize (core selectors count width : ℕ) :=
   core + (selectors + count * width)
 
+/-- Number a bank's core bits, row selectors, and clause-splitting variables in that order. -/
 @[expose] public def bankNumbering :
     (Fin core ⊕ Fin selectors ⊕ (Fin count × Fin width)) ≃
       Fin (BankSize core selectors count width) :=
@@ -1537,13 +1583,17 @@ open G3SuccessorClause (indexedRow indexedRows_extend_iff selectorTable guardedC
 
 variable {core rows stride : ℕ}
 
+/-- An indexed table with a fixed number of clauses per row over the old and new cores. -/
 public abbrev Table (core rows stride : ℕ) :=
   Fin rows → Fin stride → Clause (Fin core ⊕ Fin core)
 
+/-- Number of clauses before splitting: one selector clause plus all guarded row slots. -/
 public abbrev RawCount (rows stride : ℕ) := 1 + rows * stride
 
+/-- Bound the width of the selector clause and of a width-four row clause plus its guard. -/
 public abbrev RawWidth (rows : ℕ) := max rows 5
 
+/-- Total bank length after reserving the core, selectors, and clause-splitting slots. -/
 public abbrev BankLength (core rows stride : ℕ) :=
   BankSize core rows (RawCount rows stride) (RawWidth rows)
 
@@ -1556,6 +1606,7 @@ public theorem bankLength_positive : 0 < BankLength core rows stride := by
 private def bankCore (bank : Fin (BankLength core rows stride) → Bool) : Fin core → Bool :=
   coreOf (selectors := rows) (count := RawCount rows stride) (width := RawWidth rows) bank
 
+/-- Require at least one selected row and guard each row's checks by its selector. -/
 @[expose] public def rawFormula (table : Table core rows stride) :
     CNF ((Fin core ⊕ Fin core) ⊕ Fin rows) :=
   CNF.atLeastOne (List.ofFn Sum.inr) ++
@@ -1651,18 +1702,23 @@ open G3WriteBlock (bankWinsWithin initialPosition initialPosition_mem_iff relati
 variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
 variable (atm : MultiTapeATM k Bool State) (word : List Bool) (r : ℕ)
 
+/-- The number of bits for a configuration's turn, header fields, marker, and work windows. -/
 public abbrev CoreLength (k r n : ℕ) (State : Type) [Fintype State] :=
   1 + (Fintype.card (Option State) +
     (Fintype.card OutputSummary + ((n + 2) + k * ((2 * r + 1) * 2))))
 
+/-- The number of clause slots per machine row at these input and window sizes. -/
 public abbrev ChecksPerRow (k r n : ℕ) (State : Type) [Fintype State] :=
   Stride (HeaderSize State) (n + 2) k (2 * r + 1)
 
+/-- The number of native and dummy rows for the machine. -/
 public noncomputable abbrev RowCount := (G3NativeRows.rows atm).length
 
+/-- The common size of the two banks for the machine, input, and window radius. -/
 public noncomputable abbrev Budget :=
   BankLength (CoreLength k r word.length State) (RowCount atm) (ChecksPerRow k r word.length State)
 
+/-- The machine's transition table with numbered core bits and one clause per row slot. -/
 @[expose] public noncomputable def table :
     Table (CoreLength k r word.length State) (RowCount atm) (ChecksPerRow k r word.length State) :=
   let number := CoreBit.numbering k r word.length State
@@ -1677,6 +1733,7 @@ public theorem table_width (i : Fin (RowCount atm))
     exact List.mem_ofFn.mpr ⟨j, rfl⟩
   exact (Nat.succ_le_succ h).trans (le_max_right _ _)
 
+/-- The successor CNF after splitting its clauses and allocating the witnesses in the new bank. -/
 @[expose] public noncomputable def next : CNF (Fin (Budget atm word r) ⊕ Fin (Budget atm word r)) :=
   nextFormula (table atm word r) (table_width atm word r)
 
@@ -1686,6 +1743,7 @@ public theorem next_width {c : Clause (Fin (Budget atm word r) ⊕ Fin (Budget a
   rw [Clause.length_relabel]
   exact CNF.length_le_three_of_mem_to3CNF hd
 
+/-- The numbered bit encoding of a paced machine position's turn and bounded configuration. -/
 @[expose] public noncomputable def core (p : Position k State) :
     Fin (CoreLength k r word.length State) → Bool :=
   coreVal p.secondToMove (snapshot r p.view) ∘ (CoreBit.numbering k r word.length State).symm
@@ -1810,6 +1868,7 @@ private theorem bank_stages_iff (s : ℕ) (hspace : atm.toPTM.toNTM.RunsInSpace 
         obtain ⟨w, hw, hrep⟩ := sound hp hold he
         exact (stage hw hrep).mpr (h w hw)
 
+/-- The starting machine core, with all row selectors and split variables set to `false`. -/
 @[expose] public noncomputable def initialBank (i : Fin (Budget atm word r)) : Bool :=
   let number := bankNumbering (core := CoreLength k r word.length State) (selectors := RowCount atm)
     (count := RawCount (RowCount atm) (ChecksPerRow k r word.length State))
@@ -1823,6 +1882,7 @@ private theorem project_initialBank : project atm word r (initialBank atm word r
   funext i
   simp only [project, bankCore, coreOf, initialBank, Equiv.symm_apply_apply]
 
+/-- Start the write-block game from a bank whose size is known to be positive. -/
 @[expose] public noncomputable def initialPositionOfPositive {n : ℕ} (h : 0 < n)
     (step : CNF (Fin n ⊕ Fin n)) (bank : Fin n → Bool) : G3Instance :=
   match n with
@@ -1837,6 +1897,7 @@ private theorem initialPositionOfPositive_mem_iff {n : ℕ} (h : 0 < n)
   | zero => exact (Nat.not_lt_zero _ h).elim
   | succ n => exact initialPosition_mem_iff step bank hwidth
 
+/-- Build the initial G₃ instance for the machine and input using work windows of radius `4 * s`. -/
 @[expose] public noncomputable def instanceFromView (s : ℕ) : G3Instance :=
   initialPositionOfPositive bankLength_positive (next atm word (4 * s))
     (initialBank atm word (4 * s))
