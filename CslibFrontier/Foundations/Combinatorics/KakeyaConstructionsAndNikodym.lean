@@ -537,8 +537,8 @@ theorem isKakeyaSet_and_card_charTwoKakeyaSet {F : Type*} [Field F] [Fintype F] 
     simp_rw [hfac]
     rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
       Finset.prod_ite, Finset.prod_const, Finset.prod_const_one, mul_one,
-      Cslib.ForMathlib.Fin.card_filter_mod_eq (γ.symm t).isLt]
-    by_cases hr : (γ.symm t).val < j % q <;> simp [hr]
+      Cslib.ForMathlib.Fin.card_filter_mod_eq (n := j) (m := q) (γ.symm t).isLt,
+      add_ite, Nat.add_zero]
   simp_rw [hterm]
   rw [← Equiv.sum_comp γ]
   simp only [Equiv.symm_apply_apply, apply_ite (fun k => 2 ^ k * (q / 2) ^ j), Finset.sum_ite,
