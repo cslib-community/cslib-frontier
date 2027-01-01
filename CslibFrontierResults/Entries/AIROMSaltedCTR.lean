@@ -59,9 +59,10 @@ register_result "airom-salted-ctr-indcpa" where
     bounds reduce to CslibFrontier.Crypto.Models.AIROM.SaltedSymEnc (which reuses \
     BitFixingOracle.toPMF_bind_bind_extend), yielding P / (|Salt| * |K|) + ((q + 1) * T) / |K| + \
     q.choose 2 / |Nonce| (IND$-CPA) and P / (|Salt| * |K|) + 2 * ((q + 1) * T) / |K| + \
-    q.choose 2 / |Nonce| (LR IND-CPA). Lifting via airom_to_bfrom_distinguish_exp_of_le with \
-    experiment query bound (q + 1) * T + q * L yields concrete and balanced square-root \
-    (S, T)-AI-ROM bounds and asymptotic Negligible security for polynomially bounded (q, T, L) \
+    q.choose 2 / |Nonce| (LR IND-CPA). Lifting AIROMAdversary directly across the currying \
+    equivalence gives exact game equalities with SaltedSymEnc, yielding concrete and balanced \
+    square-root (S, T)-AI-ROM bounds with experiment query bound (q + 1) * T + q and asymptotic \
+    Negligible security for polynomially bounded (q, T) (with unconstrained L, m : Nat -> Nat) \
     whenever Negligible (fun n => (S n : NNReal) / (|Salt n| * |K n|)), 2 ^ n <= |K n|, and \
     2 ^ n <= |Nonce n| (instantiated on Salt n = K n = Nonce n = BitString n, m n = n, \
     S n <= 2 ^ n)."

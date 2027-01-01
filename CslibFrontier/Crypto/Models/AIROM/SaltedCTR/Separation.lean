@@ -340,11 +340,11 @@ public theorem advantage_unsaltedCTRTableAdversary_lr_ge {K Nonce : Type}
 private theorem salted_ctr_sep_lt_quarter {adv : ℝ}
     (h : adv ≤ (4096 : ℝ) / ((Fintype.card (BitString 20) : ℝ) *
       (Fintype.card (BitString 2) : ℝ)) +
-      2 * (1 - Real.exp (-(Real.log 2 * ((64 : ℝ) + 4) * (2 : ℝ) / (4096 : ℝ)))) +
+      2 * (1 - Real.exp (-(Real.log 2 * ((64 : ℝ) + 4) * (1 : ℝ) / (4096 : ℝ)))) +
       (2 : ℝ) ^ (-(4 : ℝ))) : adv < 1 / 4 := by
   have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := by simp [BitString]
   have hKey : Fintype.card (BitString 2) = 4 := by simp [BitString]
-  have hlin := Real.add_one_le_exp (-(Real.log 2 * ((64 : ℝ) + 4) * (2 : ℝ) / (4096 : ℝ)))
+  have hlin := Real.add_one_le_exp (-(Real.log 2 * ((64 : ℝ) + 4) * (1 : ℝ) / (4096 : ℝ)))
   have hlog := Real.log_two_lt_one.le
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
     rw [Real.rpow_neg zero_le_two]
@@ -399,13 +399,15 @@ public theorem salted_vs_unsalted_ctr_separation :
     have h := airom_saltedCTRRealRand_le (q := 1) (P := 4096) A hA (by norm_num)
       (slack := 4) (by norm_num)
     rw [show Nat.choose 1 2 = 0 by decide] at h
-    simp only [Nat.cast_ofNat, mul_zero, zero_add, Nat.cast_zero, zero_div, add_zero, one_mul] at h
-    exact salted_ctr_sep_lt_quarter (by simpa only [mul_one] using h)
+    simp only [Nat.cast_ofNat, mul_zero, zero_add, Nat.cast_zero, zero_div, add_zero,
+      Nat.cast_one] at h
+    exact salted_ctr_sep_lt_quarter h
   · intro State A hA
     have h := airom_saltedCTRLR_le (q := 1) (P := 4096) A hA (by norm_num)
       (slack := 4) (by norm_num)
     rw [show Nat.choose 1 2 = 0 by decide] at h
-    simp only [Nat.cast_ofNat, mul_zero, zero_add, Nat.cast_zero, zero_div, add_zero, one_mul] at h
-    exact salted_ctr_sep_lt_quarter (by simpa only [mul_one] using h)
+    simp only [Nat.cast_ofNat, mul_zero, zero_add, Nat.cast_zero, zero_div, add_zero,
+      Nat.cast_one] at h
+    exact salted_ctr_sep_lt_quarter h
 
 end Cslib.Crypto.AIROM

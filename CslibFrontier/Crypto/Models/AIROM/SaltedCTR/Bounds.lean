@@ -14,7 +14,6 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Salted Random-Oracle Multi-Block CTR-Mode Encryption: `BF-ROM` and `AI-ROM` Bounds
@@ -23,15 +22,16 @@ Concrete `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` IND$-CPA and left-vs-right IND-
 salted `L`-block CTR encryption over `BitString m`, plus asymptotic `Negligible` security for
 canonical `n`-bit parameters (`Salt n = K n = Nonce n = BitString n`, `m n = n`, `S n <= 2 ^ n`).
 
-The `BF-ROM` bounds reduce to `CslibFrontier.Crypto.Models.AIROM.SaltedSymEnc` via
-`ProbOracleComp.simulate` and a currying equivalence that groups the `L` counter blocks under each
-`(a, k, iv)` into a single `BitString (L * m)` word. Under a `P`-bit-fixing oracle `O` on
+Both the `BF-ROM` and `AI-ROM` bounds reduce to `CslibFrontier.Crypto.Models.AIROM.SaltedSymEnc`
+via `ProbOracleComp.simulate` and a currying equivalence that groups the `L` counter blocks under
+each `(a, k, iv)` into a single `BitString (L * m)` word. Under a `P`-bit-fixing oracle `O` on
 `Salt x K x Nonce x Fin L`, at most `P` triples `(a, k, iv)` contain a fixed counter block, and
 all remaining triples remain independent and uniform in `BitString (L * m)` (using
 `Cslib.Crypto.AIROM.BitFixingOracle.toPMF_eq_pi`, `Cslib.Probability.PMF.pi_bind`, and
-`Cslib.Probability.PMF.pi_uniformOfFintype`). The `AI-ROM` lifts invoke
-`Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_exp_of_le` directly with the exact CTR experiment
-query bound `(q + 1) * T + q * L`.
+`Cslib.Probability.PMF.pi_uniformOfFintype`). Lifting an `AIROMAdversary` directly across the
+currying equivalence yields exact game equalities with `SaltedSymEnc`, so the `AI-ROM` bounds
+delegate with the tighter experiment query bound `(q + 1) * T + q` (independent of `L`) and
+asymptotic `Negligible` security holds without requiring `PolynomiallyBounded L`.
 
 ## Main results
 
@@ -283,6 +283,92 @@ private theorem bfrom_eq_bind_curry {Salt K Nonce : Type} {L m P : ℕ}
   simp only [PMF.bind_bind, evalAgainstOracle]
   rfl
 
+private noncomputable def liftCTRAIROM {Salt K Nonce Req Req' State : Type} {L m S : ℕ}
+    (encReq : Req → Req')
+    (A : AIROMAdversary (Salt × K × Nonce × Fin L) (BitString m) S
+      (Salt × Option (State × Nonce × (Fin L → BitString m))) ((Req × State) ⊕ Bool)) :
+    AIROMAdversary (Salt × K × Nonce) (BitString (L * m)) S
+      (Salt × Option (State × Nonce × BitString (L * m))) ((Req' × State) ⊕ Bool) where
+  preprocess H' := A.preprocess ((curryOracle L m).symm H')
+  online σ := liftCTRAdv encReq (A.online σ)
+
+private theorem isQueryBounded_liftCTRAIROM {Salt K Nonce Req Req' State : Type} {L m S T : ℕ}
+    (encReq : Req → Req')
+    {A : AIROMAdversary (Salt × K × Nonce × Fin L) (BitString m) S
+      (Salt × Option (State × Nonce × (Fin L → BitString m))) ((Req × State) ⊕ Bool)}
+    (hA : A.IsQueryBounded T) :
+    (liftCTRAIROM encReq A).IsQueryBounded T :=
+  AIROMAdversary.isQueryBounded_of_forall fun σ =>
+    isQueryBounded_liftCTRAdv encReq (hA.online_bounded σ)
+
+private theorem airomGame_eq_liftCTRAIROM {Salt K Nonce Req Req' State : Type} {L m S : ℕ}
+    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
+    [Fintype Nonce] [DecidableEq Nonce]
+    (encReq : Req → Req')
+    (exp : (Salt × Option (State × Nonce × (Fin L → BitString m)) →
+      ProbOracleComp (fun _ : Salt × K × Nonce × Fin L => BitString m) ((Req × State) ⊕ Bool)) →
+      ProbOracleComp (fun _ : Salt × K × Nonce × Fin L => BitString m) Bool)
+    (exp' : (Salt × Option (State × Nonce × BitString (L * m)) →
+      ProbOracleComp (fun _ : Salt × K × Nonce => BitString (L * m)) ((Req' × State) ⊕ Bool)) →
+      ProbOracleComp (fun _ : Salt × K × Nonce => BitString (L * m)) Bool)
+    (he : ∀ B H, ProbComp.eval ((exp B).run fun x => pure (H x)) =
+      ProbComp.eval ((exp' (liftCTRAdv encReq B)).run fun x => pure (curryOracle L m H x)))
+    (A : AIROMAdversary (Salt × K × Nonce × Fin L) (BitString m) S
+      (Salt × Option (State × Nonce × (Fin L → BitString m))) ((Req × State) ⊕ Bool)) :
+    airomGame exp A = airomGame exp' (liftCTRAIROM encReq A) := by
+  simp only [airomGame, uniformOracle, liftCTRAIROM]
+  rw [← Probability.PMF.uniformOfFintype_map_equiv (curryOracle L m), PMF.bind_map]
+  exact congrArg (PMF.bind _) (funext fun H => by
+    simpa only [Function.comp_def, Equiv.symm_apply_apply] using he (A.online (A.preprocess H)) H)
+
+private def encLRPair {L m : ℕ} (p : (Fin L → BitString m) × (Fin L → BitString m)) :
+    BitString (L * m) × BitString (L * m) :=
+  (blockEquiv L m p.1, blockEquiv L m p.2)
+
+private theorem eval_saltedCTRRealExp_eq {Salt K Nonce State : Type} {L m q : ℕ}
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype Nonce] [Nonempty Nonce]
+    (B : Salt × Option (State × Nonce × (Fin L → BitString m)) →
+      ProbOracleComp (fun _ : Salt × K × Nonce × Fin L => BitString m)
+        (((Fin L → BitString m) × State) ⊕ Bool))
+    (H : Salt × K × Nonce × Fin L → BitString m) :
+    ProbComp.eval ((saltedCTRRealExp q B).run fun x => pure (H x)) =
+      ProbComp.eval ((saltedSymEncRealExp q (liftCTRAdv (blockEquiv L m) B)).run
+        fun x => pure (curryOracle L m H x)) := by
+  simp only [saltedCTRRealExp, saltedSymEncRealExp, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun k =>
+    eval_realLoop_eq_symEnc (blockEquiv L m) id id (fun _ => rfl) B H a k q none))
+
+private theorem eval_saltedCTRRandExp_eq {Salt K Nonce State : Type} {L m q : ℕ}
+    [Fintype Salt] [Nonempty Salt] [Fintype Nonce] [Nonempty Nonce]
+    (B : Salt × Option (State × Nonce × (Fin L → BitString m)) →
+      ProbOracleComp (fun _ : Salt × K × Nonce × Fin L => BitString m)
+        (((Fin L → BitString m) × State) ⊕ Bool))
+    (H : Salt × K × Nonce × Fin L → BitString m) :
+    ProbComp.eval ((saltedCTRRandExp q B).run fun x => pure (H x)) =
+      ProbComp.eval ((saltedSymEncRandExp q (liftCTRAdv (blockEquiv L m) B)).run
+        fun x => pure (curryOracle L m H x)) := by
+  simp only [saltedCTRRandExp, saltedSymEncRandExp, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  exact congrArg (PMF.bind _) (funext fun a =>
+    eval_randLoop_eq_symEnc (blockEquiv L m) B H a q none)
+
+private theorem eval_saltedCTRLRExp_eq {Salt K Nonce State : Type} {L m q : ℕ}
+    [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype Nonce] [Nonempty Nonce]
+    (side : Bool)
+    (B : Salt × Option (State × Nonce × (Fin L → BitString m)) →
+      ProbOracleComp (fun _ : Salt × K × Nonce × Fin L => BitString m)
+        ((((Fin L → BitString m) × (Fin L → BitString m)) × State) ⊕ Bool))
+    (H : Salt × K × Nonce × Fin L → BitString m) :
+    ProbComp.eval ((saltedCTRLRExp q side B).run fun x => pure (H x)) =
+      ProbComp.eval ((saltedSymEncLRExp q side (liftCTRAdv encLRPair B)).run
+        fun x => pure (curryOracle L m H x)) := by
+  simp only [saltedCTRLRExp, saltedSymEncLRExp, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun k =>
+    eval_realLoop_eq_symEnc encLRPair (fun p => if side then p.2 else p.1)
+      (fun p => if side then p.2 else p.1) (fun p => by cases side <;> rfl) B H a k q none))
+
 /-! ### Sharp `BF-ROM` and `AI-ROM` Bounds -/
 
 section MainBounds
@@ -304,17 +390,11 @@ public theorem bfrom_saltedCTRRealRand_le {P q T : ℕ}
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ) := by
   let B' := liftCTRAdv (blockEquiv L m) B
-  have hreal := bfrom_eq_bind_curry O (saltedCTRRealExp q B) (saltedSymEncRealExp q B') fun H => by
-    simp only [saltedCTRRealExp, saltedSymEncRealExp, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun k =>
-      eval_realLoop_eq_symEnc (blockEquiv L m) id id (fun _ => rfl) B H a k q none))
-  have hrand := bfrom_eq_bind_curry O (saltedCTRRandExp q B) (saltedSymEncRandExp q B') fun H => by
-    simp only [saltedCTRRandExp, saltedSymEncRandExp, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact congrArg (PMF.bind _) (funext fun a =>
-      eval_randLoop_eq_symEnc (blockEquiv L m) B H a q none)
-  rw [bfromGame_eq, bfromGame_eq, hreal, hrand]
+  rw [bfromGame_eq, bfromGame_eq,
+    bfrom_eq_bind_curry O (saltedCTRRealExp q B) (saltedSymEncRealExp q B')
+      (eval_saltedCTRRealExp_eq B),
+    bfrom_eq_bind_curry O (saltedCTRRandExp q B) (saltedSymEncRandExp q B')
+      (eval_saltedCTRRandExp_eq B)]
   exact Game.advantage_bind_le _ _ _ fun v =>
     bfrom_saltedSymEncRealRand_le _ B' (isQueryBounded_liftCTRAdv (blockEquiv L m) hB)
 
@@ -331,19 +411,36 @@ public theorem bfrom_saltedCTRLR_le {P q T : ℕ}
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         2 * (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ) := by
-  let encPair (p : (Fin L → BitString m) × (Fin L → BitString m)) :=
-    (blockEquiv L m p.1, blockEquiv L m p.2)
-  let B' := liftCTRAdv encPair B
-  have heq (side : Bool) := bfrom_eq_bind_curry O (saltedCTRLRExp q side B)
-    (saltedSymEncLRExp q side B') fun H => by
-      simp only [saltedCTRLRExp, saltedSymEncLRExp, ProbOracleComp.run_bind,
-        ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-      exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun k =>
-        eval_realLoop_eq_symEnc encPair (fun p => if side then p.2 else p.1)
-          (fun p => if side then p.2 else p.1) (fun p => by cases side <;> rfl) B H a k q none))
-  rw [bfromGame_eq, bfromGame_eq, heq false, heq true]
+  let B' := liftCTRAdv encLRPair B
+  rw [bfromGame_eq, bfromGame_eq,
+    bfrom_eq_bind_curry O (saltedCTRLRExp q false B) (saltedSymEncLRExp q false B')
+      (eval_saltedCTRLRExp_eq false B),
+    bfrom_eq_bind_curry O (saltedCTRLRExp q true B) (saltedSymEncLRExp q true B')
+      (eval_saltedCTRLRExp_eq true B)]
   exact Game.advantage_bind_le _ _ _ fun v =>
-    bfrom_saltedSymEncLR_le _ B' (isQueryBounded_liftCTRAdv encPair hB)
+    bfrom_saltedSymEncLR_le _ B' (isQueryBounded_liftCTRAdv encLRPair hB)
+
+private theorem saltedCTRRealGame_eq {S q : ℕ}
+    (A : AIROMAdversary (Salt × K × Nonce × Fin L) (BitString m) S
+      (Salt × Option (State × Nonce × (Fin L → BitString m)))
+      (((Fin L → BitString m) × State) ⊕ Bool)) :
+    saltedCTRRealGame q A = saltedSymEncRealGame q (liftCTRAIROM (blockEquiv L m) A) :=
+  airomGame_eq_liftCTRAIROM (blockEquiv L m) _ _ eval_saltedCTRRealExp_eq A
+
+omit [Nonempty K] in
+private theorem saltedCTRRandGame_eq {S q : ℕ}
+    (A : AIROMAdversary (Salt × K × Nonce × Fin L) (BitString m) S
+      (Salt × Option (State × Nonce × (Fin L → BitString m)))
+      (((Fin L → BitString m) × State) ⊕ Bool)) :
+    saltedCTRRandGame q A = saltedSymEncRandGame q (liftCTRAIROM (blockEquiv L m) A) :=
+  airomGame_eq_liftCTRAIROM (blockEquiv L m) _ _ eval_saltedCTRRandExp_eq A
+
+private theorem saltedCTRLRGame_eq {S q : ℕ} (side : Bool)
+    (A : AIROMAdversary (Salt × K × Nonce × Fin L) (BitString m) S
+      (Salt × Option (State × Nonce × (Fin L → BitString m)))
+      ((((Fin L → BitString m) × (Fin L → BitString m)) × State) ⊕ Bool)) :
+    saltedCTRLRGame q side A = saltedSymEncLRGame q side (liftCTRAIROM encLRPair A) :=
+  airomGame_eq_liftCTRAIROM encLRPair _ _ (eval_saltedCTRLRExp_eq side) A
 
 /-- **AI-ROM Salted Multi-Block CTR IND$-CPA Bound.** -/
 public theorem airom_saltedCTRRealRand_le {S q T P : ℕ}
@@ -356,12 +453,10 @@ public theorem airom_saltedCTRRealRand_le {S q T P : ℕ}
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ)) +
       2 * (1 - Real.exp
-        (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q * L : ℕ) : ℝ) / (P : ℝ)))) +
-      (2 : ℝ) ^ (-slack) :=
-  airom_to_bfrom_distinguish_exp_of_le (saltedCTRRealExp q) (saltedCTRRandExp q)
-    (fun _ hB => isQueryBounded_saltedCTRRealExp hB)
-    (fun _ hB => (isQueryBounded_saltedCTRRandExp hB).mono (Nat.le_add_right _ _))
-    A hA hP hslack fun O σ => bfrom_saltedCTRRealRand_le O (A.online σ) (hA.online_bounded σ)
+        (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ) / (P : ℝ)))) +
+      (2 : ℝ) ^ (-slack) := by
+  rw [saltedCTRRealGame_eq, saltedCTRRandGame_eq]
+  exact airom_saltedSymEncRealRand_le _ (isQueryBounded_liftCTRAIROM (blockEquiv L m) hA) hP hslack
 
 /-- **AI-ROM Salted Multi-Block CTR Left-vs-Right IND-CPA Bound.** -/
 public theorem airom_saltedCTRLR_le {S q T P : ℕ}
@@ -374,12 +469,10 @@ public theorem airom_saltedCTRLR_le {S q T P : ℕ}
         2 * (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ)) +
       2 * (1 - Real.exp
-        (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q * L : ℕ) : ℝ) / (P : ℝ)))) +
-      (2 : ℝ) ^ (-slack) :=
-  airom_to_bfrom_distinguish_exp_of_le (saltedCTRLRExp q false) (saltedCTRLRExp q true)
-    (fun _ hB => isQueryBounded_saltedCTRLRExp false hB)
-    (fun _ hB => isQueryBounded_saltedCTRLRExp true hB)
-    A hA hP hslack fun O σ => bfrom_saltedCTRLR_le O (A.online σ) (hA.online_bounded σ)
+        (-(Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ) / (P : ℝ)))) +
+      (2 : ℝ) ^ (-slack) := by
+  rw [saltedCTRLRGame_eq false, saltedCTRLRGame_eq true]
+  exact airom_saltedSymEncLR_le _ (isQueryBounded_liftCTRAIROM encLRPair hA) hP hslack
 
 /-- **Balanced Square-Root `AI-ROM` IND$-CPA Bound** for salted `L`-block CTR mode. -/
 public theorem airom_saltedCTRRealRand_le_sqrt {S q T : ℕ}
@@ -387,16 +480,15 @@ public theorem airom_saltedCTRRealRand_le_sqrt {S q T : ℕ}
       (Salt × Option (State × Nonce × (Fin L → BitString m)))
       (((Fin L → BitString m) × State) ⊕ Bool))
     (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
-    let T_exp : ℝ := (((q + 1) * T + q * L : ℕ) : ℝ)
+    let T_exp : ℝ := (((q + 1) * T + q : ℕ) : ℝ)
     let SK : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
     (Game.advantage (saltedCTRRealGame q A) (saltedCTRRandGame q A) : ℝ) ≤
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
         1 / SK + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ) + (2 : ℝ) ^ (-slack) := by
-  simpa only [one_mul] using
-    airom_sqrt_of_exp_le (c := 1) Fintype.card_pos Fintype.card_pos hslack fun P hP => by
-      simpa only [one_mul] using
-        airom_saltedCTRRealRand_le (q := q) (P := P) A hA hP hslack
+  rw [saltedCTRRealGame_eq, saltedCTRRandGame_eq]
+  exact airom_saltedSymEncRealRand_le_sqrt _
+    (isQueryBounded_liftCTRAIROM (blockEquiv L m) hA) hslack
 
 /-- **Balanced Square-Root `AI-ROM` LR IND-CPA Bound** for salted `L`-block CTR mode. -/
 public theorem airom_saltedCTRLR_le_sqrt {S q T : ℕ}
@@ -404,14 +496,14 @@ public theorem airom_saltedCTRLR_le_sqrt {S q T : ℕ}
       (Salt × Option (State × Nonce × (Fin L → BitString m)))
       ((((Fin L → BitString m) × (Fin L → BitString m)) × State) ⊕ Bool))
     (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
-    let T_exp : ℝ := (((q + 1) * T + q * L : ℕ) : ℝ)
+    let T_exp : ℝ := (((q + 1) * T + q : ℕ) : ℝ)
     let SK : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
     (Game.advantage (saltedCTRLRGame q false A) (saltedCTRLRGame q true A) : ℝ) ≤
       (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * T_exp / SK) +
         1 / SK + 2 * (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ) + (2 : ℝ) ^ (-slack) :=
-  airom_sqrt_of_exp_le (c := 2) Fintype.card_pos Fintype.card_pos hslack fun P hP => by
-    simpa only [mul_div_assoc] using airom_saltedCTRLR_le (q := q) (P := P) A hA hP hslack
+        (q.choose 2 : ℝ) / (Fintype.card Nonce : ℝ) + (2 : ℝ) ^ (-slack) := by
+  rw [saltedCTRLRGame_eq false, saltedCTRLRGame_eq true]
+  exact airom_saltedSymEncLR_le_sqrt _ (isQueryBounded_liftCTRAIROM encLRPair hA) hslack
 
 end MainBounds
 
@@ -426,7 +518,7 @@ variable {Salt K Nonce State : ℕ → Type} {L m S q T : ℕ → ℕ}
 
 /-- **Asymptotic `AI-ROM` IND$-CPA Security** for salted multi-block CTR mode. -/
 public theorem negligible_airom_saltedCTRRealRand
-    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T) (hL : PolynomiallyBounded L)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSK : Negligible (fun n => (S n : ℝ≥0) /
       ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (K n) : ℝ≥0))))
     (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
@@ -437,35 +529,14 @@ public theorem negligible_airom_saltedCTRRealRand
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (saltedCTRRealGame (q n) (A n))
       (saltedCTRRandGame (q n) (A n))) := by
-  let poly1 : ℕ → ℕ := fun n => (q n + 1) * T n + q n * L n
-  let poly2 : ℕ → ℕ := fun n => 1 + (q n + 1) * T n + q n * q n
-  have hpoly1 : PolynomiallyBounded poly1 := ((hq.add (.const 1)).mul hT).add (hq.mul hL)
-  have hpoly2 : PolynomiallyBounded poly2 :=
-    ((PolynomiallyBounded.const 1).add ((hq.add (.const 1)).mul hT)).add (hq.mul hq)
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.advantage (saltedCTRRealGame (q n) (A n))
-        (saltedCTRRandGame (q n) (A n)) : ℝ) ≤
-      3 * Real.sqrt (((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) +
-          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
-        (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_asymp_step (c := 1) zero_le_one Fintype.card_pos hKn hRn
-      fun P hP => by
-        simpa only [Nat.cast_mul, one_mul] using
-          airom_saltedCTRRealRand_le (q := q n) (P := P) (A n) (hA n) hP
-            (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
-      (by
-        simp only [poly1, poly2]
-        push_cast
-        ring)
-  have hSK' : Negligible (fun n => (S n : ℝ≥0) /
-      ((Fintype.card (Salt n) * Fintype.card (K n) : ℕ) : ℝ≥0)) := by
-    simpa only [Nat.cast_mul] using hSK
-  negligible eventually hle
+  simpa only [saltedCTRRealGame_eq, saltedCTRRandGame_eq] using
+    negligible_airom_saltedSymEncRealRand (mLen := fun n => L n * m n) hq hT hSK hK hN
+      (fun n => liftCTRAIROM (blockEquiv (L n) (m n)) (A n))
+      (fun n => isQueryBounded_liftCTRAIROM (blockEquiv (L n) (m n)) (hA n))
 
 /-- **Asymptotic `AI-ROM` Left-vs-Right IND-CPA Security** for salted multi-block CTR mode. -/
 public theorem negligible_airom_saltedCTRLR
-    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T) (hL : PolynomiallyBounded L)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSK : Negligible (fun n => (S n : ℝ≥0) /
       ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (K n) : ℝ≥0))))
     (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
@@ -476,38 +547,16 @@ public theorem negligible_airom_saltedCTRLR
     (hA : ∀ n, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.advantage (saltedCTRLRGame (q n) false (A n))
       (saltedCTRLRGame (q n) true (A n))) := by
-  let poly1 : ℕ → ℕ := fun n => (q n + 1) * T n + q n * L n
-  let poly2 : ℕ → ℕ := fun n => 1 + 2 * ((q n + 1) * T n) + q n * q n
-  have hpoly1 : PolynomiallyBounded poly1 := ((hq.add (.const 1)).mul hT).add (hq.mul hL)
-  have hpoly2 : PolynomiallyBounded poly2 :=
-    ((PolynomiallyBounded.const 1).add
-      ((PolynomiallyBounded.const 2).mul ((hq.add (.const 1)).mul hT))).add (hq.mul hq)
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.advantage (saltedCTRLRGame (q n) false (A n))
-        (saltedCTRLRGame (q n) true (A n)) : ℝ) ≤
-      3 * Real.sqrt (((S n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) +
-          ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) * (poly1 n : ℝ)) +
-        (poly2 n : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hK, hN] with n hKn hRn
-    exact (airom_asymp_step (c := 2) zero_le_two Fintype.card_pos hKn hRn
-      fun P hP => by
-        simpa only [Nat.cast_mul, mul_div_assoc] using
-          airom_saltedCTRLR_le (q := q n) (P := P) (A n) (hA n) hP
-            (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)).trans_eq
-      (by
-        simp only [poly1, poly2]
-        push_cast
-        ring)
-  have hSK' : Negligible (fun n => (S n : ℝ≥0) /
-      ((Fintype.card (Salt n) * Fintype.card (K n) : ℕ) : ℝ≥0)) := by
-    simpa only [Nat.cast_mul] using hSK
-  negligible eventually hle
+  simpa only [saltedCTRLRGame_eq] using
+    negligible_airom_saltedSymEncLR (mLen := fun n => L n * m n) hq hT hSK hK hN
+      (fun n => liftCTRAIROM encLRPair (A n))
+      (fun n => isQueryBounded_liftCTRAIROM encLRPair (hA n))
 
 /-! ### Non-Vacuity Witnesses -/
 
 private example {State : ℕ → Type}
     (S q T L : ℕ → ℕ)
-    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T) (hL : PolynomiallyBounded L)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hS : ∀ n, S n ≤ 2 ^ n)
     (A : ∀ n, AIROMAdversary (BitString n × BitString n × BitString n × Fin (L n)) (BitString n)
       (S n) (BitString n × Option (State n × BitString n × (Fin (L n) → BitString n)))
@@ -526,7 +575,7 @@ private example {State : ℕ → Type}
         ≤ (2 : ℝ≥0) ^ n / ((2 : ℝ≥0) ^ n * (2 : ℝ≥0) ^ n) := by gcongr
       _ = ((2 : ℝ≥0) ^ n)⁻¹ := by
           rw [div_eq_mul_inv, mul_inv, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
-  exact negligible_airom_saltedCTRRealRand hq hT hL hSK
+  exact negligible_airom_saltedCTRRealRand hq hT hSK
     (.of_forall fun n => by simp [BitString]) (.of_forall fun n => by simp [BitString]) A hA
 
 end Asymptotic
