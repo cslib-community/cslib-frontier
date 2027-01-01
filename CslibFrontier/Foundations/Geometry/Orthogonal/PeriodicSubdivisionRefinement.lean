@@ -121,7 +121,7 @@ theorem bendSubdivisionRefinementRoute_simple {D : PeriodicDrawing G} (hD : D.Is
     bendSubdivisionLiftedFan_disjoint hD hG hd hk hm hne
   have hk' : 20 ≤ k := hk.le
   have hFC := isSimple_join hs hca hF hC fun _ hp hq =>
-    bendSubdivisionRasterCore_contactFan hD hG hd hk' hm false (i := ⟨e, false⟩) rfl hq hp
+    bendSubdivisionRasterCore_contactFan hD hG hd hk' false (i := ⟨e, false⟩) rfl hq hp
   refine isSimple_join ((last_join hs hca).trans hcb) ht hFC hT fun p hp hq => ?_
   change p ∈ support (F ++ C.tail) at hp
   change p ∈ support T.reverse at hq
@@ -129,7 +129,7 @@ theorem bendSubdivisionRefinementRoute_simple {D : PeriodicDrawing G} (hD : D.Is
   rw [support_reverse] at hq
   rcases hp with hp | hp
   · exact (Set.disjoint_left.mp hf hp hq).elim
-  · exact bendSubdivisionRasterCore_contactFan hD hG hd hk' hm true (i := ⟨e, true⟩) rfl hp hq
+  · exact bendSubdivisionRasterCore_contactFan hD hG hd hk' true (i := ⟨e, true⟩) rfl hp hq
 
 /-- The periodic drawing obtained by storing the assembled routes in their base cells. -/
 @[expose] def bendSubdivisionRefinement (D : PeriodicDrawing G) (hG : G.IsWellFormed)
