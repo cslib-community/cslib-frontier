@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Models.AIROM.Core
 # Salted Random-Oracle Winternitz Hash-Chain One-Time Signature Definitions
 
 Defines step-indexed domain-separated Winternitz hash chains `wotsChain` using random oracle
-`H : Salt × Fin L × Fin w × X → X` (calling `H (a, i, step, x)` at chain `i` and step `step`),
+`H : Salt x Fin L x Fin w x X -> X` (calling `H (a, i, step, x)` at chain `i` and step `step`),
 key generation (`wotsPk`), signing (`wotsSign`), verification (`wotsVerify`), completeness
 (`wotsVerify_sign`), the concrete base-`w` Winternitz checksum digit encoding (`wotsEnc`,
 `wotsEnc_incomparable`), oracle-program evaluators (`wotsChainM`, `wotsEvalVecM`, `wotsPkM`,
@@ -42,7 +42,8 @@ games (`wots1CmaExp`, `wots1SignCmaExp`, `wots1CmaGame`, `wots1SignCmaGame`).
 * `Cslib.Crypto.AIROM.SaltedWOTS.wotsVerify_sign`: exact signing-verification completeness.
 * `Cslib.Crypto.AIROM.SaltedWOTS.wotsEnc_incomparable`,
   `Cslib.Crypto.AIROM.SaltedWOTS.wotsEnc_injective`,
-  `Cslib.Crypto.AIROM.SaltedWOTS.wotsEnc_nontrivial`: incomparability, injectivity, and
+  `Cslib.Crypto.AIROM.SaltedWOTS.exists_lt_pred_of_incomparable`,
+  `Cslib.Crypto.AIROM.SaltedWOTS.wotsMsg_nontrivial`: incomparability, injectivity, and
   nontriviality of the Winternitz checksum encoding.
 * `Cslib.Crypto.AIROM.SaltedWOTS.isQueryBounded_wots1CmaExpAux`: experiment query bound
   `2 * T + 3 * L * (w - 1)`.
@@ -61,7 +62,7 @@ public abbrev WotsDom (Salt X : Type) (L w : ℕ) : Type :=
   Salt × Fin L × Fin w × X
 
 /-- Evaluate `steps` steps of the domain-separated hash chain `i` starting at step index `start`
-and input digest `x` under salt `a` and oracle `H`. Steps with `start + step ≥ w` do nothing. -/
+and input digest `x` under salt `a` and oracle `H`. Steps with `start + step >= w` do nothing. -/
 @[expose] public def wotsChain {Salt X : Type} {L w : ℕ}
     (H : WotsDom Salt X L w → X) (a : Salt) (i : Fin L) (start : ℕ) : ℕ → X → X
   | 0, x => x
@@ -93,7 +94,7 @@ public theorem wotsChain_add {Salt X : Type} {L w : ℕ}
     · have h' : ¬ (start + s₁ + s₂ < w) := heq ▸ h
       rw [dite_eq_right h', dite_eq_right h]
 
-/-- WOTS chain outputs depend only on oracle values at indices `start ≤ step < start + steps`. -/
+/-- WOTS chain outputs depend only on oracle values at indices `start <= step < start + steps`. -/
 public theorem wotsChain_congr {Salt X : Type} {L w : ℕ}
     {H₁ H₂ : WotsDom Salt X L w → X} {a : Salt} {i : Fin L} {start steps : ℕ} {x : X}
     (h : ∀ r : Fin w, start ≤ r.val → r.val < start + steps → ∀ v : X,
@@ -128,7 +129,7 @@ coordinate `i : Fin L`. -/
     (a : Salt) (pk : Fin L → X) (m : Msg) (sig : Fin L → X) : Bool :=
   decide (∀ i : Fin L, wotsChain H a i (enc m i).val (w - 1 - (enc m i).val) (sig i) = pk i)
 
-/-- Exact completeness of salted WOTS signing and verification for all `L, w : ℕ`. -/
+/-- Exact completeness of salted WOTS signing and verification for all `L, w : Nat`. -/
 @[simp] public theorem wotsVerify_sign {Salt X Msg : Type} {L w : ℕ} [DecidableEq X]
     (enc : Msg → Fin L → Fin w) (H : WotsDom Salt X L w → X)
     (a : Salt) (sk : Fin L → X) (m : Msg) :
@@ -147,7 +148,7 @@ coordinate `i : Fin L`. -/
 @[expose] public def baseDigit (w k v : ℕ) : ℕ :=
   (v / w ^ k) % w
 
-/-- Base-`w` reconstruction for any `v < w ^ l₂`. -/
+/-- Base-`w` reconstruction for any `v < w ^ l2`. -/
 public theorem sum_baseDigit_eq (w : ℕ) (hw : 0 < w) :
     ∀ (l₂ v : ℕ), v < w ^ l₂ → ∑ k : Fin l₂, baseDigit w k.val v * w ^ k.val = v
   | 0, v, hv => by
@@ -169,19 +170,19 @@ public theorem sum_baseDigit_eq (w : ℕ) (hw : 0 < w) :
     simp only [Fin.val_zero, Fin.val_succ, h0, htail, sum_baseDigit_eq w hw l₂ (v / w) hdiv_lt]
     rw [mul_comm, Nat.mod_add_div]
 
-/-- Winternitz checksum of an `l₁`-digit base-`w` message: `∑ j, (w - 1 - m j)`. -/
+/-- Winternitz checksum of an `l1`-digit base-`w` message: `sum j, (w - 1 - m j)`. -/
 @[expose] public def wotsChecksum {l₁ w : ℕ} (m : Fin l₁ → Fin w) : ℕ :=
   ∑ j : Fin l₁, (w - 1 - (m j).val)
 
-/-- The Winternitz checksum is at most `l₁ * (w - 1)`. -/
+/-- The Winternitz checksum is at most `l1 * (w - 1)`. -/
 public theorem wotsChecksum_le {l₁ w : ℕ} (m : Fin l₁ → Fin w) :
     wotsChecksum m ≤ l₁ * (w - 1) := by
   calc wotsChecksum m ≤ ∑ _j : Fin l₁, (w - 1) :=
         Finset.sum_le_sum fun _ _ => Nat.sub_le _ _
     _ = l₁ * (w - 1) := by simp
 
-/-- Concrete Winternitz checksummed digit encoding mapping `Fin l₁ → Fin w` to
-`Fin (l₁ + l₂) → Fin w` whenever `l₁ * (w - 1) < w ^ l₂`. -/
+/-- Concrete Winternitz checksummed digit encoding mapping `Fin l1 -> Fin w` to
+`Fin (l1 + l2) -> Fin w` whenever `l1 * (w - 1) < w ^ l2`. -/
 @[expose] public def wotsEnc {l₁ l₂ w : ℕ} (hl : l₁ * (w - 1) < w ^ l₂)
     (m : Fin l₁ → Fin w) : Fin (l₁ + l₂) → Fin w :=
   fun i =>
@@ -196,8 +197,8 @@ public theorem wotsChecksum_le {l₁ w : ℕ} (m : Fin l₁ → Fin w) :
         exact Nat.not_lt_zero _ hl
       ⟨baseDigit w (i.val - l₁) (wotsChecksum m), Nat.mod_lt _ hw⟩
 
-/-- **Winternitz Incomparability.** For any distinct messages `m₁ ≠ m₂`, there is a coordinate
-`i : Fin (l₁ + l₂)` where `wotsEnc hl m₁ i < wotsEnc hl m₂ i`. -/
+/-- **Winternitz Incomparability.** For any distinct messages `m1 != m2`, there is a coordinate
+`i : Fin (l1 + l2)` where `wotsEnc hl m1 i < wotsEnc hl m2 i`. -/
 public theorem wotsEnc_incomparable {l₁ l₂ w : ℕ} (hl : l₁ * (w - 1) < w ^ l₂)
     {m₁ m₂ : Fin l₁ → Fin w} (hne : m₁ ≠ m₂) :
     ∃ i : Fin (l₁ + l₂), wotsEnc hl m₁ i < wotsEnc hl m₂ i := by
@@ -255,7 +256,7 @@ public theorem exists_lt_pred_of_incomparable {Msg : Type} [Nontrivial Msg] {L w
   have hlt := (enc m' i).isLt
   exact ⟨i, by omega⟩
 
-/-- The message space `Fin l₁ → Fin w` is nontrivial whenever `1 ≤ l₁` and `2 ≤ w`. -/
+/-- The message space `Fin l1 -> Fin w` is nontrivial whenever `1 <= l1` and `2 <= w`. -/
 public theorem wotsMsg_nontrivial {l₁ w : ℕ} (hl₁ : 1 ≤ l₁) (hw : 2 ≤ w) :
     Nontrivial (Fin l₁ → Fin w) :=
   ⟨⟨fun _ => ⟨0, by omega⟩, fun _ => ⟨1, by omega⟩, fun h => by
@@ -285,7 +286,9 @@ public theorem wotsMsg_nontrivial {l₁ w : ℕ} (hl₁ : 1 ≤ l₁) (hw : 2 �
   | zero => rfl
   | succ s ih =>
     simp only [wotsChainM, wotsChain, run_bind, ih, pure_bind]
-    split_ifs <;> simp
+    split_ifs
+    · simp
+    · simp
 
 /-- `wotsChainM` makes at most `steps` oracle queries. -/
 public theorem isQueryBounded_wotsChainM {Salt X : Type} {L : ℕ} (w : ℕ)
@@ -453,7 +456,7 @@ public inductive WotsQuery (Msg X State : Type) (L : ℕ) where
 
 /-- Adaptive 1-signing-query EUF-1-CMA experiment for salted WOTS. When `requireSign = false`,
 the adversary may forge with `0` or `1` signing query; when `requireSign = true`, it must submit
-one signing query `m₀` and forge on a distinct message `m ≠ m₀`. -/
+one signing query `m0` and forge on a distinct message `m != m0`. -/
 @[expose] public noncomputable def wots1CmaExpAux {Salt X Msg State : Type} {L w : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype X] [Nonempty X] [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w)
@@ -484,7 +487,7 @@ one signing query `m₀` and forge on a distinct message `m ≠ m₀`. -/
     ProbOracleComp (fun _ : WotsDom Salt X L w => X) Bool :=
   wots1CmaExpAux false enc B
 
-/-- Adaptive EUF-1-CMA experiment requiring `1` signing query before forging on `m ≠ m₀`. -/
+/-- Adaptive EUF-1-CMA experiment requiring `1` signing query before forging on `m != m0`. -/
 @[expose] public noncomputable def wots1SignCmaExp {Salt X Msg State : Type} {L w : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype X] [Nonempty X] [DecidableEq X] [DecidableEq Msg]
     (enc : Msg → Fin L → Fin w)

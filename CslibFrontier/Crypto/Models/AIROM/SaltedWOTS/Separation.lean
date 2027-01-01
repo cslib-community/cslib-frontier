@@ -17,13 +17,13 @@ import Mathlib.Tactic.NormNum
 # Unsalted Preprocessing Forgery Attack and Salted Separation for WOTS
 
 Without a per-key public salt (`Salt = Unit`), an offline preprocessing adversary knowing the
-random oracle `H` can store a single preimage lookup table `X → X` (via `tableEmb` from
-`SaltedSlice`) inverting `H ((), 1, 0, ·)` for the 1-bit Winternitz checksummed scheme
-(`l₁ = 1, l₂ = 1, w = 2`, so `L = 2`). Online, receiving `pk = (pk 0, pk 1)`, it outputs the
-forgery `(m* = 1, sig* = (pk 0, H((), 1, 0, ·)^{-1}(pk 1)))` with zero random-oracle queries
+random oracle `H` can store a single preimage lookup table `X -> X` (via `tableEmb` from
+`SaltedSlice`) inverting `H ((), 1, 0, .)` for the 1-bit Winternitz checksummed scheme
+(`l1 = 1, l2 = 1, w = 2`, so `L = 2`). Online, receiving `pk = (pk 0, pk 1)`, it outputs the
+forgery `(m* = 1, sig* = (pk 0, H((), 1, 0, .)^{-1}(pk 1)))` with zero random-oracle queries
 (`T = 0`) and zero signing queries, succeeding with exact probability `1`.
 
-In contrast, with a public salt `a ← BitString 12`, every `(384, 0)`-`AI-ROM` adversary against
+In contrast, with a public salt `a <- BitString 12`, every `(384, 0)`-`AI-ROM` adversary against
 salted WOTS on `X = BitString 6` achieves EUF-1-CMA forgery probability strictly below `1 / 4`.
 -/
 
@@ -32,12 +32,12 @@ namespace Cslib.Crypto.AIROM.SaltedWOTS
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
-/-- Parameter witness `l₁ * (w - 1) < w ^ l₂` for 1-bit Winternitz WOTS
-(`l₁ = 1, l₂ = 1, w = 2`). -/
+/-- Parameter witness `l1 * (w - 1) < w ^ l2` for 1-bit Winternitz WOTS
+(`l1 = 1, l2 = 1, w = 2`). -/
 public theorem wots_1_1_2_hl : 1 * (2 - 1) < 2 ^ 1 := by decide
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) 1-bit Winternitz WOTS
-(`l₁ = 1, l₂ = 1, w = 2`, `L = 2`): stores a preimage table `X → X` for `H ((), 1, 0, ·)` using
+(`l1 = 1, l2 = 1, w = 2`, `L = 2`): stores a preimage table `X -> X` for `H ((), 1, 0, .)` using
 `tableEmb`, and forges on message `fun _ => 1` (encoding `(1, 0)`) with `(pk 0, preimg (pk 1))`. -/
 public noncomputable def unsaltedWotsForgeAdversary {X State : Type}
     [Fintype X] [Nonempty X] [DecidableEq X] {S : ℕ}
@@ -60,7 +60,7 @@ public noncomputable def unsaltedWotsForgeAdversary {X State : Type}
     (unsaltedWotsForgeAdversary (State := State) hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-/-- **Unsalted WOTS Forgery Break.** Without salt (`Salt = Unit`), whenever `|X → X| ≤ 2 ^ S`,
+/-- **Unsalted WOTS Forgery Break.** Without salt (`Salt = Unit`), whenever `|X -> X| <= 2 ^ S`,
 `unsaltedWotsForgeAdversary` forges on `wotsEnc wots_1_1_2_hl` with exact probability `1` using
 zero online random-oracle queries. -/
 public theorem succProbability_unsaltedWotsForgeAdversary_eq_one {X State : Type}
@@ -110,9 +110,9 @@ public theorem succProbability_unsaltedWotsForgeAdversary_eq_one {X State : Type
   simp [Game.succProbability]
 
 /-- **Salted vs. Unsalted WOTS Separation Witness.** For 1-bit Winternitz WOTS
-(`l₁ = 1, l₂ = 1, w = 2, L = 2`) over `X = BitString 6` with advice `S = 384` and `T = 0` online
+(`l1 = 1, l2 = 1, w = 2, L = 2`) over `X = BitString 6` with advice `S = 384` and `T = 0` online
 random-oracle queries: unsalted (`Salt = Unit`) WOTS is forged with probability `1` (hence
-`≥ 1 / 2`), whereas every `(384, 0)`-`AI-ROM` adversary against salted WOTS with
+`>= 1 / 2`), whereas every `(384, 0)`-`AI-ROM` adversary against salted WOTS with
 `Salt = BitString 12` achieves forgery probability strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_wots_separation :
     (∃ (hS : Fintype.card (BitString 6 → BitString 6) ≤ 2 ^ 384),

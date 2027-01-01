@@ -22,7 +22,7 @@ import Mathlib.Tactic.Ring
 Combines the chain-planting coupling (`ChainPlant`), round-1/round-2 and below-cut bounds
 (`BelowCut`), target-watcher Event-B bound (`EventB`), and hybrid assembly (`Hybrid`) to prove
 100% unconditional information-theoretic EUF-1-CMA security for salted step-indexed Winternitz
-one-time signatures over any incomparable encoding `enc : Msg → Fin L → Fin w`.
+one-time signatures over any incomparable encoding `enc : Msg -> Fin L -> Fin w`.
 
 ## Main results
 
@@ -31,10 +31,10 @@ one-time signatures over any incomparable encoding `enc : Msg → Fin L → Fin 
   `2 * P / (|Salt| * |X|) + (4 * T + 2 * L * (w - 1)) / |X|`.
 * `Cslib.Crypto.AIROM.SaltedWOTS.airom_saltedWots_le`,
   `Cslib.Crypto.AIROM.SaltedWOTS.airom_saltedWotsSign_le`: general `(S, T)`-`AI-ROM` bounds
-  (`hP : 1 ≤ P`, `hslack : 0 < slack`).
+  (`hP : 1 <= P`, `hslack : 0 < slack`).
 * `Cslib.Crypto.AIROM.SaltedWOTS.airom_saltedWots_le_two`,
   `Cslib.Crypto.AIROM.SaltedWOTS.airom_saltedWotsSign_le_two`: standard-regime bounds when
-  `(S + slack) * (2 * T + 3 * L * (w - 1)) ≤ P`.
+  `(S + slack) * (2 * T + 3 * L * (w - 1)) <= P`.
 * `Cslib.Crypto.AIROM.SaltedWOTS.airom_saltedWots_sqrt_le`,
   `Cslib.Crypto.AIROM.SaltedWOTS.airom_saltedWotsSign_sqrt_le`: balanced square-root bounds via
   `Cslib.Crypto.AIROM.airom_sqrt_of_two_mul_le`.
@@ -43,7 +43,7 @@ one-time signatures over any incomparable encoding `enc : Msg → Fin L → Fin 
   `(4 * T + 2 * L * (w - 1)) / |X|` without `P` or `slack`.
 * `Cslib.Crypto.AIROM.SaltedWOTS.negligible_airom_saltedWots`,
   `Cslib.Crypto.AIROM.SaltedWOTS.negligible_airom_saltedWotsSign`: asymptotic `Negligible`
-  EUF-1-CMA security without a redundant `2 ^ n ≤ |Salt n|` assumption.
+  EUF-1-CMA security without a redundant `2 ^ n <= |Salt n|` assumption.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedWOTS
@@ -99,7 +99,7 @@ variable {Salt X Msg State : Type} {L w S T P : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype X] [Nonempty X] [DecidableEq X] [DecidableEq Msg]
 
-/-- **General `(S, T)`-`AI-ROM` EUF-1-CMA Bound for Salted WOTS** (`hP : 1 ≤ P`, `slack > 0`). -/
+/-- **General `(S, T)`-`AI-ROM` EUF-1-CMA Bound for Salted WOTS** (`hP : 1 <= P`, `slack > 0`). -/
 public theorem airom_saltedWots_le [Nontrivial Msg]
     (enc : Msg → Fin L → Fin w)
     (hinc : ∀ m₁ m₂ : Msg, m₁ ≠ m₂ → ∃ i : Fin L, enc m₁ i < enc m₂ i)
@@ -117,7 +117,7 @@ public theorem airom_saltedWots_le [Nontrivial Msg]
         bfrom_saltedWots_le enc hinc O (A.online σ) (hA.online_bounded σ)
 
 /-- **General `(S, T)`-`AI-ROM` EUF-1-CMA Bound for Salted WOTS** (requiring `1` signing query;
-valid at all `L, w, S, T` and `hP : 1 ≤ P`, `slack > 0`). -/
+valid at all `L, w, S, T` and `hP : 1 <= P`, `slack > 0`). -/
 public theorem airom_saltedWotsSign_le
     (enc : Msg → Fin L → Fin w)
     (hinc : ∀ m₁ m₂ : Msg, m₁ ≠ m₂ → ∃ i : Fin L, enc m₁ i < enc m₂ i)
@@ -249,32 +249,6 @@ public theorem airom_saltedWotsSign_sqrt_le
       show 1 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2) =
         2 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring])
 
-private theorem airom_eq_bfrom_zero {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R 0 γ α) :
-    airomGame exp A =
-      bfromGame ⟨∅, Nat.zero_le 0, fun _ => Classical.arbitrary R⟩ exp (A.online Fin.elim0) := by
-  have hsub : ∀ σ : BitString 0, σ = Fin.elim0 := fun _ => funext fun i => i.elim0
-  let O0 : BitFixingOracle D R 0 := ⟨∅, Nat.zero_le 0, fun _ => Classical.arbitrary R⟩
-  have htoPMF : O0.toPMF = uniformOracle D R := by
-    ext H
-    have h1 := O0.toPMF_cylinder_toReal (J := Finset.univ) (Finset.disjoint_empty_right _) H
-    have h2 : O0.toPMF.toOuterMeasure {G | ∀ x ∈ (Finset.univ : Finset D), G x = H x} =
-        O0.toPMF H := by
-      have heq : {G : D → R | ∀ x ∈ (Finset.univ : Finset D), G x = H x} = {H} :=
-        Set.ext fun G => ⟨fun h => funext fun x => h x (Finset.mem_univ x),
-          fun h => h ▸ fun _ _ => rfl⟩
-      rw [heq, PMF.toOuterMeasure_apply_singleton]
-    rw [h2] at h1
-    have h3 : (uniformOracle D R H).toReal = 1 / (Fintype.card R : ℝ) ^ Fintype.card D := by
-      simp [uniformOracle]
-    exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-      (h1.trans (by simpa [Finset.card_univ] using h3.symm))
-  simp only [airomGame, bfromGame, evalAgainstOracle, hsub (A.preprocess _)]
-  rw [show ({ fixed := ∅, card_le := Nat.zero_le 0, vals := fun _ => Classical.arbitrary R } :
-    BitFixingOracle D R 0) = O0 from rfl, htoPMF]
-
 /-- **Pure-ROM (`S = 0`) EUF-1-CMA Bound for Salted WOTS** (junk-free: no `P` or `slack`). -/
 public theorem pureRom_saltedWots_le [Nontrivial Msg]
     (enc : Msg → Fin L → Fin w)
@@ -284,7 +258,8 @@ public theorem pureRom_saltedWots_le [Nontrivial Msg]
     (hA : A.IsQueryBounded T) :
     (Game.succProbability (wots1CmaGame enc A) : ℝ) ≤
       ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-  rw [wots1CmaGame, airom_eq_bfrom_zero]
+  rw [wots1CmaGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A
+    (fun _ => Classical.arbitrary X) Fin.elim0]
   simpa using bfrom_saltedWots_le enc hinc
     ⟨∅, Nat.zero_le 0, fun _ => Classical.arbitrary X⟩ (A.online Fin.elim0) (hA.online_bounded _)
 
@@ -298,7 +273,8 @@ public theorem pureRom_saltedWotsSign_le
     (hA : A.IsQueryBounded T) :
     (Game.succProbability (wots1SignCmaGame enc A) : ℝ) ≤
       ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-  rw [wots1SignCmaGame, airom_eq_bfrom_zero]
+  rw [wots1SignCmaGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A
+    (fun _ => Classical.arbitrary X) Fin.elim0]
   simpa using bfrom_saltedWotsSign_le enc hinc
     ⟨∅, Nat.zero_le 0, fun _ => Classical.arbitrary X⟩ (A.online Fin.elim0) (hA.online_bounded _)
 
@@ -376,7 +352,7 @@ private theorem negligible_of_airom_wots_bound {Salt X : ℕ → Type}
   linarith
 
 /-- **Asymptotic `AI-ROM` EUF-1-CMA Security for Salted WOTS** (allowing `0` or `1` signing query).
-Requires no redundant `2 ^ n ≤ |Salt n|` assumption. -/
+Requires no redundant `2 ^ n <= |Salt n|` assumption. -/
 public theorem negligible_airom_saltedWots {Salt X Msg State : ℕ → Type} {L w S T : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (X n)] [∀ n, Nonempty (X n)] [∀ n, DecidableEq (X n)]
@@ -401,7 +377,7 @@ public theorem negligible_airom_saltedWots {Salt X Msg State : ℕ → Type} {L 
         rfl)
 
 /-- **Asymptotic `AI-ROM` EUF-1-CMA Security for Salted WOTS** (requiring `1` signing query).
-Valid unconditionally with no `Nontrivial` or `2 ^ n ≤ |Salt n|` assumption. -/
+Valid unconditionally with no `Nontrivial` or `2 ^ n <= |Salt n|` assumption. -/
 public theorem negligible_airom_saltedWotsSign {Salt X Msg State : ℕ → Type} {L w S T : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (X n)] [∀ n, Nonempty (X n)] [∀ n, DecidableEq (X n)]

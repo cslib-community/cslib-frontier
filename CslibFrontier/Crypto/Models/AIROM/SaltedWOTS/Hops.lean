@@ -27,7 +27,7 @@ open scoped NNReal ENNReal Probability
 
 /-! ### `latchHandler` Difference Lemma and Adaptive Query-Hit Bounds -/
 
-/-- Run `p` against deterministic oracle `H₀` while latching `true` on any query satisfying
+/-- Run `p` against deterministic oracle `H0` while latching `true` on any query satisfying
 `bad`, reusing `OracleComp.latchHandler`. -/
 @[expose] public def evalBad {D R α : Type} (H₀ : D → R) (bad : D → Bool)
     (p : ProbOracleComp (fun _ : D => R) α) : ProbComp Bool :=
@@ -110,8 +110,31 @@ private theorem prob_evalBad_query_inr {D R α : Type} (H₀ : D → R) (bad : D
       simp [evalBad, StateT.run, OracleComp.latchHandler_apply, hbf]
     rw [heq, ite_eq_right hbq]
 
+private theorem prob_run_bind_inl {D R α : Type} (H : D → R) (m : ℕ)
+    (cont : Fin (m + 1) → ProbOracleComp (fun _ : D => R) α) (c : α → ProbComp Bool) :
+    Pr[ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)
+        (fun q => pure (H q)) >>= c] =
+      ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1),
+        Pr[ProbOracleComp.run (cont a) (fun q => pure (H q)) >>= c] := by
+  change Pr[ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= cont)
+    (fun q => pure (H q)) >>= c] = _
+  rw [run_bind]
+  change Pr[(ProbComp.unifFin m >>= fun a =>
+    ProbOracleComp.run (cont a) fun q => pure (H q)) >>= c] = _
+  rw [bind_assoc, ProbComp.probability_bind, ProbComp.eval_unifFin,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
+
+private theorem prob_run_bind_inr {D R α : Type} (H : D → R) (x : D)
+    (cont : R → ProbOracleComp (fun _ : D => R) α) (c : α → ProbComp Bool) :
+    Pr[ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inr x)) cont)
+        (fun q => pure (H q)) >>= c] =
+      Pr[ProbOracleComp.run (cont (H x)) (fun q => pure (H q)) >>= c] := by
+  change Pr[ProbOracleComp.run (ProbOracleComp.query (spec := fun _ : D => R) x >>= cont)
+    (fun q => pure (H q)) >>= c] = _
+  simp
+
 /-- Two oracles agreeing wherever `bad = false` induce runs of `p >>= c` differing in acceptance
-probability by at most `Pr[evalBad H₂ bad p]`. -/
+probability by at most `Pr[evalBad H2 bad p]`. -/
 public theorem abs_run_diff_le_evalBad {D R α : Type}
     (H₁ H₂ : D → R) (bad : D → Bool)
     (hagree : ∀ q : D, bad q = false → H₁ q = H₂ q)
@@ -124,33 +147,14 @@ public theorem abs_run_diff_le_evalBad {D R α : Type}
   | query_bind q cont ih =>
     cases q with
     | inl m =>
-      have hstep (H : D → R) :
-          Pr[ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)
-              (fun q => pure (H q)) >>= c] =
-            ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1),
-              Pr[ProbOracleComp.run (cont a) (fun q => pure (H q)) >>= c] := by
-        change Pr[ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= cont)
-          (fun q => pure (H q)) >>= c] = _
-        rw [run_bind]
-        change Pr[(ProbComp.unifFin m >>= fun a =>
-          ProbOracleComp.run (cont a) fun q => pure (H q)) >>= c] = _
-        rw [bind_assoc, ProbComp.probability_bind, ProbComp.eval_unifFin,
-          Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
-      rw [hstep H₁, hstep H₂]
+      rw [prob_run_bind_inl H₁, prob_run_bind_inl H₂]
       change _ ≤ Pr[evalBad H₂ bad (OracleComp.query (Sum.inl m) >>= cont)]
       rw [prob_evalBad_query_inl, ← mul_sub, abs_mul,
         abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
       exact mul_le_mul_of_nonneg_left
         ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => ih a)) (by positivity)
     | inr x =>
-      have hstep (H : D → R) :
-          Pr[ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inr x)) cont)
-              (fun q => pure (H q)) >>= c] =
-            Pr[ProbOracleComp.run (cont (H x)) (fun q => pure (H q)) >>= c] := by
-        change Pr[ProbOracleComp.run (ProbOracleComp.query (spec := fun _ : D => R) x >>= cont)
-          (fun q => pure (H q)) >>= c] = _
-        simp
-      rw [hstep H₁, hstep H₂]
+      rw [prob_run_bind_inr H₁, prob_run_bind_inr H₂]
       change _ ≤ Pr[evalBad H₂ bad (OracleComp.query (Sum.inr x) >>= cont)]
       rw [prob_evalBad_query_inr]
       by_cases hbx : bad x = true
@@ -166,7 +170,7 @@ public theorem abs_run_diff_le_evalBad {D R α : Type}
       · rw [ite_eq_right hbx, hagree x (Bool.eq_false_iff.mpr hbx)]
         exact ih (H₂ x)
 
-/-- Hit predicate detecting queries `(a, i, r, k (i, r))` with `(i, r) ∈ S`. -/
+/-- Hit predicate detecting queries `(a, i, r, k (i, r))` with `(i, r) in S`. -/
 @[expose] public def hitOn {Salt X : Type} {L w : ℕ} [DecidableEq Salt] [DecidableEq X]
     (a : Salt) (S : Finset (Fin L × Fin w)) (k : Fin L × Fin w → X) :
     WotsDom Salt X L w → Bool
@@ -180,23 +184,23 @@ private theorem avg_hitOn_query_le {Salt X : Type} {L w : ℕ}
       (uniformOracle {u : Fin L × Fin w // u ∈ S} X k_lo).toReal *
         (if hitOn a S (patchTable S k_hi k_lo) q then (1 : ℝ) else 0) ≤
       1 / (Fintype.card X : ℝ) := by
-  by_cases hq : q.1 = a ∧ (q.2.1, q.2.2.1) ∈ S
+  rcases q with ⟨a', i', r', x'⟩
+  by_cases hq : a' = a ∧ (i', r') ∈ S
   · have heq (k_lo : {u : Fin L × Fin w // u ∈ S} → X) :
-        (if hitOn a S (patchTable S k_hi k_lo) q then (1 : ℝ) else 0) =
-          if k_lo ⟨(q.2.1, q.2.2.1), hq.2⟩ = q.2.2.2 then 1 else 0 := by
+        (if hitOn a S (patchTable S k_hi k_lo) (a', i', r', x') then (1 : ℝ) else 0) =
+          if k_lo ⟨(i', r'), hq.2⟩ = x' then 1 else 0 := by
       simp [hitOn, hq.1, hq.2, patchTable, eq_comm]
     simp_rw [heq]
-    exact (avg_uniform_coord_eq
-      (⟨(q.2.1, q.2.2.1), hq.2⟩ : {u : Fin L × Fin w // u ∈ S}) q.2.2.2).le
+    exact (avg_uniform_coord_eq (⟨(i', r'), hq.2⟩ : {u : Fin L × Fin w // u ∈ S}) x').le
   · have hz (k_lo : {u : Fin L × Fin w // u ∈ S} → X) :
-        hitOn a S (patchTable S k_hi k_lo) q = false := by
+        hitOn a S (patchTable S k_hi k_lo) (a', i', r', x') = false := by
       simp only [hitOn, decide_eq_false_iff_not]
       exact fun ⟨h1, h2, _⟩ => hq ⟨h1, h2⟩
     simp only [hz, Bool.false_eq_true, ↓reduceIte, mul_zero, Finset.sum_const_zero]
     positivity
 
-/-- For any `T`-query program running against a fixed oracle `H₀` independent of `k_lo`, the
-probability of querying any `(a, i, r, k_lo (i, r))` with `(i, r) ∈ S` is at most `T / |X|`. -/
+/-- For any `T`-query program running against a fixed oracle `H0` independent of `k_lo`, the
+probability of querying any `(a, i, r, k_lo (i, r))` with `(i, r) in S` is at most `T / |X|`. -/
 public theorem avg_patch_evalBad_le {Salt X α : Type} {L w T : ℕ}
     [Fintype X] [Nonempty X] [DecidableEq Salt] [DecidableEq X]
     (H₀ : WotsDom Salt X L w → X) (a : Salt) (S : Finset (Fin L × Fin w))
@@ -241,8 +245,11 @@ public theorem avg_patch_evalBad_le {Salt X α : Type} {L w T : ℕ}
                 ((if hitOn a S (patchTable S k_hi k_lo) q then (1 : ℝ) else 0) +
                   Pr[evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) (cont (H₀ q))]) :=
               Finset.sum_le_sum fun k_lo _ => mul_le_mul_of_nonneg_left
-                (by split_ifs <;> linarith [ENNReal.toReal_nonneg (a := ProbComp.eval
-                  (evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) (cont (H₀ q))) true)])
+                (by
+                  split_ifs
+                  · linarith [ENNReal.toReal_nonneg (a := ProbComp.eval
+                      (evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) (cont (H₀ q))) true)]
+                  · linarith)
                 ENNReal.toReal_nonneg
         _ = (∑ k_lo, (uniformOracle _ X k_lo).toReal *
                 (if hitOn a S (patchTable S k_hi k_lo) q then 1 else 0)) +
@@ -256,7 +263,7 @@ public theorem avg_patch_evalBad_le {Salt X α : Type} {L w T : ℕ}
 
 /-! ### Subset-Splitting and Bind Averaging Helpers -/
 
-/-- Condition a uniform expectation over `S0` on the coordinates in `S0 \ S` when `S ⊆ S0`. -/
+/-- Condition a uniform expectation over `S0` on the coordinates in `S0 \ S` when `S <= S0`. -/
 public theorem avg_split_subset {α R : Type} [Finite α] [DecidableEq α]
     [Fintype R] [Nonempty R] {S S0 : Finset α} (hsub : S ⊆ S0)
     (k_hi0 : {u : α // u ∉ S0} → R)
@@ -323,18 +330,6 @@ public theorem avg_prob_bind_le {D R α β : Type} [Fintype β] [DecidableEq β]
   | query_bind q cont ih =>
     cases q with
     | inl m =>
-      have hrew (k : β → R) (f : α → ProbComp Bool) :
-          Pr[ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)
-              (fun q => pure (H q)) >>= f] =
-          ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1),
-            Pr[ProbOracleComp.run (cont c) (fun q => pure (H q)) >>= f] := by
-        change Pr[ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= cont)
-          (fun q => pure (H q)) >>= f] = _
-        rw [run_bind]
-        change Pr[(ProbComp.unifFin m >>= fun c =>
-          ProbOracleComp.run (cont c) fun q => pure (H q)) >>= f] = _
-        rw [bind_assoc, ProbComp.probability_bind, ProbComp.eval_unifFin,
-          Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
       have hrew' (k : β → R) :
           Pr[ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont)
               (fun q => pure (H q)) >>= f₁ k] -
@@ -343,7 +338,8 @@ public theorem avg_prob_bind_le {D R α β : Type} [Fintype β] [DecidableEq β]
           ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1),
             (Pr[ProbOracleComp.run (cont c) (fun q => pure (H q)) >>= f₁ k] -
               Pr[ProbOracleComp.run (cont c) (fun q => pure (H q)) >>= f₂ k]) := by
-        rw [hrew k (f₁ k), hrew k (f₂ k), ← mul_sub, ← Finset.sum_sub_distrib]
+        rw [prob_run_bind_inl H m cont (f₁ k), prob_run_bind_inl H m cont (f₂ k),
+          ← mul_sub, ← Finset.sum_sub_distrib]
       simp_rw [hrew', mul_left_comm _ (((m + 1 : ℕ) : ℝ)⁻¹), Finset.mul_sum]
       simp_rw [← Finset.mul_sum]
       rw [show (∑ i : β → R, (uniformOracle β R i).toReal *
@@ -360,14 +356,7 @@ public theorem avg_prob_bind_le {D R α β : Type} [Fintype β] [DecidableEq β]
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
         inv_mul_cancel_left₀ (by positivity)]
     | inr x =>
-      have hrew (f : α → ProbComp Bool) :
-          Pr[ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inr x)) cont)
-              (fun q => pure (H q)) >>= f] =
-          Pr[ProbOracleComp.run (cont (H x)) (fun q => pure (H q)) >>= f] := by
-        change Pr[ProbOracleComp.run (ProbOracleComp.query (spec := fun _ : D => R) x >>= cont)
-          (fun q => pure (H q)) >>= f] = _
-        simp
-      simp_rw [hrew]
+      simp_rw [prob_run_bind_inr H x cont]
       exact ih (H x)
 
 end Cslib.Crypto.AIROM.SaltedWOTS

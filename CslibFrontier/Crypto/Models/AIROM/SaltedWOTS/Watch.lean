@@ -38,7 +38,8 @@ open scoped NNReal ENNReal Probability
     | Sum.inl m => OracleComp.query (Sum.inl m)
     | Sum.inr (a', i', r', x') =>
       if h : a' = a ∧ cut i' ≤ r'.val ∧ r'.val + 1 < w ∧ x' = k (i', r') then
-        pure (k (i', ⟨r'.val + 1, h.2.2.1⟩))
+        let ⟨_, _, hr, _⟩ := h
+        pure (k (i', ⟨r'.val + 1, hr⟩))
       else ProbOracleComp.query (a', i', r', x')) p
 
 /-- Intercepting planted queries via `viaPlantCut` preserves query bounds. -/
@@ -63,14 +64,15 @@ public theorem isQueryBounded_viaPlantCut {Salt X α : Type} {L w T : ℕ}
       rcases x with ⟨a', i', r', x'⟩
       simp only [Sum.elim_inr]
       split_ifs with h
-      · simpa [add_comm] using (OracleComp.IsCostBounded.pure
+      · rcases h with ⟨_, _, hr, _⟩
+        simpa [add_comm] using (OracleComp.IsCostBounded.pure
           (cost := Sum.elim (fun _ => 0) (fun _ => 1))
-          (k (i', ⟨r'.val + 1, h.2.2.1⟩)) 1).bind ih
+          (k (i', ⟨r'.val + 1, hr⟩)) 1).bind ih
       · simpa [add_comm] using (IsQueryBounded.query (spec := fun _ : WotsDom Salt X L w => X)
           (a', i', r', x')).bind ih
 
-/-- Running `viaPlantCut a k cut p` against `H₀` equals running `p` against
-`plantCut H₀ a k cut`. -/
+/-- Running `viaPlantCut a k cut p` against `H0` equals running `p` against
+`plantCut H0 a k cut`. -/
 public theorem run_viaPlantCut {Salt X α : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (H₀ : WotsDom Salt X L w → X) (a : Salt) (k : Fin L × Fin w → X) (cut : Fin L → ℕ)
@@ -98,7 +100,9 @@ public theorem run_viaPlantCut {Salt X α : Type} {L w : ℕ}
       rw [show ProbOracleComp.run (OracleComp.query (Sum.inr (a', i', r', x')))
             (fun q => pure (plantCut H₀ a k cut q)) =
           pure (plantCut H₀ a k cut (a', i', r', x')) from rfl]
-      split_ifs with h <;> simp [plantCut, h, ih]
+      split_ifs with h
+      · simp [plantCut, h, ih]
+      · simp [plantCut, h, ih]
 
 /-- Target predicate mapping each salted step-indexed query `(a, i, r, _)` with `r + 1 < w` to
 the next planted chain value `k (i, r + 1)`. -/
@@ -118,8 +122,8 @@ the next planted chain value `k (i, r + 1)`. -/
     ProbOracleComp.query x >>= fun r =>
       pure (r, s || match target x with | some y => decide (r = y) | none => false)
 
-/-- Run `p` under `watchHandler target`, returning `true` immediately if any target reply is
-observed and otherwise continuing with `next`. -/
+/-- Run `p` under `watchHandler target`, latching `true` if any target reply is observed and
+skipping `next` upon completion. -/
 @[expose] public noncomputable def watchTarget {D R α : Type} [DecidableEq R]
     (target : D → Option R) (p : ProbOracleComp (fun _ : D => R) α)
     (next : α → ProbOracleComp (fun _ : D => R) Bool) :
@@ -373,9 +377,9 @@ public theorem cylinderAcc_query_target_le {D R : Type}
   have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
   have hR_ne : (Fintype.card R : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   change cylinderAcc _ _ _ (OracleComp.query (Sum.inr q) >>= _) ≤ _
-  rw [cylinderAcc_split_coord O.toPMF z hqJ]
   cases ht : target q with
   | none =>
+    rw [cylinderAcc_split_coord O.toPMF z hqJ]
     calc ∑ r : R, cylinderAcc O.toPMF (insert q J) (Function.update z q r) (f r)
         ≤ ∑ _r : R, (m : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 2) :=
           Finset.sum_le_sum fun r _ => (hstep _ _ r hJI' fun u hu y hy =>
@@ -387,28 +391,26 @@ public theorem cylinderAcc_query_target_le {D R : Type}
             ← mul_div_assoc, mul_comm (Fintype.card R : ℝ), mul_div_mul_right _ _ hR_ne]
       _ ≤ _ := hm
   | some y =>
-    calc ∑ r : R, cylinderAcc O.toPMF (insert q J) (Function.update z q r)
-            (if r = y then pure true else f r)
-        ≤ ∑ r : R, ((if r = y then 1 / (Fintype.card R : ℝ) ^ (J.card + 1) else 0) +
-            (m : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 2)) :=
-          Finset.sum_le_sum fun r _ => by
-            by_cases hry : r = y
-            · rw [ite_eq_left hry, ite_eq_left hry, cylinderAcc_pure_true,
-                O.toPMF_cylinder_toReal hJI', Finset.card_insert_of_notMem hqJ]
-              exact le_add_of_nonneg_right (by positivity)
-            · rw [ite_eq_right hry, ite_eq_right hry, zero_add]
-              exact (hstep _ _ r hJI' fun u hu y' hy' =>
-                (Finset.mem_insert.mp hu).elim
-                  (fun h => by
-                    subst h
-                    simp [Option.some.inj (hy'.symm.trans ht), hry])
-                  (fun h => by simp [show u ≠ q from fun e => hqJ (e ▸ h), hJ u h y' hy'])).trans_eq
-                (by rw [Finset.card_insert_of_notMem hqJ])
-      _ = ((m + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) ^ (J.card + 1) := by
-          rw [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.sum_const, Finset.card_univ,
-            nsmul_eq_mul, ite_eq_left (Finset.mem_univ y), pow_succ _ (J.card + 1),
-            ← mul_div_assoc, mul_comm (Fintype.card R : ℝ), mul_div_mul_right _ _ hR_ne,
-            ← add_div, Nat.cast_add, Nat.cast_one, add_comm]
+    have hhit := cylinderAcc_query_inr_hit_le O (z := z) hJI hqI hqJ (fun r => r = y)
+      (fun _ _ h1 h2 => h1.trans h2.symm) f fun r hr =>
+        (hstep _ _ r hJI' fun u hu y' hy' =>
+          (Finset.mem_insert.mp hu).elim
+            (fun h => by
+              subst h
+              simp [Option.some.inj (hy'.symm.trans ht), hr])
+            (fun h => by simp [show u ≠ q from fun e => hqJ (e ▸ h), hJ u h y' hy'])).trans_eq
+          (by
+            rw [Finset.card_insert_of_notMem hqJ, pow_succ _ (J.card + 1)]
+            field_simp [hR_ne])
+    refine (le_of_eq ?_).trans (hhit.trans_eq ?_)
+    · congr 2
+      ext r
+      dsimp only
+      split_ifs
+      · rfl
+      · rfl
+    · rw [pow_succ _ J.card]
+      field_simp [hR_ne]
 
 /-- `cylinderAcc` upper bound for a `k`-query program run under `watchTarget`. -/
 public theorem cylinderAcc_watchTarget_le {D R α : Type}

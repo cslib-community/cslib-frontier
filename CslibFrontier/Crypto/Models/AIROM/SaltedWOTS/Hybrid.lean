@@ -27,7 +27,7 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
 /-- Winning predicate for the EUF-1-CMA experiment given oracle `H`, salt `a`, public key `pk`,
-optional signed message `om₀`, and adversary response `resp`. -/
+optional signed message `om0`, and adversary response `resp`. -/
 @[expose] public def wotsWin {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (H : WotsDom Salt X L w → X)
@@ -68,13 +68,26 @@ private theorem prob_and_sub_le {α : Type} (p : ProbComp α) (f g : α → Bool
       Summable fun v => (ProbComp.eval p v).toReal * if h v = true then (1 : ℝ) else 0 :=
     Summable.of_norm_bounded (Probability.PMF.summable_toReal (ProbComp.eval p)) fun v => by
       rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-      cases h v <;> simp
+      cases h v with
+      | false => simp
+      | true => simp
   rw [prob_bind_eq_tsum, prob_bind_eq_tsum, prob_bind_eq_tsum]
   have hpure (b : Bool) : Pr[(pure b : ProbComp Bool)] = if b = true then (1 : ℝ) else 0 := by
-    cases b <;> simp [ProbComp.eval_pure]
+    cases b with
+    | false => simp [ProbComp.eval_pure]
+    | true => simp [ProbComp.eval_pure]
   simp_rw [hpure]
   have hsub (v : α) : (if f v = true then (1 : ℝ) else 0) - (if g v = true then 1 else 0) ≤
-      if (f v && !g v) = true then 1 else 0 := by cases f v <;> cases g v <;> norm_num
+      if (f v && !g v) = true then 1 else 0 := by
+    cases f v with
+    | false =>
+      cases g v with
+      | false => norm_num
+      | true => norm_num
+    | true =>
+      cases g v with
+      | false => norm_num
+      | true => norm_num
   refine (Summable.tsum_sub (hsum_bd f) (hsum_bd g)).symm.trans_le ?_
   rw [show (∑' v, ((ProbComp.eval p v).toReal * (if f v = true then 1 else 0) -
         (ProbComp.eval p v).toReal * (if g v = true then 1 else 0))) =
@@ -144,10 +157,13 @@ private theorem bfrom_saltedWots_win_sub_hitA_le {Salt X Msg State : Type} {L w 
         | .sign _ _ => false
         | .forge m sig => hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig)).trans_eq ?_
     dsimp only
-    exact congrArg (fun g => Pr[_ >>= g]) (funext fun resp₂ => by cases resp₂ <;> simp [wotsWin])
+    exact congrArg (fun g => Pr[_ >>= g]) (funext fun resp₂ => by
+      cases resp₂ with
+      | sign _ _ => simp [wotsWin]
+      | forge _ _ => simp [wotsWin])
 
 /-- Exact expansion of the `BF-ROM` EUF-1-CMA experiment into an expectation over salt `a`,
-oracle `H`, and secret key `sk` (whenever `¬ (w = 0 ∧ 0 < L)`). -/
+oracle `H`, and secret key `sk` (whenever `not (w = 0 and 0 < L)`). -/
 public theorem bfrom_wots1CmaExpAux_eq_avg {Salt X Msg State : Type} {L w P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype X] [Nonempty X] [DecidableEq X] [DecidableEq Msg]
@@ -191,19 +207,24 @@ public theorem bfrom_wots1CmaExpAux_eq_avg {Salt X Msg State : Type} {L w P : �
       Pr[ProbOracleComp.run (B ⟨a, tablePk y, none⟩) (fun q => pure (H q)) >>= g])
       (funext fun resp => ?_)
     cases resp with
-    | forge _ _ => cases requireSign <;> simp [wotsWin]
+    | forge _ _ =>
+      cases requireSign with
+      | false => simp [wotsWin]
+      | true => simp [wotsWin]
     | sign _ _ =>
       simp only [run_wotsSignM, pure_bind, run_bind]
       congr 1
       funext resp₂
-      cases resp₂ <;> simp [wotsWin]
+      cases resp₂ with
+      | sign _ _ => simp [wotsWin]
+      | forge _ _ => simp [wotsWin]
   simp_rw [hswap, mul_left_comm _ ((Fintype.card Salt : ℝ)⁻¹)]
   rw [← Finset.mul_sum]
   congr 1
   simp_rw [Finset.mul_sum]
   exact Finset.sum_comm
 
-/-- For fixed base oracle `H₀` and salt `a`, combines round-1/round-2 hops, Event A, and Event B
+/-- For fixed base oracle `H0` and salt `a`, combines round-1/round-2 hops, Event A, and Event B
 dominance over a uniform chain table `k`. -/
 public theorem hybrid_planted_win_le {Salt X Msg State : Type} {L w T : ℕ}
     [Fintype X] [Nonempty X] [DecidableEq Salt] [DecidableEq X] [DecidableEq Msg]
@@ -270,7 +291,7 @@ public theorem hybrid_planted_win_le {Salt X Msg State : Type} {L w T : ℕ}
         Pr[pAll k >>= runR2 true k (tablePk k)] := by
       dsimp only [wotsRunReal, pAll, runR2]
       exact congrArg (fun g => Pr[ProbOracleComp.run _ _ >>= g])
-        (funext fun r => by cases r <;> rfl)
+        (funext fun r => match r with | .sign _ _ => rfl | .forge _ _ => rfl)
     linarith
   exact htele.trans_le ((add_le_add (add_le_add (add_le_add hh1 hh2) hBpt) hA).trans_eq (by ring))
 

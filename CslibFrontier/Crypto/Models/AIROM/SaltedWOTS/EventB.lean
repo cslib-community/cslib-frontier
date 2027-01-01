@@ -15,8 +15,8 @@ import Mathlib.Tactic.Positivity
 
 Proves that winning the hybrid salted WOTS game without triggering `hitBelowCut` forces the
 target-watching program `hybridWatchProg` to observe a query hitting `k (i, r + 1)`, and bounds
-`Pr[evalAgainstOracle O.toPMF (hybridWatchProg ...)] ≤ (2 * T + L * (w - 1)) / |X|` whenever
-`¬ badVal O a k`.
+`Pr[evalAgainstOracle O.toPMF (hybridWatchProg ...)] <= (2 * T + L * (w - 1)) / |X|` whenever
+`not badVal O a k`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedWOTS
@@ -25,7 +25,7 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
 /-- Any valid forgery on a coordinate below `cut` that avoids `hitBelowCut` yields a step `r`
-where the `plantCut` chain misses `k (i, r)` while `H₀` maps into `k (i, r + 1)`. -/
+where the `plantCut` chain misses `k (i, r)` while `H0` maps into `k (i, r + 1)`. -/
 public theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (H₀ : WotsDom Salt X L w → X) (a : Salt) (k : Fin L × Fin w → X) (cut : Fin L → ℕ)
@@ -98,24 +98,6 @@ public theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
     omega
   exact congrArg (fun idx => k (i, idx)) (Fin.ext hr_succ.symm)
 
-private theorem pmf_bind_const_true_of_toReal_eq_one {α : Type}
-    (p : ProbComp α) (q : ProbComp Bool) (hq : Pr[q] = 1) :
-    Pr[p >>= fun _ => q] = 1 := by
-  have hpt : ProbComp.eval q = PMF.pure true := by
-    have ht : ProbComp.eval q true = 1 :=
-      (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) ENNReal.one_ne_top).mp hq
-    ext b
-    cases b
-    · have hsum := PMF.tsum_coe (ProbComp.eval q)
-      rw [tsum_bool, ht] at hsum
-      have h0 : ProbComp.eval q false = 0 :=
-        (ENNReal.add_right_inj ENNReal.one_ne_top).mp (by simpa [zero_add] using hsum)
-      simp [h0]
-    · simp [ht]
-  have heval : ProbComp.eval (p >>= fun _ => q) = PMF.pure true := by
-    rw [ProbComp.eval_bind, hpt, PMF.bind_const]
-  exact (congrArg ENNReal.toReal (congrFun (congrArg DFunLike.coe heval) true)).trans (by simp)
-
 private theorem prob_watchTarget_wotsChainM_eq_one {Salt X : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (H₀ : WotsDom Salt X L w → X) (a : Salt) (k : Fin L × Fin w → X) (cut : Fin L → ℕ)
@@ -135,43 +117,31 @@ private theorem prob_watchTarget_wotsChainM_eq_one {Salt X : Type} {L w : ℕ}
           OracleComp.substitute_bind _ _ _, prob_watchTarget_bind_eq]
     by_cases hlast : r.val = start + s
     · have hlt : start + s < w := hlast ▸ r.isLt
-      have hge := prob_watchTarget_ge H₀ (wotsTarget a k)
-        (viaPlantCut a k cut (wotsChainM (w := w) a i start s x))
-        (fun y => ProbOracleComp.run (watchTarget (wotsTarget a k)
-          (viaPlantCut a k cut (if h : start + s < w then
-            ProbOracleComp.query (a, i, ⟨start + s, h⟩, y) else pure y))
-          (fun _ => pure false)) fun q => pure (H₀ q))
-        _ fun _ => le_rfl
-      refine le_antisymm (Probability.PMF.toReal_apply_le_one _ _) (le_trans ?_ hge)
-      rw [run_viaPlantCut, run_wotsChainM, pure_bind, dite_eq_left hlt]
-      have hr_eq : (⟨start + s, hlt⟩ : Fin w) = r := Fin.ext hlast.symm
-      have hs_eq : s = r.val - start := by omega
-      rw [hr_eq, hs_eq]
+      refine le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
+        (le_trans ?_ (prob_watchTarget_ge H₀ (wotsTarget a k)
+          (viaPlantCut a k cut (wotsChainM (w := w) a i start s x)) _ _ fun _ => le_rfl))
+      rw [run_viaPlantCut, run_wotsChainM, pure_bind, dite_eq_left hlt,
+        show (⟨start + s, hlt⟩ : Fin w) = r from Fin.ext hlast.symm,
+        show s = r.val - start by omega]
       let xval := wotsChain (plantCut H₀ a k cut) a i start (r.val - start) x
-      have hnot : ¬ (a = a ∧ cut i ≤ r.val ∧ r.val + 1 < w ∧ xval = k (i, r)) :=
-        fun ⟨_, _, _, he⟩ => hne he
       have hsub : viaPlantCut a k cut (ProbOracleComp.query (a, i, r, xval)) =
           ProbOracleComp.query (a, i, r, xval) := by
         unfold viaPlantCut
         change OracleComp.substitute _ (OracleComp.query (Sum.inr _)) = _
         rw [OracleComp.substitute_query]
-        dsimp only
-        rw [dite_eq_right hnot]
+        exact dite_eq_right fun ⟨_, _, _, he⟩ => hne he
       rw [hsub]
       change 1 ≤ Pr[ProbOracleComp.run (watchTarget (wotsTarget a k)
         (OracleComp.query (Sum.inr _) >>= pure) (fun _ => pure false)) _]
-      rw [prob_run_watchTarget_inr]
-      have ht : wotsTarget a k (a, i, r, xval) = some (k (i, ⟨r.val + 1, hr3⟩)) := by
-        unfold wotsTarget
-        exact dite_eq_left ⟨rfl, hr3⟩
-      rw [ht]
+      rw [prob_run_watchTarget_inr, show wotsTarget a k (a, i, r, xval) =
+        some (k (i, ⟨r.val + 1, hr3⟩)) from dite_eq_left ⟨rfl, hr3⟩]
       dsimp only
       rw [ite_eq_left hhit]
-    · refine le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
-        ((ih (by omega)).symm.trans_le ?_)
-      exact prob_watchTarget_mono_next H₀ (wotsTarget a k) _ _ _ fun _ => by simp
+    · exact le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
+        ((ih (by omega)).symm.trans_le
+          (prob_watchTarget_mono_next H₀ (wotsTarget a k) _ _ _ fun _ => by simp))
 
-/-- If coordinate `i` hits target `k (i, r + 1)` along the `plantCut` chain under `H₀`, then
+/-- If coordinate `i` hits target `k (i, r + 1)` along the `plantCut` chain under `H0`, then
 `watchTarget` over `wotsEvalVecM` accepts with probability `1`. -/
 public theorem prob_watchTarget_wotsEvalVecM_eq_one {Salt X Msg : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
@@ -231,14 +201,16 @@ public theorem prob_watchTarget_wotsEvalVecM_eq_one {Salt X Msg : Type} {L w : �
             simp_rw [hpure]
             exact le_rfl
         exact le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
-          ((pmf_bind_const_true_of_toReal_eq_one _ _ hval).symm.trans_le hge)
+          ((show Pr[_ >>= fun _ => _] = 1 by
+            rw [ProbComp.eval_bind, PMF.bind_const]
+            exact hval).symm.trans_le hge)
       · exact le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
           ((ih (by omega)).symm.trans_le
             (prob_watchTarget_mono_next H₀ (wotsTarget a k) _ _ _ fun _ => by simp))
   exact haux L i.isLt
 
-/-- Combined target-watching hybrid program running round 1 against `H₀`, round 2 against
-`viaPlantCut`, and verification against `viaPlantCut` (total `≤ 2 * T + L * (w - 1)` queries). -/
+/-- Combined target-watching hybrid program running round 1 against `H0`, round 2 against
+`viaPlantCut`, and verification against `viaPlantCut` (total `<= 2 * T + L * (w - 1)` queries). -/
 @[expose] public noncomputable def hybridWatchProg {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (a : Salt) (k : Fin L × Fin w → X)
@@ -288,7 +260,7 @@ private theorem cylinderAcc_watchVerify_le {Salt X Msg : Type} {L w P : ℕ}
   simpa using cylinderAcc_watchTarget_le (m := 0) O (wotsTarget a k) hI hq (fun _ => pure false)
     (fun _ _ _ _ _ => by simp [cylinderAcc_pure_false]) J z hJI hJ
 
-/-- **Event B Bound.** Whenever `¬ badVal O a k`, `hybridWatchProg` accepts against `O.toPMF`
+/-- **Event B Bound.** Whenever `not badVal O a k`, `hybridWatchProg` accepts against `O.toPMF`
 with probability at most `(2 * T + L * (w - 1)) / |X|`. -/
 public theorem evalAgainstOracle_hybridWatchProg_le {Salt X Msg State : Type} {L w P T : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype X] [Nonempty X] [DecidableEq X]
@@ -415,8 +387,12 @@ public theorem hybrid_win_sub_hitA_le_watch {Salt X Msg State : Type} {L w : ℕ
           (fun _ => le_rfl) m sig ⟨i, by omega⟩ hboth.1 hboth.2).ge
       · have hf : (wotsVerify enc (plantAll H₀ a k) a pk m sig &&
             !hitBelowCut enc H₀ a k (fun _ => w - 1) m sig) = false := by
-          cases h1 : wotsVerify enc (plantAll H₀ a k) a pk m sig <;>
-            cases h2 : hitBelowCut enc H₀ a k (fun _ => w - 1) m sig <;> simp_all
+          cases h1 : wotsVerify enc (plantAll H₀ a k) a pk m sig with
+          | false => rfl
+          | true =>
+            cases h2 : hitBelowCut enc H₀ a k (fun _ => w - 1) m sig with
+            | true => rfl
+            | false => exact absurd ⟨h1, h2⟩ hboth
         simp [hf]
     · simp [win, hreq]
   | sign m₀ st' =>
@@ -446,7 +422,8 @@ public theorem hybrid_win_sub_hitA_le_watch {Salt X Msg State : Type} {L w : ℕ
           intro heq
           have h := heq.symm
           simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
-          exact hall ⟨h.1.1, h.1.2, h.2⟩
+          obtain ⟨⟨hne, hwv⟩, hnoA⟩ := h
+          exact hall ⟨hne, hwv, hnoA⟩
         rw [ite_eq_right hfalse, ENNReal.toReal_zero]
         exact ENNReal.toReal_nonneg
 

@@ -15,10 +15,10 @@ import Mathlib.Tactic.Positivity
 
 Applies `evalBad`, `abs_run_diff_le_evalBad`, and `avg_patch_evalBad_le` from `Hops` to prove:
 
-* `Cslib.Crypto.AIROM.SaltedWOTS.hop1_round1_le`: replacing `plantAll H₀ a k` with blind `H₀` in
+* `Cslib.Crypto.AIROM.SaltedWOTS.hop1_round1_le`: replacing `plantAll H0 a k` with blind `H0` in
   round 1 shifts any continuation probability by at most `T / |X|`.
-* `Cslib.Crypto.AIROM.SaltedWOTS.hop2_round2_le`: replacing `plantAll H₀ a k` with
-  `plantCut H₀ a k cut` in round 2 shifts acceptance probability by at most `T / |X|`.
+* `Cslib.Crypto.AIROM.SaltedWOTS.hop2_round2_le`: replacing `plantAll H0 a k` with
+  `plantCut H0 a k cut` in round 2 shifts acceptance probability by at most `T / |X|`.
 * `Cslib.Crypto.AIROM.SaltedWOTS.eventA_hitBelowCut_le`: the below-cut forgery-hit event
   `hitBelowCut` occurs with probability at most `L * (w - 1) / |X|`.
 -/
@@ -28,7 +28,20 @@ namespace Cslib.Crypto.AIROM.SaltedWOTS
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-/-- Round-1 hop: replacing `plantAll H₀ a k` with blind `H₀` during round 1 shifts any
+private theorem tablePk_patchTable_top {X : Type} {L w : ℕ} [Nonempty X]
+    (k_hi : {u : Fin L × Fin w // u ∉ belowSet (L := L) (w := w) fun _ => w - 1} → X)
+    (k_lo : {u : Fin L × Fin w // u ∈ belowSet (L := L) (w := w) fun _ => w - 1} → X) :
+    tablePk (patchTable (belowSet fun _ => w - 1) k_hi k_lo) =
+      fun i => if h0 : 0 < w then
+        k_hi ⟨(i, ⟨w - 1, by omega⟩), by simp [belowSet]⟩
+      else Classical.arbitrary X := funext fun i => by
+  by_cases h0 : 0 < w
+  · simp only [tablePk, dite_eq_left h0, patchTable,
+      dite_eq_right (show (i, ⟨w - 1, by omega⟩) ∉ belowSet (L := L) (w := w)
+        (fun _ => w - 1) by simp [belowSet])]
+  · simp [tablePk, h0]
+
+/-- Round-1 hop: replacing `plantAll H0 a k` with blind `H0` during round 1 shifts any
 continuation probability by at most `T / |X|`. -/
 public theorem hop1_round1_le {Salt X Msg State : Type} {L w T : ℕ}
     [Fintype X] [Nonempty X] [DecidableEq Salt] [DecidableEq X]
@@ -48,15 +61,12 @@ public theorem hop1_round1_le {Salt X Msg State : Type} {L w T : ℕ}
   refine (Finset.sum_le_sum fun k_hi _ => mul_le_mul_of_nonneg_left ?_
     ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle _ X), one_mul])
-  let pk : Fin L → X := fun i =>
+  simp_rw [show ∀ k_lo, tablePk (patchTable S k_hi k_lo) =
+    fun i => if h0 : 0 < w then k_hi ⟨(i, ⟨w - 1, by omega⟩), by simp [S, belowSet]⟩
+      else Classical.arbitrary X from tablePk_patchTable_top k_hi]
+  set pk : Fin L → X := fun i =>
     if h0 : 0 < w then k_hi ⟨(i, ⟨w - 1, by omega⟩), by simp [S, belowSet]⟩
     else Classical.arbitrary X
-  have hpk (k_lo : {u : Fin L × Fin w // u ∈ S} → X) :
-      tablePk (patchTable S k_hi k_lo) = pk := funext fun i => by
-    by_cases h0 : 0 < w
-    · simp [tablePk, pk, h0, patchTable, show (i, ⟨w - 1, by omega⟩) ∉ S by simp [S, belowSet]]
-    · simp [tablePk, pk, h0]
-  simp_rw [hpk]
   refine (Finset.sum_le_sum fun k_lo _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans
     (avg_patch_evalBad_le H₀ a S k_hi (hB ⟨a, pk, none⟩))
   exact (le_abs_self _).trans <| abs_run_diff_le_evalBad
@@ -70,7 +80,7 @@ public theorem hop1_round1_le {Salt X Msg State : Type} {L w T : ℕ}
     (B ⟨a, pk, none⟩) (cont (patchTable S k_hi k_lo) pk)
 
 /-- Below-cut forgery hit event: on forgery `(m, sig)`, some coordinate `i` with
-`d* = enc m i < cut i` hits `k (i, s)` along the `H₀` chain at some step `d* ≤ s < cut i`. -/
+`d* = enc m i < cut i` hits `k (i, s)` along the `H0` chain at some step `d* <= s < cut i`. -/
 @[expose] public def hitBelowCut {Salt X Msg : Type} {L w : ℕ} [DecidableEq X]
     (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
     (k : Fin L × Fin w → X) (cut : Fin L → ℕ) (m : Msg) (sig : Fin L → X) : Bool :=
@@ -99,8 +109,8 @@ private theorem plantCut_eq_of_agree_above {Salt X : Type} {L w : ℕ}
     · simp [hr]
   · simp [hge]
 
-/-- Round-2 hop: after round 1 runs against blind `H₀`, replacing `plantAll H₀ a k` with
-`plantCut H₀ a k cut` during round 2 shifts acceptance probability by at most `T / |X|`. -/
+/-- Round-2 hop: after round 1 runs against blind `H0`, replacing `plantAll H0 a k` with
+`plantCut H0 a k cut` during round 2 shifts acceptance probability by at most `T / |X|`. -/
 public theorem hop2_round2_le {Salt X Msg State : Type} {L w T : ℕ}
     [Fintype X] [Nonempty X] [DecidableEq Salt] [DecidableEq X]
     (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
@@ -129,15 +139,12 @@ public theorem hop2_round2_le {Salt X Msg State : Type} {L w T : ℕ}
   refine (Finset.sum_le_sum fun k_hi0 _ => mul_le_mul_of_nonneg_left ?_
     ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle _ X), one_mul])
-  let pk : Fin L → X := fun i =>
+  simp_rw [show ∀ kl, tablePk (patchTable S0 k_hi0 kl) =
+    fun i => if h0 : 0 < w then k_hi0 ⟨(i, ⟨w - 1, by omega⟩), by simp [S0, belowSet]⟩
+      else Classical.arbitrary X from tablePk_patchTable_top k_hi0]
+  set pk : Fin L → X := fun i =>
     if h0 : 0 < w then k_hi0 ⟨(i, ⟨w - 1, by omega⟩), by simp [S0, belowSet]⟩
     else Classical.arbitrary X
-  have hpk (kl : {u : Fin L × Fin w // u ∈ S0} → X) :
-      tablePk (patchTable S0 k_hi0 kl) = pk := funext fun i => by
-    by_cases h0 : 0 < w
-    · simp [tablePk, pk, h0, patchTable, show (i, ⟨w - 1, by omega⟩) ∉ S0 by simp [S0, belowSet]]
-    · simp [tablePk, pk, h0]
-  simp_rw [hpk]
   refine avg_prob_bind_le H₀ (B ⟨a, pk, none⟩)
     (fun kl => runR2 true (patchTable S0 k_hi0 kl) pk)
     (fun kl => runR2 false (patchTable S0 k_hi0 kl) pk) fun resp => ?_
@@ -191,11 +198,11 @@ private theorem avg_hitBelowCut_le {Salt X Msg : Type} {L w : ℕ}
           then (1 : ℝ) else 0) ≤
       ((L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
   let S := belowSet (w := w) cut
+  let target : {u : Fin L × Fin w // u ∈ S} → X := fun ⟨(i, s), _⟩ =>
+    wotsChain H₀ a i (enc m i).val (s.val - (enc m i).val) (sig i)
   have hle_sum (k_lo : {u : Fin L × Fin w // u ∈ S} → X) :
       (if hitBelowCut enc H₀ a (patchTable S k_hi k_lo) cut m sig then (1 : ℝ) else 0) ≤
-        ∑ u : {u : Fin L × Fin w // u ∈ S},
-          if k_lo u = wotsChain H₀ a u.val.1 (enc m u.val.1).val
-            (u.val.2.val - (enc m u.val.1).val) (sig u.val.1) then (1 : ℝ) else 0 := by
+        ∑ u : {u : Fin L × Fin w // u ∈ S}, if k_lo u = target u then (1 : ℝ) else 0 := by
     by_cases h : hitBelowCut enc H₀ a (patchTable S k_hi k_lo) cut m sig = true
     · rw [ite_eq_left h]
       obtain ⟨i, s, _, hs, heq⟩ := of_decide_eq_true h
@@ -203,22 +210,19 @@ private theorem avg_hitBelowCut_le {Salt X Msg : Type} {L w : ℕ}
       have hval : patchTable S k_hi k_lo (i, s) = k_lo ⟨(i, s), hmem⟩ := by simp [patchTable, hmem]
       rw [hval] at heq
       exact (ite_eq_left heq.symm).symm.trans_le
-        (Finset.single_le_sum (f := fun u : {u : Fin L × Fin w // u ∈ S} =>
-          if k_lo u = wotsChain H₀ a u.val.1 (enc m u.val.1).val
-            (u.val.2.val - (enc m u.val.1).val) (sig u.val.1) then (1 : ℝ) else 0)
+        (Finset.single_le_sum (f := fun u => if k_lo u = target u then (1 : ℝ) else 0)
           (fun _ _ => by positivity) (Finset.mem_univ (⟨(i, s), hmem⟩ :
             {u : Fin L × Fin w // u ∈ S})))
     · rw [ite_eq_right h]
       exact Finset.sum_nonneg fun _ _ => by positivity
   have hcard : S.card ≤ L * (w - 1) := by
-    have hsub : S ⊆ Finset.univ.filter fun p : Fin L × Fin w => p.2.val < w - 1 :=
-      fun ⟨i, _⟩ hr => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        lt_of_lt_of_le (Finset.mem_filter.mp hr).2 (hcut i)⟩
+    let top : Finset (Fin L × Fin w) := Finset.univ.filter fun (_, r) => r.val < w - 1
+    have hsub : S ⊆ top := fun ⟨i, _⟩ hr => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      lt_of_lt_of_le (Finset.mem_filter.mp hr).2 (hcut i)⟩
     have hfin : Fintype.card {r : Fin w // r.val < w - 1} ≤ Fintype.card (Fin (w - 1)) :=
-      Fintype.card_le_of_injective (fun x => (⟨x.val.val, x.property⟩ : Fin (w - 1)))
+      Fintype.card_le_of_injective (fun ⟨⟨r, _⟩, h⟩ => (⟨r, h⟩ : Fin (w - 1)))
         (fun _ _ h => Subtype.ext (Fin.ext (Fin.mk.inj h)))
-    calc S.card ≤ (Finset.univ.filter fun p : Fin L × Fin w => p.2.val < w - 1).card :=
-          Finset.card_le_card hsub
+    calc S.card ≤ top.card := Finset.card_le_card hsub
       _ = Fintype.card (Fin L × {r : Fin w // r.val < w - 1}) := by
           rw [← Fintype.card_subtype]
           exact Fintype.card_congr
@@ -229,15 +233,11 @@ private theorem avg_hitBelowCut_le {Salt X Msg : Type} {L w : ℕ}
           rw [Fintype.card_prod, Fintype.card_fin]
           exact Nat.mul_le_mul_left L (hfin.trans_eq (Fintype.card_fin _))
   calc _ ≤ ∑ k_lo, (uniformOracle _ X k_lo).toReal *
-            ∑ u : {u : Fin L × Fin w // u ∈ S},
-              if k_lo u = wotsChain H₀ a u.val.1 (enc m u.val.1).val
-                (u.val.2.val - (enc m u.val.1).val) (sig u.val.1) then (1 : ℝ) else 0 :=
+            ∑ u : {u : Fin L × Fin w // u ∈ S}, if k_lo u = target u then (1 : ℝ) else 0 :=
           Finset.sum_le_sum fun k_lo _ =>
             mul_le_mul_of_nonneg_left (hle_sum k_lo) ENNReal.toReal_nonneg
     _ = ∑ u : {u : Fin L × Fin w // u ∈ S},
-          ∑ k_lo, (uniformOracle _ X k_lo).toReal *
-            (if k_lo u = wotsChain H₀ a u.val.1 (enc m u.val.1).val
-              (u.val.2.val - (enc m u.val.1).val) (sig u.val.1) then 1 else 0) := by
+          ∑ k_lo, (uniformOracle _ X k_lo).toReal * (if k_lo u = target u then 1 else 0) := by
           simp_rw [Finset.mul_sum]
           exact Finset.sum_comm
     _ = (S.card : ℝ) / (Fintype.card X : ℝ) := by
@@ -310,10 +310,11 @@ private theorem avg_hitBelowCut_sign_le {Salt X Msg State : Type} {L w : ℕ}
     refine (Finset.sum_congr rfl fun k_lo _ => ?_).trans_le
       (avg_hitBelowCut_le enc H₀ a cut hcut k_hi m sig)
     dsimp only [S]
-    by_cases h : hitBelowCut enc H₀ a (patchTable (belowSet cut) k_hi k_lo) cut m sig =
-        true <;> simp [h, ProbComp.eval_pure, PMF.pure_apply]
+    by_cases h : hitBelowCut enc H₀ a (patchTable (belowSet cut) k_hi k_lo) cut m sig = true
+    · simp [h, ProbComp.eval_pure, PMF.pure_apply]
+    · simp [h, ProbComp.eval_pure, PMF.pure_apply]
 
-/-- **Event A Bound.** In the hybrid execution (round 1 against blind `H₀`, round 2 against
+/-- **Event A Bound.** In the hybrid execution (round 1 against blind `H0`, round 2 against
 `plantCut`), `hitBelowCut` occurs with probability at most `L * (w - 1) / |X|`. -/
 public theorem eventA_hitBelowCut_le {Salt X Msg State : Type} {L w : ℕ}
     [Fintype X] [Nonempty X] [DecidableEq Salt] [DecidableEq X]
@@ -343,15 +344,12 @@ public theorem eventA_hitBelowCut_le {Salt X Msg State : Type} {L w : ℕ}
   refine (Finset.sum_le_sum fun k_hi0 _ => mul_le_mul_of_nonneg_left ?_
     ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle _ X), one_mul])
-  let pk : Fin L → X := fun i =>
+  simp_rw [show ∀ kl, tablePk (patchTable S0 k_hi0 kl) =
+    fun i => if h0 : 0 < w then k_hi0 ⟨(i, ⟨w - 1, by omega⟩), by simp [S0, belowSet]⟩
+      else Classical.arbitrary X from tablePk_patchTable_top k_hi0]
+  set pk : Fin L → X := fun i =>
     if h0 : 0 < w then k_hi0 ⟨(i, ⟨w - 1, by omega⟩), by simp [S0, belowSet]⟩
     else Classical.arbitrary X
-  have hpk (kl : {u : Fin L × Fin w // u ∈ S0} → X) :
-      tablePk (patchTable S0 k_hi0 kl) = pk := funext fun i => by
-    by_cases h0 : 0 < w
-    · simp [tablePk, pk, h0, patchTable, show (i, ⟨w - 1, by omega⟩) ∉ S0 by simp [S0, belowSet]]
-    · simp [tablePk, pk, h0]
-  simp_rw [hpk]
   have h1 := avg_prob_bind_le H₀ (B ⟨a, pk, none⟩)
     (fun kl => hitR2 (patchTable S0 k_hi0 kl) pk) (fun _ _ => pure false)
     (B := ((L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) fun resp => ?_
@@ -364,7 +362,9 @@ public theorem eventA_hitBelowCut_le {Salt X Msg State : Type} {L w : ℕ}
           (avg_hitBelowCut_le enc H₀ a (fun _ => w - 1) (fun _ => le_rfl) k_hi0 m sig)
         dsimp only [S0]
         by_cases h : hitBelowCut enc H₀ a (patchTable (belowSet fun _ => w - 1) k_hi0 k_lo0)
-            (fun _ => w - 1) m sig = true <;> simp [h]
+            (fun _ => w - 1) m sig = true
+        · simp [h]
+        · simp [h]
       · simp only [hitR2, ↓reduceIte, sub_self, mul_zero, Finset.sum_const_zero]
         exact div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     | sign m₀ st' => exact avg_hitBelowCut_sign_le enc H₀ a B k_hi0 pk m₀ st'
