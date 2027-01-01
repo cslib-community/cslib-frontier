@@ -32,8 +32,7 @@ over `(Salt x K x X -> R)` random oracles:
   `abs_cylinderAcc_sample_sub_le`, `abs_cylinderAcc_sample_sub_tsum_le`, `cylinderAcc_or_le`,
   `cylinderAcc_sample_unif_eq`, `uniformOracle_cylinder_toReal`, `sum_uniformOracle_sumElim`,
   `blindMacLoop`, `cylinderAcc_verify_le`, `cylinderAcc_blindMacLoop_le`).
-* Presampling and square-root parameter balancing helpers (`airom_sqrt_of_exp_le`,
-  `airom_sqrt_of_two_mul_le`, `sqrt_balance_le`).
+* Presampling balance helpers (`airom_sqrt_of_exp_le`, `airom_sqrt_of_two_mul_le`).
 * `(a, k)`-slice planting and key-hit flagging (`plantOracle`, `toPMF_bind_plantOracle`,
   `flagKeyOracle`, `evalFlag`, `prob_evalFlag_inl`, `evalFlag_true`, `prob_evalFlag_inr`,
   `abs_plant_step_le`, `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`, `bfrom_slice_avg_diff_le`,
@@ -914,28 +913,6 @@ public theorem image_card_le_sum_extend {K α β : Type} [Fintype K] [DecidableE
     then (1 : ℝ) else 0) (fun _ _ => by positivity) hmem
 
 end UnsaltedTable
-
-/-- Balance `ceil (sqrt (a * SK)) / SK + a / ceil (sqrt (a * SK))` against
-`2 * sqrt (a / SK) + 1 / SK` for positive `a` and `SK`. -/
-public theorem sqrt_balance_le {a SK : ℝ} (ha : 0 < a) (hSK : 0 < SK) :
-    ((Nat.ceil (Real.sqrt (a * SK)) : ℕ) : ℝ) / SK +
-      a / ((Nat.ceil (Real.sqrt (a * SK)) : ℕ) : ℝ) ≤ 2 * Real.sqrt (a / SK) + 1 / SK := by
-  set r : ℝ := Real.sqrt (a * SK)
-  have hr_pos : 0 < r := Real.sqrt_pos.mpr (mul_pos ha hSK)
-  have h1 : ((Nat.ceil r : ℕ) : ℝ) / SK ≤ r / SK + 1 / SK := by
-    rw [← add_div]
-    exact div_le_div_of_nonneg_right (Nat.ceil_lt_add_one hr_pos.le).le hSK.le
-  have h2 : a / ((Nat.ceil r : ℕ) : ℝ) ≤ a / r :=
-    div_le_div_of_nonneg_left ha.le hr_pos (Nat.le_ceil r)
-  have hr1 : r / SK = Real.sqrt (a / SK) := by
-    rw [show r = Real.sqrt (a * SK) from rfl, Real.sqrt_mul ha.le, Real.sqrt_div ha.le]
-    field_simp [(Real.sqrt_pos.mpr hSK).ne']
-    linarith [Real.mul_self_sqrt hSK.le]
-  have hr2 : a / r = Real.sqrt (a / SK) := by
-    rw [show r = Real.sqrt (a * SK) from rfl, Real.sqrt_mul ha.le, Real.sqrt_div ha.le]
-    field_simp [(Real.sqrt_pos.mpr ha).ne', (Real.sqrt_pos.mpr hSK).ne']
-    linarith [Real.mul_self_sqrt ha.le]
-  linarith
 
 /-! ### Majority-Bit Helper -/
 

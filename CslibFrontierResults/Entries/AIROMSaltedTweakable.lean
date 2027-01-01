@@ -63,9 +63,10 @@ register_result "airom-salted-tweakable-security" where
     exact zero advantage at q = 0 evaluation queries (saltedXexAdvantage_zero_queries), the \
     (P, T)-BF-ROM bound P / (|Salt| * |K|) + (q + 1) * T / |K| + q.choose 2 / 2 ^ m for all \
     P, q, T : Nat (bfrom_saltedTweakable_le), the linear (S, T)-AI-ROM bound for 1 <= P and \
-    0 < slack (airom_saltedTweakable_le), the balanced square-root (S, T)-AI-ROM bound valid \
-    for all S, q, T : Nat and arbitrary slack : Real via Real.log_two_lt_one and \
-    Game.advantage_le_one (airom_saltedTweakable_sqrt_le), and the asymptotic Negligible \
+    0 < slack (airom_saltedTweakable_le), the balanced square-root (S, T)-AI-ROM bound with \
+    factor 1 + 2 * log 2 valid for all S, q, T : Nat and arbitrary slack : Real via \
+    airom_sqrt_of_exp_le and Game.advantage_le_one (airom_saltedTweakable_sqrt_le), and the \
+    asymptotic Negligible \
     corollary under Filter.Eventually hypotheses S n * 2 ^ n <= |Salt n| * |K n|, \
     2 ^ n <= |K n|, and n <= m n covering canonical n-bit parameters Salt n = K n = BitString n, \
     m n = n as well as S n = 0, Salt n = Unit (negligible_airom_saltedTweakable)."

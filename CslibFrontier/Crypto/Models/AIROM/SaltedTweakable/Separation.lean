@@ -50,12 +50,6 @@ open scoped NNReal ENNReal Probability
 
 /-! ### Unsalted Zero-RO-Query Lookup-Table Distinguisher -/
 
-private noncomputable def unsaltedEmb {m S : ℕ}
-    (hS : Fintype.card (BitString m → BitString m) ≤ 2 ^ S) :
-    (BitString m → BitString m) ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
-
 private noncomputable def unsaltedTable {K Tweak : Type} {m : ℕ}
     (t0 t1 : Tweak) (x0 : BitString m)
     (H : TweakableDomain Unit K Tweak m → BitString m) : BitString m → BitString m :=
@@ -70,12 +64,12 @@ outputs `decide (y1 = table y0)` with zero random-oracle queries. -/
 public noncomputable def unsaltedTweakableTableAdversary {K Tweak : Type} {m S : ℕ}
     (t0 t1 : Tweak) (x0 : BitString m) (hS : Fintype.card (BitString m → BitString m) ≤ 2 ^ S) :
     TweakableAdv Unit K Tweak (Option (BitString m)) S m where
-  preprocess H := unsaltedEmb hS (unsaltedTable t0 t1 x0 H)
+  preprocess H := tableEmb hS (unsaltedTable t0 t1 x0 H)
   online σ c :=
     match c.2 with
     | none => pure (Sum.inl ((t0, x0), none))
     | some (none, y0) => pure (Sum.inl ((t1, x0), some y0))
-    | some (some y0, y1) => pure (Sum.inr (decide (y1 = Function.invFun (unsaltedEmb hS) σ y0)))
+    | some (some y0, y1) => pure (Sum.inr (decide (y1 = Function.invFun (tableEmb hS) σ y0)))
 
 /-- `unsaltedTweakableTableAdversary` makes zero online random-oracle queries. -/
 @[simp]
@@ -199,7 +193,7 @@ private theorem real_unsaltedTable_ge {K Tweak : Type}
     simp only [run_bind, pure_bind, run_tweakableEvalM]
     unfold saltedXexRealLoop
     simp only [run_pure, pure_bind]
-    rw [Function.leftInverse_invFun (unsaltedEmb hS).injective (unsaltedTable t0 t1 x0 H)]
+    rw [Function.leftInverse_invFun (tableEmb hS).injective (unsaltedTable t0 t1 x0 H)]
     by_cases h : tweakableEval H () k t1 x0 =
         unsaltedTable t0 t1 x0 H (tweakableEval H () k t0 x0) <;> simp [h]
   have hexp_img :
@@ -260,7 +254,7 @@ private theorem ideal_unsaltedTable_eq {K Tweak : Type}
         simp only [pure_bind]
         unfold saltedXexIdealLoop
         simp only [run_pure, pure_bind]
-        rw [Function.leftInverse_invFun (unsaltedEmb hS).injective tbl]
+        rw [Function.leftInverse_invFun (tableEmb hS).injective tbl]
         by_cases h : g (t1, x0) = tbl (g (t0, x0)) <;> simp [uniformOracle, h]
     exact (hrew.trans
       (prob_uniformOracle_apply_eq (fun h => hne (congrArg Prod.fst h).symm) tbl)).trans

@@ -303,55 +303,51 @@ public theorem airom_saltedTweakable_sqrt_le {Salt K Tweak State : Type} {m S q 
     [Fintype Tweak] [DecidableEq Tweak]
     (A : TweakableAdv Salt K Tweak State S m) (hA : A.IsQueryBounded T) (slack : ℝ) :
     (Game.advantage (saltedXexRealGame q A) (saltedXexIdealGame q A) : ℝ) ≤
-      2 * Real.sqrt (2 * ((S : ℝ) + slack) * (((q + 1) * T + 2 * q : ℕ) : ℝ) /
+      (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + slack) * (((q + 1) * T + 2 * q : ℕ) : ℝ) /
           ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))) +
         1 / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m +
         (2 : ℝ) ^ (-slack) := by
-  by_cases hq : q = 0
-  · subst hq
-    rw [saltedXexAdvantage_zero_queries, NNReal.coe_zero]
-    positivity
-  · by_cases hslack : slack ≤ 0
-    · have h1 := NNReal.coe_le_one.mpr (Game.advantage_le_one (saltedXexRealGame q A)
-        (saltedXexIdealGame q A))
-      have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
-        Real.one_le_rpow one_le_two (neg_nonneg.mpr hslack)
-      linarith [show 0 ≤ 2 * Real.sqrt (2 * ((S : ℝ) + slack) * (((q + 1) * T + 2 * q : ℕ) : ℝ) /
+  by_cases hslack : slack ≤ 0
+  · have h1 := NNReal.coe_le_one.mpr (Game.advantage_le_one (saltedXexRealGame q A)
+      (saltedXexIdealGame q A))
+    have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
+      Real.one_le_rpow one_le_two (neg_nonneg.mpr hslack)
+    have hlog_nn : 0 ≤ 1 + 2 * Real.log 2 := by linarith [Real.log_nonneg one_le_two]
+    linarith [show 0 ≤ (1 + 2 * Real.log 2) *
+        Real.sqrt (((S : ℝ) + slack) * (((q + 1) * T + 2 * q : ℕ) : ℝ) /
           ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))) +
-        1 / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m by positivity]
-    · push Not at hslack
-      set SK : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
-      set a : ℝ := 2 * ((S : ℝ) + slack) * (((q + 1) * T + 2 * q : ℕ) : ℝ)
-      have hSK_pos : 0 < SK := by positivity
-      have ha_pos : 0 < a := by
-        have hTexp : 0 < ((q + 1) * T + 2 * q : ℕ) := by omega
-        positivity
-      set P : ℕ := Nat.ceil (Real.sqrt (a * SK))
-      have hP_pos : 1 ≤ P := Nat.ceil_pos.mpr (Real.sqrt_pos.mpr (mul_pos ha_pos hSK_pos))
-      have hlin := airom_saltedTweakable_le (q := q) (P := P) A hA hP_pos hslack
-      have hlog : 2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + 2 * q : ℕ) : ℝ) /
-          (P : ℝ) ≤ a / (P : ℝ) := div_le_div_of_nonneg_right
-        (by
-          dsimp only [a]
-          nlinarith [Real.log_two_lt_one,
-            Nat.cast_nonneg (α := ℝ) ((q + 1) * T + 2 * q)]) (by positivity)
-      linarith [sqrt_balance_le ha_pos hSK_pos]
+      1 / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
+      (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+      ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m by positivity]
+  · push Not at hslack
+    have h := airom_sqrt_of_exp_le
+      (adv := (Game.advantage (saltedXexRealGame q A) (saltedXexIdealGame q A) : ℝ))
+      (SK := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))
+      (num := ((S : ℝ) + slack) * (((q + 1) * T + 2 * q : ℕ) : ℝ))
+      (rest := (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
+        ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m)
+      (slack := slack) (by positivity) (by positivity) fun P hP => by
+        have hp := airom_to_bfrom_distinguish_exp_of_le
+          (saltedXexRealExp q) (saltedXexIdealExp q)
+          (fun _ hB => isQueryBounded_saltedXexRealExp hB)
+          (fun _ hB => isQueryBounded_saltedXexIdealExp hB)
+          A hA hP hslack (fun O σ => bfrom_saltedTweakable_le O (A.online σ) (hA.online_bounded σ))
+        simpa only [saltedXexRealGame, saltedXexIdealGame, mul_assoc, add_assoc] using hp
+    linarith
 
 private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
     (hSalt : 1 ≤ cardSalt) (hSK : S * 2 ^ n ≤ cardSalt * cardK)
     (hK : 2 ^ n ≤ cardK) (hm : n ≤ m) :
     let Texp := (q + 1) * T + 2 * q
-    2 * Real.sqrt (2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
+    (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
         ((cardSalt : ℝ) * (cardK : ℝ))) +
       1 / ((cardSalt : ℝ) * (cardK : ℝ)) +
       (((q + 1) * T : ℕ) : ℝ) / (cardK : ℝ) +
       ((q.choose 2 : ℕ) : ℝ) / (2 : ℝ) ^ m +
       (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤
-      ((2 * ((n + 2) * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
+      ((3 * ((n + 2) * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
   intro Texp
   have hhalf : (2 : ℝ) ^ (n / 2) ≤ (2 : ℝ) ^ n :=
     pow_le_pow_right₀ one_le_two (Nat.div_le_self n 2)
@@ -364,21 +360,25 @@ private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
       ((n + 2 : ℕ) : ℝ) * ((cardSalt : ℝ) * (cardK : ℝ)) := by
     exact_mod_cast show (S + (n + 1)) * 2 ^ n ≤ (n + 2) * (cardSalt * cardK) by nlinarith
   have hSK1_pos : (0 : ℝ) < (cardSalt : ℝ) * (cardK : ℝ) := lt_of_lt_of_le (by positivity) hSK1
-  have ht1 : Real.sqrt (2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
+  have ht1 : Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
       ((cardSalt : ℝ) * (cardK : ℝ))) ≤ (((n + 2) * Texp + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) := by
     refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
     rw [div_pow, div_le_div_iff₀ hSK1_pos (by positivity)]
-    have hnum : 2 * (((n + 2 : ℕ) : ℝ) * (Texp : ℝ)) ≤
-        (((n + 2) * Texp + 1 : ℕ) : ℝ) ^ 2 := by
+    have hnum : ((n + 2 : ℕ) : ℝ) * (Texp : ℝ) ≤ (((n + 2) * Texp + 1 : ℕ) : ℝ) ^ 2 := by
       push_cast
       nlinarith
-    calc 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) * ((2 : ℝ) ^ (n / 2)) ^ 2
-        = 2 * (Texp : ℝ) * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
+    calc ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) * ((2 : ℝ) ^ (n / 2)) ^ 2
+        = (Texp : ℝ) * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
             ((2 : ℝ) ^ (n / 2) * (2 : ℝ) ^ (n / 2))) := by ring
-      _ ≤ 2 * (Texp : ℝ) * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ n) := by gcongr
-      _ ≤ 2 * (Texp : ℝ) * (((n + 2 : ℕ) : ℝ) * ((cardSalt : ℝ) * (cardK : ℝ))) := by gcongr
-      _ = 2 * (((n + 2 : ℕ) : ℝ) * (Texp : ℝ)) * ((cardSalt : ℝ) * (cardK : ℝ)) := by ring
+      _ ≤ (Texp : ℝ) * (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (2 : ℝ) ^ n) := by gcongr
+      _ ≤ (Texp : ℝ) * (((n + 2 : ℕ) : ℝ) * ((cardSalt : ℝ) * (cardK : ℝ))) := by gcongr
+      _ = ((n + 2 : ℕ) : ℝ) * (Texp : ℝ) * ((cardSalt : ℝ) * (cardK : ℝ)) := by ring
       _ ≤ (((n + 2) * Texp + 1 : ℕ) : ℝ) ^ 2 * ((cardSalt : ℝ) * (cardK : ℝ)) := by gcongr
+  have ht1' : (1 + 2 * Real.log 2) * Real.sqrt (((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (Texp : ℝ) /
+      ((cardSalt : ℝ) * (cardK : ℝ))) ≤
+      3 * ((((n + 2) * Texp + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2)) :=
+    (mul_le_mul_of_nonneg_right (by linarith [Real.log_two_lt_one]) (Real.sqrt_nonneg _)).trans
+      (mul_le_mul_of_nonneg_left ht1 (by linarith))
   have ht2 : 1 / ((cardSalt : ℝ) * (cardK : ℝ)) ≤ 1 / (2 : ℝ) ^ (n / 2) :=
     div_le_div_of_nonneg_left zero_le_one (by positivity) (hhalf.trans hSK1)
   have ht3 : (((q + 1) * T : ℕ) : ℝ) / (cardK : ℝ) ≤ (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) :=
@@ -392,9 +392,9 @@ private theorem saltedTweakable_dyadic_step_le {n S q T m cardSalt cardK : ℕ}
   have ht5 : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤ 1 / (2 : ℝ) ^ (n / 2) := by
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, one_div]
     exact inv_anti₀ (by positivity) (pow_le_pow_right₀ one_le_two (by omega))
-  have hrhs : ((2 * ((n + 2) * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) /
+  have hrhs : ((3 * ((n + 2) * Texp + 1) + 1 + (q + 1) * T + q * q + 1 : ℕ) : ℝ) /
       (2 : ℝ) ^ (n / 2) =
-      2 * ((((n + 2) * Texp + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2)) + 1 / (2 : ℝ) ^ (n / 2) +
+      3 * ((((n + 2) * Texp + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2)) + 1 / (2 : ℝ) ^ (n / 2) +
       (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) + ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ (n / 2) +
       1 / (2 : ℝ) ^ (n / 2) := by
     push_cast
@@ -421,7 +421,7 @@ public theorem negligible_airom_saltedTweakable
     Negligible (fun n => Game.advantage
       (saltedXexRealGame (q n) (A n)) (saltedXexIdealGame (q n) (A n))) := by
   let poly : ℕ → ℕ := fun n =>
-    2 * ((n + 2) * ((q n + 1) * T n + 2 * q n) + 1) + 1 + (q n + 1) * T n + q n * q n + 1
+    3 * ((n + 2) * ((q n + 1) * T n + 2 * q n) + 1) + 1 + (q n + 1) * T n + q n * q n + 1
   have hpoly : PolynomiallyBounded poly := by fun_prop
   have hle : ∀ᶠ n in Filter.atTop,
       Game.advantage (saltedXexRealGame (q n) (A n)) (saltedXexIdealGame (q n) (A n)) ≤
