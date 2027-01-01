@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedOT.Defs
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Models.AIROM.SaltedOT.SenderSecurity
-import Mathlib.Tactic.Positivity
 
 /-!
 # Multi-Instance Parallel Hybrid Bound for Salted 1-out-of-2 OT
@@ -165,27 +164,19 @@ private theorem isQueryBounded_otMultiToSingleRed [Fintype Salt] [Nonempty Salt]
 private theorem eval_multiEncryptLoop_eq_other (side : Bool) (j : Fin q)
     (a : Fin q → Salt) (chs : Fin q → SaltedOTChallenge K Unit mLen)
     (H : SaltedOTDomain Salt K → BitString mLen) :
-    ∀ (k : ℕ) (hk : k ≤ q),
+    ∀ (k : ℕ) (hk : k ≤ q), j.val < k →
       let jv := if side then j.val + 1 else j.val
-      (if j.val < k then
-        (PMF.uniformOfFintype K).bind fun s =>
-          let ch := chs j
-          let ctStar := saltedOTEncryptPair ch.mKeep (if side then ch.mAlt₁ else ch.mAlt₀)
-            ch.choice (H (a j, ch.secret, ch.choice)) (H (a j, s, !ch.choice))
-          ProbComp.eval ((evalOtherSlotsLoop a chs j.val ctStar k hk).run fun x => pure (H x))
-      else
-        ProbComp.eval ((saltedOTMultiEncryptLoop a chs jv k hk).run fun x => pure (H x))) =
+      ((PMF.uniformOfFintype K).bind fun s =>
+        let ch := chs j
+        let ctStar := saltedOTEncryptPair ch.mKeep (if side then ch.mAlt₁ else ch.mAlt₀)
+          ch.choice (H (a j, ch.secret, ch.choice)) (H (a j, s, !ch.choice))
+        ProbComp.eval ((evalOtherSlotsLoop a chs j.val ctStar k hk).run fun x => pure (H x))) =
       ProbComp.eval ((saltedOTMultiEncryptLoop a chs jv k hk).run fun x => pure (H x))
-  | 0, _ => by simp
-  | k + 1, hk => by
+  | 0, _, hlt => (Nat.not_lt_zero _ hlt).elim
+  | k + 1, hk, hlt => by
     intro jv
     by_cases hkj : k = j.val
-    · have hlt : j.val < k + 1 := by omega
-      have hnot : ¬ j.val < k := by omega
-      have hidx : (⟨k, hk⟩ : Fin q) = j := Fin.ext hkj
-      have hside_eq : (k < jv) = side := by cases side <;> simp [jv, hkj]
-      rw [ite_eq_left hlt]
-      simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiEncryptLoop,
+    · simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiEncryptLoop,
         run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
         ProbComp.eval_uniform, ProbComp.eval_pure]
       have hpull (s : K) :
@@ -200,23 +191,17 @@ private theorem eval_multiEncryptLoop_eq_other (side : Bool) (j : Fin q)
       have hside' : (j.val < jv) = side := by cases side <;> simp [jv]
       simp_rw [hpull, hidx', hside']
       exact PMF.bind_comm ..
-    · by_cases hlt : j.val < k
-      · have hlt' : j.val < k + 1 := by omega
-        have hms : (k < jv) = (k < j.val) := by
-          cases side
-          · simp [jv]
-          · simp [jv]
-            omega
-        rw [ite_eq_left hlt']
-        simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiEncryptLoop,
-          run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
-          ProbComp.eval_uniform, ProbComp.eval_pure, hms]
-        have hih := eval_multiEncryptLoop_eq_other side j a chs H k (Nat.le_of_succ_le hk)
-        dsimp only at hih
-        rw [ite_eq_left hlt] at hih
-        rw [← hih, PMF.bind_bind]
-      · have hnot' : ¬ j.val < k + 1 := by omega
-        simp [hnot']
+    · have hlt' : j.val < k := by omega
+      have hms : (k < jv) = (k < j.val) := by
+        cases side
+        · simp [jv]
+        · simp [jv]
+          omega
+      simp only [evalOtherSlotsLoop, hkj, ↓reduceIte, saltedOTMultiEncryptLoop,
+        run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
+        ProbComp.eval_uniform, ProbComp.eval_pure, hms]
+      rw [← eval_multiEncryptLoop_eq_other side j a chs H k (Nat.le_of_succ_le hk) hlt',
+        PMF.bind_bind]
 
 private theorem eval_multiHybrid_step_eq [Fintype Salt] [Nonempty Salt] (j : Fin q) (side : Bool)
     (B : SaltedOTMultiOnline Salt K State q mLen)
@@ -237,8 +222,7 @@ private theorem eval_multiHybrid_step_eq [Fintype Salt] [Nonempty Salt] (j : Fin
   | inl p =>
     rcases p with ⟨chs, st⟩
     have hstep := eval_multiEncryptLoop_eq_other side j (Function.update a0 j aStar) chs H q le_rfl
-    dsimp only at hstep
-    rw [ite_eq_left j.isLt] at hstep
+      j.isLt
     simp only [Function.update_self] at hstep
     simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, run_sample, run_query,
       pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
@@ -247,15 +231,6 @@ private theorem eval_multiHybrid_step_eq [Fintype Salt] [Nonempty Salt] (j : Fin
     refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
       congrArg (PMF.bind _) (funext fun r => ?_)))
     cases r <;> simp
-
-private theorem bfrom_multiHybrid_step_eq
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq K] {P : ℕ}
-    (O : BitFixingOracle (SaltedOTDomain Salt K) (BitString mLen) P)
-    (j : Fin q) (side : Bool) (B : SaltedOTMultiOnline Salt K State q mLen) :
-    bfromGame O (saltedOTSenderExp side) (otMultiToSingleRed j B) =
-      evalAgainstOracle O.toPMF
-        (saltedOTMultiSenderHybridExp (if side then j.val + 1 else j.val) B) := by
-  simp only [bfromGame, evalAgainstOracle, eval_multiHybrid_step_eq]
 
 /-- **BF-ROM q-Instance Parallel Salted OT Sender-Hiding Bound.** Obtained via
 `Game.advantage_hybrid_le` reducing each slot flip to `bfrom_saltedOTSender_le_linear`. -/
@@ -275,10 +250,10 @@ public theorem bfrom_saltedOTMultiSender_le
     q ε fun j hj => by
       have h0 : bfromGame O (saltedOTSenderExp false) (otMultiToSingleRed ⟨j, hj⟩ B) =
           evalAgainstOracle O.toPMF (saltedOTMultiSenderHybridExp j B) := by
-        simpa using bfrom_multiHybrid_step_eq O ⟨j, hj⟩ false B
+        simp [bfromGame, evalAgainstOracle, eval_multiHybrid_step_eq]
       have h1 : bfromGame O (saltedOTSenderExp true) (otMultiToSingleRed ⟨j, hj⟩ B) =
           evalAgainstOracle O.toPMF (saltedOTMultiSenderHybridExp (j + 1) B) := by
-        simpa using bfrom_multiHybrid_step_eq O ⟨j, hj⟩ true B
+        simp [bfromGame, evalAgainstOracle, eval_multiHybrid_step_eq]
       rw [← h0, ← h1, ← NNReal.coe_le_coe]
       simpa only [ε, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast,
         NNReal.coe_ofNat, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
