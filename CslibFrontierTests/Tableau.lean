@@ -9,9 +9,7 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.Decoder.Assembly
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.GuessHorizon
-import CslibFrontier.Computability.Circuit.Boolean.Tableau.Succinct
 import CslibFrontier.Computability.Complexity.Classes.Alternation.AcceptingSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.WordGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Palindrome
 
 /-! Tests for succinct tableau formulas, the field-stage decoder, local value-game encodings and

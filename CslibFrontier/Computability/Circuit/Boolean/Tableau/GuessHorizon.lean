@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Nat.Size
 
 /-!
 # Guessing the horizon of the local tableau game
