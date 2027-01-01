@@ -10,9 +10,9 @@ module
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCascade.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedCascade.Coupling
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.CeilSqrtBalance
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -83,8 +83,8 @@ public theorem airom_saltedCascade_le {Salt K M State : Type}
         (2 : ℝ) ^ (-slack) :=
   airom_to_bfrom_distinguish_of_le (saltedCascadeRealExp L q) (saltedCascadeIdealExp L q)
     (fun _ hB => isQueryBounded_saltedCascadeRealExp hB)
-    (fun _ hB => isQueryBounded_saltedCascadeIdealExp hB) A hA hP hslack fun O σ =>
-      bfrom_saltedCascade_le O (A.online σ) (hA.online_bounded σ)
+    (fun _ hB => (isQueryBounded_saltedCascadeIdealExp hB).mono (Nat.le_add_right _ _))
+    A hA hP hslack fun O σ => bfrom_saltedCascade_le O (A.online σ) (hA.online_bounded σ)
 
 private theorem airom_saltedCascade_eq_zero_of_queries_zero {Salt K M State : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -105,33 +105,6 @@ private theorem airom_saltedCascade_eq_zero_of_queries_zero {Salt K M State : Ty
       NNReal.coe_zero, abs_eq_zero, sub_eq_zero] at hz
     simpa [evalAgainstOracle] using hz
   simp_rw [heq, sub_self, abs_zero]
-
-private theorem balance_ceil_sqrt {aC bC : ℝ} (ha : 0 < aC) (hb : 0 < bC) :
-    let P : ℕ := ⌈Real.sqrt (bC / aC)⌉₊
-    1 ≤ P ∧ aC * (P : ℝ) + bC / (P : ℝ) ≤ 2 * Real.sqrt (aC * bC) + aC := by
-  intro P
-  set x : ℝ := Real.sqrt (bC / aC)
-  have hx_pos : 0 < x := Real.sqrt_pos.mpr (div_pos hb ha)
-  have hx_le : x ≤ (P : ℝ) := Nat.le_ceil x
-  have hP_le : (P : ℝ) ≤ x + 1 := (Nat.ceil_lt_add_one hx_pos.le).le
-  refine ⟨Nat.one_le_iff_ne_zero.mpr (Nat.ceil_pos.mpr hx_pos).ne', ?_⟩
-  have h1 : aC * (P : ℝ) ≤ Real.sqrt (aC * bC) + aC := by
-    have heq : aC * x = Real.sqrt (aC * bC) := calc
-      aC * x = Real.sqrt (aC ^ 2) * Real.sqrt (bC / aC) := by rw [Real.sqrt_sq ha.le]
-      _ = Real.sqrt (aC ^ 2 * (bC / aC)) := (Real.sqrt_mul (sq_nonneg aC) _).symm
-      _ = Real.sqrt (aC * bC) := by
-        congr 1
-        field_simp [ha.ne']
-    nlinarith
-  have h2 : bC / (P : ℝ) ≤ Real.sqrt (aC * bC) := by
-    have heq : bC / x = Real.sqrt (aC * bC) := calc
-      bC / x = Real.sqrt (bC ^ 2) / Real.sqrt (bC / aC) := by rw [Real.sqrt_sq hb.le]
-      _ = Real.sqrt (bC ^ 2 / (bC / aC)) := (Real.sqrt_div (sq_nonneg bC) _).symm
-      _ = Real.sqrt (aC * bC) := by
-        congr 1
-        field_simp [ha.ne', hb.ne']
-    exact (div_le_div_of_nonneg_left hb.le hx_pos hx_le).trans_eq heq
-  linarith
 
 /-- **AI-ROM Salted Cascade / NMAC PRF Bound (balanced square-root form).** Optimizes `P` over
 `Nat` to balance the bit-fixing and presampling terms, valid unconditionally for all `S, L, q, T`
@@ -168,7 +141,7 @@ public theorem airom_saltedCascade_sqrt_le {Salt K M State : Type}
     have haC_pos : 0 < aC := div_pos (by positivity) hN_pos
     have hbC_pos : 0 < bC := mul_pos (mul_pos (mul_pos two_pos (Real.log_pos (by norm_num)))
       (by positivity)) hTexp_pos
-    obtain ⟨hP, hbal⟩ := balance_ceil_sqrt haC_pos hbC_pos
+    obtain ⟨hP, hbal⟩ := Cslib.ForMathlib.Real.balance_ceil_sqrt haC_pos hbC_pos
     have hb := airom_saltedCascade_le (L := L) (q := q) A hA hP hslack
     have hprod : aC * bC =
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q * (L + 1) : ℕ) : ℝ) *

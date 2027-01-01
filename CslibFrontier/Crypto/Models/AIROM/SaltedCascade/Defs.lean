@@ -28,23 +28,18 @@ open scoped NNReal Probability
 /-- Block messages of length at most `L` over alphabet `M`. -/
 public abbrev BlockMsg (M : Type) (L : ℕ) : Type := {xs : List M // xs.length ≤ L}
 
-/-- Equivalence between `BlockMsg M L` and finite-length block vectors of length at most `L`. -/
-public def blockMsgEquiv (M : Type) (L : ℕ) :
-    BlockMsg M L ≃ Σ ℓ : Fin (L + 1), Fin ℓ.val → M where
-  toFun m := ⟨⟨m.val.length, Nat.lt_succ_of_le m.property⟩, fun i => m.val.get i⟩
-  invFun p := ⟨List.ofFn p.2, by simp [Nat.le_of_lt_succ p.1.isLt]⟩
-  left_inv m := Subtype.ext (List.ofFn_get m.val)
-  right_inv p := by
-    rcases p with ⟨⟨ℓ, hℓ⟩, f⟩
-    refine Sigma.ext (Fin.ext (by simp)) ?_
-    refine (Function.hfunext (by simp) fun i j hij => ?_)
-    have hv : i.val = j.val := (Fin.heq_ext_iff (by simp)).mp hij
-    simp only [List.get_eq_getElem, List.getElem_ofFn]
-    exact heq_of_eq (congrArg f (Fin.ext hv))
-
 /-- `Fintype` instance for bounded block messages `BlockMsg M L`. -/
 public instance instFintypeBlockMsg (M : Type) [Fintype M] (L : ℕ) : Fintype (BlockMsg M L) :=
-  Fintype.ofEquiv _ (blockMsgEquiv M L).symm
+  let e : BlockMsg M L ≃ Σ ℓ : Fin (L + 1), Fin ℓ.val → M :=
+    { toFun := fun m => ⟨⟨m.val.length, Nat.lt_succ_of_le m.property⟩, fun i => m.val.get i⟩
+      invFun := fun p => ⟨List.ofFn p.2, by simp [Nat.le_of_lt_succ p.1.isLt]⟩
+      left_inv := fun m => Subtype.ext (List.ofFn_get m.val)
+      right_inv := fun ⟨⟨_, _⟩, f⟩ => by
+        refine Sigma.ext (Fin.ext (by simp)) (Function.hfunext (by simp) fun i j hij => ?_)
+        have hv : i.val = j.val := (Fin.heq_ext_iff (by simp)).mp hij
+        simp only [List.get_eq_getElem, List.getElem_ofFn]
+        exact heq_of_eq (congrArg f (Fin.ext hv)) }
+  Fintype.ofEquiv _ e.symm
 
 /-! ### Salted Cascade / NMAC Evaluation -/
 
@@ -238,18 +233,17 @@ public theorem isQueryBounded_saltedCascadeRealExp {Salt K M State : Type}
           hB q none
 
 /-- `saltedCascadeIdealExp L q` lifts a per-round `T`-query adversary to a
-`((q + 1) * T + q * (L + 1))`-query program (using at most `(q + 1) * T` queries). -/
+`((q + 1) * T)`-query program. -/
 public theorem isQueryBounded_saltedCascadeIdealExp {Salt K M State : Type}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype M] [DecidableEq M] {L q T : ℕ}
     {B : Salt × Option (State × K) →
       ProbOracleComp (fun _ : OracleDom Salt K M => K) ((List M × State) ⊕ Bool)}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedCascadeIdealExp L q B).IsQueryBounded ((q + 1) * T + q * (L + 1)) := by
+    (saltedCascadeIdealExp L q B).IsQueryBounded ((q + 1) * T) := by
   unfold saltedCascadeIdealExp
-  refine (((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (BlockMsg M L → K))).bind fun f =>
-      isQueryBounded_saltedCascadeLoop (m := 0) a (fun m => .pure (f m) 0) hB q none)).mono
-    (by simp)
+      isQueryBounded_saltedCascadeLoop (m := 0) a (fun m => .pure (f m) 0) hB q none
 
 /-! ### Exact Zero-Advantage Edge Case (`q = 0`) -/
 

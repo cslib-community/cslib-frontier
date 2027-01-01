@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedCascade.PrefixWalk
 import CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Completions
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
 
@@ -28,15 +29,7 @@ namespace Cslib.Crypto.AIROM.SaltedCascade
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
-/-! ### Small `PMF` and `ProbComp` Helpers (No `[Fintype]` Needed on Continuation Type) -/
-
-private theorem pmf_bind_congr_supp {α β : Type} {μ : PMF α} {f g : α → PMF β}
-    (h : ∀ a ∈ μ.support, f a = g a) : μ.bind f = μ.bind g := by
-  ext y
-  exact tsum_congr fun a => by
-    by_cases ha : a ∈ μ.support
-    · rw [h a ha]
-    · simp [(μ.apply_eq_zero_iff a).mpr ha]
+/-! ### Small `ProbComp` Helpers (No `[Fintype]` Needed on Continuation Type) -/
 
 private theorem prob_bind_unifFin {γ : Type} (m : ℕ) (f : Fin (m + 1) → ProbComp γ)
     (g : γ → ProbComp Bool) :
@@ -152,17 +145,18 @@ private theorem eval_lazyCascadeLoop_eq [Fintype α] [DecidableEq α] (L : ℕ) 
                   (some (st', f (eval ⟨xs, h⟩)))).run fun q => pure (H q))) =
                 ProbComp.eval ((lazyCascadeLoop L a eval B t r' (some (st', y))).run
                   fun q => pure (H q)) :=
-            (pmf_bind_congr_supp fun f hf => congrArg
-              (fun v => ProbComp.eval ((saltedCascadeLoop L a (fun m => pure (f (eval m))) B r'
-                (some (st', v))).run fun q => pure (H q)))
-              (SaltedGGM.completeMap_support_of_some t _ y ht hf)).trans
+            (Cslib.Probability.PMF.bind_congr_on_support (SaltedGGM.completeMap t) _ _ fun f hf =>
+              congrArg
+                (fun v => ProbComp.eval ((saltedCascadeLoop L a (fun m => pure (f (eval m))) B r'
+                  (some (st', v))).run fun q => pure (H q)))
+                (SaltedGGM.completeMap_support_of_some t _ y ht hf)).trans
               (eval_lazyCascadeLoop_eq L a eval H B t r' (some (st', y)))
           cases htbl : tbl (eval ⟨xs, h⟩) with
           | some y => simpa only [pure_bind, run_pure] using hrep tbl y htbl
           | none =>
             rw [← SaltedGGM.completeMap_bind_update_none tbl htbl, PMF.bind_bind]
-            have heq := pmf_bind_congr_supp (μ := PMF.uniformOfFintype K) fun y _ =>
-              hrep (Function.update tbl (eval ⟨xs, h⟩) (some y)) y (by simp)
+            have heq := Cslib.Probability.PMF.bind_congr_on_support (PMF.uniformOfFintype K) _ _
+              fun y _ => hrep (Function.update tbl (eval ⟨xs, h⟩) (some y)) y (by simp)
             simpa only [run_bind, run_pure, pure_bind, run_sample, ProbComp.eval_bind,
               ProbComp.eval_uniform] using heq
         · simp [h, PMF.bind_const]

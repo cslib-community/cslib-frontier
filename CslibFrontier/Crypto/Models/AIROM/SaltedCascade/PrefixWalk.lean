@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCascade.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -156,16 +158,6 @@ private theorem bfsEdges_closed {M : Type} [DecidableEq M] (L : ℕ) (msgs : Lis
   | cons last initRev =>
     have hp : e.1 = initRev.reverse ++ [last] := by simpa using congrArg List.reverse hrev
     exact Or.inr ⟨(initRev.reverse, last), bfsEdges_parent_mem he hp, by simp [hp], hp.symm⟩
-
-private theorem sum_ite_mem_const_le {K : Type} [Fintype K] [DecidableEq K]
-    (s : Finset K) (c : ℝ) (hc : 0 ≤ c) :
-    (∑ v : K, if v ∈ s then (1 : ℝ) else c) ≤ (s.card : ℝ) + (Fintype.card K : ℝ) * c := by
-  have h : (∑ v : K, if v ∈ s then (1 : ℝ) else c) ≤
-      (∑ v : K, if v ∈ s then (1 : ℝ) else 0) + ∑ _v : K, c := by
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_le_sum fun v _ => by split_ifs <;> linarith
-  refine h.trans_eq ?_
-  simp [Finset.sum_ite_mem, nsmul_eq_mul]
 
 /-- Every message `xs` in `msgs` of length at most `L` is either empty or the extension
 `e.1 ++ [e.2]` of an edge `e` in `bfsEdges L msgs`. -/
@@ -364,9 +356,6 @@ public theorem prob_checkCascade_eq_one_of_collision {Salt K M : Type}
 
 /-! ### `cylinderAcc` Upper Bound for `checkCascade` -/
 
-private theorem choose_two_succ (n : ℕ) : (n + 1).choose 2 = n.choose 2 + n := by
-  simpa [Nat.choose_one_right, add_comm] using Nat.choose_succ_succ n 1
-
 private theorem cylinderAcc_ite_step_le {Salt K M : Type}
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [Nonempty K] [DecidableEq K]
     [Fintype M] [DecidableEq M] {P : ℕ} (O : BitFixingOracle (OracleDom Salt K M) K P)
@@ -389,10 +378,11 @@ private theorem cylinderAcc_ite_step_le {Salt K M : Type}
     _ ≤ ((s.card : ℝ) + ((m * (s.card + 1) + m.choose 2 : ℕ) : ℝ)) *
           (1 / (Fintype.card K : ℝ) ^ J.card) := by
         refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-        refine (sum_ite_mem_const_le s _ (by positivity)).trans_eq ?_
-        rw [mul_div_cancel₀ _ hK_pos.ne']
+        rw [Fintype.sum_ite_mem_const s (1 : ℝ) _, mul_one, sub_mul, mul_div_cancel₀ _ hK_pos.ne']
+        linarith [show (0 : ℝ) ≤ s.card *
+          (((m * (s.card + 1) + m.choose 2 : ℕ) : ℝ) / Fintype.card K) by positivity]
     _ = _ := by
-        rw [choose_two_succ]
+        rw [Nat.choose_two_succ]
         push_cast
         ring
 
@@ -434,7 +424,7 @@ private theorem cylinderAcc_checkCascadeWalk_le {Salt K M : Type}
       (fun v => if v ∈ seen then pure true
         else checkCascadeWalk a rest (insert v seen) (Function.update stMap (p ++ [x]) v))
       fun v => ?_).trans_eq (by
-        rw [hcard', pow_succ, List.length_cons, choose_two_succ]
+        rw [hcard', pow_succ, List.length_cons, Nat.choose_two_succ]
         have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
         push_cast
         field_simp [hK_pos.ne'])
