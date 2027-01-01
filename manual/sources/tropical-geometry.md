@@ -25,7 +25,30 @@ For uniform rank two it gives the distinct-label quartet inequality in Lemma 4.3
 [FourPoint.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/FourPoint.lean) proves necessity for finite trees with positive real edge lengths, including interior points and repeated labels.
 The separation formula for two attachments is a library consequence of the median coordinates.
 The book permits zero edge lengths on p. 172.
-Zero-edge contraction and the converse remain open.
+[RemovablePair.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/RemovablePair.lean) implements the maximizing triple search in the induction step on p. 173 for rational tables.
+It recovers both nonnegative limb lengths and the off-diagonal entries of the deleted row.
+An additional bound for every pair of remaining outside labels avoids identifying an arbitrary three-point limb with the length of the first edge of a realizing tree.
+
+[Graft.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Graft.lean) gives an independent version of the attachment step on p. 173.
+The retained leaf already marks the intended attachment point, so the algorithm replaces it with two leaves on nonnegative rational limbs.
+Each old edge separates the new leaf from exactly the same labels as the retained leaf.
+The path length update adds the contributions of the two new edges, including when either length is zero.
+
+[Reconstruct.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Reconstruct.lean) implements the constructive direction of Lemma 4.3.6 on p. 173 (PDF 179) for rational distances.
+The input is a nonempty list of distinct labels with a symmetric, zero-diagonal table satisfying the triangle and four-point inequalities.
+Unlike the proof on p. 173, the algorithm shortens the retained limb before the recursive call.
+The bound for all outside pairs preserves triangles, including when two labels coincide in the reduced table.
+Grafting restores every entry and yields exactly the input labels in a rooted binary tree with nonnegative rational lengths.
+
+[Recognition.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Recognition.lean) tests arbitrary rational tables on nonempty lists of distinct labels.
+Each ordered quartet checks a diagonal entry, symmetry and the four-point inequality from Lemma 4.3.6.
+Repeated endpoints recover the triangle inequality.
+On success, all $n^4$ tests pass and reconstruction realizes the table.
+On failure, the scan stops within that bound and returns a violating quartet.
+[Necessity.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Necessity.lean) rules out any such binary tree by showing that nested or disjoint leaf sets force the inequality even with zero edge lengths.
+The scan and test count are library contributions.
+The count excludes reconstruction and gives no machine runtime bound.
+Zero-edge contraction and uniqueness remain outside these results.
 
 [Assignment/Valuation.lean](../../CslibFrontier/Algorithms/Lean/Assignment/Valuation.lean) combines the Hungarian certificate for §1.2 with integral transport exchange and the §4.4 characterization.
 For a complete integer matrix it evaluates maximal minors and proves the resulting costs satisfy the tropical Plücker relations.
