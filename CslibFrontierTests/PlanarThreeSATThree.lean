@@ -241,8 +241,8 @@ example : ¬∃ w, modelWitness
     (toPlanarPositiveOneInExactThreeSATThree [[]]) w := by
   rintro ⟨w, hw⟩
   have h := (modelWitness_ofPlanarPositiveWitness (modelWitness_iff.mp hw).1.2.2).2.2
-  exact Bool.noConfusion
-    (show false = true by simpa only [CNF.eval_cons, Clause.eval_nil, Bool.false_and] using h)
+  exact Bool.noConfusion (show false = true by
+    simpa only [SAT.distinctVerifier, CNF.eval_cons, Clause.eval_nil, Bool.false_and] using h)
 
 /-- Both source polarities are compiled away, while all four models are retained. -/
 example : (toPlanarPositiveOneInExactThreeSATThree mixedSource).oneModelCount = 4 := by
