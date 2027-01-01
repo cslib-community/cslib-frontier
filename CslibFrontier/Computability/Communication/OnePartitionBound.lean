@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Nondeterministic.PartitionCover
 public import CslibFrontier.Computability.Communication.Protocol
-import Mathlib.Data.Fintype.Sum
 import CslibFrontier.Computability.Communication.Protocol.Depth
 
 /-!
