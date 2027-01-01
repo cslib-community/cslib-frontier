@@ -114,7 +114,7 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
   adaptivity and rushing adversaries remain open in `#5684`. Because both phases are fixed before
   honest Phase 1, Pedersen hiding is unused and `h : G` is completely unconstrained (the theorem
   holds even for `h = 0` or `h ∉ ⟨g⟩`, whereas a genuine two-phase non-rushing corrupt dealer at
-  `h = 0` biases `pk` to `3/5 ≠ 2/5` over `ZMod 5` (see `CslibFrontierTests.Crypto.DKG`).
+  `h = 0` biases `pk` to `3/5 ≠ 2/5` over `ZMod 5` (see `CslibFrontierTests.Crypto.DKG`)).
   Moreover, `qualified` is an omniscient `C`-indexed abstraction that filters solely on honest
   parties `i ∉ C` (suppressing false corrupt complaints and assuming agreement on private checks)
   rather than a locally executable complaint/response protocol. Response and recovery rounds,

@@ -1229,7 +1229,7 @@ theorem advantage_staleRefreshKeyRecovery_eq_one [DecidableEq Party] [NeZero q]
 
 end ProactiveRefresh
 
-/-! ### 4. Checked Presignature-Reuse Key-Recovery Attack Witness (`Game.advantage = 1`) -/
+/-! ### 4. Checked Presignature-Reuse Key-Recovery Attack Witness (`≥ 1 - 2 / (q - 1)`) -/
 
 section PresigReuseAttack
 

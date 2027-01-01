@@ -121,7 +121,7 @@ private theorem two_mul_k1_ecdsaSign_ne_1189 (rx : ZMod 7 → ZMod 7) (x₁ x₂
   simpa only [mul_assoc] using h
 
 /-- Concrete non-vacuity witness at `q = 7`, `N = 29 * 41 = 1189`, `B_ρ = 140` over `G = ZMod 7`
-(`g = 1`, `rx = id`), certifying correctness, full-session Corrupt-Party-1 statistical simulation
+(`g = 1`, `rx = id`), certifying correctness, semi-honest Corrupt-Party-1 statistical simulation
 (`≤ 1 / 20`), modulus sizing (`σ = 4`), and active 1-bit selective-failure separation at `τ = 4`. -/
 theorem witness_lindell_q7_N1189 :
     let x₁_lo : (ZMod 7)ˣ := Units.mk0 (2 : ZMod 7) (by decide)
