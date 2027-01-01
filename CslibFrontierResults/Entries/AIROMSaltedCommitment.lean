@@ -25,10 +25,6 @@ register_result "airom-salted-commitment" where
     Cslib.Crypto.AIROM.SaltedCommitment.airom_saltedCommitHiding_ideal_le,
     Cslib.Crypto.AIROM.SaltedCommitment.airom_saltedCommitHiding_le,
     Cslib.Crypto.AIROM.SaltedCommitment.negligible_airom_saltedCommitHiding,
-    Cslib.Crypto.AIROM.SaltedCommitment.bfrom_saltedCommitBinding_le,
-    Cslib.Crypto.AIROM.SaltedCommitment.airom_saltedCommitBinding_le,
-    Cslib.Crypto.AIROM.SaltedCommitment.airom_saltedCommitBinding_le_two,
-    Cslib.Crypto.AIROM.SaltedCommitment.negligible_airom_saltedCommitBinding,
     Cslib.Crypto.AIROM.SaltedCommitment.succProbability_saltedCommitMsgBinding_le,
     Cslib.Crypto.AIROM.SaltedCommitment.bfrom_saltedCommitMsgBinding_le,
     Cslib.Crypto.AIROM.SaltedCommitment.airom_saltedCommitMsgBinding_le,
@@ -55,10 +51,11 @@ register_result "airom-salted-commitment" where
     P / (|Salt| * |Rnd|) + (2 * T) / |Rnd| (real-vs-random) and \
     P / (|Salt| * |Rnd|) + (3 * T) / |Rnd| (left-vs-right), lifts them to AI-ROM via \
     airom_to_bfrom_distinguish_of_le, and derives asymptotic Negligible hiding for polynomially \
-    bounded (S, T) with 2 ^ n <= |Salt n| and 2 ^ n <= |Rnd n| (even for 1-bit outputs). For \
-    opening-binding ((m, r) != (m', r') with H(a, (m, r)) = H(a, (m', r'))), specializes \
-    SaltedCollision directly to domain Salt x (M x Rnd), and derives message-binding (m != m') \
-    by monotonicity. Finally, proves that a zero-query preprocessing adversary storing \
+    bounded (S, T) with 2 ^ n <= |Salt n| and 2 ^ n <= |Rnd n| (even for 1-bit outputs). Since \
+    opening-binding ((m, r) != (m', r') with H(a, (m, r)) = H(a, (m', r'))) is directly \
+    SaltedCollision on Salt x (M x Rnd), reduces message-binding (m != m') to SaltedCollision \
+    by monotonicity and lifts all BF-ROM, AI-ROM, and asymptotic Negligible bounds. Finally, \
+    proves that a zero-query preprocessing adversary storing \
     r |-> H((), (m0, r)) breaks unsalted (Salt = Unit) hiding with advantage at least \
     1 - |Rnd| / |Out| when |Rnd -> Out| <= 2 ^ S, with a concrete separation witness on M = Bool, \
     Rnd = BitString 1, Out = BitString 3, S = 6, T = 0 (>= 3 / 4 unsalted vs < 1 / 4 with \
