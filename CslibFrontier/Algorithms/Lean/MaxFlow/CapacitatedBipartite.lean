@@ -206,10 +206,7 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
   change Cslib.WeightedCut.cutWeight
     (bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR) S = _
-  rw [bipartiteCapacity_cutWeight_eq _ _ _ hS.1 hS.2]
-  refine congrArg₂ (· + ·) (congrArg₂ (· + ·) rfl ?_) rfl
-  exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by
-    split_ifs <;> simp_all
+  simpa only [bipartiteCapacity_cutWeight_eq _ _ _ hS.1 hS.2, ← ite_and, and_assoc]
 
 end FlowAndCutProperties
 
