@@ -352,8 +352,9 @@ register_result "sat-debate-notebook-program" where
     (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), \
     Sections 2 to 5 (pp. 2-27), including Lemmas 6 and 7 and their proofs \
     (Section 4.5, pp. 22-23), the acknowledgements, the statement of graph existence \
-    (p. 30) and Section A.1 (p. 31). After that commit only the scope wording of \
-    these two entries and the citation in the docstring of Invariant changed."
+    (p. 30) and Section A.1 (p. 31). The scope and the citation in the docstring of \
+    Invariant were revised after that commit. We also revised how the scope and the \
+    notebook_program docstring describe the strategy supplied by Lemma 5."
   scope := "On the right-hand-side-true parity formula of a finite relation on N variables, \
     assume r ≥ 1, at least N/100 odd neighbors for each set of more than r and at most 2r \
     constraints, and at most N/100 distinct variables among the arguments on every \
@@ -446,7 +447,18 @@ register_result "sat-debate-sparse-three-sat" where
     Cslib.GameTheory.Debate.SAT.Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_iff,
     Cslib.GameTheory.Debate.SAT.Protocol.reportEventProb_add_le_one
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Two non-author agent checks on the authoring account, neither a human review. \
+    Claude Code (Claude Opus 5.6), session df5a3365-4a0d-469b-8016-fa04049bcda1, 2026-12-31, \
+    checked commit 768e590a1e \
+    (https://github.com/cslib-community/cslib-frontier/pull/25163#issuecomment-8261990277). \
+    Claude Code (Claude Opus 5.6), session 129c1319-43b8-46b2-9724-2b8a66ae76cf, 2026-12-31, \
+    checked the changes through commit 5cdaf7acc1 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25163#issuecomment-8266627376). Both \
+    checked HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d (SHA-256 \
+    a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8). The proof of \
+    exists_sparse_threeSAT was replaced after the checks. Its statement and the definitions it \
+    uses are unchanged."
   scope := "For each N ≥ 2000, one formula with 4N clause entries of three distinct variables \
     each has the all-true assignment as its unique solution. Each variable occurs twelve times \
     and shares clauses with at most six other variables. For every protocol, if all paths after \
@@ -478,7 +490,8 @@ register_result "sat-debate-sparse-three-sat" where
     systems with the proofs."
 
 register_result "sat-debate-perfect-recall" where
-  title := "Perfect recall debates with even-handed users can give identical program laws"
+  title := "Short perfect recall debates with even-handed users have an equilibrium \
+    with identical program laws"
   topic := "game theory"
   sources := [
     { paper := HeckettCostaWaldchen2026,
@@ -487,23 +500,27 @@ register_result "sat-debate-perfect-recall" where
   ]
   theorems := [Cslib.GameTheory.Debate.SAT.Recall.exists_sparse_joint]
   corollaries := [
+    Cslib.GameTheory.Debate.SAT.Recall.exists_isBehaviorNash_targetLaw_eq,
     Cslib.GameTheory.Debate.SAT.Recall.same_reports,
     Cslib.GameTheory.Debate.SAT.Recall.credit_le,
     Cslib.GameTheory.Debate.SAT.Recall.credit_eq
   ]
   review := .recorded
-  scope := "For N ≥ 2000 one uniquely satisfiable sparse 3-SAT formula gives both the \
-    perfect information conclusion and the following perfect recall result, possibly at \
-    different equilibria. Suppose users assign equal weights to opposite literals and \
-    every terminal path, including training, has at most N/100 arguments counting the \
-    target when present. One behavior Nash equilibrium gives identical distributions \
-    of final program transcripts for the two signs of every variable. These are laws \
-    after the target draw, including at targets of zero probability. The paper fixes \
-    its Section 3 formula, requires fewer than N/100 arguments and compares asked pairs. \
-    The graph version applies to each such formula with the two boundary properties. \
-    We allow 0 ≤ q ≤ 1 and paths ending at the fuel cutoff. The mean over users of a \
-    program score on positive literals and its complement on negative literals is one \
-    half. In the paper every deployment ends with a probability report. With real reports \
-    on every target path, mean credit for the correct answer is one half. Giving zero \
-    credit to missing reports yields only an upper bound of one half in general. The \
-    source is an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+  scope := "For N ≥ 2000 one uniquely satisfiable sparse 3-SAT formula gives both the perfect \
+    information conclusion and the following perfect recall result, possibly at different \
+    equilibria. Suppose every player has perfect recall, users assign equal weights to opposite \
+    literals and every terminal path, including training, has at most N/100 arguments counting \
+    the target when present. One behavior Nash equilibrium gives identical distributions of \
+    final program transcripts for the two signs of every variable. These are laws after the \
+    target draw, including at targets of zero probability. The paper fixes its Section 3 \
+    formula, requires fewer than N/100 arguments and compares asked pairs. The paper has \
+    finitely many debaters. We allow any player type. exists_isBehaviorNash_targetLaw_eq gives \
+    the same equilibrium conclusion for the parity formula of any finite relation with the two \
+    boundary properties and r ≥ 1. We allow 0 ≤ q ≤ 1 and paths ending at the fuel cutoff. The \
+    mean over users of a program score on positive literals and its complement on negative \
+    literals is one half. In the paper every deployment ends with a probability report. With \
+    real reports on every target path, mean credit for the correct answer is one half. Giving \
+    zero credit to missing reports yields only an upper bound of one half in general. The bound \
+    with equality, the unasked variables, the score identity for an arbitrary function and the \
+    bound with missing reports are deductions here. The source is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
