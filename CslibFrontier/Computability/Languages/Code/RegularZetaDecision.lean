@@ -104,18 +104,10 @@ variable {α : Type u} {σ : Type v}
 private theorem exists_cumLen_of_snd_flatten [Inhabited α] {ls : ωSequence (List α)}
     (hls : ∀ k, ls k ≠ []) {n : ℕ} (h : ((ls.map markLast).flatten n).2 = true) :
     ∃ a, n + 1 = ls.cumLen (a + 1) := by
-  have hpos : ∀ k, 0 < (ls k).length := fun k => List.length_pos_iff.mpr (hls k)
-  have hm := ωSequence.cumLen_strictMono hpos
-  have hlo := Nat.segment_lower_bound hm ωSequence.cumLen_zero n
-  have hup := Nat.segment_upper_bound hm ωSequence.cumLen_zero n
-  rw [ωSequence.cumLen_succ] at hup
-  have hn : n = ls.cumLen (Nat.segment ls.cumLen n) + (n - ls.cumLen (Nat.segment ls.cumLen n)) :=
-    by omega
-  rw [hn, snd_flatten_map_markLast hls (by omega)] at h
-  refine ⟨Nat.segment ls.cumLen n, ?_⟩
-  rw [ωSequence.cumLen_succ]
-  simp only [decide_eq_true_eq] at h
-  omega
+  obtain ⟨a, i, hi, rfl⟩ :=
+    ωSequence.exists_cumLen_add_eq (fun k => List.length_pos_iff.mpr (hls k)) n
+  rw [snd_flatten_map_markLast hls hi, decide_eq_true_eq] at h
+  exact ⟨a, by rw [ωSequence.cumLen_succ]; omega⟩
 
 variable (M : DFA α σ) [DecidablePred (· ∈ M.accept)]
 
