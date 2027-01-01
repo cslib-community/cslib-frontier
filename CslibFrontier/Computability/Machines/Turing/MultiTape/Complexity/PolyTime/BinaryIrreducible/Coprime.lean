@@ -106,7 +106,8 @@ private noncomputable def evalGrid {L : Type*} [Field L] [Algebra (ZMod 2) L]
 private theorem evalGrid_eq_sum_rows {L : Type*} [Field L] [Algebra (ZMod 2) L]
     (x y : L) (rows cols : ℕ) (v : List (List Bool))
     (hv : ∀ i : Fin rows, (v.getD i.val []).length = cols) :
-    evalGrid x y rows cols v = ∑ i : Fin rows, (polyOfBits (v.getD i.val [])).aeval x * y ^ i.val := by
+    evalGrid x y rows cols v =
+      ∑ i : Fin rows, (polyOfBits (v.getD i.val [])).aeval x * y ^ i.val := by
   unfold evalGrid
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [aeval_polyOfBits, hv i, ← Fin.sum_univ_eq_sum_range, Finset.sum_mul]
@@ -217,8 +218,9 @@ private theorem rootSumMatrix_column {L : Type*} [Field L] [Algebra (ZMod 2) L]
   simp only [u, finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk, Nat.add_mul_div_left _ _ hf,
     Nat.div_eq_of_lt p.2.isLt, zero_add, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt p.2.isLt]
 
-/-- **Pairwise coprime combination over `𝔽₂`** (after [Shoup1990], §2, Step 2): the trimmed coefficient
-word represents an irreducible binary polynomial of degree the product of the input degrees.
+/-- **Pairwise coprime combination over `𝔽₂`** (after [Shoup1990], §2, Step 2):
+the trimmed word represents an irreducible binary polynomial whose degree is the product
+of the input degrees.
 Both inputs omit their leading coefficient, which is `true`. -/
 theorem binaryCoprimeIrreducibleBits_spec {f g : List Bool}
     (hf : Irreducible (polyOfBits (f ++ [true]))) (hg : Irreducible (polyOfBits (g ++ [true])))
