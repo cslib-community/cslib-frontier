@@ -11,29 +11,26 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ParallelRepetition.DinurSteurer.ValPlus
 public import CslibFrontier.Computability.PCP.ParallelRepetition.AnalyticalNorm.Basic
 public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Repetition
-public import CslibFrontier.Probability.CorrelatedSampling
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Computability.PCP.Encoded.Count
+import CslibFrontier.Foundations.Analysis.UnitIntervalRatios
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Dinur-Steurer Theorem 1.10, Tensor Multiplicativity, and General Parallel Repetition
+# Dinur-Steurer Relaxed-Value Bounds, Tensor Multiplicativity, and General Parallel Repetition
 
-Completes Dinur-Steurer's analytical parallel repetition theorem for arbitrary finite
-partial-projection games ([Dinur and Steurer, Footnote 1, Sections 1.1-1.3, 2, 4.1-4.2, and
-Appendix B][DinurSteurer2014], `arXiv:1305.1979v3`): correlated sampling (Lemma 4.4), Theorem 1.10
-(`valPlusSq G ≤ 2 √(val G) / (1 + val G) ≤ 2 √(val G)`), exact tensor multiplicativity (Lemma 1.9),
-general parallel repetition (Theorem 1.1, Corollary 1.2, exact Corollary 1.3 with `k / 4` exponent),
-partial-projection restriction (`restrict`, Footnote 1, Section 2.1, and Appendix B), and bridges
-into `BiRegularProjGame` (without `Sigma2Le`) and `LabelCoverRepetition.pow` (without
-`NoParallelEdges`).
+Completes the analytical parallel repetition theorem for arbitrary finite partial-projection games
+following [Dinur and Steurer][DinurSteurer2014]: correlated sampling for `0/1` partial assignments,
+the relaxed-value upper bound `valPlusSq G ≤ 2 √(val G) / (1 + val G)` (giving
+`valPlus G ^ 4 / 4 ≤ val G` and `valPlusSq G ≤ 1 - ε² / 8` when `val G ≤ 1 - ε`), exact tensor
+multiplicativity `valPlus (G₁ ⊗ G₂) = valPlus G₁ * valPlus G₂`, general parallel repetition bounds
+on `PartialProjGame.tensorPow`, partial-projection restriction (`restrict`), and bridges into
+`BiRegularProjGame` (without `Sigma2Le`) and `LabelCoverRepetition.pow` (without `NoParallelEdges`).
 
 ## Main definitions
 
@@ -42,10 +39,10 @@ into `BiRegularProjGame` (without `Sigma2Le`) and `LabelCoverRepetition.pow` (wi
 
 ## Main results
 
-* Theorem 1.10 and Lemma 4.4: `PartialProjGame.collisionValSq_ge_of_zeroOne`,
-  `.valPlusSq_le_two_sqrt_val_div`, `.valPlusSq_le_two_sqrt_val`, `.valPlusSq_sq_div_four_le_val`,
+* Correlated sampling and relaxed-value bounds: `PartialProjGame.collisionValSq_ge_of_zeroOne`,
+  `.valPlusSq_le_two_sqrt_collisionValSq`, `.valPlusSq_le_two_sqrt_val_div`,
   `.valPlus_pow_four_div_four_le_val`, `.valPlusSq_le_one_sub_sq_div_eight`.
-* Lemma 1.9: `PartialProjGame.valPlusSq_tensor_eq`, `.valPlus_tensor_eq`,
+* Tensor multiplicativity: `PartialProjGame.valPlusSq_tensor_eq`, `.valPlus_tensor_eq`,
   `.valPlusSq_tensorPow_eq`, `.valPlus_tensorPow_eq`.
 * Parallel repetition: `PartialProjGame.val_tensorPow_le_dinurSteurer`,
   `.val_tensorPow_le_one_sub_sq`, `.val_tensorPow_le_four_mul_rpow`, plus bridges on
@@ -54,11 +51,11 @@ into `BiRegularProjGame` (without `Sigma2Le`) and `LabelCoverRepetition.pow` (wi
 ## References
 
 * [I. Dinur, D. Steurer, *Analytical Approach to Parallel Repetition*][DinurSteurer2014]
-  (`arXiv:1305.1979v3`, Footnote 1, Sections 1.1-1.3, 2, 4.1-4.2, and Appendix B)
 * Adapted from `CslibFrontier/Computability/PCP/ParallelRepetition/AnalyticalNorm/Basic.lean` in
   `https://github.com/cslib-community/cslib-frontier` (`b69bc687172540f25853e89d562cc22db51b0af2`,
-  Phillipp Schoppmann and Samuel Schlesinger, Apache-2.0), adding correlated sampling, Theorem 1.10,
-  `valPlus` multiplicativity, general parallel repetition, and restriction/Label Cover bridges.
+  Phillipp Schoppmann and Samuel Schlesinger, Apache-2.0), adding correlated sampling, relaxed-value
+  upper bounds, `valPlus` multiplicativity, general parallel repetition, and restriction/Label Cover
+  bridges.
 -/
 
 public section
@@ -68,74 +65,11 @@ namespace Cslib.PCP.ParallelRepetition.DinurSteurer
 open Finset Cslib.PCP.ParallelRepetition
 open scoped BigOperators NNReal ENNReal
 
-/-! ### Correlated Sampling (Lemma 4.4 / 4.7) and Theorem 1.10 -/
+/-! ### Correlated Sampling and Relaxed-Value Upper Bounds -/
 
-section CorrelatedSamplingAndThm110
+section CorrelatedSamplingAndValPlusBound
 
 open Cslib.Probability.CorrelatedSampling Cslib.Probability.PMF
-
-/-- Jensen inequality for `t ↦ t / (2 - t)` on `[0, 1]`. -/
-theorem div_two_sub_sum_le {ι : Type*} [Fintype ι] {p t : ι → ℝ} (hp : ∀ i, 0 ≤ p i)
-    (hsum : ∑ i, p i = 1) (ht1 : ∀ i, t i ≤ 1) :
-    (∑ i, p i * t i) / (2 - ∑ i, p i * t i) ≤ ∑ i, p i * (t i / (2 - t i)) := by
-  have h2t : ∀ i, 0 < 2 - t i := fun i => by linarith [ht1 i]
-  have havg1 : ∑ i, p i * t i ≤ 1 :=
-    (sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (ht1 i) (hp i)).trans_eq (by simp [hsum])
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq (univ : Finset ι)
-    (fun i => Real.sqrt (p i * (2 - t i))) (fun i => Real.sqrt (p i / (2 - t i)))
-  rw [(sum_congr rfl fun i _ => by
-      rw [← Real.sqrt_mul (mul_nonneg (hp i) (h2t i).le),
-        show p i * (2 - t i) * (p i / (2 - t i)) = p i ^ 2 by field_simp [(h2t i).ne'],
-        Real.sqrt_sq (hp i)]).trans hsum, one_pow,
-    show ∑ i, Real.sqrt (p i * (2 - t i)) ^ 2 = 2 - ∑ i, p i * t i by
-      simp_rw [show ∀ i, Real.sqrt (p i * (2 - t i)) ^ 2 = 2 * p i - p i * t i from fun i => by
-        rw [Real.sq_sqrt (mul_nonneg (hp i) (h2t i).le)]; ring,
-        sum_sub_distrib, ← mul_sum, hsum, mul_one],
-    sum_congr rfl fun i _ => Real.sq_sqrt (div_nonneg (hp i) (h2t i).le)] at hcs
-  have hinv : 1 / (2 - ∑ i, p i * t i) ≤ ∑ i, p i / (2 - t i) :=
-    (div_le_iff₀ (by linarith)).mpr (by linarith)
-  rw [show (∑ i, p i * t i) / (2 - ∑ i, p i * t i) = 2 * (1 / (2 - ∑ i, p i * t i)) - 1 by
-      field_simp [(show 2 - ∑ i, p i * t i ≠ 0 by linarith)]; ring,
-    show ∑ i, p i * (t i / (2 - t i)) = 2 * (∑ i, p i / (2 - t i)) - 1 by
-      simp_rw [show ∀ i, p i * (t i / (2 - t i)) = 2 * (p i / (2 - t i)) - p i from fun i => by
-        field_simp [(h2t i).ne']; ring, sum_sub_distrib, ← mul_sum, hsum]]
-  linarith
-
-/-- Correlated-sampling event lower bound for `CorrelatedSampling.weightedOrder` on `S₁ ∪ S₂`. -/
-theorem toOuterMeasure_weightedOrder_firstIn_ge {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (w : Ω → ℝ≥0) {S₁ S₂ Gset : Finset Ω} (hS₁ : ∑ j ∈ S₁, (w j : ℝ) = 1)
-    (hS₂ : ∑ j ∈ S₂, (w j : ℝ) = 1) (hGsub : Gset ⊆ S₁ ∩ S₂) {P : List Ω → Prop}
-    (himp : ∀ l c, Cslib.Probability.CorrelatedSampling.firstIn (S₁ ∪ S₂) l = some c →
-      c ∈ Gset → P l) :
-    (∑ j ∈ Gset, (w j : ℝ)) / (2 - ∑ j ∈ Gset, (w j : ℝ)) ≤
-      ((Cslib.Probability.CorrelatedSampling.weightedOrder w).toOuterMeasure {l | P l}).toReal := by
-  have hU : ∑ j ∈ S₁ ∪ S₂, (w j : ℝ≥0∞) ≠ 0 := fun h => by
-    have h0 : (∑ j ∈ S₁, w j : ℝ≥0) = 0 := by
-      simpa only [← ENNReal.ofNNReal_finsetSum, ENNReal.coe_eq_zero] using
-        (le_antisymm (h ▸ sum_le_sum_of_subset subset_union_left) zero_le :
-          ∑ j ∈ S₁, (w j : ℝ≥0∞) = 0)
-    linarith [show (∑ j ∈ S₁, (w j : ℝ)) = 0 by rw [← NNReal.coe_sum, h0, NNReal.coe_zero]]
-  refine le_trans ?_ (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _
-    (s := Cslib.Probability.CorrelatedSampling.firstIn (S₁ ∪ S₂) ⁻¹' (some '' (Gset : Set Ω)))
-    fun l ⟨c, hc, hl⟩ => himp l c hl.symm hc)
-  rw [← PMF.toOuterMeasure_map_apply,
-    Cslib.Probability.CorrelatedSampling.map_firstIn_weightedOrder w (S₁ ∪ S₂) hU,
-    PMF.toOuterMeasure_map_apply, Set.preimage_image_eq _ (Option.some_injective _),
-    PMF.toOuterMeasure_apply_finset,
-    show ∑ c ∈ Gset, Cslib.Probability.CorrelatedSampling.weightedDraw w (S₁ ∪ S₂) hU c =
-        (∑ c ∈ Gset, (w c : ℝ≥0∞)) * (∑ c ∈ S₁ ∪ S₂, (w c : ℝ≥0∞))⁻¹ by
-      rw [sum_mul]
-      exact sum_congr rfl fun c hc => by
-        rw [Cslib.Probability.CorrelatedSampling.weightedDraw_apply,
-          ite_eq_left (inter_subset_union (hGsub hc))],
-    ← ENNReal.ofNNReal_finsetSum, ← ENNReal.ofNNReal_finsetSum, ← div_eq_mul_inv,
-    ENNReal.toReal_div, ENNReal.coe_toReal, ENNReal.coe_toReal, NNReal.coe_sum, NNReal.coe_sum]
-  have hunion := sum_union_inter (s₁ := S₁) (s₂ := S₂) (f := fun j => (w j : ℝ))
-  have hinter := sum_le_sum_of_subset_of_nonneg hGsub fun j _ _ => (w j).coe_nonneg
-  have hge : (1 : ℝ) ≤ ∑ j ∈ S₁ ∪ S₂, (w j : ℝ) :=
-    hS₁ ▸ sum_le_sum_of_subset_of_nonneg subset_union_left fun j _ _ => (w j).coe_nonneg
-  exact div_le_div_of_nonneg_left (sum_nonneg fun j _ => (w j).coe_nonneg)
-    (zero_lt_one.trans_le hge) (by linarith)
 
 private lemma invert_cheeger_bound {r δ : ℝ} (hr0 : 0 ≤ r) (hr1 : r ≤ 1) (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
     (h : cheegerPsi r / (2 - cheegerPsi r) ≤ δ) :
@@ -150,17 +84,6 @@ private lemma invert_cheeger_bound {r δ : ℝ} (hr0 : 0 ≤ r) (hr1 : r ≤ 1) 
     nlinarith
   exact (le_div_iff₀ (by linarith)).mpr
     (by linarith [le_of_pow_le_pow_left₀ two_ne_zero (by positivity) hsq])
-
-/-- Monotonicity of `x ↦ 2 √x / (1 + x)` on `[0, 1]`. -/
-theorem two_sqrt_div_one_add_mono {x y : ℝ} (hx0 : 0 ≤ x) (hxy : x ≤ y) (hy1 : y ≤ 1) :
-    2 * Real.sqrt x / (1 + x) ≤ 2 * Real.sqrt y / (1 + y) := by
-  rw [div_le_div_iff₀ (by linarith) (by linarith)]
-  have hprod : Real.sqrt x * Real.sqrt y ≤ 1 := by
-    nlinarith [Real.sqrt_nonneg x, Real.sqrt_le_sqrt hxy, Real.sqrt_le_one.mpr hy1]
-  have halg : 2 * Real.sqrt y * (1 + Real.sqrt x ^ 2) - 2 * Real.sqrt x * (1 + Real.sqrt y ^ 2) =
-      2 * ((Real.sqrt y - Real.sqrt x) * (1 - Real.sqrt x * Real.sqrt y)) := by ring
-  rw [Real.sq_sqrt hx0, Real.sq_sqrt (hx0.trans hxy)] at halg
-  linarith [mul_nonneg (sub_nonneg.mpr (Real.sqrt_le_sqrt hxy)) (sub_nonneg.mpr hprod)]
 
 namespace PartialProjGame
 
@@ -190,49 +113,9 @@ private lemma symWeight_toOuterMeasure_collides_le [Fintype E] [Fintype A] [Fint
   rw [G.collisionNormSq_det_eq_sym (assign l) (fun _ => 1), mul_sum]
   exact sum_congr rfl fun _ _ => by simp only [Set.mem_ofPred_eq]; split_ifs <;> ring
 
-private lemma collisionValSq_ge_of_equalized_zeroOne [Fintype E] [Nonempty E] [Fintype A]
-    [DecidableEq A] [Fintype B] {Ω : Type*} [Fintype Ω] (G : PartialProjGame U V E A B)
-    (a₀ : A) {w : Ω → ℝ≥0} {x : Ω → U → A} {act : Ω → U → Bool} {γ : ℝ}
-    (hmarg : ∀ e : E, ∑ j ∈ univ.filter (act · (G.src e) = true), (w j : ℝ) = 1)
-    (hval : 1 - γ ≤
-      ∑ j, (w j : ℝ) * G.collisionNormSq (fun u a => if act j u ∧ a = x j u then 1 else 0)) :
-    (1 - γ) / (1 + γ) ≤ G.collisionValSq := by
-  classical
-  let R (u : U) := univ.filter (act · u = true)
-  have hmem : ∀ {u j}, act j u = true → j ∈ R u := fun h => mem_filter.mpr ⟨mem_univ _, h⟩
-  let Gset (p : E × E) := univ.filter fun j => act j (G.src p.fst) = true ∧
-    act j (G.src p.snd) = true ∧ G.Collides p.fst (x j (G.src p.fst)) p.snd (x j (G.src p.snd))
-  let pG (p : E × E) : ℝ := ∑ j ∈ Gset p, (w j : ℝ)
-  have hpG : ∀ p, pG p ≤ 1 := fun p => (sum_le_sum_of_subset_of_nonneg
-    (fun _ hj => hmem (mem_filter.mp hj).right.left) fun _ _ _ => (w _).coe_nonneg).trans_eq
-      (hmarg p.fst)
-  have havg_pG : 1 - γ ≤ ∑ p : E × E, G.symWeight p.fst p.snd * pG p := hval.trans_eq <| by
-    simp_rw [G.collisionNormSq_zeroOne_eq_sym, mul_sum]
-    exact sum_comm.trans <| sum_congr rfl fun p _ => by
-      simp only [pG, Gset, sum_filter, mul_sum]
-      exact sum_congr rfl fun _ _ => by split_ifs <;> simp_all [mul_comm]
-  have havg_le : ∑ p : E × E, G.symWeight p.fst p.snd * pG p ≤ 1 :=
-    (sum_le_sum fun p _ => mul_le_mul_of_nonneg_left (hpG p) (G.symWeight_nonneg _ _)).trans_eq
-      (by simp [G.sum_symWeight])
-  let assign (l : List Ω) (u : U) : A := ((firstIn (R u) l).map (x · u)).getD a₀
-  refine (((by rw [div_le_div_iff₀ (by linarith) (by linarith)]; nlinarith : (1 - γ) / (1 + γ) ≤
-      (∑ p : E × E, G.symWeight p.fst p.snd * pG p) /
-        (2 - ∑ p : E × E, G.symWeight p.fst p.snd * pG p)).trans
-    (div_two_sub_sum_le (fun p => G.symWeight_nonneg p.fst p.snd) G.sum_symWeight hpG)).trans <|
-    sum_le_sum fun p _ => mul_le_mul_of_nonneg_left
-      (toOuterMeasure_weightedOrder_firstIn_ge w (S₁ := R (G.src p.fst)) (S₂ := R (G.src p.snd))
-        (hmarg p.fst) (hmarg p.snd)
-        (fun _ hj => mem_inter.mpr ⟨hmem (mem_filter.mp hj).right.left,
-          hmem (mem_filter.mp hj).right.right.left⟩)
-        fun l c hl hc => by
-          obtain ⟨h1, h2, h3⟩ := (mem_filter.mp hc).right
-          simpa [assign, firstIn_of_firstIn_union hl (hmem h1),
-            firstIn_of_firstIn_union (union_comm (R (G.src p.fst)) _ ▸ hl) (hmem h2)] using h3)
-      (G.symWeight_nonneg p.fst p.snd)).trans (G.symWeight_toOuterMeasure_collides_le _ assign)
-
-/-- Dinur-Steurer Lemma 4.4 (correlated sampling): a finite nonnegative-weighted family of `0/1`
-partial assignments with active vertex masses `≤ 1` and weighted collision norm squared `≥ 1 - γ`
-yields `G.collisionValSq ≥ (1 - γ) / (1 + γ)`. -/
+/-- Correlated sampling for `0/1` partial assignments: a finite nonnegative-weighted family of
+`0/1` partial assignments with active vertex masses `≤ 1` and weighted collision norm squared
+`≥ 1 - γ` yields `G.collisionValSq ≥ (1 - γ) / (1 + γ)`. -/
 theorem collisionValSq_ge_of_zeroOne [Fintype E] [Fintype A] [DecidableEq A] [Fintype B]
     {Ω : Type*} [Fintype Ω] (G : PartialProjGame U V E A B) {w : Ω → ℝ} {x : Ω → U → A}
     {act : Ω → U → Bool} {γ : ℝ} (hw : ∀ i, 0 ≤ w i)
@@ -247,25 +130,44 @@ theorem collisionValSq_ge_of_zeroOne [Fintype E] [Fintype A] [DecidableEq A] [Fi
         (fun _ _ => by simp [collisionNormSq_eq, op_eq]))] using hval
     exact (div_nonpos_of_nonpos_of_nonneg hle (by linarith)).trans G.collisionValSq_nonneg
   have : Nonempty E := ⟨e₀⟩
-  let U₀ := univ.image G.src
-  let w' : Ω ⊕ U₀ → ℝ≥0 := Sum.elim (fun i => (w i).toNNReal)
-    (fun u => (1 - ∑ i, w i * if act i u.val then 1 else 0).toNNReal)
-  let act' : Ω ⊕ U₀ → U → Bool := Sum.elim act (fun u₀ u => decide (u = u₀.val))
-  refine G.collisionValSq_ge_of_equalized_zeroOne a₀ (w := w') (x := Sum.elim x fun _ _ => a₀)
-    (act := act') (fun e => ?_) (hval.trans ?_)
-  · rw [sum_filter, Fintype.sum_sum_type, sum_eq_single
-        (⟨G.src e, mem_image_of_mem _ (mem_univ e)⟩ : U₀)
-        (fun _ _ hne => by simp [act', mt (Subtype.ext ∘ Eq.symm) hne])
-        (fun h => absurd (mem_univ _) h)]
-    have hle : ∑ i : Ω, (if act i (G.src e) = true then w i else 0) ≤ 1 := by
-      simpa [mul_ite] using hvtx e
-    simp [w', act', Real.coe_toNNReal _ (hw _), max_eq_left (sub_nonneg.mpr hle)]
-  · rw [Fintype.sum_sum_type]
-    exact le_add_of_le_of_nonneg (le_of_eq <| sum_congr rfl fun i _ =>
-      congrArg (· * _) (Real.coe_toNNReal _ (hw i)).symm)
-      (sum_nonneg fun u _ => mul_nonneg (w' (.inr u)).coe_nonneg (G.collisionNormSq_nonneg _))
+  let wN : Ω → ℝ≥0 := fun i => (w i).toNNReal
+  have hwN : ∀ i, (wN i : ℝ) = w i := fun i => Real.coe_toNNReal _ (hw i)
+  let R (u : U) := univ.filter (act · u = true)
+  have hmem : ∀ {u j}, act j u = true → j ∈ R u := fun h => mem_filter.mpr ⟨mem_univ _, h⟩
+  have hmarg : ∀ e : E, ∑ j ∈ R (G.src e), (wN j : ℝ) ≤ 1 := fun e => by
+    simpa [R, sum_filter, hwN, mul_ite] using hvtx e
+  let Gset (p : E × E) := univ.filter fun j => act j (G.src p.fst) = true ∧
+    act j (G.src p.snd) = true ∧ G.Collides p.fst (x j (G.src p.fst)) p.snd (x j (G.src p.snd))
+  let pG (p : E × E) : ℝ := ∑ j ∈ Gset p, (wN j : ℝ)
+  have hpG : ∀ p, pG p ≤ 1 := fun p => (sum_le_sum_of_subset_of_nonneg
+    (fun _ hj => hmem (mem_filter.mp hj).right.left) fun _ _ _ => (wN _).coe_nonneg).trans
+      (hmarg p.fst)
+  have havg_pG : 1 - γ ≤ ∑ p : E × E, G.symWeight p.fst p.snd * pG p := hval.trans_eq <| by
+    simp_rw [G.collisionNormSq_zeroOne_eq_sym, mul_sum]
+    exact sum_comm.trans <| sum_congr rfl fun p _ => by
+      simp only [pG, Gset, sum_filter, hwN, mul_sum]
+      exact sum_congr rfl fun _ _ => by split_ifs <;> simp_all [mul_comm]
+  have havg_le : ∑ p : E × E, G.symWeight p.fst p.snd * pG p ≤ 1 :=
+    (sum_le_sum fun p _ => mul_le_mul_of_nonneg_left (hpG p) (G.symWeight_nonneg _ _)).trans_eq
+      (by simp [G.sum_symWeight])
+  let assign (l : List Ω) (u : U) : A := ((firstIn (R u) l).map (x · u)).getD a₀
+  refine (((by rw [div_le_div_iff₀ (by linarith) (by linarith)]; nlinarith : (1 - γ) / (1 + γ) ≤
+      (∑ p : E × E, G.symWeight p.fst p.snd * pG p) /
+        (2 - ∑ p : E × E, G.symWeight p.fst p.snd * pG p)).trans
+    (Cslib.ForMathlib.Real.div_two_sub_sum_le univ (fun p _ => G.symWeight_nonneg p.fst p.snd)
+      G.sum_symWeight fun p _ => (hpG p).trans_lt one_lt_two)).trans <|
+    sum_le_sum fun p _ => mul_le_mul_of_nonneg_left
+      (toOuterMeasure_weightedOrder_firstIn_ge wN (S₁ := R (G.src p.fst)) (S₂ := R (G.src p.snd))
+        (hmarg p.fst) (hmarg p.snd)
+        (fun _ hj => mem_inter.mpr ⟨hmem (mem_filter.mp hj).right.left,
+          hmem (mem_filter.mp hj).right.right.left⟩)
+        fun l c hl hc => by
+          obtain ⟨h1, h2, h3⟩ := (mem_filter.mp hc).right
+          simpa [assign, firstIn_of_firstIn_union hl (hmem h1),
+            firstIn_of_firstIn_union (union_comm (R (G.src p.fst)) _ ▸ hl) (hmem h2)] using h3)
+      (G.symWeight_nonneg p.fst p.snd)).trans (G.symWeight_toOuterMeasure_collides_le _ assign)
 
-/-- **Dinur-Steurer Theorem 1.10 (collision-value form)**:
+/-- Relaxed-value upper bound in terms of squared collision value:
 `val+(G)² ≤ 2 √(‖G‖²) / (1 + ‖G‖²)`. -/
 theorem valPlusSq_le_two_sqrt_collisionValSq [Fintype E] [Fintype A] [Fintype B]
     (G : PartialProjGame U V E A B) :
@@ -286,41 +188,36 @@ theorem valPlusSq_le_two_sqrt_collisionValSq [Fintype E] [Fintype A] [Fintype B]
   rwa [show (1 - (1 - cheegerPsi r)) / (1 + (1 - cheegerPsi r)) =
     cheegerPsi r / (2 - cheegerPsi r) by congr 1 <;> ring] at hcor
 
-/-- **Dinur-Steurer Theorem 1.10 (game-value form)**:
+/-- Relaxed-value upper bound in terms of game value:
 `val+(G)² ≤ 2 √val(G) / (1 + val(G))`. -/
 theorem valPlusSq_le_two_sqrt_val_div [Fintype E] [Fintype A] [Fintype B]
     (G : PartialProjGame U V E A B) :
     G.valPlusSq ≤ 2 * Real.sqrt G.val / (1 + G.val) :=
   G.valPlusSq_le_two_sqrt_collisionValSq.trans
-    (two_sqrt_div_one_add_mono G.collisionValSq_nonneg G.collisionValSq_le_val G.val_le_one)
+    (Cslib.ForMathlib.Real.two_sqrt_div_one_add_mono G.collisionValSq_nonneg
+      G.collisionValSq_le_val G.val_le_one)
 
-/-- Small-value consequence of Theorem 1.10: `val+(G)² ≤ 2 √val(G)`. -/
-theorem valPlusSq_le_two_sqrt_val [Fintype E] [Fintype A] [Fintype B]
+private lemma valPlusSq_le_two_sqrt_val [Fintype E] [Fintype A] [Fintype B]
     (G : PartialProjGame U V E A B) : G.valPlusSq ≤ 2 * Real.sqrt G.val :=
   G.valPlusSq_le_two_sqrt_val_div.trans
     (div_le_self (by positivity) (by linarith [G.val_nonneg]))
 
-/-- Equivalent squared form of Theorem 1.10: `(val+(G)²)² / 4 ≤ val(G)`. -/
-theorem valPlusSq_sq_div_four_le_val [Fintype E] [Fintype A] [Fintype B]
-    (G : PartialProjGame U V E A B) : G.valPlusSq ^ 2 / 4 ≤ G.val := by
-  have h := pow_le_pow_left₀ G.valPlusSq_nonneg G.valPlusSq_le_two_sqrt_val 2
-  rw [mul_pow, Real.sq_sqrt G.val_nonneg] at h
-  linarith
-
-/-- Fourth-power form of Theorem 1.10: `val+(G)⁴ / 4 ≤ val(G)`. -/
+/-- Fourth-power upper bound on `valPlus`: `val+(G)⁴ / 4 ≤ val(G)`. -/
 theorem valPlus_pow_four_div_four_le_val [Fintype E] [Fintype A] [Fintype B]
     (G : PartialProjGame U V E A B) : G.valPlus ^ 4 / 4 ≤ G.val := by
-  rw [show G.valPlus ^ 4 = G.valPlusSq ^ 2 by rw [← G.valPlus_sq]; ring]
-  exact G.valPlusSq_sq_div_four_le_val
+  have h := pow_le_pow_left₀ G.valPlusSq_nonneg G.valPlusSq_le_two_sqrt_val 2
+  rw [mul_pow, Real.sq_sqrt G.val_nonneg, ← G.valPlus_sq] at h
+  have h4 : G.valPlus ^ 4 = (G.valPlus ^ 2) ^ 2 := by ring
+  linarith
 
-/-- High-value consequence of Theorem 1.10: if `val(G) ≤ 1 - ε` (`0 ≤ ε`), then
+/-- High-value bound on `valPlusSq`: if `val(G) ≤ 1 - ε` (`0 ≤ ε`), then
 `val+(G)² ≤ 1 - ε² / 8`. -/
 theorem valPlusSq_le_one_sub_sq_div_eight [Fintype E] [Fintype A] [Fintype B]
     (G : PartialProjGame U V E A B) {ε : ℝ} (hε0 : 0 ≤ ε) (hval : G.val ≤ 1 - ε) :
     G.valPlusSq ≤ 1 - ε ^ 2 / 8 := by
   have hε1 : ε ≤ 1 := by linarith [G.val_nonneg]
   refine G.valPlusSq_le_two_sqrt_val_div.trans <|
-    (two_sqrt_div_one_add_mono G.val_nonneg hval (by linarith)).trans ?_
+    (Cslib.ForMathlib.Real.two_sqrt_div_one_add_mono G.val_nonneg hval (by linarith)).trans ?_
   rw [div_le_iff₀ (by linarith)]
   refine le_of_pow_le_pow_left₀ two_ne_zero (mul_nonneg (by nlinarith) (by linarith)) ?_
   rw [mul_pow, Real.sq_sqrt (by linarith)]
@@ -333,7 +230,7 @@ end
 
 end PartialProjGame
 
-end CorrelatedSamplingAndThm110
+end CorrelatedSamplingAndValPlusBound
 
 namespace PartialProjGame
 
@@ -403,7 +300,7 @@ theorem degR_tensor [Fintype E] [Fintype E₂] (G : PartialProjGame U V E A B)
 
 end TensorDefs
 
-/-! ### Exact Tensor Multiplicativity (Dinur-Steurer Lemma 1.9 / Section 4.2) -/
+/-! ### Exact Tensor Multiplicativity -/
 
 section Multiplicativity
 
@@ -456,28 +353,20 @@ variable [Fintype E] [Fintype A] [Fintype B] [Fintype E₂] [Fintype A₂] [Fint
 private lemma collisionNormSq_tensor_eq_weighted [DecidableEq V₂] (G : PartialProjGame U V E A B)
     (G₂ : PartialProjGame U₂ V₂ E₂ A₂ B₂) (g : U × U₂ → A × A₂ → ℝ) :
     (G.tensor G₂).collisionNormSq g =
-      ∑ x : {v₂ // v₂ ∈ univ.image G₂.dst} × B₂,
-        ((G₂.degR x.fst.val : ℝ) / Fintype.card E₂) *
-          G.collisionNormSq (fun u₁ a₁ =>
-            G₂.op (fun u₂ a₂ => g (u₁, u₂) (a₁, a₂)) x.fst.val x.snd) := by
+      ∑ x : {v₂ // v₂ ∈ univ.image G₂.dst} × B₂, ((G₂.degR x.fst.val : ℝ) / Fintype.card E₂) *
+        G.collisionNormSq
+          (fun u₁ a₁ => G₂.op (fun u₂ a₂ => g (u₁, u₂) (a₁, a₂)) x.fst.val x.snd) := by
   let _ : DecidableEq V := Classical.decEq V
   simp only [collisionNormSq_eq, image_tensor_dst, sum_product, Fintype.sum_prod_type,
-    Fintype.card_prod, Nat.cast_mul, degR_tensor, op_tensor_eq_iterated]
-  rw [Finset.sum_coe_sort (univ.image G₂.dst) fun v₂ =>
-    ∑ b₂ : B₂, ((G₂.degR v₂ : ℝ) / Fintype.card E₂) *
-      ((∑ v₁ ∈ univ.image G.dst, (G.degR v₁ : ℝ) * ∑ b₁ : B,
-        G.op (fun u₁ a₁ => G₂.op (fun u₂ a₂ => g (u₁, u₂) (a₁, a₂)) v₂ b₂) v₁ b₁ ^ 2) /
-        Fintype.card E)]
-  simp only [div_mul_div_comm, ← sum_div, mul_comm (Fintype.card E₂ : ℝ)]
-  congr 1
+    Fintype.card_prod, Nat.cast_mul, degR_tensor, op_tensor_eq_iterated, div_mul_div_comm,
+    ← sum_div, mul_comm (Fintype.card E₂ : ℝ)]
+  refine congrArg (· / _) ?_
   simp_rw [mul_sum]
-  rw [sum_comm]
-  refine sum_congr rfl fun _ _ => (sum_congr rfl fun _ _ => sum_comm).trans ?_
-  rw [sum_comm]
-  exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
+  rw [sum_comm, ← Finset.sum_coe_sort (univ.image G₂.dst)]
+  exact sum_congr rfl fun _ _ => (sum_congr rfl fun _ _ => sum_comm).trans <| sum_comm.trans <|
+    sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
 
-/-- Upper bound of Dinur-Steurer Lemma 1.9: `val+(G₁ ⊗ G₂)² ≤ val+(G₁)² · val+(G₂)²`. -/
-theorem valPlusSq_tensor_le (G : PartialProjGame U V E A B)
+private lemma valPlusSq_tensor_le (G : PartialProjGame U V E A B)
     (G₂ : PartialProjGame U₂ V₂ E₂ A₂ B₂) :
     (G.tensor G₂).valPlusSq ≤ G.valPlusSq * G₂.valPlusSq := by
   let _ : DecidableEq V₂ := Classical.decEq V₂
@@ -489,27 +378,18 @@ theorem valPlusSq_tensor_le (G : PartialProjGame U V E A B)
     fun t u₁ a₁ => G₂.op (fun u₂ a₂ => g t.fst (u₁, u₂) (a₁, a₂)) t.snd.fst.val t.snd.snd
   have hvtx : ∀ u₁ : U, ∑ t : ι, w t * (∑ a₁ : A, h t u₁ a₁) ^ 2 ≤ G₂.valPlusSq := fun u₁ => by
     let g₁ : Fin Ω.size → U₂ → A₂ → ℝ := fun ω u₂ a₂ => ∑ a₁ : A, g ω (u₁, u₂) (a₁, a₂)
-    have hg₁ : IsVecAssign Ω g₁ :=
+    refine Eq.trans_le ?_ (G₂.vecCollisionSq_le_valPlusSq (Ω := Ω) (f := g₁)
       ⟨fun ω u₂ a₂ => sum_nonneg fun a₁ _ => hg.left ω (u₁, u₂) (a₁, a₂), fun u₂ => by
         simpa only [vecVertexNormSq_eq, g₁, Fintype.sum_prod_type,
-          sum_comm (s := (univ : Finset A))] using hg.right (u₁, u₂)⟩
-    have hlhs : ∑ t : ι, w t * (∑ a₁ : A, h t u₁ a₁) ^ 2 = G₂.vecCollisionSq Ω g₁ := by
-      simp only [vecCollisionSq_eq, collisionNormSq_eq, ι, Fintype.sum_prod_type, w, h]
-      refine sum_congr rfl fun ω _ => ?_
-      rw [Finset.sum_coe_sort (univ.image G₂.dst) fun v₂ =>
-        ∑ b₂ : B₂, Ω.weight ω * ((G₂.degR v₂ : ℝ) / Fintype.card E₂) *
-          (∑ a₁ : A, G₂.op (fun u₂ a₂ => g ω (u₁, u₂) (a₁, a₂)) v₂ b₂) ^ 2]
-      simp_rw [show ∀ v₂ b₂, Ω.weight ω * ((G₂.degR v₂ : ℝ) / Fintype.card E₂) *
-          (∑ a₁ : A, G₂.op (fun u₂ a₂ => g ω (u₁, u₂) (a₁, a₂)) v₂ b₂) ^ 2 =
-          (Ω.weight ω * (G₂.degR v₂ : ℝ) * G₂.op (g₁ ω) v₂ b₂ ^ 2) /
-            Fintype.card E₂ from fun v₂ b₂ => by
-        rw [← G₂.op_sum univ (fun a₁ u₂ a₂ => g ω (u₁, u₂) (a₁, a₂))]
-        dsimp [g₁]
-        ring, ← sum_div]
-      rw [← mul_div_assoc, mul_sum]
-      exact congrArg (· / _) <| sum_congr rfl fun _ _ => by
-        simp_rw [mul_sum, mul_assoc]
-    exact hlhs ▸ G₂.vecCollisionSq_le_valPlusSq hg₁
+          sum_comm (s := (univ : Finset A))] using hg.right (u₁, u₂)⟩)
+    simp only [vecCollisionSq_eq, collisionNormSq_eq, ι, Fintype.sum_prod_type, w, h]
+    refine sum_congr rfl fun ω _ => ?_
+    simp_rw [show ∀ (v₂ : V₂) b₂, Ω.weight ω * ((G₂.degR v₂ : ℝ) / Fintype.card E₂) *
+        (∑ a₁ : A, G₂.op (fun u₂ a₂ => g ω (u₁, u₂) (a₁, a₂)) v₂ b₂) ^ 2 =
+        (Ω.weight ω * ((G₂.degR v₂ : ℝ) * G₂.op (g₁ ω) v₂ b₂ ^ 2)) / Fintype.card E₂ from
+      fun _ _ => by rw [← G₂.op_sum univ (fun a₁ u₂ a₂ => g ω (u₁, u₂) (a₁, a₂))]; dsimp [g₁]; ring,
+      ← sum_div, ← mul_sum, ← mul_div_assoc]
+    rw [← Finset.sum_coe_sort (univ.image G₂.dst)]
   have hrew : (G.tensor G₂).vecCollisionSq Ω g = ∑ t : ι, w t * G.collisionNormSq (h t) := by
     simp only [vecCollisionSq_eq, G.collisionNormSq_tensor_eq_weighted G₂, ι, Fintype.sum_prod_type,
       w, h, mul_sum]
@@ -542,56 +422,43 @@ private lemma valPlusSet_mul_mem (G : PartialProjGame U V E A B)
     (hr₂ : r₂ ∈ G₂.valPlusSet) : r₁ * r₂ ∈ (G.tensor G₂).valPlusSet := by
   obtain ⟨Ω₁, f₁, hf₁, rfl⟩ := hr₁
   obtain ⟨Ω₂, f₂, hf₂, rfl⟩ := hr₂
-  let Ω := Ω₁.prod Ω₂
-  let f : Fin Ω.size → U × U₂ → A × A₂ → ℝ := fun ω u a =>
-    f₁ ((Ω₁.prodEquiv Ω₂).symm ω).fst u.fst a.fst *
-      f₂ ((Ω₁.prodEquiv Ω₂).symm ω).snd u.snd a.snd
-  have hprod : ∀ (X : Fin Ω₁.size → ℝ) (Y : Fin Ω₂.size → ℝ),
+  let f : Fin (Ω₁.prod Ω₂).size → U × U₂ → A × A₂ → ℝ := fun ω u a =>
+    f₁ ((Ω₁.prodEquiv Ω₂).symm ω).fst u.fst a.fst * f₂ ((Ω₁.prodEquiv Ω₂).symm ω).snd u.snd a.snd
+  have hprod (X : Fin Ω₁.size → ℝ) (Y : Fin Ω₂.size → ℝ) :
       ∑ ω₁, Ω₁.weight ω₁ * ∑ ω₂, Ω₂.weight ω₂ * (X ω₁ * Y ω₂) =
-        (∑ ω₁, Ω₁.weight ω₁ * X ω₁) * (∑ ω₂, Ω₂.weight ω₂ * Y ω₂) := fun X Y => by
+        (∑ ω₁, Ω₁.weight ω₁ * X ω₁) * (∑ ω₂, Ω₂.weight ω₂ * Y ω₂) := by
     simp_rw [← mul_left_comm (X _), ← mul_sum, ← mul_assoc, ← sum_mul]
-  have hf : IsVecAssign Ω f := by
-    refine ⟨fun _ _ _ => mul_nonneg (hf₁.left _ _ _) (hf₂.left _ _ _), fun ⟨u₁, u₂⟩ => ?_⟩
-    rw [vecVertexNormSq_eq, Ω₁.sum_prod_weight_mul Ω₂]
-    simp_rw [show ∀ ω₁ ω₂, (∑ a : A × A₂, f (Ω₁.prodEquiv Ω₂ (ω₁, ω₂)) (u₁, u₂) a) ^ 2 =
-        (∑ a₁ : A, f₁ ω₁ u₁ a₁) ^ 2 * (∑ a₂ : A₂, f₂ ω₂ u₂ a₂) ^ 2 from fun _ _ => by
-      simp only [f, Equiv.symm_apply_apply, Fintype.sum_prod_type, ← mul_sum, ← sum_mul, mul_pow]]
+  refine ⟨Ω₁.prod Ω₂, f, ⟨fun _ _ _ => mul_nonneg (hf₁.left _ _ _) (hf₂.left _ _ _),
+    fun ⟨u₁, u₂⟩ => ?_⟩, ?_⟩
+  · simp only [vecVertexNormSq_eq, Ω₁.sum_prod_weight_mul Ω₂, f, Equiv.symm_apply_apply,
+      Fintype.sum_prod_type, ← mul_sum, ← sum_mul, mul_pow]
     rw [hprod, ← vecVertexNormSq_eq, ← vecVertexNormSq_eq]
-    exact (mul_le_mul (hf₁.right u₁) (hf₂.right u₂) (by
-      rw [vecVertexNormSq_eq]
-      exact sum_nonneg fun _ _ => mul_nonneg (Ω₂.weight_nonneg _) (sq_nonneg _))
-      zero_le_one).trans_eq (mul_one 1)
-  refine ⟨Ω, f, hf, ?_⟩
-  rw [vecCollisionSq_eq, vecCollisionSq_eq, vecCollisionSq_eq, Ω₁.sum_prod_weight_mul Ω₂]
-  simp_rw [show ∀ ω₁ ω₂, (G.tensor G₂).collisionNormSq (f (Ω₁.prodEquiv Ω₂ (ω₁, ω₂))) =
-      G.collisionNormSq (f₁ ω₁) * G₂.collisionNormSq (f₂ ω₂) from fun ω₁ ω₂ => by
-    simpa only [f, Equiv.symm_apply_apply] using G.collisionNormSq_tensor_mul G₂ (f₁ ω₁) (f₂ ω₂)]
-  exact (hprod _ _).symm
+    exact (mul_le_mul (hf₁.right u₁) (hf₂.right u₂) ((vecVertexNormSq_eq Ω₂ f₂ u₂).symm ▸
+      sum_nonneg fun _ _ => mul_nonneg (Ω₂.weight_nonneg _) (sq_nonneg _)) zero_le_one).trans_eq
+      (mul_one 1)
+  · simp only [vecCollisionSq_eq, Ω₁.sum_prod_weight_mul Ω₂, f, Equiv.symm_apply_apply,
+      G.collisionNormSq_tensor_mul G₂]
+    exact (hprod _ _).symm
 
-/-- Lower bound of Dinur-Steurer Lemma 1.9: `val+(G₁)² · val+(G₂)² ≤ val+(G₁ ⊗ G₂)²`. -/
-theorem valPlusSq_tensor_ge (G : PartialProjGame U V E A B)
+private lemma valPlusSq_tensor_ge (G : PartialProjGame U V E A B)
     (G₂ : PartialProjGame U₂ V₂ E₂ A₂ B₂) :
     G.valPlusSq * G₂.valPlusSq ≤ (G.tensor G₂).valPlusSq := by
   have h1 : ∀ r₂ ∈ G₂.valPlusSet, G.valPlusSq * r₂ ≤ (G.tensor G₂).valPlusSq := fun r₂ hr₂ => by
     obtain ⟨Ω₂, f₂, hf₂, rfl⟩ := hr₂
-    rcases eq_or_lt_of_le (show 0 ≤ G₂.vecCollisionSq Ω₂ f₂ by
-        rw [vecCollisionSq_eq]
-        exact sum_nonneg fun ω _ =>
-          mul_nonneg (Ω₂.weight_nonneg ω) (G₂.collisionNormSq_nonneg (f₂ ω))) with h0 | hpos
-    · rw [← h0, mul_zero]
-      exact (G.tensor G₂).valPlusSq_nonneg
+    rcases (G₂.vecCollisionSq_eq Ω₂ f₂ ▸ sum_nonneg fun ω _ =>
+      mul_nonneg (Ω₂.weight_nonneg ω) (G₂.collisionNormSq_nonneg (f₂ ω))).eq_or_lt with h0 | hpos
+    · simpa [← h0] using (G.tensor G₂).valPlusSq_nonneg
     · rw [← le_div_iff₀ hpos, valPlusSq_eq]
       exact csSup_le G.valPlusSet_nonempty fun r₁ hr₁ => (le_div_iff₀ hpos).mpr <|
         (G.tensor G₂).valPlusSq_eq ▸ le_csSup (G.tensor G₂).bddAbove_valPlusSet
           (G.valPlusSet_mul_mem G₂ hr₁ ⟨Ω₂, f₂, hf₂, rfl⟩)
-  rcases eq_or_lt_of_le G.valPlusSq_nonneg with h0 | hpos
-  · rw [← h0, zero_mul]
-    exact (G.tensor G₂).valPlusSq_nonneg
+  rcases G.valPlusSq_nonneg.eq_or_lt with h0 | hpos
+  · simpa [← h0] using (G.tensor G₂).valPlusSq_nonneg
   · rw [mul_comm, ← le_div_iff₀ hpos, valPlusSq_eq]
     exact csSup_le G₂.valPlusSet_nonempty fun r₂ hr₂ =>
       (le_div_iff₀ hpos).mpr (mul_comm G.valPlusSq r₂ ▸ h1 r₂ hr₂)
 
-/-- **Dinur-Steurer Lemma 1.9 / Section 4.2 (squared)**:
+/-- **Exact tensor multiplicativity (squared)**:
 `val+(G₁ ⊗ G₂)² = val+(G₁)² · val+(G₂)²`. -/
 @[simp, scoped grind =]
 theorem valPlusSq_tensor_eq (G : PartialProjGame U V E A B)
@@ -599,7 +466,7 @@ theorem valPlusSq_tensor_eq (G : PartialProjGame U V E A B)
     (G.tensor G₂).valPlusSq = G.valPlusSq * G₂.valPlusSq :=
   le_antisymm (G.valPlusSq_tensor_le G₂) (G.valPlusSq_tensor_ge G₂)
 
-/-- **Dinur-Steurer Lemma 1.9 / Section 4.2**:
+/-- **Exact tensor multiplicativity**:
 `val+(G₁ ⊗ G₂) = val+(G₁) · val+(G₂)`. -/
 @[simp, scoped grind =]
 theorem valPlus_tensor_eq (G : PartialProjGame U V E A B)
@@ -625,7 +492,7 @@ theorem valPlus_tensorPow_eq (G : PartialProjGame U V E A B) (r : ℕ) :
 
 end Multiplicativity
 
-/-! ### General Parallel Repetition Bounds (Theorem 1.1, Corollaries 1.2 & 1.3) -/
+/-! ### General Parallel Repetition Bounds -/
 
 section ParallelRepetition
 
@@ -648,8 +515,8 @@ private lemma val_tensorPow_le_rpow_half_of_valPlusSq_le (G : PartialProjGame U 
   rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast b (r + 1), ← Real.rpow_mul hb]
   ring_nf
 
-/-- **Dinur-Steurer Theorem 1.1**: for any finite partial-projection game `G` with `val(G) ≤ ρ ≤ 1`,
-`val(G^{⊗(r + 1)}) ≤ (2 √ρ / (1 + ρ))^{(r + 1) / 2}`. -/
+/-- **Dinur-Steurer analytical parallel repetition**: for any finite partial-projection game `G`
+with `val(G) ≤ ρ ≤ 1`, `val(G^{⊗(r + 1)}) ≤ (2 √ρ / (1 + ρ))^{(r + 1) / 2}`. -/
 theorem val_tensorPow_le_dinurSteurer (G : PartialProjGame U V E A B) {ρ : ℝ}
     (hρ1 : ρ ≤ 1) (hval : G.val ≤ ρ) (r : ℕ) :
     (G.tensorPow r).val ≤ (2 * Real.sqrt ρ / (1 + ρ)) ^ (((r + 1 : ℕ) : ℝ) / 2) := by
@@ -657,9 +524,10 @@ theorem val_tensorPow_le_dinurSteurer (G : PartialProjGame U V E A B) {ρ : ℝ}
   exact G.val_tensorPow_le_rpow_half_of_valPlusSq_le (by positivity) r <| by
     let _ := Fintype.ofFinite A
     let _ := Fintype.ofFinite B
-    exact G.valPlusSq_le_two_sqrt_val_div.trans (two_sqrt_div_one_add_mono G.val_nonneg hval hρ1)
+    exact G.valPlusSq_le_two_sqrt_val_div.trans
+      (Cslib.ForMathlib.Real.two_sqrt_div_one_add_mono G.val_nonneg hval hρ1)
 
-/-- **Dinur-Steurer Corollary 1.2**: for any finite partial-projection game `G` with
+/-- High-value parallel repetition decay: for any finite partial-projection game `G` with
 `val(G) ≤ 1 - ε` (`0 ≤ ε`), `val(G^{⊗(r + 1)}) ≤ (1 - ε² / 16)^{r + 1}`. -/
 theorem val_tensorPow_le_one_sub_sq (G : PartialProjGame U V E A B) {ε : ℝ} (hε0 : 0 ≤ ε)
     (hval : G.val ≤ 1 - ε) (r : ℕ) :
@@ -675,8 +543,8 @@ theorem val_tensorPow_le_one_sub_sq (G : PartialProjGame U V E A B) {ε : ℝ} (
   exact ((G.tensorPow r).val_le_valPlus.trans_eq (G.valPlus_tensorPow_eq r)).trans
     (pow_le_pow_left₀ G.valPlus_nonneg hvp (r + 1))
 
-/-- **Dinur-Steurer Corollary 1.3 (exact `k / 4` exponent)**: for any finite partial-projection
-game `G` with `val(G) ≤ ρ`, `val(G^{⊗(r + 1)}) ≤ (4 ρ)^{(r + 1) / 4}`. -/
+/-- Small-value parallel repetition decay: for any finite partial-projection game `G` with
+`val(G) ≤ ρ`, `val(G^{⊗(r + 1)}) ≤ (4 ρ)^{(r + 1) / 4}`. -/
 theorem val_tensorPow_le_four_mul_rpow (G : PartialProjGame U V E A B) {ρ : ℝ}
     (hval : G.val ≤ ρ) (r : ℕ) :
     (G.tensorPow r).val ≤ (4 * ρ) ^ (((r + 1 : ℕ) : ℝ) / 4) := by
@@ -701,8 +569,7 @@ section Bridges
 
 variable {U V E A B : Type*}
 
-/-- Partial-projection restriction of `G` retaining only `(e, a)` where `keep e a = true`
-(Footnote 1, Section 2.1, and Appendix B local-predicate filtering). -/
+/-- Partial-projection restriction of `G` retaining only `(e, a)` where `keep e a = true`. -/
 @[expose] def restrict (G : PartialProjGame U V E A B) (keep : E → A → Bool) :
     PartialProjGame U V E A B where
   src := G.src
@@ -723,7 +590,7 @@ theorem valPlus_restrict_le [Fintype E] [Fintype A] [Fintype B] (G : PartialProj
     (keep : E → A → Bool) : (G.restrict keep).valPlus ≤ G.valPlus :=
   valPlus_mono_of_isSubProj (G.isSubProj_restrict keep)
 
-/-- Corollary 1.3 directly on a partial-projection restriction `G.restrict keep`. -/
+/-- Small-value parallel repetition bound directly on a restriction `G.restrict keep`. -/
 theorem val_restrict_tensorPow_le_four_mul_rpow [Fintype E] [Finite A] [Finite B]
     (G : PartialProjGame U V E A B) (keep : E → A → Bool) {ρ : ℝ}
     (hval : G.val ≤ ρ) (r : ℕ) :
@@ -816,7 +683,8 @@ private lemma one_sub_unsatVal_tensorPow_le_of_val (G : BiRegularProjGame U V E 
       PartialProjGame.ofBiRegularProjGame_tensorPow]
     exact h hU
 
-/-- **Dinur-Steurer Theorem 1.1 on arbitrary `BiRegularProjGame`** (no `Sigma2Le` required). -/
+/-- **Dinur-Steurer parallel repetition on arbitrary `BiRegularProjGame`**
+(no `Sigma2Le` required). -/
 theorem one_sub_unsatVal_tensorPow_le_dinurSteurer (G : BiRegularProjGame U V E A B) {ρ : ℝ}
     (hρ1 : ρ ≤ 1) (hval : 1 - G.toConstraintGraph.unsatVal ≤ ρ) (r : ℕ) :
     1 - (G.tensorPow r).toConstraintGraph.unsatVal ≤
@@ -828,7 +696,8 @@ theorem one_sub_unsatVal_tensorPow_le_dinurSteurer (G : BiRegularProjGame U V E 
     fun _ => (PartialProjGame.ofBiRegularProjGame G).val_tensorPow_le_dinurSteurer hρ1
       ((PartialProjGame.val_ofBiRegularProjGame_eq G).trans_le hval) r
 
-/-- **Dinur-Steurer Corollary 1.2 on arbitrary `BiRegularProjGame`** (no `Sigma2Le` required). -/
+/-- High-value parallel repetition decay on arbitrary `BiRegularProjGame`
+(no `Sigma2Le` required). -/
 theorem one_sub_unsatVal_tensorPow_le_one_sub_sq (G : BiRegularProjGame U V E A B) {ε : ℝ}
     (hε0 : 0 ≤ ε) (hval : 1 - G.toConstraintGraph.unsatVal ≤ 1 - ε) (r : ℕ) :
     1 - (G.tensorPow r).toConstraintGraph.unsatVal ≤ (1 - ε ^ 2 / 16) ^ (r + 1) :=
@@ -837,7 +706,8 @@ theorem one_sub_unsatVal_tensorPow_le_one_sub_sq (G : BiRegularProjGame U V E A 
     fun _ => (PartialProjGame.ofBiRegularProjGame G).val_tensorPow_le_one_sub_sq hε0
       ((PartialProjGame.val_ofBiRegularProjGame_eq G).trans_le hval) r
 
-/-- **Dinur-Steurer Corollary 1.3 on arbitrary `BiRegularProjGame` (exact `k / 4` exponent)**. -/
+/-- Small-value parallel repetition decay on arbitrary `BiRegularProjGame`
+(no `Sigma2Le` required). -/
 theorem one_sub_unsatVal_tensorPow_le_four_mul_rpow (G : BiRegularProjGame U V E A B) {ρ : ℝ}
     (hval : 1 - G.toConstraintGraph.unsatVal ≤ ρ) (r : ℕ) :
     1 - (G.tensorPow r).toConstraintGraph.unsatVal ≤ (4 * ρ) ^ (((r + 1 : ℕ) : ℝ) / 4) :=
@@ -854,18 +724,6 @@ namespace Cslib.PCP.Encoded.LabelCoverRepetition
 
 open Finset Cslib.Complexity Cslib.PCP.ParallelRepetition
 open Cslib.PCP.ParallelRepetition.DinurSteurer
-
-private def powTEquivFin.{u} (α : Type u) : ∀ r : ℕ, PowT α r ≃ (Fin (r + 1) → α)
-  | 0 =>
-    { toFun := fun a _ => a, invFun := fun f => f 0, left_inv := fun _ => rfl
-      right_inv := fun f => funext fun i => by rw [Fin.eq_zero i] }
-  | r + 1 =>
-    { toFun := fun p => Fin.cons p.fst (powTEquivFin α r p.snd)
-      invFun := fun f => (f 0, (powTEquivFin α r).symm (Fin.tail f))
-      left_inv := fun ⟨_, _⟩ => by simp
-      right_inv := fun f => by
-        ext i
-        exact Fin.cases (by simp) (fun j => by simp [Fin.tail]) i }
 
 private lemma powTEquivFin_tensorPow_endpoints {U V E A B : Type*} (G : PartialProjGame U V E A B)
     (r : ℕ) (e : PowT E r) (i : Fin (r + 1)) :
@@ -989,7 +847,8 @@ private lemma one_sub_unsatVal_pow_le_of_val {β γ : Type} [DecidableEq γ] (g 
     · obtain ⟨N, hN⟩ := g.exists_endpoint_bound
       exact (one_sub_unsatVal_pow_succ_le_val_tensorPow g hg N hN r).trans (hmain r N hN rfl)
 
-/-- **Dinur-Steurer Theorem 1.1 on `LabelCoverRepetition.pow`** (without `NoParallelEdges`). -/
+/-- **Dinur-Steurer parallel repetition on `LabelCoverRepetition.pow`**
+(without `NoParallelEdges`). -/
 theorem one_sub_unsatVal_pow_le_dinurSteurer {β γ : Type} [Finite β] [Finite γ] [DecidableEq γ]
     {g : Graph (β → γ)} {ρ : ℝ} (hρ1 : ρ ≤ 1)
     (hval : 1 - (g.toGraph projectionEval).unsatVal ≤ ρ) (k : ℕ) :
@@ -1003,7 +862,8 @@ theorem one_sub_unsatVal_pow_le_dinurSteurer {β γ : Type} [Finite β] [Finite 
     fun r N hN hk => hk ▸ (PartialProjGame.ofEncodedGraph g N hN).val_tensorPow_le_dinurSteurer
       hρ1 ((val_ofEncodedGraph_le g N hN).trans hval) r
 
-/-- **Dinur-Steurer Corollary 1.2 on `LabelCoverRepetition.pow`** (without `NoParallelEdges`). -/
+/-- High-value parallel repetition decay on `LabelCoverRepetition.pow`
+(without `NoParallelEdges`). -/
 theorem one_sub_unsatVal_pow_le_one_sub_sq {β γ : Type} [Finite β] [Finite γ] [DecidableEq γ]
     {g : Graph (β → γ)} {ε : ℝ} (hε0 : 0 ≤ ε)
     (hval : 1 - (g.toGraph projectionEval).unsatVal ≤ 1 - ε) (k : ℕ) :
@@ -1017,8 +877,8 @@ theorem one_sub_unsatVal_pow_le_one_sub_sq {β γ : Type} [Finite β] [Finite γ
     fun r N hN hk => hk ▸ (PartialProjGame.ofEncodedGraph g N hN).val_tensorPow_le_one_sub_sq
       hε0 ((val_ofEncodedGraph_le g N hN).trans hval) r
 
-/-- **Dinur-Steurer Corollary 1.3 on `LabelCoverRepetition.pow` (exact `k / 4` exponent, without
-`NoParallelEdges`)**. -/
+/-- Small-value parallel repetition decay on `LabelCoverRepetition.pow`
+(without `NoParallelEdges`). -/
 theorem one_sub_unsatVal_pow_le_four_mul_rpow {β γ : Type} [Finite β] [Finite γ] [DecidableEq γ]
     {g : Graph (β → γ)} {ρ : ℝ}
     (hval : 1 - (g.toGraph projectionEval).unsatVal ≤ ρ) (k : ℕ) :
@@ -1030,33 +890,3 @@ theorem one_sub_unsatVal_pow_le_four_mul_rpow {β γ : Type} [Finite β] [Finite
       ((val_ofEncodedGraph_le g N hN).trans hval) r
 
 end Cslib.PCP.Encoded.LabelCoverRepetition
-
-/-! ### Inline Non-Vacuity Witnesses -/
-
-section Witnesses
-
-open Cslib.PCP.ParallelRepetition Cslib.PCP.ParallelRepetition.DinurSteurer
-
-private example :
-    let G : PartialProjGame Unit Unit Unit Unit Unit :=
-      ⟨fun _ => (), fun _ => (), fun _ _ => some ()⟩
-    (G.tensor G).valPlus = G.valPlus * G.valPlus ∧ G.valPlusSq ≤ 2 * Real.sqrt G.val :=
-  ⟨PartialProjGame.valPlus_tensor_eq _ _, PartialProjGame.valPlusSq_le_two_sqrt_val _⟩
-
-private example :
-    let G : BiRegularProjGame Unit Unit Unit Unit Unit :=
-      ⟨fun _ => (), fun _ => (), fun _ _ => (), 1, 1, ⟨Nat.one_pos, Nat.one_pos⟩,
-        ⟨fun _ => rfl, fun _ => rfl⟩⟩
-    1 - (G.tensorPow 1).toConstraintGraph.unsatVal ≤ (4 * 1 : ℝ) ^ (((2 : ℕ) : ℝ) / 4) := by
-  intro G
-  exact G.one_sub_unsatVal_tensorPow_le_four_mul_rpow
-    (sub_le_self 1 G.toConstraintGraph.unsatVal_nonneg) 1
-
-private example :
-    let g : Cslib.PCP.Encoded.Graph (Unit → Unit) := ⟨1, [⟨0, 0, fun _ => ()⟩]⟩
-    1 - ((Cslib.PCP.Encoded.LabelCoverRepetition.pow 2 g).toGraph
-      Cslib.Complexity.projectionEval).unsatVal ≤ (4 * 1 : ℝ) ^ (((2 : ℕ) : ℝ) / 4) :=
-  Cslib.PCP.Encoded.LabelCoverRepetition.one_sub_unsatVal_pow_le_four_mul_rpow
-    (sub_le_self 1 (Cslib.PCP.ConstraintGraph.unsatVal_nonneg _)) 2
-
-end Witnesses

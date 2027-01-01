@@ -23,11 +23,11 @@ import Mathlib.Tactic.Ring
 # Dinur-Steurer Nonnegative Relaxed Value `valPlus` and Cheeger Threshold Rounding
 
 Formalizes the Dinur-Steurer nonnegative relaxed value `valPlus` of a general finite two-query
-partial-projection game, Claim 2.3 (`val(G)² ≤ ‖G‖² ≤ val(G)`), `val(G) ≤ val+(G) ≤ 1`,
-sub-projection monotonicity, and Cheeger threshold rounding to `0/1` partial assignments
-(Lemmas 4.1-4.3, 4.5-4.6), following [Dinur and Steurer, Footnote 1, Sections 1.2-1.3, 2, 4.1, and
-Appendix B][DinurSteurer2014] (`arXiv:1305.1979v3`). Correlated sampling (Lemma 4.4), Theorem 1.10,
-tensor multiplicativity (Lemma 1.9), and general parallel repetition bounds appear in
+partial-projection game, the collision-value bounds `val(G)² ≤ ‖G‖² ≤ val(G)` and
+`val(G) ≤ val+(G) ≤ 1`, sub-projection monotonicity, derandomization, and Cheeger threshold
+rounding to `0/1` partial assignments, following [Dinur and Steurer][DinurSteurer2014]. Correlated
+sampling, relaxed-value upper bounds in terms of `val(G)`, exact tensor multiplicativity, and
+general parallel repetition bounds appear in
 `CslibFrontier.Computability.PCP.ParallelRepetition.DinurSteurer.GeneralRepetition`.
 
 ## Main definitions
@@ -45,12 +45,12 @@ tensor multiplicativity (Lemma 1.9), and general parallel repetition bounds appe
   `.collisionValSq_le_val`, `.val_le_valPlus`, `.valPlus_le_one`, `.valPlus_mono_of_isSubProj`,
   `.weighted_sum_collisionNormSq_le`.
 * `Cslib.PCP.ParallelRepetition.DinurSteurer.PartialProjGame.exists_det_ge_collisionNormSq`,
-  `.cheeger_threshold_round`, `.exists_zeroOne_ge_cheegerPsi`: Dinur-Steurer Lemmas 4.1-4.3.
+  `.cheeger_threshold_round`, `.exists_zeroOne_ge_cheegerPsi`: derandomization and Cheeger
+  threshold rounding to `0/1` partial assignments.
 
 ## References
 
 * [I. Dinur, D. Steurer, *Analytical Approach to Parallel Repetition*][DinurSteurer2014]
-  (`arXiv:1305.1979v3`, Footnote 1, Sections 1.2-1.3, 2, 4.1, and Appendix B)
 * Adapted from `CslibFrontier/Computability/PCP/ParallelRepetition/AnalyticalNorm/Basic.lean` in
   `https://github.com/cslib-community/cslib-frontier` (`b69bc687172540f25853e89d562cc22db51b0af2`,
   Phillipp Schoppmann and Samuel Schlesinger, Apache-2.0), generalized to arbitrary finite
@@ -62,7 +62,7 @@ public section
 namespace Cslib.PCP.ParallelRepetition.DinurSteurer
 
 open Finset
-open scoped BigOperators NNReal
+open scoped BigOperators
 
 /-! ### Finite Positive-Weighted Probability Spaces -/
 
@@ -198,7 +198,7 @@ private lemma sum_edge_mul_le_det {E ι α : Type*} [Fintype E] [Fintype α] [No
 /-! ### Partial-Projection Games, Value, and Collision Norm -/
 
 /-- A finite two-query partial-projection game (allowing parallel edges, arbitrary vertex degrees,
-and rejected left labels `none` per Dinur-Steurer Appendix B). -/
+and rejected left labels `none`). -/
 structure PartialProjGame (U V E A B : Type*) where
   /-- Left endpoint of each edge. -/
   src : E → U
@@ -355,7 +355,7 @@ theorem symWeight_eq [Fintype E] [DecidableEq V] (G : PartialProjGame U V E A B)
 
 end CoreDefs
 
-/-! ### Degree Sums, Value Bounds, and Claim 2.3 -/
+/-! ### Degree Sums, Value Bounds, and Collision Norm -/
 
 section ValueAndCollision
 
@@ -502,7 +502,7 @@ theorem collisionNormSq_le_edgeAvg [Fintype E] [Fintype A] [Fintype B]
     _ ≤ ∑ e ∈ univ.filter (G.dst · = v), (∑ a : A, f (G.src e) a) ^ 2 :=
         (div_le_iff₀ hdR).mpr (mul_comm _ (G.degR v : ℝ) ▸ hcs)
 
-/-- Every sub-assignment achieves collision norm squared at most `G.val` (Claim 2.1 + 2.3). -/
+/-- Every sub-assignment achieves collision norm squared at most `G.val`. -/
 theorem collisionNormSq_le_val [Fintype E] [Fintype A] [Fintype B] (G : PartialProjGame U V E A B)
     {f : U → A → ℝ} (hf : IsSubAssign f) : G.collisionNormSq f ≤ G.val := by
   let _ : DecidableEq V := Classical.decEq V
@@ -558,7 +558,7 @@ theorem collisionNormSq_le_collisionValSq [Fintype E] [Fintype A] [Fintype B]
     G.collisionNormSq f ≤ G.collisionValSq :=
   le_csSup ⟨G.val, fun _ ⟨_, hf', hr⟩ => hr ▸ G.collisionNormSq_le_val hf'⟩ ⟨f, hf, rfl⟩
 
-/-- Claim 2.3 (upper bound): `‖G‖² ≤ val(G)`. -/
+/-- Collision value upper bound: `‖G‖² ≤ val(G)`. -/
 theorem collisionValSq_le_val [Fintype E] [Fintype A] [Fintype B]
     (G : PartialProjGame U V E A B) : G.collisionValSq ≤ G.val :=
   csSup_le G.collisionValSet_nonempty fun _ ⟨_, hf, hr⟩ => hr ▸ G.collisionNormSq_le_val hf
@@ -791,7 +791,7 @@ end
 
 end PartialProjGame
 
-/-! ### Cheeger Function `ψ(x) = 1 - √(1 - x²)` and Elementary Inequalities (Section 4.1.4) -/
+/-! ### Cheeger Function `ψ(x) = 1 - √(1 - x²)` and Elementary Inequalities -/
 
 section CheegerInequalities
 
@@ -834,51 +834,6 @@ theorem cheegerPsi_mul_le {t x : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) (hx0 : 0 �
   have h1 := Real.sq_sqrt (show 0 ≤ 1 - x ^ 2 by nlinarith)
   nlinarith [mul_nonneg ht0 (sub_nonneg.mpr ht1), Real.sqrt_nonneg (1 - x ^ 2)]
 
-/-- Finite positive-weighted threshold decomposition of a nonnegative function `s` on `S`. -/
-theorem exists_threshold_decomp {ι : Type*} (S : Finset ι) {s : ι → ℝ} (hs : ∀ i ∈ S, 0 ≤ s i) :
-    ∃ (m : ℕ) (Δ t : Fin m → ℝ),
-      (∀ k, 0 < Δ k) ∧
-      (∀ i ∈ S, ∑ k, Δ k * (if t k ≤ s i then 1 else 0) = s i) ∧
-      (∀ i ∈ S, ∀ j ∈ S, ∑ k, Δ k * ((if t k ≤ s i then 1 else 0) * (if t k ≤ s j then 1 else 0)) =
-        min (s i) (s j)) := by
-  let sN : ι → ℝ≥0 := fun i => (s i).toNNReal
-  have hsN : ∀ i ∈ S, (sN i : ℝ) = s i := fun i hi => Real.coe_toNNReal _ (hs i hi)
-  let T : Finset ℝ≥0 := S.image sN
-  let Tpos : Finset ℝ≥0 := T.filter (0 < ·)
-  let eT : {v // v ∈ Tpos} ≃ Fin #Tpos := Fintype.equivFinOfCardEq (Fintype.card_coe Tpos)
-  let Δ : Fin #Tpos → ℝ := fun k =>
-    (((eT.symm k).val - Cslib.Probability.CorrelatedSampling.predIn T (eT.symm k).val : ℝ≥0) : ℝ)
-  have htele : ∀ p ∈ T, ∑ k : Fin #Tpos, Δ k * (if (eT.symm k).val ≤ p then 1 else 0) = (p : ℝ) :=
-    fun p hp => by
-      let g : ℝ≥0 → ℝ := fun v =>
-        (((v - Cslib.Probability.CorrelatedSampling.predIn T v : ℝ≥0) : ℝ)) *
-          if v ≤ p then 1 else 0
-      rw [Fintype.sum_equiv eT.symm _ (fun v : {v // v ∈ Tpos} => g v.val) (fun _ => rfl),
-        Finset.sum_coe_sort Tpos g,
-        show ∑ v ∈ Tpos, g v =
-          ((∑ v ∈ Tpos.filter (· ≤ p),
-            (v - Cslib.Probability.CorrelatedSampling.predIn T v) : ℝ≥0) : ℝ) by
-          rw [NNReal.coe_sum, Finset.sum_filter (s := Tpos)]
-          exact sum_congr rfl fun _ _ => by dsimp only [g]; split_ifs <;> ring,
-        sum_subset (filter_subset_filter _ (filter_subset _ _)) fun v hv hnot => by
-          simp [le_antisymm (not_lt.mp fun hpos => hnot (mem_filter.mpr
-            ⟨mem_filter.mpr ⟨(mem_filter.mp hv).left, hpos⟩, (mem_filter.mp hv).right⟩))
-            (zero_le (a := v))], Cslib.Probability.CorrelatedSampling.sum_filter_le_sub_predIn hp]
-  refine ⟨#Tpos, Δ, fun k => ((eT.symm k).val : ℝ), fun k => NNReal.coe_pos.mpr <| tsub_pos_of_lt <|
-    by rw [Cslib.Probability.CorrelatedSampling.predIn,
-        Finset.sup_lt_iff (mem_filter.mp (eT.symm k).property).right]
-       exact fun _ hu => (mem_filter.mp hu).right,
-    fun i hi => by
-      simpa only [← hsN i hi, NNReal.coe_le_coe] using htele _ (mem_image_of_mem sN hi),
-    fun i hi j hj => ?_⟩
-  simp_rw [show ∀ k, (if ((eT.symm k).val : ℝ) ≤ s i then (1 : ℝ) else 0) *
-      (if ((eT.symm k).val : ℝ) ≤ s j then (1 : ℝ) else 0) =
-      if (eT.symm k).val ≤ min (sN i) (sN j) then 1 else 0 from fun k => by
-    simp only [← hsN i hi, ← hsN j hj, NNReal.coe_le_coe, le_min_iff]
-    split_ifs <;> simp_all]
-  rw [htele _ (by rcases min_choice (sN i) (sN j) with h | h <;> rw [h] <;>
-    exact mem_image_of_mem sN ‹_›), NNReal.coe_min, hsN i hi, hsN j hj]
-
 private lemma abs_sub_sq_sum_le_diff_sq {ι : Type*} [Fintype ι] {w A B : ι → ℝ}
     (hw : ∀ i, 0 ≤ w i) (hA : ∀ i, 0 ≤ A i) (hB : ∀ i, 0 ≤ B i) :
     (∑ i, w i * (|A i - B i| / 2)) ^ 2 ≤
@@ -913,7 +868,7 @@ private lemma abs_sub_sq_sum_le_diff_sq {ι : Type*} [Fintype ι] {w A B : ι �
       ring, h1, h2] at hcs
   nlinarith
 
-/-- Dinur-Steurer Lemma 4.5: geometric-mean lower bound implies minimum lower bound. -/
+/-- Weighted geometric-mean lower bound implies weighted minimum lower bound via `cheegerPsi`. -/
 theorem sum_min_ge_cheegerPsi {ι : Type*} [Fintype ι] {w A B : ι → ℝ} {ρ : ℝ}
     (hw : ∀ i, 0 ≤ w i) (hA : ∀ i, 0 ≤ A i) (hB : ∀ i, 0 ≤ B i) (hρ0 : 0 ≤ ρ)
     (hgeom : ρ * (∑ i, w i * ((A i + B i) / 2)) ≤ ∑ i, w i * Real.sqrt (A i * B i)) :
@@ -941,7 +896,7 @@ theorem sum_min_ge_cheegerPsi {ι : Type*} [Fintype ι] {w A B : ι → ℝ} {ρ
     rw [hmin, cheegerPsi]
     linarith
 
-/-- Dinur-Steurer Corollary 4.6: 0/1-indicator form of Lemma 4.5. -/
+/-- Indicator-filtered form of `sum_min_ge_cheegerPsi`. -/
 theorem sum_ite_min_ge_cheegerPsi {ι : Type*} [Fintype ι] {w A B : ι → ℝ} (P : ι → Prop)
     [DecidablePred P] {ρ : ℝ} (hw : ∀ i, 0 ≤ w i) (hA : ∀ i, 0 ≤ A i) (hB : ∀ i, 0 ≤ B i)
     (hρ0 : 0 ≤ ρ)
@@ -990,13 +945,13 @@ theorem sum_ite_min_ge_cheegerPsi {ι : Type*} [Fintype ι] {w A B : ι → ℝ}
 
 end CheegerInequalities
 
-/-! ### Dinur-Steurer Section 4.1: Derandomization, Cheeger Rounding, Theorem 1.10 -/
+/-! ### Derandomization and Cheeger Threshold Rounding -/
 
 namespace PartialProjGame
 
 noncomputable section
 
-section Section41
+section CheegerRounding
 
 variable {U V E A B : Type*}
 
@@ -1127,9 +1082,8 @@ private lemma prod_prob_marginal {ι α : Type*} [Fintype ι] [DecidableEq ι] [
     prod_eq_one fun i hi => by simpa [g, (mem_erase.mp hi).left] using hq1 i, mul_one]
   simp only [g, ↓reduceIte]
 
-/-- Dinur-Steurer Lemma 4.1: any nonnegative fractional assignment `h` derandomizes to a
-deterministic fractional assignment with the same vertex masses and at least as large collision norm
-squared. -/
+/-- Any nonnegative fractional assignment `h` derandomizes to a deterministic fractional assignment
+with the same vertex masses and at least as large collision norm squared. -/
 theorem exists_det_ge_collisionNormSq [Fintype E] [Fintype A] [DecidableEq A] [Nonempty A]
     [Fintype B] (G : PartialProjGame U V E A B) {h : U → A → ℝ} (hh : ∀ u a, 0 ≤ h u a) :
     ∃ x : U → A,
@@ -1186,7 +1140,7 @@ theorem exists_det_ge_collisionNormSq [Fintype E] [Fintype A] [DecidableEq A] [N
     (hx₀ ▸ le_sup' (fun x => G.collisionNormSq (det x)) (mem_univ x)) (hP0 x)).trans_eq
     (by rw [← sum_mul, hP1, one_mul])⟩
 
-/-- Dinur-Steurer Lemma 4.3 (Cheeger threshold rounding over any finite probability space `Ω`). -/
+/-- Cheeger threshold rounding over any finite probability space `Ω`. -/
 theorem cheeger_threshold_round [Fintype E] [Fintype A] [DecidableEq A] [Fintype B]
     (G : PartialProjGame U V E A B) (Ω : FinProbSpace) (x : Fin Ω.size → U → A)
     {z : Fin Ω.size → U → ℝ} {ρ : ℝ} (hρ0 : 0 ≤ ρ)
@@ -1201,7 +1155,7 @@ theorem cheeger_threshold_round [Fintype E] [Fintype A] [DecidableEq A] [Fintype
   let _ : ∀ ω, DecidablePred fun p : E × E =>
     G.Collides p.fst (x ω (G.src p.fst)) p.snd (x ω (G.src p.snd)) := fun _ => Classical.decPred _
   obtain ⟨m, Δ, t, hΔpos, ht1, ht2⟩ :=
-    exists_threshold_decomp (univ : Finset (Fin Ω.size × E))
+    Cslib.Probability.CorrelatedSampling.exists_threshold_decomp (univ : Finset (Fin Ω.size × E))
       (s := fun p : Fin Ω.size × E => z p.fst (G.src p.snd) ^ 2) fun _ _ => sq_nonneg _
   let act : Fin Ω.size × Fin m → U → Bool := fun p u => decide (t p.snd ≤ z p.fst u ^ 2)
   refine ⟨Ω.size * m,
@@ -1255,8 +1209,8 @@ theorem cheeger_threshold_round [Fintype E] [Fintype A] [DecidableEq A] [Fintype
         ring
     · simp [hc]
 
-/-- Dinur-Steurer Lemma 4.2: any normalized vector assignment `(Ω, f)` yields a finite
-positive-weighted `0/1` partial-assignment family with mass `≤ 1` and collision norm squared
+/-- Any normalized vector assignment `(Ω, f)` yields a finite positive-weighted `0/1`
+partial-assignment family with active vertex masses `≤ 1` and weighted collision norm squared
 `≥ cheegerPsi (G.vecCollisionSq Ω f)`. -/
 theorem exists_zeroOne_ge_cheegerPsi [Fintype E] [Fintype A] [DecidableEq A] [Fintype B]
     (G : PartialProjGame U V E A B) {Ω : FinProbSpace}
@@ -1309,20 +1263,10 @@ theorem exists_zeroOne_ge_cheegerPsi [Fintype E] [Fintype A] [DecidableEq A] [Fi
         cheegerPsi_mul_le hMpos.le hM1 (div_nonneg hr0 hMpos.le)
           ((div_le_one hMpos).mpr (hrC.trans hCM))).trans (by rwa [mul_comm M])
 
-end Section41
+end CheegerRounding
 
 end
 
 end PartialProjGame
-
-/-! ### Inline Non-Vacuity Witnesses -/
-
-private example : ∀ ω, FinProbSpace.unit.weight ω = 1 := FinProbSpace.unit_weight
-
-private example :
-    let G : PartialProjGame Unit Unit Unit Unit Unit :=
-      ⟨fun _ => (), fun _ => (), fun _ _ => some ()⟩
-    G.val ≤ G.valPlus ∧ G.valPlus ≤ 1 :=
-  ⟨PartialProjGame.val_le_valPlus _, PartialProjGame.valPlus_le_one _⟩
 
 end Cslib.PCP.ParallelRepetition.DinurSteurer
