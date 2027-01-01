@@ -20,7 +20,7 @@ interface `TwoPartyPlainProtocol`, its UC protocol wrapper `TwoPartyPlainProtoco
 (independent per-party initialization, `O(1)` pair state `S0 x S1`, empty initial network state,
 honest party outputs never overwritten), direct/passive/virtual-peer/trace-recording schedule
 runners (`runDirectSched`, `runDirectSchedTrace`, `runHonestSched`, `runHonestSchedTrace`,
-`runVirtual1Sched`, `runVirtual0Sched`), protocol and schedule query budgets, adversary-only query
+`runVirtual0Sched`), protocol and schedule query budgets, adversary-only query
 invariants, exact `corruptRouter` single-step and schedule `runFrom` laws, and generic two-party
 transcript factorization (`eval_runDirectSchedTrace_eq_mul`).
 
@@ -35,8 +35,8 @@ UC impossibility proofs.
 * `Cslib.Crypto.Protocols.UC.TwoPartyPlainProtocol.toProtocol`: UC wrapper with independent
   per-party initialization and empty initial network state.
 * `Cslib.Crypto.Protocols.UC.runDirectSched`, `runDirectSchedTrace`, `runHonestSched`,
-  `runHonestSchedTrace`, `runVirtual1Sched`, `runVirtual0Sched`: direct, trace-recording,
-  passive-relay, and virtual-peer network schedule runners.
+  `runHonestSchedTrace`, `runVirtual0Sched`: direct, trace-recording, passive-relay, and
+  virtual-peer network schedule runners.
 * `Cslib.Crypto.Protocols.UC.plainSt`: typed alias for `corruptRouter empty (P.toProtocol kappa
   empty)` states.
 * `Cslib.Crypto.Protocols.UC.party0TraceProb`, `party1TraceProb`: per-party transcript transition
@@ -48,14 +48,13 @@ UC impossibility proofs.
   `TwoPartyPlainProtocol.toProtocol_polyBounded`: per-activation and polynomial protocol budgets.
 * `Cslib.Crypto.Protocols.UC.isExtQueryBounded_runHonestSched`,
   `isExtQueryBounded_runHonestSchedTrace`, `isQueryBounded_runHonestSchedTrace`,
-  `isExtQueryBounded_runVirtual1Sched`, `isExtQueryBounded_runVirtual0Sched`,
-  `isQueryBounded_runVirtual0Sched_of_mem`, `isQueryBounded_runVirtual0Sched`: external and total
-  query bounds for the schedule runners.
+  `isExtQueryBounded_runVirtual0Sched`, `isQueryBounded_runVirtual0Sched_of_mem`,
+  `isQueryBounded_runVirtual0Sched`: external and total query bounds for the schedule runners.
 * `Cslib.Crypto.Protocols.UC.queriesSatisfy_advOnly_runHonestSchedTrace`,
   `queriesSatisfy_advOnly_runVirtual0Sched`: adversary-only query invariants.
 * `Cslib.Crypto.Protocols.UC.runFrom_plain_inl`, `runFrom_plain_inr`,
-  `runFrom_runHonestSched`, `runFrom_runHonestSchedTrace`, `runFrom_runVirtual1Sched`,
-  `runFrom_runVirtual0Sched`: exact `Machine.closeEval` step and schedule laws at `C = empty`.
+  `runFrom_runHonestSched`, `runFrom_runHonestSchedTrace`, `runFrom_runVirtual0Sched`: exact
+  `Machine.closeEval` step and schedule laws at `C = empty`.
 * `Cslib.Crypto.Protocols.UC.eval_runDirectSchedTrace_eq_mul`: two-party transcript factorization
   for `runDirectSchedTrace`.
 -/
@@ -294,29 +293,6 @@ returning the observed network transcript `List (Option Msg)`. -/
       let τ ← runHonestSchedTrace In Out Msg rest
       pure (none :: τ)
 
-/-- Replay `sched` between real party `0` and a locally simulated virtual party `1` state `s1` via
-the unauthenticated network queries `step0To1` and `deliverTo0` (never contacting party `1`). -/
-@[expose] public def runVirtual1Sched {In Out S0 S1 Msg : Type}
-    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) :
-    List TwoPartyRelayDir → S1 →
-      ProbOracleComp (execSpec 2 In Out (RoutedNetQ 2 In (TwoPartyPlainNetQ Msg))
-        (RoutedNetR Out (Option Msg))) S1
-  | [], s1 => pure s1
-  | .toParty1 :: rest, s1 => do
-    let r ← queryAdv (.inr .step0To1)
-    match r with
-    | .inr (some m) =>
-      let s1' ← ProbOracleComp.sample (P.recv1 κ m s1)
-      runVirtual1Sched P κ rest s1'
-    | _ => runVirtual1Sched P κ rest s1
-  | .toParty0 :: rest, s1 => do
-    let (m?, s1') ← ProbOracleComp.sample (P.send1 κ s1)
-    match m? with
-    | some m =>
-      let _ ← queryAdv (.inr (.deliverTo0 m))
-      runVirtual1Sched P κ rest s1'
-    | none => runVirtual1Sched P κ rest s1'
-
 /-- Replay `sched` between a locally simulated virtual party `0` state `s0` and real party `1` via
 the unauthenticated network queries `step1To0` and `deliverTo1` (never contacting party `0`). -/
 @[expose] public def runVirtual0Sched {In Out S0 S1 Msg : Type}
@@ -391,30 +367,6 @@ public theorem isQueryBounded_runHonestSchedTrace (In Out Msg : Type)
     (sched : List TwoPartyRelayDir) :
     OracleComp.IsQueryBounded (runHonestSchedTrace In Out Msg sched) (2 * sched.length) :=
   (isCostBounded_runHonestSchedTrace In Out Msg 1 sched).of_le fun q => by cases q <;> rfl
-
-/-- External query budget `sched.length` for `runVirtual1Sched`. -/
-public theorem isExtQueryBounded_runVirtual1Sched {In Out S0 S1 Msg : Type}
-    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) (sched : List TwoPartyRelayDir)
-    (s1 : S1) :
-    ProbOracleComp.IsQueryBounded (runVirtual1Sched P κ sched s1) sched.length := by
-  induction sched generalizing s1 with
-  | nil => exact OracleComp.IsCostBounded.pure s1 0
-  | cons dir rest ih =>
-    cases dir with
-    | toParty1 =>
-      dsimp only [runVirtual1Sched, List.length_cons]
-      refine ProbOracleComp.isCostBounded_query_bind (n := rest.length) fun r => ?_
-      rcases r with _ | (_ | m)
-      · exact ih s1
-      · exact ih s1
-      · exact ProbOracleComp.isCostBounded_sample_bind fun s1' => ih s1'
-    | toParty0 =>
-      dsimp only [runVirtual1Sched, List.length_cons]
-      refine ProbOracleComp.isCostBounded_sample_bind fun ⟨m?, s1'⟩ => ?_
-      cases m? with
-      | none => exact (ih s1').mono (by omega)
-      | some _ =>
-        exact ProbOracleComp.isCostBounded_query_bind (n := rest.length) fun _ => ih s1'
 
 /-- External query budget `sched.length` for `runVirtual0Sched`. -/
 public theorem isExtQueryBounded_runVirtual0Sched {In Out S0 S1 Msg : Type}
@@ -724,47 +676,6 @@ public theorem runFrom_runHonestSchedTrace {In Out S0 S1 Msg α : Type}
         simp only [bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
           PMF.pure_bind]
         exact congrArg (PMF.bind _) (funext fun s0' => ih (fun τ => k (some m :: τ)) s0' s1')
-
-/-- Exact `Machine.closeEval` law for running `sched` against real party `0` and virtual party `1`
-via `runVirtual1Sched`. -/
-public theorem runFrom_runVirtual1Sched {In Out S0 S1 Msg α : Type}
-    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) (sched : List TwoPartyRelayDir)
-    (k : S1 → ProbOracleComp
-      (execSpec 2 In Out (RoutedNetQ 2 In (TwoPartyPlainNetQ Msg))
-        (RoutedNetR Out (Option Msg))) α)
-    (s0 : S0) (s1Real s1Virt : S1) :
-    Machine.closeEval ((corruptRouter (∅ : Finset (Fin 2)) (P.toProtocol κ ∅)).runFrom
-        (runVirtual1Sched P κ sched s1Virt >>= k) (plainSt P κ s0 s1Real)) =
-      (runDirectSched P κ sched s0 s1Virt).eval.bind fun p =>
-        Machine.closeEval ((corruptRouter ∅ (P.toProtocol κ ∅)).runFrom
-          (k p.2) (plainSt P κ p.1 s1Real)) := by
-  induction sched generalizing s0 s1Virt with
-  | nil =>
-    simp only [runVirtual1Sched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
-  | cons dir rest ih =>
-    cases dir with
-    | toParty1 =>
-      simp only [runVirtual1Sched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [runFrom_plain_inr]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s0'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0' s1Virt
-      | some m =>
-        dsimp only
-        rw [bind_assoc, Machine.closeEval_runFrom_sample_bind]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s1' => ih s0' s1')
-    | toParty0 =>
-      simp only [runVirtual1Sched, runDirectSched, bind_assoc, ProbComp.eval_bind, PMF.bind_bind]
-      rw [Machine.closeEval_runFrom_sample_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨m?, s1'⟩ => ?_)
-      cases m? with
-      | none => exact ih s0 s1'
-      | some m =>
-        dsimp only
-        rw [bind_assoc, runFrom_plain_inr]
-        simp only [ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun s0' => ih s0' s1')
 
 /-- Exact `Machine.closeEval` law for running `sched` against virtual party `0` and real party `1`
 via `runVirtual0Sched`. -/

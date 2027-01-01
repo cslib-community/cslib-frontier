@@ -103,37 +103,6 @@ open scoped NNReal ENNReal
 
 /-! ### Ideal-world zero forgery against `fplatQuoteWith` -/
 
-private def unquotedInv (s : AttestState) : Prop :=
-  s.platformCorrupt = false ∧ s.pendingAttest = none ∧ s.quoteLog = [] ∧
-    (∀ req, s.pendingVerify = some req → s.params = some (req.pk, req.hk)) ∧
-    s.verifyOut ≠ some true
-
-private theorem fplatQuote_backdoor_preserves (q : AttestBackQ) (s : AttestState)
-    (h : unquotedInv s) :
-    unquotedInv (fplatQuoteOnBackdoor q s).2 ∧
-      ∀ p, s.params = some p → (fplatQuoteOnBackdoor q s).2.params = some p := by
-  have ⟨hc, hpa, hql, hpv, hvo⟩ := h
-  cases q with
-  | pollKeyGen | listEnclaves | pollAttest | pollVerify => exact ⟨h, fun _ hp => hp⟩
-  | deliverQuote _ => exact ⟨by simpa only [fplatQuoteOnBackdoor, hpa] using h,
-      fun _ hp => by simpa only [fplatQuoteOnBackdoor, hpa] using hp⟩
-  | deliverKeyGen pk' hk' =>
-    dsimp only [fplatQuoteOnBackdoor]
-    split_ifs with hacc
-    · have hnone : s.params = none :=
-        (AttestState.acceptsParams_iff.mp (Bool.and_eq_true_iff.mp hacc).2).1
-      exact ⟨⟨hc, hpa, hql, (fun req hr => nomatch hnone.symm.trans (hpv req hr)), hvo⟩,
-        fun _ hp => nomatch hnone.symm.trans hp⟩
-    · exact ⟨h, fun _ hp => hp⟩
-  | deliverVerify ok =>
-    cases hcur : s.pendingVerify with
-    | none => exact ⟨by simpa only [fplatQuoteOnBackdoor, hcur] using h,
-        fun _ hp => by simpa only [fplatQuoteOnBackdoor, hcur] using hp⟩
-    | some req =>
-      exact ⟨by simp [unquotedInv, fplatQuoteOnBackdoor, hcur, hc, hpa, hql,
-          AttestState.verdict_of_unquoted (hpv req hcur) hc (by simp [hql]) ok],
-        fun _ hp => by simpa only [fplatQuoteOnBackdoor, hcur] using hp⟩
-
 private theorem ideal_advOnly_unquoted {AdvQ AdvR α : Type} (checkEpoch : Bool)
     (S : ExecAdversary 2 AttestInput AttestOutput AttestBackQ AttestBackR AdvQ AdvR)
     (κ : ℕ) (p? : Option (List Bool × List Bool))
