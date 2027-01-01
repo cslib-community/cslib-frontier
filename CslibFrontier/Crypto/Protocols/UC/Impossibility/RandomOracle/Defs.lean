@@ -48,8 +48,9 @@ budgets supporting `CslibFrontier.Crypto.Protocols.UC.Impossibility.RandomOracle
   `isExtQueryBounded_splitViewROEnv`, `isExtQueryBounded_predictROEnv`: external query budgets
   for the three environments (independent of internal coin counts of `P`).
 * `Cslib.Crypto.Protocols.UC.RO.isQueryBounded_splitViewROEnv`,
-  `isQueryBounded_predictROEnv`: total call budgets (private samples plus external queries) for
-  `splitViewROEnv` and `predictROEnv`.
+  `isQueryBounded_predictROEnv`, `isQueryBounded_splitViewROEnv_nil`,
+  `isQueryBounded_predictROEnv_nil`: total call budgets (private samples plus external queries)
+  for `splitViewROEnv` and `predictROEnv` (general and empty-schedule specializations).
 -/
 
 namespace Cslib.Crypto.Protocols.UC.RO
@@ -271,7 +272,7 @@ from `P.party1Out`, and accept iff both return the same `some v`. -/
   Game.succProbability (P.splitAgreeGame κ preSched midSched q)
 
 /-- Independent split-view disagreement game: draw `v0?` from `P.party0Out` and `v1?` independently
-from `P.party1Out`, and accept iff `v0? = none` or `v0? ≠ v1?` (exact complement of
+from `P.party1Out`, and accept iff `v0? = none` or `v0? != v1?` (exact complement of
 `splitAgreeGame`). -/
 @[expose] public noncomputable def PlainROProtocol.splitDisagreeGame {Query Value S0 S1 Msg : Type}
     [DecidableEq Value] (P : PlainROProtocol Query Value S0 S1 Msg) (κ : ℕ)
@@ -373,7 +374,7 @@ same `some v`. -/
 /-- Active network-partition (split-view) environment at `C = empty`: interacts with real party `0`
 through a virtual peer `1` along `preSched`, queries party `0` on `q kappa`, then independently
 interacts with real party `1` through a virtual peer `0` along `preSched`, local `onInput0`, and
-`midSched`, queries party `1` on `q kappa`, and outputs `true` iff `v0? = none` or `v0? ≠ v1?`. -/
+`midSched`, queries party `1` on `q kappa`, and outputs `true` iff `v0? = none` or `v0? != v1?`. -/
 @[expose] public def splitViewROEnv {Query Value S0 S1 Msg : Type} [DecidableEq Value]
     (P : PlainROProtocol Query Value S0 S1 Msg)
     (preSched midSched : ℕ → List RORelayDir) (q : ℕ → Query) :
@@ -759,5 +760,60 @@ public theorem isQueryBounded_predictROEnv {Query Value S0 S1 Msg : Type} [Decid
         hq0.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
   simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_assoc]
   omega
+
+/-- Empty-schedule total call budget for `splitViewROEnv`, avoiding network-handler bounds. -/
+public theorem isQueryBounded_splitViewROEnv_nil {Query Value S0 S1 Msg : Type} [DecidableEq Value]
+    (P : PlainROProtocol Query Value S0 S1 Msg) (q : ℕ → Query) (κ : ℕ) (z : List Bool)
+    {t0 t1 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0) (h1 : (P.init1 κ).IsQueryBounded t1)
+    (hIn0 : ∀ s, (P.onInput0 κ (q κ) s).IsQueryBounded tStep) :
+    OracleComp.IsQueryBounded (splitViewROEnv P (fun _ => []) (fun _ => []) q κ z)
+      (t0 + t1 + tStep + 2) := by
+  dsimp only [splitViewROEnv, runVirtual1Sched, runVirtual0Sched]
+  have hq0 : OracleComp.IsQueryBounded (queryParty (n := 2) (In := Query) (Out := Value)
+      (AdvQ := RoutedNetQ 2 Query (PlainRONetQ Msg)) (AdvR := RoutedNetR Value (Option Msg))
+      0 (q κ)) 1 := OracleComp.IsCostBounded.query (cost := fun _ => 1) _
+  have hq1 : OracleComp.IsQueryBounded (queryParty (n := 2) (In := Query) (Out := Value)
+      (AdvQ := RoutedNetQ 2 Query (PlainRONetQ Msg)) (AdvR := RoutedNetR Value (Option Msg))
+      1 (q κ)) 1 := OracleComp.IsCostBounded.query (cost := fun _ => 1) _
+  refine ((Machine.isQueryBounded_sample h1).bind fun s1 =>
+    (OracleComp.IsCostBounded.pure s1 0).bind fun _ =>
+      hq0.bind fun _ =>
+        (Machine.isQueryBounded_sample h0).bind fun s0 =>
+          (OracleComp.IsCostBounded.pure s0 0).bind fun s0' =>
+            (Machine.isQueryBounded_sample (hIn0 s0')).bind fun ⟨_, s0''⟩ =>
+              (OracleComp.IsCostBounded.pure s0'' 0).bind fun _ =>
+                hq1.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+
+/-- Empty-schedule total call budget for `predictROEnv`, avoiding network-handler bounds. -/
+public theorem isQueryBounded_predictROEnv_nil {Query Value S0 S1 Msg : Type} [DecidableEq Value]
+    (P : PlainROProtocol Query Value S0 S1 Msg) (q : ℕ → Query) (κ : ℕ) (z : List Bool)
+    {t0 t1 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0) (h1 : (P.init1 κ).IsQueryBounded t1)
+    (hIn0 : ∀ s, (P.onInput0 κ (q κ) s).IsQueryBounded tStep)
+    (hIn1 : ∀ s, (P.onInput1 κ (q κ) s).IsQueryBounded tStep) :
+    OracleComp.IsQueryBounded (predictROEnv P (fun _ => []) (fun _ => []) q κ z)
+      (t0 + 2 * t1 + 2 * tStep + 1) := by
+  dsimp only [predictROEnv, PlainROProtocol.party1Out, runDirectSched, runVirtual1Sched]
+  have hp1 : (do
+      let s0 ← P.init0 κ
+      let s1 ← P.init1 κ
+      let (s0, s1) ← pure (s0, s1)
+      let (_, s0) ← P.onInput0 κ (q κ) s0
+      let (_, s1) ← pure (s0, s1)
+      let (v1?, _) ← P.onInput1 κ (q κ) s1
+      pure v1?).IsQueryBounded (t0 + t1 + 2 * tStep) := by
+    refine (h0.bind fun s0 => h1.bind fun s1 =>
+      (OracleComp.IsCostBounded.pure (s0, s1) 0).bind fun ⟨s0', s1'⟩ =>
+        (hIn0 s0').bind fun ⟨_, s0''⟩ =>
+          (OracleComp.IsCostBounded.pure (s0'', s1') 0).bind fun ⟨_, s1''⟩ =>
+            (hIn1 s1'').bind fun ⟨v1?, _⟩ => OracleComp.IsCostBounded.pure v1? 0).mono (by omega)
+  have hq0 : OracleComp.IsQueryBounded (queryParty (n := 2) (In := Query) (Out := Value)
+      (AdvQ := RoutedNetQ 2 Query (PlainRONetQ Msg)) (AdvR := RoutedNetR Value (Option Msg))
+      0 (q κ)) 1 := OracleComp.IsCostBounded.query (cost := fun _ => 1) _
+  refine ((Machine.isQueryBounded_sample hp1).bind fun _ =>
+    (Machine.isQueryBounded_sample h1).bind fun s1 =>
+      (OracleComp.IsCostBounded.pure s1 0).bind fun _ =>
+        hq0.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 end Cslib.Crypto.Protocols.UC.RO

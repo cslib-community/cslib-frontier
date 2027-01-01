@@ -432,16 +432,7 @@ public theorem splitAgreeProb_add_splitDisagreeProb {Query Value S0 S1 Msg : Typ
     refine congrArg (PMF.bind _) (funext fun v0? => congrArg (PMF.bind _) (funext fun v1? => ?_))
     congr 1
     cases v0? <;> cases v1? <;> simp
-  have hfail : P.splitDisagreeProb κ preSched midSched q =
-      Game.failProbability (P.splitAgreeGame κ preSched midSched q) := by
-    rw [PlainROProtocol.splitDisagreeProb, hcomp, Game.succProbability, Game.failProbability]
-    congr 1
-    rw [PMF.map_apply, tsum_eq_single false]
-    · simp
-    · intro b hb
-      cases b
-      · exact absurd rfl hb
-      · simp
-  rw [hfail, PlainROProtocol.splitAgreeProb, Game.succProbability_add_failProbability]
+  rw [PlainROProtocol.splitDisagreeProb, hcomp, Game.succProbability_not,
+    PlainROProtocol.splitAgreeProb, Game.succProbability_add_failProbability]
 
 end Cslib.Crypto.Protocols.UC.RO

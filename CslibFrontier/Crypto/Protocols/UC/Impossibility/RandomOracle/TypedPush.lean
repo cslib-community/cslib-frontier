@@ -27,7 +27,7 @@ typed three-role single-token push runtime `ucTypedPushSystem` / `ucTypedPushGam
 * `Cslib.Crypto.Protocols.UC.RO.TypedPush.eval_run_honestROEnv_real_typedPush`,
   `eval_run_splitViewROEnv_real_typedPush`, `eval_run_predictROEnv_real_typedPush`: exact real
   completion laws in `ucTypedPushSystem` at sufficient `ucPullBridgeFuel` budgets derived from
-  `ProbOracleComp.IsQueryBounded` (independent of internal coin counts of `P`).
+  `Machine.IsExtQueryBounded` (independent of internal coin counts of `P`).
 * `Cslib.Crypto.Protocols.UC.RO.TypedPush.eval_run_splitViewROEnv_ideal_typedPush_eq`: exact
   ideal `PMF.pure (some false)` completion law for `splitViewROEnv` against `fro 2 sample` at
   sufficient fuel `ucPullBridgeFuel (2 * |preSched| + |midSched| + 2) tS` (where `run`
@@ -41,9 +41,10 @@ typed three-role single-token push runtime `ucTypedPushSystem` / `ucTypedPushGam
   concrete `ucTypedPushGame` refutation for arbitrary unbounded simulators `S` and arbitrary ideal
   fuel schedules `fuelI`.
 * `Cslib.Crypto.Protocols.UC.RO.TypedPush.not_plainRO_typedPush_negligible`,
-  `not_plainRO_typedPush_negligible_froDyadic`: asymptotic per-`(C, Z)` statistical impossibility
-  against `fro 2 sample` and `froDyadic 2 Query bits` (`1 <= bits kappa` eventually) in
-  `ucTypedPushGame`.
+  `not_plainRO_typedPush_negligible_froDyadic`: asymptotic statistical impossibility at
+  `C = empty` (simulators `S` and ideal fuel schedules `fuelI` fixed before `(C, Z)`) against
+  `fro 2 sample` (when `fun kappa => 1 - pMax kappa` is non-negligible) and
+  `froDyadic 2 Query bits` (`1 <= bits kappa` infinitely often) in `ucTypedPushGame`.
 
 ## Scope and model boundary
 
@@ -236,30 +237,22 @@ public theorem not_plainRO_typedPush_indistinguishableWithin_of_lt {Resource : T
       fuelR fuelI κ z hfR hpMax)
   exact not_lt_of_ge (htr.trans (add_le_add (add_le_add h1 h2) le_rfl)) hlt
 
-/-- Asymptotic per-`(C, Z)` statistical impossibility in `ucTypedPushGame`: for every unbounded
-simulator `S` and arbitrary ideal fuel schedule `fuelI`, no polynomial-query-bounded environment
-class admits negligible distinguishing advantage against `fro 2 sample` when point masses are
-eventually bounded away from `1`. -/
+/-- Asymptotic statistical impossibility in `ucTypedPushGame` at `C = empty`: for every unbounded
+simulator `S` and arbitrary ideal fuel schedule `fuelI` (fixed before `(C, Z)`), no
+polynomial-query-bounded environment class admits negligible distinguishing advantage against
+`fro 2 sample` whenever `fun kappa => 1 - pMax kappa` is non-negligible. -/
 public theorem not_plainRO_typedPush_negligible [BEq Query] [LawfulBEq Query]
     (sample : ℕ → Query → ProbComp Value) (P : PlainROProtocol Query Value S0 S1 Msg)
-    (preSched midSched : ℕ → List RORelayDir) (q : ℕ → Query)
-    (p0 p1 pStep pB : Polynomial ℕ)
-    (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (h1 : ∀ κ, (P.init1 κ).IsQueryBounded (p1.eval κ))
-    (hIn0 : ∀ κ s, (P.onInput0 κ (q κ) s).IsQueryBounded (pStep.eval κ))
-    (hIn1 : ∀ κ s, (P.onInput1 κ (q κ) s).IsQueryBounded (pStep.eval κ))
-    (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
-    (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
-    (hS1 : ∀ κ s, (P.send1 κ s).IsQueryBounded (pStep.eval κ))
-    (hR1 : ∀ κ m s, (P.recv1 κ m s).IsQueryBounded (pStep.eval κ))
-    (hpB : ∀ κ, (preSched κ).length + (midSched κ).length ≤ pB.eval κ)
+    (q : ℕ → Query) (p0 p1 pStep : Polynomial ℕ)
+    (h0 : ∀ᶠ κ in Filter.atTop, (P.init0 κ).IsQueryBounded (p0.eval κ))
+    (h1 : ∀ᶠ κ in Filter.atTop, (P.init1 κ).IsQueryBounded (p1.eval κ))
+    (hIn0 : ∀ᶠ κ in Filter.atTop, ∀ s, (P.onInput0 κ (q κ) s).IsQueryBounded (pStep.eval κ))
+    (hIn1 : ∀ᶠ κ in Filter.atTop, ∀ s, (P.onInput1 κ (q κ) s).IsQueryBounded (pStep.eval κ))
     (fuelR fuelI : ℕ → List Bool → ℕ)
-    (hfR : ∀ᶠ κ in Filter.atTop,
-      ucPullBridgeFuel (2 * (preSched κ).length + (midSched κ).length + 2) 1 ≤ fuelR κ [])
+    (hfR : ∀ᶠ κ in Filter.atTop, ucPullBridgeFuel 2 1 ≤ fuelR κ [])
     (pMax : ℕ → ℝ≥0)
     (hpMax : ∀ᶠ κ in Filter.atTop, ∀ y, ((sample κ (q κ)).eval y).toNNReal ≤ pMax κ)
-    {c : ℝ≥0} (hc : 0 < c)
-    (hgap : ∀ᶠ κ in Filter.atTop, pMax κ + c ≤ 1)
+    (hgap : ¬ Negligible (fun κ => 1 - pMax κ))
     (S : ExecAdversary 2 Query Value Query Value
       (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg))) :
     ¬ ∀ (C : Finset (Fin 2))
@@ -272,59 +265,76 @@ public theorem not_plainRO_typedPush_negligible [BEq Query] [LawfulBEq Query]
             (ucTypedPushGame (fro 2 sample).toProtocol S fuelI ⟨C, Z, z⟩ κ) ≤ ν κ := by
   classical
   intro hall
-  let qEnv : Polynomial ℕ := p0 + 2 * p1 + (3 * pB + 3) * (pStep + 1)
-  obtain ⟨ν₁, hν₁, hbd₁⟩ := hall ∅ (splitViewROEnv P preSched midSched q) qEnv fun κ z =>
-    (isQueryBounded_splitViewROEnv P preSched midSched q κ z
-      (h0 κ) (h1 κ) (hIn0 κ) (hS0 κ) (hR0 κ) (hS1 κ) (hR1 κ)).mono <| by
-        have hb := hpB κ
-        simp only [qEnv, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
-          Polynomial.eval_one]
-        nlinarith
-  obtain ⟨ν₂, hν₂, hbd₂⟩ := hall ∅ (predictROEnv P preSched midSched q) qEnv fun κ z =>
-    (isQueryBounded_predictROEnv P preSched midSched q κ z
-      (h0 κ) (h1 κ) (hIn0 κ) (hIn1 κ) (hS0 κ) (hR0 κ) (hS1 κ) (hR1 κ)).mono <| by
-        have hb := hpB κ
-        simp only [qEnv, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
-          Polynomial.eval_one]
-        nlinarith
-  have hs₁ : ∀ᶠ κ in Filter.atTop, ν₁ κ < c / 2 := by
-    simpa only [pow_zero, one_mul] using (hν₁ 0).eventually_lt_const (half_pos hc)
-  have hs₂ : ∀ᶠ κ in Filter.atTop, ν₂ κ < c / 2 := by
-    simpa only [pow_zero, one_mul] using (hν₂ 0).eventually_lt_const (half_pos hc)
-  obtain ⟨κ, hfuel, hpm, hg, hlt₁, hlt₂⟩ :=
-    (hfR.and (hpMax.and (hgap.and (hs₁.and hs₂)))).exists
-  have htr := tsub_le_iff_right.mp
-    (one_sub_le_advantage_typedPush_splitView_add_predict sample P preSched midSched q S
-      fuelR fuelI κ [] hfuel hpm)
-  have hsum : ν₁ κ + ν₂ κ + pMax κ < 1 := by
-    have h2 : ν₁ κ + ν₂ κ < c := by
-      have := add_lt_add hlt₁ hlt₂
-      rwa [add_halves] at this
-    calc
-      ν₁ κ + ν₂ κ + pMax κ < c + pMax κ := add_lt_add_left h2 (pMax κ)
-      _ = pMax κ + c := add_comm _ _
-      _ ≤ 1 := hg
-  exact not_lt_of_ge (htr.trans (add_le_add (add_le_add (hbd₁ κ []) (hbd₂ κ [])) le_rfl)) hsum
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp (h0.and (h1.and (hIn0.and hIn1)))
+  let qEnv : Polynomial ℕ := p0 + 2 * p1 + 2 * pStep + 2
+  let ZSplit : Environment 2 Query Value
+      (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg)) :=
+    fun κ' z =>
+      if N ≤ κ' then splitViewROEnv P (fun _ => []) (fun _ => []) q κ' z else pure false
+  let ZPred : Environment 2 Query Value
+      (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR Value (Option Msg)) :=
+    fun κ' z =>
+      if N ≤ κ' then predictROEnv P (fun _ => []) (fun _ => []) q κ' z else pure false
+  obtain ⟨ν₁, hν₁, hbd₁⟩ := hall ∅ ZSplit qEnv fun κ' z' => by
+    by_cases hκ : N ≤ κ'
+    · obtain ⟨h0', h1', hIn0', _⟩ := hN κ' hκ
+      simpa only [ZSplit, hκ, ↓reduceIte] using
+        (isQueryBounded_splitViewROEnv_nil P q κ' z' h0' h1' hIn0').mono <| by
+          simp only [qEnv, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]
+          omega
+    · simp only [ZSplit, hκ, ↓reduceIte]
+      exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
+  obtain ⟨ν₂, hν₂, hbd₂⟩ := hall ∅ ZPred qEnv fun κ' z' => by
+    by_cases hκ : N ≤ κ'
+    · obtain ⟨h0', h1', hIn0', hIn1'⟩ := hN κ' hκ
+      simpa only [ZPred, hκ, ↓reduceIte] using
+        (isQueryBounded_predictROEnv_nil P q κ' z' h0' h1' hIn0' hIn1').mono <| by
+          simp only [qEnv, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]
+          omega
+    · simp only [ZPred, hκ, ↓reduceIte]
+      exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
+  have hle : (fun κ => 1 - pMax κ) ≤ᶠ[Filter.atTop] (fun κ => ν₁ κ + ν₂ κ) := by
+    filter_upwards [Filter.eventually_ge_atTop N, hfR, hpMax] with κ hκ hfuel hpm
+    have htr := one_sub_le_advantage_typedPush_splitView_add_predict sample P
+      (fun _ => []) (fun _ => []) q S fuelR fuelI κ []
+      (by simpa only [List.length_nil, Nat.mul_zero, Nat.add_zero] using hfuel) hpm
+    have h1 : Game.advantage
+        (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR
+          ⟨∅, splitViewROEnv P (fun _ => []) (fun _ => []) q, []⟩ κ)
+        (ucTypedPushGame (fro 2 sample).toProtocol S fuelI
+          ⟨∅, splitViewROEnv P (fun _ => []) (fun _ => []) q, []⟩ κ) ≤ ν₁ κ := by
+      have heq1 : ucEnvComp ZSplit κ =
+          ucEnvComp (splitViewROEnv P (fun _ => []) (fun _ => []) q) κ := by
+        simp only [ucEnvComp, ZSplit, hκ, ↓reduceIte]
+      have h := hbd₁ κ []
+      simpa only [ucTypedPushGame, ucTypedPushSystem, heq1] using h
+    have h2 : Game.advantage
+        (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR
+          ⟨∅, predictROEnv P (fun _ => []) (fun _ => []) q, []⟩ κ)
+        (ucTypedPushGame (fro 2 sample).toProtocol S fuelI
+          ⟨∅, predictROEnv P (fun _ => []) (fun _ => []) q, []⟩ κ) ≤ ν₂ κ := by
+      have heq2 : ucEnvComp ZPred κ =
+          ucEnvComp (predictROEnv P (fun _ => []) (fun _ => []) q) κ := by
+        simp only [ucEnvComp, ZPred, hκ, ↓reduceIte]
+      have h := hbd₂ κ []
+      simpa only [ucTypedPushGame, ucTypedPushSystem, heq2] using h
+    exact htr.trans (add_le_add h1 h2)
+  exact hgap (negligible_of_eventually_le (hν₁.add hν₂) hle)
 
-/-- Sharp asymptotic per-`(C, Z)` statistical impossibility in `ucTypedPushGame` against
-`froDyadic 2 Query bits` whenever `1 <= bits kappa` eventually. -/
+/-- Sharp asymptotic statistical impossibility in `ucTypedPushGame` at `C = empty` (simulators
+`S` and ideal fuel schedules `fuelI` fixed before `(C, Z)`) against `froDyadic 2 Query bits`
+whenever `1 <= bits kappa` infinitely often (exact negation `bits kappa = 0` eventually makes
+`froDyadic` eventually deterministic and constant `0`). -/
 public theorem not_plainRO_typedPush_negligible_froDyadic [BEq Query] [LawfulBEq Query]
-    (bits : ℕ → ℕ) (P : PlainROProtocol Query ℕ S0 S1 Msg)
-    (preSched midSched : ℕ → List RORelayDir) (q : ℕ → Query)
-    (p0 p1 pStep pB : Polynomial ℕ)
-    (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (h1 : ∀ κ, (P.init1 κ).IsQueryBounded (p1.eval κ))
-    (hIn0 : ∀ κ s, (P.onInput0 κ (q κ) s).IsQueryBounded (pStep.eval κ))
-    (hIn1 : ∀ κ s, (P.onInput1 κ (q κ) s).IsQueryBounded (pStep.eval κ))
-    (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
-    (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
-    (hS1 : ∀ κ s, (P.send1 κ s).IsQueryBounded (pStep.eval κ))
-    (hR1 : ∀ κ m s, (P.recv1 κ m s).IsQueryBounded (pStep.eval κ))
-    (hpB : ∀ κ, (preSched κ).length + (midSched κ).length ≤ pB.eval κ)
+    (bits : ℕ → ℕ) (P : PlainROProtocol Query ℕ S0 S1 Msg) (q : ℕ → Query)
+    (p0 p1 pStep : Polynomial ℕ)
+    (h0 : ∀ᶠ κ in Filter.atTop, (P.init0 κ).IsQueryBounded (p0.eval κ))
+    (h1 : ∀ᶠ κ in Filter.atTop, (P.init1 κ).IsQueryBounded (p1.eval κ))
+    (hIn0 : ∀ᶠ κ in Filter.atTop, ∀ s, (P.onInput0 κ (q κ) s).IsQueryBounded (pStep.eval κ))
+    (hIn1 : ∀ᶠ κ in Filter.atTop, ∀ s, (P.onInput1 κ (q κ) s).IsQueryBounded (pStep.eval κ))
     (fuelR fuelI : ℕ → List Bool → ℕ)
-    (hfR : ∀ᶠ κ in Filter.atTop,
-      ucPullBridgeFuel (2 * (preSched κ).length + (midSched κ).length + 2) 1 ≤ fuelR κ [])
-    (hbits : ∀ᶠ κ in Filter.atTop, 1 ≤ bits κ)
+    (hfR : ∀ᶠ κ in Filter.atTop, ucPullBridgeFuel 2 1 ≤ fuelR κ [])
+    (hbits : ∃ᶠ κ in Filter.atTop, 1 ≤ bits κ)
     (S : ExecAdversary 2 Query ℕ Query ℕ
       (RoutedNetQ 2 Query (PlainRONetQ Msg)) (RoutedNetR ℕ (Option Msg))) :
     ¬ ∀ (C : Finset (Fin 2))
@@ -334,72 +344,78 @@ public theorem not_plainRO_typedPush_negligible_froDyadic [BEq Query] [LawfulBEq
         ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
           ∀ κ z, Game.advantage
             (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) fuelR ⟨C, Z, z⟩ κ)
-            (ucTypedPushGame (froDyadic 2 Query bits).toProtocol S fuelI ⟨C, Z, z⟩ κ) ≤ ν κ :=
-  not_plainRO_typedPush_negligible (fun κ _ => dyadicSample bits κ) P preSched midSched q
-    p0 p1 pStep pB h0 h1 hIn0 hIn1 hS0 hR0 hS1 hR1 hpB fuelR fuelI hfR (fun _ => (1 / 2 : ℝ≥0))
-    (hbits.mono fun κ hκ y => by
-      have hpow : (2 : ℝ≥0∞) ≤ (2 : ℝ≥0∞) ^ bits κ := by
-        simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0∞) ≤ 2) hκ
-      have hle : (dyadicSample bits κ).eval y ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
-        refine (eval_dyadicSample_le bits κ y).trans ?_
-        have hinv : ((2 : ℝ≥0∞) ^ bits κ)⁻¹ ≤ (2 : ℝ≥0∞)⁻¹ := ENNReal.inv_le_inv.mpr hpow
-        simpa only [one_div, ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat]
-          using hinv
-      exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _))
-    (c := (1 / 2 : ℝ≥0)) (by norm_num)
-    (Filter.Eventually.of_forall fun _ => by norm_num) S
+            (ucTypedPushGame (froDyadic 2 Query bits).toProtocol S fuelI ⟨C, Z, z⟩ κ) ≤ ν κ := by
+  refine not_plainRO_typedPush_negligible (fun κ _ => dyadicSample bits κ) P q p0 p1 pStep
+    h0 h1 hIn0 hIn1 fuelR fuelI hfR (fun κ => ((2 : ℝ≥0) ^ bits κ)⁻¹)
+    (Filter.Eventually.of_forall fun κ y => ?_) ?_ S
+  · have hle : (dyadicSample bits κ).eval y ≤ ((((2 : ℝ≥0) ^ bits κ)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+      simpa only [ENNReal.coe_inv (pow_ne_zero (bits κ) (by norm_num : (2 : ℝ≥0) ≠ 0)),
+        ENNReal.coe_pow, ENNReal.coe_ofNat] using eval_dyadicSample_le bits κ y
+    exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _)
+  · intro hneg
+    have hsmall : ∀ᶠ κ in Filter.atTop, 1 - ((2 : ℝ≥0) ^ bits κ)⁻¹ < (1 / 2 : ℝ≥0) := by
+      simpa only [pow_zero, one_mul] using
+        (hneg 0).eventually_lt_const (by norm_num : (0 : ℝ≥0) < 1 / 2)
+    obtain ⟨κ, hκ, hlt⟩ := (hbits.and_eventually hsmall).exists
+    have hpow : (2 : ℝ≥0) ≤ (2 : ℝ≥0) ^ bits κ := by
+      simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) hκ
+    have hinv : ((2 : ℝ≥0) ^ bits κ)⁻¹ ≤ (1 / 2 : ℝ≥0) := by
+      rw [one_div]
+      exact inv_anti₀ (by norm_num : (0 : ℝ≥0) < 2) hpow
+    have hge : (1 / 2 : ℝ≥0) ≤ 1 - ((2 : ℝ≥0) ^ bits κ)⁻¹ := by
+      refine le_tsub_of_add_le_left ?_
+      have hadd : ((2 : ℝ≥0) ^ bits κ)⁻¹ + (1 / 2 : ℝ≥0) ≤ 1 / 2 + 1 / 2 :=
+        add_le_add hinv le_rfl
+      simpa only [add_halves] using hadd
+    exact not_lt_of_ge hge hlt
 
 end Lift
 
 /-! ### 3. Closed non-vacuous witnesses -/
 
-private def constZeroROProtocol : PlainROProtocol Unit ℕ Unit Unit Unit where
-  init0 _ := pure ()
-  init1 _ := pure ()
-  onInput0 _ _ _ := pure (some 0, ())
-  onInput1 _ _ _ := pure (some 0, ())
-  send0 _ _ := pure (none, ())
-  recv0 _ _ _ := pure ()
-  send1 _ _ := pure (none, ())
-  recv1 _ _ _ := pure ()
-
-private noncomputable def halfConstROProtocol : PlainROProtocol Unit ℕ Unit Unit Unit where
-  init0 _ := pure ()
-  init1 _ := pure ()
-  onInput0 _ _ _ := do
-    let b ← ProbComp.uniform Bool
-    pure (if b then some 0 else none, ())
-  onInput1 _ _ _ := do
-    let b ← ProbComp.uniform Bool
-    pure (if b then some 0 else none, ())
-  send0 _ _ := pure (none, ())
-  recv0 _ _ _ := pure ()
-  send1 _ _ := pure (none, ())
-  recv1 _ _ _ := pure ()
-
 -- Honest-run completion at `fuelR = 9 = ucPullBridgeFuel 2 1`.
 private example :
-    (run (ucTypedPushSystem constZeroROProtocol.toProtocol (dummyAdversary 2 _ _) ∅
+    let P : PlainROProtocol Unit ℕ Unit Unit Unit :=
+      { init0 := fun _ => pure ()
+        init1 := fun _ => pure ()
+        onInput0 := fun _ _ _ => pure (some 0, ())
+        onInput1 := fun _ _ _ => pure (some 0, ())
+        send0 := fun _ _ => pure (none, ())
+        recv0 := fun _ _ _ => pure ()
+        send1 := fun _ _ => pure (none, ())
+        recv1 := fun _ _ _ => pure () }
+    (run (ucTypedPushSystem P.toProtocol (dummyAdversary 2 _ _) ∅
         (honestROEnv Unit ℕ Unit (fun _ => []) (fun _ => []) (fun _ => ())) 0)
       [] 9).eval = PMF.pure (some true) := by
-  rw [eval_run_honestROEnv_real_typedPush constZeroROProtocol
+  intro P
+  rw [eval_run_honestROEnv_real_typedPush P
       (fun _ => []) (fun _ => []) (fun _ => ()) 0 [] (by decide)]
   rw [PlainROProtocol.honestAgreeGame]
-  simp [constZeroROProtocol, runDirectSched]
+  simp [P, runDirectSched]
 
--- Closed concrete `ucTypedPushGame` refutation on `constZeroROProtocol` against 1-bit `froDyadic`
--- at `fuelR = 9 = ucPullBridgeFuel 2 1`, arbitrary unbounded simulator `S` and arbitrary `fuelI`.
+-- Closed concrete `ucTypedPushGame` refutation on a constant-zero protocol against 1-bit
+-- `froDyadic` at `fuelR = 9 = ucPullBridgeFuel 2 1`, arbitrary unbounded `S` and `fuelI`.
 private example :
+    let P : PlainROProtocol Unit ℕ Unit Unit Unit :=
+      { init0 := fun _ => pure ()
+        init1 := fun _ => pure ()
+        onInput0 := fun _ _ _ => pure (some 0, ())
+        onInput1 := fun _ _ _ => pure (some 0, ())
+        send0 := fun _ _ => pure (none, ())
+        recv0 := fun _ _ _ => pure ()
+        send1 := fun _ _ => pure (none, ())
+        recv1 := fun _ _ _ => pure () }
     ∀ (S : ExecAdversary 2 Unit ℕ Unit ℕ
         (RoutedNetQ 2 Unit (PlainRONetQ Unit)) (RoutedNetR ℕ (Option Unit)))
       (fuelI : ℕ → List Bool → ℕ),
       ¬ Game.IndistinguishableWithin
-          (ucTypedPushGame constZeroROProtocol.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 9))
+          (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 9))
           (ucTypedPushGame (froDyadic 2 Unit (fun _ => 1)).toProtocol S fuelI)
-          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 8 : ℝ≥0)) :=
-  fun S fuelI =>
-    not_plainRO_typedPush_indistinguishableWithin_of_lt (fun κ _ => dyadicSample (fun _ => 1) κ)
-      constZeroROProtocol (fun _ => []) (fun _ => []) (fun _ => ()) S
+          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 8 : ℝ≥0)) := by
+  intro P S fuelI
+  exact not_plainRO_typedPush_indistinguishableWithin_of_lt
+    (fun κ _ => dyadicSample (fun _ => 1) κ)
+    P (fun _ => []) (fun _ => []) (fun _ => ()) S
       (κ := 0) (rSplit := ()) (rPred := ()) (z := []) (pMax := (1 / 2 : ℝ≥0))
       trivial trivial (by decide)
       (fun y => (ENNReal.toNNReal_mono ENNReal.coe_ne_top <|
@@ -408,19 +424,33 @@ private example :
         (ENNReal.toNNReal_coe _))
       (by norm_num)
 
--- Closed concrete `ucTypedPushGame` refutation on fractional `halfConstROProtocol` against 3-bit
--- `froDyadic` at `fuelR = 9 = ucPullBridgeFuel 2 1`, arbitrary simulator `S` and arbitrary `fuelI`.
+-- Closed concrete `ucTypedPushGame` refutation on a fractional coin-flip protocol against 3-bit
+-- `froDyadic` at `fuelR = 9 = ucPullBridgeFuel 2 1`, arbitrary unbounded `S` and `fuelI`.
 private example :
+    let P : PlainROProtocol Unit ℕ Unit Unit Unit :=
+      { init0 := fun _ => pure ()
+        init1 := fun _ => pure ()
+        onInput0 := fun _ _ _ => do
+          let b ← ProbComp.uniform Bool
+          pure (if b then some 0 else none, ())
+        onInput1 := fun _ _ _ => do
+          let b ← ProbComp.uniform Bool
+          pure (if b then some 0 else none, ())
+        send0 := fun _ _ => pure (none, ())
+        recv0 := fun _ _ _ => pure ()
+        send1 := fun _ _ => pure (none, ())
+        recv1 := fun _ _ _ => pure () }
     ∀ (S : ExecAdversary 2 Unit ℕ Unit ℕ
         (RoutedNetQ 2 Unit (PlainRONetQ Unit)) (RoutedNetR ℕ (Option Unit)))
       (fuelI : ℕ → List Bool → ℕ),
       ¬ Game.IndistinguishableWithin
-          (ucTypedPushGame halfConstROProtocol.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 9))
+          (ucTypedPushGame P.toProtocol (dummyAdversary 2 _ _) (fun _ _ => 9))
           (ucTypedPushGame (froDyadic 2 Unit (fun _ => 3)).toProtocol S fuelI)
-          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) :=
-  fun S fuelI =>
-    not_plainRO_typedPush_indistinguishableWithin_of_lt (fun κ _ => dyadicSample (fun _ => 3) κ)
-      halfConstROProtocol (fun _ => []) (fun _ => []) (fun _ => ()) S
+          (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  intro P S fuelI
+  exact not_plainRO_typedPush_indistinguishableWithin_of_lt
+    (fun κ _ => dyadicSample (fun _ => 3) κ)
+    P (fun _ => []) (fun _ => []) (fun _ => ()) S
       (κ := 0) (rSplit := ()) (rPred := ()) (z := []) (pMax := (1 / 8 : ℝ≥0))
       trivial trivial (by decide)
       (fun y => (ENNReal.toNNReal_mono ENNReal.coe_ne_top <|

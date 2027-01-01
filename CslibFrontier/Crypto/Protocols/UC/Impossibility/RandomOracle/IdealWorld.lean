@@ -7,13 +7,13 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.RandomOracle.Defs
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -102,6 +102,29 @@ private theorem fro_corruptRouter_lookup_some_step {Query Value : Type} [BEq Que
     rw [Machine.closeEval_sample] at hs'
     exact evalRandomOracle_lookup_some_preserved sample ht hs'
 
+private def froSt {Query Value AdvQ AdvR : Type} [BEq Query] [LawfulBEq Query]
+    (sample : ℕ → Query → ProbComp Value)
+    (S : ExecAdversary 2 Query Value Query Value AdvQ AdvR) (κ : ℕ)
+    (sA : (S κ ∅).State) (sP : RandomOracleState Query Value) :
+    (execMachine (fro 2 sample).toProtocol S κ ∅).State :=
+  (sA, sP)
+
+private theorem closeEval_execMachine_fro_inl {Query Value AdvQ AdvR : Type} [BEq Query]
+    [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value)
+    (S : ExecAdversary 2 Query Value Query Value AdvQ AdvR) (κ : ℕ)
+    (i : Fin 2) (q : Query) (sA : (S κ ∅).State) (sP : RandomOracleState Query Value) :
+    Machine.closeEval
+        (((execMachine (fro 2 sample).toProtocol S κ ∅).handle (.inl (i, q))).run
+          (froSt sample S κ sA sP)) =
+      ((evalRandomOracle sample q).run sP).eval.map fun p =>
+        (some p.1, froSt sample S κ sA p.2) := by
+  rw [execMachine_handle_inl_of_notMem _ S κ ∅ (Finset.notMem_empty i), Machine.closeEval_map]
+  change (Machine.closeEval (ProbOracleComp.sample
+      ((evalRandomOracle sample q).run sP >>= fun p => pure (some p.1, p.2)))).map _ = _
+  simp only [Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+    Function.comp_def, PMF.bind_bind, PMF.pure_bind, froSt]
+  rfl
+
 private theorem fro_execMachine_lookup_some_step {Query Value AdvQ AdvR : Type} [BEq Query]
     [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value)
     (S : ExecAdversary 2 Query Value Query Value AdvQ AdvR) (κ : ℕ) (q : Query) (v : Value)
@@ -112,16 +135,15 @@ private theorem fro_execMachine_lookup_some_step {Query Value AdvQ AdvR : Type} 
     (hr : (r, st') ∈ (Machine.closeEval
       (((execMachine (fro 2 sample).toProtocol S κ ∅).handle eq).run st)).support) :
     st'.2.cache.lookup q = some v := by
+  let sA : (S κ ∅).State := st.1
+  let sP : RandomOracleState Query Value := st.2
+  change (r, st') ∈ (Machine.closeEval
+    (((execMachine (fro 2 sample).toProtocol S κ ∅).handle eq).run
+      (froSt sample S κ sA sP))).support at hr
   rcases eq with ⟨i, q'⟩ | aq
-  · rw [execMachine_handle_inl_of_notMem _ S κ ∅ (Finset.notMem_empty i),
-      Machine.closeEval_map, PMF.mem_support_map_iff] at hr
-    obtain ⟨⟨_, s'⟩, hs', heq⟩ := hr
+  · rw [closeEval_execMachine_fro_inl, PMF.mem_support_map_iff] at hr
+    obtain ⟨⟨_, s'⟩, hv', heq⟩ := hr
     cases (Prod.mk.inj heq).2
-    change _ ∈ (Machine.closeEval (ProbOracleComp.sample
-      ((evalRandomOracle sample q').run st.2 >>= fun p => pure (some p.1, p.2)))).support at hs'
-    rw [Machine.closeEval_sample] at hs'
-    supp_cases hs' with ⟨⟨v', s''⟩, hv', heq2⟩
-    cases heq2.2
     exact evalRandomOracle_lookup_some_preserved sample hs hv'
   · rw [execMachine_handle_inr, Machine.closeEval_map, PMF.mem_support_map_iff] at hr
     obtain ⟨⟨⟨_, _⟩, sP''⟩, hz, heq⟩ := hr
@@ -133,7 +155,7 @@ private theorem fro_execMachine_lookup_some_step {Query Value AdvQ AdvR : Type} 
           (.inr nq)).run t))
       (invariant := fun t => t.cache.lookup q = some v)
       (fun nq t ht _ t' hy => fro_corruptRouter_lookup_some_step sample κ q v nq t ht hy)
-      (((S κ ∅).handle aq).run st.1) st.2 hs _ sP'' hz
+      (((S κ ∅).handle aq).run sA) sP hs _ sP'' hz
 
 private theorem fro_query0_then_prog_query1_support {Query Value AdvQ AdvR α β : Type} [BEq Query]
     [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value)
@@ -161,20 +183,17 @@ private theorem fro_query0_then_prog_query1_support {Query Value AdvQ AdvR α β
   rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hout
   supp_cases hout with ⟨⟨v0?, st₂⟩, hq0, hout⟩
   have hv0 : ∃ v, v0? = some v ∧ st₂.2.cache.lookup q = some v := by
-    rw [execMachine_handle_inl_of_notMem _ S κ ∅ (Finset.notMem_empty 0),
-      Machine.closeEval_map, PMF.mem_support_map_iff] at hq0
-    obtain ⟨⟨o, s'⟩, hs', heq⟩ := hq0
+    let sA₁ : (S κ ∅).State := st₁.1
+    let sP₁ : RandomOracleState Query Value := st₁.2
+    change (v0?, st₂) ∈ (Machine.closeEval
+      (((execMachine (fro 2 sample).toProtocol S κ ∅).handle (.inl (0, q))).run
+        (froSt sample S κ sA₁ sP₁))).support at hq0
+    rw [closeEval_execMachine_fro_inl, PMF.mem_support_map_iff] at hq0
+    obtain ⟨⟨v, s'⟩, hv, heq⟩ := hq0
     have ⟨ho, hst⟩ := Prod.mk.inj heq
     subst ho
     subst hst
-    change _ ∈ (Machine.closeEval (ProbOracleComp.sample
-      ((evalRandomOracle sample q).run st₁.2 >>= fun p => pure (some p.1, p.2)))).support at hs'
-    rw [Machine.closeEval_sample] at hs'
-    supp_cases hs' with ⟨⟨v, s''⟩, hv, heq2⟩
-    rcases heq2 with ⟨ho2, hs2⟩
-    subst ho2
-    subst hs2
-    exact ⟨v, rfl, evalRandomOracle_lookup_some_after sample q st₁.2 hv⟩
+    exact ⟨v, rfl, evalRandomOracle_lookup_some_after sample q sP₁ hv⟩
   obtain ⟨v, rfl, hlk₂⟩ := hv0
   rw [Machine.runFrom_bind, Machine.closeEval_bind] at hout
   supp_cases hout with ⟨⟨_, st₃⟩, hmid, hout⟩
@@ -188,16 +207,14 @@ private theorem fro_query0_then_prog_query1_support {Query Value AdvQ AdvR α β
   rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hout
   supp_cases hout with ⟨⟨v1?, st₄⟩, hq1, hout⟩
   have hv1 : v1? = some v := by
-    rw [execMachine_handle_inl_of_notMem _ S κ ∅ (Finset.notMem_empty 1),
-      Machine.closeEval_map, PMF.mem_support_map_iff] at hq1
-    obtain ⟨⟨o, s'⟩, hs', heq⟩ := hq1
-    have ho := (Prod.mk.inj heq).1
-    subst ho
-    change _ ∈ (Machine.closeEval (ProbOracleComp.sample
-      ((evalRandomOracle sample q).run st₃.2 >>= fun p => pure (some p.1, p.2)))).support at hs'
-    rw [Machine.closeEval_sample, ProbComp.eval_bind,
-      evalRandomOracle_eq_of_lookup_some sample hlk₃, PMF.pure_bind, ProbComp.eval_pure] at hs'
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hs')).1
+    let sA₃ : (S κ ∅).State := st₃.1
+    let sP₃ : RandomOracleState Query Value := st₃.2
+    change (v1?, st₄) ∈ (Machine.closeEval
+      (((execMachine (fro 2 sample).toProtocol S κ ∅).handle (.inl (1, q))).run
+        (froSt sample S κ sA₃ sP₃))).support at hq1
+    rw [closeEval_execMachine_fro_inl, evalRandomOracle_eq_of_lookup_some sample hlk₃,
+      PMF.pure_map, PMF.mem_support_pure_iff] at hq1
+    exact (Prod.mk.inj hq1).1
   rw [hv1, Machine.runFrom_pure, Machine.closeEval_pure] at hout
   have hEq := congrArg Prod.fst ((PMF.mem_support_pure_iff _ _).mp hout)
   simpa [hEq] using hpost v
@@ -334,19 +351,19 @@ private theorem fro_execMachine_marginal_inv {Query Value AdvQ AdvR α : Type} [
   rw [Machine.closeEval_runFrom]
   refine runWith_bind_inv _ (fun t => ((evalRandomOracle sample q).run t.2).eval.map Prod.fst)
     (fun eq t => ?_) prog st
+  let sA : (S κ ∅).State := t.1
+  let sP : RandomOracleState Query Value := t.2
+  change (Machine.closeEval (((execMachine (fro 2 sample).toProtocol S κ ∅).handle eq).run
+      (froSt sample S κ sA sP))).bind
+      (fun p => ((evalRandomOracle sample q).run p.2.2).eval.map Prod.fst) =
+    ((evalRandomOracle sample q).run sP).eval.map Prod.fst
   rcases eq with ⟨i, q'⟩ | aq
-  · rw [execMachine_handle_inl_of_notMem _ S κ ∅ (Finset.notMem_empty i),
-      Machine.closeEval_map, PMF.bind_map]
-    change (Machine.closeEval (ProbOracleComp.sample
-        ((evalRandomOracle sample q').run t.2 >>= fun p => pure (some p.1, p.2)))).bind
-        (fun p => ((evalRandomOracle sample q).run p.2).eval.map Prod.fst) = _
-    rw [Machine.closeEval_sample, ProbComp.eval_bind, PMF.bind_bind]
-    simpa only [ProbComp.eval_pure, PMF.pure_bind] using
-      eval_evalRandomOracle_map_fst_step sample q' q t.2
+  · rw [closeEval_execMachine_fro_inl, PMF.bind_map]
+    exact eval_evalRandomOracle_map_fst_step sample q' q sP
   · rw [execMachine_handle_inr, Machine.closeEval_map, PMF.bind_map, closeEval_runFrom_liftNet]
     exact runWith_bind_inv _ (fun s => ((evalRandomOracle sample q).run s).eval.map Prod.fst)
       (fun nq s => fro_corruptRouter_marginal_step sample κ q nq s)
-      (((S κ ∅).handle aq).run t.1) t.2
+      (((S κ ∅).handle aq).run sA) sP
 
 /-- Exact ideal-world distribution of `predictROEnv` against `fro 2 sample` at `C = empty`: for
 every simulator `S` (even computationally unbounded), the queried value from `fro` is distributed
@@ -394,20 +411,17 @@ public theorem eval_exec_fro_predictROEnv {Query Value S0 S1 Msg : Type} [BEq Qu
           decide (v1?.isSome ∧ some v = v1?) := by
     rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind, PMF.map_bind]
     refine congrArg (PMF.bind _) (funext fun ⟨_, st₁⟩ => ?_)
-    rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, PMF.map_bind,
-      execMachine_handle_inl_of_notMem _ S κ ∅ (Finset.notMem_empty 0),
-      Machine.closeEval_map, PMF.bind_map]
-    change ((Machine.closeEval (ProbOracleComp.sample
-        ((evalRandomOracle sample (q κ)).run st₁.2 >>= fun p => pure (some p.1, p.2)))).bind
-        fun p => (Machine.closeEval (M.runFrom (pure (decide (v1?.isSome ∧ p.1 = v1?)))
-          (st₁.1, p.2))).map Prod.fst) = _
-    simp only [Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.map]
-    refine congrArg (PMF.bind _) (funext fun a => ?_)
-    let st₂ : M.State := (st₁.1, a.2)
-    change (Machine.closeEval (M.runFrom (pure (decide (v1?.isSome ∧ some a.1 = v1?))) st₂)).bind
-        (fun x => PMF.pure x.1) = _
-    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]
+    let sA₁ : (S κ ∅).State := st₁.1
+    let sP₁ : RandomOracleState Query Value := st₁.2
+    change (Machine.closeEval (M.runFrom (queryParty 0 (q κ) >>= fun v0? =>
+        pure (decide (v1?.isSome ∧ v0? = v1?))) (froSt sample S κ sA₁ sP₁))).map Prod.fst = _
+    rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, PMF.map_bind]
+    change (Machine.closeEval (((execMachine (fro 2 sample).toProtocol S κ ∅).handle
+        (.inl (0, q κ))).run (froSt sample S κ sA₁ sP₁))).bind _ = _
+    rw [closeEval_execMachine_fro_inl, PMF.bind_map]
+    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.map,
+      Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+    rfl
   simpa only [pref, bind_assoc] using hrew.trans <| by
     rw [fro_execMachine_marginal_inv sample S κ (q κ) pref st₀]
     have h0 : ((evalRandomOracle sample (q κ)).run st₀.2).eval.map Prod.fst =
@@ -441,13 +455,9 @@ public theorem succProbability_exec_fro_predictROEnv_le {Query Value S0 S1 Msg :
   cases v1? with
   | none => simp [Game.succProbability]
   | some y =>
-    have htrue : ((sample κ (q κ)).eval.map fun v => decide (v = y)) true =
-        (sample κ (q κ)).eval y := by
-      rw [PMF.map_apply, tsum_eq_single y]
-      · simp
-      · intro v hv
-        simp [hv]
-    rw [Game.succProbability, htrue]
+    dsimp only
+    rw [Game.succProbability, Probability.PMF.map_apply_eq_of_unique _ (a₀ := y)
+      (decide_eq_true rfl) fun _ _ h => of_decide_eq_true h]
     exact hpMax y
 
 end Cslib.Crypto.Protocols.UC.RO
