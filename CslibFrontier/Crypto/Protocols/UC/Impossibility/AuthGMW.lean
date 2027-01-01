@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthGMW.Defs
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthGMW.Ideal
-import CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthGMW.Real
+import CslibFrontier.Crypto.Protocols.UC.Impossibility.MultiPartyPlain
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
@@ -21,20 +21,22 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 This module proves original concrete quantitative trade-offs and sharp asymptotic statistical
 call-bounded UC impossibility theorems at `C = empty` (all `n` parties honest) for any plain-model
 unauthenticated-network protocol `PlainAuthGMWProtocol` (`Defs.lean`) targeting `fAuthGMW n cap`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMW.lean`).
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/AuthGMW.lean`), built on the polymorphic
+plain-model engine (`CslibFrontier/Crypto/Protocols/UC/Impossibility/MultiPartyPlain.lean`).
 
 ## Attacks and quantitative trade-offs
 
-1. **Single-session wire/opening impersonation (`forgeEnv`):** for any peer `peer != (sc k).target`
-   and any predicate satisfying `(sc k).pred none = false` (covering `queryWire` with
-   `hasWireReady`, `queryOpen` with `hasOpenedBit b`, and `aborted` across all input and gate
-   wires), `forgeEnv` keeps only `(sc k).target` active and simulates every other party locally
-   over unauthenticated `step`/`deliver` queries. Real probability equals `P.acceptProb` (matching
-   `honestEnv`). Ideal probability against `fAuthGMW n cap` at `C = empty` is `0` (`PMF.pure
-   false`) for every unbounded simulator `Sim`, giving exact advantage `P.acceptProb`.
+1. **Single-session wire/opening impersonation (`forgeEnv`):** for any peer `peer != (sc k).target`,
+   any final poll `(sc k).poll : AuthGMWInput n`, and any predicate satisfying
+   `(sc k).pred none = false` (covering `queryWire` with `hasWireReady`, `queryOpen` with
+   `hasOpenedBit b`, and `aborted` across all input and gate wires), `forgeEnv` keeps only
+   `(sc k).target` active and simulates every other party locally over unauthenticated
+   `step`/`deliver` queries. Real probability equals `P.acceptProb` (matching `honestEnv`). Ideal
+   probability against `fAuthGMW n cap` at `C = empty` is `0` (`PMF.pure false`) for every
+   unbounded simulator `Sim`, giving exact advantage `P.acceptProb`.
 2. **Two-session MITM wire-bit equivocation (`mitmEnv`):** for any `owner != target`, wire `w`,
    and bits `b1 != b0`, Session A runs honest `owner` committing wire `w` only to `(owner, b0)`
-   while Session B runs honest `target` polling `openWire w` for `hasOpenedBit b1`. Even when
+   while Session B runs honest `target` polling `queryOpen w` for `hasOpenedBit b1`. Even when
    `n = 2` so both parties participate across the two sessions, real joint probability is
    `acceptProb (scA k) * acceptProb (scB k)` while ideal probability against `fAuthGMW n cap` at
    `C = empty` is `0` (`PMF.pure false`) for every unbounded `Sim`, giving exact advantage
@@ -60,7 +62,7 @@ equivocation.
   unused parties or empty schedules.
 - Simulators receive the static corruption set `C` (here `C = empty`) and are fixed before the
   environment is chosen; environment-dependent simulators are not covered.
-- `PlainAuthGMWProtocol.toProtocol` never overwrites an honest party's local I/O output.
+- `PlainNetProtocol.toProtocol` never overwrites an honest party's local I/O output.
 - Closed non-vacuous `private example` witnesses cover deterministic forwarding (`acceptProb = 1`
   for `n = 2` and `n = 3`, refuting `Realizes` via both `forgeEnv` and `mitmEnv`), fractional
   half-forwarding (`0 < acceptProb = 1/2 < 1`, MITM advantage `1/4`), a rejecting protocol
@@ -88,7 +90,8 @@ equivocation.
 
 namespace Cslib.Crypto.Protocols.UC.AuthGMWImpossibility
 
-open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.MultiPartyPlain
+open Cslib.Probability
 open scoped NNReal ENNReal
 
 /-! ### Quantitative advantage identities -/
@@ -102,10 +105,9 @@ public theorem advantage_forgeEnv_eq_acceptProb {n : ℕ} {S Msg : Type} (cap : 
       (RoutedNetR AuthGMWOutput (Option Msg)))
     (κ : ℕ) (z : List Bool) (hne : peer ≠ (sc κ).target) (hpred : (sc κ).pred none = false) :
     advantage P.toProtocol (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) Sim ∅
-        (forgeEnv P sc) κ z = P.acceptProb κ (sc κ) := by
-  rw [advantage, eval_exec_real_forgeEnv,
-    eval_exec_fAuthGMW_forgeEnv_eq_pure_false cap P sc peer Sim κ z hne hpred,
-    Game.advantage_pure_false, PlainAuthGMWProtocol.acceptProb]
+        (forgeEnv P sc) κ z = P.acceptProb κ (sc κ) :=
+  advantage_forgeEnv_eq_acceptProb_of_ideal_false (fAuthGMW n cap) P sc Sim κ z
+    (eval_exec_fAuthGMW_forgeEnv_eq_pure_false cap P sc peer Sim κ z hne hpred)
 
 /-- Exact two-session MITM wire-bit equivocation advantage at `C = empty` equals
 `P.acceptProb (scA k) * P.acceptProb (scB k)` for every simulator `Sim` (even unbounded). -/
@@ -116,86 +118,16 @@ public theorem advantage_mitmEnv_equiv_eq_mul {n : ℕ} {S Msg : Type} (cap : �
       (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
       (RoutedNetR AuthGMWOutput (Option Msg)))
     (κ : ℕ) (z : List Bool) (hne : owner ≠ target) (hb : b₁ ≠ b₀)
-    (htB : (scB κ).target = target) (hpollB : (scB κ).poll = .openWire w)
+    (htB : (scB κ).target = target) (hpollB : (scB κ).poll = .queryOpen w)
     (hpredB : (scB κ).pred = hasOpenedBit b₁)
-    (hA : ∀ q ∈ (scA κ).inputs, q.1 = owner → WireCommittedTo w owner b₀ q.2) :
+    (hA : ∀ q ∈ (scA κ).inputs, q.1 = owner → WireCommittedTo w owner b₀ q.2)
+    (hPollA : (scA κ).target = owner → WireCommittedTo w owner b₀ (scA κ).poll) :
     advantage P.toProtocol (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) Sim ∅
         (mitmEnv P owner target scA scB) κ z =
-      P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ) := by
-  rw [advantage,
-    eval_exec_fAuthGMW_mitmEnv_equiv_eq_pure_false cap P owner target scA scB w b₀ b₁ Sim κ z
-      hne hb htB hpollB hpredB hA,
-    Game.advantage_pure_false, succProbability_exec_real_mitmEnv P hne]
-
-/-! ### Shared single-`k` and asymptotic impossibility engines -/
-
-private theorem not_emulatesDummyWithin_of_env_at {n : ℕ} {S Msg : Type} (cap : ℕ → ℕ)
-    (P : PlainAuthGMWProtocol n S Msg)
-    (Z : Environment n (AuthGMWInput n) AuthGMWOutput
-      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-      (RoutedNetR AuthGMWOutput (Option Msg)))
-    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) (val : ℝ≥0)
-    (hZ : ∀ z, OracleComp.IsQueryBounded (Z κ z) (q.eval κ))
-    (hadvEq : ∀ (Sim : ExecAdversary n (AuthGMWInput n) AuthGMWOutput
-      (AuthGMWBackQ n) (AuthGMWBackR n)
-      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-      (RoutedNetR AuthGMWOutput (Option Msg))),
-      advantage P.toProtocol (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) Sim ∅ Z κ [] = val)
-    (hgap : err q κ < val) :
-    ¬ EmulatesDummyWithin P.toProtocol (fAuthGMW n cap).toProtocol pD err := by
-  rintro ⟨Sim, _, hadv⟩
-  let Z' : Environment n (AuthGMWInput n) AuthGMWOutput
-      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-      (RoutedNetR AuthGMWOutput (Option Msg)) :=
-    fun κ' z => if κ' = κ then Z κ' z else pure false
-  have hZ' : Z'.PolyBounded q := fun κ' z' => by
-    by_cases hκ : κ' = κ
-    · subst hκ
-      simpa only [Z', ↓reduceIte] using hZ z'
-    · simp only [Z', hκ, ↓reduceIte]
-      exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
-  have hle := hadv ∅ Z' q hZ' κ []
-  dsimp only [Z'] at hle
-  simp only [advantage, exec, ↓reduceIte] at hle
-  change advantage P.toProtocol (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) Sim ∅ Z κ [] ≤
-    err q κ at hle
-  rw [hadvEq Sim] at hle
-  exact not_lt_of_ge hle hgap
-
-private theorem not_realizes_of_eventually_env {n : ℕ} {S Msg : Type} (cap : ℕ → ℕ)
-    (P : PlainAuthGMWProtocol n S Msg)
-    (Z : Environment n (AuthGMWInput n) AuthGMWOutput
-      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-      (RoutedNetR AuthGMWOutput (Option Msg)))
-    (q : Polynomial ℕ) (f : ℕ → ℝ≥0)
-    (hq : ∀ᶠ κ in Filter.atTop, ∀ z, OracleComp.IsQueryBounded (Z κ z) (q.eval κ))
-    (hadvEq : ∀ (Sim : ExecAdversary n (AuthGMWInput n) AuthGMWOutput
-      (AuthGMWBackQ n) (AuthGMWBackR n)
-      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-      (RoutedNetR AuthGMWOutput (Option Msg))),
-      ∀ᶠ κ in Filter.atTop,
-        advantage P.toProtocol (fAuthGMW n cap).toProtocol (dummyAdversary n _ _) Sim ∅ Z κ [] =
-          f κ)
-    (hf : ¬ Negligible f) : ¬ Realizes P.toProtocol (fAuthGMW n cap) := by
-  intro hreal
-  obtain ⟨Sim, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
-  obtain ⟨κ₀, hκ₀⟩ := Filter.eventually_atTop.mp hq
-  let Z' : Environment n (AuthGMWInput n) AuthGMWOutput
-      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-      (RoutedNetR AuthGMWOutput (Option Msg)) :=
-    fun κ z => if κ₀ ≤ κ then Z κ z else pure false
-  have hZ' : Z'.PolyBounded q := fun κ z => by
-    by_cases h : κ₀ ≤ κ
-    · simpa only [Z', h, ↓reduceIte] using hκ₀ κ h z
-    · simp only [Z', h, ↓reduceIte]
-      exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
-  obtain ⟨ν, hν, hadv⟩ := hsim q
-  refine hf (negligible_of_eventually_le hν ?_)
-  filter_upwards [Filter.eventually_ge_atTop κ₀, hadvEq Sim] with κ hge heq
-  have hle := hadv ∅ Z' hZ' κ []
-  dsimp only [Z'] at hle
-  simp only [advantage, exec, hge, ↓reduceIte] at hle
-  exact heq ▸ hle
+      P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ) :=
+  advantage_mitmEnv_eq_mul_of_ideal_false (fAuthGMW n cap) P hne scA scB Sim κ z
+    (eval_exec_fAuthGMW_mitmEnv_equiv_eq_pure_false cap P owner target scA scB w b₀ b₁ Sim κ z
+      hne hb htB hpollB hpredB hA hPollA)
 
 /-! ### Concrete single-`k` and sharp asymptotic UC impossibility -/
 
@@ -211,9 +143,9 @@ public theorem not_emulatesDummyWithin_fAuthGMW_forge {n : ℕ} {S Msg : Type} (
     (hne : peer ≠ sc.target) (hpred : sc.pred none = false)
     (hgap : err q κ < P.acceptProb κ sc) :
     ¬ EmulatesDummyWithin P.toProtocol (fAuthGMW n cap).toProtocol pD err :=
-  not_emulatesDummyWithin_of_env_at cap P (forgeEnv P fun _ => sc) pD q err κ (P.acceptProb κ sc)
-    (fun z => (isQueryBounded_forgeEnv P (fun _ => sc) κ z hInit hStep).mono hq)
-    (fun Sim => advantage_forgeEnv_eq_acceptProb cap P (fun _ => sc) peer Sim κ [] hne hpred) hgap
+  not_emulatesDummyWithin_forgeEnv (fAuthGMW n cap) P sc pD q err κ hInit hStep hq
+    (fun Sim => eval_exec_fAuthGMW_forgeEnv_eq_pure_false cap P (fun _ => sc) peer Sim κ []
+      hne hpred) hgap
 
 /-- Concrete single-`k` statistical UC impossibility (`RealizesWithin`) via wire/opening
 impersonation (`forgeEnv`). -/
@@ -226,9 +158,9 @@ public theorem not_realizesWithin_fAuthGMW_forge {n : ℕ} {S Msg : Type} (cap :
     (hne : peer ≠ sc.target) (hpred : sc.pred none = false)
     (hgap : err 1 q κ < P.acceptProb κ sc) :
     ¬ RealizesWithin P.toProtocol (fAuthGMW n cap) g err :=
-  fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fAuthGMW_forge cap P sc peer pD q (err 1) κ
-      hInit hStep hq hne hpred hgap hd
+  not_realizesWithin_forgeEnv (fAuthGMW n cap) P sc g q err κ hInit hStep hq
+    (fun Sim => eval_exec_fAuthGMW_forgeEnv_eq_pure_false cap P (fun _ => sc) peer Sim κ []
+      hne hpred) hgap
 
 /-- Sharp asymptotic statistical UC impossibility (`Realizes`) via wire/opening impersonation
 (`forgeEnv`): requires only non-negligible completeness and eventual call/scenario bounds. -/
@@ -243,17 +175,10 @@ public theorem not_realizes_fAuthGMW_forge {n : ℕ} {S Msg : Type} (cap : ℕ �
     (hpred : ∀ᶠ κ in Filter.atTop, (sc κ).pred none = false)
     (hacc : ¬ Negligible fun κ => P.acceptProb κ (sc κ)) :
     ¬ Realizes P.toProtocol (fAuthGMW n cap) :=
-  not_realizes_of_eventually_env cap P (forgeEnv P sc)
-    (Polynomial.C (n - 1) * pInit + pB * (pStep + 1)) (fun κ => P.acceptProb κ (sc κ))
-    (by
-      filter_upwards [hInit, hStep, hpB] with κ hi hs hb z
-      exact (isQueryBounded_forgeEnv P sc κ z hi hs).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hb) _)
+  not_realizes_forgeEnv (fAuthGMW n cap) P sc pInit pStep pB hInit hStep hpB
     (fun Sim => by
       filter_upwards [hne, hpred] with κ h1 h2
-      exact advantage_forgeEnv_eq_acceptProb cap P sc (peer κ) Sim κ [] h1 h2)
-    hacc
+      exact eval_exec_fAuthGMW_forgeEnv_eq_pure_false cap P sc (peer κ) Sim κ [] h1 h2) hacc
 
 /-- Concrete single-`k` statistical impossibility against `dummyAdversary` via two-session MITM
 wire-bit equivocation (`mitmEnv`). -/
@@ -262,8 +187,9 @@ public theorem not_emulatesDummyWithin_fAuthGMW_equiv {n : ℕ} {S Msg : Type} (
     (scA scB : AuthGMWScenario n) (w : ℕ) (b₀ b₁ : Bool)
     (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
     (hne : owner ≠ target) (hb : b₁ ≠ b₀) (htB : scB.target = target)
-    (hpollB : scB.poll = .openWire w) (hpredB : scB.pred = hasOpenedBit b₁)
+    (hpollB : scB.poll = .queryOpen w) (hpredB : scB.pred = hasOpenedBit b₁)
     (hA : ∀ x ∈ scA.inputs, x.1 = owner → WireCommittedTo w owner b₀ x.2)
+    (hPollA : scA.target = owner → WireCommittedTo w owner b₀ scA.poll)
     (hInitA : ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded tInit)
     (hInitB : ∀ i, i ≠ target → (P.init κ i).IsQueryBounded tInit)
     (hStepA : SessionStepBounded P κ owner scA tStep)
@@ -271,12 +197,10 @@ public theorem not_emulatesDummyWithin_fAuthGMW_equiv {n : ℕ} {S Msg : Type} (
     (hq : 2 * ((n - 1) * tInit) + (scA.queryBound + scB.queryBound) * (tStep + 1) ≤ q.eval κ)
     (hgap : err q κ < P.acceptProb κ scA * P.acceptProb κ scB) :
     ¬ EmulatesDummyWithin P.toProtocol (fAuthGMW n cap).toProtocol pD err :=
-  not_emulatesDummyWithin_of_env_at cap P (mitmEnv P owner target (fun _ => scA) (fun _ => scB))
-    pD q err κ (P.acceptProb κ scA * P.acceptProb κ scB)
-    (fun z => (isQueryBounded_mitmEnv P owner target (fun _ => scA) (fun _ => scB) κ z
-      hInitA hInitB hStepA hStepB).mono hq)
-    (fun Sim => advantage_mitmEnv_equiv_eq_mul cap P owner target (fun _ => scA) (fun _ => scB)
-      w b₀ b₁ Sim κ [] hne hb htB hpollB hpredB hA) hgap
+  not_emulatesDummyWithin_mitmEnv (fAuthGMW n cap) P hne scA scB pD q err κ
+    hInitA hInitB hStepA hStepB hq
+    (fun Sim => eval_exec_fAuthGMW_mitmEnv_equiv_eq_pure_false cap P owner target
+      (fun _ => scA) (fun _ => scB) w b₀ b₁ Sim κ [] hne hb htB hpollB hpredB hA hPollA) hgap
 
 /-- Concrete single-`k` statistical UC impossibility (`RealizesWithin`) via two-session MITM
 wire-bit equivocation (`mitmEnv`). -/
@@ -285,8 +209,9 @@ public theorem not_realizesWithin_fAuthGMW_equiv {n : ℕ} {S Msg : Type} (cap :
     (scA scB : AuthGMWScenario n) (w : ℕ) (b₀ b₁ : Bool)
     (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {tInit tStep : ℕ}
     (hne : owner ≠ target) (hb : b₁ ≠ b₀) (htB : scB.target = target)
-    (hpollB : scB.poll = .openWire w) (hpredB : scB.pred = hasOpenedBit b₁)
+    (hpollB : scB.poll = .queryOpen w) (hpredB : scB.pred = hasOpenedBit b₁)
     (hA : ∀ x ∈ scA.inputs, x.1 = owner → WireCommittedTo w owner b₀ x.2)
+    (hPollA : scA.target = owner → WireCommittedTo w owner b₀ scA.poll)
     (hInitA : ∀ i, i ≠ owner → (P.init κ i).IsQueryBounded tInit)
     (hInitB : ∀ i, i ≠ target → (P.init κ i).IsQueryBounded tInit)
     (hStepA : SessionStepBounded P κ owner scA tStep)
@@ -294,9 +219,10 @@ public theorem not_realizesWithin_fAuthGMW_equiv {n : ℕ} {S Msg : Type} (cap :
     (hq : 2 * ((n - 1) * tInit) + (scA.queryBound + scB.queryBound) * (tStep + 1) ≤ q.eval κ)
     (hgap : err 1 q κ < P.acceptProb κ scA * P.acceptProb κ scB) :
     ¬ RealizesWithin P.toProtocol (fAuthGMW n cap) g err :=
-  fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fAuthGMW_equiv cap P owner target scA scB w b₀ b₁ pD q (err 1) κ
-      hne hb htB hpollB hpredB hA hInitA hInitB hStepA hStepB hq hgap hd
+  not_realizesWithin_mitmEnv (fAuthGMW n cap) P hne scA scB g q err κ
+    hInitA hInitB hStepA hStepB hq
+    (fun Sim => eval_exec_fAuthGMW_mitmEnv_equiv_eq_pure_false cap P owner target
+      (fun _ => scA) (fun _ => scB) w b₀ b₁ Sim κ [] hne hb htB hpollB hpredB hA hPollA) hgap
 
 /-- Sharp asymptotic statistical UC impossibility (`Realizes`) via two-session MITM wire-bit
 equivocation (`mitmEnv`): requires only non-negligible product completeness and eventual
@@ -312,26 +238,20 @@ public theorem not_realizes_fAuthGMW_equiv {n : ℕ} {S Msg : Type} (cap : ℕ �
     (hpB : ∀ᶠ κ in Filter.atTop, (scA κ).queryBound + (scB κ).queryBound ≤ pB.eval κ)
     (hb : ∀ᶠ κ in Filter.atTop, b₁ κ ≠ b₀ κ)
     (htB : ∀ᶠ κ in Filter.atTop, (scB κ).target = target)
-    (hpollB : ∀ᶠ κ in Filter.atTop, (scB κ).poll = .openWire (w κ))
+    (hpollB : ∀ᶠ κ in Filter.atTop, (scB κ).poll = .queryOpen (w κ))
     (hpredB : ∀ᶠ κ in Filter.atTop, (scB κ).pred = hasOpenedBit (b₁ κ))
     (hA : ∀ᶠ κ in Filter.atTop,
       ∀ q ∈ (scA κ).inputs, q.1 = owner → WireCommittedTo (w κ) owner (b₀ κ) q.2)
+    (hPollA : ∀ᶠ κ in Filter.atTop,
+      (scA κ).target = owner → WireCommittedTo (w κ) owner (b₀ κ) (scA κ).poll)
     (hacc : ¬ Negligible fun κ => P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ)) :
     ¬ Realizes P.toProtocol (fAuthGMW n cap) :=
-  not_realizes_of_eventually_env cap P (mitmEnv P owner target scA scB)
-    (2 * (Polynomial.C (n - 1) * pInit) + pB * (pStep + 1))
-    (fun κ => P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ))
-    (by
-      filter_upwards [hInitA, hInitB, hStepA, hStepB, hpB] with κ hiA hiB hsA hsB hpb z
-      exact (isQueryBounded_mitmEnv P owner target scA scB κ z hiA hiB hsA hsB).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
-          Polynomial.eval_C, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hpb) _)
+  not_realizes_mitmEnv (fAuthGMW n cap) P hne scA scB pInit pStep pB
+    hInitA hInitB hStepA hStepB hpB
     (fun Sim => by
-      filter_upwards [hb, htB, hpollB, hpredB, hA] with κ h1 h2 h3 h4 h5
-      exact advantage_mitmEnv_equiv_eq_mul cap P owner target scA scB (w κ) (b₀ κ) (b₁ κ) Sim κ []
-        hne h1 h2 h3 h4 h5)
-    hacc
+      filter_upwards [hb, htB, hpollB, hpredB, hA, hPollA] with κ h1 h2 h3 h4 h5 h6
+      exact eval_exec_fAuthGMW_mitmEnv_equiv_eq_pure_false cap P owner target scA scB (w κ)
+        (b₀ κ) (b₁ κ) Sim κ [] hne h1 h2 h3 h4 h5 h6) hacc
 
 /-! ### Concrete witness protocols and closed non-vacuous examples -/
 
@@ -369,22 +289,22 @@ private def openSc {n : ℕ} (owner target : Fin n) (b : Bool) : AuthGMWScenario
     inputs := [(owner, .commitInput 0 owner b), (owner, .openTo 0 target)]
     postSched := [(owner, target)]
     target := target
-    poll := .openWire 0
+    poll := .queryOpen 0
     pred := hasOpenedBit b }
 
 private theorem plainForwardAuthGMW_acceptProb {n : ℕ} {owner target : Fin n}
     (hne : owner ≠ target) (κ : ℕ) (b : Bool) :
     (plainForwardAuthGMW n).acceptProb κ (openSc owner target b) = 1 := by
-  rw [PlainAuthGMWProtocol.acceptProb, PlainAuthGMWProtocol.acceptGame]
+  rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
   simp only [openSc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs, pure_bind]
   rw [initMap_pure_eq _ κ {} (fun _ => rfl)]
-  simp [plainForwardAuthGMW, AuthGMWPoll.toInput, hasOpenedBit, List.mem_finRange,
+  simp [plainForwardAuthGMW, hasOpenedBit, List.mem_finRange,
     Function.update_of_ne (Ne.symm hne), Game.succProbability_pure_true]
 
 private theorem halfAuthGMW_acceptProb {n : ℕ} {owner target : Fin n}
     (hne : owner ≠ target) (κ : ℕ) (b : Bool) :
     (halfAuthGMW n).acceptProb κ (openSc owner target b) = (1 / 2 : ℝ≥0) := by
-  rw [PlainAuthGMWProtocol.acceptProb, PlainAuthGMWProtocol.acceptGame]
+  rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
   refine (congrArg Game.succProbability (?_ : _ = (ProbComp.uniform Bool).eval)).trans ?_
   · simp only [openSc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs,
       pure_bind]
@@ -392,8 +312,7 @@ private theorem halfAuthGMW_acceptProb {n : ℕ} {owner target : Fin n}
     simp only [halfAuthGMW, plainForwardAuthGMW, List.mem_finRange, ↓reduceIte,
       Function.update_self, pure_bind, bind_assoc, ProbComp.eval_bind]
     refine (congrArg (PMF.bind _) (funext fun coin => ?_)).trans (PMF.bind_pure _)
-    cases coin <;>
-      simp [AuthGMWPoll.toInput, hasOpenedBit, Function.update_of_ne (Ne.symm hne)]
+    cases coin <;> simp [hasOpenedBit, Function.update_of_ne (Ne.symm hne)]
   · simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
       Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
@@ -432,14 +351,13 @@ private noncomputable def handshakeAuthGMW :
 private theorem plainForwardAuthGMW_stepBounded (n κ : ℕ) (active : Fin n)
     (sc : AuthGMWScenario n) :
     SessionStepBounded (plainForwardAuthGMW n) κ active sc 0 :=
-  ⟨fun p _ _ _ => by
-      cases p.2 <;> dsimp only [plainForwardAuthGMW]
+  SessionStepBounded.of_forall
+    (fun _ x _ => by
+      cases x <;> dsimp only [plainForwardAuthGMW]
       · split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
-      all_goals exact OracleComp.IsCostBounded.pure _ 0,
-   fun _ _ => by
-      cases sc.poll <;> exact OracleComp.IsCostBounded.pure _ 0,
-   fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 0,
-   fun _ _ _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩
+      all_goals exact OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ => OracleComp.IsCostBounded.pure _ 0)
+    (fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 0)
 
 -- Closed `n = 2` and `n = 3` asymptotic witnesses against `fAuthGMW _ (fun _ => 1)` via both
 -- single-session impersonation (`forgeEnv`) and two-session MITM bit equivocation (`mitmEnv`).
@@ -461,7 +379,7 @@ private example :
       (Filter.Eventually.of_forall fun κ => by
         rw [Polynomial.eval_zero]
         exact plainForwardAuthGMW_stepBounded 2 κ 1 _)
-      (Filter.Eventually.of_forall fun _ => by simp [openSc, AuthGMWScenario.queryBound])
+      (Filter.Eventually.of_forall fun _ => by simp [openSc, PlainNetScenario.queryBound])
       (Filter.Eventually.of_forall fun _ => by decide)
       (Filter.Eventually.of_forall fun _ => rfl)
       (Filter.Eventually.of_forall fun _ => rfl)
@@ -469,6 +387,7 @@ private example :
       (Filter.Eventually.of_forall fun _ q hq _ => by
         simp only [openSc, List.mem_cons, List.not_mem_nil, or_false] at hq
         rcases hq with rfl | rfl <;> simp [WireCommittedTo])
+      (Filter.Eventually.of_forall fun _ _ => trivial)
       (by
         simp_rw [plainForwardAuthGMW_acceptProb (by decide : (0 : Fin 2) ≠ 1), mul_one]
         exact not_negligible_const one_ne_zero),
@@ -480,7 +399,7 @@ private example :
       (Filter.Eventually.of_forall fun κ => by
         rw [Polynomial.eval_zero]
         exact plainForwardAuthGMW_stepBounded 3 κ 2 _)
-      (Filter.Eventually.of_forall fun _ => by simp [openSc, AuthGMWScenario.queryBound])
+      (Filter.Eventually.of_forall fun _ => by simp [openSc, PlainNetScenario.queryBound])
       (Filter.Eventually.of_forall fun _ => by decide)
       (Filter.Eventually.of_forall fun _ => rfl)
       (by
@@ -500,19 +419,19 @@ private example :
     fun b => halfAuthGMW_acceptProb (by decide : (0 : Fin 2) ≠ 1) 0 b
   have hStep (active : Fin 2) (b : Bool) : SessionStepBounded (halfAuthGMW 2) 0 active
       (openSc 0 1 b) 1 :=
-    ⟨fun p _ _ _ => by
-        cases p.2 <;> dsimp only [halfAuthGMW, plainForwardAuthGMW]
+    SessionStepBounded.of_forall
+      (fun _ x _ => by
+        cases x <;> dsimp only [halfAuthGMW, plainForwardAuthGMW]
         · split_ifs <;> exact OracleComp.IsCostBounded.pure _ 1
-        all_goals exact OracleComp.IsCostBounded.pure _ 1,
-     fun _ _ => OracleComp.IsCostBounded.pure _ 1,
-     fun _ _ _ _ => (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0,
-     fun _ _ _ _ _ => OracleComp.IsCostBounded.pure _ 1⟩
+        all_goals exact OracleComp.IsCostBounded.pure _ 1)
+      (fun _ _ _ => (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0)
+      (fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 1)
   refine ⟨by norm_num [hhalf], by norm_num [hhalf],
     not_emulatesDummyWithin_fAuthGMW_forge (fun _ => 1) (halfAuthGMW 2) (openSc 0 1 true) 0
       0 10 (fun _ _ => (1 / 4 : ℝ≥0)) 0
       (fun _ _ => OracleComp.IsCostBounded.pure _ 0) (hStep 1 true)
-      (by simp [openSc, AuthGMWScenario.queryBound]) (by decide) rfl
+      (by simp [openSc, PlainNetScenario.queryBound]) (by decide) rfl
       (by norm_num [hhalf]),
     not_emulatesDummyWithin_fAuthGMW_equiv (fun _ => 1) (halfAuthGMW 2) 0 1
       (openSc 0 1 false) (openSc 0 1 true) 0 false true 0 20 (fun _ _ => (1 / 8 : ℝ≥0)) 0
@@ -520,16 +439,17 @@ private example :
       (fun x hx _ => by
         simp only [openSc, List.mem_cons, List.not_mem_nil, or_false] at hx
         rcases hx with rfl | rfl <;> simp [WireCommittedTo])
+      (fun _ => trivial)
       (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
       (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
       (hStep 0 false) (hStep 1 true)
-      (by simp [openSc, AuthGMWScenario.queryBound])
+      (by simp [openSc, PlainNetScenario.queryBound])
       (by norm_num [hhalf])⟩
 
 -- Closed zero-baseline witness (`acceptProb = 0`, matching `fAuthGMW`'s exact `0` baseline).
 private example :
     rejectAuthGMW.acceptProb 0 (openSc 0 1 true) = 0 := by
-  rw [PlainAuthGMWProtocol.acceptProb, PlainAuthGMWProtocol.acceptGame]
+  rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
   simp only [openSc, runDirectSched, directSchedStep, runDirectInputs, pure_bind]
   rw [initMap_pure_eq _ 0 () (fun _ => rfl)]
   simp [rejectAuthGMW, hasOpenedBit, List.mem_finRange, Game.succProbability_pure_false]
@@ -543,7 +463,7 @@ private example :
       inputs := [(0, .commitInput 0 0 true)]
       postSched := [(0, 1)]
       target := 1
-      poll := .openWire 0
+      poll := .queryOpen 0
       pred := hasOpenedBit true }
   refine not_realizes_fAuthGMW_forge (fun _ => 1) handshakeAuthGMW (fun _ => sc) (fun _ => 0)
     0 1 8
@@ -573,15 +493,15 @@ private example :
        fun _ _ _ m _ => by
           simp only [Polynomial.eval_one, handshakeAuthGMW]
           cases m.1 <;> exact OracleComp.IsCostBounded.pure _ 1⟩)
-    (Filter.Eventually.of_forall fun _ => by simp [sc, AuthGMWScenario.queryBound])
+    (Filter.Eventually.of_forall fun _ => by simp [sc, PlainNetScenario.queryBound])
     (Filter.Eventually.of_forall fun _ => by decide)
     (Filter.Eventually.of_forall fun _ => rfl) ?_
   have h1 : ∀ κ, handshakeAuthGMW.acceptProb κ sc = 1 := fun κ => by
-    rw [PlainAuthGMWProtocol.acceptProb, PlainAuthGMWProtocol.acceptGame]
+    rw [PlainNetProtocol.acceptProb, PlainNetProtocol.acceptGame]
     refine (congrArg Game.succProbability ?_).trans Game.succProbability_pure_true
     simp only [sc, runDirectSched, directSchedStep, directDeliverStep, runDirectInputs]
     rw [initMap_pure_eq _ κ (none, none) (fun _ => rfl)]
-    simp only [handshakeAuthGMW, AuthGMWPoll.toInput, List.mem_finRange, ↓reduceIte,
+    simp only [handshakeAuthGMW, List.mem_finRange, ↓reduceIte,
       Function.update_self, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0),
       Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1), pure_bind, bind_assoc,
       ProbComp.eval_bind]

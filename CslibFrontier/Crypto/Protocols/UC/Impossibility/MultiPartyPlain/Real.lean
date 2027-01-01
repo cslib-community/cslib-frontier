@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
-public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthGMW.Defs
+public import CslibFrontier.Crypto.Protocols.UC.Impossibility.MultiPartyPlain.Defs
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -16,39 +16,42 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Real-World Execution Laws for Plain-Model `fAuthGMW` Impossibility
+# Real-World Execution Laws for Plain-Model Multi-Party Impossibility
 
-This module proves exact real-world execution distribution equalities at `C = empty` (against
-`PlainAuthGMWProtocol.toProtocol` and `dummyAdversary`) for `honestEnv`, `forgeEnv`, and
-two-session `mitmEnv` (`CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthGMW.Defs`), matching
-`PlainAuthGMWProtocol.acceptGame` and its independent product.
+This module proves `(In Out : Type)`-polymorphic exact real-world execution distribution equalities
+at `C = empty` (against `PlainNetProtocol.toProtocol` and `dummyAdversary`) for `honestEnv`,
+`forgeEnv`, and two-session `mitmEnv`
+(`CslibFrontier/Crypto/Protocols/UC/Impossibility/MultiPartyPlain/Defs.lean`), matching
+`PlainNetProtocol.acceptGame` and its independent product.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.eval_exec_real_honestEnv`: exact real-world
-  equality between `honestEnv` and `P.acceptGame`.
-* `Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.eval_exec_real_forgeEnv`: exact real-world
-  equality between `forgeEnv` and `P.acceptGame`.
-* `Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.eval_exec_real_mitmEnv`: exact real-world
+* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.eval_exec_real_honestEnv`: exact real-world equality
+  between `honestEnv` and `P.acceptGame`.
+* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.eval_exec_real_forgeEnv`: exact real-world equality
+  between `forgeEnv` and `P.acceptGame`.
+* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.eval_exec_real_mitmEnv`: exact real-world
   independent-product law of `mitmEnv` when `owner != target`.
-* `Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.succProbability_exec_real_mitmEnv`: exact
-  real-world acceptance probability `P.acceptProb k (scA k) * P.acceptProb k (scB k)` for `mitmEnv`.
+* `Cslib.Crypto.Protocols.UC.MultiPartyPlain.succProbability_exec_real_mitmEnv`: exact real-world
+  acceptance probability `P.acceptProb k (scA k) * P.acceptProb k (scB k)` for `mitmEnv`.
 -/
 
-namespace Cslib.Crypto.Protocols.UC.AuthGMWImpossibility
+namespace Cslib.Crypto.Protocols.UC.MultiPartyPlain
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open scoped NNReal ENNReal
 
 /-! ### Independent initialization resampling -/
 
-private abbrev plainSt {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ)
-    (st : Fin n → Option S) : (corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).State :=
+private abbrev plainSt {n : ℕ} {In Out S Msg : Type} (P : PlainNetProtocol n In Out S Msg)
+    (κ : ℕ) (st : Fin n → Option S) :
+    (corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).State :=
   st
 
-private theorem initMap_update_comm {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProtocol n S Msg)
-    (κ : ℕ) (i : Fin n) (v : Option S) (l : List (Fin n)) (hi : i ∉ l)
-    (st : Fin n → Option S) {α : Type} (k : (Fin n → Option S) → ProbComp α) :
+private theorem initMap_update_comm {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (i : Fin n) (v : Option S)
+    (l : List (Fin n)) (hi : i ∉ l) (st : Fin n → Option S) {α : Type}
+    (k : (Fin n → Option S) → ProbComp α) :
     (initMap P κ l (Function.update st i v) >>= k).eval =
       (initMap P κ l st >>= fun loc => k (Function.update loc i v)).eval := by
   induction l generalizing st with
@@ -61,9 +64,10 @@ private theorem initMap_update_comm {n : ℕ} {S Msg : Type} (P : PlainAuthGMWPr
     rw [Function.update_comm hji]
     simpa only [ProbComp.eval_bind] using ih hrest (Function.update st j (some sj))
 
-private theorem initMap_resample {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProtocol n S Msg)
-    (κ : ℕ) (i : Fin n) (l : List (Fin n)) (hnodup : l.Nodup) (hi : i ∈ l)
-    (st : Fin n → Option S) {α : Type} (k : (Fin n → Option S) → ProbComp α) :
+private theorem initMap_resample {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (i : Fin n) (l : List (Fin n))
+    (hnodup : l.Nodup) (hi : i ∈ l) (st : Fin n → Option S) {α : Type}
+    (k : (Fin n → Option S) → ProbComp α) :
     (initMap P κ l st >>= k).eval =
       (P.init κ i).eval.bind fun si =>
         (initMap P κ (l.erase i) (Function.update st i (some si)) >>= k).eval := by
@@ -91,8 +95,8 @@ private theorem initMap_resample {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProto
       pmf_swap with si sj
       rw [Function.update_comm (Ne.symm hji)]
 
-private theorem initMap_keep_of_notMem {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) {i : Fin n} {v : Option S}
+private theorem initMap_keep_of_notMem {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) {i : Fin n} {v : Option S}
     (l : List (Fin n)) (hl : i ∉ l) (s : Fin n → Option S) (hs : s i = v)
     {s' : Fin n → Option S} (hs' : s' ∈ (initMap P κ l s).eval.support) : s' i = v := by
   induction l generalizing s with
@@ -143,8 +147,8 @@ private theorem uReal {n : ℕ} {S : Type} (active : Fin n)
     Function.update stReal active (mergeSt active stReal loc active) = stReal := by
   simp [mergeSt]
 
-private def directFromComp {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (sc : AuthGMWScenario n)
+private def directFromComp {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (sc : PlainNetScenario n In Out)
     (st₀ : Fin n → Option S) : ProbComp Bool := do
   let st1 ← runDirectSched P κ sc.preSched st₀
   let st2 ← runDirectInputs P κ sc.inputs st1
@@ -152,23 +156,24 @@ private def directFromComp {n : ℕ} {S Msg : Type}
   match st3 sc.target with
   | none => pure (sc.pred none)
   | some s => do
-    let (out, _) ← P.onInput κ sc.target sc.poll.toInput s
+    let (out, _) ← P.onInput κ sc.target sc.poll s
     pure (sc.pred out)
 
-private noncomputable def directFrom {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (sc : AuthGMWScenario n)
+private noncomputable def directFrom {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (sc : PlainNetScenario n In Out)
     (st₀ : Fin n → Option S) : Game :=
   (directFromComp P κ sc st₀).eval
 
-private theorem acceptGame_eq_bind_directFrom {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (sc : AuthGMWScenario n) :
+private theorem acceptGame_eq_bind_directFrom {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (sc : PlainNetScenario n In Out) :
     P.acceptGame κ sc =
       (initMap P κ (List.finRange n) (fun _ => none)).eval.bind (directFrom P κ sc) := by
-  dsimp only [PlainAuthGMWProtocol.acceptGame, directFrom, directFromComp]
+  dsimp only [PlainNetProtocol.acceptGame, directFrom, directFromComp]
   exact ProbComp.eval_bind _ _
 
-private theorem acceptGame_eq_resample {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (i : Fin n) (sc : AuthGMWScenario n) :
+private theorem acceptGame_eq_resample {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (i : Fin n)
+    (sc : PlainNetScenario n In Out) :
     (P.init κ i).eval.bind (fun si =>
       (initMap P κ ((List.finRange n).erase i) (fun _ => none)).eval.bind fun loc =>
         directFrom P κ sc (Function.update loc i (some si))) = P.acceptGame κ sc := by
@@ -184,15 +189,15 @@ private theorem acceptGame_eq_resample {n : ℕ} {S Msg : Type}
 
 /-! ### Single-step and runner execution laws -/
 
-private abbrev PlainComp (n : ℕ) (Msg α : Type) :=
+private abbrev PlainComp (n : ℕ) (In Out Msg α : Type) :=
   ProbOracleComp
-    (execSpec n (AuthGMWInput n) AuthGMWOutput
-      (RoutedNetQ n (AuthGMWInput n) (PlainAuthGMWNetQ n Msg))
-      (RoutedNetR AuthGMWOutput (Option Msg))) α
+    (execSpec n In Out
+      (RoutedNetQ n In (PlainNetQ n Msg))
+      (RoutedNetR Out (Option Msg))) α
 
-private theorem runFrom_plain_inl {n : ℕ} {S Msg α : Type} (P : PlainAuthGMWProtocol n S Msg)
-    (κ : ℕ) (i : Fin n) (x : AuthGMWInput n)
-    (k : Option AuthGMWOutput → PlainComp n Msg α) (st : Fin n → Option S) :
+private theorem runFrom_plain_inl {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (i : Fin n) (x : In)
+    (k : Option Out → PlainComp n In Out Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (queryParty i x >>= k) (plainSt P κ st)) =
       match st i with
@@ -210,7 +215,7 @@ private theorem runFrom_plain_inl {n : ℕ} {S Msg α : Type} (P : PlainAuthGMWP
       | none => PMF.pure (none, plainSt P κ st)
       | some si => (P.onInput κ i x si).eval.bind fun p =>
           PMF.pure (p.1, plainSt P κ (Function.update st i (some p.2))) := by
-    dsimp only [PlainAuthGMWProtocol.toProtocol, plainSt, StateT.run]
+    dsimp only [PlainNetProtocol.toProtocol, plainSt, StateT.run]
     cases st i with
     | none => simp only [Machine.closeEval_pure]
     | some si => simp only [Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_pure]
@@ -220,9 +225,9 @@ private theorem runFrom_plain_inl {n : ℕ} {S Msg α : Type} (P : PlainAuthGMWP
   | some si =>
     exact (PMF.bind_bind _ _ _).trans (congrArg (PMF.bind _) (funext fun p => PMF.pure_bind _ _))
 
-private theorem runFrom_plain_step {n : ℕ} {S Msg α : Type} (P : PlainAuthGMWProtocol n S Msg)
-    (κ : ℕ) (src dst : Fin n)
-    (k : RoutedNetR AuthGMWOutput (Option Msg) → PlainComp n Msg α) (st : Fin n → Option S) :
+private theorem runFrom_plain_step {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (src dst : Fin n)
+    (k : RoutedNetR Out (Option Msg) → PlainComp n In Out Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (queryAdv (.inr (.step src dst)) >>= k) (plainSt P κ st)) =
       match st src with
@@ -236,14 +241,14 @@ private theorem runFrom_plain_step {n : ℕ} {S Msg α : Type} (P : PlainAuthGMW
   rw [queryAdv, Machine.closeEval_runFrom_query_bind]
   have hstep : Machine.closeEval
       (((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).handle
-        (Sum.inr (Sum.inr (PlainAuthGMWNetQ.step src dst)))).run (plainSt P κ st)) =
+        (Sum.inr (Sum.inr (PlainNetQ.step src dst)))).run (plainSt P κ st)) =
       match st src with
       | none => PMF.pure (Sum.inr none, plainSt P κ st)
       | some s => (P.send κ src dst s).eval.bind fun p =>
           PMF.pure (Sum.inr p.1, plainSt P κ (Function.update st src (some p.2))) := by
     refine (closeEval_corruptRouter_inr_inr (∅ : Finset (Fin n)) (P.toProtocol κ ∅)
-      (PlainAuthGMWNetQ.step src dst) st).trans ?_
-    dsimp only [PlainAuthGMWProtocol.toProtocol, plainSt, StateT.run]
+      (PlainNetQ.step src dst) st).trans ?_
+    dsimp only [PlainNetProtocol.toProtocol, plainSt, StateT.run]
     cases st src with
     | none =>
       simp only [Machine.closeEval_pure, PMF.pure_map]
@@ -258,9 +263,9 @@ private theorem runFrom_plain_step {n : ℕ} {S Msg α : Type} (P : PlainAuthGMW
   | some s =>
     exact (PMF.bind_bind _ _ _).trans (congrArg (PMF.bind _) (funext fun p => PMF.pure_bind _ _))
 
-private theorem runFrom_plain_deliver {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (src dst : Fin n) (m : Msg)
-    (k : RoutedNetR AuthGMWOutput (Option Msg) → PlainComp n Msg α) (st : Fin n → Option S) :
+private theorem runFrom_plain_deliver {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (src dst : Fin n) (m : Msg)
+    (k : RoutedNetR Out (Option Msg) → PlainComp n In Out Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (queryAdv (.inr (.deliver src dst m)) >>= k) (plainSt P κ st)) =
       match st dst with
@@ -274,14 +279,14 @@ private theorem runFrom_plain_deliver {n : ℕ} {S Msg α : Type}
   rw [queryAdv, Machine.closeEval_runFrom_query_bind]
   have hstep : Machine.closeEval
       (((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).handle
-        (Sum.inr (Sum.inr (PlainAuthGMWNetQ.deliver src dst m)))).run (plainSt P κ st)) =
+        (Sum.inr (Sum.inr (PlainNetQ.deliver src dst m)))).run (plainSt P κ st)) =
       match st dst with
       | none => PMF.pure (Sum.inr none, plainSt P κ st)
       | some d => (P.recv κ dst src m d).eval.bind fun d' =>
           PMF.pure (Sum.inr none, plainSt P κ (Function.update st dst (some d'))) := by
     refine (closeEval_corruptRouter_inr_inr (∅ : Finset (Fin n)) (P.toProtocol κ ∅)
-      (PlainAuthGMWNetQ.deliver src dst m) st).trans ?_
-    dsimp only [PlainAuthGMWProtocol.toProtocol, plainSt, StateT.run]
+      (PlainNetQ.deliver src dst m) st).trans ?_
+    dsimp only [PlainNetProtocol.toProtocol, plainSt, StateT.run]
     cases st dst with
     | none =>
       simp only [Machine.closeEval_pure, PMF.pure_map]
@@ -296,9 +301,9 @@ private theorem runFrom_plain_deliver {n : ℕ} {S Msg α : Type}
   | some d =>
     exact (PMF.bind_bind _ _ _).trans (congrArg (PMF.bind _) (funext fun d' => PMF.pure_bind _ _))
 
-private theorem runFrom_runHonestSched {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (sched : List (Fin n × Fin n))
-    (k : Unit → PlainComp n Msg α) (st : Fin n → Option S) :
+private theorem runFrom_runHonestSched {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (sched : List (Fin n × Fin n))
+    (k : Unit → PlainComp n In Out Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runHonestSched Msg sched >>= k) (plainSt P κ st)) =
       (runDirectSched P κ sched st).eval.bind fun st' =>
@@ -327,9 +332,9 @@ private theorem runFrom_runHonestSched {n : ℕ} {S Msg α : Type}
           simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
           exact congrArg (PMF.bind _) (funext fun _ => ih _)
 
-private theorem runFrom_runHonestInputs {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (ops : List (Fin n × AuthGMWInput n))
-    (k : Unit → PlainComp n Msg α) (st : Fin n → Option S) :
+private theorem runFrom_runHonestInputs {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (ops : List (Fin n × In))
+    (k : Unit → PlainComp n In Out Msg α) (st : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runHonestInputs Msg ops >>= k) (plainSt P κ st)) =
       (runDirectInputs P κ ops st).eval.bind fun st' =>
@@ -347,9 +352,9 @@ private theorem runFrom_runHonestInputs {n : ℕ} {S Msg α : Type}
       simp only [ProbComp.eval_bind, PMF.bind_bind]
       exact congrArg (PMF.bind _) (funext fun _ => ih _)
 
-private theorem runFrom_forgeSchedStep_deliver {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active src dst : Fin n) (m : Msg)
-    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc1 : Fin n → Option S)
+private theorem runFrom_forgeSchedStep_deliver {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active src dst : Fin n) (m : Msg)
+    (k : (Fin n → Option S) → PlainComp n In Out Msg α) (stReal loc1 : Fin n → Option S)
     (locActive : Option S) (hloc : loc1 active = locActive) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (forgeDeliverStep P κ active src dst m loc1 >>= k) (plainSt P κ stReal)) =
@@ -377,9 +382,9 @@ private theorem runFrom_forgeSchedStep_deliver {n : ℕ} {S Msg α : Type}
       refine congrArg (PMF.bind _) (funext fun d' => ?_)
       rw [← mergeSt_update_loc hd, uReal, ← Function.update_of_ne (Ne.symm hd) (some d') loc1, uLoc]
 
-private theorem runFrom_forgeSchedStep {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active src dst : Fin n)
-    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc : Fin n → Option S) :
+private theorem runFrom_forgeSchedStep {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active src dst : Fin n)
+    (k : (Fin n → Option S) → PlainComp n In Out Msg α) (stReal loc : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (forgeSchedStep P κ active src dst loc >>= k) (plainSt P κ stReal)) =
       (directSchedStep P κ src dst (mergeSt active stReal loc)).eval.bind fun st' =>
@@ -420,10 +425,10 @@ private theorem runFrom_forgeSchedStep {n : ℕ} {S Msg α : Type}
             (Function.update loc src (some s')) (loc active)
             (Function.update_of_ne (Ne.symm hs) _ _)
 
-private theorem runFrom_runForgeSched {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active : Fin n)
+private theorem runFrom_runForgeSched {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active : Fin n)
     (sched : List (Fin n × Fin n))
-    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc : Fin n → Option S) :
+    (k : (Fin n → Option S) → PlainComp n In Out Msg α) (stReal loc : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runForgeSched P κ active sched loc >>= k) (plainSt P κ stReal)) =
       (runDirectSched P κ sched (mergeSt active stReal loc)).eval.bind fun st' =>
@@ -442,10 +447,10 @@ private theorem runFrom_runForgeSched {n : ℕ} {S Msg α : Type}
     simpa [mergeSt] using
       ih (Function.update stReal active (st1 active)) (Function.update st1 active (loc active))
 
-private theorem runFrom_runForgeInputs {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active : Fin n)
-    (ops : List (Fin n × AuthGMWInput n))
-    (k : (Fin n → Option S) → PlainComp n Msg α) (stReal loc : Fin n → Option S) :
+private theorem runFrom_runForgeInputs {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active : Fin n)
+    (ops : List (Fin n × In))
+    (k : (Fin n → Option S) → PlainComp n In Out Msg α) (stReal loc : Fin n → Option S) :
     Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runForgeInputs P κ active ops loc >>= k) (plainSt P κ stReal)) =
       (runDirectInputs P κ ops (mergeSt active stReal loc)).eval.bind fun st' =>
@@ -480,9 +485,10 @@ private theorem runFrom_runForgeInputs {n : ℕ} {S Msg α : Type}
           simpa only [mergeSt_update_loc hi, Function.update_of_ne (Ne.symm hi)] using
             ih stReal (Function.update loc i (some si')))
 
-private theorem runFrom_runForgeSession_map {n : ℕ} {S Msg α : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active : Fin n) (sc : AuthGMWScenario n)
-    (k : Bool → PlainComp n Msg α) (stReal : Fin n → Option S)
+private theorem runFrom_runForgeSession_map {n : ℕ} {In Out S Msg α : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active : Fin n)
+    (sc : PlainNetScenario n In Out) (k : Bool → PlainComp n In Out Msg α)
+    (stReal : Fin n → Option S)
     (hk : ∀ b v,
       (Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (k b) (plainSt P κ (Function.update stReal active v)))).map Prod.fst =
@@ -528,9 +534,9 @@ private theorem runFrom_runForgeSession_map {n : ℕ} {S Msg α : Type}
       simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
         PMF.map_bind, pure_bind, Function.update_idem, hk]
 
-private theorem runFrom_runForgeSession_pure_map {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (κ : ℕ) (active : Fin n) (sc : AuthGMWScenario n)
-    (f : Bool → Bool) (stReal : Fin n → Option S) :
+private theorem runFrom_runForgeSession_pure_map {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) (active : Fin n)
+    (sc : PlainNetScenario n In Out) (f : Bool → Bool) (stReal : Fin n → Option S) :
     (Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (runForgeSession P κ active sc >>= fun b => pure (f b))
         (plainSt P κ stReal))).map Prod.fst =
@@ -546,8 +552,9 @@ private theorem runFrom_runForgeSession_pure_map {n : ℕ} {S Msg : Type}
 
 /-- Exact real-world execution law of `honestEnv` against `P.toProtocol` and `dummyAdversary` at
 `C = empty`. -/
-public theorem eval_exec_real_honestEnv {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (sc : ℕ → AuthGMWScenario n) (κ : ℕ) (z : List Bool) :
+public theorem eval_exec_real_honestEnv {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (sc : ℕ → PlainNetScenario n In Out)
+    (κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary n _ _) ∅ (honestEnv Msg sc) κ z).eval =
       P.acceptGame κ (sc κ) := by
   rw [exec_dummyAdversary, Machine.run, Machine.link, acceptGame_eq_bind_directFrom]
@@ -572,8 +579,9 @@ public theorem eval_exec_real_honestEnv {n : ℕ} {S Msg : Type}
 
 /-- Exact real-world execution law of `forgeEnv` against `P.toProtocol` and `dummyAdversary` at
 `C = empty`: identical to `P.acceptGame`. -/
-public theorem eval_exec_real_forgeEnv {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) (sc : ℕ → AuthGMWScenario n) (κ : ℕ) (z : List Bool) :
+public theorem eval_exec_real_forgeEnv {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (sc : ℕ → PlainNetScenario n In Out)
+    (κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary n _ _) ∅ (forgeEnv P sc) κ z).eval =
       P.acceptGame κ (sc κ) := by
   rw [exec_dummyAdversary, Machine.run, Machine.link]
@@ -608,9 +616,10 @@ public theorem eval_exec_real_forgeEnv {n : ℕ} {S Msg : Type}
   simp_rw [hconst]
   exact acceptGame_eq_resample P κ t (sc κ)
 
-private theorem mitmEnv_body {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProtocol n S Msg)
-    {owner target : Fin n} (hne : owner ≠ target) (scA scB : ℕ → AuthGMWScenario n)
-    (κ : ℕ) (z : List Bool) (st₀ : Fin n → Option S) :
+private theorem mitmEnv_body {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) {owner target : Fin n} (hne : owner ≠ target)
+    (scA scB : ℕ → PlainNetScenario n In Out) (κ : ℕ) (z : List Bool)
+    (st₀ : Fin n → Option S) :
     (Machine.closeEval ((corruptRouter (∅ : Finset (Fin n)) (P.toProtocol κ ∅)).runFrom
         (mitmEnv P owner target scA scB κ z) (plainSt P κ st₀))).map Prod.fst =
       ((initMap P κ ((List.finRange n).erase owner) (fun _ => none)).eval.bind fun locA =>
@@ -629,8 +638,8 @@ private theorem mitmEnv_body {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProtocol 
   simpa only [mergeSt, PMF.bind_bind] using
     runFrom_runForgeSession_pure_map P κ target (scB κ) (fun okB => okA && okB) st₀
 
-private theorem initMap_split_two {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProtocol n S Msg)
-    (κ : ℕ) {owner target : Fin n} (hne : owner ≠ target) :
+private theorem initMap_split_two {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) (κ : ℕ) {owner target : Fin n} (hne : owner ≠ target) :
     (initMap P κ (List.finRange n) (fun _ => none)).eval =
       (P.init κ owner).eval.bind fun sA =>
         (P.init κ target).eval.bind fun sB =>
@@ -651,9 +660,9 @@ private theorem initMap_split_two {n : ℕ} {S Msg : Type} (P : PlainAuthGMWProt
 /-- Exact real-world execution law of `mitmEnv` against `P.toProtocol` and `dummyAdversary` at
 `C = empty` when `owner != target`: exact independent product of `acceptGame (scA k)` and
 `acceptGame (scB k)`. -/
-public theorem eval_exec_real_mitmEnv {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) {owner target : Fin n} (hne : owner ≠ target)
-    (scA scB : ℕ → AuthGMWScenario n) (κ : ℕ) (z : List Bool) :
+public theorem eval_exec_real_mitmEnv {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) {owner target : Fin n} (hne : owner ≠ target)
+    (scA scB : ℕ → PlainNetScenario n In Out) (κ : ℕ) (z : List Bool) :
     (exec P.toProtocol (dummyAdversary n _ _) ∅ (mitmEnv P owner target scA scB) κ z).eval =
       (P.acceptGame κ (scA κ)).bind fun a =>
         (P.acceptGame κ (scB κ)).bind fun b => PMF.pure (a && b) := by
@@ -696,17 +705,17 @@ public theorem eval_exec_real_mitmEnv {n : ℕ} {S Msg : Type}
 
 /-- Exact real-world success probability of `mitmEnv` at `C = empty` when `owner != target`:
 `P.acceptProb k (scA k) * P.acceptProb k (scB k)`. -/
-public theorem succProbability_exec_real_mitmEnv {n : ℕ} {S Msg : Type}
-    (P : PlainAuthGMWProtocol n S Msg) {owner target : Fin n} (hne : owner ≠ target)
-    (scA scB : ℕ → AuthGMWScenario n) (κ : ℕ) (z : List Bool) :
+public theorem succProbability_exec_real_mitmEnv {n : ℕ} {In Out S Msg : Type}
+    (P : PlainNetProtocol n In Out S Msg) {owner target : Fin n} (hne : owner ≠ target)
+    (scA scB : ℕ → PlainNetScenario n In Out) (κ : ℕ) (z : List Bool) :
     Game.succProbability
         (exec P.toProtocol (dummyAdversary n _ _) ∅ (mitmEnv P owner target scA scB) κ z).eval =
       P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ) := by
-  rw [eval_exec_real_mitmEnv P hne, Game.succProbability, PlainAuthGMWProtocol.acceptProb,
-    PlainAuthGMWProtocol.acceptProb, Game.succProbability, Game.succProbability]
+  rw [eval_exec_real_mitmEnv P hne, Game.succProbability, PlainNetProtocol.acceptProb,
+    PlainNetProtocol.acceptProb, Game.succProbability, Game.succProbability]
   have h := Cslib.Probability.PMF.bind_and_apply_true (P.acceptGame κ (scA κ))
     (P.acceptGame κ (scB κ)) id id
   simp only [id_eq, PMF.map_id] at h
   rw [h, ENNReal.toNNReal_mul]
 
-end Cslib.Crypto.Protocols.UC.AuthGMWImpossibility
+end Cslib.Crypto.Protocols.UC.MultiPartyPlain

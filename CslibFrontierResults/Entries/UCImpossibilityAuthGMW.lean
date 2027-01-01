@@ -34,19 +34,20 @@ register_result "uc-impossibility-authgmw" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background context: \
     Canetti2020, Goldreich2004 Section 7.5.2.3) targeting fAuthGMW n cap over an unauthenticated \
-    point-to-point network without setup (PlainAuthGMWProtocol.toProtocol in AuthGMW/Defs.lean: \
-    independent per-party initMap, empty initial network state, unauthenticated step/deliver \
-    queries, honest party outputs never overwritten, no local-I/O backdoors). Proves exact \
-    quantitative advantage identities (P.acceptProb for single-session wire/opening \
-    impersonation; P.acceptProb A * P.acceptProb B for two-session MITM wire-bit equivocation), \
-    concrete single-k refutations (EmulatesDummyWithin, RealizesWithin), and sharp asymptotic \
+    point-to-point network without setup via the polymorphic plain-model multi-party engine \
+    (MultiPartyPlain/Defs.lean, Real.lean, Ideal.lean: independent per-party initMap, empty \
+    initial network state, unauthenticated step/deliver queries, honest party outputs never \
+    overwritten, no local-I/O backdoors, arbitrary final poll : AuthGMWInput n). Proves exact \
+    quantitative advantage identities (P.acceptProb for single-session impersonation; \
+    P.acceptProb A * P.acceptProb B for two-session MITM wire-bit equivocation), concrete \
+    single-k refutations (EmulatesDummyWithin, RealizesWithin), and sharp asymptotic \
     impossibilities (Realizes, requiring only non-negligible completeness and eventual \
     call/scenario bounds with no bounds on unused parties or empty schedules), backed by exact \
-    real-world execution laws (AuthGMW/Real.lean) and exact ideal PMF.pure false laws reusing \
-    execMachine_fAuthGMW_inv from AuthGMWConcrete.lean (AuthGMW/Ideal.lean). Includes closed \
-    private witnesses for both non-degenerate ideal runs of fAuthGMW (PMF.pure true on openWire \
-    and wire polls) and real protocols (n = 2, n = 3, fractional 1/2, rejecting 0, and two-phase \
-    random-mask handshake)."
+    real-world execution laws (MultiPartyPlain/Real.lean) and exact ideal PMF.pure false laws \
+    reusing execMachine_fAuthGMW_inv from AuthGMWConcrete.lean (AuthGMW/Ideal.lean). Includes \
+    closed private witnesses for both non-degenerate ideal runs of fAuthGMW (PMF.pure true on \
+    queryOpen and queryWire polls) and real protocols (n = 2, n = 3, fractional 1/2, rejecting 0, \
+    and two-phase random-mask handshake)."
 
 open Cslib.Crypto.Protocols.UC.AuthGMWImpossibility.TypedPush in
 register_result "uc-impossibility-authgmw-typedpush" where
@@ -56,10 +57,6 @@ register_result "uc-impossibility-authgmw-typedpush" where
   original := true
   sources := []
   theorems := [
-    eval_run_honestEnv_real_typedPush,
-    eval_run_forgeEnv_real_typedPush,
-    eval_run_mitmEnv_real_typedPush,
-    eval_run_forgeEnv_ideal_typedPush_eq,
     not_plainAuthGMW_forge_typedPush_indistinguishableWithin_of_lt,
     not_plainAuthGMW_equiv_typedPush_indistinguishableWithin_of_lt,
     not_plainAuthGMW_forge_typedPush_negligible,
@@ -69,12 +66,12 @@ register_result "uc-impossibility-authgmw-typedpush" where
   scope := "Original formalization (original := true, sources := []; background context: \
     Canetti2020) lifting the plain-model unauthenticated-network UC impossibility for \
     PlainAuthGMWProtocol.toProtocol against fAuthGMW n cap into the embedded three-role \
-    pull-to-push wrapper ucTypedPushSystem / ucTypedPushGame. Covers sufficient-fuel \
-    (ucPullBridgeFuel) run equivalences for honestEnv, forgeEnv, mitmEnv, and ideal forgeEnv \
-    (with simulator external-query bound tS), unconditional concrete ucTypedPushGame refutations \
-    for arbitrary unbounded simulators Sim and arbitrary ideal fuel schedules fuelI (using \
-    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false), and sharp asymptotic per-(C, Z) \
-    impossibilities with non-negligible completeness and eventual bounds. Applies strictly to \
+    pull-to-push wrapper ucTypedPushSystem / ucTypedPushGame via MultiPartyPlain.TypedPush. \
+    Covers unconditional concrete ucTypedPushGame refutations for arbitrary unbounded simulators \
+    Sim and arbitrary ideal fuel schedules fuelI (using \
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false) and sharp asymptotic per-(C, Z) \
+    impossibilities with non-negligible completeness and eventual bounds (paired with the \
+    polymorphic real completion laws in MultiPartyPlain/TypedPush.lean). Applies strictly to \
     embedded pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary native \
     PushComponent or EnvComponent participants or ITM UC (Canetti2020); ucPullBridgeFuel bounds \
     are sufficient rather than per-instance minimal."
