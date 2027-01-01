@@ -329,7 +329,7 @@ theorem run_traceWitnessComp {Salt Elem Out : Type} [LinearOrder Elem]
   exact run_traceStepsAuxComp a H x _ wit.steps
 
 /-- Oracle-program evaluator for an `AccTree`. -/
-@[expose] noncomputable def evalTreeComp {Salt Elem Out : Type} [LinearOrder Elem]
+@[expose] noncomputable def evalTreeComp {Salt Elem Out : Type}
     (a : Salt) : AccTree Elem → ProbOracleComp (fun _ : Salt × AccInput Elem Out => Out) Out
   | .leaf lo hi => ProbOracleComp.query (a, .leaf lo hi)
   | .branch w L R => do
@@ -338,7 +338,7 @@ theorem run_traceWitnessComp {Salt Elem Out : Type} [LinearOrder Elem]
     ProbOracleComp.query (a, .node w hl hr)
 
 /-- Query bound for `evalTreeComp`: at most `t.size` oracle queries. -/
-theorem isQueryBounded_evalTreeComp {Salt Elem Out : Type} [LinearOrder Elem] (a : Salt) :
+theorem isQueryBounded_evalTreeComp {Salt Elem Out : Type} (a : Salt) :
     ∀ (t : AccTree Elem), (evalTreeComp (Out := Out) a t).IsQueryBounded t.size
   | .leaf lo hi => IsQueryBounded.query (a, AccInput.leaf lo hi)
   | .branch w L R => by
@@ -348,7 +348,7 @@ theorem isQueryBounded_evalTreeComp {Salt Elem Out : Type} [LinearOrder Elem] (a
         IsQueryBounded.query (a, AccInput.node w hl hr)).mono (by omega)
 
 /-- Running `evalTreeComp` against a fixed oracle `H` returns `pure (evalTree a H t)`. -/
-theorem run_evalTreeComp {Salt Elem Out : Type} [LinearOrder Elem]
+theorem run_evalTreeComp {Salt Elem Out : Type}
     (a : Salt) (H : Salt × AccInput Elem Out → Out) :
     ∀ (t : AccTree Elem), ((evalTreeComp a t).run fun q => pure (H q)) = pure (evalTree a H t)
   | .leaf lo hi => by simp [evalTreeComp, evalTree, run_query]
