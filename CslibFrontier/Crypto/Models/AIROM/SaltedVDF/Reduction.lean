@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Planting
+import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Planting
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -20,9 +20,6 @@ import Mathlib.Tactic.Positivity
 Proves the concrete `(P, T)`-`BF-ROM` soundness reduction for salted Wesolowski VDF over any finite
 abelian group `G`:
 
-* `Cslib.Crypto.AIROM.SaltedVDF.prob_saltedVdfSoundnessCheck_le_sum_track`: partitions winning
-  outputs under a fixed oracle `H` across the at most `T + 1` distinct salt-`a` queries (including
-  the verifier's final query).
 * `Cslib.Crypto.AIROM.SaltedVDF.bfrom_saltedVdfSoundness_le`: against any `P`-bit-fixing oracle
   `O`, every `T`-query prover `B` cheats in `saltedVdfSoundnessExperiment` with probability at most
   `P / |Salt| + (T + 1) * Pr[saltedVdfAdaptiveRootGame]`.
@@ -43,24 +40,9 @@ section Helpers
 
 variable {Salt G Time Chall : Type}
 
-private theorem extend_eq_vdfPlantSlice [DecidableEq Salt] (a : Salt)
-    (H0 : SaltedVdfDomain Salt G Time → Chall) (h : VdfStatement G Time → Chall) :
-    Function.extend (fun s : VdfStatement G Time => (a, s)) h H0 = vdfPlantSlice a H0 h := by
-  funext ⟨a', s'⟩
-  by_cases ha : a' = a
-  · subst ha
-    have hinj : Function.Injective (fun s : VdfStatement G Time => (a', s)) :=
-      fun _ _ hs => by simpa using hs
-    simp [vdfPlantSlice, hinj.extend_apply]
-  · have hnot : ¬ ∃ s : VdfStatement G Time, (a, s) = (a', s') := by
-      rintro ⟨_, hs⟩
-      cases hs
-      exact ha rfl
-    simp [vdfPlantSlice, ha, Function.extend_apply' _ _ _ hnot]
-
 /-- Partition the soundness win probability under a fixed oracle `H` across the at most `T + 1`
 distinct salt-`a` queries tracked by `freshSaltDetOracle` (including the verifier's final query). -/
-public theorem prob_saltedVdfSoundnessCheck_le_sum_track [DecidableEq Salt] [CommGroup G]
+private theorem prob_saltedVdfSoundnessCheck_le_sum_track [DecidableEq Salt] [CommGroup G]
     [DecidableEq G] [DecidableEq Time] {T : ℕ} (steps : Time → ℕ) (lOf : Chall → ℕ) (a : Salt)
     (H : SaltedVdfDomain Salt G Time → Chall)
     {p : ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) (VdfClaim G Time)}
@@ -122,7 +104,7 @@ end Helpers
 
 private theorem bfrom_saltedVdfSoundness_split {Salt G Time Chall : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Monoid G] [Fintype G] [DecidableEq G]
+    [CommGroup G] [Fintype G] [DecidableEq G]
     [Fintype Time] [DecidableEq Time] [Fintype Chall] [Nonempty Chall] {P : ℕ}
     (steps : Time → ℕ) (lOf : Chall → ℕ)
     (O : BitFixingOracle (SaltedVdfDomain Salt G Time) Chall P)
@@ -210,11 +192,11 @@ public theorem bfrom_saltedVdfSoundness_le {Salt G Time Chall : Type}
           (fun s hs => ha (Finset.mem_image.mpr ⟨(a, s), hs, rfl⟩))
           fun H => ProbComp.eval ((saltedVdfSoundnessCheck steps lOf a (B a)).run fun q =>
             pure (H q))).symm
-      simp_rw [extend_eq_vdfPlantSlice, Probability.PMF.bind_apply_toReal] at h1
+      simp_rw [extend_eq_plantSlice, Probability.PMF.bind_apply_toReal] at h1
       rw [h1]
       refine Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
       refine (Finset.sum_le_sum fun h _ => mul_le_mul_of_nonneg_left
-        (prob_saltedVdfSoundnessCheck_le_sum_track steps lOf a (vdfPlantSlice a H0 h) (hB a))
+        (prob_saltedVdfSoundnessCheck_le_sum_track steps lOf a (plantSlice a H0 h) (hB a))
         ENNReal.toReal_nonneg).trans ?_
       simp_rw [Finset.mul_sum]
       rw [Finset.sum_comm]

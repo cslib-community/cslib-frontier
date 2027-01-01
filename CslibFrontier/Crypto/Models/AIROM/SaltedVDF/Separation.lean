@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Defs
-public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.AIROM
+import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 
@@ -19,11 +20,12 @@ import Mathlib.Tactic.Linarith
 # Unsalted Preprocessing Break, Concrete Separation, and Non-Vacuity for Salted VDF
 
 Without a public salt (`Salt = Unit`), an offline preprocessing adversary knowing the random oracle
-`H` can fix a cheating statement `(x0, y0, t0)` with `y0 != vdfEval x0 (steps t0)`, read the
-Fiat-Shamir challenge `l = lOf (H ((), (x0, y0, t0)))`, compute an `l`-th root `w` of
-`y0 * (vdfEval x0 (steps t0))^-1` whenever `Nat.Coprime l |G|`, and store the cheating proof
-`pi = w * vdfProve x0 (steps t0) l` in `S` advice bits (`|G| <= 2 ^ S`). Online, it makes zero RO
-queries and breaks VDF soundness with exact probability `1`.
+`H` can fix a cheating statement `(x0, y0, t0)` with `y0 != PietrzakVDF.eval x0 (steps t0)`, read
+the Fiat-Shamir challenge `l = lOf (H ((), (x0, y0, t0)))`, compute an `l`-th root `w` of
+`y0 * (PietrzakVDF.eval x0 (steps t0))^-1` whenever `Nat.Coprime l |G|` (via `powCoprime`), and
+store the cheating proof `pi = w * WesolowskiVDF.prove x0 (steps t0) l` in `S` advice bits
+(`|G| <= 2 ^ S`). Online, it makes zero RO queries and breaks VDF soundness with exact probability
+`1`.
 
 Instantiating with `G = Multiplicative (ZMod 61)` (prime order `61 <= 2 ^ 6`), `Time = Unit`,
 `steps _ = 0`, `Chall = Fin 16`, and the 16 odd primes `< 61` (`vdfPrimes16`) separates unsalted
@@ -33,9 +35,10 @@ adversary and for every `(6, 1)`-`AI-ROM` adversary whose `P = 20` adaptive-root
 most `1 / 32`).
 
 Also provides closed `T = 1` non-vacuity witnesses (with exact nonzero adaptive-root probability
-`1 / 32`), boundary witnesses (`P = 0, T = 0, |Salt| = 1, S = 0`), asymptotic `Negligible`
-non-vacuity checks, and a low-order `Multiplicative (ZMod 2)` counterexample validating the
-`lOf c < orderOf g` hypothesis.
+`1 / 32`), a positive-hit `saltedVdfDivisorHitGame` witness (`G = Multiplicative (ZMod 3)`, exact
+hit probability `1 / 16`), boundary witnesses (`P = 0, T = 0, |Salt| = 1, S = 0`), asymptotic
+`Negligible` non-vacuity checks, and a low-order `Multiplicative (ZMod 2)` counterexample
+validating the `lOf c < orderOf g` hypothesis.
 
 ## Main definitions
 
@@ -45,10 +48,6 @@ non-vacuity checks, and a low-order `Multiplicative (ZMod 2)` counterexample val
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedVDF.vdfPrimes16_injective`,
-  `Cslib.Crypto.AIROM.SaltedVDF.vdfPrimes16_prime`,
-  `Cslib.Crypto.AIROM.SaltedVDF.vdfPrimes16_gt_one`,
-  `Cslib.Crypto.AIROM.SaltedVDF.vdfPrimes16_lt_61`: algebraic properties of `vdfPrimes16`.
 * `Cslib.Crypto.AIROM.SaltedVDF.isQueryBounded_unsaltedVdfCheatAdversary`,
   `Cslib.Crypto.AIROM.SaltedVDF.succProbability_unsaltedVdfCheatAdversary_eq_one`: exact
   probability-`1` unsalted preprocessing break at `T = 0`.
@@ -58,6 +57,7 @@ non-vacuity checks, and a low-order `Multiplicative (ZMod 2)` counterexample val
 
 namespace Cslib.Crypto.AIROM.SaltedVDF
 
+open Cslib.Crypto.Protocols
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
@@ -83,62 +83,27 @@ open scoped NNReal ENNReal Probability
   | 14 => 53
   | _ => 59
 
-/-- `vdfPrimes16` is injective. -/
-public theorem vdfPrimes16_injective : Function.Injective vdfPrimes16 := by
+private theorem vdfPrimes16_injective : Function.Injective vdfPrimes16 := by
   decide
 
-/-- Every entry of `vdfPrimes16` is prime. -/
-public theorem vdfPrimes16_prime (i : Fin 16) : (vdfPrimes16 i).Prime :=
+private theorem vdfPrimes16_prime (i : Fin 16) : (vdfPrimes16 i).Prime :=
   (by decide : ∀ j : Fin 16, (vdfPrimes16 j).Prime) i
 
-/-- Every entry of `vdfPrimes16` exceeds `2 ^ 0 = 1`. -/
-public theorem vdfPrimes16_gt_one (i : Fin 16) : 2 ^ 0 < vdfPrimes16 i :=
+private theorem vdfPrimes16_gt_one (i : Fin 16) : 2 ^ 0 < vdfPrimes16 i :=
   (by decide : ∀ j : Fin 16, 2 ^ 0 < vdfPrimes16 j) i
 
-/-- Every entry of `vdfPrimes16` is strictly less than `61`. -/
-public theorem vdfPrimes16_lt_61 (i : Fin 16) : vdfPrimes16 i < 61 :=
+private theorem vdfPrimes16_lt_61 (i : Fin 16) : vdfPrimes16 i < 61 :=
   (by decide : ∀ j : Fin 16, vdfPrimes16 j < 61) i
 
 /-! ### Unsalted Zero-RO-Query Preprocessing Attack -/
 
-private noncomputable def elemEmb {G : Type} [Fintype G] {S : ℕ}
-    (hS : Fintype.card G ≤ 2 ^ S) : G ↪ BitString S :=
-  open scoped Classical in
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [BitString.card] using hS))
-
-private theorem pow_mod_card_eq {G : Type} [Group G] [Fintype G] (u : G) (m : ℕ) :
-    u ^ (m % Fintype.card G) = u ^ m := by
-  conv_rhs => rw [← Nat.div_add_mod m (Fintype.card G), pow_add, pow_mul, pow_card_eq_one,
-    one_pow, one_mul]
-
-private noncomputable def coprimeRoot {G : Type} [Group G] [Fintype G] {l : ℕ}
-    (hcop : Nat.Coprime l (Fintype.card G)) (u : G) : G :=
-  have : NeZero (Fintype.card G) := ⟨Fintype.card_ne_zero⟩
-  let invZ : ZMod (Fintype.card G) := Units.val ((ZMod.unitOfCoprime l hcop)⁻¹)
-  u ^ ZMod.val invZ
-
-private theorem coprimeRoot_pow {G : Type} [Group G] [Fintype G] {l : ℕ}
-    (hcop : Nat.Coprime l (Fintype.card G)) (u : G) :
-    (coprimeRoot hcop u) ^ l = u := by
-  have : NeZero (Fintype.card G) := ⟨Fintype.card_ne_zero⟩
-  let invU := ((ZMod.unitOfCoprime l hcop)⁻¹ : (ZMod (Fintype.card G))ˣ)
-  let k : ℕ := ZMod.val (Units.val invU)
-  have hcast : ((l * k : ℕ) : ZMod (Fintype.card G)) = (1 : ℕ) := by
-    push_cast
-    rw [show (k : ZMod (Fintype.card G)) = Units.val invU from ZMod.natCast_zmod_val _,
-      ← ZMod.coe_unitOfCoprime l hcop, ← Units.val_mul, mul_inv_cancel, Units.val_one]
-  have hmod : l * k % Fintype.card G = 1 % Fintype.card G :=
-    (ZMod.natCast_eq_natCast_iff' _ _ _).mp hcast
-  change (u ^ k) ^ l = u
-  rw [← pow_mul, mul_comm, ← pow_mod_card_eq, hmod, pow_mod_card_eq, pow_one]
-
 /-- Zero-RO-query preprocessing cheating adversary against unsalted (`Salt = Unit`) Wesolowski VDF:
-given `|G| <= 2 ^ S`, fixed cheating statement `(x0, y0, t0)` with `y0 != vdfEval x0 (steps t0)`,
-and challenges coprime to `|G|`, offline preprocessing computes the exact cheating proof
-`pi = coprimeRoot (y0 * (vdfEval x0 (steps t0))^-1) * vdfProve x0 (steps t0) l` and stores `pi` in
-`S` advice bits; online it outputs `((x0, y0, t0), pi)` with zero RO queries. -/
+given `|G| <= 2 ^ S`, fixed cheating statement `(x0, y0, t0)` with
+`y0 != PietrzakVDF.eval x0 (steps t0)`, and challenges coprime to `|G|`, offline preprocessing
+computes the exact `l`-th root via `powCoprime` and stores the cheating proof in `S` advice bits;
+online it outputs `((x0, y0, t0), pi)` with zero RO queries. -/
 public noncomputable def unsaltedVdfCheatAdversary {G Time Chall : Type}
-    [Group G] [Fintype G]
+    [CommGroup G] [Fintype G]
     (steps : Time → ℕ) (lOf : Chall → ℕ)
     (hcop : ∀ c : Chall, Nat.Coprime (lOf c) (Fintype.card G))
     (x₀ y₀ : G) (t₀ : Time) {S : ℕ} (hS : Fintype.card G ≤ 2 ^ S) :
@@ -146,13 +111,16 @@ public noncomputable def unsaltedVdfCheatAdversary {G Time Chall : Type}
   preprocess H :=
     let c := H ((), ⟨x₀, y₀, t₀⟩)
     let t := steps t₀
-    let w := coprimeRoot (hcop c) (y₀ * (vdfEval x₀ t)⁻¹)
-    elemEmb hS (w * vdfProve x₀ t (lOf c))
-  online σ _ := pure ⟨⟨x₀, y₀, t₀⟩, Function.invFun (elemEmb hS) σ⟩
+    let hcard : (Nat.card G).Coprime (lOf c) := by
+      rw [Nat.card_eq_fintype_card]
+      exact (hcop c).symm
+    let w := (powCoprime hcard).symm (y₀ * (PietrzakVDF.eval x₀ t)⁻¹)
+    BitString.fintypeEncodingOfCardLe G hS (w * WesolowskiVDF.prove x₀ t (lOf c))
+  online σ _ := pure ⟨⟨x₀, y₀, t₀⟩, Function.invFun (BitString.fintypeEncodingOfCardLe G hS) σ⟩
 
 /-- `unsaltedVdfCheatAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedVdfCheatAdversary {G Time Chall : Type}
-    [Group G] [Fintype G]
+    [CommGroup G] [Fintype G]
     (steps : Time → ℕ) (lOf : Chall → ℕ)
     (hcop : ∀ c : Chall, Nat.Coprime (lOf c) (Fintype.card G))
     (x₀ y₀ : G) (t₀ : Time) {S : ℕ} (hS : Fintype.card G ≤ 2 ^ S) :
@@ -160,14 +128,15 @@ public noncomputable def unsaltedVdfCheatAdversary {G Time Chall : Type}
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted VDF Soundness Break.** Without salt (`Salt = Unit`), whenever `|G| <= 2 ^ S`,
-`y0 != vdfEval x0 (steps t0)`, and every challenge is coprime to `|G|`, `unsaltedVdfCheatAdversary`
-breaks Wesolowski VDF soundness with exact probability `1` using zero online RO queries. -/
+`y0 != PietrzakVDF.eval x0 (steps t0)`, and every challenge is coprime to `|G|`,
+`unsaltedVdfCheatAdversary` breaks Wesolowski VDF soundness with exact probability `1` using zero
+online RO queries. -/
 public theorem succProbability_unsaltedVdfCheatAdversary_eq_one {G Time Chall : Type}
     [CommGroup G] [Fintype G] [DecidableEq G]
     [Fintype Time] [DecidableEq Time] [Fintype Chall] [Nonempty Chall]
     (steps : Time → ℕ) (lOf : Chall → ℕ)
     (hcop : ∀ c : Chall, Nat.Coprime (lOf c) (Fintype.card G))
-    {x₀ y₀ : G} (t₀ : Time) (hne : y₀ ≠ vdfEval x₀ (steps t₀))
+    {x₀ y₀ : G} (t₀ : Time) (hne : y₀ ≠ PietrzakVDF.eval x₀ (steps t₀))
     {S : ℕ} (hS : Fintype.card G ≤ 2 ^ S) :
     Game.succProbability (saltedVdfSoundnessGame (Salt := Unit) steps lOf
       (unsaltedVdfCheatAdversary steps lOf hcop x₀ y₀ t₀ hS)) = 1 := by
@@ -182,14 +151,15 @@ public theorem succProbability_unsaltedVdfCheatAdversary_eq_one {G Time Chall : 
     refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun a _ => ?_).trans
       (PMF.bind_const _ _)
     cases a
-    rw [Function.leftInverse_invFun (elemEmb hS).injective]
-    have hv : vdfVerify x₀ (steps t₀) y₀
-        (coprimeRoot (hcop (H ((), ⟨x₀, y₀, t₀⟩))) (y₀ * (vdfEval x₀ (steps t₀))⁻¹) *
-          vdfProve x₀ (steps t₀) (lOf (H ((), ⟨x₀, y₀, t₀⟩))))
-        (lOf (H ((), ⟨x₀, y₀, t₀⟩))) = true := by
-      rw [vdfVerify_iff_root, mul_inv_cancel_right]
-      exact coprimeRoot_pow _ _
-    simp [hne, hv]
+    rw [Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe G hS).injective]
+    congr 1
+    rw [decide_eq_true_eq]
+    refine ⟨hne, ?_⟩
+    rw [WesolowskiVDF.verify_iff, mul_inv_cancel_right]
+    let hcard : (Nat.card G).Coprime (lOf (H ((), ⟨x₀, y₀, t₀⟩))) := by
+      rw [Nat.card_eq_fintype_card]
+      exact (hcop _).symm
+    exact (powCoprime hcard).apply_symm_apply _
   rw [hgame]
   simp [Game.succProbability]
 
@@ -235,8 +205,8 @@ public theorem salted_vs_unsalted_vdf_separation :
   have hS : Fintype.card G ≤ 2 ^ 6 := by
     rw [hcardG]
     norm_num
-  have hne : Multiplicative.ofAdd (1 : ZMod 61) ≠ vdfEval (1 : G) (steps ()) := by
-    simp only [vdfEval, one_pow]
+  have hne : Multiplicative.ofAdd (1 : ZMod 61) ≠ PietrzakVDF.eval (1 : G) (steps ()) := by
+    simp only [PietrzakVDF.eval, one_pow]
     intro h
     have h1 : (1 : ZMod 61) = 0 := Multiplicative.ofAdd.injective h
     exact absurd h1 (by decide)
@@ -245,7 +215,10 @@ public theorem salted_vs_unsalted_vdf_separation :
       by simp [succProbability_unsaltedVdfCheatAdversary_eq_one steps vdfPrimes16 hcop () hne hS]⟩,
     fun A hA => ?_, fun A hA hRoot => ?_⟩
   · have hord (g : G) (hg : g ≠ 1) (c : Fin 16) : vdfPrimes16 c < orderOf g := by
-      rw [orderOf_eq_card_of_prime hp61 hg, hcardG]
+      have hog : orderOf g = Fintype.card G :=
+        (hp61.eq_one_or_self_of_dvd _ orderOf_dvd_card).resolve_left fun h =>
+          hg (orderOf_eq_one_iff.mp h)
+      rw [hog, hcardG]
       exact vdfPrimes16_lt_61 c
     have hb := airom_saltedVdfSoundness_zero_queries_le_two (P := 10) (slack := 4)
       steps vdfPrimes16 vdfPrimes16_injective (fun _ => vdfPrimes16_gt_one) hord A hA
@@ -289,9 +262,9 @@ private theorem succProb_probeVdf_root_eq {Salt : Type}
     have hy : Multiplicative.ofAdd (6 : ZMod 61) = (1 : G) := congrArg VdfStatement.y h
     exact absurd (Multiplicative.ofAdd.injective hy) (by decide)
   have hok : ∀ c : Fin 16,
-      decide (s1.y * (vdfEval s1.x 0)⁻¹ ≠ 1 ∧
-        (π1 * (vdfProve s1.x 0 (vdfPrimes16 c))⁻¹) ^ vdfPrimes16 c = s1.y * (vdfEval s1.x 0)⁻¹) =
-        decide (c = 0) := by
+      decide (s1.y * (PietrzakVDF.eval s1.x 0)⁻¹ ≠ 1 ∧
+        (π1 * (WesolowskiVDF.prove s1.x 0 (vdfPrimes16 c))⁻¹) ^ vdfPrimes16 c =
+          s1.y * (PietrzakVDF.eval s1.x 0)⁻¹) = decide (c = 0) := by
     decide
   have hinner (a : Salt) (H0 : SaltedVdfDomain Salt G Unit → Fin 16)
       (h : VdfStatement G Unit → Fin 16) :
@@ -310,7 +283,7 @@ private theorem succProb_probeVdf_root_eq {Salt : Type}
     rw [Fin.val_zero, Fin.val_one, h0, h1]
     have ht0 : ProbComp.eval (pure (some (s0, fun _ => pure ⟨s1, π1⟩)) >>=
         vdfRootStage2 (fun _ => 0) vdfPrimes16) true = 0 := by
-      simp [vdfRootStage2, vdfEval, s0]
+      simp [vdfRootStage2, PietrzakVDF.eval, s0]
     have ht1 : ProbComp.eval (pure (some (s1, fun _ => pure ⟨s1, π1⟩)) >>=
         vdfRootStage2 (fun _ => 0) vdfPrimes16) true = (16 : ℝ≥0∞)⁻¹ := by
       simp only [pure_bind, vdfRootStage2, ProbComp.eval_bind, ProbComp.eval_uniform,
@@ -344,7 +317,7 @@ private example :
     (AIROMAdversary.isQueryBounded_of_forall fun _ => isQueryBounded_probeVdfOnline)
     fun O _ => (succProb_probeVdf_root_eq O).le
 
-/-- Non-vacuity check 2: boundary `P = 0, T = 0, Salt = Unit` and `S = 0` pure-ROM divisor-hit
+/-- Non-vacuity check 2a: boundary `P = 0, T = 0, Salt = Unit` and `S = 0` pure-ROM divisor-hit
 bound (`<= 5 / 16`) on `Multiplicative (ZMod 61)` with `vdfPrimes16`. -/
 private example :
     let A : SaltedVdfAdversary Unit (Multiplicative (ZMod 61)) Unit (Fin 16) 0 :=
@@ -358,6 +331,70 @@ private example :
     rw [Fintype.card_multiplicative, ZMod.card]
     decide
   rw [hlog, Fintype.card_fin] at hb
+  norm_num at hb ⊢
+  linarith
+
+/-- Non-vacuity check 2b: positive-hit `saltedVdfDivisorHitGame` witness on
+`G = Multiplicative (ZMod 3)` (`y = ofAdd 1`, `orderOf y = 3`, hitting iff `vdfPrimes16 c = 3` with
+exact probability `1 / 16`), matching `airom_saltedVdfDivisorHit_zero_le` (`<= 1 / 16`). -/
+private example :
+    let G := Multiplicative (ZMod 3)
+    let A : SaltedVdfAdversary Unit G Unit (Fin 16) 0 :=
+      { preprocess := fun _ => Fin.elim0
+        online := fun _ _ => pure ⟨⟨1, Multiplicative.ofAdd (1 : ZMod 3), ()⟩, 1⟩ }
+    (Game.succProbability (saltedVdfDivisorHitGame (fun _ => 0) vdfPrimes16 A) : ℝ) = 1 / 16 ∧
+      (Game.succProbability (saltedVdfDivisorHitGame (fun _ => 0) vdfPrimes16 A) : ℝ) ≤ 1 / 16 := by
+  intro G A
+  have hne : Multiplicative.ofAdd (1 : ZMod 3) ≠ PietrzakVDF.eval (1 : G) 0 := by
+    simp only [PietrzakVDF.eval, one_pow]
+    exact fun h => absurd (Multiplicative.ofAdd.injective h) (by decide)
+  have hord : orderOf (Multiplicative.ofAdd (1 : ZMod 3) * (PietrzakVDF.eval (1 : G) 0)⁻¹) =
+      3 := by
+    have hcard3 : Fintype.card G = 3 := by simp [G]
+    have hp3 : Nat.Prime (Fintype.card G) := by rw [hcard3]; decide
+    have hne1 : Multiplicative.ofAdd (1 : ZMod 3) * (PietrzakVDF.eval (1 : G) 0)⁻¹ ≠ 1 := by
+      simpa [mul_inv_eq_one] using hne
+    exact ((hp3.eq_one_or_self_of_dvd _ orderOf_dvd_card).resolve_left fun h =>
+      hne1 (orderOf_eq_one_iff.mp h)).trans hcard3
+  have hhit : ∀ c : Fin 16,
+      decide (Multiplicative.ofAdd (1 : ZMod 3) ≠ PietrzakVDF.eval (1 : G) 0 ∧
+        vdfPrimes16 c ∣ orderOf (Multiplicative.ofAdd (1 : ZMod 3) *
+          (PietrzakVDF.eval (1 : G) 0)⁻¹)) = decide (c = 0) := fun c => by
+    simp only [hne, hord, ne_eq, not_false_eq_true, true_and]
+    fin_cases c <;> decide
+  have hexact : (Game.succProbability (saltedVdfDivisorHitGame (fun _ => 0) vdfPrimes16 A) : ℝ) =
+      1 / 16 := by
+    have hgame : saltedVdfDivisorHitGame (fun _ => 0) vdfPrimes16 A =
+        (uniformOracle (SaltedVdfDomain Unit G Unit) (Fin 16)).bind fun H =>
+          PMF.pure (decide (H ((), ⟨1, Multiplicative.ofAdd (1 : ZMod 3), ()⟩) = 0)) := by
+      unfold saltedVdfDivisorHitGame airomGame saltedVdfDivisorHitExperiment
+        saltedVdfDivisorHitCheck
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun H _ => ?_
+      simp only [A, run_bind, run_sample, run_pure, run_query, ProbComp.eval_bind,
+        ProbComp.eval_uniform, ProbComp.eval_pure]
+      refine (Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun u _ => ?_).trans
+        (PMF.bind_const _ _)
+      cases u
+      simp only [PMF.pure_bind]
+      exact congrArg PMF.pure (hhit _)
+    have hproj : (saltedVdfDivisorHitGame (fun _ => 0) vdfPrimes16 A) true = (16 : ℝ≥0∞)⁻¹ := by
+      have hmap : saltedVdfDivisorHitGame (fun _ => 0) vdfPrimes16 A =
+          (PMF.uniformOfFintype (Fin 16)).bind fun c => PMF.pure (decide (c = 0)) := by
+        rw [hgame, ← Cslib.Probability.PMF.uniformOfFintype_pi_map_eval
+            (π := fun _ : SaltedVdfDomain Unit G Unit => Fin 16)
+            ((), ⟨1, Multiplicative.ofAdd (1 : ZMod 3), ()⟩), PMF.bind_map]
+        rfl
+      rw [hmap, PMF.bind_apply, tsum_fintype, Finset.sum_eq_single (0 : Fin 16)]
+      · simp [PMF.uniformOfFintype_apply]
+      · exact fun c _ hne0 => by simp [hne0]
+      · exact fun hm => absurd (Finset.mem_univ _) hm
+    rw [Game.coe_succProbability, hproj, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
+  refine ⟨hexact, ?_⟩
+  have hb := airom_saltedVdfDivisorHit_zero_le (T := 0) (fun _ => 0) vdfPrimes16
+    vdfPrimes16_injective vdfPrimes16_prime A
+    (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0)
+  rw [show Nat.log 2 (Fintype.card G) = 1 by rw [Fintype.card_multiplicative, ZMod.card]; decide,
+    Fintype.card_fin] at hb
   norm_num at hb ⊢
   linarith
 
@@ -382,17 +419,18 @@ private example :
     (.of_forall fun n O _ => by
       have h0 := succProbability_saltedVdfAdaptiveRootGame_const (T := 1) (fun _ => 0)
         (fun _ : BitString n => 3) O (⟨⟨1, 1, ()⟩, 1⟩ : VdfClaim (Multiplicative (ZMod 61)) Unit)
-      simp only [vdfEval, one_pow, mul_inv_cancel, ne_eq, not_true_eq_false, false_and,
+      simp only [PietrzakVDF.eval, one_pow, mul_inv_cancel, ne_eq, not_true_eq_false, false_and,
         Finset.filter_false, Finset.card_empty, Nat.cast_zero, zero_div] at h0
       exact NNReal.coe_le_coe.mp (by simpa using h0.le))
 
 /-- Non-vacuity check 4: low-order group counterexample `G = Multiplicative (ZMod 2)` showing that
 without large element order (`lOf c < orderOf g`), `x = 1, y = ofAdd 1, pi = ofAdd 1` passes
-`vdfVerify` for every odd prime `l` in `vdfPrimes16` even though `y != vdfEval x 0`. -/
+`WesolowskiVDF.verify` for every odd prime `l` in `vdfPrimes16` even though
+`y != PietrzakVDF.eval x 0`. -/
 private example :
     let x : Multiplicative (ZMod 2) := 1
     let y : Multiplicative (ZMod 2) := Multiplicative.ofAdd (1 : ZMod 2)
-    y ≠ vdfEval x 0 ∧ ∀ c : Fin 16, vdfVerify x 0 y y (vdfPrimes16 c) = true := by
+    y ≠ PietrzakVDF.eval x 0 ∧ ∀ c : Fin 16, WesolowskiVDF.verify x y y 0 (vdfPrimes16 c) := by
   decide
 
 end Cslib.Crypto.AIROM.SaltedVDF

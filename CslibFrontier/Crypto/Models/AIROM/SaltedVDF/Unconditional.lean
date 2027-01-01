@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Probability.PMF.Bool
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -48,13 +48,13 @@ acceptance induction (`cylinderAcc` / `SaltedSlice.cylinderAcc_sample_unif_eq`):
 * `Cslib.Crypto.AIROM.SaltedVDF.bfrom_saltedVdfDivisorHit_le`,
   `Cslib.Crypto.AIROM.SaltedVDF.bfrom_saltedVdfDivisorHit_le_of_prime_card`: unconditional
   `BF-ROM` prime-challenge order-divisor bounds.
-* `Cslib.Crypto.AIROM.SaltedVDF.bfrom_saltedVdfSoundness_zero_queries_le`,
-  `Cslib.Crypto.AIROM.SaltedVDF.bfrom_saltedVdfSoundness_zero_queries_le_of_prime_card`:
-  unconditional `BF-ROM` zero-RO-query group soundness bounds.
+* `Cslib.Crypto.AIROM.SaltedVDF.bfrom_saltedVdfSoundness_zero_queries_le`: unconditional
+  `BF-ROM` zero-RO-query group soundness bound.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedVDF
 
+open Cslib.Crypto.Protocols
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
@@ -318,6 +318,16 @@ private theorem prob_queryCheck_le_anyBad [DecidableEq Salt]
 
 /-! ### Unconditional Prime-Challenge Order-Divisor Bounds -/
 
+private theorem card_prime_divisors_le_log2 {Chall : Type} [Fintype Chall]
+    (lOf : Chall → ℕ) (hinj : Function.Injective lOf) (hprime : ∀ c, (lOf c).Prime)
+    {m : ℕ} (hm : 1 ≤ m) :
+    (Finset.univ.filter fun c : Chall => lOf c ∣ m).card ≤ Nat.log 2 m := by
+  have hm0 : m ≠ 0 := Nat.ne_of_gt hm
+  rw [← Finset.card_image_of_injective _ hinj]
+  refine (Finset.card_le_card fun p hp => ?_).trans (Nat.card_primeFactors_le_log m)
+  obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp hp
+  exact Nat.mem_primeFactors.mpr ⟨hprime c, (Finset.mem_filter.mp hc).2, hm0⟩
+
 private theorem bfrom_saltedVdfDivisorHit_le_of_card_le
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [CommGroup G] [Fintype G] [DecidableEq G]
@@ -326,14 +336,15 @@ private theorem bfrom_saltedVdfDivisorHit_le_of_card_le
     (hbad : ∀ s : VdfStatement G Time,
       (Finset.univ.filter fun c : Chall =>
         let t := steps s.time
-        decide (s.y ≠ vdfEval s.x t ∧ lOf c ∣ orderOf (s.y * (vdfEval s.x t)⁻¹)) = true).card ≤ D)
+        decide (s.y ≠ PietrzakVDF.eval s.x t ∧
+          lOf c ∣ orderOf (s.y * (PietrzakVDF.eval s.x t)⁻¹)) = true).card ≤ D)
     (O : BitFixingOracle (SaltedVdfDomain Salt G Time) Chall P)
     (B : SaltedVdfOnline Salt G Time Chall) (hB : ∀ a, (B a).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedVdfDivisorHitExperiment steps lOf) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + (((T + 1) * D : ℕ) : ℝ) / (Fintype.card Chall : ℝ) := by
   let bad : VdfStatement G Time → Chall → Bool := fun s c =>
     let t := steps s.time
-    decide (s.y ≠ vdfEval s.x t ∧ lOf c ∣ orderOf (s.y * (vdfEval s.x t)⁻¹))
+    decide (s.y ≠ PietrzakVDF.eval s.x t ∧ lOf c ∣ orderOf (s.y * (PietrzakVDF.eval s.x t)⁻¹))
   let B' : Salt → ProbOracleComp (fun _ : SaltedVdfDomain Salt G Time => Chall) Bool :=
     fun a => saltedVdfDivisorHitCheck steps lOf a (B a)
   have hB' (a : Salt) : (B' a).IsQueryBounded (T + 1) :=
@@ -367,12 +378,12 @@ public theorem bfrom_saltedVdfDivisorHit_le
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         (((T + 1) * Nat.log 2 (Fintype.card G) : ℕ) : ℝ) / (Fintype.card Chall : ℝ) :=
   bfrom_saltedVdfDivisorHit_le_of_card_le steps lOf (fun ⟨x, y, time⟩ => by
-    by_cases hne : y ≠ vdfEval x (steps time)
+    by_cases hne : y ≠ PietrzakVDF.eval x (steps time)
     · have hsub : (Finset.univ.filter fun c : Chall =>
-          decide (y ≠ vdfEval x (steps time) ∧
-            lOf c ∣ orderOf (y * (vdfEval x (steps time))⁻¹)) = true) ⊆
+          decide (y ≠ PietrzakVDF.eval x (steps time) ∧
+            lOf c ∣ orderOf (y * (PietrzakVDF.eval x (steps time))⁻¹)) = true) ⊆
           Finset.univ.filter fun c : Chall =>
-            lOf c ∣ orderOf (y * (vdfEval x (steps time))⁻¹) := fun c hc => by
+            lOf c ∣ orderOf (y * (PietrzakVDF.eval x (steps time))⁻¹) := fun c hc => by
         exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
           (decide_eq_true_eq.mp (Finset.mem_filter.mp hc).2).2⟩
       exact (Finset.card_le_card hsub).trans
@@ -396,11 +407,15 @@ public theorem bfrom_saltedVdfDivisorHit_le_of_prime_card
       (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (Fintype.card Chall : ℝ) := by
   simpa only [mul_one] using bfrom_saltedVdfDivisorHit_le_of_card_le steps lOf (D := 1)
     (fun ⟨x, y, time⟩ => Finset.card_le_one.mpr fun c₁ hc₁ c₂ hc₂ => hinj <| by
-      have h₁ : y ≠ vdfEval x (steps time) ∧ lOf c₁ ∣ orderOf (y * (vdfEval x (steps time))⁻¹) := by
+      have h₁ : y ≠ PietrzakVDF.eval x (steps time) ∧
+          lOf c₁ ∣ orderOf (y * (PietrzakVDF.eval x (steps time))⁻¹) := by
         simpa using (Finset.mem_filter.mp hc₁).2
-      have h₂ : y ≠ vdfEval x (steps time) ∧ lOf c₂ ∣ orderOf (y * (vdfEval x (steps time))⁻¹) := by
+      have h₂ : y ≠ PietrzakVDF.eval x (steps time) ∧
+          lOf c₂ ∣ orderOf (y * (PietrzakVDF.eval x (steps time))⁻¹) := by
         simpa using (Finset.mem_filter.mp hc₂).2
-      have hord := orderOf_eq_card_of_prime hpG fun h => h₁.1 (mul_inv_eq_one.mp h)
+      have hord : orderOf (y * (PietrzakVDF.eval x (steps time))⁻¹) = Fintype.card G :=
+        (hpG.eq_one_or_self_of_dvd _ orderOf_dvd_card).resolve_left fun h =>
+          h₁.1 (mul_inv_eq_one.mp (orderOf_eq_one_iff.mp h))
       exact ((hpG.eq_one_or_self_of_dvd _ (hord ▸ h₁.2)).resolve_left (hne c₁)).trans
         ((hpG.eq_one_or_self_of_dvd _ (hord ▸ h₂.2)).resolve_left (hne c₂)).symm) O B hB
 
@@ -426,25 +441,26 @@ private theorem cylinderAcc_zero_query_soundness_le
     have hqI : q ∉ O.fixed := fun h => hfa q h rfl
     have hrew : saltedVdfSoundnessCheck steps lOf a (pure ⟨⟨x, y, time⟩, proof⟩) =
         OracleComp.query (Sum.inr q) >>= fun c =>
-          pure (decide (y ≠ vdfEval x t ∧ vdfVerify x t y proof (lOf c) = true)) := by
+          pure (decide (y ≠ PietrzakVDF.eval x t ∧ WesolowskiVDF.verify x y proof t (lOf c))) := by
       simp [saltedVdfSoundnessCheck, ProbOracleComp.query, q, t]
     rw [hrew, cylinderAcc_split_coord O.toPMF O.vals (Finset.notMem_empty q)]
     have hJI' : Disjoint (insert q (∅ : Finset (SaltedVdfDomain Salt G Time))) O.fixed :=
       Finset.disjoint_insert_left.mpr ⟨hqI, Finset.disjoint_empty_left _⟩
-    by_cases hne : y ≠ vdfEval x t
+    by_cases hne : y ≠ PietrzakVDF.eval x t
     · have hterm (c : Chall) :
           cylinderAcc O.toPMF (insert q ∅) (Function.update O.vals q c)
-            (pure (decide (y ≠ vdfEval x t ∧ vdfVerify x t y proof (lOf c) = true))) =
-            if vdfVerify x t y proof (lOf c) = true then 1 / (Fintype.card Chall : ℝ) else 0 := by
-        by_cases hv : vdfVerify x t y proof (lOf c) = true
+            (pure (decide (y ≠ PietrzakVDF.eval x t ∧ WesolowskiVDF.verify x y proof t (lOf c)))) =
+            if WesolowskiVDF.verify x y proof t (lOf c) then
+              1 / (Fintype.card Chall : ℝ) else 0 := by
+        by_cases hv : WesolowskiVDF.verify x y proof t (lOf c)
         · rw [decide_eq_true ⟨hne, hv⟩, ite_eq_left hv, cylinderAcc_pure_true]
           simpa using O.toPMF_cylinder_toReal hJI' (Function.update O.vals q c)
         · simp [hne, hv, cylinderAcc_pure_false]
       simp_rw [hterm]
       rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul]
       have hcard : ((Finset.univ.filter fun c : Chall =>
-          vdfVerify x t y proof (lOf c) = true).card : ℝ) ≤ 1 := by
-        exact_mod_cast card_vdfVerify_le_one_of_lt_orderOf lOf hinj hne (hgt time) hlt
+          WesolowskiVDF.verify x y proof t (lOf c)).card : ℝ) ≤ 1 := by
+        exact_mod_cast WesolowskiVDF.card_verify_le_one_of_lt_orderOf lOf hinj hne (hgt time) hlt
       exact (mul_le_mul_of_nonneg_right hcard (by positivity)).trans_eq (one_mul _)
     · simp only [hne, false_and, decide_false, cylinderAcc_pure_false, Finset.sum_const_zero]
       positivity
@@ -479,24 +495,6 @@ public theorem bfrom_saltedVdfSoundness_zero_queries_le
   exact bfrom_salted_cylinderAcc_le O (fun a => saltedVdfSoundnessCheck steps lOf a (B a))
     (by positivity) fun a hfa =>
       cylinderAcc_zero_query_soundness_le steps lOf hinj hgt hlt O hfa (hB a) rfl
-
-/-- Prime-order specialization of `bfrom_saltedVdfSoundness_zero_queries_le`: when `|G|` is prime
-and `2 ^ (steps time) < lOf c < |G|`, any `(P, 0)`-`BF-ROM` prover cheats with probability at most
-`P / |Salt| + 1 / |Chall|`. -/
-public theorem bfrom_saltedVdfSoundness_zero_queries_le_of_prime_card
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [CommGroup G] [Fintype G] [DecidableEq G]
-    [Fintype Time] [DecidableEq Time] [Fintype Chall] [Nonempty Chall] {P : ℕ}
-    (steps : Time → ℕ) (lOf : Chall → ℕ) (hinj : Function.Injective lOf)
-    (hpG : Nat.Prime (Fintype.card G))
-    (hgt : ∀ time : Time, ∀ c : Chall, 2 ^ steps time < lOf c)
-    (hlt : ∀ c : Chall, lOf c < Fintype.card G)
-    (O : BitFixingOracle (SaltedVdfDomain Salt G Time) Chall P)
-    (B : SaltedVdfOnline Salt G Time Chall) (hB : ∀ a, (B a).IsQueryBounded 0) :
-    (Game.succProbability (bfromGame O (saltedVdfSoundnessExperiment steps lOf) B) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card Chall : ℝ) :=
-  bfrom_saltedVdfSoundness_zero_queries_le steps lOf hinj hgt
-    (fun _ hg c => (orderOf_eq_card_of_prime hpG hg).symm ▸ hlt c) O B hB
 
 end LatchBad
 

@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Defs
 public import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Reduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedVDF.Unconditional
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -22,9 +20,9 @@ import Mathlib.Tactic.Positivity
 # Concrete and Asymptotic `AI-ROM` Bounds for Salted Wesolowski VDF
 
 Lifts the `(P, T)`-`BF-ROM` bounds from `Unconditional` and `Reduction` through
-`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`, `Cslib.Crypto.AIROM.airom_sqrt_of_two_mul_le`,
-and `Cslib.Crypto.AIROM.negligible_of_airom_poly` to concrete `(S, T)`-`AI-ROM`, junk-free
-pure-`ROM` (`S = 0`), and asymptotic `Filter.Eventually` `Negligible` theorems:
+`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le` and
+`Cslib.Crypto.AIROM.airom_sqrt_of_two_mul_le` to concrete `(S, T)`-`AI-ROM`, junk-free pure-`ROM`
+(`S = 0`), and asymptotic `Filter.Eventually` `Negligible` theorems:
 
 1. **Unconditional prime-challenge order-divisor hitting (`saltedVdfDivisorHitGame`)**: concrete
    general (`hP : 1 <= P`, `0 < slack`), factor-2, balanced square-root, junk-free `S = 0`
@@ -63,41 +61,6 @@ namespace Cslib.Crypto.AIROM.SaltedVDF
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
-
-/-! ### Auxiliary Presampling Arithmetic Helpers -/
-
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
-
-private theorem exp_mul_le_add_two_mul {adv B x r : ℝ} (hadv : adv ≤ 1)
-    (hB : 0 ≤ B) (hx0 : 0 ≤ x) (hx : x ≤ 1 / 2) (hr : 0 ≤ r)
-    (h : adv ≤ Real.exp x * B + r) :
-    adv ≤ B + 2 * x + r := by
-  by_cases hB1 : 1 ≤ B
-  · linarith
-  · push Not at hB1
-    have h1mx : 0 < 1 - x := by linarith
-    have hexp_inv : 1 - x ≤ Real.exp (-x) := by linarith [Real.add_one_le_exp (-x)]
-    have hexp_le : Real.exp x ≤ (1 - x)⁻¹ := by
-      rw [← inv_inv (Real.exp x), ← Real.exp_neg]
-      exact inv_anti₀ h1mx hexp_inv
-    have hinv_le : (1 - x)⁻¹ ≤ 1 + 2 * x := by
-      rw [inv_le_iff_one_le_mul₀ h1mx]
-      nlinarith
-    have hmul : Real.exp x * B ≤ B + 2 * x := by
-      have h1 : Real.exp x * B ≤ (1 + 2 * x) * B :=
-        mul_le_mul_of_nonneg_right (hexp_le.trans hinv_le) hB
-      nlinarith
-    linarith
 
 /-! ### Unconditional Concrete `AI-ROM` Prime-Divisor Bounds -/
 
@@ -305,28 +268,6 @@ variable {Salt G Time Chall : ℕ → Type} {S T : ℕ → ℕ}
   [∀ n, Fintype (Time n)] [∀ n, DecidableEq (Time n)]
   [∀ n, Fintype (Chall n)] [∀ n, Nonempty (Chall n)]
 
-private theorem poly_exp_arg_le_half {S_n T_n d n : ℕ} (hn : 1 ≤ n) :
-    Real.log 2 * ((S_n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T_n + 1 : ℕ) : ℝ) /
-        (((n + 1) ^ (d + 1) * (S_n + n + 1) * (T_n + 1) : ℕ) : ℝ) ≤ 1 / 2 := by
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have hpow : (2 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ (d + 1) := by
-    have hbase : (2 : ℝ) ≤ ((n + 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : 2 ≤ n + 1)
-    calc (2 : ℝ) = 2 ^ 1 := (pow_one 2).symm
-      _ ≤ ((n + 1 : ℕ) : ℝ) ^ 1 := pow_le_pow_left₀ (by norm_num) hbase 1
-      _ ≤ ((n + 1 : ℕ) : ℝ) ^ (d + 1) := pow_le_pow_right₀ (by linarith) (Nat.succ_pos d)
-  have harg : Real.log 2 * ((S_n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T_n + 1 : ℕ) : ℝ) /
-        (((n + 1) ^ (d + 1) * (S_n + n + 1) * (T_n + 1) : ℕ) : ℝ) =
-      Real.log 2 / (((n + 1 : ℕ) : ℝ) ^ (d + 1)) := by
-    push_cast
-    have h1 : (S_n : ℝ) + ((n : ℝ) + 1) ≠ 0 := by positivity
-    have h2 : ((T_n : ℝ) + 1) ≠ 0 := by positivity
-    have h3 : ((n : ℝ) + 1) ^ (d + 1) ≠ 0 := by positivity
-    field_simp [h1, h2, h3]
-    ring
-  rw [harg]
-  exact (div_le_div_of_nonneg_right hlog (by positivity)).trans
-    (div_le_div_of_nonneg_left zero_le_one zero_lt_two hpow)
-
 /-- **Asymptotic `AI-ROM` Prime-Challenge Non-Divisor Security.** Sufficient positive hypotheses:
 polynomially bounded `T`, negligible `S n / |Salt n|`, negligible
 `Nat.log 2 |G n| / |Chall n|`, and eventually injective prime challenges `lOf n` with
@@ -343,41 +284,50 @@ public theorem negligible_airom_saltedVdfDivisorHit
     (A : ∀ n, SaltedVdfAdversary (Salt n) (G n) (Time n) (Chall n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible fun n => Game.succProbability (saltedVdfDivisorHitGame (steps n) (lOf n) (A n)) := by
-  let ε : ℕ → ℕ → ℝ≥0 := fun _ n =>
-    ((T n + 1 : ℕ) : ℝ≥0) *
-      ((Nat.log 2 (Fintype.card (G n)) : ℝ≥0) / (Fintype.card (Chall n) : ℝ≥0))
-  have hε : ∀ d, Negligible (ε d) := fun _ =>
-    hDiv.polynomiallyBounded_mul (hT.add (.const 1))
-  refine negligible_of_airom_poly (T_exp := fun n => T n + 1) (c := 1) (hT.add (.const 1))
-    (fun _ => Nat.succ_pos _) hSaltS hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hlInj, hlPrime, hA] with n hinj hpr hAn hS0
-    have hzero : ∀ (s : ℕ) (As : SaltedVdfAdversary (Salt n) (G n) (Time n) (Chall n) s),
-        As.IsQueryBounded (T n) → s = 0 →
-        (Game.succProbability (saltedVdfDivisorHitGame (steps n) (lOf n) As) : ℝ) ≤
-          (1 : ℝ≥0) * (ε d n : ℝ) := by
-      intro s As hAs hs
-      subst hs
-      simpa [ε, mul_div_assoc] using
-        airom_saltedVdfDivisorHit_zero_le (steps n) (lOf n) hinj hpr As hAs
-    exact hzero (S n) (A n) hAn hS0
-  · filter_upwards [hlInj, hlPrime, hA, Filter.eventually_ge_atTop 1] with n hinj hpr hAn hn1 _
-    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)
-    have hP : 1 ≤ P := Nat.succ_le_of_lt (by positivity)
-    have hb := airom_saltedVdfDivisorHit_le (steps n) (lOf n) hinj hpr (A n) hAn hP
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
-    have hlin := exp_mul_le_add_two_mul (NNReal.coe_le_one.mpr (Game.succProbability_le_one _))
-      (by positivity) (by positivity)
-      (show Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) / (P : ℝ) ≤ 1 / 2
-        from poly_exp_arg_le_half (S_n := S n) (T_n := T n) (d := d) hn1)
-      (Real.rpow_nonneg zero_le_two _) hb
-    have hmul : (((T n + 1) * Nat.log 2 (Fintype.card (G n)) : ℕ) : ℝ) /
-          (Fintype.card (Chall n) : ℝ) = (ε d n : ℝ) := by
-      simp [ε, mul_div_assoc]
-    have hx : 2 * (Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) / (P : ℝ)) =
-        2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + 1 : ℕ) : ℝ) / (P : ℝ) := by
-      ring
-    simp only [NNReal.coe_natCast, NNReal.coe_one, one_mul]
-    linarith
+  let divTerm : ℕ → ℝ≥0 := fun n =>
+    (Nat.log 2 (Fintype.card (G n)) : ℝ≥0) / (Fintype.card (Chall n) : ℝ≥0)
+  have hle : ∀ᶠ n in Filter.atTop,
+      Game.succProbability (saltedVdfDivisorHitGame (steps n) (lOf n) (A n)) ≤
+        2 * ((((n + 2) * (T n + 1) : ℕ) : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) +
+          ((T n + 1 : ℕ) : ℝ≥0) * divTerm n) + (2 : ℝ≥0)⁻¹ ^ (n + 1) := by
+    filter_upwards [hlInj, hlPrime, hA] with n hinj hpr hAn
+    rw [← NNReal.coe_le_coe]
+    by_cases hS0 : S n = 0
+    · have hzero : ∀ (s : ℕ) (As : SaltedVdfAdversary (Salt n) (G n) (Time n) (Chall n) s),
+          As.IsQueryBounded (T n) → s = 0 →
+          (Game.succProbability (saltedVdfDivisorHitGame (steps n) (lOf n) As) : ℝ) ≤
+            ((T n + 1 : ℕ) : ℝ) * (divTerm n : ℝ) := by
+        rintro _ As hAs rfl
+        simpa [divTerm, mul_div_assoc] using
+          airom_saltedVdfDivisorHit_zero_le (steps n) (lOf n) hinj hpr As hAs
+      have hz := hzero (S n) (A n) hAn hS0
+      have hpos : (0 : ℝ) ≤ ((T n + 1 : ℕ) : ℝ) * (divTerm n : ℝ) ∧
+          (0 : ℝ) ≤ ((2 : ℝ)⁻¹) ^ (n + 1) := ⟨by positivity, by positivity⟩
+      push_cast at hz hpos ⊢
+      simp only [hS0, Nat.cast_zero, zero_div, mul_zero, zero_add]
+      linarith
+    · have hSpos : 1 ≤ S n := Nat.pos_of_ne_zero hS0
+      set P : ℕ := (S n + n + 1) * (T n + 1)
+      have hb := airom_saltedVdfDivisorHit_le_two (P := P) (steps n) (lOf n) hinj hpr (A n) hAn
+        (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (le_of_eq (by simp [P, add_assoc]))
+      have hP_le : P ≤ (n + 2) * (T n + 1) * S n := by
+        have h1 : S n + n + 1 ≤ (n + 2) * S n := by nlinarith
+        exact (Nat.mul_le_mul_right _ h1).trans_eq (by ring)
+      have hP_div : (P : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
+          (((n + 2) * (T n + 1) : ℕ) : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
+        rw [← mul_div_assoc]
+        exact div_le_div_of_nonneg_right (by exact_mod_cast hP_le) (by positivity)
+      have hmul : (((T n + 1) * Nat.log 2 (Fintype.card (G n)) : ℕ) : ℝ) /
+            (Fintype.card (Chall n) : ℝ) = ((T n + 1 : ℕ) : ℝ) * (divTerm n : ℝ) := by
+        simp [divTerm, mul_div_assoc]
+      have h2pow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) = ((2 : ℝ)⁻¹) ^ (n + 1) := by
+        rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, inv_pow]
+      push_cast at hb hP_div hmul h2pow ⊢
+      linarith
+  have h1 := hSaltS.polynomiallyBounded_mul
+    ((PolynomiallyBounded.id.add (.const 2)).mul (hT.add (.const 1)))
+  have h2 := hDiv.polynomiallyBounded_mul (hT.add (.const 1))
+  negligible eventually hle
 
 /-- Reduction step (not a standalone computational soundness theorem): lifts the adaptive-root
 reduction at the direct presampling budget `P(n) := (S n + n + 1) * (T n + 1)`. Sufficient
