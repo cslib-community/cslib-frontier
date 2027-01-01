@@ -495,11 +495,6 @@ drawing `idx` uniformly from `Fin (n + 1)`. -/
 @[expose] def schedClientCost (NetQ0 NetQ1 : Type) : ℕ ⊕ (NetQ0 ⊕ NetQ1) → ℕ :=
   Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))
 
-private theorem isQueryBounded_sample_prob {Query : Type} {spec : Query → Type} {α : Type}
-    {p : ProbComp α} {n : ℕ} (hp : OracleComp.IsQueryBounded p n) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) p) n :=
-  Machine.isQueryBounded_sample hp
-
 private theorem isQueryBounded_runSchedWithLocalClient {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     {P : PlainAPAKEProtocol Key NetQ0 NetR0 NetQ1 NetR1} {κ bNet bSched : ℕ}
     (hNet : ∀ q1 s, OracleComp.IsQueryBounded ((P.clientNet κ q1).run s) bNet)
@@ -511,7 +506,7 @@ private theorem isQueryBounded_runSchedWithLocalClient {Key NetQ0 NetR0 NetQ1 Ne
   refine OracleComp.IsCostBounded.run_interpret (fun u s => ?_) hscaled sC
   rcases u with m | q
   · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run]
-    exact ((isQueryBounded_sample_prob (OracleComp.IsCostBounded.query m)).bind_pure).mono
+    exact ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query m)).bind_pure).mono
       (by omega)
   · rcases q with q0 | q1
     · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run]
@@ -521,7 +516,7 @@ private theorem isQueryBounded_runSchedWithLocalClient {Key NetQ0 NetR0 NetQ1 Ne
             (PlainAPAKERoutedQ NetQ0 NetQ1) (PlainAPAKERoutedR Key NetR0 NetR1)))
           (Sum.inr (Sum.inr (Sum.inr (Sum.inl q0)))))).bind_pure).mono (by omega)
     · dsimp only [OracleComp.sumHandler, StateT.run]
-      exact ((isQueryBounded_sample_prob (hNet q1 s)).bind_pure).mono (by omega)
+      exact ((Machine.isQueryBounded_sample (hNet q1 s)).bind_pure).mono (by omega)
 
 /-- Pointwise total call budget of `corruptClientEnv`. -/
 theorem isQueryBounded_corruptClientEnv {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
@@ -538,11 +533,11 @@ theorem isQueryBounded_corruptClientEnv {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
   have h1 : OracleComp.IsQueryBounded (corruptClientEnv P sched uid sid pwd κ z)
       (1 + (1 + (1 + (bInit + (bIn + (bSched * (bNet + 1) + 1)))))) := by
     unfold corruptClientEnv corruptClientEnvFixed
-    refine (isQueryBounded_sample_prob (OracleComp.IsCostBounded.query n)).bind fun _ => ?_
+    refine (Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query n)).bind fun _ => ?_
     refine (OracleComp.IsCostBounded.query _).bind fun _ => ?_
     refine (OracleComp.IsCostBounded.query _).bind fun _ => ?_
-    refine (isQueryBounded_sample_prob hInit).bind fun _ => ?_
-    refine (isQueryBounded_sample_prob (hIn _ _)).bind fun cInit => ?_
+    refine (Machine.isQueryBounded_sample hInit).bind fun _ => ?_
+    refine (Machine.isQueryBounded_sample (hIn _ _)).bind fun cInit => ?_
     refine (isQueryBounded_runSchedWithLocalClient hNet hSched cInit.2).bind fun _ => ?_
     exact (OracleComp.IsCostBounded.query _).bind_pure
   exact h1.mono (by omega)
@@ -578,17 +573,17 @@ theorem isQueryBounded_corruptServerEnv {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
   have hbody : OracleComp.IsQueryBounded (corruptServerBody S₁ sched uid sid κ)
       (tS + bSched * (tS + 1)) := by
     unfold corruptServerBody runSchedWithSpySim
-    refine (isQueryBounded_sample_prob hSpy.1).bind fun sim0 => ?_
+    refine (Machine.isQueryBounded_sample hSpy.1).bind fun sim0 => ?_
     have hscaled : OracleComp.IsCostBounded (fun _ => tS + 1) (sched κ) (bSched * (tS + 1)) :=
       hSched.mul_of_le (c := tS + 1) fun _ => by simp
     refine (OracleComp.IsCostBounded.run_interpret (fun u st => ?_) hscaled sim0).bind_pure
     rcases u with m | q
     · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run]
-      exact ((isQueryBounded_sample_prob (OracleComp.IsCostBounded.query m)).bind_pure).mono
+      exact ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query m)).bind_pure).mono
         (by omega)
     · rcases q with q0 | q1
       · dsimp only [OracleComp.sumHandler, StateT.run]
-        exact ((isQueryBounded_sample_prob
+        exact ((Machine.isQueryBounded_sample
           (Machine.isQueryBounded_closeProgram (hSpy.2 (.inr (.inl q0)) st))).bind_pure).mono
             (by omega)
       · dsimp only [OracleComp.sumHandler, StateT.lift, StateT.run]
@@ -600,7 +595,7 @@ theorem isQueryBounded_corruptServerEnv {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
   have h1 : OracleComp.IsQueryBounded (corruptServerEnv S₁ sched uid sid pwd κ z)
       (1 + (1 + (tS + bSched * (tS + 1)))) := by
     unfold corruptServerEnv corruptServerEnvFixed
-    refine (isQueryBounded_sample_prob (OracleComp.IsCostBounded.query n)).bind fun _ => ?_
+    refine (Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query n)).bind fun _ => ?_
     refine (OracleComp.IsCostBounded.query _).bind fun _ => hbody.bind_pure
   exact h1.mono (by omega)
 

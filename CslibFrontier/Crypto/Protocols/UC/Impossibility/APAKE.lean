@@ -275,15 +275,13 @@ theorem not_realizesWithin_fapake {Key NetQ0 NetR0 NetQ1 NetR1 : Type}
     (hNet : ∀ κ q1 s, OracleComp.IsQueryBounded ((P.clientNet κ q1).run s) (pNet.eval κ))
     (hSched : ∀ κ, OracleComp.IsQueryBounded (sched κ) (pSched.eval κ))
     (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (hgap : ∀ pD, SimPolyBound g 1 pD →
-      (2 : ℝ≥0) / (n + 1 : ℝ≥0) +
+    (hgap : (2 : ℝ≥0) / (n + 1 : ℝ≥0) +
       ε 1 (pInit + pIn + pSched * (pNet + 1) + 4) κ +
-      ε 1 (pD + pSched * (pD + 1) + 2) κ <
+      ε 1 (g.comp (Polynomial.X + 1) + pSched * (g.comp (Polynomial.X + 1) + 1) + 2) κ <
       avgServerAcceptProb P sched κ uid sid pwd) :
     ¬ RealizesWithin P.toProtocol (fapake sampleKey keyDom) g ε :=
-  fun h => h.emulatesDummyWithin.elim fun pD ⟨hg, hd⟩ =>
-    not_emulatesDummyWithin_fapake sampleKey keyDom uid sid hpwd hInit hIn hNet hSched
-      pD (ε 1) κ (hgap pD hg) hd
+  fun h => not_emulatesDummyWithin_fapake sampleKey keyDom uid sid hpwd hInit hIn hNet hSched
+    (g.comp (Polynomial.X + 1)) (ε 1) κ hgap h.emulatesDummyWithin_comp
 
 /-! ### Asymptotic plain-model UC impossibility -/
 
@@ -404,8 +402,8 @@ private example (keyLen : ℕ → ℕ) (g : Polynomial ℕ) :
       rw [Polynomial.eval_zero]
       exact .pure _ 0)
     (fun κ => by simpa only [Polynomial.eval_C] using (cleartextSched_budgets ⟨[]⟩ κ).1)
-    g (fun _ _ _ => (1 : ℝ≥0) / 10) 0 fun _ _ => ?_
-  rw [cleartextAPAKE_avgServerAcceptProb]
-  norm_num
+    g (fun _ _ _ => (1 : ℝ≥0) / 10) 0 (by
+      rw [cleartextAPAKE_avgServerAcceptProb]
+      norm_num)
 
 end Cslib.Crypto.Protocols.UC.APAKE

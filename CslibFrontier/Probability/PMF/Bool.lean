@@ -28,7 +28,10 @@ its value at a point is the distance from that value (`toReal_toOuterMeasure_set
 * `Cslib.Probability.PMF.apply_true_add_apply_false`,
   `Cslib.Probability.PMF.toReal_true_add_toReal_false`,
   `Cslib.Probability.PMF.toReal_false_eq_one_sub`,
-  `Cslib.Probability.PMF.toReal_true_eq_one_sub`: Boolean outcome masses.
+  `Cslib.Probability.PMF.toReal_true_eq_one_sub`,
+  `Cslib.Probability.PMF.apply_false_le_iff_true_le`,
+  `Cslib.Probability.PMF.apply_false_eq_zero_iff_true_eq_one`: Boolean outcome masses and
+  order/boundary equivalences.
 * `Cslib.Probability.PMF.ext_bool`: a Boolean law is determined by its `true`-mass.
 * `Cslib.Probability.PMF.map_true_mono`, `Cslib.Probability.PMF.map_true_le_add`,
   `Cslib.Probability.PMF.map_true_le_sum`, `Cslib.Probability.PMF.map_any_range_true_le_sum`,
@@ -70,6 +73,25 @@ probability of `false`. -/
 theorem toReal_true_eq_one_sub (p : PMF Bool) :
     (p true).toReal = 1 - (p false).toReal :=
   eq_sub_of_add_eq (toReal_true_add_toReal_false p)
+
+/-- For Boolean distributions `p` and `q`, `p false <= q false` iff `q true <= p true`. -/
+theorem apply_false_le_iff_true_le (p q : PMF Bool) :
+    p false ≤ q false ↔ q true ≤ p true := by
+  rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    ← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    toReal_false_eq_one_sub, toReal_false_eq_one_sub, sub_le_sub_iff_left]
+
+/-- A Boolean distribution assigns probability `0` to `false` iff it assigns probability `1` to
+`true`. -/
+theorem apply_false_eq_zero_iff_true_eq_one (p : PMF Bool) :
+    p false = 0 ↔ p true = 1 := by
+  have h := apply_true_add_apply_false p
+  constructor
+  · intro hf; simpa [hf] using h
+  · intro ht
+    have htr := toReal_false_eq_one_sub p
+    rw [ht, ENNReal.toReal_one, sub_self] at htr
+    exact (ENNReal.toReal_eq_zero_iff _).mp htr |>.resolve_right (PMF.apply_ne_top _ _)
 
 /-- A Boolean probability mass function is determined by its mass at `true`. -/
 theorem ext_bool {p q : PMF Bool} (h : p true = q true) : p = q := by

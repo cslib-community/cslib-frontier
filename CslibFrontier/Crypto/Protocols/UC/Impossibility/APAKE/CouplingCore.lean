@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Shared Stepping and Parameterized Spy-Coupling Lemmas for Plain-Model UC aPAKE
@@ -30,7 +29,6 @@ All definitions and results are original library infrastructure (no external the
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.APAKE.plainSt`,
-  `Cslib.Crypto.Protocols.UC.APAKE.fapakeRSt`,
   `Cslib.Crypto.Protocols.UC.APAKE.fapakeESt`: typed state wrappers for `corruptRouter` and
   `execMachine`.
 * `Cslib.Crypto.Protocols.UC.APAKE.SpyStepSpec`: unified single-step compatibility invariants
@@ -68,7 +66,7 @@ open Cslib.Crypto.Protocols.UC.PAKE
   { server := sS, client := sC }
 
 /-- Typed state wrapper for `corruptRouter C ((fapake sampleKey keyDom).toProtocol k C)`. -/
-@[expose] def fapakeRSt {Key : Type} (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
+private def fapakeRSt {Key : Type} (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
     (κ : ℕ) (C : Finset (Fin 2)) (sF : APAKEState Key) :
     (corruptRouter C ((fapake sampleKey keyDom).toProtocol κ C)).State :=
   sF
@@ -315,8 +313,6 @@ private theorem getRecord_singleton_ne {Key : Type} {s : APAKEState Key} {p targ
     fun h => hne ⟨congrArg PAKESessionKey.party h, congrArg PAKESessionKey.sid h⟩
   simp [APAKEState.getRecord, hs, List.lookup, beq_false_of_ne hne']
 
-private theorem partner_ne_self (t : Fin 2) : partner t ≠ t := by fin_cases t <;> decide
-
 private theorem fapakeSpy_single_backdoor_le {Key : Type}
     (sampleKey : ℕ → ProbComp Key) (keyDom : ℕ → Key → Bool)
     {C : Finset (Fin 2)} {target : Fin 2} {sid : PAKESessionId} {pw : List Bool}
@@ -337,7 +333,7 @@ private theorem fapakeSpy_single_backdoor_le {Key : Type}
     h.elim (fun hT => (hTrap r _ hT).symm ▸ zero_le) (hSync r _ _)
   have hne (p s') (he : ¬ (p = target ∧ s' = sid)) :=
     (⟨getRecord_singleton_ne hsF he, getRecord_singleton_ne hsS he⟩ : _ ∧ _)
-  have hPNone := (hne (partner target) sid (partner_ne_self target ∘ And.left)).1
+  have hPNone := (hne (partner target) sid (partner_ne target ∘ And.left)).1
   rcases bq with _ | _ | _ | _ | _ | _ | ⟨s', p⟩ | u | ⟨u, _⟩ | ⟨s', p, pwG⟩ | ⟨s', u⟩ | ⟨s', p⟩
     | ⟨s', p, _⟩
   all_goals try simpa [fapakeOnBackdoor, fapakeSpyStep, hfv, hrf, hpF, hpS, hsF, hsS,

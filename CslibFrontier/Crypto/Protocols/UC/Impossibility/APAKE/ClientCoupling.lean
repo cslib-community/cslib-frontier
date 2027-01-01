@@ -74,23 +74,6 @@ private theorem setRecord_clientState_eq {Key : Type} (C₀ : Finset (Fin 2)) (u
       clientState Key C₀ uid sid κ pw st' out' := by
   simp [clientState, APAKEState.setRecord, ForMathlib.List.upsertAssoc]
 
-private theorem apply_false_le_iff_true_le (p q : PMF Bool) :
-    p false ≤ q false ↔ q true ≤ p true := by
-  rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    PMF.toReal_false_eq_one_sub, PMF.toReal_false_eq_one_sub]
-  constructor <;> intro h <;> linarith
-
-private theorem apply_false_eq_zero_iff_true_eq_one (p : PMF Bool) :
-    p false = 0 ↔ p true = 1 := by
-  have h := PMF.apply_true_add_apply_false p
-  constructor
-  · intro hf; simpa [hf] using h
-  · intro ht
-    have htr := PMF.toReal_false_eq_one_sub p
-    rw [ht, ENNReal.toReal_one, sub_self] at htr
-    exact (ENNReal.toReal_eq_zero_iff _).mp htr |>.resolve_right (PMF.apply_ne_top _ _)
-
 private theorem clientSpyStepSpec (Key : Type) {C₀ : Finset (Fin 2)} (hC₀ : (1 : Fin 2) ∉ C₀)
     (uid : APAKEUserId) (sid : PAKESessionId) (κ : ℕ) (pw : List Bool) :
     SpyStepSpec (Key := Key) C₀ 1 sid pw (ClientSpyRel C₀ uid sid κ pw) (fun _ => False) where
@@ -177,17 +160,18 @@ private theorem clientSpy_body_le {Key NetQ0 NetR0 NetQ1 NetR1 α : Type}
         erw [Machine.runFrom_query (compCSpy ..) aq _,
           Machine.runFrom_query (execMachine ..) (.inr aq) _]
         rw [Machine.closeEval, Machine.closeEval, Machine.closeProgram_bind,
-          Machine.closeProgram_bind, apply_false_le_iff_true_le]
+          Machine.closeProgram_bind, PMF.apply_false_le_iff_true_le]
         exact fapakeSpy_exec_handle_le sampleKey keyDom S₀ C₀ 1 sid _ κ pw _ (fun _ => False)
           (clientSpyStepSpec Key hC₀ uid sid κ pw) (fun _ => False.elim) (fun _ _ => False.elim)
           aq sA sF' sC hR (fun x => Machine.closeProgram (k₁ x))
           (fun x => Machine.closeProgram (k₂ x)) (fun _ _ _ => False.elim)
-          (fun r a c hG => (apply_false_eq_zero_iff_true_eq_one _).mp (htrap r (a, c) hG))
-          (fun r a f c h => (apply_false_le_iff_true_le _ _).mp (hcont r (a, c) (a, f) ⟨rfl, h⟩)))
+          (fun r a c hG => (PMF.apply_false_eq_zero_iff_true_eq_one _).mp (htrap r (a, c) hG))
+          (fun r a f c h => (PMF.apply_false_le_iff_true_le _ _).mp
+            (hcont r (a, c) (a, f) ⟨rfl, h⟩)))
   rw [show OracleComp.sumHandler (fun m => OracleComp.query (spec := probOracleSpec _) (.inl m))
       ProbOracleComp.query = OracleComp.query from funext (Sum.rec (fun _ => rfl) (fun _ => rfl)),
     OracleComp.interpret_query_eq_self] at hflip
-  exact (apply_false_le_iff_true_le _ _).mp
+  exact (PMF.apply_false_le_iff_true_le _ _).mp
     (by simpa [Machine.closeEval, stripPartyToNet] using hflip)
 
 private noncomputable def clientSpyFailDist {Key NetQ0 NetR0 NetQ1 NetR1 : Type}

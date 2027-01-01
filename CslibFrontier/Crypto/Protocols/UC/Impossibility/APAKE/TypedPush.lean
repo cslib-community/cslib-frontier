@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.APAKE.RealEquiv
@@ -400,24 +401,8 @@ public theorem cleartextAPAKE_corruptClient_typedPush_fuel_sharpness (uid : APAK
       PMF.pure (some true) := fun fuel hfuel => by
     rw [eval_run_corruptClientEnv_typedPush_real cleartextAPAKE uid sid pwd
       (cleartextSched_budgets sid κ).2.1 (by omega) z]
-    have hacc := cleartextAPAKE_avgServerAcceptProb κ uid sid pwd
-    have htrue : (UC.exec cleartextAPAKE.toProtocol (dummyAdversary 2 _ _) ∅
-        (honestServerDictEnv (cleartextSched sid) uid sid pwd) κ []).eval = PMF.pure true := by
-      have h1 : (UC.exec cleartextAPAKE.toProtocol (dummyAdversary 2 _ _) ∅
-          (honestServerDictEnv (cleartextSched sid) uid sid pwd) κ []).eval true = 1 := by
-        simpa only [avgServerAcceptProb, Game.succProbability,
-          ENNReal.toNNReal_eq_one_iff] using hacc
-      have hsupp := (PMF.apply_eq_one_iff _ true).mp h1
-      ext b
-      cases b
-      · have hnot : false ∉ (UC.exec cleartextAPAKE.toProtocol (dummyAdversary 2 _ _) ∅
-            (honestServerDictEnv (cleartextSched sid) uid sid pwd) κ []).eval.support := by
-          rw [hsupp]
-          decide
-        rw [PMF.pure_apply, ite_eq_right (by decide)]
-        exact (PMF.apply_eq_zero_iff _ _).mpr hnot
-      · simpa using h1
-    rw [htrue, PMF.pure_map]
+    rw [Game.succProbability_eq_one_iff.mp (cleartextAPAKE_avgServerAcceptProb κ uid sid pwd),
+      PMF.pure_map]
   refine ⟨hdone, fun fuel hfuel => ?_⟩
   refine eval_run_ucTypedPushSystem_dummy_eq_none_of_true _ {1} _ κ z ?_ (hdone 11 le_rfl) hfuel
   unfold corruptClientEnv corruptClientEnvFixed runSchedWithLocalClient cleartextSched
