@@ -334,8 +334,8 @@ private theorem segment_near_of_endpoints_near {a b a' b' p : ℝ × ℝ} {r : �
   have h := (convex_closedBall (0 : ℝ × ℝ) r).segment_subset ha' hb'
     (lineMap_mem_segment ℝ _ _ ht)
   have he : AffineMap.lineMap (a' - a) (b' - b) t =
-      AffineMap.lineMap a' b' t - AffineMap.lineMap a b t := by
-    simp only [AffineMap.lineMap_apply_module, smul_sub, sub_add_sub_comm]
+      AffineMap.lineMap a' b' t - AffineMap.lineMap a b t :=
+    (AffineMap.lineMap_vsub_lineMap a' b' a b t).symm
   rwa [he, Metric.mem_closedBall, dist_zero_right, ← dist_eq_norm] at h
 
 private theorem bendSubdivisionLiftedAnchor_dist (D : PeriodicDrawing G) (hG : G.IsWellFormed)
@@ -343,20 +343,12 @@ private theorem bendSubdivisionLiftedAnchor_dist (D : PeriodicDrawing G) (hG : G
     (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :
     dist (realPoint (m • D.bendSubdivisionLiftedAnchor hG hd k i))
       (realPoint ((m * k) • D.bendSubdivisionDrawing.liftPoint i.vertexCopy)) ≤ 10 * (m : ℝ) := by
-  let a := D.bendSubdivisionLiftedAnchor hG hd k i
-  let b := k • D.bendSubdivisionDrawing.liftPoint i.vertexCopy
-  obtain ⟨hx, hy⟩ := D.bendSubdivisionLiftedAnchor_offset hG hd k i
-  have dx : |(a.1 : ℝ) - b.1| ≤ 5 := by exact_mod_cast hx
-  have dy : |(a.2 : ℝ) - b.2| ≤ 10 := by exact_mod_cast hy
-  have h : dist (realPoint a) (realPoint b) ≤ 10 := by
-    rw [Prod.dist_eq, Real.dist_eq, Real.dist_eq, max_le_iff]
-    exact ⟨dx.trans (by norm_num), dy⟩
-  change dist (realPoint (m • a)) (realPoint ((m * k) • D.bendSubdivisionDrawing.liftPoint _)) ≤ _
-  rw [mul_smul]
-  change dist (realPoint (m • a)) (realPoint (m • b)) ≤ _
-  rw [realPoint_nsmul, realPoint_nsmul, dist_smul₀, Real.norm_of_nonneg (Nat.cast_nonneg m),
-    mul_comm]
-  exact mul_le_mul_of_nonneg_right h (Nat.cast_nonneg m)
+  have hlast := (D.bendSubdivisionLiftedFan_endpoints hG hd k m i).2
+  have hn : D.bendSubdivisionLiftedFan hG hd k m i ≠ [] := fun h => by
+    simp only [h, List.getLast?_nil, reduceCtorEq] at hlast
+  rw [List.getLast?_eq_getLast_of_ne_nil hn] at hlast
+  exact D.bendSubdivisionLiftedFan_near hG hd k m
+    (.inl ⟨_, Option.some.inj hlast ▸ List.getLast_mem hn, rfl⟩)
 
 /-- Every point of a rasterized core lies within `10 * m + 2` of the original straight segment
 scaled by both dilation factors. -/
@@ -497,5 +489,80 @@ theorem bendSubdivisionRasterCore_disjointFan {D : PeriodicDrawing G} (hD : D.Is
   have hlt := mul_lt_mul_of_pos_left hscale (Nat.cast_pos.mpr hm : 0 < (m : ℝ))
   push_cast at hsep
   nlinarith only [hsep, hupper, hlt]
+
+private def rasterExampleGraph : PeriodicGraph Bool 1 :=
+  ⟨[false, true], [⟨false, true, 0⟩]⟩
+
+private def rasterExampleDrawing : PeriodicDrawing rasterExampleGraph :=
+  ⟨4, (fun v => if v then (3, 1) else (1, 1)), fun _ => [(1, 1), (3, 1)]⟩
+
+-- Two translated copies of a local horizontal edge give nonempty separated raster cores.
+private example :
+    ∃ (hG : rasterExampleGraph.IsWellFormed)
+      (hd : rasterExampleDrawing.bendSubdivisionGraph.DegreeAtMost 4)
+      (e f : rasterExampleDrawing.bendSubdivisionGraph.EdgeCopy),
+      (support (rasterExampleDrawing.bendSubdivisionRasterCore hG hd 500 2 e)).Nonempty ∧
+        (support (rasterExampleDrawing.bendSubdivisionRasterCore hG hd 500 2 f)).Nonempty ∧
+        Disjoint (support (rasterExampleDrawing.bendSubdivisionRasterCore hG hd 500 2 e))
+          (support (rasterExampleDrawing.bendSubdivisionRasterCore hG hd 500 2 f)) := by
+  let D := rasterExampleDrawing
+  have hG : rasterExampleGraph.IsWellFormed := by
+    refine ⟨by decide, ?_⟩
+    intro e he
+    simp only [rasterExampleGraph, List.mem_singleton] at he
+    subst e
+    decide
+  have hd : D.bendSubdivisionGraph.DegreeAtMost 4 := by
+    apply D.bendSubdivision_degreeAtMost (by decide)
+    intro v _
+    have hcard : Fintype.card (PeriodicGraph.Incidence (Fin rasterExampleGraph.edges.length)) = 2 :=
+      calc
+        _ = Fintype.card (Fin rasterExampleGraph.edges.length × Bool) :=
+          (Fintype.card_congr (PeriodicGraph.Incidence.equivProd _)).symm
+        _ = 2 := by simp [rasterExampleGraph]
+    exact (Fintype.card_le_of_injective (fun i : rasterExampleGraph.ProtoEnds v => i.val)
+      Subtype.val_injective).trans (hcard.le.trans (by decide))
+  have hD : D.HasEndpoints := by
+    intro i
+    fin_cases i
+    simp [D, rasterExampleDrawing, rasterExampleGraph]
+  have hL : D.IsLocal := by
+    constructor
+    · intro e he
+      simp only [rasterExampleGraph, List.mem_singleton] at he
+      subst e
+      simp
+    · intro i p hp
+      have ⟨hx, hy⟩ := mem_segment_bounds (mem_support_pair.mp hp)
+      norm_num [Set.mem_uIcc, min_def, max_def, realPoint] at hx hy
+      left
+      norm_num [cellBox, realPoint, Prod.zero_eq_mk, D, rasterExampleDrawing]
+      exact ⟨by linarith only [hx.1], by linarith only [hx.2],
+        by linarith only [hy], by linarith only [hy]⟩
+  let s : BendSegment D := ⟨⟨0, by decide⟩, ⟨0, by decide⟩⟩
+  obtain ⟨e, he⟩ := D.bendSegmentCopy_surjective ⟨s, 0⟩
+  obtain ⟨f, hf⟩ := D.bendSegmentCopy_surjective ⟨s, fun _ => 1⟩
+  have nonempty (a : D.bendSubdivisionGraph.EdgeCopy) :
+      (support (D.bendSubdivisionRasterCore hG hd 500 2 a)).Nonempty := by
+    have ha := (rasterSegment_endpoints (2 • D.bendSubdivisionLiftedAnchor hG hd 500 ⟨a, false⟩)
+      (2 • D.bendSubdivisionLiftedAnchor hG hd 500 ⟨a, true⟩)).1
+    rw [List.head?_eq_getElem?] at ha
+    exact ⟨_, .inl ⟨_, List.mem_of_getElem? ha, rfl⟩⟩
+  refine ⟨hG, hd, e, f, nonempty e, nonempty f,
+    bendSubdivisionRasterCore_disjoint hD hG hL hd (by norm_num [D, rasterExampleDrawing])
+      (by decide) ?_⟩
+  rw [liftRoute_bendSubdivision_eq hD, liftRoute_bendSubdivision_eq hD, he, hf]
+  have he' : (⟨s, 0⟩ : BendSegmentCopy D).route = [(1, 1), (3, 1)] := by
+    simp [BendSegmentCopy.route, BendSegmentCopy.start, BendSegmentCopy.finish, s,
+      D, rasterExampleDrawing]
+  have hf' : (⟨s, fun _ => 1⟩ : BendSegmentCopy D).route = [(5, 1), (7, 1)] := by
+    norm_num [BendSegmentCopy.route, BendSegmentCopy.start, BendSegmentCopy.finish, s,
+      cellOffset_one, D, rasterExampleDrawing]
+  rw [he', hf', support_pair, support_pair]
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have hx := (mem_segment_bounds hp).1.2
+  have hy := (mem_segment_bounds hq).1.1
+  norm_num [realPoint, min_def, max_def] at hx hy
+  linarith only [hx, hy]
 
 end Cslib.Orthogonal.PeriodicDrawing
