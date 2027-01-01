@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Int.Table
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -70,6 +71,8 @@ exact polynomial-time 0D and 1D integer linear inequality solvers.
   `CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation`),
   fold bounds (Samuel Schlesinger,
   `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds`),
+  list maximum fold bounds (Samuel Schlesinger, Christian Reitwiessner,
+  `CslibFrontier/Foundations/Data/List/FoldMax.lean`),
   and `enc_len` (Christian Reitwiessner, Samuel Schlesinger, `CslibFrontier/Tactic/EncLen.lean`).
 * [A. Schrijver, *Theory of Linear and Integer Programming*][Schrijver1986], Section 18.4.
 -/
@@ -318,25 +321,14 @@ private theorem unimodularVecInv_iterate {w : List ℤ} {d : ℕ} (hd : w.length
   | succ i ih => exact Function.iterate_succ_apply' _ _ _ ▸
       unimodularVecInv_step hd (by omega) (unimodularShape_iterate hd i) (ih (by omega))
 
-private def vecMaxAbs (w : List ℤ) : ℤ := w.foldl (fun acc z => max acc |z|) 1
-
-private theorem foldl_max_abs_spec (l : List ℤ) (init : ℤ) :
-    init ≤ l.foldl (fun acc x => max acc |x|) init ∧
-    (∀ x ∈ l, |x| ≤ l.foldl (fun acc y => max acc |y|) init) ∧
-    (∀ M : ℤ, init ≤ M → (∀ x ∈ l, |x| ≤ M) → l.foldl (fun acc y => max acc |y|) init ≤ M) := by
-  induction l generalizing init with
-  | nil => exact ⟨le_rfl, fun _ h => (by cases h), fun _ h _ => h⟩
-  | cons a ls ih =>
-    obtain ⟨h1, h2, h3⟩ := ih (max init |a|)
-    refine ⟨(le_max_left _ _).trans h1, fun x hx => ?_, fun M hM hl =>
-      h3 M (max_le hM (hl a List.mem_cons_self)) fun x hx => hl x (List.mem_cons_of_mem _ hx)⟩
-    rcases List.mem_cons.mp hx with rfl | hm
-    · exact (le_max_right _ _).trans h1
-    · exact h2 x hm
+private def vecMaxAbs (w : List ℤ) : ℤ := (w.map abs).foldl max 1
 
 private theorem vecMaxAbs_spec (w : List ℤ) :
     1 ≤ vecMaxAbs w ∧ (∀ z ∈ w, |z| ≤ vecMaxAbs w) ∧
-      (∀ M : ℤ, 1 ≤ M → (∀ z ∈ w, |z| ≤ M) → vecMaxAbs w ≤ M) := foldl_max_abs_spec w 1
+      (∀ M : ℤ, 1 ≤ M → (∀ z ∈ w, |z| ≤ M) → vecMaxAbs w ≤ M) :=
+  ⟨List.le_foldl_max_self (w.map abs) 1,
+   fun _ hz => List.mem_le_foldl_max (List.mem_map_of_mem hz),
+   fun _ hM hw => List.foldl_max_le hM (List.forall_mem_map.mpr hw)⟩
 
 private structure UnimodularBoundInv (w : List ℤ) (i : ℕ) (s : UnimodularState) : Prop where
   vec_bound : ∀ j < w.length, |s.vec.getD j 0| ≤ vecMaxAbs w
@@ -661,14 +653,10 @@ def solveDimOne (rows : List LinearInequality) : Option ℤ :=
 /-- The empty 1-variable system returns `some 0`. -/
 @[simp, scoped grind =] theorem solveDimOne_nil : solveDimOne [] = some 0 := by rfl
 
-private theorem mul_le_iff_le_ediv_of_pos {a b x : ℤ} (ha : 0 < a) : a * x ≤ b ↔ x ≤ b / a :=
-  ⟨fun h => by nlinarith [Int.emod_add_mul_ediv b a, Int.emod_lt_of_pos b ha],
-   fun h => by nlinarith [Int.emod_add_mul_ediv b a, Int.emod_nonneg b ha.ne']⟩
-
 private theorem mul_le_iff_neg_ediv_le_of_neg {a b x : ℤ} (ha : a < 0) :
     a * x ≤ b ↔ -(b / -a) ≤ x := by
-  have h := mul_le_iff_le_ediv_of_pos (a := -a) (b := b) (x := -x) (by omega)
-  rw [show -a * -x = a * x by ring] at h
+  have h := Int.le_ediv_iff_mul_le (a := -x) (b := b) (c := -a) (by omega)
+  rw [neg_mul_neg, mul_comm] at h
   omega
 
 /-- **1D soundness:** any integer returned by `solveDimOne rows` satisfies every inequality row. -/
@@ -694,7 +682,7 @@ theorem solveDimOne_complete {rows : List LinearInequality} :
     · exact (mul_le_iff_neg_ediv_le_of_neg hlt).mpr (hL c hc hlt)
     · rw [heq, zero_mul]
       exact zero_mul (x 0) ▸ heq ▸ hx₀ c hc
-    · exact (mul_le_iff_le_ediv_of_pos hgt).mpr (hU c hc hgt)
+    · exact mul_comm y (a0 c) ▸ (Int.le_ediv_iff_mul_le hgt).mp (hU c hc hgt)
   set lbs := ((rows.filter fun c => decide (a0 c < 0)).map fun c => -(c.bound / -a0 c)).toFinset
   set ubs := ((rows.filter fun c => decide (0 < a0 c)).map fun c => c.bound / a0 c).toFinset
   have hmemL {c} (hc : c ∈ rows) (hlt : a0 c < 0) : -(c.bound / -a0 c) ∈ lbs :=
@@ -713,7 +701,7 @@ theorem solveDimOne_complete {rows : List LinearInequality} :
         ⟨c₀, hc₀.1, by rw [ite_eq_right (by omega), ite_eq_left hc₀.2]⟩))
       (hsat_of (fun _ hc hlt => hval ▸ Finset.le_max' _ _ (hmemL hc hlt))
         fun _ hc hgt => ((mul_le_iff_neg_ediv_le_of_neg hc₀.2).mp (hx₀ c₀ hc₀.1)).trans
-          ((mul_le_iff_le_ediv_of_pos hgt).mp (hx₀ _ hc)))
+          ((Int.le_ediv_iff_mul_le hgt).mpr (mul_comm (a0 _) (x 0) ▸ hx₀ _ hc)))
   · by_cases hub : ubs.Nonempty
     · obtain ⟨c₀, hc₀, hval⟩ := List.mem_map.mp (List.mem_toFinset.mp (Finset.min'_mem ubs hub))
       simp only [List.mem_filter, decide_eq_true_eq] at hc₀
