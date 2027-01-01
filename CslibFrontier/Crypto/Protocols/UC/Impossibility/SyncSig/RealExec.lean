@@ -32,8 +32,7 @@ distribution `PlainSyncSigProtocol.acceptGame` against `P.toProtocol` and `dummy
 
 namespace Cslib.Crypto.Protocols.UC.SyncSig
 
-open Cslib.Crypto Cslib.Probability
-open scoped NNReal ENNReal
+open Cslib.Crypto
 
 /-! ### Vector masking and independent product-init lemmas -/
 
@@ -62,26 +61,6 @@ private theorem maskRecv_set_self {n : ℕ} {S : Type} (recv : Fin n) (st : Vect
   · simp [maskRecv, hjr]
   · have hne : recv.val ≠ j := fun h => hjr (Fin.ext h.symm)
     simp [maskRecv, hjr, Vector.getElem_set_ne _ _ hne]
-
-private theorem set_set_self {n : ℕ} {S : Type} (st : Vector S n) (i : Fin n) (a b : S) :
-    (st.set i a).set i b = st.set i b := by
-  refine Vector.ext fun j hj => ?_
-  by_cases hji : i.val = j
-  · subst hji
-    simp
-  · simp [Vector.getElem_set_ne _ _ hji]
-
-private theorem set_self_getElem {n : ℕ} {S : Type} (st : Vector S n) (i : Fin n) :
-    st.set i st[i] = st := by
-  refine Vector.ext fun j hj => ?_
-  by_cases hji : i.val = j
-  · subst hji
-    simp
-  · simp
-
-private theorem getElem_set_self_fin {n : ℕ} {S : Type} (st : Vector S n) (i : Fin n) (x : S) :
-    (st.set i x)[i] = x :=
-  Vector.getElem_set_self i.isLt
 
 private theorem eval_bind_pi_shadow {m : ℕ} {S : Type} (f : Fin m → ProbComp S) (j : Fin m) :
     (ProbComp.eval (OracleComp.pi f)).bind (fun real =>
@@ -237,103 +216,129 @@ private theorem runFrom_runHonestSched {n : ℕ} {M S Msg α : Type}
         simp only [ProbComp.eval_bind, PMF.bind_bind]
         exact congrArg (PMF.bind _) (funext fun sDst' => ih ((st.set src s').set dst sDst'))
 
-private theorem runFrom_runForgeSched_deliver {n : ℕ} {M S Msg α : Type}
+private theorem runFrom_forgeStep {n : ℕ} {M S Msg β γ α : Type}
     (P : PlainSyncSigProtocol n M S Msg) (κ : ℕ) (C : Finset (Fin n))
-    (recv src dst : Fin n) (m : Msg) (rest : List (SyncSigSchedStep n M))
-    (k : Vector (Option S) n → ProbOracleComp
-      (execSpec n (SyncSigIn n M) (SyncSigOut n M)
-        (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-        (RoutedNetR (SyncSigOut n M) (Option Msg))) α)
+    (recv p : Fin n)
+    (realQ : ProbOracleComp (execSpec n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) γ)
+    (shadowStep : S → ProbComp β) (projS : β → S) (projR : β → γ)
+    (contReal : γ → Vector (Option S) n → ProbOracleComp (execSpec n (SyncSigIn n M)
+      (SyncSigOut n M) (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α)
+    (contShadow : β → Vector (Option S) n → ProbOracleComp (execSpec n (SyncSigIn n M)
+      (SyncSigOut n M) (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α)
+    (fallback : ProbOracleComp (execSpec n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α)
     (realSt st : Vector S n) (hrecv : realSt[recv] = st[recv])
-    (ih : ∀ realSt' st', realSt'[recv] = st'[recv] →
+    (hcont : p = recv → ∀ r lSt, contReal (projR r) lSt = contShadow r lSt)
+    (hreal : p = recv → ∀ (k' : γ → ProbOracleComp (execSpec n (SyncSigIn n M)
+      (SyncSigOut n M) (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α),
       Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-          (runForgeSched P κ recv rest (maskRecv recv st') >>= k)
-          (plainSyncSigSt P κ C realSt')) =
-        (runDirectSched P κ rest st').eval.bind fun st'' =>
-          Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-            (k (maskRecv recv st'')) (plainSyncSigSt P κ C (realSt'.set recv st''[recv])))) :
-    Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-        ((if dst = recv then do
-            let _ ← queryAdv (.inr (.deliver src recv m))
-            runForgeSched P κ recv rest (maskRecv recv st)
-          else
-            match (maskRecv recv st)[dst] with
-            | some sDst => do
-              let sDst' ← ProbOracleComp.sample (P.recv κ dst src m sDst)
-              runForgeSched P κ recv rest ((maskRecv recv st).set dst (some sDst'))
-            | none => runForgeSched P κ recv rest (maskRecv recv st)) >>= k)
-        (plainSyncSigSt P κ C realSt)) =
-      (P.recv κ dst src m st[dst]).eval.bind fun sDst' =>
-        (runDirectSched P κ rest (st.set dst sDst')).eval.bind fun st' =>
-          Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-            (k (maskRecv recv st')) (plainSyncSigSt P κ C (realSt.set recv st'[recv]))) := by
-  by_cases hdst : dst = recv
-  · subst hdst
-    simp only [↓reduceIte, bind_assoc]
-    rw [runFrom_plain_inr]
-    dsimp only
-    rw [hrecv]
-    refine congrArg (PMF.bind _) (funext fun sDst' => ?_)
-    rw [← maskRecv_set_self dst st sDst']
-    simpa only [set_set_self] using ih (realSt.set dst sDst') (st.set dst sDst') (by simp)
-  · simp only [hdst, ↓reduceIte, getElem_maskRecv_ne hdst, bind_assoc]
-    rw [Machine.closeEval_runFrom_sample_bind]
-    refine congrArg (PMF.bind _) (funext fun sDst' => ?_)
-    rw [set_maskRecv_ne hdst]
-    have hdst_get : (st.set dst sDst')[recv] = st[recv] :=
-      Vector.getElem_set_ne _ _ (Fin.val_ne_of_ne hdst)
-    exact ih realSt (st.set dst sDst') (hrecv.trans hdst_get.symm)
-
-private theorem runFrom_runForgeSched_relay {n : ℕ} {M S Msg α : Type}
-    (P : PlainSyncSigProtocol n M S Msg) (κ : ℕ) (C : Finset (Fin n))
-    (recv src dst : Fin n) (rest : List (SyncSigSchedStep n M))
-    (k : Vector (Option S) n → ProbOracleComp
-      (execSpec n (SyncSigIn n M) (SyncSigOut n M)
-        (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-        (RoutedNetR (SyncSigOut n M) (Option Msg))) α)
-    (realSt st : Vector S n) (hrecv : realSt[recv] = st[recv])
-    (ih : ∀ realSt' st', realSt'[recv] = st'[recv] →
-      Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-          (runForgeSched P κ recv rest (maskRecv recv st') >>= k)
-          (plainSyncSigSt P κ C realSt')) =
-        (runDirectSched P κ rest st').eval.bind fun st'' =>
-          Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-            (k (maskRecv recv st'')) (plainSyncSigSt P κ C (realSt'.set recv st''[recv])))) :
-    Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-        (runForgeSched P κ recv (.relay src dst :: rest) (maskRecv recv st) >>= k)
-        (plainSyncSigSt P κ C realSt)) =
-      (runDirectSched P κ (.relay src dst :: rest) st).eval.bind fun st' =>
+        (realQ >>= k') (plainSyncSigSt P κ C realSt)) =
+      (shadowStep realSt[recv]).eval.bind fun r =>
         Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
-          (k (maskRecv recv st')) (plainSyncSigSt P κ C (realSt.set recv st'[recv]))) := by
-  dsimp only [runForgeSched, runDirectSched]
-  simp only [ProbComp.eval_bind, PMF.bind_bind]
+          (k' (projR r)) (plainSyncSigSt P κ C (realSt.set recv (projS r))))) :
+    Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
+      (if p = recv then realQ >>= fun r => contReal r (maskRecv recv st)
+       else match (maskRecv recv st)[p] with
+         | some s => ProbOracleComp.sample (shadowStep s) >>= fun r =>
+             contShadow r ((maskRecv recv st).set p (some (projS r)))
+         | none => fallback)
+      (plainSyncSigSt P κ C realSt)) =
+    (shadowStep st[p]).eval.bind fun r =>
+      let st' := st.set p (projS r)
+      Machine.closeEval ((corruptRouter C (P.toProtocol κ C)).runFrom
+        (contShadow r (maskRecv recv st'))
+        (plainSyncSigSt P κ C (realSt.set recv st'[recv]))) := by
+  by_cases hp : p = recv
+  · simp only [hp, ↓reduceIte]
+    rw [hreal hp]
+    subst hp
+    rw [hrecv]
+    refine congrArg (PMF.bind _) (funext fun r => ?_)
+    rw [hcont rfl, ← maskRecv_set_self p st (projS r)]
+    simp only [Fin.getElem_fin, Vector.getElem_set_self]
+  · simp only [hp, ↓reduceIte, getElem_maskRecv_ne hp]
+    rw [Machine.closeEval_runFrom_sample_bind]
+    refine congrArg (PMF.bind _) (funext fun r => ?_)
+    rw [set_maskRecv_ne hp]
+    have hne : (st.set p (projS r))[recv] = realSt[recv] :=
+      (Vector.getElem_set_ne _ _ (Fin.val_ne_of_ne hp)).trans hrecv.symm
+    rw [hne]
+    simp only [Fin.getElem_fin, Vector.set_getElem_self]
+
+private def forgeDeliver {n : ℕ} {M S Msg α : Type}
+    (P : PlainSyncSigProtocol n M S Msg) (κ : ℕ) (recv src dst : Fin n) (m : Msg)
+    (rest : List (SyncSigSchedStep n M))
+    (k : Vector (Option S) n → ProbOracleComp (execSpec n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α)
+    (lSt : Vector (Option S) n) :
+    ProbOracleComp (execSpec n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α :=
+  if dst = recv then queryAdv (.inr (.deliver src recv m)) >>= fun _ =>
+    runForgeSched P κ recv rest lSt >>= k
+  else match lSt[dst] with
+    | some sDst => ProbOracleComp.sample (P.recv κ dst src m sDst) >>= fun sDst' =>
+        runForgeSched P κ recv rest (lSt.set dst (some sDst')) >>= k
+    | none => runForgeSched P κ recv rest lSt >>= k
+
+private theorem runForgeSched_partyInput_bind {n : ℕ} {M S Msg α : Type}
+    (P : PlainSyncSigProtocol n M S Msg) (κ : ℕ) (recv i : Fin n) (x : SyncSigIn n M)
+    (rest : List (SyncSigSchedStep n M)) (lSt : Vector (Option S) n)
+    (k : Vector (Option S) n → ProbOracleComp (execSpec n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α) :
+    (runForgeSched P κ recv (.partyInput i x :: rest) lSt >>= k) =
+      if i = recv then queryParty recv x >>= fun _ =>
+        runForgeSched P κ recv rest lSt >>= k
+      else match lSt[i] with
+        | some s => ProbOracleComp.sample (P.onInput κ i x s) >>= fun p =>
+            runForgeSched P κ recv rest (lSt.set i (some p.2)) >>= k
+        | none => runForgeSched P κ recv rest lSt >>= k := by
+  dsimp only [runForgeSched]
+  split_ifs
+  · rw [bind_assoc]
+  · cases lSt[i] <;> simp [bind_assoc]
+
+private theorem runForgeSched_relay_bind {n : ℕ} {M S Msg α : Type}
+    (P : PlainSyncSigProtocol n M S Msg) (κ : ℕ) (recv src dst : Fin n)
+    (rest : List (SyncSigSchedStep n M)) (lSt : Vector (Option S) n)
+    (k : Vector (Option S) n → ProbOracleComp (execSpec n (SyncSigIn n M) (SyncSigOut n M)
+      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (RoutedNetR (SyncSigOut n M) (Option Msg))) α) :
+    (runForgeSched P κ recv (.relay src dst :: rest) lSt >>= k) =
+      if src = recv then queryAdv (.inr (.step recv dst)) >>= fun r =>
+        match r with
+        | .inr (some m) => forgeDeliver P κ recv src dst m rest k lSt
+        | _ => runForgeSched P κ recv rest lSt >>= k
+      else match lSt[src] with
+        | some sSrc => ProbOracleComp.sample (P.send κ src dst sSrc) >>= fun ⟨m?, sSrc'⟩ =>
+            match m? with
+            | some m => forgeDeliver P κ recv src dst m rest k (lSt.set src (some sSrc'))
+            | none => runForgeSched P κ recv rest (lSt.set src (some sSrc')) >>= k
+        | none => runForgeSched P κ recv rest lSt >>= k := by
+  dsimp only [runForgeSched]
   by_cases hsrc : src = recv
   · subst hsrc
     simp only [↓reduceIte, bind_assoc]
-    rw [runFrom_plain_inr]
-    dsimp only
-    rw [hrecv]
-    refine congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_)
-    rw [← maskRecv_set_self src st s']
-    cases m? with
-    | none => simpa only [set_set_self] using ih (realSt.set src s') (st.set src s') (by simp)
-    | some m =>
-      dsimp only
-      simp only [ProbComp.eval_bind, PMF.bind_bind]
-      exact (runFrom_runForgeSched_deliver P κ C src src dst m rest k
-        (realSt.set src s') (st.set src s') (by simp) ih).trans (by simp only [set_set_self])
-  · simp only [hsrc, ↓reduceIte, getElem_maskRecv_ne hsrc, bind_assoc]
-    rw [Machine.closeEval_runFrom_sample_bind]
-    refine congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_)
-    rw [set_maskRecv_ne hsrc]
-    have hagree : realSt[recv] = (st.set src s')[recv] :=
-      hrecv.trans (Vector.getElem_set_ne _ _ (Fin.val_ne_of_ne hsrc)).symm
-    cases m? with
-    | none => exact ih realSt (st.set src s') hagree
-    | some m =>
-      simp only [ProbComp.eval_bind, PMF.bind_bind]
-      exact runFrom_runForgeSched_deliver P κ C recv src dst m rest k realSt (st.set src s')
-        hagree ih
+    refine congrArg (Bind.bind _) (funext fun r => ?_)
+    rcases r with _ | (_ | m) <;> try rfl
+    by_cases hdst : dst = src <;> simp only [forgeDeliver, hdst, ↓reduceIte, bind_assoc]
+    cases lSt[dst] <;> simp only [bind_assoc]
+  · simp only [hsrc, ↓reduceIte]
+    cases lSt[src] with | none => rfl | some sSrc => ?_
+    rw [bind_assoc]
+    refine congrArg (ProbOracleComp.sample (P.send κ src dst sSrc) >>= ·)
+      (funext fun ⟨m?, sSrc'⟩ => ?_)
+    cases m? with | none => rfl | some m => ?_
+    by_cases hdst : dst = recv <;> simp only [forgeDeliver, hdst, ↓reduceIte, bind_assoc]
+    cases (lSt.set src (some sSrc'))[dst] <;> simp only [bind_assoc]
 
 private theorem runFrom_runForgeSched {n : ℕ} {M S Msg α : Type}
     (P : PlainSyncSigProtocol n M S Msg) (κ : ℕ) (C : Finset (Fin n))
@@ -351,31 +356,62 @@ private theorem runFrom_runForgeSched {n : ℕ} {M S Msg α : Type}
           (k (maskRecv recv st')) (plainSyncSigSt P κ C (realSt.set recv st'[recv]))) := by
   induction sched generalizing realSt st with
   | nil =>
-    simp only [runForgeSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
-      hrecv.symm, set_self_getElem]
+    simp only [runForgeSched, runDirectSched, pure_bind, ProbComp.eval_pure, PMF.pure_bind]
+    rw [← hrecv]
+    simp only [Fin.getElem_fin, Vector.set_getElem_self]
   | cons step rest ih =>
+    let cont : ∀ {γ : Type}, γ → Vector (Option S) n → ProbOracleComp _ α :=
+      fun _ lSt => runForgeSched P κ recv rest lSt >>= k
+    have hset (v : Vector S n) (x y : S) : (v.set recv x).set recv y = v.set recv y :=
+      Vector.set_set x recv.isLt
     cases step with
     | partyInput i x =>
-      dsimp only [runForgeSched, runDirectSched]
+      dsimp only [runDirectSched]
       simp only [ProbComp.eval_bind, PMF.bind_bind]
-      by_cases hi : i = recv
-      · subst hi
-        simp only [↓reduceIte, bind_assoc]
-        rw [runFrom_plain_inl P κ C hR, hrecv]
-        refine congrArg (PMF.bind _) (funext fun ⟨_, s'⟩ => ?_)
-        rw [← maskRecv_set_self i st s']
-        simpa only [set_set_self] using ih (realSt.set i s') (st.set i s') (by simp)
-      · simp only [hi, ↓reduceIte, getElem_maskRecv_ne hi, bind_assoc]
-        rw [Machine.closeEval_runFrom_sample_bind]
-        refine congrArg (PMF.bind _) (funext fun ⟨_, s'⟩ => ?_)
-        rw [set_maskRecv_ne hi]
-        have hi_get : (st.set i s')[recv] = st[recv] :=
-          Vector.getElem_set_ne _ _ (Fin.val_ne_of_ne hi)
-        exact ih realSt (st.set i s') (hrecv.trans hi_get.symm)
+      rw [runForgeSched_partyInput_bind]
+      exact (runFrom_forgeStep P κ C recv i (queryParty recv x) (P.onInput κ i x)
+        Prod.snd Prod.fst cont cont (cont () (maskRecv recv st)) realSt st hrecv
+        (fun _ _ _ => rfl) fun hi k' => by
+          subst hi
+          exact runFrom_plain_inl P κ C hR x k' realSt).trans
+        (congrArg (PMF.bind _) (funext fun ⟨_, s'⟩ => by
+          simpa only [hset] using ih (realSt.set recv (st.set i s')[recv]) (st.set i s') (by simp)))
     | relay src dst =>
-      exact runFrom_runForgeSched_relay P κ C recv src dst rest k realSt st hrecv ih
+      dsimp only [runDirectSched]
+      simp only [ProbComp.eval_bind, PMF.bind_bind]
+      rw [runForgeSched_relay_bind]
+      refine (runFrom_forgeStep P κ C recv src (queryAdv (.inr (.step recv dst)))
+        (P.send κ src dst) Prod.snd (fun p => Sum.inr p.1)
+        (fun r lSt => match r with
+          | .inr (some m) => forgeDeliver P κ recv src dst m rest k lSt | _ => cont () lSt)
+        (fun p lSt => match p.1 with
+          | some m => forgeDeliver P κ recv src dst m rest k lSt | none => cont () lSt)
+        (cont () (maskRecv recv st)) realSt st hrecv
+        (fun hsrc ⟨m?, _⟩ _ => by
+          subst hsrc
+          cases m? <;> rfl)
+        (fun hsrc k' => by
+          subst hsrc
+          exact runFrom_plain_inr P κ C (.step src dst) k' realSt)).trans
+        (congrArg (PMF.bind _) (funext fun ⟨m?, s'⟩ => ?_))
+      cases m? with
+      | none =>
+        simpa only [hset] using ih (realSt.set recv (st.set src s')[recv]) (st.set src s') (by simp)
+      | some m =>
+        dsimp only [forgeDeliver]
+        simp only [ProbComp.eval_bind, PMF.bind_bind]
+        exact (runFrom_forgeStep P κ C recv dst (queryAdv (.inr (.deliver src recv m)))
+          (P.recv κ dst src m) (fun x => x) (fun _ => Sum.inr none) cont cont
+          (cont () (maskRecv recv (st.set src s')))
+          (realSt.set recv (st.set src s')[recv]) (st.set src s') (by simp)
+          (fun _ _ _ => rfl) (fun hdst k' => by
+            subst hdst
+            exact runFrom_plain_inr P κ C (.deliver src dst m) k' _)).trans
+          (congrArg (PMF.bind _) (funext fun sDst' => by
+            simpa only [hset] using ih ((realSt.set recv (st.set src s')[recv]).set recv
+              ((st.set src s').set dst sDst')[recv]) ((st.set src s').set dst sDst') (by simp)))
 
-private theorem runFrom_activatePeersRound0_const {n : ℕ} {M S Msg α : Type} [DecidableEq M]
+private theorem runFrom_activatePeersRound0_const {n : ℕ} {M S Msg α : Type}
     (P : PlainSyncSigProtocol n M S Msg) (κ : ℕ) (C : Finset (Fin n))
     (sender recv : Fin n) (m₀ : M) (ps : List (Fin n)) (hps : ∀ i ∈ ps, i ≠ recv)
     (k : Unit → ProbOracleComp
@@ -434,6 +470,16 @@ public theorem eval_exec_real_honestSyncSigEnv {n : ℕ} {M S Msg : Type} [Decid
   simp only [PMF.map_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map,
     ProbComp.eval_pure]
 
+private noncomputable def forgeBodyPMF {n : ℕ} {M S Msg : Type} [DecidableEq M]
+    (P : PlainSyncSigProtocol n M S Msg) (recv : Fin n) (sched : List (SyncSigSchedStep n M))
+    (m : M) (κ : ℕ) (sRecv : S) : PMF Bool :=
+  (ProbComp.eval (OracleComp.pi fun i =>
+    if i = recv then pure none else some <$> P.init κ i)).bind fun shadow =>
+      let merged : Vector S n := Vector.ofFn fun i => (shadow i).getD sRecv
+      (runDirectSched P κ sched merged).eval.bind fun st' =>
+        (P.onInput κ recv .readInbox st'[recv]).eval.bind fun p =>
+          PMF.pure (hasInboxMsg m p.1)
+
 private theorem eval_forge_body_eq {n : ℕ} {M S Msg : Type} [DecidableEq M]
     (P : PlainSyncSigProtocol n M S Msg) (C : Finset (Fin n))
     {recv : Fin n} (hR : recv ∉ C) (sched : ℕ → List (SyncSigSchedStep n M))
@@ -445,12 +491,7 @@ private theorem eval_forge_body_eq {n : ℕ} {M S Msg : Type} [DecidableEq M]
         let out ← queryParty recv .readInbox
         pure (hasInboxMsg (m κ) out))
       (plainSyncSigSt P κ C realSt))).map Prod.fst =
-    (ProbComp.eval (OracleComp.pi fun i =>
-      if i = recv then pure none else some <$> P.init κ i)).bind fun shadow =>
-        let merged : Vector S n := Vector.ofFn fun i => (shadow i).getD realSt[recv]
-        (runDirectSched P κ (sched κ) merged).eval.bind fun st' =>
-          (P.onInput κ recv .readInbox st'[recv]).eval.bind fun p =>
-            PMF.pure (hasInboxMsg (m κ) p.1) := by
+      forgeBodyPMF P recv (sched κ) (m κ) κ realSt[recv] := by
   rw [Machine.closeEval_runFrom_sample_bind, initShadow, ProbComp.eval_map, PMF.bind_map,
     PMF.map_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun shadow hsh => ?_
@@ -471,8 +512,9 @@ private theorem eval_forge_body_eq {n : ℕ} {M S Msg : Type} [DecidableEq M]
     simp [h0]
   rw [hmask, runFrom_runForgeSched P κ C hR (sched κ) _ realSt _ hagree, PMF.map_bind]
   refine congrArg (PMF.bind _) (funext fun st' => ?_)
-  rw [runFrom_plain_inl P κ C hR, getElem_set_self_fin]
-  simp only [PMF.map_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  rw [runFrom_plain_inl P κ C hR]
+  simp only [Fin.getElem_fin, Vector.getElem_set_self, PMF.map_bind, Machine.runFrom_pure,
+    Machine.closeEval_pure, PMF.pure_map]
 
 /-- Exact real-world execution law of the active peer-impersonation environment `forgeSyncSigEnv`
 against `P.toProtocol` and `dummyAdversary` at any corruption set `C` with `recv notin C` (in
@@ -507,7 +549,7 @@ public theorem eval_exec_real_forgeSyncSigEnv {n : ℕ} {M S Msg : Type} [Decida
                 PMF.pure (hasInboxMsg (m κ) p.1) := by
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun real => ?_)
-    rw [eval_forge_body_eq P C hR sched m κ (Vector.ofFn real)]
+    rw [eval_forge_body_eq P C hR sched m κ (Vector.ofFn real), forgeBodyPMF]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun shadow hsh => ?_
     have hsh' := (ProbComp.mem_support_pi_iff _ shadow).mp hsh
     have hvec : (Vector.ofFn fun i => (shadow i).getD (Vector.ofFn real)[recv]) =
@@ -526,8 +568,8 @@ public theorem eval_exec_real_forgeSyncSigEnv {n : ℕ} {M S Msg : Type} [Decida
 
 /-- Exact real-world execution law of the active MITM message-substitution environment
 `mitmSyncSigEnv` against `P.toProtocol` and `dummyAdversary` at any corruption set `C` with
-`recv notin C`: activating honest peers `i != recv` in round `0` leaves honest `recv`'s state
-untouched, so the output law is identical to `P.acceptGame` for `m1 kappa`. -/
+`recv notin C`: activating peers `i != recv` in round `0` leaves honest `recv`'s state untouched,
+so the output law is identical to `P.acceptGame` for `m1 kappa`. -/
 public theorem eval_exec_real_mitmSyncSigEnv {n : ℕ} {M S Msg : Type} [DecidableEq M]
     (P : PlainSyncSigProtocol n M S Msg) (C : Finset (Fin n))
     (sender : Fin n) {recv : Fin n} (hR : recv ∉ C)
@@ -548,12 +590,7 @@ public theorem eval_exec_real_mitmSyncSigEnv {n : ℕ} {M S Msg : Type} [Decidab
     simpa [List.mem_filter] using hi
   exact (runFrom_activatePeersRound0_const P κ C sender recv (m₀ κ)
     ((List.finRange n).filter (· ≠ recv)) hps _
-    (fun sRecv => (ProbComp.eval (OracleComp.pi fun i =>
-      if i = recv then pure none else some <$> P.init κ i)).bind fun shadow =>
-        let merged : Vector S n := Vector.ofFn fun i => (shadow i).getD sRecv
-        (runDirectSched P κ (sched κ) merged).eval.bind fun st' =>
-          (P.onInput κ recv .readInbox st'[recv]).eval.bind fun p =>
-            PMF.pure (hasInboxMsg (m₁ κ) p.1))
+    (forgeBodyPMF P recv (sched κ) (m₁ κ) κ)
     (eval_forge_body_eq P C hR sched m₁ κ) (Vector.ofFn real)).trans
     (eval_forge_body_eq P C hR sched m₁ κ (Vector.ofFn real)).symm
 

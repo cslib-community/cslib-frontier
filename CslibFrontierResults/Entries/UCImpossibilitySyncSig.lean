@@ -37,11 +37,11 @@ register_result "uc-impossibility-syncsig-defs" where
     DolevStrong1983 Section 4, Canetti2020) defining the plain-model n-party \
     unauthenticated-network protocol wrapper PlainSyncSigProtocol.toProtocol (independent \
     per-party initialization over Vector S n with O(1) indexed updates and no Function.update \
-    closure chaining, empty initial network state, no PKI/CRS/setup, honest outputs never \
-    overwritten) matching the (SyncSigIn n M, SyncSigOut n M) interface of fsyncSig, together with \
-    its protocol call budgets and the external/total call budgets of honestSyncSigEnv, \
-    forgeSyncSigEnv, and mitmSyncSigEnv (requiring peer call budgets only for simulated peers \
-    i != recv)."
+    closure chaining, stateless unauthenticated point-to-point network, no PKI/CRS/setup, honest \
+    outputs never overwritten) matching the (SyncSigIn n M, SyncSigOut n M) interface of fsyncSig, \
+    together with its protocol call budgets, the external query budgets of honestSyncSigEnv, \
+    forgeSyncSigEnv, and mitmSyncSigEnv, and total call budgets of forgeSyncSigEnv and \
+    mitmSyncSigEnv (requiring peer call budgets only for simulated peers i != recv)."
 
 open Cslib.Crypto.Protocols.UC.SyncSig in
 register_result "uc-impossibility-syncsig-realexec" where
@@ -59,10 +59,10 @@ register_result "uc-impossibility-syncsig-realexec" where
   scope := "Original formalization (original := true, sources := []; background context: \
     DolevStrong1983 Section 4, Canetti2020) proving exact real-world distribution equality with \
     PlainSyncSigProtocol.acceptGame for passive honest execution (honestSyncSigEnv at C = empty), \
-    active peer impersonation (forgeSyncSigEnv, never activating any party i != recv), and active \
-    MITM message substitution (mitmSyncSigEnv, activating honest sender with m0 and peers i notin \
-    {sender, recv} with empty before running a locally simulated peer schedule for m1) at every \
-    corruption set C with recv notin C."
+    and, at every corruption set C with recv notin C, for active peer impersonation \
+    (forgeSyncSigEnv, never activating any party i != recv) and active MITM message substitution \
+    (mitmSyncSigEnv, activating the honest input ports of sender with m0 and peers i notin \
+    {sender, recv} with empty before running a locally simulated peer schedule for m1)."
 
 open Cslib.Crypto.Protocols.UC.SyncSig in
 register_result "uc-impossibility-syncsig" where
@@ -89,7 +89,8 @@ register_result "uc-impossibility-syncsig" where
     fsyncSigMonitor, exec_fsyncSigMonitor_eq, and syncSigEventGame_eq_pure_false from \
     SyncSigConcrete.lean without duplicating invariants; exact quantitative advantage identities \
     advantage = P.acceptProb; and concrete/asymptotic statistical call-bounded UC impossibility \
-    (EmulatesDummyWithin, RealizesWithin, Realizes). Contrasts with EUF-CMA + fSyncNet \
+    (EmulatesDummyWithin, RealizesWithin, and sharp non-negligible completeness Realizes in \
+    not_realizes_fsyncSig). Contrasts with EUF-CMA + fSyncNet \
     realization syncSig_emulatesOn_fsyncSig_admissible in UC/Constructions/SyncSig/Realize.lean. \
     Includes closed non-vacuous private witnesses (3-party 2-hop relay with acceptProb = 1, \
     fractional 2-party protocol with 0 < 1/2 < 1 and active MITM witness, rejecting protocol with \
@@ -124,8 +125,9 @@ register_result "uc-impossibility-syncsig-typedpush" where
     not_plainSyncSig_typedPush_indistinguishableWithin_of_lt and \
     not_plainSyncSig_mitm_typedPush_indistinguishableWithin_of_lt for arbitrary unbounded \
     simulators Sim and arbitrary ideal fuel schedules fuelI (using \
-    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false), and asymptotic per-(C, Z) \
-    impossibility not_plainSyncSig_typedPush_negligible. Applies strictly to embedded pull-model \
+    eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false), and sharp non-negligible \
+    asymptotic per-(C, Z) impossibility not_plainSyncSig_typedPush_negligible. Applies strictly \
+    to embedded pull-model \
     wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary native PushComponent or \
     EnvComponent participants or ITM UC (Canetti2020); ucPullBridgeFuel bounds are sufficient \
     rather than per-instance minimal."

@@ -19,10 +19,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 This module defines the plain-model `n`-party unauthenticated-network protocol interface
 `PlainSyncSigProtocol`, its UC wrapper `PlainSyncSigProtocol.toProtocol` (independent per-party
 initialization over `Vector S n` with `O(1)` indexed state updates and no `Function.update`
-closure chaining, empty initial network state, honest party outputs never overwritten), schedule
-runners (`runDirectSched`, `runHonestSched`, `runForgeSched`), honest delivery game (`acceptGame`,
-`acceptProb`), distinguishing environments (`honestSyncSigEnv`, `forgeSyncSigEnv`,
-`mitmSyncSigEnv`), and call/query budgets supporting
+closure chaining, stateless unauthenticated point-to-point network, honest party outputs never
+overwritten), schedule runners (`runDirectSched`, `runHonestSched`, `runForgeSched`), honest
+delivery game (`acceptGame`, `acceptProb`), distinguishing environments (`honestSyncSigEnv`,
+`forgeSyncSigEnv`, `mitmSyncSigEnv`), and call/query budgets supporting
 `CslibFrontier.Crypto.Protocols.UC.Impossibility.SyncSig.SyncSig`.
 
 ## Main definitions
@@ -274,7 +274,7 @@ solely with honest party `recv` via `queryParty recv` and the unauthenticated ne
 
 /-- Activate a list of peer parties in round `0`, giving `sender` the singleton chain
 `{ msg := m0, signers := [sender] }` and every other listed party `empty`. -/
-@[expose] public def activatePeersRound0 {n : ℕ} {M Msg : Type} [DecidableEq M]
+@[expose] public def activatePeersRound0 {n : ℕ} {M Msg : Type}
     (sender : Fin n) (m₀ : M) :
     List (Fin n) →
       ProbOracleComp (execSpec n (SyncSigIn n M) (SyncSigOut n M)
@@ -413,24 +413,37 @@ private theorem extQB_runForgeSched {n : ℕ} {M S Msg : Type}
                 exact (ProbOracleComp.isCostBounded_sample_bind fun sDst' =>
                   ih ((localSt.set src (some sSrc')).set dst (some sDst'))).mono (by omega)
 
-private theorem extQB_activatePeersRound0 {n : ℕ} {M Msg : Type} [DecidableEq M]
-    (sender : Fin n) (m₀ : M) (ps : List (Fin n)) :
-    ProbOracleComp.IsQueryBounded (activatePeersRound0 (Msg := Msg) sender m₀ ps) ps.length := by
-  induction ps with
-  | nil => exact OracleComp.IsCostBounded.pure () 0
-  | cons i rest ih =>
-    dsimp only [activatePeersRound0, List.length_cons]
-    exact (ProbOracleComp.isCostBounded_query_bind (n := rest.length) fun _ => ih).mono (by omega)
+private abbrev SyncSigExecSpec (n : ℕ) (M Msg : Type) :=
+  execSpec n (SyncSigIn n M) (SyncSigOut n M)
+    (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+    (RoutedNetR (SyncSigOut n M) (Option Msg))
 
-private theorem totalQB_activatePeersRound0 {n : ℕ} {M Msg : Type} [DecidableEq M]
+private theorem totalQB_queryAdv {n : ℕ} {M Msg : Type}
+    (q : RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg)) :
+    OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncSigIn n M)
+      (Out := SyncSigOut n M) (AdvR := RoutedNetR (SyncSigOut n M) (Option Msg)) q) 1 :=
+  OracleComp.IsCostBounded.query (cost := fun _ => 1) _
+
+private theorem totalQB_queryParty {n : ℕ} {M Msg : Type} (i : Fin n) (x : SyncSigIn n M) :
+    OracleComp.IsQueryBounded (queryParty (n := n) (Out := SyncSigOut n M)
+      (AdvQ := RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
+      (AdvR := RoutedNetR (SyncSigOut n M) (Option Msg)) i x) 1 :=
+  OracleComp.IsCostBounded.query (cost := fun _ => 1) _
+
+private theorem totalQB_activatePeersRound0 {n : ℕ} {M Msg : Type}
     (sender : Fin n) (m₀ : M) (ps : List (Fin n)) :
     OracleComp.IsQueryBounded (activatePeersRound0 (Msg := Msg) sender m₀ ps) ps.length := by
   induction ps with
   | nil => exact OracleComp.IsCostBounded.pure () 0
   | cons i rest ih =>
     dsimp only [activatePeersRound0, List.length_cons]
-    exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ => ih).mono
-      (by omega)
+    exact ((totalQB_queryParty i _).bind fun _ => ih).mono (by omega)
+
+private theorem extQB_activatePeersRound0 {n : ℕ} {M Msg : Type}
+    (sender : Fin n) (m₀ : M) (ps : List (Fin n)) :
+    ProbOracleComp.IsQueryBounded (activatePeersRound0 (Msg := Msg) sender m₀ ps) ps.length :=
+  (totalQB_activatePeersRound0 (Msg := Msg) sender m₀ ps).of_le fun q => by
+    cases q <;> simp
 
 private theorem length_finRange_filter_ne {n : ℕ} (recv : Fin n) :
     ((List.finRange n).filter (· ≠ recv)).length = n - 1 := by
@@ -476,26 +489,16 @@ private theorem totalQB_runForgeSched_relay {n : ℕ} {M S Msg : Type}
   dsimp only [runForgeSched]
   by_cases hsrc : src = recv
   · simp only [hsrc, ↓reduceIte]
-    have hq : OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncSigIn n M)
-        (Out := SyncSigOut n M)
-        (AdvQ := RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-        (AdvR := RoutedNetR (SyncSigOut n M) (Option Msg))
-        (.inr (.step recv dst))) 1 := OracleComp.IsCostBounded.query (cost := fun _ => 1) _
-    refine (hq.bind (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun r => ?_).mono
+    refine ((totalQB_queryAdv (.inr (.step recv dst))).bind
+      (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun r => ?_).mono
       (by simp only [Nat.mul_add, Nat.add_mul]; omega)
     rcases r with _ | (_ | m)
     · exact (ih localSt).mono (by omega)
     · exact (ih localSt).mono (by omega)
-    · dsimp only
-      by_cases hdst : dst = recv
+    · by_cases hdst : dst = recv
       · simp only [hdst, ↓reduceIte]
-        have hq2 : OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncSigIn n M)
-            (Out := SyncSigOut n M)
-            (AdvQ := RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-            (AdvR := RoutedNetR (SyncSigOut n M) (Option Msg))
-            (.inr (.deliver recv recv m))) 1 :=
-          OracleComp.IsCostBounded.query (cost := fun _ => 1) _
-        exact (hq2.bind fun _ => ih localSt).mono (by omega)
+        exact ((totalQB_queryAdv (.inr (.deliver recv recv m))).bind fun _ => ih localSt).mono
+          (by omega)
       · simp only [hdst, ↓reduceIte]
         cases h : localSt[dst] with
         | none => exact (ih localSt).mono (by omega)
@@ -506,9 +509,8 @@ private theorem totalQB_runForgeSched_relay {n : ℕ} {M S Msg : Type}
     cases h : localSt[src] with
     | none => exact (ih localSt).mono (by simp only [Nat.mul_add, Nat.add_mul]; omega)
     | some sSrc =>
-      have hs := Machine.isQueryBounded_sample (I := execSpec n (SyncSigIn n M) (SyncSigOut n M)
-        (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-        (RoutedNetR (SyncSigOut n M) (Option Msg))) (hSend src hsrc dst sSrc)
+      have hs := Machine.isQueryBounded_sample (I := SyncSigExecSpec n M Msg)
+        (hSend src hsrc dst sSrc)
       refine (hs.bind (m := tStep + 1 + 2 * rest.length * (tStep + 1)) fun ⟨m?, sSrc'⟩ => ?_).mono
         (by simp only [Nat.mul_add, Nat.add_mul]; omega)
       cases m? with
@@ -517,13 +519,8 @@ private theorem totalQB_runForgeSched_relay {n : ℕ} {M S Msg : Type}
         dsimp only
         by_cases hdst : dst = recv
         · simp only [hdst, ↓reduceIte]
-          have hq2 : OracleComp.IsQueryBounded (queryAdv (n := n) (In := SyncSigIn n M)
-              (Out := SyncSigOut n M)
-              (AdvQ := RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-              (AdvR := RoutedNetR (SyncSigOut n M) (Option Msg))
-              (.inr (.deliver src recv m))) 1 :=
-            OracleComp.IsCostBounded.query (cost := fun _ => 1) _
-          exact (hq2.bind fun _ => ih (localSt.set src (some sSrc'))).mono (by omega)
+          exact ((totalQB_queryAdv (.inr (.deliver src recv m))).bind fun _ =>
+            ih (localSt.set src (some sSrc'))).mono (by omega)
         · simp only [hdst, ↓reduceIte]
           cases h2 : (localSt.set src (some sSrc'))[dst] with
           | none => exact (ih (localSt.set src (some sSrc'))).mono (by omega)
@@ -547,12 +544,7 @@ private theorem totalQB_runForgeSched {n : ℕ} {M S Msg : Type}
       dsimp only [runForgeSched, List.length_cons]
       by_cases hi : i = recv
       · simp only [hi, ↓reduceIte]
-        have hq : OracleComp.IsQueryBounded (queryParty (n := n) (In := SyncSigIn n M)
-            (Out := SyncSigOut n M)
-            (AdvQ := RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-            (AdvR := RoutedNetR (SyncSigOut n M) (Option Msg)) recv x) 1 :=
-          OracleComp.IsCostBounded.query (cost := fun _ => 1) _
-        exact (hq.bind fun _ => ih localSt).mono
+        exact ((totalQB_queryParty recv x).bind fun _ => ih localSt).mono
           (by simp only [Nat.mul_add, Nat.add_mul]; omega)
       · simp only [hi, ↓reduceIte]
         cases h : localSt[i] with
@@ -618,15 +610,11 @@ public theorem isQueryBounded_forgeSyncSigEnv {n : ℕ} {M S Msg : Type} [Decida
     OracleComp.IsQueryBounded (forgeSyncSigEnv P recv sched m κ z)
       ((n - 1) * tInit + 2 * (sched κ).length * (tStep + 1) + 1) := by
   dsimp only [forgeSyncSigEnv]
-  have hinit := Machine.isQueryBounded_sample
-    (I := execSpec n (SyncSigIn n M) (SyncSigOut n M)
-      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-      (RoutedNetR (SyncSigOut n M) (Option Msg)))
+  have hinit := Machine.isQueryBounded_sample (I := SyncSigExecSpec n M Msg)
     (isQueryBounded_initShadow P κ recv hInit)
   refine (hinit.bind fun localSt =>
     (totalQB_runForgeSched P κ recv hIn hSend hRecv (sched κ) localSt).bind fun _ =>
-      (OracleComp.IsCostBounded.query (cost := fun _ => 1)
-        (Sum.inr (Sum.inl (recv, SyncSigIn.readInbox)))).bind fun _ =>
+      (totalQB_queryParty recv (.readInbox (n := n) (M := M))).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 /-- Total call budget (private samples plus external queries) for `mitmSyncSigEnv` when all
@@ -644,17 +632,13 @@ public theorem isQueryBounded_mitmSyncSigEnv {n : ℕ} {M S Msg : Type} [Decidab
   dsimp only [mitmSyncSigEnv]
   have hlen := length_finRange_filter_ne recv
   have hpos : 0 < n := Nat.lt_of_le_of_lt (Nat.zero_le _) recv.isLt
-  have hinit := Machine.isQueryBounded_sample
-    (I := execSpec n (SyncSigIn n M) (SyncSigOut n M)
-      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-      (RoutedNetR (SyncSigOut n M) (Option Msg)))
+  have hinit := Machine.isQueryBounded_sample (I := SyncSigExecSpec n M Msg)
     (isQueryBounded_initShadow P κ recv hInit)
   refine ((totalQB_activatePeersRound0 (Msg := Msg) sender (m₀ κ)
       ((List.finRange n).filter (· ≠ recv))).bind fun _ =>
     hinit.bind fun localSt =>
       (totalQB_runForgeSched P κ recv hIn hSend hRecv (sched κ) localSt).bind fun _ =>
-        (OracleComp.IsCostBounded.query (cost := fun _ => 1)
-          (Sum.inr (Sum.inl (recv, SyncSigIn.readInbox)))).bind fun _ =>
+        (totalQB_queryParty recv (.readInbox (n := n) (M := M))).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 end Cslib.Crypto.Protocols.UC.SyncSig

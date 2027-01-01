@@ -93,6 +93,18 @@ open scoped NNReal ENNReal
 
 /-! ### Ideal-world zero forgery and MITM impossibility via `fsyncSigMonitor` -/
 
+private theorem syncSigMonitorState_input_ne_preserves_notSigned {n : ℕ} {M : Type} [DecidableEq M]
+    {sender i : Fin n} (hi : i ≠ sender) (rounds : ℕ) (x : SyncSigIn n M)
+    {s : SyncSigMonitorState n M} {m : M} (hnot : m ∉ s.sig.signed sender) :
+    m ∉ (SyncSigMonitorState.input sender rounds i x s).2.sig.signed sender := by
+  cases x with
+  | readInbox => exact hnot
+  | sendRound _ _ =>
+    dsimp only [SyncSigMonitorState.input, SyncSigState.onInput]
+    split_ifs
+    · simpa [Function.update_of_ne hi.symm] using hnot
+    · exact hnot
+
 private theorem fsyncSigMonitor_adv_preserves_notSigned {n : ℕ} {M AdvQ AdvR : Type}
     [DecidableEq M] (sender : Fin n) (rounds : ℕ)
     (Sim : ExecAdversary n (SyncSigIn n M) (SyncSigOut n M)
@@ -112,14 +124,8 @@ private theorem fsyncSigMonitor_adv_preserves_notSigned {n : ℕ} {M AdvQ AdvR :
     (F := fsyncSigMonitor n sender rounds M) κ C (fun s => m ∉ s.sig.signed sender)
     (fun i x s hi h _ hm => by
       cases (PMF.mem_support_pure_iff ..).mp (ProbComp.eval_pure _ ▸ hm)
-      have hne : sender ≠ i := fun he => hS (he ▸ hi)
-      cases x with
-      | readInbox => exact h
-      | sendRound _ _ =>
-        dsimp only [SyncSigMonitorState.input, SyncSigState.onInput]
-        split_ifs
-        · simpa [Function.update_of_ne hne] using h
-        · exact h)
+      exact syncSigMonitorState_input_ne_preserves_notSigned (fun he : i = sender => hS (he ▸ hi))
+        rounds x h)
     (fun bq s h _ hm => by
       cases (PMF.mem_support_pure_iff ..).mp (ProbComp.eval_pure _ ▸ hm)
       cases bq <;> dsimp [SyncSigMonitorState.backdoor, SyncSigState.onBackdoor] <;>
@@ -145,86 +151,24 @@ private theorem fsyncSigMonitor_party_ne_preserves_notSigned {n : ℕ} {M AdvQ A
   · obtain ⟨sF', hF, -, hst'⟩ := mem_support_execMachine_ideal_handle_inl_of_notMem hiC hstep
     have hFeq := Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp (ProbComp.eval_pure _ ▸ hF))
     rw [hst', hFeq.2]
-    cases x with
-    | readInbox => exact hnot
-    | sendRound _ _ =>
-      dsimp only [SyncSigMonitorState.input, SyncSigState.onInput]
-      split_ifs
-      · simpa [Function.update_of_ne hi.symm] using hnot
-      · exact hnot
+    exact syncSigMonitorState_input_ne_preserves_notSigned hi rounds x hnot
 
-private theorem fsyncSigMonitor_runForgeSched_relay_notSigned {n : ℕ} {M S Msg : Type}
-    [DecidableEq M] (sender : Fin n) (rounds : ℕ) (P : PlainSyncSigProtocol n M S Msg)
-    (Sim : ExecAdversary n (SyncSigIn n M) (SyncSigOut n M)
-      (SyncSigBackQ n M) (SyncSigBackR n M)
-      (RoutedNetQ n (SyncSigIn n M) (PlainSyncSigNetQ n Msg))
-      (RoutedNetR (SyncSigOut n M) (Option Msg)))
-    (κ : ℕ) {C : Finset (Fin n)} (hS : sender ∉ C) (recv src dst : Fin n)
-    (m : M) (rest : List (SyncSigSchedStep n M)) (localSt : Vector (Option S) n)
-    (st st' : (execMachine (fsyncSigMonitor n sender rounds M).toProtocol Sim κ C).State)
-    {localSt' : Vector (Option S) n}
-    (hmem : (localSt', st') ∈ (Machine.closeEval
-      ((execMachine (fsyncSigMonitor n sender rounds M).toProtocol Sim κ C).runFrom
-        (runForgeSched P κ recv (.relay src dst :: rest) localSt) st)).support)
-    (hnot : m ∉ st.2.sig.signed sender)
-    (ih : ∀ l s, (localSt', st') ∈ (Machine.closeEval
-      ((execMachine (fsyncSigMonitor n sender rounds M).toProtocol Sim κ C).runFrom
-        (runForgeSched P κ recv rest l) s)).support →
-      m ∉ s.2.sig.signed sender → m ∉ st'.2.sig.signed sender) :
-    m ∉ st'.2.sig.signed sender := by
-  dsimp only [runForgeSched] at hmem
-  by_cases hsrc : src = recv
-  · simp only [hsrc, ↓reduceIte] at hmem
-    rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hmem
-    supp_cases hmem with ⟨⟨r, st1⟩, hstep, hmem⟩
-    have hnot1 := fsyncSigMonitor_adv_preserves_notSigned sender rounds Sim κ hS m _ st st1
-      hstep hnot
-    rcases r with _ | (_ | msg)
-    · exact ih localSt st1 hmem hnot1
-    · exact ih localSt st1 hmem hnot1
-    · dsimp only at hmem
-      by_cases hdst : dst = recv
-      · simp only [hdst, ↓reduceIte] at hmem
-        rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hmem
-        supp_cases hmem with ⟨⟨_, st2⟩, hstep2, hmem⟩
-        exact ih localSt st2 hmem
-          (fsyncSigMonitor_adv_preserves_notSigned sender rounds Sim κ hS m _ st1 st2 hstep2 hnot1)
-      · simp only [hdst, ↓reduceIte] at hmem
-        cases h : localSt[dst] with
-        | none =>
-          rw [h] at hmem
-          exact ih localSt st1 hmem hnot1
-        | some sDst =>
-          rw [h, Machine.closeEval_runFrom_sample_bind] at hmem
-          supp_cases hmem with ⟨sDst', _, hmem⟩
-          exact ih (localSt.set dst (some sDst')) st1 hmem hnot1
-  · simp only [hsrc, ↓reduceIte] at hmem
-    cases h : localSt[src] with
-    | none =>
-      rw [h] at hmem
-      exact ih localSt st hmem hnot
-    | some sSrc =>
-      rw [h, Machine.closeEval_runFrom_sample_bind] at hmem
-      supp_cases hmem with ⟨⟨m?, sSrc'⟩, _, hmem⟩
-      cases m? with
-      | none => exact ih (localSt.set src (some sSrc')) st hmem hnot
-      | some msg =>
-        dsimp only at hmem
-        by_cases hdst : dst = recv
-        · simp only [hdst, ↓reduceIte] at hmem
-          rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hmem
-          supp_cases hmem with ⟨⟨_, st1⟩, hstep, hmem⟩
-          exact ih (localSt.set src (some sSrc')) st1 hmem
-            (fsyncSigMonitor_adv_preserves_notSigned sender rounds Sim κ hS m _ st st1 hstep hnot)
-        · simp only [hdst, ↓reduceIte] at hmem
-          cases h2 : (localSt.set src (some sSrc'))[dst] with
-          | none =>
-            rw [h2] at hmem
-            exact ih (localSt.set src (some sSrc')) st hmem hnot
-          | some sDst =>
-            rw [h2, Machine.closeEval_runFrom_sample_bind] at hmem
-            supp_cases hmem with ⟨sDst', _, hmem⟩
-            exact ih ((localSt.set src (some sSrc')).set dst (some sDst')) st hmem hnot
+private theorem mem_support_runFrom_optSample {ιE S β α : Type}
+    {E : ιE → Type} (Mch : Machine OracleSpec.empty E) {n : ℕ} (l : Vector (Option S) n)
+    (p : Fin n) (step : S → ProbComp β) (k : β → ProbOracleComp E α)
+    (f : ProbOracleComp E α) (st st' : Mch.State) {res : α}
+    (h : (res, st') ∈ (Machine.closeEval (Mch.runFrom
+      (match l[p] with | some s => ProbOracleComp.sample (step s) >>= k | none => f) st)).support) :
+    (∃ s b, l[p] = some s ∧ (res, st') ∈ (Machine.closeEval (Mch.runFrom (k b) st)).support) ∨
+      (l[p] = none ∧ (res, st') ∈ (Machine.closeEval (Mch.runFrom f st)).support) := by
+  cases hlp : l[p] with
+  | none =>
+    rw [hlp] at h
+    exact Or.inr ⟨rfl, h⟩
+  | some s =>
+    rw [hlp, Machine.closeEval_runFrom_sample_bind] at h
+    supp_cases h with ⟨b, _, hb⟩
+    exact Or.inl ⟨s, b, rfl, hb⟩
 
 private theorem fsyncSigMonitor_runForgeSched_preserves_notSigned {n : ℕ} {M S Msg : Type}
     [DecidableEq M] (sender : Fin n) (rounds : ℕ) (P : PlainSyncSigProtocol n M S Msg)
@@ -257,17 +201,50 @@ private theorem fsyncSigMonitor_runForgeSched_preserves_notSigned {n : ℕ} {M S
           (fsyncSigMonitor_party_ne_preserves_notSigned sender rounds Sim κ C m hneq x st st1
             hstep hnot)
       · simp only [hi, ↓reduceIte] at hmem
-        cases h : localSt[i] with
-        | none =>
-          rw [h] at hmem
-          exact ih localSt st hmem hnot
-        | some s =>
-          rw [h, Machine.closeEval_runFrom_sample_bind] at hmem
-          supp_cases hmem with ⟨⟨_, s'⟩, _, hmem⟩
-          exact ih (localSt.set i (some s')) st hmem hnot
+        rcases mem_support_runFrom_optSample _ localSt i _ _ _ st st' hmem with
+          ⟨_, ⟨_, s'⟩, _, hmem⟩ | ⟨_, hmem⟩
+        · exact ih (localSt.set i (some s')) st hmem hnot
+        · exact ih localSt st hmem hnot
     | relay src dst =>
-      exact fsyncSigMonitor_runForgeSched_relay_notSigned sender rounds P Sim κ hS recv src dst
-        m rest localSt st st' hmem hnot ih
+      let Mch := execMachine (fsyncSigMonitor n sender rounds M).toProtocol Sim κ C
+      have hdeliver (l₁ : Vector (Option S) n) (s₁ : Mch.State) (msg : Msg)
+          (hdmem : (localSt', st') ∈ (Machine.closeEval (Mch.runFrom
+            (if dst = recv then do
+               let _ ← queryAdv (.inr (.deliver src recv msg))
+               runForgeSched P κ recv rest l₁
+             else match l₁[dst] with
+               | some sDst => do
+                 let sDst' ← ProbOracleComp.sample (P.recv κ dst src msg sDst)
+                 runForgeSched P κ recv rest (l₁.set dst (some sDst'))
+               | none => runForgeSched P κ recv rest l₁) s₁)).support)
+          (hdnot : m ∉ s₁.2.sig.signed sender) : m ∉ st'.2.sig.signed sender := by
+        by_cases hdst : dst = recv
+        · simp only [hdst, ↓reduceIte] at hdmem
+          rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hdmem
+          supp_cases hdmem with ⟨⟨_, s₂⟩, hstep2, hdmem⟩
+          exact ih l₁ s₂ hdmem
+            (fsyncSigMonitor_adv_preserves_notSigned sender rounds Sim κ hS m _ s₁ s₂ hstep2 hdnot)
+        · simp only [hdst, ↓reduceIte] at hdmem
+          rcases mem_support_runFrom_optSample _ l₁ dst _ _ _ s₁ st' hdmem with
+            ⟨_, sDst', _, hdmem⟩ | ⟨_, hdmem⟩
+          · exact ih (l₁.set dst (some sDst')) s₁ hdmem hdnot
+          · exact ih l₁ s₁ hdmem hdnot
+      dsimp only [runForgeSched] at hmem
+      by_cases hsrc : src = recv
+      · subst hsrc
+        simp only [↓reduceIte] at hmem
+        rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind] at hmem
+        supp_cases hmem with ⟨⟨r, st1⟩, hstep, hmem⟩
+        have hnot1 := fsyncSigMonitor_adv_preserves_notSigned sender rounds Sim κ hS m _ st st1
+          hstep hnot
+        rcases r with _ | (_ | msg) <;>
+          first | exact ih localSt st1 hmem hnot1 | exact hdeliver localSt st1 _ hmem hnot1
+      · simp only [hsrc, ↓reduceIte] at hmem
+        rcases mem_support_runFrom_optSample _ localSt src _ _ _ st st' hmem with
+          ⟨_, ⟨_ | msg, sSrc'⟩, _, hmem⟩ | ⟨_, hmem⟩
+        · exact ih (localSt.set src (some sSrc')) st hmem hnot
+        · exact hdeliver (localSt.set src (some sSrc')) st msg hmem hnot
+        · exact ih localSt st hmem hnot
 
 private theorem fsyncSigMonitor_activatePeersRound0_preserves_notSigned {n : ℕ} {M Msg : Type}
     [DecidableEq M] (sender : Fin n) (rounds : ℕ)
@@ -538,8 +515,7 @@ public theorem not_realizesWithin_fsyncSig {n : ℕ} {M S Msg : Type} [Decidable
 /-- Asymptotic statistical UC impossibility (`Realizes`) for `P.toProtocol` realizing
 `fsyncSig n sender rounds M`: no plain-model unauthenticated-network protocol with polynomial-call
 peers `i != recv` and polynomial-length schedule whose honest delivery probability at `recv !=
-sender` is eventually bounded below by a positive constant `c` statistically UC-realizes
-`fsyncSig`. -/
+sender` is non-negligible statistically UC-realizes `fsyncSig`. -/
 public theorem not_realizes_fsyncSig {n : ℕ} {M S Msg : Type} [DecidableEq M]
     (sender : Fin n) (rounds : ℕ) (P : PlainSyncSigProtocol n M S Msg)
     {recv : Fin n} (hneq : recv ≠ sender) (sched : ℕ → List (SyncSigSchedStep n M)) (m : ℕ → M)
@@ -549,15 +525,12 @@ public theorem not_realizes_fsyncSig {n : ℕ} {M S Msg : Type} [DecidableEq M]
     (hSend : ∀ κ, ∀ i ≠ recv, ∀ dst s, (P.send κ i dst s).IsQueryBounded (pStep.eval κ))
     (hRecv : ∀ κ, ∀ i ≠ recv, ∀ src m' s, (P.recv κ i src m' s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (sched κ).length ≤ pB.eval κ)
-    {c : ℝ≥0} (hc : 0 < c)
-    (hacc : ∀ᶠ κ in Filter.atTop, c ≤ P.acceptProb κ recv (sched κ) (m κ)) :
+    (hacc : ¬ Negligible (fun κ => P.acceptProb κ recv (sched κ) (m κ))) :
     ¬ Realizes P.toProtocol (fsyncSig n sender rounds M) := by
   intro hreal
   obtain ⟨Sim, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
   obtain ⟨ν, hν, hadv⟩ := hsim (Polynomial.C (n - 1) * pInit + 2 * pB * (pStep + 1) + 1)
-  have hsmall : ∀ᶠ κ in Filter.atTop, ν κ < c := by
-    simpa only [pow_zero, one_mul] using (hν 0).eventually_lt_const hc
-  obtain ⟨κ, h1, h2⟩ := (hacc.and hsmall).exists
+  refine hacc (negligible_of_le hν fun κ => ?_)
   have hle := hadv ∅ (forgeSyncSigEnv P recv sched m) (fun κ' z' =>
     (isQueryBounded_forgeSyncSigEnv P recv sched m κ' z'
       (hInit κ') (hIn κ') (hSend κ') (hRecv κ')).mono <| by
@@ -567,9 +540,8 @@ public theorem not_realizes_fsyncSig {n : ℕ} {M S Msg : Type} [DecidableEq M]
             2 * pB.eval κ' * (pStep.eval κ' + 1) :=
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 (hpB κ'))
         omega) κ []
-  rw [advantage_forgeSyncSigEnv_eq_acceptProb sender rounds P hneq _ _ Sim
+  rwa [advantage_forgeSyncSigEnv_eq_acceptProb sender rounds P hneq _ _ Sim
       (Finset.notMem_empty sender) (Finset.notMem_empty recv)] at hle
-  exact not_lt_of_ge (h1.trans hle) h2
 
 /-! ### Closed non-vacuous private witnesses -/
 
@@ -707,15 +679,21 @@ private example :
       rw [Polynomial.eval_zero]
       dsimp [plainRelayProtocol]
       split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0)
-    (fun _ => by simp) (c := 1) one_pos
-    (Filter.Eventually.of_forall fun κ => by
+    (fun _ => by simp) fun hneg => by
+      have hsmall : ∀ᶠ κ in Filter.atTop,
+          plainRelayProtocol.acceptProb κ 2
+            [.partyInput 0 (.sendRound 0 {{ msg := κ, signers := [0] }}),
+              .relay 0 1, .relay 1 2] κ < 1 := by
+        simpa only [pow_zero, one_mul] using (hneg 0).eventually_lt_const one_pos
+      obtain ⟨κ, hlt⟩ := hsmall.exists
       have h : plainRelayProtocol.acceptGame κ 2
           [.partyInput 0 (.sendRound 0 {{ msg := κ, signers := [0] }}),
             .relay 0 1, .relay 1 2] κ = PMF.pure true := by
         dsimp only [PlainSyncSigProtocol.acceptGame]
         simp [plainRelayProtocol, OracleComp.pi_succ, OracleComp.pi_zero, runDirectSched,
           hasInboxMsg]
-      rw [PlainSyncSigProtocol.acceptProb, h, Game.succProbability_pure_true])
+      rw [PlainSyncSigProtocol.acceptProb, h, Game.succProbability_pure_true] at hlt
+      exact lt_irrefl _ hlt
 
 -- Closed fractional witness (`0 < 1/2 < 1`), refuting `EmulatesDummyWithin` at error `1/4` AND
 -- demonstrating exact active MITM advantage `= 1/2` when honest sender `0` signs `m0 = 0 != 1`.
@@ -798,8 +776,13 @@ private example :
       rw [Polynomial.eval_one]
       dsimp [handshakeSelfRelayProtocol]
       rcases msg with ⟨_, _ | _⟩ <;> split_ifs <;> exact OracleComp.IsCostBounded.pure _ 1)
-    (fun _ => by simp) (c := 1) one_pos
-    (Filter.Eventually.of_forall fun κ => by
+    (fun _ => by simp) fun hneg => by
+      have hsmall : ∀ᶠ κ in Filter.atTop,
+          handshakeSelfRelayProtocol.acceptProb κ 1
+            [.relay 0 1, .relay 1 0, .relay 1 1,
+              .partyInput 0 (.sendRound 0 {{ msg := κ, signers := [0] }}), .relay 0 1] κ < 1 := by
+        simpa only [pow_zero, one_mul] using (hneg 0).eventually_lt_const one_pos
+      obtain ⟨κ, hlt⟩ := hsmall.exists
       have h : handshakeSelfRelayProtocol.acceptGame κ 1
           [.relay 0 1, .relay 1 0, .relay 1 1,
             .partyInput 0 (.sendRound 0 {{ msg := κ, signers := [0] }}), .relay 0 1] κ =
@@ -808,6 +791,7 @@ private example :
         simp [handshakeSelfRelayProtocol, OracleComp.pi_succ, OracleComp.pi_zero,
           runDirectSched, hasInboxMsg]
       rw [PlainSyncSigProtocol.acceptProb, h.trans (PMF.bind_const _ (PMF.pure true)),
-        Game.succProbability_pure_true])
+        Game.succProbability_pure_true] at hlt
+      exact lt_irrefl _ hlt
 
 end Cslib.Crypto.Protocols.UC.SyncSig
