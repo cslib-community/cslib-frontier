@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Data.ZMod.Defs
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.FieldSimp
 

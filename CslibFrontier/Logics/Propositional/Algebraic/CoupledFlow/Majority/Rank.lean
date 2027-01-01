@@ -12,10 +12,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Si
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Count
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Algebra.CharP.Two
-import Mathlib.Data.Finset.Powerset
 import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 import Mathlib.LinearAlgebra.Dimension.Finite
 
