@@ -310,13 +310,15 @@ class MirrorTests(MirrorFixture):
 
     def test_only_a_missed_pr_top_up_signals_the_publication_fallback(self):
         output = self.root / "outputs"
-        for path, missing, base_first in (("/primary", True, "true"), ("/miss", False, "true"),
+        for path, missing, base_first in (("/primary", True, "true"), ("/primary", True, "false"),
+                                          ("/miss", False, "true"),
                                           ("/miss", True, "false"), ("/miss", True, "true")):
             output.write_text("")
             self.fetch(path, missing=missing, GITHUB_OUTPUT=str(output),
                        COMPLEXITYLIB_CACHE_BASE_FIRST=base_first)
             signal = missing and base_first == "true" and path == "/miss"
-            self.assertEqual(output.read_text(), "miss=true\n" if signal else "")
+            self.assertEqual(output.read_text(), "restored=true\n" if path == "/primary" else
+                             "miss=true\n" if signal else "")
 
         with patch.object(sys, "argv", ["restore.py", "--missing"]), \
                 patch.dict(os.environ, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
@@ -889,6 +891,24 @@ class OtherBranchTests(MirrorFixture):
         self.assertEqual([p.name for p in self.artifacts.iterdir()], ["0000000000000001.art"])
         self.assertTrue(self.requests)
 
+    def test_bump_publication_only_after_an_eligible_miss(self):
+        _, head = self.branches(main_mathlib="a" * 40)
+        old = self.git("rev-parse", "HEAD")
+        output = self.root / "step-output"
+
+        def lookup(suffix, **options):
+            output.write_text("")
+            self.from_branch(suffix, GITHUB_OUTPUT=str(output), **options)
+            return output.read_text()
+
+        self.assertEqual(lookup("/forbidden"), "")  # different pins
+        new = self.commit_pins("b" * 40, "new pins", 1_700_004_000)
+        self.assertEqual(lookup("/forbidden", require_pin_change=new), "")
+        self.assertEqual(lookup("/forbidden", DISABLE_CACHE_RESTORE="1"), "")
+        self.assertEqual(lookup("/forbidden", require_pin_change=old), "bump-miss=true\n")
+        self.revision_mappings = {head: self.MAPPING}
+        self.assertEqual(lookup("/by-rev", require_pin_change=old), "")
+
     def test_require_pin_change_fails_closed_on_missing_base_and_diff_error(self):
         _, head = self.branches(branch_mathlib="b" * 40, main_mathlib="a" * 40)
         old_base = self.git("rev-parse", "HEAD")
@@ -989,6 +1009,57 @@ class OtherBranchTests(MirrorFixture):
         result = self.from_branch("/by-rev", branch="bump/gone")
         self.assertIn("could not fetch bump/gone", result.stdout)
         self.assertEqual(self.requests, [])
+
+    def test_deleted_bump_branch_uses_the_merged_head_only_on_a_pin_changing_main_push(self):
+        older, head = self.branches(main_mathlib="a" * 40)
+        remote = str(self.root.parent / (self.root.name + " origin.git"))
+        self.git("--git-dir", remote, "update-ref", "refs/pull/42/head", head)
+        self.git("--git-dir", remote, "update-ref", "-d", "refs/heads/bump/next")
+        sha = self.commit_pins("b" * 40, "squash (#999)", 1_700_004_000)
+        repo = "cslib-community/cslib-frontier"
+        env = dict(self.env, GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main",
+                   GITHUB_SHA=sha, GITHUB_REPOSITORY=repo)
+        pr = {"merged_at": "2026-12-23T04:47:41Z", "merge_commit_sha": sha,
+              "head": {"ref": "bump/next", "repo": {"full_name": repo}, "sha": head},
+              "base": {"ref": "main", "repo": {"full_name": repo}}}
+        self.revision_mappings = {older: self.MAPPING}
+
+        status, body = 0, None
+
+        def lookup(args, **kwargs):
+            if args[0] != "curl":
+                return bounded.run(args, **kwargs)
+            self.assertEqual(args[-1], f"https://api.github.com/repos/{repo}/commits/{sha}/pulls")
+            return subprocess.CompletedProcess(args, status, json.dumps([pr]) if body is None else body)
+
+        with patch.object(restore, "run", side_effect=lookup):
+            self.assertTrue(restore.restore(self.root, env, missing=True, branch="bump/next",
+                                            explicit=[self.base + "/by-rev"]))
+            self.assertEqual(restore.branch_revisions(self.root, "bump/next"), [head, older])
+            self.assertTrue((self.artifacts / "0000000000000001.art").exists())
+            output = self.root / "job-output"
+            self.assertFalse(restore.restore(self.root, dict(env, GITHUB_OUTPUT=str(output)),
+                                             missing=True, branch="bump/next",
+                                             explicit=[self.base + "/forbidden"]))
+            self.assertEqual(output.read_text(), "bump-miss=true\n")
+            for record, changes in (
+                    (pr, {"merged_at": None}), (pr, {"merge_commit_sha": older}),
+                    (pr["base"], {"ref": "other"}), (pr["head"], {"ref": "another"}),
+                    (pr["head"], {"repo": {"full_name": "a/fork"}}),
+                    (pr["head"], {"sha": "refs/heads/main"})):
+                with self.subTest(changes=changes), patch.dict(record, changes):
+                    self.assertIsNone(restore.landed_bump_head(self.root, env))
+            for status, body in ((0, "<html>"), (0, "null"), (0, "[]"), (0, "[{}]"),
+                                 (0, json.dumps([pr, pr])), (22, None)):
+                with self.subTest(status=status, body=body):
+                    self.assertIsNone(restore.landed_bump_head(self.root, env))
+        with patch.object(restore, "run", side_effect=lookup) as called:
+            for key, value in (("GITHUB_REF", "refs/heads/topic"), ("GITHUB_EVENT_NAME", "pull_request"),
+                               ("GITHUB_REPOSITORY", "a/fork"), ("GITHUB_SHA", head)):
+                self.assertIsNone(restore.landed_bump_head(self.root, dict(env, **{key: value})))
+            unchanged = self.commit_pins("b" * 40, "same pins", 1_700_005_000)
+            self.assertIsNone(restore.landed_bump_head(self.root, dict(env, GITHUB_SHA=unchanged)))
+            self.assertTrue(all(call.args[0][0] == "git" for call in called.call_args_list))
 
     def test_recovery_switch_and_argument_checks(self):
         self.branches()

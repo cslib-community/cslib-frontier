@@ -707,7 +707,12 @@ pins at the main origins. The step *Restore build outputs published by bump/next
   fall through to the bump bucket; fork PRs are excluded both by `head.repo.full_name` and by
   `vars.BUMP_CACHE_BUCKET != ''`).
 
-It fetches the five newest first-parent commits of `bump/next`, keeps those whose `lean-toolchain`
+GitHub can delete `bump/next` as soon as the PR merges. If fetching it fails on a pin-changing
+squash pushed to `main`, the reader asks GitHub's public API for the PR merged at that commit.
+It retries the fetch at the recorded head only for a single matching `bump/next` PR from this
+repository into `main`. A missing or ambiguous record leaves the build to compile normally.
+
+From the live or recorded head it takes the five newest first-parent commits, keeps those whose `lean-toolchain`
 and `lake-manifest.json` are byte-identical to the checkout's (a commit that cannot be read is
 dropped), and asks the bump bucket, and no other origin, for their mappings, newest first
 (`restore.py --origin … --from-branch bump/next --missing`). The mapping passes the same checks
@@ -716,6 +721,25 @@ one only where a module's input hash matches: modules whose source or imports di
 `bump/next` and `main` are compiled. `main` publishes its own results to the main origins as
 before, so the bump bucket is read only while a pin bump is landing (until `main` has saved its
 new `.lake/packages` cache and published to the main origins).
+
+**If the bump bucket misses.** A main-targeting upgrade PR, its merge group or the first
+`main` build can still use the same archives that the successful `bump/next` dispatch
+uploaded to Actions. A closed bucket (HTTP 403) needs no access change for this path.
+For a cold job without a volume, packages, remote cache or main publication hit,
+only a miss after fetching the live or recorded branch head and checking pins enables
+`scripts/cache_handoff.py restore --bump-publication`. A skipped check, incompatible pins
+or an unconfirmed shutdown never enables it.
+
+The reader intersects the five fetched first-parent revisions with recent successful
+`workflow_dispatch` runs on `bump/next`. The toolchain, manifest and lakefile must match.
+It checks the authoritative workflow, repository, branch, revision, success of the latest
+attempt and its `bump-publication-<sha>-<attempt>` artifact, then rechecks them before
+import. The same 4 GiB limit, digest checks and private Lake import as the main publication
+apply. Actions retains the artifact for two days. The build and all checks still run.
+
+The existing bump switches below also disable this fallback. It also honors
+`DISABLE_BUILD_HANDOFF` and, on PRs, `DISABLE_PR_BUILD_HANDOFF`. It runs only at recovery
+generation zero. No GitHub token goes to the HTTP reader or to Lake.
 
 Set the repository variable `DISABLE_BUMP_CACHE_ON_MAIN` to `1` or `true` to skip the step
 without a commit (for `main` pushes, merge groups, and bump PRs into `main`). The switch stops

@@ -222,7 +222,7 @@ The nondeterministic cover convention does not charge a final output announcemen
 
 ### Weakly-unbounded error from a one-cover
 
-[`HasCover.exists_publicCoin`](../../CslibFrontier/Computability/Communication/Nondeterministic/WeaklyUnbounded.lean) converts a monochromatic `1`-cover with `k` witness bits for a total Boolean function into a protocol with at most two communicated bits and success at least \(1/2+2^{-k-2}\) on each input.
+[`HasCover.exists_publicCoin`](../../CslibFrontier/Computability/Communication/Nondeterministic/WeaklyUnbounded.lean) converts a monochromatic `1`-cover with `k` witness bits for a total Boolean function into a protocol with at most two communicated bits and success at least $1/2+2^{-k-2}$ on each input.
 Choose a uniform witness and one of four modes: always accept, accept except on one distinguished witness, or check the witness in either of the remaining two modes.
 The cost bound `HasCover.ppComplexityFun_le` is `k + 3` in the native measure, which charges for inverse bias rather than the number of shared random bits.
 `polylog_oneCover_ssubset_PPCC` combines this bound with the existing equality estimates to give strict containment on total families.
@@ -801,6 +801,33 @@ uses the same errors-only decoder on the all-zero and all-one completions to rec
 when `2e + s < d`. The [Word-RAM wrapper](../../CslibFrontier/Algorithms/WordRAM/BinaryErasureDecoding.lean)
 uses at most `51T` instructions at positive block length and sufficient word width.
 The supplied decoder runs in `T` instructions and writes to a separate output buffer.
+
+## Linear codes and decoding
+
+The [Chapter 2 audit](../../results/guruswami-rudra-sudan-2025.md#chapter-2-a-look-at-some-nicely-behaved-codes-linear-codes)
+maps generator matrices, parity checks and the exercises to their Lean statements.
+[LinearProjection](../../CslibFrontier/Foundations/Data/Code/LinearProjection.lean)
+shows that either matrix determines the code. It also counts the words with a prescribed
+pattern on fewer positions than the dual distance.
+[Arithmetic formulas](../../CslibFrontier/Computability/Circuit/Arithmetic/LinearCode.lean)
+use one addition and one multiplication per matrix entry.
+[BoundedDecoding](../../CslibFrontier/Foundations/Data/Code/BoundedDecoding.lean)
+compares search with syndrome decoding. For a shortened Hamming block a nonzero syndrome
+can point outside the block, in which case the decoder returns failure.
+[Elimination](../../CslibFrontier/Algorithms/LinearAlgebra/LinearCode.lean) recovers a message
+or fills erasures by solving the observed equations.
+[RAM elimination](../../CslibFrontier/Algorithms/WordRAM/FieldElimination.lean)
+uses a fixed field table and saves the triangular equations in consecutive blocks.
+[Linear decoding](../../CslibFrontier/Algorithms/WordRAM/LinearCode.lean) reads
+additional rows to recover messages or re-encode a solution after erasures.
+[Decoder boosting](../../CslibFrontier/Algorithms/WordRAM/DecoderBoost.lean)
+tests all replacement lists until the supplied decoder returns a close enough word.
+The enlarged radius must still permit unique decoding.
+[HammingDecoding](../../CslibFrontier/Algorithms/WordRAM/HammingDecoding.lean)
+corrects one error in numerical column order and copies messages in systematic order.
+[ProductGenerator](../../CslibFrontier/Algorithms/WordRAM/ProductGenerator.lean)
+writes a binary Kronecker matrix in linear time in its output size. Both programs
+use one bit per memory cell and words wide enough for the addresses.
 
 ## Expander codes and flip decoding
 
