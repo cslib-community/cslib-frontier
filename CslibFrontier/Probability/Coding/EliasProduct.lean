@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecificLimits.Basic
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Parameters and error propagation for Elias product codes
