@@ -30,9 +30,9 @@ both directions (`0 -> 1` and `1 -> 0`).
   single-session forgery (`forgeEnv`, `(sc k).pred none = false`) always outputs `false` against
   `fauthDuplex dom`.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.eval_exec_fauthDuplex_mitmEnv_eq_pure_false`:
-  two-session MITM message substitution (`mitmEnv`, `owner != target`, `scA` commits `owner` at
-  most to `w0`, `scB` rejects `none` and `some w0` at `target`) always outputs `false` against
-  `fauthDuplex dom` (without needing `dom k w0 = true`).
+  two-session MITM message substitution (`mitmEnv`, `scA` commits `owner` at most to `w0`, `scB`
+  rejects `none` and `some w0` at `target`) always outputs `false` against `fauthDuplex dom`
+  (without needing `dom k w0 = true`).
 -/
 
 namespace Cslib.Crypto.Protocols.UC.DuplexChannel
@@ -44,9 +44,6 @@ open Cslib.Probability
 
 private theorem fin2_one_sub_ne (t : Fin 2) : 1 - t ≠ t := by
   fin_cases t <;> decide
-
-private theorem fin2_sub_eq_of_ne {a b : Fin 2} (h : a ≠ b) : 1 - b = a := by
-  fin_cases a <;> fin_cases b <;> simp_all
 
 private theorem duplexSlot_onBackdoor_msg (owner : Fin 2) (bq : DuplexBackdoor)
     (s : DuplexState) : ((DuplexState.backdoor bq s).2.get owner).msg = (s.get owner).msg := by
@@ -107,42 +104,53 @@ public theorem eval_exec_fauthDuplex_forgeEnv_eq_pure_false (dom : ℕ → List 
     (fun _ _ _ _ _ _ => trivial)
 
 /-- Exact ideal-world two-session MITM substitution theorem: against `fauthDuplex dom` at
-`C = empty`, when `owner != target`, Session A's inputs at `owner` (and final poll if
-`(scA k).target = owner`) satisfy `DuplexCommittedTo w0`, and `(scB k).pred` rejects both `none`
-and `some w0` at `target`, every simulator `Sim` (even unbounded) makes `mitmEnv` output `false`
-with probability `1` (without requiring `dom k w0 = true`). -/
+`C = empty`, when Session A's inputs at `owner` (and final poll if `(scA k).target = owner`) satisfy
+`DuplexCommittedTo w0`, and `(scB k).pred` rejects both `none` and `some w0` at `target`, every
+simulator `Sim` (even unbounded) makes `mitmEnv` output `false` with probability `1` (without
+requiring `dom k w0 = true`). -/
 public theorem eval_exec_fauthDuplex_mitmEnv_eq_pure_false (dom : ℕ → List Bool → Bool)
     {S Msg : Type} (P : PlainDuplexProtocol S Msg) (owner target : Fin 2)
     (scA scB : ℕ → DuplexScenario) (w₀ : List Bool) (Sim : DuplexAdv Msg)
-    (κ : ℕ) (z : List Bool) (hne : owner ≠ target) (htB : (scB κ).target = target)
+    (κ : ℕ) (z : List Bool) (htB : (scB κ).target = target)
     (hpredB0 : (scB κ).pred none = false) (hpredB1 : (scB κ).pred (some w₀) = false)
     (hA : ∀ q ∈ (scA κ).inputs, q.1 = owner → DuplexCommittedTo w₀ q.2)
     (hPollA : (scA κ).target = owner → DuplexCommittedTo w₀ (scA κ).poll) :
     (exec (fauthDuplex dom).toProtocol Sim ∅ (mitmEnv P owner target scA scB) κ z).eval =
       PMF.pure false := by
-  let Inv (s : DuplexState) : Prop := (s.get owner).msg = none ∨ (s.get owner).msg = some w₀
+  let Inv (s : DuplexState) : Prop :=
+    (s.get (1 - target)).msg = none ∨ (s.get (1 - target)).msg = some w₀
   refine exec_ideal_mitmEnv_eq_pure_false_of_pure (fauthDuplex dom) P owner target scA scB Sim κ z
     htB { secParam := κ } rfl (DuplexState.input dom) DuplexState.backdoor
     (fun _ _ _ => rfl) (fun _ _ => rfl) Inv (fun _ => True)
-    (Or.inl (by fin_cases owner <;> rfl))
-    (fun p hp hi _ hs => duplexSlotInv_onInput_owner dom owner w₀ (hA p hp hi) hs)
-    (fun htA _ hs => duplexSlotInv_onInput_owner dom owner w₀ (hPollA htA) hs)
+    (Or.inl (by fin_cases target <;> rfl))
+    (fun p hp hi s hs => by
+      dsimp only [Inv] at hs ⊢
+      by_cases h : owner = 1 - target
+      · rw [← h] at hs ⊢
+        exact duplexSlotInv_onInput_owner dom owner w₀ (hA p hp hi) hs
+      · rw [duplexSlot_onInput_ne dom h p.2 s]
+        exact hs)
+    (fun htA s hs => by
+      dsimp only [Inv] at hs ⊢
+      by_cases h : owner = 1 - target
+      · rw [← h] at hs ⊢
+        exact duplexSlotInv_onInput_owner dom owner w₀ (hPollA htA) hs
+      · rw [duplexSlot_onInput_ne dom h (scA κ).poll s]
+        exact hs)
     (fun p _ _ s hs => by
       dsimp only [Inv] at hs ⊢
-      rw [duplexSlot_onInput_ne dom hne.symm p.2 s]
+      rw [duplexSlot_onInput_ne dom (fin2_one_sub_ne target).symm p.2 s]
       exact hs)
     (fun bq s hs => by
       dsimp only [Inv] at hs ⊢
-      have hb : ((DuplexState.backdoor bq s).2.get owner).msg = (DuplexState.get s owner).msg :=
-        duplexSlot_onBackdoor_msg owner bq s
-      rw [hb]
+      rw [duplexSlot_onBackdoor_msg (1 - target) bq s]
       exact hs)
     (fun s hs _ => by
       cases hp : (scB κ).poll with
       | send _ => exact hpredB0
       | recv =>
-        simp only [DuplexState.input, fin2_sub_eq_of_ne hne, AuthSlot.read]
-        rcases hs with h | h <;> cases hrel : (s.get owner).released <;>
+        simp only [DuplexState.input, AuthSlot.read]
+        rcases hs with h | h <;> cases hrel : (s.get (1 - target)).released <;>
           simp [h, hpredB0, hpredB1])
     (fun _ _ _ _ _ _ => trivial)
 

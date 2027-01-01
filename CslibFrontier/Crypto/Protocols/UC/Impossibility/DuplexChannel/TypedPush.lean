@@ -104,7 +104,7 @@ public theorem not_plainDuplex_tamper_typedPush_indistinguishableWithin_of_lt {R
   MultiPartyPlain.TypedPush.not_mitmEnv_typedPush_indistinguishableWithin_of_lt
     (fauthDuplex dom) P hne scA scB Sim
     (eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB w₀ Sim κ z
-      hne htB hpredB0 hpredB1 hA hPollA) hW hfR hlt
+      htB hpredB0 hpredB1 hA hPollA) hW hfR hlt
 
 /-- Unconditional sharp asymptotic per-`(C, Z)` statistical impossibility against `fauthDuplex dom`
 in `ucTypedPushGame` via single-session forgery (`forgeEnv`), for arbitrary unbounded `Sim` and

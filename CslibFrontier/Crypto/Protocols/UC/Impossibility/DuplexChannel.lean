@@ -100,7 +100,7 @@ public theorem advantage_mitmEnv_eq_mul {S Msg : Type} (dom : ℕ → List Bool 
       P.acceptProb κ (scA κ) * P.acceptProb κ (scB κ) :=
   advantage_mitmEnv_eq_mul_of_ideal_false (fauthDuplex dom) P hne scA scB Sim κ z
     (eval_exec_fauthDuplex_mitmEnv_eq_pure_false dom P owner target scA scB w₀ Sim κ z
-      hne htB hpredB0 hpredB1 hA hPollA)
+      htB hpredB0 hpredB1 hA hPollA)
 
 /-! ### Concrete single-`k` and sharp asymptotic UC impossibility -/
 
