@@ -119,7 +119,9 @@ public theorem sum_hitKWCcaLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K
   | r' + 1, log, st => do
     match ← (B (a, st)).run fun x => pure (H x) with
     | .inr b => pure b
-    | .inl qry => let ns := kwBlindStep f log qry; blindCcaRealLoop H f a B r' ns.1 ns.2
+    | .inl qry =>
+      let ns := kwBlindStep f log qry
+      blindCcaRealLoop H f a B r' ns.1 ns.2
 
 /-- Blind `IND$-CPA` / null-unwrap loop making queries only to the independent slice `f`. -/
 @[expose] public noncomputable def blindCcaNullUnwrapLoop
@@ -197,33 +199,18 @@ private noncomputable abbrev kwUnifOracle (kLen : ℕ) :
     PMF (SaltedKeyWrapInput kLen → BitString kLen) :=
   uniformOracle (SaltedKeyWrapInput kLen) (BitString kLen)
 
-private theorem abs_cylinderAcc_blindWrap_used_le
-    (J : Finset (SaltedKeyWrapInput kLen)) (z : SaltedKeyWrapInput kLen → BitString kLen)
-    (p : ProbOracleComp (fun _ : SaltedKeyWrapInput kLen => BitString kLen) Bool)
-    (q0 : ProbComp Bool) :
-    |cylinderAcc (kwUnifOracle kLen) J z p - (1 / (2 ^ kLen : ℝ) ^ J.card) * Pr[q0]| ≤
-      1 / (2 ^ kLen : ℝ) ^ J.card := by
-  have h1 := (cylinderAcc_le_cylinder (kwUnifOracle kLen) J z p).trans_eq (by
-    rw [kwUnifOracle, uniformOracle_cylinder_toReal,
-      show (Fintype.card (BitString kLen) : ℝ) = (2 ^ kLen : ℝ) by simp [BitString]])
-  have h2 : (1 / (2 ^ kLen : ℝ) ^ J.card) * Pr[q0] ≤ 1 / (2 ^ kLen : ℝ) ^ J.card :=
-    mul_le_of_le_one_right (by positivity) (Probability.PMF.toReal_apply_le_one _ _)
-  have h0 := cylinderAcc_nonneg (kwUnifOracle kLen) J z p
-  exact abs_sub_le_iff.mpr
-    ⟨by linarith [show 0 ≤ (1 / (2 ^ kLen : ℝ) ^ J.card) * Pr[q0] by positivity], by linarith⟩
-
 private theorem abs_cylinderAcc_query_unif_le
     (e : BitString kLen ≃ BitString kLen)
     (J : Finset (SaltedKeyWrapInput kLen)) (z : SaltedKeyWrapInput kLen → BitString kLen)
     {x : SaltedKeyWrapInput kLen} (hx : x ∉ J)
     (p : BitString kLen → ProbOracleComp (fun _ : SaltedKeyWrapInput kLen => BitString kLen) Bool)
-    (q : BitString kLen → ProbComp Bool) {bound : ℝ}
+    (q : BitString kLen → ProbComp Bool) (bound : BitString kLen → ℝ)
     (h : ∀ u, |cylinderAcc (kwUnifOracle kLen) (insert x J) (Function.update z x u) (p u) -
         (1 / (2 ^ kLen : ℝ) ^ (J.card + 1)) * Pr[q (e u)]| ≤
-        bound / (2 ^ kLen : ℝ) ^ (J.card + 1)) :
+        bound u / (2 ^ kLen : ℝ) ^ (J.card + 1)) :
     |cylinderAcc (kwUnifOracle kLen) J z (ProbOracleComp.query x >>= p) -
       (1 / (2 ^ kLen : ℝ) ^ J.card) * Pr[($ᵗ BitString kLen) >>= q]| ≤
-      bound / (2 ^ kLen : ℝ) ^ J.card := by
+      (∑ u, bound u) / ((2 ^ kLen : ℝ) * (2 ^ kLen : ℝ) ^ J.card) := by
   have hcard : (Fintype.card (BitString kLen) : ℝ) = (2 ^ kLen : ℝ) := by simp [BitString]
   change |cylinderAcc _ J z (OracleComp.query (Sum.inr x) >>= p) - _| ≤ _
   rw [cylinderAcc_split_coord _ z hx, ProbComp.probability_bind, ProbComp.eval_uniform,
@@ -234,10 +221,8 @@ private theorem abs_cylinderAcc_query_unif_le
       Finset.sum_congr rfl fun _ _ => by
         rw [pow_succ, one_div, one_div, div_eq_mul_inv, mul_inv]
         ring, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans
-    ((Finset.sum_le_card_nsmul Finset.univ _ _ fun u _ => h u).trans_eq ?_)
-  rw [Finset.card_univ, nsmul_eq_mul, hcard, pow_succ]
-  field_simp [(by positivity : (0 : ℝ) < (2 ^ kLen : ℝ)).ne']
+  exact (Finset.abs_sum_le_sum_abs _ _).trans <| (Finset.sum_le_sum fun u _ => h u).trans_eq (by
+    rw [← Finset.sum_div, pow_succ, mul_comm ((2 ^ kLen : ℝ) ^ J.card)])
 
 private theorem abs_cylinderAcc_blindWrap_step_le
     (H : SaltedKeyWrapDomain Salt K kLen → BitString kLen)
@@ -247,9 +232,7 @@ private theorem abs_cylinderAcc_blindWrap_step_le
     {z : SaltedKeyWrapInput kLen → BitString kLen}
     (hinv : ∀ x ∈ J, match x with | .inl s => s ∈ skLog | .inr v => v ∈ usedSiv)
     (hskLog : sk ∉ skLog)
-    (ih : ∀ (sL : List (BitString kLen)) (uS : Finset (BitString kLen))
-      (st : Option (State × SaltedKeyWrapReply kLen))
-      (J1 : Finset (SaltedKeyWrapInput kLen)) (z1 : SaltedKeyWrapInput kLen → BitString kLen),
+    (ih : ∀ sL (uS : Finset (BitString kLen)) st J1 z1,
       (∀ x ∈ J1, match x with | .inl s => s ∈ sL | .inr v => v ∈ uS) →
       |cylinderAcc (kwUnifOracle kLen) J1 z1 (blindCcaNullUnwrapLoop H a B r' sL st) -
         (1 / (2 ^ kLen : ℝ) ^ J1.card) *
@@ -270,60 +253,48 @@ private theorem abs_cylinderAcc_blindWrap_step_le
   have hcard : (Fintype.card (BitString kLen) : ℝ) = (2 ^ kLen : ℝ) := by simp [BitString]
   have h1J : Sum.inl sk ∉ J := fun h => hskLog (hinv _ h)
   let bound0 : ℝ := (((usedSiv.card + 1) * r' + r'.choose 2 : ℕ) : ℝ) / (2 ^ kLen : ℝ)
-  change |cylinderAcc _ J z (OracleComp.query (Sum.inr (.inl sk)) >>= _) - _| ≤ _
-  rw [cylinderAcc_split_coord _ z h1J, show (1 / (2 ^ kLen : ℝ) ^ J.card) *
-      Pr[(ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun siv =>
-        ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun body =>
-          saltedKeyWrapCcaIdealLoop a B r' (sk :: skLog)
-            (some (st', .inl (some ⟨siv, body⟩)))).run fun x => pure (H x)] =
-      ∑ siv : BitString kLen, (1 / (2 ^ kLen : ℝ) ^ (J.card + 1)) *
-        Pr[(ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun body =>
-          saltedKeyWrapCcaIdealLoop a B r' (sk :: skLog)
-            (some (st', .inl (some ⟨siv, body⟩)))).run fun x => pure (H x)] by
-    rw [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
-      Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, hcard, Finset.sum_div, Finset.mul_sum]
-    exact Finset.sum_congr rfl fun _ _ => by
-      rw [pow_succ, one_div, one_div, div_eq_mul_inv, mul_inv]
-      ring, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  calc ∑ siv : BitString kLen, _
-      ≤ ∑ siv : BitString kLen,
-          (if siv ∈ usedSiv then (1 : ℝ) else bound0) / (2 ^ kLen : ℝ) ^ (J.card + 1) :=
-        Finset.sum_le_sum fun siv _ => by
-          by_cases hsiv : siv ∈ usedSiv
-          · rw [ite_eq_left hsiv, ← Finset.card_insert_of_notMem h1J]
-            exact abs_cylinderAcc_blindWrap_used_le _ _ _ _
-          · rw [ite_eq_right hsiv, run_bind, run_sample, ← Finset.card_insert_of_notMem h1J]
-            have h2J : Sum.inr siv ∉ insert (.inl sk) J := fun h =>
-              (Finset.mem_insert.mp h).elim (by simp) fun hm => hsiv (hinv _ hm)
-            refine abs_cylinderAcc_query_unif_le (.addLeft sk) _ _ h2J _ _ (bound := bound0)
-              fun pad => ?_
-            simpa [Finset.card_insert_of_notMem h1J, Finset.card_insert_of_notMem h2J,
-              Finset.card_insert_of_notMem hsiv, bound0, div_div, mul_comm (2 ^ kLen : ℝ)] using
-              ih (sk :: skLog) (insert siv usedSiv) (some (st', .inl (some ⟨siv, sk + pad⟩)))
-                (insert (.inr siv) (insert (.inl sk) J))
-                (Function.update (Function.update z (.inl sk) siv) (.inr siv) pad) fun x hx => by
-                  rcases Finset.mem_insert.mp hx with rfl | hx1
-                  · exact Finset.mem_insert_self _ _
-                  · rcases Finset.mem_insert.mp hx1 with rfl | hx2
-                    · exact List.mem_cons_self
-                    · cases x with
-                      | inl u => exact List.mem_cons_of_mem _ (hinv (.inl u) hx2)
-                      | inr v => exact Finset.mem_insert_of_mem (hinv (.inr v) hx2)
-    _ ≤ (usedSiv.card : ℝ) / (2 ^ kLen : ℝ) ^ (J.card + 1) +
-          (2 ^ kLen : ℝ) * (bound0 / (2 ^ kLen : ℝ) ^ (J.card + 1)) := by
-        rw [← Finset.sum_div, Fintype.sum_ite_mem_const, mul_one, hcard, add_div, mul_div_assoc]
-        gcongr
-        exact sub_le_self _ (Nat.cast_nonneg _)
-    _ = ((usedSiv.card * (r' + 1) + (r' + 1).choose 2 : ℕ) : ℝ) /
-          ((2 ^ kLen : ℝ) * (2 ^ kLen : ℝ) ^ J.card) := by
-        have hchoose : usedSiv.card + ((usedSiv.card + 1) * r' + r'.choose 2) =
-            usedSiv.card * (r' + 1) + (r' + 1).choose 2 := by
-          nlinarith [Nat.choose_succ_succ r' 1, Nat.choose_one_right r']
-        dsimp only [bound0]
-        rw [pow_succ (2 ^ kLen : ℝ) J.card]
-        simp only [← hchoose, Nat.cast_add, Nat.cast_mul]
-        field_simp [pow_ne_zero kLen (two_ne_zero : (2 : ℝ) ≠ 0)]
+  rw [run_bind, run_sample]
+  refine (abs_cylinderAcc_query_unif_le (Equiv.refl _) J z h1J _ _
+    (fun siv => if siv ∈ usedSiv then 1 else bound0) fun siv => ?_).trans ?_
+  · rw [run_bind, run_sample, ← Finset.card_insert_of_notMem h1J]
+    by_cases hsiv : siv ∈ usedSiv
+    · rw [ite_eq_left hsiv]
+      refine abs_sub_le_iff.mpr ⟨(sub_le_self _ (by positivity)).trans ?_,
+        (sub_le_self _ (cylinderAcc_nonneg _ _ _ _)).trans ?_⟩
+      · exact (cylinderAcc_le_cylinder _ _ _ _).trans_eq
+          (by rw [kwUnifOracle, uniformOracle_cylinder_toReal, hcard])
+      · exact mul_le_of_le_one_right (by positivity) (Probability.PMF.toReal_apply_le_one _ _)
+    · rw [ite_eq_right hsiv]
+      have h2J : Sum.inr siv ∉ insert (.inl sk) J := fun h =>
+        (Finset.mem_insert.mp h).elim (by simp) fun hm => hsiv (hinv _ hm)
+      refine (abs_cylinderAcc_query_unif_le (.addLeft sk) _ _ h2J _ _ (fun _ => bound0)
+        fun pad => ?_).trans_eq (by
+          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard,
+            mul_div_mul_left _ _ (by positivity)])
+      simpa [Finset.card_insert_of_notMem h1J, Finset.card_insert_of_notMem h2J,
+        Finset.card_insert_of_notMem hsiv, bound0, div_div, mul_comm (2 ^ kLen : ℝ)] using
+        ih (sk :: skLog) (insert siv usedSiv) (some (st', .inl (some ⟨siv, sk + pad⟩)))
+          (insert (.inr siv) (insert (.inl sk) J))
+          (Function.update (Function.update z (.inl sk) siv) (.inr siv) pad) fun x hx => by
+            rcases Finset.mem_insert.mp hx with rfl | hx1
+            · exact Finset.mem_insert_self _ _
+            · rcases Finset.mem_insert.mp hx1 with rfl | hx2
+              · exact List.mem_cons_self
+              · cases x with
+                | inl u => exact List.mem_cons_of_mem _ (hinv (.inl u) hx2)
+                | inr v => exact Finset.mem_insert_of_mem (hinv (.inr v) hx2)
+  · refine div_le_div_of_nonneg_right ?_ (by positivity)
+    have hsum : ∑ siv : BitString kLen, (if siv ∈ usedSiv then (1 : ℝ) else bound0) ≤
+        (usedSiv.card : ℝ) + (2 ^ kLen : ℝ) * bound0 := by
+      rw [Fintype.sum_ite_mem_const, mul_one, hcard]
+      gcongr
+      exact sub_le_self _ (Nat.cast_nonneg _)
+    have hchoose : usedSiv.card + ((usedSiv.card + 1) * r' + r'.choose 2) =
+        usedSiv.card * (r' + 1) + (r' + 1).choose 2 := by
+      nlinarith [Nat.choose_succ_succ r' 1, Nat.choose_one_right r']
+    exact hsum.trans_eq (by
+      dsimp only [bound0]
+      rw [mul_div_cancel₀ _ (by positivity), ← Nat.cast_add, hchoose])
 
 private theorem abs_cylinderAcc_blindNullUnwrap_sub_ideal_le
     (H : SaltedKeyWrapDomain Salt K kLen → BitString kLen)

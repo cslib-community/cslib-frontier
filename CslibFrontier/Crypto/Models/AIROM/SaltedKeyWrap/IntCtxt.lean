@@ -299,26 +299,21 @@ private theorem cylinderAcc_tagUnwrap_head_le
     (log : List (BitString kLen × WrappedKey kLen))
     (J : Finset (BitString kLen)) (z : BitString kLen → BitString kLen) (ct : WrappedKey kLen)
     (hinv : ∀ sk ∈ J, (sk, (⟨z sk, sk + fPad (z sk)⟩ : WrappedKey kLen)) ∈ log) :
-    let sk' := ct.body + fPad ct.siv
     cylinderAcc (uniformOracle (BitString kLen) (BitString kLen)) J z
-      (ProbOracleComp.query sk' >>= fun siv' =>
+      (ProbOracleComp.query (ct.body + fPad ct.siv) >>= fun siv' =>
         pure (decide (ct ∉ log.map Prod.snd ∧ siv' = ct.siv))) ≤
       (1 / (2 ^ kLen : ℝ)) * (1 / (2 ^ kLen : ℝ) ^ J.card) := by
-  intro sk'
   have hcardR : (Fintype.card (BitString kLen) : ℝ) = (2 ^ kLen : ℝ) := by simp [BitString]
-  change cylinderAcc _ _ _ (OracleComp.query (Sum.inr sk') >>= _) ≤ _
-  by_cases hsk : sk' ∈ J
+  change cylinderAcc _ _ _ (OracleComp.query (Sum.inr _) >>= _) ≤ _
+  by_cases hsk : ct.body + fPad ct.siv ∈ J
   · rw [cylinderAcc_query_inr_mem _ z hsk]
-    have hf : ¬ (ct ∉ log.map Prod.snd ∧ z sk' = ct.siv) := fun ⟨hn, he⟩ => by
-      have hmem := hinv sk' hsk
-      have hct_eq : (⟨z sk', sk' + fPad (z sk')⟩ : WrappedKey kLen) = ct := by
-        cases ct with
-        | mk siv body =>
-          dsimp only [sk'] at he ⊢
-          rw [he]
-          congr 1
-          exact BitString.add_cancel_right body (fPad siv)
-      exact hn (List.mem_map.mpr ⟨(sk', ct), hct_eq ▸ hmem, rfl⟩)
+    have hf : ¬ (ct ∉ log.map Prod.snd ∧ z (ct.body + fPad ct.siv) = ct.siv) := by
+      rintro ⟨hn, he⟩
+      cases ct with
+      | mk siv body =>
+        dsimp only at he hn
+        exact hn (List.mem_map.mpr ⟨(body + fPad siv, ⟨siv, body⟩),
+          by simpa [he, BitString.add_cancel_right] using hinv (body + fPad siv) hsk, rfl⟩)
     rw [decide_eq_false hf, cylinderAcc_pure_false]
     positivity
   · rw [cylinderAcc_split_coord _ z hsk, Finset.sum_eq_single_of_mem ct.siv (Finset.mem_univ _)]
@@ -363,33 +358,30 @@ private theorem cylinderAcc_blindTagIntCtxtLoop_le
           have hskJ : sk ∉ J := fun h => hmem (List.mem_map.mpr ⟨_, hinv sk h, rfl⟩)
           change cylinderAcc _ _ _ (OracleComp.query (Sum.inr sk) >>= _) ≤ _
           rw [cylinderAcc_split_coord _ z hskJ]
-          refine (Finset.sum_le_sum (g := fun _ =>
-              ((r' : ℝ) / (2 ^ kLen : ℝ)) * (1 / (2 ^ kLen : ℝ) ^ (J.card + 1)))
+          refine (Finset.sum_le_card_nsmul Finset.univ _
+            (((r' : ℝ) / (2 ^ kLen : ℝ)) * (1 / (2 ^ kLen : ℝ) ^ (J.card + 1)))
             fun siv _ => ?_).trans ?_
           · have hs := cylinderAcc_blindTagIntCtxtLoop_le H fPad a B r'
               ((sk, ⟨siv, sk + fPad siv⟩) :: log) (some (st', .inl (some ⟨siv, sk + fPad siv⟩)))
               (insert sk J) (Function.update z sk siv) fun x hx => by
                 rcases Finset.mem_insert.mp hx with rfl | hxJ
                 · simp
-                · rw [Function.update_of_ne (ne_of_mem_of_not_mem hxJ hskJ)]
-                  exact List.mem_cons_of_mem _ (hinv x hxJ)
+                · simp [ne_of_mem_of_not_mem hxJ hskJ, hinv x hxJ]
             rwa [Finset.card_insert_of_notMem hskJ] at hs
-          · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcardR, pow_succ,
-              show (2 ^ kLen : ℝ) * (((r' : ℝ) / (2 ^ kLen : ℝ)) *
+          · rw [Finset.card_univ, nsmul_eq_mul, hcardR, pow_succ]
+            have hsimp : (2 ^ kLen : ℝ) * (((r' : ℝ) / (2 ^ kLen : ℝ)) *
                 (1 / ((2 ^ kLen : ℝ) ^ J.card * (2 ^ kLen : ℝ)))) =
-                ((r' : ℝ) / (2 ^ kLen : ℝ)) * (1 / (2 ^ kLen : ℝ) ^ J.card) by
-                  field_simp [pow_ne_zero kLen (two_ne_zero : (2 : ℝ) ≠ 0)]]
-            gcongr
-            exact_mod_cast Nat.le_succ r'
+                ((r' : ℝ) / (2 ^ kLen : ℝ)) * (1 / (2 ^ kLen : ℝ) ^ J.card) := by
+              field_simp [pow_ne_zero kLen (two_ne_zero : (2 : ℝ) ≠ 0)]
+            exact hsimp.trans_le (by
+              gcongr
+              exact_mod_cast Nat.le_succ r')
       | unwrap ct st' =>
-        refine (cylinderAcc_or_le _ J z _ _).trans ?_
-        have h1 := cylinderAcc_tagUnwrap_head_le fPad log J z ct hinv
-        have h2 := cylinderAcc_blindTagIntCtxtLoop_le H fPad a B r' log
-          (some (st', .inr none)) J z hinv
-        exact (add_le_add h1 h2).trans_eq (by
-          rw [← add_mul, ← add_div, add_comm (1 : ℝ)]
-          push_cast
-          rfl)
+        refine (cylinderAcc_or_le _ J z _ _).trans <| (add_le_add
+          (cylinderAcc_tagUnwrap_head_le fPad log J z ct hinv)
+          (cylinderAcc_blindTagIntCtxtLoop_le H fPad a B r' log _ J z hinv)).trans_eq (by
+            push_cast
+            ring)
 
 /-- Average blind `INT-CTXT` win probability over a uniform `(a, wk)`-slice is at most
 `q / 2 ^ kLen`. -/
