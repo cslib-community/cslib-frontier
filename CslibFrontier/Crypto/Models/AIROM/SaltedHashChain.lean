@@ -183,7 +183,7 @@ public theorem isQueryBounded_saltedHashChainInvExp {K X : Type}
     (saltedHashChainInvExp L B).IsQueryBounded (T + 2 * L) :=
   (isQueryBounded_saltedHashChainRollbackExp hB).mono (by omega)
 
-/-! ### Private Salt-Slicing and Unsalted Chain-Decoupling Helpers -/
+/-! ### Salt-Slicing and Unsalted Chain-Decoupling Helpers -/
 
 section SaltSlice
 
@@ -517,7 +517,7 @@ private theorem card_badNew_le [Fintype X] [DecidableEq X] [Nonempty X] (m : ℕ
       ∑ p ∈ (badInitSet (X := X) (m + 1))ᶜ, Ψ (fun i => p.1^[i.val] p.2) p.1 := by
     rw [Finset.card_eq_sum_ones, Nat.cast_sum]
     refine (Finset.sum_le_sum fun ⟨f, x0⟩ hp => ?_).trans
-      (Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by dsimp [Ψ]; split_ifs <;> norm_num)
+      (Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => ite_nonneg zero_le_one le_rfl)
     obtain ⟨_, i, hi⟩ := (Finset.mem_filter.mp hp).2
     have hcond : ∃ j : Fin (m + 1), f^[m + 1] x0 = f^[j.val] x0 := ⟨i, hi⟩
     dsimp [Ψ]
@@ -550,7 +550,7 @@ private theorem card_badNew_le [Fintype X] [DecidableEq X] [Nonempty X] (m : ℕ
           nsmul_eq_mul, ← Finset.mul_sum]
         rw [mul_assoc]
         exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-          (Finset.sum_le_univ_sum_of_nonneg fun _ => by dsimp [Ψ]; split_ifs <;> positivity)
+          (Finset.sum_le_univ_sum_of_nonneg fun _ => ite_nonneg zero_le_one le_rfl)
           (by positivity)) (by positivity)
     _ ≤ ((m + 1 : ℕ) : ℝ) * (Fintype.card X : ℝ) ^ Fintype.card X := by
         refine (mul_le_mul_of_nonneg_left hfib_sum (by positivity)).trans_eq ?_
