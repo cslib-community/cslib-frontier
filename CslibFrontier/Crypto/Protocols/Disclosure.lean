@@ -41,7 +41,7 @@ namespace Cslib.Crypto
 open Cslib.Probability
 open scoped ENNReal
 
-universe u v w
+universe u v w z
 
 /-- A statistical experiment with client input `X`, effective coins `R`, reply `V` and
 public history `H`. The client may itself be a contingent plan. The simulator receives
@@ -111,6 +111,28 @@ theorem Private.seq (hp : P.Private μ ε) (hq : Q.Private ρ δ) :
   have hd := (hs x.1).bind (f := fun v => (ρ.map (Q.view (x.2 v))).map (Prod.mk v))
     (fun v _ => (ht (x.2 v)).map (Prod.mk v))
   simpa only [Disclosure.seq, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def] using hd
+
+/-- Rebracketing three calls preserves privacy for every joint law. A client on the
+right chooses a whole two-stage plan after the first reply. On the left this is exactly
+a choice of the second input and a function of both replies. The same currying works
+for the simulator, with public histories in place of client inputs. -/
+theorem seq_assoc {Z U A : Type u} {K : Type z} {D : Disclosure Z U A K}
+    {π : PMF ((R × T) × U)} :
+    ((P.seq Q).seq D).Private π ε ↔
+      (P.seq (Q.seq D)).Private (π.map (Equiv.prodAssoc R T U)) ε := by
+  constructor
+  · rintro ⟨⟨⟨s, t⟩, d⟩, h⟩
+    refine ⟨⟨s, fun a v => (t a v, fun b w => d (a, b) (v, w))⟩, fun x => ?_⟩
+    have hc := (h ((x.1, fun v => (x.2 v).1), fun vw => (x.2 vw.1).2 vw.2)).map
+      (Equiv.prodAssoc V W A)
+    simpa only [seq, PMF.map_comp, PMF.map_bind, PMF.bind_map, PMF.bind_bind, Function.comp_def,
+      Equiv.prodAssoc_apply] using hc
+  · rintro ⟨⟨s, t⟩, h⟩
+    refine ⟨⟨(s, fun a v => (t a v).1), fun ab vw => (t ab.1 vw.1).2 ab.2 vw.2⟩, fun x => ?_⟩
+    have hc := (h (x.1.1, fun v => (x.1.2 v, fun w => x.2 (v, w)))).map
+      (Equiv.prodAssoc V W A).symm
+    simpa only [seq, PMF.map_comp, PMF.map_bind, PMF.bind_map, PMF.bind_bind, Function.comp_def,
+      Equiv.prodAssoc_apply, Equiv.prodAssoc_symm_apply] using hc
 
 variable {l : X → H} {f : X → R → V} {m : Y → J} {g : Y → T → W}
 

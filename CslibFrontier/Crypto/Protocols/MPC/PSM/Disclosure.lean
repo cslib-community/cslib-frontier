@@ -13,6 +13,8 @@ public import CslibFrontier.Crypto.Protocols.MPC.PSM.Concrete
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventCalculus
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Exact statistical privacy for private simultaneous messages
@@ -21,8 +23,9 @@ The addition and equality protocols from `PSM` admit probes. Their existing perf
 simulators give the upper bounds. The probes give matching lower bounds for every
 replacement law, even jointly across an adaptive pair of calls.
 
-The schemes are from [FeigeKilianNaor1994]. The probe arguments and composition
-results here are original derivations for these formalizations.
+We use the existing schemes named `fknAddPSM` and `fknEqPSM` in the PSM model of
+[FeigeKilianNaor1994]. The probe and composition arguments are independent derivations.
+See the manual's statistical simulation workflow for the comparison with prior work.
 -/
 
 public section
@@ -32,12 +35,12 @@ namespace Cslib.Crypto.Protocols.MPC
 open Cslib.Probability Cslib.Probability.PMF
 open scoped ENNReal
 
-universe u
+universe u v
 
 /-- Apply the exact criterion directly to the library's existing statistical privacy
 predicate. No simulation witnesses or message distributions have to be translated. -/
-theorem PSMScheme.IsPerfectlyPrivate.withRandDist_iff {ι : Type} {X M : ι → Type u}
-    {R : Type u} {Y : Type*} {S : PSMScheme ι X M R Y} {f : (∀ i, X i) → Y}
+theorem PSMScheme.IsPerfectlyPrivate.withRandDist_iff {ι : Type v} {X M : ι → Type u}
+    {R : Type (max u v)} {Y : Type*} {S : PSMScheme ι X M R Y} {f : (∀ i, X i) → Y}
     (h : S.IsPerfectlyPrivate f) (p : (Disclosure.round f S.msg).Probe S.randDist)
     {μ : PMF R} {ε : ℝ≥0∞} :
     (S.withRandDist μ).IsStatisticallyPrivate f ε ↔ CloseTo μ S.randDist ε :=
@@ -100,10 +103,8 @@ noncomputable def fknEqProbe (F : Type*) [Field F] [Fintype F] [DecidableEq F] :
     have hu : asUnit (↑(c * d) : F) = c * d := by
       apply Units.ext
       simp only [asUnit, dite_eq_right (c * d).ne_zero, Units.val_mk0]
-    change (asUnit ((c : F) * x + r + (-((c : F) * (x - (d : F))) - r)) / d,
-      (c : F) * x + r -
-        ↑(asUnit ((c : F) * x + r + (-((c : F) * (x - (d : F))) - r)) / d) * x) = (c, r)
-    rw [h, hu, mul_div_cancel_right]
+    change decodeEq ![(c : F) * x + r, -((c : F) * (x - (d : F))) - r] (d, x) = (c, r)
+    simp only [decodeEq, Matrix.cons_val_zero, Matrix.cons_val_one, h, hu, mul_div_cancel_right]
     simp
   blind v := uniformOfFintype_map_equiv
     (Equiv.ofBijective _ (Finite.injective_iff_bijective.mp (decodeEq_injective v)))
@@ -172,6 +173,14 @@ theorem fknEqThenAdd_refresh_iff (noise : PMF F) :
     exact PMF.map_const _ _
   simpa only [PMF.map_bind, hsub, PMF.bind_pure] using h.map (fun p => p.2 - p.1.2)
 
+/-- The entire adaptive experiment with a refresh reduces, in both directions and
+with no change of error, to a single existing PSM game using just the refresh law. -/
+theorem fknEqThenAdd_iff_add (noise : PMF F) :
+    (fknEqThenAdd F).Private (noise.bind refreshMask) ε ↔
+      ((fknAddPSM F).withRandDist noise).IsStatisticallyPrivate (fun x => x 0 + x 1) ε :=
+  (fknEqThenAdd_refresh_iff noise).trans
+    ((fknAddPSM_private F).withRandDist_iff (fknAddProbe F)).symm
+
 /-- With a reused mask both marginals are uniform, but the least possible simulation
 error is `1 - 1 / |F|`, including when the simulator knows that the mask was reused. -/
 theorem fknEqThenAdd_reuse_iff :
@@ -181,6 +190,26 @@ theorem fknEqThenAdd_reuse_iff :
       CloseTo (PMF.uniformOfFintype F) (PMF.pure 0) ε from ⟨CloseTo.symm, CloseTo.symm⟩,
     closeTo_pure_iff, toOuterMeasure_compl, PMF.toOuterMeasure_apply_singleton,
     PMF.uniformOfFintype_apply]
+
+-- A nonconstant continuation. At these coins the replies are (3, 4), then (2, 0) mod 5.
+section Example
+
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+private example :
+    let v := (fknEqThenAdd (ZMod 5)).view
+      (![1, 4], fun w => ![w 1, w 0]) ((1, 2), 3)
+    v.1 0 = 3 ∧ v.1 1 = 4 ∧ v.2 0 = 2 ∧ v.2 1 = 0 :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+private example :
+    ¬ (fknEqThenAdd (ZMod 5)).Private (refreshMask 0) 0 := by
+  rw [fknEqThenAdd_reuse_iff, ZMod.card]
+  intro h
+  ennreal_to_real at h
+  norm_num at h
+
+end Example
 
 end Composition
 

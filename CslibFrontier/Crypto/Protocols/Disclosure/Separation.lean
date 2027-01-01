@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure
-import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.Tactic.NormNum
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.BindBad
 
@@ -95,5 +96,17 @@ theorem flipAt_seq_lower {ε : ℝ≥0∞}
     simpa only [PMF.map_comp, Function.comp_def, seq, round, flipAt, reduceCtorEq,
       id_eq, ↓reduceIte, Bool.xor_self, Bool.xor_not_self, hc] using he
   simpa using hpair {false}
+
+/-- Four indices suffice for a strict separation at error (1/4). -/
+theorem flipAt_separation :
+    let π := (PMF.uniformOfFintype (Fin 4 × Bool)).map fun r => (r, r)
+    let e := (4 : ℝ≥0∞)⁻¹
+    (together (fun _ : Unit => ()) (fun _ => id) (fun _ => ()) flipAt).Private π e ∧
+      ¬ ((round (fun _ : Unit => ()) (fun _ => id)).seq
+          (round (fun _ => ()) flipAt)).Private π e := by
+  refine ⟨by simpa using flipAt_together (I := Fin 4), fun h => ?_⟩
+  have he : (1 : ℝ≥0∞) ≤ 4⁻¹ + 4⁻¹ := flipAt_seq_lower h
+  ennreal_to_real at he
+  norm_num at he
 
 end Cslib.Crypto.Disclosure
