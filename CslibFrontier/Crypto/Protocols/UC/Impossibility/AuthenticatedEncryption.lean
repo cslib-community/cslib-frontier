@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthenticatedEncryption.Defs
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
@@ -64,23 +65,15 @@ multi-round handshake-then-encrypt protocol cannot prevent active impersonation 
   two-phase random-mask handshake protocol (`acceptProb = 1`, exercising both `preSched` and
   `postSched`), and a rejecting protocol (`acceptProb = 0`, matching `fae`'s exact `0` baseline).
 
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.AE.plainForwardAEProtocol`, `halfAEProtocol`: concrete witness
-  protocols with `acceptProb = 1` and `acceptProb = 1/2` (reused by `TypedPush`).
-
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.AE.eval_exec_real_honestAEEnv`,
   `eval_exec_real_forgeAEEnv`: exact real-world distribution equalities with `acceptGame`.
-* `Cslib.Crypto.Protocols.UC.AE.eval_exec_fae_forgeAEEnv_eq_pure_false`,
-  `succProbability_exec_fae_forgeAEEnv_eq_zero`: exact ideal `PMF.pure false` and zero acceptance
-  probability against `fae validMsg` for every simulator `S` (even unbounded).
+* `Cslib.Crypto.Protocols.UC.AE.eval_exec_fae_forgeAEEnv_eq_pure_false`: exact ideal
+  `PMF.pure false` law against `fae validMsg` for every simulator `S` (even unbounded).
 * `Cslib.Crypto.Protocols.UC.AE.advantage_forgeAEEnv_eq_acceptProb`,
   `not_emulatesDummyWithin_fae`, `not_realizesWithin_fae`, `not_realizes_fae`: exact quantitative
   advantage identity and concrete/asymptotic statistical UC impossibility against `fae validMsg`.
-* `Cslib.Crypto.Protocols.UC.AE.plainForwardAEProtocol_acceptProb`,
-  `halfAEProtocol_acceptProb`: exact delivery probabilities `1` and `1/2` for the witness protocols.
 
 ## References
 
@@ -530,19 +523,6 @@ public theorem eval_exec_fae_forgeAEEnv_eq_pure_false {S0 S1 Msg : Type}
     have hne := (hInv₂.onInput1 validMsg .poll).2 (msg κ)
     simpa [hEq, hne]
 
-/-- Ideal-world acceptance probability of `forgeAEEnv` against `fae validMsg` at `C = empty` is
-`0`. -/
-public theorem succProbability_exec_fae_forgeAEEnv_eq_zero {S0 S1 Msg : Type}
-    (validMsg : ℕ → List Bool → Bool) (P : PlainAEProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List AERelayDir) (msg : ℕ → List Bool)
-    (S : ExecAdversary 2 AEInput AEOutput AEBackQ AEBackR
-      (RoutedNetQ 2 AEInput (PlainAENetQ Msg)) (RoutedNetR AEOutput (Option Msg)))
-    (κ : ℕ) (z : List Bool) :
-    Game.succProbability (exec (fae validMsg).toProtocol S ∅
-        (forgeAEEnv P preSched postSched msg) κ z).eval = 0 :=
-  Game.succProbability_eq_zero_iff.mpr
-    (eval_exec_fae_forgeAEEnv_eq_pure_false validMsg P preSched postSched msg S κ z)
-
 /-! ### Quantitative advantage identity and UC impossibility -/
 
 /-- Exact distinguishing advantage of `forgeAEEnv` at `C = empty` equals `P.acceptProb` for every
@@ -563,21 +543,35 @@ public theorem advantage_forgeAEEnv_eq_acceptProb {S0 S1 Msg : Type}
 `fae validMsg`. -/
 public theorem not_emulatesDummyWithin_fae {S0 S1 Msg : Type}
     (validMsg : ℕ → List Bool → Bool) (P : PlainAEProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List AERelayDir) (msg : ℕ → List Bool)
-    (p0 pStep pB pD : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
-    (hgap : err (p0 + pB * (pStep + 1)) κ < P.acceptProb κ (preSched κ) (postSched κ) (msg κ)) :
+    (preSched postSched : List AERelayDir) (msg : List Bool)
+    (pD q : Polynomial ℕ) (err : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (hIn0 : ∀ s, (P.onInput0 κ (.send msg) s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hq : t0 + (preSched.length + postSched.length + 1) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err q κ < P.acceptProb κ preSched postSched msg) :
     ¬ EmulatesDummyWithin P.toProtocol (fae validMsg).toProtocol pD err := by
   rintro ⟨S, _, hadv⟩
-  have hle := hadv ∅ (forgeAEEnv P preSched postSched msg) (p0 + pB * (pStep + 1)) (fun κ' z' =>
-    (isQueryBounded_forgeAEEnv P preSched postSched msg κ' z'
-      (h0 κ') (hIn0 κ') (hS0 κ') (hR0 κ')).mono <| by
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ')) _) κ []
+  let Z : Environment 2 AEInput AEOutput
+      (RoutedNetQ 2 AEInput (PlainAENetQ Msg)) (RoutedNetR AEOutput (Option Msg)) :=
+    fun κ' z =>
+      if κ' = κ then
+        forgeAEEnv P (fun _ => preSched) (fun _ => postSched) (fun _ => msg) κ' z
+      else pure false
+  have hZ : Z.PolyBounded q := fun κ' z' => by
+    by_cases hκ : κ' = κ
+    · subst hκ
+      simpa only [Z, ↓reduceIte] using
+        (isQueryBounded_forgeAEEnv P (fun _ => preSched) (fun _ => postSched)
+          (fun _ => msg) κ' z' h0 hIn0 hS0 hR0).mono hq
+    · simp only [Z, hκ, ↓reduceIte]
+      exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
+  have hle := hadv ∅ Z q hZ κ []
+  dsimp only [Z] at hle
+  simp only [advantage, exec, ↓reduceIte] at hle
+  change advantage P.toProtocol (fae validMsg).toProtocol (dummyAdversary 2 _ _) S ∅
+      (forgeAEEnv P (fun _ => preSched) (fun _ => postSched) (fun _ => msg)) κ [] ≤ err q κ at hle
   rw [advantage_forgeAEEnv_eq_acceptProb] at hle
   exact not_lt_of_ge hle hgap
 
@@ -585,18 +579,18 @@ public theorem not_emulatesDummyWithin_fae {S0 S1 Msg : Type}
 `fae validMsg`. -/
 public theorem not_realizesWithin_fae {S0 S1 Msg : Type}
     (validMsg : ℕ → List Bool → Bool) (P : PlainAEProtocol S0 S1 Msg)
-    (preSched postSched : ℕ → List AERelayDir) (msg : ℕ → List Bool)
-    (p0 pStep pB g : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (h0 : ∀ κ', (P.init0 κ').IsQueryBounded (p0.eval κ'))
-    (hIn0 : ∀ κ' x s, (P.onInput0 κ' x s).IsQueryBounded (pStep.eval κ'))
-    (hS0 : ∀ κ' s, (P.send0 κ' s).IsQueryBounded (pStep.eval κ'))
-    (hR0 : ∀ κ' m s, (P.recv0 κ' m s).IsQueryBounded (pStep.eval κ'))
-    (hpB : ∀ κ', (preSched κ').length + (postSched κ').length + 1 ≤ pB.eval κ')
-    (hgap : err 1 (p0 + pB * (pStep + 1)) κ < P.acceptProb κ (preSched κ) (postSched κ) (msg κ)) :
+    (preSched postSched : List AERelayDir) (msg : List Bool)
+    (g q : Polynomial ℕ) (err : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) {t0 tStep : ℕ}
+    (h0 : (P.init0 κ).IsQueryBounded t0)
+    (hIn0 : ∀ s, (P.onInput0 κ (.send msg) s).IsQueryBounded tStep)
+    (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
+    (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep)
+    (hq : t0 + (preSched.length + postSched.length + 1) * (tStep + 1) ≤ q.eval κ)
+    (hgap : err 1 q κ < P.acceptProb κ preSched postSched msg) :
     ¬ RealizesWithin P.toProtocol (fae validMsg) g err :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
-    not_emulatesDummyWithin_fae validMsg P preSched postSched msg p0 pStep pB pD (err 1) κ
-      h0 hIn0 hS0 hR0 hpB hgap hd
+    not_emulatesDummyWithin_fae validMsg P preSched postSched msg pD q (err 1) κ
+      h0 hIn0 hS0 hR0 hq hgap hd
 
 /-- Asymptotic statistical UC impossibility (`Realizes`) for `P.toProtocol` realizing
 `fae validMsg`: no plain-model unauthenticated-network protocol with polynomial-call sender and
@@ -607,7 +601,7 @@ public theorem not_realizes_fae {S0 S1 Msg : Type}
     (preSched postSched : ℕ → List AERelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB : Polynomial ℕ)
     (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (hIn0 : ∀ κ x s, (P.onInput0 κ x s).IsQueryBounded (pStep.eval κ))
+    (hIn0 : ∀ κ s, (P.onInput0 κ (.send (msg κ)) s).IsQueryBounded (pStep.eval κ))
     (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
     (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (preSched κ).length + (postSched κ).length + 1 ≤ pB.eval κ)
@@ -631,7 +625,7 @@ public theorem not_realizes_fae {S0 S1 Msg : Type}
 /-! ### Concrete witness protocols and closed non-vacuous examples -/
 
 /-- Simple forwarding plain-model AE protocol (`acceptProb = 1` along `([], [.toRecv])`). -/
-@[expose] public def plainForwardAEProtocol :
+private def plainForwardAEProtocol :
     PlainAEProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
   init0 _ := pure none
   init1 _ := pure none
@@ -650,7 +644,7 @@ public theorem not_realizes_fae {S0 S1 Msg : Type}
 
 /-- Half-accepting plain-model AE protocol (`acceptProb = 1/2` along `([], [.toRecv])`): sender
 `0` forwards `m` with probability `1/2` and drops it otherwise. -/
-@[expose] public noncomputable def halfAEProtocol :
+private noncomputable def halfAEProtocol :
     PlainAEProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
   init0 _ := pure none
   init1 _ := pure none
@@ -670,7 +664,7 @@ public theorem not_realizes_fae {S0 S1 Msg : Type}
   recv1 _ m _ := pure (some m)
 
 /-- Exact delivery probability `1` for `plainForwardAEProtocol`. -/
-public theorem plainForwardAEProtocol_acceptProb (κ : ℕ) (m : List Bool) :
+private theorem plainForwardAEProtocol_acceptProb (κ : ℕ) (m : List Bool) :
     plainForwardAEProtocol.acceptProb κ [] [.toRecv] m = 1 := by
   rw [PlainAEProtocol.acceptProb, PlainAEProtocol.acceptGame]
   have h : (ProbComp.eval do
@@ -686,7 +680,7 @@ public theorem plainForwardAEProtocol_acceptProb (κ : ℕ) (m : List Bool) :
   exact Game.succProbability_pure_true
 
 /-- Exact delivery probability `1/2` for `halfAEProtocol`. -/
-public theorem halfAEProtocol_acceptProb (κ : ℕ) (m : List Bool) :
+private theorem halfAEProtocol_acceptProb (κ : ℕ) (m : List Bool) :
     halfAEProtocol.acceptProb κ [] [.toRecv] m = (1 / 2 : ℝ≥0) := by
   rw [PlainAEProtocol.acceptProb, PlainAEProtocol.acceptGame]
   have h : (ProbComp.eval do
@@ -758,9 +752,9 @@ private example :
     (fun _ => by
       rw [Polynomial.eval_zero]
       exact OracleComp.IsCostBounded.pure _ 0)
-    (fun _ x s => by
-      simp only [Polynomial.eval_zero]
-      cases x <;> exact OracleComp.IsCostBounded.pure _ 0)
+    (fun _ s => by
+      rw [Polynomial.eval_zero]
+      exact OracleComp.IsCostBounded.pure _ 0)
     (fun _ _ => by
       rw [Polynomial.eval_zero]
       exact OracleComp.IsCostBounded.pure _ 0)
@@ -778,23 +772,14 @@ private example :
           (fun _ _ => (1 / 4 : ℝ≥0)) :=
   ⟨by rw [halfAEProtocol_acceptProb]; norm_num,
    by rw [halfAEProtocol_acceptProb]; norm_num,
-   not_emulatesDummyWithin_fae _ halfAEProtocol (fun _ => []) (fun _ => [.toRecv])
-     (fun κ => List.replicate κ false) (0 : Polynomial ℕ) (1 : Polynomial ℕ) (2 : Polynomial ℕ)
-     0 (fun _ _ => (1 / 4 : ℝ≥0)) 0
-     (fun _ => by
-       rw [Polynomial.eval_zero]
-       exact OracleComp.IsCostBounded.pure _ 0)
-     (fun _ x s => by
-       simp only [Polynomial.eval_one]
-       cases x <;> exact OracleComp.IsCostBounded.pure _ 1)
-     (fun _ _ => by
-       simp only [Polynomial.eval_one]
-       exact (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
-         OracleComp.IsCostBounded.pure _ 0)
-     (fun _ _ _ => by
-       rw [Polynomial.eval_one]
-       exact OracleComp.IsCostBounded.pure _ 1)
-     (fun _ => by simp)
+   not_emulatesDummyWithin_fae _ halfAEProtocol [] [.toRecv] []
+     0 (4 : Polynomial ℕ) (fun _ _ => (1 / 4 : ℝ≥0)) 0
+     (by exact OracleComp.IsCostBounded.pure _ 0)
+     (fun s => OracleComp.IsCostBounded.pure _ 1)
+     (fun _ => (ProbComp.isQueryBounded_uniform Bool).bind fun _ =>
+       OracleComp.IsCostBounded.pure _ 0)
+     (fun _ _ => OracleComp.IsCostBounded.pure _ 1)
+     (by simp)
      (by rw [halfAEProtocol_acceptProb]; norm_num)⟩
 
 -- Closed zero-baseline witness (`acceptProb = 0`, matching `fae`'s exact `0` baseline).
@@ -822,9 +807,9 @@ private example :
     (fun _ => by
       rw [Polynomial.eval_zero]
       exact OracleComp.IsCostBounded.pure _ 0)
-    (fun _ x s => by
-      simp only [Polynomial.eval_one]
-      cases x <;> exact OracleComp.IsCostBounded.pure _ 1)
+    (fun _ s => by
+      rw [Polynomial.eval_one]
+      exact OracleComp.IsCostBounded.pure _ 1)
     (fun _ s => by
       simp only [Polynomial.eval_one]
       rcases s with ⟨_ | k, _ | m⟩

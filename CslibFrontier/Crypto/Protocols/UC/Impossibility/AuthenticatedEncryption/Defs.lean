@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryption
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -132,21 +131,6 @@ directly to `P.onInput0` / `P.onInput1` without overwriting honest outputs. -/
 
 /-! ### Protocol call budgets -/
 
-private theorem totalQB_sample {ι : Type} {I : ι → Type} {α : Type}
-    {p : ProbComp α} {t : ℕ} (hp : p.IsQueryBounded t) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := I) p) t := by
-  induction hp with
-  | pure a n => exact OracleComp.IsCostBounded.pure a n
-  | liftBind q cont n _ ih =>
-    rw [ProbOracleComp.sample_bind, ProbOracleComp.sample, OracleComp.substitute_query]
-    exact .liftBind (Sum.inl q) _ n ih
-
-private theorem qb_sample_bind_pure {ι : Type} {I : ι → Type} {α β : Type}
-    {p : ProbComp α} {f : α → β} {t : ℕ} (hp : p.IsQueryBounded t) :
-    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := I) (p >>= fun a => pure (f a))) t :=
-  totalQB_sample <|
-    (hp.bind fun a => OracleComp.IsCostBounded.pure (f a) 0).mono (by omega)
-
 /-- Per-activation call budget for `PlainAEProtocol.toProtocol` from pointwise `ProbComp` call
 budgets on the initializer and transition samplers. -/
 public theorem PlainAEProtocol.toProtocol_isBounded {S0 S1 Msg : Type}
@@ -165,14 +149,18 @@ public theorem PlainAEProtocol.toProtocol_isBounded {S0 S1 Msg : Type}
   · rcases q with ⟨i, x⟩ | nq
     · by_cases hi : i = 0
       · simp only [PlainAEProtocol.toProtocol, hi, ↓reduceIte]
-        exact (qb_sample_bind_pure (hIn0 x st.1)).mono (le_max_right _ _)
+        exact (Machine.isQueryBounded_sample (hIn0 x st.1).bind_pure).mono (le_max_right _ _)
       · simp only [PlainAEProtocol.toProtocol, hi, ↓reduceIte]
-        exact (qb_sample_bind_pure (hIn1 x st.2)).mono (le_max_right _ _)
+        exact (Machine.isQueryBounded_sample (hIn1 x st.2).bind_pure).mono (le_max_right _ _)
     · cases nq with
-      | step0To1 => exact (qb_sample_bind_pure (hS0 st.1)).mono (le_max_right _ _)
-      | deliverTo1 m => exact (qb_sample_bind_pure (hR1 m st.2)).mono (le_max_right _ _)
-      | step1To0 => exact (qb_sample_bind_pure (hS1 st.2)).mono (le_max_right _ _)
-      | deliverTo0 m => exact (qb_sample_bind_pure (hR0 m st.1)).mono (le_max_right _ _)
+      | step0To1 =>
+        exact (Machine.isQueryBounded_sample (hS0 st.1).bind_pure).mono (le_max_right _ _)
+      | deliverTo1 m =>
+        exact (Machine.isQueryBounded_sample (hR1 m st.2).bind_pure).mono (le_max_right _ _)
+      | step1To0 =>
+        exact (Machine.isQueryBounded_sample (hS1 st.2).bind_pure).mono (le_max_right _ _)
+      | deliverTo0 m =>
+        exact (Machine.isQueryBounded_sample (hR0 m st.1).bind_pure).mono (le_max_right _ _)
 
 /-- Polynomial call budget for `PlainAEProtocol.toProtocol` from polynomial `ProbComp` call budgets
 on the initializer and transition samplers. -/
@@ -359,7 +347,7 @@ private theorem totalQB_runForgeSched {S0 S1 Msg : Type} (P : PlainAEProtocol S0
     cases dir with
     | toRecv =>
       dsimp only [runForgeSched, List.length_cons]
-      have hs := totalQB_sample
+      have hs := Machine.isQueryBounded_sample
         (I := execSpec 2 AEInput AEOutput (RoutedNetQ 2 AEInput (PlainAENetQ Msg))
           (RoutedNetR AEOutput (Option Msg))) (hS0 s0)
       have hcont : ∀ p : Option Msg × S0,
@@ -404,7 +392,7 @@ private theorem totalQB_runForgeSched {S0 S1 Msg : Type} (P : PlainAEProtocol S0
         rintro (_ | (_ | m))
         · exact (ih s0).mono (by omega)
         · exact (ih s0).mono (by omega)
-        · exact ((totalQB_sample (hR0 m s0)).bind fun s0' => ih s0').mono (by omega)
+        · exact ((Machine.isQueryBounded_sample (hR0 m s0)).bind fun s0' => ih s0').mono (by omega)
       exact (hq.bind hcont).mono (by
         rw [Nat.add_mul, Nat.one_mul]
         omega)
@@ -445,17 +433,17 @@ public theorem isQueryBounded_forgeAEEnv {S0 S1 Msg : Type} (P : PlainAEProtocol
     (preSched postSched : ℕ → List AERelayDir) (msg : ℕ → List Bool) (κ : ℕ) (z : List Bool)
     {t0 tStep : ℕ}
     (h0 : (P.init0 κ).IsQueryBounded t0)
-    (hIn0 : ∀ x s, (P.onInput0 κ x s).IsQueryBounded tStep)
+    (hIn0 : ∀ s, (P.onInput0 κ (.send (msg κ)) s).IsQueryBounded tStep)
     (hS0 : ∀ s, (P.send0 κ s).IsQueryBounded tStep)
     (hR0 : ∀ m s, (P.recv0 κ m s).IsQueryBounded tStep) :
     OracleComp.IsQueryBounded (forgeAEEnv P preSched postSched msg κ z)
       (t0 + ((preSched κ).length + (postSched κ).length + 1) * (tStep + 1)) := by
   dsimp only [forgeAEEnv]
-  have hinit := totalQB_sample (I := execSpec 2 AEInput AEOutput
+  have hinit := Machine.isQueryBounded_sample (I := execSpec 2 AEInput AEOutput
     (RoutedNetQ 2 AEInput (PlainAENetQ Msg)) (RoutedNetR AEOutput (Option Msg))) h0
   refine (hinit.bind fun s0 =>
     (totalQB_runForgeSched P κ hS0 hR0 (preSched κ) s0).bind fun s0' =>
-      (totalQB_sample (hIn0 (.send (msg κ)) s0')).bind fun ⟨_, s0''⟩ =>
+      (Machine.isQueryBounded_sample (hIn0 s0')).bind fun ⟨_, s0''⟩ =>
         (totalQB_runForgeSched P κ hS0 hR0 (postSched κ) s0'').bind fun _ =>
           (OracleComp.IsCostBounded.query (cost := fun _ => 1)
             (Sum.inr (Sum.inl ((1 : Fin 2), AEInput.poll)))).bind

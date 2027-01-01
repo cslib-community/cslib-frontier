@@ -51,28 +51,24 @@ register_result "uc-impossibility-ae" where
     eval_exec_real_honestAEEnv,
     eval_exec_real_forgeAEEnv,
     eval_exec_fae_forgeAEEnv_eq_pure_false,
-    succProbability_exec_fae_forgeAEEnv_eq_zero,
     advantage_forgeAEEnv_eq_acceptProb,
     not_emulatesDummyWithin_fae,
     not_realizesWithin_fae,
-    not_realizes_fae,
-    plainForwardAEProtocol_acceptProb,
-    halfAEProtocol_acceptProb
+    not_realizes_fae
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []; background context: \
     Canetti2020, KatzLindell2020 Section 5.2.1 Definition 5.4) proving exact real-world equality \
     between passive honest relaying (honestAEEnv) and active sender impersonation (forgeAEEnv, \
     which never activates party 0 and simulates sender 0 locally against receiver 1 over \
-    step1To0/deliverTo1), exact ideal PMF.pure false and zero acceptance against fae validMsg for \
-    every simulator S (even unbounded), the exact advantage identity advantage = P.acceptProb, and \
+    step1To0/deliverTo1), exact ideal PMF.pure false against fae validMsg for every simulator S \
+    (even unbounded), the exact advantage identity advantage = P.acceptProb, and \
     concrete/asymptotic statistical call-bounded UC impossibility (EmulatesDummyWithin, \
     RealizesWithin, Realizes). Contrasts with pre-shared-key computational realization \
     emulatesOn_aeProtocol in UC/Constructions/UCSymmetricAE.lean. Formalized in the statistical \
     call-bounded UC model (simulators S k C are fixed before Z). Includes closed non-vacuous \
-    witnesses plainForwardAEProtocol (acceptProb = 1, against faeFixedLen), halfAEProtocol \
-    (0 < acceptProb = 1/2 < 1), a rejecting protocol (acceptProb = 0, exact baseline), and a \
-    two-phase random-mask handshake protocol."
+    private witnesses (acceptProb = 1 against faeFixedLen, 0 < acceptProb = 1/2 < 1, a rejecting \
+    protocol with acceptProb = 0, and a two-phase random-mask handshake protocol)."
 
 open Cslib.Crypto.Protocols.UC.AE.TypedPush in
 register_result "uc-impossibility-ae-typedpush" where
@@ -100,7 +96,7 @@ register_result "uc-impossibility-ae-typedpush" where
     arbitrary ideal fuel schedules fuelI (using \
     eval_exec_ucTypedPushSystem_eq_pure_false_of_pull_false), and asymptotic per-(C, Z) \
     impossibility not_plainAE_typedPush_negligible (requiring sender call budgets p0, pStep for \
-    Z.PolyBounded and real fuel ucPullBridgeFuel (pB.eval k) 1). Applies strictly to embedded \
-    pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary native PushComponent \
-    or EnvComponent participants or ITM UC (Canetti2020); ucPullBridgeFuel bounds are sufficient \
-    rather than per-instance minimal."
+    Z.PolyBounded and eventual real fuel ucPullBridgeFuel (|pre| + |post| + 1) 1 at []). Applies \
+    strictly to embedded pull-model wrappers (ucProtoComp, ucAdvComp, ucEnvComp), not arbitrary \
+    native PushComponent or EnvComponent participants or ITM UC (Canetti2020); ucPullBridgeFuel \
+    bounds are sufficient rather than per-instance minimal."

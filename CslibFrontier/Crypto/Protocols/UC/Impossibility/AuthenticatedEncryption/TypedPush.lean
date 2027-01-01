@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Impossibility.AuthenticatedEncryption
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Typed-Push (`UC.TypedPush`) Lift of Plain-Model UC AE Impossibility
@@ -154,12 +153,13 @@ public theorem not_plainAE_typedPush_negligible
     (preSched postSched : ℕ → List AERelayDir) (msg : ℕ → List Bool)
     (p0 pStep pB : Polynomial ℕ)
     (h0 : ∀ κ, (P.init0 κ).IsQueryBounded (p0.eval κ))
-    (hIn0 : ∀ κ x s, (P.onInput0 κ x s).IsQueryBounded (pStep.eval κ))
+    (hIn0 : ∀ κ s, (P.onInput0 κ (.send (msg κ)) s).IsQueryBounded (pStep.eval κ))
     (hS0 : ∀ κ s, (P.send0 κ s).IsQueryBounded (pStep.eval κ))
     (hR0 : ∀ κ m s, (P.recv0 κ m s).IsQueryBounded (pStep.eval κ))
     (hpB : ∀ κ, (preSched κ).length + (postSched κ).length + 1 ≤ pB.eval κ)
     (fuelR fuelI : ℕ → List Bool → ℕ)
-    (hfR : ∀ κ z, ucPullBridgeFuel (pB.eval κ) 1 ≤ fuelR κ z)
+    (hfR : ∀ᶠ κ in Filter.atTop,
+      ucPullBridgeFuel ((preSched κ).length + (postSched κ).length + 1) 1 ≤ fuelR κ [])
     {c : ℝ≥0} (hc : 0 < c)
     (hacc : ∀ᶠ κ in Filter.atTop, c ≤ P.acceptProb κ (preSched κ) (postSched κ) (msg κ))
     (S : ExecAdversary 2 AEInput AEOutput AEBackQ AEBackR
@@ -180,7 +180,7 @@ public theorem not_plainAE_typedPush_negligible
         exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpB κ)) _)
   have hsmall : ∀ᶠ κ in Filter.atTop, ν κ < c := by
     simpa only [pow_zero, one_mul] using (hν 0).eventually_lt_const hc
-  obtain ⟨κ, h1, h2⟩ := (hacc.and hsmall).exists
+  obtain ⟨κ, h1, hfuel, h2⟩ := (hacc.and (hfR.and hsmall)).exists
   have hle := hbd κ []
   have hid : ucTypedPushGame (fae validMsg).toProtocol S fuelI
       ⟨∅, forgeAEEnv P preSched postSched msg, []⟩ κ = PMF.pure false :=
@@ -189,14 +189,70 @@ public theorem not_plainAE_typedPush_negligible
       (eval_exec_fae_forgeAEEnv_eq_pure_false validMsg P preSched postSched msg S κ []) (fuelI κ [])
   rw [ucTypedPushGame_eq_ucGame (test := ⟨∅, _, []⟩) P.toProtocol (dummyAdversary 2 _ _) fuelR
       (isExtQueryBounded_forgeAEEnv P preSched postSched msg κ [])
-      (Machine.isExtQueryBounded_id _)
-      ((ucPullBridgeFuel_mono (hpB κ) le_rfl).trans (hfR κ [])),
+      (Machine.isExtQueryBounded_id _) hfuel,
     hid, Game.advantage_pure_false, ucGame, eval_exec_real_forgeAEEnv] at hle
   exact not_lt_of_ge (h1.trans hle) h2
 
 end Lift
 
 /-! ### 3. Closed non-vacuous witnesses -/
+
+private def plainForwardAEProtocol :
+    PlainAEProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
+  init0 _ := pure none
+  init1 _ := pure none
+  onInput0 _ x s :=
+    match x with
+    | .send m => pure (none, some m)
+    | .poll => pure (none, s)
+  onInput1 _ x s :=
+    match x with
+    | .poll => pure (s.map fun m => .received (some m), none)
+    | .send _ => pure (none, s)
+  send0 _ s := pure (s, none)
+  recv0 _ _ s := pure s
+  send1 _ s := pure (none, s)
+  recv1 _ m _ := pure (some m)
+
+private noncomputable def halfAEProtocol :
+    PlainAEProtocol (Option (List Bool)) (Option (List Bool)) (List Bool) where
+  init0 _ := pure none
+  init1 _ := pure none
+  onInput0 _ x s :=
+    match x with
+    | .send m => pure (none, some m)
+    | .poll => pure (none, s)
+  onInput1 _ x s :=
+    match x with
+    | .poll => pure (s.map fun m => .received (some m), none)
+    | .send _ => pure (none, s)
+  send0 _ s := do
+    let b ← ProbComp.uniform Bool
+    pure (if b then s else none, none)
+  recv0 _ _ s := pure s
+  send1 _ s := pure (none, s)
+  recv1 _ m _ := pure (some m)
+
+open Cslib.Probability in
+private theorem halfAEProtocol_acceptProb (κ : ℕ) (m : List Bool) :
+    halfAEProtocol.acceptProb κ [] [.toRecv] m = (1 / 2 : ℝ≥0) := by
+  rw [PlainAEProtocol.acceptProb, PlainAEProtocol.acceptGame]
+  have h : (ProbComp.eval do
+      let s0 ← halfAEProtocol.init0 κ
+      let s1 ← halfAEProtocol.init1 κ
+      let (s0, s1) ← runDirectSched halfAEProtocol κ [] s0 s1
+      let (_, s0) ← halfAEProtocol.onInput0 κ (.send m) s0
+      let (_, s1) ← runDirectSched halfAEProtocol κ [.toRecv] s0 s1
+      let (out, _) ← halfAEProtocol.onInput1 κ .poll s1
+      pure (decide (out = some (.received (some m))))) =
+      (ProbComp.uniform Bool).eval := by
+    simp only [halfAEProtocol, runDirectSched, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind]
+    refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_pure _)
+    cases b <;> simp
+  rw [h]
+  simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, Nat.cast_ofNat, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
 -- Honest-run completion at `fuelR = 17 = ucPullBridgeFuel 4 1`.
 private example :
