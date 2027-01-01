@@ -15,6 +15,7 @@ public import Mathlib.RingTheory.Trace.Defs
 import CslibFrontier.Foundations.Algebra.DFT
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryIrreducible
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
 import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
 import Mathlib.FieldTheory.Finite.Trace
 import Mathlib.LinearAlgebra.Matrix.Circulant
@@ -53,7 +54,6 @@ Develops self-dual bases and self-dual normal bases of finite binary extension f
 
 ## Main results
 
-* `Cslib.trace_sq`, `Cslib.trace_pow_two_pow`: Frobenius invariance of `Algebra.trace (ZMod 2) F`.
 * `Cslib.IsSelfDualBasis.repr_eq_trace`, `Cslib.IsSelfDualBasis.trace_mul_eq_dotProduct`:
   self-dual coordinate extraction and trace-inner-product identity.
 * `Cslib.not_isSelfDualNormalElem_of_infinite`, `Cslib.isSelfDualNormalElem_iff_zero`:
@@ -89,6 +89,11 @@ Develops self-dual bases and self-dual normal bases of finite binary extension f
   `CslibFrontier/Foundations/FieldTheory/Finite/Trinomial.lean`
   (https://github.com/cslib-community/cslib-frontier, Apache-2.0,
   commit `5b42e6c0d7f1867f7bfc181de95160298dd7cf8b`).
+* Reuses `Cslib.trace_pow_card_pow` authored by Brandon Weeks in
+  `CslibFrontier/Foundations/FieldTheory/Finite/FrobeniusRoots.lean`
+  (https://github.com/cslib-community/cslib-frontier, Apache-2.0,
+  commit `63782094fb0ec841861748b9197f49650beba5ea`; file authors:
+  The Tau Ceti contributors, Brandon Weeks, Samuel Schlesinger).
 -/
 
 public section
@@ -106,18 +111,6 @@ variable {F : Type*} [Field F] [Algebra (ZMod 2) F]
 private theorem charP_two : CharP F 2 :=
   charP_of_injective_algebraMap (algebraMap (ZMod 2) F).injective 2
 
-/-- Frobenius squaring preserves the `ZMod 2`-trace on any finite binary field. -/
-theorem trace_sq [Finite F] (x : F) :
-    Algebra.trace (ZMod 2) F (x ^ 2) = Algebra.trace (ZMod 2) F x := by
-  simpa [FiniteField.coe_frobeniusAlgEquivOfAlgebraic] using
-    Algebra.trace_eq_of_algEquiv (FiniteField.frobeniusAlgEquivOfAlgebraic (ZMod 2) F) x
-
-/-- Iterated Frobenius preserves the `ZMod 2`-trace on any finite binary field. -/
-theorem trace_pow_two_pow [Finite F] (x : F) (r : ℕ) :
-    Algebra.trace (ZMod 2) F (x ^ (2 ^ r)) = Algebra.trace (ZMod 2) F x := by
-  simpa [AlgEquiv.coe_pow, FiniteField.coe_frobeniusAlgEquivOfAlgebraic_iterate] using
-    Algebra.trace_eq_of_algEquiv (FiniteField.frobeniusAlgEquivOfAlgebraic (ZMod 2) F ^ r) x
-
 private theorem pow_two_pow_fin_add [Finite F] (x : F)
     (i j : Fin (Module.finrank (ZMod 2) F)) :
     (x ^ (2 ^ i.val)) ^ (2 ^ j.val) = x ^ (2 ^ (i + j).val) := by
@@ -130,7 +123,7 @@ private theorem trace_mul_frob_fin [Finite F] (x : F)
   have : NeZero (Module.finrank (ZMod 2) F) := ⟨Module.finrank_pos.ne'⟩
   have h : x ^ (2 ^ i.val) * x ^ (2 ^ j.val) = (x * x ^ (2 ^ (j - i).val)) ^ (2 ^ i.val) := by
     rw [mul_pow, pow_two_pow_fin_add, sub_add_cancel]
-  rw [h, trace_pow_two_pow]
+  rw [h, ← trace_pow_card_pow (F := ZMod 2) (x * x ^ (2 ^ (j - i).val)) i.val, ZMod.card]
 
 end BinaryFieldHelpers
 
@@ -285,11 +278,11 @@ theorem isSelfDualBasis (hβ : IsSelfDualNormalElem F β) : IsSelfDualBasis hβ.
 
 /-- A self-dual normal generator has trace `1`. -/
 theorem trace_gen (hβ : IsSelfDualNormalElem F β) : Algebra.trace (ZMod 2) F β = 1 := by
-  have : Finite F := hβ.finite
+  have : FiniteDimensional (ZMod 2) F := hβ.1
   have hk : 0 < Module.finrank (ZMod 2) F := Module.finrank_pos
   have h := hβ.2 ⟨0, hk⟩ ⟨0, hk⟩
-  simp only [pow_zero, pow_one, ↓reduceIte, ← sq, trace_sq] at h
-  exact h
+  rw [← trace_pow_card_pow (F := ZMod 2) β 1]
+  simpa only [pow_zero, pow_one, ↓reduceIte, ← sq, ZMod.card] using h
 
 /-- The Frobenius orbit of a self-dual normal generator sums to `1`. -/
 theorem sum_orbit_eq_one (hβ : IsSelfDualNormalElem F β) :
@@ -304,8 +297,8 @@ theorem sum_orbit_eq_one (hβ : IsSelfDualNormalElem F β) :
 theorem repr_one (hβ : IsSelfDualNormalElem F β)
     (i : Fin (Module.finrank (ZMod 2) F)) :
     hβ.basis.repr 1 i = 1 := by
-  have : Finite F := hβ.finite
-  rw [hβ.isSelfDualBasis.repr_eq_trace, one_mul, hβ.basis_apply, trace_pow_two_pow, hβ.trace_gen]
+  rw [hβ.isSelfDualBasis.repr_eq_trace, one_mul, hβ.basis_apply, ← hβ.trace_gen,
+    ← trace_pow_card_pow (F := ZMod 2) β i.val, ZMod.card]
 
 /-- In a self-dual normal basis, the trace of `x` is the sum (parity) of its coordinates. -/
 theorem trace_eq_sum_repr (hβ : IsSelfDualNormalElem F β) (x : F) :
@@ -334,9 +327,8 @@ theorem repr_sq (hβ : IsSelfDualNormalElem F β) (x : F)
     hβ.basis.repr (x ^ 2)
         ⟨(i.val + 1) % Module.finrank (ZMod 2) F, Nat.mod_lt _ hβ.finrank_pos⟩ =
       hβ.basis.repr x i := by
-  have : Finite F := hβ.finite
   rw [hβ.isSelfDualBasis.repr_eq_trace, hβ.isSelfDualBasis.repr_eq_trace, ← hβ.basis_sq i,
-    ← mul_pow, trace_sq]
+    ← mul_pow, ← trace_pow_card_pow (F := ZMod 2) (x * hβ.basis i) 1, ZMod.card, pow_one]
 
 /-- Iterated Frobenius `x ↦ x ^ (2 ^ r)` cyclically shifts self-dual normal coordinates by `r`. -/
 theorem repr_pow_two_pow (hβ : IsSelfDualNormalElem F β) (x : F) (r : ℕ)
