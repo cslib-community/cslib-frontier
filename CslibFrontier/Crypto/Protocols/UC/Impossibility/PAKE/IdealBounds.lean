@@ -40,36 +40,26 @@ open scoped ENNReal NNReal
 
 variable {Key : Type}
 
-private def toNetProg {α : Type} :
-    (p : ProbOracleComp (protocolSpec 2 PAKEInput (PAKEOutput Key)
-      (RoutedNetQ 2 PAKEInput (PAKEBackQ Key)) (RoutedNetR (PAKEOutput Key) PAKEBackR)) α) →
-    ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True)) p →
+local notation "NoPartyQ" => Sum.elim (fun _ => False) (fun _ => True)
+
+private def toNetProg {α : Type} : (p : PAKEProg Key α) → ProbOracleComp.QueriesSatisfy NoPartyQ p →
     ProbOracleComp (netSpec (RoutedNetQ 2 PAKEInput (PAKEBackQ Key))
       (RoutedNetR (PAKEOutput Key) PAKEBackR)) α
   | .pure a, _ => pure a
-  | .liftBind (.inl n) cont, hp =>
-    ProbOracleComp.sample (ProbComp.unifFin n) >>= fun r =>
+  | .liftBind (.inl n) cont, hp => ProbOracleComp.sample (ProbComp.unifFin n) >>= fun r =>
       toNetProg (cont r) ((OracleComp.QueriesSatisfy.liftBind_iff.mp hp).2 r)
-  | .liftBind (.inr (.inl _)) _, hp =>
-    (OracleComp.QueriesSatisfy.liftBind_iff.mp hp).1.elim
-  | .liftBind (.inr (.inr q)) cont, hp =>
-    ProbOracleComp.query q >>= fun r =>
+  | .liftBind (.inr (.inl _)) _, hp => (OracleComp.QueriesSatisfy.liftBind_iff.mp hp).1.elim
+  | .liftBind (.inr (.inr q)) cont, hp => ProbOracleComp.query q >>= fun r =>
       toNetProg (cont r) ((OracleComp.QueriesSatisfy.liftBind_iff.mp hp).2 r)
 
-private theorem liftNet_toNetProg {α : Type}
-    (p : ProbOracleComp (protocolSpec 2 PAKEInput (PAKEOutput Key)
-      (RoutedNetQ 2 PAKEInput (PAKEBackQ Key)) (RoutedNetR (PAKEOutput Key) PAKEBackR)) α)
-    (hp : ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True)) p) :
-    liftNet (toNetProg p hp) = p := by
+private theorem liftNet_toNetProg {α : Type} (p : PAKEProg Key α)
+    (hp : ProbOracleComp.QueriesSatisfy NoPartyQ p) : liftNet (toNetProg p hp) = p := by
   induction p using ProbOracleComp.induction with
   | pure _ => rfl
   | sample_bind n cont ih =>
-    have hp' : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True)
-        (Sum.elim (fun _ => False) (fun _ => True)))
-        (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont) := hp
-    rw [ProbOracleComp.sample_unifFin] at hp'
-    have hc : ∀ r, ProbOracleComp.QueriesSatisfy _ (cont r) := fun r => by
-      simpa using (OracleComp.QueriesSatisfy.liftBind_iff.mp hp').2 r
+    rw [ProbOracleComp.sample_unifFin] at hp
+    have hc : ∀ r, ProbOracleComp.QueriesSatisfy NoPartyQ (cont r) :=
+      fun r => by simpa using (OracleComp.QueriesSatisfy.liftBind_iff.mp hp).2 r
     change liftNet (ProbOracleComp.sample (ProbComp.unifFin n) >>= fun r =>
       toNetProg (cont r) (hc r)) = _
     simp only [liftNet, Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
@@ -79,57 +69,37 @@ private theorem liftNet_toNetProg {α : Type}
     · exact (OracleComp.QueriesSatisfy.liftBind_iff.mp hp).1.elim
     · exact congrArg _ (funext fun r => ih r ((OracleComp.QueriesSatisfy.liftBind_iff.mp hp).2 r))
 
-private theorem queriesSatisfy_liftRightProgram {α : Type}
-    (p : ProbOracleComp (netSpec (RoutedNetQ 2 PAKEInput (PAKEBackQ Key))
-      (RoutedNetR (PAKEOutput Key) PAKEBackR)) α) :
-    ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
-      (Machine.liftRightProgram (partySpec 2 PAKEInput (PAKEOutput Key)) p) := by
-  induction p using ProbOracleComp.induction with
-  | pure _ => exact OracleComp.QueriesSatisfy.pure _
-  | sample_bind _ _ ih =>
-    simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-    exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _) ih
-  | query_bind _ _ ih =>
-    simp only [Machine.liftRightProgram, OracleComp.interpret_bind]
-    exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial) ih
-
 private theorem queriesSatisfy_liftAdversary_runFrom {AdvQ AdvR α : Type}
     (M : Machine (netSpec (RoutedNetQ 2 PAKEInput (PAKEBackQ Key))
         (RoutedNetR (PAKEOutput Key) PAKEBackR)) (netSpec AdvQ AdvR))
     (prog : ProbOracleComp (execSpec 2 PAKEInput (PAKEOutput Key) AdvQ AdvR) α)
-    (sM : M.State)
-    (hno : ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True)) prog) :
-    ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
-      ((liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) M).runFrom prog sM) := by
+    (sM : (liftAdversary M).State) (hno : ProbOracleComp.QueriesSatisfy NoPartyQ prog) :
+    ProbOracleComp.QueriesSatisfy NoPartyQ ((liftAdversary M).runFrom prog sM) := by
   induction prog using ProbOracleComp.induction generalizing sM with
   | pure _ => exact OracleComp.QueriesSatisfy.pure _
   | sample_bind n cont ih =>
-    have hno' : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True)
-        (Sum.elim (fun _ => False) (fun _ => True)))
-        (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont) := hno
-    rw [ProbOracleComp.sample_unifFin] at hno'
-    have hc : ∀ r, ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
-        (cont r) := fun r =>
-      (LawfulMonad.pure_bind r cont) ▸ (OracleComp.QueriesSatisfy.liftBind_iff.mp hno').2 r
-    let sM' : (liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) M).State := sM
-    rw [Machine.runFrom_bind (liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) M)
-        (ProbOracleComp.sample (ProbComp.unifFin n)) cont sM', Machine.runFrom_sample,
-      map_eq_bind_pure_comp]
-    exact OracleComp.QueriesSatisfy.bind
-      (OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _)
-        fun _ => OracleComp.QueriesSatisfy.pure _)
-      fun r => ih r.1 r.2 (hc r.1)
+    rw [ProbOracleComp.sample_unifFin] at hno
+    rw [Machine.runFrom_bind, Machine.runFrom_sample, map_eq_bind_pure_comp]
+    exact .bind (.bind (ProbOracleComp.QueriesSatisfy.sample _) fun _ => .pure _)
+      fun r => ih r.1 r.2 (by simpa using (OracleComp.QueriesSatisfy.liftBind_iff.mp hno).2 r.1)
   | query_bind q _ ih =>
     obtain ⟨hq, hc⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hno
     rcases q with _ | a
     · exact hq.elim
-    · refine OracleComp.QueriesSatisfy.bind ?_ fun x => ih x.1 x.2 (hc x.1)
-      have hl := liftAdversary_handle_inr (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) M a sM
-      change ProbOracleComp.QueriesSatisfy _
-        (((liftAdversary (n := 2) (In := PAKEInput) (Out := PAKEOutput Key) M).handle
-          (.inr a)).run sM)
-      rw [hl]
-      exact queriesSatisfy_liftRightProgram _
+    · refine .bind ((congrArg (ProbOracleComp.QueriesSatisfy NoPartyQ)
+        (liftAdversary_handle_inr M a sM)).mpr ?_) fun x => ih x.1 x.2 (hc x.1)
+      suffices ∀ (p : ProbOracleComp (netSpec (RoutedNetQ 2 PAKEInput (PAKEBackQ Key))
+          (RoutedNetR (PAKEOutput Key) PAKEBackR)) _), ProbOracleComp.QueriesSatisfy NoPartyQ
+          (Machine.liftRightProgram (partySpec 2 PAKEInput (PAKEOutput Key)) p) from this _
+      intro p
+      induction p using ProbOracleComp.induction with
+      | pure _ => exact .pure _
+      | sample_bind _ _ ihp =>
+        simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
+        exact .bind (ProbOracleComp.QueriesSatisfy.sample _) ihp
+      | query_bind _ _ ihp =>
+        simp only [Machine.liftRightProgram, OracleComp.interpret_bind]
+        exact .bind (ProbOracleComp.QueriesSatisfy.query trivial) ihp
 
 private theorem tsum_two_guesses_le {samplePwd : PMF (List Bool)}
     {ν : PMF (Option (List Bool) × Option (List Bool))} {εPwd : ℝ≥0∞}
@@ -139,18 +109,16 @@ private theorem tsum_two_guesses_le {samplePwd : PMF (List Bool)}
   have hpt : ∀ a? : Option (List Bool),
       (∑' pw, samplePwd pw * if a? = some pw then (1 : ℝ≥0∞) else 0) ≤ εPwd := fun
     | none => by simp
-    | some w => by rw [tsum_eq_single w (fun x hx => by simp [Ne.symm hx])]; simp [hPwd w]
+    | some w => (tsum_eq_single w (fun x hx => by simp [Ne.symm hx])).trans_le (by simp [hPwd w])
   calc _ ≤ ∑' pw, samplePwd pw * ∑' p, ν p *
           ((if p.1 = some pw then 1 else 0) + (if p.2 = some pw then 1 else 0)) :=
         tsum_le_tsum fun pw => mul_le_mul_right (by
           rw [PMF.map_apply]
           refine tsum_le_tsum fun ⟨g?, fg?⟩ => ?_
           by_cases h1 : g? = some pw <;> by_cases h2 : fg? = some pw
-          · simp only [h1, h2, decide_true, Bool.or_self, one_add_one_eq_two, ↓reduceIte]
-            exact (mul_one _).symm.le.trans (mul_le_mul_right (one_le_two : (1 : ℝ≥0∞) ≤ 2) _)
-          all_goals simp only [h1, h2, decide_true, decide_false, Bool.true_or, Bool.false_or,
-            Bool.or_self, add_zero, zero_add, mul_zero, mul_one, Bool.false_eq_true,
-            Bool.true_eq_false, ↓reduceIte, le_rfl]) _
+          · simpa [h1, h2, one_add_one_eq_two] using
+              mul_le_mul_right (one_le_two : (1 : ℝ≥0∞) ≤ 2) (ν (g?, fg?))
+          all_goals simp [h1, h2]) _
     _ = ∑' p, ν p * ((∑' pw, samplePwd pw * if p.1 = some pw then 1 else 0) +
           (∑' pw, samplePwd pw * if p.2 = some pw then 1 else 0)) := by
         simp_rw [← ENNReal.tsum_mul_left]
@@ -230,7 +198,7 @@ public theorem fpake_single_guess_secrecy_corrupt0 {AdvQ AdvR : Type}
     simp only [Function.comp_def, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
     rfl
   rw [PMF.bind_apply]
-  exact (tsum_le_tsum fun pw => mul_le_mul_right (by rw [hmap pw]; exact hν pw) _).trans
+  exact (tsum_le_tsum fun pw => mul_le_mul_right (hmap pw ▸ hν pw) _).trans
     (tsum_two_guesses_le hPwd)
 
 end Cslib.Crypto.Protocols.UC.PAKE

@@ -238,7 +238,7 @@ public theorem PlainPAKEProtocol.toProtocol_isBounded
         | sending _ _ _ _ | done _ _ =>
           simp only [PlainPAKEProtocol.handleInput]
           exact .pure _ _
-      | poll _ => cases p₀ <;> (simp only [PlainPAKEProtocol.handleInput]; exact .pure _ _)
+      | poll _ => cases p₀ <;> simp only [PlainPAKEProtocol.handleInput] <;> exact .pure _ _
     · cases x with
       | newSession sid pw =>
         cases p₁ with
@@ -251,7 +251,7 @@ public theorem PlainPAKEProtocol.toProtocol_isBounded
         | waiting _ _ _ _ | done _ _ _ =>
           simp only [PlainPAKEProtocol.handleInput]
           exact .pure _ _
-      | poll _ => cases p₁ <;> (simp only [PlainPAKEProtocol.handleInput]; exact .pure _ _)
+      | poll _ => cases p₁ <;> simp only [PlainPAKEProtocol.handleInput] <;> exact .pure _ _
   · refine Machine.isQueryBounded_sample ?_
     dsimp only [PlainPAKEProtocol.handleNet]
     cases q with
@@ -496,7 +496,9 @@ private theorem isQueryBounded_pakeExtractLoop (sid : PAKESessionId) (S₁ : Pla
   | 0, _, _ => .pure _ _
   | rem + 1, stS, comp => by
     rw [pakeExtractLoop, show (rem + 1) * (2 * tS + 2) =
-        tS + (1 + (1 + (tS + rem * (2 * tS + 2)))) by rw [Nat.succ_mul]; omega]
+        tS + (1 + (1 + (tS + rem * (2 * tS + 2)))) by
+      rw [Nat.succ_mul]
+      omega]
     refine (Machine.isQueryBounded_sample
       (isQueryBounded_runUntilTestPwd sid (hS.2 (.inr .readMsg0) stS) comp)).bind fun
       | .inl _ => .pure _ _

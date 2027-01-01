@@ -69,6 +69,32 @@ private noncomputable def fpakeNet0Action (sampleKey : ℕ → ProbComp Key)
         let rec' := { rec with key := some k }
         (.inr (.keyDelivered (some rec'.toView)), some (p, sid', rec'))
 
+private theorem fpakeNetStep0_inr_eq_map (sampleKey : ℕ → ProbComp Key)
+    (bq : PAKEBackQ Key) (s : PAKEState Key) :
+    fpakeNetStep sampleKey {0} (.inr bq) s =
+      (fpakeNet0Action sampleKey (.inr bq) s).map fun (r, u) => (r, applyOpt s u) := by
+  cases bq with
+  | listSessions | readSession _ _ =>
+    simp [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, fpakeNet0Action, applyOpt,
+      ProbComp.eval_pure, PMF.pure_map]
+  | testPwd sid' p g =>
+    simp only [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, fpakeNet0Action]
+    cases s.getRecord p sid' with
+    | none => simp [applyOpt, ProbComp.eval_pure, PMF.pure_map]
+    | some rec =>
+      dsimp only
+      split_ifs with _ hg
+      · simp_all [applyOpt, ProbComp.eval_pure, PMF.pure_map]
+      · simp_all [applyOpt, ProbComp.eval_pure, PMF.pure_map, beq_false_of_ne]
+      · simp [applyOpt, ProbComp.eval_pure, PMF.pure_map]
+  | newKey sid' p c =>
+    simp only [fpakeNetStep, fpakeRouterStep, eval_newKey_eq, fpakeNet0Action]
+    cases s.getRecord p sid' with
+    | none => simp [applyOpt, PMF.pure_map]
+    | some rec =>
+      dsimp only
+      split_ifs <;> simp [applyOpt, PMF.pure_map, PMF.map_comp, Function.comp_def]
+
 private theorem fpakeNetStep0_eq_map (sampleKey : ℕ → ProbComp Key)
     (q : RoutedNetQ 2 PAKEInput (PAKEBackQ Key)) {s : PAKEState Key} (hc0 : s.corrupt0 = true) :
     fpakeNetStep sampleKey {0} q s =
@@ -76,27 +102,7 @@ private theorem fpakeNetStep0_eq_map (sampleKey : ℕ → ProbComp Key)
   rcases q with ⟨i, x⟩ | bq
   · fin_cases i <;> simp [fpakeNetStep, fpakeRouterStep, fpakeOnInput, PAKEState.isCorrupt,
       hc0, fpakeNet0Action, applyOpt, PMF.pure_map]
-  · cases bq with
-    | listSessions | readSession _ _ =>
-      simp [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, fpakeNet0Action, applyOpt,
-        ProbComp.eval_pure, PMF.pure_map]
-    | testPwd sid' p g =>
-      simp only [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, fpakeNet0Action]
-      cases s.getRecord p sid' with
-      | none => simp [applyOpt, ProbComp.eval_pure, PMF.pure_map]
-      | some rec =>
-        dsimp only
-        split_ifs with _ hg
-        · simp_all [applyOpt, ProbComp.eval_pure, PMF.pure_map]
-        · simp_all [applyOpt, ProbComp.eval_pure, PMF.pure_map, beq_false_of_ne]
-        · simp [applyOpt, ProbComp.eval_pure, PMF.pure_map]
-    | newKey sid' p c =>
-      simp only [fpakeNetStep, fpakeRouterStep, eval_newKey_eq, fpakeNet0Action]
-      cases s.getRecord p sid' with
-      | none => simp [applyOpt, PMF.pure_map]
-      | some rec =>
-        dsimp only
-        split_ifs <;> simp [applyOpt, PMF.pure_map, PMF.map_comp, Function.comp_def]
+  · exact fpakeNetStep0_inr_eq_map sampleKey bq s
 
 private theorem fpakeNet0Action_eq_of_eqMod (sampleKey : ℕ → ProbComp Key) (sid : PAKESessionId)
     (q : RoutedNetQ 2 PAKEInput (PAKEBackQ Key))
@@ -272,54 +278,71 @@ public theorem runWith_dummy0_eqMod {α β : Type} (sampleKey : ℕ → ProbComp
       fun r fg' _ _ hab ha hb hc => ih r hab ha hb hc fg'
     by_cases ht : ∃ g, q = .inr (.testPwd sid 1 g)
     · rcases ht with ⟨g, rfl⟩
-      exact dummy0Step_testPwd1_eqMod sampleKey κ sid g h hsec hc0 hc1 fg kc hih
+      exact dummy0Step_testPwd1_eqMod sampleKey κ sid g h fg kc fun r fg' a b hab ha hb hc =>
+        hih r fg' a b hab (ha.trans hsec) (hb.trans hc0) (hc.trans hc1)
     by_cases h0 : ∃ c, q = .inr (.newKey sid 0 c)
     · rcases h0 with ⟨c, rfl⟩
-      exact dummy0Step_newKey0_eqMod sampleKey κ sid c h hsec hc0 hc1 fg kc fun r => hih r fg
+      exact dummy0Step_newKey0_eqMod sampleKey κ sid c h hsec fg kc fun r a b hab ha hb hc =>
+        hih r fg a b hab ha (hb.trans hc0) (hc.trans hc1)
     by_cases h1 : ∃ c, q = .inr (.newKey sid 1 c)
     · rcases h1 with ⟨c, rfl⟩
-      exact dummy0Step_newKey1_eqMod sampleKey κ sid c h hsec hc0 hc1 fg kc fun r => hih r fg
+      exact dummy0Step_newKey1_eqMod sampleKey κ sid c h hsec fg kc fun r a b hab ha hb hc =>
+        hih r fg a b hab ha (hb.trans hc0) (hc.trans hc1)
     exact dummy0Step_other_eqMod sampleKey κ sid q (fun g hg => ht ⟨g, hg⟩)
       (fun c hc => h0 ⟨c, hc⟩) (fun c hc => h1 ⟨c, hc⟩) h hsec hc0 hc1 fg kc hih
 
 private theorem fpakeNet0_step_preserves (sampleKey : ℕ → ProbComp Key) (sid : PAKESessionId)
     (pw : List Bool) (q : RoutedNetQ 2 PAKEInput (PAKEBackQ Key)) {s : PAKEState Key}
-    (hc0 : s.corrupt0 = true)
     (hpw : ∀ r, s.getRecord 1 sid = some r → r.password = pw)
     (htp : ∀ g, q ≠ .inr (.testPwd sid 1 g))
     {y : RoutedNetR (PAKEOutput Key) PAKEBackR × PAKEState Key}
     (hy : y ∈ (fpakeNetStep sampleKey {0} q s).support) :
-    y.2.corrupt0 = true ∧
     (∀ r, s.getRecord 1 sid = some r → r.status = .interrupted →
       ∃ r', y.2.getRecord 1 sid = some r' ∧ r'.status = .interrupted) ∧
     (∀ r, y.2.getRecord 1 sid = some r → r.password = pw) := by
-  rw [fpakeNetStep0_eq_map sampleKey q hc0] at hy
-  supp_cases hy with ⟨⟨r, u⟩, hu, rfl⟩
-  rcases u with _ | ⟨p, sid', r'⟩
-  · exact ⟨hc0, fun r hr hs => ⟨r, hr, hs⟩, hpw⟩
-  · by_cases he : p = 1 ∧ sid' = sid
-    · rcases he with ⟨rfl, rfl⟩
-      rcases mem_support_fpakeNet0Action sampleKey q s hu with
-        ⟨rec, hrec, _, ⟨g, hq, _, _⟩ | ⟨_, k, _, rfl⟩⟩
-      · exact absurd hq (htp g)
-      · exact ⟨hc0, fun r hr hs => ⟨{ rec with key := some k },
-            by simp [applyOpt, PAKEState.getRecord_setRecord],
-            Option.some.inj (hr.symm.trans hrec) ▸ hs⟩,
-          fun r hr => by
-            simp only [applyOpt, PAKEState.getRecord_setRecord, and_self, ↓reduceIte,
-              Option.some.injEq] at hr
-            exact congrArg PAKEPartyRecord.password hr.symm |>.trans (hpw rec hrec)⟩
-    · have h1 : (applyOpt s (some (p, sid', r'))).getRecord 1 sid = s.getRecord 1 sid := by
-        simp [applyOpt, PAKEState.getRecord_setRecord,
-          show ¬ ((1 : Fin 2) = p ∧ sid = sid') from fun ⟨a, b⟩ => he ⟨a.symm, b.symm⟩]
-      exact ⟨hc0, fun r hr hs => ⟨r, h1.trans hr, hs⟩, fun r hr => hpw r (h1 ▸ hr)⟩
+  rcases q with ⟨i, x⟩ | bq
+  · simp only [fpakeNetStep, fpakeRouterStep] at hy
+    split_ifs at hy <;> supp_cases hy
+    · have h1 : (fpakeOnInput i x s).2.getRecord 1 sid = s.getRecord 1 sid := by
+        have hne : (1 : Fin 2) ≠ i := by
+          rename_i hi
+          rw [Finset.mem_singleton] at hi
+          rw [hi]
+          decide
+        cases x <;> dsimp only [fpakeOnInput] <;> split_ifs
+        · rfl
+        · cases s.getRecord i _ <;> simp [PAKEState.getRecord_setRecord, hne]
+        · rfl
+        · cases s.getRecord i _ <;> rfl
+      exact ⟨fun r hr hs => ⟨r, h1.trans hr, hs⟩, fun r hr => hpw r (h1 ▸ hr)⟩
+    · exact ⟨fun r hr hs => ⟨r, hr, hs⟩, hpw⟩
+  · rw [fpakeNetStep0_inr_eq_map] at hy
+    supp_cases hy with ⟨⟨r, u⟩, hu, rfl⟩
+    rcases u with _ | ⟨p, sid', r'⟩
+    · exact ⟨fun r hr hs => ⟨r, hr, hs⟩, hpw⟩
+    · by_cases he : p = 1 ∧ sid' = sid
+      · rcases he with ⟨rfl, rfl⟩
+        rcases mem_support_fpakeNet0Action sampleKey (.inr bq) s hu with
+          ⟨rec, hrec, _, ⟨g, hq, _, _⟩ | ⟨_, k, _, rfl⟩⟩
+        · exact absurd hq (htp g)
+        · exact ⟨fun r hr hs => ⟨{ rec with key := some k },
+              by simp [applyOpt, PAKEState.getRecord_setRecord],
+              Option.some.inj (hr.symm.trans hrec) ▸ hs⟩,
+            fun r hr => by
+              simp only [applyOpt, PAKEState.getRecord_setRecord, and_self, ↓reduceIte,
+                Option.some.injEq] at hr
+              exact congrArg PAKEPartyRecord.password hr.symm |>.trans (hpw rec hrec)⟩
+      · have h1 : (applyOpt s (some (p, sid', r'))).getRecord 1 sid = s.getRecord 1 sid := by
+          simp [applyOpt, PAKEState.getRecord_setRecord,
+            show ¬ ((1 : Fin 2) = p ∧ sid = sid') from fun ⟨a, b⟩ => he ⟨a.symm, b.symm⟩]
+        exact ⟨fun r hr hs => ⟨r, h1.trans hr, hs⟩, fun r hr => hpw r (h1 ▸ hr)⟩
 
 /-- Bad-event coupling comparing real `fpakeNetStep sampleKey {0}` against `dummy0Step`. -/
 public theorem fpakeNet0_le_dummy0 {α : Type} (sampleKey : ℕ → ProbComp Key)
     (sid : PAKESessionId) (pw : List Bool)
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 PAKEInput (PAKEBackQ Key))
       (RoutedNetR (PAKEOutput Key) PAKEBackR)) α)
-    (s : PAKEState Key) (hc0 : s.corrupt0 = true) (fg : Option (List Bool)) (hfg : fg ≠ some pw)
+    (s : PAKEState Key) (fg : Option (List Bool))
     (hinv : fg.isSome = true → ∃ r, s.getRecord 1 sid = some r ∧ r.status = .interrupted)
     (hpw : ∀ r, s.getRecord 1 sid = some r → r.password = pw)
     (fR : α × PAKEState Key → PMF Bool) (fD : α × PAKEState Key × Option (List Bool) → PMF Bool)
@@ -330,54 +353,63 @@ public theorem fpakeNet0_le_dummy0 {α : Type} (sampleKey : ℕ → ProbComp Key
     (hbad : ∀ a s', fD (a, s', some pw) true = 1) :
     ((ProbOracleComp.runWith (fpakeNetStep sampleKey {0}) prog s).bind fR) true ≤
     ((ProbOracleComp.runWith (dummy0Step sampleKey sid) prog (s, fg)).bind fD) true := by
-  induction prog using ProbOracleComp.induction generalizing s fg with
-  | pure a => simpa [ProbOracleComp.runWith_pure] using hbase a s fg hfg hinv hpw
-  | sample_bind _ _ ih =>
-    simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
-    exact PMF.bind_apply_mono_on_support _ true fun r _ => ih r s hc0 fg hfg hinv hpw
-  | query_bind q _ ih =>
-    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
-    by_cases htp : ∃ g, q = .inr (.testPwd sid 1 g)
-    · rcases htp with ⟨g, rfl⟩
-      cases hr1 : s.getRecord 1 sid with
-      | none =>
-        simpa [dummy0Step, fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, hr1] using
-          ih (.inr (.testResult false)) s hc0 fg hfg hinv hpw
-      | some r1 =>
-        by_cases htr : r1.status = .fresh ∧ r1.key = none
-        · cases fg with
-          | some _ =>
-            obtain ⟨_, hr', hs'⟩ := hinv rfl
-            exact absurd (htr.1.symm.trans (Option.some.inj (hr'.symm.trans hr1) ▸ hs'))
-              PAKEStatus.noConfusion
-          | none =>
-            simp only [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, dummy0Step, ↓reduceIte,
-              hr1, htr.1, htr.2, hpw r1 hr1, beq_self_eq_true, Option.isNone_none, Bool.and_self,
-              Option.orElse_none, HOrElse.hOrElse, OrElse.orElse,
-              ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
-            by_cases hg : g = pw
-            · subst hg
-              exact (PMF.coe_le_one _ _).trans (PMF.le_bind_apply_on_support _
-                fun ⟨a, s', fg'⟩ hx => by
-                  rw [dummy0_fg_mono sampleKey sid _ _ g a s' fg' hx, hbad a s'])
-            · simp only [beq_false_of_ne hg, Bool.false_eq_true, ↓reduceIte]
-              exact ih (.inr (.testResult false))
-                (s.setRecord 1 sid { password := pw, status := .interrupted }) hc0 (some g)
-                (fun he => hg (Option.some.inj he))
-                (fun _ => ⟨{ password := pw, status := .interrupted },
-                  by simp [PAKEState.getRecord_setRecord], rfl⟩)
-                (fun _ hr => by
-                  simp only [PAKEState.getRecord_setRecord, and_self, ↓reduceIte,
-                    Option.some.injEq] at hr
-                  exact congrArg PAKEPartyRecord.password hr.symm)
-        · have hf : (r1.status == .fresh && r1.key.isNone) = false := by
-            cases h1 : r1.status <;> cases h2 : r1.key <;> simp_all
-          simpa [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, dummy0Step, hr1, hf] using
-            ih (.inr (.testResult false)) s hc0 fg hfg hinv hpw
-    · rw [dummy0Step_eq_map_of_ne sampleKey sid q (fun g h => htp ⟨g, h⟩), PMF.bind_map]
-      exact PMF.bind_apply_mono_on_support _ true fun y hy =>
-        let hp := fpakeNet0_step_preserves sampleKey sid pw q hc0 hpw (fun g h => htp ⟨g, h⟩) hy
-        ih y.1 y.2 hp.1 fg hfg (fun hs => (hinv hs).elim fun r ⟨hr, hi⟩ => hp.2.1 r hr hi) hp.2.2
+  by_cases hfg : fg = some pw
+  · subst hfg
+    exact (PMF.coe_le_one _ _).trans (PMF.le_bind_apply_on_support _
+      fun ⟨a, s', fg'⟩ hx => by rw [dummy0_fg_mono sampleKey sid prog s pw a s' fg' hx, hbad a s'])
+  · revert hfg hinv hpw
+    induction prog using ProbOracleComp.induction generalizing s fg with
+    | pure a =>
+      intro hinv hpw hfg
+      simpa [ProbOracleComp.runWith_pure] using hbase a s fg hfg hinv hpw
+    | sample_bind _ _ ih =>
+      intro hinv hpw hfg
+      simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
+      exact PMF.bind_apply_mono_on_support _ true fun r _ => ih r s fg hinv hpw hfg
+    | query_bind q _ ih =>
+      intro hinv hpw hfg
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
+      by_cases htp : ∃ g, q = .inr (.testPwd sid 1 g)
+      · rcases htp with ⟨g, rfl⟩
+        cases hr1 : s.getRecord 1 sid with
+        | none =>
+          simpa [dummy0Step, fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, hr1] using
+            ih (.inr (.testResult false)) s fg hinv hpw hfg
+        | some r1 =>
+          by_cases htr : r1.status = .fresh ∧ r1.key = none
+          · cases fg with
+            | some _ =>
+              obtain ⟨_, hr', hs'⟩ := hinv rfl
+              exact absurd (htr.1.symm.trans (Option.some.inj (hr'.symm.trans hr1) ▸ hs'))
+                PAKEStatus.noConfusion
+            | none =>
+              simp only [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, dummy0Step, ↓reduceIte,
+                hr1, htr.1, htr.2, hpw r1 hr1, beq_self_eq_true, Option.isNone_none, Bool.and_self,
+                Option.orElse_none, HOrElse.hOrElse, OrElse.orElse,
+                ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+              by_cases hg : g = pw
+              · subst hg
+                exact (PMF.coe_le_one _ _).trans (PMF.le_bind_apply_on_support _
+                  fun ⟨a, s', fg'⟩ hx => by
+                    rw [dummy0_fg_mono sampleKey sid _ _ g a s' fg' hx, hbad a s'])
+              · simp only [beq_false_of_ne hg, Bool.false_eq_true, ↓reduceIte]
+                exact ih (.inr (.testResult false))
+                  (s.setRecord 1 sid { password := pw, status := .interrupted }) (some g)
+                  (fun _ => ⟨{ password := pw, status := .interrupted },
+                    by simp [PAKEState.getRecord_setRecord], rfl⟩)
+                  (fun _ hr => by
+                    simp only [PAKEState.getRecord_setRecord, and_self, ↓reduceIte,
+                      Option.some.injEq] at hr
+                    exact congrArg PAKEPartyRecord.password hr.symm)
+                  (fun he => hg (Option.some.inj he))
+          · have hf : (r1.status == .fresh && r1.key.isNone) = false := by
+              cases h1 : r1.status <;> cases h2 : r1.key <;> simp_all
+            simpa [fpakeNetStep, fpakeRouterStep, fpakeOnBackdoor, dummy0Step, hr1, hf] using
+              ih (.inr (.testResult false)) s fg hinv hpw hfg
+      · rw [dummy0Step_eq_map_of_ne sampleKey sid q (fun g h => htp ⟨g, h⟩), PMF.bind_map]
+        exact PMF.bind_apply_mono_on_support _ true fun y hy =>
+          let hp := fpakeNet0_step_preserves sampleKey sid pw q hpw (fun g h => htp ⟨g, h⟩) hy
+          ih y.1 y.2 fg (fun hs => (hinv hs).elim fun r ⟨hr, hi⟩ => hp.1 r hr hi) hp.2 hfg
 
 /-- Bounds matching `pw` against a fresh honest party-`1` session `(1, sid)` under
 `fpakeNetStep sampleKey {0}` by matching either the program output or the first unclosed
@@ -398,7 +430,7 @@ public theorem exists_dummy0_guess_pair (sampleKey : ℕ → ProbComp Key) (κ :
       sessions := [({ party := 1, sid := sid }, { password := pw })] }
   refine ⟨(ProbOracleComp.runWith (dummy0Step sampleKey sid) np (s0 [], none)).map
     fun x => (x.1, x.2.2), fun pw => ?_⟩
-  have h1 := fpakeNet0_le_dummy0 sampleKey sid pw np (s0 pw) rfl none (by simp) (by simp)
+  have h1 := fpakeNet0_le_dummy0 sampleKey sid pw np (s0 pw) none (by simp)
     (fun _ hr => by
       simp only [s0, PAKEState.getRecord, List.lookup, beq_self_eq_true, Option.some.injEq] at hr
       exact congrArg PAKEPartyRecord.password hr.symm)
