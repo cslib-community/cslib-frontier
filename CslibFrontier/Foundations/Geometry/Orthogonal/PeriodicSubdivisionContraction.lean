@@ -283,7 +283,7 @@ theorem isSharedEndpoint_bendContractionDrawing {D : PeriodicDrawing G} (hD : D.
 /-- Contraction preserves avoidance of all original vertices other than the two endpoints. -/
 theorem bendContractionDrawing_avoidsVertices {D : PeriodicDrawing G} (hD : D.IsPlanar)
     (hG : G.IsWellFormed) (hL : D.IsLocal) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
-    {k m : ℕ} (hk : 160 * (D.gridSize : ℤ) + 800 < k) (hm : 12 * D.gridSize + 6 < m)
+    {k m : ℕ} (hk : 26 * (2 * (D.gridSize : ℝ) + 1) < k) (hm : 0 < m)
     (e : G.EdgeCopy) (v : PeriodicGraph.VertexCopy V d) (hv : v.vertex ∈ G.vertices)
     (hp : realPoint ((D.bendContractionDrawing hG hd k m).liftPoint v) ∈
       support ((D.bendContractionDrawing hG hd k m).liftRoute e)) :
@@ -415,7 +415,10 @@ theorem bendContractionDrawing_isPlanar {D : PeriodicDrawing G} (hD : D.IsPlanar
     bendContractionDrawing_endpoints hD.1 hG hd k m, ?_, ?_⟩, ?_⟩
   · intro i
     exact bendContractionRoute_simple hD hG hL hd hk hm ⟨i, 0⟩
-  · exact bendContractionDrawing_avoidsVertices hD hG hL hd hk hm
+  · have hk' : 160 * (D.gridSize : ℝ) + 800 < k := by exact_mod_cast hk
+    have hM : 0 ≤ (D.gridSize : ℝ) := Nat.cast_nonneg _
+    exact bendContractionDrawing_avoidsVertices hD hG hL hd
+      (by linarith only [hk', hM]) (by omega)
   · intro e f hne p he hf
     exact isSharedEndpoint_bendContractionDrawing hD hG hL hd hk hm hne he hf
 

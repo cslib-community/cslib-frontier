@@ -199,7 +199,7 @@ theorem bendSubdivisionRefinement_isOrthogonal (D : PeriodicDrawing G) (hG : G.I
 /-- A route of the assembled drawing avoids every lifted vertex other than its own endpoints. -/
 theorem bendSubdivisionRefinement_avoidsVertices {D : PeriodicDrawing G} (hD : D.IsPlanar)
     (hG : G.IsWellFormed) (hL : D.IsLocal) (hd : D.bendSubdivisionGraph.DegreeAtMost 4)
-    {k m : ℕ} (hk : 160 * (D.gridSize : ℤ) + 800 < k) (hm : 12 * D.gridSize + 6 < m)
+    {k m : ℕ} (hk : 26 * (2 * (D.gridSize : ℝ) + 1) < k) (hm : 0 < m)
     (e : D.bendSubdivisionGraph.EdgeCopy) (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d)
     (hv : v.vertex ∈ D.bendSubdivisionGraph.vertices)
     (hp : realPoint ((D.bendSubdivisionRefinement hG hd k m).liftPoint v) ∈
@@ -213,9 +213,8 @@ theorem bendSubdivisionRefinement_avoidsVertices {D : PeriodicDrawing G} (hD : D
   let a := N.liftPoint e.source
   let b := N.liftPoint e.target
   let B : ℤ := 2 * (D.gridSize : ℤ) + 1
-  have hk' : 160 * (D.gridSize : ℝ) + 800 < k := by exact_mod_cast hk
   have hM : 0 ≤ (D.gridSize : ℝ) := Nat.cast_nonneg _
-  have hm' : 0 < (m : ℝ) := Nat.cast_pos.mpr (by omega)
+  have hm' : 0 < (m : ℝ) := Nat.cast_pos.mpr hm
   have hfan (target : Bool)
       (hf : realPoint ((m * k) • x) ∈ support (D.bendSubdivisionLiftedFan hG hd k m ⟨e, target⟩)) :
       False := by
@@ -227,15 +226,10 @@ theorem bendSubdivisionRefinement_avoidsVertices {D : PeriodicDrawing G} (hD : D
       · exact ht
     have hxy : x ≠ y := fun he => hvw (D.liftPoint_bendSubdivision_injOn hD hv
       (i.vertex_mem (D.bendSubdivisionGraph_wellFormed hG)) he)
-    have hseg : Disjoint (segment x x) (segment y y) := by
-      simp only [segment, segment_same, Set.disjoint_singleton]
-      exact realPoint_injective.ne hxy
-    have hsep : ((m * k : ℕ) : ℝ) ≤ dist (realPoint ((m * k) • x)) (realPoint ((m * k) • y)) :=
-      dist_dilated_segments_ge (Or.inl rfl) (Or.inl rfl) hseg
-        (left_mem_segment ℝ _ _) (left_mem_segment ℝ _ _)
+    have hsep := dist_dilated_points_ge hxy (m * k)
     have hnear : dist (realPoint ((m * k) • x)) (realPoint ((m * k) • y)) ≤ 10 * (m : ℝ) :=
       D.bendSubdivisionLiftedFan_near hG hd k m hf
-    have hpos := mul_lt_mul_of_pos_left (show (10 : ℝ) < k by linarith only [hk', hM]) hm'
+    have hpos := mul_lt_mul_of_pos_left (show (10 : ℝ) < k by linarith only [hk, hM]) hm'
     push_cast at hsep
     linarith only [hnear, hsep, hpos]
   rw [liftPoint_bendSubdivisionRefinement, liftRoute_bendSubdivisionRefinement,
@@ -256,8 +250,8 @@ theorem bendSubdivisionRefinement_avoidsVertices {D : PeriodicDrawing G} (hD : D
     have hm₁ : (1 : ℝ) ≤ m := by exact_mod_cast (show 1 ≤ m by omega)
     have hB' : 0 ≤ (B : ℝ) := by exact_mod_cast (show 0 ≤ B by omega)
     have hk₁ : 26 * (B : ℝ) < k := by
-      simp only [B, Int.cast_add, Int.cast_mul, Int.cast_ofNat, Int.cast_natCast, Int.cast_one]
-      linarith only [hk', hM]
+      simpa only [B, Int.cast_add, Int.cast_mul, Int.cast_ofNat, Int.cast_natCast, Int.cast_one]
+        using hk
     have hscl := mul_lt_mul_of_pos_left hk₁ hm'
     have hextra := mul_nonneg hB' (show 0 ≤ (m : ℝ) - 1 by linarith only [hm₁])
     push_cast at hsep
