@@ -49,22 +49,21 @@ register_result "words-periodicity-theorem" where
       locator := "Section 6.2, Theorem 6.1 p. 378, Corollary 6.2 p. 379" }
   ]
   theorems := [
-    Cslib.Combinatorics.Words.exists_common_root_iff_take_wordPow_eq,
-    Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_wordPow_eq
+    Cslib.Combinatorics.Words.exists_common_root_iff_take_cycle_eq,
+    Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_cycle_eq
   ]
   review := .recorded
-  scope := "The prefix of length L of u^ω is written as the prefix of length L of u^|v| \
-    (wordPow u v.length), which is the prefix of u^ω of length |u||v|; for u, v ≠ ε, \
-    L = |u| + |v| − gcd(|u|, |v|) ≤ |u||v|, so the take-equality says exactly that u^ω and \
-    v^ω have a common prefix of length L. Theorem 6.1 is stated for all words; the source \
-    assumes u, v ∈ Σ⁺, and both sides also hold when u or v is empty. 'Powers of a same word' \
-    is u = tᵐ, v = tⁿ for some word t. Corollary 6.2 keeps the source hypothesis u, v ≠ ε \
-    (it fails for u = ε ≠ v) and uses the primitive root Words.primitiveRoot of Theorem 2.1. \
+  scope := "u^ω is the ω-sequence ωSequence.cycle u hu (hu : u ≠ ε), and 'u^ω and v^ω have a \
+    common prefix of length L' is ωSequence.take L (cycle u hu) = ωSequence.take L \
+    (cycle v hv) with L = |u| + |v| − gcd(|u|, |v|). Both results assume u, v ∈ Σ⁺, as the \
+    source does. 'Powers of a same word' is u = tᵐ, v = tⁿ for some word t. Corollary 6.2 \
+    uses the primitive root Words.primitiveRoot of Theorem 2.1. \
     The proof goes through Mathlib's List.HasPeriod.gcd (Fine–Wilf) rather than the \
     position-chasing procedure printed for Theorem 6.1."
 
 register_result "words-square-with-long-period-ends-with-cube" where
-  title := "A square v² with a period q, |v| ≤ 3q, ends with a cube x³ with |x| = |v| − q"
+  title := "A square v² with a period q, |v| ≤ 3q, ends with a cube x³ with |x| = |v| − q \
+    (truncated subtraction, so the cube is nonempty only for q < |v|)"
   topic := "combinatorics on words"
   sources := [
     { paper := ChoffrutKarhumaki1997,

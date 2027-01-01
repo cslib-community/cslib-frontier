@@ -38,7 +38,7 @@ periodicity lemma `List.HasPeriod.gcd`.
 * `Cslib.Combinatorics.Words.wordPow_eq_wordPow_iff_of_isPrimitive`,
   `Cslib.Combinatorics.Words.primitiveRoot_eq_iff`: uniqueness of the primitive root; every
   nonempty word is a power of exactly one primitive word.
-* `Cslib.Combinatorics.Words.primitiveRoot_wordPow`: `ρ(rᵏ) = ρ(r)` for `r ≠ ε`, `k ≠ 0`.
+* `Cslib.Combinatorics.Words.primitiveRoot_wordPow`: `ρ(rᵏ) = ρ(r)` for `k ≠ 0`.
 * `Cslib.Combinatorics.Words.isPrimitive_of_count_eq_one`: a word in which some letter occurs
   exactly once is primitive.
 
@@ -198,9 +198,11 @@ theorem primitiveRoot_eq_iff {w z : List α} (hw : w ≠ []) :
     exact hw hwn'
   exact ((wordPow_eq_wordPow_iff_of_isPrimitive hspec.1 hz hn').mp (hwn' ▸ hwn)).1
 
-/-- A nonzero power of a nonempty word has the same primitive root. -/
-theorem primitiveRoot_wordPow {r : List α} (hr : r ≠ []) {k : ℕ} (hk : k ≠ 0) :
+/-- A nonzero power of a word has the same primitive root. -/
+theorem primitiveRoot_wordPow (r : List α) {k : ℕ} (hk : k ≠ 0) :
     primitiveRoot (wordPow r k) = primitiveRoot r := by
+  rcases eq_or_ne r [] with rfl | hr
+  · rw [wordPow_nil]
   obtain ⟨hρ, n, hrn⟩ := (primitiveRoot_eq_iff hr).mp rfl
   have hne : wordPow r k ≠ [] := by
     rw [← List.length_pos_iff, wordPow_length]

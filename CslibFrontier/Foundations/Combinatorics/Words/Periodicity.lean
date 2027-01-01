@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Words.Primitive
+public import CslibFrontier.Foundations.Data.OmegaSequence.Cycle
 
 import CslibFrontier.Foundations.Data.List.Period
 
@@ -23,15 +24,15 @@ same primitive root. We also prove the cube lemma used for Theorem 6.3 of that c
 
 The proofs reduce to Mathlib's periodicity lemma `List.HasPeriod.gcd`.
 
-The prefix of length `L` of `u^ω` is written `(wordPow u v.length).take L`: for nonempty `u` and
-`v`, `u^{|v|}` and `v^{|u|}` are the prefixes of `u^ω` and `v^ω` of length `|u| |v|`, and
-`|u| + |v| - gcd(|u|, |v|) ≤ |u| |v|`.
+The infinite word `u^ω` is `Cslib.ωSequence.cycle u hu` for `u ≠ []`, and its prefix of length
+`L` is `Cslib.ωSequence.take L`. The proof compares these prefixes with prefixes of the finite
+powers `u^{|v|}` and `v^{|u|}`, which have length `|u| |v| ≥ |u| + |v| - gcd(|u|, |v|)`.
 
 ## Main results
 
-* `Cslib.Combinatorics.Words.exists_common_root_iff_take_wordPow_eq`: the Periodicity Theorem
+* `Cslib.Combinatorics.Words.exists_common_root_iff_take_cycle_eq`: the Periodicity Theorem
   (Theorem 6.1).
-* `Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_wordPow_eq`: Corollary 6.2.
+* `Cslib.Combinatorics.Words.primitiveRoot_eq_of_take_cycle_eq`: Corollary 6.2.
 * `Cslib.Combinatorics.Words.exists_eq_append_cube_of_hasPeriod`: Lemma 6.1, under the weaker
   hypothesis `|v| ≤ 3q`.
 
@@ -59,12 +60,29 @@ private theorem eq_wordPow_take_of_prefix {u w : List α} {g : ℕ} (hg : w.HasP
   rw [← htake]
   exact eq_wordPow_take_of_hasPeriod (List.HasPeriod.infix hg huw.isInfix) hdvd
 
-/-- **Periodicity Theorem** [ChoffrutKarhumaki1997, Theorem 6.1, p. 378]: two words `u` and `v`
-are powers of a common word iff `u^ω` and `v^ω` have a common prefix of length
-`|u| + |v| - gcd(|u|, |v|)`. The prefixes of `u^ω` and `v^ω` are written as prefixes of
-`u^{|v|}` and `v^{|u|}`, which have length `|u| |v|`. The source assumes `u, v ≠ ε`; both sides
-also hold when `u` or `v` is empty. -/
-theorem exists_common_root_iff_take_wordPow_eq (u v : List α) :
+/-- `|u| + |v| - gcd(|u|, |v|) ≤ |u| |v|` for positive lengths. -/
+private theorem add_sub_gcd_le_mul {p q : ℕ} (hp : 0 < p) (hq : 0 < q) :
+    p + q - p.gcd q ≤ p * q := by
+  have := Nat.gcd_pos_of_pos_left q hp
+  obtain ⟨a, ha⟩ := Nat.exists_eq_add_one.mpr hp
+  obtain ⟨b, hb⟩ := Nat.exists_eq_add_one.mpr hq
+  have : (a + 1) * (b + 1) = a * b + a + b + 1 := Nat.succ_mul_succ a b
+  rw [← ha, ← hb] at this
+  omega
+
+/-- The prefix of length `N ≤ k |u|` of `u^ω` is the prefix of length `N` of `uᵏ`. -/
+private theorem take_cycle_eq_take_wordPow {u : List α} (hu : u ≠ []) {N k : ℕ}
+    (hN : N ≤ k * u.length) : (ωSequence.cycle u hu).take N = (wordPow u k).take N := by
+  apply List.ext_getElem
+  · rw [ωSequence.length_take, List.length_take, wordPow_length]
+    omega
+  · intro i h1 h2
+    rw [List.getElem_take, wordPow_getElem (List.length_pos_iff.mpr hu)]
+    simp
+
+/-- Two words are powers of a common word iff the prefixes of length
+`|u| + |v| - gcd(|u|, |v|)` of `u^{|v|}` and `v^{|u|}` agree. -/
+private theorem exists_common_root_iff_take_wordPow_eq (u v : List α) :
     (∃ (t : List α) (m n : ℕ), u = wordPow t m ∧ v = wordPow t n) ↔
       (wordPow u v.length).take (u.length + v.length - u.length.gcd v.length) =
         (wordPow v u.length).take (u.length + v.length - u.length.gcd v.length) := by
@@ -84,13 +102,7 @@ theorem exists_common_root_iff_take_wordPow_eq (u v : List α) :
   have hq : 0 < q := List.length_pos_iff.mpr hv
   have hgp : p.gcd q ≤ p := Nat.le_of_dvd hp (Nat.gcd_dvd_left p q)
   have hgq : p.gcd q ≤ q := Nat.le_of_dvd hq (Nat.gcd_dvd_right p q)
-  have hLpq : L ≤ p * q := by
-    have := Nat.gcd_pos_of_pos_left q hp
-    obtain ⟨a, ha⟩ := Nat.exists_eq_add_one.mpr hp
-    obtain ⟨b, hb⟩ := Nat.exists_eq_add_one.mpr hq
-    have : (a + 1) * (b + 1) = a * b + a + b + 1 := Nat.succ_mul_succ a b
-    rw [← ha, ← hb] at this
-    omega
+  have hLpq : L ≤ p * q := add_sub_gcd_le_mul hp hq
   set w := (wordPow u q).take L with hw
   have hwl : w.length = L := by
     rw [hw, List.length_take, wordPow_length]
@@ -115,24 +127,32 @@ theorem exists_common_root_iff_take_wordPow_eq (u v : List α) :
     eq_wordPow_take_of_prefix hg huw (Nat.gcd_dvd_left p q),
     eq_wordPow_take_of_prefix hg hvw (Nat.gcd_dvd_right p q)⟩
 
+/-- **Periodicity Theorem** [ChoffrutKarhumaki1997, Theorem 6.1, p. 378]: two nonempty words
+`u` and `v` are powers of a common word iff `u^ω` and `v^ω` have a common prefix of length
+`|u| + |v| - gcd(|u|, |v|)`. -/
+theorem exists_common_root_iff_take_cycle_eq {u v : List α} (hu : u ≠ []) (hv : v ≠ []) :
+    (∃ (t : List α) (m n : ℕ), u = wordPow t m ∧ v = wordPow t n) ↔
+      (ωSequence.cycle u hu).take (u.length + v.length - u.length.gcd v.length) =
+        (ωSequence.cycle v hv).take (u.length + v.length - u.length.gcd v.length) := by
+  have hL := add_sub_gcd_le_mul (List.length_pos_iff.mpr hu) (List.length_pos_iff.mpr hv)
+  rw [take_cycle_eq_take_wordPow hu (Nat.mul_comm u.length v.length ▸ hL),
+    take_cycle_eq_take_wordPow hv hL]
+  exact exists_common_root_iff_take_wordPow_eq u v
+
 /-- [ChoffrutKarhumaki1997, Corollary 6.2, p. 379]: if `u^ω` and `v^ω` have a common prefix of
-length `|u| + |v| - gcd(|u|, |v|)`, then `u` and `v` have the same primitive root. The prefixes
-are written as in `exists_common_root_iff_take_wordPow_eq`. -/
-theorem primitiveRoot_eq_of_take_wordPow_eq {u v : List α} (hu : u ≠ []) (hv : v ≠ [])
-    (h : (wordPow u v.length).take (u.length + v.length - u.length.gcd v.length) =
-      (wordPow v u.length).take (u.length + v.length - u.length.gcd v.length)) :
+length `|u| + |v| - gcd(|u|, |v|)`, then `u` and `v` have the same primitive root. -/
+theorem primitiveRoot_eq_of_take_cycle_eq {u v : List α} (hu : u ≠ []) (hv : v ≠ [])
+    (h : (ωSequence.cycle u hu).take (u.length + v.length - u.length.gcd v.length) =
+      (ωSequence.cycle v hv).take (u.length + v.length - u.length.gcd v.length)) :
     primitiveRoot u = primitiveRoot v := by
-  obtain ⟨t, m, n, rfl, rfl⟩ := (exists_common_root_iff_take_wordPow_eq u v).mpr h
-  have ht : t ≠ [] := by
-    rintro rfl
-    exact hu (wordPow_nil m)
+  obtain ⟨t, m, n, rfl, rfl⟩ := (exists_common_root_iff_take_cycle_eq hu hv).mpr h
   have hm : m ≠ 0 := by
     rintro rfl
     exact hu (wordPow_zero t)
   have hn : n ≠ 0 := by
     rintro rfl
     exact hv (wordPow_zero t)
-  rw [primitiveRoot_wordPow ht hm, primitiveRoot_wordPow ht hn]
+  rw [primitiveRoot_wordPow t hm, primitiveRoot_wordPow t hn]
 
 /-- [ChoffrutKarhumaki1997, Lemma 6.1, p. 386]: if `w = v²` has a period `q` with
 `|v| ≤ 3q`, then `w = u x³` with `|x| = |v| - q`. The source assumes `(2/3)|v| < q < |v|`; the
