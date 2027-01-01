@@ -14,12 +14,9 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.MAC
 import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.PRF
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.HashFamily.MultiplyShift
-import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -30,10 +27,12 @@ import Mathlib.Tactic.Positivity
 This module gives zero-RO-query table-lookup preprocessing adversaries breaking unsalted
 (`Salt = Unit`) Carter-Wegman-Shoup MAC in both the PRF game (`q = 2, T = 0`) and the EUF-CMA game
 (`q = 1, T = 0`) whenever `|Tag -> Tag| <= 2 ^ S`, proves a concrete numerical separation witness
-instantiated with the `1 / 37`-AXU polynomial hash family `k * coeffPolyHash k x` over `ZMod 37`
-(`K = Tag = BitString 5`, `S = 160`, `T = 0`: `>= 1 / 2` unsalted vs `< 1 / 4` salted with
-`Salt = BitString 32`), and records closed non-vacuity examples including `T = 1` (`RHS < 1`),
-`S = 0` pure-ROM examples, and asymptotic `Negligible` examples using `multiplyShift`.
+using the `1 / 37`-AXU (`IsDeltaUniversalHash`) polynomial hash family `k * coeffPolyHash k x` over
+`ZMod 37` (weakened to `IsUniversalHash`, which is all the security proofs require, via
+`IsDeltaUniversalHash.isUniversalHash`) on `K = Tag = BitString 5`, `S = 160`, `T = 0` (`>= 1 / 2`
+unsalted vs `< 1 / 4` salted with `Salt = BitString 32`), and records closed non-vacuity examples
+including `T = 1` (`RHS < 1`), `S = 0` pure-ROM examples, and asymptotic `Negligible` examples
+using `multiplyShift`.
 
 ## Main definitions
 
@@ -110,7 +109,10 @@ public noncomputable def unsaltedCwmacMacAdversary
     (unsaltedCwmacPrfAdversary (K := K) h m0 m1 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedCwmacPrfAdversary]
-    split <;> exact OracleComp.IsCostBounded.pure _ 0
+    match c.2 with
+    | none => exact OracleComp.IsCostBounded.pure _ 0
+    | some (none, _) => exact OracleComp.IsCostBounded.pure _ 0
+    | some (some _, _) => exact OracleComp.IsCostBounded.pure _ 0
 
 /-- `unsaltedCwmacMacAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedCwmacMacAdversary
@@ -119,88 +121,26 @@ public noncomputable def unsaltedCwmacMacAdversary
     (unsaltedCwmacMacAdversary (K := K) h m0 m1 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedCwmacMacAdversary]
-    split <;> exact OracleComp.IsCostBounded.pure _ 0
+    match c.2 with
+    | none => exact OracleComp.IsCostBounded.pure _ 0
+    | some _ => exact OracleComp.IsCostBounded.pure _ 0
 
 /-! ### Expected Hit Count of `k |-> MAC_h^H((), k, m0)` -/
 
-private theorem bind_uniform_cwmac_hit_eq
-    [Fintype K] [DecidableEq K] [Fintype KH] [Nonempty KH]
-    [Fintype Digest] [DecidableEq Digest] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (h : KH → M → Digest) (m0 : M) (t : Tag) :
-    (uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag)).bind
-      (fun H => PMF.pure (decide (∃ k : K, saltedCwmacEval h H () k m0 = t))) =
-      (PMF.uniformOfFintype (K → KH)).bind fun fIn =>
-        (PMF.uniformOfFintype (K × Digest → Tag)).bind fun fOut =>
-          PMF.pure (decide (∃ k : K, fOut (k, h (fIn k) m0) = t)) := by
-  let eAll : (((K → KH) × (K × Digest → Tag)) × ((K → Tag) × (K × Digest → KH))) ≃
-      (CwmacDomain Unit K Digest → CwmacRange KH Tag) :=
-    { toFun := fun ⟨⟨fIn, fOut⟩, ⟨gIn, gOut⟩⟩ x =>
-        match x with
-        | ((), Sum.inl k) => (fIn k, gIn k)
-        | ((), Sum.inr (k, d)) => (gOut (k, d), fOut (k, d))
-      invFun := fun H =>
-        (((fun k => (H ((), Sum.inl k)).1), (fun p => (H ((), Sum.inr p)).2)),
-         ((fun k => (H ((), Sum.inl k)).2), (fun p => (H ((), Sum.inr p)).1)))
-      left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
-      right_inv := fun H => funext fun x => by
-        rcases x with ⟨⟨⟩, k | ⟨k, d⟩⟩ <;> rfl }
-  rw [uniformOracle, ← Probability.PMF.uniformOfFintype_map_equiv eAll, PMF.bind_map,
-    ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind,
-    ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  refine congrArg _ (funext fun fIn => congrArg _ (funext fun fOut => ?_))
-  have heval : ∀ g k, saltedCwmacEval h (eAll ((fIn, fOut), g)) () k m0 =
-      fOut (k, h (fIn k) m0) := fun _ _ => rfl
-  simp_rw [heval]
-  exact PMF.bind_const _ _
-
-private theorem prob_hit_cwmac_tag_eq
-    [Fintype K] [DecidableEq K] [Fintype KH] [Nonempty KH]
-    [Fintype Digest] [DecidableEq Digest] [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
-    (h : KH → M → Digest) (m0 : M) (t : Tag) :
-    ∑ H : CwmacDomain Unit K Digest → CwmacRange KH Tag,
-      (uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag) H).toReal *
-        (if ∃ k : K, saltedCwmacEval h H () k m0 = t then (1 : ℝ) else 0) =
-      1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K := by
-  let inEmb (fIn : K → KH) : Fin (Fintype.card K) ↪ (K × Digest) :=
-    ⟨fun i => ((Fintype.equivFin K).symm i, h (fIn ((Fintype.equivFin K).symm i)) m0),
-      fun _ _ hij => by simpa using (Prod.mk.inj hij).1⟩
-  have hinner (fIn : K → KH) :
-      ((PMF.uniformOfFintype (K × Digest → Tag)).bind fun fOut =>
-          PMF.pure (decide (∃ k : K, fOut (k, h (fIn k) m0) = t))) true =
-        1 - (1 - (Fintype.card Tag : ℝ≥0∞)⁻¹) ^ Fintype.card K := by
-    have hset : {fOut : K × Digest → Tag | ∃ k : K, fOut (k, h (fIn k) m0) = t} =
-        (fun fOut i => fOut (inEmb fIn i)) ⁻¹' {v | ∃ i, v i ∈ ({t} : Set Tag)} := by
-      ext fOut
-      simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff, inEmb]
-      exact ⟨fun ⟨k, hk⟩ => ⟨Fintype.equivFin K k, by
-          change fOut ((Fintype.equivFin K).symm (Fintype.equivFin K k),
-            h (fIn ((Fintype.equivFin K).symm (Fintype.equivFin K k))) m0) = t
-          simpa using hk⟩,
-        fun ⟨i, hi⟩ => ⟨(Fintype.equivFin K).symm i, hi⟩⟩
-    have hp := Probability.PMF.toOuterMeasure_iid_exists
-      (PMF.uniformOfFintype Tag) ({t} : Set Tag) (Fintype.card K)
-    rw [Probability.PMF.iid_uniformOfFintype,
-      ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding (inEmb fIn),
-      PMF.toOuterMeasure_map_apply, ← hset, PMF.toOuterMeasure_apply_singleton,
-      PMF.uniformOfFintype_apply] at hp
-    rw [PMF.bind_apply, ← hp, PMF.toOuterMeasure_apply]
-    exact tsum_congr fun fOut => by
-      by_cases hx : ∃ k : K, fOut (k, h (fIn k) m0) = t <;> simp [hx]
-  rw [show ∑ H : CwmacDomain Unit K Digest → CwmacRange KH Tag,
-        (uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag) H).toReal *
-          (if ∃ k : K, saltedCwmacEval h H () k m0 = t then (1 : ℝ) else 0) =
-        (((uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag)).bind
-          fun H => PMF.pure (decide (∃ k : K, saltedCwmacEval h H () k m0 = t))) true).toReal by
-      rw [Probability.PMF.bind_apply_toReal]
-      exact Finset.sum_congr rfl fun H _ => by
-        by_cases hx : ∃ k : K, saltedCwmacEval h H () k m0 = t <;> simp [hx],
-    bind_uniform_cwmac_hit_eq h, PMF.bind_apply]
-  simp_rw [hinner]
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, one_div]
-  have hle : (Fintype.card Tag : ℝ≥0∞)⁻¹ ≤ 1 :=
-    ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := Tag))
-  ennreal_to_real
+private def cwmacUnitEquiv (K KH Digest Tag : Type) :
+    (((K → KH) × (K → Tag) × (K × Digest → KH)) × (K × Digest → Tag)) ≃
+      (CwmacDomain Unit K Digest → CwmacRange KH Tag) where
+  toFun
+    | ⟨⟨fIn, gIn, gOut⟩, fOut⟩, ((), Sum.inl k) => (fIn k, gIn k)
+    | ⟨⟨_, _, gOut⟩, fOut⟩, ((), Sum.inr (k, d)) => (gOut (k, d), fOut (k, d))
+  invFun H :=
+    (((fun k => (H ((), Sum.inl k)).1), (fun k => (H ((), Sum.inl k)).2),
+      (fun p => (H ((), Sum.inr p)).1)), fun p => (H ((), Sum.inr p)).2)
+  left_inv := fun ⟨⟨_, _, _⟩, _⟩ => rfl
+  right_inv H := funext fun x => by
+    rcases x with ⟨⟨⟩, k | ⟨k, d⟩⟩
+    · rfl
+    · rfl
 
 private theorem expected_cwmac_table_hits_ge
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype KH] [Nonempty KH]
@@ -214,16 +154,42 @@ private theorem expected_cwmac_table_hits_ge
             if saltedCwmacEval h H () k m1 = cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0)
             then (1 : ℝ) else 0) := by
   classical
+  let eAll := cwmacUnitEquiv K KH Digest Tag
+  have hinner (fRest : (K → KH) × (K → Tag) × (K × Digest → KH)) :
+      ∑ fOut : K × Digest → Tag, (uniformOracle (K × Digest) Tag fOut).toReal *
+        ((Finset.univ.image fun k : K => fOut (k, h (fRest.1 k) m0)).card : ℝ) =
+        (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) :=
+    expected_image_card_uniformOracle (R := Tag)
+      ⟨fun k => (k, h (fRest.1 k) m0), fun _ _ hij => (Prod.mk.inj hij).1⟩
   have hexp : (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
       ∑ H : CwmacDomain Unit K Digest → CwmacRange KH Tag,
         (uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag) H).toReal *
           ((Finset.univ.image fun k : K => saltedCwmacEval h H () k m0).card : ℝ) := by
-    simp_rw [show ∀ H : CwmacDomain Unit K Digest → CwmacRange KH Tag,
-      ((Finset.univ.image fun k : K => saltedCwmacEval h H () k m0).card : ℝ) =
-        ∑ t : Tag, if ∃ k : K, saltedCwmacEval h H () k m0 = t then (1 : ℝ) else 0
-      from fun _ => by simp, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    simp_rw [prob_hit_cwmac_tag_eq h m0, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    let body (H : CwmacDomain Unit K Digest → CwmacRange KH Tag) : ℝ :=
+      (uniformOracle (CwmacDomain Unit K Digest) (CwmacRange KH Tag) H).toReal *
+        ((Finset.univ.image fun k : K => saltedCwmacEval h H () k m0).card : ℝ)
+    change _ = ∑ H, body H
+    rw [← Fintype.sum_equiv eAll (fun p => body (eAll p)) body (fun _ => rfl),
+      Fintype.sum_prod_type]
+    have havg : (Fintype.card Tag : ℝ) * (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
+        ∑ fRest : (K → KH) × (K → Tag) × (K × Digest → KH),
+          (Fintype.card ((K → KH) × (K → Tag) × (K × Digest → KH)) : ℝ)⁻¹ *
+            ∑ fOut : K × Digest → Tag, (uniformOracle (K × Digest) Tag fOut).toReal *
+              ((Finset.univ.image fun k : K => fOut (k, h (fRest.1 k) m0)).card : ℝ) := by
+      simp_rw [hinner]
+      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
+        mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
+    rw [havg]
+    refine Finset.sum_congr (M := ℝ) rfl fun fRest _ => ?_
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr (M := ℝ) rfl fun fOut _ => ?_
+    have hsplit (k : K) :
+        saltedCwmacEval h (eAll (fRest, fOut)) () k m0 = fOut (k, h (fRest.1 k) m0) := rfl
+    simp only [body, hsplit, uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal,
+      ← mul_assoc]
+    congr 1
+    rw [← Fintype.card_congr eAll]
+    simp only [Fintype.card_prod, Nat.cast_mul, mul_inv]
   rw [show ((Fintype.card Tag : ℝ) / (Fintype.card K : ℝ)) *
       (1 - (1 - 1 / (Fintype.card Tag : ℝ)) ^ Fintype.card K) =
       (Fintype.card K : ℝ)⁻¹ * ((Fintype.card Tag : ℝ) *
@@ -258,9 +224,9 @@ private theorem unsaltedCwmacPrf_rand_eq
           Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (cwmacTable h m0 m1 H x₀))
       · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     convert hrf using 1
-    simp only [saltedCwmacRandExp, saltedCwmacRandLoop, cwmacLoop, A, unsaltedCwmacPrfAdversary,
-      run_bind, run_sample, run_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, PMF.bind_apply, tsum_fintype, Fintype.sum_unique,
+    simp only [saltedCwmacRandExp, AdaptivePRF.saltedPrfRandExperiment, AdaptivePRF.saltedPrfLoop,
+      A, unsaltedCwmacPrfAdversary, run_bind, run_sample, run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_apply, tsum_fintype, Fintype.sum_unique,
       PMF.uniformOfFintype_apply, Fintype.card_unique, Nat.cast_one, inv_one, one_mul]
     rw [Function.leftInverse_invFun (tableEmb hS).injective]
   rw [Game.coe_succProbability, saltedCwmacRandGame, airomGame, PMF.bind_apply]
@@ -291,12 +257,12 @@ public theorem advantage_unsaltedCwmacPrfAdversary_ge
     rw [Game.coe_succProbability, saltedCwmacRealGame, airomGame,
       Probability.PMF.bind_apply_toReal]
     refine Finset.sum_congr rfl fun H _ => congrArg (_ * ·) ?_
-    simp only [saltedCwmacRealExp, run_bind, run_sample, ProbComp.probability_bind,
-      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique,
-      Nat.cast_one, inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit,
-      Finset.sum_singleton, ← Finset.mul_sum]
+    simp only [saltedCwmacRealExp, AdaptivePRF.saltedPrfRealExperiment, run_bind, run_sample,
+      ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
+      one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, ← Finset.mul_sum]
     refine congrArg (_ * ·) (Finset.sum_congr rfl fun k _ => ?_)
-    simp only [saltedCwmacRealLoop, cwmacQueryM, cwmacLoop, A, unsaltedCwmacPrfAdversary, run_bind,
+    simp only [AdaptivePRF.saltedPrfLoop, cwmacQueryM, A, unsaltedCwmacPrfAdversary, run_bind,
       run_query, run_pure, pure_bind]
     change (if saltedCwmacEval h H () k m1 = cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0)
         then (1 : ℝ) else 0) =
@@ -305,8 +271,9 @@ public theorem advantage_unsaltedCwmacPrfAdversary_ge
           (saltedCwmacEval h H () k m0)))]
     rw [Function.leftInverse_invFun (tableEmb hS).injective]
     by_cases hx : saltedCwmacEval h H () k m1 =
-        cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0) <;>
-      simp [hx, ProbComp.eval_pure]
+        cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0)
+    · simp [hx, ProbComp.eval_pure]
+    · simp [hx, ProbComp.eval_pure]
   have hrand_eq := unsaltedCwmacPrf_rand_eq (K := K) h hne hS
   rw [Game.coe_advantage]
   linarith [le_abs_self ((Game.succProbability (saltedCwmacRealGame (Salt := Unit) h 2 A) : ℝ) -
@@ -330,12 +297,12 @@ public theorem succProbability_unsaltedCwmacMacAdversary_ge
   refine (expected_cwmac_table_hits_ge h m0 m1).trans_eq ?_
   rw [Game.coe_succProbability, saltedCwmacMacGame, airomGame, Probability.PMF.bind_apply_toReal]
   refine Finset.sum_congr rfl fun H _ => congrArg (_ * ·) ?_
-  unfold saltedCwmacMacExp
+  unfold saltedCwmacMacExp AdaptivePRF.saltedMacExperiment
   simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
     one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, ← Finset.mul_sum]
   refine congrArg (_ * ·) (Finset.sum_congr rfl fun k _ => ?_)
-  simp only [saltedCwmacMacLoop, cwmacQueryM, unsaltedCwmacMacAdversary, run_bind, run_query,
+  simp only [AdaptivePRF.saltedMacLoop, cwmacQueryM, unsaltedCwmacMacAdversary, run_bind, run_query,
     run_pure, pure_bind]
   change (if saltedCwmacEval h H () k m1 = cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0)
       then (1 : ℝ) else 0) =
@@ -345,25 +312,26 @@ public theorem succProbability_unsaltedCwmacMacAdversary_ge
           (saltedCwmacEval h H () k m0)))]
   rw [Function.leftInverse_invFun (tableEmb hS).injective]
   by_cases hx : saltedCwmacEval h H () k m1 =
-      cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0) <;>
-    simp [hx, hne.symm, ProbComp.eval_pure]
+      cwmacTable h m0 m1 H (saltedCwmacEval h H () k m0)
+  · simp [hx, hne.symm, ProbComp.eval_pure]
+  · simp [hx, hne.symm, ProbComp.eval_pure]
 
 end Attacks
 
-/-! ### Concrete `1 / 37`-AXU Hash Family and Separation Witness -/
-
-/-- Prime instance for `ZMod 37`. -/
-public instance instFactPrime37 : Fact (Nat.Prime 37) := ⟨by decide⟩
+/-! ### Concrete `1 / 37`-AXU Hash Family Witness and Separation -/
 
 /-- Concrete `1 / 37`-AXU (`1 / 37`-Delta-universal) hash family `k * coeffPolyHash k x` over
-`ZMod 37`, reusing `Cslib.Probability.isDeltaUniversalHash_mul_coeffPolyHash`. -/
-@[expose] public def cwmacAxuHash (k : ZMod 37) (x : Fin 1 → ZMod 37) : ZMod 37 :=
-  k * Cslib.Probability.coeffPolyHash k x
+`ZMod 37`, reusing `Cslib.Probability.isDeltaUniversalHash_mul_coeffPolyHash`. Passed to the
+general security bounds (which require only almost-universality, `IsUniversalHash`) via
+`IsDeltaUniversalHash.isUniversalHash`. -/
+public def cwmacAxuHash (k : ZMod 37) (x : Fin 1 → ZMod 37) : ZMod 37 :=
+  k * @Cslib.Probability.coeffPolyHash (ZMod 37) (@ZMod.instField 37 ⟨by decide⟩) k 1 x
 
 /-- `cwmacAxuHash` is `1 / 37`-almost-Delta-universal (`1 / 37`-AXU). -/
 public theorem isDeltaUniversalHash_cwmacAxuHash :
     IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 37)) cwmacAxuHash
       (1 / 37 : ℝ≥0) := by
+  have : Fact (Nat.Prime 37) := ⟨by decide⟩
   have h := Cslib.Probability.isDeltaUniversalHash_mul_coeffPolyHash (F := ZMod 37) 1
   intro x y hxy d
   have hxy' := h x y hxy d
@@ -371,26 +339,16 @@ public theorem isDeltaUniversalHash_cwmacAxuHash :
   have heq : (1 : ℝ≥0∞) / 37 = ((1 / 37 : ℝ≥0) : ℝ≥0∞) := by
     rw [ENNReal.coe_div (by norm_num : (37 : ℝ≥0) ≠ 0), ENNReal.coe_one, ENNReal.coe_ofNat]
   rw [heq] at hxy'
-  exact hxy'
-
-private theorem one_sub_pow_le_two_fifths :
-    ((1 - 1 / (32 : ℝ)) ^ 32 : ℝ) ≤ 2 / 5 := by
-  have h1 : (1 - 1 / (32 : ℝ)) ≤ Real.exp (-(1 / 32 : ℝ)) := by
-    linarith [Real.add_one_le_exp (-(1 / 32 : ℝ))]
-  have h2 : ((1 - 1 / (32 : ℝ)) ^ 32 : ℝ) ≤ (Real.exp (-(1 / 32 : ℝ))) ^ 32 :=
-    pow_le_pow_left₀ (by norm_num) h1 32
-  have h3 : (Real.exp (-(1 / 32 : ℝ))) ^ 32 = (Real.exp 1)⁻¹ := by
-    rw [← Real.exp_natCast_mul, ← Real.exp_neg]
-    norm_num
-  have h4 : (5 / 2 : ℝ) ≤ Real.exp 1 := by
-    have hs := Real.sum_le_exp_of_nonneg (zero_le_one : (0 : ℝ) ≤ 1) 4
-    norm_num [Finset.sum_range_succ, Nat.factorial] at hs
-    linarith
-  exact (h2.trans_eq h3).trans ((inv_le_comm₀ (Real.exp_pos 1) (by norm_num)).mpr (by linarith))
+  have hfun : (fun k (z : Fin 1 → ZMod 37) => k * Cslib.Probability.coeffPolyHash k z) =
+      cwmacAxuHash := by
+    funext k z
+    rw [cwmacAxuHash]
+  rwa [hfun] at hxy'
 
 /-- **Salted vs. Unsalted Carter-Wegman-Shoup MAC Separation Witness.** Instantiated with the
-`1 / 37`-AXU family `cwmacAxuHash` over `ZMod 37`, `K = Tag = BitString 5`, `S = 160`, and `T = 0`:
-unsalted (`Salt = Unit`) MAC is broken with PRF advantage `>= 1 / 2` (`q = 2`) and EUF-CMA forgery
+`1 / 37`-AXU witness `cwmacAxuHash` over `ZMod 37` (weakened to `1 / 37`-almost-universal via
+`IsDeltaUniversalHash.isUniversalHash`), `K = Tag = BitString 5`, `S = 160`, and `T = 0`: unsalted
+(`Salt = Unit`) MAC is broken with PRF advantage `>= 1 / 2` (`q = 2`) and EUF-CMA forgery
 probability `>= 1 / 2` (`q = 1`), whereas every `(160, 0)`-`AI-ROM` adversary against salted MAC
 with `Salt = BitString 32` achieves strictly below `1 / 4` in both. -/
 public theorem salted_vs_unsalted_cwmac_separation :
@@ -424,22 +382,24 @@ public theorem salted_vs_unsalted_cwmac_separation :
   intro m0 m1
   have hne : m0 ≠ m1 := fun heq => by
     have h01 : (0 : ZMod 37) = 1 := congrFun heq 0
-    exact zero_ne_one h01
+    exact (by decide : (0 : ZMod 37) ≠ 1) h01
   have hS : Fintype.card (BitString 5 → BitString 5) ≤ 2 ^ 160 := by simp [BitString]
   have hcard : Fintype.card (BitString 5) = 32 := by simp [BitString]
   have hSalt : Fintype.card (BitString 32) = 2 ^ 32 := by simp [BitString]
   have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
     rw [Real.rpow_neg zero_le_two]
     norm_num
+  have hpow32 : ((1 - 1 / (32 : ℝ)) ^ 32 : ℝ) ≤ 2 / 5 := by
+    simpa only [Nat.cast_ofNat] using one_sub_inv_pow_le_two_fifths (n := 32) (by norm_num)
   have hh := isDeltaUniversalHash_cwmacAxuHash.isUniversalHash
   refine ⟨⟨hS, isQueryBounded_unsaltedCwmacPrfAdversary _ _ _ hS, ?_,
       isQueryBounded_unsaltedCwmacMacAdversary _ _ _ hS, ?_⟩, ?_, ?_⟩
   · have h := advantage_unsaltedCwmacPrfAdversary_ge (K := BitString 5) cwmacAxuHash hne hS
     rw [hcard] at h
-    linarith [one_sub_pow_le_two_fifths]
+    linarith
   · have h := succProbability_unsaltedCwmacMacAdversary_ge (K := BitString 5) cwmacAxuHash hne hS
     rw [hcard] at h
-    linarith [one_sub_pow_le_two_fifths]
+    linarith
   · intro State A hA
     have h := airom_saltedCwmacPRF_le (q := 2) (P := 32768) cwmacAxuHash hh A hA (by norm_num)
       (slack := 5) (by norm_num)
@@ -453,7 +413,7 @@ public theorem salted_vs_unsalted_cwmac_separation :
     linarith
   · intro State A hA
     have h := airom_saltedCwmacMac_le_two (q := 1) (P := 1024) cwmacAxuHash hh A hA
-      (slack := 5) (by norm_num) (by norm_num)
+      (slack := 5) (by norm_num)
     rw [show Nat.choose 2 2 = 1 by decide] at h
     simp only [Nat.cast_ofNat, mul_zero, Nat.cast_zero, zero_div, add_zero,
       Nat.cast_one, hSalt, hcard, h2pow, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at h
@@ -522,7 +482,7 @@ private example {State : Type}
     (hA : A.IsQueryBounded 1) :
     (Game.succProbability (saltedCwmacMacGame cwmacAxuHash 1 A) : ℝ) < 1 := by
   have hb := airom_saltedCwmacMac_le_two (q := 1) (P := 1024) cwmacAxuHash
-    isDeltaUniversalHash_cwmacAxuHash.isUniversalHash A hA (slack := 4) (by norm_num) (by norm_num)
+    isDeltaUniversalHash_cwmacAxuHash.isUniversalHash A hA (slack := 4) (by norm_num)
   have h10 : Fintype.card (BitString 10) = 1024 := by simp [BitString]
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
     rw [Real.rpow_neg zero_le_two]
@@ -584,34 +544,12 @@ private theorem isUniversalHash_cwmacMulShift (n : ℕ) :
   rw [hset]
   exact (h x y hxy).trans_eq hbound
 
-private theorem negligible_inv_two_pow :
-    Negligible (fun n => (2 ^ n : ℝ≥0)⁻¹) := by
-  have hle : ∀ᶠ n in Filter.atTop, (((2 ^ n : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) ≤ ((1 : ℕ) : ℝ) / (2 : ℝ) ^ n :=
-    .of_forall fun n => by
-      simp [one_div]
-  have hp : PolynomiallyBounded (fun _ : ℕ => 1) := .const 1
-  negligible eventually hle
-
 private theorem negligible_inv_card_bitString :
     Negligible (fun n => (Fintype.card (BitString n) : ℝ≥0)⁻¹) := by
   have heq : (fun n => (Fintype.card (BitString n) : ℝ≥0)⁻¹) = fun n => (2 ^ n : ℝ≥0)⁻¹ :=
     funext fun n => by simp [BitString]
   rw [heq]
-  exact negligible_inv_two_pow
-
-private theorem negligible_bitString_two_pow :
-    Negligible (fun n => ((2 ^ n : ℕ) : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0))) := by
-  have heq : (fun n => ((2 ^ n : ℕ) : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0))) =
-      fun n => (2 ^ n : ℝ≥0)⁻¹ :=
-    funext fun n => by
-      have hne : (2 : ℝ≥0) ^ n ≠ 0 := by positivity
-      simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-        Nat.cast_ofNat]
-      field_simp [hne]
-  rw [heq]
-  exact negligible_inv_two_pow
+  negligible
 
 private example {State : ℕ → Type}
     (A : ∀ n, AIROMAdversary
@@ -623,7 +561,7 @@ private example {State : ℕ → Type}
       (saltedCwmacRandGame n (A n))) :=
   negligible_airom_saltedCwmacPRF (ε := fun n => (2 ^ n : ℝ≥0)⁻¹) cwmacMulShift .id .id
     negligible_bitString_two_pow negligible_inv_card_bitString
-    (.of_forall isUniversalHash_cwmacMulShift) negligible_inv_two_pow A (.of_forall hA)
+    (.of_forall isUniversalHash_cwmacMulShift) (by negligible) A (.of_forall hA)
 
 private example {State : ℕ → Type}
     (A : ∀ n, AIROMAdversary
@@ -635,6 +573,6 @@ private example {State : ℕ → Type}
     Negligible (fun n => Game.succProbability (saltedCwmacMacGame (cwmacMulShift n) n (A n))) :=
   negligible_airom_saltedCwmacMac (ε := fun n => (2 ^ n : ℝ≥0)⁻¹) cwmacMulShift .id .id
     negligible_bitString_two_pow negligible_inv_card_bitString negligible_inv_card_bitString
-    (.of_forall isUniversalHash_cwmacMulShift) negligible_inv_two_pow A (.of_forall hA)
+    (.of_forall isUniversalHash_cwmacMulShift) (by negligible) A (.of_forall hA)
 
 end Cslib.Crypto.AIROM.SaltedCWMAC

@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Crypto.Models.AIROM.AdaptivePRF
 
 /-!
 # Salted Carter-Wegman-Shoup MAC Definitions in `BF-ROM` and `AI-ROM`
@@ -30,8 +30,10 @@ derived hash key and the outer tag table.
 
 * `Cslib.Crypto.AIROM.SaltedCWMAC.CwmacDomain`, `Cslib.Crypto.AIROM.SaltedCWMAC.CwmacRange`:
   domain-separated oracle domain and paired `(KH x Tag)` codomain.
-* `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacEval`: pure evaluation of `MAC_h^H(a, k, m)`.
-* `Cslib.Crypto.AIROM.SaltedCWMAC.cwmacLoop`: shared adaptive `r`-query PRF interaction loop.
+* `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacEval`, `Cslib.Crypto.AIROM.SaltedCWMAC.cwmacQueryM`:
+  pure and two-query oracle evaluation of `MAC_h^H(a, k, m)`.
+* `Cslib.Crypto.AIROM.SaltedCWMAC.cwmacLoop`: shared adaptive `r`-query PRF interaction loop
+  (reusing `Cslib.Crypto.AIROM.AdaptivePRF.saltedPrfLoop`).
 * `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacRealLoop`,
   `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacRealExp`,
   `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacRealGame`: real PRF loop, experiment, and `AI-ROM`
@@ -40,14 +42,14 @@ derived hash key and the outer tag table.
   `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacRandExp`,
   `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacRandGame`: ideal random-function PRF loop, experiment,
   and `AI-ROM` game.
-* `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacMacLoop`,
-  `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacMacExp`,
+* `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacMacExp`,
   `Cslib.Crypto.AIROM.SaltedCWMAC.saltedCwmacMacGame`: adaptive EUF-CMA (equivalently SUF-CMA for
-  deterministic MACs) loop, experiment, and `AI-ROM` game.
+  deterministic MACs) experiment and `AI-ROM` game.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_cwmacLoop`,
+* `Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_cwmacQueryM`,
+  `Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_cwmacLoop`,
   `Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_saltedCwmacRealExp`,
   `Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_saltedCwmacRandExp`,
   `Cslib.Crypto.AIROM.SaltedCWMAC.isQueryBounded_saltedCwmacMacExp`: exact query-budget bounds.
@@ -85,7 +87,8 @@ variable {Salt K KH M Digest Tag State : Type}
 `let kh := (H (a, Sum.inl k)).1; (H (a, Sum.inr (k, h kh m))).2`. -/
 @[expose] def saltedCwmacEval (h : KH → M → Digest)
     (H : CwmacDomain Salt K Digest → CwmacRange KH Tag) (a : Salt) (k : K) (m : M) : Tag :=
-  (H (a, Sum.inr (k, h (H (a, Sum.inl k)).1 m))).2
+  let kh := (H (a, Sum.inl k)).1
+  (H (a, Sum.inr (k, h kh m))).2
 
 /-- Two-query oracle program evaluating salted Carter-Wegman-Shoup MAC on `(a, k, m)`. -/
 @[expose] noncomputable def cwmacQueryM (h : KH → M → Digest) (a : Salt) (k : K) (m : M) :
@@ -100,18 +103,10 @@ function implemented by the oracle program `f`. -/
     (f : M → ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Tag)
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
-        ((M × State) ⊕ Bool)) :
-    ℕ → Option (State × Tag) →
-      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool
-  | r, st => do
-    match ← B (a, st) with
-    | Sum.inr b => return b
-    | Sum.inl (m, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        let t ← f m
-        cwmacLoop a f B r' (some (st', t))
+        ((M × State) ⊕ Bool))
+    (r : ℕ) (st : Option (State × Tag)) :
+    ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool :=
+  AdaptivePRF.saltedPrfLoop a f B r st
 
 /-- Real PRF loop evaluating `MAC_h^H(a, k, m)` with two domain-separated oracle queries per call.
 -/
@@ -132,26 +127,6 @@ function implemented by the oracle program `f`. -/
     ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool :=
   cwmacLoop a (fun m => pure (rf m)) B r st
 
-/-- Adaptive `r`-signing-query EUF-CMA loop for salted Carter-Wegman-Shoup MAC. -/
-@[expose] noncomputable def saltedCwmacMacLoop [DecidableEq M] [DecidableEq Tag]
-    (h : KH → M → Digest) (a : Salt) (k : K)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
-        ((M × State) ⊕ (M × Tag))) :
-    ℕ → List M → Option (State × Tag) →
-      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool
-  | r, log, st => do
-    match ← B (a, st) with
-    | Sum.inr (m, t) =>
-      let t' ← cwmacQueryM h a k m
-      return decide (m ∉ log ∧ t' = t)
-    | Sum.inl (m, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        let t ← cwmacQueryM h a k m
-        saltedCwmacMacLoop h a k B r' (m :: log) (some (st', t))
-
 section Experiments
 
 variable [Fintype Salt] [Nonempty Salt]
@@ -162,10 +137,8 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
         ((M × State) ⊕ Bool)) :
-    ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let k ← ProbOracleComp.sample ($ᵗ K)
-  saltedCwmacRealLoop h a k B q none
+    ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool :=
+  AdaptivePRF.saltedPrfRealExperiment (cwmacQueryM h) q B
 
 /-- Ideal `q`-query PRF experiment sampling a uniform random function `rf : M -> Tag`. -/
 @[expose] noncomputable def saltedCwmacRandExp [Fintype M] [DecidableEq M]
@@ -173,10 +146,8 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
         ((M × State) ⊕ Bool)) :
-    ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let rf ← ProbOracleComp.sample ($ᵗ (M → Tag))
-  saltedCwmacRandLoop a rf B q none
+    ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool :=
+  AdaptivePRF.saltedPrfRandExperiment q B
 
 /-- Adaptive `q`-signing-query EUF-CMA experiment for salted Carter-Wegman-Shoup MAC. -/
 @[expose] noncomputable def saltedCwmacMacExp [Fintype K] [Nonempty K]
@@ -184,10 +155,8 @@ variable [Fintype Salt] [Nonempty Salt]
     (B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
         ((M × State) ⊕ (M × Tag))) :
-    ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let k ← ProbOracleComp.sample ($ᵗ K)
-  saltedCwmacMacLoop h a k B q [] none
+    ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag) Bool :=
+  AdaptivePRF.saltedMacExperiment (cwmacQueryM h) q B
 
 section Games
 
@@ -239,20 +208,9 @@ theorem isQueryBounded_cwmacLoop {T cf : ℕ} (a : Salt)
     {B : Salt × Option (State × Tag) →
       ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
         ((M × State) ⊕ Bool)}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (st : Option (State × Tag)),
-      (cwmacLoop a f B r st).IsQueryBounded ((r + 1) * T + r * cf)
-  | 0, st => by
-    unfold cwmacLoop
-    exact ((hB (a, st)).bind (m := 0) fun resp => by cases resp <;> exact .pure _ 0).mono (by simp)
-  | r' + 1, st => by
-    unfold cwmacLoop
-    refine ((hB (a, st)).bind (m := cf + ((r' + 1) * T + r' * cf)) fun resp => ?_).mono
-      (le_of_eq (by ring))
-    cases resp with
-    | inr b => exact .pure b _
-    | inl p =>
-      exact (hf p.1).bind fun t => isQueryBounded_cwmacLoop a hf hB r' (some (p.2, t))
+    (hB : ∀ c, (B c).IsQueryBounded T) (r : ℕ) (st : Option (State × Tag)) :
+    (cwmacLoop a f B r st).IsQueryBounded ((r + 1) * T + r * cf) :=
+  AdaptivePRF.isQueryBounded_saltedPrfLoop a hf hB r st
 
 /-- `saltedCwmacRealExp h q` makes at most `(q + 1) * T + 2 * q` oracle queries. -/
 theorem isQueryBounded_saltedCwmacRealExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
@@ -264,7 +222,8 @@ theorem isQueryBounded_saltedCwmacRealExp [Fintype Salt] [Nonempty Salt] [Fintyp
     (saltedCwmacRealExp h q B).IsQueryBounded ((q + 1) * T + 2 * q) := by
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
-      isQueryBounded_cwmacLoop (cf := 2) a (isQueryBounded_cwmacQueryM h a k) hB q none).mono ?_
+      AdaptivePRF.isQueryBounded_saltedPrfLoop (cf := 2) a
+        (isQueryBounded_cwmacQueryM h a k) hB q none).mono ?_
   omega
 
 /-- `saltedCwmacRandExp q` makes at most `(q + 1) * T` oracle queries. -/
@@ -277,34 +236,9 @@ theorem isQueryBounded_saltedCwmacRandExp [Fintype Salt] [Nonempty Salt]
     (saltedCwmacRandExp q B).IsQueryBounded ((q + 1) * T) := by
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (M → Tag))).bind fun rf =>
-      isQueryBounded_cwmacLoop (cf := 0) a (fun m => .pure (rf m) 0) hB q none).mono ?_
+      AdaptivePRF.isQueryBounded_saltedPrfLoop (cf := 0) a
+        (fun m => .pure (rf m) 0) hB q none).mono ?_
   simp
-
-private theorem isQueryBounded_macLoop [DecidableEq M] [DecidableEq Tag] {T : ℕ}
-    (h : KH → M → Digest) (a : Salt) (k : K)
-    {B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
-        ((M × State) ⊕ (M × Tag))}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (log : List M) (st : Option (State × Tag)),
-      (saltedCwmacMacLoop h a k B r log st).IsQueryBounded ((r + 1) * (T + 2))
-  | 0, log, st => by
-    unfold saltedCwmacMacLoop
-    refine ((hB (a, st)).bind (m := 2) fun resp => ?_).mono (by simp)
-    cases resp with
-    | inl _ => exact .pure false 2
-    | inr p => exact (isQueryBounded_cwmacQueryM h a k p.1).bind fun _ => .pure _ 0
-  | r' + 1, log, st => by
-    unfold saltedCwmacMacLoop
-    refine ((hB (a, st)).bind (m := 2 + (r' + 1) * (T + 2)) fun resp => ?_).mono
-      (le_of_eq (by ring))
-    cases resp with
-    | inr p =>
-      exact ((isQueryBounded_cwmacQueryM h a k p.1).bind (m := 0) fun _ => .pure _ 0).mono
-        (by omega)
-    | inl p =>
-      exact ((isQueryBounded_cwmacQueryM h a k p.1).bind (m := (r' + 1) * (T + 2)) fun t =>
-        isQueryBounded_macLoop h a k hB r' (p.1 :: log) (some (p.2, t))).mono (by omega)
 
 /-- `saltedCwmacMacExp h q` makes at most `(q + 1) * (T + 2)` oracle queries. -/
 theorem isQueryBounded_saltedCwmacMacExp [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K]
@@ -314,7 +248,10 @@ theorem isQueryBounded_saltedCwmacMacExp [Fintype Salt] [Nonempty Salt] [Fintype
         ((M × State) ⊕ (M × Tag))}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedCwmacMacExp h q B).IsQueryBounded ((q + 1) * (T + 2)) := by
-  simpa [saltedCwmacMacExp] using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-    (IsQueryBounded.sample ($ᵗ K)).bind fun k => isQueryBounded_macLoop h a k hB q [] none
+  simpa [saltedCwmacMacExp, AdaptivePRF.saltedMacExperiment] using
+    (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+      (IsQueryBounded.sample ($ᵗ K)).bind fun k =>
+        AdaptivePRF.isQueryBounded_saltedMacLoop (cf := 2) a
+          (isQueryBounded_cwmacQueryM h a k) hB q [] none
 
 end Cslib.Crypto.AIROM.SaltedCWMAC

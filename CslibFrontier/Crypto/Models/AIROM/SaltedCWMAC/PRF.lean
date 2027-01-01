@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.Defs
 public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Crypto.Models.AIROM.SaltedCWMAC.Composition
-import CslibFrontier.Crypto.Models.AIROM.SaltedSIV.Planting
+import CslibFrontier.Crypto.Models.AIROM.Composition
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.UniformBound
@@ -24,15 +24,17 @@ import Mathlib.Tactic.Positivity
 # PRF Security Bounds for Salted Carter-Wegman-Shoup MAC
 
 This module proves adaptive `q`-query PRF distinguishing bounds for the salted Carter-Wegman-Shoup
-universal-hash-then-RO MAC over any `eps`-almost-universal (hence any `eps`-AXU) hash family
-`h : KH -> M -> Digest` in both `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM`, together with a junk-free
-`S = 0` pure-ROM corollary, a balanced square-root bound, and a sharp `Filter.Eventually`
-`Negligible` lift.
+universal-hash-then-RO MAC over any `eps`-almost-universal hash family `h : KH -> M -> Digest`
+(and hence any `eps`-AXU family via `IsDeltaUniversalHash.isUniversalHash`) in both `(P, T)`-
+`BF-ROM` and `(S, T)`-`AI-ROM`, together with a junk-free `S = 0` pure-ROM corollary, a balanced
+square-root bound, and a sharp `Filter.Eventually` `Negligible` lift.
+
+The adaptive UHF-then-RO switching step reuses `Cslib.Crypto.AIROM.advantage_compose_le`, the
+fixed-oracle loop compilation reuses `Cslib.Crypto.AIROM.AdaptivePRF.compilePrfLoop_spec`, and the
+`S = 0` pure-ROM lift reuses `Cslib.Crypto.AIROM.airomGame_zero_advice_eq_bfromGame`.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedCWMAC.airomGame_zero_eq_bfrom_empty`: identifies any `S = 0` `AI-ROM`
-  game with the corresponding empty-oracle `BF-ROM` game.
 * `Cslib.Crypto.AIROM.SaltedCWMAC.bfrom_saltedCwmacPRF_le`: unconditional `(P, T)`-`BF-ROM` PRF
   bound `P / (|Salt| * |K|) + ((q + 1) * T) / |K| + q.choose 2 * eps` for all `P, q, T : Nat`.
 * `Cslib.Crypto.AIROM.SaltedCWMAC.airom_saltedCwmacPRF_le`: concrete `(S, T)`-`AI-ROM` bound for
@@ -42,7 +44,7 @@ universal-hash-then-RO MAC over any `eps`-almost-universal (hence any `eps`-AXU)
 * `Cslib.Crypto.AIROM.SaltedCWMAC.airom_saltedCwmacPRF_le_sqrt`: balanced square-root `AI-ROM`
   bound valid for all `S, q, T : Nat` and `0 < slack`.
 * `Cslib.Crypto.AIROM.SaltedCWMAC.negligible_airom_saltedCwmacPRF`: asymptotic `Negligible` PRF
-  security under sharp positive sufficient hypotheses on `q`, `T`, `S / (|Salt| * |K|)`, `|K|⁻¹`,
+  security under sharp positive sufficient hypotheses on `q`, `T`, `S / (|Salt| * |K|)`, `1 / |K|`,
   and `eps`.
 -/
 
@@ -50,20 +52,6 @@ namespace Cslib.Crypto.AIROM.SaltedCWMAC
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
-
-/-- Every `S = 0` `AI-ROM` game coincides with running the online algorithm on the empty advice
-string against the empty `0`-bit-fixing oracle. -/
-public theorem airomGame_zero_eq_bfrom_empty {D R γ α : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R]
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R 0 γ α) (d : R) :
-    airomGame exp A = bfromGame (⟨∅, le_rfl, fun _ => d⟩ : BitFixingOracle D R 0) exp
-      (A.online fun i => Fin.elim0 i) := by
-  unfold airomGame bfromGame evalAgainstOracle
-  rw [SaltedSIV.toPMF_emptyOracle d]
-  refine congrArg ((uniformOracle D R).bind ·) (funext fun H => ?_)
-  have hσ : A.preprocess H = fun i => Fin.elim0 i := funext fun i => Fin.elim0 i
-  rw [hσ]
 
 /-! ### Key-Hit Decoupling and `BF-ROM` PRF Bound -/
 
@@ -79,12 +67,18 @@ public def cwmacEmb (a : Salt) (k : K) : Unit ⊕ Digest → CwmacDomain Salt K 
 /-- `cwmacEmb a k` is injective. -/
 public theorem cwmacEmb_injective (a : Salt) (k : K) :
     Function.Injective (cwmacEmb (Digest := Digest) a k) := by
-  rintro (⟨⟩ | d₁) (⟨⟩ | d₂) h <;> cases h <;> rfl
+  rintro (⟨⟩ | d₁) (⟨⟩ | d₂) h
+  · rfl
+  · cases h
+  · cases h
+  · cases h
+    rfl
 
 /-- Evaluate `MAC` from a detached `(a, k)`-slice table `f : Unit + Digest -> KH x Tag`. -/
 private def cwmacSliceEval (h : KH → M → Digest) (f : Unit ⊕ Digest → CwmacRange KH Tag)
     (m : M) : Tag :=
-  (f (Sum.inr (h (f (Sum.inl ())).1 m))).2
+  let kh := (f (Sum.inl ())).1
+  (f (Sum.inr (h kh m))).2
 
 private theorem eval_realLoop_extend_eq_pure (h : KH → M → Digest) (a : Salt) (k : K)
     (H₀ : CwmacDomain Salt K Digest → CwmacRange KH Tag)
@@ -97,7 +91,9 @@ private theorem eval_realLoop_extend_eq_pure (h : KH → M → Digest) (a : Salt
       ProbComp.eval ((saltedCwmacRealLoop h a k B r st).run fun x => pure (H x)) =
         ProbComp.eval ((cwmacLoop a (fun m => pure (cwmacSliceEval h f m)) B r st).run
           fun x => pure (H x))
-  | 0, _ => by rw [saltedCwmacRealLoop, cwmacLoop, cwmacLoop]
+  | 0, _ => by
+    rw [saltedCwmacRealLoop, cwmacLoop, cwmacLoop, AdaptivePRF.saltedPrfLoop,
+      AdaptivePRF.saltedPrfLoop]
   | r' + 1, st => by
     have hf := (cwmacEmb_injective (Digest := Digest) a k).extend_apply f H₀
     have h1 : Function.extend (cwmacEmb a k) f H₀ (a, Sum.inl k) = f (Sum.inl ()) :=
@@ -105,56 +101,16 @@ private theorem eval_realLoop_extend_eq_pure (h : KH → M → Digest) (a : Salt
     have h2 : ∀ d, Function.extend (cwmacEmb a k) f H₀ (a, Sum.inr (k, d)) = f (Sum.inr d) :=
       fun d => hf (Sum.inr d)
     dsimp only
-    rw [saltedCwmacRealLoop, cwmacLoop, cwmacLoop]
+    rw [saltedCwmacRealLoop, cwmacLoop, cwmacLoop, AdaptivePRF.saltedPrfLoop,
+      AdaptivePRF.saltedPrfLoop]
     simp only [run_bind, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
     | inr _ => rfl
     | inl p =>
-      simpa [saltedCwmacRealLoop, cwmacQueryM, cwmacSliceEval, run_bind, run_query, run_pure,
-        h1, h2] using
+      simpa [saltedCwmacRealLoop, cwmacQueryM, cwmacSliceEval, cwmacLoop, run_bind, run_query,
+        run_pure, h1, h2] using
         eval_realLoop_extend_eq_pure h a k H₀ f B r' (some (p.2, cwmacSliceEval h f p.1))
-
-private noncomputable def compileLoop (H₀ : CwmacDomain Salt K Digest → CwmacRange KH Tag)
-    (a : Salt)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
-        ((M × State) ⊕ Bool)) :
-    ℕ → Option (State × Tag) → ProbOracleComp (fun _ : M => Tag) Bool
-  | r, st => do
-    match ← ProbOracleComp.sample ((B (a, st)).run fun x => pure (H₀ x)) with
-    | Sum.inr b => return b
-    | Sum.inl (m, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        let t ← ProbOracleComp.query m
-        compileLoop H₀ a B r' (some (st', t))
-
-private theorem compileLoop_spec (H₀ : CwmacDomain Salt K Digest → CwmacRange KH Tag) (a : Salt)
-    (B : Salt × Option (State × Tag) →
-      ProbOracleComp (fun _ : CwmacDomain Salt K Digest => CwmacRange KH Tag)
-        ((M × State) ⊕ Bool)) :
-    ∀ (r : ℕ) (st : Option (State × Tag)),
-      (compileLoop H₀ a B r st).IsQueryBounded r ∧
-      ∀ g : M → Tag,
-        ProbComp.eval ((cwmacLoop a (fun m => pure (g m)) B r st).run fun x => pure (H₀ x)) =
-          ProbComp.eval ((compileLoop H₀ a B r st).run fun m => pure (g m))
-  | r, st => by
-    unfold cwmacLoop compileLoop
-    refine ⟨((IsQueryBounded.sample _).bind (m := r) fun resp => ?_).mono (by simp), fun g => ?_⟩
-    · match resp, r with
-      | .inr b, _ => exact .pure b _
-      | .inl _, 0 => exact .pure false 0
-      | .inl p, r' + 1 =>
-        exact ((IsQueryBounded.query p.1).bind (m := r') fun t =>
-          (compileLoop_spec H₀ a B r' (some (p.2, t))).1).mono (Nat.add_comm 1 r').le
-    · simp only [run_bind, run_sample, ProbComp.eval_bind]
-      refine congrArg (PMF.bind _) (funext fun resp => ?_)
-      match resp, r with
-      | .inr _, _ => rfl
-      | .inl _, 0 => rfl
-      | .inl p, r' + 1 => simpa using (compileLoop_spec H₀ a B r' (some (p.2, g p.1))).2 g
 
 private theorem adv_cwmac_extend_pw_le [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (k : K) (H₀ : CwmacDomain Salt K Digest → CwmacRange KH Tag)
@@ -171,13 +127,14 @@ private theorem adv_cwmac_extend_pw_le [DecidableEq Salt] [DecidableEq K]
   have hclose := ((ProbOracleComp.identicalUntilBad_latchHandler (fun x => PMF.pure (H₀ x))
     (fun x => PMF.pure (Function.extend (cwmacEmb a k) f H₀ x)) bad fun x _ hx => by
       rw [Function.extend_apply' _ _ _ fun ⟨y, hy⟩ => by
-        cases y <;> subst hy <;> simp [cwmacEmb, cwmacSaltOf, cwmacKeyOf, bad] at hx]).closeTo_run
-    prog false).map Prod.fst
+        rcases y with ⟨⟩ | _
+        · simp [cwmacEmb, cwmacSaltOf, cwmacKeyOf, bad, ← hy] at hx
+        · simp [cwmacEmb, cwmacSaltOf, cwmacKeyOf, bad, ← hy] at hx]).closeTo_run prog false).map
+    Prod.fst
   rw [ProbOracleComp.runWith_latchHandler_map_fst, ProbOracleComp.runWith_latchHandler_map_fst,
-    interpret_pure_eq_eval_run, interpret_pure_eq_eval_run,
+    interpret_pure_eq_eval_run, interpret_pure_eq_eval_run, Game.closeTo_iff_coe_advantage_le,
     show (fun x => PMF.pure (H₀ x)) = fun x => ProbComp.eval (pure (H₀ x)) from rfl,
-    Game.closeTo_iff_coe_advantage_le, Game.advantage_comm,
-    ProbOracleComp.runWith_latchHandler_eq_eval_runLog (fun x => pure (H₀ x)) bad prog,
+    Game.advantage_comm, ProbOracleComp.runWith_latchHandler_eq_eval_runLog _ bad prog,
     PMF.toOuterMeasure_map_apply] at hclose
   rwa [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
 
@@ -199,21 +156,22 @@ private theorem avg_adv_cwmac_extend_le [Fintype K] [Nonempty K] {q T : ℕ}
   let prog := cwmacLoop a (fun m => pure (cwmacSliceEval h f m)) B q none
   have hq : prog.IsQueryBounded ((q + 1) * T) := by
     simpa using isQueryBounded_cwmacLoop (cf := 0) a (fun _ => .pure _ 0) hB q none
-  have hpt : ∀ k, _ ≤ _ := fun k => eval_realLoop_extend_eq_pure h a k H₀ f B q none ▸
-    adv_cwmac_extend_pw_le a k H₀ f prog
-  refine (Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (hpt k) zero_le).trans ?_
+  refine (Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
+    (eval_realLoop_extend_eq_pure h a k H₀ f B q none ▸
+      adv_cwmac_extend_pw_le a k H₀ f prog) zero_le).trans ?_
   rw [← (tsum_fintype _ : (∑' k : K, _) = _), ← PMF.bind_apply]
   refine (Probability.PMF.bind_uniformOfFintype_map_true_le
-    (ProbComp.eval (prog.runLog fun x => pure (H₀ x))) _ _ fun z hz =>
-    (MeasureTheory.measure_mono fun k hk => by
-      obtain ⟨p, hp, ha, hk'⟩ :
-          ∃ p ∈ z.2, cwmacSaltOf p.1 = a ∧ cwmacKeyOf p.1 = k := by simpa using hk
-      exact List.mem_filterMap.mpr ⟨p, hp, by simp [ha, hk']⟩).trans
-    ((Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le
-      (z.2.filterMap fun p => if cwmacSaltOf p.1 = a then some (cwmacKeyOf p.1) else none)).trans
-      (mul_le_mul_left (Nat.cast_le.mpr
-        ((List.length_filterMap_le ..).trans (hq.length_runLog_le _ z hz))) _))).trans_eq
+    (ProbComp.eval (prog.runLog fun x => pure (H₀ x))) _
+    ((((q + 1) * T : ℕ) : ℝ≥0∞) * (1 / (Fintype.card K : ℝ≥0∞))) fun z hz => ?_).trans_eq
     (by simp [div_eq_mul_inv])
+  let ls := z.2.filterMap fun p => if cwmacSaltOf p.1 = a then some (cwmacKeyOf p.1) else none
+  exact (MeasureTheory.measure_mono fun k hk => by
+    obtain ⟨p, hp, ha, hk'⟩ : ∃ p ∈ z.2, cwmacSaltOf p.1 = a ∧ cwmacKeyOf p.1 = k := by
+      simpa using hk
+    exact List.mem_filterMap.mpr ⟨p, hp, by simp [ha, hk']⟩).trans
+    ((Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le ls).trans
+      (mul_le_mul_left (Nat.cast_le.mpr
+        ((List.length_filterMap_le ..).trans (hq.length_runLog_le _ z hz))) _))
 
 private def cwmacSliceEquiv :
     ((KH × (Digest → Tag)) × (Tag × (Digest → KH))) ≃
@@ -252,8 +210,7 @@ private theorem avg_decouple_salt_le {P q T : ℕ}
           Fintype.card K +
         (((q + 1) * T : ℕ) : ℝ≥0) / Fintype.card K := by
   let badKeys := (O.fixed.filter fun x => cwmacSaltOf x = a).image cwmacKeyOf
-  let μ := O.toPMF.bind fun H₀ =>
-    (uniformOracle (Unit ⊕ Digest) (CwmacRange KH Tag)).map (H₀, ·)
+  let μ := O.toPMF.bind fun H₀ => (uniformOracle (Unit ⊕ Digest) (CwmacRange KH Tag)).map (H₀, ·)
   let g0 (p : (CwmacDomain Salt K Digest → CwmacRange KH Tag) ×
       (Unit ⊕ Digest → CwmacRange KH Tag)) k : Game := ProbComp.eval
     ((saltedCwmacRealLoop h a k B q none).run
@@ -263,8 +220,8 @@ private theorem avg_decouple_salt_le {P q T : ℕ}
     ((cwmacLoop a (fun m => pure (cwmacSliceEval h p.2 m)) B q none).run fun x => pure (p.1 x))
   have hfree : ∀ k ∉ badKeys, ∀ r, cwmacEmb a k r ∉ O.fixed := fun k hk r hr =>
     hk (Finset.mem_image.mpr ⟨cwmacEmb a k r,
-      Finset.mem_filter.mpr ⟨hr, by rcases r with ⟨⟩ | _ <;> rfl⟩,
-      by rcases r with ⟨⟩ | _ <;> rfl⟩)
+      Finset.mem_filter.mpr ⟨hr, by cases r with | inl _ => rfl | inr _ => rfl⟩,
+      by cases r with | inl _ => rfl | inr _ => rfl⟩)
   simp only [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_natCast,
     ENNReal.coe_div (by exact_mod_cast Fintype.card_ne_zero : (Fintype.card K : ℝ≥0) ≠ 0)]
   rw [← PMF.bind_const (PMF.uniformOfFintype K) (O.toPMF.bind _)]
@@ -273,13 +230,13 @@ private theorem avg_decouple_salt_le {P q T : ℕ}
   refine add_le_add ((Finset.sum_le_sum fun _ _ => mul_le_mul_of_nonneg_left
     (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)) zero_le).trans_eq
       (by simp [badKeys, PMF.uniformOfFintype_apply, div_eq_mul_inv])) ?_
-  refine (Finset.sum_le_sum (g := fun k => (PMF.uniformOfFintype K) k *
-      ∑ p, μ p * (Game.advantage (g0 p k) (g1p p) : ℝ≥0∞)) fun k hk =>
-    mul_le_mul_of_nonneg_left (by
+  refine ((Finset.sum_le_sum (g := fun k => (PMF.uniformOfFintype K) k *
+      ∑ p, μ p * (Game.advantage (g0 p k) (g1p p) : ℝ≥0∞)) fun k hk => mul_le_mul_of_nonneg_left
+    (by
       rw [← O.toPMF_bind_bind_extend (cwmacEmb_injective a k) (hfree k (Finset.mem_sdiff.mp hk).2)]
       simpa only [μ, pmf_norm] using
         (Game.coe_advantage_bind_le_tsum μ (g0 · k) g1p).trans_eq (tsum_fintype _)) zero_le).trans
-    ((Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le).trans ?_)
+    (Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le)).trans ?_
   simp_rw [Finset.mul_sum]
   rw [Finset.sum_comm]
   exact (Finset.sum_le_sum fun p _ => by
@@ -336,8 +293,9 @@ public theorem bfrom_saltedCwmacPRF_le
   · rw [show bfromGame O (saltedCwmacRealExp h q) B = (PMF.uniformOfFintype Salt).bind fun a =>
         (PMF.uniformOfFintype K).bind fun k => O.toPMF.bind fun H =>
           ProbComp.eval ((saltedCwmacRealLoop h a k B q none).run fun x => pure (H x)) by
-      simp only [saltedCwmacRealExp, bfromGame, evalAgainstOracle, run_bind, run_sample,
-        ProbComp.eval_bind, ProbComp.eval_uniform]
+      simp only [saltedCwmacRealExp, AdaptivePRF.saltedPrfRealExperiment, saltedCwmacRealLoop,
+        cwmacLoop, bfromGame, evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind,
+        ProbComp.eval_uniform]
       exact (PMF.bind_comm ..).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm ..))]
     refine (NNReal.coe_le_coe.mpr ((Game.advantage_bind_uniformOfFintype_le_avg _ _).trans
       (div_le_div_of_nonneg_right (Finset.sum_le_sum fun a _ =>
@@ -352,8 +310,9 @@ public theorem bfrom_saltedCwmacPRF_le
   · rw [show bfromGame O (saltedCwmacRandExp q) B = (PMF.uniformOfFintype Salt).bind fun a =>
         O.toPMF.bind fun H₀ => (uniformOracle M Tag).bind fun rf =>
           ProbComp.eval ((saltedCwmacRandLoop a rf B q none).run fun x => pure (H₀ x)) by
-      simp only [saltedCwmacRandExp, bfromGame, evalAgainstOracle, uniformOracle, run_bind,
-        run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+      simp only [saltedCwmacRandExp, AdaptivePRF.saltedPrfRandExperiment, saltedCwmacRandLoop,
+        cwmacLoop, bfromGame, evalAgainstOracle, uniformOracle, run_bind, run_sample,
+        ProbComp.eval_bind, ProbComp.eval_uniform]
       exact PMF.bind_comm ..]
     refine Game.advantage_bind_le (PMF.uniformOfFintype Salt) _ _ fun a =>
       Game.advantage_bind_le O.toPMF _ _ fun H₀ => ?_
@@ -361,9 +320,9 @@ public theorem bfrom_saltedCwmacPRF_le
     rw [uniformOracle_cwmac_split (g := fun kh fOut =>
       ProbComp.eval ((cwmacLoop a (fun m => pure (fOut (h kh m))) B q none).run
         fun x => pure (H₀ x)))]
-    have hspec := compileLoop_spec H₀ a B q none
-    simp_rw [saltedCwmacRandLoop, hspec.2]
-    exact advantage_compose_uhf_le (PMF.uniformOfFintype KH) h hh _ hspec.1
+    have hspec := AdaptivePRF.compilePrfLoop_spec H₀ a B q none
+    simp_rw [saltedCwmacRandLoop, cwmacLoop, hspec.2]
+    exact advantage_compose_le (PMF.uniformOfFintype KH) h hh _ hspec.1
 
 end BFROM
 
@@ -405,11 +364,14 @@ public theorem airom_saltedCwmacPRF_le_pure {q T : ℕ} {ε : ℝ≥0} (h : KH �
     (Game.advantage (saltedCwmacRealGame h q A) (saltedCwmacRandGame q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q.choose 2 : ℝ) * (ε : ℝ) := by
   let d : CwmacRange KH Tag := Classical.choice inferInstance
+  let v : CwmacDomain Salt K Digest → CwmacRange KH Tag := fun _ => d
+  let σ : BitString 0 := fun i => Fin.elim0 i
   rw [saltedCwmacRealGame, saltedCwmacRandGame,
-    airomGame_zero_eq_bfrom_empty _ A d, airomGame_zero_eq_bfrom_empty _ A d]
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v σ,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v σ]
   have hb := bfrom_saltedCwmacPRF_le (q := q) h hh
-    (⟨∅, le_rfl, fun _ => d⟩ : BitFixingOracle (CwmacDomain Salt K Digest) (CwmacRange KH Tag) 0)
-    (A.online fun i => Fin.elim0 i) (hA.online_bounded _)
+    (⟨∅, le_rfl, v⟩ : BitFixingOracle (CwmacDomain Salt K Digest) (CwmacRange KH Tag) 0)
+    (A.online σ) (hA.online_bounded σ)
   simpa only [Nat.cast_zero, zero_div, zero_add] using hb
 
 /-- **Balanced Square-Root `AI-ROM` Salted Carter-Wegman-Shoup MAC PRF Bound.** Valid for all
@@ -482,7 +444,7 @@ private theorem cwmac_prf_asymp_step {S q T Scard Kcard n : ℕ} {ε adv : ℝ}
 
 /-- **Asymptotic `AI-ROM` Salted Carter-Wegman-Shoup MAC PRF Security.** Sharp lift requiring only
 `PolynomiallyBounded q`, `PolynomiallyBounded T`, `Negligible (S n / (|Salt n| * |K n|))`,
-`Negligible (|K n|⁻¹)`, eventual `eps n`-universality of `h n`, `Negligible eps`, and eventual
+`Negligible (1 / |K n|)`, eventual `eps n`-universality of `h n`, `Negligible eps`, and eventual
 `T n`-query boundedness of `A n`. -/
 public theorem negligible_airom_saltedCwmacPRF
     {Salt K KH M Digest Tag State : ℕ → Type} {S q T : ℕ → ℕ} {ε : ℕ → ℝ≥0}
