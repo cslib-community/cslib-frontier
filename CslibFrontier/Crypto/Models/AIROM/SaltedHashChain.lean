@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 import CslibFrontier.Crypto.Models.AIROM
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
@@ -652,7 +651,8 @@ private theorem bfrom_saltedHashChainRollback_good_salt {K X : Type}
         Pr[(saltedRollbackProg a L k B x0).run fun q => pure (H q)]) ≤
       ((L * (L - 1) / 2 + (L + 1) * (T + k) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
   classical
-  have hrew := congrArg (fun ν : PMF Bool => Pr[ν]) (O.toPMF_bind_bind_extend (saltSliceEmb a) hfree
+  have hrew := congrArg (fun ν : PMF Bool => Pr[ν]) (O.toPMF_bind_bind_extend
+    (e := saltSliceEmb a) (saltSliceEmb a).injective hfree
     fun H => ProbComp.eval ((ProbOracleComp.sample ($ᵗ X) >>=
       saltedRollbackProg a L k B).run fun q => pure (H q))).symm
   simp_rw [Probability.PMF.bind_apply_toReal, prob_eval_sample_uniform] at hrew
