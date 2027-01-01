@@ -272,11 +272,16 @@ private theorem exists_rat_between_fm_bounds {α : Type*} (L U : List α)
     ∃ y : ℚ, (∀ l ∈ L, fmRel (isStrict l) (loVal l) y) ∧
       (∀ u ∈ U, fmRel (isStrict u) y (hiVal u)) := by
   let _ : DecidableEq α := Classical.decEq α
-  simpa only [fmRel, List.mem_toFinset] using
-    (Cslib.ForMathlib.Finset.exists_between_of_pairwise_mixed
+  obtain ⟨y, hlo, hhi⟩ :=
+    Cslib.ForMathlib.Finset.exists_between_of_pairwise_mixed
       L.toFinset U.toFinset loVal hiVal isStrict isStrict (by
         intro l hl u hu
-        exact hpair l (List.mem_toFinset.mp hl) u (List.mem_toFinset.mp hu)))
+        simpa only [fmRel] using
+          hpair l (List.mem_toFinset.mp hl) u (List.mem_toFinset.mp hu))
+  exact ⟨y, fun l hl => by
+      simpa only [fmRel] using hlo l (List.mem_toFinset.mpr hl),
+    fun u hu => by
+      simpa only [fmRel] using hhi u (List.mem_toFinset.mpr hu)⟩
 
 private theorem fmSat_elimLast_iff {n : ℕ} (cs : List (FMConstraint (n + 1)))
     (x' : Fin n → ℚ) :
