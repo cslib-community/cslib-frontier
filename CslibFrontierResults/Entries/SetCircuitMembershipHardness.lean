@@ -75,9 +75,10 @@ register_result "set-circuit-mc-tt-complete" where
   title := "MC and MC_{2,1} for circuits over sets of naturals are many-one complete for TT(K)"
   topic := "computability"
   sources := [
-    { paper := Anonymous2026SetCircuits, theorem := "Theorem 3.1",
-      locator := "paper.pdf at 927c97c4cce007f3667047c57d3002d389da8283, Section 3 (Theorem 3.1 \
-        and its proof)" },
+    { paper := Anonymous2026SetCircuits, theorem := "Theorem 3.1, Corollary 3.3 and Lemma 3.4",
+      locator := "paper.pdf at 927c97c4cce007f3667047c57d3002d389da8283, Section 3: Theorem 3.1 \
+        (MC_{2,1}, p. 3, proof p. 4), Corollary 3.3 and its proof (unrestricted MC, p. 4), \
+        Lemma 3.4 (upper bound, p. 4), Table 1 (p. 5)" },
     { paper := Barth2017EmptinessIntegerCircuits, theorem := "Corollary 16(3)",
       locator := "LIPIcs Vol. 83 Art. 33, Section 5.2, p. 33:8 (MC(union, intersection, \
         complement, +, x) in R_tt(Sigma_1))" }
@@ -92,7 +93,8 @@ register_result "set-circuit-mc-tt-complete" where
   ]
   review := .recorded
   reviewNote := "Recorded by the authoring agent; an independent non-author source check against \
-    Anonymous2026SetCircuits Theorem 3.1 and Barth2017EmptinessIntegerCircuits Corollary 16(3) \
+    Anonymous2026SetCircuits Theorem 3.1 / Corollary 3.3 / Lemma 3.4 and \
+    Barth2017EmptinessIntegerCircuits Corollary 16(3) \
     is pending."
   scope := "Circuits, their semantics and complex gates are as in set-circuit-mc21-tt-hard. A set \
     A of a Primcodable type is computably truth-table reducible to the Kleene halting set exactly \

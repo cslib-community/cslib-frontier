@@ -20,7 +20,8 @@ import Mathlib.Data.List.Sections
 The membership problem `MC(∪, ∩, ‾, +, ×)` for circuits over sets of natural numbers is
 truth-table reducible to the halting problem
 [Barth et al., Corollary 16(3)][Barth2017EmptinessIntegerCircuits].
-This is the upper bound of Theorem 3.1 of [Anonymous][Anonymous2026SetCircuits]. Barth et al.
+This is Lemma 3.4 of [Anonymous][Anonymous2026SetCircuits], which gives the upper bounds of its
+Theorem 3.1 and Corollary 3.3. Barth et al.
 derive it from a many-one equivalence of `MC` with an emptiness problem (Corollary 16(1)) and the
 membership of the latter in `R_tt(Σ₁)` (Theorem 14(1)); the proof here is a direct one.
 
@@ -472,7 +473,7 @@ end UpperBound
 open Nat.RecursiveIn.KleenePost (halting)
 open Cslib.Complexity (TTReducible)
 
-/-- **Theorem 3.1** (upper bound)
+/-- **Lemma 3.4** of [Anonymous][Anonymous2026SetCircuits]
 [Barth et al., Corollary 16(3)][Barth2017EmptinessIntegerCircuits]: the membership problem
 `MC(∪, ∩, ‾, +, ×)` for circuits over sets of natural numbers is truth-table reducible to the
 halting problem. -/
@@ -492,7 +493,7 @@ theorem ttReducible_MC_halting : TTReducible MC halting := by
   simp [Cslib.Complexity.truthTableAnswers, List.getD_eq_getElem?_getD, hi, P]
 
 
-/-- **Theorem 3.1** (upper bound) for the restricted problems: membership for circuits with at most
+/-- **Lemma 3.4** (upper bound) for the restricted problems: membership for circuits with at most
 `k` complex multiplications and `ℓ` complex additions is truth-table reducible to the halting
 problem. -/
 theorem ttReducible_MCRestricted_halting (k ℓ : ℕ) : TTReducible (MCRestricted k ℓ) halting := by

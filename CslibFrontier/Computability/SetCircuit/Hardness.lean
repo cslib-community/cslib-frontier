@@ -33,7 +33,8 @@ enumerable nor co-computably enumerable. The same holds for `MC_{2,1}`.
 With the matching upper bound, that `MC` is truth-table reducible to the halting problem
 [Barth et al., Corollary 16(3)][Barth2017EmptinessIntegerCircuits]
 (`Cslib.SetCircuit.ttReducible_MC_halting`), `MC_{2,1}` and `MC` are complete for `TT(K)` under
-computable many-one reductions: this is Theorem 3.1 of [Anonymous][Anonymous2026SetCircuits].
+computable many-one reductions: this is Theorem 3.1 of [Anonymous][Anonymous2026SetCircuits]
+for `MC_{2,1}` and its Corollary 3.3 for `MC`, with the upper bound Lemma 3.4 there.
 
 The proof plugs the witness circuit of Lemma 3.5 (`Cslib.SetCircuit.Hardness.exists_witness`)
 into the reductions `Cslib.SetCircuit.exists_reduction_of_witness` and
@@ -45,9 +46,9 @@ into the reductions `Cslib.SetCircuit.exists_reduction_of_witness` and
   halting problem many-one reduces to `MC_{2,1}` with query `0`.
 * `Cslib.SetCircuit.exists_reduction_MC`: the same for the unrestricted problem `MC`.
 * `Cslib.SetCircuit.ttReducible_halting_iff_exists_reduction_MCRestricted`,
-  `Cslib.SetCircuit.ttReducible_halting_iff_exists_reduction_MC`: **Theorem 3.1**, the sets
-  truth-table reducible to the halting problem are exactly the sets that many-one reduce to
-  `MC_{2,1}`, or to `MC`, with query `0`.
+  `Cslib.SetCircuit.ttReducible_halting_iff_exists_reduction_MC`: **Theorem 3.1** and
+  **Corollary 3.3**, the sets truth-table reducible to the halting problem are exactly the sets
+  that many-one reduce to `MC_{2,1}`, or to `MC`, with query `0`.
 * `Cslib.SetCircuit.exists_reduction_exists_circuit`: the same for the circuits of the circuit
   framework over `sig`, through their codes.
 * `Cslib.SetCircuit.manyOneReducible_halting_MC`,
@@ -95,7 +96,7 @@ theorem exists_reduction_exists_circuit {α : Type*} [Primcodable α] {A : Set �
   let ⟨f, hf, hred⟩ := exists_reduction_MCRestricted hA
   ⟨f, hf, fun a => (hred a).trans mem_MCRestricted_iff_exists_circuit⟩
 
-/-- **Theorem 3.1** (lower bound) for the unrestricted membership problem `MC(∪, ∩, ‾, +, ×)`:
+/-- **Corollary 3.3** (lower bound), for the unrestricted membership problem `MC(∪, ∩, ‾, +, ×)`:
 every set truth-table reducible to the halting problem many-one reduces to it, with the queried
 number always `0`. -/
 theorem exists_reduction_MC {α : Type*} [Primcodable α] {A : Set α}
@@ -129,9 +130,10 @@ theorem ttReducible_halting_iff_exists_reduction_MCRestricted {α : Type*} [Prim
   ⟨exists_reduction_MCRestricted, fun h => .of_manyOneReducible_left
     (manyOneReducible_of_exists h) (ttReducible_MCRestricted_halting 2 1)⟩
 
-/-- **Theorem 3.1** for the unrestricted problem: `MC(∪, ∩, ‾, +, ×)` is complete for the sets
-truth-table reducible to the halting problem under computable many-one reductions, which can
-always use the query `0`. -/
+/-- **Corollary 3.3** (completeness of the unrestricted problem): `MC(∪, ∩, ‾, +, ×)` is complete
+for the sets truth-table reducible to the halting problem under computable many-one reductions,
+which can always use the query `0`. In the source this follows from Theorem 3.1 by the many-one
+equivalence of `MC_{2,1}` and `MC` together with the upper bound Lemma 3.4. -/
 theorem ttReducible_halting_iff_exists_reduction_MC {α : Type*} [Primcodable α] {A : Set α} :
     Complexity.TTReducible A halting ↔
       ∃ f : α → Circuit, Computable f ∧ ∀ a, a ∈ A ↔ (⟨f a, 0⟩ : Instance) ∈ MC :=
