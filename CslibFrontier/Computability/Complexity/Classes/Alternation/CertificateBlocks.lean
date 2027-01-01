@@ -674,9 +674,8 @@ theorem computableInPolyTime_certificateBlockFrame {α : Type} (enc : α ↪ Lis
     | nil => exact fun _ => const []
     | cons p ps ih =>
       intro u
-      have hwidth := (unary_eval p).comp (encoding_length enc)
-      simpa only [List.map_cons, certificateBlockMarkers, Function.comp_apply] using
-        bitsAppend ((bitsReplicate u).comp hwidth) (ih (!u))
+      simp only [List.map_cons, certificateBlockMarkers]
+      exact bitsAppend (by fun_prop) (ih (!u))
   exact ((hmarkers ps first).prod ComputableInPolyTime.id').of_enc_eq fun _ => rfl
 
 end Turing.MultiTapeATM
