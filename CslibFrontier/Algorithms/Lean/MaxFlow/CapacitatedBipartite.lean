@@ -198,7 +198,7 @@ theorem capacitatedBipartiteNetwork_cutCapacity_eq [DecidableEq L] [DecidableEq 
         (∑ u : L, ∑ v : R,
           if .left u ∈ S ∧ .right v ∉ S ∧ G (u, v) = true then 1 else 0) +
         (∑ v : R, if .right v ∈ S then capR v else 0) := by
-  obtain ⟨hs, ht⟩ : .source ∈ S ∧ .sink ∉ S := hS
+  obtain ⟨hs, ht⟩ : BipartiteVertex.source ∈ S ∧ BipartiteVertex.sink ∉ S := hS
   change Cslib.WeightedCut.cutWeight
     (bipartiteCapacity capL (fun u v => if G (u, v) then 1 else 0) capR) S = _
   simp only [Cslib.WeightedCut.cutWeight_eq_sum_ite, sum_bipartiteVertex, bipartiteCapacity,
