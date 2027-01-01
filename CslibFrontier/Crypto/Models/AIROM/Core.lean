@@ -16,6 +16,7 @@ public import CslibFrontier.Probability.MinEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Game.MultiplicativeConcrete
+import CslibFrontier.Foundations.Data.Finset.ScalarSum
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.UniformEval
@@ -115,6 +116,7 @@ public section
 
 namespace Cslib.Crypto.AIROM
 
+open Cslib.ForMathlib.Finset (inv_mul_sum_fin_le)
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal ENNReal Probability
 
@@ -1157,29 +1159,6 @@ private theorem prob_run_eq_of_isQueryBounded_zero {D R : Type}
       exact Finset.sum_congr rfl fun a _ => ih a hk
     | inr _ =>
       simp at hk
-
-/-- Pull a scalar factor `c` out of a weighted double sum and commute the summation order. -/
-theorem sum_mul_scalar_sum_comm {ι κ : Type*} [Fintype ι] [Fintype κ]
-    (a : ι → ℝ) (c : ℝ) (f : ι → κ → ℝ) :
-    (∑ i : ι, a i * (c * ∑ j : κ, f i j)) = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-  calc (∑ i : ι, a i * (c * ∑ j : κ, f i j))
-      = ∑ i : ι, ∑ j : κ, c * (a i * f i j) := by
-        refine Finset.sum_congr rfl fun i _ => ?_
-        simp_rw [Finset.mul_sum, mul_left_comm]
-    _ = ∑ j : κ, ∑ i : ι, c * (a i * f i j) := Finset.sum_comm
-    _ = c * ∑ j : κ, ∑ i : ι, a i * f i j := by
-        simp_rw [← Finset.mul_sum]
-
-/-- Uniform average over `Fin (m + 1)` of terms bounded by `B` is at most `B`. -/
-theorem inv_mul_sum_fin_le (m : ℕ) (f : Fin (m + 1) → ℝ) {B : ℝ} (h : ∀ a, f a ≤ B) :
-    ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), f a ≤ B :=
-  calc ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ a : Fin (m + 1), f a
-      ≤ ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ _a : Fin (m + 1), B := by
-        gcongr with a
-        exact h a
-    _ = B := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-          inv_mul_cancel₀ (by positivity), one_mul]
 
 /-- Bound the absolute difference of two weighted sums with nonnegative weights `w` by the
 `w`-weighted sum of pointwise absolute differences. -/
