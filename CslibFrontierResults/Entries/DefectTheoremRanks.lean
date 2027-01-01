@@ -32,7 +32,7 @@ register_result "right-unitary-iff-prefix-free-base" where
     Σ⁺."
 
 register_result "defect-theorem-prefix-rank" where
-  title := "Defect theorem for the prefix rank: p(X) ≤ f(X) ≤ |X|"
+  title := "Defect theorem for the prefix rank: p(X) ≤ r(X) ≤ |X|"
   topic := "combinatorics on words"
   sources := [
     { paper := ChoffrutKarhumaki1997,
@@ -56,7 +56,7 @@ register_result "defect-theorem-prefix-rank" where
     r(X) ≤ u(X) ≤ ‖X‖ are not covered."
 
 register_result "defect-theorem-free-rank" where
-  title := "Defect theorem for the free rank: f(X) < |X| iff X is not a code"
+  title := "Defect theorem for the free rank: r(X) < |X| iff X is not a code"
   topic := "combinatorics on words"
   sources := [
     { paper := ChoffrutKarhumaki1997,

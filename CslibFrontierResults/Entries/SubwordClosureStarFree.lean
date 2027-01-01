@@ -27,10 +27,9 @@ register_result "subword-closures-star-free" where
     Cslib.Language.isStarFree_subwordUp
   ]
   corollaries := [Cslib.Language.IsStarFree.isRegular]
-  scope := "Over a finite alphabet ([Finite α]), for every language L, subwordDown L = \
-    {w | ∃ z ∈ L, w <+ z} (the source's SW(L)) and subwordUp L = {w | ∃ z ∈ L, z <+ w} \
-    (SW₁(L), printed as SW⁻¹ in the theorem's heading) are star-free, where <+ is \
-    List.Sublist, the scattered-subword order ≼_d. This is stronger than the printed \
-    rationality, which follows by IsStarFree.isRegular. The proof of SW₁(L) follows the \
-    source (finitely many minimal elements, Higman); the proof for SW(L), left to the reader \
-    in the source, takes the complement of an upward closure."
+  scope := "Over a finite alphabet ([Finite α]), for every language L, subwordDown L = {w | ∃ z ∈ \
+    L, w <+ z} (the source's SW(L)) and subwordUp L = {w | ∃ z ∈ L, z <+ w} (the source's SW₁(L)) \
+    are star-free, where <+ is List.Sublist, the scattered-subword order ≼_d. This is stronger \
+    than the printed rationality, which follows by IsStarFree.isRegular. The proof of SW₁(L) \
+    follows the source (finitely many minimal elements, Higman); the proof for SW(L), left to the \
+    reader in the source, takes the complement of an upward closure."
