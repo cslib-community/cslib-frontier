@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import CslibFrontier.Foundations.Order.FiniteBounds
-import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
