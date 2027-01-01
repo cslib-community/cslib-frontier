@@ -392,11 +392,11 @@ private theorem fpke_liftNet_invariant {AdvQ AdvR α : Type}
   · exact hBack bq s hq
 
 /-- State of `fpke` at `C = ∅` once key generation has delivered `pk` and nothing is pending. -/
-private def PKEState.keyed (κ : ℕ) (pk : List Bool) : PKEState :=
+@[expose] def PKEState.keyed (κ : ℕ) (pk : List Bool) : PKEState :=
   { secParam := κ, decryptorCorrupt := false, pk := some pk, ready0 := some (.publicKey pk) }
 
 /-- States of the key-generation stage of `pkeDecCorrectProgram`. -/
-private def PKEKeyInv (κ : ℕ) (s : PKEState) : Prop :=
+@[expose] def PKEKeyInv (κ : ℕ) (s : PKEState) : Prop :=
   s = { secParam := κ, decryptorCorrupt := false, pending0 := some .keyGen } ∨
     ∃ pk, s = .keyed κ pk
 
@@ -412,12 +412,14 @@ private def PKEDecInv (κ : ℕ) (pk m c : List Bool) (s : PKEState) : Prop :=
     s = { PKEState.keyed κ pk with
       ready1 := some (.ciphertext c), table := [(c, m)], ready0 := some (.decryptTable c) }
 
-private theorem PKEKeyInv.backdoor (dummy : ℕ → List Bool → List Bool) (q : PKEBackQ) {κ : ℕ}
+/-- `PKEKeyInv` is preserved by every `fpke` backdoor query. -/
+theorem PKEKeyInv.backdoor (dummy : ℕ → List Bool → List Bool) (q : PKEBackQ) {κ : ℕ}
     {s : PKEState} (h : PKEKeyInv κ s) : PKEKeyInv κ (s.backdoor dummy q).2 := by
   rcases h with rfl | ⟨pk, rfl⟩ <;> cases q <;>
     simp [PKEKeyInv, PKEState.backdoor, PKEState.keyed]
 
-private theorem PKEState.backdoor_keyed (dummy : ℕ → List Bool → List Bool) (q : PKEBackQ)
+/-- Every `fpke` backdoor query leaves `PKEState.keyed kappa pk` unchanged. -/
+theorem PKEState.backdoor_keyed (dummy : ℕ → List Bool → List Bool) (q : PKEBackQ)
     (κ : ℕ) (pk : List Bool) : ((PKEState.keyed κ pk).backdoor dummy q).2 = .keyed κ pk := by
   cases q <;> simp [PKEState.backdoor, PKEState.keyed]
 
