@@ -11,7 +11,6 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.WitnessReadbac
 namespace CslibFrontierTests.PlanarThreeSATThree
 
 open Cslib.Complexity Cslib.Logic.PL
-open PlanarPositiveOneInExactThreeSATThree (ofPlanarPositiveWitness toPlanarPositiveWitness)
 
 private theorem emptyDrawing : Graph.IsPlanarOrthogonalDrawing
     (SAT.incidenceGraph ([] : CNF ℕ)) ⟨[], []⟩ := by
@@ -61,49 +60,6 @@ example : ThreeSAT.modelWitness [] (PlanarThreeSATThree.ofPlanarWitness ([], [])
     · simp [hFormula, CNF.vars]
   exact PlanarThreeSATThree.modelWitness_ofPlanarWitness
     (PlanarThreeSATThree.modelWitness_iff.mp hWord).1
-
-example : ofPlanarPositiveWitness ([], toPlanarPositiveWitness ([], [])) = [] :=
-  PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness
-    ⟨rfl, rfl, rfl⟩
-
-private def signedRepeated : CNF ℕ := [[(2 ^ 100, false), (7, true), (2 ^ 100, false)]]
-
-example :
-    let target := toPlanarPositiveOneInExactThreeSATThree signedRepeated
-    let w₀ := toPlanarPositiveWitness (signedRepeated, [false, true])
-    let w₁ := toPlanarPositiveWitness (signedRepeated, [true, true])
-    PlanarPositiveOneInExactThreeSATThree.modelWitness target w₀ ∧
-    PlanarPositiveOneInExactThreeSATThree.modelWitness target w₁ ∧
-    ofPlanarPositiveWitness (signedRepeated, w₀) = [false, true] ∧
-    w₀ ≠ w₁ ∧ ¬ PlanarPositiveOneInExactThreeSATThree.modelWitness target (false :: w₀) := by
-  intro target w₀ w₁
-  have h₀ : ThreeSAT.modelWitness signedRepeated [false, true] := by
-    unfold ThreeSAT.modelWitness
-    decide +kernel
-  have h₁ : ThreeSAT.modelWitness signedRepeated [true, true] := by
-    unfold ThreeSAT.modelWitness
-    decide +kernel
-  have hw₀ : PlanarPositiveOneInExactThreeSATThree.modelWitness target w₀ :=
-    PlanarPositiveOneInExactThreeSATThree.modelWitness_toPlanarPositiveWitness h₀
-  have hr₀ : ofPlanarPositiveWitness (signedRepeated, w₀) = [false, true] :=
-    PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness h₀
-  have hr₁ : ofPlanarPositiveWitness (signedRepeated, w₁) = [true, true] :=
-    PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness h₁
-  refine ⟨hw₀, PlanarPositiveOneInExactThreeSATThree.modelWitness_toPlanarPositiveWitness h₁,
-    hr₀, ?_, fun hb => ?_⟩
-  · intro he
-    have hr := congrArg (fun w => ofPlanarPositiveWitness (signedRepeated, w)) he
-    cases hr₀.symm.trans (hr.trans hr₁)
-  · have h := (PlanarPositiveOneInExactThreeSATThree.modelWitness_iff.mp hb).1.2.1.trans
-      (PlanarPositiveOneInExactThreeSATThree.modelWitness_iff.mp hw₀).1.2.1.symm
-    rw [List.length_cons] at h
-    exact Nat.succ_ne_self w₀.length h
-
-example : ¬∃ w, PlanarPositiveOneInExactThreeSATThree.modelWitness
-    (toPlanarPositiveOneInExactThreeSATThree [[]]) w := by
-  rw [← mem_searchDomain, PlanarPositiveOneInExactThreeSATThree.searchDomain_modelWitness,
-    mem_PlanarPositiveOneInExactThreeSATThree_toPlanar_iff]
-  simp [ThreeSAT, CNF.Satisfiable]
 
 -- The model-word readback fixture has a genuine crossing after occurrence splitting.
 set_option linter.hashCommand false in
@@ -177,9 +133,53 @@ end CslibFrontierTests.PlanarThreeSATThree
 namespace CslibFrontierTests.PlanarPositiveOneInThreeSAT
 
 open Cslib.Logic.PL Cslib.Complexity
+open PlanarPositiveOneInExactThreeSATThree (ofPlanarPositiveWitness toPlanarPositiveWitness)
 
 private def mixedSource : CNF ℕ :=
   [[(0, true), (1, false)], [(0, false), (2, true)]]
+
+example : ofPlanarPositiveWitness ([], toPlanarPositiveWitness ([], [])) = [] :=
+  PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness
+    ⟨rfl, rfl, rfl⟩
+
+private def signedRepeated : CNF ℕ := [[(2 ^ 100, false), (7, true), (2 ^ 100, false)]]
+
+example :
+    let target := toPlanarPositiveOneInExactThreeSATThree signedRepeated
+    let w₀ := toPlanarPositiveWitness (signedRepeated, [false, true])
+    let w₁ := toPlanarPositiveWitness (signedRepeated, [true, true])
+    PlanarPositiveOneInExactThreeSATThree.modelWitness target w₀ ∧
+    PlanarPositiveOneInExactThreeSATThree.modelWitness target w₁ ∧
+    ofPlanarPositiveWitness (signedRepeated, w₀) = [false, true] ∧
+    w₀ ≠ w₁ ∧ ¬ PlanarPositiveOneInExactThreeSATThree.modelWitness target (false :: w₀) := by
+  intro target w₀ w₁
+  have h₀ : ThreeSAT.modelWitness signedRepeated [false, true] := by
+    unfold ThreeSAT.modelWitness
+    decide +kernel
+  have h₁ : ThreeSAT.modelWitness signedRepeated [true, true] := by
+    unfold ThreeSAT.modelWitness
+    decide +kernel
+  have hw₀ : PlanarPositiveOneInExactThreeSATThree.modelWitness target w₀ :=
+    PlanarPositiveOneInExactThreeSATThree.modelWitness_toPlanarPositiveWitness h₀
+  have hr₀ : ofPlanarPositiveWitness (signedRepeated, w₀) = [false, true] :=
+    PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness h₀
+  have hr₁ : ofPlanarPositiveWitness (signedRepeated, w₁) = [true, true] :=
+    PlanarPositiveOneInExactThreeSATThree.ofPlanarPositiveWitness_toPlanarPositiveWitness h₁
+  refine ⟨hw₀, PlanarPositiveOneInExactThreeSATThree.modelWitness_toPlanarPositiveWitness h₁,
+    hr₀, ?_, fun hb => ?_⟩
+  · intro he
+    have hr := congrArg (fun w => ofPlanarPositiveWitness (signedRepeated, w)) he
+    cases hr₀.symm.trans (hr.trans hr₁)
+  · have h := (PlanarPositiveOneInExactThreeSATThree.modelWitness_iff.mp hb).1.2.1.trans
+      (PlanarPositiveOneInExactThreeSATThree.modelWitness_iff.mp hw₀).1.2.1.symm
+    rw [List.length_cons] at h
+    exact Nat.succ_ne_self w₀.length h
+
+example : ¬∃ w, PlanarPositiveOneInExactThreeSATThree.modelWitness
+    (toPlanarPositiveOneInExactThreeSATThree [[]]) w := by
+  rw [← mem_searchDomain, PlanarPositiveOneInExactThreeSATThree.searchDomain_modelWitness,
+    mem_PlanarPositiveOneInExactThreeSATThree_toPlanar_iff]
+  simp [ThreeSAT, CNF.Satisfiable]
 
 /-- Both source polarities are compiled away, while all four models are retained. -/
 example : (toPlanarPositiveOneInExactThreeSATThree mixedSource).oneModelCount = 4 := by
