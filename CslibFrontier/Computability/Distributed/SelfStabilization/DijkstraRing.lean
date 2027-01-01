@@ -44,9 +44,9 @@ characterizations:
 * `Cslib.Distributed.SelfStabilization.dijkstraDistRing_selfStabilizing_iff`,
   `Cslib.Distributed.SelfStabilization.dijkstraRing_selfStabilizing_iff`,
   `Cslib.Distributed.SelfStabilization.dijkstraRing_selfStabilizing_canonical_iff`: exact `n ≤ K`
-  and `n - 1 ≤ K` characterizations for the simultaneous atomic-subset and central-daemon models
-  (`2 ≤ n`, `2 ≤ K`), including stabilization to the canonical legitimate cycle
-  `DijkstraCanonicalLegitimate`.
+  and `n - 1 ≤ K` characterizations for the simultaneous atomic-subset and central-daemon models,
+  including stabilization to the canonical legitimate cycle `DijkstraCanonicalLegitimate`
+  (`2 ≤ K`).
 
 ## References
 
@@ -77,19 +77,19 @@ theorem dijkstraRing_selfStabilizing_iff {n K : ℕ} [NeZero n] [NeZero K]
       dijkstraRing_not_selfStabilizing_of_lt_pred hK (by omega) hss,
     dijkstraRing_selfStabilizing_of_pred_le hn hK⟩
 
-/-- Exact central-daemon characterization (`2 ≤ n`, `2 ≤ K`) with respect to the canonical
-legitimate cycle `DijkstraCanonicalLegitimate n K` (which satisfies all four p. 643 conditions of
+/-- Exact central-daemon characterization (`2 ≤ K`) with respect to the canonical legitimate cycle
+`DijkstraCanonicalLegitimate n K` (which satisfies all four p. 643 conditions of
 [Dijkstra][Dijkstra1974]): `dijkstraRing n K` is self-stabilizing to
 `DijkstraCanonicalLegitimate n K` iff `n - 1 ≤ K`. -/
 theorem dijkstraRing_selfStabilizing_canonical_iff {n K : ℕ} [NeZero n] [NeZero K]
-    (hn : 2 ≤ n) (hK : 2 ≤ K) :
+    (hK : 2 ≤ K) :
     SelfStabilizing (dijkstraRing n K) (DijkstraCanonicalLegitimate n K) ↔ n - 1 ≤ K :=
   ⟨fun hss => not_lt.mp fun hlt =>
       dijkstraRing_not_selfStabilizing_of_lt_pred hK (by omega)
         ⟨fun _ hs _ _ htr => dijkstraRing_legitimate_closed hK hs htr,
           dijkstraRing_not_isTerminal,
           Subrelation.wf (fun ⟨hs, htr⟩ =>
-            ⟨fun hc => hs (dijkstraCanonicalLegitimate_subset hK hc), htr⟩) hss.converges⟩,
-    dijkstraRing_selfStabilizing_canonical_of_pred_le hn hK⟩
+            ⟨fun hc => hs (dijkstraCanonicalLegitimate_subset hc), htr⟩) hss.converges⟩,
+    dijkstraRing_selfStabilizing_canonical_of_pred_le⟩
 
 end Cslib.Distributed.SelfStabilization

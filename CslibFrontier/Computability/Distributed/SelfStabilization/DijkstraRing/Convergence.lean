@@ -19,9 +19,8 @@ This module proves deadlock-freedom, the two-plateau characterization of legitim
 closure under both daemons, exact `n`-step round-robin token circulation, and worst-case
 finite-horizon convergence and self-stabilization for Dijkstra's `K`-state token ring under both
 the simultaneous atomic-subset model (`dijkstraDistRing n K`, for `2 ≤ n ≤ K`) and the central
-daemon (`dijkstraRing n K`, for `2 ≤ n`, `2 ≤ K`, `n - 1 ≤ K`, Note 1 on p. 644 of
-[Dijkstra][Dijkstra1974]), using a discrepancy potential bounding steps between firings of the
-bottom machine `0`.
+daemon (`dijkstraRing n K`, for `n - 1 ≤ K`, Note 1 on p. 644 of [Dijkstra][Dijkstra1974]), using
+a discrepancy potential bounding steps between firings of the bottom machine `0`.
 
 ## Main results
 
@@ -317,11 +316,28 @@ theorem dijkstraRing_token_circulates {n K : ℕ} [NeZero n] [NeZero K] (hK : 2 
 
 /-! ### Canonical legitimate cycle (`DijkstraCanonicalLegitimate`): closure and p. 643 (3)-(4) -/
 
-/-- Every canonical legitimate configuration has a unique privilege (`2 ≤ K`). -/
-theorem dijkstraCanonicalLegitimate_subset {n K : ℕ} [NeZero n] [NeZero K] (hK : 2 ≤ K) :
+private theorem mem_canonicalLegitimate_of_lt_two {n K : ℕ} [NeZero n] [NeZero K]
+    (h : n < 2 ∨ K < 2) (s : Fin n → Fin K) :
+    s ∈ DijkstraCanonicalLegitimate n K :=
+  ⟨0, s 0, funext fun j => by
+    simp only [dijkstraTokenConfig, Fin.val_zero, ↓reduceIte]
+    rcases h with hn | hK
+    · obtain rfl : n = 1 := Nat.le_antisymm (Nat.lt_succ_iff.mp hn) (NeZero.pos n)
+      rw [Subsingleton.elim j 0]
+    · obtain rfl : K = 1 := Nat.le_antisymm (Nat.lt_succ_iff.mp hK) (NeZero.pos K)
+      exact Subsingleton.elim (s j) (s 0)⟩
+
+/-- Every canonical legitimate configuration has a unique privilege. -/
+theorem dijkstraCanonicalLegitimate_subset {n K : ℕ} [NeZero n] [NeZero K] :
     DijkstraCanonicalLegitimate n K ⊆ DijkstraLegitimate n K := by
   rintro _ ⟨p, c, rfl⟩
-  simp [DijkstraLegitimate, dijkstraPrivilegedSet_tokenConfig hK p c]
+  by_cases hK : 2 ≤ K
+  · simp [DijkstraLegitimate, dijkstraPrivilegedSet_tokenConfig hK p c]
+  · obtain rfl : K = 1 := Nat.le_antisymm (Nat.lt_succ_iff.mp (not_le.mp hK)) (NeZero.pos K)
+    have hpriv : dijkstraPrivilegedSet (dijkstraTokenConfig n 1 p c) = {0} :=
+      (dijkstraPrivilegedSet_eq_singleton_iff _ 0).mpr (by
+        simpa only [Fin.val_zero, ↓reduceIte] using fun j => Subsingleton.elim _ _)
+    simp [DijkstraLegitimate, hpriv]
 
 private theorem dijkstraStep_tokenConfig {n K : ℕ} [NeZero n] [NeZero K]
     (p : Fin n) (c : Fin K) :
@@ -368,18 +384,20 @@ private theorem dijkstraStep_tokenConfig {n K : ℕ} [NeZero n] [NeZero K]
           omega
         simp [hjp, hp0, hiff]
 
-/-- Closure of `DijkstraCanonicalLegitimate n K` under central-daemon transitions (`2 ≤ K`,
-requirement (2) of [Dijkstra][Dijkstra1974], p. 643). -/
-theorem dijkstraRing_canonicalLegitimate_closed {n K : ℕ} [NeZero n] [NeZero K] (hK : 2 ≤ K)
+/-- Closure of `DijkstraCanonicalLegitimate n K` under central-daemon transitions (requirement (2)
+of [Dijkstra][Dijkstra1974], p. 643). -/
+theorem dijkstraRing_canonicalLegitimate_closed {n K : ℕ} [NeZero n] [NeZero K]
     {s s' : Fin n → Fin K} {i : Fin n}
     (hs : s ∈ DijkstraCanonicalLegitimate n K) (htr : (dijkstraRing n K).Tr s i s') :
     s' ∈ DijkstraCanonicalLegitimate n K := by
-  obtain ⟨p, c, rfl⟩ := hs
-  obtain ⟨hpriv, rfl⟩ := htr
-  have hip : i = p := eq_of_privileged_of_eq_singleton
-    (dijkstraPrivilegedSet_tokenConfig hK p c) hpriv
-  subst hip
-  exact ⟨i + 1, if i.val + 1 = n then c + 1 else c, dijkstraStep_tokenConfig i c⟩
+  by_cases hK : 2 ≤ K
+  · obtain ⟨p, c, rfl⟩ := hs
+    obtain ⟨hpriv, rfl⟩ := htr
+    have hip : i = p := eq_of_privileged_of_eq_singleton
+      (dijkstraPrivilegedSet_tokenConfig hK p c) hpriv
+    subst hip
+    exact ⟨i + 1, if i.val + 1 = n then c + 1 else c, dijkstraStep_tokenConfig i c⟩
+  · exact mem_canonicalLegitimate_of_lt_two (Or.inr (not_le.mp hK)) s'
 
 /-- Requirement (3) of [Dijkstra][Dijkstra1974] (p. 643): every machine privilege `p` occurs as the
 unique privilege of some canonical legitimate configuration (`2 ≤ K`). -/
@@ -389,108 +407,102 @@ theorem dijkstraCanonicalLegitimate_covers_privileges {n K : ℕ} [NeZero n] [Ne
   ⟨dijkstraTokenConfig n K p 0, ⟨p, 0, rfl⟩, dijkstraPrivilegedSet_tokenConfig hK p 0⟩
 
 /-- Requirement (4) of [Dijkstra][Dijkstra1974] (p. 643): every two canonical legitimate
-configurations are mutually reachable along central-daemon transitions (`2 ≤ K`). -/
+configurations are mutually reachable along central-daemon transitions. -/
 theorem dijkstraRing_canonicalLegitimate_mutuallyReachable {n K : ℕ} [NeZero n] [NeZero K]
-    (hK : 2 ≤ K) {s₁ s₂ : Fin n → Fin K}
+    {s₁ s₂ : Fin n → Fin K}
     (hs₁ : s₁ ∈ DijkstraCanonicalLegitimate n K) (hs₂ : s₂ ∈ DijkstraCanonicalLegitimate n K) :
     ∃ μs, (dijkstraRing n K).MTr s₁ μs s₂ := by
-  have hn0 : 0 < n := NeZero.pos n
-  have hK0 : 0 < K := NeZero.pos K
-  let cfg (k : ℕ) : Fin n → Fin K :=
-    dijkstraTokenConfig n K ⟨k % n, Nat.mod_lt k hn0⟩ ⟨(k / n) % K, Nat.mod_lt _ hK0⟩
-  have hcfg_eq (p : Fin n) (c : Fin K) : cfg (n * c.val + p.val) = dijkstraTokenConfig n K p c := by
-    simp only [cfg, Nat.mul_add_mod, Nat.mul_add_div hn0, Nat.mod_eq_of_lt p.isLt,
-      Nat.div_eq_of_lt p.isLt, Nat.add_zero, Nat.mod_eq_of_lt c.isLt, Fin.eta]
-  have hcfg_per (k : ℕ) : cfg (k + n * K) = cfg k := by
-    simp only [cfg, Nat.add_mul_mod_self_left, Nat.add_mul_div_left k K hn0, Nat.add_mod_right]
-  have hstep (k : ℕ) : (dijkstraRing n K).Tr (cfg k) ⟨k % n, Nat.mod_lt k hn0⟩ (cfg (k + 1)) := by
-    have hpriv : dijkstraPrivileged (cfg k) ⟨k % n, Nat.mod_lt k hn0⟩ := by
-      have hmem := (Finset.ext_iff.mp (dijkstraPrivilegedSet_tokenConfig hK
-        ⟨k % n, Nat.mod_lt k hn0⟩ ⟨(k / n) % K, Nat.mod_lt _ hK0⟩) _).mpr
-        (Finset.mem_singleton_self _)
-      simpa [dijkstraPrivilegedSet, cfg] using hmem
-    refine ⟨hpriv, Eq.trans (Eq.symm ?_) (dijkstraStep_tokenConfig _ _).symm⟩
-    congr 1
-    · exact Fin.ext (by rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_add_mod])
-    · apply Fin.ext
-      have hdm := Nat.div_add_mod k n
-      have hmlt := Nat.mod_lt k hn0
-      split_ifs with hlast
-      · dsimp only at hlast
-        have hk1 : k + 1 = n * (k / n + 1) := by
-          rw [Nat.mul_add, Nat.mul_one]
-          omega
-        rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_add_mod, hk1,
-          Nat.mul_div_cancel_left _ hn0]
-      · dsimp only at hlast
-        have hk1 : k + 1 = n * (k / n) + (k % n + 1) :=
-          (congrArg (· + 1) hdm.symm).trans (Nat.add_assoc _ _ _)
-        rw [hk1, Nat.mul_add_div hn0, Nat.div_eq_of_lt (a := k % n + 1) (by omega), Nat.add_zero]
-  have hwalk (a d : ℕ) : ∃ μs, (dijkstraRing n K).MTr (cfg a) μs (cfg (a + d)) := by
-    induction d with
-    | zero => exact ⟨[], .refl⟩
-    | succ d ih =>
-      obtain ⟨μs, hm⟩ := ih
-      exact ⟨μs ++ [⟨(a + d) % n, Nat.mod_lt _ hn0⟩], hm.stepR (dijkstraRing n K) (hstep (a + d))⟩
-  obtain ⟨p₁, c₁, rfl⟩ := hs₁
-  obtain ⟨p₂, c₂, rfl⟩ := hs₂
-  rw [← hcfg_eq p₁ c₁, ← hcfg_eq p₂ c₂]
-  set a := n * c₁.val + p₁.val
-  set b := n * c₂.val + p₂.val
-  have ha_lt : a < n * K := calc
-    a < n * c₁.val + n := Nat.add_lt_add_left p₁.isLt _
-    _ = n * (c₁.val + 1) := (Nat.mul_succ n c₁.val).symm
-    _ ≤ n * K := Nat.mul_le_mul_left n c₁.isLt
-  by_cases hab : a ≤ b
-  · obtain ⟨μs, hm⟩ := hwalk a (b - a)
-    exact ⟨μs, by rwa [Nat.add_sub_of_le hab] at hm⟩
-  · obtain ⟨μs, hm⟩ := hwalk a (b + n * K - a)
-    exact ⟨μs, by rwa [Nat.add_sub_of_le (by omega), hcfg_per] at hm⟩
-
-private theorem mTr_split {State Label : Type*} {lts : LTS State Label}
-    {s₀ s' : State} {μs₁ μs₂ : List Label}
-    (hmtr : lts.MTr s₀ (μs₁ ++ μs₂) s') :
-    ∃ s_mid, lts.MTr s₀ μs₁ s_mid ∧ lts.MTr s_mid μs₂ s' := by
-  induction μs₁ generalizing s₀ with
-  | nil => exact ⟨s₀, .refl, hmtr⟩
-  | cons a tl ih =>
-    cases hmtr with
-    | stepL htr hrest =>
-      obtain ⟨s_mid, h1, h2⟩ := ih hrest
-      exact ⟨s_mid, .stepL htr h1, h2⟩
+  by_cases hK : 2 ≤ K
+  · have hn0 : 0 < n := NeZero.pos n
+    have hK0 : 0 < K := NeZero.pos K
+    let cfg (k : ℕ) : Fin n → Fin K :=
+      dijkstraTokenConfig n K ⟨k % n, Nat.mod_lt k hn0⟩ ⟨(k / n) % K, Nat.mod_lt _ hK0⟩
+    have hcfg_eq (p : Fin n) (c : Fin K) :
+        cfg (n * c.val + p.val) = dijkstraTokenConfig n K p c := by
+      simp only [cfg, Nat.mul_add_mod, Nat.mul_add_div hn0, Nat.mod_eq_of_lt p.isLt,
+        Nat.div_eq_of_lt p.isLt, Nat.add_zero, Nat.mod_eq_of_lt c.isLt, Fin.eta]
+    have hcfg_per (k : ℕ) : cfg (k + n * K) = cfg k := by
+      simp only [cfg, Nat.add_mul_mod_self_left, Nat.add_mul_div_left k K hn0, Nat.add_mod_right]
+    have hstep (k : ℕ) : (dijkstraRing n K).Tr (cfg k) ⟨k % n, Nat.mod_lt k hn0⟩ (cfg (k + 1)) := by
+      have hpriv : dijkstraPrivileged (cfg k) ⟨k % n, Nat.mod_lt k hn0⟩ := by
+        have hmem := (Finset.ext_iff.mp (dijkstraPrivilegedSet_tokenConfig hK
+          ⟨k % n, Nat.mod_lt k hn0⟩ ⟨(k / n) % K, Nat.mod_lt _ hK0⟩) _).mpr
+          (Finset.mem_singleton_self _)
+        simpa [dijkstraPrivilegedSet, cfg] using hmem
+      refine ⟨hpriv, Eq.trans (Eq.symm ?_) (dijkstraStep_tokenConfig _ _).symm⟩
+      congr 1
+      · exact Fin.ext (by rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_add_mod])
+      · apply Fin.ext
+        have hdm := Nat.div_add_mod k n
+        have hmlt := Nat.mod_lt k hn0
+        split_ifs with hlast
+        · dsimp only at hlast
+          have hk1 : k + 1 = n * (k / n + 1) := by
+            rw [Nat.mul_add, Nat.mul_one]
+            omega
+          rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_add_mod, hk1,
+            Nat.mul_div_cancel_left _ hn0]
+        · dsimp only at hlast
+          have hk1 : k + 1 = n * (k / n) + (k % n + 1) :=
+            (congrArg (· + 1) hdm.symm).trans (Nat.add_assoc _ _ _)
+          rw [hk1, Nat.mul_add_div hn0, Nat.div_eq_of_lt (a := k % n + 1) (by omega), Nat.add_zero]
+    have hwalk (a d : ℕ) : ∃ μs, (dijkstraRing n K).MTr (cfg a) μs (cfg (a + d)) := by
+      induction d with
+      | zero => exact ⟨[], .refl⟩
+      | succ d ih =>
+        obtain ⟨μs, hm⟩ := ih
+        exact ⟨μs ++ [⟨(a + d) % n, Nat.mod_lt _ hn0⟩], hm.stepR (dijkstraRing n K) (hstep (a + d))⟩
+    obtain ⟨p₁, c₁, rfl⟩ := hs₁
+    obtain ⟨p₂, c₂, rfl⟩ := hs₂
+    rw [← hcfg_eq p₁ c₁, ← hcfg_eq p₂ c₂]
+    set a := n * c₁.val + p₁.val
+    set b := n * c₂.val + p₂.val
+    have ha_lt : a < n * K := calc
+      a < n * c₁.val + n := Nat.add_lt_add_left p₁.isLt _
+      _ = n * (c₁.val + 1) := (Nat.mul_succ n c₁.val).symm
+      _ ≤ n * K := Nat.mul_le_mul_left n c₁.isLt
+    by_cases hab : a ≤ b
+    · obtain ⟨μs, hm⟩ := hwalk a (b - a)
+      exact ⟨μs, by rwa [Nat.add_sub_of_le hab] at hm⟩
+    · obtain ⟨μs, hm⟩ := hwalk a (b + n * K - a)
+      exact ⟨μs, by rwa [Nat.add_sub_of_le (by omega), hcfg_per] at hm⟩
+  · obtain rfl : K = 1 := Nat.le_antisymm (Nat.lt_succ_iff.mp (not_le.mp hK)) (NeZero.pos K)
+    exact ⟨[], (funext fun j => Subsingleton.elim (s₁ j) (s₂ j)) ▸ .refl⟩
 
 /-- From any unique-privilege configuration `s ∈ DijkstraLegitimate n K`, at most `n - 1`
 central-daemon transitions reach and stay in the canonical legitimate cycle
-`DijkstraCanonicalLegitimate n K` (`2 ≤ K`). -/
+`DijkstraCanonicalLegitimate n K`. -/
 theorem dijkstraRing_mTr_canonicalLegitimate_of_legitimate {n K : ℕ} [NeZero n] [NeZero K]
-    (hK : 2 ≤ K) {s s' : Fin n → Fin K} {μs : List (Fin n)}
+    {s s' : Fin n → Fin K} {μs : List (Fin n)}
     (hs : s ∈ DijkstraLegitimate n K) (hmtr : (dijkstraRing n K).MTr s μs s')
     (hlen : n - 1 ≤ μs.length) :
     s' ∈ DijkstraCanonicalLegitimate n K := by
-  obtain ⟨p, hp⟩ := Finset.card_eq_one.mp hs
-  let d : ℕ := if p.val = 0 then 0 else n - p.val
-  have hd_le : d ≤ μs.length := by
-    have : d ≤ n - 1 := by
+  by_cases hK : 2 ≤ K
+  · obtain ⟨p, hp⟩ := Finset.card_eq_one.mp hs
+    let d : ℕ := if p.val = 0 then 0 else n - p.val
+    have hd_le : d ≤ μs.length := by
+      have : d ≤ n - 1 := by
+        dsimp only [d]
+        split_ifs <;> omega
+      omega
+    rw [← List.take_append_drop d μs] at hmtr
+    obtain ⟨s_mid, hm₁, hm₂⟩ := hmtr.split
+    have hmid_priv := (dijkstraRing_token_circulates hK hp hm₁).1
+    have hmid_zero : dijkstraPrivilegedSet s_mid = {0} := by
+      rw [hmid_priv, List.length_take_of_le hd_le]
+      congr 1
+      apply Fin.ext
       dsimp only [d]
-      split_ifs <;> omega
-    omega
-  rw [← List.take_append_drop d μs] at hmtr
-  obtain ⟨s_mid, hm₁, hm₂⟩ := mTr_split hmtr
-  have hmid_priv := (dijkstraRing_token_circulates hK hp hm₁).1
-  have hmid_zero : dijkstraPrivilegedSet s_mid = {0} := by
-    rw [hmid_priv, List.length_take_of_le hd_le]
-    congr 1
-    apply Fin.ext
-    dsimp only [d]
-    split_ifs with hp0
-    · simp [hp0]
-    · rw [show p.val + (n - p.val) = n by omega, Nat.mod_self, Fin.val_zero]
-  have hmid_const := (dijkstraPrivilegedSet_eq_singleton_iff s_mid 0).mp hmid_zero
-  simp only [Fin.val_zero, ↓reduceIte] at hmid_const
-  have hmid_can : s_mid ∈ DijkstraCanonicalLegitimate n K :=
-    ⟨0, s_mid 0, funext fun j => by simp [dijkstraTokenConfig, hmid_const j]⟩
-  exact (dijkstraRing n K).mtrInv_of_trInv
-    (fun _ _ _ h hmem => dijkstraRing_canonicalLegitimate_closed hK hmem h) _ _ _ hm₂ hmid_can
+      split_ifs with hp0
+      · simp [hp0]
+      · rw [show p.val + (n - p.val) = n by omega, Nat.mod_self, Fin.val_zero]
+    have hmid_const := (dijkstraPrivilegedSet_eq_singleton_iff s_mid 0).mp hmid_zero
+    simp only [Fin.val_zero, ↓reduceIte] at hmid_const
+    have hmid_can : s_mid ∈ DijkstraCanonicalLegitimate n K :=
+      ⟨0, s_mid 0, funext fun j => by simp [dijkstraTokenConfig, hmid_const j]⟩
+    exact (dijkstraRing n K).mtrInv_of_trInv
+      (fun _ _ _ h hmem => dijkstraRing_canonicalLegitimate_closed hmem h) _ _ _ hm₂ hmid_can
+  · exact mem_canonicalLegitimate_of_lt_two (Or.inr (not_le.mp hK)) s'
 
 private theorem dijkstraRing_mTr_to_distRing {n K : ℕ} [NeZero n] [NeZero K]
     {s s' : Fin n → Fin K} {μs : List (Fin n)}
@@ -745,11 +757,7 @@ theorem dijkstraRing_mTr_legitimate_of_le {n K : ℕ} [NeZero n] [NeZero K]
   dijkstraDistRing_mTr_legitimate_of_le hn hnK (dijkstraRing_mTr_to_distRing hmtr)
     (by simpa using hlen)
 
-/-- Original explicit worst-case convergence bound under a central daemon when `2 ≤ n`, `2 ≤ K`,
-and `n - 1 ≤ K` (quantitative refinement of Note 1 of [Dijkstra][Dijkstra1974], p. 644): every
-execution of length at least `(K + 1) * (n * (n - 1) / 2) + (K + 1)` ends in
-`DijkstraLegitimate n K`. -/
-theorem dijkstraRing_mTr_legitimate_of_pred_le {n K : ℕ} [NeZero n] [NeZero K]
+private theorem dijkstraRing_mTr_legitimate_of_pred_le_of_two_le {n K : ℕ} [NeZero n] [NeZero K]
     (hn : 2 ≤ n) (hK : 2 ≤ K) (hnK : n - 1 ≤ K) {s₀ s' : Fin n → Fin K} {μs : List (Fin n)}
     (hmtr : (dijkstraRing n K).MTr s₀ μs s')
     (hlen : (K + 1) * (n * (n - 1) / 2) + (K + 1) ≤ μs.length) :
@@ -810,6 +818,18 @@ theorem dijkstraRing_mTr_legitimate_of_pred_le {n K : ℕ} [NeZero n] [NeZero K]
             Finset.card_lt_card (lt_of_le_of_ne (Finset.subset_univ _) hsurj))
           (dijkstraRing_mTr_to_distRing hmtr) hs'))
 
+/-- Original explicit worst-case convergence bound under a central daemon when `n - 1 ≤ K`
+(quantitative refinement of Note 1 of [Dijkstra][Dijkstra1974], p. 644): every execution of length
+at least `(K + 1) * (n * (n - 1) / 2) + (K + 1)` ends in `DijkstraLegitimate n K`. -/
+theorem dijkstraRing_mTr_legitimate_of_pred_le {n K : ℕ} [NeZero n] [NeZero K]
+    (hnK : n - 1 ≤ K) {s₀ s' : Fin n → Fin K} {μs : List (Fin n)}
+    (hmtr : (dijkstraRing n K).MTr s₀ μs s')
+    (hlen : (K + 1) * (n * (n - 1) / 2) + (K + 1) ≤ μs.length) :
+    s' ∈ DijkstraLegitimate n K := by
+  by_cases h2 : 2 ≤ n ∧ 2 ≤ K
+  · exact dijkstraRing_mTr_legitimate_of_pred_le_of_two_le h2.1 h2.2 hnK hmtr hlen
+  · exact dijkstraCanonicalLegitimate_subset (mem_canonicalLegitimate_of_lt_two (by omega) s')
+
 /-- Note 1 of [Dijkstra][Dijkstra1974] (p. 644): under a central daemon, `n - 1 ≤ K` (`K ≥ N` for
 `n = N + 1` machines, with `2 ≤ n` and `2 ≤ K`) suffices for self-stabilization to
 `DijkstraLegitimate n K` (for the explicit original step bound, see
@@ -821,38 +841,39 @@ theorem dijkstraRing_selfStabilizing_of_pred_le {n K : ℕ} [NeZero n] [NeZero K
   SelfStabilizing.of_mTr_bound ((K + 1) * (n * (n - 1) / 2) + (K + 1))
     (fun _ hs _ _ htr => dijkstraRing_legitimate_closed hK hs htr)
     dijkstraRing_not_isTerminal
-    (fun _ _ _ hmtr hlen => dijkstraRing_mTr_legitimate_of_pred_le hn hK hnK hmtr hlen)
+    (fun _ _ _ hmtr hlen =>
+      dijkstraRing_mTr_legitimate_of_pred_le_of_two_le hn hK hnK hmtr hlen)
 
 /-- Original explicit worst-case convergence bound to the canonical legitimate cycle
-`DijkstraCanonicalLegitimate n K` under a central daemon when `2 ≤ n`, `2 ≤ K`, and `n - 1 ≤ K`:
-every execution of length at least `(K + 1) * (n * (n - 1) / 2) + (K + 1) + (n - 1)` ends in
+`DijkstraCanonicalLegitimate n K` under a central daemon when `n - 1 ≤ K`: every execution of
+length at least `(K + 1) * (n * (n - 1) / 2) + (K + 1) + (n - 1)` ends in
 `DijkstraCanonicalLegitimate n K`. -/
 theorem dijkstraRing_mTr_canonicalLegitimate_of_pred_le {n K : ℕ} [NeZero n] [NeZero K]
-    (hn : 2 ≤ n) (hK : 2 ≤ K) (hnK : n - 1 ≤ K) {s₀ s' : Fin n → Fin K} {μs : List (Fin n)}
+    (hnK : n - 1 ≤ K) {s₀ s' : Fin n → Fin K} {μs : List (Fin n)}
     (hmtr : (dijkstraRing n K).MTr s₀ μs s')
     (hlen : (K + 1) * (n * (n - 1) / 2) + (K + 1) + (n - 1) ≤ μs.length) :
     s' ∈ DijkstraCanonicalLegitimate n K := by
   let B := (K + 1) * (n * (n - 1) / 2) + (K + 1)
   have hB : B ≤ μs.length := by omega
   rw [← List.take_append_drop B μs] at hmtr
-  obtain ⟨s_mid, hm₁, hm₂⟩ := mTr_split hmtr
-  have hleg := dijkstraRing_mTr_legitimate_of_pred_le hn hK hnK hm₁
+  obtain ⟨s_mid, hm₁, hm₂⟩ := hmtr.split
+  have hleg := dijkstraRing_mTr_legitimate_of_pred_le hnK hm₁
     (by rw [List.length_take_of_le hB])
-  exact dijkstraRing_mTr_canonicalLegitimate_of_legitimate hK hleg hm₂ (by
+  exact dijkstraRing_mTr_canonicalLegitimate_of_legitimate hleg hm₂ (by
     rw [List.length_drop]
     omega)
 
 /-- Self-stabilization of Dijkstra's `K`-state token ring under a central daemon to the canonical
 legitimate cycle `DijkstraCanonicalLegitimate n K` (which satisfies all four p. 643 conditions of
-[Dijkstra][Dijkstra1974], including privilege coverage and mutual reachability) whenever `2 ≤ n`,
-`2 ≤ K`, and `n - 1 ≤ K` (Note 1, p. 644). -/
+[Dijkstra][Dijkstra1974], including privilege coverage and mutual reachability) whenever `n - 1 ≤ K`
+(Note 1, p. 644). -/
 theorem dijkstraRing_selfStabilizing_canonical_of_pred_le {n K : ℕ} [NeZero n] [NeZero K]
-    (hn : 2 ≤ n) (hK : 2 ≤ K) (hnK : n - 1 ≤ K) :
+    (hnK : n - 1 ≤ K) :
     SelfStabilizing (dijkstraRing n K) (DijkstraCanonicalLegitimate n K) :=
   SelfStabilizing.of_mTr_bound ((K + 1) * (n * (n - 1) / 2) + (K + 1) + (n - 1))
-    (fun _ hs _ _ htr => dijkstraRing_canonicalLegitimate_closed hK hs htr)
+    (fun _ hs _ _ htr => dijkstraRing_canonicalLegitimate_closed hs htr)
     dijkstraRing_not_isTerminal
     (fun _ _ _ hmtr hlen =>
-      dijkstraRing_mTr_canonicalLegitimate_of_pred_le hn hK hnK hmtr hlen)
+      dijkstraRing_mTr_canonicalLegitimate_of_pred_le hnK hmtr hlen)
 
 end Cslib.Distributed.SelfStabilization
