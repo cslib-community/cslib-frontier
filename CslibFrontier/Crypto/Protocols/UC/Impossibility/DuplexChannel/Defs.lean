@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -41,6 +41,8 @@ adversary-controlled unauthenticated network (`recv i` pops party `i`'s pending 
   pending outgoing message slot and write-once received output slot.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.PlainDuplexProtocol`: pair of independent parties plus
   a fixed finite relay schedule.
+* `Cslib.Crypto.Protocols.UC.DuplexChannel.DuplexPairState`: 2-field pair of independent party
+  states with `O(1)` `get`/`set` operations.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.honestDuplexRun`: honest-relay execution returning the
   receiver's final polled output.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.deliverGame`: Boolean game testing whether the receiver
@@ -48,7 +50,9 @@ adversary-controlled unauthenticated network (`recv i` pops party `i`'s pending 
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.deliverProb`: probability that `deliverGame` outputs
   `true`.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.DuplexEnv`,
-  `Cslib.Crypto.Protocols.UC.DuplexChannel.DuplexProg`: UC environment and program abbreviations.
+  `Cslib.Crypto.Protocols.UC.DuplexChannel.DuplexProg`,
+  `Cslib.Crypto.Protocols.UC.DuplexChannel.DuplexAdv`: UC environment, program, and adversary
+  abbreviations.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.honestRelayLoop`,
   `Cslib.Crypto.Protocols.UC.DuplexChannel.honestDuplexEnv`: honest-relay UC environment.
 * `Cslib.Crypto.Protocols.UC.DuplexChannel.mitmRelayLoop`,
@@ -208,16 +212,75 @@ public theorem PlainDuplexProtocol.IsBounded.party {Msg : Type} {P : PlainDuplex
   · exact hP.1
   · exact hP.2
 
-/-- Dependent pair of independent party states for `P`. -/
-public abbrev DuplexPairState {Msg : Type} (P : PlainDuplexProtocol Msg) : Type :=
-  ∀ i : Fin 2, PlainDuplexPartyState (P.party i)
+/-- Pair of independent party states for `P` (stored directly in two fields for `O(1)` access). -/
+public structure DuplexPairState {Msg : Type} (P : PlainDuplexProtocol Msg) : Type where
+  /-- Local state of party `0`. -/
+  party0 : PlainDuplexPartyState P.party0
+  /-- Local state of party `1`. -/
+  party1 : PlainDuplexPartyState P.party1
 
-/-- Build a `DuplexPairState` from states for party `0` and party `1`. -/
-@[expose] public def mkDuplexPair {Msg : Type} (P : PlainDuplexProtocol Msg)
-    (s0 : PlainDuplexPartyState (P.party 0)) (s1 : PlainDuplexPartyState (P.party 1)) :
-    DuplexPairState P
-  | 0 => s0
-  | 1 => s1
+/-- Read party `i`'s state from a `DuplexPairState`. -/
+@[expose] public def DuplexPairState.get {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) : (i : Fin 2) → PlainDuplexPartyState (P.party i)
+  | 0 => s.party0
+  | 1 => s.party1
+
+/-- Replace party `i`'s state in a `DuplexPairState`. -/
+@[expose] public def DuplexPairState.set {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) : (i : Fin 2) → PlainDuplexPartyState (P.party i) → DuplexPairState P
+  | 0, t => { s with party0 := t }
+  | 1, t => { s with party1 := t }
+
+/-- Two `DuplexPairState`s are equal if both party states agree. -/
+public theorem DuplexPairState.ext {Msg : Type} {P : PlainDuplexProtocol Msg}
+    {x y : DuplexPairState P} (h0 : x.party0 = y.party0) (h1 : x.party1 = y.party1) : x = y := by
+  rcases x with ⟨_, _⟩
+  rcases y with ⟨_, _⟩
+  subst h0 h1
+  rfl
+
+/-- Reading party `0`'s state returns `party0`. -/
+@[simp] public theorem DuplexPairState.get_zero {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) : s.get 0 = s.party0 := rfl
+
+/-- Reading party `1`'s state returns `party1`. -/
+@[simp] public theorem DuplexPairState.get_one {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) : s.get 1 = s.party1 := rfl
+
+/-- Updating party `0`'s state replaces `party0`. -/
+@[simp] public theorem DuplexPairState.set_zero {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) (t : PlainDuplexPartyState P.party0) :
+    s.set 0 t = { s with party0 := t } := rfl
+
+/-- Updating party `1`'s state replaces `party1`. -/
+@[simp] public theorem DuplexPairState.set_one {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) (t : PlainDuplexPartyState P.party1) :
+    s.set 1 t = { s with party1 := t } := rfl
+
+/-- Updating party `i`'s state and reading it back yields the new state. -/
+@[simp] public theorem DuplexPairState.get_set_self {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) (i : Fin 2) (t : PlainDuplexPartyState (P.party i)) :
+    (s.set i t).get i = t := by
+  fin_cases i <;> rfl
+
+/-- Updating party `i`'s state leaves the other party `j != i`'s state unchanged. -/
+@[simp] public theorem DuplexPairState.get_set_of_ne {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) {i j : Fin 2} (h : j ≠ i)
+    (t : PlainDuplexPartyState (P.party i)) : (s.set i t).get j = s.get j := by
+  fin_cases i <;> fin_cases j <;> first | exact absurd rfl h | rfl
+
+/-- Overwriting party `i`'s state twice keeps only the second state. -/
+@[simp] public theorem DuplexPairState.set_set_self {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) (i : Fin 2) (t₁ t₂ : PlainDuplexPartyState (P.party i)) :
+    (s.set i t₁).set i t₂ = s.set i t₂ := by
+  fin_cases i <;> rfl
+
+/-- Updating distinct parties `i != j` commutes. -/
+public theorem DuplexPairState.set_comm {Msg : Type} {P : PlainDuplexProtocol Msg}
+    (s : DuplexPairState P) {i j : Fin 2} (h : i ≠ j)
+    (ti : PlainDuplexPartyState (P.party i)) (tj : PlainDuplexPartyState (P.party j)) :
+    (s.set i ti).set j tj = (s.set j tj).set i ti := by
+  fin_cases i <;> fin_cases j <;> first | exact absurd rfl h | rfl
 
 /-- Embed a plain-model two-party duplex protocol into a UC `Protocol` over the unauthenticated
 network `(DuplexNetQ Msg, DuplexNetR Msg)`. Parties have disjoint state and initialize
@@ -229,23 +292,23 @@ independently; corrupted-party slots return trivial replies. -/
     init := do
       let s0 ← (P.party 0).initState κ
       let s1 ← (P.party 1).initState κ
-      return mkDuplexPair P s0 s1
+      return ⟨s0, s1⟩
     handle
       | .inl (i, x) => fun s =>
           if i ∈ C then pure (none, s)
           else do
-            let (o, si') ← ProbOracleComp.sample ((P.party i).stepInput κ x (s i))
-            return (o, Function.update s i si')
+            let (o, si') ← ProbOracleComp.sample ((P.party i).stepInput κ x (s.get i))
+            return (o, s.set i si')
       | .inr (.recv i) => fun s =>
           if i ∈ C then pure (.msg none, s)
           else
-            let (m, si') := (s i).popPending
-            pure (.msg m, Function.update s i si')
+            let (m, si') := (s.get i).popPending
+            pure (.msg m, s.set i si')
       | .inr (.deliver i m) => fun s =>
           if i ∈ C then pure (.ack, s)
           else do
-            let si' ← ProbOracleComp.sample ((P.party i).stepDeliver κ m (s i))
-            return (.ack, Function.update s i si')
+            let si' ← ProbOracleComp.sample ((P.party i).stepDeliver κ m (s.get i))
+            return (.ack, s.set i si')
   }
 
 /-- Execute one step of `DuplexRelayStep` on a pair of independent honest party states. -/
@@ -254,16 +317,16 @@ independently; corrupted-party slots return trivial replies. -/
     ProbComp (DuplexPairState P) :=
   match step with
   | .input i => do
-    let (_, si') ← (P.party i).stepInput κ (inp i) (s i)
-    return Function.update s i si'
+    let (_, si') ← (P.party i).stepInput κ (inp i) (s.get i)
+    return s.set i si'
   | .relay src =>
-    let (m?, sSrc') := (s src).popPending
-    let s₁ := Function.update s src sSrc'
+    let (m?, sSrc') := (s.get src).popPending
+    let s₁ := s.set src sSrc'
     match m? with
     | none => pure s₁
     | some m => do
-      let sDst' ← (P.party (1 - src)).stepDeliver κ m (s₁ (1 - src))
-      return Function.update s₁ (1 - src) sDst'
+      let sDst' ← (P.party (1 - src)).stepDeliver κ m (s₁.get (1 - src))
+      return s₁.set (1 - src) sDst'
 
 /-- Execute a finite list of `DuplexRelayStep`s sequentially on honest party states. -/
 @[expose] public def honestDuplexLoop {Msg : Type} (P : PlainDuplexProtocol Msg) (κ : ℕ)
@@ -278,8 +341,8 @@ independently; corrupted-party slots return trivial replies. -/
     (inp : Fin 2 → AuthInput) (κ : ℕ) : ProbComp (Option (List Bool)) := do
   let s0 ← (P.party 0).initState κ
   let s1 ← (P.party 1).initState κ
-  let sEnd ← honestDuplexLoop P κ inp P.sched (mkDuplexPair P s0 s1)
-  let (out, _) ← (P.party (1 - dir)).stepInput κ .recv (sEnd (1 - dir))
+  let sEnd ← honestDuplexLoop P κ inp P.sched ⟨s0, s1⟩
+  let (out, _) ← (P.party (1 - dir)).stepInput κ .recv (sEnd.get (1 - dir))
   return out
 
 /-- Boolean game testing whether receiver `1 - dir` outputs `some w` in `honestDuplexRun`. -/
@@ -311,6 +374,12 @@ public abbrev DuplexProg (Msg : Type) (α : Type) :=
     (execSpec 2 AuthInput (List Bool)
       (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
       (RoutedNetR (List Bool) (DuplexNetR Msg))) α
+
+/-- Adversary type matching `fauthDuplex` and the unauthenticated network interface. -/
+public abbrev DuplexAdv (Msg : Type) :=
+  ExecAdversary 2 AuthInput (List Bool) DuplexBackdoor (Option (List Bool))
+    (RoutedNetQ 2 AuthInput (DuplexNetQ Msg))
+    (RoutedNetR (List Bool) (DuplexNetR Msg))
 
 /-- Relay loop driving both real parties along `sched` using `inp`. -/
 @[expose] public def honestRelayLoop {Msg : Type} (inp : Fin 2 → AuthInput) :

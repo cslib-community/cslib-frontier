@@ -27,11 +27,9 @@ register_result "uc-impossibility-duplex-channel" where
     eval_exec_real_mitmForgeEnv,
     eval_exec_fauthDuplex_mitmForgeEnv_eq_pure_false,
     deliverProb_le_advantage_mitmForge,
-    deliverProb_le_of_indistinguishableWithin_mitmForge,
     eval_exec_real_mitmTamperEnv,
     eval_exec_fauthDuplex_mitmTamperEnv_eq_pure_false,
     deliverProb_le_advantage_mitmTamper,
-    deliverProb_le_of_indistinguishableWithin_mitmTamper,
     isQueryBounded_mitmForgeEnv,
     isExtQueryBounded_mitmForgeEnv,
     mitmForgeEnv_polyBounded,
@@ -40,10 +38,7 @@ register_result "uc-impossibility-duplex-channel" where
     mitmTamperEnv_polyBounded,
     not_emulatesDummyWithin_fauthDuplex_forge,
     not_realizesWithin_fauthDuplex_forge,
-    not_realizes_fauthDuplex_forge,
-    not_emulatesDummyWithin_fauthDuplex_tamper,
-    not_realizesWithin_fauthDuplex_tamper,
-    not_realizes_fauthDuplex_tamper
+    not_realizes_fauthDuplex_forge
   ]
   corollaries := [
     TypedPush.ucTypedPushGame_real_mitmForge_eq,
@@ -56,8 +51,7 @@ register_result "uc-impossibility-duplex-channel" where
     TypedPush.ucTypedPushGame_fauthDuplex_mitmTamper_eq_pure_false,
     TypedPush.deliverProb_le_typedPush_advantage_mitmTamper,
     TypedPush.deliverProb_le_of_typedPush_indistinguishableWithin_mitmTamper,
-    TypedPush.not_typedPush_indistinguishableWithin_fauthDuplex_tamper,
-    TypedPush.not_typedPush_realizes_fauthDuplex_tamper
+    TypedPush.not_typedPush_indistinguishableWithin_fauthDuplex_tamper
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) proving plain-model \
@@ -72,7 +66,8 @@ register_result "uc-impossibility-duplex-channel" where
     unauthenticated network without CRS, PKI, pre-shared keys, or authenticated channels. Provides \
     two C = empty dummy-adversary attacks: (1) unauthenticated forgery (mitmForgeEnv), where \
     honest sender dir never sends; and (2) active message substitution (mitmTamperEnv), where \
-    honest sender dir sends a valid word w0 kappa and the MITM delivers w1 kappa != w0 kappa. \
-    Ideal executions evaluate unconditionally to PMF.pure false in both pull and TypedPush (no \
-    simulator query bound or ideal-side fuel hypothesis needed). Simulators S kappa C are chosen \
-    before the environment as in Realizes."
+    honest sender dir first sends w0 kappa and the MITM delivers w1 kappa != w0 kappa (without \
+    requiring dom kappa (w0 kappa) = true, since an out-of-domain submission leaves the slot \
+    empty). Ideal executions evaluate unconditionally to PMF.pure false in both pull and \
+    TypedPush (no simulator query bound or ideal-side fuel hypothesis needed). Simulators \
+    S kappa C are chosen before the environment as in Realizes."
