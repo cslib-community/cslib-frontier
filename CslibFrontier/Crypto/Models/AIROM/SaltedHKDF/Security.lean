@@ -127,6 +127,7 @@ public theorem airom_saltedHkdf_le
       2 * Real.log 2 * ((S : ℝ) + slack) * ((T + L + 1 : ℕ) : ℝ) / (P : ℝ) := by ring
   linarith
 
+omit [Nonempty IKM] in
 /-- Balanced square-root `(S, T)`-`AI-ROM` salted HKDF distinguishing bound, optimizing `P` to
 balance `P * (pmax + 1 / |Key|) / |Salt|` against `2 * log 2 * (S + slack) * (T + L + 1) / P`. -/
 public theorem airom_saltedHkdf_le_sqrt
@@ -142,8 +143,9 @@ public theorem airom_saltedHkdf_le_sqrt
         q / (Fintype.card Salt : ℝ) + (T : ℝ) * q + (2 : ℝ) ^ (-slack) := by
   intro q T_exp
   have hpmax_nn : 0 ≤ pmax := by
-    have h0 := hmax (Classical.choice ‹Nonempty IKM›)
-    change (ikmDist.toOuterMeasure {Classical.choice ‹Nonempty IKM›}).toReal ≤ pmax at h0
+    obtain ⟨x0, _⟩ := ikmDist.support_nonempty
+    have h0 := hmax x0
+    change (ikmDist.toOuterMeasure {x0}).toReal ≤ pmax at h0
     rw [PMF.toOuterMeasure_apply_singleton] at h0
     exact ENNReal.toReal_nonneg.trans h0
   have hSalt_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
@@ -221,7 +223,7 @@ end AIROMBounds
 
 private theorem airom_hkdf_asymp_step {Salt IKM Info Key : Type} {S T L n : ℕ} {pmax : ℝ≥0}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype IKM] [Nonempty IKM] [DecidableEq IKM]
+    [Fintype IKM] [DecidableEq IKM]
     [Fintype Info] [DecidableEq Info]
     [Fintype Key] [Nonempty Key] [DecidableEq Key]
     (ikmDist : PMF IKM) (info : Info)
@@ -299,7 +301,7 @@ No lower bound on `|Salt n|` is required: the proof splits `S n = 0` (direct `P 
 public theorem negligible_airom_saltedHkdf
     {Salt IKM Info Key : ℕ → Type} {S T L : ℕ → ℕ} {pmax : ℕ → ℝ≥0}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
-    [∀ n, Fintype (IKM n)] [∀ n, Nonempty (IKM n)] [∀ n, DecidableEq (IKM n)]
+    [∀ n, Fintype (IKM n)] [∀ n, DecidableEq (IKM n)]
     [∀ n, Fintype (Info n)] [∀ n, DecidableEq (Info n)]
     [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)] [∀ n, DecidableEq (Key n)]
     (ikmDist : ∀ n, PMF (IKM n)) (info : ∀ n, Info n)
