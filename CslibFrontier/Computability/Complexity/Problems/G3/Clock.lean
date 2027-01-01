@@ -1469,7 +1469,9 @@ private theorem next_write_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1
     intro b c
     have hg := guard_at_write_iff true step (flipPairBit x (bankIndex true i) b)
       (flipPairBit y (bankIndex true i) c) i
-    rw [bank_ignore_other false x i b] at hg
+    have hkeep : bank false (flipPairBit x (bankIndex true i) b) = bank false x :=
+      bank_ignore_other false x i b
+    rw [hkeep] at hg
     exact hg
 
 private theorem dummy_pair_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
@@ -1651,6 +1653,8 @@ private theorem suffix_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1))) 
       obtain ⟨hnext, hkeep⟩ := pair_clock_keep_bank second (⟨start, by omega⟩ : Fin r) hclock b c
       change IToMove (flipPairBit x (bankIndex second i) b) (flipPairBit y (bankIndex second i) c)
         (bankIndex second ⟨start + 1, by omega⟩) at hnext
+      change ownerBank (!second) (flipPairBit x (bankIndex second i) b)
+        (flipPairBit y (bankIndex second i) c) = ownerBank (!second) x y at hkeep
       unfold carry
       rw [ih (start + 1) (by omega) _ _ hnext, hkeep]
     rw [show budget + 2 * (k + 1 + 2) = budget + 2 * (k + 2) + 2 by omega,
@@ -1669,7 +1673,7 @@ private theorem first_half_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1
     ((nextGuards step).position false x y).WinsWithin (budget + 2 * (r + 2)) ↔
       ∃ w, step.eval (Sum.elim (bank true y) w) = true ∧ win w := by
   rw [suffix_iff step false budget win hwin r 0 (Nat.zero_add (r + 1)) x y hclock]
-  simpa only [overwriteFrom_zero] using
+  simpa only [overwriteFrom_zero, show ownerBank (!false) x y = bank true y from rfl] using
     writeWin_first_iff (r + 1) (fun w => step.eval (Sum.elim (bank true y) w) = true) win
 
 private theorem second_half_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 1)))
@@ -1680,7 +1684,7 @@ private theorem second_half_iff {r : ℕ} (step : CNF (Fin (r + 1) ⊕ Fin (r + 
     ((nextGuards step).position false x y).WinsWithin (budget + 2 * (r + 2)) ↔
       ∀ w, step.eval (Sum.elim (bank false x) w) = true → win w := by
   rw [suffix_iff step true budget win hwin r 0 (Nat.zero_add (r + 1)) x y hclock]
-  simpa only [overwriteFrom_zero] using
+  simpa only [overwriteFrom_zero, show ownerBank (!true) x y = bank false x from rfl] using
     writeWin_second_iff (r + 1) (fun w => step.eval (Sum.elim (bank false x) w) = true) win
 
 /-- Finite winning stages for I along `edge`: at stage zero, only II stuck is winning. -/
