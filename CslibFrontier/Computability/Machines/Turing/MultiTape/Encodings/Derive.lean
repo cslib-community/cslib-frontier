@@ -263,6 +263,7 @@ ones. The result is a scoped encoding rule. -/
 syntax (name := deriveTableEncoding) (docComment)? "derive_table_encoding " ident
   (" {" ident " : " term "}")* (" (" ident " : " term ")")* " : " term:26 " → " term : command
 
+/-- Resolve each constructor's table encoding and prove injectivity by cases on the index. -/
 @[command_elab deriveTableEncoding] def elabDeriveTableEncoding : CommandElab := fun stx => do
   let `($[$doc:docComment]? derive_table_encoding $eT:ident
       $[{$is:ident : $its:term}]* $[($ps:ident : $pts:term)]* :
