@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Planting
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import Mathlib.Tactic.Ring
 
 /-!
@@ -26,16 +26,6 @@ namespace Cslib.Crypto.AIROM.SaltedHORS
 open Cslib.Probability
 open scoped NNReal ENNReal Probability
 
-private theorem ite_exists_le_sum {ι : Type} (s : Finset ι) (p : ι → Prop) [DecidablePred p] :
-    (if ∃ i ∈ s, p i then (1 : ℝ) else 0) ≤ ∑ i ∈ s, if p i then (1 : ℝ) else 0 := by
-  by_cases h : ∃ i ∈ s, p i
-  · obtain ⟨i₀, hi₀, hp₀⟩ := h
-    exact (ite_eq_left ⟨i₀, hi₀, hp₀⟩).trans_le ((ite_eq_left hp₀).symm.trans_le
-      (Finset.single_le_sum (f := fun i => if p i then (1 : ℝ) else 0)
-        (fun _ _ => by positivity) hi₀))
-  · rw [ite_eq_right h]
-    positivity
-
 /-- Probability over uniform `(a, sk)` that some `(a, i, sk i)` lies in `O.fixed` is at most
 `P / (|Salt| * |K|)`. -/
 public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
@@ -50,7 +40,8 @@ public theorem prob_badKey_le {Salt K R : Type} {t P : ℕ}
       (if ∃ i : Fin t, (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0) ≤
         ∑ i : Fin t, if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0 := by
     simpa only [Finset.mem_univ, true_and] using
-      ite_exists_le_sum (Finset.univ : Finset (Fin t)) fun i => (a, i, sk i) ∈ O.fixed
+      Finset.ite_exists_le_sum (Finset.univ : Finset (Fin t)) (fun i => (a, i, sk i) ∈ O.fixed)
+        zero_le_one
   have hinner (a : Salt) (i : Fin t) :
       ∑ sk : Fin t → K, (uniformOracle (Fin t) K sk).toReal *
         (if (a, i, sk i) ∈ O.fixed then (1 : ℝ) else 0) =
@@ -125,8 +116,9 @@ public theorem prob_badY_le {Salt K R : Type} {t P : ℕ}
               if (match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
               then (1 : ℝ) else 0 := by
           gcongr with a _ y _
-          exact ite_exists_le_sum O.fixed fun u =>
-            match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui
+          exact Finset.ite_exists_le_sum O.fixed
+            (fun u => match u with | (ua, ui, ux) => ua = a ∧ O.vals (ua, ui, ux) = y ui)
+            zero_le_one
     _ = (Fintype.card Salt : ℝ)⁻¹ * ∑ u ∈ O.fixed, ∑ y : Fin t → R,
           (uniformOracle (Fin t) R y).toReal *
             (if y (match u with | (_, ui, _) => ui) = O.vals u then (1 : ℝ) else 0) := by

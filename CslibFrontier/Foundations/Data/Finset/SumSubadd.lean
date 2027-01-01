@@ -22,6 +22,7 @@ that is nonnegative on the relevant elements, summing `f` over a binary union `s
 
 * `Finset.sum_union_le_of_nonneg`: `∑ x ∈ s ∪ t, f x ≤ ∑ x ∈ s, f x + ∑ x ∈ t, f x`.
 * `Finset.sum_biUnion_le_of_nonneg`: `∑ x ∈ s.biUnion t, f x ≤ ∑ i ∈ s, ∑ x ∈ t i, f x`.
+* `Finset.ite_exists_le_sum`: `(if ∃ i ∈ s, p i then a else 0) ≤ ∑ i ∈ s, if p i then a else 0`.
 -/
 
 public section
@@ -55,5 +56,20 @@ theorem sum_biUnion_le_of_nonneg {ι α M : Type*} [DecidableEq α]
     have h2 : ∑ x ∈ s.biUnion t, f x ≤ ∑ i ∈ s, ∑ x ∈ t i, f x :=
       ih fun x hx => hf x (by rw [biUnion_insert]; exact mem_union_right _ hx)
     exact h1.trans (add_le_add_right h2 _)
+
+/-- Subadditivity of nonnegative indicators over an existential quantifier on a `Finset`. -/
+theorem ite_exists_le_sum {ι M : Type*} [AddCommMonoid M] [Preorder M] [AddLeftMono M]
+    (s : Finset ι) (p : ι → Prop) [DecidablePred p] [Decidable (∃ i ∈ s, p i)]
+    {a : M} (ha : 0 ≤ a) :
+    (if ∃ i ∈ s, p i then a else 0) ≤ ∑ i ∈ s, if p i then a else 0 := by
+  have hnn : ∀ i ∈ s, 0 ≤ if p i then a else 0 := fun i _ => by
+    by_cases hp : p i
+    · simp [hp, ha]
+    · simp [hp]
+  split_ifs with h
+  · obtain ⟨i₀, hi₀, hp₀⟩ := h
+    exact (ite_eq_left hp₀).symm.trans_le
+      (single_le_sum (f := fun i => if p i then a else 0) hnn hi₀)
+  · exact sum_nonneg hnn
 
 end Finset

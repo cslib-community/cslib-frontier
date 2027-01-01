@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.BadEvents
 import CslibFrontier.Crypto.Models.AIROM.SaltedHORS.Planting
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -388,13 +389,6 @@ private theorem cylinderAcc_winYProg_le
 
 /-! ### Averaging Bounds -/
 
-private theorem sum_mul_swap {α β : Type} [Fintype α] [Fintype β]
-    (w₁ : α → ℝ) (w₂ : β → ℝ) (f : α → β → ℝ) :
-    ∑ a : α, w₁ a * ∑ b : β, w₂ b * f a b = ∑ b : β, w₂ b * ∑ a : α, w₁ a * f a b := by
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun a _ => by ring
-
 private theorem avg_salt_y_le {Salt K R : Type} {t P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype K] [Nonempty K] [DecidableEq K]
@@ -412,7 +406,10 @@ private theorem avg_salt_y_le {Salt K R : Type} {t P : ℕ}
   have hstep a sk : ∑ H, (O.toPMF H).toReal *
       ∑ y, (uniformOracle (Fin t) R y).toReal * f a sk H y ≤
       (∑ y, (uniformOracle (Fin t) R y).toReal * g a y) + c := by
-    rw [sum_mul_swap]
+    have hswap : ∑ H, (O.toPMF H).toReal * ∑ y, (uniformOracle (Fin t) R y).toReal * f a sk H y =
+        ∑ y, (uniformOracle (Fin t) R y).toReal * ∑ H, (O.toPMF H).toReal * f a sk H y := by
+      sum_ring
+    rw [hswap]
     exact (Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (hbound a sk y)
       ENNReal.toReal_nonneg).trans_eq (by
         simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul,
@@ -446,14 +443,15 @@ private theorem avg_hitKey_le
         (hitKeyMass_ne_top S a y H B r [] (fun _ => none) none sk),
       ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast] at h
     simpa only [ENNReal.toReal_mul] using h
-  refine (le_of_eq (congrArg _ (Finset.sum_congr rfl fun a _ =>
-    (sum_mul_swap _ _ _).trans (Finset.sum_congr rfl fun H _ =>
-      congrArg _ (sum_mul_swap _ _ _))))).trans ?_
-  simpa [← Finset.sum_mul, Probability.PMF.sum_toReal] using avg_salt_y_le (K := K) O
+  have hbound := avg_salt_y_le (K := K) O
     (fun a _ H y => ∑ sk, (uniformOracle (Fin t) K sk).toReal *
-      (hitKeyMass S a y H B r [] (fun _ => none) none sk).toReal) (fun _ _ => 0) _
+      (hitKeyMass S a y H B r [] (fun _ => none) none sk).toReal) (fun _ _ => 0)
+    ((((r + 1) * T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ))
     fun a _ y => (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hinner a y H)
       ENNReal.toReal_nonneg).trans_eq (by simp [← Finset.sum_mul, Probability.PMF.sum_toReal])
+  simp only [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul, mul_zero,
+    Finset.sum_const_zero, zero_add] at hbound
+  exact (le_of_eq (by sum_ring)).trans hbound
 
 private theorem avg_winY_le
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
