@@ -187,31 +187,34 @@ theorem symmDiffCompsOf_pairwiseDisjoint {D : Finset (Sym2 V)} {Q₁ Q₂ : Fins
 omit [LinearOrder V] in
 /-- Components of `symmDiffCompsOf D` are closed under edges in `D`. -/
 theorem symmDiffCompsOf_closed {D : Finset (Sym2 V)} {Q : Finset V}
-    (hQ : Q ∈ symmDiffCompsOf D) {u v : V} (hu : u ∈ Q) (huv : s(u, v) ∈ D) (hne : u ≠ v) :
+    (hQ : Q ∈ symmDiffCompsOf D) {u v : V} (hu : u ∈ Q) (huv : s(u, v) ∈ D) :
     v ∈ Q := by
+  rcases eq_or_ne u v with rfl | hne
+  · exact hu
+  · let _ := decEdgeGraph D
+    exact (mem_inducedCompFinsets_props _ Finset.univ hQ).closed u hu v (Finset.mem_univ v)
+      (by simp [SimpleGraph.fromEdgeSet_adj, huv, hne])
+
+omit [LinearOrder V] in
+/-- Any two vertices in a component of `symmDiffCompsOf D` are reachable inside `Q`. -/
+theorem symmDiffCompsOf_connected {D : Finset (Sym2 V)} {Q : Finset V}
+    (hQ : Q ∈ symmDiffCompsOf D) {u v : V} (hu : u ∈ Q) (hv : v ∈ Q) :
+    ((SimpleGraph.fromEdgeSet (D : Set (Sym2 V))).induce (Q : Set V)).Reachable
+      ⟨u, hu⟩ ⟨v, hv⟩ := by
   let _ := decEdgeGraph D
-  exact (mem_inducedCompFinsets_props _ Finset.univ hQ).closed u hu v (Finset.mem_univ v)
-    (by simp [SimpleGraph.fromEdgeSet_adj, huv, hne])
+  exact (mem_inducedCompFinsets_props (SimpleGraph.fromEdgeSet (D : Set (Sym2 V)))
+    Finset.univ hQ).connected ⟨u, hu⟩ ⟨v, hv⟩
 
 omit [LinearOrder V] in
-/-- Any two vertices in a component of `symmDiffCompsOf (symmDiff I F)` are reachable inside `Q`. -/
-theorem symmDiffCompsOf_connected {I F : Finset (Sym2 V)} {Q : Finset V}
-    (hQ : Q ∈ symmDiffCompsOf (symmDiff I F)) {u v : V} (hu : u ∈ Q) (hv : v ∈ Q) :
-    ((symmDiffGraph I F).induce (Q : Set V)).Reachable ⟨u, hu⟩ ⟨v, hv⟩ := by
-  let _ := decEdgeGraph (symmDiff I F)
-  exact (mem_inducedCompFinsets_props (symmDiffGraph I F) Finset.univ hQ).connected
-    ⟨u, hu⟩ ⟨v, hv⟩
-
-omit [LinearOrder V] in
-/-- Flipping along a component `Q ∈ symmDiffCompsOf (symmDiff I F)` preserves both matchings. -/
+/-- Flipping along a component `Q ∈ symmDiffCompsOf (symmDiff I F)` satisfies the full
+`SymmDiffComponentFlip` invariants (matching preservation, coverage swap, cardinality balance,
+and at most two coverage-asymmetric vertices). -/
 theorem symmDiffCompsOf_flip {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F : Finset (Sym2 V)} (hI : IsEdgeMatching G I) (hF : IsEdgeMatching G F)
     {Q : Finset V} (hQ : Q ∈ symmDiffCompsOf (symmDiff I F)) :
-    IsEdgeMatching G (symmDiff I (edgesWithin (symmDiff I F) Q)) ∧
-    IsEdgeMatching G (symmDiff F (edgesWithin (symmDiff I F) Q)) := by
+    SymmDiffComponentFlip G I F Q := by
   let _ := decEdgeGraph (symmDiff I F)
-  have hfl := symmDiff_component_flip G hI hF hQ
-  exact ⟨hfl.isMatching₁, hfl.isMatching₂⟩
+  exact symmDiff_component_flip G hI hF hQ
 
 omit [LinearOrder V] in
 /-- Every component of the empty edge set has cardinality at most `1`. -/
@@ -235,7 +238,7 @@ theorem exists_symmDiffCompsOf_of_mem {D : Finset (Sym2 V)} {u v : V}
     (Finset.univ : Finset V).card {u}
   have hQc : Q ∈ symmDiffCompsOf D := Finset.mem_image.mpr ⟨u, Finset.mem_univ u, rfl⟩
   have huQ : u ∈ Q := subset_iterInducedNbh _ _ _ _ (Finset.mem_singleton_self u)
-  have hvQ : v ∈ Q := symmDiffCompsOf_closed hQc huQ huv hne
+  have hvQ : v ∈ Q := symmDiffCompsOf_closed hQc huQ huv
   have h2 : 2 ≤ Q.card := by
     have hsub : ({u, v} : Finset V) ⊆ Q := by simp [Finset.insert_subset_iff, huQ, hvQ]
     simpa [Finset.card_pair hne] using Finset.card_le_card hsub

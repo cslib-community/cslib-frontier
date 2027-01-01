@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEd
 public import CslibFrontier.Probability.MarkovChain.Metropolis
 public import CslibFrontier.Probability.MarkovChain.Spectral
 import CslibFrontier.Probability.MarkovChain.Conductance
+import CslibFrontier.Probability.MarkovChain.Matching.AlternatingPaths
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -320,24 +321,6 @@ section ExtremalWeights
 
 variable {V : Type*} [Fintype V]
 
-private theorem fold_max_le_iff {α : Type*} (s : Finset α) (b B : ℝ) (f : α → ℝ) :
-    s.fold max b f ≤ B ↔ b ≤ B ∧ ∀ x ∈ s, f x ≤ B := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert x s hx ih =>
-    rw [Finset.fold_insert hx, max_le_iff, ih]
-    grind
-
-private theorem le_fold_min_iff {α : Type*} (s : Finset α) (b B : ℝ) (f : α → ℝ) :
-    B ≤ s.fold min b f ↔ B ≤ b ∧ ∀ x ∈ s, B ≤ f x := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert x s hx ih =>
-    rw [Finset.fold_insert hx, le_min_iff, ih]
-    grind
-
 /-- Extremal upper edge weight `C_max = max(1, max_{e ∈ E} c e)` ([JerrumSinclair1989],
 Section 4, p. 1164). -/
 def maxEdgeWeight (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2 V → ℝ) : ℝ :=
@@ -351,7 +334,7 @@ theorem maxEdgeWeight_eq_fold (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2
 /-- Upper-bound characterization of `maxEdgeWeight G c`. -/
 theorem maxEdgeWeight_le_iff (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2 V → ℝ) (B : ℝ) :
     maxEdgeWeight G c ≤ B ↔ 1 ≤ B ∧ ∀ e ∈ G.edgeFinset, c e ≤ B :=
-  fold_max_le_iff G.edgeFinset 1 B c
+  Finset.fold_max_le B
 
 /-- `1 ≤ maxEdgeWeight G c` unconditionally. -/
 theorem one_le_maxEdgeWeight (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2 V → ℝ) :
@@ -389,7 +372,7 @@ theorem minEdgeWeight_eq_fold (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2
 /-- Lower-bound characterization of `minEdgeWeight G c`. -/
 theorem le_minEdgeWeight_iff (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2 V → ℝ) (B : ℝ) :
     B ≤ minEdgeWeight G c ↔ B ≤ 1 ∧ ∀ e ∈ G.edgeFinset, B ≤ c e :=
-  le_fold_min_iff G.edgeFinset 1 B c
+  Finset.le_fold_min B
 
 /-- `minEdgeWeight G c ≤ 1` unconditionally. -/
 theorem minEdgeWeight_le_one (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2 V → ℝ) :
@@ -406,16 +389,8 @@ theorem minEdgeWeight_le (G : SimpleGraph V) [DecidableRel G.Adj] (c : Sym2 V �
 /-- `minEdgeWeight G c` is strictly positive whenever `c` is positive on `G.edgeFinset`. -/
 theorem minEdgeWeight_pos (G : SimpleGraph V) [DecidableRel G.Adj]
     {c : Sym2 V → ℝ} (hc : ∀ e ∈ G.edgeFinset, 0 < c e) :
-    0 < minEdgeWeight G c := by
-  classical
-  rw [minEdgeWeight_eq_fold]
-  generalize G.edgeFinset = E at hc ⊢
-  induction E using Finset.induction_on with
-  | empty => simp
-  | @insert x s hx ih =>
-    rw [Finset.fold_insert hx]
-    exact lt_min (hc x (Finset.mem_insert_self x s))
-      (ih fun y hy => hc y (Finset.mem_insert_of_mem hy))
+    0 < minEdgeWeight G c :=
+  (Finset.lt_fold_min 0).mpr ⟨zero_lt_one, hc⟩
 
 /-- At unit weights, `minEdgeWeight G (fun _ => 1) = 1`. -/
 @[simp, scoped grind =]
@@ -696,9 +671,12 @@ theorem monomerDimerEdgeStep_of_notMem (G : SimpleGraph V) [DecidableRel G.Adj]
 
 /-- Unfolding `monomerDimerEdgeStep` when both endpoints of `e` are matched by distinct edges. -/
 theorem monomerDimerEdgeStep_of_two_incident (G : SimpleGraph V) [DecidableRel G.Adj]
-    (c : Sym2 V → ℝ) (M : GraphMatching G) {e : Sym2 V} (hnot : e ∉ M.val)
+    (c : Sym2 V → ℝ) (M : GraphMatching G) {e : Sym2 V}
     (h2 : 2 ≤ (incidentMatchingEdges M.val e).card) :
     monomerDimerEdgeStep G c e M = PMF.pure M := by
+  have hnot : e ∉ M.val := fun hmem => by
+    rw [incidentMatchingEdges_of_mem M hmem, Finset.card_singleton] at h2
+    omega
   by_cases he : e ∈ G.edgeFinset
   · rw [monomerDimerEdgeStep, dite_eq_left he, ite_eq_right hnot]
     have hne0 : incidentMatchingEdges M.val e ≠ ∅ := fun h0 => by
@@ -772,16 +750,17 @@ private theorem sdiff_eq_of_monomerDimerEdgeStep_ne_zero {G : SimpleGraph V} [De
     simp only [hv, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase, Finset.mem_singleton]
     grind
 
-private theorem edge_unique_of_monomerDimerEdgeStep_ne_zero {G : SimpleGraph V} [DecidableRel G.Adj]
-    {c : Sym2 V → ℝ} {e₁ e₂ : Sym2 V} {M M' : GraphMatching G} (hne : M' ≠ M)
-    (h1 : monomerDimerEdgeStep G c e₁ M M' ≠ 0) (h2 : monomerDimerEdgeStep G c e₂ M M' ≠ 0) :
-    e₁ = e₂ := by
-  rcases sdiff_eq_of_monomerDimerEdgeStep_ne_zero hne h1 with ⟨he1, hs1⟩ | hs1 <;>
-    rcases sdiff_eq_of_monomerDimerEdgeStep_ne_zero hne h2 with ⟨he2, hs2⟩ | hs2
-  · exact Finset.singleton_injective (hs1.symm.trans hs2)
-  · exact ((Finset.singleton_nonempty e₂).ne_empty (hs2.symm.trans he1)).elim
-  · exact ((Finset.singleton_nonempty e₁).ne_empty (hs1.symm.trans he2)).elim
-  · exact Finset.singleton_injective (hs1.symm.trans hs2)
+private theorem monomerDimerEdgeStep_eq_zero_of_ne {G : SimpleGraph V} [DecidableRel G.Adj]
+    {c : Sym2 V → ℝ} {e f : Sym2 V} {M M' : GraphMatching G} (hne : M' ≠ M) (hfe : f ≠ e)
+    (hs : (M'.val \ M.val = ∅ ∧ M.val \ M'.val = {e}) ∨ M'.val \ M.val = {e}) :
+    monomerDimerEdgeStep G c f M M' = 0 := by
+  by_contra hpos
+  rcases sdiff_eq_of_monomerDimerEdgeStep_ne_zero hne hpos with ⟨he1, hs1⟩ | hs1 <;>
+    rcases hs with ⟨he2, hs2⟩ | hs2
+  · exact hfe (Finset.singleton_injective (hs1.symm.trans hs2))
+  · exact (Finset.singleton_nonempty e).ne_empty (hs2.symm.trans he1)
+  · exact (Finset.singleton_nonempty f).ne_empty (hs1.symm.trans he2)
+  · exact hfe (Finset.singleton_injective (hs1.symm.trans hs2))
 
 /-- The non-lazy monomer-dimer Markov chain: select an edge uniformly from `G.edgeFinset` (or stay
 put if `G` has no edges) and apply `monomerDimerEdgeStep` ([JerrumSinclair1989], Section 4,
@@ -822,73 +801,77 @@ theorem monomerDimerChain_eq_lazy (G : SimpleGraph V) [DecidableRel G.Adj] (c : 
 
 private theorem monomerDimerBaseChain_toReal_of_acceptCoin {G : SimpleGraph V} [DecidableRel G.Adj]
     {c : Sym2 V → ℝ} {e : Sym2 V} (he : e ∈ G.edgeFinset) {M M' : GraphMatching G} (hne : M' ≠ M)
-    {p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1)
+    {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (hs : (M'.val \ M.val = ∅ ∧ M.val \ M'.val = {e}) ∨ M'.val \ M.val = {e})
     (hstep : monomerDimerEdgeStep G c e M =
       (acceptCoin (ENNReal.ofReal p)).map fun b => if b then M' else M) :
     (monomerDimerBaseChain G c M M').toReal = p / (G.edgeFinset.card : ℝ) := by
   have heval : monomerDimerEdgeStep G c e M M' = ENNReal.ofReal p := by
     rw [hstep, map_acceptCoin_apply_ne hne.symm, min_eq_left (ENNReal.ofReal_le_one.mpr hp1)]
-  have hpos : monomerDimerEdgeStep G c e M M' ≠ 0 := by
-    rw [heval, ne_eq, ENNReal.ofReal_eq_zero, not_le]
-    exact hp0
   have hE : G.edgeFinset.Nonempty := ⟨e, he⟩
   have hsingle : monomerDimerBaseChain G c M M' =
       (G.edgeFinset.card : ℝ≥0∞)⁻¹ * monomerDimerEdgeStep G c e M M' := by
     rw [monomerDimerBaseChain_apply_of_nonempty G c hE M, PMF.bind_apply, tsum_eq_single e]
     · rw [PMF.uniformOfFinset_apply, ite_eq_left he]
     · intro f hf
-      by_cases hfm : monomerDimerEdgeStep G c f M M' = 0
-      · rw [hfm, mul_zero]
-      · exact (hf (edge_unique_of_monomerDimerEdgeStep_ne_zero hne hfm hpos)).elim
+      rw [monomerDimerEdgeStep_eq_zero_of_ne hne hf hs, mul_zero]
   rw [hsingle, heval]
   ennreal_to_real
   rw [inv_mul_eq_div]
 
 /-- Exact Type 1 (remove) transition probability of `monomerDimerBaseChain`. -/
 theorem monomerDimerBaseChain_remove_toReal (G : SimpleGraph V) [DecidableRel G.Adj]
-    {c : Sym2 V → ℝ} (hc : ∀ f ∈ G.edgeFinset, 0 < c f) (M : GraphMatching G) {e : Sym2 V}
-    (he : e ∈ M.val) :
+    {c : Sym2 V → ℝ} (M : GraphMatching G) {e : Sym2 V} (he : e ∈ M.val) (hce : 0 ≤ c e) :
     (monomerDimerBaseChain G c M (eraseMatching M e)).toReal =
       1 / ((G.edgeFinset.card : ℝ) * (1 + c e)) := by
-  have hce := hc e (M.property.1 he)
   have hne : eraseMatching M e ≠ M := fun h => by
     have hmem : e ∈ M.val.erase e := by
       rw [← eraseMatching_val M e, h]
       exact he
     exact Finset.notMem_erase e M.val hmem
+  have hs : (eraseMatching M e).val \ M.val = ∅ ∧ M.val \ (eraseMatching M e).val = {e} := by
+    refine ⟨by ext f; simp, ?_⟩
+    ext f
+    simp only [eraseMatching_val, Finset.mem_sdiff, Finset.mem_erase, Finset.mem_singleton]
+    grind
   rw [monomerDimerBaseChain_toReal_of_acceptCoin (M.property.1 he) hne
-    (by positivity) ((div_le_one (by linarith)).mpr (by linarith))
+    (by positivity) ((div_le_one (by linarith)).mpr (by linarith)) (Or.inl hs)
     (monomerDimerEdgeStep_of_mem G c M he), div_div, mul_comm (1 + c e)]
 
 /-- Exact Type 2 (add) transition probability of `monomerDimerBaseChain`. -/
 theorem monomerDimerBaseChain_add_toReal (G : SimpleGraph V) [DecidableRel G.Adj]
-    {c : Sym2 V → ℝ} (hc : ∀ f ∈ G.edgeFinset, 0 < c f) (M : GraphMatching G) {e : Sym2 V}
-    (he : e ∈ G.edgeFinset) (h0 : incidentMatchingEdges M.val e = ∅) :
+    {c : Sym2 V → ℝ} (M : GraphMatching G) {e : Sym2 V} (he : e ∈ G.edgeFinset)
+    (h0 : incidentMatchingEdges M.val e = ∅) (hce : 0 ≤ c e) :
     (monomerDimerBaseChain G c M (insertMatching M he h0)).toReal =
       c e / ((G.edgeFinset.card : ℝ) * (1 + c e)) := by
-  have hce := hc e he
   have hnot : e ∉ M.val := fun hm =>
     (Finset.singleton_nonempty e).ne_empty ((incidentMatchingEdges_of_mem M hm).symm.trans h0)
   have hne : insertMatching M he h0 ≠ M := fun h =>
     hnot (congrArg Subtype.val h ▸ Finset.mem_insert_self e M.val)
+  have hs : (insertMatching M he h0).val \ M.val = {e} := by
+    ext f
+    simp only [insertMatching_val, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton]
+    grind
   rw [monomerDimerBaseChain_toReal_of_acceptCoin he hne
-    (by positivity) ((div_le_one (by linarith)).mpr (by linarith))
+    (by positivity) ((div_le_one (by linarith)).mpr (by linarith)) (Or.inr hs)
     (monomerDimerEdgeStep_of_disjoint G c M he h0), div_div, mul_comm (1 + c e)]
 
 /-- Exact Type 0 (shift) transition probability of `monomerDimerBaseChain`. -/
 theorem monomerDimerBaseChain_shift_toReal (G : SimpleGraph V) [DecidableRel G.Adj]
-    {c : Sym2 V → ℝ} (hc : ∀ f ∈ G.edgeFinset, 0 < c f) (M : GraphMatching G) {e e' : Sym2 V}
-    (he : e ∈ G.edgeFinset) (hnot : e ∉ M.val) (h1 : incidentMatchingEdges M.val e = {e'}) :
+    {c : Sym2 V → ℝ} (M : GraphMatching G) {e e' : Sym2 V} (he : e ∈ G.edgeFinset)
+    (hnot : e ∉ M.val) (h1 : incidentMatchingEdges M.val e = {e'})
+    (hce : 0 ≤ c e) (hce' : 0 ≤ c e') (hpos : 0 < c e + c e') :
     (monomerDimerBaseChain G c M (shiftMatching M he h1)).toReal =
       c e / ((G.edgeFinset.card : ℝ) * (c e + c e')) := by
-  have he'M : e' ∈ M.val :=
-    (mem_incidentMatchingEdges.mp (h1 ▸ Finset.mem_singleton_self e')).1
-  have hce := hc e he
-  have hce' := hc e' (M.property.1 he'M)
   have hne : shiftMatching M he h1 ≠ M := fun h =>
     hnot (congrArg Subtype.val h ▸ Finset.mem_insert_self e _)
+  have hs : (shiftMatching M he h1).val \ M.val = {e} := by
+    ext f
+    simp only [shiftMatching_val, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase,
+      Finset.mem_singleton]
+    grind
   rw [monomerDimerBaseChain_toReal_of_acceptCoin he hne
-    (by positivity) ((div_le_one (by linarith)).mpr (by linarith))
+    (div_nonneg hce hpos.le) ((div_le_one hpos).mpr (by linarith)) (Or.inr hs)
     (monomerDimerEdgeStep_of_unique_incident G c M he hnot h1), div_div, mul_comm (c e + c e')]
 
 /-- Exact Type 1 (remove) off-diagonal ergodic flow `π(M) P_0(M, M \ {e})`. -/
@@ -899,7 +882,8 @@ theorem ergodicFlow_monomerDimerBaseChain_remove (G : SimpleGraph V) [DecidableR
         (monomerDimerBaseChain G c M (eraseMatching M e)).toReal =
       matchingWeight c M.val /
         (monomerDimerPartitionFn G c * (G.edgeFinset.card : ℝ) * (1 + c e)) := by
-  rw [monomerDimerGibbs_apply_toReal, monomerDimerBaseChain_remove_toReal G hc M he,
+  rw [monomerDimerGibbs_apply_toReal,
+    monomerDimerBaseChain_remove_toReal G M he (hc e (M.property.1 he)).le,
     div_mul_div_comm, mul_one, mul_assoc]
 
 /-- Exact Type 2 (add) off-diagonal ergodic flow `π(M) P_0(M, M ∪ {e})`. -/
@@ -912,7 +896,8 @@ theorem ergodicFlow_monomerDimerBaseChain_add (G : SimpleGraph V) [DecidableRel 
         (monomerDimerPartitionFn G c * (G.edgeFinset.card : ℝ) * (1 + c e)) := by
   have hnot : e ∉ M.val := fun hm =>
     (Finset.singleton_nonempty e).ne_empty ((incidentMatchingEdges_of_mem M hm).symm.trans h0)
-  rw [monomerDimerGibbs_apply_toReal, monomerDimerBaseChain_add_toReal G hc M he h0,
+  rw [monomerDimerGibbs_apply_toReal,
+    monomerDimerBaseChain_add_toReal G M he h0 (hc e he).le,
     matchingWeight_insert c hnot, div_mul_div_comm, mul_comm (matchingWeight c M.val) (c e),
     mul_assoc]
 
@@ -926,7 +911,10 @@ theorem ergodicFlow_monomerDimerBaseChain_shift (G : SimpleGraph V) [DecidableRe
         (monomerDimerPartitionFn G c * (G.edgeFinset.card : ℝ) * (c e + c e')) := by
   have he'M : e' ∈ M.val :=
     (mem_incidentMatchingEdges.mp (h1 ▸ Finset.mem_singleton_self e')).1
-  rw [monomerDimerGibbs_apply_toReal, monomerDimerBaseChain_shift_toReal G hc M he hnot h1,
+  have hce := hc e he
+  have hce' := hc e' (M.property.1 he'M)
+  rw [monomerDimerGibbs_apply_toReal,
+    monomerDimerBaseChain_shift_toReal G M he hnot h1 hce.le hce'.le (add_pos hce hce'),
     matchingWeight_eq_mul_erase c he'M, div_mul_div_comm]
   congr 1 <;> ring
 
@@ -1023,27 +1011,11 @@ section LogConcavity
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-private abbrev decSymmDiffGraph (M₁ M₂ : Finset (Sym2 V)) :
-    DecidableRel (symmDiffGraph M₁ M₂).Adj :=
-  fun u v => decidable_of_iff (s(u, v) ∈ symmDiff M₁ M₂ ∧ u ≠ v) (by
-    simp [symmDiffGraph, SimpleGraph.fromEdgeSet_adj, Finset.mem_symmDiff, Set.mem_symmDiff])
-
-private def symmDiffComps (M₁ M₂ : Finset (Sym2 V)) : Finset (Finset V) :=
-  letI := decSymmDiffGraph M₁ M₂
-  inducedCompFinsets (symmDiffGraph M₁ M₂) Finset.univ
-
-private theorem symmDiffComps_congr {M₁ M₂ N₁ N₂ : Finset (Sym2 V)}
-    (h : symmDiff M₁ M₂ = symmDiff N₁ N₂) :
-    symmDiffComps M₁ M₂ = symmDiffComps N₁ N₂ := by
-  have hg : symmDiffGraph M₁ M₂ = symmDiffGraph N₁ N₂ := by simp [symmDiffGraph, h]
-  simp only [symmDiffComps]
-  congr!
-
 private def heavyCompsLeft (M₁ M₂ : Finset (Sym2 V)) : Finset (Finset V) :=
-  (symmDiffComps M₁ M₂).filter fun Q => (matchedOnlyIn M₁ M₂ Q).card = 2
+  (symmDiffCompsOf (symmDiff M₁ M₂)).filter fun Q => (matchedOnlyIn M₁ M₂ Q).card = 2
 
 private def oddPathComps (M₁ M₂ : Finset (Sym2 V)) : Finset (Finset V) :=
-  (symmDiffComps M₁ M₂).filter fun Q =>
+  (symmDiffCompsOf (symmDiff M₁ M₂)).filter fun Q =>
     (matchedOnlyIn M₁ M₂ Q).card ≠ (matchedOnlyIn M₂ M₁ Q).card
 
 private def flipComps (M₁ M₂ : Finset (Sym2 V)) (S : Finset (Finset V)) : Finset (Sym2 V) :=
@@ -1051,33 +1023,30 @@ private def flipComps (M₁ M₂ : Finset (Sym2 V)) (S : Finset (Finset V)) : Fi
 
 private theorem comp_coverage_dichotomy {G : SimpleGraph V} [DecidableRel G.Adj]
     {M₁ M₂ : Finset (Sym2 V)} (h1 : IsEdgeMatching G M₁) (h2 : IsEdgeMatching G M₂)
-    {Q : Finset V} (hQ : Q ∈ symmDiffComps M₁ M₂) :
+    {Q : Finset V} (hQ : Q ∈ symmDiffCompsOf (symmDiff M₁ M₂)) :
     ((matchedOnlyIn M₁ M₂ Q).card = 2 ∧ (matchedOnlyIn M₂ M₁ Q).card = 0) ∨
     ((matchedOnlyIn M₁ M₂ Q).card = 0 ∧ (matchedOnlyIn M₂ M₁ Q).card = 2) ∨
     ((matchedOnlyIn M₁ M₂ Q).card = (matchedOnlyIn M₂ M₁ Q).card ∧
       (matchedOnlyIn M₁ M₂ Q).card ≤ 1) := by
-  let _ := decSymmDiffGraph M₁ M₂
-  have hflip := symmDiff_component_flip G h1 h2 hQ
+  have hflip := symmDiffCompsOf_flip h1 h2 hQ
   have h1' := hflip.card_eq₁
   have hle := hflip.card_diff_le_two
   omega
 
 private theorem card_matchedOnlyIn_sum {M₁ M₂ : Finset (Sym2 V)} :
-    ∑ Q ∈ symmDiffComps M₁ M₂, (matchedOnlyIn M₁ M₂ Q).card =
+    ∑ Q ∈ symmDiffCompsOf (symmDiff M₁ M₂), (matchedOnlyIn M₁ M₂ Q).card =
       (matchedFinset M₁ \ matchedFinset M₂).card := by
-  let _ := decSymmDiffGraph M₁ M₂
-  have hdisj : (symmDiffComps M₁ M₂ : Set (Finset V)).PairwiseDisjoint
+  have hdisj : (symmDiffCompsOf (symmDiff M₁ M₂) : Set (Finset V)).PairwiseDisjoint
       (fun Q => matchedOnlyIn M₁ M₂ Q) := fun Q₁ hQ₁ Q₂ hQ₂ hne =>
-    (inducedCompFinsets_pairwiseDisjoint _ _ Q₁ hQ₁ Q₂ hQ₂ hne).mono
+    (symmDiffCompsOf_pairwiseDisjoint hQ₁ hQ₂ hne).mono
       (Finset.filter_subset _ _) (Finset.filter_subset _ _)
   rw [← Finset.card_biUnion hdisj]
   congr 1
   ext v
-  simp only [Finset.mem_biUnion, matchedOnlyIn, Finset.mem_filter, Finset.mem_sdiff, symmDiffComps]
+  simp only [Finset.mem_biUnion, matchedOnlyIn, Finset.mem_filter, Finset.mem_sdiff]
   refine ⟨fun ⟨_, _, _, hv⟩ => hv, fun hv => ?_⟩
-  refine ⟨iterInducedNbh (symmDiffGraph M₁ M₂) Finset.univ (Finset.univ : Finset V).card {v},
-    Finset.mem_image_of_mem _ (Finset.mem_univ v),
-    subset_iterInducedNbh _ _ _ _ (Finset.mem_singleton_self v), hv⟩
+  obtain ⟨Q, hQ, hvQ⟩ := exists_mem_symmDiffCompsOf (symmDiff M₁ M₂) v
+  exact ⟨Q, hQ, hvQ, hv⟩
 
 private theorem card_sub_eq_heavyComps {G : SimpleGraph V} [DecidableRel G.Adj]
     {M₁ M₂ : Finset (Sym2 V)} (h1 : IsEdgeMatching G M₁) (h2 : IsEdgeMatching G M₂) :
@@ -1087,30 +1056,27 @@ private theorem card_sub_eq_heavyComps {G : SimpleGraph V} [DecidableRel G.Adj]
   have h1s := Finset.card_sdiff_add_card_inter (matchedFinset M₁) (matchedFinset M₂)
   have h2s := Finset.card_sdiff_add_card_inter (matchedFinset M₂) (matchedFinset M₁)
   rw [Finset.inter_comm] at h2s
-  have hcomm : symmDiffComps M₂ M₁ = symmDiffComps M₁ M₂ :=
-    symmDiffComps_congr (symmDiff_comm M₂ M₁)
   have hcard (s : Finset (Finset V)) (p : Finset V → Prop) [DecidablePred p] :
       2 * (s.filter p).card = ∑ Q ∈ s, if p Q then 2 else 0 := by
     simp [Finset.sum_ite, mul_comm]
-  have hs : ∑ Q ∈ symmDiffComps M₁ M₂, (matchedOnlyIn M₁ M₂ Q).card +
+  have hs : ∑ Q ∈ symmDiffCompsOf (symmDiff M₁ M₂), (matchedOnlyIn M₁ M₂ Q).card +
         2 * (heavyCompsLeft M₂ M₁).card =
-      ∑ Q ∈ symmDiffComps M₁ M₂, (matchedOnlyIn M₂ M₁ Q).card +
+      ∑ Q ∈ symmDiffCompsOf (symmDiff M₁ M₂), (matchedOnlyIn M₂ M₁ Q).card +
         2 * (heavyCompsLeft M₁ M₂).card := by
-    rw [heavyCompsLeft, heavyCompsLeft, hcomm, hcard, hcard,
+    rw [heavyCompsLeft, heavyCompsLeft, symmDiff_comm M₂ M₁, hcard, hcard,
       ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun Q hQ => ?_
     rcases comp_coverage_dichotomy h1 h2 hQ with ⟨ha, hb⟩ | ⟨ha, hb⟩ | ⟨heq, hle⟩
     · simp [ha, hb]
     · simp [ha, hb]
     · simp [heq, show (matchedOnlyIn M₂ M₁ Q).card ≠ 2 by omega]
-  rw [card_matchedOnlyIn_sum, ← hcomm, card_matchedOnlyIn_sum] at hs
+  rw [card_matchedOnlyIn_sum, symmDiff_comm M₁ M₂, card_matchedOnlyIn_sum] at hs
   omega
 
 private theorem mem_flipComps_iff {M₁ M₂ : Finset (Sym2 V)}
-    {S : Finset (Finset V)} (hS : S ⊆ symmDiffComps M₁ M₂)
+    {S : Finset (Finset V)} (hS : S ⊆ symmDiffCompsOf (symmDiff M₁ M₂))
     {v : V} {e : Sym2 V} (hve : v ∈ e) :
     e ∈ flipComps M₁ M₂ S ↔ if ∃ Q ∈ S, v ∈ Q then e ∈ M₂ else e ∈ M₁ := by
-  let _ := decSymmDiffGraph M₁ M₂
   have hES : e ∈ S.biUnion (fun Q => edgesWithin (symmDiff M₁ M₂) Q) ↔
       (∃ Q ∈ S, v ∈ Q) ∧ e ∈ symmDiff M₁ M₂ := by
     simp only [Finset.mem_biUnion, edgesWithin, Finset.mem_filter]
@@ -1119,15 +1085,11 @@ private theorem mem_flipComps_iff {M₁ M₂ : Finset (Sym2 V)}
     refine ⟨Q, hQ, hsd, fun w hwe => ?_⟩
     rcases eq_or_ne v w with rfl | hvw
     · exact hvQ
-    · have hcl := (mem_inducedCompFinsets_props (symmDiffGraph M₁ M₂) Finset.univ (hS hQ)).closed
-      have heq : e = s(v, w) := by
+    · have heq : e = s(v, w) := by
         induction e using Sym2.ind with | _ a b =>
         simp only [Sym2.mem_iff] at hve hwe
         grind [Sym2.eq_swap]
-      have hadj : (symmDiffGraph M₁ M₂).Adj v w := by
-        simp only [symmDiffGraph, SimpleGraph.fromEdgeSet_adj, Finset.mem_coe, ← heq]
-        exact ⟨hsd, hvw⟩
-      exact hcl v hvQ w (Finset.mem_univ w) hadj
+      exact symmDiffCompsOf_closed (hS hQ) hvQ (heq ▸ hsd)
   simp only [flipComps, Finset.mem_symmDiff, hES]
   split_ifs with hU
   · simp only [hU, true_and]
@@ -1136,17 +1098,16 @@ private theorem mem_flipComps_iff {M₁ M₂ : Finset (Sym2 V)}
 
 private theorem flipComps_props {G : SimpleGraph V} [DecidableRel G.Adj]
     {M₁ M₂ : Finset (Sym2 V)} (h1 : IsEdgeMatching G M₁) (h2 : IsEdgeMatching G M₂)
-    {S : Finset (Finset V)} (hS : S ⊆ symmDiffComps M₁ M₂) :
+    {S : Finset (Finset V)} (hS : S ⊆ symmDiffCompsOf (symmDiff M₁ M₂)) :
     IsEdgeMatching G (flipComps M₁ M₂ S) ∧
     IsEdgeMatching G (flipComps M₂ M₁ S) ∧
     symmDiff (flipComps M₁ M₂ S) (flipComps M₂ M₁ S) = symmDiff M₁ M₂ ∧
-    (∀ Q ∈ symmDiffComps M₁ M₂,
+    (∀ Q ∈ symmDiffCompsOf (symmDiff M₁ M₂),
       matchedOnlyIn (flipComps M₁ M₂ S) (flipComps M₂ M₁ S) Q =
         if Q ∈ S then matchedOnlyIn M₂ M₁ Q else matchedOnlyIn M₁ M₂ Q) := by
-  let _ := decSymmDiffGraph M₁ M₂
-  have hS' : S ⊆ symmDiffComps M₂ M₁ := (symmDiffComps_congr (symmDiff_comm M₂ M₁)).symm ▸ hS
+  have hS' : S ⊆ symmDiffCompsOf (symmDiff M₂ M₁) := symmDiff_comm M₁ M₂ ▸ hS
   have hmatch (A B : Finset (Sym2 V)) (hA : IsEdgeMatching G A) (hB : IsEdgeMatching G B)
-      (hSA : S ⊆ symmDiffComps A B) : IsEdgeMatching G (flipComps A B S) := by
+      (hSA : S ⊆ symmDiffCompsOf (symmDiff A B)) : IsEdgeMatching G (flipComps A B S) := by
     refine ⟨fun e he => ?_, fun e₁ he1 e₂ he2 hne v ⟨hv1, hv2⟩ => ?_⟩
     · induction e using Sym2.ind with | _ u w =>
       rw [mem_flipComps_iff hSA (Sym2.mem_mk_left u w)] at he
@@ -1158,7 +1119,7 @@ private theorem flipComps_props {G : SimpleGraph V} [DecidableRel G.Adj]
       split_ifs at he1 he2
       · exact hB.2 e₁ he1 e₂ he2 hne v ⟨hv1, hv2⟩
       · exact hA.2 e₁ he1 e₂ he2 hne v ⟨hv1, hv2⟩
-  have hcov (A B : Finset (Sym2 V)) (hSA : S ⊆ symmDiffComps A B) (v : V) :
+  have hcov (A B : Finset (Sym2 V)) (hSA : S ⊆ symmDiffCompsOf (symmDiff A B)) (v : V) :
       v ∈ matchedFinset (flipComps A B S) ↔
         if ∃ Q ∈ S, v ∈ Q then v ∈ matchedFinset B else v ∈ matchedFinset A := by
     split_ifs with hU <;>
@@ -1176,13 +1137,13 @@ private theorem flipComps_props {G : SimpleGraph V} [DecidableRel G.Adj]
     · simp only [hQS, ite_false, matchedOnlyIn, Finset.mem_filter, hcov M₁ M₂ hS, hcov M₂ M₁ hS']
       refine and_congr_right fun hvQ => ?_
       have hU : ¬∃ Q' ∈ S, v ∈ Q' := fun ⟨Q', hQ'S, hvQ'⟩ =>
-        Finset.disjoint_left.mp (inducedCompFinsets_pairwiseDisjoint _ _ Q hQ Q' (hS hQ'S)
+        Finset.disjoint_left.mp (symmDiffCompsOf_pairwiseDisjoint hQ (hS hQ'S)
           (fun heq => hQS (heq ▸ hQ'S))) hvQ hvQ'
       simp [hU]
 
 private theorem flipComps_card_sum {G : SimpleGraph V} [DecidableRel G.Adj]
     {M₁ M₂ : Finset (Sym2 V)} (h1 : IsEdgeMatching G M₁) (h2 : IsEdgeMatching G M₂)
-    {S : Finset (Finset V)} (hS : S ⊆ symmDiffComps M₁ M₂) :
+    {S : Finset (Finset V)} (hS : S ⊆ symmDiffCompsOf (symmDiff M₁ M₂)) :
     (flipComps M₁ M₂ S).card + (flipComps M₂ M₁ S).card = M₁.card + M₂.card := by
   have hinter : flipComps M₁ M₂ S ∩ flipComps M₂ M₁ S = M₁ ∩ M₂ := by
     ext e
@@ -1209,7 +1170,8 @@ private theorem flipComps_card_sum {G : SimpleGraph V} [DecidableRel G.Adj]
 
 private theorem flipComps_invol {G : SimpleGraph V} [DecidableRel G.Adj]
     {M₁ M₂ : Finset (Sym2 V)} {S : Finset (Finset V)}
-    (h1 : IsEdgeMatching G M₁) (h2 : IsEdgeMatching G M₂) (hS : S ⊆ symmDiffComps M₁ M₂) :
+    (h1 : IsEdgeMatching G M₁) (h2 : IsEdgeMatching G M₂)
+    (hS : S ⊆ symmDiffCompsOf (symmDiff M₁ M₂)) :
     flipComps (flipComps M₁ M₂ S) (flipComps M₂ M₁ S) S = M₁ := by
   have hsd := (flipComps_props h1 h2 hS).2.2.1
   change symmDiff (flipComps M₁ M₂ S)
@@ -1218,16 +1180,12 @@ private theorem flipComps_invol {G : SimpleGraph V} [DecidableRel G.Adj]
 
 private theorem mem_heavyCompsLeft_flipComps {G : SimpleGraph V} [DecidableRel G.Adj]
     {M₁ M₂ : Finset (Sym2 V)} (h1 : IsEdgeMatching G M₁) (h2 : IsEdgeMatching G M₂)
-    {S : Finset (Finset V)} (hS : S ⊆ symmDiffComps M₁ M₂) (Q : Finset V) :
+    {S : Finset (Finset V)} (hS : S ⊆ symmDiffCompsOf (symmDiff M₁ M₂)) (Q : Finset V) :
     Q ∈ heavyCompsLeft (flipComps M₁ M₂ S) (flipComps M₂ M₁ S) ↔
       (Q ∈ S ∧ Q ∈ heavyCompsLeft M₂ M₁) ∨ (Q ∉ S ∧ Q ∈ heavyCompsLeft M₁ M₂) := by
   have hfp := flipComps_props h1 h2 hS
-  have hcs : symmDiffComps (flipComps M₁ M₂ S) (flipComps M₂ M₁ S) = symmDiffComps M₁ M₂ :=
-    symmDiffComps_congr hfp.2.2.1
-  have hcomm : symmDiffComps M₂ M₁ = symmDiffComps M₁ M₂ :=
-    symmDiffComps_congr (symmDiff_comm M₂ M₁)
-  simp only [heavyCompsLeft, Finset.mem_filter, hcs, hcomm]
-  by_cases hQc : Q ∈ symmDiffComps M₁ M₂
+  simp only [heavyCompsLeft, Finset.mem_filter, hfp.2.2.1, symmDiff_comm M₂ M₁]
+  by_cases hQc : Q ∈ symmDiffCompsOf (symmDiff M₁ M₂)
   · rw [hfp.2.2.2 Q hQc]
     by_cases hQS : Q ∈ S <;> simp [hQc, hQS]
   · simp [hQc]
@@ -1244,8 +1202,8 @@ private theorem heavyCompsLeft_disjoint {G : SimpleGraph V} [DecidableRel G.Adj]
 private def canonMatchingPair {G : SimpleGraph V} [DecidableRel G.Adj]
     (p : GraphMatching G × GraphMatching G) : GraphMatching G × GraphMatching G :=
   let S := heavyCompsLeft p.2.val p.1.val
-  have hS : S ⊆ symmDiffComps p.1.val p.2.val :=
-    symmDiffComps_congr (symmDiff_comm p.2.val p.1.val) ▸ Finset.filter_subset _ _
+  have hS : S ⊆ symmDiffCompsOf (symmDiff p.1.val p.2.val) :=
+    symmDiff_comm p.2.val p.1.val ▸ Finset.filter_subset _ _
   let h := flipComps_props p.1.property p.2.property hS
   (⟨flipComps p.1.val p.2.val S, h.1⟩, ⟨flipComps p.2.val p.1.val S, h.2.1⟩)
 
@@ -1260,7 +1218,7 @@ private theorem heavy_eq_odd_of_right_empty {G : SimpleGraph V} [DecidableRel G.
   · rcases comp_coverage_dichotomy h1 h2 hQc with ⟨ha, _⟩ | ⟨_, hb⟩ | ⟨heq, _⟩
     · exact ha
     · have hmem : Q ∈ heavyCompsLeft M₂ M₁ :=
-        Finset.mem_filter.mpr ⟨(symmDiffComps_congr (symmDiff_comm M₂ M₁)).symm ▸ hQc, hb⟩
+        Finset.mem_filter.mpr ⟨symmDiff_comm M₁ M₂ ▸ hQc, hb⟩
       exact (Finset.notMem_empty Q (hzero ▸ hmem)).elim
     · exact (hne heq).elim
 
@@ -1276,15 +1234,15 @@ private theorem canonMatchingPair_spec {G : SimpleGraph V} [DecidableRel G.Adj]
     c.1.val.card + c.2.val.card = p.1.val.card + p.2.val.card ∧
     p.1.val.card + S.card = c.1.val.card := by
   set S := heavyCompsLeft p.2.val p.1.val
-  have hS : S ⊆ symmDiffComps p.1.val p.2.val :=
-    symmDiffComps_congr (symmDiff_comm p.2.val p.1.val) ▸ Finset.filter_subset _ _
+  have hS : S ⊆ symmDiffCompsOf (symmDiff p.1.val p.2.val) :=
+    symmDiff_comm p.2.val p.1.val ▸ Finset.filter_subset _ _
   have hdisj := heavyCompsLeft_disjoint p.1.property p.2.property
   set c := canonMatchingPair p
   have hzero : heavyCompsLeft c.2.val c.1.val = ∅ := by
     rw [Finset.eq_empty_iff_forall_notMem]
     intro Q hQ
     change Q ∈ heavyCompsLeft (flipComps p.2.val p.1.val S) (flipComps p.1.val p.2.val S) at hQ
-    have hS' : S ⊆ symmDiffComps p.2.val p.1.val := Finset.filter_subset _ _
+    have hS' : S ⊆ symmDiffCompsOf (symmDiff p.2.val p.1.val) := Finset.filter_subset _ _
     rw [mem_heavyCompsLeft_flipComps p.2.property p.1.property hS'] at hQ
     rcases hQ with ⟨hQS, hQ1⟩ | ⟨hnS, hQ2⟩
     · exact Finset.disjoint_left.mp hdisj hQ1 hQS
@@ -1318,9 +1276,8 @@ private theorem canonMatchingPair_flip {G : SimpleGraph V} [DecidableRel G.Adj]
       heavyCompsLeft p.2.val p.1.val = S ∧
       p.1.val.card + p.2.val.card = c.1.val.card + c.2.val.card ∧
       p.1.val.card + S.card = c.1.val.card := by
-  have hSc : S ⊆ symmDiffComps c.1.val c.2.val := hS.trans (Finset.filter_subset _ _)
-  have hSc' : S ⊆ symmDiffComps c.2.val c.1.val :=
-    (symmDiffComps_congr (symmDiff_comm c.2.val c.1.val)).symm ▸ hSc
+  have hSc : S ⊆ symmDiffCompsOf (symmDiff c.1.val c.2.val) := hS.trans (Finset.filter_subset _ _)
+  have hSc' : S ⊆ symmDiffCompsOf (symmDiff c.2.val c.1.val) := symmDiff_comm c.1.val c.2.val ▸ hSc
   have hfp := flipComps_props c.1.property c.2.property hSc
   let p : GraphMatching G × GraphMatching G :=
     (⟨flipComps c.1.val c.2.val S, hfp.1⟩, ⟨flipComps c.2.val c.1.val S, hfp.2.1⟩)
