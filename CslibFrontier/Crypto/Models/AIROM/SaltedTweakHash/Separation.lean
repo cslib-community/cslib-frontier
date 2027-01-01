@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Preimage
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Preimage
 import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.SecondPreimage
+import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.SecondPreimageBFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.Finset.Sampling
 import CslibFrontier.Probability.PMF.Expect

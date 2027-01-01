@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import Cslib.Crypto.Negligible
-public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.SecondPreimageBFROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.SecondPreimageBFROM
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

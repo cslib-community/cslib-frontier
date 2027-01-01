@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Preimage
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
 
@@ -105,7 +106,7 @@ private theorem bfromGame_saltedTweakMtSecPreimage_eq_withDigests {m P : ℕ}
   unfold bfromGame evalAgainstOracle saltedTweakMtSecPreimageExperiment
     saltedTweakMtSecPreimageWithDigestsExperiment
   refine congrArg (O.toPMF.bind ·) (funext fun H => congrArg ProbComp.eval ?_)
-  simp only [run_bind, run_sample, run_evalTweaksM, pure_bind]
+  simp only [run_bind, run_sample, run_pi_query, pure_bind]
   refine bind_congr fun a => bind_congr fun xs => bind_congr fun res => ?_
   cases res with
   | none => simp
@@ -123,7 +124,7 @@ public theorem bfrom_saltedTweakMtSecPreimageWithDigests_zero_targets {P : ℕ}
     Probability.PMF.bind_apply_toReal]
   refine Finset.sum_eq_zero fun H _ => mul_eq_zero_of_right _ ?_
   unfold saltedTweakMtSecPreimageWithDigestsExperiment
-  simp only [run_bind, run_sample, run_evalTweaksM, pure_bind, ProbComp.probability_bind,
+  simp only [run_bind, run_sample, run_pi_query, pure_bind, ProbComp.probability_bind,
     ProbComp.eval_uniform]
   refine Finset.sum_eq_zero fun a _ => mul_eq_zero_of_right _ <|
     Finset.sum_eq_zero fun xs _ => mul_eq_zero_of_right _ <| Finset.sum_eq_zero fun res _ => ?_
@@ -244,7 +245,7 @@ public theorem bfrom_saltedTweakMtSecPreimageWithDigests_le {m P T : ℕ}
         O.toPMF.bind fun H => ProbComp.eval ((secHitBody tw a xs (fun i => H (a, tw i, xs i))
           (B (a, xs, fun i => H (a, tw i, xs i)))).run fun q => pure (H q)) := by
     simp only [bfromGame, evalAgainstOracle, saltedTweakMtSecPreimageWithDigestsExperiment,
-      run_bind, run_sample, run_evalTweaksM, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
+      run_bind, run_sample, run_pi_query, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
     rw [PMF.bind_comm]
     refine congrArg _ (funext fun a => ?_)
     rw [PMF.bind_comm]

@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 
 /-!
 # Salted Tweakable Random-Oracle Hash Function Definitions
@@ -24,8 +26,6 @@ and non-vacuous (via `pure none`).
 * `Cslib.Crypto.AIROM.SaltedTweakHash.saltedTweakMtPreimageExperiment`,
   `Cslib.Crypto.AIROM.SaltedTweakHash.saltedTweakMtPreimageGame`: multi-target random-target
   preimage experiment and `AI-ROM` game over tweaks `tw`.
-* `Cslib.Crypto.AIROM.SaltedTweakHash.evalTweaksM`: oracle-program evaluator computing
-  `fun i => H (a, tw i, xs i)` using `m` queries.
 * `Cslib.Crypto.AIROM.SaltedTweakHash.saltedTweakMtSecPreimageExperiment`,
   `Cslib.Crypto.AIROM.SaltedTweakHash.saltedTweakMtSecPreimageGame`: multi-target
   second-preimage experiment and `AI-ROM` game given `(a, xs)`.
@@ -37,9 +37,6 @@ and non-vacuous (via `pure none`).
 
 * `Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_saltedTweakMtPreimageExperiment`:
   experiment query bound `T + 1`.
-* `Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_evalTweaksM`,
-  `Cslib.Crypto.AIROM.SaltedTweakHash.run_evalTweaksM`: query bound `m` and fixed-oracle
-  evaluation of `evalTweaksM`.
 * `Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_saltedTweakMtSecPreimageExperiment`:
   experiment query bound `T + 2`.
 * `Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_saltedTweakMtSecPreimageWithDigestsExperiment`:
@@ -101,42 +98,6 @@ public theorem isQueryBounded_saltedTweakMtPreimageExperiment
         | some (i, x') => (IsQueryBounded.query (a, tw i, x')).bind fun _ => .pure _ 0).mono
     (by omega)
 
-/-! ### Multi-Target Evaluation Helper -/
-
-/-- Oracle program evaluating `H (a, tw i, xs i)` for all `i : Fin m` using `m` queries. -/
-@[expose] public noncomputable def evalTweaksM (a : Salt) :
-    ∀ {m : ℕ}, (Fin m → Tweak) → (Fin m → X) →
-      ProbOracleComp (fun _ : Salt × Tweak × X => R) (Fin m → R)
-  | 0, _, _ => pure Fin.elim0
-  | _ + 1, tw, xs => do
-    let y₀ ← ProbOracleComp.query (a, tw 0, xs 0)
-    let ys ← evalTweaksM a (fun i => tw i.succ) (fun i => xs i.succ)
-    return Fin.cons y₀ ys
-
-/-- `evalTweaksM` makes at most `m` oracle queries. -/
-public theorem isQueryBounded_evalTweaksM (a : Salt) :
-    ∀ {m : ℕ} (tw : Fin m → Tweak) (xs : Fin m → X),
-      (evalTweaksM (R := R) a tw xs).IsQueryBounded m
-  | 0, _, _ => .pure Fin.elim0 0
-  | m + 1, tw, xs => by
-    unfold evalTweaksM
-    refine ((IsQueryBounded.query (a, tw 0, xs 0)).bind fun _ =>
-      (isQueryBounded_evalTweaksM a (fun i => tw i.succ) (fun i => xs i.succ)).bind fun _ =>
-        .pure _ 0).mono (by omega)
-
-/-- Running `evalTweaksM` against a fixed oracle `H` deterministically returns
-`fun i => H (a, tw i, xs i)`. -/
-@[simp] public theorem run_evalTweaksM (H : Salt × Tweak × X → R) (a : Salt) :
-    ∀ {m : ℕ} (tw : Fin m → Tweak) (xs : Fin m → X),
-      (evalTweaksM a tw xs).run (fun q => pure (H q)) = pure (fun i => H (a, tw i, xs i))
-  | 0, _, _ => by
-    simp only [evalTweaksM, run_pure]
-    exact congrArg pure (funext fun i => i.elim0)
-  | _ + 1, tw, xs => by
-    simp only [evalTweaksM, run_bind, run_query, run_pure, pure_bind,
-      run_evalTweaksM H a (fun i => tw i.succ) (fun i => xs i.succ)]
-    exact congrArg pure (funext fun i => Fin.cases rfl (fun _ => rfl) i)
-
 /-! ### Multi-Target Second-Preimage Experiments and `AI-ROM` Games -/
 
 /-- Multi-target second-preimage experiment given `(a, xs)` (no precomputed digests): sample
@@ -196,7 +157,7 @@ public theorem isQueryBounded_saltedTweakMtSecPreimageExperiment
     ProbOracleComp (fun _ : Salt × Tweak × X => R) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let xs ← ProbOracleComp.sample ($ᵗ (Fin m → X))
-  let ys ← evalTweaksM a tw xs
+  let ys ← OracleComp.pi (fun i => ProbOracleComp.query (a, tw i, xs i))
   match ← B (a, xs, ys) with
   | none => return false
   | some (i, x') =>
@@ -226,7 +187,7 @@ public theorem isQueryBounded_saltedTweakMtSecPreimageWithDigestsExperiment
   unfold saltedTweakMtSecPreimageWithDigestsExperiment
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (Fin m → X))).bind fun xs =>
-      (isQueryBounded_evalTweaksM a tw xs).bind fun ys =>
+      (ProbOracleComp.isQueryBounded_pi_query (fun i => (a, tw i, xs i))).bind fun ys =>
         (hB (a, xs, ys)).bind fun
           | none => .pure false 1
           | some (i, x') =>

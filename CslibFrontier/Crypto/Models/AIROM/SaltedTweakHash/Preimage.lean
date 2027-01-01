@@ -10,6 +10,9 @@ module
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTweakHash.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -50,30 +53,6 @@ open scoped NNReal Probability
 
 /-! ### Shared Helpers: Distinct-Tweak Bad-Event Average and Target-Hit Cylinder Bound -/
 
-private theorem card_filter_eval_eq {γ : Type} [Fintype γ] [DecidableEq γ]
-    {m : ℕ} (i₀ : Fin m) (v : γ) :
-    (Finset.univ.filter fun vs : Fin m → γ => vs i₀ = v).card =
-      Fintype.card γ ^ (m - 1) := by
-  let e : {vs : Fin m → γ // vs i₀ = v} ≃ ({j : Fin m // j ≠ i₀} → γ) :=
-    { toFun := fun vs j => vs.val j.val
-      invFun := fun g =>
-        ⟨fun j => if hj : j = i₀ then v else g ⟨j, hj⟩, by simp⟩
-      left_inv := fun ⟨vs, hvs⟩ => by
-        apply Subtype.ext
-        funext j
-        by_cases hj : j = i₀
-        · subst hj
-          simp [hvs]
-        · simp [hj]
-      right_inv := fun g => by
-        funext ⟨j, hj⟩
-        simp [hj] }
-  have hcoe : (Finset.univ.filter fun vs : Fin m → γ => vs i₀ = v).card =
-      Fintype.card {vs : Fin m → γ // vs i₀ = v} := by
-    rw [Fintype.card_subtype]
-  rw [hcoe, Fintype.card_congr e, Fintype.card_fun,
-    Fintype.card_subtype_compl, Fintype.card_unique (α := {j : Fin m // j = i₀}), Fintype.card_fin]
-
 private theorem sum_exists_tweak_eq_le {Salt Tweak X γ : Type}
     [Fintype Salt] [DecidableEq Salt] [DecidableEq Tweak]
     [Fintype γ] [Nonempty γ] [DecidableEq γ]
@@ -83,12 +62,10 @@ private theorem sum_exists_tweak_eq_le {Salt Tweak X γ : Type}
       (if ∃ i : Fin m, u.1 = a ∧ u.2.1 = tw i ∧ proj u = vs i then (1 : ℝ) else 0) ≤
     (Fintype.card (Fin m → γ) : ℝ) / (Fintype.card γ : ℝ) := by
   classical
-  have hG_pos : (0 : ℝ) < Fintype.card γ := by exact_mod_cast Fintype.card_pos (α := γ)
+  have hGm_pos : (0 : ℝ) < Fintype.card (Fin m → γ) := by
+    exact_mod_cast Fintype.card_pos (α := Fin m → γ)
   by_cases htw_u : ∃ i₀ : Fin m, u.2.1 = tw i₀
   · obtain ⟨i₀, hi₀⟩ := htw_u
-    have hm1 : 1 ≤ m := Nat.pos_of_ne_zero fun h0 => by
-      subst h0
-      exact i₀.elim0
     have hrewrite (a : Salt) (vs : Fin m → γ) :
         (∃ i : Fin m, u.1 = a ∧ u.2.1 = tw i ∧ proj u = vs i) ↔
           u.1 = a ∧ vs i₀ = proj u := by
@@ -98,13 +75,20 @@ private theorem sum_exists_tweak_eq_le {Salt Tweak X γ : Type}
       exact ⟨ha, hp.symm⟩
     simp_rw [hrewrite]
     rw [Finset.sum_eq_single u.1]
-    · simp only [true_and, Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, mul_one,
-        card_filter_eval_eq i₀ (proj u)]
-      have hcard_eq : (Fintype.card (Fin m → γ) : ℝ) =
-          (Fintype.card γ : ℝ) ^ (m - 1) * (Fintype.card γ : ℝ) := by
-        rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, ← pow_succ, Nat.sub_add_cancel hm1]
-      rw [hcard_eq, mul_div_cancel_right₀ _ hG_pos.ne']
-      exact_mod_cast le_rfl
+    · simp only [true_and]
+      have hmap := Probability.PMF.sum_map_mul (PMF.uniformOfFintype (Fin m → γ))
+        (fun vs => vs i₀) (fun y => if y = proj u then (1 : ℝ) else 0)
+      have hproj : (PMF.uniformOfFintype (Fin m → γ)).map (fun vs => vs i₀) =
+          PMF.uniformOfFintype γ := by
+        simpa [Function.comp_def] using
+          Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin m => γ) i₀
+      rw [hproj] at hmap
+      simp only [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum,
+        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, mul_one] at hmap
+      have hsum : (∑ vs : Fin m → γ, if vs i₀ = proj u then (1 : ℝ) else 0) =
+          (Fintype.card (Fin m → γ) : ℝ) / (Fintype.card γ : ℝ) := by
+        rw [div_eq_mul_inv, hmap, mul_inv_cancel_left₀ hGm_pos.ne']
+      exact hsum.le
     · intro a _ hne
       simp [Ne.symm hne]
     · intro h
@@ -310,35 +294,20 @@ public theorem bfrom_saltedTweakMtPreimage_zero_targets [Nonempty Salt] {P : ℕ
     (B : Salt × (Fin 0 → R) →
       ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin 0 × X))) :
     Game.succProbability (bfromGame O (saltedTweakMtPreimageExperiment tw) B) = 0 := by
-  have hzero (p : ProbOracleComp (fun _ : Salt × Tweak × X => R) (Option (Fin 0 × X)))
-      (H : Salt × Tweak × X → R) (a : Salt) (ys : Fin 0 → R) :
-      Pr[(mtHitTarget tw a ys p).run fun q => pure (H q)] = 0 := by
-    induction p using OracleComp.induction with
-    | pure res =>
-      cases res with
-      | none => simp [mtHitTarget]
-      | some pair => exact pair.1.elim0
-    | query_bind q cont ih =>
-      simp only [mtHitTarget]
-      cases q with
-      | inl d =>
-        change Pr[ProbOracleComp.run (OracleComp.query (Sum.inl d) >>=
-          fun c => mtHitTarget tw a ys (cont c)) fun q => pure (H q)] = 0
-        rw [prob_run_query_inl]
-        simp [ih]
-      | inr q =>
-        change Pr[ProbOracleComp.run (OracleComp.query (Sum.inr q) >>=
-          fun r => mtHitTarget tw a ys (cont r)) fun q => pure (H q)] = 0
-        rw [prob_run_query_inr, ih]
   rw [← NNReal.coe_eq_zero, Game.coe_succProbability, bfromGame,
     ← cylinderAcc_empty O.toPMF O.vals, saltedTweakMtPreimageExperiment]
   simp_rw [cylinderAcc_sample_unif_eq]
   refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun a _ =>
     mul_eq_zero_of_right _ (Finset.sum_eq_zero fun ys _ => ?_))
   rw [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  exact Finset.sum_eq_zero fun H _ => by
-    change (O.toPMF H).toReal * Pr[(mtHitTarget tw a ys (B (a, ys))).run fun q => pure (H q)] = 0
-    rw [hzero, mul_zero]
+  refine Finset.sum_eq_zero fun H _ => mul_eq_zero_of_right _ ?_
+  change Pr[(mtHitTarget tw a ys (B (a, ys))).run fun q => pure (H q)] = 0
+  unfold mtHitTarget
+  rw [run_bind, ProbComp.probability_bind]
+  refine Finset.sum_eq_zero fun res _ => ?_
+  cases res with
+  | none => simp
+  | some pair => exact pair.1.elim0
 
 /-- **BF-ROM Salted Tweakable Multi-Target Preimage Bound.** Against any `P`-bit-fixing oracle
 `O` on `Salt × Tweak × X → R` and any injective tuple `tw : Fin m → Tweak`, every `T`-query

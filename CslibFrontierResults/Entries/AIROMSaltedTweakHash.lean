@@ -24,8 +24,6 @@ register_result "airom-salted-tweak-hash-defs" where
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_saltedTweakMtPreimageExperiment,
-    Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_evalTweaksM,
-    Cslib.Crypto.AIROM.SaltedTweakHash.run_evalTweaksM,
     Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_saltedTweakMtSecPreimageExperiment,
     Cslib.Crypto.AIROM.SaltedTweakHash.isQueryBounded_saltedTweakMtSecPreimageWithDigestsExperiment
   ]
