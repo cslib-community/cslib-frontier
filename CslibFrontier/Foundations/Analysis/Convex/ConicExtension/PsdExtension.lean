@@ -911,7 +911,7 @@ private example :
     obtain ⟨L⟩ := hasConicLift_iff.mp hL
     cases r with
     | zero =>
-      obtain ⟨A, _, _, hA⟩ := L.exists_preimage (Set.mem_singleton (fun _ : Fin 1 => (1 : ℝ)))
+      obtain ⟨A, _, _, hA⟩ := L.exists_preimage (Set.mem_singleton_iff.mpr rfl)
       have hA0 : A = 0 := Subsingleton.elim A 0
       have h01 : (0 : ℝ) = 1 := by
         simpa only [hA0, map_zero, Pi.zero_apply] using congrFun hA 0
