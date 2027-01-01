@@ -171,7 +171,7 @@ state space [Thomas1990]. -/
 private theorem exists_limSupPrio {State : Type*} [Finite State] (prio : State → ℕ)
     (r : ωSequence State) :
     ∃ p : ℕ, (∃ᶠ k in atTop, prio (r k) = p) ∧ (∀ᶠ k in atTop, prio (r k) ≤ p) := by
-  letI := Fintype.ofFinite State
+  let := Fintype.ofFinite State
   obtain ⟨p, -, hi, hb⟩ := Cslib.ForMathlib.Finset.sup_recurrent_spec Finset.univ
     (fun k => r k) prio ⟨0, fun _ _ => Finset.mem_univ _⟩
   exact ⟨p, frequently_atTop.mpr hi, eventually_atTop.mpr hb⟩
