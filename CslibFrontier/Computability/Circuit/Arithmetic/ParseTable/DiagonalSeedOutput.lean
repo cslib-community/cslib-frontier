@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdmissionStaticRegion
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalAdmission
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalAgreement
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalScale
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalTallySupply
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalGuardCoefficient
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalCartierBounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusCartierEntry
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalColumnQueries
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.DiagonalEntryCode
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalGuardCoefficient
 import CslibFrontier.Computability.WordRAM.Trace.ContiguousAdvice
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.FieldTheory.Finite.BasisCard
@@ -227,6 +228,7 @@ private theorem seed_prepared (room : tally.Room (w + 1) budget)
         ⟨0, regs⟩ adv dst hwriter) (w + 1) n clock ≤ R)
     (hadv : ∀ len ≤ diagonalVerifierBudget (prog).length pad (sz + n + (w + 1)),
       100000 * (w + 1 + 1) ^ 4 * ((6 * n + 144) * len) ≤ clock / 16)
+    (hspan : counterSpan (n * 2) sz n ≤ columnParameterBudget (sz + n + (w + 1)))
     (hH : 2 * H < 2 ^ (w + 1)) (hL : colL < 2 ^ (w + 1)) :
     (∀ adv : AdviceList, adv.length = (layout).adviceLen →
       packedProcessorCount (augmentedGraphCircuit emit addr sel cmp family alu w n clock prog
@@ -247,8 +249,6 @@ private theorem seed_prepared (room : tally.Room (w + 1) budget)
   -- Each serialized instruction occupies four words in addition to its public copy.
   have hb : (prog).length + (layout).adviceLen ≤
       diagonalVerifierBudget (prog).length pad (sz + n + (w + 1)) := by
-    have hspan : counterSpan (n * 2) sz n ≤ columnParameterBudget (sz + n + (w + 1)) :=
-      counterSpan_eq_card .. ▸ card_signedColumnParam_le (by omega) (by omega)
     simp only [DiagonalLayout.adviceLen, DiagonalLayout.storeLen, DiagonalLayout.seedBase,
       diagonalLayout, diagonalVerifierBudget, diagonalWordsPtr] at hgraph hspan ⊢
     omega
@@ -351,11 +351,15 @@ theorem exists_diagonal_output_at :
           dst hwriter checker innerProcessor P_loc R S colL H seed := by
   intro h g S colL H D M lim seed hu hS' hgrid hprime hgraph hcap hwrites hadv
   -- The parser's clock bounds the exponents and the index.
+  have hspan : counterSpan (n * 2) sz n ≤ columnParameterBudget M :=
+    counterSpan_eq_card .. ▸ card_signedColumnParam_le (by omega) (by omega)
+  have hS_clock : S ≤ clock :=
+    hS'.trans <| ((Nat.mul_comm _ _).trans_le (Nat.mul_le_mul (by omega : 2 * n ≤ 6 * n + 144)
+      (hspan.trans (by simp only [lim, M, diagonalVerifierBudget]; omega)))).trans <|
+      (Nat.le_mul_of_pos_left _ (by positivity)).trans <|
+        (hadv lim le_rfl).trans (Nat.div_le_self _ _)
   obtain ⟨hL, hH⟩ : colL < 2 ^ (w + 1) ∧ 2 * H < 2 ^ (w + 1) := by
-    have hspan : counterSpan (n * 2) sz n ≤ columnParameterBudget M :=
-      counterSpan_eq_card .. ▸ card_signedColumnParam_le (by omega) (by omega)
-    simpa only [colL, H, Fintype.card_fin] using hscale.index_lt_two_pow hS'
-      (hspan.trans (by simp only [lim, M, diagonalVerifierBudget]; omega)) (hadv lim le_rfl)
+    simpa only [colL, H, Fintype.card_fin] using hscale.index_lt_two_pow hS_clock
   -- The field dimension fits the grid width through the prime and the field size.
   have hdim : a ≤ columnGridWidth M :=
     (Cslib.ForMathlib.Module.Basis.le_clog_two_natCard B_e).trans <| (Nat.clog_mono_right 2
@@ -367,16 +371,13 @@ theorem exists_diagonal_output_at :
     exists_diagonal_entry_code (H := H) (S := S) (u := u) (counterIndex (n * 2) sz n) B_e eAdv
       hgrid hu
   -- A template network with the port widths fixes one selection of summands.
-  let N : (lvl).Network K :=
-    { width := paddedButterflyWidth Wd
-      tensor _ _ := 0
-      local_eq := by intros; rfl }
+  let N : (lvl).Network K := ⟨paddedButterflyWidth Wd, fun _ _ => 0, fun _ _ _ _ => rfl⟩
   obtain ⟨Msel, decision, fixed, -, -⟩ := hexp N fun _ => rfl
   obtain ⟨tally, valid, room, red⟩ := htally
   obtain ⟨hpack, ready⟩ := seed_prepared T v e scalar emit addr sel cmp family alu dst checker
     innerProcessor B_e eAdv pad hadm hscale hcheck hproc hwriter fixed (fun _ => rfl) tally axes
     V_e seed circuit room (hcost (R := Fintype.card (Fin R)) B_e axes V_e seed circuit hL hS'
-      hprime hdim hpow hcode) hgraph hcap hadv hH hL
+      hprime hdim hpow hcode) hgraph hcap hadv hspan hH hL
   refine ⟨_, ready.registers, ?_⟩
   -- Both sides of the diagonal argument, for a single choice of graph advice.
   choose adv halen haddr haddrs hvals using fun src =>
