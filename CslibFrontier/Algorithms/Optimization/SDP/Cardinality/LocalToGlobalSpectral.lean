@@ -426,31 +426,66 @@ theorem sq_max_zero_edgeCorr_sub_le {E : Type*} [NormedAddCommGroup E] [InnerPro
 
 /-- **BRS11 Lemma 6.1** (sharp corrected bound) [BarakRaghavendraSteurer2011, p. 16]:
 if `edgeCorr A v ≥ 1 - ε`, `globalSqCorr v ≤ 1 / m`, and `avgNormSq v = 1`, then for every
-`C > 1`, `thresholdRank hA (1 - C * ε) ≥ (1 - 1 / C)² * m`.
+`C ≥ 1`, `thresholdRank hA (1 - C * ε) ≥ (1 - 1 / C)² * m`.
 (Corrects the dropped square in the Cauchy–Schwarz step of `arXiv:1104.4680v1`, p. 16.) -/
 theorem thresholdRank_ge_of_local_global_corr {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] {A : Matrix V V ℝ} (hA : A.IsHermitian)
-    (heig : ∀ i : V, hA.eigenvalues i ≤ 1) (v : V → E) {ε m C : ℝ}
-    (hε : 0 < ε) (hm : 0 < m) (hC : 1 < C)
+    (heig : ∀ i : V, hA.eigenvalues i ≤ 1) (v : V → E) {ε m C : ℝ} (hC : 1 ≤ C)
     (hnorm : avgNormSq v = 1) (hlocal : 1 - ε ≤ edgeCorr A v) (hglobal : globalSqCorr v ≤ 1 / m) :
     (1 - 1 / C) ^ 2 * m ≤ (thresholdRank hA (1 - C * ε) : ℝ) := by
-  have hmaster := sq_max_zero_edgeCorr_sub_le hA heig v (1 - C * ε)
-  rw [hnorm, mul_one] at hmaster
-  have hgap : (C - 1) * ε ≤ max 0 (edgeCorr A v - (1 - C * ε)) :=
-    (show (C - 1) * ε ≤ edgeCorr A v - (1 - C * ε) by linarith).trans (le_max_right _ _)
-  have hsq : ((C - 1) * ε) ^ 2 ≤ (C * ε) ^ 2 * (thresholdRank hA (1 - C * ε) : ℝ) * (1 / m) := by
-    calc ((C - 1) * ε) ^ 2
-        ≤ max 0 (edgeCorr A v - (1 - C * ε)) ^ 2 :=
-          pow_le_pow_left₀ (by nlinarith) hgap 2
-      _ ≤ (1 - (1 - C * ε)) ^ 2 * (thresholdRank hA (1 - C * ε) : ℝ) * globalSqCorr v := hmaster
-      _ ≤ (C * ε) ^ 2 * (thresholdRank hA (1 - C * ε) : ℝ) * (1 / m) := by
-          rw [show 1 - (1 - C * ε) = C * ε by ring]
-          exact mul_le_mul_of_nonneg_left hglobal (by positivity)
-  have hCe : 0 < (C * ε) ^ 2 := by positivity
-  have hC0 : C ≠ 0 := by linarith
-  rw [mul_one_div, le_div_iff₀ hm] at hsq
-  nlinarith [show ((C - 1) * ε) ^ 2 * m = (1 - 1 / C) ^ 2 * m * (C * ε) ^ 2 by
-    field_simp [hC0]]
+  by_cases hm : m ≤ 0
+  · exact (mul_nonpos_of_nonneg_of_nonpos (sq_nonneg _) hm).trans (Nat.cast_nonneg _)
+  push Not at hm
+  have h1 := sq_max_zero_edgeCorr_sub_le hA heig v 1
+  simp only [sub_self, zero_pow two_ne_zero, zero_mul, one_mul, hnorm] at h1
+  have hε0 : 0 ≤ ε := by
+    linarith [sq_eq_zero_iff.mp (le_antisymm h1 (sq_nonneg _)), le_max_right 0 (edgeCorr A v - 1)]
+  rcases eq_or_lt_of_le hC with rfl | hClt
+  · simp
+  rcases eq_or_lt_of_le hε0 with rfl | hεpos
+  · let s := univ.filter fun i : V => hA.eigenvalues i < 1
+    let δ : ℝ := if hs : s.Nonempty then (1 - s.sup' hs hA.eigenvalues) / 2 else 1
+    have hδ : 0 < δ := by
+      dsimp only [δ]
+      split_ifs with hs
+      · linarith [(Finset.sup'_lt_iff hs).mpr fun i hi => (mem_filter.mp hi).2]
+      · exact zero_lt_one
+    have htr : thresholdRank hA (1 - δ) = thresholdRank hA 1 := by
+      refine congrArg Finset.card (Finset.filter_congr fun i _ => ⟨fun hi => ?_, fun hi => by
+        linarith⟩)
+      by_contra hlt
+      have his : i ∈ s := mem_filter.mpr ⟨mem_univ i, not_le.mp hlt⟩
+      have hs : s.Nonempty := ⟨i, his⟩
+      have hsup := Finset.le_sup' hA.eigenvalues his
+      have hsup1 : s.sup' hs hA.eigenvalues < 1 :=
+        (Finset.sup'_lt_iff hs).mpr fun j hj => (mem_filter.mp hj).2
+      simp only [δ, hs, ↓reduceDIte] at hi
+      linarith
+    have hmaster := (sq_max_zero_edgeCorr_sub_le hA heig v (1 - δ)).trans
+      (mul_le_mul_of_nonneg_left hglobal (by positivity))
+    rw [hnorm, mul_one, htr, show 1 - (1 - δ) = δ by ring, mul_one_div,
+      le_div_iff₀ hm] at hmaster
+    have hgap : δ ^ 2 ≤ max 0 (edgeCorr A v - (1 - δ)) ^ 2 :=
+      pow_le_pow_left₀ hδ.le ((show δ ≤ edgeCorr A v - (1 - δ) by linarith).trans
+        (le_max_right _ _)) 2
+    have hm_le : m ≤ (thresholdRank hA 1 : ℝ) := by
+      nlinarith [sq_pos_of_pos hδ, mul_le_mul_of_nonneg_right hgap hm.le]
+    have h1C : (1 - 1 / C) ^ 2 ≤ 1 := by
+      nlinarith [div_nonneg zero_le_one (zero_le_one.trans hC),
+        div_le_one_of_le₀ hC (zero_le_one.trans hC)]
+    simpa only [mul_zero, sub_zero] using
+      (mul_le_mul_of_nonneg_right h1C hm.le).trans (by rwa [one_mul])
+  · have hmaster := (sq_max_zero_edgeCorr_sub_le hA heig v (1 - C * ε)).trans
+      (mul_le_mul_of_nonneg_left hglobal (by positivity))
+    rw [hnorm, mul_one, show 1 - (1 - C * ε) = C * ε by ring, mul_one_div,
+      le_div_iff₀ hm] at hmaster
+    have hgap : ((C - 1) * ε) ^ 2 ≤ max 0 (edgeCorr A v - (1 - C * ε)) ^ 2 :=
+      pow_le_pow_left₀ (by nlinarith) ((show (C - 1) * ε ≤ edgeCorr A v - (1 - C * ε) by
+        linarith).trans (le_max_right _ _)) 2
+    have hCe : 0 < (C * ε) ^ 2 := by positivity
+    nlinarith [mul_le_mul_of_nonneg_right hgap hm.le,
+      show ((C - 1) * ε) ^ 2 * m = (1 - 1 / C) ^ 2 * m * (C * ε) ^ 2 by
+        field_simp [show C ≠ 0 by linarith]]
 
 /-- **BRS11 Lemma 4.1** (`L²` form, sharp `ρ²` rate) [BarakRaghavendraSteurer2011, pp. 10, 16]:
 if `avgNormSq v ≤ 1` and `edgeCorr A v ≥ ρ > 0`, then `thresholdRank hA (ρ / 2) > 0` and

@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.InformationC
 public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.LocalToGlobalSpectral
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
+import CslibFrontier.Foundations.Algebra.BigOperators.SignedCauchySchwarz
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Expect
@@ -67,12 +68,12 @@ Built atop `CslibFrontier` foundations by Samuel Schlesinger (`BasicCSP`, `Lasse
 `Probability.StatisticalDistance.Event`), Brandon Weeks (`Probability.Product.Estimator`),
 Christian Reitwiessner (`Probability.Conditioning`, `Probability.StatisticalDistance`,
 `Probability.StatisticalDistance.Event`, `Probability.Product.Estimator`,
-`Probability.PMF.Expect`), Matthew Doty (`Foundations.Algebra.BigOperators.OneSubProd`,
-`Probability.StatisticalDistance`), Richard Dodson (`Foundations.Algebra.BigOperators.OneSubProd`),
-Karn Seth (`Probability.Product`), Phillipp Schoppmann (`Probability.Product`,
-`Probability.PMF.Expect`), Renfei Zhou (`Probability.PMF.Expect`), and Vincent Liew
-(`Probability.PMF.Expect`), together with upstream `Cslib.Probability.PMF` and
-`Cslib.Probability.StatisticalDistance`.
+`Probability.PMF.Expect`), Matthew Doty (`Foundations.Algebra.BigOperators.{OneSubProd,
+SignedCauchySchwarz}`, `Probability.StatisticalDistance`), Richard Dodson
+(`Foundations.Algebra.BigOperators.OneSubProd`), Karn Seth (`Probability.Product`), Phillipp
+Schoppmann (`Probability.Product`, `Probability.PMF.Expect`), Renfei Zhou
+(`Probability.PMF.Expect`), and Vincent Liew (`Probability.PMF.Expect`), together with upstream
+`Cslib.Probability.PMF` and `Cslib.Probability.StatisticalDistance`.
 -/
 
 public section
@@ -89,12 +90,6 @@ variable {V D : Type*} [DecidableEq V] {r : ℕ}
 private theorem pairCov_symm (sol : LasserreSolution V D r E) (h2 : 2 ≤ r)
     (i : V) (a : D) (j : V) (b : D) : sol.pairCov h2 i a j b = sol.pairCov h2 j b i a := by
   rw [pairCov_def, pairCov_def, sol.pairProb_symm h2 i j a b, mul_comm]
-private theorem sq_sum_mul_le_sum_mul_sq {ι : Type*} (s : Finset ι) {w x : ι → ℝ}
-    (hw0 : ∀ i ∈ s, 0 ≤ w i) (hw1 : ∑ i ∈ s, w i = 1) :
-    (∑ i ∈ s, w i * x i) ^ 2 ≤ ∑ i ∈ s, w i * x i ^ 2 := by
-  simpa only [hw1, one_mul] using Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul s
-    (f := w) (g := fun i => w i * x i ^ 2) (r := fun i => w i * x i)
-    hw0 (fun i hi => mul_nonneg (hw0 i hi) (sq_nonneg _)) fun _ _ => le_of_eq (by ring)
 private theorem lasserre_ext {s₁ s₂ : LasserreSolution V D r E}
     (hu : s₁.unitVec = s₂.unitVec) (hl : ∀ S hS, s₁.localDist S hS = s₂.localDist S hS)
     (hv : ∀ S hS, s₁.vec S hS = s₂.vec S hS) : s₁ = s₂ := by
@@ -345,12 +340,11 @@ theorem sq_max_zero_edgeL1Dist_sq_div_sub_le {A : Matrix V V ℝ} (hA : A.IsHerm
     have hedge : sol.edgeL1Dist A h2 ^ 2 / D2 ≤ edgeCorr A w := by
       have hsq : sol.edgeL1Dist A h2 ^ 2 ≤
           (Fintype.card V : ℝ)⁻¹ * ∑ i : V, ∑ j : V, A i j * sol.pairL1Dist h2 i j ^ 2 := by
-        simpa only [edgeL1Dist_def, Fintype.sum_prod_type, mul_assoc, ← mul_sum] using
-          sq_sum_mul_le_sum_mul_sq (univ : Finset (V × V))
-            (w := fun p => (Fintype.card V : ℝ)⁻¹ * A p.1 p.2)
-            (x := fun p => sol.pairL1Dist h2 p.1 p.2)
-            (fun p _ => mul_nonneg (inv_nonneg.mpr hVpos.le) (hA0 p.1 p.2))
-            (by simp [Fintype.sum_prod_type, ← mul_sum, hA1, hVpos.ne'])
+        simpa [edgeL1Dist_def, Fintype.sum_prod_type, abs_mul,
+          fun i j => abs_of_nonneg (hA0 i j), ← mul_sum, hA1, hVpos.ne', mul_assoc] using
+          Cslib.ForMathlib.Finset.sq_sum_mul_mul_le (univ : Finset (V × V))
+            (fun p => (Fintype.card V : ℝ)⁻¹ * A p.1 p.2) (fun _ => 1)
+            (fun p => sol.pairL1Dist h2 p.1 p.2)
       rw [edgeCorr_def, div_le_iff₀ hD2, mul_assoc]
       refine hsq.trans (mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr hVpos.le))
       simp_rw [sum_mul, mul_assoc]
@@ -739,14 +733,19 @@ private theorem iterConditionExpect_mono {W : V → ℝ} (hW0 : ∀ i, 0 ≤ W i
     fun s => sub_nonneg.mpr (hfg s)]
 private theorem sq_max_zero_sq_div_sub_le_expect {ι : Type*} (s : Finset ι) {w x : ι → ℝ}
     (hw0 : ∀ i ∈ s, 0 ≤ w i) (hw1 : ∑ i ∈ s, w i = 1) {d : ℝ} (hd : 0 < d) (τ : ℝ) :
-    max 0 ((∑ i ∈ s, w i * x i) ^ 2 / d - τ) ^ 2 ≤ ∑ i ∈ s, w i * max 0 (x i ^ 2 / d - τ) ^ 2 :=
-  (pow_le_pow_left₀ (le_max_left _ _) (max_le (sum_nonneg fun i hi => mul_nonneg (hw0 i hi)
-    (le_max_left _ _)) <| ((sub_le_sub_right (div_le_div_of_nonneg_right
-      (sq_sum_mul_le_sum_mul_sq s hw0 hw1) hd.le) τ).trans_eq (by
-        conv_lhs => rw [sum_div, ← one_mul τ, ← hw1, sum_mul, ← sum_sub_distrib]
-        exact sum_congr rfl fun _ _ => by ring)).trans (sum_le_sum fun i hi =>
-      mul_le_mul_of_nonneg_left (le_max_right _ _) (hw0 i hi))) 2).trans
-    (sq_sum_mul_le_sum_mul_sq s hw0 hw1)
+    max 0 ((∑ i ∈ s, w i * x i) ^ 2 / d - τ) ^ 2 ≤
+      ∑ i ∈ s, w i * max 0 (x i ^ 2 / d - τ) ^ 2 := by
+  have hcs (y : ι → ℝ) : (∑ i ∈ s, w i * y i) ^ 2 ≤ ∑ i ∈ s, w i * y i ^ 2 := by
+    simpa only [one_mul, one_pow, mul_one,
+      (sum_congr rfl fun i hi => abs_of_nonneg (hw0 i hi)).trans hw1,
+      sum_congr rfl fun i hi => congrArg (· * y i ^ 2) (abs_of_nonneg (hw0 i hi))] using
+      Cslib.ForMathlib.Finset.sq_sum_mul_mul_le s w (fun _ => 1) y
+  refine (pow_le_pow_left₀ (le_max_left _ _) (max_le (sum_nonneg fun i hi => mul_nonneg (hw0 i hi)
+    (le_max_left _ _)) <| ((sub_le_sub_right (div_le_div_of_nonneg_right (hcs x) hd.le) τ).trans_eq
+    (by
+      conv_lhs => rw [sum_div, ← one_mul τ, ← hw1, sum_mul, ← sum_sub_distrib]
+      exact sum_congr rfl fun _ _ => by ring)).trans (sum_le_sum fun i hi =>
+      mul_le_mul_of_nonneg_left (le_max_right _ _) (hw0 i hi))) 2).trans (hcs _)
 private theorem sq_max_zero_iterConditionExpect_le [Nonempty V] (l : ℕ) {d : ℝ} (hd : 0 < d) (τ : ℝ)
     (f : LasserreSolution V D l E → ℝ) :
     ∀ (m : ℕ) (sol : LasserreSolution V D (l + m) E),
@@ -800,14 +799,8 @@ theorem sum_iterConditionExpect_avgVarCatVar_drop_le_one
         simp_rw [ih]
         rw [stepConditionExpect_restrict W s (by omega : 1 + m ≤ 2 + m),
           stepConditionExpect_restrict W s (by omega : 1 + (m + 1) ≤ 2 + m)]
-        have hlin := stepConditionExpect_linear W s 1 (-1)
-          (fun u : LasserreSolution V D (2 + m) E =>
-            iterConditionExpect W 1 m (u.restrict (by omega)) (fun v => v.avgVarCatVar le_rfl))
-          (fun u : LasserreSolution V D (2 + m) E =>
-            iterConditionExpect W 1 (m + 1) (u.restrict (by omega))
-              (fun v => v.avgVarCatVar le_rfl))
-        simp only [one_mul, neg_mul, ← sub_eq_add_neg] at hlin
-        exact hlin
+        simpa only [one_mul, neg_mul, ← sub_eq_add_neg] using
+          stepConditionExpect_linear W s 1 (-1) _ _
     let Vseq (k : ℕ) : ℝ := if hk : 1 + k ≤ r then
       iterConditionExpect W 1 k (sol.restrict hk) (fun s => s.avgVarCatVar le_rfl) else 0
     have hsub (m : Fin t) :
@@ -1049,21 +1042,16 @@ theorem abs_expected_eval_sub_obj_le (h2 : 2 ≤ r) (hw : I.NonnegWeights)
       rw [constraintDist_def, PMF.map_comp]
       exact sol.map_pair_localDist_eq_pairDist ((card_image_le.trans (by simp)).trans h2) h2
         (mem_image_of_mem _ (mem_univ 0)) (mem_image_of_mem _ (mem_univ 1))
-    have h2' : (μ.map fun x => (x (cj.scope 0), x (cj.scope 1))) = (μ.map (sc c)).map e := by
-      rw [PMF.map_comp]
-      rfl
     have hbc := (I.payoffBounded_iff_get 0 1).mp hb c
     refine (abs_sum_mul_sub_le_of_nonneg _ _ cj.payoff (bound := 1)
       (fun x => (hbc x).1) (fun x => (hbc x).2)).trans_eq ?_
     dsimp only [d]
-    rw [one_mul, ← h1, h2', dist_map_of_injective _ _ e.injective, dist_comm]
+    rw [one_mul, ← h1, ← dist_map_of_injective _ _ e.injective, PMF.map_comp, dist_comm]
+    rfl
   have hsym (i j : V) : d j i = d i j := by
-    dsimp only [d]
-    have hsw : (μ.map fun x => (x j, x i)) = (μ.map fun x => (x i, x j)).map Prod.swap := by
-      rw [PMF.map_comp]
-      rfl
-    rw [← sol.pairDist_swap h2 i j, hsw]
-    exact dist_map_of_injective _ _ (Equiv.prodComm D D).injective
+    have hsw := PMF.map_comp (fun x : V → D => (x i, x j)) μ Prod.swap
+    exact (congrArg₂ dist (sol.pairDist_swap h2 i j).symm hsw.symm).trans
+      (dist_map_of_injective _ _ (Equiv.prodComm D D).injective)
   rw [← sum_pairWeight_mul_eq_constraintGraphMatrix I hsym, heval, obj_def, ← sum_sub_distrib]
   refine ((abs_sum_le_sum_abs _ _).trans (sum_le_sum (g := fun c => (I.constraints.get c).weight *
       d ((I.constraints.get c).scope 0) ((I.constraints.get c).scope 1)) fun c _ => by
@@ -1122,13 +1110,9 @@ theorem exists_eval_ge_obj_sub (hw : I.NonnegWeights) (hb : I.PayoffBounded 0 1)
         have hDpos : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
         set τ := ε ^ 2 / (2 * (Fintype.card D : ℝ) ^ 2)
         have hrank0 : (thresholdRank I.constraintGraphMatrix_isHermitian τ : ℝ) = 0 := by
-          have hpos : (0 : ℝ) < 4 * (Fintype.card D : ℝ) ^ 4 / ε ^ 4 := by positivity
-          have hnn : (0 : ℝ) ≤ thresholdRank I.constraintGraphMatrix_isHermitian τ :=
-            Nat.cast_nonneg _
-          nlinarith [show 4 * (Fintype.card D : ℝ) ^ 4 *
-              (thresholdRank I.constraintGraphMatrix_isHermitian τ : ℝ) / ε ^ 4 =
-              (4 * (Fintype.card D : ℝ) ^ 4 / ε ^ 4) *
-              (thresholdRank I.constraintGraphMatrix_isHermitian τ : ℝ) by ring]
+          rw [div_le_iff₀ (by positivity), Nat.cast_zero, zero_mul] at ht_ge
+          nlinarith [Nat.cast_nonneg (α := ℝ) (thresholdRank I.constraintGraphMatrix_isHermitian τ),
+            pow_pos hDpos 4]
         have hsq := sol.sq_max_zero_edgeL1Dist_sq_div_sub_le I.constraintGraphMatrix_isHermitian
           (I.constraintGraphMatrix_nonneg hw) hreg (by omega) (τ := τ) (by positivity)
         rw [hrank0, mul_zero, zero_mul] at hsq
