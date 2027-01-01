@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -21,15 +21,14 @@ import Mathlib.Tactic.Positivity
 This internal module collects the shared helpers used by
 `CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security`:
 
-* `prob_runLog_eq_tsum`, `summable_prob_mul_le_one`: `tsum`-based probability helpers avoiding
-  `Fintype` on query logs.
+* `summable_prob_mul_le_one`: summability helper avoiding `Fintype` on query logs.
 * `hybridInvRed`: the uniform `2 * T`-query inversion reduction (independent of `P`, `O`, advice,
   message selector, and trapdoor `sk`).
 * `bad_prob_le_mul_inv`: upper-bounds the bad-query probability of a two-stage random run by
   `2 * T` times the inversion probability of `hybridInvRed`.
 * `sum_uniform_update_eq`, `patchSlice`, `eval_uniform_patchSlice`, `eval_runLog_eq_of_good`,
-  `prob_bad_eq_of_agree`: uniform coordinate resampling and good-log agreement lemmas built on
-  `ProbOracleComp.eval_runLog_apply_eq_of_agree`.
+  `abs_run_agree_le_bad`: uniform coordinate resampling and good-log / identical-until-bad lemmas
+  built on `ProbOracleComp.eval_runLog_apply_eq_of_agree` and `OracleComp.latchHandler`.
 * `avg_salt_pk_bound`, `avg_salt_pk_uniform_bound`, `bfrom_owfInv_eq_avg`: `(a, pk)` averaging
   helpers for arbitrary and uniform `pkGen`.
 -/
@@ -50,19 +49,6 @@ public theorem summable_prob_mul_le_one {α : Type} (p : ProbComp α) (g : α �
   Summable.of_nonneg_of_le (fun a => mul_nonneg ENNReal.toReal_nonneg (hg a).1)
     (fun a => mul_le_of_le_one_right ENNReal.toReal_nonneg (hg a).2)
     (Probability.PMF.summable_toReal (ProbComp.eval p))
-
-/-- Expand a postprocessed oracle run over its `runLog` distribution as a `tsum`. -/
-public theorem prob_runLog_eq_tsum {Q R α : Type}
-    (prog : ProbOracleComp (fun _ : Q => R) α) (H : Q → R) (post : α → Bool) :
-    Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H q)] =
-      ∑' z, (ProbComp.eval (prog.runLog fun q => pure (H q)) z).toReal *
-        (if post z.1 then (1 : ℝ) else 0) := by
-  rw [run_bind, ProbComp.eval_bind, ← ProbOracleComp.map_fst_eval_runLog, PMF.bind_map,
-    PMF.bind_apply, ENNReal.tsum_toReal_eq
-      (fun _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))]
-  refine tsum_congr fun z => ?_
-  rw [ENNReal.toReal_mul]
-  cases hp : post z.1 <;> simp [hp, ProbComp.eval_pure]
 
 private noncomputable def runLogMAux {Q R α : Type}
     (p : ProbOracleComp (fun _ : Q => R) α) (log : List (Q × R)) :
@@ -148,7 +134,8 @@ public instance instDecidableHybridBad [DecidableEq Salt] [DecidableEq PK] [Deci
     if a' = a ∧ pk' = pk then Sum.elim id Prod.fst inp else Classical.choice ‹Nonempty X›
   | none => Classical.choice ‹Nonempty X›
 
-/-- Uniform `2 * T`-query inversion reduction for two-stage salted hybrid KEM-DEM adversaries. -/
+/-- Uniform `2 * T`-query inversion reduction for two-stage salted hybrid KEM-DEM adversaries,
+independent of `P`, `O`, advice, message selector, and trapdoor `sk`. -/
 public noncomputable def hybridInvRed [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
     (T : ℕ) (B : SaltedHybridOnline Salt PK X State Req β n) :
     Salt × PK × X → ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X :=
@@ -422,40 +409,46 @@ public theorem eval_runLog_eq_of_good [DecidableEq Salt] [DecidableEq PK] [Decid
       simp only [hybridBadLog, List.any_eq_false, decide_eq_true_eq] at hgood
       exact hgood p hp ht)
 
-/-- Two oracles agreeing outside `hybridBad a pk x` trigger `hybridBadLog` with equal chance. -/
-public theorem prob_bad_eq_of_agree [DecidableEq Salt] [DecidableEq PK] [DecidableEq X] {α : Type}
-    (H₁ H₂ : SaltedHybridDomain Salt PK X n → BitString n)
-    (a : Salt) (pk : PK) (x : X) (hagree : ∀ q, ¬ hybridBad a pk x q → H₁ q = H₂ q)
-    (prog : ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) α) :
-    Pr[prog.runLog (fun q => pure (H₁ q)) >>= fun z => pure (hybridBadLog a pk x z.2)] =
-      Pr[prog.runLog (fun q => pure (H₂ q)) >>= fun z => pure (hybridBadLog a pk x z.2)] := by
-  have hcomp (H : SaltedHybridDomain Salt PK X n → BitString n) :
-      Pr[prog.runLog (fun q => pure (H q)) >>= fun z => pure (hybridBadLog a pk x z.2)] =
-        1 - ((ProbComp.eval (prog.runLog fun q => pure (H q))).toOuterMeasure
-          {z | hybridBadLog a pk x z.2 = false}).toReal := by
-    have hbad : Pr[prog.runLog (fun q => pure (H q)) >>= fun z =>
-          pure (hybridBadLog a pk x z.2)] =
-        ((ProbComp.eval (prog.runLog fun q => pure (H q))).toOuterMeasure
-          {z | hybridBadLog a pk x z.2 = false}ᶜ).toReal := by
-      rw [ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum, PMF.toOuterMeasure_apply,
-        ENNReal.tsum_toReal_eq (fun _ =>
-          ne_top_of_le_ne_top (PMF.apply_ne_top _ _) (Set.indicator_apply_le fun _ => le_rfl))]
-      refine tsum_congr fun z => ?_
-      cases hz : hybridBadLog a pk x z.2 <;> simp [hz, ProbComp.eval_pure]
-    linarith [hbad, Probability.PMF.toOuterMeasure_toReal_add_compl
-      (ProbComp.eval (prog.runLog fun q => pure (H q))) {z | hybridBadLog a pk x z.2 = false}]
-  rw [hcomp H₁, hcomp H₂]
-  congr 2
-  rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-  refine tsum_congr fun z => ?_
-  by_cases hz : hybridBadLog a pk x z.2 = false
-  · simp only [Set.mem_ofPred_eq, hz, Set.indicator_of_mem]
-    exact ProbOracleComp.eval_runLog_apply_eq_of_agree (bad := hybridBad a pk x)
-      (fun q hq => by rw [ProbComp.eval_pure, ProbComp.eval_pure, hagree q hq]) prog
-      (fun p hp ht => by
-        simp only [hybridBadLog, List.any_eq_false, decide_eq_true_eq] at hz
-        exact hz p hp ht)
-  · simp [hz]
+/-- Two deterministic oracles agreeing outside `bad` differ in acceptance probability by at most
+the probability that `prog` queries a `bad` point under `H₂`, proved via `OracleComp.latchHandler`.
+-/
+public theorem abs_run_agree_le_bad {Q R α : Type} (H₁ H₂ : Q → R) (bad : Q → Prop)
+    [DecidablePred bad] (hagree : ∀ q, ¬ bad q → H₁ q = H₂ q)
+    (prog : ProbOracleComp (fun _ : Q => R) α) (post : α → Bool) :
+    |Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H₁ q)] -
+      Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H₂ q)]| ≤
+      Pr[prog.runLog (fun q => pure (H₂ q)) >>= fun z =>
+        pure (z.2.any fun p => decide (bad p.1))] := by
+  let flag (q : Q) (_ : R) : Bool := decide (bad q)
+  have hid := identicalUntilBad_latchHandler (fun q => PMF.pure (H₁ q))
+    (fun q => PMF.pure (H₂ q)) flag fun q _ hq => by
+      simp [hagree q (by simpa [flag] using hq)]
+  have hprob (H : Q → R) :
+      Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H q)] =
+        ((runWith (OracleComp.latchHandler (fun q => PMF.pure (H q)) flag) prog false).bind
+          (fun z => PMF.pure (post z.1)) true).toReal := by
+    rw [run_bind, ProbComp.eval_bind, ← interpret_pure_eq_eval_run,
+      ← runWith_latchHandler_map_fst (fun q => PMF.pure (H q)) flag prog false, PMF.bind_map]
+    simp [Function.comp_def, ProbComp.eval_pure]
+  have hbad_eq :
+      ((runWith (OracleComp.latchHandler (fun q => PMF.pure (H₂ q)) flag) prog false).toOuterMeasure
+        {z | z.2 = true}).toReal =
+        Pr[prog.runLog (fun q => pure (H₂ q)) >>= fun z =>
+          pure (z.2.any fun p => decide (bad p.1))] := by
+    rw [show runWith (OracleComp.latchHandler (fun q => PMF.pure (H₂ q)) flag) prog false =
+        (ProbComp.eval (prog.runLog fun q => pure (H₂ q))).map
+          (fun (v, log) => (v, log.any fun p => decide (bad p.1))) by
+        simpa [flag, ProbComp.eval_pure] using
+          runWith_latchHandler_eq_eval_runLog (fun q => pure (H₂ q)) flag prog,
+      PMF.toOuterMeasure_map_apply, ProbComp.eval_bind, PMF.toOuterMeasure_apply, PMF.bind_apply]
+    exact congrArg ENNReal.toReal (tsum_congr fun z => by
+      simp only [Set.indicator, Set.mem_preimage, Set.mem_ofPred_eq, ProbComp.eval_pure,
+        PMF.pure_apply]
+      by_cases hz : (z.2.any fun p => decide (bad p.1)) = true
+      · rw [ite_eq_left hz, ite_eq_left hz.symm, mul_one]
+      · rw [ite_eq_right hz, ite_eq_right (Ne.symm hz), mul_zero])
+  rw [hprob H₁, hprob H₂, ← hbad_eq]
+  exact hid.bad_eq prog false ▸ hid.abs_sub_le prog false (fun z => PMF.pure (post z.1)) true
 
 /-- Exchange an expectation over `f` with two uniform averages over `(c1, tag)`. -/
 public theorem swap_unif_two {ι₁ ι₂ ι₃ : Type} [Fintype ι₁] [Fintype ι₂] [Fintype ι₃]

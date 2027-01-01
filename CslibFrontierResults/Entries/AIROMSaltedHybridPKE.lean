@@ -84,5 +84,5 @@ register_result "airom-salted-hybrid-pke-separation" where
   ]
   review := .recorded
   scope := "Unsalted (Salt = Unit, PK = Unit) vs salted (Salt = BitString 20) separation witness \
-    valid for every bijection fwd on X = BitString 2 with mLen = 1, S = 4, and T = 0 (advantage \
-    1/2 in IND$-CPA and 1 in LR IND-CPA without salt vs < 1/4 with salt)."
+    valid for every bijection fwd on X = BitString 2 with mLen = 1, S = 4, and T = 0 (exact \
+    advantage 1/2 in IND$-CPA and 1 in LR IND-CPA without salt vs < 1/8 with salt)."

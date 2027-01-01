@@ -47,86 +47,13 @@ section Helpers
 
 variable {Salt PK X State Req : Type} {n : ℕ}
 
-private theorem avg_unif_two_mem_Icc {ι₁ ι₂ : Type} [Fintype ι₁] [Nonempty ι₁]
-    [Fintype ι₂] [Nonempty ι₂] (q : ι₁ → ι₂ → ℝ) (hq : ∀ a b, 0 ≤ q a b ∧ q a b ≤ 1) :
-    0 ≤ (Fintype.card ι₁ : ℝ)⁻¹ * ∑ a, (Fintype.card ι₂ : ℝ)⁻¹ * ∑ b, q a b ∧
-      (Fintype.card ι₁ : ℝ)⁻¹ * ∑ a, (Fintype.card ι₂ : ℝ)⁻¹ * ∑ b, q a b ≤ 1 := by
-  have h1 {ι : Type} [Fintype ι] [Nonempty ι] (f : ι → ℝ) (hf : ∀ i, f i ≤ 1) :
-      (Fintype.card ι : ℝ)⁻¹ * ∑ i, f i ≤ 1 :=
-    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun i _ => hf i)
+private theorem avg_unif_mem_Icc {ι : Type} [Fintype ι] [Nonempty ι] (q : ι → ℝ)
+    (hq : ∀ i, 0 ≤ q i ∧ q i ≤ 1) :
+    0 ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i, q i ∧ (Fintype.card ι : ℝ)⁻¹ * ∑ i, q i ≤ 1 :=
+  ⟨mul_nonneg (by positivity) (Finset.sum_nonneg fun i _ => (hq i).1),
+    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun i _ => (hq i).2)
       (by positivity)).trans_eq (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        mul_one, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)])
-  exact ⟨mul_nonneg (by positivity) (Finset.sum_nonneg fun a _ =>
-    mul_nonneg (by positivity) (Finset.sum_nonneg fun b _ => (hq a b).1)),
-    h1 _ fun a => h1 _ fun b => (hq a b).2⟩
-
-private theorem summable_if_prob_mul {α : Type} (p : ProbComp α) (P : α → Prop) [DecidablePred P]
-    (g : α → ℝ) (hg : ∀ a, 0 ≤ g a ∧ g a ≤ 1) :
-    Summable (fun a => if P a then (ProbComp.eval p a).toReal * g a else 0) :=
-  Summable.of_nonneg_of_le
-    (fun a => by split_ifs <;> [exact mul_nonneg ENNReal.toReal_nonneg (hg a).1; exact le_rfl])
-    (fun a => by
-      split_ifs <;>
-        [exact mul_le_of_le_one_right ENNReal.toReal_nonneg (hg a).2; exact ENNReal.toReal_nonneg])
-    (Probability.PMF.summable_toReal (ProbComp.eval p))
-
-private theorem abs_run_agree_le_bad [DecidableEq Salt] [DecidableEq PK] [DecidableEq X] {α : Type}
-    (H₁ H₂ : SaltedHybridDomain Salt PK X n → BitString n) (a : Salt) (pk : PK) (x : X)
-    (hagree : ∀ q, ¬ hybridBad a pk x q → H₁ q = H₂ q)
-    (prog : ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) α)
-    (post : α → Bool) :
-    |Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H₁ q)] -
-      Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H₂ q)]| ≤
-      Pr[prog.runLog (fun q => pure (H₂ q)) >>= fun z => pure (hybridBadLog a pk x z.2)] := by
-  let ind (v : α) : ℝ := if post v then 1 else 0
-  have hind (v : α) : 0 ≤ ind v ∧ ind v ≤ 1 := by
-    dsimp only [ind]
-    split_ifs <;> norm_num
-  have hsplit (H : SaltedHybridDomain Salt PK X n → BitString n) :
-      Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H q)] =
-        (∑' z, if hybridBadLog a pk x z.2 then 0
-          else (ProbComp.eval (prog.runLog fun q => pure (H q)) z).toReal * ind z.1) +
-        (∑' z, if hybridBadLog a pk x z.2
-          then (ProbComp.eval (prog.runLog fun q => pure (H q)) z).toReal * ind z.1 else 0) := by
-    have hs (P : _ → Prop) [DecidablePred P] :=
-      summable_if_prob_mul (prog.runLog fun q => pure (H q)) P (fun z => ind z.1) fun z => hind z.1
-    rw [prob_runLog_eq_tsum, show (∑' z, if hybridBadLog a pk x z.2 then 0
-          else (ProbComp.eval (prog.runLog fun q => pure (H q)) z).toReal * ind z.1) =
-        ∑' z, if ¬ hybridBadLog a pk x z.2 = true
-          then (ProbComp.eval (prog.runLog fun q => pure (H q)) z).toReal * ind z.1 else 0 from
-      tsum_congr fun z => by cases hybridBadLog a pk x z.2 <;> simp,
-      ← (hs (fun z => ¬ hybridBadLog a pk x z.2 = true)).tsum_add (hs _)]
-    exact tsum_congr fun z => by cases hybridBadLog a pk x z.2 <;> simp [ind]
-  have hgood : (∑' z, if hybridBadLog a pk x z.2 then 0
-        else (ProbComp.eval (prog.runLog fun q => pure (H₁ q)) z).toReal * ind z.1) =
-      ∑' z, if hybridBadLog a pk x z.2 then 0
-        else (ProbComp.eval (prog.runLog fun q => pure (H₂ q)) z).toReal * ind z.1 :=
-    tsum_congr fun z => by
-      cases hz : hybridBadLog a pk x z.2
-      · simp [eval_runLog_eq_of_good H₁ H₂ a pk x hagree prog hz]
-      · simp
-  have hbd (H : SaltedHybridDomain Salt PK X n → BitString n) :
-      0 ≤ (∑' z, if hybridBadLog a pk x z.2
-          then (ProbComp.eval (prog.runLog fun q => pure (H q)) z).toReal * ind z.1 else 0) ∧
-        (∑' z, if hybridBadLog a pk x z.2
-          then (ProbComp.eval (prog.runLog fun q => pure (H q)) z).toReal * ind z.1 else 0) ≤
-          Pr[prog.runLog (fun q => pure (H q)) >>= fun z => pure (hybridBadLog a pk x z.2)] := by
-    refine ⟨tsum_nonneg fun z => by split_ifs <;> positivity, ?_⟩
-    rw [ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
-    refine Summable.tsum_le_tsum (fun z => by
-        cases hybridBadLog a pk x z.2
-        · simp [ProbComp.eval_pure]
-        · simpa [ProbComp.eval_pure] using
-            mul_le_of_le_one_right ENNReal.toReal_nonneg (hind z.1).2)
-      (summable_if_prob_mul (prog.runLog fun q => pure (H q))
-        (fun z => hybridBadLog a pk x z.2 = true) (fun z => ind z.1) fun z => hind z.1)
-      (summable_prob_mul_le_one (prog.runLog fun q => pure (H q))
-        (fun z => Pr[pure (hybridBadLog a pk x z.2)]) fun _ =>
-        ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-  have hbeq := prob_bad_eq_of_agree H₁ H₂ a pk x hagree prog
-  rw [hsplit H₁, hsplit H₂, hgood, add_sub_add_left_eq_sub]
-  exact abs_sub_le_iff.mpr ⟨by linarith [(hbd H₁).2, (hbd H₂).1],
-    by linarith [(hbd H₁).1, (hbd H₂).2]⟩
+        mul_one, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)])⟩
 
 private theorem abs_avg_unif_two_le {ι₁ ι₂ ι₃ : Type} [Fintype ι₁] [Fintype ι₂] [Fintype ι₃]
     (u w : ι₃ → ℝ) (hu : ∀ f, 0 ≤ u f) (hw : ∀ f, 0 ≤ w f)
@@ -227,7 +154,7 @@ private theorem real_rand_good_diff_le [Fintype X] [DecidableEq Salt] [Decidable
   exact abs_avg_unif_two_le u pLog (fun _ => ENNReal.toReal_nonneg)
     (fun _ => ENNReal.toReal_nonneg) _ _ _ fun c₁ tag f =>
     abs_run_agree_le_bad (plantOracle a pk H₀ (patchSlice f x m c₁ tag))
-      (plantOracle a pk H₀ f) a pk x (patchSlice_agree H₀ f a pk x m c₁ tag)
+      (plantOracle a pk H₀ f) (hybridBad a pk x) (patchSlice_agree H₀ f a pk x m c₁ tag)
       (B (a, pk, some (st, ⟨fwd pk x, c₁, tag⟩))) hybridPost
 
 private theorem sum_exp_runLog_eq_tsum {ι α : Type} [Fintype ι] (u : ι → ℝ)
@@ -315,7 +242,7 @@ private theorem abs_real_sub_rand_plant_le [Fintype X] [DecidableEq Salt] [Decid
   have hwB f z : 0 ≤ wB f z ∧ wB f z ≤ 1 := by
     cases hz : hybridBadLog a pk x z.2 <;> simp only [wB, hz, Bool.false_eq_true, ↓reduceIte]
     · cases z.1 with
-      | inl _ => exact avg_unif_two_mem_Icc _ fun _ _ => hpr _ _
+      | inl _ => exact avg_unif_mem_Icc _ fun _ => avg_unif_mem_Icc _ fun _ => hpr _ _
       | inr _ => exact ⟨le_rfl, zero_le_one⟩
     · exact ⟨zero_le_one, le_rfl⟩
   unfold realFixedX randFixedX
@@ -323,12 +250,9 @@ private theorem abs_real_sub_rand_plant_le [Fintype X] [DecidableEq Salt] [Decid
     fixedX_exp_eq_tsum H₀ a pk B _ wI hwI (fun _ _ => rfl)]
   refine (abs_tsum_sub_le_tsum_bound u p wR wI wB hwR hwI hwB fun z => ?_).trans_eq
     ((sum_exp_runLog_eq_tsum u p wB hwB).symm.trans (Finset.sum_congr rfl fun f _ =>
-      congrArg (u f * ·) ((tsum_congr fun z => by
+      congrArg (u f * ·) ((tsum_congr fun ⟨q, log⟩ => by
         dsimp only [p, wB]
-        congr 1
-        split_ifs
-        · rfl
-        · rcases z with ⟨⟨_, _⟩ | _, _⟩ <;> rfl).trans
+        cases hybridBadLog a pk x log <;> cases q <;> rfl).trans
           (sum_randLogProb_eq H₀ a pk fwd x B f).symm)))
   cases hz : hybridBadLog a pk x z.2
   · rcases z with ⟨q | _, log⟩
@@ -338,11 +262,10 @@ private theorem abs_real_sub_rand_plant_le [Fintype X] [DecidableEq Salt] [Decid
         Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul] using
         real_rand_good_diff_le H₀ a pk fwd x q.2 (sel q.1) B (.inl q, log) hz
     · simp [wR, wI, wB, realStage2, randStage2, hz]
-  · simp only [wB, hz, ↓reduceIte, ← Finset.sum_sub_distrib]
+  · simp only [wB, hz, ↓reduceIte, mul_one, ← Finset.sum_sub_distrib]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun f _ => ?_)
-    simp only [mul_one, ← mul_sub, abs_mul,
-      abs_of_nonneg (ENNReal.toReal_nonneg : 0 ≤ (ProbComp.eval (p f) z).toReal)]
-    rw [abs_of_nonneg (ENNReal.toReal_nonneg : 0 ≤ u f)]
+    rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg,
+      ← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
     exact mul_le_mul_of_nonneg_left (mul_le_of_le_one_right ENNReal.toReal_nonneg
       (abs_sub_le_iff.mpr ⟨by linarith [(hwR f z).2, (hwI f z).1],
         by linarith [(hwR f z).1, (hwI f z).2]⟩)) ENNReal.toReal_nonneg

@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security
+public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 
@@ -22,7 +23,7 @@ For the unsalted single-key scheme (`Salt = Unit`, `PK = Unit`), any bijection
 `unsaltedHybridPKETableAdversary` stores `H ((), (), Sum.inl (inv y)) 0` for each `y : X` and
 achieves exact advantage `1 / 2` in `IND$-CPA` and `1` in left-vs-right `IND-CPA`. By contrast,
 with `Salt = BitString 20`, every `(4, 0)`-`AI-ROM` adversary on `X = BitString 2`, `mLen = 1`
-achieves advantage strictly below `1 / 8` (`< 1 / 4`) in both games.
+achieves advantage strictly below `1 / 8` in both games.
 
 ## Main definitions
 
@@ -37,7 +38,8 @@ achieves advantage strictly below `1 / 8` (`< 1 / 4`) in both games.
 * `Cslib.Crypto.AIROM.advantage_unsaltedHybridPKETableAdversary_lr_eq`: exact `1` left-vs-right
   `IND-CPA` break.
 * `Cslib.Crypto.AIROM.salted_vs_unsalted_hybridPKE_separation`: concrete separation witness
-  (`>= 1 / 2` unsalted vs `< 1 / 8` salted, for every bijection `fwd`).
+  (exact `1 / 2` in `IND$-CPA` and `1` in left-vs-right `IND-CPA` unsalted vs. `< 1 / 8` salted,
+  for every bijection `fwd`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -263,44 +265,46 @@ public theorem advantage_unsaltedHybridPKETableAdversary_lr_eq {X : Type}
 
 /-- **Salted vs. Unsalted Hybrid KEM-DEM Separation Witness.** On `PK = Unit`, `X = BitString 2`,
 `mLen = 1`, `S = 4`, and `T = 0`, for every bijection `fwd ()`: the unsalted (`Salt = Unit`) scheme
-is broken with advantage `1 / 2` (`IND$-CPA`) and `1` (`LR IND-CPA`), whereas every
-`(4, 0)`-`AI-ROM` adversary against the salted scheme (`Salt = BitString 20`) achieves advantage
-strictly below `1 / 4` (in fact `< 1 / 8`) in both games. -/
+is broken with zero online RO queries and exact advantage `1 / 2` (`IND$-CPA`) and `1`
+(`LR IND-CPA`), whereas every `(4, 0)`-`AI-ROM` adversary against the salted scheme
+(`Salt = BitString 20`) achieves advantage strictly below `1 / 8` in both games. -/
 public theorem salted_vs_unsalted_hybridPKE_separation
     (fwd : Unit → BitString 2 → BitString 2) (hbij : Function.Bijective (fwd ())) :
     (∃ (hS : Fintype.card (BitString 2) ≤ 4),
       (unsaltedHybridPKETableAdversary (Req := BitString 1) (mLen := 0)
         fwd (fun _ => false) hS).IsQueryBounded 0 ∧
-      (1 / 2 : ℝ) ≤ (Game.advantage
+      (Game.advantage
         (saltedHybridPKERealGame (Salt := Unit) (pure ()) fwd
           (unsaltedHybridPKETableAdversary (Req := BitString 1) (mLen := 0)
             fwd (fun _ => false) hS))
         (saltedHybridPKERandGame (Salt := Unit) (pure ()) fwd
           (unsaltedHybridPKETableAdversary (Req := BitString 1) (mLen := 0)
-            fwd (fun _ => false) hS)) : ℝ) ∧
-      (1 / 2 : ℝ) ≤ (Game.advantage
+            fwd (fun _ => false) hS)) : ℝ) = 1 / 2 ∧
+      (unsaltedHybridPKETableAdversary (Req := BitString 1 × BitString 1) (mLen := 0)
+        fwd (fun _ => false, fun _ => true) hS).IsQueryBounded 0 ∧
+      (Game.advantage
         (saltedHybridPKELRGame (Salt := Unit) (pure ()) fwd false
           (unsaltedHybridPKETableAdversary (mLen := 0)
             fwd (fun _ => false, fun _ => true) hS))
         (saltedHybridPKELRGame (Salt := Unit) (pure ()) fwd true
           (unsaltedHybridPKETableAdversary (mLen := 0)
-            fwd (fun _ => false, fun _ => true) hS)) : ℝ)) ∧
+            fwd (fun _ => false, fun _ => true) hS)) : ℝ) = 1) ∧
     (∀ {State : Type}
       (A : SaltedHybridAdversary (BitString 20) Unit (BitString 2) State (BitString 1) Bool 1 4),
       A.IsQueryBounded 0 →
       (Game.advantage (saltedHybridPKERealGame (pure ()) fwd A)
-        (saltedHybridPKERandGame (pure ()) fwd A) : ℝ) < 1 / 4) ∧
+        (saltedHybridPKERandGame (pure ()) fwd A) : ℝ) < 1 / 8) ∧
     (∀ {State : Type}
       (A : SaltedHybridAdversary (BitString 20) Unit (BitString 2) State
         (BitString 1 × BitString 1) Bool 1 4),
       A.IsQueryBounded 0 →
       (Game.advantage (saltedHybridPKELRGame (pure ()) fwd false A)
-        (saltedHybridPKELRGame (pure ()) fwd true A) : ℝ) < 1 / 4) := by
+        (saltedHybridPKELRGame (pure ()) fwd true A) : ℝ) < 1 / 8) := by
   have hS : Fintype.card (BitString 2) ≤ 4 := by simp [BitString]
   have hnum (c : ℝ) (hc : c = 2 ∨ c = 4) :
       (4096 : ℝ) / (Fintype.card (BitString 20) : ℝ) + (c * (0 : ℕ) : ℝ) * 1 +
         2 * Real.log 2 * ((4 : ℝ) + 4) * ((2 * 0 + 2 : ℕ) : ℝ) / (4096 : ℝ) +
-        (2 : ℝ) ^ (-(4 : ℝ)) < 1 / 4 := by
+        (2 : ℝ) ^ (-(4 : ℝ)) < 1 / 8 := by
     have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := by simp [BitString]
     have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
     have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
@@ -313,9 +317,9 @@ public theorem salted_vs_unsalted_hybridPKE_separation
     · norm_num at hlog ⊢
       linarith
   refine ⟨⟨hS, isQueryBounded_unsaltedHybridPKETableAdversary fwd _ hS,
-    (advantage_unsaltedHybridPKETableAdversary_realRand_eq fwd hbij hS).symm.le,
-    (by linarith [advantage_unsaltedHybridPKETableAdversary_lr_eq (mLen := 0) fwd hbij hS])⟩,
-    ?_, ?_⟩
+    advantage_unsaltedHybridPKETableAdversary_realRand_eq fwd hbij hS,
+    isQueryBounded_unsaltedHybridPKETableAdversary fwd _ hS,
+    advantage_unsaltedHybridPKETableAdversary_lr_eq (mLen := 0) fwd hbij hS⟩, ?_, ?_⟩
   · intro State A hA
     obtain ⟨_, _, hbd⟩ := airom_saltedHybridPKERealRand_le (T := 0) (pure ()) fwd A hA
     exact (hbd 4096 (by norm_num) 4 (by norm_num) 1
