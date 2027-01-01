@@ -441,6 +441,27 @@ private theorem halfConstROProtocol_splitAgreeProb (κ : ℕ) :
     rw [← mul_add, ENNReal.inv_two_add_inv_two, mul_one, h4]
   rw [Game.succProbability, h, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
 
+/-- Honest execution agreement game: initialize parties `0` and `1` independently, run `preSched`,
+query party `0` on `q`, run `midSched`, query party `1` on `q`, and accept iff both return the
+same `some v`. -/
+private noncomputable def honestAgreeGame {Query Value S0 S1 Msg : Type}
+    [DecidableEq Value] (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (κ : ℕ)
+    (preSched midSched : List TwoPartyRelayDir) (q : Query) : Game :=
+  ProbComp.eval do
+    let s0 ← P.init0 κ
+    let s1 ← P.init1 κ
+    let (s0, s1) ← runDirectSched P κ preSched s0 s1
+    let (v0?, s0) ← P.onInput0 κ q s0
+    let (_, s1) ← runDirectSched P κ midSched s0 s1
+    let (v1?, _) ← P.onInput1 κ q s1
+    pure (decide (v0?.isSome ∧ v0? = v1?))
+
+/-- Honest agreement probability of `P` along `(preSched, midSched)`. -/
+private noncomputable def honestAgreeProb {Query Value S0 S1 Msg : Type}
+    [DecidableEq Value] (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (κ : ℕ)
+    (preSched midSched : List TwoPartyRelayDir) (q : Query) : ℝ≥0 :=
+  Game.succProbability (honestAgreeGame P κ preSched midSched q)
+
 -- Closed witness 1: honest-relaying uniform protocol achieves `honestAgreeProb = 1` yet fails
 -- `Realizes` against `froDyadic` with `bits kappa = kappa + 1`.
 private example :

@@ -13,18 +13,17 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 /-!
 # Definitions for Plain-Model Unauthenticated-Network Random-Oracle Impossibility
 
-This module defines the RO-specific marginal output samplers (`party0Out`, `party1Out`), honest and
-split-view consistency games (`honestAgreeGame`, `honestAgreeProb`, `splitAgreeGame`,
-`splitAgreeProb`, `splitDisagreeGame`, `splitDisagreeProb`), distinguishing environments
-(`splitViewROEnv`, `predictROEnv`, `directSplitROEnv`, `guessROEnv`), and their external/total
-query budgets on top of the shared `TwoPartyPlainProtocol` stack
-(`CslibFrontier.Crypto.Protocols.UC.Impossibility.TwoPartyPlain`).
+This module defines the RO-specific marginal output samplers (`party0Out`, `party1Out`),
+split-view consistency games (`splitAgreeGame`, `splitAgreeProb`, `splitDisagreeGame`,
+`splitDisagreeProb`), distinguishing environments (`splitViewROEnv`, `predictROEnv`,
+`directSplitROEnv`, `guessROEnv`), and their external/total query budgets on top of the shared
+`TwoPartyPlainProtocol` stack (`CslibFrontier.Crypto.Protocols.UC.Impossibility.TwoPartyPlain`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.RO.party0Out`, `party1Out`, `honestAgreeGame`, `honestAgreeProb`,
-  `splitAgreeGame`, `splitAgreeProb`, `splitDisagreeGame`, `splitDisagreeProb`: marginal output
-  samplers and honest/split-view consistency games and probabilities.
+* `Cslib.Crypto.Protocols.UC.RO.party0Out`, `party1Out`, `splitAgreeGame`, `splitAgreeProb`,
+  `splitDisagreeGame`, `splitDisagreeProb`: marginal output samplers and split-view consistency
+  games and probabilities.
 * `Cslib.Crypto.Protocols.UC.RO.splitViewROEnv`, `predictROEnv`: constructive network-partition
   split-view and local-simulation unpredictability environments at `C = empty`.
 * `Cslib.Crypto.Protocols.UC.RO.directSplitROEnv`, `guessROEnv`: zero-coin 2-query and 1-query
@@ -69,27 +68,6 @@ querying party `0` on `q`, and running `midSched`. -/
   let (_, s1) ← runDirectSched P κ midSched s0 s1
   let (v1?, _) ← P.onInput1 κ q s1
   pure v1?
-
-/-- Honest execution agreement game: initialize parties `0` and `1` independently, run `preSched`,
-query party `0` on `q`, run `midSched`, query party `1` on `q`, and accept iff both return the
-same `some v`. -/
-@[expose] public noncomputable def honestAgreeGame {Query Value S0 S1 Msg : Type}
-    [DecidableEq Value] (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (κ : ℕ)
-    (preSched midSched : List TwoPartyRelayDir) (q : Query) : Game :=
-  ProbComp.eval do
-    let s0 ← P.init0 κ
-    let s1 ← P.init1 κ
-    let (s0, s1) ← runDirectSched P κ preSched s0 s1
-    let (v0?, s0) ← P.onInput0 κ q s0
-    let (_, s1) ← runDirectSched P κ midSched s0 s1
-    let (v1?, _) ← P.onInput1 κ q s1
-    pure (decide (v0?.isSome ∧ v0? = v1?))
-
-/-- Honest agreement probability of `P` along `(preSched, midSched)`. -/
-@[expose] public noncomputable def honestAgreeProb {Query Value S0 S1 Msg : Type}
-    [DecidableEq Value] (P : TwoPartyPlainProtocol Query Value S0 S1 Msg) (κ : ℕ)
-    (preSched midSched : List TwoPartyRelayDir) (q : Query) : ℝ≥0 :=
-  Game.succProbability (honestAgreeGame P κ preSched midSched q)
 
 /-- Independent split-view agreement game: draw `v0?` from `party0Out P` and `v1?` independently
 from `party1Out P`, and accept iff both return the same `some v`. -/
