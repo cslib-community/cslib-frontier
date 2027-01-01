@@ -210,10 +210,6 @@ variable {U Salt IKM Info Out State : Type}
 private def sliceEmbed (a : U → Salt) (ikm : U → IKM) (p : U × Info) : Salt × IKM × Info :=
   (a p.1, ikm p.1, p.2)
 
-private def arrowProdEquiv : (U → Salt × IKM) ≃ (U → Salt) × (U → IKM) :=
-  ⟨fun g => (fun j => (g j).1, fun j => (g j).2), fun p j => (p.1 j, p.2 j),
-    fun _ => rfl, fun _ => rfl⟩
-
 private theorem sliceEmbed_injective {a : U → Salt} {ikm : U → IKM}
     (hinj : Function.Injective fun j : U => (a j, ikm j)) :
     Function.Injective (sliceEmbed (Info := Info) a ikm) := by
@@ -239,31 +235,25 @@ private theorem toPMF_eq_map_fill {D Out : Type} [Fintype D] [DecidableEq D]
         have hcard : Fintype.card {d : D // d ∉ O.fixed} = O.fixedᶜ.card := by
           rw [Fintype.card_subtype_compl, Finset.card_compl, Fintype.card_coe]
         simp [hEq, PMF.uniformOfFintype_apply, hcard]
-      · intro g hg
-        simp [show H ≠ fill g from fun he => hg (funext fun ⟨d, hd⟩ => by
-          simpa [fill, hd] using (congrFun he d).symm)]
+      · exact fun g hg => ite_eq_right fun he => hg <| funext fun ⟨d, hd⟩ => by
+          simpa [fill, hd] using (congrFun he d).symm
     have hset : O.toPMF.toOuterMeasure {H' | ∀ x ∈ O.fixedᶜ, H' x = H x} = O.toPMF H := by
-      rw [PMF.toOuterMeasure_apply, tsum_eq_single H]
-      · simp [Set.indicator_of_mem]
-      · intro H' hne
+      rw [PMF.toOuterMeasure_apply, tsum_eq_single H (fun H' hne => by
         by_cases hmem : ∀ x ∈ O.fixedᶜ, H' x = H x
-        · have hnot : H' ∉ O.toPMF.support := fun hs => hne (funext fun d => by
+        · have hnot : H' ∉ O.toPMF.support := fun hs => hne <| funext fun d => by
             by_cases hd : d ∈ O.fixed
             · exact ((O.mem_support_toPMF_iff H').mp hs d hd).trans (hH d hd).symm
-            · exact hmem d (Finset.mem_compl.mpr hd))
+            · exact hmem d (Finset.mem_compl.mpr hd)
           simp [(PMF.apply_eq_zero_iff _ _).mpr hnot]
-        · rw [Set.indicator_of_notMem hmem]
+        · rw [Set.indicator_of_notMem hmem])]
+      simp [Set.indicator_of_mem]
     have hcyl := O.toPMF_cylinder_toReal (J := O.fixedᶜ) disjoint_compl_left H
     rw [hrhs, ← hset]
-    have hne_top : O.toPMF.toOuterMeasure {H' | ∀ x ∈ O.fixedᶜ, H' x = H x} ≠ ⊤ := by
-      rw [hset]
-      exact PMF.apply_ne_top _ _
-    refine (ENNReal.toReal_eq_toReal_iff' hne_top
+    refine (ENNReal.toReal_eq_toReal_iff' (by rw [hset]; exact PMF.apply_ne_top _ _)
       (ENNReal.inv_ne_top.mpr (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)))).mp ?_
     simpa [ENNReal.toReal_inv, ENNReal.toReal_pow, one_div] using hcyl
-  · rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun g => by
-      have hne : H ≠ fill g := fun he => hH fun d hd => by simpa [fill, hd] using congrFun he d
-      exact ite_eq_right hne,
+  · rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun g => ite_eq_right fun he =>
+      hH fun d hd => by simpa [fill, hd] using congrFun he d,
       (PMF.apply_eq_zero_iff _ _).mpr fun hs => hH ((O.mem_support_toPMF_iff H).mp hs)]
 
 private theorem toPMF_bind_plantMulti
@@ -285,19 +275,15 @@ private theorem toPMF_bind_plantMulti
   have hcomm h t : Function.extend (sliceEmbed a ikm) t (fill h) = fill (Function.extend e' t h) :=
     funext fun d => by
       by_cases hd : d ∈ O.fixed
-      · have hno : ¬ ∃ p : U × Info, sliceEmbed a ikm p = d := by
-          rintro ⟨⟨j, i⟩, rfl⟩
-          exact hfree j i hd
-        rw [Function.extend_apply' _ _ _ hno]
+      · rw [Function.extend_apply' _ _ _ (by rintro ⟨⟨j, i⟩, rfl⟩; exact hfree j i hd)]
         simp [fill, hd]
       · by_cases hex : ∃ p : U × Info, sliceEmbed a ikm p = d
         · obtain ⟨p, rfl⟩ := hex
           rw [he_inj.extend_apply]
           simpa [fill, hd] using (he'_inj.extend_apply t h p).symm
-        · have hex' : ¬ ∃ p : U × Info, e' p = ⟨d, hd⟩ := fun ⟨p, hp⟩ =>
-            hex ⟨p, congrArg Subtype.val hp⟩
-          have hr : Function.extend e' t h ⟨d, hd⟩ = h ⟨d, hd⟩ :=
-            Function.extend_apply' (f := e') (g := t) (e' := h) ⟨d, hd⟩ hex'
+        · have hr : Function.extend e' t h ⟨d, hd⟩ = h ⟨d, hd⟩ :=
+            Function.extend_apply' (f := e') (g := t) (e' := h) ⟨d, hd⟩ fun ⟨p, hp⟩ =>
+              hex ⟨p, congrArg Subtype.val hp⟩
           rw [Function.extend_apply' _ _ _ hex]
           simpa [fill, hd] using hr.symm
   have hpull h : ((PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
@@ -595,27 +581,24 @@ private theorem avg_hitKdfLoop_le [Fintype U] [DecidableEq U] [DecidableEq Salt]
 /-! ### Bad-Event Bounds over Uniform `(a, ikm)` Pairs -/
 
 private theorem tsum_uniform_prod_indicator_eq [Fintype U] [DecidableEq U]
-    [Fintype Salt] [Nonempty Salt] [Fintype IKM] [Nonempty IKM] (E : Set (U → Salt × IKM)) :
+    [Fintype Salt] [Nonempty Salt] [Fintype IKM] [Nonempty IKM]
+    (S : Set ((U → Salt) × (U → IKM))) (E : Set (U → Salt × IKM))
+    (hiff : ∀ a ikm, (a, ikm) ∈ S ↔ (fun j => (a j, ikm j)) ∈ E) :
     (∑' a : U → Salt, PMF.uniformOfFintype (U → Salt) a *
       ∑' ikm : U → IKM, PMF.uniformOfFintype (U → IKM) ikm *
-        Set.indicator (arrowProdEquiv '' E) (fun _ => (1 : ℝ≥0∞)) (a, ikm)) =
+        Set.indicator S (fun _ => (1 : ℝ≥0∞)) (a, ikm)) =
       (PMF.uniformOfFintype (U → Salt × IKM)).toOuterMeasure E := by
   classical
-  rw [← Probability.PMF.uniformOfFintype_map_equiv arrowProdEquiv.symm,
-    PMF.toOuterMeasure_map_apply, ← Probability.PMF.uniformOfFintype_prod,
-    PMF.toOuterMeasure_bind_apply]
+  let e := (Equiv.arrowProdEquivProdArrow U (fun _ => Salt) (fun _ => IKM)).symm
+  rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.toOuterMeasure_map_apply,
+    ← Probability.PMF.uniformOfFintype_prod, PMF.toOuterMeasure_bind_apply]
   refine tsum_congr fun a => congrArg (PMF.uniformOfFintype (U → Salt) a * ·) ?_
   rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
   refine tsum_congr fun ikm => ?_
-  have hmem : (a, ikm) ∈ arrowProdEquiv '' E ↔ arrowProdEquiv.symm (a, ikm) ∈ E := by
-    constructor
-    · rintro ⟨g, hg, he⟩
-      rwa [← he, arrowProdEquiv.symm_apply_apply]
-    · intro h
-      exact ⟨arrowProdEquiv.symm (a, ikm), h, arrowProdEquiv.apply_symm_apply _⟩
-  by_cases h : arrowProdEquiv.symm (a, ikm) ∈ E
-  · rw [Set.indicator_of_mem (hmem.mpr h), mul_one, Set.indicator_of_mem (show ikm ∈ _ from h)]
-  · rw [Set.indicator_of_notMem (mt hmem.mp h), mul_zero,
+  by_cases h : e (a, ikm) ∈ E
+  · rw [Set.indicator_of_mem ((hiff a ikm).mpr h), mul_one,
+      Set.indicator_of_mem (show ikm ∈ _ from h)]
+  · rw [Set.indicator_of_notMem (mt (hiff a ikm).mp h), mul_zero,
       Set.indicator_of_notMem (show ikm ∉ _ from h)]
 
 private theorem prob_bad_fixed_le [Fintype U] [DecidableEq U]
@@ -630,21 +613,8 @@ private theorem prob_bad_fixed_le [Fintype U] [DecidableEq U]
   classical
   let badPairs : Finset (Salt × IKM) := O.fixed.image fun d => (d.1, d.2.1)
   have hbad_card : badPairs.card ≤ P := Finset.card_image_le.trans O.card_le
-  have himg : arrowProdEquiv '' {g : U → Salt × IKM | ∃ j : U, g j ∈ badPairs} =
-      {p : (U → Salt) × (U → IKM) | ∃ (j : U) (info : Info), (p.1 j, p.2 j, info) ∈ O.fixed} := by
-    ext ⟨a, ikm⟩
-    constructor
-    · rintro ⟨g, ⟨j, hj⟩, he⟩
-      obtain ⟨⟨s, k, info⟩, hd, hp⟩ := Finset.mem_image.mp hj
-      obtain ⟨h1, h2⟩ := Prod.mk.inj hp
-      have ha : (g j).1 = a j := congrFun (congrArg Prod.fst he) j
-      have hk : (g j).2 = ikm j := congrFun (congrArg Prod.snd he) j
-      dsimp only at h1 h2
-      exact ⟨j, info, by simpa [← ha, ← hk, h1, h2] using hd⟩
-    · rintro ⟨j, info, hd⟩
-      exact ⟨fun i => (a i, ikm i),
-        ⟨j, Finset.mem_image.mpr ⟨(a j, ikm j, info), hd, rfl⟩⟩, rfl⟩
-  rw [← himg, tsum_uniform_prod_indicator_eq]
+  rw [tsum_uniform_prod_indicator_eq _ {g : U → Salt × IKM | ∃ j : U, g j ∈ badPairs}
+    fun a ikm => by simp [badPairs]]
   have hj (j : U) : (PMF.uniformOfFintype (U → Salt × IKM)).toOuterMeasure
       {g | g j ∈ badPairs} ≤
       (P : ℝ≥0∞) / ((Fintype.card Salt : ℝ≥0∞) * (Fintype.card IKM : ℝ≥0∞)) := by
@@ -670,35 +640,20 @@ private theorem prob_bad_coll_le [Fintype U] [DecidableEq U]
           ¬ Function.Injective fun j : U => (p.1 j, p.2 j)} (fun _ => (1 : ℝ≥0∞)) (a, ikm)) ≤
       ((Fintype.card U * (Fintype.card U - 1) : ℕ) : ℝ≥0∞) /
         ((2 * (Fintype.card Salt * Fintype.card IKM) : ℕ) : ℝ≥0∞) := by
-  have himg : arrowProdEquiv '' {g : U → Salt × IKM | ¬ Function.Injective g} =
-      {p : (U → Salt) × (U → IKM) | ¬ Function.Injective fun j : U => (p.1 j, p.2 j)} := by
-    ext ⟨a, ikm⟩
-    constructor
-    · rintro ⟨g, hg, he⟩
-      have hge : g = fun j => (a j, ikm j) := funext fun j =>
-        Prod.ext (congrFun (congrArg Prod.fst he) j) (congrFun (congrArg Prod.snd he) j)
-      simpa [hge] using hg
-    · intro h
-      exact ⟨fun j => (a j, ikm j), h, rfl⟩
-  rw [← himg, tsum_uniform_prod_indicator_eq]
+  rw [tsum_uniform_prod_indicator_eq _ {g : U → Salt × IKM | ¬ Function.Injective g}
+    fun _ _ => Iff.rfl]
   have hreal := Cslib.Probability.prob_not_injective_uniform_le U (Salt × IKM)
   have hne : (PMF.uniformOfFintype (U → Salt × IKM)).toOuterMeasure
-      {g | ¬ Function.Injective g} ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top
-      ((MeasureTheory.measure_mono (Set.subset_univ _)).trans_eq
-        (by rw [PMF.toOuterMeasure_apply, Set.indicator_univ, PMF.tsum_coe]))
-  have hden : 0 < ((2 * (Fintype.card Salt * Fintype.card IKM) : ℕ) : ℝ) := by
-    have hS : 0 < Fintype.card Salt := Fintype.card_pos
-    have hI : 0 < Fintype.card IKM := Fintype.card_pos
-    positivity
+      {g | ¬ Function.Injective g} ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top
+    ((MeasureTheory.measure_mono (Set.subset_univ _)).trans_eq (by
+      rw [PMF.toOuterMeasure_apply, Set.indicator_univ, PMF.tsum_coe]))
+  have hden : 0 < ((2 * (Fintype.card Salt * Fintype.card IKM) : ℕ) : ℝ) :=
+    Nat.cast_pos.mpr (mul_pos two_pos (mul_pos Fintype.card_pos Fintype.card_pos))
   rw [← ENNReal.ofReal_toReal hne]
   refine (ENNReal.ofReal_le_ofReal hreal).trans_eq ?_
-  rw [Fintype.card_prod]
-  have hden' : (2 * ((Fintype.card Salt * Fintype.card IKM : ℕ) : ℝ)) =
-      ((2 * (Fintype.card Salt * Fintype.card IKM) : ℕ) : ℝ) := by
-    push_cast
-    rfl
-  rw [hden', ENNReal.ofReal_div_of_pos hden, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+  rw [Fintype.card_prod, show (2 * ((Fintype.card Salt * Fintype.card IKM : ℕ) : ℝ)) =
+      ((2 * (Fintype.card Salt * Fintype.card IKM) : ℕ) : ℝ) by push_cast; rfl,
+    ENNReal.ofReal_div_of_pos hden, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
 
 end Helpers
 
@@ -707,12 +662,12 @@ end Helpers
 section MainBounds
 
 variable {U Salt IKM Info Out State : Type}
-  [Fintype U] [Nonempty U] [DecidableEq U]
+  [Fintype U] [DecidableEq U]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype IKM] [Nonempty IKM] [DecidableEq IKM]
   [Fintype Info] [DecidableEq Info] [Fintype Out] [Nonempty Out]
 
-omit [Nonempty U] [Nonempty Salt] [Nonempty IKM] in
+omit [Nonempty Salt] [Nonempty IKM] in
 private theorem bfrom_saltedKdf_pt {P q : ℕ} (O : BitFixingOracle (Salt × IKM × Info) Out P)
     (B : (U → Salt) × Option (State × Out) →
       ProbOracleComp (fun _ : Salt × IKM × Info => Out) ((U × Info × State) ⊕ Bool))
@@ -730,50 +685,36 @@ private theorem bfrom_saltedKdf_pt {P q : ℕ} (O : BitFixingOracle (Salt × IKM
       Set.indicator {p : (U → Salt) × (U → IKM) |
         ¬ Function.Injective fun j : U => (p.1 j, p.2 j)} (fun _ => (1 : ℝ≥0∞)) (a, ikm) + hitSub
     realSub ≤ idealSub + err ∧ idealSub ≤ realSub + err := by
-  dsimp only
+  intro realSub idealSub hitSub err
   by_cases hfix : ∃ (j : U) (info : Info), (a j, ikm j, info) ∈ O.fixed
-  · rw [Set.indicator_of_mem hfix]
-    exact ⟨(PMF.coe_le_one _ _).trans (le_add_of_le_right (le_add_of_le_left le_self_add)),
-      (PMF.coe_le_one _ _).trans (le_add_of_le_right (le_add_of_le_left le_self_add))⟩
+  · have h1 : 1 ≤ err := le_add_of_le_left (le_add_of_le_left (by simp [hfix]))
+    exact ⟨(PMF.coe_le_one _ _).trans (h1.trans le_add_self),
+      (PMF.coe_le_one _ _).trans (h1.trans le_add_self)⟩
   · by_cases hinj : Function.Injective fun j : U => (a j, ikm j)
     · push Not at hfix
-      have hp := congrArg (· true) (toPMF_bind_plantMulti O a ikm hinj hfix fun H =>
-        ProbComp.eval ((saltedKdfLoop (fun j info => ProbOracleComp.query (a j, ikm j, info))
-          a B q none).run fun x => pure (H x))).symm
-      have hL : (O.toPMF.bind fun H => ProbComp.eval ((saltedKdfLoop
-          (fun j info => ProbOracleComp.query (a j, ikm j, info)) a B q none).run
-          fun x => pure (H x))) true ≤
-          (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
-            ProbComp.eval ((saltedKdfLoop (fun j info => pure (f j info)) a B q none).run
-              fun x => pure (H x))) true +
-          (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
-            hitKdfLoop H f a ikm B q none) true := by
-        rw [hp]
-        simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
+      have hp : realSub = (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind
+          fun f => ProbComp.eval ((saltedKdfLoop (fun j info =>
+            ProbOracleComp.query (a j, ikm j, info)) a B q none).run fun x =>
+            pure (Function.extend (sliceEmbed a ikm) (Function.uncurry f) H x))) true :=
+        congrArg (· true) (toPMF_bind_plantMulti O a ikm hinj hfix fun H => ProbComp.eval
+          ((saltedKdfLoop (fun j info => ProbOracleComp.query (a j, ikm j, info)) a B q none).run
+            fun x => pure (H x))).symm
+      have hside (X Y : (Salt × IKM × Info → Out) → (U → Info → Out) → ℝ≥0∞)
+          (hXY : ∀ H f, X H f ≤ Y H f + hitKdfLoop H f a ikm B q none true) :
+          (∑' H, O.toPMF H * ∑' f, PMF.uniformOfFintype (U → Info → Out) f * X H f) ≤
+            (∑' H, O.toPMF H * ∑' f, PMF.uniformOfFintype (U → Info → Out) f * Y H f) + hitSub := by
+        simp only [hitSub, PMF.bind_apply, ← tsum_add, ← mul_add]
         exact tsum_le_tsum fun H => mul_le_mul_right (tsum_le_tsum fun f =>
-          mul_le_mul_right (saltedKdfLoop_plant_le_add_hit H f a ikm hinj B q none).1 _) _
-      have hR : (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
-          ProbComp.eval ((saltedKdfLoop (fun j info => pure (f j info)) a B q none).run
-            fun x => pure (H x))) true ≤
-          (O.toPMF.bind fun H => ProbComp.eval ((saltedKdfLoop
-            (fun j info => ProbOracleComp.query (a j, ikm j, info)) a B q none).run
-            fun x => pure (H x))) true +
-          (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
-            hitKdfLoop H f a ikm B q none) true := by
-        rw [hp]
-        simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
-        exact tsum_le_tsum fun H => mul_le_mul_right (tsum_le_tsum fun f =>
-          mul_le_mul_right (saltedKdfLoop_plant_le_add_hit H f a ikm hinj B q none).2 _) _
-      exact ⟨hL.trans (add_le_add_right le_add_self _),
-        hR.trans (add_le_add_right le_add_self _)⟩
-    · have hc : Set.indicator {p : (U → Salt) × (U → IKM) |
-          ¬ Function.Injective fun j : U => (p.1 j, p.2 j)} (fun _ => (1 : ℝ≥0∞)) (a, ikm) = 1 :=
-        Set.indicator_of_mem hinj _
-      rw [hc]
-      exact ⟨(PMF.coe_le_one _ _).trans (le_add_of_le_right (le_add_of_le_left le_add_self)),
-        (PMF.coe_le_one _ _).trans (le_add_of_le_right (le_add_of_le_left le_add_self))⟩
+          mul_le_mul_right (hXY H f) _) _
+      have hL := hside _ _ fun H f => (saltedKdfLoop_plant_le_add_hit H f a ikm hinj B q none).1
+      have hR := hside _ _ fun H f => (saltedKdfLoop_plant_le_add_hit H f a ikm hinj B q none).2
+      simp only [← PMF.bind_apply] at hL hR
+      rw [← hp] at hL hR
+      exact ⟨hL.trans (add_le_add_right le_add_self _), hR.trans (add_le_add_right le_add_self _)⟩
+    · have h1 : 1 ≤ err := le_add_of_le_left (le_add_of_le_right (by simp [hinj]))
+      exact ⟨(PMF.coe_le_one _ _).trans (h1.trans le_add_self),
+        (PMF.coe_le_one _ _).trans (h1.trans le_add_self)⟩
 
-omit [Nonempty U] in
 private theorem bfrom_saltedKdf_one_side {P q T : ℕ}
     (O : BitFixingOracle (Salt × IKM × Info) Out P)
     (B : (U → Salt) × Option (State × Out) →
@@ -787,37 +728,34 @@ private theorem bfrom_saltedKdf_one_side {P q T : ℕ}
         ((Fintype.card U * (q + 1) * T : ℕ) : ℝ≥0∞) / (Fintype.card IKM : ℝ≥0∞)
     bfromGame O (saltedKdfRealExp q) B true ≤ bfromGame O (saltedKdfIdealExp q) B true + Bnd ∧
     bfromGame O (saltedKdfIdealExp q) B true ≤ bfromGame O (saltedKdfRealExp q) B true + Bnd := by
-  let realSub (a : U → Salt) (ikm : U → IKM) : ℝ≥0∞ := (O.toPMF.bind fun H => ProbComp.eval
+  let realSub (a : U → Salt) (ikm : U → IKM) := (O.toPMF.bind fun H => ProbComp.eval
     ((saltedKdfLoop (fun j info => ProbOracleComp.query (a j, ikm j, info)) a B q none).run
-      fun x => pure (H x))) true
-  let idealSub (a : U → Salt) : ℝ≥0∞ := (O.toPMF.bind fun H =>
-    (PMF.uniformOfFintype (U → Info → Out)).bind fun f => ProbComp.eval
-      ((saltedKdfLoop (fun j info => pure (f j info)) a B q none).run fun x => pure (H x))) true
-  let hitSub (a : U → Salt) (ikm : U → IKM) : ℝ≥0∞ := (O.toPMF.bind fun H =>
-    (PMF.uniformOfFintype (U → Info → Out)).bind fun f => hitKdfLoop H f a ikm B q none) true
-  let badF (a : U → Salt) (ikm : U → IKM) : ℝ≥0∞ := Set.indicator {p : (U → Salt) × (U → IKM) |
-    ∃ (j : U) (info : Info), (p.1 j, p.2 j, info) ∈ O.fixed} (fun _ => 1) (a, ikm)
-  let badC (a : U → Salt) (ikm : U → IKM) : ℝ≥0∞ := Set.indicator {p : (U → Salt) × (U → IKM) |
-    ¬ Function.Injective fun j : U => (p.1 j, p.2 j)} (fun _ => 1) (a, ikm)
+      (pure ∘ H))) true
+  let idealSub (a : U → Salt) := (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind
+    fun f => ProbComp.eval ((saltedKdfLoop (fun j info => pure (f j info)) a B q none).run
+      (pure ∘ H))) true
+  let err (a : U → Salt) (ikm : U → IKM) : ℝ≥0∞ :=
+    Set.indicator {p | ∃ j info, (p.1 j, p.2 j, info) ∈ O.fixed} (fun _ => 1) (a, ikm) +
+    Set.indicator {p | ¬ Function.Injective fun j : U => (p.1 j, p.2 j)} (fun _ => 1) (a, ikm) +
+    (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
+      hitKdfLoop H f a ikm B q none) true
   have hreal_eq : bfromGame O (saltedKdfRealExp q) B true = ∑' a, PMF.uniformOfFintype _ a *
       ∑' ikm, PMF.uniformOfFintype _ ikm * realSub a ikm := by
     simp only [bfromGame, evalAgainstOracle, saltedKdfRealExp, run_bind, run_sample,
       ProbComp.eval_bind, ProbComp.eval_uniform]
-    rw [PMF.bind_comm]
-    refine (congrArg (fun ν : PMF Bool => ν true)
-      (congrArg (PMF.uniformOfFintype (U → Salt)).bind
-        (funext fun a => PMF.bind_comm _ _ _))).trans ?_
-    simp only [PMF.bind_apply, realSub]
-  have hideal_eq : bfromGame O (saltedKdfIdealExp q) B true =
-      ∑' a : U → Salt, PMF.uniformOfFintype (U → Salt) a *
-        ∑' ikm : U → IKM, PMF.uniformOfFintype (U → IKM) ikm * idealSub a := by
+    rw [PMF.bind_comm, congrArg (PMF.uniformOfFintype (U → Salt)).bind
+      (funext fun a => PMF.bind_comm _ _ _)]
+    simp only [PMF.bind_apply, realSub, Function.comp_def]
+  have hideal_eq : bfromGame O (saltedKdfIdealExp q) B true = ∑' a : U → Salt,
+      PMF.uniformOfFintype _ a * ∑' ikm : U → IKM, PMF.uniformOfFintype _ ikm * idealSub a := by
     simp only [bfromGame, evalAgainstOracle, saltedKdfIdealExp, run_bind, run_sample,
       ProbComp.eval_bind, ProbComp.eval_uniform]
     rw [PMF.bind_comm]
-    simp only [PMF.bind_apply, idealSub]
+    simp only [PMF.bind_apply, idealSub, Function.comp_def]
     exact tsum_congr fun a => congrArg _ (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-  have havg_hit : (∑' a, PMF.uniformOfFintype (U → Salt) a *
-      ∑' ikm, PMF.uniformOfFintype (U → IKM) ikm * hitSub a ikm) ≤
+  have hhit : (∑' a, PMF.uniformOfFintype (U → Salt) a * ∑' ikm, PMF.uniformOfFintype _ ikm *
+      (O.toPMF.bind fun H => (PMF.uniformOfFintype (U → Info → Out)).bind fun f =>
+        hitKdfLoop H f a ikm B q none) true) ≤
       ((Fintype.card U * (q + 1) * T : ℕ) : ℝ≥0∞) / (Fintype.card IKM : ℝ≥0∞) :=
     Probability.PMF.tsum_mul_le_of_support _ fun a _ => by
       rw [← PMF.bind_apply, PMF.bind_comm, PMF.bind_apply]
@@ -826,28 +764,18 @@ private theorem bfrom_saltedKdf_one_side {P q T : ℕ}
       exact Probability.PMF.tsum_mul_le_of_support _ fun f _ =>
         (avg_hitKdfLoop_le H f a hB q none).trans_eq (by rw [mul_comm (q + 1)])
   have hmono (F G : (U → Salt) → (U → IKM) → ℝ≥0∞)
-      (hFG : ∀ a ikm, F a ikm ≤ G a ikm + (badF a ikm + badC a ikm + hitSub a ikm)) :
-      (∑' a, PMF.uniformOfFintype (U → Salt) a *
-          ∑' ikm, PMF.uniformOfFintype (U → IKM) ikm * F a ikm) ≤
-        (∑' a, PMF.uniformOfFintype (U → Salt) a *
-          ∑' ikm, PMF.uniformOfFintype (U → IKM) ikm * G a ikm) +
-        (((Fintype.card U * P : ℕ) : ℝ≥0∞) /
-            ((Fintype.card Salt : ℝ≥0∞) * (Fintype.card IKM : ℝ≥0∞)) +
-          ((Fintype.card U * (Fintype.card U - 1) : ℕ) : ℝ≥0∞) /
-            ((2 * (Fintype.card Salt * Fintype.card IKM) : ℕ) : ℝ≥0∞) +
-          ((Fintype.card U * (q + 1) * T : ℕ) : ℝ≥0∞) / (Fintype.card IKM : ℝ≥0∞)) := by
-    refine (tsum_le_tsum fun a => mul_le_mul_right (tsum_le_tsum fun ikm =>
-      mul_le_mul_right (hFG a ikm) _) _).trans ?_
-    refine (le_of_eq (by
-      dsimp only [badF, badC]
-      simp only [mul_add, tsum_add])).trans
-      (add_le_add le_rfl (add_le_add (add_le_add (prob_bad_fixed_le (U := U) O)
-        (prob_bad_coll_le (U := U) (Salt := Salt) (IKM := IKM))) havg_hit))
+      (hFG : ∀ a ikm, F a ikm ≤ G a ikm + err a ikm) :
+      (∑' a, PMF.uniformOfFintype _ a * ∑' ikm, PMF.uniformOfFintype _ ikm * F a ikm) ≤
+        (∑' a, PMF.uniformOfFintype _ a * ∑' ikm, PMF.uniformOfFintype _ ikm * G a ikm) + _ :=
+    (tsum_le_tsum fun a => mul_le_mul_right (tsum_le_tsum fun ikm =>
+      mul_le_mul_right (hFG a ikm) _) _).trans
+      ((le_of_eq (by simp only [err, mul_add, tsum_add])).trans (add_le_add le_rfl
+        (add_le_add (add_le_add (prob_bad_fixed_le (U := U) O)
+          (prob_bad_coll_le (U := U) (Salt := Salt) (IKM := IKM))) hhit)))
   rw [hreal_eq, hideal_eq]
   exact ⟨hmono realSub (fun a _ => idealSub a) fun a ikm => (bfrom_saltedKdf_pt O B a ikm).1,
     hmono (fun a _ => idealSub a) realSub fun a ikm => (bfrom_saltedKdf_pt O B a ikm).2⟩
 
-omit [Nonempty U] in
 /-- **BF-ROM Multi-User, Multi-Context Salted KDF Bound.** Against any `P`-bit-fixing oracle `O`
 on `Salt x IKM x Info -> Out`, every adaptive `q`-derivation-query adversary making at most `T`
 random-oracle queries per round distinguishes `saltedKdfRealExp q` from `saltedKdfIdealExp q` with
@@ -864,29 +792,23 @@ public theorem bfrom_saltedKdf_le {P q T : ℕ} (O : BitFixingOracle (Salt × IK
         ((Fintype.card U * (Fintype.card U - 1) : ℕ) : ℝ) /
           (2 * ((Fintype.card Salt : ℝ) * (Fintype.card IKM : ℝ))) +
         ((Fintype.card U * (q + 1) * T : ℕ) : ℝ) / (Fintype.card IKM : ℝ) := by
-  obtain ⟨h1, h2⟩ := bfrom_saltedKdf_one_side O B hB
+  obtain ⟨h1, h2⟩ := bfrom_saltedKdf_one_side (q := q) O B hB
   have hneS : (Fintype.card Salt : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have hneI : (Fintype.card IKM : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hne1 : ((Fintype.card U * P : ℕ) : ℝ≥0∞) /
-      ((Fintype.card Salt : ℝ≥0∞) * (Fintype.card IKM : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (mul_ne_zero hneS hneI)
+  have hne1 := ENNReal.div_ne_top (ENNReal.natCast_ne_top (Fintype.card U * P))
+    (mul_ne_zero hneS hneI)
   have hne2 : ((Fintype.card U * (Fintype.card U - 1) : ℕ) : ℝ≥0∞) /
       ((2 * (Fintype.card Salt * Fintype.card IKM) : ℕ) : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr (by
-      have hS : 0 < Fintype.card Salt := Fintype.card_pos
-      have hI : 0 < Fintype.card IKM := Fintype.card_pos
-      positivity))
-  have hne3 : ((Fintype.card U * (q + 1) * T : ℕ) : ℝ≥0∞) / (Fintype.card IKM : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hneI
-  have hne : _ ≠ ⊤ := ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨hne1, hne2⟩, hne3⟩
-  refine (Game.advantage_le_of_apply_le hne h1 h2).trans_eq ?_
-  rw [ENNReal.toReal_add (ENNReal.add_ne_top.mpr ⟨hne1, hne2⟩) hne3,
-    ENNReal.toReal_add hne1 hne2]
+    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr
+      (mul_ne_zero two_ne_zero (mul_ne_zero Fintype.card_ne_zero Fintype.card_ne_zero)))
+  have hne3 := ENNReal.div_ne_top (ENNReal.natCast_ne_top (Fintype.card U * (q + 1) * T)) hneI
+  refine (Game.advantage_le_of_apply_le
+    (ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨hne1, hne2⟩, hne3⟩) h1 h2).trans_eq ?_
+  rw [ENNReal.toReal_add (ENNReal.add_ne_top.mpr ⟨hne1, hne2⟩) hne3, ENNReal.toReal_add hne1 hne2]
   simp only [ENNReal.toReal_div, ENNReal.toReal_mul, ENNReal.toReal_natCast, Nat.cast_mul,
     Nat.cast_ofNat]
   rw [ENNReal.toReal_ofNat]
 
-omit [Nonempty U] in
 /-- **AI-ROM Multi-User, Multi-Context Salted KDF Bound (exponential form).** For all `P >= 1` and
 `slack > 0`, every `(S, T)`-`AI-ROM` adversary distinguishes `saltedKdfRealGame q` from
 `saltedKdfIdealGame q` with advantage at most the `BF-ROM` bound plus
@@ -909,7 +831,6 @@ public theorem airom_saltedKdf_le_exp {S q T P : ℕ}
       omega))
     A hA hP hslack fun O σ => bfrom_saltedKdf_le O (A.online σ) (hA.online_bounded σ)
 
-omit [Nonempty U] in
 /-- **AI-ROM Multi-User, Multi-Context Salted KDF Bound (linear form).** Linearizes
 `1 - exp(-x) <= x` from `airom_saltedKdf_le_exp` via `airom_to_bfrom_distinguish_of_le`. -/
 public theorem airom_saltedKdf_le {S q T P : ℕ}
@@ -944,61 +865,65 @@ public theorem airom_saltedKdf_le_sqrt {S q T : ℕ}
           (2 * ((Fintype.card Salt : ℝ) * (Fintype.card IKM : ℝ))) +
         ((Fintype.card U * (q + 1) * T : ℕ) : ℝ) / (Fintype.card IKM : ℝ) +
         (2 : ℝ) ^ (-slack) := by
-  let u : ℝ := Fintype.card U
-  let N : ℝ := (Fintype.card Salt : ℝ) * Fintype.card IKM
   let C : ℝ := 2 * Real.log 2 * ((S : ℝ) + slack) * ((q * (T + 1) + T : ℕ) : ℝ)
-  have hu_pos : 0 < u := Nat.cast_pos.mpr Fintype.card_pos
-  have hN_pos : 0 < N := mul_pos (Nat.cast_pos.mpr Fintype.card_pos)
-    (Nat.cast_pos.mpr Fintype.card_pos)
-  have hC_nn : 0 ≤ C := mul_nonneg (mul_nonneg (mul_nonneg zero_le_two
-    (Real.log_nonneg (by norm_num))) (by positivity)) (Nat.cast_nonneg _)
-  let x : ℝ := Real.sqrt (C * N / u)
-  let P : ℕ := max 1 (Nat.ceil x)
-  have hP_pos : 1 ≤ P := le_max_left 1 _
-  have hP_ge : x ≤ (P : ℝ) := (Nat.le_ceil x).trans (by exact_mod_cast le_max_right 1 _)
-  have hP_le : (P : ℝ) ≤ x + 1 := by
-    have hlt := (Nat.ceil_lt_add_one (Real.sqrt_nonneg (C * N / u))).le
-    have h1 : (1 : ℝ) ≤ x + 1 := by linarith [Real.sqrt_nonneg (C * N / u)]
-    exact_mod_cast max_le h1 hlt
-  have hsqrt_eq : u * x / N = Real.sqrt (u * C / N) := by
-    rw [show u * x / N = Real.sqrt ((u / N) ^ 2) * Real.sqrt (C * N / u) by
-      rw [Real.sqrt_sq (by positivity)]
-      ring, ← Real.sqrt_mul (by positivity)]
-    congr 1
-    field_simp [hu_pos.ne', hN_pos.ne']
-  have ht2 : C / (P : ℝ) ≤ Real.sqrt (u * C / N) := by
-    by_cases hC0 : C = 0
-    · simp [hC0]
-    · have hC_pos : 0 < C := lt_of_le_of_ne hC_nn (Ne.symm hC0)
-      have hx_pos : 0 < x := Real.sqrt_pos.mpr (by positivity)
-      calc C / (P : ℝ) ≤ C / x := by gcongr
-        _ = u * x / N := by
-            field_simp [hx_pos.ne', hu_pos.ne', hN_pos.ne']
-            rw [pow_two, Real.mul_self_sqrt (by positivity)]
-            field_simp [hu_pos.ne']
-        _ = Real.sqrt (u * C / N) := hsqrt_eq
-  have ht1 : u * (P : ℝ) / N ≤ Real.sqrt (u * C / N) + u / N := by
-    calc u * (P : ℝ) / N ≤ u * (x + 1) / N := by gcongr
-      _ = u * x / N + u / N := by ring
-      _ = Real.sqrt (u * C / N) + u / N := by rw [hsqrt_eq]
-  have hcomb : u / N + ((Fintype.card U * (Fintype.card U - 1) : ℕ) : ℝ) / (2 * N) =
-      ((Fintype.card U * (Fintype.card U + 1) : ℕ) : ℝ) / (2 * N) := by
-    rw [Nat.cast_mul, Nat.cast_sub (Fintype.card_pos (α := U)), Nat.cast_mul, Nat.cast_add,
-      Nat.cast_one]
-    field_simp [hN_pos.ne']
-    dsimp only [u]
-    ring
-  have hbase := airom_saltedKdf_le (q := q) A hA hP_pos hslack
-  rw [show u * C / N = 2 * Real.log 2 * u * ((S : ℝ) + slack) *
-      ((q * (T + 1) + T : ℕ) : ℝ) / N by
-    dsimp only [C]
-    ring] at ht1 ht2
-  have hbase' : (Game.advantage (saltedKdfRealGame q A) (saltedKdfIdealGame q A) : ℝ) ≤
-      u * (P : ℝ) / N + ((Fintype.card U * (Fintype.card U - 1) : ℕ) : ℝ) / (2 * N) +
-        ((Fintype.card U * (q + 1) * T : ℕ) : ℝ) / (Fintype.card IKM : ℝ) + C / (P : ℝ) +
-        (2 : ℝ) ^ (-slack) := by
-    simpa only [u, N, C, Nat.cast_mul, mul_div_assoc] using hbase
-  linarith
+  by_cases hu0 : Fintype.card U = 0
+  · simp only [hu0, Nat.cast_zero, mul_zero, zero_mul, zero_div, Real.sqrt_zero, zero_add]
+    refine le_of_forall_pos_lt_add fun ε hε => ?_
+    let P : ℕ := max 1 (Nat.ceil (C / ε) + 1)
+    have hbase := airom_saltedKdf_le (q := q) A hA (le_max_left 1 _) hslack (P := P)
+    simp only [hu0, Nat.cast_zero, zero_mul, zero_div, zero_add] at hbase
+    have hP_lt : C / ε < (P : ℝ) := (Nat.le_ceil (C / ε)).trans_lt
+      (by exact_mod_cast (Nat.lt_succ_self _).trans_le (le_max_right 1 (Nat.ceil (C / ε) + 1)))
+    have hCP : C / (P : ℝ) < ε := (div_lt_iff₀ (by exact_mod_cast (le_max_left 1 _ : 1 ≤ P))).mpr
+      (by linarith [(div_lt_iff₀ hε).mp hP_lt])
+    linarith
+  · let u : ℝ := Fintype.card U
+    let N : ℝ := (Fintype.card Salt : ℝ) * Fintype.card IKM
+    have hu_pos : 0 < u := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hu0)
+    have hN_pos : 0 < N :=
+      mul_pos (Nat.cast_pos.mpr Fintype.card_pos) (Nat.cast_pos.mpr Fintype.card_pos)
+    let x : ℝ := Real.sqrt (C * N / u)
+    let P : ℕ := max 1 (Nat.ceil x)
+    have hsqrt_eq : u * x / N = Real.sqrt (u * C / N) := by
+      rw [show u * x / N = Real.sqrt ((u / N) ^ 2) * Real.sqrt (C * N / u) by
+        rw [Real.sqrt_sq (by positivity)]
+        ring, ← Real.sqrt_mul (by positivity)]
+      congr 1
+      field_simp [hu_pos.ne', hN_pos.ne']
+    have ht2 : C / (P : ℝ) ≤ Real.sqrt (u * C / N) := by
+      by_cases hC0 : C = 0
+      · simp [hC0]
+      · have hC_pos : 0 < C := lt_of_le_of_ne (by
+          have : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+          positivity) (Ne.symm hC0)
+        have hx_pos : 0 < x := Real.sqrt_pos.mpr (by positivity)
+        calc C / (P : ℝ) ≤ C / x :=
+              div_le_div_of_nonneg_left hC_pos.le hx_pos
+                ((Nat.le_ceil x).trans (by exact_mod_cast le_max_right 1 _))
+          _ = u * x / N := by
+              rw [div_eq_div_iff hx_pos.ne' hN_pos.ne', mul_assoc u,
+                Real.mul_self_sqrt (by positivity)]
+              field_simp [hu_pos.ne']
+          _ = Real.sqrt (u * C / N) := hsqrt_eq
+    have ht1 : u * (P : ℝ) / N ≤ Real.sqrt (u * C / N) + u / N := by
+      calc u * (P : ℝ) / N ≤ u * (x + 1) / N :=
+            div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left (by
+              exact_mod_cast max_le (by linarith [Real.sqrt_nonneg (C * N / u)] : (1 : ℝ) ≤ x + 1)
+                (Nat.ceil_lt_add_one (Real.sqrt_nonneg (C * N / u))).le) hu_pos.le) hN_pos.le
+        _ = Real.sqrt (u * C / N) + u / N := by rw [← hsqrt_eq]; ring
+    have hcomb : u / N + ((Fintype.card U * (Fintype.card U - 1) : ℕ) : ℝ) / (2 * N) =
+        ((Fintype.card U * (Fintype.card U + 1) : ℕ) : ℝ) / (2 * N) := by
+      rw [Nat.cast_mul, Nat.cast_sub (Nat.pos_of_ne_zero hu0), Nat.cast_mul, Nat.cast_add,
+        Nat.cast_one]
+      field_simp [hN_pos.ne']
+      exact (by dsimp only [u]; ring)
+    have hbase := airom_saltedKdf_le (q := q) A hA (le_max_left 1 _) hslack (P := P)
+    rw [show u * C / N = 2 * Real.log 2 * (Fintype.card U : ℝ) * ((S : ℝ) + slack) *
+        ((q * (T + 1) + T : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card IKM : ℝ)) by
+      dsimp only [u, N, C]; ring] at ht1 ht2
+    dsimp only [u, N, C] at ht1 ht2 hcomb
+    simp only [Nat.cast_mul] at hcomb hbase ⊢
+    linarith
 
 end MainBounds
 
@@ -1035,7 +960,7 @@ advice schedule `S n` eventually satisfying
 every `(S n, T n)`-`AI-ROM` adversary family has negligible distinguishing advantage. -/
 public theorem negligible_airom_saltedKdf
     {U Salt IKM Info Out State : ℕ → Type}
-    [∀ n, Fintype (U n)] [∀ n, Nonempty (U n)] [∀ n, DecidableEq (U n)]
+    [∀ n, Fintype (U n)] [∀ n, DecidableEq (U n)]
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (IKM n)] [∀ n, Nonempty (IKM n)] [∀ n, DecidableEq (IKM n)]
     [∀ n, Fintype (Info n)] [∀ n, DecidableEq (Info n)]
@@ -1067,43 +992,41 @@ public theorem negligible_airom_saltedKdf
     have hb := airom_saltedKdf_le_sqrt (q := q n) (A n) (hA n)
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hSInR : (Fintype.card (U n) : ℝ) * ((S n : ℝ) + ((n : ℝ) + 1)) * ((2 : ℝ) ^ n) ^ 2 ≤
-        (Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n) := by
-      have hnat : ((Fintype.card (U n) * (S n + n + 1) * 2 ^ (2 * n) : ℕ) : ℝ) ≤
-          ((Fintype.card (Salt n) * Fintype.card (IKM n) : ℕ) : ℝ) := Nat.cast_le.mpr hSIn
-      rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, pow_mul', pow_two] at hnat
-      push_cast at hnat ⊢
+    by_cases hu0 : Fintype.card (U n) = 0
+    · rw [hu0] at hb
+      simp only [Nat.cast_zero, zero_mul, zero_div, Real.sqrt_zero, mul_zero, zero_add] at hb
+      exact hb.trans (le_add_of_nonneg_left (by positivity))
+    · have hu1 : (1 : ℝ) ≤ Fintype.card (U n) := by exact_mod_cast Nat.pos_of_ne_zero hu0
+      have hSInR : (Fintype.card (U n) : ℝ) * ((S n : ℝ) + ((n : ℝ) + 1)) * ((2 : ℝ) ^ n) ^ 2 ≤
+          (Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n) := by
+        have hnat : ((Fintype.card (U n) * (S n + n + 1) * 2 ^ (2 * n) : ℕ) : ℝ) ≤
+            ((Fintype.card (Salt n) * Fintype.card (IKM n) : ℕ) : ℝ) := Nat.cast_le.mpr hSIn
+        rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, pow_mul', pow_two] at hnat
+        push_cast at hnat ⊢
+        linarith
+      have ht1 := saltedKdf_asymptotic_bound (Fintype.card (U n)) (S n) n
+        (q n * (T n + 1) + T n : ℕ) ((Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n))
+        hu1 (Nat.cast_nonneg _) (Nat.cast_nonneg _) hSInR
+      have hN_ge : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n) := by
+        have h1 : (1 : ℝ) ≤ (Fintype.card (U n) : ℝ) * ((S n : ℝ) + ((n : ℝ) + 1)) := by
+          nlinarith [Nat.cast_nonneg (α := ℝ) (S n), Nat.cast_nonneg (α := ℝ) n]
+        have h2 : (2 : ℝ) ^ n ≤ ((2 : ℝ) ^ n) ^ 2 := by
+          nlinarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := n)]
+        nlinarith
+      have ht2 : ((Fintype.card (U n) * (Fintype.card (U n) + 1) : ℕ) : ℝ) /
+          (2 * ((Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n))) ≤
+          ((Fintype.card (U n) * (Fintype.card (U n) + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+        gcongr; linarith [pow_pos (by norm_num : (0 : ℝ) < 2) n]
+      have ht3 : ((Fintype.card (U n) * (q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (IKM n) : ℝ) ≤
+          ((Fintype.card (U n) * (q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ n := by
+        gcongr; exact_mod_cast hIKMn
+      have hrhs : 4 * (((q n * (T n + 1) + T n : ℕ) : ℝ) + 1) / (2 : ℝ) ^ n +
+          ((Fintype.card (U n) * (Fintype.card (U n) + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n +
+          ((Fintype.card (U n) * (q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ n =
+          (poly n : ℝ) / (2 : ℝ) ^ n := by
+        rw [← add_div, ← add_div]; congr 1; dsimp only [poly]; push_cast; ring
+      simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one] at hb ht1 ht2 ht3 hrhs
       linarith
-    have hu1 : (1 : ℝ) ≤ Fintype.card (U n) := by exact_mod_cast Fintype.card_pos (α := U n)
-    have ht1 := saltedKdf_asymptotic_bound (Fintype.card (U n)) (S n) n (q n * (T n + 1) + T n : ℕ)
-      ((Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n)) hu1 (Nat.cast_nonneg _)
-      (Nat.cast_nonneg _) hSInR
-    have hN_ge : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n) := by
-      have h1 : (1 : ℝ) ≤ (Fintype.card (U n) : ℝ) * ((S n : ℝ) + ((n : ℝ) + 1)) := by
-        nlinarith [Nat.cast_nonneg (α := ℝ) (S n), Nat.cast_nonneg (α := ℝ) n]
-      have h2 : (2 : ℝ) ^ n ≤ ((2 : ℝ) ^ n) ^ 2 := by
-        nlinarith [one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2) (n := n)]
-      nlinarith
-    have ht2 : ((Fintype.card (U n) * (Fintype.card (U n) + 1) : ℕ) : ℝ) /
-        (2 * ((Fintype.card (Salt n) : ℝ) * Fintype.card (IKM n))) ≤
-        ((Fintype.card (U n) * (Fintype.card (U n) + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      gcongr
-      linarith [pow_pos (by norm_num : (0 : ℝ) < 2) n]
-    have ht3 : ((Fintype.card (U n) * (q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (IKM n) : ℝ) ≤
-        ((Fintype.card (U n) * (q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-      gcongr
-      exact_mod_cast hIKMn
-    have hrhs : 4 * (((q n * (T n + 1) + T n : ℕ) : ℝ) + 1) / (2 : ℝ) ^ n +
-        ((Fintype.card (U n) * (Fintype.card (U n) + 1) : ℕ) : ℝ) / (2 : ℝ) ^ n +
-        ((Fintype.card (U n) * (q n + 1) * T n : ℕ) : ℝ) / (2 : ℝ) ^ n =
-        (poly n : ℝ) / (2 : ℝ) ^ n := by
-      rw [← add_div, ← add_div]
-      congr 1
-      dsimp only [poly]
-      push_cast
-      ring
-    simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one] at hb ht1 ht2 ht3 hrhs
-    linarith
   negligible eventually hle
 
 /-! ### Unsalted Fixed-Advice Separation Witness -/
@@ -1113,18 +1036,28 @@ private noncomputable def unsaltedKdfEmb {Out : Type} [Fintype Out] [DecidableEq
   open scoped Classical in
   Classical.choice (Function.Embedding.nonempty_of_card_le (by simpa [Fintype.card_fun] using hS))
 
-private noncomputable def unsaltedKdfTable {IKM Info Out : Type} [Nonempty Out]
+private noncomputable def unsaltedKdfDecode {Out : Type} [Fintype Out] [DecidableEq Out]
+    {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S) (σ : BitString S) : Out → Out :=
+  letI : Nonempty (Out → Out) := ⟨id⟩
+  Function.invFun (unsaltedKdfEmb hS) σ
+
+private theorem unsaltedKdfDecode_emb {Out : Type} [Fintype Out] [DecidableEq Out]
+    {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S) (tbl : Out → Out) :
+    unsaltedKdfDecode hS (unsaltedKdfEmb hS tbl) = tbl :=
+  letI : Nonempty (Out → Out) := ⟨id⟩
+  Function.leftInverse_invFun (unsaltedKdfEmb hS).injective tbl
+
+private noncomputable def unsaltedKdfTable {IKM Info Out : Type}
     (info0 info1 : Info) (H : Unit × IKM × Info → Out) : Out → Out :=
   open scoped Classical in
-  Function.extend (fun ikm : IKM => H ((), ikm, info0)) (fun ikm => H ((), ikm, info1))
-    fun _ => Classical.choice ‹Nonempty Out›
+  Function.extend (fun ikm : IKM => H ((), ikm, info0)) (fun ikm => H ((), ikm, info1)) id
 
 /-- Zero-RO-query, two-derivation-query preprocessing adversary against the unsalted KDF
 `H((), ikm, info)`: when `|Out -> Out| <= 2 ^ S`, `preprocess H` records a table mapping each key
 `k0` in the image of `ikm |-> H((), ikm, info0)` to `H((), ikm, info1)`. Online, it requests keys
 for `info0` and `info1` and outputs `decide (k1 = table k0)` with zero RO queries. -/
 public noncomputable def unsaltedKdfTableAdversary {IKM Info Out : Type}
-    [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype Out] [DecidableEq Out]
     (info0 info1 : Info) {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S) :
     AIROMAdversary (Unit × IKM × Info) Out S
       ((Unit → Unit) × Option (Option Out × Out)) ((Unit × Info × Option Out) ⊕ Bool) where
@@ -1133,16 +1066,38 @@ public noncomputable def unsaltedKdfTableAdversary {IKM Info Out : Type}
     match c.2 with
     | none => pure (Sum.inl ((), info0, none))
     | some (none, k0) => pure (Sum.inl ((), info1, some k0))
-    | some (some k0, k1) => pure (Sum.inr (decide (k1 = Function.invFun (unsaltedKdfEmb hS) σ k0)))
+    | some (some k0, k1) => pure (Sum.inr (decide (k1 = unsaltedKdfDecode hS σ k0)))
 
 /-- `unsaltedKdfTableAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem unsaltedKdfTableAdversary_isQueryBounded {IKM Info Out : Type}
-    [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype Out] [DecidableEq Out]
     (info0 info1 : Info) {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S) :
     (unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedKdfTableAdversary]
     rcases c.2 with _ | ⟨_ | _, _⟩ <;> exact .pure _ 0
+
+private theorem saltedKdfLoop_unsaltedTable_eval {IKM Info Out : Type}
+    [Fintype Out] [DecidableEq Out]
+    (info0 info1 : Info) {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S)
+    (der : Unit → Info → ProbOracleComp (fun _ : Unit × IKM × Info => Out) Out)
+    (a : Unit → Unit) (H : Unit × IKM × Info → Out) (tbl : Out → Out) :
+    ProbComp.eval ((saltedKdfLoop der a
+      ((unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS).online (unsaltedKdfEmb hS tbl))
+      2 none).run fun x => pure (H x)) =
+    (ProbComp.eval ((der () info0).run fun x => pure (H x))).bind fun k0 =>
+      (ProbComp.eval ((der () info1).run fun x => pure (H x))).map fun k1 =>
+        decide (k1 = tbl k0) := by
+  unfold saltedKdfLoop
+  dsimp only [unsaltedKdfTableAdversary]
+  simp only [run_bind, pure_bind, ProbComp.eval_bind]
+  refine congrArg _ (funext fun k0 => ?_)
+  unfold saltedKdfLoop
+  simp only [run_bind, pure_bind, ProbComp.eval_bind]
+  refine congrArg _ (funext fun k1 => ?_)
+  unfold saltedKdfLoop
+  simp only [unsaltedKdfDecode_emb]
+  rfl
 
 private theorem prob_hit_key_eq {IKM Info Out : Type}
     [Fintype IKM] [DecidableEq IKM] [Fintype Info] [DecidableEq Info]
@@ -1152,33 +1107,27 @@ private theorem prob_hit_key_eq {IKM Info Out : Type}
       1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card IKM := by
   let e : Fin (Fintype.card IKM) ↪ Unit × IKM × Info :=
     ⟨fun i => ((), (Fintype.equivFin IKM).symm i, info0), fun _ _ hij => by simpa using hij⟩
-  have hset : {H : Unit × IKM × Info → Out | ∃ ikm : IKM, H ((), ikm, info0) = k} =
-      (fun H i => H (e i)) ⁻¹' {v | ∃ i, v i ∈ ({k} : Set Out)} := by
-    ext H
-    exact ⟨fun ⟨ikm, hikm⟩ => ⟨Fintype.equivFin IKM ikm, by
-        change H ((), (Fintype.equivFin IKM).symm (Fintype.equivFin IKM ikm), info0) = k
-        simpa using hikm⟩,
-      fun ⟨i, hi⟩ => ⟨(Fintype.equivFin IKM).symm i, hi⟩⟩
-  have hsum : ∑ H : Unit × IKM × Info → Out, (uniformOracle (Unit × IKM × Info) Out H).toReal *
-        (if ∃ ikm : IKM, H ((), ikm, info0) = k then (1 : ℝ) else 0) =
-      Pr[uniformOracle (Unit × IKM × Info) Out, {H | ∃ ikm : IKM, H ((), ikm, info0) = k}] := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun H _ => by
-      by_cases h : ∃ ikm : IKM, H ((), ikm, info0) = k <;> simp [h]
   have hprob := Probability.PMF.toOuterMeasure_iid_exists
     (PMF.uniformOfFintype Out) ({k} : Set Out) (Fintype.card IKM)
   rw [Probability.PMF.iid_uniformOfFintype,
     ← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.toOuterMeasure_map_apply,
-    ← hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
+    show (fun (H : Unit × IKM × Info → Out) i => H (e i)) ⁻¹' {v | ∃ i, v i ∈ ({k} : Set Out)} =
+      {H | ∃ ikm : IKM, H ((), ikm, info0) = k} from Set.ext fun H => by
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_singleton_iff]
+      exact ((Fintype.equivFin IKM).exists_congr_left (p := fun x => H ((), x, info0) = k)).symm,
+    PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply] at hprob
   have hle : (Fintype.card Out : ℝ≥0∞)⁻¹ ≤ 1 :=
     ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos (α := Out))
-  rw [hsum, one_div]
-  unfold uniformOracle
+  rw [show ∑ H : Unit × IKM × Info → Out, (uniformOracle (Unit × IKM × Info) Out H).toReal *
+      (if ∃ ikm : IKM, H ((), ikm, info0) = k then (1 : ℝ) else 0) =
+      Pr[uniformOracle (Unit × IKM × Info) Out, {H | ∃ ikm : IKM, H ((), ikm, info0) = k}] from
+        ((Probability.PMF.toOuterMeasure_apply_toReal _ _).trans (Finset.sum_congr rfl fun H _ =>
+          by by_cases h : ∃ ikm : IKM, H ((), ikm, info0) = k <;> simp [h])).symm,
+    one_div, show uniformOracle (Unit × IKM × Info) Out = PMF.uniformOfFintype _ from rfl]
   ennreal_to_real using hprob
 
 private theorem unsaltedKdfReal_win {IKM Info Out : Type}
-    [Fintype IKM] [Nonempty IKM]
-    [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype IKM] [Nonempty IKM] [Fintype Out] [DecidableEq Out]
     (info0 info1 : Info) {S : ℕ} (hS : Fintype.card (Out → Out) ≤ 2 ^ S)
     (H : Unit × IKM × Info → Out) :
     let A := unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS
@@ -1187,31 +1136,19 @@ private theorem unsaltedKdfReal_win {IKM Info Out : Type}
         if H ((), ikm, info1) = unsaltedKdfTable info0 info1 H (H ((), ikm, info0))
         then (1 : ℝ) else 0 := by
   classical
-  let A := unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS
-  let eI : IKM ≃ (Unit → IKM) := (Equiv.funUnique Unit IKM).symm
-  have hrun (ikm : Unit → IKM) :
-      Pr[(saltedKdfLoop (fun j info => ProbOracleComp.query ((), ikm j, info))
-        (fun _ => ()) (A.online (A.preprocess H)) 2 none).run fun x => pure (H x)] =
-        if H ((), ikm (), info1) = unsaltedKdfTable info0 info1 H (H ((), ikm (), info0))
-        then (1 : ℝ) else 0 := by
-    unfold saltedKdfLoop
-    dsimp only [A, unsaltedKdfTableAdversary]
-    simp only [run_bind, run_query, pure_bind]
-    unfold saltedKdfLoop
-    dsimp only
-    simp only [run_bind, run_query, pure_bind]
-    unfold saltedKdfLoop
-    dsimp only
-    rw [Function.leftInverse_invFun (unsaltedKdfEmb hS).injective (unsaltedKdfTable info0 info1 H)]
-    split_ifs <;> simp_all
   unfold saltedKdfRealExp
   simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.uniformOfFintype_apply_toReal, Finset.univ_unique, Finset.sum_singleton,
-    Fintype.card_unique, Nat.cast_one, inv_one, one_mul, Fintype.card_congr eI.symm]
-  rw [show (default : Unit → Unit) = fun _ => () from rfl, ← Finset.mul_sum]
-  congr 1
-  exact (Finset.sum_congr rfl fun ikm _ => hrun ikm).trans
-    (Fintype.sum_equiv eI _ _ fun _ => rfl).symm
+    Fintype.card_unique, Nat.cast_one, inv_one, one_mul,
+    Fintype.card_congr (Equiv.funUnique Unit IKM), ← Finset.mul_sum]
+  refine congrArg _ ((Finset.sum_congr rfl fun ikm _ => ?_).trans
+    (Fintype.sum_equiv (Equiv.funUnique Unit IKM) _ _ fun _ => rfl))
+  rw [show (unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS).preprocess H =
+        unsaltedKdfEmb hS (unsaltedKdfTable info0 info1 H) from rfl,
+    show Pr[_] = (ProbComp.eval _ true).toReal from rfl, saltedKdfLoop_unsaltedTable_eval]
+  simp only [run_query, ProbComp.eval_pure, PMF.pure_bind, PMF.map_apply, PMF.pure_apply,
+    show (default : Unit → Unit) () = () from rfl, Equiv.funUnique_apply]
+  split_ifs with h <;> simp_all [eq_comm]
 
 private theorem unsaltedKdfReal_ge {IKM Info Out : Type}
     [Fintype IKM] [Nonempty IKM] [DecidableEq IKM]
@@ -1226,41 +1163,28 @@ private theorem unsaltedKdfReal_ge {IKM Info Out : Type}
       ((Finset.univ.image fun ikm : IKM => H ((), ikm, info0)).card : ℝ) ≤ ∑ ikm : IKM,
         if H ((), ikm, info1) = unsaltedKdfTable info0 info1 H (H ((), ikm, info0))
         then (1 : ℝ) else 0 := by
-    let img := Finset.univ.image fun ikm : IKM => H ((), ikm, info0)
-    rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img)
-      (g := fun ikm : IKM => H ((), ikm, info0))
-      (fun ikm _ => Finset.mem_image_of_mem _ (Finset.mem_univ ikm)),
-      ← nsmul_one img.card, ← Finset.sum_const]
-    refine Finset.sum_le_sum fun k hk => ?_
-    obtain ⟨ikm0, _, hikm0⟩ := Finset.mem_image.mp hk
-    have hex : ∃ ikm : IKM, H ((), ikm, info0) = k := ⟨ikm0, hikm0⟩
-    have hmem :
-        Classical.choose hex ∈ Finset.univ.filter (fun ikm : IKM => H ((), ikm, info0) = k) :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-    simpa only [Classical.choose_spec hex, unsaltedKdfTable, Function.extend_def,
-      dite_eq_left hex, ↓reduceIte] using Finset.single_le_sum (f := fun ikm : IKM =>
-        if H ((), ikm, info1) = unsaltedKdfTable info0 info1 H (H ((), ikm, info0))
-        then (1 : ℝ) else 0) (fun _ _ => by positivity) hmem
+    rw [Finset.sum_boole]
+    refine Nat.cast_le.mpr ((Finset.card_le_card fun k hk => ?_).trans
+      (Finset.card_image_le (f := fun ikm : IKM => H ((), ikm, info0))))
+    obtain ⟨ikm0, _, rfl⟩ := Finset.mem_image.mp hk
+    have hex : ∃ ikm : IKM, H ((), ikm, info0) = H ((), ikm0, info0) := ⟨ikm0, rfl⟩
+    exact Finset.mem_image.mpr ⟨Classical.choose hex, Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      by simp only [Classical.choose_spec hex, unsaltedKdfTable, Function.extend_def,
+        dite_eq_left hex]⟩, Classical.choose_spec hex⟩
   have hexp : ∑ H : Unit × IKM × Info → Out, (uniformOracle (Unit × IKM × Info) Out H).toReal *
       ((Finset.univ.image fun ikm : IKM => H ((), ikm, info0)).card : ℝ) =
       (Fintype.card Out : ℝ) * (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card IKM) := by
-    simp_rw [show ∀ H : Unit × IKM × Info → Out,
-        ((Finset.univ.image fun ikm : IKM => H ((), ikm, info0)).card : ℝ) =
-          ∑ k : Out, if ∃ ikm : IKM, H ((), ikm, info0) = k then (1 : ℝ) else 0 from
-      fun _ => by simp, Finset.mul_sum]
+    simp_rw [show ∀ H : Unit × IKM × Info → Out, ((Finset.univ.image fun ikm : IKM =>
+        H ((), ikm, info0)).card : ℝ) = ∑ k : Out, if ∃ ikm : IKM, H ((), ikm, info0) = k
+        then (1 : ℝ) else 0 from fun _ => by simp, Finset.mul_sum]
     rw [Finset.sum_comm]
     simp_rw [prob_hit_key_eq info0, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  rw [Game.coe_succProbability]
-  unfold saltedKdfRealGame airomGame
-  rw [Probability.PMF.bind_apply_toReal,
+  rw [Game.coe_succProbability, saltedKdfRealGame, airomGame, Probability.PMF.bind_apply_toReal,
     Finset.sum_congr rfl fun H _ => congrArg _ (unsaltedKdfReal_win info0 info1 hS H),
-    show ((Fintype.card Out : ℝ) / (Fintype.card IKM : ℝ)) *
-      (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^ Fintype.card IKM) =
-      (Fintype.card IKM : ℝ)⁻¹ * ∑ H : Unit × IKM × Info → Out,
-        (uniformOracle (Unit × IKM × Info) Out H).toReal *
-          ((Finset.univ.image fun ikm : IKM => H ((), ikm, info0)).card : ℝ) by
-        rw [hexp]
-        ring,
+    show ((Fintype.card Out : ℝ) / (Fintype.card IKM : ℝ)) * (1 - (1 - 1 / (Fintype.card Out : ℝ)) ^
+      Fintype.card IKM) = (Fintype.card IKM : ℝ)⁻¹ * ∑ H : Unit × IKM × Info → Out,
+      (uniformOracle (Unit × IKM × Info) Out H).toReal *
+        ((Finset.univ.image fun ikm : IKM => H ((), ikm, info0)).card : ℝ) by rw [hexp]; ring,
     Finset.mul_sum]
   refine Finset.sum_le_sum fun H _ => ?_
   rw [mul_left_comm]
@@ -1276,54 +1200,43 @@ private theorem unsaltedKdfIdeal_eq {IKM Info Out : Type}
       1 / (Fintype.card Out : ℝ) := by
   let A := unsaltedKdfTableAdversary (IKM := IKM) info0 info1 hS
   let tbl (H : Unit × IKM × Info → Out) : Out → Out := unsaltedKdfTable info0 info1 H
-  let emb : Fin 2 ↪ Info := ⟨fun k => if k = 0 then info0 else info1,
-    fun k₁ k₂ hk => by fin_cases k₁ <;> fin_cases k₂ <;> simp_all [hne.symm]⟩
-  let e2 : (Fin 2 → Out) ≃ (Out × Out) :=
-    ⟨fun v => (v 0, v 1), fun p k => if k = 0 then p.1 else p.2,
-      fun v => funext fun k => by fin_cases k <;> rfl, fun ⟨_, _⟩ => rfl⟩
+  have hpair : (PMF.uniformOfFintype (Unit → Info → Out)).map (fun f => (f () info0, f () info1)) =
+      PMF.uniformOfFintype (Out × Out) := by
+    let emb : Fin 2 ↪ Info := ⟨fun k => if k = 0 then info0 else info1,
+      fun k₁ k₂ hk => by fin_cases k₁ <;> fin_cases k₂ <;> simp_all [hne.symm]⟩
+    let e2 : (Fin 2 → Out) ≃ (Out × Out) := ⟨fun v => (v 0, v 1), fun p k =>
+      if k = 0 then p.1 else p.2, fun v => funext fun k => by fin_cases k <;> rfl,
+      fun ⟨_, _⟩ => rfl⟩
+    rw [show (fun f : Unit → Info → Out => (f () info0, f () info1)) = e2 ∘ (fun g : Info → Out =>
+        fun k => g (emb k)) ∘ Equiv.funUnique Unit (Info → Out) from rfl, ← PMF.map_comp,
+      ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv _,
+      Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb,
+      Probability.PMF.uniformOfFintype_map_equiv e2]
   have hrun (H : Unit × IKM × Info → Out) :
       Pr[(saltedKdfIdealExp 2 (A.online (A.preprocess H))).run fun x => pure (H x)] =
         1 / (Fintype.card Out : ℝ) := by
-    have hstep :
-        ProbComp.eval ((saltedKdfIdealExp 2 (A.online (A.preprocess H))).run fun x => pure (H x)) =
-        (PMF.uniformOfFintype (Unit → Info → Out)).map fun f =>
+    have hstep : ProbComp.eval ((saltedKdfIdealExp 2 (A.online (A.preprocess H))).run
+        fun x => pure (H x)) = (PMF.uniformOfFintype (Unit → Info → Out)).map fun f =>
           decide (f () info1 = tbl H (f () info0)) := by
       unfold saltedKdfIdealExp
       simp only [run_bind, run_sample, ProbComp.eval_bind]
-      refine (Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => ?_).trans
-        (PMF.bind_const _ _)
-      simp only [saltedKdfLoop, A, unsaltedKdfTableAdversary, pure_bind]
-      rw [Function.leftInverse_invFun (unsaltedKdfEmb hS).injective (tbl H)]
+      refine (Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_).trans (PMF.bind_const _ _)
+      rw [show A.preprocess H = unsaltedKdfEmb hS (tbl H) from rfl]
+      dsimp only [A]
+      simp_rw [saltedKdfLoop_unsaltedTable_eval info0 info1 hS _ a H (tbl H), run_pure,
+        ProbComp.eval_pure, PMF.pure_bind]
       simp [ProbComp.eval_uniform, PMF.map, Function.comp_def]
-    have hpair :
-        (PMF.uniformOfFintype (Unit → Info → Out)).map (fun f => (f () info0, f () info1)) =
-        PMF.uniformOfFintype (Out × Out) := by
-      change (PMF.uniformOfFintype (Unit → Info → Out)).map
-        (e2 ∘ (fun g : Info → Out => fun k => g (emb k)) ∘ Equiv.funUnique Unit (Info → Out)) = _
-      rw [← PMF.map_comp, ← PMF.map_comp,
-        Probability.PMF.uniformOfFintype_map_equiv (Equiv.funUnique Unit (Info → Out)),
-        Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb,
-        Probability.PMF.uniformOfFintype_map_equiv e2]
-    have heq : ProbComp.eval ((saltedKdfIdealExp 2 (A.online (A.preprocess H))).run
-        fun x => pure (H x)) =
-        (PMF.uniformOfFintype Out).bind fun k0 =>
-          (PMF.uniformOfFintype Out).bind fun k1 =>
-            (PMF.pure (tbl H k0)).map fun s' => decide (s' = k1) := by
-      rw [hstep, show (fun f : Unit → Info → Out => decide (f () info1 = tbl H (f () info0))) =
-          (fun p : Out × Out => decide (p.2 = tbl H p.1)) ∘ (fun f => (f () info0, f () info1))
-          from rfl, ← PMF.map_comp, hpair, ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
-      refine congrArg _ (funext fun k0 => ?_)
-      simp only [PMF.map_comp, PMF.pure_map, Function.comp_def, eq_comm]
-      exact (PMF.bind_pure_comp _ _).symm
-    have hg := congrArg NNReal.toReal (Game.succProbability_bind_uniformOfFintype_decide_eq
-      (PMF.uniformOfFintype Out) (fun k0 => PMF.pure (tbl H k0)))
-    rw [heq]
-    simpa only [Game.coe_succProbability, NNReal.coe_inv, NNReal.coe_natCast, one_div] using hg
-  rw [Game.coe_succProbability]
-  unfold saltedKdfIdealGame airomGame
-  rw [Probability.PMF.bind_apply_toReal,
-    Finset.sum_congr rfl fun H _ => congrArg _ (hrun H),
-    ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+    rw [show Pr[_] = (ProbComp.eval _ true).toReal from rfl, hstep,
+      show (fun f : Unit → Info → Out => decide (f () info1 = tbl H (f () info0))) =
+        (fun p : Out × Out => decide (p.2 = tbl H p.1)) ∘ (fun f => (f () info0, f () info1))
+        from rfl, ← PMF.map_comp, hpair, ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
+    simp_rw [PMF.map_comp, ← PMF.bind_pure_comp, Function.comp_def, eq_comm (b := tbl H _)]
+    simpa only [Game.coe_succProbability, NNReal.coe_inv, NNReal.coe_natCast, PMF.pure_map,
+      one_div] using congrArg NNReal.toReal (Game.succProbability_bind_uniformOfFintype_decide_eq
+        (PMF.uniformOfFintype Out) (fun k0 => PMF.pure (tbl H k0)))
+  rw [Game.coe_succProbability, saltedKdfIdealGame, airomGame, Probability.PMF.bind_apply_toReal,
+    Finset.sum_congr rfl fun H _ => congrArg _ (hrun H), ← Finset.sum_mul,
+    Probability.PMF.sum_toReal, one_mul]
 
 /-- **Unsalted KDF Fixed-Advice Break.** Whenever `info0 != info1` and `|Out -> Out| <= 2 ^ S`,
 the zero-RO-query, two-derivation-query `unsaltedKdfTableAdversary` distinguishes the unsalted

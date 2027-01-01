@@ -48,8 +48,8 @@ register_result "airom-salted-kdf-pseudorandomness" where
     yields exponential and linear (S, T)-AI-ROM bounds (airom_saltedKdf_le_exp, \
     airom_saltedKdf_le), an AM-GM balanced bound (airom_saltedKdf_le_sqrt), and an asymptotic \
     Negligible theorem (negligible_airom_saltedKdf) for polynomially bounded (|U|, q, T) and \
-    arbitrary advice S satisfying |U n| * (S n + n + 1) * 2 ^ (2 * n) <= |Salt n| * |IKM n| and \
-    2 ^ n <= |IKM n|. Finally, unsaltedKdfTableAdversary (zero online RO queries, two derivation \
+    arbitrary advice S eventually satisfying |U n| * (S n + n + 1) * 2 ^ (2 * n) <= \
+    |Salt n| * |IKM n| and 2 ^ n <= |IKM n|. Finally, unsaltedKdfTableAdversary (zero online RO \
     queries) breaks the unsalted Salt = Unit, U = Unit KDF whenever |Out -> Out| <= 2 ^ S with \
     advantage at least (|Out| / |IKM|) * (1 - (1 - 1 / |Out|) ^ |IKM|) - 1 / |Out| \
     (advantage_unsaltedKdfTableAdversary_ge), and salted_vs_unsalted_kdf_separation gives a \
