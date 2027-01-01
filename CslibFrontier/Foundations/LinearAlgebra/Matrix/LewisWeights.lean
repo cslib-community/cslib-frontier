@@ -975,7 +975,7 @@ private theorem span_coords_properties (v : X → ι → ℝ) :
         map_add' := fun s t => by simp [map_add, add_dotProduct]
         map_smul' := fun c s => by simp [map_smul, smul_dotProduct] }
     have hφ0 : ∀ s : S, φ s = 0 := fun ⟨y, hy⟩ =>
-      Submodule.span_induction (p := fun y hy => φ ⟨y, hy⟩ = 0)
+      Submodule.span_induction (motive := fun y hy => φ ⟨y, hy⟩ = 0)
         (fun _ ⟨x, hx⟩ => hx ▸ hu' x) (map_zero φ)
         (fun a c ha hc h1 h2 => by simpa [h1, h2] using map_add φ ⟨a, ha⟩ ⟨c, hc⟩)
         (fun c a ha h1 => by simpa [h1] using map_smul φ c ⟨a, ha⟩) hy
