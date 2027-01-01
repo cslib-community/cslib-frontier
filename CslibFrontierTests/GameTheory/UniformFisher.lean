@@ -30,10 +30,10 @@ Lemmas 1.15-1.16, and the max-flow oracle query step towards Theorem 1.17, pp. 2
      `maxTightSet = {0}`, `3 / 2` stays feasible on the remaining subproblem `({1}, {2})`, all
      remaining vertices have nonzero degree, and the remaining critical price strictly increases to
      `7`.
-   * **Exact `O(log D)` rational recovery (`recoverRat`, `recoverRatSteps`):** `recoverRat 3 13 =
-     3 / 2`, large-denominator compiled `#guard` witnesses at `D = 2^40` and `D = 2^60` (including
-     `1 / 2^40` and a `40`-bit Fibonacci worst case), and empty-bracket boundary checks returning
-     `0`.
+   * **Exact `O(log D)` rational recovery (`recoverRat`):** `recoverRat 3 13 = 3 / 2`,
+     large-denominator compiled `#guard` witnesses at `D = 2^40` and `D = 2^60` (including
+     `1 / 2^40` and a `40`-bit Fibonacci worst case), `D = 1` midpoint tie checks, and
+     empty-bracket boundary checks returning `0`.
    * **Step towards Theorem 1.17 (`uniformFisherProgram_spec`, query bound only):** produces the
      unique equilibrium price vector `![3 / 2, 7]` with denominator `≤ 3`, at most `2` iterations,
      and at most `16` max-flow calls.
@@ -212,27 +212,26 @@ example : recoverRat 3 13 = 3 / 2 :=
     ((recoverRat_spec (D := 3) (k := 13) (p₀ := 3) (q₀ := 2)
       (by decide) (by decide) (by norm_num) (by norm_num)).1.trans (by norm_num))
 
--- Compiled `#guard` checks on small, large (`D = 2^40`, `D = 2^60`), Fibonacci, and empty brackets.
+-- Compiled `#guard` checks on small, `D = 1` tie, large (`D = 2^40`, `D = 2^60`), Fibonacci, and
+-- empty brackets.
 section
 set_option linter.hashCommand false
 #guard recoverRat 3 13 = 3 / 2
+#guard recoverRat 1 0 = 0
+#guard recoverRat 1 5 = 5
 #guard recoverRat (2 ^ 40) (2 ^ 40) = 1 / (2 ^ 40 : ℚ)
-#guard recoverRatSteps (2 ^ 40) (2 ^ 40) = 2
 #guard recoverRat (2 ^ 60) (2 ^ 60) = 1 / (2 ^ 60 : ℚ)
 #guard recoverRat (2 ^ 40) (591286729879 * (2 ^ 40) ^ 2 / 956722026041) =
   (591286729879 : ℚ) / 956722026041
-#guard recoverRatSteps (2 ^ 40) (591286729879 * (2 ^ 40) ^ 2 / 956722026041) = 58
 #guard recoverRat 5 1 = 0
 #guard recoverRat (2 ^ 40) 1 = 0
 #guard recoverRat 0 1 = 0
 #guard recoverRat (2 ^ 40) 0 = 0
 end
 
-/-- Empty-bracket witness and explicit logarithmic step bound on `recoverRat`. -/
-theorem recoverRat_empty_and_steps_witness (k : ℕ) :
-    recoverRat 5 1 = 0 ∧ recoverRatSteps (2 ^ 40) k ≤ 206 := by
-  refine ⟨recoverRat_eq_zero_of_forall_not_mem fun p q hq1 hq5 ⟨hlo, hhi⟩ => by omega, ?_⟩
-  exact (recoverRatSteps_le (2 ^ 40) k).trans (by decide)
+/-- Empty-bracket witness via `recoverRat_eq_zero_of_forall_not_mem`. -/
+theorem recoverRat_empty_witness : recoverRat 5 1 = 0 :=
+  recoverRat_eq_zero_of_forall_not_mem fun p q hq1 hq5 ⟨hlo, hhi⟩ => by omega
 
 /-- **Step towards Theorem 1.17 checked on `fig14Market` (query bound only):**
 `uniformFisherProgram` with `canonicalMaxFlowOracle` recovers the unique equilibrium prices

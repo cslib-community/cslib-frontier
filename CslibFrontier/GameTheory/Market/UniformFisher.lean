@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
+public import CslibFrontier.Foundations.Data.Rat.LimitDenominator
 public import CslibFrontier.GameTheory.Market.BalancedFlow
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
-import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -58,9 +60,9 @@ optimal bundles are the budget-exhausting allocations supported on the cheapest 
 * `Cslib.GameTheory.Market.UniformFisherMarket.minPrice`,
   `Cslib.GameTheory.Market.UniformFisherMarket.maxTightSet`: critical uniform price
   `x* = min_{∅ ≠ S ⊆ A} m(Γ(S)) / a(S)` and unique maximal tight set `S*`.
-* `Cslib.GameTheory.Market.recoverRat`, `Cslib.GameTheory.Market.recoverRatSteps`: exact
-  `O(log D)` Euclidean / Stern-Brocot recovery of a rational with denominator at most `D` from its
-  `1 / D²`-width binary-search bracket and its recursive division step count.
+* `Cslib.GameTheory.Market.recoverRat`: exact `O(log D)` recovery of a rational with denominator
+  at most `D` from its `1 / D²`-width binary-search bracket via
+  `Cslib.ForMathlib.Rat.limitDenominator`.
 * `Cslib.GameTheory.Market.UniformFisherResult`,
   `Cslib.GameTheory.Market.UniformFisherMarket.findCriticalPriceProgram`,
   `Cslib.GameTheory.Market.UniformFisherMarket.uniformFisherProgram`: iterative binary-search and
@@ -89,9 +91,8 @@ optimal bundles are the budget-exhausting allocations supported on the cheapest 
   ([TardosVazirani2007], Section 1.8.1, p. 25): feasibility of `x*` and nonzero vertex degrees on
   the induced subgraph `(A \ S*, B \ Γ(S*))`, plus strict price increase across iterations.
 * `Cslib.GameTheory.Market.recoverRat_spec`,
-  `Cslib.GameTheory.Market.recoverRat_eq_zero_of_forall_not_mem`,
-  `Cslib.GameTheory.Market.recoverRatSteps_le`: exactness, empty-bracket default, and
-  `≤ 5 * Nat.log 2 D + 6` recursive Euclidean step bound for `recoverRat`.
+  `Cslib.GameTheory.Market.recoverRat_eq_zero_of_forall_not_mem`: exactness and empty-bracket
+  default for `recoverRat`.
 * `Cslib.GameTheory.Market.UniformFisherMarket.uniformFisherProgram_spec`: a step towards
   Theorem 1.17 ([TardosVazirani2007], Section 1.8.1, pp. 25-26), not its polynomial-time claim:
   for every non-degenerate simple bipartite Fisher market with integer budgets and supplies,
@@ -914,196 +915,45 @@ end UniformFisherMarket
 
 section RationalRecovery
 
-/-- Output of Euclidean / Stern-Brocot open-interval rational recovery: numerator `num`,
-denominator `den`, and recursive division step count `steps`. -/
-private structure OpenRatResult where
-  num : ℕ
-  den : ℕ
-  steps : ℕ
-
-/-- Euclidean / Stern-Brocot search for the smallest-denominator rational `p / q` strictly inside
-the open interval `(a / b, c / d)` (valid for `0 < b`, `0 < d`, `a * d < c * b`). At each
-recursive call, `a' = d`, `b' = c - (a / b) * d ≤ d`, and `d' = a % b < b`, so from the second
-call onward `2 * (a' * d') < a * d` and the recursion takes `O(log (b * d))` steps. -/
-private def simplestInOpen (a b c d : ℕ) : OpenRatResult :=
-  if hb : b = 0 then ⟨0, 0, 0⟩
-  else if hd : d = 0 then ⟨0, 0, 0⟩
-  else
-    let m := a / b
-    let r := a % b
-    if (m + 1) * d < c then ⟨m + 1, 1, 1⟩
-    else
-      let c' := c - m * d
-      if hr : r = 0 then
-        let q := d / c' + 1
-        ⟨m * q + 1, q, 1⟩
-      else if hc' : c' = 0 then ⟨0, 0, 1⟩
-      else
-        let res := simplestInOpen d c' b r
-        ⟨m * res.num + res.den, res.num, res.steps + 1⟩
-termination_by b + d
-decreasing_by
-  have hr_lt : r < b := Nat.mod_lt a (Nat.pos_of_ne_zero hb)
-  have hc'_le : c' ≤ d := Nat.sub_le_of_le_add (by linarith [Nat.add_mul m 1 d])
-  exact (Nat.add_lt_add_of_le_of_lt hc'_le hr_lt).trans_eq (Nat.add_comm d b)
-
-private theorem simplestInOpen_spec :
-    ∀ n a b c d : ℕ, b + d = n → 0 < b → 0 < d → a * d < c * b →
-      let res := simplestInOpen a b c d
-      1 ≤ res.den ∧ a * res.den < b * res.num ∧ d * res.num < c * res.den ∧
-      (∀ p₀ q₀ : ℕ, 1 ≤ q₀ → a * q₀ < b * p₀ → d * p₀ < c * q₀ →
-        res.num ≤ p₀ ∧ res.den ≤ q₀) ∧
-      res.steps ≤ Nat.log 2 (b * d) + 2 ∧
-      (b ≤ a → res.steps ≤ Nat.log 2 (a * d) + 1) := by
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro a b c d hbd hb hd hlt
-    rw [simplestInOpen]
-    simp only [hb.ne', hd.ne', ↓reduceDIte]
-    set m := a / b
-    set r := a % b
-    have hdiv : b * m + r = a := Nat.div_add_mod a b
-    have hr_lt : r < b := Nat.mod_lt a hb
-    split_ifs with h1 hr hc' <;> dsimp only
-    · refine ⟨le_rfl, by nlinarith, by linarith, fun p₀ q₀ hq₀ ha _ => ⟨?_, hq₀⟩, by omega,
-        fun _ => by omega⟩
-      have : m * q₀ < p₀ := by nlinarith
-      nlinarith
-    · have hmc : m * d < c := by nlinarith
-      set c' := c - m * d
-      have hc'_eq : m * d + c' = c := by omega
-      have hc'_pos : 0 < c' := by omega
-      have hdiv_d : d < c' * (d / c' + 1) := Nat.lt_mul_div_succ d hc'_pos
-      refine ⟨Nat.succ_pos _, by nlinarith, by nlinarith, fun p₀ q₀ hq₀ ha hc0 => ?_,
-        by omega, fun _ => by omega⟩
-      have hmp : m * q₀ + 1 ≤ p₀ := by
-        have : m * q₀ < p₀ := by nlinarith
-        omega
-      have := Nat.div_lt_of_lt_mul (by nlinarith : d < c' * q₀)
-      exact ⟨by nlinarith, by omega⟩
-    · exfalso
-      have : m * d < c := by nlinarith
-      omega
-    · have hmc : m * d < c := by nlinarith only [hlt, hdiv, hb]
-      set c' := c - m * d
-      have hc'_eq : m * d + c' = c := by omega
-      have hc'_pos : 0 < c' := Nat.pos_of_ne_zero hc'
-      have hr_pos : 0 < r := Nat.pos_of_ne_zero hr
-      have hc'_le : c' ≤ d := by
-        have : c ≤ m * d + d := by linarith [Nat.add_mul m 1 d]
-        omega
-      obtain ⟨hden, hlo', hhi', hmin', _, hst'⟩ :=
-        ih (c' + r) (by omega) d c' b r rfl hc'_pos hr_pos (by nlinarith only [hlt, hdiv, hc'_eq])
-      generalize simplestInOpen d c' b r = res at hden hlo' hhi' hmin' hst' ⊢
-      have hnum_pos : 1 ≤ res.num := by nlinarith only [hd, hden, hlo']
-      have hst_dr : res.steps ≤ Nat.log 2 (d * r) + 1 := hst' hc'_le
-      have hlog_bd : Nat.log 2 (d * r) ≤ Nat.log 2 (b * d) :=
-        Nat.log_mono_right (by nlinarith only [hr_lt])
-      refine ⟨hnum_pos, by nlinarith only [hdiv, hhi'], by nlinarith only [hc'_eq, hlo'],
-        fun p₀ q₀ hq₀ ha hc0 => ?_, by omega, fun hba => ?_⟩
-      · have hmp : m * q₀ < p₀ := by nlinarith only [ha, hdiv, hb]
-        set p₀' := p₀ - m * q₀
-        have hp₀' : m * q₀ + p₀' = p₀ := by omega
-        obtain ⟨hq_le, hp_le⟩ := hmin' q₀ p₀' (by omega)
-          (by nlinarith only [hc0, hp₀', hc'_eq]) (by nlinarith only [ha, hdiv, hp₀'])
-        exact ⟨by nlinarith only [hq_le, hp_le, hp₀'], hq_le⟩
-      · have hm_pos : 1 ≤ m := Nat.div_pos hba hb
-        have h2r : r * 2 ≤ a := by nlinarith only [hm_pos, hdiv, hr_lt]
-        have hmul := Nat.log_mul_base one_lt_two (Nat.mul_pos hd hr_pos).ne'
-        have hmono := Nat.log_mono_right (b := 2) (by nlinarith only [h2r] : d * r * 2 ≤ a * d)
-        omega
-
-/-- On denominators `1 ≤ q ≤ D` with `1 ≤ k`, membership in the half-open bracket
-`[k / D², (k + 1) / D²)` is equivalent to membership in the open interval
-`((k * (D + 1) - 1) / (D² * (D + 1)), (k + 1) / D²)`. -/
-private theorem open_bracket_iff {D k p q : ℕ} (hk : 1 ≤ k) (hq_pos : 1 ≤ q) (hq_le : q ≤ D) :
-    (k * (D + 1) - 1) * q < D ^ 2 * (D + 1) * p ∧ D ^ 2 * p < (k + 1) * q ↔
-      k * q ≤ p * D ^ 2 ∧ p * D ^ 2 < (k + 1) * q := by
-  have hkD : 1 ≤ k * (D + 1) := Nat.mul_pos hk (Nat.succ_pos D)
-  have hsub : (k * (D + 1) - 1) * q + q = k * (D + 1) * q := by
-    rw [Nat.sub_mul, one_mul, Nat.sub_add_cancel]
-    exact Nat.le_mul_of_pos_left q hkD
-  constructor <;> rintro ⟨h1, h2⟩ <;> refine ⟨?_, by linarith⟩
-  · by_contra hlt
-    push Not at hlt
-    have : (p * D ^ 2 + 1) * (D + 1) ≤ k * q * (D + 1) := Nat.mul_le_mul_right (D + 1) hlt
-    nlinarith
-  · nlinarith
-
-private theorem open_bracket_lt (D k : ℕ) (hD : 0 < D) :
-    (k * (D + 1) - 1) * D ^ 2 < (k + 1) * (D ^ 2 * (D + 1)) := by
-  have hsub : k * (D + 1) - 1 ≤ k * (D + 1) := Nat.sub_le _ 1
-  have hD2 : 0 < D ^ 2 := by positivity
-  nlinarith
-
 /-- Exact `O(log D)` recovery of a nonnegative rational `p / q` with denominator `1 ≤ q ≤ D` from
-the integer bracket `[k / D², (k + 1) / D²)`: maps the half-open bracket to the equivalent open
-interval `((k * (D + 1) - 1) / (D² * (D + 1)), (k + 1) / D²)` and runs Euclidean / Stern-Brocot
-open-interval reduction (`simplestInOpen`), returning `0` if no rational with denominator at most
-`D` lies in the bracket. -/
-def recoverRat (D k : ℕ) : ℚ :=
-  if D = 0 ∨ k = 0 then 0
+the integer bracket `[k / D², (k + 1) / D²)`: computes the best rational approximation
+`Cslib.ForMathlib.Rat.limitDenominator` of the bracket midpoint `(2 * k + 1) / (2 * D²)` with
+denominator at most `D`, returning it if it lies in `[k / D², (k + 1) / D²)` and `0` otherwise. -/
+@[expose] def recoverRat (D k : ℕ) : ℚ :=
+  if D = 0 then 0
   else
     let D2 := D ^ 2
-    let res := simplestInOpen (k * (D + 1) - 1) (D2 * (D + 1)) (k + 1) D2
-    if res.den ≤ D then (res.num : ℚ) / (res.den : ℚ) else 0
-
-/-- Number of recursive Euclidean / Stern-Brocot open-interval division steps executed by
-`recoverRat D k`. -/
-def recoverRatSteps (D k : ℕ) : ℕ :=
-  if D = 0 ∨ k = 0 then 0
-  else
-    let D2 := D ^ 2
-    (simplestInOpen (k * (D + 1) - 1) (D2 * (D + 1)) (k + 1) D2).steps
-
-/-- Logarithmic step bound for `recoverRat`: Euclidean / Stern-Brocot rational recovery executes at
-most `5 * Nat.log 2 D + 6` recursive division steps for every `D` and `k`. -/
-theorem recoverRatSteps_le (D k : ℕ) :
-    recoverRatSteps D k ≤ 5 * Nat.log 2 D + 6 := by
-  by_cases h0 : D = 0 ∨ k = 0
-  · simp [recoverRatSteps, h0]
-  · simp only [recoverRatSteps, h0, ↓reduceIte]
-    push Not at h0
-    have hD_pos : 0 < D := Nat.pos_of_ne_zero h0.1
-    have hD2_pos : 0 < D ^ 2 := by positivity
-    obtain ⟨-, -, -, -, hst, -⟩ := simplestInOpen_spec _ _ _ _ _ rfl
-      (Nat.mul_pos hD2_pos (Nat.add_one_pos D)) hD2_pos (open_bracket_lt D k hD_pos)
-    have hlt_pow : D < 2 ^ (Nat.log 2 D + 1) := Nat.lt_pow_succ_log_self one_lt_two D
-    set P := 2 ^ (Nat.log 2 D + 1)
-    have hD1 : D + 1 ≤ P := hlt_pow
-    have hsq : D ^ 2 < P ^ 2 := Nat.pow_lt_pow_left hlt_pow two_ne_zero
-    have hpow_bd : D ^ 2 * (D + 1) * D ^ 2 < 2 ^ (5 * Nat.log 2 D + 5) := by
-      have h1 : D ^ 2 * (D + 1) < P ^ 2 * P :=
-        Nat.mul_lt_mul_of_lt_of_le hsq hD1 (by positivity)
-      have h2 : D ^ 2 * (D + 1) * D ^ 2 < P ^ 2 * P * P ^ 2 :=
-        Nat.mul_lt_mul_of_lt_of_le h1 hsq.le (by positivity)
-      have h3 : P ^ 2 * P * P ^ 2 = 2 ^ (5 * Nat.log 2 D + 5) := by
-        simp only [P]
-        ring
-      omega
-    have hlog_lt : Nat.log 2 (D ^ 2 * (D + 1) * D ^ 2) < 5 * Nat.log 2 D + 5 :=
-      Nat.log_lt_of_lt_pow (by positivity) hpow_bd
-    omega
+    let r := Cslib.ForMathlib.Rat.limitDenominator (((2 * k + 1 : ℕ) : ℚ) / ((2 * D2 : ℕ) : ℚ)) D
+    if (k : ℚ) / (D2 : ℚ) ≤ r ∧ r < ((k + 1 : ℕ) : ℚ) / (D2 : ℚ) then r else 0
 
 /-- Empty-bracket behavior of `recoverRat`: if no rational `p / q` with `1 ≤ q ≤ D` lies in
 `[k / D², (k + 1) / D²)`, then `recoverRat D k = 0`. -/
 theorem recoverRat_eq_zero_of_forall_not_mem {D k : ℕ}
     (h : ∀ p q : ℕ, 1 ≤ q → q ≤ D → ¬ (k * q ≤ p * D ^ 2 ∧ p * D ^ 2 < (k + 1) * q)) :
     recoverRat D k = 0 := by
-  by_cases h0 : D = 0 ∨ k = 0
-  · simp [recoverRat, h0]
-  · simp only [recoverRat, h0, ↓reduceIte]
-    split_ifs with hle
-    · exfalso
-      push Not at h0
-      have hD_pos : 0 < D := Nat.pos_of_ne_zero h0.1
-      have hk_pos : 1 ≤ k := Nat.pos_of_ne_zero h0.2
-      have hD2_pos : 0 < D ^ 2 := by positivity
-      obtain ⟨hden, hlo, hhi, -, -⟩ := simplestInOpen_spec _ _ _ _ _ rfl
-        (Nat.mul_pos hD2_pos (Nat.add_one_pos D)) hD2_pos (open_bracket_lt D k hD_pos)
-      exact h _ _ hden hle ((open_bracket_iff hk_pos hden hle).1 ⟨hlo, hhi⟩)
-    · rfl
+  unfold recoverRat
+  dsimp only
+  split_ifs with hD hmem
+  · rfl
+  · exfalso
+    have hD_pos : 0 < D := Nat.pos_of_ne_zero hD
+    set r := Cslib.ForMathlib.Rat.limitDenominator
+      (((2 * k + 1 : ℕ) : ℚ) / ((2 * D ^ 2 : ℕ) : ℚ)) D
+    have hr_den : r.den ≤ D := (Cslib.ForMathlib.Rat.isBestApprox_limitDenominator _ hD_pos).1
+    have hD2_pos : (0 : ℚ) < ((D ^ 2 : ℕ) : ℚ) := by positivity
+    have hr_nn : 0 ≤ r := le_trans (by positivity) hmem.1
+    have hr_eq : r = (r.num.toNat : ℚ) / (r.den : ℚ) := by
+      conv_lhs =>
+        rw [← Rat.num_div_den r, ← Int.toNat_of_nonneg (Rat.num_nonneg.mpr hr_nn),
+          Int.cast_natCast]
+    have hden_pos : (0 : ℚ) < (r.den : ℚ) := Nat.cast_pos.2 r.den_pos
+    rw [hr_eq] at hmem
+    have hlo : k * r.den ≤ r.num.toNat * D ^ 2 := by
+      exact_mod_cast (div_le_div_iff₀ hD2_pos hden_pos).1 hmem.1
+    have hhi : r.num.toNat * D ^ 2 < (k + 1) * r.den := by
+      exact_mod_cast (div_lt_div_iff₀ hden_pos hD2_pos).1 hmem.2
+    exact h r.num.toNat r.den r.den_pos hr_den ⟨hlo, hhi⟩
+  · rfl
 
 /-- **Uniqueness and exact recovery of rationals with denominator `≤ D`**: if `1 ≤ q₀ ≤ D` and
 `k / D² ≤ p₀ / q₀ < (k + 1) / D²`, then `recoverRat D k` equals `p₀ / q₀` and has reduced
@@ -1112,52 +962,59 @@ theorem recoverRat_spec {D k p₀ q₀ : ℕ} (hq₀_pos : 1 ≤ q₀) (hq₀_le
     (hlo : (k : ℝ) / ((D ^ 2 : ℕ) : ℝ) ≤ (p₀ : ℝ) / (q₀ : ℝ))
     (hhi : (p₀ : ℝ) / (q₀ : ℝ) < ((k + 1 : ℕ) : ℝ) / ((D ^ 2 : ℕ) : ℝ)) :
     (recoverRat D k : ℝ) = (p₀ : ℝ) / (q₀ : ℝ) ∧ (recoverRat D k).den ≤ D := by
-  have hD_pos : 1 ≤ D := hq₀_pos.trans hq₀_le
-  set D2 := D ^ 2
-  have hD2_pos : 0 < D2 := by positivity
-  have hD2_real : (0 : ℝ) < (D2 : ℝ) := by exact_mod_cast hD2_pos
-  have hq₀_real : (0 : ℝ) < (q₀ : ℝ) := by exact_mod_cast hq₀_pos
-  have hlo_nat : k * q₀ ≤ p₀ * D2 := by
-    exact_mod_cast (div_le_div_iff₀ hD2_real hq₀_real).1 hlo
-  have hhi_nat : p₀ * D2 < (k + 1) * q₀ := by
-    exact_mod_cast (div_lt_div_iff₀ hq₀_real hD2_real).1 hhi
-  rcases Nat.eq_zero_or_pos k with rfl | hk_pos
-  · have hq₀_le_D2 : q₀ ≤ D2 := by
-      calc q₀ ≤ D := hq₀_le
-        _ ≤ D * D := Nat.le_mul_self D
-        _ = D2 := (sq D).symm
-    have hp₀ : p₀ = 0 := by nlinarith
-    simp [recoverRat, hp₀, hD_pos]
-  · obtain ⟨hden, hlo', hhi', hmin', -⟩ := simplestInOpen_spec _ _ _ _ _ rfl
-      (Nat.mul_pos hD2_pos (Nat.add_one_pos D)) hD2_pos (open_bracket_lt D k hD_pos)
-    set res := simplestInOpen (k * (D + 1) - 1) (D2 * (D + 1)) (k + 1) D2
-    obtain ⟨hlo₀, hhi₀⟩ := (open_bracket_iff hk_pos hq₀_pos hq₀_le).2 ⟨hlo_nat, hhi_nat⟩
-    have hq_le : res.den ≤ D := (hmin' p₀ q₀ hq₀_pos hlo₀ hhi₀).2.trans hq₀_le
-    obtain ⟨hp_lo, hp_hi⟩ := (open_bracket_iff hk_pos hden hq_le).1 ⟨hlo', hhi'⟩
-    have hqq₀_le : res.den * q₀ ≤ D2 := by
-      calc res.den * q₀ ≤ D * D := Nat.mul_le_mul hq_le hq₀_le
-        _ = D2 := (sq D).symm
-    have hcross : res.num * q₀ = p₀ * res.den := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt' | hgt'
-      · have : (res.num * q₀ + 1) * D2 ≤ p₀ * res.den * D2 := Nat.mul_le_mul_right D2 hlt'
-        nlinarith
-      · have : (p₀ * res.den + 1) * D2 ≤ res.num * q₀ * D2 := Nat.mul_le_mul_right D2 hgt'
-        nlinarith
-    have hrec_eq : recoverRat D k = (res.num : ℚ) / (res.den : ℚ) := by
-      have hne : ¬ (D = 0 ∨ k = 0) := by omega
-      simp only [recoverRat, hne, ↓reduceIte, hq_le, res, D2]
-    have hq'_real : (0 : ℝ) < (res.den : ℝ) := by exact_mod_cast hden
-    refine ⟨?_, ?_⟩
-    · rw [hrec_eq, Rat.cast_div, Rat.cast_natCast, Rat.cast_natCast,
-        div_eq_div_iff hq'_real.ne' hq₀_real.ne']
-      exact_mod_cast hcross
-    · rw [hrec_eq]
-      have hdvd : ((res.num : ℚ) / (res.den : ℚ)).den ∣ res.den := by
-        rw [show ((res.num : ℚ) / (res.den : ℚ)) = Rat.divInt (res.num : ℤ) (res.den : ℤ) by
-          rw [Rat.divInt_eq_div, Int.cast_natCast, Int.cast_natCast]]
-        exact Int.natCast_dvd_natCast.1 (Rat.den_dvd (res.num : ℤ) res.den)
-      exact (Nat.le_of_dvd hden hdvd).trans hq_le
+  have hD_pos : 0 < D := lt_of_lt_of_le hq₀_pos hq₀_le
+  set q : ℚ := (p₀ : ℚ) / (q₀ : ℚ)
+  set x : ℚ := ((2 * k + 1 : ℕ) : ℚ) / ((2 * D ^ 2 : ℕ) : ℚ)
+  have hq_den : q.den ≤ D := by
+    have hdvd : (q.den : ℤ) ∣ (q₀ : ℤ) := by
+      simpa [q, Rat.divInt_eq_div] using Rat.den_dvd (p₀ : ℤ) q₀
+    exact (Nat.le_of_dvd hq₀_pos (Int.natCast_dvd_natCast.1 hdvd)).trans hq₀_le
+  have hloR : (k : ℝ) / (D : ℝ) ^ 2 ≤ (q : ℝ) := by simpa [q] using hlo
+  have hhiR : (q : ℝ) < ((k + 1 : ℕ) : ℝ) / (D : ℝ) ^ 2 := by simpa [q] using hhi
+  have hlo_mid : (x : ℝ) - 1 / (2 * (D : ℝ) ^ 2) = (k : ℝ) / (D : ℝ) ^ 2 := by
+    simp only [x]
+    push_cast
+    rw [← sub_div, add_sub_cancel_right, mul_div_mul_left _ _ two_ne_zero]
+  have hhi_mid : (x : ℝ) + 1 / (2 * (D : ℝ) ^ 2) = ((k + 1 : ℕ) : ℝ) / (D : ℝ) ^ 2 := by
+    simp only [x]
+    push_cast
+    rw [← add_div, show (2 : ℝ) * k + 1 + 1 = 2 * (k + 1) by ring,
+      mul_div_mul_left _ _ two_ne_zero]
+  have hxqR : |(x : ℝ) - q| ≤ 1 / (2 * (D : ℝ) ^ 2) := abs_le.2 ⟨by linarith, by linarith⟩
+  have hbest : Cslib.ForMathlib.Rat.IsBestApprox x D q := by
+    refine ⟨hq_den, fun s hs => ?_⟩
+    rcases eq_or_ne q s with rfl | hne
+    · exact le_rfl
+    · have hsep := Rat.one_div_sq_le_abs_sub_of_den_le hq_den hs hne
+      have htri := abs_sub_comm (x : ℝ) q ▸ abs_sub_le (q : ℝ) x s
+      have hsum : 1 / (2 * (D : ℝ) ^ 2) + 1 / (2 * (D : ℝ) ^ 2) = 1 / (D : ℝ) ^ 2 := by ring
+      have hle : |(x : ℝ) - q| ≤ |(x : ℝ) - s| := by linarith
+      exact (Rat.cast_le (K := ℝ)).1 (by simpa [Rat.cast_abs] using hle)
+  have hlim : Cslib.ForMathlib.Rat.limitDenominator x D = q := by
+    refine (Cslib.ForMathlib.Rat.limitDenominator_eq_iff hD_pos).2 ⟨hbest, fun s hs => ?_⟩
+    rcases eq_or_ne q s with rfl | hne
+    · exact Or.inr ⟨rfl, le_rfl⟩
+    · have hs_le : s.den ≤ D := hs.1
+      have hxsR : |(x : ℝ) - s| ≤ 1 / (2 * (D : ℝ) ^ 2) :=
+        le_trans (by simpa [Rat.cast_abs] using (Rat.cast_le (K := ℝ)).2 (hs.2 q hq_den)) hxqR
+      have hq_ge : D ≤ q.den :=
+        not_lt.1 fun hlt => hne (Rat.eq_of_den_lt_of_abs_sub_le hs_le hlt hxsR hxqR).symm
+      have hs_ge : D ≤ s.den :=
+        not_lt.1 fun hlt => hne (Rat.eq_of_den_lt_of_abs_sub_le hq_den hlt hxqR hxsR)
+      have hqx : q < x := by
+        by_contra hle
+        have hlt : |(x : ℝ) - q| < 1 / (2 * (D : ℝ) ^ 2) := by
+          rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (Rat.cast_le.2 (not_lt.1 hle)))]
+          linarith
+        exact hne (Rat.eq_of_den_le_of_abs_sub_lt hq_den hs_le hlt hxsR)
+      have hadd : q + s = 2 * x := (hbest.eq_or_add_eq hs).resolve_left hne
+      exact Or.inr ⟨by omega, by linarith⟩
+  have hrec : recoverRat D k = q := by
+    dsimp only [recoverRat]
+    rw [ite_eq_right hD_pos.ne', show Cslib.ForMathlib.Rat.limitDenominator _ D = q from hlim,
+      ite_eq_left ⟨(Rat.cast_le (K := ℝ)).1 (by simpa [q] using hlo),
+        (Rat.cast_lt (K := ℝ)).1 (by simpa [q] using hhi)⟩]
+  exact ⟨by simpa [q] using congrArg (Rat.cast (K := ℝ)) hrec, hrec ▸ hq_den⟩
 
 end RationalRecovery
 

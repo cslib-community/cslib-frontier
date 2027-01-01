@@ -30,8 +30,9 @@ instances and boundary cases for [Vazirani2007], Sections 5.11–5.12 (pp. 121�
      ![![1, 0], ![0, 1]]`, `utility = ![![1, 4], ![2, 1]]`), a clearing near-optimal allocation
      satisfies `IsApproxEquilibrium`, while giving each agent only their own endowment fails
      `IsApproxEquilibrium (1 / 4)` at uniform prices `![1, 1]`.
-3. **Lemmas 5.23-5.25 and Theorem 5.26 (`auctionAlgorithm_spec`,
-   `auctionAlgorithm_turns_le_real`):**
+3. **Lemmas 5.23-5.25 and combinatorial step towards Theorem 5.26 (`auctionAlgorithm_spec`,
+   `auctionAlgorithm_turns_le_real`, turn/round counters only, not its running-time claim;
+   open under #7789):**
    * Full execution of `auctionAlgorithm` on `asymmetricExchange` at `ε = 1 / 2`, certifying
      `IsApproxEquilibrium`, budget-feasible and supply-feasible `preAllocation` achieving
      `(1 - ε)^2`-optimal utility, the monotone link `preAllocation ≤ allocation` with equality on
@@ -190,12 +191,14 @@ theorem asymmetricExchange_noTrade_not_isApproxEquilibrium :
   rw [hutil] at h0
   nlinarith
 
-/-! ### 3. Theorem 5.26 full Garg–Kapoor execution witnesses -/
+/-! ### 3. Combinatorial step towards Theorem 5.26: Garg-Kapoor execution witnesses -/
 
-/-- **Theorem 5.26 witness on `asymmetricExchange` (`ε = 1 / 2`):** `auctionAlgorithm` produces a
-`(1 - 1/2)^2`-approximate equilibrium with budget-feasible, supply-feasible, `(1 - 1/2)^2`-optimal
-pre-redistribution holdings satisfying `preAllocation ≤ allocation` (and agreement on `i ≠ 0`),
-prices in `[1, 6]` with at least one good priced at `1`, and explicit turn bounds. -/
+/-- **Combinatorial step towards Theorem 5.26 witness on `asymmetricExchange` (`ε = 1 / 2`),
+turn/round counters only (not its running-time claim; open under #7789):** `auctionAlgorithm`
+produces a `(1 - 1/2)^2`-approximate equilibrium with budget-feasible, supply-feasible,
+`(1 - 1/2)^2`-optimal pre-redistribution holdings satisfying `preAllocation ≤ allocation` (and
+agreement on `i ≠ 0`), prices in `[1, 6]` with at least one good priced at `1`, and explicit
+combinatorial turn bounds. -/
 theorem asymmetricExchange_auction_witness :
     let out := asymmetricExchange.auctionAlgorithm (1 / 2) [0, 1] 0
     asymmetricExchange.IsApproxEquilibrium (1 / 2) out.allocation out.price ∧
