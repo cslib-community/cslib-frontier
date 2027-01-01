@@ -7,35 +7,39 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRatchet.Defs
+public import CslibFrontier.Crypto.Models.AIROM.Core
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Event
 
 /-!
-# Domain-Equivalence Transport into `SaltedSlice`
+# Domain-Equivalence Transport and Pointwise Helpers for `BitFixingOracle`
 
-Internal helper module transporting `BitFixingOracle` distributions and `ProbOracleComp` programs
-along a domain equivalence `e : D₁ ≃ D₂` (in particular
-`sliceEquiv : RatchetDomain Salt K AD ≃ Salt x K x (AD + AD)`), enabling direct reuse of
-`Cslib.Crypto.AIROM.bfrom_slice_avg_le` without duplicating slice-planting proofs.
+This module provides generic infrastructure for transporting `BitFixingOracle` distributions and
+`ProbOracleComp` oracle programs across a domain equivalence `e : D₁ ≃ D₂`, together with
+pointwise mass and empty-oracle lemmas for `BitFixingOracle.toPMF`.
+
+## Main definitions
+
+* `Cslib.Crypto.AIROM.mapBitFixingOracle`: transport a `P`-bit-fixing oracle across `e : D₁ ≃ D₂`.
+* `Cslib.Crypto.AIROM.reindexProg`: reindex external oracle queries of a `ProbOracleComp` along
+  `e : D₁ ≃ D₂`.
+
+## Main results
+
+* `Cslib.Crypto.AIROM.toPMF_apply_eq`: pointwise real mass of `O.toPMF H` (no `[DecidableEq R]`).
+* `Cslib.Crypto.AIROM.toPMF_emptyOracle`: any `BitFixingOracle` with `O.fixed = ∅` equals
+  `uniformOracle`.
+* `Cslib.Crypto.AIROM.toPMF_map_comp_equiv`: pulling back `(mapBitFixingOracle e O).toPMF` along
+  `(· ∘ e)` recovers `O.toPMF`.
+* `Cslib.Crypto.AIROM.isQueryBounded_reindexProg`, `Cslib.Crypto.AIROM.run_reindexProg`,
+  `Cslib.Crypto.AIROM.evalAgainstOracle_reindex`: query-bound, execution, and `BF-ROM` evaluation
+  transport for `reindexProg`.
 -/
 
-namespace Cslib.Crypto.AIROM.SaltedRatchet
+namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
-
-/-- Reorder the salted ratchet oracle domain `Salt x ((K x AD) + (K x AD))` into the
-`Salt x K x (AD + AD)` slice layout expected by `SaltedSlice.bfrom_slice_avg_le`. -/
-@[expose] public def sliceEquiv {Salt K AD : Type} :
-    RatchetDomain Salt K AD ≃ Salt × K × (AD ⊕ AD) where
-  toFun
-    | (a, Sum.inl (c, ad)) => (a, c, Sum.inl ad)
-    | (a, Sum.inr (c, ad)) => (a, c, Sum.inr ad)
-  invFun
-    | (a, c, Sum.inl ad) => (a, Sum.inl (c, ad))
-    | (a, c, Sum.inr ad) => (a, Sum.inr (c, ad))
-  left_inv := by rintro ⟨a, ⟨c, ad⟩ | ⟨c, ad⟩⟩ <;> rfl
-  right_inv := by rintro ⟨a, c, ad | ad⟩ <;> rfl
 
 /-- Transport a `P`-bit-fixing oracle specification across a domain equivalence `e : D₁ ≃ D₂`. -/
 @[expose] public def mapBitFixingOracle {D₁ D₂ R : Type} {P : ℕ} (e : D₁ ≃ D₂)
@@ -47,11 +51,13 @@ open scoped Probability
 /-- Explicit pointwise probability mass of a `BitFixingOracle` distribution, derived from the
 public `BitFixingOracle.mem_support_toPMF_iff` and `toPMF_cylinder_toReal` interface. -/
 public theorem toPMF_apply_eq {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [DecidableEq R] {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :
+    [Fintype R] [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) (H : D → R) :
+    open scoped Classical in
     (O.toPMF H).toReal =
       if ∀ x ∈ O.fixed, H x = O.vals x then
         1 / (Fintype.card R : ℝ) ^ (Fintype.card D - O.fixed.card)
       else 0 := by
+  classical
   by_cases hH : ∀ x ∈ O.fixed, H x = O.vals x
   · rw [ite_eq_left hH]
     let J : Finset D := Finset.univ \ O.fixed
@@ -84,7 +90,18 @@ public theorem toPMF_apply_eq {D R : Type} [Fintype D] [DecidableEq D]
     have hnot : H ∉ O.toPMF.support := fun hs => hH ((O.mem_support_toPMF_iff H).mp hs)
     rw [(O.toPMF.apply_eq_zero_iff H).mpr hnot, ENNReal.toReal_zero]
 
-private theorem toPMF_map_comp_equiv {D₁ D₂ R : Type}
+/-- Any `BitFixingOracle` with no fixed coordinates coincides with `uniformOracle`. -/
+public theorem toPMF_emptyOracle {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] {P : ℕ} (O : BitFixingOracle D R P) (h : O.fixed = ∅) :
+    O.toPMF = uniformOracle D R := by
+  ext H
+  refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
+  rw [toPMF_apply_eq, h]
+  simp [uniformOracle]
+
+/-- Pulling back the transported bit-fixing oracle distribution along `(· ∘ e)` recovers
+`O.toPMF`. -/
+public theorem toPMF_map_comp_equiv {D₁ D₂ R : Type}
     [Fintype D₁] [DecidableEq D₁] [Fintype D₂] [DecidableEq D₂] [Fintype R] [Nonempty R]
     {P : ℕ} (e : D₁ ≃ D₂) (O : BitFixingOracle D₁ R P) :
     (mapBitFixingOracle e O).toPMF.map (fun H' => H' ∘ e) = O.toPMF := by
@@ -114,73 +131,18 @@ private theorem toPMF_map_comp_equiv {D₁ D₂ R : Type}
     (p : ProbOracleComp (fun _ : D₁ => R) α) : ProbOracleComp (fun _ : D₂ => R) α :=
   ProbOracleComp.simulate (fun q => ProbOracleComp.query (e q)) p
 
-private theorem reindexProg_inl {D₁ D₂ R α : Type} (e : D₁ ≃ D₂) (d : ℕ)
-    (cont : Fin (d + 1) → ProbOracleComp (fun _ : D₁ => R) α) :
-    reindexProg e (OracleComp.query (Sum.inl d) >>= cont) =
-      ProbOracleComp.sample (ProbComp.unifFin d) >>= fun a => reindexProg e (cont a) := by
-  have h := ProbOracleComp.simulate_bind
-    (handler := fun q : D₁ => ProbOracleComp.query (spec := fun _ : D₂ => R) (e q))
-    (program := (ProbOracleComp.sample (ProbComp.unifFin d) :
-      ProbOracleComp (fun _ : D₁ => R) (Fin (d + 1))))
-    (next := cont)
-  rw [ProbOracleComp.simulate_sample] at h
-  exact h
-
-private theorem reindexProg_inr {D₁ D₂ R α : Type} (e : D₁ ≃ D₂) (q : D₁)
-    (cont : R → ProbOracleComp (fun _ : D₁ => R) α) :
-    reindexProg e (OracleComp.query (Sum.inr q) >>= cont) =
-      ProbOracleComp.query (e q) >>= fun r => reindexProg e (cont r) := by
-  have h := ProbOracleComp.simulate_bind
-    (handler := fun q : D₁ => ProbOracleComp.query (spec := fun _ : D₂ => R) (e q))
-    (program := (ProbOracleComp.query q : ProbOracleComp (fun _ : D₁ => R) R))
-    (next := cont)
-  rw [ProbOracleComp.simulate_query] at h
-  exact h
-
 /-- Reindexing external oracle queries along a domain equivalence preserves query bounds. -/
 public theorem isQueryBounded_reindexProg {D₁ D₂ R α : Type} (e : D₁ ≃ D₂)
     {p : ProbOracleComp (fun _ : D₁ => R) α} {n : ℕ} (hp : p.IsQueryBounded n) :
-    (reindexProg e p).IsQueryBounded n := by
-  induction hp with
-  | pure a m => exact .pure a m
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl d =>
-      simp only [Sum.elim_inl, add_zero]
-      rw [reindexProg_inl]
-      exact ((IsQueryBounded.sample (ProbComp.unifFin d)).bind ih).mono (by omega)
-    | inr q =>
-      simp only [Sum.elim_inr]
-      rw [reindexProg_inr]
-      exact ((IsQueryBounded.query (e q)).bind ih).mono (Nat.add_comm 1 m).le
+    (reindexProg e p).IsQueryBounded n :=
+  hp.simulate fun q => IsQueryBounded.query (e q)
 
-/-- Running a reindexed program against `H'` agrees with running the original against `H' ∘ e`. -/
-public theorem run_reindexProg {D₁ D₂ R α : Type} (e : D₁ ≃ D₂) (H' : D₂ → R)
-    (p : ProbOracleComp (fun _ : D₁ => R) α) :
-    (reindexProg e p).run (fun x => pure (H' x)) = p.run (fun q => pure (H' (e q))) := by
-  induction p using OracleComp.induction with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    cases q with
-    | inl d =>
-      have hl := reindexProg_inl e d cont
-      change ProbOracleComp.run
-          (reindexProg e (OracleComp.query (Sum.inl d) >>= cont)) (fun x => pure (H' x)) =
-        ProbOracleComp.run
-          (OracleComp.query (Sum.inl d) >>= cont) (fun q => pure (H' (e q)))
-      rw [hl, run_bind, run_sample, run_bind]
-      exact congrArg (ProbComp.unifFin d >>= ·) (funext ih)
-    | inr q =>
-      have hl := reindexProg_inr e q cont
-      change ProbOracleComp.run
-          (reindexProg e (OracleComp.query (Sum.inr q) >>= cont)) (fun x => pure (H' x)) =
-        ProbOracleComp.run
-          (OracleComp.query (Sum.inr q) >>= cont) (fun q => pure (H' (e q)))
-      rw [hl, run_bind, run_query, pure_bind, run_bind]
-      change _ = (pure (H' (e q)) : ProbComp R) >>= fun r =>
-        ProbOracleComp.run (cont r) (fun q => pure (H' (e q)))
-      rw [pure_bind]
-      exact ih (H' (e q))
+/-- Running a reindexed program against an oracle `O` agrees with running the original against
+`O ∘ e`. -/
+public theorem run_reindexProg {D₁ D₂ R α : Type} (e : D₁ ≃ D₂)
+    (O : D₂ → ProbComp R) (p : ProbOracleComp (fun _ : D₁ => R) α) :
+    (reindexProg e p).run O = p.run (fun q => O (e q)) := by
+  simp [reindexProg]
 
 /-- Evaluating a program against `O.toPMF` equals evaluating the reindexed program against the
 transported bit-fixing oracle. -/
@@ -192,6 +154,6 @@ public theorem evalAgainstOracle_reindex {D₁ D₂ R : Type}
       evalAgainstOracle (mapBitFixingOracle e O).toPMF (reindexProg e p) := by
   rw [evalAgainstOracle, ← toPMF_map_comp_equiv e O, PMF.bind_map]
   exact congrArg ((mapBitFixingOracle e O).toPMF.bind ·)
-    (funext fun H' => congrArg ProbComp.eval (run_reindexProg e H' p).symm)
+    (funext fun H' => congrArg ProbComp.eval (run_reindexProg e (fun x => pure (H' x)) p).symm)
 
-end Cslib.Crypto.AIROM.SaltedRatchet
+end Cslib.Crypto.AIROM

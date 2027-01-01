@@ -9,12 +9,13 @@ module
 
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRatchet.Defs
-import CslibFrontier.Crypto.Models.AIROM.SaltedRatchet.Transport
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -59,6 +60,17 @@ open scoped NNReal ENNReal Probability
 /-! ### Single-Step Slice Decoupling and `L`-Step Hybrid Induction -/
 
 section BFROM
+
+private def sliceEquiv {Salt K AD : Type} :
+    RatchetDomain Salt K AD ≃ Salt × K × (AD ⊕ AD) where
+  toFun
+    | (a, Sum.inl (c, ad)) => (a, c, Sum.inl ad)
+    | (a, Sum.inr (c, ad)) => (a, c, Sum.inr ad)
+  invFun
+    | (a, c, Sum.inl ad) => (a, Sum.inl (c, ad))
+    | (a, c, Sum.inr ad) => (a, Sum.inr (c, ad))
+  left_inv := by rintro ⟨a, ⟨c, ad⟩ | ⟨c, ad⟩⟩ <;> rfl
+  right_inv := by rintro ⟨a, c, ad | ad⟩ <;> rfl
 
 variable {Salt K AD : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -207,22 +219,6 @@ private theorem pmf_bind_pull_k0 {α : Type}
   refine (congrArg (ν.bind ·) (funext fun _ => PMF.bind_comm ..)).trans ?_
   rw [PMF.bind_comm]
 
-omit [DecidableEq K] in
-private theorem uniform_cons_bind {L : ℕ} {α : Type}
-    (g : (Fin (L + 1) → K) → PMF α) :
-    (PMF.uniformOfFintype (Fin (L + 1) → K)).bind g =
-      (PMF.uniformOfFintype K).bind fun k0 =>
-        (PMF.uniformOfFintype (Fin L → K)).bind fun ks => g (Fin.cons k0 ks) := by
-  let e : K × (Fin L → K) ≃ (Fin (L + 1) → K) :=
-    ⟨fun p => Fin.cons p.1 p.2, fun f => (f 0, Fin.tail f),
-      fun ⟨k0, ks⟩ => Prod.ext (Fin.cons_zero (α := fun _ => K) k0 ks)
-        (funext fun i => Fin.cons_succ (α := fun _ => K) k0 ks i),
-      fun f => funext (Fin.cases rfl fun _ => rfl)⟩
-  rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map,
-    ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  rfl
-
 /-- **BF-ROM Salted Symmetric Key-Ratchet Bound.** Against any `P`-bit-fixing oracle `O` on
 `RatchetDomain Salt K AD`, every `T`-query distinguisher receiving `(a, k_0..k_{L-1}, c_L)`
 distinguishes the `L`-step salted key ratchet from independent uniform keys with advantage at most
@@ -251,8 +247,7 @@ public theorem bfrom_saltedRatchet_le {P T : ℕ}
     have hideal_eq : bfromGame O (ratchetIdealExp (L + 1)) B = (PMF.uniformOfFintype K).bind
         fun k0 => bfromGame O (ratchetIdealExp L) fun c => B (c.1, Fin.cons k0 c.2.1, c.2.2) := by
       simp only [bfromGame_eq, evalAgainstOracle, ratchetIdealExp, run_bind, run_sample,
-        ProbComp.eval_bind, ProbComp.eval_uniform]
-      simp_rw [uniform_cons_bind]
+        ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_fin_succ, pmf_norm]
       exact pmf_bind_pull_k0 O.toPMF _
     have h2 := hmid_eq ▸ hideal_eq ▸ Game.advantage_bind_le (PMF.uniformOfFintype K) _ _ fun k0 =>
       bfrom_saltedRatchet_le O (Fin.tail ad) (fun c => B (c.1, Fin.cons k0 c.2.1, c.2.2))
@@ -284,13 +279,7 @@ public theorem rom_saltedRatchet_le {L T : ℕ} (ad : Fin L → AD)
       ((L * T + L * (L - 1) : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
   let O0 : BitFixingOracle (RatchetDomain Salt K AD) K 0 :=
     ⟨∅, le_rfl, fun _ => Classical.choice ‹Nonempty K›⟩
-  have hO0 : O0.toPMF = uniformOracle (RatchetDomain Salt K AD) K := by
-    ext H
-    refine ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _) |>.mp ?_
-    rw [toPMF_apply_eq]
-    simp [O0, uniformOracle]
-  have h := bfrom_saltedRatchet_le O0 ad B hB
-  simpa [bfromGame_eq, hO0] using h
+  simpa [bfromGame_eq, toPMF_emptyOracle O0 rfl] using bfrom_saltedRatchet_le O0 ad B hB
 
 /-- **Zero-Advice (`S = 0`) `AI-ROM` Salted Key-Ratchet Corollary.** Junk-free bound without `P`
 or `slack`, since `BitString 0` is a singleton and preprocessing is constant. -/

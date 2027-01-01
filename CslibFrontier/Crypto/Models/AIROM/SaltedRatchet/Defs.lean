@@ -65,33 +65,6 @@ open scoped NNReal Probability
 public abbrev RatchetDomain (Salt K AD : Type) :=
   Salt × ((K × AD) ⊕ (K × AD))
 
-/-- Pure evaluation of an `L`-step salted symmetric KDF-chain from initial chain key `c0` with
-public salt `a` and associated data `ad : Fin L -> AD`, returning the `L` session keys and the
-final chain key `c_L`. -/
-@[expose] public def ratchetEval {Salt K AD : Type} (H : RatchetDomain Salt K AD → K) (a : Salt) :
-    {L : ℕ} → K → (Fin L → AD) → (Fin L → K) × K
-  | 0, c, _ => (Fin.elim0, c)
-  | _ + 1, c, ad =>
-    let k0 := H (a, Sum.inr (c, ad 0))
-    let c1 := H (a, Sum.inl (c, ad 0))
-    let res := ratchetEval H a c1 (Fin.tail ad)
-    (Fin.cons k0 res.1, res.2)
-
-/-- Unfold `ratchetEval` at `L = 0`. -/
-@[simp] public theorem ratchetEval_zero {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
-    (a : Salt) (c0 : K) (ad : Fin 0 → AD) :
-    ratchetEval H a c0 ad = (Fin.elim0, c0) :=
-  rfl
-
-/-- Unfold `ratchetEval` at successor length `L + 1`. -/
-@[simp] public theorem ratchetEval_succ {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
-    (a : Salt) {L : ℕ} (c0 : K) (ad : Fin (L + 1) → AD) :
-    ratchetEval H a c0 ad =
-      (Fin.cons (H (a, Sum.inr (c0, ad 0)))
-          (ratchetEval H a (H (a, Sum.inl (c0, ad 0))) (Fin.tail ad)).1,
-        (ratchetEval H a (H (a, Sum.inl (c0, ad 0))) (Fin.tail ad)).2) :=
-  rfl
-
 /-- The sequence of chain keys `c_0, c_1, ..., c_L` produced by the salted KDF-chain. -/
 @[expose] public def ratchetChainKey {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
     (a : Salt) {L : ℕ} (c0 : K) (ad : Fin L → AD) : Fin (L + 1) → K :=
@@ -126,30 +99,105 @@ private theorem ratchetChainKey_tail {Salt K AD : Type} (H : RatchetDomain Salt 
           ratchetChainKey_succ H a c0 ad j.succ]
     rfl
 
+/-- Pure `O(L)` single-pass evaluation of an `L`-step salted symmetric KDF-chain from initial chain
+key `c0` with public salt `a` and associated data `ad : Fin L -> AD`, returning the `L` session
+keys (backed by a materialized length-`L` `Vector` with `O(1)` lookup) and the final chain key
+`c_L`. -/
+@[expose] public def ratchetEval {Salt K AD : Type} (H : RatchetDomain Salt K AD → K) (a : Salt)
+    {L : ℕ} (c0 : K) (ad : Fin L → AD) : (Fin L → K) × K :=
+  let rec loop : (rem : ℕ) → (acc : Array K) → acc.size + rem = L → K → Vector K L × K
+    | 0, acc, h, c => (⟨acc, by omega⟩, c)
+    | rem + 1, acc, h, c =>
+      let i : Fin L := ⟨acc.size, by omega⟩
+      let k := H (a, Sum.inr (c, ad i))
+      let c' := H (a, Sum.inl (c, ad i))
+      have h' : (acc.push k).size + rem = L := by
+        rw [Array.size_push]
+        omega
+      loop rem (acc.push k) h' c'
+  let res := loop L (Array.emptyWithCapacity L) (Nat.zero_add L) c0
+  (res.1.get, res.2)
+
+private theorem ratchetEval_loop_spec {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
+    (a : Salt) {L : ℕ} (c0 : K) (ad : Fin L → AD) :
+    ∀ (rem : ℕ) (acc : Array K) (h : acc.size + rem = L) (c : K),
+      c = ratchetChainKey H a c0 ad ⟨acc.size, by omega⟩ →
+      (∀ (j : ℕ) (hj : j < acc.size),
+        acc[j] = H (a, Sum.inr (ratchetChainKey H a c0 ad ⟨j, by omega⟩, ad ⟨j, by omega⟩))) →
+      let res := ratchetEval.loop H a ad rem acc h c
+      (∀ i : Fin L,
+          res.1.get i = H (a, Sum.inr (ratchetChainKey H a c0 ad i.castSucc, ad i))) ∧
+        res.2 = ratchetChainKey H a c0 ad (Fin.last L)
+  | 0, acc, h, c, hc, hacc => by
+    refine ⟨fun i => hacc i.val (by omega), ?_⟩
+    simpa only [ratchetEval.loop, Fin.last, show acc.size = L by omega] using hc
+  | rem + 1, acc, h, c, hc, hacc => by
+    let i : Fin L := ⟨acc.size, by omega⟩
+    let k := H (a, Sum.inr (c, ad i))
+    let c' := H (a, Sum.inl (c, ad i))
+    have h' : (acc.push k).size + rem = L := by
+      rw [Array.size_push]
+      omega
+    have hc' : c' = ratchetChainKey H a c0 ad ⟨(acc.push k).size, by omega⟩ := by
+      have hsucc : (⟨(acc.push k).size, by omega⟩ : Fin (L + 1)) = i.succ := by
+        apply Fin.ext
+        simp [i, Array.size_push]
+      rw [hsucc, ratchetChainKey_succ]
+      exact congrArg (fun x => H (a, Sum.inl (x, ad i))) hc
+    have hacc' : ∀ (j : ℕ) (hj : j < (acc.push k).size),
+        (acc.push k)[j] =
+          H (a, Sum.inr (ratchetChainKey H a c0 ad ⟨j, by omega⟩, ad ⟨j, by omega⟩)) := by
+      intro j hj
+      by_cases hlt : j < acc.size
+      · rw [Array.getElem_push_lt hlt]
+        exact hacc j hlt
+      · have hjeq : j = acc.size := by
+          rw [Array.size_push] at hj
+          omega
+        subst hjeq
+        rw [Array.getElem_push_eq]
+        exact congrArg (fun x => H (a, Sum.inr (x, ad i))) hc
+    exact ratchetEval_loop_spec H a c0 ad rem (acc.push k) h' c' hc' hacc'
+
 /-- Each session key satisfies `k_i = H (a, Sum.inr (c_i, ad i))`. -/
 public theorem ratchetEval_fst_eq {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
-    (a : Salt) :
-    ∀ {L : ℕ} (c0 : K) (ad : Fin L → AD) (i : Fin L),
-      (ratchetEval H a c0 ad).1 i =
-        H (a, Sum.inr (ratchetChainKey H a c0 ad i.castSucc, ad i))
-  | 0, _, _, i => i.elim0
-  | _ + 1, c0, ad, i => by
-    refine Fin.cases rfl (fun j => ?_) i
-    rw [ratchetEval_succ]
-    dsimp only
-    rw [Fin.cons_succ, ratchetEval_fst_eq H a _ (Fin.tail ad) j,
-      ratchetChainKey_tail H a c0 ad j.castSucc]
-    rfl
+    (a : Salt) {L : ℕ} (c0 : K) (ad : Fin L → AD) (i : Fin L) :
+    (ratchetEval H a c0 ad).1 i =
+      H (a, Sum.inr (ratchetChainKey H a c0 ad i.castSucc, ad i)) :=
+  (ratchetEval_loop_spec H a c0 ad L (Array.emptyWithCapacity L) (Nat.zero_add L) c0 rfl
+    (fun _ hj => absurd hj (Nat.not_lt_zero _))).1 i
 
 /-- The exposed final output of `ratchetEval` is `c_L`. -/
 public theorem ratchetEval_snd_eq {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
-    (a : Salt) :
-    ∀ {L : ℕ} (c0 : K) (ad : Fin L → AD),
-      (ratchetEval H a c0 ad).2 = ratchetChainKey H a c0 ad (Fin.last L)
-  | 0, _, _ => rfl
-  | L + 1, c0, ad => by
-    rw [ratchetEval_succ, ratchetEval_snd_eq H a _ (Fin.tail ad),
-      ratchetChainKey_tail H a c0 ad (Fin.last L)]
+    (a : Salt) {L : ℕ} (c0 : K) (ad : Fin L → AD) :
+    (ratchetEval H a c0 ad).2 = ratchetChainKey H a c0 ad (Fin.last L) :=
+  (ratchetEval_loop_spec H a c0 ad L (Array.emptyWithCapacity L) (Nat.zero_add L) c0 rfl
+    (fun _ hj => absurd hj (Nat.not_lt_zero _))).2
+
+/-- Unfold `ratchetEval` at `L = 0`. -/
+@[simp] public theorem ratchetEval_zero {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
+    (a : Salt) (c0 : K) (ad : Fin 0 → AD) :
+    ratchetEval H a c0 ad = (Fin.elim0, c0) :=
+  Prod.ext (funext fun i => i.elim0) (ratchetEval_snd_eq H a c0 ad)
+
+/-- Unfold `ratchetEval` at successor length `L + 1`. -/
+@[simp] public theorem ratchetEval_succ {Salt K AD : Type} (H : RatchetDomain Salt K AD → K)
+    (a : Salt) {L : ℕ} (c0 : K) (ad : Fin (L + 1) → AD) :
+    ratchetEval H a c0 ad =
+      (Fin.cons (H (a, Sum.inr (c0, ad 0)))
+          (ratchetEval H a (H (a, Sum.inl (c0, ad 0))) (Fin.tail ad)).1,
+        (ratchetEval H a (H (a, Sum.inl (c0, ad 0))) (Fin.tail ad)).2) := by
+  apply Prod.ext
+  · funext i
+    dsimp only
+    refine Fin.cases ?_ (fun j => ?_) i
+    · rw [ratchetEval_fst_eq, Fin.cons_zero]
+      rfl
+    · rw [ratchetEval_fst_eq, Fin.cons_succ, ratchetEval_fst_eq,
+        ratchetChainKey_tail H a c0 ad j.castSucc]
+      rfl
+  · dsimp only
+    rw [ratchetEval_snd_eq, ratchetEval_snd_eq, ratchetChainKey_tail H a c0 ad (Fin.last L)]
     rfl
 
 /-! ### Oracle Evaluation and Forward-Secure Ratchet Experiments -/

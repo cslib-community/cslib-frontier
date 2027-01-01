@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRatchet.Engine
+public import CslibFrontier.Crypto.Models.AIROM.SaltedRatchet.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedRatchet.Engine
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
@@ -112,15 +113,9 @@ private theorem uniform_first_last_law {K : Type} [Fintype K] [Nonempty K]
     ((PMF.uniformOfFintype (Fin L → K)).bind fun ks =>
       (PMF.uniformOfFintype K).map fun cL => (ks ⟨0, hL⟩, cL)) =
       PMF.uniformOfFintype (K × K) := by
-  let emb : Unit ↪ Fin L := ⟨fun _ => ⟨0, hL⟩, fun _ _ _ => rfl⟩
-  let e1 : (Unit → K) ≃ K := Equiv.funUnique Unit K
-  have h1 : (PMF.uniformOfFintype (Fin L → K)).map (fun ks => ks ⟨0, hL⟩) =
-      PMF.uniformOfFintype K := by
-    have h := congrArg (PMF.map e1)
-      (Probability.PMF.uniformOfFintype_pi_map_comp_embedding (α := K) emb)
-    rw [Probability.PMF.uniformOfFintype_map_equiv e1, PMF.map_comp] at h
-    exact h
-  rw [← Probability.PMF.uniformOfFintype_prod, ← h1, PMF.bind_map]
+  rw [← Probability.PMF.uniformOfFintype_prod,
+    ← Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin L => K) ⟨0, hL⟩,
+    PMF.bind_map]
   rfl
 
 private theorem prob_unsaltedIdeal_le {K AD : Type}
@@ -240,7 +235,7 @@ private example :
         | (_, Sum.inr (c, ad)) => if ad then c + 3 else c)
       false (0 : Fin 4) (fun i : Fin 2 => i.val = 1) =
       (Fin.cons 0 (Fin.cons 1 Fin.elim0), 3) := by
-  simp [ratchetEval, Fin.tail]
+  simp [Fin.tail]
 
 private example :
     (Game.advantage
