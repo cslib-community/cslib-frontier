@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Engine
-import CslibFrontier.Probability.PMF.EmbeddingPerm
+public import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Engine
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -24,7 +24,7 @@ the adversary queries `p0` and outputs whether the ciphertext belongs to the tab
 
 * Against the real keyed permutation `saltedFeistel3 H () k`, acceptance probability is `1`.
 * Against a uniform permutation `pi`, `pi p0` is uniform on `Block m` (via
-  `Probability.PMF.uniformOfFintype_perm_map_trans`), so acceptance probability is at most
+  `Cslib.RandomPermutation.uniformPerm_map_apply_eq_uniform`), so acceptance probability is at most
   `|K| / 2 ^ (2 * m)`.
 
 This yields distinguishing advantage at least `1 - |K| / 2 ^ (2 * m)`, separating unsalted and
@@ -86,21 +86,6 @@ public noncomputable def unsaltedFeistelTableAdversary {K : Type} {m S : ℕ}
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedFeistelTableAdversary]
     split <;> exact OracleComp.IsCostBounded.pure _ 0
-
-private theorem uniform_perm_map_eval {α : Type*} [Fintype α] [DecidableEq α] [Nonempty α] (x : α) :
-    (PMF.uniformOfFintype (Equiv.Perm α)).map (fun pi => pi x) = PMF.uniformOfFintype α := by
-  let e0 : Unit ↪ α := ⟨fun _ => x, fun _ _ _ => rfl⟩
-  have : Nonempty (Unit ↪ α) := ⟨e0⟩
-  let eqv : (Unit ↪ α) ≃ α :=
-    { toFun := fun e => e ()
-      invFun := fun y => ⟨fun _ => y, fun _ _ _ => rfl⟩
-      left_inv := fun e => by
-        ext ⟨⟩
-        rfl
-      right_inv := fun _ => rfl }
-  have h := congrArg (PMF.map eqv) (Probability.PMF.uniformOfFintype_perm_map_trans e0)
-  rw [PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv eqv] at h
-  exact h
 
 private theorem real_prob_unsaltedFeistelTableAdversary {K : Type}
     [Fintype K] [Nonempty K] [DecidableEq K] {m S : ℕ}
@@ -173,7 +158,7 @@ private theorem ideal_prob_unsaltedFeistelTableAdversary_le {K : Type}
       rw [← Cslib.Probability.PMF.sum_map_mul
         (PMF.uniformOfFintype (Equiv.Perm (Block m))) (fun pi => pi p0)
         (fun c => if unsaltedImagePred p0 H c = true then (1 : ℝ) else 0),
-        uniform_perm_map_eval p0]
+        Cslib.RandomPermutation.uniformPerm_map_apply_eq_uniform p0]
       simp only [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
         inv_one, one_mul, ← Finset.mul_sum, Finset.sum_boole]
     have hcard_le :

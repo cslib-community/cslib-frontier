@@ -268,7 +268,7 @@ public theorem isQueryBounded_saltedFeistelIdealExp {Salt K State : Type}
       isQueryBounded_saltedFeistelIdealLoop a pi hB q none
 
 /-- With zero block queries, the real and ideal loops are identical programs. -/
-public theorem saltedFeistelRealLoop_zero_eq_idealLoop {Salt K State : Type} {m : ℕ}
+private theorem saltedFeistelRealLoop_zero_eq_idealLoop {Salt K State : Type} {m : ℕ}
     (a : Salt) (k : K) (pi : Equiv.Perm (Block m))
     (B : Salt × Option (State × Block m) →
       ProbOracleComp (fun _ : FeistelDomain Salt K m => BitString m) ((Block m × State) ⊕ Bool))

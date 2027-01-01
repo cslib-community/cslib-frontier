@@ -27,7 +27,7 @@ round functions `x |-> H (a, k, r, x)` (`r : Fin 3`), in the bit-fixing random o
   reusing `LubyRackoff.feistel3ChannelQuery`, adaptive CPA PRP experiments and games, query bounds,
   and zero-block-query equality.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Coupling`: slice-planting coupling reusing
-  `BitFixingOracle.toPMF_bind_update_uniform`, direct reuse of
+  `SaltedSlice.toPMF_bind_plantOracle`, `SaltedSlice.bfrom_slice_avg_le`, and
   `LubyRackoff.advantage_feistel3RandomRounds_prpIdealExperiment_le`, and the concrete
   `(P, T)`-`BF-ROM` PRP bound.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Engine`: `(S, T)`-`AI-ROM` presampling lifts

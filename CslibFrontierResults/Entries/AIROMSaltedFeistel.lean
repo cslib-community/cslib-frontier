@@ -29,8 +29,7 @@ register_result "airom-salted-feistel-defs" where
     Cslib.Crypto.AIROM.SaltedFeistel.run_saltedFeistelQuery,
     Cslib.Crypto.AIROM.SaltedFeistel.isQueryBounded_saltedFeistelQuery,
     Cslib.Crypto.AIROM.SaltedFeistel.isQueryBounded_saltedFeistelRealExp,
-    Cslib.Crypto.AIROM.SaltedFeistel.isQueryBounded_saltedFeistelIdealExp,
-    Cslib.Crypto.AIROM.SaltedFeistel.saltedFeistelRealLoop_zero_eq_idealLoop
+    Cslib.Crypto.AIROM.SaltedFeistel.isQueryBounded_saltedFeistelIdealExp
   ]
   review := .recorded
   scope := "Original formalization (original := true, sources := []) defining the salted 3-round \
@@ -53,7 +52,7 @@ register_result "airom-salted-feistel-bfrom" where
   review := .recorded
   scope := "Original formalization (original := true, sources := []) proving the adaptive CPA PRP \
     distinguishing advantage bound for salted 3-round Luby-Rackoff Feistel in BF-ROM. Combines \
-    slice planting via BitFixingOracle.toPMF_bind_update_uniform, a two-sided hit-flag coupling \
+    slice planting via `SaltedSlice.toPMF_bind_plantOracle`, a two-sided hit-flag coupling \
     bounding |Pr[Real] - Pr[Blind]| <= Pr[Hit] with sum_k Pr[Hit] <= (q + 1) * T, and direct \
     reuse of LubyRackoff.advantage_feistel3RandomRounds_prpIdealExperiment_le. Proves the \
     unconditional (P, T)-BF-ROM bound P / (|Salt| * |K|) + ((q + 1) * T) / |K| + \
@@ -99,6 +98,7 @@ register_result "airom-salted-feistel-separation" where
     (Salt = Unit) 3-round Luby-Rackoff Feistel. When 2 ^ (2 * m) <= S, advice stores the \
     indicator table of {c : Block m | exists k : K, saltedFeistel3 H () k p0 = c}; real \
     acceptance is 1 and ideal acceptance is at most |K| / 2 ^ (2 * m) via \
-    Probability.PMF.uniformOfFintype_perm_map_trans, giving advantage >= 1 - |K| / 2 ^ (2 * m). \
+    Cslib.RandomPermutation.uniformPerm_map_apply_eq_uniform, giving advantage \
+    >= 1 - |K| / 2 ^ (2 * m). \
     Instantiates a concrete separation at m = 2, K = BitString 2, S = 16, q = 1, T = 0, \
     Salt = BitString 16 (>= 3/4 unsalted vs < 1/4 salted)."

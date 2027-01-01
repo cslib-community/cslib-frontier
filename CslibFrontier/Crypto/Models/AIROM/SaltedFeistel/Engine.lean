@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Coupling
+public import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedFeistel.Coupling
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -240,27 +241,10 @@ public theorem negligible_airom_saltedFeistel
     filter_upwards [hK, hm] with n hKn hmn
     exact saltedFeistel_asymp_step (Fintype.card_pos (α := Salt n)) hKn hmn
       (airom_saltedFeistel_le_balanced (A n) (hA n) (slack := ((n + 1 : ℕ) : ℝ)) (by positivity))
-  have hrad_neg : Negligible (fun n =>
-      (tExp n : ℝ≥0) *
-          ((S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (K n) : ℝ≥0))) +
-        (((n + 1) * tExp n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n) :=
-    (hSK.polynomiallyBounded_mul htExp).add
-      (((PolynomiallyBounded.id.add (.const 1)).mul htExp).negligible_div_two_pow)
-  have htail_neg : Negligible (fun n =>
-      3 * NNReal.sqrt ((tExp n : ℝ≥0) *
-            ((S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (K n) : ℝ≥0))) +
-          (((n + 1) * tExp n : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n) +
-        (poly n : ℝ≥0) / (2 : ℝ≥0) ^ n + (1 : ℝ≥0) / (2 : ℝ≥0) ^ (n + 1)) :=
-    ((hrad_neg.sqrt.const_mul 3).add hpoly.negligible_div_two_pow).add
-      (Cslib.Crypto.negligible_inv_two_pow_of_le fun n => Nat.le_succ n)
-  have hcoe_sqrt (x : ℝ≥0) : ((NNReal.sqrt x : ℝ≥0) : ℝ) = Real.sqrt (x : ℝ) := by
-    rw [Real.sqrt, Real.toNNReal_coe]
-  refine Cslib.Crypto.negligible_of_eventually_le htail_neg ?_
-  filter_upwards [hle] with n hn
-  rw [← NNReal.coe_le_coe]
-  simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_inv,
-    NNReal.coe_natCast, NNReal.coe_ofNat, NNReal.coe_one, one_div, hcoe_sqrt,
-    Nat.cast_mul, Nat.cast_add, Nat.cast_one] using hn
+  have hSK' : Negligible (fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) * Fintype.card (K n) : ℕ) : ℝ≥0)) := by
+    simpa only [Nat.cast_mul] using hSK
+  negligible eventually hle
 
 /-! ### Non-vacuity and boundary witnesses -/
 
