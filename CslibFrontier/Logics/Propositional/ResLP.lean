@@ -32,6 +32,10 @@ variable names and signs. The lower bound in `ResLP.Tseitin` uses this direction
 * `Cslib.Logic.PL.ResLP.Step` and `Cslib.Logic.PL.ResLP.Refutation`: syntax and references.
 * `Cslib.Logic.PL.ResLP.symbols` and `Cslib.Logic.PL.ResLP.unary`: two symbol counts.
 
+## Main results
+
+* `Cslib.Logic.PL.ResLP.Refutation.not_satisfiable`: soundness.
+
 ## References
 
 * [E. A. Hirsch and D. Sluch, *Eliminating rounding and tropical resolution*][HirschSluch2026]
@@ -84,6 +88,64 @@ nonzero variable coefficients in each written line. -/
 variable names, signs and premise references. -/
 @[expose] def unary (Q : A → Ineq F) (D : ℕ → Finset A) (n : ℕ) :=
   n + ∑ i ∈ range n, ∑ a ∈ D i, ((Q a).l1Norm + (Q a).bound.natAbs + 1)
+
+/-- **Soundness**: a CNF with a Res(LP) refutation is unsatisfiable. Under a satisfying
+assignment some disjunct of every line holds. -/
+theorem Refutation.not_satisfiable {φ : CNF F} {Q : A → Ineq F} {D : ℕ → Finset A} {n : ℕ}
+    (pr : Refutation φ Q D n) : ¬ φ.Satisfiable := by
+  rintro ⟨x, hx⟩
+  have line (i : ℕ) : i < n → ∃ a ∈ D i, (Q a).Holds x := by
+    induction i using Nat.strong_induction_on with
+    | _ i ih =>
+    intro hi
+    cases pr.steps i hi with
+    | ax ax =>
+      generalize D i = L at ax ⊢
+      cases ax with
+      | clause a c hc eq =>
+        exact ⟨a, mem_singleton_self a, eq ▸ (Clause.holds_toIneq_iff x c).2
+          ((CNF.eval_eq_true_iff ..).1 hx c hc)⟩
+      | lower a v eq => exact ⟨a, mem_singleton_self a, eq ▸ Ineq.holds_nonneg x v⟩
+      | upper a v eq => exact ⟨a, mem_singleton_self a, eq ▸ Ineq.holds_leOne x v⟩
+      | split a b v lo up =>
+        cases h : x v
+        · exact ⟨b, by simp, by rw [up, Ineq.Holds, Ineq.lhs_mk_single, h]; simp⟩
+        · exact ⟨a, by simp, by rw [lo, Ineq.Holds, Ineq.lhs_mk_single, h]; simp⟩
+    | weak j lt sub =>
+      obtain ⟨a, ha, h⟩ := ih j lt (lt.trans hi)
+      exact ⟨a, sub ha, h⟩
+    | drop j lt a c pos past =>
+      obtain ⟨b, hb, h⟩ := ih j lt (lt.trans hi)
+      rw [past, mem_insert] at hb
+      rcases hb with rfl | hb
+      · refine absurd h ?_
+        rw [Ineq.Holds, Ineq.lhs_eq_finsuppSum, c, Finsupp.sum_zero_index]
+        exact not_le.2 pos
+      · exact ⟨b, hb, h⟩
+    | add ctx b s u a w den pos past eq result =>
+      rw [result]
+      by_cases hc : ∃ c ∈ ctx, (Q c).Holds x
+      · obtain ⟨c, hc, h⟩ := hc
+        exact ⟨c, mem_insert_of_mem hc, h⟩
+      simp only [not_exists, not_and] at hc
+      refine ⟨b, mem_insert_self .., ?_⟩
+      have each (j) (hj : j ∈ s) : (Q (a j)).Holds x := by
+        obtain ⟨c, m, h⟩ := ih (u j) (past j hj).1 ((past j hj).1.trans hi)
+        rw [(past j hj).2, mem_insert] at m
+        rcases m with rfl | m
+        · exact h
+        · exact absurd h (hc c m)
+      have hb := congrArg Ineq.bound eq
+      have hl := congrArg (Ineq.lhs x) eq
+      simp only [Ineq.bound_nsmul, Ineq.bound_sum, Ineq.lhs_nsmul, Ineq.lhs_sum, nsmul_eq_mul]
+        at hb hl
+      have : (den : ℤ) * (Q b).bound ≤ den * (Q b).lhs x := by
+        rw [hb, hl]
+        exact sum_le_sum fun j hj => mul_le_mul_of_nonneg_left (each j hj) (by positivity)
+      exact le_of_mul_le_mul_left this (by exact_mod_cast pos)
+  obtain ⟨i, hi, e⟩ := pr.endLine
+  obtain ⟨a, ha, -⟩ := line i hi
+  simp [e] at ha
 
 omit [DecidableEq F] [DecidableEq A] in
 /-- Charging the unary magnitudes also pays for every nonzero occurrence. -/

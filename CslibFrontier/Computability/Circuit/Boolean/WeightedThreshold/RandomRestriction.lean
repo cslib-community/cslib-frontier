@@ -341,32 +341,33 @@ theorem sum_card_not_forcedToConst_ltfEval_le {Ω ι : Type*} [Fintype Ω] [Fint
   simpa only [ite_true] using sum_card_not_forcedToConst_on_event_le a (fun _ => θ) B
     (fun _ => True) (p := p) (by simpa only [true_and] using hp)
 
-/-- Bound the number of restrictions satisfying an event at one live coordinate.
-On that event every live support coordinate must have a witness from the same
-support whose joint occurrence has probability at most `p²`. This includes the
-usual pairwise survival assumption and permits correlations along a single path. -/
+/-- Bound the number of restrictions satisfying an event at one live coordinate `i`.
+On that event a live `i` must have a witness `j` from the support `S` whose
+occurrence has probability at most `p²`. This includes the usual pairwise survival
+assumption and permits correlations along a single path. -/
 theorem card_filter_le_of_live_witness {Ω ι : Type*} [Fintype Ω] [DecidableEq ι]
-    (B : Ω → Finset ι) (S : Finset ι) (bad : Ω → Prop)
-    [DecidablePred bad] (W : ι → ι → Ω → Prop) [∀ i j, DecidablePred (W i j)]
-    {p : ℝ} (hp : 0 ≤ p)
-    (one : ∀ i ∈ S, (#{ω : Ω | i ∈ B ω} : ℝ) ≤ p * Fintype.card Ω)
-    (rare : ∀ i ∈ S, ∀ j ∈ S, (#{ω : Ω | W i j ω} : ℝ) ≤ p ^ 2 * Fintype.card Ω)
-    (cover : ∀ ω, bad ω → ∀ i ∈ S, i ∈ B ω → ∃ j ∈ S, W i j ω)
-    (i : ι) (hi : i ∈ S) :
+    (B : Ω → Finset ι) (S : Finset ι) (bad : Ω → Prop) [DecidablePred bad]
+    (W : ι → Ω → Prop) [∀ j, DecidablePred (W j)] {p : ℝ} (i : ι)
+    (one : (#{ω : Ω | i ∈ B ω} : ℝ) ≤ p * Fintype.card Ω)
+    (rare : ∀ j ∈ S, (#{ω : Ω | W j ω} : ℝ) ≤ p ^ 2 * Fintype.card Ω)
+    (cover : ∀ ω, bad ω → i ∈ B ω → ∃ j ∈ S, W j ω) :
     (#{ω : Ω | bad ω ∧ i ∈ B ω} : ℝ) ≤ Real.sqrt (#S : ℝ) * p * Real.sqrt p * Fintype.card Ω := by
   classical
   let T := univ.filter fun ω => bad ω ∧ i ∈ B ω
   have h₁ : (#T : ℝ) ≤ p * Fintype.card Ω :=
     (Nat.cast_le.mpr (card_le_card fun _ h => mem_filter.mpr
-      ⟨mem_univ _, (mem_filter.mp h).2.2⟩)).trans (one i hi)
-  have sub : T ⊆ S.biUnion fun j => univ.filter (W i j) := by
+      ⟨mem_univ _, (mem_filter.mp h).2.2⟩)).trans one
+  rcases lt_or_ge p 0 with hp | hp
+  · rw [Real.sqrt_eq_zero'.2 hp.le, mul_zero, zero_mul]
+    exact h₁.trans (mul_nonpos_of_nonpos_of_nonneg hp.le (Nat.cast_nonneg _))
+  have sub : T ⊆ S.biUnion fun j => univ.filter (W j) := by
     intro ω h
-    obtain ⟨j, hj, e⟩ := cover ω (mem_filter.mp h).2.1 i hi (mem_filter.mp h).2.2
+    obtain ⟨j, hj, e⟩ := cover ω (mem_filter.mp h).2.1 (mem_filter.mp h).2.2
     exact mem_biUnion.mpr ⟨j, hj, mem_filter.mpr ⟨mem_univ _, e⟩⟩
   have h₂ : (#T : ℝ) ≤ (#S : ℝ) * (p ^ 2 * Fintype.card Ω) := by
     refine (Nat.cast_le.mpr ((card_le_card sub).trans card_biUnion_le)).trans ?_
     rw [Nat.cast_sum]
-    exact (sum_le_sum (fun j hj => rare i hi j hj)).trans_eq (by simp)
+    exact (sum_le_sum rare).trans_eq (by simp)
   apply le_of_sq_le_sq _ (by positivity)
   calc (#T : ℝ) ^ 2 = (#T : ℝ) * #T := sq _
     _ ≤ _ := mul_le_mul h₁ h₂ (by positivity) (by positivity)
@@ -375,13 +376,13 @@ theorem card_filter_le_of_live_witness {Ω ι : Type*} [Fintype Ω] [DecidableEq
       ring
 
 /-- **Wire Random Restriction Lemma** (Kane–Williams `arXiv:1511.07860v1`, Lemma 3.1):
-for any family of live sets `B : Ω → Finset ι` with `0 ≤ p` such that every active coordinate
+for any family of live sets `B : Ω → Finset ι` such that every active coordinate
 `i ∈ ltfSupport a` is live for at most `p * |Ω|` choices of `ω : Ω` and every distinct pair
 `i, j ∈ ltfSupport a` (`j ≠ i`) is jointly live for at most `p ^ 2 * |Ω|` choices of `ω : Ω`,
 the total number of pairs `(ω, w)` where `ltfEval a θ` is not forced to a function of at most one
 input outside `B ω` at `w` is at most `|Ω| * 2 ^ |ι| * (4 * #(ltfSupport a) * p * √p)`. -/
 theorem sum_card_not_forcedToAtMostOne_ltfEval_le {Ω ι : Type*} [Fintype Ω] [Fintype ι]
-    [DecidableEq ι] (a : ι → ℝ) (θ : ℝ) (B : Ω → Finset ι) {p : ℝ} (hp0 : 0 ≤ p)
+    [DecidableEq ι] (a : ι → ℝ) (θ : ℝ) (B : Ω → Finset ι) {p : ℝ}
     (hp1 : ∀ i ∈ ltfSupport a, (#{ω : Ω | i ∈ B ω} : ℝ) ≤ p * (Fintype.card Ω : ℝ))
     (hp2 : ∀ i ∈ ltfSupport a, ∀ j ∈ (ltfSupport a).erase i,
       (#{ω : Ω | i ∈ B ω ∧ j ∈ B ω} : ℝ) ≤ p ^ 2 * (Fintype.card Ω : ℝ)) :
@@ -393,15 +394,15 @@ theorem sum_card_not_forcedToAtMostOne_ltfEval_le {Ω ι : Type*} [Fintype Ω] [
       (#{ω : Ω | 2 ≤ #(B ω ∩ ltfSupport a) ∧ i ∈ B ω} : ℝ) ≤
         Real.sqrt #(ltfSupport a) * p * Real.sqrt p * (Fintype.card Ω : ℝ) := by
     refine card_filter_le_of_live_witness B (ltfSupport a) (fun ω => 2 ≤ #(B ω ∩ ltfSupport a))
-      (fun x y ω => y ≠ x ∧ x ∈ B ω ∧ y ∈ B ω) hp0 hp1 ?_ ?_ i hi
-    · intro x hx y hy
-      by_cases ne : y = x
+      (fun y ω => y ≠ i ∧ i ∈ B ω ∧ y ∈ B ω) i (hp1 i hi) ?_ ?_
+    · intro y hy
+      by_cases ne : y = i
       · subst y
         simpa using (show (0 : ℝ) ≤ p ^ 2 * Fintype.card Ω by positivity)
-      refine le_trans (Nat.cast_le.mpr (card_le_card ?_)) (hp2 x hx y (mem_erase.mpr ⟨ne, hy⟩))
+      refine le_trans (Nat.cast_le.mpr (card_le_card ?_)) (hp2 i hi y (mem_erase.mpr ⟨ne, hy⟩))
       exact fun _ h => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp h).2.2⟩
-    · intro ω h x _ hx
-      obtain ⟨y, hy, ne⟩ := exists_mem_ne h x
+    · intro ω h hx
+      obtain ⟨y, hy, ne⟩ := exists_mem_ne h i
       exact ⟨y, (mem_inter.mp hy).2, ne, hx, (mem_inter.mp hy).1⟩
   refine (sum_le_of_card_filter_le a _ (fun ω i => 2 ≤ #(B ω ∩ ltfSupport a) ∧ i ∈ B ω)
     (fun ω => (card_not_forcedToAtMostOne_ltfEval_le a θ (B ω)).trans_eq ?_)
@@ -444,8 +445,8 @@ theorem sum_card_not_forcedToAtMostOne_blockLiveSet_le {κ τ ι : Type*} [Finty
       (Fintype.card (κ → τ) : ℝ) * (2 : ℝ) ^ Fintype.card ι *
         (4 * (#(ltfSupport a) : ℝ) * (1 / (Fintype.card τ : ℝ)) *
           Real.sqrt (1 / (Fintype.card τ : ℝ))) :=
-  sum_card_not_forcedToAtMostOne_ltfEval_le a θ (blockLiveSet blockVar) (by positivity)
+  sum_card_not_forcedToAtMostOne_ltfEval_le a θ (blockLiveSet blockVar)
     (fun i _ => card_mem_blockLiveSet_le blockVar hinj i)
-    (fun i _ j hj => card_mem_and_mem_blockLiveSet_le blockVar hinj (ne_of_mem_erase hj).symm)
+    (fun _ _ _ hj => card_mem_and_mem_blockLiveSet_le blockVar hinj (ne_of_mem_erase hj).symm)
 
 end Cslib.Circuits.Boolean.WeightedThreshold

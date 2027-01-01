@@ -241,42 +241,82 @@ end Cslib.Logic.PL.ResLP.Tseitin
 namespace Cslib.Logic.PL.ResLP.Tseitin
 
 variable {V F A : Type} [DecidableEq F] [DecidableEq A]
-  {Q R : A → Ineq (F × Bool)} {φ : CNF (F × Bool)} {D : ℕ → Finset A} {n : ℕ}
+  {Q : A → Ineq (F × Bool)} {φ : CNF (F × Bool)} {D : ℕ → Finset A} {n : ℕ}
 
-theorem replace_table (pr : Refutation φ Q D n)
-    (same : ∀ i < n, ∀ a ∈ D i, Q a = R a) : Refutation φ R D n := by
-  refine ⟨?_, pr.endLine⟩
-  intro i hi
-  cases pr.steps i hi with
-  | ax ax =>
-    apply Step.ax
-    have sub := same i hi
-    generalize D i = L at ax sub ⊢
-    cases ax with
-    | clause a c m eq => exact .clause a c m ((sub a (mem_singleton_self _)).symm.trans eq)
-    | lower a v eq => exact .lower a v ((sub a (mem_singleton_self _)).symm.trans eq)
-    | upper a v eq => exact .upper a v ((sub a (mem_singleton_self _)).symm.trans eq)
-    | split a b v e h =>
-      exact .split a b v ((sub a (mem_insert_self ..)).symm.trans e)
-        ((sub b (mem_insert_of_mem (mem_singleton_self _))).symm.trans h)
-  | weak j lt sub => exact .weak j lt sub
-  | drop j lt a c pos e =>
-    have h := same j (lt.trans hi) a (by rw [e]; simp)
-    exact .drop j lt a (by rw [← h]; exact c) (by rw [← h]; exact pos) e
-  | add ctx b s u a w den pos past eq result =>
-    refine .add ctx b s u a w den pos past ?_ result
-    rw [← same i hi b (by rw [result]; simp), eq]
-    refine sum_congr rfl fun j hj => ?_
-    rw [same (u j) ((past j hj).1.trans hi) (a j) (by rw [(past j hj).2]; simp)]
+/-- The labels written in the first `n` lines. -/
+def used (D : ℕ → Finset A) (n : ℕ) : Finset A := (range n).biUnion D
 
-def clean (Q : A → Ineq (F × Bool)) (D : ℕ → Finset A) (n : ℕ) (a : A) :=
-  if ∃ i < n, a ∈ D i then Q a else 0
+/-- The lines of a proof over the labels it writes. -/
+def shrink (D : ℕ → Finset A) (n i : ℕ) : Finset (used D n) :=
+  (D i).subtype (· ∈ used D n)
 
-variable [Fintype F] [Fintype A]
+lemma sub_used {i : ℕ} (hi : i < n) : D i ⊆ used D n :=
+  subset_biUnion_of_mem D (mem_range.2 hi)
+
+lemma mem_shrink {i : ℕ} {a : used D n} : a ∈ shrink D n i ↔ (a : A) ∈ D i := mem_subtype
+
+lemma subtype_insert {U L : Finset A} {a : A} (ha : a ∈ U) :
+    (insert a L).subtype (· ∈ U) = insert ⟨a, ha⟩ (L.subtype (· ∈ U)) := by
+  ext x; simp [Subtype.ext_iff]
+
+lemma subtype_single {U : Finset A} {a : A} (ha : a ∈ U) :
+    ({a} : Finset A).subtype (· ∈ U) = {⟨a, ha⟩} := by
+  ext x; simp [Subtype.ext_iff]
+
+/-- A refutation stays one over the finitely many labels it writes. -/
+theorem restrict (pr : Refutation φ Q D n) :
+    Refutation φ (fun a : used D n => Q a) (shrink D n) n := by
+  refine ⟨fun i hi => ?_, ?_⟩
+  · have sub := sub_used (D := D) hi
+    cases pr.steps i hi with
+    | ax ax =>
+      refine .ax ?_
+      unfold shrink
+      generalize D i = L at ax sub ⊢
+      cases ax with
+      | clause a c m eq =>
+        rw [subtype_single (sub (mem_singleton_self a))]; exact .clause _ c m eq
+      | lower a v eq => rw [subtype_single (sub (mem_singleton_self a))]; exact .lower _ v eq
+      | upper a v eq => rw [subtype_single (sub (mem_singleton_self a))]; exact .upper _ v eq
+      | split a b v lo up =>
+        rw [subtype_insert (sub (mem_insert_self ..)), subtype_single (sub (by simp))]
+        exact .split _ _ v lo up
+    | weak j lt s => exact .weak j lt fun x hx => mem_shrink.2 (s (mem_shrink.1 hx))
+    | drop j lt a c pos past =>
+      have ha := sub_used (lt.trans hi) (past ▸ mem_insert_self a (D i))
+      refine .drop j lt ⟨a, ha⟩ c pos ?_
+      unfold shrink
+      rw [past, subtype_insert ha]
+    | add ctx b s u a w den pos past eq result =>
+      have hb : b ∈ used D n := sub (result ▸ mem_insert_self b ctx)
+      have ha (j) (hj : j ∈ s) : a j ∈ used D n :=
+        sub_used ((past j hj).1.trans hi) ((past j hj).2 ▸ mem_insert_self _ _)
+      let a' (j : ℕ) : used D n := if h : a j ∈ used D n then ⟨a j, h⟩ else ⟨b, hb⟩
+      have e (j) (hj : j ∈ s) : a' j = ⟨a j, ha j hj⟩ := by simp [a', ha j hj]
+      refine .add (ctx.subtype (· ∈ used D n)) ⟨b, hb⟩ s u a' w den pos
+        (fun j hj => ⟨(past j hj).1, ?_⟩) ?_ ?_
+      · unfold shrink
+        rw [(past j hj).2, e j hj, subtype_insert]
+      · rw [eq]
+        exact sum_congr rfl fun j hj => by rw [e j hj]
+      · unfold shrink
+        rw [result, subtype_insert]
+  · obtain ⟨i, hi, e⟩ := pr.endLine
+    exact ⟨i, hi, by ext x; simp [shrink, e]⟩
 
 omit [DecidableEq F] in
-lemma wires_written (Q : A → Ineq (F × Bool)) (D : ℕ → Finset A) (n : ℕ) :
-    n + (scores (clean Q D n)).wires ≤ symbols Q D n := by
+/-- Restricting the labels keeps every written line. -/
+lemma symbols_restrict :
+    symbols (fun a : used D n => Q a) (shrink D n) n = symbols Q D n := by
+  unfold symbols
+  congr 1
+  exact sum_congr rfl fun i hi => sum_subtype_of_mem (fun a => (Q a).coeff.support.card)
+    fun _ h => sub_used (mem_range.1 hi) h
+
+omit [DecidableEq F] [DecidableEq A] in
+lemma wires_written [Fintype F] [Fintype A] (Q : A → Ineq (F × Bool)) (D : ℕ → Finset A)
+    (n : ℕ) (cover : ∀ a, ∃ i < n, a ∈ D i) : n + (scores Q).wires ≤ symbols Q D n := by
+  classical
   let m := fun a => (Q a).coeff.support.card
   have eq (i : ℕ) : ∑ a ∈ D i, m a = ∑ a, if a ∈ D i then m a else 0 := by
     rw [←sum_filter, filter_mem_eq_inter, univ_inter]
@@ -287,28 +327,24 @@ lemma wires_written (Q : A → Ineq (F × Bool)) (D : ℕ → Finset A) (n : ℕ
   apply Nat.add_le_add_left
   apply sum_le_sum
   intro a _
-  have sup : ltfSupport ((scores (clean Q D n)).coeff a) = (clean Q D n a).coeff.support := by
+  have sup : ltfSupport ((scores Q).coeff a) = (Q a).coeff.support := by
     ext x; simp [scores]
   rw [sup]
-  unfold clean
-  split
-  · rename_i h
-    obtain ⟨i, hi, ma⟩ := h
-    have p := single_le_sum (s := range n)
-      (f := fun i => if a ∈ D i then m a else 0)
-      (fun i _ => Nat.zero_le _) (mem_range.mpr hi)
-    simpa only [ite_eq_left ma] using p
-  · simp
+  obtain ⟨i, hi, ma⟩ := cover a
+  have p := single_le_sum (s := range n)
+    (f := fun i => if a ∈ D i then m a else 0)
+    (fun i _ => Nat.zero_le _) (mem_range.mpr hi)
+  simpa only [ite_eq_left ma] using p
 
-variable [Fintype V] [DecidableEq V]
+variable [Fintype F] [Fintype V] [DecidableEq V]
 
-omit [Fintype A] in
-theorem hard_size [Finite A] {r : ℕ} {G : F → Sym2 V} (hard : Hard G r) {v : V}
+theorem hard_size {r : ℕ} {G : F → Sym2 V} (hard : Hard G r) {v : V}
     (pr : Refutation (formula G v) Q D n) : 2 ^ (3 * r) ≤ 8 * symbols Q D n := by
-  let := Fintype.ofFinite A
-  have p := replace_table (R := clean Q D n) pr
-    (fun i hi a ma => by rw [clean, ite_eq_left (show ∃ j < n, a ∈ D j from ⟨i, hi, ma⟩)])
-  exact (hard v _ D n (translate _ p)).trans (Nat.mul_le_mul_left 8 (wires_written ..))
+  rw [← symbols_restrict]
+  refine (hard v _ (shrink D n) n (translate _ (restrict pr))).trans
+    (Nat.mul_le_mul_left 8 (wires_written _ _ n fun a => ?_))
+  obtain ⟨i, hi, m⟩ := mem_biUnion.1 a.property
+  exact ⟨i, mem_range.1 hi, mem_shrink.2 m⟩
 
 end Cslib.Logic.PL.ResLP.Tseitin
 
@@ -340,7 +376,7 @@ public theorem exists_symbol_lower_bound :
       ∀ r : V, ¬ (formula G r).Satisfiable ∧
         (formula G r).length ≤ N * 2 ^ 600 * 2 ^ 600 ∧
         (∀ c ∈ formula G r, c.length ≤ 1200) ∧
-        ∀ (A : Type) [Finite A] [DecidableEq A] (Q : A → Ineq (F × Bool))
+        ∀ (A : Type) [DecidableEq A] (Q : A → Ineq (F × Bool))
           (D : ℕ → Finset A) (n : ℕ), Refutation (formula G r) Q D n →
           N ^ 3 ≤ C * (Nat.log 2 N) ^ 6 * (symbols Q D n) ^ 2 := by
   refine ⟨64 * factor ^ 3 + 1, Nat.succ_pos _, ?_⟩
@@ -356,7 +392,7 @@ public theorem exists_symbol_lower_bound :
   intro r
   have sz := formula_size r deg
   refine ⟨unsat G r, sz.1, sz.2, ?_⟩
-  intro A _ _ Q D n pr
+  intro A _ Q D n pr
   exact (compare_size lo hi (hard_size hard pr)).trans
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.le_succ _)))
 

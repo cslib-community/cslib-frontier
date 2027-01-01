@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Tseitin
-public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 import CslibFrontier.Probability.ApproximateCounting.Relative
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

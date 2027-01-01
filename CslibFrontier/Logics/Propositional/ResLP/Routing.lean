@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.ResLP.Local
-public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
+import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.RandomRestriction
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.FieldSimp
@@ -468,16 +469,14 @@ def far (a : A) (ω : V → Word h) : Prop :=
 
 open Classical in
 omit [Fintype F] in
-theorem frequency (a : A) (i : Port E h) (hi : i ∈ ltfSupport (P.wire a)) :
+theorem frequency (a : A) (i : Port E h) :
     (#{ω : V → Word h | P.far g a ω ∧ i ∈ living g ω} : ℝ) ≤
       Real.sqrt (#(ltfSupport (P.wire a)) : ℝ) * (2 ^ h : ℝ)⁻¹ *
         Real.sqrt ((2 ^ h : ℝ)⁻¹) * Fintype.card (V → Word h) := by
   refine card_filter_le_of_live_witness (living g) (ltfSupport (P.wire a)) (P.far g a)
-    (witness g) (by positivity) ?_ (fun p _ q _ => joint g p q) ?_ i hi
-  · intro p _
-    simpa [living] using single g p
-  intro ω bad p _ hp
-  obtain ⟨q, hq, l, dis⟩ := bad p.lane.1
+    (witness g i) i (by simpa [living] using single g i) (fun q _ => joint g i q) ?_
+  intro ω bad hp
+  obtain ⟨q, hq, l, dis⟩ := bad i.lane.1
   exact ⟨q, hq, dis, (mem_filter.mp hp).2, l⟩
 
 theorem locate [Nonempty E] (u : F → Bool) (a : A) (ω : V → Word h) (w : Port E h → Bool)
@@ -585,7 +584,7 @@ theorem host_bound [Fintype A] [Nonempty V] [Nonempty E]
     Tseitin.exists_forall_parityOn_incidence_eq_xor conn r (anchor ω s)
   have pay := wire_budget P.wire (fun a ω => P.offset g (u ω) a ω) (living g)
     univ (by rw [card_univ]; omega) (P.far g) (p := (2 ^ h : ℝ)⁻¹)
-    (P.frequency g) (fun ω _ w =>
+    (fun a i _ => P.frequency g a i) (fun ω _ w =>
       need r s P room hg deg budget bound valid short ω (u ω) (hu ω) w)
   exact pay.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast P.wires_le) (by positivity))
 

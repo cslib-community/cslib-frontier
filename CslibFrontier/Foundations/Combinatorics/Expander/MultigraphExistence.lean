@@ -44,8 +44,11 @@ public section
 namespace Cslib.RotationMap
 
 /-- The balanced-cut bound for the fixed 120-regular expander before relabelling edges. -/
-theorem card_le_minBalancedCut_expander (V : Type*) [Fintype V] [DecidableEq V] [Nontrivial V] :
+theorem card_le_minBalancedCut_expander (V : Type*) [Fintype V] [DecidableEq V] :
     (Fintype.card V : ℕ∞) ≤ 18000 * Multigraph.minBalancedCut (expander V).edgeEnds := by
+  cases subsingleton_or_nontrivial V
+  · rw [(Multigraph.minBalancedCut_eq_top_iff _).2 (Fintype.card_le_one_iff_subsingleton.2 ‹_›)]
+    simp
   let G := expander V
   have hh : 1 / 6000 ≤ G.edgeExpansion := le_edgeExpansion_expander V
   obtain ⟨S, _, _, eq⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut G.edgeEnds
