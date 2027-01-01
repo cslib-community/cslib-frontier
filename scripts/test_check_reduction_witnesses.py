@@ -918,6 +918,58 @@ theorem loss_le : schemeAdvantage S A n ≤ advantage G (certified A) n + loss A
 def attack (_S : Scheme) : Adversary := fun _ => ⟨fun _ => true⟩
 theorem attack_le : n ≤ schemeAdvantage S (attack S) n := Nat.le_refl _
 
+/-- Security game evaluation on the bounded side (like `Pr[...sufCmaGame ...] ≤ ... + advantage`). -/
+def sufGame (_S : Scheme) (_A : Adversary) (_n : Nat) : ProbComp Bool := ⟨fun _ => true⟩
+def evalProb (_p : ProbComp Bool) : Nat := 0
+def sufBoundRed (A : Adversary) : Adversary := A
+theorem isPPT_sufBoundRed (_h : IsPPT A) : IsPPT (sufBoundRed A) := trivial
+theorem sufBoundRed_le :
+    evalProb (sufGame S A n) ≤ advantage G (sufBoundRed A) n := Nat.zero_le _
+
+/-- Security experiment evaluation on the bounded side (like `ProbComp.eval (collisionExperiment ...)`). -/
+def collisionExperiment (_A : Adversary) (_n : Nat) : ProbComp Bool := ⟨fun _ => true⟩
+def expBoundRed (A : Adversary) : Adversary := A
+theorem isPPT_expBoundRed (_h : IsPPT A) : IsPPT (expBoundRed A) := trivial
+theorem expBoundRed_le :
+    evalProb (collisionExperiment A n) ≤ advantage G (expBoundRed A) n := Nat.zero_le _
+
+/-- Custom advantage wrapper unfolding in two steps to a strict advantage (like `gpvIBELWEProb`). -/
+def customProb (S : Scheme) (A : Adversary) (n : Nat) : Nat := schemeAdvantage S A n
+def customProbNested (S : Scheme) (A : Adversary) (n : Nat) : Nat := customProb S A n
+def unfoldAdvRed (A : Adversary) : Adversary := A
+theorem isPPT_unfoldAdvRed (_h : IsPPT A) : IsPPT (unfoldAdvRed A) := trivial
+theorem unfoldAdvRed_eq :
+    customProbNested S A n = advantage G (unfoldAdvRed A) n :=
+  Nat.le_antisymm (Nat.le_refl _) (Nat.le_refl _)
+
+/-- Numeric-valued short `*Adv` advantage alias (like `baseIndDollarAdv`). -/
+def shortAdv (_S : Scheme) (_A : Adversary) (n : Nat) : Nat := n
+def shortAdvRed (A : Adversary) : Adversary := A
+theorem isPPT_shortAdvRed (_h : IsPPT A) : IsPPT (shortAdvRed A) := trivial
+theorem shortAdvRed_le :
+    shortAdv S A n ≤ advantage G (shortAdvRed A) n := Nat.le_refl _
+
+/-- A reduction whose own name ends in `Adv` must remain detected as a reduction. -/
+def reductionAdv (A : Adversary) : Adversary := A
+theorem isPPT_reductionAdv (_h : IsPPT A) : IsPPT (reductionAdv A) := trivial
+theorem reductionAdv_le :
+    schemeAdvantage S A n ≤ advantage G (reductionAdv A) n := Nat.le_refl _
+
+/-- An impossibility lower bound whose bounded side is a completeness probability unfolding to
+`succProbability (acceptGame ...)` is excluded, as is direct evaluation of `acceptGame`. -/
+def succProbability (_p : ProbComp Bool) : Nat := 0
+def acceptGame (_S : Scheme) (_n : Nat) : ProbComp Bool := ⟨fun _ => true⟩
+def acceptProb (S : Scheme) (n : Nat) : Nat := succProbability (acceptGame S n)
+def impossibilityProtocol (S : Scheme) : Scheme := S
+def impossibilityEnv (_S : Scheme) : Adversary := fun _ => ⟨fun _ => true⟩
+theorem impossibility_le :
+    acceptProb S n ≤ 1 + schemeAdvantage (impossibilityProtocol S) (impossibilityEnv S) n :=
+  Nat.zero_le _
+theorem impossibility_acceptGame_le :
+    evalProb (acceptGame S n) ≤
+      1 + schemeAdvantage (impossibilityProtocol S) (impossibilityEnv S) n :=
+  Nat.zero_le _
+
 /-- A simulator on the bounded side (a known gap). -/
 def simulator (A : Adversary) : Adversary := A
 theorem simulator_le : schemeAdvantage S (simulator A) n ≤ advantage G (certified A) n :=
@@ -1248,8 +1300,19 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(self.certificate("typedScheme"), ("", ()))
 
     def test_schemes_laws_numbers_and_attacks_are_not_reductions(self) -> None:
-        for name in ("derivedScheme", "keyLaw", "loss", "attack", "privatelyStated"):
+        for name in ("derivedScheme", "keyLaw", "loss", "attack", "privatelyStated",
+                     "impossibilityProtocol", "impossibilityEnv"):
             self.assertNotIn(name, self.reductions)
+
+    def test_bounded_side_security_metrics_are_covered(self) -> None:
+        for name, wit in (
+            ("sufBoundRed", "isPPT_sufBoundRed"),
+            ("expBoundRed", "isPPT_expBoundRed"),
+            ("unfoldAdvRed", "isPPT_unfoldAdvRed"),
+            ("shortAdvRed", "isPPT_shortAdvRed"),
+            ("reductionAdv", "isPPT_reductionAdv"),
+        ):
+            self.assertEqual(self.certificate(name), ("direct", (wit,)), name)
 
     def test_known_limitations(self) -> None:
         # Review covers these cases (the reader's docstring, "Known gaps of this mode").
@@ -1259,7 +1322,7 @@ class CompiledFixtureTests(unittest.TestCase):
                          [t for r in self.reductions.values() for t in r.theorems])
 
     def test_exactly_the_expected_reductions(self) -> None:
-        self.assertEqual(len(self.reductions), 14)
+        self.assertEqual(len(self.reductions), 19)
         self.assertEqual(len(c.uncertified(self.reductions)), 9)
         self.assertEqual(self.summary["missing"], [])
 
