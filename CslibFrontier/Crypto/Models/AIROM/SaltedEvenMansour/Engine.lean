@@ -46,6 +46,53 @@ private theorem abs_avg_sub_le {ι : Type*} [Fintype ι] (c : ℝ) (hc : 0 ≤ c
   exact mul_le_mul_of_nonneg_left
     ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => hle i)) hc
 
+private theorem abs_sub_le_one {x y : ℝ} (hx : 0 ≤ x ∧ x ≤ 1) (hy : 0 ≤ y ∧ y ≤ 1) :
+    |x - y| ≤ 1 :=
+  abs_le.mpr ⟨by linarith [hx.1, hy.2], by linarith [hx.2, hy.1]⟩
+
+private theorem idealCyl_query_inl [Fintype Salt] [DecidableEq Salt]
+    (O : BitFixingOracle (Salt × BitString m) (BitString m) P)
+    (J_ro : Finset (Salt × BitString m)) (z_ro : Salt × BitString m → BitString m)
+    (J_enc : Finset (BitString m)) (z_enc : BitString m → BitString m)
+    (d : ℕ) (cont : Fin (d + 1) → (BitString m → BitString m) →
+      ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool) :
+    idealCyl O J_ro z_ro J_enc z_enc
+        (fun f => OracleComp.query (Sum.inl d) >>= fun c => cont c f) =
+      ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1),
+        idealCyl O J_ro z_ro J_enc z_enc (fun f => cont c f) := by
+  unfold idealCyl
+  rw [← Finset.mul_sum, mul_left_comm]
+  congr 1
+  rw [Finset.sum_comm, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun f _ => ?_
+  by_cases hJ : ∀ x ∈ J_enc, f x = z_enc x
+  · rw [ite_eq_left hJ, cylinderAcc_query_inl]
+    simp_rw [Finset.mul_sum, ite_eq_left hJ]
+    exact Finset.sum_congr rfl fun c _ => by ring
+  · simp [ite_eq_right hJ]
+
+private theorem realCyl_congr_acc [Fintype Salt] [DecidableEq Salt]
+    (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (a : Salt) (k : BitString m)
+    (J_ro : Finset (Salt × BitString m)) (z_ro : Salt × BitString m → BitString m)
+    (J_enc : Finset (BitString m)) (z_enc : BitString m → BitString m)
+    {p₁ p₂ : ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool}
+    (h : cylinderAcc O.toPMF (combSet a k J_ro J_enc) (combVals k J_ro z_ro z_enc) p₁ =
+      cylinderAcc O.toPMF (combSet a k J_ro J_enc) (combVals k J_ro z_ro z_enc) p₂) :
+    realCyl O a k J_ro z_ro J_enc z_enc p₁ = realCyl O a k J_ro z_ro J_enc z_enc p₂ := by
+  unfold realCyl
+  rw [h]
+
+private theorem idealCyl_congr_acc [Fintype Salt] [DecidableEq Salt]
+    (O : BitFixingOracle (Salt × BitString m) (BitString m) P)
+    (J_ro : Finset (Salt × BitString m)) (z_ro : Salt × BitString m → BitString m)
+    (J_enc : Finset (BitString m)) (z_enc : BitString m → BitString m)
+    {p₁ p₂ : (BitString m → BitString m) →
+      ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool}
+    (h : ∀ f, cylinderAcc O.toPMF J_ro z_ro (p₁ f) = cylinderAcc O.toPMF J_ro z_ro (p₂ f)) :
+    idealCyl O J_ro z_ro J_enc z_enc p₁ = idealCyl O J_ro z_ro J_enc z_enc p₂ := by
+  unfold idealCyl
+  simp only [h]
+
 private theorem abs_step_inr_fresh_le [Fintype Salt] [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (a : Salt) (k : BitString m)
     (cR : α → ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool)
@@ -69,20 +116,13 @@ private theorem abs_step_inr_fresh_le [Fintype Salt] [DecidableEq Salt] {α : Ty
         idealTraceProg O cT (insert q J₁) (Function.update z₁ q y) J₂ z₂ (cont y)) := by
   by_cases hhit : ∃ x ∈ J₂, q = (a, x + k)
   · obtain ⟨x, hx, rfl⟩ := hhit
-    have hb1 : badProb O.fixed a k ((PMF.uniformOfFintype (BitString m)).bind fun y =>
-        idealTraceProg O cT (insert (a, x + k) J₁) (Function.update z₁ (a, x + k) y)
-          J₂ z₂ (cont y)) = 1 :=
-      badProb_eq_one_of_support O.fixed a k fun pair hp => by
-        obtain ⟨y, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
-        obtain ⟨h1, h2⟩ := idealTraceProg_mono O cT hmono (cont y)
-          (insert (a, x + k) J₁) (Function.update z₁ (a, x + k) y) J₂ z₂ pair hy
-        exact ⟨x, h2 hx, Or.inr (h1 (Finset.mem_insert_self _ _))⟩
-    have hrb := realCyl_mem_Icc O z₁ z₂ hro hgood
-      ((OracleComp.query (Sum.inr (a, x + k)) >>= cont) >>= cR)
-    have hib := idealCyl_mem_Icc O z₁ J₂ z₂ hro
-      (fun f => (OracleComp.query (Sum.inr (a, x + k)) >>= cont) >>= fun v => cI v f)
-    rw [hb1, abs_le]
-    exact ⟨by linarith [hrb.1, hib.2], by linarith [hrb.2, hib.1]⟩
+    rw [badProb_eq_one_of_support O.fixed a k fun pair hp => by
+      obtain ⟨y, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
+      obtain ⟨h1, h2⟩ := idealTraceProg_mono O cT hmono (cont y)
+        (insert (a, x + k) J₁) (Function.update z₁ (a, x + k) y) J₂ z₂ pair hy
+      exact ⟨x, h2 hx, Or.inr (h1 (Finset.mem_insert_self _ _))⟩]
+    exact abs_sub_le_one (realCyl_mem_Icc O z₁ z₂ hro hgood _)
+      (idealCyl_mem_Icc O z₁ J₂ z₂ hro _)
   · have hnotC : q ∉ combSet a k J₁ J₂ := fun hm =>
       (Finset.mem_union.mp hm).elim hR fun hmE => by
         obtain ⟨x, hx, heq⟩ := Finset.mem_image.mp hmE
@@ -140,96 +180,43 @@ private theorem abs_step_le_badProb [Fintype Salt] [DecidableEq Salt] {α : Type
     intro J₁ z₁ J₂ z₂ hro hgood
     cases q with
     | inl d =>
-      have hba : (PFunctor.FreeM.bind (OracleComp.query (Sum.inl d)) cont >>= cR) =
-          (OracleComp.query (Sum.inl d) >>= fun c => cont c >>= cR) := rfl
+      change |realCyl O a k J₁ z₁ J₂ z₂
+            (OracleComp.query (Sum.inl d) >>= fun c => cont c >>= cR) -
+          idealCyl O J₁ z₁ J₂ z₂
+            (fun f => OracleComp.query (Sum.inl d) >>= fun c => cont c >>= fun v => cI v f)| ≤ _
       have hr : realCyl O a k J₁ z₁ J₂ z₂
-            (PFunctor.FreeM.bind (OracleComp.query (Sum.inl d)) cont >>= cR) =
+            (OracleComp.query (Sum.inl d) >>= fun c => cont c >>= cR) =
           ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1),
             realCyl O a k J₁ z₁ J₂ z₂ (cont c >>= cR) := by
         unfold realCyl
-        rw [hba, cylinderAcc_query_inl, mul_left_comm, Finset.mul_sum]
-      have hi : idealCyl O J₁ z₁ J₂ z₂
-            (fun f => PFunctor.FreeM.bind (OracleComp.query (Sum.inl d)) cont >>= fun v => cI v f) =
-          ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1),
-            idealCyl O J₁ z₁ J₂ z₂ (fun f => cont c >>= fun v => cI v f) := by
-        unfold idealCyl
-        have hbf (f : BitString m → BitString m) :
-            (PFunctor.FreeM.bind (OracleComp.query (Sum.inl d)) cont >>= fun v => cI v f) =
-              (OracleComp.query (Sum.inl d) >>= fun c => cont c >>= fun v => cI v f) := rfl
-        simp_rw [hbf]
-        have hs : (∑ f : BitString m → BitString m, if ∀ x ∈ J₂, f x = z₂ x then
-              (uniformOracle (BitString m) (BitString m) f).toReal * cylinderAcc O.toPMF J₁ z₁
-                (OracleComp.query (Sum.inl d) >>= fun c => cont c >>= fun v => cI v f) else 0) =
-            ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), ∑ f : BitString m → BitString m,
-              if ∀ x ∈ J₂, f x = z₂ x then
-                (uniformOracle (BitString m) (BitString m) f).toReal *
-                  cylinderAcc O.toPMF J₁ z₁ (cont c >>= fun v => cI v f) else 0 := by
-          trans ∑ f : BitString m → BitString m, ∑ c : Fin (d + 1),
-              ((d + 1 : ℕ) : ℝ)⁻¹ * if ∀ x ∈ J₂, f x = z₂ x then
-                (uniformOracle (BitString m) (BitString m) f).toReal *
-                  cylinderAcc O.toPMF J₁ z₁ (cont c >>= fun v => cI v f) else 0
-          · refine Finset.sum_congr rfl fun f _ => ?_
-            by_cases hJ : ∀ x ∈ J₂, f x = z₂ x
-            · rw [ite_eq_left hJ, cylinderAcc_query_inl, Finset.mul_sum, Finset.mul_sum]
-              refine Finset.sum_congr rfl fun c _ => ?_
-              rw [ite_eq_left hJ]
-              ring
-            · simp [hJ]
-          · rw [Finset.sum_comm, Finset.mul_sum]
-            exact Finset.sum_congr rfl fun c _ => (Finset.mul_sum _ _ _).symm
-        rw [hs, mul_left_comm]
-        exact congrArg (((d + 1 : ℕ) : ℝ)⁻¹ * ·) (Finset.mul_sum _ _ _)
-      rw [hr, hi, idealTraceProg_query_inl, badProb_bind]
+        rw [cylinderAcc_query_inl, mul_left_comm, Finset.mul_sum]
+      rw [hr, idealCyl_query_inl, idealTraceProg_query_inl, badProb_bind]
       simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fin]
       rw [← Finset.mul_sum]
       exact abs_avg_sub_le ((d + 1 : ℕ) : ℝ)⁻¹ (by positivity) _ _ _
         fun c => ih c J₁ z₁ J₂ z₂ hro hgood
     | inr q =>
       rw [idealTraceProg_query_inr]
-      have hbaR : (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont >>= cR) =
-          (OracleComp.query (Sum.inr q) >>= fun r => cont r >>= cR) := rfl
-      have hbaI (f : BitString m → BitString m) :
-          (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont >>= fun v => cI v f) =
-            (OracleComp.query (Sum.inr q) >>= fun r => cont r >>= fun v => cI v f) := rfl
+      change |realCyl O a k J₁ z₁ J₂ z₂
+            (OracleComp.query (Sum.inr q) >>= fun r => cont r >>= cR) -
+          idealCyl O J₁ z₁ J₂ z₂
+            (fun f => OracleComp.query (Sum.inr q) >>= fun r => cont r >>= fun v => cI v f)| ≤ _
       by_cases hF : q ∈ O.fixed
       · rw [ite_eq_left hF]
         have hs := fun H hH => (O.mem_support_toPMF_iff H).mp hH
-        have hr : realCyl O a k J₁ z₁ J₂ z₂
-              (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont >>= cR) =
-            realCyl O a k J₁ z₁ J₂ z₂ (cont (O.vals q) >>= cR) := by
-          unfold realCyl
-          rw [hbaR, cylinderAcc_query_inr_fixed O.toPMF _ _ hs hF]
-        have hi : idealCyl O J₁ z₁ J₂ z₂
-              (fun f => PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont >>=
-                fun v => cI v f) =
-            idealCyl O J₁ z₁ J₂ z₂ (fun f => cont (O.vals q) >>= fun v => cI v f) := by
-          unfold idealCyl
-          congr 1
-          refine Finset.sum_congr rfl fun f _ => ?_
-          dsimp only
-          rw [hbaI f, cylinderAcc_query_inr_fixed O.toPMF _ _ hs hF]
-        rw [hr, hi]
+        rw [realCyl_congr_acc O a k J₁ z₁ J₂ z₂ (cylinderAcc_query_inr_fixed O.toPMF _ _ hs hF _),
+          idealCyl_congr_acc O J₁ z₁ J₂ z₂ fun f =>
+            cylinderAcc_query_inr_fixed O.toPMF J₁ z₁ hs hF (fun r => cont r >>= fun v => cI v f)]
         exact ih (O.vals q) J₁ z₁ J₂ z₂ hro hgood
       · rw [ite_eq_right hF]
         by_cases hR : q ∈ J₁
         · rw [ite_eq_left hR]
           have hmem : q ∈ combSet a k J₁ J₂ := Finset.mem_union_left _ hR
           have hval : combVals k J₁ z₁ z₂ q = z₁ q := by simp [combVals, hR]
-          have hr : realCyl O a k J₁ z₁ J₂ z₂
-                (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont >>= cR) =
-              realCyl O a k J₁ z₁ J₂ z₂ (cont (z₁ q) >>= cR) := by
-            unfold realCyl
-            rw [hbaR, cylinderAcc_query_inr_mem O.toPMF _ hmem, hval]
-          have hi : idealCyl O J₁ z₁ J₂ z₂
-                (fun f => PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont >>=
-                  fun v => cI v f) =
-              idealCyl O J₁ z₁ J₂ z₂ (fun f => cont (z₁ q) >>= fun v => cI v f) := by
-            unfold idealCyl
-            congr 1
-            refine Finset.sum_congr rfl fun f _ => ?_
-            dsimp only
-            rw [hbaI f, cylinderAcc_query_inr_mem O.toPMF z₁ hR]
-          rw [hr, hi]
+          rw [realCyl_congr_acc O a k J₁ z₁ J₂ z₂
+              ((cylinderAcc_query_inr_mem O.toPMF _ hmem _).trans (by rw [hval])),
+            idealCyl_congr_acc O J₁ z₁ J₂ z₂ fun f =>
+              cylinderAcc_query_inr_mem O.toPMF z₁ hR (fun r => cont r >>= fun v => cI v f)]
           exact ih (z₁ q) J₁ z₁ J₂ z₂ hro hgood
         · rw [ite_eq_right hR]
           exact abs_step_inr_fresh_le O a k cR cI cT hmono hF hR hro hgood
@@ -258,20 +245,12 @@ private theorem abs_loop_enc_fresh_le [Fintype Salt] [DecidableEq Salt]
       badProb O.fixed a k ((PMF.uniformOfFintype (BitString m)).bind fun y =>
         idealTraceLoop O a B r' (some (st', y)) A₁ w₁ (insert x A₂) (Function.update w₂ x y)) := by
   by_cases hhit : (a, x + k) ∈ O.fixed ∨ (a, x + k) ∈ A₁
-  · have hb1 : badProb O.fixed a k ((PMF.uniformOfFintype (BitString m)).bind fun y =>
-        idealTraceLoop O a B r' (some (st', y)) A₁ w₁ (insert x A₂) (Function.update w₂ x y)) =
-        1 := badProb_eq_one_of_support O.fixed a k fun pair hp => by
+  · rw [badProb_eq_one_of_support O.fixed a k fun pair hp => by
       obtain ⟨y, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
       obtain ⟨h1, h2⟩ := idealTraceLoop_mono O a B r' (some (st', y))
         A₁ w₁ (insert x A₂) (Function.update w₂ x y) pair hy
-      exact ⟨x, h2 (Finset.mem_insert_self _ _), hhit.imp id fun h => h1 h⟩
-    have hrb := realCyl_mem_Icc O w₁ w₂ hA₁ hAg
-      (evalM a k x >>= fun y => emLoop a (evalM a k) B r' (some (st', y)))
-    have hib := idealCyl_mem_Icc O w₁ A₂ w₂ hA₁
-      (fun f => (pure (f x) : ProbOracleComp _ _) >>= fun y =>
-        emLoop a (fun w => pure (f w)) B r' (some (st', y)))
-    rw [hb1, abs_le]
-    exact ⟨by linarith [hrb.1, hib.2], by linarith [hrb.2, hib.1]⟩
+      exact ⟨x, h2 (Finset.mem_insert_self _ _), hhit.imp id fun h => h1 h⟩]
+    exact abs_sub_le_one (realCyl_mem_Icc O w₁ w₂ hA₁ hAg _) (idealCyl_mem_Icc O w₁ A₂ w₂ hA₁ _)
   · push Not at hhit
     have hnotC : (a, x + k) ∉ combSet a k A₁ A₂ := fun hm =>
       (Finset.mem_union.mp hm).elim hhit.2 fun hmE => by
@@ -291,31 +270,17 @@ private theorem abs_loop_enc_fresh_le [Fintype Salt] [DecidableEq Salt]
       change _ * cylinderAcc O.toPMF _ _ (OracleComp.query (Sum.inr (a, x + k)) >>= _) = _
       rw [cylinderAcc_split_coord O.toPMF _ hnotC, ← Equiv.sum_comp (Equiv.addRight k)]
       have hcard : A₁.card + (insert x A₂).card = A₁.card + A₂.card + 1 := by
-        rw [Finset.card_insert_of_notMem hx]
-        omega
+        rw [Finset.card_insert_of_notMem hx, add_assoc]
       simp_rw [hcard, pow_succ, ← Finset.mul_sum]
-      have hfac : ((2 : ℝ) ^ m) ^ (A₁.card + A₂.card) =
-          ((2 : ℝ) ^ m)⁻¹ * (((2 : ℝ) ^ m) ^ (A₁.card + A₂.card) * (2 : ℝ) ^ m) := by field_simp
-      calc ((2 : ℝ) ^ m) ^ (A₁.card + A₂.card) *
-              ∑ y : BitString m, cylinderAcc O.toPMF (insert (a, x + k) (combSet a k A₁ A₂))
-                (Function.update (combVals k A₁ w₁ w₂) (a, x + k) (Equiv.addRight k y))
-                (emLoop a (evalM a k) B r' (some (st', Equiv.addRight k y + k)))
-          = ((2 : ℝ) ^ m)⁻¹ * (((2 : ℝ) ^ m) ^ (A₁.card + A₂.card) * (2 : ℝ) ^ m) *
-              ∑ y : BitString m, cylinderAcc O.toPMF (combSet a k A₁ (insert x A₂))
-                (combVals k A₁ w₁ (Function.update w₂ x y))
-                (emLoop a (evalM a k) B r' (some (st', y))) := by
-            rw [← hfac]
-            congr 1
-            refine Finset.sum_congr rfl fun y _ => ?_
-            change cylinderAcc _ _ (Function.update _ _ (y + k))
-              (emLoop a (evalM a k) B r' (some (st', y + k + k))) = _
-            rw [BitString.add_cancel_right, combSet_insert_enc]
-            exact cylinderAcc_congr_vals O.toPMF _ (fun u hu =>
-              (combVals_update_enc_on a k w₁ w₂ hhit.2 y u
-                (combSet_insert_enc a k x A₁ A₂ ▸ hu)).symm) _
-        _ = _ := by
-          rw [mul_assoc]
-          rfl
+      rw [← mul_assoc, show ((2 : ℝ) ^ m)⁻¹ * (((2 : ℝ) ^ m) ^ (A₁.card + A₂.card) * (2 : ℝ) ^ m) =
+        ((2 : ℝ) ^ m) ^ (A₁.card + A₂.card) by field_simp]
+      congr 1
+      refine Finset.sum_congr rfl fun y _ => ?_
+      change cylinderAcc _ _ (Function.update _ _ (y + k))
+        (emLoop a (evalM a k) B r' (some (st', y + k + k))) = _
+      rw [BitString.add_cancel_right, combSet_insert_enc]
+      exact cylinderAcc_congr_vals O.toPMF _ (fun u hu =>
+        (combVals_update_enc_on a k w₁ w₂ hhit.2 y u (combSet_insert_enc a k x A₁ A₂ ▸ hu)).symm) _
     have hi : idealCyl O A₁ w₁ A₂ w₂
           (fun f => (pure (f x) : ProbOracleComp _ _) >>= fun y =>
             emLoop a (fun w => pure (f w)) B r' (some (st', y))) =
@@ -399,6 +364,19 @@ private theorem abs_loop_enc_mem_eq [Fintype Salt] [DecidableEq Salt]
     exact idealCyl_enc_mem O A₁ w₁ w₂ hx
       fun y f => emLoop a (fun w => pure (f w)) B r' (some (st', y))
 
+private theorem abs_loop_base_bool [Fintype Salt] [DecidableEq Salt]
+    (O : BitFixingOracle (Salt × BitString m) (BitString m) P) {a : Salt} {k : BitString m}
+    {A₁ : Finset (Salt × BitString m)} (w₁ : Salt × BitString m → BitString m)
+    {A₂ : Finset (BitString m)} (w₂ : BitString m → BitString m)
+    (hA₁ : Disjoint A₁ O.fixed) (hAg : ¬ IsBadKey O.fixed a k A₁ A₂)
+    (b : Bool) (μ : PMF (Finset (Salt × BitString m) × Finset (BitString m))) :
+    |realCyl O a k A₁ w₁ A₂ w₂ (pure b) - idealCyl O A₁ w₁ A₂ w₂ (fun _ => pure b)| ≤
+      badProb O.fixed a k μ := by
+  cases b
+  · simp [realCyl, idealCyl, cylinderAcc_pure_false, badProb_nonneg]
+  · rw [abs_loop_base_true O w₁ w₂ hA₁ hAg, sub_self, abs_zero]
+    exact badProb_nonneg _ _ _ _
+
 private theorem abs_loop_succ_le_badProb [Fintype Salt] [DecidableEq Salt]
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (a : Salt) (k : BitString m)
     (B : Salt × Option (State × BitString m) →
@@ -416,8 +394,7 @@ private theorem abs_loop_succ_le_badProb [Fintype Salt] [DecidableEq Salt]
         idealCyl O J₁ z₁ J₂ z₂ (fun f => emLoop a (fun x => pure (f x)) B (r' + 1) st)| ≤
       badProb O.fixed a k (idealTraceLoop O a B (r' + 1) st J₁ z₁ J₂ z₂) :=
   let cR : ((BitString m × State) ⊕ Bool) →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool := fun resp =>
-    match resp with
+      ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool := fun resp => match resp with
     | Sum.inr b => pure b
     | Sum.inl (x, st') => evalM a k x >>= fun y => emLoop a (evalM a k) B r' (some (st', y))
   let cI : ((BitString m × State) ⊕ Bool) → (BitString m → BitString m) →
@@ -427,9 +404,8 @@ private theorem abs_loop_succ_le_badProb [Fintype Salt] [DecidableEq Salt]
     | Sum.inl (x, st') =>
       (pure (f x) : ProbOracleComp _ _) >>= fun y =>
         emLoop a (fun w => pure (f w)) B r' (some (st', y))
-  let cT : ((BitString m × State) ⊕ Bool) →
-      Finset (Salt × BitString m) → (Salt × BitString m → BitString m) →
-      Finset (BitString m) → (BitString m → BitString m) →
+  let cT : ((BitString m × State) ⊕ Bool) → Finset (Salt × BitString m) →
+      (Salt × BitString m → BitString m) → Finset (BitString m) → (BitString m → BitString m) →
       PMF (Finset (Salt × BitString m) × Finset (BitString m)) := fun resp A₁ w₁ A₂ w₂ =>
     match resp with
     | Sum.inr _ => PMF.pure (A₁, A₂)
@@ -446,36 +422,26 @@ private theorem abs_loop_succ_le_badProb [Fintype Salt] [DecidableEq Salt]
     (fun resp A₁ w₁ A₂ w₂ pair hp => by
       cases resp with
       | inr _ =>
-        simp only [cT, PMF.mem_support_iff, PMF.pure_apply, ne_eq, ite_eq_right_iff,
-          one_ne_zero, imp_false, not_not] at hp
-        subst hp
+        obtain rfl : pair = (A₁, A₂) := by simpa [cT] using hp
         exact ⟨Finset.Subset.rfl, Finset.Subset.rfl⟩
       | inl xs =>
         dsimp only [cT] at hp
-        by_cases hx : xs.1 ∈ A₂
-        · rw [ite_eq_left hx] at hp
-          exact idealTraceLoop_mono O a B r' (some (xs.2, w₂ xs.1)) A₁ w₁ A₂ w₂ pair hp
-        · rw [ite_eq_right hx] at hp
-          obtain ⟨y, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
+        split_ifs at hp with hx
+        · exact idealTraceLoop_mono O a B r' (some (xs.2, w₂ xs.1)) A₁ w₁ A₂ w₂ pair hp
+        · obtain ⟨y, _, hy⟩ := (PMF.mem_support_bind_iff _ _ _).mp hp
           obtain ⟨h1, h2⟩ := idealTraceLoop_mono O a B r' (some (xs.2, y))
             A₁ w₁ (insert xs.1 A₂) (Function.update w₂ xs.1 y) pair hy
           exact ⟨h1, (Finset.subset_insert xs.1 A₂).trans h2⟩)
     (fun resp A₁ w₁ A₂ w₂ hA₁ hAg => by
       cases resp with
-      | inr b => cases b
-                 · simp [cR, cI, realCyl, idealCyl, cylinderAcc_pure_false, badProb_nonneg]
-                 · dsimp only [cR, cI]
-                   rw [abs_loop_base_true O w₁ w₂ hA₁ hAg, sub_self, abs_zero]
-                   exact badProb_nonneg _ _ _ _
+      | inr b => exact abs_loop_base_bool O w₁ w₂ hA₁ hAg b _
       | inl xs =>
         dsimp only [cR, cI, cT]
-        by_cases hx : xs.1 ∈ A₂
-        · rw [ite_eq_left hx]
-          obtain ⟨hr, hi⟩ := abs_loop_enc_mem_eq O a k B (r' := r') (st' := xs.2) hx hAg
+        split_ifs with hx
+        · obtain ⟨hr, hi⟩ := abs_loop_enc_mem_eq O a k B (r' := r') (st' := xs.2) hx hAg
           rw [hr, hi]
           exact ih (some (xs.2, w₂ xs.1)) A₁ w₁ A₂ w₂ hA₁ hAg
-        · rw [ite_eq_right hx]
-          exact abs_loop_enc_fresh_le O a k B hx hA₁ hAg fun y hAg' =>
+        · exact abs_loop_enc_fresh_le O a k B hx hA₁ hAg fun y hAg' =>
             ih (some (xs.2, y)) A₁ w₁ (insert xs.1 A₂) (Function.update w₂ xs.1 y) hA₁ hAg')
     (B (a, st)) J₁ z₁ J₂ z₂ hro hgood
 
@@ -506,18 +472,12 @@ private theorem abs_loop_le_badProb [Fintype Salt] [DecidableEq Salt]
     unfold emLoop idealTraceLoop
     refine (abs_step_le_badProb O a k cR cI cT
       (fun _ A₁ _ A₂ _ pair hp => by
-        simp only [cT, PMF.mem_support_iff, PMF.pure_apply, ne_eq, ite_eq_right_iff,
-          one_ne_zero, imp_false, not_not] at hp
-        subst hp
+        obtain rfl : pair = (A₁, A₂) := by simpa [cT] using hp
         exact ⟨Finset.Subset.rfl, Finset.Subset.rfl⟩)
       (fun resp A₁ w₁ A₂ w₂ hA₁ hAg => by
         cases resp with
-        | inl _ => simp [cR, cI, realCyl, idealCyl, cylinderAcc_pure_false, badProb_nonneg]
-        | inr b => cases b
-                   · simp [cR, cI, realCyl, idealCyl, cylinderAcc_pure_false, badProb_nonneg]
-                   · dsimp only [cR, cI]
-                     rw [abs_loop_base_true O w₁ w₂ hA₁ hAg, sub_self, abs_zero]
-                     exact badProb_nonneg _ _ _ _)
+        | inl _ => exact abs_loop_base_bool O w₁ w₂ hA₁ hAg false _
+        | inr b => exact abs_loop_base_bool O w₁ w₂ hA₁ hAg b _)
       (B (a, st)) J₁ z₁ J₂ z₂ hro hgood)
   | succ r' ih =>
     intro st J₁ z₁ J₂ z₂ hro hgood
@@ -534,8 +494,7 @@ private theorem sum_badKey_le [DecidableEq Salt]
     rintro k ⟨x, hx, hm⟩
     have hu : (a, x + k) ∈ U := Finset.mem_filter.mpr ⟨Finset.mem_union.mpr hm, rfl⟩
     refine Finset.mem_biUnion.mpr ⟨x, hx, Finset.mem_image.mpr ⟨(a, x + k), hu, ?_⟩⟩
-    dsimp only
-    rw [add_comm x k, add_assoc, BitString.add_self, add_zero]
+    rw [add_comm x k, BitString.add_cancel_right]
   have hsum : (∑ k : BitString m, if IsBadKey F a k J_ro J_enc then (1 : ℝ) else 0) ≤
       (badSet.card : ℝ) := by
     calc _ ≤ ∑ k : BitString m, if k ∈ badSet then (1 : ℝ) else 0 :=
