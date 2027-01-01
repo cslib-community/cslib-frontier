@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.Defs
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.BelowCut
 import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.ChainPlant
 import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.EventB
@@ -43,6 +44,22 @@ private def wotsWin {Salt X Msg State : Type} {L w : ℕ}
     | none => if requireSign then false else wotsVerify enc H a pk m sig
     | some m₀ => decide (m ≠ m₀) && wotsVerify enc H a pk m sig
 
+/-- Round-2 continuation running round 2 against `O₂ m₀` and verifying against `Oᵥ`. -/
+private abbrev wotsRunCont {Salt X Msg State : Type} {L w : ℕ}
+    [DecidableEq X] [DecidableEq Msg]
+    (requireSign : Bool) (enc : Msg → Fin L → Fin w)
+    (O₂ : Msg → WotsDom Salt X L w → X) (Oᵥ : WotsDom Salt X L w → X) (a : Salt)
+    (B : WotsChallenge Salt X State L →
+      ProbOracleComp (fun _ : WotsDom Salt X L w => X) (WotsQuery Msg X State L))
+    (k : Fin L × Fin w → X) (pk : Fin L → X)
+    (resp : WotsQuery Msg X State L) : ProbComp Bool :=
+  match resp with
+  | .forge _ _ => pure (wotsWin requireSign enc Oᵥ a pk none resp)
+  | .sign m₀ st' =>
+    ProbOracleComp.run (B ⟨a, pk, some (st', fun i => k (i, enc m₀ i))⟩)
+      (fun q => pure (O₂ m₀ q)) >>=
+      fun resp₂ => pure (wotsWin requireSign enc Oᵥ a pk (some m₀) resp₂)
+
 /-- Two-round experiment evaluation against oracle `H`, salt `a`, and chain table `y`. -/
 private noncomputable def wotsRunReal {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq X] [DecidableEq Msg] [Nonempty X]
@@ -50,33 +67,24 @@ private noncomputable def wotsRunReal {Salt X Msg State : Type} {L w : ℕ}
     (B : WotsChallenge Salt X State L →
       ProbOracleComp (fun _ : WotsDom Salt X L w => X) (WotsQuery Msg X State L))
     (a : Salt) (H : WotsDom Salt X L w → X) (y : Fin L × Fin w → X) : ℝ :=
-  Pr[ProbOracleComp.run (B ⟨a, tablePk y, none⟩) (fun q => pure (H q)) >>= fun resp =>
-    match resp with
-    | .forge _ _ => pure (wotsWin requireSign enc H a (tablePk y) none resp)
-    | .sign m₀ st' =>
-      ProbOracleComp.run (B ⟨a, tablePk y, some (st', fun i => y (i, enc m₀ i))⟩)
-        (fun q => pure (H q)) >>= fun resp₂ =>
-          pure (wotsWin requireSign enc H a (tablePk y) (some m₀) resp₂)]
+  Pr[ProbOracleComp.run (B ⟨a, tablePk y, none⟩) (fun q => pure (H q)) >>=
+    wotsRunCont requireSign enc (fun _ => H) H a B y (tablePk y)]
 
 /-- Round-2 continuation for the hybrid salted WOTS game under oracle `plantAll` (`useAll = true`)
 or `plantCut` (`useAll = false`). -/
-private noncomputable def wotsRunR2 {Salt X Msg State : Type} {L w : ℕ}
+private abbrev wotsRunR2 {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
     (B : WotsChallenge Salt X State L →
       ProbOracleComp (fun _ : WotsDom Salt X L w => X) (WotsQuery Msg X State L))
     (useAll : Bool) (k : Fin L × Fin w → X) (pk : Fin L → X)
     (resp : WotsQuery Msg X State L) : ProbComp Bool :=
-  match resp with
-  | .forge _ _ => pure (wotsWin requireSign enc (plantAll H₀ a k) a pk none resp)
-  | .sign m₀ st' =>
-    let O2 := if useAll then plantAll H₀ a k else plantCut H₀ a k (fun i => (enc m₀ i).val)
-    ProbOracleComp.run (B ⟨a, pk, some (st', fun i => k (i, enc m₀ i))⟩)
-      (fun q => pure (O2 q)) >>=
-      fun resp₂ => pure (wotsWin requireSign enc (plantAll H₀ a k) a pk (some m₀) resp₂)
+  wotsRunCont requireSign enc
+    (fun m₀ => if useAll then plantAll H₀ a k else plantCut H₀ a k (fun i => (enc m₀ i).val))
+    (plantAll H₀ a k) a B k pk resp
 
 /-- Round-2 continuation tracking `hitBelowCut` in the hybrid salted WOTS game. -/
-private noncomputable def wotsHitR2 {Salt X Msg State : Type} {L w : ℕ}
+private abbrev wotsHitR2 {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
     (B : WotsChallenge Salt X State L →
@@ -93,34 +101,24 @@ private noncomputable def wotsHitR2 {Salt X Msg State : Type} {L w : ℕ}
         | .sign _ _ => false
         | .forge m sig => hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig)
 
-private theorem prob_and_sub_le {α : Type} (p : ProbComp α) (f g : α → Bool) :
-    Pr[p >>= fun v => pure (f v)] - Pr[p >>= fun v => pure (g v)] ≤
-      Pr[p >>= fun v => pure (f v && !g v)] := by
-  have hsum_bd (h : α → Bool) :
-      Summable fun v => (ProbComp.eval p v).toReal * if h v = true then (1 : ℝ) else 0 :=
-    Summable.of_norm_bounded (Probability.PMF.summable_toReal (ProbComp.eval p)) fun v => by
-      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-      cases h v with
-      | false => simp
-      | true => simp
-  rw [ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum,
-    ProbComp.probability_bind_tsum]
-  have hpure (b : Bool) : Pr[(pure b : ProbComp Bool)] = if b = true then (1 : ℝ) else 0 :=
-    match b with
-    | false => by simp [ProbComp.eval_pure]
-    | true => by simp [ProbComp.eval_pure]
-  simp_rw [hpure]
-  have hsub (v : α) : (if f v = true then (1 : ℝ) else 0) - (if g v = true then 1 else 0) ≤
-      if (f v && !g v) = true then 1 else 0 :=
-    match f v, g v with
-    | false, false => by norm_num
-    | false, true => by norm_num
-    | true, false => by norm_num
-    | true, true => by norm_num
-  rw [← Summable.tsum_sub (hsum_bd f) (hsum_bd g)]
-  refine ((hsum_bd f).sub (hsum_bd g)).tsum_le_tsum (fun v => ?_) (hsum_bd fun v => f v && !g v)
-  rw [← mul_sub]
-  exact mul_le_mul_of_nonneg_left (hsub v) ENNReal.toReal_nonneg
+/-- Round-2 continuation tracking `wotsWin && !hitBelowCut` in the hybrid salted WOTS game. -/
+private noncomputable def wotsNoHitR2 {Salt X Msg State : Type} {L w : ℕ}
+    [DecidableEq Salt] [DecidableEq X] [DecidableEq Msg]
+    (requireSign : Bool) (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
+    (B : WotsChallenge Salt X State L →
+      ProbOracleComp (fun _ : WotsDom Salt X L w => X) (WotsQuery Msg X State L))
+    (k : Fin L × Fin w → X) (pk : Fin L → X)
+    (resp : WotsQuery Msg X State L) : ProbComp Bool :=
+  match resp with
+  | .forge m sig =>
+    pure (wotsWin (State := State) requireSign enc (plantAll H₀ a k) a pk none (.forge m sig) &&
+      !(if requireSign then false else hitBelowCut enc H₀ a k (fun _ => w - 1) m sig))
+  | .sign m₀ st' =>
+    ProbOracleComp.run (B ⟨a, pk, some (st', fun i => k (i, enc m₀ i))⟩)
+      (fun q => pure (plantCut H₀ a k (fun i => (enc m₀ i).val) q)) >>= fun resp₂ =>
+      pure (wotsWin requireSign enc (plantAll H₀ a k) a pk (some m₀) resp₂ && match resp₂ with
+        | .sign _ _ => false
+        | .forge m sig => !hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig)
 
 /-- Pointwise dominance relating `wotsRunR2 false` minus `wotsHitR2` to `hybridWatchProg`. -/
 private theorem bfrom_saltedWots_win_sub_hitA_le {Salt X Msg State : Type} {L w : ℕ}
@@ -138,37 +136,35 @@ private theorem bfrom_saltedWots_win_sub_hitA_le {Salt X Msg State : Type} {L w 
         wotsHitR2 requireSign enc H₀ a B k pk] ≤
       Pr[ProbOracleComp.run (hybridWatchProg requireSign enc a k pk B) fun q => pure (H₀ q)] := by
   refine le_trans ?_ (hybrid_win_sub_hitA_le_watch requireSign enc hinc hdom H₀ a k pk hpk B)
-  let p := ProbOracleComp.run (B ⟨a, pk, none⟩) (fun q => pure (H₀ q))
-  have hsb (f : WotsQuery Msg X State L → ProbComp Bool) :
-      Summable fun r => (ProbComp.eval p r).toReal * Pr[f r] :=
-    Summable.of_norm_bounded (Probability.PMF.summable_toReal (ProbComp.eval p)) fun r => by
-      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg,
-        abs_of_nonneg ENNReal.toReal_nonneg]
-      exact mul_le_of_le_one_right ENNReal.toReal_nonneg (Probability.PMF.toReal_apply_le_one _ _)
-  rw [ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum,
-    ProbComp.probability_bind_tsum,
-    ← Summable.tsum_sub (hsb (wotsRunR2 requireSign enc H₀ a B false k pk))
-      (hsb (wotsHitR2 requireSign enc H₀ a B k pk))]
-  refine ((hsb _).sub (hsb _)).tsum_le_tsum (fun resp => ?_) (hsb _)
-  rw [← mul_sub]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  cases resp with
-  | forge m sig =>
-    exact prob_and_sub_le (pure ())
-      (fun _ => wotsWin requireSign enc (plantAll H₀ a k) a pk none (.forge m sig))
-      (fun _ => if requireSign then false else hitBelowCut enc H₀ a k (fun _ => w - 1) m sig)
-  | sign m₀ st' =>
-    refine (prob_and_sub_le _
-      (fun (resp₂ : WotsQuery Msg X State L) =>
-        wotsWin requireSign enc (plantAll H₀ a k) a pk (some m₀) resp₂)
-      (fun (resp₂ : WotsQuery Msg X State L) => match resp₂ with
-        | .sign _ _ => false
-        | .forge m sig => hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig)).trans_eq ?_
-    dsimp only
-    exact congrArg (fun g => Pr[_ >>= g]) (funext fun resp₂ => by
-      cases resp₂ with
-      | sign _ _ => simp [wotsWin]
-      | forge _ _ => simp [wotsWin])
+  let p := ProbComp.eval (ProbOracleComp.run (B ⟨a, pk, none⟩) (fun q => pure (H₀ q)))
+  have hle : (p.bind fun r => ProbComp.eval (wotsRunR2 requireSign enc H₀ a B false k pk r)) true ≤
+      (p.bind fun r => ProbComp.eval (wotsHitR2 requireSign enc H₀ a B k pk r)) true +
+        (p.bind fun r => ProbComp.eval (wotsNoHitR2 requireSign enc H₀ a B k pk r)) true := by
+    simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
+    refine tsum_le_tsum fun r => mul_le_mul_of_nonneg_left ?_ (zero_le (a := p r))
+    cases r with
+    | forge m sig =>
+      cases requireSign <;> simp [wotsRunR2, wotsRunCont, wotsHitR2, wotsNoHitR2, wotsWin,
+        ProbComp.eval_pure, PMF.pure_apply]
+      cases wotsVerify enc (plantAll H₀ a k) a pk m sig <;>
+        cases hitBelowCut enc H₀ a k (fun _ => w - 1) m sig <;> simp
+    | sign m₀ st' =>
+      simpa only [Game.succProbability, ENNReal.coe_add,
+        ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ← ProbComp.eval_pure, ← ProbComp.eval_bind,
+        wotsRunR2, wotsRunCont, wotsHitR2, wotsNoHitR2, Bool.false_eq_true, ↓reduceIte] using
+          ENNReal.coe_le_coe.mpr (Game.succProbability_bind_pure_le_add
+            (ProbComp.eval (ProbOracleComp.run (B ⟨a, pk, some (st', fun i => k (i, enc m₀ i))⟩)
+              (fun q => pure (plantCut H₀ a k (fun i => (enc m₀ i).val) q))))
+            fun r _ hr => match r with
+              | .sign _ _ => by simp [wotsWin] at hr
+              | .forge m sig => by
+                cases hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig <;> simp [hr])
+  have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
+    PMF.apply_ne_top _ _⟩) hle
+  simp only [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    ← ProbComp.eval_bind, p] at hr
+  exact le_of_le_of_eq (by linarith)
+    (congrArg (fun g => Pr[_ >>= g]) (funext fun r => by cases r <;> rfl))
 
 /-- Exact expansion of the `BF-ROM` EUF-1-CMA experiment into an expectation over salt `a`,
 oracle `H`, and secret key `sk`. -/
@@ -183,61 +179,32 @@ private theorem bfrom_wots1CmaExpAux_eq_avg {Salt X Msg State : Type} {L w P : �
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ H, (O.toPMF H).toReal *
         ∑ sk, (uniformOracle (Fin L) X sk).toReal *
           wotsRunReal requireSign enc B a H
-            (fun ((i, r) : Fin L × Fin w) => wotsChain H a i 0 r.val (sk i)) := by
-  have hwL : ¬ (w = 0 ∧ 0 < L) := fun h => by
-    obtain ⟨q, _⟩ := (ProbComp.eval (ProbOracleComp.run
+            (fun (i, r) => wotsChain H a i 0 r.val (sk i)) := by
+  have hwL : ¬ (w = 0 ∧ 0 < L) := fun ⟨hw, hL⟩ =>
+    match (ProbComp.eval (ProbOracleComp.run
       (B ⟨Classical.arbitrary Salt, fun _ => Classical.arbitrary X, none⟩)
-      fun _ => pure (Classical.arbitrary X))).support_nonempty
-    cases q with
-    | sign m _ => exact absurd (enc m ⟨0, h.2⟩).isLt (by simp [h.1])
-    | forge m _ => exact absurd (enc m ⟨0, h.2⟩).isLt (by simp [h.1])
+      fun _ => pure (Classical.arbitrary X))).support_nonempty with
+    | ⟨.sign m _, _⟩ | ⟨.forge m _, _⟩ => absurd (enc m ⟨0, hL⟩).isLt (by simp [hw])
   have hpk_real (H : WotsDom Salt X L w → X) (a : Salt) (sk : Fin L → X) :
       wotsPk H a sk = tablePk (fun ((i, r) : Fin L × Fin w) => wotsChain H a i 0 r.val (sk i)) :=
-    funext fun i => by
-      by_cases h0 : 0 < w
-      · simp [tablePk, wotsPk, h0]
-      · exact absurd ⟨by omega, Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt⟩ hwL
+    funext fun i => if h0 : 0 < w then by simp [tablePk, wotsPk, h0]
+      else absurd ⟨by omega, Nat.lt_of_le_of_lt (Nat.zero_le _) i.isLt⟩ hwL
   rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
   have hswap (H : WotsDom Salt X L w → X) :
       Pr[ProbOracleComp.run (wots1CmaExpAux requireSign enc B) fun q => pure (H q)] =
         (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ sk, (uniformOracle (Fin L) X sk).toReal *
-          wotsRunReal requireSign enc B a H
-            (fun ((i, r) : Fin L × Fin w) => wotsChain H a i 0 r.val (sk i)) := by
-    simp only [wots1CmaExpAux, run_bind, run_sample, ProbComp.probability_bind,
-      ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-      div_eq_inv_mul]
-    congr 1
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun sk _ => ?_
-    simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal]
-    congr 1
-    let y : Fin L × Fin w → X := fun (i, r) => wotsChain H a i 0 r.val (sk i)
-    simp only [run_wotsPkM, wotsRunReal, hpk_real]
-    rw [Finset.sum_eq_single (tablePk y)
-      (fun x _ hx => by simp [ProbComp.eval_pure, PMF.pure_apply, show x ≠ tablePk y from hx, y])
-      (fun h => absurd (Finset.mem_univ _) h)]
-    simp only [ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one, one_mul, y]
-    refine congrArg (fun g =>
-      Pr[ProbOracleComp.run (B ⟨a, tablePk y, none⟩) (fun q => pure (H q)) >>= g])
-      (funext fun resp => ?_)
-    cases resp with
-    | forge _ _ =>
-      cases requireSign with
-      | false => simp [wotsWin]
-      | true => simp [wotsWin]
-    | sign _ _ =>
-      simp only [run_wotsSignM, pure_bind, run_bind]
-      congr 1
-      funext resp₂
-      cases resp₂ with
-      | sign _ _ => simp [wotsWin]
-      | forge _ _ => simp [wotsWin]
-  simp_rw [hswap, mul_left_comm _ ((Fintype.card Salt : ℝ)⁻¹)]
-  rw [← Finset.mul_sum]
-  congr 1
-  simp_rw [Finset.mul_sum]
-  exact Finset.sum_comm
+          wotsRunReal requireSign enc B a H (fun (i, r) => wotsChain H a i 0 r.val (sk i)) := by
+    simp only [wots1CmaExpAux, run_bind, run_sample, run_wotsPkM, pure_bind, hpk_real,
+      ProbComp.probability_bind, ProbComp.eval_uniform,
+      uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun sk _ =>
+      congrArg _ (congrArg _ (congrArg (fun g => Pr[_ >>= g]) (funext fun resp => ?_)))
+    cases resp
+    · simp only [run_wotsSignM, pure_bind, run_bind, wotsRunCont]
+      exact congrArg (_ >>= ·) (funext fun resp₂ => by cases resp₂ <;> simp [wotsWin])
+    · cases requireSign <;> simp [wotsRunCont, wotsWin]
+  simp_rw [hswap, mul_left_comm _ ((Fintype.card Salt : ℝ)⁻¹), ← Finset.mul_sum]
+  exact congrArg _ (by simp_rw [Finset.mul_sum]; exact Finset.sum_comm)
 
 /-- For fixed base oracle `H0` and salt `a`, combines round-1/round-2 hops, Event A, and Event B
 dominance over a uniform chain table `k`. -/
@@ -256,38 +223,26 @@ private theorem hybrid_planted_win_le {Salt X Msg State : Type} {L w T : ℕ}
       ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
         Pr[ProbOracleComp.run (hybridWatchProg requireSign enc a k (tablePk k) B)
           fun q => pure (H₀ q)] := by
-  let pAll (k : Fin L × Fin w → X) := ProbOracleComp.run (B ⟨a, tablePk k, none⟩)
-    fun q => pure (plantAll H₀ a k q)
-  let pH0 (k : Fin L × Fin w → X) := ProbOracleComp.run (B ⟨a, tablePk k, none⟩)
-    fun q => pure (H₀ q)
-  let wK (k : Fin L × Fin w → X) := (uniformOracle (Fin L × Fin w) X k).toReal
-  let rT := wotsRunR2 requireSign enc H₀ a B true
-  let rF := wotsRunR2 requireSign enc H₀ a B false
-  let hR := wotsHitR2 requireSign enc H₀ a B
-  have hh1 := hop1_round1_le H₀ a B hB rT
-  have hh2 := hop2_round2_le enc H₀ a B hB
-    (fun k pk om₀ r => wotsWin requireSign enc (plantAll H₀ a k) a pk om₀ r)
-  have hA := eventA_hitBelowCut_le requireSign enc H₀ a B
-  have hBpt : ∑ k, wK k * (Pr[pH0 k >>= rF k (tablePk k)] - Pr[pH0 k >>= hR k (tablePk k)]) ≤
-      ∑ k, wK k * Pr[ProbOracleComp.run (hybridWatchProg requireSign enc a k (tablePk k) B)
-          fun q => pure (H₀ q)] :=
-    Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
+  refine (le_trans (le_of_eq ?_) (add_le_add (add_le_add (add_le_add
+    (hop1_round1_le H₀ a B hB (wotsRunR2 requireSign enc H₀ a B true))
+    (hop2_round2_le enc H₀ a B hB
+      (fun k pk om₀ r => wotsWin requireSign enc (plantAll H₀ a k) a pk om₀ r)))
+    (Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
       (bfrom_saltedWots_win_sub_hitA_le requireSign enc hinc hdom H₀ a k (tablePk k)
-        (fun i hw => by simp [tablePk, hw]) B) ENNReal.toReal_nonneg
-  have htele : ∑ k, wK k * wotsRunReal requireSign enc B a (plantAll H₀ a k) k =
-      (∑ k, wK k * (Pr[pAll k >>= rT k (tablePk k)] - Pr[pH0 k >>= rT k (tablePk k)])) +
-      (∑ k, wK k * (Pr[pH0 k >>= rT k (tablePk k)] - Pr[pH0 k >>= rF k (tablePk k)])) +
-      (∑ k, wK k * (Pr[pH0 k >>= rF k (tablePk k)] - Pr[pH0 k >>= hR k (tablePk k)])) +
-      (∑ k, wK k * Pr[pH0 k >>= hR k (tablePk k)]) := by
-    simp_rw [← Finset.sum_add_distrib, ← mul_add]
-    refine Finset.sum_congr rfl fun k _ => congrArg _ ?_
-    have h1 : wotsRunReal requireSign enc B a (plantAll H₀ a k) k =
-        Pr[pAll k >>= rT k (tablePk k)] := by
-      dsimp only [wotsRunReal, pAll, rT, wotsRunR2]
-      exact congrArg (fun g => Pr[ProbOracleComp.run _ _ >>= g])
-        (funext fun r => match r with | .sign _ _ => rfl | .forge _ _ => rfl)
-    linarith
-  exact htele.trans_le ((add_le_add (add_le_add (add_le_add hh1 hh2) hBpt) hA).trans_eq (by ring))
+        (fun i hw => by simp [tablePk, hw]) B) ENNReal.toReal_nonneg))
+    (eventA_hitBelowCut_le requireSign enc H₀ a B))).trans_eq (by ring)
+  simp_rw [← Finset.sum_add_distrib, ← mul_add]
+  refine Finset.sum_congr rfl fun k _ => congrArg _ (Eq.symm ?_)
+  convert (show ∀ x y z t : ℝ, (x - y) + (y - z) + (z - t) + t = x from
+    fun _ _ _ _ => by ring) _ _ _ _
+  case e'_3 => rfl
+  · rename_i r
+    cases r <;> simp [wotsRunR2, wotsRunCont]
+  · rename_i r
+    cases r <;> simp [wotsRunR2, wotsRunCont]
+  · rename_i r
+    cases r <;> simp [wotsHitR2]
+    rfl
 
 /-- Averages `evalAgainstOracle_hybridWatchProg_le` over uniform chain tables `k`, separating the
 `badVal O a k` event. -/
@@ -304,28 +259,20 @@ private theorem avg_hybridWatchProg_le {Salt X Msg State : Type} {L w P T : ℕ}
       (∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
         (if badVal O a k then (1 : ℝ) else 0)) +
       ((2 * T + L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-  calc _ ≤ ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-            ((if badVal O a k then (1 : ℝ) else 0) +
-              ((2 * T + L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) := by
-          refine Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          by_cases hbv : badVal O a k
-          · rw [ite_eq_left hbv]
-            have h1 : ∑ H₀, (O.toPMF H₀).toReal *
-                Pr[ProbOracleComp.run (hybridWatchProg requireSign enc a k (tablePk k) B)
-                  fun q => pure (H₀ q)] ≤ 1 :=
-              (Finset.sum_le_sum fun H₀ _ => mul_le_mul_of_nonneg_left
-                (Probability.PMF.toReal_apply_le_one _ _) ENNReal.toReal_nonneg).trans_eq
-                (by simp [Probability.PMF.sum_toReal])
-            linarith [show (0 : ℝ) ≤ ((2 * T + L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) by
-              positivity]
-          · rw [ite_eq_right hbv, zero_add]
-            have h := evalAgainstOracle_hybridWatchProg_le requireSign enc a k (tablePk k) O
-              hbv B hB
-            rwa [evalAgainstOracle, Probability.PMF.bind_apply_toReal] at h
-    _ = _ := by
-          simp_rw [mul_add]
-          rw [Finset.sum_add_distrib, ← Finset.sum_mul,
-            Probability.PMF.sum_toReal (uniformOracle _ X), one_mul]
+  simp_rw [← Probability.PMF.bind_apply_toReal O.toPMF]
+  refine (Finset.sum_le_sum (g := fun k => (uniformOracle (Fin L × Fin w) X k).toReal *
+      ((if badVal O a k then (1 : ℝ) else 0) +
+        ((2 * T + L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ))) fun k _ =>
+    mul_le_mul_of_nonneg_left (if hbv : badVal O a k then by
+      rw [ite_eq_left hbv]
+      exact (Probability.PMF.toReal_apply_le_one (evalAgainstOracle O.toPMF _) true).trans
+        (le_add_of_nonneg_right (by positivity))
+    else by
+      rw [ite_eq_right hbv, zero_add]
+      exact evalAgainstOracle_hybridWatchProg_le requireSign enc a k (tablePk k) O hbv B hB)
+    ENNReal.toReal_nonneg).trans_eq ?_
+  simp_rw [mul_add, Finset.sum_add_distrib]
+  rw [← Finset.sum_mul, Probability.PMF.sum_toReal (uniformOracle _ X), one_mul]
 
 /-- Per-salt `(P, T)`-`BF-ROM` bound combining chain-planting coupling, hybrid hops, Event A, and
 Event B. -/
@@ -347,50 +294,19 @@ private theorem bfrom_saltedWots_fixed_salt_le {Salt X Msg State : Type} {L w P 
           (if badVal O a k then (1 : ℝ) else 0)) +
         ((4 * T + 2 * (L * (w - 1)) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
   refine (plantAll_coupling_le O a (wotsRunReal requireSign enc B a)
-    (fun _ _ => by
-      dsimp only [wotsRunReal]
-      exact ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)).trans ?_
-  have hsplit_bf :
-      ∑ H₀, (O.toPMF H₀).toReal * ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-        (wotsRunReal requireSign enc B a (plantAll H₀ a k) k +
-          if badFix O a k then (1 : ℝ) else 0) =
-      (∑ H₀, (O.toPMF H₀).toReal * ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-          wotsRunReal requireSign enc B a (plantAll H₀ a k) k) +
-        ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-          (if badFix O a k then (1 : ℝ) else 0) := by
-    simp_rw [mul_add, Finset.sum_add_distrib, mul_add]
-    rw [Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul]
-  rw [hsplit_bf]
-  have hsum_w :
-      ∑ H₀, (O.toPMF H₀).toReal * ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-          wotsRunReal requireSign enc B a (plantAll H₀ a k) k ≤
-        2 * (T : ℝ) / (Fintype.card X : ℝ) + ((L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) +
-        ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal * ∑ H₀, (O.toPMF H₀).toReal *
-          Pr[ProbOracleComp.run (hybridWatchProg requireSign enc a k (tablePk k) B)
-            fun q => pure (H₀ q)] := by
-    calc _ ≤ ∑ H₀, (O.toPMF H₀).toReal *
-              (2 * (T : ℝ) / (Fintype.card X : ℝ) +
-                ((L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) +
-                ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-                  Pr[ProbOracleComp.run (hybridWatchProg requireSign enc a k (tablePk k) B)
-                    fun q => pure (H₀ q)]) :=
-            Finset.sum_le_sum fun H₀ _ => mul_le_mul_of_nonneg_left
-              (hybrid_planted_win_le requireSign enc hinc hdom H₀ a B hB) ENNReal.toReal_nonneg
-      _ = _ := by
-            simp_rw [mul_add]
-            rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.sum_mul,
-              ← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul, one_mul]
-            congr 1
-            simp_rw [Finset.mul_sum]
-            rw [Finset.sum_comm]
-            exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-  have hwatch_avg := avg_hybridWatchProg_le requireSign enc a O B hB
-  have hnum : 2 * (T : ℝ) / (Fintype.card X : ℝ) +
-      ((L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) +
-      ((2 * T + L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ) =
-      ((4 * T + 2 * (L * (w - 1)) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-    push_cast
-    ring
+    (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)).trans ?_
+  refine (Finset.sum_le_sum fun H₀ _ => mul_le_mul_of_nonneg_left (by
+    simp_rw [mul_add, Finset.sum_add_distrib]
+    exact add_le_add_left (hybrid_planted_win_le requireSign enc hinc hdom H₀ a B hB) _)
+    ENNReal.toReal_nonneg).trans ?_
+  simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul,
+    Probability.PMF.sum_toReal O.toPMF, one_mul]
+  have hw := avg_hybridWatchProg_le requireSign enc a O B hB
+  simp_rw [Finset.mul_sum, mul_left_comm (uniformOracle (Fin L × Fin w) X _).toReal] at hw
+  rw [Finset.sum_comm] at hw
+  simp_rw [Finset.mul_sum]
+  push_cast at hw ⊢
+  ring_nf at hw ⊢
   linarith
 
 /-- Unified unconditional `(P, T)`-`BF-ROM` EUF-1-CMA bound for `wots1CmaExpAux`. -/
@@ -409,26 +325,13 @@ public theorem bfrom_saltedWotsAux_le {Salt X Msg State : Type} {L w P T : ℕ}
         ((4 * T + 2 * (L * (w - 1)) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
   rw [bfrom_wots1CmaExpAux_eq_avg requireSign enc O B]
   have hSalt_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  have havg_fix := avg_badFix_le O
-  have havg_val := avg_badVal_le O
-  have h2p : 2 * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) =
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ =>
+    bfrom_saltedWots_fixed_salt_le requireSign enc hinc hdom O a B hB) (by positivity)).trans ?_
+  simp_rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_add, inv_mul_cancel_left₀ hSalt_pos.ne']
+  linarith [avg_badFix_le O, avg_badVal_le O,
+    show 2 * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) =
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
-        (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) := by ring
-  calc _ ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-            ((∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-                (if badFix O a k then (1 : ℝ) else 0)) +
-              (∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-                (if badVal O a k then (1 : ℝ) else 0)) +
-              ((4 * T + 2 * (L * (w - 1)) : ℕ) : ℝ) / (Fintype.card X : ℝ)) :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ =>
-            bfrom_saltedWots_fixed_salt_le requireSign enc hinc hdom O a B hB) (by positivity)
-    _ = ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-            (if badFix O a k then 1 else 0)) +
-          ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ k, (uniformOracle (Fin L × Fin w) X k).toReal *
-            (if badVal O a k then 1 else 0)) +
-          ((4 * T + 2 * (L * (w - 1)) : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-          simp_rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-            mul_add, inv_mul_cancel_left₀ hSalt_pos.ne']
-    _ ≤ _ := by linarith
+        (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring]
 
 end Cslib.Crypto.AIROM.SaltedWOTS

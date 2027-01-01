@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.ChainPlant
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -34,81 +34,6 @@ open scoped NNReal ENNReal Probability
   (ProbOracleComp.runState p
     (OracleComp.latchHandler (fun q => (pure (H₀ q) : ProbComp R)) (fun q _ => bad q))).run false
     >>= fun vb => pure vb.2
-
-private theorem prob_evalBad_query_inl {D R α : Type} (H₀ : D → R) (bad : D → Bool) (m : ℕ)
-    (cont : Fin (m + 1) → ProbOracleComp (fun _ : D => R) α) :
-    Pr[evalBad H₀ bad (OracleComp.query (Sum.inl m) >>= cont)] =
-      ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1), Pr[evalBad H₀ bad (cont c)] := by
-  have heq : evalBad H₀ bad (OracleComp.query (Sum.inl m) >>= cont) =
-      ProbComp.unifFin m >>= fun c => evalBad H₀ bad (cont c) := by
-    simp only [evalBad, runState_bind]
-    rfl
-  rw [heq, ProbComp.probability_bind, ProbComp.eval_unifFin,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
-
-private theorem prob_evalBad_state {D R α : Type} (H₀ : D → R) (bad : D → Bool)
-    (p : ProbOracleComp (fun _ : D => R) α) (s : Bool) :
-    (ProbOracleComp.runState p
-      (OracleComp.latchHandler (fun x => (pure (H₀ x) : ProbComp R)) (fun x _ => bad x))).run s
-      >>= (fun vb => pure vb.2) =
-    (ProbOracleComp.runState p
-      (OracleComp.latchHandler (fun x => (pure (H₀ x) : ProbComp R)) (fun x _ => bad x))).run false
-      >>= (fun vb => pure (s || vb.2)) := by
-  induction p using OracleComp.induction generalizing s with
-  | pure v => simp [runState_pure]
-  | query_bind q' cont' ih =>
-    cases q' with
-    | inl m =>
-      change (ProbComp.unifFin m >>= fun c => _) = (ProbComp.unifFin m >>= fun c => _)
-      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun c => ih c s)
-    | inr x =>
-      have h1 : (PFunctor.FreeM.bind (OracleComp.query (Sum.inr x)) cont') =
-          (ProbOracleComp.query (spec := fun _ : D => R) x >>= cont') := rfl
-      rw [h1, runState_bind, runState_query, StateT.run_bind, StateT.run_bind]
-      simp only [StateT.run, OracleComp.latchHandler_apply, map_pure, pure_bind, Bool.false_or]
-      rw [show (runState (cont' (H₀ x)) _ (s || bad x)) =
-          (runState (cont' (H₀ x)) _).run (s || bad x) from rfl,
-        show (runState (cont' (H₀ x)) _ (bad x)) =
-          (runState (cont' (H₀ x)) _).run (bad x) from rfl,
-        ih (H₀ x) (s || bad x)]
-      have hr := congrArg (· >>= fun b => pure (s || b)) (ih (H₀ x) (bad x))
-      simp only [bind_assoc, pure_bind] at hr
-      rw [hr]
-      simp [Bool.or_assoc]
-
-private theorem prob_evalBad_query_inr {D R α : Type} (H₀ : D → R) (bad : D → Bool) (q : D)
-    (cont : R → ProbOracleComp (fun _ : D => R) α) :
-    Pr[evalBad H₀ bad (OracleComp.query (Sum.inr q) >>= cont)] =
-      if bad q then 1 else Pr[evalBad H₀ bad (cont (H₀ q))] := by
-  have h1 : (OracleComp.query (Sum.inr q) >>= cont) =
-      (ProbOracleComp.query (spec := fun _ : D => R) q >>= cont) := rfl
-  by_cases hbq : bad q = true
-  · have heq : evalBad H₀ bad (OracleComp.query (Sum.inr q) >>= cont) =
-        (ProbOracleComp.runState (cont (H₀ q))
-          (OracleComp.latchHandler (fun x => (pure (H₀ x) : ProbComp R))
-            (fun x _ => bad x))).run true >>= fun vb => pure vb.2 := by
-      rw [evalBad, h1, runState_bind, runState_query, StateT.run_bind]
-      simp [StateT.run, OracleComp.latchHandler_apply, hbq]
-    rw [heq, prob_evalBad_state, ite_eq_left hbq]
-    have hconst : Pr[((ProbOracleComp.runState (cont (H₀ q))
-          (OracleComp.latchHandler (fun x => (pure (H₀ x) : ProbComp R))
-            (fun x _ => bad x))).run false >>= fun vb => pure (true || vb.2))] = 1 := by
-      simp only [Bool.true_or]
-      have : ProbComp.eval ((ProbOracleComp.runState (cont (H₀ q))
-          (OracleComp.latchHandler (fun x => (pure (H₀ x) : ProbComp R))
-            (fun x _ => bad x))).run false >>= fun _ => (pure true : ProbComp Bool)) =
-          PMF.pure true := by
-        rw [ProbComp.eval_bind]
-        exact PMF.bind_const _ _
-      exact (congrArg ENNReal.toReal (congrFun (congrArg DFunLike.coe this) true)).trans
-        (by simp)
-    exact hconst
-  · have hbf : bad q = false := Bool.eq_false_iff.mpr hbq
-    have heq : evalBad H₀ bad (OracleComp.query (Sum.inr q) >>= cont) =
-        evalBad H₀ bad (cont (H₀ q)) := by
-      rw [evalBad, h1, runState_bind, runState_query, StateT.run_bind]
-      simp [evalBad, StateT.run, OracleComp.latchHandler_apply, hbf]
-    rw [heq, ite_eq_right hbq]
 
 private theorem prob_run_bind_inl {D R α : Type} (H : D → R) (m : ℕ)
     (cont : Fin (m + 1) → ProbOracleComp (fun _ : D => R) α) (c : α → ProbComp Bool) :
@@ -220,56 +145,61 @@ public theorem avg_patch_evalBad_le {Salt X α : Type} {L w T : ℕ}
       (uniformOracle {u : Fin L × Fin w // u ∈ S} X k_lo).toReal *
         Pr[evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) p] ≤
       (T : ℝ) / (Fintype.card X : ℝ) := by
-  induction hp with
-  | pure _ n =>
-    simp only [evalBad, runState_pure, StateT.run_pure, pure_bind, ProbComp.eval_pure,
-      PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, mul_zero,
-      Finset.sum_const_zero]
-    exact div_nonneg (Nat.cast_nonneg n) (Nat.cast_nonneg _)
-  | liftBind q cont n _ ih =>
-    cases q with
-    | inl m =>
-      simp only [Sum.elim_inl, add_zero]
-      have hstep (k_lo : {u : Fin L × Fin w // u ∈ S} → X) :
-          Pr[evalBad H₀ (hitOn a S (patchTable S k_hi k_lo))
-              (OracleComp.query (Sum.inl m) >>= cont)] =
-            ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (m + 1),
-              Pr[evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) (cont c)] :=
-        prob_evalBad_query_inl H₀ _ m cont
-      simp_rw [hstep, mul_left_comm _ (((m + 1 : ℕ) : ℝ)⁻¹), Finset.mul_sum]
-      simp_rw [← Finset.mul_sum]
-      rw [show (∑ x, (uniformOracle {u : Fin L × Fin w // u ∈ S} X x).toReal *
-            ∑ i, Pr[evalBad H₀ (hitOn a S (patchTable S k_hi x)) (cont i)]) =
-          ∑ i, ∑ x, (uniformOracle {u : Fin L × Fin w // u ∈ S} X x).toReal *
-            Pr[evalBad H₀ (hitOn a S (patchTable S k_hi x)) (cont i)] by
-        simp_rw [Finset.mul_sum]
-        exact Finset.sum_comm]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-        inv_mul_cancel_left₀ (by positivity)]
-    | inr q =>
-      simp only [Sum.elim_inr]
-      rw [Finset.sum_congr rfl fun k_lo _ => congrArg _ (prob_evalBad_query_inr H₀ _ q cont)]
-      calc _ ≤ ∑ k_lo, (uniformOracle _ X k_lo).toReal *
-                ((if hitOn a S (patchTable S k_hi k_lo) q then (1 : ℝ) else 0) +
-                  Pr[evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) (cont (H₀ q))]) :=
-              Finset.sum_le_sum fun k_lo _ => mul_le_mul_of_nonneg_left
-                (by
-                  split_ifs
-                  · linarith [ENNReal.toReal_nonneg (a := ProbComp.eval
-                      (evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) (cont (H₀ q))) true)]
-                  · linarith)
-                ENNReal.toReal_nonneg
-        _ = (∑ k_lo, (uniformOracle _ X k_lo).toReal *
-                (if hitOn a S (patchTable S k_hi k_lo) q then 1 else 0)) +
-              ∑ k_lo, (uniformOracle _ X k_lo).toReal *
-                Pr[evalBad H₀ (hitOn a S (patchTable S k_hi k_lo)) (cont (H₀ q))] := by
-              simp_rw [mul_add, Finset.sum_add_distrib]
-        _ ≤ 1 / (Fintype.card X : ℝ) + (n : ℝ) / (Fintype.card X : ℝ) :=
-              add_le_add (avg_hitOn_query_le a S k_hi q) (ih (H₀ q))
-        _ = ((n + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-              rw [← add_div, Nat.cast_add, Nat.cast_one, add_comm]
+  let O : WotsDom Salt X L w → ProbComp X := fun q => pure (H₀ q)
+  let μ := ProbComp.eval (p.runLog O)
+  let bad (k_lo : {u : Fin L × Fin w // u ∈ S} → X) := hitOn a S (patchTable S k_hi k_lo)
+  have hterm (k_lo : {u : Fin L × Fin w // u ∈ S} → X) :
+      Pr[evalBad H₀ (bad k_lo) p] =
+        ∑' z, (μ z).toReal * if z.2.any (fun e => bad k_lo e.1) then (1 : ℝ) else 0 := by
+    have hlog := runWith_latchHandler_eq_eval_runLog O (fun q _ => bad k_lo q) p
+    have h1 : ProbComp.eval (evalBad H₀ (bad k_lo) p) =
+        (runWith (OracleComp.latchHandler (fun q => ProbComp.eval (O q))
+          (fun q _ => bad k_lo q)) p false).map Prod.snd := by
+      simp only [evalBad, ProbComp.eval_bind, ProbComp.eval_pure, eval_runState, PMF.map]
+      congr 2
+      funext q state
+      simp [OracleComp.latchHandler_apply, ProbComp.eval_pure, O]
+    rw [h1, hlog, PMF.map_comp,
+      show μ.map (Prod.snd ∘ fun x => (x.1, x.2.any fun e => bad k_lo e.1)) =
+        μ.bind fun z => PMF.pure (z.2.any fun e => bad k_lo e.1) from rfl,
+      Probability.PMF.bind_apply_toReal_tsum]
+    exact tsum_congr fun z => by cases z.2.any (fun e => bad k_lo e.1) <;> simp [PMF.pure_apply]
+  have hsum (k_lo : {u : Fin L × Fin w // u ∈ S} → X) :
+      Summable fun z => (μ z).toReal * if z.2.any (fun e => bad k_lo e.1) then (1 : ℝ) else 0 :=
+    Probability.PMF.summable_toReal_mul_of_abs_le μ _ (C := 1) fun _ _ => by split_ifs <;> norm_num
+  have hlog_le (l : List (WotsDom Salt X L w × X)) :
+      ∑ k_lo, (uniformOracle {u : Fin L × Fin w // u ∈ S} X k_lo).toReal *
+        (if l.any (fun e => bad k_lo e.1) then (1 : ℝ) else 0) ≤
+        (l.length : ℝ) / (Fintype.card X : ℝ) := by
+    induction l with
+    | nil => simp
+    | cons e t ih =>
+      have h1 (k_lo) : (if (e :: t).any (fun x => bad k_lo x.1) then (1 : ℝ) else 0) ≤
+          (if bad k_lo e.1 then 1 else 0) + (if t.any (fun x => bad k_lo x.1) then 1 else 0) := by
+        rw [List.any_cons]
+        cases bad k_lo e.1 <;> cases t.any (fun x => bad k_lo x.1) <;> norm_num
+      calc _ ≤ (∑ k_lo, (uniformOracle _ X k_lo).toReal * if bad k_lo e.1 then 1 else 0) +
+                ∑ k_lo, (uniformOracle _ X k_lo).toReal *
+                  if t.any (fun x => bad k_lo x.1) then 1 else 0 := by
+              rw [← Finset.sum_add_distrib]
+              exact Finset.sum_le_sum fun k_lo _ => by
+                rw [← mul_add]
+                exact mul_le_mul_of_nonneg_left (h1 k_lo) ENNReal.toReal_nonneg
+        _ ≤ 1 / (Fintype.card X : ℝ) + (t.length : ℝ) / (Fintype.card X : ℝ) :=
+              add_le_add (avg_hitOn_query_le a S k_hi e.1) ih
+        _ = ((e :: t).length : ℝ) / (Fintype.card X : ℝ) := by
+              rw [List.length_cons, Nat.cast_add, Nat.cast_one, ← add_div, add_comm]
+  change ∑ k_lo, (uniformOracle {u : Fin L × Fin w // u ∈ S} X k_lo).toReal *
+    Pr[evalBad H₀ (bad k_lo) p] ≤ _
+  simp_rw [hterm, ← tsum_mul_left]
+  rw [← Summable.tsum_finsetSum fun k_lo _ => (hsum k_lo).mul_left _]
+  simp_rw [mul_left_comm ((uniformOracle _ X _).toReal) ((μ _).toReal), ← Finset.mul_sum]
+  refine Probability.PMF.tsum_toReal_mul_le_of_support μ
+    (Probability.PMF.summable_toReal_mul_of_abs_le μ _ (C := (T : ℝ) / (Fintype.card X : ℝ))
+      fun z hz => (abs_of_nonneg (Finset.sum_nonneg fun _ _ =>
+        mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num))).trans_le
+        ((hlog_le z.2).trans (by gcongr; exact_mod_cast hp.length_runLog_le O z hz)))
+    fun z hz => (hlog_le z.2).trans (by gcongr; exact_mod_cast hp.length_runLog_le O z hz)
 
 /-! ### Subset-Splitting and Bind Averaging Helpers -/
 

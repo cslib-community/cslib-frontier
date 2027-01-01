@@ -15,7 +15,8 @@ import Mathlib.Tactic.Positivity
 # Target-Hitting Watchers for Salted WOTS
 
 Defines `viaPlantCut`, `wotsTarget`, `watchHandler`, and `watchTarget`, proves the watcher
-comparison lemmas (`prob_watchTarget_ge`, `prob_watchTarget_mono_next`), and proves the
+comparison and bind-`1` lemmas (`prob_watchTarget_ge`, `prob_watchTarget_mono_next`,
+`prob_watchTarget_bind_eq_one_of_left`, `prob_watchTarget_bind_eq_one_of_run_pure`), and proves the
 `cylinderAcc` upper bound `cylinderAcc_watchTarget_le` used by `EventB`.
 -/
 
@@ -41,6 +42,16 @@ open scoped NNReal ENNReal Probability
         let ⟨_, _, hr, _⟩ := h
         pure (k (i', ⟨r'.val + 1, hr⟩))
       else ProbOracleComp.query (a', i', r', x')) p
+
+/-- `viaPlantCut` distributes over monadic bind. -/
+@[simp] public theorem viaPlantCut_bind {Salt X α β : Type} {L w : ℕ}
+    [DecidableEq Salt] [DecidableEq X]
+    (a : Salt) (k : Fin L × Fin w → X) (cut : Fin L → ℕ)
+    (p : ProbOracleComp (fun _ : WotsDom Salt X L w => X) α)
+    (c : α → ProbOracleComp (fun _ : WotsDom Salt X L w => X) β) :
+    viaPlantCut a k cut (p >>= c) =
+      viaPlantCut a k cut p >>= fun v => viaPlantCut a k cut (c v) :=
+  OracleComp.substitute_bind _ _ _
 
 /-- Intercepting planted queries via `viaPlantCut` preserves query bounds. -/
 public theorem isQueryBounded_viaPlantCut {Salt X α : Type} {L w T : ℕ}
@@ -341,6 +352,35 @@ public theorem prob_watchTarget_mono_next {D R α : Type} [DecidableEq R]
         split_ifs
         · exact le_rfl
         · exact ih (H x)
+
+/-- If `watchTarget target p` already hits probability `1`, binding any continuation `c`
+preserves probability `1`. -/
+public theorem prob_watchTarget_bind_eq_one_of_left {D R α β : Type} [DecidableEq R]
+    (H : D → R) (target : D → Option R) (p : ProbOracleComp (fun _ : D => R) α)
+    (c : α → ProbOracleComp (fun _ : D => R) β)
+    (next : β → ProbOracleComp (fun _ : D => R) Bool)
+    (hp : Pr[ProbOracleComp.run (watchTarget target p (fun _ => pure false))
+      fun q => pure (H q)] = 1) :
+    Pr[ProbOracleComp.run (watchTarget target (p >>= c) next) fun q => pure (H q)] = 1 := by
+  rw [prob_watchTarget_bind_eq]
+  exact le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
+    (hp.symm.trans_le (prob_watchTarget_mono_next H target p _ _ fun _ => by simp))
+
+/-- If `p` deterministically returns `v` against `H` and `watchTarget target (c v)` hits
+probability `1`, then `watchTarget target (p >>= c)` hits probability `1`. -/
+public theorem prob_watchTarget_bind_eq_one_of_run_pure {D R α β : Type} [DecidableEq R]
+    (H : D → R) (target : D → Option R) (p : ProbOracleComp (fun _ : D => R) α)
+    (v : α) (c : α → ProbOracleComp (fun _ : D => R) β)
+    (next : β → ProbOracleComp (fun _ : D => R) Bool)
+    (hp : ProbOracleComp.run p (fun q => pure (H q)) = pure v)
+    (hc : Pr[ProbOracleComp.run (watchTarget target (c v) next) fun q => pure (H q)] = 1) :
+    Pr[ProbOracleComp.run (watchTarget target (p >>= c) next) fun q => pure (H q)] = 1 := by
+  rw [prob_watchTarget_bind_eq]
+  refine le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
+    (le_trans ?_ (prob_watchTarget_ge H target p
+      (fun u => ProbOracleComp.run (watchTarget target (c u) next) fun q => pure (H q))
+      (fun u => watchTarget target (c u) next) fun _ => le_rfl))
+  rw [hp, pure_bind, hc]
 
 /-! ### `cylinderAcc` Upper Bound for `watchTarget` -/
 

@@ -47,8 +47,8 @@ private theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
     ⟨w - 1, by omega, hw_lt, by simpa [z] using hver⟩
   let s : ℕ := Nat.find hex
   obtain ⟨hs_ge, hs_lt, hs_eq⟩ := Nat.find_spec hex
-  have hs_min : ∀ t : ℕ, (enc m i).val ≤ t → t < s → ∀ ht : t < w, z t ≠ k (i, ⟨t, ht⟩) :=
-    fun t h1 h2 ht heq => Nat.find_min hex h2 ⟨h1, ht, heq⟩
+  have hs_min (t : ℕ) (h1 : (enc m i).val ≤ t) (h2 : t < s) (ht : t < w) :
+      z t ≠ k (i, ⟨t, ht⟩) := fun heq => Nat.find_min hex h2 ⟨h1, ht, heq⟩
   have hchain_eq (H' : WotsDom Salt X L w → X)
       (hH' : ∀ r' : Fin w, ∀ v : X, v ≠ k (i, r') →
         H' (a, i, r', v) = plantAll H₀ a k (a, i, r', v))
@@ -59,12 +59,11 @@ private theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
     | zero => rfl
     | succ d ih =>
       rw [wotsChain, wotsChain, ih (by omega)]
-      by_cases hlt' : (enc m i).val + d < w
-      · rw [dite_eq_left hlt', dite_eq_left hlt']
-        have hne := hs_min ((enc m i).val + d) (by omega) (by omega) hlt'
+      split_ifs with hlt'
+      · have hne := hs_min ((enc m i).val + d) (by omega) (by omega) hlt'
         simp only [z, Nat.add_sub_cancel_left] at hne
         exact hH' ⟨(enc m i).val + d, hlt'⟩ _ hne
-      · rw [dite_eq_right hlt', dite_eq_right hlt']
+      · rfl
   have hs_ge_cut : cut i ≤ s := by
     by_contra hlt_c
     have heq := hchain_eq H₀ (fun _ _ hne => by simp [plantAll, hne]) (s - (enc m i).val) (by omega)
@@ -78,24 +77,16 @@ private theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
   have hr_ne : z (s - 1) ≠ k (i, r) := hs_min (s - 1) (by omega) (by omega) r.isLt
   have hstep_eq : z s = plantAll H₀ a k (a, i, r, z (s - 1)) := by
     have hs_sub : s - (enc m i).val = (s - 1 - (enc m i).val) + 1 := by omega
-    have hsum : (enc m i).val + (s - 1 - (enc m i).val) = s - 1 := by omega
     rw [show z s = wotsChain (plantAll H₀ a k) a i (enc m i).val (s - (enc m i).val) (sig i)
-      from rfl, hs_sub, wotsChain,
-      dite_eq_left (by omega : (enc m i).val + (s - 1 - (enc m i).val) < w)]
-    exact congrArg (fun idx => plantAll H₀ a k (a, i, idx, z (s - 1))) (Fin.ext hsum)
-  have hr_ge : (enc m i).val ≤ r.val := by
-    dsimp only [r]
-    omega
-  have hr_lt : r.val + 1 < w := by
-    dsimp only [r]
-    omega
-  refine ⟨r, hr_ge, hr_lt, hcut_eq ▸ hr_ne, ?_⟩
+      from rfl, hs_sub, wotsChain, dite_eq_left (by omega)]
+    exact congrArg (fun idx => plantAll H₀ a k (a, i, idx, z (s - 1))) (Fin.ext (by
+      change (enc m i).val + (s - 1 - (enc m i).val) = s - 1
+      omega))
+  refine ⟨r, Nat.le_sub_one_of_lt (lt_of_lt_of_le hlt hs_ge_cut), by change s - 1 + 1 < w; omega,
+    hcut_eq ▸ hr_ne, ?_⟩
   rw [hcut_eq, show H₀ (a, i, r, z (s - 1)) = plantAll H₀ a k (a, i, r, z (s - 1)) by
     simp [plantAll, hr_ne], ← hstep_eq, hs_eq]
-  have hr_succ : r.val + 1 = s := by
-    dsimp only [r]
-    omega
-  exact congrArg (fun idx => k (i, idx)) (Fin.ext hr_succ.symm)
+  exact congrArg (fun idx => k (i, idx)) (Fin.ext (by change s = s - 1 + 1; omega))
 
 private theorem prob_watchTarget_wotsChainM_eq_one {Salt X : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
@@ -111,34 +102,27 @@ private theorem prob_watchTarget_wotsChainM_eq_one {Salt X : Type} {L w : ℕ}
   induction steps with
   | zero => omega
   | succ s ih =>
-    rw [wotsChainM, show viaPlantCut a k cut (_ >>= _) =
-        viaPlantCut a k cut _ >>= fun y => viaPlantCut a k cut _ from
-          OracleComp.substitute_bind _ _ _, prob_watchTarget_bind_eq]
+    rw [wotsChainM, viaPlantCut_bind]
     by_cases hlast : r.val = start + s
     · have hlt : start + s < w := hlast ▸ r.isLt
-      refine le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
-        (le_trans ?_ (prob_watchTarget_ge H₀ (wotsTarget a k)
-          (viaPlantCut a k cut (wotsChainM (w := w) a i start s x)) _ _ fun _ => le_rfl))
-      rw [run_viaPlantCut, run_wotsChainM, pure_bind, dite_eq_left hlt,
-        show (⟨start + s, hlt⟩ : Fin w) = r from Fin.ext hlast.symm,
+      refine prob_watchTarget_bind_eq_one_of_run_pure H₀ (wotsTarget a k) _ _ _ _
+        (by rw [run_viaPlantCut, run_wotsChainM]) ?_
+      rw [dite_eq_left hlt, show (⟨start + s, hlt⟩ : Fin w) = r from Fin.ext hlast.symm,
         show s = r.val - start by omega]
       let xval := wotsChain (plantCut H₀ a k cut) a i start (r.val - start) x
-      have hsub : viaPlantCut a k cut (ProbOracleComp.query (a, i, r, xval)) =
-          ProbOracleComp.query (a, i, r, xval) := by
+      rw [show viaPlantCut a k cut (ProbOracleComp.query (a, i, r, xval)) =
+          ProbOracleComp.query (a, i, r, xval) by
         unfold viaPlantCut
-        change OracleComp.substitute _ (OracleComp.query (Sum.inr _)) = _
+        change OracleComp.substitute _ (OracleComp.query (Sum.inr (a, i, r, xval))) = _
         rw [OracleComp.substitute_query]
-        exact dite_eq_right fun ⟨_, _, _, he⟩ => hne he
-      rw [hsub]
-      change 1 ≤ Pr[ProbOracleComp.run (watchTarget (wotsTarget a k)
-        (OracleComp.query (Sum.inr _) >>= pure) (fun _ => pure false)) _]
-      rw [prob_run_watchTarget_inr, show wotsTarget a k (a, i, r, xval) =
-        some (k (i, ⟨r.val + 1, hr3⟩)) from dite_eq_left ⟨rfl, hr3⟩]
-      dsimp only
-      rw [ite_eq_left hhit]
-    · exact le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
-        ((ih (by omega)).symm.trans_le
-          (prob_watchTarget_mono_next H₀ (wotsTarget a k) _ _ _ fun _ => by simp))
+        exact dite_eq_right fun ⟨_, _, _, he⟩ => hne he]
+      rw [show ProbOracleComp.query (a, i, r, xval) =
+            OracleComp.query (Sum.inr (a, i, r, xval)) >>= pure from rfl,
+        prob_run_watchTarget_inr,
+        show wotsTarget a k (a, i, r, xval) = some (k (i, ⟨r.val + 1, hr3⟩)) from
+          dite_eq_left ⟨rfl, hr3⟩]
+      exact ite_eq_left hhit
+    · exact prob_watchTarget_bind_eq_one_of_left H₀ (wotsTarget a k) _ _ _ (ih (by omega))
 
 /-- If coordinate `i` hits target `k (i, r + 1)` along the `plantCut` chain under `H0`, then
 `watchTarget` over `wotsEvalVecM` accepts with probability `1`. -/
@@ -166,46 +150,17 @@ private theorem prob_watchTarget_wotsEvalVecM_eq_one {Salt X Msg : Type} {L w : 
     induction n with
     | zero => omega
     | succ n ih =>
-      rw [wotsEvalVecM, show viaPlantCut a k cut (_ >>= _) =
-          viaPlantCut a k cut _ >>= fun acc => viaPlantCut a k cut _ from
-            OracleComp.substitute_bind _ _ _, prob_watchTarget_bind_eq]
+      rw [wotsEvalVecM, viaPlantCut_bind]
       by_cases hnow : i.val = n
       · have hlt : n < L := hnow ▸ i.isLt
-        have hi_eq : (⟨n, hlt⟩ : Fin L) = i := Fin.ext hnow.symm
-        have hval := prob_watchTarget_wotsChainM_eq_one H₀ a k cut i (enc m i).val
-          (w - 1 - (enc m i).val) (sig i) r hr1 (by omega) hr3 hne hhit
-        have hge := prob_watchTarget_ge H₀ (wotsTarget a k)
-          (viaPlantCut a k cut (wotsEvalVecM (w := w) a (fun j => (enc m j).val)
-            (fun j => w - 1 - (enc m j).val) sig n))
-          (fun _ => ProbOracleComp.run (watchTarget (wotsTarget a k)
-            (viaPlantCut a k cut (wotsChainM (w := w) a i (enc m i).val (w - 1 - (enc m i).val)
-              (sig i))) (fun _ => pure false)) fun q => pure (H₀ q))
-          (fun acc =>
-            watchTarget (wotsTarget a k)
-              (viaPlantCut a k cut
-                (if h : n < L then
-                  wotsChainM (w := w) a ⟨n, h⟩ (enc m ⟨n, h⟩).val
-                    (w - 1 - (enc m ⟨n, h⟩).val) (sig ⟨n, h⟩) >>= fun y =>
-                    pure (Function.update acc ⟨n, h⟩ y)
-                else pure acc))
-              (fun _ => pure false))
-          fun acc => by
-            rw [dite_eq_left hlt, hi_eq, show viaPlantCut a k cut (_ >>= _) =
-                viaPlantCut a k cut _ >>= fun y => viaPlantCut a k cut _ from
-                  OracleComp.substitute_bind _ _ _, prob_watchTarget_bind_eq]
-            have hpure (y : X) :
-                watchTarget (wotsTarget a k) (viaPlantCut a k cut (pure (Function.update acc i y)))
-                  (fun _ => pure false) = pure false := by
-              simp [viaPlantCut, watchTarget_pure]
-            simp_rw [hpure]
-            exact le_rfl
-        exact le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
-          ((show Pr[_ >>= fun _ => _] = 1 by
-            rw [ProbComp.eval_bind, PMF.bind_const]
-            exact hval).symm.trans_le hge)
-      · exact le_antisymm (Probability.PMF.toReal_apply_le_one _ _)
-          ((ih (by omega)).symm.trans_le
-            (prob_watchTarget_mono_next H₀ (wotsTarget a k) _ _ _ fun _ => by simp))
+        refine prob_watchTarget_bind_eq_one_of_run_pure H₀ (wotsTarget a k) _ _ _ _
+          (by rw [run_viaPlantCut, run_wotsEvalVecM]) ?_
+        rw [dite_eq_left hlt, show (⟨n, hlt⟩ : Fin L) = i from Fin.ext hnow.symm,
+          viaPlantCut_bind]
+        exact prob_watchTarget_bind_eq_one_of_left H₀ (wotsTarget a k) _ _ _
+          (prob_watchTarget_wotsChainM_eq_one H₀ a k cut i (enc m i).val
+            (w - 1 - (enc m i).val) (sig i) r hr1 (by omega) hr3 hne hhit)
+      · exact prob_watchTarget_bind_eq_one_of_left H₀ (wotsTarget a k) _ _ _ (ih (by omega))
   exact haux L i.isLt
 
 /-- Combined target-watching hybrid program running round 1 against `H0`, round 2 against
