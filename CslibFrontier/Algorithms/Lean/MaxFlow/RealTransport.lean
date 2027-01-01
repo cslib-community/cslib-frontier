@@ -77,7 +77,9 @@ private theorem le_cutWeight_network [DecidableEq (BipartiteVertex L R)] (ha : �
   classical
   have hd : 0 ≤ d := by simpa using h ∅
   have hM : 0 ≤ ∑ i, a i := sum_nonneg fun i _ => ha i
-  rw [WithTop.coe_le_coe, network, bipartiteCapacity_cutWeight_eq _ _ _ hs ht]
+  change ((∑ i, a i - d : K) : WithTop K) ≤
+    cutWeight (bipartiteCapacity a (fun i j => if j ∈ N i then ∑ i, a i else 0) b) X
+  rw [WithTop.coe_le_coe, bipartiteCapacity_cutWeight_eq _ _ _ hs ht]
   by_cases cross : ∃ i j, .left i ∈ X ∧ j ∈ N i ∧ .right j ∉ X
   · obtain ⟨i₀, j₀, hi₀, hj₀, hj₀'⟩ := cross
     have hmid : ∑ i, a i ≤ ∑ i, ∑ j,
