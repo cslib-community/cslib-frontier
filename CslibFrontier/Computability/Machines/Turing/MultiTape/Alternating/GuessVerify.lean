@@ -84,15 +84,25 @@ theorem tapeOfList_set {Symbol : Type*} (w : List Symbol) {i : ℕ} (hi : i < w.
       simp [hi]
     · simp [h, Ne.symm h]
 
-/-- At any step in a space-bounded deterministic run, the work heads lie in the corresponding
-window if they all started at the origin. -/
-theorem MultiTapeTM.workTapePos_runFrom_mem_window {k : ℕ} {Symbol State : Type*}
-    {input : List Symbol} (tm : MultiTapeTM k Symbol State) {cfg : Cfg k Symbol State input}
-    {t j s : ℕ} (h0 : ∀ i, cfg.workTapePos i = 0) (hj : j ≤ t)
+/-- At any step in a space-bounded deterministic run, a head that started at the origin lies
+in the corresponding window. The other heads need not start at the origin. -/
+lemma MultiTapeTM.workTapePos_runFrom_mem_window {k : ℕ} {State Symbol : Type*}
+    {input : List Symbol} {tm : MultiTapeTM k Symbol State}
+    {cfg : Cfg k Symbol State input} {t j s : ℕ} {i : Fin k}
+    (h0 : cfg.workTapePos i = 0) (hj : j ≤ t)
     (hspace : (MultiTapeNTM.RunPath.ofDeterministic tm cfg t).space ≤ s) :
-    ∀ i, (tm.runFrom cfg j).workTapePos i ∈ window s :=
-  MultiTapeNTM.RunPath.inWindow_of_space_le (p := MultiTapeNTM.RunPath.ofDeterministic tm cfg t)
-    h0 hspace _ ⟨⟨j, Nat.lt_succ_of_le hj⟩, rfl⟩
+    (tm.runFrom cfg j).workTapePos i ∈ window s := by
+  let p := MultiTapeNTM.RunPath.ofDeterministic tm cfg t
+  have hmem : (tm.runFrom cfg j).workTapePos i ∈ p.visitedByTapeHead i := by
+    simp only [p, MultiTapeNTM.RunPath.visitedByTapeHead, Finset.mem_image, Finset.mem_univ,
+      true_and]
+    exact ⟨⟨j, Nat.lt_succ_of_le hj⟩, rfl⟩
+  have hdist : ((tm.runFrom cfg j).workTapePos i - cfg.workTapePos i).natAbs ≤
+      p.spaceUsedByTape i := MultiTapeNTM.RunPath.natAbs_le_spaceUsedByTape_of_mem_visited p hmem
+  have hs : p.spaceUsedByTape i ≤ s :=
+    (Finset.single_le_sum (fun j _ => Nat.zero_le (p.spaceUsedByTape j))
+      (Finset.mem_univ i)).trans hspace
+  exact mem_window.mpr (by simpa only [h0, sub_zero] using hdist.trans hs)
 
 namespace MultiTapeATM
 

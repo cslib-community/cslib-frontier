@@ -181,7 +181,7 @@ private theorem PhaseAcceptance.of_lift {k : ℕ} {S T : Type} {input : List Boo
   exact MultiTapeATM.AcceptsInWindow.of_phase (fun j => (atm.next false)^[j] (L d)) hnext hrun
     (fun j hj i => by
       rw [htrace j hj.le, hpos]
-      exact D.workTapePos_runFrom_mem_window hzero (hj.le.trans hτ) hspace i)
+      exact D.workTapePos_runFrom_mem_window (hzero i) (hj.le.trans hτ) hspace)
     (by rwa [hend])
 
 namespace RoutineTables

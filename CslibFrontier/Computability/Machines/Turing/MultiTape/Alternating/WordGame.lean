@@ -562,9 +562,9 @@ private theorem Good.workTapePos_mem (hP : PrepSpec P N input w₀ tP sP)
     {c : Cfg k Bool (State S₁ S₂) input} (hc : Good P R N input U w₀ tP tR c) (i : Fin k) :
     c.workTapePos i ∈ window S := by
   cases hc with
-  | prep j hj => exact P.workTapePos_runFrom_mem_window (fun _ => rfl) hj (hP.2.trans hSP) i
+  | prep j hj => exact P.workTapePos_runFrom_mem_window rfl hj (hP.2.trans hSP)
   | @round u x r b j hreach hj =>
-    exact R.workTapePos_runFrom_mem_window (fun _ => rfl) hj ((hR u x r hreach b).2.trans hSR) i
+    exact R.workTapePos_runFrom_mem_window rfl hj ((hR u x r hreach b).2.trans hSR)
   | d0 _ _ => exact workTapePos_cfg_mem (Nat.zero_le S) i
   | d1 _ _ _ => exact workTapePos_cfg_mem hS i
   | dm _ => exact workTapePos_cfg_mem hS i
