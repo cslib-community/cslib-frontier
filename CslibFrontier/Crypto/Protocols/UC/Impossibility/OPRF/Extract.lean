@@ -397,13 +397,12 @@ theorem isQueryBounded_corruptClientEnv
 /-- Polynomial call budget `pB + pF + 5` for `corruptClientEnv`. -/
 theorem corruptClientEnv_polyBounded
     {scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {pB pF : Polynomial ℕ}
-    (hB : ∀ κ p x, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
-    (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
-    (x : List Bool) :
+    {pB pF : Polynomial ℕ} {x : List Bool}
+    (hB : ∀ κ p, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
+    (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ)) :
     (corruptClientEnv scheme x).PolyBounded (pB + pF + 5) := fun κ z => by
   simpa only [Polynomial.eval_add, Polynomial.eval_ofNat] using
-    isQueryBounded_corruptClientEnv (fun p => hB κ p x) (hF κ) z
+    isQueryBounded_corruptClientEnv (hB κ) (hF κ) z
 
 /-- `corruptClientEnv scheme x kappa z` makes at most `5` external queries, independent of
 `scheme.blind` and `scheme.finalize` coin budgets. -/

@@ -477,10 +477,10 @@ theorem sum_correctProb_le_of_indistinguishableWithin
 /-- **Concrete Impossibility against the Dummy Adversary** against `foprf`. -/
 theorem not_emulatesDummyWithin_foprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
-    (hB : ∀ κ p x, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
+    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ} (X : Finset (List Bool))
+    (hB : ∀ x ∈ X, ∀ κ p, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
     (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
-    (X : Finset (List Bool)) (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
+    (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : 1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
       (X.card : ℝ≥0) * ε (pB + pF + 5) κ + (X.card : ℝ≥0) * ε (5 * pD + 3) κ <
         ∑ x ∈ X, scheme.correctProb κ x) :
@@ -494,8 +494,8 @@ theorem not_emulatesDummyWithin_foprf [DecidableEq BlindedMsg] [DecidableEq Resp
       advantage scheme.toProtocol (foprf scheme.gen outBits).toProtocol
         (dummyAdversary 2 _ _) S {0} (corruptServerEnv outBits S x) κ []) ≤
       (X.card : ℝ≥0) * (ε (pB + pF + 5) κ + ε (5 * pD + 3) κ) := by
-    refine (Finset.sum_le_sum fun x _ => add_le_add
-      (hadv {1} _ _ (corruptClientEnv_polyBounded hB hF x) κ [])
+    refine (Finset.sum_le_sum fun x hx => add_le_add
+      (hadv {1} _ _ (corruptClientEnv_polyBounded (hB x hx) hF) κ [])
       (hadv {0} _ _ (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) x) κ [])).trans_eq ?_
     simp [Finset.sum_const, nsmul_eq_mul, mul_add]
   rw [← NNReal.coe_le_coe] at htr hsum ⊢; push_cast at htr hsum ⊢; linarith
@@ -503,10 +503,10 @@ theorem not_emulatesDummyWithin_foprf [DecidableEq BlindedMsg] [DecidableEq Resp
 /-- **Concrete Impossibility of Plain-Model UC OPRF (`RealizesWithin`)** against `foprf`. -/
 theorem not_realizesWithin_foprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
-    (hB : ∀ κ p x, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
+    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ} (X : Finset (List Bool))
+    (hB : ∀ x ∈ X, ∀ κ p, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
     (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
-    (X : Finset (List Bool)) (g : Polynomial ℕ)
+    (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : ∀ pD, SimPolyBound g 1 pD →
       1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
@@ -514,15 +514,15 @@ theorem not_realizesWithin_foprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
         (X.card : ℝ≥0) * ε 1 (5 * pD + 3) κ < ∑ x ∈ X, scheme.correctProb κ x) :
     ¬ RealizesWithin scheme.toProtocol (foprf scheme.gen outBits) g ε :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨hg, hd⟩ =>
-    not_emulatesDummyWithin_foprf hB hF X pD (ε 1) κ (hgap pD hg) hd
+    not_emulatesDummyWithin_foprf X hB hF pD (ε 1) κ (hgap pD hg) hd
 
 /-- **Asymptotic Plain-Model UC OPRF Impossibility** against `foprf`. -/
 theorem not_realizes_foprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
-    (hB : ∀ κ p x, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
+    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ} (X : Finset (List Bool))
+    (hB : ∀ x ∈ X, ∀ κ p, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
     (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
-    (X : Finset (List Bool)) {c : ℝ≥0} (hc : 0 < c)
+    {c : ℝ≥0} (hc : 0 < c)
     (hcorr : ∀ᶠ κ in Filter.atTop,
       1 + c + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ ≤ ∑ x ∈ X, scheme.correctProb κ x) :
     ¬ Realizes scheme.toProtocol (foprf scheme.gen outBits) := by
@@ -540,8 +540,8 @@ theorem not_realizes_foprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
       advantage scheme.toProtocol (foprf scheme.gen outBits).toProtocol
         (dummyAdversary 2 _ _) S {0} (corruptServerEnv outBits S x) κ []) ≤
       (X.card : ℝ≥0) * (ε₁ κ + ε₀ κ) := by
-    refine (Finset.sum_le_sum fun x _ => add_le_add
-      (hε₁ {1} _ (corruptClientEnv_polyBounded hB hF x) κ [])
+    refine (Finset.sum_le_sum fun x hx => add_le_add
+      (hε₁ {1} _ (corruptClientEnv_polyBounded (hB x hx) hF) κ [])
       (hε₀ {0} _ (corruptServerEnv_polyBounded (fun κ' => hS_poly κ' {1}) x) κ [])).trans_eq ?_
     simp [Finset.sum_const, nsmul_eq_mul, mul_add]
   rw [← NNReal.coe_le_coe] at hκ_corr htr hsum; rw [← NNReal.coe_lt_coe] at hκ_lt
@@ -557,7 +557,7 @@ theorem not_realizes_foprf_of_perfectlyCorrect [DecidableEq BlindedMsg] [Decidab
     ¬ Realizes scheme.toProtocol (foprf scheme.gen outBits) := by
   let X : Finset (List Bool) := {[], [false], [true]}
   have hcard : X.card = 3 := by decide
-  refine not_realizes_foprf hB hF X (c := (1 : ℝ≥0) / 2) (by norm_num) ?_
+  refine not_realizes_foprf X (fun x _ κ p => hB κ p x) hF (c := (1 : ℝ≥0) / 2) (by norm_num) ?_
   filter_upwards [hout] with κ hκ
   have hsum : ∑ x ∈ X, scheme.correctProb κ x = 3 := by
     calc ∑ x ∈ X, scheme.correctProb κ x = ∑ _x ∈ X, (1 : ℝ≥0) :=

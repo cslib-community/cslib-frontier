@@ -233,7 +233,6 @@ theorem sum_correctProb_le_typedPush_indistinguishableWithin
     (hS₁ : (S₁ κ {1}).IsBounded tS₁) (hS₀ : (S₀ κ {0}).IsExtQueryBounded tS₀)
     (hf₁R : ucPullBridgeFuel 5 1 ≤ fuelR κ z)
     (hf₁I : ucPullBridgeFuel 5 tS₁ ≤ fuelI κ z)
-    (hf₀R : ucPullBridgeFuel 3 1 ≤ fuelR κ z)
     (hf₀I : ucPullBridgeFuel 3 tS₀ ≤ fuelI κ z)
     (h1 : Game.IndistinguishableWithin
       (ucTypedPushGame scheme.toProtocol (dummyAdversary 2 _ _) fuelR)
@@ -250,7 +249,8 @@ theorem sum_correctProb_le_typedPush_indistinguishableWithin
       (X.card : ℝ≥0) * ε₁ κ (pB + pF + 5) +
       (X.card : ℝ≥0) * ε₀ κ (5 * tS₁ + 3) := by
   have htr := sum_correctProb_le_typedPush_advantage (scheme := scheme) (outBits := outBits)
-    (X := X) z hS₁.isExtQueryBounded hS₀ hf₁R hf₁I hf₀R hf₀I
+    (X := X) z hS₁.isExtQueryBounded hS₀ hf₁R hf₁I
+    ((ucPullBridgeFuel_mono (by decide) le_rfl).trans hf₁R) hf₀I
   have hadv : ∑ x ∈ X,
       (Game.advantage
         (exec (ucTypedPushSystem scheme.toProtocol (dummyAdversary 2 _ _) {1}
@@ -278,10 +278,10 @@ bound `eps` on all sufficiently fueled `ucTypedPushSystem` dummy-adversary execu
 `foprf` whenever `1 + |X| * 2^(-outBits kappa) + |X| * (eps(pB+pF+5) + eps(5*pS+3)) < sum corr`. -/
 theorem not_typedPush_emulatesWithin_foprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {outBits : ℕ → ℕ} {pB pF pS : Polynomial ℕ}
-    (hB : ∀ κ p x, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
+    {outBits : ℕ → ℕ} {pB pF pS : Polynomial ℕ} (X : Finset (List Bool))
+    (hB : ∀ x ∈ X, ∀ κ p, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
     (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
-    (X : Finset (List Bool)) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
+    (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : 1 + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ +
       (X.card : ℝ≥0) * ε (pB + pF + 5) κ +
       (X.card : ℝ≥0) * ε (5 * pS + 3) κ < ∑ x ∈ X, scheme.correctProb κ x) :
@@ -299,7 +299,7 @@ theorem not_typedPush_emulatesWithin_foprf [DecidableEq BlindedMsg] [DecidableEq
             (exec (ucTypedPushSystem (foprf scheme.gen outBits).toProtocol S C Z κ') z fuelI).eval ≤
             ε pZ κ' := by
   rintro ⟨S, hS_poly, hadv⟩
-  refine not_emulatesDummyWithin_foprf hB hF X pS ε κ hgap ⟨S, hS_poly, fun C Z pZ hZ κ' z => ?_⟩
+  refine not_emulatesDummyWithin_foprf X hB hF pS ε κ hgap ⟨S, hS_poly, fun C Z pZ hZ κ' z => ?_⟩
   rw [advantage,
     ← eval_exec_ucTypedPushSystem_of_polyBounded scheme.toProtocol (dummyAdversary 2 _ _)
       C Z hZ (dummyAdversary_polyBounded 2 _ _) κ' z
@@ -314,10 +314,10 @@ sufficient `ucPullBridgeFuel` step budgets when correctness over `X` eventually 
 `1 + c + |X| * 2^(-outBits kappa)` for some `c > 0`. -/
 theorem not_typedPush_emulates_foprf [DecidableEq BlindedMsg] [DecidableEq RespMsg]
     {scheme : PlainOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
-    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ}
-    (hB : ∀ κ p x, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
+    {outBits : ℕ → ℕ} {pB pF : Polynomial ℕ} (X : Finset (List Bool))
+    (hB : ∀ x ∈ X, ∀ κ p, (scheme.blind κ p x).IsQueryBounded (pB.eval κ))
     (hF : ∀ κ p st r, (scheme.finalize κ p st r).IsQueryBounded (pF.eval κ))
-    (X : Finset (List Bool)) {c : ℝ≥0} (hc : 0 < c)
+    {c : ℝ≥0} (hc : 0 < c)
     (hcorr : ∀ᶠ κ in Filter.atTop,
       1 + c + (X.card : ℝ≥0) * ((2 : ℝ≥0) ^ outBits κ)⁻¹ ≤ ∑ x ∈ X, scheme.correctProb κ x) :
     ¬ ∃ (S : PlainOPRFSim Param BlindedMsg RespMsg) (pS : Polynomial ℕ), S.PolyBounded pS ∧
@@ -335,7 +335,7 @@ theorem not_typedPush_emulates_foprf [DecidableEq BlindedMsg] [DecidableEq RespM
               (exec (ucTypedPushSystem (foprf scheme.gen outBits).toProtocol S C Z κ)
                 z fuelI).eval ≤ ν κ := by
   rintro ⟨S, pS, hS_poly, hsim⟩
-  refine not_realizes_foprf hB hF X hc hcorr
+  refine not_realizes_foprf X hB hF hc hcorr
     ((emulates_iff_emulatesDummy _ _).mpr ⟨S, pS, hS_poly, fun pZ => ?_⟩)
   obtain ⟨ν, hν, hadv⟩ := hsim pZ
   refine ⟨ν, hν, fun C Z hZ κ z => ?_⟩
