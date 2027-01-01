@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedPasswordHash.Engine
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Tactic.Linarith
@@ -652,28 +651,6 @@ public theorem succProbability_unsaltedRainbowTable_preimg_eq_one {U PW Out : Ty
   rw [hgame]
   simp [Game.succProbability]
 
-private theorem card_image_le_sum_extend {PW Out : Type} [Fintype PW] [Nonempty PW]
-    [DecidableEq Out] (f : PW → Out) :
-    ((Finset.univ.image f).card : ℝ) ≤
-      open Classical in
-      ∑ pw : PW, if Function.extend f id (fun _ => Classical.choice ‹Nonempty PW›) (f pw) = pw
-        then (1 : ℝ) else 0 := by
-  classical
-  let img := Finset.univ.image f
-  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img) (g := f)
-    (fun pw _ => Finset.mem_image_of_mem _ (Finset.mem_univ pw)),
-    ← nsmul_one img.card, ← Finset.sum_const]
-  refine Finset.sum_le_sum fun y hy => ?_
-  obtain ⟨p0, _, hp0⟩ := Finset.mem_image.mp hy
-  have hex : ∃ pw : PW, f pw = y := ⟨p0, hp0⟩
-  have hmem : Classical.choose hex ∈ Finset.univ.filter (fun pw : PW => f pw = y) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-  simpa only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex, id,
-    ↓reduceIte] using Finset.single_le_sum
-    (f := fun pw : PW => if Function.extend f id (fun _ => Classical.choice ‹Nonempty PW›) (f pw) =
-      pw then (1 : ℝ) else 0)
-    (fun _ _ => by positivity) hmem
-
 private theorem prob_unsalted_exact_fixed_oracle {U PW Out : Type}
     [Fintype U] [Nonempty U] [Fintype PW] [Nonempty PW] [Fintype Out]
     {S : ℕ} (hS : Fintype.card PW ^ Fintype.card Out ≤ 2 ^ S) (H : Unit × PW → Out) :
@@ -754,7 +731,10 @@ public theorem succProbability_unsaltedRainbowTable_exact_uniform_ge {U PW Out :
   refine Finset.sum_le_sum fun H _ => ?_
   rw [prob_unsalted_exact_fixed_oracle hS H, mul_left_comm]
   exact mul_le_mul_of_nonneg_left
-    (mul_le_mul_of_nonneg_left (card_image_le_sum_extend fun pw => H ((), pw))
+    (mul_le_mul_of_nonneg_left
+      ((card_image_le_sum_extend (fun pw : PW => H ((), pw)) id
+        fun _ => Classical.choice ‹Nonempty PW›).trans_eq
+        (Finset.sum_congr rfl fun _ _ => ite_congr rfl (fun _ => rfl) (fun _ => rfl)))
       (inv_nonneg.mpr (Nat.cast_nonneg _)))
     ENNReal.toReal_nonneg
 

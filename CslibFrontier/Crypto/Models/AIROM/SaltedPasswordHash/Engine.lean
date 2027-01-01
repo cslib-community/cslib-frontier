@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPasswordHash.Defs
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.ENNRealToReal
@@ -238,19 +239,6 @@ private theorem sum_hit_coord_le [Fintype U] [DecidableEq U] [Fintype PW] (D : P
       hj ⟨j, congrArg Prod.fst e⟩
     simp [hno, hp0]
 
-private theorem sum_weighted_inv_fin {α : Type} [Fintype α] (w : α → ℝ) (m : ℕ)
-    (g : Fin (m + 1) → α → ℝ) :
-    ∑ x : α, w x * (((m + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (m + 1), g i x) =
-      ((m + 1 : ℕ) : ℝ)⁻¹ * ∑ i : Fin (m + 1), ∑ x : α, w x * g i x := by
-  calc _ = ∑ x : α, ∑ i : Fin (m + 1), ((m + 1 : ℕ) : ℝ)⁻¹ * (w x * g i x) :=
-        Finset.sum_congr rfl fun x _ => by
-          rw [Finset.mul_sum, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun i _ => by ring
-    _ = ∑ i : Fin (m + 1), ∑ x : α, ((m + 1 : ℕ) : ℝ)⁻¹ * (w x * g i x) := Finset.sum_comm
-    _ = _ := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
-
 private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] (D : ProbComp PW)
     {pMax c : ℝ} (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax)
     {a : U → K} (hinj : Function.Injective a) (H : K × PW → Out)
@@ -284,7 +272,9 @@ private theorem expect_evalHitExact_le [Fintype U] [DecidableEq U] [Fintype PW] 
       have hrew := Finset.sum_congr (s₁ := Finset.univ) rfl fun pw _ => congrArg
         (((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal * ·)
         (prob_evalHitExact_inl a pw H false m cont (check pw))
-      rw [hrew, sum_weighted_inv_fin]
+      simp_rw [hrew, mul_left_comm _ (((m + 1 : ℕ) : ℝ)⁻¹), Finset.mul_sum]
+      rw [Finset.sum_comm]
+      simp_rw [← Finset.mul_sum]
       refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => ih i)
         (by positivity)).trans_eq ?_
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
@@ -568,12 +558,6 @@ private theorem badSalt_prob_le [Fintype U] [DecidableEq U] [Fintype K] [Nonempt
   rw [Nat.cast_choose_two (K := ℝ)]
   field_simp [hK.ne']
 
-private theorem sum_pmf_mul_le {α : Type} [Fintype α] (μ : PMF α) (f : α → ℝ) {c : ℝ}
-    (hf : ∀ x, f x ≤ c) :
-    ∑ x : α, (μ x).toReal * f x ≤ c :=
-  (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg).trans_eq
-    (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-
 private theorem sum_plantVec_le [Fintype U] [DecidableEq U] [Fintype K] [Fintype PW]
     [DecidableEq K] [DecidableEq PW] [Fintype Out] [Nonempty Out] {P : ℕ}
     (O : BitFixingOracle (K × PW) Out P)
@@ -624,7 +608,8 @@ public theorem bfrom_multiUser_exact_good_salt [Fintype U] [DecidableEq U] [Fint
         (B fun j => (a j, y j)))
     ENNReal.toReal_nonneg).trans ?_
   rw [sum_triple_swap]
-  refine sum_pmf_mul_le _ _ fun y => sum_pmf_mul_le _ _ fun H => ?_
+  refine Probability.PMF.sum_mul_le _ _ _ fun y =>
+    Probability.PMF.sum_mul_le _ _ _ fun H => ?_
   refine (expect_evalHitExact_le D hpMax hinj H (fun pw res => decide (res.2 = pw res.1))
     (fun res => by
       rw [ProbComp.eval_sampleEach, Probability.PMF.sum_pi_mul_eval (fun _ : U => ProbComp.eval D)
@@ -663,10 +648,12 @@ public theorem bfrom_multiUser_preimg_good_salt [Fintype U] [DecidableEq U] [Fin
   simp only [mul_add, Finset.sum_add_distrib]
   rw [sum_triple_swap _ _ _ fH]
   refine add_le_add ?_ ?_
-  · refine sum_pmf_mul_le _ _ fun y => sum_pmf_mul_le _ _ fun H => ?_
+  · refine Probability.PMF.sum_mul_le _ _ _ fun y =>
+      Probability.PMF.sum_mul_le _ _ _ fun H => ?_
     simpa using expect_evalHitExact_le D hpMax hinj H (c := 0) (fun _ _ => false) (by simp)
       (isQueryBounded_appendCheckQuery a (hB fun j => (a j, y j)))
-  · refine sum_pmf_mul_le _ _ fun pw => sum_pmf_mul_le _ _ fun y => ?_
+  · refine Probability.PMF.sum_mul_le _ _ _ fun pw =>
+      Probability.PMF.sum_mul_le _ _ _ fun y => ?_
     simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
       Finset.card_empty, pow_zero, div_one, mul_one] using
       cylinderAcc_hitPreimgProg_le O hinj hfree y
@@ -707,7 +694,7 @@ public theorem bfrom_multiUser_avg_split [Fintype U] [DecidableEq U] [Fintype K]
     · rw [ite_eq_left ha]
       have h1 : ∑ pw : U → PW, ((ProbComp.eval (ProbComp.sampleEach fun _ : U => D)) pw).toReal *
           ∑ H : K × PW → Out, (O.toPMF H).toReal * Pr[(cont a pw).run fun x => pure (H x)] ≤ 1 :=
-        sum_pmf_mul_le _ _ fun pw => sum_pmf_mul_le _ _ fun H =>
+        Probability.PMF.sum_mul_le _ _ _ fun pw => Probability.PMF.sum_mul_le _ _ _ fun H =>
           Probability.PMF.toReal_apply_le_one _ _
       linarith
     · rw [ite_eq_right ha, zero_add]

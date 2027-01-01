@@ -12,7 +12,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -899,21 +898,11 @@ public theorem succProbability_unsaltedMacTableAdversary_ge {K M R : Type}
   have himg_le (H : Unit × K × M → R) :
       ((Finset.univ.image fun k : K => H ((), k, m0)).card : ℝ) ≤
         ∑ k : K, if H ((), k, m1) = unsaltedMacTable m0 m1 H (H ((), k, m0))
-          then (1 : ℝ) else 0 := by
-    let img := Finset.univ.image fun k : K => H ((), k, m0)
-    rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img)
-      (g := fun k : K => H ((), k, m0)) (fun k _ => Finset.mem_image_of_mem _ (Finset.mem_univ k)),
-      ← nsmul_one img.card, ← Finset.sum_const]
-    refine Finset.sum_le_sum fun t ht => ?_
-    obtain ⟨k0, _, hk0⟩ := Finset.mem_image.mp ht
-    have hex : ∃ k : K, H ((), k, m0) = t := ⟨k0, hk0⟩
-    have hmem :
-        Classical.choose hex ∈ Finset.univ.filter (fun k : K => H ((), k, m0) = t) :=
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
-    simpa only [Classical.choose_spec hex, unsaltedMacTable, Function.extend_def,
-      dite_eq_left hex, ↓reduceIte] using Finset.single_le_sum (f := fun k : K =>
-        if H ((), k, m1) = unsaltedMacTable m0 m1 H (H ((), k, m0)) then (1 : ℝ) else 0)
-      (fun _ _ => by positivity) hmem
+          then (1 : ℝ) else 0 :=
+    (card_image_le_sum_extend (fun k : K => H ((), k, m0)) (fun k => H ((), k, m1))
+      fun _ => Classical.choice ‹Nonempty R›).trans_eq
+      (Finset.sum_congr rfl fun _ _ =>
+        ite_congr (propext eq_comm) (fun _ => rfl) (fun _ => rfl))
   rw [Game.coe_succProbability, saltedMacGame, airomGame, Probability.PMF.bind_apply_toReal]
   simp_rw [hwin_eq]
   have hlhs : ((Fintype.card R : ℝ) / (Fintype.card K : ℝ)) *

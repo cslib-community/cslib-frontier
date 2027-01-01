@@ -58,9 +58,10 @@ register_result "airom-salted-password-hash" where
     P / |K| + (T + 1) * pMax (+ (T + 1) / |Out|). Presampling lifts give concrete (S, T)-AI-ROM \
     bounds for all slack : R without unneeded DecidableEq assumptions, plus asymptotic Negligible \
     theorems for polynomially bounded (|U|, T), negligible pMax, and super-polynomial advice S \
-    satisfying (S n + 1) * 2 ^ n <= |K n|. Finally, unsaltedRainbowTableAdversary stores an \
-    Out -> PW inverse table in \
-    S advice bits and cracks any user in T = 0 online queries with probability 1 for hash \
-    preimages and at least (|Out| / |PW|) * (1 - (1 - 1 / |Out|)^|PW|) for uniform exact \
-    recovery, yielding salted_vs_unsalted_pwdhash_separation on PW = BitString 5, \
-    Out = BitString 6, K = BitString 16, S = 320, T = 0 (>= 3/4 unsalted vs < 1/4 salted)."
+    satisfying (S n + 1) * 2 ^ n <= |K n| (and additionally 2 ^ n <= |Out n| for \
+    negligible_airom_saltedMultiUserPwdPreimg). Finally, unsaltedRainbowTableAdversary is a T = 0 \
+    full Out -> PW inverse table (|PW|^|Out| <= 2^S) in S advice bits that cracks any user with \
+    probability 1 for hash preimages and at least (|Out| / |PW|) * (1 - (1 - 1 / |Out|)^|PW|) \
+    for uniform exact recovery, yielding salted_vs_unsalted_pwdhash_separation on \
+    PW = BitString 5, Out = BitString 6, K = BitString 16, S = 320, T = 0 (>= 3/4 unsalted vs \
+    < 1/4 salted)."

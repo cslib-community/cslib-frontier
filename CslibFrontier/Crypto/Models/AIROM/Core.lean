@@ -163,6 +163,27 @@ theorem uniformOracle_expected_image_card_eq {D R ι : Type} [Fintype D] [Decida
   rw [Finset.sum_comm]
   simp_rw [uniformOracle_prob_exists_eq e, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
 
+/-- For any `f : α → β`, `g : α → γ`, and fallback `d : β → γ`, the cardinality of `f`'s image
+is at most the number of inputs `a : α` where `Function.extend f g d (f a) = g a`. -/
+theorem card_image_le_sum_extend {α β γ : Type*} [Fintype α] [DecidableEq β] [DecidableEq γ]
+    (f : α → β) (g : α → γ) (d : β → γ) :
+    ((Finset.univ.image f).card : ℝ) ≤
+      ∑ a : α, if Function.extend f g d (f a) = g a then (1 : ℝ) else 0 := by
+  classical
+  let img := Finset.univ.image f
+  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := img) (g := f)
+    (fun a _ => Finset.mem_image_of_mem _ (Finset.mem_univ a)),
+    ← nsmul_one img.card, ← Finset.sum_const]
+  refine Finset.sum_le_sum fun y hy => ?_
+  obtain ⟨a0, _, ha0⟩ := Finset.mem_image.mp hy
+  have hex : ∃ a : α, f a = y := ⟨a0, ha0⟩
+  have hmem : Classical.choose hex ∈ Finset.univ.filter (fun a : α => f a = y) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, Classical.choose_spec hex⟩
+  simpa only [Classical.choose_spec hex, Function.extend_def, dite_eq_left hex,
+    ↓reduceIte] using Finset.single_le_sum
+    (f := fun a : α => if Function.extend f g d (f a) = g a then (1 : ℝ) else 0)
+    (fun _ _ => by positivity) hmem
+
 /-- An `(S, T)`-AI-ROM adversary against oracles `D → R`: an arbitrary offline preprocessing
 function producing `S` advice bits in `Cslib.BitString S`, paired with an online randomized oracle
 algorithm receiving the advice and a challenge input `γ`. -/
