@@ -33,7 +33,7 @@ open Finset
 
 namespace Cslib.ForMathlib.AddMonoidAlgebra
 
-variable {M R S : Type*} [AddMonoid M] [Semiring R]
+variable {M R S : Type*} [Semiring R]
 
 /-- The weighted support sum of a subadditive coefficient weight is subadditive. -/
 theorem sum_add_le_of_subadditive [AddCommMonoid S] [PartialOrder S] [IsOrderedAddMonoid S]
@@ -54,7 +54,8 @@ theorem sum_add_le_of_subadditive [AddCommMonoid S] [PartialOrder S] [IsOrderedA
 
 /-- The weighted support sum of a subadditive, submultiplicative coefficient weight is
 submultiplicative under convolution. -/
-theorem sum_mul_le_of_submultiplicative [CommSemiring S] [PartialOrder S] [IsOrderedRing S]
+theorem sum_mul_le_of_submultiplicative [Add M] [NonUnitalNonAssocSemiring S] [PartialOrder S]
+    [IsOrderedAddMonoid S]
     {ν : R → S} (h0 : ν 0 = 0) (hadd : ∀ a b, ν (a + b) ≤ ν a + ν b)
     (hmul : ∀ a b, ν (a * b) ≤ ν a * ν b) (p q : AddMonoidAlgebra R M) :
     ((p * q).coeff.sum fun _ a => ν a) ≤
