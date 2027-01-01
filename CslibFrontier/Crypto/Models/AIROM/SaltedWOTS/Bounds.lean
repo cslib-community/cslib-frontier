@@ -134,6 +134,32 @@ public theorem airom_saltedWotsSign_le
       simpa only [Game.coe_succProbability] using
         bfrom_saltedWotsSign_le enc hinc O (A.online σ) (hA.online_bounded σ)
 
+private theorem airom_saltedWotsAux_le_two
+    (requireSign : Bool) (enc : Msg → Fin L → Fin w)
+    (hinc : ∀ m₁ m₂ : Msg, m₁ ≠ m₂ → ∃ i : Fin L, enc m₁ i < enc m₂ i)
+    (hdom : requireSign = false → ∀ m : Msg, ∃ i : Fin L, (enc m i).val + 1 < w)
+    (A : AIROMAdversary (WotsDom Salt X L w) X S (WotsChallenge Salt X State L)
+      (WotsQuery Msg X State L))
+    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack)
+    (hregime : ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) ≤ (P : ℝ)) :
+    (Game.succProbability (airomGame (wots1CmaExpAux requireSign enc) A) : ℝ) ≤
+      2 * (2 * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
+            ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) +
+        (2 : ℝ) ^ (-slack) := by
+  let bd : ℝ≥0 := 2 * (P : ℝ≥0) / ((Fintype.card Salt : ℝ≥0) * (Fintype.card X : ℝ≥0)) +
+    ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ≥0) / (Fintype.card X : ℝ≥0)
+  have hbf : (bfromMaxSucc (WotsDom Salt X L w) X P T
+      (wots1CmaExpAux (State := State) requireSign enc) : ℝ) ≤ (bd : ℝ) := by
+    exact_mod_cast bfromMaxSucc_le fun O B hB => by
+      rw [← NNReal.coe_le_coe]
+      simpa only [bd, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
+        NNReal.coe_natCast, Nat.mul_assoc] using
+          bfrom_saltedWotsAux_le requireSign enc hinc hdom O B hB
+  refine (airom_to_bfrom_search_two (wots1CmaExpAux requireSign enc)
+    (fun _ hB => isQueryBounded_wots1CmaExpAux requireSign enc hB) A hA hslack hregime).trans ?_
+  simpa only [bd, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
+    NNReal.coe_natCast] using add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl
+
 /-- **Standard-Regime `(S, T)`-`AI-ROM` EUF-1-CMA Bound for Salted WOTS.** -/
 public theorem airom_saltedWots_le_two [Nontrivial Msg]
     (enc : Msg → Fin L → Fin w)
@@ -145,19 +171,9 @@ public theorem airom_saltedWots_le_two [Nontrivial Msg]
     (Game.succProbability (wots1CmaGame enc A) : ℝ) ≤
       2 * (2 * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
             ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  let bd : ℝ≥0 := 2 * (P : ℝ≥0) / ((Fintype.card Salt : ℝ≥0) * (Fintype.card X : ℝ≥0)) +
-    ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ≥0) / (Fintype.card X : ℝ≥0)
-  have hbf : (bfromMaxSucc (WotsDom Salt X L w) X P T (wots1CmaExp (State := State) enc) : ℝ) ≤
-      (bd : ℝ) := by
-    exact_mod_cast bfromMaxSucc_le fun O B hB => by
-      rw [← NNReal.coe_le_coe]
-      simpa only [bd, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
-        NNReal.coe_natCast] using bfrom_saltedWots_le enc hinc O B hB
-  refine (airom_to_bfrom_search_two (wots1CmaExp enc)
-    (fun _ hB => isQueryBounded_wots1CmaExpAux false enc hB) A hA hslack hregime).trans ?_
-  simpa only [bd, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
-    NNReal.coe_natCast] using add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl
+        (2 : ℝ) ^ (-slack) :=
+  airom_saltedWotsAux_le_two false enc hinc (fun _ => exists_lt_pred_of_incomparable hinc)
+    A hA hslack hregime
 
 /-- **Standard-Regime `(S, T)`-`AI-ROM` EUF-1-CMA Bound for Salted WOTS** (requiring `1` signing
 query; valid at all `L, w, S, T, P`). -/
@@ -171,19 +187,40 @@ public theorem airom_saltedWotsSign_le_two
     (Game.succProbability (wots1SignCmaGame enc A) : ℝ) ≤
       2 * (2 * (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
             ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) +
+        (2 : ℝ) ^ (-slack) :=
+  airom_saltedWotsAux_le_two true enc hinc (fun h => nomatch h) A hA hslack hregime
+
+private theorem airom_saltedWotsAux_sqrt_le
+    (requireSign : Bool) (enc : Msg → Fin L → Fin w)
+    (hinc : ∀ m₁ m₂ : Msg, m₁ ≠ m₂ → ∃ i : Fin L, enc m₁ i < enc m₂ i)
+    (hdom : requireSign = false → ∀ m : Msg, ∃ i : Fin L, (enc m i).val + 1 < w)
+    (A : AIROMAdversary (WotsDom Salt X L w) X S (WotsChallenge Salt X State L)
+      (WotsQuery Msg X State L))
+    (hA : A.IsQueryBounded T) {slack : ℝ} (hslack : 0 < slack) :
+    (Game.succProbability (airomGame (wots1CmaExpAux requireSign enc) A) : ℝ) ≤
+      2 * (Real.sqrt (2 * ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) /
+            ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ))) +
+          2 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
+          ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  let bd : ℝ≥0 := 2 * (P : ℝ≥0) / ((Fintype.card Salt : ℝ≥0) * (Fintype.card X : ℝ≥0)) +
-    ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ≥0) / (Fintype.card X : ℝ≥0)
-  have hbf : (bfromMaxSucc (WotsDom Salt X L w) X P T
-      (wots1SignCmaExp (State := State) enc) : ℝ) ≤ (bd : ℝ) := by
-    exact_mod_cast bfromMaxSucc_le fun O B hB => by
-      rw [← NNReal.coe_le_coe]
-      simpa only [bd, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
-        NNReal.coe_natCast] using bfrom_saltedWotsSign_le enc hinc O B hB
-  refine (airom_to_bfrom_search_two (wots1SignCmaExp enc)
-    (fun _ hB => isQueryBounded_wots1CmaExpAux true enc hB) A hA hslack hregime).trans ?_
-  simpa only [bd, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
-    NNReal.coe_natCast] using add_le_add (mul_le_mul_of_nonneg_left hbf zero_le_two) le_rfl
+  have hSalt : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
+  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
+  have h := airom_sqrt_of_two_mul_le
+    (adv := (Game.succProbability (airomGame (wots1CmaExpAux requireSign enc) A) : ℝ))
+    (SK := (Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2)
+    (num := ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ))
+    (rest := ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ))
+    (slack := slack) (by positivity) (by positivity)
+    (NNReal.coe_le_one.mpr (Game.succProbability_le_one _)) (by positivity)
+    fun P _ hreg =>
+      (airom_saltedWotsAux_le_two requireSign enc hinc hdom A hA hslack hreg).trans_eq (by ring)
+  exact h.trans_eq (by
+    rw [show ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) /
+        ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2) =
+      2 * ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) /
+        ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring,
+      show 1 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2) =
+        2 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring])
 
 /-- **Balanced Square-Root `(S, T)`-`AI-ROM` EUF-1-CMA Bound for Salted WOTS** (via
 `airom_sqrt_of_two_mul_le`). -/
@@ -198,24 +235,9 @@ public theorem airom_saltedWots_sqrt_le [Nontrivial Msg]
             ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ))) +
           2 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
           ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  have hSalt : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  have h := airom_sqrt_of_two_mul_le
-    (adv := (Game.succProbability (wots1CmaGame enc A) : ℝ))
-    (SK := (Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2)
-    (num := ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ))
-    (rest := ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ))
-    (slack := slack) (by positivity) (by positivity)
-    (NNReal.coe_le_one.mpr (Game.succProbability_le_one _)) (by positivity)
-    fun P _ hreg => (airom_saltedWots_le_two enc hinc A hA hslack hreg).trans_eq (by ring)
-  exact h.trans_eq (by
-    rw [show ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) /
-        ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2) =
-      2 * ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) /
-        ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring,
-      show 1 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2) =
-        2 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring])
+        (2 : ℝ) ^ (-slack) :=
+  airom_saltedWotsAux_sqrt_le false enc hinc (fun _ => exists_lt_pred_of_incomparable hinc)
+    A hA hslack
 
 /-- **Balanced Square-Root `(S, T)`-`AI-ROM` EUF-1-CMA Bound for Salted WOTS** (requiring `1`
 signing query; valid at all `L, w, S, T`). -/
@@ -230,24 +252,8 @@ public theorem airom_saltedWotsSign_sqrt_le
             ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ))) +
           2 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) +
           ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  have hSalt : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
-  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  have h := airom_sqrt_of_two_mul_le
-    (adv := (Game.succProbability (wots1SignCmaGame enc A) : ℝ))
-    (SK := (Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2)
-    (num := ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ))
-    (rest := ((4 * T + 2 * L * (w - 1) : ℕ) : ℝ) / (Fintype.card X : ℝ))
-    (slack := slack) (by positivity) (by positivity)
-    (NNReal.coe_le_one.mpr (Game.succProbability_le_one _)) (by positivity)
-    fun P _ hreg => (airom_saltedWotsSign_le_two enc hinc A hA hslack hreg).trans_eq (by ring)
-  exact h.trans_eq (by
-    rw [show ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) /
-        ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2) =
-      2 * ((S : ℝ) + slack) * ((2 * T + 3 * L * (w - 1) : ℕ) : ℝ) /
-        ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring,
-      show 1 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ) / 2) =
-        2 / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) by ring])
+        (2 : ℝ) ^ (-slack) :=
+  airom_saltedWotsAux_sqrt_le true enc hinc (fun h => nomatch h) A hA hslack
 
 /-- **Pure-ROM (`S = 0`) EUF-1-CMA Bound for Salted WOTS** (junk-free: no `P` or `slack`). -/
 public theorem pureRom_saltedWots_le [Nontrivial Msg]
@@ -292,7 +298,7 @@ private theorem negligible_of_airom_wots_bound {Salt X : ℕ → Type}
     (hSX : Negligible (fun n =>
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (X n) : ℝ≥0))))
     (hX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
-    (hbound : ∀ n,
+    (hbound : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (g n) : ℝ) ≤
         2 * (2 * ((((S n + (n + 1)) * (2 * T n + 3 * L n * (w n - 1)) : ℕ) : ℝ)) /
               ((Fintype.card (Salt n) : ℝ) * (Fintype.card (X n) : ℝ)) +
@@ -318,8 +324,7 @@ private theorem negligible_of_airom_wots_bound {Salt X : ℕ → Type}
         (polyX n : ℝ≥0) / (2 : ℝ≥0) ^ n + ((2 : ℝ≥0) ^ (n + 1))⁻¹) :=
     ((hSX.polynomiallyBounded_mul hpolyS).add (by negligible)).add (by negligible)
   refine negligible_of_eventually_le hneg ?_
-  filter_upwards [hX] with n hXn
-  have hb := hbound n
+  filter_upwards [hX, hbound] with n hXn hb
   rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
   have hSalt1 : (1 : ℝ) ≤ Fintype.card (Salt n) := by exact_mod_cast Fintype.card_pos (α := Salt n)
   have hX' : (2 : ℝ) ^ n ≤ Fintype.card (X n) := by exact_mod_cast hXn
@@ -362,14 +367,15 @@ public theorem negligible_airom_saltedWots {Salt X Msg State : ℕ → Type} {L 
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (X n) : ℝ≥0))))
     (hX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
     (enc : ∀ n, Msg n → Fin (L n) → Fin (w n))
-    (hinc : ∀ n m₁ m₂, m₁ ≠ m₂ → ∃ i : Fin (L n), enc n m₁ i < enc n m₂ i)
+    (hinc : ∀ᶠ n in Filter.atTop, ∀ m₁ m₂, m₁ ≠ m₂ → ∃ i : Fin (L n), enc n m₁ i < enc n m₂ i)
     (A : ∀ n, AIROMAdversary (WotsDom (Salt n) (X n) (L n) (w n)) (X n) (S n)
       (WotsChallenge (Salt n) (X n) (State n) (L n))
       (WotsQuery (Msg n) (X n) (State n) (L n)))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (wots1CmaGame (enc n) (A n))) :=
-  negligible_of_airom_wots_bound hT hL hw hSX hX fun n =>
-    airom_saltedWots_le_two (enc n) (hinc n) (A n) (hA n)
+  negligible_of_airom_wots_bound hT hL hw hSX hX <| by
+    filter_upwards [hinc, hA] with n hincn hAn
+    exact airom_saltedWots_le_two (enc n) hincn (A n) hAn
       (P := (S n + (n + 1)) * (2 * T n + 3 * L n * (w n - 1)))
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by
         push_cast
@@ -387,14 +393,15 @@ public theorem negligible_airom_saltedWotsSign {Salt X Msg State : ℕ → Type}
       (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (X n) : ℝ≥0))))
     (hX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
     (enc : ∀ n, Msg n → Fin (L n) → Fin (w n))
-    (hinc : ∀ n m₁ m₂, m₁ ≠ m₂ → ∃ i : Fin (L n), enc n m₁ i < enc n m₂ i)
+    (hinc : ∀ᶠ n in Filter.atTop, ∀ m₁ m₂, m₁ ≠ m₂ → ∃ i : Fin (L n), enc n m₁ i < enc n m₂ i)
     (A : ∀ n, AIROMAdversary (WotsDom (Salt n) (X n) (L n) (w n)) (X n) (S n)
       (WotsChallenge (Salt n) (X n) (State n) (L n))
       (WotsQuery (Msg n) (X n) (State n) (L n)))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) :
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
     Negligible (fun n => Game.succProbability (wots1SignCmaGame (enc n) (A n))) :=
-  negligible_of_airom_wots_bound hT hL hw hSX hX fun n =>
-    airom_saltedWotsSign_le_two (enc n) (hinc n) (A n) (hA n)
+  negligible_of_airom_wots_bound hT hL hw hSX hX <| by
+    filter_upwards [hinc, hA] with n hincn hAn
+    exact airom_saltedWotsSign_le_two (enc n) hincn (A n) hAn
       (P := (S n + (n + 1)) * (2 * T n + 3 * L n * (w n - 1)))
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (by
         push_cast
@@ -405,8 +412,6 @@ end Asymptotic
 
 /-! ### Closed Non-Vacuity and Boundary Witnesses -/
 
-private theorem hl_example_1_1_2 : 1 * (2 - 1) < 2 ^ 1 := by decide
-
 -- Concrete `T = 1` `BF-ROM` witness strictly below `1`.
 private example :
     let O : BitFixingOracle (WotsDom (BitString 8) (BitString 6) 2 2) (BitString 6) 4 :=
@@ -416,19 +421,21 @@ private example :
           (WotsQuery (Fin 1 → Fin 2) (BitString 6) Unit 2) :=
       fun c => ProbOracleComp.query (c.salt, 0, 0, fun _ => false) >>= fun _ =>
         pure (.forge (fun _ => 0) c.pk)
-    (Game.succProbability (bfromGame O (wots1CmaExp (wotsEnc hl_example_1_1_2)) B) : ℝ) ≤
+    (Game.succProbability
+      (bfromGame O (wots1CmaExp (wotsEnc (by decide : 1 * (2 - 1) < 2 ^ 1))) B) : ℝ) ≤
       1 / 4 := by
   intro O B
   have : Nontrivial (Fin 1 → Fin 2) := wotsMsg_nontrivial (by decide) (by decide)
-  have h := bfrom_saltedWots_le (wotsEnc hl_example_1_1_2)
-    (fun _ _ hne => wotsEnc_incomparable hl_example_1_1_2 hne) O B
+  have h := bfrom_saltedWots_le (wotsEnc (by decide : 1 * (2 - 1) < 2 ^ 1))
+    (fun _ _ hne => wotsEnc_incomparable (by decide : 1 * (2 - 1) < 2 ^ 1) hne) O B
     fun c => (IsQueryBounded.query (spec := fun _ : WotsDom (BitString 8) (BitString 6) 2 2 =>
       BitString 6) (c.salt, 0, 0, fun _ => false)).bind fun _ => .pure _ 0
   have hSalt : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
   have hX : Fintype.card (BitString 6) = 2 ^ 6 := by simp [BitString]
   rw [hSalt, hX] at h
   exact (by convert h using 1 :
-    (Game.succProbability (bfromGame O (wots1CmaExp (wotsEnc hl_example_1_1_2)) B) : ℝ) ≤
+    (Game.succProbability
+      (bfromGame O (wots1CmaExp (wotsEnc (by decide : 1 * (2 - 1) < 2 ^ 1))) B) : ℝ) ≤
       2 * (4 : ℝ) / (((2 ^ 8 : ℕ) : ℝ) * ((2 ^ 6 : ℕ) : ℝ)) +
         ((4 * 1 + 2 * 2 * (2 - 1) : ℕ) : ℝ) / ((2 ^ 6 : ℕ) : ℝ)).trans (by norm_num)
 
@@ -440,11 +447,12 @@ private example :
       { preprocess := fun _ _ => false
         online := fun _ c => ProbOracleComp.query (c.salt, 0, 0, fun _ => false) >>= fun _ =>
           pure (.forge (fun _ => 0) c.pk) }
-    (Game.succProbability (wots1CmaGame (wotsEnc hl_example_1_1_2) A) : ℝ) ≤ 1 / 4 := by
+    (Game.succProbability (wots1CmaGame (wotsEnc (by decide : 1 * (2 - 1) < 2 ^ 1)) A) : ℝ) ≤
+      1 / 4 := by
   intro A
   have : Nontrivial (Fin 1 → Fin 2) := wotsMsg_nontrivial (by decide) (by decide)
-  have h := airom_saltedWots_le_two (wotsEnc hl_example_1_1_2)
-    (fun _ _ hne => wotsEnc_incomparable hl_example_1_1_2 hne)
+  have h := airom_saltedWots_le_two (wotsEnc (by decide : 1 * (2 - 1) < 2 ^ 1))
+    (fun _ _ hne => wotsEnc_incomparable (by decide : 1 * (2 - 1) < 2 ^ 1) hne)
     (P := 64) (slack := 4) A
     (AIROMAdversary.isQueryBounded_of_forall fun _ c =>
       (IsQueryBounded.query (spec := fun _ : WotsDom (BitString 12) (BitString 8) 2 2 =>
@@ -466,11 +474,12 @@ private example :
       { preprocess := fun _ => Fin.elim0
         online := fun _ c => ProbOracleComp.query (c.salt, 0, 0, fun _ => false) >>= fun _ =>
           pure (.forge (fun _ => 0) c.pk) }
-    (Game.succProbability (wots1CmaGame (wotsEnc hl_example_1_1_2) A) : ℝ) ≤ 1 / 8 := by
+    (Game.succProbability (wots1CmaGame (wotsEnc (by decide : 1 * (2 - 1) < 2 ^ 1)) A) : ℝ) ≤
+      1 / 8 := by
   intro A
   have : Nontrivial (Fin 1 → Fin 2) := wotsMsg_nontrivial (by decide) (by decide)
-  have h := pureRom_saltedWots_le (wotsEnc hl_example_1_1_2)
-    (fun _ _ hne => wotsEnc_incomparable hl_example_1_1_2 hne) A
+  have h := pureRom_saltedWots_le (wotsEnc (by decide : 1 * (2 - 1) < 2 ^ 1))
+    (fun _ _ hne => wotsEnc_incomparable (by decide : 1 * (2 - 1) < 2 ^ 1) hne) A
     (AIROMAdversary.isQueryBounded_of_forall fun _ c =>
       (IsQueryBounded.query (spec := fun _ : WotsDom Unit (BitString 6) 2 2 =>
         BitString 6) (c.salt, 0, 0, fun _ => false)).bind fun _ => .pure _ 0)

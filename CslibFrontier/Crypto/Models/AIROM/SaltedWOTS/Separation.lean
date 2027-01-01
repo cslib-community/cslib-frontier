@@ -146,14 +146,4 @@ public theorem salted_vs_unsalted_wots_separation :
     rw [hSalt, hX, h2pow] at h
     exact lt_of_le_of_lt h (by norm_num)
 
-/-! ### Non-Vacuity Witness -/
-
-private example :
-    (∃ (hS : Fintype.card (BitString 6 → BitString 6) ≤ 2 ^ 384),
-      (unsaltedWotsForgeAdversary (X := BitString 6) (State := Unit) hS).IsQueryBounded 0 ∧
-      (1 / 2 : ℝ) ≤ (Game.succProbability
-        (wots1CmaGame (Salt := Unit) (State := Unit) (wotsEnc wots_1_1_2_hl)
-          (unsaltedWotsForgeAdversary hS)) : ℝ)) :=
-  salted_vs_unsalted_wots_separation.1
-
 end Cslib.Crypto.AIROM.SaltedWOTS

@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.BelowCut
 public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.Watch
 import Mathlib.Tactic.Positivity
 
@@ -26,7 +27,7 @@ open scoped NNReal ENNReal Probability
 
 /-- Any valid forgery on a coordinate below `cut` that avoids `hitBelowCut` yields a step `r`
 where the `plantCut` chain misses `k (i, r)` while `H0` maps into `k (i, r + 1)`. -/
-public theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
+private theorem exists_preimg_hit_of_win {Salt X Msg : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (H₀ : WotsDom Salt X L w → X) (a : Salt) (k : Fin L × Fin w → X) (cut : Fin L → ℕ)
     (enc : Msg → Fin L → Fin w) (m : Msg) (sig : Fin L → X)
@@ -141,7 +142,7 @@ private theorem prob_watchTarget_wotsChainM_eq_one {Salt X : Type} {L w : ℕ}
 
 /-- If coordinate `i` hits target `k (i, r + 1)` along the `plantCut` chain under `H0`, then
 `watchTarget` over `wotsEvalVecM` accepts with probability `1`. -/
-public theorem prob_watchTarget_wotsEvalVecM_eq_one {Salt X Msg : Type} {L w : ℕ}
+private theorem prob_watchTarget_wotsEvalVecM_eq_one {Salt X Msg : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (H₀ : WotsDom Salt X L w → X) (a : Salt) (k : Fin L × Fin w → X) (cut : Fin L → ℕ)
     (enc : Msg → Fin L → Fin w) (m : Msg) (sig : Fin L → X) (i : Fin L) (r : Fin w)

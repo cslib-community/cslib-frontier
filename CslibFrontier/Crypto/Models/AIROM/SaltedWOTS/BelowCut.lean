@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.Hops
+public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.ChainPlant
+import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.Hops
 import Mathlib.Tactic.Positivity
 
 /-!

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 
 /-!
 # Salted Random-Oracle Winternitz Hash-Chain One-Time Signature Definitions
@@ -25,8 +26,8 @@ games (`wots1CmaExp`, `wots1SignCmaExp`, `wots1CmaGame`, `wots1SignCmaGame`).
 * `Cslib.Crypto.AIROM.SaltedWOTS.wotsChain`, `Cslib.Crypto.AIROM.SaltedWOTS.wotsPk`,
   `Cslib.Crypto.AIROM.SaltedWOTS.wotsSign`, `Cslib.Crypto.AIROM.SaltedWOTS.wotsVerify`: pure
   salted step-indexed Winternitz hash-chain operations.
-* `Cslib.Crypto.AIROM.SaltedWOTS.baseDigit`, `Cslib.Crypto.AIROM.SaltedWOTS.wotsChecksum`,
-  `Cslib.Crypto.AIROM.SaltedWOTS.wotsEnc`: concrete base-`w` Winternitz checksum digit encoding.
+* `Cslib.Crypto.AIROM.SaltedWOTS.wotsChecksum`, `Cslib.Crypto.AIROM.SaltedWOTS.wotsEnc`:
+  concrete base-`w` Winternitz checksum digit encoding built on `Cslib.Radix.digit`.
 * `Cslib.Crypto.AIROM.SaltedWOTS.wotsChainM`, `Cslib.Crypto.AIROM.SaltedWOTS.wotsEvalVecM`,
   `Cslib.Crypto.AIROM.SaltedWOTS.wotsPkM`, `Cslib.Crypto.AIROM.SaltedWOTS.wotsSignM`,
   `Cslib.Crypto.AIROM.SaltedWOTS.wotsVerifyM`: oracle-program evaluators matching the pure maps.
@@ -144,32 +145,6 @@ coordinate `i : Fin L`. -/
 
 /-! ### Concrete Winternitz Checksum Digit Encoding -/
 
-/-- The `k`-th least-significant base-`w` digit of natural number `v`. -/
-@[expose] public def baseDigit (w k v : ℕ) : ℕ :=
-  (v / w ^ k) % w
-
-/-- Base-`w` reconstruction for any `v < w ^ l2`. -/
-public theorem sum_baseDigit_eq (w : ℕ) :
-    ∀ (l₂ v : ℕ), v < w ^ l₂ → ∑ k : Fin l₂, baseDigit w k.val v * w ^ k.val = v
-  | 0, v, hv => by
-    simp only [Finset.univ_eq_empty, Finset.sum_empty]
-    simp only [pow_zero] at hv
-    omega
-  | l₂ + 1, v, hv => by
-    rw [Fin.sum_univ_succ]
-    have h0 : baseDigit w 0 v * w ^ 0 = v % w := by simp [baseDigit]
-    have hdiv_lt : v / w < w ^ l₂ :=
-      Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hv)
-    have htail : ∑ j : Fin l₂, baseDigit w (j.val + 1) v * w ^ (j.val + 1) =
-        (∑ j : Fin l₂, baseDigit w j.val (v / w) * w ^ j.val) * w := by
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      simp only [baseDigit, pow_succ']
-      rw [Nat.div_div_eq_div_mul]
-      ring
-    simp only [Fin.val_zero, Fin.val_succ, h0, htail, sum_baseDigit_eq w l₂ (v / w) hdiv_lt]
-    rw [mul_comm, Nat.mod_add_div]
-
 /-- Winternitz checksum of an `l1`-digit base-`w` message: `sum j, (w - 1 - m j)`. -/
 @[expose] public def wotsChecksum {l₁ w : ℕ} (m : Fin l₁ → Fin w) : ℕ :=
   ∑ j : Fin l₁, (w - 1 - (m j).val)
@@ -195,7 +170,7 @@ public theorem wotsChecksum_le {l₁ w : ℕ} (m : Fin l₁ → Fin w) :
         subst hw0
         rw [Nat.zero_pow hl2] at hl
         exact Nat.not_lt_zero _ hl
-      ⟨baseDigit w (i.val - l₁) (wotsChecksum m), Nat.mod_lt _ hw⟩
+      ⟨Cslib.Radix.digit w (wotsChecksum m) (i.val - l₁), Cslib.Radix.digit_lt hw _ _⟩
 
 /-- **Winternitz Incomparability.** For any distinct messages `m1 != m2`, there is a coordinate
 `i : Fin (l1 + l2)` where `wotsEnc hl m1 i < wotsEnc hl m2 i`. -/
@@ -220,20 +195,24 @@ public theorem wotsEnc_incomparable {l₁ l₂ w : ℕ} (hl : l₁ * (w - 1) < w
       ⟨j₀, Finset.mem_univ j₀, by
         have := (m₁ j₀).isLt
         omega⟩
-  have hdig_le : ∀ k : Fin l₂,
-      baseDigit w k.val (wotsChecksum m₂) ≤ baseDigit w k.val (wotsChecksum m₁) := fun k => by
-    have h := hall ⟨l₁ + k.val, by omega⟩
-    have hnot : ¬ (l₁ + k.val < l₁) := by omega
-    rw [wotsEnc, wotsEnc, dite_eq_right hnot, dite_eq_right hnot] at h
-    simpa [Fin.le_def, Nat.add_sub_cancel_left] using h
+  have hdig_le : ∀ k < l₂,
+      Cslib.Radix.digit w (wotsChecksum m₂) k ≤ Cslib.Radix.digit w (wotsChecksum m₁) k :=
+    fun k hk => by
+      have h := hall ⟨l₁ + k, by omega⟩
+      have hnot : ¬ (l₁ + k < l₁) := by omega
+      rw [wotsEnc, wotsEnc, dite_eq_right hnot, dite_eq_right hnot] at h
+      simpa [Fin.le_def, Nat.add_sub_cancel_left] using h
   have hsum_le : wotsChecksum m₂ ≤ wotsChecksum m₁ := by
     calc wotsChecksum m₂
-        = ∑ k : Fin l₂, baseDigit w k.val (wotsChecksum m₂) * w ^ k.val :=
-          (sum_baseDigit_eq w l₂ _ (lt_of_le_of_lt (wotsChecksum_le m₂) hl)).symm
-      _ ≤ ∑ k : Fin l₂, baseDigit w k.val (wotsChecksum m₁) * w ^ k.val :=
-          Finset.sum_le_sum fun k _ => Nat.mul_le_mul_right _ (hdig_le k)
-      _ = wotsChecksum m₁ :=
-          sum_baseDigit_eq w l₂ _ (lt_of_le_of_lt (wotsChecksum_le m₁) hl)
+        = wotsChecksum m₂ % w ^ l₂ :=
+          (Nat.mod_eq_of_lt (lt_of_le_of_lt (wotsChecksum_le m₂) hl)).symm
+      _ = ∑ k ∈ Finset.range l₂, w ^ k * Cslib.Radix.digit w (wotsChecksum m₂) k :=
+          (Cslib.Radix.sum_digit_mul_pow w _ l₂).symm
+      _ ≤ ∑ k ∈ Finset.range l₂, w ^ k * Cslib.Radix.digit w (wotsChecksum m₁) k :=
+          Finset.sum_le_sum fun k hk =>
+            Nat.mul_le_mul_left _ (hdig_le k (Finset.mem_range.mp hk))
+      _ = wotsChecksum m₁ % w ^ l₂ := Cslib.Radix.sum_digit_mul_pow w _ l₂
+      _ = wotsChecksum m₁ := Nat.mod_eq_of_lt (lt_of_le_of_lt (wotsChecksum_le m₁) hl)
   omega
 
 /-- Every incomparable encoding is injective. -/

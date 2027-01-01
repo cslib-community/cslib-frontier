@@ -142,33 +142,43 @@ public theorem abs_run_diff_le_evalBad {D R α : Type}
     |Pr[ProbOracleComp.run p (fun q => pure (H₁ q)) >>= c] -
       Pr[ProbOracleComp.run p (fun q => pure (H₂ q)) >>= c]| ≤
       Pr[evalBad H₂ bad p] := by
-  induction p using OracleComp.induction with
-  | pure v => simp [evalBad, runState_pure]
-  | query_bind q cont ih =>
-    cases q with
-    | inl m =>
-      rw [prob_run_bind_inl H₁, prob_run_bind_inl H₂]
-      change _ ≤ Pr[evalBad H₂ bad (OracleComp.query (Sum.inl m) >>= cont)]
-      rw [prob_evalBad_query_inl, ← mul_sub, abs_mul,
-        abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-      exact mul_le_mul_of_nonneg_left
-        ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => ih a)) (by positivity)
-    | inr x =>
-      rw [prob_run_bind_inr H₁, prob_run_bind_inr H₂]
-      change _ ≤ Pr[evalBad H₂ bad (OracleComp.query (Sum.inr x) >>= cont)]
-      rw [prob_evalBad_query_inr]
-      by_cases hbx : bad x = true
-      · rw [ite_eq_left hbx]
-        have h1 := Probability.PMF.toReal_apply_le_one
-          (ProbComp.eval (ProbOracleComp.run (cont (H₁ x)) (fun q => pure (H₁ q)) >>= c)) true
-        have h2 := Probability.PMF.toReal_apply_le_one
-          (ProbComp.eval (ProbOracleComp.run (cont (H₂ x)) (fun q => pure (H₂ q)) >>= c)) true
-        exact abs_sub_le_iff.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := ProbComp.eval
-          (ProbOracleComp.run (cont (H₂ x)) (fun q => pure (H₂ q)) >>= c) true)],
-          by linarith [ENNReal.toReal_nonneg (a := ProbComp.eval
-          (ProbOracleComp.run (cont (H₁ x)) (fun q => pure (H₁ q)) >>= c) true)]⟩
-      · rw [ite_eq_right hbx, hagree x (Bool.eq_false_iff.mpr hbx)]
-        exact ih (H₂ x)
+  have hiub := identicalUntilBad_latchHandler
+    (fun q => PMF.pure (H₁ q)) (fun q => PMF.pure (H₂ q)) (fun q _ => bad q)
+    fun q _ hq => by rw [hagree q hq]
+  have hdiff := hiub.abs_sub_le p false (fun x => ProbComp.eval (c x.1)) true
+  have hfst (K : D → R) :
+      (runWith (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => bad q)) p
+          false).bind (fun x => ProbComp.eval (c x.1)) =
+        ProbComp.eval (ProbOracleComp.run p (fun q => pure (K q)) >>= c) := by
+    have hmap := runWith_latchHandler_map_fst (fun q => PMF.pure (K q)) (fun q _ => bad q) p false
+    rw [show (runWith (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => bad q)) p
+          false).bind (fun x => ProbComp.eval (c x.1)) =
+        ((runWith (OracleComp.latchHandler (fun q => PMF.pure (K q)) (fun q _ => bad q)) p
+          false).map Prod.fst).bind (fun a => ProbComp.eval (c a)) by
+      rw [PMF.bind_map]
+      rfl, hmap, ProbComp.eval_bind, eval_run]
+    simp [OracleComp.interpret]
+  have heval :
+      ((runWith (OracleComp.latchHandler (fun q => PMF.pure (H₂ q)) (fun q _ => bad q)) p
+        false).toOuterMeasure {x | x.2 = true}).toReal = Pr[evalBad H₂ bad p] := by
+    have hlaw : ProbComp.eval (evalBad H₂ bad p) =
+        (runWith (OracleComp.latchHandler (fun q => PMF.pure (H₂ q)) (fun q _ => bad q)) p
+          false).bind (fun vb => PMF.pure vb.2) := by
+      simp only [evalBad, ProbComp.eval_bind, ProbComp.eval_pure, eval_runState]
+      rw [show (fun q state => ProbComp.eval
+            (OracleComp.latchHandler (fun q => (pure (H₂ q) : ProbComp R))
+              (fun q _ => bad q) q state)) =
+          OracleComp.latchHandler (fun q => PMF.pure (H₂ q)) (fun q _ => bad q) from
+        funext fun q => funext fun state => by
+          simp [OracleComp.latchHandler_apply, ProbComp.eval_pure]]
+    congr 1
+    rw [hlaw, PMF.toOuterMeasure_apply, PMF.bind_apply]
+    exact tsum_congr fun x => by
+      by_cases hx : x.2 = true
+      · simp [Set.indicator, hx, PMF.pure_apply]
+      · simp [Set.indicator, hx, PMF.pure_apply]
+  rw [hfst H₁, hfst H₂, hiub.bad_eq p false, heval] at hdiff
+  exact hdiff
 
 /-- Hit predicate detecting queries `(a, i, r, k (i, r))` with `(i, r) in S`. -/
 @[expose] public def hitOn {Salt X : Type} {L w : ℕ} [DecidableEq Salt] [DecidableEq X]

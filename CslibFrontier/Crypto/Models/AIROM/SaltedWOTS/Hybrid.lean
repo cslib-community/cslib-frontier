@@ -7,7 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.EventB
+public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.BelowCut
+import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.ChainPlant
+import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.EventB
+import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -17,7 +21,7 @@ import Mathlib.Tactic.Ring
 # Hybrid Assembly for the `(P, T)`-`BF-ROM` Salted WOTS Bound
 
 Assembles the chain-planting coupling (`ChainPlant`), round-1/round-2 and below-cut bounds
-(`BelowCut`), and Event-B target-watcher bound (`EventB`) into modular public intermediate lemmas
+(`BelowCut`), and Event-B target-watcher bound (`EventB`) into private intermediate lemmas
 and the unified `bfrom_saltedWotsAux_le` bound.
 -/
 
@@ -28,7 +32,7 @@ open scoped NNReal ENNReal Probability
 
 /-- Winning predicate for the EUF-1-CMA experiment given oracle `H`, salt `a`, public key `pk`,
 optional signed message `om0`, and adversary response `resp`. -/
-@[expose] public def wotsWin {Salt X Msg State : Type} {L w : ℕ}
+private def wotsWin {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (H : WotsDom Salt X L w → X)
     (a : Salt) (pk : Fin L → X) (om₀ : Option Msg) (resp : WotsQuery Msg X State L) : Bool :=
@@ -40,7 +44,7 @@ optional signed message `om0`, and adversary response `resp`. -/
     | some m₀ => decide (m ≠ m₀) && wotsVerify enc H a pk m sig
 
 /-- Two-round experiment evaluation against oracle `H`, salt `a`, and chain table `y`. -/
-@[expose] public noncomputable def wotsRunReal {Salt X Msg State : Type} {L w : ℕ}
+private noncomputable def wotsRunReal {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq X] [DecidableEq Msg] [Nonempty X]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w)
     (B : WotsChallenge Salt X State L →
@@ -56,7 +60,7 @@ optional signed message `om0`, and adversary response `resp`. -/
 
 /-- Round-2 continuation for the hybrid salted WOTS game under oracle `plantAll` (`useAll = true`)
 or `plantCut` (`useAll = false`). -/
-@[expose] public noncomputable def wotsRunR2 {Salt X Msg State : Type} {L w : ℕ}
+private noncomputable def wotsRunR2 {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
     (B : WotsChallenge Salt X State L →
@@ -72,7 +76,7 @@ or `plantCut` (`useAll = false`). -/
       fun resp₂ => pure (wotsWin requireSign enc (plantAll H₀ a k) a pk (some m₀) resp₂)
 
 /-- Round-2 continuation tracking `hitBelowCut` in the hybrid salted WOTS game. -/
-@[expose] public noncomputable def wotsHitR2 {Salt X Msg State : Type} {L w : ℕ}
+private noncomputable def wotsHitR2 {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (H₀ : WotsDom Salt X L w → X) (a : Salt)
     (B : WotsChallenge Salt X State L →
@@ -89,13 +93,6 @@ or `plantCut` (`useAll = false`). -/
         | .sign _ _ => false
         | .forge m sig => hitBelowCut enc H₀ a k (fun i => (enc m₀ i).val) m sig)
 
-private theorem prob_bind_eq_tsum {α : Type} (p : ProbComp α) (f : α → ProbComp Bool) :
-    Pr[p >>= f] = ∑' v : α, (ProbComp.eval p v).toReal * Pr[f v] := by
-  have hne (v : α) : ProbComp.eval p v * ProbComp.eval (f v) true ≠ ⊤ :=
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)
-  rw [ProbComp.eval_bind, PMF.bind_apply, ENNReal.tsum_toReal_eq hne]
-  exact tsum_congr fun _ => ENNReal.toReal_mul
-
 private theorem prob_and_sub_le {α : Type} (p : ProbComp α) (f g : α → Bool) :
     Pr[p >>= fun v => pure (f v)] - Pr[p >>= fun v => pure (g v)] ≤
       Pr[p >>= fun v => pure (f v && !g v)] := by
@@ -106,7 +103,8 @@ private theorem prob_and_sub_le {α : Type} (p : ProbComp α) (f g : α → Bool
       cases h v with
       | false => simp
       | true => simp
-  rw [prob_bind_eq_tsum, prob_bind_eq_tsum, prob_bind_eq_tsum]
+  rw [ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum,
+    ProbComp.probability_bind_tsum]
   have hpure (b : Bool) : Pr[(pure b : ProbComp Bool)] = if b = true then (1 : ℝ) else 0 :=
     match b with
     | false => by simp [ProbComp.eval_pure]
@@ -125,7 +123,7 @@ private theorem prob_and_sub_le {α : Type} (p : ProbComp α) (f g : α → Bool
   exact mul_le_mul_of_nonneg_left (hsub v) ENNReal.toReal_nonneg
 
 /-- Pointwise dominance relating `wotsRunR2 false` minus `wotsHitR2` to `hybridWatchProg`. -/
-public theorem bfrom_saltedWots_win_sub_hitA_le {Salt X Msg State : Type} {L w : ℕ}
+private theorem bfrom_saltedWots_win_sub_hitA_le {Salt X Msg State : Type} {L w : ℕ}
     [DecidableEq Salt] [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w)
     (hinc : ∀ m₁ m₂ : Msg, m₁ ≠ m₂ → ∃ i : Fin L, enc m₁ i < enc m₂ i)
@@ -147,7 +145,8 @@ public theorem bfrom_saltedWots_win_sub_hitA_le {Salt X Msg State : Type} {L w :
       rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg,
         abs_of_nonneg ENNReal.toReal_nonneg]
       exact mul_le_of_le_one_right ENNReal.toReal_nonneg (Probability.PMF.toReal_apply_le_one _ _)
-  rw [prob_bind_eq_tsum, prob_bind_eq_tsum, prob_bind_eq_tsum,
+  rw [ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum,
+    ProbComp.probability_bind_tsum,
     ← Summable.tsum_sub (hsb (wotsRunR2 requireSign enc H₀ a B false k pk))
       (hsb (wotsHitR2 requireSign enc H₀ a B k pk))]
   refine ((hsb _).sub (hsb _)).tsum_le_tsum (fun resp => ?_) (hsb _)
@@ -173,7 +172,7 @@ public theorem bfrom_saltedWots_win_sub_hitA_le {Salt X Msg State : Type} {L w :
 
 /-- Exact expansion of the `BF-ROM` EUF-1-CMA experiment into an expectation over salt `a`,
 oracle `H`, and secret key `sk`. -/
-public theorem bfrom_wots1CmaExpAux_eq_avg {Salt X Msg State : Type} {L w P : ℕ}
+private theorem bfrom_wots1CmaExpAux_eq_avg {Salt X Msg State : Type} {L w P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype X] [Nonempty X] [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w)
@@ -242,7 +241,7 @@ public theorem bfrom_wots1CmaExpAux_eq_avg {Salt X Msg State : Type} {L w P : �
 
 /-- For fixed base oracle `H0` and salt `a`, combines round-1/round-2 hops, Event A, and Event B
 dominance over a uniform chain table `k`. -/
-public theorem hybrid_planted_win_le {Salt X Msg State : Type} {L w T : ℕ}
+private theorem hybrid_planted_win_le {Salt X Msg State : Type} {L w T : ℕ}
     [Fintype X] [Nonempty X] [DecidableEq Salt] [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w)
     (hinc : ∀ m₁ m₂ : Msg, m₁ ≠ m₂ → ∃ i : Fin L, enc m₁ i < enc m₂ i)
@@ -292,7 +291,7 @@ public theorem hybrid_planted_win_le {Salt X Msg State : Type} {L w T : ℕ}
 
 /-- Averages `evalAgainstOracle_hybridWatchProg_le` over uniform chain tables `k`, separating the
 `badVal O a k` event. -/
-public theorem avg_hybridWatchProg_le {Salt X Msg State : Type} {L w P T : ℕ}
+private theorem avg_hybridWatchProg_le {Salt X Msg State : Type} {L w P T : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype X] [Nonempty X] [DecidableEq X]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w) (a : Salt)
     (O : BitFixingOracle (WotsDom Salt X L w) X P)
@@ -330,7 +329,7 @@ public theorem avg_hybridWatchProg_le {Salt X Msg State : Type} {L w P T : ℕ}
 
 /-- Per-salt `(P, T)`-`BF-ROM` bound combining chain-planting coupling, hybrid hops, Event A, and
 Event B. -/
-public theorem bfrom_saltedWots_fixed_salt_le {Salt X Msg State : Type} {L w P T : ℕ}
+private theorem bfrom_saltedWots_fixed_salt_le {Salt X Msg State : Type} {L w P T : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype X] [Nonempty X] [DecidableEq X] [DecidableEq Msg]
     (requireSign : Bool) (enc : Msg → Fin L → Fin w)
     (hinc : ∀ m₁ m₂ : Msg, m₁ ≠ m₂ → ∃ i : Fin L, enc m₁ i < enc m₂ i)

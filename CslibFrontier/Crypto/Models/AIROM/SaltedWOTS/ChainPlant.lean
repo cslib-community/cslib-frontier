@@ -154,7 +154,7 @@ public theorem not_badVal_ne {Salt X : Type} {L w P : ℕ}
   hnb ⟨(a', i', r', x'), hu, ⟨ha, hr⟩, heq⟩
 
 /-- Two oracles agreeing on `O.fixed` have equal probability under `O.toPMF`. -/
-public theorem toPMF_eq_of_eqOn {D R : Type} {P : ℕ}
+private theorem toPMF_eq_of_eqOn {D R : Type} {P : ℕ}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
     (O : BitFixingOracle D R P) {H₁ H₂ : D → R}
     (h : ∀ d ∈ O.fixed, H₁ d = H₂ d) :
@@ -305,7 +305,7 @@ variable {Salt X : Type} {L w P : ℕ}
 
 /-- Recursive helper computing the real chain value at step `r` when splicing a fixed oracle
 `O` with a base oracle `H0` and table `k`. -/
-@[expose] public def realValNat (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+private def realValNat (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H₀ : WotsDom Salt X L w → X) (k : Fin L × Fin w → X) (i : Fin L) : (r : ℕ) → r < w → X
   | 0, h => k (i, ⟨0, h⟩)
   | r + 1, h =>
@@ -314,18 +314,18 @@ variable {Salt X : Type} {L w P : ℕ}
     else k (i, ⟨r + 1, h⟩)
 
 /-- Real chain table obtained by walking `O.fixed` with `H0` and filling unfixed steps from `k`. -/
-@[expose] public def realVal (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+private def realVal (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H₀ : WotsDom Salt X L w → X) (k : Fin L × Fin w → X) : Fin L × Fin w → X :=
   fun (i, r) => realValNat O a H₀ k i r.val r.isLt
 
 /-- Chain table produced by running `wotsChain H a` from the secret-key layer `k (i, 0)`. -/
-@[expose] public def chainOrTable (H : WotsDom Salt X L w → X) (a : Salt)
+private def chainOrTable (H : WotsDom Salt X L w → X) (a : Salt)
     (k : Fin L × Fin w → X) : Fin L × Fin w → X :=
   fun (i, r) =>
     if h0 : 0 < w then wotsChain H a i 0 r.val (k (i, ⟨0, h0⟩)) else k (i, r)
 
 /-- Dual chain table partner for the chain-planting involution `chainSwapEquiv`. -/
-@[expose] public def swapAux (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+private def swapAux (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H : WotsDom Salt X L w → X) (y k : Fin L × Fin w → X) : Fin L × Fin w → X :=
   fun (i, r) => match r.val, r.isLt with
     | 0, _ => k (i, r)
@@ -334,7 +334,7 @@ variable {Salt X : Type} {L w P : ℕ}
       if q ∈ O.fixed then k (i, r) else H q
 
 /-- Oracle partner for the chain-planting involution `chainSwapEquiv`, leaving `O.fixed` intact. -/
-@[expose] public def swapOracle (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
+private def swapOracle (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt)
     (H : WotsDom Salt X L w → X) (y k : Fin L × Fin w → X) : WotsDom Salt X L w → X :=
   fun (a', i', r', x') =>
     if h : a' = a ∧ r'.val + 1 < w ∧ (a', i', r', x') ∉ O.fixed ∧ x' = y (i', r') then
@@ -411,7 +411,7 @@ private theorem swapPair_inv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a :
 
 /-- Exact coupling bijection between `(H0, k)` and `(H, k')` swapping unfixed chain transitions
 with table entries while keeping `O.fixed` pointwise unchanged. -/
-public def chainSwapEquiv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt) :
+private def chainSwapEquiv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Salt) :
     (WotsDom Salt X L w → X) × (Fin L × Fin w → X) ≃
       (WotsDom Salt X L w → X) × (Fin L × Fin w → X) where
   toFun := fun (H₀, k) => (swapOracle O a H₀ (realVal O a H₀ k) k,
@@ -422,7 +422,7 @@ public def chainSwapEquiv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Sa
   right_inv := fun ⟨H, k⟩ => swapPair_inv O a H _ _ k (realVal_swapOracle O a H k)
 
 /-- Explicit action of `chainSwapEquiv`. -/
-@[simp] public theorem chainSwapEquiv_apply (O : BitFixingOracle (WotsDom Salt X L w) X P)
+private theorem chainSwapEquiv_apply (O : BitFixingOracle (WotsDom Salt X L w) X P)
     (a : Salt) (H₀ : WotsDom Salt X L w → X) (k : Fin L × Fin w → X) :
     chainSwapEquiv O a (H₀, k) =
       (swapOracle O a H₀ (realVal O a H₀ k) k, swapAux O a H₀ (realVal O a H₀ k) k) := by
@@ -431,7 +431,7 @@ public def chainSwapEquiv (O : BitFixingOracle (WotsDom Salt X L w) X P) (a : Sa
 omit [DecidableEq Salt] [DecidableEq X] in
 /-- Re-parameterizes a uniform secret key `sk : Fin L -> X` as a uniform table
 `k : Fin L x Fin w -> X` evaluated through `chainOrTable`. -/
-public theorem avg_sk_eq_chainOrTable [Fintype X] [Nonempty X]
+private theorem avg_sk_eq_chainOrTable [Fintype X] [Nonempty X]
     (H : WotsDom Salt X L w → X) (a : Salt) (f : (Fin L × Fin w → X) → ℝ) :
     ∑ sk : Fin L → X, (uniformOracle (Fin L) X sk).toReal *
       f (fun (i, r) => wotsChain H a i 0 r.val (sk i)) =

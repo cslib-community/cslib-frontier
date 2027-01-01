@@ -63,8 +63,9 @@ register_result "airom-salted-wots-bounds" where
     + (4 * T + 2 * L * (w - 1)) / |X|. Lifts through CDGS bit-fixing presampling to general \
     (hP : 1 <= P), standard-regime, balanced square-root (via airom_sqrt_of_two_mul_le), \
     junk-free S = 0 pure-ROM, and asymptotic Negligible bounds via Filter.Eventually without \
-    redundant salt-size lower bounds. Closed non-vacuity witnesses cover T = 1 strictly below 1, \
-    S = 0, P = 0, T = 0, L = 0, w = 0, and w = 1."
+    redundant salt-size lower bounds (requiring [Nontrivial Msg] only for the 0/1-sign-query \
+    variants, and not for the 1-sign-query variants). Closed non-vacuity witnesses cover T = 1 \
+    strictly below 1, S = 0, P = 0, T = 0, L = 0, w = 0, and w = 1."
 
 register_result "airom-salted-wots-unsalted-separation" where
   title := "Unsalted preprocessing forgery attack and salted separation for WOTS"

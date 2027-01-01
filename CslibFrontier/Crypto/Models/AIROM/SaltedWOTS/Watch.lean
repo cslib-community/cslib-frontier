@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.BelowCut
+public import CslibFrontier.Crypto.Models.AIROM.SaltedWOTS.ChainPlant
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
 
@@ -346,7 +346,7 @@ public theorem prob_watchTarget_mono_next {D R α : Type} [DecidableEq R]
 
 /-- Single-query `cylinderAcc` step bound for a target-watching query against a bit-fixing
 oracle `O`. -/
-public theorem cylinderAcc_query_target_le {D R : Type}
+private theorem cylinderAcc_query_target_le {D R : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R]
     {P m : ℕ} (O : BitFixingOracle D R P) (target : D → Option R)
     (hI : ∀ u ∈ O.fixed, ∀ y, target u = some y → O.vals u ≠ y)
