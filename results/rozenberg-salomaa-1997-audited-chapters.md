@@ -35,12 +35,13 @@ Sheng Yu, *Regular Languages*, Vol. I, pp. 41–110. All 72 numbered items are l
 (time and space complexity) contain no numbered items. Progress is tracked in
 [#14852](https://github.com/cslib-community/cslib-frontier/issues/14852).
 
-**Coverage.** 56 of the 59 formalizable items are covered (94.9%): 49 directly and 7 with source
-corrections (Theorems 2.14, 3.5, 3.10, 3.11 and 4.10, Example 4.3 and Corollary 4.2). Theorem 3.8 is
-partial: the lower bound of (h) is missing. Not located: Theorems 3.3 (Hashiguchi's decidability of
-star height, deferred) and 3.9 (open PR #22837).
+**Coverage.** 58 of the 59 formalizable items are covered (98.3%): 50 directly and 8 with source
+corrections (Theorems 2.14, 3.5, 3.8, 3.10, 3.11 and 4.10, Example 4.3 and Corollary 4.2). Not
+located: Theorem 3.3 (Hashiguchi's decidability of star height), deferred: the chapter states it
+without proof, and its proof (Hashiguchi's distance automata) is a separate project. The rows of
+Theorems 3.8 and 3.9 were updated at Frontier `16551d2c150b041b0f3fa751404c88a95f31b851`.
 
-**Not reusable (13 items).** Examples 1.1, 2.1–2.4 and 3.1–3.4 work through fixed automata,
+**Not reusable.** Examples 1.1, 2.1–2.4 and 3.1–3.4 work through fixed automata,
 morphisms or expressions and state nothing general. Examples 4.4 and 4.5 apply Lemmas 4.3 and 4.4
 to `{aⁿbⁿ}`; given those iff-characterizations, their conclusions are just the non-regularity of
 the padded languages. Lemma 2.1 completes partial DFAs, but every DFA model in the library (Mathlib
@@ -87,8 +88,8 @@ Theorem 5.1.
 | I ch. 2 Theorem 3.5, Star-free iff accepted by a loop-free AFA | Theorem | 79 | **Covered, source corrected.** the "if" part is `AFA.IsLoopFree.isStarFree_accepts` in [AFALoopFree.lean](../CslibFrontier/Computability/Automata/AFALoopFree.lean). The "only if" part is false as printed: Σ\*a is star-free but accepted by no loop-free AFA (`AFA.exists_isStarFree_forall_isLoopFree_accepts_ne`); the exact class is `AFA.exists_isLoopFree_accepts_eq_iff`. |
 | I ch. 2 Theorem 3.6, Regular languages of polynomial density | Theorem | 80 | **Covered.** `Cslib.ForMathlib.Language.IsRegular.exists_density_le_iff` and `exists_density_le_and_isRegular_iff`, with the star chains `starChain`, in [DensityCharacterization.lean](../CslibFrontier/Computability/Languages/DensityCharacterization.lean); the proof is original. |
 | I ch. 2 Theorem 3.7, Polynomial density is O(n^(k-1)) for a k-state DFA | Theorem | 81 | **Covered.** `Cslib.ForMathlib.DFA.exists_density_accepts_le_of_polynomiallyBounded` and `exists_density_accepts_le_card_of_polynomiallyBounded` in [Density.lean](../CslibFrontier/Computability/Languages/Density.lean), with k the states reachable from the start that can reach an accepting state, so partial DFAs are included. |
-| I ch. 2 Theorem 3.8, Density under prefix, infix, suffix, union, intersection, catenation, morphisms and fractional parts | Theorem | 81 | **Partial.** (a)–(c) `Cslib.ForMathlib.Language.density_prefixes_of_isRegular`, `density_infixes_of_isRegular`, `density_suffixes_of_isRegular`; (d) `density_add`; (e) `density_inf_le`; (g) `IsRegular.exists_density_image_le`; (h) the upper bound only, `density_fractionalPart_le`. (f) is source corrected: the printed O(n^(k+l)) fails for a\* and b\* (`exists_isRegular_density_eq_one_add_one_le_density_mul`), and O(n^(k+l+1)) is `density_mul_le_pow`. Missing: the lower bound of (h). |
-| I ch. 2 Theorem 3.9, Star height one as finite-substitution images of polynomial density | Theorem | 82 | **Not located.** Open PR #22837. |
+| I ch. 2 Theorem 3.8, Density under prefix, infix, suffix, union, intersection, catenation, morphisms and fractional parts | Theorem | 81 | **Covered, source corrected.** (a)–(c) `Cslib.ForMathlib.Language.density_prefixes_of_isRegular`, `density_infixes_of_isRegular`, `density_suffixes_of_isRegular`; (d) `density_add`; (e) `density_inf_le`; (g) `IsRegular.exists_density_image_le`; (h) the upper bound `density_fractionalPart_le`, and the lower bound with Θ read at every large length `pow_le_density_fractionalPart` (registry entry `regular-density-fractional-part-strict-lower-bound`; k = 0 also `one_le_density_fractionalPart`). Under the infinitely-often reading the lower bound of (h) fails: (1/2)(a(aa)\*) is empty (`exists_isRegular_density_odd_eq_one_fractionalPart_eq_zero`). (f) is source corrected: the printed O(n^(k+l)) fails for a\* and b\* (`exists_isRegular_density_eq_one_add_one_le_density_mul`), and O(n^(k+l+1)) is `density_mul_le_pow`. |
+| I ch. 2 Theorem 3.9, Star height one as finite-substitution images of polynomial density | Theorem | 82 | **Covered.** `Cslib.ForMathlib.Language.exists_starHeight_le_one_iff`, with `IsRegular.starHeight_le_one_iff` and `IsRegular.starHeight_eq_one_iff` over a finite alphabet, in [StarHeightOneDensity.lean](../CslibFrontier/Computability/Languages/StarHeightOneDensity.lean) (registry entry `regular-star-height-one-polynomial-density`). Star height one is read as at most one, as in the chapter's proof. |
 | I ch. 2 Theorem 3.10, No regular density strictly between n^k and n^(k+1) | Theorem | 82 | **Covered, source corrected.** `Cslib.ForMathlib.Language.IsRegular.exists_density_le_or_exists_pow_le`. The chapter defines no asymptotic notation, and Ω(n^(k+1)) holds only infinitely often (along an arithmetic progression): `exists_isRegular_not_density_le_density_odd`. |
 | I ch. 2 Theorem 3.11, Regular densities are polynomial or exponential | Theorem | 82 | **Covered, source corrected.** `Cslib.ForMathlib.Language.IsRegular.polynomiallyBounded_density_or_exists_two_pow_le`; the reading with 2^Ω(n) for all large n is refuted by `exists_isRegular_not_polynomiallyBounded_density_odd`. |
 | I ch. 2 Lemma 4.1, Pumping lemma | Lemma | 83 | **Covered.** `Cslib.Language.IsRegular.hasPumpingProperty` in [RegularityConditions.lean](../CslibFrontier/Computability/Languages/RegularityConditions.lean); Mathlib's `DFA.pumping_lemma` for automata. |
@@ -149,7 +150,7 @@ abstract storage types of §9; open PR #23175 for 𝓛_rdecodable), in Theorem 6
 11.10(5). Theorem 11.10(1)–(3) and Theorem 11.11 landed in
 [#22830](https://github.com/cslib-community/cslib-frontier/pull/22830).
 
-**Not reusable (4 items).** Remark 2.1 says that equivalent factorizations of a finite or
+**Not reusable.** Remark 2.1 says that equivalent factorizations of a finite or
 one-sided infinite schema are equal; the Lean factorizations of such schemata are compared by
 equality, so there is nothing to prove. Remark 7.1 is `Set.compl_subset_compl` once a dependence
 system is identified with its dependent sets. Definition 8.1 introduces implicational conditions
