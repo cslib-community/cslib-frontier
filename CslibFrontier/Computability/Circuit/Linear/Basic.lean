@@ -7,12 +7,8 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.Circuit.Rectifier.Basic
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.Data.ZMod.Basic
-
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Linear Arithmetic Circuits over OR, SUM, and XOR
@@ -110,37 +106,30 @@ theorem boolMul_one {α β : Type*} [Fintype β] [DecidableEq β] (A : Matrix α
 
 /-- Convert a Boolean matrix to a `ZMod 2` matrix. -/
 def toZMod2 {α β : Type*} (A : Matrix α β Bool) : Matrix α β (ZMod 2) :=
-  A.map fun b => if b then 1 else 0
+  A.map Cslib.BitString.bitEquiv.symm
 
 /-- Convert a `ZMod 2` matrix back to a Boolean matrix (`1 ↦ true`, `0 ↦ false`). -/
 def ofZMod2 {α β : Type*} (A : Matrix α β (ZMod 2)) : Matrix α β Bool :=
-  A.map fun x => decide (x = 1)
+  A.map Cslib.BitString.bitEquiv
 
 @[simp] theorem toZMod2_apply {α β : Type*} (A : Matrix α β Bool) (i : α) (j : β) :
     toZMod2 A i j = if A i j then 1 else 0 := by
-  simp only [toZMod2, Matrix.map_apply]
+  simp only [toZMod2, Matrix.map_apply, Cslib.BitString.bitEquiv_symm_apply, Cslib.BitString.bitVal]
 
 @[simp] theorem ofZMod2_apply {α β : Type*} (A : Matrix α β (ZMod 2)) (i : α) (j : β) :
     ofZMod2 A i j = decide (A i j = 1) := by
   simp only [ofZMod2, Matrix.map_apply]
+  rfl
 
 @[simp] theorem ofZMod2_toZMod2 {α β : Type*} (A : Matrix α β Bool) :
     ofZMod2 (toZMod2 A) = A := by
   ext i j
-  cases h : A i j <;> simp [h]
+  exact Cslib.BitString.bitEquiv.apply_symm_apply (A i j)
 
 @[simp] theorem toZMod2_ofZMod2 {α β : Type*} (A : Matrix α β (ZMod 2)) :
     toZMod2 (ofZMod2 A) = A := by
   ext i j
-  have h : A i j = 0 ∨ A i j = 1 := by
-    have hv := ZMod.val_lt (A i j)
-    have hval : (A i j).val = 0 ∨ (A i j).val = 1 := by omega
-    rcases hval with h0 | h1
-    · left; exact (ZMod.val_eq_zero (A i j)).mp h0
-    · right
-      have : ((A i j).val : ZMod 2) = 1 := by rw [h1]; rfl
-      simpa using this
-  rcases h with h0 | h0 <;> simp [h0]
+  exact Cslib.BitString.bitEquiv.symm_apply_apply (A i j)
 
 /-- Matrix product of Boolean matrices over `GF(2)`. -/
 def xorMul {α β γ : Type*} [Fintype γ] (B : Matrix α γ Bool) (A : Matrix γ β Bool) :
