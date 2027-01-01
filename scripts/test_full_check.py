@@ -548,7 +548,8 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
         readers = [step for step in self.steps
                    if step.get("run", "").find("scripts/cache_handoff.py restore") >= 0]
         self.assertEqual([step.get("id") for step in readers],
-                         ["ancestor-handoff", "pr-handoff", "main-handoff", "pr-publication"])
+                         ["ancestor-handoff", "pr-handoff", "main-handoff", "pr-publication",
+                          "bump-publication"])
         for step in readers:
             self.assertIn("GH_TOKEN: ${{ github.token }}", step["env"])
             if step["id"] == "pr-publication":  # Uses gh only, never the ranged build downloader.
@@ -559,6 +560,28 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
                               "github.event.pull_request.head.repo.full_name == github.repository",
                               step["if"])
                 self.assertNotIn("continue-on-error", step)
+            elif step["id"] == "bump-publication":
+                self.assertIn("steps.bump-cache.outcome == 'success'", step["if"])
+                self.assertIn("steps.bump-cache.outputs.bump-miss == 'true'", step["if"])
+                for condition in ("steps.remote-cache.outcome == 'success'",
+                                  "steps.remote-cache.outputs.bump-miss == 'true'",
+                                  "vars.BUMP_CACHE_BUCKET != ''",
+                                  "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next'",
+                                  "github.event_name == 'pull_request' && github.base_ref == 'bump/next'",
+                                  "github.event.pull_request.head.repo.full_name == github.repository"):
+                    self.assertIn(condition, step["if"])
+                for source in ("lake-cache", "legacy-lake-cache", "lake-cache-fallback"):
+                    self.assertIn(f"steps.{source}.outputs.cache-matched-key == ''", step["if"])
+                for source in ("remote-cache", "pr-publication"):
+                    self.assertIn(f"steps.{source}.outputs.restored != 'true'", step["if"])
+                self.assertIn("steps.lake-volume.outputs.hit != 'true'", step["if"])
+                self.assertIn("steps.packages-cache.outputs.cache-hit != 'true'", step["if"])
+                self.assertIn("vars.DISABLE_BUILD_HANDOFF", step["if"])
+                self.assertIn("vars.DISABLE_PR_BUILD_HANDOFF", step["if"])
+                self.assertIn("PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}",
+                              step["env"])
+                self.assertNotIn("continue-on-error", step)
+                self.assertEqual(step["run"], "python3 -B scripts/cache_handoff.py restore --bump-publication")
             else:
                 self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
 
@@ -754,7 +777,7 @@ class HandoffOrderingTests(unittest.TestCase):
             self.assertEqual(miss.returncode, 1)
             self.assertIn("::error title=PR build cache unavailable::", miss.stdout)
             self.assertIn("Base lower", miss.stdout)
-            pub_dir = root / ".lake/pr-cache-123"
+            pub_dir = root / ".lake/handoff-publication-123"
             pub_dir.mkdir(parents=True)
             self.assertEqual(check_guard(LAKE_CACHE_DIR=str(pub_dir)).returncode, 0)
             (root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
